@@ -427,18 +427,16 @@ theorem FastEpochInvGen.bktSlot_refines {slackCur : ℕ} {fl : FastEpochLayout}
   have hcv : bp.CoreValid := hinv.bp_inv.2.1.core
   have hb_M : b < bp.M := hinv.bp_inv.1.M_eq ▸ hb
   set p := bp.toPhys b loc
-  have hp_lt : p < bp.nSide := hcv.toPhys_lt hb_M hloc
   have how_p : (bp.ownerOf p).1 = b := congrArg Prod.fst (hcv.ownerOf_toPhys hb_M hloc)
-  obtain ⟨hu_lt, hv_lt, hbkt_u, hkq_u, hs_u⟩ := hinv.refines.slot_key_val hp_lt
+  obtain ⟨hu_lt, hv_lt, hbkt_u, hkq_u, hs_u⟩ := hinv.refines.slot_key_val (hcv.toPhys_lt hb_M hloc)
   have hu_lt' : feistelReconstruct (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) b
       (slotIoPairAt fl.io mem p).1 < fl.U := how_p ▸ hu_lt
-  have hs_u' : s_abs ⟨_, hu_lt'⟩ = some ⟨(slotIoPairAt fl.io mem p).2, hv_lt⟩ := by
-    rw [show (⟨_, hu_lt'⟩ : Fin fl.U) = ⟨_, hu_lt⟩ from Fin.ext
-      (congrArg (fun x => feistelReconstruct (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) x
-        (slotIoPairAt fl.io mem p).1) how_p.symm)]
-    exact hs_u
   rw [how_p] at hbkt_u hkq_u
-  exact ⟨⟨_, hu_lt'⟩, ⟨_, hv_lt⟩, rfl, rfl, hbkt_u, hkq_u, hs_u'⟩
+  refine ⟨⟨_, hu_lt'⟩, ⟨_, hv_lt⟩, rfl, rfl, hbkt_u, hkq_u, ?_⟩
+  rw [show (⟨_, hu_lt'⟩ : Fin fl.U) = ⟨_, hu_lt⟩ from Fin.ext
+    (congrArg (fun x => feistelReconstruct (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) x
+      (slotIoPairAt fl.io mem p).1) how_p.symm)]
+  exact hs_u
 
 /-- Exact equivalence between matching `(b, keyQuotient)` in `fl.sysL` and `fastKeyAt = u`. -/
 theorem fastKeyAt_eq_iff {fl : FastEpochLayout} {bp : BlockPoolState}
@@ -446,16 +444,14 @@ theorem fastKeyAt_eq_iff {fl : FastEpochLayout} {bp : BlockPoolState}
     (hb : b < numBucketsWhp fl.N) (u : ℕ) :
     (b = feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u ∧
       (fl.sysL.bpPairAt bp mem b loc).1 = keyQuotient (bWhp fl.N) u) ↔
-    fastKeyAt fl bp θ_bkt mem b loc = u := by
-  constructor
-  · rintro ⟨rfl, hq_eq⟩
-    unfold fastKeyAt
-    rw [hq_eq]
-    exact feistelReconstruct_feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u
-  · rintro rfl
-    have hfb := feistelBucket_feistelReconstruct (bktHash fl.c fl.U fl.N θ_bkt)
+    fastKeyAt fl bp θ_bkt mem b loc = u :=
+  ⟨fun ⟨hb_eq, hq_eq⟩ => by
+    rw [fastKeyAt, hq_eq, hb_eq]
+    exact feistelReconstruct_feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u,
+   fun hu => hu ▸
+    let hfb := feistelBucket_feistelReconstruct (bktHash fl.c fl.U fl.N θ_bkt)
       (hb : b < 2 ^ bWhp fl.N) (fl.sysL.bpPairAt bp mem b loc).1
-    exact ⟨hfb.1.symm, hfb.2.symm⟩
+    ⟨hfb.1.symm, hfb.2.symm⟩⟩
 
 /-- Refine a present abstract key `s_abs u = some v` to a bucket-local slot in `fl.sysL`. -/
 theorem FastEpochInvGen.bktSlot_of_some {slackCur : ℕ} {fl : FastEpochLayout}
@@ -471,15 +467,13 @@ theorem FastEpochInvGen.bktSlot_of_some {slackCur : ℕ} {fl : FastEpochLayout}
   obtain ⟨p_u, hp_u, how_u, hq_pu, hv_pu⟩ := (hinv.refines.models u v).mp hs_u
   change (bp.ownerOf p_u).1 = b at how_u
   obtain ⟨_, hloc_u, htp_u⟩ := hinv.bp_inv.2.1.core.ownerOf_bounds_and_toPhys hp_u
-  have hloc_u' : (bp.ownerOf p_u).2 < bp.bktCount b := how_u ▸ hloc_u
   have hpair : fl.sysL.bpPairAt bp mem b (bp.ownerOf p_u).2 =
       (keyQuotient (bWhp fl.N) u.val, v.val) := by
-    unfold BlockPoolSysLayout.bpPairAt
-    rw [← how_u, htp_u]
+    rw [BlockPoolSysLayout.bpPairAt, ← how_u, htp_u]
     exact Prod.ext hq_pu hv_pu
-  have hb_lt := feistelBucket_lt (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u.val
-  exact ⟨(bp.ownerOf p_u).2, hloc_u',
-    (fastKeyAt_eq_iff hb_lt u.val).mp ⟨rfl, congrArg Prod.fst hpair⟩, hpair⟩
+  exact ⟨(bp.ownerOf p_u).2, how_u ▸ hloc_u,
+    (fastKeyAt_eq_iff (feistelBucket_lt (bWhp fl.N) _ u.val) u.val).mp
+      ⟨rfl, congrArg Prod.fst hpair⟩, hpair⟩
 
 /-- Exclude an absent abstract key `s_abs u = none` from every bucket slot in `fl.sysL`. -/
 theorem FastEpochInvGen.no_bktSlot_of_none {slackCur : ℕ} {fl : FastEpochLayout}
@@ -494,6 +488,16 @@ theorem FastEpochInvGen.no_bktSlot_of_none {slackCur : ℕ} {fl : FastEpochLayou
   rw [Fin.ext (hu_s.trans heq), hs_u] at hs_s
   cases hs_s
 
+private theorem readPacked_zero_of_meta_zero {fl : FastEpochLayout} {w fr base N k idx : ℕ}
+    {mem : ℕ → ℕ} (hv : fl.Valid w fr) (hi : idx < N)
+    (hlo : fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ base)
+    (hhi : base + packedWords N k fl.w ≤ fl.metaBase + offPageDir fl.c fl.w fl.N)
+    (hm : ∀ a, fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ a →
+      a < fl.metaBase + offPageDir fl.c fl.w fl.N → mem a = 0) :
+    readPacked base k fl.w mem idx = 0 :=
+  readPacked_eq_zero_of_zero_range (hv.w_eq ▸ hv.io_valid.hw) hi fun _ ha1 ha2 =>
+    hm _ (hlo.trans ha1) (ha2.trans_le hhi)
+
 private theorem toBufRt_memRep_empty {fl : FastEpochLayout} {w fr role : ℕ}
     {mem : ℕ → ℕ} (hv : fl.Valid w fr) (hr : role < 2)
     (hna : mem (fl.metaBase + (if role = 0 then 32 else 34)) = 1)
@@ -502,47 +506,30 @@ private theorem toBufRt_memRep_empty {fl : FastEpochLayout} {w fr role : ℕ}
       a < fl.metaBase + offPageDir fl.c fl.w fl.N → mem a = 0) :
     (fl.trieL.toBufRt role).MemRep emptyBufTrie mem := by
   have htv := hv.trie_valid_w role
-  rcases (by omega : role = 0 ∨ role = 1) with hrole | hrole
+  have hmn : 0 < maxTrieNodesWhp fl.c fl.N := htv.hmaxNodesPos
+  rcases (by omega : role = 0 ∨ role = 1) with rfl | rfl
   all_goals
-    have hch : ∀ idx < (fl.trieL.toBufRt role).childEntries,
-        readPacked ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).offChild)
-          (fl.trieL.toBufRt role).gBits (fl.trieL.toBufRt role).w mem idx = 0 := fun _ hi =>
-      readPacked_eq_zero_of_zero_range htv.hw_pos hi fun _ ha1 ha2 => by
-        dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout,
-          BufRt.childEntries] at ha1 ha2
-        simp only [hrole, Nat.one_ne_zero, ↓reduceIte] at ha1 ha2
-        exact hm_ge _ (by wram_omega) (by wram_omega)
-    have hmt : (fl.trieL.toBufRt role).rdMeta mem 2 = 0 :=
-      readPacked_eq_zero_of_zero_range (N := 6 * maxTrieNodesWhp fl.c fl.N) htv.hw_pos
-        (by
-          have hmn := htv.hmaxNodesPos
-          simp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout] at hmn
-          omega) fun _ ha1 ha2 => by
-          simp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout] at ha1 ha2
-          simp only [hrole, Nat.one_ne_zero, ↓reduceIte] at ha1 ha2
-          exact hm_ge _ (by wram_omega) (by wram_omega)
-    refine BufRt.memRep_empty htv.hmaxNodesPos ?_ ?_ hch hmt
+    refine BufRt.memRep_empty htv.hmaxNodesPos hna hia
+      (fun _ hi => readPacked_zero_of_meta_zero hv hi ?_ ?_ hm_ge)
+      (readPacked_zero_of_meta_zero (N := 6 * maxTrieNodesWhp fl.c fl.N) hv (by omega)
+        ?_ ?_ hm_ge)
     all_goals
-      dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
-      simp only [hrole, Nat.one_ne_zero, ↓reduceIte] at *
-      assumption
+      simp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout,
+        BufRt.childEntries, Nat.one_ne_zero, ↓reduceIte]
+      wram_omega
 
 private theorem toSliceRef_memRep_zero {fl : FastEpochLayout} {w fr b role : ℕ}
     {mem : ℕ → ℕ} (hv : fl.Valid w fr) (hb : b < numBucketsWhp fl.N) (hr : role < 3)
     (hm_ge : ∀ a, fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ a →
       a < fl.metaBase + offPageDir fl.c fl.w fl.N → mem a = 0) :
-    (fl.btL.toSliceRef b role).MemRep fl.btL.nSlice zeroBTreeSlice mem := by
-  have hhdr_end : fl.metaBase + offBktMeta fl.c fl.w fl.N +
-      packedWords (16 * numBucketsWhp fl.N) (globalPtrBits fl.N) fl.w ≤
-      fl.metaBase + offPageDir fl.c fl.w fl.N := by wram_omega
-  have hrv := hv.bt_valid.toSliceRefValid hb hr
-  have hr0 : ∀ i < 16 * fl.btL.numBuckets, (fl.btL.toSliceRef b role).rdHdr mem i = 0 :=
-    fun _ hi => readPacked_eq_zero_of_zero_range hrv.w_pos hi fun _ ha1 ha2 => hm_ge _ (by
-      simp only [BTreeEpochLayout.toSliceRef, FastEpochLayout.btL, epochBTreeLayout] at ha1 ⊢
-      wram_omega) (Nat.lt_of_lt_of_le ha2 hhdr_end)
-  have hh_lt : (fl.btL.toSliceRef b role).hdrIdx < 16 * fl.btL.numBuckets :=
-    Nat.lt_of_succ_lt hrv.hhdrIdx
-  exact ⟨Nat.zero_le _, hr0 _ hh_lt, hr0 _ hrv.hhdrIdx, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fl.btL.toSliceRef b role).MemRep fl.btL.nSlice zeroBTreeSlice mem :=
+  let hrv := hv.bt_valid.toSliceRefValid hb hr
+  let hr0 (i : ℕ) (hi : i < 16 * fl.btL.numBuckets) : (fl.btL.toSliceRef b role).rdHdr mem i = 0 :=
+    readPacked_zero_of_meta_zero hv hi le_rfl (by
+      dsimp only [BTreeEpochLayout.toSliceRef, FastEpochLayout.btL, epochBTreeLayout]
+      wram_omega) hm_ge
+  ⟨Nat.zero_le _, hr0 _ (Nat.lt_of_succ_lt hrv.hhdrIdx), hr0 _ hrv.hhdrIdx,
+    fun _ h => absurd h (Nat.not_lt_zero _)⟩
 
 private theorem empty_bt_slice_inv {fl : FastEpochLayout} {bp : BlockPoolState} {w fr b : ℕ}
     {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N} {mem : ℕ → ℕ}
@@ -573,38 +560,29 @@ private theorem empty_fast_tiers_of_zero {fl : FastEpochLayout} {w fr : ℕ}
     FastEpochTiers 0 fl (BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs) θ_bkt θ_fp mem
       (fun b hb => (hbm_zero b hb).1.symm ▸ hs_pos)
       emptyBufTrie emptyBufTrie (fun _ => none) (fun _ => none) (fun _ _ => none) :=
-  { cur_tier := ⟨(show (extractFastMeta fl mem).curBufRole = 0 from
-      hscalars 3 (by decide) (by decide)).symm ▸ hbuf0, validBufTrie_empty _ _,
-      fun _ _ _ h => by cases h⟩
+  let hsc (j : ℕ) (h1 : 1 ≤ j := by decide) (h2 : j < 10 := by decide) := hscalars j h1 h2
+  let hrole0 : (extractFastMeta fl mem).curBufRole = 0 := hsc 3
+  let htry0 : (extractFastMeta fl mem).tryAct = 0 := hsc 6
+  { cur_tier := ⟨hrole0.symm ▸ hbuf0, validBufTrie_empty _ _, fun _ _ _ h => by cases h⟩
     cur_item_le := Nat.zero_le _
-    cur_node_le := by
-      simp only [emptyBufTrie]
-      omega
-    old_mem_rep := (show (extractFastMeta fl mem).curBufRole = 0 from
-      hscalars 3 (by decide) (by decide)).symm ▸ hbuf1
+    cur_node_le := Nat.le_add_right 1 _
+    old_mem_rep := hrole0.symm ▸ hbuf1
     old_half := by
       dsimp only [extractFastMeta]
-      rw [hscalars 4 (by decide) (by decide), hscalars 5 (by decide) (by decide)]
-      simp only [hq_half, ↓reduceIte]
-      refine ⟨validBufTrie_empty _ _, Nat.zero_le _, ?_, Nat.zero_le _,
-        fun _ h => by
-          simp only [emptyBufTrie] at h
-          omega,
+      rw [hsc 4, hsc 5, ite_eq_left hq_half]
+      exact ⟨validBufTrie_empty _ _, Nat.zero_le _, Nat.le_add_right 1 _, Nat.zero_le _,
+        fun _ h => absurd h (by
+          simp only [emptyBufTrie]
+          omega),
         fun _ _ _ h => by cases h⟩
-      simp only [emptyBufTrie]
-      omega
     bt_tier := fun b hb => empty_bt_slice_inv hv hb (hbm_zero b hb).2.1 (hbm_zero b hb).2.2.1
       hm_ge _
-    complete := fun _ _ _ h => by
-      simp only [BlockPoolState.bktCount, BlockPoolState.empty, Nat.zero_mul, Nat.add_zero] at h
-      cases h
+    complete := fun _ _ _ h => absurd h (by
+      simp only [BlockPoolState.bktCount, BlockPoolState.empty]
+      omega)
     shadow := fun b hb hnz => absurd (hbm_zero b hb).2.2.2.2 hnz
-    try_le := (show (extractFastMeta fl mem).tryAct = 0 from
-      hscalars 6 (by decide) (by decide)).symm ▸ Nat.zero_le _
-    try_inv := fun h1 => absurd h1 (by
-      dsimp only [extractFastMeta]
-      rw [hscalars 6 (by decide) (by decide)]
-      decide) }
+    try_le := htry0.symm ▸ Nat.zero_le _
+    try_inv := fun h1 => absurd (htry0.symm.trans h1) (by decide) }
 
 /-- Construct `FastEpochInv` for the empty map `fun _ => none` on zero-initialized epoch metadata
 (with `hdr_N`, zeroed scalars `[1, 10)`, `mp.hdrBase + 2 = 1`, both `BufTrie` `hdrNA = 1`, and
@@ -627,23 +605,11 @@ theorem FastEpochInv.of_zero {fl : FastEpochLayout} {w fr : ℕ}
     (hio_slack : fl.io.StateInvWithSlack mem 0 0) :
     FastEpochInv fl (BlockPoolState.empty fl.mp.M fl.mp.K fl.mp.maxSlabs) 0 θ_bkt θ_fp mem
       (fun _ => none) := by
-  have hhdr_end : fl.metaBase + offBktMeta fl.c fl.w fl.N +
-      packedWords (16 * numBucketsWhp fl.N) (globalPtrBits fl.N) fl.w ≤
-      fl.metaBase + offPageDir fl.c fl.w fl.N := by wram_omega
-  have hw_fl : 0 < fl.w := hv.w_eq ▸ hv.io_valid.hw
-  have hbm0 : ∀ j < 16 * numBucketsWhp fl.N,
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w mem j = 0 :=
-    fun j hj => readPacked_eq_zero_of_zero_range hw_fl hj fun _ ha1 ha2 =>
-      hm_ge _ ha1 (Nat.lt_of_lt_of_le ha2 hhdr_end)
-  have hbuf0 : (fl.trieL.toBufRt 0).MemRep emptyBufTrie mem :=
-    toBufRt_memRep_empty hv (by decide) htrie_na0 htrie_ia0 hm_ge
-  have hbuf1 : (fl.trieL.toBufRt 1).MemRep emptyBufTrie mem :=
-    toBufRt_memRep_empty hv (by decide) htrie_na1 htrie_ia1 hm_ge
-  have hs_pos : 0 < sMaxWhp fl.c fl.N := by
-    unfold sMaxWhp
-    exact Nat.mul_pos (Nat.succ_pos _) (slabScale_pos fl.N)
+  have hbm0 (j : ℕ) (hj : j < 16 * numBucketsWhp fl.N) :=
+    readPacked_zero_of_meta_zero (k := globalPtrBits fl.N) hv hj le_rfl (by wram_omega) hm_ge
+  have hs_pos : 0 < sMaxWhp fl.c fl.N := Nat.mul_pos (Nat.succ_pos _) (slabScale_pos fl.N)
   have hq_half : 0 < qEpochWhp fl.N / 2 := by
-    have hq2 := two_mul_rIndepWhp_lt_qEpochWhp hv.thresh_le
+    have := two_mul_rIndepWhp_lt_qEpochWhp hv.thresh_le
     omega
   have hbm_zero : ∀ b < numBucketsWhp fl.N,
       (extractFastMeta fl mem).bktSalt b = 0 ∧ (extractFastMeta fl mem).curRole b = 0 ∧
@@ -653,27 +619,29 @@ theorem FastEpochInv.of_zero {fl : FastEpochLayout} {w fr : ℕ}
     exact ⟨hbm0 (16 * b + 5) (by omega), hbm0 (16 * b + 12) (by omega),
       hbm0 (16 * b + 13) (by omega), hbm0 (16 * b + 14) (by omega),
       hbm0 (16 * b + 15) (by omega)⟩
+  have hsc (j : ℕ) (h1 : 1 ≤ j := by decide) (h2 : j < 10 := by decide) := hscalars j h1 h2
+  have hrole0 : (extractFastMeta fl mem).curBufRole = 0 := hsc 3
+  have hsub0 : (extractFastMeta fl mem).subStep = 0 := hsc 4
   exact
-    { param_table := hpt, hdr_N := hN, mode_zero := hscalars 1 (by decide) (by decide)
-      seed_bkt := hsb, seed_fp := hsf
+    { param_table := hpt, hdr_N := hN, mode_zero := hsc 1, seed_bkt := hsb, seed_fp := hsf
       bp_inv := ⟨BlockPoolRep.of_zero hv.mp_valid hmp_zero hmp_hdr,
         BlockPoolState.empty_balanced (Nat.two_pow_pos _) (sixtyFour_le_slabSize hv.thresh_le),
         hio_slack⟩
       bkt_le_capMax := fun _ _ => by
         simp only [BlockPoolState.bktCount, BlockPoolState.empty]
-        omega, refines := PoolItemsRefines.empty _ _ _ _ _ _
-      role_lt := by
-        rw [show (extractFastMeta fl mem).curBufRole = 0 from hscalars 3 (by decide) (by decide)]
-        decide
-      subStep_lt := by
-        rw [show (extractFastMeta fl mem).subStep = 0 from hscalars 4 (by decide) (by decide)]
         omega
+      refines := PoolItemsRefines.empty _ _ _ _ _ _
+      role_lt := hrole0.symm ▸ by decide
+      subStep_lt := hsub0.symm ▸ by omega
       bkt_meta_bounds := fun b hb =>
         ⟨(hbm_zero b hb).1.symm ▸ hs_pos, (hbm_zero b hb).2.1.symm ▸ by decide,
           (hbm_zero b hb).2.2.1.symm ▸ Nat.zero_le _, fun _ _ => (hbm_zero b hb).2.2.1.symm ▸
             Nat.mul_pos (by decide) (pow_pos (slabScale_pos fl.N) 12)⟩
       tiers := ⟨emptyBufTrie, emptyBufTrie, fun _ => none, fun _ => none, fun _ _ => none,
-        empty_fast_tiers_of_zero hv hscalars hbuf0 hbuf1 hm_ge hbm_zero hq_half hs_pos⟩ }
+        empty_fast_tiers_of_zero hv hscalars
+          (toBufRt_memRep_empty hv (by decide) htrie_na0 htrie_ia0 hm_ge)
+          (toBufRt_memRep_empty hv (by decide) htrie_na1 htrie_ia1 hm_ge)
+          hm_ge hbm_zero hq_half hs_pos⟩ }
 
 /-! ## Section 2: Read-Only Per-Tier Lookup Programs -/
 
@@ -760,32 +728,25 @@ theorem realizesBounded_fastCheckTrieRole :
       (WordEncoding.encode (α := FastCheckTrieArgs))
       (WordEncoding.encode (α := FastCheckTrieResult))
       FastCheckTriePre (fun _ _ => 0) := by
-  have hlu := realizesBounded_fastBufLookupRaw
-  have hra := realizesBounded_fastBpReadAt
-  realize
+  realize [realizesBounded_fastBufLookupRaw, realizesBounded_fastBpReadAt] cases
+    ⟨pBase, role, rk, b, qU⟩
   all_goals
-    rcases d with ⟨pBase, role, rk, b, qU⟩
     obtain ⟨fl, bp, tr, mapFn, rfl, hr, hrk, hrep, hcv, hrep_tr, hvb, hsnd⟩ := h
-    have hpow2 : 2 ≤ 2 ^ w := (by decide : 2 ≤ 2048).trans hr.1.two_pow_ge_2048
-    obtain ⟨_, _, _, hlu_st, hlu_res⟩ := framedTriple_iff_realization.mp
-      (fastBufLookupRawProg_framedTriple (args := ⟨fl.pBase, role, rk⟩) hr rfl hrep_tr hvb)
-    have hlu_eq : bufLookup (cTabWhp fl.c) (bCharWhp fl.N) tr rk = mapFn rk := hvb.lookup_eq hrk
-    dsimp only at hlu_res
-    simp only [StateTransitionSpec.clientResult,
-      hlu_st, hlu_res, hlu_eq] at *
+    obtain ⟨hlu_res, hlu_st⟩ := client_of_load_framedTriple
+      ((fastBufLookupRawProg_framedTriple (args := ⟨fl.pBase, role, rk⟩) hr rfl hrep_tr hvb).mono
+        le_rfl fun _ _ ⟨ht, hres⟩ => ⟨hres.trans (by rw [hvb.lookup_eq hrk]), ht⟩)
+    simp only [hlu_st, hlu_res] at *
     first
-    | omega
-    | wram_omega
+    | exact hr.1.fits_of_lt_2048 (by decide)
     | exact ⟨fl, tr, mapFn, rfl, hr, hrep_tr, hvb⟩
     | (cases hmp : mapFn rk with
        | none =>
          simp only [hmp, Option.elim_none] at *
          omega
        | some p' =>
-         rcases p' with ⟨b', loc'⟩
-         have hloc_p := hsnd rk b' loc' hmp
+         obtain ⟨hb', hloc'⟩ := hsnd rk p'.1 p'.2 hmp
          simp only [hmp, Option.elim_some] at *
-         exact ⟨fl, bp, rfl, hr, hrep, hcv, hloc_p⟩)
+         exact ⟨fl, bp, rfl, hr, hrep, hcv, hb', hloc'⟩)
 
 /-- Exact `Memory.FramedTriple` specification of `fastCheckTrieRoleProg` (`S = ∅`). -/
 theorem fastCheckTrieRoleProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
@@ -822,31 +783,21 @@ theorem fastCheckTrieRoleProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayou
   set q_u := keyQuotient (bWhp fl.N) u.val
   set rk := fpReducedKey fl.c fl.U fl.N θ_fp u
   have hr := hinv.ready hv rfl
-  have hlu : bufLookup (cTabWhp fl.c) (bCharWhp fl.N) tr rk = mapFn rk :=
-    hvb.lookup_eq (fpReducedKey_lt fl.c fl.U fl.N θ_fp u)
-  have hbl : Memory.FramedTriple w s (fastBufLookupRawProg ⟨fl.pBase, role, rk⟩)
-      (2 * cTabWhp fl.c + 18) ∅ fun res t =>
-        res = (mapFn rk).elim ⟨0, 0, 0⟩ (fun p => ⟨1, p.1, p.2⟩) ∧ t = s :=
-    (fastBufLookupRawProg_framedTriple (args := ⟨fl.pBase, role, rk⟩) hr rfl hrep_tr hvb).mono
-      le_rfl fun _ _ ⟨ht, hres⟩ => ⟨hres.trans (by rw [hlu]), ht⟩
+  have hbl := (fastBufLookupRawProg_framedTriple
+    (args := ⟨fl.pBase, role, rk⟩) hr rfl hrep_tr hvb).mono
+    le_rfl (Q' := fun res t => res = (mapFn rk).elim ⟨0, 0, 0⟩ (fun p => ⟨1, p.1, p.2⟩) ∧ t = s)
+    fun _ _ ⟨ht, hres⟩ =>
+      ⟨hres.trans (by rw [hvb.lookup_eq (fpReducedKey_lt fl.c fl.U fl.N θ_fp u)]), ht⟩
   unfold fastCheckTrieRoleProg
   cases hm_rk : mapFn rk with
   | none =>
-    rw [hm_rk] at hbl
-    have h0 : (Option.elim (none : Option (ℕ × ℕ)) (⟨0, 0, 0⟩ : FastBufLookupResult)
-        fun p => ⟨1, p.1, p.2⟩) = ⟨0, 0, 0⟩ := rfl
-    rw [h0] at hbl
+    simp only [hm_rk, Option.elim_none] at hbl
     framed_triple [eq_false (by decide : (⟨0, 0, 0⟩ : FastBufLookupResult).hit ≠ 1)]
   | some p' =>
     rcases p' with ⟨b', loc'⟩
-    rw [hm_rk] at hbl
-    have h1 : (Option.elim (some (b', loc')) (⟨0, 0, 0⟩ : FastBufLookupResult)
-        fun p => ⟨1, p.1, p.2⟩) = ⟨1, b', loc'⟩ := rfl
-    rw [h1] at hbl
+    simp only [hm_rk, Option.elim_some] at hbl
     obtain ⟨hb', hloc', u', hu'_rk, hu'_key⟩ := hsnd rk b' loc' hm_rk
     obtain ⟨u_s, _, hu_s_val, _, _, _, hs_u_s⟩ := hinv.bktSlot_refines hb' hloc'
-    have hu_s_eq : u_s = u' := Fin.ext (hu_s_val.trans hu'_key)
-    rw [hu_s_eq] at hs_u_s
     have hbp := fastBpReadAtProg_framedTriple hr hinv.bp_inv hb' hloc'
     have hk_iff := fastKeyAt_eq_iff (fl := fl) (bp := bp) (θ_bkt := θ_bkt) (mem := s.mem)
       (loc := loc') hb' u.val
@@ -855,19 +806,16 @@ theorem fastCheckTrieRoleProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayou
       subst hb_eq
       simp only [hkey_eq, ↓reduceIte]
       framed_triple [eq_true hq_eq]
-    · have hnot_bq : ¬(b' = b ∧ (fl.sysL.bpPairAt bp s.mem b' loc').1 = q_u) :=
-        mt hk_iff.mp hkey_eq
-      have hne_ne : u' ≠ u := fun he => hkey_eq (hu'_key.trans (congrArg Fin.val he))
-      have hsa_ne : s_abs u' ≠ none := by
-        rw [hs_u_s]
-        exact Option.some_ne_none _
+    · have hnot_bq := mt hk_iff.mp hkey_eq
+      have hsa_ne : s_abs u' ≠ none :=
+        Fin.ext (hu_s_val.trans hu'_key) ▸ hs_u_s ▸ Option.some_ne_none _
       simp only [hkey_eq, ↓reduceIte]
-      by_cases hbe : b' = b
-      · have hqne : (fl.sysL.bpPairAt bp s.mem b' loc').1 ≠ q_u := fun hq => hnot_bq ⟨hbe, hq⟩
-        framed_triple [eq_true hbe, hqne]
-        exact ⟨rfl, rfl, u', hne_ne, hsa_ne, hu'_rk⟩
-      · framed_triple [hbe]
-        exact ⟨rfl, rfl, u', hne_ne, hsa_ne, hu'_rk⟩
+      framed_walk
+      all_goals
+        first
+        | exact absurd ⟨‹_›, ‹_›⟩ hnot_bq
+        | exact ⟨rfl, rfl, u', fun he => hkey_eq (hu'_key.trans (congrArg Fin.val he)),
+            hsa_ne, hu'_rk⟩
 
 /-- Specialization of `fastCheckTrieRoleProg_framedTriple` when `mapFn rk` cannot decode to `u`. -/
 theorem fastCheckTrieRoleProg_miss_or_coll {slackCur : ℕ} {fl : FastEpochLayout}
@@ -894,19 +842,16 @@ theorem fastCheckTrieRoleProg_miss_or_coll {slackCur : ℕ} {fl : FastEpochLayou
         ((res = ⟨0, 0, 0, 0⟩ ∧ mapFn rk = none) ∨
          (res = ⟨0, 1, 0, 0⟩ ∧
            ∃ u' : Fin fl.U,
-             u' ≠ u ∧ s_abs u' ≠ none ∧ fpReducedKey fl.c fl.U fl.N θ_fp u' = rk)) := by
-  have hft := fastCheckTrieRoleProg_framedTriple hv hinv hrep_tr hvb hsnd u
-  refine hft.mono le_rfl fun res t ⟨ht, hmatch⟩ => ⟨ht, ?_⟩
-  cases hm : mapFn (fpReducedKey fl.c fl.U fl.N θ_fp u) with
-  | none =>
-    rw [hm] at hmatch
-    exact Or.inl ⟨hmatch, rfl⟩
-  | some p' =>
-    rcases p' with ⟨b', loc'⟩
-    rw [hm] at hmatch
-    dsimp only at hmatch
-    rw [ite_eq_right (hno b' loc' hm)] at hmatch
-    exact Or.inr hmatch
+             u' ≠ u ∧ s_abs u' ≠ none ∧ fpReducedKey fl.c fl.U fl.N θ_fp u' = rk)) :=
+  (fastCheckTrieRoleProg_framedTriple hv hinv hrep_tr hvb hsnd u).mono le_rfl fun _ _ ⟨ht, hm⟩ =>
+    ⟨ht, by
+      cases h : mapFn (fpReducedKey fl.c fl.U fl.N θ_fp u) with
+      | none =>
+        rw [h] at hm
+        exact Or.inl ⟨hm, rfl⟩
+      | some p' =>
+        simp only [h, ite_eq_right (hno p'.1 p'.2 h)] at hm
+        exact Or.inr hm⟩
 
 /-- Four-word arguments `(pBase, uVal, b, qU)` for `fastCheckBTreeProg`. -/
 structure FastCheckBTreeArgs where
@@ -984,33 +929,37 @@ private theorem realizesBounded_fastCheckBTreeSlice :
       (WordEncoding.encode (α := FastCheckBTreeSliceArgs))
       (WordEncoding.encode (α := FastCheckBTreeResult))
       FastCheckBTreeSlicePre (fun _ _ => 0) := by
-  have hlu := realizesBounded_fastBTreeLookup
-  have hra := realizesBounded_fastBpReadAt
-  realize
+  realize [realizesBounded_fastBTreeLookup, realizesBounded_fastBpReadAt] cases
+    ⟨pBase, b, role, fp, qU⟩
   all_goals
-    rcases d with ⟨pBase, b, role, fp, qU⟩
     obtain ⟨fl, bp, sl, mf, insCount, rfl, hr, hb, hrole, hins, hfp, hrep, hcv, hrep_sl,
       hv_sl, hsnd⟩ := h
-    have hpow2 : 2 ≤ 2 ^ w := (by decide : 2 ≤ 2048).trans hr.1.two_pow_ge_2048
-    obtain ⟨_, _, hl_res, hl_st, _, _, hbt_res, hbt_st⟩ :=
+    obtain ⟨hres, hst⟩ := client_of_load_framedTriple
       (fastBTreeLookupProg_framedTriple (args := ⟨fl.pBase, b, role, fp⟩) hr rfl hb hrole hins
-        hrep_sl hv_sl hfp).exists_eq
-    have hres := hl_res.trans hbt_res
-    have hst := hl_st.trans hbt_st
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hres hst
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hres, hst] at *
+        hrep_sl hv_sl hfp)
+    simp only [hres, hst] at *
     first
+    | exact hr.1.fits_of_lt_2048 (by decide)
     | exact ⟨fl, insCount, sl, mf, rfl, hr, hb, hrole, hins, hrep_sl, hv_sl, hfp⟩
-    | wram_omega
-    | omega
     | (cases hmp : mf fp with
        | none =>
          simp only [hmp] at *
          omega
        | some loc =>
-         have hlt_loc := hsnd fp loc hmp
+         have hloc := hsnd fp loc hmp
          simp only [hmp] at *
-         exact ⟨fl, bp, rfl, hr, hrep, hcv, hb, hlt_loc⟩)
+         exact ⟨fl, bp, rfl, hr, hrep, hcv, hb, hloc⟩)
+
+private theorem fastReadBktLane_salt_role_ft {fl : FastEpochLayout} {w b : ℕ} {s : Memory.State}
+    (hr : FastLayoutReady w fl s) (hb : b < numBucketsWhp fl.N) :
+    Memory.FramedTriple w s (fastReadBktLaneProg (fl.pBase, (b, 5))) 7 ∅
+      (fun r t => r = (extractFastMeta fl s.mem).bktSalt b ∧ t = s) ∧
+    Memory.FramedTriple w s (fastReadBktLaneProg (fl.pBase, (b, 12))) 7 ∅
+      (fun r t => r = (extractFastMeta fl s.mem).curRole b ∧ t = s) :=
+  ⟨by simpa only [extractFastMeta, hb, ↓reduceIte] using
+      fastReadBktLaneProg_framedTriple hr hb (by decide : 5 < 16),
+   by simpa only [extractFastMeta, hb, ↓reduceIte] using
+      fastReadBktLaneProg_framedTriple hr hb (by decide : 12 < 16)⟩
 
 /-- Read-only bucket-local B+-tree lookup `fastCheckBTreeProg args`
 (`cost ≤ 365 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)`, `S = ∅`, `¬ReadsWidth`). -/
@@ -1043,57 +992,37 @@ theorem realizesBounded_fastCheckBTree :
       (WordEncoding.encode (α := FastCheckBTreeArgs))
       (WordEncoding.encode (α := FastCheckBTreeResult))
       (fun w args s => FastEpochQueryPre w args.pBase s) (fun _ _ => 0) := by
-  have hrl := realizesBounded_fastReadBktLane
-  have hfp := realizesBounded_fastFpHash
-  have hsl := realizesBounded_fastCheckBTreeSlice
-  realize
+  realize [realizesBounded_fastReadBktLane, realizesBounded_fastFpHash,
+    realizesBounded_fastCheckBTreeSlice] cases ⟨pBase, uVal, b, qU⟩
   all_goals
-    rcases d with ⟨pBase, uVal, b, qU⟩
     obtain ⟨fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩ := h
     have hr := hinv.ready hv rfl
     have hp := (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2
-    have hpow2 : 2 ≤ 2 ^ w := (by decide : 2 ≤ 2048).trans hr.1.two_pow_ge_2048
-    have h11 : s.mem (fl.pBase + 11) = numBucketsWhp fl.N := hinv.param_table 11 (by decide)
-    have h46 : s.mem (fl.pBase + 46) = fl.U - 1 := hinv.param_table 46 (by decide)
-    have h9 : s.mem (fl.pBase + 9) = fpBitsWhp fl.N := hinv.param_table 9 (by decide)
-    have h2 : s.mem (fl.pBase + 2) = fl.w := hinv.param_table 2 (by decide)
-    have hfp_lt_w : fpBitsWhp fl.N < w := hv.hash_bounds.2.2.2.2.1
-    simp only [StateTransitionSpec.clientResult] at *
     first
     | exact hmem.fits_of_lt_frontier (lt_of_lt_of_le (by omega) hp)
-    | wram_omega
-    | omega
     | exact ⟨fl, rfl, hr⟩
-    | (simp only [h11, h46] at *
+    | (simp only [hinv.param_table 11 (by decide), hinv.param_table 46 (by decide),
+         FastEpochLayout.paramWord] at *
        have hb_lt : b < numBucketsWhp fl.N := by omega
        have h4U := (four_le_of_whpThreshold_le hv.thresh_le).trans hv.N_le_U
        have hu_lt : uVal < fl.U := by omega
        have hbm := hinv.bkt_meta_bounds b hb_lt
-       obtain ⟨_, _, _, hrl5_res, hrl5_st⟩ := framedTriple_iff_realization.mp
-         (fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 5 < 16))
-       obtain ⟨_, _, _, hrl12_res, hrl12_st⟩ := framedTriple_iff_realization.mp
-         (fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 12 < 16))
-       have hs5 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-           s.mem (16 * b + 5) = (extractFastMeta fl s.mem).bktSalt b := by
-         simp only [extractFastMeta, hb_lt, ↓reduceIte]
-       have hs12 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-           s.mem (16 * b + 12) = (extractFastMeta fl s.mem).curRole b := by
-         simp only [extractFastMeta, hb_lt, ↓reduceIte]
-       obtain ⟨_, _, _, _, hfp_st⟩ := framedTriple_iff_realization.mp
+       obtain ⟨hrl5_ft, hrl12_ft⟩ := fastReadBktLane_salt_role_ft hr hb_lt
+       obtain ⟨hrl5_res, hrl5_st⟩ := client_of_load_framedTriple hrl5_ft
+       obtain ⟨hrl12_res, hrl12_st⟩ := client_of_load_framedTriple hrl12_ft
+       obtain ⟨_, hfp_st⟩ := client_of_load_framedTriple
          (fastFpHashProg_framedTriple hr hinv.seed_fp ⟨_, hbm.bktSalt_lt⟩ ⟨uVal, hu_lt⟩)
-       simp only [StateTransitionSpec.clientResult, hrl5_st,
-         hrl5_res, hrl12_st, hrl12_res, hs5, hs12, hfp_st, h9, h2] at *
+       simp only [hrl5_st, hrl5_res, hrl12_st, hrl12_res, hfp_st,
+         hinv.param_table 9 (by decide), hinv.param_table 2 (by decide),
+         FastEpochLayout.paramWord, Nat.shiftLeft_eq, one_mul] at *
        first
        | exact ⟨fl, rfl, hr⟩
-       | (rw [Nat.shiftLeft_eq, one_mul]
-          exact Nat.pow_lt_pow_right Nat.one_lt_two hfp_lt_w)
+       | exact Nat.pow_lt_pow_right Nat.one_lt_two hv.hash_bounds.2.2.2.2.1
        | (obtain ⟨_, _, _, _, mapBTree, htiers⟩ := hinv.tiers
           obtain ⟨⟨sl, hrep_sl, hv_sl⟩, hsnd⟩ := htiers.bt_tier b hb_lt
-          rw [Nat.shiftLeft_eq, one_mul] at *
           exact ⟨fl, bp, sl, mapBTree b, (extractFastMeta fl s.mem).curIns b, rfl, hr, hb_lt,
             by assumption, hbm.curIns_le, by assumption, hinv.bp_inv.1, hinv.bp_inv.2.1.core,
-            by simpa only [extractFastMeta, hb_lt, ↓reduceIte] using hrep_sl, hv_sl,
-            fun fp' loc' hmp => (hsnd fp' loc' hmp).1⟩))
+            hrep_sl, hv_sl, fun fp' loc' hmp => (hsnd fp' loc' hmp).1⟩))
 
 /-- Exact `Memory.FramedTriple` specification of `fastCheckBTreeProg` (`S = ∅`). -/
 theorem fastCheckBTreeProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
@@ -1129,57 +1058,55 @@ theorem fastCheckBTreeProg_framedTriple {slackCur : ℕ} {fl : FastEpochLayout}
   set fm := extractFastMeta fl s.mem
   have hb_lt : b < numBucketsWhp fl.N := feistelBucket_lt (bWhp fl.N) _ u.val
   have hbm := hinv.bkt_meta_bounds b hb_lt
-  have hrole_lt : fm.curRole b < 3 := hbm.curRole_lt
   let salt_fin : Fin (sMaxWhp fl.c fl.N) := ⟨fm.bktSalt b, hbm.bktSalt_lt⟩
   set fp_u := fpHash fl.c fl.U fl.N θ_fp salt_fin u
   have hfp_lt : fp_u < 2 ^ fpBitsWhp fl.N := fpHash_lt fl.c fl.U fl.N θ_fp salt_fin u
   have hr := hinv.ready hv rfl
-  have hp_fr : fl.pBase + 64 ≤ s.frontier :=
-    hv.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hv.meta_frontier)
-  have h11 : s.mem (fl.pBase + 11) = numBucketsWhp fl.N := hinv.param_table 11 (by decide)
-  have h46 : s.mem (fl.pBase + 46) = fl.U - 1 := hinv.param_table 46 (by decide)
-  have h9 : s.mem (fl.pBase + 9) = fpBitsWhp fl.N := hinv.param_table 9 (by decide)
-  have h2 : s.mem (fl.pBase + 2) = fl.w := hinv.param_table 2 (by decide)
-  have hfp_w : fpBitsWhp fl.N < fl.w := hv.w_eq ▸ hv.hash_bounds.2.2.2.2.1
-  have hfp_sh : fp_u < 1 <<< fpBitsWhp fl.N :=
-    (Nat.shiftLeft_eq (1 : ℕ) (fpBitsWhp fl.N)).symm ▸ (Nat.one_mul _).symm ▸ hfp_lt
-  have hrl5 := fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 5 < 16)
-  have hrl12 := fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 12 < 16)
+  have hp_fr := hv.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hv.meta_frontier)
+  obtain ⟨hrl5, hrl12⟩ := fastReadBktLane_salt_role_ft hr hb_lt
   have hfp_ft := fastFpHashProg_framedTriple hr hinv.seed_fp salt_fin u
+  have hfp_w : fpBitsWhp fl.N < fl.w := hv.w_eq ▸ hv.hash_bounds.2.2.2.2.1
+  have hfp_sh : fp_u < 1 <<< fpBitsWhp fl.N := by
+    simpa only [Nat.shiftLeft_eq, one_mul] using hfp_lt
+  have p (k : ℕ) (hk : k < 64 := by decide) := hinv.param_table k hk
+  unfold fastCheckBTreeProg
+  dsimp only
+  refine Memory.FramedTriple.mono
+    (c := 7 + (7 + (((12 + 2 * dTabWhp fl.c * (cTabWhp fl.c + 2)) + 335) + 1 + 1)) + 1 + 1)
+    ?_ (by omega) fun _ _ => id
+  refine Memory.FramedTriple.read_bind (by omega) (Memory.FramedTriple.read_bind (by omega) ?_)
+  rw [p 11, p 46, FastEpochLayout.paramWord, FastEpochLayout.paramWord,
+    ite_eq_left ⟨hb_lt, Nat.le_sub_one_of_lt u.isLt⟩]
+  refine hrl5.call_eq Set.Subset.rfl ?_
+  refine hrl12.call_eq Set.Subset.rfl ?_
+  rw [ite_eq_left hbm.curRole_lt]
+  refine Memory.FramedTriple.read_bind (by omega) (Memory.FramedTriple.read_bind (by omega) ?_)
+  rw [p 9, p 2, FastEpochLayout.paramWord, FastEpochLayout.paramWord, ite_eq_left hfp_w]
+  refine hfp_ft.call_eq Set.Subset.rfl ?_
+  rw [ite_eq_left hfp_sh]
   obtain ⟨sl, hrep_sl, hv_sl⟩ := hbt_tier.slice
   have hbt := fastBTreeLookupProg_framedTriple (args := ⟨fl.pBase, b, fm.curRole b, fp_u⟩)
-    hr rfl hb_lt hrole_lt hbm.curIns_le hrep_sl hv_sl hfp_lt
-  unfold fastCheckBTreeProg fastCheckBTreeSliceProg
-  have hs5 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s.mem
-      (16 * b + 5) = fm.bktSalt b := by simp only [fm, extractFastMeta, hb_lt, ↓reduceIte]
-  have hs12 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s.mem
-      (16 * b + 12) = fm.curRole b := by simp only [fm, extractFastMeta, hb_lt, ↓reduceIte]
-  have hbu_ok : b < numBucketsWhp fl.N ∧ u.val ≤ fl.U - 1 := ⟨hb_lt, Nat.le_sub_one_of_lt u.isLt⟩
+    hr rfl hb_lt hbm.curRole_lt hbm.curIns_le hrep_sl hv_sl hfp_lt
+  dsimp only at hbt
+  unfold fastCheckBTreeSliceProg
   cases hm_bt : mapBTree b fp_u with
   | none =>
     rw [hm_bt] at hbt
-    dsimp only at hbt
-    framed_triple [h11, h46, eq_true hbu_ok, hs5, hs12, eq_true hrole_lt, h9, h2,
-      eq_true hfp_w, eq_true hfp_sh, eq_false (by decide : (0, 0).1 ≠ 1)]
+    framed_triple [eq_false (by decide : (0, 0).1 ≠ 1)]
   | some loc' =>
     rw [hm_bt] at hbt
-    dsimp only at hbt
     obtain ⟨hloc', _⟩ := hbt_tier.sound fp_u loc' hm_bt
     have hbp := fastBpReadAtProg_framedTriple hr hinv.bp_inv hb_lt hloc'
     have hk_iff := fastKeyAt_eq_iff (fl := fl) (bp := bp) (θ_bkt := θ_bkt) (mem := s.mem)
       (loc := loc') hb_lt u.val
     by_cases hkey_eq : fastKeyAt fl bp θ_bkt s.mem b loc' = u.val
-    · obtain ⟨_, hq_eq⟩ := hk_iff.mpr hkey_eq
-      dsimp only [b] at hkey_eq
-      simp only [hkey_eq, ↓reduceIte]
-      framed_triple [h11, h46, eq_true hbu_ok, hs5, hs12, eq_true hrole_lt, h9, h2,
-        eq_true hfp_w, eq_true hfp_sh, eq_true hq_eq]
-    · have hq_ne : (fl.sysL.bpPairAt bp s.mem b loc').1 ≠ q_u :=
-        fun hq => hkey_eq (hk_iff.mp ⟨rfl, hq⟩)
-      dsimp only [b] at hkey_eq
-      simp only [hkey_eq, ↓reduceIte]
-      framed_triple [h11, h46, eq_true hbu_ok, hs5, hs12, eq_true hrole_lt, h9, h2,
-        eq_true hfp_w, eq_true hfp_sh, hq_ne]
+    · framed_triple [eq_true (hk_iff.mpr hkey_eq).2]
+      rw [ite_eq_left hkey_eq]
+      exact ⟨rfl, hloc', rfl⟩
+    · framed_triple [show (fl.sysL.bpPairAt bp s.mem b loc').1 ≠ q_u from
+        fun hq => hkey_eq (hk_iff.mp ⟨rfl, hq⟩)]
+      rw [ite_eq_right hkey_eq]
+      exact ⟨rfl, rfl⟩
 
 /-! ## Section 3: Unconditional Non-Vacuity & Per-Tier Check Witness -/
 
@@ -1199,44 +1126,31 @@ theorem FastEpochInv.exists_zero_witness :
     (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) m₀
   let θ_fp := BitPackedDoubleTabulation.extractSeed fl.fpHashBase fl.w (w0Whp fl.U)
     (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) m₀
-  have hm_zero : ∀ a, 64 ≤ a → a ≠ 64 → a ≠ 76 → a ≠ 96 → a ≠ 98 → m₀ a = 0 :=
-    fun a h1 h2 h3 h4 h5 => by
-      simp only [m₀, show ¬(a < 64) by omega, h2, h3, h4, h5, or_self, ↓reduceIte]
-  have hoff : 36 ≤ offBktMeta fl.c fl.w fl.N ∧
-      offBktMeta fl.c fl.w fl.N ≤ offSlabDir fl.c fl.w fl.N ∧
-      offSlabDir fl.c fl.w fl.N ≤ offTailDir fl.c fl.w fl.N ∧
-      offTailDir fl.c fl.w fl.N ≤ offSlabOwner fl.c fl.w fl.N ∧
-      offSlabOwner fl.c fl.w fl.N ≤ offTailOwner fl.c fl.w fl.N := by wram_omega
-  have h100 : ∀ a, 100 ≤ a → m₀ a = 0 := fun a ha =>
-    hm_zero a (by omega) (by omega) (by omega) (by omega) (by omega)
+  have hzero {a} (ha : 64 < a ∧ a ≠ 76 ∧ a ≠ 96 ∧ a ≠ 98 := by omega) : m₀ a = 0 := by
+    simp only [m₀, show ¬(a < 64) by omega, show a ≠ 64 by omega, ha.2, or_self, ↓reduceIte]
+  have h100 {a} (ha : 100 ≤ a) : m₀ a = 0 := hzero
   have hge : ∀ a, fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ a →
-      a < fl.metaBase + offPageDir fl.c fl.w fl.N → m₀ a = 0 := fun a ha _ => h100 a (by omega)
+      a < fl.metaBase + offPageDir fl.c fl.w fl.N → m₀ a = 0 := fun _ ha _ => h100 (by wram_omega)
   have hmp_zero : ∀ a ∈ fl.mp.footprint, a ≠ fl.mp.hdrBase + 2 → m₀ a = 0 := fun a ha hne => by
-    simp only [FastEpochLayout.mp, epochBpMetaLayout, hmb] at hne
-    dsimp only [BlockPoolLayout.footprint] at ha
-    rcases ha with ((((h | h) | h) | h) | h) | h
-    all_goals
-      simp only [BlockPoolLayout.hdrReg, BlockPoolLayout.bktMetaReg, BlockPoolLayout.slabOfReg,
-        BlockPoolLayout.tailRingReg, BlockPoolLayout.blkReg, BlockPoolLayout.tailOwnerReg,
-        BlockPoolLayout.reg, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap,
-        FastEpochLayout.mp, epochBpMetaLayout, hmb, Set.mem_Ico] at h
-    all_goals exact hm_zero a (by omega) (by omega) (by omega) (by omega) (by omega)
-  have hat (a : ℕ) (h1 : a = 76 ∨ a = 96 ∨ a = 98) : m₀ a = 1 := by
+    dsimp only [FastEpochLayout.mp, epochBpMetaLayout] at hne
+    rcases hv.mp_footprint_bounds ha with ⟨_, _⟩ | ⟨_, _⟩
+    · exact hzero
+    · exact h100 (by wram_omega)
+  have hat {a} (h1 : a = 76 ∨ a = 96 ∨ a = 98 := by omega) : m₀ a = 1 := by
     simp only [m₀, show ¬(a < 64) by omega, show a ≠ 64 by omega, h1, ↓reduceIte]
-  have hinv := FastEpochInv.of_zero hv
-    (fun k hk => by simp only [m₀, hp0, Nat.zero_add, hk, ↓reduceIte])
-    (BitPackedDoubleTabulation.seedRep_extractSeed
-      (h100 fl.bktHashBase (by wram_omega) ▸ Nat.two_pow_pos _))
-    (BitPackedDoubleTabulation.seedRep_extractSeed
-      (h100 fl.fpHashBase (by wram_omega) ▸ Nat.two_pow_pos _))
-    (by simp only [m₀, hmb, show ¬(64 < 64) by decide, ↓reduceIte])
-    (fun j _ _ => hm_zero (fl.metaBase + j) (by omega) (by omega) (by omega) (by omega) (by omega))
-    (hat (fl.metaBase + 10 + 2) (by omega)) hmp_zero
-    (hat (fl.metaBase + 32) (by omega)) (hat (fl.metaBase + 34) (by omega))
-    (hm_zero _ (by omega) (by omega) (by omega) (by omega) (by omega))
-    (hm_zero _ (by omega) (by omega) (by omega) (by omega) (by omega)) hge
-    (by simpa only [SlotIoLayout.StateInvWithSlack, hup, ↓reduceIte] using Nat.zero_le _)
-  exact ⟨w, fl, _, θ_bkt, θ_fp, ⟨m₀, frW⟩, hv, hinv, hge⟩
+  exact ⟨w, fl, _, θ_bkt, θ_fp, ⟨m₀, frW⟩, hv,
+    FastEpochInv.of_zero hv
+      (fun k hk => by simp only [m₀, hp0, Nat.zero_add, hk, ↓reduceIte])
+      (BitPackedDoubleTabulation.seedRep_extractSeed
+        (h100 (a := fl.bktHashBase) (by wram_omega) ▸ Nat.two_pow_pos _))
+      (BitPackedDoubleTabulation.seedRep_extractSeed
+        (h100 (a := fl.fpHashBase) (by wram_omega) ▸ Nat.two_pow_pos _))
+      (by simp only [m₀, hmb, show ¬(64 < 64) by decide, ↓reduceIte])
+      (fun _ _ _ => hzero) (hat (a := fl.mp.hdrBase + 2) (by
+        dsimp only [FastEpochLayout.mp, epochBpMetaLayout]
+        omega)) hmp_zero hat hat hzero hzero hge
+      (by simpa only [SlotIoLayout.StateInvWithSlack, hup, ↓reduceIte] using Nat.zero_le _),
+    hge⟩
 
 private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState)
@@ -1252,10 +1166,8 @@ private example :
   let u₀ : Fin fl.U := ⟨0, (whpThreshold_pos fl.c).trans_le (hv.thresh_le.trans hv.N_le_U)⟩
   let b₀ := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
   have hb₀ : b₀ < numBucketsWhp fl.N := feistelBucket_lt (bWhp fl.N) _ 0
-  have hbm0 : ∀ j < 16 * numBucketsWhp fl.N,
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s₀.mem j = 0 :=
-    fun j hj => readPacked_eq_zero_of_zero_range (hv.w_eq ▸ hv.io_valid.hw) hj fun _ _ ha2 =>
-      hge _ (by omega) (Nat.lt_of_lt_of_le ha2 (by wram_omega))
+  have hbm0 (j : ℕ) (hj : j < 16 * numBucketsWhp fl.N) :=
+    readPacked_zero_of_meta_zero (k := globalPtrBits fl.N) hv hj le_rfl (by wram_omega) hge
   have hbt0 := empty_bt_slice_inv (bp := bp) (θ_bkt := θ_bkt) (θ_fp := θ_fp) hv hb₀
     (by simp only [extractFastMeta, hb₀, ↓reduceIte, hbm0 (16 * b₀ + 12) (by omega)])
     (by simp only [extractFastMeta, hb₀, ↓reduceIte, hbm0 (16 * b₀ + 13) (by omega)])

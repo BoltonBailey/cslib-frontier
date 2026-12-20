@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBTreeProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeTrieProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
@@ -496,44 +495,19 @@ theorem fits_of_lt_2048 {fl : FastEpochLayout} {w fr k : ℕ} (hv : fl.Valid w f
     (hk : k < 2048) : Fits w k :=
   hk.trans_le hv.two_pow_ge_2048
 
-private theorem offBktMeta_ge_36 (c w N : ℕ) : 36 ≤ offBktMeta c w N := by
-  wram_omega
-
-private theorem offBktMeta_lt_offBTreeMeta (c w N : ℕ) :
-    offBktMeta c w N ≤ offBTreeMeta c w N := by
-  wram_omega
-
-private theorem offBTreeMeta_le_offPageDir (c w N : ℕ) :
-    offBTreeMeta c w N ≤ offPageDir c w N := by
-  wram_omega
-
-private theorem offBTreeVals_end_lt_offPageDir (c w N : ℕ) :
-    offBTreeVals c w N + packedWords (totalBTreeNodesWhp N) (valsWordBitsWhp N) w ≤
-      offPageDir c w N := by
-  wram_omega
-
-private theorem offPageDir_le_offEpochEnd (c w N : ℕ) : offPageDir c w N ≤ offEpochEnd c w N := by
-  wram_omega
+private theorem meta_offEpochEnd_le {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
+    fl.metaBase + offEpochEnd fl.c fl.w fl.N ≤ fr :=
+  offEpochEnd_eq_epochMetaWordsWhp (w := fl.w) hv.thresh_le ▸ hv.meta_frontier
 
 private theorem tailRing_packed_le {c w N : ℕ} (hth : whpThreshold c ≤ N) :
     packedWords (6 * numBucketsWhp N * slabSize N + 16 * numBucketsWhp N) (globalPtrBits N) w ≤
-      packedWords (8 * numBucketsWhp N * slabSize N) (globalPtrBits N) w := by
-  have hK64 := sixtyFour_le_slabSize hth
-  have h16 : 16 * numBucketsWhp N ≤ 2 * slabSize N * numBucketsWhp N :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hcap : 6 * numBucketsWhp N * slabSize N + 16 * numBucketsWhp N ≤
-      8 * numBucketsWhp N * slabSize N := by
-    nlinarith
-  exact packedWords_mono hcap le_rfl
+      packedWords (8 * numBucketsWhp N * slabSize N) (globalPtrBits N) w :=
+  packedWords_mono (by nlinarith [sixtyFour_le_slabSize hth]) le_rfl
 
 private theorem tailOwner_packed_le (w N : ℕ) :
     packedWords (16 * numBucketsWhp N * slabSize N) (globalPtrBits N) w ≤
-      packedWords (16 * maxTailWhp N) (globalPtrBits N) w := by
-  have hcap : 16 * numBucketsWhp N * slabSize N ≤ 16 * maxTailWhp N := by
-    unfold maxTailWhp
-    rw [Nat.mul_assoc]
-    exact Nat.mul_le_mul_left 16 (Nat.le_add_right _ 4)
-  exact packedWords_mono hcap le_rfl
+      packedWords (16 * maxTailWhp N) (globalPtrBits N) w :=
+  packedWords_mono (Nat.mul_assoc 16 _ _ ▸ Nat.mul_le_mul_left 16 (Nat.le_add_right _ 4)) le_rfl
 
 /-- Any address in `fl.mp.footprint` lies in either `[metaBase + 10, metaBase + 18)` or
 `[metaBase + offBktMeta, metaBase + offBTreeMeta)`. -/
@@ -549,182 +523,133 @@ theorem mp_footprint_bounds {fl : FastEpochLayout} {w fr addr : ℕ}
     BlockPoolLayout.tailOwnerReg, BlockPoolLayout.reg, BlockPoolLayout.endOf,
     BlockPoolLayout.tailRingCap, mp, epochBpMetaLayout, Set.mem_union, Set.mem_Ico] at ha
   rcases ha with ((((h | h) | h) | h) | h) | h
-  · left
-    exact h
-  · right
+  · exact Or.inl h
+  all_goals
+    right
     wram_omega
-  · right
-    wram_omega
-  · right
-    wram_omega
-  · right
-    wram_omega
-  · right
-    wram_omega
-
-private theorem valid_pageDir_frontier {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
-    Fits fl.w fl.N ∧ fl.metaBase + offPageDir fl.c fl.w fl.N ≤ fr := by
-  have hN : Fits fl.w fl.N := hv.w_eq ▸ hv.fits_U.of_le hv.N_le_U
-  have hend_eq := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
-  have hmf := hend_eq ▸ hv.meta_frontier
-  have hpg := offPageDir_le_offEpochEnd fl.c fl.w fl.N
-  exact ⟨hN, by omega⟩
 
 /-- Derives `BlockPoolLayout.Valid w` for `fl.mp = epochBpMetaLayout ...`. -/
 theorem mp_valid {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     fl.mp.Valid w := by
   have hN : Fits w fl.N := hv.fits_U.of_le hv.N_le_U
-  obtain ⟨hptr_w, _, _, _, _, _, _, _, _, _, h16M, hms, h8mk, h4blks, h16mt, _⟩ :=
+  obtain ⟨hptr_w, _, _, _, _, _, _, _, _, _, h16M, hms, h8mk, h4blks, _, _⟩ :=
     largeEpoch_param_bounds hv.thresh_le hN
-  have hK64 := sixtyFour_le_slabSize hv.thresh_le
   have hM_pos : 1 ≤ numBucketsWhp fl.N := Nat.two_pow_pos _
-  have hptr_lt : fl.N < 2 ^ globalPtrBits fl.N := by
-    unfold globalPtrBits
-    have hle := Nat.le_pow_clog Nat.one_lt_two (fl.N + 1)
-    omega
-  obtain ⟨_, hpd_fr⟩ := valid_pageDir_frontier hv
+  have hptr_lt : fl.N < 2 ^ globalPtrBits fl.N :=
+    Nat.lt_of_succ_le (Nat.le_pow_clog Nat.one_lt_two (fl.N + 1))
+  have hmf := hv.meta_offEpochEnd_le
   have htr := tailRing_packed_le (w := fl.w) hv.thresh_le
   have hto := tailOwner_packed_le fl.w fl.N
-  have hbt := offBTreeMeta_le_offPageDir fl.c fl.w fl.N
-  have hbm := offBktMeta_lt_offBTreeMeta fl.c fl.w fl.N
-  have h36 := offBktMeta_ge_36 fl.c fl.w fl.N
-  have hff := hv.fits_frontier
-  have hdisj := fl.mp.hdisj_of_le (by
-      dsimp only [mp, epochBpMetaLayout]
-      omega)
-    (by
-      dsimp only [BlockPoolLayout.endOf, mp, epochBpMetaLayout]
-      wram_omega)
-    (by
-      dsimp only [BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, mp, epochBpMetaLayout]
-      wram_omega)
-    (by
-      dsimp only [BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, mp, epochBpMetaLayout]
-      wram_omega)
-    (by
-      dsimp only [BlockPoolLayout.endOf, mp, epochBpMetaLayout]
-      wram_omega)
-  dsimp only [mp, epochBpMetaLayout] at hdisj ⊢
-  refine ⟨hv.w_eq, hptr_w, hM_pos, hK64, (by decide : 1 ≤ 4).trans (Nat.le_add_left _ _), ?_,
+  refine ⟨hv.w_eq, hptr_w, hM_pos, sixtyFour_le_slabSize hv.thresh_le,
+    (by decide : 1 ≤ 4).trans (Nat.le_add_left _ _), (by decide : 5 ≤ 16),
     (Nat.le_mul_of_pos_left _ hM_pos).trans_lt (hms.trans_lt hptr_lt),
     Nat.le_of_lt ((Nat.le_mul_of_pos_left (fl.N / slabSize fl.N + 4) (by decide)).trans_lt
       (h4blks.trans_lt hptr_lt)),
-    Nat.le_of_lt (h8mk.trans_lt hptr_lt), hN.of_le h16M, hN.of_le hms, hN.of_le h4blks, hdisj,
-    ⟨hff.of_le ?_, hff.of_le ?_, hff.of_le ?_,
-      hff.of_le ?_, hff.of_le ?_, hff.of_le ?_⟩⟩
-  · dsimp only
-    decide
-  · dsimp only
-    omega
+    Nat.le_of_lt (h8mk.trans_lt hptr_lt), hN.of_le h16M, hN.of_le hms, hN.of_le h4blks,
+    fl.mp.hdisj_of_le ?_ ?_ ?_ ?_ ?_,
+    ⟨hv.fits_frontier.of_le ?_, hv.fits_frontier.of_le ?_, hv.fits_frontier.of_le ?_,
+      hv.fits_frontier.of_le ?_, hv.fits_frontier.of_le ?_, hv.fits_frontier.of_le ?_⟩⟩
   all_goals
-    dsimp only [BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap]
-    wram_omega
+    dsimp only [mp, epochBpMetaLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap]
+    first | omega | wram_omega
 
 /-- Derives `BlockPoolSysLayout.Valid w` from `FastEpochLayout.Valid`. -/
 theorem sys_valid {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     fl.sysL.Valid w := by
   refine ⟨hv.mp_valid, hv.io_valid, Set.disjoint_left.mpr fun addr hmp hio => ?_⟩
-  rcases mp_footprint_bounds hv hmp with ⟨h10, h18⟩ | ⟨hbm, hbt⟩
+  rcases mp_footprint_bounds hv hmp with ⟨_, h18⟩ | ⟨_, _⟩
   · exact hv.disj_fast_io addr (Or.inl ⟨by omega, h18⟩) hio
-  · have h36 := offBktMeta_ge_36 fl.c fl.w fl.N
-    have hpd := offBTreeMeta_le_offPageDir fl.c fl.w fl.N
-    exact hv.disj_fast_io addr (Or.inr ⟨by omega, by omega⟩) hio
+  · exact hv.disj_fast_io addr (Or.inr ⟨by wram_omega, by wram_omega⟩) hio
+
+/-- No address in `[fl.pBase, fl.pBase + 64)` belongs to `fl.OwnsFastAddr`. -/
+theorem not_ownsFast_pBase {fl : FastEpochLayout} {w fr addr : ℕ}
+    (hv : fl.Valid w fr) (hlo : fl.pBase ≤ addr) (hhi : addr < fl.pBase + 64) :
+    ¬fl.OwnsFastAddr addr := by
+  have hp := hv.pBase_lt_meta
+  rintro (h | h | h | hio)
+  case inr.inr.inr => exact hv.disj_pBase_io addr hlo hhi hio
+  all_goals omega
+
+/-- The immutable epoch capacity slot `fl.metaBase` does not belong to `fl.OwnsFastAddr`. -/
+theorem not_ownsFast_hdr0 {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
+    ¬fl.OwnsFastAddr fl.metaBase := by
+  rintro (h | h | h | hio)
+  case inr.inr.inr => exact hv.disj_fast_io fl.metaBase (Or.inl ⟨le_rfl, by omega⟩) hio
+  all_goals first | omega | wram_omega
+
+/-- No address in the seed region `[metaBase + offBktHash, metaBase + offBktMeta)` belongs to
+`fl.OwnsFastAddr`. -/
+theorem not_ownsFast_seeds {fl : FastEpochLayout} {w fr addr : ℕ}
+    (hv : fl.Valid w fr) (hlo : fl.metaBase + offBktHash ≤ addr)
+    (hhi : addr < fl.metaBase + offBktMeta fl.c fl.w fl.N) :
+    ¬fl.OwnsFastAddr addr := by
+  rintro (h | h | h | hio)
+  case inr.inr.inr => exact hv.disj_fast_io addr (Or.inr ⟨by wram_omega, by wram_omega⟩) hio
+  all_goals first | omega | wram_omega
+
+/-- Every address owned by `fl.sysL` lies within `fl.OwnsFastAddr`. -/
+theorem sys_owns {fl : FastEpochLayout} {w fr addr : ℕ} (hv : fl.Valid w fr)
+    (ha : addr ∈ fl.sysL.OwnsAddr) : fl.OwnsFastAddr addr := by
+  rcases ha with hmp | hio
+  · rcases mp_footprint_bounds hv hmp with ⟨h10, h18⟩ | ⟨hbm, hbt⟩
+    · exact Or.inl ⟨by omega, h18⟩
+    · exact Or.inr (Or.inr (Or.inl ⟨hbm, by wram_omega⟩))
+  · exact Or.inr (Or.inr (Or.inr hio))
 
 /-- Derives `FallbackLayout.Valid w` for `fl.fbL`. -/
 theorem fb_valid {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     fl.fbL.Valid w := by
-  have hK_pos : 0 < slabSize fl.N := hv.mp_valid.K_pos
-  have hlt := Nat.lt_div_mul_add hK_pos (a := fl.N)
-  have hm : fl.N / slabSize fl.N * slabSize fl.N + slabSize fl.N ≤
-      (fl.N / slabSize fl.N + 4) * slabSize fl.N := by
-    stride_omega
+  have hN : fl.fbL.N = fl.N := hv.nCap_eq
+  have hlt := (Nat.lt_div_mul_add hv.mp_valid.K_pos (a := fl.N)).trans_le
+    (by stride_omega : fl.N / slabSize fl.N * slabSize fl.N + slabSize fl.N ≤
+      (fl.N / slabSize fl.N + 4) * slabSize fl.N)
   refine
     { sys_valid := hv.sys_valid
-      thresh_le := by simpa only [FallbackLayout.N, fbL, sysL, hv.nCap_eq] using hv.thresh_le
-      N_le_U := by simpa only [FallbackLayout.N, fbL, sysL, hv.nCap_eq] using hv.N_le_U
-      M_eq := by simp only [FallbackLayout.N, fbL, sysL, mp, epochBpMetaLayout, hv.nCap_eq]
-      K_eq := by simp only [FallbackLayout.N, fbL, sysL, mp, epochBpMetaLayout, hv.nCap_eq]
-      N_lt_maxBlks_K := by
-        simpa only [FallbackLayout.N, hv.nCap_eq, fbL, sysL, mp, epochBpMetaLayout] using
-          hlt.trans_le hm
+      thresh_le := hN.symm ▸ hv.thresh_le
+      N_le_U := hN.symm ▸ hv.N_le_U
+      M_eq := congrArg numBucketsWhp hN.symm
+      K_eq := congrArg slabSize hN.symm
+      N_lt_maxBlks_K := hN.symm ▸ hlt
       fits_U := hv.fits_U
       V_le_pow := hv.V_le_pow
-      qBits_le := by simpa only [FallbackLayout.N, fbL, sysL, hv.nCap_eq] using hv.qBits_le
+      qBits_le := hN.symm ▸ hv.qBits_le
       vBits_eq := hv.vBits_eq
-      disjoint_hdr_sys := by
-        rw [Set.disjoint_left]
-        intro addr hh hs
-        dsimp only [FallbackLayout.hdrReg, fbL, sysL] at hh hs
-        rw [Set.mem_Ico] at hh
-        rcases hs with hmp | hio
-        · have := offBktMeta_ge_36 fl.c fl.w fl.N
-          rcases mp_footprint_bounds hv hmp with ⟨_, _⟩ | ⟨_, _⟩ <;> omega
-        · exact hv.disj_fast_io addr (Or.inl ⟨hh.1, by omega⟩) hio
-      disjoint_hash_sys := by
-        rw [Set.disjoint_left]
-        intro addr hb hs
-        dsimp only [FallbackLayout.bktHashReg, fbL, FallbackLayout.N, sysL, mp,
-          epochBpMetaLayout] at hb hs
-        rw [hv.nCap_eq, Set.mem_Ico, bktHashBase] at hb
-        have hfp : offBktHash + BitPackedDoubleTabulation.space fl.w (cTabWhp fl.c)
-            (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) = offFpHash fl.c fl.w fl.N := rfl
-        have hbm : offFpHash fl.c fl.w fl.N ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
+      disjoint_hdr_sys := Set.disjoint_left.mpr fun addr hh hs => by
+        simp only [FallbackLayout.hdrReg, fbL, Set.mem_Ico] at hh
         rcases hs with hmp | hio
         · rcases mp_footprint_bounds hv hmp with ⟨_, _⟩ | ⟨_, _⟩
-          · wram_omega
           · omega
-        · have hbt := offBTreeMeta_le_offPageDir fl.c fl.w fl.N
-          have hbm2 := offBktMeta_lt_offBTreeMeta fl.c fl.w fl.N
-          exact hv.disj_fast_io addr (Or.inr ⟨by wram_omega, by wram_omega⟩) hio
-      disjoint_hdr_hash := by
-        rw [Set.disjoint_left]
-        intro addr h1 h2
-        dsimp only [FallbackLayout.hdrReg, FallbackLayout.bktHashReg, fbL] at h1 h2
-        rw [Set.mem_Ico] at h1 h2
+          · wram_omega
+        · exact hv.disj_fast_io addr (Or.inl ⟨hh.1, by omega⟩) hio
+      disjoint_hash_sys := Set.disjoint_left.mpr fun addr hb hs => by
+        simp only [FallbackLayout.bktHashReg, FallbackLayout.N, fbL, sysL, mp,
+          epochBpMetaLayout, hv.nCap_eq, Set.mem_Ico] at hb
+        exact hv.not_ownsFast_seeds hb.1 (by wram_omega) (hv.sys_owns hs)
+      disjoint_hdr_hash := Set.disjoint_left.mpr fun _ h1 h2 => by
+        simp only [FallbackLayout.hdrReg, FallbackLayout.bktHashReg, fbL, Set.mem_Ico] at h1 h2
         wram_omega }
 
 /-- Derives `BTreeEpochLayout.Valid fl.w` for `fl.btL` via `valid_epochBTreeLayout`. -/
 theorem bt_valid {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     fl.btL.Valid fl.w := by
-  obtain ⟨hN, hpd_fr⟩ := valid_pageDir_frontier hv
-  have hbt := offBTreeVals_end_lt_offPageDir fl.c fl.w fl.N
-  have hfit_fr : Fits fl.w fr := hv.w_eq ▸ hv.fits_frontier
-  have hfit_end : Fits fl.w (fl.metaBase + offBTreeVals fl.c fl.w fl.N +
-      packedWords (totalBTreeNodesWhp fl.N) (valsWordBitsWhp fl.N) fl.w) := by
-    fits
-  exact valid_epochBTreeLayout (c := fl.c) (w := fl.w) (N := fl.N) hv.thresh_le hN
-    (by wram_omega)
-    (by wram_omega)
-    (by wram_omega)
-    hfit_end
+  have hmf := hv.meta_offEpochEnd_le
+  exact valid_epochBTreeLayout (c := fl.c) (w := fl.w) (N := fl.N) hv.thresh_le
+    (hv.w_eq ▸ hv.fits_U.of_le hv.N_le_U) (by wram_omega) (by wram_omega) (by wram_omega)
+    ((hv.w_eq ▸ hv.fits_frontier).of_le (by wram_omega))
 
 /-- Derives `EpochTrieLayout.Valid` for `fl.trieL`, giving `BufRt.Valid` and disjointness. -/
 theorem trie_valid {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     fl.trieL.Valid := by
-  obtain ⟨hN, hpd_fr⟩ := valid_pageDir_frontier hv
-  have h36 := offBktMeta_ge_36 fl.c fl.w fl.N
-  have hbm := offBktMeta_lt_offBTreeMeta fl.c fl.w fl.N
-  have hc0 : 36 ≤ offTrieChild fl.c fl.w fl.N 0 := by wram_omega
-  have hend :
-      offTrieItem fl.c fl.w fl.N 1 + trieItemWords fl.w fl.N = offPageDir fl.c fl.w fl.N := by
-    wram_omega
+  have hmf := hv.meta_offEpochEnd_le
   dsimp only [trieL, epochTrieLayout]
-  refine ⟨hv.thresh_le, hN, ?_, fun _ hh => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · dsimp only
-    decide
-  · dsimp only at hh ⊢
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hh
-    rcases hh with rfl | rfl | rfl | rfl <;> omega
-  all_goals dsimp only [EpochTrieLayout.childWords, EpochTrieLayout.metaWords,
-    EpochTrieLayout.itemsWords, EpochTrieLayout.endAddr]
-  · wram_omega
-  · wram_omega
-  · wram_omega
-  · wram_omega
-  · wram_omega
-  · exact (hv.w_eq ▸ hv.fits_frontier).of_le (by
-      change fl.metaBase + offTrieItem fl.c fl.w fl.N 1 + trieItemWords fl.w fl.N ≤ _
-      omega)
+  refine ⟨hv.thresh_le, hv.w_eq ▸ hv.fits_U.of_le hv.N_le_U, (by decide : [32, 33, 34, 35].Nodup),
+    fun _ hh => ?_, ?_, ?_, ?_, ?_, ?_, (hv.w_eq ▸ hv.fits_frontier).of_le ?_⟩
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hh
+    rcases hh with rfl | rfl | rfl | rfl <;> wram_omega
+  all_goals
+    dsimp only [EpochTrieLayout.childWords, EpochTrieLayout.metaWords,
+      EpochTrieLayout.itemsWords, EpochTrieLayout.endAddr]
+    wram_omega
 
 /-- Derives `(fl.trieL.toBufRt role).Valid w` from `FastEpochLayout.Valid`. -/
 theorem trie_valid_w {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) (role : ℕ) :
@@ -742,84 +667,24 @@ theorem hash_bounds {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
       (bCharWhp fl.N) (bWhp fl.N) ≤ fr ∧
     fl.fpHashBase + BitPackedDoubleTabulation.space fl.w (cTabWhp fl.c) (dTabWhp fl.c)
       (bCharWhp fl.N) (fpBitsWhp fl.N) ≤ fr := by
-  have hw_pos := hv.io_valid.hw
-  have hU_lt : fl.U < 2 ^ w := hv.fits_U
   have hN_lt : fl.N < 2 ^ w := hv.fits_U.of_le hv.N_le_U
   obtain ⟨_, _, hbc_w, hbw_w, hfp_w, _, _, _, htop_le, hbot_le, _⟩ :=
     largeEpoch_param_bounds hv.thresh_le hN_lt
   have hbc1 : 1 ≤ 2 ^ bCharWhp fl.N := Nat.one_le_two_pow
+  have hd_pos : 1 ≤ dTabWhp fl.c := by
+    have := le_qTabWhp fl.c
+    unfold dTabWhp
+    nlinarith
   have hc1_le : cTabWhp fl.c + 1 ≤
-      BitPackedDoubleTabulation.topEntries (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) := by
-    unfold BitPackedDoubleTabulation.topEntries dTabWhp
-    have hq := le_qTabWhp fl.c
-    have hd_pos : 1 ≤ 2 * qTabWhp fl.c * (cTabWhp fl.c + 1) := by nlinarith
-    calc cTabWhp fl.c + 1
-        ≤ (cTabWhp fl.c + 1) * (2 * qTabWhp fl.c * (cTabWhp fl.c + 1)) :=
-          Nat.le_mul_of_pos_right _ hd_pos
-      _ ≤ _ := Nat.le_mul_of_pos_right _ hbc1
+      BitPackedDoubleTabulation.topEntries (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) :=
+    (Nat.le_mul_of_pos_right _ hd_pos).trans (Nat.le_mul_of_pos_right _ hbc1)
   have hd_le : dTabWhp fl.c ≤
       BitPackedDoubleTabulation.botEntries (dTabWhp fl.c) (bCharWhp fl.N) :=
     Nat.le_mul_of_pos_right _ hbc1
-  obtain ⟨_, hpd_fr⟩ := valid_pageDir_frontier hv
-  have hbt := offBTreeMeta_le_offPageDir fl.c fl.w fl.N
-  have hbm_bt := offBktMeta_lt_offBTreeMeta fl.c fl.w fl.N
-  have hfp_bm : offFpHash fl.c fl.w fl.N ≤ offBktMeta fl.c fl.w fl.N := Nat.le_add_right _ _
-  have hfp_eq : offBktHash + BitPackedDoubleTabulation.space fl.w (cTabWhp fl.c) (dTabWhp fl.c)
-      (bCharWhp fl.N) (bWhp fl.N) = offFpHash fl.c fl.w fl.N := rfl
-  have hbm_eq : offFpHash fl.c fl.w fl.N + BitPackedDoubleTabulation.space fl.w (cTabWhp fl.c)
-      (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) = offBktMeta fl.c fl.w fl.N := rfl
-  refine ⟨w0Whp_pos fl.U, w0Whp_le_w hw_pos hU_lt.le, hbc_w, hbw_w, hfp_w,
-    lt_of_le_of_lt (hd_le.trans hbot_le) hN_lt,
-    lt_of_le_of_lt (hc1_le.trans htop_le) hN_lt,
-    lt_of_le_of_lt htop_le hN_lt,
-    lt_of_le_of_lt hbot_le hN_lt, ?_, ?_⟩
-  · wram_omega
-  · wram_omega
-
-/-- No address in `[fl.pBase, fl.pBase + 64)` belongs to `fl.OwnsFastAddr`. -/
-theorem not_ownsFast_pBase {fl : FastEpochLayout} {w fr addr : ℕ}
-    (hv : fl.Valid w fr) (hlo : fl.pBase ≤ addr) (hhi : addr < fl.pBase + 64) :
-    ¬fl.OwnsFastAddr addr := by
-  have hp := hv.pBase_lt_meta
-  rintro (h1 | h2 | h3 | hio)
-  · omega
-  · omega
-  · omega
-  · exact hv.disj_pBase_io addr hlo hhi hio
-
-/-- The immutable epoch capacity slot `fl.metaBase` does not belong to `fl.OwnsFastAddr`. -/
-theorem not_ownsFast_hdr0 {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
-    ¬fl.OwnsFastAddr fl.metaBase := by
-  have h36 := offBktMeta_ge_36 fl.c fl.w fl.N
-  rintro (h1 | h2 | h3 | hio)
-  · omega
-  · omega
-  · omega
-  · exact hv.disj_fast_io fl.metaBase (Or.inl ⟨le_rfl, by omega⟩) hio
-
-/-- No address in the seed region `[metaBase + offBktHash, metaBase + offBktMeta)` belongs to
-`fl.OwnsFastAddr`. -/
-theorem not_ownsFast_seeds {fl : FastEpochLayout} {w fr addr : ℕ}
-    (hv : fl.Valid w fr) (hlo : fl.metaBase + offBktHash ≤ addr)
-    (hhi : addr < fl.metaBase + offBktMeta fl.c fl.w fl.N) :
-    ¬fl.OwnsFastAddr addr := by
-  rintro (h1 | h2 | h3 | hio)
-  · wram_omega
-  · wram_omega
-  · omega
-  · have hbt := offBTreeVals_end_lt_offPageDir fl.c fl.w fl.N
-    have hbm := offBktMeta_lt_offBTreeMeta fl.c fl.w fl.N
-    exact hv.disj_fast_io addr (Or.inr ⟨by wram_omega, by wram_omega⟩) hio
-
-/-- Every address owned by `fl.sysL` lies within `fl.OwnsFastAddr`. -/
-theorem sys_owns {fl : FastEpochLayout} {w fr addr : ℕ} (hv : fl.Valid w fr)
-    (ha : addr ∈ fl.sysL.OwnsAddr) : fl.OwnsFastAddr addr := by
-  rcases ha with hmp | hio
-  · rcases mp_footprint_bounds hv hmp with ⟨h10, h18⟩ | ⟨hbm, hbt⟩
-    · exact Or.inl ⟨by omega, h18⟩
-    · have := offBTreeMeta_le_offPageDir fl.c fl.w fl.N
-      exact Or.inr (Or.inr (Or.inl ⟨hbm, by omega⟩))
-  · exact Or.inr (Or.inr (Or.inr hio))
+  have hmf := hv.meta_offEpochEnd_le
+  refine ⟨w0Whp_pos fl.U, w0Whp_le_w hv.io_valid.hw hv.fits_U.le, hbc_w, hbw_w, hfp_w,
+    (hd_le.trans hbot_le).trans_lt hN_lt, (hc1_le.trans htop_le).trans_lt hN_lt,
+    htop_le.trans_lt hN_lt, hbot_le.trans_lt hN_lt, by wram_omega, by wram_omega⟩
 
 end Valid
 
@@ -832,24 +697,19 @@ theorem trie_owns (fl : FastEpochLayout) (role addr : ℕ)
     Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
   split_ifs at ha
   all_goals
-    rcases ha with ((ha | ha) | ha) | ha
-    · rcases ha with rfl | rfl
-      all_goals exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    all_goals
-      dsimp only [offTrieChild, offTrieNode, offTrieItem] at ha
-      exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
+    rcases ha with (((rfl | rfl) | ha) | ha) | ha
+    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+    all_goals exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
 
 end FastEpochLayout
 
 /-- Frontier bound for `(fl.trieL.toBufRt role)` derived from `fl.Valid w fr`. -/
 theorem trie_inFrontier {fl : FastEpochLayout} {w fr : ℕ}
     (hv : fl.Valid w fr) (role : ℕ) : (fl.trieL.toBufRt role).inFrontier fr := by
-  have hend := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
-  have hmf := hv.meta_frontier
-  rw [← hend] at hmf
-  have hle := EpochTrieLayout.toBufRt_endAddr_le
-    (L := fl.trieL) (Nat.le_of_add_right_le hv.trie_valid.hi0_le_i1) role
-  refine hle.trans ?_
+  have hmf := hv.meta_offEpochEnd_le
+  refine (EpochTrieLayout.toBufRt_endAddr_le
+    (L := fl.trieL) (Nat.le_of_add_right_le hv.trie_valid.hi0_le_i1) role).trans ?_
   dsimp only [EpochTrieLayout.endAddr, EpochTrieLayout.itemsWords, FastEpochLayout.trieL,
     epochTrieLayout]
   wram_omega
@@ -871,20 +731,20 @@ theorem FastLayoutReady.of_modifies {w : ℕ} {fl : FastEpochLayout} {S : Set �
     (hS : ∀ a ∈ S, fl.OwnsFastAddr a) (hm : Memory.Modifies S s s') :
     FastLayoutReady w fl s' := by
   obtain ⟨hv, hpt, hbkt, hfp⟩ := hr
-  obtain ⟨_, _, _, _, _, _, _, _, _, hbkt_fr, hfp_fr⟩ := hv.hash_bounds
+  have hmf := hv.meta_offEpochEnd_le
+  have hp_fr := hv.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hv.meta_frontier)
   have hsp_bkt := BitPackedDoubleTabulation.space_pos fl.w (cTabWhp fl.c) (dTabWhp fl.c)
     (bCharWhp fl.N) (bWhp fl.N)
   have hsp_fp := BitPackedDoubleTabulation.space_pos fl.w (cTabWhp fl.c) (dTabWhp fl.c)
     (bCharWhp fl.N) (fpBitsWhp fl.N)
-  have hp_fr := hv.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hv.meta_frontier)
   have hout : ∀ a < s.frontier, ¬fl.OwnsFastAddr a → s'.mem a = s.mem a := fun a ha hnot =>
     hm.2 a ha fun haS => hnot (hS a haS)
-  have hbkt_eq : s'.mem fl.bktHashBase = s.mem fl.bktHashBase :=
-    hout _ (by wram_omega) (hv.not_ownsFast_seeds (by wram_omega) (by wram_omega))
-  have hfp_eq : s'.mem fl.fpHashBase = s.mem fl.fpHashBase :=
-    hout _ (by wram_omega) (hv.not_ownsFast_seeds (by wram_omega) (by wram_omega))
-  refine ⟨hfr.symm ▸ hv, hpt.congr fun a h1 h2 =>
-    hout a (by omega) (hv.not_ownsFast_pBase h1 h2), hbkt_eq ▸ hbkt, hfp_eq ▸ hfp⟩
+  refine ⟨hfr.symm ▸ hv,
+    hpt.congr fun a h1 h2 => hout a (by omega) (hv.not_ownsFast_pBase h1 h2),
+    (hout fl.bktHashBase (by wram_omega) (hv.not_ownsFast_seeds (by wram_omega) (by wram_omega))) ▸
+      hbkt,
+    (hout fl.fpHashBase (by wram_omega) (hv.not_ownsFast_seeds (by wram_omega) (by wram_omega))) ▸
+      hfp⟩
 
 /-- Frame preservation for `FastLayoutReady` under any state transition that keeps `frontier`
 fixed and agrees outside `fl.OwnsFastAddr`. -/
@@ -907,183 +767,6 @@ theorem FastProgPre.pBase_bound {w pBase : ℕ} {s : Memory.State} (h : FastProg
 
 /-! ## Section 4: Concrete Layout & Sub-Layout Non-Vacuity Witness -/
 
-private theorem lt_two_pow_sub_seven {n : ℕ} (hn : 12 ≤ n) : n < 2 ^ (n - 7) := by
-  induction n, hn using Nat.le_induction with
-  | base => decide
-  | succ k hk ih =>
-    rw [Nat.succ_sub (by omega), Nat.pow_succ]
-    omega
-
-private theorem witness_paramWord_fits_lo {fl : FastEpochLayout} {w fr k : ℕ}
-    (hw128 : 128 ≤ w) (hv : fl.Valid w fr) (hc : fl.c = 1) (hk : k < 29) :
-    Fits w (fl.paramWord k) := by
-  have hN_lt : Fits w fl.N := hv.fits_U.of_le hv.N_le_U
-  obtain ⟨hptr, _, hbc_w, hbw_w, hfp_w, hnm_w, hkw_w, hvw_w, _, _, h16m, hms, h8mk, h4blks,
-    h16mt, hbt_tot, _, h6tr, h6q, _, _⟩ := largeEpoch_param_bounds hv.thresh_le hN_lt
-  obtain ⟨_, hw0_w, hbc_lt, _, _, hdt_lt, hc1_lt, _, _, _, _⟩ := hv.hash_bounds
-  have h8L12 : 8 * slabScale fl.N ^ 12 ≤ qEpochWhp fl.N :=
-    (Nat.mul_le_mul_right _ ((by decide : 8 ≤ 2 ^ 6).trans
-      (Nat.pow_le_pow_left (two_le_slabScale fl.N) 6))).trans_eq
-      (by rw [qEpochWhp, show 18 = 6 + 12 from rfl, pow_add])
-  have hN : ∀ {x}, x ≤ fl.N → Fits w x := fun h => hN_lt.of_le h
-  have hw_lt : ∀ {x}, x ≤ w → Fits w x := fun h => Nat.lt_of_le_of_lt h Nat.lt_two_pow_self
-  have h8t := eight_le_tMinWhp hv.thresh_le
-  have hq_le : qEpochWhp fl.N ≤ fl.N := by omega
-  have hrred : rRedWhp fl.c fl.N < 2 ^ w := by
-    have hmul : cTabWhp 1 * bCharWhp fl.N < 2 ^ 6 * 2 ^ (w - 7) :=
-      (Nat.mul_lt_mul_of_pos_left (hbc_lt.trans (lt_two_pow_sub_seven (by omega)))
-        (by decide)).trans_le (Nat.mul_le_mul_right _ (by decide : cTabWhp 1 ≤ 2 ^ 6))
-    rw [← pow_add, show 6 + (w - 7) = w - 1 from by omega] at hmul
-    unfold rRedWhp
-    exact (hc ▸ hmul).trans (Nat.pow_lt_pow_right (by decide) (by omega))
-  have h28 : 4 * (cTabWhp fl.c + 2) < 2 ^ w := hc ▸ ((by decide : 4 * (cTabWhp 1 + 2) < 2 ^ 9).trans
-    (Nat.pow_lt_pow_right (by decide) (by decide : 9 < 128))).trans_le
-    (Nat.pow_le_pow_right (by decide) hw128)
-  match k with
-  | 0 => exact hN_lt
-  | 1 => exact hv.fits_frontier.of_le (hv.meta_frontier.trans' (Nat.le_add_right _ _))
-  | 2 => exact hw_lt hv.w_eq.symm.le
-  | 3 => exact hw_lt hw0_w
-  | 4 => exact hrred
-  | 5 => exact Nat.lt_of_succ_lt hc1_lt
-  | 6 => exact hdt_lt
-  | 7 => exact hw_lt hbc_w.le
-  | 8 => exact hw_lt hbw_w.le
-  | 9 => exact hw_lt hfp_w.le
-  | 10 => exact hw_lt hptr
-  | 11 => exact hN (Nat.le_trans (Nat.le_mul_of_pos_left (2 ^ bWhp fl.N) (by decide)) h16m)
-  | 12 => exact hN (Nat.le_trans (Nat.le_mul_of_pos_left (slabSize fl.N)
-      (Nat.mul_pos (by decide) (Nat.two_pow_pos _))) h8mk)
-  | 13 => exact hN (Nat.le_trans (Nat.le_mul_of_pos_left (maxSlabsPerBktWhp fl.N)
-      (Nat.two_pow_pos _)) hms)
-  | 14 => exact hN (by omega : fl.N / slabSize fl.N + 4 ≤ fl.N)
-  | 15 => exact hN (by omega : maxTailWhp fl.N ≤ fl.N)
-  | 16 => exact hw_lt hnm_w.le
-  | 17 => exact hw_lt hkw_w.le
-  | 18 => exact hw_lt hvw_w.le
-  | 19 => exact hw_lt ((Nat.le_mul_of_pos_left (valLaneBitsWhp fl.N) (by omega)).trans hvw_w.le)
-  | 20 => exact hN ((tMinWhp_le_slabScale fl.N).trans
-      ((Nat.le_self_pow (by decide : 18 ≠ 0) _).trans hq_le))
-  | 21 => exact hN ((Nat.le_mul_of_pos_left (nSliceWhp fl.N)
-      (Nat.mul_pos (by decide) (Nat.two_pow_pos _))).trans hbt_tot)
-  | 22 => exact hN (by omega : maxTrieNodesWhp fl.c fl.N ≤ fl.N)
-  | 23 => exact hN hq_le
-  | 24 =>
-    exact (sMaxWhp_le_pow_bChar hv.thresh_le).trans_lt (Nat.pow_lt_pow_right (by decide) hbc_lt)
-  | 25 => exact hN ((Nat.mul_le_mul_right _ (by decide : 4 ≤ 8)).trans (h8L12.trans (by omega)))
-  | 26 => exact hN (by omega : 6 * slabScale fl.N ^ 12 ≤ fl.N)
-  | 27 => exact hN (by omega : 8 * slabScale fl.N ^ 12 ≤ fl.N)
-  | 28 => exact h28
-  | _ + 29 => exact absurd hk (by omega)
-
-private theorem witness_paramWord_fits_hi {fl : FastEpochLayout} {w fr k : ℕ}
-    (hv : fl.Valid w fr) (hup : fl.io.usePaged = 0) (hsb : fl.io.sideBit = 0)
-    (hmb : fl.io.pgL.metaBase = 0) (hod : fl.io.pgL.offDir = 0) (hot : fl.io.pgL.offTail = 0)
-    (hpb : fl.io.pgL.ptrB = 0) (hpgb : fl.io.pgL.pgB = 0) (hmp : fl.io.pgL.maxPages = 0)
-    (hk29 : 29 ≤ k) (hk : k < 64) : Fits w (fl.paramWord k) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, hbkt_fr, hfp_fr⟩ := hv.hash_bounds
-  have hw_lt : ∀ {x}, x ≤ w → Fits w x := fun h => Nat.lt_of_le_of_lt h Nat.lt_two_pow_self
-  have h_fr : ∀ {x}, x ≤ fr → Fits w x := fun h => hv.fits_frontier.of_le h
-  have h_off : ∀ {o}, o ≤ offEpochEnd fl.c fl.w fl.N → Fits w o := fun {o} h =>
-    h_fr ((Nat.le_add_left o fl.metaBase).trans ((Nat.add_le_add_left
-      (h.trans (offEpochEnd_eq_epochMetaWordsWhp hv.thresh_le).le) _).trans hv.meta_frontier))
-  have hdt : fl.dtOffBot ≤ offFpHash fl.c fl.w fl.N :=
-    (Nat.le_add_right _ _).trans (Nat.le_add_left _ _)
-  obtain ⟨j, rfl⟩ : ∃ j : Fin 35, k = 29 + j.val :=
-    ⟨⟨k - 29, by omega⟩, (Nat.add_sub_cancel' hk29).symm⟩
-  fin_cases j
-  all_goals
-    dsimp only [FastEpochLayout.paramWord]
-    simp only [hup, hsb, hmb, hod, hot, hpb, hpgb, hmp]
-    first
-    | exact Nat.two_pow_pos _ | exact (Nat.sub_le fl.U 1).trans_lt hv.fits_U
-    | exact Nat.lt_of_lt_of_le (Nat.sub_lt hv.V_pos zero_lt_one) hv.V_le_pow
-    | exact hw_lt hv.io_valid.hqBits | exact hw_lt hv.io_valid.hvBits
-    | exact hv.nCap_eq ▸ hv.fits_U.of_le hv.N_le_U
-    | exact Nat.lt_of_le_of_lt hv.io_valid.hwEq.symm.le Nat.lt_two_pow_self
-    | exact h_fr (hbkt_fr.trans' (Nat.le_add_right _ _))
-    | exact h_fr (hfp_fr.trans' (Nat.le_add_right _ _))
-    | exact h_off (offEpochEnd_eq_epochMetaWordsWhp hv.thresh_le).symm.le
-    | exact h_off (hdt.trans (by wram_omega)) | exact h_off (by wram_omega)
-    | exact h_fr ((Nat.le_add_right _ _).trans
-        (by simpa only [SlotIoLayout.inFrontier, hup, hsb, ↓reduceIte] using hv.io_frontier))
-    | exact h_fr (by simp only [hv.hdrBase_eq, hup, ↓reduceIte, Nat.zero_le])
-
-private theorem concrete_witness_core :
-    ∃ (w : ℕ) (fl : FastEpochLayout) (frW : ℕ),
-      fl.c = 1 ∧ fl.pBase = 0 ∧ fl.metaBase = 64 ∧ fl.io.usePaged = 0 ∧
-      fl.io.sideBit = 0 ∧ fl.io.pgL.metaBase = 0 ∧ fl.io.pgL.offDir = 0 ∧
-      fl.io.pgL.offTail = 0 ∧ fl.io.pgL.ptrB = 0 ∧ fl.io.pgL.pgB = 0 ∧
-      fl.io.pgL.maxPages = 0 ∧ 128 ≤ w ∧ frW < w ∧ 64 ≤ fl.bktHashBase ∧
-      64 ≤ fl.fpHashBase ∧ fl.Valid w frW := by
-  let N := whpThreshold 1
-  let qB := quotBitsWhp N N
-  let vB := valBits 2
-  let frBd := 64 + ((60000 * N * Dynamic.logLogFactor N) + 120) + (N * (qB + vB) + 2)
-  let w := max 128 (frBd + 1)
-  let io : SlotIoLayout :=
-    { usePaged := 0, sideBit := 0
-      pgL := { w, qBits := qB, vBits := vB, ptrB := 0, pgB := 0, maxPages := 0, nCap := N
-               metaBase := 0, hdrBase := 0, offDir := 0, offTail := 0
-               itemBase := 64 + epochMetaWordsWhp 1 w N } }
-  let fl : FastEpochLayout := { c := 1, U := N, V := 2, w, N, metaBase := 64, pBase := 0, io }
-  let frW := 64 + epochMetaWordsWhp 1 w N + packedWords N (qB + vB) w
-  have hfr_w : frBd < w := lt_of_lt_of_le (Nat.lt_succ_self frBd) (le_max_right _ _)
-  have hceil (A : ℕ) : (A + w - 1) / w ≤ A := Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by
-    have := Nat.mul_succ w A
-    have := Nat.le_mul_of_pos_left A (by omega : 0 < w)
-    omega))
-  have hfrW_lt : frW < w := by
-    have := (epochMetaWordsWhp_le_bits 1 w N).trans (Nat.add_le_add_right (hceil _) 120)
-    have : packedWords N (qB + vB) w ≤ N * (qB + vB) + 2 := Nat.add_le_add_right (hceil _) 2
-    omega
-  have hwN : N < 2 ^ w := by
-    have : 1 ≤ Dynamic.logLogFactor N := Dynamic.one_le_logLogFactor N
-    have : N ≤ 60000 * N * Dynamic.logLogFactor N := by nlinarith
-    have hN_fr : N ≤ frBd := by
-      dsimp only [frBd]
-      omega
-    exact (hN_fr.trans_lt hfr_w).trans Nat.lt_two_pow_self
-  have hqB : qB ≤ globalPtrBits N :=
-    (Nat.sub_le (Nat.clog 2 N) (bWhp N)).trans (Nat.clog_mono_right 2 (Nat.le_succ N))
-  have hvB : vB ≤ 1 := (Nat.clog_le_iff_le_pow (by decide)).mpr (by decide)
-  have hio_v : io.Valid w := ⟨by omega, rfl, hqB.trans (globalPtrBits_le_w le_rfl hwN),
-    hvB.trans (by omega), fun _ h => absurd rfl h, fun h => absurd rfl h⟩
-  have hdisj : ∀ a, (64 + epochMetaWordsWhp 1 w N ≤ a → False) → a ∉ io.ownedSet := fun a h m => by
-    simp only [SlotIoLayout.ownedSet, PageArenaLayout.itemSet, io, ↓reduceIte, Set.mem_Ico] at m
-    exact h m.1
-  have hv : fl.Valid w frW :=
-    { thresh_le := le_rfl, N_le_U := le_rfl, fits_U := hwN, V_pos := by decide
-      w_eq := rfl, pBase_lt_meta := le_rfl, meta_frontier := Nat.le_add_right _ _
-      fits_frontier := hfrW_lt.trans Nat.lt_two_pow_self, io_valid := hio_v
-      io_frontier := le_rfl, nCap_eq := rfl, qBits_le := le_rfl, vBits_eq := rfl
-      hdrBase_eq := rfl
-      disj_pBase_io := fun _ _ h => hdisj _ (by
-        dsimp only [fl] at h
-        omega)
-      disj_fast_io := fun _ h => hdisj _ (by
-        dsimp only [fl] at h
-        have h36 : 36 ≤ offPageDir 1 w N := by wram_omega
-        have hpd := (FastEpochLayout.Valid.offPageDir_le_offEpochEnd 1 w N).trans
-          (offEpochEnd_eq_epochMetaWordsWhp (c := 1) (w := w) (N := N) le_rfl).le
-        rcases h with ⟨_, _⟩ | ⟨_, _⟩ <;> omega) }
-  refine ⟨w, fl, frW, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_max_left _ _,
-    hfrW_lt, ?_, ?_, hv⟩
-  · dsimp only [fl]
-    wram_omega
-  · dsimp only [fl]
-    wram_omega
-
-/-- Construct a concrete `FastEpochLayout.Valid` witness with `pBase = 0`, `metaBase = 64`,
-non-paged slot I/O (`usePaged = 0`), and `64 ≤ bktHashBase, fpHashBase`. -/
-theorem FastEpochLayout.exists_valid_witness :
-    ∃ (w : ℕ) (fl : FastEpochLayout) (frW : ℕ),
-      fl.pBase = 0 ∧ fl.metaBase = 64 ∧ fl.io.usePaged = 0 ∧
-      64 ≤ fl.bktHashBase ∧ 64 ≤ fl.fpHashBase ∧ fl.Valid w frW := by
-  obtain ⟨w, fl, frW, _, hp, hmb, hup, _, _, _, _, _, _, _, _, _, hbkt, hfp, hv⟩ :=
-    concrete_witness_core
-  exact ⟨w, fl, frW, hp, hmb, hup, hbkt, hfp, hv⟩
-
 /-- Construct a concrete well-formed, ready, zeroed-region `FastEpochLayout` witness with
 `pBase = 0`, `metaBase = 64`, `io.usePaged = 0`, and `io.StateInvWithSlack s₀.mem 0 0`. -/
 theorem FastEpochLayout.exists_ready_wellFormed_witness :
@@ -1091,22 +774,75 @@ theorem FastEpochLayout.exists_ready_wellFormed_witness :
       fl.pBase = 0 ∧ fl.metaBase = 64 ∧ fl.io.usePaged = 0 ∧
       Memory.WellFormed w s₀ ∧ FastLayoutReady w fl s₀ ∧
       (∀ a, 64 ≤ a → s₀.mem a = 0) ∧ fl.io.StateInvWithSlack s₀.mem 0 0 := by
-  obtain ⟨w, fl, frW, hc, hp, hup, hup0, hsb, hmb, hod, hot, hpb, hpgb, hmp, hw128, hfr_lt,
-    hbkt, hfp, hv⟩ := concrete_witness_core
+  let N := whpThreshold 1
+  let qB := quotBitsWhp N N
+  let frBd := 64 + ((60000 * N * Dynamic.logLogFactor N) + 121) + (N * (qB + valBits 2) + 3)
+  let mkFl (w : ℕ) : FastEpochLayout :=
+    ⟨1, N, 2, w, N, 64, 0, ⟨0, 0, ⟨w, qB, valBits 2, 0, 0, 0, N, 0, 0, 0, 0,
+      64 + epochMetaWordsWhp 1 w N⟩⟩⟩
+  let pLo (k : ℕ) := if k = 2 then 0 else (mkFl 0).paramWord k
+  let w := max (frBd + 1) ((Finset.range 29).sup pLo + 1)
+  let fl := mkFl w
+  let frW := 64 + epochMetaWordsWhp 1 w N + packedWords N (qB + valBits 2) w
+  have hfr_w : frBd < w := Nat.lt_of_succ_le (le_max_left _ _)
+  have hceil (A : ℕ) : (A + w - 1) / w ≤ A + 1 :=
+    Nat.div_le_of_le_mul (Nat.sub_le_of_le_add (by nlinarith))
+  have ⟨hfrW_lt, hN_lt_w⟩ : frW < w ∧ N < w := by
+    have := (epochMetaWordsWhp_le_bits 1 w N).trans (Nat.add_le_add_right (hceil _) 120)
+    have : packedWords N (qB + valBits 2) w ≤ _ := Nat.add_le_add_right (hceil _) 2
+    have := Nat.mul_le_mul_left (60000 * N) (Dynamic.one_le_logLogFactor N)
+    exact ⟨by omega, by omega⟩
+  have ⟨hwN, hvB⟩ : N < 2 ^ w ∧ valBits 2 ≤ 1 := ⟨hN_lt_w.trans Nat.lt_two_pow_self, by decide⟩
+  have hqb_w : qB ≤ w := ((Nat.sub_le (Nat.clog 2 N) (bWhp N)).trans
+    (Nat.clog_mono_right 2 (Nat.le_succ N))).trans (globalPtrBits_le_w le_rfl hwN)
+  have hend := offEpochEnd_eq_epochMetaWordsWhp (c := 1) (w := w) (N := N) le_rfl
+  have ⟨h64_end, h64_18, h64_pd⟩ : 64 + offEpochEnd 1 w N ≤ w ∧
+      64 + 18 ≤ 64 + offEpochEnd 1 w N ∧ 64 + offPageDir 1 w N ≤ 64 + offEpochEnd 1 w N :=
+    ⟨by omega, by wram_omega, by wram_omega⟩
+  have hdisj : ∀ a < 64 + offEpochEnd 1 w N, a ∉ fl.io.ownedSet := fun a h m => by
+    simp only [SlotIoLayout.ownedSet, PageArenaLayout.itemSet, fl, mkFl, ↓reduceIte,
+      Set.mem_Ico] at m
+    omega
+  have hv : fl.Valid w frW :=
+    ⟨le_rfl, le_rfl, hwN, Nat.zero_lt_two, rfl, le_rfl, Nat.le_add_right _ _,
+      hfrW_lt.trans Nat.lt_two_pow_self,
+      ⟨by omega, rfl, hqb_w, hvB.trans (by omega), fun _ h => absurd rfl h,
+        fun h => absurd rfl h⟩,
+      le_rfl, rfl, le_rfl, rfl, rfl,
+      fun _ _ h => hdisj _ (Nat.lt_of_lt_of_le h (Nat.le_add_right _ _)),
+      fun _ h => hdisj _ (h.elim (fun h => h.2.trans_le h64_18) fun h => h.2.trans_le h64_pd)⟩
   let s₀ : Memory.State := ⟨fun a => if a < 64 then fl.paramWord a else 0, frW⟩
   have hm0 {a} (ha : 64 ≤ a) : s₀.mem a = 0 := by simp only [s₀, Nat.not_lt.mpr ha, ↓reduceIte]
-  have hr₀ : FastLayoutReady w fl s₀ :=
-    ⟨hv, fun k hk => by simp only [s₀, hp, Nat.zero_add, hk, ↓reduceIte],
-      hm0 hbkt ▸ Nat.two_pow_pos _, hm0 hfp ▸ Nat.two_pow_pos _⟩
-  have hwf : Memory.WellFormed w s₀ := ⟨hv.fits_frontier, fun a => by
-    dsimp only [s₀]
-    split_ifs with ha
-    · by_cases h29 : a < 29
-      · exact witness_paramWord_fits_lo hw128 hv hc h29
-      · exact witness_paramWord_fits_hi hv hup0 hsb hmb hod hot hpb hpgb hmp (by omega) ha
-    · exact Nat.two_pow_pos _⟩
-  exact ⟨w, fl, s₀, hp, hup, hup0, hwf, hr₀, fun _ h => hm0 h,
-    by simp only [SlotIoLayout.StateInvWithSlack, hup0, ↓reduceIte, Nat.zero_le]⟩
+  have hdt : BitPackedDoubleTabulation.offBot w (cTabWhp 1) (dTabWhp 1) (bCharWhp N) ≤
+      offFpHash 1 w N := (Nat.le_add_right _ _).trans (Nat.le_add_left _ _)
+  have hparam_le : ∀ k < 64, fl.paramWord k ≤ w := fun k hk => by
+    have hle : k < 29 → k ≠ 2 → (mkFl 0).paramWord k ≤ w := fun h29 h2 => by
+      simpa only [pLo, h2, ↓reduceIte] using (Finset.le_sup (f := pLo)
+        (Finset.mem_range.mpr h29)).trans (Nat.le_of_succ_le (le_max_right _ _))
+    dsimp only [fl, mkFl] at hle ⊢
+    clear_value N qB frBd w frW
+    interval_cases k
+    all_goals
+      dsimp only [FastEpochLayout.paramWord] at hle ⊢
+      simp only [FastEpochLayout.dtOffBot] at hle ⊢
+      first | omega | wram_omega
+  exact ⟨w, fl, s₀, rfl, rfl, rfl,
+    ⟨hv.fits_frontier, fun a => if ha : a < 64 then
+      by simpa only [Fits, s₀, ha, ↓reduceIte] using (hparam_le a ha).trans_lt Nat.lt_two_pow_self
+      else by simpa only [Fits, s₀, ha, ↓reduceIte] using Nat.two_pow_pos w⟩,
+    ⟨hv, fun k hk => by simp only [s₀, fl, mkFl, Nat.zero_add, hk, ↓reduceIte],
+      hm0 (Nat.le_add_right 64 _) ▸ Nat.two_pow_pos _,
+      hm0 (Nat.le_add_right 64 _) ▸ Nat.two_pow_pos _⟩,
+    fun _ => hm0, by simp only [SlotIoLayout.StateInvWithSlack, fl, mkFl, ↓reduceIte, Nat.zero_le]⟩
+
+/-- Construct a concrete `FastEpochLayout.Valid` witness with `pBase = 0`, `metaBase = 64`,
+non-paged slot I/O (`usePaged = 0`), and `64 ≤ bktHashBase, fpHashBase`. -/
+theorem FastEpochLayout.exists_valid_witness :
+    ∃ (w : ℕ) (fl : FastEpochLayout) (frW : ℕ),
+      fl.pBase = 0 ∧ fl.metaBase = 64 ∧ fl.io.usePaged = 0 ∧
+      64 ≤ fl.bktHashBase ∧ 64 ≤ fl.fpHashBase ∧ fl.Valid w frW := by
+  obtain ⟨w, fl, s₀, hp, hmb, hup, _, hr, _, _⟩ := FastEpochLayout.exists_ready_wellFormed_witness
+  exact ⟨w, fl, s₀.frontier, hp, hmb, hup, by wram_omega, by wram_omega, hr.1⟩
 
 private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (s : Memory.State),
@@ -1114,15 +850,8 @@ private example :
       fl.sysL.Valid w ∧ fl.fbL.Valid w ∧ fl.btL.Valid fl.w ∧ fl.trieL.Valid ∧
       (fl.trieL.toBufRt 0).Valid w ∧ (fl.trieL.toBufRt 1).Valid w ∧
       Disjoint (fl.trieL.toBufRt 0).ownedSet (fl.trieL.toBufRt 1).ownedSet := by
-  obtain ⟨w, fl, frW, hp, _, _, hbkt, hfp, hv⟩ := FastEpochLayout.exists_valid_witness
-  let s : Memory.State := ⟨fun a => if a < 64 then fl.paramWord a else 0, frW⟩
-  have hs0 {a} (ha : 64 ≤ a) : s.mem a < 2 ^ (w0Whp fl.U - 1) := by
-    dsimp only [s]
-    split_ifs
-    · omega
-    · exact Nat.two_pow_pos _
-  have hr : FastLayoutReady w fl s :=
-    ⟨hv, fun k hk => by simp only [s, hp, Nat.zero_add, hk, ↓reduceIte], hs0 hbkt, hs0 hfp⟩
+  obtain ⟨w, fl, s, _, _, _, _, hr, _, _⟩ := FastEpochLayout.exists_ready_wellFormed_witness
+  have hv := hr.1
   exact ⟨w, fl, s, ⟨fl, rfl, hr⟩, hv.sys_valid, hv.fb_valid, hv.bt_valid, hv.trie_valid,
     hv.trie_valid_w 0, hv.trie_valid_w 1,
     EpochTrieLayout.toBufRt_disjoint hv.trie_valid (by decide) (by decide) (by decide)⟩

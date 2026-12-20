@@ -152,16 +152,11 @@ theorem exists_heavy_tail_bkt {M K tailLen : ℕ} {ownerTail : ℕ → ℕ}
   · exact ⟨0, hM, Nat.zero_le _⟩
   by_contra hall
   push Not at hall
-  have hpart : ∑ b ∈ Finset.range M,
-      ((Finset.range tailLen).filter (fun t => ownerTail t = b)).card = tailLen := by
-    have hmaps : ∀ t ∈ Finset.range tailLen, ownerTail t ∈ Finset.range M :=
-      fun t ht => mem_range.mpr (hown t (mem_range.mp ht))
-    simpa only [card_range] using (card_eq_sum_card_fiberwise hmaps).symm
-  have hsum_le : ∑ b ∈ Finset.range M,
-      ((Finset.range tailLen).filter (fun t => ownerTail t = b)).card ≤
-      ∑ _b ∈ Finset.range M, (K - 1) :=
-    Finset.sum_le_sum fun b hb => Nat.le_sub_one_of_lt (hall b (mem_range.mp hb))
-  rw [hpart, sum_const, card_range, smul_eq_mul] at hsum_le
+  have hsum : tailLen ≤ M * (K - 1) := by
+    simpa only [card_range, sum_const, smul_eq_mul] using
+      (card_eq_sum_card_fiberwise (f := ownerTail) (s := Finset.range tailLen)
+        (t := Finset.range M) fun t ht => mem_range.mpr (hown t (mem_range.mp ht))).trans_le
+        (Finset.sum_le_sum fun b hb => Nat.le_sub_one_of_lt (hall b (mem_range.mp hb)))
   have hlt_mk : M * (K - 1) < M * K := Nat.mul_lt_mul_of_pos_left (by omega) hM
   omega
 
@@ -177,18 +172,14 @@ theorem Valid.appendTail {fb : FallbackState} {bkt : ℕ} (h : fb.Valid)
     (htl : fb.tailLen + 1 ≤ 6 * fb.M * fb.K) (hbkt : bkt < fb.M) :
     (fb.appendTail bkt).Valid where
   blocks_le := Nat.le_add_right_of_le h.blocks_le
-  tail_le := by
-    change fb.nSide + 1 - fb.fullBlocks * fb.K ≤ 6 * fb.M * fb.K
-    change fb.nSide - fb.fullBlocks * fb.K + 1 ≤ 6 * fb.M * fb.K at htl
-    omega
+  tail_le := (show (fb.appendTail bkt).tailLen = fb.tailLen + 1 from
+    Nat.sub_add_comm h.blocks_le).trans_le htl
   blk_lt := h.blk_lt
   tail_lt t ht := by
-    change t < fb.nSide + 1 - fb.fullBlocks * fb.K at ht
-    change Function.update fb.ownerTail fb.tailLen bkt t < fb.M
-    have hle : t ≤ fb.tailLen := by
-      change t ≤ fb.nSide - fb.fullBlocks * fb.K
-      omega
-    rcases Nat.lt_or_eq_of_le hle with ht' | rfl
+    rw [show (fb.appendTail bkt).tailLen = fb.tailLen + 1 from
+      Nat.sub_add_comm h.blocks_le] at ht
+    dsimp only [FallbackState.appendTail]
+    rcases Nat.lt_succ_iff_lt_or_eq.mp ht with ht' | rfl
     · rw [Function.update_of_ne ht'.ne]
       exact h.tail_lt t ht'
     · rw [Function.update_self]
@@ -225,25 +216,29 @@ even lanes). -/
   ownerTail := fun t =>
     if t < 8 * mp.M * mp.K then mp.rdTailOwnerBkt mem t else 0
 
-private theorem extractFallback_eq_mk {mp : BlockPoolLayout} {mem : ℕ → ℕ}
-    {ns fb : ℕ} {ob ot : ℕ → ℕ}
-    (hs0 : mem mp.hdrBase = ns) (hs1 : mem (mp.hdrBase + 1) = fb)
-    (hblk : ∀ blk < mp.maxBlks, mp.rdBlkMeta1 mem blk = ob blk)
-    (hblk0 : ∀ blk, mp.maxBlks ≤ blk → ob blk = 0)
-    (htl : ∀ t < 8 * mp.M * mp.K, mp.rdTailOwnerBkt mem t = ot t)
-    (htl0 : ∀ t, 8 * mp.M * mp.K ≤ t → ot t = 0) :
-    extractFallback mp mem = ⟨mp.M, mp.K, ns, fb, ob, ot⟩ := by
-  unfold extractFallback
-  rw [hs0, hs1]
-  congr 1
-  · ext blk
-    split_ifs with h
-    · exact hblk blk h
-    · exact (hblk0 blk (Nat.le_of_not_lt h)).symm
-  · ext t
-    split_ifs with h
-    · exact htl t h
-    · exact (htl0 t (Nat.le_of_not_lt h)).symm
+private theorem readPacked_ite_congr {base k w M N : ℕ} {f : ℕ → ℕ} {mem₁ mem₂ : ℕ → ℕ}
+    (hw : 0 < w) (hbound : ∀ x < N, f x < M)
+    (heq : ∀ a ∈ Set.Ico base (base + packedWords M k w), mem₁ a = mem₂ a) :
+    (fun x => if x < N then readPacked base k w mem₁ (f x) else 0) =
+      (fun x => if x < N then readPacked base k w mem₂ (f x) else 0) := by
+  funext x
+  split_ifs with hx
+  · exact readPacked_congr hw heq (hbound x hx)
+  · rfl
+
+private theorem readPacked_ite_write {base k w N idx val : ℕ} {f : ℕ → ℕ} {mem : ℕ → ℕ}
+    (hw : 0 < w) (hinj : Function.Injective f) (hidx : idx < N) (hval : val < 2 ^ k) :
+    (fun x => if x < N then readPacked base k w
+        (writePacked base k w mem (f idx) val) (f x) else 0) =
+      Function.update (fun x => if x < N then readPacked base k w mem (f x) else 0) idx val := by
+  funext x
+  by_cases hx : x = idx
+  · subst hx
+    rw [ite_eq_left hidx, Function.update_self, readPacked_writePacked_self _ _ _ _ _ hval]
+  · rw [Function.update_of_ne hx]
+    split_ifs
+    · exact readPacked_writePacked_of_ne hw mem (hinj.ne hx) val
+    · rfl
 
 /-- Double a tail-slot bound `t < 8 * mp.M * mp.K` into the packed lane bound
 `2 * t < 16 * mp.M * mp.K`. -/
@@ -256,53 +251,35 @@ theorem tail_two_mul_lt {mp : BlockPoolLayout} {t : ℕ} (ht : t < 8 * mp.M * mp
 theorem extractFallback_congr {mp : BlockPoolLayout} {mem₁ mem₂ : ℕ → ℕ} (hw : 0 < mp.w)
     (heq : ∀ a ∈ mp.footprint, mem₁ a = mem₂ a) :
     extractFallback mp mem₁ = extractFallback mp mem₂ := by
-  obtain ⟨hhdr, _, _, _, hblk_sub, htail_sub⟩ := mp.reg_sub_fp
-  exact extractFallback_eq_mk
-    (heq _ (hhdr ⟨le_rfl, by omega⟩))
-    (heq _ (hhdr ⟨by omega, by omega⟩))
-    (fun blk hblk => by
-      rw [ite_eq_left hblk]
-      exact readPacked_congr hw (fun a ha => heq a (hblk_sub ha)) (by omega))
-    (fun blk hblk => ite_eq_right (Nat.not_lt_of_le hblk))
-    (fun t ht => by
-      rw [ite_eq_left ht]
-      exact readPacked_congr hw (fun a ha => heq a (htail_sub ha)) (tail_two_mul_lt ht))
-    (fun t ht => ite_eq_right (Nat.not_lt_of_le ht))
+  obtain ⟨hhdr, _, _, _, hblk, htail⟩ := mp.reg_sub_fp
+  unfold extractFallback BlockPoolLayout.rdBlkMeta1 BlockPoolLayout.rdTailOwnerBkt
+  rw [heq _ (hhdr ⟨le_rfl, by omega⟩), heq _ (hhdr ⟨by omega, by omega⟩),
+    readPacked_ite_congr hw (fun _ h => by omega) (fun a ha => heq a (hblk ha)),
+    readPacked_ite_congr hw (fun _ => tail_two_mul_lt) (fun a ha => heq a (htail ha))]
 
-private theorem extractFallback_writeHdr {mp : BlockPoolLayout} {w j val ns fb : ℕ}
-    {mem : ℕ → ℕ} (hval : mp.Valid w) (hj : j < 8)
-    (h0 : Function.update mem (mp.hdrBase + j) val mp.hdrBase = ns)
-    (h1 : Function.update mem (mp.hdrBase + j) val (mp.hdrBase + 1) = fb) :
+private theorem extractFallback_writeHdr {mp : BlockPoolLayout} {w j val : ℕ} {mem : ℕ → ℕ}
+    (hval : mp.Valid w) (hj : j < 8) :
     extractFallback mp (Function.update mem (mp.hdrBase + j) val) =
-      { extractFallback mp mem with nSide := ns, fullBlocks := fb } := by
+      { extractFallback mp mem with
+        nSide := if j = 0 then val else (extractFallback mp mem).nSide,
+        fullBlocks := if j = 1 then val else (extractFallback mp mem).fullBlocks } := by
   obtain ⟨⟨_, _, _, hhb, hht⟩, _⟩ := hval.disj_pairs
-  have hmem_hdr : mp.hdrBase + j ∈ mp.hdrReg := ⟨Nat.le_add_right _ _, by omega⟩
-  unfold extractFallback
-  dsimp only
-  rw [h0, h1]
-  congr 1
-  · ext blk
-    split_ifs with hblk
-    · exact readPacked_congr hval.w_pos (fun a ha => Function.update_of_ne
-        (fun h : a = mp.hdrBase + j => Set.disjoint_right.mp hhb ha (h ▸ hmem_hdr)) ..)
-        (by omega)
-    · rfl
-  · ext t
-    split_ifs with ht
-    · exact readPacked_congr hval.w_pos (fun a ha => Function.update_of_ne
-        (fun h : a = mp.hdrBase + j => Set.disjoint_right.mp hht ha (h ▸ hmem_hdr)) ..)
-        (tail_two_mul_lt ht)
-    · rfl
+  have hmem : mp.hdrBase + j ∈ mp.hdrReg := ⟨Nat.le_add_right _ _, by omega⟩
+  have hne : ∀ R, Disjoint mp.hdrReg R → ∀ a ∈ R,
+      Function.update mem (mp.hdrBase + j) val a = mem a := fun R hd a ha =>
+    Function.update_of_ne (fun h : a = mp.hdrBase + j => Set.disjoint_right.mp hd ha (h ▸ hmem)) ..
+  dsimp only [extractFallback, BlockPoolLayout.rdBlkMeta1, BlockPoolLayout.rdTailOwnerBkt]
+  rw [readPacked_ite_congr hval.w_pos (fun _ h => by omega) (hne _ hhb),
+    readPacked_ite_congr hval.w_pos (fun _ => tail_two_mul_lt) (hne _ hht)]
+  congr 1 <;> split_ifs <;> simp only [Function.update_apply] <;> split_ifs <;> omega
 
 /-- Writing `nSide` at `mp.hdrBase` updates only `(extractFallback mp mem).nSide`. -/
 theorem extractFallback_writeNSide {mp : BlockPoolLayout} {w val : ℕ} {mem : ℕ → ℕ}
     (hval : mp.Valid w) :
     extractFallback mp (Function.update mem mp.hdrBase val) =
       { extractFallback mp mem with nSide := val } := by
-  have h := extractFallback_writeHdr (j := 0) (val := val) (mem := mem) hval (by decide)
-    (by rw [Nat.add_zero, Function.update_self]) (Function.update_of_ne (by omega) ..)
-  rw [Nat.add_zero] at h
-  exact h
+  simpa only [Nat.add_zero, ↓reduceIte, Nat.zero_ne_one] using
+    extractFallback_writeHdr (j := 0) (val := val) (mem := mem) hval (by decide)
 
 /-- Writing `fullBlocks` at `mp.hdrBase + 1` updates only `(extractFallback mp mem).fullBlocks`. -/
 theorem extractFallback_writeFullBlocks {mp : BlockPoolLayout} {w val : ℕ} {mem : ℕ → ℕ}
@@ -310,7 +287,6 @@ theorem extractFallback_writeFullBlocks {mp : BlockPoolLayout} {w val : ℕ} {me
     extractFallback mp (Function.update mem (mp.hdrBase + 1) val) =
       { extractFallback mp mem with fullBlocks := val } :=
   extractFallback_writeHdr (j := 1) (val := val) (mem := mem) hval (by decide)
-    (Function.update_of_ne (by omega) ..) (Function.update_self ..)
 
 /-- Writing packed block-owner lane `4 * blk + 1` in `blkReg` updates only
 `(extractFallback mp mem).ownerBlk blk`. -/
@@ -323,29 +299,13 @@ theorem extractFallback_writeOwnerBlk {mp : BlockPoolLayout} {w blk val : ℕ} {
   have hwb : ∀ a, a ∉ mp.blkReg →
       writePacked mp.blkBase mp.ptrBits mp.w mem (4 * blk + 1) val a = mem a := fun a ha =>
     writePacked_outside hval.w_pos mem (N := 4 * mp.maxBlks) (by omega) val ha
-  refine extractFallback_eq_mk
-    (hwb _ (Set.disjoint_left.mp hhb ⟨le_rfl, by omega⟩))
-    (hwb _ (Set.disjoint_left.mp hhb ⟨by omega, by omega⟩))
-    (fun x hx => ?_)
-    (fun x hx => by
-      dsimp only [extractFallback]
-      rw [Function.update_of_ne (by omega : x ≠ blk)]
-      exact ite_eq_right (Nat.not_lt_of_le hx))
-    (fun t ht => by
-      dsimp only [extractFallback]
-      rw [ite_eq_left ht]
-      exact readPacked_congr hval.w_pos
-        (fun a ha => hwb a (Set.disjoint_right.mp hbt ha)) (tail_two_mul_lt ht))
-    (fun t ht => by
-      dsimp only [extractFallback]
-      exact ite_eq_right (Nat.not_lt_of_le ht))
-  dsimp only [extractFallback]
-  by_cases hxb : x = blk
-  · subst hxb
-    rw [Function.update_self]
-    exact readPacked_writePacked_self _ _ _ _ _ hval_lt
-  · rw [Function.update_of_ne hxb, ite_eq_left hx]
-    exact readPacked_writePacked_of_ne hval.w_pos mem (by omega) val
+  dsimp only [extractFallback, BlockPoolLayout.rdBlkMeta1, BlockPoolLayout.rdTailOwnerBkt]
+  rw [hwb _ (Set.disjoint_left.mp hhb ⟨le_rfl, by omega⟩),
+    hwb _ (Set.disjoint_left.mp hhb ⟨by omega, by omega⟩),
+    readPacked_ite_write (f := fun x => 4 * x + 1) hval.w_pos
+      (fun _ _ h => Nat.eq_of_mul_eq_mul_left (by decide) (Nat.add_right_cancel h)) hblk hval_lt,
+    readPacked_ite_congr hval.w_pos (fun _ => tail_two_mul_lt)
+      (fun a ha => hwb a (Set.disjoint_right.mp hbt ha))]
 
 /-- Writing packed tail-owner lane `2 * t` in `tailOwnerReg` updates only
 `(extractFallback mp mem).ownerTail t`. -/
@@ -358,29 +318,13 @@ theorem extractFallback_writeOwnerTail {mp : BlockPoolLayout} {w t val : ℕ} {m
   have hwt : ∀ a, a ∉ mp.tailOwnerReg →
       writePacked mp.tailOwnerBase mp.ptrBits mp.w mem (2 * t) val a = mem a := fun a ha =>
     writePacked_outside hval.w_pos mem (N := 16 * mp.M * mp.K) (tail_two_mul_lt ht) val ha
-  refine extractFallback_eq_mk
-    (hwt _ (Set.disjoint_left.mp hht ⟨le_rfl, by omega⟩))
-    (hwt _ (Set.disjoint_left.mp hht ⟨by omega, by omega⟩))
-    (fun blk hblk => by
-      dsimp only [extractFallback]
-      rw [ite_eq_left hblk]
-      exact readPacked_congr hval.w_pos
-        (fun a ha => hwt a (Set.disjoint_left.mp hbt ha)) (by omega))
-    (fun blk hblk => by
-      dsimp only [extractFallback]
-      exact ite_eq_right (Nat.not_lt_of_le hblk))
-    (fun x hx => ?_)
-    (fun x hx => by
-      dsimp only [extractFallback]
-      rw [Function.update_of_ne (by omega : x ≠ t)]
-      exact ite_eq_right (Nat.not_lt_of_le hx))
-  dsimp only [extractFallback]
-  by_cases hxt : x = t
-  · subst hxt
-    rw [Function.update_self]
-    exact readPacked_writePacked_self _ _ _ _ _ hval_lt
-  · rw [Function.update_of_ne hxt, ite_eq_left hx]
-    exact readPacked_writePacked_of_ne hval.w_pos mem (by omega) val
+  dsimp only [extractFallback, BlockPoolLayout.rdBlkMeta1, BlockPoolLayout.rdTailOwnerBkt]
+  rw [hwt _ (Set.disjoint_left.mp hht ⟨le_rfl, by omega⟩),
+    hwt _ (Set.disjoint_left.mp hht ⟨by omega, by omega⟩),
+    readPacked_ite_congr hval.w_pos (fun _ h => by omega)
+      (fun a ha => hwt a (Set.disjoint_left.mp hbt ha)),
+    readPacked_ite_write (f := fun x => 2 * x) hval.w_pos
+      (fun _ _ h => Nat.eq_of_mul_eq_mul_left (by decide) h) ht hval_lt]
 
 /-- Writing packed tail-owner lane `2 * (extractFallback mp mem).tailLen` with `bkt` followed by
 incrementing `nSide` at `mp.hdrBase` yields `(extractFallback mp mem).appendTail bkt`. -/
@@ -392,10 +336,8 @@ theorem extractFallback_appendTail {mp : BlockPoolLayout} {w bkt : ℕ} {mem : �
         (2 * (extractFallback mp mem).tailLen) bkt)
         mp.hdrBase ((extractFallback mp mem).nSide + 1)) =
       (extractFallback mp mem).appendTail bkt := by
-  have hbkt_ptr : bkt < 2 ^ mp.ptrBits := hbkt.trans_le
-    ((Nat.le_mul_of_pos_left mp.M (by decide)).trans
-      ((Nat.le_mul_of_pos_right _ hval.K_pos).trans hval.htailCap))
-  rw [extractFallback_writeNSide hval, extractFallback_writeOwnerTail hval ht hbkt_ptr]
+  rw [extractFallback_writeNSide hval,
+    extractFallback_writeOwnerTail hval ht (hbkt.trans_le (ptr_bounds hval).2.1)]
   rfl
 
 /-! ## Section 3: `FallbackLayout`, `Valid`, `StateInv`, and Frame Congruence -/
@@ -456,11 +398,8 @@ abbrev N (fl : FallbackLayout) : ℕ :=
 
 /-- Every word address in `fl.OwnsAddr` lies strictly below `fr` under `fl.inFrontier fr`. -/
 theorem inFrontier.mem_owned_lt {fl : FallbackLayout} {fr a : ℕ}
-    (hfr : fl.inFrontier fr) (ha : a ∈ fl.OwnsAddr) : a < fr := by
-  obtain ⟨hmeta, _, hsys⟩ := hfr
-  rcases ha with rfl | hs
-  · omega
-  · exact hsys.mem_owned_lt hs
+    (hfr : fl.inFrontier fr) (ha : a ∈ fl.OwnsAddr) : a < fr :=
+  ha.elim (fun h => h ▸ Nat.lt_of_succ_le hfr.1) hfr.2.2.mem_owned_lt
 
 /-- Static parameter, capacity, and disjointness validity for `FallbackLayout` at word width `w`. -/
 structure Valid (fl : FallbackLayout) (w : ℕ) : Prop where
@@ -551,18 +490,14 @@ theorem congr_of_outside {fl : FallbackLayout} {w slack : ℕ}
     fl.StateInv slack θ_bkt mem₂ s_abs := by
   have hw := hv.sys_valid.mp_valid.w_pos
   have hwIo : 0 < fl.sysL.io.pgL.w := hv.sys_valid.io_valid.hwEq ▸ hv.sys_valid.io_valid.hw
-  have hex : extractFallback fl.sysL.mp mem₂ = extractFallback fl.sysL.mp mem₁ :=
-    extractFallback_congr hw fun a ha => hout a (Or.inr (Or.inl ha))
+  have hex := extractFallback_congr hw (mem₁ := mem₂) (mem₂ := mem₁)
+    fun a ha => hout a (Or.inr (Or.inl ha))
   obtain ⟨hio₂, harr₂⟩ := fl.sysL.io.congr_of_outside hwIo hinv.io_inv
     fun a ha => hout a (Or.inr (Or.inr ha))
-  refine
-    { hdr_N := hN_eq.trans hinv.hdr_N
-      mode_eq := (hout _ (Or.inl rfl)).trans hinv.mode_eq
-      seed_bkt := hinv.seed_bkt.congr_on hw fun a h1 h2 => hseed a ⟨h1, h2⟩
-      fb_valid := hex ▸ hinv.fb_valid
-      nSide_le := hex ▸ hinv.nSide_le
-      io_inv := hex ▸ hio₂
-      refines := hex ▸ hinv.refines.congr (fun _ _ => rfl) harr₂ }
+  exact ⟨hN_eq.trans hinv.hdr_N, (hout _ (Or.inl rfl)).trans hinv.mode_eq,
+    hinv.seed_bkt.congr_on hw fun a h1 h2 => hseed a ⟨h1, h2⟩,
+    hex ▸ hinv.fb_valid, hex ▸ hinv.nSide_le, hex ▸ hio₂,
+    hex ▸ hinv.refines.congr (fun _ _ => rfl) harr₂⟩
 
 end FallbackLayout
 
@@ -590,80 +525,49 @@ theorem clientState_fbOwnerOfProg (x : BlockPoolLayout × ℕ) (s : Memory.State
   unfold fbOwnerOfProg
   rw [StateTransitionSpec.clientState_bind, clientState_read]
   dsimp only
-  split_ifs
-  · exact clientState_rdBlkArrProg _ _ s
-  · rfl
-  · exact clientState_rdTailOwnerProg _ _ s
-  · rfl
+  split_ifs <;> first
+    | exact clientState_rdBlkArrProg _ _ s
+    | exact clientState_rdTailOwnerProg _ _ s
+    | rfl
 
 /-- Read-only `Memory.FramedTriple` specification for `fbOwnerOfProg` (`cost ≤ 3`, `S = ∅`). -/
 theorem fbOwnerOfProg_framedTriple {mp : BlockPoolLayout} {w p : ℕ} {s₀ : Memory.State}
     (hv : mp.Valid w) (hfr : mp.inFrontier s₀.frontier) :
     Memory.FramedTriple w s₀ (fbOwnerOfProg (mp, p)) 3 ∅ fun r t =>
       r = (extractFallback mp s₀.mem).owner p ∧ t = s₀ := by
-  set fb := extractFallback mp s₀.mem
-  have hK : 0 < mp.K := hv.K_pos
-  have hfb_K : fb.K = mp.K := rfl
-  have hfb_eq : fb.fullBlocks = s₀.mem (mp.hdrBase + 1) := rfl
   have hhb := (BlockPoolLayout.inFrontier_bounds hfr).1
-  have hlt_iff : p / mp.K < fb.fullBlocks ↔ p < fb.fullBlocks * mp.K :=
-    Nat.div_lt_iff_lt_mul hK
-  unfold fbOwnerOfProg FallbackState.owner
-  refine (Memory.FramedTriple.read_bind (c := 2) (by omega) ?_).mono (by decide : 2 + 1 ≤ 3)
-    fun _ _ h => h
+  have hlt_iff : p / mp.K < s₀.mem (mp.hdrBase + 1) ↔ p < s₀.mem (mp.hdrBase + 1) * mp.K :=
+    Nat.div_lt_iff_lt_mul hv.K_pos
+  unfold fbOwnerOfProg FallbackState.owner extractFallback
+  refine (Memory.FramedTriple.read_bind (c := 2) (by omega) ?_).mono (by decide) fun _ _ h => h
   dsimp only
-  by_cases hlt : p < fb.fullBlocks * mp.K
-  · have hblk_fb : p / mp.K < s₀.mem (mp.hdrBase + 1) := hlt_iff.mpr hlt
-    rw [ite_eq_left hblk_fb, hfb_K, ite_eq_left hlt]
-    by_cases hmb : p / mp.K < mp.maxBlks
-    · rw [ite_eq_left hmb]
-      exact (ft_rdBlk hv hfr (by omega : 4 * (p / mp.K) + 1 < 4 * mp.maxBlks)).mono le_rfl
-        fun _ _ ⟨hr, ht⟩ => ⟨hr.trans (ite_eq_left (h := inferInstance) (e := 0) hmb).symm, ht⟩
-    · rw [ite_eq_right hmb]
-      exact (Memory.FramedTriple.pure
-        ⟨(ite_eq_right (h := inferInstance) (t := mp.rdBlkMeta1 s₀.mem (p / mp.K)) hmb).symm,
-          rfl⟩).mono (Nat.zero_le 2) fun _ _ h => h
-  · have hnlt : ¬(p / mp.K < s₀.mem (mp.hdrBase + 1)) := fun h => hlt (hlt_iff.mp h)
-    rw [ite_eq_right hnlt, hfb_K, ite_eq_right hlt, hfb_eq]
-    by_cases ht_lt : p - s₀.mem (mp.hdrBase + 1) * mp.K < 8 * mp.M * mp.K
-    · rw [ite_eq_left ht_lt]
-      exact (ft_rdTailOwner hv hfr (tail_two_mul_lt ht_lt)).mono le_rfl
-        fun _ _ ⟨hr, ht⟩ => ⟨hr.trans (ite_eq_left (h := inferInstance) (e := 0) ht_lt).symm, ht⟩
-    · rw [ite_eq_right ht_lt]
-      exact (Memory.FramedTriple.pure
-        ⟨(ite_eq_right (h := inferInstance)
-          (t := mp.rdTailOwnerBkt s₀.mem (p - s₀.mem (mp.hdrBase + 1) * mp.K)) ht_lt).symm,
-          rfl⟩).mono (Nat.zero_le 2) fun _ _ h => h
+  simp only [← hlt_iff]
+  split_ifs with h1 h2 h3
+  · exact ft_rdBlk hv hfr (by omega)
+  · exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  · exact ft_rdTailOwner hv hfr (tail_two_mul_lt h3)
+  · exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fbOwnerOfProg` (`¬ReadsWidth`). -/
 theorem realizesBounded_fbOwnerOf :
     RealizesBounded .exact fbOwnerOfProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := ℕ))
       FbOwnerOfPre (fun _ _ => 0) := by
-  have hrb := realizesBounded_rdBlkArr
-  have hrt := realizesBounded_rdTailOwner
-  realize
+  realize [realizesBounded_rdBlkArr, realizesBounded_rdTailOwner] cases ⟨mp, p⟩
   all_goals
-    rcases d with ⟨mp, p⟩
     obtain ⟨hv, hfr⟩ := h
-    have h11 := hv.eleven_le_w
-    have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
-    have hfr_w := hmem.frontier_fits
-    have hfb_w : Fits w (s.mem (mp.hdrBase + 1)) := hmem.mem_fits _
-    have hpk_le : p / mp.K ≤ p := Nat.div_le_self p mp.K
-    -- Word 13 holds `p`, immediately following the 13-word `BlockPoolLayout` encoding.
-    have hp_w : p < 2 ^ w := hwords 13
-    have hbd := hv.bounds_for_omega
-    have hM := hv.hM
-    have h8lt16 : 8 * mp.M * mp.K < 16 * mp.M * mp.K :=
-      Nat.mul_lt_mul_of_pos_right (by omega) hv.K_pos
-    have h28eq16 : 2 * (8 * mp.M * mp.K) = 16 * mp.M * mp.K := by
-      rw [← Nat.mul_assoc, ← Nat.mul_assoc]
-    have h8m_le : 8 * mp.M ≤ 8 * mp.M * mp.K := Nat.le_mul_of_pos_right _ hv.K_pos
+    have := hv.eleven_le_w
+    have := hv.bounds_for_omega
+    have := (BlockPoolLayout.inFrontier_bounds hfr).1
+    have := hmem.frontier_fits
+    have := hmem.mem_fits (mp.hdrBase + 1)
+    have : p / mp.K ≤ p := Nat.div_le_self p mp.K
+    have : p < 2 ^ w := hwords 13
+    have : 2 * (8 * mp.M * mp.K) = 16 * mp.M * mp.K := by rw [← Nat.mul_assoc, ← Nat.mul_assoc]
+    have : 8 * mp.M ≤ 8 * mp.M * mp.K := Nat.le_mul_of_pos_right _ hv.K_pos
     dsimp only [Fits] at *
-    first | exact hv | exact hv.K_pos.ne' | omega |
-      (have hfb_mul : s.mem (mp.hdrBase + 1) * mp.K ≤ p :=
-        (Nat.le_div_iff_mul_le hv.K_pos).mp (Nat.le_of_not_lt ‹_›)
+    first | exact hv.K_pos.ne' | omega |
+      (have := (Nat.le_div_iff_mul_le hv.K_pos).mp (Nat.le_of_not_lt ‹_›)
        omega)
 
 /-- Shared 2-word dictionary lookup result `(found, val)` returned by `fastQueryProg` and
@@ -736,15 +640,6 @@ private def fbScanStepProg : FbScanCtx × FbScanAcc → Memory.Prog FbScanAcc
     else
       pure ⟨cur, found, pos, val⟩
 
-private theorem memoryCost_fbScanStepProg_pos (x : FbScanCtx × FbScanAcc) (s : Memory.State) :
-    1 ≤ memoryCost (fbScanStepProg x) s := by
-  rcases x with ⟨⟨L, nSide, bkt, qU⟩, ⟨cur, found, pos, val⟩⟩
-  unfold fbScanStepProg
-  dsimp only
-  rw [Realization.memoryCost_bind']
-  change 1 ≤ 1 + _
-  omega
-
 private def FbScanStepPre (w : ℕ) : FbScanCtx × FbScanAcc → Memory.State → Prop
   | (ctx, acc), s =>
     ctx.sysL.Valid w ∧ ctx.sysL.inFrontier s.frontier ∧ acc.cur ≤ ctx.nSide ∧ Fits w ctx.nSide
@@ -754,50 +649,33 @@ private theorem clientState_fbScanStepProg {ctx : FbScanCtx} {acc : FbScanAcc} {
     (Memory.spec 0).clientState s (fbScanStepProg (ctx, acc)) = s := by
   rcases ctx with ⟨L, nSide, bkt, qU⟩
   rcases acc with ⟨cur, found, pos, val⟩
-  unfold fbScanStepProg
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind, clientState_read]
-  split_ifs
-  · rw [StateTransitionSpec.clientState_bind, clientState_fbOwnerOfProg,
-      StateTransitionSpec.clientState_bind]
-    have hcs := (rwConfined_slotIoReadProg (idx := cur) (R := L.io.ownedSet) (s := s)
-      hw Set.Subset.rfl).clientState_eq_of_empty (w := 0)
-    split_ifs <;> exact hcs
-  · rfl
+  have hcs := (rwConfined_slotIoReadProg (idx := cur) (R := L.io.ownedSet) (s := s)
+    hw Set.Subset.rfl).clientState_eq_of_empty (w := 0)
+  simp only [fbScanStepProg, client_simps, clientState_fbOwnerOfProg]
+  split_ifs <;> simp only [client_simps, hcs]
 
 private theorem clientResult_cur_fbScanStepProg (ctx : FbScanCtx) (acc : FbScanAcc)
     (s : Memory.State) :
     ((Memory.spec 0).clientResult s (fbScanStepProg (ctx, acc))).cur ≤ acc.cur + 1 := by
   rcases ctx with ⟨L, nSide, bkt, qU⟩
   rcases acc with ⟨cur, found, pos, val⟩
-  unfold fbScanStepProg
-  dsimp only
-  rw [Cslib.WordRAM.Realization.clientResult_bind_read]
-  split_ifs
-  · rw [StateTransitionSpec.clientResult_bind, clientState_fbOwnerOfProg,
-      StateTransitionSpec.clientResult_bind]
-    split_ifs <;> rw [StateTransitionSpec.clientResult_pure]
-  · rw [StateTransitionSpec.clientResult_pure]
-    dsimp only
-    omega
+  simp only [fbScanStepProg, client_simps, clientState_fbOwnerOfProg]
+  split_ifs <;> simp only [client_simps] <;> omega
 
 private theorem realizesBounded_fbScanStep :
     RealizesBounded .exact fbScanStepProg
       (WordEncoding.encode (α := FbScanCtx × FbScanAcc))
       (WordEncoding.encode (α := FbScanAcc))
       FbScanStepPre (fun _ _ => 0) := by
-  have hfo := realizesBounded_fbOwnerOf
-  have hsr := realizesBounded_slotIoRead
-  realize
+  realize [realizesBounded_fbOwnerOf, realizesBounded_slotIoRead]
+    cases ⟨⟨L, nSide, bkt, qU⟩, ⟨cur, found, pos, val⟩⟩
   all_goals
-    rcases d with ⟨⟨L, nSide, bkt, qU⟩, ⟨cur, found, pos, val⟩⟩
     obtain ⟨hv, hfr, hcur, hns⟩ := h
-    have h11 := hv.mp_valid.eleven_le_w
-    have hhb := (BlockPoolLayout.inFrontier_bounds hfr.1).1
-    have hfr_w := hmem.frontier_fits
-    dsimp only [Fits, FbOwnerOfPre] at *
+    dsimp only [Fits, FbScanStepPre, FbOwnerOfPre] at *
+    have := (BlockPoolLayout.inFrontier_bounds hfr.1).1
+    have := hmem.frontier_fits
     try rw [clientState_fbOwnerOfProg] at *
-    first | exact ⟨hv.mp_valid, hfr.1⟩ | exact hv.io_valid | exact hfr.2 | omega
+    first | exact ⟨hv.mp_valid, hfr.1⟩ | exact hv.io_valid | exact hfr.2 | fits
 
 private theorem fbScanLoop_framed {L : BlockPoolSysLayout} {w slack bkt qU : ℕ}
     {s₀ : Memory.State} (hv : L.Valid w) (hfr : L.inFrontier s₀.frontier)
@@ -813,8 +691,7 @@ private theorem fbScanLoop_framed {L : BlockPoolSysLayout} {w slack bkt qU : ℕ
           slotIoPairAt L.io s₀.mem r.pos = (qU, r.val))) := by
   dsimp only
   set fb := extractFallback L.mp s₀.mem
-  refine (Memory.FramedTriple.iterate (safe := fun _ _ _ => True) (w := w) (s := s₀)
-    (c := 22) (S := ∅)
+  refine (Memory.FramedTriple.iterate (safe := fun _ _ _ => True) (c := 22) (S := ∅)
     (fun k (r : FbScanAcc) t => t = s₀ ∧ r.cur = k ∧
       ((r.found = 0 ∧ r.pos = 0 ∧ r.val = 0 ∧
           ∀ p < k, ¬(fb.owner p = bkt ∧ (slotIoPairAt L.io s₀.mem p).1 = qU)) ∨
@@ -824,40 +701,22 @@ private theorem fbScanLoop_framed {L : BlockPoolSysLayout} {w slack bkt qU : ℕ
     (fun k hk ⟨cur, found, pos, val⟩ t ⟨ht_s, hcur, hacc⟩ _ => ?_)
     fun _ t ⟨ht_s, _, hacc⟩ _ => ⟨ht_s, hacc⟩).2
   dsimp only at hcur hacc
-  subst hcur
-  rw [ht_s]
+  subst hcur ht_s
   refine ⟨trivial, ?_⟩
   have hhb := (BlockPoolLayout.inFrontier_bounds hfr.1).1
-  have hown_ft := fbOwnerOfProg_framedTriple (p := cur) hv.mp_valid hfr.1
-  have hio_ft : Memory.FramedTriple w s₀ (slotIoReadProg (L.io, cur)) 18 ∅ fun r t' =>
-      r = slotIoPairAt L.io s₀.mem cur ∧ t' = s₀ :=
-    hv.io_valid.hwEq ▸ slotIoReadProg_framedTriple (hv.io_valid.hwEq ▸ hv.io_valid) hfr.2 hio hk
+  have hown := fbOwnerOfProg_framedTriple (p := cur) hv.mp_valid hfr.1
+  have hio_ft := hv.io_valid.hwEq ▸ slotIoReadProg_framedTriple
+    (hv.io_valid.hwEq ▸ hv.io_valid) hfr.2 hio hk
   unfold fbScanStepProg
-  dsimp only
-  refine (Memory.FramedTriple.read_bind (c := 21) (by omega) ?_).mono
-    (by decide : 21 + 1 ≤ 22) fun _ _ h => h
-  rw [ite_eq_left hk]
-  refine (hown_ft.call (c₂ := 18) (Set.empty_subset _) fun bCur t₂ ⟨hb, ht₂⟩ _ => ?_).mono
-    (by decide : 3 + 18 ≤ 21) fun _ _ h => h
-  rw [ht₂]
-  refine (hio_ft.call (c₂ := 0) (Set.empty_subset _) fun qv t₃ ⟨hqv, ht₃⟩ _ => ?_).mono
-    (by decide : 18 + 0 ≤ 18) fun _ _ h => h
-  rw [ht₃]
-  subst hb
-  subst hqv
-  by_cases hhit : found = 0 ∧ fb.owner cur = bkt ∧ (slotIoPairAt L.io s₀.mem cur).1 = qU
-  · obtain ⟨_, hown_eq, hq_eq⟩ := hhit
-    rw [ite_eq_left ⟨‹_›, hown_eq, hq_eq⟩]
-    exact Memory.FramedTriple.pure ⟨rfl, rfl, Or.inr ⟨rfl, Nat.lt_succ_self _, hown_eq,
-      Prod.ext hq_eq rfl⟩⟩
-  · rw [ite_eq_right hhit]
-    refine Memory.FramedTriple.pure ⟨rfl, rfl, ?_⟩
-    rcases hacc with ⟨hf0, hp0, hv0, hall⟩ | ⟨hf1, hlt, how, hpair⟩
-    · refine Or.inl ⟨hf0, hp0, hv0, fun p hp => ?_⟩
-      rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hp) with rfl | hlt_p
-      · exact fun h => hhit ⟨hf0, h.1, h.2⟩
-      · exact hall p hlt_p
-    · exact Or.inr ⟨hf1, Nat.lt_succ_of_lt hlt, how, hpair⟩
+  framed_triple [ite_eq_left hk]
+  · rename_i hhit
+    exact ⟨rfl, rfl, Or.inr ⟨rfl, Nat.lt_succ_self _, hhit.2.1, Prod.ext hhit.2.2 rfl⟩⟩
+  · rename_i hhit
+    refine ⟨rfl, rfl, hacc.imp (fun ⟨hf0, hp0, hv0, hall⟩ => ⟨hf0, hp0, hv0, fun p hp => ?_⟩)
+      fun ⟨hf1, hlt, how, hpair⟩ => ⟨hf1, Nat.lt_succ_of_lt hlt, how, hpair⟩⟩
+    rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hp) with rfl | hlt_p
+    · exact fun h => hhit ⟨hf0, h.1, h.2⟩
+    · exact hall p hlt_p
 
 /-- Fallback linear scan over `[0, nSide)` matching `(bkt, qU)` (`¬ReadsWidth`,
 cost `≤ 22 * nSide + 1`), returning a 3-word `FallbackScanResult`. -/
@@ -872,10 +731,7 @@ theorem clientState_fbScanProg (x : BlockPoolSysLayout × (ℕ × ℕ)) (s : Mem
     (hw : 0 < x.1.io.pgL.w) :
     (Memory.spec 0).clientState s (fbScanProg x) = s := by
   rcases x with ⟨L, bkt, qU⟩
-  unfold fbScanProg
-  rw [StateTransitionSpec.clientState_bind, clientState_read]
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+  simp only [fbScanProg, client_simps]
   exact clientState_iterate_eq_of fbScanStepProg ⟨L, s.mem L.mp.hdrBase, bkt, qU⟩
     (fun _ _ => clientState_fbScanStepProg hw) (s.mem L.mp.hdrBase) ⟨0, 0, 0, 0⟩ s
 
@@ -885,37 +741,16 @@ theorem realizesBounded_fbScan :
       (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ)))
       (WordEncoding.encode (α := FallbackScanResult))
       (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hst := realizesBounded_fbScanStep
-  have hiter := (RealizesBounded.iterate₀
-    (WordEncoding.encode (α := FbScanCtx))
-    (WordEncoding.encode (α := FbScanAcc))
-    hst memoryCost_fbScanStepProg_pos).consequence
-    (safe' := fun w ((ctx, acc), fuel) s =>
-      ctx.sysL.Valid w ∧ ctx.sysL.inFrontier s.frontier ∧ acc.cur + fuel ≤ ctx.nSide ∧
-        Fits w ctx.nSide)
-    (work' := fun _ _ => 0)
-    (fun w ((⟨L, nSide, bkt, qU⟩, acc), fuel) s _ _ ⟨hv, hfr, hle, hns⟩ =>
-      iterationSafe_of_stepInv fbScanStepProg FbScanStepPre w ⟨L, nSide, bkt, qU⟩
-        (fun rem acc' t => L.Valid w ∧ L.inFrontier t.frontier ∧ acc'.cur + rem ≤ nSide ∧
-          Fits w nSide)
-        (fun rem acc' t ⟨hv', hfr', hsum, hns'⟩ => by
-          have hcur := clientResult_cur_fbScanStepProg ⟨L, nSide, bkt, qU⟩ acc' t
-          refine ⟨⟨hv', hfr', Nat.le_of_add_right_le (Nat.le_of_succ_le hsum), hns'⟩,
-            hv', ?_, by omega, hns'⟩
-          rw [clientState_fbScanStepProg (hv'.io_valid.hwEq ▸ hv'.io_valid.hw)]
-          exact hfr')
-        ⟨hv, hfr, hle, hns⟩)
-    (fun _ _ => le_rfl)
-  realize
-  all_goals
-    rcases d with ⟨L, ⟨bkt, qU⟩⟩
-    obtain ⟨hv, hfr⟩ := h
-    have h11 := hv.mp_valid.eleven_le_w
-    have hfr_w := hmem.frontier_fits
-    have hns_fit : Fits w (s.mem L.mp.hdrBase) := hmem.mem_fits _
-    have hhb := (BlockPoolLayout.inFrontier_bounds hfr.1).1
-    dsimp only [Fits] at *
-    omega
+  realize [realizesBounded_fbScanStep] cases ⟨L, ⟨bkt, qU⟩⟩
+  exact iterationSafe_of_stepInv fbScanStepProg FbScanStepPre w ⟨L, s.mem L.mp.hdrBase, bkt, qU⟩
+    (fun rem acc t => L.Valid w ∧ L.inFrontier t.frontier ∧ acc.cur + rem ≤ s.mem L.mp.hdrBase ∧
+      Fits w (s.mem L.mp.hdrBase))
+    (fun rem acc t ⟨hv', hfr', hsum, hns⟩ => by
+      have := clientResult_cur_fbScanStepProg ⟨L, s.mem L.mp.hdrBase, bkt, qU⟩ acc t
+      rw [clientState_fbScanStepProg (hv'.io_valid.hwEq ▸ hv'.io_valid.hw)]
+      exact ⟨⟨hv', hfr', Nat.le_of_add_right_le (Nat.le_of_succ_le hsum), hns⟩,
+        hv', hfr', by omega, hns⟩)
+    ⟨h.1, h.2, Nat.zero_add _ ▸ le_rfl, hmem.mem_fits _⟩
 
 /-- Read-only `Memory.FramedTriple` specification for `fbScanProg` (`cost ≤ 22 * nSide + 1`,
 `S = ∅`). -/
@@ -929,16 +764,14 @@ theorem fbScanProg_framedTriple {L : BlockPoolSysLayout} {w slack bkt qU : ℕ}
           ∀ p < fb.nSide, ¬(fb.owner p = bkt ∧ (slotIoPairAt L.io s₀.mem p).1 = qU)) ∨
        (r.found = 1 ∧ r.pos < fb.nSide ∧ fb.owner r.pos = bkt ∧
           slotIoPairAt L.io s₀.mem r.pos = (qU, r.val))) := by
-  have hloop := fbScanLoop_framed (bkt := bkt) (qU := qU) hv hfr hio
   have hhb := (BlockPoolLayout.inFrontier_bounds hfr.1).1
   unfold fbScanProg
-  dsimp only
   refine (Memory.FramedTriple.read_bind (c := 22 * (extractFallback L.mp s₀.mem).nSide)
     (by omega) ?_).mono le_rfl fun _ _ h => h
-  refine hloop.call (c₂ := 0) (Set.empty_subset _) fun ⟨_, found, pos, val⟩ t ⟨ht, hres⟩ _ =>
-    Memory.FramedTriple.pure ⟨ht, hres.imp_left fun ⟨hf0, hp0, hv0, hall⟩ => by
-      subst hf0 hp0 hv0
-      exact ⟨rfl, hall⟩⟩
+  refine (fbScanLoop_framed (bkt := bkt) (qU := qU) hv hfr hio).call (c₂ := 0) (Set.empty_subset _)
+    fun ⟨_, found, pos, val⟩ t ⟨ht, hres⟩ _ => Memory.FramedTriple.pure
+      ⟨ht, hres.imp_left fun ⟨hf0, hp0, hv0, hall⟩ =>
+        ⟨by rw [show found = 0 from hf0, show pos = 0 from hp0, show val = 0 from hv0], hall⟩⟩
 
 /-- Functional dictionary specification of `fbScanProg` under `FallbackLayout.StateInv`
 (`cost ≤ 22 * fb.nSide + 1`, `S = ∅`). -/
@@ -957,18 +790,15 @@ theorem fbScanProg_spec {fl : FallbackLayout} {w slack : ℕ}
           r.found = 1 ∧ r.pos < fb.nSide ∧ r.val = v.val ∧
           fb.owner r.pos = bkt ∧ slotIoPairAt fl.sysL.io s₀.mem r.pos = (qU, v.val) := by
   dsimp only
-  obtain ⟨_, _, hsys_fr⟩ := hfr
   set bkt := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u.val
   set qU := keyQuotient (bWhp fl.N) u.val
-  have hft := fbScanProg_framedTriple (bkt := bkt) (qU := qU) hv.sys_valid hsys_fr hinv.io_inv
-  refine hft.mono le_rfl fun r t ⟨ht, hres⟩ => ⟨ht, ?_⟩
+  refine (fbScanProg_framedTriple (bkt := bkt) (qU := qU) hv.sys_valid hfr.2.2 hinv.io_inv).mono
+    le_rfl fun r t ⟨ht, hres⟩ => ⟨ht, ?_⟩
   rcases hres with ⟨hr0, hall⟩ | ⟨hf1, hlt, how, hpair⟩
-  · have hnone : s_abs u = none := hinv.refines.lookup_eq_none hall
-    rw [hnone]
+  · rw [hinv.refines.lookup_eq_none hall]
     exact hr0
-  · have hfst : (slotIoPairAt fl.sysL.io s₀.mem r.pos).1 = qU := congrArg Prod.fst hpair
-    have hsome := hinv.refines.lookup_eq_some hlt how hfst
-    rw [hsome]
+  · have hfst := congrArg Prod.fst hpair
+    rw [hinv.refines.lookup_eq_some hlt how hfst]
     exact ⟨hf1, hlt, (congrArg Prod.snd hpair).symm, how, Prod.ext hfst rfl⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

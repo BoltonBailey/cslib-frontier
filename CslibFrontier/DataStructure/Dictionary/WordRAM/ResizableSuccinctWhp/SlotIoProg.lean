@@ -192,16 +192,11 @@ theorem inFrontier.mem_owned_lt {L : SlotIoLayout} {fr a : ℕ}
     (hf : L.inFrontier fr) (ha : a ∈ L.ownedSet) : a < fr := by
   unfold inFrontier at hf
   unfold ownedSet at ha
-  split_ifs at hf ha with h0 hs
+  split_ifs at hf ha
   · simp only [PageArenaLayout.itemSet, Set.mem_Ico] at ha
     omega
-  · rcases ha with (hm | hlo) | hhi
-    · rw [Set.mem_singleton_iff] at hm
-      omega
-    · simp only [Set.mem_Ico] at hlo
-      omega
-    · simp only [Set.mem_Ico] at hhi
-      omega
+  · simp only [Set.mem_union, Set.mem_singleton_iff, Set.mem_Ico] at ha
+    omega
   · exact hf.mem_owned_lt ha
 
 theorem inFrontier.of_split {L : SlotIoLayout} {w fr : ℕ} (hv : L.Valid w)
@@ -209,13 +204,9 @@ theorem inFrontier.of_split {L : SlotIoLayout} {w fr : ℕ} (hv : L.Valid w)
     (hhi : L.pgL.itemBase + packedWords L.pgL.nCap (L.pgL.offTail + L.pgL.vBits) L.pgL.w ≤ fr) :
     L.inFrontier fr := by
   obtain ⟨hq_ot, _, hmb, hod⟩ := hv.hsplit h0 hs
-  have hpw := packedWords_mono (le_refl L.pgL.nCap) (Nat.add_le_add_right hq_ot L.pgL.vBits)
+  have := packedWords_mono (le_refl L.pgL.nCap) (Nat.add_le_add_right hq_ot L.pgL.vBits)
     (w := L.pgL.w)
-  have hle : L.pgL.itemBase ≤
-      L.pgL.itemBase + packedWords L.pgL.nCap (L.pgL.offTail + L.pgL.vBits) L.pgL.w :=
-    Nat.le_add_right _ _
-  unfold inFrontier
-  rw [ite_eq_left h0, ite_eq_right hs]
+  simp only [inFrontier, h0, hs, ↓reduceIte]
   exact ⟨by omega, by omega, hhi⟩
 
 /-- Dynamic invariant with `PageUnpermState` drift slack `slack` coupling `L` to `len` live
@@ -293,13 +284,10 @@ private theorem pairAt_congr_ico {base qB vB w n idx : ℕ} {m₁ m₂ : ℕ →
     (heq : ∀ a ∈ Set.Ico base (base + packedWords n (qB + vB) w), m₂ a = m₁ a) :
     pairQuotAt base qB vB w m₂ idx = pairQuotAt base qB vB w m₁ idx ∧
     pairValAt base qB vB w m₂ idx = pairValAt base qB vB w m₁ idx := by
-  have hq := wOffQ_add_one_lt_packedWords (n := n) (q_bits := qB) (v_bits := vB) hw hidx
-  have hv := wOffV_add_one_lt_packedWords (n := n) (q_bits := qB) (v_bits := vB) hw hidx
-  have hle : wOffQ qB vB w idx ≤ wOffV qB vB w idx := Nat.le_add_right _ _
-  unfold pairQuotAt pairValAt readBitSlice
-  dsimp only
-  exact ⟨by rw [heq _ ⟨by omega, by omega⟩, heq _ ⟨by omega, by omega⟩],
-    by rw [heq _ ⟨by omega, by omega⟩, heq _ ⟨by omega, by omega⟩]⟩
+  have := wOffQ_add_one_lt_packedWords (n := n) (q_bits := qB) (v_bits := vB) hw hidx
+  have := wOffV_add_one_lt_packedWords (n := n) (q_bits := qB) (v_bits := vB) hw hidx
+  exact ⟨readBitSlice_congr (heq _ ⟨by omega, by omega⟩) (heq _ ⟨by omega, by omega⟩),
+    readBitSlice_congr (heq _ ⟨by omega, by omega⟩) (heq _ ⟨by omega, by omega⟩)⟩
 
 /-- Any memory agreeing with `mem₁` on `L.ownedSet` preserves `StateInvWithSlack` and all
 virtual pairs `slotIoPairAt L · idx` for `idx < len`. -/
@@ -311,34 +299,25 @@ theorem SlotIoLayout.congr_of_outside {L : SlotIoLayout} {len slack : ℕ} {mem�
   by_cases h0 : L.usePaged = 0
   · simp only [StateInvWithSlack, ownedSet, h0, ↓reduceIte] at hinv heq ⊢
     refine ⟨hinv, fun idx hidx => ?_⟩
-    unfold slotIoPairAt
-    rw [ite_eq_left h0, ite_eq_left h0]
+    simp only [slotIoPairAt, h0, ↓reduceIte]
     by_cases hs : L.sideBit = 0
     · simp only [hs, ↓reduceIte] at heq ⊢
-      exact arenaPairAt_congr hw (fun a ha => heq a ha) (hidx.trans_le hinv)
-    · simp only [hs, ↓reduceIte] at heq ⊢
+      exact arenaPairAt_congr hw heq (hidx.trans_le hinv)
+    · simp only [hs, ↓reduceIte, splitPairRead, splitCfg] at heq ⊢
       rw [heq _ (Or.inl (Or.inl rfl))]
-      unfold splitPairRead splitCfg
-      dsimp only
-      by_cases hsp : idx < mem₁ L.pgL.metaBase
-      · rw [ite_eq_left hsp, ite_eq_left hsp]
-        have ⟨hq, hv⟩ := pairAt_congr_ico hw (hidx.trans_le hinv)
-          fun a ha => heq a (Or.inl (Or.inr ha))
+      split_ifs
+      · obtain ⟨hq, hv⟩ := pairAt_congr_ico hw (hidx.trans_le hinv) fun _ ha =>
+          heq _ (Or.inl (Or.inr ha))
         rw [hq, hv]
-      · rw [ite_eq_right hsp, ite_eq_right hsp]
-        have ⟨hq, hv⟩ := pairAt_congr_ico hw (hidx.trans_le hinv)
-          fun a ha => heq a (Or.inr ha)
+      · obtain ⟨hq, hv⟩ := pairAt_congr_ico hw (hidx.trans_le hinv) fun _ ha =>
+          heq _ (Or.inr ha)
         rw [hq, hv]
   · simp only [StateInvWithSlack, ownedSet, h0, ↓reduceIte] at hinv heq ⊢
-    have hu := extractPageUnperm_congr hw fun a ha => heq a (Or.inl ha)
-    refine ⟨by
-      rw [hu]
-      exact hinv, fun idx hidx => ?_⟩
-    unfold slotIoPairAt
-    rw [ite_eq_right h0, ite_eq_right h0, hu]
-    obtain ⟨hi, _, hti, hvl, _, _⟩ := hinv
-    have hp_lt := (hi.toPhys_lt (hvl.symm ▸ hidx)).trans_le hti
-    exact arenaPairAt_congr hw (fun a ha => heq a (Or.inr ha)) hp_lt
+    have hu := extractPageUnperm_congr hw fun _ ha => heq _ (Or.inl ha)
+    refine ⟨hu.symm ▸ hinv, fun idx hidx => ?_⟩
+    simp only [slotIoPairAt, h0, ↓reduceIte, hu]
+    exact arenaPairAt_congr hw (fun _ ha => heq _ (Or.inr ha))
+      ((hinv.1.toPhys_lt (hinv.2.2.2.1.symm ▸ hidx)).trans_le hinv.2.2.1)
 
 /-- Any active virtual prefix length `len` under `L.StateInvWithSlack mem len slack` satisfies
 `len ≤ L.pgL.nCap`. -/
@@ -372,20 +351,12 @@ theorem SlotIoLayout.partner_congr_of_outside {L : SlotIoLayout} {len slack : �
     extractPageUnperm L.pgL mem₂ = extractPageUnperm L.pgL mem₁ ∧
     ∀ idx < (extractPagePair L.pgL mem₁).virtLen L.partner.side,
       slotIoPairAt L.partner mem₂ idx = slotIoPairAt L.partner mem₁ idx := by
-  have hown_pg : ∀ a ∈ L.pgL.ownedSet, mem₂ a = mem₁ a := fun a ha => by
-    apply heq a
-    unfold SlotIoLayout.ownedSet
-    rwa [ite_eq_right hnz]
-  have hu_eq : extractPageUnperm L.pgL mem₂ = extractPageUnperm L.pgL mem₁ :=
-    extractPageUnperm_congr hw fun a ha => hown_pg a (Or.inl ha)
-  refine ⟨hu_eq, fun idx hidx => ?_⟩
-  simp only [SlotIoLayout.StateInvWithSlack, hnz, ↓reduceIte] at hinv
-  have hp_lt : (extractPageUnperm L.pgL mem₁).toPhys L.partner.side idx < L.pgL.nCap :=
-    (hinv.1.toPhys_lt hidx).trans_le hinv.2.2.1
-  unfold slotIoPairAt
-  have hp_nz : L.partner.usePaged ≠ 0 := hnz
-  rw [ite_eq_right hp_nz, ite_eq_right hp_nz, SlotIoLayout.partner_pgL, hu_eq]
-  exact arenaPairAt_congr hw (fun a ha => hown_pg a (Or.inr ha)) hp_lt
+  simp only [ownedSet, StateInvWithSlack, hnz, ↓reduceIte] at heq hinv
+  have hu := extractPageUnperm_congr hw fun _ ha => heq _ (Or.inl ha)
+  refine ⟨hu, fun idx hidx => ?_⟩
+  simp only [slotIoPairAt, partner_usePaged, partner_pgL, hnz, ↓reduceIte, hu]
+  exact arenaPairAt_congr hw (fun _ ha => heq _ (Or.inr ha))
+    ((hinv.1.toPhys_lt hidx).trans_le hinv.2.2.1)
 
 /-- Compose two partner-preservation witnesses along `m₀ → m₁ → m₂` when `L.usePaged ≠ 0`. -/
 theorem SlotIoLayout.partner_trans {L : SlotIoLayout} {m₀ m₁ m₂ : ℕ → ℕ}
@@ -440,17 +411,14 @@ private theorem partner_trans_rel {L : SlotIoLayout} {P : ℕ → ℕ → Prop} 
         (extractPagePair L.pgL m₀).virtLen L.partner.side ∧
       P (extractPagePair L.pgL m₃).totalItems (extractPagePair L.pgL m₀).totalItems ∧
       ∀ idx < (extractPagePair L.pgL m₀).virtLen L.partner.side,
-        slotIoPairAt L.partner m₃ idx = slotIoPairAt L.partner m₀ idx := by
+        slotIoPairAt L.partner m₃ idx = slotIoPairAt L.partner m₀ idx :=
   have hst₁ : extractPagePair L.pgL m₁ = extractPagePair L.pgL m₀ :=
     congrArg PageUnpermState.st h1.1
   have hst₃ : extractPagePair L.pgL m₃ = extractPagePair L.pgL m₂ :=
     congrArg PageUnpermState.st h3.1
-  refine ⟨?_, ?_, fun idx hidx => ?_⟩
-  · rw [hst₃, h2.1, hst₁]
-  · rw [hst₃, ← hst₁]
-    exact h2.2.1
-  exact (h3.2 idx (h2.1.symm ▸ hst₁.symm ▸ hidx)).trans
-    ((h2.2.2 idx (hst₁.symm ▸ hidx)).trans (h1.2 idx hidx))
+  ⟨hst₃ ▸ hst₁ ▸ h2.1, hst₃ ▸ hst₁ ▸ h2.2.1, fun idx hidx =>
+    (h3.2 idx (h2.1.symm ▸ hst₁.symm ▸ hidx)).trans
+      ((h2.2.2 idx (hst₁.symm ▸ hidx)).trans (h1.2 idx hidx))⟩
 
 /-- Compose a no-op partner step `m₀ → m₁`, a `+1` append partner step `m₁ → m₂`, and a no-op
 partner step `m₂ → m₃` when `L.usePaged ≠ 0`. -/
@@ -494,6 +462,37 @@ theorem SlotIoLayout.partner_trans_sub_one {L : SlotIoLayout} {len slack' : ℕ}
   partner_trans_rel (P := fun a b => a + 1 = b) h1 h2
     (L.partner_congr_of_outside hw hio₂ hioEq hnz)
 
+private theorem owned_direct {L : SlotIoLayout} (h0 : L.usePaged = 0) (hs : L.sideBit = 0) :
+    L.pgL.itemSet ⊆ L.ownedSet := by
+  simp only [SlotIoLayout.ownedSet, h0, hs, ↓reduceIte, Set.Subset.rfl]
+
+private theorem owned_split_meta {L : SlotIoLayout} (h0 : L.usePaged = 0) (hs : L.sideBit ≠ 0) :
+    L.pgL.metaBase ∈ L.ownedSet := by
+  simp only [SlotIoLayout.ownedSet, h0, hs, ↓reduceIte, Set.mem_union, Set.mem_singleton_iff,
+    true_or]
+
+private theorem owned_split_lo {L : SlotIoLayout} (h0 : L.usePaged = 0) (hs : L.sideBit ≠ 0) :
+    Set.Ico L.pgL.offDir
+      (L.pgL.offDir + packedWords L.pgL.nCap (L.pgL.qBits + L.pgL.vBits) L.pgL.w) ⊆
+      L.ownedSet := fun _ ha => by
+  simp only [SlotIoLayout.ownedSet, h0, hs, ↓reduceIte]
+  exact Or.inl (Or.inr ha)
+
+private theorem owned_split_hi {L : SlotIoLayout} (h0 : L.usePaged = 0) (hs : L.sideBit ≠ 0) :
+    Set.Ico L.pgL.itemBase
+      (L.pgL.itemBase + packedWords L.pgL.nCap (L.pgL.offTail + L.pgL.vBits) L.pgL.w) ⊆
+      L.ownedSet := fun _ ha => by
+  simp only [SlotIoLayout.ownedSet, h0, hs, ↓reduceIte]
+  exact Or.inr ha
+
+private theorem owned_paged {L : SlotIoLayout} (h0 : L.usePaged ≠ 0) :
+    L.pgL.ownedSet ⊆ L.ownedSet := by
+  simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte, Set.Subset.rfl]
+
+private theorem inFrontier_paged {L : SlotIoLayout} {fr : ℕ}
+    (hfr : L.inFrontier fr) (h0 : L.usePaged ≠ 0) : L.pgL.inFrontier fr := by
+  simpa only [SlotIoLayout.inFrontier, h0, ↓reduceIte] using hfr
+
 /-! ## Section 2: `slotIoReadProg` and `slotIoWriteProg` -/
 
 /-- Read `(q, v)` at virtual index `idx` from `L : SlotIoLayout` (`RealizesBounded .exact`,
@@ -520,59 +519,35 @@ def slotIoReadProg : SlotIoLayout × ℕ → Memory.Prog (ℕ × ℕ)
     else
       pageReadVirtBoundedProg (L.pgL, (if L.sideBit = 0 then 0 else 1, idx))
 
-private theorem rwConfined_slotIoRead_split {L : SlotIoLayout} {idx : ℕ} {R : Set ℕ}
-    {s : Memory.State} (hw : 0 < L.pgL.w) (hidx : idx < L.pgL.nCap) (hR : L.ownedSet ⊆ R)
-    (h0 : L.usePaged = 0) (hs : L.sideBit ≠ 0) :
-    Memory.RWConfined R ∅ s (do
-      let sp ← Memory.read L.pgL.metaBase
-      if idx < sp then readPairGenProg (L.splitCfgLo, idx)
-      else do
-        let p ← readPairGenProg (L.splitCfgHi, idx)
-        if L.pgL.qBits < L.pgL.w then
-          let mask ← pure ((1 <<< L.pgL.qBits) - 1)
-          pure (p.1 &&& mask, p.2)
-        else pure p) := by
-  have hmR : L.pgL.metaBase ∈ R := by
-    apply hR
-    simp [SlotIoLayout.ownedSet, h0, hs]
-  refine Memory.RWConfined.read_bind hmR (Memory.RWConfined.ite (fun _ => ?_) (fun _ => ?_))
-  · refine rwConfined_readPairGen hw hidx fun a ha => hR ?_
-    simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte, hs]
-    exact Or.inl (Or.inr ha)
-  · refine Memory.RWConfined.bind_same (rwConfined_readPairGen hw hidx fun a ha => hR ?_) ?_
-    · simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte, hs]
-      exact Or.inr ha
-    · exact Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _)
-        (fun _ => Memory.RWConfined.pure _)
-
 theorem rwConfined_slotIoReadProg {L : SlotIoLayout} {idx : ℕ} {R : Set ℕ} {s : Memory.State}
     (hw : 0 < L.pgL.w) (hR : L.ownedSet ⊆ R) :
     Memory.RWConfined R ∅ s (slotIoReadProg (L, idx)) := by
   unfold slotIoReadProg
-  dsimp only
-  by_cases h0 : L.usePaged = 0
-  · rw [ite_eq_left h0]
-    refine Memory.RWConfined.ite (fun hidx => ?_) (fun _ => Memory.RWConfined.pure _)
-    by_cases hs : L.sideBit = 0
-    · rw [ite_eq_left hs]
-      exact rwConfined_readPairGen hw hidx fun a ha => hR (by
-        simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte, hs]
-        exact ha)
-    · rw [ite_eq_right hs]
-      exact rwConfined_slotIoRead_split hw hidx hR h0 hs
-  · rw [ite_eq_right h0]
-    exact rwConfined_pageReadVirtBoundedProg hw fun a ha => hR (by
-      simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte]
-      exact ha)
+  refine Memory.RWConfined.ite (fun h0 => Memory.RWConfined.ite (fun hidx =>
+    Memory.RWConfined.ite
+      (fun hs => rwConfined_readPairGen hw hidx ((owned_direct h0 hs).trans hR))
+      (fun hs => Memory.RWConfined.read_bind (hR (owned_split_meta h0 hs))
+        (Memory.RWConfined.ite
+          (fun _ => rwConfined_readPairGen hw hidx ((owned_split_lo h0 hs).trans hR))
+          (fun _ => Memory.RWConfined.bind_same
+            (rwConfined_readPairGen hw hidx ((owned_split_hi h0 hs).trans hR))
+            (Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _)
+              (fun _ => Memory.RWConfined.pure _))))))
+    (fun _ => Memory.RWConfined.pure _))
+    (fun h0 => rwConfined_pageReadVirtBoundedProg hw ((owned_paged h0).trans hR))
+
+private theorem frontier_slotIoReadProg {L : SlotIoLayout} {idx : ℕ} {s : Memory.State}
+    (hw : 0 < L.pgL.w) :
+    ((Memory.spec 0).clientState s (slotIoReadProg (L, idx))).frontier = s.frontier :=
+  (rwConfined_slotIoReadProg hw Set.Subset.rfl).frontier_eq
 
 private theorem readPairPre_split_of_bounds {L : SlotIoLayout} {w idx : ℕ} {s : Memory.State}
     (base qB : ℕ) (hv : L.Valid w) (hq_fit : qB ≤ w)
     (hfr_b : base + packedWords L.pgL.nCap (qB + L.pgL.vBits) L.pgL.w ≤ s.frontier)
     (hidx : idx < L.pgL.nCap) :
     ReadPairPre w (⟨base, qB, L.pgL.vBits, L.pgL.w⟩, idx) s := by
-  have hw := hv.hwEq ▸ hv.hw
-  have hlt := wOffV_add_one_lt_packedWords (n := L.pgL.nCap) (q_bits := qB)
-    (v_bits := L.pgL.vBits) hw hidx
+  have := wOffV_add_one_lt_packedWords (n := L.pgL.nCap) (q_bits := qB)
+    (v_bits := L.pgL.vBits) (hv.hwEq ▸ hv.hw) hidx
   refine ⟨hv.hw, hv.hwEq, hq_fit, hv.hvBits, ?_⟩
   dsimp only
   rw [hv.hwEq]
@@ -582,14 +557,14 @@ private theorem readPairPre_pairCfg {L : SlotIoLayout} {w idx : ℕ} {s : Memory
     (hv : L.Valid w) (hfr : L.inFrontier s.frontier) (h0 : L.usePaged = 0) (hs : L.sideBit = 0)
     (hidx : idx < L.pgL.nCap) : ReadPairPre w (L.pgL.pairCfg, idx) s :=
   readPairPre_split_of_bounds L.pgL.itemBase L.pgL.qBits hv hv.hqBits
-    (by simpa [SlotIoLayout.inFrontier, h0, hs] using hfr) hidx
+    (by simpa only [SlotIoLayout.inFrontier, h0, hs, ↓reduceIte] using hfr) hidx
 
 private theorem inFrontier_split_elim {L : SlotIoLayout} {fr : ℕ}
     (hfr : L.inFrontier fr) (h0 : L.usePaged = 0) (hs : L.sideBit ≠ 0) :
     L.pgL.metaBase < fr ∧
     L.pgL.offDir + packedWords L.pgL.nCap (L.pgL.qBits + L.pgL.vBits) L.pgL.w ≤ fr ∧
     L.pgL.itemBase + packedWords L.pgL.nCap (L.pgL.offTail + L.pgL.vBits) L.pgL.w ≤ fr := by
-  simpa [SlotIoLayout.inFrontier, h0, hs] using hfr
+  simpa only [SlotIoLayout.inFrontier, h0, hs, ↓reduceIte] using hfr
 
 private theorem readPairPre_splitLo {L : SlotIoLayout} {w idx : ℕ} {s : Memory.State}
     (hv : L.Valid w) (hfr : L.inFrontier s.frontier) (h0 : L.usePaged = 0) (hs : L.sideBit ≠ 0)
@@ -607,27 +582,20 @@ theorem realizesBounded_slotIoRead :
     RealizesBounded .exact slotIoReadProg
       (WordEncoding.encode (α := SlotIoLayout × ℕ)) (WordEncoding.encode (α := ℕ × ℕ))
       (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hrp := realizesBounded_readPairGen
-  have hrv := realizesBounded_pageReadVirt
-  realize
-  all_goals (
-    rcases d with ⟨L, idx⟩
-    obtain ⟨hv, hfr⟩ := h
-    have hw := hv.hw
-    dsimp only [Fits] at *
-    first
+  realize [realizesBounded_readPairGen, realizesBounded_pageReadVirt] cases ⟨L, idx⟩
+  all_goals obtain ⟨hv, hfr⟩ := h
+  all_goals first
     | exact readPairPre_pairCfg hv hfr ‹_› ‹_› ‹_›
     | exact readPairPre_splitLo hv hfr ‹_› ‹_› ‹_›
     | exact readPairPre_splitHi hv hfr ‹_› ‹_› ‹_›
     | exact hv.hpaged ‹_›
-    | exact (by simpa [SlotIoLayout.inFrontier, ‹L.usePaged ≠ 0›] using hfr)
-    | exact Nat.one_lt_two_pow hw.ne'
-    | (simp only [Nat.shiftLeft_eq, one_mul]
-       exact Nat.one_le_two_pow)
-    | (have h2q : 2 ^ L.pgL.qBits < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two (hv.hwEq ▸ ‹_›)
-       have h1 : 1 ≤ 2 ^ L.pgL.qBits := Nat.one_le_two_pow
-       simp only [Nat.shiftLeft_eq, one_mul]
-       omega))
+    | exact inFrontier_paged hfr ‹_›
+    | exact Nat.one_lt_two_pow hv.hw.ne'
+    | simpa only [Nat.shiftLeft_eq, one_mul] using Nat.one_le_two_pow
+    | (have := Nat.pow_lt_pow_right Nat.one_lt_two (hv.hwEq ▸ ‹L.pgL.qBits < L.pgL.w›)
+       have : 1 ≤ 2 ^ L.pgL.qBits := Nat.one_le_two_pow
+       simp only [Fits, Nat.shiftLeft_eq, one_mul]
+       omega)
 
 /-- `Memory.FramedTriple` specification for `slotIoReadProg` (`cost ≤ 18`, read-only `S = ∅`). -/
 theorem slotIoReadProg_framedTriple {L : SlotIoLayout} {s : Memory.State} {len slack idx : ℕ}
@@ -635,63 +603,43 @@ theorem slotIoReadProg_framedTriple {L : SlotIoLayout} {s : Memory.State} {len s
     (hinv : L.StateInvWithSlack s.mem len slack) (hidx : idx < len) :
     Memory.FramedTriple L.pgL.w s (slotIoReadProg (L, idx)) 18 ∅ fun r t =>
       r = slotIoPairAt L s.mem idx ∧ t = s := by
-  unfold slotIoReadProg
-  dsimp only
+  dsimp only [slotIoReadProg]
   by_cases h0 : L.usePaged = 0
   · simp only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
     have hlt : idx < L.pgL.nCap := hidx.trans_le hinv
-    have hw := hvL.hwEq ▸ hvL.hw
     rw [ite_eq_left h0, ite_eq_left hlt]
     by_cases hs : L.sideBit = 0
     · rw [ite_eq_left hs]
-      have hfr_b : L.pgL.itemBase + packedWords L.pgL.nCap (L.pgL.qBits + L.pgL.vBits) L.pgL.w ≤
-          s.frontier := by simpa [SlotIoLayout.inFrontier, h0, hs] using hfr
-      have hltV := wOffV_add_one_lt_packedWords (n := L.pgL.nCap) (q_bits := L.pgL.qBits)
-        (v_bits := L.pgL.vBits) hw hlt
-      refine (readPairGenProg_framedTriple (cfg := L.pgL.pairCfg) (d := idx) (s := s) (by
-          dsimp [PageArenaLayout.pairCfg]
-          omega)).mono (by decide) fun _ _ ⟨hr, ht⟩ =>
-        ⟨hr.trans (by simp [slotIoPairAt, arenaPairAt, PageArenaLayout.pairCfg, h0, hs]), ht⟩
+      exact (readPairGenProg_framedTriple (readPairPre_pairCfg hvL hfr h0 hs hlt).2.2.2.2).mono
+        (by decide) fun _ _ ⟨hr, ht⟩ =>
+          ⟨hr.trans (by simp only [slotIoPairAt, arenaPairAt, PageArenaLayout.pairCfg, h0, hs,
+            ↓reduceIte]), ht⟩
     · rw [ite_eq_right hs]
-      have hfr_sp := inFrontier_split_elim hfr h0 hs
-      refine (Memory.FramedTriple.read_bind (c := 4) hfr_sp.1 ?_).mono (by decide) fun _ _ h => h
-      unfold slotIoPairAt splitPairRead SlotIoLayout.splitCfg
-      rw [ite_eq_left h0, ite_eq_right hs]
+      refine (Memory.FramedTriple.read_bind (c := 4) (inFrontier_split_elim hfr h0 hs).1 ?_).mono
+        (by decide) fun _ _ h => h
+      simp only [slotIoPairAt, splitPairRead, SlotIoLayout.splitCfg, h0, hs, ↓reduceIte]
       by_cases hsp : idx < s.mem L.pgL.metaBase
       · rw [ite_eq_left hsp, ite_eq_left hsp]
-        have hltV := wOffV_add_one_lt_packedWords (n := L.pgL.nCap) (q_bits := L.pgL.qBits)
-          (v_bits := L.pgL.vBits) hw hlt
-        refine (readPairGenProg_framedTriple (cfg := L.splitCfgLo) (d := idx) (s := s) (by
-            dsimp [SlotIoLayout.splitCfgLo]
-            omega)).mono le_rfl fun _ _ ⟨hr, ht⟩ =>
-          ⟨hr.trans (Prod.ext (Nat.mod_eq_of_lt (pairQuotAt_lt ..)).symm rfl), ht⟩
+        exact (readPairGenProg_framedTriple (readPairPre_splitLo hvL hfr h0 hs hlt).2.2.2.2).mono
+          le_rfl fun _ _ ⟨hr, ht⟩ =>
+            ⟨hr.trans (Prod.ext (Nat.mod_eq_of_lt (pairQuotAt_lt ..)).symm rfl), ht⟩
       · rw [ite_eq_right hsp, ite_eq_right hsp]
-        have hltV := wOffV_add_one_lt_packedWords (n := L.pgL.nCap) (q_bits := L.pgL.offTail)
-          (v_bits := L.pgL.vBits) hw hlt
-        refine (readPairGenProg_framedTriple (cfg := L.splitCfgHi) (d := idx) (s := s) (by
-            dsimp [SlotIoLayout.splitCfgHi]
-            omega)).call_eq (c₂ := 0) (Set.empty_subset _) ?_
-        obtain ⟨_, hot_w, _, _⟩ := hvL.hsplit h0 hs
+        have hr := readPairGenProg_framedTriple (readPairPre_splitHi hvL hfr h0 hs hlt).2.2.2.2
+        have hot_w := (hvL.hsplit h0 hs).2.1
         by_cases hqw : L.pgL.qBits < L.pgL.w
-        · rw [ite_eq_left hqw]
-          refine (Memory.FramedTriple.pure (Q := fun m t => m = (1 <<< L.pgL.qBits) - 1 ∧ t = s)
-            ⟨rfl, rfl⟩).call_eq (c₂ := 0) (Set.empty_subset _) (Memory.FramedTriple.pure ⟨?_, rfl⟩)
+        · framed_triple [hqw]
           simp only [SlotIoLayout.splitCfgHi, Nat.shiftLeft_eq, one_mul,
-            Nat.and_two_pow_sub_one_eq_mod]
-        · rw [ite_eq_right hqw]
-          have hlt_q : pairQuotAt L.pgL.itemBase L.pgL.offTail L.pgL.vBits L.pgL.w s.mem idx <
-              2 ^ L.pgL.qBits :=
-            (pairQuotAt_lt ..).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-          exact Memory.FramedTriple.pure
-            ⟨Prod.ext (Nat.mod_eq_of_lt hlt_q).symm rfl, rfl⟩
+            Nat.and_two_pow_sub_one_eq_mod, and_self]
+        · framed_triple [hqw]
+          dsimp only [SlotIoLayout.splitCfgHi]
+          refine ⟨Prod.ext (Nat.mod_eq_of_lt <| (pairQuotAt_lt ..).trans_le
+            (Nat.pow_le_pow_right two_pos (by omega))).symm rfl, rfl⟩
   · simp only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
     obtain ⟨hi, hps, hti, hvl, _, _⟩ := hinv
-    have hfr_pg : L.pgL.inFrontier s.frontier := by
-      simpa [SlotIoLayout.inFrontier, h0] using hfr
     rw [ite_eq_right h0, L.sideBit_ite_eq]
-    refine (pageReadVirtBoundedProg_framedTriple (hvL.hwEq ▸ hvL.hpaged h0) hfr_pg hi hps hti
-      L.side (hvl.symm ▸ hidx)).mono le_rfl fun _ _ ⟨hr, ht⟩ => ?_
-    simpa [slotIoPairAt, h0] using And.intro hr ht
+    exact (pageReadVirtBoundedProg_framedTriple (hvL.hwEq ▸ hvL.hpaged h0)
+      (inFrontier_paged hfr h0) hi hps hti L.side (hvl.symm ▸ hidx)).mono le_rfl
+      fun _ _ ⟨hr, ht⟩ => ⟨by simpa only [slotIoPairAt, h0, ↓reduceIte] using hr, ht⟩
 
 /-- Write `(q, v)` at virtual index `idx` in `L : SlotIoLayout` (`RealizesBounded .exact`,
 `¬ReadsWidth`, cost `≤ 22`). -/
@@ -716,61 +664,47 @@ theorem rwConfined_slotIoWriteProg {L : SlotIoLayout} {idx q v : ℕ} {R W : Set
     {s : Memory.State} (hw : 0 < L.pgL.w) (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (slotIoWriteProg (L, (idx, (q, v)))) := by
   unfold slotIoWriteProg
-  dsimp only
-  by_cases h0 : L.usePaged = 0
-  · rw [ite_eq_left h0]
-    refine Memory.RWConfined.ite (fun hidx => ?_) (fun _ => Memory.RWConfined.pure _)
-    by_cases hs : L.sideBit = 0
-    · rw [ite_eq_left hs]
-      exact rwConfined_writePairGen hw hidx
-        (fun a ha => hR (by
-          simpa [SlotIoLayout.ownedSet, PageArenaLayout.itemSet,
-            PageArenaLayout.pairCfg, h0, hs] using ha))
-        (fun a ha => hW (by
-          simpa [SlotIoLayout.ownedSet, PageArenaLayout.itemSet,
-            PageArenaLayout.pairCfg, h0, hs] using ha))
-    · rw [ite_eq_right hs]
-      refine Memory.RWConfined.read_bind (hR (by simp [SlotIoLayout.ownedSet, h0, hs]))
+  refine Memory.RWConfined.ite (fun h0 => Memory.RWConfined.ite (fun hidx =>
+    Memory.RWConfined.ite
+      (fun hs => rwConfined_writePairGen hw hidx
+        ((owned_direct h0 hs).trans hR) ((owned_direct h0 hs).trans hW))
+      (fun hs => Memory.RWConfined.read_bind (hR (owned_split_meta h0 hs))
         (Memory.RWConfined.ite
           (fun _ => rwConfined_writePairGen hw hidx
-            (fun a ha => hR (by
-              simpa [SlotIoLayout.ownedSet, SlotIoLayout.splitCfgLo, h0, hs]
-                using Or.inl (Or.inr ha)))
-            (fun a ha => hW (by
-              simpa [SlotIoLayout.ownedSet, SlotIoLayout.splitCfgLo, h0, hs]
-                using Or.inl (Or.inr ha))))
+            ((owned_split_lo h0 hs).trans hR) ((owned_split_lo h0 hs).trans hW))
           (fun _ => rwConfined_writePairGen hw hidx
-            (fun a ha => hR (by
-              simpa [SlotIoLayout.ownedSet, SlotIoLayout.splitCfgHi, h0, hs]
-                using Or.inr ha))
-            (fun a ha => hW (by
-              simpa [SlotIoLayout.ownedSet, SlotIoLayout.splitCfgHi, h0, hs]
-                using Or.inr ha))))
-  · rw [ite_eq_right h0]
-    exact rwConfined_pageWriteVirtBoundedProg hw
-      (fun a ha => hR (by simpa [SlotIoLayout.ownedSet, h0] using ha))
-      (fun a ha => hW (by
-        simpa [SlotIoLayout.ownedSet, PageArenaLayout.ownedSet, h0] using Or.inr ha))
+            ((owned_split_hi h0 hs).trans hR) ((owned_split_hi h0 hs).trans hW)))))
+    (fun _ => Memory.RWConfined.pure _))
+    (fun h0 => rwConfined_pageWriteVirtBoundedProg hw ((owned_paged h0).trans hR)
+      (Set.subset_union_right.trans ((owned_paged h0).trans hW)))
+
+private theorem frontier_slotIoWriteProg {L : SlotIoLayout} {idx q v : ℕ} {s : Memory.State}
+    (hw : 0 < L.pgL.w) :
+    ((Memory.spec 0).clientState s (slotIoWriteProg (L, (idx, (q, v))))).frontier = s.frontier :=
+  (rwConfined_slotIoWriteProg hw Set.Subset.rfl Set.Subset.rfl).frontier_eq
 
 theorem realizesBounded_slotIoWrite :
     RealizesBounded .exact slotIoWriteProg
       (WordEncoding.encode (α := SlotIoLayout × (ℕ × (ℕ × ℕ)))) (WordEncoding.encode (α := Unit))
       (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hwp := realizesBounded_writePairGen
-  have hwv := realizesBounded_pageWriteVirt
-  realize
-  all_goals (
-    rcases d with ⟨L, idx, ⟨q, v⟩⟩
-    obtain ⟨hv, hfr⟩ := h
-    have hw := hv.hw
-    dsimp only [Fits] at *
-    first
+  realize [realizesBounded_writePairGen, realizesBounded_pageWriteVirt] cases ⟨L, idx, q, v⟩
+  all_goals obtain ⟨hv, hfr⟩ := h
+  all_goals first
     | exact readPairPre_pairCfg hv hfr ‹_› ‹_› ‹_›
     | exact readPairPre_splitLo hv hfr ‹_› ‹_› ‹_›
     | exact readPairPre_splitHi hv hfr ‹_› ‹_› ‹_›
     | exact hv.hpaged ‹_›
-    | exact (by simpa [SlotIoLayout.inFrontier, ‹L.usePaged ≠ 0›] using hfr)
-    | exact Nat.one_lt_two_pow hw.ne')
+    | exact inFrontier_paged hfr ‹_›
+    | exact Nat.one_lt_two_pow hv.hw.ne'
+
+private theorem split_pair_congr_write {b₁ q₁ b₂ q₂ vB w d₁ d₂ q v qMask : ℕ} (mem : ℕ → ℕ)
+    (hdisj : b₁ + wOffV q₁ vB w d₁ + 1 < b₂ + wOffQ q₂ vB w d₂ ∨
+      b₂ + wOffV q₂ vB w d₂ + 1 < b₁ + wOffQ q₁ vB w d₁) :
+    (pairQuotAt b₁ q₁ vB w (writePair b₂ q₂ vB w mem d₂ q v) d₁ % 2 ^ qMask,
+     pairValAt b₁ q₁ vB w (writePair b₂ q₂ vB w mem d₂ q v) d₁) =
+    (pairQuotAt b₁ q₁ vB w mem d₁ % 2 ^ qMask, pairValAt b₁ q₁ vB w mem d₁) := by
+  have ⟨hq', hv'⟩ := Prod.mk.inj (pair_eq_of_writePair_outside (q := q) (v := v) mem hdisj)
+  rw [hq', hv']
 
 private theorem slotIoWriteProg_split_base {L : SlotIoLayout} {s : Memory.State}
     {len slack idx q v : ℕ} (base qB : ℕ)
@@ -778,8 +712,7 @@ private theorem slotIoWriteProg_split_base {L : SlotIoLayout} {s : Memory.State}
     (hle_nc : len ≤ L.pgL.nCap) (h0 : L.usePaged = 0) (hidx : idx < len)
     (hq_fit : qB ≤ L.pgL.w)
     (hfr_b : base + packedWords L.pgL.nCap (qB + L.pgL.vBits) L.pgL.w ≤ s.frontier)
-    (howned : ∀ a ∈ Set.Ico base (base + packedWords L.pgL.nCap (qB + L.pgL.vBits) L.pgL.w),
-      a ∈ L.ownedSet)
+    (howned : Set.Ico base (base + packedWords L.pgL.nCap (qB + L.pgL.vBits) L.pgL.w) ⊆ L.ownedSet)
     (hpost : ∀ idx₂ < len,
       slotIoPairAt L (writePair base qB L.pgL.vBits L.pgL.w s.mem idx q v) idx₂ =
         if idx₂ = idx then (q, v) else slotIoPairAt L s.mem idx₂) :
@@ -787,19 +720,20 @@ private theorem slotIoWriteProg_split_base {L : SlotIoLayout} {s : Memory.State}
       (writePairGenProg ((⟨base, qB, L.pgL.vBits, L.pgL.w⟩, idx), (q, v))) 8 L.ownedSet
       fun r t => r = () ∧ Memory.WellFormed L.pgL.w t ∧ t.frontier = s.frontier ∧
         L.StateInvWithSlack t.mem len slack ∧
-        ∀ idx₂ < len,
-          slotIoPairAt L t.mem idx₂ = if idx₂ = idx then (q, v) else slotIoPairAt L s.mem idx₂ := by
+        (∀ idx₂ < len,
+          slotIoPairAt L t.mem idx₂ = if idx₂ = idx then (q, v) else slotIoPairAt L s.mem idx₂) ∧
+        (L.usePaged ≠ 0 →
+          extractPageUnperm L.pgL t.mem = extractPageUnperm L.pgL s.mem ∧
+          ∀ idx₂ < (extractPagePair L.pgL s.mem).virtLen L.partner.side,
+            slotIoPairAt L.partner t.mem idx₂ = slotIoPairAt L.partner s.mem idx₂) := by
   have hlt : idx < L.pgL.nCap := hidx.trans_le hle_nc
-  have hltV := wOffV_add_one_lt_packedWords (n := L.pgL.nCap) (q_bits := qB)
-    (v_bits := L.pgL.vBits) hvL.hw hlt
   have hwp := writePairGenProg_framedTriple (cfg := ⟨base, qB, L.pgL.vBits, L.pgL.w⟩)
-    (n := L.pgL.nCap) (d := idx) (q := q) (v := v) hwf hq_fit hvL.hvBits hlt (by
-      dsimp only
-      omega)
-  refine hwp.weaken howned fun _ t ⟨hr, ht⟩ _ => ?_
-  subst ht
-  exact ⟨hr, wellFormed_writePair (cfg := ⟨base, qB, L.pgL.vBits, L.pgL.w⟩) hwf hq_fit hvL.hvBits,
-    rfl, by simpa [SlotIoLayout.StateInvWithSlack, h0] using hle_nc, hpost⟩
+    (n := L.pgL.nCap) (d := idx) (q := q) (v := v) hwf hq_fit hvL.hvBits hlt
+    (readPairPre_split_of_bounds base qB hvL hq_fit hfr_b hlt).2.2.2.2
+  exact hwp.weaken howned fun _ t ⟨hr, ht⟩ _ => ht ▸
+    ⟨hr, wellFormed_writePair (cfg := ⟨base, qB, L.pgL.vBits, L.pgL.w⟩) hwf hq_fit hvL.hvBits,
+      rfl, by simpa only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] using hle_nc, hpost,
+      fun hne => absurd h0 hne⟩
 
 private theorem slotIoWriteProg_split_framed {L : SlotIoLayout} {s : Memory.State}
     {len slack idx q v : ℕ} (hwf : Memory.WellFormed L.pgL.w s) (hvL : L.Valid L.pgL.w)
@@ -813,93 +747,49 @@ private theorem slotIoWriteProg_split_framed {L : SlotIoLayout} {s : Memory.Stat
         else writePairGenProg ((L.splitCfgHi, idx), (q, v))) 9 L.ownedSet
       fun r t => r = () ∧ Memory.WellFormed L.pgL.w t ∧ t.frontier = s.frontier ∧
         L.StateInvWithSlack t.mem len slack ∧
-        ∀ idx₂ < len,
-          slotIoPairAt L t.mem idx₂ = if idx₂ = idx then (q, v) else slotIoPairAt L s.mem idx₂ := by
-  have hw := hvL.hw
-  obtain ⟨hq_ot, hot_w, hmb_od, hod_ib⟩ := hvL.hsplit h0 hs
-  have hfr_sp := inFrontier_split_elim hfr h0 hs
-  refine Memory.FramedTriple.read_bind (c := 8) hfr_sp.1 ?_
-  let base := if idx < s.mem L.pgL.metaBase then L.pgL.offDir else L.pgL.itemBase
-  let qB := if idx < s.mem L.pgL.metaBase then L.pgL.qBits else L.pgL.offTail
-  rw [show (if idx < s.mem L.pgL.metaBase then writePairGenProg ((L.splitCfgLo, idx), q, v)
-      else writePairGenProg ((L.splitCfgHi, idx), q, v)) =
-        writePairGenProg ((⟨base, qB, L.pgL.vBits, L.pgL.w⟩, idx), q, v) by
-    by_cases hsp : idx < s.mem L.pgL.metaBase <;>
-      simp [base, qB, hsp, SlotIoLayout.splitCfgLo, SlotIoLayout.splitCfgHi]]
-  refine slotIoWriteProg_split_base base qB hwf hvL hle_nc h0 hidx
-    (by by_cases hsp : idx < s.mem L.pgL.metaBase <;> simp [qB, hsp, hvL.hqBits, hot_w])
-    (by by_cases hsp : idx < s.mem L.pgL.metaBase <;>
-      simp [base, qB, hsp, hfr_sp.2.1, hfr_sp.2.2])
-    (fun a ha => by
-      by_cases hsp : idx < s.mem L.pgL.metaBase <;>
-        simp [base, qB, hsp, SlotIoLayout.ownedSet, h0, hs] at ha ⊢ <;> tauto)
-    fun idx₂ _ => ?_
-  have hm_mb : writePair base qB L.pgL.vBits L.pgL.w s.mem idx q v L.pgL.metaBase =
-      s.mem L.pgL.metaBase :=
-    writePair_apply_of_outside s.mem (Or.inl (by
-      by_cases hsp : idx < s.mem L.pgL.metaBase <;> simp [base, hsp] <;> omega))
-  unfold slotIoPairAt splitPairRead SlotIoLayout.splitCfg
-  simp only [h0, ↓reduceIte, hs, hm_mb]
-  by_cases heq : idx₂ = idx
-  · simp only [heq, ↓reduceIte]
-    by_cases hsp : idx < s.mem L.pgL.metaBase
-    · simp [base, qB, hsp, pairQuotAt_writePair_self hw s.mem hq, Nat.mod_eq_of_lt hq,
-        pairValAt_writePair_self s.mem hv_lt]
-    · simp [base, qB, hsp,
-        pairQuotAt_writePair_self hw s.mem (hq.trans_le (Nat.pow_le_pow_right two_pos (by omega))),
-        Nat.mod_eq_of_lt hq, pairValAt_writePair_self s.mem hv_lt]
-  · rw [ite_eq_right heq]
-    by_cases hsp : idx < s.mem L.pgL.metaBase <;> by_cases hsp₂ : idx₂ < s.mem L.pgL.metaBase
-    · simp [base, qB, hsp, hsp₂, pairQuotAt_writePair_of_ne hw s.mem heq,
-        pairValAt_writePair_of_ne hw s.mem heq]
-    · simp only [base, qB, hsp, hsp₂, ↓reduceIte]
-      have ⟨hq', hv'⟩ := Prod.mk.inj (pair_eq_of_writePair_outside (q := q) (v := v) s.mem
-        (Or.inr (splitPair_word_lt (v_lo := L.pgL.vBits) (v_hi := L.pgL.vBits) hw
-          (Nat.add_le_add_right hq_ot L.pgL.vBits) hod_ib (by omega : idx < idx₂))))
-      exact Prod.ext (congrArg (· % 2 ^ L.pgL.qBits) hq') hv'
-    · simp only [base, qB, hsp, hsp₂, ↓reduceIte]
-      have ⟨hq', hv'⟩ := Prod.mk.inj (pair_eq_of_writePair_outside (q := q) (v := v) s.mem
-        (Or.inl (splitPair_word_lt (v_lo := L.pgL.vBits) (v_hi := L.pgL.vBits) hw
-          (Nat.add_le_add_right hq_ot L.pgL.vBits) hod_ib (by omega : idx₂ < idx))))
-      exact Prod.ext (congrArg (· % 2 ^ L.pgL.qBits) hq') hv'
-    · simp [base, qB, hsp, hsp₂, pairQuotAt_writePair_of_ne hw s.mem heq,
-        pairValAt_writePair_of_ne hw s.mem heq]
-
-private theorem slotIoWriteProg_paged_framed {L : SlotIoLayout} {s : Memory.State}
-    {len slack idx q v : ℕ} (hwf : Memory.WellFormed L.pgL.w s) (hvL : L.Valid L.pgL.w)
-    (hfr : L.inFrontier s.frontier) (hinv : L.StateInvWithSlack s.mem len slack)
-    (h0 : L.usePaged ≠ 0) (hidx : idx < len)
-    (hq : q < 2 ^ L.pgL.qBits) (hv_lt : v < 2 ^ L.pgL.vBits) :
-    Memory.FramedTriple L.pgL.w s
-      (pageWriteVirtBoundedProg (L.pgL, ((if L.sideBit = 0 then 0 else 1, idx), (q, v))))
-      22 L.ownedSet fun r t =>
-      r = () ∧ Memory.WellFormed L.pgL.w t ∧ t.frontier = s.frontier ∧
-        L.StateInvWithSlack t.mem len slack ∧
         (∀ idx₂ < len,
           slotIoPairAt L t.mem idx₂ = if idx₂ = idx then (q, v) else slotIoPairAt L s.mem idx₂) ∧
         (L.usePaged ≠ 0 →
           extractPageUnperm L.pgL t.mem = extractPageUnperm L.pgL s.mem ∧
           ∀ idx₂ < (extractPagePair L.pgL s.mem).virtLen L.partner.side,
             slotIoPairAt L.partner t.mem idx₂ = slotIoPairAt L.partner s.mem idx₂) := by
-  simp only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
-  obtain ⟨hi, hps, hti, hvl, hcs, hph⟩ := hinv
-  rw [L.sideBit_ite_eq]
-  have hwp := pageWriteVirtBoundedProg_framedTriple (hwf := hvL.hwEq ▸ hwf)
-    (hvL := hvL.hwEq ▸ hvL.hpaged h0) (by simpa [SlotIoLayout.inFrontier, h0] using hfr)
-    hi hps hti L.side (hvl.symm ▸ hidx) hq hv_lt
-  refine hwp.weaken (fun a ha => by
-    simpa [SlotIoLayout.ownedSet, PageArenaLayout.ownedSet, h0] using Or.inr ha)
-    fun _ t ⟨hr, hwft, hft, hu, hvirt⟩ _ => ?_
-  refine ⟨hr, (hvL.hwEq ▸ hwft), hft, ?_, fun idx₂ hidx₂ => ?_, fun _ => ⟨hu, fun idx₂ hidx₂ => ?_⟩⟩
-  · simp only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte, hu]
-    exact ⟨hi, hps, hti, hvl, hcs, hph⟩
-  · unfold slotIoPairAt
-    rw [ite_eq_right h0, ite_eq_right h0, hvirt L.side idx₂ (hvl.symm ▸ hidx₂)]
-    by_cases heq : idx₂ = idx <;> simp [heq]
-  · unfold slotIoPairAt
-    rw [ite_eq_right (show L.partner.usePaged ≠ 0 from h0),
-      ite_eq_right (show L.partner.usePaged ≠ 0 from h0), SlotIoLayout.partner_pgL,
-      hvirt L.partner.side idx₂ hidx₂, ite_eq_right fun h => L.partner_side_ne h.1]
+  obtain ⟨hq_ot, hot_w, hmb_od, hod_ib⟩ := hvL.hsplit h0 hs
+  have hfr_sp := inFrontier_split_elim hfr h0 hs
+  refine Memory.FramedTriple.read_bind (c := 8) hfr_sp.1 ?_
+  by_cases hsp : idx < s.mem L.pgL.metaBase
+  · rw [ite_eq_left hsp]
+    refine slotIoWriteProg_split_base L.pgL.offDir L.pgL.qBits hwf hvL hle_nc h0 hidx
+      hvL.hqBits hfr_sp.2.1 (owned_split_lo h0 hs) fun idx₂ _ => ?_
+    have hm_mb : writePair L.pgL.offDir L.pgL.qBits L.pgL.vBits L.pgL.w s.mem idx q v
+        L.pgL.metaBase = s.mem L.pgL.metaBase :=
+      writePair_apply_of_outside s.mem (Or.inl (by omega))
+    simp only [slotIoPairAt, splitPairRead, SlotIoLayout.splitCfg, h0, hs, ↓reduceIte, hm_mb]
+    split_ifs with hsp₂ heq
+    · subst heq
+      simp only [pairQuotAt_writePair_self hvL.hw s.mem hq,
+        pairValAt_writePair_self s.mem hv_lt, Nat.mod_eq_of_lt hq]
+    · simp only [pairQuotAt_writePair_of_ne hvL.hw s.mem heq,
+        pairValAt_writePair_of_ne hvL.hw s.mem heq]
+    · omega
+    · exact split_pair_congr_write s.mem
+        (Or.inr (splitPair_word_lt hvL.hw (Nat.add_le_add_right hq_ot _) hod_ib (by omega)))
+  · rw [ite_eq_right hsp]
+    refine slotIoWriteProg_split_base L.pgL.itemBase L.pgL.offTail hwf hvL hle_nc h0 hidx
+      hot_w hfr_sp.2.2 (owned_split_hi h0 hs) fun idx₂ _ => ?_
+    have hm_mb : writePair L.pgL.itemBase L.pgL.offTail L.pgL.vBits L.pgL.w s.mem idx q v
+        L.pgL.metaBase = s.mem L.pgL.metaBase :=
+      writePair_apply_of_outside s.mem (Or.inl (by omega))
+    have hq_hi : q < 2 ^ L.pgL.offTail := hq.trans_le (Nat.pow_le_pow_right two_pos hq_ot)
+    simp only [slotIoPairAt, splitPairRead, SlotIoLayout.splitCfg, h0, hs, ↓reduceIte, hm_mb]
+    split_ifs with hsp₂ _ heq
+    · omega
+    · exact split_pair_congr_write s.mem
+        (Or.inl (splitPair_word_lt hvL.hw (Nat.add_le_add_right hq_ot _) hod_ib (by omega)))
+    · subst heq
+      simp only [pairQuotAt_writePair_self hvL.hw s.mem hq_hi,
+        pairValAt_writePair_self s.mem hv_lt, Nat.mod_eq_of_lt hq]
+    · simp only [pairQuotAt_writePair_of_ne hvL.hw s.mem heq,
+        pairValAt_writePair_of_ne hvL.hw s.mem heq]
 
 /-- `Memory.FramedTriple` specification for `slotIoWriteProg` (`cost ≤ 22`, modifies at most
 `L.ownedSet`). -/
@@ -916,30 +806,43 @@ theorem slotIoWriteProg_framedTriple {L : SlotIoLayout} {s : Memory.State} {len 
           extractPageUnperm L.pgL t.mem = extractPageUnperm L.pgL s.mem ∧
           ∀ idx₂ < (extractPagePair L.pgL s.mem).virtLen L.partner.side,
             slotIoPairAt L.partner t.mem idx₂ = slotIoPairAt L.partner s.mem idx₂) := by
-  unfold slotIoWriteProg
-  dsimp only
+  dsimp only [slotIoWriteProg]
   by_cases h0 : L.usePaged = 0
   · simp only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
     rw [ite_eq_left h0, ite_eq_left (hidx.trans_le hinv)]
     by_cases hs : L.sideBit = 0
     · rw [ite_eq_left hs]
       refine (slotIoWriteProg_split_base L.pgL.itemBase L.pgL.qBits hwf hvL hinv h0 hidx
-          hvL.hqBits (by simpa [SlotIoLayout.inFrontier, h0, hs] using hfr)
-          (fun a ha => by simpa [SlotIoLayout.ownedSet, PageArenaLayout.itemSet, h0, hs] using ha)
-          fun idx₂ _ => by
-        unfold slotIoPairAt arenaPairAt
-        by_cases heq : idx₂ = idx
-        · simp [h0, hs, heq, pairQuotAt_writePair_self hvL.hw s.mem hq,
-            pairValAt_writePair_self s.mem hv_lt]
-        · simp [h0, hs, heq, pairQuotAt_writePair_of_ne hvL.hw s.mem heq,
-            pairValAt_writePair_of_ne hvL.hw s.mem heq]).mono (by decide)
-          fun _ _ ⟨hr, hwf', hft, hinv', hp⟩ => ⟨hr, hwf', hft, hinv', hp, fun hne => absurd h0 hne⟩
+        hvL.hqBits (by simpa only [SlotIoLayout.inFrontier, h0, hs, ↓reduceIte] using hfr)
+        (owned_direct h0 hs) fun idx₂ _ => by
+          simp only [slotIoPairAt, arenaPairAt, h0, hs, ↓reduceIte]
+          split_ifs with heq
+          · subst heq
+            simp only [pairQuotAt_writePair_self hvL.hw s.mem hq,
+              pairValAt_writePair_self s.mem hv_lt]
+          · simp only [pairQuotAt_writePair_of_ne hvL.hw s.mem heq,
+              pairValAt_writePair_of_ne hvL.hw s.mem heq]).mono (by decide) fun _ _ h => h
     · rw [ite_eq_right hs]
       exact (slotIoWriteProg_split_framed hwf hvL hfr hinv h0 hs hidx hq hv_lt).mono
-        (by decide) fun _ _ ⟨hr, hwf', hft, hinv', hp⟩ =>
-          ⟨hr, hwf', hft, hinv', hp, fun hne => absurd h0 hne⟩
-  · rw [ite_eq_right h0]
-    exact slotIoWriteProg_paged_framed hwf hvL hfr hinv h0 hidx hq hv_lt
+        (by decide) fun _ _ h => h
+  · rw [ite_eq_right h0, L.sideBit_ite_eq]
+    simp only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
+    obtain ⟨hi, hps, hti, hvl, hcs, hph⟩ := hinv
+    exact (pageWriteVirtBoundedProg_framedTriple (hwf := hvL.hwEq ▸ hwf)
+      (hvL := hvL.hwEq ▸ hvL.hpaged h0) (inFrontier_paged hfr h0)
+      hi hps hti L.side (hvl.symm ▸ hidx) hq hv_lt).weaken
+      (Set.subset_union_right.trans (owned_paged h0))
+      fun _ t ⟨hr, hwft, hft, hu, hvirt⟩ _ =>
+        ⟨hr, hvL.hwEq ▸ hwft, hft, by
+          simpa only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte, hu] using
+            ⟨hi, hps, hti, hvl, hcs, hph⟩,
+          fun idx₂ hidx₂ => by
+            simp only [slotIoPairAt, h0, ↓reduceIte, hvirt L.side idx₂ (hvl.symm ▸ hidx₂),
+              true_and],
+          fun _ => ⟨hu, fun idx₂ hidx₂ => by
+            simp only [slotIoPairAt, SlotIoLayout.partner_usePaged, SlotIoLayout.partner_pgL, h0,
+              ↓reduceIte, hvirt L.partner.side idx₂ hidx₂,
+              ite_eq_right (mt And.left L.partner_side_ne)]⟩⟩
 
 /-! ## Section 3: `slotIoSwapProg` -/
 
@@ -959,47 +862,21 @@ theorem rwConfined_slotIoSwapProg {L : SlotIoLayout} {p₁ p₂ : ℕ} {R W : Se
     (hw : 0 < L.pgL.w) (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (slotIoSwapProg (L, (p₁, p₂))) := by
   unfold slotIoSwapProg
-  dsimp only
-  refine Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _) fun _ => ?_
-  refine Memory.RWConfined.bind_same
-    ((rwConfined_slotIoReadProg hw hR).mono Set.Subset.rfl (Set.empty_subset _)) ?_
-  refine Memory.RWConfined.bind_same
-    ((rwConfined_slotIoReadProg hw hR).mono Set.Subset.rfl (Set.empty_subset _)) ?_
-  exact Memory.RWConfined.bind_same (rwConfined_slotIoWriteProg hw hR hW)
-    (rwConfined_slotIoWriteProg hw hR hW)
+  exact Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _) fun _ =>
+    Memory.RWConfined.bind_same
+      ((rwConfined_slotIoReadProg hw hR).mono Set.Subset.rfl (Set.empty_subset _))
+      (Memory.RWConfined.bind_same
+        ((rwConfined_slotIoReadProg hw hR).mono Set.Subset.rfl (Set.empty_subset _))
+        (Memory.RWConfined.bind_same (rwConfined_slotIoWriteProg hw hR hW)
+          (rwConfined_slotIoWriteProg hw hR hW)))
 
 theorem realizesBounded_slotIoSwap :
     RealizesBounded .exact slotIoSwapProg
       (WordEncoding.encode (α := SlotIoLayout × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
       (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hrr := realizesBounded_slotIoRead
-  have hwr := realizesBounded_slotIoWrite
-  realize
-  all_goals (
-    rcases d with ⟨L, p₁, p₂⟩
-    obtain ⟨hv, hfr⟩ := h
-    have hw := hv.hwEq ▸ hv.hw
-    have hfr1 := (rwConfined_slotIoReadProg (L := L) (idx := p₁) hw Set.Subset.rfl).frontier_eq
-      (w := 0) (s := s)
-    have hfr2 := (rwConfined_slotIoReadProg (L := L) (idx := p₂) hw Set.Subset.rfl).frontier_eq
-      (w := 0) (s := (Memory.spec 0).clientState s (slotIoReadProg (L, p₁)))
-    dsimp only [Fits] at *
-    try exact hv
-    try exact hfr)
-  · exact hfr1 ▸ hfr
-  · rw [hfr1] at hfr2
-    exact hfr2 ▸ hfr
-  · have hfr3 := (rwConfined_slotIoWriteProg (L := L) (idx := p₁)
-      (q := ((Memory.spec 0).clientResult ((Memory.spec 0).clientState s (slotIoReadProg (L, p₁)))
-        (slotIoReadProg (L, p₂))).1)
-      (v := ((Memory.spec 0).clientResult ((Memory.spec 0).clientState s (slotIoReadProg (L, p₁)))
-        (slotIoReadProg (L, p₂))).2)
-      hw Set.Subset.rfl Set.Subset.rfl).frontier_eq
-      (w := 0) (s := (Memory.spec 0).clientState
-        ((Memory.spec 0).clientState s (slotIoReadProg (L, p₁))) (slotIoReadProg (L, p₂)))
-    rw [hfr1] at hfr2
-    rw [hfr2] at hfr3
-    exact hfr3 ▸ hfr
+  realize [realizesBounded_slotIoRead, realizesBounded_slotIoWrite] cases ⟨L, p₁, p₂⟩
+  all_goals have hw := h.1.hwEq ▸ h.1.hw
+  all_goals simp only [frontier_slotIoReadProg hw, frontier_slotIoWriteProg hw, h.2]
 
 /-- `Memory.FramedTriple` specification for `slotIoSwapProg` (`cost ≤ 80`, modifies at most
 `L.ownedSet`). -/
@@ -1016,36 +893,33 @@ theorem slotIoSwapProg_framedTriple {L : SlotIoLayout} {s : Memory.State}
           extractPageUnperm L.pgL t.mem = extractPageUnperm L.pgL s.mem ∧
           ∀ idx < (extractPagePair L.pgL s.mem).virtLen L.partner.side,
             slotIoPairAt L.partner t.mem idx = slotIoPairAt L.partner s.mem idx) := by
-  unfold slotIoSwapProg
-  dsimp only
+  dsimp only [slotIoSwapProg]
   by_cases heq : p₁ = p₂
   · rw [ite_eq_left heq]
-    refine Memory.FramedTriple.pure
-      ⟨rfl, hwf, rfl, hinv, fun idx _ => ?_, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
-    simp [PhysSwap.apply, heq]
+    exact Memory.FramedTriple.pure
+      ⟨rfl, hwf, rfl, hinv, fun _ _ => by simp only [PhysSwap.apply, heq, ↓reduceIte],
+        fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
   · rw [ite_eq_right heq]
-    have hr1 := slotIoReadProg_framedTriple hvL hfr hinv hp₁
-    have hr2 := slotIoReadProg_framedTriple hvL hfr hinv hp₂
     obtain ⟨hq1, hv1⟩ := slotIoPairAt_bounds (L := L) s.mem p₁
     obtain ⟨hq2, hv2⟩ := slotIoPairAt_bounds (L := L) s.mem p₂
-    have hw1 := slotIoWriteProg_framedTriple hwf hvL hfr hinv hp₁ hq2 hv2
-    refine ((hr1.call_eq (Set.empty_subset _) (hr2.call_eq (Set.empty_subset _)
-      (hw1.call (c₂ := 22) Set.Subset.rfl
-        fun _ t₁ ⟨_, hwft1, hft1, hinv1, harr1, hpart1⟩ _ => ?_))).mono
-      (by decide) fun _ _ h => h)
-    have hw2 := slotIoWriteProg_framedTriple hwft1 hvL (hft1 ▸ hfr) hinv1 hp₂ hq1 hv1
-    refine hw2.mono le_rfl fun _ t₂ ⟨hr, hwft2, hft2, hinv2, harr2, hpart2⟩ =>
-      ⟨hr, hwft2, hft2.trans hft1, hinv2, fun idx hidx => ?_, fun hnz => ?_⟩
-    · rw [harr2 idx hidx]
-      by_cases hi2 : idx = p₂
-      · subst hi2
-        rw [ite_eq_left rfl, PhysSwap.apply_p₂]
-      · rw [ite_eq_right hi2, harr1 idx hidx]
-        by_cases hi1 : idx = p₁
-        · subst hi1
-          rw [ite_eq_left rfl, PhysSwap.apply_p₁]
-        · rw [ite_eq_right hi1, PhysSwap.apply_of_ne _ _ hi1 hi2]
-    · exact L.partner_trans (hpart1 hnz) (hpart2 hnz)
+    refine ((slotIoReadProg_framedTriple hvL hfr hinv hp₁).call_eq (Set.empty_subset _)
+      ((slotIoReadProg_framedTriple hvL hfr hinv hp₂).call_eq (Set.empty_subset _)
+      ((slotIoWriteProg_framedTriple hwf hvL hfr hinv hp₁ hq2 hv2).call (c₂ := 22) Set.Subset.rfl
+        fun _ t₁ ⟨_, hwft1, hft1, hinv1, harr1, hpart1⟩ _ =>
+          (slotIoWriteProg_framedTriple hwft1 hvL (hft1 ▸ hfr) hinv1 hp₂ hq1 hv1).mono le_rfl
+            fun _ t₂ ⟨hr, hwft2, hft2, hinv2, harr2, hpart2⟩ =>
+              ⟨hr, hwft2, hft2.trans hft1, hinv2, fun idx hidx => by
+                rw [harr2 idx hidx]
+                split_ifs with hi2
+                · subst hi2
+                  rw [PhysSwap.apply_p₂]
+                · rw [harr1 idx hidx]
+                  split_ifs with hi1
+                  · subst hi1
+                    rw [PhysSwap.apply_p₁]
+                  · rw [PhysSwap.apply_of_ne _ _ hi1 hi2],
+                fun hnz => L.partner_trans (hpart1 hnz) (hpart2 hnz)⟩))).mono
+      (by decide) fun _ _ h => h
 
 /-! ## Section 4: `slotIoAppendProg` and `slotIoPopBackProg` -/
 
@@ -1062,36 +936,19 @@ theorem rwConfined_slotIoAppendProg {L : SlotIoLayout} {len q v : ℕ} {R W : Se
     {s : Memory.State} (hw : 0 < L.pgL.w) (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (slotIoAppendProg (L, (len, (q, v)))) := by
   unfold slotIoAppendProg
-  dsimp only
-  by_cases h0 : L.usePaged = 0
-  · rw [ite_eq_left h0]
-    exact rwConfined_slotIoWriteProg hw hR hW
-  · rw [ite_eq_right h0]
-    exact rwConfined_pageAppendBoundedProg hw
-      (fun a ha => hR (by
-        simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte]
-        exact ha))
-      (fun a ha => hW (by
-        simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte]
-        exact ha))
+  exact Memory.RWConfined.ite (fun _ => rwConfined_slotIoWriteProg hw hR hW)
+    (fun h0 => rwConfined_pageAppendBoundedProg hw
+      ((owned_paged h0).trans hR) ((owned_paged h0).trans hW))
 
 theorem realizesBounded_slotIoAppend :
     RealizesBounded .exact slotIoAppendProg
       (WordEncoding.encode (α := SlotIoLayout × (ℕ × (ℕ × ℕ)))) (WordEncoding.encode (α := Unit))
       (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hwr := realizesBounded_slotIoWrite
-  have hap := realizesBounded_pageAppendBounded
-  realize
-  all_goals (
-    rcases d with ⟨L, len, ⟨q, v⟩⟩
-    obtain ⟨hv, hfr⟩ := h
-    dsimp only [Fits] at *
-    first
-    | exact hv
-    | exact hfr
-    | exact hv.hpaged ‹_›
-    | exact (by simpa [SlotIoLayout.inFrontier, ‹L.usePaged ≠ 0›] using hfr)
-    | exact Nat.one_lt_two_pow hv.hw.ne')
+  realize [realizesBounded_slotIoWrite, realizesBounded_pageAppendBounded] cases ⟨L, len, q, v⟩
+  all_goals first
+    | exact h.1.hpaged ‹_›
+    | exact inFrontier_paged h.2 ‹_›
+    | exact Nat.one_lt_two_pow h.1.hw.ne'
 
 private theorem pageUnperm_virtAt_congr {u : PageUnpermState} {slack : ℕ}
     (hi : u.InvWithSlack slack) {arr₁ arr₂ : ℕ → ℕ × ℕ} {s : Bool} {idx : ℕ}
@@ -1099,115 +956,46 @@ private theorem pageUnperm_virtAt_congr {u : PageUnpermState} {slack : ℕ}
     u.virtAt arr₁ s idx = u.virtAt arr₂ s idx :=
   heq _ (hi.toPhys_lt hidx)
 
-private theorem slotIoPaged_partner_invariant {L : SlotIoLayout} {mem mem' : ℕ → ℕ}
-    {res : PageUnpermState × List PhysSwap} {slack' : ℕ} (arr₁ : ℕ → ℕ × ℕ)
+private theorem slotIoPaged_step_post {L : SlotIoLayout} {mem mem' : ℕ → ℕ}
+    {res : PageUnpermState × List PhysSwap} {newLen : ℕ} (arr₁ : ℕ → ℕ × ℕ)
     (h0 : L.usePaged ≠ 0) (hi : (extractPageUnperm L.pgL mem).InvWithSlack 0)
-    (hi_res : res.1.InvWithSlack slack')
+    (hps : (extractPageUnperm L.pgL mem).st.pageSize = L.pgL.pgB)
+    (hcs : 0 < (extractPageUnperm L.pgL mem).cleanPhase → L.side = true)
+    (hi_res : res.1.InvWithSlack (if (extractPageUnperm L.pgL mem).cleanPhase = 0 then 0 else 24))
+    (hp0 : (extractPageUnperm L.pgL mem).cleanPhase = 0 → res.1.cleanPhase = 0)
+    (hph : res.1.cleanPhase < 4)
+    (hps_r : res.1.st.pageSize = (extractPageUnperm L.pgL mem).st.pageSize)
+    (hti_le : res.1.st.totalItems ≤ L.pgL.nCap) (hvl : res.1.st.virtLen L.side = newLen)
     (hvl_o : ∀ s ≠ L.side, res.1.st.virtLen s = (extractPageUnperm L.pgL mem).st.virtLen s)
     (hu : extractPageUnperm L.pgL mem' = res.1)
     (har : ∀ d < L.pgL.nCap, arenaPairAt L.pgL mem' d = applySwaps res.2 arr₁ d)
-    (harr₁ : ∀ p < (extractPageUnperm L.pgL mem).st.totalItems,
-      arr₁ p = arenaPairAt L.pgL mem p)
-    (hti_le : res.1.st.totalItems ≤ L.pgL.nCap)
-    (hvirt_o : ∀ idx < res.1.st.virtLen L.partner.side, L.partner.side ≠ L.side →
+    (harr₁ : ∀ p < (extractPageUnperm L.pgL mem).st.totalItems, arr₁ p = arenaPairAt L.pgL mem p)
+    (hvirt_o : ∀ idx < res.1.st.virtLen L.partner.side,
       res.1.virtAt (applySwaps res.2 arr₁) L.partner.side idx =
         (extractPageUnperm L.pgL mem).virtAt arr₁ L.partner.side idx) :
+    L.StateInvWithSlack mem' newLen
+      (if L.usePaged = 0 ∨ (extractPageUnperm L.pgL mem).cleanPhase = 0 then 0 else 24) ∧
+    (∀ idx < newLen, slotIoPairAt L mem' idx = res.1.virtAt (applySwaps res.2 arr₁) L.side idx) ∧
     (extractPagePair L.pgL mem').virtLen L.partner.side =
       (extractPagePair L.pgL mem).virtLen L.partner.side ∧
     ∀ idx < (extractPagePair L.pgL mem).virtLen L.partner.side,
       slotIoPairAt L.partner mem' idx = slotIoPairAt L.partner mem idx := by
   have hst_t : extractPagePair L.pgL mem' = res.1.st := congrArg PageUnpermState.st hu
   refine ⟨by
-    rw [hst_t]
-    exact hvl_o L.partner.side L.partner_side_ne, fun idx hidx => ?_⟩
-  unfold slotIoPairAt
-  have hp0 : L.partner.usePaged ≠ 0 := h0
-  rw [ite_eq_right hp0, ite_eq_right hp0, SlotIoLayout.partner_pgL, hu]
-  have hidx' : idx < res.1.st.virtLen L.partner.side := by
-    rw [hvl_o L.partner.side L.partner_side_ne]
-    exact hidx
-  rw [pageUnperm_virtAt_congr hi_res hidx' fun p hp => har p (hp.trans_le hti_le),
-    hvirt_o idx hidx' L.partner_side_ne]
-  exact pageUnperm_virtAt_congr hi hidx harr₁
-
-private theorem slotIoPaged_stateInv_step {L : SlotIoLayout} {mem mem' : ℕ → ℕ}
-    {res : PageUnpermState × List PhysSwap} {newLen : ℕ} (h0 : L.usePaged ≠ 0)
-    (hi_res : res.1.InvWithSlack (if (extractPageUnperm L.pgL mem).cleanPhase = 0 then 0 else 24))
-    (hp0 : (extractPageUnperm L.pgL mem).cleanPhase = 0 → res.1.cleanPhase = 0)
-    (hph : res.1.cleanPhase < 4)
-    (hps : res.1.st.pageSize = L.pgL.pgB) (hti : res.1.st.totalItems ≤ L.pgL.nCap)
-    (hvl : res.1.st.virtLen L.side = newLen)
-    (hcs : 0 < (extractPageUnperm L.pgL mem).cleanPhase → L.side = true)
-    (hu : extractPageUnperm L.pgL mem' = res.1) :
-    L.StateInvWithSlack mem' newLen
-      (if L.usePaged = 0 ∨ (extractPageUnperm L.pgL mem).cleanPhase = 0 then 0 else 24) := by
-  simp only [SlotIoLayout.StateInvWithSlack, h0, false_or, ↓reduceIte]
-  exact ⟨hu ▸ hi_res, hu ▸ hps, hu ▸ hti, by rw [hu, hvl],
-    fun hpos' => hcs (Nat.pos_of_ne_zero fun hz => Nat.ne_of_gt hpos' (hu.symm ▸ hp0 hz)),
-    hu ▸ hph⟩
-
-private theorem slotIoAppendProg_paged_framed {L : SlotIoLayout} {s : Memory.State}
-    {len q v : ℕ} (hwf : Memory.WellFormed L.pgL.w s) (hvL : L.Valid L.pgL.w)
-    (hfr : L.inFrontier s.frontier) (hinv : L.StateInv s.mem len)
-    (hcap : L.AppendCap s.mem len) (h0 : L.usePaged ≠ 0)
-    (hq : q < 2 ^ L.pgL.qBits) (hv_lt : v < 2 ^ L.pgL.vBits) :
-    let slack' :=
-      if L.usePaged = 0 ∨ (extractPageUnperm L.pgL s.mem).cleanPhase = 0 then 0 else 24
-    Memory.FramedTriple L.pgL.w s
-      (pageAppendBoundedProg (L.pgL, (if L.sideBit = 0 then 0 else 1, (q, v))))
-      1400 L.ownedSet fun r t =>
-      r = () ∧ Memory.WellFormed L.pgL.w t ∧ t.frontier = s.frontier ∧
-        L.StateInvWithSlack t.mem (len + 1) slack' ∧
-        (∀ idx < len + 1,
-          slotIoPairAt L t.mem idx = if idx = len then (q, v) else slotIoPairAt L s.mem idx) ∧
-        (L.usePaged ≠ 0 →
-          extractPageUnperm L.pgL t.mem =
-            ((extractPageUnperm L.pgL s.mem).appendSlot L.side).1 ∧
-          (extractPagePair L.pgL t.mem).virtLen L.partner.side =
-            (extractPagePair L.pgL s.mem).virtLen L.partner.side ∧
-          (extractPagePair L.pgL t.mem).totalItems =
-            (extractPagePair L.pgL s.mem).totalItems + 1 ∧
-          ∀ idx < (extractPagePair L.pgL s.mem).virtLen L.partner.side,
-            slotIoPairAt L.partner t.mem idx = slotIoPairAt L.partner s.mem idx) := by
-  dsimp only
-  have hvPg := hvL.hwEq ▸ hvL.hpaged h0
-  simp only [SlotIoLayout.StateInv, SlotIoLayout.StateInvWithSlack, SlotIoLayout.AppendCap, h0,
-    ↓reduceIte] at hinv hcap
-  obtain ⟨hi, hps, hti, hvl, hcs, hph⟩ := hinv
-  have hfr_pg : L.pgL.inFrontier s.frontier := by
-    simpa [SlotIoLayout.inFrontier, h0] using hfr
-  rw [L.sideBit_ite_eq]
-  have hap := pageAppendBoundedProg_framedTriple (hwf := hvL.hwEq ▸ hwf) hvPg hfr_pg
-    hi hps hcap L.side hph hq hv_lt
-  obtain ⟨hi_a, hp0_a, _, hph_a, hps_a, hvl_a, hvl_o, hti_a, _, _, hvirt_a⟩ :=
-    PageUnpermState.appendSlot_spec hi hcs hph
-  refine (hap.weaken (fun a ha => by
-    simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte]
-    exact ha) fun _ t ⟨hr, hwft, hft, hu, har⟩ _ => ?_).mono (by decide) fun _ _ h => h
-  have hti_a' : ((extractPageUnperm L.pgL s.mem).appendSlot L.side).1.st.totalItems ≤
-      L.pgL.nCap := hti_a ▸ hcap
-  obtain ⟨hvl_p, hpair_p⟩ := slotIoPaged_partner_invariant _ h0 hi hi_a hvl_o hu har
-    (fun _ hp => ite_eq_right hp.ne) hti_a' fun idx hidx hne => by
-      rw [hvirt_a _ L.partner.side idx hidx, ite_eq_right fun h => hne h.1]
-  refine ⟨hr, hvL.hwEq ▸ hwft, hft, slotIoPaged_stateInv_step h0 hi_a hp0_a hph_a
-    (hps_a.trans hps) hti_a' (hvl_a.trans (congrArg (· + 1) hvl)) hcs hu, fun idx hidx => ?_,
-    fun _ => ⟨hu, hvl_p, ?_, hpair_p⟩⟩
-  · unfold slotIoPairAt
-    rw [ite_eq_right h0, ite_eq_right h0, hu]
-    have hidx' : idx < ((extractPageUnperm L.pgL s.mem).appendSlot L.side).1.st.virtLen L.side := by
-      rw [hvl_a, hvl]
-      exact hidx
-    rw [pageUnperm_virtAt_congr hi_a hidx' fun p hp => har p (hp.trans_le hti_a'),
-      hvirt_a _ L.side idx hidx']
-    by_cases heq : idx = len
-    · subst heq
-      rw [ite_eq_left rfl, ite_eq_left ⟨rfl, hvl.symm⟩, ite_eq_left rfl]
-    · rw [ite_eq_right heq, ite_eq_right fun h => heq (h.2.trans hvl)]
-      have hlt_len : idx < len := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hidx) heq
-      exact pageUnperm_virtAt_congr hi (hvl.symm ▸ hlt_len) fun p hp => ite_eq_right hp.ne
-  · change (extractPageUnperm L.pgL t.mem).st.totalItems =
-      (extractPageUnperm L.pgL s.mem).st.totalItems + 1
-    rw [hu, hti_a]
+    simp only [SlotIoLayout.StateInvWithSlack, h0, false_or, ↓reduceIte, hu]
+    exact ⟨hi_res, hps_r.trans hps, hti_le, hvl,
+      fun hpos' => hcs (Nat.pos_of_ne_zero fun hz => Nat.ne_of_gt hpos' (hp0 hz)), hph⟩,
+    fun idx hidx => by
+      simp only [slotIoPairAt, h0, ↓reduceIte, hu]
+      exact pageUnperm_virtAt_congr hi_res (hvl.symm ▸ hidx) fun p hp => har p (hp.trans_le hti_le),
+    hst_t ▸ hvl_o L.partner.side L.partner_side_ne, fun idx hidx => by
+      simp only [slotIoPairAt, SlotIoLayout.partner_usePaged, SlotIoLayout.partner_pgL, h0,
+        ↓reduceIte, hu]
+      have hidx' : idx < res.1.st.virtLen L.partner.side :=
+        (hvl_o L.partner.side L.partner_side_ne).symm ▸ hidx
+      rw [pageUnperm_virtAt_congr hi_res hidx' fun p hp => har p (hp.trans_le hti_le),
+        hvirt_o idx hidx']
+      exact pageUnperm_virtAt_congr hi hidx harr₁⟩
 
 /-- `Memory.FramedTriple` specification for `slotIoAppendProg` (`cost ≤ 1400`, modifies at most
 `L.ownedSet`). -/
@@ -1231,21 +1019,37 @@ theorem slotIoAppendProg_framedTriple {L : SlotIoLayout} {s : Memory.State} {len
             (extractPagePair L.pgL s.mem).totalItems + 1 ∧
           ∀ idx < (extractPagePair L.pgL s.mem).virtLen L.partner.side,
             slotIoPairAt L.partner t.mem idx = slotIoPairAt L.partner s.mem idx) := by
-  dsimp only
-  unfold slotIoAppendProg
-  dsimp only
+  dsimp only [slotIoAppendProg]
   by_cases h0 : L.usePaged = 0
   · rw [ite_eq_left h0]
-    have hcap' : len + 1 ≤ L.pgL.nCap := by simpa [SlotIoLayout.AppendCap, h0] using hcap
     have hinv1 : L.StateInvWithSlack s.mem (len + 1) 0 := by
-      simpa [SlotIoLayout.StateInvWithSlack, h0] using hcap'
-    have hwr := slotIoWriteProg_framedTriple hwf hvL hfr hinv1 (Nat.lt_succ_self len) hq hv_lt
-    refine hwr.mono (by decide) fun _ t ⟨hr, hwft, hft, hinv', hp, _⟩ =>
-      ⟨hr, hwft, hft, ?_, hp, fun hne => absurd h0 hne⟩
-    simp only [h0, true_or, ↓reduceIte]
-    exact hinv'
-  · rw [ite_eq_right h0]
-    exact slotIoAppendProg_paged_framed hwf hvL hfr hinv hcap h0 hq hv_lt
+      simpa only [SlotIoLayout.StateInvWithSlack, SlotIoLayout.AppendCap, h0, ↓reduceIte] using hcap
+    exact (slotIoWriteProg_framedTriple hwf hvL hfr hinv1 (Nat.lt_succ_self len) hq hv_lt).mono
+      (by decide) fun _ _ ⟨hr, hwft, hft, hinv', hp, _⟩ =>
+        ⟨hr, hwft, hft, by simpa only [h0, true_or, ↓reduceIte] using hinv', hp,
+          fun hne => absurd h0 hne⟩
+  · rw [ite_eq_right h0, L.sideBit_ite_eq]
+    simp only [SlotIoLayout.StateInv, SlotIoLayout.StateInvWithSlack, SlotIoLayout.AppendCap, h0,
+      ↓reduceIte] at hinv hcap
+    obtain ⟨hi, hps, _, hvl, hcs, hph⟩ := hinv
+    obtain ⟨hi_a, hp0_a, _, hph_a, hps_a, hvl_a, hvl_o, hti_a, _, _, hvirt_a⟩ :=
+      PageUnpermState.appendSlot_spec hi hcs hph
+    refine ((pageAppendBoundedProg_framedTriple (hwf := hvL.hwEq ▸ hwf)
+      (hvL.hwEq ▸ hvL.hpaged h0) (inFrontier_paged hfr h0) hi hps hcap L.side hph hq hv_lt).weaken
+      (owned_paged h0) fun _ t ⟨hr, hwft, hft, hu, har⟩ _ => ?_).mono (by decide) fun _ _ h => h
+    obtain ⟨hinv', hpair', hvl_p, hpair_p⟩ := slotIoPaged_step_post _ h0 hi hps hcs hi_a hp0_a hph_a
+      hps_a (hti_a ▸ hcap) (hvl_a.trans (congrArg (· + 1) hvl)) hvl_o hu har
+      (fun _ hp => ite_eq_right hp.ne) fun idx hidx => by
+        rw [hvirt_a _ L.partner.side idx hidx, ite_eq_right fun h => L.partner_side_ne h.1]
+    refine ⟨hr, hvL.hwEq ▸ hwft, hft, hinv', fun idx hidx => ?_,
+      fun _ => ⟨hu, hvl_p, (congrArg (·.st.totalItems) hu).trans hti_a, hpair_p⟩⟩
+    rw [hpair' idx hidx, hvirt_a _ L.side idx (hvl_a.symm ▸ hvl.symm ▸ hidx)]
+    by_cases heq : idx = len
+    · subst heq
+      simp only [hvl, ↓reduceIte, and_self]
+    · simp only [heq, ↓reduceIte, hvl, and_false, slotIoPairAt, h0]
+      exact pageUnperm_virtAt_congr hi (hvl.symm ▸ Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hidx) heq)
+        fun _ hp => ite_eq_right hp.ne
 
 /-- Pop the last virtual slot (`len - 1`) from `L : SlotIoLayout` (`RealizesBounded .exact`,
 `¬ReadsWidth`, cost `≤ 1400`). -/
@@ -1260,86 +1064,19 @@ theorem rwConfined_slotIoPopBackProg {L : SlotIoLayout} {R W : Set ℕ}
     {s : Memory.State} (hw : 0 < L.pgL.w) (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
     Memory.RWConfined R W s (slotIoPopBackProg L) := by
   unfold slotIoPopBackProg
-  by_cases h0 : L.usePaged = 0
-  · rw [ite_eq_left h0]
-    exact Memory.RWConfined.pure ()
-  · rw [ite_eq_right h0]
-    exact rwConfined_pagePopBackBoundedProg hw
-      (fun a ha => hR (by simp [SlotIoLayout.ownedSet, h0, ha]))
-      (fun a ha => hW (by simp [SlotIoLayout.ownedSet, h0, ha]))
+  exact Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure ())
+    (fun h0 => rwConfined_pagePopBackBoundedProg hw
+      ((owned_paged h0).trans hR) ((owned_paged h0).trans hW))
 
 theorem realizesBounded_slotIoPopBack :
     RealizesBounded .exact slotIoPopBackProg
       (WordEncoding.encode (α := SlotIoLayout)) (WordEncoding.encode (α := Unit))
       (fun w L s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hpb := realizesBounded_pagePopBackBounded
-  realize
-  all_goals (
-    obtain ⟨hv, hfr⟩ := h
-    dsimp only [Fits] at *
-    first
-    | exact hv.hpaged ‹_›
-    | exact (by simpa [SlotIoLayout.inFrontier, ‹d.usePaged ≠ 0›] using hfr)
-    | exact Nat.one_lt_two_pow hv.hw.ne')
-
-private theorem slotIoPopBackProg_paged_framed {L : SlotIoLayout} {s : Memory.State} {len : ℕ}
-    (hwf : Memory.WellFormed L.pgL.w s) (hvL : L.Valid L.pgL.w) (hfr : L.inFrontier s.frontier)
-    (hinv : L.StateInv s.mem len) (hpos : 0 < len) (h0 : L.usePaged ≠ 0) :
-    let slack' :=
-      if L.usePaged = 0 ∨ (extractPageUnperm L.pgL s.mem).cleanPhase = 0 then 0 else 24
-    Memory.FramedTriple L.pgL.w s
-      (pagePopBackBoundedProg (L.pgL, if L.sideBit = 0 then 0 else 1))
-      1400 L.ownedSet fun r t =>
-      r = () ∧ Memory.WellFormed L.pgL.w t ∧ t.frontier = s.frontier ∧
-        L.StateInvWithSlack t.mem (len - 1) slack' ∧
-        (∀ idx < len - 1, slotIoPairAt L t.mem idx = slotIoPairAt L s.mem idx) ∧
-        (L.usePaged ≠ 0 →
-          extractPageUnperm L.pgL t.mem =
-            ((extractPageUnperm L.pgL s.mem).popBackSlot L.side).1 ∧
-          (extractPagePair L.pgL t.mem).virtLen L.partner.side =
-            (extractPagePair L.pgL s.mem).virtLen L.partner.side ∧
-          (extractPagePair L.pgL t.mem).totalItems + 1 =
-            (extractPagePair L.pgL s.mem).totalItems ∧
-          ∀ idx < (extractPagePair L.pgL s.mem).virtLen L.partner.side,
-            slotIoPairAt L.partner t.mem idx = slotIoPairAt L.partner s.mem idx) := by
-  dsimp only
-  have hvPg := hvL.hwEq ▸ hvL.hpaged h0
-  simp only [SlotIoLayout.StateInv, SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
-  obtain ⟨hi, hps, hti, hvl, hcs, hph⟩ := hinv
-  have hfr_pg : L.pgL.inFrontier s.frontier := by
-    simpa [SlotIoLayout.inFrontier, h0] using hfr
-  rw [L.sideBit_ite_eq]
-  have hpb := pagePopBackBoundedProg_framedTriple (hwf := hvL.hwEq ▸ hwf) hvPg hfr_pg
-    hi hps hti L.side hph (hvl.symm ▸ hpos)
-  obtain ⟨hi_p, hp0_p, _, hph_p, hps_p, hvl_p, hvl_o, hti_p, _, _, hvirt_p⟩ :=
-    PageUnpermState.popBackSlot_spec hi (hvl.symm ▸ hpos) hph
-  refine (hpb.weaken (fun a ha => by
-    simp only [SlotIoLayout.ownedSet, h0, ↓reduceIte]
-    exact ha) fun _ t ⟨hr, hwft, hft, hu, har⟩ _ => ?_).mono (by decide) fun _ _ h => h
-  have hti_p' : ((extractPageUnperm L.pgL s.mem).popBackSlot L.side).1.st.totalItems ≤
-      L.pgL.nCap := by
-    rw [hti_p]
-    omega
-  obtain ⟨hvl_partner, hpair_partner⟩ := slotIoPaged_partner_invariant _ h0 hi hi_p hvl_o hu har
-    (fun _ _ => rfl) hti_p' fun idx hidx _ =>
-      hvirt_p (arenaPairAt L.pgL s.mem) L.partner.side idx hidx
-  refine ⟨hr, hvL.hwEq ▸ hwft, hft, slotIoPaged_stateInv_step h0 hi_p hp0_p hph_p
-    (hps_p.trans hps) hti_p' (hvl_p.trans (by rw [hvl])) hcs hu, fun idx hidx => ?_,
-    fun _ => ⟨hu, hvl_partner, ?_, hpair_partner⟩⟩
-  · unfold slotIoPairAt
-    rw [ite_eq_right h0, ite_eq_right h0, hu]
-    have hidx' : idx < ((extractPageUnperm L.pgL s.mem).popBackSlot L.side).1.st.virtLen
-        L.side := by
-      rw [hvl_p, hvl]
-      exact hidx
-    rw [pageUnperm_virtAt_congr hi_p hidx' fun p hp => har p (hp.trans_le hti_p')]
-    exact hvirt_p (arenaPairAt L.pgL s.mem) L.side idx hidx'
-  · have htot_pos : 0 < (extractPageUnperm L.pgL s.mem).st.totalItems :=
-      lt_of_le_of_lt (Nat.zero_le _) (hi.toPhys_lt (hvl.symm ▸ hpos))
-    change ((extractPageUnperm L.pgL t.mem).st.totalItems) + 1 =
-      (extractPageUnperm L.pgL s.mem).st.totalItems
-    rw [hu, hti_p]
-    omega
+  realize [realizesBounded_pagePopBackBounded] cases L
+  all_goals first
+    | exact h.1.hpaged ‹_›
+    | exact inFrontier_paged h.2 ‹_›
+    | exact Nat.one_lt_two_pow h.1.hw.ne'
 
 /-- `Memory.FramedTriple` specification for `slotIoPopBackProg` (`cost ≤ 1400`, modifies at most
 `L.ownedSet`). -/
@@ -1366,11 +1103,32 @@ theorem slotIoPopBackProg_framedTriple {L : SlotIoLayout} {s : Memory.State} {le
   by_cases h0 : L.usePaged = 0
   · rw [ite_eq_left h0]
     simp only [SlotIoLayout.StateInv, SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
-    refine Memory.FramedTriple.pure ⟨rfl, hwf, rfl, ?_, fun _ _ => rfl, fun hne => absurd h0 hne⟩
-    simp only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte]
-    exact (Nat.sub_le len 1).trans hinv
-  · rw [ite_eq_right h0]
-    exact slotIoPopBackProg_paged_framed hwf hvL hfr hinv hpos h0
+    exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl, by
+      simpa only [SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] using
+        (Nat.sub_le len 1).trans hinv,
+      fun _ _ => rfl, fun hne => absurd h0 hne⟩
+  · rw [ite_eq_right h0, L.sideBit_ite_eq]
+    simp only [SlotIoLayout.StateInv, SlotIoLayout.StateInvWithSlack, h0, ↓reduceIte] at hinv
+    obtain ⟨hi, hps, hti, hvl, hcs, hph⟩ := hinv
+    obtain ⟨hi_p, hp0_p, _, hph_p, hps_p, hvl_p, hvl_o, hti_p, _, _, hvirt_p⟩ :=
+      PageUnpermState.popBackSlot_spec hi (hvl.symm ▸ hpos) hph
+    refine ((pagePopBackBoundedProg_framedTriple (hwf := hvL.hwEq ▸ hwf)
+      (hvL.hwEq ▸ hvL.hpaged h0) (inFrontier_paged hfr h0)
+      hi hps hti L.side hph (hvl.symm ▸ hpos)).weaken
+      (owned_paged h0) fun _ t ⟨hr, hwft, hft, hu, har⟩ _ => ?_).mono (by decide) fun _ _ h => h
+    obtain ⟨hinv', hpair', hvl_partner, hpair_partner⟩ := slotIoPaged_step_post _ h0 hi hps hcs hi_p
+      hp0_p hph_p hps_p (by omega) (hvl_p.trans (congrArg (· - 1) hvl)) hvl_o hu har
+      (fun _ _ => rfl) fun idx hidx => hvirt_p _ L.partner.side idx hidx
+    have htot_pos : 0 < (extractPageUnperm L.pgL s.mem).st.totalItems :=
+      (Nat.zero_le _).trans_lt (hi.toPhys_lt (hvl.symm ▸ hpos))
+    exact ⟨hr, hvL.hwEq ▸ hwft, hft, hinv', fun idx hidx => by
+      rw [hpair' idx hidx, hvirt_p _ L.side idx (hvl_p.symm ▸ hvl.symm ▸ hidx)]
+      simp only [slotIoPairAt, h0, ↓reduceIte],
+      fun _ => ⟨hu, hvl_partner, by
+        change (extractPageUnperm L.pgL t.mem).st.totalItems + 1 =
+          (extractPageUnperm L.pgL s.mem).st.totalItems
+        rw [hu, hti_p]
+        omega, hpair_partner⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 

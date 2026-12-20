@@ -107,43 +107,35 @@ private def FbPartStepPre (w : ℕ) : FbPartArgs × ℕ → Memory.State → Pro
 private theorem frontier_fbPartHeavyStep (args : FbPartArgs) (dst : ℕ) (s : Memory.State)
     (hw : 0 < args.sysL.io.pgL.w) :
     ((Memory.spec 0).clientState s (fbPartHeavyStepProg (args, dst))).frontier = s.frontier := by
-  unfold fbPartHeavyStepProg
-  rw [StateTransitionSpec.clientState_bind, clientState_read]
+  simp only [fbPartHeavyStepProg, client_simps, clientState_fbFindMatchLoopProg]
   split_ifs
-  · rw [StateTransitionSpec.clientState_bind, clientState_fbFindMatchLoopProg,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-    exact frontier_fbSwapTailSlotsProg ⟨args.sysL, args.fbBase, dst, _⟩ s hw
+  · exact frontier_fbSwapTailSlotsProg ⟨args.sysL, args.fbBase, dst, _⟩ s hw
   · rfl
 
 private theorem realizesBounded_fbPartHeavyStep :
     RealizesBounded .exact fbPartHeavyStepProg
       (WordEncoding.encode (α := FbPartArgs × ℕ)) (WordEncoding.encode (α := ℕ))
       FbPartStepPre (fun _ _ => 0) := by
-  have hfm := realizesBounded_fbFindMatchLoop
-  have hsw := realizesBounded_fbSwapTailSlots
-  realize
+  realize [realizesBounded_fbFindMatchLoop, realizesBounded_fbSwapTailSlots] cases ⟨args, dst⟩
   all_goals
-    rcases d with ⟨args, dst⟩
     obtain ⟨hv, hmpFr, hioFr⟩ := h
-    obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hmpFr
-    have hfrW := hmem.frontier_fits
-    have htlW : args.tailLen < 2 ^ w := hwords 28
-    dsimp only [Fits] at *
+    have := (BlockPoolLayout.inFrontier_bounds hmpFr).1
+    have := hmem.frontier_fits
+    have : args.tailLen < 2 ^ w := hwords 28
     try rw [clientState_fbFindMatchLoopProg] at *
-    first | exact hv | exact hv.mp_valid | exact hmpFr | exact ⟨hmpFr, hioFr⟩ | omega
+    first | exact hv.mp_valid | exact ⟨hmpFr, hioFr⟩ | fits
 
-private theorem owner_after_tailSwap {fb₀ fb₁ : FallbackState} {dst src : ℕ}
-    (hK : fb₁.K = fb₀.K) (hfb : fb₁.fullBlocks = fb₀.fullBlocks)
-    (hob : fb₁.ownerBlk = fb₀.ownerBlk)
-    (hot : fb₁.ownerTail = (PhysSwap.mk dst src).apply fb₀.ownerTail) (p : ℕ) :
-    fb₁.owner p = (PhysSwap.mk (fb₀.fullBlocks * fb₀.K + dst)
-      (fb₀.fullBlocks * fb₀.K + src)).apply fb₀.owner p := by
-  set base := fb₀.fullBlocks * fb₀.K
-  rw [PhysSwap.apply_eq_swap]
-  unfold FallbackState.owner
-  rw [hK, hfb, hob, hot, PhysSwap.apply_eq_swap]
-  dsimp only [Equiv.swap_apply_def]
-  split_ifs <;> first | rfl | omega | exact congrArg fb₀.ownerTail (by omega)
+private theorem owner_after_tailSwap {mp : BlockPoolLayout} {m₀ m₁ : ℕ → ℕ} {dst src : ℕ}
+    (hfb₁ : extractFallback mp m₁ =
+      { extractFallback mp m₀ with
+        ownerTail := (PhysSwap.mk dst src).apply (extractFallback mp m₀).ownerTail }) (p : ℕ) :
+    (extractFallback mp m₁).owner p =
+      (PhysSwap.mk ((extractFallback mp m₀).fullBlocks * mp.K + dst)
+        ((extractFallback mp m₀).fullBlocks * mp.K + src)).apply
+        (extractFallback mp m₀).owner p := by
+  simp only [FallbackState.owner, hfb₁, PhysSwap.apply_eq_swap,
+    show (extractFallback mp m₀).K = mp.K from rfl, Equiv.swap_apply_def]
+  split_ifs <;> first | rfl | omega | exact congrArg (extractFallback mp m₀).ownerTail (by omega)
 
 /-- Loop-body invariant preserved across each iteration of `fbPartHeavyProg`. -/
 private structure PartInv (U V bBits slack maxT : ℕ) (hBkt : ℕ → ℕ)
@@ -200,50 +192,41 @@ private theorem partInv_step {U V bBits slack maxT count w k dst : ℕ} {hBkt : 
   have hmpFr := hi.fr_eq ▸ hfr.1
   rw [FallbackState.tailLen, hK] at htl
   have htlT : (extractFallback args.sysL.mp t.mem).tailLen = args.tailLen := by
-    simp only [htl, FallbackState.tailLen, hi.nSide_eq, hi.fb_eq]
+    simp only [FallbackState.tailLen, hi.nSide_eq, hi.fb_eq, htl]
     rfl
   obtain ⟨j, hjGe, hjLt, hjEq⟩ := exists_tail_match_of_lt_card (hk.trans_le hcnt)
   have hkLt := hjGe.trans_lt hjLt
-  obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hmpFr
+  have hhdr := (BlockPoolLayout.inFrontier_bounds hmpFr).1
   unfold fbPartHeavyStepProg
   framed_triple_step
   rw [ite_eq_left hkLt]
   have htl8 := (htlT ▸ hi.valid.tail_le).trans hmaxT
-  have htlSub : args.tailLen = fb.nSide - args.fbBase := hbase ▸ htl
+  have hltK := Nat.add_lt_of_lt_sub' (hbase ▸ htl ▸ hkLt)
   refine ((fbFindMatchLoop_spec (args := ⟨args.sysL.mp, args.tailLen, args.bStar, k⟩)
     hv.mp_valid hmpFr htl8 ⟨j, hjGe, hjLt, hjEq⟩).mono
     (Nat.mul_le_mul_left 3 (Nat.sub_le _ _)) fun _ _ h => h).call
     (c₂ := 92) (Set.empty_subset _) fun src tM ⟨htM, hsrcGe, hsrcLt, hsrcEq⟩ _ => ?_
   rw [htM]
-  have hltK := Nat.add_lt_of_lt_sub' (htlSub ▸ hkLt)
-  have hltS := Nat.add_lt_of_lt_sub' (htlSub ▸ hsrcLt)
-  have hsw := fbSwapTailSlotsProg_spec (args := ⟨args.sysL, args.fbBase, k, src⟩) hi.wf hv
-    (hi.fr_eq ▸ hfr) hi.io_inv (hkLt.trans_le htl8) (hsrcLt.trans_le htl8) hltK hltS
-  refine hsw.call (c₂ := 0) Set.Subset.rfl
-    fun _ t₁ ⟨_, hwf₁, hfr₁, hfb₁, hio₁, harr₁, hpart₁⟩ _ => Memory.FramedTriple.pure ?_
+  have hltS := Nat.add_lt_of_lt_sub' (hbase ▸ htl ▸ hsrcLt)
+  refine (fbSwapTailSlotsProg_spec (args := ⟨args.sysL, args.fbBase, k, src⟩) hi.wf hv
+    (hi.fr_eq ▸ hfr) hi.io_inv (hkLt.trans_le htl8) (hsrcLt.trans_le htl8) hltK hltS).call
+    (c₂ := 0) Set.Subset.rfl fun _ t₁ ⟨_, hwf₁, hfr₁, hfb₁, hio₁, harr₁, hpart₁⟩ _ =>
+    Memory.FramedTriple.pure ?_
   dsimp only at hsrcGe hsrcLt hfb₁ hio₁ harr₁ hpart₁
-  have hcnt₁ : count ≤ ((Finset.range args.tailLen).filter
-      (fun i => (extractFallback args.sysL.mp t₁.mem).ownerTail i = args.bStar)).card := by
-    simp only [hfb₁, PhysSwap.apply_eq_swap, filter_card_comp_swap hkLt hsrcLt, hcnt]
-  refine ⟨hcnt₁, rfl, hwf₁, hfr₁.trans hi.fr_eq,
-    (congrArg FallbackState.nSide hfb₁).trans hi.nSide_eq,
-    (congrArg FallbackState.fullBlocks hfb₁).trans hi.fb_eq,
-    (congrArg FallbackState.ownerBlk hfb₁).trans hi.blk_eq,
-    partInv_step_valid hi.valid htlT hkLt hsrcLt hfb₁,
-    fun i hiLt => ?_, hio₁, ?_, fun p hp => ?_, fun hnz => ?_⟩
+  refine ⟨by simpa only [hfb₁, PhysSwap.apply_eq_swap,
+      filter_card_comp_swap hkLt hsrcLt] using hcnt,
+    rfl, hwf₁, hfr₁.trans hi.fr_eq, hfb₁ ▸ hi.nSide_eq, hfb₁ ▸ hi.fb_eq, hfb₁ ▸ hi.blk_eq,
+    partInv_step_valid hi.valid htlT hkLt hsrcLt hfb₁, fun i hiLt => ?_, hio₁, ?_, fun p hp => ?_,
+    fun hnz => args.sysL.io.partner_trans (hi.partner_eq hnz) (hpart₁ hnz)⟩
   · simp only [hfb₁, PhysSwap.apply_eq_swap, Equiv.swap_apply_def]
     split_ifs <;> first | exact hsrcEq | omega | exact hi.pref i (by omega)
   · refine (hi.refines.apply_swap hltK hltS).congr (fun p _ => ?_) harr₁
-    have how := owner_after_tailSwap (fb₀ := extractFallback args.sysL.mp t.mem)
-      (fb₁ := extractFallback args.sysL.mp t₁.mem) rfl
-      (by rw [hfb₁]) (by rw [hfb₁]) (by rw [hfb₁]) p
-    have hbaseT : fb.fullBlocks * (extractFallback args.sysL.mp t.mem).K = args.fbBase := hbase.symm
-    rwa [hi.fb_eq, hbaseT] at how
-  · have hne (m : ℕ) : p ≠ args.fbBase + m := Nat.ne_of_lt (hp.trans_le (Nat.le_add_right _ m))
-    rw [harr₁ p (hp.trans_le (hbase ▸ hi.fb_eq ▸ hi.nSide_eq ▸ hi.valid.blocks_le)),
-      (PhysSwap.mk (args.fbBase + k) (args.fbBase + src)).apply_of_ne _ (p := p) (hne k) (hne src)]
+    simpa only [hi.fb_eq, ← hbase] using owner_after_tailSwap hfb₁ p
+  · rw [harr₁ p (hp.trans_le (hbase ▸ hi.fb_eq ▸ hi.nSide_eq ▸ hi.valid.blocks_le)),
+      (PhysSwap.mk (args.fbBase + k) (args.fbBase + src)).apply_of_ne _ (p := p)
+        (Nat.ne_of_lt (hp.trans_le (Nat.le_add_right _ _)))
+        (Nat.ne_of_lt (hp.trans_le (Nat.le_add_right _ _)))]
     exact hi.low_eq p hp
-  · exact args.sysL.io.partner_trans (hi.partner_eq hnz) (hpart₁ hnz)
 
 private def fbPartHeavyProg : FbPartArgs × ℕ → Memory.Prog Unit
   | (args, count) => do
@@ -253,8 +236,7 @@ private def fbPartHeavyProg : FbPartArgs × ℕ → Memory.Prog Unit
 private theorem frontier_fbPartHeavyProg (args : FbPartArgs) (count : ℕ) (s : Memory.State)
     (hw : 0 < args.sysL.io.pgL.w) :
     ((Memory.spec 0).clientState s (fbPartHeavyProg (args, count))).frontier = s.frontier := by
-  unfold fbPartHeavyProg
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+  simp only [fbPartHeavyProg, client_simps]
   exact (iterationSafe_of_frontier fbPartHeavyStepProg
     (fun _ a _ => 0 < a.sysL.io.pgL.w) (w := 0)
     (fun dst st _ => frontier_fbPartHeavyStep args dst st hw) hw count 0).2
@@ -264,14 +246,11 @@ private theorem realizesBounded_fbPartHeavy :
       (WordEncoding.encode (α := FbPartArgs × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (args, _) s => args.sysL.Valid w ∧ args.sysL.inFrontier s.frontier)
       (fun _ _ => 0) := by
-  have hiter := realizesBounded_iterate₀_frontier fbPartHeavyStepProg
-    (fun w a fr => a.sysL.Valid w ∧ a.sysL.inFrontier fr) realizesBounded_fbPartHeavyStep
-    (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
-    (fun _ args dst s ha =>
-      frontier_fbPartHeavyStep args dst s (ha.1.io_valid.hwEq ▸ ha.1.io_valid.hw))
-  realize
-  · exact h.1
-  · exact h.2
+  realize [realizesBounded_fbPartHeavyStep] cases ⟨args, count⟩
+  exact (iterationSafe_of_frontier fbPartHeavyStepProg
+    (fun w a fr => a.sysL.Valid w ∧ a.sysL.inFrontier fr)
+    (fun dst t ha => frontier_fbPartHeavyStep args dst t (ha.1.io_valid.hwEq ▸ ha.1.io_valid.hw))
+    h count 0).1
 
 private theorem fbPartHeavyProg_spec {U V bBits w slack maxT count : ℕ} {hBkt : ℕ → ℕ}
     {s_abs : Fin U → Option (Fin V)} {args : FbPartArgs} {s₀ : Memory.State}
@@ -304,17 +283,15 @@ private theorem fbPartHeavyProg_spec {U V bBits w slack maxT count : ℕ} {hBkt 
               slotIoPairAt args.sysL.io.partner s₀.mem idx) := by
   set fb := extractFallback args.sysL.mp s₀.mem
   unfold fbPartHeavyProg
-  refine (Memory.FramedTriple.iterate (body := fbPartHeavyStepProg) (safe := FbPartStepPre)
-    (w := w) (s := s₀) (c := 3 * args.tailLen + 93)
-    (S := args.sysL.mp.tailOwnerReg ∪ args.sysL.io.ownedSet) (d := args) (n := count) (a₀ := 0)
-    (Q := fun dst t => PartInv U V bBits slack maxT hBkt s_abs args fb s₀ w count dst t)
+  refine (Memory.FramedTriple.iterate (safe := FbPartStepPre) (c := 3 * args.tailLen + 93)
+    (S := args.sysL.mp.tailOwnerReg ∪ args.sysL.io.ownedSet)
+    (Q := PartInv U V bBits slack maxT hBkt s_abs args fb s₀ w count)
     (fun k dst t =>
       count ≤ ((Finset.range args.tailLen).filter
         (fun i => (extractFallback args.sysL.mp t.mem).ownerTail i = args.bStar)).card ∧
       PartInv U V bBits slack maxT hBkt s_abs args fb s₀ w k dst t)
-    ⟨hcnt, rfl, hwf, rfl, rfl, rfl, rfl, hfb,
-      fun _ h => absurd h (Nat.not_lt_zero _), hio, href, fun _ _ => rfl,
-      fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+    ⟨hcnt, rfl, hwf, rfl, rfl, rfl, rfl, hfb, fun _ h => absurd h (Nat.not_lt_zero _),
+      hio, href, fun _ _ => rfl, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
     (fun k hk dst t ⟨hcntT, hiT⟩ _ =>
       ⟨⟨hv, hiT.fr_eq ▸ hfr⟩, partInv_step hv hfr rfl hbase htl hmaxT hcntT hk hiT⟩)
     fun _ _ h _ => h.2).2.call (c₂ := 0) Set.Subset.rfl fun _ _ hi _ =>
@@ -351,26 +328,20 @@ private def FbShiftStepPre (w : ℕ) : FbShiftArgs × ℕ → Memory.State → P
 
 private theorem frontier_fbShiftLeftStep (args : FbShiftArgs) (t : ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (fbShiftLeftStepProg (args, t))).frontier = s.frontier := by
-  unfold fbShiftLeftStepProg
-  rw [StateTransitionSpec.clientState_bind, clientState_read]
-  split_ifs
-  · rfl
-  all_goals rfl
+  simp only [fbShiftLeftStepProg, client_simps, clientState_rdTailOwnerProg]
+  split_ifs <;> rfl
 
 private theorem realizesBounded_fbShiftLeftStep :
     RealizesBounded .exact fbShiftLeftStepProg
       (WordEncoding.encode (α := FbShiftArgs × ℕ)) (WordEncoding.encode (α := ℕ))
       FbShiftStepPre (fun _ _ => 0) := by
-  have hrt := realizesBounded_rdTailOwner
-  have hwt := realizesBounded_wrTailOwner
-  realize
+  realize [realizesBounded_rdTailOwner, realizesBounded_wrTailOwner] cases ⟨args, t⟩
   all_goals
-    rcases d with ⟨args, t⟩
     obtain ⟨hv, hfr⟩ := h
-    have hbd := meta_tail_step_bounds hv hfr hmem
-    dsimp only [Fits] at *
+    have := meta_tail_step_bounds hv hfr hmem
     try rw [clientResult_rdTailOwnerProg] at *
-    first | exact hv | exact hv.fits_readPacked_ptr |
+    dsimp only [Fits] at *
+    first | exact hv.fits_readPacked_ptr |
       exact (BlockPoolLayout.tailOwner_idx_lt ‹t < 8 * args.mp.M * args.mp.K›).1 |
       exact (BlockPoolLayout.tailOwner_idx_lt
         (by omega : t + args.shift < 8 * args.mp.M * args.mp.K)).1 |
@@ -383,8 +354,7 @@ private def fbShiftLeftProg : FbShiftArgs × ℕ → Memory.Prog Unit
 
 private theorem frontier_fbShiftLeftProg (args : FbShiftArgs) (count : ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (fbShiftLeftProg (args, count))).frontier = s.frontier := by
-  unfold fbShiftLeftProg
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+  simp only [fbShiftLeftProg, client_simps]
   exact (iterationSafe_of_frontier fbShiftLeftStepProg
     (fun _ _ _ => True) (w := 0) (fun t st _ => frontier_fbShiftLeftStep args t st) trivial
     count 0).2
@@ -393,13 +363,10 @@ private theorem realizesBounded_fbShiftLeft :
     RealizesBounded .exact fbShiftLeftProg
       (WordEncoding.encode (α := FbShiftArgs × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (args, _) s => args.mp.Valid w ∧ args.mp.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hiter := realizesBounded_iterate₀_frontier fbShiftLeftStepProg
-    (fun w a fr => a.mp.Valid w ∧ a.mp.inFrontier fr) realizesBounded_fbShiftLeftStep
-    (fun _ s => one_le_memoryCost_bind_left (le_rfl : 1 ≤ memoryCost (Memory.read _) s))
-    (fun _ args t s _ => frontier_fbShiftLeftStep args t s)
-  realize
-  · exact h.1
-  · exact h.2
+  realize [realizesBounded_fbShiftLeftStep] cases ⟨args, count⟩
+  exact (iterationSafe_of_frontier fbShiftLeftStepProg
+    (fun w a fr => a.mp.Valid w ∧ a.mp.inFrontier fr)
+    (fun t st _ => frontier_fbShiftLeftStep args t st) h count 0).1
 
 private def ShiftCore (mp : BlockPoolLayout) (fb : FallbackState) (s₀ : Memory.State) (w : ℕ)
     (t : Memory.State) : Prop :=
@@ -420,50 +387,40 @@ private theorem fbShiftLeftProg_spec {args : FbShiftArgs} {w count : ℕ} {s₀ 
   set fb := extractFallback args.mp s₀.mem
   obtain ⟨hhdr, _, _, _, _, htoFr⟩ := BlockPoolLayout.inFrontier_bounds hfr
   unfold fbShiftLeftProg
-  refine (Memory.FramedTriple.iterate (body := fbShiftLeftStepProg) (safe := FbShiftStepPre)
-    (w := w) (s := s₀) (c := 7) (S := args.mp.tailOwnerReg) (d := args) (n := count) (a₀ := 0)
+  refine (Memory.FramedTriple.iterate (safe := FbShiftStepPre) (c := 7) (S := args.mp.tailOwnerReg)
     (Q := fun _ t => ShiftCore args.mp fb s₀ w t ∧
       ∀ i < count, (extractFallback args.mp t.mem).ownerTail i = fb.ownerTail (i + args.shift))
     (fun k idx t => idx = k ∧ ShiftCore args.mp fb s₀ w t ∧
       (∀ i < k, (extractFallback args.mp t.mem).ownerTail i = fb.ownerTail (i + args.shift)) ∧
-      (∀ j, k ≤ j → j < count + args.shift →
-        (extractFallback args.mp t.mem).ownerTail j = fb.ownerTail j))
+      ∀ j, k ≤ j → j < count + args.shift →
+        (extractFallback args.mp t.mem).ownerTail j = fb.ownerTail j)
     ⟨rfl, ⟨hwf, rfl, rfl, rfl, rfl⟩, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
-    (fun k hk idx t ⟨hidx, ⟨hwfT, hfrT, hnsT, hfbT, hobT⟩, hloT, hhiT⟩ _ => by
-      subst idx
-      have hk8 : k < 8 * args.mp.M * args.mp.K := by omega
-      have hks8 : k + args.shift < 8 * args.mp.M * args.mp.K := by omega
-      refine ⟨⟨hv, hfrT ▸ hfr⟩, ?_⟩
-      unfold fbShiftLeftStepProg
-      framed_triple_step
-      rw [ite_eq_left hk8, ite_eq_left (by omega)]
-      refine (ft_rdTailOwner hv (hfrT ▸ hfr) (BlockPoolLayout.tailOwner_idx_lt hks8).1).call_eq
-        (c₂ := 4) (Set.empty_subset _) ?_
-      rw [tailOwner_eq_extract hks8, hhiT (k + args.shift) (by omega) (by omega)]
-      have hwr := (ft_wrPacked hv hwfT (hfrT ▸ htoFr) (BlockPoolLayout.tailOwner_idx_lt hk8).1
-        Set.Subset.rfl (val := fb.ownerTail (k + args.shift))).wellFormed hwfT
-      refine hwr.call (c₂ := 0) Set.Subset.rfl fun _ t₁ ⟨⟨_, ht₁⟩, hwf₁⟩ _ => ?_
-      have hfb₁ : extractFallback args.mp t₁.mem =
-          { extractFallback args.mp t.mem with
-            ownerTail := Function.update (extractFallback args.mp t.mem).ownerTail k
-              (fb.ownerTail (k + args.shift)) } := by
-        rw [ht₁]
-        exact extractFallback_writeOwnerTail hv hk8
-          (tailOwner_eq_extract hks8 ▸ readPacked_lt _ args.mp.ptrBits _ s₀.mem _)
-      refine Memory.FramedTriple.pure ⟨rfl, ⟨hwf₁, (congrArg Memory.State.frontier ht₁).trans hfrT,
-        (congrArg FallbackState.nSide hfb₁).trans hnsT,
-        (congrArg FallbackState.fullBlocks hfb₁).trans hfbT,
-        (congrArg FallbackState.ownerBlk hfb₁).trans hobT⟩, fun i hi => ?_, fun j hj1 hj2 => ?_⟩
-      · rw [congrArg FallbackState.ownerTail hfb₁]
-        dsimp only
-        rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hi) with rfl | hltI
-        · update_simp
-        · update_simp using hloT i hltI
-      · rw [congrArg FallbackState.ownerTail hfb₁]
-        dsimp only
-        update_simp using hhiT j (by omega) hj2)
+    (fun k hk idx t ⟨hidx, ⟨hwfT, hfrT, hnsT, hfbT, hobT⟩, hloT, hhiT⟩ _ => ?_)
     fun _ _ ⟨_, hbase, hlo, _⟩ _ => ⟨hbase, hlo⟩).2.call (c₂ := 0)
       Set.Subset.rfl fun _ _ h _ => Memory.FramedTriple.pure ⟨rfl, h⟩
+  subst idx
+  have hk8 : k < 8 * args.mp.M * args.mp.K := by omega
+  have hks8 : k + args.shift < 8 * args.mp.M * args.mp.K := by omega
+  refine ⟨⟨hv, hfrT ▸ hfr⟩, ?_⟩
+  unfold fbShiftLeftStepProg
+  framed_triple_step
+  rw [ite_eq_left hk8, ite_eq_left (by omega)]
+  refine (ft_rdTailOwner hv (hfrT ▸ hfr) (BlockPoolLayout.tailOwner_idx_lt hks8).1).call_eq
+    (c₂ := 4) (Set.empty_subset _) ?_
+  rw [tailOwner_eq_extract hks8, hhiT (k + args.shift) (by omega) (by omega)]
+  refine ((ft_wrPacked hv hwfT (hfrT ▸ htoFr) (BlockPoolLayout.tailOwner_idx_lt hk8).1
+    Set.Subset.rfl (val := fb.ownerTail (k + args.shift))).wellFormed hwfT).call
+    (c₂ := 0) Set.Subset.rfl fun _ t₁ ⟨⟨_, ht₁⟩, hwf₁⟩ _ => ?_
+  subst ht₁
+  have hfb₁ := extractFallback_writeOwnerTail (mem := t.mem) hv hk8
+    (tailOwner_eq_extract hks8 ▸ readPacked_lt _ args.mp.ptrBits _ s₀.mem _)
+  refine Memory.FramedTriple.pure ⟨rfl, ⟨hwf₁, hfrT, hfb₁ ▸ hnsT, hfb₁ ▸ hfbT,
+    hfb₁ ▸ hobT⟩, fun i hi => ?_, fun j hj1 hj2 =>
+    hfb₁ ▸ (Function.update_of_ne (by omega) _ _).trans (hhiT j (by omega) hj2)⟩
+  rw [hfb₁]
+  rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hi) with rfl | hltI
+  · update_simp
+  · update_simp using hloT i hltI
 
 /-! ## Section 3: Promotion Commit (`fbPromoteFinishProg`) -/
 
@@ -488,36 +445,30 @@ private def fbPromoteFinishProg (args : FbPromoteFinishArgs) : Memory.Prog Unit 
     else pure ()
   else pure ()
 
-private theorem frontier_fbPromoteFinishProg (args : FbPromoteFinishArgs) (s : Memory.State) :
-    ((Memory.spec 0).clientState s (fbPromoteFinishProg args)).frontier = s.frontier := by
-  unfold fbPromoteFinishProg
-  split_ifs
-  · rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      clientState_write, frontier_fbShiftLeftProg]
-    rfl
-  all_goals rfl
-
 private theorem frontier_wrBlkArrProg (mp : BlockPoolLayout) (idx val : ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (wrBlkArrProg (mp, (idx, val)))).frontier = s.frontier :=
   rfl
+
+private theorem frontier_fbPromoteFinishProg (args : FbPromoteFinishArgs) (s : Memory.State) :
+    ((Memory.spec 0).clientState s (fbPromoteFinishProg args)).frontier = s.frontier := by
+  simp only [fbPromoteFinishProg, client_simps, frontier_fbShiftLeftProg, frontier_wrBlkArrProg,
+    ite_self]
 
 private theorem realizesBounded_fbPromoteFinish :
     RealizesBounded .exact fbPromoteFinishProg
       (WordEncoding.encode (α := FbPromoteFinishArgs)) (WordEncoding.encode (α := Unit))
       (fun w args s => args.mp.Valid w ∧ args.mp.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hwb := realizesBounded_wrBlkArr
-  have hsh := realizesBounded_fbShiftLeft
-  realize
+  realize [realizesBounded_wrBlkArr, realizesBounded_fbShiftLeft] cases ⟨mp, fb0, tailLen, bStar⟩
   all_goals
     obtain ⟨hv, hfr⟩ := h
-    obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hfr
-    have hfrW := hmem.frontier_fits
-    have hbd := hv.bounds_for_omega
-    have htlW : d.tailLen < 2 ^ w := hwords 14
-    have hbW : d.bStar < 2 ^ w := hwords 15
-    dsimp only [Fits] at *
+    have := (BlockPoolLayout.inFrontier_bounds hfr).1
+    have := hmem.frontier_fits
+    have := hv.bounds_for_omega
+    have : tailLen < 2 ^ w := hwords 14
+    have : bStar < 2 ^ w := hwords 15
     try rw [frontier_wrBlkArrProg] at *
-    first | exact hv | exact hfr | omega
+    dsimp only [Fits] at *
+    first | exact hfr | omega
 
 private theorem fbPromoteFinishProg_spec {args : FbPromoteFinishArgs} {w : ℕ} {s₀ : Memory.State}
     (hwf : Memory.WellFormed w s₀) (hv : args.mp.Valid w) (hfr : args.mp.inFrontier s₀.frontier)
@@ -539,43 +490,26 @@ private theorem fbPromoteFinishProg_spec {args : FbPromoteFinishArgs} {w : ℕ} 
   have hbd := hv.bounds_for_omega
   unfold fbPromoteFinishProg
   rw [ite_eq_left hfb0, ite_eq_left hkLe]
-  have hwb := (ft_wrPacked hv hwf hblkFr (idx := 4 * args.fb0 + 1) (by omega)
-    Set.Subset.rfl (val := args.bStar)).wellFormed hwf
-  refine (hwb.call (c₂ := 7 * (args.tailLen - args.mp.K) + 1)
+  refine (((ft_wrPacked hv hwf hblkFr (idx := 4 * args.fb0 + 1) (by omega)
+      Set.Subset.rfl (val := args.bStar)).wellFormed hwf).call
+    (c₂ := 7 * (args.tailLen - args.mp.K) + 1)
     (Set.subset_union_right.trans Set.subset_union_left)
     fun _ s₁ ⟨⟨_, hs₁⟩, hwf₁⟩ _ => ?_).mono (by omega) fun _ _ h => h
-  have hfr₁ : s₁.frontier = s₀.frontier := hs₁ ▸ rfl
-  have hfb₁ : extractFallback args.mp s₁.mem =
-      { fb with ownerBlk := Function.update fb.ownerBlk args.fb0 args.bStar } :=
-    congrArg (extractFallback args.mp ∘ Memory.State.mem) hs₁ |>.trans
-      (extractFallback_writeOwnerBlk hv hfb0 hbStar)
-  have hsh := fbShiftLeftProg_spec (args := ⟨args.mp, args.mp.K⟩)
-    (count := args.tailLen - args.mp.K) hwf₁ hv (hfr₁ ▸ hfr)
-    (by
-      dsimp only
-      omega)
-  refine hsh.call (c₂ := 1) Set.subset_union_right
-    fun _ s₂ ⟨_, ⟨hwf₂, hfr₂, hns₂, _, hob₂⟩, hot₂⟩ _ => ?_
-  dsimp only [Fits] at hfrW
-  refine ((Memory.FramedTriple.write (w := w) (s := s₂) (S := modSet) (a := args.mp.hdrBase + 1)
-    (v := args.fb0 + 1)
+  subst hs₁
+  have hfb₁ := extractFallback_writeOwnerBlk (mem := s₀.mem) hv hfb0 hbStar
+  refine (fbShiftLeftProg_spec (args := ⟨args.mp, args.mp.K⟩)
+    (count := args.tailLen - args.mp.K) hwf₁ hv hfr (by dsimp only; omega)).call
+    (c₂ := 1) Set.subset_union_right fun _ s₂ ⟨_, ⟨hwf₂, hfr₂, hns₂, _, hob₂⟩, hot₂⟩ _ => ?_
+  dsimp only [Fits] at hfrW hfr₂ hns₂ hob₂ hot₂
+  refine ((Memory.FramedTriple.write (S := modSet) (a := args.mp.hdrBase + 1) (v := args.fb0 + 1)
     (Q := fun r t => r = () ∧
       t = ⟨Function.update s₂.mem (args.mp.hdrBase + 1) (args.fb0 + 1), s₂.frontier⟩)
     (by omega) (show args.fb0 + 1 < 2 ^ w by omega) (Or.inl (Or.inl rfl))
-    ⟨rfl, rfl⟩).wellFormed hwf₂).mono
-    le_rfl fun r s₃ ⟨⟨hr, hs₃⟩, hwf₃⟩ => ?_
-  have hfb₃ : extractFallback args.mp s₃.mem =
-      { extractFallback args.mp s₂.mem with fullBlocks := args.fb0 + 1 } :=
-    (congrArg (extractFallback args.mp ∘ Memory.State.mem) hs₃).trans
-      (extractFallback_writeFullBlocks hv)
-  refine ⟨hr, hwf₃, (congrArg Memory.State.frontier hs₃).trans (hfr₂.trans hfr₁),
-    (congrArg FallbackState.nSide hfb₃).trans
-      (hns₂.trans ((congrArg FallbackState.nSide hfb₁).trans rfl)),
-    (congrArg FallbackState.fullBlocks hfb₃).trans rfl,
-    (congrArg FallbackState.ownerBlk hfb₃).trans
-      (hob₂.trans ((congrArg FallbackState.ownerBlk hfb₁).trans rfl)),
-    fun i hi => (congrArg (fun f => f.ownerTail i) hfb₃).trans
-      ((hot₂ i hi).trans ((congrArg (fun f => f.ownerTail (i + args.mp.K)) hfb₁).trans rfl))⟩
+    ⟨rfl, rfl⟩).wellFormed hwf₂).mono le_rfl fun r s₃ ⟨⟨hr, hs₃⟩, hwf₃⟩ => ?_
+  subst hs₃
+  have hfb₃ := extractFallback_writeFullBlocks (mem := s₂.mem) (val := args.fb0 + 1) hv
+  exact ⟨hr, hwf₃, hfr₂, hfb₃ ▸ by rw [hns₂, hfb₁], hfb₃ ▸ rfl,
+    hfb₃ ▸ by rw [hob₂, hfb₁], fun i hi => hfb₃ ▸ by rw [hot₂ i hi, hfb₁]⟩
 
 /-! ## Section 4: Guarded Single-Block Promotion (`fbPromoteOneBlockProg`) -/
 
@@ -596,34 +530,29 @@ private theorem frontier_fbPromoteCheckProg (L : BlockPoolSysLayout) (nSide fb0 
     (s : Memory.State) (hw : 0 < L.io.pgL.w) :
     ((Memory.spec 0).clientState s (fbPromoteCheckProg (L, (nSide, fb0)))).frontier =
       s.frontier := by
-  unfold fbPromoteCheckProg
-  dsimp only
+  simp only [fbPromoteCheckProg, client_simps, clientState_fbFindHeavyBktLoopProg,
+    frontier_fbPromoteFinishProg]
   split_ifs
-  · rw [StateTransitionSpec.clientState_bind, clientState_fbFindHeavyBktLoopProg,
-      StateTransitionSpec.clientState_bind, frontier_fbPromoteFinishProg]
-    exact frontier_fbPartHeavyProg _ L.mp.K s hw
+  · exact frontier_fbPartHeavyProg _ L.mp.K s hw
   all_goals rfl
 
 private theorem realizesBounded_fbPromoteCheck :
     RealizesBounded .exact fbPromoteCheckProg
       (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
       (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hfhb := realizesBounded_fbFindHeavyBktLoop
-  have hph := realizesBounded_fbPartHeavy
-  have hfin := realizesBounded_fbPromoteFinish
-  realize
+  realize [realizesBounded_fbFindHeavyBktLoop, realizesBounded_fbPartHeavy,
+    realizesBounded_fbPromoteFinish] cases ⟨L, nSide, fb0⟩
   all_goals
-    rcases d with ⟨L, nSide, fb0⟩
     obtain ⟨hv, hmpFr, hioFr⟩ := h
     have hKpos := hv.mp_valid.K_pos
-    have h16 := hv.mp_valid.fit_tailOwner
-    have hmkLe : L.mp.M * L.mp.K ≤ 16 * L.mp.M * L.mp.K :=
+    have := hv.mp_valid.fit_tailOwner
+    have : L.mp.M * L.mp.K ≤ 16 * L.mp.M * L.mp.K :=
       Nat.mul_le_mul_right _ (by omega : L.mp.M ≤ 16 * L.mp.M)
-    have hnsW : nSide < 2 ^ w := hwords 27
+    have : nSide < 2 ^ w := hwords 27
     dsimp only [Fits] at *
     try rw [clientState_fbFindHeavyBktLoopProg] at *
     try rw [frontier_fbPartHeavyProg _ _ _ (hv.io_valid.hwEq ▸ hv.io_valid.hw)] at *
-    first | exact hv | exact hv.mp_valid | exact hmpFr | exact ⟨hmpFr, hioFr⟩ | exact hKpos.ne' |
+    first | exact hv.mp_valid | exact hmpFr | exact ⟨hmpFr, hioFr⟩ | exact hKpos.ne' |
       omega | stride_omega
 
 /-- Promote one heavy bucket (`≥ L.mp.K` occurrences in `ownerTail`) into `ownerBlk[fullBlocks]`
@@ -638,9 +567,7 @@ def fbPromoteOneBlockProg (L : BlockPoolSysLayout) : Memory.Prog Unit := do
 theorem frontier_fbPromoteOneBlockProg (L : BlockPoolSysLayout) (s : Memory.State)
     (hw : 0 < L.io.pgL.w) :
     ((Memory.spec 0).clientState s (fbPromoteOneBlockProg L)).frontier = s.frontier := by
-  unfold fbPromoteOneBlockProg
-  rw [StateTransitionSpec.clientState_bind, clientState_read,
-    StateTransitionSpec.clientState_bind, clientState_read]
+  simp only [fbPromoteOneBlockProg, client_simps]
   exact frontier_fbPromoteCheckProg L _ _ s hw
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fbPromoteOneBlockProg`
@@ -649,134 +576,70 @@ theorem realizesBounded_fbPromoteOneBlock :
     RealizesBounded .exact fbPromoteOneBlockProg
       (WordEncoding.encode (α := BlockPoolSysLayout)) (WordEncoding.encode (α := Unit))
       (fun w L s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hchk := realizesBounded_fbPromoteCheck
-  realize
+  realize [realizesBounded_fbPromoteCheck]
   all_goals
-    obtain ⟨hv, hmpFr, hioFr⟩ := h
-    obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hmpFr
-    have hfrW := hmem.frontier_fits
-    dsimp only [Fits] at *
-    first | exact hv | exact ⟨hmpFr, hioFr⟩ | omega
+    have := (BlockPoolLayout.inFrontier_bounds h.2.1).1
+    have := hmem.frontier_fits
+    first | exact h.1 | exact h.2 | fits
 
-private theorem owner_after_promote {fb fbP fbF : FallbackState} {bStar : ℕ}
-    (hK : 0 < fb.K) (hKP : fbP.K = fb.K) (hKF : fbF.K = fb.K)
-    (hfbP : fbP.fullBlocks = fb.fullBlocks) (hfbF : fbF.fullBlocks = fb.fullBlocks + 1)
-    (hobF : fbF.ownerBlk = Function.update fbP.ownerBlk fb.fullBlocks bStar)
-    (hpref : ∀ i < fb.K, fbP.ownerTail i = bStar)
-    (hshift : ∀ i < fb.tailLen - fb.K, fbF.ownerTail i = fbP.ownerTail (i + fb.K))
-    {p : ℕ} (hp : p < fb.nSide) : fbF.owner p = fbP.owner p := by
+private theorem owner_after_promote {mp : BlockPoolLayout} {m₀ m₁ m₂ : ℕ → ℕ} {bStar : ℕ}
+    (hK : 0 < mp.K)
+    (hfbP : (extractFallback mp m₁).fullBlocks = (extractFallback mp m₀).fullBlocks)
+    (hfbF : (extractFallback mp m₂).fullBlocks = (extractFallback mp m₀).fullBlocks + 1)
+    (hobF : (extractFallback mp m₂).ownerBlk =
+      Function.update (extractFallback mp m₁).ownerBlk (extractFallback mp m₀).fullBlocks bStar)
+    (hpref : ∀ i < mp.K, (extractFallback mp m₁).ownerTail i = bStar)
+    (hshift : ∀ i < (extractFallback mp m₀).tailLen - mp.K,
+      (extractFallback mp m₂).ownerTail i = (extractFallback mp m₁).ownerTail (i + mp.K))
+    {p : ℕ} (hp : p < (extractFallback mp m₀).nSide) :
+    (extractFallback mp m₂).owner p = (extractFallback mp m₁).owner p := by
   unfold FallbackState.owner
-  rw [hKF, hKP, hfbF, hfbP, Nat.add_one_mul]
+  rw [hfbF, hfbP, show (extractFallback mp m₂).K = mp.K from rfl,
+    show (extractFallback mp m₁).K = mp.K from rfl, Nat.add_one_mul]
   split_ifs with h1 h2
   · rw [hobF]
     update_simp
-  · have hblk : p / fb.K = fb.fullBlocks := by stride_omega
-    rw [hobF, hblk, Function.update_self]
+  · rw [hobF, show p / mp.K = (extractFallback mp m₀).fullBlocks by stride_omega,
+      Function.update_self]
     exact (hpref _ (by omega)).symm
   · omega
   · rw [hshift _ ((Nat.sub_sub ..).symm ▸ Nat.sub_lt_sub_right (Nat.le_of_not_lt h1) hp)]
-    exact congrArg fbP.ownerTail (by omega)
+    exact congrArg (extractFallback mp m₁).ownerTail (by omega)
 
-private theorem validWith_after_promote {fb fbP fbF : FallbackState} {maxT bStar : ℕ}
-    (hM : 1 ≤ fb.M) (hKP : fbP.K = fb.K) (hMP : fbP.M = fb.M) (hKF : fbF.K = fb.K)
-    (hMF : fbF.M = fb.M) (hvalP : fbP.ValidWith maxT)
-    (hnsP : fbP.nSide = fb.nSide) (hfbP : fbP.fullBlocks = fb.fullBlocks)
-    (hnsF : fbF.nSide = fb.nSide) (hfbF : fbF.fullBlocks = fb.fullBlocks + 1)
-    (hobF : fbF.ownerBlk = Function.update fbP.ownerBlk fb.fullBlocks bStar)
-    (hbStar : bStar < fb.M) (htlGe : fb.M * fb.K ≤ fb.tailLen)
-    (hshift : ∀ i < fb.tailLen - fb.K, fbF.ownerTail i = fbP.ownerTail (i + fb.K)) :
-    fbF.ValidWith maxT where
-  blocks_le := by
-    have := (Nat.le_mul_of_pos_left _ hM).trans htlGe
-    have := hvalP.blocks_le
-    simp only [FallbackState.tailLen, hnsF, hfbF, hKF, hnsP, hfbP, hKP, Nat.add_one_mul] at *
-    omega
-  tail_le := by
-    have := hvalP.tail_le
-    simp only [FallbackState.tailLen, hnsF, hfbF, hKF, hnsP, hfbP, hKP, Nat.add_one_mul] at *
-    omega
-  blk_lt blk hblk := by
-    rw [hobF, hMF]
+private theorem validWith_after_promote {mp : BlockPoolLayout} {m₀ m₁ m₂ : ℕ → ℕ} {maxT bStar : ℕ}
+    (hM : 1 ≤ mp.M) (hvalP : (extractFallback mp m₁).ValidWith maxT)
+    (hnsP : (extractFallback mp m₁).nSide = (extractFallback mp m₀).nSide)
+    (hfbP : (extractFallback mp m₁).fullBlocks = (extractFallback mp m₀).fullBlocks)
+    (hnsF : (extractFallback mp m₂).nSide = (extractFallback mp m₀).nSide)
+    (hfbF : (extractFallback mp m₂).fullBlocks = (extractFallback mp m₀).fullBlocks + 1)
+    (hobF : (extractFallback mp m₂).ownerBlk =
+      Function.update (extractFallback mp m₁).ownerBlk (extractFallback mp m₀).fullBlocks bStar)
+    (hbStar : bStar < mp.M) (htlGe : mp.M * mp.K ≤ (extractFallback mp m₀).tailLen)
+    (hshift : ∀ i < (extractFallback mp m₀).tailLen - mp.K,
+      (extractFallback mp m₂).ownerTail i = (extractFallback mp m₁).ownerTail (i + mp.K)) :
+    (extractFallback mp m₂).ValidWith maxT := by
+  have hK : ∀ m, (extractFallback mp m).K = mp.K := fun _ => rfl
+  have h1 := (Nat.le_mul_of_pos_left _ hM).trans htlGe
+  have h2 := hvalP.blocks_le
+  have h3 := hvalP.tail_le
+  simp only [FallbackState.tailLen, hnsP, hfbP, hK] at h1 h2 h3
+  refine ⟨by simp only [hnsF, hfbF, hK, Nat.add_one_mul]; omega,
+    by simp only [FallbackState.tailLen, hnsF, hfbF, hK, Nat.add_one_mul]; omega,
+    fun blk hblk => ?_, fun i hi => ?_⟩
+  · rw [hobF]
     rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp (hfbF ▸ hblk)) with rfl | hlt
-    · rwa [Function.update_self]
-    · rw [Function.update_of_ne hlt.ne]
-      exact hMP ▸ hvalP.blk_lt blk (hfbP ▸ hlt)
-  tail_lt i hi := by
-    simp only [FallbackState.tailLen, hnsF, hfbF, hKF, Nat.add_one_mul] at hi
-    rw [hshift i ((Nat.sub_sub ..).symm ▸ hi), hMF]
-    refine hMP ▸ hvalP.tail_lt (i + fb.K) ?_
-    simp only [FallbackState.tailLen, hnsP, hfbP, hKP]
-    omega
+    · update_simp using hbStar
+    · update_simp using hvalP.blk_lt blk (hfbP ▸ hlt)
+  · simp only [FallbackState.tailLen, hnsF, hfbF, hK, Nat.add_one_mul] at hi
+    rw [hshift i ((Nat.sub_sub ..).symm ▸ hi)]
+    exact hvalP.tail_lt (i + mp.K) (by simp only [FallbackState.tailLen, hnsP, hfbP, hK]; omega)
 
 private theorem finish_sub_footprint (mp : BlockPoolLayout) :
     {mp.hdrBase + 1} ∪ mp.blkReg ∪ mp.tailOwnerReg ⊆ mp.footprint := by
-  obtain ⟨hhdrSub, _, _, _, hblkSub, htoSub⟩ := mp.reg_sub_fp
   rintro a ((rfl | h) | h)
-  · exact hhdrSub ⟨by omega, by omega⟩
-  · exact hblkSub h
-  · exact htoSub h
-
-private theorem promote_finalize {U V bBits w slack maxT bStar : ℕ} {hBkt : ℕ → ℕ}
-    {s_abs : Fin U → Option (Fin V)} {L : BlockPoolSysLayout} {s₀ s₁ s₂ : Memory.State}
-    (hv : L.Valid w) (hfr : L.inFrontier s₀.frontier) (hfr₁ : s₁.frontier = s₀.frontier)
-    (hmFin : Memory.Modifies L.mp.footprint s₁ s₂)
-    (hnsP : (extractFallback L.mp s₁.mem).nSide = (extractFallback L.mp s₀.mem).nSide)
-    (hfbP : (extractFallback L.mp s₁.mem).fullBlocks = (extractFallback L.mp s₀.mem).fullBlocks)
-    (hobP : (extractFallback L.mp s₁.mem).ownerBlk = (extractFallback L.mp s₀.mem).ownerBlk)
-    (hvalP : (extractFallback L.mp s₁.mem).ValidWith maxT)
-    (hpref : ∀ i < L.mp.K, (extractFallback L.mp s₁.mem).ownerTail i = bStar)
-    (hioP : L.io.StateInvWithSlack s₁.mem (extractFallback L.mp s₀.mem).nSide slack)
-    (hrefP : PoolItemsRefines U V bBits hBkt (extractFallback L.mp s₀.mem).nSide
-      (extractFallback L.mp s₁.mem).owner (slotIoPairAt L.io s₁.mem) s_abs)
-    (hlowP : ∀ p < (extractFallback L.mp s₀.mem).fullBlocks * L.mp.K,
-      slotIoPairAt L.io s₁.mem p = slotIoPairAt L.io s₀.mem p)
-    (hpartP : L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₁.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-      ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₁.mem idx = slotIoPairAt L.io.partner s₀.mem idx)
-    (hbStar : bStar < L.mp.M)
-    (htlGe : L.mp.M * L.mp.K ≤ (extractFallback L.mp s₀.mem).tailLen)
-    (hnsF : (extractFallback L.mp s₂.mem).nSide = (extractFallback L.mp s₀.mem).nSide)
-    (hfbF : (extractFallback L.mp s₂.mem).fullBlocks = (extractFallback L.mp s₀.mem).fullBlocks + 1)
-    (hobF : (extractFallback L.mp s₂.mem).ownerBlk =
-      Function.update (extractFallback L.mp s₀.mem).ownerBlk
-        (extractFallback L.mp s₀.mem).fullBlocks bStar)
-    (hotF : ∀ i < (extractFallback L.mp s₀.mem).tailLen - L.mp.K,
-      (extractFallback L.mp s₂.mem).ownerTail i =
-        (extractFallback L.mp s₁.mem).ownerTail (i + L.mp.K)) :
-    let fb := extractFallback L.mp s₀.mem
-    let fb' := extractFallback L.mp s₂.mem
-    fb'.tailLen = fb.tailLen - L.mp.K ∧ fb'.ValidWith maxT ∧
-    L.io.StateInvWithSlack s₂.mem fb.nSide slack ∧
-    PoolItemsRefines U V bBits hBkt fb.nSide fb'.owner (slotIoPairAt L.io s₂.mem) s_abs ∧
-    (∀ p < fb.fullBlocks * L.mp.K,
-      slotIoPairAt L.io s₂.mem p = slotIoPairAt L.io s₀.mem p ∧ fb'.owner p = fb.owner p) ∧
-    (L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₂.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-      ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
-  set fb := extractFallback L.mp s₀.mem
-  have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
-  have hioEq : ∀ a ∈ L.io.ownedSet, s₂.mem a = s₁.mem a := fun a ha =>
-    hmFin.2 a (hfr₁ ▸ hfr.2.mem_owned_lt ha) (Set.disjoint_right.mp hv.disjoint ha)
-  obtain ⟨hioF, harrF⟩ := L.io.congr_of_outside hwIo hioP hioEq
-  have howF : ∀ p < fb.nSide,
-      (extractFallback L.mp s₂.mem).owner p = (extractFallback L.mp s₁.mem).owner p := fun _ hp =>
-    owner_after_promote (fb := fb) (fbP := extractFallback L.mp s₁.mem)
-      (fbF := extractFallback L.mp s₂.mem) hv.mp_valid.K_pos rfl rfl hfbP hfbF (hobP ▸ hobF)
-      hpref hotF hp
-  refine ⟨by
-      simp only [FallbackState.tailLen, hnsF, hfbF, Nat.add_one_mul, Nat.sub_sub]
-      rfl,
-    validWith_after_promote (fb := fb) (fbP := extractFallback L.mp s₁.mem)
-      (fbF := extractFallback L.mp s₂.mem) hv.mp_valid.hM rfl rfl rfl rfl hvalP hnsP hfbP hnsF hfbF
-      (hobP ▸ hobF) hbStar htlGe hotF,
-    hioF, hrefP.congr howF harrF, fun p hp => ?_, fun hnz => ?_⟩
-  · have hlt : p < fb.nSide := hp.trans_le (hfbP ▸ hnsP ▸ hvalP.blocks_le)
-    have hK₁ : (extractFallback L.mp s₁.mem).K = L.mp.K := rfl
-    refine ⟨(harrF p hlt).trans (hlowP p hp), (howF p hlt).trans ?_⟩
-    simp only [FallbackState.owner, hfbP, hobP, hK₁, show fb.K = L.mp.K from rfl, ite_eq_left hp]
-  · exact L.io.partner_trans (hpartP hnz) (L.io.partner_congr_of_outside hwIo hioP hioEq hnz)
+  · exact mp.reg_sub_fp.1 ⟨by omega, by omega⟩
+  · exact mp.reg_sub_fp.2.2.2.2.1 h
+  · exact mp.reg_sub_fp.2.2.2.2.2 h
 
 /-- `Memory.FramedTriple` specification for `fbPromoteOneBlockProg` (frame `L.OwnsAddr`). -/
 theorem fbPromoteOneBlockProg_spec {U V bBits w slack maxT : ℕ} {hBkt : ℕ → ℕ}
@@ -809,20 +672,15 @@ theorem fbPromoteOneBlockProg_spec {U V bBits w slack maxT : ℕ} {hBkt : ℕ �
   dsimp only
   set fb := extractFallback L.mp s₀.mem
   set tl := fb.tailLen
-  obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hfr.1
-  obtain ⟨_, _, _, _, _, htoSub⟩ := L.mp.reg_sub_fp
+  have hhdr := (BlockPoolLayout.inFrontier_bounds hfr.1).1
   have htlLe : tl ≤ 8 * L.mp.M * L.mp.K := hfb.tail_le.trans hmaxT
-  have hkLe : L.mp.K ≤ tl := (Nat.le_mul_of_pos_left _ hv.mp_valid.hM).trans htlGe
-  have hdiv : fb.fullBlocks ≤ fb.nSide / L.mp.K :=
-    (Nat.le_div_iff_mul_le hv.mp_valid.K_pos).mpr hfb.blocks_le
-  have hMle : L.mp.M ≤ 2 ^ L.mp.ptrBits := (Nat.le_mul_of_pos_right _ hv.mp_valid.K_pos).trans
-    ((Nat.mul_le_mul_right _ (by omega : L.mp.M ≤ 8 * L.mp.M)).trans hv.mp_valid.htailCap)
   unfold fbPromoteOneBlockProg fbPromoteCheckProg
   iterate 2 framed_triple_step
   dsimp only
-  change Memory.FramedTriple w s₀
-    (if fb.fullBlocks ≤ fb.nSide / L.mp.K then if L.mp.M * L.mp.K ≤ tl then _ else _ else _) _ _ _
-  rw [ite_eq_left hdiv, ite_eq_left htlGe]
+  rw [ite_eq_left (show s₀.mem (L.mp.hdrBase + 1) ≤ s₀.mem L.mp.hdrBase / L.mp.K from
+      (Nat.le_div_iff_mul_le hv.mp_valid.K_pos).mpr hfb.blocks_le),
+    ite_eq_left (show L.mp.M * L.mp.K ≤ s₀.mem L.mp.hdrBase - s₀.mem (L.mp.hdrBase + 1) * L.mp.K
+      from htlGe)]
   refine ((fbFindHeavyBktLoop_spec hv.mp_valid hfr.1 htlLe
       (FallbackState.exists_heavy_tail_bkt hv.mp_valid.hM htlGe hfb.tail_lt)).call
     (c₂ := (3 * tl + 93) * L.mp.K + 7 * (tl - L.mp.K) + 5) (Set.empty_subset _)
@@ -830,15 +688,35 @@ theorem fbPromoteOneBlockProg_spec {U V bBits w slack maxT : ℕ} {hBkt : ℕ �
   rw [hsB]
   refine (fbPartHeavyProg_spec (args := ⟨L, fb.fullBlocks * L.mp.K, tl, bStar⟩) (count := L.mp.K)
     hwf hv hfr rfl rfl hfb hmaxT hio href hcnt).call (c₂ := 7 * (tl - L.mp.K) + 5)
-    (Set.union_subset_union_left _ htoSub) fun _ s₁ hpost₁ _ => ?_
-  obtain ⟨_, hwf₁, hfr₁, hnsP, hfbP, hobP, hvalP, hpref, hioP, hrefP, hlowP, hpartP⟩ := hpost₁
+    (Set.union_subset_union_left _ L.mp.reg_sub_fp.2.2.2.2.2)
+    fun _ s₁ ⟨_, hwf₁, hfr₁, hnsP, hfbP, hobP, hvalP, hpref, hioP, hrefP, hlowP, hpartP⟩ _ => ?_
+  dsimp only at hnsP hfbP hobP hvalP hpref hioP hrefP hlowP hpartP
   refine (fbPromoteFinishProg_spec (args := ⟨L.mp, fb.fullBlocks, tl, bStar⟩) hwf₁ hv.mp_valid
-    (hfr₁ ▸ hfr.1) hfbMb hkLe htlLe (hbStar.trans_le hMle)).weaken
+    (hfr₁ ▸ hfr.1) hfbMb ((Nat.le_mul_of_pos_left _ hv.mp_valid.hM).trans htlGe) htlLe
+    (hbStar.trans_le (ptr_bounds hv.mp_valid).2.1)).weaken
     ((finish_sub_footprint L.mp).trans Set.subset_union_left)
-    fun r s₂ ⟨hr, hwf₂, hfr₂, hnsF, hfbF, hobF, hotF⟩ hmFin =>
-      ⟨hr, hwf₂, hfr₂.trans hfr₁, hnsF.trans hnsP, hfbF,
-        promote_finalize hv hfr hfr₁ (hmFin.mono (finish_sub_footprint L.mp)) hnsP hfbP hobP hvalP
-          hpref hioP hrefP hlowP hpartP hbStar htlGe (hnsF.trans hnsP) hfbF (hobP ▸ hobF) hotF⟩
+    fun r s₂ ⟨hr, hwf₂, hfr₂, hnsF, hfbF, hobF, hotF⟩ hmFin => ?_
+  dsimp only at hnsF hfbF hobF hotF
+  have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
+  have hioEq : ∀ a ∈ L.io.ownedSet, s₂.mem a = s₁.mem a := fun a ha =>
+    (hmFin.mono (finish_sub_footprint L.mp)).2 a (hfr₁ ▸ hfr.2.mem_owned_lt ha)
+      (Set.disjoint_right.mp hv.disjoint ha)
+  obtain ⟨hioF, harrF⟩ := L.io.congr_of_outside hwIo hioP hioEq
+  have hK : ∀ m, (extractFallback L.mp m).K = L.mp.K := fun _ => rfl
+  have howF : ∀ p < fb.nSide,
+      (extractFallback L.mp s₂.mem).owner p = (extractFallback L.mp s₁.mem).owner p := fun _ hp =>
+    owner_after_promote hv.mp_valid.K_pos hfbP hfbF hobF hpref hotF hp
+  refine ⟨hr, hwf₂, hfr₂.trans hfr₁, hnsF.trans hnsP, hfbF,
+    by simp only [tl, fb, FallbackState.tailLen, hnsF.trans hnsP, hfbF, hK, Nat.add_one_mul,
+      ← Nat.sub_sub],
+    validWith_after_promote hv.mp_valid.hM hvalP hnsP hfbP (hnsF.trans hnsP) hfbF hobF hbStar
+      htlGe hotF,
+    hioF, hrefP.congr howF harrF, fun p hp => ?_, fun hnz =>
+      L.io.partner_trans (hpartP hnz) (L.io.partner_congr_of_outside hwIo hioP hioEq hnz)⟩
+  have hlt : p < fb.nSide := hp.trans_le (hfbP ▸ hnsP ▸ hvalP.blocks_le)
+  refine ⟨(harrF p hlt).trans (hlowP p hp), (howF p hlt).trans ?_⟩
+  simp only [FallbackState.owner, hfbP, hobP, fb, hK,
+    ite_eq_left (show p < (extractFallback L.mp s₀.mem).fullBlocks * L.mp.K from hp)]
 
 /-- Short-tail no-op specification for `fbPromoteOneBlockProg`: when `tailLen < L.mp.M * L.mp.K`,
 reads the two header words in cost `2` and leaves `s₀` unchanged (`S = ∅`). -/
@@ -846,7 +724,7 @@ theorem fbPromoteOneBlockProg_noop_spec {w : ℕ} {L : BlockPoolSysLayout} {s₀
     (hfr : L.mp.inFrontier s₀.frontier)
     (htlLt : (extractFallback L.mp s₀.mem).tailLen < L.mp.M * L.mp.K) :
     Memory.FramedTriple w s₀ (fbPromoteOneBlockProg L) 2 ∅ fun r t => r = () ∧ t = s₀ := by
-  obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hfr
+  have hhdr := (BlockPoolLayout.inFrontier_bounds hfr).1
   unfold fbPromoteOneBlockProg fbPromoteCheckProg
   iterate 2 framed_triple_step
   dsimp only
