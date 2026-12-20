@@ -14,7 +14,10 @@ public import Mathlib.Analysis.Asymptotics.AsymptoticEquivalent
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 
+import CslibFrontier.Foundations.Combinatorics.Analytic.Pringsheim
 import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePoint.PolarIntegral
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Tactic.FieldSimp
@@ -127,28 +130,19 @@ theorem mem_tendstoRadiusFilter_iff {ρ : ℝ≥0∞} (hρ : 0 < ρ) {s : Set �
   by_cases htop : ρ = ⊤
   · subst htop
     simp only [tendstoRadiusFilter_top, mem_atTop_sets, ENNReal.ofReal_lt_top, true_and]
-    constructor
-    · rintro ⟨a, ha⟩
-      exact ⟨max a 1, by positivity,
-        fun r hr _ => ha r (le_of_lt ((le_max_left a 1).trans_lt hr))⟩
-    · rintro ⟨R₁, _, h⟩
-      exact ⟨R₁ + 1, fun r hr => h r (by linarith) trivial⟩
+    exact ⟨fun ⟨a, ha⟩ =>
+        ⟨max a 1, by positivity, fun r hr _ => ha r ((le_max_left a 1).trans hr.le)⟩,
+      fun ⟨R₁, _, h⟩ => ⟨R₁ + 1, fun r hr => h r (by linarith) trivial⟩⟩
   · have hpos : 0 < ρ.toReal := ENNReal.toReal_pos hρ.ne' htop
     simp only [tendstoRadiusFilter, htop, ↓reduceIte, mem_nhdsLT_iff_exists_Ioo_subset]
-    constructor
-    · rintro ⟨a, ha, hsub⟩
-      refine ⟨max a (ρ.toReal / 2), lt_of_lt_of_le (by positivity) (le_max_right _ _), ?_, ?_⟩
-      · rw [ENNReal.ofReal_lt_iff_lt_toReal (by positivity) htop]
-        exact max_lt ha (by linarith)
-      · intro r hr1 hrρ
-        have hr_lt : r < ρ.toReal :=
-          (ENNReal.ofReal_lt_iff_lt_toReal (by linarith [le_max_right a (ρ.toReal / 2)]) htop).mp
-            hrρ
-        exact hsub ⟨(le_max_left _ _).trans_lt hr1, hr_lt⟩
-    · rintro ⟨R₁, hR₁, hR₁ρ, h⟩
-      have hR₁_lt : R₁ < ρ.toReal := (ENNReal.ofReal_lt_iff_lt_toReal hR₁.le htop).mp hR₁ρ
-      refine ⟨R₁, hR₁_lt, fun r hr => h r hr.1 ?_⟩
-      exact (ENNReal.ofReal_lt_iff_lt_toReal (hR₁.le.trans hr.1.le) htop).mpr hr.2
+    refine ⟨fun ⟨a, ha, hsub⟩ => ⟨max a (ρ.toReal / 2), lt_max_of_lt_right (by positivity),
+        (ENNReal.ofReal_lt_iff_lt_toReal (by positivity) htop).mpr (max_lt ha (by linarith)),
+        fun r hr1 hrρ => hsub ⟨(le_max_left _ _).trans_lt hr1,
+          (ENNReal.ofReal_lt_iff_lt_toReal
+            (by linarith [le_max_right a (ρ.toReal / 2)]) htop).mp hrρ⟩⟩,
+      fun ⟨R₁, hR₁, hR₁ρ, h⟩ => ⟨R₁, (ENNReal.ofReal_lt_iff_lt_toReal hR₁.le htop).mp hR₁ρ,
+        fun r hr => h r hr.1
+          ((ENNReal.ofReal_lt_iff_lt_toReal (hR₁.le.trans hr.1.le) htop).mpr hr.2)⟩⟩
 
 /-- Eventuality along `tendstoRadiusFilter ρ` for `0 < ρ`. -/
 theorem eventually_tendstoRadiusFilter {ρ : ℝ≥0∞} (hρ : 0 < ρ) {P : ℝ → Prop} :
@@ -163,17 +157,15 @@ private lemma exists_between_radius {ρ : ℝ≥0∞} {R : ℝ} (hR : 0 ≤ R)
   by_cases htop : ρ = ⊤
   · exact ⟨R + 1, by linarith, by simp [htop]⟩
   · have hlt : R < ρ.toReal := (ENNReal.ofReal_lt_iff_lt_toReal hR htop).mp hRρ
-    refine ⟨(R + ρ.toReal) / 2, by linarith, ?_⟩
-    rw [ENNReal.ofReal_lt_iff_lt_toReal (by linarith) htop]
-    linarith
+    exact ⟨(R + ρ.toReal) / 2, by linarith,
+      (ENNReal.ofReal_lt_iff_lt_toReal (by linarith) htop).mpr (by linarith)⟩
 
 private lemma eventually_mem_IooRadius {ρ : ℝ≥0∞} {R₀ : ℝ} (hR₀ : 0 ≤ R₀)
     (hR₀ρ : ENNReal.ofReal R₀ < ρ) :
     ∀ᶠ r in tendstoRadiusFilter ρ, R₀ < r ∧ ENNReal.ofReal r < ρ := by
-  have hρ : 0 < ρ := lt_of_le_of_lt (by simp) hR₀ρ
-  rw [eventually_tendstoRadiusFilter hρ]
   obtain ⟨R₁, hR₀₁, hR₁ρ⟩ := exists_between_radius hR₀ hR₀ρ
-  exact ⟨R₁, hR₀.trans_lt hR₀₁, hR₁ρ, fun r hr1 hrρ => ⟨hR₀₁.trans hr1, hrρ⟩⟩
+  exact (eventually_tendstoRadiusFilter (lt_of_le_of_lt (by simp) hR₀ρ)).mpr
+    ⟨R₁, hR₀.trans_lt hR₀₁, hR₁ρ, fun _ hr1 hrρ => ⟨hR₀₁.trans hr1, hrρ⟩⟩
 
 private lemma IooRadius_eq {ρ : ℝ≥0∞} {R₁ : ℝ} (hR₁ : 0 ≤ R₁) :
     {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} =
@@ -181,9 +173,7 @@ private lemma IooRadius_eq {ρ : ℝ≥0∞} {R₁ : ℝ} (hR₁ : 0 ≤ R₁) :
   ext r
   split_ifs with htop
   · simp [htop]
-  · simp only [mem_ofPred_eq, mem_Ioo, and_congr_right_iff]
-    intro hr1
-    exact ENNReal.ofReal_lt_iff_lt_toReal (hR₁.trans hr1.le) htop
+  · exact and_congr_right fun hr1 => ENNReal.ofReal_lt_iff_lt_toReal (hR₁.trans hr1.le) htop
 
 end RadiusFilter
 
@@ -198,15 +188,9 @@ theorem saddlePoint_bound {a : ℕ → ℝ} (ha : ∀ k, 0 ≤ a k) {f : ℂ →
     (hf : HasFPowerSeriesOnBall f (FormalMultilinearSeries.ofScalars ℂ (fun k => (a k : ℂ))) 0 R)
     {r : ℝ} (hr : 0 < r) (hrR : ENNReal.ofReal r < R) (n : ℕ) :
     a n ≤ (f (r : ℂ)).re / r ^ n := by
-  have hmem : (r : ℂ) ∈ eball (0 : ℂ) R := by
-    rw [mem_eball_zero_iff, ← ofReal_norm, Complex.norm_real, Real.norm_of_nonneg hr.le]
-    exact hrR
-  have hsum : HasSum (fun k => (r : ℂ) ^ k * (a k : ℂ)) (f (r : ℂ)) := by
-    simpa [FormalMultilinearSeries.ofScalars_apply_eq] using hf.hasSum hmem
-  have hre : HasSum (fun k => r ^ k * a k) (f (r : ℂ)).re := by
-    simpa [← Complex.ofReal_pow, ← Complex.ofReal_mul] using Complex.reCLM.hasSum hsum
-  rw [le_div_iff₀ (pow_pos hr n), mul_comm, ← hre.tsum_eq]
-  exact hre.summable.le_tsum n (fun k _ => mul_nonneg (pow_nonneg hr.le k) (ha k))
+  have hre := hasSum_re_of_hasFPowerSeriesOnBall_ofScalars hf hr.le hrR
+  rw [le_div_iff₀ (pow_pos hr n), ← hre.tsum_eq]
+  exact hre.summable.le_tsum n fun k _ => mul_nonneg (ha k) (pow_nonneg hr.le k)
 
 /-- **Infimum saddle-point upper bound** (`[FlajoletSedgewick2009, Section IV.3 Proposition IV.1
 Eq. (19), p. 246]`): for a nonnegative-coefficient power series representing `f` on
@@ -217,9 +201,8 @@ theorem saddlePoint_bound_sInf {a : ℕ → ℝ} (ha : ∀ k, 0 ≤ a k) {f : �
     a n ≤ sInf ((fun r : ℝ => (f (r : ℂ)).re / r ^ n) ''
       {r : ℝ | 0 < r ∧ ENNReal.ofReal r < R}) := by
   obtain ⟨r₀, hr₀, hr₀R⟩ := exists_between_radius le_rfl (by simpa using hf.r_pos)
-  refine le_csInf ⟨_, ⟨r₀, ⟨hr₀, hr₀R⟩, rfl⟩⟩ ?_
-  rintro _ ⟨r, ⟨hr, hrR⟩, rfl⟩
-  exact saddlePoint_bound ha hf hr hrR n
+  exact le_csInf ⟨_, ⟨r₀, ⟨hr₀, hr₀R⟩, rfl⟩⟩ fun _ ⟨_, ⟨hr, hrR⟩, h⟩ =>
+    h ▸ saddlePoint_bound ha hf hr hrR n
 
 end SaddleBounds
 
@@ -240,7 +223,7 @@ noncomputable def haymanB (f : ℂ → ℂ) (r : ℝ) : ℝ :=
 private lemma norm_eq_re_of_pos_im_zero {z : ℂ} (hre : 0 < z.re) (him : z.im = 0) :
     ‖z‖ = z.re := by
   conv_lhs => rw [show z = (z.re : ℂ) from Complex.ext rfl him]
-  rw [Complex.norm_real, Real.norm_of_nonneg hre.le]
+  exact Complex.norm_of_nonneg hre.le
 
 private lemma hasDerivAt_re_of_real_on {f : ℂ → ℂ} {r : ℝ}
     (hd : DifferentiableAt ℂ f (r : ℂ)) (him : ∀ᶠ x : ℝ in 𝓝 r, (f (x : ℂ)).im = 0) :
@@ -248,13 +231,9 @@ private lemma hasDerivAt_re_of_real_on {f : ℂ → ℂ} {r : ℝ}
       (deriv f (r : ℂ)).im = 0 := by
   have hcomp : HasDerivAt (fun x : ℝ => f (x : ℂ)) (deriv f (r : ℂ)) r := by
     simpa using hd.hasDerivAt.comp_ofReal
-  have hre : HasDerivAt (fun x : ℝ => (f (x : ℂ)).re) (deriv f (r : ℂ)).re r :=
-    Complex.reCLM.hasFDerivAt.comp_hasDerivAt r hcomp
-  have him_deriv : HasDerivAt (fun x : ℝ => (f (x : ℂ)).im) (deriv f (r : ℂ)).im r :=
-    Complex.imCLM.hasFDerivAt.comp_hasDerivAt r hcomp
-  have hzero : HasDerivAt (fun x : ℝ => (f (x : ℂ)).im) 0 r :=
-    (hasDerivAt_const r (0 : ℝ)).congr_of_eventuallyEq him
-  exact ⟨hre, him_deriv.unique hzero⟩
+  exact ⟨Complex.reCLM.hasFDerivAt.comp_hasDerivAt r hcomp,
+    (Complex.imCLM.hasFDerivAt.comp_hasDerivAt r hcomp).unique
+      ((hasDerivAt_const r (0 : ℝ)).congr_of_eventuallyEq him)⟩
 
 /-- Identification of `haymanA f r` with the complex logarithmic derivative `r * deriv f r / f r`
 when `f` is complex-differentiable at `r` and real-valued in a neighborhood of `r`
@@ -263,9 +242,9 @@ theorem haymanA_eq_complex {f : ℂ → ℂ} {r : ℝ}
     (hd : DifferentiableAt ℂ f (r : ℂ)) (him : ∀ᶠ x : ℝ in 𝓝 r, (f (x : ℂ)).im = 0) :
     (haymanA f r : ℂ) = (r : ℂ) * deriv f (r : ℂ) / f (r : ℂ) := by
   obtain ⟨hre, him_d⟩ := hasDerivAt_re_of_real_on hd him
-  have hf_eq : f (r : ℂ) = ((f (r : ℂ)).re : ℂ) := Complex.ext rfl him.self_of_nhds
-  have hd_eq : deriv f (r : ℂ) = ((deriv f (r : ℂ)).re : ℂ) := Complex.ext rfl him_d
-  rw [haymanA, hre.deriv, hf_eq, hd_eq]
+  rw [haymanA, hre.deriv,
+    show f (r : ℂ) = ((f (r : ℂ)).re : ℂ) from Complex.ext rfl him.self_of_nhds,
+    show deriv f (r : ℂ) = ((deriv f (r : ℂ)).re : ℂ) from Complex.ext rfl him_d]
   push_cast
   rfl
 
@@ -280,9 +259,7 @@ theorem haymanB_eq_second_deriv {f : ℂ → ℂ} {r : ℝ}
   intro g
   have hnum : HasDerivAt (fun x : ℝ => x * deriv g x) (deriv g r + r * deriv (deriv g) r) r := by
     simpa only [one_mul] using (hasDerivAt_id' r).fun_mul h1'.hasDerivAt
-  have hA : HasDerivAt (haymanA f)
-      (((deriv g r + r * deriv (deriv g) r) * g r - (r * deriv g r) * deriv g r) / (g r) ^ 2) r :=
-    hnum.div h1.hasDerivAt hne
+  have hA : HasDerivAt (haymanA f) _ r := hnum.div h1.hasDerivAt hne
   rw [haymanB, hA.deriv, haymanA]
   change r * (((deriv g r + r * deriv (deriv g) r) * g r - (r * deriv g r) * deriv g r) /
     (g r) ^ 2) = r * deriv g r / g r + r ^ 2 * deriv (deriv g) r / g r - (r * deriv g r / g r) ^ 2
@@ -337,38 +314,32 @@ theorem IsHaymanAdmissibleWith.strictMonoOn_haymanA {f : ℂ → ℂ} {ρ : ℝ�
     ContinuousOn (haymanA f) {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} ∧
       StrictMonoOn (haymanA f) {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} := by
   let I : Set ℝ := {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ}
-  have hR₁_nonneg : 0 ≤ R₁ := hW.R₀_nonneg.trans hR₀₁
-  have hI_eq := IooRadius_eq (ρ := ρ) hR₁_nonneg
+  have hR₁_nn : 0 ≤ R₁ := hW.R₀_nonneg.trans hR₀₁
+  have hI_eq := IooRadius_eq (ρ := ρ) hR₁_nn
   have hI_open : IsOpen I := by
     rw [show I = _ from hI_eq]
     split_ifs <;> [exact isOpen_Ioi; exact isOpen_Ioo]
   have hI_conv : Convex ℝ I := by
     rw [show I = _ from hI_eq]
     split_ifs <;> [exact convex_Ioi R₁; exact convex_Ioo R₁ ρ.toReal]
-  have hsub : (fun x : ℝ => (x : ℂ)) '' I ⊆ eball (0 : ℂ) ρ := by
-    rintro _ ⟨r, ⟨hr1, hrρ⟩, rfl⟩
-    rw [mem_eball_zero_iff, ← ofReal_norm, Complex.norm_real,
-      Real.norm_of_nonneg (hR₁_nonneg.trans hr1.le)]
-    exact hrρ
-  have hcd_C : ContDiffOn ℂ 2 f (eball 0 ρ) := hW.differentiableOn.contDiffOn isOpen_eball
   have hcd_R : ContDiffOn ℝ 2 (fun x : ℝ => (f (x : ℂ)).re) I :=
     Complex.reCLM.contDiff.contDiffOn.comp
-      ((hcd_C.restrict_scalars ℝ).comp Complex.ofRealCLM.contDiff.contDiffOn
-        fun x hx => hsub ⟨x, hx, rfl⟩)
+      (((hW.differentiableOn.contDiffOn isOpen_eball).restrict_scalars ℝ).comp
+        Complex.ofRealCLM.contDiff.contDiffOn
+        fun _ ⟨hr1, hrρ⟩ => (ofReal_mem_eball_zero_iff (hR₁_nn.trans hr1.le)).mpr hrρ)
       (mapsTo_univ _ _)
   have hcd_d : ContDiffOn ℝ 1 (deriv (fun x : ℝ => (f (x : ℂ)).re)) I :=
     ((contDiffOn_succ_iff_deriv_of_isOpen hI_open (n := 1)).mp hcd_R).2.2
-  have hdiff : DifferentiableOn ℝ (haymanA f) I := fun r hr => by
-    have hg := (hcd_R.contDiffAt (hI_open.mem_nhds hr)).differentiableAt (by norm_num)
-    have hg' := (hcd_d.contDiffAt (hI_open.mem_nhds hr)).differentiableAt one_ne_zero
-    have hpos : (f (r : ℂ)).re ≠ 0 := (hW.pos_real r (hR₀₁.trans_lt hr.1) hr.2).1.ne'
-    exact ((differentiableAt_id.mul hg').div hg hpos).differentiableWithinAt
+  have hdiff : DifferentiableOn ℝ (haymanA f) I := fun r hr =>
+    ((differentiableAt_id.mul
+      ((hcd_d.contDiffAt (hI_open.mem_nhds hr)).differentiableAt one_ne_zero)).div
+      ((hcd_R.contDiffAt (hI_open.mem_nhds hr)).differentiableAt (by norm_num))
+      (hW.pos_real r (hR₀₁.trans_lt hr.1) hr.2).1.ne').differentiableWithinAt
   refine ⟨hdiff.continuousOn, strictMonoOn_of_deriv_pos hI_conv hdiff.continuousOn fun r hr => ?_⟩
   have hrI : r ∈ I := interior_subset hr
-  have hbr : 0 < haymanB f r := hb r hrI.1 hrI.2
-  have hr_pos : 0 < r := hR₁_nonneg.trans_lt hrI.1
+  have hbr := hb r hrI.1 hrI.2
   rw [haymanB] at hbr
-  nlinarith
+  nlinarith [hR₁_nn.trans_lt hrI.1]
 
 /-- **Existence, uniqueness, and convergence of the Hayman saddle-point sequence**
 (`[FlajoletSedgewick2009, Section VIII.5.1, Theorem VIII.4, Eq. (49), p. 565]`): for any
@@ -385,56 +356,43 @@ theorem HaymanAdmissible.exists_saddlePoint_seq {f : ℂ → ℂ} {ρ : ℝ≥0�
         Tendsto ζ atTop (tendstoRadiusFilter ρ)) := by
   rcases hf with ⟨R₀, θ₀, hW⟩
   have hρ : 0 < ρ := lt_of_le_of_lt (by simp) hW.R₀_lt
-  have hb_pos : ∀ᶠ r in tendstoRadiusFilter ρ,
-      (R₀ < r ∧ ENNReal.ofReal r < ρ) ∧ 0 < haymanB f r :=
-    (eventually_mem_IooRadius hW.R₀_nonneg hW.R₀_lt).and
-      (hW.tendsto_b.eventually (eventually_gt_atTop 0))
-  obtain ⟨R₁, hR₁_pos, hR₁ρ, hR₁⟩ := (eventually_tendstoRadiusFilter hρ).mp hb_pos
-  have hR₀₁ : R₀ ≤ R₁ := by
-    by_contra hlt
+  obtain ⟨R₁, hR₁_pos, hR₁ρ, hR₁⟩ := (eventually_tendstoRadiusFilter hρ).mp
+    ((eventually_mem_IooRadius hW.R₀_nonneg hW.R₀_lt).and
+      (hW.tendsto_b.eventually (eventually_gt_atTop 0)))
+  have hR₀₁ : R₀ ≤ R₁ := by_contra fun hlt => by
     push Not at hlt
-    have hrρ : ENNReal.ofReal ((R₁ + R₀) / 2) < ρ :=
-      (ENNReal.ofReal_le_ofReal (by linarith)).trans_lt hW.R₀_lt
-    exact (hR₁ ((R₁ + R₀) / 2) (by linarith) hrρ).1.1.not_ge (by linarith)
-  obtain ⟨hcont, hstrict⟩ := hW.strictMonoOn_haymanA hR₀₁
-    fun r hr1 hrρ => (hR₁ r hr1 hrρ).2
+    exact (hR₁ ((R₁ + R₀) / 2) (by linarith)
+      ((ENNReal.ofReal_le_ofReal (by linarith)).trans_lt hW.R₀_lt)).1.1.not_ge (by linarith)
+  obtain ⟨hcont, hstrict⟩ := hW.strictMonoOn_haymanA hR₀₁ fun r hr1 hrρ => (hR₁ r hr1 hrρ).2
   obtain ⟨R₂, hR₁₂, hR₂ρ⟩ := exists_between_radius hR₁_pos.le hR₁ρ
-  refine ⟨R₁, Nat.ceil (max 0 (haymanA f R₂)) + 1, hR₁_pos, hR₁ρ, ?_, ?_⟩
-  · intro n hn
-    have hlt_n : haymanA f R₂ < (n : ℝ) :=
-      ((le_max_right 0 _).trans (Nat.le_ceil _)).trans_lt (by
-        have hlt : Nat.ceil (max 0 (haymanA f R₂)) < n := Nat.lt_of_succ_le hn
-        exact_mod_cast hlt)
-    have hgt : ∀ᶠ r in tendstoRadiusFilter ρ, R₂ < r ∧ (n : ℝ) < haymanA f r :=
+  refine ⟨R₁, Nat.ceil (max 0 (haymanA f R₂)) + 1, hR₁_pos, hR₁ρ, fun n hn => ?_, fun ζ hζ => ?_⟩
+  · have hlt_n : haymanA f R₂ < (n : ℝ) := by
+      cast_linarith [le_max_right (0 : ℝ) (haymanA f R₂), Nat.le_ceil (max 0 (haymanA f R₂)), hn]
+    obtain ⟨R₃, hR₃_pos, hR₃ρ, hR₃⟩ := (eventually_tendstoRadiusFilter hρ).mp <|
       ((eventually_mem_IooRadius (hR₁_pos.le.trans hR₁₂.le) hR₂ρ).mono fun _ h => h.1).and
         (hW.tendsto_a.eventually (eventually_gt_atTop (n : ℝ)))
-    obtain ⟨R₃, hR₃_pos, hR₃ρ, hR₃⟩ := (eventually_tendstoRadiusFilter hρ).mp hgt
     obtain ⟨R₄, hR₃₄, hR₄ρ⟩ := exists_between_radius hR₃_pos.le hR₃ρ
     obtain ⟨hR₂₄, hn_lt⟩ := hR₃ R₄ hR₃₄ hR₄ρ
     have hsub : Icc R₂ R₄ ⊆ {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} := fun x hx =>
       ⟨hR₁₂.trans_le hx.1, (ENNReal.ofReal_le_ofReal hx.2).trans_lt hR₄ρ⟩
     obtain ⟨r, hr_mem, hr_eq⟩ := intermediate_value_Ioo hR₂₄.le (hcont.mono hsub) ⟨hlt_n, hn_lt⟩
-    have hrI : R₁ < r ∧ ENNReal.ofReal r < ρ := hsub ⟨hr_mem.1.le, hr_mem.2.le⟩
+    have hrI := hsub ⟨hr_mem.1.le, hr_mem.2.le⟩
     exact ⟨r, ⟨hrI.1, hrI.2, hr_eq⟩,
       fun y hy => hstrict.injOn ⟨hy.1, hy.2.1⟩ hrI (hy.2.2.trans hr_eq.symm)⟩
-  · intro ζ hζ
-    rw [tendsto_iff_eventually]
+  · rw [tendsto_iff_eventually]
     intro P hP
     obtain ⟨R', _, hR'ρ, hR'⟩ := (eventually_tendstoRadiusFilter hρ).mp hP
-    have hR''I : max R' R₂ ∈ {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} := by
-      refine ⟨hR₁₂.trans_le (le_max_right _ _), ?_⟩
-      rcases max_cases R' R₂ with ⟨h, _⟩ | ⟨h, _⟩ <;> [rw [h]; rw [h]] <;> assumption
+    have hR''I : max R' R₂ ∈ {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} :=
+      ⟨hR₁₂.trans_le (le_max_right _ _),
+        (max_cases R' R₂).elim (fun h => h.1.symm ▸ hR'ρ) (fun h => h.1.symm ▸ hR₂ρ)⟩
     filter_upwards [hζ, eventually_gt_atTop (Nat.ceil (max 0 (haymanA f (max R' R₂))))] with
       n hn hngt
     have hlt_a : haymanA f (max R' R₂) < haymanA f (ζ n) := by
       rw [hn.2.2]
-      have hceil : haymanA f (max R' R₂) ≤ (Nat.ceil (max 0 (haymanA f (max R' R₂))) : ℝ) :=
-        (le_max_right 0 _).trans (Nat.le_ceil _)
-      exact hceil.trans_lt (Nat.cast_lt.mpr hngt)
-    have hR''_lt : max R' R₂ < ζ n := by
-      by_contra hle
-      push Not at hle
-      exact hlt_a.not_ge (hstrict.monotoneOn ⟨hn.1, hn.2.1⟩ hR''I hle)
+      cast_linarith [le_max_right (0 : ℝ) (haymanA f (max R' R₂)),
+        Nat.le_ceil (max 0 (haymanA f (max R' R₂))), hngt]
+    have hR''_lt : max R' R₂ < ζ n := by_contra fun hle =>
+      hlt_a.not_ge (hstrict.monotoneOn ⟨hn.1, hn.2.1⟩ hR''I (not_lt.mp hle))
     exact hR' (ζ n) ((le_max_left R' R₂).trans_lt hR''_lt) hn.2.1
 
 end SaddlePointExistence
@@ -461,35 +419,21 @@ theorem IsHaymanAdmissibleWith.tendsto_cutoff_mul_sqrt_b {f : ℂ → ℂ} {ρ :
         (f (r : ℂ)).re * Real.exp (-(θ₀ r ^ 2 * haymanB f r / 2)) := by
       rw [norm_mul, norm_eq_re_of_pos_im_zero hfr_pos hfr_im, sub_eq_add_neg, Complex.exp_add,
         norm_mul, Complex.norm_exp_ofReal_mul_I, one_mul, ← Complex.ofReal_neg,
-        ← Complex.ofReal_exp, Complex.norm_real, Real.norm_of_nonneg (Real.exp_pos _).le]
+        ← Complex.ofReal_exp, Complex.norm_of_nonneg (Real.exp_pos _).le]
     have htri := norm_sub_norm_le
       (f (r : ℂ) * Complex.exp (((θ₀ r * haymanA f r : ℝ) : ℂ) * I -
         ((θ₀ r ^ 2 * haymanB f r / 2 : ℝ) : ℂ)))
       (f ((r : ℂ) * Complex.exp ((θ₀ r : ℂ) * I)))
     have hloc0 := hloc (θ₀ r) (by rw [abs_of_pos hθ_pos])
-    rw [norm_sub_rev, hnorm_model] at htri
     have hup := hdec' (θ₀ r) (by rw [abs_of_pos hθ_pos]) (by rw [abs_of_pos hθ_pos]; exact hθ_lt.le)
+    rw [norm_sub_rev, hnorm_model] at htri
     have h1 : (1 / 2) * Real.exp (-(θ₀ r ^ 2 * haymanB f r / 2)) ≤
-        1 / Real.sqrt (haymanB f r) := by
-      have h2 : (f (r : ℂ)).re * ((1 / 2) * Real.exp (-(θ₀ r ^ 2 * haymanB f r / 2))) ≤
-          (f (r : ℂ)).re * (1 / Real.sqrt (haymanB f r)) := by
-        rw [mul_one_div]
-        linarith
-      exact le_of_mul_le_mul_left h2 hfr_pos
-    have hsq_pos : 0 < Real.sqrt (haymanB f r) := Real.sqrt_pos.mpr (by linarith)
-    have hexp_pos := Real.exp_pos (θ₀ r ^ 2 * haymanB f r / 2)
-    have hmain : Real.sqrt (haymanB f r) / 2 ≤ Real.exp (θ₀ r ^ 2 * haymanB f r / 2) := by
-      rw [Real.exp_neg] at h1
-      have h3 := mul_le_mul_of_nonneg_left h1 hsq_pos.le
-      rw [mul_one_div_cancel hsq_pos.ne'] at h3
-      have h4 := mul_le_mul_of_nonneg_right h3 hexp_pos.le
-      rw [show Real.sqrt (haymanB f r) * (1 / 2 * (Real.exp (θ₀ r ^ 2 * haymanB f r / 2))⁻¹) *
-            Real.exp (θ₀ r ^ 2 * haymanB f r / 2) = Real.sqrt (haymanB f r) / 2 by
-          field_simp [hexp_pos.ne'], one_mul] at h4
-      exact h4
-    rw [mul_pow, Real.sq_sqrt (by linarith), show θ₀ r ^ 2 * (haymanB f r / 2) =
-      θ₀ r ^ 2 * haymanB f r / 2 by ring]
-    exact (Real.log_le_iff_le_exp (by positivity)).mpr hmain
+        1 / Real.sqrt (haymanB f r) :=
+      le_of_mul_le_mul_left (by rw [mul_one_div]; linarith :
+        (f (r : ℂ)).re * ((1 / 2) * Real.exp (-(θ₀ r ^ 2 * haymanB f r / 2))) ≤
+          (f (r : ℂ)).re * (1 / Real.sqrt (haymanB f r))) hfr_pos
+    rw [mul_pow, Real.sq_sqrt (by linarith), Real.log_le_iff_le_exp (by positivity)]
+    real_log [h1]
   have hlog : Tendsto (fun r => Real.log (Real.sqrt (haymanB f r) / 2))
       (tendstoRadiusFilter ρ) atTop :=
     Real.tendsto_log_atTop.comp
@@ -508,14 +452,15 @@ private lemma gaussian_tail_diff_eq {b θ : ℝ} (hb : 0 < b) :
       (Real.sqrt (b / 2))⁻¹ * ∫ u : ℝ, Real.exp (-u ^ 2) := by
     rw [integral_gaussian (b / 2),
       show (fun u : ℝ => Real.exp (-u ^ 2)) = fun u => Real.exp (-(1 : ℝ) * u ^ 2) by ext u; simp,
-      integral_gaussian 1, div_one, Real.sqrt_div Real.pi_nonneg, div_eq_inv_mul]
+      integral_gaussian 1, div_one]
+    real_log
   have hcomp := intervalIntegral.integral_comp_mul_left (fun u : ℝ => Real.exp (-u ^ 2))
     hs.ne' (a := -θ) (b := θ)
-  have hfun : (fun x : ℝ => Real.exp (-(Real.sqrt (b / 2) * x) ^ 2)) =
-      fun x => Real.exp (-(b / 2) * x ^ 2) :=
-    funext fun x => by rw [mul_pow, Real.sq_sqrt (by linarith)]; ring_nf
-  rw [hfun, smul_eq_mul, show Real.sqrt (b / 2) * -θ = -(θ * Real.sqrt (b / 2)) by ring,
-    show Real.sqrt (b / 2) * θ = θ * Real.sqrt (b / 2) by ring] at hcomp
+  rw [show (fun x : ℝ => Real.exp (-(Real.sqrt (b / 2) * x) ^ 2)) =
+        fun x => Real.exp (-(b / 2) * x ^ 2) from
+      funext fun x => by rw [mul_pow, Real.sq_sqrt (by linarith)]; ring_nf,
+    smul_eq_mul, show Real.sqrt (b / 2) * -θ = -(θ * Real.sqrt (b / 2)) by ring,
+    mul_comm (Real.sqrt (b / 2)) θ] at hcomp
   rw [hfull, hcomp, ← mul_sub]
 
 private lemma norm_polar_tail_arc_le {f : ℂ → ℂ} {r a b C : ℝ} {n : ℕ}
@@ -532,9 +477,7 @@ private lemma norm_polar_tail_arc_le {f : ℂ → ℂ} {r a b C : ℝ} {n : ℕ}
         Complex.norm_exp_ofReal_mul_I, mul_one]
       exact hdec t ht
   rw [abs_of_nonneg (sub_nonneg.mpr hab)] at h1
-  calc _ ≤ C * (b - a) := h1
-    _ ≤ C * Real.pi := mul_le_mul_of_nonneg_left hba hC
-    _ = Real.pi * C := mul_comm C Real.pi
+  exact h1.trans ((mul_le_mul_of_nonneg_left hba hC).trans_eq (mul_comm C Real.pi))
 
 private lemma hayman_model_eq {f : ℂ → ℂ} {r b : ℝ} (hr : 0 < r) (hb : 0 < b) (n : ℕ) :
     f (r : ℂ) / ((r : ℂ) ^ n * (Real.sqrt (2 * Real.pi * b) : ℂ)) =
@@ -542,11 +485,8 @@ private lemma hayman_model_eq {f : ℂ → ℂ} {r b : ℝ} (hr : 0 < r) (hb : 0
         (f (r : ℂ) * Complex.ofReal (∫ t : ℝ, Real.exp (-(b / 2) * t ^ 2))) := by
   have hreal : (r ^ n * Real.sqrt (2 * Real.pi * b))⁻¹ =
       (2 * Real.pi)⁻¹ * r⁻¹ ^ n * (∫ t : ℝ, Real.exp (-(b / 2) * t ^ 2)) := by
-    rw [integral_gaussian (b / 2), show Real.pi / (b / 2) = 2 * Real.pi / b by ring,
-      Real.sqrt_div (by positivity), Real.sqrt_mul (by positivity), inv_pow]
-    field_simp [show (2 * Real.pi : ℝ) ≠ 0 by positivity, show Real.sqrt b ≠ 0 by positivity,
-      show Real.sqrt (2 * Real.pi) ≠ 0 by positivity, pow_ne_zero n hr.ne']
-    rw [Real.sq_sqrt (by positivity)]
+    rw [integral_gaussian (b / 2)]
+    real_log
   have hcast := congrArg (fun x : ℝ => f (r : ℂ) * (x : ℂ)) hreal
   simp only [Complex.ofReal_inv, Complex.ofReal_mul, Complex.ofReal_pow,
     Complex.ofReal_ofNat] at hcast
@@ -621,8 +561,8 @@ private lemma hayman_step_bound {f : ℂ → ℂ} {p : FormalMultilinearSeries �
   let g : ℝ → ℂ := fun t =>
     f ((r : ℂ) * Complex.exp ((t : ℂ) * I)) * Complex.exp (-(n : ℂ) * (t : ℂ) * I)
   have hg_cont : Continuous g := (hdiff_cl.continuousOn.comp_continuous (by fun_prop) fun t => by
-    rw [closure_ball (0 : ℂ) hr.ne', mem_closedBall_zero_iff, norm_mul, Complex.norm_real,
-      Real.norm_of_nonneg hr.le, Complex.norm_exp_ofReal_mul_I, mul_one]).mul (by fun_prop)
+    rw [closure_ball (0 : ℂ) hr.ne', mem_closedBall_zero_iff, norm_mul,
+      Complex.norm_of_nonneg hr.le, Complex.norm_exp_ofReal_mul_I, mul_one]).mul (by fun_prop)
   set I_L := ∫ t in (-Real.pi)..(-θ), g t
   set I_R := ∫ t in θ..Real.pi, g t
   set I_C := ∫ t in (-θ)..θ, (g t - f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ))
@@ -648,23 +588,20 @@ private lemma hayman_step_bound {f : ℂ → ℂ} {p : FormalMultilinearSeries �
       (abs_le.mpr ⟨by linarith [ht.1], ht.2⟩)) (by positivity)
   have htail_eq : 2 * Real.pi * (c / 3 * Real.sqrt (2 * Real.pi) / (2 * Real.pi) *
       ((f (r : ℂ)).re / Real.sqrt b)) = (c / 3) * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b) := by
-    rw [Real.sqrt_div (by positivity)]
-    field_simp [show (2 * Real.pi : ℝ) ≠ 0 by positivity]
+    real_log
   have hcen := hayman_central_err_le hθ hb hfr_pos (by positivity) n ha rfl hloc
     (hg_cont.sub (by fun_prop))
   have hgtail : ‖f (r : ℂ) * Complex.ofReal I_G‖ ≤
       (c / 3) * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b) := by
-    have hsq : (Real.sqrt (b / 2))⁻¹ * Real.sqrt Real.pi = Real.sqrt (2 * Real.pi / b) := by
-      rw [← Real.sqrt_inv, ← Real.sqrt_mul (by positivity), inv_div, div_mul_eq_mul_div]
     rw [norm_mul, hf_norm, Complex.norm_real, Real.norm_eq_abs,
       show I_G = _ from gaussian_tail_diff_eq hb, abs_mul, abs_of_pos (by positivity)]
     exact (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hgauss (by positivity))
-      hfr_pos.le).trans_eq (by linear_combination (c / 3 * (f (r : ℂ)).re) * hsq)
+      hfr_pos.le).trans_eq (by real_log)
   rw [hdecomp, hayman_model_eq hr hb n]
-  simp only [norm_mul, norm_inv, norm_pow, Complex.norm_ofNat, Complex.norm_real,
-    Real.norm_of_nonneg Real.pi_nonneg, Real.norm_of_nonneg hr.le, hf_norm,
+  simp only [norm_mul, norm_inv, norm_pow, Complex.norm_ofNat,
+    Complex.norm_of_nonneg Real.pi_nonneg, Complex.norm_of_nonneg hr.le, hf_norm,
     integral_gaussian (b / 2), show Real.pi / (b / 2) = 2 * Real.pi / b by ring,
-    Real.norm_of_nonneg (Real.sqrt_nonneg _)]
+    Complex.norm_of_nonneg (Real.sqrt_nonneg _)]
   refine (mul_le_mul_of_nonneg_left (c := c * (f (r : ℂ)).re * Real.sqrt (2 * Real.pi / b)) ?_
     (by positivity)).trans_eq (by ring)
   linarith [norm_sub_le (I_L + I_R + I_C) (f (r : ℂ) * Complex.ofReal I_G),
