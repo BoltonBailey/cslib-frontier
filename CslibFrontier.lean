@@ -7445,6 +7445,7 @@ public import CslibFrontier.Logics.Propositional.CSP.RandomizedAssignment
 public import CslibFrontier.Foundations.FieldTheory.NullstellensatzAndArtinSchreier.NullstellensatzAndAxGrothendieck
 public import CslibFrontier.Foundations.TermRewriting.Position
 public import CslibFrontier.Foundations.Quantum.KitaevSpectral
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Certificates
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.NisanSpace
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase2Trie
 public import CslibFrontier.Algorithms.WordRAM.MergeSort

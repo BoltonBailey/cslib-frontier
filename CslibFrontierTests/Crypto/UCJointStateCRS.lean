@@ -7,10 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
@@ -1067,7 +1068,8 @@ example :
         some (cs.stepBackdoor .deliverOpen).2) := by
   simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
 
--- Word-port and codec checks for `UCJointStateCRS.Ports`.
+-- Word-port, codec, and concrete strict-PPT certificate/profile witnesses for `Ports` &
+-- `Certificates`.
 example :
     let sl : JucCRSSimSlot :=
       { simCommit := some { msg := { c₁ := [true, false], c₂ := [true] }, rand := 2049 }
@@ -1092,5 +1094,200 @@ example :
     (jucCRSRealNetPort 2).queryDecoder.decode ((jucCRSRealNetPort 2).query rq) = rq ∧
       (jucCRSRealNetPort 2).replyDecoder.decode ((jucCRSRealNetPort 2).reply rr) = rr :=
   ⟨rfl, rfl⟩
+
+section PPTWitnesses
+
+open Turing.MultiTapeTM Cslib.Probability
+
+private def boolPort : WordPort Bool Bool :=
+  ⟨encBool, Decoder.bool, encBool, Decoder.bool⟩
+
+/-- Concrete input-reading environment at `m = 2`: reads the head bit `b` of `aux` to pick
+session `0` or `1`, queries the commitment channel on `jucCRSRealNetPort 2`, queries receiver
+`1` on `fcomMultiPartyPort 2`, and checks whether receiver `1` opened to `b`. -/
+private def jucConcreteEnv :
+    Environment 2 (SubSessionInput (Fin 2) CommitmentInput) CommitmentOutput
+      (JucCRSRoutedQ 2) JucCRSRoutedR := fun _ z => do
+  let bit := z.headD false
+  let ssid : Fin 2 := if bit then 1 else 0
+  let _ ← queryAdv (.inr (.inl ⟨ssid, .readCommit⟩))
+  let r ← queryParty (1 : Fin 2) ⟨ssid, .query⟩
+  pure (decide (r = (some (.opened bit) : Option CommitmentOutput)))
+
+private theorem jucConcreteEnv_branch_isPPT (b : Bool) :
+    let iface := WordInterface.exec (fcomMultiPartyPort 2) (jucCRSRealNetPort 2)
+    let ssid : Fin 2 := if b then 1 else 0
+    let q₁ : (Fin 2 × SubSessionInput (Fin 2) CommitmentInput) ⊕ JucCRSRoutedQ 2 :=
+      .inr (.inr (.inl ⟨ssid, .readCommit⟩))
+    let q₂ : (Fin 2 × SubSessionInput (Fin 2) CommitmentInput) ⊕ JucCRSRoutedQ 2 :=
+      .inl (1, ⟨ssid, .query⟩)
+    IsOraclePPTOn (Operation := iface.Channel) encEnvParam encBool (fun e =>
+      ProbOracleComp.lowerWith iface e.replyBound (do
+        let _ ← ProbOracleComp.query q₁
+        let r ← ProbOracleComp.query q₂
+        pure (decide (r = (some (.opened b) : Option CommitmentOutput))))) := by
+  intro iface ssid q₁ q₂
+  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
+  have hq₁ := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+    (query := fun _ : EnvParam => q₁) (limit := EnvParam.replyBound)
+    (.const _) (.const _) hlim
+  have hq₂ := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+    (query := fun _ : EnvParam => q₂) (limit := EnvParam.replyBound)
+    (.const _) (.const _) hlim
+  have hacc : ComputableInPolyTime
+      (fun r : Option CommitmentOutput => decide (r = some (.opened b)))
+      (fcomMultiPartyPort 2).reply encBool :=
+    ComputableInPolyTime.id'.decide_eq' (.const (some (.opened b) : Option CommitmentOutput))
+  have hstep₂ : IsOraclePPTOn (Operation := iface.Channel)
+      (encProd encEnvParam (iface.reply q₁)) encBool
+      (fun p => (fun r => decide (r = some (.opened b))) <$>
+        ProbOracleComp.lowerWith iface p.1.replyBound (ProbOracleComp.query q₂)) :=
+    ((IsOraclePPTOn.iff_encoded.mpr hq₂).map hacc).preprocess (ComputableInPolyTime.fst _ _)
+  refine ((IsOraclePPTOn.iff_encoded.mpr hq₁).bind_with
+    (second := fun e _ => (fun r => decide (r = some (.opened b))) <$>
+      ProbOracleComp.lowerWith iface e.replyBound (ProbOracleComp.query q₂))
+    hstep₂).congr fun e _ _ _ => ?_
+  simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure, map_eq_bind_pure_comp]
+  rfl
+
+private theorem jucConcreteEnv_isPPT :
+    jucConcreteEnv.IsPPT (fcomMultiPartyPort 2) (jucCRSRealNetPort 2) := by
+  have hbit : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+      encEnvParam encBool := by fun_prop
+  refine (IsOraclePPTOn.cond hbit (jucConcreteEnv_branch_isPPT true)
+    (jucConcreteEnv_branch_isPPT false)).congr fun e _ _ _ => ?_
+  cases h : e.aux.headD false <;>
+    simp only [jucConcreteEnv, h, ↓reduceIte, Bool.false_eq_true] <;> rfl
+
+/-- Concrete non-dummy, stateless, input-reading adversary over `boolPort`: reads its Boolean
+control input `b`, queries the `jucCRSProtocol` commitment channel for session `if b then 1 else 0`,
+and compares whether that slot holds `.commitMsg none` with `b`. -/
+private def jucConcreteAdv :
+    ExecAdversary 2 (SubSessionInput (Fin 2) CommitmentInput) CommitmentOutput
+      (JucCRSFullNetQ 2) CRSCommitFullNetR Bool Bool := fun _ _ =>
+  { State := PUnit
+    init := pure PUnit.unit
+    handle := fun b => StateT.lift do
+      let ssid : Fin 2 := if b then 1 else 0
+      let r ← ProbOracleComp.query (Sum.inr (Sum.inl ⟨ssid, .readCommit⟩))
+      pure (decide (r = .inr (.inl (.commitMsg none))) == b) }
+
+private theorem jucConcreteAdv_isPPT :
+    jucConcreteAdv.IsPPT (jucCRSRealNetPort 2) boolPort := by
+  let net := jucCRSRealNetPort 2
+  let iNet := WordInterface.net net
+  let Call := PPTParam 2 × (Unit × List Bool) × List Bool
+  let encCall := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
+  have hb : ComputableInPolyTime (fun x : Call => boolPort.queryDecoder.decode x.2.1.2)
+      encCall encBool :=
+    boolPort.queryDecoder.computableInPolyTime.comp (by unfold encCall encHandlerCall; fun_prop)
+  have hreq : ComputableInPolyTime
+      (fun x : Call => iNet.request (.inr (.inl
+        ⟨if boolPort.queryDecoder.decode x.2.1.2 then 1 else 0, .readCommit⟩)))
+      encCall encBits :=
+    (hb.ite (.const (iNet.request (.inr (.inl ⟨1, .readCommit⟩))))
+      (.const (iNet.request (.inr (.inl ⟨0, .readCommit⟩))))).of_enc_eq fun x => by
+      cases boolPort.queryDecoder.decode x.2.1.2 <;> rfl
+  have hlim : ComputableInPolyTime (fun x : Call => x.1.replyBound) encCall encUnary := by
+    unfold encCall encHandlerCall; fun_prop
+  have hcall := IsOraclePPTOn.iff_encoded.mpr
+    (iNet.isOraclePPTOn_lowerWith_query
+      (query := fun x : Call => .inr (.inl
+        ⟨if boolPort.queryDecoder.decode x.2.1.2 then 1 else 0, .readCommit⟩))
+      (.const ()) hreq hlim)
+  let f : Call → JucCRSRoutedR → List Bool × List Bool := fun x r =>
+    (boolPort.reply (decide (r = .inr (.inl (.commitMsg none))) ==
+      boolPort.queryDecoder.decode x.2.1.2), [])
+  have hf : ComputableInPolyTime (fun p : Call × JucCRSRoutedR => f p.1 p.2)
+      (encProd encCall net.reply) (encProd encBits encBits) := by
+    have hdec := (ComputableInPolyTime.snd encCall net.reply).decide_eq'
+      (.const (.inr (.inl (.commitMsg none)) : JucCRSRoutedR))
+    have hres := hdec.beq (hb.comp (ComputableInPolyTime.fst encCall net.reply))
+    exact ((ComputableInPolyTime.of_eq (f := boolPort.reply) (encOut := encBits)
+      fun _ => rfl).comp hres).prod (.const ([] : List Bool))
+  refine ⟨{
+    codec := fun _ _ => punitWordCodec
+    init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits) []).isPPTOn
+    normalize := ComputableInPolyTime.const
+      (encIn := encProd (encPPTParam 2) encBits) (encOut := encBits) []
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    handle := (hcall.map_with (f := f) hf).congr fun x _ _ _ => by
+      simp only [f, wordHandle, jucConcreteAdv, punitWordCodec, StateT.run, StateT.lift,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
+        map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
+      rfl
+    preserve := fun _ _ _ _ hr => by
+      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      exact Nat.le_refl 0 }⟩
+
+/-- Concrete input-reading environment over `(fcomMultiPartyPort 2, boolPort)`: reads the head
+bit `b` of `aux` and forwards `b` to `boolPort`. -/
+private def jucConcreteBoolEnv :
+    Environment 2 (SubSessionInput (Fin 2) CommitmentInput) CommitmentOutput Bool Bool :=
+  fun _ z => queryAdv (z.headD false)
+
+private theorem jucConcreteBoolEnv_isPPT :
+    jucConcreteBoolEnv.IsPPT (fcomMultiPartyPort 2) boolPort := by
+  let iface := WordInterface.exec (fcomMultiPartyPort 2) boolPort
+  have hbit : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+      encEnvParam encBool := by fun_prop
+  have hreq : ComputableInPolyTime
+      (fun e : EnvParam => iface.request (.inr (e.aux.headD false)))
+      encEnvParam encBits :=
+    (hbit.ite (.const (iface.request (.inr true))) (.const (iface.request (.inr false)))).of_enc_eq
+      fun e => by cases e.aux.headD false <;> rfl
+  have hq := iface.isOraclePPTOn_lowerWith_query (input := encEnvParam)
+    (query := fun e : EnvParam => .inr (e.aux.headD false)) (limit := EnvParam.replyBound)
+    (.const (Sum.inr () : iface.Channel)) hreq (by fun_prop)
+  exact (IsOraclePPTOn.iff_encoded.mpr hq).congr fun _ _ _ _ => rfl
+
+/-- Concrete non-vacuity checks over `schnorrGroups` / `constD23` at `m = 2`:
+- `jucCRSSim` is strict PPT and eligible under `jucCRSTarget`;
+- `dummyAdversary` and the input-reading `jucConcreteAdv` are eligible under `jucCRSSource`, and
+  `compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv` is strict PPT and eligible under
+  `jucCRSTarget`;
+- `jucConcreteEnv` is admitted by `jucCRSSource` (against `dummyAdversary`) and `jucCRSTarget`
+  (against `jucCRSSim`), and `jucConcreteBoolEnv` is admitted by `jucCRSSource` (against
+  `jucConcreteAdv`) and `jucCRSTarget` (against `compSim`), for every corruption set `C`. -/
+example (C : Finset (Fin 2)) :
+    (jucCRSSim schnorrGroups constD23 2).IsPPT (fcomMultiIdealNetPort 2) (jucCRSRealNetPort 2) ∧
+      (jucCRSSource 2 (jucCRSRealNetPort 2)).Eligible (jucCRSRealNetPort 2)
+        (dummyAdversary 2 (JucCRSRoutedQ 2) JucCRSRoutedR) ∧
+      (jucCRSTarget 2 (JucCRSRoutedQ 2) JucCRSRoutedR).Eligible (jucCRSRealNetPort 2)
+        (jucCRSSim schnorrGroups constD23 2) ∧
+      (jucCRSSource 2 (jucCRSRealNetPort 2)).Tests (fcomMultiPartyPort 2) (jucCRSRealNetPort 2)
+        (dummyAdversary 2 (JucCRSRoutedQ 2) JucCRSRoutedR) C jucConcreteEnv ∧
+      (jucCRSTarget 2 (JucCRSRoutedQ 2) JucCRSRoutedR).Tests (fcomMultiPartyPort 2)
+        (jucCRSRealNetPort 2) (jucCRSSim schnorrGroups constD23 2) C jucConcreteEnv ∧
+      (jucCRSSource 2 boolPort).Eligible boolPort jucConcreteAdv ∧
+      (compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv).IsPPT
+        (fcomMultiIdealNetPort 2) boolPort ∧
+      (jucCRSTarget 2 Bool Bool).Eligible boolPort
+        (compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv) ∧
+      (jucCRSSource 2 boolPort).Tests (fcomMultiPartyPort 2) boolPort jucConcreteAdv C
+        jucConcreteBoolEnv ∧
+      (jucCRSTarget 2 Bool Bool).Tests (fcomMultiPartyPort 2) boolPort
+        (compSim (jucCRSSim schnorrGroups constD23 2) jucConcreteAdv) C jucConcreteBoolEnv := by
+  have hrb : Machine.IsReplyBounded jucConcreteAdv (WordInterface.net (jucCRSRealNetPort 2))
+      (WordInterface.net boolPort) :=
+    ⟨fun _ => 1, PolyBounded.const 1, fun _ _ _ x _ => by
+      cases x.1 <;> simp only [WordInterface.net, boolPort, encBool_apply,
+        List.length_singleton, le_refl]⟩
+  exact ⟨jucCRSSim_isPPT schnorrGroups 2 (.const d23),
+    jucCRSSource_eligible_dummy 2,
+    ⟨jucCRSSim_isPPT schnorrGroups 2 (.const d23), trivial⟩,
+    jucCRSSource_tests_dummy 2 C jucConcreteEnv_isPPT,
+    ⟨jucConcreteEnv_isPPT, trivial⟩,
+    ⟨jucConcreteAdv_isPPT, trivial⟩,
+    compSim_jucCRSSim_isPPT schnorrGroups 2 (.const d23) boolPort jucConcreteAdv_isPPT,
+    ⟨compSim_jucCRSSim_isPPT schnorrGroups 2 (.const d23) boolPort jucConcreteAdv_isPPT,
+      trivial⟩,
+    ⟨jucConcreteBoolEnv_isPPT, trivial,
+      Computational.ReplyCap.of_global jucConcreteBoolEnv C
+        (hrb.liftRight (iL := WordInterface.net (fcomMultiPartyPort 2)))⟩,
+    ⟨jucConcreteBoolEnv_isPPT, trivial⟩⟩
+
+end PPTWitnesses
 
 end CslibFrontierTests.Crypto.UCJointStateCRS
