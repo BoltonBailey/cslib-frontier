@@ -90,6 +90,14 @@ theorem padState_zero {V : Type} [Wires V] (pos : WirePos V) (m : ℕ)
 
 /-! ## Closed runs -/
 
+/-- A finite register fits in some device, even for sparse placements.
+This bound need not be polynomial in the number of wires. -/
+theorem WirePos.exists_lt {V : Type} [Wires V] (pos : WirePos V) :
+    ∃ b : ℕ, ∀ v, pos v < b := by
+  let _ : Finite V := Finite.of_injective Wires.equiv Wires.equiv.injective
+  obtain ⟨n, hn⟩ := (Set.finite_range pos).bddAbove
+  exact ⟨n + 1, fun v => Nat.lt_succ_of_le (hn (Set.mem_range_self v))⟩
+
 /-- On every sufficiently large zero-initialized device, a closed program and its
 word lowering have the same output distribution. The threshold depends only on
 the placement of the typed register. -/
@@ -102,12 +110,9 @@ theorem runClosed_large {V α : Type} [Wires V] (pos : WirePos V)
         (basis fun _ => false)).map Prod.fst =
       (ProbOracleComp.runWith (closedHandler V) prog
         (basis (fun _ => false) : DeviceState (Wires.card V) Unit Unit)).map Prod.fst := by
-  let bound := Finset.univ.sup (fun i : Fin (Wires.card V) => pos (Wires.equiv.symm i) + 1)
+  obtain ⟨bound, hb⟩ := WirePos.exists_lt pos
   refine ⟨bound, fun m hm => ?_⟩
-  have hpos (v : V) : pos v < m := by
-    have h := Finset.le_sup (f := fun i : Fin (Wires.card V) =>
-      pos (Wires.equiv.symm i) + 1) (Finset.mem_univ (Wires.equiv v))
-    exact Nat.lt_of_succ_le (by simpa only [Equiv.symm_apply_apply] using h.trans hm)
+  have hpos (v : V) : pos v < m := (hb v).trans_le hm
   have h := runWith_qLowerWith_closed pos m hpos 0 prog helem
     (basis (fun _ => false) : DeviceState (Wires.card V) Unit Unit)
   rw [padState_zero] at h
