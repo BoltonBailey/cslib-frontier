@@ -49,14 +49,14 @@ theorem bind {α : Type u} {β : Type v} {μ ν : PMF α} {f g : α → PMF β} 
 `CoupledWithin` with the same disagreement bound. -/
 theorem bind_left {α : Type u} {β : Type v} {μ ν : PMF α} {ε : ℝ≥0∞}
     (h : CoupledWithin μ ν ε) (f : α → PMF β) :
-    CoupledWithin (μ.bind f) (ν.bind f) ε := by
-  simpa only [add_zero] using h.bind fun a _ => refl (f a)
+    CoupledWithin (μ.bind f) (ν.bind f) ε :=
+  (h.closeTo.bind_left f).coupledWithin
 
 /-- Pointwise `δ`-coupled continuations on `μ.support` lift across `PMF.bind` with disagreement
 bound `δ`. -/
 theorem bind_right {α : Type u} {β : Type v} (μ : PMF α) {f g : α → PMF β} {δ : ℝ≥0∞}
     (h : ∀ a ∈ μ.support, CoupledWithin (f a) (g a) δ) :
-    CoupledWithin (μ.bind f) (μ.bind g) δ := by
-  simpa only [zero_add] using (refl μ).bind h
+    CoupledWithin (μ.bind f) (μ.bind g) δ :=
+  (CloseTo.bind_right μ fun a ha => (h a ha).closeTo).coupledWithin
 
 end Cslib.Probability.PMF.CoupledWithin

@@ -27,6 +27,8 @@ form, and `Fintype.mul_dens_filter_le_expect` the uniform finite form.
   score with values in `[0, 1]`.
 * `Cslib.Probability.PMF.toOuterMeasure_toReal_le_tsum_div_of_summable`: `Pr[t ≤ f] ≤ E[f] / t`
   for any nonnegative summable real score `f`.
+* `Cslib.Probability.PMF.sum_toReal_mul_le_toOuterMeasure_mul`: finite expectation bound
+  `E[f] ≤ Pr[S] · B` for a real score nonpositive outside `S` and bounded above by `B` on `S`.
 * `Cslib.Probability.PMF.markov_truncation_toReal`,
   `Cslib.Probability.PMF.markov_truncation_nat_toReal`,
   `Cslib.Probability.PMF.markov_truncation_half_loss`: expected-runtime to worst-case Markov
@@ -100,6 +102,22 @@ theorem toOuterMeasure_toReal_le_tsum_div (p : PMF ι) {f : ι → ℝ} (hf₀ :
     ((summable_toReal p).of_nonneg_of_le
       (fun i => mul_nonneg ENNReal.toReal_nonneg (hf₀ i))
       (fun i => mul_le_of_le_one_right ENNReal.toReal_nonneg (hf₁ i))) ht
+
+/-- If a real score is nonpositive outside `S` on `p.support` and bounded above by `B` on
+`p.support ∩ S`, then its finite expectation under `p` is at most
+`(p.toOuterMeasure S).toReal * B`. -/
+theorem sum_toReal_mul_le_toOuterMeasure_mul [Fintype ι] (p : PMF ι) (f : ι → ℝ) (S : Set ι)
+    {B : ℝ} (hoff : ∀ a ∈ p.support, a ∉ S → f a ≤ 0) (hon : ∀ a ∈ p.support, a ∈ S → f a ≤ B) :
+    ∑ a, (p a).toReal * f a ≤ (p.toOuterMeasure S).toReal * B := by
+  classical
+  refine (sum_toReal_mul_mono_support p (g := fun a => if a ∈ S then B else 0)
+    fun a ha => ?_).trans_eq ?_
+  · by_cases hS : a ∈ S
+    · simpa only [hS, ↓reduceIte] using hon a ha hS
+    · simpa only [hS, ↓reduceIte] using hoff a ha hS
+  · rw [toOuterMeasure_apply_toReal, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    split_ifs <;> simp
 
 /-- **One-step integer Markov bound**: if an integer potential `f : ι → ℕ` vanishes on supported
 states only where the next step `step` never lands in `bad`, then the probability of `bad` after

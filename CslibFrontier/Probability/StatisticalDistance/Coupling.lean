@@ -11,11 +11,8 @@ public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -67,28 +64,21 @@ universe u v w
 
 variable {α : Type u} {β : Type v} {γ : Type w}
 
+private theorem closeTo_bind_of_good (p : PMF α) {f : α → PMF β} {q : PMF β}
+    (good : Set α) {ε : ℝ≥0∞} (hgood : ∀ a ∈ p.support, a ∈ good → CloseTo (f a) q ε) :
+    CloseTo (p.bind f) q (p.toOuterMeasure goodᶜ + ε) := fun event => by
+  simpa only [add_left_comm] using PMF.toOuterMeasure_bind_failure_le p f good event
+    (q.toOuterMeasure event + ε) fun a ha hmem => hgood a ha hmem event
+
 /-- Bounding `dist (p.bind f) q` by splitting `p` across a good event `good : Set α` on which
 `dist (f a) q ≤ b` (`0 ≤ b`) and bounding `dist (f a) q ≤ 1` outside `good`. -/
 theorem dist_bind_of_good [Finite α] [Fintype β]
     (p : PMF α) (f : α → PMF β) (q : PMF β) (good : Set α) {b : ℝ} (hb : 0 ≤ b)
     (hgood : ∀ a ∈ good, dist (f a) q ≤ b) :
     dist (p.bind f) q ≤ (p.toOuterMeasure goodᶜ).toReal + b := by
-  classical
-  have := Fintype.ofFinite α
-  calc dist (p.bind f) q
-      ≤ ∑ a : α, (p a).toReal * dist (f a) q := dist_bind_left_le _ _ _
-    _ ≤ ∑ a : α, ((if a ∈ goodᶜ then (p a).toReal else 0) + (p a).toReal * b) := by
-        refine Finset.sum_le_sum fun a _ => ?_
-        by_cases ha : a ∈ good
-        · simp only [Set.mem_compl_iff, ha, not_true_eq_false, ↓reduceIte, zero_add]
-          exact mul_le_mul_of_nonneg_left (hgood a ha) ENNReal.toReal_nonneg
-        · simp only [Set.mem_compl_iff, ha, not_false_eq_true, ↓reduceIte]
-          nlinarith [dist_le_one (f a) q, (ENNReal.toReal_nonneg : 0 ≤ (p a).toReal)]
-    _ = (p.toOuterMeasure goodᶜ).toReal + b := by
-        rw [Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul,
-          toOuterMeasure_apply_toReal]
-        congr 1
-        exact Finset.sum_congr rfl fun a _ => by by_cases ha : a ∈ goodᶜ <;> simp [ha]
+  cases nonempty_fintype α
+  ennreal_to_real using closeTo_iff_ofReal_dist_le.mp <|
+    closeTo_bind_of_good p good fun a _ ha => closeTo_of_dist_le_ofReal (hgood a ha)
 
 /-- Two discrete distributions `μ, ν : PMF α` are *coupled within* `ε : ℝ≥0∞` if there exists a
 joint distribution `ω : PMF (α × α)` with marginals `μ` and `ν` whose disagreement probability
@@ -106,50 +96,36 @@ theorem exists_coupling_toOuterMeasure_eq_tsum_tsub (μ ν : PMF α) :
     ∃ ω : PMF (α × α), ω.map Prod.fst = μ ∧ ω.map Prod.snd = ν ∧
       ω.toOuterMeasure {p | p.1 ≠ p.2} = ∑' a, (μ a - ν a) := by
   classical
-  let e : α → ℝ≥0∞ := fun a => μ a - ν a
-  let f : α → ℝ≥0∞ := fun a => ν a - μ a
-  let m : α → ℝ≥0∞ := fun a => min (μ a) (ν a)
-  let δ : ℝ≥0∞ := ∑' a, e a
-  have hμsplit (a : α) : μ a = e a + m a := tsub_add_min.symm
-  have hνsplit (a : α) : ν a = f a + m a := by
-    simp only [f, m, min_comm (μ a)]
-    exact tsub_add_min.symm
-  have hδf : ∑' a, f a = δ := tsum_tsub_comm ν μ
-  have hδ_ne_top : δ ≠ ⊤ :=
-    ne_top_of_le_ne_top μ.tsum_coe_ne_top (tsum_le_tsum fun _ => tsub_le_self)
+  let δ : ℝ≥0∞ := ∑' a, (μ a - ν a)
+  have hδf : ∑' a, (ν a - μ a) = δ := tsum_tsub_comm ν μ
   have hcancel (x : ℝ≥0∞) (hx : δ = 0 → x = 0) : x * δ * δ⁻¹ = x := by
     by_cases hδ : δ = 0
     · simp [hx hδ]
-    · rw [mul_assoc, ENNReal.mul_inv_cancel hδ hδ_ne_top, mul_one]
-  have he_zero (h : δ = 0) (a : α) : e a = 0 := (tsum_eq_zero_iff.mp h) a
-  have hf_zero (h : δ = 0) (a : α) : f a = 0 := (tsum_eq_zero_iff.mp (hδf.trans h)) a
-  have hef (a : α) : e a * f a = 0 := by
-    rcases le_total (μ a) (ν a) with h | h <;> simp [e, f, tsub_eq_zero_of_le h]
+    · rw [mul_assoc, ENNReal.mul_inv_cancel hδ (tsum_tsub_ne_top μ ν), mul_one]
   let w : α × α → ℝ≥0∞ := fun p =>
-    (if p.1 = p.2 then m p.1 else 0) + e p.1 * f p.2 * δ⁻¹
+    (if p.1 = p.2 then min (μ p.1) (ν p.1) else 0) + (μ p.1 - ν p.1) * (ν p.2 - μ p.2) * δ⁻¹
   have hrow (a : α) : ∑' b, w (a, b) = μ a := by
-    simp only [w, tsum_add, tsum_ite_eq', ENNReal.tsum_mul_right,
-      ENNReal.tsum_mul_left, hδf]
-    rw [hcancel _ fun h => he_zero h a, add_comm, ← hμsplit]
+    simp only [w, tsum_add, tsum_ite_eq', ENNReal.tsum_mul_right, ENNReal.tsum_mul_left, hδf]
+    rw [hcancel _ fun h => (tsum_eq_zero_iff.mp h) a, add_comm, tsub_add_min]
   have hcol (b : α) : ∑' a, w (a, b) = ν b := by
     simp only [w, tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right]
-    change m b + (δ * f b) * δ⁻¹ = ν b
-    rw [mul_comm δ, hcancel _ fun h => hf_zero h b, add_comm, ← hνsplit]
-  have htotal : ∑' p, w p = 1 := by rw [tsum_prod', tsum_congr hrow, μ.tsum_coe]
-  let ω : PMF (α × α) := ⟨w, CompleteLattice.summable.hasSum_iff.mpr htotal⟩
-  refine ⟨ω, ?_, ?_, ?_⟩
-  · ext a
-    rw [PMF.map_apply, tsum_prod', tsum_comm]
+    change min (μ b) (ν b) + (δ * (ν b - μ b)) * δ⁻¹ = ν b
+    rw [mul_comm δ, hcancel _ fun h => (tsum_eq_zero_iff.mp (hδf.trans h)) b, add_comm, min_comm,
+      tsub_add_min]
+  let ω : PMF (α × α) :=
+    ⟨w, CompleteLattice.summable.hasSum_iff.mpr (by rw [tsum_prod', tsum_congr hrow, μ.tsum_coe])⟩
+  refine ⟨ω, PMF.ext fun a => ?_, PMF.ext fun b => ?_, ?_⟩
+  · rw [PMF.map_apply, tsum_prod', tsum_comm]
     simp only [ω, tsum_ite_eq']
     exact hrow a
-  · ext b
-    rw [PMF.map_apply, tsum_prod']
+  · rw [PMF.map_apply, tsum_prod']
     simp only [ω, tsum_ite_eq']
     exact hcol b
   · have hind (p : α × α) :
-        Set.indicator {p : α × α | p.1 ≠ p.2} ω p = e p.1 * f p.2 * δ⁻¹ := by
+        Set.indicator {p : α × α | p.1 ≠ p.2} ω p = (μ p.1 - ν p.1) * (ν p.2 - μ p.2) * δ⁻¹ := by
       by_cases hp : p.1 = p.2
-      · rw [Set.indicator_of_notMem (by simpa using hp), hp, hef, zero_mul]
+      · rw [Set.indicator_of_notMem (by simpa using hp), hp]
+        rcases le_total (μ p.2) (ν p.2) with h | h <;> simp [tsub_eq_zero_of_le h]
       · rw [Set.indicator_of_mem hp]
         change w p = _
         simp only [w, hp, ite_false, zero_add]
@@ -243,11 +219,10 @@ theorem map₂ {μ₁ ν₁ : PMF α} {μ₂ ν₂ : PMF β} {ε₁ ε₂ : ℝ�
 `good : Set α`, then `p.bind f` is coupled with `q` within `p.toOuterMeasure goodᶜ`. -/
 theorem bind_of_eq_on {p : PMF α} {f : α → PMF β} {q : PMF β} (good : Set α)
     (hgood : ∀ a ∈ p.support, a ∈ good → f a = q) :
-    CoupledWithin (p.bind f) q (p.toOuterMeasure goodᶜ) := by
-  apply CloseTo.coupledWithin
-  intro event
-  simpa only [add_comm] using toOuterMeasure_bind_failure_le p f good event
-    (q.toOuterMeasure event) (fun a ha hgood' => by rw [hgood a ha hgood'])
+    CoupledWithin (p.bind f) q (p.toOuterMeasure goodᶜ) :=
+  CloseTo.coupledWithin <| by
+    simpa only [add_zero] using closeTo_bind_of_good p (f := f) (q := q) good (ε := 0)
+      fun a ha h => by simp [hgood a ha h]
 
 /-- On a finite type, `CoupledWithin μ ν ε` (with `ε ≠ ⊤`) bounds the statistical distance
 `dist μ ν ≤ ε.toReal`. -/
@@ -270,10 +245,10 @@ namespace Cslib.Probability.PMF
 /-- **Coupling inequality.** Two functions of the same sample are at statistical distance at most
 the probability that they differ. -/
 theorem dist_map_map_le {α : Type*} {β : Type*} [Fintype β] (p : PMF α) (f g : α → β) :
-    dist (p.map f) (p.map g) ≤ (p.toOuterMeasure {a | f a ≠ g a}).toReal := by
-  have h : CoupledWithin (p.map f) (p.map g) (p.toOuterMeasure {a | f a ≠ g a}) := by
-    refine ⟨p.map (fun a => (f a, g a)), ?_, ?_, (PMF.toOuterMeasure_map_apply _ _ _).le⟩ <;>
-      simp only [PMF.map_comp, Function.comp_def]
-  exact h.dist_le (toOuterMeasure_ne_top _ _)
+    dist (p.map f) (p.map g) ≤ (p.toOuterMeasure {a | f a ≠ g a}).toReal :=
+  CoupledWithin.dist_le
+    ⟨p.map fun a => (f a, g a), by simp only [PMF.map_comp, Function.comp_def],
+      by simp only [PMF.map_comp, Function.comp_def], (PMF.toOuterMeasure_map_apply _ _ _).le⟩
+    (toOuterMeasure_ne_top _ _)
 
 end Cslib.Probability.PMF

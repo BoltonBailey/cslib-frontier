@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -34,6 +31,8 @@ distance.
 
 * `Cslib.Probability.closeTo_iff_tsum_tsub_le`: closeness is the positive-part sum
   `∑' a, (μ a - ν a)` being at most `ε`.
+* `Cslib.Probability.PMF.tsum_tsub_ne_top`, `Cslib.Probability.PMF.tsum_tsub_pure`: finiteness and
+  point-mass identity for the positive-part sum `∑' a, (μ a - ν a)`.
 * `Cslib.Probability.PMF.tsum_tsub_comm`: the two positive-part sums of a pair of PMFs agree.
 * `Cslib.Probability.PMF.toOuterMeasure_eq_add_tsum_tsub`: the positive-part sum is the excess
   probability of an event separating where `μ` and `ν` dominate.
@@ -80,13 +79,43 @@ theorem CloseTo.mono {α : Type*} {μ ν : PMF α} {ε δ : ℝ≥0∞} (h : Clo
     (hle : ε ≤ δ) : CloseTo μ ν δ :=
   fun event => (h event).trans (add_le_add le_rfl hle)
 
+/-- The positive-part sum `∑' a, (μ a - ν a)` of two PMFs is at most `1`. -/
+private theorem PMF.tsum_tsub_le_one {α : Type*} (μ ν : PMF α) : ∑' a, (μ a - ν a) ≤ 1 :=
+  (tsum_le_tsum fun _ => tsub_le_self).trans_eq μ.tsum_coe
+
+/-- The positive-part sum `∑' a, (μ a - ν a)` of two PMFs is finite. -/
+theorem PMF.tsum_tsub_ne_top {α : Type*} (μ ν : PMF α) : ∑' a, (μ a - ν a) ≠ ⊤ :=
+  ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.tsum_tsub_le_one μ ν)
+
+/-- The positive-part excess of `μ` over a point mass `PMF.pure b` is the mass `μ` places outside
+`{b}`. -/
+theorem PMF.tsum_tsub_pure {α : Type*} (μ : PMF α) (b : α) :
+    ∑' a, (μ a - PMF.pure b a) = μ.toOuterMeasure {b}ᶜ := by
+  rw [PMF.toOuterMeasure_apply]
+  refine tsum_congr fun a => ?_
+  by_cases ha : a = b
+  · subst ha
+    simp [tsub_eq_zero_of_le (μ.coe_le_one _)]
+  · simp [ha, PMF.pure_apply_of_ne _ _ ha]
+
+/-- For any `[0, 1]`-valued weight `w : α → ℝ≥0∞`, the weighted expectation under `μ` exceeds
+that under `ν` by at most the positive-part sum `∑' a, (μ a - ν a)`. -/
+private theorem PMF.tsum_mul_le_tsum_mul_add_tsum_tsub {α : Type*} (μ ν : PMF α) {w : α → ℝ≥0∞}
+    (hw : ∀ a, w a ≤ 1) :
+    ∑' a, μ a * w a ≤ (∑' a, ν a * w a) + ∑' a, (μ a - ν a) := by
+  rw [← tsum_add]
+  refine tsum_le_tsum fun a => ?_
+  calc μ a * w a ≤ (ν a + (μ a - ν a)) * w a := by gcongr; exact le_add_tsub
+    _ = ν a * w a + (μ a - ν a) * w a := add_mul ..
+    _ ≤ ν a * w a + (μ a - ν a) := by gcongr; exact mul_le_of_le_one_right zero_le (hw a)
+
 /-- An event containing every point where `μ` is larger and none where it is smaller has
 `μ`-probability equal to its `ν`-probability plus the positive-part sum `∑' a, (μ a - ν a)`. -/
 theorem PMF.toOuterMeasure_eq_add_tsum_tsub {α : Type*} (μ ν : PMF α) {s : Set α}
     (h₁ : ∀ a ∈ s, ν a ≤ μ a) (h₂ : ∀ a ∉ s, μ a ≤ ν a) :
     μ.toOuterMeasure s = ν.toOuterMeasure s + ∑' a, (μ a - ν a) := by
   rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← tsum_add]
-  congr 1 with a
+  refine tsum_congr fun a => ?_
   by_cases ha : a ∈ s
   · simp only [Set.indicator_of_mem ha, add_tsub_cancel_of_le (h₁ a ha)]
   · simp only [Set.indicator_of_notMem ha, tsub_eq_zero_of_le (h₂ a ha), add_zero]
@@ -100,14 +129,9 @@ theorem closeTo_iff_tsum_tsub_le {α : Type*} {μ ν : PMF α} {ε : ℝ≥0∞}
     rw [PMF.toOuterMeasure_eq_add_tsum_tsub μ ν (fun _ ha => le_of_lt ha)
       fun _ ha => not_lt.1 ha] at h
     exact (ENNReal.add_le_add_iff_left (PMF.toOuterMeasure_ne_top ν _)).1 h
-  · rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    calc
-      ∑' a, event.indicator μ a ≤ ∑' a, (event.indicator ν a + (μ a - ν a)) :=
-        tsum_le_tsum fun a => by
-          by_cases ha : a ∈ event
-          · simpa only [Set.indicator_of_mem ha] using le_add_tsub
-          · simp only [Set.indicator_of_notMem ha, zero_add, zero_le]
-      _ ≤ ∑' a, event.indicator ν a + ε := by rw [tsum_add]; gcongr
+  · rw [PMF.toOuterMeasure_eq_tsum_mul_indicator, PMF.toOuterMeasure_eq_tsum_mul_indicator]
+    exact (PMF.tsum_mul_le_tsum_mul_add_tsum_tsub μ ν (w := event.indicator 1) fun _ =>
+      Set.indicator_apply_le fun _ => le_rfl).trans (add_le_add_right h _)
 
 /-- If the mass of `μ` is at most that of `ν` outside `bad`, their statistical distance is
 bounded by the `μ`-probability of `bad`. -/
@@ -150,19 +174,8 @@ randomized continuation `f` preserves `ε`-closeness, without finiteness assumpt
 theorem CloseTo.bind_left {α : Type*} {β : Type*} {μ ν : PMF α} {ε : ℝ≥0∞} (h : CloseTo μ ν ε)
     (f : α → PMF β) : CloseTo (μ.bind f) (ν.bind f) ε := fun event => by
   rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-  calc
-    ∑' a, μ a * (f a).toOuterMeasure event
-      ≤ ∑' a, (ν a * (f a).toOuterMeasure event + (μ a - ν a)) :=
-        tsum_le_tsum fun a => calc
-          _ ≤ (ν a + (μ a - ν a)) * (f a).toOuterMeasure event := by gcongr; exact le_add_tsub
-          _ ≤ _ := by
-            rw [add_mul]
-            gcongr
-            exact mul_le_of_le_one_right zero_le (PMF.toOuterMeasure_le_one (f a) event)
-    _ ≤ ∑' a, ν a * (f a).toOuterMeasure event + ε := by
-        rw [tsum_add]
-        gcongr
-        exact closeTo_iff_tsum_tsub_le.1 h
+  exact (PMF.tsum_mul_le_tsum_mul_add_tsum_tsub μ ν fun a =>
+    PMF.toOuterMeasure_le_one (f a) event).trans (add_le_add_right (closeTo_iff_tsum_tsub_le.1 h) _)
 
 /-- Pointwise statistical closeness of continuations on `μ.support` is preserved across
 `PMF.bind`. -/
@@ -188,29 +201,20 @@ theorem CloseTo.abs_toReal_sub_le {β : Type*} {μ ν : PMF β} {ε : ℝ} (hε 
   have h₁ := h E
   have h₂ := h.symm E
   ennreal_to_real at h₁ h₂
-  rw [abs_le]
-  constructor <;> linarith
+  exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
 
 /-- A law dominating `(1 - ε) * ν` pointwise in `ℝ≥0∞` is within statistical distance `ε` of `ν`. -/
 theorem CloseTo.of_one_sub_mul_le {β : Type*} {μ ν : PMF β} {ε : ℝ≥0∞}
     (h : ∀ b, (1 - ε) * ν b ≤ μ b) :
     CloseTo μ ν ε := by
-  refine CloseTo.symm fun E => ?_
-  have hle : (1 - ε) * ν.toOuterMeasure E ≤ μ.toOuterMeasure E := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun b => ?_
-    by_cases hb : b ∈ E
-    · simp only [Set.indicator_of_mem hb]
-      exact h b
-    · simp only [Set.indicator_of_notMem hb, mul_zero, le_refl]
-  have hν := PMF.toOuterMeasure_le_one ν E
-  rcases le_or_gt 1 ε with hε1 | hε1
-  · exact (hν.trans hε1).trans le_add_self
-  calc ν.toOuterMeasure E
-      = (1 - ε) * ν.toOuterMeasure E + ε * ν.toOuterMeasure E := by
-        rw [← add_mul, tsub_add_cancel_of_le hε1.le, one_mul]
-    _ ≤ μ.toOuterMeasure E + ε :=
-        add_le_add hle (mul_le_of_le_one_right zero_le hν)
+  refine CloseTo.symm <| closeTo_iff_tsum_tsub_le.2 ?_
+  rcases le_total 1 ε with hε | hε
+  · exact (PMF.tsum_tsub_le_one ν μ).trans hε
+  · calc ∑' b, (ν b - μ b)
+        ≤ ∑' b, ε * ν b := tsum_le_tsum fun b => tsub_le_iff_left.2 <|
+          (by rw [← add_mul, tsub_add_cancel_of_le hε, one_mul] :
+            ν b = (1 - ε) * ν b + ε * ν b).trans_le (add_le_add_left (h b) _)
+      _ = ε := by rw [ENNReal.tsum_mul_left, ν.tsum_coe, mul_one]
 
 /-- A law dominating `(1 - ε) ν` pointwise is within statistical distance `ε` of `ν`. -/
 theorem CloseTo.of_le_apply {β : Type*} {μ ν : PMF β} {ε : ℝ} (hε : 0 ≤ ε)
@@ -223,21 +227,7 @@ theorem CloseTo.of_le_apply {β : Type*} {μ ν : PMF β} {ε : ℝ} (hε : 0 �
 most `ε`. -/
 theorem closeTo_pure_iff {β : Type*} {μ : PMF β} {b : β} {ε : ℝ≥0∞} :
     CloseTo μ (PMF.pure b) ε ↔ μ.toOuterMeasure {b}ᶜ ≤ ε := by
-  constructor
-  · intro h
-    have hc := h {b}ᶜ
-    rw [PMF.toOuterMeasure_pure_apply, Set.mem_compl_singleton_iff, ite_eq_right (not_not.mpr rfl),
-      zero_add] at hc
-    exact hc
-  · intro h E
-    by_cases hb : b ∈ E
-    · rw [PMF.toOuterMeasure_pure_apply, ite_eq_left hb]
-      exact (PMF.toOuterMeasure_le_one μ E).trans le_self_add
-    · rw [PMF.toOuterMeasure_pure_apply, ite_eq_right hb, zero_add]
-      refine (μ.toOuterMeasure.mono fun x hx => ?_).trans h
-      rw [Set.mem_compl_singleton_iff]
-      rintro rfl
-      exact hb hx
+  rw [closeTo_iff_tsum_tsub_le, PMF.tsum_tsub_pure]
 
 /-- If `ν` is within statistical distance `δ` of the uniform distribution on a finite nonempty
 type `α`, every atom of `ν` has real probability at most `1 / Fintype.card α + δ`. -/

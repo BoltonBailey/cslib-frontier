@@ -64,27 +64,20 @@ theorem dist_pi_le_sum [DecidableEq ι] (p q : ∀ i, PMF (α i)) :
     dist (pi p) (pi q) ≤ ∑ i, dist (p i) (q i) := by
   classical
   have bound (s : Finset ι) :
-      dist (pi (fun i => if i ∈ s then p i else q i)) (pi q) ≤
-        ∑ i ∈ s, dist (p i) (q i) := by
+      dist (pi fun j => if j ∈ s then p j else q j) (pi q) ≤ ∑ j ∈ s, dist (p j) (q j) := by
     induction s using Finset.induction_on with
     | empty => simp
     | @insert i s hi ih =>
-      let mixed := fun j => if j ∈ s then p j else q j
-      have insert_eq : (fun j => if j ∈ insert i s then p j else q j) =
-          Function.update mixed i (p i) :=
-        funext fun j => by rcases eq_or_ne j i with rfl | hji <;> simp [*, mixed]
-      have mixed_eq : mixed = Function.update mixed i (q i) :=
-        funext fun j => by rcases eq_or_ne j i with rfl | hji <;> simp [*, mixed]
-      calc
-        _ ≤ dist (pi (Function.update mixed i (p i))) (pi mixed) +
-            dist (pi mixed) (pi q) := by
-          rw [insert_eq]
-          exact dist_triangle _ _ _
-        _ ≤ dist (p i) (q i) + ∑ j ∈ s, dist (p j) (q j) := by
-          refine add_le_add ?_ ih
-          conv_lhs => rw [mixed_eq]
-          simpa only [Function.update_idem] using dist_pi_update_le mixed i (p i) (q i)
-        _ = _ := by rw [Finset.sum_insert hi]
+      let m := fun j => if j ∈ s then p j else q j
+      have h1 : (fun j => if j ∈ insert i s then p j else q j) = Function.update m i (p i) :=
+        funext fun j => by rcases eq_or_ne j i with rfl | h <;> simp [*, m]
+      have h2 : Function.update m i (q i) = m :=
+        funext fun j => by rcases eq_or_ne j i with rfl | h <;> simp [*, m]
+      have hstep : dist (pi (Function.update m i (p i))) (pi m) ≤ dist (p i) (q i) := by
+        have := dist_pi_update_le m i (p i) (q i)
+        rwa [h2] at this
+      rw [h1, Finset.sum_insert hi]
+      exact (dist_triangle _ (pi m) _).trans (add_le_add hstep ih)
   simpa using bound Finset.univ
 
 open Classical in
@@ -97,13 +90,10 @@ theorem dist_bind_pair_pi_le_sum [DecidableEq ι] {Seed : Type*} [Fintype Seed] 
       ∑ i, dist (seed.bind (fun s => (p s i).map (s, ·)))
         (seed.bind (fun s => (q s i).map (s, ·))) := by
   rw [dist_bind_pair]
-  calc
-    _ ≤ ∑ s, (seed s).toReal * ∑ i, dist (p s i) (q s i) :=
-      Finset.sum_le_sum fun s _ =>
-        mul_le_mul_of_nonneg_left (dist_pi_le_sum _ _) ENNReal.toReal_nonneg
-    _ = _ := by
-      simp only [Finset.mul_sum, dist_bind_pair]
-      exact Finset.sum_comm
+  refine (Finset.sum_le_sum fun s _ =>
+    mul_le_mul_of_nonneg_left (dist_pi_le_sum _ _) ENNReal.toReal_nonneg).trans_eq ?_
+  simp only [Finset.mul_sum, dist_bind_pair]
+  exact Finset.sum_comm
 
 /-- **Independent draws.** `k` independent draws from `μ` and from `ν` are at statistical distance
 at most `k` times the distance between `μ` and `ν`. -/

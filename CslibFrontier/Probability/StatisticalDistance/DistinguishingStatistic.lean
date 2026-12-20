@@ -70,24 +70,22 @@ theorem one_sub_dist_mul_sq_sub_expect_le {α : Type*} [Fintype α] (μ ν : PMF
     (r := fun a => ((μ a).toReal - (ν a).toReal) * (f a - c))
     (f := fun a => |(μ a).toReal - (ν a).toReal|)
     (g := fun a => ((μ a).toReal + (ν a).toReal) * (f a - c) ^ 2)
-    (fun a _ => abs_nonneg _)
-    (fun a _ => mul_nonneg (add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg) (sq_nonneg _))
+    (fun _ _ => abs_nonneg _)
+    (fun _ _ => mul_nonneg (add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg) (sq_nonneg _))
     (fun a _ => by
-      have ha : 0 ≤ (μ a).toReal := ENNReal.toReal_nonneg
-      have hb : 0 ≤ (ν a).toReal := ENNReal.toReal_nonneg
       have habs : |(μ a).toReal - (ν a).toReal| ≤ (μ a).toReal + (ν a).toReal :=
-        abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
+        abs_sub_le_iff.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := ν a)],
+          by linarith [ENNReal.toReal_nonneg (a := μ a)]⟩
       rw [mul_pow, ← sq_abs ((μ a).toReal - (ν a).toReal), sq, mul_assoc]
-      exact mul_le_mul_of_nonneg_left
-        (mul_le_mul_of_nonneg_right habs (sq_nonneg _)) (abs_nonneg _))
+      gcongr)
   have hdist : ∑ a, |(μ a).toReal - (ν a).toReal| = 2 * dist μ ν := by
-    rw [dist_eq]; ring
+    rw [dist_eq]
+    ring
   have hvar : ∑ a, ((μ a).toReal + (ν a).toReal) * (f a - c) ^ 2 =
       variance μ f + variance ν f + (m₁ - m₂) ^ 2 / 2 := by
-    simp_rw [add_mul, sum_add_distrib]
-    change expect μ (fun a => (f a - c) ^ 2) + expect ν (fun a => (f a - c) ^ 2) =
-      variance μ f + variance ν f + (m₁ - m₂) ^ 2 / 2
-    rw [expect_sub_sq μ f c, expect_sub_sq ν f c]
+    simp only [add_mul, sum_add_distrib]
+    change expect μ (fun a => (f a - c) ^ 2) + expect ν (fun a => (f a - c) ^ 2) = _
+    rw [expect_sub_sq, expect_sub_sq]
     dsimp only [m₁, m₂, c]
     ring
   rw [← hdiff, hdist, hvar] at hcs
@@ -107,16 +105,12 @@ theorem one_sub_four_div_four_add_sq_le_dist {α : Type*} [Fintype α] (μ ν : 
     1 - 4 / (4 + r ^ 2) ≤ dist μ ν := by
   have h1d : 0 ≤ 1 - dist μ ν := sub_nonneg.mpr (dist_le_one μ ν)
   have hsq : r ^ 2 * σ ^ 2 ≤ (expect μ f - expect ν f) ^ 2 := by
-    have := pow_le_pow_left₀ (mul_nonneg hr hσ.le) hsep 2
-    simpa only [mul_pow, sq_abs] using this
-  have hmain := one_sub_dist_mul_sq_sub_expect_le μ ν f
-  have hscaled : σ ^ 2 * ((1 - dist μ ν) * r ^ 2) ≤ σ ^ 2 * (4 * dist μ ν) := by
-    nlinarith [dist_nonneg (x := μ) (y := ν)]
-  have hcancel : (1 - dist μ ν) * r ^ 2 ≤ 4 * dist μ ν :=
-    le_of_mul_le_mul_left hscaled (sq_pos_of_pos hσ)
-  have h4r : 0 < 4 + r ^ 2 := by positivity
-  rw [show (1 : ℝ) - 4 / (4 + r ^ 2) = r ^ 2 / (4 + r ^ 2) from by field_simp; ring]
-  rw [div_le_iff₀ h4r]
+    simpa only [mul_pow, sq_abs] using pow_le_pow_left₀ (mul_nonneg hr hσ.le) hsep 2
+  have hcancel : (1 - dist μ ν) * r ^ 2 ≤ 4 * dist μ ν := by
+    refine le_of_mul_le_mul_left (a := σ ^ 2) ?_ (sq_pos_of_pos hσ)
+    nlinarith [one_sub_dist_mul_sq_sub_expect_le μ ν f, dist_nonneg (x := μ) (y := ν)]
+  rw [show (1 : ℝ) - 4 / (4 + r ^ 2) = r ^ 2 / (4 + r ^ 2) from by field_simp; ring,
+    div_le_iff₀ (by positivity)]
   linarith
 
 end Cslib.Probability.PMF
