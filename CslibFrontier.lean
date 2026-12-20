@@ -9021,6 +9021,7 @@ public import CslibFrontier.Languages.SQL.Simplify
 public import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Gate
 public import CslibFrontier.Computability.WordRAM.Realization.Consequence
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifSlice
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.SOA
 public import CslibFrontier.Probability.Fooling.LowDegreeHSG
