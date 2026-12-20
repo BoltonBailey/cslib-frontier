@@ -11,11 +11,9 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Communication.BinarySearch
 import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Int.Interval
-import Mathlib.Tactic.Linarith
 
 /-!
 # Feasible interpolation for cutting planes
@@ -140,13 +138,13 @@ theorem IsProof.isSemanticRefutation {ΓA : Set (Ineq (X ⊕ Y))} {ΓB : Set (In
       Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) (hc : Ineq.contra ∈ ls) :
     IsSemanticRefutation (initSets ((fun E => {σ | E.Holds σ}) '' ΓA)
       ((fun E => {σ | E.Holds σ}) '' ΓB)) fun j : Fin ls.reverse.length =>
-        {σ | ls.reverse[j].Holds σ} := by
-  refine (isProof_iff_lineProof.1 h).toSemanticRefutation (models := fun I => {σ | I.Holds σ})
-    (fun I hI => ?_) (fun _ hr => rules_premises_length_le hr)
-    (fun _ hr _ hp => rules_sound hr hp) hc Ineq.not_holds_contra
-  rcases hI with ⟨E, hE, rfl⟩ | ⟨E, hE, rfl⟩
-  · exact Or.inl ⟨_, ⟨E, hE, rfl⟩, (setOf_holds_relabel_inl E).symm⟩
-  · exact Or.inr ⟨_, ⟨E, hE, rfl⟩, (setOf_holds_relabel_inr E).symm⟩
+        {σ | ls.reverse[j].Holds σ} :=
+  (isProof_iff_lineProof.1 h).toSemanticRefutation (models := fun I => {σ | I.Holds σ})
+    (fun _ hI => hI.imp
+      (fun ⟨E, hE, hE'⟩ => ⟨_, ⟨E, hE, rfl⟩, hE' ▸ (setOf_holds_relabel_inl E).symm⟩)
+      (fun ⟨E, hE, hE'⟩ => ⟨_, ⟨E, hE, rfl⟩, hE' ▸ (setOf_holds_relabel_inr E).symm⟩))
+    (fun _ hr => rules_premises_length_le hr) (fun _ hr _ hp => rules_sound hr hp)
+    hc Ineq.not_holds_contra
 
 /-- The models of the solution sets of a system of inequalities are its 0/1 solutions. -/
 theorem mem_models_iff {Γ : Set (Ineq (X ⊕ Y))} {u : X → Bool} {q : Y → Bool} :
@@ -174,8 +172,11 @@ private theorem abs_list_sum_le {ι : Type*} (h : ι → ℤ) {M : ℕ} (hh : �
   induction l with
   | nil => simp
   | cons i l ih =>
-    rw [List.map_cons, List.sum_cons, List.length_cons]
-    exact (abs_add_le _ _).trans (by push_cast; linarith [hh i])
+    have := abs_add_le (h i) (l.map h).sum
+    have := hh i
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one,
+      mul_add_one]
+    omega
 
 /-- `(v, q, r)` satisfies an inequality over all variables. -/
 private theorem holds_sum_elim_sum_elim_iff [Fintype Y] [Fintype Z] (I : Ineq (Fin n ⊕ (Y ⊕ Z)))
@@ -185,7 +186,7 @@ private theorem holds_sum_elim_sum_elim_iff [Fintype Y] [Fintype Z] (I : Ineq (F
         (r z).toInt) + ∑ y, I.coeff (.inr (.inl y)) * (q y).toInt := by
   rw [Ineq.Holds, Ineq.lhs_eq_sum, Fintype.sum_sum_type, Fintype.sum_sum_type]
   simp only [Sum.elim_inl, Sum.elim_inr]
-  constructor <;> intro <;> linarith
+  rw [add_comm (∑ y : Y, _), ← add_assoc]
 
 /-- `(u, q)` satisfies an inequality over the shared variables and those of `Γ_A`. -/
 private theorem holds_sum_elim_iff [Fintype Y] (E : Ineq (Fin n ⊕ Y)) (u : Fin n → Bool)
@@ -194,6 +195,16 @@ private theorem holds_sum_elim_iff [Fintype Y] (E : Ineq (Fin n ⊕ Y)) (u : Fin
       ∑ y, E.coeff (.inr y) * (q y).toInt := by
   rw [Ineq.Holds, Ineq.lhs_eq_sum, Fintype.sum_sum_type]
   simp only [Sum.elim_inl, Sum.elim_inr]
+
+/-- Alice sending an integer in `[-K, K]` and Bob answering uses at most `⌈log₂ (2 K + 1)⌉ + 1`
+bits. -/
+private theorem ecomplexityFun_le_of_abs_le {α β : Type*} (K : ℕ) (f : α → ℤ)
+    (hf : ∀ a, |f a| ≤ K) (g : ℤ → β → Bool) :
+    Protocol.ecomplexityFun (fun a b => g (f a) b) ≤ Nat.clog 2 (2 * K + 1) + 1 := by
+  have h := Protocol.ecomplexityFun_le_clog_card_finset_succ (Finset.Icc (-(K : ℤ)) K)
+    f (fun a => Finset.mem_Icc.2 (abs_le.1 (hf a))) g
+  rwa [Int.card_Icc, show (K : ℤ) + 1 - -(K : ℤ) = (2 * K + 1 : ℕ) by omega,
+    Int.toNat_natCast] at h
 
 /-- **Deciding a line** [Krajíček, proof of Theorem 6.4][Krajicek1997]. If the coefficients of the
 variables `y` of Alice in an inequality are at most `M` in absolute value, Alice holding `(u, q)`
@@ -207,15 +218,12 @@ theorem ecomplexity_memRight_holds_le [Fintype Y] [Finite Z] (I : Ineq (Fin n �
       Nat.clog 2 (2 * M * Fintype.card Y + 1) + 1 := by
   classical
   have := Fintype.ofFinite Z
-  let K : ℕ := M * Fintype.card Y
-  have h := Protocol.ecomplexityFun_le_clog_card_finset_succ (Finset.Icc (-(K : ℤ)) K)
+  have h := ecomplexityFun_le_of_abs_le (M * Fintype.card Y)
     (fun a : (Fin n → Bool) × (Y → Bool) => ∑ y, I.coeff (.inr (.inl y)) * (a.2 y).toInt)
-    (fun a => Finset.mem_Icc.2 (abs_le.1 (abs_sum_mul_toInt_le hM a.2)))
+    (fun a => by simpa [Nat.cast_mul] using abs_sum_mul_toInt_le hM a.2)
     (fun w (b : (Fin n → Bool) × (Z → Bool)) => decide (I.bound ≤
       (∑ i, I.coeff (.inl i) * (b.1 i).toInt + ∑ z, I.coeff (.inr (.inr z)) * (b.2 z).toInt) + w))
-  have hcard : (Finset.Icc (-(K : ℤ)) K).card = 2 * M * Fintype.card Y + 1 := by
-    rw [Int.card_Icc, Nat.mul_assoc]; omega
-  rw [hcard] at h
+  rw [← Nat.mul_assoc] at h
   refine Protocol.ecomplexity_decides_le.trans (le_of_eq_of_le ?_ h)
   congr 1 with a b : 2
   simp only [MemRight, Set.mem_ofPred_eq, holds_sum_elim_sum_elim_iff]
@@ -236,22 +244,17 @@ theorem ecomplexity_search_holds_le [Finite Y] (E : Ineq (Fin n ⊕ Y)) {M₀ : 
   have := Fintype.ofFinite Y
   set f : (Fin n → Bool) × (Y → Bool) → Fin n → ℤ := fun a i => E.coeff (.inl i) * (a.1 i).toInt
   set g : (Fin n → Bool) × (Z → Bool) → Fin n → ℤ := fun b i => E.coeff (.inl i) * (b.1 i).toInt
-  have hf : ∀ a i, |f a i| ≤ M₀ := fun a i => by
-    simp only [f, abs_mul]
-    cases a.1 i <;> simp [hM₀ i]
-  have hcmp : ∀ l : List (Fin n), l.length ≤ n → ∃ p : Protocol _ _ Bool,
+  have hcmp (l : List (Fin n)) (hl : l.length ≤ n) : ∃ p : Protocol _ _ Bool,
       p.depth ≤ Nat.clog 2 (2 * M₀ * n + 1) + 1 ∧
-        ∀ a b, p.run a b = true ↔ (l.map (g b)).sum < (l.map (f a)).sum := fun l hl => by
-    let K : ℕ := M₀ * n
-    have hmem : ∀ a, (l.map (f a)).sum ∈ Finset.Icc (-(K : ℤ)) K := fun a =>
-      Finset.mem_Icc.2 <| abs_le.1 <| (abs_list_sum_le _ (hf a) l).trans <| by
-        push_cast [K]
-        exact mul_le_mul_of_nonneg_left (by exact_mod_cast hl) (Nat.cast_nonneg _)
-    have h := Protocol.ecomplexityFun_le_clog_card_finset_succ (Finset.Icc (-(K : ℤ)) K)
-      (fun a => (l.map (f a)).sum) hmem fun w b => decide ((l.map (g b)).sum < w)
-    have hcard : (Finset.Icc (-(K : ℤ)) K).card = 2 * M₀ * n + 1 := by
-      rw [Int.card_Icc, Nat.mul_assoc]; omega
-    rw [hcard] at h
+        ∀ a b, p.run a b = true ↔ (l.map (g b)).sum < (l.map (f a)).sum := by
+    have h := ecomplexityFun_le_of_abs_le (M₀ * n) (fun a => (l.map (f a)).sum) (fun a =>
+      (abs_list_sum_le (M := M₀) _ (fun i => by
+        dsimp only [f]
+        cases a.1 i <;> simp [hM₀ i]) l).trans <| by
+        rw [Nat.cast_mul]
+        exact mul_le_mul_of_nonneg_left (by exact_mod_cast hl) (Nat.cast_nonneg _))
+      fun w b => decide ((l.map (g b)).sum < w)
+    rw [← Nat.mul_assoc] at h
     obtain ⟨p, hp, hd⟩ := Protocol.ecomplexityFun_le_iff.1 (by exact_mod_cast h)
     exact ⟨p, hd, fun a b => by simp [hp]⟩
   obtain ⟨p, hd, hp⟩ := Protocol.exists_search_lt f g n _ hcmp (List.finRange n) (by simp)
@@ -259,7 +262,7 @@ theorem ecomplexity_search_holds_le [Finite Y] (E : Ineq (Fin n ⊕ Y)) {M₀ : 
   refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (by exact_mod_cast hd)
   intro a _ b _ h₁ h₂
   simp only [Set.mem_ofPred_eq, holds_sum_elim_iff] at h₁ h₂
-  obtain ⟨i, hi, hgi⟩ := hp a b (by simp only [f, g, ← Fin.sum_univ_def]; linarith)
+  obtain ⟨i, hi, hgi⟩ := hp a b (by simp only [f, g, ← Fin.sum_univ_def]; omega)
   exact ⟨i, hi, hR _ _ _ hgi⟩
 
 /-- A drop in the contribution of a shared variable is a coordinate where the inputs differ. -/
@@ -347,18 +350,14 @@ private theorem isProof_restrict_left {X : Type*} {ΓA : Set (Ineq (X ⊕ Y))}
       Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) :
     IsProof (Ineq.relabel (Sum.map id Sum.inl) ''
       {E | E ∈ ΓA ∧ E.relabel (Sum.map id Sum.inl) ∈ ls} ∪
-      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls := by
-  refine h.restrict.mono ?_
-  rintro I ⟨⟨E, hE, rfl⟩ | hI, hls⟩
-  · exact Or.inl ⟨E, ⟨hE, hls⟩, rfl⟩
-  · exact Or.inr hI
+      Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls :=
+  h.restrict.mono fun _ ⟨hI, hls⟩ => hI.imp (fun ⟨E, hE, hE'⟩ => ⟨E, ⟨hE, hE' ▸ hls⟩, hE'⟩) id
 
 /-- The coefficients of an inequality of `Γ_A` or `Γ_B` used in `ls` are coefficients of `ls`. -/
 private theorem abs_coeff_le_of_relabel_mem {V W : Type*} {f : V → W} (hf : f.Injective)
     {ls : List (Ineq W)} {M : ℕ} (hM : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) {E : Ineq V}
-    (hE : E.relabel f ∈ ls) (v : V) : |E.coeff v| ≤ M := by
-  have := hM _ hE (f v)
-  rwa [Ineq.coeff_relabel_apply hf] at this
+    (hE : E.relabel f ∈ ls) (v : V) : |E.coeff v| ≤ M :=
+  Ineq.coeff_relabel_apply hf E v ▸ hM _ hE (f v)
 
 private theorem injective_map_inl {X : Type*} :
     (Sum.map (id : X → X) (Sum.inl : Y → Y ⊕ Z)).Injective :=
@@ -444,16 +443,10 @@ private theorem isProof_swap {X : Type*} {ΓA : Set (Ineq (X ⊕ Y))} {ΓB : Set
       Ineq.relabel (Sum.map id Sum.inr) '' ΓA) (ls.map (Ineq.relabel (Sum.map id Sum.swap))) := by
   refine (h.relabel (Sum.map id Sum.swap)).mono ?_
   rintro _ ⟨_, ⟨E, hE, rfl⟩ | ⟨E, hE, rfl⟩, rfl⟩
-  · refine Or.inr ⟨E, hE, ?_⟩
-    rw [relabel_relabel]
-    congr 1
-    funext x
-    rcases x with x | x <;> rfl
-  · refine Or.inl ⟨E, hE, ?_⟩
-    rw [relabel_relabel]
-    congr 1
-    funext x
-    rcases x with x | x <;> rfl
+  · exact Or.inr ⟨E, hE, ((relabel_relabel _ _ E).trans
+      (congrArg (Ineq.relabel · E) (funext fun x => by cases x <;> rfl))).symm⟩
+  · exact Or.inl ⟨E, hE, ((relabel_relabel _ _ E).trans
+      (congrArg (Ineq.relabel · E) (funext fun x => by cases x <;> rfl))).symm⟩
 
 /-- **Monotone interpolation for cutting planes when the shared variables have nonpositive
 coefficients in `Γ_B`**, with separate coefficient bounds [Krajíček, Theorem 6.4][Krajicek1997].
@@ -478,30 +471,26 @@ theorem IsProof.exists_monotone_circuit_of_nonpos [Finite Y] [Fintype Z]
       (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → C.eval Monotone.interpretation u 0 = true) ∧
       ∀ v r, (∀ E ∈ ΓB, E.Holds (Sum.elim v r)) → C.eval Monotone.interpretation v 0 = false := by
   have hM' : ∀ I ∈ ls.map (Ineq.relabel (Sum.map id Sum.swap)), ∀ z,
-      |I.coeff (.inr (.inl z))| ≤ M := fun I hI z => by
+      |I.coeff (.inr (.inl z))| ≤ M := by
+    intro I hI z
     obtain ⟨J, hJ, rfl⟩ := List.mem_map.1 hI
     have h1 : (J.relabel (Sum.map id Sum.swap)).coeff (.inr (.inl z)) =
         J.coeff (.inr (.inr z)) := Ineq.coeff_relabel_apply injective_map_swap J (.inr (.inr z))
-    rw [h1]
-    exact hM J hJ z
-  have hc' : Ineq.contra ∈ ls.map (Ineq.relabel (Sum.map id Sum.swap)) :=
-    List.mem_map.2 ⟨_, hc, Ineq.relabel_contra _⟩
-  obtain ⟨P, hd, hP⟩ := ((isProof_swap h).isSemanticRefutation hc').exists_dagProtocol (t := t)
+    exact h1 ▸ hM J hJ z
+  obtain ⟨P, hd, hP⟩ := ((isProof_swap h).isSemanticRefutation
+      (List.mem_map.2 ⟨_, hc, Ineq.relabel_contra _⟩)).exists_dagProtocol (t := t)
     (R := fun v u i => ExceedsAt u v i)
     (fun j => (ecomplexity_memRight_holds_le _ (hM' _ (List.mem_reverse.1 (List.getElem_mem _)))
       _ _).trans (by exact_mod_cast ht₂))
-    (fun j S hS _ => by
-      obtain ⟨E, hE, rfl⟩ := hS
-      exact (ecomplexity_search_holds_le E (hM₀ E hE)
-        (fun _ _ i => exceedsAt_of_mul_toInt_lt_of_nonpos (hneg E hE i)) _ _).trans
-          (by exact_mod_cast ht₃))
+    (fun _ _ ⟨E, hE, hS⟩ _ => hS ▸ (ecomplexity_search_holds_le E (hM₀ E hE)
+      (fun _ _ i => exceedsAt_of_mul_toInt_lt_of_nonpos (hneg E hE i)) _ _).trans
+        (by exact_mod_cast ht₃))
   obtain ⟨C, hsize, hU, hV⟩ := (hP.swap : P.swap.Solves ExceedsAt _ _).exists_monotone_circuit
   rw [DagProtocol.depth_swap] at hsize
   generalize P.depth = d at hsize hd
   rw [List.length_reverse, List.length_map] at hsize
-  refine ⟨C, hsize.trans (Nat.mul_le_mul (Nat.add_le_add_right (Nat.mul_le_mul_left _
-    (Nat.pow_le_pow_right Nat.two_pos hd)) 1) (Nat.pow_le_pow_right Nat.two_pos
-      (Nat.succ_le_succ hd))), fun u q hq => hU u ⟨q, mem_models_iff.2 hq⟩,
+  exact ⟨C, hsize.trans (by gcongr <;> omega),
+    fun u q hq => hU u ⟨q, mem_models_iff.2 hq⟩,
     fun v r hr => hV v ⟨r, mem_models_iff.2 hr⟩⟩
 
 /-- A refutation of `Γ_A ∪ Γ_B` is a refutation of `Γ_A ∪ Γ'_B`, where `Γ'_B` consists of the
@@ -512,11 +501,8 @@ private theorem isProof_restrict_right {X : Type*} {ΓA : Set (Ineq (X ⊕ Y))}
       Ineq.relabel (Sum.map id Sum.inr) '' ΓB) ls) :
     IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
       Ineq.relabel (Sum.map id Sum.inr) ''
-        {E | E ∈ ΓB ∧ E.relabel (Sum.map id Sum.inr) ∈ ls}) ls := by
-  refine h.restrict.mono ?_
-  rintro I ⟨hI | ⟨E, hE, rfl⟩, hls⟩
-  · exact Or.inl hI
-  · exact Or.inr ⟨E, ⟨hE, hls⟩, rfl⟩
+        {E | E ∈ ΓB ∧ E.relabel (Sum.map id Sum.inr) ∈ ls}) ls :=
+  h.restrict.mono fun _ ⟨hI, hls⟩ => hI.imp id (fun ⟨E, hE, hE'⟩ => ⟨E, ⟨hE, hE' ▸ hls⟩, hE'⟩)
 
 /-- **Krajíček's monotone interpolation theorem for cutting planes, second case**
 [Krajíček, Theorem 6.4][Krajicek1997]. If a cutting planes refutation `ls` of

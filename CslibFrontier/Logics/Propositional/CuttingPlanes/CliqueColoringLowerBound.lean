@@ -81,26 +81,18 @@ private noncomputable def negLhsXZ (I : Ineq (Fin m ⊕ (Y ⊕ Z)))
     (z : Fin m → Bool) (r : Z → Bool) : ℤ :=
   -I.lhs (Sum.elim z (Sum.elim (fun _ => false) r))
 
-private theorem lhs_false {V : Type*} (I : Ineq V) : I.lhs (fun _ => false) = 0 := by
-  simp [Ineq.lhs_eq_finsuppSum]
-
 private theorem lhs_sum_elim_split {X W : Type*} (E : Ineq (X ⊕ W))
     (u : X → Bool) (q : W → Bool) :
     E.lhs (Sum.elim u q) =
       E.lhs (Sum.elim u (fun _ => false)) + E.lhs (Sum.elim (fun _ => false) q) := by
-  simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum]
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  cases v <;> simp
+  simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun v _ => by cases v <;> simp
 
 private theorem lhs_sum_elim_false_of_zero {X W : Type*} {E : Ineq (X ⊕ W)}
     (hzero : ∀ i, E.coeff (.inl i) = 0) (u : X → Bool) :
     E.lhs (Sum.elim u (fun _ => false)) = 0 := by
   simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum]
-  refine Finset.sum_eq_zero fun v _ => ?_
-  cases v with
-  | inl i => simp [hzero i]
-  | inr y => simp
+  exact Finset.sum_eq_zero fun v _ => by cases v <;> simp [hzero]
 
 private theorem lhs_sum_elim_false_of_unit {X W : Type*} {E : Ineq (X ⊕ W)} {i₀ : X}
     (hunit : ∀ i₁ i₂, E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂)
@@ -109,297 +101,99 @@ private theorem lhs_sum_elim_false_of_unit {X W : Type*} {E : Ineq (X ⊕ W)} {i
   simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum]
   rw [Finset.sum_eq_single (.inl i₀)]
   · simp
-  · intro v hv hne
-    cases v with
-    | inl j =>
-      have hj : E.coeff (.inl j) ≠ 0 := Finsupp.mem_support_iff.1 hv
-      exact absurd (congrArg Sum.inl (hunit j i₀ hj hi₀)) hne
-    | inr y => simp
-  · exact fun hnot => absurd (Finsupp.mem_support_iff.2 hi₀) hnot
-
-private theorem negLhsY_add (I J : Ineq (Fin m ⊕ (Y ⊕ Z))) (q : Y → Bool) :
-    negLhsY (I + J) q = negLhsY I q + negLhsY J q := by
-  simp only [negLhsY, Ineq.lhs_add, neg_add]
-
-private theorem negLhsXZ_add (I J : Ineq (Fin m ⊕ (Y ⊕ Z))) (z : Fin m → Bool) (r : Z → Bool) :
-    negLhsXZ (I + J) z r = negLhsXZ I z r + negLhsXZ J z r := by
-  simp only [negLhsXZ, Ineq.lhs_add, neg_add]
-
-private theorem negLhsY_nsmul (c : ℕ) (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (q : Y → Bool) :
-    negLhsY (c • I) q = (c : ℤ) * negLhsY I q := by
-  simp only [negLhsY, Ineq.lhs_nsmul, mul_neg]
-
-private theorem negLhsXZ_nsmul (c : ℕ) (I : Ineq (Fin m ⊕ (Y ⊕ Z)))
-    (z : Fin m → Bool) (r : Z → Bool) :
-    negLhsXZ (c • I) z r = (c : ℤ) * negLhsXZ I z r := by
-  simp only [negLhsXZ, Ineq.lhs_nsmul, mul_neg]
-
-private theorem negLhsY_div {I : Ineq (Fin m ⊕ (Y ⊕ Z))} {c : ℕ}
-    (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v) (q : Y → Bool) :
-    negLhsY I q = (c : ℤ) * negLhsY (I.div c) q := by
-  rw [negLhsY, negLhsY, Ineq.lhs_of_coeff_eq_smul _ (Ineq.smul_coeff_div hdvd).symm, mul_neg]
-
-private theorem negLhsXZ_div {I : Ineq (Fin m ⊕ (Y ⊕ Z))} {c : ℕ}
-    (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v) (z : Fin m → Bool) (r : Z → Bool) :
-    negLhsXZ I z r = (c : ℤ) * negLhsXZ (I.div c) z r := by
-  rw [negLhsXZ, negLhsXZ, Ineq.lhs_of_coeff_eq_smul _ (Ineq.smul_coeff_div hdvd).symm, mul_neg]
-
-private theorem exists_getElem_reverse_of_mem {α : Type*} {ls : List α} {x : α} (hx : x ∈ ls) :
-    ∃ i : Fin ls.length,
-      ls.reverse[i.val]'(ls.length_reverse.symm ▸ i.isLt) = x := by
-  obtain ⟨idx, hidx, heq⟩ := List.getElem_of_mem (List.mem_reverse.mpr hx)
-  exact ⟨⟨idx, by rwa [List.length_reverse] at hidx⟩, heq⟩
+  · rintro (j | y) hv hne
+    · exact absurd (congrArg Sum.inl (hunit j i₀ (Finsupp.mem_support_iff.1 hv) hi₀)) hne
+    · simp
+  · simp [hi₀]
 
 private def WireInterpolates
     (ΓA : Set (Ineq (Fin m ⊕ Y))) (ΓB : Set (Ineq (Fin m ⊕ Z)))
-    (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (D : MonRealDAG m ℤ) (t : Fin D.size) : Prop :=
-  (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → negLhsY I q ≤ D.evalWire u t) ∧
-  (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) → D.evalWire v t + negLhsXZ I v r ≤ -I.bound)
+    (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (P : MonRealPrefix m ℤ) (t : ℕ) (ht : t < P.size) : Prop :=
+  (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → negLhsY I q ≤ P.evalWire u t ht) ∧
+  (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) → P.evalWire v t ht + negLhsXZ I v r ≤ -I.bound)
 
-private def PrefixInterpolates
-    (ΓA : Set (Ineq (Fin m ⊕ Y))) (ΓB : Set (Ineq (Fin m ⊕ Z)))
-    (ls : List (Ineq (Fin m ⊕ (Y ⊕ Z))))
-    (gates : (t : Fin ls.length) → MonRealGate m ℤ t.val) : Prop :=
-  ∀ (D : MonRealDAG m ℤ) (k : ℕ) (hk₁ : k ≤ ls.length) (hk₂ : k ≤ D.size),
-    (∀ t : Fin k, D.gates ⟨t.val, Nat.lt_of_lt_of_le t.isLt hk₂⟩ =
-      gates ⟨t.val, Nat.lt_of_lt_of_le t.isLt hk₁⟩) →
-    ∀ t : Fin k,
-      WireInterpolates ΓA ΓB
-        (ls.reverse[t.val]'(ls.length_reverse.symm ▸ Nat.lt_of_lt_of_le t.isLt hk₁))
-        D ⟨t.val, Nat.lt_of_lt_of_le t.isLt hk₂⟩
-
-private def snocGate {n : ℕ}
-    (gates : (t : Fin n) → MonRealGate m ℤ t.val) (g : MonRealGate m ℤ n) :
-    (t : Fin (n + 1)) → MonRealGate m ℤ t.val :=
-  fun t =>
-    if h : t.val < n then gates ⟨t.val, h⟩
-    else (show n = t.val by omega) ▸ g
-
-private theorem prefixInterpolates_cons
+private theorem snoc_interpolates
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀)
-    (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (g : MonRealGate m ℤ ls₀.length)
-    (hg : ∀ (D : MonRealDAG m ℤ) (hsz : ls₀.length < D.size),
-      (∀ t : Fin ls₀.length,
-        WireInterpolates ΓA ΓB
-          (ls₀.reverse[t.val]'(ls₀.length_reverse.symm ▸ t.isLt))
-          D ⟨t.val, Nat.lt_trans t.isLt hsz⟩) →
-      D.gates ⟨ls₀.length, hsz⟩ = g →
-      WireInterpolates ΓA ΓB I D ⟨ls₀.length, hsz⟩) :
-    PrefixInterpolates ΓA ΓB (I :: ls₀) (snocGate gates₀ g) := by
-  intro D k hk₁ hk₂ hagree t
-  have ht₁ : t.val < (I :: ls₀).length := Nat.lt_of_lt_of_le t.isLt hk₁
-  by_cases hlt : t.val < ls₀.length
-  · have hprev : (I :: ls₀).reverse[t.val]'((I :: ls₀).length_reverse.symm ▸ ht₁) =
-        ls₀.reverse[t.val]'(ls₀.length_reverse.symm ▸ hlt) := by
-      simp only [List.reverse_cons]
-      exact List.getElem_append_left (ls₀.length_reverse.symm ▸ hlt)
-    rw [hprev]
-    refine h₀ D (min k ls₀.length) (Nat.min_le_right _ _) ((Nat.min_le_left _ _).trans hk₂)
-      (fun s => ?_) ⟨t.val, Nat.lt_min.2 ⟨t.isLt, hlt⟩⟩
-    have hslt : s.val < ls₀.length := Nat.lt_of_lt_of_le s.isLt (Nat.min_le_right _ _)
-    have hsk : s.val < k := Nat.lt_of_lt_of_le s.isLt (Nat.min_le_left _ _)
-    simpa only [snocGate, dite_eq_left hslt] using hagree ⟨s.val, hsk⟩
-  · have hteq : t.val = ls₀.length := by
-      simp only [List.length_cons] at ht₁
-      omega
-    have hsz : ls₀.length < D.size := by
-      have : t.val < D.size := Nat.lt_of_lt_of_le t.isLt hk₂
-      omega
-    have hk_gt : ls₀.length < k := by omega
-    have hlast : (I :: ls₀).reverse[t.val]'((I :: ls₀).length_reverse.symm ▸ ht₁) = I := by
-      simp only [hteq, List.reverse_cons]
-      rw [List.getElem_append_right (by rw [List.length_reverse])]
-      simp [List.length_reverse]
-    have hprev := h₀ D ls₀.length le_rfl hsz.le fun s => by
-      simpa only [snocGate, dite_eq_left s.isLt] using hagree ⟨s.val, Nat.lt_trans s.isLt hk_gt⟩
-    have hgate : D.gates ⟨ls₀.length, hsz⟩ = g := by
-      simpa only [snocGate, Nat.lt_irrefl, ↓reduceDIte] using hagree ⟨ls₀.length, hk_gt⟩
-    have hfin : (⟨t.val, Nat.lt_of_lt_of_le t.isLt hk₂⟩ : Fin D.size) = ⟨ls₀.length, hsz⟩ :=
-      Fin.ext hteq
-    rw [hlast, hfin]
-    exact hg D hsz hprev hgate
+    {ls : List (Ineq (Fin m ⊕ (Y ⊕ Z)))} {P : MonRealPrefix m ℤ}
+    (hsz : P.size ≤ ls.length) (hP : ∀ I ∈ ls, ∃ t ht, WireInterpolates ΓA ΓB I P t ht)
+    {I₀ : Ineq (Fin m ⊕ (Y ⊕ Z))} (g : MonRealGate m ℤ P.size)
+    (hg : WireInterpolates ΓA ΓB I₀ (P.snoc g) P.size (Nat.lt_succ_self P.size)) :
+    ∃ P' : MonRealPrefix m ℤ, P'.size ≤ (I₀ :: ls).length ∧
+      ∀ I ∈ I₀ :: ls, ∃ t ht, WireInterpolates ΓA ΓB I P' t ht :=
+  ⟨P.snoc g, Nat.succ_le_succ hsz, fun I hI => by
+    rcases List.mem_cons.1 hI with rfl | hI
+    · exact ⟨P.size, Nat.lt_succ_self P.size, hg⟩
+    · obtain ⟨t, ht, hL, hR⟩ := hP I hI
+      exact ⟨t, Nat.lt_succ_of_lt ht,
+        fun u q hq => (P.evalWire_snoc_lt g u t ht).symm ▸ hL u q hq,
+        fun v r hr => (P.evalWire_snoc_lt g v t ht).symm ▸ hR v r hr⟩⟩
 
-private theorem prefixInterpolates_hyp_left
+private theorem snoc_const
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀)
+    {ls : List (Ineq (Fin m ⊕ (Y ⊕ Z)))} {P : MonRealPrefix m ℤ}
+    (hsz : P.size ≤ ls.length) (hP : ∀ I ∈ ls, ∃ t ht, WireInterpolates ΓA ΓB I P t ht)
+    {I₀ : Ineq (Fin m ⊕ (Y ⊕ Z))} (c : ℤ)
+    (hL : ∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → negLhsY I₀ q ≤ c)
+    (hR : ∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) → c + negLhsXZ I₀ v r ≤ -I₀.bound) :
+    ∃ P' : MonRealPrefix m ℤ, P'.size ≤ (I₀ :: ls).length ∧
+      ∀ I ∈ I₀ :: ls, ∃ t ht, WireInterpolates ΓA ΓB I P' t ht :=
+  snoc_interpolates hsz hP (.const c)
+    ⟨fun u q hq => (P.evalWire_snoc_last (.const c) u).symm ▸ hL u q hq,
+     fun v r hr => (P.evalWire_snoc_last (.const c) v).symm ▸ hR v r hr⟩
+
+private theorem snoc_unary
+    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
+    {ls : List (Ineq (Fin m ⊕ (Y ⊕ Z)))} {P : MonRealPrefix m ℤ}
+    (hsz : P.size ≤ ls.length) (hP : ∀ I ∈ ls, ∃ t ht, WireInterpolates ΓA ΓB I P t ht)
+    {I I₀ : Ineq (Fin m ⊕ (Y ⊕ Z))} (hI : I ∈ ls) (f : ℤ → ℤ) (hf : Monotone f)
+    (hL : ∀ q x, negLhsY I q ≤ x → negLhsY I₀ q ≤ f x)
+    (hR : ∀ v r x, x + negLhsXZ I v r ≤ -I.bound → f x + negLhsXZ I₀ v r ≤ -I₀.bound) :
+    ∃ P' : MonRealPrefix m ℤ, P'.size ≤ (I₀ :: ls).length ∧
+      ∀ J ∈ I₀ :: ls, ∃ t ht, WireInterpolates ΓA ΓB J P' t ht := by
+  obtain ⟨i, hi, hLi, hRi⟩ := hP I hI
+  exact snoc_interpolates hsz hP (.unary ⟨i, hi⟩ f hf)
+    ⟨fun u q hq => (P.evalWire_snoc_last _ u).symm ▸ hL q _ (hLi u q hq),
+     fun v r hr => (P.evalWire_snoc_last _ v).symm ▸ hR v r _ (hRi v r hr)⟩
+
+private theorem snoc_hyp_left
+    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
+    {ls : List (Ineq (Fin m ⊕ (Y ⊕ Z)))} {P : MonRealPrefix m ℤ}
+    (hsz : P.size ≤ ls.length) (hP : ∀ I ∈ ls, ∃ t ht, WireInterpolates ΓA ΓB I P t ht)
     {E : Ineq (Fin m ⊕ Y)} (hE : E ∈ ΓA)
     (hpos : ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
     (hunit : ∀ i₁ i₂ : Fin m, E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂) :
-    ∃ gates, PrefixInterpolates ΓA ΓB (E.relabel (Sum.map id Sum.inl) :: ls₀) gates := by
-  have hLhsY : ∀ q : Y → Bool,
-      negLhsY (E.relabel (Sum.map id Sum.inl) : Ineq (Fin m ⊕ (Y ⊕ Z))) q =
-        -E.lhs (Sum.elim (fun _ => false) q) := fun q => by
-    simp only [negLhsY, Ineq.lhs_relabel]
-    congr 2
-    funext x
-    cases x <;> rfl
-  have hLhsXZ : ∀ (z : Fin m → Bool) (r : Z → Bool),
+    ∃ P' : MonRealPrefix m ℤ, P'.size ≤ (E.relabel (Sum.map id Sum.inl) :: ls).length ∧
+      ∀ I ∈ E.relabel (Sum.map id Sum.inl) :: ls, ∃ t ht, WireInterpolates ΓA ΓB I P' t ht := by
+  have hY (q : Y → Bool) : negLhsY (E.relabel (Sum.map id Sum.inl) : Ineq (Fin m ⊕ (Y ⊕ Z))) q =
+      -E.lhs (Sum.elim (fun _ => false) q) := by
+    simp only [negLhsY, Ineq.lhs_relabel, Sum.elim_comp_map, Sum.elim_comp_inl, Function.comp_id]
+  have hXZ (z : Fin m → Bool) (r : Z → Bool) :
       negLhsXZ (E.relabel (Sum.map id Sum.inl) : Ineq (Fin m ⊕ (Y ⊕ Z))) z r =
-        -E.lhs (Sum.elim z (fun _ => false)) := fun z r => by
-    simp only [negLhsXZ, Ineq.lhs_relabel]
-    congr 2
-    funext x
-    cases x <;> rfl
+        -E.lhs (Sum.elim z (fun _ => false)) := by
+    simp only [negLhsXZ, Ineq.lhs_relabel, Sum.elim_comp_map, Sum.elim_comp_inl, Function.comp_id]
   by_cases hex : ∃ i₀ : Fin m, E.coeff (.inl i₀) ≠ 0
   · obtain ⟨i₀, hi₀⟩ := hex
-    have hge0 : 0 ≤ E.coeff (.inl i₀) := hpos i₀
-    refine ⟨_, prefixInterpolates_cons h₀ _
-      (.var i₀ (-E.bound) (-E.bound + E.coeff (.inl i₀)) (by omega)) fun D hsz _ hgate => ?_⟩
-    refine ⟨fun u q hq => ?_, fun v r _ => ?_⟩
-    · rw [D.evalWire_var u _ _ _ _ _ hgate, hLhsY]
-      have hsat : E.bound ≤ E.lhs (Sum.elim u q) := hq E hE
+    have := hpos i₀
+    refine snoc_interpolates hsz hP
+      (.var i₀ (-E.bound) (-E.bound + E.coeff (.inl i₀)) (by omega))
+      ⟨fun u q hq => ?_, fun v r _ => ?_⟩
+    · have hsat : E.bound ≤ E.lhs (Sum.elim u q) := hq E hE
       rw [lhs_sum_elim_split, lhs_sum_elim_false_of_unit hunit hi₀] at hsat
+      rw [P.evalWire_snoc_last, hY]
       cases hu : u i₀ <;> simp only [hu, Bool.toInt_false, Bool.toInt_true, mul_zero,
         mul_one, Bool.false_eq_true, ↓reduceIte] at hsat ⊢ <;> omega
-    · rw [D.evalWire_var v _ _ _ _ _ hgate, hLhsXZ, Ineq.bound_relabel,
-        lhs_sum_elim_false_of_unit hunit hi₀]
-      cases v i₀ <;> simp only [Bool.toInt_false, Bool.toInt_true, mul_zero,
-        mul_one, Bool.false_eq_true, ↓reduceIte] <;> omega
+    · rw [P.evalWire_snoc_last, hXZ, Ineq.bound_relabel, lhs_sum_elim_false_of_unit hunit hi₀]
+      cases hv : v i₀ <;> simp [hv]
   · push Not at hex
-    refine ⟨_, prefixInterpolates_cons h₀ _ (.const (-E.bound)) fun D hsz _ hgate => ?_⟩
-    refine ⟨fun u q hq => ?_, fun v r _ => ?_⟩
-    · rw [D.evalWire_const u _ _ hgate, hLhsY]
-      have hsat : E.bound ≤ E.lhs (Sum.elim u q) := hq E hE
+    refine snoc_const hsz hP (-E.bound) (fun u q hq => ?_) (fun v r _ => ?_)
+    · have hsat : E.bound ≤ E.lhs (Sum.elim u q) := hq E hE
       rw [lhs_sum_elim_split, lhs_sum_elim_false_of_zero hex, zero_add] at hsat
+      rw [hY]
       omega
-    · rw [D.evalWire_const v _ _ hgate, hLhsXZ, Ineq.bound_relabel,
-        lhs_sum_elim_false_of_zero hex]
+    · rw [hXZ, Ineq.bound_relabel, lhs_sum_elim_false_of_zero hex]
       omega
 
-private theorem prefixInterpolates_hyp_right
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀)
-    {F : Ineq (Fin m ⊕ Z)} (hF : F ∈ ΓB) :
-    ∃ gates, PrefixInterpolates ΓA ΓB (F.relabel (Sum.map id Sum.inr) :: ls₀) gates := by
-  refine ⟨_, prefixInterpolates_cons h₀ _ (.const 0) fun D hsz _ hgate => ?_⟩
-  refine ⟨fun u q _ => ?_, fun v r hr => ?_⟩
-  · rw [D.evalWire_const u _ _ hgate, negLhsY, Ineq.lhs_relabel]
-    have hcomp : Sum.elim (fun _ => false) (Sum.elim q (fun _ => false)) ∘
-        Sum.map id Sum.inr = fun _ : Fin m ⊕ Z => false := by
-      funext x
-      cases x <;> rfl
-    rw [hcomp, lhs_false, neg_zero]
-  · rw [D.evalWire_const v _ _ hgate, negLhsXZ, Ineq.lhs_relabel, Ineq.bound_relabel]
-    have hcomp : Sum.elim v (Sum.elim (fun _ : Y => false) r) ∘ Sum.map id Sum.inr =
-        Sum.elim v r := by
-      funext x
-      cases x <;> rfl
-    rw [hcomp]
-    have hsat : F.bound ≤ F.lhs (Sum.elim v r) := hr F hF
-    omega
-
-private theorem prefixInterpolates_nonneg
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀) (v : Fin m ⊕ (Y ⊕ Z)) :
-    ∃ gates, PrefixInterpolates ΓA ΓB (Ineq.nonneg v :: ls₀) gates := by
-  refine ⟨_, prefixInterpolates_cons h₀ _ (.const 0) fun D hsz _ hgate => ?_⟩
-  refine ⟨fun u q _ => ?_, fun v' r _ => ?_⟩
-  · rw [D.evalWire_const u _ _ hgate, negLhsY, Ineq.lhs_nonneg]
-    cases Sum.elim (fun _ => false) (Sum.elim q (fun _ => false)) v <;> decide
-  · rw [D.evalWire_const v' _ _ hgate, Ineq.bound_nonneg, negLhsXZ, Ineq.lhs_nonneg]
-    cases Sum.elim v' (Sum.elim (fun _ => false) r) v <;> decide
-
-private theorem prefixInterpolates_leOne
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀) (v : Fin m ⊕ (Y ⊕ Z)) :
-    ∃ gates, PrefixInterpolates ΓA ΓB (Ineq.leOne v :: ls₀) gates := by
-  let cval : ℤ := match v with | .inr (.inl _) => 1 | _ => 0
-  refine ⟨_, prefixInterpolates_cons h₀ _ (.const cval) fun D hsz _ hgate => ?_⟩
-  refine ⟨fun u q _ => ?_, fun v' r _ => ?_⟩
-  · rw [D.evalWire_const u _ _ hgate, negLhsY, Ineq.lhs_leOne, neg_neg]
-    rcases v with i | (y₀ | w₀)
-    · simp [cval]
-    · simp only [Sum.elim_inr, Sum.elim_inl, cval]
-      cases q y₀ <;> decide
-    · simp [cval]
-  · rw [D.evalWire_const v' _ _ hgate, Ineq.bound_leOne, negLhsXZ, Ineq.lhs_leOne, neg_neg]
-    rcases v with i₀ | (y₀ | w₀)
-    · simp only [Sum.elim_inl, cval]
-      cases v' i₀ <;> decide
-    · simp [cval]
-    · simp only [Sum.elim_inr, cval]
-      cases r w₀ <;> decide
-
-private theorem prefixInterpolates_add
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀)
-    {I J : Ineq (Fin m ⊕ (Y ⊕ Z))} (hI : I ∈ ls₀) (hJ : J ∈ ls₀) :
-    ∃ gates, PrefixInterpolates ΓA ΓB ((I + J) :: ls₀) gates := by
-  obtain ⟨i, hi⟩ := exists_getElem_reverse_of_mem hI
-  obtain ⟨j, hj⟩ := exists_getElem_reverse_of_mem hJ
-  refine ⟨_, prefixInterpolates_cons h₀ (I + J)
-    (.bin i j (· + ·) fun _ _ _ _ ha hb => add_le_add ha hb) fun D hsz hprev hgate => ?_⟩
-  obtain ⟨hLi, hRi⟩ := hi ▸ hprev i
-  obtain ⟨hLj, hRj⟩ := hj ▸ hprev j
-  refine ⟨fun u q hq => ?_, fun v r hr => ?_⟩
-  · rw [D.evalWire_bin u _ _ _ _ _ hgate, negLhsY_add]
-    exact add_le_add (hLi u q hq) (hLj u q hq)
-  · rw [D.evalWire_bin v _ _ _ _ _ hgate, negLhsXZ_add, Ineq.bound_add]
-    have h1 := hRi v r hr
-    have h2 := hRj v r hr
-    omega
-
-private theorem prefixInterpolates_smul
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀)
-    {I : Ineq (Fin m ⊕ (Y ⊕ Z))} (c : ℕ) (hI : I ∈ ls₀) :
-    ∃ gates, PrefixInterpolates ΓA ΓB ((c • I) :: ls₀) gates := by
-  obtain ⟨i, hi⟩ := exists_getElem_reverse_of_mem hI
-  refine ⟨_, prefixInterpolates_cons h₀ (c • I)
-    (.unary i (fun a => (c : ℤ) * a)
-      fun _ _ ha => Int.mul_le_mul_of_nonneg_left ha (Int.natCast_nonneg c))
-    fun D hsz hprev hgate => ?_⟩
-  obtain ⟨hLi, hRi⟩ := hi ▸ hprev i
-  refine ⟨fun u q hq => ?_, fun v r hr => ?_⟩
-  · rw [D.evalWire_unary u _ _ _ _ hgate, negLhsY_nsmul]
-    exact Int.mul_le_mul_of_nonneg_left (hLi u q hq) (Int.natCast_nonneg c)
-  · rw [D.evalWire_unary v _ _ _ _ hgate, negLhsXZ_nsmul, Ineq.bound_nsmul, nsmul_eq_mul,
-      ← mul_add, ← mul_neg]
-    exact Int.mul_le_mul_of_nonneg_left (hRi v r hr) (Int.natCast_nonneg c)
-
-private theorem prefixInterpolates_div
-    {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
-    {ls₀ : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
-    {gates₀ : (t : Fin ls₀.length) → MonRealGate m ℤ t.val}
-    (h₀ : PrefixInterpolates ΓA ΓB ls₀ gates₀)
-    {I : Ineq (Fin m ⊕ (Y ⊕ Z))} {c : ℕ} (hc : 0 < c)
-    (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v) (hI : I ∈ ls₀) :
-    ∃ gates, PrefixInterpolates ΓA ΓB (I.div c :: ls₀) gates := by
-  obtain ⟨i, hi⟩ := exists_getElem_reverse_of_mem hI
-  have hc_pos : (0 : ℤ) < c := Int.natCast_pos.2 hc
-  refine ⟨_, prefixInterpolates_cons h₀ (I.div c)
-    (.unary i (fun a => a / (c : ℤ)) fun _ _ ha => Int.ediv_le_ediv hc_pos ha)
-    fun D hsz hprev hgate => ?_⟩
-  obtain ⟨hLi, hRi⟩ := hi ▸ hprev i
-  refine ⟨fun u q hq => ?_, fun v r hr => ?_⟩
-  · rw [D.evalWire_unary u _ _ _ _ hgate]
-    have h1 := hLi u q hq
-    rw [negLhsY_div hdvd q, mul_comm] at h1
-    exact (Int.le_ediv_iff_mul_le hc_pos).2 h1
-  · rw [D.evalWire_unary v _ _ _ _ hgate, Ineq.bound_div, neg_neg]
-    have h2 := hRi v r hr
-    rw [negLhsXZ_div hdvd v r] at h2
-    have h3 : (D.evalWire v ⟨i.val, Nat.lt_trans i.isLt hsz⟩ +
-        (c : ℤ) * negLhsXZ (I.div c) v r) / (c : ℤ) ≤ (-I.bound) / (c : ℤ) :=
-      Int.ediv_le_ediv hc_pos h2
-    rwa [Int.add_mul_ediv_left _ _ hc_pos.ne'] at h3
-
-private theorem prefixInterpolates_of_isProof
+private theorem exists_monRealPrefix_of_isProof
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
     {ls : List (Ineq (Fin m ⊕ (Y ⊕ Z)))}
     (h : IsProof (Ineq.relabel (Sum.map id Sum.inl) '' ΓA ∪
@@ -407,31 +201,68 @@ private theorem prefixInterpolates_of_isProof
     (hpos : ∀ E ∈ ΓA, ∀ i : Fin m, 0 ≤ E.coeff (.inl i))
     (hunit : ∀ E ∈ ΓA, ∀ i₁ i₂ : Fin m,
       E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂) :
-    ∃ gates, PrefixInterpolates ΓA ΓB ls gates := by
+    ∃ P : MonRealPrefix m ℤ, P.size ≤ ls.length ∧
+      ∀ I ∈ ls, ∃ t ht, WireInterpolates ΓA ΓB I P t ht := by
   induction h with
-  | nil =>
-    exact ⟨fun t => t.elim0,
-      fun _ _ hk₁ _ _ t => absurd (Nat.lt_of_lt_of_le t.isLt hk₁) (Nat.not_lt_zero _)⟩
+  | nil => exact ⟨⟨0, fun t => t.elim0⟩, le_rfl, fun _ h => nomatch h⟩
   | hyp _ hI ih =>
-    obtain ⟨gates₀, h₀⟩ := ih
+    obtain ⟨P, hsz, hP⟩ := ih
     rcases hI with ⟨E, hE, rfl⟩ | ⟨F, hF, rfl⟩
-    · exact prefixInterpolates_hyp_left h₀ hE (hpos E hE) (hunit E hE)
-    · exact prefixInterpolates_hyp_right h₀ hF
+    · exact snoc_hyp_left hsz hP hE (hpos E hE) (hunit E hE)
+    · refine snoc_const hsz hP 0
+        (fun _ q _ => by
+          rw [negLhsY, Ineq.lhs_relabel]
+          simp [Sum.elim_comp_map, Sum.elim_comp_inr, Ineq.lhs_eq_finsuppSum])
+        (fun v r hr => by
+          simpa only [Ineq.Holds, negLhsXZ, Ineq.lhs_relabel, Ineq.bound_relabel, Sum.elim_comp_map,
+            Sum.elim_comp_inr, Function.comp_id, zero_add, neg_le_neg_iff] using hr F hF)
   | nonneg _ v ih =>
-    obtain ⟨gates₀, h₀⟩ := ih
-    exact prefixInterpolates_nonneg h₀ v
+    obtain ⟨P, hsz, hP⟩ := ih
+    exact snoc_const hsz hP 0
+      (fun _ q _ => by
+        cases h : Sum.elim (fun _ => false) (Sum.elim q (fun _ => false)) v <;> simp [negLhsY, h])
+      (fun v' r _ => by
+        cases h : Sum.elim v' (Sum.elim (fun _ => false) r) v <;> simp [negLhsXZ, h])
   | leOne _ v ih =>
-    obtain ⟨gates₀, h₀⟩ := ih
-    exact prefixInterpolates_leOne h₀ v
-  | add _ hI hJ ih =>
-    obtain ⟨gates₀, h₀⟩ := ih
-    exact prefixInterpolates_add h₀ hI hJ
-  | smul _ c _ hI ih =>
-    obtain ⟨gates₀, h₀⟩ := ih
-    exact prefixInterpolates_smul h₀ c hI
-  | div _ c hc hdvd hI ih =>
-    obtain ⟨gates₀, h₀⟩ := ih
-    exact prefixInterpolates_div h₀ hc hdvd hI
+    obtain ⟨P, hsz, hP⟩ := ih
+    rcases v with i₀ | y₀ | w₀
+    · exact snoc_const hsz hP 0 (fun _ _ _ => by simp [negLhsY])
+        (fun v' _ _ => by cases h : v' i₀ <;> simp [negLhsXZ, h])
+    · exact snoc_const hsz hP 1 (fun _ q _ => by cases h : q y₀ <;> simp [negLhsY, h])
+        (fun _ _ _ => by simp [negLhsXZ])
+    · exact snoc_const hsz hP 0 (fun _ _ _ => by simp [negLhsY])
+        (fun _ r _ => by cases h : r w₀ <;> simp [negLhsXZ, h])
+  | @add _ I J _ hI hJ ih =>
+    obtain ⟨P, hsz, hP⟩ := ih
+    obtain ⟨i, hi, hLi, hRi⟩ := hP I hI
+    obtain ⟨j, hj, hLj, hRj⟩ := hP J hJ
+    refine snoc_interpolates hsz hP
+      (.bin ⟨i, hi⟩ ⟨j, hj⟩ (· + ·) fun _ _ _ _ => add_le_add)
+      ⟨fun u q hq => (P.evalWire_snoc_last _ u).symm ▸ by
+        rw [negLhsY, Ineq.lhs_add, neg_add]
+        exact add_le_add (hLi u q hq) (hLj u q hq),
+       fun v r hr => (P.evalWire_snoc_last _ v).symm ▸ by
+        rw [negLhsXZ, Ineq.lhs_add, neg_add, Ineq.bound_add, neg_add, add_add_add_comm]
+        exact add_le_add (hRi v r hr) (hRj v r hr)⟩
+  | @smul _ I _ c _ hI ih =>
+    obtain ⟨P, hsz, hP⟩ := ih
+    have hmul {a b : ℤ} (h : a ≤ b) := Int.mul_le_mul_of_nonneg_left h (Int.natCast_nonneg c)
+    exact snoc_unary hsz hP hI _ (fun _ _ => hmul)
+      (fun _ _ h1 => by simpa only [negLhsY, Ineq.lhs_nsmul, ← mul_neg] using hmul h1)
+      (fun _ _ _ h2 => by simpa only [negLhsXZ, Ineq.lhs_nsmul, ← mul_neg, Ineq.bound_nsmul,
+        nsmul_eq_mul, ← mul_add] using hmul h2)
+  | @div _ I _ c hc hdvd hI ih =>
+    obtain ⟨P, hsz, hP⟩ := ih
+    have hc_pos : (0 : ℤ) < c := Int.natCast_pos.2 hc
+    have hdiv (σ) : -I.lhs σ = c * -(I.div c).lhs σ := by
+      rw [Ineq.lhs_of_coeff_eq_smul σ (Ineq.smul_coeff_div hdvd).symm, mul_neg]
+    refine snoc_unary hsz hP hI (· / (c : ℤ)) (fun _ _ => Int.ediv_le_ediv hc_pos)
+      (fun _ _ h1 => (Int.le_ediv_iff_mul_le hc_pos).2
+        (by simpa only [negLhsY, hdiv, mul_comm] using h1))
+      (fun _ _ _ h2 => by
+        rw [negLhsXZ, hdiv] at h2
+        simpa only [Ineq.bound_div, neg_neg, negLhsXZ, Int.add_mul_ediv_left _ _ hc_pos.ne'] using
+          Int.ediv_le_ediv hc_pos h2)
 
 /-- **Unit-shared monotone integer-circuit interpolation for canonical
 `Cslib.Logic.PL.CuttingPlanes.IsProof`**, a step after [Pudlak1997] and not Pudlák's
@@ -455,23 +286,14 @@ public theorem IsProof.exists_monRealDAG_int_of_unitShared
       D.size ≤ ls.length ∧
       (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) → 0 ≤ D.eval u) ∧
       (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) → ¬ 0 ≤ D.eval v) := by
-  obtain ⟨gates, hgates⟩ := prefixInterpolates_of_isProof h hpos hunit
-  obtain ⟨t₀, ht₀⟩ := exists_getElem_reverse_of_mem hc
-  let D : MonRealDAG m ℤ :=
-    { size := t₀.val + 1
-      hPos := Nat.zero_lt_succ _
-      gates := fun t => gates ⟨t.val, Nat.lt_of_lt_of_le t.isLt (Nat.succ_le_of_lt t₀.isLt)⟩ }
-  have hwire := hgates D (t₀.val + 1) (Nat.succ_le_of_lt t₀.isLt) le_rfl
-    (fun _ => rfl) ⟨t₀.val, Nat.lt_succ_self _⟩
-  rw [ht₀] at hwire
-  have heval : ∀ x, D.eval x = D.evalWire x ⟨t₀.val, Nat.lt_succ_self _⟩ := fun _ => rfl
-  refine ⟨D, Nat.succ_le_of_lt t₀.isLt, fun u q hq => ?_, fun v r hr => ?_⟩
-  · have h1 : negLhsY Ineq.contra q ≤ D.evalWire u ⟨t₀.val, Nat.lt_succ_self _⟩ := hwire.1 u q hq
-    rw [heval u]
-    simpa only [negLhsY, Ineq.lhs_contra, neg_zero] using h1
-  · have h2 : D.evalWire v ⟨t₀.val, Nat.lt_succ_self _⟩ + negLhsXZ Ineq.contra v r ≤
-        -(Ineq.contra : Ineq (Fin m ⊕ (Y ⊕ Z))).bound := hwire.2 v r hr
-    rw [heval v]
+  obtain ⟨P, hsz, hP⟩ := exists_monRealPrefix_of_isProof h hpos hunit
+  obtain ⟨t₀, ht₀, hL, hR⟩ := hP _ hc
+  refine ⟨P.toDAG t₀ ht₀, (Nat.succ_le_of_lt ht₀).trans hsz, fun u q hq => ?_, fun v r hr => ?_⟩
+  · rw [P.eval_toDAG]
+    have h1 := hL u q hq
+    rwa [negLhsY, Ineq.lhs_contra, neg_zero] at h1
+  · rw [P.eval_toDAG]
+    have h2 := hR v r hr
     rw [negLhsXZ, Ineq.lhs_contra, neg_zero, add_zero, Ineq.bound_contra] at h2
     omega
 

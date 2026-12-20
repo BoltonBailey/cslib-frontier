@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Instances.Int
-import Mathlib.Topology.Order.OrderClosed
 
 /-!
 # Completeness of cutting planes
@@ -127,6 +124,47 @@ private theorem lhs_falseLit (σ : V → Bool) (v : V) :
   cases h : σ v <;>
     simp [falseLit, h, Literal.toIneq, Ineq.nonneg, Ineq.leOne, -Finsupp.single_neg]
 
+/-- Adding positive multiples of `(falseLit σ v).toIneq` for `v ∈ S` to `I₀` and dividing by `M`
+yields `L + ∑_{v ∈ S} (falseLit σ v).toIneq`, whenever the coefficients match modulo `S` and the
+tight-slack difference lies in `(-M, 0]`. -/
+private theorem derivableInSize_div_falseLit {I₀ L : Ineq V} {S : Finset V} {σ : V → Bool}
+    {M s : ℕ} (hI₀ : DerivableInSize Γ I₀ s)
+    (hS : ∀ w ∉ S, (M : ℤ) * L.coeff w = I₀.coeff w)
+    (hpos : ∀ w ∈ S, 0 < (M : ℤ) + ((M : ℤ) * L.coeff w - I₀.coeff w) * sgn σ w)
+    (hlo : -(M : ℤ) < (I₀.bound - I₀.lhs σ) - M * (L.bound - L.lhs σ))
+    (hhi : (I₀.bound - I₀.lhs σ) - M * (L.bound - L.lhs σ) ≤ 0) :
+    DerivableInSize Γ (L + ∑ v ∈ S, (falseLit σ v).toIneq) (s + #S * 3 + 1) := by
+  classical
+  set k : V → ℕ := fun v => ((M : ℤ) + (M * L.coeff v - I₀.coeff v) * sgn σ v).toNat
+  have hk (v : V) (hv : v ∈ S) : (k v : ℤ) = M + (M * L.coeff v - I₀.coeff v) * sgn σ v :=
+    Int.toNat_of_nonneg (by have := hpos v hv; omega)
+  set K : Ineq V := L + ∑ v ∈ S, (falseLit σ v).toIneq
+  set J : Ineq V := I₀ + ∑ v ∈ S, k v • (falseLit σ v).toIneq
+  have hJ : DerivableInSize Γ J (s + #S * 3) :=
+    hI₀.add_sum S fun v hv =>
+      (DerivableInSize.literal _).smul _ (by have := hpos v hv; have := hk v hv; omega)
+  have hcoeff : J.coeff = (M : ℤ) • K.coeff := by
+    ext w
+    simp only [J, K, coeff_add, coeff_sum, coeff_nsmul, coeff_falseLit, add_apply, sum_apply,
+      smul_apply, Finsupp.single_apply, smul_eq_mul, nsmul_eq_mul, Finsupp.smul_single, sum_ite_eq]
+    by_cases hw : w ∈ S
+    · simp only [hw, ite_true, hk w hw]
+      rw [add_mul, mul_assoc, sgn_mul_self, mul_one, mul_add]
+      omega
+    · simp [hw, hS w hw]
+  have hJK : J.lhs σ = M * K.lhs σ := lhs_of_coeff_eq_smul σ hcoeff
+  have hslackJ : J.bound - J.lhs σ = I₀.bound - I₀.lhs σ := by
+    simp only [J, bound_add, bound_sum, bound_nsmul, lhs_add, lhs_sum, lhs_nsmul, lhs_falseLit,
+      nsmul_eq_mul]
+    omega
+  have hMK : (M : ℤ) * K.bound - M * K.lhs σ = M * (L.bound - L.lhs σ) := by
+    rw [← mul_sub]
+    congr 1
+    simp only [K, bound_add, bound_sum, lhs_add, lhs_sum, lhs_falseLit]
+    omega
+  have hdiv : J.div M = K := div_eq_of hcoeff (by rw [mul_sub, mul_one]; omega) (by omega)
+  exact hdiv ▸ hJ.div M (by omega) fun v => ⟨K.coeff v, by simp [hcoeff]⟩
+
 /-- **The clause excluding `σ`**: from an inequality `I` that fails under `σ` and whose variables
 lie in `S`, the inequality `∑_{v ∈ S} ℓᵥ ≥ 1` of the literals `ℓᵥ` false under `σ` is derivable,
 by adding multiples of their axioms and one rounded division. -/
@@ -134,45 +172,21 @@ private theorem derivableInSize_excl {I : Ineq V} {S : Finset V} (hS : I.coeff.s
     {σ : V → Bool} (hσ : ¬ I.Holds σ) {s : ℕ} (hI : DerivableInSize Γ I s) :
     DerivableInSize Γ (contra + ∑ v ∈ S, (falseLit σ v).toIneq) (s + #S * 3 + 1) := by
   classical
-  set d : ℤ := I.bound - I.lhs σ with hd_def
-  have hd : 0 < d := by rw [Holds, not_le] at hσ; omega
-  set A : ℤ := ∑ v ∈ S, |I.coeff v|
-  have hA : 0 ≤ A := sum_nonneg fun v _ => abs_nonneg _
-  set M : ℕ := (A + d).toNat
-  have hM : (M : ℤ) = A + d := Int.toNat_of_nonneg (by omega)
-  have hM0 : 0 < M := by omega
-  have hle : ∀ v ∈ S, I.coeff v * sgn σ v ≤ A := fun v hv => by
-    refine le_trans ?_ (single_le_sum (f := fun v => |I.coeff v|) (fun _ _ => abs_nonneg _) hv)
-    cases h : σ v <;> simp [sgn, h, le_abs_self, neg_le_abs]
-  set k : V → ℕ := fun v => ((M : ℤ) - I.coeff v * sgn σ v).toNat
-  have hk : ∀ v ∈ S, (k v : ℤ) = M - I.coeff v * sgn σ v := fun v hv =>
-    Int.toNat_of_nonneg (by have := hle v hv; omega)
-  have hk0 : ∀ v ∈ S, 0 < k v := fun v hv => by have := hle v hv; have := hk v hv; omega
-  set K : Ineq V := contra + ∑ v ∈ S, (falseLit σ v).toIneq
-  set J : Ineq V := I + ∑ v ∈ S, k v • (falseLit σ v).toIneq
-  have hJ : DerivableInSize Γ J (s + #S * (2 + 1)) :=
-    hI.add_sum S fun v hv => (DerivableInSize.literal _).smul _ (hk0 v hv)
-  have hcoeff : J.coeff = (M : ℤ) • K.coeff := by
-    ext w
-    simp only [J, K, coeff_add, coeff_sum, coeff_nsmul, coeff_contra, coeff_falseLit,
-      add_apply, sum_apply, smul_apply, Finsupp.single_apply,
-      zero_add, smul_eq_mul, Finsupp.smul_single, sum_ite_eq]
-    by_cases hw : w ∈ S
-    · simp only [hw, ite_true]
-      linear_combination (-I.coeff w) * sgn_mul_self σ w + sgn σ w * hk w hw
-    · have : I.coeff w = 0 := Finsupp.notMem_support_iff.1 fun h => hw (hS h)
-      simp [hw, this]
-  have hlhsK : K.lhs σ = K.bound - 1 := by
-    simp only [K, lhs_add, lhs_sum, bound_add, bound_sum, lhs_falseLit, bound_contra]
-    simp [lhs_eq_finsuppSum]
-  have hlhsJ : J.lhs σ = I.lhs σ + ∑ v ∈ S, (k v : ℤ) * (falseLit σ v).toIneq.bound := by
-    simp only [J, lhs_add, lhs_sum, lhs_nsmul, lhs_falseLit]
-  have hboundJ : J.bound = I.bound + ∑ v ∈ S, (k v : ℤ) * (falseLit σ v).toIneq.bound := by
-    simp only [J, bound_add, bound_sum, bound_nsmul, nsmul_eq_mul]
-  have hJK : J.lhs σ = M * (K.bound - 1) := hlhsK ▸ lhs_of_coeff_eq_smul σ hcoeff
-  have hdiv : J.div M = K := by
-    refine div_eq_of hcoeff ?_ ?_ <;> linarith
-  exact hdiv ▸ hJ.div M hM0 fun v => ⟨K.coeff v, by simp [hcoeff]⟩
+  have hd : 0 < I.bound - I.lhs σ := by rw [Holds, not_le] at hσ; omega
+  have hA : 0 ≤ ∑ v ∈ S, |I.coeff v| := sum_nonneg fun _ _ => abs_nonneg _
+  set M : ℕ := ((∑ v ∈ S, |I.coeff v|) + (I.bound - I.lhs σ)).toNat
+  have hM : (M : ℤ) = (∑ v ∈ S, |I.coeff v|) + (I.bound - I.lhs σ) :=
+    Int.toNat_of_nonneg (by omega)
+  refine derivableInSize_div_falseLit (M := M) hI (fun w hw => ?_) (fun w hw => ?_) ?_ ?_
+  · simp [Finsupp.notMem_support_iff.1 fun h => hw (hS h)]
+  · have hle : |I.coeff w * sgn σ w| ≤ ∑ v ∈ S, |I.coeff v| := by
+      cases h : σ w <;>
+        simpa [sgn, h] using single_le_sum (f := fun v => |I.coeff v|) (fun _ _ => abs_nonneg _) hw
+    have := abs_le.1 hle
+    simp only [coeff_contra, FunLike.coe_zero, Pi.zero_apply, mul_zero, zero_sub, neg_mul]
+    omega
+  · simp only [bound_contra, lhs_contra, sub_zero, mul_one]; omega
+  · simp only [bound_contra, lhs_contra, sub_zero, mul_one]; omega
 
 /-! ### Eliminating variables by a decision tree -/
 
@@ -187,23 +201,22 @@ private theorem exists_derivableInSize_merge [DecidableEq V] {I : Ineq V} {T : F
   set τ' := Function.update τ x (!τ x)
   set L : Ineq V := I + ∑ v ∈ T, (falseLit τ v).toIneq
   have hT : ∑ v ∈ T, (falseLit τ' v).toIneq = ∑ v ∈ T, (falseLit τ v).toIneq :=
-    sum_congr rfl fun v hv => by
-      simp only [falseLit, τ', Function.update_of_ne (ne_of_mem_of_not_mem hv hx)]
+    sum_congr rfl fun v hv => by simp [falseLit, τ', ne_of_mem_of_not_mem hv hx]
   have hx' : (falseLit τ x).toIneq + (falseLit τ' x).toIneq = -contra := by
     rw [← nonneg_add_leOne x]
     cases hτ : τ x <;> simp [τ', falseLit, hτ, add_comm]
   obtain ⟨t, ht⟩ := h τ
   obtain ⟨t', ht'⟩ := h τ'
-  rw [sum_insert hx, ← add_assoc, add_comm _ (falseLit τ x).toIneq, add_assoc] at ht
-  rw [sum_insert hx, hT, ← add_assoc, add_comm _ (falseLit τ' x).toIneq, add_assoc] at ht'
-  have hsum : (falseLit τ x).toIneq + L + ((falseLit τ' x).toIneq + L) = 2 • L - contra := by
-    rw [two_nsmul, sub_eq_add_neg, ← hx']
-    abel
-  have hcoeff : (2 • L - contra).coeff = ((2 : ℕ) : ℤ) • L.coeff := by simp [two_smul]
-  have := (ht.add ht').div 2 two_pos fun v =>
-    ⟨L.coeff v, by rw [hsum, hcoeff, smul_apply, smul_eq_mul]⟩
-  rw [hsum, div_eq_of hcoeff (by simp; omega) (by simp)] at this
-  exact ⟨_, this⟩
+  have hsum : (I + ∑ v ∈ insert x T, (falseLit τ v).toIneq) +
+      (I + ∑ v ∈ insert x T, (falseLit τ' v).toIneq) = 2 • L - contra := by
+    rw [sum_insert hx, sum_insert hx, hT, two_nsmul, sub_eq_add_neg, ← hx',
+      add_left_comm I, add_left_comm I, add_add_add_comm, add_comm]
+  have hdiv : (2 • L - contra).div 2 = L :=
+    div_eq_of (by simp [two_smul])
+      (by simp only [bound_sub, bound_nsmul, bound_contra, nsmul_eq_mul]; omega) (by simp)
+  exact ⟨_, hdiv ▸ hsum ▸ (ht.add ht').div 2 two_pos fun v =>
+    ⟨L.coeff v, by simp only [hsum, coeff_sub, coeff_nsmul, coeff_contra, sub_zero, smul_apply,
+      nsmul_eq_mul]⟩⟩
 
 /-- **Eliminating the variables of `W`**: if `I + ∑_{v ∈ W} ℓᵥ` is derivable for every
 assignment `τ`, where `ℓᵥ` is the literal on `v` false under `τ`, then `I` is derivable, by
@@ -212,19 +225,9 @@ private theorem exists_derivableInSize_of_forall_falseLit {I : Ineq V} (W : Fins
     (hleaf : ∀ τ : V → Bool, ∃ t, DerivableInSize Γ (I + ∑ v ∈ W, (falseLit τ v).toIneq) t) :
     ∃ t, DerivableInSize Γ I t := by
   classical
-  have key : ∀ U T : Finset V, (∀ τ : V → Bool,
-      ∃ t, DerivableInSize Γ (I + ∑ v ∈ T ∪ U, (falseLit τ v).toIneq) t) →
-      ∀ τ : V → Bool, ∃ t, DerivableInSize Γ (I + ∑ v ∈ T, (falseLit τ v).toIneq) t := by
-    intro U
-    induction U using Finset.induction_on with
-    | empty => simp
-    | @insert x U _ ih =>
-      intro T h τ
-      have h' := ih (insert x T) fun τ => by rw [insert_union, ← union_insert]; exact h τ
-      by_cases hxT : x ∈ T
-      · simpa [insert_eq_of_mem hxT] using h' τ
-      · exact exists_derivableInSize_merge hxT h'
-  simpa using key W ∅ (by simpa using hleaf) fun _ => false
+  induction W using Finset.induction_on with
+  | empty => simpa using hleaf fun _ => false
+  | @insert x W hx ih => exact ih fun _ => exists_derivableInSize_merge hx hleaf
 
 /-! ### Completeness -/
 
@@ -234,23 +237,19 @@ fails, which gives the clause excluding `τ`, and eliminating the variables of `
 private theorem exists_refutableInSize_of_finite (hΓ : Γ.Finite)
     (h : ¬ ∃ σ : V → Bool, ∀ I ∈ Γ, I.Holds σ) : ∃ s, RefutableInSize Γ s := by
   classical
-  set S : Finset V := hΓ.toFinset.biUnion fun I => I.coeff.support
-  refine exists_derivableInSize_of_forall_falseLit S fun τ => ?_
-  obtain ⟨I, hI, hIτ⟩ : ∃ I ∈ Γ, ¬ I.Holds τ := by
-    by_contra! hne
-    exact h ⟨τ, hne⟩
+  refine exists_derivableInSize_of_forall_falseLit (hΓ.toFinset.biUnion (·.coeff.support))
+    fun τ => ?_
+  have ⟨I, hI, hIτ⟩ : ∃ I ∈ Γ, ¬ I.Holds τ := by push Not at h; exact h τ
   exact ⟨_, derivableInSize_excl
-    (subset_biUnion_of_mem (fun I : Ineq V => I.coeff.support) (hΓ.mem_toFinset.2 hI))
-    hIτ (.hyp hI)⟩
+    (subset_biUnion_of_mem (·.coeff.support) (hΓ.mem_toFinset.2 hI)) hIτ (.hyp hI)⟩
 
 /-- The 0/1 solutions of an inequality form a closed set of assignments. -/
-private theorem isClosed_setOf_holds (I : Ineq V) : IsClosed {σ : V → Bool | I.Holds σ} := by
-  have : Continuous fun σ : V → Bool => I.lhs σ := by
-    simp only [lhs_eq_finsuppSum, Finsupp.sum]
-    exact continuous_finsetSum _ fun v _ =>
-      (continuous_of_discreteTopology (f := fun b : Bool => I.coeff v * b.toInt)).comp
-        (continuous_apply v)
-  exact isClosed_le continuous_const this
+private theorem isClosed_setOf_holds (I : Ineq V) : IsClosed {σ : V → Bool | I.Holds σ} :=
+  isClosed_le continuous_const <| by
+    simpa only [lhs_eq_finsuppSum, Finsupp.sum, Function.comp_def] using
+      continuous_finsetSum _ fun v _ =>
+        (continuous_of_discreteTopology (f := fun b : Bool => I.coeff v * b.toInt)).comp
+          (continuous_apply v)
 
 /-- **Refutation completeness of cutting planes**: every system of integer linear inequalities
 with no 0/1 solution has a cutting planes refutation. The system may be infinite: by compactness
@@ -265,9 +264,9 @@ theorem exists_refutableInSize_of_not_exists_holds (h : ¬ ∃ σ : V → Bool, 
     (u.image Subtype.val).finite_toSet fun ⟨σ, hσ⟩ =>
       Set.disjoint_left.1 hu (Set.mem_univ σ)
         (Set.mem_iInter₂.2 fun I hI => hσ I.val (mem_coe.2 (mem_image_of_mem _ hI)))
-  refine ⟨s, ls, hls.mono fun _ hI => ?_, hc, hlen⟩
-  obtain ⟨J, -, rfl⟩ := mem_image.1 (mem_coe.1 hI)
-  exact J.property
+  exact ⟨s, ls,
+    hls.mono fun _ hI => (mem_image.1 hI).elim fun J hJ => hJ.2 ▸ J.property,
+    hc, hlen⟩
 
 /-- **Cutting planes refute exactly the systems with no 0/1 solution.** -/
 theorem exists_refutableInSize_iff_not_exists_holds :
@@ -289,49 +288,26 @@ private theorem exists_derivableInSize_leaf {A : V →₀ ℤ} {c : ℤ} {S : Fi
     (hI : DerivableInSize Γ ⟨A, c⟩ s) :
     ∃ t, DerivableInSize Γ (⟨A, c + 1⟩ + ∑ v ∈ S, (falseLit τ v).toIneq) t := by
   classical
-  set I : Ineq V := ⟨A, c⟩
-  set X : ℤ := I.lhs τ
-  set B : ℤ := ∑ v ∈ S, |A v|
-  set d : ℕ := (B + (X - c) + 1).toNat
-  have hB : 0 ≤ B := sum_nonneg fun v _ => abs_nonneg _
-  have hd : (d : ℤ) = B + (X - c) + 1 := Int.toNat_of_nonneg (by omega)
-  have hd2 : 2 ≤ d := by omega
-  have hd1 : ((d - 1 : ℕ) : ℤ) = d - 1 := by push_cast [Nat.cast_sub (by omega : 1 ≤ d)]; ring
-  have hle : ∀ v ∈ S, -(A v * sgn τ v) ≤ B := fun v hv => by
-    refine le_trans ?_ (single_le_sum (f := fun v => |A v|) (fun _ _ => abs_nonneg _) hv)
-    cases h : τ v <;> simp [sgn, h, le_abs_self, neg_le_abs]
-  set k : V → ℕ := fun v => ((d : ℤ) + A v * sgn τ v).toNat
-  have hk : ∀ v ∈ S, (k v : ℤ) = d + A v * sgn τ v := fun v hv =>
-    Int.toNat_of_nonneg (by have := hle v hv; omega)
-  have hk0 : ∀ v ∈ S, 0 < k v := fun v hv => by have := hle v hv; have := hk v hv; omega
-  set K : Ineq V := ⟨A, c + 1⟩ + ∑ v ∈ S, (falseLit τ v).toIneq
-  set J : Ineq V := (d - 1) • I + ∑ v ∈ S, k v • (falseLit τ v).toIneq
-  have hJ : DerivableInSize Γ J (s + 1 + #S * (2 + 1)) :=
-    (hI.smul (d - 1) (by omega)).add_sum S fun v hv => (DerivableInSize.literal _).smul _ (hk0 v hv)
-  have hcoeff : J.coeff = (d : ℤ) • K.coeff := by
-    ext w
-    simp only [J, K, I, coeff_add, coeff_sum, coeff_nsmul, coeff_falseLit,
-      add_apply, sum_apply, smul_apply, Finsupp.single_apply,
-      smul_eq_mul, Finsupp.smul_single, sum_ite_eq, nsmul_eq_mul]
-    by_cases hw : w ∈ S
-    · simp only [hw, ite_true]
-      rw [hd1]
-      linear_combination (A w) * sgn_mul_self τ w + sgn τ w * hk w hw
-    · have : A w = 0 := Finsupp.notMem_support_iff.1 fun h => hw (hS h)
-      simp [hw, this]
-  have hlhsK : K.lhs τ = X + ∑ v ∈ S, (falseLit τ v).toIneq.bound := by
-    have hX : (⟨A, c + 1⟩ : Ineq V).lhs τ = X := lhs_congr (I := ⟨A, c + 1⟩) (J := I) rfl τ
-    simp only [K, lhs_add, lhs_sum, lhs_falseLit, hX]
-  have hlhsJ : J.lhs τ = (d - 1 : ℕ) * X + ∑ v ∈ S, (k v : ℤ) * (falseLit τ v).toIneq.bound := by
-    simp only [J, X, lhs_add, lhs_sum, lhs_nsmul, lhs_falseLit]
-  have hboundJ : J.bound = (d - 1 : ℕ) * c + ∑ v ∈ S, (k v : ℤ) * (falseLit τ v).toIneq.bound := by
-    simp only [J, I, bound_add, bound_sum, bound_nsmul, nsmul_eq_mul]
-  have hboundK : K.bound = c + 1 + ∑ v ∈ S, (falseLit τ v).toIneq.bound := by
-    simp only [K, bound_add, bound_sum]
-  have hJK : J.lhs τ = d * K.lhs τ := lhs_of_coeff_eq_smul τ hcoeff
-  have hdiv : J.div d = K := by
-    refine div_eq_of hcoeff ?_ ?_ <;> rw [hd1] at hlhsJ hboundJ <;> nlinarith
-  exact ⟨_, hdiv ▸ hJ.div d (by omega) fun v => ⟨K.coeff v, by simp [hcoeff]⟩⟩
+  set X : ℤ := (⟨A, c⟩ : Ineq V).lhs τ with hX_def
+  have hB : 0 ≤ ∑ v ∈ S, |A v| := sum_nonneg fun _ _ => abs_nonneg _
+  set d : ℕ := ((∑ v ∈ S, |A v|) + (X - c) + 1).toNat
+  have hd : (d : ℤ) = (∑ v ∈ S, |A v|) + (X - c) + 1 := Int.toNat_of_nonneg (by omega)
+  have hd1 : ((d - 1 : ℕ) : ℤ) = d - 1 := by omega
+  have hX : (⟨A, c + 1⟩ : Ineq V).lhs τ = X := lhs_congr (I := ⟨A, c + 1⟩) (J := ⟨A, c⟩) rfl τ
+  have hr : (((d - 1) • (⟨A, c⟩ : Ineq V)).bound - ((d - 1) • (⟨A, c⟩ : Ineq V)).lhs τ) -
+      d * ((⟨A, c + 1⟩ : Ineq V).bound - (⟨A, c + 1⟩ : Ineq V).lhs τ) = (X - c) - d := by
+    simp only [bound_nsmul, lhs_nsmul, nsmul_eq_mul, hd1, hX, ← hX_def]
+    rw [← mul_sub, sub_mul, one_mul, show c + 1 - X = c - X + 1 by omega, mul_add_one]
+    omega
+  refine ⟨_, derivableInSize_div_falseLit (M := d) (hI.smul (d - 1) (by omega))
+    (fun w hw => ?_) (fun w hw => ?_) (by rw [hr]; omega) (by rw [hr]; omega)⟩
+  · simp [Finsupp.notMem_support_iff.1 fun h => hw (hS h)]
+  · have hle : |A w * sgn τ w| ≤ ∑ v ∈ S, |A v| := by
+      cases h : τ w <;>
+        simpa [sgn, h] using single_le_sum (f := fun v => |A v|) (fun _ _ => abs_nonneg _) hw
+    have := abs_le.1 hle
+    simp only [coeff_nsmul, smul_apply, nsmul_eq_mul, hd1, sub_mul, one_mul, sub_sub_cancel]
+    omega
 
 /-- **The inductive step** `A ≥ c ⟹ A ≥ c + 1` for `c` below every value of `A` at the 0/1
 solutions of a finite `Γ₀ ⊆ Γ`, by the decision tree over the variables `W` of `Γ₀` and `A`. -/
@@ -340,19 +316,17 @@ private theorem exists_derivableInSize_succ {Γ₀ : Finset (Ineq V)} (hΓ₀ : 
     (himp : ∀ τ : V → Bool, (∀ J ∈ Γ₀, J.Holds τ) → c < (⟨A, c⟩ : Ineq V).lhs τ) {s : ℕ}
     (hI : DerivableInSize Γ ⟨A, c⟩ s) : ∃ t, DerivableInSize Γ ⟨A, c + 1⟩ t := by
   classical
-  set W : Finset V := A.support ∪ Γ₀.biUnion fun J => J.coeff.support
-  have hleaf (τ : V → Bool) :
-      ∃ t, DerivableInSize Γ (⟨A, c + 1⟩ + ∑ v ∈ W, (falseLit τ v).toIneq) t := by
-    by_cases hτ : ∃ J ∈ Γ₀, ¬ J.Holds τ
-    · obtain ⟨J, hJ, hJτ⟩ := hτ
-      have hsub : J.coeff.support ⊆ W :=
-        subset_union_right.trans' (subset_biUnion_of_mem (fun J : Ineq V => J.coeff.support) hJ)
-      have e : (⟨A, c⟩ : Ineq V) + (contra + ∑ v ∈ W, (falseLit τ v).toIneq) =
-          ⟨A, c + 1⟩ + ∑ v ∈ W, (falseLit τ v).toIneq := by ext <;> simp [add_assoc]
-      exact ⟨_, e ▸ hI.add (derivableInSize_excl hsub hJτ (.hyp (hΓ₀ hJ)))⟩
-    · push Not at hτ
-      exact exists_derivableInSize_leaf subset_union_left (himp τ hτ) hI
-  exact exists_derivableInSize_of_forall_falseLit W hleaf
+  set W : Finset V := A.support ∪ Γ₀.biUnion (·.coeff.support)
+  refine exists_derivableInSize_of_forall_falseLit W fun τ => ?_
+  by_cases hτ : ∃ J ∈ Γ₀, ¬ J.Holds τ
+  · obtain ⟨J, hJ, hJτ⟩ := hτ
+    have hsub : J.coeff.support ⊆ W :=
+      subset_union_right.trans' (subset_biUnion_of_mem (·.coeff.support) hJ)
+    have e : (⟨A, c⟩ : Ineq V) + (contra + ∑ v ∈ W, (falseLit τ v).toIneq) =
+        ⟨A, c + 1⟩ + ∑ v ∈ W, (falseLit τ v).toIneq := by ext <;> simp [add_assoc]
+    exact ⟨_, e ▸ hI.add (derivableInSize_excl hsub hJτ (.hyp (hΓ₀ hJ)))⟩
+  · push Not at hτ
+    exact exists_derivableInSize_leaf subset_union_left (himp τ hτ) hI
 
 /-- **Implicational completeness of cutting planes**: over a nonempty type of variables, every
 inequality satisfied by all 0/1 solutions of `Γ` is derivable from `Γ`. -/
@@ -364,53 +338,53 @@ theorem exists_derivableInSize_of_forall_holds [Nonempty V] {I : Ineq V}
   set N : Ineq V := ⟨-I.coeff, 1 - I.bound⟩
   have hN (σ : V → Bool) : N.Holds σ ↔ ¬ I.Holds σ := by
     have hl : N.lhs σ = -1 * I.lhs σ := lhs_of_coeff_eq_smul σ (by simp [N])
-    simp only [Holds, hl, N]; omega
+    simp only [Holds, hl, N]
+    omega
   obtain ⟨-, ls, hls, hc, -⟩ := exists_refutableInSize_of_not_exists_holds
     (Γ := insert N Γ) fun ⟨σ, hσ⟩ => (hN σ).1 (hσ N (Set.mem_insert _ _))
       (h σ fun J hJ => hσ J (Set.mem_insert_of_mem _ hJ))
   set Γ₀ : Finset (Ineq V) := ls.toFinset.filter (· ∈ Γ)
-  have hΓ₀ : ↑Γ₀ ⊆ Γ := fun J hJ => (mem_filter.1 hJ).2
   have himp (σ : V → Bool) (hσ : ∀ J ∈ Γ₀, J.Holds σ) : I.Holds σ :=
     of_not_not fun hI => not_holds_contra σ (hls.restrict.holds (fun J ⟨hJ, hJls⟩ =>
       (Set.mem_insert_iff.1 hJ).elim (fun e => e ▸ (hN σ).2 hI)
         fun hJ => hσ J (mem_filter.2 ⟨List.mem_toFinset.2 hJls, hJ⟩)) hc)
-  -- The base `A ≥ c₀`, a sum of multiples of literal axioms.
+  -- The base `A ≥ c₀` with `c₀ ≤ b`, from literal axioms plus a positive multiple of `0 ≥ -1`.
   set τ₀ : V → Bool := fun v => decide (I.coeff v < 0)
-  set J₀ : Ineq V := (nonneg v₀ + leOne v₀) +
-    ∑ v ∈ I.coeff.support, (|I.coeff v|).toNat • (falseLit τ₀ v).toIneq
-  obtain ⟨s₀, hJ₀⟩ : ∃ s, DerivableInSize Γ ⟨I.coeff, J₀.bound⟩ s := by
-    have hterm (v : V) : |I.coeff v| * sgn τ₀ v = I.coeff v := by
-      by_cases h : I.coeff v < 0 <;> simp [sgn, τ₀, h, abs_of_neg, abs_of_nonneg, le_of_not_gt]
+  set S₀ : Ineq V := ∑ v ∈ I.coeff.support, (I.coeff v).natAbs • (falseLit τ₀ v).toIneq
+  set m : ℕ := max 1 (S₀.bound - I.bound).toNat
+  set J₀ : Ineq V := m • (nonneg v₀ + leOne v₀) + S₀
+  have hJ₀ : ∃ s, DerivableInSize Γ ⟨I.coeff, J₀.bound⟩ s := by
     have e : J₀ = ⟨I.coeff, J₀.bound⟩ := Ineq.ext (by
-      simp only [J₀, coeff_add, coeff_sum, coeff_nsmul, coeff_falseLit, nonneg_add_leOne,
-        coeff_neg, coeff_contra, neg_zero, zero_add, Finsupp.smul_single, nsmul_eq_mul,
-        Int.toNat_of_nonneg (abs_nonneg _), hterm]
-      exact Finsupp.sum_single I.coeff) rfl
+      simp only [J₀, S₀, coeff_add, coeff_sum, coeff_nsmul, coeff_falseLit, nonneg_add_leOne,
+        coeff_neg, coeff_contra, neg_zero, smul_zero, zero_add, Finsupp.smul_single, nsmul_eq_mul]
+      conv_rhs => rw [← Finsupp.sum_single I.coeff, Finsupp.sum]
+      exact sum_congr rfl fun v _ => congrArg (Finsupp.single v) (by
+        by_cases hlt : I.coeff v < 0 <;>
+          simp only [sgn, τ₀, hlt, decide_true, decide_false, Bool.cond_true,
+            Bool.cond_false] <;> omega)) rfl
     rw [← e]
-    exact ⟨_, ((DerivableInSize.nonneg v₀).add (.leOne v₀)).add_sum I.coeff.support fun v hv =>
-      (DerivableInSize.literal (Γ := Γ) (falseLit τ₀ v)).smul (|I.coeff v|).toNat
-        (by simpa [Int.lt_toNat] using abs_pos.2 (Finsupp.mem_support_iff.1 hv))⟩
-  -- Bound lowering: `0 ≥ -1` is `x ≥ 0` plus `-x ≥ -1`.
-  obtain hlt | hle := lt_or_ge I.bound J₀.bound
-  · have e : (⟨I.coeff, J₀.bound⟩ : Ineq V) + (J₀.bound - I.bound).toNat • (nonneg v₀ + leOne v₀) =
-        I := by
-      ext <;> simp [nonneg_add_leOne]
-      omega
-    exact ⟨_, e ▸ hJ₀.add (((DerivableInSize.nonneg v₀).add (.leOne v₀)).smul _ (by omega))⟩
-  -- Iterate the step from `min c₀ b` up to `b`.
-  have hstep (n : ℕ) (hn : J₀.bound + n ≤ I.bound) :
-      ∃ s, DerivableInSize Γ ⟨I.coeff, J₀.bound + n⟩ s := by
-    induction n with
-    | zero => exact ⟨_, by simpa using hJ₀⟩
-    | succ n ih =>
-      obtain ⟨_, hs⟩ := ih (by omega)
-      simpa [add_assoc] using exists_derivableInSize_succ hΓ₀ (fun τ hτ => by
+    exact ⟨_, (((DerivableInSize.nonneg v₀).add (.leOne v₀)).smul m (by omega)).add_sum
+      I.coeff.support fun v hv => (DerivableInSize.literal (falseLit τ₀ v)).smul (I.coeff v).natAbs
+        (Int.natAbs_pos.2 (Finsupp.mem_support_iff.1 hv))⟩
+  -- Iterate the step from `c₀` up to `b`.
+  have hle : J₀.bound ≤ I.bound := by
+    simp only [J₀, bound_add, bound_nsmul, nonneg_add_leOne, bound_neg, bound_contra, nsmul_eq_mul]
+    omega
+  suffices ∀ n : ℕ, J₀.bound + n ≤ I.bound → ∃ s, DerivableInSize Γ ⟨I.coeff, J₀.bound + n⟩ s by
+    have e : (⟨I.coeff, J₀.bound + (I.bound - J₀.bound).toNat⟩ : Ineq V) = I :=
+      Ineq.ext rfl (by dsimp; omega)
+    exact e ▸ this (I.bound - J₀.bound).toNat (by omega)
+  intro n
+  induction n with
+  | zero => exact fun _ => by simpa using hJ₀
+  | succ n ih =>
+    intro hn
+    obtain ⟨_, hs⟩ := ih (by omega)
+    simpa [add_assoc] using exists_derivableInSize_succ (fun _ hJ => (mem_filter.1 hJ).2)
+      (fun τ hτ => by
         rw [lhs_congr (I := ⟨I.coeff, J₀.bound + n⟩) (J := I) rfl]
-        exact lt_of_lt_of_le (by omega) (himp τ hτ)) hs
-  obtain ⟨s, hs⟩ := hstep (I.bound - J₀.bound).toNat (by omega)
-  have e : (⟨I.coeff, J₀.bound + (I.bound - J₀.bound).toNat⟩ : Ineq V) = I :=
-    Ineq.ext rfl (by dsimp; omega)
-  exact ⟨s, e ▸ hs⟩
+        have : I.bound ≤ I.lhs τ := himp τ hτ
+        omega) hs
 
 /-- **Cutting planes derive exactly the implied inequalities**: over a nonempty type of variables,
 `I` is derivable from `Γ` iff every 0/1 solution of `Γ` satisfies `I`. Over an empty type of

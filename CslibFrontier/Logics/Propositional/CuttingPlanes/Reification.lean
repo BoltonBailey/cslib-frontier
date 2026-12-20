@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Cutting planes under reifications
@@ -98,12 +96,11 @@ def degree (I : Ineq V) : ℕ := (I.bound + I.coeff.sum fun _ a => ((-a).toNat :
 theorem bound_sub_lhs_le_degree (σ : V → Bool) (I : Ineq V) : I.bound - I.lhs σ ≤ I.degree := by
   have h : -(I.coeff.sum fun _ a => ((-a).toNat : ℤ)) ≤ I.lhs σ := by
     rw [lhs_eq_finsuppSum, Finsupp.sum, Finsupp.sum, ← Finset.sum_neg_distrib]
-    refine Finset.sum_le_sum fun v _ => ?_
-    cases σ v
-    · simp
-    · simp only [Bool.toInt_true, mul_one]; omega
+    exact Finset.sum_le_sum fun v _ => by
+      cases σ v <;> simp only [Bool.toInt_false, Bool.toInt_true, mul_zero, mul_one] <;> omega
   have := Int.self_le_toNat (I.bound + I.coeff.sum fun _ a => ((-a).toNat : ℤ))
-  rw [degree]; omega
+  rw [degree]
+  omega
 
 /-- **The degree is the largest shortfall**: `I.degree ≤ n` iff no assignment falls short of the
 bound of `I` by more than `n`. The assignment setting exactly the negative coefficients attains
@@ -113,20 +110,19 @@ theorem degree_le_iff {I : Ineq V} {n : ℕ} : I.degree ≤ n ↔ ∀ σ, I.boun
   have hσ : I.lhs (fun v => decide (I.coeff v < 0)) =
       -(I.coeff.sum fun _ a => ((-a).toNat : ℤ)) := by
     rw [lhs_eq_finsuppSum, Finsupp.sum, Finsupp.sum, ← Finset.sum_neg_distrib]
-    exact Finset.sum_congr rfl fun v _ => by
-      by_cases hv : I.coeff v < 0 <;> simp [hv] <;> omega
+    exact Finset.sum_congr rfl fun v _ => by by_cases hv : I.coeff v < 0 <;> simp [hv] <;> omega
   have := h fun v => decide (I.coeff v < 0)
-  rw [degree, Int.toNat_le]; omega
+  rw [degree, Int.toNat_le]
+  omega
 
 theorem degree_add_le (I J : Ineq V) : (I + J).degree ≤ I.degree + J.degree :=
   degree_le_iff.2 fun σ => by
-    have := bound_sub_lhs_le_degree σ I
-    have := bound_sub_lhs_le_degree σ J
-    rw [bound_add, lhs_add]; push_cast; linarith
+    simp only [bound_add, lhs_add, Nat.cast_add]
+    linarith [bound_sub_lhs_le_degree σ I, bound_sub_lhs_le_degree σ J]
 
 theorem degree_nsmul_le (c : ℕ) (I : Ineq V) : (c • I).degree ≤ c * I.degree :=
   degree_le_iff.2 fun σ => by
-    rw [bound_nsmul, lhs_nsmul, nsmul_eq_mul, ← mul_sub]; push_cast
+    simp only [bound_nsmul, lhs_nsmul, nsmul_eq_mul, ← mul_sub, Nat.cast_mul]
     exact mul_le_mul_of_nonneg_left (bound_sub_lhs_le_degree σ I) (Int.natCast_nonneg c)
 
 /-- Division by a positive integer dividing every coefficient does not raise the degree. -/
@@ -141,12 +137,10 @@ theorem add_nsmul_div {c : ℕ} (hc : 0 < c) (I J : Ineq V) (m : ℕ) :
     (I + (c * m) • J).div c = I.div c + m • J := by
   have hc' : (c : ℤ) ≠ 0 := by exact_mod_cast hc.ne'
   ext w
-  · have h1 : I.coeff w + c * m * J.coeff w = I.coeff w + m * J.coeff w * c := by ring
-    simp [coeff_div, h1, Int.add_mul_ediv_right _ _ hc']
-  · have h2 : -(I.bound + c * m * J.bound) = -I.bound + -(m * J.bound) * c := by ring
-    simp only [bound_div, bound_add, bound_nsmul, nsmul_eq_mul, Nat.cast_mul, h2,
-      Int.add_mul_ediv_right _ _ hc']
-    ring
+  · simp only [coeff_div, coeff_add, coeff_nsmul, add_apply, smul_apply, nsmul_eq_mul,
+      Nat.cast_mul, mul_assoc, Int.add_mul_ediv_left _ _ hc']
+  · simp only [bound_div, bound_add, bound_nsmul, nsmul_eq_mul, Nat.cast_mul, neg_add,
+      ← mul_neg, mul_assoc, Int.add_mul_ediv_left _ _ hc', neg_neg]
 
 /-! ### Restriction and the guard -/
 
@@ -179,9 +173,7 @@ private theorem bound_offLit (v : V) : (offLit τ v).bound = -(τ v).toInt := by
 
 theorem coeff_guard (w : V) :
     (guard S τ).coeff w = if w ∈ S then (if τ w then -1 else 1) else 0 := by
-  simp only [guard, coeff_sum, sum_apply, coeff_offLit,
-    Finsupp.single_apply]
-  rw [Finset.sum_ite_eq]
+  simp only [guard, coeff_sum, sum_apply, coeff_offLit, Finsupp.single_apply, Finset.sum_ite_eq]
 
 omit [DecidableEq V] in
 theorem bound_guard : (guard S τ).bound = -∑ v ∈ S, (τ v).toInt := by
@@ -189,8 +181,7 @@ theorem bound_guard : (guard S τ).bound = -∑ v ∈ S, (τ v).toInt := by
 
 theorem coeff_restrict (I : Ineq V) (w : V) :
     (I.restrict S τ).coeff w = if w ∈ S then 0 else I.coeff w := by
-  simp only [restrict, Finsupp.filter_apply]
-  split_ifs <;> simp_all
+  simp only [restrict, Finsupp.filter_apply, ite_not]
 
 @[simp] theorem bound_restrict (I : Ineq V) :
     (I.restrict S τ).bound = I.bound - ∑ v ∈ S, I.coeff v * (τ v).toInt := by
@@ -198,37 +189,41 @@ theorem coeff_restrict (I : Ineq V) (w : V) :
 
 theorem restrict_add (I J : Ineq V) : (I + J).restrict S τ = I.restrict S τ + J.restrict S τ := by
   ext w
-  · simp only [coeff_restrict, coeff_add, add_apply]; split_ifs <;> simp
-  · simp only [restrict, bound_add, coeff_add, add_apply, add_mul, sum_add_distrib]; ring
+  · simp only [coeff_restrict, coeff_add, add_apply]
+    split_ifs <;> simp
+  · simp only [bound_restrict, bound_add, coeff_add, add_apply, add_mul, sum_add_distrib,
+      sub_add_sub_comm]
 
 theorem restrict_nsmul (c : ℕ) (I : Ineq V) : (c • I).restrict S τ = c • I.restrict S τ := by
   ext w
-  · simp only [coeff_restrict, coeff_nsmul, smul_apply, nsmul_eq_mul]; split_ifs <;> simp
+  · simp only [coeff_restrict, coeff_nsmul, smul_apply, nsmul_eq_mul]
+    split_ifs <;> simp
   · simp only [restrict, bound_nsmul, coeff_nsmul, smul_apply, nsmul_eq_mul, mul_sub,
       mul_sum, mul_assoc]
 
 theorem restrict_restrict (I : Ineq V) : (I.restrict S τ).restrict S τ = I.restrict S τ := by
   ext w
-  · simp only [coeff_restrict]; split_ifs <;> rfl
-  · simp only [restrict, Finsupp.filter_apply]
-    simp only [ite_not, ite_mul, zero_mul, sub_eq_self]
+  · simp only [coeff_restrict]
+    split_ifs <;> rfl
+  · simp only [bound_restrict, coeff_restrict, sub_eq_self]
     exact Finset.sum_eq_zero fun v hv => by simp [hv]
 
 /-- Restriction commutes with division by a positive integer dividing every coefficient. -/
 theorem restrict_div {I : Ineq V} {c : ℕ} (hc : 0 < c) (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v) :
     (I.div c).restrict S τ = (I.restrict S τ).div c := by
-  have hmul : ∀ v, (c : ℤ) * (I.coeff v / c) = I.coeff v := fun v => Int.mul_ediv_cancel' (hdvd v)
+  have hmul (v : V) : (c : ℤ) * (I.coeff v / c) = I.coeff v := Int.mul_ediv_cancel' (hdvd v)
   have hsum : ∑ v ∈ S, I.coeff v * (τ v).toInt = c * ∑ v ∈ S, I.coeff v / c * (τ v).toInt := by
-    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun v _ => by rw [← mul_assoc, hmul]
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun v _ => by rw [← mul_assoc, hmul]
+  have h1 := (bound_div_le_iff (I := I) hc (y := (I.div c).bound - 1)).not.1 (by omega)
+  have h2 := (bound_div_le_iff (I := I) hc).1 le_rfl
   refine (div_eq_of ?_ ?_ ?_).symm
   · ext w
     simp only [coeff_restrict, coeff_div, smul_apply, smul_eq_mul]
     split_ifs <;> simp [hmul]
-  · have h1 := (bound_div_le_iff (I := I) hc (y := (I.div c).bound - 1)).not.1 (by omega)
-    simp only [bound_restrict, coeff_div, hsum]
+  · simp only [bound_restrict, coeff_div, hsum]
     nlinarith
-  · have h2 := (bound_div_le_iff (I := I) hc (y := (I.div c).bound)).1 le_rfl
-    simp only [bound_restrict, coeff_div, hsum]
+  · simp only [bound_restrict, coeff_div, hsum]
     nlinarith
 
 variable (S τ) in
@@ -239,7 +234,8 @@ def guardLiftBound (I : Ineq V) : ℕ := 1 + (I.restrict S τ).degree + ∑ v �
 
 theorem degree_restrict_le_guardLiftBound (I : Ineq V) :
     (I.restrict S τ).degree ≤ guardLiftBound S τ I := by
-  unfold guardLiftBound; omega
+  unfold guardLiftBound
+  omega
 
 /-- The signed coefficient of `ℓ̄ᵥ` in `I`: `I = I↾ρ + ∑_{v ∈ S} sᵥ ℓ̄ᵥ`. -/
 private def offCoeff (τ : V → Bool) (I : Ineq V) (v : V) : ℤ :=
@@ -250,10 +246,11 @@ private theorem offCoeff_lt (I : Ineq V) {v : V} (hv : v ∈ S) :
   have h1 : ((I.coeff v).natAbs : ℤ) ≤ (∑ v ∈ S, (I.coeff v).natAbs : ℕ) :=
     Nat.cast_le.2 (Finset.single_le_sum_of_canonicallyOrdered (f := fun v => (I.coeff v).natAbs) hv)
   have h2 : offCoeff τ I v ≤ (I.coeff v).natAbs := by
-    rw [Int.natCast_natAbs]; unfold offCoeff; split_ifs
-    exacts [neg_le_abs _, le_abs_self _]
-  simp only [guardLiftBound, Nat.cast_add, Nat.cast_one]
-  linarith [Int.natCast_nonneg (I.restrict S τ).degree]
+    rw [Int.natCast_natAbs, offCoeff]
+    split_ifs <;> simp [neg_le_abs, le_abs_self]
+  rw [guardLiftBound]
+  simp only [Nat.cast_add, Nat.cast_one]
+  omega
 
 /-- **The identity behind the lifting after Lemma 2**: adding `(K - sᵥ) ℓ̄ᵥ ≥ 0` to `I` for every
 `v ∈ S` gives `I↾ρ + K • guard`. -/
@@ -261,24 +258,24 @@ private theorem add_sum_offLit (I : Ineq V) (K : ℕ) (hK : ∀ v ∈ S, offCoef
     I + ∑ v ∈ S, ((K : ℤ) - offCoeff τ I v).toNat • offLit τ v =
       I.restrict S τ + K • guard S τ := by
   ext w
-  · simp only [coeff_add, add_apply, coeff_sum, sum_apply, coeff_nsmul,
-      smul_apply, coeff_offLit, Finsupp.single_apply, coeff_restrict, coeff_guard,
-      nsmul_eq_mul, mul_ite, mul_zero, Finset.sum_ite_eq]
+  · simp only [coeff_add, add_apply, coeff_sum, sum_apply, coeff_nsmul, smul_apply, coeff_offLit,
+      Finsupp.single_apply, coeff_restrict, coeff_guard, nsmul_eq_mul, mul_ite, mul_zero,
+      Finset.sum_ite_eq]
     by_cases hw : w ∈ S
     · have := hK w hw
-      simp only [hw, ↓reduceIte, offCoeff] at this ⊢
-      rcases Bool.eq_false_or_eq_true (τ w) with ht | ht <;> simp [ht] at this ⊢ <;> omega
+      cases hτ : τ w <;>
+        simp only [hw, hτ, offCoeff, Bool.false_eq_true, ↓reduceIte] at this ⊢ <;> omega
     · simp [hw]
-  · have hpt : ∀ v ∈ S, ((((K : ℤ) - offCoeff τ I v).toNat : ℕ) : ℤ) * -(τ v).toInt =
-        -(I.coeff v * (τ v).toInt) - K * (τ v).toInt := by
-      intro v hv
-      have := hK v hv
-      unfold offCoeff at this ⊢
-      rcases Bool.eq_false_or_eq_true (τ v) with ht | ht <;> simp [ht] at this ⊢; omega
-    simp only [bound_add, bound_sum, bound_nsmul, bound_offLit, bound_restrict, bound_guard,
+  · simp only [bound_add, bound_sum, bound_nsmul, bound_offLit, bound_restrict, bound_guard,
       nsmul_eq_mul]
-    rw [Finset.sum_congr rfl hpt, Finset.sum_sub_distrib, Finset.sum_neg_distrib, ← Finset.mul_sum]
-    ring
+    rw [← Finset.sum_neg_distrib, Finset.mul_sum, sub_eq_add_neg, add_assoc,
+      ← Finset.sum_neg_distrib, ← Finset.sum_add_distrib]
+    congr 1
+    refine Finset.sum_congr rfl fun v hv => ?_
+    have := hK v hv
+    cases hτ : τ v <;>
+      simp only [hτ, offCoeff, Bool.false_eq_true, ↓reduceIte, Bool.toInt_false,
+        Bool.toInt_true] at this ⊢ <;> omega
 
 theorem restrict_of_coeff_eq_zero {I : Ineq V} (h : ∀ v ∈ S, I.coeff v = 0) :
     I.restrict S τ = I := by
@@ -329,22 +326,14 @@ theorem holds_restrict_iff {σ : V → Bool} (h : ∀ v ∈ S, σ v = τ v) (I :
   have hsplit : I = I.restrict S τ +
       ∑ v ∈ S, (⟨Finsupp.single v (I.coeff v), I.coeff v * (τ v).toInt⟩ : Ineq V) := by
     ext w
-    · simp only [coeff_add, add_apply, coeff_sum, sum_apply,
-        Finsupp.single_apply, coeff_restrict, Finset.sum_ite_eq]
+    · simp only [coeff_add, add_apply, coeff_sum, sum_apply, Finsupp.single_apply,
+        coeff_restrict, Finset.sum_ite_eq]
       split_ifs <;> simp
     · simp [bound_restrict]
+  conv_rhs => rw [hsplit]
   have hsum : ∑ v ∈ S, I.coeff v * (σ v).toInt = ∑ v ∈ S, I.coeff v * (τ v).toInt :=
     Finset.sum_congr rfl fun v hv => by rw [h v hv]
-  conv_rhs => rw [hsplit]
   simp [Holds, hsum]
-
-/-- At an assignment agreeing with `τ` on `S`, the line `D↾ρ + K • guard` holds exactly when `D`
-does, for every `K`. -/
-private theorem holds_restrict_add_guard_of_eq {σ : V → Bool} (h : ∀ v ∈ S, σ v = τ v)
-    (I : Ineq V) (K : ℕ) : (I.restrict S τ + K • guard S τ).Holds σ ↔ I.Holds σ := by
-  rw [← holds_restrict_iff h I]
-  simp only [Holds, lhs_add, bound_add, lhs_nsmul, bound_nsmul, lhs_guard σ h, nsmul_eq_mul]
-  constructor <;> intro h <;> linarith
 
 /-- **The lifted line means the implication**: for a reification coefficient `K` at least the
 degree of `D↾ρ`, the line `D↾ρ + K • guard` holds exactly when `⋀_{v ∈ S} xᵥ = τ v ⇒ D` does. At
@@ -354,16 +343,15 @@ theorem holds_restrict_add_guard {σ : V → Bool} {I : Ineq V} {K : ℕ}
     (hK : (I.restrict S τ).degree ≤ K) :
     (I.restrict S τ + K • guard S τ).Holds σ ↔ ((∀ v ∈ S, σ v = τ v) → I.Holds σ) := by
   by_cases h : ∀ v ∈ S, σ v = τ v
-  · exact (holds_restrict_add_guard_of_eq h I K).trans ⟨fun hI _ => hI, fun hI => hI h⟩
+  · rw [imp_iff_right h, ← holds_restrict_iff h I]
+    simp only [Holds, lhs_add, bound_add, lhs_nsmul, bound_nsmul, lhs_guard σ h, nsmul_eq_mul,
+      add_le_add_iff_right]
   · push Not at h
     obtain ⟨v, hv, hne⟩ := h
     refine iff_of_true ?_ fun h' => absurd (h' v hv) hne
-    have hd := bound_sub_lhs_le_degree σ (I.restrict S τ)
-    have hg := one_le_slack_guard hv hne
-    have hK' : ((I.restrict S τ).degree : ℤ) ≤ K := by exact_mod_cast hK
-    unfold Holds
-    rw [lhs_add, bound_add, lhs_nsmul, bound_nsmul, nsmul_eq_mul]
-    nlinarith [mul_le_mul_of_nonneg_left hg (Int.natCast_nonneg K)]
+    simp only [Holds, lhs_add, bound_add, lhs_nsmul, bound_nsmul, nsmul_eq_mul]
+    nlinarith [bound_sub_lhs_le_degree σ (I.restrict S τ), one_le_slack_guard hv hne,
+      Int.ofNat_le.2 hK]
 
 end Ineq
 
@@ -390,13 +378,11 @@ private theorem IsProof.addOffLits {ls : List (Ineq V)} (h : IsProof Γ ls) {I :
   | empty => exact ⟨[], h, by simpa using hI, le_rfl⟩
   | @insert a S ha ih =>
     obtain ⟨ext, hp, hmem, hlen⟩ := ih fun v hv => hm v (mem_insert_of_mem hv)
-    have h1 := hp.literal (a, !τ a)
-    have h2 := h1.smul (m a) (hm a (mem_insert_self a S)) List.mem_cons_self
-    have h3 := h2.add (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem)) List.mem_cons_self
-    refine ⟨_ :: _ :: _ :: ext, h3, ?_, ?_⟩
-    · rw [sum_insert ha, add_left_comm, add_comm]
-      exact List.mem_cons_self
-    · rw [card_insert_of_notMem ha]; simp only [List.length_cons]; omega
+    refine ⟨_ :: _ :: _ :: ext,
+      ((hp.literal (a, !τ a)).smul (m a) (hm a (mem_insert_self a S)) List.mem_cons_self).add
+        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem)) List.mem_cons_self,
+      by rw [sum_insert ha, add_left_comm, add_comm]; exact List.mem_cons_self,
+      by rw [card_insert_of_notMem ha]; simp only [List.length_cons]; omega⟩
 
 /-- **The guard lifting of a line**, an unsaturated cutting-planes step after Lemma 2 of
 [Demirović, McCreesh, McIlree, Nordström, Oertel and
@@ -411,8 +397,21 @@ theorem IsProof.restrict_add_guard {ls : List (Ineq V)} (h : IsProof Γ ls) {I :
   obtain ⟨ext, hp, hmem, hlen⟩ := h.addOffLits (S := S) (τ := τ) hI
     (fun v => ((guardLiftBound S τ I : ℤ) - offCoeff τ I v).toNat)
     (fun v hv => by have := offCoeff_lt (τ := τ) I hv; omega)
-  refine ⟨ext, hp, ?_, hlen⟩
-  rwa [add_sum_offLit I _ fun v hv => (offCoeff_lt I hv).le] at hmem
+  exact ⟨ext, hp, by rwa [add_sum_offLit I _ fun v hv => (offCoeff_lt I hv).le] at hmem, hlen⟩
+
+/-- Packaging one lifted step of at most `3 |S| + 1` lines extending `ls'`. -/
+private theorem lift_step {ls ls' ext : List (Ineq V)} {D : Ineq V} {K : ℕ}
+    (hp : IsProof Γ (ext ++ ls')) (hlen : ls'.length ≤ (3 * #S + 1) * ls.length)
+    (hext : ext.length ≤ 3 * #S + 1)
+    (hall : ∀ E ∈ ls, ∃ K : ℕ, (E.restrict S τ).degree ≤ K ∧
+      E.restrict S τ + K • guard S τ ∈ ls')
+    (hd : (D.restrict S τ).degree ≤ K) (hmem : D.restrict S τ + K • guard S τ ∈ ext ++ ls') :
+    ∃ ls'', IsProof Γ ls'' ∧ ls''.length ≤ (3 * #S + 1) * (D :: ls).length ∧
+      ∀ E ∈ D :: ls, ∃ K : ℕ, (E.restrict S τ).degree ≤ K ∧
+        E.restrict S τ + K • guard S τ ∈ ls'' :=
+  ⟨ext ++ ls', hp, by simp only [List.length_append, List.length_cons, Nat.mul_succ]; omega,
+    List.forall_mem_cons.2 ⟨⟨K, hd, hmem⟩,
+      fun E hE => (hall E hE).imp fun _ h => ⟨h.1, List.mem_append_right _ h.2⟩⟩⟩
 
 /-- One step of the lifting for a line `I` of `Γ↾ρ` or an axiom: the line `J` with
 `J↾ρ = I↾ρ` joins the lifted proof and is lifted by `IsProof.restrict_add_guard`. -/
@@ -425,12 +424,12 @@ private theorem lift_axiom {ls ls' : List (Ineq V)} {I J : Ineq V} (hp : IsProof
       ∀ D ∈ I :: ls, ∃ K : ℕ, (D.restrict S τ).degree ≤ K ∧
         D.restrict S τ + K • guard S τ ∈ ls'' := by
   obtain ⟨ext, hp', hmem, hlen'⟩ := hp.restrict_add_guard (S := S) (τ := τ) List.mem_cons_self
-  refine ⟨ext ++ J :: ls', hp', ?_, ?_⟩
-  · simp only [List.length_append, List.length_cons]; rw [Nat.mul_succ]; omega
-  · intro D hD
-    rcases List.mem_cons.1 hD with rfl | hD
-    · exact ⟨guardLiftBound S τ J, hIJ ▸ degree_restrict_le_guardLiftBound J, hIJ ▸ hmem⟩
-    · exact (hall D hD).imp fun _ h => ⟨h.1, List.mem_append_right _ (List.mem_cons_of_mem _ h.2)⟩
+  exact lift_step (ext := ext ++ [J]) (by simpa using hp') hlen
+    (by simp only [List.length_append, List.length_singleton]; omega) hall
+    (hIJ ▸ degree_restrict_le_guardLiftBound J)
+    (by
+      rw [List.append_assoc, List.singleton_append, hIJ]
+      exact hmem)
 
 /-- **Lifting a cutting planes proof under a partial assignment**, an unsaturated cutting-planes
 step after Theorem 1 of [Demirović, McCreesh, McIlree, Nordström, Oertel and
@@ -450,59 +449,48 @@ theorem IsProof.lift {ls : List (Ineq V)} (h : IsProof (Ineq.restrict S τ '' Γ
       ∀ D ∈ ls, ∃ K : ℕ, (D.restrict S τ).degree ≤ K ∧ D.restrict S τ + K • guard S τ ∈ ls' := by
   induction h with
   | nil => exact ⟨[], .nil, by simp, by simp⟩
-  | @hyp ls I h hI ih =>
+  | hyp _ hI ih =>
     obtain ⟨C, hC, rfl⟩ := hI
     exact ih.elim fun _ ⟨hp, hlen, hall⟩ => lift_axiom (hp.hyp hC) hlen hall (restrict_restrict C)
-  | @nonneg ls h v ih =>
+  | nonneg _ v ih =>
     exact ih.elim fun _ ⟨hp, hlen, hall⟩ => lift_axiom (hp.nonneg v) hlen hall rfl
-  | @leOne ls h v ih =>
+  | leOne _ v ih =>
     exact ih.elim fun _ ⟨hp, hlen, hall⟩ => lift_axiom (hp.leOne v) hlen hall rfl
-  | @add ls I J h hI hJ ih =>
+  | @add ls I J _ hI hJ ih =>
     obtain ⟨ls', hp, hlen, hall⟩ := ih
     obtain ⟨KI, hdI, hKI⟩ := hall I hI
     obtain ⟨KJ, hdJ, hKJ⟩ := hall J hJ
-    refine ⟨_ :: ls', hp.add hKI hKJ, ?_, List.forall_mem_cons.2 ⟨⟨KI + KJ, ?_, ?_⟩,
-      fun D hD => (hall D hD).imp fun _ h => ⟨h.1, List.mem_cons_of_mem _ h.2⟩⟩⟩
-    · simp only [List.length_cons, Nat.mul_succ]; omega
-    · exact (restrict_add I J).symm ▸ (degree_add_le _ _).trans (Nat.add_le_add hdI hdJ)
-    · rw [restrict_add, add_nsmul]
-      convert List.mem_cons_self using 1
-      abel
-  | @smul ls I h c hc hI ih =>
+    refine lift_step (ext := [_]) (hp.add hKI hKJ) hlen (by simp) hall
+      ((restrict_add I J).symm ▸ (degree_add_le _ _).trans (Nat.add_le_add hdI hdJ)) ?_
+    rw [restrict_add, add_nsmul, add_add_add_comm]
+    exact List.mem_cons_self
+  | @smul ls I _ c hc hI ih =>
     obtain ⟨ls', hp, hlen, hall⟩ := ih
     obtain ⟨K, hd, hK⟩ := hall I hI
-    refine ⟨_ :: ls', hp.smul c hc hK, ?_, List.forall_mem_cons.2 ⟨⟨c * K, ?_, ?_⟩,
-      fun D hD => (hall D hD).imp fun _ h => ⟨h.1, List.mem_cons_of_mem _ h.2⟩⟩⟩
-    · simp only [List.length_cons, Nat.mul_succ]; omega
-    · exact (restrict_nsmul c I).symm ▸ (degree_nsmul_le c _).trans (Nat.mul_le_mul_left c hd)
-    · rw [restrict_nsmul, mul_nsmul]
-      convert List.mem_cons_self using 1
-      rw [smul_add, smul_comm]
-  | @div ls I h c hc hdvd hI ih =>
+    refine lift_step (ext := [_]) (hp.smul c hc hK) hlen (by simp) hall
+      ((restrict_nsmul c I).symm ▸ (degree_nsmul_le c _).trans (Nat.mul_le_mul_left c hd)) ?_
+    rw [restrict_nsmul, mul_nsmul', ← smul_add]
+    exact List.mem_cons_self
+  | @div ls I _ c hc hdvd hI ih =>
     obtain ⟨ls', hp, hlen, hall⟩ := ih
     obtain ⟨K, hd, hK⟩ := hall I hI
     have hcK : K + 1 ≤ c * (K + 1) := Nat.le_mul_of_pos_left _ hc
     obtain ⟨ext, hp', hmem, hlen'⟩ := hp.addOffLits (S := S) (τ := τ) hK
       (fun _ => c * (K + 1) - K) (fun _ _ => by omega)
-    have heq : I.restrict S τ + K • guard S τ + ∑ v ∈ S, (c * (K + 1) - K) • offLit τ v =
-        I.restrict S τ + (c * (K + 1)) • guard S τ := by
-      rw [← Finset.smul_sum, ← Ineq.guard, add_assoc, ← add_nsmul, Nat.add_sub_of_le (by omega)]
-    rw [heq] at hmem
-    have hdvdr : ∀ v, (c : ℤ) ∣ (I.restrict S τ).coeff v := fun v => by
-      rw [coeff_restrict]; split_ifs
-      exacts [dvd_zero _, hdvd v]
-    have hdvd' : ∀ v, (c : ℤ) ∣ (I.restrict S τ + (c * (K + 1)) • guard S τ).coeff v := by
-      intro v
-      simp only [coeff_add, add_apply, coeff_nsmul, smul_apply, nsmul_eq_mul]
-      push_cast
-      exact dvd_add (hdvdr v) (Dvd.dvd.mul_right (Dvd.dvd.mul_right (dvd_refl _) _) _)
-    refine ⟨_ :: (ext ++ ls'), hp'.div c hc hdvd' hmem, ?_, List.forall_mem_cons.2 ⟨⟨K + 1, ?_, ?_⟩,
-      fun D hD => (hall D hD).imp fun _ h =>
-        ⟨h.1, List.mem_cons_of_mem _ (List.mem_append_right _ h.2)⟩⟩⟩
-    · simp only [List.length_cons, List.length_append, Nat.mul_succ]; omega
-    · exact (restrict_div hc hdvd).symm ▸ (degree_div_le hc hdvdr).trans (hd.trans (Nat.le_succ K))
-    · exact (restrict_div hc hdvd).symm ▸ add_nsmul_div hc (I.restrict S τ) (guard S τ) (K + 1) ▸
-        List.mem_cons_self
+    rw [← Finset.smul_sum, ← Ineq.guard, add_assoc, ← add_nsmul,
+      Nat.add_sub_of_le (by omega)] at hmem
+    have hdvdr (v : V) : (c : ℤ) ∣ (I.restrict S τ).coeff v := by
+      rw [coeff_restrict]
+      split_ifs <;> simp [hdvd v]
+    have hdvd' (v : V) : (c : ℤ) ∣ (I.restrict S τ + (c * (K + 1)) • guard S τ).coeff v := by
+      simp only [coeff_add, add_apply, coeff_nsmul, smul_apply, nsmul_eq_mul, Nat.cast_mul,
+        mul_assoc]
+      exact dvd_add (hdvdr v) (dvd_mul_right _ _)
+    exact lift_step (ext := _ :: ext) (hp'.div c hc hdvd' hmem) hlen
+      (by simp only [List.length_cons]; omega) hall
+      ((restrict_div hc hdvd).symm ▸ (degree_div_le hc hdvdr).trans (hd.trans (Nat.le_succ K)))
+      ((restrict_div hc hdvd).symm ▸ add_nsmul_div hc (I.restrict S τ) (guard S τ) (K + 1) ▸
+        List.mem_cons_self)
 
 /-- **Lifting a derivation under a partial assignment**, the unsaturated cutting-planes step of
 `Cslib.Logic.PL.CuttingPlanes.IsProof.lift`: if `D` has a derivation of at most `s` lines from

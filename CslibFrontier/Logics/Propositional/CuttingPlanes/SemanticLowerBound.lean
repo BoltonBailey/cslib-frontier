@@ -15,7 +15,6 @@ public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import Mathlib.Order.WithBot
 import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
-import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Exponential Lower Bounds for Semantic Cutting Planes
@@ -89,13 +88,11 @@ private noncomputable def negLhsXZ (I : Ineq (Fin m ⊕ (Y ⊕ Z)))
 private theorem holds_iff_negLhs (I : Ineq (Fin m ⊕ (Y ⊕ Z)))
     (z : Fin m → Bool) (q : Y → Bool) (r : Z → Bool) :
     I.Holds (Sum.elim z (Sum.elim q r)) ↔ negLhsY I q + negLhsXZ I z r ≤ -I.bound := by
-  have hsplit : I.lhs (Sum.elim z (Sum.elim q r)) =
-      I.lhs (Sum.elim (fun _ => false) (Sum.elim q (fun _ => false))) +
-        I.lhs (Sum.elim z (Sum.elim (fun _ => false) r)) := by
-    simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rcases v with i | (y | w) <;> simp
-  rw [Ineq.Holds, negLhsY, negLhsXZ, hsplit]
+  have hsplit : I.lhs (Sum.elim z (Sum.elim q r)) = -negLhsY I q + -negLhsXZ I z r := by
+    simp only [negLhsY, negLhsXZ, neg_neg, Ineq.lhs_eq_finsuppSum, Finsupp.sum,
+      ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun v _ => by rcases v with i | y | w <;> simp
+  rw [Ineq.Holds, hsplit]
   omega
 
 private def suppY (I : Ineq (Fin m ⊕ (Y ⊕ Z))) : Finset Y :=
@@ -115,28 +112,21 @@ private def restrictTo (S : Finset Y) (q : Y → Bool) : S → Bool :=
 private theorem negLhsY_extendZero_restrict [DecidableEq Y]
     {I : Ineq (Fin m ⊕ (Y ⊕ Z))} {S : Finset Y} (hS : suppY I ⊆ S) (q : Y → Bool) :
     negLhsY I (extendZero S (restrictTo S q)) = negLhsY I q := by
-  simp only [negLhsY, Ineq.lhs_eq_finsuppSum, Finsupp.sum]
-  congr 1
-  refine Finset.sum_congr rfl fun v hv => ?_
-  rcases v with i | (y | w)
-  · rfl
-  · have hy : y ∈ S := hS ((Finset.mem_filterMap _).2 ⟨.inr (.inl y), hv, rfl⟩)
-    simp [extendZero, restrictTo, hy]
-  · rfl
+  simp only [negLhsY, Ineq.lhs_eq_finsuppSum, Finsupp.sum, neg_inj]
+  exact Finset.sum_congr rfl fun v hv => match v with
+    | .inr (.inl y) => by
+      simp [extendZero, restrictTo, hS ((Finset.mem_filterMap _).2 ⟨.inr (.inl y), hv, rfl⟩)]
+    | .inl _ | .inr (.inr _) => rfl
 
 private theorem holds_extendZero_restrict [DecidableEq Y]
     {E : Ineq (Fin m ⊕ Y)} {S : Finset Y} (hS : suppYLeft E ⊆ S)
     (u : Fin m → Bool) (q : Y → Bool) :
     E.Holds (Sum.elim u (extendZero S (restrictTo S q))) ↔ E.Holds (Sum.elim u q) := by
-  have heq : E.lhs (Sum.elim u (extendZero S (restrictTo S q))) = E.lhs (Sum.elim u q) := by
-    simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum]
-    refine Finset.sum_congr rfl fun v hv => ?_
-    cases v with
-    | inl i => rfl
-    | inr y =>
-      have hy : y ∈ S := hS ((Finset.mem_filterMap _).2 ⟨.inr y, hv, rfl⟩)
-      simp [extendZero, restrictTo, hy]
-  rw [Ineq.Holds, Ineq.Holds, heq]
+  simp only [Ineq.Holds, Ineq.lhs_eq_finsuppSum, Finsupp.sum]
+  exact iff_of_eq <| congrArg (E.bound ≤ ·) <| Finset.sum_congr rfl fun v hv => match v with
+    | .inl _ => rfl
+    | .inr y => by
+      simp [extendZero, restrictTo, hS ((Finset.mem_filterMap _).2 ⟨.inr y, hv, rfl⟩)]
 
 private def sharedVars (E : Ineq (Fin m ⊕ Y)) : Finset (Fin m) :=
   univ.filter fun i : Fin m => E.coeff (.inl i) ≠ 0
@@ -148,20 +138,16 @@ private theorem holds_iff_sharedScore (E : Ineq (Fin m ⊕ Y)) (u : Fin m → Bo
     E.Holds (Sum.elim u q) ↔
       ((E.bound - E.lhs (Sum.elim (fun _ => false) q) : ℤ) : WithBot ℤ) ≤
         (sharedScore E u : WithBot ℤ) := by
-  classical
-  let e : Fin m ↪ Fin m ⊕ Y := ⟨Sum.inl, Sum.inl_injective⟩
-  have hsub : (sharedVars E).map e ⊆ E.coeff.support := by
-    intro v hv
-    obtain ⟨i, hi, rfl⟩ := mem_map.mp hv
-    exact Finsupp.mem_support_iff.mpr (mem_filter.mp hi).2
   have heq : E.lhs (Sum.elim u q) - E.lhs (Sum.elim (fun _ => false) q) = sharedScore E u := by
-    simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum, ← Finset.sum_sub_distrib]
-    refine (Finset.sum_subset hsub ?_).symm.trans ?_
-    · rintro (i | y) hv hnot
-      · exact (hnot (mem_map.mpr ⟨i, mem_filter.mpr
-          ⟨mem_univ i, Finsupp.mem_support_iff.mp hv⟩, rfl⟩)).elim
-      · simp
-    · simp [sum_map, e, sharedScore]
+    simp only [Ineq.lhs_eq_finsuppSum, Finsupp.sum, ← Finset.sum_sub_distrib, sharedScore]
+    refine (Finset.sum_subset (s₁ := (sharedVars E).map ⟨Sum.inl, Sum.inl_injective⟩)
+      (fun v hv => by
+        obtain ⟨i, hi, rfl⟩ := mem_map.mp hv
+        exact Finsupp.mem_support_iff.mpr (mem_filter.mp hi).2)
+      (fun v hv hnot => match v with
+        | .inl i => (hnot (mem_map.mpr ⟨i, mem_filter.mpr
+            ⟨mem_univ i, Finsupp.mem_support_iff.mp hv⟩, rfl⟩)).elim
+        | .inr _ => by simp)).symm.trans (by simp [sum_map])
   rw [Ineq.Holds, WithBot.coe_le_coe, ← heq]
   omega
 
@@ -185,18 +171,16 @@ private theorem supWithBot_mono {α : Type*} {S₁ S₂ : Finset α} (f : α →
   Finset.sup_mono h
 
 private theorem exists_coe_of_coe_le {a : ℤ} {x : WithBot ℤ} (h : (a : WithBot ℤ) ≤ x) :
-    ∃ b : ℤ, x = (b : WithBot ℤ) ∧ a ≤ b := by
-  cases x with
-  | bot => exact absurd h (not_le_of_gt (WithBot.bot_lt_coe _))
-  | coe b => exact ⟨b, rfl, WithBot.coe_le_coe.1 h⟩
+    ∃ b : ℤ, x = (b : WithBot ℤ) ∧ a ≤ b :=
+  match x, h with
+  | ⊥, h => absurd h (not_le_of_gt (WithBot.bot_lt_coe _))
+  | (b : ℤ), h => ⟨b, rfl, WithBot.coe_le_coe.1 h⟩
 
 private theorem exists_le_of_supWithBot_eq_coe {α : Type*} {S : Finset α} {f : α → ℤ} {M : ℤ}
     (h : supWithBot S f = (M : WithBot ℤ)) : ∃ a ∈ S, M ≤ f a := by
   by_contra! hlt
-  have hle : supWithBot S f ≤ ((M - 1 : ℤ) : WithBot ℤ) :=
-    Finset.sup_le fun a ha => WithBot.coe_le_coe.2 (Int.le_sub_one_of_lt (hlt a ha))
-  rw [h] at hle
-  have hM := WithBot.coe_le_coe.1 hle
+  have := WithBot.coe_le_coe.1 (h.symm.trans_le <| Finset.sup_le fun a ha =>
+    WithBot.coe_le_coe.2 (Int.le_sub_one_of_lt (hlt a ha)))
   omega
 
 private noncomputable def semIneqBinOp [DecidableEq Y]
@@ -212,16 +196,13 @@ private noncomputable def semIneqBinOp [DecidableEq Y]
 private theorem semIneqBinOp_mono [DecidableEq Y] (I₁ I₂ Iout : Ineq (Fin m ⊕ (Y ⊕ Z))) :
     ∀ ⦃o₁ o₁' o₂ o₂' : WithBot ℤ⦄, o₁ ≤ o₁' → o₂ ≤ o₂' →
       semIneqBinOp I₁ I₂ Iout o₁ o₂ ≤ semIneqBinOp I₁ I₂ Iout o₁' o₂' := by
-  rintro (_ | u₁) (_ | u₂) (_ | v₁) (_ | v₂) h1 h2
-  any_goals exact bot_le
-  · exact absurd h1 (not_le_of_gt (WithBot.bot_lt_coe u₁))
-  · exact absurd h1 (not_le_of_gt (WithBot.bot_lt_coe u₁))
-  · exact absurd h2 (not_le_of_gt (WithBot.bot_lt_coe v₁))
-  · have hu : u₁ ≤ u₂ := WithBot.coe_le_coe.1 h1
-    have hv : v₁ ≤ v₂ := WithBot.coe_le_coe.1 h2
-    exact supWithBot_mono _ fun q hq => by
-      obtain ⟨_, hc1, hc2⟩ := mem_filter.1 hq
-      exact mem_filter.2 ⟨mem_univ q, hc1.trans hu, hc2.trans hv⟩
+  rintro (_ | u₁) (_ | u₂) (_ | v₁) (_ | v₂) h1 h2 <;> first
+    | exact bot_le
+    | exact absurd h1 (not_le_of_gt (WithBot.bot_lt_coe _))
+    | exact absurd h2 (not_le_of_gt (WithBot.bot_lt_coe _))
+    | exact supWithBot_mono _ fun q hq => mem_filter.2 ⟨mem_univ q,
+        (mem_filter.1 hq).2.1.trans (WithBot.coe_le_coe.1 h1),
+        (mem_filter.1 hq).2.2.trans (WithBot.coe_le_coe.1 h2)⟩
 
 private noncomputable def semIneqFinalOp (I : Ineq (Fin m ⊕ (Y ⊕ Z))) : WithBot ℤ → WithBot ℤ
   | ⊥ => ⊥
@@ -230,18 +211,11 @@ private noncomputable def semIneqFinalOp (I : Ineq (Fin m ⊕ (Y ⊕ Z))) : With
 
 private theorem semIneqFinalOp_mono (I : Ineq (Fin m ⊕ (Y ⊕ Z))) :
     Monotone (semIneqFinalOp I) := by
-  rintro (_ | u₁) (_ | u₂) h
-  · exact bot_le
-  · exact bot_le
-  · exact absurd h (not_le_of_gt (WithBot.bot_lt_coe u₁))
-  · have hu : u₁ ≤ u₂ := WithBot.coe_le_coe.1 h
-    dsimp only [semIneqFinalOp]
-    split_ifs with h1 h2
-    · exact le_rfl
-    · obtain ⟨q, hq⟩ := h1
-      exact absurd ⟨q, hq.trans hu⟩ h2
-    · exact bot_le
-    · exact bot_le
+  rintro (_ | u₁) (_ | u₂) h <;> try exact bot_le
+  · exact absurd h (not_le_of_gt (WithBot.bot_lt_coe _))
+  · dsimp only [semIneqFinalOp]
+    split_ifs with h1 h2 <;> first | exact le_rfl | exact bot_le |
+      exact absurd (h1.imp fun q hq => hq.trans (WithBot.coe_le_coe.1 h)) h2
 
 private noncomputable def semIneqLeftFilterMax [DecidableEq Y]
     (E : Ineq (Fin m ⊕ Y)) (I : Ineq (Fin m ⊕ (Y ⊕ Z))) (a : WithBot ℤ) : WithBot ℤ :=
@@ -253,10 +227,8 @@ private noncomputable def semIneqLeftFilterMax [DecidableEq Y]
 
 private theorem semIneqLeftFilterMax_mono [DecidableEq Y]
     (E : Ineq (Fin m ⊕ Y)) (I : Ineq (Fin m ⊕ (Y ⊕ Z))) :
-    Monotone (semIneqLeftFilterMax E I) := by
-  intro a b hab
-  exact supWithBot_mono _ fun q hq =>
-    mem_filter.mpr ⟨mem_univ q, (mem_filter.mp hq).2.trans hab⟩
+    Monotone (semIneqLeftFilterMax E I) := fun _ _ hab =>
+  supWithBot_mono _ fun q hq => mem_filter.mpr ⟨mem_univ q, (mem_filter.mp hq).2.trans hab⟩
 
 private noncomputable def semIneqAllMax [DecidableEq Y]
     (I : Ineq (Fin m ⊕ (Y ⊕ Z))) : WithBot ℤ :=
@@ -274,45 +246,27 @@ private theorem semWireInv_bin [DecidableEq Y]
     (hsub : {σ | I₁.Holds σ} ∩ {σ | I₂.Holds σ} ⊆ {σ | I.Holds σ})
     (h1 : SemWireInv ΓA ΓB I₁ f₁) (h2 : SemWireInv ΓA ΓB I₂ f₂) :
     SemWireInv ΓA ΓB I (fun x => semIneqBinOp I₁ I₂ I (f₁ x) (f₂ x)) := by
-  set S := suppY I₁ ∪ suppY I₂ ∪ suppY I
-  constructor
-  · intro u q hq
-    obtain ⟨u₁, hv1, hu1⟩ := exists_coe_of_coe_le (h1.1 u q hq)
+  let S := suppY I₁ ∪ suppY I₂ ∪ suppY I
+  refine ⟨fun u q hq => ?_, fun v r hr M hM => ?_⟩
+  · obtain ⟨u₁, hv1, hu1⟩ := exists_coe_of_coe_le (h1.1 u q hq)
     obtain ⟨u₂, hv2, hu2⟩ := exists_coe_of_coe_le (h2.1 u q hq)
-    change _ ≤ semIneqBinOp I₁ I₂ I (f₁ u) (f₂ u)
-    rw [hv1, hv2]
-    change _ ≤ supWithBot
-      (univ.filter fun q : S → Bool =>
-        negLhsY I₁ (extendZero S q) ≤ u₁ ∧ negLhsY I₂ (extendZero S q) ≤ u₂)
-      (fun q => negLhsY I (extendZero S q))
-    have he1 := negLhsY_extendZero_restrict (S := S)
-      (subset_union_left.trans subset_union_left) q
-    have he2 := negLhsY_extendZero_restrict (S := S)
-      (subset_union_right.trans subset_union_left) q
-    have he3 := negLhsY_extendZero_restrict (S := S) subset_union_right q
-    rw [← he3]
-    exact coe_le_supWithBot (f := fun q => negLhsY I (extendZero S q))
-      (mem_filter.2 ⟨mem_univ (restrictTo S q), he1.symm ▸ hu1, he2.symm ▸ hu2⟩)
-  · intro v r hr M hM
-    dsimp only at hM
-    rcases hv1 : f₁ v with _ | u₁
-    · simp only [hv1, semIneqBinOp, WithBot.bot_ne_coe] at hM
+    rw [← negLhsY_extendZero_restrict (S := S) subset_union_right q]
+    simp only [hv1, hv2, semIneqBinOp]
+    refine coe_le_supWithBot (f := fun q => negLhsY I (extendZero S q))
+      (mem_filter.2 ⟨mem_univ (restrictTo S q), ?_, ?_⟩)
+    · rwa [negLhsY_extendZero_restrict (subset_union_left.trans subset_union_left)]
+    · rwa [negLhsY_extendZero_restrict (subset_union_right.trans subset_union_left)]
+  · rcases hv1 : f₁ v with _ | u₁
+    · simp [hv1, semIneqBinOp] at hM
     rcases hv2 : f₂ v with _ | u₂
-    · simp only [hv1, hv2, semIneqBinOp, WithBot.bot_ne_coe] at hM
-    rw [hv1, hv2] at hM
-    change supWithBot
-      (univ.filter fun q : S → Bool =>
-        negLhsY I₁ (extendZero S q) ≤ u₁ ∧ negLhsY I₂ (extendZero S q) ≤ u₂)
-      (fun q => negLhsY I (extendZero S q)) = (M : WithBot ℤ) at hM
+    · simp [hv1, hv2, semIneqBinOp] at hM
+    simp only [hv1, hv2, semIneqBinOp] at hM
     obtain ⟨q', hqf, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
     obtain ⟨_, hc1, hc2⟩ := mem_filter.1 hqf
-    have hb1 := h1.2 v r hr u₁ hv1
-    have hb2 := h2.2 v r hr u₂ hv2
-    have hs1 : I₁.Holds (Sum.elim v (Sum.elim (extendZero S q') r)) :=
-      (holds_iff_negLhs I₁ v (extendZero S q') r).2 (by omega)
-    have hs2 : I₂.Holds (Sum.elim v (Sum.elim (extendZero S q') r)) :=
-      (holds_iff_negLhs I₂ v (extendZero S q') r).2 (by omega)
-    have hle := (holds_iff_negLhs I v (extendZero S q') r).1 (hsub ⟨hs1, hs2⟩)
+    have := h1.2 v r hr u₁ hv1
+    have := h2.2 v r hr u₂ hv2
+    have := (holds_iff_negLhs I v (extendZero _ q') r).1 <| hsub
+      ⟨(holds_iff_negLhs I₁ v _ r).2 (by omega), (holds_iff_negLhs I₂ v _ r).2 (by omega)⟩
     omega
 
 private theorem semWireInv_left [DecidableEq Y]
@@ -321,25 +275,18 @@ private theorem semWireInv_left [DecidableEq Y]
     (hE : E ∈ ΓA)
     (hEqCyl : SemanticDerivation.leftCylinder {σ | E.Holds σ} = {σ | Ij.Holds σ}) :
     SemWireInv ΓA ΓB Ij (fun u => semIneqLeftFilterMax E Ij (sharedScore E u)) := by
-  set S := suppYLeft E ∪ suppY Ij
-  constructor
-  · intro u q hq
-    have hEu := (holds_iff_sharedScore E u (extendZero S (restrictTo S q))).mp
-      ((holds_extendZero_restrict subset_union_left _ q).2 (hq E hE))
-    rw [← negLhsY_extendZero_restrict (S := S) subset_union_right q]
+  let S := suppYLeft E ∪ suppY Ij
+  refine ⟨fun u q hq => ?_, fun v r _ M hM => ?_⟩
+  · rw [← negLhsY_extendZero_restrict (S := S) subset_union_right q]
     exact coe_le_supWithBot (f := fun q => negLhsY Ij (extendZero S q))
-      (mem_filter.2 ⟨mem_univ (restrictTo S q), hEu⟩)
-  · intro v r _ M hM
-    change supWithBot
-      (univ.filter fun q : S → Bool =>
-        ((E.bound - E.lhs (Sum.elim (fun _ => false) (extendZero S q)) : ℤ) : WithBot ℤ) ≤
-          (sharedScore E v : WithBot ℤ))
-      (fun q => negLhsY Ij (extendZero S q)) = (M : WithBot ℤ) at hM
-    obtain ⟨q', hqf, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
-    have hEv := (holds_iff_sharedScore E v (extendZero S q')).mpr (mem_filter.1 hqf).2
-    have hmemC : Sum.elim v (Sum.elim (extendZero S q') r) ∈ {σ | Ij.Holds σ} :=
-      hEqCyl ▸ SemanticDerivation.mem_leftCylinder.2 hEv
-    have hle := (holds_iff_negLhs Ij v (extendZero S q') r).1 hmemC
+      (mem_filter.2 ⟨mem_univ (restrictTo S q),
+        (holds_iff_sharedScore E u _).1
+          ((holds_extendZero_restrict subset_union_left _ q).2 (hq E hE))⟩)
+  · obtain ⟨q', hqf, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
+    have hmem : Sum.elim v (Sum.elim (extendZero _ q') r) ∈ {σ | Ij.Holds σ} :=
+      hEqCyl ▸ SemanticDerivation.mem_leftCylinder.2
+        ((holds_iff_sharedScore E v _).2 (mem_filter.1 hqf).2)
+    have := (holds_iff_negLhs Ij v _ r).1 hmem
     omega
 
 private theorem semWireInv_other [DecidableEq Y]
@@ -347,16 +294,12 @@ private theorem semWireInv_other [DecidableEq Y]
     {Ij : Ineq (Fin m ⊕ (Y ⊕ Z))}
     (hhold : ∀ v q r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) → Ij.Holds (Sum.elim v (Sum.elim q r))) :
     SemWireInv ΓA ΓB Ij (fun _ => semIneqAllMax Ij) := by
-  constructor
-  · intro u q _
-    dsimp only [semIneqAllMax]
-    rw [← negLhsY_extendZero_restrict (S := suppY Ij) subset_rfl q]
+  refine ⟨fun _ q _ => ?_, fun v r hr M hM => ?_⟩
+  · rw [← negLhsY_extendZero_restrict (S := suppY Ij) subset_rfl q]
     exact coe_le_supWithBot (f := fun q => negLhsY Ij (extendZero (suppY Ij) q))
       (mem_univ (restrictTo (suppY Ij) q))
-  · intro v r hr M hM
-    dsimp only [semIneqAllMax] at hM
-    obtain ⟨q', _, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
-    have hle := (holds_iff_negLhs Ij v (extendZero (suppY Ij) q') r).1 (hhold v _ r hr)
+  · obtain ⟨q', _, hMq⟩ := exists_le_of_supWithBot_eq_coe hM
+    have := (holds_iff_negLhs Ij v (extendZero (suppY Ij) q') r).1 (hhold v _ r hr)
     omega
 
 -- Track functions realized by wires, so the proof never needs to predict the wire
@@ -371,16 +314,19 @@ private def CanAppend (P : MonRealPrefix m (WithBot ℤ)) (c : ℕ)
     (∀ g, HasSignal P g → HasSignal Q g) ∧ HasSignal Q f
 
 private theorem canAppend_gate (P : MonRealPrefix m (WithBot ℤ))
-    (gate : MonRealGate m (WithBot ℤ) P.size) {c : ℕ} (hc : cond gate.isBin 1 0 ≤ c)
-    {f : (Fin m → Bool) → WithBot ℤ}
-    (heq : ∀ x, (P.snoc gate).evalWire x P.size (Nat.lt_succ_self _) = f x) :
-    CanAppend P c f := by
-  refine ⟨P.snoc gate, ?_, ?_, ⟨P.size, Nat.lt_succ_self _⟩, heq⟩
-  · rw [P.binCount_snoc]
-    exact Nat.add_le_add_left hc _
-  · rintro g ⟨w, hw⟩
-    exact ⟨⟨w.val, Nat.lt_succ_of_lt w.isLt⟩, fun x =>
-      (P.evalWire_snoc_lt gate x w.val w.isLt).trans (hw x)⟩
+    (gate : MonRealGate m (WithBot ℤ) P.size) {c : ℕ} {f : (Fin m → Bool) → WithBot ℤ}
+    (heq : ∀ x, (match gate with
+      | .const v => v
+      | .var e v₀ v₁ _ => if x e then v₁ else v₀
+      | .unary i op _ => op (P.evalWire x i.val i.isLt)
+      | .bin i j op _ => op (P.evalWire x i.val i.isLt) (P.evalWire x j.val j.isLt)) = f x)
+    (hc : cond gate.isBin 1 0 ≤ c) :
+    CanAppend P c f :=
+  ⟨P.snoc gate, (P.binCount_snoc gate).trans_le (Nat.add_le_add_left hc _),
+    fun _ ⟨w, hw⟩ => ⟨⟨w.val, Nat.lt_succ_of_lt w.isLt⟩, fun x =>
+      (P.evalWire_snoc_lt gate x w.val w.isLt).trans (hw x)⟩,
+    ⟨P.size, Nat.lt_succ_self _⟩, fun x => (P.evalWire_snoc_last gate x).trans
+      (by cases gate <;> exact heq x)⟩
 
 private theorem CanAppend.bind {P : MonRealPrefix m (WithBot ℤ)}
     {f g : (Fin m → Bool) → WithBot ℤ} {c d n : ℕ} (h : CanAppend P c f) (hcost : c + d ≤ n)
@@ -396,33 +342,24 @@ private theorem canAppend_sum (P : MonRealPrefix m (WithBot ℤ))
     CanAppend P (s.card - 1) (fun x => ((∑ i ∈ s, a i * (x i).toInt : ℤ) : WithBot ℤ)) := by
   induction s using Finset.induction_on with
   | empty =>
-    refine canAppend_gate P (.const ((0 : ℤ) : WithBot ℤ)) (Nat.zero_le _) ?_
-    intro x
-    rw [P.evalWire_snoc_last]
-    simp
+    exact canAppend_gate P (.const ((0 : ℤ) : WithBot ℤ)) (fun _ => by simp) (Nat.zero_le _)
   | @insert i s hi ih =>
     have hvar (Q : MonRealPrefix m (WithBot ℤ)) :
-        CanAppend Q 0 (fun x => ((a i * (x i).toInt : ℤ) : WithBot ℤ)) := by
-      refine canAppend_gate Q
-        (.var i ((0 : ℤ) : WithBot ℤ) (a i) (WithBot.coe_le_coe.mpr (ha i))) le_rfl ?_
-      intro x
-      rw [Q.evalWire_snoc_last]
-      cases hx : x i <;> simp [hx]
+        CanAppend Q 0 (fun x => ((a i * (x i).toInt : ℤ) : WithBot ℤ)) :=
+      canAppend_gate Q (.var i ((0 : ℤ) : WithBot ℤ) (a i) (WithBot.coe_le_coe.mpr (ha i)))
+        (fun x => by cases hx : x i <;> simp [hx]) le_rfl
     by_cases h : s = ∅
     · subst s
       simpa using hvar P
-    refine ih.bind (d := 1) ?_ ?_
-    · rw [card_insert_of_notMem hi]
+    have hcard : s.card - 1 + 1 ≤ (insert i s).card - 1 := by
       have := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp h)
+      rw [card_insert_of_notMem hi]
       omega
-    intro Q _ hs
-    refine (hvar Q).bind (d := 1) le_rfl ?_
-    rintro R keep ⟨v, hv⟩
-    obtain ⟨u, hu⟩ := keep _ hs
-    refine canAppend_gate R (.bin v u (· + ·) (fun _ _ _ _ h₁ h₂ => add_le_add h₁ h₂)) le_rfl ?_
-    intro x
-    rw [R.evalWire_snoc_last]
-    simp only [hv, hu, sum_insert hi, WithBot.coe_add]
+    refine ih.bind (d := 1) hcard fun Q _ hs =>
+      (hvar Q).bind (d := 1) le_rfl fun R keep ⟨v, hv⟩ =>
+        let ⟨u, hu⟩ := keep _ hs
+        canAppend_gate R (.bin v u (· + ·) fun _ _ _ _ => add_le_add)
+          (fun x => by simp only [hv, hu, sum_insert hi, WithBot.coe_add]) le_rfl
 
 private theorem append_semantic_line {d : ℕ}
     {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
@@ -440,43 +377,25 @@ private theorem append_semantic_line {d : ℕ}
   classical
   have other (hhold : ∀ v q r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
       (I j).Holds (Sum.elim v (Sum.elim q r))) :
-      ∃ f, CanAppend P (max 1 (d - 1)) f ∧ SemWireInv ΓA ΓB (I j) f := by
-    refine ⟨_, ?_, semWireInv_other hhold⟩
-    refine canAppend_gate P (.const (semIneqAllMax (I j))) (Nat.zero_le _) ?_
-    intro x
-    rw [P.evalWire_snoc_last]
+      ∃ f, CanAppend P (max 1 (d - 1)) f ∧ SemWireInv ΓA ΓB (I j) f :=
+    ⟨_, canAppend_gate P (.const (semIneqAllMax (I j))) (fun _ => rfl) (Nat.zero_le _),
+      semWireInv_other hhold⟩
   rcases hder j with (⟨_, ⟨E, hE, rfl⟩, hSC⟩ | ⟨_, ⟨F, hF, rfl⟩, hSC⟩) | huniv |
       ⟨i₁, i₂, lt₁, lt₂, sub⟩
-  · refine ⟨_, ?_, semWireInv_left hE hSC⟩
-    have hs : CanAppend P ((sharedVars E).card - 1) (fun u => (sharedScore E u : WithBot ℤ)) :=
-      canAppend_sum P (fun i => E.coeff (.inl i)) (hpos E hE) (sharedVars E)
-    refine hs.bind (d := 0) ?_ ?_
-    · have := hsize E hE
-      omega
-    rintro Q _ ⟨w, hw⟩
-    refine canAppend_gate Q (.unary w (semIneqLeftFilterMax E (I j))
-      (semIneqLeftFilterMax_mono E (I j))) le_rfl ?_
-    intro x
-    rw [Q.evalWire_snoc_last]
-    simp only [hw]
-  · refine other fun v q r hr => ?_
-    have hmem : Sum.elim v (Sum.elim q r) ∈
-        SemanticDerivation.rightCylinder {σ | F.Holds σ} :=
-      SemanticDerivation.mem_rightCylinder.2 (hr F hF)
-    rwa [hSC] at hmem
-  · refine other fun v q r _ => ?_
-    change Sum.elim v (Sum.elim q r) ∈ {σ | (I j).Holds σ}
-    dsimp only at huniv
-    rw [huniv]
-    trivial
+  · have hsz := hsize E hE
+    exact ⟨_, (canAppend_sum P (fun i => E.coeff (.inl i)) (hpos E hE) (sharedVars E)).bind
+        (d := 0) (by omega) fun Q _ ⟨w, hw⟩ =>
+          canAppend_gate Q (.unary w (semIneqLeftFilterMax E (I j))
+            (semIneqLeftFilterMax_mono E (I j))) (fun x => by simp only [hw, sharedScore]) le_rfl,
+      semWireInv_left hE hSC⟩
+  · exact other fun v q r hr => hSC.subset (SemanticDerivation.mem_rightCylinder.2 (hr F hF))
+  · exact other fun v q r _ => huniv.superset trivial
   · obtain ⟨f₁, ⟨w₁, hw₁⟩, h1⟩ := ih i₁ lt₁
     obtain ⟨f₂, ⟨w₂, hw₂⟩, h2⟩ := ih i₂ lt₂
-    refine ⟨_, ?_, semWireInv_bin sub h1 h2⟩
-    refine canAppend_gate P (.bin w₁ w₂ (semIneqBinOp (I i₁) (I i₂) (I j))
-      (semIneqBinOp_mono (I i₁) (I i₂) (I j))) (le_max_left 1 _) ?_
-    intro x
-    rw [P.evalWire_snoc_last]
-    simp only [hw₁, hw₂]
+    exact ⟨_, canAppend_gate P (.bin w₁ w₂ (semIneqBinOp (I i₁) (I i₂) (I j))
+        (semIneqBinOp_mono (I i₁) (I i₂) (I j)))
+        (fun x => by simp only [hw₁, hw₂]) (le_max_left 1 _),
+      semWireInv_bin sub h1 h2⟩
 
 variable
   {ΓA : Set (Ineq (Fin m ⊕ Y))} {ΓB : Set (Ineq (Fin m ⊕ Z))}
@@ -511,58 +430,39 @@ public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le {d : 
       ∃ P : MonRealPrefix m (WithBot ℤ), P.binCount ≤ t * max 1 (d - 1) ∧
         ∀ j : Fin k, j.val < t → ∃ f, HasSignal P f ∧ SemWireInv ΓA ΓB (I j) f := by
     induction t with
-    | zero =>
-      refine ⟨⟨0, fun i => Fin.elim0 i⟩, ?_, fun j hj => (Nat.not_lt_zero _ hj).elim⟩
-      rw [zero_mul]
-      exact le_rfl
+    | zero => exact ⟨⟨0, fun i => i.elim0⟩, by simp [MonRealPrefix.binCount], fun _ h => by omega⟩
     | succ t ih =>
       obtain ⟨P, hP, prev⟩ := ih (Nat.le_of_succ_le ht)
-      let j : Fin k := ⟨t, ht⟩
-      obtain ⟨f, ⟨Q, hQ, keep, hf⟩, hinv⟩ := append_semantic_line hpos hsize hder P j prev
-      refine ⟨Q, ?_, ?_⟩
-      · rw [Nat.succ_mul]
-        omega
-      intro i hi
+      obtain ⟨f, ⟨Q, hQ, keep, hf⟩, hinv⟩ := append_semantic_line hpos hsize hder P ⟨t, ht⟩ prev
+      refine ⟨Q, (hQ.trans (Nat.add_le_add_right hP _)).trans_eq (Nat.succ_mul _ _).symm,
+        fun i hi => ?_⟩
       by_cases hlt : i.val < t
       · obtain ⟨g, hg, hg'⟩ := prev i hlt
         exact ⟨g, keep g hg, hg'⟩
-      · have : i = j := Fin.ext (show i.val = t by omega)
-        subst i
-        exact ⟨f, hf, hinv⟩
+      · exact (Fin.ext (show i.val = t by omega) : i = ⟨t, ht⟩) ▸ ⟨f, hf, hinv⟩
   obtain ⟨P, hP, prev⟩ := build k le_rfl
   obtain ⟨f, ⟨w, hw⟩, hinv⟩ := prev j₀ j₀.isLt
   let g : MonRealGate m (WithBot ℤ) P.size :=
     .unary w (semIneqFinalOp (I j₀)) (semIneqFinalOp_mono (I j₀))
   let D := (P.snoc g).toDAG P.size (Nat.lt_succ_self _)
   have heval (x : Fin m → Bool) : D.eval x = semIneqFinalOp (I j₀) (f x) := by
-    dsimp only [D]
-    rw [(P.snoc g).eval_toDAG P.size (Nat.lt_succ_self P.size) x, P.evalWire_snoc_last g x]
+    rw [show D.eval x = _ from (P.snoc g).eval_toDAG P.size (Nat.lt_succ_self P.size) x,
+      P.evalWire_snoc_last]
     simp only [g, hw]
-  refine ⟨D, ?_, fun u q hq => ?_, fun v r hr hle => ?_⟩
-  · have hD : D.binCount = P.binCount := P.binCount_snoc g
-    exact hD.trans_le hP
-  · rw [heval]
-    obtain ⟨val, hv, hval⟩ := exists_coe_of_coe_le (hinv.1 u q hq)
-    rw [hv]
+  refine ⟨D, (P.binCount_snoc g).trans_le hP, fun u q hq => ?_, fun v r hr hle => ?_⟩
+  · obtain ⟨val, hv, hval⟩ := exists_coe_of_coe_le (hinv.1 u q hq)
     have hex : ∃ q : Y → Bool, negLhsY (I j₀) q ≤ val := ⟨q, hval⟩
-    simp only [semIneqFinalOp, hex, ↓reduceIte, le_rfl]
+    simp [heval, hv, semIneqFinalOp, hex]
   · rw [heval] at hle
     cases hv : f v with
-    | bot =>
-      rw [hv] at hle
-      exact absurd hle (not_le_of_gt (WithBot.bot_lt_coe 0))
+    | bot => simp [hv, semIneqFinalOp] at hle
     | coe val =>
-      rw [hv] at hle
-      by_cases hex : ∃ q : Y → Bool, negLhsY (I j₀) q ≤ val
+      simp only [hv, semIneqFinalOp] at hle
+      split_ifs at hle with hex
       · obtain ⟨q, hq⟩ := hex
-        have hright := hinv.2 v r hr val hv
-        have hsj₀ : (I j₀).Holds (Sum.elim v (Sum.elim q r)) :=
-          (holds_iff_negLhs (I j₀) v q r).2 (by omega)
-        have hmem : Sum.elim v (Sum.elim q r) ∈ ({σ | (I j₀).Holds σ} : Set _) := hsj₀
-        dsimp only at hj₀
-        rwa [hj₀] at hmem
-      · simp only [semIneqFinalOp, hex, ↓reduceIte] at hle
-        exact absurd hle (not_le_of_gt (WithBot.bot_lt_coe 0))
+        have := hinv.2 v r hr val hv
+        exact hj₀.subset ((holds_iff_negLhs (I j₀) v q r).2 (by omega))
+      · exact absurd hle (not_le_of_gt (WithBot.bot_lt_coe 0))
 
 /-- With nonnegative shared coefficients on the left, a refutation with `k` lines and `m`
 shared variables yields a monotone separator without any support restriction. -/
@@ -572,10 +472,9 @@ public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_nonneg :
       (∀ u q, (∀ E ∈ ΓA, E.Holds (Sum.elim u q)) →
         ((0 : ℤ) : WithBot ℤ) ≤ D.eval u) ∧
       (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
-        ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v) := by
-  refine IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le (d := m) h hpos ?_
-  intro E _
-  exact (card_filter_le _ _).trans (by simp)
+        ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v) :=
+  IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le (d := m) h hpos fun _ _ =>
+    (card_filter_le _ _).trans (by simp)
 
 /-- Unit-support specialization used for the Clique–Coloring lower bound. -/
 public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport
@@ -587,10 +486,8 @@ public theorem IsSemanticRefutation.exists_monRealDAG_optInt_of_unitSupport
         ((0 : ℤ) : WithBot ℤ) ≤ D.eval u) ∧
       (∀ v r, (∀ F ∈ ΓB, F.Holds (Sum.elim v r)) →
         ¬ ((0 : ℤ) : WithBot ℤ) ≤ D.eval v) := by
-  have hsize : ∀ E ∈ ΓA, (univ.filter fun i : Fin m => E.coeff (.inl i) ≠ 0).card ≤ 1 :=
-    fun E hE => card_le_one.mpr fun i hi j hj =>
-      hunit E hE i j (mem_filter.mp hi).2 (mem_filter.mp hj).2
-  simpa using IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le h hpos hsize
+  simpa using IsSemanticRefutation.exists_monRealDAG_optInt_of_support_le h hpos fun E hE =>
+    card_le_one.mpr fun i hi j hj => hunit E hE i j (mem_filter.mp hi).2 (mem_filter.mp hj).2
 
 end Interpolation
 
@@ -680,44 +577,34 @@ public theorem exists_isSemanticRefutation_not_exists_monRealDAG_of_nonmonotone 
   let E₀ : Ineq (Fin 1 ⊕ Empty) := ⟨Finsupp.single (.inl 0) (-1), 0⟩
   let F₀ : Ineq (Fin 1 ⊕ Empty) := ⟨Finsupp.single (.inl 0) 1, 1⟩
   let I : Fin 3 → Ineq (Fin 1 ⊕ (Empty ⊕ Empty))
-    | ⟨0, _⟩ => E₀.relabel (Sum.map id Sum.inl)
-    | ⟨1, _⟩ => F₀.relabel (Sum.map id Sum.inr)
-    | ⟨2, _⟩ => Ineq.contra
-  have hE₀_false : E₀.Holds (Sum.elim (fun _ => false) Empty.elim) := by
-    dsimp only [E₀]
-    rw [Ineq.Holds, Ineq.lhs_mk_single]
+    | 0 => E₀.relabel (Sum.map id Sum.inl)
+    | 1 => F₀.relabel (Sum.map id Sum.inr)
+    | 2 => Ineq.contra
+  have hE₀ : E₀.Holds (Sum.elim (fun _ => false) Empty.elim) := by
+    simp only [E₀, Ineq.Holds, Ineq.lhs_mk_single]
     decide
-  have hF₀_true : F₀.Holds (Sum.elim (fun _ => true) Empty.elim) := by
-    dsimp only [F₀]
-    rw [Ineq.Holds, Ineq.lhs_mk_single]
+  have hF₀ : F₀.Holds (Sum.elim (fun _ => true) Empty.elim) := by
+    simp only [F₀, Ineq.Holds, Ineq.lhs_mk_single]
     decide
   refine ⟨{E₀}, {F₀}, I, fun _ _ i₁ i₂ _ _ => Subsingleton.elim i₁ i₂, ?_,
-    ⟨fun _ => false, Empty.elim, fun _ h => h ▸ hE₀_false⟩,
-    ⟨fun _ => true, Empty.elim, fun _ h => h ▸ hF₀_true⟩, ?_⟩
-  · refine ⟨fun j => ?_, ⟨2, by decide⟩, Set.eq_empty_iff_forall_notMem.2 Ineq.not_holds_contra⟩
-    match j with
-    | ⟨0, _⟩ =>
-      exact Or.inl (Or.inl ⟨{σ | E₀.Holds σ}, ⟨E₀, rfl, rfl⟩, (setOf_holds_relabel_inl E₀).symm⟩)
-    | ⟨1, _⟩ =>
-      exact Or.inl (Or.inr ⟨{σ | F₀.Holds σ}, ⟨F₀, rfl, rfl⟩, (setOf_holds_relabel_inr F₀).symm⟩)
-    | ⟨2, _⟩ =>
-      refine Or.inr (Or.inr ⟨⟨0, by decide⟩, ⟨1, by decide⟩, by decide +revert, by decide +revert,
-        ?_⟩)
-      rintro σ ⟨h0, h1⟩
-      have h0' : E₀.Holds (σ ∘ Sum.map id Sum.inl) := by
-        simpa [I, setOf_holds_relabel_inl, SemanticDerivation.leftCylinder] using h0
-      have h1' : F₀.Holds (σ ∘ Sum.map id Sum.inr) := by
-        simpa [I, setOf_holds_relabel_inr, SemanticDerivation.rightCylinder] using h1
-      dsimp only [E₀, F₀, Function.comp_apply, Sum.map_inl, id_eq] at h0' h1'
-      rw [Ineq.Holds, Ineq.lhs_mk_single] at h0' h1'
-      dsimp only [Function.comp_apply, Sum.map_inl, id_eq] at h0' h1'
-      cases hb : σ (.inl 0) <;> rw [hb] at h0' h1' <;>
-        simp only [Bool.toInt_false, Bool.toInt_true] at h0' h1' <;> omega
-  · intro V _ D tau ⟨hL, hR⟩
-    have hu : tau ≤ D.eval (fun _ => false) :=
-      hL (fun _ => false) Empty.elim fun _ h => h ▸ hE₀_false
-    have hv : ¬ tau ≤ D.eval (fun _ => true) :=
-      hR (fun _ => true) Empty.elim fun _ h => h ▸ hF₀_true
-    exact hv (hu.trans (D.eval_mono fun _ => Bool.false_le _))
+    ⟨fun _ => false, Empty.elim, fun _ h => h ▸ hE₀⟩,
+    ⟨fun _ => true, Empty.elim, fun _ h => h ▸ hF₀⟩,
+    fun _ _ D _ ⟨hL, hR⟩ => hR (fun _ => true) Empty.elim (fun _ h => h ▸ hF₀)
+      ((hL (fun _ => false) Empty.elim fun _ h => h ▸ hE₀).trans
+        (D.eval_mono fun _ => Bool.false_le _))⟩
+  refine ⟨fun j => ?_, 2, Set.eq_empty_iff_forall_notMem.2 Ineq.not_holds_contra⟩
+  match j with
+  | 0 => exact Or.inl (Or.inl ⟨{σ | E₀.Holds σ}, ⟨E₀, rfl, rfl⟩, (setOf_holds_relabel_inl E₀).symm⟩)
+  | 1 => exact Or.inl (Or.inr ⟨{σ | F₀.Holds σ}, ⟨F₀, rfl, rfl⟩, (setOf_holds_relabel_inr F₀).symm⟩)
+  | 2 =>
+    refine Or.inr (Or.inr ⟨0, 1, by decide, by decide, ?_⟩)
+    rintro σ ⟨h0, h1⟩
+    have h0' : E₀.Holds (σ ∘ Sum.map id Sum.inl) := by
+      simpa [I, setOf_holds_relabel_inl, SemanticDerivation.leftCylinder] using h0
+    have h1' : F₀.Holds (σ ∘ Sum.map id Sum.inr) := by
+      simpa [I, setOf_holds_relabel_inr, SemanticDerivation.rightCylinder] using h1
+    simp only [E₀, F₀, Ineq.Holds, Ineq.lhs_mk_single, Function.comp_apply, Sum.map_inl,
+      id_eq] at h0' h1'
+    cases h : σ (.inl 0) <;> simp_all
 
 end Cslib.Logic.PL.CuttingPlanes

@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Cutting planes lower bounds for clique–colouring formulas
@@ -82,14 +81,7 @@ variable {V X Y Z : Type*}
 private theorem CNF.toIneqs_append [DecidableEq V] (φ ψ : CNF V) :
     (φ ++ ψ).toIneqs = φ.toIneqs ∪ ψ.toIneqs := by
   ext I
-  constructor
-  · rintro ⟨c, hc, rfl⟩
-    rcases List.mem_append.1 hc with h | h
-    · exact Or.inl ⟨c, h, rfl⟩
-    · exact Or.inr ⟨c, h, rfl⟩
-  · rintro (⟨c, hc, rfl⟩ | ⟨c, hc, rfl⟩)
-    · exact ⟨c, List.mem_append_left _ hc, rfl⟩
-    · exact ⟨c, List.mem_append_right _ hc, rfl⟩
+  simp [CNF.toIneqs, or_and_right, exists_or]
 
 /-- The inequalities of `A.appendShared B` are those of `A` and of `B`, renamed into the shared
 layout `X ⊕ (Y ⊕ Z)`. -/
@@ -108,36 +100,28 @@ private theorem CNF.coeff_toIneq_clique (n k : ℕ)
     {c : Clause (Fin (edgeCount n) ⊕ Fin k × Fin n)} (hc : c ∈ CNF.clique n k) :
     (∀ i, c.toIneq.coeff (.inl i) = 0) ∨
       ∃ i₀, ∀ i, c.toIneq.coeff (.inl i) = if i = i₀ then 1 else 0 := by
-  have hzero : ∀ {c : Clause (Fin (edgeCount n) ⊕ Fin k × Fin n)},
-      (∀ l ∈ c, ∀ e b, l ≠ (.inl e, b)) → ∀ e, c.toIneq.coeff (.inl e) = 0 := by
-    intro c hc e
+  have hzero {c : Clause (Fin (edgeCount n) ⊕ Fin k × Fin n)}
+      (h : ∀ l ∈ c, ∀ e, l.1 ≠ .inl e) (e : Fin (edgeCount n)) :
+      c.toIneq.coeff (.inl e) = 0 := by
     simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
       sum_apply]
     refine Finset.sum_eq_zero fun ⟨v, b⟩ hl => ?_
     rcases v with e' | w
-    · exact absurd rfl (hc _ (List.mem_toFinset.1 hl) e' b)
+    · exact absurd rfl (h _ (List.mem_toFinset.1 hl) e')
     · cases b <;> simp [Literal.toIneq]
   rcases CNF.mem_clique.1 hc with ⟨u, rfl⟩ | ⟨u, v, _, i, rfl⟩ | ⟨u, v, _, i, j, hij, rfl⟩
-  · refine Or.inl (hzero fun l hl e b => ?_)
-    simp only [CNF.cliqueMemberClause, List.mem_map] at hl
-    rcases hl with ⟨_, _, rfl⟩
-    simp
-  · refine Or.inl (hzero fun l hl e b => ?_)
-    simp only [CNF.cliqueDistinctClause, List.mem_cons, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | rfl <;> simp
+  · exact Or.inl (hzero (by simp [CNF.cliqueMemberClause]))
+  · exact Or.inl (hzero (by simp [CNF.cliqueDistinctClause]))
   · refine Or.inr ⟨edgeEquiv n (edge hij), fun e => ?_⟩
     simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
       sum_apply]
     rw [Finset.sum_eq_single (.inl (edgeEquiv n (edge hij)), true)]
     · simp only [Literal.toIneq_true, Ineq.coeff_nonneg, Finsupp.single_apply, Sum.inl.injEq]
     · intro l hl hne
-      have hlm := List.mem_toFinset.1 hl
-      simp only [CNF.cliqueEdgeClause, List.mem_cons, List.not_mem_nil, or_false] at hlm
-      rcases hlm with rfl | rfl | rfl
-      · simp [Literal.toIneq]
-      · simp [Literal.toIneq]
-      · exact absurd rfl hne
-    · exact fun hnot => absurd (List.mem_toFinset.2 (by simp [CNF.cliqueEdgeClause])) hnot
+      rw [List.mem_toFinset] at hl
+      simp only [CNF.cliqueEdgeClause, List.mem_cons, List.not_mem_nil, or_false] at hl
+      rcases hl with rfl | rfl | rfl <;> simp_all
+    · simp [CNF.cliqueEdgeClause]
 
 /-- Every clause inequality of `CNF.clique n k` has nonnegative shared edge coefficients supported
 on at most one shared edge variable. -/
@@ -145,24 +129,17 @@ theorem CNF.clique_toIneqs_unit_monotone (n k : ℕ) :
     (∀ E ∈ (CNF.clique n k).toIneqs, ∀ i : Fin (edgeCount n), 0 ≤ E.coeff (.inl i)) ∧
     (∀ E ∈ (CNF.clique n k).toIneqs, ∀ i₁ i₂ : Fin (edgeCount n),
       E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂) := by
-  constructor
+  refine ⟨?_, ?_⟩
   · rintro _ ⟨c, hc, rfl⟩ i
     rcases CNF.coeff_toIneq_clique n k hc with h0 | ⟨i₀, hi₀⟩
-    · rw [h0 i]
+    · simp [h0]
     · rw [hi₀ i]
       split_ifs <;> omega
   · rintro _ ⟨c, hc, rfl⟩ i₁ i₂ h1 h2
     rcases CNF.coeff_toIneq_clique n k hc with h0 | ⟨i₀, hi₀⟩
     · exact absurd (h0 i₁) h1
-    · rw [hi₀ i₁] at h1
-      rw [hi₀ i₂] at h2
-      have e1 : i₁ = i₀ := by
-        by_contra hne
-        simp [hne] at h1
-      have e2 : i₂ = i₀ := by
-        by_contra hne
-        simp [hne] at h2
-      exact e1.trans e2.symm
+    · simp only [hi₀] at h1 h2
+      split_ifs at h1 h2 <;> simp_all
 
 end Translation
 
@@ -179,15 +156,13 @@ private theorem Clause.coeff_toIneq_ne_zero [DecidableEq V] {c : Clause V} {v : 
   simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
     sum_apply]
   rw [Finset.sum_eq_single (v, b)]
-  · cases b <;> simp [Literal.toIneq]
+  · cases b <;> simp
   · rintro ⟨w, b'⟩ hl hne
-    have hl' := List.mem_toFinset.1 hl
-    by_cases hw : w = v
-    · subst hw
-      have hb' : b' = !b := by cases b <;> cases b' <;> simp_all
-      exact absurd (hb' ▸ hl') h
-    · cases b' <;> simp [Literal.toIneq, hw]
-  · exact fun hn => absurd (List.mem_toFinset.2 hb) hn
+    have hw : w ≠ v := by
+      rintro rfl
+      cases b <;> cases b' <;> simp_all
+    cases b' <;> simp [hw]
+  · simp [hb]
 
 variable {n k r : ℕ}
 
@@ -275,19 +250,10 @@ private theorem IsProof.eq_nil_of_coeff_eq_zero {V : Type*} {Γ : Set (Ineq V)}
     (∀ I ∈ ls, ∀ w, I.coeff w = 0) → ls = [] := by
   induction h with
   | nil => exact fun _ => rfl
-  | hyp _ hI _ =>
-    exact fun h0 => absurd (h0 _ List.mem_cons_self _) (hΓ _ hI).choose_spec
-  | nonneg _ v _ => exact fun h0 => by simpa using h0 _ List.mem_cons_self v
-  | leOne _ v _ => exact fun h0 => by simpa using h0 _ List.mem_cons_self v
-  | add _ hI _ ih =>
-    exact fun h0 => by
-      simp [ih fun K hK => h0 K (List.mem_cons_of_mem _ hK)] at hI
-  | smul _ _ _ hI ih =>
-    exact fun h0 => by
-      simp [ih fun K hK => h0 K (List.mem_cons_of_mem _ hK)] at hI
-  | div _ _ _ _ hI ih =>
-    exact fun h0 => by
-      simp [ih fun K hK => h0 K (List.mem_cons_of_mem _ hK)] at hI
+  | hyp _ hI _ => exact fun h0 => absurd (h0 _ List.mem_cons_self _) (hΓ _ hI).choose_spec
+  | nonneg _ v _ | leOne _ v _ => exact fun h0 => by simpa using h0 _ List.mem_cons_self v
+  | add _ hI _ ih | smul _ _ _ hI ih | div _ _ _ _ hI ih =>
+    exact fun h0 => by simp [ih fun K hK => h0 K (List.mem_cons_of_mem _ hK)] at hI
 
 /-- A cutting planes refutation of the clique–colouring formula, for `0 < n` and `0 < r`, has a
 line with a nonzero coefficient, so its coefficients are not all bounded by `0`. -/
@@ -309,21 +275,11 @@ private theorem IsProof.one_le_of_cliqueColoring (hn : 0 < n) (hr : 0 < r)
 vertices to pair with, so `k n` is at most the number of edges. -/
 private theorem mul_le_edgeCount (hn : 2 ^ 40 ≤ n) (hk' : k ≤ n.sqrt + 2) :
     k * n ≤ edgeCount n := by
-  rw [edgeCount_eq_choose, Nat.choose_two_right]
+  rw [edgeCount_eq_choose, Nat.choose_two_right, Nat.le_div_iff_mul_le (by norm_num)]
   have hs : 2 ^ 20 ≤ n.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) hn)
-  have hss : n.sqrt * n.sqrt ≤ n := Nat.sqrt_le n
-  have h2 : 2 * n.sqrt + 5 ≤ n.sqrt * n.sqrt := by
-    nlinarith [Nat.mul_le_mul_right n.sqrt hs]
-  have h3 : 2 * k ≤ n - 1 := by omega
-  refine (Nat.le_div_iff_mul_le (by norm_num)).2 ?_
-  calc k * n * 2 = n * (2 * k) := by ring
-    _ ≤ n * (n - 1) := Nat.mul_le_mul_left n h3
-
-/-- The arithmetic of the size bound: `(L P + 1) (2 P) ≤ 4 P² L` for `L, P ≥ 1`. -/
-private theorem size_bound_le {L P : ℕ} (hL : 1 ≤ L) (hP : 1 ≤ P) :
-    (L * P + 1) * (P * 2) ≤ 4 * (P * P) * L := by
-  have h : 1 ≤ L * P := Nat.mul_pos hL hP
-  nlinarith [Nat.mul_le_mul_right P h]
+  have h3 : 2 * k ≤ n - 1 := by
+    nlinarith [Nat.sqrt_le n, Nat.mul_le_mul_right n.sqrt hs, show n = n - 1 + 1 by omega]
+  nlinarith
 
 /-- **Lower bound for cutting planes refutations of the clique–colouring formula, with explicit
 constants** [Krajíček, Corollary 7.3(2)][Krajicek1997]. For `n ≥ 2 ^ 40` and
@@ -341,26 +297,20 @@ theorem IsProof.two_pow_lt_mul_length_of_sqrt_lt
         ls.length := by
   have hkn : k * n ≤ edgeCount n := mul_le_edgeCount hn hk'
   have hN2 : 1 < edgeCount n := by
-    have hn1 : 1 < n := lt_of_lt_of_le (by norm_num) hn
-    have hk1 : 1 ≤ k := by omega
-    have : n ≤ k * n := Nat.le_mul_of_pos_left n hk1
+    have := Nat.le_mul_of_pos_left n (show 1 ≤ k by omega)
     omega
-  have hclog : 1 ≤ Nat.clog 2 (edgeCount n) := Nat.clog_pos (by norm_num) hN2
   have ht₂ : Nat.clog 2 (2 * M * (k * n) + 1) + 1 ≤
-      Nat.clog 2 (edgeCount n) * (Nat.clog 2 (2 * M * edgeCount n + 1) + 1) := by
-    have h1 : Nat.clog 2 (2 * M * (k * n) + 1) ≤ Nat.clog 2 (2 * M * edgeCount n + 1) :=
-      Nat.clog_mono_right 2 (by have := Nat.mul_le_mul_left (2 * M) hkn; omega)
-    have h2 := Nat.mul_le_mul_right (Nat.clog 2 (2 * M * edgeCount n + 1) + 1) hclog
-    omega
+      Nat.clog 2 (edgeCount n) * (Nat.clog 2 (2 * M * edgeCount n + 1) + 1) :=
+    (Nat.add_le_add_right (Nat.clog_mono_right 2 (by gcongr)) 1).trans
+      (Nat.le_mul_of_pos_left _ (Nat.clog_pos (by norm_num) hN2))
   obtain ⟨C, hsize, hC⟩ := h.exists_separates_cliqueColoring hc hM ht₂ le_rfl
   have hlow := Monotone.two_pow_lt_size_of_separates_sqrt hn hk hk' hC
   have hL : 1 ≤ ls.length := List.length_pos_of_mem hc
   generalize Nat.clog 2 (edgeCount n) * (Nat.clog 2 (2 * M * edgeCount n + 1) + 1) = T at hsize ⊢
-  calc 2 ^ (n.sqrt.sqrt / 2) < C.size := hlow
-    _ ≤ (ls.length * 2 ^ (2 * T) + 1) * 2 ^ (2 * T + 1) := hsize
-    _ = (ls.length * 2 ^ (2 * T) + 1) * (2 ^ (2 * T) * 2) := by rw [pow_succ]
-    _ ≤ 4 * (2 ^ (2 * T) * 2 ^ (2 * T)) * ls.length := size_bound_le hL Nat.one_le_two_pow
-    _ = 2 ^ (4 * T + 2) * ls.length := by ring
+  have hP : 1 ≤ 2 ^ (2 * T) := Nat.one_le_two_pow
+  rw [show 2 ^ (4 * T + 2) = 4 * (2 ^ (2 * T) * 2 ^ (2 * T)) by ring]
+  rw [pow_succ] at hsize
+  nlinarith [Nat.mul_le_mul_right (2 ^ (2 * T)) (Nat.mul_pos hL hP)]
 
 /-- **The same lower bound, with the cost of the coefficients as a power.** Under the hypotheses of
 `CuttingPlanes.IsProof.two_pow_lt_mul_length_of_sqrt_lt`,
@@ -379,11 +329,9 @@ theorem IsProof.two_pow_lt_pow_mul_length_of_sqrt_lt
     have := Nat.pow_clog_le_mul Nat.one_lt_two (Nat.add_one_ne_zero (2 * M * edgeCount n))
     rw [pow_succ]
     omega
-  calc 2 ^ (4 * (Nat.clog 2 (edgeCount n) * (Nat.clog 2 (2 * M * edgeCount n + 1) + 1)) + 2)
-      = 4 * (2 ^ (Nat.clog 2 (2 * M * edgeCount n + 1) + 1)) ^ (4 * Nat.clog 2 (edgeCount n)) := by
-        ring
-    _ ≤ 4 * (4 * (2 * M * edgeCount n + 1)) ^ (4 * Nat.clog 2 (edgeCount n)) :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hbase _)
+  rw [show 2 ^ (4 * (Nat.clog 2 (edgeCount n) * (Nat.clog 2 (2 * M * edgeCount n + 1) + 1)) + 2) =
+      4 * (2 ^ (Nat.clog 2 (2 * M * edgeCount n + 1) + 1)) ^ (4 * Nat.clog 2 (edgeCount n)) by ring]
+  gcongr
 
 /-! ### The asymptotic form -/
 
@@ -409,8 +357,7 @@ private theorem log_lt_two_mul_log_sqrt_add_two (m : ℕ) :
 /-- The polylogarithmic factors are below `2 ^ (a / 2 - a / 16)` for `a ≥ 2 ^ 20`. -/
 private theorem poly_log_add_div_le {a : ℕ} (ha : 2 ^ 20 ≤ a) :
     16 * (4 * Nat.log 2 a + 6) ^ 2 + 2 + a / 16 ≤ a / 2 := by
-  have hL : 20 ≤ Nat.log 2 a := Nat.le_log_of_pow_le (by norm_num) ha
-  have h1 := four_mul_poly_le_two_pow hL
+  have h1 := four_mul_poly_le_two_pow (Nat.le_log_of_pow_le (by norm_num) ha)
   have h2 : 2 ^ Nat.log 2 a ≤ a := Nat.pow_log_le_self 2 (by omega)
   omega
 
@@ -420,26 +367,21 @@ private theorem four_mul_pow_le {n M E : ℕ} (hE : E = n.choose 2) (hn : 2 ≤ 
     4 * (4 * (2 * M * E + 1)) ^ (4 * Nat.clog 2 E) ≤
       M ^ (16 * Nat.log 2 n) * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2 + 2) := by
   have hlog1 : 1 ≤ Nat.log 2 n := Nat.log_pos (by norm_num) hn
-  have hE1 : 1 ≤ E := hE ▸ Nat.choose_pos hn
   have hEn : E ≤ n ^ 2 := hE ▸ Nat.choose_le_pow n 2
   have hcE : Nat.clog 2 E ≤ 2 * (Nat.log 2 n + 1) := by nat_log
   have h4 : 4 * (2 * M * E + 1) ≤ M * (12 * E) := by
-    have : 1 ≤ M * E := Nat.mul_pos hM hE1
-    nlinarith
-  have hA : (4 * (2 * M * E + 1)) ^ (4 * Nat.clog 2 E) ≤
-      M ^ (16 * Nat.log 2 n) * (12 * E) ^ (4 * Nat.clog 2 E) :=
-    calc (4 * (2 * M * E + 1)) ^ (4 * Nat.clog 2 E) ≤ (M * (12 * E)) ^ (4 * Nat.clog 2 E) :=
-          Nat.pow_le_pow_left h4 _
-      _ = M ^ (4 * Nat.clog 2 E) * (12 * E) ^ (4 * Nat.clog 2 E) := mul_pow _ _ _
-      _ ≤ M ^ (16 * Nat.log 2 n) * (12 * E) ^ (4 * Nat.clog 2 E) :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hM (by omega))
+    nlinarith [Nat.mul_pos hM (hE ▸ Nat.choose_pos hn)]
   have hB : (12 * E) ^ (4 * Nat.clog 2 E) ≤ 2 ^ (16 * (Nat.log 2 n + 3) ^ 2) := by
-    have : (4 + (Nat.log 2 n + 1) * 2) * (4 * Nat.clog 2 E) ≤
-        16 * (Nat.log 2 n + 3) ^ 2 := by nlinarith
+    have : (4 + (Nat.log 2 n + 1) * 2) * (4 * Nat.clog 2 E) ≤ 16 * (Nat.log 2 n + 3) ^ 2 := by
+      nlinarith
     nat_log
-  refine (Nat.mul_le_mul_left 4 (hA.trans (Nat.mul_le_mul_left _ hB))).trans ?_
-  rw [← mul_assoc, mul_comm 4, mul_assoc]
-  exact Nat.mul_le_mul_left _ (by nat_log)
+  calc 4 * (4 * (2 * M * E + 1)) ^ (4 * Nat.clog 2 E)
+      ≤ 4 * (M * (12 * E)) ^ (4 * Nat.clog 2 E) := by gcongr
+    _ = M ^ (4 * Nat.clog 2 E) * (4 * (12 * E) ^ (4 * Nat.clog 2 E)) := by rw [mul_pow]; ring
+    _ ≤ M ^ (16 * Nat.log 2 n) * (4 * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2)) :=
+        Nat.mul_le_mul (Nat.pow_le_pow_right hM (by omega)) (Nat.mul_le_mul_left 4 hB)
+    _ ≤ M ^ (16 * Nat.log 2 n) * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2 + 2) :=
+        Nat.mul_le_mul_left _ (by nat_log)
 
 /-- **Absorbing the logarithmic factors.** For `n ≥ 2 ^ 80` and `M ≥ 1`, the factor of the explicit
 bound times `2 ^ (⌊n ^ (1 / 4)⌋ / 16)` is at most `M ^ (16 log₂ n) · 2 ^ (⌊n ^ (1 / 4)⌋ / 2)`. -/
@@ -458,8 +400,7 @@ private theorem four_mul_pow_mul_le {n M E : ℕ} (hE : E = n.choose 2) (hn : 2 
       ≤ M ^ (16 * Nat.log 2 n) * 2 ^ (16 * (Nat.log 2 n + 3) ^ 2 + 2) * 2 ^ (n.sqrt.sqrt / 16) :=
         Nat.mul_le_mul_right _ (four_mul_pow_le hE (by omega) hM)
     _ = M ^ (16 * Nat.log 2 n) *
-          2 ^ (16 * (Nat.log 2 n + 3) ^ 2 + 2 + n.sqrt.sqrt / 16) := by
-        rw [mul_assoc, ← pow_add]
+          2 ^ (16 * (Nat.log 2 n + 3) ^ 2 + 2 + n.sqrt.sqrt / 16) := by rw [mul_assoc, ← pow_add]
     _ ≤ M ^ (16 * Nat.log 2 n) * 2 ^ (n.sqrt.sqrt / 2) :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (by omega))
 
@@ -474,16 +415,11 @@ private theorem pow_mul_two_pow_div_le {n M : ℕ} (hn : 2 ^ 136 ≤ n)
   have hlogn := log_lt_two_mul_log_sqrt_add_two n
   have hlogs := log_lt_two_mul_log_sqrt_add_two n.sqrt
   have hloga := log_lt_two_mul_log_sqrt_add_two n.sqrt.sqrt
-  have hL : 17 ≤ Nat.log 2 n.sqrt.sqrt.sqrt := Nat.le_log_of_pow_le (by norm_num) hb
-  have hpoly := linear_le_two_pow hL
+  have hpoly := linear_le_two_pow (Nat.le_log_of_pow_le (by norm_num) hb)
   have hpow : 2 ^ Nat.log 2 n.sqrt.sqrt.sqrt ≤ n.sqrt.sqrt.sqrt := Nat.pow_log_le_self 2 (by omega)
   have hlin : 512 * Nat.log 2 n + 64 ≤ n.sqrt.sqrt.sqrt := by omega
-  have hmul : n.sqrt.sqrt.sqrt * (512 * Nat.log 2 n + 64) ≤ n.sqrt.sqrt :=
-    (Nat.mul_le_mul_left _ hlin).trans (Nat.sqrt_le _)
   have hexp : 512 * (n.sqrt.sqrt.sqrt * Nat.log 2 n) + 64 ≤ n.sqrt.sqrt := by
-    have : n.sqrt.sqrt.sqrt * (512 * Nat.log 2 n + 64) =
-        512 * (n.sqrt.sqrt.sqrt * Nat.log 2 n) + 64 * n.sqrt.sqrt.sqrt := by ring
-    omega
+    nlinarith [Nat.sqrt_le n.sqrt.sqrt]
   have : n.sqrt.sqrt.sqrt * (16 * Nat.log 2 n) = 16 * (n.sqrt.sqrt.sqrt * Nat.log 2 n) := by ring
   nat_log
 
@@ -496,15 +432,10 @@ private theorem two_pow_div_sixteen_le {n k M : ℕ}
     2 ^ (n.sqrt.sqrt / 16) ≤ M ^ (16 * Nat.log 2 n) * ls.length := by
   have h1 := h.two_pow_lt_pow_mul_length_of_sqrt_lt (le_trans (by norm_num) hn) hk hk' hc hMls
   have h2 := four_mul_pow_mul_le (edgeCount_eq_choose n) hn hM
-  have hP : 0 < M ^ (16 * Nat.log 2 n) := Nat.pow_pos hM
   refine Nat.le_of_lt (Nat.lt_of_mul_lt_mul_left (a := 4 * (4 * (2 * M * edgeCount n + 1)) ^
     (4 * Nat.clog 2 (edgeCount n))) ?_)
-  calc 4 * (4 * (2 * M * edgeCount n + 1)) ^ (4 * Nat.clog 2 (edgeCount n)) *
-        2 ^ (n.sqrt.sqrt / 16) ≤ M ^ (16 * Nat.log 2 n) * 2 ^ (n.sqrt.sqrt / 2) := h2
-    _ < M ^ (16 * Nat.log 2 n) * (4 * (4 * (2 * M * edgeCount n + 1)) ^
-          (4 * Nat.clog 2 (edgeCount n)) * ls.length) := Nat.mul_lt_mul_of_pos_left h1 hP
-    _ = 4 * (4 * (2 * M * edgeCount n + 1)) ^ (4 * Nat.clog 2 (edgeCount n)) *
-        (M ^ (16 * Nat.log 2 n) * ls.length) := by ring
+  have := Nat.mul_lt_mul_of_pos_left h1 (Nat.pow_pos hM (n := 16 * Nat.log 2 n))
+  linarith
 
 /-- **Lower bound for cutting planes refutations of the clique–colouring formula, asymptotic form**
 [Krajíček, Corollary 7.3(2)][Krajicek1997]. There are `c > 0` and `n₀` such that for all `n ≥ n₀`
@@ -524,30 +455,21 @@ theorem IsProof.exists_two_pow_le_pow_mul_length :
         (∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) →
           2 ^ (n.sqrt.sqrt / c) ≤ M ^ (c * Nat.log 2 n) * ls.length ∧
           (M ≤ 2 ^ n.sqrt.sqrt.sqrt → 2 ^ (n.sqrt.sqrt / c) ≤ ls.length) := by
-  refine ⟨32, 2 ^ 136, by norm_num, ?_⟩
-  intro n hn k hk hk' M ls h hc hMls
+  refine ⟨32, 2 ^ 136, by norm_num, fun n hn k hk hk' M ls h hc hMls => ?_⟩
   have hn80 : 2 ^ 80 ≤ n := le_trans (by norm_num) hn
   have hs : 1 ≤ n.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) hn80)
   have hM : 1 ≤ M := h.one_le_of_cliqueColoring (by omega) (by omega) hc hMls
-  refine ⟨?_, fun hM2 => ?_⟩
-  · calc 2 ^ (n.sqrt.sqrt / 32) ≤ 2 ^ (n.sqrt.sqrt / 16) :=
-          Nat.pow_le_pow_right (by norm_num) (by omega)
-      _ ≤ M ^ (16 * Nat.log 2 n) * ls.length := two_pow_div_sixteen_le hn80 hk hk' hM h hc hMls
-      _ ≤ M ^ (32 * Nat.log 2 n) * ls.length :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hM (by omega))
-  · have h1 := two_pow_div_sixteen_le hn80 hk hk' hM h hc hMls
-    have h2 := pow_mul_two_pow_div_le hn hM2
-    have hP : 0 < M ^ (16 * Nat.log 2 n) := Nat.pow_pos hM
-    refine Nat.le_of_mul_le_mul_left (c := M ^ (16 * Nat.log 2 n)) ?_ hP
-    exact h2.trans h1
+  have h1 := two_pow_div_sixteen_le hn80 hk hk' hM h hc hMls
+  refine ⟨(Nat.pow_le_pow_right (by norm_num) (by omega)).trans
+    (h1.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hM (by omega)))), fun hM2 => ?_⟩
+  exact Nat.le_of_mul_le_mul_left ((pow_mul_two_pow_div_le hn hM2).trans h1) (Nat.pow_pos hM)
 
 /-- `⌈√n⌉ + 1` is in the range of the bound: `⌊√n⌋ < ⌈√n⌉ + 1 ≤ ⌊√n⌋ + 2`. -/
 private theorem ceil_sqrt_succ_mem (n : ℕ) :
     n.sqrt < ⌈Real.sqrt n⌉₊ + 1 ∧ ⌈Real.sqrt n⌉₊ + 1 ≤ n.sqrt + 2 := by
-  have h1 : ⌊Real.sqrt n⌋₊ = n.sqrt := Real.nat_floor_real_sqrt_eq_nat_sqrt
-  have h2 : ⌊Real.sqrt n⌋₊ ≤ ⌈Real.sqrt n⌉₊ := Nat.floor_le_ceil _
-  have h3 : ⌈Real.sqrt n⌉₊ ≤ ⌊Real.sqrt n⌋₊ + 1 := Nat.ceil_le_floor_add_one _
-  omega
+  rw [← Real.nat_floor_real_sqrt_eq_nat_sqrt]
+  exact ⟨Nat.lt_succ_of_le (Nat.floor_le_ceil _),
+    Nat.add_le_add_right (Nat.ceil_le_floor_add_one _) 1⟩
 
 /-- **Cutting planes lower bound for the clique–colouring formula**
 [Krajíček, Corollary 7.3(2)][Krajicek1997]. There are `c > 0` and `n₀` such that for all `n ≥ n₀`,
@@ -563,11 +485,9 @@ theorem IsProof.exists_two_pow_le_pow_mul_length_ceil_sqrt :
         IsProof (CNF.cliqueColoring n (⌈Real.sqrt n⌉₊ + 1) ⌈Real.sqrt n⌉₊).toIneqs ls →
         Ineq.contra ∈ ls → (∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) →
           2 ^ (n.sqrt.sqrt / c) ≤ M ^ (c * Nat.log 2 n) * ls.length ∧
-          (M ≤ 2 ^ n.sqrt.sqrt.sqrt → 2 ^ (n.sqrt.sqrt / c) ≤ ls.length) := by
-  obtain ⟨c, n₀, hc, h⟩ := IsProof.exists_two_pow_le_pow_mul_length
-  refine ⟨c, n₀, hc, ?_⟩
-  intro n hn M ls hp hcon hMls
-  exact h n hn (⌈Real.sqrt n⌉₊ + 1) (ceil_sqrt_succ_mem n).1 (ceil_sqrt_succ_mem n).2 hp hcon hMls
+          (M ≤ 2 ^ n.sqrt.sqrt.sqrt → 2 ^ (n.sqrt.sqrt / c) ≤ ls.length) :=
+  let ⟨c, n₀, hc, h⟩ := IsProof.exists_two_pow_le_pow_mul_length
+  ⟨c, n₀, hc, fun n hn _ _ => h n hn _ (ceil_sqrt_succ_mem n).1 (ceil_sqrt_succ_mem n).2⟩
 
 end CuttingPlanes
 
