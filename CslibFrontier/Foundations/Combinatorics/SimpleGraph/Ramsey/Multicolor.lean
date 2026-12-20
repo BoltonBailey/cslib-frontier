@@ -20,36 +20,36 @@ import Mathlib.Tactic.FinCases
 # Multicolor Ramsey Numbers of Complete Graphs
 
 For a finite palette of `c` colors and target clique sizes `t : Fin c → ℕ`, the off-diagonal
-multicolor Ramsey number `SimpleGraph.offDiagRamsey t` is the least `N : ℕ` such
+multicolor Ramsey number `Cslib.ForMathlib.SimpleGraph.offDiagRamsey t` is the least `N : ℕ` such
 that every `Fin c`-edge-labeling of the complete graph on `Fin N` admits some color `i : Fin c`
 and a subset `S : Finset (Fin N)` forming a monochromatic `(t i)`-clique in `C.labelGraph i`.
 Specializing to constant target size `t = fun _ ↦ n` gives the symmetric `c`-color Ramsey number
-`SimpleGraph.multicolorRamsey c n` ($R^c(n)$), which agrees with the two-color
+`Cslib.ForMathlib.SimpleGraph.multicolorRamsey c n` ($R^c(n)$), which agrees with the two-color
 Ramsey number `SimpleGraph.ramseyNumber n n` when `c = 2`.
 
 ## Main definitions
 
-* `SimpleGraph.offDiagRamsey`: off-diagonal multicolor Ramsey number
+* `Cslib.ForMathlib.SimpleGraph.offDiagRamsey`: off-diagonal multicolor Ramsey number
   $R(t_0, \dots, t_{c-1})$.
-* `SimpleGraph.multicolorRamsey`: symmetric `c`-color Ramsey number $R^c(n)$.
+* `Cslib.ForMathlib.SimpleGraph.multicolorRamsey`: symmetric `c`-color Ramsey number $R^c(n)$.
 
 ## Main results
 
-* `SimpleGraph.exists_isNClique_labelGraph_of_pow_le`: multicolor pigeonhole
+* `Cslib.ForMathlib.SimpleGraph.exists_isNClique_labelGraph_of_pow_le`: multicolor pigeonhole
   Erdős–Szekeres bound guaranteeing a monochromatic `(t i)`-clique in any subset of cardinality at
   least $c^{\sum_i (t_i - 1)}$ for $c \ge 2$.
-* `SimpleGraph.offDiagRamsey_le_card_iff`,
-  `SimpleGraph.multicolorRamsey_le_card_iff`: finite-type characterizations via
+* `Cslib.ForMathlib.SimpleGraph.offDiagRamsey_le_card_iff`,
+  `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_le_card_iff`: finite-type characterizations via
   `TopEdgeLabeling V (Fin c)`.
-* `SimpleGraph.multicolorRamsey_two_eq_ramseyNumber`: agreement $R^2(n) = R(n, n)$
+* `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_two_eq_ramseyNumber`: agreement $R^2(n) = R(n, n)$
   with `SimpleGraph.ramseyNumber`.
-* `SimpleGraph.multicolorRamsey_le_pow_mul_pred`: exponential upper bound
+* `Cslib.ForMathlib.SimpleGraph.multicolorRamsey_le_pow_mul_pred`: exponential upper bound
   $R^c(n) \le c^{c(n - 1)}$ for $c \ge 2$.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 open Finset _root_.SimpleGraph
 
@@ -419,4 +419,4 @@ theorem multicolorRamsey_le_pow_mul_pred {c : ℕ} (hc : 2 ≤ c) (n : ℕ) :
 
 end Symmetric
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

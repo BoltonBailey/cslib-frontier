@@ -42,6 +42,7 @@ public section
 namespace Cslib.Communication
 
 open BitString Circuits Circuits.Monotone Logic.PL.CuttingPlanes Logic.PL.StabbingPlanes
+open Cslib.ForMathlib.SimpleGraph (ramsey_bipartite_of_twoSourceExtractor)
 
 variable {n : ℕ}
 
@@ -113,7 +114,7 @@ theorem choose_lt_rpow_mul_leafCount {E : BitString n → BitString n → Bool}
   have hlt : (min A.card B.card : ℕ) < (2 : ℝ) ^ k := by
     by_contra! h
     rw [Nat.cast_min, le_min_iff] at h
-    exact SimpleGraph.ramsey_bipartite_of_twoSourceExtractor hε he A B h.1 h.2 c hc
+    exact ramsey_bipartite_of_twoSourceExtractor hε he A B h.1 h.2 c hc
   refine lt_of_le_of_lt ?_ (mul_lt_mul_of_pos_right hlt (Nat.cast_pos.mpr t.leafCount_pos))
   exact_mod_cast hs
 

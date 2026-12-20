@@ -46,46 +46,57 @@ compression), Lovász's perfection product bound (`lovasz_isPerfect_iff_card_le`
 
 ## Main definitions
 
-* `SimpleGraph.IsUnitIntervalGraph`: real unit-interval intersection graphs (`|c u - c v| ≤ 1`).
-* `SimpleGraph.IsClusterGraph`: cluster (`P₃`-free / transitive-adjacency) graphs.
-* `SimpleGraph.IsHomogeneousSet`, `SimpleGraph.HasNoHomogeneous`: simultaneous clique/independent
-  homogeneity for a `Fin t`-indexed family of simple graphs on a shared vertex set.
-* `SimpleGraph.intervalRamsey`, `SimpleGraph.unitIntervalRamsey`, `SimpleGraph.clusterRamsey`,
-  `SimpleGraph.clusterIntervalRamsey`: maximum vertex count `N` admitting a family of the
-  corresponding graph class on `Fin N` with no homogeneous `M`-set (`1 ≤ M` is genuine and
+* `Cslib.ForMathlib.SimpleGraph.IsUnitIntervalGraph`: real unit-interval intersection graphs
+  (`|c u - c v| ≤ 1`).
+* `Cslib.ForMathlib.SimpleGraph.IsClusterGraph`: cluster (`P₃`-free / transitive-adjacency) graphs.
+* `Cslib.ForMathlib.SimpleGraph.IsHomogeneousSet`,
+  `Cslib.ForMathlib.SimpleGraph.HasNoHomogeneous`: simultaneous clique/independent homogeneity for
+  a `Fin t`-indexed family of simple graphs on a shared vertex set.
+* `Cslib.ForMathlib.SimpleGraph.intervalRamsey`,
+  `Cslib.ForMathlib.SimpleGraph.unitIntervalRamsey`,
+  `Cslib.ForMathlib.SimpleGraph.clusterRamsey`,
+  `Cslib.ForMathlib.SimpleGraph.clusterIntervalRamsey`: maximum vertex count `N` admitting a family
+  of the corresponding graph class on `Fin N` with no homogeneous `M`-set (`1 ≤ M` is genuine and
   attained, with `M = 1` attained at `N = 0`; `M = 0` is infeasible so `sSup ∅ = 0`).
 
 ## Main results
 
-* `SimpleGraph.IsClusterGraph.isUnitIntervalGraph`,
-  `SimpleGraph.IsUnitIntervalGraph.isIntervalGraph`,
-  `SimpleGraph.IsClusterGraph.isIntervalGraph`: class hierarchy on finite vertex sets.
-* `SimpleGraph.card_edgeFinset_le_of_isIntervalGraph`,
-  `SimpleGraph.two_mul_card_edgeFinset_add_le_of_isIntervalGraph`,
-  `SimpleGraph.two_mul_card_edgeFinset_le_of_isClusterGraph`: degeneracy edge bounds for interval
-  and cluster graphs with bounded clique size.
-* `SimpleGraph.card_le_sq_of_isIntervalGraph_one`,
-  `SimpleGraph.card_le_of_isIntervalGraph_hasNoHomogeneous`: base `t = 1` quadratic bound and
-  direct factorial bound `|V| ≤ 2^(t - 1) * t! * (M - 1)^(t + 1)`.
-* `SimpleGraph.pow_le_clusterRamsey`, `SimpleGraph.clusterRamsey_le_unitIntervalRamsey`,
-  `SimpleGraph.unitIntervalRamsey_le_intervalRamsey`: grid lower bound `(M - 1)^(t + 1)` and
-  class monotonicity.
-* `SimpleGraph.intervalRamsey_one`, `SimpleGraph.clusterRamsey_one`,
-  `SimpleGraph.intervalRamsey_two_right`: exact base cases.
-* `SimpleGraph.intervalRamsey_recurrence`, `SimpleGraph.clusterRamsey_recurrence`,
-  `SimpleGraph.intervalRamsey_le_factorial`, `SimpleGraph.clusterRamsey_le_factorial`:
-  degeneracy recurrences and factorial upper bounds.
-* `SimpleGraph.clusterRamsey_two`: exact value `clusterRamsey 2 M = (M - 1)^3` via Kőnig's
-  theorem.
-* `SimpleGraph.clusterIntervalRamsey_le`, `SimpleGraph.intervalRamsey_two_le`,
-  `SimpleGraph.clusterIntervalRamsey_three_le`, `SimpleGraph.intervalRamsey_two_three_le`:
-  upper bounds for `t = 2` (the `M = 3` bounds `18` and `24` strictly beat the linear-in-`N`
-  simplifications `20` and `26` by keeping the positive constant term in the quadratic).
+* `Cslib.ForMathlib.SimpleGraph.IsClusterGraph.isUnitIntervalGraph`,
+  `Cslib.ForMathlib.SimpleGraph.IsUnitIntervalGraph.isIntervalGraph`,
+  `Cslib.ForMathlib.SimpleGraph.IsClusterGraph.isIntervalGraph`: class hierarchy on finite vertex
+  sets.
+* `Cslib.ForMathlib.SimpleGraph.card_edgeFinset_le_of_isIntervalGraph`,
+  `Cslib.ForMathlib.SimpleGraph.two_mul_card_edgeFinset_add_le_of_isIntervalGraph`,
+  `Cslib.ForMathlib.SimpleGraph.two_mul_card_edgeFinset_le_of_isClusterGraph`: degeneracy edge
+  bounds for interval and cluster graphs with bounded clique size.
+* `Cslib.ForMathlib.SimpleGraph.card_le_sq_of_isIntervalGraph_one`,
+  `Cslib.ForMathlib.SimpleGraph.card_le_of_isIntervalGraph_hasNoHomogeneous`: base `t = 1`
+  quadratic bound and direct factorial bound `|V| ≤ 2^(t - 1) * t! * (M - 1)^(t + 1)`.
+* `Cslib.ForMathlib.SimpleGraph.pow_le_clusterRamsey`,
+  `Cslib.ForMathlib.SimpleGraph.clusterRamsey_le_unitIntervalRamsey`,
+  `Cslib.ForMathlib.SimpleGraph.unitIntervalRamsey_le_intervalRamsey`: grid lower bound
+  `(M - 1)^(t + 1)` and class monotonicity.
+* `Cslib.ForMathlib.SimpleGraph.intervalRamsey_one`,
+  `Cslib.ForMathlib.SimpleGraph.clusterRamsey_one`,
+  `Cslib.ForMathlib.SimpleGraph.intervalRamsey_two_right`: exact base cases.
+* `Cslib.ForMathlib.SimpleGraph.intervalRamsey_recurrence`,
+  `Cslib.ForMathlib.SimpleGraph.clusterRamsey_recurrence`,
+  `Cslib.ForMathlib.SimpleGraph.intervalRamsey_le_factorial`,
+  `Cslib.ForMathlib.SimpleGraph.clusterRamsey_le_factorial`: degeneracy recurrences and factorial
+  upper bounds.
+* `Cslib.ForMathlib.SimpleGraph.clusterRamsey_two`: exact value `clusterRamsey 2 M = (M - 1)^3` via
+  Kőnig's theorem.
+* `Cslib.ForMathlib.SimpleGraph.clusterIntervalRamsey_le`,
+  `Cslib.ForMathlib.SimpleGraph.intervalRamsey_two_le`,
+  `Cslib.ForMathlib.SimpleGraph.clusterIntervalRamsey_three_le`,
+  `Cslib.ForMathlib.SimpleGraph.intervalRamsey_two_three_le`: upper bounds for `t = 2` (the `M = 3`
+  bounds `18` and `24` strictly beat the linear-in-`N` simplifications `20` and `26` by keeping the
+  positive constant term in the quadratic).
 -/
 
 @[expose] public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 open scoped BigOperators
 open Cslib.Combinatorics.ChordalAndPerfectGraphs (IsIntervalGraph)
@@ -1010,4 +1021,4 @@ theorem intervalRamsey_two_three_le : intervalRamsey 2 3 ≤ 24 := by
     nlinarith
   · omega
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

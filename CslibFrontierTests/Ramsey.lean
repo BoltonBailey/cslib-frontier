@@ -33,7 +33,7 @@ import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
-open SimpleGraph Finset Cslib.ExplicitRamsey
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Finset Cslib.ExplicitRamsey
 
 /-! ### `R(3, 3) = 6` -/
 

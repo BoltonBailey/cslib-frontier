@@ -23,41 +23,43 @@ import Mathlib.Tactic.Ring
 /-!
 # The Frankl–Wilson Ramsey graph
 
-The Frankl–Wilson graph `SimpleGraph.franklWilsonGraph α p d` has the `d`-element subsets of `α`
-as vertices, two of them adjacent when the size of their intersection is not congruent to `d`
-mod `p`. A vertex meets itself in `d` points, so the graph is loopless. With `n = |α|`:
+The Frankl–Wilson graph `Cslib.ForMathlib.SimpleGraph.franklWilsonGraph α p d` has the `d`-element
+subsets of `α` as vertices, two of them adjacent when the size of their intersection is not
+congruent to `d` mod `p`. A vertex meets itself in `d` points, so the graph is loopless. With
+`n = |α|`:
 
 * a clique is a `d`-uniform family whose pairwise intersection sizes avoid `d` mod `p`. For a
   prime `p` with `p - 1 ≤ d`, the modular Frankl–Wilson bound gives at most `C(n, p - 1)` members
-  (`SimpleGraph.cliqueFree_franklWilsonGraph`);
+  (`Cslib.ForMathlib.SimpleGraph.cliqueFree_franklWilsonGraph`);
 * an independent set is a `d`-uniform family whose pairwise intersection sizes are congruent to `d`
   mod `p` and less than `d`, so lie among the `⌊d / p⌋` values `m p + (d mod p)`; the
   Ray-Chaudhuri–Wilson theorem gives at most `C(n, ⌊d / p⌋)` members
-  (`SimpleGraph.indepSetFree_franklWilsonGraph`).
+  (`Cslib.ForMathlib.SimpleGraph.indepSetFree_franklWilsonGraph`).
 
 Frankl and Wilson take `n = p³` and `d = p² - 1` [FranklWilson1981]: the graph has `C(p³, p² - 1)`
 vertices and neither a clique nor an independent set of more than `C(p³, p - 1)` vertices
-(`SimpleGraph.choose_lt_ramseyNumber_franklWilson`). With `k = C(p³, p - 1) + 1` this is
-`k ^ Θ(log k / log log k)` vertices, superpolynomial in `k`;
-`SimpleGraph.pow_lt_ramseyNumber_franklWilson` records `k ^ c < R(k, k)` for every prime
-`p ≥ 6 c + 3`. Nagy's graph (`SimpleGraph.nagyGraph`) gives only `Θ(k ^ 3)` vertices.
+(`Cslib.ForMathlib.SimpleGraph.choose_lt_ramseyNumber_franklWilson`). With `k = C(p³, p - 1) + 1`
+this is `k ^ Θ(log k / log log k)` vertices, superpolynomial in `k`;
+`Cslib.ForMathlib.SimpleGraph.pow_lt_ramseyNumber_franklWilson` records `k ^ c < R(k, k)` for every
+prime `p ≥ 6 c + 3`. Nagy's graph (`SimpleGraph.nagyGraph`) gives only `Θ(k ^ 3)` vertices.
 Polynomial-time names and adjacency are in
 `CslibFrontier.Computability.Complexity.ExplicitRamsey.FranklWilson`.
 
 ## Main definitions
 
-* `SimpleGraph.franklWilsonGraph α p d`: the Frankl–Wilson graph on the `d`-subsets of `α`.
+* `Cslib.ForMathlib.SimpleGraph.franklWilsonGraph α p d`: the Frankl–Wilson graph on the
+  `d`-subsets of `α`.
 
 ## Main results
 
-* `SimpleGraph.cliqueFree_franklWilsonGraph`: no clique of size `C(|α|, p - 1) + 1` when `p` is
-  prime and `p - 1 ≤ d`.
-* `SimpleGraph.indepSetFree_franklWilsonGraph`: no independent set of size
+* `Cslib.ForMathlib.SimpleGraph.cliqueFree_franklWilsonGraph`: no clique of size `C(|α|, p - 1) + 1`
+  when `p` is prime and `p - 1 ≤ d`.
+* `Cslib.ForMathlib.SimpleGraph.indepSetFree_franklWilsonGraph`: no independent set of size
   `C(|α|, ⌊d / p⌋) + 1`.
-* `SimpleGraph.choose_lt_ramseyNumber_franklWilson`:
+* `Cslib.ForMathlib.SimpleGraph.choose_lt_ramseyNumber_franklWilson`:
   `C(p³, p² - 1) < R(C(p³, p - 1) + 1, C(p³, p - 1) + 1)` for every prime `p`.
-* `SimpleGraph.pow_lt_ramseyNumber_franklWilson`: with `k = C(p³, p - 1) + 1`, `k ^ c < R(k, k)`
-  for every prime `p ≥ 6 c + 3`.
+* `Cslib.ForMathlib.SimpleGraph.pow_lt_ramseyNumber_franklWilson`: with `k = C(p³, p - 1) + 1`,
+  `k ^ c < R(k, k)` for every prime `p ≥ 6 c + 3`.
 
 ## References
 
@@ -67,9 +69,9 @@ Polynomial-time names and adjacency are in
 
 public section
 
-open Finset
+open Finset _root_.SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-- The **Frankl–Wilson graph**: the `d`-element subsets of `α`, two of them adjacent when the size
 of their intersection is not congruent to `d` mod `p` [FranklWilson1981]. -/
@@ -147,7 +149,8 @@ private theorem sq_sub_one_div (p : ℕ) (hp : 0 < p) : (p ^ 2 - 1) / p = p - 1 
   rw [sq_sub_one_eq p hp, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt (by omega), Nat.zero_add]
 
 /-- **The Frankl–Wilson bound**: for every prime `p`, `C(p³, p² - 1) < R(k, k)` with
-`k = C(p³, p - 1) + 1`, witnessed by `SimpleGraph.franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1)`
+`k = C(p³, p - 1) + 1`, witnessed by
+`Cslib.ForMathlib.SimpleGraph.franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1)`
 [FranklWilson1981]. -/
 theorem choose_lt_ramseyNumber_franklWilson (p : ℕ) [hp : Fact p.Prime] :
     (p ^ 3).choose (p ^ 2 - 1) <
@@ -227,6 +230,6 @@ theorem pow_lt_ramseyNumber_franklWilson {p c : ℕ} [Fact p.Prime] (hpc : 6 * c
       ramseyNumber ((p ^ 3).choose (p - 1) + 1) ((p ^ 3).choose (p - 1) + 1) :=
   (pow_lt_choose_franklWilson hpc).trans (choose_lt_ramseyNumber_franklWilson p)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
 
 end

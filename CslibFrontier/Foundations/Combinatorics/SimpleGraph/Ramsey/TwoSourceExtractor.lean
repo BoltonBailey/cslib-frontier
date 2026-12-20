@@ -28,27 +28,27 @@ undirected Ramsey graphs:
 
 ## Main definitions
 
-* `SimpleGraph.ramseyGraphOfExt`: undirected simple graph
+* `Cslib.ForMathlib.SimpleGraph.ramseyGraphOfExt`: undirected simple graph
   induced by a symmetric Boolean function `ext : V → V → Bool`.
 
 ## Main results
 
-* `SimpleGraph.ramsey_bipartite_of_twoSourceExtractor`: a
+* `Cslib.ForMathlib.SimpleGraph.ramsey_bipartite_of_twoSourceExtractor`: a
   `(k₁, k₂, ε)` two-source extractor with `ε < 1 / 2` avoids monochromatic rectangles of sizes
   at least `2 ^ k₁` by `2 ^ k₂`.
-* `SimpleGraph.ramseyGraph_of_symm_twoSourceExtractor`: a
+* `Cslib.ForMathlib.SimpleGraph.ramseyGraph_of_symm_twoSourceExtractor`: a
   symmetric `(k, k, ε)` two-source extractor produces a `K`-Ramsey graph
   (`CliqueFree K ∧ IndepSetFree K`) whenever `2 ^ k ≤ K` and `ε + 1 / K < 1 / 2`.
-* `SimpleGraph.card_lt_ramseyNumber_of_symm_twoSourceExtractor`:
+* `Cslib.ForMathlib.SimpleGraph.card_lt_ramseyNumber_of_symm_twoSourceExtractor`:
   diagonal Ramsey number lower bound `Fintype.card V < SimpleGraph.ramseyNumber K K` induced by a
   symmetric two-source extractor.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
-open Cslib.Probability Cslib.Probability.PMF
+open Cslib.Probability Cslib.Probability.PMF _root_.SimpleGraph
 open scoped ENNReal
 
 /-- A constant Boolean distribution is at statistical distance `1 / 2` from uniform on `Bool`. -/
@@ -177,9 +177,9 @@ theorem card_lt_ramseyNumber_of_symm_twoSourceExtractor {V : Type*} [Fintype V]
     {k ε : ℝ} {K : ℕ} (hK_ge : (2 : ℝ) ^ k ≤ (K : ℝ))
     (hε : ε + 1 / (K : ℝ) < 1 / 2)
     (hext : IsTwoSourceExtractor ext k k ε) :
-    Fintype.card V < SimpleGraph.ramseyNumber K K :=
-  SimpleGraph.card_lt_ramseyNumber_iff.mpr
+    Fintype.card V < _root_.SimpleGraph.ramseyNumber K K :=
+  _root_.SimpleGraph.card_lt_ramseyNumber_iff.mpr
     ⟨ramseyGraphOfExt ext hsymm,
       ramseyGraph_of_symm_twoSourceExtractor hsymm hK_ge hε hext⟩
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

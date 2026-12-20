@@ -13,6 +13,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 open _root_.SimpleGraph
+open Cslib.ForMathlib.SimpleGraph
 open Cslib.Combinatorics.ChordalAndPerfectGraphs (IsIntervalGraph)
 
 namespace CslibFrontierTests.Foundations.Combinatorics.SimpleGraph.Ramsey.Interval

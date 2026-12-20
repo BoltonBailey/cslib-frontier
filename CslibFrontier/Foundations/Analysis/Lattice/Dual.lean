@@ -43,7 +43,7 @@ full-rank `ℤ`-lattice structure, covolumes, and explicit matrix dual bases.
 * `ZLattice.dualSubmodule_smul`: scaling `(c • L)* = c⁻¹ • L*` for `c ≠ 0`.
 * `ZLattice.discreteTopology_smul` and `ZLattice.isZLattice_smul`: scaling preserves discreteness
   (for every `c : ℝ`) and full-rank `ℤ`-lattice structure (for `c ≠ 0`).
-* `ZLattice.covolume_smul` and `ZLattice.covolume_dualSubmodule`: covolume scaling
+* `Cslib.ForMathlib.ZLattice.covolume_smul` and `ZLattice.covolume_dualSubmodule`: covolume scaling
   `covolume (c • L) μ = |c| ^ finrank ℝ E * covolume L μ` for any Haar measure `μ` and covolume
   inversion `covolume (L*) volume = (covolume L volume)⁻¹`.
 * `ZLattice.dualSubmodule_span_matrix_orthonormalBasis` and
@@ -215,6 +215,13 @@ theorem isZLattice_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   rw [smul_eq_comap L hc]
   exact ZLattice.comap_span_top ℝ L IsZLattice.span_top (by simp)
 
+end Scaling
+
+end ZLattice
+
+namespace Cslib.ForMathlib.ZLattice
+
+open _root_.ZLattice in
 /-- Scaling a full-rank discrete lattice by a nonzero real scalar `c` scales its covolume under
 any additive Haar measure `μ` by `|c| ^ finrank ℝ E`. -/
 theorem covolume_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
@@ -241,6 +248,12 @@ theorem covolume_smul {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     hb', ← ZSpan.map_fundamentalDomain, himg, measureReal_def, measureReal_def,
     Measure.addHaar_smul, abs_pow]
   ennreal_to_real
+
+end Cslib.ForMathlib.ZLattice
+
+namespace ZLattice
+
+section Scaling
 
 /-- The covolume of the inner-product dual lattice is the reciprocal of the covolume of `L`. -/
 theorem covolume_dualSubmodule {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]

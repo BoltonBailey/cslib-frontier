@@ -38,6 +38,7 @@ families of tables varies by less than a prescribed tolerance.
 public section
 
 open Finset
+open Cslib.ForMathlib.SimpleGraph (multicolorRamsey exists_monochromatic_ordered_pairs)
 
 namespace Cslib.CAT0.GridExtract
 
@@ -87,11 +88,11 @@ theorem exists_homogeneous_coordinates (A B C : Type*) [Finite A] [Finite B] [Fi
   let := Fintype.ofFinite B
   let := Fintype.ofFinite C
   let Color := A × (B → ↥(Cells R h)) × (C → ↥(Cells T h))
-  refine ⟨SimpleGraph.multicolorRamsey (Fintype.card Color) (n + 1), ?_⟩
+  refine ⟨multicolorRamsey (Fintype.card Color) (n + 1), ?_⟩
   intro ι _ _ hι o p q hp hq
   let χ (i j : ι) : Color :=
     (o i, fun b => cell h ⌈R / h⌉₊ (p i b), fun c => cell h ⌈T / h⌉₊ (q i j c))
-  obtain ⟨color, S, hS, hmono⟩ := SimpleGraph.exists_monochromatic_ordered_pairs hι χ
+  obtain ⟨color, S, hS, hmono⟩ := exists_monochromatic_ordered_pairs hι χ
   -- The last coordinate supplies a later endpoint for every selected coordinate.
   let f := S.orderEmbOfFin hS
   let e : Fin n ↪o ι := Fin.castSuccOrderEmb.trans f

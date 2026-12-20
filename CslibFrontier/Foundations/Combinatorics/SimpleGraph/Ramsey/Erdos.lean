@@ -33,13 +33,15 @@ The argument proves existence only. No explicit graph matching it is known; Nagy
 
 ## Main results
 
-* `SimpleGraph.exists_cliqueFree_indepSetFree_of_choose`: the asymmetric counting bound, with no
-  `k`-clique and no `l`-independent set.
-* `SimpleGraph.lt_ramseyNumber_of_choose`, `SimpleGraph.lt_ramseyNumber_of_two_mul_choose_lt`:
-  the resulting lower bounds on `R(k, l)` and `R(k, k)`.
-* `SimpleGraph.lt_ramseyNumber_of_sq_le`: `n ^ 2 ≤ 2 ^ k` and `k ≥ 3` imply `n < R(k, k)`.
-* `SimpleGraph.two_pow_lt_ramseyNumber_sq`: `2 ^ k < R(k, k) ^ 2` for `k ≥ 3`.
-* `SimpleGraph.two_rpow_half_lt_ramseyNumber`: `2 ^ (k / 2) < R(k, k)` for `k ≥ 3`.
+* `Cslib.ForMathlib.SimpleGraph.exists_cliqueFree_indepSetFree_of_choose`: the asymmetric counting
+  bound, with no `k`-clique and no `l`-independent set.
+* `Cslib.ForMathlib.SimpleGraph.lt_ramseyNumber_of_choose`,
+  `Cslib.ForMathlib.SimpleGraph.lt_ramseyNumber_of_two_mul_choose_lt`: the resulting lower bounds on
+  `R(k, l)` and `R(k, k)`.
+* `Cslib.ForMathlib.SimpleGraph.lt_ramseyNumber_of_sq_le`: `n ^ 2 ≤ 2 ^ k` and `k ≥ 3` imply
+  `n < R(k, k)`.
+* `Cslib.ForMathlib.SimpleGraph.two_pow_lt_ramseyNumber_sq`: `2 ^ k < R(k, k) ^ 2` for `k ≥ 3`.
+* `Cslib.ForMathlib.SimpleGraph.two_rpow_half_lt_ramseyNumber`: `2 ^ (k / 2) < R(k, k)` for `k ≥ 3`.
 
 ## References
 
@@ -49,9 +51,9 @@ The argument proves existence only. No explicit graph matching it is known; Nagy
 
 public section
 
-open Finset
+open Finset _root_.SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-- The graph on `Fin n` whose edges are the pairs marked `true`. -/
 private def ofMarks {n : ℕ} (x : Sym2 (Fin n) → Bool) : SimpleGraph (Fin n) :=
@@ -205,6 +207,6 @@ theorem two_rpow_half_lt_ramseyNumber {k : ℕ} (hk : 3 ≤ k) :
     show (k : ℝ) / 2 * ((2 : ℕ) : ℝ) = k by push_cast; ring, Real.rpow_natCast]
   exact_mod_cast two_pow_lt_ramseyNumber_sq hk
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
 
 end

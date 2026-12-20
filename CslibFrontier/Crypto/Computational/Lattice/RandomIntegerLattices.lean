@@ -906,7 +906,7 @@ theorem HSVPOrDual.isSolution_smul_iff {g c : ℝ} (hc : c ≠ 0)
   · have hpos : (0 : ℝ) < |c| := abs_pos.mpr hc
     have hcov : ZLattice.covolume (c • L) ^ ((Fintype.card ι : ℝ)⁻¹) =
         |c| * ZLattice.covolume L ^ ((Fintype.card ι : ℝ)⁻¹) := by
-      rw [ZLattice.covolume_smul L hc volume, finrank_euclideanSpace,
+      rw [Cslib.ForMathlib.ZLattice.covolume_smul L hc volume, finrank_euclideanSpace,
         Real.mul_rpow (pow_nonneg (abs_nonneg c) _) (ZLattice.covolume_pos L volume).le,
         ← Real.rpow_natCast, ← Real.rpow_mul (abs_nonneg c),
         mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hcard), Real.rpow_one]

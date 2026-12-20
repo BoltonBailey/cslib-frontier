@@ -23,7 +23,7 @@ import Mathlib.Tactic.NormNum.Prime
   strict-sortedness test `List.isSortedLT`.
 -/
 
-open Finset SimpleGraph Cslib.ExplicitRamsey Turing.MultiTapeTM
+open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ExplicitRamsey Turing.MultiTapeTM
 
 /-! ### The intersection bounds -/
 

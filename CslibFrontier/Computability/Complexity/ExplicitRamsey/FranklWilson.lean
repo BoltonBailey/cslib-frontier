@@ -24,10 +24,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 /-!
 # The Frankl–Wilson graph is strongly explicit
 
-The Frankl–Wilson graph `SimpleGraph.franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1)` has
-`C(p³, p² - 1)` vertices and neither a clique nor an independent set of more than `C(p³, p - 1)`
-vertices (`SimpleGraph.choose_lt_ramseyNumber_franklWilson`) [FranklWilson1981]. It is strongly
-explicit in the sense of `CslibFrontier.Computability.Complexity.ExplicitRamsey`:
+The Frankl–Wilson graph
+`Cslib.ForMathlib.SimpleGraph.franklWilsonGraph (Fin (p ^ 3)) p (p ^ 2 - 1)` has `C(p³, p² - 1)`
+vertices and neither a clique nor an independent set of more than `C(p³, p - 1)` vertices
+(`Cslib.ForMathlib.SimpleGraph.choose_lt_ramseyNumber_franklWilson`) [FranklWilson1981]. It is
+strongly explicit in the sense of `CslibFrontier.Computability.Complexity.ExplicitRamsey`:
 
 * a vertex, a `d`-subset of `Fin n`, is named by the list of its elements in increasing order
   (`Cslib.ExplicitRamsey.subsetLabel`), and the names are exactly the strictly increasing lists of
@@ -79,7 +80,7 @@ both predicates run in time polylogarithmic in `N`.
 
 public section
 
-open Finset SimpleGraph Turing.MultiTapeTM
+open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Turing.MultiTapeTM
 
 namespace Cslib.ExplicitRamsey
 

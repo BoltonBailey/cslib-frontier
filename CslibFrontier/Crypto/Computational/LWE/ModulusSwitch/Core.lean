@@ -90,6 +90,7 @@ public section
 namespace Cslib.Crypto.LWE.ModulusSwitch
 
 open MeasureTheory ProbabilityTheory ZLattice Cslib.Crypto.SIS.MR07 Cslib.Probability
+open Cslib.ForMathlib.ZLattice (covolume_smul)
 open scoped _root_.Matrix BigOperators ENNReal NNReal Pointwise RealInnerProductSpace
 
 /-! ### Lattice geometry and grid coordinates -/
