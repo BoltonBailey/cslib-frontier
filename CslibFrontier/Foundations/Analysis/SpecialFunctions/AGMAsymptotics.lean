@@ -38,9 +38,10 @@ the closed forms that the Landen chains of the extremal-length development produ
 
 ## Main results
 
-* `NNReal.tendsto_agm_one_mul_log`: `agm 1 y * log (4 / y) → pi / 2` as `y → 0 from above`.
-* `NNReal.tendsto_annulus_div_agmModulus`, `NNReal.tendsto_semicircle_div_agmModulus`: the two
-  ratio limits above.
+* `Cslib.ForMathlib.NNReal.tendsto_agm_one_mul_log`: `agm 1 y * log (4 / y) → pi / 2` as
+  `y → 0 from above`.
+* `Cslib.ForMathlib.NNReal.tendsto_annulus_div_agmModulus`,
+  `Cslib.ForMathlib.NNReal.tendsto_semicircle_div_agmModulus`: the two ratio limits above.
 
 ## References
 
@@ -49,9 +50,10 @@ the closed forms that the Landen chains of the extremal-length development produ
 
 public section
 
-open Filter Topology Real
+open Filter Topology NNReal
+open Real hiding sqrt continuous_sqrt sqrt_pos sq_sqrt
 
-namespace NNReal
+namespace Cslib.ForMathlib.NNReal
 
 /-- `log (1 / y) → ∞` as `y → 0 from above` in `ℝ≥0`. -/
 private lemma tendsto_log_one_div :
@@ -205,4 +207,4 @@ theorem tendsto_semicircle_div_agmModulus :
   field_simp
   ring
 
-end NNReal
+end Cslib.ForMathlib.NNReal

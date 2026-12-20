@@ -54,17 +54,18 @@ regime `r = Ω(N)` [Valiant1977] remains open.
 
 ## Main results
 
-* `Matrix.friedman_hammingBall_le_pow_rank`: Friedman's Hamming-ball packing bound
+* `Cslib.ForMathlib.Matrix.friedman_hammingBall_le_pow_rank`: Friedman's Hamming-ball packing bound
   `∑_{j ≤ t} C((K + 1) / 2, j) (q - 1) ^ j ≤ q ^ r` whenever
   `2 * t * (G.rigidity r / (K / 2 + 1)) < d`.
-* `Matrix.friedman_rigidity_log_lower_bound`: unconditional pure-`ℕ` logarithmic lower bounds
-  `(d + 2 * (r / h + 1) - 1) / (2 * (r / h + 1)) * (K / 2 + 1) ≤ G.rigidity r` and
+* `Cslib.ForMathlib.Matrix.friedman_rigidity_log_lower_bound`: unconditional pure-`ℕ` logarithmic
+  lower bounds `(d + 2 * (r / h + 1) - 1) / (2 * (r / h + 1)) * (K / 2 + 1) ≤ G.rigidity r` and
   `h * K * d ≤ 4 * (r + h) * G.rigidity r` whenever `2 * r * q ^ h ≤ (K + 1) / 2`.
-* `Matrix.friedman_exists_row_hammingDist_ge`: per-row `ℓ_∞` error lower bound showing every
-  `L` of rank at most `r` has a row `i` with `d ≤ 2 * (r / h + 1) * hammingDist (G i) (L i)`
-  whenever `2 * r * q ^ h ≤ K`.
-* `Matrix.justesenSquareMatrix_rigidity_friedman`: explicit `ZMod 2` Justesen square-matrix
-  rigidity `3 * h * justesenDim s ^ 2 ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r`.
+* `Cslib.ForMathlib.Matrix.friedman_exists_row_hammingDist_ge`: per-row `ℓ_∞` error lower bound
+  showing every `L` of rank at most `r` has a row `i` with
+  `d ≤ 2 * (r / h + 1) * hammingDist (G i) (L i)` whenever `2 * r * q ^ h ≤ K`.
+* `Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_friedman`: explicit `ZMod 2` Justesen
+  square-matrix rigidity
+  `3 * h * justesenDim s ^ 2 ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r`.
 
 ## References
 
@@ -76,9 +77,9 @@ regime `r = Ω(N)` [Valiant1977] remains open.
 
 public section
 
-namespace Matrix
+open Matrix Finset
 
-open Finset
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### Private Hamming-ball and binomial helpers -/
 
@@ -447,6 +448,6 @@ theorem justesenSquareMatrix_rigidity_friedman {s r : ℕ} (hr : 1 ≤ r)
     _ ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r :=
         Nat.mul_le_mul_left _ hstack
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 end

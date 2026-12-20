@@ -20,22 +20,26 @@ univariate specializations `Cslib.JetTable r 1 R` (`R[z] / (z ^ r)`) and `Cslib.
 
 ## Main definitions
 
-* `Polynomial.Truncated.equivJetTableR1`: ring isomorphism `Truncated R r ≃+* Cslib.JetTable r 1 R`.
-* `Polynomial.Truncated.equivJetTable1R`: ring isomorphism `Truncated R r ≃+* Cslib.JetTable 1 r R`.
+* `Cslib.ForMathlib.Polynomial.Truncated.equivJetTableR1`: ring isomorphism
+  `Truncated R r ≃+* Cslib.JetTable r 1 R`.
+* `Cslib.ForMathlib.Polynomial.Truncated.equivJetTable1R`: ring isomorphism
+  `Truncated R r ≃+* Cslib.JetTable 1 r R`.
 
 ## Main results
 
-* `Polynomial.Truncated.equivJetTableR1_mk`: `equivJetTableR1` sends `mk r p` to
+* `Cslib.ForMathlib.Polynomial.Truncated.equivJetTableR1_mk`: `equivJetTableR1` sends `mk r p` to
   `Cslib.JetTable.ofPolyZ r 1 p`.
-* `Polynomial.Truncated.equivJetTable1R_mk`: `equivJetTable1R` sends `mk r p` to
+* `Cslib.ForMathlib.Polynomial.Truncated.equivJetTable1R_mk`: `equivJetTable1R` sends `mk r p` to
   `Cslib.JetTable.ofPolyVPolyZ 1 r (p.map Polynomial.C)`.
 -/
 
 public section
 
-namespace Polynomial.Truncated
+open scoped Polynomial
+open Polynomial (C X Truncated)
+open Polynomial.Truncated Finset Cslib
 
-open Finset Cslib
+namespace Cslib.ForMathlib.Polynomial.Truncated
 
 noncomputable section
 
@@ -144,4 +148,4 @@ theorem coeff_equivJetTable1R_symm {r : ℕ} (i : ℕ) (A : JetTable 1 r R) :
 
 end
 
-end Polynomial.Truncated
+end Cslib.ForMathlib.Polynomial.Truncated

@@ -14,9 +14,9 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 /-!
 # Binary digits as polynomial coefficients
 
-`Polynomial.binaryDigits n` has the binary digits of `n` as its coefficients, starting with
-the least significant bit. Evaluation at `2` recovers `n`; evaluation at `1` is at most the
-binary length `n.size`. This separates a large integer's magnitude from the sizes of the
+`Cslib.ForMathlib.Polynomial.binaryDigits n` has the binary digits of `n` as its coefficients,
+starting with the least significant bit. Evaluation at `2` recovers `n`; evaluation at `1` is at
+most the binary length `n.size`. This separates a large integer's magnitude from the sizes of the
 coefficients used in an exact polynomial computation.
 
 For a polynomial over `ℕ`, every coefficient is at most its value at `1`. Consequently a
@@ -24,24 +24,30 @@ degree bound and a bound on this value give exact recovery from a list of coeffi
 
 ## Main definitions
 
-* `Polynomial.binaryDigits`: the polynomial of the binary digits of a natural number.
+* `Cslib.ForMathlib.Polynomial.binaryDigits`: the polynomial of the binary digits of a natural
+  number.
 
 ## Main results
 
-* `Polynomial.eval_two_binaryDigits`: evaluation at `2` recovers the natural number.
-* `Polynomial.eval_one_binaryDigits`: evaluation at `1` counts the set binary digits.
-* `Polynomial.eval_one_binaryDigits_le`: the coefficient sum is at most the binary length.
-* `Polynomial.natDegree_binaryDigits_le`: the degree is at most the binary length less one.
+* `Cslib.ForMathlib.Polynomial.eval_two_binaryDigits`: evaluation at `2` recovers the natural
+  number.
+* `Cslib.ForMathlib.Polynomial.eval_one_binaryDigits`: evaluation at `1` counts the set binary
+  digits.
+* `Cslib.ForMathlib.Polynomial.eval_one_binaryDigits_le`: the coefficient sum is at most the
+  binary length.
+* `Cslib.ForMathlib.Polynomial.natDegree_binaryDigits_le`: the degree is at most the binary length
+  less one.
 * `Cslib.ForMathlib.Polynomial.coeff_le_eval_one`: a coefficient of a natural polynomial is at
   most its value at `1`.
-* `Polynomial.ofCoeffList_coeffsBelow_mod`: recovery from bounded coefficient residues.
+* `Cslib.ForMathlib.Polynomial.ofCoeffList_coeffsBelow_mod`: recovery from bounded coefficient
+  residues.
 -/
 
 public section
 
 open Polynomial
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
 /-- The polynomial whose coefficients are the binary digits of `n`, least significant first. -/
 @[expose] noncomputable def binaryDigits (n : ℕ) : ℕ[X] := ofCoeffList (n.bits.map Bool.toNat)
@@ -75,10 +81,6 @@ theorem natDegree_binaryDigits_le (n : ℕ) : (binaryDigits n).natDegree ≤ n.s
   simpa only [binaryDigits, List.length_map, Nat.size_eq_bits_len] using
     natDegree_ofCoeffList_le (n.bits.map Bool.toNat)
 
-end Polynomial
-
-namespace Cslib.ForMathlib.Polynomial
-
 /-- A coefficient of a polynomial over the natural numbers is at most the sum of its
 coefficients, its value at `1`. -/
 theorem coeff_le_eval_one (p : ℕ[X]) (i : ℕ) : p.coeff i ≤ p.eval 1 := by
@@ -90,10 +92,6 @@ theorem coeff_le_eval_one (p : ℕ[X]) (i : ℕ) : p.coeff i ≤ p.eval 1 := by
   · rw [coeff_eq_zero_of_natDegree_lt (Nat.lt_of_not_ge hi)]
     exact Nat.zero_le _
 
-end Cslib.ForMathlib.Polynomial
-
-namespace Polynomial
-
 /-- A polynomial over the natural numbers is recovered from the residues of sufficiently
 many low coefficients when its coefficient sum is below the modulus. -/
 theorem ofCoeffList_coeffsBelow_mod {p : ℕ[X]} {ℓ M : ℕ} (hdeg : p.natDegree < ℓ)
@@ -101,7 +99,7 @@ theorem ofCoeffList_coeffsBelow_mod {p : ℕ[X]} {ℓ M : ℕ} (hdeg : p.natDegr
     ofCoeffList ((List.range ℓ).map fun i => p.coeff i % M) = p := by
   have hlist : (List.range ℓ).map (fun i => p.coeff i % M) = p.coeffsBelow ℓ := by
     exact List.map_congr_left fun i _ =>
-      Nat.mod_eq_of_lt ((Cslib.ForMathlib.Polynomial.coeff_le_eval_one p i).trans_lt hM)
+      Nat.mod_eq_of_lt ((coeff_le_eval_one p i).trans_lt hM)
   rw [hlist, ofCoeffList_coeffsBelow hdeg]
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

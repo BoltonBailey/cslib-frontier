@@ -38,10 +38,10 @@ the Carbery–Wright anticoncentration proof ([CarberyWright2001]; [O'Donnell, �
 
 ## Main results
 
-* `ProbabilityTheory.CarberyWright.poincare_gaussian_mv`: multivariate Gaussian Poincaré inequality
-  for real polynomials `Var[p(G)] ≤ ∑ i, E[(∂ᵢ p)(G)²]`.
-* `ProbabilityTheory.CarberyWright.integral_sq_sub_mean_add_sq`: Gaussian bias–variance identity
-  `E[(p(G) - t)²] = Var[p(G)] + (E[p(G)] - t)²`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.poincare_gaussian_mv`: multivariate Gaussian
+  Poincaré inequality for real polynomials `Var[p(G)] ≤ ∑ i, E[(∂ᵢ p)(G)²]`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.integral_sq_sub_mean_add_sq`: Gaussian
+  bias–variance identity `E[(p(G) - t)²] = Var[p(G)] + (E[p(G)] - t)²`.
 
 ## Implementation notes
 
@@ -60,10 +60,10 @@ the Carbery–Wright anticoncentration proof ([CarberyWright2001]; [O'Donnell, �
 
 public section
 
-namespace ProbabilityTheory.CarberyWright
-
 open MeasureTheory ProbabilityTheory Real Polynomial
 open scoped BigOperators ENNReal NNReal Nat
+
+namespace Cslib.ForMathlib.ProbabilityTheory.CarberyWright
 
 noncomputable section
 
@@ -552,4 +552,4 @@ end BiasVariance
 
 end
 
-end ProbabilityTheory.CarberyWright
+end Cslib.ForMathlib.ProbabilityTheory.CarberyWright

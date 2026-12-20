@@ -22,12 +22,12 @@ import Mathlib.Tactic.Positivity
 
 For a rational `x` and a bound `M ≥ 1`, a *best approximation of `x` with denominator at most `M`*
 is a rational `r` with `r.den ≤ M` that is at least as close to `x` as every rational with
-denominator at most `M` (`Rat.IsBestApprox`). There are at most two, at equal distance on either
-side of `x` (`Rat.IsBestApprox.eq_or_add_eq`). The tie rule picks the one with the smaller
-denominator, then the smaller value; this is the rule documented for CPython's
-`Fraction.limit_denominator` ([CPython 3.15.2][CPythonFractions]).
+denominator at most `M` (`Cslib.ForMathlib.Rat.IsBestApprox`). There are at most two, at equal
+distance on either side of `x` (`Cslib.ForMathlib.Rat.IsBestApprox.eq_or_add_eq`). The tie rule
+picks the one with the smaller denominator, then the smaller value; this is the rule documented
+for CPython's `Fraction.limit_denominator` ([CPython 3.15.2][CPythonFractions]).
 
-`Rat.limitDenominator x M` computes it. It follows the loop of CPython's
+`Cslib.ForMathlib.Rat.limitDenominator x M` computes it. It follows the loop of CPython's
 `Fraction.limit_denominator`: the Euclidean algorithm on the numerator and denominator of `x`
 builds consecutive convergents `p₀ / q₀`, `p₁ / q₁` of `x` while `q₁ ≤ M`, and then takes the
 semiconvergent `(p₀ + k * p₁) / (q₀ + k * q₁)` with the largest `k` keeping the denominator at most
@@ -38,23 +38,25 @@ recurses structurally on natural-number fuel, so `decide +kernel` evaluates it.
 
 ## Main definitions
 
-* `Rat.IsBestApprox x M r`: `r` is a best approximation of `x` with denominator at most `M`.
-* `Rat.limitDenominator x M`: the best approximation of `x` with denominator at most `M`, ties
-  broken by the smaller denominator and then the smaller value.
+* `Cslib.ForMathlib.Rat.IsBestApprox x M r`: `r` is a best approximation of `x` with denominator
+  at most `M`.
+* `Cslib.ForMathlib.Rat.limitDenominator x M`: the best approximation of `x` with denominator at
+  most `M`, ties broken by the smaller denominator and then the smaller value.
 
 ## Main results
 
-* `Rat.exists_isFareyBracket`: every rational has Farey neighbours of any positive order. The
-  spacing argument uses `Rat.add_le_den_of_lt_of_lt` from `Data.Rat.Approximation`.
-* `Rat.IsBestApprox.eq_or_eq_of_isFareyBracket`, `Rat.IsBestApprox.abs_sub_le_of_isFareyBracket`:
-  if `a / b ≤ x ≤ c / d` are the neighbours of `x` in the Farey sequence of order `M`
-  (`Rat.IsFareyBracket`), every best approximation is `a / b` or `c / d` and is within
-  `1 / (2 * b * d)` of `x`.
-* `Rat.limitDenominator_eq_iff`: for `0 < M`, `limitDenominator x M` is the unique best
-  approximation that wins the tie rule against every other best approximation.
-* `Rat.IsBestApprox.abs_sub_le_one_div_two_mul`: a best approximation is within `1 / (2 * M)` of
-  `x`. For `M ≥ 1` this implies the bound `1 / (M + 1)`.
-* `Rat.not_forall_abs_sub_limitDenominator_le_one_div_den_mul`: the bound
+* `Cslib.ForMathlib.Rat.exists_isFareyBracket`: every rational has Farey neighbours of any
+  positive order. The spacing argument uses `Rat.add_le_den_of_lt_of_lt` from
+  `Data.Rat.Approximation`.
+* `Cslib.ForMathlib.Rat.IsBestApprox.eq_or_eq_of_isFareyBracket`,
+  `Cslib.ForMathlib.Rat.IsBestApprox.abs_sub_le_of_isFareyBracket`: if `a / b ≤ x ≤ c / d` are the
+  neighbours of `x` in the Farey sequence of order `M` (`Cslib.ForMathlib.Rat.IsFareyBracket`),
+  every best approximation is `a / b` or `c / d` and is within `1 / (2 * b * d)` of `x`.
+* `Cslib.ForMathlib.Rat.limitDenominator_eq_iff`: for `0 < M`, `limitDenominator x M` is the
+  unique best approximation that wins the tie rule against every other best approximation.
+* `Cslib.ForMathlib.Rat.IsBestApprox.abs_sub_le_one_div_two_mul`: a best approximation is within
+  `1 / (2 * M)` of `x`. For `M ≥ 1` this implies the bound `1 / (M + 1)`.
+* `Cslib.ForMathlib.Rat.not_forall_abs_sub_limitDenominator_le_one_div_den_mul`: the bound
   `1 / (r.den * (M + 1))` fails for the best approximation `r` of `5501 / 10000` at `M = 5`.
 
 ## Implementation notes
@@ -74,7 +76,9 @@ The identification of the two fractions with the convergent and semiconvergent o
 
 public section
 
-namespace Rat
+open Rat
+
+namespace Cslib.ForMathlib.Rat
 
 /-- `r` is a best approximation of `x` with denominator at most `M`: `r.den ≤ M`, and `r` is at
 least as close to `x` as every rational with denominator at most `M`. -/
@@ -220,8 +224,8 @@ therefore yields a bracket even when the second fraction equals the input. -/
 `Fraction.limit_denominator` ([CPythonFractions]). When `x.den ≤ M` the result is `x`.
 Otherwise, for positive `M`, the Euclidean loop finds the neighbours of `x` in the Farey sequence
 of order `M`. It picks the nearer fraction, breaking ties by smaller denominator and then smaller
-value (`Rat.limitDenominator_eq_iff`). At `M = 0` there is no admissible approximation, and the
-function returns the input unchanged. -/
+value (`Cslib.ForMathlib.Rat.limitDenominator_eq_iff`). At `M = 0` there is no admissible
+approximation, and the function returns the input unchanged. -/
 @[expose] def limitDenominator (x : ℚ) (M : ℕ) : ℚ :=
   if M = 0 ∨ x.den ≤ M then x
   else
@@ -460,7 +464,8 @@ theorem isBestApprox_limitDenominator (x : ℚ) {M : ℕ} (hM : 0 < M) :
 /-- **Correctness of `limitDenominator`.** For `0 < M`, `limitDenominator x M` is the unique
 best approximation `r` of `x` with denominator at most `M` that wins the tie rule against every
 best approximation `s`: `r.den < s.den`, or `r.den = s.den` and `r ≤ s`. By
-`Rat.IsBestApprox.eq_or_add_eq` a tie is between the two neighbours of `x` at equal distance. -/
+`Cslib.ForMathlib.Rat.IsBestApprox.eq_or_add_eq` a tie is between the two neighbours of `x` at
+equal distance. -/
 theorem limitDenominator_eq_iff {x r : ℚ} {M : ℕ} (hM : 0 < M) :
     limitDenominator x M = r ↔ IsBestApprox x M r ∧
       ∀ s, IsBestApprox x M s → r.den < s.den ∨ r.den = s.den ∧ r ≤ s := by
@@ -503,4 +508,4 @@ theorem not_forall_abs_sub_limitDenominator_le_one_div_den_mul :
   rw [e, show (3 / 5 : ℚ).den = 5 by decide +kernel] at h'
   norm_num at h'
 
-end Rat
+end Cslib.ForMathlib.Rat

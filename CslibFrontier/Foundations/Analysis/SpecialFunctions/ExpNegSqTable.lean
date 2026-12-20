@@ -18,13 +18,14 @@ Bounds on a Gaussian density at the points of a grid of step `h` and mean on the
 single number `x = exp (-y)`. This file certifies a whole table of them in fixed point, as natural
 numbers `E j ≈ 2 ^ p exp (-y j²)`, from one enclosure of `x`.
 
-* `Real.expNegSqLowerOk p N r y E` checks that `r` bounds `2 ^ p exp (-y)` from below (through
-  `Real.expTaylorUpper N 1 y`), that `E 0 ≤ 2 ^ p`, and that consecutive entries satisfy
-  `E (j + 1) · 2 ^ {p (2 j + 1)} ≤ E j · r ^ {2 j + 1}` (`Real.sqPowLowerOk`). Then every entry is a
-  lower bound: `E j ≤ 2 ^ p exp (-y j²)` (`Real.getD_le_of_expNegSqLowerOk`).
-* `Real.expNegSqUpperOk p N r y E` is the same with the inequalities reversed (through
-  `Real.expLower N y`), and gives `2 ^ p exp (-y j²) ≤ E j` for every index `j` of the table
-  (`Real.le_getD_of_expNegSqUpperOk`).
+* `Cslib.ForMathlib.Real.expNegSqLowerOk p N r y E` checks that `r` bounds `2 ^ p exp (-y)` from
+  below (through `Real.expTaylorUpper N 1 y`), that `E 0 ≤ 2 ^ p`, and that consecutive entries
+  satisfy `E (j + 1) · 2 ^ {p (2 j + 1)} ≤ E j · r ^ {2 j + 1}`
+  (`Cslib.ForMathlib.Real.sqPowLowerOk`). Then every entry is a lower bound:
+  `E j ≤ 2 ^ p exp (-y j²)` (`Cslib.ForMathlib.Real.getD_le_of_expNegSqLowerOk`).
+* `Cslib.ForMathlib.Real.expNegSqUpperOk p N r y E` is the same with the inequalities reversed
+  (through `Real.expLower N y`), and gives `2 ^ p exp (-y j²) ≤ E j` for every index `j` of the
+  table (`Cslib.ForMathlib.Real.le_getD_of_expNegSqUpperOk`).
 
 The step uses `(j + 1)² = j² + (2 j + 1)`, so each check is one product of natural numbers, which
 the kernel evaluates with GMP. The entries themselves are certificate data: an untrusted program
@@ -36,17 +37,21 @@ levels.
 
 ## Main definitions
 
-* `Real.sqPowLowerOk`, `Real.sqPowUpperOk`: the step checks.
-* `Real.expNegSqLowerOk`, `Real.expNegSqUpperOk`: the table checks.
+* `Cslib.ForMathlib.Real.sqPowLowerOk`, `Cslib.ForMathlib.Real.sqPowUpperOk`: the step checks.
+* `Cslib.ForMathlib.Real.expNegSqLowerOk`, `Cslib.ForMathlib.Real.expNegSqUpperOk`: the table
+  checks.
 
 ## Main results
 
-* `Real.getD_le_of_expNegSqLowerOk`, `Real.le_getD_of_expNegSqUpperOk`.
+* `Cslib.ForMathlib.Real.getD_le_of_expNegSqLowerOk`,
+  `Cslib.ForMathlib.Real.le_getD_of_expNegSqUpperOk`.
 -/
 
 public section
 
-namespace Real
+open Real
+
+namespace Cslib.ForMathlib.Real
 
 /-- The step check of a lower table starting at index `j`: each entry `b` after `a` satisfies
 `b · 2 ^ {p (2 j + 1)} ≤ a · r ^ {2 j + 1}`, where `j` is the index of `a`. -/
@@ -134,7 +139,7 @@ private theorem exp_neg_pow_sq (y : ℝ) (j : ℕ) : exp (-y) ^ (j ^ 2) = exp (-
 
 /-- The check of a lower table for `exp (-y j²)` at scale `2 ^ p`: `r` bounds `2 ^ p exp (-y)` from
 below through `exp y ≤ expTaylorUpper N 1 y` (needs `0 < N` and `0 ≤ y ≤ 1`), the first entry is at
-most `2 ^ p`, and the steps pass `Real.sqPowLowerOk`. -/
+most `2 ^ p`, and the steps pass `Cslib.ForMathlib.Real.sqPowLowerOk`. -/
 @[expose] def expNegSqLowerOk (p N r : ℕ) (y : ℚ) (E : List ℕ) : Bool :=
   decide (0 < N) && decide (0 ≤ y) && decide (y ≤ 1) &&
     decide ((r : ℚ) * expTaylorUpper N 1 y ≤ 2 ^ p) && decide (E.headD 0 ≤ 2 ^ p) &&
@@ -159,7 +164,7 @@ theorem getD_le_of_expNegSqLowerOk {p N r : ℕ} {y : ℚ} {E : List ℕ}
 
 /-- The check of an upper table for `exp (-y j²)` at scale `2 ^ p`: `r` bounds `2 ^ p exp (-y)` from
 above through `expLower N y ≤ exp y` (needs `0 ≤ y`), the first entry is at least `2 ^ p`, and the
-steps pass `Real.sqPowUpperOk`. -/
+steps pass `Cslib.ForMathlib.Real.sqPowUpperOk`. -/
 @[expose] def expNegSqUpperOk (p N r : ℕ) (y : ℚ) (E : List ℕ) : Bool :=
   decide (0 ≤ y) && decide (2 ^ p ≤ (r : ℚ) * expLower N y) && decide (2 ^ p ≤ E.headD 0) &&
     sqPowUpperOk p r 0 E
@@ -178,4 +183,4 @@ theorem le_getD_of_expNegSqUpperOk {p N r : ℕ} {y : ℚ} {E : List ℕ}
     (by simpa using (by exact_mod_cast h0 : (2 : ℝ) ^ p ≤ ((E.headD 0 : ℕ) : ℝ))) j hj
   simpa [exp_neg_pow_sq] using this
 
-end Real
+end Cslib.ForMathlib.Real

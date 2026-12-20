@@ -37,18 +37,21 @@ Carbery–Wright anticoncentration ([CarberyWright2001]; [O'Donnell, §11.6][ODo
 
 ## Main definitions
 
-* `ProbabilityTheory.CarberyWright.rotU`, `ProbabilityTheory.CarberyWright.rotV`: circular rotation
-  coordinate maps `(x cos θ + y sin θ, -x sin θ + y cos θ)`.
-* `ProbabilityTheory.CarberyWright.CircleLinCombSmooth`: smoothness specification (derivative and
-  continuity) for a linear combination of polynomial evaluations along a rotated circle.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.rotU`,
+  `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.rotV`: circular rotation coordinate maps
+  `(x cos θ + y sin θ, -x sin θ + y cos θ)`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.CircleLinCombSmooth`: smoothness specification
+  (derivative and continuity) for a linear combination of polynomial evaluations along a rotated
+  circle.
 
 ## Main results
 
-* `ProbabilityTheory.CarberyWright.measurePreserving_rotPair`: simultaneous 2D rotation preserves
-  the product of two independent standard `n`-dimensional Gaussian measures.
-* `ProbabilityTheory.CarberyWright.hasDerivAt_eval_rotU`: chain rule along `θ ↦ rotU θ x y`.
-* `ProbabilityTheory.CarberyWright.lintegral_abs_deriv_rotU_le`: 1D circle variation bound
-  `≤ 4 d ε` in `lintegral` form over `Set.Icc 0 (2 * π)`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.measurePreserving_rotPair`: simultaneous 2D
+  rotation preserves the product of two independent standard `n`-dimensional Gaussian measures.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.hasDerivAt_eval_rotU`: chain rule along
+  `θ ↦ rotU θ x y`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.lintegral_abs_deriv_rotU_le`: 1D circle
+  variation bound `≤ 4 d ε` in `lintegral` form over `Set.Icc 0 (2 * π)`.
 
 ## Implementation notes
 
@@ -66,10 +69,10 @@ Carbery–Wright anticoncentration ([CarberyWright2001]; [O'Donnell, §11.6][ODo
 
 public section
 
-namespace ProbabilityTheory.CarberyWright
-
 open MeasureTheory ProbabilityTheory Real Set Filter
 open scoped BigOperators ENNReal NNReal RealInnerProductSpace
+
+namespace Cslib.ForMathlib.ProbabilityTheory.CarberyWright
 
 noncomputable section
 
@@ -598,4 +601,4 @@ end CircleVariationBound
 
 end
 
-end ProbabilityTheory.CarberyWright
+end Cslib.ForMathlib.ProbabilityTheory.CarberyWright

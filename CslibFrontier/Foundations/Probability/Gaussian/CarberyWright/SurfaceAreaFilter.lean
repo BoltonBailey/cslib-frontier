@@ -48,19 +48,20 @@ rotation-induction proof of Carbery–Wright anticoncentration
 
 ## Main definitions
 
-* `ProbabilityTheory.CarberyWright.frobDPSq`: squared Frobenius norm `∑ j, ∑ i, (∂ᵢ P_j)(x)²` of
-  the Jacobian of `P : Fin m → MvPolynomial (Fin n) ℝ`.
-* `ProbabilityTheory.CarberyWright.NormalizedVecPoly`: `Prop`-valued specification bundling
-  degree `≤ d`, unit mean squared norm `E[‖P‖₂²] = 1`, and positive total variance `∑ Var[P_j] > 0`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.frobDPSq`: squared Frobenius norm
+  `∑ j, ∑ i, (∂ᵢ P_j)(x)²` of the Jacobian of `P : Fin m → MvPolynomial (Fin n) ℝ`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.NormalizedVecPoly`: `Prop`-valued specification
+  bundling degree `≤ d`, unit mean squared norm `E[‖P‖₂²] = 1`, and positive total variance
+  `∑ Var[P_j] > 0`.
 
 ## Main results
 
-* `ProbabilityTheory.CarberyWright.continuous_frobDPSq_comp`: continuity of the Jacobian Frobenius
-  norm composed with a continuous map.
-* `ProbabilityTheory.CarberyWright.sum_var_le_integral_frobDPSq`: vector Gaussian Poincaré bound
-  `∑ Var[P_j] ≤ E[‖DP‖_F²]`.
-* `ProbabilityTheory.CarberyWright.surface_area_star`: the combined star surface-area estimate
-  `≤ 13 d √E[‖DP‖_F²] ε` for normalized vector polynomials.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.continuous_frobDPSq_comp`: continuity of the
+  Jacobian Frobenius norm composed with a continuous map.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.sum_var_le_integral_frobDPSq`: vector Gaussian
+  Poincaré bound `∑ Var[P_j] ≤ E[‖DP‖_F²]`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.surface_area_star`: the combined star
+  surface-area estimate `≤ 13 d √E[‖DP‖_F²] ε` for normalized vector polynomials.
 
 ## Implementation notes
 
@@ -80,10 +81,10 @@ rotation-induction proof of Carbery–Wright anticoncentration
 
 public section
 
-namespace ProbabilityTheory.CarberyWright
-
 open MeasureTheory ProbabilityTheory Finset Real
 open scoped BigOperators ENNReal NNReal
+
+namespace Cslib.ForMathlib.ProbabilityTheory.CarberyWright
 
 noncomputable section
 
@@ -713,4 +714,4 @@ theorem surface_area_star {d : ℕ}
 
 end
 
-end ProbabilityTheory.CarberyWright
+end Cslib.ForMathlib.ProbabilityTheory.CarberyWright

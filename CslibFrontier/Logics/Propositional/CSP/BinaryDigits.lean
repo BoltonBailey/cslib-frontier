@@ -47,7 +47,7 @@ public section
 
 namespace Cslib.Logic.PL.CSP
 
-open Polynomial
+open Polynomial Cslib.ForMathlib.Polynomial
 
 variable {Rel V D : Type*} [DecidableEq V] [Fintype D] [Inhabited D]
 

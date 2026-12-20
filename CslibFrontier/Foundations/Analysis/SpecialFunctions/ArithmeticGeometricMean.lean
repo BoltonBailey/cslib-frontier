@@ -41,15 +41,17 @@ ring. Identifying the capacity with `agmModulus` also needs the asymptotics
 
 ## Main definitions
 
-* `NNReal.agmModulus κ`: `2 * agm 1 κ / agm 1 (sqrt (1 - κ ^ 2))`.
+* `Cslib.ForMathlib.NNReal.agmModulus κ`: `2 * agm 1 κ / agm 1 (sqrt (1 - κ ^ 2))`.
 
 ## Main results
 
-* `NNReal.agm_le_agm`, `NNReal.agm_lt_agm_right`: monotonicity of `agm`.
-* `NNReal.agmModulus_landen_up`: `agmModulus (2 sqrt t / (1 + t)) = 2 agmModulus t` for `t ≤ 1`.
-* `NNReal.agmModulus_landen_down`: `agmModulus ((1 - κ') / (1 + κ')) = agmModulus κ / 2` for
-  `κ ≤ 1`.
-* `NNReal.agmModulus_pos`, `NNReal.agmModulus_strictMonoOn`.
+* `Cslib.ForMathlib.NNReal.agm_le_agm`, `Cslib.ForMathlib.NNReal.agm_lt_agm_right`: monotonicity of
+  `agm`.
+* `Cslib.ForMathlib.NNReal.agmModulus_landen_up`: `agmModulus (2 sqrt t / (1 + t)) = 2 agmModulus t`
+  for `t ≤ 1`.
+* `Cslib.ForMathlib.NNReal.agmModulus_landen_down`:
+  `agmModulus ((1 - κ') / (1 + κ')) = agmModulus κ / 2` for `κ ≤ 1`.
+* `Cslib.ForMathlib.NNReal.agmModulus_pos`, `Cslib.ForMathlib.NNReal.agmModulus_strictMonoOn`.
 
 ## References
 
@@ -58,7 +60,9 @@ ring. Identifying the capacity with `agmModulus` also needs the asymptotics
 
 @[expose] public section
 
-namespace NNReal
+open NNReal
+
+namespace Cslib.ForMathlib.NNReal
 
 variable {x y x' y' : ℝ≥0}
 
@@ -198,4 +202,4 @@ theorem agmModulus_strictMonoOn : StrictMonoOn agmModulus (Set.Iio 1) := by
         · exact agm_lt_agm_right one_pos hab
     _ ≤ 2 * agm 1 b / agm 1 (sqrt (1 - b ^ 2)) := by gcongr
 
-end NNReal
+end Cslib.ForMathlib.NNReal

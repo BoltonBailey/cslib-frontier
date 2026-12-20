@@ -80,7 +80,7 @@ anticoncentration after [Carbery and Wright][CarberyWright2001] (see also
 
 public section
 
-open MeasureTheory ProbabilityTheory ProbabilityTheory.CarberyWright Finset Real
+open MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory.CarberyWright Finset Real
 open scoped BigOperators ENNReal NNReal
 
 namespace Cslib.ForMathlib.ProbabilityTheory

@@ -32,27 +32,27 @@ distinguishability theory:
 2. **Off-diagonal attenuation of permanents**: scaling every off-diagonal entry of `A` by `ξ`
    while preserving the diagonal decomposes `permanent (attenuateOffDiag ξ A)` by permutation
    support size `∑ σ, ξ ^ #σ.support * ∏ i, A (σ i) i`, interpolating between the diagonal
-   product (`ξ = 0`, via `Matrix.attenuateOffDiag_zero`) and the full matrix permanent (`ξ = 1`,
-   via `Matrix.attenuateOffDiag_one`).
+   product (`ξ = 0`, via `Cslib.ForMathlib.Matrix.attenuateOffDiag_zero`) and the full matrix
+   permanent (`ξ = 1`, via `Cslib.ForMathlib.Matrix.attenuateOffDiag_one`).
 
 ## Main definitions
 
-* `Matrix.fixedSubsetSum`: sum of `f σ` over `s`-element subsets `I ⊆ α` and
+* `Cslib.ForMathlib.Matrix.fixedSubsetSum`: sum of `f σ` over `s`-element subsets `I ⊆ α` and
   permutations `σ` fixing `I` pointwise.
-* `Matrix.attenuateOffDiag`: matrix obtained by scaling off-diagonal entries of `A`
-  by `ξ` while keeping diagonal entries unchanged.
+* `Cslib.ForMathlib.Matrix.attenuateOffDiag`: matrix obtained by scaling off-diagonal entries of
+  `A` by `ξ` while keeping diagonal entries unchanged.
 
 ## Main results
 
-* `Matrix.sum_perm_fixed_eq_inclusion_exclusion`: exact fixed-point stratum
+* `Cslib.ForMathlib.Matrix.sum_perm_fixed_eq_inclusion_exclusion`: exact fixed-point stratum
   formula `∑_{#σ.supportFinsetᶜ = n} f σ = ∑_{s = n}^N (-1)^{s - n} C(s, n) fixedSubsetSum f s`.
-* `Matrix.sum_perm_fixed_lt_eq_fixedSubsetSum`: truncated tail-sum identity
+* `Cslib.ForMathlib.Matrix.sum_perm_fixed_lt_eq_fixedSubsetSum`: truncated tail-sum identity
   `∑_{#σ.supportFinsetᶜ < N - K} f σ = f_0
     - ∑_{s = N - K}^N (-1)^{s - (N - K)} C(s - 1, N - K - 1) f_s`.
-* `Matrix.fixedSubsetSum_prod_eq_sum_permanent` and
-  `Matrix.sum_perm_fixed_lt_prod_eq_permanent_sub`: principal-submatrix permanent
+* `Cslib.ForMathlib.Matrix.fixedSubsetSum_prod_eq_sum_permanent` and
+  `Cslib.ForMathlib.Matrix.sum_perm_fixed_lt_prod_eq_permanent_sub`: principal-submatrix permanent
   expansion of `fixedSubsetSum` and of fixed-point-truncated permanents.
-* `Matrix.permanent_attenuateOffDiag`: support-graded permanent expansion of
+* `Cslib.ForMathlib.Matrix.permanent_attenuateOffDiag`: support-graded permanent expansion of
   `attenuateOffDiag ξ A`.
 -/
 
@@ -60,7 +60,7 @@ public section
 
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 section AlternatingBinomial
 
@@ -328,4 +328,4 @@ theorem permanent_attenuateOffDiag [Fintype α] [CommSemiring R] (ξ : R) (A : M
 
 end OffDiagAttenuation
 
-end Matrix
+end Cslib.ForMathlib.Matrix

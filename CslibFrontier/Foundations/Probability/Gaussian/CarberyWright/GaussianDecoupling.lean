@@ -37,17 +37,18 @@ of the rotation-induction proof of multivariate Carbery–Wright anticoncentrati
 
 ## Main definitions
 
-* `ProbabilityTheory.CarberyWright.gaussMeasure`: standard `k`-dimensional Gaussian product
-  measure `N(0, Iₖ)` on `Fin k → ℝ`.
-* `ProbabilityTheory.CarberyWright.GaussianDecouplingBound`: `Prop`-valued structure bundling
-  integrability and the lower bound `(√(2 / π) / 4) ‖A‖_F ≤ E[‖A z‖₂ 1_{|v ⬝ᵥ z| ≤ ε}]`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.gaussMeasure`: standard `k`-dimensional
+  Gaussian product measure `N(0, Iₖ)` on `Fin k → ℝ`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.GaussianDecouplingBound`: `Prop`-valued
+  structure bundling integrability and the lower bound
+  `(√(2 / π) / 4) ‖A‖_F ≤ E[‖A z‖₂ 1_{|v ⬝ᵥ z| ≤ ε}]`.
 
 ## Main results
 
-* `ProbabilityTheory.CarberyWright.gaussianDecoupling_lb`: Gaussian decoupling lower bound under
-  conditioning on `|v ⬝ᵥ z| ≤ ε` for `‖v‖₂ ≤ ε`.
-* `ProbabilityTheory.CarberyWright.measurePreserving_tail_pi_gaussianReal`: coordinate-0
-  projection preserves `N(0, I)`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.gaussianDecoupling_lb`: Gaussian decoupling
+  lower bound under conditioning on `|v ⬝ᵥ z| ≤ ε` for `‖v‖₂ ≤ ε`.
+* `Cslib.ForMathlib.ProbabilityTheory.CarberyWright.measurePreserving_tail_pi_gaussianReal`:
+  coordinate-0 projection preserves `N(0, I)`.
 
 ## Implementation notes
 
@@ -66,10 +67,10 @@ of the rotation-induction proof of multivariate Carbery–Wright anticoncentrati
 
 public section
 
-namespace ProbabilityTheory.CarberyWright
-
 open MeasureTheory ProbabilityTheory Real Set
 open scoped BigOperators ENNReal NNReal RealInnerProductSpace
+
+namespace Cslib.ForMathlib.ProbabilityTheory.CarberyWright
 
 noncomputable section
 
@@ -637,4 +638,4 @@ end OrthonormalDecoupling
 
 end
 
-end ProbabilityTheory.CarberyWright
+end Cslib.ForMathlib.ProbabilityTheory.CarberyWright

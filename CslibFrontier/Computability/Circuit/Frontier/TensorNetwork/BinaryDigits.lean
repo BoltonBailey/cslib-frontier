@@ -59,7 +59,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ExplicitTensorNetwork
 
-open Polynomial DescribedNetwork
+open Polynomial Cslib.ForMathlib.Polynomial DescribedNetwork
 
 /-- The binary digits of a table entry, least significant first, as natural coefficients. -/
 @[expose] def binaryEntry (table : List ℕ) (bs : List Bool) : List ℕ :=

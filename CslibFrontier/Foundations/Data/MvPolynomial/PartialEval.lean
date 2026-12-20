@@ -18,32 +18,33 @@ public import Mathlib.Data.Finsupp.Weight
 
 Over an infinite integral domain, a nonzero polynomial in the variables `α ⊕ β` stays nonzero
 after some assignment of constants to the variables `α`, the variables `β` being kept
-(`MvPolynomial.exists_aeval_sumElim_ne_zero`). The polynomial is viewed as a polynomial in the
-variables `β` over `MvPolynomial α R` (`MvPolynomial.sumAlgEquiv`); one of its coefficients is
-nonzero, hence nonzero at some point of `R ^ α` (`MvPolynomial.funext`), and evaluating the
-coefficients at that point gives the assignment.
+(`Cslib.ForMathlib.MvPolynomial.exists_aeval_sumElim_ne_zero`). The polynomial is viewed as a
+polynomial in the variables `β` over `MvPolynomial α R` (`MvPolynomial.sumAlgEquiv`); one of its
+coefficients is nonzero, hence nonzero at some point of `R ^ α` (`MvPolynomial.funext`), and
+evaluating the coefficients at that point gives the assignment.
 
 Substituting variables for the variables `i ∈ A` of a multilinear polynomial and constants for
 the others gives a polynomial each of whose monomials is the product of the variables substituted
 for a subset of `A`: at most `2 ^ #A` monomials, of total degree at most `#A`
-(`MvPolynomial.card_support_aeval_le_of_degreeOf_le_one`,
-`MvPolynomial.totalDegree_aeval_le_card_of_degreeOf_le_one`).
+(`Cslib.ForMathlib.MvPolynomial.card_support_aeval_le_of_degreeOf_le_one`,
+`Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le_card_of_degreeOf_le_one`).
 
 ## Main results
 
-* `MvPolynomial.exists_aeval_sumElim_ne_zero`: a nonzero polynomial stays nonzero under some
-  assignment of constants to part of its variables.
-* `MvPolynomial.support_aeval_subset_of_degreeOf_le_one`: the monomials of a partially
-  specialized multilinear polynomial.
-* `MvPolynomial.card_support_aeval_le_of_degreeOf_le_one`,
-  `MvPolynomial.totalDegree_aeval_le_card_of_degreeOf_le_one`: their number and degree.
+* `Cslib.ForMathlib.MvPolynomial.exists_aeval_sumElim_ne_zero`: a nonzero polynomial stays nonzero
+  under some assignment of constants to part of its variables.
+* `Cslib.ForMathlib.MvPolynomial.support_aeval_subset_of_degreeOf_le_one`: the monomials of a
+  partially specialized multilinear polynomial.
+* `Cslib.ForMathlib.MvPolynomial.card_support_aeval_le_of_degreeOf_le_one`,
+  `Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le_card_of_degreeOf_le_one`: their number and
+  degree.
 -/
 
 public section
 
-namespace MvPolynomial
+open Finset MvPolynomial
 
-open Finset
+namespace Cslib.ForMathlib.MvPolynomial
 
 section Infinite
 
@@ -137,4 +138,4 @@ theorem totalDegree_aeval_le_card_of_degreeOf_le_one {p : MvPolynomial σ R}
 
 end Multilinear
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

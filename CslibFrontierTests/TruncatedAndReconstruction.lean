@@ -31,7 +31,7 @@ namespace CslibFrontierTests.TruncatedAndReconstruction
 section TruncatedAlgebraTests
 
 open Polynomial (Truncated)
-open Polynomial.Truncated
+open Polynomial.Truncated Cslib.ForMathlib.Polynomial.Truncated
 
 example :
     let T := var ℤ 4

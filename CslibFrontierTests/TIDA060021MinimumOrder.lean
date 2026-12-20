@@ -20,7 +20,7 @@ magnitude targets** of TI's TIDA-060021 board, TIDUEH7B Table 1 (p. 2): a pass b
 to a reference level of the transfer function itself. Every statement below is about **every**
 pair of real polynomials `P, Q` with `deg Q ≤ 2` and `Q (i ω) ≠ 0` on both bands, whatever its
 other poles (stable or not) and whatever circuit realizes it. No bound on `deg P` is assumed:
-meeting the bands forces `deg P ≤ deg Q` (`Complex.MeetsGainSpec.natDegree_le`).
+meeting the bands forces `deg P ≤ deg Q` (`Cslib.ForMathlib.Complex.MeetsGainSpec.natDegree_le`).
 
 Table 1 lists more for the fourth-order board than these bands: an absolute gain of `40 dB` and
 an input impedance of `412 ohms`. They are outside the claim, as in
@@ -52,7 +52,7 @@ pole at DC.
 
 The checks use the rational bands `[0, 6534511]` and `[28462833, ∞)` in rad/s, inside
 `[0, 2π · 1.04 MHz]` and `[2π · 4.53 MHz, ∞)` since `3.141592 < π < 3.141593`; a specification on
-smaller bands is weaker (`Complex.MeetsGainSpec.mono`).
+smaller bands is weaker (`Cslib.ForMathlib.Complex.MeetsGainSpec.mono`).
 
 ## Order 3 is attained, and why TI's design has order 4
 
@@ -101,7 +101,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.TIDA060021MinimumOrder
 
-open Real Polynomial Complex Cslib.LinearAlgebra
+open Real Polynomial Complex Cslib.ForMathlib.Polynomial Cslib.ForMathlib.Complex
+  Cslib.LinearAlgebra
 
 /-- The TIDA-060021 specification in rad/s with ripple `r` dB: passband `[0, 6534511]`, stopband
 `[28462833, ∞)` and `40 dB` of attenuation. -/

@@ -19,9 +19,9 @@ variable), a passband ripple `r` and a stopband attenuation `a` in decibels. A r
 transfer function `P / Q` **satisfies** it (`Cslib.LinearAlgebra.LowPassSpec.Satisfies`) if, for
 some reference level `c > 0`, `Q (i ω) ≠ 0` on both bands and its squared gain `G` lies in
 `[c / 10 ^ (r / 10), c]` on `[0, ω_p]` and is at most `c / 10 ^ (a / 10)` on `[ω_s, ∞)`
-(`Complex.MeetsGainSpec`). The reference level is existential, so a specification read relative to
-the passband maximum and one read relative to any other level are both covered. Ruling out the
-existential specification rules out both readings. The condition
+(`Cslib.ForMathlib.Complex.MeetsGainSpec`). The reference level is existential, so a specification
+read relative to the passband maximum and one read relative to any other level are both covered.
+Ruling out the existential specification rules out both readings. The condition
 `Q (i ω) ≠ 0` is on the given pair `P, Q`, not on the reduced fraction: `X / X`, whose
 singularity at DC is removable, satisfies no specification with `0 ≤ ω_p`, although its reduced
 form `1` has no pole there. Cancel common factors before applying it.
@@ -30,10 +30,11 @@ form `1` has no pole there. Cancel common factors before applying it.
 data. It checks two rational enclosures of the decibel levels, `10 ^ (r / 10) ≤ 1 + e2` and
 `a2 ≤ 10 ^ (a / 10)`, with the decibel checks `Cslib.LinearAlgebra.dbGe` and
 `Cslib.LinearAlgebra.dbLe` of `FrequencyCertificate.lean`, and the filter certificate
-`Complex.filterCertOk` for the band edges and `e2`, `a2`. Its soundness,
+`Cslib.ForMathlib.Complex.filterCertOk` for the band edges and `e2`, `a2`. Its soundness,
 `Cslib.LinearAlgebra.LowPassSpec.not_satisfies_of_minOrderCheck`, says that if it returns `true`,
 then no `P / Q` with `deg Q ≤ n` satisfies `spec`. No bound on `deg P` is needed: a transfer
-function meeting a gain specification is proper (`Complex.MeetsGainSpec.natDegree_le`). A
+function meeting a gain specification is proper
+(`Cslib.ForMathlib.Complex.MeetsGainSpec.natDegree_le`). A
 minimum-order claim for a concrete specification is then one `decide +kernel` call; a certificate
 that is not tight enough makes the checker return `false`, which proves nothing. An untrusted
 script chooses the certificate. Completeness (a certificate exists for every `n` below the sharp
@@ -61,7 +62,8 @@ here.
 public section
 
 open Polynomial
-open Complex (MeetsGainSpec LandenCert filterCertOk lt_max_natDegree_of_filterCertOk)
+open Complex (LandenCert)
+open Cslib.ForMathlib.Complex (MeetsGainSpec filterCertOk lt_max_natDegree_of_filterCertOk)
 
 namespace Cslib.LinearAlgebra
 
@@ -108,7 +110,7 @@ the ratios `1 + e2` and `a2`. -/
 
 /-- **Soundness of the minimum-order check.** If `minOrderCheck spec n cert` holds, then no
 real-rational `P / Q` with `deg Q ≤ n` satisfies `spec`. (Such a `P / Q` has `deg P ≤ deg Q` by
-`Complex.MeetsGainSpec.natDegree_le`.) -/
+`Cslib.ForMathlib.Complex.MeetsGainSpec.natDegree_le`.) -/
 theorem LowPassSpec.not_satisfies_of_minOrderCheck {spec : LowPassSpec} {n : ℕ}
     {cert : MinOrderCert} (hcheck : minOrderCheck spec n cert = true) {P Q : ℝ[X]}
     (hQ : Q.natDegree ≤ n) : ¬ spec.Satisfies P Q := by

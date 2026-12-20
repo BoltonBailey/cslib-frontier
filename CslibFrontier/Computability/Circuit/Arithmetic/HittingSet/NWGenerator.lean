@@ -28,7 +28,8 @@ product-depth at most `Δ + 1` and with at most `C.nodeCount * (2 ^ a * (a + 1) 
 `f` as a root in its last variable (`exists_root_formula_of_generator_vanishing`). The hybrids
 `H k` replace the first `k` inputs of `C` by the generator; `H 0 ≠ 0` and `H n = 0`, so
 `H i ≠ 0 = H (i + 1)` for some `i`. Assigning constants to the seed variables outside block `i`
-and to the inputs after `i` keeps `H i` nonzero (`MvPolynomial.exists_aeval_sumElim_ne_zero`);
+and to the inputs after `i` keeps `H i` nonzero
+(`Cslib.ForMathlib.MvPolynomial.exists_aeval_sumElim_ne_zero`);
 each generator polynomial `j < i` becomes a multilinear polynomial in the at most `a` variables
 block `j` shares with block `i`, so a sum of at most `2 ^ a` monomials (`SPFormula.ofSparse`).
 Substituting `f` for the input `i` gives `H (i + 1)` with the same constants, which is zero.
@@ -74,7 +75,7 @@ this module does not use.
 
 namespace Cslib.Circuits.Arithmetic
 
-open Finset MvPolynomial
+open Finset MvPolynomial Cslib.ForMathlib.MvPolynomial
 
 variable {K L : Type*} {m n : ℕ}
 

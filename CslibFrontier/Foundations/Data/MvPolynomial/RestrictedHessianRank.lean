@@ -29,27 +29,34 @@ subadditivity and negation invariants.
 
 ## Main definitions
 
-* `MvPolynomial.hessianBilin`: polar Hessian bilinear form of `Q` at `0`.
-* `MvPolynomial.hessianRestrict`: restriction of `hessianBilin Q` to `W : Submodule K (ι → K)`.
-* `MvPolynomial.hessianRankOn`: restricted Hessian rank `dim_K(range (hessianRestrict W Q))`.
-* `MvPolynomial.coordSubspace`: coordinate subspace supported on `S : Set ι`.
+* `Cslib.ForMathlib.MvPolynomial.hessianBilin`: polar Hessian bilinear form of `Q` at `0`.
+* `Cslib.ForMathlib.MvPolynomial.hessianRestrict`: restriction of `hessianBilin Q` to
+  `W : Submodule K (ι → K)`.
+* `Cslib.ForMathlib.MvPolynomial.hessianRankOn`: restricted Hessian rank
+  `dim_K(range (hessianRestrict W Q))`.
+* `Cslib.ForMathlib.MvPolynomial.coordSubspace`: coordinate subspace supported on `S : Set ι`.
 
 ## Main results
 
-* `MvPolynomial.bilinMap_subspace_rank_drop`: restricting any linear map `W →ₗ[K] Module.Dual K W`
-  to `W' ≤ W` drops its rank by at most `2 * (finrank K W - finrank K W')`.
-* `MvPolynomial.hessianRankOn_subspace_drop`: all-field subspace rank-drop bound for
-  `hessianRankOn`.
-* `MvPolynomial.hessianRankOn_inf_dualCoannihilator_drop` and
-  `MvPolynomial.hessianRankOn_dualCoannihilator_drop`: rank drop under intersecting with the common
-  kernel `E.dualCoannihilator` of a dual subspace `E`.
-* `MvPolynomial.hessianRankOn_zero`, `MvPolynomial.hessianRankOn_add_le`,
-  `MvPolynomial.hessianRankOn_sum_le`, `MvPolynomial.hessianRankOn_neg`: basic algebraic bounds.
+* `Cslib.ForMathlib.MvPolynomial.bilinMap_subspace_rank_drop`: restricting any linear map
+  `W →ₗ[K] Module.Dual K W` to `W' ≤ W` drops its rank by at most
+  `2 * (finrank K W - finrank K W')`.
+* `Cslib.ForMathlib.MvPolynomial.hessianRankOn_subspace_drop`: all-field subspace rank-drop bound
+  for `hessianRankOn`.
+* `Cslib.ForMathlib.MvPolynomial.hessianRankOn_inf_dualCoannihilator_drop` and
+  `Cslib.ForMathlib.MvPolynomial.hessianRankOn_dualCoannihilator_drop`: rank drop under
+  intersecting with the common kernel `E.dualCoannihilator` of a dual subspace `E`.
+* `Cslib.ForMathlib.MvPolynomial.hessianRankOn_zero`,
+  `Cslib.ForMathlib.MvPolynomial.hessianRankOn_add_le`,
+  `Cslib.ForMathlib.MvPolynomial.hessianRankOn_sum_le`,
+  `Cslib.ForMathlib.MvPolynomial.hessianRankOn_neg`: basic algebraic bounds.
 -/
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open scoped BigOperators
 
@@ -297,4 +304,4 @@ theorem hessianRankOn_mul_le_two {K : Type*} [Field K] {ι : Type*} [Fintype ι]
   rw [← hEq]
   exact (finrank_span_finset_le_card s).trans Finset.card_le_two
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

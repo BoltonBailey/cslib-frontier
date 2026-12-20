@@ -20,20 +20,22 @@ The two-slit ring with plates `[0, κ ^ 2]` and `[1, ∞]` has capacity
 
   `twoSlitCap (κ ^ 2) = agmModulus κ = 2 * agm 1 κ / agm 1 κ'`,   `κ' = sqrt (1 - κ ^ 2)`,
 
-for `0 ≤ κ < 1` (`Complex.twoSlitCap_sq_eq_agmModulus`; both sides are `0` at `κ = 0`). Through
-Gauss's formula `K(κ) = π / (2 agm 1 κ')` [DLMF, eq. 19.8.5][DLMF], which is not formalized here,
-the right side is `2 K(κ) / K'(κ)`. No elliptic integral is defined in the library.
+for `0 ≤ κ < 1` (`Cslib.ForMathlib.Complex.twoSlitCap_sq_eq_agmModulus`; both sides are `0` at
+`κ = 0`). Through Gauss's formula `K(κ) = π / (2 agm 1 κ')` [DLMF, eq. 19.8.5][DLMF], which is not
+formalized here, the right side is `2 K(κ) / K'(κ)`. No elliptic integral is defined in the
+library.
 
 Combined with the reduction of a filter to two-slit rings
-(`Complex.twoSlitCap_le_mul_of_meetsGainSpec`), this gives the sharp form of the minimum-order
-bound of #10482, milestone 6 (`Complex.agmModulus_div_le_of_meetsGainSpec`): a real-rational
-transfer function `P / Q` meeting the gain specification with band edges `wp`, `ws`, passband ratio
-`L` and stopband ratio `M` has
+(`Cslib.ForMathlib.Complex.twoSlitCap_le_mul_of_meetsGainSpec`), this gives the sharp form of the
+minimum-order bound of #10482, milestone 6
+(`Cslib.ForMathlib.Complex.agmModulus_div_le_of_meetsGainSpec`): a real-rational transfer function
+`P / Q` meeting the gain specification with band edges `wp`, `ws`, passband ratio `L` and stopband
+ratio `M` has
 
   `agmModulus k / agmModulus k₁ ≤ deg Q`,   `k = wp / ws`,   `k₁ = sqrt ((L - 1) / (M - 1))`.
 
-Such a `P / Q` is proper (`Complex.MeetsGainSpec.natDegree_le`) and has `wp < ws`, so `deg Q` is
-its order.
+Such a `P / Q` is proper (`Cslib.ForMathlib.Complex.MeetsGainSpec.natDegree_le`) and has `wp < ws`,
+so `deg Q` is its order.
 
 Under Gauss's formula this is the classical degree bound `d ≥ K(k) K'(k₁) / (K'(k) K(k₁))` for
 elliptic filters, here proved for every real-rational `H` and without a stability hypothesis.
@@ -44,21 +46,24 @@ That the bound is attained (Zolotarev, Cauer) is not proved here.
 Write `C κ = twoSlitCap (κ ^ 2)`, `up t = 2 sqrt t / (1 + t)` and `down κ = (1 - κ') / (1 + κ')`,
 so that `up (down κ) = κ`. The Landen step holds in one direction, `C (up t) ≤ 2 C t`
 (`Complex.twoSlitCap_le_two_mul`), and the AGM modulus satisfies the exact equation
-`agmModulus (up t) = 2 agmModulus t` (`NNReal.agmModulus_landen_up`). So the ratio
+`agmModulus (up t) = 2 agmModulus t` (`Cslib.ForMathlib.NNReal.agmModulus_landen_up`). So the ratio
 `C / agmModulus` does not increase along `up`:
 
 * **lower bound:** `C κ ≥ C (upⁿ κ) / 2ⁿ`, and the semicircle bound at `upⁿ κ → 1` divided by
-  `agmModulus (upⁿ κ) = 2ⁿ agmModulus κ` tends to `1` (`NNReal.tendsto_semicircle_div_agmModulus`);
+  `agmModulus (upⁿ κ) = 2ⁿ agmModulus κ` tends to `1`
+  (`Cslib.ForMathlib.NNReal.tendsto_semicircle_div_agmModulus`);
 * **upper bound:** `C κ ≤ 2ᵐ C (downᵐ κ) = 2ᵐ C (up t)` with `t = downᵐ⁺¹ κ → 0`, and the annulus
   bound for `C (up t)` divided by `agmModulus (up t) = agmModulus κ / 2ᵐ` tends to `1`
-  (`NNReal.tendsto_annulus_div_agmModulus`).
+  (`Cslib.ForMathlib.NNReal.tendsto_annulus_div_agmModulus`).
 
 The iterates converge geometrically: `1 - up t ≤ (1 - t) ^ 2` and `down κ ≤ κ ^ 2`.
 
 ## Main results
 
-* `Complex.twoSlitCap_sq_eq_agmModulus`: `twoSlitCap (κ ^ 2) = agmModulus κ` for `κ < 1`.
-* `Complex.agmModulus_div_le_of_meetsGainSpec`: the minimum-order bound in `agmModulus` form.
+* `Cslib.ForMathlib.Complex.twoSlitCap_sq_eq_agmModulus`: `twoSlitCap (κ ^ 2) = agmModulus κ` for
+  `κ < 1`.
+* `Cslib.ForMathlib.Complex.agmModulus_div_le_of_meetsGainSpec`: the minimum-order bound in
+  `agmModulus` form.
 
 ## References
 
@@ -67,11 +72,12 @@ The iterates converge geometrically: `1 - up t ≤ (1 - t) ^ 2` and `down κ ≤
 
 public section
 
-open Set Filter Topology Real Polynomial
+open Set Filter Topology Real Polynomial Complex
 open scoped ENNReal NNReal
-open NNReal (agmModulus agmModulus_pos agmModulus_landen_up agmModulus_landen_down)
+open Cslib.ForMathlib.NNReal (agmModulus agmModulus_pos agmModulus_landen_up agmModulus_landen_down
+  tendsto_annulus_div_agmModulus tendsto_semicircle_div_agmModulus)
 
-namespace Complex
+namespace Cslib.ForMathlib.Complex
 
 /-- The ascending Landen modulus `2 sqrt t / (1 + t)`. -/
 private noncomputable def landenUp (t : ℝ≥0) : ℝ≥0 := 2 * NNReal.sqrt t / (1 + t)
@@ -218,7 +224,7 @@ private theorem toReal_twoSlitCap_le_agmModulus {κ : ℝ≥0} (h0 : 0 < κ) (h1
         (by exact_mod_cast h1)).comp (tendsto_pow_atTop_atTop_of_one_lt one_lt_two)).comp
         (tendsto_add_atTop_nat 1)) (fun m => NNReal.coe_nonneg _)
       fun m => (landenDown_iterate h0 h1 (m + 1)).2.2.1)
-  have hlim := (NNReal.tendsto_annulus_div_agmModulus.comp ht).mul_const (agmModulus κ : ℝ)
+  have hlim := (tendsto_annulus_div_agmModulus.comp ht).mul_const (agmModulus κ : ℝ)
   rw [one_mul] at hlim
   refine ge_of_tendsto' (hlim.congr (f₂ := fun m : ℕ =>
     2 ^ m * (2 * π / Real.log (1 / (landenDown^[m + 1] κ : ℝ)))) fun m => ?_)
@@ -256,7 +262,7 @@ private theorem agmModulus_le_toReal_twoSlitCap {κ : ℝ≥0} (h0 : 0 < κ) (h1
       · exact_mod_cast (landenUp_iterate h0 h1 n).2.1.le
     refine NNReal.tendsto_coe.mp ?_
     simpa using hr.pow 2
-  have hlim := (NNReal.tendsto_semicircle_div_agmModulus.comp hy).mul_const (agmModulus κ : ℝ)
+  have hlim := (tendsto_semicircle_div_agmModulus.comp hy).mul_const (agmModulus κ : ℝ)
   rw [one_mul] at hlim
   refine le_of_tendsto' (hlim.congr (f₂ := fun n : ℕ => 2 / π * Real.log
     ((1 + ((landenUp^[n] κ ^ 2 : ℝ≥0) : ℝ)) / (1 - ((landenUp^[n] κ ^ 2 : ℝ≥0) : ℝ))) / 2 ^ n)
@@ -298,7 +304,7 @@ formula [DLMF, eq. 19.8.5][DLMF] (not formalized here). At `κ = 0` both sides a
 theorem twoSlitCap_sq_eq_agmModulus {κ : ℝ≥0} (h1 : κ < 1) :
     twoSlitCap ((κ : ℝ) ^ 2) = (agmModulus κ : ℝ≥0∞) := by
   rcases eq_zero_or_pos κ with rfl | h0
-  · simp [twoSlitCap_zero, NNReal.agmModulus, NNReal.agm_zero_right]
+  · simp [twoSlitCap_zero, agmModulus, NNReal.agm_zero_right]
   have hfin : twoSlitCap ((κ : ℝ) ^ 2) ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.ofReal_ne_top (twoSlitCap_le_ofReal_annulus h0 h1 0)
   rw [← ENNReal.ofReal_toReal hfin, ← ENNReal.ofReal_coe_nnreal]
@@ -352,4 +358,4 @@ theorem agmModulus_div_le_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ}
   rw [div_le_iff₀ (by exact_mod_cast agmModulus_pos h0' h1')]
   exact_mod_cast hle
 
-end Complex
+end Cslib.ForMathlib.Complex

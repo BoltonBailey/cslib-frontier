@@ -25,7 +25,7 @@ perturbation bounds on both `Fin` and subtype principal submatrices.
 
 set_option linter.privateModule false
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 
 namespace CslibFrontierTests.Foundations.Data.Matrix.Permanent
 

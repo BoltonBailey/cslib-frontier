@@ -10,7 +10,7 @@ module
 import CslibFrontier.Foundations.Data.Rat.LimitDenominator
 
 /-!
-# Tests for `Rat.limitDenominator`
+# Tests for `Cslib.ForMathlib.Rat.limitDenominator`
 
 Kernel evaluations (`decide +kernel`) of the best approximation with bounded denominator on the
 boundary cases of the model: inputs already within the bound, integers, `M = 1`, exact ties on
@@ -18,6 +18,8 @@ both signs, negative inputs, a semiconvergent answer, and the tie cases of a fra
 with denominator bound `4095`. At positive bounds the expected values agree with CPython's
 `Fraction.limit_denominator`. The zero-bound test checks Lean's identity fallback.
 -/
+
+open Cslib.ForMathlib.Rat
 
 namespace Rat.LimitDenominatorTests
 

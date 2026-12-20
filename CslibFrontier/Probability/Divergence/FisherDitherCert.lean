@@ -31,7 +31,8 @@ kernel evaluates (`Cslib.Probability.DitherFisherCert.check`), and so a rational
 so `φₜ` lies between its values at distances `far = max |i - kₜ|, |i + 1 - kₜ|` and
 `near = min …` grid steps, that is, between `c exp (-y far²)` and `c exp (-y near²)` with
 `c = 1 / √(2π v)` and `y = h² / (2 v)`. Fixed-point tables of `exp (-y j²)`
-(`Real.expNegSqLowerOk`, `Real.expNegSqUpperOk`) give natural numbers `Lₜ` and `Uₜ` below and above
+(`Cslib.ForMathlib.Real.expNegSqLowerOk`, `Cslib.ForMathlib.Real.expNegSqUpperOk`) give natural
+numbers `Lₜ` and `Uₜ` below and above
 `2 ^ p` times these, and `Cslib.Probability.le_ditherResidual` turns them into
 `R ≥ c h² (A Q - B²) / (W 2 ^ p F)` on the cell, with `A = ∑ aₜ Lₜ`, `B = ∑ aₜ Lₜ kₜ`,
 `Q = ∑ aₜ Lₜ kₜ²`, `F = ∑ aₜ Uₜ` and `W = ∑ a`. Each cell costs one pass over the levels. The
@@ -66,10 +67,10 @@ The method is ours. The cell bounds and the use of Brown's identity are explaine
 
 public section
 
-namespace Cslib.Probability
-
-open MeasureTheory ProbabilityTheory Real Set
+open MeasureTheory ProbabilityTheory Real Cslib.ForMathlib.Real Set
 open scoped NNReal
+
+namespace Cslib.Probability
 
 /-- **Certificate data** for the Fisher information of a dither on a Gaussian floor. -/
 structure DitherFisherCert where
@@ -151,8 +152,8 @@ through `π < 3.1416`, and `1 / v - c_lo h³ S / (W 2 ^ (p + q) v²) ≤ J_cert`
 @[expose] def check : Bool :=
   decide (0 < C.v) && decide (0 < C.h) && decide (0 < C.weightSum) &&
     decide (C.highTable ≠ []) &&
-    Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable &&
-    Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable &&
+    Cslib.ForMathlib.Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable &&
+    Cslib.ForMathlib.Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable &&
     decide (0 ≤ C.peak) && decide (C.peak ^ 2 * 2 * (31416 / 10000) * C.v ≤ 1) &&
     decide (1 / C.v - C.peak * C.h ^ 3 * C.total C.start C.cells /
       (C.weightSum * 2 ^ (C.scale + C.precision) * C.v ^ 2) ≤ C.bound)
@@ -242,8 +243,8 @@ variable {C}
 /-- The facts the check establishes. -/
 private theorem check_spec (hC : C.check = true) :
     0 < C.v ∧ 0 < C.h ∧ 0 < C.weightSum ∧ C.highTable ≠ [] ∧
-      Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable = true ∧
-      Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable = true ∧
+      Cslib.ForMathlib.Real.expNegSqLowerOk C.scale C.terms C.rLow C.y C.lowTable = true ∧
+      Cslib.ForMathlib.Real.expNegSqUpperOk C.scale C.terms C.rHigh C.y C.highTable = true ∧
       0 ≤ C.peak ∧ C.peak ^ 2 * 2 * (31416 / 10000) * C.v ≤ 1 ∧
       1 / C.v - C.peak * C.h ^ 3 * C.total C.start C.cells /
         (C.weightSum * 2 ^ (C.scale + C.precision) * C.v ^ 2) ≤ C.bound := by

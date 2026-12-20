@@ -20,9 +20,9 @@ and the last entries enclose `2 ^ 64 exp (-1 / 2)`.
 
 set_option linter.privateModule false
 
-namespace Cslib.ExpNegSqTableTests
+open Real Cslib.ForMathlib.Real
 
-open Real
+namespace Cslib.ExpNegSqTableTests
 
 /-- `2 ^ 64 exp (-j² / 2048)`, rounded down, for `j = 0, …, 32`. -/
 private def lowerTable : List ℕ :=

@@ -20,7 +20,9 @@ equals the sum of their total degrees.
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 /-- Over an integral domain, a nonzero list product of multivariate polynomials has `totalDegree`
 equal to the sum of the factors' `totalDegree`s. -/
@@ -35,4 +37,4 @@ theorem totalDegree_listProd_of_ne_zero {σ R : Type*} [CommRing R] [IsDomain R]
     simp only [List.prod_cons, List.map_cons, List.sum_cons]
     rw [totalDegree_mul_of_isDomain hp hps, totalDegree_listProd_of_ne_zero ps hps]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

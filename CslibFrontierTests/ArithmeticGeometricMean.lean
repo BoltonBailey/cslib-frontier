@@ -24,7 +24,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.ArithmeticGeometricMean
 
-open NNReal
+open NNReal Cslib.ForMathlib.NNReal
 
 private lemma sqrt_one_sub_three_fifths_sq : sqrt (1 - (3 / 5) ^ 2) = 4 / 5 := by
   rw [← sqrt_sq (4 / 5 : ℝ≥0)]
