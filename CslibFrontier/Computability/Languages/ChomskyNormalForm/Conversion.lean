@@ -16,12 +16,13 @@ Every Mathlib `ContextFreeGrammar` has a language-equivalent `Cslib.ChomskyNorma
 ([Autebert, Berstel, and Boasson, Theorem 3.1][AutebertBerstelBoasson1997];
 [Sipser, Theorem 2.9][Sipser2013]). The conversion is effective:
 
-1. `ContextFreeGrammar.toProper` removes `ε`-rules and unit rules, keeping the nonempty words.
+1. `Cslib.ForMathlib.ContextFreeGrammar.toProper` removes `ε`-rules and unit rules, keeping the
+   nonempty words.
 2. `Cslib.properRulesToCNF` isolates terminals and binarizes long right-hand sides, given a list
    enumerating the rules of the proper grammar.
 3. `Cslib.ChomskyNormalFormGrammar.freshStart` adds a start symbol occurring on no right-hand side,
    with the rule `S → ε` exactly when the start symbol of the input grammar is nullable
-   (`ContextFreeGrammar.nullableNTs`).
+   (`Cslib.ForMathlib.ContextFreeGrammar.nullableNTs`).
 
 The target form is stricter than the source's, which allows `ε` as the right member of any
 terminal rule; here only the start symbol may have the rule `S → ε`, and then it occurs on no
@@ -176,22 +177,24 @@ open Cslib
 
 namespace ContextFreeGrammar
 
+open Cslib.ForMathlib.ContextFreeGrammar
+
 variable {T : Type*} [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT]
 
 /-- The Chomsky normal form of `g` built from a list `rules` enumerating the rules of
-`g.toProper`: `properRulesToCNF` applied to `rules`, with a fresh start symbol that has the rule
+`toProper g`: `properRulesToCNF` applied to `rules`, with a fresh start symbol that has the rule
 `S → ε` exactly when the start symbol of `g` is nullable. -/
 abbrev toChomskyNormalForm (rules : List (ContextFreeRule T g.NT)) : ChomskyNormalFormGrammar T :=
-  (properRulesToCNF g.initial rules).freshStart (decide (g.initial ∈ g.nullableNTs))
+  (properRulesToCNF g.initial rules).freshStart (decide (g.initial ∈ nullableNTs g))
 
 /-- **Chomsky normal form** ([AutebertBerstelBoasson1997, Theorem 3.1]; [Sipser2013, Theorem 2.9]):
-when `rules` enumerates the rules of `g.toProper`, `g.toChomskyNormalForm rules` generates
+when `rules` enumerates the rules of `toProper g`, `g.toChomskyNormalForm rules` generates
 `g.language`. -/
 theorem language_toChomskyNormalForm {rules : List (ContextFreeRule T g.NT)}
-    (hrules : ∀ r, r ∈ rules ↔ r ∈ g.toProper.rules) :
+    (hrules : ∀ r, r ∈ rules ↔ r ∈ (toProper g).rules) :
     (g.toChomskyNormalForm rules).toCFG.language = g.language := by
   have hproper : (properRulesToCNF g.initial rules).toCFG.language = g.language \ {[]} :=
-    (language_properRulesToCNF g.isProper_toProper hrules).trans g.language_toProper
+    (language_properRulesToCNF (isProper_toProper g) hrules).trans (language_toProper g)
   ext w
   rw [ChomskyNormalFormGrammar.mem_language_freshStart_iff, hproper, decide_eq_true_iff,
     ← nil_mem_language_iff]
@@ -201,22 +204,22 @@ theorem language_toChomskyNormalForm {rules : List (ContextFreeRule T g.NT)}
   · simp only [hw, false_and, ne_eq, not_false_eq_true, true_and, false_or]
     exact ⟨And.left, fun h => ⟨h, hw⟩⟩
 
-/-- The lists enumerating the rules of `g.toProper`, as a `Trunc`. A `Finset` has no computable
+/-- The lists enumerating the rules of `toProper g`, as a `Trunc`. A `Finset` has no computable
 enumeration, but a result that does not depend on the enumeration, such as a membership test
 through `g.toChomskyNormalForm`, can be computed by lifting over this one. -/
 @[expose] def toProperRuleLists :
-    Trunc {rules : List (ContextFreeRule T g.NT) // ∀ r, r ∈ rules ↔ r ∈ g.toProper.rules} :=
+    Trunc {rules : List (ContextFreeRule T g.NT) // ∀ r, r ∈ rules ↔ r ∈ (toProper g).rules} :=
   Quotient.recOnSubsingleton (motive := fun m : Multiset (ContextFreeRule T g.NT) =>
-      (∀ r, r ∈ m ↔ r ∈ g.toProper.rules) →
-        Trunc {rules : List (ContextFreeRule T g.NT) // ∀ r, r ∈ rules ↔ r ∈ g.toProper.rules})
-    g.toProper.rules.val (fun l h => Trunc.mk ⟨l, h⟩) fun _ => Iff.rfl
+      (∀ r, r ∈ m ↔ r ∈ (toProper g).rules) →
+        Trunc {rules : List (ContextFreeRule T g.NT) // ∀ r, r ∈ rules ↔ r ∈ (toProper g).rules})
+    (toProper g).rules.val (fun l h => Trunc.mk ⟨l, h⟩) fun _ => Iff.rfl
 
 /-- Every context-free grammar has a language-equivalent grammar in Chomsky normal form
 ([AutebertBerstelBoasson1997, Theorem 3.1]; [Sipser2013, Theorem 2.9]). -/
 theorem exists_chomskyNormalFormGrammar {T : Type*} (g : ContextFreeGrammar T) :
     ∃ G : ChomskyNormalFormGrammar T, G.toCFG.language = g.language := by
   classical
-  exact ⟨g.toChomskyNormalForm g.toProper.rules.toList,
+  exact ⟨g.toChomskyNormalForm (toProper g).rules.toList,
     g.language_toChomskyNormalForm fun _ => Finset.mem_toList⟩
 
 end ContextFreeGrammar

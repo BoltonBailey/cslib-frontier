@@ -37,11 +37,13 @@ construction ([Rosenkrantz][Rosenkrantz1967]; sketched in
    original nonterminal `A`, and `after B A` representing the nonempty suffix following a leftmost
    occurrence of `B` in a derivation from `A`). Its language is `G.toCFG.language \ {[]}`, hence
    equals `G.toCFG.language` whenever `G.nilRule = false`.
-2. Combining `ContextFreeGrammar.exists_cnf_of_isProper` with `toQuadraticGreibach` yields
-   **Theorem 3.2** (`Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_of_isProper`):
+2. Combining `Cslib.ForMathlib.ContextFreeGrammar.exists_cnf_of_isProper` with `toQuadraticGreibach`
+   yields **Theorem 3.2**
+   (`Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_of_isProper`):
    every proper context-free grammar admits an equivalent grammar in quadratic Greibach normal form.
 3. For arbitrary context-free grammars (possibly containing `ε`-rules or unit rules), composing
-   `ContextFreeGrammar.exists_proper_sdiff_nil` with Theorem 3.2 gives an equivalent quadratic
+   `Cslib.ForMathlib.ContextFreeGrammar.exists_proper_sdiff_nil` with Theorem 3.2 gives an
+   equivalent quadratic
    Greibach grammar for `g.language \ {[]}` (and for `g.language` when `[] ∉ g.language`).
    The empty word is handled separately by `QuadraticGreibachGrammar.withNil`, which introduces a
    fresh start symbol `none` with `none → ε` (absent from every right-hand side) and lifts all
@@ -179,7 +181,7 @@ theorem isQuadraticGreibach_iff {g : ContextFreeGrammar T} :
 
 /-- Every grammar in quadratic Greibach normal form is proper. -/
 theorem IsQuadraticGreibach.isProper {g : ContextFreeGrammar T} (h : IsQuadraticGreibach g) :
-    g.IsProper := fun r hr => by
+    IsProper g := fun r hr => by
   obtain ⟨r', rfl⟩ := h r hr
   cases r' <;> simp [Cslib.QuadraticGreibachRule.toContextFreeRule,
     Cslib.QuadraticGreibachRule.output]
@@ -189,6 +191,8 @@ end Cslib.ForMathlib.ContextFreeGrammar
 namespace Cslib
 
 namespace QuadraticGreibachGrammar
+
+open Cslib.ForMathlib.Symbol
 
 variable {T : Type*} (G : QuadraticGreibachGrammar T)
 
@@ -214,7 +218,7 @@ theorem isQuadraticGreibach_toCFG :
   exact ⟨r', rfl⟩
 
 /-- Every quadratic Greibach grammar is proper. -/
-theorem isProper_toCFG : G.toCFG.IsProper :=
+theorem isProper_toCFG : Cslib.ForMathlib.ContextFreeGrammar.IsProper G.toCFG :=
   G.isQuadraticGreibach_toCFG.isProper
 
 /-- A quadratic Greibach grammar never generates the empty word. -/
@@ -568,7 +572,7 @@ private theorem withoutNil_spine_top {G : ChomskyNormalFormGrammar T} {A B : G.N
     (∃ E F u v, .node A E F ∈ G.rules ∧ u ≠ [] ∧ v ≠ [] ∧ w = u ++ v ∧
       G.withoutNil.toCFG.Derives [.nonterminal E] (.nonterminal B :: u.map .terminal) ∧
       G.withoutNil.toCFG.Derives [.nonterminal F] (v.map .terminal)) := by
-  have hprop : G.withoutNil.toCFG.IsProper := G.withoutNil.isProper_toCFG_iff.mpr rfl
+  have hprop := G.withoutNil.isProper_toCFG_iff.mpr rfl
   rcases ContextFreeGrammar.derives_nonterminal_iff.mp h with heq | ⟨r, hr, hA, hd⟩
   · simp [hw] at heq
   · rcases G.withoutNil.mem_toCFG_rules.mp hr with ⟨r', hr', rfl⟩ | ⟨hn, _⟩
@@ -757,6 +761,8 @@ end ChomskyNormalFormGrammar
 
 namespace QuadraticGreibachGrammar
 
+open Cslib.ForMathlib.Symbol
+
 variable {T : Type*}
 
 private def liftRule {N : Type} (r : QuadraticGreibachRule T N) :
@@ -828,16 +834,16 @@ theorem withNil_rules_mem (G : QuadraticGreibachGrammar T)
   · exact Or.inr ⟨liftInitialRule r', rfl⟩
 
 private theorem liftRule_output {N : Type} (r : QuadraticGreibachRule T N) :
-    (liftRule r).output = r.output.map (Symbol.mapNT some) := by
+    (liftRule r).output = r.output.map (mapNT some) := by
   cases r <;> rfl
 
 private theorem liftInitialRule_output {N : Type} (r : QuadraticGreibachRule T N) :
-    (liftInitialRule r).output = r.output.map (Symbol.mapNT some) := by
+    (liftInitialRule r).output = r.output.map (mapNT some) := by
   cases r <;> rfl
 
 private theorem withNil_derives_of_some {G : QuadraticGreibachGrammar T}
     {u v : List (Symbol T G.NT)} (h : G.toCFG.Derives u v) :
-    G.withNil.Derives (u.map (Symbol.mapNT some)) (v.map (Symbol.mapNT some)) := by
+    G.withNil.Derives (u.map (mapNT some)) (v.map (mapNT some)) := by
   induction h with
   | refl => exact .refl _
   | tail _ hp ih =>
@@ -846,14 +852,14 @@ private theorem withNil_derives_of_some {G : QuadraticGreibachGrammar T}
     obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
     refine ih.trans_produces
       ⟨(liftRule r').toContextFreeRule, mem_withNil_rules.mpr (Or.inr (Or.inl ⟨r', hr', rfl⟩)), ?_⟩
-    simpa [List.map_append, Symbol.mapNT_nonterminal, liftRule_input, liftRule_output] using
+    simpa [List.map_append, mapNT_nonterminal, liftRule_input, liftRule_output] using
       ContextFreeRule.rewrites_of_exists_parts (liftRule r').toContextFreeRule
-        (p.map (Symbol.mapNT some)) (q.map (Symbol.mapNT some))
+        (p.map (mapNT some)) (q.map (mapNT some))
 
 private theorem derives_of_withNil_some {G : QuadraticGreibachGrammar T}
     {u : List (Symbol T G.NT)} {v : List (Symbol T (Option G.NT))}
-    (h : G.withNil.Derives (u.map (Symbol.mapNT some)) v) :
-    ∃ v', v = v'.map (Symbol.mapNT some) ∧ G.toCFG.Derives u v' := by
+    (h : G.withNil.Derives (u.map (mapNT some)) v) :
+    ∃ v', v = v'.map (mapNT some) ∧ G.toCFG.Derives u v' := by
   induction h with
   | refl => exact ⟨u, rfl, .refl _⟩
   | tail _ hp ih =>
@@ -861,9 +867,9 @@ private theorem derives_of_withNil_some {G : QuadraticGreibachGrammar T}
     obtain ⟨r, hr, hrw⟩ := hp
     obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
     have hrin : r.input ≠ none := fun hnone => by
-      have hmem : Symbol.nonterminal none ∈ v'.map (Symbol.mapNT some) := by rw [hpq, hnone]; simp
+      have hmem : Symbol.nonterminal none ∈ v'.map (mapNT some) := by rw [hpq, hnone]; simp
       obtain ⟨s, -, hs⟩ := List.mem_map.mp hmem
-      cases s <;> simp [Symbol.mapNT] at hs
+      cases s <;> simp [mapNT] at hs
     rcases mem_withNil_rules.mp hr with rfl | ⟨r', hr', rfl⟩ | ⟨r', _, _, rfl⟩
     · exact absurd rfl hrin
     · rw [QuadraticGreibachRule.input_toContextFreeRule, liftRule_input] at hpq
@@ -871,9 +877,9 @@ private theorem derives_of_withNil_some {G : QuadraticGreibachGrammar T}
       obtain ⟨p', mid, rfl, hp', hmid⟩ := List.map_eq_append_iff.mp hpm
       obtain ⟨s, rfl, hs⟩ := List.map_eq_singleton_iff.mp hmid
       cases s with
-      | terminal _ => simp [Symbol.mapNT] at hs
+      | terminal _ => simp [mapNT] at hs
       | nonterminal A =>
-        obtain rfl : A = r'.input := by simpa [Symbol.mapNT] using hs
+        obtain rfl : A = r'.input := by simpa [mapNT] using hs
         refine ⟨p' ++ r'.output ++ q', by simp [hp', hq, liftRule_output], ?_⟩
         exact hv'.trans_produces ⟨r'.toContextFreeRule, G.mem_toCFG_rules.mpr ⟨r', hr', rfl⟩,
           ContextFreeRule.rewrites_of_exists_parts r'.toContextFreeRule p' q'⟩
@@ -896,8 +902,8 @@ theorem language_withNil (G : QuadraticGreibachGrammar T) :
       · rw [QuadraticGreibachRule.output_toContextFreeRule, liftInitialRule_output] at hd
         obtain ⟨v', hv', hder⟩ := derives_of_withNil_some hd
         obtain rfl : v' = w.map Symbol.terminal :=
-          List.map_injective_iff.mpr (Symbol.mapNT_injective (Option.some_injective G.NT))
-            (hv'.symm.trans (Symbol.map_mapNT_terminal some w).symm)
+          List.map_injective_iff.mpr (mapNT_injective (Option.some_injective G.NT))
+            (hv'.symm.trans (map_mapNT_terminal some w).symm)
         exact Or.inr <| ContextFreeGrammar.Produces.trans_derives
           (ContextFreeGrammar.produces_nonterminal_iff.mpr
             ⟨r'.toContextFreeRule, G.mem_toCFG_rules.mpr ⟨r', hr', rfl⟩, hinit, rfl⟩) hder
@@ -909,7 +915,7 @@ theorem language_withNil (G : QuadraticGreibachGrammar T) :
       · obtain ⟨r', hr', rfl⟩ := G.mem_toCFG_rules.mp hr
         have hrule := mem_withNil_rules.mpr (Or.inr (Or.inr ⟨r', hr', hrin, rfl⟩))
         have hder' := withNil_derives_of_some hd
-        rw [Symbol.map_mapNT_terminal] at hder'
+        rw [map_mapNT_terminal] at hder'
         exact ContextFreeGrammar.Produces.trans_derives
           (ContextFreeGrammar.produces_nonterminal_iff.mpr
             ⟨_, hrule, liftInitialRule_input r', by simp [liftInitialRule_output]⟩) hder'
@@ -925,17 +931,17 @@ variable {T : Type*}
 /-- **Theorem 3.2** of [Autebert, Berstel and Boasson, Section 3.2][AutebertBerstelBoasson1997]:
 every proper context-free grammar admits an equivalent grammar in quadratic Greibach normal form
 (every rule has the form `A → a`, `A → a B`, or `A → a B C`). -/
-theorem exists_quadraticGreibach_of_isProper (g : ContextFreeGrammar T) (hg : g.IsProper) :
+theorem exists_quadraticGreibach_of_isProper (g : ContextFreeGrammar T) (hg : IsProper g) :
     ∃ Q : Cslib.QuadraticGreibachGrammar T, Q.toCFG.language = g.language := by
   classical
-  obtain ⟨G, hnil, hlang⟩ := g.exists_cnf_of_isProper hg
+  obtain ⟨G, hnil, hlang⟩ := exists_cnf_of_isProper g hg
   exact ⟨G.toQuadraticGreibach, (G.language_toQuadraticGreibach_of_nilRule_false hnil).trans hlang⟩
 
 /-- Every context-free grammar admits a quadratic Greibach grammar generating its nonempty words
 (via `ε`-rule and unit-rule elimination followed by Theorem 3.2). -/
 theorem exists_quadraticGreibach_sdiff_nil (g : ContextFreeGrammar T) :
     ∃ Q : Cslib.QuadraticGreibachGrammar T, Q.toCFG.language = g.language \ {[]} := by
-  obtain ⟨g', hprop, hlang⟩ := g.exists_proper_sdiff_nil
+  obtain ⟨g', hprop, hlang⟩ := exists_proper_sdiff_nil g
   obtain ⟨Q, hQ⟩ := exists_quadraticGreibach_of_isProper g' hprop
   exact ⟨Q, hQ.trans hlang⟩
 
@@ -980,7 +986,7 @@ private example :
         rules := [.node false false true, .leaf false false, .leaf true true]
         nilRule := false
         initial_notMem_output := fun h => by cases h }
-    G.toCFG.IsProper ∧
+    Cslib.ForMathlib.ContextFreeGrammar.IsProper G.toCFG ∧
     Cslib.ForMathlib.ContextFreeGrammar.IsQuadraticGreibach G.toQuadraticGreibach.toCFG ∧
     [] ∉ G.toQuadraticGreibach.toCFG.language ∧
     [false, true] ∈ G.toQuadraticGreibach.toCFG.language ∧
@@ -1005,15 +1011,16 @@ private example :
         rules := {⟨false, [.nonterminal true]⟩,
                   ⟨true, [.terminal (), .nonterminal true]⟩,
                   ⟨true, []⟩} }
-    ¬ g.IsProper ∧
+    ¬ Cslib.ForMathlib.ContextFreeGrammar.IsProper g ∧
     [] ∈ g.language ∧
-    g.toProper.IsProper ∧
-    [] ∉ g.toProper.language ∧
-    [()] ∈ g.toProper.language ∧
+    Cslib.ForMathlib.ContextFreeGrammar.IsProper
+      (Cslib.ForMathlib.ContextFreeGrammar.toProper g) ∧
+    [] ∉ (Cslib.ForMathlib.ContextFreeGrammar.toProper g).language ∧
+    [()] ∈ (Cslib.ForMathlib.ContextFreeGrammar.toProper g).language ∧
     ∃ Q : Cslib.QuadraticGreibachGrammar Unit,
       Q.toCFG.language = g.language \ {[]} ∧ Q.withNil.language = g.language := by
   intro g
-  have hnotprop : ¬ g.IsProper := fun h =>
+  have hnotprop : ¬ Cslib.ForMathlib.ContextFreeGrammar.IsProper g := fun h =>
     (h ⟨true, []⟩ (by simp [g])).1 rfl
   have hnil : [] ∈ g.language := by
     rw [ContextFreeGrammar.mem_language_iff, List.map_nil]
@@ -1043,9 +1050,10 @@ private example :
     · subst hw
       simp [hnil]
     · simp [hw]
-  refine ⟨hnotprop, hnil, g.isProper_toProper, g.isProper_toProper.nil_notMem_language, ?_,
+  refine ⟨hnotprop, hnil, Cslib.ForMathlib.ContextFreeGrammar.isProper_toProper g,
+    (Cslib.ForMathlib.ContextFreeGrammar.isProper_toProper g).nil_notMem_language, ?_,
     ⟨Q, hQ, hwithNil⟩⟩
-  rw [g.language_toProper]
+  rw [Cslib.ForMathlib.ContextFreeGrammar.language_toProper]
   exact ⟨hone, fun h => List.cons_ne_nil () [] h⟩
 
 end Witnesses

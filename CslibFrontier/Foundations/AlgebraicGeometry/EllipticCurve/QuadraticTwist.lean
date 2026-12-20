@@ -20,9 +20,9 @@ commutative ring `R` and a scalar `c : R`, the quadratic twist `quadraticTwist W
 Weierstrass curve `Y² = X³ + c a₂ X² + c² a₄ X + c³ a₆`, with discriminant `c⁶ W.Δ`. Over a field
 `F` with `c ≠ 0`, the coordinate scaling `(x, y) ↦ (c x, c² y)` identifies the solutions of the
 twisted equation `c y² = x³ + a₂ x² + a₄ x + a₆` with the affine solutions of
-`quadraticTwist W c` (`WeierstrassCurve.quadraticTwistEquationEquiv`), and when `W` is elliptic it
-identifies `(quadraticTwist W c).toAffine.Point` with the point at infinity together with those
-solutions (`Cslib.ForMathlib.WeierstrassCurve.quadraticTwistPointEquiv`).
+`quadraticTwist W c` (`Cslib.ForMathlib.WeierstrassCurve.quadraticTwistEquationEquiv`), and when
+`W` is elliptic it identifies `(quadraticTwist W c).toAffine.Point` with the point at infinity
+together with those solutions (`Cslib.ForMathlib.WeierstrassCurve.quadraticTwistPointEquiv`).
 
 Over a finite field `F`, twisting the cubic `X³ + α X² + β X + γ` by `c ≠ 0` multiplies its
 character sum `cubicCharSum` by `quadraticChar F c`. When `c` is a quadratic non-residue
@@ -31,46 +31,47 @@ character sum `cubicCharSum` by `quadraticChar F c`. When `c` is a quadratic non
 [Boneh and Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 15.3.2
 (p. 623).
 
-Note that `WeierstrassCurve.Manin.twistPoly` in `ManinTwist.lean` is the instance
+Note that `Cslib.ForMathlib.WeierstrassCurve.Manin.twistPoly` in `ManinTwist.lean` is the instance
 `quadraticTwist (ofCubic (C α) (C β) (C γ)) (cubicPoly α β γ)` over `Polynomial k` (with
-`WeierstrassCurve.Manin.twist` its base change to `RatFunc k`), used internally in Manin's proof
-of Hasse's bound.
+`Cslib.ForMathlib.WeierstrassCurve.Manin.twist` its base change to `RatFunc k`), used internally in
+Manin's proof of Hasse's bound.
 
 ## Main definitions
 
 * `Cslib.ForMathlib.WeierstrassCurve.quadraticTwist W c`: the Weierstrass curve
   `Y² = X³ + c a₂ X² + c² a₄ X + c³ a₆`.
-* `WeierstrassCurve.quadraticTwistEquationEquiv`: the coordinate-scaling equivalence
-  `(x, y) ↦ (c x, c² y)` from solutions of `c y² = x³ + a₂ x² + a₄ x + a₆` to affine solutions of
-  `quadraticTwist W c`.
+* `Cslib.ForMathlib.WeierstrassCurve.quadraticTwistEquationEquiv`: the coordinate-scaling
+  equivalence `(x, y) ↦ (c x, c² y)` from solutions of `c y² = x³ + a₂ x² + a₄ x + a₆` to affine
+  solutions of `quadraticTwist W c`.
 * `Cslib.ForMathlib.WeierstrassCurve.quadraticTwistPointEquiv`: for elliptic `W`, the equivalence
   between `(quadraticTwist W c).toAffine.Point` and `WithZero` of the solutions of
   `c y² = x³ + a₂ x² + a₄ x + a₆`.
 
 ## Main results
 
-* `WeierstrassCurve.quadraticTwist_Δ`: `(quadraticTwist W c).Δ = c ^ 6 * W.Δ`.
+* `Cslib.ForMathlib.WeierstrassCurve.quadraticTwist_Δ`: `(quadraticTwist W c).Δ = c ^ 6 * W.Δ`.
 * `Cslib.ForMathlib.WeierstrassCurve.isElliptic_quadraticTwist`: `quadraticTwist W c` is elliptic
   when `W` is elliptic in `IsCharNeTwoNF` form and `c` is a unit.
-* `WeierstrassCurve.ringChar_ne_two_of_isCharNeTwoNF`: over a field, an elliptic curve in
-  `IsCharNeTwoNF` form forces `ringChar F ≠ 2`.
-* `WeierstrassCurve.natCard_point_quadraticTwist_eq_one_add`,
-  `WeierstrassCurve.natCard_point_quadraticTwist_eq_one_add_of_isShortNF`: the number of points of
-  `quadraticTwist W c` is one plus the number of solutions of `c y² = x³ + a₂ x² + a₄ x + a₆` (or
-  `c y² = x³ + a₄ x + a₆`).
-* `WeierstrassCurve.cubicCharSum_mul`: for `c ≠ 0`, twisting scales `cubicCharSum` by
-  `quadraticChar F c`.
-* `WeierstrassCurve.natCard_point_quadraticTwist`: for `c ≠ 0` and elliptic `W`,
+* `Cslib.ForMathlib.WeierstrassCurve.ringChar_ne_two_of_isCharNeTwoNF`: over a field, an elliptic
+  curve in `IsCharNeTwoNF` form forces `ringChar F ≠ 2`.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_point_quadraticTwist_eq_one_add`,
+  `Cslib.ForMathlib.WeierstrassCurve.natCard_point_quadraticTwist_eq_one_add_of_isShortNF`: the
+  number of points of `quadraticTwist W c` is one plus the number of solutions of
+  `c y² = x³ + a₂ x² + a₄ x + a₆` (or `c y² = x³ + a₄ x + a₆`).
+* `Cslib.ForMathlib.WeierstrassCurve.cubicCharSum_mul`: for `c ≠ 0`, twisting scales `cubicCharSum`
+  by `quadraticChar F c`.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_point_quadraticTwist`: for `c ≠ 0` and elliptic `W`,
   `#Ẽ(F) = #F + 1 + χ(c) · cubicCharSum W.a₂ W.a₄ W.a₆`.
-* `WeierstrassCurve.natCard_point_quadraticTwist_of_isSquare`: twisting by a nonzero square
-  preserves `#E(F)`.
-* `WeierstrassCurve.natCard_equation_add_quadraticTwist`: for `¬ IsSquare c`, the affine solution
-  sets of `W` and `quadraticTwist W c` have `2 #F` points in total, even without `IsElliptic`.
-* `WeierstrassCurve.natCard_point_add_quadraticTwist`,
-  `WeierstrassCurve.natCard_point_add_quadraticTwist_zmod`: for `¬ IsSquare c`,
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_point_quadraticTwist_of_isSquare`: twisting by a
+  nonzero square preserves `#E(F)`.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_equation_add_quadraticTwist`: for `¬ IsSquare c`, the
+  affine solution sets of `W` and `quadraticTwist W c` have `2 #F` points in total, even without
+  `IsElliptic`.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_point_add_quadraticTwist`,
+  `Cslib.ForMathlib.WeierstrassCurve.natCard_point_add_quadraticTwist_zmod`: for `¬ IsSquare c`,
   `#E(F) + #Ẽ(F) = 2 #F + 2` (and `2 p + 2` over `ZMod p`).
-* `WeierstrassCurve.natCard_point_quadraticTwist_eq_of_eq_sub`: if `#E(F) = #F + 1 - t` and
-  `¬ IsSquare c`, then `#Ẽ(F) = #F + 1 + t`.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_point_quadraticTwist_eq_of_eq_sub`: if
+  `#E(F) = #F + 1 - t` and `¬ IsSquare c`, then `#Ẽ(F) = #F + 1 + t`.
 
 ## Implementation notes and deviations from the source
 
@@ -97,7 +98,9 @@ public section
 
 open Polynomial
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
 
 /-! ### The quadratic twist of a Weierstrass curve -/
 
@@ -115,16 +118,6 @@ instance instIsCharNeTwoNFOfCubic (α β γ : R) : (ofCubic α β γ).IsCharNeTw
 instance instIsShortNFOfCubicZero (β γ : R) : (ofCubic 0 β γ).IsShortNF :=
   ⟨rfl, rfl, rfl⟩
 
-end Ring
-
-end WeierstrassCurve
-
-namespace Cslib.ForMathlib.WeierstrassCurve
-
-open _root_.WeierstrassCurve
-
-variable {R : Type*} [CommRing R]
-
 /-- The quadratic twist of a Weierstrass curve `W` (in `IsCharNeTwoNF` form
 `Y² = X³ + a₂ X² + a₄ X + a₆`) by `c : R`, namely the Weierstrass curve
 `Y² = X³ + c a₂ X² + c² a₄ X + c³ a₆` ([BonehShoup2023], Section 15.3.2, p. 623).
@@ -134,16 +127,6 @@ Outside `IsCharNeTwoNF`, `a₁` and `a₃` are ignored and `quadraticTwist W c` 
 twist of `W`. -/
 @[expose] def quadraticTwist (W : WeierstrassCurve R) (c : R) : WeierstrassCurve R :=
   ofCubic (c * W.a₂) (c ^ 2 * W.a₄) (c ^ 3 * W.a₆)
-
-end Cslib.ForMathlib.WeierstrassCurve
-
-open Cslib.ForMathlib.WeierstrassCurve
-
-namespace WeierstrassCurve
-
-section Ring
-
-variable {R : Type*} [CommRing R] (W : WeierstrassCurve R)
 
 @[simp] lemma quadraticTwist_a₁ (c : R) : (quadraticTwist W c).a₁ = 0 := rfl
 @[simp] lemma quadraticTwist_a₂ (c : R) : (quadraticTwist W c).a₂ = c * W.a₂ := rfl
@@ -173,29 +156,11 @@ theorem quadraticTwist_Δ [W.IsCharNeTwoNF] (c : R) :
   simp only [Δ_of_isCharNeTwoNF, quadraticTwist_a₂, quadraticTwist_a₄, quadraticTwist_a₆]
   ring
 
-end Ring
-
-end WeierstrassCurve
-
-namespace Cslib.ForMathlib.WeierstrassCurve
-
-open _root_.WeierstrassCurve
-
-variable {R : Type*} [CommRing R] (W : WeierstrassCurve R)
-
 /-- Twisting an elliptic curve in `IsCharNeTwoNF` form by a unit yields an elliptic curve. -/
 theorem isElliptic_quadraticTwist [W.IsCharNeTwoNF] [W.IsElliptic] {c : R} (hc : IsUnit c) :
     (quadraticTwist W c).IsElliptic := by
   rw [isElliptic_iff, quadraticTwist_Δ]
   exact (hc.pow 6).mul W.isUnit_Δ
-
-end Cslib.ForMathlib.WeierstrassCurve
-
-namespace WeierstrassCurve
-
-section Ring
-
-variable {R : Type*} [CommRing R]
 
 private lemma eval_cubicPoly_mul (α β γ c x : R) :
     (cubicPoly (c * α) (c ^ 2 * β) (c ^ 3 * γ)).eval (c * x) =
@@ -224,7 +189,7 @@ equation `c y² = x³ + a₂ x² + a₄ x + a₆`. -/
 theorem quadraticTwist_equation_iff {c : F} (hc : c ≠ 0) (x y : F) :
     (quadraticTwist W c).toAffine.Equation (c * x) (c ^ 2 * y) ↔
       c * y ^ 2 = x ^ 3 + W.a₂ * x ^ 2 + W.a₄ * x + W.a₆ := by
-  rw [Affine.equation_iff]
+  rw [_root_.WeierstrassCurve.Affine.equation_iff]
   simp only [quadraticTwist_a₁, quadraticTwist_a₂, quadraticTwist_a₃, quadraticTwist_a₄,
     quadraticTwist_a₆, zero_mul, add_zero]
   exact ⟨fun h => mul_left_cancel₀ (pow_ne_zero 3 hc) (by linear_combination h),
@@ -237,28 +202,18 @@ noncomputable def quadraticTwistEquationEquiv {c : F} (hc : c ≠ 0) :
       {XY : F × F // (quadraticTwist W c).toAffine.Equation XY.1 XY.2} :=
   Equiv.subtypeEquiv
     (Equiv.prodCongr (Equiv.mulLeft₀ c hc) (Equiv.mulLeft₀ (c ^ 2) (pow_ne_zero 2 hc)))
-    fun xy ↦ (W.quadraticTwist_equation_iff hc xy.1 xy.2).symm
+    fun xy ↦ (quadraticTwist_equation_iff W hc xy.1 xy.2).symm
 
 @[simp] theorem quadraticTwistEquationEquiv_apply {c : F} (hc : c ≠ 0) {x y : F}
     (h : c * y ^ 2 = x ^ 3 + W.a₂ * x ^ 2 + W.a₄ * x + W.a₆) :
-    (W.quadraticTwistEquationEquiv hc ⟨(x, y), h⟩ : F × F) = (c * x, c ^ 2 * y) := by
+    (quadraticTwistEquationEquiv W hc ⟨(x, y), h⟩ : F × F) = (c * x, c ^ 2 * y) := by
   rfl
 
 @[simp] theorem quadraticTwistEquationEquiv_symm_apply {c : F} (hc : c ≠ 0) {x y : F}
     (h : (quadraticTwist W c).toAffine.Equation x y) :
-    ((W.quadraticTwistEquationEquiv hc).symm ⟨(x, y), h⟩ : F × F) =
+    ((quadraticTwistEquationEquiv W hc).symm ⟨(x, y), h⟩ : F × F) =
       (c⁻¹ * x, (c ^ 2)⁻¹ * y) := by
   rfl
-
-end Bijection
-
-end WeierstrassCurve
-
-namespace Cslib.ForMathlib.WeierstrassCurve
-
-open _root_.WeierstrassCurve
-
-variable {F : Type*} [Field F] (W : WeierstrassCurve F)
 
 /-- For an elliptic curve `W` in `IsCharNeTwoNF` form and `c ≠ 0`, the points of
 `quadraticTwist W c` are in bijection with the point at infinity (`0`) together with the
@@ -271,16 +226,8 @@ noncomputable def quadraticTwistPointEquiv [W.IsCharNeTwoNF] [W.IsElliptic] {c :
   have hΔ : (quadraticTwist W c).Δ ≠ 0 := (quadraticTwist W c).isUnit_Δ.ne_zero
   (quadraticTwist W c).toAffine.nonsingularPointEquiv.trans <|
     ((Equiv.subtypeEquivRight fun _ ↦
-      (Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).symm).trans
-        (W.quadraticTwistEquationEquiv hc).symm).optionCongr
-
-end Cslib.ForMathlib.WeierstrassCurve
-
-namespace WeierstrassCurve
-
-section Bijection
-
-variable {F : Type*} [Field F] (W : WeierstrassCurve F)
+      (_root_.WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).symm).trans
+        (quadraticTwistEquationEquiv W hc).symm).optionCongr
 
 @[simp] theorem quadraticTwistPointEquiv_zero [W.IsCharNeTwoNF] [W.IsElliptic] {c : F}
     (hc : c ≠ 0) :
@@ -292,27 +239,11 @@ variable {F : Type*} [Field F] (W : WeierstrassCurve F)
     (quadraticTwistPointEquiv W hc).symm 0 = 0 := by
   rfl
 
-end Bijection
-
-end WeierstrassCurve
-
-namespace Cslib.ForMathlib.WeierstrassCurve
-
-variable {F : Type*} [Field F] (W : WeierstrassCurve F)
-
 theorem quadraticTwistPointEquiv_some [W.IsCharNeTwoNF] [W.IsElliptic] {c : F} (hc : c ≠ 0)
     {x y : F} (h : (quadraticTwist W c).toAffine.Nonsingular x y) :
     quadraticTwistPointEquiv W hc (.some _ _ h) =
-      WithZero.coe ((W.quadraticTwistEquationEquiv hc).symm ⟨(x, y), h.left⟩) := by
+      WithZero.coe ((quadraticTwistEquationEquiv W hc).symm ⟨(x, y), h.left⟩) := by
   rfl
-
-end Cslib.ForMathlib.WeierstrassCurve
-
-namespace WeierstrassCurve
-
-section Bijection
-
-variable {F : Type*} [Field F] (W : WeierstrassCurve F)
 
 theorem quadraticTwistPointEquiv_symm_coe [W.IsCharNeTwoNF] [W.IsElliptic] {c : F} (hc : c ≠ 0)
     {x y : F} (h : c * y ^ 2 = x ^ 3 + W.a₂ * x ^ 2 + W.a₄ * x + W.a₆)
@@ -338,7 +269,7 @@ theorem natCard_point_quadraticTwist_eq_one_add_of_isShortNF [Finite F] [W.IsSho
     [W.IsElliptic] {c : F} (hc : c ≠ 0) :
     Nat.card (quadraticTwist W c).toAffine.Point =
       1 + Nat.card {xy : F × F // c * xy.2 ^ 2 = xy.1 ^ 3 + W.a₄ * xy.1 + W.a₆} := by
-  rw [W.natCard_point_quadraticTwist_eq_one_add hc, W.a₂_of_isShortNF]
+  rw [natCard_point_quadraticTwist_eq_one_add W hc, W.a₂_of_isShortNF]
   simp only [zero_mul, add_zero]
 
 end Bijection
@@ -394,7 +325,7 @@ theorem natCard_point_eq_of_isCharNeTwoNF [DecidableEq F]
     (W : WeierstrassCurve F) [W.IsCharNeTwoNF] [W.IsElliptic] :
     (Nat.card W.toAffine.Point : ℤ) =
       Fintype.card F + 1 + cubicCharSum W.a₂ W.a₄ W.a₆ := by
-  have hF : ringChar F ≠ 2 := W.ringChar_ne_two_of_isCharNeTwoNF
+  have hF : ringChar F ≠ 2 := ringChar_ne_two_of_isCharNeTwoNF W
   rw [natCard_point_eq hF W, cubicCharSum_b₂_b₄_b₆_of_isCharNeTwoNF hF W]
 
 /-- For an elliptic curve `W` in `IsCharNeTwoNF` form over a finite field and `c ≠ 0`,
@@ -417,7 +348,7 @@ theorem natCard_point_quadraticTwist_of_isSquare [Finite F]
   let _ : Fintype F := Fintype.ofFinite F
   suffices (Nat.card (quadraticTwist W c).toAffine.Point : ℤ) = Nat.card W.toAffine.Point from
     by exact_mod_cast this
-  rw [W.natCard_point_quadraticTwist hc0, (quadraticChar_one_iff_isSquare hc0).mpr hc, one_mul,
+  rw [natCard_point_quadraticTwist W hc0, (quadraticChar_one_iff_isSquare hc0).mpr hc, one_mul,
     ← natCard_point_eq_of_isCharNeTwoNF W]
 
 /-- Even without nonsingularity (`IsElliptic`), the affine solution sets of `W` (in
@@ -446,10 +377,10 @@ theorem natCard_point_add_quadraticTwist (W : WeierstrassCurve F)
       2 * Fintype.card F + 2 := by
   have : (quadraticTwist W c).IsElliptic :=
     isElliptic_quadraticTwist W (ne_zero_of_not_isSquare hc).isUnit
-  have h1 := W.toAffine.natCard_point_eq_one_add_equation W.isUnit_Δ.ne_zero
-  have h2 := (quadraticTwist W c).toAffine.natCard_point_eq_one_add_equation
+  have h1 := Affine.natCard_point_eq_one_add_equation W.toAffine W.isUnit_Δ.ne_zero
+  have h2 := Affine.natCard_point_eq_one_add_equation (quadraticTwist W c).toAffine
     (quadraticTwist W c).isUnit_Δ.ne_zero
-  have heq := W.natCard_equation_add_quadraticTwist hc
+  have heq := natCard_equation_add_quadraticTwist W hc
   omega
 
 /-- If `#E(F) = q + 1 - t` and `c` is a quadratic non-residue, then `#Ẽ(F) = q + 1 + t`
@@ -472,4 +403,4 @@ theorem natCard_point_add_quadraticTwist_zmod {p : ℕ} [Fact p.Prime]
 
 end PointCount
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

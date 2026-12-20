@@ -57,7 +57,7 @@ public section
 
 namespace Cslib.Language
 
-open Cslib.PostCorrespondence Relation
+open Cslib.PostCorrespondence Relation Cslib.ForMathlib.Symbol
 
 /-- A context-sensitive production: `u A v → u w v` with a nonterminal `A` and nonempty `w`. -/
 @[expose] def IsContextSensitiveRule {T N : Type*} (d : Domino (Symbol T N)) : Prop :=
@@ -113,11 +113,11 @@ theorem IsNoncontracting.mapTerminals {T₁ T₂ : Type*} {f : T₁ → T₂} (h
   · obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
     obtain ⟨d₁, hd₁, rfl⟩ := Finset.mem_image.mp hd'
     have hd₀_eps : G.IsEpsRule d₀ :=
-      ⟨List.map_injective_iff.mpr (Symbol.mapTerm_injective hf) (by simpa [Domino.map] using htop),
+      ⟨List.map_injective_iff.mpr (mapTerm_injective hf) (by simpa [Domino.map] using htop),
         List.map_eq_nil_iff.mp hbot⟩
     intro hmem
     obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-    have : x = .nonterminal G.initial := Symbol.mapTerm_injective hf hxEq
+    have : x = .nonterminal G.initial := mapTerm_injective hf hxEq
     exact hG.2 ⟨d₀, hd₀, hd₀_eps⟩ d₁ hd₁ (this ▸ hx)
 
 /-- The empty word cannot be rewritten by any rule, since every left-hand side contains a

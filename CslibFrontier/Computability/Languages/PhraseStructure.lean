@@ -15,16 +15,17 @@ public import Mathlib.Computability.ContextFreeGrammar
 # Phrase-structure (Chomsky type-0) grammars
 
 This module defines finite phrase-structure (Chomsky type-0) grammars over
-`Cslib.PostCorrespondence.Domino (Symbol T NT)` together with symbol-lifting maps (`Symbol.mapNT`,
-`Symbol.mapTerm`), terminal renaming (`Cslib.Language.PhraseStructureGrammar.mapTerminals`), and
-faithful embeddings from Mathlib's `ContextFreeGrammar` and Frontier's `Cslib.GrowingGrammar`.
+`Cslib.PostCorrespondence.Domino (Symbol T NT)` together with symbol-lifting maps
+(`Cslib.ForMathlib.Symbol.mapNT`, `Cslib.ForMathlib.Symbol.mapTerm`), terminal renaming
+(`Cslib.Language.PhraseStructureGrammar.mapTerminals`), and faithful embeddings from Mathlib's
+`ContextFreeGrammar` and Frontier's `Cslib.GrowingGrammar`.
 
 ## Main definitions
 
-* `Symbol.mapNT`, `Symbol.mapTerm`: functorial lifting of nonterminal and terminal maps on
-  `Symbol T N`.
-* `ContextFreeRule.toDomino`, `Cslib.PostCorrespondence.Domino.IsContextFree`: embedding
-  context-free rules into `Domino` rules and recognizing context-free rules.
+* `Cslib.ForMathlib.Symbol.mapNT`, `Cslib.ForMathlib.Symbol.mapTerm`: functorial lifting of
+  nonterminal and terminal maps on `Symbol T N`.
+* `Cslib.ForMathlib.ContextFreeRule.toDomino`, `Cslib.PostCorrespondence.Domino.IsContextFree`:
+  embedding context-free rules into `Domino` rules and recognizing context-free rules.
 * `Cslib.Language.PhraseStructureGrammar`: phrase-structure (type-0) grammars.
 * `Cslib.Language.PhraseStructureGrammar.Produces`,
   `Cslib.Language.PhraseStructureGrammar.Derives`,
@@ -39,8 +40,8 @@ faithful embeddings from Mathlib's `ContextFreeGrammar` and Frontier's `Cslib.Gr
   only themselves.
 * `Cslib.Language.PhraseStructureGrammar.mem_mapTerminals_language_iff`: injective terminal
   renaming preserves language membership.
-* `ContextFreeGrammar.toPhraseStructureGrammar_language`: phrase-structure embedding preserves
-  `ContextFreeGrammar.language`.
+* `Cslib.ForMathlib.ContextFreeGrammar.toPhraseStructureGrammar_language`: phrase-structure
+  embedding preserves `ContextFreeGrammar.language`.
 * `Cslib.GrowingGrammar.toPhraseStructureGrammar_language`: phrase-structure embedding preserves
   `Cslib.GrowingGrammar.language`.
 -/
@@ -53,7 +54,7 @@ variable {T T₁ T₂ N N₁ N₂ : Type*}
 
 /-! ### Symbol lifting and context-free dominoes -/
 
-namespace Symbol
+namespace Cslib.ForMathlib.Symbol
 
 /-- Lift a map on nonterminals to `Symbol T N`, leaving terminals unchanged. -/
 @[expose] def mapNT (f : N₁ → N₂) : Symbol T N₁ → Symbol T N₂
@@ -69,20 +70,20 @@ namespace Symbol
 theorem mapNT_injective {f : N₁ → N₂} (hf : Function.Injective f) :
     Function.Injective (mapNT (T := T) f) := by
   rintro (a | A) (b | B) h
-  · exact congrArg Symbol.terminal (Symbol.terminal.inj h)
+  · exact congrArg _root_.Symbol.terminal (_root_.Symbol.terminal.inj h)
   · cases h
   · cases h
-  · exact congrArg Symbol.nonterminal (hf (Symbol.nonterminal.inj h))
+  · exact congrArg _root_.Symbol.nonterminal (hf (_root_.Symbol.nonterminal.inj h))
 
 theorem map_mapNT_terminal (f : N₁ → N₂) (w : List T) :
-    (w.map Symbol.terminal).map (mapNT f) = w.map Symbol.terminal := by
+    (w.map _root_.Symbol.terminal).map (mapNT f) = w.map _root_.Symbol.terminal := by
   simp [List.map_map, Function.comp_def, mapNT]
 
 theorem nonterminal_notMem_range_mapNT {f : N₁ → N₂} {B : N₂} (hB : B ∉ Set.range f) :
-    Symbol.nonterminal (T := T) B ∉ Set.range (mapNT f) := by
+    _root_.Symbol.nonterminal (T := T) B ∉ Set.range (mapNT f) := by
   rintro ⟨a | A, h⟩
   · cases h
-  · exact hB ⟨A, Symbol.nonterminal.inj h⟩
+  · exact hB ⟨A, _root_.Symbol.nonterminal.inj h⟩
 
 /-- Lift a map on terminals to `Symbol T N`, leaving nonterminals unchanged. -/
 @[expose] def mapTerm (f : T₁ → T₂) : Symbol T₁ N → Symbol T₂ N
@@ -98,16 +99,17 @@ theorem nonterminal_notMem_range_mapNT {f : N₁ → N₂} {B : N₂} (hB : B �
 theorem mapTerm_injective {f : T₁ → T₂} (hf : Function.Injective f) :
     Function.Injective (mapTerm (N := N) f) := by
   rintro (a | A) (b | B) h
-  · exact congrArg Symbol.terminal (hf (Symbol.terminal.inj h))
+  · exact congrArg _root_.Symbol.terminal (hf (_root_.Symbol.terminal.inj h))
   · cases h
   · cases h
-  · exact congrArg Symbol.nonterminal (Symbol.nonterminal.inj h)
+  · exact congrArg _root_.Symbol.nonterminal (_root_.Symbol.nonterminal.inj h)
 
 theorem map_mapTerm_terminal (f : T₁ → T₂) (w : List T₁) :
-    (w.map (Symbol.terminal (N := N))).map (mapTerm f) = (w.map f).map Symbol.terminal := by
+    (w.map (_root_.Symbol.terminal (N := N))).map (mapTerm f) =
+      (w.map f).map _root_.Symbol.terminal := by
   simp [List.map_map, Function.comp_def, mapTerm]
 
-end Symbol
+end Cslib.ForMathlib.Symbol
 
 namespace Cslib.PostCorrespondence.Domino
 
@@ -117,7 +119,7 @@ nonterminal. -/
   ∃ A : N, d.top = [.nonterminal A]
 
 theorem IsContextFree.mapNT {d : Domino (Symbol T N₁)} (h : d.IsContextFree)
-    (f : N₁ → N₂) : (d.map (Symbol.mapNT f)).IsContextFree := by
+    (f : N₁ → N₂) : (d.map (Cslib.ForMathlib.Symbol.mapNT f)).IsContextFree := by
   obtain ⟨A, hA⟩ := h
   exact ⟨f A, by simp [Domino.map, hA]⟩
 
@@ -134,33 +136,35 @@ theorem not_rewrites_map_terminal {d : Domino (Symbol T N)}
 
 end Cslib.PostCorrespondence.Domino
 
-namespace ContextFreeRule
+namespace Cslib.ForMathlib.ContextFreeRule
 
 /-- View a Mathlib `ContextFreeRule` as a `Domino` over `Symbol T N`. -/
 @[expose] def toDomino (r : ContextFreeRule T N) : Domino (Symbol T N) :=
   ⟨[.nonterminal r.input], r.output⟩
 
 @[simp] theorem toDomino_top (r : ContextFreeRule T N) :
-    r.toDomino.top = [.nonterminal r.input] := rfl
+    (toDomino r).top = [.nonterminal r.input] := rfl
 
 @[simp] theorem toDomino_bottom (r : ContextFreeRule T N) :
-    r.toDomino.bottom = r.output := rfl
+    (toDomino r).bottom = r.output := rfl
 
-/-- Single-step rewriting by `r.toDomino` coincides with `ContextFreeRule.Rewrites`. -/
+/-- Single-step rewriting by `toDomino r` coincides with `ContextFreeRule.Rewrites`. -/
 theorem toDomino_rewrites_iff (r : ContextFreeRule T N) {u v : List (Symbol T N)} :
-    r.toDomino.Rewrites u v ↔ r.Rewrites u v := by
-  rw [Domino.Rewrites, ContextFreeRule.rewrites_iff]
+    (toDomino r).Rewrites u v ↔ r.Rewrites u v := by
+  rw [Domino.Rewrites, _root_.ContextFreeRule.rewrites_iff]
   rfl
 
 theorem toDomino_isContextFree (r : ContextFreeRule T N) :
-    r.toDomino.IsContextFree :=
+    (toDomino r).IsContextFree :=
   ⟨r.input, rfl⟩
 
-end ContextFreeRule
+end Cslib.ForMathlib.ContextFreeRule
 
 /-! ### Phrase-structure (Chomsky type-0) grammars -/
 
 namespace Cslib.Language
+
+open Cslib.ForMathlib.Symbol
 
 /-- A phrase-structure (Chomsky type-0) grammar over terminal alphabet `T`, reusing
 `Cslib.PostCorrespondence.Domino` for string-rewriting rules. Every left-hand side contains at
@@ -211,7 +215,7 @@ noncomputable abbrev mapTerminals (f : T₁ → T₂) (G : PhraseStructureGramma
     PhraseStructureGrammar T₂ where
   NT := G.NT
   initial := G.initial
-  rules := G.rules.image (Domino.map (Symbol.mapTerm f))
+  rules := G.rules.image (Domino.map (mapTerm f))
   hasNonterminal := by
     intro d hd
     obtain ⟨d₀, hd₀, rfl⟩ := Finset.mem_image.mp hd
@@ -223,11 +227,11 @@ theorem mem_mapTerminals_language_iff {f : T₁ → T₂} (hf : Function.Injecti
     (G : PhraseStructureGrammar T₁) {w : List T₁} :
     w.map f ∈ (G.mapTerminals f).language ↔ w ∈ G.language := by
   classical
-  have hinj := Symbol.mapTerm_injective (N := G.NT) hf
+  have hinj := mapTerm_injective (N := G.NT) hf
   constructor
   · intro hder
-    have hback : ∀ u v, (G.mapTerminals f).Derives (u.map (Symbol.mapTerm f)) v →
-        ∃ v₀, v = v₀.map (Symbol.mapTerm f) ∧ G.Derives u v₀ := by
+    have hback : ∀ u v, (G.mapTerminals f).Derives (u.map (mapTerm f)) v →
+        ∃ v₀, v = v₀.map (mapTerm f) ∧ G.Derives u v₀ := by
       intro u v h
       induction h with
       | refl => exact ⟨u, rfl, .refl⟩
@@ -238,17 +242,17 @@ theorem mem_mapTerminals_language_iff {f : T₁ → T₂} (hf : Function.Injecti
         obtain ⟨v₀, hv₀, rfl⟩ := (Domino.rewrites_map_iff hinj).mp hrew
         exact ⟨v₀, rfl, hder₀.tail (rewrites_iff_exists_domino.mpr ⟨d₀, hd₀, hv₀⟩)⟩
     obtain ⟨v₀, hv₀, hder₀⟩ := hback [.nonterminal G.initial] _ hder
-    rw [← Symbol.map_mapTerm_terminal f w] at hv₀
+    rw [← map_mapTerm_terminal f w] at hv₀
     have hv : w.map Symbol.terminal = v₀ := List.map_injective_iff.mpr hinj hv₀
     rwa [mem_language_iff, hv]
   · intro hder
-    have hlift : (G.mapTerminals f).Derives ([.nonterminal G.initial].map (Symbol.mapTerm f))
-        ((w.map Symbol.terminal).map (Symbol.mapTerm f)) := by
-      refine Relation.ReflTransGen.lift (List.map (Symbol.mapTerm f)) (fun _ _ h => ?_) _ _ hder
+    have hlift : (G.mapTerminals f).Derives ([.nonterminal G.initial].map (mapTerm f))
+        ((w.map Symbol.terminal).map (mapTerm f)) := by
+      refine Relation.ReflTransGen.lift (List.map (mapTerm f)) (fun _ _ h => ?_) _ _ hder
       obtain ⟨d, hd, hrew⟩ := rewrites_iff_exists_domino.mp h
       exact rewrites_iff_exists_domino.mpr
-        ⟨d.map (Symbol.mapTerm f), Finset.mem_image_of_mem _ hd, hrew.map (Symbol.mapTerm f)⟩
-    rw [Symbol.map_mapTerm_terminal] at hlift
+        ⟨d.map (mapTerm f), Finset.mem_image_of_mem _ hd, hrew.map (mapTerm f)⟩
+    rw [map_mapTerm_terminal] at hlift
     exact hlift
 
 end PhraseStructureGrammar
@@ -257,9 +261,9 @@ end Cslib.Language
 
 /-! ### Embeddings of `ContextFreeGrammar` and `GrowingGrammar` -/
 
-namespace ContextFreeGrammar
+namespace Cslib.ForMathlib.ContextFreeGrammar
 
-open Cslib.Language
+open Cslib.Language Cslib.ForMathlib.ContextFreeRule
 
 open Classical in
 /-- Embed a Mathlib `ContextFreeGrammar` as a `PhraseStructureGrammar`. -/
@@ -267,7 +271,7 @@ noncomputable abbrev toPhraseStructureGrammar (g : ContextFreeGrammar T) :
     PhraseStructureGrammar T where
   NT := g.NT
   initial := g.initial
-  rules := g.rules.image ContextFreeRule.toDomino
+  rules := g.rules.image toDomino
   hasNonterminal := by
     intro d hd
     obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp hd
@@ -275,32 +279,32 @@ noncomputable abbrev toPhraseStructureGrammar (g : ContextFreeGrammar T) :
 
 @[simp] theorem toPhraseStructureGrammar_produces_iff (g : ContextFreeGrammar T)
     {u v : List (Symbol T g.NT)} :
-    g.toPhraseStructureGrammar.Produces u v ↔ g.Produces u v := by
+    (toPhraseStructureGrammar g).Produces u v ↔ g.Produces u v := by
   classical
-  rw [PhraseStructureGrammar.Produces, rewrites_iff_exists_domino, ContextFreeGrammar.Produces]
+  rw [PhraseStructureGrammar.Produces, rewrites_iff_exists_domino,
+    _root_.ContextFreeGrammar.Produces]
   constructor
   · rintro ⟨d, hd, hrew⟩
     obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hd
-    exact ⟨r, hr, (ContextFreeRule.toDomino_rewrites_iff r).mp hrew⟩
+    exact ⟨r, hr, (toDomino_rewrites_iff r).mp hrew⟩
   · rintro ⟨r, hr, hrew⟩
-    exact ⟨r.toDomino, Finset.mem_image_of_mem _ hr,
-      (ContextFreeRule.toDomino_rewrites_iff r).mpr hrew⟩
+    exact ⟨toDomino r, Finset.mem_image_of_mem _ hr, (toDomino_rewrites_iff r).mpr hrew⟩
 
 theorem toPhraseStructureGrammar_derives_iff (g : ContextFreeGrammar T)
     {u v : List (Symbol T g.NT)} :
-    g.toPhraseStructureGrammar.Derives u v ↔ g.Derives u v := by
-  have h : g.toPhraseStructureGrammar.Produces = g.Produces := by
+    (toPhraseStructureGrammar g).Derives u v ↔ g.Derives u v := by
+  have h : (toPhraseStructureGrammar g).Produces = g.Produces := by
     funext u v
-    exact propext (g.toPhraseStructureGrammar_produces_iff)
-  simp only [PhraseStructureGrammar.Derives, ContextFreeGrammar.Derives, h]
+    exact propext (toPhraseStructureGrammar_produces_iff g)
+  simp only [PhraseStructureGrammar.Derives, _root_.ContextFreeGrammar.Derives, h]
 
 /-- The phrase-structure embedding preserves `ContextFreeGrammar.language`. -/
 @[simp] theorem toPhraseStructureGrammar_language (g : ContextFreeGrammar T) :
-    g.toPhraseStructureGrammar.language = g.language := by
+    (toPhraseStructureGrammar g).language = g.language := by
   ext w
-  exact g.toPhraseStructureGrammar_derives_iff
+  exact toPhraseStructureGrammar_derives_iff g
 
-end ContextFreeGrammar
+end Cslib.ForMathlib.ContextFreeGrammar
 
 namespace Cslib.GrowingGrammar
 

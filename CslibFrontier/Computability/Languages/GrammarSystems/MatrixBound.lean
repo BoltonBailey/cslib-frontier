@@ -60,6 +60,7 @@ public section
 namespace Cslib
 
 open Cslib.Language Cslib.PostCorrespondence
+open Cslib.ForMathlib.Symbol Cslib.ForMathlib.ContextFreeRule
 open scoped Computability
 
 variable {T : Type*}
@@ -132,12 +133,12 @@ noncomputable abbrev toLabeledGrammar : LabeledGrammar T where
   initial := Γ.initial
   Label := Σ i : Fin Γ.degree, Fin (Γ.components i).card
   finiteLabel := inferInstance
-  rule ℓ := ((Γ.components ℓ.1).equivFin.symm ℓ.2).val.toDomino
+  rule ℓ := toDomino ((Γ.components ℓ.1).equivFin.symm ℓ.2).val
   hasNonterminal ℓ := ⟨((Γ.components ℓ.1).equivFin.symm ℓ.2).val.input, List.mem_singleton_self _⟩
 
 /-- Every rule of `Γ.toLabeledGrammar` is context-free. -/
 theorem toLabeledGrammar_isContextFree : Γ.toLabeledGrammar.IsContextFree :=
-  fun ℓ => ((Γ.components ℓ.1).equivFin.symm ℓ.2).val.toDomino_isContextFree
+  fun ℓ => toDomino_isContextFree ((Γ.components ℓ.1).equivFin.symm ℓ.2).val
 
 private def compLang (i : Fin Γ.degree) : _root_.Language Γ.toLabeledGrammar.Label :=
   Set.range fun j : Fin (Γ.components i).card => [⟨i, j⟩]
@@ -184,7 +185,7 @@ private theorem exists_mem_compLang_pow_mtr_iff (i : Fin Γ.degree)
       obtain ⟨w, htr, hrest⟩ := LTS.MTr.cons_iff.mp hmtr
       rw [LabeledGrammar.lts_tr_iff] at htr
       let r := (Γ.components i).equivFin.symm j
-      exact ⟨w, ⟨r.val, r.property, (ContextFreeRule.toDomino_rewrites_iff _).mp htr⟩,
+      exact ⟨w, ⟨r.val, r.property, (toDomino_rewrites_iff _).mp htr⟩,
         ih.mp ⟨b, hb, hrest⟩⟩
     · rintro ⟨w, ⟨r, hr, hrew⟩, hsteps⟩
       obtain ⟨b, hb, hrest⟩ := ih.mpr hsteps
@@ -193,7 +194,7 @@ private theorem exists_mem_compLang_pow_mtr_iff (i : Fin Γ.degree)
         _root_.Language.append_mem_mul (l := Γ.compLang i) (a := [⟨i, j⟩]) ⟨j, rfl⟩ hb,
         .stepL ?_ hrest⟩
       rw [LabeledGrammar.lts_tr_iff]
-      simpa [toLabeledGrammar, j] using (ContextFreeRule.toDomino_rewrites_iff r).mpr hrew
+      simpa [toLabeledGrammar, j] using (toDomino_rewrites_iff r).mpr hrew
 
 private theorem exists_mem_phaseLang_mtr_iff {mode : DerivationMode} (hmode : mode ≠ .terminal)
     (i : Fin Γ.degree) {u v : List (Symbol T Γ.NT)} :
@@ -263,7 +264,7 @@ private noncomputable def termRule (ℓ : Γ.TermLabel) : Domino (Symbol T (Opti
   if ℓ.1 then
     ⟨[.nonterminal (some (Γ.termRuleOf ℓ).input)], [.nonterminal none]⟩
   else
-    (Γ.termRuleOf ℓ).toDomino.map (Symbol.mapNT some)
+    (toDomino (Γ.termRuleOf ℓ)).map (mapNT some)
 
 private theorem termRule_top (ℓ : Γ.TermLabel) :
     (Γ.termRule ℓ).top = [.nonterminal (some (Γ.termRuleOf ℓ).input)] := by
@@ -309,7 +310,7 @@ private noncomputable abbrev termLTS : LTS (List (Symbol T (Option Γ.NT))) Γ.T
   Γ.toTerminalRegularControlled.grammar.acLTS Γ.toTerminalRegularControlled.ac
 
 private theorem notMem_trap_mapNT (u : List (Symbol T Γ.NT)) :
-    Symbol.nonterminal (none : Option Γ.NT) ∉ u.map (Symbol.mapNT some) := by
+    Symbol.nonterminal (none : Option Γ.NT) ∉ u.map (mapNT some) := by
   intro h
   obtain ⟨s, -, hs⟩ := List.mem_map.mp h
   cases s <;> cases hs
@@ -324,9 +325,9 @@ private theorem term_trap_preserved {x y : List (Symbol T (Option Γ.NT))} {π :
 
 private theorem exists_mem_termCompLang_mtr_iff (i : Fin Γ.degree)
     {u : List (Symbol T Γ.NT)} {y : List (Symbol T (Option Γ.NT))} :
-    (∃ π ∈ (Γ.termCompLang i)∗, Γ.termLTS.MTr (u.map (Symbol.mapNT some)) π y) ↔
-      ∃ v, (Γ.component i).Derives u v ∧ y = v.map (Symbol.mapNT some) := by
-  have hinj := Symbol.mapNT_injective (T := T) (Option.some_injective (α := Γ.NT))
+    (∃ π ∈ (Γ.termCompLang i)∗, Γ.termLTS.MTr (u.map (mapNT some)) π y) ↔
+      ∃ v, (Γ.component i).Derives u v ∧ y = v.map (mapNT some) := by
+  have hinj := mapNT_injective (T := T) (Option.some_injective (α := Γ.NT))
   constructor
   · rintro ⟨_, ⟨B, rfl, hB⟩, hmtr⟩
     induction B generalizing u with
@@ -339,7 +340,7 @@ private theorem exists_mem_termCompLang_mtr_iff (i : Fin Γ.degree)
         obtain ⟨v, hv, rfl⟩ := ih (fun q hq => hB q (List.mem_cons_of_mem _ hq)) hrest
         let r := (Γ.components i).equivFin.symm j
         exact ⟨v, Relation.ReflTransGen.head
-          ⟨r.val, r.property, (ContextFreeRule.toDomino_rewrites_iff _).mp hu₁⟩ hv, rfl⟩
+          ⟨r.val, r.property, (toDomino_rewrites_iff _).mp hu₁⟩ hv, rfl⟩
       · cases hf
   · rintro ⟨v, hder, rfl⟩
     induction hder using Relation.ReflTransGen.head_induction_on with
@@ -352,24 +353,24 @@ private theorem exists_mem_termCompLang_mtr_iff (i : Fin Γ.degree)
         append_mem_kstar (L := Γ.termCompLang i) (a := [(false, ⟨i, j⟩)]) ⟨j, rfl⟩ hπ,
         .stepL (Or.inl ?_) hmtr⟩
       simpa [toTerminalRegularControlled, termRule, termRuleOf, j] using
-        ((ContextFreeRule.toDomino_rewrites_iff r).mpr hrew).map (Symbol.mapNT some)
+        ((toDomino_rewrites_iff r).mpr hrew).map (mapNT some)
 
 private theorem checkList_mtr_iff {cs : List Γ.TermLabel} (hcs : ∀ ℓ ∈ cs, ℓ.1 = true)
     {u : List (Symbol T Γ.NT)} {y : List (Symbol T (Option Γ.NT))}
     (hno : Symbol.nonterminal none ∉ y) :
-    Γ.termLTS.MTr (u.map (Symbol.mapNT some)) cs y ↔
-      y = u.map (Symbol.mapNT some) ∧ ∀ ℓ ∈ cs, Symbol.nonterminal (Γ.termRuleOf ℓ).input ∉ u := by
-  have hinj := Symbol.mapNT_injective (T := T) (Option.some_injective (α := Γ.NT))
+    Γ.termLTS.MTr (u.map (mapNT some)) cs y ↔
+      y = u.map (mapNT some) ∧ ∀ ℓ ∈ cs, Symbol.nonterminal (Γ.termRuleOf ℓ).input ∉ u := by
+  have hinj := mapNT_injective (T := T) (Option.some_injective (α := Γ.NT))
   induction cs with
   | nil => simp [LTS.MTr.nil_iff, eq_comm]
   | cons ℓ cs ih =>
     have hℓ : ℓ.1 = true := hcs ℓ List.mem_cons_self
     have htail : ∀ ℓ' ∈ cs, ℓ'.1 = true := fun ℓ' hℓ' => hcs ℓ' (List.mem_cons_of_mem _ hℓ')
-    have hinf : (Γ.termRule ℓ).top.IsInfix (u.map (Symbol.mapNT some)) ↔
+    have hinf : (Γ.termRule ℓ).top.IsInfix (u.map (mapNT some)) ↔
         Symbol.nonterminal (Γ.termRuleOf ℓ).input ∈ u := by
-      have htop : (Γ.termRule ℓ).top = ((Γ.termRuleOf ℓ).toDomino.map (Symbol.mapNT some)).top :=
+      have htop : (Γ.termRule ℓ).top = ((toDomino (Γ.termRuleOf ℓ)).map (mapNT some)).top :=
         Γ.termRule_top ℓ
-      rw [htop, Domino.isInfix_map_iff hinj, ContextFreeRule.toDomino_top, List.singleton_infix_iff]
+      rw [htop, Domino.isInfix_map_iff hinj, toDomino_top, List.singleton_infix_iff]
     constructor
     · intro hmtr
       obtain ⟨z, htr, hrest⟩ := LTS.MTr.cons_iff.mp hmtr
@@ -391,8 +392,8 @@ private theorem checkList_mtr_iff {cs : List Γ.TermLabel} (hcs : ∀ ℓ ∈ cs
 private theorem checkWord_mtr_iff (i : Fin Γ.degree)
     {u : List (Symbol T Γ.NT)} {y : List (Symbol T (Option Γ.NT))}
     (hno : Symbol.nonterminal none ∉ y) :
-    Γ.termLTS.MTr (u.map (Symbol.mapNT some)) (Γ.checkWord i) y ↔
-      y = u.map (Symbol.mapNT some) ∧ Relation.Normal (Γ.component i).Produces u := by
+    Γ.termLTS.MTr (u.map (mapNT some)) (Γ.checkWord i) y ↔
+      y = u.map (mapNT some) ∧ Relation.Normal (Γ.component i).Produces u := by
   have hcs : ∀ ℓ ∈ Γ.checkWord i, ℓ.1 = true := fun _ hℓ =>
     let ⟨_, _, heq⟩ := List.mem_map.mp hℓ
     heq ▸ rfl
@@ -405,8 +406,8 @@ private theorem checkWord_mtr_iff (i : Fin Γ.degree)
 
 private theorem termControl_mtr_iff {u : List (Symbol T Γ.NT)}
     {y : List (Symbol T (Option Γ.NT))} (hno : Symbol.nonterminal none ∉ y) :
-    (∃ π ∈ Γ.termControl, Γ.termLTS.MTr (u.map (Symbol.mapNT some)) π y) ↔
-      ∃ v, Γ.Derives .terminal u v ∧ y = v.map (Symbol.mapNT some) := by
+    (∃ π ∈ Γ.termControl, Γ.termLTS.MTr (u.map (mapNT some)) π y) ↔
+      ∃ v, Γ.Derives .terminal u v ∧ y = v.map (mapNT some) := by
   constructor
   · rintro ⟨_, ⟨B, rfl, hB⟩, hmtr⟩
     induction B generalizing u with
@@ -441,12 +442,12 @@ private theorem termControl_mtr_iff {u : List (Symbol T Γ.NT)}
   ext w
   rw [CDGrammarSystem.mem_language_iff]
   change (∃ π ∈ Γ.termControl,
-    Γ.termLTS.MTr ([.nonterminal Γ.initial].map (Symbol.mapNT some)) π (w.map Symbol.terminal)) ↔ _
+    Γ.termLTS.MTr ([.nonterminal Γ.initial].map (mapNT some)) π (w.map Symbol.terminal)) ↔ _
   rw [Γ.termControl_mtr_iff (by simp)]
-  have hinj := Symbol.mapNT_injective (T := T) (Option.some_injective (α := Γ.NT))
+  have hinj := mapNT_injective (T := T) (Option.some_injective (α := Γ.NT))
   exact ⟨fun ⟨v, hv, hmap⟩ =>
-      (List.map_injective_iff.mpr hinj ((Symbol.map_mapNT_terminal some w).trans hmap)).symm ▸ hv,
-    fun hw => ⟨w.map Symbol.terminal, hw, (Symbol.map_mapNT_terminal some w).symm⟩⟩
+      (List.map_injective_iff.mpr hinj ((map_mapNT_terminal some w).trans hmap)).symm ▸ hv,
+    fun hw => ⟨w.map Symbol.terminal, hw, (map_mapNT_terminal some w).symm⟩⟩
 
 /-- Every `t`-mode `CD` language is regularly controlled context-free with appearance checking
 [DassowPaunRozenberg1997, §3.3]. -/

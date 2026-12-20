@@ -698,6 +698,7 @@ end Cslib
 namespace Cslib.ForMathlib.Language
 
 open Cslib Cslib.Language PostCorrespondence Relation Turing StateTransition ToPartrec PartrecToTM2
+open Cslib.ForMathlib.Symbol
 open _root_.Language (Hom mem_mul mem_kstar mem_subst mem_substWord_iff substWord
   substWord_cons subst_singleton_hom subst_comp)
 
@@ -870,7 +871,7 @@ private theorem isType0_image_subtype {T : Type*} (S : Finset T)
       cases x with
       | nonterminal _ => simp at hs_eq
       | terminal b =>
-        simp only [Symbol.mapTerm_terminal, Option.some.injEq] at hs_eq
+        simp only [mapTerm_terminal, Option.some.injEq] at hs_eq
         exact hs_eq ▸ b.property
     let u : List {a : T // a ∈ S} := w.attach.map fun ⟨a, ha⟩ => ⟨a, hwS a ha⟩
     have hu : u.map Subtype.val = w := by simp [u]
@@ -884,7 +885,7 @@ private theorem isType0_restrict_finset {T : Type*} [DecidableEq T] {G : PhraseS
     {S : Finset T} (hGS : G.usedTerminals ⊆ S) :
     IsType0 (G.language.preimage (subtypeHom S)) := by
   classical
-  let lift : Symbol {a : T // a ∈ S} G.NT → Symbol T G.NT := Symbol.mapTerm Subtype.val
+  let lift : Symbol {a : T // a ∈ S} G.NT → Symbol T G.NT := mapTerm Subtype.val
   let res : Symbol T G.NT → Symbol {a : T // a ∈ S} G.NT
     | .terminal a => if h : a ∈ S then .terminal ⟨a, h⟩ else .nonterminal G.initial
     | .nonterminal n => .nonterminal n
@@ -925,12 +926,12 @@ private theorem isType0_restrict_finset {T : Type*} [DecidableEq T] {G : PhraseS
   refine ⟨G', ?_⟩
   ext u
   have hmap := reflTransGen_rewrites_map_iff (R := (· ∈ G'.rules))
-    (Symbol.mapTerm_injective Subtype.val_injective)
+    (mapTerm_injective Subtype.val_injective)
     (u := [Symbol.nonterminal G.initial]) (v := u.map Symbol.terminal)
   rw [hrules] at hmap
   change G'.Derives [Symbol.nonterminal G.initial] (u.map Symbol.terminal) ↔
     G.Derives [Symbol.nonterminal G.initial] ((subtypeHom S u).map Symbol.terminal)
-  rw [subtypeHom_apply, ← Symbol.map_mapTerm_terminal Subtype.val u]
+  rw [subtypeHom_apply, ← map_mapTerm_terminal Subtype.val u]
   exact hmap.symm
 
 private theorem lift_word_of_mem_finset {T : Type*} {S : Finset T} {w : List T}

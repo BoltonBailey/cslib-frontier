@@ -49,17 +49,17 @@ public section
 
 namespace Cslib.Language
 
-open Cslib.PostCorrespondence Relation
+open Cslib.PostCorrespondence Relation Cslib.ForMathlib.Symbol
 
 namespace PhraseStructureGrammar
 
 variable {T : Type*}
 
 private theorem notMem_map_mapNT_some {N : Type*} (u : List (Symbol T N)) :
-    Symbol.nonterminal (none : Option N) ∉ u.map (Symbol.mapNT Option.some) := by
+    Symbol.nonterminal (none : Option N) ∉ u.map (mapNT Option.some) := by
   intro hmem
   obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-  exact Symbol.nonterminal_notMem_range_mapNT (by simp) ⟨x, hx⟩
+  exact nonterminal_notMem_range_mapNT (by simp) ⟨x, hx⟩
 
 /-! ### Stage 1: Isolate the start symbol -/
 
@@ -75,7 +75,7 @@ open Classical in
 @[reducible] private noncomputable def freshInitial (G : PhraseStructureGrammar T) :
     PhraseStructureGrammar T :=
   let kept := (G.rules.filter fun d => d.top.length ≤ d.bottom.length).image
-    (Domino.map (Symbol.mapNT Option.some))
+    (Domino.map (mapNT Option.some))
   let startRule : Domino (Symbol T (Option G.NT)) :=
     ⟨[.nonterminal none], [.nonterminal (some G.initial)]⟩
   let epsRules : Finset (Domino (Symbol T (Option G.NT))) :=
@@ -102,7 +102,7 @@ private theorem mem_freshInitial_rules {G : PhraseStructureGrammar T}
       (d = ⟨[.nonterminal none], []⟩ ∧ ⟨[.nonterminal G.initial], []⟩ ∈ G.rules) ∨
       d = ⟨[.nonterminal none], [.nonterminal (some G.initial)]⟩ ∨
       ∃ d₀ ∈ G.rules, d₀.top.length ≤ d₀.bottom.length ∧
-        d₀.map (Symbol.mapNT Option.some) = d := by
+        d₀.map (mapNT Option.some) = d := by
   unfold freshInitial
   simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_image, Finset.mem_filter]
   constructor
@@ -150,14 +150,14 @@ private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsN
       rcases mem_freshInitial_rules.mp hd with ⟨_, h⟩ | hstart | ⟨d₀, -, -, hd₀⟩
       · exact h
       · cases hstart
-      · have htop : d₀.top.map (Symbol.mapNT Option.some) = [.nonterminal none] :=
+      · have htop : d₀.top.map (mapNT Option.some) = [.nonterminal none] :=
           congrArg Domino.top hd₀
         exact absurd (by rw [htop]; simp) (notMem_map_mapNT_some d₀.top)
     · intro h
       exact mem_freshInitial_rules.mpr (Or.inl ⟨rfl, h⟩)
   | cons a rest =>
     set w := a :: rest
-    have hinj := Symbol.mapNT_injective (T := T) (Option.some_injective G.NT)
+    have hinj := mapNT_injective (T := T) (Option.some_injective G.NT)
     constructor
     · intro hder
       have hnc := hSI.nc.derives_noncontracting_of_ne_nil (by simp [w]) hder
@@ -179,12 +179,12 @@ private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsN
           rcases mem_freshInitial_rules.mp hd with ⟨rfl, _⟩ | rfl | ⟨d₀, -, -, rfl⟩
           · simp at hlen
           · rfl
-          · have htop : d₀.top.map (Symbol.mapNT Option.some) = [.nonterminal none] := heq.symm
+          · have htop : d₀.top.map (mapNT Option.some) = [.nonterminal none] := heq.symm
             exact absurd (by rw [htop]; simp) (notMem_map_mapNT_some d₀.top)
         rw [hdbot] at hrest
         have hlift : ∀ u v, ReflTransGen (freshInitial G).ProducesNoncontracting
-            (u.map (Symbol.mapNT Option.some)) v →
-            ∃ v₀, v = v₀.map (Symbol.mapNT Option.some) ∧ G.Derives u v₀ := by
+            (u.map (mapNT Option.some)) v →
+            ∃ v₀, v = v₀.map (mapNT Option.some) ∧ G.Derives u v₀ := by
           intro u v h
           induction h with
           | refl => exact ⟨u, rfl, .refl⟩
@@ -199,7 +199,7 @@ private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsN
             · obtain ⟨v₀, hv₀, rfl⟩ := (Domino.rewrites_map_iff hinj).mp hrew
               exact ⟨v₀, rfl, hder₀.tail (rewrites_iff_exists_domino.mpr ⟨d₀, hd₀, hv₀⟩)⟩
         obtain ⟨v₀, hv₀, hder₀⟩ := hlift [.nonterminal G.initial] (w.map Symbol.terminal) hrest
-        rw [← Symbol.map_mapNT_terminal Option.some] at hv₀
+        rw [← map_mapNT_terminal Option.some] at hv₀
         have hv : v₀ = w.map Symbol.terminal := (List.map_injective_iff.mpr hinj hv₀).symm
         change G.Derives [.nonterminal G.initial] (w.map Symbol.terminal)
         rwa [← hv]
@@ -209,14 +209,14 @@ private theorem freshInitial_language {G : PhraseStructureGrammar T} (hG : G.IsN
         ⟨[], ⟨[.nonterminal none], [.nonterminal (some G.initial)]⟩, [],
           mem_freshInitial_rules.mpr (Or.inr (Or.inl rfl)), rfl, rfl⟩
       have hbody : (freshInitial G).Derives [.nonterminal (some G.initial)]
-          ((w.map Symbol.terminal).map (Symbol.mapNT Option.some)) := by
-        refine ReflTransGen.lift (List.map (Symbol.mapNT Option.some)) (fun _ _ h => ?_) _ _ hnc
+          ((w.map Symbol.terminal).map (mapNT Option.some)) := by
+        refine ReflTransGen.lift (List.map (mapNT Option.some)) (fun _ _ h => ?_) _ _ hnc
         obtain ⟨d, ⟨hd, hlen⟩, hrew⟩ := rewrites_iff_exists_domino.mp h
-        exact rewrites_iff_exists_domino.mpr ⟨d.map (Symbol.mapNT Option.some),
+        exact rewrites_iff_exists_domino.mpr ⟨d.map (mapNT Option.some),
           mem_freshInitial_rules.mpr (Or.inr (Or.inr ⟨d, hd, hlen, rfl⟩)),
-          hrew.map (Symbol.mapNT Option.some)⟩
+          hrew.map (mapNT Option.some)⟩
       have hfull := ReflTransGen.head hstart hbody
-      rw [Symbol.map_mapNT_terminal Option.some] at hfull
+      rw [map_mapNT_terminal Option.some] at hfull
       exact hfull
 
 /-! ### Stage 2: Isolate terminals from left-hand sides of length `≥ 2` -/
@@ -492,7 +492,7 @@ private inductive SplitBlock (T N : Type*) where
   | pairAC
 
 private def decodeSplitBlock {N : Type*} : SplitBlock T N → List (Symbol T (N ⊕ Fin 3))
-  | .orig s => [Symbol.mapNT Sum.inl s]
+  | .orig s => [mapNT Sum.inl s]
   | .pairAB => [.nonterminal (.inr 0), .nonterminal (.inr 1)]
   | .pairAC => [.nonterminal (.inr 0), .nonterminal (.inr 2)]
 
@@ -503,7 +503,7 @@ private def evalSplitBlock {N : Type*} (x₁ x₂ y₁ y₂ : Symbol T N) :
   | .pairAC => [y₁, y₂]
 
 private theorem flatMap_decodeSplitBlock_map_orig {N : Type*} (u : List (Symbol T N)) :
-    (u.map SplitBlock.orig).flatMap decodeSplitBlock = u.map (Symbol.mapNT Sum.inl) := by
+    (u.map SplitBlock.orig).flatMap decodeSplitBlock = u.map (mapNT Sum.inl) := by
   induction u with
   | nil => rfl
   | cons x xs ih => simp [decodeSplitBlock, ih]
@@ -578,7 +578,7 @@ private theorem splitBlocks_eq_append {N : Type*}
 
 private theorem splitBlocks_of_eq_map_append {N : Type*}
     {bs : List (SplitBlock T N)} {u : List (Symbol T N)} {s : List (Symbol T (N ⊕ Fin 3))}
-    (heq : bs.flatMap decodeSplitBlock = u.map (Symbol.mapNT Sum.inl) ++ s) :
+    (heq : bs.flatMap decodeSplitBlock = u.map (mapNT Sum.inl) ++ s) :
     ∃ b₂, bs = u.map SplitBlock.orig ++ b₂ ∧ s = b₂.flatMap decodeSplitBlock := by
   induction u generalizing bs with
   | nil => exact ⟨bs, rfl, heq.symm⟩
@@ -592,16 +592,16 @@ private theorem splitBlocks_of_eq_map_append {N : Type*}
           List.map_cons, List.cons.injEq] at heq
         obtain ⟨hx, hrest⟩ := heq
         obtain ⟨b₂, rfl, hs⟩ := ih hrest
-        exact ⟨b₂, by rw [Symbol.mapNT_injective Sum.inl_injective hx]; rfl, hs⟩
+        exact ⟨b₂, by rw [mapNT_injective Sum.inl_injective hx]; rfl, hs⟩
       | pairAB | pairAC =>
         simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.map_cons,
           List.cons.injEq] at heq
-        cases u₀ <;> simp [Symbol.mapNT] at heq
+        cases u₀ <;> simp [mapNT] at heq
 
 private theorem splitBlocks_of_eq_append_map {N : Type*}
     {bs : List (SplitBlock T N)} {p s : List (Symbol T (N ⊕ Fin 3))} {u : List (Symbol T N)}
     (hu : u ≠ [])
-    (heq : bs.flatMap decodeSplitBlock = p ++ u.map (Symbol.mapNT Sum.inl) ++ s) :
+    (heq : bs.flatMap decodeSplitBlock = p ++ u.map (mapNT Sum.inl) ++ s) :
     ∃ b₁ b₂, bs = b₁ ++ u.map SplitBlock.orig ++ b₂ ∧
       p = b₁.flatMap decodeSplitBlock ∧ s = b₂.flatMap decodeSplitBlock := by
   rw [List.append_assoc] at heq
@@ -612,12 +612,12 @@ private theorem splitBlocks_of_eq_append_map {N : Type*}
   all_goals
     rcases u with _ | ⟨u₀, _⟩
     · exact absurd rfl hu
-    · cases u₀ <;> simp [Symbol.mapNT] at hrest
+    · cases u₀ <;> simp [mapNT] at hrest
 
 private theorem splitBlocks_of_eq_append_B {N : Type*}
     {bs : List (SplitBlock T N)} {p s : List (Symbol T (N ⊕ Fin 3))} {u : List (Symbol T N)}
     (heq : bs.flatMap decodeSplitBlock =
-      p ++ (.nonterminal (.inr 1) :: u.map (Symbol.mapNT Sum.inl)) ++ s) :
+      p ++ (.nonterminal (.inr 1) :: u.map (mapNT Sum.inl)) ++ s) :
     ∃ b₁ b₂, bs = b₁ ++ .pairAB :: u.map SplitBlock.orig ++ b₂ ∧
       p = b₁.flatMap decodeSplitBlock ++ [.nonterminal (.inr 0)] ∧
       s = b₂.flatMap decodeSplitBlock := by
@@ -628,7 +628,7 @@ private theorem splitBlocks_of_eq_append_B {N : Type*}
     | nil => simp at hrest
     | cons b _ =>
       cases b with
-      | orig x => cases x <;> simp [decodeSplitBlock, Symbol.mapNT] at hrest
+      | orig x => cases x <;> simp [decodeSplitBlock, mapNT] at hrest
       | pairAB | pairAC => simp [decodeSplitBlock] at hrest
   · simp only [List.cons_append, List.cons.injEq, true_and] at hrest
     obtain ⟨b₂', rfl, rfl⟩ := splitBlocks_of_eq_map_append hrest.symm
@@ -648,7 +648,7 @@ private theorem splitBlocks_of_eq_append_AC {N : Type*}
     | nil => simp at hrest
     | cons b bs' =>
       cases b with
-      | orig x => cases x <;> simp [decodeSplitBlock, Symbol.mapNT] at hrest
+      | orig x => cases x <;> simp [decodeSplitBlock, mapNT] at hrest
       | pairAB => simp [decodeSplitBlock] at hrest
       | pairAC =>
         simp only [List.flatMap_cons, decodeSplitBlock, List.cons_append, List.nil_append,
@@ -663,17 +663,17 @@ open Classical in
     (hnt : ∃ n, x₁ = .nonterminal n) : PhraseStructureGrammar T :=
   let d₀ : Domino (Symbol T G.NT) := ⟨x₁ :: x₂ :: rest, y₁ :: y₂ :: rhsRest⟩
   let r₁ : Domino (Symbol T (G.NT ⊕ Fin 3)) :=
-    ⟨[Symbol.mapNT Sum.inl x₁, Symbol.mapNT Sum.inl x₂],
+    ⟨[mapNT Sum.inl x₁, mapNT Sum.inl x₂],
      [.nonterminal (.inr 0), .nonterminal (.inr 1)]⟩
   let r₂ : Domino (Symbol T (G.NT ⊕ Fin 3)) :=
-    ⟨.nonterminal (.inr 1) :: rest.map (Symbol.mapNT Sum.inl),
-     .nonterminal (.inr 2) :: rhsRest.map (Symbol.mapNT Sum.inl)⟩
+    ⟨.nonterminal (.inr 1) :: rest.map (mapNT Sum.inl),
+     .nonterminal (.inr 2) :: rhsRest.map (mapNT Sum.inl)⟩
   let r₃ : Domino (Symbol T (G.NT ⊕ Fin 3)) :=
     ⟨[.nonterminal (.inr 0), .nonterminal (.inr 2)],
-     [Symbol.mapNT Sum.inl y₁, Symbol.mapNT Sum.inl y₂]⟩
+     [mapNT Sum.inl y₁, mapNT Sum.inl y₂]⟩
   { NT := G.NT ⊕ Fin 3
     initial := .inl G.initial
-    rules := (G.rules.erase d₀).image (Domino.map (Symbol.mapNT Sum.inl)) ∪ {r₁, r₂, r₃}
+    rules := (G.rules.erase d₀).image (Domino.map (mapNT Sum.inl)) ∪ {r₁, r₂, r₃}
     hasNonterminal := by
       intro d hd
       simp only [Finset.mem_union, Finset.mem_image, Finset.mem_erase, Finset.mem_insert,
@@ -691,13 +691,13 @@ private theorem mem_splitOneGrammar_rules {G : PhraseStructureGrammar T}
     {hnt : ∃ n, x₁ = .nonterminal n} {d : Domino (Symbol T (G.NT ⊕ Fin 3))} :
     d ∈ (splitOneGrammar G x₁ x₂ y₁ y₂ rest rhsRest hnt).rules ↔
       (∃ d' ∈ G.rules, d' ≠ ⟨x₁ :: x₂ :: rest, y₁ :: y₂ :: rhsRest⟩ ∧
-        d'.map (Symbol.mapNT Sum.inl) = d) ∨
-      d = ⟨[Symbol.mapNT Sum.inl x₁, Symbol.mapNT Sum.inl x₂],
+        d'.map (mapNT Sum.inl) = d) ∨
+      d = ⟨[mapNT Sum.inl x₁, mapNT Sum.inl x₂],
            [.nonterminal (.inr 0), .nonterminal (.inr 1)]⟩ ∨
-      d = ⟨.nonterminal (.inr 1) :: rest.map (Symbol.mapNT Sum.inl),
-           .nonterminal (.inr 2) :: rhsRest.map (Symbol.mapNT Sum.inl)⟩ ∨
+      d = ⟨.nonterminal (.inr 1) :: rest.map (mapNT Sum.inl),
+           .nonterminal (.inr 2) :: rhsRest.map (mapNT Sum.inl)⟩ ∨
       d = ⟨[.nonterminal (.inr 0), .nonterminal (.inr 2)],
-           [Symbol.mapNT Sum.inl y₁, Symbol.mapNT Sum.inl y₂]⟩ := by
+           [mapNT Sum.inl y₁, mapNT Sum.inl y₂]⟩ := by
   unfold splitOneGrammar
   simp only [Finset.mem_union, Finset.mem_image, Finset.mem_erase, Finset.mem_insert,
     Finset.mem_singleton]
@@ -725,21 +725,21 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', -, rfl⟩ | rfl | rfl | rfl
     · intro hmem
       obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-      have : x = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective hxEq
+      have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
       exact hG.noInitRhs d' hd' (this ▸ hx)
     · simp
     · intro hmem
       simp only [List.mem_cons, List.mem_map] at hmem
       rcases hmem with h0 | ⟨x, hx, hxEq⟩
       · cases h0
-      · have : x = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective hxEq
+      · have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
         exact hG.noInitRhs _ hd₀ (by simp [this ▸ hx])
     · intro hmem
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
       rcases hmem with h1 | h2
-      · have : y₁ = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective h1.symm
+      · have : y₁ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h1.symm
         exact hG.noInitRhs _ hd₀ (by simp [this])
-      · have : y₂ = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective h2.symm
+      · have : y₂ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h2.symm
         exact hG.noInitRhs _ hd₀ (by simp [this])
   refine ⟨⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_⟩, ?_⟩
   · intro d hd
@@ -753,18 +753,18 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
   · intro d hd hl hmem
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', -, rfl⟩ | rfl | rfl | rfl
     · obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-      have : x = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective hxEq
+      have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
       exact hG.noInitLong d' hd' (by simpa [Domino.map] using hl) (this ▸ hx)
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
       rcases hmem with h1 | h2
-      · have : x₁ = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective h1.symm
+      · have : x₁ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h1.symm
         exact hG.noInitLong _ hd₀ htop_len (by simp [this])
-      · have : x₂ = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective h2.symm
+      · have : x₂ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h2.symm
         exact hG.noInitLong _ hd₀ htop_len (by simp [this])
     · simp only [List.mem_cons, List.mem_map] at hmem
       rcases hmem with h0 | ⟨x, hx, hxEq⟩
       · cases h0
-      · have : x = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective hxEq
+      · have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
         exact hG.noInitLong _ hd₀ htop_len (by simp [this ▸ hx])
     · simp [splitOneGrammar] at hmem
   · intro d hd hl x hx
@@ -797,28 +797,28 @@ private theorem splitOneGrammar_lhsExcess_lt {G : PhraseStructureGrammar T}
   have hpos : 0 < rest.length := List.length_pos_of_ne_nil hrest
   let d₀ : Domino (Symbol T G.NT) := ⟨x₁ :: x₂ :: rest, y₁ :: y₂ :: rhsRest⟩
   let r₁ : Domino (Symbol T (G.NT ⊕ Fin 3)) :=
-    ⟨[Symbol.mapNT Sum.inl x₁, Symbol.mapNT Sum.inl x₂],
+    ⟨[mapNT Sum.inl x₁, mapNT Sum.inl x₂],
      [.nonterminal (.inr 0), .nonterminal (.inr 1)]⟩
   let r₂ : Domino (Symbol T (G.NT ⊕ Fin 3)) :=
-    ⟨.nonterminal (.inr 1) :: rest.map (Symbol.mapNT Sum.inl),
-     .nonterminal (.inr 2) :: rhsRest.map (Symbol.mapNT Sum.inl)⟩
+    ⟨.nonterminal (.inr 1) :: rest.map (mapNT Sum.inl),
+     .nonterminal (.inr 2) :: rhsRest.map (mapNT Sum.inl)⟩
   let r₃ : Domino (Symbol T (G.NT ⊕ Fin 3)) :=
     ⟨[.nonterminal (.inr 0), .nonterminal (.inr 2)],
-     [Symbol.mapNT Sum.inl y₁, Symbol.mapNT Sum.inl y₂]⟩
+     [mapNT Sum.inl y₁, mapNT Sum.inl y₂]⟩
   have h1 := Finset.sum_union_inter
-    (s₁ := (G.rules.erase d₀).image (Domino.map (Symbol.mapNT (T := T) (Sum.inl (β := Fin 3)))))
+    (s₁ := (G.rules.erase d₀).image (Domino.map (mapNT (T := T) (Sum.inl (β := Fin 3)))))
     (s₂ := ({r₁, r₂, r₃} : Finset (Domino (Symbol T (G.NT ⊕ Fin 3)))))
     (f := fun d => d.top.length - 2)
   have h2 : ((G.rules.erase d₀).image
-        (Domino.map (Symbol.mapNT (T := T) (Sum.inl (β := Fin 3))))).sum
+        (Domino.map (mapNT (T := T) (Sum.inl (β := Fin 3))))).sum
       (fun d => d.top.length - 2) = (G.rules.erase d₀).sum (fun d => d.top.length - 2) := by
     rw [Finset.sum_image fun a _ b _ h => by
       cases a
       cases b
       simp only [Domino.map, Domino.mk.injEq] at h
       exact congrArg₂ Domino.mk
-        (List.map_injective_iff.mpr (Symbol.mapNT_injective Sum.inl_injective) h.1)
-        (List.map_injective_iff.mpr (Symbol.mapNT_injective Sum.inl_injective) h.2)]
+        (List.map_injective_iff.mpr (mapNT_injective Sum.inl_injective) h.1)
+        (List.map_injective_iff.mpr (mapNT_injective Sum.inl_injective) h.2)]
     simp [Domino.map]
   have h3 : ({r₁, r₂, r₃} : Finset (Domino (Symbol T (G.NT ⊕ Fin 3)))).sum
       (fun d => d.top.length - 2) ≤ rest.length - 1 := by
@@ -838,7 +838,7 @@ private theorem splitOneGrammar_lhsExcess_lt {G : PhraseStructureGrammar T}
       lhsExcess G := Finset.sum_erase_add _ _ hd₀
   have hd₀Len : d₀.top.length - 2 = rest.length := by simp [d₀]
   change (((G.rules.erase d₀).image
-      (Domino.map (Symbol.mapNT (T := T) (Sum.inl (β := Fin 3)))) ∪
+      (Domino.map (mapNT (T := T) (Sum.inl (β := Fin 3)))) ∪
     ({r₁, r₂, r₃} : Finset _)).sum (fun d => d.top.length - 2)) < lhsExcess G
   omega
 
@@ -848,7 +848,7 @@ private theorem splitOneGrammar_language {G : PhraseStructureGrammar T}
     (hnt : ∃ n, x₁ = .nonterminal n) :
     (splitOneGrammar G x₁ x₂ y₁ y₂ rest rhsRest hnt).language = G.language := by
   let G' := splitOneGrammar G x₁ x₂ y₁ y₂ rest rhsRest hnt
-  let f : Symbol T G.NT → Symbol T (G.NT ⊕ Fin 3) := Symbol.mapNT Sum.inl
+  let f : Symbol T G.NT → Symbol T (G.NT ⊕ Fin 3) := mapNT Sum.inl
   let a : Symbol T (G.NT ⊕ Fin 3) := .nonterminal (.inr 0)
   let b : Symbol T (G.NT ⊕ Fin 3) := .nonterminal (.inr 1)
   let c : Symbol T (G.NT ⊕ Fin 3) := .nonterminal (.inr 2)
@@ -893,7 +893,7 @@ private theorem splitOneGrammar_language {G : PhraseStructureGrammar T}
     have huniq : bs = (w.map Symbol.terminal).map SplitBlock.orig := by
       have heq0 : bs.flatMap decodeSplitBlock = (w.map Symbol.terminal).map f ++ [] := by
         rw [List.append_nil, ← hbs]
-        exact (Symbol.map_mapNT_terminal (N₁ := G.NT) Sum.inl w).symm
+        exact (map_mapNT_terminal (N₁ := G.NT) Sum.inl w).symm
       obtain ⟨b₂, rfl, hb₂⟩ := splitBlocks_of_eq_map_append heq0
       cases b₂ with
       | nil => simp
@@ -931,7 +931,7 @@ private theorem splitOneGrammar_language {G : PhraseStructureGrammar T}
         · exact ih.tail (rewrites_iff_exists_domino.mpr
             ⟨d.map f, mem_splitOneGrammar_rules.mpr (Or.inl ⟨d, hd, hdeq, rfl⟩), hrew.map f⟩)
     have h := hlift (w.map Symbol.terminal) hder
-    rw [Symbol.map_mapNT_terminal (N₁ := G.NT) Sum.inl w] at h
+    rw [map_mapNT_terminal (N₁ := G.NT) Sum.inl w] at h
     exact h
 
 private theorem exists_lhs_le_two {G : PhraseStructureGrammar T} (hG : TermIsolated G) :
@@ -988,9 +988,9 @@ private noncomputable def csRulesOf (G : PhraseStructureGrammar T) (r : Fin G.ru
       ⟨[.nonterminal (.inr (r, .p1)), .nonterminal (.inr (r, .p2))],
         [.nonterminal (.inr (r, .q1)), .nonterminal (.inr (r, .p2))]⟩,
       ⟨[.nonterminal (.inr (r, .q1)), .nonterminal (.inr (r, .p2))],
-        .nonterminal (.inr (r, .q1)) :: (y₁ :: ys).map (Symbol.mapNT Sum.inl)⟩,
-      ⟨[.nonterminal (.inr (r, .q1))], [Symbol.mapNT Sum.inl y₀]⟩ }
-  | _, _ => {(ruleOf G r).map (Symbol.mapNT Sum.inl)}
+        .nonterminal (.inr (r, .q1)) :: (y₁ :: ys).map (mapNT Sum.inl)⟩,
+      ⟨[.nonterminal (.inr (r, .q1))], [mapNT Sum.inl y₀]⟩ }
+  | _, _ => {(ruleOf G r).map (mapNT Sum.inl)}
 
 open Classical in
 @[reducible] private noncomputable def twoSymbolToCS (G : PhraseStructureGrammar T) :
@@ -1041,16 +1041,16 @@ private theorem twoSymbolToCS_isContextSensitive {G : PhraseStructureGrammar T}
         simp only [List.mem_cons, List.mem_map] at hmem
         rcases hmem with h0 | ⟨x, hx, hxEq⟩
         · cases h0
-        · have : x = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective hxEq
+        · have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
           exact hG.noInitRhs _ hrmem (by simp [hbot, this ▸ hx])
       · intro hmem
         simp only [List.mem_singleton] at hmem
-        have : y₀ = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective hmem.symm
+        have : y₀ = .nonterminal G.initial := mapNT_injective Sum.inl_injective hmem.symm
         exact hG.noInitRhs _ hrmem (by simp [hbot, this])
     · rw [Finset.mem_singleton.mp hr]
       intro hmem
       obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-      have : x = .nonterminal G.initial := Symbol.mapNT_injective Sum.inl_injective hxEq
+      have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
       exact hG.noInitRhs _ hrmem (this ▸ hx)
   refine ⟨?_, fun _ => hnoRhs⟩
   intro d hd
@@ -1068,8 +1068,8 @@ private theorem twoSymbolToCS_isContextSensitive {G : PhraseStructureGrammar T}
     · exact Or.inl ⟨[], .inr (r, .p1), [.nonterminal (.inr (r, .p2))],
         [.nonterminal (.inr (r, .q1))], by simp, rfl, rfl⟩
     · exact Or.inl ⟨[.nonterminal (.inr (r, .q1))], .inr (r, .p2), [],
-        (y₁ :: ys).map (Symbol.mapNT Sum.inl), by simp, rfl, by simp⟩
-    · exact Or.inl ⟨[], .inr (r, .q1), [], [Symbol.mapNT Sum.inl y₀], by simp, rfl, rfl⟩
+        (y₁ :: ys).map (mapNT Sum.inl), by simp, rfl, by simp⟩
+    · exact Or.inl ⟨[], .inr (r, .q1), [], [mapNT Sum.inl y₀], by simp, rfl, rfl⟩
   · rename_i hnot
     rw [Finset.mem_singleton.mp hr]
     have htopLe := hle (ruleOf G r) hrmem
@@ -1084,7 +1084,7 @@ private theorem twoSymbolToCS_isContextSensitive {G : PhraseStructureGrammar T}
         have hbotNe : (ruleOf G r).bottom ≠ [] := by
           rw [htop] at hlen
           exact List.ne_nil_of_length_pos (by simp at hlen; omega)
-        exact Or.inl ⟨[], .inl n, [], (ruleOf G r).bottom.map (Symbol.mapNT Sum.inl),
+        exact Or.inl ⟨[], .inl n, [], (ruleOf G r).bottom.map (mapNT Sum.inl),
           by simp [hbotNe], by simp [Domino.map, htop], by simp [Domino.map]⟩
       · have hrest : rest = [] := by rw [htop] at htopLe; simpa using htopLe
         subst hrest
@@ -1182,11 +1182,11 @@ private theorem decodeCS_append {G : PhraseStructureGrammar T} :
 
 private theorem decodeCS_map_inl (G : PhraseStructureGrammar T) (u : List (Symbol T G.NT))
     (s : List (Symbol T (G.NT ⊕ (Fin G.rules.card × CSStage)))) :
-    decodeCS G (u.map (Symbol.mapNT Sum.inl) ++ s) = u ++ decodeCS G s := by
+    decodeCS G (u.map (mapNT Sum.inl) ++ s) = u ++ decodeCS G s := by
   induction u with
   | nil => rfl
   | cons x xs ih =>
-    cases x <;> simp [Symbol.mapNT, decodeCS, ih]
+    cases x <;> simp [mapNT, decodeCS, ih]
 
 private theorem twoSymbolToCS_producesNoncontracting_decode {G : PhraseStructureGrammar T}
     {u v : List (Symbol T (G.NT ⊕ (Fin G.rules.card × CSStage)))}
@@ -1220,25 +1220,25 @@ private theorem twoSymbolToCS_producesNoncontracting_decode {G : PhraseStructure
       · trivial
     · left
       rw [List.append_assoc, List.append_assoc, decodeCS_append p, decodeCS_append p]
-      · cases y₁ <;> simp [decodeCS, hbot, decodeCS_map_inl, Symbol.mapNT]
+      · cases y₁ <;> simp [decodeCS, hbot, decodeCS_map_inl, mapNT]
       · trivial
       · trivial
     · left
       rw [List.append_assoc, List.append_assoc, decodeCS_append p, decodeCS_append p]
       · cases s with
-        | nil => cases y₀ <;> simp [decodeCS, hbot, Symbol.mapNT]
+        | nil => cases y₀ <;> simp [decodeCS, hbot, mapNT]
         | cons z zs =>
           cases z with
-          | terminal _ => cases y₀ <;> simp [decodeCS, hbot, Symbol.mapNT]
+          | terminal _ => cases y₀ <;> simp [decodeCS, hbot, mapNT]
           | nonterminal m =>
             rcases m with m | ⟨r', k'⟩
-            · cases y₀ <;> simp [decodeCS, hbot, Symbol.mapNT]
+            · cases y₀ <;> simp [decodeCS, hbot, mapNT]
             · cases k' with
-              | p1 | q1 => cases y₀ <;> simp [decodeCS, hbot, Symbol.mapNT]
+              | p1 | q1 => cases y₀ <;> simp [decodeCS, hbot, mapNT]
               | p2 =>
                 by_cases hrr : r = r'
-                · subst hrr; cases y₀ <;> simp [decodeCS, hbot, Symbol.mapNT]
-                · cases y₀ <;> simp [decodeCS, hbot, Symbol.mapNT, hrr]
+                · subst hrr; cases y₀ <;> simp [decodeCS, hbot, mapNT]
+                · cases y₀ <;> simp [decodeCS, hbot, mapNT, hrr]
       · cases y₀ <;> trivial
       · trivial
   · rw [Finset.mem_singleton.mp hr] at hlen ⊢
@@ -1248,17 +1248,17 @@ private theorem twoSymbolToCS_producesNoncontracting_decode {G : PhraseStructure
     have hbotPos : 0 < (ruleOf G r).bottom.length := by
       simp only [Domino.map_top, Domino.map_bottom, List.length_map] at hlen
       omega
-    have hnot1 : notStartsWithP2 (G := G) (((ruleOf G r).map (Symbol.mapNT Sum.inl)).top ++ s) := by
+    have hnot1 : notStartsWithP2 (G := G) (((ruleOf G r).map (mapNT Sum.inl)).top ++ s) := by
       cases h : (ruleOf G r).top with
       | nil => rw [h] at htopPos; simp at htopPos
-      | cons x _ => rw [Domino.map_top, h]; cases x <;> simp [Symbol.mapNT, notStartsWithP2]
+      | cons x _ => rw [Domino.map_top, h]; cases x <;> simp [mapNT, notStartsWithP2]
     have hnot2 :
-        notStartsWithP2 (G := G) (((ruleOf G r).map (Symbol.mapNT Sum.inl)).bottom ++ s) := by
+        notStartsWithP2 (G := G) (((ruleOf G r).map (mapNT Sum.inl)).bottom ++ s) := by
       cases h : (ruleOf G r).bottom with
       | nil => rw [h] at hbotPos; simp at hbotPos
-      | cons x _ => rw [Domino.map_bottom, h]; cases x <;> simp [Symbol.mapNT, notStartsWithP2]
-    change G.Produces (decodeCS G (p ++ ((ruleOf G r).map (Symbol.mapNT Sum.inl)).top ++ s))
-      (decodeCS G (p ++ ((ruleOf G r).map (Symbol.mapNT Sum.inl)).bottom ++ s))
+      | cons x _ => rw [Domino.map_bottom, h]; cases x <;> simp [mapNT, notStartsWithP2]
+    change G.Produces (decodeCS G (p ++ ((ruleOf G r).map (mapNT Sum.inl)).top ++ s))
+      (decodeCS G (p ++ ((ruleOf G r).map (mapNT Sum.inl)).bottom ++ s))
     rw [List.append_assoc, List.append_assoc, decodeCS_append p _ hnot1, decodeCS_append p _ hnot2]
     simp only [Domino.map_top, Domino.map_bottom, decodeCS_map_inl]
     exact ⟨decodeCS G p, ruleOf G r, decodeCS G s, hrmem,
@@ -1268,7 +1268,7 @@ private theorem twoSymbolToCS_sim_binary {G : PhraseStructureGrammar T} (r : Fin
     {A B : G.NT} {y₀ y₁ : Symbol T G.NT} {ys : List (Symbol T G.NT)}
     (htop : (ruleOf G r).top = [.nonterminal A, .nonterminal B])
     (hbot : (ruleOf G r).bottom = y₀ :: y₁ :: ys) (p s : List (Symbol T G.NT)) :
-    let f : Symbol T G.NT → Symbol T (G.NT ⊕ Fin G.rules.card × CSStage) := Symbol.mapNT Sum.inl
+    let f : Symbol T G.NT → Symbol T (G.NT ⊕ Fin G.rules.card × CSStage) := mapNT Sum.inl
     (twoSymbolToCS G).Derives ((p ++ (ruleOf G r).top ++ s).map f)
       ((p ++ (ruleOf G r).bottom ++ s).map f) := by
   classical
@@ -1304,7 +1304,7 @@ private theorem twoSymbolToCS_language {G : PhraseStructureGrammar T}
     (twoSymbolToCS G).language = G.language := by
   classical
   have hCS := twoSymbolToCS_isContextSensitive hG hle
-  let f : Symbol T G.NT → Symbol T (G.NT ⊕ Fin G.rules.card × CSStage) := Symbol.mapNT Sum.inl
+  let f : Symbol T G.NT → Symbol T (G.NT ⊕ Fin G.rules.card × CSStage) := mapNT Sum.inl
   ext w
   cases w with
   | nil =>
@@ -1319,7 +1319,7 @@ private theorem twoSymbolToCS_language {G : PhraseStructureGrammar T}
         rcases hr with h | h | h | h | h <;> cases congrArg Domino.bottom h
       · have hEq := (Finset.mem_singleton.mp hr).symm
         have htop : (ruleOf G r).top = [.nonterminal G.initial] :=
-          List.map_injective_iff.mpr (Symbol.mapNT_injective Sum.inl_injective)
+          List.map_injective_iff.mpr (mapNT_injective Sum.inl_injective)
             (by simpa [Domino.map, twoSymbolToCS] using congrArg Domino.top hEq)
         have hbot : (ruleOf G r).bottom = [] := by
           simpa [Domino.map] using congrArg Domino.bottom hEq
@@ -1354,7 +1354,7 @@ private theorem twoSymbolToCS_language {G : PhraseStructureGrammar T}
           · exact ih.tail hprod
       have hterm : decodeCS G (w.map (Symbol.terminal (N := G.NT ⊕ _))) =
           w.map Symbol.terminal := by
-        rw [← Symbol.map_mapNT_terminal (N₁ := G.NT) Sum.inl w]
+        rw [← map_mapNT_terminal (N₁ := G.NT) Sum.inl w]
         simpa [decodeCS] using decodeCS_map_inl G (w.map Symbol.terminal) []
       change G.Derives [.nonterminal G.initial] (w.map Symbol.terminal)
       simpa [twoSymbolToCS, decodeCS, hterm] using hdec _ _ hnc
@@ -1378,7 +1378,7 @@ private theorem twoSymbolToCS_language {G : PhraseStructureGrammar T}
           · exact ih.tail (rewrites_iff_exists_domino.mpr
               ⟨d.map f, hrEq ▸ hrMem _ (by simp [f]), hrew.map f⟩)
       have h := hlift (w.map Symbol.terminal) hder
-      rw [Symbol.map_mapNT_terminal (N₁ := G.NT) Sum.inl w] at h
+      rw [map_mapNT_terminal (N₁ := G.NT) Sum.inl w] at h
       exact h
 
 /-- **Equivalence of noncontracting and context-sensitive grammars**

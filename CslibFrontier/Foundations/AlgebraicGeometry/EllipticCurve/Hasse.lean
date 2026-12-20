@@ -21,13 +21,14 @@ file proves the bound in odd characteristic and combines it with the two cases o
 two (`HasseCharTwoSupersingular` and `HasseCharTwoOrdinary`).
 
 Let `F` have odd characteristic, let `g = X³ + α X² + β X + γ` over `F` with `Δ ≠ 0`, and let
-`S = ∑ₓ χ(g(x))` (`WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)` over `F(T)`
-(`WeierstrassCurve.Manin.twist`), the Frobenius point `P₁ = (D T^q, D^((q+3)/2))` has height `q`
-and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`. Since `d P₀ = 1`, Manin's discriminant
-bound `WeierstrassCurve.Manin.sq_le_of_d_eq_one` gives `S² ≤ 4 q`. Together with the point count
-`#E(F) = q + 1 + S` (`WeierstrassCurve.natCard_point_eq`) this is Hasse's bound. The argument is
-Manin's elementary proof [Manin1956]; the implementation notes of `ManinHeight` map its steps to
-this development.
+`S = ∑ₓ χ(g(x))` (`Cslib.ForMathlib.WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)`
+over `F(T)` (`Cslib.ForMathlib.WeierstrassCurve.Manin.twist`), the Frobenius point
+`P₁ = (D T^q, D^((q+3)/2))` has height `q` and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`.
+Since `d P₀ = 1`, Manin's discriminant bound
+`Cslib.ForMathlib.WeierstrassCurve.Manin.sq_le_of_d_eq_one` gives `S² ≤ 4 q`. Together with the
+point count `#E(F) = q + 1 + S` (`Cslib.ForMathlib.WeierstrassCurve.natCard_point_eq`) this is
+Hasse's bound. The argument is Manin's elementary proof [Manin1956]; the implementation notes of
+`ManinHeight` map its steps to this development.
 
 The height of `P₁ - P₀` comes from the group law: `x(P₁ - P₀) / D = N / (T^q - T)²` with
 `N = D (D^m + 1)² - (α + T^q + T) (T^q - T)²` and `m = q / 2`. The exponent `1 + χ(g(c))` of
@@ -70,6 +71,9 @@ noncomputable section
 open Polynomial
 
 namespace WeierstrassCurve.Manin
+
+open Cslib.ForMathlib.WeierstrassCurve
+open Cslib.ForMathlib.WeierstrassCurve.Manin
 
 /-! ### Simple roots of the cubic -/
 
@@ -297,13 +301,16 @@ end WeierstrassCurve.Manin
 
 namespace WeierstrassCurve
 
+open Cslib.ForMathlib.WeierstrassCurve (cubicCharSum ofCubic)
+open Cslib.ForMathlib.WeierstrassCurve.Manin (d_P₀ hasScaledBInvariants_twist sq_le_of_d_eq_one)
+
 /-- **Manin's bound** on the character sum: `S² ≤ 4 q` when `Y² = g(X)` is elliptic over a finite
 field of odd characteristic with `q` elements. -/
 theorem cubicCharSum_sq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (hF : ringChar F ≠ 2) {α β γ : F} (hΔ : (ofCubic α β γ).Δ ≠ 0) :
     cubicCharSum α β γ ^ 2 ≤ 4 * (Fintype.card F : ℤ) := by
-  have h := Manin.sq_le_of_d_eq_one (Manin.hasScaledBInvariants_twist α β γ) hΔ
-    (P := Manin.P₁ α β γ) (Manin.d_P₀ hΔ)
+  have h := sq_le_of_d_eq_one (hasScaledBInvariants_twist α β γ) hΔ
+    (P := Manin.P₁ α β γ) (d_P₀ hΔ)
   rw [Manin.d_P₁_sub_P₀ hF hΔ, Manin.d_P₁ hF hΔ, show (Fintype.card F + 1 + cubicCharSum α β γ -
     Fintype.card F - 1 : ℤ) = cubicCharSum α β γ by ring] at h
   exact h

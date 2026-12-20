@@ -18,7 +18,8 @@ import CslibFrontier.Tactic.NatDegree
 Over a finite field `F` of characteristic two with `q = 2 ^ n` elements, a curve with `j = 0` has
 the normal form `Y² + a Y = f(X)` with `f = X³ + b X + c` and `a ≠ 0`. Its Artin–Schreier twist
 over `F(T)` is `Y² + a Y = X³ + b X + f(T) - c`; in characteristic two it has the `b`-invariants of
-`Y² + a Y = X³ + b X`. This gives `WeierstrassCurve.Manin.HasScaledBInvariants` with `D = 1`,
+`Y² + a Y = X³ + b X`. This gives `Cslib.ForMathlib.WeierstrassCurve.Manin.HasScaledBInvariants`
+with `D = 1`,
 and Manin's height is read on `x` itself. The Frobenius point is `P₀ = (T^q, h)` with
 `h = a · tr(f(T) / a²)`, where `tr u = u + u² + ⋯ + u^(2^(n-1))`, and `Q = (T, 0)` has height
 `1`. The group law gives `x(P₀ - Q) = N / (T^q - T)²`, and `T - x` divides the reduced
@@ -55,6 +56,11 @@ noncomputable section
 open Cslib Polynomial
 
 namespace WeierstrassCurve.Manin.CharTwo
+
+open Cslib.ForMathlib.WeierstrassCurve (cubicPoly cubicPoly_pow_card natDegree_cubicPoly)
+open Cslib.ForMathlib.WeierstrassCurve.Manin (HasScaledBInvariants d d_some_of_x_eq
+  d_some_eq_sum_add_one nonsingular_map_of_equation sq_le_of_d_eq_one
+  X_sub_C_dvd_X_pow_card_sub_X)
 
 namespace Supersingular
 
@@ -316,8 +322,8 @@ theorem natCard_point_curve (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) (b c : 
     Nat.card (curve a b c).toAffine.Point =
       1 + 2 * Nat.card {x : F // frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} := by
   classical
-  rw [(curve a b c).toAffine.natCard_point_eq_one_add_equation
-    (by rw [curve_Δ]; exact pow_ne_zero _ ha)]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation
+    (curve a b c).toAffine (by rw [curve_Δ]; exact pow_ne_zero _ ha)]
   congr 1
   rw [Nat.card_congr (Equiv.subtypeProdEquivSigmaSubtype fun x y ↦
     (curve a b c).toAffine.Equation x y), Nat.card_sigma]

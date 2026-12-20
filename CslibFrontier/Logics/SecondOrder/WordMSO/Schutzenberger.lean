@@ -855,7 +855,7 @@ theorem isStarFree_iff_isRegular_and_isAperiodicMonoid_syntacticMonoid :
   · have : Finite L.SyntacticMonoid := (Language.IsRegular.iff_finite_syntacticMonoid L).1 hreg
     have := isStarFree_preimage_of_isAperiodicMonoid hap L.homSyntacticMonoid
       ((L.homSyntacticMonoid ∘ FreeMonoid.ofList) '' L)
-    rwa [Language.preimage_image_homSyntacticMonoid] at this
+    rwa [Cslib.ForMathlib.Language.preimage_image_homSyntacticMonoid] at this
 
 /-- **Schützenberger's theorem**, monoid form: over a finite alphabet, a language is star-free if
 and only if it is recognized by a finite aperiodic monoid. -/
@@ -867,7 +867,7 @@ theorem isStarFree_iff_exists_isAperiodicMonoid :
     exact ⟨L.SyntacticMonoid, inferInstance,
       (Language.IsRegular.iff_finite_syntacticMonoid L).1 hreg, hap, L.homSyntacticMonoid,
       (L.homSyntacticMonoid ∘ FreeMonoid.ofList) '' L,
-      Language.preimage_image_homSyntacticMonoid L⟩
+      Cslib.ForMathlib.Language.preimage_image_homSyntacticMonoid L⟩
   · rw [← hfS]
     exact isStarFree_preimage_of_isAperiodicMonoid hM f S
 

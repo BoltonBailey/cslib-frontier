@@ -62,6 +62,7 @@ public section
 namespace Cslib.Language
 
 open Cslib.PostCorrespondence Cslib.Automata
+open Cslib.ForMathlib.Symbol Cslib.ForMathlib.ContextFreeRule
 
 variable {T : Type*}
 
@@ -264,7 +265,7 @@ open Classical in
 noncomputable abbrev ofContextFree (g : ContextFreeGrammar T) : MatrixGrammar T where
   NT := g.NT
   initial := g.initial
-  matrices := g.rules.image fun r => [⟨r.toDomino, false⟩]
+  matrices := g.rules.image fun r => [⟨toDomino r, false⟩]
   hasNonterminal := by
     intro m hm s hs
     obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp hm
@@ -281,12 +282,12 @@ noncomputable abbrev ofContextFree (g : ContextFreeGrammar T) : MatrixGrammar T 
     obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hm
     rw [MatrixStep.appliesList_singleton_iff] at happ
     rcases happ with hrew | ⟨hac, -, -⟩
-    · exact ⟨r, hr, (ContextFreeRule.toDomino_rewrites_iff r).mp hrew⟩
+    · exact ⟨r, hr, (toDomino_rewrites_iff r).mp hrew⟩
     · cases hac
   · rintro ⟨r, hr, hrew⟩
-    refine ⟨[⟨r.toDomino, false⟩], Finset.mem_image_of_mem _ hr, ?_⟩
+    refine ⟨[⟨toDomino r, false⟩], Finset.mem_image_of_mem _ hr, ?_⟩
     exact MatrixStep.appliesList_singleton_iff.mpr
-      (Or.inl ((ContextFreeRule.toDomino_rewrites_iff r).mpr hrew))
+      (Or.inl ((toDomino_rewrites_iff r).mpr hrew))
 
 @[simp] theorem ofContextFree_language (g : ContextFreeGrammar T) :
     (ofContextFree g).language = g.language := by
@@ -373,10 +374,10 @@ private theorem derivesFrom_ofContextFree_iff (g : ContextFreeGrammar T)
     induction h with
     | @done ℓ _ _ hrew =>
       exact .single ⟨(g.rules.equivFin.symm ℓ).val, (g.rules.equivFin.symm ℓ).property,
-        (ContextFreeRule.toDomino_rewrites_iff _).mp hrew⟩
+        (toDomino_rewrites_iff _).mp hrew⟩
     | @succ ℓ _ _ _ _ hrew _ _ ih =>
       exact .head ⟨(g.rules.equivFin.symm ℓ).val, (g.rules.equivFin.symm ℓ).property,
-        (ContextFreeRule.toDomino_rewrites_iff _).mp hrew⟩ ih
+        (toDomino_rewrites_iff _).mp hrew⟩ ih
     | fail _ hmem _ => exact False.elim hmem
   · intro h
     induction h using Relation.TransGen.head_induction_on with
@@ -384,13 +385,13 @@ private theorem derivesFrom_ofContextFree_iff (g : ContextFreeGrammar T)
       obtain ⟨r, hr, hrew⟩ := hp
       refine ⟨g.rules.equivFin ⟨r, hr⟩, .done ?_⟩
       simpa [ofContextFree, ContextFreeGrammar.toLabeledGrammar] using
-        (ContextFreeRule.toDomino_rewrites_iff r).mpr hrew
+        (toDomino_rewrites_iff r).mpr hrew
     | head hp _ ih =>
       obtain ⟨r, hr, hrew⟩ := hp
       obtain ⟨ℓ', h'⟩ := ih
       refine ⟨g.rules.equivFin ⟨r, hr⟩, .succ ?_ trivial h'⟩
       simpa [ofContextFree, ContextFreeGrammar.toLabeledGrammar] using
-        (ContextFreeRule.toDomino_rewrites_iff r).mpr hrew
+        (toDomino_rewrites_iff r).mpr hrew
 
 /-- An unconstrained programmed `ContextFreeGrammar` reproduces `ContextFreeGrammar.language`. -/
 @[simp] theorem ofContextFree_language (g : ContextFreeGrammar T) :
@@ -428,13 +429,13 @@ private lemma RegToMatNT.sym_injective {N Q : Type} :
 private lemma regToMat_rewrites_state_iff {N Q : Type} (q₁ q : Q)
     (u : List (Symbol T N)) (w rhs : List (Symbol T (RegToMatNT N Q))) :
     (Domino.mk [.nonterminal (RegToMatNT.state q₁)] rhs).Rewrites
-        (u.map (Symbol.mapNT RegToMatNT.sym) ++ [.nonterminal (.state q)]) w ↔
-      q₁ = q ∧ w = u.map (Symbol.mapNT RegToMatNT.sym) ++ rhs := by
+        (u.map (mapNT RegToMatNT.sym) ++ [.nonterminal (.state q)]) w ↔
+      q₁ = q ∧ w = u.map (mapNT RegToMatNT.sym) ++ rhs := by
   have hnot : Symbol.nonterminal (T := T) (RegToMatNT.state q₁) ∉
-      u.map (Symbol.mapNT RegToMatNT.sym) := by
+      u.map (mapNT RegToMatNT.sym) := by
     intro hmem
     obtain ⟨x, -, hx⟩ := List.mem_map.mp hmem
-    exact Symbol.nonterminal_notMem_range_mapNT
+    exact nonterminal_notMem_range_mapNT
       (f := RegToMatNT.sym (N := N) (Q := Q)) (B := .state q₁)
       (by rintro ⟨_, h⟩; cases h) ⟨x, hx⟩
   constructor
@@ -446,7 +447,7 @@ private lemma regToMat_rewrites_state_iff {N Q : Type} (q₁ q : Q)
     have h := Domino.rewrites_unique_elem hnot List.not_mem_nil (by simpa using hrew)
     exact ⟨rfl, by simpa using h⟩
   · rintro ⟨rfl, rfl⟩
-    exact ⟨u.map (Symbol.mapNT RegToMatNT.sym), [], by simp, by simp⟩
+    exact ⟨u.map (mapNT RegToMatNT.sym), [], by simp, by simp⟩
 
 private noncomputable def regToMatInit (G : RegularControlledGrammar T) {Q : Type}
     (da : DA.FinAcc Q G.grammar.Label) : List (MatrixStep T (RegToMatNT G.grammar.NT Q)) :=
@@ -458,7 +459,7 @@ private noncomputable def regToMatStep (G : RegularControlledGrammar T) {Q : Typ
     (da : DA.FinAcc Q G.grammar.Label) (p : Q × G.grammar.Label) :
     List (MatrixStep T (RegToMatNT G.grammar.NT Q)) :=
   [⟨⟨[.nonterminal (.state p.fst)], [.nonterminal (.state (da.tr p.fst p.snd))]⟩, false⟩,
-   ⟨(G.grammar.rule p.snd).map (Symbol.mapNT RegToMatNT.sym), decide (p.snd ∈ G.ac)⟩]
+   ⟨(G.grammar.rule p.snd).map (mapNT RegToMatNT.sym), decide (p.snd ∈ G.ac)⟩]
 
 private noncomputable def regToMatFinish (G : RegularControlledGrammar T) {Q : Type}
     (q : Q) : List (MatrixStep T (RegToMatNT G.grammar.NT Q)) :=
@@ -538,24 +539,24 @@ private def regToMatInv (G : RegularControlledGrammar T) {Q : Type}
     (da : DA.FinAcc Q G.grammar.Label) (x : List (Symbol T (RegToMatNT G.grammar.NT Q))) : Prop :=
   x = [.nonterminal .start] ∨
     (∃ u π, (G.grammar.acLTS G.ac).MTr [.nonterminal G.grammar.initial] π u ∧
-      x = u.map (Symbol.mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.mtr da.start π))]) ∨
+      x = u.map (mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.mtr da.start π))]) ∨
     (∃ u, G.grammar.ControlledDerives G.control G.ac [.nonterminal G.grammar.initial] u ∧
-      x = u.map (Symbol.mapNT RegToMatNT.sym))
+      x = u.map (mapNT RegToMatNT.sym))
 
 private lemma regToMat_notMem_mapSym {N Q : Type} {A : RegToMatNT N Q}
     (hA : ∀ n : N, A ≠ .sym n) (u : List (Symbol T N)) :
-    Symbol.nonterminal (T := T) A ∉ u.map (Symbol.mapNT RegToMatNT.sym) := by
+    Symbol.nonterminal (T := T) A ∉ u.map (mapNT RegToMatNT.sym) := by
   intro hm
   obtain ⟨x, -, hx⟩ := List.mem_map.mp hm
-  exact Symbol.nonterminal_notMem_range_mapNT
+  exact nonterminal_notMem_range_mapNT
     (f := RegToMatNT.sym (N := N) (Q := Q)) (B := A) (by rintro ⟨n, h⟩; exact hA n h.symm) ⟨x, hx⟩
 
 private lemma regToMat_state_notMem_range {N Q : Type} (q : Q) :
     ∀ b ∈ ([Symbol.nonterminal (T := T) (RegToMatNT.state (N := N) q)] : List _),
-      b ∉ Set.range (Symbol.mapNT (T := T) (RegToMatNT.sym (N := N) (Q := Q))) := by
+      b ∉ Set.range (mapNT (T := T) (RegToMatNT.sym (N := N) (Q := Q))) := by
   intro b hb
   obtain rfl := List.mem_singleton.mp hb
-  exact Symbol.nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h)
+  exact nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h)
 
 private lemma regToMatFromDA_step_preserves (G : RegularControlledGrammar T) {Q : Type} [Finite Q]
     (da : DA.FinAcc Q G.grammar.Label) (hda : Acceptor.language da = G.control)
@@ -565,7 +566,7 @@ private lemma regToMatFromDA_step_preserves (G : RegularControlledGrammar T) {Q 
   classical
   obtain ⟨m, hm, happ⟩ := hstep
   have hlift_inj :=
-    Symbol.mapNT_injective (T := T) (RegToMatNT.sym_injective (N := G.grammar.NT) (Q := Q))
+    mapNT_injective (T := T) (RegToMatNT.sym_injective (N := G.grammar.NT) (Q := Q))
   rcases (mem_regToMatFromDA_matrices G da).mp hm with rfl | ⟨⟨q, ℓ⟩, rfl⟩ | ⟨q, hqacc, rfl⟩
   · rw [regToMatInit, MatrixStep.appliesList_singleton_iff] at happ
     rcases happ with hrew | ⟨hf, -⟩
@@ -585,7 +586,7 @@ private lemma regToMatFromDA_step_preserves (G : RegularControlledGrammar T) {Q 
       · exact False.elim (by simpa using hrew₁.mem_of_top_singleton)
       · obtain ⟨rfl, rfl⟩ := (regToMat_rewrites_state_iff q (da.mtr da.start π) u z _).mp hrew₁
         have hstep_tr : ∃ v, (G.grammar.acLTS G.ac).Tr u ℓ v ∧
-            y = v.map (Symbol.mapNT RegToMatNT.sym) ++
+            y = v.map (mapNT RegToMatNT.sym) ++
               [.nonterminal (.state (da.tr (da.mtr da.start π) ℓ))] := by
           rcases hs₂ with hrew₂ | ⟨hdec, hni, rfl⟩
           · obtain ⟨_, hn⟩ := G.grammar.hasNonterminal ℓ
@@ -612,25 +613,25 @@ private lemma regToMatFromDA_mtr_sim (G : RegularControlledGrammar T) {Q : Type}
     (da : DA.FinAcc Q G.grammar.Label) {q : Q} {u v : List (Symbol T G.grammar.NT)}
     {π : List G.grammar.Label} (hmtr : (G.grammar.acLTS G.ac).MTr u π v) :
     (regToMatFromDA G da).Derives
-      (u.map (Symbol.mapNT RegToMatNT.sym) ++ [.nonterminal (.state q)])
-      (v.map (Symbol.mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.mtr q π))]) := by
+      (u.map (mapNT RegToMatNT.sym) ++ [.nonterminal (.state q)])
+      (v.map (mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.mtr q π))]) := by
   classical
   have hlift_inj :=
-    Symbol.mapNT_injective (T := T) (RegToMatNT.sym_injective (N := G.grammar.NT) (Q := Q))
+    mapNT_injective (T := T) (RegToMatNT.sym_injective (N := G.grammar.NT) (Q := Q))
   induction hmtr generalizing q with
   | refl => exact .refl
   | @stepL u ℓ w π v htr _ ih =>
     have hprod : (regToMatFromDA G da).Produces
-        (u.map (Symbol.mapNT RegToMatNT.sym) ++ [.nonterminal (.state q)])
-        (w.map (Symbol.mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.tr q ℓ))]) := by
+        (u.map (mapNT RegToMatNT.sym) ++ [.nonterminal (.state q)])
+        (w.map (mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.tr q ℓ))]) := by
       refine ⟨regToMatStep G da (q, ℓ),
         (mem_regToMatFromDA_matrices G da).mpr (Or.inr (Or.inl ⟨(q, ℓ), rfl⟩)), ?_⟩
       rw [regToMatStep, MatrixStep.appliesList_cons_iff]
-      refine ⟨u.map (Symbol.mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.tr q ℓ))],
+      refine ⟨u.map (mapNT RegToMatNT.sym) ++ [.nonterminal (.state (da.tr q ℓ))],
         Or.inl ((regToMat_rewrites_state_iff q q u _ _).mpr ⟨rfl, rfl⟩),
         MatrixStep.appliesList_singleton_iff.mpr ?_⟩
       rcases htr with hrew | ⟨hmem, hni, rfl⟩
-      · exact Or.inl ((hrew.map (Symbol.mapNT RegToMatNT.sym)).append_right _)
+      · exact Or.inl ((hrew.map (mapNT RegToMatNT.sym)).append_right _)
       · exact Or.inr ⟨decide_eq_true hmem, fun hin =>
           hni ((Domino.isInfix_map_append_iff hlift_inj (regToMat_state_notMem_range _)).mp hin),
           rfl⟩
@@ -649,7 +650,7 @@ private lemma regToMatFromDA_language (G : RegularControlledGrammar T) {Q : Type
     (da : DA.FinAcc Q G.grammar.Label) (hda : Acceptor.language da = G.control) :
     (regToMatFromDA G da).language = G.language := by
   have hlift_inj :=
-    Symbol.mapNT_injective (T := T) (RegToMatNT.sym_injective (N := G.grammar.NT) (Q := Q))
+    mapNT_injective (T := T) (RegToMatNT.sym_injective (N := G.grammar.NT) (Q := Q))
   ext w
   rw [MatrixGrammar.mem_language_iff, RegularControlledGrammar.language,
     LabeledGrammar.mem_controlledLanguage_iff]
@@ -660,16 +661,16 @@ private lemma regToMatFromDA_language (G : RegularControlledGrammar T) {Q : Type
         (Symbol.nonterminal (T := T) (RegToMatNT.start (N := G.grammar.NT) (Q := Q)) ∈ ·) h0
     · simpa using congrArg (Symbol.nonterminal (T := T)
         (RegToMatNT.state (N := G.grammar.NT) (da.mtr da.start π)) ∈ ·) h1
-    · rw [← Symbol.map_mapNT_terminal (RegToMatNT.sym (N := G.grammar.NT) (Q := Q)) w] at h2
+    · rw [← map_mapNT_terminal (RegToMatNT.sym (N := G.grammar.NT) (Q := Q)) w] at h2
       exact (List.map_injective_iff.mpr hlift_inj h2).symm ▸ hcd
   · rintro ⟨π, hπ, hmtr⟩
     have hinit : (regToMatFromDA G da).Produces [.nonterminal .start]
-        ([.nonterminal G.grammar.initial].map (Symbol.mapNT RegToMatNT.sym) ++
+        ([.nonterminal G.grammar.initial].map (mapNT RegToMatNT.sym) ++
           [.nonterminal (.state da.start)]) :=
       ⟨regToMatInit G da, (mem_regToMatFromDA_matrices G da).mpr (Or.inl rfl),
         MatrixStep.appliesList_singleton_iff.mpr (Or.inl ⟨[], [], rfl, by simp⟩)⟩
     have hfin : (regToMatFromDA G da).Produces
-        ((w.map Symbol.terminal).map (Symbol.mapNT RegToMatNT.sym) ++
+        ((w.map Symbol.terminal).map (mapNT RegToMatNT.sym) ++
           [.nonterminal (.state (da.mtr da.start π))])
         (w.map Symbol.terminal) :=
       ⟨regToMatFinish G (da.mtr da.start π),
@@ -762,7 +763,7 @@ private noncomputable def matToProgNext (M : MatrixGrammar T) (k : Fin M.matrice
 private noncomputable def matToProgRule (M : MatrixGrammar T) :
     MatToProgLabel M → Domino (Symbol T (MatToProgNT M.NT))
   | .init => ⟨[.nonterminal .start], [.nonterminal (.sym M.initial), .nonterminal .guard]⟩
-  | .step k i => ((matAt M k)[i]).rule.map (Symbol.mapNT MatToProgNT.sym)
+  | .step k i => ((matAt M k)[i]).rule.map (mapNT MatToProgNT.sym)
   | .finish => ⟨[.nonterminal .guard], []⟩
 
 private noncomputable def matToProgSuccess (M : MatrixGrammar T) :
@@ -839,7 +840,7 @@ private lemma matToProg_start_notMem_top (M : MatrixGrammar T) {ℓ : MatToProgL
   | step k i =>
     intro hmem
     obtain ⟨a, -, ha⟩ := List.mem_map.mp hmem
-    exact Symbol.nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h) ⟨a, ha⟩
+    exact nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h) ⟨a, ha⟩
   | finish => simp [matToProgRule]
 
 private lemma matToProg_start_mem_of_ne_init (M : MatrixGrammar T)
@@ -864,20 +865,20 @@ private lemma matToProg_start_mem_of_ne_init (M : MatrixGrammar T)
 private lemma matToProg_rewrites_guard_iff {N : Type} (u : List (Symbol T N))
     (w : List (Symbol T (MatToProgNT N))) :
     (Domino.mk [.nonterminal MatToProgNT.guard] []).Rewrites
-        (u.map (Symbol.mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) w ↔
-      w = u.map (Symbol.mapNT MatToProgNT.sym) := by
+        (u.map (mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) w ↔
+      w = u.map (mapNT MatToProgNT.sym) := by
   have hnot : Symbol.nonterminal (T := T) (MatToProgNT.guard (N := N)) ∉
-      u.map (Symbol.mapNT MatToProgNT.sym) := by
+      u.map (mapNT MatToProgNT.sym) := by
     intro hmem
     obtain ⟨a, -, ha⟩ := List.mem_map.mp hmem
-    exact Symbol.nonterminal_notMem_range_mapNT
+    exact nonterminal_notMem_range_mapNT
       (f := MatToProgNT.sym (N := N)) (B := .guard) (by rintro ⟨_, h⟩; cases h) ⟨a, ha⟩
   constructor
   · intro hrew
     have h := Domino.rewrites_unique_elem hnot List.not_mem_nil (by simpa using hrew)
     simpa using h
   · rintro rfl
-    exact ⟨u.map (Symbol.mapNT MatToProgNT.sym), [], by simp, by simp⟩
+    exact ⟨u.map (mapNT MatToProgNT.sym), [], by simp, by simp⟩
 
 private lemma matToProg_sound_step (M : MatrixGrammar T) {k : Fin M.matrices.card}
     {i : Fin (matAt M k).length} {ℓ' : MatToProgLabel M} {u u' : List (Symbol T M.NT)}
@@ -904,28 +905,28 @@ private lemma matToProg_sound_step (M : MatrixGrammar T) {k : Fin M.matrices.car
 
 private lemma matToProg_guard_notMem (M : MatrixGrammar T) :
     ∀ b ∈ ([Symbol.nonterminal (T := T) (MatToProgNT.guard (N := M.NT))] : List _),
-      b ∉ Set.range (Symbol.mapNT MatToProgNT.sym) := by
+      b ∉ Set.range (mapNT MatToProgNT.sym) := by
   intro b hb
   obtain rfl := List.mem_singleton.mp hb
-  exact Symbol.nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h)
+  exact nonterminal_notMem_range_mapNT (by rintro ⟨_, h⟩; cases h)
 
 private lemma matToProg_sound (M : MatrixGrammar T) {ℓ : MatToProgLabel M}
     {x y : List (Symbol T (MatToProgNT M.NT))} {w : List T} :
     (matToProg M).DerivesFrom ℓ x y →
     y = w.map Symbol.terminal →
     ∀ u : List (Symbol T M.NT),
-      x = u.map (Symbol.mapNT MatToProgNT.sym) ++ [.nonterminal .guard] →
+      x = u.map (mapNT MatToProgNT.sym) ++ [.nonterminal .guard] →
       (ℓ = .finish → M.Derives u (w.map Symbol.terminal)) ∧
       (∀ k i, ℓ = .step k i →
         ∃ v, MatrixStep.AppliesList ((matAt M k).drop i.val) u v ∧
           M.Derives v (w.map Symbol.terminal))
   | .done hrew => by
     rintro rfl u rfl
-    have hinj := Symbol.mapNT_injective (T := T) (MatToProgNT.sym_injective (N := M.NT))
+    have hinj := mapNT_injective (T := T) (MatToProgNT.sym_injective (N := M.NT))
     refine ⟨?_, ?_⟩
     · rintro rfl
       have h := (matToProg_rewrites_guard_iff u _).mp hrew
-      rw [← Symbol.map_mapNT_terminal MatToProgNT.sym w] at h
+      rw [← map_mapNT_terminal MatToProgNT.sym w] at h
       exact (List.map_injective_iff.mpr hinj h).symm ▸ .refl
     · rintro k i rfl
       obtain ⟨_, hn⟩ := M.hasNonterminal _ (matAt_mem M k) _ (List.getElem_mem i.isLt)
@@ -939,7 +940,7 @@ private lemma matToProg_sound (M : MatrixGrammar T) {ℓ : MatToProgLabel M}
     rintro k i rfl
     obtain ⟨_, hn⟩ := M.hasNonterminal _ (matAt_mem M k) _ (List.getElem_mem i.isLt)
     obtain ⟨u', hu', rfl⟩ := (Domino.rewrites_map_append_iff
-      (Symbol.mapNT_injective MatToProgNT.sym_injective) (List.ne_nil_of_mem hn)
+      (mapNT_injective MatToProgNT.sym_injective) (List.ne_nil_of_mem hn)
       (matToProg_guard_notMem M)).mp hrew
     exact matToProg_sound_step M (Or.inl hu') hsucc (ih hy u' rfl)
   | .fail hni hfail hd' => by
@@ -950,7 +951,7 @@ private lemma matToProg_sound (M : MatrixGrammar T) {ℓ : MatToProgLabel M}
     simp only [matToProg, matToProgFailure] at hfail
     split_ifs at hfail with hac
     · exact matToProg_sound_step M (Or.inr ⟨hac, fun hin =>
-        hni ((Domino.isInfix_map_append_iff (Symbol.mapNT_injective MatToProgNT.sym_injective)
+        hni ((Domino.isInfix_map_append_iff (mapNT_injective MatToProgNT.sym_injective)
           (matToProg_guard_notMem M)).mpr hin), rfl⟩) hfail (ih hy u rfl)
     · exact False.elim hfail
 
@@ -958,13 +959,13 @@ private lemma matToProg_sim_step (M : MatrixGrammar T) (k : Fin M.matrices.card)
     (i : Fin (matAt M k).length) {ℓ' : MatToProgLabel M} {u u' : List (Symbol T M.NT)} {w : List T}
     (hs : ((matAt M k)[i]).Applies u u') (hnext : ℓ' ∈ matToProgNext M k i)
     (hcont : (matToProg M).DerivesFrom ℓ'
-      (u'.map (Symbol.mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal)) :
+      (u'.map (mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal)) :
     (matToProg M).DerivesFrom (.step k i)
-      (u.map (Symbol.mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal) := by
+      (u.map (mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal) := by
   rcases hs with hrew | ⟨hac, hni, rfl⟩
-  · exact .succ ((hrew.map (Symbol.mapNT MatToProgNT.sym)).append_right _) hnext hcont
+  · exact .succ ((hrew.map (mapNT MatToProgNT.sym)).append_right _) hnext hcont
   · refine .fail (fun hin => hni ((Domino.isInfix_map_append_iff
-      (Symbol.mapNT_injective MatToProgNT.sym_injective) (matToProg_guard_notMem M)).mp hin))
+      (mapNT_injective MatToProgNT.sym_injective) (matToProg_guard_notMem M)).mp hin))
       ?_ hcont
     change ℓ' ∈ (if ((matAt M k)[i]).ac = true then matToProgNext M k i else ∅)
     simp only [hac, ↓reduceIte]
@@ -973,11 +974,11 @@ private lemma matToProg_sim_step (M : MatrixGrammar T) (k : Fin M.matrices.card)
 private lemma matToProg_sim_drop (M : MatrixGrammar T) (k : Fin M.matrices.card) {w : List T}
     {v : List (Symbol T M.NT)} {ℓend : MatToProgLabel M} (hℓend : ℓend ∈ matToProgEntry M)
     (hend : (matToProg M).DerivesFrom ℓend
-      (v.map (Symbol.mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal)) :
+      (v.map (mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal)) :
     ∀ (i : ℕ) (hi : i < (matAt M k).length) (u : List (Symbol T M.NT)),
       MatrixStep.AppliesList ((matAt M k).drop i) u v →
       (matToProg M).DerivesFrom (.step k ⟨i, hi⟩)
-        (u.map (Symbol.mapNT MatToProgNT.sym) ++ [.nonterminal .guard])
+        (u.map (mapNT MatToProgNT.sym) ++ [.nonterminal .guard])
         (w.map Symbol.terminal) := by
   intro i hi u happ
   induction hrem : (matAt M k).length - 1 - i generalizing i u with
@@ -996,11 +997,11 @@ private lemma matToProg_sim_drop (M : MatrixGrammar T) (k : Fin M.matrices.card)
 private lemma matToProg_complete (M : MatrixGrammar T) {u : List (Symbol T M.NT)} {w : List T}
     (hder : M.Derives u (w.map Symbol.terminal)) :
     ∃ ℓ ∈ matToProgEntry M, (matToProg M).DerivesFrom ℓ
-      (u.map (Symbol.mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal) := by
+      (u.map (mapNT MatToProgNT.sym) ++ [.nonterminal .guard]) (w.map Symbol.terminal) := by
   induction hder using Relation.ReflTransGen.head_induction_on with
   | refl =>
     exact ⟨.finish, Or.inl rfl, .done
-      ((matToProg_rewrites_guard_iff _ _).mpr (Symbol.map_mapNT_terminal _ _).symm)⟩
+      ((matToProg_rewrites_guard_iff _ _).mpr (map_mapNT_terminal _ _).symm)⟩
   | @head u v hprod _ ih =>
     obtain ⟨m, hm, happ⟩ := hprod
     obtain ⟨ℓend, hℓend, hend⟩ := ih
@@ -1137,8 +1138,8 @@ private abbrev progACGrammar (P : ProgrammedGrammar T) : LabeledGrammar T where
     have := P.grammar.finiteLabel
     infer_instance
   rule
-    | (true, ℓ) => (P.grammar.rule ℓ).map (Symbol.mapNT some)
-    | (false, ℓ) => ⟨(P.grammar.rule ℓ).top.map (Symbol.mapNT some), [.nonterminal none]⟩
+    | (true, ℓ) => (P.grammar.rule ℓ).map (mapNT some)
+    | (false, ℓ) => ⟨(P.grammar.rule ℓ).top.map (mapNT some), [.nonterminal none]⟩
   hasNonterminal
     | (true, ℓ) =>
       let ⟨n, hn⟩ := P.grammar.hasNonterminal ℓ
@@ -1189,9 +1190,9 @@ private lemma progAC_trap_preserved (P : ProgrammedGrammar T)
     · refine hrew.mem_of_notMem_top (fun hm => ?_) hx
       rcases a with ⟨b, ℓ⟩
       have hm' : Symbol.nonterminal (T := T) (none : Option P.grammar.NT) ∈
-          (P.grammar.rule ℓ).top.map (Symbol.mapNT some) := by cases b <;> exact hm
+          (P.grammar.rule ℓ).top.map (mapNT some) := by cases b <;> exact hm
       obtain ⟨sym, -, hsym⟩ := List.mem_map.mp hm'
-      exact Symbol.nonterminal_notMem_range_mapNT (f := some) (B := none)
+      exact nonterminal_notMem_range_mapNT (f := some) (B := none)
         (by rintro ⟨_, h⟩; cases h) ⟨sym, hsym⟩
     · exact hx
 
@@ -1199,10 +1200,10 @@ private lemma progAC_sound (P : ProgrammedGrammar T) {b : Bool} {ℓ : P.grammar
     {π : List (Bool × P.grammar.Label)} {u : List (Symbol T P.grammar.NT)} {w : List T}
     (hna : ∃ s ∈ (progACNA P).accept, (progACNA P).MTr (some (b, ℓ)) π s)
     (hmtr : ((progACGrammar P).acLTS {a | a.fst = false}).MTr
-      (u.map (Symbol.mapNT some)) ((b, ℓ) :: π) (w.map Symbol.terminal)) :
+      (u.map (mapNT some)) ((b, ℓ) :: π) (w.map Symbol.terminal)) :
     P.DerivesFrom ℓ u (w.map Symbol.terminal) := by
-  have hlift_inj : Function.Injective (Symbol.mapNT (T := T) (some : P.grammar.NT → Option _)) :=
-    Symbol.mapNT_injective (Option.some_injective _)
+  have hlift_inj : Function.Injective (mapNT (T := T) (some : P.grammar.NT → Option _)) :=
+    mapNT_injective (Option.some_injective _)
   induction π generalizing b ℓ u with
   | nil =>
     obtain ⟨_, ⟨ℓacc, rfl⟩, hna⟩ := hna
@@ -1211,7 +1212,7 @@ private lemma progAC_sound (P : ProgrammedGrammar T) {b : Bool} {ℓ : P.grammar
     obtain rfl := (LTS.MTr.nil_iff _ _ _).mp hrest
     rcases htr with hrew | ⟨hfalse, -⟩
     · obtain ⟨v, hv, hmap⟩ := (Domino.rewrites_map_iff hlift_inj).mp hrew
-      rw [← Symbol.map_mapNT_terminal some w] at hmap
+      rw [← map_mapNT_terminal some w] at hmap
       exact .done ((List.map_injective_iff.mpr hlift_inj hmap).symm ▸ hv)
     · cases hfalse
   | cons a π ih =>
@@ -1242,18 +1243,18 @@ private lemma progAC_complete (P : ProgrammedGrammar T) {ℓ : P.grammar.Label}
       s ∈ (progACNA P).accept ∧
       (progACNA P).MTr (some (b, ℓ)) π s ∧
       ((progACGrammar P).acLTS {a | a.fst = false}).MTr
-        (u.map (Symbol.mapNT some)) ((b, ℓ) :: π) (v.map (Symbol.mapNT some)) := by
-  have hlift_inj : Function.Injective (Symbol.mapNT (T := T) (some : P.grammar.NT → Option _)) :=
-    Symbol.mapNT_injective (Option.some_injective _)
+        (u.map (mapNT some)) ((b, ℓ) :: π) (v.map (mapNT some)) := by
+  have hlift_inj : Function.Injective (mapNT (T := T) (some : P.grammar.NT → Option _)) :=
+    mapNT_injective (Option.some_injective _)
   induction hd with
   | @done ℓ u v hrew =>
     exact ⟨true, [], some (true, ℓ), ⟨ℓ, rfl⟩, .refl,
-      LTS.MTr.single _ (Or.inl (hrew.map (Symbol.mapNT some)))⟩
+      LTS.MTr.single _ (Or.inl (hrew.map (mapNT some)))⟩
   | @succ ℓ ℓ' u w v hrew hsucc _ ih =>
     obtain ⟨b', π, s, hs, hna, hmtr⟩ := ih
     exact ⟨true, (b', ℓ') :: π, s, hs,
       LTS.MTr.stepL (s2 := some (b', ℓ')) ⟨hsucc, rfl⟩ hna,
-      .stepL (Or.inl (hrew.map (Symbol.mapNT some))) hmtr⟩
+      .stepL (Or.inl (hrew.map (mapNT some))) hmtr⟩
   | @fail ℓ ℓ' u v hni hfail _ ih =>
     obtain ⟨b', π, s, hs, hna, hmtr⟩ := ih
     exact ⟨false, (b', ℓ') :: π, s, hs,
@@ -1280,7 +1281,7 @@ private lemma progAC_complete (P : ProgrammedGrammar T) {ℓ : P.grammar.Label}
         exact ⟨ℓ, progAC_sound P ⟨s, hs, hrest⟩ hmtr⟩
   · rintro ⟨ℓ, hd⟩
     obtain ⟨b, π, s, hs, hna, hmtr⟩ := progAC_complete P hd
-    rw [Symbol.map_mapNT_terminal] at hmtr
+    rw [map_mapNT_terminal] at hmtr
     exact ⟨(b, ℓ) :: π, ⟨none, rfl, s, hs, .stepL rfl hna⟩, hmtr⟩
 
 /-! ### Equivalence of regular control, matrix, and programmed context-free languages -/

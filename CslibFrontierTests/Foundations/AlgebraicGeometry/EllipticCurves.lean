@@ -166,12 +166,14 @@ theorem ringChar_zmod_seven : ringChar (ZMod 7) ≠ 2 := by
 
 /-- `E7` has 6 points: the point at infinity, `(1, 0)`, `(3, ±2)` and `(4, ±3)`. -/
 theorem natCard_E7 : Nat.card E7.toAffine.Point = 6 := by
-  rw [E7.toAffine.natCard_point_eq_one_add_equation Δ_E7, Nat.card_eq_fintype_card]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation E7.toAffine Δ_E7,
+    Nat.card_eq_fintype_card]
   decide
 
 /-- `E2` has 3 points: the point at infinity, `(0, 0)` and `(0, 1)`. -/
 theorem natCard_E2 : Nat.card E2.toAffine.Point = 3 := by
-  rw [E2.toAffine.natCard_point_eq_one_add_equation Δ_E2, Nat.card_eq_fintype_card]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation E2.toAffine Δ_E2,
+    Nat.card_eq_fintype_card]
   decide
 
 -- The point count of `E7` forces the character sum of `x³ + 3x + 3` over `ZMod 7` to be `-2`.
@@ -222,12 +224,14 @@ local instance : E5'.IsElliptic := ⟨isUnit_iff_ne_zero.2 Δ_E5'⟩
 
 /-- `E5` has 10 points, the most that Hasse's bound allows over `ZMod 5`. -/
 theorem natCard_E5 : Nat.card E5.toAffine.Point = 10 := by
-  rw [E5.toAffine.natCard_point_eq_one_add_equation Δ_E5, Nat.card_eq_fintype_card]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation E5.toAffine Δ_E5,
+    Nat.card_eq_fintype_card]
   decide
 
 /-- `E5'` has 2 points, the fewest that Hasse's bound allows over `ZMod 5`. -/
 theorem natCard_E5' : Nat.card E5'.toAffine.Point = 2 := by
-  rw [E5'.toAffine.natCard_point_eq_one_add_equation Δ_E5', Nat.card_eq_fintype_card]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation E5'.toAffine Δ_E5',
+    Nat.card_eq_fintype_card]
   decide
 
 -- Over `ZMod 5`, Hasse's bound gives `2 ≤ #E ≤ 10` for every elliptic curve, and `E5'` and `E5`
@@ -264,12 +268,15 @@ local instance : E2s'.IsElliptic := ⟨isUnit_iff_ne_zero.2 Δ_E2s'⟩
 
 /-- `E2s` has 5 points, the most that Hasse's bound allows over `ZMod 2`. -/
 theorem natCard_E2s : Nat.card E2s.toAffine.Point = 5 := by
-  rw [E2s.toAffine.natCard_point_eq_one_add_equation Δ_E2s, Nat.card_eq_fintype_card]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation E2s.toAffine Δ_E2s,
+    Nat.card_eq_fintype_card]
   decide
 
 /-- `E2s'` has only the point at infinity, the fewest that Hasse's bound allows over `ZMod 2`. -/
 theorem natCard_E2s' : Nat.card E2s'.toAffine.Point = 1 := by
-  rw [E2s'.toAffine.natCard_point_eq_one_add_equation Δ_E2s', Nat.card_eq_fintype_card]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation E2s'.toAffine
+      Δ_E2s',
+    Nat.card_eq_fintype_card]
   decide
 
 -- Over `ZMod 2`, Hasse's bound gives `1 ≤ #E ≤ 5` for every elliptic curve, and `E2s'` and `E2s`
@@ -310,7 +317,8 @@ theorem affinePoints_E11 :
 
 /-- Equation (15.4) of [BonehShoup2023]: `y² = x³ + 1` over `ZMod 11` has 12 points. -/
 theorem natCard_E11 : Nat.card E11.toAffine.Point = 12 := by
-  rw [E11.toAffine.natCard_point_eq_one_add_equation Δ_E11, Nat.card_eq_fintype_card]
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation E11.toAffine Δ_E11,
+    Nat.card_eq_fintype_card]
   decide
 
 -- The point count of `E11` is `11 + 1 - t` with `t = 0`, so the cubic character sum is `0`.
@@ -336,13 +344,13 @@ theorem natCard_quadraticTwist_E11 :
 -- module boundary on `(1, 1)` for `2 y² = x³ + 1` over `ZMod 11` (`(c x, c² y) = (2, 4)`),
 -- and the resulting cardinality identities.
 example :
-    (E11.quadraticTwistEquationEquiv (c := 2) (by decide) ⟨(1, 1), by decide⟩ :
+    (quadraticTwistEquationEquiv E11 (c := 2) (by decide) ⟨(1, 1), by decide⟩ :
       ZMod 11 × ZMod 11) = (2, 4) := by
   simp only [quadraticTwistEquationEquiv_apply]
   decide
 
 example :
-    ((E11.quadraticTwistEquationEquiv (c := 2) (by decide)).symm ⟨(2, 4), by decide⟩ :
+    ((quadraticTwistEquationEquiv E11 (c := 2) (by decide)).symm ⟨(2, 4), by decide⟩ :
       ZMod 11 × ZMod 11) = (1, 1) := by
   simp only [quadraticTwistEquationEquiv_symm_apply]
   ext
@@ -352,29 +360,29 @@ example :
 
 example : quadraticTwistPointEquiv E11 (c := 2) (by decide) 0 = 0 ∧
     (quadraticTwistPointEquiv E11 (c := 2) (by decide)).symm 0 = 0 :=
-  ⟨E11.quadraticTwistPointEquiv_zero _, E11.quadraticTwistPointEquiv_symm_zero _⟩
+  ⟨quadraticTwistPointEquiv_zero E11 _, quadraticTwistPointEquiv_symm_zero E11 _⟩
 
 example :
     quadraticTwistPointEquiv E11 (c := 2) (by decide) (.some (2 : ZMod 11) 4 (by decide)) =
-      WithZero.coe ((E11.quadraticTwistEquationEquiv (by decide)).symm ⟨(2, 4), by decide⟩) :=
+      WithZero.coe ((quadraticTwistEquationEquiv E11 (by decide)).symm ⟨(2, 4), by decide⟩) :=
   quadraticTwistPointEquiv_some E11 (by decide) _
 
 example :
     (quadraticTwistPointEquiv E11 (c := 2) (by decide)).symm
       (WithZero.coe ⟨((1 : ZMod 11), 1), by decide⟩) =
       .some (2 * 1) (2 ^ 2 * 1) (by decide) :=
-  E11.quadraticTwistPointEquiv_symm_coe (by decide) (by decide) (by decide)
+  quadraticTwistPointEquiv_symm_coe E11 (by decide) (by decide) (by decide)
 
 example :
     Nat.card (quadraticTwist E11 2).toAffine.Point =
       1 + Nat.card {xy : ZMod 11 × ZMod 11 // 2 * xy.2 ^ 2 = xy.1 ^ 3 + 0 * xy.1 + 1} :=
-  E11.natCard_point_quadraticTwist_eq_one_add_of_isShortNF (by decide)
+  natCard_point_quadraticTwist_eq_one_add_of_isShortNF E11 (by decide)
 
 -- Basic algebraic identities on `quadraticTwist` and its discriminant.
 example : quadraticTwist E11 1 = E11 ∧
     quadraticTwist (quadraticTwist E11 2) 3 = quadraticTwist E11 6 ∧
     (quadraticTwist E11 2).Δ = 2 ^ 6 * E11.Δ :=
-  ⟨E11.quadraticTwist_one, E11.quadraticTwist_quadraticTwist 2 3, E11.quadraticTwist_Δ 2⟩
+  ⟨quadraticTwist_one E11, quadraticTwist_quadraticTwist E11 2 3, quadraticTwist_Δ E11 2⟩
 
 -- Direct count of the book's twisted equation `3 y² = x³ + 3 x + 3` over `ZMod 7` (`9` affine
 -- solutions, hence `1 + 9 = 10` points).
@@ -388,7 +396,7 @@ has `7 + 1 + 2 = 10` points. -/
 theorem natCard_quadraticTwist_E7 :
     Nat.card (quadraticTwist E7 3).toAffine.Point = 10 := by
   have h : (Nat.card (quadraticTwist E7 3).toAffine.Point : ℤ) = Fintype.card (ZMod 7) + 1 + 2 :=
-    E7.natCard_point_quadraticTwist_eq_of_eq_sub not_isSquare_three_zmod_seven
+    natCard_point_quadraticTwist_eq_of_eq_sub E7 not_isSquare_three_zmod_seven
       (by rw [natCard_E7, ZMod.card]; rfl)
   rw [ZMod.card, Nat.cast_ofNat] at h
   exact_mod_cast h
@@ -426,11 +434,11 @@ example :
   cubicCharSum_mul_of_isSquare 0 3 3 (by decide) (by decide)
 
 example : Nat.card (quadraticTwist E7 4).toAffine.Point = 6 := by
-  rw [E7.natCard_point_quadraticTwist_of_isSquare (by decide) (by decide), natCard_E7]
+  rw [natCard_point_quadraticTwist_of_isSquare E7 (by decide) (by decide), natCard_E7]
 
 example :
     Nat.card E7.toAffine.Point + Nat.card (quadraticTwist E7 4).toAffine.Point ≠ 2 * 7 + 2 := by
-  rw [E7.natCard_point_quadraticTwist_of_isSquare (by decide) (by decide), natCard_E7]
+  rw [natCard_point_quadraticTwist_of_isSquare E7 (by decide) (by decide), natCard_E7]
   decide
 
 -- 2. `hc : c ≠ 0` is needed for `isElliptic_quadraticTwist` and
@@ -444,7 +452,8 @@ example : ¬ (quadraticTwist E7 0).IsElliptic := by
 example :
     Nat.card (quadraticTwist E7 0).toAffine.Point ≠
       1 + Nat.card {xy : ZMod 7 × ZMod 7 // 0 * xy.2 ^ 2 = xy.1 ^ 3 + E7.a₄ * xy.1 + E7.a₆} := by
-  rw [(quadraticTwist E7 0).toAffine.natCard_point_eq_one_add_nonsingular,
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_nonsingular
+      (quadraticTwist E7 0).toAffine,
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
   decide
 
@@ -457,13 +466,15 @@ example :
     Nat.card {xy : ZMod 7 × ZMod 7 // W7_sing.toAffine.Equation xy.1 xy.2} +
       Nat.card {xy : ZMod 7 × ZMod 7 // (quadraticTwist W7_sing 3).toAffine.Equation xy.1 xy.2} =
       2 * 7 :=
-  W7_sing.natCard_equation_add_quadraticTwist not_isSquare_three_zmod_seven
+  natCard_equation_add_quadraticTwist W7_sing not_isSquare_three_zmod_seven
 
 example :
     Nat.card W7_sing.toAffine.Point + Nat.card (quadraticTwist W7_sing 3).toAffine.Point ≠
       2 * 7 + 2 := by
-  rw [W7_sing.toAffine.natCard_point_eq_one_add_nonsingular,
-    (quadraticTwist W7_sing 3).toAffine.natCard_point_eq_one_add_nonsingular,
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_nonsingular
+      W7_sing.toAffine,
+    Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_nonsingular
+      (quadraticTwist W7_sing 3).toAffine,
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
   decide
 
@@ -479,8 +490,9 @@ local instance : W7_a₃.IsElliptic := ⟨isUnit_iff_ne_zero.2 Δ_W7_a₃⟩
 example :
     Nat.card W7_a₃.toAffine.Point + Nat.card (quadraticTwist W7_a₃ 3).toAffine.Point ≠
       2 * 7 + 2 := by
-  rw [W7_a₃.toAffine.natCard_point_eq_one_add_nonsingular,
-    (quadraticTwist W7_a₃ 3).toAffine.natCard_point_eq_one_add_nonsingular,
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_nonsingular W7_a₃.toAffine,
+    Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_nonsingular
+      (quadraticTwist W7_a₃ 3).toAffine,
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
   decide
 
@@ -491,7 +503,7 @@ example (c : ZMod 2) : IsSquare c :=
   FiniteField.isSquare_of_char_two (by rw [ZMod.ringChar_zmod_n]) c
 
 example (W : WeierstrassCurve (ZMod 2)) [W.IsCharNeTwoNF] : ¬ W.IsElliptic :=
-  fun _ ↦ W.ringChar_ne_two_of_isCharNeTwoNF (ZMod.ringChar_zmod_n 2)
+  fun _ ↦ ringChar_ne_two_of_isCharNeTwoNF W (ZMod.ringChar_zmod_n 2)
 
 end CslibFrontierTests.EllipticCurveHasse
 
@@ -557,9 +569,9 @@ private def oddW7 : WeierstrassCurve (ZMod 7) :=
 
 private lemma oddW7_card : Nat.card oddW7.toAffine.Point = 9 := by
   have hΔ : oddW7.Δ ≠ 0 := by decide
-  rw [Affine.natCard_point_eq_one_add_equation oddW7.toAffine hΔ,
+  rw [Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation oddW7.toAffine hΔ,
     Nat.card_congr (Equiv.subtypeEquivRight fun xy : ZMod 7 × ZMod 7 ↦
-      Affine.equation_iff (W := oddW7.toAffine) xy.1 xy.2),
+      _root_.WeierstrassCurve.Affine.equation_iff (W := oddW7.toAffine) xy.1 xy.2),
     Nat.card_eq_fintype_card]
   decide
 

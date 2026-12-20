@@ -15,8 +15,8 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.PointCou
 
 Let `E` be a Weierstrass curve over a field `k`, let `D ≠ 0` in `k[T]`, and let `W` be a curve
 over `k(T)` whose `b`-invariants are those of `E` times `D`, `D²`, `D³` and `D⁴`
-(`WeierstrassCurve.Manin.HasScaledBInvariants`). Manin's height of a point of `W` is
-`d P = max (deg r) (deg s)` where `x(P) / D = r / s` in lowest terms (and `d 0 = 0`). When
+(`Cslib.ForMathlib.WeierstrassCurve.Manin.HasScaledBInvariants`). Manin's height of a point of `W`
+is `d P = max (deg r) (deg s)` where `x(P) / D = r / s` in lowest terms (and `d 0 = 0`). When
 `Δ(E) ≠ 0` it satisfies the exact parallelogram law `d (P + Q) + d (P - Q) = 2 d P + 2 d Q`. The
 proof conjugates Stoll's identity `WeierstrassCurve.Affine.Point.sym2x_add_sub_eq_addSubMap_sym2x`
 on `W` by `Λ = diag(1, D, D²)`, which turns it into the add-sub map of `E` applied to primitive
@@ -27,8 +27,9 @@ integers are equally close, their corresponding points differ by `Q` and cannot 
 height zero by the parallelogram law.
 
 Over a finite field `F` with `q` elements, the height of `P - Q` for a Frobenius point `P` is the
-height of a fraction `N / (T^q - T)²`, which `WeierstrassCurve.Manin.d_some_eq_sum_add_one` reads
-off from the divisibility of `N` by powers of each `T - c`.
+height of a fraction `N / (T^q - T)²`, which
+`Cslib.ForMathlib.WeierstrassCurve.Manin.d_some_eq_sum_add_one` reads off from the divisibility of
+`N` by powers of each `T - c`.
 
 The basic example is the quadratic twist of `Y² = g(X)`, `g = X³ + α X² + β X + γ`, by `D = g(T)`:
 the curve `Y² = X³ + α D X² + β D² X + γ D³` over `k(T)`. The map `(x, y) ↦ (x / D, y / D²)`
@@ -36,23 +37,27 @@ identifies it with `D Y² = g(X)`, which contains the generic point `P₀ = (D T
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.HasScaledBInvariants`: the `b`-invariants of `W` are those of `E`
-  scaled by `D`.
-* `WeierstrassCurve.Manin.xPair`, `WeierstrassCurve.Manin.d`: the reduced pair of `x / D` and
-  Manin's height.
-* `WeierstrassCurve.Manin.twistPoly`, `WeierstrassCurve.Manin.twist`: the quadratic twist of
-  `Y² = g(X)` by `g(T)` over `k[T]` and over `k(T)`.
-* `WeierstrassCurve.Manin.P₀`: the point `(D T, D²)` of the twist.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.HasScaledBInvariants`: the `b`-invariants of `W` are
+  those of `E` scaled by `D`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.xPair`, `Cslib.ForMathlib.WeierstrassCurve.Manin.d`: the
+  reduced pair of `x / D` and Manin's height.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.twistPoly`,
+  `Cslib.ForMathlib.WeierstrassCurve.Manin.twist`: the quadratic twist of `Y² = g(X)` by `g(T)`
+  over `k[T]` and over `k(T)`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.P₀`: the point `(D T, D²)` of the twist.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.parallelogram`: `d (P + Q) + d (P - Q) = 2 d P + 2 d Q`.
-* `WeierstrassCurve.Manin.d_sub_zsmul`: if `d Q = 1`, then `d (P - n • Q) = n² + S n + d P`.
-* `WeierstrassCurve.Manin.sq_le_of_d_eq_one`: if `d Q = 1`, then `S² ≤ 4 d P`.
-* `WeierstrassCurve.Manin.d_some_eq_sum_add_one`: the height of a point with
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.parallelogram`:
+  `d (P + Q) + d (P - Q) = 2 d P + 2 d Q`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.d_sub_zsmul`: if `d Q = 1`, then
+  `d (P - n • Q) = n² + S n + d P`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.sq_le_of_d_eq_one`: if `d Q = 1`, then `S² ≤ 4 d P`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.d_some_eq_sum_add_one`: the height of a point with
   `x / D = N / (T^q - T)²`.
-* `WeierstrassCurve.Manin.hasScaledBInvariants_twist`, `WeierstrassCurve.Manin.d_P₀`: the quadratic
-  twist of `Y² = g(X)` has the required scaled invariants, and `d P₀ = 1`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.hasScaledBInvariants_twist`,
+  `Cslib.ForMathlib.WeierstrassCurve.Manin.d_P₀`: the quadratic twist of `Y² = g(X)` has the
+  required scaled invariants, and `d P₀ = 1`.
 
 ## References
 
@@ -66,7 +71,9 @@ noncomputable section
 
 open Polynomial
 
-namespace WeierstrassCurve.Manin
+namespace Cslib.ForMathlib.WeierstrassCurve.Manin
+
+open _root_.WeierstrassCurve
 
 variable {k : Type*} [Field k]
 
@@ -154,11 +161,11 @@ private lemma exists_xRep_eq (hD : D ≠ 0) (P : W.toAffine.Point) :
     ∃ l : RatFunc k, l ≠ 0 ∧ P.xRep 0 = l * algebraMap k[X] (RatFunc k) (xPair D P).1 ∧
       algebraMap k[X] (RatFunc k) D * P.xRep 1 = l * algebraMap k[X] (RatFunc k) (xPair D P).2 := by
   cases P with
-  | zero => exact ⟨1, one_ne_zero, by simp [← Affine.Point.zero_def, xPair],
-      by simp [← Affine.Point.zero_def, xPair]⟩
+  | zero => exact ⟨1, one_ne_zero, by simp [← _root_.WeierstrassCurve.Affine.Point.zero_def, xPair],
+      by simp [← _root_.WeierstrassCurve.Affine.Point.zero_def, xPair]⟩
   | some x y h =>
-    simp only [Affine.Point.xRep_some, xPair_some, Matrix.cons_val_zero, Matrix.cons_val_one,
-      mul_one]
+    simp only [_root_.WeierstrassCurve.Affine.Point.xRep_some, xPair_some, Matrix.cons_val_zero,
+      Matrix.cons_val_one, mul_one]
     have hD' : algebraMap k[X] (RatFunc k) D ≠ 0 :=
       (map_ne_zero_iff _ (RatFunc.algebraMap_injective k)).2 hD
     set z := x / algebraMap k[X] (RatFunc k) D
@@ -181,17 +188,17 @@ private lemma exists_twistScale_sym2x (hD : D ≠ 0) (P Q : W.toAffine.Point) :
   refine ⟨l * l', mul_ne_zero hl hl', ?_⟩
   funext i
   fin_cases i
-  · simp [twistScale, Affine.Point.sym2x_eq, sym2Pair, h0, h0']
+  · simp [twistScale, _root_.WeierstrassCurve.Affine.Point.sym2x_eq, sym2Pair, h0, h0']
     ring
   · simp only [twistScale, Fin.mk_one, Fin.isValue, Matrix.cons_val_one, Matrix.cons_val_zero,
-      Affine.Point.sym2x_eq, Nat.succ_eq_add_one, Nat.reduceAdd, sym2Pair, Pi.smul_apply, map_add,
-      map_mul, smul_eq_mul]
+      _root_.WeierstrassCurve.Affine.Point.sym2x_eq, Nat.succ_eq_add_one, Nat.reduceAdd, sym2Pair,
+      Pi.smul_apply, map_add, map_mul, smul_eq_mul]
     linear_combination Q.xRep 0 * h1 + P.xRep 0 * h1' +
       l' * algebraMap k[X] (RatFunc k) (xPair D Q).2 * h0 +
       l * algebraMap k[X] (RatFunc k) (xPair D P).2 * h0'
-  · simp only [twistScale, Fin.reduceFinMk, Matrix.cons_val, Affine.Point.sym2x_eq,
-      Nat.succ_eq_add_one, Nat.reduceAdd, Fin.isValue, sym2Pair, Pi.smul_apply, map_mul,
-      smul_eq_mul]
+  · simp only [twistScale, Fin.reduceFinMk, Matrix.cons_val,
+      _root_.WeierstrassCurve.Affine.Point.sym2x_eq, Nat.succ_eq_add_one, Nat.reduceAdd,
+      Fin.isValue, sym2Pair, Pi.smul_apply, map_mul, smul_eq_mul]
     linear_combination (algebraMap k[X] (RatFunc k) D * Q.xRep 1) * h1 +
       l * algebraMap k[X] (RatFunc k) (xPair D P).2 * h1'
 
@@ -205,7 +212,7 @@ private lemma exists_smul_eq_addSubMap (hW : HasScaledBInvariants W E D) (P Q : 
       fun j ↦ algebraMap k[X] (RatFunc k) (MvPolynomial.eval
         (sym2Pair (xPair D P).1 (xPair D P).2 (xPair D Q).1 (xPair D Q).2)
         ((E.map C).addSubMap j)) := by
-  obtain ⟨t, -, hts⟩ := Affine.Point.sym2x_add_sub_eq_addSubMap_sym2x P Q
+  obtain ⟨t, -, hts⟩ := _root_.WeierstrassCurve.Affine.Point.sym2x_add_sub_eq_addSubMap_sym2x P Q
   obtain ⟨c, hc, hcS⟩ := exists_twistScale_sym2x hW.ne_zero P Q
   obtain ⟨c', -, hcS'⟩ := exists_twistScale_sym2x hW.ne_zero (P + Q) (P - Q)
   refine ⟨t * c' / c ^ 2, funext fun j ↦ ?_⟩
@@ -459,7 +466,7 @@ theorem hasScaledBInvariants_twist :
 /-- `(D T, D²)` lies on the twist over `k[T]`. -/
 lemma equation_P₀ :
     (twistPoly α β γ).toAffine.Equation (cubicPoly α β γ * X) (cubicPoly α β γ ^ 2) := by
-  rw [Affine.equation_iff]
+  rw [_root_.WeierstrassCurve.Affine.equation_iff]
   simp only [twistPoly_a₁, twistPoly_a₂, twistPoly_a₃, twistPoly_a₄, twistPoly_a₆]
   unfold cubicPoly
   ring
@@ -477,7 +484,7 @@ lemma nonsingular_map_of_equation {V : WeierstrassCurve k[X]} (hΔ : V.Δ ≠ 0)
     (V.map (algebraMap k[X] (RatFunc k))).toAffine.Nonsingular (algebraMap k[X] (RatFunc k) x)
       (algebraMap k[X] (RatFunc k) y) :=
   (V.toAffine.map_nonsingular (RatFunc.algebraMap_injective k) _ _).2
-    ((Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).1 h)
+    ((_root_.WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).1 h)
 
 /-- A solution over `k[T]` is a nonsingular point of the twist over `k(T)` when `Δ ≠ 0`. -/
 lemma nonsingular_of_equation (hΔ : (ofCubic α β γ).Δ ≠ 0) {x y : k[X]}
@@ -506,4 +513,4 @@ lemma algebraMap_cubicPoly_ne_zero (α β γ : k) :
 theorem d_P₀ (hΔ : (ofCubic α β γ).Δ ≠ 0) : d (cubicPoly α β γ) (P₀ α β γ) = 1 := by
   rw [P₀_eq hΔ, d_some_of_x_eq (cubicPoly_ne_zero α β γ) _ X rfl, natDegree_X]
 
-end WeierstrassCurve.Manin
+end Cslib.ForMathlib.WeierstrassCurve.Manin

@@ -252,20 +252,21 @@ noncomputable abbrev toLabeledGrammar (g : ContextFreeGrammar T) : LabeledGramma
   initial := g.initial
   Label := Fin g.rules.card
   finiteLabel := inferInstance
-  rule ℓ := (g.rules.equivFin.symm ℓ).val.toDomino
+  rule ℓ := Cslib.ForMathlib.ContextFreeRule.toDomino (g.rules.equivFin.symm ℓ).val
   hasNonterminal ℓ := ⟨(g.rules.equivFin.symm ℓ).val.input, List.mem_singleton_self _⟩
 
 theorem toLabeledGrammar_isContextFree (g : ContextFreeGrammar T) :
     g.toLabeledGrammar.IsContextFree :=
-  fun ℓ => (g.rules.equivFin.symm ℓ).val.toDomino_isContextFree
+  fun ℓ => Cslib.ForMathlib.ContextFreeRule.toDomino_isContextFree (g.rules.equivFin.symm ℓ).val
 
 @[simp] theorem toLabeledGrammar_toPhraseStructureGrammar (g : ContextFreeGrammar T) :
-    g.toLabeledGrammar.toPhraseStructureGrammar = g.toPhraseStructureGrammar := by
+    g.toLabeledGrammar.toPhraseStructureGrammar =
+      Cslib.ForMathlib.ContextFreeGrammar.toPhraseStructureGrammar g := by
   classical
   simp only [PhraseStructureGrammar.mk.injEq, heq_eq_eq, true_and]
   ext d
   change d ∈ g.toLabeledGrammar.toPhraseStructureGrammar.rules ↔
-    d ∈ g.toPhraseStructureGrammar.rules
+    d ∈ (Cslib.ForMathlib.ContextFreeGrammar.toPhraseStructureGrammar g).rules
   rw [LabeledGrammar.mem_toPhraseStructureGrammar_rules, Finset.mem_image]
   constructor
   · rintro ⟨ℓ, rfl⟩
@@ -279,6 +280,6 @@ theorem toLabeledGrammar_isContextFree (g : ContextFreeGrammar T) :
     g.toLabeledGrammar.controlledLanguage ⊤ ∅ = g.language := by
   rw [LabeledGrammar.controlledLanguage_top_empty,
     g.toLabeledGrammar_toPhraseStructureGrammar,
-    g.toPhraseStructureGrammar_language]
+    Cslib.ForMathlib.ContextFreeGrammar.toPhraseStructureGrammar_language]
 
 end ContextFreeGrammar

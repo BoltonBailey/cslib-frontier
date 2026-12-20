@@ -24,17 +24,20 @@ triple over `k[X]`, gives a primitive triple of twice the height.
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.IsPrimTriple`: no prime divides all three components.
-* `WeierstrassCurve.Manin.hgt`: the largest degree of a component.
-* `WeierstrassCurve.Manin.sym2Pair`: the symmetric product `(r r', r s' + s r', s s')`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.IsPrimTriple`: no prime divides all three components.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.hgt`: the largest degree of a component.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.sym2Pair`: the symmetric product
+  `(r r', r s' + s r', s s')`.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.hgt_eq_of_smul_eq`: proportional primitive triples have equal heights.
-* `WeierstrassCurve.Manin.isPrim_sym2Pair`, `WeierstrassCurve.Manin.hgt_sym2Pair`: the
-  symmetric product of coprime pairs.
-* `WeierstrassCurve.Manin.isPrim_addSubMap`, `WeierstrassCurve.Manin.hgt_addSubMap`: the add-sub
-  map preserves primitivity and doubles the height.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.hgt_eq_of_smul_eq`: proportional primitive triples have
+  equal heights.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.isPrim_sym2Pair`,
+  `Cslib.ForMathlib.WeierstrassCurve.Manin.hgt_sym2Pair`: the symmetric product of coprime pairs.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.isPrim_addSubMap`,
+  `Cslib.ForMathlib.WeierstrassCurve.Manin.hgt_addSubMap`: the add-sub map preserves primitivity
+  and doubles the height.
 
 ## Implementation notes
 
@@ -45,18 +48,21 @@ the recurrence `d (n + 1) + d (n - 1) = 2 d n + 2`, and solves it in closed form
 (p. 676) is the cancellation count that brings the number of solutions into the height. The Lean
 development follows this plan but is not a literal transcription:
 
-* **The recurrence.** It is the parallelogram law `WeierstrassCurve.Manin.parallelogram`. That law
-  comes from conjugating Mathlib's add-sub map identity on the twist (`ManinTwist`) and comparing
-  heights of primitive triples (this file), rather than from Manin's own computation.
-* **The sequence index.** The closed form `WeierstrassCurve.Manin.d_sub_zsmul` is stated for
-  `P - n • Q` with `d Q = 1`; in odd characteristic `P` is the Frobenius point `P₁` and `Q` the
-  generic point `P₀`. Manin's sequence adds the generic point, so his index corresponds to `-n`.
+* **The recurrence.** It is the parallelogram law
+  `Cslib.ForMathlib.WeierstrassCurve.Manin.parallelogram`. That law comes from conjugating Mathlib's
+  add-sub map identity on the twist (`ManinTwist`) and comparing heights of primitive triples (this
+  file), rather than from Manin's own computation.
+* **The sequence index.** The closed form `Cslib.ForMathlib.WeierstrassCurve.Manin.d_sub_zsmul` is
+  stated for `P - n • Q` with `d Q = 1`; in odd characteristic `P` is the Frobenius point `P₁` and
+  `Q` the generic point `P₀`. Manin's sequence adds the generic point, so his index corresponds to
+  `-n`.
 * **The cancellation count.** Lemma 2 corresponds to `WeierstrassCurve.Manin.d_P₁_sub_P₀`: the
   reduced denominator of `x(P₁ - P₀) / D` is `∏_c (T - c)^(1 + χ(g(c)))`, of degree `q + S`.
 * **Affine points and the point at infinity.** Manin counts the solutions of the congruence
   `y² ≡ g(x)`, which are the affine points; there are `q + S` of them
-  (`WeierstrassCurve.natCard_equation`). The Lean endpoints count `W.toAffine.Point`, which also
-  contains the point at infinity, so `#E(F) = q + 1 + S` (`WeierstrassCurve.natCard_point_eq`).
+  (`Cslib.ForMathlib.WeierstrassCurve.natCard_equation`). The Lean endpoints count
+  `W.toAffine.Point`, which also contains the point at infinity, so `#E(F) = q + 1 + S`
+  (`Cslib.ForMathlib.WeierstrassCurve.natCard_point_eq`).
 * **The quadratic term and characteristic three.** Manin works with a cubic without an `x²` term,
   and removing that term needs `3` to be invertible. Here `g = X³ + α X² + β X + γ` keeps the
   quadratic term, so only odd characteristic is needed (to complete the square), and
@@ -65,7 +71,7 @@ development follows this plan but is not a literal transcription:
   (`j ≠ 0`) run the same argument on Artin–Schreier twists; Chahal, Soomro and Top
   [ChahalSoomroTop2014] extend Manin's proof to this case. The parallelogram law and the closed
   form are stated once, for any twist whose `b`-invariants are those of a curve over `k` scaled by
-  powers of `D` (`WeierstrassCurve.Manin.HasScaledBInvariants`).
+  powers of `D` (`Cslib.ForMathlib.WeierstrassCurve.Manin.HasScaledBInvariants`).
 
 ## References
 
@@ -84,7 +90,9 @@ noncomputable section
 
 open Polynomial
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
 
 /-- `addSubMap` commutes with base change of the curve. -/
 lemma addSubMap_map {R S : Type*} [CommRing R] [CommRing S] (W : WeierstrassCurve R)
@@ -286,4 +294,4 @@ theorem hgt_addSubMap (E : WeierstrassCurve k) (hΔ : E.Δ ≠ 0) {w : Fin 3 →
 
 end Manin
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

@@ -24,17 +24,19 @@ Weierstrass curve `W` into `Y² = g(X)` with the monic cubic
 
 ## Main definitions
 
-* `WeierstrassCurve.cubicPoly α β γ`: the monic cubic `X³ + α X² + β X + γ`.
-* `WeierstrassCurve.ofCubic α β γ`: the Weierstrass curve `Y² = X³ + α X² + β X + γ`.
-* `WeierstrassCurve.cubicCharSum α β γ`: the character sum `∑ₓ χ(x³ + α x² + β x + γ)`.
+* `Cslib.ForMathlib.WeierstrassCurve.cubicPoly α β γ`: the monic cubic `X³ + α X² + β X + γ`.
+* `Cslib.ForMathlib.WeierstrassCurve.ofCubic α β γ`: the Weierstrass curve
+  `Y² = X³ + α X² + β X + γ`.
+* `Cslib.ForMathlib.WeierstrassCurve.cubicCharSum α β γ`: the character sum
+  `∑ₓ χ(x³ + α x² + β x + γ)`.
 
 ## Main results
 
-* `WeierstrassCurve.Affine.natCard_point_eq_one_add_equation`: for `Δ ≠ 0`, the points are the
-  point at infinity and the affine solutions of the Weierstrass equation.
-* `WeierstrassCurve.Δ_ofCubic`: completing the square preserves the discriminant.
-* `WeierstrassCurve.natCard_fiber`: the fibre over `x` has `1 + χ(g(x))` points.
-* `WeierstrassCurve.natCard_point_eq`: `#E(F) = q + 1 + ∑ₓ χ(g(x))`.
+* `Cslib.ForMathlib.WeierstrassCurve.Affine.natCard_point_eq_one_add_equation`: for `Δ ≠ 0`, the
+  points are the point at infinity and the affine solutions of the Weierstrass equation.
+* `Cslib.ForMathlib.WeierstrassCurve.Δ_ofCubic`: completing the square preserves the discriminant.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_fiber`: the fibre over `x` has `1 + χ(g(x))` points.
+* `Cslib.ForMathlib.WeierstrassCurve.natCard_point_eq`: `#E(F) = q + 1 + ∑ₓ χ(g(x))`.
 
 ## References
 
@@ -48,13 +50,15 @@ noncomputable section
 
 open Polynomial
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
 
 /-! ### Finiteness and the point count -/
 
 namespace Affine
 
-variable {R : Type*} [CommRing R] [Finite R] (W : Affine R)
+variable {R : Type*} [CommRing R] [Finite R] (W : _root_.WeierstrassCurve.Affine R)
 
 /-- The points of a Weierstrass curve over a finite ring form a finite type. -/
 instance : Finite W.Point :=
@@ -73,7 +77,7 @@ theorem natCard_point_eq_one_add_equation (hΔ : W.Δ ≠ 0) :
     Nat.card W.Point = 1 + Nat.card {xy : R × R // W.Equation xy.1 xy.2} := by
   rw [natCard_point_eq_one_add_nonsingular]
   exact congrArg _ (Nat.card_congr (Equiv.subtypeEquivRight fun _ ↦
-    (equation_iff_nonsingular_of_Δ_ne_zero hΔ).symm))
+    (_root_.WeierstrassCurve.Affine.equation_iff_nonsingular_of_Δ_ne_zero hΔ).symm))
 
 end Affine
 
@@ -184,7 +188,7 @@ lemma equation_iff_sq_eq (h2 : (2 : F) ≠ 0) (x y : F) :
     rw [eval_cubicPoly]
     field_simp
     ring
-  rw [Affine.equation_iff, hg]
+  rw [_root_.WeierstrassCurve.Affine.equation_iff, hg]
   simp only [b₂, b₄, b₆]
   constructor
   · intro h
@@ -236,10 +240,10 @@ theorem natCard_equation (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) :
 theorem natCard_point_eq (hF : ringChar F ≠ 2) (W : WeierstrassCurve F) [W.IsElliptic] :
     (Nat.card W.toAffine.Point : ℤ) =
       Fintype.card F + 1 + cubicCharSum (W.b₂ / 4) (W.b₄ / 2) (W.b₆ / 4) := by
-  rw [W.toAffine.natCard_point_eq_one_add_equation W.isUnit_Δ.ne_zero, Nat.cast_add,
+  rw [Affine.natCard_point_eq_one_add_equation W.toAffine W.isUnit_Δ.ne_zero, Nat.cast_add,
     natCard_equation hF]
   ring
 
 end Count
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

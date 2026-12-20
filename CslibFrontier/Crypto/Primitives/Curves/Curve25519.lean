@@ -86,7 +86,7 @@ public section
 
 namespace Cslib.Crypto.Curve25519
 
-open Cslib.Crypto WeierstrassCurve
+open Cslib.Crypto WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
 
 /-! ### Prime field `Fp25519` -/
 
@@ -374,13 +374,15 @@ instance instIsEllipticCurve25519 : curve25519.toWeierstrass.IsElliptic :=
       have h := curve25519.toWeierstrass_nonsingular_div two_ne_zero_fp25519 basePoint_equation
       simpa only [curve25519, div_one] using h)
 
-/-- `curve25519.toWeierstrass` equals `WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0`. -/
+/-- `curve25519.toWeierstrass` equals
+`Cslib.ForMathlib.WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0`. -/
 theorem toWeierstrass_eq_ofCubic :
-    curve25519.toWeierstrass = WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0 := by
+    curve25519.toWeierstrass =
+      Cslib.ForMathlib.WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0 := by
   rw [MontgomeryCurve.toWeierstrass_eq_quadraticTwist]
   change Cslib.ForMathlib.WeierstrassCurve.quadraticTwist
-    (WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0) (1 : Fp25519)⁻¹ = _
-  rw [inv_one, WeierstrassCurve.quadraticTwist_one]
+    (Cslib.ForMathlib.WeierstrassCurve.ofCubic (montgomeryA : Fp25519) 1 0) (1 : Fp25519)⁻¹ = _
+  rw [inv_one, Cslib.ForMathlib.WeierstrassCurve.quadraticTwist_one]
 
 /-- `montgomeryA + 2 ≠ 0` in `Fp25519`. -/
 theorem montgomeryA_add_two_ne_zero : ((montgomeryA : Fp25519) + 2) ≠ 0 := by

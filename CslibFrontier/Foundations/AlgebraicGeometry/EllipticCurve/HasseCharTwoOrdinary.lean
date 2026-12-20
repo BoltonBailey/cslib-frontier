@@ -18,8 +18,8 @@ the normal form `Y² + X Y = f(X)` with `f = X³ + a X² + e` and `e ≠ 0`. Its
 the Artin–Schreier extension `s² + T s = f(T)` is `Y² + X Y = X³ + (a + f(T) / T²) X² + e`.
 Scaling `(x, y) ↦ (T² x, T³ y)` gives the model `Y² + T X Y = X³ + (T³ + e) X² + e T⁶` over
 `F[T]`, whose `b`-invariants are those of `Y² + X Y = X³ + e` times `T²`, `T⁴`, `T⁶`, `T⁸`.
-It satisfies `WeierstrassCurve.Manin.HasScaledBInvariants` with `D = T²`, and Manin's height
-is read on `x / T²`.
+It satisfies `Cslib.ForMathlib.WeierstrassCurve.Manin.HasScaledBInvariants` with `D = T²`, and
+Manin's height is read on `x / T²`.
 
 The Frobenius point is `P₀ = (T^(q+2), T³ h)` with `h² + T^q h = f(T^q) + T^(2q-2) f(T)`, and
 `Q = (T³, 0)` has height `1`. The group law gives
@@ -56,6 +56,12 @@ noncomputable section
 open Cslib Polynomial
 
 namespace WeierstrassCurve.Manin.CharTwo.Ordinary
+
+open Cslib.ForMathlib.WeierstrassCurve.Affine (natCard_point_eq_one_add_equation)
+open Cslib.ForMathlib.WeierstrassCurve (cubicPoly cubicPoly_pow_card natDegree_cubicPoly)
+open Cslib.ForMathlib.WeierstrassCurve.Manin (HasScaledBInvariants d d_some_of_x_eq
+  d_some_eq_sum_add_one nonsingular_map_of_equation sq_le_of_d_eq_one
+  X_sub_C_dvd_X_pow_card_sub_X)
 
 section General
 
@@ -466,7 +472,7 @@ private lemma natCard_sqrt [Finite F] (v : F) : Nat.card {y : F // y ^ 2 = v} = 
 private theorem natCard_point_eq_one_add_sum_expo (a : F) (he : e ≠ 0)
     (hq : Fintype.card F = 2 ^ n) :
     Nat.card (curve a e).toAffine.Point = 1 + ∑ c, expo n a e c := by
-  rw [(curve a e).toAffine.natCard_point_eq_one_add_equation (by rw [curve_Δ]; exact he)]
+  rw [natCard_point_eq_one_add_equation (curve a e).toAffine (by rw [curve_Δ]; exact he)]
   congr 1
   rw [Nat.card_congr (Equiv.subtypeProdEquivSigmaSubtype fun x y ↦
     (curve a e).toAffine.Equation x y), Nat.card_sigma]

@@ -67,7 +67,7 @@ change of variables to a Weierstrass curve of odd order.
 
 public section
 
-open WeierstrassCurve
+open WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
 
 /-- A Montgomery elliptic curve `B v² = u³ + A u² + u` over a commutative ring `R`, with
 non-degeneracy condition `B (A² - 4) ≠ 0` ([BonehShoup2023], Section 15.2.1, p. 619). -/
@@ -163,7 +163,7 @@ theorem isElliptic_toWeierstrass (h2 : (2 : F) ≠ 0) : M.toWeierstrass.IsEllipt
 theorem equation_iff_toWeierstrass (x y : F) :
     M.Equation (M.B * x) (M.B * y) ↔ M.toWeierstrass.toAffine.Equation x y := by
   have hB : M.B ≠ 0 := M.B_ne_zero
-  have hq := (ofCubic M.A 1 0).quadraticTwist_equation_iff (inv_ne_zero hB) (M.B * x) (M.B ^ 2 * y)
+  have hq := quadraticTwist_equation_iff (ofCubic M.A 1 0) (inv_ne_zero hB) (M.B * x) (M.B ^ 2 * y)
   have hy : M.B⁻¹ ^ 2 * (M.B ^ 2 * y) = y := by field_simp
   have heq : M.B⁻¹ * (M.B ^ 2 * y) ^ 2 = M.B * (M.B * y) ^ 2 := by field_simp
   rw [← toWeierstrass_eq_quadraticTwist, inv_mul_cancel_left₀ hB, hy] at hq

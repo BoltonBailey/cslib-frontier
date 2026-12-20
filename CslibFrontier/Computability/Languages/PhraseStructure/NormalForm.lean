@@ -52,7 +52,7 @@ public section
 
 namespace Cslib.Language.PhraseStructureGrammar
 
-open Cslib.PostCorrespondence Relation
+open Cslib.PostCorrespondence Relation Cslib.ForMathlib.Symbol
 
 variable {T : Type*}
 
@@ -365,7 +365,7 @@ private theorem split_one_long_rule {G : PhraseStructureGrammar T} (hpre : IsPre
   rcases hpre d₀ hd₀ with ⟨_, _, rfl⟩ | ⟨u, v, hd₀_eq, hu1, huv, hv2⟩
   · simp at hlen₀
   have hv3 : 3 ≤ v.length := by simpa [hd₀_eq] using hlen₀
-  let lift : Symbol T G.NT → Symbol T (Option G.NT) := Symbol.mapNT some
+  let lift : Symbol T G.NT → Symbol T (Option G.NT) := mapNT some
   let d₁ : Domino (Symbol T (Option G.NT)) :=
     ⟨((u.take 2).map some).map Symbol.nonterminal,
       (((v.take 1).map some) ++ [none]).map Symbol.nonterminal⟩
@@ -416,7 +416,7 @@ private theorem split_one_long_rule {G : PhraseStructureGrammar T} (hpre : IsPre
       refine (Finset.sum_image fun ⟨t₁, b₁⟩ _ ⟨t₂, b₂⟩ _ h => ?_).trans (by simp [Domino.map])
       simp only [Domino.map, Domino.mk.injEq] at h
       have hinj :=
-        List.map_injective_iff.mpr (Symbol.mapNT_injective (T := T) (Option.some_injective G.NT))
+        List.map_injective_iff.mpr (mapNT_injective (T := T) (Option.some_injective G.NT))
       exact congrArg₂ Domino.mk (hinj h.1) (hinj h.2)
     have ha := hsum_ins d₁ (insert d₂ ((G.rules.erase d₀).image (Domino.map lift)))
     have hb := hsum_ins d₂ ((G.rules.erase d₀).image (Domino.map lift))
@@ -437,7 +437,7 @@ private theorem split_one_long_rule {G : PhraseStructureGrammar T} (hpre : IsPre
     simp only [G', Rrest, Finset.mem_insert, Finset.mem_image, eq_iff_iff]
     rw [← or_assoc, or_comm]
   have hz_notMem (l : List (Symbol T G.NT)) : Symbol.nonterminal none ∉ l.map lift := fun h =>
-    Symbol.nonterminal_notMem_range_mapNT (f := some) (by simp)
+    nonterminal_notMem_range_mapNT (f := some) (by simp)
       (match List.mem_map.mp h with | ⟨s, _, hs⟩ => ⟨s, hs⟩)
   have hnone (l : List G.NT) : Symbol.nonterminal (T := T) none ∉
       (l.map some).map Symbol.nonterminal := by simp
@@ -447,7 +447,7 @@ private theorem split_one_long_rule {G : PhraseStructureGrammar T} (hpre : IsPre
           ((v.drop 1).map some).map Symbol.nonterminal⟩ := by
     rw [hd₀_eq]
     simp only [Domino.map, lift, ← List.map_append, List.take_append_drop,
-      List.map_map, Function.comp_def, Symbol.mapNT_nonterminal]
+      List.map_map, Function.comp_def, mapNT_nonterminal]
   have hbar := reflTransGen_rewrites_barrier_iff (R := Rrest) (z := Symbol.nonterminal none)
     (u₁ := ((u.take 2).map some).map Symbol.nonterminal)
     (v₁ := ((v.take 1).map some).map Symbol.nonterminal)
@@ -462,8 +462,8 @@ private theorem split_one_long_rule {G : PhraseStructureGrammar T} (hpre : IsPre
     show d₂ = ⟨Symbol.nonterminal none :: ((u.drop 2).map some).map Symbol.nonterminal,
       ((v.drop 1).map some).map Symbol.nonterminal⟩ by simp [d₂],
     hbar, ← hd0_map, ← mem_image_erase_or_eq (f := Domino.map lift) hd₀,
-    ← Symbol.map_mapNT_terminal some w]
-  exact reflTransGen_rewrites_map_iff (Symbol.mapNT_injective (Option.some_injective _))
+    ← map_mapNT_terminal some w]
+  exact reflTransGen_rewrites_map_iff (mapNT_injective (Option.some_injective _))
     (u := [Symbol.nonterminal G.initial])
 
 /-- **Kuroda normal form** [Kuroda1964; MateescuSalomaa1997]: every length-nondecreasing grammar
@@ -509,7 +509,7 @@ private theorem expand_one_pairSwap {G : PhraseStructureGrammar T} (hpcs : IsPar
   obtain ⟨d₀, hd₀_filt⟩ := Finset.card_pos.mp hpos
   obtain ⟨hd₀, hnotcs⟩ := Finset.mem_filter.mp hd₀_filt
   obtain ⟨A, B, C, D, hd₀_eq⟩ := (hpcs.2 d₀ hd₀).resolve_left hnotcs
-  let lift : Symbol T G.NT → Symbol T (G.NT ⊕ Bool) := Symbol.mapNT Sum.inl
+  let lift : Symbol T G.NT → Symbol T (G.NT ⊕ Bool) := mapNT Sum.inl
   let sA : Symbol T (G.NT ⊕ Bool) := .nonterminal (.inl A)
   let sB : Symbol T (G.NT ⊕ Bool) := .nonterminal (.inl B)
   let sC : Symbol T (G.NT ⊕ Bool) := .nonterminal (.inl C)
@@ -582,7 +582,7 @@ private theorem expand_one_pairSwap {G : PhraseStructureGrammar T} (hpcs : IsPar
     simp only [G', Rrest, Finset.mem_insert, Finset.mem_image, eq_iff_iff]
     rw [← or_assoc, ← or_assoc, ← or_assoc, or_comm, or_assoc, or_assoc]
   have hnoZ (b : Bool) (l : List (Symbol T G.NT)) : Symbol.nonterminal (.inr b) ∉ l.map lift :=
-    fun h => Symbol.nonterminal_notMem_range_mapNT (f := Sum.inl) (by simp)
+    fun h => nonterminal_notMem_range_mapNT (f := Sum.inl) (by simp)
       (match List.mem_map.mp h with | ⟨x, _, hx⟩ => ⟨x, hx⟩)
   have hRcond : ∀ e, Rrest e → e.top ≠ [] ∧ e.bottom ≠ [] ∧
       sZ₁ ∉ e.top ∧ sZ₂ ∉ e.top ∧ sZ₁ ∉ e.bottom ∧ sZ₂ ∉ e.bottom := by
@@ -602,8 +602,8 @@ private theorem expand_one_pairSwap {G : PhraseStructureGrammar T} (hpcs : IsPar
     hRcond ⟨by simp [sZ₁], by simp [sZ₂]⟩ ⟨by simp [sZ₁], by simp [sZ₂]⟩
   change ReflTransGen (Rewrites (· ∈ G'.rules)) _ _ ↔ ReflTransGen (Rewrites (· ∈ G.rules)) _ _
   rw [hrulesG', hswap, show (⟨[sA, sB], [sC, sD]⟩ : Domino _) = d₀.map lift from hd₀_eq ▸ rfl,
-    ← mem_image_erase_or_eq (f := Domino.map lift) hd₀, ← Symbol.map_mapNT_terminal Sum.inl w]
-  exact reflTransGen_rewrites_map_iff (Symbol.mapNT_injective Sum.inl_injective)
+    ← mem_image_erase_or_eq (f := Domino.map lift) hd₀, ← map_mapNT_terminal Sum.inl w]
+  exact reflTransGen_rewrites_map_iff (mapNT_injective Sum.inl_injective)
     (u := [Symbol.nonterminal G.initial])
 
 /-- Every grammar in Kuroda normal form has an equivalent context-sensitive grammar with no erasing

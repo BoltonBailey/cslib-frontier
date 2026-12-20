@@ -23,39 +23,41 @@ never generates the empty word `ε`.
 
 This module provides:
 
-1. `ContextFreeGrammar.IsProper`, its length-monotonicity and empty-word consequences, and the
-   characterization `Cslib.ChomskyNormalFormGrammar.isProper_toCFG_iff` (`G.toCFG.IsProper ↔
-   G.nilRule = false`).
-2. Effective elimination of `ε`-rules (`ContextFreeGrammar.elimNil`) and unit rules
-   (`ContextFreeGrammar.elimUnit`), whose composition `ContextFreeGrammar.toProper` turns any
-   context-free grammar `g` into a proper grammar generating `g.language \ {[]}` (and hence
-   equivalent to `g` whenever `[] ∉ g.language`).
+1. `Cslib.ForMathlib.ContextFreeGrammar.IsProper`, its length-monotonicity and empty-word
+   consequences, and the characterization `Cslib.ChomskyNormalFormGrammar.isProper_toCFG_iff`
+   (`Cslib.ForMathlib.ContextFreeGrammar.IsProper G.toCFG ↔ G.nilRule = false`).
+2. Effective elimination of `ε`-rules (`Cslib.ForMathlib.ContextFreeGrammar.elimNil`) and unit
+   rules (`Cslib.ForMathlib.ContextFreeGrammar.elimUnit`), whose composition
+   `Cslib.ForMathlib.ContextFreeGrammar.toProper` turns any context-free grammar `g` into a proper
+   grammar generating `g.language \ {[]}` (and hence equivalent to `g` whenever `[] ∉ g.language`).
 3. An effective one-pass conversion `Cslib.properRulesToCNF` from a proper list of context-free
    rules into a `ChomskyNormalFormGrammar` with `nilRule = false` (isolating terminals in rules of
    length `≥ 2` and binarizing rules of length `≥ 3` using index-tagged nonterminals in `Type`,
    preserving full universe polymorphism in the terminal alphabet `T`), yielding
-   `ContextFreeGrammar.exists_cnf_of_isProper`.
+   `Cslib.ForMathlib.ContextFreeGrammar.exists_cnf_of_isProper`.
 
 ## Main definitions
 
-* `ContextFreeGrammar.IsProper`: no `ε`-rules and no unit rules.
-* `ContextFreeGrammar.elimNil`, `ContextFreeGrammar.elimUnit`, `ContextFreeGrammar.toProper`:
-  effective removal of `ε`-rules and unit rules.
+* `Cslib.ForMathlib.ContextFreeGrammar.IsProper`: no `ε`-rules and no unit rules.
+* `Cslib.ForMathlib.ContextFreeGrammar.elimNil`, `Cslib.ForMathlib.ContextFreeGrammar.elimUnit`,
+  `Cslib.ForMathlib.ContextFreeGrammar.toProper`: effective removal of `ε`-rules and unit rules.
 * `Cslib.ProperCNFNT`: index-tagged nonterminals for `properRulesToCNF`.
 * `Cslib.properRulesToCNF`: effective conversion of proper rules into a `ChomskyNormalFormGrammar`
   with `nilRule = false`.
 
 ## Main results
 
-* `ContextFreeGrammar.IsProper.nil_notMem_language`: a proper grammar does not generate `[]`.
+* `Cslib.ForMathlib.ContextFreeGrammar.IsProper.nil_notMem_language`: a proper grammar does not
+  generate `[]`.
 * `Cslib.ChomskyNormalFormGrammar.isProper_toCFG_iff`: a CNF grammar is proper iff
   `nilRule = false`.
-* `ContextFreeGrammar.isProper_toProper`, `ContextFreeGrammar.language_toProper`: `toProper` yields
-  a proper grammar generating `g.language \ {[]}`.
-* `ContextFreeGrammar.exists_proper_sdiff_nil`: every context-free grammar has a proper grammar
-  generating its nonempty words.
-* `ContextFreeGrammar.exists_cnf_of_isProper`: every proper context-free grammar has an equivalent
-  `ChomskyNormalFormGrammar` with `nilRule = false`.
+* `Cslib.ForMathlib.ContextFreeGrammar.isProper_toProper`,
+  `Cslib.ForMathlib.ContextFreeGrammar.language_toProper`: `toProper` yields a proper grammar
+  generating `g.language \ {[]}`.
+* `Cslib.ForMathlib.ContextFreeGrammar.exists_proper_sdiff_nil`: every context-free grammar has a
+  proper grammar generating its nonempty words.
+* `Cslib.ForMathlib.ContextFreeGrammar.exists_cnf_of_isProper`: every proper context-free grammar
+  has an equivalent `ChomskyNormalFormGrammar` with `nilRule = false`.
 
 ## References
 
@@ -65,7 +67,9 @@ This module provides:
 
 public section
 
-namespace ContextFreeGrammar
+namespace Cslib.ForMathlib.ContextFreeGrammar
+
+open _root_.ContextFreeGrammar
 
 variable {T : Type*}
 
@@ -93,18 +97,18 @@ private theorem length_le_of_derives_ne_nil {g : ContextFreeGrammar T}
   | tail _ hp ih => exact ih.trans (length_le_of_produces_ne_nil hne hp)
 
 /-- Every derivation in a proper grammar is non-shrinking. -/
-theorem IsProper.length_le_of_derives {g : ContextFreeGrammar T} (hg : g.IsProper)
+theorem IsProper.length_le_of_derives {g : ContextFreeGrammar T} (hg : IsProper g)
     {u v : List (Symbol T g.NT)} (h : g.Derives u v) : u.length ≤ v.length :=
   length_le_of_derives_ne_nil (fun r hr => (hg r hr).1) h
 
 /-- No nonterminal of a proper grammar derives the empty word. -/
-theorem IsProper.not_derives_nil {g : ContextFreeGrammar T} (hg : g.IsProper) (A : g.NT) :
+theorem IsProper.not_derives_nil {g : ContextFreeGrammar T} (hg : IsProper g) (A : g.NT) :
     ¬ g.Derives [.nonterminal A] [] := fun h => by
   have := hg.length_le_of_derives h
   simp at this
 
 /-- A proper grammar does not generate the empty word. -/
-theorem IsProper.nil_notMem_language {g : ContextFreeGrammar T} (hg : g.IsProper) :
+theorem IsProper.nil_notMem_language {g : ContextFreeGrammar T} (hg : IsProper g) :
     [] ∉ g.language :=
   hg.not_derives_nil g.initial
 
@@ -348,14 +352,14 @@ abbrev elimNil [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
   initial := g.initial
   rules := elimNilRules g
 
-/-- Every rule of `g.elimNil` has nonempty right-hand side. -/
+/-- Every rule of `elimNil g` has nonempty right-hand side. -/
 theorem elimNil_output_ne_nil [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT]
-    {r : ContextFreeRule T g.elimNil.NT} (hr : r ∈ g.elimNil.rules) : r.output ≠ [] :=
+    {r : ContextFreeRule T (elimNil g).NT} (hr : r ∈ (elimNil g).rules) : r.output ≠ [] :=
   (mem_elimNilRules.mp hr).1
 
-/-- `g.elimNil` generates exactly the nonempty words of `g.language`. -/
+/-- `elimNil g` generates exactly the nonempty words of `g.language`. -/
 theorem language_elimNil [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    g.elimNil.language = g.language \ {[]} := by
+    (elimNil g).language = g.language \ {[]} := by
   ext w
   change (⟨g.NT, g.initial, elimNilRules g⟩ : ContextFreeGrammar T).Derives
       [.nonterminal g.initial] (w.map .terminal) ↔ w ∈ g.language ∧ w ≠ []
@@ -377,13 +381,13 @@ theorem language_elimNil [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq
         (g := (⟨g.NT, g.initial, elimNilRules g⟩ : ContextFreeGrammar T)) (w := [])).mp hder
       exact absurd (List.map_eq_nil_iff.mp heq) hne
 
-/-- A nonterminal belongs to `g.nullableNTs` exactly when it derives the empty word. -/
+/-- A nonterminal belongs to `nullableNTs g` exactly when it derives the empty word. -/
 theorem mem_nullableNTs_iff {g : ContextFreeGrammar T} [DecidableEq g.NT] {A : g.NT} :
-    A ∈ g.nullableNTs ↔ g.Derives [.nonterminal A] [] := by
+    A ∈ nullableNTs g ↔ g.Derives [.nonterminal A] [] := by
   classical
   refine ⟨derives_nil_of_mem_nullableNTs, fun h => ?_⟩
   obtain ⟨v, hv, hder⟩ := exists_elimNilRules_derives (w := []) h
-  have hlen := length_le_of_derives_ne_nil (g := g.elimNil) (fun _ hr => elimNil_output_ne_nil g hr)
+  have hlen := length_le_of_derives_ne_nil (g := elimNil g) (fun _ hr => elimNil_output_ne_nil g hr)
     hder
   rw [List.map_nil, List.length_nil, Nat.le_zero, List.length_eq_zero_iff] at hlen
   subst hlen
@@ -392,7 +396,7 @@ theorem mem_nullableNTs_iff {g : ContextFreeGrammar T} [DecidableEq g.NT] {A : g
 
 /-- The empty word belongs to `g.language` exactly when the start symbol is nullable. -/
 theorem nil_mem_language_iff {g : ContextFreeGrammar T} [DecidableEq g.NT] :
-    [] ∈ g.language ↔ g.initial ∈ g.nullableNTs :=
+    [] ∈ g.language ↔ g.initial ∈ nullableNTs g :=
   mem_nullableNTs_iff.symm
 
 /-! ### Elimination of unit rules -/
@@ -564,21 +568,21 @@ abbrev elimUnit [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
   initial := g.initial
   rules := elimUnitRules g
 
-/-- `g.elimUnit` has no unit rules. -/
+/-- `elimUnit g` has no unit rules. -/
 theorem elimUnit_output_ne_nonterminal [DecidableEq T] (g : ContextFreeGrammar T)
-    [DecidableEq g.NT] {r : ContextFreeRule T g.elimUnit.NT} (hr : r ∈ g.elimUnit.rules)
-    (C : g.elimUnit.NT) : r.output ≠ [.nonterminal C] :=
+    [DecidableEq g.NT] {r : ContextFreeRule T (elimUnit g).NT} (hr : r ∈ (elimUnit g).rules)
+    (C : (elimUnit g).NT) : r.output ≠ [.nonterminal C] :=
   (mem_elimUnitRules.mp hr).1 C
 
 /-- Eliminating unit rules from an `ε`-free grammar yields a proper grammar. -/
 theorem isProper_elimUnit [DecidableEq T] {g : ContextFreeGrammar T} [DecidableEq g.NT]
-    (hne : ∀ r ∈ g.rules, r.output ≠ []) : g.elimUnit.IsProper := fun r hr =>
+    (hne : ∀ r ∈ g.rules, r.output ≠ []) : IsProper (elimUnit g) := fun r hr =>
   ⟨let ⟨_, B, _, hBr⟩ := mem_elimUnitRules.mp hr; hne ⟨B, r.output⟩ hBr,
     elimUnit_output_ne_nonterminal g hr⟩
 
 /-- Eliminating unit rules preserves the generated language. -/
 theorem language_elimUnit [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    g.elimUnit.language = g.language := by
+    (elimUnit g).language = g.language := by
   ext w
   exact ⟨derives_of_elimUnitRules, elimUnitRules_derives_of_derives⟩
 
@@ -586,36 +590,38 @@ theorem language_elimUnit [DecidableEq T] (g : ContextFreeGrammar T) [DecidableE
 nonempty words (`elimNil` followed by `elimUnit`). -/
 abbrev toProper [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
     ContextFreeGrammar T :=
-  g.elimNil.elimUnit
+  elimUnit (elimNil g)
 
-/-- `g.toProper` is always a proper grammar. -/
+/-- `toProper g` is always a proper grammar. -/
 theorem isProper_toProper [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    g.toProper.IsProper :=
+    IsProper (toProper g) :=
   isProper_elimUnit (fun _ hr => elimNil_output_ne_nil g hr)
 
-/-- `g.toProper` generates exactly the nonempty words of `g.language`. -/
+/-- `toProper g` generates exactly the nonempty words of `g.language`. -/
 theorem language_toProper [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    g.toProper.language = g.language \ {[]} := by
+    (toProper g).language = g.language \ {[]} := by
   rw [language_elimUnit, language_elimNil]
 
 /-- Every context-free grammar admits a proper grammar generating its nonempty words
 ([Autebert, Berstel and Boasson, Section 1.1][AutebertBerstelBoasson1997]). -/
 theorem exists_proper_sdiff_nil (g : ContextFreeGrammar T) :
-    ∃ g' : ContextFreeGrammar T, g'.IsProper ∧ g'.language = g.language \ {[]} := by
+    ∃ g' : ContextFreeGrammar T, IsProper g' ∧ g'.language = g.language \ {[]} := by
   classical
-  exact ⟨g.toProper, g.isProper_toProper, g.language_toProper⟩
+  exact ⟨toProper g, isProper_toProper g, language_toProper g⟩
 
 end Properize
 
-end ContextFreeGrammar
+end Cslib.ForMathlib.ContextFreeGrammar
 
 namespace Cslib
+
+open Cslib.ForMathlib.Symbol
 
 variable {T : Type*}
 
 /-- A grammar in Chomsky normal form is proper if and only if it has no `S → ε` rule. -/
 theorem ChomskyNormalFormGrammar.isProper_toCFG_iff (G : ChomskyNormalFormGrammar T) :
-    G.toCFG.IsProper ↔ G.nilRule = false := by
+    Cslib.ForMathlib.ContextFreeGrammar.IsProper G.toCFG ↔ G.nilRule = false := by
   constructor
   · intro h
     cases hn : G.nilRule
@@ -866,10 +872,10 @@ private theorem binarizeChain_complete {N : Type} {initial : N}
       ChomskyNormalFormRule.leaf (.term i (j + k)) a ∈
         (properRulesToCNF initial rules).rules) :
     (properRulesToCNF initial rules).toCFG.Derives [.nonterminal lhs]
-      ((s₀ :: s₁ :: rest).map (Symbol.mapNT ProperCNFNT.var)) := by
+      ((s₀ :: s₁ :: rest).map (mapNT ProperCNFNT.var)) := by
   let G := properRulesToCNF initial rules
   have hatom : ∀ (k : ℕ) (s : Symbol T N), (s₀ :: s₁ :: rest)[k]? = some s →
-      G.toCFG.Derives [.nonterminal (atomNT i (j + k) s)] [Symbol.mapNT ProperCNFNT.var s] := by
+      G.toCFG.Derives [.nonterminal (atomNT i (j + k) s)] [mapNT ProperCNFNT.var s] := by
     intro k s hs
     cases s with
     | nonterminal B => exact .refl _
@@ -897,11 +903,12 @@ private theorem binarizeChain_complete {N : Type} {initial : N}
     exact (G.produces_of_mem_rules hrule).trans_derives
       (ContextFreeGrammar.Derives.append (u := [.nonterminal _]) (v := [.nonterminal _]) h0 htail)
 
-private theorem properRulesToCNF_complete {g : ContextFreeGrammar T} (hg : g.IsProper)
+private theorem properRulesToCNF_complete {g : ContextFreeGrammar T}
+    (hg : Cslib.ForMathlib.ContextFreeGrammar.IsProper g)
     {rules : List (ContextFreeRule T g.NT)} (hmem : ∀ r ∈ g.rules, r ∈ rules)
     {u v : List (Symbol T g.NT)} (h : g.Derives u v) :
     (properRulesToCNF g.initial rules).toCFG.Derives
-      (u.map (Symbol.mapNT ProperCNFNT.var)) (v.map (Symbol.mapNT ProperCNFNT.var)) := by
+      (u.map (mapNT ProperCNFNT.var)) (v.map (mapNT ProperCNFNT.var)) := by
   induction h with
   | refl => exact .refl _
   | tail _ hp ih =>
@@ -910,7 +917,7 @@ private theorem properRulesToCNF_complete {g : ContextFreeGrammar T} (hg : g.IsP
     obtain ⟨i, hi_lt, hi⟩ := List.getElem_of_mem (hmem r hr)
     have hget : rules[i]? = some r := List.getElem?_eq_some_iff.mpr ⟨hi_lt, hi⟩
     have hstep : (properRulesToCNF g.initial rules).toCFG.Derives
-        [.nonterminal (.var r.input)] (r.output.map (Symbol.mapNT ProperCNFNT.var)) := by
+        [.nonterminal (.var r.input)] (r.output.map (mapNT ProperCNFNT.var)) := by
       have hprop := hg r hr
       match hout : r.output with
       | [] => exact absurd hout hprop.1
@@ -933,15 +940,16 @@ private theorem properRulesToCNF_complete {g : ContextFreeGrammar T} (hg : g.IsP
               exact List.mem_append_right _
                 ((mem_termLeafRules i 0 _ _).mpr ⟨k, a, hk, by simp⟩)⟩
     refine ih.trans ?_
-    simpa only [List.map_append, List.map_singleton, Symbol.mapNT_nonterminal,
+    simpa only [List.map_append, List.map_singleton, mapNT_nonterminal,
       List.append_assoc] using
       ContextFreeGrammar.Derives.append_left
-        (ContextFreeGrammar.Derives.append_right hstep (q.map (Symbol.mapNT ProperCNFNT.var)))
-        (p.map (Symbol.mapNT ProperCNFNT.var))
+        (ContextFreeGrammar.Derives.append_right hstep (q.map (mapNT ProperCNFNT.var)))
+        (p.map (mapNT ProperCNFNT.var))
 
 /-- When `rules` enumerates the rules of a proper grammar `g`, `properRulesToCNF g.initial rules`
 is a `ChomskyNormalFormGrammar` with `nilRule = false` generating `g.language`. -/
-theorem language_properRulesToCNF {g : ContextFreeGrammar T} (hg : g.IsProper)
+theorem language_properRulesToCNF {g : ContextFreeGrammar T}
+    (hg : Cslib.ForMathlib.ContextFreeGrammar.IsProper g)
     {rules : List (ContextFreeRule T g.NT)} (hiff : ∀ r, r ∈ rules ↔ r ∈ g.rules) :
     (properRulesToCNF g.initial rules).toCFG.language = g.language := by
   ext w
@@ -956,18 +964,18 @@ theorem language_properRulesToCNF {g : ContextFreeGrammar T} (hg : g.IsProper)
     simpa only [interpNT, List.flatMap_cons, List.flatMap_nil, List.append_nil] using h
   · intro hw
     have h := properRulesToCNF_complete hg (fun r hr => (hiff r).mpr hr) hw
-    simpa only [Symbol.map_mapNT_terminal, List.map_singleton, Symbol.mapNT_nonterminal] using h
+    simpa only [map_mapNT_terminal, List.map_singleton, mapNT_nonterminal] using h
 
 end Cslib
 
-namespace ContextFreeGrammar
+namespace Cslib.ForMathlib.ContextFreeGrammar
 
 /-- Every proper context-free grammar admits an equivalent `ChomskyNormalFormGrammar` with
 `nilRule = false`. -/
-theorem exists_cnf_of_isProper {T : Type*} (g : ContextFreeGrammar T) (hg : g.IsProper) :
+theorem exists_cnf_of_isProper {T : Type*} (g : ContextFreeGrammar T) (hg : IsProper g) :
     ∃ G : Cslib.ChomskyNormalFormGrammar T, G.nilRule = false ∧ G.toCFG.language = g.language := by
   classical
   refine ⟨Cslib.properRulesToCNF g.initial g.rules.toList, Cslib.nilRule_properRulesToCNF _ _, ?_⟩
   exact Cslib.language_properRulesToCNF hg (fun _ => Finset.mem_toList)
 
-end ContextFreeGrammar
+end Cslib.ForMathlib.ContextFreeGrammar

@@ -72,7 +72,7 @@ public section
 
 namespace Cslib.Language
 
-open Cslib FreeMonoid
+open Cslib FreeMonoid Cslib.ForMathlib.Language
 
 private def piMulEquivOfEquiv {ι κ : Type*} (M : κ → Type*) [∀ j, Monoid (M j)] (e : ι ≃ κ) :
     (∀ j, M j) ≃* (∀ i, M (e i)) :=
@@ -251,7 +251,7 @@ structure LanguageVariety where
     mem A L → mem A (L.leftQuotient [a])
   /-- Closed under right quotients by letters. -/
   mem_rightQuotient_char : ∀ {A : Type} [Finite A] {L : _root_.Language A} (a : A),
-    mem A L → mem A (L.rightQuotient [a])
+    mem A L → mem A (Cslib.ForMathlib.Language.rightQuotient L [a])
   /-- Closed under inverse language homomorphisms (alphabet changes). -/
   mem_preimage : ∀ {A B : Type} [Finite A] [Finite B] (f : _root_.Language.Hom A B)
     {L : _root_.Language B}, mem B L → mem A (L.preimage f)
@@ -333,11 +333,11 @@ theorem mem_leftQuotient (𝒱 : LanguageVariety) {A : Type} [Finite A] {L : _ro
 
 /-- Language varieties are closed under right quotients by arbitrary words. -/
 theorem mem_rightQuotient (𝒱 : LanguageVariety) {A : Type} [Finite A] {L : _root_.Language A}
-    (hL : 𝒱.mem A L) (x : List A) : 𝒱.mem A (L.rightQuotient x) := by
+    (hL : 𝒱.mem A L) (x : List A) : 𝒱.mem A (Cslib.ForMathlib.Language.rightQuotient L x) := by
   induction x generalizing L with
   | nil => simpa using hL
   | cons a xs ih =>
-    rw [← List.singleton_append, _root_.Language.rightQuotient_append]
+    rw [← List.singleton_append, Cslib.ForMathlib.Language.rightQuotient_append]
     exact 𝒱.mem_rightQuotient_char a (ih hL)
 
 /-- Language varieties are closed under inverse `FreeMonoid` homomorphisms. -/
@@ -360,11 +360,13 @@ end LanguageVariety
 monoids: all languages recognized by some finite monoid in `V` ([Pin1997, Proposition 4.5]). -/
 def MonoidVariety.toLanguageVariety (V : MonoidVariety) : LanguageVariety where
   mem _ _ L :=
-    ∃ (M : Type) (_ : Monoid M) (_ : Finite M), V.mem M ∧ _root_.Language.RecognizedBy M L
+    ∃ (M : Type) (_ : Monoid M) (_ : Finite M),
+      V.mem M ∧ Cslib.ForMathlib.Language.RecognizedBy M L
   isRegular := fun ⟨M, instM, instFin, _, hRec⟩ =>
-    (_root_.Language.isRegular_iff_exists_finite_recognizedBy _).mpr ⟨M, instM, instFin, hRec⟩
+    (Cslib.ForMathlib.Language.isRegular_iff_exists_finite_recognizedBy _).mpr
+      ⟨M, instM, instFin, hRec⟩
   mem_zero := fun _ => ⟨Unit, inferInstance, inferInstance, V.mem_unit,
-    _root_.Language.recognizedBy_zero Unit⟩
+    Cslib.ForMathlib.Language.recognizedBy_zero Unit⟩
   mem_compl := fun ⟨M, _, _, hM, hRec⟩ => ⟨M, _, _, hM, hRec.compl⟩
   mem_add := fun ⟨M₁, _, _, hM₁, hRec₁⟩ ⟨M₂, _, _, hM₂, hRec₂⟩ =>
     ⟨M₁ × M₂, inferInstance, inferInstance, V.mem_prod hM₁ hM₂, hRec₁.add hRec₂⟩
@@ -376,7 +378,8 @@ def MonoidVariety.toLanguageVariety (V : MonoidVariety) : LanguageVariety where
 theorem mem_toLanguageVariety_iff {V : MonoidVariety} {A : Type} [Finite A]
     {L : _root_.Language A} :
     V.toLanguageVariety.mem A L ↔
-      ∃ (M : Type) (_ : Monoid M) (_ : Finite M), V.mem M ∧ _root_.Language.RecognizedBy M L := by
+      ∃ (M : Type) (_ : Monoid M) (_ : Finite M),
+        V.mem M ∧ Cslib.ForMathlib.Language.RecognizedBy M L := by
   rfl
 
 /-- Syntactic-monoid characterization of `V.toLanguageVariety` ([Pin1997, Section 4.2, p. 18]):
@@ -390,12 +393,12 @@ theorem mem_toLanguageVariety_iff_syntacticMonoid {V : MonoidVariety} {A : Type}
   constructor
   · rintro ⟨M, _, _, hM, hRec⟩
     have hDiv : MonoidDivides L.SyntacticMonoid M :=
-      (_root_.Language.recognizedBy_iff_syntacticMonoid_divides M L).mp hRec
+      (Cslib.ForMathlib.Language.recognizedBy_iff_syntacticMonoid_divides M L).mp hRec
     have hFin : Finite L.SyntacticMonoid := hDiv.finite
     exact ⟨hFin, V.mem_of_divides hDiv hM⟩
   · rintro ⟨hFin, hSyn⟩
     exact ⟨L.SyntacticMonoid, inferInstance, hFin, hSyn,
-      _root_.Language.recognizedBy_syntacticMonoid L⟩
+      Cslib.ForMathlib.Language.recognizedBy_syntacticMonoid L⟩
 
 /-- For a regular language (with `[Finite L.SyntacticMonoid]`), membership in
 `V.toLanguageVariety` is equivalent to `V.mem L.SyntacticMonoid`. -/
@@ -560,13 +563,13 @@ theorem LanguageVariety.mem_syntacticClass (𝒱 : LanguageVariety) {B : Type} [
   classical
   have : Finite K.SyntacticMonoid :=
     (_root_.Language.IsRegular.iff_finite_syntacticMonoid K).mp (𝒱.isRegular hK)
-  obtain ⟨u, hu⟩ := _root_.Language.homSyntacticMonoid_surjective K m
+  obtain ⟨u, hu⟩ := Cslib.ForMathlib.Language.homSyntacticMonoid_surjective K m
   let rep : K.SyntacticMonoid → List B := fun s =>
-    (_root_.Language.homSyntacticMonoid_surjective K s).choose.toList
+    (Cslib.ForMathlib.Language.homSyntacticMonoid_surjective K s).choose.toList
   have hrep : ∀ s : K.SyntacticMonoid, K.homSyntacticMonoid (ofList (rep s)) = s := fun s => by
     simp only [rep, ofList_toList]
-    exact (_root_.Language.homSyntacticMonoid_surjective K s).choose_spec
-  let Q : List B → List B → _root_.Language B := fun x y => (K.leftQuotient x).rightQuotient y
+    exact (Cslib.ForMathlib.Language.homSyntacticMonoid_surjective K s).choose_spec
+  let Q : List B → List B → _root_.Language B := fun x y => rightQuotient (K.leftQuotient x) y
   have hQ_congr : ∀ {x x' y y' : List B},
       K.homSyntacticMonoid (ofList x) = K.homSyntacticMonoid (ofList x') →
       K.homSyntacticMonoid (ofList y) = K.homSyntacticMonoid (ofList y') →
@@ -592,7 +595,7 @@ theorem LanguageVariety.mem_syntacticClass (𝒱 : LanguageVariety) {B : Type} [
       Iff.trans ?_ (Set.mem_iInter (s := fun p => (R p : Set (List B)))).symm
     change K.homSyntacticMonoid (ofList w) = m ↔ ∀ p, w ∈ R p
     rw [← hu, ← ofList_toList u, _root_.Language.homSyntacticMonoid_iff_myhillCongruence]
-    simp only [hmemR, Prod.forall, Q, _root_.Language.mem_rightQuotient,
+    simp only [hmemR, Prod.forall, Q, Cslib.ForMathlib.Language.mem_rightQuotient,
       _root_.Language.mem_leftQuotient, ← List.append_assoc]
     refine ⟨fun h s t => h (rep s) (rep t), fun h x y => ?_⟩
     have hQeq : Q x y = Q (rep (K.homSyntacticMonoid (ofList x)))
@@ -602,7 +605,7 @@ theorem LanguageVariety.mem_syntacticClass (𝒱 : LanguageVariety) {B : Type} [
     rw [List.append_assoc, List.append_assoc]
     change w ∈ Q x y ↔ u.toList ∈ Q x y
     rw [hQeq]
-    simpa only [Q, _root_.Language.mem_rightQuotient, _root_.Language.mem_leftQuotient,
+    simpa only [Q, Cslib.ForMathlib.Language.mem_rightQuotient, _root_.Language.mem_leftQuotient,
       ← List.append_assoc] using hx
   rw [hEq]
   refine 𝒱.mem_iInf fun p => ?_
@@ -612,13 +615,14 @@ theorem LanguageVariety.mem_syntacticClass (𝒱 : LanguageVariety) {B : Type} [
   · simpa [R, h] using hQmem
   · simpa [R, h] using 𝒱.mem_compl hQmem
 
+open Cslib.ForMathlib.Language (homSyntacticMonoid_surjective) in
 /-- Every fiber of a homomorphism `FreeMonoid A →* K.SyntacticMonoid` belongs to `𝒱 A` when
 `K ∈ 𝒱 B`. -/
 private theorem preimage_singleton_syntacticMonoid_mem {𝒱 : LanguageVariety}
     {A B : Type} [Finite A] [Finite B] {K : _root_.Language B} (hK : 𝒱.mem B K)
     (α : FreeMonoid A →* K.SyntacticMonoid) (m : K.SyntacticMonoid) :
     𝒱.mem A ((α ∘ ofList) ⁻¹' {m}) := by
-  choose g hg using fun a : A => _root_.Language.homSyntacticMonoid_surjective K (α (of a))
+  choose g hg using fun a : A => homSyntacticMonoid_surjective K (α (of a))
   let f : FreeMonoid A →* FreeMonoid B := lift g
   have hcomp : K.homSyntacticMonoid.comp f = α := by
     apply hom_eq

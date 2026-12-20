@@ -26,47 +26,55 @@ complementing the nonempty-word `A+` ordered syntactic semigroup API in
    finite monoids mutual division implies isomorphism
    (`Cslib.MonoidDivides.nonempty_mulEquiv_of_antisymm`, with the converse
    `Cslib.MonoidDivides.of_mulEquiv`, [Pin1997, Section 2.3]).
-2. **Right quotients and alphabet morphisms**: `Language.rightQuotient` pairs with Mathlib's
-   `Language.leftQuotient` ([Pin1997, Section 2.6]), reusing `Language.Hom.equivFreeMonoidHom`
-   from `CslibFrontier.Computability.Languages.LanguageHom` to transport recognition across
-   CSLib's `Language.Hom α β`.
+2. **Right quotients and alphabet morphisms**: `Cslib.ForMathlib.Language.rightQuotient` pairs with
+   Mathlib's `Language.leftQuotient` ([Pin1997, Section 2.6]), reusing
+   `Language.Hom.equivFreeMonoidHom` from `CslibFrontier.Computability.Languages.LanguageHom` to
+   transport recognition across CSLib's `Language.Hom α β`.
 3. **Syntactic recognition and divisor closure**: a surjective morphism `φ : FreeMonoid α →* M`
    recognizes `L` iff `L.homSyntacticMonoid` factors through `φ`
-   (`Language.recognizedByHom_iff_exists_factor`, [Pin1997, Proposition 3.5 & Corollary 3.6]); in
-   general, a monoid `M` recognizes `L` iff `L.SyntacticMonoid` divides `M`
-   (`Language.recognizedBy_iff_syntacticMonoid_divides`). Recognition and syntactic divisors are
-   explicitly closed under Boolean operations, left and right quotients, and inverse language
-   homomorphisms across arbitrary alphabets ([Pin1997, Propositions 3.1, 3.3, 3.4]).
+   (`Cslib.ForMathlib.Language.recognizedByHom_iff_exists_factor`,
+   [Pin1997, Proposition 3.5 & Corollary 3.6]); in general, a monoid `M` recognizes `L` iff
+   `L.SyntacticMonoid` divides `M`
+   (`Cslib.ForMathlib.Language.recognizedBy_iff_syntacticMonoid_divides`). Recognition and
+   syntactic divisors are explicitly closed under Boolean operations, left and right quotients, and
+   inverse language homomorphisms across arbitrary alphabets ([Pin1997, Propositions 3.1, 3.3,
+   3.4]).
 4. **Minimal DFA bridge**: for any finite reachable reduced DFA `D`, its computable transition
    monoid `D.TransMonoid` (`MyhillNerodeMinimalDFAAndSyntacticMonoid`) is canonically isomorphic to
-   `D.accepts.SyntacticMonoid` (`DFA.transMonoidEquivSyntacticMonoid`,
+   `D.accepts.SyntacticMonoid` (`Cslib.ForMathlib.DFA.transMonoidEquivSyntacticMonoid`,
    [Pin1997, Section 3.4]).
 
 ## Main definitions
 
 * `Cslib.MonoidDivides`: monoid division (`N` is a quotient of a submonoid of `M`).
-* `Language.rightQuotient`: the right quotient `L x⁻¹ = { y | y ++ x ∈ L }` of a language.
-* `Language.RecognizedByHom`, `Language.RecognizedBy`: recognition of a language by a monoid
-  homomorphism or a monoid.
+* `Cslib.ForMathlib.Language.rightQuotient`: the right quotient `L x⁻¹ = { y | y ++ x ∈ L }` of a
+  language.
+* `Cslib.ForMathlib.Language.RecognizedByHom`, `Cslib.ForMathlib.Language.RecognizedBy`:
+  recognition of a language by a monoid homomorphism or a monoid.
 
 ## Main results
 
 * `Cslib.MonoidDivides.refl`, `Cslib.MonoidDivides.trans`, `Cslib.MonoidDivides.prod`,
   `Cslib.MonoidDivides.pi`, `Cslib.MonoidDivides.nonempty_mulEquiv_of_antisymm`: structural
   properties of monoid division ([Pin1997, Section 2.3]).
-* `Language.preimage_image_homSyntacticMonoid`, `Language.recognizedByHom_iff_exists_factor`,
-  `Language.recognizedBy_iff_syntacticMonoid_divides`: universal property of the syntactic morphism
-  and syntactic-divisor characterization of recognition ([Pin1997, Section 3.2]).
-* `Language.RecognizedBy.compl`, `Language.RecognizedBy.add`, `Language.RecognizedBy.inf`,
-  `Language.RecognizedBy.preimage`, `Language.RecognizedBy.leftQuotient`,
-  `Language.RecognizedBy.rightQuotient`: closure of monoid recognition under Boolean operations,
-  alphabet changes, and word quotients ([Pin1997, Propositions 3.1, 3.3, 3.4]).
-* `Language.syntacticMonoid_preimage_divides`, `Language.syntacticMonoid_leftQuotient_divides`,
-  `Language.syntacticMonoid_rightQuotient_divides`, `Language.syntacticMonoid_add_divides`,
-  `Language.syntacticMonoid_inf_divides`, `Language.syntacticMonoidComplEquiv`: explicit
-  syntactic-monoid divisor relations.
-* `DFA.transMonoidEquivSyntacticMonoid`: isomorphism between the transition monoid of a
-  finite minimal DFA and the syntactic monoid of its language ([Pin1997, Section 3.4]).
+* `Cslib.ForMathlib.Language.preimage_image_homSyntacticMonoid`,
+  `Cslib.ForMathlib.Language.recognizedByHom_iff_exists_factor`,
+  `Cslib.ForMathlib.Language.recognizedBy_iff_syntacticMonoid_divides`: universal property of the
+  syntactic morphism and syntactic-divisor characterization of recognition ([Pin1997, Section 3.2]).
+* `Cslib.ForMathlib.Language.RecognizedBy.compl`, `Cslib.ForMathlib.Language.RecognizedBy.add`,
+  `Cslib.ForMathlib.Language.RecognizedBy.inf`, `Cslib.ForMathlib.Language.RecognizedBy.preimage`,
+  `Cslib.ForMathlib.Language.RecognizedBy.leftQuotient`,
+  `Cslib.ForMathlib.Language.RecognizedBy.rightQuotient`: closure of monoid recognition under
+  Boolean operations, alphabet changes, and word quotients ([Pin1997, Propositions 3.1, 3.3, 3.4]).
+* `Cslib.ForMathlib.Language.syntacticMonoid_preimage_divides`,
+  `Cslib.ForMathlib.Language.syntacticMonoid_leftQuotient_divides`,
+  `Cslib.ForMathlib.Language.syntacticMonoid_rightQuotient_divides`,
+  `Cslib.ForMathlib.Language.syntacticMonoid_add_divides`,
+  `Cslib.ForMathlib.Language.syntacticMonoid_inf_divides`,
+  `Cslib.ForMathlib.Language.syntacticMonoidComplEquiv`: explicit syntactic-monoid divisor
+  relations.
+* `Cslib.ForMathlib.DFA.transMonoidEquivSyntacticMonoid`: isomorphism between the transition monoid
+  of a finite minimal DFA and the syntactic monoid of its language ([Pin1997, Section 3.4]).
 
 ## References
 
@@ -203,9 +211,10 @@ end MonoidDivides
 
 end Cslib
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 open Cslib FreeMonoid
+open _root_.Language (Hom homSyntacticMonoid_iff_myhillCongruence IsRegular)
 
 section RightQuotient
 
@@ -216,25 +225,25 @@ that `y ++ x ∈ L` ([Pin1997, Section 2.6]). Companion to Mathlib's `Language.l
 @[expose] def rightQuotient (L : Language α) (x : List α) : Language α :=
   { y | y ++ x ∈ L }
 
-/-- Membership in `L.rightQuotient x`. -/
+/-- Membership in `rightQuotient L x`. -/
 @[simp] theorem mem_rightQuotient (L : Language α) (x y : List α) :
-    y ∈ L.rightQuotient x ↔ y ++ x ∈ L :=
+    y ∈ rightQuotient L x ↔ y ++ x ∈ L :=
   Iff.rfl
 
 /-- Right quotient by the empty word is the identity. -/
-@[simp] theorem rightQuotient_nil (L : Language α) : L.rightQuotient [] = L := by
+@[simp] theorem rightQuotient_nil (L : Language α) : rightQuotient L [] = L := by
   ext y
   simp
 
 /-- Right quotients compose in reverse word order: `L (x ++ y)⁻¹ = (L y⁻¹) x⁻¹`. -/
 theorem rightQuotient_append (L : Language α) (x y : List α) :
-    L.rightQuotient (x ++ y) = (L.rightQuotient y).rightQuotient x := by
+    rightQuotient L (x ++ y) = rightQuotient (rightQuotient L y) x := by
   ext z
   simp [List.append_assoc]
 
 /-- Left and right quotients commute: `(x⁻¹ L) y⁻¹ = x⁻¹ (L y⁻¹)`. -/
 theorem leftQuotient_rightQuotient_comm (L : Language α) (x y : List α) :
-    (L.leftQuotient x).rightQuotient y = (L.rightQuotient y).leftQuotient x := by
+    rightQuotient (L.leftQuotient x) y = (rightQuotient L y).leftQuotient x := by
   ext z
   simp [List.append_assoc]
 
@@ -361,7 +370,7 @@ theorem RecognizedByHom.leftQuotient {φ : FreeMonoid α →* M} {L : Language �
 /-- Right quotient by a word preserves recognition by the same homomorphism
 ([Pin1997, Proposition 3.4]). -/
 theorem RecognizedByHom.rightQuotient {φ : FreeMonoid α →* M} {L : Language α}
-    (h : RecognizedByHom φ L) (x : List α) : RecognizedByHom φ (L.rightQuotient x) := by
+    (h : RecognizedByHom φ L) (x : List α) : RecognizedByHom φ (rightQuotient L x) := by
   obtain ⟨P, rfl⟩ := h
   refine ⟨{ m | m * φ (ofList x) ∈ P }, ?_⟩
   ext w
@@ -376,7 +385,7 @@ theorem RecognizedBy.leftQuotient {L : Language α} (h : RecognizedBy M L) (x : 
 
 /-- Right quotient by a word preserves recognition by the same monoid. -/
 theorem RecognizedBy.rightQuotient {L : Language α} (h : RecognizedBy M L) (x : List α) :
-    RecognizedBy M (L.rightQuotient x) :=
+    RecognizedBy M (rightQuotient L x) :=
   let ⟨φ, hφ⟩ := h
   ⟨φ, hφ.rightQuotient x⟩
 
@@ -508,7 +517,7 @@ theorem syntacticMonoid_leftQuotient_divides (L : Language α) (x : List α) :
 
 /-- The syntactic monoid of a right quotient divides the original syntactic monoid. -/
 theorem syntacticMonoid_rightQuotient_divides (L : Language α) (x : List α) :
-    MonoidDivides (L.rightQuotient x).SyntacticMonoid L.SyntacticMonoid :=
+    MonoidDivides (rightQuotient L x).SyntacticMonoid L.SyntacticMonoid :=
   (recognizedBy_iff_syntacticMonoid_divides _ _).mp
     ((recognizedBy_syntacticMonoid L).rightQuotient x)
 
@@ -526,9 +535,9 @@ theorem syntacticMonoid_inf_divides (L₁ L₂ : Language α) :
 
 end SyntacticMonoid
 
-end Language
+end Cslib.ForMathlib.Language
 
-namespace DFA
+namespace Cslib.ForMathlib.DFA
 
 open FreeMonoid
 
@@ -559,12 +568,12 @@ noncomputable def transMonoidEquivSyntacticMonoid {α : Type} {Q : Type*}
   (Con.quotientKerEquivOfSurjective (wordToTransHom D) (wordToTransHom_surjective D)).symm.trans
     (Con.congr (MulEquiv.refl _) (ker_wordToTransHom D hReach hRed))
 
-/-- The canonical isomorphism `D.transMonoidEquivSyntacticMonoid` intertwines word evaluation
+/-- The canonical isomorphism `transMonoidEquivSyntacticMonoid D` intertwines word evaluation
 with the syntactic homomorphism. -/
 theorem transMonoidEquivSyntacticMonoid_wordToTrans {α : Type} {Q : Type*}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
     (hReach : D.IsReachable) (hRed : D.IsReduced) (w : List α) :
-    D.transMonoidEquivSyntacticMonoid hReach hRed (D.wordToTrans w) =
+    transMonoidEquivSyntacticMonoid D hReach hRed (D.wordToTrans w) =
       D.accepts.homSyntacticMonoid (ofList w) := by
   change (Con.congr (MulEquiv.refl _) (ker_wordToTransHom D hReach hRed))
     ((Con.quotientKerEquivOfSurjective (wordToTransHom D)
@@ -575,12 +584,12 @@ theorem transMonoidEquivSyntacticMonoid_wordToTrans {α : Type} {Q : Type*}
   rw [← hmk, MulEquiv.symm_apply_apply]
   rfl
 
-/-- Inverse evaluation of `D.transMonoidEquivSyntacticMonoid` on syntactic classes. -/
+/-- Inverse evaluation of `transMonoidEquivSyntacticMonoid D` on syntactic classes. -/
 theorem transMonoidEquivSyntacticMonoid_symm_homSyntacticMonoid {α : Type} {Q : Type*}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
     (hReach : D.IsReachable) (hRed : D.IsReduced) (w : List α) :
-    (D.transMonoidEquivSyntacticMonoid hReach hRed).symm
+    (transMonoidEquivSyntacticMonoid D hReach hRed).symm
         (D.accepts.homSyntacticMonoid (ofList w)) = D.wordToTrans w := by
-  rw [← D.transMonoidEquivSyntacticMonoid_wordToTrans hReach hRed w, MulEquiv.symm_apply_apply]
+  rw [← transMonoidEquivSyntacticMonoid_wordToTrans D hReach hRed w, MulEquiv.symm_apply_apply]
 
-end DFA
+end Cslib.ForMathlib.DFA
