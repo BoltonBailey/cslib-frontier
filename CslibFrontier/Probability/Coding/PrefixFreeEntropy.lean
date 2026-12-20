@@ -199,7 +199,7 @@ theorem conditionalEntropy_map_le_expected_length_of_isPrefixFree {Ω Obs α : T
 
 /-- Conditioning `μ` on `{W = true}` scales any pushforward point mass by at most `Pr[W]⁻¹`. -/
 private theorem toReal_map_conditionalSnd_event_le {Ω α : Type*}
-    (μ : PMF Ω) (W : Ω → Bool) (hW0 : (μ.map W) true ≠ 0) (f : Ω → α) (x : α) :
+    {μ : PMF Ω} {W : Ω → Bool} (hW0 : (μ.map W) true ≠ 0) (f : Ω → α) (x : α) :
     (((conditionalSnd (μ.map fun ω => (W ω, ω)) true).map f) x).toReal ≤
       (((μ.map W) true).toReal)⁻¹ * ((μ.map f) x).toReal := by
   let joint := μ.map fun ω => (W ω, ω)
@@ -220,7 +220,7 @@ open Classical in
 bounded by `1 / |ObsT × TgtT|`. -/
 theorem logb_prob_add_logb_card_le_conditionalEntropy {Ω ObsT TgtT : Type*}
     [Finite Ω] [Fintype ObsT] [Fintype TgtT] [Nonempty ObsT] [Nonempty TgtT]
-    (μ : PMF Ω) (W : Ω → Bool) (obs : Ω → ObsT) (target : Ω → TgtT) (hW0 : (μ.map W) true ≠ 0)
+    {μ : PMF Ω} {W : Ω → Bool} (obs : Ω → ObsT) (target : Ω → TgtT) (hW0 : (μ.map W) true ≠ 0)
     (hmass : ∀ ot : ObsT × TgtT,
       ((μ.map fun ω => (obs ω, target ω)) ot).toReal ≤ (Fintype.card (ObsT × TgtT) : ℝ)⁻¹) :
     let p := PMF.conditionalSnd (μ.map fun ω => (W ω, ω)) true
@@ -242,7 +242,7 @@ theorem logb_prob_add_logb_card_le_conditionalEntropy {Ω ObsT TgtT : Type*}
     rw [PMF.le_minEntropy_iff joint_ot]; intro ot
     rw [Real.rpow_neg (by norm_num), Real.rpow_logb (by norm_num) (by norm_num) (by positivity),
       mul_assoc pW_real, hcard_ot, mul_inv]
-    exact (toReal_map_conditionalSnd_event_le μ W hW0 _ ot).trans
+    exact (toReal_map_conditionalSnd_event_le hW0 _ ot).trans
       (mul_le_mul_of_nonneg_left (hmass ot) (inv_nonneg.mpr hpW_pos.le))
   rw [Real.logb_mul (mul_pos hpW_pos hcObs).ne' hcTgt.ne',
     Real.logb_mul hpW_pos.ne' hcObs.ne'] at hmin
@@ -257,7 +257,7 @@ of conditional entropy `H_p(target | obs)` (by fiberwise min-entropy plus non-ne
 divergence `D(P(obs | W) ‖ P(obs)) ≥ 0`). -/
 theorem logb_prob_add_logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Type*}
     [Finite Ω] [Finite ObsT] [Finite TgtT]
-    (μ : PMF Ω) (W : Ω → Bool) (obs : Ω → ObsT) (target : Ω → TgtT) {M : ℝ} (hM : 0 < M)
+    {μ : PMF Ω} {W : Ω → Bool} (obs : Ω → ObsT) (target : Ω → TgtT) {M : ℝ} (hM : 0 < M)
     (hW0 : (μ.map W) true ≠ 0)
     (hfiber : ∀ (o : ObsT) (t : TgtT),
       ((μ.map fun ω => (obs ω, target ω)) (o, t)).toReal ≤ ((μ.map obs) o).toReal / M) :
@@ -276,7 +276,7 @@ theorem logb_prob_add_logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Typ
   have hpW_pos : 0 < pW := ENNReal.toReal_pos hW0 (PMF.apply_ne_top (μ.map W) true)
   have hr_le (o : ObsT) : (r o).toReal ≤ pW⁻¹ * (q o).toReal := by
     simpa only [r, J, _root_.PMF.map_comp, Function.comp_def] using
-      toReal_map_conditionalSnd_event_le μ W hW0 obs o
+      toReal_map_conditionalSnd_event_le hW0 obs o
   have hsupp : r.support ⊆ q.support := fun o ho =>
     (_root_.PMF.mem_support_iff _ _).mpr fun h0 =>
       (ENNReal.toReal_pos ((_root_.PMF.mem_support_iff _ _).mp ho)
@@ -302,7 +302,7 @@ theorem logb_prob_add_logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Typ
         calc (PMF.conditionalSnd J o t).toReal * (pW * (r o).toReal * M)
             = (J (o, t)).toReal * (pW * M) := by rw [← hm]; ring
           _ ≤ pW⁻¹ * ((q o).toReal / M) * (pW * M) :=
-            mul_le_mul_of_nonneg_right ((toReal_map_conditionalSnd_event_le μ W hW0 _ (o, t)).trans
+            mul_le_mul_of_nonneg_right ((toReal_map_conditionalSnd_event_le hW0 _ (o, t)).trans
               (mul_le_mul_of_nonneg_left (hfiber o t) (inv_nonneg.mpr hpW_pos.le))) (by positivity)
           _ = (q o).toReal := by field_simp
       have hlog : Real.logb 2 (pW * (r o).toReal * M / (q o).toReal) =
@@ -332,8 +332,8 @@ theorem logb_le_conditionalEntropy_of_fiber_le {Ω ObsT TgtT : Type*}
     simpa [_root_.PMF.map_comp, Function.comp_def, htrue] using
       (PMF.marginal_mul_conditionalSnd (μ.map fun ω => (true, ω)) true ω).trans
         (PMF.map_apply_of_injective μ (fun _ _ h => congrArg Prod.snd h) ω)
+  have hne : (μ.map fun _ => true) true ≠ 0 := htrue ▸ one_ne_zero
   simpa only [htrue, ENNReal.toReal_one, Real.logb_one, zero_add, hcond] using
-    logb_prob_add_logb_le_conditionalEntropy_of_fiber_le μ (fun _ => true) obs target hM
-      (htrue ▸ one_ne_zero) hfiber
+    logb_prob_add_logb_le_conditionalEntropy_of_fiber_le obs target hM hne hfiber
 
 end Cslib.Probability.Coding

@@ -83,7 +83,7 @@ private theorem recovery_param_facts {K : ℕ} {R δ : ℝ}
 
 /-- Deterministic last-exit decomposition: if `|R_a| ≥ B` and `|R_t| ≤ C_lo < B` for some
 `t ∈ (a, b]`, then there is `s ∈ [a, t)` where `|R_s| ≥ B` and `|R_u| < B` for all `u ∈ (s, t]`. -/
-private theorem exists_drop_on_Ioc {K : ℕ} (fin : RippleState K) {a b t B C_lo : ℕ}
+private theorem exists_drop_on_Ioc {K : ℕ} {fin : RippleState K} {a b t B C_lo : ℕ}
     (hbK : b < K) (hCB : C_lo < B) (hat : a < t) (htb : t ≤ b)
     (ha_ge : B ≤ (fin.histRipple ⟨a, by omega⟩).card)
     (ht_le : (fin.histRipple ⟨t, by omega⟩).card ≤ C_lo) :
@@ -125,7 +125,7 @@ private theorem exists_drop_on_Ioc {K : ℕ} (fin : RippleState K) {a b t B C_lo
 
 /-- Union bound over `Fin K × Fin K` when each pair event has probability at most `δ / (4 K²)`. -/
 private theorem union_bound_pairs_le_quarter {K : ℕ} {α : Type*} (hK : 1 ≤ K) {δ : ℝ}
-    (p : PMF α) (E : Fin K → Fin K → Set α)
+    {p : PMF α} (E : Fin K → Fin K → Set α)
     (hE : ∀ s t : Fin K, (p.toOuterMeasure (E s t)).toReal ≤ δ / (4 * (K : ℝ) ^ 2)) :
     (p.toOuterMeasure {a | ∃ q : Fin K × Fin K, a ∈ E q.1 q.2}).toReal ≤ δ / 4 := by
   have hcov : (p.toOuterMeasure {a | ∃ q : Fin K × Fin K, a ∈ E q.1 q.2}).toReal ≤
@@ -190,7 +190,7 @@ private theorem guarded_drop_pair_le {K N : ℕ} {R δ : ℝ}
     positivity
 
 /-- Lower-bounding `N * ltReleaseProb K (robustSoliton K R δ) L` using `N ≥ β * K`. -/
-private theorem mul_releaseProb_ge {K N L : ℕ} {R δ c : ℝ}
+private theorem le_mul_releaseProb {K N L : ℕ} {R δ c : ℝ}
     (hδ : 0 < δ) (hδR : δ < R)
     (hN : robustSolitonNorm K R δ * (K : ℝ) ≤ (N : ℝ))
     (hq : c ≤ (K : ℝ) * robustSolitonNorm K R δ * ltReleaseProb K (robustSoliton K R δ) L) :
@@ -265,7 +265,7 @@ private theorem robustSoliton_step0_fail_le {K N : ℕ} {R δ : ℝ}
 /-! ### Phase 1A Ripple Maintenance (`≤ δ / 4`) -/
 
 /-- Per-step good-hit rate lower bound (`≥ 1`) in Phase 1A (`1 ≤ u ≤ K - (⌊R⌋₊ + 1)`). -/
-private theorem phase1A_rate_ge {K N : ℕ} {R δ : ℝ}
+private theorem one_le_phase1A_rate {K N : ℕ} {R δ : ℝ}
     (hK : 1 ≤ K) (hδ : 0 < δ) (hδR : δ < R)
     (hlog : 8 ≤ Real.log (R / δ)) (h32RK : 32 * R ≤ (K : ℝ))
     (hN : robustSolitonNorm K R δ * (K : ℝ) ≤ (N : ℝ))
@@ -281,7 +281,7 @@ private theorem phase1A_rate_ge {K N : ℕ} {R δ : ℝ}
   have hL0 : (0 : ℝ) < (L : ℝ) := by linarith
   have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast (by omega : 1 ≤ L)
   have hC₀L : C₀ ≤ L := by exact_mod_cast (by linarith : (C₀ : ℝ) ≤ (L : ℝ))
-  have hNq := mul_releaseProb_ge hδ hδR hN
+  have hNq := le_mul_releaseProb hδ hδR hN
     (robustSoliton_release_ge_phase1A (K := K) (L := L) (by omega) hδ hδR hRL (by linarith) hlog)
   have hfrac : 1 - R / (40 * (L : ℝ)) ≤ ((L - C₀ : ℕ) : ℝ) / (L : ℝ) := by
     rw [Nat.cast_sub hC₀L, sub_div, div_self hL0.ne']
@@ -316,7 +316,7 @@ private theorem robustSoliton_phase1A_fail_le {K N : ℕ} {R δ : ℝ}
     (hN : robustSolitonNorm K R δ * (K : ℝ) ≤ (N : ℝ)) :
     ((abstractRipplePMF N hK (robustSolitonPMF hK hδ hδR)).toOuterMeasure
       {fin | phase1ADrop R fin}).toReal ≤ δ / 4 := by
-  refine union_bound_pairs_le_quarter hK _ (phase1ADropPair R) fun s t => ?_
+  refine union_bound_pairs_le_quarter hK (phase1ADropPair R) fun s t => ?_
   refine guarded_drop_pair_le hK hδ hδR (s.val < t.val ∧ t.val ≤ K - (⌊R⌋₊ + 1))
     ⌊R / 40⌋₊ ⌊R / 80⌋₊ s t fun hst => ?_
   obtain ⟨h32RK, _, hRbig, _, _, _, _⟩ :=
@@ -331,7 +331,7 @@ private theorem robustSoliton_phase1A_fail_le {K N : ℕ} {R δ : ℝ}
       (by exact_mod_cast (by omega : ⌊R⌋₊ + 1 ≤ K - t.val))
     exact_mod_cast (by linarith : (⌊R / 40⌋₊ : ℝ) < ((K - t.val : ℕ) : ℝ))
   refine ⟨hst.1, hC₀_lt, hC₁C₀, fun u h1 h2 =>
-    phase1A_rate_ge hK hδ hδR hlog h32RK hN (by omega) (by omega), ?_⟩
+    one_le_phase1A_rate hK hδ hδR hlog h32RK hN (by omega) (by omega), ?_⟩
   have hgap : R / 100 ≤ ((⌊R / 40⌋₊ - ⌊R / 80⌋₊ : ℕ) : ℝ) := by
     rw [Nat.cast_sub hC₁C₀.le]
     linarith
@@ -379,7 +379,7 @@ private theorem dyadicRungHi_spec (L_final L_cur L : ℕ) (h1 : L_final ≤ L) (
 empty ripple in `(K - (L_cur + 1), K - L_final]` produces a drop inside some dyadic rung
 `H = dyadicRungHi L_final L_cur (K - t)`. -/
 private theorem exists_ladder_drop {K L_final : ℕ} (hL160 : 160 ≤ L_final)
-    (fin : RippleState K) (L_cur : ℕ) (hL_lo : L_final ≤ L_cur) (hL_hi : L_cur + 1 ≤ K)
+    {fin : RippleState K} (L_cur : ℕ) (hL_lo : L_final ≤ L_cur) (hL_hi : L_cur + 1 ≤ K)
     (ha_ge : L_cur / 80 ≤ (fin.histRipple ⟨K - (L_cur + 1), by omega⟩).card)
     {t_bad : ℕ} (ht_gt : K - (L_cur + 1) < t_bad) (ht_le : t_bad ≤ K - L_final)
     (ht_zero : (fin.histRipple ⟨t_bad, by omega⟩).card = 0) :
@@ -394,7 +394,7 @@ private theorem exists_ladder_drop {K L_final : ℕ} (hL160 : 160 ≤ L_final)
   | ind L_cur ih =>
     by_cases hbase : L_cur ≤ 2 * L_final
     · obtain ⟨s, hs_ge, hst, hs_card, hmid, ht_card⟩ :=
-        exists_drop_on_Ioc fin (a := K - (L_cur + 1)) (b := K - L_final)
+        exists_drop_on_Ioc (a := K - (L_cur + 1)) (b := K - L_final)
           (B := L_cur / 80) (C_lo := L_cur / 160) (by omega) (by omega) ht_gt ht_le ha_ge
           (by omega)
       have hH : dyadicRungHi L_final L_cur (K - t_bad) = L_cur := by
@@ -408,7 +408,7 @@ private theorem exists_ladder_drop {K L_final : ℕ} (hL160 : 160 ≤ L_final)
           (fin.histRipple t).card ≤ L_cur / 160
       · obtain ⟨t, ht1, ht2, ht_c⟩ := hdrop
         obtain ⟨s, hs_ge, hst, hs_card, hmid, ht_card⟩ :=
-          exists_drop_on_Ioc fin (a := K - (L_cur + 1)) (b := b_mid)
+          exists_drop_on_Ioc (a := K - (L_cur + 1)) (b := b_mid)
             (B := L_cur / 80) (C_lo := L_cur / 160) (by omega) (by omega) ht1 ht2 ha_ge
             (by simpa using ht_c)
         have hH : dyadicRungHi L_final L_cur (K - t.val) = L_cur := by
@@ -454,7 +454,7 @@ private noncomputable def ladderDrop {K : ℕ} (R δ : ℝ) (fin : RippleState K
   ∃ q : Fin K × Fin K, fin ∈ ladderDropPair R δ q.1 q.2
 
 /-- Per-step good-hit rate lower bound (`≥ 1`) on a Phase 1B dyadic rung with cap `H / 80`. -/
-private theorem ladder_rate_ge {K N H : ℕ} {R δ : ℝ}
+private theorem one_le_ladder_rate {K N H : ℕ} {R δ : ℝ}
     (hK : 1 ≤ K) (hδ : 0 < δ) (hδR : δ < R)
     (hlog : 8 ≤ Real.log (R / δ)) (h32RK : 32 * R ≤ (K : ℝ))
     (hR_lad : 400000 * Real.log (R / δ) * Real.log (4 * (K : ℝ) ^ 2 / δ) ≤ R)
@@ -476,7 +476,7 @@ private theorem ladder_rate_ge {K N H : ℕ} {R δ : ℝ}
     have h2 : R / (8 * Real.log (R / δ)) = (R / (4 * Real.log (R / δ))) / 2 := by ring
     have hcast : (⌊R / (4 * Real.log (R / δ))⌋₊ : ℝ) ≤ (L : ℝ) := Nat.cast_le.mpr hL_ge
     linarith
-  have hNq := mul_releaseProb_ge hδ hδR hN
+  have hNq := le_mul_releaseProb hδ hδR hN
     (robustSoliton_release_ge_phase1B (K := K) (L := L) hδ hR8 (by linarith) hlog hL_lo hL_hi)
   have hfrac : (39 / 40 : ℝ) ≤ ((L - H / 80 : ℕ) : ℝ) / (L : ℝ) := by
     have hL0 : (0 : ℝ) < (L : ℝ) := Nat.cast_pos.mpr (by omega)
@@ -496,7 +496,7 @@ private theorem robustSoliton_ladder_fail_le {K N : ℕ} {R δ : ℝ}
     (hN : robustSolitonNorm K R δ * (K : ℝ) ≤ (N : ℝ)) :
     ((abstractRipplePMF N hK (robustSolitonPMF hK hδ hδR)).toOuterMeasure
       {fin | ladderDrop R δ fin}).toReal ≤ δ / 4 := by
-  refine union_bound_pairs_le_quarter hK _ (ladderDropPair R δ) fun s t => ?_
+  refine union_bound_pairs_le_quarter hK (ladderDropPair R δ) fun s t => ?_
   set L_final := ⌊R / (4 * Real.log (R / δ))⌋₊
   set H := dyadicRungHi L_final ⌊R⌋₊ (K - t.val)
   refine guarded_drop_pair_le hK hδ hδR
@@ -507,7 +507,7 @@ private theorem robustSoliton_ladder_fail_le {K N : ℕ} {R δ : ℝ}
   have hHspec := dyadicRungHi_spec L_final ⌊R⌋₊ (K - t.val) (by omega) (by omega)
   have hH_800k : 800000 ≤ H := le_trans hL_800k (by omega)
   refine ⟨hcond.1, by omega, by omega, fun u h1 h2 =>
-    ladder_rate_ge hK hδ hδR hlog h32RK hR_lad hlogK hN
+    one_le_ladder_rate hK hδ hδR hlog h32RK hR_lad hlogK hN
       (by omega) (by omega) (by omega) (by omega), ?_⟩
   have hgap : (H : ℝ) / 200 ≤ ((H / 80 - H / 160 : ℕ) : ℝ) := by
     have hreal : (H : ℝ) ≤ 200 * ((H / 80 - H / 160 : ℕ) : ℝ) := by
@@ -536,7 +536,7 @@ private theorem early_fail_subset {K : ℕ} {R δ : ℝ}
     (hK : 1 ≤ K) (hRbig : 25600000 ≤ R)
     (hL_800k : 800000 ≤ ⌊R / (4 * Real.log (R / δ))⌋₊)
     (hL_le_R : ⌊R / (4 * Real.log (R / δ))⌋₊ ≤ ⌊R⌋₊) (hR1K : ⌊R⌋₊ + 1 < K)
-    (fin : RippleState K)
+    {fin : RippleState K}
     (hfail : ∃ s : Fin K, s.val ≤ K - ⌊R / (4 * Real.log (R / δ))⌋₊ ∧
       ¬ (fin.histRipple s).Nonempty) :
     (fin.histRipple ⟨0, hK⟩).card < ⌊R / 40⌋₊ ∨
@@ -562,7 +562,7 @@ private theorem early_fail_subset {K : ℕ} {R δ : ℝ}
     · omega
     · by_contra hle
       push Not at hle
-      obtain ⟨s', _, hst', hs'c, hmid, htc⟩ := exists_drop_on_Ioc fin (a := 0)
+      obtain ⟨s', _, hst', hs'c, hmid, htc⟩ := exists_drop_on_Ioc (a := 0)
         (b := K - (⌊R⌋₊ + 1)) (B := ⌊R / 40⌋₊) (C_lo := ⌊R / 80⌋₊) (by omega) hC₁C₀ htpos
         ht h0 hle
       exact h1 (s', ⟨t, by omega⟩) ⟨⟨hst', ht⟩, hs'c, hmid, htc⟩
@@ -581,7 +581,7 @@ private theorem early_fail_subset {K : ℕ} {R δ : ℝ}
     have hta_ge : ⌊R⌋₊ / 80 ≤ (fin.histRipple ⟨K - (⌊R⌋₊ + 1), by omega⟩).card :=
       le_trans hL₀_80 (hphase1A (K - (⌊R⌋₊ + 1)) le_rfl).le
     obtain ⟨s', t', hst', ht'g, ht'l, hs'g, hs'c, hmid, ht'c⟩ :=
-      exists_ladder_drop (by omega) fin ⌊R⌋₊ hL_le_R (by omega) hta_ge hsA hs_le
+      exists_ladder_drop (by omega) ⌊R⌋₊ hL_le_R (by omega) hta_ge hsA hs_le
         (by simpa using hs_zero)
     exact h2 (s', t') ⟨⟨hst', ht'g, ht'l, hs'g⟩, hs'c, hmid, ht'c⟩
 
@@ -613,7 +613,7 @@ theorem abstractRippleFail_early_le {K N : ℕ} {R δ : ℝ}
     (E := {fin | ∃ s : Fin K, s.val ≤ K - L_final ∧ ¬ (fin.histRipple s).Nonempty})
     (s := {fin | (fin.histRipple ⟨0, hK⟩).card < ⌊R / 40⌋₊})
     (t := {fin | phase1ADrop R fin ∨ ladderDrop R δ fin})
-    fun fin hfin => early_fail_subset hK hRbig hL_800k hL_le_R hR1K fin hfin
+    fun _ hfin => early_fail_subset hK hRbig hL_800k hL_le_R hR1K hfin
   linarith
 
 end Cslib.Code.LTCodes

@@ -585,7 +585,7 @@ private theorem prob_innerPool_eq_le (hm_n : 2 * m ≤ n) {g P : ℕ} (hg : g < 
     exact ⟨hB_c, (ctx.hdisj sb.1).mono_left (Finset.mem_powersetCard.mp hB_pow).1,
       by simpa only [innerOpsB, innerOpsA, memAt, dite_eq_left hB_c] using hcap⟩
   obtain ⟨enc_sep, sep, hpf_sep, hsep_corr, hsep_len⟩ :=
-    exists_prefixFree_separator_code cells (p.map (innerProbedPair D_det t₀ m ht₀)) (by
+    exists_prefixFree_separator_code (p.map (innerProbedPair D_det t₀ m ht₀)) (by
       rintro ab hab
       obtain ⟨_, _, rfl⟩ := (_root_.PMF.mem_support_map_iff _ _ _).mp hab
       exact Finset.disjoint_sdiff)

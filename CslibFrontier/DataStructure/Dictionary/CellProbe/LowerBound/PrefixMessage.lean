@@ -264,7 +264,7 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
   let M_nat := (U - 3 * m).choose (n - m) * V ^ (n + 2 * m - g)
   have hc_pos_nat : 0 < (U - 3 * m).choose (n - m) := Nat.choose_pos (by omega)
   have hv_pos_nat : 0 < V ^ (n + 2 * m - g) := Nat.pow_pos hV
-  have hent_lo := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le μ_g W
+  have hent_lo := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le
     (obs8 t₀ m ht₀) (target8 t₀ m ht₀) (by exact_mod_cast Nat.mul_pos hc_pos_nat hv_pos_nat)
     hW0 (fiber_le_queryFreePoolDist hU hV hm_n hg ctx)
   -- Lower bound Real.logb 2 M_nat

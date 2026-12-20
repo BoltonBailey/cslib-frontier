@@ -30,7 +30,7 @@ This module develops the sequential Chernoff coupling between the abstract LT pe
 and independent Bernoulli "good-hit" indicators [Luby2002]:
 
 * Deterministic padding (`padFinset`) and single-step / multi-step coupled arrival processes
-  (`coupledArrStep`, `coupledArrFoldAux`, `coupledRunFrom`) whose first marginal matches
+  (`coupledArrStep`, `coupledArrFold`, `coupledRunFrom`) whose first marginal matches
   `rippleRunFrom` and whose second marginal is a product of independent coins (`goodHitPMF`).
 
 ## Main results
@@ -56,14 +56,14 @@ open Cslib.Probability.PMF (coin coin_apply coin_apply_toReal natRatioI uniformO
 /-! ### Helper Lemmas and Deterministic Padding -/
 
 /-- Cardinality of `univ \ P` inside `Fin K`. -/
-private theorem card_univ_sdiff_eq {K : ℕ} (P : Finset (Fin K)) :
+private theorem card_univ_sdiff {K : ℕ} (P : Finset (Fin K)) :
     (Finset.univ \ P).card = K - P.card := by
   have hcard : (Finset.univ \ P).card = (Finset.univ : Finset (Fin K)).card - P.card := by
     finset_card [Finset.subset_univ P]
   rwa [Finset.card_univ, Fintype.card_fin] at hcard
 
 /-- Splitting `{i ∈ S | i.val < k + 1}` at index `⟨k, hk⟩`. -/
-private theorem filter_lt_succ_eq {N : ℕ} (S : Finset (Fin N)) (k : ℕ) (hk : k < N) :
+private theorem filter_lt_succ {N : ℕ} (S : Finset (Fin N)) {k : ℕ} (hk : k < N) :
     (S.filter fun i : Fin N => i.val < k + 1) =
       if (⟨k, hk⟩ : Fin N) ∈ S then insert ⟨k, hk⟩ (S.filter fun i : Fin N => i.val < k)
       else S.filter fun i : Fin N => i.val < k := by
@@ -187,9 +187,9 @@ private theorem coupledArrStep_snd {K N : ℕ} (A : Finset (Fin N)) (U : Finset 
 
 /-- Support invariant of `coupledArrStep`: preserves `R ⊆ R' ⊆ U`, preserves other `g` entries, and
 increments `R.card` by `1` whenever `j ∈ A`, `g' j = true`, and `R'.card < B`. -/
-private theorem coupledArrStep_support {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
-    (B : ℕ) (hBU : B < U.card) (hB1 : 1 ≤ B) (j : Fin N) (R : Finset (Fin K))
-    (g : Fin N → Bool) {p : Finset (Fin K) × (Fin N → Bool)}
+private theorem coupledArrStep_support {K N : ℕ} {A : Finset (Fin N)} {U : Finset (Fin K)}
+    {B : ℕ} {hBU : B < U.card} {hB1 : 1 ≤ B} {j : Fin N} {R : Finset (Fin K)}
+    {g : Fin N → Bool} {p : Finset (Fin K) × (Fin N → Bool)}
     (hp : p ∈ (coupledArrStep A U B hBU hB1 j R g).support) :
     (R ⊆ U → R ⊆ p.1 ∧ p.1 ⊆ U) ∧
     (∀ i, i ≠ j → p.2 i = g i) ∧
@@ -227,17 +227,17 @@ private theorem coupledArrStep_support {K N : ℕ} (A : Finset (Fin N)) (U : Fin
 /-! ### Folded Arrival Coupling Over `Fin N` -/
 
 /-- Sequential fold of `coupledArrStep` over indices `0, ..., k - 1`. -/
-private noncomputable def coupledArrFoldAux {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
+private noncomputable def coupledArrFold {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
     (B : ℕ) (hBU : B < U.card) (hB1 : 1 ≤ B) :
     (k : ℕ) → k ≤ N → Finset (Fin K) → (Fin N → Bool) → PMF (Finset (Fin K) × (Fin N → Bool))
   | 0, _, R, g => PMF.pure (R, g)
   | k + 1, hk, R, g =>
     (coupledArrStep A U B hBU hB1 ⟨k, hk⟩ R g).bind fun p =>
-      coupledArrFoldAux A U B hBU hB1 k (by omega) p.1 p.2
+      coupledArrFold A U B hBU hB1 k (by omega) p.1 p.2
 
-/-- Helper: inductive step of `coupledArrFoldAux_fst` at index `j = ⟨k, hk⟩`. -/
-private theorem coupledArrFoldAux_fst_step {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
-    (hUne : U.Nonempty) (k : ℕ) (hk : k < N) (R : Finset (Fin K)) :
+/-- Helper: inductive step of `coupledArrFold_fst` at index `j = ⟨k, hk⟩`. -/
+private theorem coupledArrFold_fst_step {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
+    (hUne : U.Nonempty) {k : ℕ} (hk : k < N) (R : Finset (Fin K)) :
     let u := uniformOfFinset U hUne
     (if (⟨k, hk⟩ : Fin N) ∈ A then u.map fun yj => insert yj R else PMF.pure R).bind
       (fun R' => (Cslib.Probability.PMF.pi fun _ : Fin N => u).map fun y =>
@@ -260,62 +260,62 @@ private theorem coupledArrFoldAux_fst_step {K N : ℕ} (A : Finset (Fin N)) (U :
     rw [hind]
     congr 1
     funext y
-    have hfilt := filter_lt_succ_eq A k hk
+    have hfilt := filter_lt_succ A hk
     simp only [show (⟨k, hk⟩ : Fin N) ∈ A from hj, ↓reduceIte] at hfilt
     rw [hfilt, Finset.image_insert, Finset.union_insert, Finset.insert_union]
   · simp only [hj, ↓reduceIte, PMF.pure_bind]
     congr 1
     funext y
     congr 2
-    have hfilt := filter_lt_succ_eq A k hk
+    have hfilt := filter_lt_succ A hk
     simp only [show ¬ (⟨k, hk⟩ : Fin N) ∈ A from hj, ↓reduceIte] at hfilt
     exact hfilt.symm
 
-/-- First marginal of `coupledArrFoldAux`: uniform `U`-targets for `{j ∈ A | j < k}`. -/
-private theorem coupledArrFoldAux_fst {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
+/-- First marginal of `coupledArrFold`: uniform `U`-targets for `{j ∈ A | j < k}`. -/
+private theorem coupledArrFold_fst {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
     (B : ℕ) (hBU : B < U.card) (hB1 : 1 ≤ B) (k : ℕ) (hk : k ≤ N) (R : Finset (Fin K))
     (g : Fin N → Bool) :
-    (coupledArrFoldAux A U B hBU hB1 k hk R g).map Prod.fst =
+    (coupledArrFold A U B hBU hB1 k hk R g).map Prod.fst =
       (Cslib.Probability.PMF.pi fun _ : Fin N =>
         uniformOfFinset U (Finset.card_pos.mp (by omega))).map fun y =>
           R ∪ (A.filter fun j : Fin N => j.val < k).image y := by
   induction k generalizing R g with
   | zero =>
-    simp only [coupledArrFoldAux, PMF.map, PMF.pure_bind, Function.comp_apply]
+    simp only [coupledArrFold, PMF.map, PMF.pure_bind, Function.comp_apply]
     have hemp : (A.filter fun j : Fin N => j.val < 0) = ∅ := by
       ext j
       simp
     simp_rw [hemp, Finset.image_empty, Finset.union_empty]
     exact (PMF.map_const _ R).symm
   | succ k ih =>
-    rw [coupledArrFoldAux, PMF.map_bind]
+    rw [coupledArrFold, PMF.map_bind]
     have hrec : (fun p : Finset (Fin K) × (Fin N → Bool) =>
-        (coupledArrFoldAux A U B hBU hB1 k (by omega) p.1 p.2).map Prod.fst) =
+        (coupledArrFold A U B hBU hB1 k (by omega) p.1 p.2).map Prod.fst) =
         (fun R' => (Cslib.Probability.PMF.pi fun _ : Fin N =>
           uniformOfFinset U (Finset.card_pos.mp (by omega))).map fun y =>
             R' ∪ (A.filter fun j : Fin N => j.val < k).image y) ∘ Prod.fst :=
       funext fun p => ih (by omega) p.1 p.2
     rw [hrec, ← PMF.bind_map, coupledArrStep_fst]
-    exact coupledArrFoldAux_fst_step A U _ k hk R
+    exact coupledArrFold_fst_step A U _ hk R
 
-/-- Second marginal of `coupledArrFoldAux`: independent coins on `{j | j < k}`. -/
-private theorem coupledArrFoldAux_snd {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
+/-- Second marginal of `coupledArrFold`: independent coins on `{j | j < k}`. -/
+private theorem coupledArrFold_snd {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
     (B : ℕ) (hBU : B < U.card) (hB1 : 1 ≤ B) (k : ℕ) (hk : k ≤ N) (R : Finset (Fin K))
     (g : Fin N → Bool) :
-    (coupledArrFoldAux A U B hBU hB1 k hk R g).map Prod.snd =
+    (coupledArrFold A U B hBU hB1 k hk R g).map Prod.snd =
       Cslib.Probability.PMF.pi fun j : Fin N =>
         if j.val < k then
           if j ∈ A then coin (natRatioI (U.card - B) U.card (Nat.sub_le _ _)) else PMF.pure false
         else PMF.pure (g j) := by
   induction k generalizing R g with
   | zero =>
-    simp only [coupledArrFoldAux, PMF.map, PMF.pure_bind, Function.comp_apply, Nat.not_lt_zero,
+    simp only [coupledArrFold, PMF.map, PMF.pure_bind, Function.comp_apply, Nat.not_lt_zero,
       ↓reduceIte]
     exact (Cslib.Probability.PMF.pi_pure g).symm
   | succ k ih =>
-    rw [coupledArrFoldAux, PMF.map_bind]
+    rw [coupledArrFold, PMF.map_bind]
     have hrec : (fun p : Finset (Fin K) × (Fin N → Bool) =>
-        (coupledArrFoldAux A U B hBU hB1 k (by omega) p.1 p.2).map Prod.snd) =
+        (coupledArrFold A U B hBU hB1 k (by omega) p.1 p.2).map Prod.snd) =
         (fun g' => Cslib.Probability.PMF.pi fun i : Fin N =>
           if i.val < k then
             if i ∈ A then coin (natRatioI (U.card - B) U.card (Nat.sub_le _ _)) else PMF.pure false
@@ -349,7 +349,7 @@ private theorem coupledArrFoldAux_snd {K N : ℕ} (A : Finset (Fin N)) (U : Fins
     exact Cslib.Probability.PMF.pi_bind_update p_next j
 
 /-- Helper: splitting `{i : Fin N | i < k + 1 ∧ i ∈ A ∧ p i = true}` at `k`. -/
-private theorem filter_lt_succ_card {N : ℕ} (A : Finset (Fin N)) (k : ℕ) (hk : k < N)
+private theorem card_filter_lt_succ {N : ℕ} (A : Finset (Fin N)) {k : ℕ} (hk : k < N)
     (p : Fin N → Bool) :
     (Finset.univ.filter fun i : Fin N => i.val < k + 1 ∧ i ∈ A ∧ p i = true).card =
       (Finset.univ.filter fun i : Fin N => i.val < k ∧ i ∈ A ∧ p i = true).card +
@@ -360,7 +360,7 @@ private theorem filter_lt_succ_card {N : ℕ} (A : Finset (Fin N)) (k : ℕ) (hk
     ext i
     simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
     tauto
-  rw [hS (k + 1), hS k, filter_lt_succ_eq S k hk]
+  rw [hS (k + 1), hS k, filter_lt_succ S hk]
   by_cases hgood : (⟨k, hk⟩ : Fin N) ∈ A ∧ p ⟨k, hk⟩ = true
   · have hmem : (⟨k, hk⟩ : Fin N) ∈ S := by
       simp [S, hgood.1, hgood.2]
@@ -371,11 +371,11 @@ private theorem filter_lt_succ_card {N : ℕ} (A : Finset (Fin N)) (k : ℕ) (hk
       simp [S, hgood]
     simp [hgood, hnot]
 
-/-- Support invariant of `coupledArrFoldAux`. -/
-private theorem coupledArrFoldAux_support {K N : ℕ} (A : Finset (Fin N)) (U : Finset (Fin K))
-    (B : ℕ) (hBU : B < U.card) (hB1 : 1 ≤ B) (k : ℕ) (hk : k ≤ N) (R : Finset (Fin K))
-    (g : Fin N → Bool) {p : Finset (Fin K) × (Fin N → Bool)}
-    (hp : p ∈ (coupledArrFoldAux A U B hBU hB1 k hk R g).support) :
+/-- Support invariant of `coupledArrFold`. -/
+private theorem coupledArrFold_support {K N : ℕ} {A : Finset (Fin N)} {U : Finset (Fin K)}
+    {B : ℕ} {hBU : B < U.card} {hB1 : 1 ≤ B} {k : ℕ} {hk : k ≤ N} {R : Finset (Fin K)}
+    {g : Fin N → Bool} {p : Finset (Fin K) × (Fin N → Bool)}
+    (hp : p ∈ (coupledArrFold A U B hBU hB1 k hk R g).support) :
     (R ⊆ U → R ⊆ p.1 ∧ p.1 ⊆ U) ∧
     (∀ i : Fin N, k ≤ i.val → p.2 i = g i) ∧
     (R ⊆ U → p.1.card < B →
@@ -383,14 +383,14 @@ private theorem coupledArrFoldAux_support {K N : ℕ} (A : Finset (Fin N)) (U : 
         p.1.card) := by
   induction k generalizing R g with
   | zero =>
-    simp only [coupledArrFoldAux, PMF.mem_support_pure_iff] at hp
+    simp only [coupledArrFold, PMF.mem_support_pure_iff] at hp
     subst hp
     exact ⟨fun h => ⟨Finset.Subset.rfl, h⟩, fun _ _ => rfl, fun _ _ => by simp⟩
   | succ k ih =>
-    rw [coupledArrFoldAux, PMF.mem_support_bind_iff] at hp
+    rw [coupledArrFold, PMF.mem_support_bind_iff] at hp
     obtain ⟨q, hq, hp'⟩ := hp
-    have hs1 := coupledArrStep_support A U B hBU hB1 ⟨k, hk⟩ R g hq
-    have hs2 := ih (by omega) q.1 q.2 hp'
+    have hs1 := coupledArrStep_support hq
+    have hs2 := ih hp'
     refine ⟨fun hRU => ⟨(hs1.1 hRU).1.trans (hs2.1 (hs1.1 hRU).2).1, (hs2.1 (hs1.1 hRU).2).2⟩,
       fun i hi => by
         rw [hs2.2.1 i (by omega),
@@ -404,7 +404,7 @@ private theorem coupledArrFoldAux_support {K N : ℕ} (A : Finset (Fin N)) (U : 
     have h1 := hs1.2.2 hRU hqlt
     have h2 := hs2.2.2 (hs1.1 hRU).2 hlt
     have hpk : p.2 ⟨k, hk⟩ = q.2 ⟨k, hk⟩ := hs2.2.1 ⟨k, hk⟩ le_rfl
-    have hsplit := filter_lt_succ_card A k hk p.2
+    have hsplit := card_filter_lt_succ A hk p.2
     rw [hpk] at hsplit
     omega
 
@@ -417,7 +417,7 @@ private noncomputable def coupledRunFrom {K N : ℕ} (τ : Fin N → Fin K) (B :
   | _, 0, _, _, st => PMF.pure (st, fun _ => false)
   | s', m + 1, hsm, hBK, st =>
     if hU : B < (Finset.univ \ st.processed).card then
-      (coupledArrFoldAux (Finset.univ.filter fun j : Fin N => (τ j).val = s')
+      (coupledArrFold (Finset.univ.filter fun j : Fin N => (τ j).val = s')
         (Finset.univ \ st.processed) B hU hB1 N le_rfl st.ripplePre (fun _ => false)).bind fun p =>
         (coupledRunFrom τ B hB1 (s' + 1) m (by omega)
           (fun u h1 h2 => hBK u (by omega) (by omega))
@@ -435,26 +435,26 @@ private theorem coupledRunFrom_fst {K N : ℕ} (τ : Fin N → Fin K) (B : ℕ) 
   | zero => simp [coupledRunFrom, rippleRunFrom, PMF.map]
   | succ m ih =>
     have hUcard : (Finset.univ \ st.processed).card = K - s' := by
-      rw [card_univ_sdiff_eq, hPc]
+      rw [card_univ_sdiff, hPc]
     have hBU : B < (Finset.univ \ st.processed).card := hUcard ▸ hBK s' le_rfl (by omega)
     have hUne : (Finset.univ \ st.processed).Nonempty := Finset.card_pos.mp (by omega)
     rw [coupledRunFrom, rippleRunFrom, rippleStepPMF]
     simp only [hBU, hUne, ↓reduceDIte, PMF.map_bind, PMF.bind_map]
     have hstep (p : Finset (Fin K) × (Fin N → Bool))
-        (hp : p ∈ (coupledArrFoldAux (Finset.univ.filter fun j : Fin N => (τ j).val = s')
+        (hp : p ∈ (coupledArrFold (Finset.univ.filter fun j : Fin N => (τ j).val = s')
           (Finset.univ \ st.processed) B hBU hB1 N le_rfl st.ripplePre (fun _ => false)).support) :
         ((coupledRunFrom τ B hB1 (s' + 1) m (by omega)
             (fun u h1 h2 => hBK u (by omega) (by omega)) (rippleUpdate s' st p.1)).map
             (fun q => (q.1, fun j => if (τ j).val = s' then p.2 j else q.2 j))).map Prod.fst =
           rippleRunFrom τ (s' + 1) m (rippleUpdate s' st p.1) := by
       rw [PMF.map_comp]
-      have hsup := (coupledArrFoldAux_support _ _ B hBU hB1 N le_rfl st.ripplePre _ hp).1 hRU
+      have hsup := (coupledArrFold_support hp).1 hRU
       have hinv := rippleUpdate_inv_of_subset s' st p.1 hPc hRU hUne hsup.2
       exact ih (s' + 1) (by omega) (fun u h1 h2 => hBK u (by omega) (by omega)) _ hinv.1 hinv.2
     rw [Cslib.Probability.PMF.bind_congr_on_support _ _ _ hstep]
-    change (coupledArrFoldAux _ _ B hBU hB1 N le_rfl st.ripplePre _).bind
+    change (coupledArrFold _ _ B hBU hB1 N le_rfl st.ripplePre _).bind
       ((fun R' => rippleRunFrom τ (s' + 1) m (rippleUpdate s' st R')) ∘ Prod.fst) = _
-    rw [← PMF.bind_map, coupledArrFoldAux_fst, PMF.bind_map]
+    rw [← PMF.bind_map, coupledArrFold_fst, PMF.bind_map]
     congr 1
     funext y
     have hfilt : ((Finset.univ.filter fun j : Fin N => (τ j).val = s').filter
@@ -543,13 +543,13 @@ private theorem coupledRunFrom_snd {K N : ℕ} (τ : Fin N → Fin K) (B : ℕ) 
     exact (Cslib.Probability.PMF.pi_pure fun _ : Fin N => false).symm
   | succ m ih =>
     have hUcard : (Finset.univ \ st.processed).card = K - s' := by
-      rw [card_univ_sdiff_eq, hPc]
+      rw [card_univ_sdiff, hPc]
     have hBU : B < (Finset.univ \ st.processed).card := hUcard ▸ hBK s' le_rfl (by omega)
     have hUne : (Finset.univ \ st.processed).Nonempty := Finset.card_pos.mp (by omega)
     rw [coupledRunFrom]
     simp only [hBU, ↓reduceDIte, PMF.map_bind]
     have hinner (p : Finset (Fin K) × (Fin N → Bool))
-        (hp : p ∈ (coupledArrFoldAux (Finset.univ.filter fun j : Fin N => (τ j).val = s')
+        (hp : p ∈ (coupledArrFold (Finset.univ.filter fun j : Fin N => (τ j).val = s')
           (Finset.univ \ st.processed) B hBU hB1 N le_rfl st.ripplePre (fun _ => false)).support) :
         ((coupledRunFrom τ B hB1 (s' + 1) m (by omega)
             (fun u h1 h2 => hBK u (by omega) (by omega)) (rippleUpdate s' st p.1)).map
@@ -558,7 +558,7 @@ private theorem coupledRunFrom_snd {K N : ℕ} (τ : Fin N → Fin K) (B : ℕ) 
             if s' + 1 ≤ (τ j).val ∧ (τ j).val < s' + 1 + m then
               coin (natRatioI (K - (τ j).val - B) (K - (τ j).val) (Nat.sub_le _ _))
             else PMF.pure false).map (fun g' j => if (τ j).val = s' then p.2 j else g' j) := by
-      have hsup := (coupledArrFoldAux_support _ _ B hBU hB1 N le_rfl st.ripplePre _ hp).1 hRU
+      have hsup := (coupledArrFold_support hp).1 hRU
       have hinv := rippleUpdate_inv_of_subset s' st p.1 hPc hRU hUne hsup.2
       rw [PMF.map_comp,
         show (Prod.snd ∘ fun q : RippleState K × (Fin N → Bool) =>
@@ -566,17 +566,17 @@ private theorem coupledRunFrom_snd {K N : ℕ} (τ : Fin N → Fin K) (B : ℕ) 
           (fun g' j => if (τ j).val = s' then p.2 j else g' j) ∘ Prod.snd from rfl,
         ← PMF.map_comp, ih (s' + 1) (by omega) _ _ hinv.1 hinv.2]
     rw [Cslib.Probability.PMF.bind_congr_on_support _ _ _ hinner]
-    change (coupledArrFoldAux _ _ B hBU hB1 N le_rfl st.ripplePre _).bind
+    change (coupledArrFold _ _ B hBU hB1 N le_rfl st.ripplePre _).bind
       ((fun g₁ => (Cslib.Probability.PMF.pi fun j : Fin N =>
         if s' + 1 ≤ (τ j).val ∧ (τ j).val < s' + 1 + m then
           coin (natRatioI (K - (τ j).val - B) (K - (τ j).val) (Nat.sub_le _ _))
         else PMF.pure false).map
           (fun g' j => if (τ j).val = s' then g₁ j else g' j)) ∘ Prod.snd) = _
-    rw [← PMF.bind_map, coupledArrFoldAux_snd]
+    rw [← PMF.bind_map, coupledArrFold_snd]
     exact coupledRunFrom_snd_merge τ B s' m hUcard
 
 /-- Helper: `rippleUpdate` decreases ripple size by at most `1` when `st.ripplePre ⊆ R'`. -/
-private theorem rippleUpdate_card_le_ripplePre_add_one {K : ℕ} (s' : ℕ) (st : RippleState K)
+private theorem rippleUpdate_card_le_ripplePre_add_one {K : ℕ} (s' : ℕ) {st : RippleState K}
     {R' : Finset (Fin K)} (hsub : st.ripplePre ⊆ R') :
     R'.card ≤ (rippleUpdate s' st R').ripplePre.card + 1 := by
   rw [rippleUpdate_ripplePre_eq]
@@ -590,7 +590,7 @@ private theorem rippleUpdate_card_le_ripplePre_add_one {K : ℕ} (s' : ℕ) (st 
   · omega
 
 /-- Helper: splitting the good-hit count over `[s', s' + (m + 1))` into step `s'` and the tail. -/
-private theorem filter_window_split_card {K N : ℕ} (τ : Fin N → Fin K) (s' m : ℕ)
+private theorem card_filter_window_split {K N : ℕ} (τ : Fin N → Fin K) (s' m : ℕ)
     (p q : Fin N → Bool) :
     (Finset.univ.filter fun j : Fin N => s' ≤ (τ j).val ∧ (τ j).val < s' + (m + 1) ∧
         (if (τ j).val = s' then p j else q j) = true).card =
@@ -613,9 +613,9 @@ private theorem filter_window_split_card {K N : ℕ} (τ : Fin N → Fin K) (s' 
 
 /-- Support invariant of `coupledRunFrom`: when all ripples on `[s', s' + m)` stay `< B`, the
 good hits lower-bound the net ripple increase. -/
-private theorem coupledRunFrom_support_inv {K N : ℕ} (τ : Fin N → Fin K) (B : ℕ) (hB1 : 1 ≤ B)
-    (s' m : ℕ) (hm1 : 1 ≤ m) (hsm : s' + m ≤ K) (hBK : ∀ u, s' ≤ u → u < s' + m → B < K - u)
-    (st : RippleState K) (hPc : st.processed.card = s')
+private theorem coupledRunFrom_support_inv {K N : ℕ} {τ : Fin N → Fin K} {B : ℕ} {hB1 : 1 ≤ B}
+    {s' m : ℕ} (hm1 : 1 ≤ m) {hsm : s' + m ≤ K} {hBK : ∀ u, s' ≤ u → u < s' + m → B < K - u}
+    {st : RippleState K} (hPc : st.processed.card = s')
     (hRU : st.ripplePre ⊆ Finset.univ \ st.processed)
     {res : RippleState K × (Fin N → Bool)}
     (hres : res ∈ (coupledRunFrom τ B hB1 s' m hsm hBK st).support)
@@ -627,13 +627,13 @@ private theorem coupledRunFrom_support_inv {K N : ℕ} (τ : Fin N → Fin K) (B
   | zero => omega
   | succ m ih =>
     have hUcard : (Finset.univ \ st.processed).card = K - s' := by
-      rw [card_univ_sdiff_eq, hPc]
+      rw [card_univ_sdiff, hPc]
     have hBU : B < (Finset.univ \ st.processed).card := hUcard ▸ hBK s' le_rfl (by omega)
     have hUne : (Finset.univ \ st.processed).Nonempty := Finset.card_pos.mp (by omega)
     rw [coupledRunFrom] at hres
     simp only [hBU, ↓reduceDIte] at hres
     supp_cases hres with ⟨p, hp, q, hq_sup, rfl⟩
-    have hpsup := coupledArrFoldAux_support _ _ B hBU hB1 N le_rfl st.ripplePre _ hp
+    have hpsup := coupledArrFold_support hp
     have hinv := rippleUpdate_inv_of_subset s' st p.1 hPc hRU hUne (hpsup.1 hRU).2
     have hq_fst : q.1 ∈ (rippleRunFrom τ (s' + 1) m (rippleUpdate s' st p.1)).support := by
       rw [← coupledRunFrom_fst τ B hB1 (s' + 1) m (by omega)
@@ -654,23 +654,22 @@ private theorem coupledRunFrom_support_inv {K N : ℕ} (τ : Fin N → Fin K) (B
     · have h0 : (Finset.univ.filter fun j : Fin N =>
           s' + 1 ≤ (τ j).val ∧ (τ j).val < s' + 1 + 0 ∧ q.2 j = true).card = 0 :=
         Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun j _ => by omega)
-      rw [filter_window_split_card τ s' 0 p.2 q.2, h0, add_zero,
+      rw [card_filter_window_split τ s' 0 p.2 q.2, h0, add_zero,
         show (⟨s' + 1 - 1, by omega⟩ : Fin K) = ⟨s', by omega⟩ from Fin.ext rfl, hhist_s']
       omega
-    · have hrec := ih (s' + 1) hmpos (by omega) (fun u h1 h2 => hBK u (by omega) (by omega))
-        (rippleUpdate s' st p.1) hinv.1 hinv.2 hq_sup fun u h1 h2 => hlt u (by omega) (by omega)
-      have hpop := rippleUpdate_card_le_ripplePre_add_one s' st (hpsup.1 hRU).1
+    · have hrec := ih hmpos hinv.1 hinv.2 hq_sup fun u h1 h2 => hlt u (by omega) (by omega)
+      have hpop := rippleUpdate_card_le_ripplePre_add_one s' (hpsup.1 hRU).1
       have hidx : (⟨s' + 1 + m - 1, by omega⟩ : Fin K) = ⟨s' + (m + 1) - 1, by omega⟩ :=
         Fin.ext (show s' + 1 + m - 1 = s' + (m + 1) - 1 by omega)
       rw [hidx] at hrec
       dsimp only
-      rw [filter_window_split_card τ s' m p.2 q.2]
+      rw [card_filter_window_split τ s' m p.2 q.2]
       omega
 
 /-- Any `res` in the support of `coupledRunFrom` has `res.2 j = false` outside `[s', s' + m)`. -/
-private theorem coupledRunFrom_snd_filter_le {K N : ℕ} (τ : Fin N → Fin K) (B : ℕ) (hB1 : 1 ≤ B)
-    (s' m : ℕ) (hsm : s' + m ≤ K) (hBK : ∀ u, s' ≤ u → u < s' + m → B < K - u)
-    (st : RippleState K) (hPc : st.processed.card = s')
+private theorem coupledRunFrom_snd_filter_le {K N : ℕ} {τ : Fin N → Fin K} {B : ℕ} {hB1 : 1 ≤ B}
+    {s' m : ℕ} {hsm : s' + m ≤ K} {hBK : ∀ u, s' ≤ u → u < s' + m → B < K - u}
+    {st : RippleState K} (hPc : st.processed.card = s')
     (hRU : st.ripplePre ⊆ Finset.univ \ st.processed) {res : RippleState K × (Fin N → Bool)}
     (hres : res ∈ (coupledRunFrom τ B hB1 s' m hsm hBK st).support) :
     (Finset.univ.filter fun j : Fin N => res.2 j = true).card ≤
@@ -715,8 +714,8 @@ private theorem goodHitPMF_true_toReal {K : ℕ} (hK : 1 ≤ K) (μ : PMF (Finse
   · simp [PMF.pure_apply]
 
 /-- Generic Chernoff lower-tail bound for `pi (fun _ : Fin N => goodHitPMF hK μ s' m B)`. -/
-private theorem goodHit_chernoff_le {K N : ℕ} (hK : 1 ≤ K) (μ : PMF (Finset.Icc 1 K))
-    (s' m B : ℕ) {μ_c δ_c : ℝ}
+private theorem goodHit_chernoff_le {K N : ℕ} {hK : 1 ≤ K} {μ : PMF (Finset.Icc 1 K)}
+    {s' m B : ℕ} {μ_c δ_c : ℝ}
     (hmean : μ_c ≤ (N : ℝ) * (goodHitPMF hK μ s' m B true).toReal) (hδc : 0 ≤ δ_c) :
     ((Cslib.Probability.PMF.pi fun _ : Fin N => goodHitPMF hK μ s' m B).toOuterMeasure
       {g | ((Finset.univ.filter fun j : Fin N => g j = true).card : ℝ) ≤ (1 - δ_c) * μ_c}).toReal
@@ -789,15 +788,13 @@ private theorem step0_per_tau_le {K N B : ℕ} (hK : 1 ≤ K) (hB1 : 1 ≤ B) (h
       Finset.card_empty (by simp [rippleInit]), PMF.toOuterMeasure_map_apply]
   refine Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun res hsup hlt => ?_
   change (res.1.histRipple ⟨0, hK⟩).card < B at hlt
-  have hinv := coupledRunFrom_support_inv τ B hB1 0 1 le_rfl hK
-    (fun u h1 h2 => by omega) (rippleInit K) Finset.card_empty (by simp [rippleInit]) hsup
+  have hinv := coupledRunFrom_support_inv le_rfl Finset.card_empty (by simp [rippleInit]) hsup
     fun u h1 h2 => by
       have hu : u = ⟨0, hK⟩ := Fin.ext (by
         dsimp
         omega)
       rwa [hu]
-  have hsub := coupledRunFrom_snd_filter_le τ B hB1 0 1 hK (fun u h1 h2 => by omega)
-    (rippleInit K) Finset.card_empty (by simp [rippleInit]) hsup
+  have hsub := coupledRunFrom_snd_filter_le Finset.card_empty (by simp [rippleInit]) hsup
   have hnat : (Finset.univ.filter fun j : Fin N => res.2 j = true).card ≤ B := by
     simp only [rippleInit, Finset.card_empty, zero_add, Nat.sub_self, add_zero] at hinv
     simp only [zero_add] at hsub
@@ -838,14 +835,14 @@ theorem step0_fail_le {K N B : ℕ} (hK : 1 ≤ K) (hBK : B < K)
         simp [show r.val ≠ 0 from fun h => hr (Fin.ext h)]
       · intro h
         exact absurd (Finset.mem_univ _) h
-    have hch := goodHit_chernoff_le (N := N) hK μ 0 1 B hmean' (by norm_num : (0 : ℝ) ≤ 1 / 2)
+    have hch := goodHit_chernoff_le hmean' (by norm_num : (0 : ℝ) ≤ 1 / 2)
     exact hch.trans (Real.exp_le_exp.mpr (by linarith))
 
 /-! ### Interval-Drop Chernoff Bound -/
 
 /-- If `st_s` is reachable after `s + 1` steps and `|R_s| ≥ B`, then `st_s.ripplePre.card ≥ B - 1`.
 -/
-private theorem rippleRunFrom_pre_ge_of_hist {K N s B : ℕ} (τ : Fin N → Fin K) (hsK : s < K)
+private theorem sub_one_le_card_ripplePre_of_hist {K N s B : ℕ} {τ : Fin N → Fin K} {hsK : s < K}
     {st_s : RippleState K} (hst_s : st_s ∈ (rippleRunFrom τ 0 (s + 1) (rippleInit K)).support)
     (hB : B ≤ (st_s.histRipple ⟨s, hsK⟩).card) : B - 1 ≤ st_s.ripplePre.card := by
   have hsp : rippleRunFrom τ 0 (s + 1) (rippleInit K) =
@@ -859,7 +856,7 @@ private theorem rippleRunFrom_pre_ge_of_hist {K N s B : ℕ} (τ : Fin N → Fin
     Finset.card_empty (by simp [rippleInit]) hst_prev
   have hU : (Finset.univ \ st_prev.processed).Nonempty :=
     Finset.card_pos.mp (by
-      rw [card_univ_sdiff_eq, hinv_p.1]
+      rw [card_univ_sdiff, hinv_p.1]
       omega)
   rw [rippleStepPMF] at hstep_s
   simp only [hU, ↓reduceDIte, PMF.mem_support_map_iff] at hstep_s
@@ -875,7 +872,7 @@ private theorem rippleRunFrom_pre_ge_of_hist {K N s B : ℕ} (τ : Fin N → Fin
     omega
 
 /-- Coupled bound on the middle stage `[s + 1, t + 1)` from a reachable `st_s` with `|R_s| ≥ B`. -/
-private theorem interval_drop_mid_le {K N s t B C_lo : ℕ} (τ : Fin N → Fin K)
+private theorem interval_drop_mid_le {K N s t B C_lo : ℕ} {τ : Fin N → Fin K}
     (hst : s < t) (htK : t < K) (hB1 : 1 ≤ B) (hBK : B < K - t) (hCB : C_lo < B)
     {st_s : RippleState K}
     (hst_s : st_s ∈ (rippleRunFrom τ 0 (s + 1) (rippleInit K)).support)
@@ -894,20 +891,19 @@ private theorem interval_drop_mid_le {K N s t B C_lo : ℕ} (τ : Fin N → Fin 
   have hBK' : ∀ u, s + 1 ≤ u → u < s + 1 + m → B < K - u := fun u h1 h2 => by omega
   have hinv_s := rippleRunFrom_support_inv τ 0 (s + 1) (rippleInit K) (by omega)
     Finset.card_empty (by simp [rippleInit]) hst_s
-  have hst_s_pre := rippleRunFrom_pre_ge_of_hist τ (by omega) hst_s hB
+  have hst_s_pre := sub_one_le_card_ripplePre_of_hist hst_s hB
   rw [← coupledRunFrom_fst τ B hB1 (s + 1) m (by omega) hBK' st_s (by simpa using hinv_s.1)
     hinv_s.2, PMF.toOuterMeasure_map_apply,
     ← coupledRunFrom_snd τ B hB1 (s + 1) m (by omega) hBK' st_s (by simpa using hinv_s.1) hinv_s.2,
     PMF.toOuterMeasure_map_apply]
   refine PMF.toOuterMeasure_mono _ fun res ⟨hcond, hsup⟩ => ?_
-  have hinv_c := coupledRunFrom_support_inv τ B hB1 (s + 1) m (by omega) (by omega) hBK' st_s
+  have hinv_c := coupledRunFrom_support_inv (by omega)
     (by simpa using hinv_s.1) hinv_s.2 hsup fun u h1 h2 => hcond.2.1 u (by omega) (by omega)
   rw [show (⟨s + 1 + m - 1, by omega⟩ : Fin K) = ⟨t, htK⟩ from Fin.ext (by
     dsimp
     omega)]
     at hinv_c
-  have hsub := coupledRunFrom_snd_filter_le τ B hB1 (s + 1) m (by omega) hBK' st_s
-    (by simpa using hinv_s.1) hinv_s.2 hsup
+  have hsub := coupledRunFrom_snd_filter_le (by simpa using hinv_s.1) hinv_s.2 hsup
   have hnat : (Finset.univ.filter fun j : Fin N => res.2 j = true).card + (B - C_lo) ≤ m := by
     have := hcond.2.2
     omega
@@ -942,7 +938,7 @@ private theorem interval_drop_per_tau_le {K N s t B C_lo : ℕ} (τ : Fin N → 
   refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_mul_ennreal _ _
     {st : RippleState K | B ≤ (st.histRipple ⟨s, by omega⟩).card} _
     (Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
-    (fun st_s hst_s hB => interval_drop_mid_le τ hst htK hB1 hBK hCB (st_s := st_s) hst_s hB)
+    (fun st_s hst_s hB => interval_drop_mid_le hst htK hB1 hBK hCB hst_s hB)
     fun st_s _ hB => Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
       fun fin hfin hE => hB ?_).trans (one_mul _).le
   change B ≤ (st_s.histRipple ⟨s, by omega⟩).card
@@ -951,8 +947,8 @@ private theorem interval_drop_per_tau_le {K N s t B C_lo : ℕ} (τ : Fin N → 
   exact hE.1
 
 /-- Lower bound on the expected number of good hits over `(s, t]` when every step has rate `≥ 1`. -/
-private theorem interval_goodHit_mean_ge {K N s t B : ℕ} (hK : 1 ≤ K) (hst : s < t) (htK : t < K)
-    (μ : PMF (Finset.Icc 1 K))
+private theorem sub_le_interval_goodHit_mean {K N s t B : ℕ} (hK : 1 ≤ K) (hst : s < t)
+    (htK : t < K) {μ : PMF (Finset.Icc 1 K)}
     (hrate : ∀ u : Fin K, s < u.val → u.val ≤ t →
       (1 : ℝ) ≤ (N : ℝ) * (releaseTimePMF hK μ u).toReal *
         (((K - u.val - B : ℕ) : ℝ) / ((K - u.val : ℕ) : ℝ))) :
@@ -1005,8 +1001,7 @@ theorem interval_drop_prob_le {K N s t B C_lo : ℕ} (hK : 1 ≤ K) (hst : s < t
       if s + 1 ≤ r.val ∧ r.val < s + 1 + (t - s) then
         coin (natRatioI (K - r.val - B) (K - r.val) (Nat.sub_le _ _))
       else PMF.pure false)]
-  have hch := goodHit_chernoff_le (N := N) hK μ (s + 1) (t - s) B
-    (interval_goodHit_mean_ge hK hst htK μ hrate)
+  have hch := goodHit_chernoff_le (sub_le_interval_goodHit_mean hK hst htK hrate)
     (by positivity : (0 : ℝ) ≤ ((B - C_lo : ℕ) : ℝ) / ((t - s : ℕ) : ℝ))
   rw [sub_mul, one_mul, div_mul_cancel₀ _ hm0] at hch
   refine hch.trans (Real.exp_le_exp.mpr (le_of_eq ?_))

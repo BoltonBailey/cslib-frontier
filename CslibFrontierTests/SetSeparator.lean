@@ -167,7 +167,7 @@ theorem separator_code_nonvacuous_and_composable :
     rw [mem_support_uniformOfFinset_iff] at hab
     simp only [supp, Finset.mem_insert, Finset.mem_singleton] at hab
     rcases hab with rfl | rfl <;> decide
-  obtain ⟨enc, sep, hpf, hsep, hlen⟩ := exists_prefixFree_separator_code 20 μ hdisj
+  obtain ⟨enc, sep, hpf, hsep, hlen⟩ := exists_prefixFree_separator_code μ hdisj
   have hcard_le : ∀ ab : Finset (Fin 20) × Finset (Fin 20),
       (μ ab).toReal * ((ab.1.card + ab.2.card : ℕ) : ℝ) ≤ (μ ab).toReal * 4 := by
     intro ab

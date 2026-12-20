@@ -414,7 +414,7 @@ theorem logb_prob_add_logb_innerPool_le_conditionalEntropy {U V n t₀ m g P : �
     refine mul_pos (mul_pos (mul_pos (mul_pos ?_ ?_) ?_) ?_) (Nat.pow_pos hV) <;>
       exact Nat.choose_pos (by omega)
   have hM_all : 0 < M_all := by positivity
-  have h1 := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le μ W (fun _ => ()) f
+  have h1 := logb_prob_add_logb_le_conditionalEntropy_of_fiber_le (fun _ => ()) f
     (Nat.cast_pos.mpr hM_all) hW0 fun () ⟨obs, tgt⟩ =>
       PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ (fun _ => ()) f () (obs, tgt)
         (fun γ : Equiv.Perm (Fin U) × (Fin U → Fin V) =>

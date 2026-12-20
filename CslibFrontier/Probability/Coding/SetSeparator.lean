@@ -281,7 +281,7 @@ private theorem sum_codebook_prefix_false {S T : ℕ} {A B : Finset (Fin S)}
   rw [Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.prod_const,
     Fin.card_filter_val_lt, min_eq_right hm]
 
-private theorem nat_log_le_add_sum_ge {v k L : ℕ} (hv1 : 1 ≤ v) (hvL : v ≤ 2 ^ L) :
+private theorem nat_log_le_add_sum_pow_le {v k L : ℕ} (hv1 : 1 ≤ v) (hvL : v ≤ 2 ^ L) :
     Nat.log 2 v ≤ k + ∑ s ∈ Finset.range (L - k), (if 2 ^ (k + 1 + s) ≤ v then 1 else 0) := by
   set ℓ := Nat.log 2 v
   have hℓL : ℓ ≤ L := (Nat.log_mono_right hvL).trans (Nat.log_pow Nat.one_lt_two L).le
@@ -343,7 +343,7 @@ private theorem expected_length_encOf_le {S : ℕ} {A B : Finset (Fin S)} (hdisj
       have hlog_real : (Nat.log 2 (j₀.val + 1) : ℝ) ≤
           (k : ℝ) + ∑ s ∈ Finset.range (L - k),
             (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) :=
-        mod_cast nat_log_le_add_sum_ge (k := k) (L := L) (by omega) j₀.isLt
+        mod_cast nat_log_le_add_sum_pow_le (k := k) (L := L) (by omega) j₀.isLt
       have hind_le : ∑ s ∈ Finset.range (L - k),
             (if 2 ^ (k + 1 + s) ≤ j₀.val + 1 then (1 : ℝ) else 0) ≤
           ∑ s ∈ Finset.range (L - k), fail (2 ^ (k + s)) θ := by
@@ -411,7 +411,7 @@ all disjoint pairs with `μ`-expected codeword length `≤ 2 * E_μ[|A| + |B|] +
 Unlike Theorem 5.2 of [LiLiangYuZhou2023] (which gives a single randomized scheme with per-instance
 expected length `β (|A| + |B|)` for `|A| + |B| > 0`), here `enc` and `sep` depend on `μ`, only the
 `μ`-average codeword length is bounded, and the `+ 7` term covers `|A| + |B| = 0`. -/
-theorem exists_prefixFree_separator_code (S : ℕ)
+theorem exists_prefixFree_separator_code {S : ℕ}
     (μ : PMF (Finset (Fin S) × Finset (Fin S)))
     (hdisj : ∀ ab ∈ μ.support, Disjoint ab.1 ab.2) :
     ∃ (enc : Finset (Fin S) × Finset (Fin S) → List Bool)
