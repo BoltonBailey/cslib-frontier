@@ -81,8 +81,7 @@ theorem min_two_pow_mul_le_iterate {X : Type*} (step : X → X) (value : X → �
     (hstep : ∀ x, min (2 * value x) gap ≤ value (step x)) (k : ℕ) (x : X) :
     min (2 ^ k * value x) gap ≤ value (step^[k] x) := by
   induction k with
-  | zero =>
-    simpa only [pow_zero, one_mul, Function.iterate_zero_apply] using min_le_left (value x) gap
+  | zero => simpa only [pow_zero, one_mul, Function.iterate_zero_apply] using min_le_left _ _
   | succ k ih =>
     rw [Function.iterate_succ_apply']
     refine le_trans ?_ (hstep _)
@@ -90,8 +89,7 @@ theorem min_two_pow_mul_le_iterate {X : Type*} (step : X → X) (value : X → �
         = min (2 * min (2 ^ k * value x) gap) gap := by
           rw [mul_min_of_nonneg _ _ zero_le_two, min_assoc,
             min_eq_right (by linarith : gap ≤ 2 * gap), pow_succ', mul_assoc]
-      _ ≤ min (2 * value (step^[k] x)) gap :=
-        min_le_min (mul_le_mul_of_nonneg_left ih zero_le_two) le_rfl
+      _ ≤ min (2 * value (step^[k] x)) gap := by gcongr
 
 /-- If `min (2 ^ k * UNSAT(G)) γ ≤ u`, `γ ≤ 1`, and `|E| ≤ 2 ^ k`, then an unsatisfiable
 constraint graph `G` satisfies `γ ≤ u`, since `1 / |E| ≤ UNSAT(G)`. -/
@@ -100,8 +98,8 @@ theorem ConstraintGraph.gap_le_of_min_two_pow_mul_le {V E α : Type*} [Fintype E
     {k : ℕ} (hk : Fintype.card E ≤ 2 ^ k) (hmin : min (2 ^ k * G.unsatVal) γ ≤ u) :
     γ ≤ u := by
   refine le_trans (le_min ?_ le_rfl) hmin
-  exact hγ₁.trans ((G.one_le_card_mul_unsatVal hunsat).trans
-    (mul_le_mul_of_nonneg_right (by exact_mod_cast hk) G.unsatVal_nonneg))
+  have : (Fintype.card E : ℝ) ≤ 2 ^ k := by exact_mod_cast hk
+  nlinarith [G.one_le_card_mul_unsatVal hunsat, G.unsatVal_nonneg]
 
 /-- A **finite constraint graph** over the alphabet `α`: a constraint graph bundled with its finite
 types of vertices and edges, so that transformations changing these types can be iterated. -/
@@ -196,10 +194,10 @@ theorem gap_le_unsatVal_iter {G : FinConstraintGraph.{u} α} (h : ¬ G.graph.Sat
 value is either zero, when the graph was satisfiable, or at least `γ`. -/
 theorem unsatVal_iter_eq_zero_or_gap_le (G : FinConstraintGraph.{u} α) {k : ℕ}
     (hk : Fintype.card G.E ≤ 2 ^ k) :
-    (A.iter k G).graph.unsatVal = 0 ∨ A.gap ≤ (A.iter k G).graph.unsatVal := by
-  by_cases h : G.graph.Satisfiable
-  · exact .inl ((ConstraintGraph.unsatVal_eq_zero_iff _).2 ((A.satisfiable_iter_iff k G).2 h))
-  · exact .inr (A.gap_le_unsatVal_iter h hk)
+    (A.iter k G).graph.unsatVal = 0 ∨ A.gap ≤ (A.iter k G).graph.unsatVal :=
+  (em G.graph.Satisfiable).imp
+    (fun h ↦ (ConstraintGraph.unsatVal_eq_zero_iff _).2 ((A.satisfiable_iter_iff k G).2 h))
+    fun h ↦ A.gap_le_unsatVal_iter h hk
 
 end Gap
 
@@ -212,7 +210,7 @@ theorem card_edges_iter_le (k : ℕ) (G : FinConstraintGraph.{u} α) :
   | zero => exact (one_mul _).ge
   | succ k ih =>
     rw [iter_succ, pow_succ', mul_assoc]
-    exact (A.card_edges_le _).trans (Nat.mul_le_mul_left _ ih)
+    exact (A.card_edges_le _).trans (by gcongr)
 
 /-- After `k` rounds, there are at most `factor ^ k` vertices per edge of the original graph, or
 the original vertices if there was no round. -/
@@ -229,8 +227,8 @@ theorem card_vertices_iter_le (k : ℕ) (G : FinConstraintGraph.{u} α) :
 `2 ^ f * |E| ^ (f + 1)`, where `f = ⌈log₂ factor⌉`. -/
 theorem card_edges_iter_clog_le (G : FinConstraintGraph.{u} α) :
     Fintype.card (A.iter (Nat.clog 2 (Fintype.card G.E)) G).E ≤
-      2 ^ Nat.clog 2 A.factor * Fintype.card G.E ^ (Nat.clog 2 A.factor + 1) := by
-  exact (A.card_edges_iter_le _ G).trans (Nat.pow_clog_mul_le one_lt_two _ _)
+      2 ^ Nat.clog 2 A.factor * Fintype.card G.E ^ (Nat.clog 2 A.factor + 1) :=
+  (A.card_edges_iter_le _ G).trans (Nat.pow_clog_mul_le one_lt_two _ _)
 
 /-- **After `⌈log₂ |E|⌉` rounds, the number of vertices is polynomial**: at most
 `2 ^ f * |E| ^ (f + 1)`, where `f = ⌈log₂ factor⌉`, or the original number of vertices if there
@@ -238,9 +236,8 @@ was no round. -/
 theorem card_vertices_iter_clog_le (G : FinConstraintGraph.{u} α) :
     Fintype.card (A.iter (Nat.clog 2 (Fintype.card G.E)) G).V ≤
       max (Fintype.card G.V)
-        (2 ^ Nat.clog 2 A.factor * Fintype.card G.E ^ (Nat.clog 2 A.factor + 1)) := by
-  exact (A.card_vertices_iter_le _ G).trans (max_le_max le_rfl
-    (Nat.pow_clog_mul_le one_lt_two _ _))
+        (2 ^ Nat.clog 2 A.factor * Fintype.card G.E ^ (Nat.clog 2 A.factor + 1)) :=
+  (A.card_vertices_iter_le _ G).trans (max_le_max le_rfl (Nat.pow_clog_mul_le one_lt_two _ _))
 
 end Amplifier
 

@@ -122,10 +122,8 @@ variable {V E α : Type*} [Fintype E] [DecidableEq V]
 /-- **The preprocessed constraint graph is an expander**: with the non-explicit family
 `expanderFamily` of `120`-regular expanders, its spectral expansion is at most `1 - 1 / 726000`. -/
 theorem spectralExpansion_preprocess_expanderFamily_le :
-    (G.preprocess expanderFamily).graph.spectralExpansion ≤ 1 - 1 / 726000 := by
-  refine (G.spectralExpansion_preprocess_le expanderFamily).trans_eq ?_
-  rw [Fintype.card_fin]
-  norm_num
+    (G.preprocess expanderFamily).graph.spectralExpansion ≤ 1 - 1 / 726000 :=
+  (G.spectralExpansion_preprocess_le expanderFamily).trans_eq (by norm_num [Fintype.card_fin])
 
 /-- **Soundness of preprocessing** [Dinur, Section 3.1][Dinur2005]: with the non-explicit family
 `expanderFamily` of `120`-regular expanders, preprocessing divides the value by at most `1452000`,
@@ -248,12 +246,11 @@ round are triply exponential in `T`, and nothing should ever try to evaluate the
 theorem walkLength_def : walkLength = 2 ^ 103 := by rw [walkLength]
 
 instance : NeZero killRate :=
-  ⟨by rw [killRate_def]; exact Nat.succ_ne_zero _⟩
+  ⟨killRate_def ▸ Nat.succ_ne_zero _⟩
 
 /-- The killing rate is at least `2`. -/
-theorem two_le_killRate : 2 ≤ killRate := by
-  rw [killRate_def]
-  exact Nat.succ_le_succ Nat.one_le_two_pow
+theorem two_le_killRate : 2 ≤ killRate :=
+  killRate_def ▸ Nat.succ_le_succ Nat.one_le_two_pow
 
 /-- The walks of Dinur's round have at least one step. -/
 theorem one_le_walkLength : 1 ≤ walkLength :=

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.ConstraintGraph
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Logics.Propositional.CNF.UnsatVal
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # From 3-SAT to constraint graphs
@@ -117,8 +116,7 @@ private theorem eval_cnfAssignment_of_forall_satisfies {A : V ⊕ Fin φ.length 
   obtain ⟨q, l, hl, hq⟩ := (h 0).1
   have hlq := (h q).2 l hl
   simp only [ofCNF, hl, Option.elim_some] at hlq
-  rw [Clause.eval_eq_true_iff]
-  exact ⟨l, List.mem_of_getElem? hl, hlq.symm.trans hq⟩
+  exact (Clause.eval_eq_true_iff _ _).2 ⟨l, List.mem_of_getElem? hl, hlq.symm.trans hq⟩
 
 /-- **Soundness, counted**: the assignment read off from a labelling falsifies at most as many
 clauses as the labelling violates edges. -/
@@ -134,25 +132,18 @@ theorem countUnsat_cnfAssignment_le_card_unsatEdges (A : V ⊕ Fin φ.length →
 
 variable (φ)
 
-/-- The labelling by an assignment satisfies the consistency part of every constraint. -/
-private theorem cnfLabelling_consistent (τ : V → Bool) (e : Fin φ.length × Fin 3) :
-    ∀ l, φ[e.1][e.2.val]? = some l → cnfLabelling φ τ (.inr e.1) e.2 =
-      cnfLabelling φ τ ((ofCNF φ).dst e) 0 := by
-  intro l hl
-  simp only [Fin.getElem_fin] at hl
-  simp [cnfLabelling, ofCNF, hl]
-
 /-- If the clauses of `φ` have at most three literals, the labelling by an assignment satisfies
 every edge of a clause that the assignment satisfies. -/
 private theorem satisfies_cnfLabelling (h3 : ∀ c ∈ φ, c.length ≤ 3) {τ : V → Bool}
     {e : Fin φ.length × Fin 3} (he : φ[e.1].eval τ = true) :
     (ofCNF φ).Satisfies (cnfLabelling φ τ) e := by
-  refine ⟨?_, cnfLabelling_consistent φ τ e⟩
-  obtain ⟨l, hl, hτ⟩ := (Clause.eval_eq_true_iff _ _).1 he
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hl
-  have hi3 : i < 3 := hi.trans_le (h3 _ (List.getElem_mem _))
-  refine ⟨⟨i, hi3⟩, φ[e.1][i], List.getElem?_eq_getElem hi, ?_⟩
-  simpa only [cnfLabelling, ofCNF, List.getElem?_eq_getElem hi, Option.elim_some] using hτ
+  refine ⟨?_, fun l hl ↦ ?_⟩
+  · obtain ⟨l, hl, hτ⟩ := (Clause.eval_eq_true_iff _ _).1 he
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hl
+    exact ⟨⟨i, hi.trans_le (h3 _ (List.getElem_mem _))⟩, _, List.getElem?_eq_getElem hi,
+      by simpa only [cnfLabelling, ofCNF, List.getElem?_eq_getElem hi, Option.elim_some] using hτ⟩
+  · simp only [Fin.getElem_fin] at hl
+    simp [cnfLabelling, ofCNF, hl]
 
 /-- **Completeness, counted**: if the clauses of `φ` have at most three literals, the labelling by
 an assignment violates at most three edges per clause the assignment falsifies. -/
@@ -160,25 +151,21 @@ theorem card_unsatEdges_cnfLabelling_le (h3 : ∀ c ∈ φ, c.length ≤ 3) (τ 
     #((ofCNF φ).unsatEdges (cnfLabelling φ τ)) ≤ 3 * φ.countUnsat τ := by
   classical
   rw [CNF.countUnsat_eq_card]
-  calc #((ofCNF φ).unsatEdges (cnfLabelling φ τ))
-      ≤ #(({j : Fin φ.length | φ[j].eval τ = false} : Finset _) ×ˢ (univ : Finset (Fin 3))) := by
-        refine card_le_card fun e he ↦ mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, ?_⟩, mem_univ _⟩
-        rw [mem_unsatEdges] at he
-        exact by_contra fun h ↦ he (satisfies_cnfLabelling φ h3 (Bool.not_eq_false _ ▸ h))
-    _ = 3 * #{j : Fin φ.length | φ[j].eval τ = false} := by simp [card_product, mul_comm]
+  refine (card_le_card
+    (t := ({j : Fin φ.length | φ[j].eval τ = false} : Finset _) ×ˢ (univ : Finset (Fin 3)))
+    fun e he ↦ mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, by_contra fun h ↦
+      (mem_unsatEdges.1 he) (satisfies_cnfLabelling φ h3 (Bool.not_eq_false _ ▸ h))⟩,
+      mem_univ _⟩).trans_eq (by simp [mul_comm])
 
 /-- **The reduction preserves satisfiability**: the constraint graph of a formula whose clauses
 have at most three literals is satisfiable exactly when the formula is. -/
 theorem satisfiable_ofCNF_iff (h3 : ∀ c ∈ φ, c.length ≤ 3) :
-    (ofCNF φ).Satisfiable ↔ φ.Satisfiable := by
-  constructor
-  · rintro ⟨A, hA⟩
-    refine ⟨cnfAssignment A, CNF.countUnsat_eq_zero_iff.1 (Nat.le_zero.1 ?_)⟩
-    simpa only [(unsatEdges_eq_empty_iff (ofCNF φ)).2 hA, card_empty] using
-      countUnsat_cnfAssignment_le_card_unsatEdges A
-  · rintro ⟨τ, hτ⟩
-    exact ⟨cnfLabelling φ τ, fun e ↦
-      satisfies_cnfLabelling φ h3 ((CNF.eval_eq_true_iff _ _).1 hτ _ (List.getElem_mem _))⟩
+    (ofCNF φ).Satisfiable ↔ φ.Satisfiable :=
+  ⟨fun ⟨A, hA⟩ ↦ ⟨cnfAssignment A, (CNF.eval_eq_true_iff _ _).2 fun κ hκ ↦ by
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hκ
+    exact eval_cnfAssignment_of_forall_satisfies (j := ⟨j, hj⟩) fun q ↦ hA _⟩,
+   fun ⟨τ, hτ⟩ ↦ ⟨cnfLabelling φ τ, fun e ↦
+    satisfies_cnfLabelling φ h3 ((CNF.eval_eq_true_iff _ _).1 hτ _ (List.getElem_mem _))⟩⟩
 
 /-- The constraint graph of a formula with `m` clauses has `3 m` edges. -/
 private theorem card_edges_ofCNF : Fintype.card (Fin φ.length × Fin 3) = 3 * φ.length := by
@@ -195,23 +182,22 @@ theorem countUnsat_div_le_unsatFrac (A : V ⊕ Fin φ.length → Fin 3 → Bool)
 /-- **The gap is preserved**: if every assignment falsifies a proportion at least `ε` of the
 clauses of `φ`, the value of its constraint graph is at least `ε / 3`. -/
 theorem le_unsatVal_ofCNF {ε : ℝ} (h : ∀ τ : V → Bool, ε ≤ φ.countUnsat τ / φ.length) :
-    ε / 3 ≤ (ofCNF φ).unsatVal :=
-  (le_unsatVal_iff _).2 fun A ↦ (div_le_div_of_nonneg_right (h _) (by norm_num)).trans
-    (countUnsat_div_le_unsatFrac φ A)
+    ε / 3 ≤ (ofCNF φ).unsatVal := by
+  refine (le_unsatVal_iff _).2 fun A ↦ (countUnsat_div_le_unsatFrac φ A).trans' ?_
+  gcongr
+  exact h _
 
 /-- Conversely, if the clauses of `φ` have at most three literals, the value of its constraint
 graph is at most the proportion of clauses that any assignment falsifies. -/
 theorem unsatVal_ofCNF_le (h3 : ∀ c ∈ φ, c.length ≤ 3) (τ : V → Bool) :
     (ofCNF φ).unsatVal ≤ φ.countUnsat τ / φ.length := by
-  refine ((ofCNF φ).unsatVal_le (cnfLabelling φ τ)).trans ?_
-  rw [unsatFrac, card_edges_ofCNF, Nat.cast_mul]
-  rcases (φ.length).eq_zero_or_pos with h0 | h0
-  · simp [h0]
-  rw [div_le_div_iff₀ (by positivity) (by positivity)]
-  have h1 : (#((ofCNF φ).unsatEdges (cnfLabelling φ τ)) : ℝ) ≤ 3 * φ.countUnsat τ := by
-    exact_mod_cast card_unsatEdges_cnfLabelling_le φ h3 τ
-  have := mul_le_mul_of_nonneg_right h1 (Nat.cast_nonneg (α := ℝ) φ.length)
-  cast_linarith
+  calc (ofCNF φ).unsatVal
+      ≤ (ofCNF φ).unsatFrac (cnfLabelling φ τ) := (ofCNF φ).unsatVal_le _
+    _ ≤ (3 * φ.countUnsat τ : ℝ) / (3 * φ.length) := by
+        rw [unsatFrac, card_edges_ofCNF, Nat.cast_mul, Nat.cast_ofNat]
+        gcongr
+        exact_mod_cast card_unsatEdges_cnfLabelling_le φ h3 τ
+    _ = φ.countUnsat τ / φ.length := mul_div_mul_left _ _ three_ne_zero
 
 end ConstraintGraph
 

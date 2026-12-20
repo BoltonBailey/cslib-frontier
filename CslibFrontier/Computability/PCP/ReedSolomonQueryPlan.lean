@@ -82,9 +82,9 @@ decreasing_by
 theorem AdditiveReedSolomonProofTree.read_ofReplies [FiniteDimensional (ZMod 2) F]
     {L : Submodule (ZMod 2) F} (reply : AdditiveReedSolomonProofAddress bases L → F)
     (a : AdditiveReedSolomonProofAddress bases L) : (ofReplies reply).read a = reply a := by
-  induction a
-  case value h a => rw [ofReplies, dite_eq_right (by omega), read]
-  case row h label a ih | column h label a ih =>
+  induction a with
+  | value h a => rw [ofReplies, dite_eq_right (by omega), read]
+  | row h label a ih | column h label a ih =>
     rw [ofReplies, dite_eq_right (by omega), read]
     exact ih _
 
@@ -135,7 +135,6 @@ theorem mem_addresses_of_source_eq_some (plan : ReedSolomonQueryPlan F Addr)
   classical
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let := Fintype.ofFinite plan.domain
-  unfold addresses
   exact Finset.mem_biUnion.mpr ⟨z, Finset.mem_univ _, by simp [h]⟩
 
 /-- At most one source per leaf coordinate and at most 64 coordinates. -/
@@ -143,26 +142,21 @@ theorem card_addresses_le (plan : ReedSolomonQueryPlan F Addr) : plan.addresses.
   classical
   let : Finite F := Module.finite_of_finite (ZMod 2)
   let := Fintype.ofFinite plan.domain
-  change (Finset.univ.biUnion fun z => (plan.source z).toFinset).card ≤ 64
-  calc
-    _ ≤ ∑ z : plan.domain, (plan.source z).toFinset.card := Finset.card_biUnion_le
-    _ ≤ ∑ _ : plan.domain, 1 := Finset.sum_le_sum fun z _ => by cases plan.source z <;> simp
-    _ = Nat.card plan.domain := by rw [Finset.sum_const, smul_eq_mul, mul_one,
-        Finset.card_univ, Nat.card_eq_fintype_card]
-    _ ≤ 64 := by
-      rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
-      exact Nat.pow_le_pow_right (by decide) plan.small
+  refine Finset.card_biUnion_le.trans
+    ((Finset.sum_le_sum (g := fun _ => 1) fun z _ => ?_).trans ?_)
+  · cases plan.source z <;> simp
+  · rw [Finset.sum_const, smul_eq_mul, mul_one, Finset.card_univ, ← Nat.card_eq_fintype_card,
+      Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod]
+    exact Nat.pow_le_pow_right (by decide) plan.small
 
 /-- Oracles that agree on the query set give the same leaf word. -/
 theorem word_eq_of_eqOn_addresses (plan : ReedSolomonQueryPlan F Addr) {a b : Addr → F}
     (h : Set.EqOn a b plan.addresses) : plan.word a = plan.word b := by
-  classical
   funext z
-  unfold word
   cases hz : plan.source z with
-  | none => rfl
+  | none => simp only [word, hz, Option.map_none, Option.getD_none]
   | some addr =>
-    simpa only [hz, Option.map_some, Option.getD_some] using
+    simpa only [word, hz, Option.map_some, Option.getD_some] using
       h (plan.mem_addresses_of_source_eq_some hz)
 
 end ReedSolomonQueryPlan
@@ -201,18 +195,6 @@ prefix. -/
   | _, .row h label path => path.queryPlan.pullback (routeRow h label)
   | _, .column h x path => path.queryPlan.pullback (routeColumn h x)
 
-private theorem read_routed_value {L : Submodule (ZMod 2) F} {h : 7 ≤ finrank (ZMod 2) L}
-    (word : L → F) (values rows columns) (x y : F) :
-    let split := reedSolomonSplitOfSubmodule bases L h
-    (((split.tableSource L x y).map (Sum.map id (.value h))).map
-      (Sum.elim word (AdditiveReedSolomonProofTree.node h values rows columns).read)).getD 0 =
-        split.combinedTable word values x y := by
-  intro split
-  unfold ReedSolomonSplit.combinedTable
-  cases ha : split.tableSource L x y with
-  | none => rfl
-  | some a => cases a <;> rfl
-
 /-- Reconstructing the planned leaf word and testing Reed–Solomon membership gives exactly
 the fixed-path check. -/
 theorem acceptsPath_iff_queryPlan {L : Submodule (ZMod 2) F}
@@ -224,20 +206,22 @@ theorem acceptsPath_iff_queryPlan {L : Submodule (ZMod 2) F}
   induction path with
   | leaf hsmall =>
     cases tree with
-    | leaf _ => rfl
-    | node h _ _ _ => omega
-  | row h choice path ih | column h choice path ih =>
+    | leaf => rfl
+    | node h => omega
+  | @row L h choice path ih | @column L h choice path ih =>
     cases tree with
     | leaf hsmall => omega
     | node hlarge values rows columns =>
       rw [AdditiveReedSolomonProofTree.AcceptsPath, ih, queryPlan,
         ReedSolomonQueryPlan.word_pullback]
-      apply Iff.of_eq
-      congr 2
-      funext a
+      refine Iff.of_eq (congrArg (· ∈ reedSolomon _ _) (congrArg _ (funext fun a => ?_)))
       cases a with
-      | inl z => exact (read_routed_value word values rows columns _ _).symm
-      | inr q => rfl
+      | inr => rfl
+      | inl z =>
+        dsimp only [routeRow, routeColumn, ReedSolomonSplit.combinedTable, Sum.elim_inl]
+        cases (reedSolomonSplitOfSubmodule bases L h).tableSource L _ _ with
+        | none => rfl
+        | some s => cases s <;> rfl
 
 end AdditiveReedSolomonPath
 
@@ -261,23 +245,16 @@ variable {G Addr : Type} [Field G] [Algebra (ZMod 2) G] [FiniteDimensional (ZMod
 theorem isQueryBounded_oracleCheck (plan : ReedSolomonQueryPlan G Addr) :
     plan.oracleCheck.IsQueryBounded 64 := by
   classical
-  unfold oracleCheck
-  have h := IsCostBounded.mapM (inputs := plan.addresses.toList)
-    (cost := fun _ => 1) (n := 1) (program := fun a => do
-      let value ← query (spec := fun _ : Addr => G) a
-      return (a, value))
-    (fun a _ => (IsCostBounded.query a).bind fun _ => .pure _ 0)
-  exact (h.bind fun _ => .pure _ 0).mono (by
-    simpa only [Nat.mul_one, Nat.add_zero, Finset.length_toList] using plan.card_addresses_le)
+  exact ((IsCostBounded.mapM (n := 1) fun a _ =>
+    (IsCostBounded.query a).bind fun _ => .pure _ 0).bind fun _ => .pure _ 0).mono (by
+      simpa only [Nat.mul_one, Nat.add_zero, Finset.length_toList] using plan.card_addresses_le)
 
 /-- Every query belongs to the plan's address set, regardless of the preceding replies. -/
 theorem queriesSatisfy_oracleCheck (plan : ReedSolomonQueryPlan G Addr) :
     QueriesSatisfy (· ∈ plan.addresses) plan.oracleCheck := by
   classical
-  unfold oracleCheck
-  refine (QueriesSatisfy.mapM fun a ha => ?_).bind fun _ => QueriesSatisfy.pure _
-  exact (QueriesSatisfy.query (Finset.mem_toList.mp ha)).bind fun value =>
-    QueriesSatisfy.pure (a, value)
+  exact (QueriesSatisfy.mapM fun a ha =>
+    (QueriesSatisfy.query (Finset.mem_toList.mp ha)).bind fun _ => .pure _).bind fun _ => .pure _
 
 /-- With deterministic oracle replies, the program checks precisely the reconstructed
 leaf word. -/
@@ -285,16 +262,10 @@ theorem evalPure_oracleCheck (plan : ReedSolomonQueryPlan G Addr) (reply : Addr 
     evalPure reply plan.oracleCheck = true ↔
       plan.word reply ∈ reedSolomon Subtype.val (Nat.card plan.domain / 8) := by
   classical
-  unfold oracleCheck
-  simp only [evalPure_bind, evalPure_mapM, evalPure_query, evalPure_pure]
-  have hword : plan.word
-      (fun a => ((plan.addresses.toList.map fun x => (x, reply x)).lookup a).getD 0) =
-        plan.word reply := by
-    apply plan.word_eq_of_eqOn_addresses
-    intro a ha
-    change ((plan.addresses.toList.map fun x => (x, reply x)).lookup a).getD 0 = reply a
-    rw [List.lookup_graph reply (Finset.mem_toList.mpr ha), Option.getD_some]
-  rw [hword, decide_eq_true_eq]
+  simp only [oracleCheck, evalPure_bind, evalPure_mapM, evalPure_query, evalPure_pure,
+    decide_eq_true_eq]
+  rw [plan.word_eq_of_eqOn_addresses fun a ha => by
+    rw [List.lookup_graph reply (Finset.mem_toList.mpr ha), Option.getD_some]]
 
 end ReedSolomonQueryPlan
 

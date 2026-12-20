@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateDegreeSplitting
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
 import Mathlib.FieldTheory.Finiteness
@@ -74,35 +75,24 @@ theorem hammingDist_evalEval_row_le_of_row_fit [DecidableEq F] (A B : Finset F) 
   have hq : q.degree < d := degree_eval_C_lt_of_coeff_degree_lt Q y hQ
   change hammingDist _ (fun x : B => q.eval (x : F)) ≤
     _ + 3 * (_ + hammingDist _ (fun x : A => q.eval (x : F)))
-  by_cases heq : p = q
-  · rw [heq]
-    exact Nat.le_add_right _ _
-  have hne : (fun x : A => p.eval (x : F)) ≠ (fun x : A => q.eval (x : F)) := by
-    intro hagree
-    have hd : (d : WithBot ℕ) ≤ A.card := Nat.cast_le.mpr (by omega)
-    exact heq (eq_of_degrees_lt_of_eval_finset_eq A (hp.trans_le hd) (hq.trans_le hd)
-      (fun x hx => congrFun hagree ⟨x, hx⟩))
-  have hsep : A.card - d + 1 ≤
-      hammingDist (fun x : A => p.eval (x : F)) (fun x : A => q.eval (x : F)) := by
-    rw [← Fintype.card_coe A, ← Nat.cast_le (α := ℕ∞)]
-    exact (le_minDist_reedSolomon Subtype.val_injective d).trans
-      (minDist_le_hammingDist (eval_mem_reedSolomon Subtype.val hp)
-        (eval_mem_reedSolomon Subtype.val hq) hne)
-  have htriangle := hammingDist_triangle (fun x : A => p.eval (x : F)) (fun x : A => f x)
-    (fun x : A => q.eval (x : F))
-  rw [hammingDist_comm (fun x : A => p.eval (x : F)) (fun x : A => f x)] at htriangle
-  have hmax : hammingDist (fun x : B => p.eval (x : F)) (fun x : B => q.eval (x : F)) ≤ B.card :=
+  rcases eq_or_ne p q with rfl | heq
+  · exact Nat.le_add_right _ _
+  have hagree := card_filter_eval_eq_eval_le (ι := A) Subtype.val_injective
+    (natDegree_le_pred_of_degree_lt hp) (natDegree_le_pred_of_degree_lt hq) heq
+  have htot : _ + hammingDist (fun x : A => p.eval (x : F)) (fun x : A => q.eval (x : F)) =
+      A.card := Fintype.card_coe A ▸ card_filter_eq_add_hammingDist _ _
+  have := hammingDist_triangle_left (fun x : A => p.eval (x : F))
+    (fun x : A => q.eval (x : F)) (fun x : A => f x)
+  have := hammingDist_triangle (fun x : B => f x) (fun x : B => p.eval (x : F))
+    (fun x : B => q.eval (x : F))
+  have : hammingDist (fun x : B => p.eval (x : F)) (fun x : B => q.eval (x : F)) ≤ B.card :=
     Fintype.card_coe B ▸ hammingDist_le_card_fintype
-  exact (hammingDist_triangle _ (fun x : B => p.eval (x : F)) _).trans
-    (Nat.add_le_add_left (by omega) _)
+  omega
 
 private theorem evalEval_on_graph (Q : F[X][Y]) (q : F[X]) (z : F) :
     Q.evalEval z (q.eval z) = (Q.eval q).eval z := by
-  rw [← eval₂_evalRingHom]
-  change Q.eval₂ (evalRingHom z) (q.eval z) =
-    evalRingHom z (Q.eval₂ (RingHom.id _) q)
-  rw [hom_eval₂, RingHom.comp_id]
-  rfl
+  rw [← eval₂_evalRingHom, ← RingHom.comp_id (evalRingHom z)]
+  exact (hom_eval₂ Q (RingHom.id _) (evalRingHom z) q).symm
 
 /-- A polynomial of degree below `q.natDegree * k` extends along the graph of a positive-degree
 `q` to a table with Reed–Solomon rows of degree cutoff `q.natDegree` and columns of degree
@@ -114,27 +104,19 @@ theorem exists_reedSolomon_rows_columns (p q : F[X]) (hq : 0 < q.natDegree) {k :
       (∀ y (S : Set F), (fun x : S => table x y) ∈ reedSolomon Subtype.val q.natDegree) ∧
       (∀ x (S : Set F), (fun y : S => table x y) ∈ reedSolomon Subtype.val k) := by
   obtain ⟨Q, ⟨heval, _, hcoeff⟩, _⟩ := existsUnique_eval_eq_of_natDegree_pos hq p
-  have hqne : q ≠ 0 := ne_zero_of_degree_gt (natDegree_pos_iff_degree_pos.mp hq)
-  have hrow (i : ℕ) : (Q.coeff i).degree < q.natDegree := by
-    rw [← degree_eq_natDegree hqne]
-    exact hcoeff i
-  have hcolumn : Q.degree < ↑k := (degree_eval_lt_mul_iff hq Q hcoeff k).1 <|
+  have hrow (i : ℕ) : (Q.coeff i).degree < q.natDegree :=
+    degree_eq_natDegree (ne_zero_of_natDegree_gt hq) ▸ hcoeff i
+  have hcol : Q.degree < ↑k := (degree_eval_lt_mul_iff hq Q hcoeff k).1 <|
     heval ▸ degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hp)
-  refine ⟨fun x y => Q.evalEval x y, ?_, ?_, ?_⟩
-  · exact fun z => (evalEval_on_graph Q q z).trans (congrArg (eval z) heval)
-  · intro y S
-    exact eval_mem_reedSolomon Subtype.val (degree_eval_C_lt_of_coeff_degree_lt Q y hrow)
-  · intro x S
-    refine mem_reedSolomon.2 ⟨Q.map (evalRingHom x), ?_, ?_⟩
-    · exact degree_map_le.trans_lt hcolumn
-    · funext y
-      exact map_evalRingHom_eval x y Q
+  exact ⟨Q.evalEval, fun z => (evalEval_on_graph Q q z).trans (congrArg (eval z) heval),
+    fun y _ => eval_mem_reedSolomon Subtype.val (degree_eval_C_lt_of_coeff_degree_lt Q y hrow),
+    fun x _ => mem_reedSolomon.2 ⟨Q.map (evalRingHom x), degree_map_le.trans_lt hcol,
+      funext fun y => map_evalRingHom_eval x y Q⟩⟩
 
 private theorem two_pow_div_eight_eq {k : ℕ} (hk : 5 ≤ k) :
     2 ^ k / 8 = 2 ^ (k / 2) * (2 ^ (k - k / 2) / 8) := by
-  have hsplit : k / 2 + (k - k / 2) = k := by omega
-  have hdvd : 8 ∣ 2 ^ (k - k / 2) := Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)
-  rw [← Nat.mul_div_assoc _ hdvd, ← pow_add, hsplit]
+  rw [← Nat.mul_div_assoc _ (Nat.pow_dvd_pow 2 (by omega : 3 ≤ k - k / 2)), ← pow_add,
+    Nat.add_sub_of_le (Nat.div_le_self k 2)]
 
 /-- The one-eighth cutoffs for the additive split, expressed in terms of the input dimension. -/
 theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
@@ -143,12 +125,10 @@ theorem additive_rowColumn_cutoffs [Algebra (ZMod 2) F]
     let split := reedSolomonSplitOfBasis v hk
     (∀ label, Nat.card (split.rowSpace label) / 8 = 2 ^ (k / 2)) ∧
       Nat.card split.columnSpace / 8 = 2 ^ (k - k / 2) / 8 := by
-  intro split
   obtain ⟨_, _, _, _, hrows, hcolumns⟩ := reedSolomon_row_column_domains_of_basis v hv hk
-  constructor
-  · intro label
-    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hrows label, Nat.card_zmod,
-      pow_add, show (2 : ℕ) ^ 3 = 8 by decide, Nat.mul_div_cancel _ (by decide : 0 < 8)]
+  refine ⟨fun label => ?_, ?_⟩
+  · rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hrows label, Nat.card_zmod, pow_add,
+      show (2 : ℕ) ^ 3 = 8 by decide, Nat.mul_div_cancel _ (by decide : 0 < 8)]
   · rw [Module.natCard_eq_pow_finrank (K := ZMod 2), hcolumns, Nat.card_zmod]
 
 /-- The honest table for the additive Reed–Solomon recursion. On the original graph
@@ -170,21 +150,13 @@ theorem exists_additive_reedSolomon_recursive_table [Algebra (ZMod 2) F]
       (∀ x ∈ split.columnLabels, (fun y : columns => table x y) ∈
         reedSolomon Subtype.val (Nat.card columns / 8)) := by
   intro split q rows columns
-  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
   obtain ⟨hrows, hcolumns⟩ := additive_rowColumn_cutoffs v hv hk
-  have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly b
-  have hdiv : 2 ^ k / 8 = q.natDegree * (2 ^ (k - k / 2) / 8) :=
-    hq.symm ▸ two_pow_div_eight_eq hk
-  have hpos : 0 < q.natDegree := hq ▸ Nat.two_pow_pos _
-  obtain ⟨table, hagree, hrow, hcol⟩ :=
-    exists_reedSolomon_rows_columns p q hpos (hdiv ▸ hp)
-  refine ⟨table, fun z _ => hagree z, ?_, ?_⟩
-  · intro label _
-    rw [hrows label, ← hq]
-    exact hrow (q.eval label) (rows label)
-  · intro x _
-    rw [hcolumns]
-    exact hcol x columns
+  have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly _
+  obtain ⟨table, hagree, hrow, hcol⟩ := exists_reedSolomon_rows_columns p q
+    (hq ▸ Nat.two_pow_pos _) ((hq.symm ▸ two_pow_div_eight_eq hk) ▸ hp)
+  exact ⟨table, fun z _ => hagree z,
+    fun l _ => (hrows l).symm ▸ hq ▸ hrow (q.eval l) (rows l),
+    fun x _ => hcolumns.symm ▸ hcol x columns⟩
 
 /-- Restrict a low-bidegree polynomial to the additive split's input graph to obtain a
 Reed–Solomon codeword. This is the degree step in [BenSassonSudan2008], §6.4, Step 3. -/
@@ -196,14 +168,13 @@ theorem evalEval_additiveGraph_mem_reedSolomon [Algebra (ZMod 2) F] {k : ℕ}
     ∀ S : Set F, (fun z : S => Q.evalEval (z : F) (q.eval (z : F))) ∈
       reedSolomon Subtype.val (2 ^ k / 8) := by
   intro q S
-  let b : Fin (k / 2) → F := fun j => v (Fin.castLE (by omega) j)
-  have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly b
+  have hq : q.natDegree = 2 ^ (k / 2) := natDegree_subspacePoly _
   have hpos : 0 < q.natDegree := hq ▸ Nat.two_pow_pos _
-  have hqne : q ≠ 0 := ne_zero_of_degree_gt (natDegree_pos_iff_degree_pos.mp hpos)
   refine mem_reedSolomon.2 ⟨Q.eval q, ?_, funext fun z => (evalEval_on_graph Q q z).symm⟩
   rw [two_pow_div_eight_eq hk, ← hq]
-  apply (degree_eval_lt_mul_iff hpos Q ?_ _).2 hdegree
-  simpa only [degree_eq_natDegree hqne, hq] using hcoeff
+  exact (degree_eval_lt_mul_iff hpos Q
+    (by simpa only [degree_eq_natDegree (ne_zero_of_natDegree_gt hpos), hq] using hcoeff) _).2
+    hdegree
 
 /-- A table on a product set whose rows and columns are Reed–Solomon codewords is the
 evaluation of one polynomial with both degree cutoffs. Interpolate from a set of `a`
@@ -216,37 +187,33 @@ theorem exists_bivariate_of_reedSolomon_rows_columns (A B : Finset F) (a b : ℕ
       ∀ x ∈ A, ∀ y ∈ B, Q.evalEval x y = table x y := by
   classical
   obtain ⟨S, hSA, hcard⟩ := Finset.exists_subset_card_eq ha
-  have hid : Set.InjOn (id : F → F) S := fun _ _ _ _ h => h
   choose col hcolDegree hcolEval using fun x => mem_reedSolomon.mp (hcol x)
   let P (x : F) : F[X] := if hx : x ∈ A then col ⟨x, hx⟩ else 0
   let Q : F[X][Y] := ∑ x ∈ S, C (Lagrange.basis S id x) * (P x).map C
-  refine ⟨Q, ?_, ?_, ?_⟩
-  · intro i
-    simp only [Q, finsetSum_coeff, coeff_C_mul, coeff_map, Nat.cast_withBot]
-    refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe a)).2 ?_)
-    intro x hx
+  refine ⟨Q, fun i => ?_, ?_, fun x hx y hy => ?_⟩
+  · simp only [Q, finsetSum_coeff, coeff_C_mul, coeff_map, Nat.cast_withBot]
+    refine (degree_sum_le _ _).trans_lt
+      ((Finset.sup_lt_iff (WithBot.bot_lt_coe a)).2 fun x hx => ?_)
     rw [← hcard]
     compute_degree
-    rw [Lagrange.degree_basis hid hx]
+    rw [Lagrange.degree_basis (Set.injOn_id (S : Set F)) hx]
     exact WithBot.coe_lt_coe.mpr (Nat.sub_lt (Finset.card_pos.mpr ⟨x, hx⟩) Nat.zero_lt_one)
-  · unfold Q
-    rw [Nat.cast_withBot]
-    refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe b)).2 ?_)
-    intro x hx
+  · rw [Nat.cast_withBot]
+    refine (degree_sum_le _ _).trans_lt
+      ((Finset.sup_lt_iff (WithBot.bot_lt_coe b)).2 fun x hx => ?_)
     compute_degree
     simpa only [P, dite_eq_left (hSA hx), Nat.cast_withBot] using hcolDegree ⟨x, hSA hx⟩
-  · intro x hx y hy
-    obtain ⟨row, hdegree, heval⟩ := mem_reedSolomon.mp (hrow ⟨y, hy⟩)
-    have hrowEq : row = Lagrange.interpolate S id (fun i => (P i).eval y) := by
-      apply Lagrange.eq_interpolate_of_eval_eq _ hid (hcard.symm ▸ hdegree)
-      intro i hi
-      rw [show P i = col ⟨i, hSA hi⟩ from dite_eq_left (hSA hi)]
-      exact (congrFun heval ⟨i, hSA hi⟩).trans (congrFun (hcolEval ⟨i, hSA hi⟩) ⟨y, hy⟩).symm
-    have hQrow : Q.eval (C y) = row := by
-      rw [hrowEq, Lagrange.interpolate_apply]
-      simp only [Q, eval_finsetSum, eval_mul, eval_C, eval_map_apply, mul_comm]
-    rw [evalEval, hQrow]
-    exact congrFun heval ⟨x, hx⟩
+  · obtain ⟨row, hdegree, heval⟩ := mem_reedSolomon.mp (hrow ⟨y, hy⟩)
+    have hQrow : Q.eval (C y) = row :=
+      (show Q.eval (C y) = Lagrange.interpolate S id (fun i => (P i).eval y) by
+          simp only [Q, Lagrange.interpolate_apply, eval_finsetSum, eval_mul, eval_C,
+            eval_map_apply, mul_comm]).trans
+        (Lagrange.eq_interpolate_of_eval_eq _ (Set.injOn_id (S : Set F)) (hcard.symm ▸ hdegree)
+          fun i hi => by
+            simpa only [P, dite_eq_left (hSA hi), id_eq] using
+              (congrFun heval ⟨i, hSA hi⟩).trans
+                (congrFun (hcolEval ⟨i, hSA hi⟩) ⟨y, hy⟩).symm).symm
+    exact (congrArg (eval x) hQrow).trans (congrFun heval ⟨x, hx⟩)
 
 /-- When the grid disagreements are fewer than `eX * eY`, a nonzero locator `E` with
 those degree cutoffs makes the multiplied row and column polynomials agree. If the
@@ -270,31 +237,25 @@ theorem exists_bivariate_locator_mul_slices [DecidableEq F] (A B : Finset F) (ro
     degree_mul_lt_add_of_lt_of_le (degree_eval_C_lt_of_coeff_degree_lt E y hEX) (hrow y hy).le
   have hcolDeg (x : F) (hx : x ∈ A) : (col x).degree < ↑(eY + b) :=
     degree_mul_lt_add_of_lt_of_le (degree_map_le.trans_lt hEY) (hcol x hx).le
-  have hagree (x : F) (hx : x ∈ A) (y : F) (hy : y ∈ B) : (row y).eval x = (col x).eval y := by
-    unfold row col
-    rw [eval_mul, eval_mul, map_evalRingHom_eval]
-    change E.evalEval x y * (rows y).eval x = E.evalEval x y * (cols x).eval y
+  have hagree {x y : F} (hx : x ∈ A) (hy : y ∈ B) : (row y).eval x = (col x).eval y := by
+    simp only [row, col, eval_mul, map_evalRingHom_eval]
     by_cases heq : (rows y).eval x = (cols x).eval y
     · rw [heq]
-    · have hz := hzero (x, y) (Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hx, hy⟩, heq⟩)
-      rw [hz, zero_mul, zero_mul]
+    · rw [← evalEval, hzero (x, y) (Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hx, hy⟩, heq⟩),
+        zero_mul, zero_mul]
   obtain ⟨N, hNX, hNY, hN⟩ := exists_bivariate_of_reedSolomon_rows_columns A B _ _ ha
     (fun x y => (row y).eval x)
     (fun y => eval_mem_reedSolomon Subtype.val (hrowDeg y y.property))
     (fun x => mem_reedSolomon.mpr ⟨col x, hcolDeg x x.property,
-      funext fun y => (hagree x x.property y y.property).symm⟩)
-  refine ⟨E, N, hE, hEX, hEY, hNX, hNY, ?_, ?_⟩
-  · intro y hy
-    exact eq_of_degrees_lt_of_eval_finset_eq A
+      funext fun y => (hagree x.property y.property).symm⟩)
+  exact ⟨E, N, hE, hEX, hEY, hNX, hNY,
+    fun y hy => eq_of_degrees_lt_of_eval_finset_eq A
       ((degree_eval_C_lt_of_coeff_degree_lt N y hNX).trans_le (Nat.cast_le.mpr ha))
-      ((hrowDeg y hy).trans_le (Nat.cast_le.mpr ha)) (fun x hx => hN x hx y hy)
-  · intro x hx
-    apply eq_of_degrees_lt_of_eval_finset_eq B
+      ((hrowDeg y hy).trans_le (Nat.cast_le.mpr ha)) fun x hx => hN x hx y hy,
+    fun x hx => eq_of_degrees_lt_of_eval_finset_eq B
       (degree_map_le.trans_lt (hNY.trans_le (Nat.cast_le.mpr hb)))
-      ((hcolDeg x hx).trans_le (Nat.cast_le.mpr hb))
-    intro y hy
-    rw [map_evalRingHom_eval, hN x hx y hy]
-    exact hagree x hx y hy
+      ((hcolDeg x hx).trans_le (Nat.cast_le.mpr hb)) fun y hy => by
+        rw [map_evalRingHom_eval, hN x hx y hy, hagree hx hy]⟩
 
 /-- If the row and column fits disagree at fewer than `eX * eY` grid points, the
 same bivariate polynomial fits all but at most `eY - 1` rows and `eX - 1` columns,
@@ -310,14 +271,8 @@ theorem exists_bivariate_agree_on_grid_slices [DecidableEq F] (A B : Finset F)
     ∃ Q : F[X][Y], (∀ j, (Q.coeff j).degree < a) ∧ Q.degree < b ∧
       B.card - (eY - 1) ≤ (B.filter fun y => Q.eval (C y) = rows y).card ∧
       A.card - (eX - 1) ≤ (A.filter fun x => Q.map (evalRingHom x) = cols x).card := by
-  have hA : eX + a ≤ A.card := by
-    have := Nat.lt_of_mul_lt_mul_right ((Nat.le_add_right _ _).trans_lt hsize)
-    omega
-  have hB : eY + b ≤ B.card := by
-    have h := (Nat.le_add_left _ _).trans_lt hsize
-    rw [Nat.mul_comm (eY + b - 1)] at h
-    have := Nat.lt_of_mul_lt_mul_left h
-    omega
+  have hA : eX + a ≤ A.card := by nlinarith [Nat.sub_add_cancel (by omega : 1 ≤ eX + a)]
+  have hB : eY + b ≤ B.card := by nlinarith [Nat.sub_add_cancel (by omega : 1 ≤ eY + b)]
   obtain ⟨E, N, hE, hEX, hEY, hNX, hNY, hNrow, hNcol⟩ :=
     exists_bivariate_locator_mul_slices A B rows cols hrow hcol hA hB hbad
   have hEdegX := (Bivariate.natDegree_swap_le_iff E _).2 fun j =>
@@ -329,87 +284,38 @@ theorem exists_bivariate_agree_on_grid_slices [DecidableEq F] (A B : Finset F)
     (natDegree_le_pred_of_degree_lt hNY) hsize (by omega) (by omega)
     (fun x hx => ⟨natDegree_le_pred_of_degree_lt (hcol x hx), hNcol x hx⟩)
     (fun y hy => ⟨natDegree_le_pred_of_degree_lt (hrow y hy), hNrow y hy⟩)
-  refine ⟨Q, fun j => degree_le_natDegree.trans_lt (Nat.cast_lt.mpr ?_),
-    degree_le_natDegree.trans_lt (Nat.cast_lt.mpr (by omega)), ?_, ?_⟩
-  · have := (Bivariate.natDegree_swap_le_iff Q _).1 hQX j
-    omega
-  · have hcount : B.card - E.natDegree ≤ (B.filter fun y => E.eval (C y) ≠ 0).card := by
-      simpa only [Bivariate.swap_swap_apply, ← Bivariate.eval_C_eq_map_swap] using
-        Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero B
-          ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hE)
-    exact (Nat.sub_le_sub_left hEdegY _).trans (hcount.trans
-      (Finset.card_le_card (Finset.monotone_filter_right B hQrow)))
-  · exact (Nat.sub_le_sub_left hEdegX _).trans
+  exact ⟨Q, fun j => degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
+      (((Bivariate.natDegree_swap_le_iff Q _).1 hQX j).trans_lt (by omega))),
+    degree_le_natDegree.trans_lt (Nat.cast_lt.mpr (by omega)),
+    (Nat.sub_le_sub_left hEdegY _).trans <|
+      (show B.card - E.natDegree ≤ (B.filter fun y => E.eval (C y) ≠ 0).card by
+        simpa only [Bivariate.swap_swap_apply, ← Bivariate.eval_C_eq_map_swap] using
+          Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero B
+            ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hE)).trans
+        (Finset.card_le_card (Finset.monotone_filter_right B hQrow)),
+    (Nat.sub_le_sub_left hEdegX _).trans
       ((Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero A hE).trans
-        (Finset.card_le_card (Finset.monotone_filter_right A hQcol)))
+        (Finset.card_le_card (Finset.monotone_filter_right A hQcol)))⟩
 
 private theorem card_filter_eval_ne_le_twice [DecidableEq F] (A S : Finset F)
     (hSA : S ⊆ A) {p q : F[X]} {d : ℕ} (hp : p.degree < d) (hq : q.degree < d)
     (hsize : A.card ≤ 2 * (S.card - (d - 1))) (f : F → F)
     (hf : ∀ x ∈ S, q.eval x = f x) :
     (A.filter fun x => p.eval x ≠ q.eval x).card ≤ 2 * (A.filter fun x => p.eval x ≠ f x).card := by
-  by_cases heq : p = q
-  · simp [heq]
-  have hagree : (S.filter fun x => p.eval x = q.eval x).card ≤ d - 1 := by
-    have h := card_filter_eval_eq_eval_le (ι := S) Subtype.val_injective
-      (natDegree_le_pred_of_degree_lt hp) (natDegree_le_pred_of_degree_lt hq) heq
-    rw [Finset.univ_eq_attach, Finset.filter_attach (fun x => p.eval x = q.eval x) S,
-      Finset.card_map, Finset.card_attach] at h
-    exact h
+  rcases eq_or_ne p q with rfl | heq
+  · simp
+  have hagree : (S.filter fun x => p.eval x = q.eval x).card ≤ d - 1 :=
+    (card_le_degree_of_subset_roots fun x hx => (mem_roots (sub_ne_zero.2 heq)).2
+      (by simp [(Finset.mem_filter.1 hx).2])).trans
+      ((natDegree_sub_le_of_le (natDegree_le_pred_of_degree_lt hp)
+        (natDegree_le_pred_of_degree_lt hq)).trans_eq (max_self _))
   have hsep := Finset.card_filter_add_card_filter_not (s := S) (fun x => p.eval x = q.eval x)
-  change _ + (S.filter fun x => p.eval x ≠ q.eval x).card = S.card at hsep
-  have hsub : (S.filter fun x => p.eval x ≠ q.eval x) ⊆ (A.filter fun x => p.eval x ≠ f x) := by
-    intro x hx
-    obtain ⟨hxS, hne⟩ := Finset.mem_filter.1 hx
-    exact Finset.mem_filter.2 ⟨hSA hxS, hf x hxS ▸ hne⟩
-  exact (Finset.card_filter_le _ _).trans (hsize.trans (Nat.mul_le_mul_left _
-    ((show S.card - (d - 1) ≤ (S.filter fun x => p.eval x ≠ q.eval x).card by omega).trans
-      (Finset.card_le_card hsub))))
-
-/-- A common low-degree fit whose pointwise distance from each family of slices is at
-most twice the distance between those families. The disagreement threshold ensures that
-the slice-agreement theorem applies. The half-side degree bounds ensure any different
-slice still disagrees on enough of the good coordinates. This is the small-disagreement
-step toward the product-set proximity estimate of [BenSassonSudan2008], §6.6. -/
-private theorem exists_bivariate_close_to_grid_slices_of_small_disagreement [DecidableEq F]
-    (A B : Finset F)
-    (rows cols : F → F[X]) {a b eX eY : ℕ} (ha : 0 < a) (hb : 0 < b)
-    (hrow : ∀ y ∈ B, (rows y).degree < a) (hcol : ∀ x ∈ A, (cols x).degree < b)
-    (hwideA : 2 * (eX + a - 1) < A.card) (hwideB : 2 * (eY + b - 1) < B.card)
-    (hbad : ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card < eX * eY) :
-    let bad := ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ (cols z.1).eval z.2).card
-    ∃ Q : F[X][Y], (∀ j, (Q.coeff j).degree < a) ∧ Q.degree < b ∧
-      ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ Q.evalEval z.1 z.2).card ≤ 2 * bad ∧
-      ((A ×ˢ B).filter fun z => (cols z.1).eval z.2 ≠ Q.evalEval z.1 z.2).card ≤ 2 * bad := by
-  dsimp only
-  have hsize : (eX + a - 1) * B.card + (eY + b - 1) * A.card < A.card * B.card := by
-    nlinarith only [Nat.mul_lt_mul_of_pos_right hwideA (show 0 < B.card by omega),
-      Nat.mul_lt_mul_of_pos_right hwideB (show 0 < A.card by omega)]
-  obtain ⟨Q, hQX, hQY, hgoodRows, hgoodCols⟩ :=
-    exists_bivariate_agree_on_grid_slices A B rows cols ha hb hrow hcol hsize hbad
-  let goodRows := B.filter fun y => Q.eval (C y) = rows y
-  let goodCols := A.filter fun x => Q.map (evalRingHom x) = cols x
-  have hrows : B.card ≤ 2 * (goodRows.card - (b - 1)) := by
-    change B.card - (eY - 1) ≤ goodRows.card at hgoodRows
-    omega
-  have hcols : A.card ≤ 2 * (goodCols.card - (a - 1)) := by
-    change A.card - (eX - 1) ≤ goodCols.card at hgoodCols
-    omega
-  refine ⟨Q, hQX, hQY, ?_, ?_⟩
-  · have h := Finset.sum_le_sum (s := B) fun y hy =>
-      card_filter_eval_ne_le_twice A goodCols (Finset.filter_subset _ _) (hrow y hy)
-        (degree_eval_C_lt_of_coeff_degree_lt Q y hQX) hcols (fun x => (cols x).eval y)
-        (fun x hx => by
-          change Q.evalEval x y = _
-          rw [← map_evalRingHom_eval, (Finset.mem_filter.1 hx).2])
-    rw [← Finset.mul_sum] at h
-    simpa only [Finset.card_filter, Finset.sum_product_right, evalEval] using h
-  · have h := Finset.sum_le_sum (s := A) fun x hx =>
-      card_filter_eval_ne_le_twice B goodRows (Finset.filter_subset _ _) (hcol x hx)
-        (degree_map_le.trans_lt hQY) hrows (fun y => (rows y).eval x)
-        (fun y hy => by rw [map_evalRingHom_eval, evalEval, (Finset.mem_filter.1 hy).2])
-    rw [← Finset.mul_sum] at h
-    simpa only [Finset.card_filter, Finset.sum_product, map_evalRingHom_eval, ne_comm] using h
+  have hsub := Finset.card_le_card (s := S.filter fun x => ¬p.eval x = q.eval x)
+    (t := A.filter fun x => p.eval x ≠ f x) fun x hx =>
+      Finset.mem_filter.2 ⟨hSA (Finset.mem_filter.1 hx).1,
+        hf x (Finset.mem_filter.1 hx).1 ▸ (Finset.mem_filter.1 hx).2⟩
+  have hA := Finset.card_filter_le A (fun x => p.eval x ≠ q.eval x)
+  omega
 
 /-- For degree cutoffs at most one quarter of the corresponding side lengths, a common
 bivariate fit disagrees with each family of slice fits on at most sixteen times the
@@ -427,19 +333,31 @@ theorem exists_bivariate_close_to_grid_slices [DecidableEq F] (A B : Finset F)
   let eX := (A.card + 3) / 4
   let eY := (B.card + 3) / 4
   by_cases hsmall : bad < eX * eY
-  · have hwideA : 2 * (eX + a - 1) < A.card := by dsimp only [eX]; omega
-    have hwideB : 2 * (eY + b - 1) < B.card := by dsimp only [eY]; omega
-    obtain ⟨Q, hQX, hQY, hrows, hcols⟩ :=
-      exists_bivariate_close_to_grid_slices_of_small_disagreement A B rows cols ha hb hrow hcol
-        hwideA hwideB hsmall
+  · have hsize : (eX + a - 1) * B.card + (eY + b - 1) * A.card < A.card * B.card := by
+      nlinarith [show 2 * (eX + a - 1) < A.card by omega,
+        show 2 * (eY + b - 1) < B.card by omega,
+        show 0 < A.card by omega, show 0 < B.card by omega]
+    obtain ⟨Q, hQX, hQY, hgoodRows, hgoodCols⟩ :=
+      exists_bivariate_agree_on_grid_slices A B rows cols ha hb hrow hcol hsize hsmall
+    set goodRows := B.filter fun y => Q.eval (C y) = rows y
+    set goodCols := A.filter fun x => Q.map (evalRingHom x) = cols x
     have hscale : 2 * bad ≤ 16 * bad := Nat.mul_le_mul_right _ (by decide)
-    exact ⟨Q, hQX, hQY, hrows.trans hscale, hcols.trans hscale⟩
-  · have hgrid : (A ×ˢ B).card ≤ 16 * bad := calc
-      (A ×ˢ B).card = A.card * B.card := Finset.card_product _ _
-      _ ≤ (4 * eX) * (4 * eY) := Nat.mul_le_mul (by dsimp only [eX]; omega)
-        (by dsimp only [eY]; omega)
-      _ = 16 * (eX * eY) := by ring
-      _ ≤ 16 * bad := Nat.mul_le_mul_left _ (Nat.le_of_not_gt hsmall)
+    refine ⟨Q, hQX, hQY, (le_trans ?_ hscale), (le_trans ?_ hscale)⟩
+    · simpa only [bad, Finset.card_filter, Finset.sum_product_right, evalEval, ← Finset.mul_sum]
+        using Finset.sum_le_sum (s := B) fun y hy =>
+          card_filter_eval_ne_le_twice A goodCols (Finset.filter_subset _ _) (hrow y hy)
+            (degree_eval_C_lt_of_coeff_degree_lt Q y hQX) (by omega)
+            (fun x => (cols x).eval y) fun x hx => by
+              rw [← evalEval, ← map_evalRingHom_eval, (Finset.mem_filter.1 hx).2]
+    · simpa only [bad, Finset.card_filter, Finset.sum_product, ← map_evalRingHom_eval, ne_comm,
+        ← Finset.mul_sum] using Finset.sum_le_sum (s := A) fun x hx =>
+          card_filter_eval_ne_le_twice B goodRows (Finset.filter_subset _ _) (hcol x hx)
+            (degree_map_le.trans_lt hQY) (by omega)
+            (fun y => (rows y).eval x) fun y hy => by
+              rw [map_evalRingHom_eval, evalEval, (Finset.mem_filter.1 hy).2]
+  · have hgrid : (A ×ˢ B).card ≤ 16 * bad := by
+      rw [Finset.card_product]
+      nlinarith [show A.card ≤ 4 * eX by omega, show B.card ≤ 4 * eY by omega]
     exact ⟨0, by simp, by simp, (Finset.card_filter_le _ _).trans hgrid,
       (Finset.card_filter_le _ _).trans hgrid⟩
 
@@ -447,11 +365,10 @@ private theorem card_filter_ne_triangle {ι β : Type*} [DecidableEq β] (S : Fi
     (f g h : ι → β) :
     (S.filter fun i => f i ≠ h i).card ≤
       (S.filter fun i => f i ≠ g i).card + (S.filter fun i => g i ≠ h i).card := by
-  have htriangle := hammingDist_triangle (fun i : S => f i) (fun i : S => g i) (fun i : S => h i)
-  rw [hammingDist, hammingDist, hammingDist, Finset.univ_eq_attach,
-    Finset.filter_attach (fun i => f i ≠ h i) S, Finset.filter_attach (fun i => f i ≠ g i) S,
-    Finset.filter_attach (fun i => g i ≠ h i) S] at htriangle
-  simpa only [Finset.card_map, Finset.card_attach] using htriangle
+  classical
+  exact (Finset.card_le_card fun i hi => by
+    simp only [Finset.mem_union, Finset.mem_filter] at hi ⊢
+    grind).trans (Finset.card_union_le _ _)
 
 /-- A table on a product set has a common bivariate fit with distance at most seventeen
 times the sum of the supplied row and column error counts on that grid. The positive
@@ -477,10 +394,7 @@ theorem exists_bivariate_close_to_received_grid [DecidableEq F] (A B : Finset F)
     (fun z => table z.1 z.2) (fun z => (cols z.1).eval z.2)
   have htable := card_filter_ne_triangle (A ×ˢ B) (fun z => table z.1 z.2)
     (fun z => (rows z.2).eval z.1) (fun z => Q.evalEval z.1 z.2)
-  have hrowSwap : ((A ×ˢ B).filter fun z => (rows z.2).eval z.1 ≠ table z.1 z.2) =
-      ((A ×ˢ B).filter fun z => table z.1 z.2 ≠ (rows z.2).eval z.1) :=
-    Finset.filter_congr fun _ _ => ne_comm
-  rw [hrowSwap] at hfam
+  rw [Finset.filter_congr fun _ _ => ne_comm (b := table _ _)] at hfam
   exact ⟨Q, hQX, hQY, by omega⟩
 
 /-- If all enlarged rows and common columns are codewords, the additive split's
@@ -500,49 +414,38 @@ theorem mem_reedSolomon_additiveGraph_of_rows_columns [Algebra (ZMod 2) F]
   classical
   intro split hrow hcolumn
   let : Finite F := Module.finite_of_finite (ZMod 2)
-  let A := (Set.toFinite (split.columnLabels : Set F)).toFinset
-  let B := (Set.toFinite (split.columnSpace : Set F)).toFinset
-  have hA {x : F} : x ∈ A ↔ x ∈ split.columnLabels := Set.Finite.mem_toFinset _
-  have hB {y : F} : y ∈ B ↔ y ∈ split.columnSpace := Set.Finite.mem_toFinset _
+  let hA := Set.toFinite (split.columnLabels : Set F)
+  let hB := Set.toFinite (split.columnSpace : Set F)
   have hW (label : F) : split.columnLabels ≤ split.rowSpace label := le_sup_left
-  have hcardA : A.card = 4 * 2 ^ (k / 2) :=
-    card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk
-  have hcard : 2 ^ (k / 2) ≤ A.card := by omega
+  have hcard : 2 ^ (k / 2) ≤ hA.toFinset.card :=
+    (card_toFinset_reedSolomonSplitOfBasis_columnLabels v hv hk).symm ▸
+      Nat.le_mul_of_pos_left _ (by decide)
   obtain ⟨hrowCutoff, hcolCutoff⟩ := additive_rowColumn_cutoffs v hv hk
   choose row hdeg heval using fun label => mem_reedSolomon.mp (hrow label)
-  have hrows (y : B) : (fun x : A => table x y) ∈ reedSolomon Subtype.val (2 ^ (k / 2)) := by
-    have hy : (y : F) ∈ split.columnSpace := hB.mp y.property
-    obtain ⟨label, hlabel, hyl⟩ := Submodule.mem_map.mp hy
-    change split.vertical.eval label = y.val at hyl
-    let l : split.rowLabels := ⟨label, hlabel⟩
-    refine mem_reedSolomon.mpr ⟨row l, hrowCutoff label ▸ hdeg l, funext fun x => ?_⟩
-    exact (congrFun (heval l) ⟨x, hW label (hA.mp x.property)⟩).trans
-      (congrArg (table x) hyl)
-  have hcols (x : A) : (fun y : B => table x y) ∈
-      reedSolomon Subtype.val (2 ^ (k - k / 2) / 8) := by
-    obtain ⟨p, hp, hpval⟩ := mem_reedSolomon.mp (hcolumn ⟨x, hA.mp x.property⟩)
-    exact mem_reedSolomon.mpr ⟨p, hcolCutoff ▸ hp, funext fun y =>
-      congrFun hpval ⟨y, hB.mp y.property⟩⟩
-  obtain ⟨Q, hcoeff, hQdeg, hagree⟩ :=
-    exists_bivariate_of_reedSolomon_rows_columns A B _ _ hcard table hrows hcols
+  obtain ⟨Q, hcoeff, hQdeg, hagree⟩ := exists_bivariate_of_reedSolomon_rows_columns hA.toFinset
+    hB.toFinset (2 ^ (k / 2)) (2 ^ (k - k / 2) / 8) hcard table
+    (fun y => by
+      obtain ⟨l, hl, hyl⟩ := Submodule.mem_map.mp (hB.mem_toFinset.mp y.property)
+      change split.vertical.eval l = y.val at hyl
+      exact mem_reedSolomon.mpr ⟨row ⟨l, hl⟩, hrowCutoff l ▸ hdeg ⟨l, hl⟩, funext fun x =>
+        (congrFun (heval ⟨l, hl⟩) ⟨x, hW l (hA.mem_toFinset.mp x.property)⟩).trans
+          (congrArg (table x) hyl)⟩)
+    (fun x => mem_reedSolomon.mpr <|
+      (mem_reedSolomon.mp (hcolumn ⟨x, hA.mem_toFinset.mp x.property⟩)).imp
+        fun _ ⟨hp, hpval⟩ => ⟨hcolCutoff ▸ hp, funext fun y =>
+          congrFun hpval ⟨y, hB.mem_toFinset.mp y.property⟩⟩)
   obtain ⟨_, hgraph, _, _, _, _⟩ := reedSolomon_row_column_domains_of_basis v hv hk
-  suffices h : ∀ z : Submodule.span (ZMod 2) (Set.range v),
-      Q.evalEval (z : F) (split.vertical.eval (z : F)) = table z (split.vertical.eval z) by
-    rw [← funext h]
-    exact evalEval_additiveGraph_mem_reedSolomon v hk Q hcoeff hQdeg
-      (Submodule.span (ZMod 2) (Set.range v) : Set F)
-  intro z
-  obtain ⟨label, hlabel, hz, hy⟩ := hgraph z z.property
-  change split.vertical.eval (z : F) = split.vertical.eval label at hy
-  let l : split.rowLabels := ⟨label, hlabel⟩
-  have hQrow : Q.eval (C (split.vertical.eval label)) = row l := by
-    apply eq_of_degrees_lt_of_eval_finset_eq A
-      ((degree_eval_C_lt_of_coeff_degree_lt _ _ hcoeff).trans_le (Nat.cast_le.mpr hcard))
-      ((hrowCutoff label ▸ hdeg l).trans_le (Nat.cast_le.mpr hcard))
-    intro x hx
-    exact (hagree x hx _ (hB.mpr (Submodule.mem_map.mpr ⟨label, hlabel, rfl⟩))).trans
-      (congrFun (heval l) ⟨x, hW label (hA.mp hx)⟩).symm
-  rw [hy, evalEval, hQrow]
-  exact congrFun (heval l) ⟨z, hz⟩
+  convert evalEval_additiveGraph_mem_reedSolomon v hk Q hcoeff hQdeg
+    (Submodule.span (ZMod 2) (Set.range v) : Set F) using 1
+  funext z
+  obtain ⟨l, hl, hz, hy⟩ := hgraph z z.property
+  change split.vertical.eval (z : F) = split.vertical.eval l at hy
+  rw [hy, evalEval, eq_of_degrees_lt_of_eval_finset_eq hA.toFinset
+    ((degree_eval_C_lt_of_coeff_degree_lt _ _ hcoeff).trans_le (Nat.cast_le.mpr hcard))
+    ((hrowCutoff l ▸ hdeg ⟨l, hl⟩).trans_le (Nat.cast_le.mpr hcard)) fun x hx =>
+      (hagree x hx (split.vertical.eval l)
+        (hB.mem_toFinset.mpr (Submodule.mem_map.mpr ⟨l, hl, rfl⟩))).trans
+        (congrFun (heval ⟨l, hl⟩) ⟨x, hW l (hA.mem_toFinset.mp hx)⟩).symm]
+  exact (congrFun (heval ⟨l, hl⟩) ⟨z, hz⟩).symm
 
 end Cslib.PCP

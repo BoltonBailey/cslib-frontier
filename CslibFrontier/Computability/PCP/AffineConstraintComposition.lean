@@ -14,11 +14,9 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Data.List.GetD
 
 /-!
 # Composing a constraint polynomial with affine queries
@@ -74,70 +72,37 @@ theorem eval_rename_affineConstraint_eq {F : Type*} [CommSemiring F] {k : ℕ}
       (MvPolynomial.rename Fin.val constraint) =
       affineConstraintEval constraint scale offset oracle point := by
   rw [MvPolynomial.eval_rename, affineConstraintEval]
-  apply congrArg (fun values => MvPolynomial.eval values constraint)
+  congr 2
   funext i
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp [hlen]
-  · have hj : j.val < labels.length := hlen ▸ j.isLt
-    simpa only [Function.comp_apply, Fin.val_castSucc, Fin.snoc_castSucc,
-      List.getD_append _ _ _ _ hj] using hlabels j
+  refine Fin.lastCases (by simp [hlen]) (fun j => ?_) i
+  simpa only [Function.comp_apply, Fin.val_castSucc, Fin.snoc_castSucc,
+    List.getD_append labels [point] 0 j.val (hlen ▸ j.isLt)] using hlabels j
 
 /-- The univariate polynomial of [BenSassonSudan2008], §3.3, equation (3.2), with
 the address in the last coordinate. Its evaluations agree with the constraint check. -/
-theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
+theorem exists_affineConstraintComposition {F : Type*} [CommSemiring F] {k : ℕ}
     (constraint : MvPolynomial (Fin (k + 1)) F) (labeling : Polynomial F)
     (scale offset : Fin k → F) :
     ∃ p : Polynomial F,
       p.natDegree ≤ (∑ i : Fin k, constraint.degreeOf i.castSucc) * labeling.natDegree +
         constraint.degreeOf (Fin.last k) ∧
       ∀ x, p.eval x = affineConstraintEval constraint scale offset labeling.eval x := by
-  let query (i : Fin k) := Polynomial.C (scale i) * Polynomial.X + Polynomial.C (offset i)
-  let argument : Fin (k + 1) → Polynomial F :=
-    Fin.snoc (fun i => labeling.comp (query i)) Polynomial.X
-  let weight : Fin (k + 1) → ℕ := Fin.snoc (fun _ => labeling.natDegree) 1
-  refine ⟨MvPolynomial.aeval argument constraint, ?_, fun x => ?_⟩
-  · have hw (i : Fin (k + 1)) : (argument i).natDegree ≤ weight i := by
-      refine Fin.lastCases ?_ (fun j => ?_) i
-      · simpa only [argument, weight, Fin.snoc_last] using (Polynomial.natDegree_X_le (R := F))
-      · nat_degree [argument, weight, Fin.snoc_castSucc]
-    simpa only [weight, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last,
-      Finset.sum_mul, Nat.mul_one] using natDegree_aeval_le_sum_degreeOf_mul hw constraint
+  let arg : Fin (k + 1) → Polynomial F :=
+    Fin.snoc (fun i => labeling.comp (Polynomial.C (scale i) * Polynomial.X +
+      Polynomial.C (offset i))) Polynomial.X
+  let w : Fin (k + 1) → ℕ := Fin.snoc (fun _ => labeling.natDegree) 1
+  refine ⟨MvPolynomial.aeval arg constraint, ?_, fun x => ?_⟩
+  · have hw (i : Fin (k + 1)) : (arg i).natDegree ≤ w i :=
+      Fin.lastCases (by simpa only [arg, w, Fin.snoc_last] using natDegree_X_le (R := F))
+        (fun j => by nat_degree [arg, w, Fin.snoc_castSucc]) i
+    simpa only [w, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last, Finset.sum_mul,
+      Nat.mul_one] using natDegree_aeval_le_sum_degreeOf_mul hw constraint
   · rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval, affineConstraintEval]
-    apply congrArg (fun y : Fin (k + 1) → F => MvPolynomial.eval y constraint)
+    congr 2
     funext i
-    refine Fin.lastCases ?_ (fun j => ?_) i
-    · simp [argument]
-    · simp [argument, query, Polynomial.eval_comp]
-
-private theorem hammingDist_affineConstraint_le {F : Type*} [Field F] [Fintype F]
-    [DecidableEq F] {k : ℕ} (constraint : MvPolynomial (Fin (k + 1)) F)
-    (scale offset : Fin k → F) (hscale : ∀ i, scale i ≠ 0) (f g : F → F) :
-    let check := affineConstraintEval constraint scale offset
-    hammingDist (check f) (check g) ≤ k * hammingDist f g := by
-  intro check
-  classical
-  let bad (i : Fin k) : Finset F := {x | f (scale i * x + offset i) ≠ g (scale i * x + offset i)}
-  have hbad (i : Fin k) : (bad i).card ≤ hammingDist f g := by
-    apply card_le_card_of_injOn (fun x => scale i * x + offset i)
-    · intro x hx
-      exact mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩
-    · intro x _ y _ hxy
-      exact mul_left_cancel₀ (hscale i) (add_right_cancel hxy)
-  calc
-    hammingDist (check f) (check g) ≤ (univ.biUnion bad).card := by
-      apply card_mono
-      intro x hx
-      by_contra h
-      apply (mem_filter.1 hx).2
-      apply congrArg (fun y : Fin (k + 1) → F => MvPolynomial.eval y constraint)
-      funext i
-      have hi (j : Fin k) : f (scale j * x + offset j) = g (scale j * x + offset j) := by
-        by_contra hj
-        exact h (mem_biUnion.2 ⟨j, mem_univ _, mem_filter.2 ⟨mem_univ _, hj⟩⟩)
-      exact Fin.lastCases (by simp) (fun j => by simpa only [Fin.snoc_castSucc] using hi j) i
-    _ ≤ ∑ i, (bad i).card := card_biUnion_le
-    _ ≤ ∑ _i : Fin k, hammingDist f g := sum_le_sum fun i _ => hbad i
-    _ = k * hammingDist f g := by simp
+    refine Fin.lastCases (by simp only [arg, Fin.snoc_last, Polynomial.eval_X]) (fun j => ?_) i
+    simp only [arg, Fin.snoc_castSucc, eval_comp, Polynomial.eval_add, Polynomial.eval_mul,
+      Polynomial.eval_C, Polynomial.eval_X]
 
 /-- The agreement estimate in the soundness proof of [BenSassonSudan2008], §3.3.
 If the labeling polynomial fails a constraint on `H` and the comparison polynomial
@@ -155,29 +120,35 @@ theorem card_agree_affineConstraint_le_of_eval_ne_zero {F : Type*} [Field F] [Fi
       k * hammingDist p₀ labeling.eval + hammingDist p₁ comparison.eval +
         max ((∑ i : Fin k, constraint.degreeOf i.castSucc) * labeling.natDegree +
           constraint.degreeOf (Fin.last k)) comparison.natDegree := by
-  intro check hfail
+  intro check ⟨x₀, hx₀, hbad⟩
   obtain ⟨composed, hdegree, heval⟩ := exists_affineConstraintComposition constraint labeling
     scale offset
-  have hcomposed : composed.eval = check labeling.eval := funext heval
-  have hne : comparison ≠ composed := by
-    obtain ⟨x, hx, hbad⟩ := hfail
-    intro h
-    exact hbad ((heval x).symm.trans (h ▸ hvanish x hx))
   have hroot := Code.card_filter_eval_eq_eval_le (α := id) Function.injective_id
-    (le_max_right _ _) (hdegree.trans (le_max_left _ _)) hne
-  have hdist : hammingDist (check p₀) composed.eval ≤ k * hammingDist p₀ labeling.eval := by
-    rw [hcomposed]
-    exact hammingDist_affineConstraint_le constraint scale offset hscale p₀ labeling.eval
-  have hsplit (f g : F → F) : #{x | f x = g x} + hammingDist f g = Fintype.card F := by
-    simpa only [hammingDist, card_univ] using
-      (card_filter_add_card_filter_not (s := (univ : Finset F)) (p := fun x => f x = g x))
-  have htri := hammingDist_triangle comparison.eval p₁ composed.eval
-  have htri' := hammingDist_triangle p₁ (check p₀) composed.eval
-  rw [hammingDist_comm comparison.eval p₁] at htri
+    (le_max_right _ _) (hdegree.trans (le_max_left _ _))
+    (fun h => hbad ((heval x₀).symm.trans (h ▸ hvanish x₀ hx₀)))
+  let bad (i : Fin k) : Finset F :=
+    {x | p₀ (scale i * x + offset i) ≠ labeling.eval (scale i * x + offset i)}
+  have hdist : hammingDist (check p₀) composed.eval ≤ k * hammingDist p₀ labeling.eval := calc
+    hammingDist (check p₀) composed.eval = hammingDist (check p₀) (check labeling.eval) :=
+      congrArg _ (funext heval)
+    _ ≤ (univ.biUnion bad).card := card_mono fun x hx => by
+      by_contra h
+      simp only [mem_biUnion, mem_univ, true_and, mem_filter, bad, not_exists, not_not] at h
+      exact (mem_filter.1 hx).2 <| congrArg (MvPolynomial.eval · constraint) <|
+        funext <| Fin.lastCases (by simp only [Fin.snoc_last]) fun j => by
+          simpa only [Fin.snoc_castSucc] using h j
+    _ ≤ ∑ i, (bad i).card := card_biUnion_le
+    _ ≤ ∑ _ : Fin k, hammingDist p₀ labeling.eval := sum_le_sum fun i _ =>
+      card_le_card_of_injOn (fun x => scale i * x + offset i)
+        (fun _ hx => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩)
+        (fun _ _ _ _ h => mul_left_cancel₀ (hscale i) (add_right_cancel h))
+    _ = k * hammingDist p₀ labeling.eval := by
+      simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
   simp only [id_eq] at hroot
-  have := hsplit p₁ (check p₀)
-  have := hsplit comparison.eval composed.eval
-  omega
+  grind [card_filter_eq_add_hammingDist p₁ (check p₀),
+    card_filter_eq_add_hammingDist comparison.eval composed.eval,
+    hammingDist_triangle comparison.eval p₁ composed.eval,
+    hammingDist_triangle p₁ (check p₀) composed.eval, hammingDist_comm comparison.eval p₁]
 
 /-- The quantitative agreement bound in [BenSassonSudan2008], §3.3.1, p. 568.
 The individual degree bounds give the composition bound `(k * d + 1) * (|H| - 1)`
@@ -202,17 +173,14 @@ theorem affineConstraint_agreement_lt_twelve_percent {F : Type*} [Field F] [Fint
   intro check hfail
   have hagree := card_agree_affineConstraint_le_of_eval_ne_zero constraint scale offset hscale
     H labeling comparison p₀ p₁ hvanish hfail
-  change #{x | p₁ x = check p₀ x} ≤ _ at hagree
-  have hsum : (∑ i : Fin k, constraint.degreeOf i.castSucc) ≤ k * d := by
-    simpa using
-      (Finset.sum_le_sum (s := Finset.univ) fun i _ => hanswer i :
-        (∑ i : Fin k, constraint.degreeOf i.castSucc) ≤ ∑ _ : Fin k, d)
+  have hsum : ∑ i : Fin k, constraint.degreeOf i.castSucc ≤ k * d :=
+    (sum_le_card_nsmul _ _ _ fun i _ => hanswer i).trans_eq (by simp)
   have hdegree : (∑ i : Fin k, constraint.degreeOf i.castSucc) * labeling.natDegree +
       constraint.degreeOf (Fin.last k) ≤ (k * d + 1) * (H.card - 1) := by
     rw [Nat.add_mul, Nat.one_mul]
-    exact Nat.add_le_add (Nat.mul_le_mul hsum hlabelDegree) haddress
-  have hroot :=
-    (Nat.mul_le_mul_left 100 (max_le hdegree hcomparisonDegree)).trans_lt hfield
-  omega
+    gcongr
+  have : max _ comparison.natDegree ≤ (k * d + 1) * (H.card - 1) :=
+    max_le hdegree hcomparisonDegree
+  lia
 
 end Cslib.PCP

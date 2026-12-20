@@ -143,22 +143,6 @@ that the variables of `φ` disappear, and composition brings the alphabet to `Σ
 noncomputable def cnfGraph : FinConstraintGraph.{0} SelectedAlphabet :=
   ⟨_, _, ((ofCNF φ).preprocess expanderFamily).toConstraintGraph.composeSelected⟩
 
-/-- The vertices of the constraint graph of a formula over `Σ₀`: those of the composed graph of
-the preprocessed `ofCNF φ`, built from its edges `Fin φ.length × Fin 3`. -/
-private theorem cnfGraph_V : (cnfGraph φ).V =
-    (ComposePos ((Fin φ.length × Fin 3) × Bool)
-        (((Fin φ.length × Fin 3) × Bool) × PreprocessLabel (Fin 120)) (Fin 3 → Bool) ⊕
-      (((Fin φ.length × Fin 3) × Bool) × PreprocessLabel (Fin 120)) ×
-        (Fin 5 × Rand (Fin 3 → Bool))) :=
-  rfl
-
-/-- The edges of the constraint graph of a formula over `Σ₀`: those of the composed graph of the
-preprocessed `ofCNF φ`. -/
-private theorem cnfGraph_E : (cnfGraph φ).E =
-    (((((Fin φ.length × Fin 3) × Bool) × PreprocessLabel (Fin 120)) ×
-      (Fin 5 × Rand (Fin 3 → Bool))) × Fin 6) :=
-  rfl
-
 /-- If the clauses of `φ` have at most three literals, its constraint graph over `Σ₀` is
 satisfiable exactly when `φ` is. -/
 theorem satisfiable_cnfGraph_iff (h3 : ∀ κ ∈ φ, κ.length ≤ 3) :
@@ -166,16 +150,13 @@ theorem satisfiable_cnfGraph_iff (h3 : ∀ κ ∈ φ, κ.length ≤ 3) :
   (satisfiable_composeSelected_iff _).trans
     (((ofCNF φ).satisfiable_preprocess_iff _ (by norm_num)).trans (satisfiable_ofCNF_iff φ h3))
 
-/-- The alphabet `Fin 3 → Bool` of the constraint graph of a formula has eight symbols. -/
-private theorem card_cnfAlphabet : Fintype.card (Fin 3 → Bool) = 8 := by
-  simp
-
 /-- The constraint graph over `Σ₀` of a formula with `m` clauses has `43560 · 2 ^ 1403 · m`
 edges. -/
 theorem card_edges_cnfGraph : Fintype.card (cnfGraph φ).E = 43560 * 2 ^ 1403 * φ.length := by
-  rw [Fintype.card_congr' (cnfGraph_E φ), card_edges_composeSelected, card_cnfAlphabet,
-    show 20 * 8 ^ 2 + 15 * 8 + 3 = 1403 from rfl]
-  simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool, card_label_preprocess]
+  refine (Fintype.card_congr (Equiv.refl _)).trans (card_edges_composeSelected.trans ?_)
+  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+    card_label_preprocess]
+  norm_num only
   generalize 2 ^ 1403 = c
   ring
 
@@ -183,10 +164,10 @@ theorem card_edges_cnfGraph : Fintype.card (cnfGraph φ).E = 43560 * 2 ^ 1403 * 
 `(1536 + 1452 (2 ^ 16 + 2 ^ 256 + 5 * 2 ^ 1403)) m` vertices. -/
 theorem card_vertices_cnfGraph :
     Fintype.card (cnfGraph φ).V = (1536 + 1452 * (2 ^ 16 + 2 ^ 256 + 5 * 2 ^ 1403)) * φ.length := by
-  rw [Fintype.card_congr' (cnfGraph_V φ), card_vertices_composeSelected, card_cnfAlphabet,
-    show 20 * 8 ^ 2 + 15 * 8 + 3 = 1403 from rfl, show 4 * 8 ^ 2 = 256 from rfl,
-    show 2 * 8 = 16 from rfl]
-  simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool, card_label_preprocess]
+  refine (Fintype.card_congr (Equiv.refl _)).trans (card_vertices_composeSelected.trans ?_)
+  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+    card_label_preprocess]
+  norm_num only
   generalize 2 ^ 1403 = c
   generalize 2 ^ 256 = d
   ring
@@ -222,20 +203,14 @@ theorem exists_card_gapGraph_le :
     ∃ C c : ℕ, ∀ {V : Type u} [DecidableEq V] (φ : CNF V),
       Fintype.card (gapGraph φ).V ≤ C * φ.length ^ c ∧
         Fintype.card (gapGraph φ).E ≤ C * φ.length ^ c := by
-  -- the constants are kept opaque, so that nothing tries to evaluate them
   generalize hf : Nat.clog 2 amplifier.{0}.factor = f
-  obtain ⟨c₀, hc₀⟩ : ∃ c₀ : ℕ, ∀ {V : Type u} [DecidableEq V] (φ : CNF V),
-      Fintype.card (cnfGraph φ).E = c₀ * φ.length :=
-    ⟨_, fun φ ↦ card_edges_cnfGraph φ⟩
-  obtain ⟨c₁, hc₁⟩ : ∃ c₁ : ℕ, ∀ {V : Type u} [DecidableEq V] (φ : CNF V),
-      Fintype.card (cnfGraph φ).V = c₁ * φ.length :=
-    ⟨_, fun φ ↦ card_vertices_cnfGraph φ⟩
+  generalize hc₀ : 43560 * 2 ^ 1403 = c₀
+  generalize hc₁ : 1536 + 1452 * (2 ^ 16 + 2 ^ 256 + 5 * 2 ^ 1403) = c₁
   refine ⟨c₁ + 2 ^ f * c₀ ^ (f + 1), f + 1, fun φ ↦ ?_⟩
-  have hE : Fintype.card (gapGraph φ).E ≤ 2 ^ f * (c₀ * φ.length) ^ (f + 1) :=
-    (amplifier.card_edges_iter_clog_le (cnfGraph φ)).trans_eq (by rw [hf, hc₀])
-  have hV : Fintype.card (gapGraph φ).V ≤
-      max (c₁ * φ.length) (2 ^ f * (c₀ * φ.length) ^ (f + 1)) :=
-    (amplifier.card_vertices_iter_clog_le (cnfGraph φ)).trans_eq (by rw [hf, hc₀, hc₁])
+  have hE := (amplifier.card_edges_iter_clog_le (cnfGraph φ)).trans_eq
+    (by rw [hf, card_edges_cnfGraph, hc₀])
+  have hV := (amplifier.card_vertices_iter_clog_le (cnfGraph φ)).trans_eq
+    (by rw [hf, card_edges_cnfGraph, card_vertices_cnfGraph, hc₀, hc₁])
   have key : 2 ^ f * (c₀ * φ.length) ^ (f + 1) ≤
       (c₁ + 2 ^ f * c₀ ^ (f + 1)) * φ.length ^ (f + 1) := by
     rw [mul_pow, ← mul_assoc, add_mul]

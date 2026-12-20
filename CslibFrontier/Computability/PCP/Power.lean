@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.RegularConstraintGraph
 public import CslibFrontier.Foundations.Combinatorics.Expander.KilledWalk
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Combinatorics.Pigeonhole
 
 /-!
 # Powering a constraint graph
@@ -137,11 +135,6 @@ theorem take_congr {m m' : ℕ} (h : m = m') (hm : m ≤ T) (hm' : m' ≤ T) (k 
     take m hm k = take m' hm' k :=
   h ▸ rfl
 
-/-- There are `∑ ℓ ≤ T, |D| ^ ℓ` walks of length at most `T` from a vertex. -/
-private theorem card_eq [Fintype D] :
-    Fintype.card (WalkLabels D T) = ∑ ℓ ∈ range (T + 1), Fintype.card D ^ ℓ := by
-  simp [Fintype.card_sigma, ← Fin.sum_univ_eq_sum_range]
-
 end WalkLabels
 
 namespace RegularConstraintGraph
@@ -225,20 +218,14 @@ theorem rel_truthful_iff (σ : V → α) (p : V × KilledLabel D T q) {i : ℕ}
     fst_rot_walkDart]
   rfl
 
-variable {R T q} in
-/-- The truthful opinions of a labelling satisfying `R` satisfy the powered constraint graph. -/
-private theorem satisfies_power_truthful {σ : V → α} (hσ : ∀ d, R.toConstraintGraph.Satisfies σ d)
-    (p : V × KilledLabel D T q) :
-    (R.power T q).toConstraintGraph.Satisfies (R.truthful T σ) p :=
-  satisfies_power_iff.2 fun _ hi ↦ (R.rel_truthful_iff T q σ p hi).2 (hσ _)
-
 variable {R} in
 /-- **Completeness of powering** [Dinur, Section 3.2][Dinur2005]: if `R` is satisfiable, so is the
 powered constraint graph. -/
 theorem satisfiable_power (h : R.toConstraintGraph.Satisfiable) :
     (R.power T q).toConstraintGraph.Satisfiable :=
-  let ⟨_, hσ⟩ := h
-  ⟨_, satisfies_power_truthful hσ⟩
+  let ⟨σ, hσ⟩ := h
+  ⟨R.truthful T σ, fun _ ↦
+    satisfies_power_iff.2 fun _ hi ↦ (R.rel_truthful_iff T q σ _ hi).2 (hσ _)⟩
 
 /-- **Powering preserves satisfiability**: for `T ≥ 1` and `q ≥ 2`, the powered constraint graph is
 satisfiable exactly when `R` is. If `A` satisfies the powered constraint graph, the opinions of the
@@ -306,10 +293,9 @@ omit [NeZero q] in
 /-- The powered constraint graph is `|D| ^ T q ^ T`-regular. -/
 theorem card_label_power [Fintype D] :
     Fintype.card (KilledLabel D T q) = Fintype.card D ^ T * q ^ T := by
-  rw [Fintype.card_congr
+  simpa using Fintype.card_congr
     (⟨fun x ↦ (x.labels, x.signals), fun p ↦ ⟨p.1, p.2⟩, fun _ ↦ rfl, fun _ ↦ rfl⟩ :
-      KilledLabel D T q ≃ (Fin T → D) × (Fin T → Fin q))]
-  simp
+      KilledLabel D T q ≃ (Fin T → D) × (Fin T → Fin q))
 
 omit [NeZero q] in
 /-- The powered constraint graph has `|V| |D| ^ T q ^ T` darts. -/
@@ -322,7 +308,7 @@ theorem card_darts_power [Fintype V] [Fintype D] :
 theorem card_alphabet_power [Fintype D] [DecidableEq D] [Fintype α] :
     Fintype.card (WalkLabels D T → α) =
       Fintype.card α ^ ∑ ℓ ∈ range (T + 1), Fintype.card D ^ ℓ := by
-  rw [Fintype.card_fun, WalkLabels.card_eq]
+  simp [Fintype.card_sigma, ← Fin.sum_univ_eq_sum_range]
 
 /-! ### The plurality decoding -/
 
@@ -385,15 +371,15 @@ private theorem inv_card_le_expect_report_eq_decode [Nonempty D] (A : V → Walk
         R.decode T q A v then 1 else 0 := by
   set f := fun x : KilledLabel D T q ↦
     R.report T A (killTime_le x.signals) (v, Fin.take _ (killTime_le x.signals) x.labels)
-  have hα : (0 : ℝ) < Fintype.card α := Nat.cast_pos.2 Fintype.card_pos
-  obtain ⟨a, ha⟩ := Fintype.exists_le_card_fiber_of_nsmul_le_card (M := ℝ) f
-    (b := Fintype.card (KilledLabel D T q) / Fintype.card α)
-    (by rw [nsmul_eq_mul, mul_div_cancel₀ _ hα.ne'])
+  have h : Fintype.card (KilledLabel D T q) ≤ Fintype.card α * #{x | f x = R.decode T q A v} := by
+    rw [← card_univ, card_eq_sum_card_fiberwise (f := f) (t := univ) fun _ _ ↦ mem_univ _]
+    exact (sum_le_card_nsmul _ _ _ fun a _ ↦
+      (univ.exists_max_image (fun a ↦ #{x | f x = a}) univ_nonempty).choose_spec.2 a
+        (mem_univ _)).trans_eq (by simp [decode])
   rw [Fintype.expect_eq_sum_div_card, sum_boole, inv_eq_one_div,
-    div_le_div_iff₀ hα (Nat.cast_pos.2 Fintype.card_pos), one_mul]
-  exact ((div_le_iff₀ hα).1 ha).trans (mul_le_mul_of_nonneg_right (Nat.cast_le.2
-    ((univ.exists_max_image (fun a ↦ #{x | f x = a}) univ_nonempty).choose_spec.2 a (mem_univ a)))
-    hα.le)
+    div_le_div_iff₀ (Nat.cast_pos.2 Fintype.card_pos) (Nat.cast_pos.2 Fintype.card_pos),
+    one_mul, mul_comm]
+  exact_mod_cast h
 
 open Classical in
 /-- **Plurality, in terms of walks** [Dinur, Section 5][Dinur2005]: for `H < T`, the walks of length
@@ -405,42 +391,20 @@ theorem inv_card_sub_le_sum_truthProb [Nonempty D] (A : V → WalkLabels D T →
     (hH : H < T) :
     (Fintype.card α : ℝ)⁻¹ - (1 - (q : ℝ)⁻¹) ^ (H + 1) ≤
       ∑ ℓ ∈ range (H + 1), (1 - (q : ℝ)⁻¹) ^ ℓ / q * R.truthProb T A (R.decode T q A) v ℓ := by
-  set f := fun x : KilledLabel D T q ↦
-    R.report T A (killTime_le x.signals) (v, Fin.take _ (killTime_le x.signals) x.labels)
-  -- a killed walk is killed by step `H` or survives its first `H + 1` steps
-  have hpt (x : KilledLabel D T q) :
-      (if f x = R.decode T q A v then 1 else 0 : ℝ) ≤
-        ∑ ℓ ∈ range (H + 1),
-          (if killTime x.signals = ℓ ∧ f x = R.decode T q A v then 1 else 0 : ℝ) +
-            if H + 1 ≤ killTime x.signals then 1 else 0 := by
-    by_cases hk : killTime x.signals ≤ H
-    · rw [ite_eq_right (by omega : ¬ H + 1 ≤ killTime x.signals), add_zero]
-      simpa only [true_and] using single_le_sum (f := fun ℓ ↦
-        (if killTime x.signals = ℓ ∧ f x = R.decode T q A v then 1 else 0 : ℝ))
-        (fun _ _ ↦ by positivity) (mem_range.2 (Nat.lt_succ_of_le hk))
-    · rw [ite_eq_left (by omega : H + 1 ≤ killTime x.signals)]
-      have : 0 ≤ ∑ ℓ ∈ range (H + 1),
-          (if killTime x.signals = ℓ ∧ f x = R.decode T q A v then 1 else 0 : ℝ) :=
-        sum_nonneg fun _ _ ↦ by positivity
-      split_ifs <;> linarith
   have hsurv : 𝔼 x : KilledLabel D T q,
-      (if H + 1 ≤ killTime x.signals then 1 else 0 : ℝ) = (1 - (q : ℝ)⁻¹) ^ (H + 1) := by
-    refine (Fintype.expect_equiv
+      (if H + 1 ≤ killTime x.signals then 1 else 0 : ℝ) = (1 - (q : ℝ)⁻¹) ^ (H + 1) :=
+    (Fintype.expect_equiv
       (⟨fun x ↦ (x.labels, x.signals), fun p ↦ ⟨p.1, p.2⟩, fun _ ↦ rfl, fun _ ↦ rfl⟩ :
         KilledLabel D T q ≃ (Fin T → D) × (Fin T → Fin q)) _
-      (fun x ↦ if H + 1 ≤ killTime x.2 then 1 else 0) fun _ ↦ rfl).trans ?_
-    rw [Fintype.expect_prod_type]
-    simp only [expect_le_killTime (q := q) (Nat.succ_le_of_lt hH), Fintype.expect_const]
-  calc (Fintype.card α : ℝ)⁻¹ - (1 - (q : ℝ)⁻¹) ^ (H + 1)
-      ≤ 𝔼 x, (∑ ℓ ∈ range (H + 1),
-          (if killTime x.signals = ℓ ∧ f x = R.decode T q A v then 1 else 0 : ℝ) +
-            if H + 1 ≤ killTime x.signals then 1 else 0) - (1 - (q : ℝ)⁻¹) ^ (H + 1) :=
-        sub_le_sub_right ((R.inv_card_le_expect_report_eq_decode T q A v).trans
-          (expect_le_expect fun x _ ↦ hpt x)) _
-    _ = ∑ ℓ ∈ range (H + 1), (1 - (q : ℝ)⁻¹) ^ ℓ / q * R.truthProb T A (R.decode T q A) v ℓ := by
-        rw [expect_add_distrib, hsurv, add_sub_cancel_right, expect_sum_comm]
-        exact sum_congr rfl fun ℓ hℓ ↦ R.expect_killTime_eq_and_report_eq T q A _ v
-          ((mem_range.1 hℓ).trans_le (Nat.succ_le_of_lt hH))
+      (fun x ↦ if H + 1 ≤ killTime x.2 then (1 : ℝ) else 0) fun _ ↦ rfl).trans
+      ((Fintype.expect_comp_snd _).trans (expect_le_killTime (Nat.succ_le_of_lt hH)))
+  rw [sub_le_iff_le_add, ← hsurv, ← sum_congr rfl fun ℓ hℓ ↦
+      R.expect_killTime_eq_and_report_eq T q A (R.decode T q A) v
+        ((mem_range.1 hℓ).trans_le (Nat.succ_le_of_lt hH)),
+    ← expect_sum_comm, ← expect_add_distrib]
+  refine (R.inv_card_le_expect_report_eq_decode T q A v).trans (expect_le_expect fun x _ ↦ ?_)
+  simp only [ite_and, sum_ite_eq, mem_range]
+  split_ifs <;> first | omega | norm_num
 
 end Decode
 

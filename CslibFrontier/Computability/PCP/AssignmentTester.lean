@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.PCP.LocalTest
 public import CslibFrontier.Foundations.BooleanAnalysis.HadamardTester
 public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 public import Mathlib.Data.Fin.VecNotation
-import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -150,26 +148,6 @@ def equationRhs : (Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2 → Bool :=
   Sum.elim 0 1
 
 open Classical in
-/-- The equation of a pair of variables, read on the tensor square of `x`. -/
-private theorem hadamardCode_tensor_equationCoeff_inl (C : α → α → Prop) (x : Fin 2 × α → Bool)
-    (p p' : Fin 2 × α) :
-    hadamardCode (tensor x x) (equationCoeff C (.inl (p, p'))) =
-      if Compatible C p p' then false else (x p && x p') := by
-  rw [equationCoeff, Sum.elim_inl]
-  split_ifs
-  · rw [hadamardCode_apply, dotProduct_zero, Bool.zero_eq_false]
-  · exact hadamardCode_tensor_single x _ _
-
-/-- The equation of an end, read on the tensor square of `x`: the sum of the variables of the
-end. -/
-private theorem hadamardCode_tensor_equationCoeff_inr (C : α → α → Prop) (x : Fin 2 × α → Bool)
-    (b : Fin 2) :
-    hadamardCode (tensor x x) (equationCoeff C (.inr b)) = ∑ a, x (b, a) := by
-  rw [equationCoeff, Sum.elim_inr, hadamardCode_apply, dotProduct_sum]
-  refine sum_congr rfl fun a _ ↦ ?_
-  rw [← hadamardCode_apply, hadamardCode_tensor_single, Bool.and_self]
-
-open Classical in
 /-- The quadratic equations of `C` on the tensor square of `x` split into the equations of the
 pairs of variables and those of the ends. -/
 private theorem forall_hadamardCode_tensor_equationCoeff_iff_and {C : α → α → Prop}
@@ -179,9 +157,12 @@ private theorem forall_hadamardCode_tensor_equationCoeff_iff_and {C : α → α 
         ∀ b, ∑ a, x (b, a) = true := by
   rw [Sum.forall, Prod.forall]
   refine and_congr (forall₂_congr fun p p' ↦ ?_) (forall_congr' fun b ↦ ?_)
-  · rw [hadamardCode_tensor_equationCoeff_inl, equationRhs, Sum.elim_inl]
-    exact ite_eq_left_iff
-  · rw [hadamardCode_tensor_equationCoeff_inr, equationRhs, Sum.elim_inr]; rfl
+  · simp only [equationCoeff, equationRhs, Sum.elim_inl]
+    split_ifs with h
+    · simp [hadamardCode_apply, h, Bool.zero_eq_false]
+    · simp [h, Bool.zero_eq_false]
+  · simp only [equationCoeff, equationRhs, Sum.elim_inr, hadamardCode_apply, dotProduct_sum]
+    simp [← Bool.one_eq_true]
 
 /-- **The quadratic equations of a constraint**: their solutions are exactly the one-hot encodings
 of the labels satisfying the constraint. -/
@@ -192,54 +173,41 @@ theorem forall_hadamardCode_tensor_equationCoeff_iff {C : α → α → Prop}
   rw [forall_hadamardCode_tensor_equationCoeff_iff_and]
   refine ⟨?_, ?_⟩
   · rintro ⟨hpair, hsum⟩
-    -- Every end has a set variable.
     have hex (b : Fin 2) : ∃ a, x (b, a) = true := by
       by_contra! h
-      exact absurd ((sum_eq_zero fun a _ ↦ by simp [h a, Bool.zero_eq_false]).symm.trans (hsum b))
-        (by decide)
+      simpa [h, ← Bool.zero_eq_false] using hsum b
     choose σ hσ using hex
-    -- Two variables of the same end, or of the two ends violating `C`, are never both set.
     have hboth {p p' : Fin 2 × α} (hp : x p = true) (hp' : x p' = true) : Compatible C p p' :=
       by_contra fun hpp' ↦ by simpa [hp, hp'] using hpair p p' hpp'
     refine ⟨σ, ?_, funext fun ⟨b, a⟩ ↦ ?_⟩
     · obtain ⟨τ, hτ, h0, h1⟩ := hboth (hσ 0) (hσ 1)
-      rwa [funext (Fin.forall_fin_two.2 ⟨h0, h1⟩)] at hτ
+      dsimp only at h0 h1
+      exact h0 ▸ h1 ▸ hτ
     · by_cases ha : σ b = a
       · simpa [← ha] using hσ b
       · simp only [oneHot_apply, decide_eq_false ha, Bool.eq_false_iff]
         exact fun hx ↦ (hboth hx (hσ b)).elim fun _ ⟨_, hτ, hτ'⟩ ↦ ha (hτ'.symm.trans hτ)
   · rintro ⟨σ, hσ, rfl⟩
-    refine ⟨fun p p' hpp' ↦ Bool.eq_false_iff.2 fun h ↦ ?_, fun b ↦ ?_⟩
-    · simp only [oneHot_apply, Bool.and_eq_true, decide_eq_true_eq] at h
-      exact hpp' ⟨σ, hσ, h.1, h.2⟩
-    · simpa [oneHot_apply] using
-        sum_eq_single (σ b) (fun a _ ha ↦ decide_eq_false ha.symm) (by simp)
+    exact ⟨fun p p' hpp' ↦ Bool.eq_false_iff.2 fun h ↦
+        hpp' ⟨σ, hσ, by simpa [oneHot_apply] using h⟩,
+      fun b ↦ by simpa [oneHot_apply] using
+        sum_eq_single (σ b) (fun a _ ha ↦ decide_eq_false ha.symm) (by simp)⟩
 
 /-- The assignment of the variables that is `r` on the variables of the end `b` and zero on those
 of the other end. -/
 def endEmbed (b : Fin 2) (r : α → Bool) : Fin 2 × α → Bool :=
   fun p ↦ decide (p.1 = b) && r p.2
 
-omit [DecidableEq α] in
-/-- The Hadamard encoding of the variables `x`, read at `endEmbed b r`, is that of the variables of
-the end `b`, read at `r`. -/
-private theorem hadamardCode_endEmbed (x : Fin 2 × α → Bool) (b : Fin 2) (r : α → Bool) :
-    hadamardCode x (endEmbed b r) = hadamardCode (fun a ↦ x (b, a)) r := by
-  rw [hadamardCode_apply, hadamardCode_apply, dotProduct, dotProduct, Fintype.sum_prod_type,
-    sum_eq_single b]
-  · simp [endEmbed]
-  · intro b' _ hb'
-    simp only [endEmbed, decide_eq_false hb', Bool.false_and]
-    exact sum_eq_zero fun _ _ ↦ mul_zero _
-  · simp
-
 /-- The Hadamard encoding of the one-hot encoding of the labels `σ`, read at `endEmbed b r`, is the
 long code of the label of the end `b`, read at `r`. -/
 private theorem hadamardCode_oneHot_endEmbed (σ : Fin 2 → α) (b : Fin 2) (r : α → Bool) :
     hadamardCode (oneHot σ) (endEmbed b r) = longCode (σ b) r := by
-  rw [hadamardCode_endEmbed, longCode_eq_hadamardCode]
-  congr 1 with a : 1
-  by_cases h : σ b = a <;> simp [h, Ne.symm, Bool.zero_eq_false]
+  rw [hadamardCode_apply, dotProduct, Fintype.sum_prod_type, sum_eq_single_of_mem b (mem_univ _),
+    longCode_eq_hadamardCode, hadamardCode_apply, dotProduct]
+  · refine sum_congr rfl fun a _ ↦ ?_
+    by_cases h : σ b = a <;> simp [endEmbed, h, Ne.symm, Bool.zero_eq_false]
+  · exact fun b' _ hb' ↦ sum_eq_zero fun _ _ ↦ by
+      simp [endEmbed, hb', Bool.mul_eq_and, Bool.zero_eq_false]
 
 /-! ### The checks, as local tests -/
 
@@ -256,7 +224,7 @@ theorem acceptProb_blrTest [Fintype ι] [DecidableEq ι] (f : (ι → Bool) → 
     (blrTest ι).acceptProb f = blrAcceptance f := by
   simp only [LocalTest.acceptProb, Fintype.expect_prod_type, LocalTest.Passes, blrTest,
     blrAcceptance, Matrix.cons_val]
-  exact expect_congr rfl fun x _ ↦ expect_congr rfl fun y _ ↦ by congr
+  exact expect_congr rfl fun _ _ ↦ expect_congr rfl fun _ _ ↦ by congr
 
 /-- Second vector `z` in a tensor-test randomness tuple `(y, z, r, s, t)`. -/
 abbrev tensorSecond {ι : Type*}
@@ -296,8 +264,8 @@ theorem acceptProb_tensorTest [Fintype ι] [DecidableEq ι] (f : (ι → Bool) �
     (tensorTest ι).acceptProb (Sum.elim f g) = tensorTestAcceptance f g := by
   simp only [LocalTest.acceptProb, Fintype.expect_prod_type, LocalTest.Passes, tensorTest,
     tensorTestAcceptance, selfCorrect, Matrix.cons_val, Sum.elim_inl, Sum.elim_inr]
-  exact expect_congr rfl fun y _ ↦ expect_congr rfl fun z _ ↦ expect_congr rfl fun r _ ↦
-    expect_congr rfl fun s _ ↦ expect_congr rfl fun t _ ↦ by congr
+  exact expect_congr rfl fun _ _ ↦ expect_congr rfl fun _ _ ↦ expect_congr rfl fun _ _ ↦
+    expect_congr rfl fun _ _ ↦ expect_congr rfl fun _ _ ↦ by congr
 
 /-- The **equation test** for the linear equations `hadamardCode w (A e) = b e`, as a local test on
 a table `g : (ι → Bool) → Bool`: on the random string `(k, t)`, it compares the self-corrected read
@@ -314,7 +282,7 @@ theorem acceptProb_equationTest [Fintype ι] [DecidableEq ι] [Fintype κ] [Deci
     (equationTest A b).acceptProb g = equationTestAcceptance g A b := by
   simp only [LocalTest.acceptProb, Fintype.expect_prod_type, LocalTest.Passes, equationTest,
     equationTestAcceptance, selfCorrect, Matrix.cons_val]
-  exact expect_congr rfl fun k _ ↦ expect_congr rfl fun t _ ↦ by congr
+  exact expect_congr rfl fun _ _ ↦ expect_congr rfl fun _ _ ↦ by congr
 
 /-- Point `r` in an input-test randomness tuple `(b, r, y)`. -/
 abbrev inputPoint {α : Type*} (ω : Fin 2 × (α → Bool) × (Fin 2 × α → Bool)) : α → Bool := ω.2.1
@@ -333,23 +301,7 @@ def inputTest : LocalTest ((Fin 2 × (α → Bool)) ⊕ (Fin 2 × α → Bool))
     .inr (endEmbed ω.1 (inputPoint ω) + inputMask ω)]
   Accepts _ a := a 0 = (a 1 ^^ a 2)
 
-/-- The input test accepts when the bit of the table of a random end at a random point is the
-self-corrected read of the linear table at the corresponding vector. -/
-private theorem acceptProb_inputTest (T : Fin 2 → (α → Bool) → Bool)
-    (f : (Fin 2 × α → Bool) → Bool) :
-    (inputTest α).acceptProb (Sum.elim (fun p ↦ T p.1 p.2) f) =
-      𝔼 b, 𝔼 r, 𝔼 y, if T b r = selfCorrect f (endEmbed b r) y then 1 else 0 := by
-  simp only [LocalTest.acceptProb, Fintype.expect_prod_type, LocalTest.Passes, inputTest,
-    selfCorrect, Matrix.cons_val, Sum.elim_inl, Sum.elim_inr]
-  exact expect_congr rfl fun b _ ↦ expect_congr rfl fun r _ ↦ expect_congr rfl fun y _ ↦ by congr
-
-/-- One step of a union bound: if `A` and `B` imply `F`, the indicator of the failure of `F` is at
-most the sum of the indicators of the failures of `A` and of `B`. -/
-private theorem one_sub_boole_le {A B F : Prop} [Decidable A] [Decidable B] [Decidable F]
-    (h : A → B → F) :
-    (if ¬ F then (1 : ℝ) else 0) ≤ (1 - if A then 1 else 0) + (1 - if B then 1 else 0) := by
-  split_ifs <;> first | exact absurd (h ‹A› ‹B›) ‹¬F› | norm_num
-
+open Classical in
 /-- **Soundness of the input test**: if the linear table `f` is within relative distance `ε` of the
 Hadamard encoding of `x`, then on average over the ends `b`, the table `T b` is within relative
 distance `1 - p + 2ε` of `r ↦ hadamardCode x (endEmbed b r)`, where `p` is the acceptance
@@ -360,29 +312,29 @@ private theorem expect_hammingDist_div_le_one_sub_acceptProb_inputTest
     (hf : (hammingDist f (hadamardCode x) : ℝ) / 2 ^ Fintype.card (Fin 2 × α) ≤ ε) :
     𝔼 b, (hammingDist (T b) (fun r ↦ hadamardCode x (endEmbed b r)) : ℝ) / 2 ^ Fintype.card α ≤
       1 - (inputTest α).acceptProb (Sum.elim (fun p ↦ T p.1 p.2) f) + 2 * ε := by
-  -- Self-correction reads the encoding of `x` correctly with probability at least `1 - 2ε`.
-  have hsc (b : Fin 2) (r : α → Bool) : 𝔼 y, (1 - if selfCorrect f (endEmbed b r) y =
-      hadamardCode x (endEmbed b r) then (1 : ℝ) else 0) ≤ 2 * ε := by
-    have := one_sub_two_mul_le_expect_selfCorrect_hadamardCode hf (endEmbed b r)
-    rw [expect_sub_distrib, Fintype.expect_const]; linarith
+  have hsc : 𝔼 b : Fin 2, 𝔼 r : α → Bool, 𝔼 y,
+      (1 - if selfCorrect f (endEmbed b r) y = hadamardCode x (endEmbed b r) then (1 : ℝ) else 0) ≤
+      2 * ε :=
+    expect_le univ_nonempty fun b _ ↦ Fintype.expect_expect_one_sub_le fun r ↦
+      one_sub_two_mul_le_expect_selfCorrect_hadamardCode hf (endEmbed b r)
   calc 𝔼 b, (hammingDist (T b) (fun r ↦ hadamardCode x (endEmbed b r)) : ℝ) / 2 ^ Fintype.card α
       = 𝔼 b, 𝔼 r, 𝔼 _y : Fin 2 × α → Bool,
           if T b r ≠ hadamardCode x (endEmbed b r) then (1 : ℝ) else 0 := by
-        congr 1 with b
-        simp only [Fintype.expect_const]
-        rw [← hammingDist_div_eq_expect, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow,
-          Nat.cast_ofNat]
-    _ ≤ 𝔼 b, 𝔼 r, 𝔼 y, ((1 - if T b r = selfCorrect f (endEmbed b r) y then (1 : ℝ) else 0) +
-          (1 - if selfCorrect f (endEmbed b r) y = hadamardCode x (endEmbed b r) then (1 : ℝ)
-            else 0)) := by
+        simp only [Fintype.expect_const, ← hammingDist_div_eq_expect, Fintype.card_fun,
+          Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+    _ ≤ 𝔼 b, 𝔼 r, 𝔼 y,
+          ((1 - if (inputTest α).Passes (Sum.elim (fun p ↦ T p.1 p.2) f) (b, r, y) then (1 : ℝ)
+              else 0) +
+          (1 - if selfCorrect f (endEmbed b r) y = hadamardCode x (endEmbed b r)
+              then 1 else 0)) := by
         gcongr with b _ r _ y _
-        exact one_sub_boole_le fun h h' ↦ h.trans h'
+        by_cases h₂ : (inputTest α).Passes (Sum.elim (fun p ↦ T p.1 p.2) f) (b, r, y) <;>
+          by_cases h₃ : selfCorrect f (endEmbed b r) y = hadamardCode x (endEmbed b r) <;>
+          by_cases h₁ : T b r = hadamardCode x (endEmbed b r) <;>
+          first | exact absurd (Eq.trans h₂ h₃) h₁ | simp [-hadamardCode_apply, h₁, h₂, h₃]
     _ ≤ 1 - (inputTest α).acceptProb (Sum.elim (fun p ↦ T p.1 p.2) f) + 2 * ε := by
-        rw [acceptProb_inputTest]
-        simp only [expect_add_distrib, expect_sub_distrib, Fintype.expect_const]
-        have := expect_le_expect (s := Finset.univ) fun b _ ↦
-          expect_le_expect (s := Finset.univ) fun r _ ↦ hsc b r
-        simp only [expect_sub_distrib, Fintype.expect_const] at this
+        simp only [LocalTest.acceptProb, Fintype.expect_prod_type, expect_add_distrib,
+          expect_sub_distrib, Fintype.expect_const] at hsc ⊢
         linarith
 
 /-! ### The tester -/
@@ -506,16 +458,13 @@ private theorem acceptProb_le (π : Pos α → Bool) :
   have h1 : (hadamardTester C).acceptProb π ≤ _ := acceptProb_and_le_right _ π
   have h2 : (hadamardTester C).acceptProb π ≤ _ := h1.trans (acceptProb_and_le_right _ π)
   have h3 : (hadamardTester C).acceptProb π ≤ _ := h2.trans (acceptProb_and_le_right _ π)
-  refine ⟨(acceptProb_and_le_left _ π).trans_eq ((acceptProb_map ..).trans (acceptProb_blrTest _)),
-    (h1.trans (acceptProb_and_le_left _ π)).trans_eq
-      ((acceptProb_map ..).trans (acceptProb_blrTest _)),
+  refine ⟨(acceptProb_and_le_left _ π).trans_eq ?_,
+    (h1.trans (acceptProb_and_le_left _ π)).trans_eq ?_,
     (h2.trans (acceptProb_and_le_left _ π)).trans_eq ?_,
-    (h3.trans (acceptProb_and_le_left _ π)).trans_eq
-      ((acceptProb_map ..).trans (acceptProb_equationTest _ _ _)),
-    (h3.trans (acceptProb_and_le_right _ π)).trans_eq ?_⟩
-  · rw [acceptProb_map, Sum.comp_elim]
-    exact acceptProb_tensorTest _ _
-  · rw [acceptProb_map, Sum.comp_elim]; rfl
+    (h3.trans (acceptProb_and_le_left _ π)).trans_eq ?_,
+    (h3.trans (acceptProb_and_le_right _ π)).trans_eq ?_⟩ <;>
+    simp only [acceptProb_map, Sum.comp_elim, acceptProb_blrTest, acceptProb_tensorTest,
+      acceptProb_equationTest] <;> rfl
 
 /-! ### Soundness -/
 
@@ -526,36 +475,24 @@ long codes. -/
 noncomputable def inputDist (π : Pos α → Bool) (σ : Fin 2 → α) : ℝ :=
   𝔼 b, (hammingDist (inputTable π b) (longCode (σ b)) : ℝ) / 2 ^ Fintype.card α
 
-/-- The distance of the tables of `π` from the long codes of `σ` is the average of the distances
-of the two tables. -/
-private theorem inputDist_eq (π : Pos α → Bool) (σ : Fin 2 → α) :
-    inputDist π σ =
-      ((hammingDist (inputTable π 0) (longCode (σ 0)) : ℝ) / 2 ^ Fintype.card α +
-        (hammingDist (inputTable π 1) (longCode (σ 1)) : ℝ) / 2 ^ Fintype.card α) / 2 := by
-  rw [inputDist, Fintype.expect_eq_sum_div_card, Fin.sum_univ_two, Fintype.card_fin,
-    Nat.cast_ofNat]
+theorem inputDist_nonneg (π : Pos α → Bool) (σ : Fin 2 → α) : 0 ≤ inputDist π σ :=
+  expect_nonneg fun _ _ ↦ by positivity
 
-theorem inputDist_nonneg (π : Pos α → Bool) (σ : Fin 2 → α) : 0 ≤ inputDist π σ := by
-  rw [inputDist_eq]; positivity
-
-theorem inputDist_le_one (π : Pos α → Bool) (σ : Fin 2 → α) : inputDist π σ ≤ 1 := by
-  have h (b : Fin 2) :
-      (hammingDist (inputTable π b) (longCode (σ b)) : ℝ) / 2 ^ Fintype.card α ≤ 1 := by
-    rw [div_le_one (by positivity)]
+theorem inputDist_le_one (π : Pos α → Bool) (σ : Fin 2 → α) : inputDist π σ ≤ 1 :=
+  expect_le univ_nonempty fun b _ ↦ (div_le_one (by positivity)).2 <| by
     simpa [Fintype.card_fun, Fintype.card_bool] using
       (Nat.cast_le (α := ℝ)).2 (hammingDist_le_card_fintype (x := inputTable π b) (y := _))
-  rw [inputDist_eq]; linarith [h 0, h 1]
 
 /-- The distance of each table from the long code of its label is at most twice the distance of
 the tables. -/
 theorem hammingDist_inputTable_div_le (π : Pos α → Bool) (σ : Fin 2 → α) (b : Fin 2) :
     (hammingDist (inputTable π b) (longCode (σ b)) : ℝ) / 2 ^ Fintype.card α ≤
       2 * inputDist π σ := by
-  have h (b : Fin 2) :
-      0 ≤ (hammingDist (inputTable π b) (longCode (σ b)) : ℝ) / 2 ^ Fintype.card α := by
-    positivity
-  rw [inputDist_eq]
-  fin_cases b <;> simp only [Fin.zero_eta, Fin.mk_one] <;> linarith [h 0, h 1]
+  rw [inputDist, Fintype.expect_eq_sum_div_card, Fintype.card_fin, Nat.cast_ofNat,
+    mul_div_cancel₀ _ two_ne_zero]
+  exact single_le_sum (f := fun i : Fin 2 ↦
+    (hammingDist (inputTable π i) (longCode (σ i)) : ℝ) / 2 ^ Fintype.card α)
+    (fun _ _ ↦ by positivity) (mem_univ b)
 
 /-- **Soundness of the Hadamard assignment tester**: if the tester of `C` accepts the proof `π`
 with probability at least `1 - ρ` for some `ρ < 1/28`, then the tables of `π` are within distance
@@ -567,16 +504,13 @@ theorem exists_inputDist_le_of_le_acceptProb {π : Pos α → Bool} {ρ : ℝ} (
     (h : 1 - ρ ≤ (hadamardTester C).acceptProb π) :
     ∃ σ : Fin 2 → α, C (σ 0) (σ 1) ∧ inputDist π σ ≤ 3 * ρ := by
   obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := acceptProb_le (C := C) π
-  obtain ⟨x, hx⟩ := exists_hammingDist_hadamardCode_le_of_le_blrAcceptance (h.trans h₁)
-  obtain ⟨w, hw⟩ := exists_hammingDist_hadamardCode_le_of_le_blrAcceptance (h.trans h₂)
-  obtain rfl := eq_tensor_of_lt_tensorTestAcceptance hx hw (by linarith)
-  obtain ⟨σ, hσ, rfl⟩ := forall_hadamardCode_tensor_equationCoeff_iff.1
-    (hadamardCode_eq_of_lt_equationTestAcceptance (A := equationCoeff C) (b := equationRhs) hw
-      (by linarith))
-  refine ⟨σ, hσ, ?_⟩
+  obtain ⟨x, hx, heq⟩ := exists_forall_hadamardCode_tensor_eq_of_le_blrAcceptance
+    (A := equationCoeff C) (b := equationRhs)
+    (h.trans h₁) (h.trans h₂) (by linarith) (by linarith)
+  obtain ⟨σ, hσ, rfl⟩ := forall_hadamardCode_tensor_equationCoeff_iff.1 heq
   have hin := expect_hammingDist_div_le_one_sub_acceptProb_inputTest (T := inputTable π) hx
   simp only [hadamardCode_oneHot_endEmbed] at hin
-  rw [inputDist]; linarith
+  exact ⟨σ, hσ, hin.trans (by linarith)⟩
 
 /-- **Soundness of the Hadamard assignment tester** [Dinur, Definition 3.1][Dinur2005]: if the
 constraint `C` is satisfiable, the tester of `C` rejects every proof with probability at least
@@ -618,20 +552,18 @@ constraint passes on every random string. -/
 theorem passes_honestProof {σ : Fin 2 → α} (hσ : C (σ 0) (σ 1))
     (ω : Rand α) : (hadamardTester C).Passes (honestProof σ) ω := by
   obtain ⟨ω₁, ω₂, ω₃, ω₄, b, r, y⟩ := ω
-  simp only [hadamardTester, test, LocalTest.passes_and, LocalTest.passes_map, Sum.comp_elim]
-  refine ⟨((blrTest _).acceptProb_eq_one_iff (π := hadamardCode _)).1
-      (by rw [acceptProb_blrTest, blrAcceptance_hadamardCode]) ω₁,
-    ((blrTest _).acceptProb_eq_one_iff (π := hadamardCode _)).1
-      (by rw [acceptProb_blrTest, blrAcceptance_hadamardCode]) ω₂,
-    ((tensorTest (Fin 2 × α)).acceptProb_eq_one_iff
-      (π := Sum.elim (hadamardCode (oneHot σ)) (hadamardCode (tensor (oneHot σ) (oneHot σ))))).1
-      (by rw [acceptProb_tensorTest, tensorTestAcceptance_hadamardCode]) ω₃,
+  simp only [hadamardTester, test, honestProof, LocalTest.passes_and, LocalTest.passes_map,
+    Sum.comp_elim]
+  refine ⟨(hadamardCode_add ..).symm, (hadamardCode_add ..).symm, ?_,
     ((equationTest (equationCoeff C) equationRhs).acceptProb_eq_one_iff
       (π := hadamardCode (tensor (oneHot σ) (oneHot σ)))).1
       (by rw [acceptProb_equationTest, equationTestAcceptance_hadamardCode
         (forall_hadamardCode_tensor_equationCoeff_iff.2 ⟨σ, hσ, rfl⟩)]) ω₄, ?_⟩
-  change longCode (σ b) r = selfCorrect (hadamardCode (oneHot σ)) (endEmbed b r) y
-  rw [selfCorrect_hadamardCode, hadamardCode_oneHot_endEmbed]
+  · change selfCorrect (hadamardCode (tensor (oneHot σ) (oneHot σ))) _ _ =
+      (selfCorrect (hadamardCode (oneHot σ)) _ _ && selfCorrect (hadamardCode (oneHot σ)) _ _)
+    simp only [selfCorrect_hadamardCode, hadamardCode_tensor_tensor]
+  · change longCode (σ b) r = selfCorrect (hadamardCode (oneHot σ)) (endEmbed b r) y
+    rw [selfCorrect_hadamardCode, hadamardCode_oneHot_endEmbed]
 
 /-- **Completeness of the Hadamard assignment tester**: the honest proof for labels satisfying the
 constraint is accepted with probability one. -/

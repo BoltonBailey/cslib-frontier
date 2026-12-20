@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.RegularConstraintGraph
-public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
+import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Quantile
 
 /-!
@@ -126,9 +126,8 @@ private theorem neighbor_cloudGraph {v : V} (x : G.Cloud v) (i : D) :
 /-- The neighbors of a half-edge in the cloud graph are in its cloud. -/
 @[simp]
 theorem endpoint_neighbor_cloudGraph (p : E × Bool) (i : D) :
-    G.endpoint ((G.cloudGraph H).neighbor p i) = G.endpoint p := by
-  rw [neighbor_cloudGraph H (⟨p, rfl⟩ : G.Cloud (G.endpoint p))]
-  exact ((H _).neighbor _ i).property
+    G.endpoint ((G.cloudGraph H).neighbor p i) = G.endpoint p :=
+  neighbor_cloudGraph H (⟨p, rfl⟩ : G.Cloud (G.endpoint p)) i ▸ ((H _).neighbor _ i).property
 
 /-! ### The degree-reduced constraint graph -/
 
@@ -177,37 +176,23 @@ private theorem satisfies_degreeReduce_inr {A : E × Bool → α} {p : E × Bool
       A p = A ((G.cloudGraph H).neighbor p i) := by
   obtain ⟨e, _ | _⟩ := p <;> rfl
 
-/-- The labelling of the half-edges by the labels of their vertices satisfies the edge-links of an
-edge exactly when the labelling of the vertices satisfies the edge. -/
-private theorem satisfies_degreeReduce_comp_endpoint_inl {σ : V → α} {p : E × Bool} {i : Unit} :
-    (G.degreeReduce H).toConstraintGraph.Satisfies (σ ∘ G.endpoint) (p, .inl i) ↔
-      G.Satisfies σ p.1 :=
-  satisfies_degreeReduce_inl H
-
 /-- The labelling of the half-edges by the labels of their vertices satisfies the cloud-links. -/
 private theorem satisfies_degreeReduce_comp_endpoint_inr (σ : V → α) (p : E × Bool) (i : D) :
-    (G.degreeReduce H).toConstraintGraph.Satisfies (σ ∘ G.endpoint) (p, .inr i) := by
-  rw [satisfies_degreeReduce_inr, Function.comp_apply, Function.comp_apply,
-    endpoint_neighbor_cloudGraph]
+    (G.degreeReduce H).toConstraintGraph.Satisfies (σ ∘ G.endpoint) (p, .inr i) :=
+  (satisfies_degreeReduce_inr H).2 (congrArg σ (endpoint_neighbor_cloudGraph H p i).symm)
 
 /-- **Completeness of degree reduction**: labelling every half-edge by the label of its vertex
 turns a labelling satisfying `G` into one satisfying `G.degreeReduce H`. -/
 theorem satisfiable_degreeReduce (h : G.Satisfiable) :
-    (G.degreeReduce H).toConstraintGraph.Satisfiable := by
-  obtain ⟨σ, hσ⟩ := h
-  exact ⟨σ ∘ G.endpoint, fun
-    | ⟨p, .inl _⟩ => (satisfies_degreeReduce_comp_endpoint_inl H).2 (hσ p.1)
+    (G.degreeReduce H).toConstraintGraph.Satisfiable :=
+  let ⟨σ, hσ⟩ := h
+  ⟨σ ∘ G.endpoint, fun
+    | ⟨p, .inl _⟩ => (satisfies_degreeReduce_inl H).2 (hσ p.1)
     | ⟨p, .inr i⟩ => satisfies_degreeReduce_comp_endpoint_inr H σ p i⟩
 
 section Count
 
 variable [Fintype E] [Fintype D]
-
-/-- The degree-reduced constraint graph has `2 (1 + |D|) |E|` darts. -/
-private theorem card_darts_degreeReduce :
-    Fintype.card ((E × Bool) × (Unit ⊕ D)) = 2 * (1 + Fintype.card D) * Fintype.card E := by
-  simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_sum, Fintype.card_unit]
-  ring
 
 /-- The labelling of the half-edges by the labels of their vertices violates only the edge-links
 of the edges violated by the labelling of the vertices. -/
@@ -215,38 +200,32 @@ theorem card_unsatEdges_degreeReduce_comp_endpoint_le (σ : V → α) :
     #((G.degreeReduce H).toConstraintGraph.unsatEdges (σ ∘ G.endpoint)) ≤
       2 * #(G.unsatEdges σ) := by
   classical
-  rw [mul_comm, ← Fintype.card_bool, ← card_univ, ← card_product]
-  have hinr {p i} (hq : (p, Sum.inr i) ∈ (G.degreeReduce H).toConstraintGraph.unsatEdges
-      (σ ∘ G.endpoint)) : False :=
-    (mem_unsatEdges.1 hq) (satisfies_degreeReduce_comp_endpoint_inr H σ p i)
-  refine card_le_card_of_injOn Prod.fst
-    (fun | ⟨p, .inl _⟩, hq => ?_ | ⟨_, .inr _⟩, hq => (hinr hq).elim)
-    fun | ⟨_, .inl _⟩, _, ⟨_, .inl _⟩, _, h => Prod.ext h rfl
-        | ⟨_, .inl _⟩, _, ⟨_, .inr _⟩, hq', _ => (hinr hq').elim
-        | ⟨_, .inr _⟩, hq, _, _, _ => (hinr hq).elim
-  rw [mem_coe, mem_unsatEdges, satisfies_degreeReduce_comp_endpoint_inl] at hq
-  simpa using hq
+  refine (card_le_card (t := (G.unsatEdges σ ×ˢ (univ : Finset Bool)).image
+      fun p : E × Bool ↦ (p, (.inl () : Unit ⊕ D))) ?_).trans ?_
+  · rintro ⟨⟨e, b⟩, ⟨⟩ | i⟩ hq
+    · exact mem_image_of_mem _ (mem_product.2 ⟨mem_unsatEdges.2
+        (by rwa [mem_unsatEdges, satisfies_degreeReduce_inl] at hq), mem_univ _⟩)
+    · exact absurd (satisfies_degreeReduce_comp_endpoint_inr H σ _ i) (mem_unsatEdges.1 hq)
+  · exact card_image_le.trans_eq (by simp [mul_comm])
 
 /-- **Degree reduction divides the value by at least `1 + |D|`** [Dinur, Section 3.1][Dinur2005]:
 labelling the half-edges by the labels of their vertices violates the edge-links of the violated
 edges only, which are a proportion `1 / (1 + |D|)` of the darts at their half-edges. -/
 theorem one_add_card_mul_unsatVal_degreeReduce_le [Nonempty α] :
     (1 + Fintype.card D) * (G.degreeReduce H).toConstraintGraph.unsatVal ≤ G.unsatVal := by
+  rcases isEmpty_or_nonempty E with _ | _
+  · simp [unsatVal_of_isEmpty]
   obtain ⟨σ, hσ⟩ := G.exists_unsatFrac_eq_unsatVal
-  rw [← hσ]
-  refine (mul_le_mul_of_nonneg_left ((G.degreeReduce H).toConstraintGraph.unsatVal_le
-    (σ ∘ G.endpoint)) (by positivity)).trans ?_
-  rcases (Fintype.card E).eq_zero_or_pos with hE | hE
-  · have : IsEmpty E := Fintype.card_eq_zero_iff.1 hE
-    simp [unsatFrac]
-  rw [unsatFrac, unsatFrac, card_darts_degreeReduce, mul_div_assoc', div_le_div_iff₀
-    (by positivity) (by positivity)]
+  have hA := (G.degreeReduce H).card_mul_card_mul_unsatFrac (σ ∘ G.endpoint)
+  simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_sum, Fintype.card_unit,
+    Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] at hA
   have h' : (#((G.degreeReduce H).toConstraintGraph.unsatEdges (σ ∘ G.endpoint)) : ℝ) ≤
       2 * #(G.unsatEdges σ) := by
     exact_mod_cast card_unsatEdges_degreeReduce_comp_endpoint_le H σ
-  push_cast
-  exact (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h' (by positivity))
-    (by positivity)).trans_eq (by ring)
+  have hE : (0 : ℝ) < Fintype.card E := Nat.cast_pos.2 Fintype.card_pos
+  nlinarith [G.card_mul_unsatFrac σ,
+    mul_le_mul_of_nonneg_left ((G.degreeReduce H).toConstraintGraph.unsatVal_le (σ ∘ G.endpoint))
+      (by positivity : (0 : ℝ) ≤ Fintype.card E * 2 * (1 + Fintype.card D))]
 
 /-- **The edge charge**: an edge violated by a labelling `σ` of the vertices either has a
 half-edge whose label under `A` differs from that of its vertex, or its edge-links are violated by
@@ -275,32 +254,19 @@ section Soundness
 
 variable [Fintype E] [DecidableEq V] [Fintype D]
 
-/-- **Plurality**: some label is taken by at least as many half-edges of a cloud as any other. -/
-private theorem exists_forall_card_filter_le_card_filter [Nonempty α] [DecidableEq α]
-    (A : E × Bool → α)
-    (v : V) :
-    ∃ a : α, ∀ b, #{x : G.Cloud v | A x.val = b} ≤ #{x : G.Cloud v | A x.val = a} :=
-  Fintype.exists_forall_card_filter_le_card_filter fun x : G.Cloud v ↦ A x.val
-
 variable {μ : ℝ}
 
 omit [Fintype D] in
 open Classical in
 /-- The disagreeing half-edges are counted cloud by cloud over `univ.image G.endpoint`. -/
 private theorem card_filter_ne_endpoint_eq_sum [DecidableEq α] (A : E × Bool → α) (σ : V → α) :
-    (#{p | A p ≠ σ (G.endpoint p)} : ℝ) =
-      ∑ v ∈ univ.image G.endpoint, (#{x : G.Cloud v | A x.val ≠ σ v} : ℝ) := by
+    #{p | A p ≠ σ (G.endpoint p)} =
+      ∑ v ∈ univ.image G.endpoint, #{x : G.Cloud v | A x.val ≠ σ v} := by
   rw [card_eq_sum_card_fiberwise (f := G.endpoint) (t := univ.image G.endpoint)
     fun p _ ↦ mem_image_of_mem _ (mem_univ p)]
-  push_cast
-  refine sum_congr rfl fun v _ ↦ mod_cast (card_bij (fun x _ ↦ x.val)
-    (fun x hx ↦ by
-      simp only [mem_filter, mem_univ, true_and] at hx ⊢
-      rw [x.property]
-      exact ⟨hx, rfl⟩)
-    (fun _ _ _ _ ↦ Subtype.ext) fun p hp ↦ ?_).symm
-  simp only [mem_filter, mem_univ, true_and] at hp
-  exact ⟨⟨p, hp.2⟩, by simpa [hp.2] using hp.1, rfl⟩
+  refine sum_congr rfl fun v _ ↦ (card_bij (fun x _ ↦ x.val)
+    (fun x hx ↦ by simpa [x.property] using hx) (fun _ _ _ _ ↦ Subtype.ext)
+    fun p hp ↦ ⟨⟨p, (mem_filter.1 hp).2⟩, by simpa [(mem_filter.1 hp).2] using hp, rfl⟩).symm
 
 /-- **The cloud charge**: if the multigraphs on the clouds have spectral expansion at most `μ` and
 `σ v` is a most frequent label of the cloud of every vertex `v`, then the cloud-links violated by
@@ -313,43 +279,27 @@ private theorem mul_card_filter_ne_le_card_filter_isRight [DecidableEq α]
       #{q ∈ (G.degreeReduce H).toConstraintGraph.unsatEdges A | q.2.isRight} := by
   classical
   set T : Finset V := univ.image G.endpoint
-  /- The darts of the multigraph on the cloud of `v` joining differently labelled half-edges, and
-  their embedding into the cloud-links. -/
   set Dis : ∀ v, Finset (G.Cloud v × D) := fun v ↦ {r | A r.1.val ≠ A ((H v).neighbor r.1 r.2).val}
-  set f : ∀ v, G.Cloud v × D → (E × Bool) × (Unit ⊕ D) := fun _ r ↦ (r.1.val, .inr r.2)
-  have hf (v : V) : Function.Injective (f v) := fun _ _ h ↦ by
-    simp only [f, Prod.mk.injEq, Sum.inr.injEq] at h
-    exact Prod.ext (Subtype.ext h.1) h.2
-  /- In each cloud, the disagreeing darts are many. -/
-  have hcloud (v : V) : (1 - μ) * Fintype.card D * #{x : G.Cloud v | A x.val ≠ σ v} ≤ #(Dis v) := by
-    refine le_trans ?_
-      ((H v).mul_card_filter_ne_le_card_filter_ne_neighbor (fun x ↦ A x.val) (hσ v))
-    gcongr
-    linarith [hH v]
-  /- The disagreeing darts of different clouds give different violated cloud-links. -/
-  have hdisj : (T : Set V).PairwiseDisjoint fun v ↦ (Dis v).image (f v) :=
-    fun _ _ _ _ hvw ↦ disjoint_left.2 fun q hq hq' ↦ by
-      obtain ⟨r, -, rfl⟩ := mem_image.1 hq
-      obtain ⟨r', -, h⟩ := mem_image.1 hq'
-      exact hvw (r.1.property.symm.trans
-        ((congrArg (fun q ↦ G.endpoint q.1) h).symm.trans r'.1.property))
-  have hsub : T.biUnion (fun v ↦ (Dis v).image (f v)) ⊆
-      {q ∈ (G.degreeReduce H).toConstraintGraph.unsatEdges A | q.2.isRight} := fun q hq ↦ by
-    obtain ⟨v, -, r, hr, rfl⟩ := by simpa only [mem_biUnion, mem_image] using hq
-    rw [mem_filter, mem_unsatEdges, satisfies_degreeReduce_inr, neighbor_cloudGraph H r.1]
-    exact ⟨by simpa [Dis] using hr, rfl⟩
   calc (1 - μ) * Fintype.card D * #{p | A p ≠ σ (G.endpoint p)}
       = ∑ v ∈ T, (1 - μ) * Fintype.card D * #{x : G.Cloud v | A x.val ≠ σ v} := by
-        rw [G.card_filter_ne_endpoint_eq_sum A σ, mul_sum]
-    _ ≤ ∑ v ∈ T, (#((Dis v).image (f v)) : ℝ) := by
-        refine sum_le_sum fun v _ ↦ ?_
-        rw [card_image_of_injective _ (hf v)]
-        exact hcloud v
-    _ = #(T.biUnion fun v ↦ (Dis v).image (f v)) := by
-        rw [card_biUnion hdisj]
-        push_cast
-        rfl
-    _ ≤ _ := by exact_mod_cast card_le_card hsub
+        rw [G.card_filter_ne_endpoint_eq_sum A σ, Nat.cast_sum, mul_sum]
+    _ ≤ ∑ v ∈ T, (#(Dis v) : ℝ) := by
+        gcongr with v _
+        refine le_trans ?_
+          ((H v).mul_card_filter_ne_le_card_filter_ne_neighbor (fun x ↦ A x.val) (hσ v))
+        gcongr
+        exact hH v
+    _ ≤ _ := by
+        rw [← Nat.cast_sum, ← card_sigma]
+        refine Nat.cast_le.2 (card_le_card_of_injOn (fun x ↦ (x.2.1.val, .inr x.2.2))
+          (fun ⟨v, r⟩ hx ↦ ?_) fun ⟨v, r⟩ _ ⟨v', r'⟩ _ h ↦ ?_)
+        · simp only [mem_coe, mem_sigma, mem_filter, mem_univ, true_and, Dis] at hx
+          rw [mem_coe, mem_filter, mem_unsatEdges, satisfies_degreeReduce_inr,
+            neighbor_cloudGraph H r.1]
+          exact ⟨hx.2, rfl⟩
+        · simp only [Prod.mk.injEq, Sum.inr.injEq] at h
+          obtain rfl : v = v' := r.1.property.symm.trans (h.1 ▸ r'.1.property)
+          exact Sigma.ext rfl (heq_of_eq (Prod.ext (Subtype.ext h.1) h.2))
 
 /-- **Soundness of degree reduction** [Dinur, Section 3.1][Dinur2005]: if the multigraphs on the
 clouds have spectral expansion at most `μ`, every labelling of the half-edges violates a proportion
@@ -360,46 +310,34 @@ theorem le_unsatFrac_degreeReduce [Nonempty α] (hH : ∀ v, (H v).spectralExpan
     min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatVal ≤
       (G.degreeReduce H).toConstraintGraph.unsatFrac A := by
   classical
-  choose σ hσ using exists_forall_card_filter_le_card_filter (G := G) A
   set c := (1 - μ) * Fintype.card D
-  set U := (G.degreeReduce H).toConstraintGraph.unsatEdges A
-  have hcloud := mul_card_filter_ne_le_card_filter_isRight H hH A σ hσ
-  have hedge := card_unsatEdges_le_card_filter_isLeft_add H A σ
-  have hsplit : #{q ∈ U | q.2.isLeft} + #{q ∈ U | q.2.isRight} = #U := by
-    rw [← card_union_of_disjoint (disjoint_filter.2 fun q _ h h' ↦ by
-      rcases q with ⟨_, _ | _⟩ <;> simp_all), ← filter_or]
-    congr 1
-    exact filter_true_of_mem fun q _ ↦ by rcases q with ⟨_, _ | _⟩ <;> simp
-  /- The number of edges violated by `σ` is at least `|E|` times the value. -/
-  have hval : Fintype.card E * G.unsatVal ≤ #(G.unsatEdges σ) := by
-    rw [← card_mul_unsatFrac]
-    exact mul_le_mul_of_nonneg_left (G.unsatVal_le σ) (Nat.cast_nonneg _)
-  /- Trading the two charges off. -/
-  have hU : min 1 c * #(G.unsatEdges σ) ≤ #U := by
-    have hedge' : (#(G.unsatEdges σ) : ℝ) ≤ #{q ∈ U | q.2.isLeft} +
-        #{p | A p ≠ σ (G.endpoint p)} := by exact_mod_cast hedge
-    rw [show (#U : ℝ) = #{q ∈ U | q.2.isLeft} + #{q ∈ U | q.2.isRight} by
-      exact_mod_cast hsplit.symm]
-    rcases le_total 1 c with hc | hc
-    · rw [min_eq_left hc]
-      nlinarith [Nat.cast_nonneg (α := ℝ) #{q ∈ U | q.2.isLeft}]
-    rw [min_eq_right hc]
-    rcases le_total c 0 with hc₀ | hc₀
-    · exact (mul_nonpos_of_nonpos_of_nonneg hc₀ (Nat.cast_nonneg _)).trans (by positivity)
-    · nlinarith [Nat.cast_nonneg (α := ℝ) #{q ∈ U | q.2.isLeft},
-        Nat.cast_nonneg (α := ℝ) #{p | A p ≠ σ (G.endpoint p)}]
-  have hA := (G.degreeReduce H).card_mul_card_mul_unsatFrac A
-  rw [Fintype.card_prod, Fintype.card_bool, Fintype.card_sum, Fintype.card_unit] at hA
-  push_cast at hA
-  rcases isEmpty_or_nonempty E with hE | hE
+  rcases le_or_gt (min 1 c) 0 with hm | hm
+  · exact (mul_nonpos_of_nonpos_of_nonneg (div_nonpos_of_nonpos_of_nonneg hm (by positivity))
+      G.unsatVal_nonneg).trans (unsatFrac_nonneg _ _)
+  rcases isEmpty_or_nonempty E with _ | _
   · rw [G.unsatVal_of_isEmpty, mul_zero]
     exact unsatFrac_nonneg _ _
-  have hE' : (0 : ℝ) < Fintype.card E := Nat.cast_pos.2 Fintype.card_pos
+  choose σ hσ using fun v ↦ Fintype.exists_forall_card_filter_le_card_filter
+    fun x : G.Cloud v ↦ A x.val
+  set U := (G.degreeReduce H).toConstraintGraph.unsatEdges A
+  have hsplit : (#{q ∈ U | q.2.isLeft} : ℝ) + #{q ∈ U | q.2.isRight} = #U := by
+    simpa only [Nat.cast_add, Bool.not_eq_true, Sum.isLeft_eq_false] using
+      congrArg (Nat.cast (R := ℝ)) (U.card_filter_add_card_filter_not (·.2.isLeft))
+  have hedge : (#(G.unsatEdges σ) : ℝ) ≤
+      #{q ∈ U | q.2.isLeft} + #{p | A p ≠ σ (G.endpoint p)} := by
+    exact_mod_cast card_unsatEdges_le_card_filter_isLeft_add H A σ
+  have hU : min 1 c * #(G.unsatEdges σ) ≤ #U := by
+    nlinarith [mul_card_filter_ne_le_card_filter_isRight H hH A σ hσ,
+      min_le_left 1 c, min_le_right 1 c,
+      Nat.cast_nonneg (α := ℝ) #{q ∈ U | q.2.isLeft},
+      Nat.cast_nonneg (α := ℝ) #{p | A p ≠ σ (G.endpoint p)}]
+  have hA := (G.degreeReduce H).card_mul_card_mul_unsatFrac A
+  simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_sum, Fintype.card_unit,
+    Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] at hA
   rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-  rcases le_total (min 1 c) 0 with hm | hm
-  · nlinarith [mul_nonpos_of_nonpos_of_nonneg hm G.unsatVal_nonneg,
-      unsatFrac_nonneg (G.degreeReduce H).toConstraintGraph A]
-  · nlinarith [mul_le_mul_of_nonneg_left hval hm]
+  nlinarith [Nat.cast_pos (α := ℝ).2 (Fintype.card_pos (α := E)),
+    mul_le_mul_of_nonneg_left (G.card_mul_unsatFrac σ ▸
+      mul_le_mul_of_nonneg_left (G.unsatVal_le σ) (Nat.cast_nonneg _)) hm.le]
 
 /-- **Soundness of degree reduction** [Dinur, Section 3.1][Dinur2005]: if the multigraphs on the
 clouds have spectral expansion at most `μ`, degree reduction divides the value by at most
@@ -418,11 +356,10 @@ theorem satisfiable_degreeReduce_iff [Fintype E] [DecidableEq V] [Fintype D] [No
     (G.degreeReduce H).toConstraintGraph.Satisfiable ↔ G.Satisfiable := by
   refine ⟨fun h ↦ ?_, satisfiable_degreeReduce H⟩
   rw [← unsatVal_eq_zero_iff] at h ⊢
-  have hD : (0 : ℝ) < Fintype.card D := by exact_mod_cast Fintype.card_pos
-  have hc : 0 < min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) :=
-    div_pos (lt_min one_pos (mul_pos (sub_pos.2 hμ) hD)) (by positivity)
-  exact le_antisymm (nonpos_of_mul_nonpos_right (h ▸ le_unsatVal_degreeReduce H hH) hc)
-    G.unsatVal_nonneg
+  have : 0 < 1 - μ := sub_pos.2 hμ
+  have : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
+  have : 0 < min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) := by positivity
+  nlinarith [le_unsatVal_degreeReduce H hH, G.unsatVal_nonneg]
 
 end ConstraintGraph
 

@@ -153,20 +153,16 @@ theorem spectralExpansion_preprocessWith_le :
     (G.preprocessWith X).graph.spectralExpansion ≤
       1 - (1 - μ) * Fintype.card D / (2 * Fintype.card D + 2) := by
   set R := (G.degreeReduce X.cloud).graph
-  have h₁ := R.spectralExpansion_le_one
-  have h₂ := X.spectralExpansion_whole_le
   have h₃ := R.spectralExpansion_union_le X.whole
   have h₄ := (R.union X.whole).spectralExpansion_addLoops_le (E := Unit)
   change ((R.union X.whole).addLoops Unit).spectralExpansion ≤ _
-  simp only [Fintype.card_sum, Fintype.card_unit] at h₃ h₄
-  push_cast at h₃ h₄
-  have hd : (0 : ℝ) ≤ Fintype.card D := Nat.cast_nonneg _
+  simp only [Fintype.card_sum, Fintype.card_unit, Nat.cast_add, Nat.cast_one] at h₃ h₄
   rw [le_div_iff₀ (by positivity)] at h₃ h₄
-  rw [show 1 - (1 - μ) * (Fintype.card D : ℝ) / (2 * Fintype.card D + 2) =
-      (2 + Fintype.card D + Fintype.card D * μ) / (2 * Fintype.card D + 2) by field_simp; ring,
-    le_div_iff₀ (by positivity)]
-  nlinarith [mul_le_mul_of_nonneg_left h₁ (by positivity : (0 : ℝ) ≤ 1 + Fintype.card D),
-    mul_le_mul_of_nonneg_left h₂ hd]
+  rw [le_sub_comm, div_le_iff₀ (by positivity)]
+  nlinarith [mul_le_mul_of_nonneg_left R.spectralExpansion_le_one
+      (by positivity : (0 : ℝ) ≤ 1 + Fintype.card D),
+    mul_le_mul_of_nonneg_left X.spectralExpansion_whole_le
+      (Nat.cast_nonneg (α := ℝ) (Fintype.card D))]
 
 variable [Nonempty α]
 
@@ -176,9 +172,7 @@ theorem unsatVal_preprocessWith :
       (G.degreeReduce X.cloud).toConstraintGraph.unsatVal / 2 := by
   rw [preprocessWith, RegularConstraintGraph.unsatVal_addLoops,
     RegularConstraintGraph.unsatVal_addTrivial]
-  simp only [Fintype.card_sum, Fintype.card_unit]
-  have h₁ : (1 + Fintype.card D + Fintype.card D : ℝ) ≠ 0 := by positivity
-  push_cast
+  simp only [Fintype.card_sum, Fintype.card_unit, Nat.cast_add, Nat.cast_one]
   field_simp
   ring
 
@@ -193,14 +187,11 @@ theorem satisfiable_preprocessWith_iff [Nonempty D] (hμ : μ < 1) :
 theorem le_unsatVal_preprocessWith :
     min 1 ((1 - μ) * Fintype.card D) / (4 * (1 + Fintype.card D)) * G.unsatVal ≤
       (G.preprocessWith X).toConstraintGraph.unsatVal := by
-  have h := G.le_unsatVal_degreeReduce X.cloud X.spectralExpansion_cloud_le
-  rw [unsatVal_preprocessWith]
-  calc min 1 ((1 - μ) * Fintype.card D) / (4 * (1 + Fintype.card D)) * G.unsatVal
-      = min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatVal / 2 := by
-        have : (0 : ℝ) < 1 + Fintype.card D := by positivity
-        field_simp
-        ring
-    _ ≤ _ := by gcongr
+  rw [unsatVal_preprocessWith,
+    show (4 : ℝ) * (1 + Fintype.card D) = 2 * (1 + Fintype.card D) * 2 by ring,
+    ← div_div, div_mul_eq_mul_div]
+  gcongr
+  exact G.le_unsatVal_degreeReduce X.cloud X.spectralExpansion_cloud_le
 
 /-- Preprocessing does not increase the value. -/
 theorem unsatVal_preprocessWith_le :
@@ -208,7 +199,7 @@ theorem unsatVal_preprocessWith_le :
   rw [unsatVal_preprocessWith]
   nlinarith [G.one_add_card_mul_unsatVal_degreeReduce_le X.cloud,
     (G.degreeReduce X.cloud).toConstraintGraph.unsatVal_nonneg,
-    (Nat.cast_nonneg (Fintype.card D) : (0 : ℝ) ≤ Fintype.card D)]
+    Nat.cast_nonneg (α := ℝ) (Fintype.card D)]
 
 end SpecifiedRotations
 
