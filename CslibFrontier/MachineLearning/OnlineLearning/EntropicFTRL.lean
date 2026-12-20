@@ -83,6 +83,7 @@ Exact section and corollary numbers below beyond those verified in
 public section
 
 open Finset Real
+open Cslib.ForMathlib (StrongConvexOnWrt)
 open Cslib.MachineLearning.OnlineLearning.Experts
 open Cslib.Probability.PMF
 

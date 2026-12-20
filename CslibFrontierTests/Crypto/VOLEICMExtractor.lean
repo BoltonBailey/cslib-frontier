@@ -897,8 +897,8 @@ example :
   not_ringMulCheck_succWithin_lt (n := fun _ => (7 * 11) ^ 2) (fun A _ => A)
     (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 7) (κ₀ := 0) (r₀ := ())
     (by norm_num) (ringMulGapAdv ((7 * 11) ^ 2)) trivial rfl (by
-      rw [Nat.minFac_mul_pow (p := 7) (q := 11) (ζ := 2) (by norm_num) (by norm_num)
-        (by norm_num) (by norm_num)]
+      rw [Cslib.ForMathlib.Nat.minFac_mul_pow (p := 7) (q := 11) (ζ := 2) (by norm_num)
+        (by norm_num) (by norm_num) (by norm_num)]
       norm_num)
 
 example {Resource : Type} (m_x m_y m_z delta : ZMod (2 ^ 32))

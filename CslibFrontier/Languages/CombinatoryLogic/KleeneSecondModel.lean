@@ -84,13 +84,14 @@ chosen once, so they are computable, and `K₂^rec` is a sub-pca with the same `
 public section
 
 open Encodable Denumerable Nat.RecursiveIn Nat.RecursiveIn.Code
+open Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 namespace Cslib.PartialCombinatoryAlgebra
 
 /-- The partial function that `a` computes on `x` in Kleene's second model: the oracle code with
 index `a 0`, run relative to the join of the tail `n ↦ a (n + 1)` with `x`. -/
 @[expose] def kleeneTwoEval (a x : ℕ → ℕ) : ℕ →. ℕ :=
-  Code.eval (Partrec.join (fun n => a (n + 1) : ℕ → ℕ) x) (ofNat Code (a 0))
+  Code.eval (Cslib.ForMathlib.Partrec.join (fun n => a (n + 1) : ℕ → ℕ) x) (ofNat Code (a 0))
 
 /-- The element of `K₂` running the oracle code `c` with the parameter `p`: its first entry is the
 index of `c`, and its tail is `p`. -/
@@ -99,7 +100,7 @@ index of `c`, and its tail is `p`. -/
 
 @[simp]
 theorem kleeneTwoEval_kleeneTwoCode (c : Code) (p x : ℕ → ℕ) :
-    kleeneTwoEval (kleeneTwoCode c p) x = Code.eval (Partrec.join p x) c := by
+    kleeneTwoEval (kleeneTwoCode c p) x = Code.eval (Cslib.ForMathlib.Partrec.join p x) c := by
   simp [kleeneTwoEval, kleeneTwoCode]
 
 /-- Application in Kleene's second model: the partial map on Baire space that the code with
@@ -152,14 +153,14 @@ private noncomputable def univ : Code :=
 /-- The code that, given codes computing `a` and `x`, computes `a ⬝ x` entry by entry. It first
 evaluates both codes at the entry, so that it diverges wherever they do. -/
 private noncomputable def apCode (cf cg : Code) : Code :=
-  comp right (pair (pair cf cg) (comp (univ.subst (join (comp cf succ) cg))
+  comp right (pair (pair cf cg) (comp (subst univ (join (comp cf succ) cg))
     (pair (comp cf zero) (pair left right))))
 
 private theorem eval_apCode {h : ℕ →. ℕ} {cf cg : Code} {y z : ℕ → ℕ}
     (hf : Code.eval h cf = (y : ℕ →. ℕ)) (hg : Code.eval h cg = (z : ℕ →. ℕ)) :
     Code.eval h (apCode cf cg) = kleeneTwoEval y z := by
   have hq : Code.eval h (join (comp cf succ) cg) =
-      Partrec.join (fun n => y (n + 1) : ℕ → ℕ) z := by
+      Cslib.ForMathlib.Partrec.join (fun n => y (n + 1) : ℕ → ℕ) z := by
     rw [eval_join, hg]
     congr 1
     funext n
@@ -168,9 +169,9 @@ private theorem eval_apCode {h : ℕ →. ℕ} {cf cg : Code} {y z : ℕ → ℕ
     exact Part.bind_some _ _
   funext n
   have hu := Classical.choose_spec exists_universal (joinFun (fun n => y (n + 1)) z) (y 0) n
-  have hj : Partrec.join (fun n => y (n + 1) : ℕ → ℕ) z =
+  have hj : Cslib.ForMathlib.Partrec.join (fun n => y (n + 1) : ℕ → ℕ) z =
       ((joinFun (fun n => y (n + 1)) z : ℕ → ℕ) : ℕ →. ℕ) :=
-    Partrec.join_coe _ _
+    Cslib.ForMathlib.Partrec.join_coe _ _
   rw [← hj] at hu
   simp [apCode, Code.eval, hf, hg, eval_subst, hq, Seq.seq, pure, PFun.pure, univ, hu,
     kleeneTwoEval, Part.bind_pfun, Part.bind_some_eq_map, Part.map_map, Function.comp_def,
@@ -189,7 +190,7 @@ private noncomputable def codeK : Code :=
 
 /-- The code of `s ⬝ a ⬝ b`, run with the parameter `a ⊕ b`: apply `a ⬝ c` to `b ⬝ c`. -/
 private noncomputable def codeS₂ : Code :=
-  apCode (apCode (joinLeft.subst joinLeft) joinRight) (apCode (joinRight.subst joinLeft) joinRight)
+  apCode (apCode (subst joinLeft joinLeft) joinRight) (apCode (subst joinRight joinLeft) joinRight)
 
 /-- The code of `s ⬝ a`, run with the parameter `a`: prepend the index of `codeS₂` to `a ⊕ b`. -/
 private noncomputable def codeS₁ : Code :=
@@ -222,15 +223,15 @@ private theorem kApp_s_a (a b : ℕ → ℕ) :
     kApp (kleeneTwoCode codeS₁ a) b = Part.some (kleeneTwoCode codeS₂ (joinFun a b)) :=
   kApp_eq_some <| by
     rw [kleeneTwoEval_kleeneTwoCode]
-    exact eval_consCode _ (Partrec.join_coe a b)
+    exact eval_consCode _ (Cslib.ForMathlib.Partrec.join_coe a b)
 
 private theorem kApp_s_a_b (a b c : ℕ → ℕ) :
     kApp (kleeneTwoCode codeS₂ (joinFun a b)) c = ap kApp (kApp a c) (kApp b c) := by
-  have hJ : Partrec.join a b = (joinFun a b : ℕ →. ℕ) := Partrec.join_coe a b
-  set h := Partrec.join (joinFun a b) c
-  have hL : Code.eval h (joinLeft.subst joinLeft) = (a : ℕ →. ℕ) := by
+  have hJ : ForMathlib.Partrec.join a b = (joinFun a b : ℕ →. ℕ) := ForMathlib.Partrec.join_coe a b
+  set h := Cslib.ForMathlib.Partrec.join (joinFun a b) c
+  have hL : Code.eval h (subst joinLeft joinLeft) = (a : ℕ →. ℕ) := by
     rw [eval_subst, eval_joinLeft, ← hJ, eval_joinLeft]
-  have hR : Code.eval h (joinRight.subst joinLeft) = (b : ℕ →. ℕ) := by
+  have hR : Code.eval h (subst joinRight joinLeft) = (b : ℕ →. ℕ) := by
     rw [eval_subst, eval_joinLeft, ← hJ, eval_joinRight]
   have hC : Code.eval h joinRight = (c : ℕ →. ℕ) := eval_joinRight _ _
   have hA := eval_apCode hL hC
@@ -281,7 +282,8 @@ theorem dom_kleeneTwo_app {a x : ℕ → ℕ} :
 /-- **The interpreter of `K₂`.** One oracle code computes `a ⬝ x` entry by entry, relative to the
 join `a ⊕ x` of the element with its argument. -/
 theorem exists_kleeneTwo_interpreter :
-    ∃ u : Code, ∀ a x : ℕ → ℕ, Code.eval (Partrec.join a x) u = kleeneTwoEval a x :=
+    ∃ u : Code, ∀ a x : ℕ → ℕ,
+      Code.eval (Cslib.ForMathlib.Partrec.join a x) u = kleeneTwoEval a x :=
   ⟨apCode joinLeft joinRight, fun _ _ => eval_apCode (eval_joinLeft _ _) (eval_joinRight _ _)⟩
 
 /-- Each entry of `a ⬝ x` is a clocked oracle program over the interface of two oracles, run with
@@ -290,7 +292,7 @@ answered by `splitHandler`. -/
 theorem kleeneTwoEval_eq_clocked (a x : ℕ → ℕ) (n : ℕ) :
     kleeneTwoEval a x n = ClockedComp.eval
       (OracleComp.sumHandler ((fun n => a (n + 1) : ℕ → ℕ) : ℕ →. ℕ) (x : ℕ →. ℕ))
-      (((ofNat Code (a 0)).toClocked n).subst splitHandler) := by
+      ((toClocked (ofNat Code (a 0)) n).subst splitHandler) := by
   rw [eval_subst_splitHandler _ _ (stable_toClocked _ _ n), eval_toClocked]
   rfl
 
@@ -326,9 +328,9 @@ theorem computable_of_mem_kleeneTwo_app {a x y : ℕ → ℕ} (ha : Computable a
       (Primrec.nat_mul.to_comp.comp (Computable.const 2)
         (ha.comp (Computable.succ.comp Primrec.nat_div2.to_comp)))
   have hev : Code.eval (joinFun (fun n => a (n + 1)) x : ℕ →. ℕ) (ofNat Code (a 0)) = y := by
-    have hj : Partrec.join (fun n => a (n + 1) : ℕ → ℕ) x =
+    have hj : Cslib.ForMathlib.Partrec.join (fun n => a (n + 1) : ℕ → ℕ) x =
         ((joinFun (fun n => a (n + 1)) x : ℕ → ℕ) : ℕ →. ℕ) :=
-      Partrec.join_coe _ _
+      Cslib.ForMathlib.Partrec.join_coe _ _
     rw [← hj]
     exact mem_evalStream.1 hy
   exact Partrec.nat_iff.2 (Nat.RecursiveIn.partrec_of_oracle

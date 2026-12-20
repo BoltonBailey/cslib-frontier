@@ -43,6 +43,8 @@ on `O(p²)` vertices (`card_corrDigraphV_le`).
 
 public section
 
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
+
 /-- Variables of the correlation `3`-SAT formula on `Fin p`: diagonal `C_{ii}` and
 upper-triangular off-diagonal `C_{ij}` (`i < j`). -/
 inductive CorrVar (p : ℕ) : Type
@@ -400,7 +402,7 @@ private theorem List.consecutivePairs_slotVisit_mem {p : ℕ} (hp : 1 ≤ p) (b 
     try split_ifs at hmem with ho
   all_goals
     simp only [List.append_nil, List.cons_append, List.nil_append,
-      List.consecutivePairs_cons_cons, List.consecutivePairs_singleton, List.mem_cons,
+      consecutivePairs_cons_cons, List.consecutivePairs_singleton, List.mem_cons,
       Prod.mk.injEq, List.not_mem_nil, or_false] at hmem
     casesm* _ ∨ _ <;> obtain ⟨rfl, rfl⟩ := hmem <;>
     first
@@ -477,7 +479,7 @@ private theorem List.consecutivePairs_varBlock_mem {p : ℕ} (hp : 1 ≤ p) (b :
       omega
   · -- gate, last chain vertex, slots downwards
     rw [List.consecutivePairs_append (List.cons_ne_nil _ _) (List.flatMap_ne_nil hrev hsv)] at hmem
-    simp only [List.consecutivePairs_cons_cons, List.consecutivePairs_singleton,
+    simp only [consecutivePairs_cons_cons, List.consecutivePairs_singleton,
       List.nil_append, List.cons_append, List.getLast_cons (List.cons_ne_nil _ _),
       List.getLast_singleton, List.mem_cons, Prod.mk.injEq] at hmem
     rcases hmem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | h

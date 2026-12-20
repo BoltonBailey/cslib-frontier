@@ -104,6 +104,7 @@ requiring bounded losses):
 public section
 
 open MeasureTheory ProbabilityTheory Real Finset Cslib.Probability
+open Cslib.ForMathlib (strongConvexOn_mul_norm_sq)
 open scoped BigOperators NNReal
 
 namespace Cslib.MachineLearning

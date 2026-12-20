@@ -43,6 +43,7 @@ public section
 namespace Cslib.Complexity.Graph.RotationRecognition
 
 open Polygonal
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 -- This is the actual parameter change used when the global member is the literal
 -- original line. Strict source cuts keep every local open contact globally open.
@@ -213,18 +214,18 @@ private theorem patch_word_pair_cases {ι : Type*} (L : List ι) (a b : ℂ)
   · rcases tag with v | z
     · cases v <;> simp [emit] at hp
     · exact Or.inl ⟨z, by simpa [tags] using htag, by
-        simpa only [emit, List.consecutivePairs_cons_cons, List.consecutivePairs_singleton,
+        simpa only [emit, consecutivePairs_cons_cons, List.consecutivePairs_singleton,
           List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] using hp⟩
   · dsimp only [tags] at hp
     cases L with
     | nil =>
       obtain ⟨rfl, rfl⟩ : tag = .inl false ∧ next = .inl true := by
-        simpa [List.consecutivePairs_cons_cons, List.consecutivePairs_singleton] using hp
+        simpa [consecutivePairs_cons_cons, List.consecutivePairs_singleton] using hp
       exact Or.inr (Or.inl ⟨rfl, hx, hy⟩)
     | cons z zs =>
       rw [List.consecutivePairs_append (by simp) (by simp), List.mem_append] at hp
       rcases hp with hp | hp
-      · rw [List.map_cons, List.consecutivePairs_cons_cons, List.mem_cons] at hp
+      · rw [List.map_cons, consecutivePairs_cons_cons, List.mem_cons] at hp
         rcases hp with hp | hp
         · rcases Prod.mk.inj hp with ⟨rfl, rfl⟩
           exact Or.inr (Or.inr (Or.inl ⟨List.cons_ne_nil _ _, hx, hy⟩))
@@ -377,7 +378,7 @@ private theorem assembled_support_cases {I : FixedRotationInput}
       cases hL : A.centers e with
       | nil =>
         exact fun j => ⟨(D.route e).start, (D.route e).finish,
-          by simp [word, hL, List.consecutivePairs_cons_cons, List.consecutivePairs_singleton],
+          by simp [word, hL, consecutivePairs_cons_cons, List.consecutivePairs_singleton],
           Route.eval_line _ _ j t⟩
       | cons z zs =>
         intro j

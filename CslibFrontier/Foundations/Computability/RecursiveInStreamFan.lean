@@ -34,18 +34,19 @@ search over a test that is primitive recursive in the prefixes
 
 ## Main definitions
 
-* `Nat.RecursiveIn.box`: the compact box `{x | ∀ n, x n ≤ b n}` in Baire space.
-* `Nat.RecursiveIn.cantorSpace`: Cantor space `{x | ∀ n, x n ≤ 1}` as a subset of Baire space.
+* `Cslib.ForMathlib.Nat.RecursiveIn.box`: the compact box `{x | ∀ n, x n ≤ b n}` in Baire space.
+* `Cslib.ForMathlib.Nat.RecursiveIn.cantorSpace`: Cantor space `{x | ∀ n, x n ≤ 1}` as a subset of
+  Baire space.
 
 ## Main results
 
-* `Nat.RecursiveIn.StreamComputableIn.exists_uniformModulus_box`: a map computable relative to `p`
-  and total on `box b` has a uniform modulus of continuity on `box b` that is computable relative
-  to `p ⊕ b`.
-* `Nat.RecursiveIn.StreamComputableIn.exists_uniformModulus`: the effective fan theorem for Cantor
-  space, with a modulus computable relative to `p`.
-* `Nat.RecursiveIn.StreamComputable.exists_computable_uniformModulus`: for a computable map the
-  modulus is computable.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn.exists_uniformModulus_box`: a map computable
+  relative to `p` and total on `box b` has a uniform modulus of continuity on `box b` that is
+  computable relative to `p ⊕ b`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn.exists_uniformModulus`: the effective fan
+  theorem for Cantor space, with a modulus computable relative to `p`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputable.exists_computable_uniformModulus`: for a
+  computable map the modulus is computable.
 
 ## Implementation notes
 
@@ -75,9 +76,11 @@ claimed.
 public section
 
 open Encodable Denumerable PiNat
-open scoped Partrec Computability
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
+open scoped Cslib.ForMathlib.Partrec Computability
 
-namespace Nat.RecursiveIn
+namespace Cslib.ForMathlib.Nat.RecursiveIn
 
 /-- The compact box `{x | ∀ n, x n ≤ b n}` in Baire space, the product of the finite intervals
 `[0, b n]`. -/
@@ -151,7 +154,7 @@ private def jn (p x : ℕ → ℕ) : ℕ → ℕ := fun n =>
 
 private theorem join_eq_jn (p x : ℕ → ℕ) :
     ((p : ℕ →. ℕ) ⊕ (x : ℕ →. ℕ)) = ((jn p x : ℕ → ℕ) : ℕ →. ℕ) :=
-  Partrec.join_coe p x
+  Cslib.ForMathlib.Partrec.join_coe p x
 
 private theorem jn_mem_cylinder {p x z : ℕ → ℕ} {s : ℕ} (h : z ∈ cylinder x s) :
     jn p z ∈ cylinder (jn p x) s := by
@@ -287,10 +290,10 @@ private theorem hasUniformCode_modulus (c : Code) :
   obtain ⟨e, he⟩ := hasUniformCode_prefixOf
   have hpre₁ : HasUniformCode (fun i : (ℕ → ℕ) × (ℕ → ℕ) => (i.1 : ℕ →. ℕ) ⊕ (i.2 : ℕ →. ℕ))
       fun i k => Part.some (encode (prefixOf i.1 k)) :=
-    ⟨e.subst joinLeft, fun i => by rw [eval_subst, eval_joinLeft, he]⟩
+    ⟨subst e joinLeft, fun i => by rw [eval_subst, eval_joinLeft, he]⟩
   have hpre₂ : HasUniformCode (fun i : (ℕ → ℕ) × (ℕ → ℕ) => (i.1 : ℕ →. ℕ) ⊕ (i.2 : ℕ →. ℕ))
       fun i k => Part.some (encode (prefixOf i.2 k)) :=
-    ⟨e.subst joinRight, fun i => by rw [eval_subst, eval_joinRight, he]⟩
+    ⟨subst e joinRight, fun i => by rw [eval_subst, eval_joinRight, he]⟩
   have hwith : HasUniformCode (fun i : (ℕ → ℕ) × (ℕ → ℕ) => (i.1 : ℕ →. ℕ) ⊕ (i.2 : ℕ →. ℕ))
       fun i q => Part.some (Nat.pair q (Nat.pair (encode (prefixOf i.1 q.unpair.2))
         (encode (prefixOf i.2 q.unpair.2)))) :=
@@ -338,7 +341,7 @@ theorem StreamComputableIn.exists_uniformModulus_box {p b : ℕ → ℕ} {F : (�
   have ex := Code.exists_test hc hdom
   refine ⟨fun n => Nat.find (ex n), ?_, fun n x hx y hy hxy => ?_⟩
   · obtain ⟨d, hd⟩ := Code.hasUniformCode_modulus c
-    refine Code.turingReducible_iff_exists_code.2 ⟨d, ?_⟩
+    refine turingReducible_iff_exists_code.2 ⟨d, ?_⟩
     rw [hd (p, b)]
     funext n
     refine Part.eq_some_iff.2 (Nat.mem_rfind.2 ⟨Part.mem_some_iff.2 (Nat.find_spec (ex n)).symm,
@@ -359,7 +362,7 @@ theorem StreamComputableIn.exists_uniformModulus {p : ℕ → ℕ} {F : (ℕ →
       ∀ n, ∀ x (hx : x ∈ cantorSpace) y (hy : y ∈ cantorSpace), (∀ i < m n, x i = y i) →
         (F x).get (hdom x hx) n = (F y).get (hdom y hy) n := by
   obtain ⟨m, hm, h⟩ := StreamComputableIn.exists_uniformModulus_box (b := fun _ => 1) hF hdom
-  exact ⟨m, hm.trans (join_le _ _ _ (TuringReducible.refl _)
+  exact ⟨m, hm.trans (Cslib.ForMathlib.join_le _ _ _ (TuringReducible.refl _)
     (Partrec.recursiveIn (Computable.const 1).partrec)), h⟩
 
 /-- **The effective fan theorem for computable maps.** A computable partial map on Baire space that
@@ -372,4 +375,4 @@ theorem StreamComputable.exists_computable_uniformModulus {F : (ℕ → ℕ) →
   obtain ⟨m, hm, h⟩ := StreamComputableIn.exists_uniformModulus hF hdom
   exact ⟨m, hm.partrec_of_const (s := 0), h⟩
 
-end Nat.RecursiveIn
+end Cslib.ForMathlib.Nat.RecursiveIn

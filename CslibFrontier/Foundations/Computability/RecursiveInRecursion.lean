@@ -32,8 +32,9 @@ code that evaluates every oracle code relative to every partial oracle
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.fixed_point`: the relativized recursion theorem, uniform in the oracle.
-* `Nat.RecursiveIn.Code.fixed_point₂`: its parameterized form.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.fixed_point`: the relativized recursion theorem, uniform
+  in the oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.fixed_point₂`: its parameterized form.
 
 ## Relation to the unrelativized recursion theorem
 
@@ -66,8 +67,10 @@ codes. Both extend the source in two ways.
 public section
 
 open Encodable Denumerable
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
 
-namespace Nat.RecursiveIn.Code
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-- **The relativized recursion theorem, uniform in the oracle.** For every computable map `f`
 on oracle codes there is a code `c` such that `f c` and `c` compute the same function relative to
@@ -104,4 +107,4 @@ theorem fixed_point₂ (cf : Code) :
     (primrec₂_curry.comp (_root_.Primrec.const cf) _root_.Primrec.encode).to_comp).imp
     fun c hc g n => by rw [← hc g, eval_curry]
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

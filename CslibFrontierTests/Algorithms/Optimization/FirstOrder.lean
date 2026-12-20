@@ -47,6 +47,7 @@ namespace CslibFrontierTests.Algorithms.Optimization.FirstOrder
 open Set
 open scoped RealInnerProductSpace
 open Cslib.Algorithms.Optimization.FirstOrder
+open Cslib.ForMathlib (strongConvexOn_mul_norm_sq)
 
 /-! ### 1D calculus bridges: global `x ↦ x ^ 2` and bounded-domain `x ↦ x ^ 3 / 6` -/
 

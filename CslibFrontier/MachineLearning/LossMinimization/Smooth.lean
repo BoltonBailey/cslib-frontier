@@ -64,6 +64,7 @@ loss off the set the rule minimizes over.
 public section
 
 open MeasureTheory Set
+open Cslib.ForMathlib (strongConvexOn_mul_norm_sq)
 
 namespace Cslib.MachineLearning
 

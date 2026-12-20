@@ -36,25 +36,27 @@ that the total maps computable relative to some oracle are exactly the continuou
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.IsAssociate`: an associate (neighbourhood function) of a total map.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.IsAssociate`: an associate (neighbourhood function) of a
+  total map.
 
 ## Main results
 
-* `Partrec.join_coe`: the join of two total functions is total.
-* `Nat.RecursiveIn.Code.continuous_iff_forall_exists_cylinder`: continuity on Baire space as
-  dependence of each output entry on a finite prefix of the input.
-* `Nat.RecursiveIn.Code.prefixOf_eq_iff`: equality of finite prefixes as cylinder membership.
-* `Nat.RecursiveIn.Code.exists_code_search`: one fixed code searches for the least prefix on which
-  an oracle answers with a nonzero value.
-* `Nat.RecursiveIn.Code.exists_code_isAssociate`: one code computes every map relative to an
-  associate of the map.
-* `Nat.RecursiveIn.Code.exists_code_continuous`: one code computes every continuous map relative
-  to an oracle that encodes the map.
-* `Nat.RecursiveIn.Code.exists_cylinder_of_mem_eval_join`: the use principle for the input of a
-  joined oracle.
-* `Nat.RecursiveIn.Code.continuous_of_eval`: a total map computable relative to an oracle is
-  continuous.
-* `Nat.RecursiveIn.Code.continuous_iff_exists_code`: the continuity theorem.
+* `Cslib.ForMathlib.Partrec.join_coe`: the join of two total functions is total.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.continuous_iff_forall_exists_cylinder`: continuity on
+  Baire space as dependence of each output entry on a finite prefix of the input.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.prefixOf_eq_iff`: equality of finite prefixes as cylinder
+  membership.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_code_search`: one fixed code searches for the least
+  prefix on which an oracle answers with a nonzero value.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_code_isAssociate`: one code computes every map
+  relative to an associate of the map.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_code_continuous`: one code computes every
+  continuous map relative to an oracle that encodes the map.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_cylinder_of_mem_eval_join`: the use principle for
+  the input of a joined oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.continuous_of_eval`: a total map computable relative to an
+  oracle is continuous.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.continuous_iff_exists_code`: the continuity theorem.
 
 ## Implementation notes
 
@@ -74,16 +76,18 @@ are in `CslibFrontier.Foundations.Computability.RecursiveInStream`.
 public section
 
 open Encodable Denumerable PiNat
-open scoped Partrec
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
+open scoped Cslib.ForMathlib.Partrec
 
 /-- The join of two total functions is total. -/
-theorem Partrec.join_coe (f g : ℕ → ℕ) :
+theorem Cslib.ForMathlib.Partrec.join_coe (f g : ℕ → ℕ) :
     ((f : ℕ →. ℕ) ⊕ (g : ℕ →. ℕ)) =
       ((fun n => cond n.bodd (2 * g n.div2 + 1) (2 * f n.div2) : ℕ → ℕ) : ℕ →. ℕ) := by
   funext n
-  cases h : n.bodd <;> simp [Partrec.join, h]
+  cases h : n.bodd <;> simp [Cslib.ForMathlib.Partrec.join, h]
 
-namespace Nat.RecursiveIn.Code
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-- A map on Baire space is continuous if and only if each output entry depends only on a finite
 prefix of the input. -/
@@ -141,7 +145,7 @@ private theorem hasUniformCode_query :
   have hp : HasUniformCode joined fun i => (i.1 : ℕ →. ℕ) := ⟨joinLeft, fun _ => eval_joinLeft ..⟩
   obtain ⟨c, hc⟩ := hasUniformCode_prefixOf
   have hpre : HasUniformCode joined fun i k => Part.some (encode (prefixOf i.2 k)) :=
-    ⟨c.subst joinRight, fun i => by rw [eval_subst, eval_joinRight, hc]⟩
+    ⟨subst c joinRight, fun i => by rw [eval_subst, eval_joinRight, hc]⟩
   refine (hp.comp ((HasUniformCode.of_computable (Computable.fst.comp Computable.unpair)).pair
     (hpre.comp (HasUniformCode.of_computable (Computable.snd.comp Computable.unpair))))).of_eq
     fun i m => ?_
@@ -231,10 +235,10 @@ converges to the same value relative to `p ⊕ y` for every `y` in some cylinder
 theorem exists_cylinder_of_mem_eval_join {p x : ℕ → ℕ} {c : Code} {n v : ℕ}
     (h : v ∈ eval ((p : ℕ →. ℕ) ⊕ (x : ℕ →. ℕ)) c n) :
     ∃ N, ∀ y ∈ cylinder x N, v ∈ eval ((p : ℕ →. ℕ) ⊕ (y : ℕ →. ℕ)) c n := by
-  rw [Partrec.join_coe] at h
+  rw [Cslib.ForMathlib.Partrec.join_coe] at h
   obtain ⟨N, hN⟩ := exists_use h
   refine ⟨N, fun y hy => ?_⟩
-  rw [Partrec.join_coe]
+  rw [Cslib.ForMathlib.Partrec.join_coe]
   refine hN _ fun i hi => ?_
   have hdiv : i.div2 < N := lt_of_le_of_lt (by simp [Nat.div2_val, Nat.div_le_self]) hi
   cases i.bodd <;> simp [mem_cylinder_iff.1 hy _ hdiv]
@@ -259,4 +263,4 @@ theorem continuous_iff_exists_code {F : (ℕ → ℕ) → ℕ → ℕ} :
   obtain ⟨p, hp⟩ := he F hF
   exact ⟨p, e, hp⟩
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

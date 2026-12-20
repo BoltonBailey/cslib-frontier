@@ -188,8 +188,8 @@ open scoped ENNReal
 
 /-- The smallest prime factor of the Damgård–Jurik modulus `(3 * 5) ^ 2 = 225` is `3`. -/
 theorem minFac_225 : Nat.minFac 225 = 3 :=
-  Nat.minFac_mul_pow (p := 3) (q := 5) (ζ := 2) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num)
+  Cslib.ForMathlib.Nat.minFac_mul_pow (p := 3) (q := 5) (ζ := 2) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num)
 
 /-! ### Root counts by evaluation over `ZMod 15` -/
 
@@ -261,7 +261,7 @@ example :
 example (r : ZMod 3) :
     (Finset.univ.filter fun x : ZMod 225 =>
       ZMod.castHom (show 3 ∣ 225 by norm_num) (ZMod 3) x = r).card = 75 :=
-  ZMod.card_filter_castHom_eq _ r
+  Cslib.ForMathlib.ZMod.card_filter_castHom_eq _ r
 
 /-! ### The masked multiplication check -/
 

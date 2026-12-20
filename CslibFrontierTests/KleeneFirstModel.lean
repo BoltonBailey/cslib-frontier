@@ -22,6 +22,8 @@ namespace CslibFrontierTests.KleeneFirstModel
 
 open Encodable Denumerable Nat.RecursiveIn Nat.RecursiveIn.Code Cslib
   Cslib.PartialCombinatoryAlgebra
+open Cslib.ForMathlib.Nat.RecursiveIn.Code
+  (joinRight eval_joinRight continuous_iff_forall_exists_cylinder)
 
 /-! ### Kleene's first model `K₁` -/
 
@@ -84,16 +86,16 @@ example (f : ℕ → ℕ) (n : ℕ) :
 /-! ### Kleene's second model `K₂` -/
 
 private theorem app_kleeneTwoCode_joinRight (p x : ℕ → ℕ) :
-    kleeneTwo.app (kleeneTwoCode Nat.RecursiveIn.Code.joinRight p) x = Part.some x :=
+    kleeneTwo.app (kleeneTwoCode joinRight p) x = Part.some x :=
   kleeneTwo_app_eq_some_iff.2 (by rw [kleeneTwoEval_kleeneTwoCode, eval_joinRight])
 
 private theorem app_shift (x : ℕ → ℕ) :
-    kleeneTwo.app (kleeneTwoCode (.comp .joinRight .succ) fun _ => 0) x =
+    kleeneTwo.app (kleeneTwoCode (.comp joinRight .succ) fun _ => 0) x =
       Part.some fun n => x (n + 1) := by
   refine kleeneTwo_app_eq_some_iff.2 ?_
   rw [kleeneTwoEval_kleeneTwoCode]
   funext n
-  change (Nat.succ : ℕ →. ℕ) n >>= Nat.RecursiveIn.Code.eval _ .joinRight = _
+  change (Nat.succ : ℕ →. ℕ) n >>= Nat.RecursiveIn.Code.eval _ joinRight = _
   rw [eval_joinRight]
   exact Part.bind_some _ _
 
@@ -111,7 +113,7 @@ example : ¬ ∃ a, ∀ x, kleeneTwo.app a x = Part.some fun _ => if x = 0 then 
 
 /-- The identity element lies in `K₂^rec`. -/
 example (x : {a : ℕ → ℕ // Computable a}) :
-    (kleeneTwoRec.app ⟨kleeneTwoCode .joinRight fun _ => 0,
+    (kleeneTwoRec.app ⟨kleeneTwoCode joinRight fun _ => 0,
       computable_kleeneTwoCode _ (Computable.const 0)⟩ x).map Subtype.val = Part.some x.val := by
   rw [map_val_kleeneTwoRec_app, app_kleeneTwoCode_joinRight]
 

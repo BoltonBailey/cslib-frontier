@@ -26,9 +26,9 @@ analogue of the proof of `Nat.Partrec.Code.eval_part` in Mathlib, whose search r
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.exists_universal`: a universal code for all total oracles.
-* `Nat.RecursiveIn.Code.hasUniformCode_prefixOf`: one code computes the encoded prefixes of every
-  total oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_universal`: a universal code for all total oracles.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.hasUniformCode_prefixOf`: one code computes the encoded
+  prefixes of every total oracle.
 
 ## Implementation notes
 
@@ -67,7 +67,10 @@ private theorem computable_evalnAt :
       ((Primrec.ofNat Nat.RecursiveIn.Code).comp (Primrec.fst.comp (Primrec.unpair.comp fst₂))))
       (Primrec.snd.comp (Primrec.unpair.comp fst₂))))).to_comp
 
-namespace Nat.RecursiveIn.Code
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
+
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-- Total oracles, as partial functions. -/
 private abbrev total : (ℕ → ℕ) → ℕ →. ℕ := fun f => (f : ℕ →. ℕ)
@@ -146,4 +149,4 @@ theorem exists_universal :
     obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 (by simpa using Nat.rfind_spec hs)
     simp [hv]
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

@@ -40,6 +40,7 @@ part of #8623.
 public section
 
 open Filter Topology Module
+open Cslib.ForMathlib.ConvexOn (integral_sub_rightDeriv)
 
 namespace Cslib.SubspaceExpr
 
@@ -66,7 +67,7 @@ theorem tendsto_recovery_of_tendsto_rootVal
   rw [neg_zero, zero_add] at hlim
   refine hlim.congr fun T => ?_
   simp only [V.rank_lower, sub_sub_cancel, Function.comp_apply, neg_sub,
-    (V.convexOn_rootVal A lab).integral_sub_rightDeriv]
+    integral_sub_rightDeriv (V.convexOn_rootVal A lab)]
   rw [mul_comm T]
 
 end SupplierValue

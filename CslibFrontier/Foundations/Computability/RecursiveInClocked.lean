@@ -44,20 +44,20 @@ single oracle `ℕ →. ℕ` (the interface `Cslib.natOracleSpec`) compute the s
 * `Cslib.OracleComp.play`: the next move, with the answers a finished program has not used.
 * `Cslib.ClockedComp.dialogue`, `Cslib.ClockedComp.play`: the dialogue and the play of a family of
   clocked programs.
-* `Nat.RecursiveIn.Code.toClocked`: the clocked program of a code.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.toClocked`: the clocked program of a code.
 
 ## Main results
 
 * `Cslib.OracleComp.interpret_eq_rfind`: running a program is iterating its dialogue.
-* `Nat.RecursiveIn.Code.eval_toClocked`: code to program, for every partial oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_toClocked`: code to program, for every partial oracle.
 * `Cslib.ClockedComp.exists_code_eval`, `Cslib.ClockedComp.recursiveIn_eval`: program to code,
   with one code for every partial oracle.
 * `Cslib.ClockedComp.computable_play_bind`, `.computable_play_rfind`, `.computable_play_natRec`
   and their siblings: computable plays are closed under the program constructors.
-* `Nat.RecursiveIn.Code.computable_dialogue_toClocked`: compiled programs have computable
-  dialogues.
-* `Nat.RecursiveIn.Code.recursiveIn_iff_exists_clockedComp`: recursiveness in a partial oracle is
-  computability by clocked programs querying it.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.computable_dialogue_toClocked`: compiled programs have
+  computable dialogues.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.recursiveIn_iff_exists_clockedComp`: recursiveness in a
+  partial oracle is computability by clocked programs querying it.
 
 ## Implementation notes
 
@@ -208,7 +208,7 @@ end OracleComp
 
 namespace ClockedComp
 
-open Nat.RecursiveIn.Code (HasUniformCode)
+open Cslib.ForMathlib.Nat.RecursiveIn.Code (HasUniformCode)
 
 /-- The dialogue of a family of clocked programs on natural numbers: the next move of the program
 for input `n` run with fuel `k`, after it has received the answers `rs`. A family whose dialogue
@@ -619,8 +619,10 @@ end ClockedComp
 end Cslib
 
 open Cslib
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
 
-namespace Nat.RecursiveIn.Code
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-- Compile an oracle code to a clocked program querying the oracle, constructor by constructor:
 composition is `bind`, primitive recursion is Lean recursion on the counter, and unbounded search
@@ -638,13 +640,13 @@ def toClocked : Code → ℕ → ClockedComp natOracleSpec ℕ
   | comp cf cg => fun n => toClocked cg n >>= toClocked cf
   | prec cf cg => Nat.unpaired fun a m =>
       m.rec (toClocked cf a) fun y ih => ih >>= fun i => toClocked cg (Nat.pair a (Nat.pair y i))
-  | rfind' cf => Nat.unpaired fun a m =>
+  | Code.rfind' cf => Nat.unpaired fun a m =>
       (· + m) <$> ClockedComp.rfind fun i =>
         (fun x => decide (x = 0)) <$> toClocked cf (Nat.pair a (i + m))
 
 private theorem stable_toClocked_and_eval (g : ℕ →. ℕ) :
-    ∀ (c : Code) (n : ℕ), ClockedComp.Stable g (c.toClocked n) ∧
-      ClockedComp.eval g (c.toClocked n) = c.eval g n
+    ∀ (c : Code) (n : ℕ), ClockedComp.Stable g (toClocked c n) ∧
+      ClockedComp.eval g (toClocked c n) = c.eval g n
   | zero, n => ⟨.pure _, ClockedComp.eval_pure g 0⟩
   | succ, n => ⟨.pure _, ClockedComp.eval_pure g _⟩
   | left, n => ⟨.pure _, ClockedComp.eval_pure g _⟩
@@ -673,7 +675,7 @@ private theorem stable_toClocked_and_eval (g : ℕ →. ℕ) :
       obtain ⟨hs, he⟩ := ih
       refine ⟨hs.bind fun _ => (hg _).1, ?_⟩
       simp only [ClockedComp.eval_bind g hs fun _ => (hg _).1, he, (hg _).2]; rfl
-  | rfind' cf, n => by
+  | Code.rfind' cf, n => by
     have hf := stable_toClocked_and_eval g cf
     simp only [toClocked, eval, Nat.unpaired]
     have hp : ∀ i, ClockedComp.Stable g ((fun x => decide (x = 0)) <$>
@@ -684,13 +686,13 @@ private theorem stable_toClocked_and_eval (g : ℕ →. ℕ) :
 
 /-- The compiled program of a code is stable against every partial oracle. -/
 theorem stable_toClocked (g : ℕ →. ℕ) (c : Code) (n : ℕ) :
-    ClockedComp.Stable g (c.toClocked n) :=
+    ClockedComp.Stable g (toClocked c n) :=
   (stable_toClocked_and_eval g c n).1
 
 /-- **Code to program.** The compiled program computes the code relative to every partial
 oracle. -/
 theorem eval_toClocked (g : ℕ →. ℕ) (c : Code) (n : ℕ) :
-    ClockedComp.eval g (c.toClocked n) = c.eval g n :=
+    ClockedComp.eval g (toClocked c n) = c.eval g n :=
   (stable_toClocked_and_eval g c n).2
 
 section Dialogue
@@ -698,7 +700,7 @@ section Dialogue
 open Computable
 
 /-- The compiled program of a code has a computable play. -/
-theorem computable_play_toClocked (c : Code) : Computable (ClockedComp.play c.toClocked) := by
+theorem computable_play_toClocked (c : Code) : Computable (ClockedComp.play (toClocked c)) := by
   induction c with
   | zero => exact ClockedComp.computable_play_pure (const 0)
   | succ => exact ClockedComp.computable_play_pure (_root_.Primrec.succ).to_comp
@@ -738,7 +740,7 @@ theorem computable_play_toClocked (c : Code) : Computable (ClockedComp.play c.to
 
 /-- The dialogue of the compiled program of a code is computable. -/
 theorem computable_dialogue_toClocked (c : Code) :
-    Computable (ClockedComp.dialogue c.toClocked) :=
+    Computable (ClockedComp.dialogue (toClocked c)) :=
   ClockedComp.computable_dialogue_of_play (computable_play_toClocked c)
 
 /-- **Codes and clocked programs compute the same functions.** Relative to a partial oracle `g`,
@@ -749,8 +751,8 @@ theorem recursiveIn_iff_exists_clockedComp {g : ℕ →. ℕ} {F : ℕ →. ℕ}
       Computable (ClockedComp.dialogue P) ∧ ∀ n, ClockedComp.eval g (P n) = F n := by
   refine ⟨fun h => ?_, fun ⟨P, hP, hF⟩ => (ClockedComp.recursiveIn_eval hP _).of_eq hF⟩
   obtain ⟨c, rfl⟩ := exists_code.1 h
-  exact ⟨c.toClocked, computable_dialogue_toClocked c, eval_toClocked g c⟩
+  exact ⟨toClocked c, computable_dialogue_toClocked c, eval_toClocked g c⟩
 
 end Dialogue
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

@@ -76,6 +76,8 @@ public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
 
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
+
 namespace Network
 
 section DistanceAndCriticalArcs
@@ -262,7 +264,7 @@ theorem resDist_mem_le_length_pathArcs (f : N.Flow) {p : List V}
         have := f.resDist_le_add_one_of_pos_resCap (u := a) (v := b)
           (hq (a, b) List.mem_cons_self)
         have := hgen (b :: rest) b rfl (fun e he => hq e (List.mem_cons_of_mem _ he)) hmem'
-        simp only [List.consecutivePairs_cons_cons, List.length_cons]
+        simp only [consecutivePairs_cons_cons, List.length_cons]
         omega
   simpa using hgen p N.s hs harcs hx
 
@@ -293,7 +295,7 @@ theorem resDist_arc_of_isShortestAugmentingPath (f : N.Flow) {p : List V}
       have htail := fun e he => hq e (List.mem_cons_of_mem _ he)
       have := f.resDist_le_add_one_of_pos_resCap (u := a) (v := b) (hq (a, b) List.mem_cons_self)
       have := f.resDist_le_add_length_pathArcs rfl (by simpa using hqt) htail
-      simp only [List.consecutivePairs_cons_cons, List.length_cons, List.mem_cons,
+      simp only [consecutivePairs_cons_cons, List.length_cons, List.mem_cons,
         Prod.mk.injEq] at hdists hmem
       exact hmem.elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ ⟨by omega, by omega⟩)
         (hgen (b :: rest) b rfl (by simpa using hqt) htail (by omega))

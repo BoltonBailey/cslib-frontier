@@ -108,6 +108,7 @@ namespace Cslib.Algorithms.Lean.SteinerTree
 
 open Cslib.DataStructure.DisjointSet Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.Lean.TSP
   Cslib.Algorithms.Lean.Euler
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 variable {α : Type*}
 
@@ -211,7 +212,7 @@ private theorem zipWith_rotate_one_eq (δ : α → α → ℕ) (a : α) (L : Lis
   | nil => exact ⟨x, rfl⟩
   | cons y M ih =>
     obtain ⟨b, hb⟩ := ih y
-    exact ⟨b, by simp [List.cons_append, hb, List.consecutivePairs_cons_cons]⟩
+    exact ⟨b, by simp [List.cons_append, hb, consecutivePairs_cons_cons]⟩
 
 /-- **Minimum spanning tree versus Hamiltonian cycle, sharpened**: for every Hamiltonian cycle `q`
 of the complete graph on `k` vertices, `k · MST ≤ (k - 1) · cost(q)`. Deleting the most expensive

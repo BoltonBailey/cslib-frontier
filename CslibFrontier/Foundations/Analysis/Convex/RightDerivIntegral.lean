@@ -26,8 +26,10 @@ of the two endpoint values. The limit at infinite bias is a separate step.
 
 ## Main results
 
-* `ConvexOn.integral_rightDeriv`: the value difference is the integral of the right derivative.
-* `ConvexOn.integral_sub_rightDeriv`: the finite-window form for recovery from threshold ranks.
+* `Cslib.ForMathlib.ConvexOn.integral_rightDeriv`: the value difference is the integral of the
+  right derivative.
+* `Cslib.ForMathlib.ConvexOn.integral_sub_rightDeriv`: the finite-window form for recovery from
+  threshold ranks.
 
 ## References
 
@@ -39,7 +41,7 @@ public section
 
 open Set MeasureTheory intervalIntegral
 
-namespace ConvexOn
+namespace Cslib.ForMathlib.ConvexOn
 
 variable {f : ℝ → ℝ}
 
@@ -55,7 +57,7 @@ theorem integral_rightDeriv (hf : ConvexOn ℝ univ f) {a b : ℝ} :
     simpa only [interior_univ, continuousOn_univ] using hf.continuousOn_interior
   exact integral_eq_sub_of_hasDeriv_right hcont.continuousOn
     (fun t _ => hf.hasDerivWithinAt_rightDeriv_of_mem_interior (by simp))
-    hf.monotone_rightDeriv.intervalIntegrable
+    (monotone_rightDeriv hf).intervalIntegrable
 
 /-- If the right derivative is `e - r`, the integral of `r` from zero to `b` minus the integral
 of the derivative from `a` to zero is `e * b - f b + f a`. -/
@@ -63,10 +65,10 @@ theorem integral_sub_rightDeriv (hf : ConvexOn ℝ univ f) (e : ℝ) {a b : ℝ}
     (∫ s in (0 : ℝ)..b, (e - derivWithin f (Ioi s) s)) -
         ∫ s in a..0, derivWithin f (Ioi s) s = e * b - f b + f a := by
   have hint : IntervalIntegrable (fun s => derivWithin f (Ioi s) s) volume 0 b :=
-    hf.monotone_rightDeriv.intervalIntegrable
+    (monotone_rightDeriv hf).intervalIntegrable
   rw [intervalIntegral.integral_sub intervalIntegrable_const hint, intervalIntegral.integral_const,
-    hf.integral_rightDeriv, hf.integral_rightDeriv]
+    integral_rightDeriv hf, integral_rightDeriv hf]
   simp only [sub_zero, smul_eq_mul]
   ring
 
-end ConvexOn
+end Cslib.ForMathlib.ConvexOn

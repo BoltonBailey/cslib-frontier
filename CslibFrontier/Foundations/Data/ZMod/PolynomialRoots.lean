@@ -31,19 +31,23 @@ most `f.natDegree` roots of `G` in `ZMod p`.
 
 ## Main results
 
-* `ZMod.card_filter_castHom_eq`: every fibre of the reduction `ZMod n → ZMod d`, for `d ∣ n`, has
-  `n / d` elements.
+* `Cslib.ForMathlib.ZMod.card_filter_castHom_eq`: every fibre of the reduction `ZMod n → ZMod d`,
+  for `d ∣ n`, has `n / d` elements.
 * `ZMod.card_filter_eval_eq_zero_le`: the root bound `f.natDegree * (n / n.minFac)`.
-* `Nat.minFac_mul_pow`: for primes `p < q` and `ζ ≠ 0`, the smallest prime factor of `(p * q) ^ ζ`
-  is `p`, which evaluates the bound for the moduli of Damgård–Jurik encryption. Its Mathlib
-  destination is `Mathlib/Data/Nat/Prime/Pow.lean`, beside `Nat.pow_minFac`.
+* `Cslib.ForMathlib.Nat.minFac_mul_pow`: for primes `p < q` and `ζ ≠ 0`, the smallest prime factor
+  of `(p * q) ^ ζ` is `p`, which evaluates the bound for the moduli of Damgård–Jurik encryption. Its
+  Mathlib destination is `Mathlib/Data/Nat/Prime/Pow.lean`, beside `Nat.pow_minFac`.
 -/
 
 public section
 
 open Finset Polynomial
 
-namespace ZMod
+section
+
+open _root_.ZMod
+
+namespace Cslib.ForMathlib.ZMod
 
 /-- Reducing `ZMod n` modulo a divisor `d` has fibres of size exactly `n / d`. The fibre over `0`
 is `ZMod.card_filter_dvd_val`; the others are its translates. -/
@@ -55,6 +59,12 @@ theorem card_filter_castHom_eq {n d : ℕ} [NeZero n] (hd : d ∣ n) (r : ZMod d
   simp only [mem_filter, mem_univ, true_and, Equiv.coe_addRight]
   rw [← natCast_eq_zero_iff, ← cast_eq_val, ← castHom_apply (h := hd), map_add, map_neg,
     map_natCast, natCast_zmod_val, add_neg_eq_zero]
+
+end Cslib.ForMathlib.ZMod
+
+end
+
+namespace ZMod
 
 /-- An integer not divisible by `n ≠ 0` is not divisible by some prime power dividing `n`. -/
 private theorem exists_prime_pow_dvd_not_dvd {n : ℕ} {c : ℤ} (hn0 : n ≠ 0) (hc : ¬(n : ℤ) ∣ c) :
@@ -119,7 +129,7 @@ theorem card_filter_eval_eq_zero_le {n : ℕ} [NeZero n] {f : (ZMod n)[X]} (hf :
   have h1 : s.card ≤ n / p * (s.image g).card :=
     Finset.card_le_mul_card_image s _ fun a _ =>
       (Finset.card_le_card (Finset.filter_subset_filter _ (Finset.subset_univ s))).trans
-        (card_filter_castHom_eq hpn a).le
+        (Cslib.ForMathlib.ZMod.card_filter_castHom_eq hpn a).le
   have h2 : (s.image g).card ≤ f.natDegree :=
     (Finset.card_le_card hfib).trans ((Multiset.toFinset_card_le _).trans
       ((card_roots' _).trans hGdeg))
@@ -130,7 +140,8 @@ theorem card_filter_eval_eq_zero_le {n : ℕ} [NeZero n] {f : (ZMod n)[X]} (hf :
 end ZMod
 
 /-- For primes `p < q` and `ζ ≠ 0`, the smallest prime factor of `(p * q) ^ ζ` is `p`. -/
-theorem Nat.minFac_mul_pow {p q ζ : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p < q) (hζ : ζ ≠ 0) :
+theorem Cslib.ForMathlib.Nat.minFac_mul_pow {p q ζ : ℕ} (hp : p.Prime) (hq : q.Prime)
+    (hpq : p < q) (hζ : ζ ≠ 0) :
     ((p * q) ^ ζ).minFac = p := by
   rw [Nat.pow_minFac hζ]
   have hmin := Nat.minFac_prime (one_lt_mul_of_lt_of_le hp.one_lt hq.one_lt.le).ne'

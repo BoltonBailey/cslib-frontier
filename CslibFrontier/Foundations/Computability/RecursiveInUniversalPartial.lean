@@ -45,13 +45,15 @@ universal code for total oracles evaluates it.
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.evalAsk`: the run of a code against an answer table.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.evalAsk`: the run of a code against an answer table.
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.evalAsk_sound`, `Nat.RecursiveIn.Code.evalAsk_complete`: runs against
-  tables agreeing with the oracle compute `eval`, and request only answers the computation uses.
-* `Nat.RecursiveIn.Code.exists_universal_partial`: a universal code for all partial oracles.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.evalAsk_sound`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.evalAsk_complete`: runs against tables agreeing with the
+  oracle compute `eval`, and request only answers the computation uses.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_universal_partial`: a universal code for all
+  partial oracles.
 
 ## Implementation notes
 
@@ -91,8 +93,10 @@ recursive function from its index and argument [Kleene1943]; it has no oracle. T
 public section
 
 open Encodable Denumerable
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
 
-namespace Nat.RecursiveIn.Code
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-! ### Runs against an answer table -/
 
@@ -122,13 +126,13 @@ def evalAsk (h : ℕ → Option ℕ) : Code → ℕ → Part (ℕ ⊕ ℕ)
   | left => fun n => Part.some (.inr n.unpair.1)
   | right => fun n => Part.some (.inr n.unpair.2)
   | oracle => fun n => Part.some ((h n).elim (.inl n) .inr)
-  | pair cf cg => fun n => askBind (evalAsk h cf n) fun a =>
+  | .pair cf cg => fun n => askBind (evalAsk h cf n) fun a =>
       askBind (evalAsk h cg n) fun b => Part.some (.inr (Nat.pair a b))
   | comp cf cg => fun n => askBind (evalAsk h cg n) (evalAsk h cf)
   | prec cf cg => Nat.unpaired fun a m =>
       m.rec (evalAsk h cf a) fun y ih =>
         askBind ih fun i => evalAsk h cg (Nat.pair a (Nat.pair y i))
-  | rfind' cf => Nat.unpaired fun a m =>
+  | Code.rfind' cf => Nat.unpaired fun a m =>
       (Nat.rfind fun k => (evalAsk h cf (Nat.pair a (k + m))).map
         (Sum.elim (fun _ => true) fun v => decide (v = 0))).bind fun k =>
       askBind (evalAsk h cf (Nat.pair a (k + m))) fun _ => Part.some (.inr (k + m))
@@ -173,7 +177,7 @@ theorem evalAsk_sound (hh : ∀ q v, h q = some v → v ∈ g q) :
     cases hn : h n with
     | none => simpa using hn
     | some v => simpa [eval] using hh n v hn
-  | pair cf cg, n, r, hr => by
+  | .pair cf cg, n, r, hr => by
     rcases mem_askBind.1 hr with ⟨q, rfl, hq⟩ | ⟨a, ha, hr⟩
     · exact evalAsk_sound hh cf hq
     rcases mem_askBind.1 hr with ⟨q, rfl, hq⟩ | ⟨b, hb, hr⟩
@@ -200,7 +204,7 @@ theorem evalAsk_sound (hh : ∀ q v, h q = some v → v ∈ g q) :
       cases r with
       | inl q => exact hg
       | inr v => exact Part.mem_bind_iff.2 ⟨i, ih _ hi, hg⟩
-  | rfind' cf, n, r, hr => by
+  | Code.rfind' cf, n, r, hr => by
     simp only [evalAsk, Nat.unpaired] at hr
     obtain ⟨k, hk, hr⟩ := Part.mem_bind_iff.1 hr
     obtain ⟨hk, hlt⟩ := Nat.mem_rfind.1 hk
@@ -267,7 +271,7 @@ private theorem evalAsk_complete_aux : ∀ (c : Code) {n x : ℕ}, x ∈ eval g 
     cases hn : h n with
     | none => exact .inr ⟨n, Nat.lt_succ_self n, rfl, hn, Part.dom_iff_mem.2 ⟨x, hx⟩⟩
     | some v => exact .inl (congrArg Sum.inr (Part.mem_unique (hh n v hn) hx))
-  | pair cf cg, n, x, hx => by
+  | .pair cf cg, n, x, hx => by
     obtain ⟨a, ha, b, hb, rfl⟩ := mem_eval_pair_iff.1 hx
     obtain ⟨N₁, H₁⟩ := evalAsk_complete_aux cf ha
     obtain ⟨N₂, H₂⟩ := evalAsk_complete_aux cg hb
@@ -289,7 +293,7 @@ private theorem evalAsk_complete_aux : ∀ (c : Code) {n x : ℕ}, x ∈ eval g 
       obtain ⟨N₁, H₁⟩ := ih _ hi
       obtain ⟨N₂, H₂⟩ := evalAsk_complete_aux cg hx
       exact ⟨_, fun h hh => reply_askBind (H₁ h hh) (H₂ h hh)⟩
-  | rfind' cf, n, x, hx => by
+  | Code.rfind' cf, n, x, hx => by
     simp only [evalAsk, eval, Nat.unpaired, Part.map_eq_map, Part.mem_map_iff] at hx ⊢
     generalize n.unpair.1 = a at hx ⊢
     generalize n.unpair.2 = m at hx ⊢
@@ -446,7 +450,7 @@ private theorem eval_prec_pair (o : ℕ →. ℕ) (cf cg : Code) (a m : ℕ) :
   simp [eval, Nat.unpaired, Part.bind_eq_bind]
 
 private theorem eval_rfind'' (o : ℕ →. ℕ) (cf : Code) (n : ℕ) :
-    eval o (rfind' cf) n = (Nat.rfind fun k =>
+    eval o (Code.rfind' cf) n = (Nat.rfind fun k =>
       (fun m => decide (m = 0)) <$> eval o cf (Nat.pair n.unpair.1 (k + n.unpair.2))).map
         (· + n.unpair.2) := rfl
 
@@ -478,16 +482,16 @@ private theorem eval_klAfter {o : ℕ →. ℕ} {F A : Code} {n : ℕ} {p : Part
 
 /-- The code that runs a code against an answer table supplied as its oracle. -/
 private noncomputable def toAsk : Code → Code
-  | zero => cZero
-  | succ => cSucc
-  | left => cLeft
-  | right => cRight
-  | oracle => comp cOracle (pair cId oracle)
-  | pair cf cg => klAfter (klAfter cPair (comp (toAsk cg) left)) (toAsk cf)
-  | comp cf cg => klAfter (comp (toAsk cf) right) (toAsk cg)
-  | prec cf cg => prec (toAsk cf) (comp (kl (comp (toAsk cg) cPrecOut)) cPrecIn)
-  | rfind' cf => comp (klAfter cRfOut (comp (toAsk cf) cRfArg))
-      (pair cId (rfind' (comp cTest (toAsk cf))))
+  | .zero => cZero
+  | .succ => cSucc
+  | .left => cLeft
+  | .right => cRight
+  | .oracle => comp cOracle (pair cId oracle)
+  | .pair cf cg => klAfter (klAfter cPair (comp (toAsk cg) left)) (toAsk cf)
+  | .comp cf cg => klAfter (comp (toAsk cf) right) (toAsk cg)
+  | .prec cf cg => prec (toAsk cf) (comp (kl (comp (toAsk cg) cPrecOut)) cPrecIn)
+  | .rfind' cf => comp (klAfter cRfOut (comp (toAsk cf) cRfArg))
+      (pair cId (Code.rfind' (comp cTest (toAsk cf))))
 
 /-- The oracle presenting the answer table `h`: `0` where `h` has no answer, `v + 1` where it
 answers `v`. -/
@@ -495,21 +499,21 @@ private abbrev tableOracle (h : ℕ → Option ℕ) : ℕ →. ℕ := ((fun q =>
 
 private theorem eval_toAsk (h : ℕ → Option ℕ) :
     ∀ (c : Code) (n : ℕ), eval (tableOracle h) (toAsk c) n = (evalAsk h c n).map encode
-  | zero, n => by simp [toAsk, cZero, evalAsk, eval_prim]
-  | succ, n => by simp [toAsk, cSucc, evalAsk, eval_prim]
-  | left, n => by simp [toAsk, cLeft, evalAsk, eval_prim]
-  | right, n => by simp [toAsk, cRight, evalAsk, eval_prim]
-  | oracle, n => by
+  | .zero, n => by simp [toAsk, cZero, evalAsk, eval_prim]
+  | .succ, n => by simp [toAsk, cSucc, evalAsk, eval_prim]
+  | .left, n => by simp [toAsk, cLeft, evalAsk, eval_prim]
+  | .right, n => by simp [toAsk, cRight, evalAsk, eval_prim]
+  | .oracle, n => by
     rw [toAsk, eval_comp', eval_pair_cId, eval_oracle']
     cases hn : h n <;> simp [cOracle, evalAsk, eval_prim, PFun.coe_val, hn]
-  | pair cf cg, n => by
+  | .pair cf cg, n => by
     refine eval_klAfter (eval_toAsk h cf n) fun a => eval_klAfter ?_ fun b => ?_
     · simp [eval_comp', eval_left', eval_toAsk h cg n]
     · simp [cPair, eval_prim]
-  | comp cf cg, n => by
+  | .comp cf cg, n => by
     refine eval_klAfter (eval_toAsk h cg n) fun y => ?_
     simp [eval_comp', eval_right', eval_toAsk h cf y]
-  | prec cf cg, n => by
+  | .prec cf cg, n => by
     simp only [toAsk, eval, evalAsk, Nat.unpaired]
     generalize n.unpair.1 = a
     generalize n.unpair.2 = m
@@ -522,7 +526,7 @@ private theorem eval_toAsk (h : ℕ → Option ℕ) :
       funext s
       cases s <;> simp [cPrecIn, cPrecOut, eval_comp', eval_prim, eval_kl_inl, eval_kl_inr,
         eval_toAsk h cg]
-  | rfind' cf, n => by
+  | Code.rfind' cf, n => by
     have hT : ∀ x, (fun m => decide (m = 0)) <$> eval (tableOracle h) (comp cTest (toAsk cf)) x =
         (evalAsk h cf x).map (Sum.elim (fun _ => true) fun v => decide (v = 0)) := by
       intro x
@@ -708,7 +712,7 @@ private theorem primrec_toAsk : _root_.Primrec toAsk := by
     (primrec₂_prec.comp hF (primrec₂_comp.comp
       (primrec_kl.comp (primrec₂_comp.comp hG (const cPrecOut))) (const cPrecIn)))
     (rf := fun _ _ hf => comp (klAfter cRfOut (comp hf cRfArg))
-      (pair cId (rfind' (comp cTest hf))))
+      (pair cId (Code.rfind' (comp cTest hf))))
     (primrec₂_comp.comp (primrec₂_klAfter.comp (const cRfOut)
       (primrec₂_comp.comp hH (const cRfArg)))
       (primrec₂_pair.comp (const cId)
@@ -742,7 +746,7 @@ private theorem eval_zero_eq (o : ℕ →. ℕ) : eval o zero = ((fun _ => 0 : �
   funext fun _ => rfl
 
 /-- The universal code for total oracles, run relative to the constant oracle `0`. -/
-private noncomputable def cU0 : Code := (Classical.choose exists_universal).subst zero
+private noncomputable def cU0 : Code := subst (Classical.choose exists_universal) zero
 
 private theorem eval_cU0 (o : ℕ →. ℕ) (e n : ℕ) :
     eval o cU0 (Nat.pair e n) = eval ((fun _ => 0 : ℕ → ℕ) : ℕ →. ℕ) (ofNat Code e) n := by
@@ -753,7 +757,7 @@ private theorem eval_cU0 (o : ℕ →. ℕ) (e n : ℕ) :
 private abbrev st (e n : ℕ) (T : List ℕ) : ℕ := Nat.pair (Nat.pair e n) (encode T)
 
 private noncomputable def idx (z : ℕ) : ℕ :=
-  Nat.pair (encode ((toAsk (ofNat Code z.unpair.1.unpair.1)).subst
+  Nat.pair (encode (subst (toAsk (ofNat Code z.unpair.1.unpair.1))
     (tableCode (ofNat (List ℕ) z.unpair.2)))) z.unpair.1.unpair.2
 
 private theorem primrec_idx : _root_.Primrec idx :=
@@ -874,4 +878,4 @@ theorem exists_universal_partial :
 
 end Universal
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

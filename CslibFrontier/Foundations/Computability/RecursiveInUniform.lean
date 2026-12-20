@@ -25,20 +25,24 @@ where a computable test asks for it, and otherwise returns its input.
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.HasUniformCode`: one code computes a family relative to a family of
-  oracles.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.HasUniformCode`: one code computes a family relative to a
+  family of oracles.
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.HasUniformCode.of_partrec`, `.of_computable`, `.oracle`, `.pair`,
-  `.comp`, `.prec`, `.rfind`: closure under the constructors of `Nat.RecursiveIn`.
-* `Nat.RecursiveIn.Code.HasUniformCode.ite`: a guarded call.
-* `Nat.RecursiveIn.Code.HasUniformCode.recursiveIn`: each member is recursive in its oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.HasUniformCode.of_partrec`, `.of_computable`, `.oracle`,
+  `.pair`, `.comp`, `.prec`, `.rfind`: closure under the constructors of `Nat.RecursiveIn`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.HasUniformCode.ite`: a guarded call.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.HasUniformCode.recursiveIn`: each member is recursive in
+  its oracle.
 -/
 
 @[expose] public section
 
-namespace Nat.RecursiveIn.Code
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code (eval eval_ofPartrec eval_rfind exists_code ofPartrec)
+
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 variable {ι : Type*} {o : ι → ℕ →. ℕ}
 
@@ -114,4 +118,4 @@ theorem recursiveIn {F : ι → ℕ →. ℕ} (hF : HasUniformCode o F) (i : ι)
 
 end HasUniformCode
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

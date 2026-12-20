@@ -36,19 +36,23 @@ subgradients and the dual norm); here it follows from quadratic growth and the e
 
 ## Main definitions
 
-* `StrongConvexOnWrt`: `m`-strong convexity on `s` with respect to an arbitrary `N : E → ℝ`.
+* `Cslib.ForMathlib.StrongConvexOnWrt`: `m`-strong convexity on `s` with respect to an arbitrary
+  `N : E → ℝ`.
 
 ## Main results
 
-* `strongConvexOn_iff_wrt_norm`: equivalence with Mathlib's `StrongConvexOn` for `N = norm`.
-* `StrongConvexOnWrt.smul`, `StrongConvexOnWrt.add_convexOn`, `StrongConvexOnWrt.add_const`,
-  `StrongConvexOn.smul`, `Cslib.ForMathlib.StrongConvexOn.add_convexOn`: closure properties.
-* `StrongConvexOnWrt.add_le_of_isMinOn`, `StrongConvexOn.add_le_of_isMinOn`: quadratic growth at a
-  minimizer.
-* `sub_le_of_quad_growth`, `StrongConvexOnWrt.sub_le_of_isMinOn`,
-  `StrongConvexOn.sub_le_of_isMinOn`: the stability bound.
-* `strongConvexOn_mul_norm_sub_sq`, `strongConvexOn_mul_norm_sq`: strong convexity of the squared
-  Euclidean distance and of the Tikhonov regularizer.
+* `Cslib.ForMathlib.strongConvexOn_iff_wrt_norm`: equivalence with Mathlib's `StrongConvexOn` for
+  `N = norm`.
+* `Cslib.ForMathlib.StrongConvexOnWrt.smul`, `Cslib.ForMathlib.StrongConvexOnWrt.add_convexOn`,
+  `Cslib.ForMathlib.StrongConvexOnWrt.add_const`, `Cslib.ForMathlib.StrongConvexOn.smul`,
+  `Cslib.ForMathlib.StrongConvexOn.add_convexOn`: closure properties.
+* `Cslib.ForMathlib.StrongConvexOnWrt.add_le_of_isMinOn`,
+  `Cslib.ForMathlib.StrongConvexOn.add_le_of_isMinOn`: quadratic growth at a minimizer.
+* `Cslib.ForMathlib.sub_le_of_quad_growth`, `Cslib.ForMathlib.StrongConvexOnWrt.sub_le_of_isMinOn`,
+  `Cslib.ForMathlib.StrongConvexOn.sub_le_of_isMinOn`: the stability bound.
+* `Cslib.ForMathlib.strongConvexOn_mul_norm_sub_sq`,
+  `Cslib.ForMathlib.strongConvexOn_mul_norm_sq`: strong convexity of the squared Euclidean distance
+  and of the Tikhonov regularizer.
 
 ## References
 
@@ -58,6 +62,8 @@ subgradients and the dual norm); here it follows from quadratic growth and the e
 public section
 
 open Set
+
+namespace Cslib.ForMathlib
 
 section Wrt
 
@@ -182,14 +188,10 @@ theorem StrongConvexOn.smul {c : ℝ} (hc : 0 ≤ c) (hf : StrongConvexOn s m f)
     StrongConvexOn s (c * m) fun x => c • f x :=
   strongConvexOn_iff_wrt_norm.mpr ((strongConvexOn_iff_wrt_norm.mp hf).smul hc)
 
-namespace Cslib.ForMathlib.StrongConvexOn
-
 /-- Adding a convex function to an `m`-strongly convex function keeps it `m`-strongly convex. -/
-theorem add_convexOn (hf : StrongConvexOn s m f) (hg : ConvexOn ℝ s g) :
+theorem StrongConvexOn.add_convexOn (hf : StrongConvexOn s m f) (hg : ConvexOn ℝ s g) :
     StrongConvexOn s m (f + g) := by
   simpa only [StrongConvexOn, add_zero] using UniformConvexOn.add hf hg.uniformConvexOn_zero
-
-end Cslib.ForMathlib.StrongConvexOn
 
 /-- **Quadratic growth at a minimizer.** If `x` minimizes an `m`-strongly convex function `f` on
 `s`, then `f x + m / 2 * ‖y - x‖ ^ 2 ≤ f y` for every `y ∈ s`. -/
@@ -233,3 +235,5 @@ theorem strongConvexOn_mul_norm_sq (hK : Convex ℝ K) (r : ℝ) :
   ring
 
 end InnerProductSpace
+
+end Cslib.ForMathlib

@@ -85,6 +85,8 @@ together with a matching may repeat an edge).
 
 namespace Cslib.Algorithms.Lean.Euler
 
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
+
 variable {α : Type*}
 
 /-! ### Walks and their edges -/
@@ -112,7 +114,7 @@ theorem consecutivePairs_append_cons (A : List α) (x : α) (B : List α) :
   | cons a A ih =>
     rcases A with _ | ⟨b, A⟩
     · simp
-    · simpa only [List.cons_append, List.consecutivePairs_cons_cons] using congrArg ((a, b) :: ·) ih
+    · simpa only [List.cons_append, consecutivePairs_cons_cons] using congrArg ((a, b) :: ·) ih
 
 /-- A walk whose steps are related by `EqvGen r` relates its first vertex to all of its
 vertices. -/
@@ -260,7 +262,7 @@ theorem degree_consecutivePairs_cons (a : α) (l : List α) (x : α) :
   | nil => by_cases h : x = a <;> simp [h, eq_comm]
   | cons b l ih =>
     have := ih b
-    rw [List.consecutivePairs_cons_cons, degree_cons, List.getLast_cons_cons, List.count_cons]
+    rw [consecutivePairs_cons_cons, degree_cons, List.getLast_cons_cons, List.count_cons]
     simp only [ends, beq_iff_eq] at this ⊢
     rcases eq_or_ne x a with rfl | h
     · simp only [ite_true] at this ⊢
@@ -386,7 +388,7 @@ theorem walkFrom_spec (fuel : ℕ) (H : List (α × α)) (u t : α) (hfuel : H.l
     obtain ⟨r1, hr1⟩ := List.head?_eq_some_iff.mp ih1
     rw [hr1] at ih2 ih3 ⊢
     refine ⟨rfl, by simpa using ih2, ?_, ih4⟩
-    simpa only [List.consecutivePairs_cons_cons, List.cons_append, List.map_cons,
+    simpa only [consecutivePairs_cons_cons, List.cons_append, List.map_cons,
       ← undirected_eq_of_touches hte] using (hperm.map undirected).trans (ih3.cons _)
 
 /-! ### Splicing closed walks -/

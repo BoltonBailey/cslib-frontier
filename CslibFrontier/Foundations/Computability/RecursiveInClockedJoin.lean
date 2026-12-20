@@ -34,36 +34,45 @@ This file connects the handlers of `Cslib.ClockedComp.subst` with the code-level
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.joinHandler`: answer the two oracles of the sum interface from their join.
-* `Nat.RecursiveIn.Code.splitHandler`: answer the join from the two oracles of the sum interface.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.joinHandler`: answer the two oracles of the sum interface
+  from their join.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.splitHandler`: answer the join from the two oracles of the
+  sum interface.
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.implements_toClocked`, `Nat.RecursiveIn.Code.eval_subst_toClocked`.
-* `Nat.RecursiveIn.Code.exists_clockedComp_trans`: computability by clocked programs with
-  computable dialogue is transitive.
-* `Nat.RecursiveIn.Code.implements_joinHandler`, `Nat.RecursiveIn.Code.eval_subst_joinHandler`.
-* `Nat.RecursiveIn.Code.implements_splitHandler`, `Nat.RecursiveIn.Code.eval_subst_splitHandler`.
-* `Nat.RecursiveIn.Code.implements_subst_splitHandler`: the clocked form of `Code.eval_join`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.implements_toClocked`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_toClocked`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_clockedComp_trans`: computability by clocked
+  programs with computable dialogue is transitive.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.implements_joinHandler`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_joinHandler`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.implements_splitHandler`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_splitHandler`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.implements_subst_splitHandler`: the clocked form of
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_join`.
 -/
 
 @[expose] public section
 
 open Cslib
-open scoped Partrec
+open Cslib.ClockedComp (eval_query)
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
+open scoped Cslib.ForMathlib.Partrec
 
-namespace Nat.RecursiveIn.Code
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-- The compiled program of a code implements, against every partial oracle `g`, the function the
 code computes relative to `g`. -/
 theorem implements_toClocked (g : ℕ →. ℕ) (d : Code) :
-    ClockedComp.Implements d.toClocked g (d.eval g) :=
+    ClockedComp.Implements (toClocked d) g (d.eval g) :=
   fun n => ⟨stable_toClocked g d n, eval_toClocked g d n⟩
 
 /-- Substituting compiled programs computes the substituted code: the clocked form of
 `Code.eval_subst`. -/
 theorem eval_subst_toClocked (g : ℕ →. ℕ) (c d : Code) (n : ℕ) :
-    ClockedComp.eval g ((c.toClocked n).subst d.toClocked) = (c.subst d).eval g n := by
+    ClockedComp.eval g ((toClocked c n).subst (toClocked d)) = (subst c d).eval g n := by
   rw [(implements_toClocked g d).eval_subst (stable_toClocked _ c n), eval_toClocked, eval_subst]
 
 /-- **Transitivity of clocked reducibility.** If `F` is computed against `g`, and `g` against
@@ -82,7 +91,7 @@ theorem exists_clockedComp_trans {F g h : ℕ →. ℕ}
   obtain ⟨cP, hcP⟩ := ClockedComp.exists_code_eval hP
   obtain ⟨cQ, hcQ⟩ := ClockedComp.exists_code_eval hQ
   have eg : cQ.eval h = g := funext fun n => (congrFun (hcQ h) n).trans (hQg n)
-  refine ⟨(cP.subst cQ).toClocked, computable_dialogue_toClocked _, fun n => ?_⟩
+  refine ⟨toClocked (subst cP cQ), computable_dialogue_toClocked _, fun n => ?_⟩
   rw [eval_toClocked, eval_subst, eg, hcP g]
   exact hPF n
 
@@ -92,7 +101,7 @@ theorem exists_clockedComp_trans {F g h : ℕ →. ℕ}
 right oracle by that of `joinRight`, both querying the join. -/
 noncomputable def joinHandler :
     (q : ℕ ⊕ ℕ) → ClockedComp natOracleSpec ((natOracleSpec ⊕ₒ natOracleSpec) q) :=
-  OracleComp.sumHandler joinLeft.toClocked joinRight.toClocked
+  OracleComp.sumHandler (toClocked joinLeft) (toClocked joinRight)
 
 /-- Answer a query of the join from the two oracles: an even query `2 * n` asks the left oracle at
 `n`, an odd query `2 * n + 1` asks the right oracle at `n`. -/
@@ -116,7 +125,7 @@ theorem implements_splitHandler (p x : ℕ →. ℕ) :
   cases h : q.bodd <;> simp only [splitHandler, h, Bool.cond_false, Bool.cond_true] <;>
     refine ⟨(ClockedComp.Stable.query _).map _,
       (ClockedComp.eval_map _ (.query _) _).trans ?_⟩ <;>
-    simp [ClockedComp.eval_query (OracleComp.sumHandler (m := Part) p x), Partrec.join, h]
+    simp [eval_query (OracleComp.sumHandler (m := Part) p x), ForMathlib.Partrec.join, h]
 
 /-- A program over two oracles `p` and `x`, with each query answered through the join, computes
 the same relative to `p ⊕ x`. -/
@@ -140,10 +149,10 @@ implements the join code `Code.join a b`, against every partial oracle: the cloc
 `Code.eval_join`. -/
 theorem implements_subst_splitHandler (h : ℕ →. ℕ) (a b : Code) :
     ClockedComp.Implements
-      (fun q => (splitHandler q).subst (OracleComp.sumHandler a.toClocked b.toClocked)) h
+      (fun q => (splitHandler q).subst (OracleComp.sumHandler (toClocked a) (toClocked b))) h
       ((join a b).eval h) := by
   rw [eval_join]
   exact (implements_splitHandler _ _).trans
     ((implements_toClocked h a).sumHandler (implements_toClocked h b))
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

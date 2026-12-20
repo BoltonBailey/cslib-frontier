@@ -23,13 +23,17 @@ length, distinctness, and interaction with `flatMap`.
 
 public section
 
+namespace Cslib.ForMathlib.List
+
+@[simp] theorem consecutivePairs_cons_cons {α : Type*} (a b : α) (l : List α) :
+    List.consecutivePairs (a :: b :: l) = (a, b) :: List.consecutivePairs (b :: l) := rfl
+
+end Cslib.ForMathlib.List
+
 namespace List
 
 @[simp] theorem consecutivePairs_nil {α : Type*} :
     List.consecutivePairs ([] : List α) = [] := rfl
-
-@[simp] theorem consecutivePairs_cons_cons {α : Type*} (a b : α) (l : List α) :
-    List.consecutivePairs (a :: b :: l) = (a, b) :: List.consecutivePairs (b :: l) := rfl
 
 @[simp] theorem consecutivePairs_singleton {α : Type*} (a : α) :
     List.consecutivePairs [a] = [] := rfl
@@ -107,7 +111,7 @@ theorem not_swap_mem_consecutivePairs {α : Type*} {l : List α} (hl : l.Nodup) 
   | singleton => simp at he
   | cons_cons x y rest _ ih =>
     obtain ⟨hx, hnodup⟩ := nodup_cons.mp hl
-    simp only [consecutivePairs_cons_cons, mem_cons, Prod.mk.injEq] at he ⊢
+    simp only [Cslib.ForMathlib.List.consecutivePairs_cons_cons, mem_cons, Prod.mk.injEq] at he ⊢
     intro hswap
     rcases he with ⟨rfl, rfl⟩ | he'
     · rcases hswap with ⟨hyx, _⟩ | hswap'
@@ -158,7 +162,7 @@ theorem consecutivePairs_append {α : Type*} {l₁ l₂ : List α}
     · rcases l₂ with _ | ⟨c, zs⟩
       · exact absurd rfl h₂
       · rfl
-    · simp only [List.cons_append, consecutivePairs_cons_cons,
+    · simp only [List.cons_append, Cslib.ForMathlib.List.consecutivePairs_cons_cons,
         List.getLast_cons (List.cons_ne_nil b ys)]
       exact congrArg ((a, b) :: ·) (ih (List.cons_ne_nil b ys))
 
@@ -215,7 +219,7 @@ theorem mem_consecutivePairs_flatMap {α β : Type*} {L : List β} (hL : L ≠ [
         List.consecutivePairs_append (hf b) (flatMap_ne_nil htail fun z _ => hf z),
         List.mem_append, List.mem_cons, Prod.mk.injEq, ih htail,
         head_flatMap htail fun z _ => hf z, List.head_cons]
-      simp only [consecutivePairs_cons_cons, List.mem_cons]
+      simp only [Cslib.ForMathlib.List.consecutivePairs_cons_cons, List.mem_cons]
       constructor
       · rintro (h | ⟨rfl, rfl⟩ | ⟨c, hc, hxy⟩ | ⟨p, hp, h1, h2⟩)
         · exact Or.inl ⟨b, Or.inl rfl, h⟩
@@ -247,7 +251,7 @@ theorem mem_consecutivePairs_iff_exists_getElem {α : Type*} {l : List α} {x y 
   | cons a xs ih =>
     rcases xs with _ | ⟨b, ys⟩
     · simp
-    · simp only [consecutivePairs_cons_cons, List.mem_cons, Prod.mk.injEq, ih]
+    · simp only [Cslib.ForMathlib.List.consecutivePairs_cons_cons, List.mem_cons, Prod.mk.injEq, ih]
       refine ⟨?_, ?_⟩
       · rintro (⟨rfl, rfl⟩ | ⟨j, hj, h1, h2⟩)
         · exact ⟨0, by simp, rfl, rfl⟩

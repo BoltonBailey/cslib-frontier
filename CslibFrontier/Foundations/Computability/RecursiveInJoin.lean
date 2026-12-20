@@ -40,20 +40,25 @@ all oracles; `Code.exists_primrec_joinLeft`, `Code.exists_primrec_joinRight` and
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.subst`: replace the oracle of a code by a code.
-* `Nat.RecursiveIn.Code.join`: the code for the join of two codes.
-* `Nat.RecursiveIn.Code.joinLeft`, `Nat.RecursiveIn.Code.joinRight`: codes for the two halves of
-  a joined oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.subst`: replace the oracle of a code by a code.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.join`: the code for the join of two codes.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.joinLeft`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.joinRight`: codes for the two halves of a joined oracle.
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.eval_subst`, `Nat.RecursiveIn.Code.primrec₂_subst`.
-* `Nat.RecursiveIn.Code.eval_join`, `Nat.RecursiveIn.Code.primrec₂_join`.
-* `Nat.RecursiveIn.Code.eval_subst_joinLeft`, `Nat.RecursiveIn.Code.eval_subst_joinRight`,
-  `Nat.RecursiveIn.Code.eval_subst_join`: the translations between codes relative to `p ⊕ x` and
-  codes relative to `p`, `x` or an upper bound `h`.
-* `Nat.RecursiveIn.Code.exists_primrec_joinLeft`, `Nat.RecursiveIn.Code.exists_primrec_joinRight`,
-  `Nat.RecursiveIn.Code.exists_primrec₂_join`: the same on indices, uniformly in the oracles.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec₂_subst`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_join`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec₂_join`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_joinLeft`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_joinRight`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_join`: the translations between codes relative
+  to `p ⊕ x` and codes relative to `p`, `x` or an upper bound `h`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_primrec_joinLeft`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_primrec_joinRight`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_primrec₂_join`: the same on indices, uniformly in
+  the oracles.
 
 ## Implementation notes
 
@@ -74,29 +79,31 @@ primitive recursiveness is concerned.
 public section
 
 open Encodable Denumerable Primrec
-open scoped Partrec
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
+open scoped Cslib.ForMathlib.Partrec
 
-namespace Nat.RecursiveIn.Code
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-! ### Substituting a code for the oracle -/
 
 /-- Replace every oracle query of `c` by a call to the code `d`. -/
 @[expose] def subst (c d : Code) : Code :=
   match c with
-  | zero => zero
-  | succ => succ
-  | left => left
-  | right => right
-  | oracle => d
-  | pair cf cg => pair (cf.subst d) (cg.subst d)
-  | comp cf cg => comp (cf.subst d) (cg.subst d)
-  | prec cf cg => prec (cf.subst d) (cg.subst d)
-  | rfind' cf => rfind' (cf.subst d)
+  | .zero => zero
+  | .succ => Code.succ
+  | .left => left
+  | .right => right
+  | .oracle => d
+  | .pair cf cg => Code.pair (subst cf d) (subst cg d)
+  | .comp cf cg => Code.comp (subst cf d) (subst cg d)
+  | .prec cf cg => prec (subst cf d) (subst cg d)
+  | .rfind' cf => Code.rfind' (subst cf d)
 
 /-- Relative to `g`, the substituted code runs `c` relative to the oracle that `d` computes from
 `g`: the code-level form of `Nat.RecursiveIn.subst`. -/
 @[simp]
-theorem eval_subst (g : ℕ →. ℕ) (c d : Code) : eval g (c.subst d) = eval (eval g d) c := by
+theorem eval_subst (g : ℕ →. ℕ) (c d : Code) : eval g (subst c d) = eval (eval g d) c := by
   induction c <;> simp only [subst, eval, *] <;> rfl
 
 /-- Substitution is primitive recursive in both codes. -/
@@ -108,7 +115,7 @@ theorem primrec₂_subst : Primrec₂ subst := by
   have h := primrec_recOn (α := Code × Code) (c := Prod.fst) fst (const zero) (const succ)
     (const left) (const right) snd (pr := fun _ _ _ => pair) (h₂ primrec₂_pair)
     (co := fun _ _ _ => comp) (h₂ primrec₂_comp) (pc := fun _ _ _ => prec) (h₂ primrec₂_prec)
-    (rf := fun _ _ => rfind') (primrec_rfind'.comp <| snd.comp snd)
+    (rf := fun _ _ => Code.rfind') (primrec_rfind'.comp <| snd.comp snd)
   refine Primrec₂.mk (h.of_eq fun ⟨c, d⟩ => ?_)
   induction c <;> simp_all [subst]
 
@@ -178,13 +185,13 @@ noncomputable def join (a b : Code) : Code :=
 theorem eval_join (g : ℕ →. ℕ) (a b : Code) : eval g (join a b) = (eval g a ⊕ eval g b) := by
   funext n
   obtain ⟨m, rfl | rfl⟩ := Nat.even_or_odd' n
-  · rw [Partrec.Join.even]
+  · rw [Cslib.ForMathlib.Partrec.Join.even]
     simp only [join, eval]
     rw [eval_guard_one g (by simp [eval_primCode]),
       eval_guard_zero g (by simp [eval_primCode, Nat.bodd_mul])]
     simp [eval, eval_primCode, Part.bind_pfun, Seq.seq, Part.bind_some_eq_map, Part.map_map,
       Function.comp_def]
-  · rw [Partrec.Join.odd]
+  · rw [Cslib.ForMathlib.Partrec.Join.odd]
     simp only [join, eval]
     rw [eval_guard_zero g (by simp [eval_primCode]),
       eval_guard_one g (by simp [eval_primCode, Nat.bodd_mul])]
@@ -223,18 +230,18 @@ theorem eval_joinRight (p x : ℕ →. ℕ) : eval (p ⊕ x) joinRight = x := by
 
 /-- A code relative to `p` becomes a code relative to `p ⊕ x` computing the same function. -/
 theorem eval_subst_joinLeft (p x : ℕ →. ℕ) (c : Code) :
-    eval (p ⊕ x) (c.subst joinLeft) = eval p c := by
+    eval (p ⊕ x) (subst c joinLeft) = eval p c := by
   simp
 
 /-- A code relative to `x` becomes a code relative to `p ⊕ x` computing the same function. -/
 theorem eval_subst_joinRight (p x : ℕ →. ℕ) (c : Code) :
-    eval (p ⊕ x) (c.subst joinRight) = eval x c := by
+    eval (p ⊕ x) (subst c joinRight) = eval x c := by
   simp
 
 /-- A code `c` relative to `p ⊕ x` becomes a code relative to `h`, given codes `a` and `b`
 computing `p` and `x` from `h`: the code-level form of `join_le`. -/
 theorem eval_subst_join (h : ℕ →. ℕ) (c a b : Code) :
-    eval h (c.subst (join a b)) = eval (eval h a ⊕ eval h b) c := by
+    eval h (subst c (join a b)) = eval (eval h a ⊕ eval h b) c := by
   simp
 
 /-- The lift along `p ≤ᵀ p ⊕ x` is a primitive recursive map `t` on indices, the same for all
@@ -242,7 +249,7 @@ oracles `p` and `x`. -/
 theorem exists_primrec_joinLeft :
     ∃ t : ℕ → ℕ, Primrec t ∧ ∀ (p x : ℕ →. ℕ) (e : ℕ),
       eval (p ⊕ x) (ofNat Code (t e)) = eval p (ofNat Code e) :=
-  ⟨fun e => encode ((ofNat Code e).subst joinLeft),
+  ⟨fun e => encode (subst (ofNat Code e) joinLeft),
     Primrec.encode.comp <| primrec₂_subst.comp (Primrec.ofNat Code) (const _), by simp⟩
 
 /-- The lift along `x ≤ᵀ p ⊕ x` is a primitive recursive map `t` on indices, the same for all
@@ -250,7 +257,7 @@ oracles `p` and `x`. -/
 theorem exists_primrec_joinRight :
     ∃ t : ℕ → ℕ, Primrec t ∧ ∀ (p x : ℕ →. ℕ) (e : ℕ),
       eval (p ⊕ x) (ofNat Code (t e)) = eval x (ofNat Code e) :=
-  ⟨fun e => encode ((ofNat Code e).subst joinRight),
+  ⟨fun e => encode (subst (ofNat Code e) joinRight),
     Primrec.encode.comp <| primrec₂_subst.comp (Primrec.ofNat Code) (const _), by simp⟩
 
 /-- The least upper bound property on indices: one primitive recursive `j`, the same for every
@@ -264,4 +271,4 @@ theorem exists_primrec₂_join :
     Primrec.encode.comp <| primrec₂_join.comp ((Primrec.ofNat Code).comp fst)
       ((Primrec.ofNat Code).comp snd), by simp⟩
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

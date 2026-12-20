@@ -158,7 +158,7 @@ theorem primrec_stepWith (M : OracleDesc) :
 private abbrev oracleFunction (oracle : ℕ → Bool) : ℕ →. ℕ :=
   fun n => Part.some (oracle n).toNat
 
-open Nat.RecursiveIn.Code (HasUniformCode)
+open Cslib.ForMathlib.Nat.RecursiveIn.Code (HasUniformCode)
 
 private abbrev RunState := List ℕ × Config
 

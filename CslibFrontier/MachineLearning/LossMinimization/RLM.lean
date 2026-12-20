@@ -79,6 +79,8 @@ are stated in the source's form.
 public section
 
 open MeasureTheory Set Filter Topology
+open Cslib.ForMathlib (strongConvexOn_mul_norm_sq)
+open Cslib.ForMathlib.StrongConvexOn (add_le_of_isMinOn)
 
 namespace Cslib.MachineLearning
 
@@ -189,8 +191,8 @@ theorem IsRLM.mul_norm_sub_sq_le {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Se
     simpa only [Pi.add_def, add_comm] using
       Cslib.ForMathlib.StrongConvexOn.add_convexOn hR
         (convexOn_empiricalRisk hR.1 fun j => hconv (T j))
-  have h₁ := (hstrong S).add_le_of_isMinOn hu (hA.isMinOn S) hv
-  have h₂ := (hstrong (Function.update S i z')).add_le_of_isMinOn hv (hA.isMinOn _) hu
+  have h₁ := add_le_of_isMinOn (hstrong S) hu (hA.isMinOn S) hv
+  have h₂ := add_le_of_isMinOn (hstrong (Function.update S i z')) hv (hA.isMinOn _) hu
   rw [norm_sub_rev, empiricalRisk_update, empiricalRisk_update, sub_div, sub_div] at h₂
   rw [mul_right_comm, ← le_div_iff₀ hm, add_div, sub_div, sub_div]
   linarith

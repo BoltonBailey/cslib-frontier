@@ -28,16 +28,16 @@ The code `u` reads the index `e` from entry `0` of the input through the right h
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.universalStream`: the partial map that sends an input stream to the output
-  of the code that its first entry indexes, run on the rest of the stream.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.universalStream`: the partial map that sends an input
+  stream to the output of the code that its first entry indexes, run on the rest of the stream.
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.exists_universal_stream`: a universal code on Baire space.
-* `Nat.RecursiveIn.streamComputableIn_universalStream`: the universal map is computable relative
-  to every oracle.
-* `Nat.RecursiveIn.StreamComputableIn.exists_eq_universalStream_cons`: every map computable
-  relative to `p` is the universal map with a fixed index prefixed to the input.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_universal_stream`: a universal code on Baire space.
+* `Cslib.ForMathlib.Nat.RecursiveIn.streamComputableIn_universalStream`: the universal map is
+  computable relative to every oracle.
+* `Cslib.ForMathlib.Nat.RecursiveIn.StreamComputableIn.exists_eq_universalStream_cons`: every map
+  computable relative to `p` is the universal map with a fixed index prefixed to the input.
 
 ## Implementation notes
 
@@ -60,9 +60,11 @@ the universal code is partial exactly where `p` is.
 public section
 
 open Encodable Denumerable
-open scoped Partrec Computability
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
+open scoped Cslib.ForMathlib.Partrec Computability
 
-namespace Nat.RecursiveIn
+namespace Cslib.ForMathlib.Nat.RecursiveIn
 
 namespace Code
 
@@ -105,10 +107,10 @@ theorem exists_universal_stream :
     ∃ u : Code, ∀ (p : ℕ →. ℕ) (e : ℕ) (x : ℕ → ℕ),
       evalStream p u (Stream'.cons e x) = evalStream p (ofNat Code e) x := by
   obtain ⟨u₀, hu₀⟩ := exists_universal_partial
-  refine ⟨comp (u₀.subst (join joinLeft tailCode)) (pair headCode (pair left right)),
+  refine ⟨comp (subst u₀ (join joinLeft tailCode)) (pair headCode (pair left right)),
     fun p e x => ?_⟩
   have key (z : ℕ → ℕ) : eval (p ⊕ (z : ℕ →. ℕ))
-      (comp (u₀.subst (join joinLeft tailCode)) (pair headCode (pair left right))) =
+      (comp (subst u₀ (join joinLeft tailCode)) (pair headCode (pair left right))) =
       eval (p ⊕ ((fun n => z (n + 1) : ℕ → ℕ) : ℕ →. ℕ)) (ofNat Code (z 0)) := by
     funext n
     simp only [eval, eval_subst, eval_join, eval_joinLeft, eval_tailCode, eval_headCode]
@@ -149,4 +151,4 @@ theorem StreamComputableIn.exists_eq_universalStream_cons {p : ℕ →. ℕ}
   refine Part.ext fun z => ⟨hc.mem_evalStream, fun hz => ?_⟩
   exact (Part.mem_unique hz hy').symm ▸ hy
 
-end Nat.RecursiveIn
+end Cslib.ForMathlib.Nat.RecursiveIn

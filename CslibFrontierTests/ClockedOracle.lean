@@ -61,9 +61,10 @@ example :
 /-- The compiled program of a code agrees with the code, here unbounded search for a zero of
 the oracle. -/
 example (g : ℕ →. ℕ) (n : ℕ) :
-    ClockedComp.eval g ((Nat.RecursiveIn.Code.rfind .oracle).toClocked n) =
+    ClockedComp.eval g
+        (Cslib.ForMathlib.Nat.RecursiveIn.Code.toClocked (Nat.RecursiveIn.Code.rfind .oracle) n) =
       Nat.rfind fun i => (fun m => decide (m = 0)) <$> g (Nat.pair n i) := by
-  rw [Nat.RecursiveIn.Code.eval_toClocked, Nat.RecursiveIn.Code.eval_rfind]
+  rw [Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_toClocked, Nat.RecursiveIn.Code.eval_rfind]
   rfl
 
 /-- A partial oracle, undefined at `0`. -/
@@ -73,11 +74,14 @@ def holey : ℕ →. ℕ := fun n => if n = 0 then Part.none else Part.some n
 a family of clocked programs with computable dialogue. -/
 example : ∃ P : ℕ → ClockedComp natOracleSpec ℕ, Computable (ClockedComp.dialogue P) ∧
     ∀ n, ClockedComp.eval holey (P n) = holey n :=
-  Nat.RecursiveIn.Code.recursiveIn_iff_exists_clockedComp.1 (Nat.RecursiveIn.oracle _ rfl)
+  Cslib.ForMathlib.Nat.RecursiveIn.Code.recursiveIn_iff_exists_clockedComp.1
+    (Nat.RecursiveIn.oracle _ rfl)
 
 /-- The compiled program diverges where the oracle is undefined. -/
-example : ClockedComp.eval holey (Nat.RecursiveIn.Code.oracle.toClocked 0) = Part.none := by
-  rw [Nat.RecursiveIn.Code.eval_toClocked]
+example : ClockedComp.eval holey
+    (Cslib.ForMathlib.Nat.RecursiveIn.Code.toClocked Nat.RecursiveIn.Code.oracle 0) =
+    Part.none := by
+  rw [Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_toClocked]
   rfl
 
 end CslibFrontierTests.ClockedOracle
@@ -85,7 +89,7 @@ end CslibFrontierTests.ClockedOracle
 namespace CslibFrontierTests.ClockedHandlers
 
 open Cslib
-open scoped Partrec
+open scoped Cslib.ForMathlib.Partrec
 
 /-- The doubling oracle. -/
 def double : ℕ →. ℕ := fun i => Part.some (2 * i)
@@ -155,18 +159,19 @@ theorem eval_sumAtZero (p x : ℕ →. ℕ) :
 /-- Run through `joinHandler` against the join of the constant oracles `1` and `2`, the
 two-oracle program returns `3`. -/
 example : ClockedComp.eval ((fun _ => Part.some 1 : ℕ →. ℕ) ⊕ (fun _ => Part.some 2))
-    (sumAtZero.subst Nat.RecursiveIn.Code.joinHandler) = Part.some 3 := by
-  refine (Nat.RecursiveIn.Code.eval_subst_joinHandler _ _ (eval_sumAtZero _ _).1).trans
-    (((eval_sumAtZero _ _).2).trans ?_)
+    (sumAtZero.subst Cslib.ForMathlib.Nat.RecursiveIn.Code.joinHandler) = Part.some 3 := by
+  refine (Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_joinHandler _ _
+    (eval_sumAtZero _ _).1).trans (((eval_sumAtZero _ _).2).trans ?_)
   simp
 
 /-- Run through `splitHandler` against the oracles `p` and `x`, a query `1` to the join reads
 `x 0` and codes it as odd. -/
 example (p x : ℕ →. ℕ) : ClockedComp.eval (OracleComp.sumHandler p x)
-    ((ClockedComp.query (spec := natOracleSpec) 1).subst Nat.RecursiveIn.Code.splitHandler) =
+    ((ClockedComp.query (spec := natOracleSpec) 1).subst
+      Cslib.ForMathlib.Nat.RecursiveIn.Code.splitHandler) =
       (x 0).map fun y => 2 * y + 1 := by
-  refine (Nat.RecursiveIn.Code.eval_subst_splitHandler _ _ (.query 1)).trans
+  refine (Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_subst_splitHandler _ _ (.query 1)).trans
     ((ClockedComp.eval_query (p ⊕ x) 1).trans ?_)
-  simp [Partrec.join]
+  simp [Cslib.ForMathlib.Partrec.join]
 
 end CslibFrontierTests.ClockedHandlers

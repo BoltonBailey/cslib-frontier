@@ -15,6 +15,8 @@ hypotheses are satisfiable. -/
 namespace CslibFrontierTests.FTRL
 
 open Finset Real Set Cslib Cslib.MachineLearning.OnlineLearning.OCO
+open Cslib.ForMathlib (strongConvexOn_mul_norm_sub_sq)
+open Cslib.ForMathlib.StrongConvexOn (add_le_of_isMinOn sub_le_of_isMinOn)
 open scoped RealInnerProductSpace
 
 /-- The decision set `[-1, 1]`. -/
@@ -40,12 +42,12 @@ theorem strongConvexOn_sq : StrongConvexOn K 2 fun y : ℝ => y ^ 2 := by
 
 /-- Quadratic growth of `y ^ 2` at its minimizer `0`. -/
 example {y : ℝ} (hy : y ∈ K) : (0 : ℝ) ^ 2 + 2 / 2 * ‖y - 0‖ ^ 2 ≤ y ^ 2 :=
-  strongConvexOn_sq.add_le_of_isMinOn (by norm_num)
+  add_le_of_isMinOn strongConvexOn_sq (by norm_num)
     (isMinOn_iff.mpr fun y _ => by nlinarith [sq_nonneg y]) hy
 
 /-- The stability bound for `y ^ 2` perturbed by `y ↦ y` (`L = 1`): at most `1 / 4`. -/
 example {y : ℝ} (hy : y ∈ K) : (0 : ℝ) ^ 2 + 0 - (y ^ 2 + y) ≤ 1 ^ 2 / (2 * 2) :=
-  strongConvexOn_sq.sub_le_of_isMinOn two_pos (by norm_num)
+  sub_le_of_isMinOn strongConvexOn_sq two_pos (by norm_num)
     (isMinOn_iff.mpr fun y _ => by nlinarith [sq_nonneg y]) hy (ℓ := fun y => y)
     (by rw [one_mul, zero_sub, norm_neg]; exact neg_le_abs y)
 

@@ -39,6 +39,7 @@ public section
 namespace Cslib.GameTheory
 
 open Finset SimpleGraph Cslib.Algorithms.Lean.Euler
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 section SingleSinkSteiner
 
@@ -172,13 +173,13 @@ private theorem sum_consecutivePairs_le_of_sublist [Finite V] {G : SimpleGraph V
       cases m₂ with
       | nil => simpa using graphDist_nonneg hc a x
       | cons y _ =>
-        simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
+        simp only [consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
         have hx := hm x List.mem_cons_self
         have hy := hm y (List.mem_cons_of_mem x List.mem_cons_self)
         linarith [graphDist_triangle hc (ha.trans hx.symm) (hx.trans hy.symm)]
     | @cons_cons m₁ m₂ x _ ih =>
       intro ha hm
-      simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
+      simp only [consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
       linarith [ih (hm x List.mem_cons_self) fun v hv => hm v (List.mem_cons_of_mem x hv)]
   induction hsub with
   | slnil => exact le_rfl
@@ -187,7 +188,7 @@ private theorem sum_consecutivePairs_le_of_sublist [Finite V] {G : SimpleGraph V
     cases l₂ with
     | nil => exact le_rfl
     | cons y _ =>
-      simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
+      simp only [consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
       linarith [graphDist_nonneg (G := G) hc x y]
   | @cons_cons l₁ l₂ x h _ =>
     exact haux h (hreach x List.mem_cons_self) fun v hv => hreach v (List.mem_cons_of_mem x hv)
@@ -391,7 +392,7 @@ private theorem sum_map_consecutivePairs_eq_fin_sum {α : Type*} (f : α × α �
   | [] => by simp
   | [a] => by simp
   | a :: b :: t => by
-    rw [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons,
+    rw [consecutivePairs_cons_cons, List.map_cons, List.sum_cons,
       sum_map_consecutivePairs_eq_fin_sum f (b :: t)]
     symm
     change ∑ k : Fin (t.length + 1), _ = _

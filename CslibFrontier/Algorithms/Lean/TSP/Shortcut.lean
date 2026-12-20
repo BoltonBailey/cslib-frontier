@@ -46,6 +46,7 @@ public section
 namespace Cslib.Algorithms.Lean.TSP
 
 open Cslib.Algorithms.Lean.Euler
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 variable {α : Type*}
 
@@ -71,13 +72,13 @@ private theorem sum_walk_le_of_sublist (δ : α → α → ℕ) (htri : ∀ x y 
     refine (ih a).trans ?_
     rename_i l₁ l₂ _
     rcases l₂ with _ | ⟨y, _⟩ <;>
-      simp only [List.cons_append, List.nil_append, List.consecutivePairs_cons_cons,
+      simp only [List.cons_append, List.nil_append, consecutivePairs_cons_cons,
         List.consecutivePairs_singleton, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
         Nat.add_zero, ← Nat.add_assoc]
     · exact htri a x b
     · exact Nat.add_le_add_right (htri a x y) _
   | cons_cons x _ ih =>
-    simpa only [List.cons_append, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons,
+    simpa only [List.cons_append, consecutivePairs_cons_cons, List.map_cons, List.sum_cons,
       Nat.add_le_add_iff_left] using ih x
 
 /-- **Shortcutting** ([WilliamsonShmoys2011], Section 2.4): under the triangle inequality,

@@ -58,6 +58,7 @@ points, yielding:
 public section
 
 open Finset Real Set
+open Cslib.ForMathlib (strongConvexOn_mul_norm_sub_sq)
 open scoped RealInnerProductSpace
 
 namespace Cslib.MachineLearning.OnlineLearning.OCO

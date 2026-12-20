@@ -83,6 +83,7 @@ The Euclidean / lazy-projection specialization (`isFTRL_euclidean_iff`, `lazyOGD
 public section
 
 open Finset Real Set
+open Cslib.ForMathlib (StrongConvexOnWrt strongConvexOn_iff_wrt_norm sub_le_of_quad_growth)
 
 namespace Cslib.MachineLearning.OnlineLearning.OCO
 

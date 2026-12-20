@@ -35,28 +35,31 @@ degrees.
 
 ## Main definitions
 
-* `TuringDegree.setDegree`, `TuringDegree.IsSetDegree`, `TuringDegree.IsTotalDegree`: degrees of
-  sets and of total functions inside `TuringDegree`.
-* `Nat.RecursiveIn.setJoin`, `Nat.RecursiveIn.prefixJoin`: binary and finite-prefix joins of sets
-  of natural numbers.
-* `Nat.RecursiveIn.diagSet`, `Nat.RecursiveIn.strictAscSeq`: a direct diagonalization operator
-  (defined without formalizing the Turing jump operator) and the resulting strictly ascending
-  sequence of sets under `≤ᵀ`.
-* `TuringDegree.IsSetDegreeIdeal`: ideals inside the degrees of sets.
-* `TuringDegree.IsExactPairForSetDegrees`: exact pair predicate for ideals of degrees of sets.
+* `Cslib.ForMathlib.TuringDegree.setDegree`, `Cslib.ForMathlib.TuringDegree.IsSetDegree`,
+  `Cslib.ForMathlib.TuringDegree.IsTotalDegree`: degrees of sets and of total functions inside
+  `TuringDegree`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.setJoin`, `Cslib.ForMathlib.Nat.RecursiveIn.prefixJoin`: binary
+  and finite-prefix joins of sets of natural numbers.
+* `Cslib.ForMathlib.Nat.RecursiveIn.diagSet`, `Cslib.ForMathlib.Nat.RecursiveIn.strictAscSeq`: a
+  direct diagonalization operator (defined without formalizing the Turing jump operator) and the
+  resulting strictly ascending sequence of sets under `≤ᵀ`.
+* `Cslib.ForMathlib.TuringDegree.IsSetDegreeIdeal`: ideals inside the degrees of sets.
+* `Cslib.ForMathlib.TuringDegree.IsExactPairForSetDegrees`: exact pair predicate for ideals of
+  degrees of sets.
 
 ## Main results
 
-* `Nat.RecursiveIn.exists_exactPair_seq`: for every sequence of sets `C : ℕ → Set ℕ`, there exist
-  sets `A` and `B` above every finite prefix join `prefixJoin C n` such that every total function
-  `f ≤ᵀ A, B` is Turing reducible to `prefixJoin C n` for some `n`.
-* `TuringDegree.isSetDegree_iff_isTotalDegree`: degrees of sets coincide with degrees of total
-  functions.
-* `TuringDegree.spector_exact_pair_setDegrees`: every countable ideal of degrees of sets has an
-  exact pair of degrees of sets.
-* `TuringDegree.exists_exactPair_strictMono_no_inf`, `TuringDegree.exists_setDegree_no_inf`: any
-  strictly increasing sequence of set degrees yields an exact pair with no greatest lower bound, so
-  the degrees of sets (equivalently, of total functions) do not form a lattice.
+* `Cslib.ForMathlib.Nat.RecursiveIn.exists_exactPair_seq`: for every sequence of sets
+  `C : ℕ → Set ℕ`, there exist sets `A` and `B` above every finite prefix join `prefixJoin C n`
+  such that every total function `f ≤ᵀ A, B` is Turing reducible to `prefixJoin C n` for some `n`.
+* `Cslib.ForMathlib.TuringDegree.isSetDegree_iff_isTotalDegree`: degrees of sets coincide with
+  degrees of total functions.
+* `Cslib.ForMathlib.TuringDegree.spector_exact_pair_setDegrees`: every countable ideal of degrees
+  of sets has an exact pair of degrees of sets.
+* `Cslib.ForMathlib.TuringDegree.exists_exactPair_strictMono_no_inf`,
+  `Cslib.ForMathlib.TuringDegree.exists_setDegree_no_inf`: any strictly increasing sequence of set
+  degrees yields an exact pair with no greatest lower bound, so the degrees of sets (equivalently,
+  of total functions) do not form a lattice.
 
 ## References
 
@@ -69,9 +72,13 @@ degrees.
 public section
 
 open Encodable Denumerable
+open _root_.Nat.RecursiveIn (Code)
 open scoped Computability
 
-namespace Nat.RecursiveIn
+namespace Cslib.ForMathlib.Nat.RecursiveIn
+
+open _root_.Nat.RecursiveIn.KleenePost (Agrees agrees_of_prefix bits indicator_eq
+  prefixOf_bool_eq_bits primrec_bits)
 
 /-! ### Helper combinators for total functions recursive in an oracle -/
 
@@ -123,14 +130,14 @@ private theorem setJoin_indicator_odd (A B : Set ℕ) (n : ℕ) :
 theorem left_le_setJoin (A B : Set ℕ) :
     ((A.indicator 1 : ℕ → ℕ) : ℕ →. ℕ) ≤ᵀ ((setJoin A B).indicator 1 : ℕ → ℕ) :=
   RecursiveIn.iff_nat.2 <|
-    ((Nat.RecursiveIn.oracle_self _).comp_at_even).of_eq fun n => by
+    (comp_at_even (oracle_self _)).of_eq fun n => by
       simp [PFun.coe_val, setJoin_indicator_even]
 
 /-- `B` is Turing reducible to `setJoin A B`. -/
 theorem right_le_setJoin (A B : Set ℕ) :
     ((B.indicator 1 : ℕ → ℕ) : ℕ →. ℕ) ≤ᵀ ((setJoin A B).indicator 1 : ℕ → ℕ) :=
   RecursiveIn.iff_nat.2 <|
-    ((Nat.RecursiveIn.oracle_self _).comp_at_odd).of_eq fun n => by
+    (comp_at_odd (oracle_self _)).of_eq fun n => by
       simp [PFun.coe_val, setJoin_indicator_odd]
 
 /-- If `A` and `B` are both Turing reducible to `h`, then `setJoin A B` is reducible to `h`. -/
@@ -139,9 +146,9 @@ theorem setJoin_turingReducible {A B : Set ℕ} {h : ℕ →. ℕ}
     (hB : ((B.indicator 1 : ℕ → ℕ) : ℕ →. ℕ) ≤ᵀ h) :
     (((setJoin A B).indicator 1 : ℕ → ℕ) : ℕ →. ℕ) ≤ᵀ h := by
   have hA' : Nat.RecursiveIn {h} (fun n => A.indicator 1 n.div2 : ℕ → ℕ) :=
-    ((RecursiveIn.iff_nat.1 hA).comp Nat.RecursiveIn.div2).of_eq fun _ => Part.bind_some _ _
+    ((RecursiveIn.iff_nat.1 hA).comp div2).of_eq fun _ => Part.bind_some _ _
   have hB' : Nat.RecursiveIn {h} (fun n => B.indicator 1 n.div2 : ℕ → ℕ) :=
-    ((RecursiveIn.iff_nat.1 hB).comp Nat.RecursiveIn.div2).of_eq fun _ => Part.bind_some _ _
+    ((RecursiveIn.iff_nat.1 hB).comp div2).of_eq fun _ => Part.bind_some _ _
   refine RecursiveIn.iff_nat.2 <|
     (recursiveIn_ite_computable _root_.Primrec.nat_bodd.to_comp hB' hA').of_eq fun n => ?_
   cases hb : n.bodd
@@ -161,7 +168,7 @@ theorem turingReducible_prefixJoin (C : ℕ → Set ℕ) {k n : ℕ} (hk : k ≤
     Nat.Primrec.recursiveIn (_root_.Primrec.nat_iff.1
       (Primrec₂.natPair.comp (_root_.Primrec.const k) _root_.Primrec.id))
   refine RecursiveIn.iff_nat.2 <|
-    ((Nat.RecursiveIn.oracle_self _).comp hpair).of_eq fun m => ?_
+    ((oracle_self _).comp hpair).of_eq fun m => ?_
   by_cases hm : m ∈ C k <;>
     simp [Part.bind_pfun, PFun.coe_val, Part.bind_some, prefixJoin, hk, hm, Set.indicator]
 
@@ -214,7 +221,7 @@ theorem prefixJoin_turingReducible (C : ℕ → Set ℕ) (n : ℕ) {h : ℕ →.
 
 namespace SpectorExactPair
 
-open Code
+open _root_.Nat.RecursiveIn.Code
 
 open Classical in
 private noncomputable def colBit (C : ℕ → Set ℕ) (i : ℕ) : Bool :=
@@ -267,8 +274,8 @@ private structure SplitWitness where
 private def IsSplitWitness (C : ℕ → Set ℕ) (s : ℕ) (σ τ : List Bool) (c d : Code)
     (w : SplitWitness) : Prop :=
   ValidExt C s σ w.extA ∧ ValidExt C s τ w.extB ∧
-    w.outA ∈ evaln (KleenePost.bits w.extA) w.stageA c w.input ∧
-    w.outB ∈ evaln (KleenePost.bits w.extB) w.stageB d w.input ∧
+    w.outA ∈ evaln (bits w.extA) w.stageA c w.input ∧
+    w.outB ∈ evaln (bits w.extB) w.stageB d w.input ∧
     w.outA ≠ w.outB
 
 private def Splits (C : ℕ → Set ℕ) (s : ℕ) (σ τ : List Bool) (c d : Code) : Prop :=
@@ -325,16 +332,16 @@ private noncomputable def limA (C : ℕ → Set ℕ) (n : ℕ) : Bool :=
 private noncomputable def limB (C : ℕ → Set ℕ) (n : ℕ) : Bool :=
   (stage C (n + 1)).2.getD n false
 
-private theorem agrees_limA (C : ℕ → Set ℕ) (s : ℕ) : KleenePost.Agrees (stage C s).1 (limA C) :=
-  KleenePost.agrees_of_prefix (idx := fun n => n + 1) (fun h => (validExt_stage C h).1.1)
+private theorem agrees_limA (C : ℕ → Set ℕ) (s : ℕ) : Agrees (stage C s).1 (limA C) :=
+  agrees_of_prefix (idx := fun n => n + 1) (fun h => (validExt_stage C h).1.1)
     (fun i => Nat.lt_of_lt_of_le (Nat.lt_succ_self i) (length_stage C (i + 1)).1) s
 
-private theorem agrees_limB (C : ℕ → Set ℕ) (s : ℕ) : KleenePost.Agrees (stage C s).2 (limB C) :=
-  KleenePost.agrees_of_prefix (idx := fun n => n + 1) (fun h => (validExt_stage C h).2.1)
+private theorem agrees_limB (C : ℕ → Set ℕ) (s : ℕ) : Agrees (stage C s).2 (limB C) :=
+  agrees_of_prefix (idx := fun n => n + 1) (fun h => (validExt_stage C h).2.1)
     (fun i => Nat.lt_of_lt_of_le (Nat.lt_succ_self i) (length_stage C (i + 1)).2) s
 
 private theorem agrees_of_prefix_of_agrees {σ σ' : List Bool} {g : ℕ → Bool}
-    (hpref : σ <+: σ') (hag : KleenePost.Agrees σ' g) : KleenePost.Agrees σ g := fun i hi => by
+    (hpref : σ <+: σ') (hag : Agrees σ' g) : Agrees σ g := fun i hi => by
   rw [hpref.getElem hi]
   exact hag i (lt_of_lt_of_le hi hpref.length_le)
 
@@ -369,7 +376,7 @@ private theorem col_le_lim {C : ℕ → Set ℕ} {g : ℕ → Bool} {L : ℕ} (k
       (Primrec₂.natPair.comp (_root_.Primrec.const k) _root_.Primrec.id))
   have hcolRec : Nat.RecursiveIn {(fun n => (g n).toNat : ℕ →. ℕ)}
       (fun m => (g (Nat.pair k m)).toNat : ℕ → ℕ) :=
-    ((Nat.RecursiveIn.oracle_self _).comp hpair).of_eq fun _ => Part.bind_some _ _
+    ((oracle_self _).comp hpair).of_eq fun _ => Part.bind_some _ _
   refine RecursiveIn.iff_nat.2 (recursiveIn_of_eventually_eq (L := L) (fun m hm => ?_) hcolRec)
   have hL : L ≤ Nat.pair k m := le_trans hm (Nat.right_le_pair k m)
   have hbit := hcompat (Nat.pair k m) hL (by rw [Nat.unpair_pair]; exact Nat.lt_succ_self k)
@@ -385,10 +392,10 @@ private theorem prefixJoin_le_limB (C : ℕ → Set ℕ) (n : ℕ) :
   prefixJoin_turingReducible C n fun k _ => col_le_lim k (compat_limB C (k + 1))
 
 private theorem evaln_sound_agrees {σ : List Bool} {g : ℕ → Bool} {k : ℕ} {c : Code} {x y : ℕ}
-    (hag : KleenePost.Agrees σ g) (heval : y ∈ evaln (KleenePost.bits σ) k c x) :
+    (hag : Agrees σ g) (heval : y ∈ evaln (bits σ) k c x) :
     y ∈ eval (fun n => (g n).toNat : ℕ → ℕ) c x :=
   evaln_sound (fun i hi => by
-    simp only [KleenePost.bits, List.getElem_map, hag i (by simpa [KleenePost.bits] using hi),
+    simp only [bits, List.getElem_map, hag i (by simpa [bits] using hi),
       PFun.coe_val]
     exact Part.mem_some _) heval
 
@@ -404,10 +411,10 @@ private theorem not_splits_of_eq {C : ℕ → Set ℕ} {f : ℕ → ℕ} {c d : 
           pad C (Classical.choose hsp).extB (s + 1)) := by
     simp only [stage, step, s, Nat.unpair_pair, ofNat_encode, hsp, ↓reduceDIte]
   have hw := Classical.choose_spec hsp
-  have hagA : KleenePost.Agrees (Classical.choose hsp).extA (limA C) :=
+  have hagA : Agrees (Classical.choose hsp).extA (limA C) :=
     agrees_of_prefix_of_agrees (validExt_pad C (s + 1) _ _).1
       (by simpa [hstep] using agrees_limA C (s + 1))
-  have hagB : KleenePost.Agrees (Classical.choose hsp).extB (limB C) :=
+  have hagB : Agrees (Classical.choose hsp).extB (limB C) :=
     agrees_of_prefix_of_agrees (validExt_pad C (s + 1) _ _).1
       (by simpa [hstep] using agrees_limB C (s + 1))
   have hy1 : (Classical.choose hsp).outA ∈ (f : ℕ →. ℕ) (Classical.choose hsp).input :=
@@ -524,7 +531,7 @@ private theorem recursiveIn_checkUpTo (P : ℕ → ℕ) (s L : ℕ) :
       (_root_.Primrec.fst.comp
         (_root_.Primrec.unpair.comp (_root_.Primrec.snd.comp _root_.Primrec.unpair))))
   have hpjRec : Nat.RecursiveIn {(P : ℕ →. ℕ)} (fun q : ℕ => P q.unpair.2.unpair.1 : ℕ → ℕ) :=
-    ((Nat.RecursiveIn.oracle_self (P : ℕ →. ℕ)).comp hjProj).of_eq fun _ => Part.bind_some _ _
+    ((oracle_self (P : ℕ →. ℕ)).comp hjProj).of_eq fun _ => Part.bind_some _ _
   have hstep : Nat.RecursiveIn {(P : ℕ →. ℕ)}
       (fun q : ℕ => stepPrim (Nat.pair q (P q.unpair.2.unpair.1)) : ℕ → ℕ) :=
     ((Nat.Primrec.recursiveIn (_root_.Primrec.nat_iff.1 hstepPrim)).comp
@@ -543,7 +550,7 @@ private theorem recursiveIn_checkUpTo (P : ℕ → ℕ) (s L : ℕ) :
 private def primSearchCheck (σ₀ : List Bool) (c : Code) (q : ℕ) : Bool :=
   match decode (α := List Bool × ℕ × ℕ) q.unpair.2 with
   | some p =>
-    decide (σ₀ <+: p.1) && decide (evaln (KleenePost.bits p.1) p.2.1 c q.unpair.1 = some p.2.2)
+    decide (σ₀ <+: p.1) && decide (evaln (bits p.1) p.2.1 c q.unpair.1 = some p.2.2)
   | none => false
 
 private theorem primrec_primSearchCheck (σ₀ : List Bool) (c : Code) :
@@ -554,18 +561,18 @@ private theorem primrec_primSearchCheck (σ₀ : List Bool) (c : Code) :
     _root_.Primrec.snd.comp _root_.Primrec.unpair
   have hbody : Primrec₂ (fun (q : ℕ) (p : List Bool × ℕ × ℕ) =>
       decide (σ₀ <+: p.1) &&
-        decide (evaln (KleenePost.bits p.1) p.2.1 c q.unpair.1 = some p.2.2)) := by
+        decide (evaln (bits p.1) p.2.1 c q.unpair.1 = some p.2.2)) := by
     have hp1 : _root_.Primrec (fun r : ℕ × (List Bool × ℕ × ℕ) => decide (σ₀ <+: r.2.1)) :=
       (PrimrecRel.comp _root_.Primrec.list_isPrefix (_root_.Primrec.const σ₀)
         (_root_.Primrec.fst.comp _root_.Primrec.snd)).decide
     have heval : _root_.Primrec (fun r : ℕ × (List Bool × ℕ × ℕ) =>
-        evaln (KleenePost.bits r.2.1) r.2.2.1 c r.1.unpair.1) :=
+        evaln (bits r.2.1) r.2.2.1 c r.1.unpair.1) :=
       primrec_evaln.comp
-        ((KleenePost.primrec_bits.comp (_root_.Primrec.fst.comp _root_.Primrec.snd)).pair
+        ((primrec_bits.comp (_root_.Primrec.fst.comp _root_.Primrec.snd)).pair
           (((_root_.Primrec.fst.comp (_root_.Primrec.snd.comp _root_.Primrec.snd)).pair
             (_root_.Primrec.const c)).pair (hx.comp _root_.Primrec.fst)))
     have hp2 : _root_.Primrec (fun r : ℕ × (List Bool × ℕ × ℕ) =>
-        decide (evaln (KleenePost.bits r.2.1) r.2.2.1 c r.1.unpair.1 = some r.2.2.2)) :=
+        decide (evaln (bits r.2.1) r.2.2.1 c r.1.unpair.1 = some r.2.2.2)) :=
       (PrimrecRel.comp _root_.Primrec.eq heval
         (_root_.Primrec.option_some.comp
           (_root_.Primrec.snd.comp (_root_.Primrec.snd.comp _root_.Primrec.snd)))).decide
@@ -598,7 +605,7 @@ private theorem primrec_witnessOut : _root_.Primrec witnessOut :=
     cases decode (α := List Bool × ℕ × ℕ) w <;> rfl
 
 private theorem validExt_prefix_of_compat {C : ℕ → Set ℕ} {s : ℕ} {σ : List Bool} {g : ℕ → Bool}
-    (hag : KleenePost.Agrees σ g) (hcompat : ∀ i, σ.length ≤ i → i.unpair.1 < s → g i = colBit C i)
+    (hag : Agrees σ g) (hcompat : ∀ i, σ.length ≤ i → i.unpair.1 < s → g i = colBit C i)
     {M : ℕ} (hM : σ.length ≤ M) :
     ValidExt C s σ ((List.range M).map g) := by
   refine ⟨?_, fun i hi hge hcol => ?_⟩
@@ -609,16 +616,16 @@ private theorem validExt_prefix_of_compat {C : ℕ → Set ℕ} {s : ℕ} {σ : 
     exact hcompat i hge hcol
 
 private theorem exists_validExt_evaln {C : ℕ → Set ℕ} {s : ℕ} {σ : List Bool} {g : ℕ → Bool}
-    {c : Code} {x y : ℕ} (hag : KleenePost.Agrees σ g)
+    {c : Code} {x y : ℕ} (hag : Agrees σ g)
     (hcompat : ∀ i, σ.length ≤ i → i.unpair.1 < s → g i = colBit C i)
     (heval : y ∈ eval (fun n => (g n).toNat : ℕ → ℕ) c x) :
-    ∃ σ' k, ValidExt C s σ σ' ∧ y ∈ evaln (KleenePost.bits σ') k c x := by
+    ∃ σ' k, ValidExt C s σ σ' ∧ y ∈ evaln (bits σ') k c x := by
   obtain ⟨N, k, hk⟩ := evaln_complete.1 heval
   let M := max N σ.length
   refine ⟨(List.range M).map g, k,
     validExt_prefix_of_compat hag hcompat (le_max_right N σ.length), ?_⟩
-  rw [show KleenePost.bits ((List.range M).map g) = prefixOf (fun n => (g n).toNat) M from
-    KleenePost.prefixOf_bool_eq_bits _ M]
+  rw [show bits ((List.range M).map g) = prefixOf (fun n => (g n).toNat) M from
+    prefixOf_bool_eq_bits _ M]
   exact evaln_mono (prefixOf_prefix _ (le_max_left N σ.length)) le_rfl hk
 
 private theorem turingReducible_prefixJoin_of_no_splits {C : ℕ → Set ℕ} {f : ℕ → ℕ} {c d : Code}
@@ -664,7 +671,7 @@ private theorem turingReducible_prefixJoin_of_no_splits {C : ℕ → Set ℕ} {f
   have htest_iff : ∀ x w, test (Nat.pair x w) = 0 ↔
       ∃ p : List Bool × ℕ × ℕ,
         decode (α := List Bool × ℕ × ℕ) w = some p ∧
-          ValidExt C s σ₀ p.1 ∧ p.2.2 ∈ evaln (KleenePost.bits p.1) p.2.1 c x := by
+          ValidExt C s σ₀ p.1 ∧ p.2.2 ∈ evaln (bits p.1) p.2.1 c x := by
     intro x w
     simp only [test, Nat.add_eq_zero_iff, Nat.unpair_pair]
     constructor
@@ -747,10 +754,10 @@ theorem exists_exactPair_seq (C : ℕ → Set ℕ) :
         (f : ℕ →. ℕ) ≤ᵀ (B.indicator 1 : ℕ → ℕ) →
         ∃ n, (f : ℕ →. ℕ) ≤ᵀ ((prefixJoin C n).indicator 1 : ℕ → ℕ) := by
   refine ⟨{n | SpectorExactPair.limA C n = true}, {n | SpectorExactPair.limB C n = true}, ?_, ?_⟩
-  · rw [KleenePost.indicator_eq, KleenePost.indicator_eq]
+  · rw [indicator_eq, indicator_eq]
     exact fun n => ⟨SpectorExactPair.prefixJoin_le_limA C n,
       SpectorExactPair.prefixJoin_le_limB C n⟩
-  · rw [KleenePost.indicator_eq, KleenePost.indicator_eq]
+  · rw [indicator_eq, indicator_eq]
     intro f hA hB
     obtain ⟨c, hc⟩ := Code.turingReducible_iff_exists_code.1 hA
     obtain ⟨d, hd⟩ := Code.turingReducible_iff_exists_code.1 hB
@@ -786,13 +793,14 @@ joining with `diagSet` without formalizing the Turing jump operator. -/
   | 0 => ∅
   | n + 1 => setJoin (strictAscSeq n) (diagSet (strictAscSeq n))
 
-end Nat.RecursiveIn
+end Cslib.ForMathlib.Nat.RecursiveIn
 
 /-! ### Degrees of sets, countable ideals, and the non-lattice corollaries -/
 
-namespace TuringDegree
+namespace Cslib.ForMathlib.TuringDegree
 
-open Nat.RecursiveIn
+open Cslib.ForMathlib (left_le_join right_le_join)
+open Cslib.ForMathlib.Nat.RecursiveIn
 
 /-- The Turing degree of a set `A : Set ℕ`, represented by its `{0, 1}`-valued indicator
 function. -/
@@ -825,7 +833,7 @@ theorem isSetDegree_iff_isTotalDegree {d : TuringDegree} : IsSetDegree d ↔ IsT
             (PrimrecRel.comp _root_.Primrec.eq _root_.Primrec.id (_root_.Primrec.const 0)).decide))
       have htest : Nat.RecursiveIn {(((G.indicator 1 : ℕ → ℕ) : ℕ →. ℕ))}
           (fun q => (decide (G.indicator 1 q = 0)).toNat : ℕ → ℕ) :=
-        (hflip.comp (Nat.RecursiveIn.oracle_self _)).of_eq fun q => by
+        (hflip.comp (oracle_self _)).of_eq fun q => by
           simp [Part.bind_pfun, PFun.coe_val, Part.bind_some]
       refine RecursiveIn.iff_nat.2 ((Nat.RecursiveIn.rfind htest).of_eq fun x => ?_)
       refine Part.eq_some_iff.2 (Nat.mem_rfind.2 ⟨?_, ?_⟩)
@@ -833,7 +841,7 @@ theorem isSetDegree_iff_isTotalDegree {d : TuringDegree} : IsSetDegree d ↔ IsT
       · intro y hy
         simp [PFun.coe_val, G, Set.indicator, ne_of_gt hy]
     · have hf1 : Nat.RecursiveIn {(f : ℕ →. ℕ)} (fun p => f p.unpair.1 : ℕ → ℕ) :=
-        ((Nat.RecursiveIn.oracle_self _).comp
+        ((oracle_self _).comp
           (Nat.Primrec.recursiveIn (_root_.Primrec.nat_iff.1
             (_root_.Primrec.fst.comp _root_.Primrec.unpair)))).of_eq fun _ => Part.bind_some _ _
       have hp2 : Nat.RecursiveIn {(f : ℕ →. ℕ)} (fun p => p.unpair.2 : ℕ → ℕ) :=
@@ -986,4 +994,4 @@ theorem exists_setDegree_no_inf :
   obtain ⟨A, B, -, hno⟩ := exists_exactPair_strictMono_no_inf strictMono_setDegree_strictAscSeq
   exact ⟨setDegree A, setDegree B, ⟨A, rfl⟩, ⟨B, rfl⟩, hno⟩
 
-end TuringDegree
+end Cslib.ForMathlib.TuringDegree

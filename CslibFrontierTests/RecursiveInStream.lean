@@ -21,8 +21,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.RecursiveInStream
 
-open Nat.RecursiveIn Nat.RecursiveIn.Code
-open scoped Partrec Computability
+open Cslib.ForMathlib.Nat.RecursiveIn Cslib.ForMathlib.Nat.RecursiveIn.Code
+open scoped Cslib.ForMathlib.Partrec Computability
 
 -- Partial join preserves undefinedness on one branch while keeping the other branch defined.
 private def noneO : ℕ →. ℕ := fun _ => Part.none
@@ -30,8 +30,8 @@ private def idO : ℕ →. ℕ := fun n => Part.some n
 
 example : ¬((noneO ⊕ idO) (2 * 3)).Dom ∧ (noneO ⊕ idO) (2 * 3 + 1) = Part.some 7 := by
   constructor
-  · rw [Partrec.Join.even]; simp [noneO]
-  · rw [Partrec.Join.odd]; rfl
+  · rw [Cslib.ForMathlib.Partrec.Join.even]; simp [noneO]
+  · rw [Cslib.ForMathlib.Partrec.Join.odd]; rfl
 
 -- The zero-sequence indicator is discontinuous, hence not computable relative to any total oracle.
 open Classical in

@@ -96,6 +96,7 @@ namespace Cslib.Algorithms.Lean.SteinerTree
 
 open Cslib.DataStructure.DisjointSet Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.Lean.TSP
   Cslib.Algorithms.Lean.Euler SimpleGraph
+open Cslib.ForMathlib.List (consecutivePairs_cons_cons)
 
 /-! ### Open-walk shortcutting and block splitting (decidability-free helpers) -/
 
@@ -118,12 +119,12 @@ private theorem pathCost_cons_le_of_sublist (δ : α → α → ℕ)
     | nil => exact Nat.zero_le _
     | cons y l₁' =>
       have h1 := ih x
-      simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
+      simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
       have ht := htri a x y
       omega
   | cons_cons x h ih =>
     have h1 := ih x
-    simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
+    simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons] at h1 ⊢
     omega
 
 /-- Under the triangle inequality, skipping vertices of an open walk does not increase its cost. -/
@@ -137,7 +138,7 @@ private theorem pathCost_le_of_sublist (δ : α → α → ℕ) (htri : ∀ x y 
     cases l₂ with
     | nil => exact le_rfl
     | cons y l₂' =>
-      simp only [pathCost, List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
+      simp only [pathCost, consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
       omega
   | cons_cons x h _ => exact pathCost_cons_le_of_sublist δ htri h x
 

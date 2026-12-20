@@ -53,6 +53,7 @@ the extra atomic code `oracle`), so `K₁ = kleeneOne` is not literally `K₁ᶠ
 public section
 
 open Encodable Denumerable Nat.RecursiveIn Nat.RecursiveIn.Code
+open Cslib.ForMathlib.Nat.RecursiveIn.Code (HasUniformCode exists_universal)
 
 namespace Cslib.PartialCombinatoryAlgebra
 

@@ -60,6 +60,7 @@ the sum of the single-column gains (`Cslib.SubspaceExpr.SupplierValue.rank_sub_l
 public section
 
 open Finset Set Filter Topology Module MeasureTheory
+open Cslib.ForMathlib.ConvexOn (integral_sub_rightDeriv)
 open scoped BigOperators
 
 namespace Cslib.SubspaceExpr
@@ -190,7 +191,7 @@ theorem exists_vandermonde_deficit_le_of_centering [Infinite K] (hNb : N = 2 * b
     refine V.val_mono _ _ _ _ iSup_const fun ℓ => ?_
     rw [labSum_sumElim]
     exact le_sup_right
-  have hint := (V.convexOn_rootVal A (fun i => (y i, θ i))).integral_sub_rightDeriv
+  have hint := integral_sub_rightDeriv (V.convexOn_rootVal A (fun i => (y i, θ i)))
     (finrank K (Fin b → K)) (a := -T) (b := T)
   simp only [V.rank_lower, Module.finrank_fin_fun, sub_sub_cancel] at h
   rw [Module.finrank_fin_fun] at hint hroot

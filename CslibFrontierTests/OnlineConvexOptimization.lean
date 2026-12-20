@@ -41,6 +41,7 @@ namespace CslibFrontierTests.OnlineConvexOptimization
 
 open Finset Matrix Real Set Cslib.MachineLearning.OnlineLearning.OCO
 open Cslib.MachineLearning.OnlineLearning.Experts
+open Cslib.ForMathlib (StrongConvexOnWrt strongConvexOn_iff_wrt_norm strongConvexOn_mul_norm_sub_sq)
 open scoped RealInnerProductSpace
 
 /-! ### 1. Time-varying FTRL and local-norm stability -/
