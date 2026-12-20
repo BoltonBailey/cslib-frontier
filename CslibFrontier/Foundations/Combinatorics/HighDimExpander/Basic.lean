@@ -12,12 +12,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Powerset
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -77,27 +71,19 @@ section BinomialHelpers
 theorem card_powersetCard_filter_subset {α : Type*} [DecidableEq α] {F τ : Finset α}
     {m : ℕ} (hτF : τ ⊆ F) (hτm : τ.card ≤ m) :
     ((F.powersetCard m).filter (fun s => τ ⊆ s)).card = (F.card - τ.card).choose (m - τ.card) := by
-  have hbij : ((F.powersetCard m).filter (fun s => τ ⊆ s)).card =
-      ((F \ τ).powersetCard (m - τ.card)).card := by
-    refine Finset.card_bij (fun s _ => s \ τ) ?_ ?_ ?_
-    · intro s hs
-      simp only [mem_filter, mem_powersetCard] at hs ⊢
-      refine ⟨sdiff_subset_sdiff hs.1.1 Subset.rfl, ?_⟩
-      rw [card_sdiff_of_subset hs.2, hs.1.2]
-    · intro s₁ hs₁ s₂ hs₂ heq
-      simp only [mem_filter] at hs₁ hs₂
-      have h1 := union_sdiff_of_subset hs₁.2
-      have h2 := union_sdiff_of_subset hs₂.2
-      rw [← h1, ← h2, heq]
-    · intro ρ hρ
-      simp only [mem_powersetCard] at hρ
-      have hdisj : Disjoint τ ρ := (subset_sdiff.mp hρ.1).2.symm
-      refine ⟨τ ∪ ρ, ?_, ?_⟩
-      · simp only [mem_filter, mem_powersetCard]
-        refine ⟨⟨union_subset hτF (hρ.1.trans sdiff_subset), ?_⟩, subset_union_left⟩
-        rw [card_union_of_disjoint hdisj, hρ.2, Nat.add_sub_cancel' hτm]
-      · exact union_sdiff_cancel_left hdisj
-  rw [hbij, card_powersetCard, card_sdiff_of_subset hτF]
+  rw [← card_sdiff_of_subset hτF, ← card_powersetCard]
+  refine Finset.card_bij (fun s _ => s \ τ) (fun s hs => ?_) (fun s₁ hs₁ s₂ hs₂ heq => ?_)
+    (fun ρ hρ => ?_)
+  · simp only [mem_filter, mem_powersetCard] at hs ⊢
+    exact ⟨sdiff_subset_sdiff hs.1.1 Subset.rfl, by rw [card_sdiff_of_subset hs.2, hs.1.2]⟩
+  · simp only [mem_filter] at hs₁ hs₂
+    rw [← union_sdiff_of_subset hs₁.2, ← union_sdiff_of_subset hs₂.2, heq]
+  · simp only [mem_powersetCard] at hρ
+    have hdisj : Disjoint τ ρ := (subset_sdiff.mp hρ.1).2.symm
+    refine ⟨τ ∪ ρ, mem_filter.mpr ⟨mem_powersetCard.mpr
+      ⟨union_subset hτF (hρ.1.trans sdiff_subset), ?_⟩, subset_union_left⟩,
+      union_sdiff_cancel_left hdisj⟩
+    rw [card_union_of_disjoint hdisj, hρ.2, Nat.add_sub_cancel' hτm]
 
 /-- Binomial identity `C(d, m) * C(m, r) = C(d, r) * C(d - r, m - r)` in `ℝ`. -/
 theorem choose_mul_choose_real {d m r : ℕ} (hrm : r ≤ m) (hmd : m ≤ d) :
@@ -105,46 +91,38 @@ theorem choose_mul_choose_real {d m r : ℕ} (hrm : r ≤ m) (hmd : m ≤ d) :
   have h1 := Nat.choose_mul_factorial_mul_factorial hmd
   have h2 := Nat.choose_mul_factorial_mul_factorial hrm
   have h3 := Nat.choose_mul_factorial_mul_factorial (hrm.trans hmd)
-  have h4 := Nat.choose_mul_factorial_mul_factorial (by omega : m - r ≤ d - r)
-  have hsub : d - r - (m - r) = d - m := by omega
-  rw [hsub] at h4
-  have hl : d.choose m * m.choose r *
-      (r.factorial * (m - r).factorial * (d - m).factorial) = d.factorial := by
-    calc d.choose m * m.choose r * (r.factorial * (m - r).factorial * (d - m).factorial)
-        = d.choose m * (m.choose r * r.factorial * (m - r).factorial) * (d - m).factorial := by
-          ring
-      _ = d.choose m * m.factorial * (d - m).factorial := by rw [h2]
-      _ = d.factorial := h1
-  have hr : d.choose r * (d - r).choose (m - r) *
-      (r.factorial * (m - r).factorial * (d - m).factorial) = d.factorial := by
-    calc d.choose r * (d - r).choose (m - r) *
-          (r.factorial * (m - r).factorial * (d - m).factorial)
-        = d.choose r * r.factorial *
-          ((d - r).choose (m - r) * (m - r).factorial * (d - m).factorial) := by ring
-      _ = d.choose r * r.factorial * (d - r).factorial := by rw [h4]
-      _ = d.factorial := h3
-  have hpos : 0 < r.factorial * (m - r).factorial * (d - m).factorial :=
-    Nat.mul_pos (Nat.mul_pos (Nat.factorial_pos r) (Nat.factorial_pos _)) (Nat.factorial_pos _)
-  exact_mod_cast Nat.eq_of_mul_eq_mul_right hpos (hl.trans hr.symm)
+  have h4 := Nat.choose_mul_factorial_mul_factorial (Nat.sub_le_sub_right hmd r)
+  rw [Nat.sub_sub_sub_cancel_right hrm] at h4
+  have hf : 0 < r.factorial * (m - r).factorial * (d - m).factorial :=
+    Nat.mul_pos (Nat.mul_pos (Nat.factorial_pos _) (Nat.factorial_pos _)) (Nat.factorial_pos _)
+  have h : d.choose m * m.choose r = d.choose r * (d - r).choose (m - r) :=
+    Nat.eq_of_mul_eq_mul_right hf <| by
+      calc d.choose m * m.choose r * (r.factorial * (m - r).factorial * (d - m).factorial)
+          = d.choose m * (m.choose r * r.factorial * (m - r).factorial) * (d - m).factorial := by
+            ring
+        _ = d.factorial := by rw [h2, h1]
+        _ = d.choose r * r.factorial * (d - r).factorial := h3.symm
+        _ = d.choose r * r.factorial *
+            ((d - r).choose (m - r) * (m - r).factorial * (d - m).factorial) := by rw [h4]
+        _ = d.choose r * (d - r).choose (m - r) *
+            (r.factorial * (m - r).factorial * (d - m).factorial) := by
+            ring
+  exact_mod_cast h
 
 /-- Split binomial identity `C(d, r) * C(d - r, t) = C(d, r + t) * C(r + t, t)` in `ℝ`. -/
 theorem choose_split_real {d r t : ℕ} (hrt : r + t ≤ d) :
     (d.choose r : ℝ) * ((d - r).choose t : ℝ) =
       (d.choose (r + t) : ℝ) * ((r + t).choose t : ℝ) := by
   have h1 := choose_mul_choose_real (Nat.le_add_right r t) hrt
-  rw [Nat.add_sub_cancel_left] at h1
-  have hsym : (r + t).choose r = (r + t).choose t := by
-    rw [← Nat.choose_symm (Nat.le_add_left t r), Nat.add_sub_cancel_right]
-  rw [hsym] at h1
+  rw [Nat.add_sub_cancel_left, Nat.choose_symm_add] at h1
   exact h1.symm
 
 /-- Triple binomial identity `C(r+t+u, t+u) * C(t+u, u) = C(r+t+u, u) * C(r+t, t)`. -/
 theorem choose_triple_real (r t u : ℕ) :
     ((r + t + u).choose (t + u) : ℝ) * ((t + u).choose u : ℝ) =
       ((r + t + u).choose u : ℝ) * ((r + t).choose t : ℝ) := by
-  have h1 := choose_mul_choose_real (by omega : u ≤ t + u) (by omega : t + u ≤ r + t + u)
-  rw [show r + t + u - u = r + t by omega, show t + u - u = t by omega] at h1
-  exact h1
+  simpa [show r + t + u - u = r + t by omega, show t + u - u = t by omega] using
+    choose_mul_choose_real (d := r + t + u) (m := t + u) (r := u) (by omega) (by omega)
 
 end BinomialHelpers
 
@@ -192,29 +170,17 @@ theorem sq_wdot_le {S : Finset β} {μ : β → ℝ} (hμ : ∀ x ∈ S, 0 ≤ �
     wdot S μ f g ^ 2 ≤ wnormSq S μ f * wnormSq S μ g := by
   have hcs := Finset.sum_mul_sq_le_sq_mul_sq S
     (fun x => Real.sqrt (μ x) * f x) (fun x => Real.sqrt (μ x) * g x)
-  have h1 : ∑ x ∈ S, (Real.sqrt (μ x) * f x) * (Real.sqrt (μ x) * g x) = wdot S μ f g := by
-    refine sum_congr rfl fun x hx => ?_
-    have hsq : Real.sqrt (μ x) * Real.sqrt (μ x) = μ x := Real.mul_self_sqrt (hμ x hx)
-    calc (Real.sqrt (μ x) * f x) * (Real.sqrt (μ x) * g x)
-        = (Real.sqrt (μ x) * Real.sqrt (μ x)) * (f x * g x) := by ring
-      _ = μ x * (f x * g x) := by rw [hsq]
-  have h2 : ∑ x ∈ S, (Real.sqrt (μ x) * f x) ^ 2 = wnormSq S μ f := by
-    refine sum_congr rfl fun x hx => ?_
-    rw [mul_pow, Real.sq_sqrt (hμ x hx)]
-  have h3 : ∑ x ∈ S, (Real.sqrt (μ x) * g x) ^ 2 = wnormSq S μ g := by
-    refine sum_congr rfl fun x hx => ?_
-    rw [mul_pow, Real.sq_sqrt (hμ x hx)]
-  rw [h1, h2, h3] at hcs
-  exact hcs
+  have h1 : ∑ x ∈ S, (Real.sqrt (μ x) * f x) * (Real.sqrt (μ x) * g x) = wdot S μ f g :=
+    sum_congr rfl fun x hx => by rw [mul_mul_mul_comm, Real.mul_self_sqrt (hμ x hx)]
+  have h2 (u : β → ℝ) : ∑ x ∈ S, (Real.sqrt (μ x) * u x) ^ 2 = wnormSq S μ u :=
+    sum_congr rfl fun x hx => by rw [mul_pow, Real.sq_sqrt (hμ x hx)]
+  rwa [h1, h2, h2] at hcs
 
 /-- Cauchy–Schwarz inequality in square-root form: `|⟨f, g⟩| ≤ √‖f‖² * √‖g‖²`. -/
 theorem abs_wdot_le_sqrt {S : Finset β} {μ : β → ℝ} (hμ : ∀ x ∈ S, 0 ≤ μ x) (f g : β → ℝ) :
     |wdot S μ f g| ≤ Real.sqrt (wnormSq S μ f) * Real.sqrt (wnormSq S μ g) := by
-  have h := sq_wdot_le hμ f g
-  have hf := wnormSq_nonneg hμ f
-  have hg := wnormSq_nonneg hμ g
-  rw [← Real.sqrt_mul hf]
-  exact Real.abs_le_sqrt h
+  rw [← Real.sqrt_mul (wnormSq_nonneg hμ f)]
+  exact Real.abs_le_sqrt (sq_wdot_le hμ f g)
 
 /-- Orthogonal decomposition of a real function against the constant function `1`. -/
 theorem wnormSq_sub_wmean {S : Finset β} {μ : β → ℝ} (hsum : ∑ x ∈ S, μ x = 1) (f : β → ℝ) :
@@ -228,11 +194,10 @@ theorem wnormSq_sub_wmean {S : Finset β} {μ : β → ℝ} (hsum : ∑ x ∈ S,
 /-- Centered mean vanishes under a probability measure. -/
 theorem wmean_sub_wmean {S : Finset β} {μ : β → ℝ} (hsum : ∑ x ∈ S, μ x = 1) (f : β → ℝ) :
     wmean S μ (fun x => f x - wmean S μ f) = 0 := by
-  unfold wmean
-  calc ∑ x ∈ S, μ x * (f x - ∑ y ∈ S, μ y * f y)
-      = (∑ x ∈ S, μ x * f x) - (∑ x ∈ S, μ x) * (∑ y ∈ S, μ y * f y) := by
-          simp only [mul_sub, sum_sub_distrib, sum_mul]
-    _ = 0 := by rw [hsum, one_mul, sub_self]
+  have h1 : wmean S μ (fun x => f x - wmean S μ f) =
+      wmean S μ f - (∑ x ∈ S, μ x) * wmean S μ f := by sum_ring [wmean, mul_sub]
+  rw [h1, hsum]
+  ring
 
 /-- Jensen's inequality: `(𝔼 f)² ≤ 𝔼[f²]` for a probability weight `μ`. -/
 theorem sq_wmean_le_wnormSq {S : Finset β} {μ : β → ℝ} (hμ : ∀ x ∈ S, 0 ≤ μ x)
@@ -258,13 +223,10 @@ theorem wnormSq_indicator_sub_mean {S A : Finset β} [DecidableEq β] {μ : β �
     wnormSq S μ (fun x => (if x ∈ A then (1 : ℝ) else 0) - ∑ y ∈ A, μ y) =
       (∑ y ∈ A, μ y) * (1 - ∑ y ∈ A, μ y) := by
   have hm : wmean S μ (fun x => if x ∈ A then (1 : ℝ) else 0) = ∑ y ∈ A, μ y := by
-    unfold wmean
-    simp only [mul_ite, mul_one, mul_zero, sum_ite_mem, inter_eq_right.mpr hAS]
+    simp only [wmean, mul_ite, mul_one, mul_zero, sum_ite_mem, inter_eq_right.mpr hAS]
   have hns : wnormSq S μ (fun x => if x ∈ A then (1 : ℝ) else 0) = ∑ y ∈ A, μ y := by
-    unfold wnormSq
-    have : ∀ x ∈ S, μ x * (if x ∈ A then (1 : ℝ) else 0) ^ 2 = if x ∈ A then μ x else 0 := by
-      intro x _; split_ifs <;> simp
-    rw [sum_congr rfl this, sum_ite_mem, inter_eq_right.mpr hAS]
+    simp only [wnormSq, apply_ite (· ^ 2), one_pow, zero_pow two_ne_zero, mul_ite, mul_one,
+      mul_zero, sum_ite_mem, inter_eq_right.mpr hAS]
   rw [← hm, wnormSq_sub_wmean hsum, hns, hm]
   ring
 
@@ -291,35 +253,20 @@ theorem expander_mixing_abstract {α₁ α₂ : Type*} [DecidableEq α₁] [Deci
   set g : α₁ → ℝ := fun x => fA x - p
   set h : α₂ → ℝ := fun y => fB y - q
   have hmA : wmean S₁ μ₁ fA = p := by
-    unfold wmean
-    have : ∀ x ∈ S₁, μ₁ x * fA x = if x ∈ A then μ₁ x else 0 := fun x _ => by
-      dsimp only [fA]; split_ifs <;> simp
-    rw [sum_congr rfl this, ← sum_filter, filter_mem_eq_inter, inter_eq_right.mpr hA]
+    simp only [wmean, fA, p, mul_ite, mul_one, mul_zero, sum_ite_mem, inter_eq_right.mpr hA]
   have hmB : wmean S₂ μ₂ fB = q := by
-    unfold wmean
-    have : ∀ y ∈ S₂, μ₂ y * fB y = if y ∈ B then μ₂ y else 0 := fun y _ => by
-      dsimp only [fB]; split_ifs <;> simp
-    rw [sum_congr rfl this, ← sum_filter, filter_mem_eq_inter, inter_eq_right.mpr hB]
-  have hmg : wmean S₁ μ₁ g = 0 := by
-    have := wmean_sub_wmean hs₁ fA
-    rwa [hmA] at this
-  have hmh : wmean S₂ μ₂ h = 0 := by
-    have := wmean_sub_wmean hs₂ fB
-    rwa [hmB] at this
+    simp only [wmean, fB, q, mul_ite, mul_one, mul_zero, sum_ite_mem, inter_eq_right.mpr hB]
+  have hmg : wmean S₁ μ₁ g = 0 := by simpa only [hmA] using wmean_sub_wmean hs₁ fA
+  have hmh : wmean S₂ μ₂ h = 0 := by simpa only [hmB] using wmean_sub_wmean hs₂ fB
   have hdiff : wdot S₁ μ₁ fA (T fB) - p * q = wdot S₁ μ₁ g (T h) := by
-    have hTh : ∀ x ∈ S₁, T h x = T fB x - q := fun x hx => by
-      rw [show h = fun y => fB y - q from rfl, hT_sub fB (fun _ => q) x hx, hT_const q x hx]
     have hdot1 : wdot S₁ μ₁ g (T h) = ∑ x ∈ S₁, μ₁ x * ((fA x - p) * (T fB x - q)) :=
-      sum_congr rfl fun x hx => by rw [hTh x hx]
-    rw [hdot1]
-    have hsumT : ∑ x ∈ S₁, μ₁ x * T fB x = q := by
-      have := hT_mean fB; rw [hmB] at this; exact this
-    have hsumA : ∑ x ∈ S₁, μ₁ x * fA x = p := hmA
+      sum_congr rfl fun x hx => by rw [hT_sub fB (fun _ => q) x hx, hT_const q x hx]
+    have hsumT : wmean S₁ μ₁ (T fB) = q := (hT_mean fB).trans hmB
     have h1 : ∑ x ∈ S₁, μ₁ x * ((fA x - p) * (T fB x - q)) =
-        wdot S₁ μ₁ fA (T fB) - q * (∑ x ∈ S₁, μ₁ x * fA x) - p * (∑ x ∈ S₁, μ₁ x * T fB x) +
+        wdot S₁ μ₁ fA (T fB) - q * wmean S₁ μ₁ fA - p * wmean S₁ μ₁ (T fB) +
           p * q * ∑ x ∈ S₁, μ₁ x := by
-      sum_ring [wdot, mul_sub, sub_mul, mul_add]
-    rw [h1, hsumA, hsumT, hs₁]
+      sum_ring [wdot, wmean, mul_sub, sub_mul, mul_add]
+    rw [hdot1, h1, hmA, hsumT, hs₁]
     ring
   rw [hdiff]
   have hb := hσ g h hmg hmh
@@ -382,13 +329,10 @@ def verts (X : PureComplex α d) : Finset α :=
 /-- A vertex `v` belongs to `X.verts` iff `{v} ∈ X.faces`. -/
 theorem mem_verts_iff (X : PureComplex α d) {v : α} : v ∈ X.verts ↔ ({v} : Finset α) ∈ X.faces := by
   simp only [verts, mem_biUnion, id_eq, level, mem_filter]
-  constructor
-  · rintro ⟨s, ⟨hs, hsc⟩, hvs⟩
-    obtain ⟨w, rfl⟩ := card_eq_one.mp hsc
-    rw [mem_singleton.mp hvs]
-    exact hs
-  · intro hv
-    exact ⟨{v}, ⟨hv, card_singleton v⟩, mem_singleton_self v⟩
+  refine ⟨fun ⟨s, ⟨hs, hsc⟩, hvs⟩ => ?_,
+    fun hv => ⟨{v}, ⟨hv, card_singleton v⟩, mem_singleton_self v⟩⟩
+  obtain ⟨w, rfl⟩ := card_eq_one.mp hsc
+  rwa [mem_singleton.mp hvs]
 
 /-- Vertices of `X` are nonempty whenever `1 ≤ d`. -/
 theorem verts_nonempty (X : PureComplex α d) (hd : 1 ≤ d) : X.verts.Nonempty := by
@@ -472,22 +416,12 @@ theorem link_linkFaces_eq (X : PureComplex α d) {r : ℕ} {τ η : Finset α}
     (X.link r τ hτ).linkFaces η = X.linkFaces (τ ∪ η) := by
   simp only [linkFaces, mem_filter] at hη
   ext σ
-  simp only [link, linkFaces, mem_filter]
-  constructor
-  · rintro ⟨⟨hσX, hστ, _⟩, hση, hσυη⟩
-    refine ⟨hσX, Finset.disjoint_union_right.mpr ⟨hστ, hση⟩, ?_⟩
-    simpa only [union_assoc, union_comm τ η] using hσυη.2.2
-  · rintro ⟨hσX, hστυ, hσυτυ⟩
-    have hστ : Disjoint σ τ := hστυ.mono_right subset_union_left
-    have hση : Disjoint σ η := hστυ.mono_right subset_union_right
-    have hre : (σ ∪ η) ∪ τ = σ ∪ (τ ∪ η) := by
-      ext x; simp only [mem_union]; tauto
-    refine ⟨⟨hσX, hστ, X.down_closed hσυτυ (by
-      rw [← hre]
-      exact union_subset_union_left subset_union_left)⟩, hση, ?_⟩
-    refine ⟨X.down_closed hσυτυ (by rw [← hre]; exact subset_union_left), ?_, ?_⟩
-    · exact Finset.disjoint_union_left.mpr ⟨hστ, hη.2.1⟩
-    · rwa [hre]
+  simp only [link, linkFaces, mem_filter, Finset.disjoint_union_right, Finset.disjoint_union_left]
+  have hre : (σ ∪ η) ∪ τ = σ ∪ (τ ∪ η) := by rw [union_assoc, union_comm η τ]
+  refine ⟨fun ⟨⟨hσX, hστ, _⟩, hση, _, _, h⟩ => ⟨hσX, ⟨hστ, hση⟩, hre ▸ h⟩,
+    fun ⟨hσX, ⟨hστ, hση⟩, h⟩ =>
+      ⟨⟨hσX, hστ, X.down_closed h (union_subset_union_right subset_union_left)⟩,
+      hση, X.down_closed h (hre ▸ subset_union_left), ⟨hστ, hη.2.1⟩, hre.symm ▸ h⟩⟩
 
 /-- Iterated link level equals single-step link level at `τ ∪ η`. -/
 theorem link_linkLevel_eq (X : PureComplex α d) {r : ℕ} {τ η : Finset α}
@@ -539,9 +473,7 @@ theorem complete_level (s : Finset α) {d r : ℕ} (hd : d ≤ s.card) (hr : r �
     (PureComplex.complete s d hd).level r = s.powersetCard r := by
   ext t
   simp only [level, complete, mem_filter, mem_powerset, mem_powersetCard]
-  constructor
-  · rintro ⟨⟨ht, _⟩, hc⟩; exact ⟨ht, hc⟩
-  · rintro ⟨ht, hc⟩; exact ⟨⟨ht, hc.symm ▸ hr⟩, hc⟩
+  grind
 
 end PureComplex
 
@@ -611,14 +543,11 @@ theorem weight_pos (W : WeightedPureComplex α d) {r : ℕ} {τ : Finset α}
   rw [W.weight_of_mem hτ]
   have hr : r ≤ d := (PureComplex.mem_level.mp hτ).2 ▸
     W.complex.card_le_dim (PureComplex.mem_level.mp hτ).1
-  have hch : (0 : ℝ) < d.choose r := Nat.cast_pos.mpr (Nat.choose_pos hr)
   obtain ⟨F, hFf, hFc, hτF⟩ := W.complex.pure (PureComplex.mem_level.mp hτ).1
-  have hFmem : F ∈ (W.complex.level d).filter (fun F => τ ⊆ F) :=
-    mem_filter.mpr ⟨PureComplex.mem_level.mpr ⟨hFf, hFc⟩, hτF⟩
-  have hsum : 0 < ∑ F' ∈ (W.complex.level d).filter (fun F' => τ ⊆ F'), W.topWeight F' :=
-    sum_pos' (fun F' _ => W.topWeight_nonneg F')
-      ⟨F, hFmem, W.topWeight_pos (PureComplex.mem_level.mpr ⟨hFf, hFc⟩)⟩
-  exact mul_pos (inv_pos.mpr hch) hsum
+  have hFl : F ∈ W.complex.level d := PureComplex.mem_level.mpr ⟨hFf, hFc⟩
+  exact mul_pos (inv_pos.mpr (Nat.cast_pos.mpr (Nat.choose_pos hr)))
+    (sum_pos' (fun F' _ => W.topWeight_nonneg F')
+      ⟨F, mem_filter.mpr ⟨hFl, hτF⟩, W.topWeight_pos hFl⟩)
 
 /-- Nonnegativity of `W.weight r τ` everywhere. -/
 theorem weight_nonneg (W : WeightedPureComplex α d) (r : ℕ) (τ : Finset α) :
@@ -633,12 +562,11 @@ theorem weight_top (W : WeightedPureComplex α d) (F : Finset α) :
   by_cases hF : F ∈ W.complex.level d
   · rw [W.weight_of_mem hF, Nat.choose_self, Nat.cast_one, inv_one, one_mul]
     have hfilt : (W.complex.level d).filter (fun F' => F ⊆ F') = {F} := by
-      ext F'; simp only [mem_filter, mem_singleton]
-      constructor
-      · rintro ⟨hF', hFF'⟩
-        exact (eq_of_subset_of_card_le hFF'
-          (by rw [(PureComplex.mem_level.mp hF').2, (PureComplex.mem_level.mp hF).2])).symm
-      · rintro rfl; exact ⟨hF, Subset.rfl⟩
+      ext F'
+      simp only [mem_filter, mem_singleton]
+      exact ⟨fun ⟨hF', hFF'⟩ => (eq_of_subset_of_card_le hFF'
+        ((PureComplex.mem_level.mp hF').2.trans (PureComplex.mem_level.mp hF).2.symm).le).symm,
+        fun h => h.symm ▸ ⟨hF, Subset.rfl⟩⟩
     rw [hfilt, sum_singleton]
   · rw [W.weight_of_not_mem hF, W.topWeight_zero hF]
 
@@ -659,28 +587,21 @@ theorem sum_weight_superset (W : WeightedPureComplex α d) {r m : ℕ} (hrm : r 
     split_ifs with hτF
     · have hsub : ((W.complex.level m).filter (fun s => τ ⊆ s)).filter (fun s => s ⊆ F) =
           (F.powersetCard m).filter (fun s => τ ⊆ s) := by
-        ext s; simp only [mem_filter, PureComplex.mem_level, mem_powersetCard]
+        ext s
+        simp only [mem_filter, PureComplex.mem_level, mem_powersetCard]
         exact ⟨fun ⟨⟨⟨_, hsc⟩, hτs⟩, hsF⟩ => ⟨⟨hsF, hsc⟩, hτs⟩,
           fun ⟨⟨hsF, hsc⟩, hτs⟩ => ⟨⟨⟨W.complex.down_closed (PureComplex.mem_level.mp hF).1 hsF,
             hsc⟩, hτs⟩, hsF⟩⟩
-      rw [← sum_filter, hsub, sum_const, card_powersetCard_filter_subset hτF
-        (by rw [(PureComplex.mem_level.mp hτ).2]; exact hrm),
+      rw [← sum_filter, hsub, sum_const,
+        card_powersetCard_filter_subset hτF ((PureComplex.mem_level.mp hτ).2 ▸ hrm),
         (PureComplex.mem_level.mp hF).2, (PureComplex.mem_level.mp hτ).2, nsmul_eq_mul]
-    · exact sum_eq_zero fun s hs => by
-        have hne : ¬ (s ⊆ F) := fun hsF => hτF ((mem_filter.mp hs).2.trans hsF)
-        simp only [hne, ↓reduceIte]
+    · exact sum_eq_zero fun s hs => ite_eq_right fun hsF => hτF ((mem_filter.mp hs).2.trans hsF)
   rw [sum_congr rfl hinner, ← sum_filter, ← mul_sum, W.weight_of_mem hτ]
   have hdm : (d.choose m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hmd).ne'
   have hdr : (d.choose r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos (hrm.trans hmd)).ne'
-  have hbin := choose_mul_choose_real hrm hmd
   field_simp
-  calc ((d - r).choose (m - r) : ℝ) * (∑ F ∈ W.complex.level d with τ ⊆ F, W.topWeight F) *
-        (d.choose r : ℝ)
-      = ((d.choose r : ℝ) * ((d - r).choose (m - r) : ℝ)) *
-          ∑ F ∈ W.complex.level d with τ ⊆ F, W.topWeight F := by ring
-    _ = ((d.choose m : ℝ) * (m.choose r : ℝ)) *
-          ∑ F ∈ W.complex.level d with τ ⊆ F, W.topWeight F := by rw [hbin]
-    _ = _ := by ring
+  rw [mul_right_comm, mul_comm ((d - r).choose (m - r) : ℝ), ← choose_mul_choose_real hrm hmd]
+  ring
 
 /-- Every induced marginal `W.weight r` (`r ≤ d`) sums to `1` over `X.level r`. -/
 theorem sum_weight_eq_one (W : WeightedPureComplex α d) {r : ℕ} (hr : r ≤ d) :
@@ -688,9 +609,9 @@ theorem sum_weight_eq_one (W : WeightedPureComplex α d) {r : ℕ} (hr : r ≤ d
   have h0 : (∅ : Finset α) ∈ W.complex.level 0 :=
     PureComplex.mem_level.mpr ⟨W.complex.empty_mem, card_empty⟩
   have h := W.sum_weight_superset (Nat.zero_le r) hr h0
-  simp only [empty_subset, filter_true, Nat.choose_zero_right, Nat.cast_one, one_mul] at h
-  rw [h, W.weight_of_mem h0, Nat.choose_zero_right, Nat.cast_one, inv_one, one_mul]
-  simp only [empty_subset, filter_true, W.sum_topWeight]
+  simp only [empty_subset, filter_true, Nat.choose_zero_right, Nat.cast_one, one_mul,
+    W.weight_of_mem h0, inv_one, W.sum_topWeight] at h
+  exact h
 
 /-- Total weight of all `m`-faces containing `τ` in `d`-face sums. -/
 theorem sum_topWeight_superset (W : WeightedPureComplex α d) {r : ℕ} {τ : Finset α}
@@ -729,27 +650,19 @@ theorem weight_mul_condWeight (W : WeightedPureComplex α d) {r t : ℕ} {τ σ 
 theorem condWeight_symm (W : WeightedPureComplex α d) {r t : ℕ} {τ σ : Finset α}
     (hτ : τ ∈ W.complex.level r) (hσ : σ ∈ W.complex.linkLevel τ t) :
     W.weight r τ * W.condWeight r τ t σ = W.weight t σ * W.condWeight t σ r τ := by
-  have hσX : σ ∈ W.complex.level t := W.complex.linkLevel_subset_level τ t hσ
-  have hτ_link : τ ∈ W.complex.linkLevel σ r :=
-    (PureComplex.mem_linkLevel_comm hτ hσX).mp hσ
-  rw [W.weight_mul_condWeight hτ hσ, W.weight_mul_condWeight hσX hτ_link,
-    add_comm t r, union_comm τ σ]
-  have hch : (r + t).choose t = (r + t).choose r := by
-    rw [← Nat.choose_symm (Nat.le_add_left t r), Nat.add_sub_cancel_right]
-  rw [hch]
+  have hσX := W.complex.linkLevel_subset_level τ t hσ
+  rw [W.weight_mul_condWeight hτ hσ,
+    W.weight_mul_condWeight hσX ((PureComplex.mem_linkLevel_comm hτ hσX).mp hσ),
+    add_comm t r, union_comm τ σ, Nat.choose_symm_add]
 
 /-- Strict positivity of `condWeight` on link faces. -/
 theorem condWeight_pos (W : WeightedPureComplex α d) {r t : ℕ} {τ σ : Finset α}
     (hτ : τ ∈ W.complex.level r) (hσ : σ ∈ W.complex.linkLevel τ t) :
     0 < W.condWeight r τ t σ := by
   rw [W.condWeight_of_mem hτ hσ]
-  have hm := PureComplex.mem_linkLevel.mp hσ
-  have hστ : σ ∪ τ ∈ W.complex.level (r + t) := by
-    refine PureComplex.mem_level.mpr ⟨hm.2.2.1, ?_⟩
-    rw [card_union_of_disjoint hm.2.1, hm.2.2.2, (PureComplex.mem_level.mp hτ).2, add_comm]
-  have hch : (0 : ℝ) < (r + t).choose t :=
-    Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_add_left t r))
-  exact div_pos (W.weight_pos hστ) (mul_pos hch (W.weight_pos hτ))
+  have hστ := union_comm τ σ ▸ W.complex.union_mem_level_of_mem_linkLevel hτ hσ
+  exact div_pos (W.weight_pos hστ)
+    (mul_pos (Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_add_left t r))) (W.weight_pos hτ))
 
 /-- Nonnegativity of `condWeight` everywhere. -/
 theorem condWeight_nonneg (W : WeightedPureComplex α d) (r : ℕ) (τ : Finset α)
@@ -788,12 +701,9 @@ theorem sum_condWeight_eq_one (W : WeightedPureComplex α d) {r t : ℕ} (hrt : 
       (((r + t).choose t : ℝ) * W.weight r τ)⁻¹ *
         ∑ σ ∈ W.complex.linkLevel τ t, W.weight (r + t) (σ ∪ τ) := by
     rw [mul_sum]
-    refine sum_congr rfl fun σ hσ => ?_
-    rw [W.condWeight_of_mem hτ hσ, div_eq_inv_mul]
+    exact sum_congr rfl fun σ hσ => by rw [W.condWeight_of_mem hτ hσ, div_eq_inv_mul]
   rw [hstep, sum_linkLevel_eq_superset W.complex hτ (W.weight (r + t)),
-    W.sum_weight_superset (Nat.le_add_right r t) hrt hτ,
-    show (r + t).choose r = (r + t).choose t from by
-      rw [← Nat.choose_symm (Nat.le_add_right r t), Nat.add_sub_cancel_left]]
+    W.sum_weight_superset (Nat.le_add_right r t) hrt hτ, Nat.choose_symm_add]
   exact inv_mul_cancel₀ (mul_ne_zero
     (Nat.cast_ne_zero.mpr (Nat.choose_pos (Nat.le_add_left t r)).ne') (W.weight_pos hτ).ne')
 
@@ -816,64 +726,42 @@ theorem link_weight_eq (W : WeightedPureComplex α d) {r t : ℕ} {τ σ : Finse
     (hτ : τ ∈ W.complex.level r) (ht : r + t ≤ d) :
     (W.link r τ hτ).weight t σ = W.condWeight r τ t σ := by
   by_cases hσ : σ ∈ W.complex.linkLevel τ t
-  · have hσ' : σ ∈ (W.link r τ hτ).complex.level t := hσ
-    rw [(W.link r τ hτ).weight_of_mem hσ', W.condWeight_of_mem hτ hσ]
+  · rw [(W.link r τ hτ).weight_of_mem hσ, W.condWeight_of_mem hτ hσ]
     have hr : r ≤ d := by omega
-    have hσm := PureComplex.mem_linkLevel.mp hσ
-    have hστ : σ ∪ τ ∈ W.complex.level (r + t) := PureComplex.mem_level.mpr
-      ⟨hσm.2.2.1, by rw [card_union_of_disjoint hσm.2.1, hσm.2.2.2,
-        (PureComplex.mem_level.mp hτ).2, add_comm]⟩
+    have hστ := union_comm τ σ ▸ W.complex.union_mem_level_of_mem_linkLevel hτ hσ
     have hsum : ∑ G ∈ ((W.link r τ hτ).complex.level (d - r)).filter (fun G => σ ⊆ G),
           (W.link r τ hτ).topWeight G =
         ((d.choose (d - r) : ℝ) * W.weight r τ)⁻¹ *
           ∑ F ∈ (W.complex.level d).filter (fun F => σ ∪ τ ⊆ F), W.topWeight F := by
-      have h1 : ∀ G ∈ ((W.link r τ hτ).complex.level (d - r)).filter (fun G => σ ⊆ G),
-          (W.link r τ hτ).topWeight G =
-            ((d.choose (d - r) : ℝ) * W.weight r τ)⁻¹ * W.topWeight (G ∪ τ) := by
-        intro G hG
-        have hGm : G ∈ W.complex.linkLevel τ (d - r) := (mem_filter.mp hG).1
-        change W.condWeight r τ (d - r) G = _
-        rw [W.condWeight_of_mem hτ hGm, show r + (d - r) = d by omega,
-          W.weight_top, div_eq_inv_mul]
-      rw [sum_congr rfl h1, ← mul_sum]
-      congr 1
-      refine Finset.sum_bij (fun G _ => G ∪ τ) ?_ ?_ ?_ (fun _ _ => rfl)
-      · intro G hG
-        obtain ⟨hGL, hσG⟩ := mem_filter.mp hG
-        have hGm := PureComplex.mem_linkLevel.mp hGL
-        refine mem_filter.mpr ⟨PureComplex.mem_level.mpr ⟨hGm.2.2.1, ?_⟩,
-          union_subset_union_left hσG⟩
-        rw [card_union_of_disjoint hGm.2.1, hGm.2.2.2, (PureComplex.mem_level.mp hτ).2]
-        omega
-      · intro G₁ hG₁ G₂ hG₂ heq
-        have hd₁ := (PureComplex.mem_linkLevel.mp (mem_filter.mp hG₁).1).2.1
-        have hd₂ := (PureComplex.mem_linkLevel.mp (mem_filter.mp hG₂).1).2.1
-        rw [← union_sdiff_cancel_right hd₁, ← union_sdiff_cancel_right hd₂, heq]
-      · intro F hF
-        obtain ⟨hFL, hστF⟩ := mem_filter.mp hF
-        have hτF : τ ⊆ F := subset_union_right.trans hστF
-        have hσF : σ ⊆ F := subset_union_left.trans hστF
-        refine ⟨F \ τ, mem_filter.mpr ⟨PureComplex.mem_linkLevel.mpr
-          ⟨W.complex.down_closed (PureComplex.mem_level.mp hFL).1 sdiff_subset,
-            disjoint_sdiff_self_left, ?_, ?_⟩, subset_sdiff.mpr ⟨hσF, hσm.2.1⟩⟩,
-          sdiff_union_of_subset hτF⟩
-        · rw [sdiff_union_of_subset hτF]; exact (PureComplex.mem_level.mp hFL).1
-        · rw [card_sdiff_of_subset hτF, (PureComplex.mem_level.mp hFL).2,
-            (PureComplex.mem_level.mp hτ).2]
+      have h1 : ∀ G ∈ W.complex.linkLevel τ (d - r),
+          (if σ ⊆ G then W.condWeight r τ (d - r) G else 0) =
+            ((d.choose (d - r) : ℝ) * W.weight r τ)⁻¹ *
+              if σ ∪ τ ⊆ G ∪ τ then W.topWeight (G ∪ τ) else 0 := fun G hG => by
+        have hiff : σ ⊆ G ↔ σ ∪ τ ⊆ G ∪ τ :=
+          ⟨union_subset_union_left, fun h => by
+            simpa only [union_sdiff_cancel_right (PureComplex.mem_linkLevel.mp hG).2.1] using
+              subset_sdiff.mpr ⟨subset_union_left.trans h, (PureComplex.mem_linkLevel.mp hσ).2.1⟩⟩
+        simp only [W.condWeight_of_mem hτ hG, show r + (d - r) = d by omega, W.weight_top,
+          div_eq_inv_mul, hiff, mul_ite, mul_zero]
+      change ∑ G ∈ (W.complex.linkLevel τ (d - r)).filter (fun G => σ ⊆ G),
+        W.condWeight r τ (d - r) G = _
+      rw [sum_filter, sum_congr rfl h1, ← mul_sum,
+        sum_linkLevel_eq_superset W.complex hτ (fun F => if σ ∪ τ ⊆ F then W.topWeight F else 0),
+        show r + (d - r) = d by omega, ← sum_filter, filter_filter]
+      congr 2
+      ext F
+      simp only [mem_filter]
+      exact ⟨fun ⟨h, _, h2⟩ => ⟨h, h2⟩, fun ⟨h, h2⟩ => ⟨h, subset_union_right.trans h2, h2⟩⟩
     rw [hsum, W.sum_topWeight_superset hστ, Nat.choose_symm hr]
-    have hbin := choose_split_real ht
     have h1 : ((d - r).choose t : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos (by omega)).ne'
     have h2 : (d.choose r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hr).ne'
     have h3 : ((r + t).choose t : ℝ) ≠ 0 :=
       Nat.cast_ne_zero.mpr (Nat.choose_pos (Nat.le_add_left t r)).ne'
     have h4 : W.weight r τ ≠ 0 := (W.weight_pos hτ).ne'
     field_simp
-    have hmul : (d.choose (r + t) : ℝ) * ((r + t).choose t : ℝ) =
-        (d.choose r : ℝ) * ((d - r).choose t : ℝ) := hbin.symm
-    calc _ = W.weight (r + t) (σ ∪ τ) * ((d.choose (r + t) : ℝ) * ((r + t).choose t : ℝ)) := by ring
-      _ = _ := by rw [hmul]; ring
-  · have hσ' : σ ∉ (W.link r τ hτ).complex.level t := hσ
-    rw [(W.link r τ hτ).weight_of_not_mem hσ']
+    rw [mul_right_comm, ← choose_split_real ht]
+    ring
+  · rw [(W.link r τ hτ).weight_of_not_mem hσ]
     simp only [condWeight, hσ, and_false, ↓reduceIte]
 
 /-- Weighted link at `∅` reproduces `W.weight`. -/
@@ -884,62 +772,42 @@ theorem condWeight_empty (W : WeightedPureComplex α d) (t : ℕ) (σ : Finset �
   have hwt0 : W.weight 0 ∅ = 1 := by
     have h := W.sum_weight_eq_one (Nat.zero_le d)
     have hL : W.complex.level 0 = {∅} := by
-      ext s; simp only [PureComplex.mem_level, mem_singleton, card_eq_zero]
-      exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨h ▸ W.complex.empty_mem, h⟩⟩
+      ext s
+      simp only [PureComplex.mem_level, mem_singleton, card_eq_zero]
+      exact ⟨And.right, fun h => ⟨h ▸ W.complex.empty_mem, h⟩⟩
     rwa [hL, sum_singleton] at h
   by_cases hσ : σ ∈ W.complex.level t
-  · have hσ' : σ ∈ W.complex.linkLevel ∅ t := by rwa [W.complex.linkLevel_empty]
-    rw [W.condWeight_of_mem h0 hσ', zero_add, union_empty, Nat.choose_self, Nat.cast_one,
-      hwt0, mul_one, div_one]
-  · have hσ' : σ ∉ W.complex.linkLevel ∅ t := by rwa [W.complex.linkLevel_empty]
-    rw [W.weight_of_not_mem hσ]
-    simp only [condWeight, hσ', and_false, ↓reduceIte]
+  · rw [W.condWeight_of_mem h0 (W.complex.linkLevel_empty t ▸ hσ), zero_add, union_empty,
+      Nat.choose_self, Nat.cast_one, hwt0, mul_one, div_one]
+  · rw [W.weight_of_not_mem hσ]
+    simp only [condWeight, W.complex.linkLevel_empty, hσ, and_false, ↓reduceIte]
 
 /-- Iterated conditional weight identity: `((W_τ)_η) = W_{τ ∪ η}`. -/
 theorem link_condWeight_eq (W : WeightedPureComplex α d) {r t u : ℕ}
     {τ η σ : Finset α} (hτ : τ ∈ W.complex.level r) (hη : η ∈ W.complex.linkLevel τ t)
     (hrtu : r + t + u ≤ d) :
     (W.link r τ hτ).condWeight t η u σ = W.condWeight (r + t) (τ ∪ η) u σ := by
-  have hηm := PureComplex.mem_linkLevel.mp hη
-  have hηf : η ∈ W.complex.linkFaces τ := (mem_filter.mp hη).1
-  have hτυ : τ ∪ η ∈ W.complex.level (r + t) :=
-    W.complex.union_mem_level_of_mem_linkLevel hτ hη
-  have heq : (W.complex.link r τ hτ).linkLevel η u = W.complex.linkLevel (τ ∪ η) u :=
-    W.complex.link_linkLevel_eq hτ hηf u
+  have hτυ := W.complex.union_mem_level_of_mem_linkLevel hτ hη
+  have heq := W.complex.link_linkLevel_eq hτ (mem_filter.mp hη).1 u
   by_cases hσ : σ ∈ W.complex.linkLevel (τ ∪ η) u
   · have hσ' : σ ∈ (W.link r τ hτ).complex.linkLevel η u := heq ▸ hσ
-    have hη' : η ∈ (W.link r τ hτ).complex.level t := hη
-    rw [(W.link r τ hτ).condWeight_of_mem hη' hσ', W.condWeight_of_mem hτυ hσ,
+    rw [(W.link r τ hτ).condWeight_of_mem hη hσ', W.condWeight_of_mem hτυ hσ,
       W.link_weight_eq hτ (by omega : r + (t + u) ≤ d),
-      W.link_weight_eq hτ (by omega : r + t ≤ d),
-      W.condWeight_of_mem hτ hη]
-    have hση : σ ∪ η ∈ W.complex.linkLevel τ (t + u) := by
-      have hm := PureComplex.mem_linkLevel.mp hσ'
-      have hmf := mem_filter.mp hm.2.2.1
-      refine PureComplex.mem_linkLevel.mpr ⟨hmf.1, hmf.2.1, hmf.2.2, ?_⟩
-      rw [card_union_of_disjoint hm.2.1, hm.2.2.2, hηm.2.2.2, add_comm]
+      W.link_weight_eq hτ (by omega : r + t ≤ d), W.condWeight_of_mem hτ hη]
+    have hση := union_comm η σ ▸ (W.link r τ hτ).complex.union_mem_level_of_mem_linkLevel hη hσ'
     rw [W.condWeight_of_mem hτ hση, show (σ ∪ η) ∪ τ = σ ∪ (τ ∪ η) by
-      ext x; simp only [mem_union]; tauto, union_comm η τ]
-    have hmul := choose_triple_real r t u
-    have h1 : ((t + u).choose u : ℝ) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (Nat.choose_pos (Nat.le_add_left u t)).ne'
-    have h2 : ((r + t + u).choose (t + u) : ℝ) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (Nat.choose_pos (by omega : t + u ≤ r + t + u)).ne'
-    have h3 : ((r + t).choose t : ℝ) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (Nat.choose_pos (Nat.le_add_left t r)).ne'
-    have h4 : ((r + t + u).choose u : ℝ) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (Nat.choose_pos (by omega : u ≤ r + t + u)).ne'
+        rw [union_assoc, union_comm η τ], union_comm η τ, show r + (t + u) = r + t + u by omega]
+    have hch {n k : ℕ} (h : k ≤ n) : (n.choose k : ℝ) ≠ 0 :=
+      Nat.cast_ne_zero.mpr (Nat.choose_pos h).ne'
+    have h1 := hch (Nat.le_add_left u t)
+    have h2 := hch (show t + u ≤ r + t + u by omega)
+    have h3 := hch (Nat.le_add_left t r)
+    have h4 := hch (show u ≤ r + t + u by omega)
     have h5 : W.weight r τ ≠ 0 := (W.weight_pos hτ).ne'
     have h6 : W.weight (r + t) (τ ∪ η) ≠ 0 := (W.weight_pos hτυ).ne'
-    rw [show r + (t + u) = r + t + u by omega]
     field_simp
-    calc W.weight (r + t + u) (σ ∪ (τ ∪ η)) * ((r + t).choose t : ℝ) *
-          ((r + t + u).choose u : ℝ)
-        = W.weight (r + t + u) (σ ∪ (τ ∪ η)) *
-          (((r + t + u).choose u : ℝ) * ((r + t).choose t : ℝ)) := by ring
-      _ = W.weight (r + t + u) (σ ∪ (τ ∪ η)) *
-          (((r + t + u).choose (t + u) : ℝ) * ((t + u).choose u : ℝ)) := by rw [← hmul]
-      _ = _ := by ring
+    rw [mul_assoc, mul_comm ((r + t).choose t : ℝ), ← choose_triple_real r t u]
+    ring
   · have hσ' : σ ∉ (W.link r τ hτ).complex.linkLevel η u := fun h => hσ (heq ▸ h)
     simp only [condWeight, hσ', hσ, and_false, ↓reduceIte]
 
@@ -950,34 +818,34 @@ theorem sum_marginal_link (W : WeightedPureComplex α d) {r t : ℕ} (hrt : r + 
     ∑ τ ∈ W.complex.level r, W.weight r τ *
       ∑ σ ∈ W.complex.linkLevel τ t, W.condWeight r τ t σ * h σ =
       ∑ σ ∈ W.complex.level t, W.weight t σ * h σ := by
-  have expand : ∀ τ ∈ W.complex.level r,
-      W.weight r τ * ∑ σ ∈ W.complex.linkLevel τ t, W.condWeight r τ t σ * h σ =
-        ∑ σ ∈ W.complex.level t,
-          if σ ∈ W.complex.linkLevel τ t then W.weight r τ * W.condWeight r τ t σ * h σ else 0 := by
-    intro τ _
-    rw [mul_sum, ← sum_filter, filter_mem_eq_inter,
-      inter_eq_right.mpr (W.complex.linkLevel_subset_level τ t)]
-    exact sum_congr rfl fun σ _ => by ring
-  rw [sum_congr rfl expand, sum_comm]
-  refine sum_congr rfl fun σ hσ => ?_
-  have hrow : ∑ τ ∈ W.complex.level r,
-        (if σ ∈ W.complex.linkLevel τ t then W.weight r τ * W.condWeight r τ t σ * h σ else 0) =
-      W.weight t σ * h σ * ∑ τ ∈ W.complex.linkLevel σ r, W.condWeight t σ r τ := by
-    have hconv : ∀ τ ∈ W.complex.level r,
-        (if σ ∈ W.complex.linkLevel τ t then W.weight r τ * W.condWeight r τ t σ * h σ else 0) =
-          if τ ∈ W.complex.linkLevel σ r then
-            W.weight t σ * h σ * W.condWeight t σ r τ else 0 := fun τ hτ => by
-      by_cases hmem : σ ∈ W.complex.linkLevel τ t
-      · have hmem' : τ ∈ W.complex.linkLevel σ r :=
-          (PureComplex.mem_linkLevel_comm hτ hσ).mp hmem
-        simp only [hmem, hmem', ↓reduceIte]
-        rw [W.condWeight_symm hτ hmem]; ring
-      · have hmem' : τ ∉ W.complex.linkLevel σ r := fun hh =>
-          hmem ((PureComplex.mem_linkLevel_comm hτ hσ).mpr hh)
-        simp only [hmem, hmem', ↓reduceIte]
-    rw [sum_congr rfl hconv, ← sum_filter, filter_mem_eq_inter,
-      inter_eq_right.mpr (W.complex.linkLevel_subset_level σ r), mul_sum]
-  rw [hrow, W.sum_condWeight_eq_one (by omega) hσ, mul_one]
+  have hext (r' t' : ℕ) (τ : Finset α) (f : Finset α → ℝ) :
+      ∑ σ ∈ W.complex.linkLevel τ t', W.condWeight r' τ t' σ * f σ =
+        ∑ σ ∈ W.complex.level t', W.condWeight r' τ t' σ * f σ :=
+    sum_subset (W.complex.linkLevel_subset_level τ t') fun σ _ hσ => by
+      simp only [condWeight, hσ, and_false, ↓reduceIte, zero_mul]
+  have hsym (τ σ : Finset α) (hτ : τ ∈ W.complex.level r) (hσ : σ ∈ W.complex.level t) :
+      W.weight r τ * (W.condWeight r τ t σ * h σ) =
+        W.weight t σ * h σ * W.condWeight t σ r τ := by
+    by_cases hmem : σ ∈ W.complex.linkLevel τ t
+    · rw [← mul_assoc, W.condWeight_symm hτ hmem]
+      ring
+    · have hmem' : τ ∉ W.complex.linkLevel σ r := fun hh =>
+        hmem ((PureComplex.mem_linkLevel_comm hτ hσ).mpr hh)
+      simp only [condWeight, hmem, hmem', and_false, ↓reduceIte, zero_mul, mul_zero]
+  calc ∑ τ ∈ W.complex.level r, W.weight r τ *
+          ∑ σ ∈ W.complex.linkLevel τ t, W.condWeight r τ t σ * h σ
+      = ∑ τ ∈ W.complex.level r, ∑ σ ∈ W.complex.level t,
+          W.weight r τ * (W.condWeight r τ t σ * h σ) :=
+        sum_congr rfl fun τ _ => by rw [hext, mul_sum]
+    _ = ∑ σ ∈ W.complex.level t, ∑ τ ∈ W.complex.level r,
+          W.weight t σ * h σ * W.condWeight t σ r τ := by
+        rw [sum_comm]
+        exact sum_congr rfl fun σ hσ => sum_congr rfl fun τ hτ => hsym τ σ hτ hσ
+    _ = ∑ σ ∈ W.complex.level t, W.weight t σ * h σ :=
+        sum_congr rfl fun σ hσ => by
+          rw [← mul_sum, ← sum_subset (W.complex.linkLevel_subset_level σ r) fun τ _ hτ => by
+            simp only [condWeight, hτ, and_false, ↓reduceIte],
+            W.sum_condWeight_eq_one (by omega) hσ, mul_one]
 
 /-- General chain rule integrating `F : Finset α → ℝ` over `X(r + t)` via splitting into
 `(τ, σ)` with `τ ∈ X(r)` and `σ ∈ X_τ(t)`. -/
@@ -988,28 +856,18 @@ theorem sum_chain_rule (W : WeightedPureComplex α d) {r t : ℕ} (F : Finset α
   have h1 : ∀ τ ∈ W.complex.level r,
       W.weight r τ * ∑ σ ∈ W.complex.linkLevel τ t, W.condWeight r τ t σ * F (σ ∪ τ) =
         ((r + t).choose t : ℝ)⁻¹ *
-          ∑ s ∈ (W.complex.level (r + t)).filter (fun s => τ ⊆ s),
-            W.weight (r + t) s * F s := by
+          ∑ s ∈ W.complex.level (r + t), if τ ⊆ s then W.weight (r + t) s * F s else 0 := by
     intro τ hτ
-    rw [mul_sum, ← sum_linkLevel_eq_superset W.complex hτ (fun s => W.weight (r + t) s * F s),
-      mul_sum]
-    refine sum_congr rfl fun σ hσ => ?_
-    rw [← mul_assoc, W.weight_mul_condWeight hτ hσ, div_eq_inv_mul, mul_assoc]
-  rw [sum_congr rfl h1, ← mul_sum]
-  have hfilt : ∑ τ ∈ W.complex.level r,
-        ∑ s ∈ (W.complex.level (r + t)).filter (fun s => τ ⊆ s), W.weight (r + t) s * F s =
-      ∑ τ ∈ W.complex.level r,
-        ∑ s ∈ W.complex.level (r + t), if τ ⊆ s then W.weight (r + t) s * F s else 0 :=
-    sum_congr rfl fun _ _ => sum_filter _ _
-  rw [hfilt, sum_comm, mul_sum]
+    rw [mul_sum, ← sum_filter, ← sum_linkLevel_eq_superset W.complex hτ
+      (fun s => W.weight (r + t) s * F s), mul_sum]
+    exact sum_congr rfl fun σ hσ => by
+      rw [← mul_assoc, W.weight_mul_condWeight hτ hσ, div_eq_inv_mul, mul_assoc]
+  rw [sum_congr rfl h1, ← mul_sum, sum_comm, mul_sum]
   refine sum_congr rfl fun s hs => ?_
   rw [← sum_filter, W.complex.level_filter_subset_eq_powersetCard hs, sum_const,
-    card_powersetCard, (PureComplex.mem_level.mp hs).2, nsmul_eq_mul,
-    show (r + t).choose r = (r + t).choose t from by
-      rw [← Nat.choose_symm (Nat.le_add_right r t), Nat.add_sub_cancel_left]]
-  have hnz : ((r + t).choose t : ℝ) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (Nat.choose_pos (Nat.le_add_left t r)).ne'
-  rw [← mul_assoc, inv_mul_cancel₀ hnz, one_mul]
+    card_powersetCard, (PureComplex.mem_level.mp hs).2, nsmul_eq_mul, Nat.choose_symm_add,
+    ← mul_assoc, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Nat.choose_pos (Nat.le_add_left t r)).ne'),
+    one_mul]
 
 /-- Commuted union variant of `sum_chain_rule`. -/
 theorem sum_chain_rule_union (W : WeightedPureComplex α d) {r t : ℕ}

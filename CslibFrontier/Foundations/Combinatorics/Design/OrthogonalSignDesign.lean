@@ -13,10 +13,6 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -92,36 +88,22 @@ private theorem normalizedRowMatrixVal_mem_unitaryGroup {ι : Type*} [Fintype ι
     normalizedRowMatrixVal A ∈ Matrix.unitaryGroup ι ℂ := by
   rw [Matrix.mem_unitaryGroup_iff]
   ext i j
-  rw [Matrix.mul_apply, Matrix.one_apply]
-  have hterm_star : ∀ k,
-      normalizedRowMatrixVal A i k * star (normalizedRowMatrixVal A) k j =
-      (((A i k : ℝ) * (A j k : ℝ) /
-        (Real.sqrt (#(rowSupport A i) : ℝ) * Real.sqrt (#(rowSupport A j) : ℝ)) : ℝ) : ℂ) := by
-    intro k
-    rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, normalizedRowMatrixVal,
-      Matrix.of_apply, Matrix.of_apply, RCLike.star_def, map_div₀, Complex.conj_ofReal,
-      Complex.conj_ofReal]
-    push_cast
-    ring
-  simp_rw [hterm_star]
-  rw [← Complex.ofReal_sum, ← Finset.sum_div]
+  simp only [Matrix.mul_apply, Matrix.one_apply, Matrix.star_eq_conjTranspose,
+    Matrix.conjTranspose_apply, normalizedRowMatrixVal, Matrix.of_apply,
+    RCLike.star_def, ← Complex.ofReal_div, Complex.conj_ofReal, ← Complex.ofReal_mul,
+    div_mul_div_comm, ← Complex.ofReal_sum, ← Finset.sum_div]
   by_cases hij : i = j
   · subst hij
     have hcard_pos : (0 : ℝ) < (#(rowSupport A i) : ℝ) := by
       exact_mod_cast (hA.row_nonempty i).card_pos
-    have hsum_sq : ∑ k, (A i k : ℝ) * (A i k : ℝ) = (#(rowSupport A i) : ℝ) := by
-      have hterm : ∀ k, (A i k : ℝ) * (A i k : ℝ) = if k ∈ rowSupport A i then 1 else 0 := by
-        intro k
-        rcases hA.entries i k with h0 | h1 | hm1
-        · simp [mem_rowSupport, h0]
-        · simp [mem_rowSupport, h1]
-        · simp [mem_rowSupport, hm1]
-      simp_rw [hterm]
-      simp
+    have hsum_sq : ∑ k, (A i k : ℝ) * A i k = #(rowSupport A i) := by
+      trans ∑ k, if k ∈ rowSupport A i then (1 : ℝ) else 0
+      · refine Finset.sum_congr rfl fun k _ => ?_
+        rcases hA.entries i k with h | h | h <;> simp [mem_rowSupport, h]
+      · simp
     rw [ite_eq_left rfl, hsum_sq, Real.mul_self_sqrt hcard_pos.le,
       div_self hcard_pos.ne', Complex.ofReal_one]
-  · have horth : ∑ k, (A i k : ℝ) * (A j k : ℝ) = 0 := by
-      exact_mod_cast hA.rows_orthogonal i j hij
+  · have horth : ∑ k, (A i k : ℝ) * A j k = 0 := by exact_mod_cast hA.rows_orthogonal i j hij
     rw [ite_eq_right hij, horth, zero_div, Complex.ofReal_zero]
 
 /-- Row-normalized matrix `Ā` obtained by scaling row `i` of `A` by `1 / √|S(A, i)|`,
@@ -156,8 +138,7 @@ structure Equipartition (F : Type*) [Fintype F] [DecidableEq F] where
 
 theorem Equipartition.card_first_eq_second {F : Type*} [Fintype F] [DecidableEq F]
     (P : Equipartition F) : #P.first = #P.second := by
-  have h := Fintype.card_congr P.bij
-  simpa using h
+  simpa using Fintype.card_congr P.bij
 
 theorem Equipartition.two_mul_card_first {F : Type*} [Fintype F] [DecidableEq F]
     (P : Equipartition F) : 2 * #P.first = Fintype.card F := by
@@ -166,10 +147,8 @@ theorem Equipartition.two_mul_card_first {F : Type*} [Fintype F] [DecidableEq F]
   omega
 
 theorem Equipartition.ne_bij {F : Type*} [Fintype F] [DecidableEq F]
-    (P : Equipartition F) (b : P.first) : (b : F) ≠ (P.bij b : F) := by
-  intro h
-  have hmem : (b : F) ∈ P.second := h ▸ (P.bij b).property
-  exact Finset.disjoint_left.mp P.disjoint b.property hmem
+    (P : Equipartition F) (b : P.first) : (b : F) ≠ (P.bij b : F) :=
+  fun h => Finset.disjoint_left.mp P.disjoint b.property (h ▸ (P.bij b).property)
 
 /-- Every finite type of even cardinality admits an equipartition. -/
 noncomputable def equipartitionOfEven {α : Type*} [Fintype α] [DecidableEq α]
@@ -219,41 +198,24 @@ theorem mem_pairedLinesSupport (P : Equipartition F) (a : F) (b : P.first) (p : 
     p ∈ pairedLinesSupport P a b ↔ p.2 = a * p.1 + b.val ∨ p.2 = a * p.1 + (P.bij b).val := by
   unfold pairedLinesSupport pairedLinesVec
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  split_ifs with h1 h2
-  · exact ⟨fun _ => Or.inl h1, fun _ => by decide⟩
-  · exact ⟨fun _ => Or.inr h2, fun _ => by decide⟩
-  · simp [h1, h2]
+  split_ifs <;> simp_all
 
 theorem card_pairedLinesSupport (P : Equipartition F) (a : F) (b : P.first) :
     #(pairedLinesSupport P a b) = 2 * Fintype.card F := by
-  let L₁ : Finset (F × F) := Finset.univ.image fun x : F => (x, a * x + b.val)
-  let L₂ : Finset (F × F) := Finset.univ.image fun x : F => (x, a * x + (P.bij b).val)
-  have hEq : pairedLinesSupport P a b = L₁ ∪ L₂ := by
+  let L (c : F) : Finset (F × F) := Finset.univ.image fun x : F => (x, a * x + c)
+  have hEq : pairedLinesSupport P a b = L b.val ∪ L (P.bij b).val := by
     ext ⟨x, y⟩
-    rw [mem_pairedLinesSupport, Finset.mem_union]
-    simp only [L₁, L₂, Finset.mem_image, Finset.mem_univ, true_and, Prod.mk.injEq]
-    constructor
-    · rintro (rfl | rfl)
-      · exact Or.inl ⟨x, rfl, rfl⟩
-      · exact Or.inr ⟨x, rfl, rfl⟩
-    · rintro (⟨x', rfl, rfl⟩ | ⟨x', rfl, rfl⟩)
-      · exact Or.inl rfl
-      · exact Or.inr rfl
-  have hdisj : Disjoint L₁ L₂ := by
-    rw [Finset.disjoint_left]
-    intro p hp1 hp2
-    simp only [L₁, L₂, Finset.mem_image, Finset.mem_univ, true_and] at hp1 hp2
-    rcases hp1 with ⟨x₁, rfl⟩
-    rcases hp2 with ⟨x₂, h2⟩
-    have hx : x₂ = x₁ := congrArg Prod.fst h2
-    have hy : a * x₂ + (P.bij b).val = a * x₁ + b.val := congrArg Prod.snd h2
-    subst hx
+    simp [mem_pairedLinesSupport, L, eq_comm]
+  have hdisj : Disjoint (L b.val) (L (P.bij b).val) := by
+    refine Finset.disjoint_left.mpr fun p h1 h2 => ?_
+    simp only [L, Finset.mem_image, Finset.mem_univ, true_and] at h1 h2
+    rcases h1 with ⟨x₁, rfl⟩
+    rcases h2 with ⟨x₂, h2⟩
+    rcases Prod.mk.inj h2 with ⟨rfl, hy⟩
     exact P.ne_bij b (add_left_cancel hy).symm
-  have hcard1 : #L₁ = Fintype.card F := by
-    rw [Finset.card_image_of_injective _ (fun x₁ x₂ h => congrArg Prod.fst h), Finset.card_univ]
-  have hcard2 : #L₂ = Fintype.card F := by
-    rw [Finset.card_image_of_injective _ (fun x₁ x₂ h => congrArg Prod.fst h), Finset.card_univ]
-  rw [hEq, Finset.card_union_of_disjoint hdisj, hcard1, hcard2, two_mul]
+  have hcard (c : F) : #(L c) = Fintype.card F := by
+    rw [Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.fst h, Finset.card_univ]
+  rw [hEq, Finset.card_union_of_disjoint hdisj, hcard, hcard, two_mul]
 
 /-- Unique intersection point of two non-parallel lines `y = ax + c` and `y = a'x + c'` over `F`. -/
 private def lineInter (a a' c c' : F) : F × F :=
@@ -263,18 +225,28 @@ omit [Fintype F] [DecidableEq F] in
 private theorem lineInter_iff {a a' : F} (haa' : a ≠ a') (c c' : F) (p : F × F) :
     (p.2 = a * p.1 + c ∧ p.2 = a' * p.1 + c') ↔ p = lineInter a a' c c' := by
   have hne : a - a' ≠ 0 := sub_ne_zero.mpr haa'
-  constructor
-  · rintro ⟨h1, h2⟩
-    have hx : (a - a') * p.1 = c' - c := by
-      have : a * p.1 + c = a' * p.1 + c' := h1.symm.trans h2
-      linear_combination this
-    have hx' : p.1 = (c' - c) / (a - a') := (eq_div_iff_mul_eq hne).mpr (by rw [mul_comm]; exact hx)
-    exact Prod.ext hx' (by simp [lineInter, h1, hx'])
+  refine ⟨fun ⟨h1, h2⟩ => ?_, ?_⟩
+  · have hx : p.1 = (c' - c) / (a - a') :=
+      (eq_div_iff hne).mpr (by linear_combination h2 - h1)
+    exact Prod.ext hx (by simp [lineInter, h1, hx])
   · rintro rfl
     refine ⟨rfl, ?_⟩
-    simp only [lineInter]
-    field_simp [hne]
+    dsimp only [lineInter]
+    field_simp
     ring
+
+private theorem pairedLinesSupport_disjoint_same_slope (P : Equipartition F) (a : F)
+    {b b' : P.first} (hb : b ≠ b') :
+    Disjoint (pairedLinesSupport P a b) (pairedLinesSupport P a b') := by
+  refine Finset.disjoint_left.mpr fun p h1 h2 => ?_
+  rw [mem_pairedLinesSupport] at h1 h2
+  rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2
+  · exact hb (Subtype.ext (add_left_cancel (h1.symm.trans h2)))
+  · exact Finset.disjoint_left.mp P.disjoint b.property
+      ((add_left_cancel (h1.symm.trans h2)) ▸ (P.bij b').property)
+  · exact Finset.disjoint_left.mp P.disjoint b'.property
+      ((add_left_cancel (h1.symm.trans h2)).symm ▸ (P.bij b).property)
+  · exact hb (P.bij.injective (Subtype.ext (add_left_cancel (h1.symm.trans h2))))
 
 /-- Paired-lines intersection bound:
 distinct paired-lines vectors share either `0` (same slope) or `4` (distinct slopes) support
@@ -284,42 +256,17 @@ theorem card_pairedLinesSupport_inter_le (P : Equipartition F)
     #(pairedLinesSupport P a b ∩ pairedLinesSupport P a' b') ≤ 4 := by
   by_cases ha : a = a'
   · subst ha
-    have hb : b ≠ b' := fun h => hne (by rw [h])
-    have hempty : pairedLinesSupport P a b ∩ pairedLinesSupport P a b' = ∅ := by
-      rw [Finset.eq_empty_iff_forall_notMem]
-      intro p hp
-      rw [Finset.mem_inter, mem_pairedLinesSupport, mem_pairedLinesSupport] at hp
-      rcases hp with ⟨h1 | h1, h2 | h2⟩
-      · exact hb (Subtype.ext (add_left_cancel (h1.symm.trans h2)))
-      · exact P.ne_bij b' (by
-          have heq : (b : F) = (P.bij b' : F) := add_left_cancel (h1.symm.trans h2)
-          have hmem : (b : F) ∈ P.second := heq ▸ (P.bij b').property
-          exact (Finset.disjoint_left.mp P.disjoint b.property hmem).elim)
-      · exact (Finset.disjoint_left.mp P.disjoint b'.property
-          ((add_left_cancel (h1.symm.trans h2)).symm ▸ (P.bij b).property)).elim
-      · exact hb (P.bij.injective (Subtype.ext (add_left_cancel (h1.symm.trans h2))))
-    rw [hempty]
+    rw [Finset.disjoint_iff_inter_eq_empty.mp
+      (pairedLinesSupport_disjoint_same_slope P a fun h => hne (by rw [h]))]
     simp
-  · let p1 := lineInter a a' b.val b'.val
-    let p2 := lineInter a a' (P.bij b).val b'.val
-    let p3 := lineInter a a' b.val (P.bij b').val
-    let p4 := lineInter a a' (P.bij b).val (P.bij b').val
-    have hsub : pairedLinesSupport P a b ∩ pairedLinesSupport P a' b' ⊆ {p1, p2, p3, p4} := by
+  · have hsub : pairedLinesSupport P a b ∩ pairedLinesSupport P a' b' ⊆
+        {lineInter a a' b.val b'.val, lineInter a a' (P.bij b).val b'.val,
+          lineInter a a' b.val (P.bij b').val, lineInter a a' (P.bij b).val (P.bij b').val} := by
       intro p hp
-      rw [Finset.mem_inter, mem_pairedLinesSupport, mem_pairedLinesSupport] at hp
-      simp only [Finset.mem_insert, Finset.mem_singleton]
-      rcases hp with ⟨h1 | h1, h2 | h2⟩
-      · exact Or.inl ((lineInter_iff ha b.val b'.val p).mp ⟨h1, h2⟩)
-      · exact Or.inr (Or.inr (Or.inl ((lineInter_iff ha b.val (P.bij b').val p).mp ⟨h1, h2⟩)))
-      · exact Or.inr (Or.inl ((lineInter_iff ha (P.bij b).val b'.val p).mp ⟨h1, h2⟩))
-      · exact Or.inr (Or.inr (Or.inr
-          ((lineInter_iff ha (P.bij b).val (P.bij b').val p).mp ⟨h1, h2⟩)))
-    exact (Finset.card_le_card hsub).trans (by
-      calc #({p1, p2, p3, p4} : Finset (F × F))
-          ≤ #({p2, p3, p4} : Finset (F × F)) + 1 := Finset.card_insert_le _ _
-        _ ≤ #({p3, p4} : Finset (F × F)) + 1 + 1 := by gcongr; exact Finset.card_insert_le _ _
-        _ ≤ #({p4} : Finset (F × F)) + 1 + 1 + 1 := by gcongr; exact Finset.card_insert_le _ _
-        _ = 4 := by simp)
+      simp only [Finset.mem_inter, mem_pairedLinesSupport, Finset.mem_insert,
+        Finset.mem_singleton] at hp ⊢
+      rcases hp with ⟨h1 | h1, h2 | h2⟩ <;> simp [(lineInter_iff ha _ _ p).mp ⟨h1, h2⟩]
+    exact (Finset.card_le_card hsub).trans (by grind [Finset.card_insert_le, Finset.card_singleton])
 
 /-- Paired-lines orthogonality:
 distinct paired-lines vectors are pairwise orthogonal over `ℤ`. -/
@@ -328,97 +275,33 @@ theorem pairedLinesVec_orthogonal (P : Equipartition F)
     ∑ p : F × F, pairedLinesVec P a b p * pairedLinesVec P a' b' p = 0 := by
   by_cases ha : a = a'
   · subst ha
-    have hb : b ≠ b' := fun h => hne (by rw [h])
+    have hdisj := pairedLinesSupport_disjoint_same_slope P a (b := b) (b' := b')
+      fun h => hne (congrArg (a, ·) h)
     refine Finset.sum_eq_zero fun p _ => ?_
-    unfold pairedLinesVec
-    by_cases h1 : p.2 = a * p.1 + b.val
-    · rw [ite_eq_left h1]
-      split_ifs with h2 h3
-      · exact (hb (Subtype.ext (add_left_cancel (h1.symm.trans h2)))).elim
-      · exact (Finset.disjoint_left.mp P.disjoint b.property
-          ((add_left_cancel (h1.symm.trans h3)) ▸ (P.bij b').property)).elim
-      · ring
-    · rw [ite_eq_right h1]
-      by_cases h4 : p.2 = a * p.1 + (P.bij b).val
-      · rw [ite_eq_left h4]
-        split_ifs with h5 h6
-        · exact (Finset.disjoint_left.mp P.disjoint b'.property
-            ((add_left_cancel (h4.symm.trans h5)).symm ▸ (P.bij b).property)).elim
-        · exact (hb (P.bij.injective (Subtype.ext (add_left_cancel (h4.symm.trans h6))))).elim
-        · ring
-      · rw [ite_eq_right h4, zero_mul]
-  · let p1 := lineInter a a' b.val b'.val
-    let p2 := lineInter a a' (P.bij b).val b'.val
-    let p3 := lineInter a a' b.val (P.bij b').val
-    let p4 := lineInter a a' (P.bij b).val (P.bij b').val
-    have hp1 : p1.2 = a * p1.1 + b.val ∧ p1.2 = a' * p1.1 + b'.val :=
-      (lineInter_iff ha b.val b'.val p1).mpr rfl
-    have hp2 : p2.2 = a * p2.1 + (P.bij b).val ∧ p2.2 = a' * p2.1 + b'.val :=
-      (lineInter_iff ha (P.bij b).val b'.val p2).mpr rfl
-    have hp3 : p3.2 = a * p3.1 + b.val ∧ p3.2 = a' * p3.1 + (P.bij b').val :=
-      (lineInter_iff ha b.val (P.bij b').val p3).mpr rfl
-    have hp4 : p4.2 = a * p4.1 + (P.bij b).val ∧ p4.2 = a' * p4.1 + (P.bij b').val :=
-      (lineInter_iff ha (P.bij b).val (P.bij b').val p4).mpr rfl
-    have h12 : p1 ≠ p2 := fun h =>
-      P.ne_bij b (add_left_cancel (hp1.1.symm.trans (h ▸ hp2.1)))
-    have h13 : p1 ≠ p3 := fun h =>
-      P.ne_bij b' (add_left_cancel (hp1.2.symm.trans (h ▸ hp3.2)))
-    have h14 : p1 ≠ p4 := fun h =>
-      P.ne_bij b (add_left_cancel (hp1.1.symm.trans (h ▸ hp4.1)))
-    have h23 : p2 ≠ p3 := fun h =>
-      P.ne_bij b (add_left_cancel (hp2.1.symm.trans (h ▸ hp3.1))).symm
-    have h24 : p2 ≠ p4 := fun h =>
-      P.ne_bij b' (add_left_cancel (hp2.2.symm.trans (h ▸ hp4.2)))
-    have h34 : p3 ≠ p4 := fun h =>
-      P.ne_bij b (add_left_cancel (hp3.1.symm.trans (h ▸ hp4.1)))
-    have hsupp :
-        ∀ p ∈ (Finset.univ : Finset (F × F)),
-          p ∉ ({p1, p2, p3, p4} : Finset (F × F)) →
-          pairedLinesVec P a b p * pairedLinesVec P a' b' p = 0 := by
-      intro p _ hp
-      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hp
+    by_contra h
+    exact Finset.disjoint_left.mp hdisj
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, left_ne_zero_of_mul h⟩)
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, right_ne_zero_of_mul h⟩)
+  · have hvec (s : F) (d : P.first) (p : F × F) :
+        pairedLinesVec P s d p =
+          (if p.2 = s * p.1 + (P.bij d).val then (1 : ℤ) else 0) -
+            (if p.2 = s * p.1 + d.val then 1 else 0) := by
       unfold pairedLinesVec
-      by_cases c1 : p.2 = a * p.1 + b.val
-      · rw [ite_eq_left c1]
-        split_ifs with c2 c3
-        · exact (hp.1 ((lineInter_iff ha b.val b'.val p).mp ⟨c1, c2⟩)).elim
-        · exact (hp.2.2.1 ((lineInter_iff ha b.val (P.bij b').val p).mp ⟨c1, c3⟩)).elim
-        · ring
-      · rw [ite_eq_right c1]
-        by_cases c4 : p.2 = a * p.1 + (P.bij b).val
-        · rw [ite_eq_left c4]
-          split_ifs with c5 c6
-          · exact (hp.2.1 ((lineInter_iff ha (P.bij b).val b'.val p).mp ⟨c4, c5⟩)).elim
-          · exact (hp.2.2.2 ((lineInter_iff ha (P.bij b).val (P.bij b').val p).mp ⟨c4, c6⟩)).elim
-          · ring
-        · rw [ite_eq_right c4, zero_mul]
-    rw [← Finset.sum_subset (Finset.subset_univ ({p1, p2, p3, p4} : Finset (F × F))) hsupp]
-    rw [Finset.sum_insert (by simp [h12, h13, h14]),
-      Finset.sum_insert (by simp [h23, h24]),
-      Finset.sum_insert (by simp [h34]),
-      Finset.sum_singleton]
-    have hv1 : pairedLinesVec P a b p1 * pairedLinesVec P a' b' p1 = 1 := by
-      rw [pairedLinesVec, pairedLinesVec, ite_eq_left hp1.1, ite_eq_left hp1.2]
-      norm_num
-    have hv2 : pairedLinesVec P a b p2 * pairedLinesVec P a' b' p2 = -1 := by
-      have hne1 : p2.2 ≠ a * p2.1 + b.val := fun h =>
-        P.ne_bij b (add_left_cancel (h.symm.trans hp2.1))
-      rw [pairedLinesVec, pairedLinesVec, ite_eq_right hne1, ite_eq_left hp2.1, ite_eq_left hp2.2]
-      norm_num
-    have hv3 : pairedLinesVec P a b p3 * pairedLinesVec P a' b' p3 = -1 := by
-      have hne2 : p3.2 ≠ a' * p3.1 + b'.val := fun h =>
-        P.ne_bij b' (add_left_cancel (h.symm.trans hp3.2))
-      rw [pairedLinesVec, pairedLinesVec, ite_eq_left hp3.1, ite_eq_right hne2, ite_eq_left hp3.2]
-      norm_num
-    have hv4 : pairedLinesVec P a b p4 * pairedLinesVec P a' b' p4 = 1 := by
-      have hne1 : p4.2 ≠ a * p4.1 + b.val := fun h =>
-        P.ne_bij b (add_left_cancel (h.symm.trans hp4.1))
-      have hne2 : p4.2 ≠ a' * p4.1 + b'.val := fun h =>
-        P.ne_bij b' (add_left_cancel (h.symm.trans hp4.2))
-      rw [pairedLinesVec, pairedLinesVec, ite_eq_right hne1, ite_eq_left hp4.1,
-        ite_eq_right hne2, ite_eq_left hp4.2]
-      norm_num
-    rw [hv1, hv2, hv3, hv4]
+      split_ifs with h1 h2
+      · exact absurd (add_left_cancel (h1.symm.trans h2)) (P.ne_bij d)
+      all_goals norm_num
+    have hline (c c' : F) :
+        ∑ p : F × F, (if p.2 = a * p.1 + c then (1 : ℤ) else 0) *
+          (if p.2 = a' * p.1 + c' then 1 else 0) = 1 := by
+      rw [Finset.sum_eq_single (lineInter a a' c c')]
+      · have h := (lineInter_iff ha c c' _).mpr rfl
+        rw [ite_eq_left h.1, ite_eq_left h.2, mul_one]
+      · intro p _ hp
+        split_ifs with h1 h2
+        · exact absurd ((lineInter_iff ha c c' p).mp ⟨h1, h2⟩) hp
+        all_goals simp
+      · simp
+    simp_rw [hvec, sub_mul, mul_sub, Finset.sum_sub_distrib, hline]
     norm_num
 
 /-- The paired-lines supports form a foundational `(2q, 4)`-design (`Cslib.IsDesign`). -/
@@ -444,27 +327,22 @@ theorem exists_pairedLines_design_gf2 (n : ℕ) (hn : 0 < n) :
   classical
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hnatCard : Nat.card (GaloisField 2 n) = 2 ^ n := GaloisField.card 2 n hn.ne'
-  have hfin : Finite (GaloisField 2 n) :=
-    Nat.finite_of_card_ne_zero (by rw [hnatCard]; positivity)
+  have : Finite (GaloisField 2 n) := Nat.finite_of_card_ne_zero <| by
+    rw [hnatCard]
+    positivity
   let _ : Fintype (GaloisField 2 n) := Fintype.ofFinite (GaloisField 2 n)
-  have hcard : Fintype.card (GaloisField 2 n) = 2 ^ n := by
-    rw [← Nat.card_eq_fintype_card, hnatCard]
+  have hcard : Fintype.card (GaloisField 2 n) = 2 ^ n := by rwa [← Nat.card_eq_fintype_card]
   have heven : Even (Fintype.card (GaloisField 2 n)) := by
     rw [hcard]
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
-    exact ⟨2 ^ m, by rw [pow_succ]; ring⟩
+    exact even_two.pow_of_ne_zero hn.ne'
   let P := equipartitionOfEven heven
-  have h2 : 2 * #P.first = 2 ^ n := by
-    rw [P.two_mul_card_first, hcard]
-  have hprod' : 2 ^ n * #P.first = (2 ^ n) ^ 2 / 2 := by
-    have hsq : 2 * (2 ^ n * #P.first) = (2 ^ n) ^ 2 := by nlinarith [h2]
-    omega
-  have hprod : Fintype.card (GaloisField 2 n) * #P.first = (2 ^ n) ^ 2 / 2 := by
-    rw [hcard]
-    exact hprod'
-  refine ⟨inferInstance, inferInstance, P, hcard, hprod,
-    fun a a' b b' hne => pairedLinesVec_orthogonal P hne, ?_⟩
-  simpa [hcard] using isDesign_pairedLinesSupport P
+  have h2 : 2 * #P.first = 2 ^ n := by rw [P.two_mul_card_first, hcard]
+  refine ⟨inferInstance, inferInstance, P, hcard, ?_,
+    fun _ _ _ _ hne => pairedLinesVec_orthogonal P hne,
+    by simpa [hcard] using isDesign_pairedLinesSupport P⟩
+  rw [hcard]
+  have : 2 * (2 ^ n * #P.first) = (2 ^ n) ^ 2 := by nlinarith
+  omega
 
 end PairedLines
 
@@ -491,50 +369,35 @@ theorem OddFieldHalfSet.ne_zero_of_mem (Q : OddFieldHalfSet F) {x : F} (hx : x �
 theorem OddFieldHalfSet.two_mul_card (Q : OddFieldHalfSet F) :
     2 * #Q.set = Fintype.card F - 1 := by
   let negQ : Finset F := Q.set.image Neg.neg
-  have hdisj : Disjoint Q.set negQ := by
-    rw [Finset.disjoint_left]
-    intro x hx hneg
+  have hdisj : Disjoint Q.set negQ := Finset.disjoint_left.mpr fun _ hx hneg => by
     rcases Finset.mem_image.mp hneg with ⟨y, hy, rfl⟩
     exact Q.disjoint_neg y hy hx
-  have hcard_neg : #negQ = #Q.set :=
-    Finset.card_image_of_injective _ neg_injective
+  have hcard_neg : #negQ = #Q.set := Finset.card_image_of_injective _ neg_injective
   have hunion : Q.set ∪ negQ = Finset.univ.erase (0 : F) := by
     ext x
     simp only [negQ, Finset.mem_union, Finset.mem_image, Finset.mem_erase, Finset.mem_univ,
       and_true]
-    constructor
-    · rintro (hx | ⟨y, hy, rfl⟩)
-      · exact Q.ne_zero_of_mem hx
-      · exact neg_ne_zero.mpr (Q.ne_zero_of_mem hy)
-    · intro hx
-      rcases Q.mem_or_neg_mem x hx with h | h
-      · exact Or.inl h
-      · exact Or.inr ⟨-x, h, neg_neg x⟩
+    refine ⟨?_, fun hx => (Q.mem_or_neg_mem x hx).imp_right fun h => ⟨-x, h, neg_neg x⟩⟩
+    rintro (hx | ⟨y, hy, rfl⟩)
+    · exact Q.ne_zero_of_mem hx
+    · exact neg_ne_zero.mpr (Q.ne_zero_of_mem hy)
   finset_card
 
 theorem OddFieldHalfSet.two_ne_zero (Q : OddFieldHalfSet F) (hnonempty : Q.set.Nonempty) :
     (2 : F) ≠ 0 := by
   obtain ⟨x, hx⟩ := hnonempty
   intro h2
-  have hneg : -x = x := by
-    have : x + x = 0 := by
-      have : (2 : F) * x = 0 := by rw [h2, zero_mul]
-      rwa [two_mul] at this
-    exact neg_eq_iff_add_eq_zero.mpr this
+  have hneg : -x = x := neg_eq_iff_add_eq_zero.mpr (by rw [← two_mul, h2, zero_mul])
   exact Q.disjoint_neg x hx (hneg.symm ▸ hx)
 
 omit [DecidableEq F] in
 theorem odd_card_two_ne_zero (hodd : Odd (Fintype.card F)) : (2 : F) ≠ 0 := by
   intro h2
   have hdvd : ringChar F ∣ 2 := (ringChar.spec F 2).mp (by simpa using h2)
-  have hprime : (ringChar F).Prime := by
-    rcases CharP.char_is_prime_or_zero F (ringChar F) with hp | h0
-    · exact hp
-    · rw [h0] at hdvd
-      exact absurd hdvd (by decide)
-  have hrc2 : ringChar F = 2 :=
-    ((Nat.dvd_prime Nat.prime_two).mp hdvd).resolve_left hprime.ne_one
-  have heven : Fintype.card F % 2 = 0 := FiniteField.even_card_iff_char_two.mp hrc2
+  have hprime : (ringChar F).Prime :=
+    (CharP.char_is_prime_or_zero F (ringChar F)).resolve_right fun h0 => by simp [h0] at hdvd
+  have heven := FiniteField.even_card_iff_char_two.mp
+    (((Nat.dvd_prime Nat.prime_two).mp hdvd).resolve_left hprime.ne_one)
   obtain ⟨k, hk⟩ := hodd
   omega
 
@@ -604,13 +467,11 @@ theorem card_puncturedPlane :
 theorem card_allRowsIndex (Q : OddFieldHalfSet F) :
     Fintype.card (AllRowsIndex F Q) = Fintype.card F ^ 2 - 1 := by
   rw [Fintype.card_congr (allRowsIndexEquivSum Q), Fintype.card_sum, Fintype.card_sum,
-    Fintype.card_prod, Fintype.card_coe, Fintype.card_subtype_compl,
-    Fintype.card_subtype_eq]
+    Fintype.card_prod, Fintype.card_coe, Fintype.card_subtype_compl, Fintype.card_subtype_eq]
   have hQ := Q.two_mul_card
   have hpos : 1 ≤ Fintype.card F := Fintype.card_pos
-  zify [hpos] at hQ ⊢
-  have hsq : (1 : ℕ) ≤ Fintype.card F ^ 2 := by nlinarith
-  zify [hsq]
+  have hsq : 1 ≤ Fintype.card F ^ 2 := by nlinarith
+  zify [hpos, hsq] at hQ ⊢
   nlinarith
 
 /-- The `q^2 - 1` vectors of the punctured-plane construction, indexed by `AllRowsIndex F Q` on
@@ -645,16 +506,7 @@ private theorem mem_allRowsSupport_type1 (Q : OddFieldHalfSet F) (a : F) (b : Q.
       (p.val.1 ∈ Q.set ∧ (p.val.2 = a * p.val.1 + b.val ∨ p.val.2 = a * p.val.1 - b.val)) := by
   unfold allRowsSupport allRowsVec
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  split_ifs with h1 h2 h3
-  · exact ⟨fun _ => Or.inl h1, fun _ => by decide⟩
-  · exact ⟨fun _ => Or.inr ⟨h2.1, Or.inl h2.2⟩, fun _ => by decide⟩
-  · exact ⟨fun _ => Or.inr ⟨h3.1, Or.inr h3.2⟩, fun _ => by decide⟩
-  · constructor
-    · intro h; exact (h rfl).elim
-    · rintro (h | ⟨hx, hy | hy⟩)
-      · exact (h1 h).elim
-      · exact (h2 ⟨hx, hy⟩).elim
-      · exact (h3 ⟨hx, hy⟩).elim
+  split_ifs <;> grind
 
 /-- Negation symmetry on `PuncturedPlane F`: `(x, y) ↦ (-x, -y)` swaps Type-1 and Type-2 rows
 with the same slope `a` and parameter `b`. -/
@@ -672,14 +524,8 @@ private theorem allRowsVec_type2_eq_type1_neg (Q : OddFieldHalfSet F) (a : F) (b
     (p : PuncturedPlane F) :
     allRowsVec Q (.type2 a b) p = allRowsVec Q (.type1 a b) (negPlaneEquiv p) := by
   unfold allRowsVec negPlaneEquiv
-  simp only [Equiv.coe_fn_mk, neg_eq_zero, mul_neg]
-  have h1 : p.val.2 = -b.val ↔ -p.val.2 = b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  have h2 : p.val.2 = a * p.val.1 - b.val ↔ -p.val.2 = -(a * p.val.1) + b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  have h3 : p.val.2 = a * p.val.1 + b.val ↔ -p.val.2 = -(a * p.val.1) - b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  simp only [h1, h2, h3]
+  simp only [Equiv.coe_fn_mk, mul_neg, neg_eq_iff_eq_neg, neg_zero, sub_eq_add_neg,
+    neg_add, neg_neg]
 
 /-- The Type-2 support is the image of the Type-1 support under `negPlaneEquiv`. -/
 private theorem allRowsSupport_type2 (Q : OddFieldHalfSet F) (a : F) (b : Q.set) :
@@ -694,32 +540,21 @@ private theorem mem_allRowsSupport_type2 (Q : OddFieldHalfSet F) (a : F) (b : Q.
       (p.val.1 = 0 ∧ p.val.2 = -b.val) ∨
       (-p.val.1 ∈ Q.set ∧ (p.val.2 = a * p.val.1 - b.val ∨ p.val.2 = a * p.val.1 + b.val)) := by
   rw [allRowsSupport_type2, Finset.mem_map_equiv, Equiv.symm_symm, mem_allRowsSupport_type1]
-  simp only [negPlaneEquiv, Equiv.coe_fn_mk, neg_eq_zero, mul_neg]
-  have h1 : -p.val.2 = b.val ↔ p.val.2 = -b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  have h2 : -p.val.2 = -(a * p.val.1) + b.val ↔ p.val.2 = a * p.val.1 - b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  have h3 : -p.val.2 = -(a * p.val.1) - b.val ↔ p.val.2 = a * p.val.1 + b.val := by
-    constructor <;> intro h <;> linear_combination -h
-  simp only [h1, h2, h3]
+  simp only [negPlaneEquiv, Equiv.coe_fn_mk, mul_neg, neg_eq_iff_eq_neg, neg_zero,
+    sub_eq_add_neg, neg_add, neg_neg]
 
 private theorem allRowsVec_inter_and_orth_of_disjoint (Q : OddFieldHalfSet F)
     {i j : AllRowsIndex F Q}
     (hdisj : ∀ p : PuncturedPlane F, ¬(p ∈ allRowsSupport Q i ∧ p ∈ allRowsSupport Q j)) :
     #(allRowsSupport Q i ∩ allRowsSupport Q j) ≤ 2 ∧
       ∑ p : PuncturedPlane F, allRowsVec Q i p * allRowsVec Q j p = 0 := by
-  refine ⟨?_, ?_⟩
-  · have hempty : allRowsSupport Q i ∩ allRowsSupport Q j = ∅ := by
-      rw [Finset.eq_empty_iff_forall_notMem]
-      exact fun p hp => hdisj p (Finset.mem_inter.mp hp)
-    simp [hempty]
-  · refine Finset.sum_eq_zero fun p _ => ?_
-    by_cases h1 : allRowsVec Q i p = 0
-    · simp [h1]
-    · by_cases h2 : allRowsVec Q j p = 0
-      · simp [h2]
-      · exact (hdisj p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩⟩).elim
+  refine ⟨?_, Finset.sum_eq_zero fun p _ => ?_⟩
+  · have : allRowsSupport Q i ∩ allRowsSupport Q j = ∅ :=
+      Finset.eq_empty_iff_forall_notMem.mpr fun p hp => hdisj p (Finset.mem_inter.mp hp)
+    simp [this]
+  · by_contra h
+    exact hdisj p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, left_ne_zero_of_mul h⟩,
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, right_ne_zero_of_mul h⟩⟩
 
 private theorem allRowsVec_inter_and_orth_of_subset_pair (Q : OddFieldHalfSet F)
     {i j : AllRowsIndex F Q} {p0 p1 : PuncturedPlane F} (hp : p0 ≠ p1)
@@ -728,23 +563,17 @@ private theorem allRowsVec_inter_and_orth_of_subset_pair (Q : OddFieldHalfSet F)
     (hsum : allRowsVec Q i p0 * allRowsVec Q j p0 + allRowsVec Q i p1 * allRowsVec Q j p1 = 0) :
     #(allRowsSupport Q i ∩ allRowsSupport Q j) ≤ 2 ∧
       ∑ p : PuncturedPlane F, allRowsVec Q i p * allRowsVec Q j p = 0 := by
-  have hsub : allRowsSupport Q i ∩ allRowsSupport Q j ⊆ {p0, p1} := by
-    intro p hmem
+  have hsub : allRowsSupport Q i ∩ allRowsSupport Q j ⊆ {p0, p1} := fun p hmem => by
     simpa [Finset.mem_insert, Finset.mem_singleton] using hinter p (Finset.mem_inter.mp hmem)
   refine ⟨(Finset.card_le_card hsub).trans Finset.card_le_two, ?_⟩
-  rw [← Finset.sum_subset (Finset.subset_univ ({p0, p1} : Finset (PuncturedPlane F)))
-    (fun p _ hnot => by
-      by_cases h1 : allRowsVec Q i p = 0
-      · simp [h1]
-      · by_cases h2 : allRowsVec Q j p = 0
-        · simp [h2]
-        · exfalso
-          have := hinter p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩⟩
-          simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hnot
-          rcases this with rfl | rfl <;> tauto)]
-  rw [Finset.sum_pair hp]
-  exact hsum
+  rw [← Finset.sum_subset (Finset.subset_univ ({p0, p1} : Finset (PuncturedPlane F))),
+    Finset.sum_pair hp]
+  · exact hsum
+  · intro p _ hnot
+    by_contra h
+    have := hinter p ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, left_ne_zero_of_mul h⟩,
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, right_ne_zero_of_mul h⟩⟩
+    grind
 
 /-- At a common support point of two rows, the product of their values is `±1`. -/
 private theorem allRowsVec_mul_eq_one_or (Q : OddFieldHalfSet F) {i j : AllRowsIndex F Q}
@@ -781,10 +610,7 @@ private theorem mem_allRowsSupport_type3 (Q : OddFieldHalfSet F) (c : {x : F // 
 private theorem add_ne_sub_of_mem_halfSet (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F))
     {b : F} (hb : b ∈ Q.set) (t : F) : t + b ≠ t - b := by
   intro h
-  have h2b : (2 : F) * b = 0 := by
-    have : b = -b := by linear_combination h
-    rw [two_mul]
-    exact eq_neg_iff_add_eq_zero.mp this
+  have h2b : (2 : F) * b = 0 := by linear_combination h
   exact Q.ne_zero_of_mem hb ((mul_eq_zero.mp h2b).resolve_left (odd_card_two_ne_zero hodd))
 
 /-- Every row in the punctured-plane construction has support cardinality `q = |𝔽_q|`. -/
@@ -793,50 +619,33 @@ theorem card_allRowsSupport (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F)
     #(allRowsSupport Q i) = Fintype.card F := by
   have h2Q := Q.two_mul_card
   have hpos : 1 ≤ Fintype.card F := Fintype.card_pos
-  have htype1 : ∀ (a : F) (b : Q.set), #(allRowsSupport Q (.type1 a b)) = Fintype.card F := by
-    intro a b
+  have htype1 (a : F) (b : Q.set) : #(allRowsSupport Q (.type1 a b)) = Fintype.card F := by
     let p0 : PuncturedPlane F :=
       ⟨(0, b.val), fun h => Q.ne_zero_of_mem b.property (congrArg Prod.snd h)⟩
-    let S₁ : Finset (PuncturedPlane F) :=
+    let S (c : F) : Finset (PuncturedPlane F) :=
       Q.set.attach.image fun x =>
-        ⟨(x.val, a * x.val + b.val), fun h => Q.ne_zero_of_mem x.property (congrArg Prod.fst h)⟩
-    let S₂ : Finset (PuncturedPlane F) :=
-      Q.set.attach.image fun x =>
-        ⟨(x.val, a * x.val - b.val), fun h => Q.ne_zero_of_mem x.property (congrArg Prod.fst h)⟩
-    have hEq : allRowsSupport Q (.type1 a b) = insert p0 (S₁ ∪ S₂) := by
-      ext p
-      rw [mem_allRowsSupport_type1, Finset.mem_insert, Finset.mem_union]
-      simp only [S₁, S₂, Finset.mem_image, Finset.mem_attach, true_and, Subtype.ext_iff,
-        Prod.ext_iff, p0]
-      constructor
-      · rintro (⟨hx, hy⟩ | ⟨hx, hy | hy⟩)
-        · exact Or.inl ⟨hx, hy⟩
-        · exact Or.inr (Or.inl ⟨⟨p.val.1, hx⟩, rfl, hy.symm⟩)
-        · exact Or.inr (Or.inr ⟨⟨p.val.1, hx⟩, rfl, hy.symm⟩)
-      · rintro (⟨hx, hy⟩ | ⟨⟨x, hx⟩, rfl, hy⟩ | ⟨⟨x, hx⟩, rfl, hy⟩)
-        · exact Or.inl ⟨hx, hy⟩
-        · exact Or.inr ⟨hx, Or.inl hy.symm⟩
-        · exact Or.inr ⟨hx, Or.inr hy.symm⟩
-    have hp0 : p0 ∉ S₁ ∪ S₂ := by
-      simp only [Finset.mem_union, S₁, S₂, Finset.mem_image, Finset.mem_attach, true_and,
+        ⟨(x.val, a * x.val + c), fun h => Q.ne_zero_of_mem x.property (congrArg Prod.fst h)⟩
+    have hEq : allRowsSupport Q (.type1 a b) = insert p0 (S b.val ∪ S (-b.val)) := by
+      ext ⟨⟨x, y⟩, hne⟩
+      simp [mem_allRowsSupport_type1, S, p0, sub_eq_add_neg, eq_comm, and_or_left]
+    have hp0 : p0 ∉ S b.val ∪ S (-b.val) := by
+      simp only [Finset.mem_union, S, Finset.mem_image, Finset.mem_attach, true_and,
         Subtype.ext_iff, Prod.ext_iff, p0]
       rintro (⟨⟨x, hx⟩, hx0, _⟩ | ⟨⟨x, hx⟩, hx0, _⟩) <;> exact Q.ne_zero_of_mem hx hx0
-    have hdisj : Disjoint S₁ S₂ := by
-      rw [Finset.disjoint_left]
-      intro p hp1 hp2
-      simp only [S₁, S₂, Finset.mem_image, Finset.mem_attach, true_and, Subtype.ext_iff,
-        Prod.ext_iff] at hp1 hp2
-      rcases hp1 with ⟨⟨x₁, _⟩, hx1, hy1⟩
-      rcases hp2 with ⟨⟨x₂, _⟩, hx2, hy2⟩
-      have hx : x₁ = x₂ := hx1.trans hx2.symm
-      subst hx
-      exact add_ne_sub_of_mem_halfSet Q hodd b.property (a * x₁) (hy1.trans hy2.symm)
-    have hcard1 : #S₁ = #Q.set := by
-      rw [Finset.card_image_of_injective _ (fun x₁ x₂ h =>
-        Subtype.ext (congrArg (fun p : PuncturedPlane F => p.val.1) h)), Finset.card_attach]
-    have hcard2 : #S₂ = #Q.set := by
-      rw [Finset.card_image_of_injective _ (fun x₁ x₂ h =>
-        Subtype.ext (congrArg (fun p : PuncturedPlane F => p.val.1) h)), Finset.card_attach]
+    have hdisj : Disjoint (S b.val) (S (-b.val)) := by
+      refine Finset.disjoint_left.mpr fun p h1 h2 => ?_
+      simp only [S, Finset.mem_image, Finset.mem_attach, true_and, Subtype.ext_iff,
+        Prod.ext_iff] at h1 h2
+      rcases h1 with ⟨⟨x₁, _⟩, hx1, hy1⟩
+      rcases h2 with ⟨⟨x₂, _⟩, hx2, hy2⟩
+      obtain rfl : x₁ = x₂ := hx1.trans hx2.symm
+      exact add_ne_sub_of_mem_halfSet Q hodd b.property (a * x₁)
+        ((hy1.trans hy2.symm).trans (sub_eq_add_neg _ _).symm)
+    have hcard (c : F) : #(S c) = #Q.set := by
+      rw [Finset.card_image_of_injective _ fun _ _ h =>
+        Subtype.ext (congrArg (fun p : PuncturedPlane F => p.val.1) h), Finset.card_attach]
+    have hcard1 := hcard b.val
+    have hcard2 := hcard (-b.val)
     finset_card
   cases i with
   | type1 a b => exact htype1 a b
@@ -845,12 +654,10 @@ theorem card_allRowsSupport (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F)
     let S : Finset (PuncturedPlane F) :=
       Finset.univ.image fun y : F => ⟨(c.val, y), fun h => c.property (congrArg Prod.fst h)⟩
     have hEq : allRowsSupport Q (.type3 c) = S := by
-      ext p
-      rw [mem_allRowsSupport_type3]
-      simp only [S, Finset.mem_image, Finset.mem_univ, true_and, Subtype.ext_iff, Prod.ext_iff]
-      exact ⟨fun h => ⟨p.val.2, h.symm, rfl⟩, fun ⟨_, hx, _⟩ => hx.symm⟩
-    rw [hEq, Finset.card_image_of_injective _ (fun y₁ y₂ h =>
-      congrArg (fun p : PuncturedPlane F => p.val.2) h), Finset.card_univ]
+      ext ⟨⟨x, y⟩, hne⟩
+      simp [mem_allRowsSupport_type3, S, eq_comm]
+    rw [hEq, Finset.card_image_of_injective _ fun _ _ h =>
+      congrArg (fun p : PuncturedPlane F => p.val.2) h, Finset.card_univ]
 
 /-- Every `z ≠ 0` has a unique sign `s = ±1` with `s z ∈ Q`. -/
 private theorem exists_sign_mul_mem (Q : OddFieldHalfSet F) {z : F} (hz : z ≠ 0) :
@@ -963,33 +770,26 @@ private theorem type1_type1_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (
     #(allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type1 a' b')) ≤ 2 ∧
       ∑ p : PuncturedPlane F,
         allRowsVec Q (.type1 a b) p * allRowsVec Q (.type1 a' b') p = 0 := by
-  have hdisj_sum : ∀ {x y : F}, x ∈ Q.set → y ∈ Q.set → x + y ≠ 0 := by
-    intro x y hx hy hxy
-    have : y = -x := eq_neg_of_add_eq_zero_right hxy
-    exact Q.disjoint_neg x hx (this ▸ hy)
+  have hdisj_sum {x y : F} (hx : x ∈ Q.set) (hy : y ∈ Q.set) (hxy : x + y = 0) : False :=
+    Q.disjoint_neg x hx (eq_neg_of_add_eq_zero_right hxy ▸ hy)
   by_cases ha : a = a'
   · subst ha
     have hb : b ≠ b' := fun h => hne (by rw [h])
-    have hdisj : ∀ p : PuncturedPlane F,
-        ¬(p ∈ allRowsSupport Q (.type1 a b) ∧ p ∈ allRowsSupport Q (.type1 a b')) := by
-      intro p ⟨h1, h2'⟩
-      rw [mem_allRowsSupport_type1] at h1 h2'
-      rcases h1 with ⟨hx1, hy1⟩ | ⟨hx1, hy1 | hy1⟩ <;> rcases h2' with ⟨hx2, hy2⟩ | ⟨hx2, hy2 | hy2⟩
-      · exact hb (Subtype.ext (hy1.symm.trans hy2))
-      · exact Q.ne_zero_of_mem hx2 hx1
-      · exact Q.ne_zero_of_mem hx2 hx1
-      · exact Q.ne_zero_of_mem hx1 hx2
-      · exact hb (Subtype.ext (add_left_cancel (hy1.symm.trans hy2)))
-      · exact hdisj_sum b.property b'.property (by linear_combination hy1.symm.trans hy2)
-      · exact Q.ne_zero_of_mem hx1 hx2
-      · exact hdisj_sum b.property b'.property (by linear_combination -(hy1.symm.trans hy2))
-      · exact hb (Subtype.ext (by linear_combination -(hy1.symm.trans hy2)))
-    exact allRowsVec_inter_and_orth_of_disjoint Q hdisj
-  -- `a ≠ a'`: one common point with product `-1`, and one with product `+1`.
-  obtain ⟨Pneg, hvNeg, hPneg⟩ := type1_type1_class Q hodd ha b b' (Or.inr rfl) (by
-    push_cast
-    exact fun h => hdisj_sum b'.property b.property (by linear_combination -h))
-  -- The `+1` point is the axis point `(0, b)` if `b = b'`, and off the axis otherwise.
+    refine allRowsVec_inter_and_orth_of_disjoint Q fun p ⟨h1, h2⟩ => ?_
+    by_cases hx : p.val.1 = 0
+    · exact hb (Subtype.ext ((allRowsSupport_type1_axis Q h1 hx).1.symm.trans
+        (allRowsSupport_type1_axis Q h2 hx).1))
+    · obtain ⟨_, hs1, hy1⟩ := allRowsSupport_type1_offAxis Q hodd h1 hx
+      obtain ⟨_, hs2, hy2⟩ := allRowsSupport_type1_offAxis Q hodd h2 hx
+      rcases hs1 with hs1 | hs1 <;> rcases hs2 with hs2 | hs2 <;>
+        simp only [hs1, hs2, Int.cast_one, Int.cast_neg, one_mul, neg_one_mul] at hy1 hy2
+      · exact hb (Subtype.ext (by linear_combination hy2 - hy1))
+      · exact hdisj_sum b.property b'.property (by linear_combination hy2 - hy1)
+      · exact hdisj_sum b.property b'.property (by linear_combination hy1 - hy2)
+      · exact hb (Subtype.ext (by linear_combination hy1 - hy2))
+  obtain ⟨Pneg, hvNeg, hPneg⟩ := type1_type1_class Q hodd ha b b' (Or.inr rfl) fun h => by
+    push_cast at h
+    exact hdisj_sum b'.property b.property (by linear_combination -h)
   obtain ⟨Ppos, hvPos, hPpos⟩ : ∃ P : PuncturedPlane F,
       allRowsVec Q (.type1 a b) P * allRowsVec Q (.type1 a' b') P = 1 ∧
       ∀ p ∈ allRowsSupport Q (.type1 a b), p ∈ allRowsSupport Q (.type1 a' b') →
@@ -1003,14 +803,14 @@ private theorem type1_type1_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (
       obtain ⟨-, -, -, heq⟩ := type1_type1_offAxis_eq Q hodd hp hp' hx
       simp only [hpc, Int.cast_one, one_mul, sub_self, mul_zero, mul_eq_zero, sub_eq_zero] at heq
       exact (heq.elim ha hx).elim
-    · exact type1_type1_class Q hodd ha b b' (Or.inl rfl) (by
-        rw [Int.cast_one, one_mul, sub_ne_zero]
-        exact fun h => hb (Subtype.ext h.symm))
+    · exact type1_type1_class Q hodd ha b b' (Or.inl rfl) fun h => by
+        push_cast at h
+        exact hb (Subtype.ext (by linear_combination -h))
   refine allRowsVec_inter_and_orth_of_subset_pair Q (p0 := Ppos) (p1 := Pneg)
     (fun h => by simp [h, hvNeg] at hvPos)
-    (fun p ⟨hp, hp'⟩ => ?_) (by rw [hvPos, hvNeg]; norm_num)
-  rcases allRowsVec_mul_eq_one_or Q hp hp' with h | h
-  exacts [Or.inl (hPpos p hp hp' h), Or.inr (hPneg p hp hp' h)]
+    (fun p ⟨hp, hp'⟩ => (allRowsVec_mul_eq_one_or Q hp hp').imp
+      (hPpos p hp hp') (hPneg p hp hp'))
+    (by simp [hvPos, hvNeg])
 
 /-- Helper for Type 1 vs Type 3, capturing both intersection bound `≤ 2` and orthogonality. -/
 private theorem type1_type3_inter_and_orth (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F))
@@ -1047,22 +847,16 @@ theorem allRowsVec_inter_and_orthogonal (Q : OddFieldHalfSet F) (hodd : Odd (Fin
     {i j : AllRowsIndex F Q} (hij : i ≠ j) :
     #(allRowsSupport Q i ∩ allRowsSupport Q j) ≤ 2 ∧
       ∑ p : PuncturedPlane F, allRowsVec Q i p * allRowsVec Q j p = 0 := by
-  have hsymm : ∀ {i j : AllRowsIndex F Q},
-      (#(allRowsSupport Q i ∩ allRowsSupport Q j) ≤ 2 ∧
-        ∑ p : PuncturedPlane F, allRowsVec Q i p * allRowsVec Q j p = 0) →
-      (#(allRowsSupport Q j ∩ allRowsSupport Q i) ≤ 2 ∧
-        ∑ p : PuncturedPlane F, allRowsVec Q j p * allRowsVec Q i p = 0) := by
-    intro i j ⟨h1, h2⟩
-    refine ⟨by rwa [Finset.inter_comm], ?_⟩
-    simpa only [mul_comm] using h2
-  have htype12 : ∀ (a a' : F) (b b' : Q.set),
-      #(allRowsSupport Q (.type1 a b) ∩ allRowsSupport Q (.type2 a' b')) ≤ 2 ∧
-        ∑ p : PuncturedPlane F,
-          allRowsVec Q (.type1 a b) p * allRowsVec Q (.type2 a' b') p = 0 := by
-    intro a a' b b'
-    have hdisj : ∀ p : PuncturedPlane F,
-        ¬(p ∈ allRowsSupport Q (.type1 a b) ∧ p ∈ allRowsSupport Q (.type2 a' b')) := by
-      intro p ⟨h1, h2⟩
+  have hsymm {i j : AllRowsIndex F Q}
+      (h : #(allRowsSupport Q i ∩ allRowsSupport Q j) ≤ 2 ∧
+        ∑ p : PuncturedPlane F, allRowsVec Q i p * allRowsVec Q j p = 0) :
+      #(allRowsSupport Q j ∩ allRowsSupport Q i) ≤ 2 ∧
+        ∑ p : PuncturedPlane F, allRowsVec Q j p * allRowsVec Q i p = 0 :=
+    ⟨Finset.inter_comm (allRowsSupport Q i) (allRowsSupport Q j) ▸ h.1,
+      by simpa only [mul_comm] using h.2⟩
+  have htype12 (a a' : F) (b b' : Q.set) :=
+    allRowsVec_inter_and_orth_of_disjoint Q (i := .type1 a b) (j := .type2 a' b')
+      fun p ⟨h1, h2⟩ => by
       rw [mem_allRowsSupport_type1] at h1
       rw [mem_allRowsSupport_type2] at h2
       rcases h1 with ⟨hx1, hy1⟩ | ⟨hx1, _⟩ <;> rcases h2 with ⟨hx2, hy2⟩ | ⟨hx2, _⟩
@@ -1070,58 +864,36 @@ theorem allRowsVec_inter_and_orthogonal (Q : OddFieldHalfSet F) (hodd : Odd (Fin
       · exact Q.ne_zero_of_mem hx2 (by simp [hx1])
       · exact Q.ne_zero_of_mem hx1 hx2
       · exact Q.disjoint_neg p.val.1 hx1 hx2
-    exact allRowsVec_inter_and_orth_of_disjoint Q hdisj
-  -- Type-2 rows are Type-1 rows composed with `negPlaneEquiv`, and Type-3 rows are permuted by it.
-  have htype2_type3 :
-      ∀ (a : F) (b : {x : F // x ∈ Q.set}) (c : {x : F // x ≠ 0}),
-        #(allRowsSupport Q (.type2 a b) ∩ allRowsSupport Q (.type3 c)) ≤ 2 ∧
-          ∑ p : PuncturedPlane F,
-            allRowsVec Q (.type2 a b) p * allRowsVec Q (.type3 c) p = 0 := by
-    intro a b c
-    refine allRowsVec_inter_and_orth_of_comp Q negPlaneEquiv
-      (allRowsVec_type2_eq_type1_neg Q a b) (fun p => ?_)
+  have htype23 (a : F) (b : Q.set) (c : {x : F // x ≠ 0}) :=
+    allRowsVec_inter_and_orth_of_comp Q negPlaneEquiv (i := .type2 a b) (j := .type3 c)
+      (j' := .type3 ⟨-c.val, neg_ne_zero.mpr c.property⟩)
+      (allRowsVec_type2_eq_type1_neg Q a b) (fun _ => if_congr neg_inj.symm rfl rfl)
       (type1_type3_inter_and_orth Q hodd a b ⟨-c.val, neg_ne_zero.mpr c.property⟩)
-    exact if_congr neg_inj.symm rfl rfl
   cases i with
   | type1 a b =>
     cases j with
     | type1 a' b' =>
       exact type1_type1_inter_and_orth Q hodd fun h =>
-        hij (by cases h; rfl)
-    | type2 a' b' =>
-      exact htype12 a a' b b'
-    | type3 c =>
-      exact type1_type3_inter_and_orth Q hodd a b c
+        hij (congrArg₂ AllRowsIndex.type1 (congrArg Prod.fst h) (congrArg Prod.snd h))
+    | type2 a' b' => exact htype12 a a' b b'
+    | type3 c => exact type1_type3_inter_and_orth Q hodd a b c
   | type2 a b =>
     cases j with
-    | type1 a' b' =>
-      exact hsymm (htype12 a' a b' b)
+    | type1 a' b' => exact hsymm (htype12 a' a b' b)
     | type2 a' b' =>
       exact allRowsVec_inter_and_orth_of_comp Q negPlaneEquiv
         (allRowsVec_type2_eq_type1_neg Q a b) (allRowsVec_type2_eq_type1_neg Q a' b')
-        (type1_type1_inter_and_orth Q hodd fun h => hij (by cases h; rfl))
-    | type3 c =>
-      exact htype2_type3 a b c
+        (type1_type1_inter_and_orth Q hodd fun h =>
+          hij (congrArg₂ AllRowsIndex.type2 (congrArg Prod.fst h) (congrArg Prod.snd h)))
+    | type3 c => exact htype23 a b c
   | type3 c =>
     cases j with
-    | type1 a' b' =>
-      exact hsymm (type1_type3_inter_and_orth Q hodd a' b' c)
-    | type2 a' b' =>
-      exact hsymm (htype2_type3 a' b' c)
+    | type1 a' b' => exact hsymm (type1_type3_inter_and_orth Q hodd a' b' c)
+    | type2 a' b' => exact hsymm (htype23 a' b' c)
     | type3 c' =>
-      have hcc' : c.val ≠ c'.val := fun h => hij (by rw [Subtype.ext h])
-      have hempty : allRowsSupport Q (.type3 c) ∩ allRowsSupport Q (.type3 c') = ∅ := by
-        rw [Finset.eq_empty_iff_forall_notMem]
-        intro p hp
-        rw [Finset.mem_inter, mem_allRowsSupport_type3, mem_allRowsSupport_type3] at hp
-        exact hcc' (hp.1.symm.trans hp.2)
-      refine ⟨by simp [hempty], Finset.sum_eq_zero fun p _ => ?_⟩
-      dsimp only [allRowsVec]
-      split_ifs with h1 h2
-      · exact (hcc' (h1.symm.trans h2)).elim
-      · ring
-      · ring
-      · ring
+      refine allRowsVec_inter_and_orth_of_disjoint Q fun p ⟨h1, h2⟩ => ?_
+      rw [mem_allRowsSupport_type3] at h1 h2
+      exact hij (congrArg _ (Subtype.ext (h1.symm.trans h2)))
 
 /-- orthogonality corollary. -/
 theorem allRowsVec_orthogonal (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F))
@@ -1152,26 +924,18 @@ noncomputable def allRowsMatrix (Q : OddFieldHalfSet F) :
 intersection at most `2`). -/
 theorem allRowsMatrix_isSignOrthogonal (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F)) :
     IsSignOrthogonalMatrix (allRowsMatrix Q) := by
-  let eU : PuncturedPlane F ≃ Fin (Fintype.card F ^ 2 - 1) :=
-    Fintype.equivFinOfCardEq card_puncturedPlane
-  let eI : AllRowsIndex F Q ≃ Fin (Fintype.card F ^ 2 - 1) :=
-    Fintype.equivFinOfCardEq (card_allRowsIndex Q)
-  refine ⟨fun i j => allRowsVec_entries Q _ _, fun i => ?_, fun i j hij => ?_⟩
-  · have hpos : 0 < #(allRowsSupport Q (eI.symm i)) := by
-      rw [card_allRowsSupport Q hodd]
-      exact Fintype.card_pos
-    obtain ⟨p, hp⟩ := Finset.card_pos.mp hpos
+  let eU := Fintype.equivFinOfCardEq (card_puncturedPlane (F := F))
+  let eI := Fintype.equivFinOfCardEq (card_allRowsIndex Q)
+  refine ⟨fun _ _ => allRowsVec_entries Q _ _, fun i => ?_, fun i j hij => ?_⟩
+  · obtain ⟨p, hp⟩ := Finset.card_pos.mp
+      (card_allRowsSupport Q hodd (eI.symm i) ▸ Fintype.card_pos)
     refine ⟨eU p, ?_⟩
     rw [mem_rowSupport]
     simpa [allRowsMatrix, eU, eI, allRowsSupport] using hp
-  · have hsum :
-        ∑ k : Fin (Fintype.card F ^ 2 - 1),
-          allRowsMatrix Q i k * allRowsMatrix Q j k =
-        ∑ p : PuncturedPlane F,
-          allRowsVec Q (eI.symm i) p * allRowsVec Q (eI.symm j) p := by
+  · rw [show ∑ k, allRowsMatrix Q i k * allRowsMatrix Q j k =
+        ∑ p, allRowsVec Q (eI.symm i) p * allRowsVec Q (eI.symm j) p by
       simpa [allRowsMatrix, eU, eI] using
-        (Equiv.sum_comp eU.symm (fun p => allRowsVec Q (eI.symm i) p * allRowsVec Q (eI.symm j) p))
-    rw [hsum]
+        Equiv.sum_comp eU.symm (fun p => allRowsVec Q (eI.symm i) p * allRowsVec Q (eI.symm j) p)]
     exact allRowsVec_orthogonal Q hodd fun h => hij (eI.symm.injective h)
 
 /-- The `(q^2 - 1) × (q^2 - 1)` unitary matrix of the punctured-plane construction in which

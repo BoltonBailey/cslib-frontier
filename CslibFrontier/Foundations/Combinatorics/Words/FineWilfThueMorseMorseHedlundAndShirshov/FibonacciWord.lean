@@ -19,7 +19,6 @@ import Mathlib.Data.Finset.Basic
 import Mathlib.Data.Finset.Filter
 import Mathlib.Data.List.Basic
 import Mathlib.Data.List.Infix
-import Mathlib.Data.List.Range
 
 /-!
 # The Fibonacci Sturmian Word and Exact `n + 1` Factor Complexity
@@ -127,16 +126,10 @@ private theorem lt_fib_add_two : ∀ i : ℕ, i < Nat.fib (i + 2)
   | 0 => by decide
   | 1 => by decide
   | i + 2 => by
-    have h1 := lt_fib_add_two (i + 1)
-    have h2 := lt_fib_add_two i
-    have h3 : Nat.fib (i + 2 + 2) = Nat.fib (i + 2) + Nat.fib (i + 1 + 2) := by
+    have := lt_fib_add_two (i + 1)
+    have := lt_fib_add_two i
+    have : Nat.fib (i + 2 + 2) = Nat.fib (i + 2) + Nat.fib (i + 1 + 2) := by
       simpa [Nat.add_assoc] using Nat.fib_add_two (n := i + 2)
-    have hpos : 1 ≤ Nat.fib (i + 2) := by
-      cases i with
-      | zero => decide
-      | succ j =>
-        have := lt_fib_add_two j
-        omega
     omega
 
 /-- Length lower bound `n < (fibFinite m).length` whenever `n + 1 ≤ m`. -/
@@ -148,17 +141,11 @@ theorem lt_fibFinite_length_of_add_le {n m : ℕ} (h : n + 1 ≤ m) :
 /-- Coherence of `fibWord` with every sufficiently long finite Fibonacci word `fibFinite m`. -/
 theorem fibWord_eq_fibFinite_getElem {m i : ℕ} (hm : 1 ≤ m) (hi : i < (fibFinite m).length) :
     fibWord i = (fibFinite m)[i] := by
-  unfold fibWord
   have hi2 : i < (fibFinite (i + 2)).length := lt_fibFinite_length_of_add_le (by omega)
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi2, Option.getD_some]
-  set M := max (i + 2) m
-  rcases fibFinite_prefix_of_le (k := i + 2) (m := M) (by omega) (le_max_left _ _) with ⟨t₁, ht₁⟩
-  rcases fibFinite_prefix_of_le (k := m) (m := M) hm (le_max_right _ _) with ⟨t₂, ht₂⟩
-  have h1 : (fibFinite M)[i]'(by rw [← ht₁]; simp; omega) = (fibFinite (i + 2))[i] := by
-    simp only [← ht₁, List.getElem_append_left hi2]
-  have h2 : (fibFinite M)[i]'(by rw [← ht₂]; simp; omega) = (fibFinite m)[i] := by
-    simp only [← ht₂, List.getElem_append_left hi]
-  exact h1.symm.trans h2
+  have h1 := fibFinite_prefix_of_le (k := i + 2) (m := max (i + 2) m) (by omega) (le_max_left _ _)
+  have h2 := fibFinite_prefix_of_le (k := m) (m := max (i + 2) m) hm (le_max_right _ _)
+  simp only [fibWord, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi2, Option.getD_some]
+  exact (h1.getElem hi2).trans (h2.getElem hi).symm
 
 private def fibTail2 (k : ℕ) : List Bool :=
   if k % 2 = 0 then [false, true] else [true, false]
@@ -175,35 +162,22 @@ private theorem fibFinite_eq_core_append_tail2 :
   | k + 4, _ => by
     have ih := fibFinite_eq_core_append_tail2 (k + 2) (by omega)
     have htail : fibTail2 (k + 4) = fibTail2 (k + 2) := by
-      unfold fibTail2
-      simp [Nat.add_mod]
+      simp [fibTail2, Nat.add_mod]
     have hsplit : fibFinite (k + 4) =
-        (fibFinite (k + 3) ++ fibCore (k + 2)) ++ fibTail2 (k + 2) := by
-      calc fibFinite (k + 4) = fibFinite (k + 3) ++ fibFinite (k + 2) := rfl
-        _ = fibFinite (k + 3) ++ (fibCore (k + 2) ++ fibTail2 (k + 2)) := by rw [ih]
-        _ = (fibFinite (k + 3) ++ fibCore (k + 2)) ++ fibTail2 (k + 2) :=
-          (List.append_assoc _ _ _).symm
-    have hcore : fibCore (k + 4) = fibFinite (k + 3) ++ fibCore (k + 2) := by
-      change (fibFinite (k + 4)).dropLast.dropLast = _
-      rw [hsplit]
-      unfold fibTail2
-      split_ifs <;> simp [List.dropLast_append_of_ne_nil]
-    rw [hcore, htail, hsplit]
+        (fibFinite (k + 3) ++ fibCore (k + 2)) ++ fibTail2 (k + 4) := by
+      rw [htail, fibFinite, ih, List.append_assoc]
+    rw [hsplit]
+    congr 1
+    simp only [fibCore, hsplit, fibTail2]
+    split_ifs <;> simp [List.dropLast_append_of_ne_nil]
 
 private theorem fibCore_add_two (k : ℕ) (hk : 2 ≤ k) :
     fibCore (k + 2) = fibFinite (k + 1) ++ fibCore k := by
-  have h1 := fibFinite_eq_core_append_tail2 (k + 2) (by omega)
-  have h2 := fibFinite_eq_core_append_tail2 k hk
+  have h := fibFinite_eq_core_append_tail2 (k + 2) (by omega)
   have htail : fibTail2 (k + 2) = fibTail2 k := by
-    unfold fibTail2
-    simp
-  have h3 : fibCore (k + 2) ++ fibTail2 k = (fibFinite (k + 1) ++ fibCore k) ++ fibTail2 k := by
-    rw [← htail, ← h1]
-    calc fibFinite (k + 2) = fibFinite (k + 1) ++ fibFinite k := rfl
-      _ = fibFinite (k + 1) ++ (fibCore k ++ fibTail2 k) := by rw [h2]
-      _ = (fibFinite (k + 1) ++ fibCore k) ++ fibTail2 k := (List.append_assoc _ _ _).symm
-      _ = (fibFinite (k + 1) ++ fibCore k) ++ fibTail2 (k + 2) := by rw [htail]
-  exact List.append_cancel_right h3
+    simp [fibTail2]
+  rw [fibFinite, fibFinite_eq_core_append_tail2 k hk, ← List.append_assoc, htail] at h
+  exact List.append_cancel_right h.symm
 
 private theorem fibFinite_comm_core :
     ∀ k : ℕ, 2 ≤ k → fibFinite (k + 1) ++ fibCore k = fibFinite k ++ fibCore (k + 1)
@@ -211,12 +185,8 @@ private theorem fibFinite_comm_core :
   | 1, hk => by omega
   | 2, _ => rfl
   | k + 3, _ => by
-    have ih := fibFinite_comm_core (k + 2) (by omega)
-    rw [fibCore_add_two (k + 2) (by omega)]
-    calc fibFinite (k + 4) ++ fibCore (k + 3)
-        = (fibFinite (k + 3) ++ fibFinite (k + 2)) ++ fibCore (k + 3) := rfl
-      _ = fibFinite (k + 3) ++ (fibFinite (k + 2) ++ fibCore (k + 3)) := List.append_assoc _ _ _
-      _ = fibFinite (k + 3) ++ (fibFinite (k + 3) ++ fibCore (k + 2)) := by rw [ih]
+    rw [fibCore_add_two (k + 2) (by omega), fibFinite, List.append_assoc,
+      fibFinite_comm_core (k + 2) (by omega)]
 
 private theorem fibCore_reverse : ∀ k : ℕ, 2 ≤ k → (fibCore k).reverse = fibCore k
   | 0, hk => by omega
@@ -224,16 +194,25 @@ private theorem fibCore_reverse : ∀ k : ℕ, 2 ≤ k → (fibCore k).reverse =
   | 2, _ => rfl
   | 3, _ => rfl
   | k + 4, _ => by
-    have ih1 := fibCore_reverse (k + 3) (by omega)
-    have ih2 := fibCore_reverse (k + 2) (by omega)
     have htail_rev : (fibTail2 (k + 3)).reverse = fibTail2 (k + 2) := by
       unfold fibTail2
       rcases Nat.mod_two_eq_zero_or_one k with hk | hk <;> simp [Nat.add_mod, hk]
     rw [fibCore_add_two (k + 2) (by omega)]
     conv_lhs => rw [fibFinite_eq_core_append_tail2 (k + 3) (by omega)]
-    rw [List.append_assoc, List.reverse_append, List.reverse_append, ih1, ih2, htail_rev,
+    rw [List.append_assoc, List.reverse_append, List.reverse_append,
+      fibCore_reverse (k + 3) (by omega), fibCore_reverse (k + 2) (by omega), htail_rev,
       ← fibFinite_eq_core_append_tail2 (k + 2) (by omega),
       ← fibFinite_comm_core (k + 2) (by omega)]
+
+private theorem wordSlice_fibWord_eq_drop_take {m i len : ℕ} (hm : 1 ≤ m)
+    (hle : i + len ≤ (fibFinite m).length) :
+    wordSlice fibWord i len = ((fibFinite m).drop i).take len := by
+  refine List.ext_getElem
+    (by simp only [wordSlice_length, List.length_take, List.length_drop]; omega)
+    fun j hj₁ _ => ?_
+  rw [wordSlice_length] at hj₁
+  simp only [wordSlice_getElem fibWord i len j hj₁, List.getElem_take, List.getElem_drop]
+  exact fibWord_eq_fibFinite_getElem hm (by omega)
 
 /-- Defining morphism fixed-point, prefix coherence, and near-commutativity of
 `fibFinite`/`fibWord`. -/
@@ -245,12 +224,11 @@ theorem fibFinite_and_fibWord_spec :
         ((fibFinite k).flatMap fun b => if b then [false] else [false, true]) =
           fibFinite (k + 1)) ∧
       ∀ k : ℕ, 2 ≤ k →
-        (fibFinite k).dropLast.dropLast.reverse = (fibFinite k).dropLast.dropLast := by
-  refine ⟨fun k hk => ⟨fibFinite_length k, ?_⟩, fibMorph_fibFinite, fibCore_reverse⟩
-  refine List.ext_getElem (by simp [wordSlice]) fun i hi₁ _ => ?_
-  rw [wordSlice_length] at hi₁
-  rw [wordSlice_getElem fibWord 0 (fibFinite k).length i hi₁, zero_add]
-  exact fibWord_eq_fibFinite_getElem hk hi₁
+        (fibFinite k).dropLast.dropLast.reverse = (fibFinite k).dropLast.dropLast :=
+  ⟨fun k hk => ⟨fibFinite_length k, by
+      simpa using wordSlice_fibWord_eq_drop_take hk
+        (i := 0) (len := (fibFinite k).length) (by simp)⟩,
+    fibMorph_fibFinite, fibCore_reverse⟩
 
 /-! ### Factor Membership and Reversal Closure -/
 
@@ -262,9 +240,9 @@ private theorem fibFinite_add_eq_flatMap (k : ℕ) :
   | 0 => by simp [fibFinite, fibBlock]
   | 1 => by simp [fibFinite, fibBlock, Nat.add_comm]
   | r + 2 => by
-    have h1 : r + 2 + k = (r + k) + 2 := by omega
-    have h2 : r + 1 + k = (r + k) + 1 := by omega
-    rw [h1, fibFinite, ← h2, fibFinite_add_eq_flatMap k (r + 1), fibFinite_add_eq_flatMap k r]
+    rw [show r + 2 + k = r + k + 2 from by omega, fibFinite,
+      show r + k + 1 = r + 1 + k from by omega, fibFinite_add_eq_flatMap k (r + 1),
+      fibFinite_add_eq_flatMap k r]
     simp [fibFinite, List.flatMap_append]
 
 private theorem fibMorph_head_false :
@@ -274,43 +252,24 @@ private theorem fibMorph_head_false :
   | false :: u', _ => ⟨true :: fibMorph u', rfl⟩
 
 private theorem fibMorph_no_true_true : ∀ u : List Bool, ¬ ([true, true] <:+: fibMorph u)
-  | [] => by
-    rintro ⟨s, t, h⟩
-    have := congrArg List.length h
-    simp [fibMorph] at this
+  | [] => by simp [fibMorph]
   | true :: u' => by
-    rintro ⟨s, t, h⟩
-    cases s with
-    | nil => simp [fibMorph] at h
-    | cons a s' =>
-      have h' : s' ++ [true, true] ++ t = fibMorph u' := by
-        have h1 : a :: (s' ++ [true, true] ++ t) = false :: fibMorph u' := by
-          simpa [fibMorph, List.append_assoc] using h
-        exact (List.cons.inj h1).right
-      exact fibMorph_no_true_true u' ⟨s', t, h'⟩
+    rw [show fibMorph (true :: u') = false :: fibMorph u' from rfl, List.infix_cons_iff]
+    rintro (h | h)
+    · simp at h
+    · exact fibMorph_no_true_true u' h
   | false :: u' => by
-    rintro ⟨s, t, h⟩
-    cases s with
-    | nil => simp [fibMorph] at h
-    | cons a s' =>
-      cases s' with
-      | nil =>
-        have h' : true :: t = fibMorph u' := by
-          have h1 : a :: true :: true :: t = false :: true :: fibMorph u' := by
-            simpa [fibMorph, List.append_assoc] using h
-          exact (List.cons.inj (List.cons.inj h1).right).right
-        cases u' with
-        | nil => simp [fibMorph] at h'
-        | cons b u'' =>
-          obtain ⟨r, hr⟩ := fibMorph_head_false (b :: u'') (List.cons_ne_nil _ _)
-          rw [hr] at h'
-          exact Bool.noConfusion (List.cons.inj h').left
-      | cons b s'' =>
-        have h' : s'' ++ [true, true] ++ t = fibMorph u' := by
-          have : a :: b :: (s'' ++ [true, true] ++ t) = false :: true :: fibMorph u' := by
-            simpa [fibMorph, List.append_assoc] using h
-          exact (List.cons.inj (List.cons.inj this).right).right
-        exact fibMorph_no_true_true u' ⟨s'', t, h'⟩
+    rw [show fibMorph (false :: u') = false :: true :: fibMorph u' from rfl,
+      List.infix_cons_iff, List.infix_cons_iff]
+    rintro (h | h | h)
+    · simp at h
+    · cases u' with
+      | nil => simp [fibMorph] at h
+      | cons b u'' =>
+        obtain ⟨r, hr⟩ := fibMorph_head_false (b :: u'') (List.cons_ne_nil _ _)
+        rw [hr] at h
+        simp at h
+    · exact fibMorph_no_true_true u' h
 
 private theorem fibFinite_no_true_true : ∀ r : ℕ, ¬ ([true, true] <:+: fibFinite r)
   | 0 => by
@@ -318,159 +277,114 @@ private theorem fibFinite_no_true_true : ∀ r : ℕ, ¬ ([true, true] <:+: fibF
     have := congrArg List.length h
     simp [fibFinite] at this
     omega
-  | r + 1 => by
-    rw [← fibMorph_fibFinite r]
-    exact fibMorph_no_true_true (fibFinite r)
+  | r + 1 => fibMorph_fibFinite r ▸ fibMorph_no_true_true (fibFinite r)
 
 private theorem infix_of_take_eq {α : Type*} {s u t target tail : List α}
-    (hlen : s.length + u.length ≤ target.length) (h : s ++ u ++ t = target ++ tail) :
+    (h : s ++ u ++ t = target ++ tail) (hlen : s.length + u.length ≤ target.length) :
     u <:+: target := by
   refine ⟨s, t.take (target.length - (s ++ u).length), ?_⟩
   have htake := congrArg (List.take target.length) h
-  rw [List.take_left, List.take_append,
-    List.take_of_length_le (by simp; omega : (s ++ u).length ≤ target.length)] at htake
-  exact htake
+  rwa [List.take_left, List.take_append,
+    List.take_of_length_le (by simp only [List.length_append]; omega :
+      (s ++ u).length ≤ target.length)] at htake
 
 private theorem infix_flatMap_fibBlock {k : ℕ} {u : List Bool}
     (hu_lt : u.length < (fibFinite (k + 1)).length) :
     ∀ l : List Bool, ¬ ([true, true] <:+: l) → u <:+: l.flatMap (fibBlock k) →
-      u <:+: fibFinite (k + 1) ++ fibFinite (k + 1) ∨
-        u <:+: fibFinite (k + 1) ++ fibFinite k ++ fibFinite (k + 1) := by
+      u <:+: fibFinite (k + 4) := by
+  have hwin : fibFinite (k + 4) =
+      fibFinite (k + 1) ++ fibFinite k ++ fibFinite (k + 1) ++
+        fibFinite (k + 1) ++ fibFinite k := by
+    simp [fibFinite, List.append_assoc]
+  have h3_in : fibFinite (k + 1) ++ fibFinite k ++ fibFinite (k + 1) <:+: fibFinite (k + 4) :=
+    ⟨[], fibFinite (k + 1) ++ fibFinite k, by simp [hwin, List.append_assoc]⟩
+  have hff_in : fibFinite (k + 1) ++ fibFinite (k + 1) <:+: fibFinite (k + 4) :=
+    ⟨fibFinite (k + 1) ++ fibFinite k, fibFinite k, by simp [hwin, List.append_assoc]⟩
   intro l
   induction l with
   | nil =>
-    intro _ ⟨s, t, hst⟩
-    have : u = [] := by
-      simp only [List.flatMap_nil, List.append_eq_nil_iff] at hst
-      exact hst.left.right
-    subst this
-    exact Or.inl List.nil_infix
+    rintro _ ⟨s, t, hst⟩
+    simp only [List.flatMap_nil, List.append_eq_nil_iff] at hst
+    exact hst.1.2 ▸ List.nil_infix
   | cons a l ih =>
-    intro hntt hinf
-    have hntt' : ¬ ([true, true] <:+: l) := fun ⟨s, t, h⟩ =>
-      hntt ⟨a :: s, t, by simpa [List.append_assoc] using h⟩
-    rcases hinf with ⟨s, t, hst⟩
+    intro hntt ⟨s, t, hst⟩
     rw [List.flatMap_cons] at hst
     by_cases hs : (fibBlock k a).length ≤ s.length
     · have hdrop := congrArg (List.drop (fibBlock k a).length) hst
       rw [List.drop_left, List.append_assoc, List.drop_append_of_le_length hs] at hdrop
-      exact ih hntt' ⟨s.drop (fibBlock k a).length, t, by simpa [List.append_assoc] using hdrop⟩
-    · have hs_lt : s.length < (fibBlock k a).length := by omega
-      cases a with
+      exact ih (fun h => hntt (h.trans (List.suffix_cons a l).isInfix))
+        ⟨s.drop (fibBlock k a).length, t, by simpa [List.append_assoc] using hdrop⟩
+    · cases a with
       | false =>
-        have hbf : fibBlock k false = fibFinite (k + 1) := rfl
-        rw [hbf] at hs_lt hst
         cases l with
         | nil =>
-          left
-          refine ⟨s, t ++ fibFinite (k + 1), ?_⟩
-          rw [List.flatMap_nil, List.append_nil] at hst
-          rw [← List.append_assoc, hst]
+          exact List.IsInfix.trans ⟨s, t, by simpa [fibBlock] using hst⟩
+            ((List.prefix_append _ _).isInfix.trans ((List.prefix_append _ _).isInfix.trans h3_in))
         | cons b l' =>
           cases b with
           | false =>
-            left
-            have h1 : s ++ u ++ t = (fibFinite (k + 1) ++ fibFinite (k + 1)) ++
-                l'.flatMap (fibBlock k) := by
-              rw [hst, List.flatMap_cons, hbf, List.append_assoc]
-            exact infix_of_take_eq (by simp only [List.length_append]; omega) h1
+            exact List.IsInfix.trans
+              (infix_of_take_eq (target := fibFinite (k + 1) ++ fibFinite (k + 1))
+                (by simpa [fibBlock, List.append_assoc] using hst)
+                (by simp only [fibBlock, Bool.false_eq_true, ↓reduceIte, List.length_append] at hs ⊢
+                    omega))
+              hff_in
           | true =>
-            have hbt : fibBlock k true = fibFinite k := rfl
             cases l' with
             | nil =>
-              right
-              refine ⟨s, t ++ fibFinite (k + 1), ?_⟩
-              rw [List.flatMap_cons, hbt, List.flatMap_nil, List.append_nil] at hst
-              rw [← List.append_assoc, hst]
+              exact List.IsInfix.trans ⟨s, t, by simpa [fibBlock] using hst⟩
+                ((List.prefix_append _ _).isInfix.trans h3_in)
             | cons c l'' =>
-              have hc : c = false := by
-                cases c with
-                | false => rfl
-                | true =>
-                  exfalso
-                  exact hntt ⟨[false], l'', rfl⟩
-              subst hc
-              right
-              have h1 : s ++ u ++ t =
-                  (fibFinite (k + 1) ++ fibFinite k ++ fibFinite (k + 1)) ++
-                    l''.flatMap (fibBlock k) := by
-                rw [hst, List.flatMap_cons, hbt, List.flatMap_cons, hbf]
-                simp only [List.append_assoc]
-              exact infix_of_take_eq (by simp only [List.length_append]; omega) h1
+              cases c with
+              | true => exact absurd ⟨[false], l'', rfl⟩ hntt
+              | false =>
+                exact List.IsInfix.trans
+                  (infix_of_take_eq
+                    (target := fibFinite (k + 1) ++ fibFinite k ++ fibFinite (k + 1))
+                    (by simpa [fibBlock, List.append_assoc] using hst)
+                    (by simp only [fibBlock, Bool.false_eq_true, ↓reduceIte,
+                          List.length_append] at hs ⊢
+                        omega))
+                  h3_in
       | true =>
-        have hbt : fibBlock k true = fibFinite k := rfl
-        have hbf : fibBlock k false = fibFinite (k + 1) := rfl
-        rw [hbt] at hs_lt hst
         cases l with
         | nil =>
-          right
-          rw [List.flatMap_nil, List.append_nil] at hst
-          refine ⟨fibFinite (k + 1) ++ s, t ++ fibFinite (k + 1), ?_⟩
-          calc (fibFinite (k + 1) ++ s) ++ u ++ (t ++ fibFinite (k + 1))
-              = fibFinite (k + 1) ++ (s ++ u ++ t) ++ fibFinite (k + 1) := by
-                simp only [List.append_assoc]
-            _ = fibFinite (k + 1) ++ fibFinite k ++ fibFinite (k + 1) := by rw [hst]
+          exact List.IsInfix.trans ⟨s, t, by simpa [fibBlock] using hst⟩
+            ((List.suffix_append _ _).isInfix.trans ((List.prefix_append _ _).isInfix.trans h3_in))
         | cons b l' =>
-          have hb : b = false := by
-            cases b with
-            | false => rfl
-            | true =>
-              exfalso
-              exact hntt ⟨[], l', rfl⟩
-          subst hb
-          right
-          have h1 : s ++ u ++ t =
-              (fibFinite k ++ fibFinite (k + 1)) ++ l'.flatMap (fibBlock k) := by
-            rw [hst, List.flatMap_cons, hbf, List.append_assoc]
-          have hinf2 : u <:+: fibFinite k ++ fibFinite (k + 1) :=
-            infix_of_take_eq (by simp only [List.length_append]; omega) h1
-          exact hinf2.trans ⟨fibFinite (k + 1), [], by simp [List.append_assoc]⟩
+          cases b with
+          | true => exact absurd ⟨[], l', rfl⟩ hntt
+          | false =>
+            exact List.IsInfix.trans
+              (infix_of_take_eq (target := fibFinite k ++ fibFinite (k + 1))
+                (by simpa [fibBlock, List.append_assoc] using hst)
+                (by simp only [fibBlock, ↓reduceIte, List.length_append] at hs ⊢
+                    omega))
+              (List.IsInfix.trans ⟨fibFinite (k + 1), [], by simp [List.append_assoc]⟩ h3_in)
 
 private theorem wordSlice_fibWord_infix_fibFinite (i len m : ℕ) (hm : i + len + 1 ≤ m) :
     wordSlice fibWord i len <:+: fibFinite m := by
-  have hlt : i + len ≤ (fibFinite m).length :=
-    (lt_fibFinite_length_of_add_le (n := i + len) (m := m) hm).le
-  have heq : wordSlice fibWord i len = ((fibFinite m).drop i).take len := by
-    refine List.ext_getElem (by simp [wordSlice_length]; omega) fun j hj₁ _ => ?_
-    rw [wordSlice_length] at hj₁
-    simp only [wordSlice_getElem fibWord i len j hj₁, List.getElem_take, List.getElem_drop]
-    exact fibWord_eq_fibFinite_getElem (by omega) (by omega)
-  rw [heq]
+  rw [wordSlice_fibWord_eq_drop_take (by omega)
+    (lt_fibFinite_length_of_add_le (n := i + len) (m := m) hm).le]
+  exact (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
+
+private theorem fibFactors_infix_fibFinite {m : ℕ} {x : List Bool} (hx : x ∈ fibFactors m) :
+    x <:+: fibFinite (m + 4) := by
+  rcases Finset.mem_image.mp hx with ⟨_, _, rfl⟩
   exact (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
 
 private theorem fibWord_factor_mem_fibFactors {n i : ℕ} :
     wordSlice fibWord i n ∈ fibFactors n := by
   set u := wordSlice fibWord i n
   have hu_len : u.length = n := wordSlice_length fibWord i n
-  have hu_in_big : u <:+: fibFinite (i + n + 4) :=
-    wordSlice_fibWord_infix_fibFinite i n (i + n + 4) (by omega)
-  have hlt_fib : u.length < (fibFinite (n + 1)).length := by
+  have hu_in_big : u <:+: (fibFinite (i + 4)).flatMap (fibBlock n) := by
+    rw [← fibFinite_add_eq_flatMap n (i + 4), show i + 4 + n = i + n + 4 from by omega]
+    exact wordSlice_fibWord_infix_fibFinite i n (i + n + 4) (by omega)
+  have hlt : u.length < (fibFinite (n + 1)).length := by
     rw [hu_len]
     exact lt_fibFinite_length_of_add_le le_rfl
-  have hflat : fibFinite (i + n + 4) = (fibFinite (i + 4)).flatMap (fibBlock n) := by
-    have : i + n + 4 = (i + 4) + n := by omega
-    rw [this]
-    exact fibFinite_add_eq_flatMap n (i + 4)
-  rw [hflat] at hu_in_big
-  have hor :=
-    infix_flatMap_fibBlock hlt_fib (fibFinite (i + 4)) (fibFinite_no_true_true _) hu_in_big
-  -- Embed both `F_{n+1} ++ F_{n+1}` and `F_{n+1} ++ F_n ++ F_{n+1}` into `F_{n+4}`.
-  have hu_in_win : u <:+: fibFinite (n + 4) := by
-    have hwin : fibFinite (n + 4) =
-        fibFinite (n + 1) ++ fibFinite n ++ fibFinite (n + 1) ++
-          fibFinite (n + 1) ++ fibFinite n := by
-      simp [fibFinite, List.append_assoc]
-    rcases hor with ⟨s, t, hst⟩ | ⟨s, t, hst⟩
-    · refine ⟨fibFinite (n + 1) ++ fibFinite n ++ s, t ++ fibFinite n, ?_⟩
-      rw [hwin]
-      have h1 := congrArg (fun x => fibFinite (n + 1) ++ fibFinite n ++ x ++ fibFinite n) hst
-      simpa [List.append_assoc] using h1
-    · refine ⟨s, t ++ fibFinite (n + 1) ++ fibFinite n, ?_⟩
-      rw [hwin]
-      have h1 := congrArg (fun x => x ++ fibFinite (n + 1) ++ fibFinite n) hst
-      simpa [List.append_assoc] using h1
-  rcases hu_in_win with ⟨s, t, hst⟩
-  unfold fibFactors
+  rcases infix_flatMap_fibBlock hlt (fibFinite (i + 4)) (fibFinite_no_true_true _) hu_in_big with
+    ⟨s, t, hst⟩
   refine Finset.mem_image.mpr ⟨s.length, Finset.mem_range.mpr ?_, ?_⟩
   · have hlen := congrArg List.length hst
     simp only [List.length_append, hu_len] at hlen
@@ -481,16 +395,11 @@ private theorem mem_fibFactors_iff (n : ℕ) (u : List Bool) :
     u ∈ fibFactors n ↔ ∃ i : ℕ, wordSlice fibWord i n = u := by
   constructor
   · intro hu
-    unfold fibFactors at hu
     rcases Finset.mem_image.mp hu with ⟨i, hi, rfl⟩
     have hi_lt := Finset.mem_range.mp hi
     have hlen_ge : n ≤ (fibFinite (n + 4)).length :=
       (lt_fibFinite_length_of_add_le (n := n) (m := n + 4) (by omega)).le
-    refine ⟨i, ?_⟩
-    refine List.ext_getElem (by simp [wordSlice_length]; omega) fun j hj₁ _ => ?_
-    rw [wordSlice_length] at hj₁
-    simp only [wordSlice_getElem fibWord i n j hj₁, List.getElem_take, List.getElem_drop]
-    exact fibWord_eq_fibFinite_getElem (by omega) (by omega)
+    exact ⟨i, wordSlice_fibWord_eq_drop_take (by omega) (by omega)⟩
   · rintro ⟨i, rfl⟩
     exact fibWord_factor_mem_fibFactors
 
@@ -504,43 +413,26 @@ private theorem fibWord_infix_fibFinite_mem {n m : ℕ} (hm : 1 ≤ m) {u : List
     (hlen : u.length = n) (hinf : u <:+: fibFinite m) : u ∈ fibFactors n := by
   rcases hinf with ⟨s, t, hst⟩
   refine (mem_fibFactors_iff n u).mpr ⟨s.length, ?_⟩
-  refine List.ext_getElem (by rw [wordSlice_length, hlen]) fun j hj₁ hj₂ => ?_
-  rw [wordSlice_length] at hj₁
-  rw [wordSlice_getElem fibWord s.length n j hj₁]
-  have hlt : s.length + j < (fibFinite m).length := by
-    rw [← hst]
-    simp [hlen]
+  have hle : s.length + n ≤ (fibFinite m).length := by
+    have := congrArg List.length hst
+    simp only [List.length_append, hlen] at this
     omega
-  rw [fibWord_eq_fibFinite_getElem hm hlt]
-  have hge : s.length ≤ s.length + j := Nat.le_add_right _ _
-  have hsub : s.length + j - s.length = j := Nat.add_sub_cancel_left _ _
-  simp only [← hst, List.append_assoc, List.getElem_append_right hge, hsub,
-    List.getElem_append_left hj₂]
+  rw [wordSlice_fibWord_eq_drop_take hm hle, ← hst, List.append_assoc, List.drop_left, ← hlen,
+    List.take_left]
 
 private theorem fibFactors_reverse {n : ℕ} {u : List Bool} (hu : u ∈ fibFactors n) :
     u.reverse ∈ fibFactors n := by
-  unfold fibFactors at hu
-  rcases Finset.mem_image.mp hu with ⟨i, hi, rfl⟩
-  have hlen_eq : (((fibFinite (n + 4)).drop i).take n).length = n := by
-    have hi_lt := Finset.mem_range.mp hi
-    have hge : n ≤ (fibFinite (n + 4)).length :=
-      (lt_fibFinite_length_of_add_le (n := n) (m := n + 4) (by omega)).le
-    simp
-    omega
-  have hinf4 : ((fibFinite (n + 4)).drop i).take n <:+: fibFinite (n + 4) :=
-    (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
   have hpref_core : fibFinite (n + 4) <+: fibCore (n + 6) := by
     rw [fibCore_add_two (n + 4) (by omega)]
-    exact (fibFinite_prefix_succ (n + 4) (by omega)).trans ⟨fibCore (n + 4), rfl⟩
-  have hinf_core : ((fibFinite (n + 4)).drop i).take n <:+: fibCore (n + 6) :=
-    hinf4.trans hpref_core.isInfix
-  have hrev_core : (((fibFinite (n + 4)).drop i).take n).reverse <:+: fibCore (n + 6) := by
+    exact (fibFinite_prefix_succ (n + 4) (by omega)).trans (List.prefix_append _ _)
+  have hrev_core : u.reverse <:+: fibCore (n + 6) := by
     rw [← fibCore_reverse (n + 6) (by omega)]
-    exact List.reverse_infix.mpr hinf_core
-  have hrev_in : (((fibFinite (n + 4)).drop i).take n).reverse <:+: fibFinite (n + 6) := by
+    exact List.reverse_infix.mpr ((fibFactors_infix_fibFinite hu).trans hpref_core.isInfix)
+  have hrev_in : u.reverse <:+: fibFinite (n + 6) := by
     rw [fibFinite_eq_core_append_tail2 (n + 6) (by omega)]
     exact hrev_core.trans (List.prefix_append _ _).isInfix
-  exact fibWord_infix_fibFinite_mem (by omega) (by rw [List.length_reverse, hlen_eq]) hrev_in
+  exact fibWord_infix_fibFinite_mem (by omega) (by rw [List.length_reverse, fibFactors_length hu])
+    hrev_in
 
 /-! ### Morphism Decoding, Pullback, and Right-Special Factor Uniqueness -/
 
@@ -570,103 +462,57 @@ private theorem fibMorph_injective {u v : List Bool} (h : fibMorph u = fibMorph 
   rwa [fibDecode_fibMorph, fibDecode_fibMorph] at this
 
 private theorem fibMorph_pullback_prefix :
-    ∀ (z r : List Bool), (r = [] ∨ r.head? = some false) →
-      r ++ [false] <+: fibMorph z → ∃ v' : List Bool, v' <+: z ∧ fibMorph v' = r := by
-  intro z
-  induction z with
-  | nil =>
-    intro r _ ⟨t', ht'⟩
-    have := congrArg List.length ht'
-    simp [fibMorph] at this
-  | cons d z' ihz =>
-    intro r hr ⟨t', ht'⟩
-    cases r with
-    | nil => exact ⟨[], List.nil_prefix, rfl⟩
-    | cons x r' =>
-      have hx : x = false := by
-        rcases hr with h | h
-        · exact absurd h (List.cons_ne_nil _ _)
-        · simpa using h
-      subst hx
-      have hhead_of_pref : ∀ {s : List Bool}, s ++ [false] ++ t' = fibMorph z' →
-          s = [] ∨ s.head? = some false := fun {s} hs => by
-        cases s with
-        | nil => exact Or.inl rfl
-        | cons y s' =>
-          cases z' with
-          | nil => simp [fibMorph] at hs
-          | cons e z'' =>
-            obtain ⟨q, hq⟩ := fibMorph_head_false (e :: z'') (List.cons_ne_nil _ _)
-            rw [hq] at hs
-            exact Or.inr (by simp [(List.cons.inj hs).left])
-      cases d with
-      | true =>
-        have ht'' : r' ++ [false] ++ t' = fibMorph z' := by
-          have : false :: (r' ++ [false] ++ t') = false :: fibMorph z' := by
-            simpa [fibMorph, List.append_assoc] using ht'
-          exact (List.cons.inj this).right
-        obtain ⟨v', hv', hfv'⟩ := ihz r' (hhead_of_pref ht'') ⟨t', ht''⟩
-        exact ⟨true :: v', List.cons_prefix_cons.mpr ⟨rfl, hv'⟩, by
-          change false :: fibMorph v' = false :: r'
-          rw [hfv']⟩
-      | false =>
-        cases r' with
-        | nil => simp [fibMorph] at ht'
-        | cons y r'' =>
-          have hy : y = true := by
-            have : false :: y :: (r'' ++ [false] ++ t') = false :: true :: fibMorph z' := by
-              simpa [fibMorph, List.append_assoc] using ht'
-            exact (List.cons.inj (List.cons.inj this).right).left
-          subst hy
-          have ht'' : r'' ++ [false] ++ t' = fibMorph z' := by
-            have : false :: true :: (r'' ++ [false] ++ t') = false :: true :: fibMorph z' := by
-              simpa [fibMorph, List.append_assoc] using ht'
-            exact (List.cons.inj (List.cons.inj this).right).right
-          obtain ⟨v', hv', hfv'⟩ := ihz r'' (hhead_of_pref ht'') ⟨t', ht''⟩
-          exact ⟨false :: v', List.cons_prefix_cons.mpr ⟨rfl, hv'⟩, by
-            change false :: true :: fibMorph v' = false :: true :: r''
-            rw [hfv']⟩
+    ∀ (z r : List Bool), r ++ [false] <+: fibMorph z →
+      ∃ v' : List Bool, v' <+: z ∧ fibMorph v' = r
+  | _, [], _ => ⟨[], List.nil_prefix, rfl⟩
+  | [], _ :: _, ⟨_, h⟩ => by simp [fibMorph] at h
+  | true :: z', x :: r', ⟨t', ht'⟩ => by
+    change x :: (r' ++ [false] ++ t') = false :: fibMorph z' at ht'
+    obtain ⟨rfl, ht''⟩ := List.cons.inj ht'
+    obtain ⟨v', hv', hfv'⟩ := fibMorph_pullback_prefix z' r' ⟨t', ht''⟩
+    exact ⟨true :: v', List.cons_prefix_cons.mpr ⟨rfl, hv'⟩,
+      show false :: fibMorph v' = false :: r' from congrArg (false :: ·) hfv'⟩
+  | false :: z', x :: r', ⟨t', ht'⟩ => by
+    cases r' with
+    | nil => simp [fibMorph] at ht'
+    | cons y r'' =>
+      change x :: y :: (r'' ++ [false] ++ t') = false :: true :: fibMorph z' at ht'
+      obtain ⟨rfl, h2⟩ := List.cons.inj ht'
+      obtain ⟨rfl, ht''⟩ := List.cons.inj h2
+      obtain ⟨v', hv', hfv'⟩ := fibMorph_pullback_prefix z' r'' ⟨t', ht''⟩
+      exact ⟨false :: v', List.cons_prefix_cons.mpr ⟨rfl, hv'⟩,
+        show false :: true :: fibMorph v' = false :: true :: r'' from
+          congrArg (false :: true :: ·) hfv'⟩
 
 private theorem fibMorph_pullback :
-    ∀ (u w : List Bool), (w = [] ∨ w.head? = some false) →
-      w ++ [false] <:+: fibMorph u → ∃ v : List Bool, v <:+: u ∧ fibMorph v = w := by
-  intro u
-  induction u with
-  | nil =>
-    intro w _ ⟨s, t, h⟩
-    have := congrArg List.length h
-    simp [fibMorph] at this
-  | cons c u' ih =>
-    intro w hw ⟨s, t, hst⟩
-    have hst' : s ++ w ++ [false] ++ t = fibMorph [c] ++ fibMorph u' := by
-      simpa [fibMorph, List.append_assoc] using hst
-    by_cases hs : (fibMorph [c]).length ≤ s.length
-    · have hdrop := congrArg (List.drop (fibMorph [c]).length) hst'
-      rw [List.drop_left, List.append_assoc, List.append_assoc,
-        List.drop_append_of_le_length hs] at hdrop
-      obtain ⟨v, hv, hfv⟩ := ih w hw ⟨s.drop (fibMorph [c]).length, t, by
-        simpa [List.append_assoc] using hdrop⟩
-      exact ⟨v, hv.trans (List.suffix_cons c u').isInfix, hfv⟩
-    · cases w with
-      | nil => exact ⟨[], List.nil_infix, rfl⟩
-      | cons a w' =>
-        have ha : a = false := by
-          rcases hw with h | h
-          · exact absurd h (List.cons_ne_nil _ _)
-          · simpa using h
-        subst ha
-        cases s with
+    ∀ (u w : List Bool), w.head? = some false →
+      w ++ [false] <:+: fibMorph u → ∃ v : List Bool, v <:+: u ∧ fibMorph v = w
+  | [], _, _, ⟨s, t, h⟩ => by simp [fibMorph] at h
+  | c :: u', w, hw, ⟨s, t, hst⟩ => by
+    cases s with
+    | nil =>
+      obtain ⟨v, hv, hfv⟩ := fibMorph_pullback_prefix (c :: u') w ⟨t, by simpa using hst⟩
+      exact ⟨v, hv.isInfix, hfv⟩
+    | cons x s' =>
+      cases c with
+      | true =>
+        change x :: (s' ++ (w ++ [false]) ++ t) = false :: fibMorph u' at hst
+        obtain ⟨v, hv, hfv⟩ := fibMorph_pullback u' w hw ⟨s', t, (List.cons.inj hst).2⟩
+        exact ⟨v, hv.trans (List.suffix_cons true u').isInfix, hfv⟩
+      | false =>
+        cases s' with
         | nil =>
-          obtain ⟨v, hv, hfv⟩ := fibMorph_pullback_prefix (c :: u') (false :: w') (Or.inr rfl)
-            ⟨t, by simpa [fibMorph, List.append_assoc] using hst'⟩
-          exact ⟨v, hv.isInfix, hfv⟩
-        | cons x s' =>
-          cases c with
-          | true => simp [fibMorph] at hs
-          | false =>
-            cases s' with
-            | nil => simp [fibMorph, List.append_assoc] at hst'
-            | cons _ _ => simp [fibMorph] at hs
+          cases w with
+          | nil => simp at hw
+          | cons a w' =>
+            simp only [List.head?_cons, Option.some.injEq] at hw
+            subst hw
+            simp [fibMorph] at hst
+        | cons y s'' =>
+          change x :: y :: (s'' ++ (w ++ [false]) ++ t) = false :: true :: fibMorph u' at hst
+          obtain ⟨v, hv, hfv⟩ :=
+            fibMorph_pullback u' w hw ⟨s'', t, (List.cons.inj (List.cons.inj hst).2).2⟩
+          exact ⟨v, hv.trans (List.suffix_cons false u').isInfix, hfv⟩
 
 private theorem fibCore_prefix_fibFinite {r : ℕ} (hr : 2 ≤ r) : fibCore r <+: fibFinite r := by
   rw [fibFinite_eq_core_append_tail2 r hr]
@@ -675,11 +521,11 @@ private theorem fibCore_prefix_fibFinite {r : ℕ} (hr : 2 ≤ r) : fibCore r <+
 private theorem fibCore_length_ge {m r : ℕ} (hr : 2 ≤ r) (hm : m + 3 ≤ r) :
     m ≤ (fibCore r).length := by
   have hlen := congrArg List.length (fibFinite_eq_core_append_tail2 r hr)
-  rw [List.length_append] at hlen
   have htlen : (fibTail2 r).length = 2 := by
     unfold fibTail2
     split_ifs <;> rfl
   have hfib := lt_fibFinite_length_of_add_le (n := m + 2) (m := r) (by omega)
+  simp only [List.length_append, htlen] at hlen
   omega
 
 private theorem fibMorph_length_le : ∀ z : List Bool, z.length ≤ (fibMorph z).length
@@ -695,457 +541,219 @@ private theorem fibMorph_length_le : ∀ z : List Bool, z.length ≤ (fibMorph z
 
 private theorem wordSlice_prefix_fibCore {m r : ℕ} (hr : 2 ≤ r) (hcore : m ≤ (fibCore r).length) :
     wordSlice fibWord 0 m <+: fibCore r := by
-  have hpref_F : fibCore r <+: fibFinite r := fibCore_prefix_fibFinite hr
-  have hslice_F : wordSlice fibWord 0 m = (fibFinite r).take m := by
-    refine List.ext_getElem (by rw [wordSlice_length, List.length_take, Nat.min_eq_left
-      (hcore.trans hpref_F.length_le)]) fun j hj₁ _ => ?_
-    rw [wordSlice_length] at hj₁
-    rw [wordSlice_getElem fibWord 0 m j hj₁, zero_add, List.getElem_take]
-    exact fibWord_eq_fibFinite_getElem (by omega) (by have := hpref_F.length_le; omega)
-  rw [hslice_F]
-  rcases hpref_F with ⟨t, ht⟩
-  rw [← ht, List.take_append_of_le_length hcore]
+  rcases fibCore_prefix_fibFinite hr with ⟨t, ht⟩
+  have hle : 0 + m ≤ (fibFinite r).length := by
+    rw [← ht, List.length_append]
+    omega
+  rw [wordSlice_fibWord_eq_drop_take (by omega) hle, List.drop_zero, ← ht,
+    List.take_append_of_le_length hcore]
   exact List.take_prefix m (fibCore r)
 
 private theorem fibMorph_prefix_special (m : ℕ) :
     fibMorph (wordSlice fibWord 0 m).reverse ++ [false] =
       (wordSlice fibWord 0 ((fibMorph (wordSlice fibWord 0 m).reverse).length + 1)).reverse := by
   set r := 2 * (m + 2)
-  have hr_ge : 2 ≤ r := by omega
-  have hr_even : r % 2 = 0 := by omega
-  have hcore_len : m ≤ (fibCore r).length := fibCore_length_ge hr_ge (by omega)
-  have hpref_r : wordSlice fibWord 0 m <+: fibCore r := wordSlice_prefix_fibCore hr_ge hcore_len
   have hsuf_r : (wordSlice fibWord 0 m).reverse <:+ fibCore r := by
-    rw [← fibCore_reverse r hr_ge]
-    exact List.reverse_suffix.mpr hpref_r
+    rw [← fibCore_reverse r (by omega)]
+    exact List.reverse_suffix.mpr
+      (wordSlice_prefix_fibCore (by omega) (fibCore_length_ge (by omega) (by omega)))
   have hcore_succ : fibCore (r + 1) = fibMorph (fibCore r) ++ [false] := by
-    have h1 : fibFinite (r + 1) = fibMorph (fibFinite r) := (fibMorph_fibFinite r).symm
+    have h1 := (fibMorph_fibFinite r).symm
     rw [fibFinite_eq_core_append_tail2 (r + 1) (by omega),
-      fibFinite_eq_core_append_tail2 r hr_ge, fibMorph_append] at h1
-    have htr : fibTail2 r = [false, true] := by
-      unfold fibTail2
-      simp [hr_even]
-    have htr1 : fibTail2 (r + 1) = [true, false] := by
-      unfold fibTail2
-      have hodd : (r + 1) % 2 ≠ 0 := by omega
-      simp [hodd]
-    rw [htr, htr1] at h1
-    have hmt : fibMorph [false, true] = [false, true, false] := rfl
-    rw [hmt] at h1
-    have h2 : fibCore (r + 1) ++ [true, false] =
-        (fibMorph (fibCore r) ++ [false]) ++ [true, false] := by
-      simpa [List.append_assoc] using h1
-    exact List.append_cancel_right h2
+      fibFinite_eq_core_append_tail2 r (by omega), fibMorph_append] at h1
+    have htail : fibTail2 r = [false, true] ∧ fibTail2 (r + 1) = [true, false] := by
+      simp [fibTail2, r, Nat.mul_mod_right, Nat.add_mod]
+    rw [htail.1, htail.2] at h1
+    exact List.append_cancel_right (by simpa [fibMorph, List.append_assoc] using h1)
   rcases hsuf_r with ⟨pref, hpref⟩
-  have hsuf_succ : fibMorph (wordSlice fibWord 0 m).reverse ++ [false] <:+ fibCore (r + 1) := by
-    refine ⟨fibMorph pref, ?_⟩
-    rw [hcore_succ, ← hpref, fibMorph_append, List.append_assoc]
-  set L := (fibMorph (wordSlice fibWord 0 m).reverse).length + 1
-  have hpref_succ : (fibMorph (wordSlice fibWord 0 m).reverse ++ [false]).reverse <+:
-      fibCore (r + 1) := by
-    rw [← fibCore_reverse (r + 1) (by omega)]
-    exact List.reverse_prefix.mpr hsuf_succ
+  have hsuf_succ : fibMorph (wordSlice fibWord 0 m).reverse ++ [false] <:+ fibCore (r + 1) :=
+    ⟨fibMorph pref, by rw [hcore_succ, ← hpref, fibMorph_append, List.append_assoc]⟩
   have hpref_total : (fibMorph (wordSlice fibWord 0 m).reverse ++ [false]).reverse <+:
-      fibFinite (r + 1) := hpref_succ.trans (fibCore_prefix_fibFinite (by omega))
-  have hlen_rev : (fibMorph (wordSlice fibWord 0 m).reverse ++ [false]).reverse.length = L := by
-    simp [L]
-  have heq_slice : (fibMorph (wordSlice fibWord 0 m).reverse ++ [false]).reverse =
-      wordSlice fibWord 0 L := by
-    rcases hpref_total with ⟨t, ht⟩
-    refine List.ext_getElem (by rw [hlen_rev, wordSlice_length]) fun j hj₁ hj₂ => ?_
-    rw [wordSlice_length] at hj₂
-    have hj_F : j < (fibFinite (r + 1)).length := by
-      rw [← ht, List.length_append]
+      fibFinite (r + 1) := by
+    have hpref_succ : (fibMorph (wordSlice fibWord 0 m).reverse ++ [false]).reverse <+:
+        fibCore (r + 1) := by
+      rw [← fibCore_reverse (r + 1) (by omega)]
+      exact List.reverse_prefix.mpr hsuf_succ
+    exact hpref_succ.trans (fibCore_prefix_fibFinite (by omega))
+  rcases hpref_total with ⟨t, ht⟩
+  have heq : (fibMorph (wordSlice fibWord 0 m).reverse ++ [false]).reverse =
+      wordSlice fibWord 0 ((fibMorph (wordSlice fibWord 0 m).reverse).length + 1) := by
+    have hlen : (fibMorph (wordSlice fibWord 0 m).reverse ++ [false]).reverse.length =
+        (fibMorph (wordSlice fibWord 0 m).reverse).length + 1 := by
+      simp
+    have hle : 0 + ((fibMorph (wordSlice fibWord 0 m).reverse).length + 1) ≤
+        (fibFinite (r + 1)).length := by
+      rw [← ht, List.length_append, hlen]
       omega
-    rw [wordSlice_getElem fibWord 0 L j hj₂, zero_add,
-      fibWord_eq_fibFinite_getElem (by omega) hj_F]
-    simp only [← ht, List.getElem_append_left hj₁]
-  simpa using congrArg List.reverse heq_slice
-
-/-- No two consecutive letters of `fibWord` are both `true`. -/
-private theorem fibWord_no_adj_true (i : ℕ) : ¬ (fibWord i = true ∧ fibWord (i + 1) = true) := by
-  rintro ⟨h1, h2⟩
-  have hpair : wordSlice fibWord i 2 = [true, true] := by
-    rw [wordSlice_two, h1, h2]
-  have htt : [true, true] <:+: fibFinite (i + 4) := by
-    rw [← hpair]
-    exact wordSlice_fibWord_infix_fibFinite i 2 (i + 4) (by omega)
-  exact fibFinite_no_true_true _ htt
-
-/-- Every `true`-headed factor of `fibWord` is preceded by `false`. -/
-private theorem fibFactors_cons_false_of_head_true {n : ℕ} {u : List Bool}
-    (hu : u ∈ fibFactors n) (hne : u ≠ []) (hhead : u.head hne = true) :
-    false :: u ∈ fibFactors (n + 1) := by
-  obtain ⟨i, hi⟩ := (mem_fibFactors_iff n u).mp hu
-  have hu_len : u.length = n := fibFactors_length hu
-  have hfib_i : fibWord i = true := by
-    cases u with
-    | nil => exact absurd rfl hne
-    | cons a u' =>
-      have h0 := wordSlice_eq_getElem_of_eq hi (i := 0) (by simp at hu_len; omega) (by simp)
-      simp only [add_zero, List.getElem_cons_zero] at h0
-      simp only [List.head_cons] at hhead
-      exact h0.trans hhead
-  have hi_pos : 1 ≤ i := by
-    by_contra h0
-    have hi0 : i = 0 := by omega
-    subst hi0
-    have hfib0 : fibWord 0 = false := by decide
-    rw [hfib0] at hfib_i
-    exact Bool.noConfusion hfib_i
-  have hprev_false : fibWord (i - 1) = false := by
-    cases hp : fibWord (i - 1) with
-    | false => rfl
-    | true =>
-      exfalso
-      have hsucc : i - 1 + 1 = i := by omega
-      exact fibWord_no_adj_true (i - 1) ⟨hp, hsucc ▸ hfib_i⟩
-  refine (mem_fibFactors_iff (n + 1) (false :: u)).mpr ⟨i - 1, ?_⟩
-  refine List.ext_getElem (by simp [wordSlice_length, hu_len]) fun j hj₁ hj₂ => ?_
-  rw [wordSlice_length] at hj₁
-  rw [wordSlice_getElem fibWord (i - 1) (n + 1) j hj₁]
-  cases j with
-  | zero => simpa using hprev_false
-  | succ j' =>
-    have hj'_lt : j' < n := by omega
-    have h1 := wordSlice_eq_getElem_of_eq hi hj'_lt (hu_len ▸ hj'_lt)
-    have hidx : i - 1 + (j' + 1) = i + j' := by omega
-    simpa [hidx] using h1
+    rw [wordSlice_fibWord_eq_drop_take (by omega) hle, List.drop_zero, ← ht, ← hlen, List.take_left]
+  simpa using congrArg List.reverse heq
 
 /-- Every factor `w ++ [true]` of `fibWord` is followed by `false`. -/
 private theorem fibFactors_append_false_of_append_true {w : List Bool}
     (hwt : w ++ [true] ∈ fibFactors (w.length + 1)) :
     w ++ [true, false] ∈ fibFactors (w.length + 2) := by
   obtain ⟨i, hi⟩ := (mem_fibFactors_iff (w.length + 1) (w ++ [true])).mp hwt
-  have hprev : fibWord (i + w.length) = true := by
-    have hget := wordSlice_eq_getElem_of_eq hi (Nat.lt_succ_self w.length) (by simp)
-    simpa [List.getElem_append_right le_rfl] using hget
   have hnext_false : fibWord (i + (w.length + 1)) = false := by
     cases hn : fibWord (i + (w.length + 1)) with
     | false => rfl
     | true =>
       exfalso
-      have hsucc : i + w.length + 1 = i + (w.length + 1) := by omega
-      exact fibWord_no_adj_true (i + w.length) ⟨hprev, hsucc ▸ hn⟩
-  refine (mem_fibFactors_iff (w.length + 2) (w ++ [true, false])).mpr ⟨i, ?_⟩
-  refine List.ext_getElem (by simp [wordSlice_length]) fun j hj₁ _ => ?_
-  rw [wordSlice_length] at hj₁
-  rw [wordSlice_getElem fibWord i (w.length + 2) j hj₁]
-  by_cases hj : j < w.length + 1
-  · have hj_wt : j < (w ++ [true]).length := by
-      rw [List.length_append, List.length_singleton]
-      omega
-    have h1 := wordSlice_eq_getElem_of_eq hi hj hj_wt
-    have hsplit : w ++ [true, false] = (w ++ [true]) ++ [false] := by simp
-    simp only [hsplit, List.getElem_append_left hj_wt]
-    exact h1
-  · have hj_eq : j = w.length + 1 := by omega
-    subst hj_eq
-    have hsplit : w ++ [true, false] = (w ++ [true]) ++ [false] := by simp
-    have hlen_wt : (w ++ [true]).length = w.length + 1 := by simp
-    simp only [hsplit, List.getElem_append_right hlen_wt.le, hlen_wt, Nat.sub_self,
-      List.getElem_cons_zero]
-    exact hnext_false
+      have hmem : (w ++ [true]) ++ [true] ∈ fibFactors (w.length + 2) :=
+        (mem_fibFactors_iff _ _).mpr ⟨i, by rw [wordSlice_succ, hi, hn]⟩
+      exact fibFinite_no_true_true _
+        (List.IsInfix.trans ⟨w, [], by simp [List.append_assoc]⟩ (fibFactors_infix_fibFinite hmem))
+  exact (mem_fibFactors_iff _ _).mpr ⟨i, by
+    rw [wordSlice_succ, hi, hnext_false, List.append_assoc]
+    rfl⟩
+
+/-- Every `true`-headed factor of `fibWord` is preceded by `false`. -/
+private theorem fibFactors_cons_false_of_head_true {n : ℕ} {u : List Bool}
+    (hu : u ∈ fibFactors n) (hhead : u.head? = some true) :
+    false :: u ∈ fibFactors (n + 1) := by
+  cases u with
+  | nil => simp at hhead
+  | cons a u' =>
+    simp only [List.head?_cons, Option.some.injEq] at hhead
+    subst hhead
+    have hlen : u'.length + 1 = n := by
+      simpa using fibFactors_length hu
+    subst hlen
+    have hrev : u'.reverse ++ [true] ∈ fibFactors (u'.reverse.length + 1) := by
+      simpa using fibFactors_reverse hu
+    simpa [List.reverse_append] using
+      fibFactors_reverse (fibFactors_append_false_of_append_true hrev)
 
 /-- The reversed prefix `(wordSlice fibWord 0 n).reverse` is always right-special in `fibWord`. -/
 private theorem fibWord_prefix_rev_rightSpecial (n : ℕ) :
     (wordSlice fibWord 0 n).reverse ++ [false] ∈ fibFactors (n + 1) ∧
       (wordSlice fibWord 0 n).reverse ++ [true] ∈ fibFactors (n + 1) := by
   set m := n + 2
-  have hm_ge : 2 ≤ m := by omega
-  have hcore_len : n ≤ (fibCore (m + 2)).length := fibCore_length_ge (by omega) (by omega)
   have hsuf_core : (wordSlice fibWord 0 n).reverse <:+ fibCore (m + 2) := by
     rw [← fibCore_reverse (m + 2) (by omega)]
-    exact List.reverse_suffix.mpr (wordSlice_prefix_fibCore (by omega) hcore_len)
+    exact List.reverse_suffix.mpr
+      (wordSlice_prefix_fibCore (by omega) (fibCore_length_ge (by omega) (by omega)))
   have hinf1 : fibCore (m + 2) ++ fibTail2 m <:+: fibFinite (m + 3) := by
     have h1 : fibFinite (m + 2) = fibCore (m + 2) ++ fibTail2 m := by
-      have ht : fibTail2 (m + 2) = fibTail2 m := by
-        unfold fibTail2
-        simp
+      have ht : fibTail2 (m + 2) = fibTail2 m := by simp [fibTail2]
       rw [← ht]
       exact fibFinite_eq_core_append_tail2 (m + 2) (by omega)
-    rw [← h1]
-    exact (fibFinite_prefix_succ (m + 2) (by omega)).isInfix
+    exact h1 ▸ (fibFinite_prefix_succ (m + 2) (by omega)).isInfix
   have hinf2 : fibCore (m + 2) ++ fibTail2 (m + 1) <:+: fibFinite (m + 3) := by
     have h1 : fibFinite m ++ fibFinite (m + 1) = fibCore (m + 2) ++ fibTail2 (m + 1) := by
-      rw [fibCore_add_two m hm_ge, fibFinite_comm_core m hm_ge, List.append_assoc,
+      rw [fibCore_add_two m (by omega), fibFinite_comm_core m (by omega), List.append_assoc,
         ← fibFinite_eq_core_append_tail2 (m + 1) (by omega)]
-    rw [← h1]
-    refine ⟨fibFinite (m + 1), [], ?_⟩
-    simp [fibFinite, List.append_assoc]
+    exact h1 ▸ ⟨fibFinite (m + 1), [], by simp [fibFinite, List.append_assoc]⟩
   rcases hsuf_core with ⟨pref, hpref⟩
-  have hmem_head : ∀ (t : List Bool) (b : Bool), t.head? = some b →
-      fibCore (m + 2) ++ t <:+: fibFinite (m + 3) →
-      (wordSlice fibWord 0 n).reverse ++ [b] ∈ fibFactors (n + 1) := by
-    intro t b hb hinf
-    cases t with
-    | nil => simp at hb
-    | cons b' t' =>
-      simp only [List.head?_cons, Option.some.injEq] at hb
-      subst b'
-      have hinf' : (wordSlice fibWord 0 n).reverse ++ [b] <:+: fibFinite (m + 3) := by
-        have hsub : (wordSlice fibWord 0 n).reverse ++ [b] <:+:
-            fibCore (m + 2) ++ (b :: t') :=
-          ⟨pref, t', by rw [← hpref]; simp [List.append_assoc]⟩
-        exact hsub.trans hinf
-      exact fibWord_infix_fibFinite_mem (by omega) (by simp [wordSlice_length]) hinf'
-  have hhead_tail : ∀ r : ℕ, (fibTail2 r).head? = some (decide (r % 2 = 1)) := fun r => by
-    unfold fibTail2
-    rcases Nat.mod_two_eq_zero_or_one r with hr | hr <;> simp [hr]
-  rcases Nat.mod_two_eq_zero_or_one m with hm0 | hm1
-  · exact ⟨hmem_head _ false (by simpa [hm0] using hhead_tail m) hinf1,
-      hmem_head _ true (by simpa [Nat.add_mod, hm0] using hhead_tail (m + 1)) hinf2⟩
-  · exact ⟨hmem_head _ false (by simpa [Nat.add_mod, hm1] using hhead_tail (m + 1)) hinf2,
-      hmem_head _ true (by simpa [hm1] using hhead_tail m) hinf1⟩
+  have hmem_head : ∀ (b c : Bool), fibCore (m + 2) ++ [b, c] <:+: fibFinite (m + 3) →
+      (wordSlice fibWord 0 n).reverse ++ [b] ∈ fibFactors (n + 1) := fun b c hinf =>
+    fibWord_infix_fibFinite_mem (m := m + 3) (by omega) (by simp [wordSlice_length])
+      (List.IsInfix.trans
+        ⟨pref, [c], by simpa [List.append_assoc] using congrArg (· ++ [b, c]) hpref⟩
+        hinf)
+  rcases Nat.mod_two_eq_zero_or_one m with hm | hm
+  · have hm1 : (m + 1) % 2 = 1 := by omega
+    simp only [fibTail2, hm, hm1, one_ne_zero, ↓reduceIte] at hinf1 hinf2
+    exact ⟨hmem_head false true hinf1, hmem_head true false hinf2⟩
+  · have hm1 : (m + 1) % 2 = 0 := by omega
+    simp only [fibTail2, hm, hm1, one_ne_zero, ↓reduceIte] at hinf1 hinf2
+    exact ⟨hmem_head false true hinf2, hmem_head true false hinf1⟩
 
 private theorem fibWord_rightSpecial_iff (n : ℕ) (u : List Bool) (hu : u ∈ fibFactors n) :
     (u ++ [false] ∈ fibFactors (n + 1) ∧ u ++ [true] ∈ fibFactors (n + 1)) ↔
       u = (wordSlice fibWord 0 n).reverse := by
   have hu_len : u.length = n := fibFactors_length hu
   refine ⟨?_, fun h => h ▸ fibWord_prefix_rev_rightSpecial n⟩
-  -- Strong induction on `n`: normalize `u` to start with `false`, pull back under `fibMorph`.
   revert u
   induction n using Nat.strong_induction_on with
   | _ n ih =>
     intro u hu hu_len ⟨huf, hut⟩
     cases n with
     | zero =>
-      have : u = [] := List.eq_nil_of_length_eq_zero hu_len
-      simp [this, wordSlice]
+      simp [List.eq_nil_of_length_eq_zero hu_len, wordSlice]
     | succ n' =>
-      -- Phase 1: `u` ends in `false` (else `u ++ [true]` would contain `[true, true]`).
-      have hu_ne : u ≠ [] := fun h => by simp [h] at hu_len
-      have hlast_false : u.getLast hu_ne = false := by
-        cases hlast : u.getLast hu_ne with
-        | false => rfl
-        | true =>
-          exfalso
-          obtain ⟨i, hi⟩ := (mem_fibFactors_iff (n' + 2) (u ++ [true])).mp hut
-          have hinf_big : u ++ [true] <:+: fibFinite (i + n' + 6) := by
-            rw [← hi]
-            exact wordSlice_fibWord_infix_fibFinite i (n' + 2) (i + n' + 6) (by omega)
-          have htt : [true, true] <:+: u ++ [true] := by
-            refine ⟨u.dropLast, [], ?_⟩
-            have hdl := List.dropLast_append_getLast hu_ne
-            rw [hlast] at hdl
-            simpa [List.append_assoc] using congrArg (· ++ [true]) hdl
-          exact fibFinite_no_true_true _ (htt.trans hinf_big)
-      -- Phase 2: Prepend `false` when `u` starts with `true`, preserving both extensions.
-      let w : List Bool := if u.head hu_ne = true then false :: u else u
-      have hw_head : w.head? = some false := by
-        dsimp only [w]
-        cases h : u.head hu_ne with
-        | true => simp
+      rcases List.eq_nil_or_concat u with rfl | ⟨u₀, b, rfl⟩
+      · simp at hu_len
+      rw [List.concat_eq_append] at hu hu_len huf hut ⊢
+      cases b with
+      | true =>
+        exact absurd
+          (List.IsInfix.trans ⟨u₀, [], by simp [List.append_assoc]⟩
+            (fibFactors_infix_fibFinite hut))
+          (fibFinite_no_true_true _)
+      | false =>
+        have hu₀_len : u₀.length = n' := by
+          simpa using hu_len
+        let w₀ : List Bool := if u₀.head? = some true then false :: u₀ else u₀
+        let w : List Bool := w₀ ++ [false]
+        have hw_head : w.head? = some false := by
+          cases u₀ with
+          | nil => rfl
+          | cons a _ => cases a <;> rfl
+        have hw_ext : ∀ c : Bool, (u₀ ++ [false]) ++ [c] ∈ fibFactors (n' + 2) →
+            w ++ [c] ∈ fibFactors (w.length + 1) := by
+          intro c huc
+          dsimp only [w, w₀]
+          split_ifs with hhead
+          · simpa [hu₀_len] using fibFactors_cons_false_of_head_true huc (by cases u₀ <;> simp_all)
+          · simpa [hu₀_len] using huc
+        have hwf : w ++ [false] ∈ fibFactors (w.length + 1) := hw_ext false huf
+        have hwtf : w ++ [true, false] ∈ fibFactors (w.length + 2) :=
+          fibFactors_append_false_of_append_true (hw_ext true hut)
+        obtain ⟨v₁, hv₁_inf, hv₁_eq⟩ := fibMorph_pullback (fibFinite (w.length + 4)) w hw_head
+          (fibMorph_fibFinite (w.length + 4) ▸ fibFactors_infix_fibFinite hwf)
+        obtain ⟨v₂, hv₂_inf, hv₂_eq⟩ := fibMorph_pullback (fibFinite (w.length + 5)) (w ++ [true])
+          (by cases hw : w <;> simp_all)
+          (by simpa [List.append_assoc] using
+            (fibMorph_fibFinite (w.length + 5) ▸ fibFactors_infix_fibFinite hwtf))
+        rcases List.eq_nil_or_concat v₁ with rfl | ⟨v, b₁, rfl⟩
+        · simp [fibMorph, w] at hv₁_eq
+        rw [List.concat_eq_append] at hv₁_inf hv₁_eq
+        cases b₁ with
         | false =>
-          cases u with
-          | nil => exact absurd rfl hu_ne
-          | cons a u' =>
-            simp only [List.head_cons] at h
-            simp [h]
-      have hw_ext : ∀ b : Bool, u ++ [b] ∈ fibFactors (n' + 2) →
-          w ++ [b] ∈ fibFactors (w.length + 1) := by
-        intro b hub
-        dsimp only [w]
-        split_ifs with hhead
-        · have hne_ub : u ++ [b] ≠ [] := List.append_ne_nil_of_left_ne_nil hu_ne [b]
-          have hhead_ub : (u ++ [b]).head hne_ub = true := by
-            rw [List.head_append_of_ne_nil hu_ne]
-            exact hhead
-          simpa [hu_len] using fibFactors_cons_false_of_head_true hub hne_ub hhead_ub
-        · simpa [hu_len] using hub
-      have hwf : w ++ [false] ∈ fibFactors (w.length + 1) := hw_ext false huf
-      have hwt : w ++ [true] ∈ fibFactors (w.length + 1) := hw_ext true hut
-      have hwtf : w ++ [true, false] ∈ fibFactors (w.length + 2) :=
-        fibFactors_append_false_of_append_true hwt
-      -- Phase 3: Pull back `w` and `w ++ [true]` (each followed by `false`) under `fibMorph`.
-      have hmem_to_fibMorph : ∀ {m : ℕ} {x : List Bool}, x ∈ fibFactors m →
-          x <:+: fibMorph (fibFinite (m + 3)) := fun {m} {x} hx => by
-        rw [fibMorph_fibFinite]
-        unfold fibFactors at hx
-        rcases Finset.mem_image.mp hx with ⟨j, _, rfl⟩
-        exact (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
-      obtain ⟨v₁, hv₁_inf, hv₁_eq⟩ := fibMorph_pullback (fibFinite (w.length + 4)) w
-        (Or.inr hw_head) (hmem_to_fibMorph hwf)
-      obtain ⟨v₂, hv₂_inf, hv₂_eq⟩ := fibMorph_pullback (fibFinite (w.length + 5)) (w ++ [true])
-        (Or.inr (by
-          cases hw_eq : w with
-          | nil =>
-            rw [hw_eq] at hw_head
-            simp at hw_head
-          | cons a w' =>
-            rw [hw_eq] at hw_head
-            simpa using hw_head))
-        (by simpa [List.append_assoc] using hmem_to_fibMorph hwtf)
-      -- Since `w = w₀ ++ [false]`, the pullbacks must be `v₁ = v ++ [true]`, `v₂ = v ++ [false]`.
-      have hw_ne : w ≠ [] := by
-        intro h
-        rw [h] at hw_head
-        simp at hw_head
-      have hw_last : w.getLast hw_ne = false := by
-        dsimp only [w]
-        split_ifs with hhead
-        · simp [List.getLast_cons hu_ne, hlast_false]
-        · exact hlast_false
-      set w₀ := w.dropLast
-      have hw_split : w = w₀ ++ [false] := by
-        have := List.dropLast_append_getLast hw_ne
-        rw [hw_last] at this
-        exact this.symm
-      have hv₁_ne : v₁ ≠ [] := fun h => by
-        rw [h] at hv₁_eq
-        exact hw_ne hv₁_eq.symm
-      have hv₁_last : v₁.getLast hv₁_ne = true := by
-        cases h : v₁.getLast hv₁_ne with
-        | true => rfl
-        | false =>
-          exfalso
-          have hdl := List.dropLast_append_getLast hv₁_ne
-          rw [h] at hdl
-          have h1 : fibMorph v₁ = fibMorph v₁.dropLast ++ [false, true] := by
-            calc fibMorph v₁ = fibMorph (v₁.dropLast ++ [false]) := congrArg fibMorph hdl.symm
-              _ = fibMorph v₁.dropLast ++ fibMorph [false] := fibMorph_append _ _
-              _ = _ := rfl
-          rw [hv₁_eq, hw_split] at h1
-          have hlast1 := congrArg (fun l : List Bool => l.getLast?) h1
-          simp [List.getLast?_append] at hlast1
-      have hv₂_ne : v₂ ≠ [] := fun h => by
-        rw [h] at hv₂_eq
-        exact List.append_ne_nil_of_right_ne_nil w (List.cons_ne_nil _ _) hv₂_eq.symm
-      have hv₂_last : v₂.getLast hv₂_ne = false := by
-        cases h : v₂.getLast hv₂_ne with
-        | false => rfl
+          have := congrArg List.getLast? hv₁_eq
+          simp [fibMorph, w] at this
         | true =>
-          exfalso
-          have hdl := List.dropLast_append_getLast hv₂_ne
-          rw [h] at hdl
-          have h1 : fibMorph v₂ = fibMorph v₂.dropLast ++ [false] := by
-            calc fibMorph v₂ = fibMorph (v₂.dropLast ++ [true]) := congrArg fibMorph hdl.symm
-              _ = fibMorph v₂.dropLast ++ fibMorph [true] := fibMorph_append _ _
-              _ = _ := rfl
-          rw [hv₂_eq] at h1
-          have hlast1 := congrArg (fun l : List Bool => l.getLast?) h1
-          simp [List.getLast?_append] at hlast1
-      set v := v₁.dropLast
-      have hv₁_split : v₁ = v ++ [true] := by
-        have := List.dropLast_append_getLast hv₁_ne
-        rw [hv₁_last] at this
-        exact this.symm
-      have hfv_eq : fibMorph v = w₀ := by
-        have h1 : fibMorph v ++ [false] = w₀ ++ [false] := by
-          rw [← hw_split, ← hv₁_eq, hv₁_split, fibMorph_append]
-          rfl
-        exact List.append_cancel_right h1
-      have hv₂_split : v₂ = v ++ [false] := by
-        have h2 : fibMorph v₂.dropLast ++ [false, true] = w₀ ++ [false, true] := by
-          have hdl := List.dropLast_append_getLast hv₂_ne
-          rw [hv₂_last] at hdl
-          calc fibMorph v₂.dropLast ++ [false, true]
-              = fibMorph v₂.dropLast ++ fibMorph [false] := rfl
-            _ = fibMorph (v₂.dropLast ++ [false]) := (fibMorph_append _ _).symm
-            _ = fibMorph v₂ := congrArg fibMorph hdl
-            _ = w ++ [true] := hv₂_eq
-            _ = w₀ ++ [false, true] := by
-              rw [hw_split, List.append_assoc]
-              rfl
-        have hfv2 : fibMorph v₂.dropLast = w₀ := List.append_cancel_right h2
-        have hveq : v₂.dropLast = v := fibMorph_injective (hfv2.trans hfv_eq.symm)
-        have hdl := List.dropLast_append_getLast hv₂_ne
-        rw [hv₂_last, hveq] at hdl
-        exact hdl.symm
-      -- Phase 4: Verify `v.length < n' + 1`, apply IH to `v`, and project `w` back to `u`.
-      have hv_lt : v.length < n' + 1 := by
-        have h1 := fibMorph_length_le v
-        rw [hfv_eq] at h1
-        have hw0_len : w₀.length = w.length - 1 := List.length_dropLast
-        dsimp only [w] at hw0_len
-        split_ifs at hw0_len with hhead
-        · have hv_has_false : ∃ z, v = false :: z := by
-            cases hv_eq : v with
-            | nil =>
-              rw [hv_eq] at hfv_eq
-              simp only [fibMorph, List.flatMap_nil] at hfv_eq
-              have : w₀.length = 0 := by
-                rw [← hfv_eq]
-                rfl
-              simp only [List.length_cons, hu_len] at hw0_len
-              omega
-            | cons b z =>
-              rw [hv_eq] at hfv_eq
-              cases b with
-              | false => exact ⟨z, rfl⟩
-              | true =>
-                exfalso
-                cases hu_eq : u with
-                | nil => exact absurd hu_eq hu_ne
-                | cons a u' =>
-                  have ha_true : a = true := by simpa [hu_eq] using hhead
-                  subst ha_true
-                  have hw_val : w = false :: true :: u' := by
-                    dsimp only [w]
-                    simp only [hu_eq, List.head_cons, ↓reduceIte]
-                  have hw0_eq : w₀ = false :: (true :: u').dropLast := by
-                    dsimp only [w₀]
-                    rw [hw_val, List.dropLast_cons_of_ne_nil (List.cons_ne_nil _ _)]
-                  cases u' with
-                  | nil => simp [hu_eq] at hlast_false
-                  | cons b' u'' =>
-                    have hw0_2 : w₀ = false :: true :: (b' :: u'').dropLast := by
-                      simpa [List.dropLast_cons_of_ne_nil] using hw0_eq
-                    cases z with
-                    | nil =>
-                      rw [hw0_2] at hfv_eq
-                      have := congrArg List.length hfv_eq
-                      simp [fibMorph] at this
-                    | cons c z' =>
-                      obtain ⟨r, hr⟩ := fibMorph_head_false (c :: z') (List.cons_ne_nil _ _)
-                      have h2 : false :: false :: r = false :: true :: (b' :: u'').dropLast := by
-                        calc false :: false :: r = fibMorph (true :: c :: z') := by
-                              change _ = false :: fibMorph (c :: z')
-                              rw [hr]
-                          _ = w₀ := hfv_eq
-                          _ = _ := hw0_2
-                      exact Bool.noConfusion (List.cons.inj (List.cons.inj h2).right).left
-          obtain ⟨z, hz⟩ := hv_has_false
-          have h2 := fibMorph_length_le z
-          have h3 : (fibMorph v).length = (fibMorph z).length + 2 := by
-            have hf : fibMorph v = false :: true :: fibMorph z := by
-              rw [hz]
-              rfl
-            rw [hf]
-            simp only [List.length_cons]
-          rw [hfv_eq] at h3
-          simp only [List.length_cons, hu_len] at hw0_len
-          rw [hz]
-          simp only [List.length_cons]
-          omega
-        · simp only [hu_len] at hw0_len
-          omega
-      have hv_f : v ++ [false] ∈ fibFactors (v.length + 1) :=
-        fibWord_infix_fibFinite_mem (by omega) (by simp) (hv₂_split ▸ hv₂_inf)
-      have hv_t : v ++ [true] ∈ fibFactors (v.length + 1) :=
-        fibWord_infix_fibFinite_mem (by omega) (by simp) (hv₁_split ▸ hv₁_inf)
-      have hv_mem : v ∈ fibFactors v.length := by
-        obtain ⟨i, hi⟩ := (mem_fibFactors_iff (v.length + 1) (v ++ [false])).mp hv_f
-        refine (mem_fibFactors_iff v.length v).mpr ⟨i, ?_⟩
-        have htk := congrArg (List.take v.length) hi
-        rw [wordSlice_take fibWord i v.length (v.length + 1) (by omega), List.take_left] at htk
-        exact htk
-      have hv_eq := ih v.length hv_lt v hv_mem rfl ⟨hv_f, hv_t⟩
-      have hw_eq : w = (wordSlice fibWord 0 w.length).reverse := by
-        have hspec := fibMorph_prefix_special v.length
-        rw [← hv_eq, hfv_eq, ← hw_split] at hspec
-        simpa [hw_split] using hspec
-      dsimp only [w] at hw_eq
-      split_ifs at hw_eq with hhead
-      · have hstep : (wordSlice fibWord 0 (u.length + 1)).reverse =
-            fibWord u.length :: (wordSlice fibWord 0 u.length).reverse := by
-          rw [wordSlice_succ, zero_add, List.reverse_append]
-          simp
-        simp only [List.length_cons] at hw_eq
-        rw [hstep] at hw_eq
-        rw [← hu_len]
-        exact (List.cons.inj hw_eq).right
-      · rwa [hu_len] at hw_eq
+          have hfv : fibMorph v = w₀ := by
+            simpa [fibMorph, w] using hv₁_eq
+          have hv₂_split : v₂ = v ++ [false] := fibMorph_injective (by
+            rw [fibMorph_append, hfv]
+            simpa [fibMorph, w, List.append_assoc] using hv₂_eq)
+          subst hv₂_split
+          have hv_lt : v.length < n' + 1 := by
+            have h1 := fibMorph_length_le v
+            rw [hfv] at h1
+            dsimp only [w₀] at h1 hfv
+            split_ifs at h1 hfv with hhead
+            · cases u₀ with
+              | nil => simp at hhead
+              | cons a u₀' =>
+                simp only [List.head?_cons, Option.some.injEq] at hhead
+                subst hhead
+                have hv_dec : v = false :: fibDecode u₀' := by
+                  simpa [fibDecode_fibMorph, fibDecode] using congrArg fibDecode hfv
+                have h2 := fibMorph_length_le (fibDecode u₀')
+                have h3 : (fibMorph (fibDecode u₀')).length + 2 = u₀'.length + 2 := by
+                  simpa [hv_dec, fibMorph] using congrArg List.length hfv
+                simp only [List.length_cons] at hu₀_len
+                rw [hv_dec, List.length_cons]
+                omega
+            · omega
+          have hv_f : v ++ [false] ∈ fibFactors (v.length + 1) :=
+            fibWord_infix_fibFinite_mem (by omega) (by simp) hv₂_inf
+          have hv_t : v ++ [true] ∈ fibFactors (v.length + 1) :=
+            fibWord_infix_fibFinite_mem (by omega) (by simp) hv₁_inf
+          have hv_mem : v ∈ fibFactors v.length :=
+            fibWord_infix_fibFinite_mem (by omega) rfl
+              ((List.prefix_append v [false]).isInfix.trans hv₂_inf)
+          have hw_eq : w = (wordSlice fibWord 0 w.length).reverse := by
+            simpa [w, ← ih v.length hv_lt v hv_mem rfl ⟨hv_f, hv_t⟩, hfv] using
+              fibMorph_prefix_special v.length
+          dsimp only [w, w₀] at hw_eq
+          split_ifs at hw_eq with hhead
+          · rw [List.cons_append, List.length_cons, hu_len, wordSlice_succ, zero_add,
+              List.reverse_append] at hw_eq
+            simpa using (List.cons.inj hw_eq).2
+          · rwa [hu_len] at hw_eq
 
 /-- **Fibonacci Sturmian complexity theorem (Morse–Hedlund 1940):** for every `n : ℕ` (including
 `n = 0`), `fibFactors n` consists of the exact length-`n` factors of `fibWord`, is closed under
@@ -1161,80 +769,51 @@ theorem fibFactors_mem_and_card (n : ℕ) :
   have hcard : ∀ m : ℕ, (fibFactors m).card = m + 1 := by
     intro m
     induction m with
-    | zero =>
-      have h0 : fibFactors 0 = {[]} := by
-        ext u
-        rw [mem_fibFactors_iff 0 u, Finset.mem_singleton]
-        exact ⟨fun ⟨_, h⟩ => by simpa [wordSlice] using h.symm,
-          fun h => ⟨0, by simp [wordSlice, h]⟩⟩
-      rw [h0, Finset.card_singleton]
+    | zero => decide
     | succ m ih =>
-      -- Partition `fibFactors (m + 1)` by final letter via right-extensions of `fibFactors m`.
       let F0 := (fibFactors m).filter fun u => u ++ [false] ∈ fibFactors (m + 1)
       let F1 := (fibFactors m).filter fun u => u ++ [true] ∈ fibFactors (m + 1)
       have hcover : F0 ∪ F1 = fibFactors m := by
         ext u
         simp only [F0, F1, Finset.mem_union, Finset.mem_filter]
-        constructor
-        · rintro (⟨hu, _⟩ | ⟨hu, _⟩) <;> exact hu
-        · intro hu
-          obtain ⟨i, rfl⟩ := (mem_fibFactors_iff m u).mp hu
-          have hmem : wordSlice fibWord i m ++ [fibWord (i + m)] ∈ fibFactors (m + 1) := by
-            rw [← wordSlice_succ]
-            exact fibWord_factor_mem_fibFactors
-          cases hb : fibWord (i + m) with
-          | false =>
-            rw [hb] at hmem
-            exact Or.inl ⟨hu, hmem⟩
-          | true =>
-            rw [hb] at hmem
-            exact Or.inr ⟨hu, hmem⟩
+        refine ⟨by rintro (⟨hu, _⟩ | ⟨hu, _⟩) <;> exact hu, fun hu => ?_⟩
+        obtain ⟨i, rfl⟩ := (mem_fibFactors_iff m u).mp hu
+        have hmem : wordSlice fibWord i m ++ [fibWord (i + m)] ∈ fibFactors (m + 1) :=
+          wordSlice_succ fibWord i m ▸ fibWord_factor_mem_fibFactors
+        cases hb : fibWord (i + m) <;> rw [hb] at hmem
+        · exact Or.inl ⟨hu, hmem⟩
+        · exact Or.inr ⟨hu, hmem⟩
       have hinter : F0 ∩ F1 = {(wordSlice fibWord 0 m).reverse} := by
         ext u
         simp only [F0, F1, Finset.mem_inter, Finset.mem_filter, Finset.mem_singleton]
-        constructor
-        · rintro ⟨⟨hu, hf⟩, ⟨_, ht⟩⟩
-          exact (fibWord_rightSpecial_iff m u hu).mp ⟨hf, ht⟩
-        · rintro rfl
-          have hmem : (wordSlice fibWord 0 m).reverse ∈ fibFactors m :=
-            fibFactors_reverse ((mem_fibFactors_iff m _).mpr ⟨0, rfl⟩)
-          have hrs := (fibWord_rightSpecial_iff m _ hmem).mpr rfl
-          exact ⟨⟨hmem, hrs.left⟩, ⟨hmem, hrs.right⟩⟩
-      have hsum_card : F0.card + F1.card = (fibFactors m).card + 1 := by
-        have h := Finset.card_union_add_card_inter F0 F1
-        rw [hcover, hinter, Finset.card_singleton] at h
-        omega
-      have hbi : (fibFactors (m + 1)).card = F0.card + F1.card := by
-        let G0 := F0.image (· ++ [false])
-        let G1 := F1.image (· ++ [true])
-        have hdisj : Disjoint G0 G1 := by
-          rw [Finset.disjoint_left]
-          intro x hx0 hx1
-          rcases Finset.mem_image.mp hx0 with ⟨u, _, rfl⟩
-          rcases Finset.mem_image.mp hx1 with ⟨v, _, hv⟩
-          have hlast := congrArg List.getLast? hv
-          simp [List.getLast?_append] at hlast
-        have hunion : G0 ∪ G1 = fibFactors (m + 1) := by
-          ext x
-          simp only [G0, G1, F0, F1, Finset.mem_union, Finset.mem_image, Finset.mem_filter]
-          constructor
-          · rintro (⟨u, ⟨_, h⟩, rfl⟩ | ⟨u, ⟨_, h⟩, rfl⟩) <;> exact h
-          · intro hx
-            obtain ⟨i, rfl⟩ := (mem_fibFactors_iff (m + 1) x).mp hx
-            have hsplit : wordSlice fibWord i (m + 1) =
-                wordSlice fibWord i m ++ [fibWord (i + m)] := wordSlice_succ fibWord i m
-            have hmem_m : wordSlice fibWord i m ∈ fibFactors m := fibWord_factor_mem_fibFactors
-            cases hb : fibWord (i + m) with
-            | false =>
-              rw [hb] at hsplit
-              exact Or.inl ⟨wordSlice fibWord i m, ⟨hmem_m, hsplit ▸ hx⟩, hsplit.symm⟩
-            | true =>
-              rw [hb] at hsplit
-              exact Or.inr ⟨wordSlice fibWord i m, ⟨hmem_m, hsplit ▸ hx⟩, hsplit.symm⟩
-        rw [← hunion, Finset.card_union_of_disjoint hdisj,
-          Finset.card_image_of_injective _ (fun _ _ h => List.append_cancel_right h),
-          Finset.card_image_of_injective _ (fun _ _ h => List.append_cancel_right h)]
-      rw [hbi, hsum_card, ih]
+        refine ⟨fun ⟨⟨hu, hf⟩, _, ht⟩ => (fibWord_rightSpecial_iff m u hu).mp ⟨hf, ht⟩, ?_⟩
+        rintro rfl
+        have hmem := fibFactors_reverse ((mem_fibFactors_iff m _).mpr ⟨0, rfl⟩)
+        have hrs := (fibWord_rightSpecial_iff m _ hmem).mpr rfl
+        exact ⟨⟨hmem, hrs.1⟩, hmem, hrs.2⟩
+      have hdisj : Disjoint (F0.image (· ++ [false])) (F1.image (· ++ [true])) := by
+        rw [Finset.disjoint_left]
+        intro x hx0 hx1
+        rcases Finset.mem_image.mp hx0 with ⟨u, _, rfl⟩
+        rcases Finset.mem_image.mp hx1 with ⟨v, _, hv⟩
+        have := congrArg List.getLast? hv
+        simp at this
+      have hunion : F0.image (· ++ [false]) ∪ F1.image (· ++ [true]) = fibFactors (m + 1) := by
+        ext x
+        simp only [F0, F1, Finset.mem_union, Finset.mem_image, Finset.mem_filter]
+        refine ⟨by rintro (⟨_, ⟨_, h⟩, rfl⟩ | ⟨_, ⟨_, h⟩, rfl⟩) <;> exact h, fun hx => ?_⟩
+        obtain ⟨i, rfl⟩ := (mem_fibFactors_iff (m + 1) x).mp hx
+        have hsplit := wordSlice_succ fibWord i m
+        have hmem_m : wordSlice fibWord i m ∈ fibFactors m := fibWord_factor_mem_fibFactors
+        cases hb : fibWord (i + m) <;> rw [hb] at hsplit
+        · exact Or.inl ⟨_, ⟨hmem_m, hsplit ▸ hx⟩, hsplit.symm⟩
+        · exact Or.inr ⟨_, ⟨hmem_m, hsplit ▸ hx⟩, hsplit.symm⟩
+      have hsum := Finset.card_union_add_card_inter F0 F1
+      rw [hcover, hinter, Finset.card_singleton, ih] at hsum
+      rw [← hunion, Finset.card_union_of_disjoint hdisj,
+        Finset.card_image_of_injective _ (fun _ _ h => List.append_cancel_right h),
+        Finset.card_image_of_injective _ (fun _ _ h => List.append_cancel_right h)]
+      omega
   exact ⟨mem_fibFactors_iff n, fun _ => fibFactors_reverse, fibWord_rightSpecial_iff n, hcard n⟩
 
 end Cslib.Combinatorics.Words

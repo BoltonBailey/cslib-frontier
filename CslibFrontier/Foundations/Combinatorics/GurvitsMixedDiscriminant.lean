@@ -29,17 +29,9 @@ public import Mathlib.LinearAlgebra.Matrix.Trace
 public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Combinatorics.Bregman
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Star.Real
-import Mathlib.Analysis.Complex.Basic
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Logic.Equiv.Fintype
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -178,9 +170,7 @@ private theorem sum_single_apply_eq_card {α β : Type*} [Fintype α] [Decidable
     (∑ i : α, Finsupp.single (f i) (1 : ℕ)) j =
       (Finset.univ.filter fun i : α => f i = j).card := by
   rw [sum_apply, Finset.card_filter]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finsupp.single_apply]
-  exact if_congr eq_comm rfl rfl
+  exact Finset.sum_congr rfl fun _ _ => by simp [Finsupp.single_apply, eq_comm]
 
 private theorem sum_single_eq_allOnes_iff_bijective {n : ℕ} (f : Fin n → Fin n) :
     (∑ k : Fin n, Finsupp.single (f k) 1 = Finsupp.equivFunOnFinite.symm fun _ : Fin n => 1) ↔
@@ -191,17 +181,16 @@ private theorem sum_single_eq_allOnes_iff_bijective {n : ℕ} (f : Fin n → Fin
     have hcard : (Finset.univ.filter fun k : Fin n => f k = j).card = 1 := by
       have := congrArg (fun g : Fin n →₀ ℕ => g j) heq
       rwa [sum_single_apply_eq_card] at this
-    obtain ⟨k, hk⟩ := Finset.card_pos.mp (by rw [hcard]; exact Nat.zero_lt_one)
-    exact ⟨k, (Finset.mem_filter.mp hk).right⟩
+    obtain ⟨k, hk⟩ := Finset.card_pos.mp (hcard.symm ▸ Nat.zero_lt_one)
+    exact ⟨k, (Finset.mem_filter.mp hk).2⟩
   · intro hbij
     ext j
-    rw [sum_single_apply_eq_card]
     obtain ⟨k₀, hk₀⟩ := hbij.surjective j
-    have hfilt : (Finset.univ.filter fun k : Fin n => f k = j) = {k₀} := by
-      ext k
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-      exact ⟨fun hk => hbij.injective (hk.trans hk₀.symm), fun hk => hk ▸ hk₀⟩
-    rw [hfilt, Finset.card_singleton]
+    rw [sum_single_apply_eq_card, show (Finset.univ.filter fun k : Fin n => f k = j) = {k₀} from
+      Finset.ext fun k => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+        exact ⟨fun hk => hbij.injective (hk.trans hk₀.symm), fun hk => hk ▸ hk₀⟩,
+      Finset.card_singleton]
     rfl
 
 private theorem detLinearForm_eq_sum_monomial {R : Type*} [CommRing R] {m n : ℕ}
@@ -210,56 +199,37 @@ private theorem detLinearForm_eq_sum_monomial {R : Type*} [CommRing R] {m n : �
       ∑ f : Fin n → Fin m,
         MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (f k) 1)
           (Matrix.of fun i k : Fin n => Q (f k) i k).det := by
-  unfold detLinearForm
-  rw [Matrix.det_apply']
-  have hentry : ∀ (π : Equiv.Perm (Fin n)) (k : Fin n),
-      (∑ j : Fin m, (MvPolynomial.X j : MvPolynomial (Fin m) R) • (Q j).map MvPolynomial.C)
-        (π k) k =
-        ∑ j : Fin m, MvPolynomial.C (Q j (π k) k) * MvPolynomial.X j := by
-    intro π k
-    simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, mul_comm]
-  simp_rw [hentry, Fintype.prod_sum]
-  simp_rw [Finset.mul_sum]
+  simp only [detLinearForm, Matrix.det_apply', Matrix.sum_apply, Matrix.smul_apply,
+    Matrix.map_apply, smul_eq_mul, mul_comm (MvPolynomial.X _), Fintype.prod_sum, Finset.mul_sum]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun f _ => ?_
-  have hterm : ∀ π : Equiv.Perm (Fin n),
-      (Equiv.Perm.sign π : MvPolynomial (Fin m) R) *
-          ∏ k : Fin n, (MvPolynomial.C (Q (f k) (π k) k) * MvPolynomial.X (f k)) =
-        MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (f k) 1)
-          ((Equiv.Perm.sign π : R) * ∏ k : Fin n, Q (f k) (π k) k) := by
-    intro π
-    have hsign : (Equiv.Perm.sign π : MvPolynomial (Fin m) R) =
-        MvPolynomial.C (Equiv.Perm.sign π : R) := by
-      rcases Int.units_eq_one_or (Equiv.Perm.sign π) with hπ | hπ <;> simp [hπ]
+  trans ∑ π : Equiv.Perm (Fin n),
+      MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (f k) 1)
+        ((Equiv.Perm.sign π : R) * ∏ k : Fin n, Q (f k) (π k) k)
+  · refine Finset.sum_congr rfl fun π _ => ?_
     rw [Finset.prod_mul_distrib, ← map_prod,
       show ∏ k : Fin n, (MvPolynomial.X (f k) : MvPolynomial (Fin m) R) =
         MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (f k) 1) 1 from
-        (MvPolynomial.monomial_sum_one Finset.univ (fun k => Finsupp.single (f k) 1)).symm,
-      hsign, ← mul_assoc, ← map_mul, MvPolynomial.C_mul_monomial, mul_one]
-  simp_rw [hterm, ← map_sum]
-  congr 1
-  rw [Matrix.det_apply']
-  rfl
+        (MvPolynomial.monomial_sum_one Finset.univ fun k => Finsupp.single (f k) 1).symm,
+      ← map_intCast (MvPolynomial.C : R →+* MvPolynomial (Fin m) R), ← mul_assoc, ← map_mul,
+      MvPolynomial.C_mul_monomial, mul_one]
+  · rw [← map_sum]
+    congr 1
 
 /-- Column-permutation expansion of the mixed discriminant over any commutative ring. -/
 theorem mixedDiscriminant_eq_sum_perm {R : Type*} [CommRing R] {n : ℕ}
     (Q : Fin n → Matrix (Fin n) (Fin n) R) :
     mixedDiscriminant Q =
       ∑ σ : Equiv.Perm (Fin n), (Matrix.of fun i k : Fin n => Q (σ k) i k).det := by
-  unfold mixedDiscriminant
-  rw [detLinearForm_eq_sum_monomial, MvPolynomial.coeff_sum]
+  rw [mixedDiscriminant, detLinearForm_eq_sum_monomial, MvPolynomial.coeff_sum]
   simp_rw [MvPolynomial.coeff_monomial,
     fun f => eq_comm.trans (sum_single_eq_allOnes_iff_bijective f)]
   rw [← Finset.sum_filter]
-  refine Finset.sum_bij (fun f hf => Equiv.ofBijective f (Finset.mem_filter.mp hf).right)
-    (fun _ _ => Finset.mem_univ _) ?_ ?_ ?_
-  · intro f₁ _ f₂ _ heq
-    funext k
-    exact congrArg (fun σ : Equiv.Perm (Fin n) => σ k) heq
-  · intro σ _
-    exact ⟨σ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, σ.bijective⟩, by ext k; rfl⟩
-  · intro _ _
-    rfl
+  exact Finset.sum_bij (fun f hf => Equiv.ofBijective f (Finset.mem_filter.mp hf).2)
+    (fun _ _ => Finset.mem_univ _)
+    (fun _ _ _ _ heq => funext fun k => congrArg (fun σ : Equiv.Perm (Fin n) => σ k) heq)
+    (fun σ _ => ⟨σ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, σ.bijective⟩, by ext k; rfl⟩)
+    fun _ _ => rfl
 
 /-- Permutation symmetry of the mixed discriminant in its `n` matrix arguments. -/
 theorem mixedDiscriminant_perm {R : Type*} [CommRing R] {n : ℕ}
@@ -271,10 +241,8 @@ theorem mixedDiscriminant_perm {R : Type*} [CommRing R] {n : ℕ}
 /-- The mixed discriminant of `n` copies of `M` equals `n! * M.det`. -/
 theorem mixedDiscriminant_const {R : Type*} [CommRing R] {n : ℕ} (M : Matrix (Fin n) (Fin n) R) :
     mixedDiscriminant (fun _ : Fin n => M) = n.factorial * M.det := by
-  rw [mixedDiscriminant_eq_sum_perm]
-  have hM : (Matrix.of fun i k : Fin n => M i k) = M := by ext i k; rfl
-  simp only [hM, Finset.sum_const, Finset.card_univ, Fintype.card_perm, Fintype.card_fin,
-    nsmul_eq_mul]
+  rw [mixedDiscriminant_eq_sum_perm, show (Matrix.of fun i k : Fin n => M i k) = M from rfl]
+  simp [Fintype.card_perm]
 
 /-- Congruence covariance `D(Pᵀ Q₀ P, …, Pᵀ Q_{n-1} P) = (det P)^2 * D(Q₀, …, Q_{n-1})`. -/
 theorem mixedDiscriminant_transpose_mul_mul {R : Type*} [CommRing R] {n : ℕ}
@@ -289,23 +257,11 @@ theorem mixedDiscriminant_transpose_mul_mul {R : Type*} [CommRing R] {n : ℕ}
           (∑ j : Fin n, (MvPolynomial.X j : MvPolynomial (Fin n) R) • (Q j).map C_hom) *
           P.map C_hom := by
     rw [Finset.mul_sum, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Matrix.map_mul, Matrix.map_mul]
-    refine Matrix.ext fun i k => ?_
-    sum_ring [Matrix.smul_apply, Matrix.mul_apply, smul_eq_mul]
-  have hP_det : (P.map C_hom).det = C_hom P.det := by
-    rw [← RingHom.mapMatrix_apply, ← RingHom.map_det]
-  have hPt_det : (P.transpose.map C_hom).det = C_hom P.det := by
-    rw [← RingHom.mapMatrix_apply, ← RingHom.map_det, Matrix.det_transpose]
-  rw [hmat, Matrix.det_mul, Matrix.det_mul, hPt_det, hP_det]
-  have hpoly : C_hom P.det *
-      (∑ j : Fin n, (MvPolynomial.X j : MvPolynomial (Fin n) R) • (Q j).map C_hom).det *
-      C_hom P.det =
-      MvPolynomial.C (P.det ^ 2) *
-        (∑ j : Fin n, (MvPolynomial.X j : MvPolynomial (Fin n) R) • (Q j).map C_hom).det := by
-    simp only [C_hom, sq, map_mul]
-    ring
-  rw [hpoly, MvPolynomial.coeff_C_mul]
+    exact Finset.sum_congr rfl fun j _ => by
+      simp only [Matrix.map_mul, Matrix.mul_smul, Matrix.smul_mul]
+  rw [hmat, Matrix.det_mul, Matrix.det_mul, ← RingHom.mapMatrix_apply, ← RingHom.mapMatrix_apply,
+    ← RingHom.map_det, ← RingHom.map_det, Matrix.det_transpose, mul_right_comm, ← map_mul, ← sq,
+    MvPolynomial.coeff_C_mul]
 
 /-- **Diagonal specialization:** the mixed discriminant of the diagonal matrices formed from the
 columns of `A` equals `A.permanent` over every commutative ring. -/
@@ -314,14 +270,9 @@ theorem mixedDiscriminant_diagonal {R : Type*} [CommRing R] {n : ℕ}
     mixedDiscriminant (fun j : Fin n => Matrix.diagonal fun i : Fin n => A i j) = A.permanent := by
   rw [mixedDiscriminant_eq_sum_perm, ← Matrix.permanent_transpose, Matrix.permanent]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  have hdiag : (Matrix.of fun i k : Fin n => Matrix.diagonal (fun r : Fin n => A r (σ k)) i k) =
-      Matrix.diagonal (fun k : Fin n => A k (σ k)) := by
-    ext i k
-    simp only [Matrix.of_apply, Matrix.diagonal_apply]
-    split_ifs with hik
-    · rw [hik]
-    · rfl
-  rw [hdiag, Matrix.det_diagonal]
+  rw [show (Matrix.of fun i k : Fin n => Matrix.diagonal (fun r : Fin n => A r (σ k)) i k) =
+      Matrix.diagonal (fun k : Fin n => A k (σ k)) from Matrix.ext fun i k => by
+        by_cases hik : i = k <;> simp [hik], Matrix.det_diagonal]
   rfl
 
 /-! ### Part 2: Cauchy–Binet Nonnegativity, Panov–Bapat Positivity, & Determinantal H-Stability -/
@@ -330,14 +281,12 @@ theorem mixedDiscriminant_diagonal {R : Type*} [CommRing R] {n : ℕ}
 theorem detLinearForm_isHomogeneous {R : Type*} [CommRing R] {m n : ℕ}
     (Q : Fin m → Matrix (Fin n) (Fin n) R) : (detLinearForm Q).IsHomogeneous n := by
   rw [detLinearForm_eq_sum_monomial]
-  refine MvPolynomial.IsHomogeneous.sum _ _ _ fun f _ => ?_
-  refine MvPolynomial.isHomogeneous_monomial _ ?_
+  refine MvPolynomial.IsHomogeneous.sum _ _ _ fun f _ => MvPolynomial.isHomogeneous_monomial _ ?_
   rw [Finsupp.degree_eq_weight_one, Finsupp.weight_apply,
     Finsupp.sum_fintype _ _ (fun _ => by simp)]
   simp only [smul_eq_mul, mul_one, sum_single_apply_eq_card]
-  have hpart := Finset.card_eq_sum_card_fiberwise
-    (f := f) (s := Finset.univ) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)
-  simpa only [Finset.card_univ, Fintype.card_fin] using hpart.symm
+  simpa only [Finset.card_univ, Fintype.card_fin] using (Finset.card_eq_sum_card_fiberwise
+    (f := f) (s := Finset.univ) (t := Finset.univ) fun _ _ => Finset.mem_univ _).symm
 
 /-- Ordered-tuple Cauchy–Binet identity over any commutative ring:
 `n! * det (L * R) = ∑ p : Fin n → ι, det (L_{·, p}) * det (R_{p, ·})`. -/
@@ -352,54 +301,32 @@ private theorem factorial_mul_det_mul_eq_sum {S : Type*} [CommRing S] {n : ℕ} 
         (Equiv.Perm.sign σ : S) * ∏ i : Fin n, L (σ i) (p i) * R (p i) i := by
     simp only [Matrix.det_apply', Matrix.mul_apply, Fintype.prod_sum, Finset.mul_sum]
     rw [Finset.sum_comm]
-  have htau : ∀ τ : Equiv.Perm (Fin n),
-      (L * R).det =
-        ∑ p : Fin n → ι, ∑ σ : Equiv.Perm (Fin n),
-          (Equiv.Perm.sign σ : S) * ∏ i : Fin n, L (σ i) (p (τ i)) * R (p (τ i)) i := by
-    intro τ
+  have hsum : (n.factorial : S) * (L * R).det =
+      ∑ τ : Equiv.Perm (Fin n), ∑ p : Fin n → ι, ∑ σ : Equiv.Perm (Fin n),
+        (Equiv.Perm.sign σ : S) * ∏ i : Fin n, L (σ i) (p (τ i)) * R (p (τ i)) i := by
+    rw [show (n.factorial : S) * (L * R).det = ∑ _τ : Equiv.Perm (Fin n), (L * R).det by
+      simp [Fintype.card_perm]]
+    refine Finset.sum_congr rfl fun τ _ => ?_
     rw [hexp]
-    exact Fintype.sum_equiv (Equiv.arrowCongr τ (Equiv.refl ι)) _ _ fun p => by
-      refine Finset.sum_congr rfl fun σ _ => ?_
-      congr 1
-      refine Finset.prod_congr rfl fun i _ => ?_
-      simp only [Equiv.arrowCongr_apply, Equiv.refl_apply, Function.comp_apply,
-        Equiv.symm_apply_apply]
-  have hsum_tau : ∑ _τ : Equiv.Perm (Fin n), (L * R).det = (n.factorial : S) * (L * R).det := by
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_perm, Fintype.card_fin, nsmul_eq_mul]
-  rw [← hsum_tau]
-  trans ∑ τ : Equiv.Perm (Fin n), ∑ p : Fin n → ι, ∑ σ : Equiv.Perm (Fin n),
-      (Equiv.Perm.sign σ : S) * ∏ i : Fin n, L (σ i) (p (τ i)) * R (p (τ i)) i
-  · exact Finset.sum_congr rfl fun τ _ => htau τ
-  rw [Finset.sum_comm]
+    exact Fintype.sum_equiv (Equiv.arrowCongr τ (Equiv.refl ι)) _ _ fun p =>
+      Finset.sum_congr rfl fun σ _ => congrArg _ <| Finset.prod_congr rfl fun i _ => by simp
+  rw [hsum, Finset.sum_comm]
   refine Finset.sum_congr rfl fun p _ => ?_
-  have hinner : ∀ τ : Equiv.Perm (Fin n),
+  have hinner (τ : Equiv.Perm (Fin n)) :
       (∑ σ : Equiv.Perm (Fin n),
           (Equiv.Perm.sign σ : S) * ∏ i : Fin n, L (σ i) (p (τ i)) * R (p (τ i)) i) =
         (∑ α : Equiv.Perm (Fin n), (Equiv.Perm.sign α : S) * ∏ k : Fin n, L (α k) (p k)) *
           ((Equiv.Perm.sign τ : S) * ∏ i : Fin n, R (p (τ i)) i) := by
-    intro τ
     rw [Finset.sum_mul]
-    refine Fintype.sum_equiv (Equiv.mulRight τ⁻¹)
-      (fun σ => (Equiv.Perm.sign σ : S) * ∏ i : Fin n, L (σ i) (p (τ i)) * R (p (τ i)) i)
-      (fun α => ((Equiv.Perm.sign α : S) * ∏ k : Fin n, L (α k) (p k)) *
-        ((Equiv.Perm.sign τ : S) * ∏ i : Fin n, R (p (τ i)) i)) fun σ => ?_
+    refine Fintype.sum_equiv (Equiv.mulRight τ⁻¹) _ _ fun σ => ?_
     have hprod : (∏ i : Fin n, L (σ i) (p (τ i)) * R (p (τ i)) i) =
         (∏ k : Fin n, L ((σ * τ⁻¹) k) (p k)) * ∏ i : Fin n, R (p (τ i)) i := by
       rw [Finset.prod_mul_distrib]
-      congr 1
-      exact Fintype.prod_equiv τ _ _ fun i => by simp
-    have hsign : (Equiv.Perm.sign σ : S) =
-        (Equiv.Perm.sign (σ * τ⁻¹) : S) * (Equiv.Perm.sign τ : S) := by
-      have hmul : σ * τ⁻¹ * τ = σ := by simp
-      conv_lhs => rw [← hmul]
-      rw [map_mul]
-      rcases Int.units_eq_one_or (Equiv.Perm.sign (σ * τ⁻¹)) with h1 | h1 <;>
-        rcases Int.units_eq_one_or (Equiv.Perm.sign τ) with h2 | h2 <;>
-        simp [h1, h2]
-    change (Equiv.Perm.sign σ : S) * ∏ i : Fin n, L (σ i) (p (τ i)) * R (p (τ i)) i =
-      ((Equiv.Perm.sign (σ * τ⁻¹) : S) * ∏ k : Fin n, L ((σ * τ⁻¹) k) (p k)) *
-        ((Equiv.Perm.sign τ : S) * ∏ i : Fin n, R (p (τ i)) i)
-    rw [hprod, hsign]
+      exact congrArg (· * _) (Fintype.prod_equiv τ _ _ fun i => by simp)
+    have hsign : ((Equiv.Perm.sign σ : ℤ) : S) =
+        ((Equiv.Perm.sign (σ * τ⁻¹) : ℤ) : S) * ((Equiv.Perm.sign τ : ℤ) : S) := by
+      rw [← Int.cast_mul, ← Units.val_mul, ← map_mul, inv_mul_cancel_right]
+    simp only [Equiv.coe_mulRight, hprod, hsign]
     ring
   simp_rw [hinner, ← Finset.mul_sum]
   rw [Matrix.det_apply', Matrix.det_apply']
@@ -414,33 +341,15 @@ private theorem psdFactor_sum_mul {n : ℕ} {Q : Matrix (Fin n) (Fin n) ℝ} (h 
     (i k : Fin n) :
     ∑ a : Fin n, psdFactor h a i * psdFactor h a k = Q i k := by
   have hspec := congrArg (fun M : Matrix (Fin n) (Fin n) ℝ => M i k) h.isHermitian.spectral_theorem
-  simp only [Unitary.conjStarAlgAut_apply] at hspec
+  simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
+    Function.comp_apply, RCLike.ofReal_real_eq_id, id_eq, Matrix.star_eq_conjTranspose,
+    Matrix.conjTranspose_apply, star_trivial, mul_ite, mul_zero, Finset.sum_ite_eq',
+    Finset.mem_univ, ↓reduceIte] at hspec
   rw [hspec]
-  simp only [Matrix.mul_apply, Matrix.diagonal_apply, Function.comp_apply, RCLike.ofReal_real_eq_id,
-    id_eq, Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, star_trivial]
   refine Finset.sum_congr rfl fun a _ => ?_
-  have hsingle : (∑ b : Fin n,
-      (h.isHermitian.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) i b *
-        (if b = a then h.isHermitian.eigenvalues b else 0)) =
-      (h.isHermitian.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) i a *
-        h.isHermitian.eigenvalues a := by
-    rw [Finset.sum_eq_single a]
-    · simp only [↓reduceIte]
-    · intro b _ hba
-      rw [ite_eq_right hba, mul_zero]
-    · intro ha
-      exact absurd (Finset.mem_univ a) ha
-  rw [hsingle]
-  simp only [psdFactor, Matrix.IsHermitian.eigenvectorUnitary_apply]
-  have hsq : Real.sqrt (h.isHermitian.eigenvalues a) * Real.sqrt (h.isHermitian.eigenvalues a) =
-      h.isHermitian.eigenvalues a := Real.mul_self_sqrt (h.eigenvalues_nonneg a)
-  set ui : ℝ := ⇑(h.isHermitian.eigenvectorBasis a) i
-  set uk : ℝ := ⇑(h.isHermitian.eigenvectorBasis a) k
-  calc Real.sqrt (h.isHermitian.eigenvalues a) * ui *
-          (Real.sqrt (h.isHermitian.eigenvalues a) * uk)
-      = ui * (Real.sqrt (h.isHermitian.eigenvalues a) * Real.sqrt (h.isHermitian.eigenvalues a)) *
-          uk := by ring
-    _ = ui * h.isHermitian.eigenvalues a * uk := by rw [hsq]
+  simp only [psdFactor]
+  rw [mul_mul_mul_comm, Real.mul_self_sqrt (h.eigenvalues_nonneg a)]
+  ring
 
 private theorem factorial_mul_detLinearForm_eq_sum_sq {m n : ℕ}
     {Q : Fin m → Matrix (Fin n) (Fin n) ℝ} (hQ : ∀ j, (Q j).PosSemidef) :
@@ -450,70 +359,51 @@ private theorem factorial_mul_detLinearForm_eq_sum_sq {m n : ℕ}
           ((Matrix.of fun i k : Fin n => psdFactor (hQ (p k).fst) (p k).snd i).det ^ 2) := by
   set C_hom : ℝ →+* MvPolynomial (Fin m) ℝ := MvPolynomial.C
   let L : Matrix (Fin n) (Fin m × Fin n) (MvPolynomial (Fin m) ℝ) :=
-    Matrix.of fun i q =>
-      C_hom (psdFactor (hQ q.fst) q.snd i) * MvPolynomial.X q.fst
+    Matrix.of fun i q => C_hom (psdFactor (hQ q.1) q.2 i) * MvPolynomial.X q.1
   let R : Matrix (Fin m × Fin n) (Fin n) (MvPolynomial (Fin m) ℝ) :=
-    Matrix.of fun q k => C_hom (psdFactor (hQ q.fst) q.snd k)
+    Matrix.of fun q k => C_hom (psdFactor (hQ q.1) q.2 k)
   have hLR : L * R =
-      ∑ j : Fin m, (MvPolynomial.X j : MvPolynomial (Fin m) ℝ) • (Q j).map C_hom := by
-    refine Matrix.ext fun i k => ?_
-    sum_ring [L, R, Matrix.mul_apply, Matrix.of_apply, Fintype.sum_prod_type, Matrix.sum_apply,
-      Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, ← psdFactor_sum_mul (hQ _), map_sum,
-      map_mul]
+      ∑ j : Fin m, (MvPolynomial.X j : MvPolynomial (Fin m) ℝ) • (Q j).map C_hom :=
+    Matrix.ext fun _ _ => by
+      sum_ring [L, R, Matrix.mul_apply, Matrix.of_apply, Fintype.sum_prod_type, Matrix.sum_apply,
+        Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, ← psdFactor_sum_mul (hQ _), map_sum,
+        map_mul]
   have hcb := factorial_mul_det_mul_eq_sum L R
-  rw [hLR] at hcb
-  change (n.factorial : MvPolynomial (Fin m) ℝ) * detLinearForm Q = _ at hcb
-  have hcast : (n.factorial : MvPolynomial (Fin m) ℝ) = MvPolynomial.C (n.factorial : ℝ) :=
-    (map_natCast C_hom n.factorial).symm
-  rw [← hcast, hcb]
+  rw [hLR, ← map_natCast C_hom n.factorial] at hcb
+  change C_hom (n.factorial : ℝ) * detLinearForm Q = _ at hcb
+  rw [hcb]
   refine Finset.sum_congr rfl fun p _ => ?_
   set M : Matrix (Fin n) (Fin n) ℝ :=
-    Matrix.of fun i k : Fin n => psdFactor (hQ (p k).fst) (p k).snd i
+    Matrix.of fun i k : Fin n => psdFactor (hQ (p k).1) (p k).2 i
   have hMdet : (M.map C_hom).det = C_hom M.det := by
     rw [← RingHom.mapMatrix_apply, ← RingHom.map_det]
   have hLdet : (Matrix.of fun i k : Fin n => L i (p k)).det =
-      C_hom M.det * ∏ k : Fin n, (MvPolynomial.X (p k).fst : MvPolynomial (Fin m) ℝ) := by
-    have hcol : (Matrix.of fun i k : Fin n => L i (p k)) =
+      C_hom M.det * ∏ k : Fin n, (MvPolynomial.X (p k).1 : MvPolynomial (Fin m) ℝ) := by
+    rw [show (Matrix.of fun i k : Fin n => L i (p k)) =
         Matrix.of fun i k : Fin n =>
-          (MvPolynomial.X (p k).fst : MvPolynomial (Fin m) ℝ) * (M.map C_hom) i k :=
-      Matrix.ext fun _ _ => mul_comm _ _
-    rw [hcol, Matrix.det_mul_row, hMdet, mul_comm]
+          (MvPolynomial.X (p k).1 : MvPolynomial (Fin m) ℝ) * (M.map C_hom) i k from
+          Matrix.ext fun _ _ => mul_comm _ _, Matrix.det_mul_row, hMdet, mul_comm]
   have hRdet : (Matrix.of fun k i : Fin n => R (p k) i).det = C_hom M.det := by
-    have htr : (Matrix.of fun k i : Fin n => R (p k) i) = (M.map C_hom).transpose :=
-      Matrix.ext fun _ _ => rfl
-    rw [htr, Matrix.det_transpose, hMdet]
+    rw [show (Matrix.of fun k i : Fin n => R (p k) i) = (M.map C_hom).transpose from rfl,
+      Matrix.det_transpose, hMdet]
   rw [hLdet, hRdet,
-    show ∏ k : Fin n, (MvPolynomial.X (p k).fst : MvPolynomial (Fin m) ℝ) =
-      MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (p k).fst 1) 1 from
-      (MvPolynomial.monomial_sum_one Finset.univ (fun k => Finsupp.single (p k).fst 1)).symm]
-  simp only [C_hom]
-  calc MvPolynomial.C M.det *
-          MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (p k).fst 1) 1 *
-          MvPolynomial.C M.det
-      = MvPolynomial.C (M.det ^ 2) *
-          MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (p k).fst 1) 1 := by
-        rw [sq, map_mul]
-        ring
-    _ = MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (p k).fst 1) (M.det ^ 2) := by
-        rw [MvPolynomial.C_mul_monomial, mul_one]
+    show ∏ k : Fin n, (MvPolynomial.X (p k).1 : MvPolynomial (Fin m) ℝ) =
+      MvPolynomial.monomial (∑ k : Fin n, Finsupp.single (p k).1 1) 1 from
+      (MvPolynomial.monomial_sum_one Finset.univ fun k => Finsupp.single (p k).1 1).symm,
+    mul_right_comm, ← map_mul, ← sq, MvPolynomial.C_mul_monomial, mul_one]
 
 /-- Cauchy–Binet coefficient nonnegativity: if each `Q j` is positive semidefinite, every monomial
 coefficient of `detLinearForm Q` is nonnegative. -/
 theorem detLinearForm_isNonnegPoly {m n : ℕ} {Q : Fin m → Matrix (Fin n) (Fin n) ℝ}
-    (hQ : ∀ j, (Q j).PosSemidef) : IsNonnegPoly (detLinearForm Q) := by
-  intro d
-  have hfac : (0 : ℝ) < n.factorial := by exact_mod_cast Nat.factorial_pos n
+    (hQ : ∀ j, (Q j).PosSemidef) : IsNonnegPoly (detLinearForm Q) := fun d => by
   have hcoeff := congrArg (fun q : MvPolynomial (Fin m) ℝ => q.coeff d)
     (factorial_mul_detLinearForm_eq_sum_sq hQ)
   rw [MvPolynomial.coeff_C_mul, MvPolynomial.coeff_sum] at hcoeff
-  have hsum_nn : 0 ≤ (n.factorial : ℝ) * (detLinearForm Q).coeff d := by
-    rw [hcoeff]
-    refine Finset.sum_nonneg fun p _ => ?_
-    rw [MvPolynomial.coeff_monomial]
-    split_ifs
-    · exact sq_nonneg _
-    · exact le_refl 0
-  exact nonneg_of_mul_nonneg_right hsum_nn hfac
+  refine nonneg_of_mul_nonneg_right ?_ (by positivity : (0 : ℝ) < n.factorial)
+  rw [hcoeff]
+  refine Finset.sum_nonneg fun p _ => ?_
+  rw [MvPolynomial.coeff_monomial]
+  split_ifs <;> positivity
 
 /-- Individual variable degree bound: over any integral domain `R`, the degree of `X i` in
 `detLinearForm Q` is at most `(Q i).rank`. -/
@@ -533,23 +423,19 @@ theorem detLinearForm_degreeOf_le_rank {R : Type*} [CommRing R] [IsDomain R] {m 
       rwa [sum_single_apply_eq_card] at this
     let v : S → Submodule.span R (Set.range (Q i).col) :=
       fun k => ⟨(Q i).col k.val, Submodule.subset_span ⟨k.val, rfl⟩⟩
-    have hv : LinearIndependent R v := by
-      rw [Fintype.linearIndependent_iff]
-      intro c hc k
+    have hv : LinearIndependent R v := Fintype.linearIndependent_iff.mpr fun c hc k => by
       let w : Fin n → R := fun j => if hj : j ∈ S then c ⟨j, hj⟩ else 0
-      have hMw : (Matrix.of fun r j : Fin n => Q (f j) r j) *ᵥ w = 0 := by
-        ext r
+      have hMw : (Matrix.of fun r j : Fin n => Q (f j) r j) *ᵥ w = 0 := funext fun r => by
         have hr := congrArg (fun u : Submodule.span R (Set.range (Q i).col) => u.val r) hc
         simp only [v, Submodule.coe_sum, Submodule.coe_smul_of_tower, Finset.sum_apply,
           Pi.smul_apply, smul_eq_mul, ZeroMemClass.coe_zero, Pi.zero_apply, Matrix.col_apply] at hr
         rw [Pi.zero_apply, ← hr, Matrix.mulVec, dotProduct,
-          ← Finset.sum_subset (Finset.subset_univ S) (fun j _ hj => by
-            simp only [w, dite_eq_right hj, mul_zero]),
+          ← Finset.sum_subset (Finset.subset_univ S) (fun j _ hj => by simp [w, hj]),
           ← Finset.sum_coe_sort S]
         refine Finset.sum_congr rfl fun j _ => ?_
-        have hji : f j.val = i := (Finset.mem_filter.mp j.property).right
-        simp only [w, dite_eq_left j.property, Matrix.of_apply, hji, mul_comm]
-      have hw0 : w = 0 := Matrix.mulVec_injective_of_det_mem_nonZeroDivisors
+        simp only [w, dite_eq_left j.property, Matrix.of_apply, (Finset.mem_filter.mp j.property).2,
+          mul_comm]
+      have hw0 := Matrix.mulVec_injective_of_det_mem_nonZeroDivisors
         (mem_nonZeroDivisors_of_ne_zero hf) (hMw.trans (Matrix.mulVec_zero _).symm)
       simpa only [w, dite_eq_left k.property, Pi.zero_apply] using congrFun hw0 k.val
     have : Module.Finite R (Submodule.span R (Set.range (Q i).col)) :=
@@ -563,30 +449,17 @@ private theorem star_dotProduct_map_ofReal_mulVec {n : ℕ} {S : Matrix (Fin n) 
     star w ⬝ᵥ (S.map Complex.ofRealHom *ᵥ w) =
       (((fun i => (w i).re) ⬝ᵥ (S *ᵥ fun i => (w i).re) +
         (fun i => (w i).im) ⬝ᵥ (S *ᵥ fun i => (w i).im) : ℝ) : ℂ) := by
-  have hterm : ∀ i k : Fin n,
-      (star (w i)) * ((S i k : ℂ) * w k) =
-        (((w i).re * (S i k * (w k).re) + (w i).im * (S i k * (w k).im) : ℝ) : ℂ) +
-          Complex.I * (((w i).re * S i k * (w k).im - (w i).im * S i k * (w k).re : ℝ) : ℂ) := by
-    intro i k
-    apply Complex.ext <;>
-      simp only [RCLike.star_def, Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im,
-        Complex.conj_re, Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
-        Complex.I_im] <;>
-      ring
   simp only [dotProduct, Matrix.mulVec, Matrix.map_apply, Complex.ofRealHom_eq_coe, Pi.star_apply,
-    Finset.mul_sum, hterm]
+    Finset.mul_sum]
   apply Complex.ext
-  · simp only [Complex.re_sum, Complex.add_re, Complex.mul_re, Complex.I_re, Complex.I_im,
-      Complex.ofReal_re, Complex.ofReal_im, Complex.ofReal_add, Complex.ofReal_sum,
-      Complex.ofReal_mul, zero_mul, mul_zero, sub_zero, Finset.sum_add_distrib,
-      Finset.sum_const_zero, add_zero]
-  · simp only [Complex.im_sum, Complex.add_im, Complex.mul_im, Complex.I_re, Complex.I_im,
-      Complex.ofReal_re, Complex.ofReal_im, one_mul, mul_zero, zero_add,
-      Finset.sum_sub_distrib]
+  · simp only [RCLike.star_def, Complex.re_sum, Complex.mul_re, Complex.mul_im, Complex.conj_re,
+      Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, add_zero,
+      neg_mul, sub_neg_eq_add, Finset.sum_add_distrib]
+  · simp only [RCLike.star_def, Complex.im_sum, Complex.mul_im, Complex.mul_re, Complex.conj_re,
+      Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, add_zero, sub_zero, neg_mul,
+      ← sub_eq_add_neg, Finset.sum_sub_distrib]
     rw [sub_eq_zero, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun i _ => ?_
-    rw [hS.apply i k]
-    ring
+    exact Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun i _ => by rw [hS.apply i k]; ring
 
 /-- **Determinantal `H`-stability** ([BorceaBranden2008]; [BorceaBranden2009]; [Gurvits2008]): if
 each `Q j` is positive semidefinite and `∑ j, Q j` is positive definite, then `detLinearForm Q` is
@@ -597,21 +470,16 @@ theorem detLinearForm_isHStable {m n : ℕ} {Q : Fin m → Matrix (Fin n) (Fin n
   intro z hz hzero
   unfold detLinearForm at hzero
   rw [MvPolynomial.aeval_def, ← MvPolynomial.coe_eval₂Hom, RingHom.map_det] at hzero
-  set Mz : Matrix (Fin n) (Fin n) ℂ :=
-    (MvPolynomial.eval₂Hom (algebraMap ℝ ℂ) z).mapMatrix
-      (∑ j : Fin m, (MvPolynomial.X j : MvPolynomial (Fin m) ℝ) • (Q j).map MvPolynomial.C)
-  have hMz_eq : Mz = ∑ j : Fin m, z j • (Q j).map Complex.ofRealHom := by
-    ext i k
-    simp only [Mz, RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.sum_apply, Matrix.smul_apply,
+  have hMz_eq : (MvPolynomial.eval₂Hom (algebraMap ℝ ℂ) z).mapMatrix
+      (∑ j : Fin m, (MvPolynomial.X j : MvPolynomial (Fin m) ℝ) • (Q j).map MvPolynomial.C) =
+      ∑ j : Fin m, z j • (Q j).map Complex.ofRealHom := Matrix.ext fun _ _ => by
+    simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.sum_apply, Matrix.smul_apply,
       smul_eq_mul, map_sum, map_mul, MvPolynomial.eval₂Hom_X', MvPolynomial.eval₂Hom_C,
       Complex.ofRealHom_eq_coe]
     rfl
   obtain ⟨w, hw, hMw⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hzero
   set u : Fin n → ℝ := fun i => (w i).re
   set v : Fin n → ℝ := fun i => (w i).im
-  have huv_ne : u ≠ 0 ∨ v ≠ 0 := by
-    by_contra! hboth
-    exact hw (funext fun i => Complex.ext (congrFun hboth.1 i) (congrFun hboth.2 i))
   have hquad0 : ∑ j : Fin m, z j * (((u ⬝ᵥ (Q j *ᵥ u) + v ⬝ᵥ (Q j *ᵥ v) : ℝ)) : ℂ) = 0 := by
     rw [← dotProduct_zero (star w), ← hMw, hMz_eq, Matrix.sum_mulVec, dotProduct_sum]
     refine Finset.sum_congr rfl fun j _ => ?_
@@ -620,19 +488,19 @@ theorem detLinearForm_isHStable {m n : ℕ} {Q : Fin m → Matrix (Fin n) (Fin n
   have hre0 : ∑ j : Fin m, (z j).re * (u ⬝ᵥ (Q j *ᵥ u) + v ⬝ᵥ (Q j *ᵥ v)) = 0 := by
     simpa only [Complex.re_sum, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero,
       sub_zero, Complex.zero_re] using congrArg Complex.re hquad0
-  have hall_zero : ∀ j : Fin m, u ⬝ᵥ (Q j *ᵥ u) + v ⬝ᵥ (Q j *ᵥ v) = 0 := by
-    have hsum_eq := (Finset.sum_eq_zero_iff_of_nonneg fun j _ => mul_nonneg (hz j).le
-      (add_nonneg ((hQ j).dotProduct_mulVec_nonneg u) ((hQ j).dotProduct_mulVec_nonneg v))).mp hre0
-    exact fun j => (mul_eq_zero.mp (hsum_eq j (Finset.mem_univ j))).resolve_left (hz j).ne'
+  have hall_zero := (Finset.sum_eq_zero_iff_of_nonneg fun j _ => mul_nonneg (hz j).le
+    (add_nonneg ((hQ j).dotProduct_mulVec_nonneg u) ((hQ j).dotProduct_mulVec_nonneg v))).mp hre0
   have htot : u ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ u) + v ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ v) = 0 := by
     rw [Matrix.sum_mulVec, Matrix.sum_mulVec, dotProduct_sum, dotProduct_sum,
       ← Finset.sum_add_distrib]
-    exact Finset.sum_eq_zero fun j _ => hall_zero j
+    exact Finset.sum_eq_zero fun j _ =>
+      (mul_eq_zero.mp (hall_zero j (Finset.mem_univ j))).resolve_left (hz j).ne'
   have hu_nn : 0 ≤ u ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ u) := hsum.posSemidef.dotProduct_mulVec_nonneg u
   have hv_nn : 0 ≤ v ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ v) := hsum.posSemidef.dotProduct_mulVec_nonneg v
-  rcases huv_ne with hu_ne | hv_ne
-  · linarith [show 0 < u ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ u) from hsum.dotProduct_mulVec_pos hu_ne]
-  · linarith [show 0 < v ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ v) from hsum.dotProduct_mulVec_pos hv_ne]
+  by_cases hu : u = 0
+  · have hv : v ≠ 0 := fun hv => hw (funext fun i => Complex.ext (congrFun hu i) (congrFun hv i))
+    linarith [show 0 < v ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ v) from hsum.dotProduct_mulVec_pos hv]
+  · linarith [show 0 < u ⬝ᵥ ((∑ j : Fin m, Q j) *ᵥ u) from hsum.dotProduct_mulVec_pos hu]
 
 /-- Nonnegativity of the mixed discriminant of positive semidefinite matrices. -/
 theorem mixedDiscriminant_nonneg {n : ℕ} {Q : Fin n → Matrix (Fin n) (Fin n) ℝ}
@@ -641,32 +509,24 @@ theorem mixedDiscriminant_nonneg {n : ℕ} {Q : Fin n → Matrix (Fin n) (Fin n)
 
 private theorem linearIndependent_iff_det_of_ne_zero {n : ℕ} (v : Fin n → Fin n → ℝ) :
     LinearIndependent ℝ v ↔ (Matrix.of fun i j : Fin n => v j i).det ≠ 0 := by
-  set V : Matrix (Fin n) (Fin n) ℝ := Matrix.of fun i j : Fin n => v j i
-  have hmv : ∀ c : Fin n → ℝ, V *ᵥ c = ∑ j : Fin n, c j • v j := fun c => funext fun i => by
-    simp only [V, Matrix.mulVec, dotProduct, Matrix.of_apply, Finset.sum_apply, Pi.smul_apply,
-      smul_eq_mul, mul_comm]
+  have hmv (c : Fin n → ℝ) : (Matrix.of fun i j : Fin n => v j i) *ᵥ c = ∑ j : Fin n, c j • v j :=
+    funext fun _ => by simp [Matrix.mulVec, dotProduct, mul_comm]
   rw [← isUnit_iff_ne_zero, ← Matrix.isUnit_iff_isUnit_det, ← Matrix.mulVec_injective_iff_isUnit,
     Fintype.linearIndependent_iff]
-  refine ⟨fun hli x y hxy => funext fun j => sub_eq_zero.mp
-    (hli (x - y) (by rw [← hmv, Matrix.mulVec_sub, hxy, sub_self]) j),
-    fun hinj c hc j =>
-      congrFun (hinj (show V *ᵥ c = V *ᵥ 0 by rw [hmv c, hc, Matrix.mulVec_zero])) j⟩
+  exact ⟨fun hli x y hxy => funext fun j => sub_eq_zero.mp
+      (hli (x - y) (by rw [← hmv, Matrix.mulVec_sub, hxy, sub_self]) j),
+    fun hinj c hc j => congrFun (hinj (show (Matrix.of fun i j : Fin n => v j i) *ᵥ c =
+      (Matrix.of fun i j : Fin n => v j i) *ᵥ 0 by rw [hmv c, hc, Matrix.mulVec_zero])) j⟩
 
 private theorem psdFactor_mem_range_of_ne_zero {n : ℕ} {Q : Matrix (Fin n) (Fin n) ℝ}
     (h : Q.PosSemidef) {a : Fin n} (hne : psdFactor h a ≠ 0) :
     psdFactor h a ∈ LinearMap.range Q.mulVecLin := by
-  have heig_ne : h.isHermitian.eigenvalues a ≠ 0 := by
-    intro he0
-    refine hne (funext fun i => ?_)
-    simp only [psdFactor, he0, Real.sqrt_zero, zero_mul, Pi.zero_apply]
-  have hcol : (fun i : Fin n => (h.isHermitian.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) i a) =
-      ⇑(h.isHermitian.eigenvectorBasis a) := rfl
-  have hev := h.isHermitian.mulVec_eigenvectorBasis a
-  rw [← hcol] at hev
+  have heig_ne : h.isHermitian.eigenvalues a ≠ 0 := fun he0 =>
+    hne (funext fun i => by simp [psdFactor, he0])
   refine ⟨(Real.sqrt (h.isHermitian.eigenvalues a) / h.isHermitian.eigenvalues a) •
-      fun i : Fin n => (h.isHermitian.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ) i a, ?_⟩
-  rw [Matrix.mulVecLin_apply, Matrix.mulVec_smul, hev, smul_smul, div_mul_cancel₀ _ heig_ne]
-  ext i
+      ⇑(h.isHermitian.eigenvectorBasis a), ?_⟩
+  rw [Matrix.mulVecLin_apply, Matrix.mulVec_smul, h.isHermitian.mulVec_eigenvectorBasis a,
+    smul_smul, div_mul_cancel₀ _ heig_ne]
   rfl
 
 /-- **Panov–Bapat mixed discriminant positivity criterion** ([Panov1985]; [Bapat1989]): for positive
@@ -677,7 +537,7 @@ theorem mixedDiscriminant_pos_iff_exists_linearIndependent {n : ℕ}
     0 < mixedDiscriminant Q ↔
       ∃ v : Fin n → Fin n → ℝ,
         (∀ j, v j ∈ LinearMap.range (Q j).mulVecLin) ∧ LinearIndependent ℝ v := by
-  have hfac_pos : (0 : ℝ) < n.factorial := by exact_mod_cast Nat.factorial_pos n
+  have hfac_pos : (0 : ℝ) < n.factorial := by positivity
   set all1 : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm fun _ : Fin n => 1
   have hcoeff := congrArg (fun q : MvPolynomial (Fin n) ℝ => q.coeff all1)
     (factorial_mul_detLinearForm_eq_sum_sq hQ)
@@ -690,38 +550,36 @@ theorem mixedDiscriminant_pos_iff_exists_linearIndependent {n : ℕ}
     obtain ⟨p, _, hp⟩ := Finset.exists_ne_zero_of_sum_ne_zero hmul_ne
     rw [MvPolynomial.coeff_monomial] at hp
     split_ifs at hp with hpd
-    · have hbij : Function.Bijective (fun k : Fin n => (p k).fst) :=
+    · have hbij : Function.Bijective (fun k : Fin n => (p k).1) :=
         (sum_single_eq_allOnes_iff_bijective _).mp hpd.symm
-      set σ : Equiv.Perm (Fin n) := Equiv.ofBijective (fun k : Fin n => (p k).fst) hbij
-      have hσ_fst : ∀ j : Fin n, (p (σ.symm j)).fst = j := fun j =>
-        Equiv.ofBijective_apply_symm_apply _ hbij j
-      set v : Fin n → Fin n → ℝ := fun j => psdFactor (hQ j) (p (σ.symm j)).snd
+      set σ : Equiv.Perm (Fin n) := Equiv.ofBijective (fun k : Fin n => (p k).1) hbij
+      set v : Fin n → Fin n → ℝ := fun j => psdFactor (hQ j) (p (σ.symm j)).2
       set M₀ : Matrix (Fin n) (Fin n) ℝ :=
-        Matrix.of fun i k : Fin n => psdFactor (hQ (p k).fst) (p k).snd i
-      have hp_det_ne : M₀.det ≠ 0 := fun h0 => hp (by rw [h0, zero_pow (by decide)])
-      have htr : (Matrix.of fun i j : Fin n => v j i) = (M₀ᵀ.submatrix σ.symm id)ᵀ := by
-        ext i j
+        Matrix.of fun i k : Fin n => psdFactor (hQ (p k).1) (p k).2 i
+      have htr : (Matrix.of fun i j : Fin n => v j i) = (M₀ᵀ.submatrix σ.symm id)ᵀ :=
+        Matrix.ext fun i j => by
         dsimp only [v, M₀, Matrix.of_apply, Matrix.transpose_apply, Matrix.submatrix_apply, id_eq]
+        have hσ_fst : (p (σ.symm j)).1 = j := Equiv.ofBijective_apply_symm_apply _ hbij j
         rcases h : p (σ.symm j) with ⟨j', b⟩
-        obtain rfl : j' = j := by simpa [h] using hσ_fst j
+        obtain rfl : j' = j := by simpa [h] using hσ_fst
         rfl
       have hv_li : LinearIndependent ℝ v := (linearIndependent_iff_det_of_ne_zero v).mpr <| by
         rw [htr, Matrix.det_transpose, Matrix.det_permute, Matrix.det_transpose]
-        exact mul_ne_zero (Int.cast_ne_zero.mpr (Units.ne_zero _)) hp_det_ne
+        exact mul_ne_zero (Int.cast_ne_zero.mpr (Units.ne_zero _)) (fun h0 => hp (by simp [M₀, h0]))
       exact ⟨v, fun j => psdFactor_mem_range_of_ne_zero (hQ j) (hv_li.ne_zero j), hv_li⟩
     · exact absurd rfl hp
   · rintro ⟨v, hrange, hv_li⟩
     choose w hw using hrange
-    set B : Fin n → Matrix (Fin n) (Fin n) ℝ := fun j =>
-      Matrix.of fun i a : Fin n => psdFactor (hQ j) a i
-    set c : Fin n → Fin n → ℝ := fun j => (B j).transpose *ᵥ w j
-    have hv_sum : ∀ j i : Fin n, v j i = ∑ a : Fin n, c j a * psdFactor (hQ j) a i := fun j i => by
-      have hBB : B j * (B j).transpose = Q j := Matrix.ext fun r s => by
+    set B : Fin n → Matrix (Fin n) (Fin n) ℝ := fun j => Matrix.of fun i a => psdFactor (hQ j) a i
+    set c : Fin n → Fin n → ℝ := fun j => (B j)ᵀ *ᵥ w j
+    have hv_sum (j i : Fin n) : v j i = ∑ a : Fin n, c j a * psdFactor (hQ j) a i := by
+      have hBB : B j * (B j)ᵀ = Q j := Matrix.ext fun r s => by
         simpa only [B, Matrix.mul_apply, Matrix.of_apply, Matrix.transpose_apply] using
           psdFactor_sum_mul (hQ j) r s
       have hvj : v j = B j *ᵥ c j := by
         rw [← hw j, Matrix.mulVecLin_apply, ← hBB, Matrix.mulVec_mulVec]
       simpa only [B, Matrix.mulVec, dotProduct, Matrix.of_apply, mul_comm] using congrFun hvj i
+    have hv_det_ne := (linearIndependent_iff_det_of_ne_zero v).mp hv_li
     have hv_det_expand : (Matrix.of fun i j : Fin n => v j i).det =
         ∑ a : Fin n → Fin n, (∏ j : Fin n, c j (a j)) *
           (Matrix.of fun i j : Fin n => psdFactor (hQ j) (a j) i).det := by
@@ -732,22 +590,17 @@ theorem mixedDiscriminant_pos_iff_exists_linearIndependent {n : ℕ}
       simp_rw [Finset.prod_mul_distrib, mul_left_comm _ (∏ j : Fin n, c j (a j)), ← Finset.mul_sum]
       rw [Matrix.det_apply']
       rfl
-    have hv_det_ne := (linearIndependent_iff_det_of_ne_zero v).mp hv_li
     rw [hv_det_expand] at hv_det_ne
     obtain ⟨a, _, ha_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hv_det_ne
-    have hsum_pos : 0 < (n.factorial : ℝ) * mixedDiscriminant Q := by
-      rw [hcoeff]
-      refine Finset.sum_pos' (fun _ _ => by
-          rw [MvPolynomial.coeff_monomial]
-          split_ifs <;> positivity)
-        ⟨fun k => (k, a k), Finset.mem_univ _, ?_⟩
-      have hall : (∑ k : Fin n, Finsupp.single k 1) = all1 :=
-        (sum_single_eq_allOnes_iff_bijective id).mpr Function.bijective_id
-      rw [MvPolynomial.coeff_monomial]
-      dsimp only
-      rw [ite_eq_left hall.symm]
-      exact sq_pos_of_ne_zero (right_ne_zero_of_mul ha_ne)
-    exact pos_of_mul_pos_right hsum_pos hfac_pos.le
+    refine pos_of_mul_pos_right (hcoeff.symm ▸ Finset.sum_pos' (fun _ _ => by
+        rw [MvPolynomial.coeff_monomial]
+        split_ifs <;> positivity) ⟨fun k => (k, a k), Finset.mem_univ _, ?_⟩) hfac_pos.le
+    have hall : (∑ k : Fin n, Finsupp.single k 1) = all1 :=
+      (sum_single_eq_allOnes_iff_bijective id).mpr Function.bijective_id
+    rw [MvPolynomial.coeff_monomial]
+    dsimp only
+    rw [ite_eq_left hall.symm]
+    exact sq_pos_of_ne_zero (right_ne_zero_of_mul ha_ne)
 
 /-! ### Part 3: POVM Capacity Inequality, Bapat's Conjecture (Gurvits 2006), & Friedland's Bound -/
 
@@ -759,58 +612,51 @@ theorem prod_rpow_trace_le_det_sum_smul {m n : ℕ} {Q : Fin m → Matrix (Fin n
     {x : Fin m → ℝ} (hx : ∀ j, 0 < x j) :
     ∏ j : Fin m, (x j) ^ (Q j).trace ≤ (∑ j : Fin m, x j • Q j).det := by
   cases n with
-  | zero =>
-    have htr0 : ∀ j : Fin m, (Q j).trace = 0 := fun j => by simp [Matrix.trace]
-    simp only [htr0, Real.rpow_zero, Finset.prod_const_one, Matrix.det_isEmpty, le_refl]
+  | zero => simp [Matrix.trace]
   | succ n =>
     set A : Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ := ∑ j : Fin m, x j • Q j
-    have hA : A.PosDef := by
-      refine Matrix.PosDef.of_dotProduct_mulVec_pos
-        (Matrix.posSemidef_sum Finset.univ fun j _ => (hQ j).smul (hx j).le).isHermitian
-        fun v hv => ?_
-      have hv1 : 0 < star v ⬝ᵥ ((∑ j, Q j) *ᵥ v) :=
-        hsum.symm ▸ Matrix.PosDef.one.dotProduct_mulVec_pos hv
-      rw [Matrix.sum_mulVec, dotProduct_sum] at hv1
-      obtain ⟨j₀, _, hj₀_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hv1.ne'
-      simp only [A, Matrix.sum_mulVec, dotProduct_sum, Matrix.smul_mulVec, dotProduct_smul,
-        smul_eq_mul]
-      exact Finset.sum_pos' (fun j _ => mul_nonneg (hx j).le ((hQ j).dotProduct_mulVec_nonneg v))
-        ⟨j₀, Finset.mem_univ j₀, mul_pos (hx j₀)
-          (lt_of_le_of_ne ((hQ j₀).dotProduct_mulVec_nonneg v) hj₀_ne.symm)⟩
+    have hA : A.PosDef := Matrix.PosDef.of_dotProduct_mulVec_pos
+      (Matrix.posSemidef_sum Finset.univ fun j _ => (hQ j).smul (hx j).le).isHermitian
+      fun v hv => by
+        have hv1 : 0 < star v ⬝ᵥ ((∑ j, Q j) *ᵥ v) :=
+          hsum.symm ▸ Matrix.PosDef.one.dotProduct_mulVec_pos hv
+        rw [Matrix.sum_mulVec, dotProduct_sum] at hv1
+        obtain ⟨j₀, _, hj₀_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hv1.ne'
+        simp only [A, Matrix.sum_mulVec, dotProduct_sum, Matrix.smul_mulVec, dotProduct_smul,
+          smul_eq_mul]
+        exact Finset.sum_pos' (fun j _ => mul_nonneg (hx j).le ((hQ j).dotProduct_mulVec_nonneg v))
+          ⟨j₀, Finset.mem_univ j₀, mul_pos (hx j₀)
+            (lt_of_le_of_ne ((hQ j₀).dotProduct_mulVec_nonneg v) hj₀_ne.symm)⟩
     set U : Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ :=
       (hA.isHermitian.eigenvectorUnitary : Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ)
     set e : Fin (n + 1) → Fin (n + 1) → ℝ := fun k i => U i k
-    have hUU_left : U.transpose * U = 1 := by
-      simpa only [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial] using
-        Unitary.coe_star_mul_self hA.isHermitian.eigenvectorUnitary
-    have hUU_right : U * U.transpose = 1 := by
+    have hUU_right : U * Uᵀ = 1 := by
       simpa only [Unitary.coe_star, Matrix.star_eq_conjTranspose,
         Matrix.conjTranspose_eq_transpose_of_trivial] using
         Unitary.coe_mul_star_self hA.isHermitian.eigenvectorUnitary
-    have he_norm : ∀ k : Fin (n + 1), e k ⬝ᵥ e k = 1 := fun k => by
-      simpa only [e, dotProduct, Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply_eq]
-        using congrArg (fun M : Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ => M k k) hUU_left
+    have he_norm (k : Fin (n + 1)) : e k ⬝ᵥ e k = 1 := by
+      simpa only [e, dotProduct, Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply_eq,
+        Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial] using
+        congrArg (fun M : Matrix (Fin (n + 1)) (Fin (n + 1)) ℝ => M k k)
+          (Unitary.coe_star_mul_self hA.isHermitian.eigenvectorUnitary)
     set w : Fin (n + 1) → Fin m → ℝ := fun k j => e k ⬝ᵥ (Q j *ᵥ e k)
-    have hw_sum : ∀ k : Fin (n + 1), ∑ j : Fin m, w k j = 1 := fun k => by
+    have hw_sum (k : Fin (n + 1)) : ∑ j : Fin m, w k j = 1 := by
       simp only [w, ← dotProduct_sum, ← Matrix.sum_mulVec, hsum, Matrix.one_mulVec, he_norm k]
-    have hw_eig : ∀ k : Fin (n + 1), ∑ j : Fin m, w k j * x j = hA.isHermitian.eigenvalues k := by
-      intro k
-      have hdot : e k ⬝ᵥ (A *ᵥ e k) = hA.isHermitian.eigenvalues k := by
+    have hw_eig (k : Fin (n + 1)) : ∑ j : Fin m, w k j * x j = hA.isHermitian.eigenvalues k := by
+      rw [← show e k ⬝ᵥ (A *ᵥ e k) = hA.isHermitian.eigenvalues k by
         rw [show A *ᵥ e k = hA.isHermitian.eigenvalues k • e k from
-            hA.isHermitian.mulVec_eigenvectorBasis k,
-          dotProduct_smul, smul_eq_mul, he_norm k, mul_one]
-      rw [← hdot]
+          hA.isHermitian.mulVec_eigenvectorBasis k, dotProduct_smul, smul_eq_mul, he_norm k,
+          mul_one]]
       simp only [A, w, Matrix.sum_mulVec, dotProduct_sum, Matrix.smul_mulVec, dotProduct_smul,
         smul_eq_mul]
-      exact Finset.sum_congr rfl fun j _ => mul_comm _ _
-    have hw_tr : ∀ j : Fin m, ∑ k : Fin (n + 1), w k j = (Q j).trace := fun j => by
-      have hdiag : ∀ k : Fin (n + 1), w k j = (U.transpose * Q j * U) k k := fun k => by
-        sum_ring [w, e, dotProduct, Matrix.mulVec, Matrix.mul_apply, Matrix.transpose_apply]
-      calc ∑ k : Fin (n + 1), w k j
-          = (U.transpose * Q j * U).trace := by simp only [Matrix.trace, Matrix.diag_apply, hdiag]
-        _ = (Q j * (U * U.transpose)).trace := by
-            rw [Matrix.mul_assoc, Matrix.trace_mul_comm U.transpose (Q j * U), Matrix.mul_assoc]
-        _ = (Q j).trace := by rw [hUU_right, Matrix.mul_one]
+      exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
+    have hw_tr (j : Fin m) : ∑ k : Fin (n + 1), w k j = (Q j).trace := by
+      rw [show ∑ k : Fin (n + 1), w k j = (Uᵀ * Q j * U).trace from
+          Finset.sum_congr rfl fun k _ => by
+            sum_ring [w, e, dotProduct, Matrix.mulVec, Matrix.diag_apply, Matrix.mul_apply,
+              Matrix.transpose_apply],
+        Matrix.mul_assoc, Matrix.trace_mul_comm Uᵀ (Q j * U), Matrix.mul_assoc, hUU_right,
+        Matrix.mul_one]
     rw [hA.isHermitian.det_eq_prod_eigenvalues]
     simp only [RCLike.ofReal_real_eq_id, id_eq]
     calc ∏ j : Fin m, (x j) ^ (Q j).trace
@@ -821,7 +667,7 @@ theorem prod_rpow_trace_le_det_sum_smul {m n : ℕ} {Q : Fin m → Matrix (Fin n
           Finset.prod_le_prod₀ (fun _ _ => Finset.prod_nonneg fun _ _ =>
             Real.rpow_nonneg (hx _).le _) fun k _ =>
               hw_eig k ▸ Real.geom_mean_le_arith_mean_weighted Finset.univ (w k) x
-                (fun j _ => (hQ j).dotProduct_mulVec_nonneg (e k)) (hw_sum k) (fun j _ => (hx j).le)
+                (fun j _ => (hQ j).dotProduct_mulVec_nonneg (e k)) (hw_sum k) fun j _ => (hx j).le
 
 /-- A tuple `Q : Fin n → Matrix (Fin n) (Fin n) ℝ` is *doubly stochastic positive semidefinite* if
 each `Q j` is positive semidefinite of unit trace and `∑ j, Q j = 1`. -/
@@ -833,42 +679,25 @@ theorem one_le_capacity_detLinearForm {n : ℕ} {Q : Fin n → Matrix (Fin n) (F
     (hQ : IsDoublyStochasticPSD Q) : 1 ≤ (detLinearForm Q).capacity := by
   obtain ⟨hpsd, htr, hsum⟩ := hQ
   refine MvPolynomial.le_capacity_of_forall fun x hx => ?_
-  rw [one_mul]
   have heval : MvPolynomial.eval x (detLinearForm Q) = (∑ j : Fin n, x j • Q j).det := by
-    unfold detLinearForm
-    rw [RingHom.map_det]
-    congr 1
-    ext i k
-    simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.sum_apply, Matrix.smul_apply,
-      smul_eq_mul, map_sum, map_mul, MvPolynomial.eval_X, MvPolynomial.eval_C]
-  rw [heval]
-  calc ∏ j : Fin n, x j
-      = ∏ j : Fin n, (x j) ^ (Q j).trace := by
-        refine Finset.prod_congr rfl fun j _ => by rw [htr j, Real.rpow_one]
-    _ ≤ (∑ j : Fin n, x j • Q j).det := prod_rpow_trace_le_det_sum_smul hpsd hsum hx
+    rw [detLinearForm, RingHom.map_det]
+    exact congrArg Matrix.det (Matrix.ext fun _ _ => by simp [RingHom.mapMatrix_apply])
+  rw [one_mul, heval]
+  simpa only [htr, Real.rpow_one] using prod_rpow_trace_le_det_sum_smul hpsd hsum hx
 
 /-- **Gurvits's rank-refined mixed discriminant lower bound** [Gurvits2008]. -/
 theorem gurvits_rank_mixedDiscriminant_lower_bound {n : ℕ} {Q : Fin n → Matrix (Fin n) (Fin n) ℝ}
     (hQ : IsDoublyStochasticPSD Q) :
     ∏ j : Fin n, gurvitsFactor (min (Q j).rank (n - j.val)) ≤ mixedDiscriminant Q := by
   obtain ⟨hpsd, htr, hsum⟩ := hQ
-  have hcap : 1 ≤ (detLinearForm Q).capacity :=
-    one_le_capacity_detLinearForm ⟨hpsd, htr, hsum⟩
-  have hst : IsHStable (detLinearForm Q) :=
-    detLinearForm_isHStable hpsd (hsum.symm ▸ Matrix.PosDef.one)
-  have hdeg : ∀ j d, (detLinearForm Q).coeff d ≠ 0 → d j ≤ (Q j).rank := fun j d hd =>
-    (MvPolynomial.le_degreeOf_of_mem_support j (MvPolynomial.mem_support_iff.mpr hd)).trans
-      (detLinearForm_degreeOf_le_rank Q j)
   have hmaster := gurvits_capacity_lower_bound (detLinearForm Q) (fun j => (Q j).rank)
-    (detLinearForm_isHomogeneous Q) (detLinearForm_isNonnegPoly hpsd) hst hdeg
-  have hprod_nn : 0 ≤ ∏ j : Fin n, gurvitsFactor (min (Q j).rank (n - j.val)) :=
-    Finset.prod_nonneg fun _ _ => (gurvitsFactor_pos _).le
-  calc ∏ j : Fin n, gurvitsFactor (min (Q j).rank (n - j.val))
-      = 1 * ∏ j : Fin n, gurvitsFactor (min (Q j).rank (n - j.val)) := (one_mul _).symm
-    _ ≤ (detLinearForm Q).capacity *
-          ∏ j : Fin n, gurvitsFactor (min (Q j).rank (n - j.val)) :=
-        mul_le_mul_of_nonneg_right hcap hprod_nn
-    _ ≤ mixedDiscriminant Q := hmaster
+    (detLinearForm_isHomogeneous Q) (detLinearForm_isNonnegPoly hpsd)
+    (detLinearForm_isHStable hpsd (hsum.symm ▸ Matrix.PosDef.one))
+    fun j d hd =>
+      (MvPolynomial.le_degreeOf_of_mem_support j (MvPolynomial.mem_support_iff.mpr hd)).trans
+      (detLinearForm_degreeOf_le_rank Q j)
+  exact (le_mul_of_one_le_left (Finset.prod_nonneg fun _ _ => (gurvitsFactor_pos _).le)
+    (one_le_capacity_detLinearForm ⟨hpsd, htr, hsum⟩)).trans hmaster
 
 /-- **Bapat's conjecture / Gurvits's mixed discriminant theorem** ([Bapat1989]; [Gurvits2006];
 [Gurvits2008]): every doubly stochastic positive semidefinite `n`-tuple satisfies
@@ -877,20 +706,11 @@ from diagonal matrices to non-commuting positive semidefinite operators. -/
 theorem factorial_div_pow_le_mixedDiscriminant {n : ℕ} {Q : Fin n → Matrix (Fin n) (Fin n) ℝ}
     (hQ : IsDoublyStochasticPSD Q) :
     (n.factorial : ℝ) / (n : ℝ) ^ n ≤ mixedDiscriminant Q := by
-  have hgurv := gurvits_rank_mixedDiscriminant_lower_bound hQ
-  have hrev : ∏ j : Fin n, gurvitsFactor (n - j.val) =
-      ∏ j : Fin n, gurvitsFactor (j.val + 1) := by
-    refine Fintype.prod_equiv Fin.revPerm _ _ fun j => ?_
-    congr 1
-    simp only [Fin.revPerm_apply, Fin.val_rev]
-    omega
-  calc (n.factorial : ℝ) / (n : ℝ) ^ n
-      = ∏ j : Fin n, gurvitsFactor (j.val + 1) := (prod_gurvitsFactor_eq_factorial_div_pow n).symm
-    _ = ∏ j : Fin n, gurvitsFactor (n - j.val) := hrev.symm
-    _ ≤ ∏ j : Fin n, gurvitsFactor (min (Q j).rank (n - j.val)) :=
-        Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le) fun _ _ =>
-          gurvitsFactor_anti (min_le_right _ _)
-    _ ≤ mixedDiscriminant Q := hgurv
+  have hrev : ∏ j : Fin n, gurvitsFactor (n - j.val) = ∏ j : Fin n, gurvitsFactor (j.val + 1) :=
+    Fintype.prod_equiv Fin.revPerm _ _ fun j => congrArg gurvitsFactor (by simp; omega)
+  rw [← prod_gurvitsFactor_eq_factorial_div_pow n, ← hrev]
+  exact (Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le) fun _ _ =>
+    gurvitsFactor_anti (min_le_right _ _)).trans (gurvits_rank_mixedDiscriminant_lower_bound hQ)
 
 /-- Exact tightness of `factorial_div_pow_le_mixedDiscriminant` at `Q j = (n : ℝ)⁻¹ • 1`. -/
 theorem mixedDiscriminant_uniformPSD (n : ℕ) :
@@ -902,26 +722,12 @@ theorem mixedDiscriminant_uniformPSD (n : ℕ) :
 private theorem exp_neg_lt_factorial_div_pow {n : ℕ} (hn : 1 ≤ n) :
     Real.exp (-(n : ℝ)) < (n.factorial : ℝ) / (n : ℝ) ^ n := by
   have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn
-  have hsum := Real.sum_le_exp_of_nonneg hn_pos.le (n + 1)
-  have hsub : ({0, n} : Finset ℕ) ⊆ Finset.range (n + 1) := by
-    intro i hi
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hi
-    rw [Finset.mem_range]
-    rcases hi with rfl | rfl <;> omega
-  have hpair : 1 + (n : ℝ) ^ n / (n.factorial : ℝ) ≤ Real.exp (n : ℝ) := by
-    have hle : ∑ i ∈ ({0, n} : Finset ℕ), (n : ℝ) ^ i / (i.factorial : ℝ) ≤
-        ∑ i ∈ Finset.range (n + 1), (n : ℝ) ^ i / (i.factorial : ℝ) :=
-      Finset.sum_le_sum_of_subset_of_nonneg hsub fun i _ _ =>
-        div_nonneg (pow_nonneg hn_pos.le i) (Nat.cast_nonneg i.factorial)
-    rw [Finset.sum_pair (by omega)] at hle
-    simp only [pow_zero, Nat.factorial_zero, Nat.cast_one, div_one] at hle
-    exact hle.trans hsum
-  have hlt : (n : ℝ) ^ n / (n.factorial : ℝ) < Real.exp (n : ℝ) := by linarith
-  have hratio_pos : 0 < (n : ℝ) ^ n / (n.factorial : ℝ) := by positivity
-  rw [Real.exp_neg]
-  calc (Real.exp (n : ℝ))⁻¹
-      < ((n : ℝ) ^ n / (n.factorial : ℝ))⁻¹ := inv_strictAnti₀ hratio_pos hlt
-    _ = (n.factorial : ℝ) / (n : ℝ) ^ n := inv_div _ _
+  have hle : ∑ i ∈ ({0, n} : Finset ℕ), (n : ℝ) ^ i / (i.factorial : ℝ) ≤ Real.exp (n : ℝ) :=
+    (Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => by grind)
+      fun _ _ _ => by positivity).trans (Real.sum_le_exp_of_nonneg hn_pos.le (n + 1))
+  rw [Finset.sum_pair (by omega), pow_zero, Nat.factorial_zero, Nat.cast_one, div_one] at hle
+  rw [Real.exp_neg, ← inv_div]
+  exact inv_strictAnti₀ (by positivity) (by linarith)
 
 /-- **Friedland's strict `exp (-n)` lower bound** (`1 ≤ n`; [Friedland1979]) for doubly stochastic
 mixed discriminants. -/
@@ -942,12 +748,9 @@ private theorem mixedDiscriminant_smul {R : Type*} [CommRing R] {n : ℕ}
     (c : R) (Q : Fin n → Matrix (Fin n) (Fin n) R) :
     mixedDiscriminant (fun j => c • Q j) = c ^ n * mixedDiscriminant Q := by
   rw [mixedDiscriminant_eq_sum_perm, mixedDiscriminant_eq_sum_perm, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun σ _ => ?_
-  have hsmul : (Matrix.of fun i k : Fin n => (c • Q (σ k)) i k) =
-      c • Matrix.of fun i k : Fin n => Q (σ k) i k := by
-    ext i k
-    rfl
-  rw [hsmul, Matrix.det_smul, Fintype.card_fin]
+  exact Finset.sum_congr rfl fun σ _ => by
+    rw [show (Matrix.of fun i k : Fin n => (c • Q (σ k)) i k) =
+      c • Matrix.of fun i k : Fin n => Q (σ k) i k from rfl, Matrix.det_smul, Fintype.card_fin]
 
 private theorem operator_gurvits_rank_bound {n k : ℕ} (hk : 1 ≤ k)
     {Q : Fin n → Matrix (Fin n) (Fin n) ℝ} (hpsd : ∀ j, (Q j).PosSemidef)
@@ -956,26 +759,19 @@ private theorem operator_gurvits_rank_bound {n k : ℕ} (hk : 1 ≤ k)
     (k : ℝ) ^ n * ∏ j : Fin n, gurvitsFactor (min k (n - j.val)) ≤ mixedDiscriminant Q := by
   have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
   set Q' : Fin n → Matrix (Fin n) (Fin n) ℝ := fun j => (k : ℝ)⁻¹ • Q j
-  have hQ'_ds : IsDoublyStochasticPSD Q' := by
-    refine ⟨fun j => (hpsd j).smul (by positivity), fun j => ?_, ?_⟩
-    · simp only [Q', Matrix.trace_smul, htr j, smul_eq_mul, inv_mul_cancel₀ hk_pos.ne']
-    · simp only [Q', ← Finset.smul_sum, hsum, smul_smul, inv_mul_cancel₀ hk_pos.ne', one_smul]
-  have hQ'_rk : ∀ j : Fin n, (Q' j).rank ≤ k := by
-    intro j
-    have hmul : Q' j = ((k : ℝ)⁻¹ • (1 : Matrix (Fin n) (Fin n) ℝ)) * Q j := by
-      rw [smul_mul_assoc, Matrix.one_mul]
-    exact (hmul ▸ Matrix.rank_mul_le_right _ _).trans (hrk j)
-  have hQ_eq : Q = fun j => (k : ℝ) • Q' j := by
-    ext j i r
-    simp only [Q', Matrix.smul_apply, smul_smul, mul_inv_cancel₀ hk_pos.ne', one_smul]
-  have hmd : mixedDiscriminant Q = (k : ℝ) ^ n * mixedDiscriminant Q' := by
-    conv_lhs => rw [hQ_eq]
-    exact mixedDiscriminant_smul (k : ℝ) Q'
-  rw [hmd]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  exact (Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le) fun j _ =>
-    gurvitsFactor_anti (min_le_min_right _ (hQ'_rk j))).trans
-    (gurvits_rank_mixedDiscriminant_lower_bound hQ'_ds)
+  have hQ'_ds : IsDoublyStochasticPSD Q' :=
+    ⟨fun j => (hpsd j).smul (by positivity),
+      fun j => by simp [Q', Matrix.trace_smul, htr j, hk_pos.ne'],
+      by simp [Q', ← Finset.smul_sum, hsum, smul_smul, hk_pos.ne']⟩
+  have hQ'_rk (j : Fin n) : (Q' j).rank ≤ k := by
+    rw [show Q' j = ((k : ℝ)⁻¹ • (1 : Matrix (Fin n) (Fin n) ℝ)) * Q j by
+      rw [smul_mul_assoc, Matrix.one_mul]]
+    exact (Matrix.rank_mul_le_right _ _).trans (hrk j)
+  rw [show Q = fun j => (k : ℝ) • Q' j from funext fun j => by
+    simp [Q', smul_smul, hk_pos.ne'], mixedDiscriminant_smul]
+  exact mul_le_mul_of_nonneg_left ((Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le)
+    fun j _ => gurvitsFactor_anti (min_le_min_right _ (hQ'_rk j))).trans
+      (gurvits_rank_mixedDiscriminant_lower_bound hQ'_ds)) (by positivity)
 
 /-- **Gurvits's operator Schrijver theorem** [Gurvits2008]: if each `Q j` is positive semidefinite
 of trace `k` and rank `≤ k` (`2 ≤ k`) with `∑ j, Q j = k • 1`, then
@@ -988,12 +784,9 @@ theorem operator_schrijver_mixedDiscriminant_lower_bound {n k : ℕ} (hk : 2 ≤
   rw [← mul_gurvitsFactor_eq hk, mul_pow]
   refine (mul_le_mul_of_nonneg_left ?_ (by positivity)).trans
     (operator_gurvits_rank_bound (by omega) hpsd htr hsum hrk)
-  calc gurvitsFactor k ^ n
-      = ∏ _j : Fin n, gurvitsFactor k := by
-        rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-    _ ≤ ∏ j : Fin n, gurvitsFactor (min k (n - j.val)) :=
-        Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le) fun _ _ =>
-          gurvitsFactor_anti (min_le_left _ _)
+  rw [show gurvitsFactor k ^ n = ∏ _ : Fin n, gurvitsFactor k by simp]
+  exact Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le) fun _ _ =>
+    gurvitsFactor_anti (min_le_left _ _)
 
 private theorem prod_gurvitsFactor_min_ge {n k m : ℕ} (hmk : m ≤ k) (hmn : m ≤ n) :
     gurvitsFactor k ^ (n - m) * ((m.factorial : ℝ) / (m : ℝ) ^ m) ≤
@@ -1004,19 +797,14 @@ private theorem prod_gurvitsFactor_min_ge {n k m : ℕ} (hmk : m ≤ k) (hmn : m
     (fun j => gurvitsFactor (min k (n - j.val))) (fun _ => rfl), Fintype.prod_sum_type]
   refine mul_le_mul ?_ (le_of_eq ?_) (by positivity)
     (Finset.prod_nonneg fun _ _ => (gurvitsFactor_pos _).le)
-  · calc gurvitsFactor k ^ (n - m)
-        = ∏ _i : Fin (n - m), gurvitsFactor k := by
-          rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-      _ ≤ ∏ i : Fin (n - m), gurvitsFactor (min k (n - (e (Sum.inl i)).val)) :=
-          Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le) fun _ _ =>
-            gurvitsFactor_anti (min_le_left _ _)
+  · rw [show gurvitsFactor k ^ (n - m) = ∏ _ : Fin (n - m), gurvitsFactor k by simp]
+    exact Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos _).le) fun _ _ =>
+      gurvitsFactor_anti (min_le_left _ _)
   · rw [← prod_gurvitsFactor_eq_factorial_div_pow m]
-    refine Fintype.prod_equiv Fin.revPerm _ _ fun i => ?_
-    congr 1
-    have he : (e (Sum.inr (Fin.revPerm i))).val = (n - m) + (m - (i.val + 1)) := by
-      simp [e, Fin.revPerm_apply, Fin.val_rev]
-    rw [he]
-    omega
+    exact Fintype.prod_equiv Fin.revPerm _ _ fun i => congrArg gurvitsFactor <| by
+      simp only [e, Equiv.trans_apply, finSumFinEquiv_apply_right, finCongr_apply, Fin.val_cast,
+        Fin.val_natAdd, Fin.revPerm_apply, Fin.val_rev]
+      omega
 
 /-- **Sharp `K_{k, k}`-exact operator Schrijver bound** (`2 ≤ k ≤ n`): retains the exact final `k`
 Gurvits factors `∏_{m=1}^k g(m) = k! / k^k`, strictly improving the uniform-factor bound for every
@@ -1028,16 +816,14 @@ theorem sharp_operator_schrijver_mixedDiscriminant_lower_bound {n k : ℕ} (hk :
     (k.factorial : ℝ) * (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ (n - k) ≤
       mixedDiscriminant Q := by
   have hk_ne : (k : ℝ) ≠ 0 := by exact_mod_cast (show k ≠ 0 by omega)
-  have hpow : (k : ℝ) ^ n = (k : ℝ) ^ (n - k) * (k : ℝ) ^ k := by
-    rw [← pow_add, Nat.sub_add_cancel hkn]
-  rw [← mul_gurvitsFactor_eq hk, mul_pow]
-  calc (k.factorial : ℝ) * ((k : ℝ) ^ (n - k) * gurvitsFactor k ^ (n - k))
-      = (k : ℝ) ^ n * (gurvitsFactor k ^ (n - k) * ((k.factorial : ℝ) / (k : ℝ) ^ k)) := by
-        rw [hpow]
-        field_simp
-    _ ≤ (k : ℝ) ^ n * ∏ j : Fin n, gurvitsFactor (min k (n - j.val)) :=
-        mul_le_mul_of_nonneg_left (prod_gurvitsFactor_min_ge le_rfl hkn) (by positivity)
-    _ ≤ mixedDiscriminant Q := operator_gurvits_rank_bound (by omega) hpsd htr hsum hrk
+  rw [← mul_gurvitsFactor_eq hk, mul_pow,
+    show (k.factorial : ℝ) * ((k : ℝ) ^ (n - k) * gurvitsFactor k ^ (n - k)) =
+      (k : ℝ) ^ n * (gurvitsFactor k ^ (n - k) * ((k.factorial : ℝ) / (k : ℝ) ^ k)) by
+        rw [show (k : ℝ) ^ n = (k : ℝ) ^ (n - k) * (k : ℝ) ^ k by
+          rw [← pow_add, Nat.sub_add_cancel hkn]]
+        field_simp]
+  exact (mul_le_mul_of_nonneg_left (prod_gurvitsFactor_min_ge le_rfl hkn) (by positivity)).trans
+    (operator_gurvits_rank_bound (by omega) hpsd htr hsum hrk)
 
 private theorem sum_diagonal_col_eq_smul_one {n k : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
     (hrow : ∀ i, ∑ j, A i j = (k : ℝ)) :
@@ -1046,8 +832,7 @@ private theorem sum_diagonal_col_eq_smul_one {n k : ℕ} {A : Matrix (Fin n) (Fi
   simp only [Matrix.sum_apply, Matrix.diagonal_apply, Matrix.smul_apply, Matrix.one_apply,
     smul_eq_mul]
   split_ifs with hir
-  · rw [hir, mul_one]
-    exact hrow r
+  · simpa [hir] using hrow r
   · simp
 
 private theorem rank_diagonal_col_le {n k : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
@@ -1092,28 +877,20 @@ theorem voorhoeve_gurvits_permanent_lower_bound_nat {n : ℕ} (hn : 2 ≤ n)
   have hgurv := Matrix.gurvits_regular_permanent_lower_bound (k := 3) (by decide) hrow hcol
   have htail : (4 / 9 : ℝ) ^ (n - 2) * (1 / 2) ≤
       ∏ i : Fin n, gurvitsFactor (min 3 (n - i.val)) := by
-    have h :=
+    simpa only [show gurvitsFactor 3 = 4 / 9 by unfold gurvitsFactor; norm_num,
+      show ((2 : ℕ).factorial : ℝ) / ((2 : ℕ) : ℝ) ^ 2 = 1 / 2 by norm_num] using
       prod_gurvitsFactor_min_ge (n := n) (k := 3) (m := 2) (by decide) hn
-    have hg3 : gurvitsFactor 3 = 4 / 9 := by
-      unfold gurvitsFactor
-      norm_num
-    rwa [hg3, show ((2 : ℕ).factorial : ℝ) / ((2 : ℕ) : ℝ) ^ 2 = 1 / 2 by norm_num] at h
-  have hpow3 : ((3 : ℕ) : ℝ) ^ n = (3 : ℝ) ^ (n - 2) * 9 := by
-    rw [show n = (n - 2) + 2 by omega, pow_add]
-    norm_num
+  have h1 : (3 : ℝ) ^ (n - 2) * 9 * ((4 / 9 : ℝ) ^ (n - 2) * (1 / 2)) ≤ (A.permanent : ℝ) :=
+    (mul_le_mul_of_nonneg_left htail (by positivity)).trans
+      ((show ((3 : ℕ) : ℝ) ^ n = (3 : ℝ) ^ (n - 2) * 9 by
+        rw [show n = (n - 2) + 2 by omega, pow_add]; norm_num) ▸ hgurv)
   have hreal : (9 : ℝ) * (4 : ℝ) ^ (n - 2) ≤ 2 * (3 : ℝ) ^ (n - 2) * (A.permanent : ℝ) := by
-    have h1 : (3 : ℝ) ^ (n - 2) * 9 * ((4 / 9 : ℝ) ^ (n - 2) * (1 / 2)) ≤ (A.permanent : ℝ) :=
-      (mul_le_mul_of_nonneg_left htail (by positivity)).trans (hpow3 ▸ hgurv)
-    have hcomb : (3 : ℝ) ^ (n - 2) * (3 : ℝ) ^ (n - 2) * (4 / 9 : ℝ) ^ (n - 2) =
-        (4 : ℝ) ^ (n - 2) := by
-      rw [← mul_pow, ← mul_pow]
-      norm_num
-    calc (9 : ℝ) * (4 : ℝ) ^ (n - 2)
-        = 2 * (3 : ℝ) ^ (n - 2) * ((3 : ℝ) ^ (n - 2) * 9 * ((4 / 9 : ℝ) ^ (n - 2) * (1 / 2))) := by
-          rw [← hcomb]
-          ring
-      _ ≤ 2 * (3 : ℝ) ^ (n - 2) * (A.permanent : ℝ) :=
-          mul_le_mul_of_nonneg_left h1 (by positivity)
+    rw [show (9 : ℝ) * (4 : ℝ) ^ (n - 2) =
+        2 * (3 : ℝ) ^ (n - 2) * ((3 : ℝ) ^ (n - 2) * 9 * ((4 / 9 : ℝ) ^ (n - 2) * (1 / 2))) by
+      rw [show (4 : ℝ) ^ (n - 2) = (3 : ℝ) ^ (n - 2) * (3 : ℝ) ^ (n - 2) * (4 / 9 : ℝ) ^ (n - 2) by
+        rw [← mul_pow, ← mul_pow]; norm_num]
+      ring]
+    exact mul_le_mul_of_nonneg_left h1 (by positivity)
   exact_mod_cast hreal
 
 /-- **Division-free two-sided Schrijver–Brégman regular `0/1` permanent pincer** (combining
@@ -1126,12 +903,12 @@ theorem schrijver_bregman_permanent_pincer {n k : ℕ} (hk : 2 ≤ k)
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.2 (by omega)
   have hk1_pos : (0 : ℝ) < (k : ℝ) - 1 := sub_pos.2 (Nat.one_lt_cast.2 (by omega))
   refine ⟨?_, ?_⟩
-  · have hsch := Matrix.schrijver_permanent_lower_bound hk hrow hcol
-    have hpow := pow_le_pow_left₀ (by positivity) hsch k
-    rw [← pow_mul, div_pow, div_le_iff₀ (by positivity), ← pow_mul, ← pow_mul] at hpow
-    have hsub : ((k - 1 : ℕ) : ℝ) = (k : ℝ) - 1 := by
-      simpa only [Nat.cast_one] using Nat.cast_sub (show 1 ≤ k by omega)
-    rw [← hsub, show (k - 1) * (n * k) = (k - 1) * k * n by ring,
+  · have hpow := pow_le_pow_left₀ (by positivity)
+      (Matrix.schrijver_permanent_lower_bound hk hrow hcol) k
+    rw [← pow_mul, div_pow, div_le_iff₀ (by positivity), ← pow_mul, ← pow_mul,
+      ← show ((k - 1 : ℕ) : ℝ) = (k : ℝ) - 1 by
+        simpa only [Nat.cast_one] using Nat.cast_sub (by omega : 1 ≤ k),
+      show (k - 1) * (n * k) = (k - 1) * k * n by ring,
       show (k - 2) * (n * k) = (k - 2) * k * n by ring, mul_comm ((A.permanent : ℝ) ^ k)] at hpow
     exact_mod_cast hpow
   · have hbreg := Matrix.permanent_le_factorial_rpow_card_div h01 hrow
@@ -1151,11 +928,10 @@ theorem cubic_bipartite_permanent_pincer {n : ℕ} (hn : 1 ≤ n)
   have hn3 : 3 ≤ n := by
     have hsum : ∑ j : Fin n, A ⟨0, by omega⟩ j ≤ ∑ _j : Fin n, 1 :=
       Finset.sum_le_sum fun j _ => h01 ⟨0, by omega⟩ j
-    rw [hrow, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] at hsum
-    exact hsum
-  refine ⟨voorhoeve_gurvits_permanent_lower_bound_nat (by omega) hrow hcol, ?_⟩
-  have hb := (schrijver_bregman_permanent_pincer (k := 3) (by decide) h01 hrow hcol).right
-  simpa only [Nat.factorial] using hb
+    simpa [hrow] using hsum
+  exact ⟨voorhoeve_gurvits_permanent_lower_bound_nat (by omega) hrow hcol,
+    by simpa only [Nat.factorial] using
+      (schrijver_bregman_permanent_pincer (k := 3) (by decide) h01 hrow hcol).2⟩
 
 private theorem factorial_le_exp_mul_pow_div_exp :
     ∀ d : ℕ, ((d + 1).factorial : ℝ) ≤
@@ -1167,31 +943,23 @@ private theorem factorial_le_exp_mul_pow_div_exp :
     have ih := factorial_le_exp_mul_pow_div_exp d
     set a : ℝ := ((d + 1 : ℕ) : ℝ)
     have ha : 0 < a := by positivity
-    have ha1 : ((d + 1 + 1 : ℕ) : ℝ) = a + 1 := by push_cast [a]; ring
-    have hexp_le : (a / (a + 1)) ^ (d + 2) ≤ Real.exp (-1) := by
-      have h1 : a / (a + 1) = -(1 / (a + 1)) + 1 := by field_simp; ring
-      have h2 : a / (a + 1) ≤ Real.exp (-(1 / (a + 1))) := by
-        rw [h1]
-        exact Real.add_one_le_exp _
-      calc (a / (a + 1)) ^ (d + 2)
-          ≤ (Real.exp (-(1 / (a + 1)))) ^ (d + 2) :=
-            pow_le_pow_left₀ (by positivity) h2 (d + 2)
-        _ = Real.exp (-1) := by
-            rw [← Real.exp_natCast_mul]
-            congr 1
-            have hd2 : ((d + 2 : ℕ) : ℝ) = a + 1 := by push_cast [a]; ring
-            rw [hd2]
-            field_simp
     have hpow_le : a ^ (d + 2) * Real.exp 1 ≤ (a + 1) ^ (d + 2) := by
-      rw [div_pow, Real.exp_neg, div_le_iff₀ (by positivity)] at hexp_le
-      have hmul := mul_le_mul_of_nonneg_right hexp_le (Real.exp_pos 1).le
-      have hrhs : (Real.exp 1)⁻¹ * (a + 1) ^ (d + 2) * Real.exp 1 = (a + 1) ^ (d + 2) := by
-        have hne := (Real.exp_pos 1).ne'
-        field_simp
-      linarith
-    have hfac : ((d + 1 + 1).factorial : ℝ) = (a + 1) * ((d + 1).factorial : ℝ) := by
-      rw [Nat.factorial_succ, Nat.cast_mul, ha1]
-    rw [hfac, ha1]
+      have hexp : (a / (a + 1)) ^ (d + 2) ≤ Real.exp (-1) := by
+        have h2 : a / (a + 1) ≤ Real.exp (-(1 / (a + 1))) := by
+          rw [show a / (a + 1) = -(1 / (a + 1)) + 1 by field_simp; ring]
+          exact Real.add_one_le_exp _
+        calc (a / (a + 1)) ^ (d + 2) ≤ (Real.exp (-(1 / (a + 1)))) ^ (d + 2) :=
+              pow_le_pow_left₀ (by positivity) h2 (d + 2)
+          _ = Real.exp (-1) := by
+              rw [← Real.exp_natCast_mul]
+              congr 1
+              rw [show ((d + 2 : ℕ) : ℝ) = a + 1 by push_cast [a]; ring]
+              field_simp
+      rw [div_pow, Real.exp_neg, div_le_iff₀ (by positivity)] at hexp
+      have hmul := mul_le_mul_of_nonneg_right hexp (Real.exp_pos 1).le
+      have hne := (Real.exp_pos 1).ne'
+      rwa [mul_right_comm, inv_mul_cancel₀ hne, one_mul] at hmul
+    rw [Nat.factorial_succ, Nat.cast_mul, show ((d + 1 + 1 : ℕ) : ℝ) = a + 1 by push_cast [a]; ring]
     calc (a + 1) * ((d + 1).factorial : ℝ)
         ≤ (a + 1) * (Real.exp 1 * a * (a / Real.exp 1) ^ (d + 1)) :=
           mul_le_mul_of_nonneg_left ih (by positivity)
@@ -1214,51 +982,34 @@ theorem schrijver_bregman_base_sandwich {k : ℕ} (hk : 2 ≤ k) :
   have hk1_pos : (0 : ℝ) < (k : ℝ) - 1 := sub_pos.2 (Nat.one_lt_cast.2 (by omega))
   refine ⟨?_, ?_, ?_⟩
   · have hlt1 : (k : ℝ) / (k - 1 : ℝ) < Real.exp (1 / (k - 1 : ℝ)) := by
-      have h1 : (k : ℝ) / (k - 1 : ℝ) = 1 / (k - 1 : ℝ) + 1 := by field_simp; ring
-      rw [h1]
+      rw [show (k : ℝ) / (k - 1 : ℝ) = 1 / (k - 1 : ℝ) + 1 by field_simp; ring]
       exact Real.add_one_lt_exp (by positivity)
-    have hpow : ((k : ℝ) / (k - 1 : ℝ)) ^ (k - 1) < Real.exp 1 := by
-      calc ((k : ℝ) / (k - 1 : ℝ)) ^ (k - 1)
-          < (Real.exp (1 / (k - 1 : ℝ))) ^ (k - 1) :=
-            pow_lt_pow_left₀ hlt1 (by positivity) (by omega)
-        _ = Real.exp 1 := by
-            rw [← Real.exp_natCast_mul]
-            congr 1
-            have hcast : ((k - 1 : ℕ) : ℝ) = (k : ℝ) - 1 := by
-              simpa only [Nat.cast_one] using Nat.cast_sub (show 1 ≤ k by omega)
-            rw [hcast]
-            field_simp
-    rw [div_pow, div_lt_iff₀ (by positivity)] at hpow
-    have hexp : k - 1 = (k - 2) + 1 := by omega
-    have hk_pow : (k : ℝ) ^ (k - 1) = (k : ℝ) ^ (k - 2) * (k : ℝ) := by
-      rw [hexp, pow_succ]
-    rw [hk_pow] at hpow
+    have hpow : ((k : ℝ) / (k - 1 : ℝ)) ^ (k - 1) < Real.exp 1 :=
+      (pow_lt_pow_left₀ hlt1 (by positivity) (by omega)).trans_eq <| by
+        rw [← Real.exp_natCast_mul]
+        congr 1
+        rw [show ((k - 1 : ℕ) : ℝ) = (k : ℝ) - 1 by
+          simpa only [Nat.cast_one] using Nat.cast_sub (by omega : 1 ≤ k)]
+        field_simp
+    rw [div_pow, div_lt_iff₀ (by positivity),
+      show (k : ℝ) ^ (k - 1) = (k : ℝ) ^ (k - 2) * (k : ℝ) by
+        rw [show k - 1 = (k - 2) + 1 by omega, pow_succ]] at hpow
     rw [div_lt_div_iff₀ (Real.exp_pos 1) (by positivity)]
     linarith
   · let J : Matrix (Fin k) (Fin k) ℕ := Matrix.of fun _ _ => 1
-    have hrow : ∀ i : Fin k, ∑ j : Fin k, J i j = k := fun _ => by simp [J]
-    have hcol : ∀ j : Fin k, ∑ i : Fin k, J i j = k := fun _ => by simp [J]
-    have hperm : J.permanent = k.factorial := by
-      unfold Matrix.permanent
-      simp [J, Fintype.card_perm]
-    have hsch := Matrix.schrijver_permanent_lower_bound (n := k) hk hrow hcol
-    rw [hperm] at hsch
-    set L : ℝ := ((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)
-    have hL_nn : 0 ≤ L := by positivity
-    have hrpow := Real.rpow_le_rpow (pow_nonneg hL_nn k) hsch (by positivity : (0 : ℝ) ≤ 1 / k)
-    rwa [← Real.rpow_natCast L k, ← Real.rpow_mul hL_nn, mul_one_div_cancel hk_pos.ne',
+    have hsch := Matrix.schrijver_permanent_lower_bound (A := J) (n := k) hk
+      (fun _ => by simp [J]) (fun _ => by simp [J])
+    rw [show J.permanent = k.factorial by simp [Matrix.permanent, J, Fintype.card_perm]] at hsch
+    have hrpow := Real.rpow_le_rpow (by positivity) hsch (by positivity : (0 : ℝ) ≤ 1 / k)
+    rwa [← Real.rpow_natCast _ k, ← Real.rpow_mul (by positivity), mul_one_div_cancel hk_pos.ne',
       Real.rpow_one] at hrpow
   · obtain ⟨d, rfl⟩ : ∃ d : ℕ, k = d + 1 := ⟨k - 1, by omega⟩
-    have hfac := factorial_le_exp_mul_pow_div_exp d
-    set m : ℝ := ((d + 1 : ℕ) : ℝ)
-    have hm_pos : 0 < m := hk_pos
-    have hrpow := Real.rpow_le_rpow (Nat.cast_nonneg _) hfac
-      (by positivity : (0 : ℝ) ≤ 1 / m)
-    rw [Real.mul_rpow (by positivity) (by positivity),
-      ← Real.rpow_natCast (m / Real.exp 1) (d + 1),
-      ← Real.rpow_mul (by positivity), mul_one_div_cancel hm_pos.ne', Real.rpow_one,
-      mul_comm ((Real.exp 1 * m) ^ _)] at hrpow
-    exact hrpow
+    have hrpow := Real.rpow_le_rpow (Nat.cast_nonneg _) (factorial_le_exp_mul_pow_div_exp d)
+      (by positivity : (0 : ℝ) ≤ 1 / ((d + 1 : ℕ) : ℝ))
+    rwa [Real.mul_rpow (by positivity) (by positivity),
+      ← Real.rpow_natCast (((d + 1 : ℕ) : ℝ) / Real.exp 1) (d + 1),
+      ← Real.rpow_mul (by positivity), mul_one_div_cancel hk_pos.ne', Real.rpow_one,
+      mul_comm ((Real.exp 1 * _) ^ _)] at hrpow
 
 /-- The ratio of the Brégman upper base `(k!)^{1/k}` to the Schrijver lower base
 `(k - 1)^{k - 1} / k^{k - 2}` converges to `1` as `k → ∞`. -/
@@ -1268,46 +1019,29 @@ theorem tendsto_bregman_div_schrijver_base_one :
         (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)))
       Filter.atTop (nhds 1) := by
   have hlog : Filter.Tendsto (fun k : ℕ => Real.log (k : ℝ) / (k : ℝ)) Filter.atTop (nhds 0) := by
-    have h := (Real.tendsto_pow_log_div_mul_add_atTop 1 0 1 one_ne_zero).comp
-      tendsto_natCast_atTop_atTop
-    simpa only [Function.comp_def, pow_one, one_mul, add_zero] using h
-  have hinv : Filter.Tendsto (fun k : ℕ => (1 : ℝ) / (k : ℝ)) Filter.atTop (nhds 0) :=
-    tendsto_const_nhds.div_atTop tendsto_natCast_atTop_atTop
+    simpa only [Function.comp_def, pow_one, one_mul, add_zero] using
+      (Real.tendsto_pow_log_div_mul_add_atTop 1 0 1 one_ne_zero).comp tendsto_natCast_atTop_atTop
   have hsum : Filter.Tendsto (fun k : ℕ => (1 : ℝ) / (k : ℝ) + Real.log (k : ℝ) / (k : ℝ))
       Filter.atTop (nhds 0) := by
-    simpa only [add_zero] using hinv.add hlog
-  have hexp : Filter.Tendsto
-      (fun k : ℕ => Real.exp ((1 : ℝ) / (k : ℝ) + Real.log (k : ℝ) / (k : ℝ)))
-      Filter.atTop (nhds 1) := by
-    have h := (Real.continuous_exp.tendsto 0).comp hsum
-    rwa [Real.exp_zero] at h
+    simpa only [add_zero] using
+      (tendsto_const_nhds.div_atTop tendsto_natCast_atTop_atTop).add hlog
   have hupper : Filter.Tendsto
       (fun k : ℕ => (Real.exp 1 * (k : ℝ)) ^ (1 / (k : ℝ))) Filter.atTop (nhds 1) := by
-    refine hexp.congr' ?_
+    refine (Real.exp_zero ▸ (Real.continuous_exp.tendsto 0).comp hsum).congr' ?_
     filter_upwards [Filter.eventually_ge_atTop 1] with k hk
     have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
-    rw [Real.rpow_def_of_pos (mul_pos (Real.exp_pos 1) hk_pos),
+    rw [Function.comp_apply, Real.rpow_def_of_pos (mul_pos (Real.exp_pos 1) hk_pos),
       Real.log_mul (Real.exp_pos 1).ne' hk_pos.ne', Real.log_exp]
     congr 1
     ring
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hupper ?_ ?_
   · filter_upwards [Filter.eventually_ge_atTop 2] with k hk
     obtain ⟨hlt, hmid, _⟩ := schrijver_bregman_base_sandwich hk
-    have hL_pos : 0 < ((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2) :=
-      lt_trans (by positivity) hlt
-    exact (one_le_div hL_pos).mpr hmid
+    exact (one_le_div (lt_trans (by positivity) hlt)).mpr hmid
   · filter_upwards [Filter.eventually_ge_atTop 2] with k hk
     obtain ⟨hlt, _, hup⟩ := schrijver_bregman_base_sandwich hk
-    have hke_pos : 0 < (k : ℝ) / Real.exp 1 := by positivity
-    have hL_pos : 0 < ((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2) := lt_trans hke_pos hlt
-    rw [div_le_iff₀ hL_pos]
-    calc (k.factorial : ℝ) ^ (1 / (k : ℝ))
-        ≤ ((k : ℝ) / Real.exp 1) * (Real.exp 1 * (k : ℝ)) ^ (1 / (k : ℝ)) := hup
-      _ ≤ (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) *
-            (Real.exp 1 * (k : ℝ)) ^ (1 / (k : ℝ)) :=
-          mul_le_mul_of_nonneg_right hlt.le (by positivity)
-      _ = (Real.exp 1 * (k : ℝ)) ^ (1 / (k : ℝ)) *
-            (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) := mul_comm _ _
+    rw [div_le_iff₀ (lt_trans (by positivity) hlt), mul_comm]
+    exact hup.trans (mul_le_mul_of_nonneg_right hlt.le (by positivity))
 
 /-! ### Part 5: Alexandrov–Fenchel Inequalities & Mixed Discriminant Log-Concavity -/
 
@@ -1316,14 +1050,10 @@ private theorem snoc_snoc_swap_last {α : Type*} {m : ℕ} (Q : Fin m → α) (A
     (Fin.snoc (Fin.snoc Q B) A : Fin (m + 2) → α) j =
       (Fin.snoc (Fin.snoc Q A) B : Fin (m + 2) → α)
         (Equiv.swap (Fin.last m).castSucc (Fin.last (m + 1)) j) := by
-  refine Fin.lastCases ?_ (Fin.lastCases ?_ fun i => ?_) j
-  · simp [Equiv.swap_apply_right]
-  · simp [Equiv.swap_apply_left]
-  · have hne0 : i.castSucc.castSucc ≠ (Fin.last m).castSucc := by
-      intro h; exact absurd (Fin.castSucc_injective _ h) i.castSucc_lt_last.ne
-    have hne1 : i.castSucc.castSucc ≠ Fin.last (m + 1) := (i.castSucc.castSucc_lt_last).ne
-    rw [Equiv.swap_apply_of_ne_of_ne hne0 hne1]
-    simp
+  refine Fin.lastCases (by simp) (Fin.lastCases (by simp) fun i => ?_) j
+  rw [Equiv.swap_apply_of_ne_of_ne (fun h => i.castSucc_lt_last.ne (Fin.castSucc_injective _ h))
+    i.castSucc.castSucc_lt_last.ne]
+  simp
 
 private noncomputable def iterSliceDeriv : ∀ {m : ℕ},
     MvPolynomial (Fin (m + 2)) ℝ → MvPolynomial (Fin 2) ℝ
@@ -1332,32 +1062,24 @@ private noncomputable def iterSliceDeriv : ∀ {m : ℕ},
 
 private theorem iterSliceDeriv_zero : ∀ m : ℕ, iterSliceDeriv (m := m) 0 = 0
   | 0 => rfl
-  | m + 1 => by
-    simp only [iterSliceDeriv, map_zero, Polynomial.coeff_zero, iterSliceDeriv_zero m]
+  | m + 1 => by simp only [iterSliceDeriv, map_zero, Polynomial.coeff_zero, iterSliceDeriv_zero m]
 
 private theorem iterSliceDeriv_coeff : ∀ {m : ℕ} (p : MvPolynomial (Fin (m + 2)) ℝ)
     (d : Fin 2 →₀ ℕ),
     (iterSliceDeriv p).coeff d =
       p.coeff (Finsupp.equivFunOnFinite.symm (Fin.snoc (Fin.snoc (fun _ : Fin m => 1) (d 0)) (d 1)))
-  | 0, p, d => by
-    congr 1
-    ext i
-    refine Fin.lastCases ?_ (Fin.lastCases ?_ fun j => j.elim0) i
-    · simp only [Finsupp.coe_equivFunOnFinite_symm, Fin.snoc_last]; rfl
-    · simp only [Finsupp.coe_equivFunOnFinite_symm, Fin.snoc_castSucc, Fin.snoc_last]; rfl
+  | 0, p, d => congrArg p.coeff <| Finsupp.ext <|
+      Fin.lastCases rfl (Fin.lastCases rfl fun j => j.elim0)
   | m + 1, p, d => by
     rw [iterSliceDeriv, iterSliceDeriv_coeff, MvPolynomial.finSuccEquiv_coeff_coeff]
-    congr 1
-    ext j
-    simp only [Finsupp.cons, Finsupp.coe_equivFunOnFinite_symm]
+    refine congrArg p.coeff <| Finsupp.ext fun j => ?_
     change Fin.cons (α := fun _ => ℕ) 1
       (Fin.snoc (α := fun _ => ℕ) (Fin.snoc (α := fun _ => ℕ) (fun _ : Fin m => 1) (d 0)) (d 1)) j =
-      Fin.snoc (α := fun _ => ℕ) (Fin.snoc (α := fun _ => ℕ) (fun _ : Fin (m + 1) => 1) (d 0))
-        (d 1) j
-    rw [Fin.cons_snoc_eq_snoc_cons, Fin.cons_snoc_eq_snoc_cons]
-    have hones : Fin.cons (α := fun _ => ℕ) 1 (fun _ : Fin m => 1) = fun _ : Fin (m + 1) => 1 :=
-      funext (Fin.cases rfl fun _ => rfl)
-    rw [hones]
+      Fin.snoc (α := fun _ => ℕ)
+        (Fin.snoc (α := fun _ => ℕ) (fun _ : Fin (m + 1) => 1) (d 0)) (d 1) j
+    rw [Fin.cons_snoc_eq_snoc_cons, Fin.cons_snoc_eq_snoc_cons,
+      show Fin.cons (α := fun _ => ℕ) 1 (fun _ : Fin m => 1) = fun _ : Fin (m + 1) => 1 from
+        funext (Fin.cases rfl fun _ => rfl)]
 
 private theorem iterSliceDeriv_isHomogeneous_and_isHStable :
     ∀ {m : ℕ} {p : MvPolynomial (Fin (m + 2)) ℝ},
@@ -1367,23 +1089,17 @@ private theorem iterSliceDeriv_isHomogeneous_and_isHStable :
   | m + 1, p, hdeg, hp_nn, hp, hne => by
     have hq_ne : (MvPolynomial.finSuccEquiv ℝ (m + 2) p).coeff 1 ≠ 0 :=
       fun h0 => hne (by rw [iterSliceDeriv, h0, iterSliceDeriv_zero])
-    have hq_hom : ((MvPolynomial.finSuccEquiv ℝ (m + 2) p).coeff 1).IsHomogeneous (m + 2) := by
-      intro d hd
+    have hq_hom : ((MvPolynomial.finSuccEquiv ℝ (m + 2) p).coeff 1).IsHomogeneous (m + 2) :=
+      fun d hd => by
       rw [MvPolynomial.finSuccEquiv_coeff_coeff] at hd
-      have hp_deg : Finsupp.weight (fun _ : Fin (m + 1 + 2) => 1) (d.cons 1) = m + 1 + 2 := hdeg hd
-      rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp),
-        Fin.sum_univ_succ] at hp_deg
-      simp only [smul_eq_mul, mul_one, Finsupp.cons_zero, Finsupp.cons_succ] at hp_deg
-      change Finsupp.weight (fun _ : Fin (m + 2) => 1) d = m + 2
-      rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp)]
-      simp only [smul_eq_mul, mul_one]
+      have hp_deg := hdeg hd
+      rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp)] at hp_deg ⊢
+      simp only [Pi.one_apply, smul_eq_mul, mul_one, Fin.sum_univ_succ, Finsupp.cons_zero,
+        Finsupp.cons_succ] at hp_deg ⊢
       omega
-    have hq_nn : IsNonnegPoly ((MvPolynomial.finSuccEquiv ℝ (m + 2) p).coeff 1) := fun d => by
-      rw [MvPolynomial.finSuccEquiv_coeff_coeff]
-      exact hp_nn (d.cons 1)
-    have hq_st : IsHStable ((MvPolynomial.finSuccEquiv ℝ (m + 2) p).coeff 1) :=
-      sliceDeriv_isHStable hdeg hp_nn hp hq_ne
-    exact @iterSliceDeriv_isHomogeneous_and_isHStable m _ hq_hom hq_nn hq_st hne
+    exact @iterSliceDeriv_isHomogeneous_and_isHStable m _ hq_hom
+      (fun d => (MvPolynomial.finSuccEquiv_coeff_coeff d p 1).symm ▸ hp_nn (d.cons 1))
+      (sliceDeriv_isHStable hdeg hp_nn hp hq_ne) hne
 
 private theorem bivariate_isHStable_discriminant {g : MvPolynomial (Fin 2) ℝ}
     (hg_hom : g.IsHomogeneous 2) (hg_st : IsHStable g) :
@@ -1409,32 +1125,28 @@ private theorem bivariate_isHStable_discriminant {g : MvPolynomial (Fin 2) ℝ}
   set a : ℝ := g.coeff d₂₀
   set b : ℝ := g.coeff d₁₁
   set c : ℝ := g.coeff d₀₂
-  have haeval : ∀ z : Fin 2 → ℂ,
+  have haeval (z : Fin 2 → ℂ) :
       MvPolynomial.aeval z g =
-        (a : ℂ) * z 0 ^ 2 + (b : ℂ) * z 0 * z 1 + (c : ℂ) * z 1 ^ 2 := fun z => by
-    have hsub : g.support ⊆ {d₂₀, d₁₁, d₀₂} := fun d hd => by
-      have hdeg : d 0 + d 1 = 2 := by
-        have h := hg_hom (MvPolynomial.mem_support_iff.mp hd)
-        rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp),
-          Fin.sum_univ_two] at h
-        simpa only [smul_eq_mul, Pi.one_apply, mul_one] using h
-      simp only [Finset.mem_insert, Finset.mem_singleton]
-      have hfin : ∀ k : ℕ, d 0 = k → d = Finsupp.equivFunOnFinite.symm ![k, 2 - k] := fun k hk => by
-        ext i
-        fin_cases i <;> simp <;> omega
-      rcases (show d 0 = 2 ∨ d 0 = 1 ∨ d 0 = 0 by omega) with h | h | h
-      · exact Or.inl (hfin 2 h)
-      · exact Or.inr (Or.inl (hfin 1 h))
-      · exact Or.inr (Or.inr (hfin 0 h))
-    have hne : d₂₀ ≠ d₁₁ ∧ d₂₀ ≠ d₀₂ ∧ d₁₁ ≠ d₀₂ := by
-      refine ⟨?_, ?_, ?_⟩ <;> intro h <;> have h0 := congrArg (fun f : Fin 2 →₀ ℕ => f 0) h <;>
-        simp [d₂₀, d₁₁, d₀₂] at h0
+        (a : ℂ) * z 0 ^ 2 + (b : ℂ) * z 0 * z 1 + (c : ℂ) * z 1 ^ 2 := by
+    let idx : Fin 3 → Fin 2 →₀ ℕ := fun k => Finsupp.equivFunOnFinite.symm ![k.val, 2 - k.val]
+    have hsub : g.support ⊆ Finset.univ.image idx := fun d hd => by
+      have hdeg := hg_hom (MvPolynomial.mem_support_iff.mp hd)
+      rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp),
+        Fin.sum_univ_two] at hdeg
+      simp only [smul_eq_mul, Pi.one_apply, mul_one] at hdeg
+      refine Finset.mem_image.mpr ⟨⟨d 0, by omega⟩, Finset.mem_univ _, Finsupp.ext fun i => ?_⟩
+      fin_cases i
+      · simp [idx]
+      · simp only [idx, Finsupp.coe_equivFunOnFinite_symm, Fin.mk_one, Matrix.cons_val_one,
+          Matrix.cons_val_fin_one]
+        omega
     rw [MvPolynomial.aeval_def, MvPolynomial.eval₂_eq',
       Finset.sum_subset hsub (fun d _ hd => by
         rw [MvPolynomial.notMem_support_iff.mp hd, map_zero, zero_mul]),
-      Finset.sum_insert (by simp [hne.1, hne.2.1]), Finset.sum_pair hne.2.2]
-    change (a : ℂ) * ∏ i : Fin 2, z i ^ d₂₀ i +
-      ((b : ℂ) * ∏ i : Fin 2, z i ^ d₁₁ i + (c : ℂ) * ∏ i : Fin 2, z i ^ d₀₂ i) = _
+      Finset.sum_image (fun k₁ _ k₂ _ h => Fin.ext (by simpa [idx] using congrArg (· 0) h)),
+      Fin.sum_univ_three]
+    change (c : ℂ) * ∏ i : Fin 2, z i ^ d₀₂ i + (b : ℂ) * ∏ i : Fin 2, z i ^ d₁₁ i +
+      (a : ℂ) * ∏ i : Fin 2, z i ^ d₂₀ i = _
     simp only [Fin.prod_univ_two, d₂₀, d₁₁, d₀₂, Finsupp.coe_equivFunOnFinite_symm,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, pow_zero, pow_one,
       mul_one]
@@ -1442,34 +1154,24 @@ private theorem bivariate_isHStable_discriminant {g : MvPolynomial (Fin 2) ℝ}
   have hdisc : 0 < 4 * a * c - b ^ 2 := by linarith only [hlt]
   set s : ℝ := Real.sqrt (4 * a * c - b ^ 2)
   have hs_pos : 0 < s := Real.sqrt_pos.mpr hdisc
-  have hs_sq : s ^ 2 = 4 * a * c - b ^ 2 := Real.sq_sqrt hdisc.le
   set w : ℂ := ⟨s, -(|b| + 1)⟩
   set r : ℂ := ⟨-b, s⟩
-  set z₀ : ℂ := r * w
-  set z₁ : ℂ := ((2 * a : ℝ) : ℂ) * w
-  have hz₀_re : 0 < z₀.re := by
-    simp only [z₀, r, w, Complex.mul_re]
-    nlinarith only [hs_pos, le_abs_self b]
-  have hz₁_re : 0 < z₁.re := by
-    simp only [z₁, w, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero]
-    positivity
   have hquad : (a : ℂ) * r ^ 2 + (b : ℂ) * r * ((2 * a : ℝ) : ℂ) +
       (c : ℂ) * ((2 * a : ℝ) : ℂ) ^ 2 = 0 := by
-    apply Complex.ext
-    · simp only [sq, Complex.add_re, Complex.mul_re, Complex.mul_im,
-        Complex.ofReal_re, Complex.ofReal_im, Complex.zero_re, r]
-      linear_combination -a * hs_sq
-    · simp only [sq, Complex.add_im, Complex.mul_re, Complex.mul_im,
-        Complex.ofReal_re, Complex.ofReal_im, Complex.zero_im, r]
-      ring
-  refine hg_st ![z₀, z₁] (Fin.forall_fin_two.mpr ⟨hz₀_re, hz₁_re⟩) ?_
-  rw [haeval ![z₀, z₁]]
-  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, z₀, z₁]
-  calc (a : ℂ) * (r * w) ^ 2 + (b : ℂ) * (r * w) * (((2 * a : ℝ) : ℂ) * w) +
-        (c : ℂ) * (((2 * a : ℝ) : ℂ) * w) ^ 2
-      = w ^ 2 * ((a : ℂ) * r ^ 2 + (b : ℂ) * r * ((2 * a : ℝ) : ℂ) +
-          (c : ℂ) * ((2 * a : ℝ) : ℂ) ^ 2) := by ring
-    _ = 0 := by rw [hquad, mul_zero]
+    apply Complex.ext <;>
+      simp only [sq, Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im,
+        Complex.ofReal_re, Complex.ofReal_im, Complex.zero_re, Complex.zero_im, r]
+    · linear_combination -a * Real.sq_sqrt hdisc.le
+    · ring
+  refine hg_st ![r * w, ((2 * a : ℝ) : ℂ) * w] (Fin.forall_fin_two.mpr ⟨?_, ?_⟩) ?_
+  · simp only [Matrix.cons_val_zero, r, w, Complex.mul_re]
+    nlinarith only [hs_pos, le_abs_self b]
+  · simp only [Matrix.cons_val_one, Matrix.cons_val_fin_one, w, Complex.mul_re,
+      Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero]
+    positivity
+  · rw [haeval ![r * w, ((2 * a : ℝ) : ℂ) * w]]
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+    linear_combination w ^ 2 * hquad
 
 /-- Repeating slot `j₀` in place of slot `j₁ ≠ j₀` doubles the `(2 at j₀, 0 at j₁, 1 elsewhere)`
 monomial coefficient of `detLinearForm T`. -/
@@ -1517,13 +1219,12 @@ private theorem mixedDiscriminant_update_eq_two_mul_coeff {n : ℕ}
           have h0 : k = 1 := by simpa [s, all1] using congrArg (· j₀) h
           have h1 : m j₀ - k = 1 := by simpa [s, all1, hj.symm] using congrArg (· j₁) h
           refine ⟨Finsupp.ext fun j => ?_, h0⟩
-          by_cases hj0 : j = j₀
-          · simp [d, hj0, show m j₀ = 2 by omega]
-          · by_cases hj1 : j = j₁
-            · simp [d, hj1, hj.symm, hm1]
-            · simpa [s, all1, d, hj0, hj1] using congrArg (· j) h,
+          have hj_eq := congrArg (· j) h
+          simp only [s, all1, d, Finsupp.coe_equivFunOnFinite_symm] at hj_eq ⊢
+          split_ifs <;> grind,
         fun ⟨hm, hk⟩ => Finsupp.ext fun j => by
-          by_cases h0 : j = j₀ <;> by_cases h1 : j = j₁ <;> simp [s, all1, hm, hk, d, h0, h1]⟩
+          simp only [s, all1, hm, hk, d, Finsupp.coe_equivFunOnFinite_symm]
+          split_ifs <;> grind⟩
       rw [hm1, pow_zero, one_mul, show φ j₀ = X j₀ + X j₁ by simp [φ], add_pow, sum_mul, coeff_sum]
       simp_rw [hmon, coeff_monomial, fun k => eq_comm.trans (hiff k)]
       by_cases hmd : m = d
@@ -1546,26 +1247,17 @@ private theorem mixedDiscriminant_update_add_smul {R : Type*} [CommRing R] {n : 
         t * mixedDiscriminant (Function.update Q j₀ Y) := by
   simp only [mixedDiscriminant_eq_sum_perm, Finset.mul_sum, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  set k₀ : Fin n := σ.symm j₀
   set M₀ : Matrix (Fin n) (Fin n) R := Matrix.of fun i k : Fin n => Q (σ k) i k
-  have hupd : ∀ Z : Matrix (Fin n) (Fin n) R,
+  have hupd (Z : Matrix (Fin n) (Fin n) R) :
       (Matrix.of fun i k : Fin n => Function.update Q j₀ Z (σ k) i k) =
-        M₀.updateCol k₀ (fun i => Z i k₀) := by
-    intro Z
-    ext i k
-    simp only [Matrix.of_apply, Matrix.updateCol_apply]
-    by_cases hk : k = k₀
+        M₀.updateCol (σ.symm j₀) (fun i => Z i (σ.symm j₀)) := Matrix.ext fun i k => by
+    by_cases hk : k = σ.symm j₀
     · subst hk
-      simp [k₀]
+      simp
     · have hσk : σ k ≠ j₀ := fun h => hk (σ.injective (h.trans (σ.apply_symm_apply j₀).symm))
-      rw [ite_eq_right hk, Function.update_of_ne hσk]
-      rfl
-  rw [hupd (X + t • Y), hupd X, hupd Y]
-  have hcol_eq : (fun i : Fin n => (X + t • Y) i k₀) =
-      (fun i : Fin n => X i k₀) + t • (fun i : Fin n => Y i k₀) := by
-    ext i
-    rfl
-  rw [hcol_eq, Matrix.det_updateCol_add, Matrix.det_updateCol_smul]
+      simp [M₀, hk, hσk]
+  rw [hupd (X + t • Y), hupd X, hupd Y, ← Matrix.det_updateCol_smul, ← Matrix.det_updateCol_add]
+  rfl
 
 private theorem mixedDiscriminant_alexandrov_fenchel_posDef {m : ℕ}
     (Q : Fin m → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) (hQ : ∀ r, (Q r).PosDef)
@@ -1578,57 +1270,50 @@ private theorem mixedDiscriminant_alexandrov_fenchel_posDef {m : ℕ}
     Fin.lastCases (by simpa [T] using hB)
       (Fin.lastCases (by simpa [T] using hA) fun r => by simpa [T] using hQ r)
   have hT_psd : ∀ j : Fin (m + 2), (T j).PosSemidef := fun j => (hT_pd j).posSemidef
-  have hT_sum_pd : (∑ j : Fin (m + 2), T j).PosDef :=
-    Matrix.posDef_sum Finset.univ_nonempty fun j _ => hT_pd j
-  have hmd_pos : 0 < mixedDiscriminant T := by
-    rw [mixedDiscriminant_pos_iff_exists_linearIndependent hT_psd]
-    refine ⟨fun j => Pi.single j 1, fun j => ?_, Pi.linearIndependent_single_one (Fin (m + 2)) ℝ⟩
-    obtain ⟨U, hU⟩ := (hT_pd j).isUnit
-    refine ⟨(↑U⁻¹ : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) *ᵥ Pi.single j 1, ?_⟩
-    rw [Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, ← hU, Units.mul_inv, Matrix.one_mulVec]
-  set p : MvPolynomial (Fin (m + 2)) ℝ := detLinearForm T
-  set g : MvPolynomial (Fin 2) ℝ := iterSliceDeriv p
+  have hmd_pos : 0 < mixedDiscriminant T :=
+    (mixedDiscriminant_pos_iff_exists_linearIndependent hT_psd).mpr
+    ⟨fun j => Pi.single j 1, fun j => by
+      obtain ⟨U, hU⟩ := (hT_pd j).isUnit
+      exact ⟨(↑U⁻¹ : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) *ᵥ Pi.single j 1, by
+        rw [Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, ← hU, Units.mul_inv, Matrix.one_mulVec]⟩,
+      Pi.linearIndependent_single_one (Fin (m + 2)) ℝ⟩
+  set g : MvPolynomial (Fin 2) ℝ := iterSliceDeriv (detLinearForm T)
   set d₂₀ : Fin 2 →₀ ℕ := Finsupp.equivFunOnFinite.symm ![2, 0]
   set d₁₁ : Fin 2 →₀ ℕ := Finsupp.equivFunOnFinite.symm ![1, 1]
   set d₀₂ : Fin 2 →₀ ℕ := Finsupp.equivFunOnFinite.symm ![0, 2]
   have hg₁₁ : g.coeff d₁₁ = mixedDiscriminant T := by
     rw [iterSliceDeriv_coeff]
-    congr 2
-    ext j
-    refine Fin.lastCases ?_ (Fin.lastCases ?_ fun _ => ?_) j <;> simp [d₁₁]
-  have hg_ne : g ≠ 0 := fun hg0 => hmd_pos.ne' (by rw [← hg₁₁, hg0]; simp)
+    exact congrArg (detLinearForm T).coeff <| Finsupp.ext <|
+      Fin.lastCases (by simp [d₁₁]) (Fin.lastCases (by simp [d₁₁]) fun _ => by simp)
   obtain ⟨hg_hom, hg_st⟩ := iterSliceDeriv_isHomogeneous_and_isHStable
     (detLinearForm_isHomogeneous T) (detLinearForm_isNonnegPoly hT_psd)
-    (detLinearForm_isHStable hT_psd hT_sum_pd) hg_ne
+    (detLinearForm_isHStable hT_psd (Matrix.posDef_sum Finset.univ_nonempty fun j _ => hT_pd j))
+    (fun hg0 => hmd_pos.ne' (by rw [← hg₁₁, show g = 0 from hg0]; simp))
   have hdisc := bivariate_isHStable_discriminant hg_hom hg_st
   change 4 * g.coeff d₂₀ * g.coeff d₀₂ ≤ g.coeff d₁₁ ^ 2 at hdisc
-  have hTAA : Function.update T (Fin.last (m + 1)) (T (Fin.last m).castSucc) =
-      Fin.snoc (Fin.snoc Q A) A := by
-    rw [show T (Fin.last m).castSucc = A by simp [T], Fin.update_snoc_last]
-  have hTBB : Function.update T (Fin.last m).castSucc (T (Fin.last (m + 1))) =
-      Fin.snoc (Fin.snoc Q B) B := by
-    rw [show T (Fin.last (m + 1)) = B by simp [T], ← Fin.snoc_update, Fin.update_snoc_last]
   have hne_i (i : Fin m) : i.castSucc.castSucc ≠ (Fin.last m).castSucc := fun h0 =>
     (Fin.castSucc_lt_last i).ne (Fin.castSucc_injective _ h0)
   have hg₂₀ : 2 * g.coeff d₂₀ = mixedDiscriminant (Fin.snoc (Fin.snoc Q A) A) := by
-    rw [← hTAA, mixedDiscriminant_update_eq_two_mul_coeff T (Fin.castSucc_lt_last _).ne,
-      iterSliceDeriv_coeff]
-    congr 2
-    ext j
-    refine Fin.lastCases (by simp [d₂₀, (Fin.castSucc_lt_last _).ne'])
-      (Fin.lastCases (by simp [d₂₀]) fun i =>
-        by simp [d₂₀, (i.castSucc.castSucc_lt_last).ne, hne_i i]) j
+    rw [show Fin.snoc (Fin.snoc Q A) A =
+        Function.update T (Fin.last (m + 1)) (T (Fin.last m).castSucc) by
+        rw [show T (Fin.last m).castSucc = A by simp [T], Fin.update_snoc_last],
+      mixedDiscriminant_update_eq_two_mul_coeff T (Fin.castSucc_lt_last _).ne, iterSliceDeriv_coeff]
+    exact congrArg (2 * (detLinearForm T).coeff ·) <| Finsupp.ext <|
+      Fin.lastCases (by simp [d₂₀, (Fin.castSucc_lt_last _).ne'])
+        (Fin.lastCases (by simp [d₂₀]) fun i => by
+          simp [d₂₀, (i.castSucc.castSucc_lt_last).ne, hne_i i])
   have hg₀₂ : 2 * g.coeff d₀₂ = mixedDiscriminant (Fin.snoc (Fin.snoc Q B) B) := by
-    rw [← hTBB, mixedDiscriminant_update_eq_two_mul_coeff T (Fin.castSucc_lt_last _).ne',
+    rw [show Fin.snoc (Fin.snoc Q B) B =
+        Function.update T (Fin.last m).castSucc (T (Fin.last (m + 1))) by
+        rw [show T (Fin.last (m + 1)) = B by simp [T], ← Fin.snoc_update, Fin.update_snoc_last],
+      mixedDiscriminant_update_eq_two_mul_coeff T (Fin.castSucc_lt_last _).ne',
       iterSliceDeriv_coeff]
-    congr 2
-    ext j
-    refine Fin.lastCases (by simp [d₀₂])
-      (Fin.lastCases (by simp [d₀₂, (Fin.castSucc_lt_last _).ne]) fun i =>
-        by simp [d₀₂, (i.castSucc.castSucc_lt_last).ne, hne_i i]) j
+    exact congrArg (2 * (detLinearForm T).coeff ·) <| Finsupp.ext <|
+      Fin.lastCases (by simp [d₀₂])
+        (Fin.lastCases (by simp [d₀₂, (Fin.castSucc_lt_last _).ne]) fun i =>
+          by simp [d₀₂, (i.castSucc.castSucc_lt_last).ne, hne_i i])
   rw [← hg₂₀, ← hg₀₂, ← hg₁₁]
-  have h4 : (2 * g.coeff d₂₀) * (2 * g.coeff d₀₂) = 4 * g.coeff d₂₀ * g.coeff d₀₂ := by ring
-  linarith only [hdisc, h4]
+  nlinarith only [hdisc]
 
 /-- Shifting a real symmetric matrix by a large multiple of `B + ε • 1` (`B.PosSemidef`, `0 < ε`)
 yields a positive definite matrix. -/
@@ -1644,30 +1329,28 @@ private theorem exists_add_smul_posDef {n : ℕ} {A B : Matrix (Fin n) (Fin n) �
     ((Matrix.isHermitian_iff_isSymm.mpr hA).add (hBε.smul ht_pos).isHermitian) fun v hv => ?_⟩
   have hv_sq : 0 < v ⬝ᵥ v := by
     simpa only [Matrix.one_mulVec, star_trivial] using Matrix.PosDef.one.dotProduct_mulVec_pos hv
-  have hcoord : ∀ i k : Fin n, |v i| * |v k| ≤ v ⬝ᵥ v := fun i k => by
-    have hle : ∀ r : Fin n, v r ^ 2 ≤ v ⬝ᵥ v := fun r => by
-      simpa only [dotProduct, sq] using
-        Finset.single_le_sum (f := fun x : Fin n => v x * v x)
-          (fun x _ => mul_self_nonneg (v x)) (Finset.mem_univ r)
+  have hcoord (i k : Fin n) : |v i| * |v k| ≤ v ⬝ᵥ v := by
+    have hle (r : Fin n) : v r ^ 2 ≤ v ⬝ᵥ v := by
+      simpa only [dotProduct, sq] using Finset.single_le_sum (f := fun x : Fin n => v x * v x)
+        (fun x _ => mul_self_nonneg (v x)) (Finset.mem_univ r)
     nlinarith [hle i, hle k, sq_abs (v i), sq_abs (v k), sq_nonneg (|v i| - |v k|)]
-  have hAv_ge : -(S * (v ⬝ᵥ v)) ≤ star v ⬝ᵥ (A *ᵥ v) := by
-    refine neg_le_of_abs_le ?_
+  have hAv_ge : -(S * (v ⬝ᵥ v)) ≤ star v ⬝ᵥ (A *ᵥ v) := neg_le_of_abs_le <| by
     rw [show S * (v ⬝ᵥ v) = ∑ i : Fin n, ∑ k : Fin n, |A i k| * (v ⬝ᵥ v) by
       simp only [S, Finset.sum_mul]]
-    rw [show star v ⬝ᵥ (A *ᵥ v) = ∑ i : Fin n, ∑ k : Fin n, v i * (A i k * v k) by
-      simp only [dotProduct, Matrix.mulVec, Pi.star_apply, star_trivial, Finset.mul_sum]]
+    conv_lhs => simp only [dotProduct, Matrix.mulVec, Pi.star_apply, star_trivial, Finset.mul_sum]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ =>
       (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ => ?_))
-    rw [abs_mul, abs_mul]
-    calc |v i| * (|A i k| * |v k|) = |A i k| * (|v i| * |v k|) := by ring
-      _ ≤ |A i k| * (v ⬝ᵥ v) := mul_le_mul_of_nonneg_left (hcoord i k) (abs_nonneg _)
+    rw [abs_mul, abs_mul, mul_left_comm]
+    exact mul_le_mul_of_nonneg_left (hcoord i k) (abs_nonneg _)
   have hBε_ge : (S + 1) * (v ⬝ᵥ v) ≤ t * (star v ⬝ᵥ ((B + ε • 1) *ᵥ v)) := by
     have h1 : ε * (v ⬝ᵥ v) ≤ star v ⬝ᵥ ((B + ε • 1) *ᵥ v) := by
       have hb_nn := hB.dotProduct_mulVec_nonneg v
       simp only [Matrix.add_mulVec, dotProduct_add, Matrix.smul_mulVec, Matrix.one_mulVec,
         dotProduct_smul, star_trivial, smul_eq_mul] at hb_nn ⊢
       linarith
-    have hte : t * (ε * (v ⬝ᵥ v)) = (S + 1) * (v ⬝ᵥ v) := by simp only [t]; field_simp
+    have hte : t * (ε * (v ⬝ᵥ v)) = (S + 1) * (v ⬝ᵥ v) := by
+      simp only [t]
+      field_simp
     linarith [mul_le_mul_of_nonneg_left h1 ht_pos.le]
   rw [Matrix.add_mulVec, dotProduct_add, Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul]
   linarith
@@ -1677,7 +1360,7 @@ private theorem continuous_mixedDiscriminant_add_smul {n : ℕ}
     Continuous (fun ε : ℝ => mixedDiscriminant (fun j => M₀ j + ε • M₁ j)) := by
   simp only [mixedDiscriminant_eq_sum_perm, Matrix.det_apply', Matrix.of_apply,
     Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
-  refine continuous_finsetSum _ fun _ _ => continuous_finsetSum _ fun _ _ =>
+  exact continuous_finsetSum _ fun _ _ => continuous_finsetSum _ fun _ _ =>
     continuous_const.mul (continuous_finsetProd _ fun _ _ =>
       continuous_const.add (continuous_id.mul continuous_const))
 
@@ -1691,69 +1374,49 @@ theorem mixedDiscriminant_alexandrov_fenchel {m : ℕ}
     mixedDiscriminant (Fin.snoc (Fin.snoc Q A) A) *
         mixedDiscriminant (Fin.snoc (Fin.snoc Q B) B) ≤
       (mixedDiscriminant (Fin.snoc (Fin.snoc Q A) B)) ^ 2 := by
-  have heps : ∀ ε : ℝ, 0 < ε →
+  have heps (ε : ℝ) (hε : 0 < ε) :
       mixedDiscriminant (Fin.snoc (Fin.snoc (fun r => Q r + ε • 1) A) A) *
           mixedDiscriminant (Fin.snoc (Fin.snoc (fun r => Q r + ε • 1) (B + ε • 1)) (B + ε • 1)) ≤
         (mixedDiscriminant (Fin.snoc (Fin.snoc (fun r => Q r + ε • 1) A) (B + ε • 1))) ^ 2 := by
-    intro ε hε
-    set Qε : Fin m → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ := fun r => Q r + ε • 1
-    set Bε : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ := B + ε • 1
-    have hQε : ∀ r : Fin m, (Qε r).PosDef := fun r =>
-      Matrix.PosDef.posSemidef_add (hQ r) (Matrix.PosDef.one.smul hε)
-    have hBε : Bε.PosDef := Matrix.PosDef.posSemidef_add hB (Matrix.PosDef.one.smul hε)
+    set Qε := fun r => Q r + ε • (1 : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ)
+    set Bε := B + ε • (1 : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ)
     obtain ⟨t, _, hA'_pd⟩ := exists_add_smul_posDef hA hB hε
-    set A' : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ := A + t • Bε
-    have hpd_ineq := mixedDiscriminant_alexandrov_fenchel_posDef Qε hQε hA'_pd hBε
-    have hupd0 (X Y Z : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) :
-        Function.update (Fin.snoc (Fin.snoc Qε X) Z : Fin (m + 2) → _) (Fin.last m).castSucc Y =
-          Fin.snoc (Fin.snoc Qε Y) Z := by
-      rw [← Fin.snoc_update, Fin.update_snoc_last]
-    have hswap_AB : mixedDiscriminant (Fin.snoc (Fin.snoc Qε Bε) A) =
+    have hpd_ineq := mixedDiscriminant_alexandrov_fenchel_posDef Qε
+      (fun r => Matrix.PosDef.posSemidef_add (hQ r) (Matrix.PosDef.one.smul hε)) hA'_pd
+      (Matrix.PosDef.posSemidef_add hB (Matrix.PosDef.one.smul hε))
+    have hswap : mixedDiscriminant (Fin.snoc (Fin.snoc Qε Bε) A) =
         mixedDiscriminant (Fin.snoc (Fin.snoc Qε A) Bε) := by
       rw [show Fin.snoc (Fin.snoc Qε Bε) A =
           Fin.snoc (Fin.snoc Qε A) Bε ∘ Equiv.swap (Fin.last m).castSucc (Fin.last (m + 1)) from
         funext (snoc_snoc_swap_last Qε A Bε), mixedDiscriminant_perm]
-    have hlin1 : mixedDiscriminant (Fin.snoc (Fin.snoc Qε A') Bε) =
-        mixedDiscriminant (Fin.snoc (Fin.snoc Qε A) Bε) +
-          t * mixedDiscriminant (Fin.snoc (Fin.snoc Qε Bε) Bε) := by
-      have h := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε A) Bε)
-        (Fin.last m).castSucc A Bε t
-      rwa [hupd0, hupd0, hupd0] at h
-    have hlin2 : mixedDiscriminant (Fin.snoc (Fin.snoc Qε A') A') =
-        mixedDiscriminant (Fin.snoc (Fin.snoc Qε A) A) +
-          2 * t * mixedDiscriminant (Fin.snoc (Fin.snoc Qε A) Bε) +
-          t ^ 2 * mixedDiscriminant (Fin.snoc (Fin.snoc Qε Bε) Bε) := by
-      have h1 := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε A) A')
-        (Fin.last m).castSucc A Bε t
-      have h2 := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε A) A)
-        (Fin.last (m + 1)) A Bε t
-      have h3 := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε Bε) A)
-        (Fin.last (m + 1)) A Bε t
-      rw [hupd0, hupd0, hupd0] at h1
-      rw [Fin.update_snoc_last, Fin.update_snoc_last, Fin.update_snoc_last] at h2 h3
-      rw [hswap_AB] at h3
-      rw [h1, h2, h3]
-      ring
-    rw [hlin1, hlin2] at hpd_ineq
+    have hlin1 := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε A) Bε)
+      (Fin.last m).castSucc A Bε t
+    have hlin2 := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε A) (A + t • Bε))
+      (Fin.last m).castSucc A Bε t
+    have hlin3 := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε A) A)
+      (Fin.last (m + 1)) A Bε t
+    have hlin4 := mixedDiscriminant_update_add_smul (Fin.snoc (Fin.snoc Qε Bε) A)
+      (Fin.last (m + 1)) A Bε t
+    simp only [← Fin.snoc_update, Fin.update_snoc_last] at hlin1 hlin2 hlin3 hlin4
+    rw [hlin1, hlin2, hlin3, hlin4, hswap] at hpd_ineq
     nlinarith
-  have hsplit : ∀ (ε : ℝ) (X₁ X₂ Y₁ Y₂ : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ),
-      (Fin.snoc (Fin.snoc (fun r => Q r + ε • 1) (X₁ + ε • Y₁)) (X₂ + ε • Y₂) :
-          Fin (m + 2) → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) =
-        fun j => (Fin.snoc (Fin.snoc Q X₁) X₂ : Fin (m + 2) → _) j +
-          ε • (Fin.snoc (Fin.snoc (fun _ : Fin m => (1 : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ))
-            Y₁) Y₂ : Fin (m + 2) → _) j :=
-    fun ε X₁ X₂ Y₁ Y₂ => funext <|
-      Fin.lastCases (by simp) (Fin.lastCases (by simp) fun _ => by simp)
-  have hseq := tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)
   have htend (X₁ X₂ Y₁ Y₂ : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) :
       Filter.Tendsto (fun k : ℕ =>
           mixedDiscriminant (Fin.snoc (Fin.snoc (fun r => Q r + ((1 : ℝ) / (k + 1)) • 1)
             (X₁ + ((1 : ℝ) / (k + 1)) • Y₁)) (X₂ + ((1 : ℝ) / (k + 1)) • Y₂)))
         Filter.atTop (nhds (mixedDiscriminant (Fin.snoc (Fin.snoc Q X₁) X₂))) := by
+    have hsplit (ε : ℝ) :
+        (Fin.snoc (Fin.snoc (fun r => Q r + ε • 1) (X₁ + ε • Y₁)) (X₂ + ε • Y₂) :
+            Fin (m + 2) → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) =
+          fun j => (Fin.snoc (Fin.snoc Q X₁) X₂ : Fin (m + 2) → _) j +
+            ε • (Fin.snoc (Fin.snoc (fun _ : Fin m => (1 : Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ))
+              Y₁) Y₂ : Fin (m + 2) → _) j := funext <|
+      Fin.lastCases (by simp) (Fin.lastCases (by simp) fun _ => by simp)
     simp_rw [hsplit]
     simpa only [Function.comp_def, zero_smul, add_zero] using
       ((continuous_mixedDiscriminant_add_smul (Fin.snoc (Fin.snoc Q X₁) X₂)
-        (Fin.snoc (Fin.snoc (fun _ => 1) Y₁) Y₂)).tendsto 0).comp hseq
+        (Fin.snoc (Fin.snoc (fun _ => 1) Y₁) Y₂)).tendsto 0).comp
+        (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ))
   have hlhs := (htend A A 0 0).mul (htend B B 1 1)
   have hrhs := (htend A B 0 1).pow 2
   simp only [smul_zero, add_zero] at hlhs hrhs
@@ -1772,22 +1435,16 @@ theorem permanent_alexandrov_fenchel {m : ℕ}
           (Fin.snoc (Fin.snoc c b) b : Fin (m + 2) → Fin (m + 2) → ℝ) j i).permanent ≤
       (Matrix.of fun i j =>
         (Fin.snoc (Fin.snoc c a) b : Fin (m + 2) → Fin (m + 2) → ℝ) j i).permanent ^ 2 := by
-  set Q : Fin m → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ := fun r => Matrix.diagonal (c r)
-  have hdiag_eq : ∀ x y : Fin (m + 2) → ℝ,
-      (Fin.snoc (Fin.snoc Q (Matrix.diagonal x)) (Matrix.diagonal y) :
-          Fin (m + 2) → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) =
+  have hdiag (x y : Fin (m + 2) → ℝ) :
+      (Fin.snoc (Fin.snoc (fun r => Matrix.diagonal (c r)) (Matrix.diagonal x))
+        (Matrix.diagonal y) : Fin (m + 2) → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ) =
         fun j => Matrix.diagonal (fun i =>
           Matrix.of (fun r s =>
-            (Fin.snoc (Fin.snoc c x) y : Fin (m + 2) → Fin (m + 2) → ℝ) s r) i j) := by
-    intro x y
-    funext j
-    refine Fin.lastCases ?_ (Fin.lastCases ?_ fun r => ?_) j <;> simp [Q]
-  have haf := mixedDiscriminant_alexandrov_fenchel Q
-    (fun r => Matrix.PosSemidef.diagonal (hc r))
-    (Matrix.isSymm_diagonal a)
-    (Matrix.PosSemidef.diagonal hb)
-  rwa [hdiag_eq a a, hdiag_eq b b, hdiag_eq a b, mixedDiscriminant_diagonal,
-    mixedDiscriminant_diagonal, mixedDiscriminant_diagonal] at haf
+            (Fin.snoc (Fin.snoc c x) y : Fin (m + 2) → Fin (m + 2) → ℝ) s r) i j) := funext <|
+    Fin.lastCases (by simp) (Fin.lastCases (by simp) fun _ => by simp)
+  simpa only [hdiag, mixedDiscriminant_diagonal] using mixedDiscriminant_alexandrov_fenchel
+    (fun r => Matrix.diagonal (c r)) (fun r => Matrix.PosSemidef.diagonal (hc r))
+    (Matrix.isSymm_diagonal a) (Matrix.PosSemidef.diagonal hb)
 
 /-- **Log-concavity of two-matrix mixed discriminants:** for positive semidefinite `A, B` of size
 `n × n` and `1 ≤ r`, `r + 1 ≤ n`, the two-matrix mixed discriminant sequence
@@ -1802,60 +1459,45 @@ theorem mixedDiscriminant_pair_logConcave {n r : ℕ} (hr1 : 1 ≤ r) (hrn : r +
   obtain ⟨m, rfl⟩ : ∃ m : ℕ, n = m + 2 := ⟨n - 2, by omega⟩
   set Q : Fin m → Matrix (Fin (m + 2)) (Fin (m + 2)) ℝ :=
     fun t => if t.val < r - 1 then A else B
-  have hQ_psd : ∀ t : Fin m, (Q t).PosSemidef := fun t => by
-    simp only [Q]
-    split_ifs <;> assumption
-  have haf := mixedDiscriminant_alexandrov_fenchel Q hQ_psd
+  have haf := mixedDiscriminant_alexandrov_fenchel Q
+    (fun t => by dsimp only [Q]; split_ifs <;> assumption)
     (Matrix.isHermitian_iff_isSymm.mp hA.isHermitian) hB
-  have hcard_lt : ∀ {N : ℕ} (s : ℕ), s ≤ N →
-      (Finset.univ.filter fun j : Fin N => j.val < s).card = s := fun {N} s hs => by
-    have hfilt : (Finset.univ.filter fun j : Fin N => j.val < s) =
-        Finset.univ.map (Fin.castLEEmb hs) := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, Fin.castLEEmb_apply]
-      exact ⟨fun hj => ⟨⟨j.val, hj⟩, rfl⟩, fun ⟨t, ht⟩ => ht ▸ t.isLt⟩
-    rw [hfilt, Finset.card_map, Finset.card_univ, Fintype.card_fin]
-  have hsnoc : ∀ (p₀ p₁ : Bool),
-      mixedDiscriminant (Fin.snoc (Fin.snoc Q (if p₀ then A else B)) (if p₁ then A else B)) =
-        mixedDiscriminant (fun j : Fin (m + 2) =>
-          if j.val < r - 1 + p₀.toNat + p₁.toNat then A else B) := by
-    intro p₀ p₁
-    let P : Fin (m + 2) → Prop :=
-      fun j => j.val < r - 1 ∨ (j.val = m ∧ p₀ = true) ∨ (j.val = m + 1 ∧ p₁ = true)
-    have heq : Fin.snoc (Fin.snoc Q (if p₀ then A else B)) (if p₁ then A else B) =
-        fun j : Fin (m + 2) => if P j then A else B := funext <|
-      Fin.lastCases (by simp [P, show ¬ m + 1 < r - 1 by omega])
-        (Fin.lastCases (by simp [P, show ¬ m < r - 1 by omega]) fun i => by
-          simp [P, Q, show i.val ≠ m by omega, show i.val ≠ m + 1 by omega])
-    have hcardP : (Finset.univ.filter P).card = r - 1 + p₀.toNat + p₁.toNat := by
-      rw [Finset.card_filter, Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      have hpre : ∑ i : Fin m, (if P i.castSucc.castSucc then 1 else 0) = r - 1 := by
-        rw [← Finset.card_filter]
-        convert hcard_lt (N := m) (r - 1) (by omega) using 2
-        ext i
-        simp [P, show i.val ≠ m by omega, show i.val ≠ m + 1 by omega]
-      have hp0 : (if P (Fin.last m).castSucc then 1 else 0) = p₀.toNat := by
-        cases p₀ <;> simp [P, show ¬ m < r - 1 by omega]
-      have hp1 : (if P (Fin.last (m + 1)) then 1 else 0) = p₁.toNat := by
-        cases p₁ <;> simp [P, show ¬ m + 1 < r - 1 by omega]
-      rw [hpre, hp0, hp1]
-    obtain ⟨τ, hτ_map⟩ := Equiv.Perm.exists_map_finset_eq
-      (Finset.univ.filter fun j : Fin (m + 2) => j.val < r - 1 + p₀.toNat + p₁.toNat)
-      (Finset.univ.filter P)
-      ((hcard_lt _ (by cases p₀ <;> cases p₁ <;> simp <;> omega)).trans hcardP.symm)
-    rw [heq, ← show (fun j : Fin (m + 2) => if P (τ j) then A else B) =
-        fun j : Fin (m + 2) => if j.val < r - 1 + p₀.toNat + p₁.toNat then A else B from
-      funext fun j => if_congr (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using
-        (hτ_map ▸ Finset.mem_map' τ.toEmbedding : τ j ∈ Finset.univ.filter P ↔
-          j ∈ Finset.univ.filter fun j : Fin (m + 2) => j.val < r - 1 + p₀.toNat + p₁.toNat))
-        rfl rfl]
-    exact (mixedDiscriminant_perm (fun j => if P j then A else B) τ).symm
-  have hBB := hsnoc false false
-  have hAB := hsnoc true false
-  have hAA := hsnoc true true
-  simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Bool.toNat_true, add_zero,
-    show r - 1 + 1 = r by omega] at hBB hAB hAA
-  rw [hBB, hAB, hAA] at haf
+  set τ₁ : Equiv.Perm (Fin (m + 2)) := Equiv.swap ⟨r - 1, by omega⟩ (Fin.last m).castSucc
+  set τ₂ : Equiv.Perm (Fin (m + 2)) := Equiv.swap ⟨r, by omega⟩ (Fin.last (m + 1))
+  have hBB : Fin.snoc (Fin.snoc Q B) B = fun j : Fin (m + 2) => if j.val < r - 1 then A else B :=
+    funext <| Fin.lastCases (by simp [show ¬ m + 1 < r - 1 by omega])
+      (Fin.lastCases (by simp [show ¬ m < r - 1 by omega]) fun _ => by simp [Q])
+  have hAB : Fin.snoc (Fin.snoc Q A) B =
+      (fun j : Fin (m + 2) => if j.val < r then A else B) ∘ τ₁ := funext fun j => by
+    refine Fin.lastCases ?_ (Fin.lastCases ?_ fun i => ?_) j <;>
+    · simp only [Fin.snoc_last, Fin.snoc_castSucc, Q, Function.comp_apply, τ₁, Equiv.swap_apply_def]
+      split_ifs <;> try rfl
+      all_goals
+        simp only [Fin.ext_iff, Fin.val_castSucc, Fin.val_last] at *
+        omega
+  have hAA : Fin.snoc (Fin.snoc Q A) A =
+      (fun j : Fin (m + 2) => if j.val < r + 1 then A else B) ∘ (τ₂ * τ₁) := funext fun j => by
+    refine Fin.lastCases ?_ (Fin.lastCases ?_ fun i => ?_) j
+    · have h1 : τ₁ (Fin.last (m + 1)) = Fin.last (m + 1) := Equiv.swap_apply_of_ne_of_ne
+        (Fin.ne_of_val_ne (by simp only [Fin.val_last]; omega))
+        (Fin.ne_of_val_ne (by simp only [Fin.val_castSucc, Fin.val_last]; omega))
+      simp only [Fin.snoc_last, Function.comp_apply, Equiv.Perm.mul_apply, h1, τ₂,
+        Equiv.swap_apply_right, lt_add_iff_pos_right, zero_lt_one, ↓reduceIte]
+    · have h2 : τ₂ ⟨r - 1, by omega⟩ = ⟨r - 1, by omega⟩ := Equiv.swap_apply_of_ne_of_ne
+        (Fin.ne_of_val_ne (by dsimp only; omega))
+        (Fin.ne_of_val_ne (by simp only [Fin.val_last]; omega))
+      simp only [Fin.snoc_castSucc, Fin.snoc_last, Function.comp_apply, Equiv.Perm.mul_apply,
+        τ₁, Equiv.swap_apply_right, h2, show r - 1 < r + 1 by omega, ↓reduceIte]
+    · simp only [Fin.snoc_castSucc, Q, Function.comp_apply, Equiv.Perm.mul_apply, τ₁, τ₂,
+        Equiv.swap_apply_def]
+      have hne_m : i.castSucc.castSucc ≠ (Fin.last m).castSucc :=
+        Fin.ne_of_val_ne (by simp only [Fin.val_castSucc, Fin.val_last]; omega)
+      simp only [hne_m, ↓reduceIte]
+      split_ifs <;> try rfl
+      all_goals
+        simp only [Fin.ext_iff, Fin.val_castSucc, Fin.val_last] at *
+        omega
+  rw [hBB, hAB, hAA, mixedDiscriminant_perm, mixedDiscriminant_perm] at haf
   linarith only [haf]
 
 end Matrix

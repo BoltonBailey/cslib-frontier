@@ -12,14 +12,12 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Probability.BitString.Rademacher.Tail
-import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Shearer
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -84,38 +82,28 @@ private theorem exists_exp_neg_entropy_le {β : Type*} [Fintype β] (q : PMF β)
     ∃ y : β, Real.exp (-H) ≤ (q y).toReal := by
   have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
   obtain ⟨y, hy, hsurp⟩ := exists_surprisal_eq_minEntropy q
-  have hle : surprisal q y ≤ H / Real.log 2 := by
-    rw [hsurp]
-    refine (minEntropy_le_entropy q).trans ?_
-    rw [entropy_eq_sum]
-    exact div_le_div_of_nonneg_right hH hlog2.le
-  refine ⟨y, ?_⟩
-  have hmass : (2 : ℝ) ^ (-(H / Real.log 2)) ≤ (q y).toReal :=
-    (surprisal_le_iff_mass_ge q y hy).mp hle
-  rwa [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2), mul_neg,
+  have hle : surprisal q y ≤ H / Real.log 2 := hsurp ▸ (minEntropy_le_entropy q).trans
+    (entropy_eq_sum q ▸ div_le_div_of_nonneg_right hH hlog2.le)
+  have hmass := (surprisal_le_iff_mass_ge q y hy).mp hle
+  rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2), mul_neg,
     mul_div_cancel₀ _ hlog2.ne'] at hmass
+  exact ⟨y, hmass⟩
 
 /-- Elementary monotonicity of `Real.negMulLog` on `[0, exp (-1)]`. -/
 private theorem negMulLog_mono_on_Icc {p q : ℝ} (hp0 : 0 ≤ p) (hpq : p ≤ q)
     (hq : q ≤ Real.exp (-1)) :
     Real.negMulLog p ≤ Real.negMulLog q := by
-  have hq_le1 : q ≤ 1 := hq.trans (Real.exp_le_one_iff.2 (by norm_num))
   by_cases hp : p = 0
   · subst hp
     rw [Real.negMulLog_zero]
-    exact Real.negMulLog_nonneg (hp0.trans hpq) hq_le1
+    exact Real.negMulLog_nonneg hpq (hq.trans (Real.exp_le_one_iff.2 (by norm_num)))
   · have hp_pos : 0 < p := lt_of_le_of_ne hp0 (Ne.symm hp)
     have hq_pos : 0 < q := hp_pos.trans_le hpq
-    have hlogq : Real.log q ≤ -1 := by
-      have := Real.log_le_log hq_pos hq
-      rwa [Real.log_exp] at this
-    have hlog_qp : Real.log (q / p) ≤ q / p - 1 :=
-      Real.log_le_sub_one_of_pos (div_pos hq_pos hp_pos)
-    have hmul : p * Real.log (q / p) ≤ q - p := by
-      have := mul_le_mul_of_nonneg_left hlog_qp hp_pos.le
-      have hr : p * (q / p - 1) = q - p := by field_simp [hp_pos.ne']
-      linarith
-    rw [Real.log_div hq_pos.ne' hp_pos.ne'] at hmul
+    have hlogq : Real.log q ≤ -1 := Real.log_exp (-1) ▸ Real.log_le_log hq_pos hq
+    have hmul := mul_le_mul_of_nonneg_left
+      (Real.log_le_sub_one_of_pos (div_pos hq_pos hp_pos)) hp_pos.le
+    rw [Real.log_div hq_pos.ne' hp_pos.ne', mul_sub, mul_sub,
+      mul_div_cancel₀ _ hp_pos.ne', mul_one] at hmul
     rw [Real.negMulLog, Real.negMulLog]
     nlinarith
 
@@ -134,10 +122,8 @@ private theorem toReal_uniformOfFintype_boolFun_map {n β : Type*} [Fintype n] [
     [DecidableEq β] (f : (n → Bool) → β) (y : β) :
     (((uniformOfFintype (n → Bool)).map f y).toReal) =
       (#{x : n → Bool | f x = y} : ℝ) / ((2 : ℝ) ^ Fintype.card n) := by
-  have h := toReal_uniformOfFintype_map_apply (α := n → Bool) f y
-  rw [Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
-    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat] at h
-  exact h
+  rw [toReal_uniformOfFintype_map_apply, Finset.dens]
+  simp
 
 /-- One-sided sub-Gaussian tail for symmetric `±1` weighted sums with weights in `[-1, 1]`:
 `#{x : n → Bool | u * √|n| ≤ ∑ j, a j * (±1)} / 2 ^ |n| ≤ exp (-u ^ 2 / 2)`. -/
@@ -148,33 +134,23 @@ private theorem card_filter_sum_sign_ge_le_exp {n : Type*} [Fintype n] [Decidabl
       ((2 : ℝ) ^ Fintype.card n) ≤ Real.exp (-(u ^ 2 / 2)) := by
   classical
   have hN_pos : (0 : ℝ) < (Fintype.card n : ℝ) := by exact_mod_cast hn
-  have ha2 : ∑ j : n, (-a j) ^ 2 ≤ (Fintype.card n : ℝ) := by
-    calc ∑ j : n, (-a j) ^ 2 ≤ ∑ _j : n, (1 : ℝ) := Finset.sum_le_sum fun j _ => by
-          rw [neg_sq, ← sq_abs]
-          nlinarith [ha j, abs_nonneg (a j)]
-      _ = (Fintype.card n : ℝ) := by simp only [Finset.sum_const, card_univ, nsmul_eq_mul, mul_one]
+  have ha2 : ∑ j : n, (-a j) ^ 2 ≤ (Fintype.card n : ℝ) :=
+    (Finset.sum_le_sum (g := fun _ => (1 : ℝ)) fun j _ => by
+      rw [neg_sq, ← sq_abs]
+      nlinarith [ha j, abs_nonneg (a j)]).trans_eq (by simp)
   have htail := Cslib.BitString.dens_sum_mul_signVal_ge_le (fun j => -a j) hN_pos ha2
     (mul_nonneg hu (Real.sqrt_nonneg (Fintype.card n : ℝ)))
-  have hset :
-      ({x : n → Bool | u * Real.sqrt (Fintype.card n : ℝ) ≤
-          ∑ j : n, (-a j) * Cslib.BitString.signVal (x j)} : Finset _) =
-        ({x : n → Bool | u * Real.sqrt (Fintype.card n : ℝ) ≤
-          ∑ j : n, a j * (if x j then (1 : ℝ) else -1)} : Finset _) := by
-    ext x
-    simp only [mem_filter, mem_univ, true_and]
-    have hsum : ∑ j : n, (-a j) * Cslib.BitString.signVal (x j) =
-        ∑ j : n, a j * (if x j then (1 : ℝ) else -1) :=
-      Finset.sum_congr rfl fun j _ => by
-        cases x j <;> simp only [Cslib.BitString.signVal_false, Cslib.BitString.signVal_true,
-          Bool.false_eq_true, ↓reduceIte] <;> ring
-    rw [hsum]
+  have hsum (x : n → Bool) : ∑ j : n, (-a j) * Cslib.BitString.signVal (x j) =
+      ∑ j : n, a j * (if x j then (1 : ℝ) else -1) :=
+    Finset.sum_congr rfl fun j _ => by
+      cases x j <;> simp only [Cslib.BitString.signVal_false, Cslib.BitString.signVal_true,
+        Bool.false_eq_true, ↓reduceIte] <;> ring
   have hexp : -((u * Real.sqrt (Fintype.card n : ℝ)) ^ 2) / (2 * (Fintype.card n : ℝ)) =
       -(u ^ 2 / 2) := by
     rw [mul_pow, Real.sq_sqrt hN_pos.le]
     field_simp [hN_pos.ne']
-  rw [hset, hexp, Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
-    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat] at htail
-  exact htail
+  simp_rw [hsum] at htail
+  simpa [hexp, Finset.dens] using htail
 
 /-- Exact numeric gap `Real.binEntropy (3 / 10) < Real.log 2 - 3 / 40`. -/
 private theorem binEntropy_three_tenths_lt :
@@ -214,39 +190,23 @@ private theorem rowBucketRaw_bounds {n : Type*} [Fintype n] (hn : 0 < Fintype.ca
     (a : n → ℝ) (ha : ∀ j, |a j| ≤ 1) {lam : ℝ} (hlam : 2 ≤ lam) (x : n → Bool) :
     -((Fintype.card n + 1 : ℕ) : ℤ) ≤ rowBucketRaw a lam x ∧
       rowBucketRaw a lam x < ((Fintype.card n + 1 : ℕ) : ℤ) + 1 := by
+  dsimp only [rowBucketRaw]
   set N := Fintype.card n
-  set Δ := 2 * lam * Real.sqrt (N : ℝ)
   have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hn
-  have hsq_ge1 : (1 : ℝ) ≤ Real.sqrt (N : ℝ) := by
-    rw [← Real.sqrt_one]
-    exact Real.sqrt_le_sqrt (by exact_mod_cast hn)
-  have hΔ_pos : 0 < Δ := by
-    dsimp only [Δ]
-    positivity
-  have hΔ_ge4 : (4 : ℝ) ≤ Δ := by
-    dsimp only [Δ]
-    nlinarith
-  have hS_abs : |∑ j : n, a j * (if x j then (1 : ℝ) else -1)| ≤ (N : ℝ) := by
-    calc |∑ j : n, a j * (if x j then (1 : ℝ) else -1)|
-        ≤ ∑ j : n, |a j * (if x j then (1 : ℝ) else -1)| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _j : n, (1 : ℝ) := Finset.sum_le_sum fun j _ => by
-          rw [abs_mul]
-          have h1 : |if x j then (1 : ℝ) else -1| = 1 := by
-            cases x j <;> simp only [Bool.false_eq_true, ↓reduceIte, abs_one, abs_neg]
-          rw [h1, mul_one]
-          exact ha j
-      _ = (N : ℝ) := by simp only [Finset.sum_const, card_univ, nsmul_eq_mul, mul_one, N]
-  have hlo : -((N + 1 : ℕ) : ℝ) ≤
-      ((∑ j : n, a j * (if x j then (1 : ℝ) else -1)) + lam * Real.sqrt (N : ℝ)) / Δ := by
+  have hsq_ge1 : (1 : ℝ) ≤ Real.sqrt (N : ℝ) := Real.one_le_sqrt.mpr (by exact_mod_cast hn)
+  have hΔ_pos : 0 < 2 * lam * Real.sqrt (N : ℝ) := by positivity
+  have hΔ_ge4 : (4 : ℝ) ≤ 2 * lam * Real.sqrt (N : ℝ) := by nlinarith
+  have hS_abs : |∑ j : n, a j * (if x j then (1 : ℝ) else -1)| ≤ (N : ℝ) :=
+    (Finset.abs_sum_le_sum_abs _ _).trans <|
+      (Finset.sum_le_sum (g := fun _ => (1 : ℝ)) fun j _ => by
+        cases x j <;> simp [ha j]).trans_eq (by simp [N])
+  refine ⟨Int.le_floor.2 ?_, Int.floor_lt.2 ?_⟩
+  · push_cast
     rw [le_div_iff₀ hΔ_pos]
-    have h1 := (abs_le.1 hS_abs).1
-    cast_nlinarith
-  have hhi : ((∑ j : n, a j * (if x j then (1 : ℝ) else -1)) + lam * Real.sqrt (N : ℝ)) / Δ <
-      ((N + 1 : ℕ) : ℝ) + 1 := by
+    cast_nlinarith [(abs_le.1 hS_abs).1]
+  · push_cast
     rw [div_lt_iff₀ hΔ_pos]
-    have h1 := (abs_le.1 hS_abs).2
-    cast_nlinarith
-  exact ⟨Int.le_floor.2 (by exact_mod_cast hlo), Int.floor_lt.2 (by exact_mod_cast hhi)⟩
+    cast_nlinarith [(abs_le.1 hS_abs).2]
 
 /-- Shifted integer bucket index for a row sum `∑ j, a j * (±1)` in `Fin (2 * (N + 1) + 1)`. -/
 private noncomputable def rowBucketFin {n : Type*} [Fintype n] (hn : 0 < Fintype.card n)
@@ -268,8 +228,7 @@ private theorem bucketToInt_rowBucketFin {n : Type*} [Fintype n] (hn : 0 < Finty
         (2 * lam * Real.sqrt (Fintype.card n : ℝ))⌋ := by
   have hlo_z := (rowBucketRaw_bounds hn a ha hlam x).1
   dsimp only [bucketToInt, rowBucketFin]
-  have hnn : 0 ≤ rowBucketRaw a lam x + ((Fintype.card n + 1 : ℕ) : ℤ) := by omega
-  rw [Int.toNat_of_nonneg hnn]
+  rw [Int.toNat_of_nonneg (by omega)]
   dsimp only [rowBucketRaw]
   ring
 
@@ -282,11 +241,8 @@ private theorem card_filter_le_exp_of_sum_sign_ge {n : Type*} [Fintype n] [Decid
       u * Real.sqrt (Fintype.card n : ℝ) ≤ ∑ j : n, c j * (if x j then (1 : ℝ) else -1)) :
     (#{x : n → Bool | P x} : ℝ) / ((2 : ℝ) ^ Fintype.card n) ≤ Real.exp (-(u ^ 2 / 2)) := by
   classical
-  have hsub' : (Finset.univ.filter P) ⊆
-      Finset.univ.filter fun x : n → Bool =>
-        u * Real.sqrt (Fintype.card n : ℝ) ≤ ∑ j : n, c j * (if x j then (1 : ℝ) else -1) :=
-    fun x hx => mem_filter.2 ⟨mem_univ _, hsub x (mem_filter.1 hx).2⟩
-  exact (div_le_div_of_nonneg_right (Nat.cast_le.2 (card_le_card hsub')) (by positivity)).trans
+  exact (div_le_div_of_nonneg_right (Nat.cast_le.2 (card_le_card fun x hx =>
+    mem_filter.2 ⟨mem_univ _, hsub x (mem_filter.1 hx).2⟩)) (by positivity)).trans
     (card_filter_sum_sign_ge_le_exp hn c hc hu)
 
 /-- Sub-Gaussian tail bound on any nonzero bucket `bucketToInt N k ≠ 0`. -/
@@ -298,55 +254,31 @@ private theorem rowBucketFin_tail_le {n : Type*} [Fintype n] [DecidableEq n]
   classical
   rw [toReal_uniformOfFintype_boolFun_map (rowBucketFin hn a ha hlam) k]
   let N := Fintype.card n
-  let Δ := 2 * lam * Real.sqrt (N : ℝ)
   have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hn
-  have hΔ_pos : 0 < Δ := by
-    dsimp only [Δ]
-    positivity
-  let b := rowBucketFin hn a ha hlam
-  let u : ℝ := (2 * ((bucketToInt N k).natAbs : ℝ) - 1) * lam
-  have hu_nn : 0 ≤ u := by
-    dsimp only [u]
+  have hΔ_pos : 0 < 2 * lam * Real.sqrt (N : ℝ) := by positivity
+  have hu_nn : 0 ≤ (2 * ((bucketToInt N k).natAbs : ℝ) - 1) * lam := by
     cast_nlinarith [Int.natAbs_pos.2 hk]
-  have hbx_of (x : n → Bool) (hbx_eq : b x = k) :
-      ⌊((∑ j : n, a j * (if x j then (1 : ℝ) else -1)) + lam * Real.sqrt (N : ℝ)) / Δ⌋ =
-        bucketToInt N k := by
-    rw [← hbx_eq]
-    exact (bucketToInt_rowBucketFin hn a ha hlam x).symm
   rcases lt_or_gt_of_ne hk with hneg | hpos
   · refine card_filter_le_exp_of_sum_sign_ge hn _ (fun j => -a j)
       (fun j => (abs_neg (a j)).trans_le (ha j)) hu_nn fun x hbx_eq => ?_
-    have hlt : ((∑ j : n, a j * (if x j then (1 : ℝ) else -1)) + lam * Real.sqrt (N : ℝ)) / Δ <
-        (bucketToInt N k : ℝ) + 1 := by
-      rw [← hbx_of x hbx_eq]
-      exact Int.lt_floor_add_one _
-    have hmul := (div_lt_iff₀ hΔ_pos).1 hlt
+    have hmul := (div_lt_iff₀ hΔ_pos).1 <|
+      (hbx_eq ▸ bucketToInt_rowBucketFin hn a ha hlam x) ▸ Int.lt_floor_add_one _
     have hk_eq : (bucketToInt N k : ℝ) = -((bucketToInt N k).natAbs : ℝ) := by
       have : bucketToInt N k = -((bucketToInt N k).natAbs : ℤ) := by
         have := Int.ofNat_natAbs_of_nonpos hneg.le
         dsimp only [N] at this ⊢
         omega
       exact_mod_cast this
-    have hsum_neg : ∑ j : n, (-a j) * (if x j then (1 : ℝ) else -1) =
-        -(∑ j : n, a j * (if x j then (1 : ℝ) else -1)) := by
-      rw [← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun j _ => by ring
-    rw [hsum_neg]
-    dsimp only [Δ, u] at hmul ⊢
+    simp only [neg_mul, Finset.sum_neg_distrib]
+    dsimp only [N] at hmul hk_eq
     rw [hk_eq] at hmul
     linarith
   · refine card_filter_le_exp_of_sum_sign_ge hn _ a ha hu_nn fun x hbx_eq => ?_
-    have hle : (bucketToInt N k : ℝ) ≤
-        ((∑ j : n, a j * (if x j then (1 : ℝ) else -1)) + lam * Real.sqrt (N : ℝ)) / Δ := by
-      rw [← hbx_of x hbx_eq]
-      exact Int.floor_le _
-    have hmul := (le_div_iff₀ hΔ_pos).1 hle
+    have hmul := (le_div_iff₀ hΔ_pos).1 <|
+      (hbx_eq ▸ bucketToInt_rowBucketFin hn a ha hlam x) ▸ Int.floor_le _
     have hk_eq : (bucketToInt N k : ℝ) = ((bucketToInt N k).natAbs : ℝ) := by
-      have h1 : bucketToInt N k = ((bucketToInt N k).natAbs : ℤ) :=
-        (Int.natAbs_of_nonneg hpos.le).symm
-      conv_lhs => rw [h1]
-      exact Int.cast_natCast _
-    dsimp only [Δ, u] at hmul ⊢
+      rw [← Int.cast_natCast, Int.natAbs_of_nonneg hpos.le]
+    dsimp only [N] at hmul hk_eq
     rw [hk_eq] at hmul
     linarith
 
@@ -361,11 +293,9 @@ private theorem negMulLog_le_sum_erase {β : Type*} [Fintype β] [DecidableEq β
   · rw [hp0, Real.negMulLog_zero]
     exact Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg
   · have hp_pos : 0 < (q k0).toReal := lt_of_le_of_ne ENNReal.toReal_nonneg (Ne.symm hp0)
-    have hlog : Real.log ((q k0).toReal)⁻¹ ≤ ((q k0).toReal)⁻¹ - 1 :=
-      Real.log_le_sub_one_of_pos (inv_pos.2 hp_pos)
-    rw [Real.log_inv] at hlog
-    have hmul := mul_le_mul_of_nonneg_left hlog hp_pos.le
-    rw [mul_sub, mul_inv_cancel₀ hp_pos.ne', mul_one] at hmul
+    have hmul := mul_le_mul_of_nonneg_left
+      (Real.log_le_sub_one_of_pos (inv_pos.2 hp_pos)) hp_pos.le
+    rw [Real.log_inv, mul_sub, mul_inv_cancel₀ hp_pos.ne', mul_one] at hmul
     rw [Real.negMulLog]
     linarith
 
@@ -374,16 +304,13 @@ private theorem negMulLog_le_sum_erase {β : Type*} [Fintype β] [DecidableEq β
 private theorem negMulLog_add_self_le_two_mul_exp {p u : ℝ} (hp0 : 0 ≤ p) (hu : 2 ≤ u)
     (hpu : p ≤ Real.exp (-(u ^ 2 / 2))) :
     Real.negMulLog p + p ≤ 2 * Real.exp (-(3 * u ^ 2 / 8)) := by
-  have hexp_le_e1 : Real.exp (-(u ^ 2 / 2)) ≤ Real.exp (-1) :=
-    Real.exp_le_exp.2 (by nlinarith)
-  have hnml_le : Real.negMulLog p ≤ (u ^ 2 / 2) * Real.exp (-(u ^ 2 / 2)) := by
-    have h1 := negMulLog_mono_on_Icc hp0 hpu hexp_le_e1
-    rw [Real.negMulLog, Real.negMulLog, Real.log_exp] at h1
-    rw [Real.negMulLog]
-    linarith
+  have hnml_le := negMulLog_mono_on_Icc hp0 hpu (Real.exp_le_exp.2 (by nlinarith))
+  rw [Real.negMulLog, Real.negMulLog, Real.log_exp] at hnml_le
   have hdom := one_add_le_two_mul_exp_div_four (show 0 ≤ u ^ 2 / 2 by positivity)
   calc Real.negMulLog p + p
-      ≤ (1 + u ^ 2 / 2) * Real.exp (-(u ^ 2 / 2)) := by linarith
+      ≤ (1 + u ^ 2 / 2) * Real.exp (-(u ^ 2 / 2)) := by
+        rw [Real.negMulLog]
+        linarith
     _ ≤ (2 * Real.exp ((u ^ 2 / 2) / 4)) * Real.exp (-(u ^ 2 / 2)) :=
         mul_le_mul_of_nonneg_right hdom (Real.exp_pos _).le
     _ = 2 * Real.exp (-(3 * u ^ 2 / 8)) := by
@@ -399,20 +326,12 @@ private theorem exp_odd_square_le_geom {lam : ℝ} (hlam : 2 ≤ lam) (j : ℕ) 
     real_log [show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.exp_one_gt_d9],
       show (100 : ℝ) ≤ (2 : ℝ) ^ 12 by norm_num]
   have hsq : (1 : ℝ) + 8 * (j : ℝ) ≤ (2 * ((j + 1 : ℕ) : ℝ) - 1) ^ 2 := by
-    have hnat : 1 + 8 * j ≤ (2 * j + 1) ^ 2 := by rcases j with _ | j <;> nlinarith
-    have heq : (2 * ((j + 1 : ℕ) : ℝ) - 1) ^ 2 = (((2 * j + 1) ^ 2 : ℕ) : ℝ) := by
-      push_cast
-      ring
-    rw [heq]
-    exact_mod_cast hnat
+    rcases j with _ | j <;> push_cast <;> nlinarith
   have hmul : 3 * lam ^ 2 / 8 + 12 * (j : ℝ) ≤
       3 * ((2 * ((j + 1 : ℕ) : ℝ) - 1) * lam) ^ 2 / 8 := by
     rw [mul_pow]
-    have hlam2 : (4 : ℝ) ≤ lam ^ 2 := by nlinarith
-    have hsq_lam : ((1 : ℝ) + 8 * (j : ℝ)) * lam ^ 2 ≤
-        (2 * ((j + 1 : ℕ) : ℝ) - 1) ^ 2 * lam ^ 2 :=
-      mul_le_mul_of_nonneg_right hsq (sq_nonneg lam)
-    nlinarith [show (0 : ℝ) ≤ (j : ℝ) from Nat.cast_nonneg j]
+    nlinarith [mul_le_mul_of_nonneg_right hsq (sq_nonneg lam),
+      show (0 : ℝ) ≤ (j : ℝ) from Nat.cast_nonneg j, show (4 : ℝ) ≤ lam ^ 2 by nlinarith]
   real_log [he12, hmul, show (0 : ℝ) ≤ (j : ℝ) from Nat.cast_nonneg j]
 
 /-- Sum of paired odd-square exponentials bounded by `(41 / 10) * exp (-3 * lam ^ 2 / 8)`. -/
@@ -420,47 +339,23 @@ private theorem sum_exp_odd_squares_le (N : ℕ) {lam : ℝ} (hlam : 2 ≤ lam) 
     ∑ r ∈ Finset.Icc 1 (N + 1),
         4 * Real.exp (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8)) ≤
       (41 / 10 : ℝ) * Real.exp (-(3 * lam ^ 2 / 8)) := by
-  have hshift :
-      ∑ r ∈ Finset.Icc 1 (N + 1),
-          4 * Real.exp (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8)) =
-        ∑ j ∈ Finset.range (N + 1),
-          4 * Real.exp (-(3 * ((2 * ((j + 1 : ℕ) : ℝ) - 1) * lam) ^ 2 / 8)) := by
-    refine Finset.sum_nbij (fun r => r - 1) (fun r hr => Finset.mem_range.2 (by
-      rw [Finset.mem_Icc] at hr
-      omega))
-      (fun r₁ hr₁ r₂ hr₂ heq => by
-        dsimp only at heq
-        rw [Finset.mem_coe, Finset.mem_Icc] at hr₁ hr₂
-        omega)
-      (fun j hj => ⟨j + 1, Finset.mem_coe.2 (Finset.mem_Icc.2
-        ⟨by omega, by
-          have hjlt := Finset.mem_range.1 (Finset.mem_coe.1 hj)
-          omega⟩),
-        Nat.add_sub_cancel j 1⟩)
-      (fun r hr => by
-        have hr1 : 1 ≤ r := (Finset.mem_Icc.1 hr).1
-        rw [Nat.sub_add_cancel hr1])
-  rw [hshift]
+  rw [← Finset.Ico_succ_right_eq_Icc, Order.succ_eq_add_one, Finset.sum_Ico_eq_sum_range]
+  simp only [Nat.add_sub_cancel]
   have hsum_pow : ∑ j ∈ Finset.range (N + 1), (1 / 100 : ℝ) ^ j ≤ 41 / 40 := by
-    rw [geom_sum_eq (by norm_num : (1 / 100 : ℝ) ≠ 1)]
-    have hnn : (0 : ℝ) ≤ (1 / 100 : ℝ) ^ (N + 1) := by positivity
-    have hdiv : ((1 / 100 : ℝ) ^ (N + 1) - 1) / (1 / 100 - 1) =
-        (1 - (1 / 100 : ℝ) ^ (N + 1)) * (100 / 99) := by ring
-    rw [hdiv]
+    rw [geom_sum_eq (by norm_num), div_le_iff_of_neg (by norm_num)]
+    have : (0 : ℝ) ≤ (1 / 100 : ℝ) ^ (N + 1) := by positivity
     linarith
   calc ∑ j ∈ Finset.range (N + 1),
-          4 * Real.exp (-(3 * ((2 * ((j + 1 : ℕ) : ℝ) - 1) * lam) ^ 2 / 8))
+          4 * Real.exp (-(3 * ((2 * ((1 + j : ℕ) : ℝ) - 1) * lam) ^ 2 / 8))
       ≤ ∑ j ∈ Finset.range (N + 1),
           (4 * Real.exp (-(3 * lam ^ 2 / 8))) * (1 / 100 : ℝ) ^ j :=
         Finset.sum_le_sum fun j _ => by
-          have := mul_le_mul_of_nonneg_left (exp_odd_square_le_geom hlam j)
-            (by norm_num : (0 : ℝ) ≤ 4)
-          linarith
+          rw [Nat.add_comm 1 j]
+          linarith [exp_odd_square_le_geom hlam j]
     _ = (4 * Real.exp (-(3 * lam ^ 2 / 8))) * ∑ j ∈ Finset.range (N + 1), (1 / 100 : ℝ) ^ j :=
         (Finset.mul_sum _ _ _).symm
-    _ ≤ (4 * Real.exp (-(3 * lam ^ 2 / 8))) * (41 / 40 : ℝ) :=
-        mul_le_mul_of_nonneg_left hsum_pow (by positivity)
-    _ = (41 / 10 : ℝ) * Real.exp (-(3 * lam ^ 2 / 8)) := by ring
+    _ ≤ (41 / 10 : ℝ) * Real.exp (-(3 * lam ^ 2 / 8)) := by
+        nlinarith [hsum_pow, Real.exp_pos (-(3 * lam ^ 2 / 8))]
 
 /-- Single-row bucket entropy bound in nats: for `|a j| ≤ 1`, `N ≥ 1`, and `2 ≤ λ`,
 `rowBucketFin` has Shannon entropy in nats at most `(41 / 10) * exp (-3 * λ ^ 2 / 8)`. -/
@@ -476,54 +371,43 @@ private theorem row_bucket_entropy_le {n : Type*} [Fintype n] [DecidableEq n]
   have hk0_iff (k : Fin (2 * (N + 1) + 1)) : bucketToInt N k = 0 ↔ k = k0 := by
     simp only [bucketToInt, k0, Fin.ext_iff]
     omega
-  have hsum_split :
-      ∑ k : Fin (2 * (N + 1) + 1), Real.negMulLog (q k).toReal ≤
-        ∑ k ∈ univ.erase k0, (Real.negMulLog (q k).toReal + (q k).toReal) := by
-    rw [← Finset.add_sum_erase _ _ (mem_univ k0), Finset.sum_add_distrib]
-    linarith [negMulLog_le_sum_erase q k0]
-  have h1 : ∑ k ∈ univ.erase k0, (Real.negMulLog (q k).toReal + (q k).toReal) ≤
-      ∑ k ∈ univ.erase k0,
-        2 * Real.exp (-(3 * ((2 * ((bucketToInt N k).natAbs : ℝ) - 1) * lam) ^ 2 / 8)) := by
-    refine Finset.sum_le_sum fun k hk => ?_
-    have hne : bucketToInt N k ≠ 0 := fun heq => (mem_erase.1 hk).1 ((hk0_iff k).1 heq)
-    exact negMulLog_add_self_le_two_mul_exp ENNReal.toReal_nonneg
-      (by cast_nlinarith [Int.natAbs_pos.2 hne])
-      (rowBucketFin_tail_le hn a ha hlam k hne)
-  have hfib : ∑ k ∈ univ.erase k0,
-        2 * Real.exp (-(3 * ((2 * ((bucketToInt N k).natAbs : ℝ) - 1) * lam) ^ 2 / 8)) =
-      ∑ r ∈ Finset.Icc 1 (N + 1),
-        ∑ _k ∈ (univ.erase k0).filter (fun k => (bucketToInt N k).natAbs = r),
-          2 * Real.exp (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8)) := by
-    rw [← Finset.sum_fiberwise_of_maps_to (g := fun k => (bucketToInt N k).natAbs)
-      (t := Finset.Icc 1 (N + 1))]
-    · refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun k hk => ?_
-      rw [(mem_filter.1 hk).2]
-    · intro k hk
-      have hne : bucketToInt N k ≠ 0 := fun heq => (mem_erase.1 hk).1 ((hk0_iff k).1 heq)
-      have hlt := k.isLt
-      rw [Finset.mem_Icc]
-      refine ⟨Int.natAbs_pos.2 hne, ?_⟩
-      dsimp only [bucketToInt]
-      omega
-  have hpair : ∑ r ∈ Finset.Icc 1 (N + 1),
-        ∑ _k ∈ (univ.erase k0).filter (fun k => (bucketToInt N k).natAbs = r),
-          2 * Real.exp (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8)) ≤
-      ∑ r ∈ Finset.Icc 1 (N + 1),
-        4 * Real.exp (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8)) := by
-    refine Finset.sum_le_sum fun r hr => ?_
-    rw [Finset.sum_const, nsmul_eq_mul]
-    have hcard2 : #((univ.erase k0).filter fun k => (bucketToInt N k).natAbs = r) ≤ 2 := by
-      have hr_le : r ≤ N + 1 := (Finset.mem_Icc.1 hr).2
-      have hsub : ((univ.erase k0).filter fun k => (bucketToInt N k).natAbs = r) ⊆
-          ({⟨N + 1 + r, by omega⟩, ⟨N + 1 - r, by omega⟩} : Finset (Fin (2 * (N + 1) + 1))) := by
-        intro k hk
-        have habs : (bucketToInt N k).natAbs = r := (mem_filter.1 hk).2
-        simp only [mem_insert, mem_singleton, Fin.ext_iff]
-        dsimp only [bucketToInt] at habs
-        omega
-      exact (card_le_card hsub).trans card_le_two
-    cast_nlinarith [hcard2, Real.exp_pos (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8))]
-  exact hsum_split.trans (h1.trans (hfib.le.trans (hpair.trans (sum_exp_odd_squares_le N hlam))))
+  calc ∑ k : Fin (2 * (N + 1) + 1), Real.negMulLog (q k).toReal
+      ≤ ∑ k ∈ univ.erase k0, (Real.negMulLog (q k).toReal + (q k).toReal) := by
+        rw [← Finset.add_sum_erase _ _ (mem_univ k0), Finset.sum_add_distrib]
+        linarith [negMulLog_le_sum_erase q k0]
+    _ ≤ ∑ k ∈ univ.erase k0,
+          2 * Real.exp (-(3 * ((2 * ((bucketToInt N k).natAbs : ℝ) - 1) * lam) ^ 2 / 8)) := by
+        refine Finset.sum_le_sum fun k hk => ?_
+        have hne : bucketToInt N k ≠ 0 := fun h => (mem_erase.1 hk).1 ((hk0_iff k).1 h)
+        exact negMulLog_add_self_le_two_mul_exp ENNReal.toReal_nonneg
+          (by cast_nlinarith [Int.natAbs_pos.2 hne]) (rowBucketFin_tail_le hn a ha hlam k hne)
+    _ = ∑ r ∈ Finset.Icc 1 (N + 1),
+          #((univ.erase k0).filter fun k => (bucketToInt N k).natAbs = r) *
+            (2 * Real.exp (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8))) := by
+        rw [← Finset.sum_fiberwise_of_maps_to (g := fun k => (bucketToInt N k).natAbs)
+          (t := Finset.Icc 1 (N + 1))]
+        · refine Finset.sum_congr rfl fun r _ => ?_
+          rw [← nsmul_eq_mul, ← Finset.sum_const]
+          exact Finset.sum_congr rfl fun k hk => by rw [(mem_filter.1 hk).2]
+        · intro k hk
+          have hne : bucketToInt N k ≠ 0 := fun h => (mem_erase.1 hk).1 ((hk0_iff k).1 h)
+          rw [Finset.mem_Icc]
+          refine ⟨Int.natAbs_pos.2 hne, ?_⟩
+          dsimp only [bucketToInt]
+          omega
+    _ ≤ ∑ r ∈ Finset.Icc 1 (N + 1),
+          4 * Real.exp (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8)) := by
+        refine Finset.sum_le_sum fun r hr => ?_
+        have hr_le : r ≤ N + 1 := (Finset.mem_Icc.1 hr).2
+        have hcard2 : #((univ.erase k0).filter fun k => (bucketToInt N k).natAbs = r) ≤ 2 :=
+          (card_le_card (t := ({⟨N + 1 + r, by omega⟩, ⟨N + 1 - r, by omega⟩} : Finset _))
+            fun k hk => by
+              have habs := (mem_filter.1 hk).2
+              simp only [mem_insert, mem_singleton, Fin.ext_iff]
+              dsimp only [bucketToInt] at habs
+              omega).trans card_le_two
+        cast_nlinarith [hcard2, Real.exp_pos (-(3 * ((2 * (r : ℝ) - 1) * lam) ^ 2 / 8))]
+    _ ≤ (41 / 10 : ℝ) * Real.exp (-(3 * lam ^ 2 / 8)) := sum_exp_odd_squares_le N hlam
 
 end EntropyHelpers
 
@@ -540,28 +424,20 @@ private theorem card_hammingBall_three_tenths_lt_exp {n : Type*} [Fintype n] [De
   set N : ℕ := Fintype.card n
   set r : ℕ := ⌊(3 / 10 : ℝ) * (N : ℝ)⌋₊
   have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hn
-  have hball_eq :
-      (#{y : n → Bool | hammingDist x y ≤ r} : ℝ) =
-        ((∑ j ∈ Finset.range (r + 1), N.choose j : ℕ) : ℝ) := by
-    have h1 := Cslib.Code.card_filter_hammingDist_le_eq_sum x r
-    have h2 : ∀ j, #{y : n → Bool | hammingDist x y = j} = N.choose j := fun j => by
-      simpa only [Fintype.card_bool, Nat.add_one_sub_one, one_pow, mul_one, N] using
-        Cslib.Code.card_filter_hammingDist_eq_choose_mul_pow
-          (β := fun _ : n => Bool) (q := 2) (fun _ => Fintype.card_bool) x j
-    rw [h1]
-    exact_mod_cast Finset.sum_congr rfl fun j _ => h2 j
-  have hball_ent : (#{y : n → Bool | hammingDist x y ≤ r} : ℝ) ≤
-      Real.exp ((N : ℝ) * Real.binEntropy (3 / 10 : ℝ)) := by
-    rw [hball_eq, Nat.cast_sum]
-    exact Cslib.sum_choose_le_exp_mul_binEntropy (α := (3 / 10 : ℝ)) (by norm_num) (by norm_num)
-      (Nat.floor_le (by positivity))
-  have hexp_lt :
-      Real.exp ((N : ℝ) * Real.binEntropy (3 / 10 : ℝ)) <
-        Real.exp ((Real.log 2 - 3 / 40) * (N : ℝ)) := by
-    apply Real.exp_lt_exp.2
-    have := mul_lt_mul_of_pos_left binEntropy_three_tenths_lt hN_pos
-    linarith
-  exact hball_ent.trans_lt hexp_lt
+  calc (#{y : n → Bool | hammingDist x y ≤ r} : ℝ)
+      = ∑ j ∈ Finset.range (r + 1), (N.choose j : ℝ) := by
+        rw [Cslib.Code.card_filter_hammingDist_le_eq_sum x r, Nat.cast_sum]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        have h2 : #{y : n → Bool | hammingDist x y = j} = N.choose j := by
+          simpa only [Fintype.card_bool, Nat.add_one_sub_one, one_pow, mul_one, N] using
+            Cslib.Code.card_filter_hammingDist_eq_choose_mul_pow
+              (β := fun _ : n => Bool) (q := 2) (fun _ => Fintype.card_bool) x j
+        exact_mod_cast h2
+    _ ≤ Real.exp ((N : ℝ) * Real.binEntropy (3 / 10 : ℝ)) :=
+        Cslib.sum_choose_le_exp_mul_binEntropy (by norm_num) (by norm_num)
+          (Nat.floor_le (by positivity))
+    _ < Real.exp ((Real.log 2 - 3 / 40) * (N : ℝ)) :=
+        Real.exp_lt_exp.2 (by nlinarith [binEntropy_three_tenths_lt])
 
 /-- Two `±1` colorings landing in the same `rowBucketFin` have half-difference discrepancy at most
 `lam * √|n|`. -/
@@ -572,36 +448,28 @@ private theorem abs_sum_partial_le_of_same_rowBucketFin {n : Type*} [Fintype n]
       lam * Real.sqrt (Fintype.card n : ℝ) := by
   set N : ℕ := Fintype.card n
   have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hn
-  let Δ : ℝ := 2 * lam * Real.sqrt (N : ℝ)
-  have hΔ_pos : 0 < Δ := by
-    dsimp only [Δ]
-    positivity
-  let sx : ℝ := ∑ j : n, a j * (if x j then (1 : ℝ) else -1)
-  let sy : ℝ := ∑ j : n, a j * (if y j then (1 : ℝ) else -1)
+  set Δ : ℝ := 2 * lam * Real.sqrt (N : ℝ)
+  have hΔ_pos : 0 < Δ := by positivity
+  set sx : ℝ := ∑ j : n, a j * (if x j then (1 : ℝ) else -1)
+  set sy : ℝ := ∑ j : n, a j * (if y j then (1 : ℝ) else -1)
   have hfloor_eq :
       ⌊(sx + lam * Real.sqrt (N : ℝ)) / Δ⌋ = ⌊(sy + lam * Real.sqrt (N : ℝ)) / Δ⌋ := by
-    rw [← bucketToInt_rowBucketFin hn a ha hlam x, ← bucketToInt_rowBucketFin hn a ha hlam y]
-    exact congrArg (bucketToInt N) hxy
+    rw [← bucketToInt_rowBucketFin hn a ha hlam x, ← bucketToInt_rowBucketFin hn a ha hlam y, hxy]
   have h1 := (le_div_iff₀ hΔ_pos).1 (Int.floor_le ((sx + lam * Real.sqrt (N : ℝ)) / Δ))
   have h2 := (div_lt_iff₀ hΔ_pos).1 (Int.lt_floor_add_one ((sx + lam * Real.sqrt (N : ℝ)) / Δ))
-  have h3 := (le_div_iff₀ hΔ_pos).1 (Int.floor_le ((sy + lam * Real.sqrt (N : ℝ)) / Δ))
-  have h4 := (div_lt_iff₀ hΔ_pos).1 (Int.lt_floor_add_one ((sy + lam * Real.sqrt (N : ℝ)) / Δ))
-  rw [← hfloor_eq] at h3 h4
-  have hdiff_lt : |sx - sy| < Δ := by
-    rw [abs_lt]
-    constructor <;> linarith
+  have h3 := (le_div_iff₀ hΔ_pos).1 (hfloor_eq ▸ Int.floor_le ((sy + lam * Real.sqrt (N : ℝ)) / Δ))
+  have h4 := (div_lt_iff₀ hΔ_pos).1
+    (hfloor_eq ▸ Int.lt_floor_add_one ((sy + lam * Real.sqrt (N : ℝ)) / Δ))
   have hz_eq :
       (∑ j : n, a j * ((if x j = y j then (0 : ℤ) else if x j then 1 else -1 : ℤ) : ℝ)) =
         (sx - sy) / 2 := by
-    dsimp only [sx, sy]
     rw [← Finset.sum_sub_distrib, Finset.sum_div]
     refine Finset.sum_congr rfl fun j _ => ?_
     cases x j <;> cases y j <;>
       simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, Int.cast_zero,
         Int.cast_one, Int.cast_neg] <;> ring
-  rw [hz_eq, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-  dsimp only [Δ] at hdiff_lt
-  linarith
+  rw [hz_eq, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2), div_le_iff₀ (by norm_num), abs_le]
+  constructor <;> linarith
 
 /-- Subadditivity of finite Shannon entropy bounds the joint row-bucket entropy in nats by
 `(41 / 10) * |m| * exp (-3 * lam ^ 2 / 8)`. -/
@@ -622,9 +490,9 @@ private theorem total_bucket_entropy_le {m n : Type*} [Fintype m] [DecidableEq m
   have hmul := mul_le_mul_of_nonneg_left hsub hlog2_pos.le
   rw [entropy_eq_sum, mul_div_cancel₀ _ hlog2_pos.ne', Finset.mul_sum] at hmul
   calc ∑ y, Real.negMulLog (q y).toReal
-      ≤ ∑ i : m, Real.log 2 * entropy ((uniformOfFintype (n → Bool)).map (b i)) := hmul
-    _ = ∑ i : m, ∑ k, Real.negMulLog (((uniformOfFintype (n → Bool)).map (b i) k).toReal) :=
-        Finset.sum_congr rfl fun i _ => by rw [entropy_eq_sum, mul_div_cancel₀ _ hlog2_pos.ne']
+      ≤ ∑ i : m, ∑ k, Real.negMulLog (((uniformOfFintype (n → Bool)).map (b i) k).toReal) :=
+        hmul.trans_eq <| Finset.sum_congr rfl fun i _ => by
+          rw [entropy_eq_sum, mul_div_cancel₀ _ hlog2_pos.ne']
     _ ≤ ∑ _i : m, (41 / 10 : ℝ) * Real.exp (-(3 * lam ^ 2 / 8)) :=
         Finset.sum_le_sum fun i _ => row_bucket_entropy_le hn (A i) (hA i) hlam
     _ = (41 / 10 : ℝ) * (Fintype.card m : ℝ) * Real.exp (-(3 * lam ^ 2 / 8)) := by
@@ -649,56 +517,41 @@ theorem exists_partialColoring_discrepancy_le {m n : Type*} [Fintype m] [Fintype
       ∀ i : m, |∑ j : n, A i j * (z j : ℝ)| ≤ lam * Real.sqrt (Fintype.card n : ℝ) := by
   classical
   set N : ℕ := Fintype.card n
-  let b (i : m) (x : n → Bool) : Fin (2 * (N + 1) + 1) := rowBucketFin hn (A i) (hA i) hlam x
-  let q := (uniformOfFintype (n → Bool)).map fun x => fun i : m => b i x
-  have hH_nats : ∑ y, Real.negMulLog (q y).toReal ≤ (3 / 40 : ℝ) * (N : ℝ) :=
-    (total_bucket_entropy_le hn A hA hlam).trans hbudget
-  obtain ⟨bStar, hbStar⟩ := exists_exp_neg_entropy_le q hH_nats
+  let b (i : m) (x : n → Bool) := rowBucketFin hn (A i) (hA i) hlam x
+  let q := (uniformOfFintype (n → Bool)).map fun x i => b i x
+  obtain ⟨bStar, hbStar⟩ := exists_exp_neg_entropy_le q
+    ((total_bucket_entropy_le hn A hA hlam).trans hbudget)
   let S : Finset (n → Bool) := Finset.univ.filter fun x => (fun i => b i x) = bStar
   have hS_card : Real.exp ((Real.log 2 - 3 / 40) * (N : ℝ)) ≤ (#S : ℝ) := by
     rw [toReal_uniformOfFintype_boolFun_map (fun x i => b i x) bStar,
       le_div_iff₀ (by positivity)] at hbStar
-    have h2N : (2 : ℝ) ^ N = Real.exp ((N : ℝ) * Real.log 2) := by
-      rw [Real.exp_natCast_mul, Real.exp_log (by norm_num)]
-    rw [h2N, ← Real.exp_add] at hbStar
+    rw [show (2 : ℝ) ^ N = Real.exp ((N : ℝ) * Real.log 2) by
+      rw [Real.exp_natCast_mul, Real.exp_log (by norm_num)], ← Real.exp_add] at hbStar
     convert hbStar using 2
     ring
-  obtain ⟨x, hxS⟩ : S.Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty] at hemp
-    rw [hemp, Finset.card_empty, Nat.cast_zero] at hS_card
-    linarith [Real.exp_pos ((Real.log 2 - 3 / 40) * (N : ℝ))]
+  obtain ⟨x, hxS⟩ : S.Nonempty :=
+    Finset.card_pos.mp (by exact_mod_cast (Real.exp_pos _).trans_le hS_card)
   let r : ℕ := ⌊(3 / 10 : ℝ) * (N : ℝ)⌋₊
   have hball_lt : (#{y : n → Bool | hammingDist x y ≤ r} : ℝ) < (#S : ℝ) :=
     (card_hammingBall_three_tenths_lt_exp hn x).trans_le hS_card
   obtain ⟨y, hyS, hdist_gt⟩ : ∃ y ∈ S, r < hammingDist x y := by
-    by_contra hall
-    push Not at hall
-    have hsub : S ⊆ Finset.univ.filter fun y => hammingDist x y ≤ r :=
-      fun y hy => mem_filter.2 ⟨mem_univ _, hall y hy⟩
-    linarith [Nat.cast_le (α := ℝ).2 (card_le_card hsub)]
+    by_contra! hall
+    linarith [Nat.cast_le (α := ℝ).2
+      (card_le_card fun y hy => mem_filter.2 ⟨mem_univ _, hall y hy⟩)]
   let z : n → ℤ := fun j => if x j = y j then 0 else if x j then 1 else -1
-  refine ⟨z, fun j => ?_, ?_, fun i => ?_⟩
+  refine ⟨z, fun j => ?_, ?_, fun i =>
+    abs_sum_partial_le_of_same_rowBucketFin hn (A i) (hA i) hlam <|
+      (congrFun (mem_filter.1 hxS).2 i).trans (congrFun (mem_filter.1 hyS).2 i).symm⟩
   · dsimp only [z]
-    by_cases hxy : x j = y j
-    · rw [ite_eq_left hxy]
-      exact Or.inr (Or.inl rfl)
-    · rw [ite_eq_right hxy]
-      cases x j <;> simp only [Bool.false_eq_true, ↓reduceIte, true_or, or_true]
-  · have hsupp_eq : #{j : n | z j ≠ 0} = hammingDist x y := by
-      rw [hammingDist]
-      congr 1
-      ext j
-      simp only [mem_filter, mem_univ, true_and, z]
-      by_cases hxy : x j = y j
-      · simp only [hxy, ↓reduceIte, ne_eq, not_true_eq_false]
-      · simp only [hxy, ↓reduceIte, ne_eq, not_false_eq_true, iff_true]
-        cases x j <;> decide
-    rw [hsupp_eq]
-    cast_linarith [hdist_gt, Nat.lt_floor_add_one ((3 / 10 : ℝ) * (N : ℝ))]
-  · have hbx : b i x = bStar i := congrFun (mem_filter.1 hxS).2 i
-    have hby : b i y = bStar i := congrFun (mem_filter.1 hyS).2 i
-    exact abs_sum_partial_le_of_same_rowBucketFin hn (A i) (hA i) hlam (hbx.trans hby.symm)
+    cases x j <;> cases y j <;> simp
+  have hsupp_eq : #{j : n | z j ≠ 0} = hammingDist x y := by
+    rw [hammingDist]
+    congr 1
+    ext j
+    simp only [mem_filter, mem_univ, true_and, z]
+    cases x j <;> cases y j <;> simp
+  rw [hsupp_eq]
+  cast_linarith [hdist_gt, Nat.lt_floor_add_one ((3 / 10 : ℝ) * (N : ℝ))]
 
 /-! ### 3. Iterated Spencer discrepancy theorems -/
 
@@ -713,25 +566,19 @@ private theorem spencer_budget_le (M k : ℕ) (hk_pos : 0 < k) :
   intro L lam
   have hk_r : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
   have hL_ge1 : 1 ≤ L := one_le_log_two_mul_div_add_exp_one M k
-  refine ⟨?_, ?_⟩
-  · dsimp only [lam]
-    rw [Real.le_sqrt (by norm_num) (by linarith)]
-    linarith
-  · have hlam_sq : 3 * lam ^ 2 / 8 = L + 7 / 2 := by
-      dsimp only [lam]
-      rw [Real.sq_sqrt (by linarith)]
-      ring
-    rw [hlam_sq, Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos _)]
-    have hexp_L : Real.exp L = 2 * (M : ℝ) / (k : ℝ) + Real.exp 1 :=
-      Real.exp_log (by positivity)
-    have h27 : (2734 / 100 : ℝ) ≤ Real.exp (7 / 2 : ℝ) := by
-      real_log [show (2734 / 100 : ℝ) ^ 2 ≤ (27 / 10 : ℝ) ^ 7 by norm_num,
-        pow_27_div_10_lt_exp (k := 7) (by decide)]
-    rw [Real.exp_add, hexp_L]
-    have hM_le : 2 * (M : ℝ) ≤ (2 * (M : ℝ) / (k : ℝ) + Real.exp 1) * (k : ℝ) := by
-      rw [add_mul, div_mul_cancel₀ _ hk_r.ne']
-      linarith [mul_pos (Real.exp_pos 1) hk_r]
-    nlinarith [Real.exp_pos (7 / 2 : ℝ)]
+  refine ⟨Real.le_sqrt (by norm_num) (by linarith) |>.mpr (by linarith), ?_⟩
+  have hlam_sq : 3 * lam ^ 2 / 8 = L + 7 / 2 := by
+    rw [Real.sq_sqrt (by linarith)]
+    ring
+  rw [hlam_sq, Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos _), Real.exp_add,
+    Real.exp_log (by positivity)]
+  have h27 : (2734 / 100 : ℝ) ≤ Real.exp (7 / 2 : ℝ) := by
+    real_log [show (2734 / 100 : ℝ) ^ 2 ≤ (27 / 10 : ℝ) ^ 7 by norm_num,
+      pow_27_div_10_lt_exp (k := 7) (by decide)]
+  have hM_le : 2 * (M : ℝ) ≤ (2 * (M : ℝ) / (k : ℝ) + Real.exp 1) * (k : ℝ) := by
+    rw [add_mul, div_mul_cancel₀ _ hk_r.ne']
+    linarith [mul_pos (Real.exp_pos 1) hk_r]
+  nlinarith [Real.exp_pos (7 / 2 : ℝ)]
 
 /-- A `{-1, 0, 1}` partial coloring `z` bounds the discrepancy of `A` restricted to its support
 `S = {j | z j ≠ 0}`. -/
@@ -747,24 +594,15 @@ private theorem matrixDiscrepancy_submatrix_support_le {m n : Type*} [Fintype m]
       ∑ j : S, A.submatrix id (Subtype.val : S → n) i j *
           (if decide (z j.val = 1) then (1 : ℝ) else -1) =
         ∑ j : n, A i j * (z j : ℝ) := by
-    have hsub : ∑ j : n, A i j * (z j : ℝ) = ∑ j ∈ S, A i j * (z j : ℝ) := by
-      symm
-      refine Finset.sum_subset (subset_univ _) fun j _ hnot => ?_
-      have hz0 : z j = 0 := by
-        by_contra hne
-        exact hnot (mem_filter.2 ⟨mem_univ _, hne⟩)
-      simp only [hz0, Int.cast_zero, mul_zero]
-    rw [hsub, ← Finset.sum_attach S]
+    rw [← Finset.sum_subset (subset_univ S) fun j _ hnot => by
+      simp [show z j = 0 from
+        Classical.byContradiction fun hne => hnot (mem_filter.2 ⟨mem_univ _, hne⟩)],
+      ← Finset.sum_attach S]
     refine Finset.sum_congr rfl fun j _ => ?_
-    have hne : z j.val ≠ 0 := (mem_filter.1 j.property).2
-    simp only [Matrix.submatrix_apply, id_eq]
-    rcases hz_val j.val with hm1 | h0 | h1
-    · rw [hm1]
-      simp only [Int.reduceNeg, reduceCtorEq, decide_false, Bool.false_eq_true,
-        ↓reduceIte, Int.cast_neg, Int.cast_one]
-    · exact absurd h0 hne
-    · rw [h1]
-      simp only [decide_true, ↓reduceIte, Int.cast_one]
+    rcases hz_val j.val with h | h | h
+    · simp [h]
+    · exact absurd h (mem_filter.1 j.property).2
+    · simp [h]
   rw [hsum_S]
   exact hz_disc i
 
@@ -774,11 +612,9 @@ private theorem mul_add_log_inv_le_seven_tenths {u A : ℝ} (hu_pos : 0 < u) (hu
     u * (A + Real.log (1 / u)) ≤ (7 / 10 : ℝ) * (A + Real.log (10 / 7 : ℝ)) := by
   have hlog_inv : Real.log (1 / u) = Real.log (10 / 7 : ℝ) + Real.log ((7 / 10 : ℝ) / u) := by
     real_log
-  have hlog_step : u * Real.log ((7 / 10 : ℝ) / u) ≤ 7 / 10 - u := by
-    have h1 := Real.log_le_sub_one_of_pos (div_pos (by norm_num : (0 : ℝ) < 7 / 10) hu_pos)
-    have h2 := mul_le_mul_of_nonneg_left h1 hu_pos.le
-    have hr : u * ((7 / 10 : ℝ) / u - 1) = 7 / 10 - u := by field_simp [hu_pos.ne']
-    linarith
+  have hlog_step := mul_le_mul_of_nonneg_left
+    (Real.log_le_sub_one_of_pos (div_pos (by norm_num : (0 : ℝ) < 7 / 10) hu_pos)) hu_pos.le
+  rw [mul_sub, mul_div_cancel₀ _ hu_pos.ne', mul_one] at hlog_step
   have hlog107_nn : 0 ≤ Real.log (10 / 7 : ℝ) := Real.log_nonneg (by norm_num)
   rw [hlog_inv]
   nlinarith
@@ -796,43 +632,28 @@ private theorem spencer_rem_sqrt_le (M k r : ℕ) (hk_pos : 0 < k)
   · simp only [Nat.cast_zero, zero_mul, Real.sqrt_zero]
     positivity
   · have hr_r : (0 : ℝ) < (r : ℝ) := by exact_mod_cast hr_pos
-    let u : ℝ := (r : ℝ) / (k : ℝ)
-    have hu_pos : 0 < u := div_pos hr_r hk_r
-    have hu_le : u ≤ 7 / 10 := (div_le_iff₀ hk_r).2 hr_le
-    have hinv_u : 1 / u = (k : ℝ) / (r : ℝ) := by
-      dsimp only [u]
-      field_simp [hk_r.ne', hr_r.ne']
+    set u : ℝ := (r : ℝ) / (k : ℝ)
     have hL'_le : Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1) ≤ L + Real.log (1 / u) := by
-      rw [hinv_u]
       have harg : 2 * (M : ℝ) / (r : ℝ) + Real.exp 1 ≤
           (2 * (M : ℝ) / (k : ℝ) + Real.exp 1) * ((k : ℝ) / (r : ℝ)) := by
-        rw [add_mul]
-        have hdiv : 2 * (M : ℝ) / (k : ℝ) * ((k : ℝ) / (r : ℝ)) =
-            2 * (M : ℝ) / (r : ℝ) := by field_simp [hk_r.ne', hr_r.ne']
-        have hge1 : (1 : ℝ) ≤ (k : ℝ) / (r : ℝ) := (one_le_div hr_r).2 (by linarith)
-        rw [hdiv]
-        nlinarith [Real.exp_pos 1]
+        rw [add_mul, show 2 * (M : ℝ) / (k : ℝ) * ((k : ℝ) / (r : ℝ)) =
+          2 * (M : ℝ) / (r : ℝ) by field_simp [hk_r.ne', hr_r.ne']]
+        nlinarith [Real.exp_pos 1, (one_le_div hr_r).2 (by linarith : (r : ℝ) ≤ k)]
+      rw [show 1 / u = (k : ℝ) / (r : ℝ) by rw [one_div_div]]
       real_log [L, harg]
-    have hu_log := mul_add_log_inv_le_seven_tenths hu_pos hu_le (show 1 ≤ L + 7 / 2 by linarith)
     have hprod_le : (r : ℝ) * (Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1) + 7 / 2) ≤
         (49 / 64 : ℝ) * ((k : ℝ) * (L + 7 / 2)) := by
-      have hku : (k : ℝ) * u = (r : ℝ) := by
-        dsimp only [u]
-        field_simp [hk_r.ne']
-      have h1 : (r : ℝ) * (Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1) + 7 / 2) ≤
-          (k : ℝ) * (u * (L + 7 / 2 + Real.log (1 / u))) := by
-        rw [← mul_assoc, hku]
-        exact mul_le_mul_of_nonneg_left (by linarith) hr_r.le
-      have h2 : (7 / 10 : ℝ) * (L + 7 / 2 + Real.log (10 / 7 : ℝ)) ≤
-          (49 / 64 : ℝ) * (L + 7 / 2) := by
-        linarith [log_ten_div_seven_lt]
-      calc _ ≤ (k : ℝ) * (u * (L + 7 / 2 + Real.log (1 / u))) := h1
+      have hku : (k : ℝ) * u = (r : ℝ) := mul_div_cancel₀ _ hk_r.ne'
+      have hu_log := mul_add_log_inv_le_seven_tenths (div_pos hr_r hk_r)
+        ((div_le_iff₀ hk_r).2 hr_le) (show 1 ≤ L + 7 / 2 by linarith)
+      calc _ ≤ (k : ℝ) * (u * (L + 7 / 2 + Real.log (1 / u))) := by
+            rw [← mul_assoc, hku]
+            exact mul_le_mul_of_nonneg_left (by linarith) hr_r.le
         _ ≤ (k : ℝ) * ((7 / 10 : ℝ) * (L + 7 / 2 + Real.log (10 / 7 : ℝ))) :=
             mul_le_mul_of_nonneg_left hu_log hk_r.le
-        _ ≤ (k : ℝ) * ((49 / 64 : ℝ) * (L + 7 / 2)) := mul_le_mul_of_nonneg_left h2 hk_r.le
-        _ = (49 / 64 : ℝ) * ((k : ℝ) * (L + 7 / 2)) := by ring
-    have hL'_ge1 : 1 ≤ Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1) :=
-      one_le_log_two_mul_div_add_exp_one M r
+        _ ≤ (49 / 64 : ℝ) * ((k : ℝ) * (L + 7 / 2)) := by
+            nlinarith [log_ten_div_seven_lt]
+    have hL'_ge1 := one_le_log_two_mul_div_add_exp_one M r
     real_log [hprod_le]
 
 /-- One-step induction contraction for the `(27 / 2) * √(k * (L + 7 / 2))` master invariant. -/
@@ -846,16 +667,13 @@ private theorem spencer_step_contraction (M k r : ℕ) (hk_pos : 0 < k)
       (27 / 2 : ℝ) * Real.sqrt ((k : ℝ) * (L + 7 / 2)) := by
   intro L lam
   have hL_ge1 : 1 ≤ L := one_le_log_two_mul_div_add_exp_one M k
+  have hk_r : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
   have hlam_factor : lam * Real.sqrt (k : ℝ) =
-      Real.sqrt (8 / 3 : ℝ) * Real.sqrt ((k : ℝ) * (L + 7 / 2)) := by
-    have hk_r : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
-    real_log [lam]
-  have hsqrt83 : Real.sqrt (8 / 3 : ℝ) ≤ 41 / 25 := by
-    rw [Real.sqrt_le_left (by norm_num)]
-    norm_num
-  have hrem := spencer_rem_sqrt_le M k r hk_pos hr_le
+      Real.sqrt (8 / 3 : ℝ) * Real.sqrt ((k : ℝ) * (L + 7 / 2)) := by real_log [lam]
+  have hsqrt83 : Real.sqrt (8 / 3 : ℝ) ≤ 41 / 25 :=
+    Real.sqrt_le_left (by norm_num) |>.mpr (by norm_num)
   rw [hlam_factor]
-  nlinarith [Real.sqrt_nonneg ((k : ℝ) * (L + 7 / 2))]
+  nlinarith [spencer_rem_sqrt_le M k r hk_pos hr_le, Real.sqrt_nonneg ((k : ℝ) * (L + 7 / 2))]
 
 /-- Strong-induction master form of Spencer's theorem with invariant `(27 / 2) * √(n * (L + 7/2))`.
 -/
@@ -873,50 +691,37 @@ private theorem matrixDiscrepancy_le_spencer_aux :
     intro m n _ _ _ hk A hA
     rcases Nat.eq_zero_or_pos k with rfl | hk_pos
     · have : IsEmpty n := Fintype.card_eq_zero_iff.1 hk
-      rw [matrixDiscrepancy_of_isEmpty_right A]
-      simp only [Nat.cast_zero, zero_mul, Real.sqrt_zero, mul_zero, le_refl]
+      simp [matrixDiscrepancy_of_isEmpty_right A]
     · set M : ℕ := Fintype.card m
       have hk_r : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
-      set L : ℝ := Real.log (2 * (M : ℝ) / (k : ℝ) + Real.exp 1)
-      let lam : ℝ := Real.sqrt ((8 / 3 : ℝ) * (L + 7 / 2))
       obtain ⟨hlam_ge2, hbudget⟩ := spencer_budget_le M k hk_pos
       obtain ⟨z, hz_val, hz_supp, hz_disc⟩ :=
         exists_partialColoring_discrepancy_le (hk.symm ▸ hk_pos) A hA hlam_ge2 (by rwa [hk])
       let S : Finset n := Finset.univ.filter fun j => z j ≠ 0
-      let R : Finset n := Sᶜ
-      have hcard_split : #S + #R = k := by rw [Finset.card_add_card_compl, hk]
-      have hR_lt : #R < k := by
-        have hS_pos : 0 < #S := by
-          have : (0 : ℝ) < (#S : ℝ) := by
-            have := hz_supp
-            rw [hk] at this
-            linarith
-          exact_mod_cast this
+      have hcard_split : #S + #Sᶜ = k := by rw [Finset.card_add_card_compl, hk]
+      have hS_supp : (3 / 10 : ℝ) * (k : ℝ) < (#S : ℝ) := by rwa [hk] at hz_supp
+      have hR_lt : #Sᶜ < k := by
+        have : 0 < #S := by exact_mod_cast (by linarith : (0 : ℝ) < (#S : ℝ))
         omega
-      have hR_le : (#R : ℝ) ≤ (7 / 10 : ℝ) * (k : ℝ) := by
-        have h1 : (3 / 10 : ℝ) * (k : ℝ) < (#S : ℝ) := by rwa [hk] at hz_supp
-        cast_linarith [h1, hcard_split]
-      have hih_R := ih #R hR_lt (Fintype.card_coe R)
-        (A.submatrix id (Subtype.val : R → n)) (fun i j => hA i j.val)
-      have hS_disc :
-          matrixDiscrepancy (A.submatrix id (Subtype.val : S → n)) ≤ lam * Real.sqrt (k : ℝ) :=
+      have hR_le : (#Sᶜ : ℝ) ≤ (7 / 10 : ℝ) * (k : ℝ) := by cast_linarith [hS_supp, hcard_split]
+      have hih_R := ih #Sᶜ hR_lt (Fintype.card_coe Sᶜ)
+        (A.submatrix id (Subtype.val : (Sᶜ : Finset n) → n)) (fun i j => hA i j.val)
+      have hS_disc : matrixDiscrepancy (A.submatrix id (Subtype.val : S → n)) ≤
+          Real.sqrt ((8 / 3 : ℝ) * (Real.log (2 * (M : ℝ) / (k : ℝ) + Real.exp 1) + 7 / 2)) *
+            Real.sqrt (k : ℝ) :=
         matrixDiscrepancy_submatrix_support_le A z hz_val (by positivity) fun i => by
           simpa only [hk] using hz_disc i
-      have hx_disc := (matrixDiscrepancy_le_add_of_compl A S).trans (add_le_add hS_disc hih_R)
-      exact hx_disc.trans (spencer_step_contraction M k #R hk_pos hR_le)
+      exact ((matrixDiscrepancy_le_add_of_compl A S).trans (add_le_add hS_disc hih_R)).trans
+        (spencer_step_contraction M k #Sᶜ hk_pos hR_le)
 
 /-- Rescaling helper converting the master invariant `(27 / 2) * √x` to `C * √y`. -/
 private theorem spencer_scale_bound {x y c C : ℝ} (hc : 0 ≤ c) (hxy : x ≤ c * y)
     (hC : 0 ≤ C) (hsq : (27 / 2 : ℝ) ^ 2 * c ≤ C ^ 2) :
     (27 / 2 : ℝ) * Real.sqrt x ≤ C * Real.sqrt y := by
-  have hsqrt : Real.sqrt x ≤ Real.sqrt c * Real.sqrt y := by
-    rw [← Real.sqrt_mul hc]
-    exact Real.sqrt_le_sqrt hxy
-  have hconst : (27 / 2 : ℝ) * Real.sqrt c ≤ C := by
-    have h1 : Real.sqrt c ≤ C / (27 / 2 : ℝ) := by
-      rw [Real.sqrt_le_left (by positivity)]
-      nlinarith
-    linarith
+  have hsqrt : Real.sqrt x ≤ Real.sqrt c * Real.sqrt y :=
+    (Real.sqrt_le_sqrt hxy).trans_eq (Real.sqrt_mul hc y)
+  have h1 : Real.sqrt c ≤ C / (27 / 2 : ℝ) :=
+    Real.sqrt_le_left (by positivity) |>.mpr (by nlinarith)
   nlinarith [Real.sqrt_nonneg y]
 
 end IterationHelpers
@@ -929,11 +734,10 @@ theorem matrixDiscrepancy_le_mul_sqrt {m n : Type*} [Fintype m] [Fintype n] [Dec
     matrixDiscrepancy A ≤
       29 * Real.sqrt ((Fintype.card n : ℝ) *
         Real.log (2 * (Fintype.card m : ℝ) / (Fintype.card n : ℝ) + Real.exp 1)) := by
-  have haux := matrixDiscrepancy_le_spencer_aux (Fintype.card n) rfl A hA
-  set L : ℝ := Real.log (2 * (Fintype.card m : ℝ) / (Fintype.card n : ℝ) + Real.exp 1)
-  have hL_ge1 : 1 ≤ L := one_le_log_two_mul_div_add_exp_one (Fintype.card m) (Fintype.card n)
-  exact haux.trans (spencer_scale_bound (c := 9 / 2) (by norm_num)
-    (by nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card n)]) (by norm_num) (by norm_num))
+  have hL_ge1 := one_le_log_two_mul_div_add_exp_one (Fintype.card m) (Fintype.card n)
+  exact (matrixDiscrepancy_le_spencer_aux (Fintype.card n) rfl A hA).trans
+    (spencer_scale_bound (c := 9 / 2) (by norm_num)
+      (by nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card n)]) (by norm_num) (by norm_num))
 
 /-- **Spencer's `O(√n)` theorem for `|m| ≤ |n|`** ([Spencer1985], [AlonSpencer2016]): whenever
 `Fintype.card m ≤ Fintype.card n` and `|A i j| ≤ 1`, `matrixDiscrepancy A ≤ 32 * √|n|` (proved
@@ -941,23 +745,20 @@ here with explicit constant `32` rather than Spencer's adaptive `6`). -/
 theorem matrixDiscrepancy_le_mul_sqrt_of_le {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n]
     (A : Matrix m n ℝ) (hA : ∀ i j, |A i j| ≤ 1) (hmn : Fintype.card m ≤ Fintype.card n) :
     matrixDiscrepancy A ≤ 32 * Real.sqrt (Fintype.card n : ℝ) := by
-  have haux := matrixDiscrepancy_le_spencer_aux (Fintype.card n) rfl A hA
-  set L : ℝ := Real.log (2 * (Fintype.card m : ℝ) / (Fintype.card n : ℝ) + Real.exp 1)
-  have hL_le2 : L ≤ 2 := by
-    dsimp only [L]
+  have hL_le2 : Real.log (2 * (Fintype.card m : ℝ) / (Fintype.card n : ℝ) + Real.exp 1) ≤ 2 := by
     have hdiv_le1 : (Fintype.card m : ℝ) / (Fintype.card n : ℝ) ≤ 1 := by
       rcases Nat.eq_zero_or_pos (Fintype.card n) with hn0 | hn_pos
-      · simp only [hn0, Nat.cast_zero, div_zero, zero_le_one]
+      · simp [hn0]
       · exact (div_le_one (by exact_mod_cast hn_pos)).2 (by exact_mod_cast hmn)
     have harg : 2 * (Fintype.card m : ℝ) / (Fintype.card n : ℝ) + Real.exp 1 ≤ Real.exp 2 := by
-      have he_hi : Real.exp 1 < 272 / 100 := by linarith [Real.exp_one_lt_d9]
       have he2 : (27 / 10 : ℝ) ^ 2 < Real.exp 2 := by
         simpa only [Nat.cast_ofNat] using pow_27_div_10_lt_exp (k := 2) (by decide)
       rw [mul_div_assoc]
-      linarith [show (2 : ℝ) + 272 / 100 ≤ (27 / 10 : ℝ) ^ 2 by norm_num]
+      linarith [Real.exp_one_lt_d9]
     real_log [harg]
-  exact haux.trans (spencer_scale_bound (c := 11 / 2) (by norm_num)
-    (by nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card n)]) (by norm_num) (by norm_num))
+  exact (matrixDiscrepancy_le_spencer_aux (Fintype.card n) rfl A hA).trans
+    (spencer_scale_bound (c := 11 / 2) (by norm_num)
+      (by nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card n)]) (by norm_num) (by norm_num))
 
 /-- **Spencer's theorem for finite set systems** ([Spencer1985], [AlonSpencer2016]):
 `(setSystemDiscrepancy F : ℝ) ≤ 29 * √(|n| * ln (2 * |m| / |n| + e))`. -/

@@ -21,7 +21,6 @@ public import Mathlib.Order.Fin.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
 import Mathlib.Data.Finset.Basic
 import Mathlib.Data.Fintype.Basic
@@ -325,8 +324,8 @@ theorem isShirshovDivided_map_strictMono [LinearOrder α] [LinearOrder β]
   refine ⟨fun i => (vs i).map f, fun i h => hne i (List.map_eq_nil_iff.mp h), ?_, fun σ hσ => ?_⟩
   · rw [List.map_flatten, List.map_ofFn]
     rfl
-  · have h1 := list_lex_map_strictMono hf (hlex σ hσ)
-    simpa only [List.map_flatten, List.map_ofFn, Function.comp_def] using h1
+  simpa only [List.map_flatten, List.map_ofFn, Function.comp_def] using
+    list_lex_map_strictMono hf (hlex σ hσ)
 
 private theorem list_lex_append_right_of_mismatch [LinearOrder α]
     {u v : List α} (h : List.Lex (· < ·) u v) (hnp : ¬ (u <+: v)) (s t : List α) :
@@ -444,16 +443,12 @@ theorem card_shirshovTok (p d k' : ℕ) :
     Fintype.card_sigma]
   congr 1
   simp only [Fintype.card_fun, Fintype.card_fin]
-  refine Finset.sum_bij (fun (r : Fin (d - 1)) _ => r.val + 1) ?_ ?_ ?_ ?_
-  · intro r _
-    exact Finset.mem_Icc.mpr ⟨by omega, by have := r.isLt; omega⟩
-  · intro r₁ _ r₂ _ h
-    exact Fin.ext (by omega)
-  · intro n hn
-    rcases Finset.mem_Icc.mp hn with ⟨h1, h2⟩
-    exact ⟨⟨n - 1, by omega⟩, Finset.mem_univ _, by dsimp only; omega⟩
-  · intro _ _
-    rfl
+  refine Finset.sum_bij (fun (r : Fin (d - 1)) _ => r.val + 1)
+    (fun r _ => Finset.mem_Icc.mpr ⟨Nat.succ_pos _, r.isLt⟩)
+    (fun _ _ _ _ h => Fin.ext (Nat.succ.inj h))
+    (fun n hn => ?_) (fun _ _ => rfl)
+  rcases Finset.mem_Icc.mp hn with ⟨h1, h2⟩
+  exact ⟨⟨n - 1, by omega⟩, Finset.mem_univ _, Nat.sub_add_cancel h1⟩
 
 /-- Decode a Shirshov token to its word `0^{e+1} ++ y.map Fin.succ` over `Fin (k' + 2)`. -/
 @[expose] def decTok {p d k' : ℕ} (tok : ShirshovTok p d k') : List (Fin (k' + 2)) :=
@@ -477,80 +472,42 @@ theorem decTok_head_zero {p d k' : ℕ} (tok : ShirshovTok p d k') :
 private theorem tokKey_not_prefix_of_ne {p d k' : ℕ} {t₁ t₂ : ShirshovTok p d k'}
     (hne : t₁ ≠ t₂) : ¬ (tokKey t₁ <+: tokKey t₂) := by
   rintro ⟨suf, hsuf⟩
-  have hkey_len : ∀ t : ShirshovTok p d k',
-      (tokKey t).length = t.e.val + 1 + (t.r.val + 1) + 1 := fun t => by
-    simp [tokKey, decTok]
-    omega
-  have hget : ∀ (j : ℕ), j < (tokKey t₁).length → (tokKey t₁)[j]? = (tokKey t₂)[j]? :=
-    fun j hj => by rw [← hsuf, List.getElem?_append_left hj]
-  have hzero_get : ∀ (t : ShirshovTok p d k') (j : ℕ), j < t.e.val + 1 →
-      (tokKey t)[j]? = some 0 := fun t j hj => by
-    have hlt : j < (List.replicate (t.e.val + 1) (0 : Fin (k' + 2))).length := by
-      simp
-      omega
-    simp only [tokKey, decTok, List.append_assoc, List.getElem?_append_left hlt,
-      List.getElem?_replicate, hj, ↓reduceIte]
-  have hpos_get : ∀ (t : ShirshovTok p d k') (j : ℕ) (hj : j < t.r.val + 1),
-      (tokKey t)[t.e.val + 1 + j]? = some (Fin.succ (t.y ⟨j, hj⟩)) := fun t j hj => by
-    have hle : (List.replicate (t.e.val + 1) (0 : Fin (k' + 2))).length ≤ t.e.val + 1 + j := by
-      simp
-    have hlt : j < ((List.ofFn t.y).map Fin.succ).length := by
-      simp
-      omega
+  have htw0 : ∀ (t : ShirshovTok p d k') (s : List (Fin (k' + 2))),
+      (tokKey t ++ s).takeWhile (· == 0) = List.replicate (t.e.val + 1) 0 := fun t s => by
     unfold tokKey decTok
-    rw [List.append_assoc, List.getElem?_append_right hle, List.length_replicate,
-      Nat.add_sub_cancel_left, List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt,
-      List.getElem_map, List.getElem_ofFn]
-  have hend_get : ∀ t : ShirshovTok p d k',
-      (tokKey t)[t.e.val + 1 + (t.r.val + 1)]? = some 0 := fun t => by
-    have hle : (decTok t).length ≤ t.e.val + 1 + (t.r.val + 1) := by rw [decTok_length]
-    simp only [tokKey, List.getElem?_append_right hle, decTok_length, Nat.sub_self,
-      List.getElem?_cons_zero]
-  -- Match zero-run lengths, then positive-run lengths, then the positive letters pointwise.
-  have he_eq : t₁.e = t₂.e := by
-    apply Fin.ext
-    rcases lt_trichotomy t₁.e.val t₂.e.val with hlt | heq | hgt
-    · have h1 := hget (t₁.e.val + 1 + 0) (by rw [hkey_len]; omega)
-      have h2 := hpos_get t₁ 0 (by omega)
-      have h3 := hzero_get t₂ (t₁.e.val + 1 + 0) (by omega)
-      rw [h2, h3] at h1
-      exact absurd (Option.some.inj h1) (Fin.succ_ne_zero _)
-    · exact heq
-    · have h1 := hget (t₂.e.val + 1 + 0) (by rw [hkey_len]; omega)
-      have h2 := hzero_get t₁ (t₂.e.val + 1 + 0) (by omega)
-      have h3 := hpos_get t₂ 0 (by omega)
-      rw [h2, h3] at h1
-      exact absurd (Option.some.inj h1).symm (Fin.succ_ne_zero _)
-  have hr_eq : t₁.r = t₂.r := by
-    apply Fin.ext
-    rcases lt_trichotomy t₁.r.val t₂.r.val with hlt | heq | hgt
-    · have h1 := hget (t₁.e.val + 1 + (t₁.r.val + 1)) (by rw [hkey_len]; omega)
-      have h2 := hend_get t₁
-      have h3 := hpos_get t₂ (t₁.r.val + 1) (by omega)
-      rw [← he_eq] at h3
-      rw [h2, h3] at h1
-      exact absurd (Option.some.inj h1).symm (Fin.succ_ne_zero _)
-    · exact heq
-    · have h1 := hget (t₂.e.val + 1 + (t₂.r.val + 1)) (by rw [hkey_len, he_eq]; omega)
-      have h2 := hpos_get t₁ (t₂.r.val + 1) (by omega)
-      have h3 := hend_get t₂
-      rw [he_eq] at h2
-      rw [h2, h3] at h1
-      exact absurd (Option.some.inj h1) (Fin.succ_ne_zero _)
+    rw [List.append_assoc, List.append_assoc,
+      List.takeWhile_append_of_pos (by simp), map_ofFn_succ_eq_cons t.y]
+    simp [Fin.succ_ne_zero]
+  have hdw0 : ∀ (t : ShirshovTok p d k') (s : List (Fin (k' + 2))),
+      ((tokKey t ++ s).dropWhile (· == 0)).takeWhile (· != 0) = (List.ofFn t.y).map Fin.succ :=
+    fun t s => by
+      have hhead : ((List.ofFn t.y).map Fin.succ ++ ([0] ++ s)).dropWhile (· == 0) =
+          (List.ofFn t.y).map Fin.succ ++ ([0] ++ s) := by
+        rw [map_ofFn_succ_eq_cons t.y, List.cons_append, List.dropWhile_cons]
+        simp [Fin.succ_ne_zero]
+      unfold tokKey decTok
+      rw [List.append_assoc, List.append_assoc, List.dropWhile_append_of_pos (by simp), hhead,
+        List.takeWhile_append_of_pos (by simp [Fin.succ_ne_zero])]
+      simp
+  have he_rep : List.replicate (t₁.e.val + 1) (0 : Fin (k' + 2)) =
+      List.replicate (t₂.e.val + 1) 0 := by
+    have h := congrArg (List.takeWhile (· == 0)) hsuf
+    rwa [htw0 t₁ suf, ← List.append_nil (tokKey t₂), htw0 t₂ []] at h
+  have hy_map : (List.ofFn t₁.y).map Fin.succ = (List.ofFn t₂.y).map Fin.succ := by
+    have h := congrArg (fun l => (l.dropWhile (· == 0)).takeWhile (· != 0)) hsuf
+    rwa [hdw0 t₁ suf, ← List.append_nil (tokKey t₂), hdw0 t₂ []] at h
+  have he_eq : t₁.e = t₂.e := Fin.ext <| Nat.succ.inj <| by
+    simpa only [List.length_replicate] using congrArg List.length he_rep
+  have hr_eq : t₁.r = t₂.r := Fin.ext <| Nat.succ.inj <| by
+    simpa only [List.length_map, List.length_ofFn] using congrArg List.length hy_map
   apply hne
   cases t₁ with | mk e₁ r₁ y₁ =>
   cases t₂ with | mk e₂ r₂ y₂ =>
-  dsimp only at he_eq hr_eq
+  dsimp only at he_eq hr_eq hy_map
   subst he_eq
   subst hr_eq
   congr 1
-  funext j
-  have h1 := hget (e₁.val + 1 + j.val) (by rw [hkey_len]; dsimp only; have := j.isLt; omega)
-  have h2 := hpos_get ⟨e₁, r₁, y₁⟩ j.val j.isLt
-  have h3 := hpos_get ⟨e₁, r₁, y₂⟩ j.val j.isLt
-  dsimp only at h2 h3
-  rw [h2, h3] at h1
-  exact Fin.succ_inj.mp (Option.some.inj h1)
+  exact List.ofFn_injective ((List.map_injective_iff.mpr (Fin.succ_injective _)) hy_map)
 
 /-- Sentinel keys uniquely determine their Shirshov tokens. -/
 theorem tokKey_injective {p d k' : ℕ} :
@@ -562,33 +519,25 @@ theorem tokKey_injective {p d k' : ℕ} :
 instance instLinearOrderShirshovTok (p d k' : ℕ) : LinearOrder (ShirshovTok p d k') :=
   LinearOrder.lift' tokKey tokKey_injective
 
+private theorem lex_replicate_zero_lt_decTok {p d k' m : ℕ}
+    (tok : ShirshovTok p d k') (hm : tok.e.val + 1 < m) (s t : List (Fin (k' + 2))) :
+    List.Lex (· < ·) (List.replicate m 0 ++ s) (decTok tok ++ t) := by
+  have hrep : List.replicate m (0 : Fin (k' + 2)) =
+      List.replicate (tok.e.val + 1) 0 ++ 0 :: List.replicate (m - tok.e.val - 2) 0 := by
+    rw [← List.replicate_succ, ← List.replicate_add]
+    congr 1
+    omega
+  rw [hrep, decTok, map_ofFn_succ_eq_cons tok.y]
+  simp only [List.append_assoc, List.cons_append]
+  exact List.Lex.append_left (· < ·) (List.Lex.rel (Fin.succ_pos _)) _
+
 private theorem tok_e_ge_of_le {p d k' : ℕ} {t₁ t₂ : ShirshovTok p d k'} (hle : t₁ ≤ t₂) :
     t₂.e.val ≤ t₁.e.val := by
   by_contra hlt
-  have h1 : t₁.e.val < t₂.e.val := by omega
-  have hgt : t₂ < t₁ := by
-    change List.Lex (· < ·) (tokKey t₂) (tokKey t₁)
-    have hpre₁ : tokKey t₁ = List.replicate (t₁.e.val + 1) 0 ++
-        (Fin.succ (t₁.y ⟨0, by omega⟩) :: ((List.ofFn t₁.y).map Fin.succ).tail ++ [0]) := by
-      unfold tokKey decTok
-      rw [List.append_assoc]
-      congr 1
-      rw [map_ofFn_succ_eq_cons t₁.y]
-      rfl
-    have hpre₂ : tokKey t₂ = List.replicate (t₁.e.val + 1) 0 ++
-        (0 :: List.replicate (t₂.e.val - t₁.e.val - 1) 0 ++
-          (List.ofFn t₂.y).map Fin.succ ++ [0]) := by
-      unfold tokKey decTok
-      have hrep : List.replicate (t₂.e.val + 1) (0 : Fin (k' + 2)) =
-          List.replicate (t₁.e.val + 1) 0 ++ 0 :: List.replicate (t₂.e.val - t₁.e.val - 1) 0 := by
-        rw [← List.replicate_succ, ← List.replicate_add]
-        congr 1
-        omega
-      rw [hrep]
-      simp [List.append_assoc]
-    rw [hpre₁, hpre₂]
-    exact List.Lex.append_left (· < ·) (List.Lex.rel (Fin.succ_pos _)) _
-  exact not_lt_of_ge hle hgt
+  refine not_lt_of_ge hle (show List.Lex (· < ·) (tokKey t₂) (tokKey t₁) from ?_)
+  rw [tokKey, decTok, List.append_assoc]
+  exact lex_replicate_zero_lt_decTok t₁ (m := t₂.e.val + 1) (by omega)
+    ((List.ofFn t₂.y).map Fin.succ ++ [0]) [0]
 
 private theorem decTok_flatMap_append_zero_lex {p d k' : ℕ}
     {U W : List (ShirshovTok p d k')} (hlex : List.Lex (· < ·) U W)
@@ -601,27 +550,33 @@ private theorem decTok_flatMap_append_zero_lex {p d k' : ℕ}
     exact List.Lex.append_left (· < ·)
       (ih fun hp => hnp (List.cons_prefix_cons.mpr ⟨rfl, hp⟩)) (decTok a)
   | @rel a U' b W' hab =>
-    have hne : a ≠ b := ne_of_lt hab
-    have hkey_lt : List.Lex (· < ·) (tokKey a) (tokKey b) := hab
-    have hU' : ∃ s', U'.flatMap decTok ++ 0 :: s = 0 :: s' := by
-      cases U' with
-      | nil => exact ⟨s, rfl⟩
-      | cons c U'' =>
-        obtain ⟨r, hr⟩ := decTok_head_zero c
-        exact ⟨r ++ U''.flatMap decTok ++ 0 :: s, by simp [hr, List.append_assoc]⟩
-    have hW' : ∃ t', W'.flatMap decTok ++ 0 :: t = 0 :: t' := by
-      cases W' with
-      | nil => exact ⟨t, rfl⟩
-      | cons c W'' =>
-        obtain ⟨r, hr⟩ := decTok_head_zero c
-        exact ⟨r ++ W''.flatMap decTok ++ 0 :: t, by simp [hr, List.append_assoc]⟩
-    obtain ⟨s', hs'⟩ := hU'
-    obtain ⟨t', ht'⟩ := hW'
+    have hhead0 : ∀ (X : List (ShirshovTok p d k')) (r : List (Fin (k' + 2))),
+        ∃ r', X.flatMap decTok ++ 0 :: r = 0 :: r'
+      | [], r => ⟨r, rfl⟩
+      | c :: X', r => by
+        obtain ⟨q, hq⟩ := decTok_head_zero c
+        exact ⟨q ++ X'.flatMap decTok ++ 0 :: r, by simp [hq, List.append_assoc]⟩
+    obtain ⟨s', hs'⟩ := hhead0 U' s
+    obtain ⟨t', ht'⟩ := hhead0 W' t
     simp only [List.flatMap_cons, List.append_assoc, hs', ht']
     have h1 : decTok a ++ 0 :: s' = tokKey a ++ s' := by simp [tokKey, List.append_assoc]
     have h2 : decTok b ++ 0 :: t' = tokKey b ++ t' := by simp [tokKey, List.append_assoc]
     rw [h1, h2]
-    exact list_lex_append_right_of_mismatch hkey_lt (tokKey_not_prefix_of_ne hne) s' t'
+    exact list_lex_append_right_of_mismatch hab (tokKey_not_prefix_of_ne (ne_of_lt hab)) s' t'
+
+private theorem ofFn_eq_take_succAbove_append {γ : Type*} :
+    ∀ {n : ℕ} (f : Fin (n + 1) → γ) (p : Fin (n + 1)),
+      List.ofFn f = (List.ofFn (f ∘ p.succAbove)).take p.val ++ [f p] ++
+        (List.ofFn (f ∘ p.succAbove)).drop p.val
+  | 0, f, p => by
+    have hp : p = 0 := Fin.ext (Nat.lt_one_iff.mp p.isLt)
+    subst hp
+    simp [List.ofFn_succ]
+  | n + 1, f, p => by
+    refine Fin.cases (by simp [List.ofFn_succ]) (fun q => ?_) p
+    have ih := ofFn_eq_take_succAbove_append (fun i => f i.succ) q
+    rw [List.ofFn_succ, ih, List.ofFn_succ (f := f ∘ q.succ.succAbove)]
+    simp [Function.comp_def]
 
 /-- Promoting an `(ℓ' + 1)`-divided token word `W` to an `(ℓ' + 2)`-divided word
 `W.flatMap decTok ++ [0]` over `Fin (k' + 2)`. -/
@@ -629,51 +584,31 @@ theorem shirshov_promote_divided {p d k' ℓ' : ℕ}
     {W : List (ShirshovTok p d k')} (hdiv : IsShirshovDivided (ℓ' + 1) W) :
     IsShirshovDivided (ℓ' + 2) (W.flatMap decTok ++ [0]) := by
   rcases hdiv with ⟨V, hVne, hWflat, hVlex⟩
-  -- Append `[0]` as the final `(ℓ' + 2)`-th block after decoding the `ℓ' + 1` token blocks.
   let vs : Fin (ℓ' + 2) → List (Fin (k' + 2)) :=
     Fin.lastCases [0] fun j => (V j).flatMap decTok
-  have hvs_ne : ∀ i : Fin (ℓ' + 2), vs i ≠ [] := by
-    intro i
-    refine Fin.lastCases (by simp [vs]) (fun j h0 => ?_) i
-    cases hv : V j with
-    | nil => exact hVne j hv
-    | cons tok rest =>
-      dsimp only [vs] at h0
-      rw [Fin.lastCases_castSucc, hv, List.flatMap_cons] at h0
-      obtain ⟨r, hr⟩ := decTok_head_zero tok
-      rw [hr] at h0
-      simp at h0
+  have hvs_ne : ∀ i : Fin (ℓ' + 2), vs i ≠ [] :=
+    Fin.lastCases (by simp [vs]) fun j h0 => by
+      obtain ⟨tok, htok⟩ := List.exists_mem_of_ne_nil (V j) (hVne j)
+      obtain ⟨_, hr⟩ := decTok_head_zero tok
+      simp only [vs, Fin.lastCases_castSucc, List.flatMap_eq_nil_iff] at h0
+      exact List.cons_ne_nil _ _ (hr.symm.trans (h0 tok htok))
   have hvs_flat : W.flatMap decTok ++ [0] = (List.ofFn vs).flatten := by
-    have hofFn : List.ofFn vs =
-        List.ofFn (fun j : Fin (ℓ' + 1) => (V j).flatMap decTok) ++ [[0]] := by
-      rw [List.ofFn_succ']
-      simp [vs]
-    rw [hofFn, List.flatten_append, List.flatten_singleton, hWflat, list_flatMap_flatten,
-      List.map_ofFn]
-    rfl
+    rw [List.ofFn_succ', List.concat_eq_append, List.flatten_append, List.flatten_singleton,
+      hWflat, list_flatMap_flatten, List.map_ofFn]
+    simp [vs, Function.comp_def]
   refine ⟨vs, hvs_ne, hvs_flat, fun σ hσ => ?_⟩
-  -- Phase 1: Isolate `posL = σ⁻¹ (Fin.last (ℓ' + 1))` of the `[0]` block and induce `σ'`.
   set L : Fin (ℓ' + 2) := Fin.last (ℓ' + 1)
   set posL := σ⁻¹ L
   have hσ_posL : σ posL = L := Equiv.apply_symm_apply σ L
-  let skipPos : Fin (ℓ' + 1) → Fin (ℓ' + 2) := posL.succAbove
-  have hσ_skip_ne : ∀ j : Fin (ℓ' + 1), σ (skipPos j) ≠ L := fun j h =>
+  have hσ_skip_ne : ∀ j : Fin (ℓ' + 1), σ (posL.succAbove j) ≠ L := fun j h =>
     posL.succAbove_ne j (σ.injective (h.trans hσ_posL.symm))
-  let σ'Fun : Fin (ℓ' + 1) → Fin (ℓ' + 1) := fun j =>
-    ⟨(σ (skipPos j)).val, by
-      have hlt := (σ (skipPos j)).isLt
-      have hne := hσ_skip_ne j
-      have : (σ (skipPos j)).val ≠ ℓ' + 1 := fun h => hne (Fin.ext h)
-      omega⟩
-  have hσ'_inj : Function.Injective σ'Fun := fun j₁ j₂ h => by
-    have hval : σ (skipPos j₁) = σ (skipPos j₂) :=
-      Fin.ext (by simpa [σ'Fun] using congrArg Fin.val h)
-    exact Fin.succAbove_right_injective (σ.injective hval)
-  let σ' : Equiv.Perm (Fin (ℓ' + 1)) :=
-    Equiv.ofBijective σ'Fun (Finite.injective_iff_bijective.mp hσ'_inj)
-  have hcast_σ' : ∀ j : Fin (ℓ' + 1), (σ' j).castSucc = σ (skipPos j) := fun j => by
-    apply Fin.ext
-    rfl
+  let σ' : Equiv.Perm (Fin (ℓ' + 1)) := Equiv.ofBijective
+    (fun j => (σ (posL.succAbove j)).castPred (hσ_skip_ne j))
+    (Finite.injective_iff_bijective.mp fun _ _ h =>
+      Fin.succAbove_right_injective <| σ.injective <| by
+        simpa only [Fin.castSucc_castPred] using congrArg Fin.castSucc h)
+  have hcast_σ' : ∀ j : Fin (ℓ' + 1), (σ' j).castSucc = σ (posL.succAbove j) := fun j =>
+    Fin.castSucc_castPred _ (hσ_skip_ne j)
   let U₁ : List (ShirshovTok p d k') := ((List.ofFn (V ∘ σ')).take posL.val).flatten
   let U₂ : List (ShirshovTok p d k') := ((List.ofFn (V ∘ σ')).drop posL.val).flatten
   have hU12 : U₁ ++ U₂ = (List.ofFn (V ∘ σ')).flatten := by
@@ -684,119 +619,39 @@ theorem shirshov_promote_divided {p d k' ℓ' : ℕ}
     exact Equiv.sum_comp σ' (fun j => (V j).length)
   have hperm_split : (List.ofFn (vs ∘ σ)).flatten =
       U₁.flatMap decTok ++ [0] ++ U₂.flatMap decTok := by
-    have hofFn_split : List.ofFn (vs ∘ σ) =
-        ((List.ofFn (V ∘ σ')).take posL.val).map (List.flatMap decTok) ++ [[0]] ++
-        ((List.ofFn (V ∘ σ')).drop posL.val).map (List.flatMap decTok) := by
-      refine List.ext_getElem (by simp; have := posL.isLt; omega) fun idx h1 h2 => ?_
-      rw [List.length_ofFn] at h1
-      have hlen1 : (((List.ofFn (V ∘ σ')).take posL.val).map (List.flatMap decTok)).length =
-          posL.val := by
-        simp only [List.length_map, List.length_take, List.length_ofFn]
-        have := posL.isLt
-        omega
-      have hopt : (List.ofFn (vs ∘ σ))[idx]? =
-          (((List.ofFn (V ∘ σ')).take posL.val).map (List.flatMap decTok) ++ [[0]] ++
-            ((List.ofFn (V ∘ σ')).drop posL.val).map (List.flatMap decTok))[idx]? := by
-        rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact h1), List.getElem_ofFn]
-        by_cases hlt : idx < posL.val
-        · rw [List.append_assoc, List.getElem?_append_left (by omega),
-            List.getElem?_eq_getElem (by omega), List.getElem_map, List.getElem_take,
-            List.getElem_ofFn]
-          have hskip : skipPos ⟨idx, by have := posL.isLt; omega⟩ = ⟨idx, h1⟩ := by
-            apply Fin.ext
-            simp [skipPos, Fin.succAbove, Fin.lt_def, hlt]
-          change some (vs (σ ⟨idx, h1⟩)) = some ((V (σ' ⟨idx, _⟩)).flatMap decTok)
-          rw [← hskip, ← hcast_σ']
-          simp [vs]
-        · by_cases heq : idx = posL.val
-          · subst heq
-            rw [List.append_assoc, List.getElem?_append_right (by omega), hlen1, Nat.sub_self,
-              List.getElem?_append_left (by simp), List.getElem?_cons_zero]
-            have : (⟨posL.val, h1⟩ : Fin (ℓ' + 2)) = posL := Fin.ext rfl
-            change some (vs (σ ⟨posL.val, h1⟩)) = some [0]
-            rw [this, hσ_posL]
-            simp [vs, L]
-          · have hge2 : (((List.ofFn (V ∘ σ')).take posL.val).map (List.flatMap decTok) ++
-                [[0]]).length ≤ idx := by
-              rw [List.length_append, hlen1]
-              simp
-              omega
-            have hlt2 : idx - (posL.val + 1) <
-                (((List.ofFn (V ∘ σ')).drop posL.val).map (List.flatMap decTok)).length := by
-              simp
-              omega
-            rw [List.getElem?_append_right hge2, List.length_append, hlen1, List.length_singleton,
-              List.getElem?_eq_getElem hlt2, List.getElem_map, List.getElem_drop, List.getElem_ofFn]
-            have hskip : skipPos ⟨idx - 1, by omega⟩ = ⟨idx, h1⟩ := by
-              apply Fin.ext
-              simp only [skipPos, Fin.succAbove, Fin.lt_def, Fin.val_castSucc]
-              split_ifs with hc
-              · omega
-              · simp only [Fin.val_succ]
-                omega
-            change some (vs (σ ⟨idx, h1⟩)) =
-              some ((V (σ' ⟨posL.val + (idx - (posL.val + 1)), _⟩)).flatMap decTok)
-            have hidx_eq : (⟨posL.val + (idx - (posL.val + 1)), by omega⟩ : Fin (ℓ' + 1)) =
-                ⟨idx - 1, by omega⟩ := Fin.ext (by dsimp only; omega)
-            rw [hidx_eq, ← hskip, ← hcast_σ']
-            simp [vs]
-      rw [List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact h1),
-        List.getElem?_eq_getElem h2] at hopt
-      exact Option.some.inj hopt
-    rw [hofFn_split, List.flatten_append, List.flatten_append, List.flatten_singleton,
-      ← list_flatMap_flatten, ← list_flatMap_flatten]
+    have hcomp : (vs ∘ σ) ∘ posL.succAbove = List.flatMap decTok ∘ (V ∘ σ') :=
+      funext fun j => by simp only [Function.comp_apply, ← hcast_σ', vs, Fin.lastCases_castSucc]
+    rw [ofFn_eq_take_succAbove_append (vs ∘ σ) posL, hcomp, ← List.map_ofFn, ← List.map_take,
+      ← List.map_drop, Function.comp_apply, hσ_posL]
+    simp only [vs, L, Fin.lastCases_last, List.flatten_append, List.flatten_singleton,
+      ← list_flatMap_flatten]
+    rfl
   rw [hperm_split]
-  -- Phase 2: Compare lexicographically depending on whether `σ` fixes `L` or moves `[0]` earlier.
   by_cases hpos_last : posL = L
-  · have hσ'_ne : σ' ≠ 1 := by
-      intro h1
-      apply hσ
-      ext i
-      by_cases hi : i = L
-      · subst hi
-        rw [← hpos_last, hσ_posL]
-        simp [hpos_last]
-      · have hlt : i.val < ℓ' + 1 := by
-          have := i.isLt
-          have : i.val ≠ ℓ' + 1 := fun h => hi (Fin.ext h)
-          omega
-        have hskip : skipPos ⟨i.val, hlt⟩ = i := by
-          apply Fin.ext
-          simp [skipPos, hpos_last, L]
-        have h2 := hcast_σ' ⟨i.val, hlt⟩
-        rw [h1, hskip] at h2
-        exact congrArg Fin.val h2.symm
+  · have hσ'_ne : σ' ≠ 1 := fun h1 => hσ <| Equiv.ext <| Fin.lastCases
+      (by simpa [hpos_last] using hσ_posL)
+      fun j => by simpa [h1, hpos_last, L] using (hcast_σ' j).symm
     have hU2_nil : U₂ = [] := by
-      dsimp only [U₂]
-      rw [hpos_last, List.drop_of_length_le (by rw [List.length_ofFn]; simp [L])]
-      rfl
-    have hU1_eq : U₁ = (List.ofFn (V ∘ σ')).flatten := by
-      rw [← hU12, hU2_nil, List.append_nil]
-    have hlex' : List.Lex (· < ·) U₁ W := hU1_eq ▸ hVlex σ' hσ'_ne
-    have hnp : ¬ (U₁ <+: W) := fun hp => by
-      have hlen : U₁.length = W.length := by
-        rw [← hU12_len, hU2_nil, List.append_nil]
-      exact lt_irrefl W ((List.IsPrefix.eq_of_length hp hlen) ▸ hlex')
+      simp only [U₂, hpos_last, List.drop_of_length_le List.length_ofFn.le, List.flatten_nil]
+    have hlex' : List.Lex (· < ·) U₁ W := by
+      rw [show U₁ = (List.ofFn (V ∘ σ')).flatten by
+        simpa only [hU2_nil, List.append_nil] using hU12]
+      exact hVlex σ' hσ'_ne
+    have hnp : ¬ (U₁ <+: W) := fun hp =>
+      lt_irrefl W (List.IsPrefix.eq_of_length hp (by simpa [hU2_nil] using hU12_len) ▸ hlex')
     rw [hU2_nil, List.flatMap_nil, List.append_nil]
     exact decTok_flatMap_append_zero_lex hlex' hnp [] []
-  · have hpos_lt : posL.val < ℓ' + 1 := by
-      have := posL.isLt
-      have : posL.val ≠ ℓ' + 1 := fun h => hpos_last (Fin.ext h)
-      omega
-    have hU2_ne : U₂ ≠ [] := by
-      intro hnil
-      have hdrop : (List.ofFn (V ∘ σ')).drop posL.val =
-          V (σ' ⟨posL.val, hpos_lt⟩) :: (List.ofFn (V ∘ σ')).drop (posL.val + 1) := by
-        rw [List.drop_eq_getElem_cons (by rw [List.length_ofFn]; exact hpos_lt), List.getElem_ofFn]
-        rfl
-      dsimp only [U₂] at hnil
-      rw [hdrop, List.flatten_cons, List.append_eq_nil_iff] at hnil
-      exact hVne _ hnil.left
+  · have hpos_lt : posL.val < ℓ' + 1 :=
+      lt_of_le_of_ne (Nat.lt_succ_iff.mp posL.isLt) fun h => hpos_last (Fin.ext h)
+    have hU2_ne : U₂ ≠ [] := fun hnil => by
+      have hdrop := List.drop_eq_getElem_cons (l := List.ofFn (V ∘ σ')) (i := posL.val)
+        (by rwa [List.length_ofFn])
+      simp only [U₂, hdrop, List.getElem_ofFn, List.flatten_cons, List.append_eq_nil_iff] at hnil
+      exact hVne _ hnil.1
     have hU12_le : U₁ ++ U₂ ≤ W := by
       rw [hU12]
-      by_cases h1 : σ' = 1
-      · rw [h1, Equiv.Perm.coe_one, Function.comp_id, ← hWflat]
-      · exact le_of_lt (hVlex σ' h1)
+      exact if h1 : σ' = 1 then by rw [h1, Equiv.Perm.coe_one, Function.comp_id, ← hWflat]
+        else le_of_lt (hVlex σ' h1)
     by_cases hpref : U₁ <+: W
     · rcases hpref with ⟨W₂, hW₂⟩
       have hU2_le_W2 : U₂ ≤ W₂ := list_lex_cancel_left (hW₂ ▸ hU12_le)
@@ -804,59 +659,25 @@ theorem shirshov_promote_divided {p d k' ℓ' : ℕ}
       | nil => exact absurd hU2_eq hU2_ne
       | cons tok₂ U₂' =>
         cases hW2_eq : W₂ with
-        | nil =>
-          have hlen := hU12_len
-          rw [← hW₂, hU2_eq, hW2_eq] at hlen
-          simp at hlen
+        | nil => simp [← hW₂, hU2_eq, hW2_eq] at hU12_len
         | cons tokW W₂' =>
           have htok_le : tok₂ ≤ tokW := by
             rw [hU2_eq, hW2_eq] at hU2_le_W2
             rcases lt_or_eq_of_le hU2_le_W2 with hlt | heq
-            · cases hlt with
-              | rel h => exact le_of_lt h
-              | cons _ => exact le_rfl
-            · exact le_of_eq (List.cons.inj heq).left
-          have he_ge : tokW.e.val ≤ tok₂.e.val := tok_e_ge_of_le htok_le
+            · cases hlt with | rel h => exact le_of_lt h | cons _ => exact le_rfl
+            · exact le_of_eq (List.cons.inj heq).1
+          have he_ge := tok_e_ge_of_le htok_le
           rw [← hW₂, List.flatMap_append, hW2_eq, List.append_assoc, List.append_assoc]
           refine List.Lex.append_left (· < ·) ?_ (U₁.flatMap decTok)
-          rw [List.flatMap_cons, List.flatMap_cons]
-          have h1 : [0] ++ (decTok tok₂ ++ U₂'.flatMap decTok) =
-              List.replicate (tokW.e.val + 1) 0 ++
-                (0 :: List.replicate (tok₂.e.val - tokW.e.val) 0 ++
-                  (List.ofFn tok₂.y).map Fin.succ ++ U₂'.flatMap decTok) := by
-            have hdec : decTok tok₂ =
-                List.replicate (tok₂.e.val + 1) 0 ++ (List.ofFn tok₂.y).map Fin.succ := rfl
-            rw [hdec]
-            have hrep : (0 : Fin (k' + 2)) :: List.replicate (tok₂.e.val + 1) 0 =
-                List.replicate (tokW.e.val + 1) 0 ++
-                  0 :: List.replicate (tok₂.e.val - tokW.e.val) 0 := by
-              rw [← List.replicate_succ, ← List.replicate_succ, ← List.replicate_add]
-              congr 1
-              omega
-            calc [0] ++ (List.replicate (tok₂.e.val + 1) 0 ++ (List.ofFn tok₂.y).map Fin.succ ++
-                    U₂'.flatMap decTok)
-                = ((0 : Fin (k' + 2)) :: List.replicate (tok₂.e.val + 1) 0) ++
-                    ((List.ofFn tok₂.y).map Fin.succ ++ U₂'.flatMap decTok) := by
-                  simp only [List.cons_append, List.nil_append, List.append_assoc]
-              _ = _ := by
-                rw [hrep]
-                simp [List.append_assoc]
-          have h2 : decTok tokW ++ W₂'.flatMap decTok ++ [0] =
-              List.replicate (tokW.e.val + 1) 0 ++
-                (Fin.succ (tokW.y ⟨0, by omega⟩) ::
-                  (((List.ofFn tokW.y).map Fin.succ).tail ++ W₂'.flatMap decTok ++ [0])) := by
-            unfold decTok
-            rw [map_ofFn_succ_eq_cons tokW.y]
-            simp [List.append_assoc]
-          rw [h1, h2]
-          exact List.Lex.append_left (· < ·) (List.Lex.rel (Fin.succ_pos _)) _
-    · have hlt_all : List.Lex (· < ·) (U₁ ++ U₂) W := by
-        rcases lt_or_eq_of_le hU12_le with hlt | heq
-        · exact hlt
-        · exact absurd ⟨U₂, heq⟩ hpref
-      have hU1_lt_W : List.Lex (· < ·) U₁ W := list_lex_left_of_append_lt hpref hlt_all
+          simpa [decTok, List.replicate_succ, List.append_assoc] using
+            lex_replicate_zero_lt_decTok tokW (m := tok₂.e.val + 2) (by omega)
+              ((List.ofFn tok₂.y).map Fin.succ ++ U₂'.flatMap decTok)
+              (W₂'.flatMap decTok ++ [0])
+    · have hlt_all : List.Lex (· < ·) (U₁ ++ U₂) W :=
+        (lt_or_eq_of_le hU12_le).resolve_right fun heq => hpref ⟨U₂, heq⟩
       rw [List.append_assoc]
-      exact decTok_flatMap_append_zero_lex hU1_lt_W hpref (U₂.flatMap decTok) []
+      exact decTok_flatMap_append_zero_lex (list_lex_left_of_append_lt hpref hlt_all)
+        hpref (U₂.flatMap decTok) []
 
 /-- Every word bounded in zero-runs (`≤ p - 1`) and positive-runs (`≤ d - 1`), starting with `0`
 and ending with a positive letter, factors as a concatenation of decoded Shirshov tokens. -/
@@ -872,91 +693,71 @@ theorem shirshov_tokenize {p d k' : ℕ} :
     intro h0run hprun hshape
     rcases hshape with rfl | ⟨rest, hw0, pref, b, hwend⟩
     · exact ⟨[], rfl⟩
-    · -- Peel off leading zero-run (`1 ≤ e ≤ p - 1`) and next positive-run (`1 ≤ r ≤ d - 1`).
-      let zeros := w.takeWhile (· == 0)
+    · let zeros := w.takeWhile (· == 0)
       let afterZ := w.dropWhile (· == 0)
       have hw_sp1 : w = zeros ++ afterZ := (List.takeWhile_append_dropWhile (p := (· == 0))).symm
-      have hz_all0 : ∀ x ∈ zeros, x = 0 := fun x hx => by
-        have h := List.mem_takeWhile_imp hx
-        exact beq_iff_eq.mp h
+      have hz_all0 : ∀ x ∈ zeros, x = 0 := fun x hx =>
+        beq_iff_eq.mp (List.mem_takeWhile_imp (p := (· == 0)) hx)
       have hz_pos : 1 ≤ zeros.length := by
-        dsimp only [zeros]
-        rw [hw0, List.takeWhile_cons]
-        simp
+        simp [zeros, hw0]
       have hz_le : zeros.length ≤ p - 1 :=
-        h0run zeros ⟨[], afterZ, by simp [hw_sp1]⟩ hz_all0
-      have hafter_ne : afterZ ≠ [] := by
-        intro hnil
-        rw [hnil, List.append_nil] at hw_sp1
-        have hmem : Fin.succ b ∈ w := by
-          rw [hwend]
-          simp
-        rw [hw_sp1] at hmem
-        exact Fin.succ_ne_zero b (hz_all0 _ hmem)
-      have hafter_head_ne : afterZ.head hafter_ne ≠ 0 := by
-        have h := List.head_dropWhile_not (p := (· == 0)) (l := w) hafter_ne
-        simpa using h
-      let posRun := afterZ.takeWhile (· != 0)
-      let tail := afterZ.dropWhile (· != 0)
-      have hafter_sp : afterZ = posRun ++ tail :=
-        (List.takeWhile_append_dropWhile (p := (· != 0))).symm
-      have hp_allne : ∀ x ∈ posRun, x ≠ 0 := fun x hx => by
-        have := List.mem_takeWhile_imp hx
-        simpa using this
-      have hp_pos : 1 ≤ posRun.length := by
-        cases h : afterZ with
-        | nil => exact absurd h hafter_ne
-        | cons x xs =>
-          have hx0 : x ≠ 0 := by simpa [h] using hafter_head_ne
-          dsimp only [posRun]
-          rw [h, List.takeWhile_cons]
-          simp [hx0]
-      have hp_le : posRun.length ≤ d - 1 :=
-        hprun posRun ⟨zeros, tail, by rw [List.append_assoc, ← hafter_sp, ← hw_sp1]⟩ hp_allne
-      let eFin : Fin (p - 1) := ⟨zeros.length - 1, by omega⟩
-      let rFin : Fin (d - 1) := ⟨posRun.length - 1, by omega⟩
-      let yFun : Fin (rFin.val + 1) → Fin (k' + 1) := fun j =>
-        (posRun[j.val]'(by dsimp only [rFin]; omega)).pred (hp_allne _ (List.getElem_mem _))
-      let tok : ShirshovTok p d k' := ⟨eFin, rFin, yFun⟩
-      have htok_eq : decTok tok = zeros ++ posRun := by
-        unfold decTok
-        congr 1
-        · refine List.ext_getElem (by simp [tok, eFin]; omega) fun j hj₁ hj₂ => ?_
-          rw [List.getElem_replicate]
-          exact (hz_all0 _ (List.getElem_mem hj₂)).symm
-        · refine List.ext_getElem (by simp [tok, rFin]; omega) fun j hj₁ hj₂ => ?_
-          simp only [List.getElem_map, List.getElem_ofFn, tok, yFun, Fin.succ_pred]
-      have hw_split : w = decTok tok ++ tail := by
-        rw [htok_eq, List.append_assoc, ← hafter_sp, ← hw_sp1]
-      have htail_lt : tail.length < n := by
-        rw [← hn, hw_split, List.length_append, decTok_length]
-        omega
-      have htail_shape : tail = [] ∨
-          (∃ r', tail = 0 :: r' ∧ ∃ pref' b', tail = pref' ++ [Fin.succ b']) := by
-        cases ht : tail with
-        | nil => exact Or.inl rfl
-        | cons x xs =>
-          have hx0 : x = 0 := by
-            have h := List.head_dropWhile_not (p := (· != 0)) (l := afterZ)
-              (by change tail ≠ []; rw [ht]; simp)
-            simpa [tail, ht] using h
-          subst hx0
-          have ht_ne : (0 :: xs : List (Fin (k' + 2))) ≠ [] := List.cons_ne_nil _ _
-          have hlast : (0 :: xs).getLast ht_ne = Fin.succ b := by
-            have h1 := congrArg List.getLast? (hw_split.symm.trans hwend)
-            rw [ht] at h1
-            rw [List.getLast?_append_of_ne_nil _ ht_ne,
-              List.getLast?_eq_getLast_of_ne_nil ht_ne,
-              List.getLast?_concat] at h1
-            exact Option.some.inj h1
-          refine Or.inr ⟨xs, rfl, (0 :: xs).dropLast, b, ?_⟩
-          rw [← hlast]
-          exact (List.dropLast_append_getLast ht_ne).symm
-      have h0run' : ∀ s, s <:+: tail → (∀ x ∈ s, x = 0) → s.length ≤ p - 1 := fun s hs =>
-        h0run s (hs.trans ⟨decTok tok, [], by simp [hw_split]⟩)
-      have hprun' : ∀ s, s <:+: tail → (∀ x ∈ s, x ≠ 0) → s.length ≤ d - 1 := fun s hs =>
-        hprun s (hs.trans ⟨decTok tok, [], by simp [hw_split]⟩)
-      obtain ⟨Z', hZ'⟩ := ih tail.length htail_lt tail rfl h0run' hprun' htail_shape
-      exact ⟨tok :: Z', by rw [List.flatMap_cons, ← hZ', ← hw_split]⟩
+        h0run zeros ⟨[], afterZ, by simpa using hw_sp1.symm⟩ hz_all0
+      cases h : afterZ with
+      | nil =>
+        have hmem : Fin.succ b ∈ zeros := by
+          have : Fin.succ b ∈ w := hwend ▸ List.mem_append_right pref List.mem_cons_self
+          simpa [hw_sp1, h] using this
+        exact absurd (hz_all0 _ hmem) (Fin.succ_ne_zero b)
+      | cons x xs =>
+        have hx0 : x ≠ 0 := by
+          simpa [afterZ, h] using List.head_dropWhile_not (p := (· == 0)) (l := w)
+            (by simp [show w.dropWhile (· == 0) = x :: xs from h])
+        let posRun := afterZ.takeWhile (· != 0)
+        let tail := afterZ.dropWhile (· != 0)
+        have hafter_sp : afterZ = posRun ++ tail :=
+          (List.takeWhile_append_dropWhile (p := (· != 0))).symm
+        have hp_allne : ∀ y ∈ posRun, y ≠ 0 := fun y hy => by
+          simpa using List.mem_takeWhile_imp hy
+        have hp_pos : 1 ≤ posRun.length := by simp [posRun, h, hx0]
+        have hp_le : posRun.length ≤ d - 1 :=
+          hprun posRun ⟨zeros, tail, by rw [List.append_assoc, ← hafter_sp, ← hw_sp1]⟩ hp_allne
+        let tok : ShirshovTok p d k' :=
+          ⟨⟨zeros.length - 1, by omega⟩, ⟨posRun.length - 1, by omega⟩, fun j =>
+            (posRun[j.val]'(lt_of_lt_of_eq j.isLt (Nat.sub_add_cancel hp_pos))).pred
+              (hp_allne _ (List.getElem_mem _))⟩
+        have htok_eq : decTok tok = zeros ++ posRun := by
+          unfold decTok
+          congr 1
+          · exact (List.eq_replicate_iff.mpr ⟨(Nat.sub_add_cancel hz_pos).symm, hz_all0⟩).symm
+          · refine List.ext_getElem
+              (by simp only [List.length_map, List.length_ofFn, tok, Nat.sub_add_cancel hp_pos])
+              fun j _ _ => by simp only [List.getElem_map, List.getElem_ofFn, tok, Fin.succ_pred]
+        have hw_split : w = decTok tok ++ tail := by
+          rw [htok_eq, List.append_assoc, ← hafter_sp, ← hw_sp1]
+        have htail_lt : tail.length < n := by
+          rw [← hn, hw_split, List.length_append, decTok_length]
+          omega
+        have htail_shape : tail = [] ∨
+            (∃ r', tail = 0 :: r' ∧ ∃ pref' b', tail = pref' ++ [Fin.succ b']) := by
+          cases ht : tail with
+          | nil => exact Or.inl rfl
+          | cons z zs =>
+            have hz0 : z = 0 := by
+              simpa [tail, ht] using List.head_dropWhile_not (p := (· != 0)) (l := afterZ)
+                (by simp [show afterZ.dropWhile (· != 0) = z :: zs from ht])
+            subst hz0
+            have hlast : (0 :: zs).getLast (List.cons_ne_nil _ _) = Fin.succ b := by
+              have h1 := congrArg List.getLast? (hw_split.symm.trans hwend)
+              rw [ht, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
+                List.getLast?_eq_getLast_of_ne_nil (List.cons_ne_nil _ _),
+                List.getLast?_concat] at h1
+              exact Option.some.inj h1
+            exact Or.inr ⟨zs, rfl, (0 :: zs).dropLast, b,
+              hlast ▸ (List.dropLast_append_getLast (List.cons_ne_nil _ _)).symm⟩
+        obtain ⟨Z', hZ'⟩ := ih tail.length htail_lt tail rfl
+          (fun s hs => h0run s (hs.trans ⟨decTok tok, [], by simpa using hw_split.symm⟩))
+          (fun s hs => hprun s (hs.trans ⟨decTok tok, [], by simpa using hw_split.symm⟩))
+          htail_shape
+        exact ⟨tok :: Z', by rw [List.flatMap_cons, ← hZ', ← hw_split]⟩
 
 end Cslib.Combinatorics.Words
