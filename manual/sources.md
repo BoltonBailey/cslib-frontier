@@ -13754,6 +13754,15 @@ Stathis Zachos and Hans Heller.
 "A Decisive Characterization of BPP."
 *Information and Control* 69(1–3), 125–135, 1986 (bibliography key `ZachosHeller1986`). https://doi.org/10.1016/S0019-9958(86)80044-4 . Bibliographic metadata only (`references.bib`); the full text was not inspected on disk in this pass, so no internal section, theorem, or page locator is asserted.
 
+<a id="zagier2008"></a>
+## zagier2008
+
+Don Zagier.
+"Elliptic Modular Forms and Their Applications."
+In *The 1-2-3 of Modular Forms: Lectures at a Summer School in Nordfjordeid, Norway* (K. Ranestad, ed.), Universitext, 1–103, Springer, 2008 (bibliography key `Zagier2008`). https://doi.org/10.1007/978-3-540-74119-0_1 ; author's PDF https://people.mpim-bonn.mpg.de/zagier/files/doi/10.1007/978-3-540-74119-0_1/fulltext.pdf (103 pp., printed pp. 1–103, SHA-256 `95a76c0978676f85833317a553aaa0df91f4dd3545139bf89647b272fe83e33b`).
+Checked visually on 2026-12-20 UTC against the author's PDF: §1.3 Proposition 2 Corollary 1 eq. (7) (p. 10) and §2.1 Proposition 4 Corollary (p. 15, recalled p. 18) establishing `dim M_4(Γ_1) = 1`, §2.2 Proposition 5 eq. (13) (pp. 16–17) giving `E_4(z) = 1 + 240 ∑ σ_3(n) q^n`, §3.1 eq. (32) (pp. 27–28) introducing `θ_3`, `θ_4`, `θ_2`, the vanishing of `θ_1` via `n ↦ -n - 1`, and the `z ↦ z + 1` and `z ↦ -1 / z` transformation laws of `(θ_2^4, -θ_3^4, θ_4^4)`, and §3.2 (pp. 31–34) defining `Λ_8 = E_8 ⊂ ℝ^8`, identifying `Θ_{Λ_8} = E_4`, and deriving the exact shell count `240 σ_3(n)` for `(x, x) = 2 n` (`n ≥ 1`, with `{0}` as the unique length-`0` vector).
+Cited in [E8Theta.lean](../CslibFrontier/Foundations/Analysis/Lattice/E8Theta.lean) for `e8ThetaForm_eq_E4`, `e8Lattice_shell_zero`, `e8Lattice_shell_ncard`, and `e8Lattice_shell_ncard_pos`.
+
 <a id="zak1983"></a>
 ## zak1983
 

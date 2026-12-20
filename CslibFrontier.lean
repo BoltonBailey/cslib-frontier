@@ -16125,6 +16125,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting
 public import CslibFrontier.Algorithms.WordRAM.Freivalds
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Parity
+public import CslibFrontier.Foundations.Analysis.Lattice.E8Theta
 public import CslibFrontier.Computability.WangTile.Routing
 public import CslibFrontier.Tactic.Fits.Core
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage2
