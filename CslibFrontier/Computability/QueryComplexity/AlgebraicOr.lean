@@ -88,13 +88,11 @@ private theorem exists_program_filter_eq_one (l : List (σ → Bool)) :
   | cons x l ih =>
     obtain ⟨rest, h⟩ := ih
     refine ⟨OracleComp.query (bitPoint x) >>= fun a : F =>
-      (fun s => if a = 1 then x :: s else s) <$> rest, fun answer => ?_⟩
-    rw [OracleComp.interpret_id_query_bind, OracleComp.queriesWith_query_bind,
-      OracleComp.queriesWith_map, List.length_cons, (h answer).2]
-    refine ⟨?_, rfl⟩
-    rw [OracleComp.interpret_map, List.filter_cons, ← (h answer).1]
-    simp only [decide_eq_true_eq]
-    rfl
+      (fun s => if a = 1 then x :: s else s) <$> rest, fun answer => ⟨?_, ?_⟩⟩
+    · simp only [OracleComp.interpret_id_query_bind, OracleComp.interpret_map, List.filter_cons,
+        (h answer).1, decide_eq_true_eq]
+      rfl
+    · simp [OracleComp.queriesWith_query_bind, OracleComp.queriesWith_map, (h answer).2]
 
 /-- Over finitely many variables every property is computed from extensions with one request for
 each of the `2 ^ |σ|` points of the cube, since these values determine the function. -/
@@ -106,11 +104,9 @@ theorem exists_computesFromExtensions [Finite σ] (c : ℕ) (g : ((σ → Bool) 
   obtain ⟨ask, h⟩ := exists_program_filter_eq_one (F := F) (Finset.univ : Finset (σ → Bool)).toList
   refine ⟨(fun s => g fun x => decide (x ∈ s)) <$> ask, fun f p _ hp => ⟨?_, ?_⟩⟩
   · rw [OracleComp.interpret_map, (h _).1]
-    refine congrArg g (funext fun x => ?_)
-    simp only [List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq, hp]
-    cases f x <;> simp [bitVal]
-  · rw [OracleComp.queriesWith_map, (h _).2]
-    simp [Nat.card_eq_fintype_card]
+    exact congrArg g <| funext fun x => by
+      cases hx : f x <;> simp [hp, hx, bitVal]
+  · simp [OracleComp.queriesWith_map, (h _).2, Nat.card_eq_fintype_card]
 
 /-- The **deterministic algebraic query complexity** `D_{F,c}(g)` ([AaronsonWigderson2009],
 Definition 4.1): the least `t` such that some program computes `g` from extensions of degree at most
@@ -129,25 +125,19 @@ private theorem two_pow_card_le_length_queriesWith_zero [Fintype σ]
     (hg : ∀ f, g f = true ↔ ∃ x, f x = true) (h : ComputesFromExtensions 2 g program t) :
     2 ^ Fintype.card σ ≤ (OracleComp.queriesWith (fun _ => (0 : F)) program).length := by
   classical
-  by_contra hlt
-  set Y := (OracleComp.queriesWith (fun _ => (0 : F)) program).toFinset with hY
-  have hcard : Y.card < 2 ^ Fintype.card σ := (List.toFinset_card_le _).trans_lt (not_le.1 hlt)
-  -- Lemma 4.3: some point of the cube can be switched on without changing any answer
-  obtain ⟨bad, u, hbad, hdeg, hvanish, hcube⟩ := exists_card_le_indicator_mem_restrictDegree_two Y
+  by_contra! hlt
+  obtain ⟨bad, u, hbad, hdeg, hvanish, hcube⟩ := exists_card_le_indicator_mem_restrictDegree_two
+    (OracleComp.queriesWith (fun _ => (0 : F)) program).toFinset
   obtain ⟨w, -, hw⟩ := Finset.exists_mem_notMem_of_card_lt_card (s := bad) (t := Finset.univ)
-    (by simpa using hbad.trans_lt hcard)
-  have hext (x : σ → Bool) : eval (bitPoint x) (u w) = bitVal F (decide (x = w)) := by
-    rw [hcube w hw x]
-    simp [bitVal]
-  have hsame := (OracleComp.interpret_id_congr (fun _ => (0 : F))
-    ((fun y => eval y (u w)) : (σ → F) → F) program
+    (by simpa using hbad.trans_lt ((List.toFinset_card_le _).trans_lt hlt))
+  have hsame := (OracleComp.interpret_id_congr (fun _ => (0 : F)) (fun y => eval y (u w)) program
     fun y hy => hvanish w y (List.mem_toFinset.2 hy)).1
-  have hzero : OracleComp.interpret (m := Id) (fun _ => (0 : F)) program =
-      g fun _ => false := by
-    simpa using (h (fun _ => false) 0 (zero_mem _) fun _ => by simp [bitVal]).1
-  have hone : g (fun x => decide (x = w)) = true := (hg _).2 ⟨w, by simp⟩
-  have hfalse : ¬g (fun _ => false) = true := fun ht => by simpa using (hg _).1 ht
-  exact hfalse (hzero.symm.trans (hsame.symm.trans ((h _ _ (hdeg w) hext).1.trans hone)))
+  have hzero : OracleComp.interpret (m := Id) (fun _ => (0 : F)) program = g fun _ => false := by
+    simpa only [map_zero] using (h (fun _ => false) 0 (zero_mem _) fun _ => by simp [bitVal]).1
+  have hone := (h (fun x => decide (x = w)) (u w) (hdeg w) fun x => by
+    simp [hcube w hw x, bitVal]).1
+  have := (hg _).1 (hzero.symm.trans (hsame.symm.trans (hone.trans ((hg _).2 ⟨w, by simp⟩))))
+  simp at this
 
 /-- **Aaronson–Wigderson, Theorem 4.4** [AaronsonWigderson2009]: over every field, the
 deterministic algebraic query complexity of `OR` for extensions of degree at most two in each
@@ -157,8 +147,8 @@ theorem algebraicQueryComplexity_two_or (σ F : Type) [Fintype σ] [DecidableEq 
   rw [← Nat.card_eq_fintype_card]
   refine IsLeast.csInf_eq ⟨exists_computesFromExtensions 2 _, fun t ⟨program, hc⟩ => ?_⟩
   have h0 := (hc (fun _ => false) 0 (zero_mem _) fun _ => by simp [bitVal]).2
-  simp only [map_zero] at h0
   rw [Nat.card_eq_fintype_card]
-  exact (two_pow_card_le_length_queriesWith_zero (fun _ => decide_eq_true_iff) hc).trans h0
+  exact (two_pow_card_le_length_queriesWith_zero (fun _ => decide_eq_true_iff) hc).trans
+    (by simpa only [map_zero] using h0)
 
 end Cslib.BitString

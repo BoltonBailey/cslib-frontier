@@ -7,7 +7,6 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.DirectSum.Deterministic
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Promise.Basic
 import CslibFrontier.Computability.DecisionTree.Truncate
@@ -73,45 +72,33 @@ noncomputable def relRandComplexity [Finite ι] [Nonempty β] (ε : ℝ≥0)
 @[simp]
 theorem relRandComplexity_graph [Finite ι] [Nonempty β] (ε : ℝ≥0) (f : (ι → Bool) → β) :
     relRandComplexity ε (fun x y => y = f x) = randomizedComplexity ε f := by
-  have htot : totalizeRel (fun x y => y = f x) = fun x y => y = f x := by
-    ext x y
-    exact ⟨fun h => h ⟨f x, rfl⟩, fun h _ => h⟩
-  simp only [relRandComplexity, randomizedComplexity, htot]
+  simp only [relRandComplexity, randomizedComplexity, show totalizeRel (fun x y => y = f x) =
+    fun x y => y = f x from funext fun x => funext fun y => propext ⟨(· ⟨f x, rfl⟩), fun h _ => h⟩]
 
 /-- For a promise function `(P, f)`, `relRandComplexity` of `fun x y => x ∈ P ∧ y = f x` agrees
 with `randomizedComplexityOn`. -/
 theorem relRandComplexity_promise [Finite ι] [Nonempty β] (ε : ℝ≥0) (P : Set (ι → Bool))
     (f : (ι → Bool) → β) :
     relRandComplexity ε (fun x y => x ∈ P ∧ y = f x) = randomizedComplexityOn ε P f := by
-  have htot : totalizeRel (fun x y => x ∈ P ∧ y = f x) = fun x y => x ∈ P → y = f x := by
-    ext x y
-    exact ⟨fun h hx => (h ⟨f x, hx, rfl⟩).right, fun h ⟨_, hx, _⟩ => ⟨hx, h hx⟩⟩
-  simp only [relRandComplexity, htot, randomizedComplexityOn]
-
-private theorem exists_solves_totalizeRel [Finite ι] [Nonempty β] (R : (ι → Bool) → β → Prop) :
-    ∃ t : DecisionTree ι β, ∀ x, totalizeRel R x (t.eval x) := by
-  classical
-  have := Fintype.ofFinite ι
-  let g : (ι → Bool) → β := fun x =>
-    if h : ∃ y, R x y then h.choose else Classical.arbitrary β
-  obtain ⟨t, ht, -⟩ := DecisionTree.exists_computes g
-  refine ⟨t, fun x hx => ?_⟩
-  rw [ht x]
-  dsimp only [g]
-  split_ifs
-  exact hx.choose_spec
+  simp only [relRandComplexity, randomizedComplexityOn,
+    show totalizeRel (fun x y => x ∈ P ∧ y = f x) = fun x y => x ∈ P → y = f x from
+      funext fun x => funext fun y => propext
+        ⟨fun h hx => (h ⟨f x, hx, rfl⟩).2, fun h ⟨_, hx, _⟩ => ⟨hx, h hx⟩⟩]
 
 private theorem coe_relRandComplexity [Finite ι] [Nonempty β] (ε : ℝ≥0)
     (R : (ι → Bool) → β → Prop) :
     (relRandComplexity ε R : ℕ∞) =
       (DecisionTree.randomizedCost ι β).simplexComplexity ε (totalizeRel R) := by
-  obtain ⟨t, ht⟩ := exists_solves_totalizeRel R
+  classical
+  have := Fintype.ofFinite ι
+  obtain ⟨t, ht, -⟩ := DecisionTree.exists_computes fun x =>
+    if h : ∃ y, R x y then h.choose else Classical.arbitrary β
   exact ENat.natCast_toNat <| ne_top_of_le_ne_top (ENat.natCast_ne_top _) <|
     RandomizedCost.simplexComplexity_le_maxCost (C := DecisionTree.randomizedCost ι β)
       (μ := StdSimplex.single t) fun x =>
       (StdSimplex.errorProb_single_of_pos
         (Acc := fun t : DecisionTree ι β => totalizeRel R x (t.eval x))
-        (ht x)).trans_le ε.coe_nonneg
+        fun hx => by simpa only [ht x, hx, ↓reduceDIte] using hx.choose_spec).trans_le ε.coe_nonneg
 
 end RandomizedDefinitions
 
@@ -135,25 +122,23 @@ private theorem exists_dom_support_distComplexity_ge [Finite ι] [Nonempty β]
   have hM0 : 0 ≤ M := Finset.sum_nonneg fun x _ => ite_nonneg (ν.nonneg x) le_rfl
   by_cases hM : M = 0
   · obtain ⟨x₀, y₀, hx₀⟩ := hdom
-    have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun x _ =>
-      ite_nonneg (ν.nonneg x) le_rfl).mp hM
     have herr : ν.errorProb (fun x => totalizeRel R x ((DecisionTree.leaf y₀).eval x)) = 0 :=
       StdSimplex.errorProb_eq_zero_iff.mpr fun x hx hR =>
-        (Finsupp.mem_support_iff.mp hx (by simpa [hR] using hterm x (Finset.mem_univ x))).elim
-    exact ⟨StdSimplex.single x₀, fun x hx => by
-        rcases (by simpa [StdSimplex.single] using hx : x = x₀) with rfl
-        exact ⟨y₀, hx₀⟩,
-      (RandomizedCost.simplexDistributionalComplexity_le_cost (C := DecisionTree.randomizedCost ι β)
-        (m := DecisionTree.leaf y₀) (herr.trans_le ε.coe_nonneg)).trans zero_le⟩
+        (Finsupp.mem_support_iff.mp hx <| by
+          simpa [hR] using ((Finset.sum_eq_zero_iff_of_nonneg fun x _ =>
+            ite_nonneg (ν.nonneg x) le_rfl).mp hM) x (Finset.mem_univ x)).elim
+    exact ⟨StdSimplex.single x₀, fun x hx =>
+        (by simpa [StdSimplex.single] using hx : x = x₀) ▸ ⟨y₀, hx₀⟩,
+      (RandomizedCost.simplexDistributionalComplexity_le_cost
+        (C := DecisionTree.randomizedCost ι β) (m := DecisionTree.leaf y₀)
+        (herr.trans_le ε.coe_nonneg)).trans zero_le⟩
   · have hM1 : M ≤ 1 := (Finset.sum_le_sum fun x _ => by
       split_ifs <;> [exact le_rfl; exact ν.nonneg x]).trans_eq (by simp)
     let ν' : StdSimplex ℝ (ι → Bool) := StdSimplex.ofFintype
       (fun x => if ∃ y, R x y then ν.weights x / M else 0)
-      (fun x => by split_ifs <;> [exact div_nonneg (ν.nonneg x) hM0; exact le_rfl])
-      (by
-        rw [show (∑ x : ι → Bool, if ∃ y, R x y then ν.weights x / M else 0) = M / M by
-          simp only [M, Finset.sum_div]
-          exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp, div_self hM])
+      (fun x => ite_nonneg (div_nonneg (ν.nonneg x) hM0) le_rfl)
+      (by rw [show (∑ x : ι → Bool, if ∃ y, R x y then ν.weights x / M else 0) = M / M by
+        simp only [M, Finset.sum_div, apply_ite (· / M), zero_div], div_self hM])
     obtain ⟨t, hterr, htd⟩ := RandomizedCost.exists_simplexDistributionalComplexity_eq
       (C := DecisionTree.randomizedCost ι β) (R := totalizeRel R) (ε := ε) ν'
       (ne_top_of_le_ne_top (coe_relRandComplexity ε R ▸ ENat.natCast_ne_top _)
@@ -168,13 +153,11 @@ private theorem exists_dom_support_distComplexity_ge [Finite ι] [Nonempty β]
       by_cases hx : ∃ y, R x y
       · simp [hx, mul_div_cancel₀ _ hM]
       · simp [hx, show totalizeRel R x (t.eval x) from fun h => absurd h hx]
-    have hle : ν.errorProb (fun x => totalizeRel R x (t.eval x)) ≤ ε :=
-      hscale.le.trans ((mul_le_of_le_one_left StdSimplex.errorProb_nonneg hM1).trans hterr)
-    exact ⟨ν', fun x hx => by
-        by_contra hno
-        exact Finsupp.mem_support_iff.mp hx (by simp [ν', hno]),
-      (RandomizedCost.simplexDistributionalComplexity_le_cost
-        (C := DecisionTree.randomizedCost ι β) hle).trans htd.le⟩
+    exact ⟨ν', fun x hx => Classical.byContradiction fun hno =>
+        Finsupp.mem_support_iff.mp hx (by simp [ν', hno]),
+      (RandomizedCost.simplexDistributionalComplexity_le_cost (C := DecisionTree.randomizedCost ι β)
+        (hscale.le.trans ((mul_le_of_le_one_left StdSimplex.errorProb_nonneg hM1).trans
+          hterr))).trans htd.le⟩
 
 /-- Restrict a multi-block tree to block `j` by fixing all other blocks to `xrest` and projecting
 each leaf to coordinate `j`. -/
@@ -197,12 +180,11 @@ private theorem restrictBlock_spec [DecidableEq J] (t : DecisionTree (J × ι) (
   induction t with
   | leaf _ => exact ⟨rfl, rfl⟩
   | node ip t₀ t₁ ih₀ ih₁ =>
-    obtain ⟨i, p⟩ := ip
-    simp only [restrictBlock, DecisionTree.weightedCost_node, DecisionTree.eval_node]
+    rcases ip with ⟨i, p⟩
     by_cases hij : i = j
     · subst hij
-      cases hxp : xj p <;> simp [DecisionTree.cost_node, mergeBlock, hxp, ih₀, ih₁]
-    · cases hxr : xrest ⟨i, hij⟩ p <;> simp [mergeBlock, hij, hxr, ih₀, ih₁]
+      cases hxp : xj p <;> simp [restrictBlock, DecisionTree.cost_node, mergeBlock, hxp, ih₀, ih₁]
+    · cases hxr : xrest ⟨i, hij⟩ p <;> simp [restrictBlock, mergeBlock, hij, hxr, ih₀, ih₁]
 
 /-- Truncating `t` at depth `k` with a fallback leaf adds at most `distributionalCost / (k + 1)`
 to its distributional error (Markov's inequality on query cost). -/
@@ -216,21 +198,16 @@ private theorem errorProb_truncate_le (dflt : β) (t : DecisionTree ι β)
     | leaf _ => rfl
     | node i t₀ t₁ ih₀ ih₁ =>
       cases hx : x i <;> simp [DecisionTree.path, hx, ih₀, ih₁, Nat.add_comm]
-  rw [StdSimplex.errorProb_eq_sum, StdSimplex.errorProb_eq_sum,
-    DecisionTree.distributionalCost_eq_sum]
-  dsimp only [Finsupp.sum]
-  rw [Finset.sum_div, ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun x _ => ?_
-  have hpt : (if P x (((t.truncate k).map (·.getD dflt)).eval x) then (0 : ℝ) else 1) ≤
-      (if P x (t.eval x) then 0 else 1) + (t.cost x : ℝ) / ((k : ℝ) + 1) := by
-    by_cases hc : t.cost x ≤ k
-    · simp only [DecisionTree.eval_map, DecisionTree.eval_truncate, hpath, hc, ↓reduceIte,
-        Option.getD_some]
-      exact le_add_of_nonneg_right (by positivity)
-    · have h1 : (1 : ℝ) ≤ (t.cost x : ℝ) / ((k : ℝ) + 1) :=
-        (one_le_div (by positivity)).mpr (by exact_mod_cast Nat.succ_le_of_lt (lt_of_not_ge hc))
-      split_ifs <;> linarith
-  simpa only [mul_add, mul_div_assoc] using mul_le_mul_of_nonneg_left hpt (ν.nonneg x)
+  simp only [StdSimplex.errorProb_eq_sum, DecisionTree.distributionalCost_eq_sum, Finsupp.sum,
+    Finset.sum_div, ← Finset.sum_add_distrib, mul_div_assoc, ← mul_add]
+  gcongr with x _
+  by_cases hc : t.cost x ≤ k
+  · simp only [DecisionTree.eval_map, DecisionTree.eval_truncate, hpath, hc, ↓reduceIte,
+      Option.getD_some]
+    exact le_add_of_nonneg_right (by positivity)
+  · have h1 : (1 : ℝ) ≤ (t.cost x : ℝ) / ((k : ℝ) + 1) :=
+      (one_le_div (by positivity)).mpr (by exact_mod_cast Nat.succ_le_of_lt (lt_of_not_ge hc))
+    split_ifs <;> linarith
 
 /-- Product distribution `∏ i : I, ν` as a `StdSimplex`. -/
 private noncomputable def piSimplex {I α : Type*} [Fintype I] [DecidableEq I] [Fintype α]
@@ -261,41 +238,25 @@ private theorem blockProdSimplex_disintegrate [Fintype J] [DecidableEq J] [Finty
     (piSimplex (I := {i : J // i ≠ j}) ν).weights.sum
         (fun xrest wr => wr * ν.weights.sum fun xj wj => wj * F (mergeBlock j xrest xj)) =
       (blockProdSimplex ν).weights.sum fun x w => w * F x := by
-  classical
   let e : (({i : J // i ≠ j} → ι → Bool) × (ι → Bool)) ≃ (J × ι → Bool) :=
-    { toFun := fun p => mergeBlock j p.fst p.snd
-      invFun := fun x => (fun i => fun q => x (i.val, q), fun q => x (j, q))
+    { toFun := fun p => mergeBlock j p.1 p.2
+      invFun := fun x => (fun i q => x (i.val, q), fun q => x (j, q))
       left_inv := fun ⟨xr, xj⟩ => Prod.ext
         (funext fun i => funext fun q => by simp [mergeBlock, i.prop])
         (funext fun q => by simp [mergeBlock])
-      right_inv := fun x => funext fun ⟨i, q⟩ => by
-        by_cases hij : i = j <;> simp [mergeBlock, hij] }
-  have hL : (piSimplex (I := {i : J // i ≠ j}) ν).weights.sum
-      (fun xrest wr => wr * ν.weights.sum fun xj wj => wj * F (mergeBlock j xrest xj)) =
-      ∑ p : ({i : J // i ≠ j} → ι → Bool) × (ι → Bool),
-        (∏ i : {i : J // i ≠ j}, ν.weights (p.fst i)) *
-          (ν.weights p.snd * F (mergeBlock j p.fst p.snd)) := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _), Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun xr _ => ?_
-    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _), Finset.mul_sum]
-    exact Finset.sum_congr rfl fun xj _ => by simp [piSimplex]
-  have hR : (blockProdSimplex ν).weights.sum (fun x w => w * F x) =
-      ∑ x : J × ι → Bool, (∏ i : J, ν.weights fun q => x (i, q)) * F x := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-    exact Finset.sum_congr rfl fun x _ => by simp [blockProdSimplex]
-  rw [hL, hR]
+      right_inv := fun x => funext fun ⟨i, q⟩ => by by_cases h : i = j <;> simp [mergeBlock, h] }
+  rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _), Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
+  have hinner (xr) :=
+    Finsupp.sum_fintype ν.weights (fun xj wj => wj * F (mergeBlock j xr xj)) fun _ => zero_mul _
+  simp only [hinner, Finset.mul_sum, piSimplex, blockProdSimplex, StdSimplex.weights_ofFintype]
+  rw [← Fintype.sum_prod_type (f := fun p : ({i : J // i ≠ j} → ι → Bool) × (ι → Bool) =>
+    (∏ i, ν.weights (p.1 i)) * (ν.weights p.2 * F (mergeBlock j p.1 p.2)))]
   refine Fintype.sum_equiv e _ _ fun ⟨xr, xj⟩ => ?_
-  dsimp only [e]
   rw [← mul_assoc]
-  congr 1
-  rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ j), mul_comm]
-  congr 1
-  · simp [mergeBlock]
-  · refine Finset.prod_bij (fun (i : {i : J // i ≠ j}) _ => i.val)
-      (fun i _ => Finset.mem_erase.mpr ⟨i.prop, Finset.mem_univ _⟩)
-      (fun _ _ _ _ h => Subtype.ext h)
-      (fun i hi => ⟨⟨i, (Finset.mem_erase.mp hi).left⟩, Finset.mem_univ _, rfl⟩)
-      fun i _ => by simp [mergeBlock, i.prop]
+  refine congrArg (· * _) ?_
+  rw [Fintype.prod_eq_mul_prod_subtype_ne _ j, mul_comm]
+  exact congrArg₂ (· * ·) (by simp [e, mergeBlock])
+    (Finset.prod_congr rfl fun i _ => by simp [e, mergeBlock, i.prop])
 
 private theorem exists_block_expected_cost_le [Fintype J] [DecidableEq J] [Nonempty J]
     (t : DecisionTree (J × ι) (J → β)) (μ : StdSimplex ℝ (J × ι → Bool)) :
@@ -308,20 +269,16 @@ private theorem exists_block_expected_cost_le [Fintype J] [DecidableEq J] [Nonem
     | leaf _ => simp
     | node ip t₀ t₁ ih₀ ih₁ =>
       cases hx : x ip <;> simp [DecisionTree.cost_node, hx, ← ih₀, ← ih₁, Finset.sum_add_distrib]
-  have hsum : ∑ j : J, (μ.weights.sum fun x w =>
-      w * (t.weightedCost (fun pt => if pt.fst = j then 1 else 0) x : ℝ)) ≤ t.depth := by
-    calc _ = μ.weights.sum fun x w => w *
-            ∑ j : J, (t.weightedCost (fun pt => if pt.fst = j then 1 else 0) x : ℝ) := by
-          simp only [Finsupp.sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun x _ => (Finset.mul_sum _ _ _).symm
-      _ ≤ t.depth := StdSimplex.sum_mul_le_of_forall_le fun x _ => by
-          exact_mod_cast (hpart x).le.trans (t.cost_le_depth x)
   by_contra! h
-  have hcard : (0 : ℝ) < Fintype.card J := Nat.cast_pos.mpr Fintype.card_pos
   have hlt := Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun j _ => h j
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hcard.ne'] at hlt
-  exact hlt.not_ge hsum
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_div_cancel₀ _ (Nat.cast_pos.mpr Fintype.card_pos).ne'] at hlt
+  refine hlt.not_ge ?_
+  simp only [Finsupp.sum]
+  rw [Finset.sum_comm]
+  simpa only [← Finset.mul_sum, Finsupp.sum] using
+    StdSimplex.sum_mul_le_of_forall_le (μ := μ) fun x _ => by
+      exact_mod_cast (hpart x).le.trans (t.cost_le_depth x)
 
 /-- Given a deterministic tree `t₀` of depth at most `c` with `ν^{⊗ J}`-error at most `ε` on
 `R^{⊗ J}` (where `ν` is supported on `dom(R)`), extract a single-block tree of depth at most
@@ -336,25 +293,19 @@ private theorem exists_single_block_tree [Fintype J] [DecidableEq J] [Nonempty J
     ∃ s : DecisionTree ι β, s.depth ≤ ⌊(c : ℝ) / (δ ^ 2 * Fintype.card J)⌋₊ ∧
       ν.errorProb (fun xj => totalizeRel R xj (s.eval xj)) ≤ ε / (1 - δ) + δ := by
   classical
-  have hJ : (0 : ℝ) < Fintype.card J := Nat.cast_pos.mpr Fintype.card_pos
   obtain ⟨j, hj⟩ := exists_block_expected_cost_le t₀ (blockProdSimplex ν)
   let P := piSimplex (I := {i : J // i ≠ j}) ν
-  let g (xr : {i : J // i ≠ j} → ι → Bool) : ℝ := (restrictBlock j xr t₀).distributionalCost ν
-  let h (xr : {i : J // i ≠ j} → ι → Bool) : ℝ :=
-    ν.errorProb fun xj => totalizeRel (tensorRel R J) (mergeBlock j xr xj)
-      (t₀.eval (mergeBlock j xr xj))
-  have hg : P.weights.sum (fun xr w => w * g xr) ≤ (c : ℝ) / Fintype.card J := by
-    calc _ = (blockProdSimplex ν).weights.sum fun x w =>
-            w * (t₀.weightedCost (fun pt => if pt.fst = j then 1 else 0) x : ℝ) := by
-          rw [← blockProdSimplex_disintegrate ν j]
-          exact Finsupp.sum_congr fun xr _ => by
-            simp only [g, DecisionTree.distributionalCost_eq_sum,
-              fun xj => (restrictBlock_spec t₀ j xr xj).left]
-      _ ≤ (c : ℝ) / Fintype.card J :=
-          hj.trans (div_le_div_of_nonneg_right (Nat.cast_le.mpr ht₀d) hJ.le)
-  have hh : P.weights.sum (fun xr w => w * h xr) ≤ ε :=
-    (show P.weights.sum (fun xr w => w * h xr) = _ by
-      simpa only [P, h, StdSimplex.errorProb_eq_sum] using
+  have hg : P.weights.sum (fun xr w => w * (restrictBlock j xr t₀).distributionalCost ν) ≤
+      (c : ℝ) / Fintype.card J := by
+    refine le_trans (le_of_eq ?_) (hj.trans (by gcongr))
+    rw [← blockProdSimplex_disintegrate ν j]
+    exact Finsupp.sum_congr fun xr _ => by
+      simp only [DecisionTree.distributionalCost_eq_sum,
+        fun xj => (restrictBlock_spec t₀ j xr xj).left]
+  have hh : P.weights.sum (fun xr w => w * ν.errorProb fun xj =>
+      totalizeRel (tensorRel R J) (mergeBlock j xr xj) (t₀.eval (mergeBlock j xr xj))) ≤ ε :=
+    (show P.weights.sum _ = _ by
+      simpa only [P, StdSimplex.errorProb_eq_sum] using
         blockProdSimplex_disintegrate ν j fun x =>
           if totalizeRel (tensorRel R J) x (t₀.eval x) then (0 : ℝ) else 1).le.trans ht₀e
   obtain ⟨xr, hxr, hcost, herr⟩ := P.exists_mem_support_two_bounds
@@ -367,27 +318,22 @@ private theorem exists_single_block_tree [Fintype J] [DecidableEq J] [Nonempty J
   let t₁ := restrictBlock j xr t₀
   have ht₁e : ν.errorProb (fun xj => totalizeRel R xj (t₁.eval xj)) ≤ ε / (1 - δ) := by
     refine le_trans ?_ herr
-    simp only [StdSimplex.errorProb_eq_sum]
-    refine Finset.sum_le_sum fun xj hxj => mul_le_mul_of_nonneg_left ?_ (ν.nonneg xj)
-    by_cases h2 : totalizeRel (tensorRel R J) (mergeBlock j xr xj) (t₀.eval (mergeBlock j xr xj))
-    · have h1 : totalizeRel R xj (t₁.eval xj) := fun _ => by
-        rw [(restrictBlock_spec t₀ j xr xj).right]
-        simpa [mergeBlock] using h2 ⟨fun r =>
-          if hr : r = j then (hν xj hxj).choose else (hxr_dom ⟨r, hr⟩).choose, fun r => by
-            rcases eq_or_ne r j with rfl | hr
-            · simpa [mergeBlock] using (hν xj hxj).choose_spec
-            · simpa [mergeBlock, hr] using (hxr_dom ⟨r, hr⟩).choose_spec⟩ j
-      simp [h1, h2]
-    · split_ifs <;> norm_num
+    simp only [StdSimplex.errorProb_eq_sum, Finsupp.sum]
+    gcongr with xj hxj
+    split_ifs with h1 h2 h2 <;> norm_num
+    exact absurd (fun _ => (restrictBlock_spec t₀ j xr xj).2 ▸ by
+      simpa [mergeBlock] using h2 ⟨fun r =>
+        if hr : r = j then (hν xj hxj).choose else (hxr_dom ⟨r, hr⟩).choose, fun r => by
+          rcases eq_or_ne r j with rfl | hr
+          · simpa [mergeBlock] using (hν xj hxj).choose_spec
+          · simpa [mergeBlock, hr] using (hxr_dom ⟨r, hr⟩).choose_spec⟩ j) h1
   set k : ℕ := ⌊(c : ℝ) / (δ ^ 2 * Fintype.card J)⌋₊
   refine ⟨(t₁.truncate k).map (·.getD (Classical.arbitrary β)),
     by simpa using t₁.depth_truncate_le k,
     (errorProb_truncate_le _ t₁ ν (totalizeRel R) k).trans (add_le_add ht₁e ?_)⟩
-  rw [div_le_iff₀ (by positivity : (0 : ℝ) < (k : ℝ) + 1)]
-  calc t₁.distributionalCost ν
-      ≤ (c : ℝ) / Fintype.card J / δ := hcost
-    _ = δ * ((c : ℝ) / (δ ^ 2 * Fintype.card J)) := by field_simp
-    _ ≤ δ * ((k : ℝ) + 1) := mul_le_mul_of_nonneg_left (Nat.lt_floor_add_one _).le hδ0.le
+  rw [div_le_iff₀ (by positivity)]
+  exact hcost.trans <| (le_of_eq (by field_simp)).trans <|
+    mul_le_mul_of_nonneg_left (Nat.lt_floor_add_one _).le hδ0.le
 
 /-- **Bounded-error randomized direct sum theorem for relations**
 [JainKlauckSantha2010, Section 4, Theorem 2 (p. 5)]: for every (possibly partial) relation
@@ -407,12 +353,10 @@ theorem le_relRandComplexity_tensorRel [Fintype J] [Finite ι] [Nonempty β]
   let ε' : ℝ≥0 :=
     ⟨(ε : ℝ) / (1 - δ) + δ, add_nonneg (div_nonneg ε.coe_nonneg (sub_pos.mpr hδ1).le) hδ0.le⟩
   by_cases hdom : ∃ x y, R x y
-  · have hdJ : 0 < δ ^ 2 * (Fintype.card J : ℝ) :=
-      mul_pos (sq_pos_of_pos hδ0) (Nat.cast_pos.mpr Fintype.card_pos)
-    set c : ℕ := relRandComplexity ε (tensorRel R J)
-    set k : ℕ := ⌊(c : ℝ) / (δ ^ 2 * Fintype.card J)⌋₊
-    suffices hk : relRandComplexity ε' R ≤ k from
-      (le_div_iff₀' hdJ).mp ((Nat.cast_le.mpr hk).trans (Nat.floor_le (by positivity)))
+  · set c : ℕ := relRandComplexity ε (tensorRel R J)
+    suffices hk : relRandComplexity ε' R ≤ ⌊(c : ℝ) / (δ ^ 2 * Fintype.card J)⌋₊ from
+      (le_div_iff₀' (mul_pos (sq_pos_of_pos hδ0) (Nat.cast_pos.mpr Fintype.card_pos))).mp
+        ((Nat.cast_le.mpr hk).trans (Nat.floor_le (by positivity)))
     rw [← ENat.natCast_le_natCast, coe_relRandComplexity,
       RandomizedCost.simplexComplexity_le_iff_forall_simplexDistributionalComplexity_le]
     intro ν₀
@@ -423,20 +367,18 @@ theorem le_relRandComplexity_tensorRel [Fintype J] [Finite ι] [Nonempty β]
     obtain ⟨t₀, ht₀supp, ht₀err⟩ := StdSimplex.exists_errorProb_le
       (fun (t : DecisionTree (J × ι) (J → β)) x => totalizeRel (tensorRel R J) x (t.eval x))
       μ (blockProdSimplex ν) hμerr
-    have hμc : μ.maxCost (DecisionTree.randomizedCost (J × ι) (J → β)).cost = c :=
-      ENat.natCast_inj.mp (hμd.trans (coe_relRandComplexity ε (tensorRel R J)).symm)
-    have ht₀d : t₀.depth ≤ c := (StdSimplex.le_maxCost ht₀supp).trans hμc.le
-    obtain ⟨s, hsd, hse⟩ := exists_single_block_tree hν t₀ ht₀d ht₀err hδ0 hδ1
+    obtain ⟨s, hsd, hse⟩ := exists_single_block_tree hν t₀
+      ((StdSimplex.le_maxCost ht₀supp).trans
+        (ENat.natCast_inj.mp (hμd.trans (coe_relRandComplexity ε (tensorRel R J)).symm)).le)
+      ht₀err hδ0 hδ1
     exact hνle.trans <| (RandomizedCost.simplexDistributionalComplexity_le_cost
       (C := DecisionTree.randomizedCost ι β) hse).trans (ENat.natCast_le_natCast.mpr hsd)
   · have h0 : relRandComplexity ε' R = 0 := Nat.eq_zero_of_le_zero <|
-      ENat.natCast_le_natCast.mp <| (coe_relRandComplexity ε' R).trans_le <| by
-        refine (RandomizedCost.simplexComplexity_le_maxCost
-          (C := DecisionTree.randomizedCost ι β)
-          (μ := StdSimplex.single (.leaf (Classical.arbitrary β))) fun x => ?_).trans
-          (by simp [DecisionTree.randomizedCost])
-        rw [StdSimplex.errorProb_single_of_pos fun ⟨y, hy⟩ => absurd ⟨x, y, hy⟩ hdom]
-        exact ε'.coe_nonneg
+      ENat.natCast_le_natCast.mp <| (coe_relRandComplexity ε' R).trans_le <|
+        (RandomizedCost.simplexComplexity_le_maxCost (C := DecisionTree.randomizedCost ι β)
+          (μ := StdSimplex.single (.leaf (Classical.arbitrary β))) fun x =>
+          (StdSimplex.errorProb_single_of_pos fun ⟨y, hy⟩ => absurd ⟨x, y, hy⟩ hdom).trans_le
+            ε'.coe_nonneg).trans (by simp [DecisionTree.randomizedCost])
     change δ ^ 2 * Fintype.card J * (relRandComplexity ε' R : ℝ) ≤ _
     simp [h0]
 
@@ -453,14 +395,11 @@ theorem le_randomizedComplexity_tensor [Fintype J] [Finite ι]
       randomizedComplexity ε (fun (x : J × ι → Bool) (j : J) => f fun i => x (j, i)) := by
   have : Nonempty β := ⟨f fun _ => false⟩
   have h := le_relRandComplexity_tensorRel (J := J) (fun x y => y = f x) ε hδ0 hδ1
-  let ε' : ℝ≥0 :=
-    ⟨(ε : ℝ) / (1 - δ) + δ, add_nonneg (div_nonneg ε.coe_nonneg (sub_pos.mpr hδ1).le) hδ0.le⟩
-  have htens : tensorRel (fun x y => y = f x) J =
-      fun (x : J × ι → Bool) (ys : J → β) => ys = fun j => f fun i => x (j, i) := by
-    ext
-    exact funext_iff.symm
-  rw [relRandComplexity_graph ε' f, htens, relRandComplexity_graph] at h
-  exact h
+  rwa [relRandComplexity_graph
+      ⟨(ε : ℝ) / (1 - δ) + δ, add_nonneg (div_nonneg ε.coe_nonneg (sub_pos.mpr hδ1).le) hδ0.le⟩ f,
+    show tensorRel (fun x y => y = f x) J =
+      fun (x : J × ι → Bool) (ys : J → β) => ys = fun j => f fun i => x (j, i) from
+      funext fun _ => funext fun _ => propext funext_iff.symm, relRandComplexity_graph] at h
 
 /-- **Bounded-error randomized direct sum theorem for promise functions**
 [JainKlauckSantha2010, Section 4, Theorem 2 (p. 5)]: for every promise domain `P : Set (ι → Bool)`
@@ -475,17 +414,16 @@ theorem le_randomizedComplexityOn_tensor [Fintype J] [Finite ι]
       randomizedComplexityOn ε {x : J × ι → Bool | ∀ j, (fun i => x (j, i)) ∈ P}
         (fun x j => f fun i => x (j, i)) := by
   have : Nonempty β := ⟨f fun _ => false⟩
-  have hrel : tensorRel (fun x y => x ∈ P ∧ y = f x) J =
+  have h := le_relRandComplexity_tensorRel (J := J) (fun x y => x ∈ P ∧ y = f x) ε hδ0 hδ1
+  rwa [relRandComplexity_promise
+      ⟨(ε : ℝ) / (1 - δ) + δ, add_nonneg (div_nonneg ε.coe_nonneg (sub_pos.mpr hδ1).le) hδ0.le⟩ P f,
+    show tensorRel (fun x y => x ∈ P ∧ y = f x) J =
       fun (x : J × ι → Bool) (ys : J → β) =>
         x ∈ {z : J × ι → Bool | ∀ j, (fun i => z (j, i)) ∈ P} ∧
-          ys = fun j => f fun i => x (j, i) := by
-    ext x ys
-    simp [tensorRel, forall_and, funext_iff]
-  have h := le_relRandComplexity_tensorRel (J := J) (fun x y => x ∈ P ∧ y = f x) ε hδ0 hδ1
-  let ε' : ℝ≥0 :=
-    ⟨(ε : ℝ) / (1 - δ) + δ, add_nonneg (div_nonneg ε.coe_nonneg (sub_pos.mpr hδ1).le) hδ0.le⟩
-  rw [relRandComplexity_promise ε' P f, hrel, relRandComplexity_promise] at h
-  exact h
+          ys = fun j => f fun i => x (j, i) by
+      ext x ys
+      simp only [tensorRel, Set.mem_ofPred_eq, forall_and, funext_iff],
+    relRandComplexity_promise] at h
 
 end Randomized
 

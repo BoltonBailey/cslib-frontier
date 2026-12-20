@@ -88,8 +88,7 @@ theorem linearTable_eq_hadamardCode_comp (e : Fin N ≃ (K → Bool)) (s : K →
 
 /-- The truth table determines the hidden string. -/
 theorem linearTable_injective (e : Fin N ≃ (K → Bool)) : Function.Injective (linearTable e) :=
-  fun s s' h => hadamardCode_injective (e.surjective.injective_comp_right
-    (by simpa only [linearTable_eq_hadamardCode_comp] using h))
+  fun _ _ h => hadamardCode_injective (e.surjective.injective_comp_right h)
 
 section Decode
 
@@ -102,8 +101,7 @@ def linearDecode (e : Fin N ≃ (K → Bool)) (X : Fin N → Bool) : K → Bool 
 
 /-- Decoding the truth table of `a ↦ s ⬝ᵥ a` recovers `s`. -/
 @[simp] theorem linearDecode_linearTable (e : Fin N ≃ (K → Bool)) (s : K → Bool) :
-    linearDecode e (linearTable e s) = s := by
-  funext k
+    linearDecode e (linearTable e s) = s := funext fun k => by
   simp only [linearDecode, linearTable_eq_hadamardCode_comp, Function.comp_apply,
     Equiv.apply_symm_apply, hadamardCode_single]
 
@@ -114,17 +112,13 @@ noncomputable def linearDecodeTree (e : Fin N ≃ (K → Bool)) : DecisionTree (
 
 /-- The unit-vector tree computes `linearDecode e` on every input. -/
 theorem linearDecodeTree_computes (e : Fin N ≃ (K → Bool)) :
-    (linearDecodeTree e).Computes (linearDecode e) := by
-  intro X
-  rw [linearDecodeTree, DecisionTree.eval_queryAll]
-  funext k
-  simp [linearDecode]
+    (linearDecodeTree e).Computes (linearDecode e) := fun _ =>
+  funext fun _ => by simp [linearDecodeTree, DecisionTree.eval_queryAll, linearDecode]
 
 /-- The unit-vector tree has depth at most `n`. -/
 theorem depth_linearDecodeTree_le (e : Fin N ≃ (K → Bool)) :
-    (linearDecodeTree e).depth ≤ Fintype.card K := by
-  refine (DecisionTree.depth_queryAll_le _ _ _).trans ?_
-  simp
+    (linearDecodeTree e).depth ≤ Fintype.card K :=
+  (DecisionTree.depth_queryAll_le _ _ _).trans (by simp)
 
 /-- The truth tables of the linear functions: `2^n` inputs with distinct answers. -/
 private theorem card_image_linearTable (e : Fin N ≃ (K → Bool)) :
@@ -136,11 +130,10 @@ private theorem card_image_linearTable (e : Fin N ≃ (K → Bool)) :
 private theorem injOn_of_linearTable {e : Fin N ≃ (K → Bool)} {F : (Fin N → Bool) → K → Bool}
     (hF : ∀ s, F (linearTable e s) = s) :
     Set.InjOn F ((univ : Finset (K → Bool)).image (linearTable e) : Set (Fin N → Bool)) := by
-  intro X hX Y hY hXY
+  rintro _ hX _ hY hXY
   obtain ⟨s, -, rfl⟩ := mem_image.mp hX
   obtain ⟨u, -, rfl⟩ := mem_image.mp hY
-  rw [hF, hF] at hXY
-  rw [hXY]
+  exact congrArg _ ((hF s).symm.trans (hXY.trans (hF u)))
 
 omit [DecidableEq K] in
 /-- **The deterministic lower bound for Bernstein–Vazirani**: a decision tree that recovers `s`
@@ -148,14 +141,11 @@ from the truth table of `a ↦ s ⬝ᵥ a` for every `s` has depth at least `n`.
 theorem card_le_depth_of_linearTable (e : Fin N ≃ (K → Bool)) (t : DecisionTree (Fin N) (K → Bool))
     (ht : ∀ s, t.eval (linearTable e s) = s) : Fintype.card K ≤ t.depth := by
   classical
-  have h := DecisionTree.card_le_two_pow_depth_of_injOn t (F := fun X => linearDecode e X)
-    (S := (univ : Finset (K → Bool)).image (linearTable e))
-    (injOn_of_linearTable fun s => linearDecode_linearTable e s)
-    (fun X hX => by
-      obtain ⟨s, -, rfl⟩ := mem_image.mp hX
-      rw [ht, linearDecode_linearTable])
-  rw [card_image_linearTable] at h
-  exact (Nat.pow_le_pow_iff_right (by norm_num)).mp h
+  have h := DecisionTree.card_le_two_pow_depth_of_injOn t (F := linearDecode e)
+    (S := univ.image (linearTable e)) (injOn_of_linearTable (linearDecode_linearTable e))
+    fun _ hX => match mem_image.mp hX with
+      | ⟨s, _, hs⟩ => hs ▸ (ht s).trans (linearDecode_linearTable e s).symm
+  exact (Nat.pow_le_pow_iff_right (by norm_num)).mp (card_image_linearTable e ▸ h)
 
 omit [DecidableEq K] in
 /-- **The randomized lower bound for Bernstein–Vazirani**: a randomized decision tree that
@@ -166,12 +156,9 @@ theorem linearTable_randomized_lower_bound (e : Fin N ≃ (K → Bool))
     (hF : ∀ s, F (linearTable e s) = s) {ε : ℝ} (hμ : ∀ s, μ.errorProb F (linearTable e s) ≤ ε) :
     (2 : ℝ) ^ Fintype.card K * (1 - ε) ≤ 2 ^ μ.depth := by
   classical
-  have h := μ.card_mul_one_sub_le_two_pow_depth (injOn_of_linearTable hF) (ε := ε)
-    (fun X hX => by
-      obtain ⟨s, -, rfl⟩ := mem_image.mp hX
-      exact hμ s)
-  rw [card_image_linearTable] at h
-  exact_mod_cast h
+  exact_mod_cast card_image_linearTable e ▸
+    μ.card_mul_one_sub_le_two_pow_depth (injOn_of_linearTable hF) (ε := ε)
+      fun _ hX => match mem_image.mp hX with | ⟨s, _, hs⟩ => hs ▸ hμ s
 
 omit [DecidableEq K] in
 /-- **Bounded-error randomized decision trees need `n` queries for Bernstein–Vazirani**: for error
@@ -190,22 +177,19 @@ theorem card_le_depth_of_linearTable_randomized (e : Fin N ≃ (K → Bool))
 /-- **The deterministic query complexity of Bernstein–Vazirani is `n`.** -/
 theorem complexity_linearDecode (e : Fin N ≃ (K → Bool)) :
     DecisionTree.complexity (linearDecode e) = Fintype.card K := by
-  refine le_antisymm ((DecisionTree.complexity_le_depth (linearDecodeTree_computes e)).trans
-    (depth_linearDecodeTree_le e)) ?_
   obtain ⟨t, ht, hd⟩ := DecisionTree.exists_computes_depth_eq_complexity (linearDecode e)
-  rw [← hd]
-  exact card_le_depth_of_linearTable e t fun s => by rw [ht, linearDecode_linearTable]
+  exact le_antisymm ((DecisionTree.complexity_le_depth (linearDecodeTree_computes e)).trans
+    (depth_linearDecodeTree_le e)) (hd ▸ card_le_depth_of_linearTable e t fun s => by
+      rw [ht, linearDecode_linearTable])
 
 /-- **The bounded-error randomized query complexity of Bernstein–Vazirani is `n`**, for every error
 `0 ≤ ε < 1/2`. -/
 theorem randomizedComplexity_linearDecode (e : Fin N ≃ (K → Bool)) {ε : ℝ≥0}
     (hε : (ε : ℝ) < 1 / 2) : randomizedComplexity ε (linearDecode e) = Fintype.card K := by
-  refine le_antisymm ((DecisionTree.randomizedComplexity_le_complexity _).trans
-    (complexity_linearDecode e).le) ?_
   obtain ⟨μ, hμ, hd⟩ := exists_computes_depth_eq_randomizedComplexity (ε := ε) (linearDecode e)
-  rw [← hd]
-  exact card_le_depth_of_linearTable_randomized e μ (linearDecode_linearTable e) hε
-    fun s => hμ _
+  exact le_antisymm ((DecisionTree.randomizedComplexity_le_complexity _).trans
+    (complexity_linearDecode e).le) (hd ▸ card_le_depth_of_linearTable_randomized e μ
+      (linearDecode_linearTable e) hε fun _ => hμ _)
 
 end Decode
 

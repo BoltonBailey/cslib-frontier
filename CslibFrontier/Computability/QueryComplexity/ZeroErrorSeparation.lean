@@ -20,10 +20,6 @@ import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.NumberTheory.Harmonic.Bounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Randomized query separations on the pointer function and refutation of Saks–Wigderson
@@ -159,29 +155,18 @@ private def readCellTree (m : ℕ) (i : Fin m) (j : Fin (m + 1)) :
 private theorem eval_readCellTree (m : ℕ) (i : Fin m) (j : Fin (m + 1))
     (x : BitString (pointerBits m)) :
     (readCellTree m i j).eval x = (cellVal x i j, cellRowPtr x i j, cellColPtr x i j) := by
-  simp only [readCellTree, eval_bind, eval_seqFin, eval_leaf, eval_node, decodeCellBits]
-  have hbit : ∀ off : Fin (cellBits m),
-      cond (x (pointerIndexEquiv m ((i, j), off))) true false =
-        x (pointerIndexEquiv m ((i, j), off)) := by
-    intro off
-    cases x (pointerIndexEquiv m ((i, j), off)) <;> rfl
-  simp only [hbit]
-  refine Prod.ext (by simp [cellVal]) (Prod.ext ?_ ?_)
-  · apply Fin.ext
-    dsimp only [cellRowPtr]
-    simp only [Equiv.symm_apply_apply]
-  · apply Fin.ext
-    dsimp only [cellColPtr]
-    simp only [Equiv.symm_apply_apply]
+  have hbit (b : Bool) : cond b true false = b := by cases b <;> rfl
+  simp only [readCellTree, eval_bind, eval_seqFin, eval_leaf, eval_node, decodeCellBits, hbit]
+  exact Prod.ext (by simp [cellVal])
+    (Prod.ext (Fin.ext (by simp [cellRowPtr])) (Fin.ext (by simp [cellColPtr])))
 
 private theorem depth_readCellTree_le (m : ℕ) (i : Fin m) (j : Fin (m + 1)) :
     (readCellTree m i j).depth ≤ cellBits m := by
   refine (depth_bind_le _ _ fun _ => (depth_leaf _).le).trans ?_
-  have hseq : (DecisionTree.seqFin fun off : Fin (cellBits m) =>
-      DecisionTree.node (pointerIndexEquiv m ((i, j), off))
-        (.leaf false) (.leaf true)).depth ≤ cellBits m * 1 :=
-    depth_seqFin_le _ fun _ => le_rfl
-  omega
+  simpa using depth_seqFin_le
+    (fun off : Fin (cellBits m) =>
+      DecisionTree.node (pointerIndexEquiv m ((i, j), off)) (.leaf false) (.leaf true))
+    fun _ => le_rfl
 
 /-- Deterministically verify whether column `j` satisfies `IsValidCol x j`, querying all `m` cells
 in column `j` and the `m` target value bits (`≤ m * (cellBits m + 1)` bit queries). -/
@@ -199,25 +184,19 @@ private def verifyColTree (m : ℕ) (j : Fin (m + 1)) :
 private theorem eval_verifyColTree (m : ℕ) (j : Fin (m + 1)) (x : BitString (pointerBits m)) :
     (verifyColTree m j).eval x = decide (IsValidCol x j) := by
   simp only [verifyColTree, eval_bind, eval_seqFin, eval_readCellTree, eval_readValTree,
-    eval_leaf]
-  exact decide_eq_decide.2
-    ⟨fun ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4⟩, fun ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4⟩⟩
+    eval_leaf, decide_eq_decide]
+  exact ⟨fun ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4⟩, fun ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4⟩⟩
 
 private theorem depth_verifyColTree_le (m : ℕ) (j : Fin (m + 1)) :
     (verifyColTree m j).depth ≤ m * (cellBits m + 1) := by
   refine (depth_bind_le (d := m) _ _ fun cells => ?_).trans ?_
   · refine (depth_bind_le (d := 0) _ _ fun _ => (depth_leaf _).le).trans ?_
-    have hseq := depth_seqFin_le (fun i : Fin m => readValTree m (cells i).2.1 (cells i).2.2)
+    have := depth_seqFin_le (fun i : Fin m => readValTree m (cells i).2.1 (cells i).2.2)
       fun _ => (depth_readValTree m _ _).le
     omega
-  · have h1 := depth_seqFin_le (fun i : Fin m => readCellTree m i j)
+  · have := depth_seqFin_le (fun i : Fin m => readCellTree m i j)
       fun i => depth_readCellTree_le m i j
-    rw [Nat.mul_add, Nat.mul_one]
-    omega
-
-private theorem cost_verifyColTree_le (m : ℕ) (j : Fin (m + 1)) (x : BitString (pointerBits m)) :
-    (verifyColTree m j).cost x ≤ m * (cellBits m + 1) :=
-  (cost_le_depth _ x).trans (depth_verifyColTree_le m j)
+    nlinarith
 
 /-- Probe row `i` of active column `a ∈ A` with previously observed target columns `seen`:
 returns `Sum.inl e` for a zero-error elimination of `e ∈ A`, or `Sum.inr c` if cell `(i, a)` has
@@ -236,23 +215,14 @@ private def probeRowTree (m : ℕ) (A seen : Finset (Fin (m + 1))) (a : Fin (m +
 private theorem depth_probeRowTree_le (m : ℕ) (A seen : Finset (Fin (m + 1)))
     (a : Fin (m + 1)) (i : Fin m) :
     (probeRowTree m A seen a i).depth ≤ cellBits m + 1 := by
-  unfold probeRowTree
-  refine (depth_bind_le (d := 1) _ _ fun p => ?_).trans ?_
-  · rcases p with ⟨v, r, c⟩
-    dsimp only
-    split_ifs
-    · simp
-    · refine (depth_bind_le (d := 0) _ _ fun tv => ?_).trans ?_
-      · cases tv <;> simp
-      · simp [depth_readValTree]
-    · simp
-  · have h := depth_readCellTree_le m i a
-    omega
-
-private theorem cost_probeRowTree_le (m : ℕ) (A seen : Finset (Fin (m + 1)))
-    (a : Fin (m + 1)) (i : Fin m) (x : BitString (pointerBits m)) :
-    (probeRowTree m A seen a i).cost x ≤ cellBits m + 1 :=
-  (cost_le_depth _ x).trans (depth_probeRowTree_le m A seen a i)
+  refine (depth_bind_le (d := 1) _ _ fun ⟨v, r, c⟩ => ?_).trans
+    (Nat.add_le_add_right (depth_readCellTree_le m i a) 1)
+  dsimp only
+  split_ifs
+  · simp
+  · exact (depth_bind_le (d := 0) _ _ fun tv => by cases tv <;> simp).trans
+      (by simp [depth_readValTree])
+  · simp
 
 /-- Every `Sum.inl e` returned by `probeRowTree` lies inside `A`. -/
 private theorem probeRowTree_inl_mem {m : ℕ} {A seen : Finset (Fin (m + 1))} {a e : Fin (m + 1)}
@@ -260,15 +230,10 @@ private theorem probeRowTree_inl_mem {m : ℕ} {A seen : Finset (Fin (m + 1))} {
     (he : (probeRowTree m A seen a i).eval x = Sum.inl e) : e ∈ A := by
   simp only [probeRowTree, eval_bind, eval_readCellTree] at he
   split_ifs at he with h1 h2
-  · simp only [eval_leaf, Sum.inl.injEq] at he
-    exact he ▸ ha
+  · simp_all
   · simp only [eval_bind, eval_readValTree] at he
-    split_ifs at he
-    · simp only [eval_leaf, Sum.inl.injEq] at he
-      exact he ▸ ha
-    · simp only [eval_leaf, Sum.inl.injEq] at he
-      exact he ▸ h2
-  · simp only [eval_leaf, reduceCtorEq] at he
+    split_ifs at he <;> simp_all
+  · simp at he
 
 /-- Zero-error soundness of `probeRowTree`: whenever `seen` contains only column pointers from
 other rows `i' ≠ i` of column `a`, any column `e` eliminated by `probeRowTree` cannot be valid. -/
@@ -284,25 +249,18 @@ private theorem probeRowTree_inl_not_valid {m : ℕ} {A seen : Finset (Fin (m + 
     intro hv
     simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq, decide_eq_true_eq] at h1
     rcases h1 with (hf | hself) | hmem
-    · exact Bool.noConfusion (hf.symm.trans (hv.all_true i))
+    · have := hv.all_true i
+      grind
     · exact hv.colPtr_ne i hself
     · obtain ⟨i', hne, hi'⟩ := hseen _ hmem
       exact hne (hv.colPtr_inj hi')
   · simp only [eval_bind, eval_readValTree] at he
     split_ifs at he with htv
     · simp only [eval_leaf, Sum.inl.injEq] at he
-      subst he
-      intro hv
-      exact Bool.noConfusion (htv.symm.trans (hv.pointed_false i))
+      exact fun hv => by have := hv.pointed_false i; grind
     · simp only [eval_leaf, Sum.inl.injEq] at he
-      subst he
-      intro hv
-      have hfalse : cellVal x (cellRowPtr x i a) (cellColPtr x i a) = false := by
-        cases h : cellVal x (cellRowPtr x i a) (cellColPtr x i a)
-        · rfl
-        · exact absurd h htv
-      exact Bool.noConfusion (hfalse.symm.trans (hv.all_true (cellRowPtr x i a)))
-  · simp only [eval_leaf, reduceCtorEq] at he
+      exact fun hv => by have := hv.all_true (cellRowPtr x i a); grind
+  · simp at he
 
 /-- Whenever `probeRowTree` returns `Sum.inr c`, we have `c = cellColPtr x i a`, `cellVal = true`,
 `c ∉ A`, and `c ∉ seen`. -/
@@ -312,17 +270,13 @@ private theorem probeRowTree_inr_spec {m : ℕ} {A seen : Finset (Fin (m + 1))} 
     c = cellColPtr x i a ∧ cellVal x i a = true ∧ c ∉ A ∧ c ∉ seen := by
   simp only [probeRowTree, eval_bind, eval_readCellTree] at hc
   split_ifs at hc with h1 h2
-  · simp only [eval_leaf, reduceCtorEq] at hc
+  · simp at hc
   · simp only [eval_bind, eval_readValTree] at hc
-    split_ifs at hc <;> simp only [eval_leaf, reduceCtorEq] at hc
+    split_ifs at hc <;> simp at hc
   · simp only [eval_leaf, Sum.inr.injEq] at hc
     subst hc
     simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq, decide_eq_true_eq, not_or] at h1
-    have hv : cellVal x i a = true := by
-      cases h : cellVal x i a
-      · exact absurd h h1.1.1
-      · rfl
-    exact ⟨rfl, hv, h2, h1.2⟩
+    grind
 
 /-- If `a` is valid and `cellColPtr x i a ∈ A`, then `probeRowTree m A ∅ a i` eliminates
 `cellColPtr x i a` (which is distinct from `a`). -/
@@ -330,12 +284,8 @@ private theorem probeRowTree_valid_hit {m : ℕ} {A : Finset (Fin (m + 1))} {a :
     {i : Fin m} {x : BitString (pointerBits m)} (hv : IsValidCol x a)
     (hmem : cellColPtr x i a ∈ A) :
     (probeRowTree m A ∅ a i).eval x = Sum.inl (cellColPtr x i a) := by
-  simp only [probeRowTree, eval_bind, eval_readCellTree]
-  have h1 : (!cellVal x i a || (cellColPtr x i a == a) ||
-      decide (cellColPtr x i a ∈ (∅ : Finset (Fin (m + 1))))) = false := by
-    simp [hv.all_true i, hv.colPtr_ne i]
-  simp only [h1, Bool.false_eq_true, ↓reduceIte, hmem, eval_bind, eval_readValTree,
-    hv.pointed_false i, eval_leaf]
+  simp [probeRowTree, eval_readCellTree, eval_readValTree, hv.all_true i, hv.colPtr_ne i,
+    hmem, hv.pointed_false i]
 
 /-- If `cellVal x i a = false` or `cellColPtr x i a ∈ A` or `cellColPtr x i a ∈ seen`, then
 `probeRowTree` stops immediately with `Sum.inl`. -/
@@ -347,10 +297,7 @@ private theorem probeRowTree_isInl_of_stop {m : ℕ} {A seen : Finset (Fin (m + 
   | inl e => exact ⟨e, rfl⟩
   | inr c =>
     obtain ⟨rfl, hv, hA, hS⟩ := probeRowTree_inr_spec hres
-    rcases h with hf | hmA | hmS
-    · exact Bool.noConfusion (hf.symm.trans hv)
-    · exact absurd hmA hA
-    · exact absurd hmS hS
+    grind
 
 end CellPrimitives
 
@@ -368,15 +315,10 @@ private def mcSamples (m r : ℕ) : ℕ :=
 
 private theorem mcSamples_mul_ge (m r : ℕ) :
     m * mcReps m ≤ mcSamples m r * (r + 1) := by
-  unfold mcSamples
   have hq : m ≤ ((m + r) / (r + 1)) * (r + 1) := by
-    have hmod := Nat.div_add_mod (m + r) (r + 1)
-    have hlt : (m + r) % (r + 1) < r + 1 := Nat.mod_lt _ (Nat.succ_pos r)
-    rw [Nat.mul_comm]
-    omega
-  calc m * mcReps m
-      ≤ (((m + r) / (r + 1)) * (r + 1)) * mcReps m := Nat.mul_le_mul_right _ hq
-    _ = ((m + r) / (r + 1)) * mcReps m * (r + 1) := by ring
+    nlinarith [Nat.div_add_mod (m + r) (r + 1), Nat.mod_lt (m + r) (Nat.succ_pos r)]
+  dsimp only [mcSamples]
+  nlinarith
 
 /-- Coin-toss space for `r` remaining Monte Carlo elimination rounds on an `m × (m + 1)` grid. -/
 private def MCCoins (m : ℕ) : ℕ → Type
@@ -419,45 +361,35 @@ private theorem depth_mcProbeSeq_le (m : ℕ) (A : Finset (Fin (m + 1))) (a : Fi
   | s + 1, rows => by
     refine (depth_bind_le (d := s * (cellBits m + 1)) _ _ fun res => ?_).trans ?_
     · cases res with
-      | inl e => exact Nat.zero_le (s * (cellBits m + 1))
+      | inl _ => exact Nat.zero_le _
       | inr _ => exact depth_mcProbeSeq_le m A a (fun t => rows t.succ)
-    · have hp := depth_probeRowTree_le m A ∅ a (rows 0)
-      rw [Nat.succ_mul]
-      omega
+    · have := depth_probeRowTree_le m A ∅ a (rows 0)
+      nlinarith
 
 private theorem card_eval_mcProbeSeq {m : ℕ} {A : Finset (Fin (m + 1))} {a : Fin (m + 1)}
     (ha : a ∈ A) (x : BitString (pointerBits m)) :
     ∀ {s : ℕ} (rows : Fin s → Fin m),
       ((mcProbeSeq m A a rows).eval x).card = A.card - 1
-  | 0, _ => by
-    simp only [mcProbeSeq, eval_leaf, card_erase_of_mem ha]
+  | 0, _ => by simp [mcProbeSeq, card_erase_of_mem ha]
   | s + 1, rows => by
     simp only [mcProbeSeq, eval_bind]
     cases h : (probeRowTree m A ∅ a (rows 0)).eval x with
-    | inl e =>
-      have he : e ∈ A := probeRowTree_inl_mem ha h
-      simp only [eval_leaf, card_erase_of_mem he]
-    | inr _ =>
-      exact card_eval_mcProbeSeq ha x (fun t => rows t.succ)
+    | inl e => simp [card_erase_of_mem (probeRowTree_inl_mem ha h)]
+    | inr _ => exact card_eval_mcProbeSeq ha x (fun t => rows t.succ)
 
 /-- If `j*` is valid, `j* ∈ A`, and `a ≠ j*`, then `mcProbeSeq` never eliminates `j*`. -/
 private theorem valid_mem_eval_mcProbeSeq_of_ne {m : ℕ} {A : Finset (Fin (m + 1))}
     {a jstar : Fin (m + 1)} {x : BitString (pointerBits m)}
     (hv : IsValidCol x jstar) (hjA : jstar ∈ A) (hne : a ≠ jstar) :
     ∀ {s : ℕ} (rows : Fin s → Fin m), jstar ∈ (mcProbeSeq m A a rows).eval x
-  | 0, _ => by
-    simp only [mcProbeSeq, eval_leaf, mem_erase]
-    exact ⟨Ne.symm hne, hjA⟩
+  | 0, _ => by simp [mcProbeSeq, Ne.symm hne, hjA]
   | s + 1, rows => by
     simp only [mcProbeSeq, eval_bind]
     cases h : (probeRowTree m A ∅ a (rows 0)).eval x with
     | inl e =>
-      have hne_e : jstar ≠ e := fun heq =>
-        probeRowTree_inl_not_valid (by simp) (heq ▸ h) hv
-      simp only [eval_leaf, mem_erase]
-      exact ⟨hne_e, hjA⟩
-    | inr _ =>
-      exact valid_mem_eval_mcProbeSeq_of_ne hv hjA hne (fun t => rows t.succ)
+      have hne_e : jstar ≠ e := fun heq => probeRowTree_inl_not_valid (by simp) (heq ▸ h) hv
+      simp [hne_e, hjA]
+    | inr _ => exact valid_mem_eval_mcProbeSeq_of_ne hv hjA hne (fun t => rows t.succ)
 
 /-- If `a` is valid and `a ∈ A`, then `a` is eliminated by `mcProbeSeq` only if every sampled row
 `rows t` points outside `A.erase a`. -/
@@ -469,27 +401,16 @@ private theorem valid_not_mem_eval_mcProbeSeq_imp {m : ℕ} {A : Finset (Fin (m 
   | 0, _, _, t => t.elim0
   | s + 1, rows, hnot, t => by
     simp only [mcProbeSeq, eval_bind] at hnot
-    have hmiss0 : cellColPtr x (rows 0) a ∉ A.erase a := by
-      intro hmem
-      have hmemA : cellColPtr x (rows 0) a ∈ A := (mem_erase.1 hmem).2
-      have hhit := probeRowTree_valid_hit hv hmemA
-      rw [hhit] at hnot
-      simp only [eval_leaf, mem_erase] at hnot
-      exact hnot ⟨Ne.symm (hv.colPtr_ne (rows 0)), ha⟩
-    have hinr : ∃ c, (probeRowTree m A ∅ a (rows 0)).eval x = Sum.inr c := by
-      cases h : (probeRowTree m A ∅ a (rows 0)).eval x with
-      | inl e =>
-        exfalso
-        have hne : e ≠ a := fun heq =>
-          probeRowTree_inl_not_valid (by simp) (heq ▸ h) hv
-        rw [h] at hnot
-        simp only [eval_leaf, mem_erase] at hnot
-        exact hnot ⟨Ne.symm hne, ha⟩
-      | inr c => exact ⟨c, rfl⟩
-    obtain ⟨c, hc⟩ := hinr
-    rw [hc] at hnot
-    refine Fin.cases hmiss0 (fun t' => ?_) t
-    exact valid_not_mem_eval_mcProbeSeq_imp hv ha (fun u => rows u.succ) hnot t'
+    cases h : (probeRowTree m A ∅ a (rows 0)).eval x with
+    | inl e =>
+      have hne : e ≠ a := fun heq => probeRowTree_inl_not_valid (by simp) (heq ▸ h) hv
+      simp [h, ha, hne.symm] at hnot
+    | inr c =>
+      rw [h] at hnot
+      refine Fin.cases (fun hmem => ?_)
+        (valid_not_mem_eval_mcProbeSeq_imp hv ha (fun u => rows u.succ) hnot) t
+      have := probeRowTree_valid_hit hv (mem_erase.1 hmem).2
+      grind
 
 /-- Run `r` Monte Carlo elimination rounds on active set `A` (`|A| = r + 1`), then deterministically
 verify the last surviving column. -/
@@ -520,13 +441,9 @@ private theorem depth_mcRun_le (m : ℕ) :
     simp only [mcRun]
     split_ifs with hA
     · refine (depth_bind_le _ _ fun A' => depth_mcRun_le m r A' tail).trans ?_
-      have hseq := depth_mcProbeSeq_le m A (A.min' hA) rows
+      have := depth_mcProbeSeq_le m A (A.min' hA) rows
       rw [Finset.sum_range_succ]
-      have hmul : (m + (∑ k ∈ Finset.range r, mcSamples m k + mcSamples m r)) *
-          (cellBits m + 1) =
-          mcSamples m r * (cellBits m + 1) +
-            (m + ∑ k ∈ Finset.range r, mcSamples m k) * (cellBits m + 1) := by ring
-      omega
+      nlinarith
     · simp
 
 /-- `mcRun` has zero false positives: on any `0`-input, it always outputs `false`. -/
@@ -537,14 +454,12 @@ private theorem eval_mcRun_eq_false {m : ℕ} {x : BitString (pointerBits m)}
   | 0, A, _ => by
     simp only [mcRun]
     split_ifs with hA
-    · rw [eval_verifyColTree]
-      have hnv : ¬ IsValidCol x (A.min' hA) := fun hv =>
-        Bool.noConfusion (hx.symm.trans ((pointerFn_eq_true_iff x).2 ⟨_, hv⟩))
-      simp [hnv]
+    · rw [eval_verifyColTree, decide_eq_false_iff_not]
+      exact (pointerFn_eq_false_iff x).1 hx _
     · rfl
-  | r + 1, A, (rows, tail) => by
+  | r + 1, A, (_, tail) => by
     simp only [mcRun]
-    split_ifs with hA
+    split_ifs
     · simp only [eval_bind]
       exact eval_mcRun_eq_false hx r _ tail
     · rfl
@@ -557,23 +472,20 @@ private theorem card_bad_mcRows_le {m r : ℕ} {A : Finset (Fin (m + 1))}
         a ∉ (mcProbeSeq m A a rows).eval x) : ℝ) ≤
       (1 / 2 : ℝ) ^ mcReps m := by
   let miss : Finset (Fin m) := Finset.univ.filter fun i => cellColPtr x i a ∉ A.erase a
-  have hhit_card : (Finset.univ.filter fun i : Fin m => cellColPtr x i a ∈ A.erase a).card =
-      r + 1 := by
-    have himg : (Finset.univ.filter fun i : Fin m => cellColPtr x i a ∈ A.erase a).image
-        (fun i => cellColPtr x i a) = A.erase a := by
-      ext c
-      simp only [mem_image, mem_filter, mem_univ, true_and]
-      refine ⟨fun ⟨_, hi, h⟩ => h ▸ hi, fun hc => ?_⟩
+  have hmiss_img : miss.image (fun i => cellColPtr x i a) = Finset.univ \ A := by
+    ext c
+    simp only [miss, mem_image, mem_filter, mem_univ, true_and, mem_sdiff, mem_erase]
+    constructor
+    · rintro ⟨i, hi, rfl⟩ hcA
+      exact hi ⟨hv.colPtr_ne i, hcA⟩
+    · intro hcA
+      have hne : c ≠ a := fun h => hcA (h ▸ ha)
       obtain ⟨i, -, rfl⟩ := mem_image.1
-        (hv.image_cellColPtr_eq_erase ▸ mem_erase.2 ⟨(mem_erase.1 hc).1, mem_univ _⟩)
-      exact ⟨i, hc, rfl⟩
-    rw [← Finset.card_image_of_injective _ hv.colPtr_inj, himg, card_erase_of_mem ha, hcard]
-    omega
+        (hv.image_cellColPtr_eq_erase ▸ mem_erase.2 ⟨hne, mem_univ _⟩)
+      exact ⟨i, fun h => hcA h.2, rfl⟩
   have hmiss_card : miss.card = m - (r + 1) := by
-    have hsum := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin m)))
-      (p := fun i => cellColPtr x i a ∈ A.erase a)
-    change _ + miss.card = _ at hsum
-    rw [card_univ, Fintype.card_fin] at hsum
+    rw [← Finset.card_image_of_injective _ hv.colPtr_inj, hmiss_img, card_sdiff,
+      inter_univ, card_univ, Fintype.card_fin, hcard]
     omega
   have hrm : r + 1 ≤ m := by
     have : A.card ≤ m + 1 := (card_le_univ A).trans_eq (Fintype.card_fin (m + 1))
@@ -597,18 +509,21 @@ private theorem card_bad_mcRows_le {m r : ℕ} {A : Finset (Fin (m + 1))}
           a ∉ (mcProbeSeq m A a rows).eval x).card : ℝ) / (m : ℝ) ^ mcSamples m r
       ≤ (1 - (r + 1 : ℝ) / (m : ℝ)) ^ mcSamples m r := by
         rw [← hfrac, div_pow]
-        exact div_le_div_of_nonneg_right (by exact_mod_cast hcard_le) (by positivity)
+        gcongr
+        exact_mod_cast hcard_le
     _ ≤ Real.exp (-((r + 1 : ℝ) / (m : ℝ))) ^ mcSamples m r :=
         pow_le_pow_left₀ (sub_nonneg.2 ((div_le_one hm_pos).2 (by exact_mod_cast hrm)))
           (by linarith [Real.add_one_le_exp (-((r + 1 : ℝ) / (m : ℝ)))]) _
     _ = Real.exp (-((mcSamples m r : ℝ) * ((r + 1 : ℝ) / (m : ℝ)))) := by
         rw [← Real.exp_natCast_mul]
         ring_nf
-    _ ≤ Real.exp (-(mcReps m : ℝ)) := Real.exp_le_exp.2 (neg_le_neg hmul_ge)
+    _ ≤ Real.exp (-(mcReps m : ℝ)) := by gcongr
     _ = (Real.exp 1)⁻¹ ^ mcReps m := by
         rw [Real.exp_neg, ← mul_one (mcReps m : ℝ), Real.exp_natCast_mul, inv_pow]
-    _ ≤ (1 / 2 : ℝ) ^ mcReps m := pow_le_pow_left₀ (by positivity)
-        (one_div (2 : ℝ) ▸ inv_anti₀ (by positivity) (by linarith [Real.exp_one_gt_d9])) _
+    _ ≤ (1 / 2 : ℝ) ^ mcReps m := by
+        rw [one_div]
+        gcongr
+        linarith [Real.exp_one_gt_d9]
 
 /-- Union bound over `r` Monte Carlo rounds: if `j*` is valid and `j* ∈ A` with `|A| = r + 1`,
 then `mcRun m r A coins` errs with probability at most `r * (1 / 2) ^ mcReps m`. -/
@@ -619,9 +534,9 @@ private theorem error_mcRun_le {m : ℕ} {x : BitString (pointerBits m)}
         (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m
   | 0, A, hjA, hcard => by
     have hA : A.Nonempty := ⟨jstar, hjA⟩
-    have heq : A.min' hA = jstar := by
-      obtain ⟨c, hc⟩ := Finset.card_eq_one.1 hcard
-      exact (mem_singleton.1 (hc ▸ min'_mem A hA)).trans (mem_singleton.1 (hc ▸ hjA)).symm
+    obtain ⟨c, hc⟩ := Finset.card_eq_one.1 hcard
+    have heq : A.min' hA = jstar :=
+      (mem_singleton.1 (hc ▸ min'_mem A hA)).trans (mem_singleton.1 (hc ▸ hjA)).symm
     simp [mcRun, hA, heq, eval_verifyColTree, hv]
   | r + 1, A, hjA, hcard => by
     have hA : A.Nonempty := ⟨jstar, hjA⟩
@@ -637,10 +552,8 @@ private theorem error_mcRun_le {m : ℕ} {x : BitString (pointerBits m)}
           (r : ℝ) * (1 / 2 : ℝ) ^ mcReps m := by
       by_cases hmem : jstar ∈ A' rows
       · simp only [hmem, not_true_eq_false, ↓reduceIte, zero_add]
-        have hcard' : (A' rows).card = r + 1 := by
-          rw [card_eval_mcProbeSeq (min'_mem A hA) x rows, hcard]
-          omega
-        exact error_mcRun_le hv r (A' rows) hmem hcard'
+        exact error_mcRun_le hv r (A' rows) hmem
+          (by rw [card_eval_mcProbeSeq (min'_mem A hA) x rows, hcard]; omega)
       · simp only [hmem, not_false_eq_true, ↓reduceIte]
         have hle1 : err (A' rows) ≤ 1 :=
           (Finset.expect_le_expect fun _ _ => by split_ifs <;> norm_num).trans_eq
@@ -673,12 +586,7 @@ noncomputable def mcPointerAlg (m : ℕ) :
 theorem mcPointerAlg_errorProb_eq_zero_of_false (m : ℕ)
     {x : BitString (pointerBits m)} (hx : pointerFn m x = false) :
     (mcPointerAlg m).errorProb (pointerFn m) x = 0 := by
-  unfold mcPointerAlg
-  rw [errorProb_uniformMixture, hx]
-  have hempty : (Finset.univ.filter fun c : MCCoins m m => (mcTree m c).eval x ≠ false) = ∅ := by
-    ext c
-    simp [mcTree, eval_mcRun_eq_false hx]
-  rw [hempty, card_empty, Nat.cast_zero, zero_div]
+  simp [mcPointerAlg, errorProb_uniformMixture, hx, mcTree, eval_mcRun_eq_false hx]
 
 /-- `mcPointerAlg m` computes `pointerFn m` with one-sided error at most `1 / 4` (and zero false
 positives by `mcPointerAlg_errorProb_eq_zero_of_false`). -/
@@ -697,25 +605,21 @@ theorem mcPointerAlg_computes (m : ℕ) :
         (Fintype.card (MCCoins m m) : ℝ) =
         𝔼 (c : MCCoins m m), (if (mcTree m c).eval x = true then (0 : ℝ) else 1) := by
       rw [← nnratCast_dens, ← Fintype.expect_boole]
-      refine Finset.expect_congr rfl fun c _ => ?_
-      by_cases h : (mcTree m c).eval x = true <;> simp [h]
-    rw [hrew]
-    have hbd : 𝔼 (c : MCCoins m m), (if (mcTree m c).eval x = true then (0 : ℝ) else 1) ≤
-        (m : ℝ) * (1 / 2 : ℝ) ^ mcReps m :=
-      error_mcRun_le hv m Finset.univ (mem_univ jstar) (by simp)
+      exact Finset.expect_congr rfl fun c _ => by
+        by_cases h : (mcTree m c).eval x = true <;> simp [h]
     have hpow_ge : (m + 1 : ℝ) < (2 : ℝ) ^ (Nat.log 2 (m + 1) + 1) := by
       exact_mod_cast Nat.lt_pow_succ_log_self (by omega : 1 < 2) (m + 1)
     have h2reps : (4 : ℝ) * (m : ℝ) ≤ (2 : ℝ) ^ mcReps m := by
-      unfold mcReps
-      have hsplit : (2 : ℝ) ^ (Nat.log 2 (m + 1) + 3) =
-          4 * (2 : ℝ) ^ (Nat.log 2 (m + 1) + 1) := by
-        rw [show Nat.log 2 (m + 1) + 3 = (Nat.log 2 (m + 1) + 1) + 2 by omega, pow_add]
+      have : (2 : ℝ) ^ mcReps m = 4 * (2 : ℝ) ^ (Nat.log 2 (m + 1) + 1) := by
+        rw [mcReps, show Nat.log 2 (m + 1) + 3 = (Nat.log 2 (m + 1) + 1) + 2 by omega, pow_add]
         ring
       linarith
-    have h14 : (m : ℝ) * (1 / 2 : ℝ) ^ mcReps m ≤ 1 / 4 := by
-      rw [one_div, inv_pow, ← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity)]
-      linarith
-    linarith
+    rw [hrew]
+    calc _ ≤ (m : ℝ) * (1 / 2 : ℝ) ^ mcReps m :=
+          error_mcRun_le hv m Finset.univ (mem_univ jstar) (by simp)
+      _ ≤ 1 / 4 := by
+          rw [one_div, inv_pow, ← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity)]
+          linarith
 
 /-- Explicit `O(m log³ m)` worst-case depth upper bound on `mcPointerAlg m`. -/
 theorem depth_mcPointerAlg_le (m : ℕ) :
@@ -725,46 +629,36 @@ theorem depth_mcPointerAlg_le (m : ℕ) :
   have hdepth : (mcPointerAlg m).depth ≤
       (m + ∑ k ∈ Finset.range m, mcSamples m k) * (cellBits m + 1) := by
     rw [RandomizedDecisionTree.depth_le_iff]
-    intro t ht
+    rintro t ht
     obtain ⟨c, rfl⟩ := exists_eq_of_mem_support_uniformMixture ht
     exact depth_mcRun_le m m Finset.univ c
   have hsum_samples : (∑ k ∈ Finset.range m, (mcSamples m k : ℝ)) ≤
       (m : ℝ) * (2 + Real.log (m : ℝ)) * (mcReps m : ℝ) := by
-    have hterm : ∀ k ∈ Finset.range m,
-        (mcSamples m k : ℝ) ≤ ((m : ℝ) / ((k : ℝ) + 1) + 1) * (mcReps m : ℝ) := by
-      intro k _
-      unfold mcSamples
-      rw [Nat.cast_mul]
-      refine mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg _)
-      have hdiv : (((m + k) / (k + 1) : ℕ) : ℝ) ≤ ((m + k : ℕ) : ℝ) / ((k + 1 : ℕ) : ℝ) :=
-        Nat.cast_div_le
-      have halg : ((m + k : ℕ) : ℝ) / ((k + 1 : ℕ) : ℝ) ≤ (m : ℝ) / ((k : ℝ) + 1) + 1 := by
-        have hkpos : (0 : ℝ) < (k : ℝ) + 1 := by positivity
-        push_cast
-        rw [div_le_iff₀ hkpos]
-        field_simp
-        linarith
-      exact hdiv.trans halg
     have hharm : ∑ k ∈ Finset.range m, (1 : ℝ) / ((k : ℝ) + 1) ≤ 1 + Real.log (m : ℝ) := by
       simpa only [cast_harmonic (K := ℝ), one_div] using harmonic_le_one_add_log m
     calc (∑ k ∈ Finset.range m, (mcSamples m k : ℝ))
-        ≤ ∑ k ∈ Finset.range m, ((m : ℝ) / ((k : ℝ) + 1) + 1) * (mcReps m : ℝ) :=
-          Finset.sum_le_sum hterm
+        ≤ ∑ k ∈ Finset.range m, ((m : ℝ) / ((k : ℝ) + 1) + 1) * (mcReps m : ℝ) := by
+          gcongr with k _
+          unfold mcSamples
+          rw [Nat.cast_mul]
+          gcongr
+          refine (Nat.cast_div_le (α := ℝ)).trans ?_
+          have hkpos : (0 : ℝ) < (k : ℝ) + 1 := by positivity
+          push_cast
+          rw [div_le_iff₀ hkpos]
+          field_simp
+          linarith
       _ = ((m : ℝ) * (∑ k ∈ Finset.range m, (1 : ℝ) / ((k : ℝ) + 1)) + (m : ℝ)) *
             (mcReps m : ℝ) := by
           rw [← Finset.sum_mul, Finset.sum_add_distrib, Finset.sum_const, card_range, nsmul_eq_mul,
             mul_one, Finset.mul_sum]
           congr 2
           exact Finset.sum_congr rfl fun k _ => by ring
-      _ ≤ ((m : ℝ) * (1 + Real.log (m : ℝ)) + (m : ℝ)) * (mcReps m : ℝ) :=
-          mul_le_mul_of_nonneg_right
-            (by linarith [mul_le_mul_of_nonneg_left hharm (Nat.cast_nonneg m)]) (Nat.cast_nonneg _)
+      _ ≤ ((m : ℝ) * (1 + Real.log (m : ℝ)) + (m : ℝ)) * (mcReps m : ℝ) := by gcongr
       _ = (m : ℝ) * (2 + Real.log (m : ℝ)) * (mcReps m : ℝ) := by ring
-  have hreal : ((mcPointerAlg m).depth : ℝ) ≤
-      ((m : ℝ) + ∑ k ∈ Finset.range m, (mcSamples m k : ℝ)) * ((cellBits m + 1 : ℕ) : ℝ) := by
-    exact_mod_cast hdepth
-  refine hreal.trans ?_
-  exact mul_le_mul_of_nonneg_right (by unfold mcReps at hsum_samples; linarith) (Nat.cast_nonneg _)
+  refine (by exact_mod_cast hdepth : ((mcPointerAlg m).depth : ℝ) ≤
+      ((m : ℝ) + ∑ k ∈ Finset.range m, (mcSamples m k : ℝ)) * ((cellBits m + 1 : ℕ) : ℝ)).trans
+    (mul_le_mul_of_nonneg_right (by unfold mcReps at hsum_samples; linarith) (Nat.cast_nonneg _))
 
 /-- **Near-linear bounded-error randomized query upper bound** on `pointerFn m`: for every error
 budget `ε ≥ 1 / 4`,
@@ -789,7 +683,6 @@ private theorem expect_perm_subset_lt {m t : ℕ} (ht : t ≤ m) (S : Finset (Fi
     𝔼 (π : Equiv.Perm (Fin m)), (if ∀ i ∈ S, (π.symm i).val < t then (1 : ℝ) else 0) =
       (t.descFactorial S.card : ℝ) / (m.descFactorial S.card : ℝ) := by
   let B : Finset (Fin m) := (Finset.univ : Finset (Fin t)).map (Fin.castLEEmb ht)
-  have hBcard : B.card = t := by simp [B]
   have hmemB (x : Fin m) : x ∈ B ↔ x.val < t := by
     simp only [B, mem_map, mem_univ, true_and, Fin.castLEEmb_apply]
     exact ⟨fun ⟨j, hj⟩ => hj ▸ j.isLt, fun h => ⟨⟨x.val, h⟩, Fin.ext rfl⟩⟩
@@ -798,17 +691,14 @@ private theorem expect_perm_subset_lt {m t : ℕ} (ht : t ≤ m) (S : Finset (Fi
     have heq : #{π : Equiv.Perm (Fin m) | ∀ i ∈ S, (π.symm i).val < t} =
         #{σ : Equiv.Perm (Fin m) | ∀ i ∈ S, σ i ∈ B} :=
       Finset.card_equiv (Equiv.symmEquiv (Fin m) (Fin m)) fun π => by
-        simp only [mem_filter, mem_univ, true_and, hmemB]
-        rfl
+        simp only [mem_filter, mem_univ, true_and, hmemB]; rfl
     have h1 := Equiv.Perm.card_filter_forall_mem_eq S B
-    rw [hBcard, Fintype.card_fin] at h1
+    simp only [B, card_map, card_univ, Fintype.card_fin] at h1
     rw [heq]
     convert h1
   have hS_le : S.card ≤ m := (card_le_univ S).trans_eq (Fintype.card_fin m)
-  have htot : m ! = (m - S.card)! * m.descFactorial S.card :=
-    (Nat.factorial_mul_descFactorial hS_le).symm
-  rw [Fintype.expect_boole, nnratCast_dens, hcard, Fintype.card_perm, Fintype.card_fin, htot,
-    mul_comm (m - S.card)!]
+  rw [Fintype.expect_boole, nnratCast_dens, hcard, Fintype.card_perm, Fintype.card_fin,
+    ← Nat.factorial_mul_descFactorial hS_le, mul_comm (m - S.card)!]
   push_cast
   exact mul_div_mul_right _ _ (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _))
 
@@ -829,7 +719,7 @@ private theorem expect_perm_before_set {m : ℕ} {B : Finset (Fin m)} {g : Fin m
     rw [heq]
     convert h1
   rw [Fintype.expect_boole, nnratCast_dens, Fintype.card_perm, Fintype.card_fin,
-    div_eq_div_iff (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero m)) (by positivity)]
+    div_eq_div_iff (by positivity) (by positivity)]
   exact_mod_cast hcard.trans (one_mul _).symm
 
 /-- Extract at least `(G.card - Y.card) / 2` pairwise disjoint colliding pairs from any map
@@ -859,8 +749,8 @@ private theorem exists_disjoint_colliding_pairs {m : ℕ} {α : Type*}
     · obtain ⟨a, ha, b, hb, hab, hfab⟩ :=
         Finset.exists_ne_map_eq_of_card_lt_of_maps_to (by omega : Y.card < G.card) hfG
       let G' : Finset (Fin m) := (G.erase a).erase b
-      have hb' : b ∈ G.erase a := mem_erase.2 ⟨hab.symm, hb⟩
       have hG'card : G'.card + 2 = G.card := by
+        have hb' : b ∈ G.erase a := mem_erase.2 ⟨hab.symm, hb⟩
         dsimp only [G']
         finset_card
       have hG'sub : ∀ g ∈ G', g ∈ G := fun g hg => (mem_erase.1 (mem_erase.1 hg).2).2
@@ -879,22 +769,14 @@ private theorem exists_disjoint_colliding_pairs {m : ℕ} {α : Type*}
         refine Fin.cases ?_ (fun r₁' => ?_) r₁ <;> refine Fin.cases ?_ (fun r₂' => ?_) r₂
         · intro heq
           simp only [Fin.cons_zero, head] at heq
-          fin_cases k₁ <;> fin_cases k₂
-          · rfl
-          · exact absurd heq hab
-          · exact absurd heq.symm hab
-          · rfl
-        · intro heq
-          exact absurd heq (hhead_ne k₁ k₂ r₂')
-        · intro heq
-          exact absurd heq.symm (hhead_ne k₂ k₁ r₁')
+          fin_cases k₁ <;> fin_cases k₂ <;> grind
+        · exact fun heq => absurd heq (hhead_ne k₁ k₂ r₂')
+        · exact fun heq => absurd heq.symm (hhead_ne k₂ k₁ r₁')
         · intro heq
           obtain ⟨hr, hk⟩ := Prod.mk.inj (hinj (a₁ := (r₁', k₁)) (a₂ := (r₂', k₂)) heq)
           exact Prod.ext (congrArg Fin.succ hr) hk
-      · intro r
-        refine Fin.cases ?_ (fun r' => ?_) r
-        · exact ⟨ha, hb, hfab⟩
-        · exact ⟨hG'sub _ (hspec r').1, hG'sub _ (hspec r').2.1, (hspec r').2.2⟩
+      · exact Fin.cases ⟨ha, hb, hfab⟩ fun r' =>
+          ⟨hG'sub _ (hspec r').1, hG'sub _ (hspec r').2.1, (hspec r').2.2⟩
 
 /-- Negative-correlation falling-factorial inequality: `t^{\underline 4} (m^{\underline 2})^2 ≤
 (t^{\underline 2})^2 m^{\underline 4}` for `2 ≤ t ≤ m`. -/
@@ -909,7 +791,8 @@ private theorem descFactorial_four_mul_sq_le {t m : ℕ} (ht2 : 2 ≤ t) (htm : 
         Nat.sub_add_cancel (by omega : 1 ≤ t), Nat.sub_add_cancel (by omega : 1 ≤ m)]
     · rw [Nat.sub_eq_zero_of_le (by omega), zero_mul]
       exact Nat.zero_le _
-  have := Nat.mul_le_mul_left ((t - 1) * t * ((m - 1) * m)) (Nat.mul_le_mul h1 h2)
+  have : (t - 1) * t * ((m - 1) * m) * ((t - 2) * m * ((t - 3) * (m - 1))) ≤
+      (t - 1) * t * ((m - 1) * m) * (t * (m - 2) * ((t - 1) * (m - 3))) := by gcongr
   convert this using 1 <;> ring
 
 /-- **Chebyshev tail bound for hitting a disjoint pair in a uniform permutation**: given `M ≥ 1`
@@ -960,12 +843,13 @@ private theorem prob_birthday_miss_le {m M t : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
       exact Finset.sum_comm
     simp_rw [hexp, Finset.expect_sum_comm]
     calc ∑ r₁ : Fin M, ∑ r₂ : Fin M, 𝔼 π, ind r₁ π * ind r₂ π
-        ≤ ∑ _r₁ : Fin M, (q + ((M : ℝ) - 1) * q ^ 2) := Finset.sum_le_sum fun r₁ _ => by
+        ≤ ∑ _r₁ : Fin M, (q + ((M : ℝ) - 1) * q ^ 2) := by
+          gcongr with r₁ _
           rw [← Finset.add_sum_erase _ _ (mem_univ r₁)]
           have hdiag : 𝔼 π, ind r₁ π * ind r₁ π = q := by
             rw [← hind_exp r₁]
             refine Finset.expect_congr rfl fun π _ => ?_
-            simp only [ind]
+            dsimp only [ind]
             split_ifs <;> ring
           have hoff : ∑ r₂ ∈ Finset.univ.erase r₁, 𝔼 π, ind r₁ π * ind r₂ π ≤
               ((M : ℝ) - 1) * q ^ 2 :=
@@ -994,8 +878,9 @@ private theorem prob_birthday_miss_le {m M t : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
           Fintype.dens_le_abs_le_expect_sq_div_sq _ (mul_pos hM_pos hq_pos)
       _ = (𝔼 π, X π ^ 2 - ((M : ℝ) * q) ^ 2) / ((M : ℝ) * q) ^ 2 := by
           rw [Fintype.expect_sub_expect_sq, hEX]
-      _ ≤ ((M : ℝ) * q) / ((M : ℝ) * q) ^ 2 :=
-          div_le_div_of_nonneg_right (by linarith) (by positivity)
+      _ ≤ ((M : ℝ) * q) / ((M : ℝ) * q) ^ 2 := by
+          gcongr
+          linarith
       _ = 1 / ((M : ℝ) * q) := by field_simp
   refine hcheb.trans ?_
   have ht1_pos : (0 : ℝ) < (t : ℝ) - 1 := by cast_linarith
@@ -1036,7 +921,7 @@ private theorem expect_birthday_hit_le {m M : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
   have hT_ge2 : 2 ≤ T := le_max_left _ _
   have hT_le : (T : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ) + 3 := by
     have hceil := Nat.ceil_lt_add_one (by positivity : (0 : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ))
-    have hq_nn : (0 : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ) := by positivity
+    have : (0 : ℝ) ≤ (m : ℝ) / Real.sqrt (M : ℝ) := by positivity
     simpa only [T, Nat.cast_max, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] using
       max_le (by linarith : (2 : ℝ) ≤ _) (by linarith)
   have hsum_range (N : ℕ) : ∑ t ∈ Finset.range N, tail t ≤ (N : ℝ) :=
@@ -1061,27 +946,26 @@ private theorem expect_birthday_hit_le {m M : ℕ} (hm : 2 ≤ m) (hM : 0 < M)
     have htail_Ico : ∑ t ∈ Finset.Ico T m, tail t ≤
         ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1)) := by
       calc _ ≤ ∑ t ∈ Finset.Ico T m,
-            ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) :=
-            Finset.sum_le_sum fun t ht =>
-              prob_birthday_miss_le hm hM (le_trans hT_ge2 (mem_Ico.1 ht).1)
-                (mem_Ico.1 ht).2.le p hp steps hsteps_hit
+            ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) := by
+            gcongr with t ht
+            exact prob_birthday_miss_le hm hM (le_trans hT_ge2 (mem_Ico.1 ht).1)
+              (mem_Ico.1 ht).2.le p hp steps hsteps_hit
         _ = ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1) - 1 / ((m : ℝ) - 1)) := by
             rw [← Finset.mul_sum, htele]
         _ ≤ ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1)) := by
-            refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+            gcongr
             have : (0 : ℝ) < (m : ℝ) - 1 := by cast_linarith
             linarith [show (0 : ℝ) ≤ 1 / ((m : ℝ) - 1) by positivity]
     have hTsub : (m : ℝ) / Real.sqrt (M : ℝ) ≤ (T : ℝ) - 1 := by
-      have hle : Nat.ceil ((m : ℝ) / Real.sqrt (M : ℝ)) + 1 ≤ T := le_max_right _ _
-      cast_linarith [hle, Nat.le_ceil ((m : ℝ) / Real.sqrt (M : ℝ))]
+      cast_linarith [show Nat.ceil ((m : ℝ) / Real.sqrt (M : ℝ)) + 1 ≤ T from le_max_right _ _,
+        Nat.le_ceil ((m : ℝ) / Real.sqrt (M : ℝ))]
     have htail_bd : ((m : ℝ) ^ 2 / (M : ℝ)) * (1 / ((T : ℝ) - 1)) ≤
         (m : ℝ) / Real.sqrt (M : ℝ) := by
       have hTsub_pos : (0 : ℝ) < (T : ℝ) - 1 := by cast_linarith
       have hinv : 1 / ((T : ℝ) - 1) ≤ Real.sqrt (M : ℝ) / (m : ℝ) :=
         (div_le_div_iff₀ hTsub_pos hm_pos).2
           (by linarith [(div_le_iff₀ (Real.sqrt_pos.2 hM_pos)).1 hTsub])
-      calc _ ≤ ((m : ℝ) ^ 2 / (M : ℝ)) * (Real.sqrt (M : ℝ) / (m : ℝ)) :=
-            mul_le_mul_of_nonneg_left hinv (by positivity)
+      calc _ ≤ ((m : ℝ) ^ 2 / (M : ℝ)) * (Real.sqrt (M : ℝ) / (m : ℝ)) := by gcongr
         _ = (m : ℝ) / Real.sqrt (M : ℝ) := by
             have hsq := Real.mul_self_sqrt hM_pos.le
             field_simp [(Real.sqrt_pos.2 hM_pos).ne', hm_pos.ne', hM_pos.ne']
@@ -1143,11 +1027,9 @@ private theorem cost_lvScanRows_le (m : ℕ) (A : Finset (Fin (m + 1))) (a : Fin
   | rem + 1, step, hsum, seen => by
     simp only [lvScanRows, lvScanSteps, DecisionTree.cost, weightedCost_bind]
     have hp : (probeRowTree m A seen a (π ⟨step, by omega⟩)).cost x ≤ cellBits m + 1 :=
-      cost_probeRowTree_le m A seen a _ x
+      (cost_le_depth _ x).trans (depth_probeRowTree_le m A seen a _)
     cases h : (probeRowTree m A seen a (π ⟨step, by omega⟩)).eval x with
-    | inl e =>
-      simp only [weightedCost_leaf, add_zero, one_mul]
-      exact hp
+    | inl e => simpa [DecisionTree.cost] using hp
     | inr c =>
       have ih := cost_lvScanRows_le m A a π x rem (step + 1) (by omega) (insert c seen)
       rw [Nat.add_mul, Nat.one_mul]
@@ -1161,11 +1043,8 @@ private theorem card_eval_lvScanRows {m : ℕ} {A : Finset (Fin (m + 1))} {a : F
   | rem + 1, step, hsum, seen => by
     simp only [lvScanRows, eval_bind]
     cases h : (probeRowTree m A seen a (π ⟨step, by omega⟩)).eval x with
-    | inl e =>
-      have he : e ∈ A := probeRowTree_inl_mem ha h
-      simp only [eval_leaf, card_erase_of_mem he]
-    | inr c =>
-      exact card_eval_lvScanRows ha π x rem (step + 1) (by omega) (insert c seen)
+    | inl e => simp [card_erase_of_mem (probeRowTree_inl_mem ha h)]
+    | inr c => exact card_eval_lvScanRows ha π x rem (step + 1) (by omega) (insert c seen)
 
 /-- **Zero-error soundness of `lvScanRows`**: when `|A| ≥ 2` and `j* ∈ A` is valid, `lvScanRows`
 never eliminates `j*` (the `rem = 0` fallback is unreachable by pigeonhole on `seen ⊆ univ \ A`).
@@ -1186,27 +1065,25 @@ private theorem valid_mem_eval_lvScanRows {m : ℕ} {A : Finset (Fin (m + 1))} {
     simp only [lvScanRows, eval_bind]
     cases h : (probeRowTree m A seen a (π ⟨step, by omega⟩)).eval x with
     | inl e =>
-      have hne_e : jstar ≠ e := by
-        intro heq
-        refine probeRowTree_inl_not_valid (fun c hc => ?_) (heq ▸ h) hv
-        obtain ⟨t, htlt, htc⟩ := hseen c hc
-        refine ⟨π t, fun hpi => ?_, htc⟩
-        have hteq := π.injective hpi
-        have : t.val = step := congrArg Fin.val hteq
-        omega
-      simp only [eval_leaf, mem_erase]
-      exact ⟨hne_e, hjA⟩
+      have hne_e : jstar ≠ e := fun heq =>
+        probeRowTree_inl_not_valid (fun c hc => by
+          obtain ⟨t, htlt, htc⟩ := hseen c hc
+          exact ⟨π t, fun hpi => by
+            have hval : t.val = step := congrArg Fin.val (π.injective hpi)
+            omega, htc⟩)
+          (heq ▸ h) hv
+      simp [hne_e, hjA]
     | inr c =>
       obtain ⟨rfl, _, hcA, hcseen⟩ := probeRowTree_inr_spec h
       refine valid_mem_eval_lvScanRows hA2 hv hjA rem (step + 1) (by omega)
-        (insert (cellColPtr x (π ⟨step, by omega⟩) a) seen) ?_ ?_ ?_
-      · exact insert_subset_iff.2 ⟨mem_sdiff.2 ⟨mem_univ _, hcA⟩, hsub⟩
-      · rw [card_insert_of_notMem hcseen, hscard]
-      · intro c' hc'
-        rcases mem_insert.1 hc' with rfl | hc'seen
-        · exact ⟨⟨step, by omega⟩, Nat.lt_succ_self step, rfl⟩
-        · obtain ⟨t, htlt, htc⟩ := hseen c' hc'seen
-          exact ⟨t, Nat.lt_succ_of_lt htlt, htc⟩
+        (insert (cellColPtr x (π ⟨step, by omega⟩) a) seen)
+        (insert_subset_iff.2 ⟨mem_sdiff.2 ⟨mem_univ _, hcA⟩, hsub⟩)
+        (by rw [card_insert_of_notMem hcseen, hscard]) ?_
+      intro c' hc'
+      rcases mem_insert.1 hc' with rfl | hc'seen
+      · exact ⟨⟨step, by omega⟩, Nat.lt_succ_self step, rfl⟩
+      · obtain ⟨t, htlt, htc⟩ := hseen c' hc'seen
+        exact ⟨t, Nat.lt_succ_of_lt htlt, htc⟩
 
 private theorem lvScanSteps_le_rem (m : ℕ) (A : Finset (Fin (m + 1))) (a : Fin (m + 1))
     (π : Equiv.Perm (Fin m)) (x : BitString (pointerBits m)) :
@@ -1216,10 +1093,10 @@ private theorem lvScanSteps_le_rem (m : ℕ) (A : Finset (Fin (m + 1))) (a : Fin
   | rem + 1, step, hsum, seen => by
     simp only [lvScanSteps]
     cases (probeRowTree m A seen a (π ⟨step, by omega⟩)).eval x with
-    | inl _ => dsimp only; omega
+    | inl _ => simp
     | inr c =>
+      have := lvScanSteps_le_rem m A a π x rem (step + 1) (by omega) (insert c seen)
       dsimp only
-      have ih := lvScanSteps_le_rem m A a π x rem (step + 1) (by omega) (insert c seen)
       omega
 
 /-- If some row `π t` (`t < step + k`) is an instant-stop row (`val = false` or `colPtr ∈ A`),
@@ -1234,19 +1111,14 @@ private theorem lvScanSteps_le_of_stop {m : ℕ} {A : Finset (Fin (m + 1))} {a :
   | rem + 1, step, hsum, seen, t, hle, hstop => by
     simp only [lvScanSteps]
     by_cases hteq : t.val = step
-    · have hfin : (⟨step, by omega⟩ : Fin m) = t := Fin.ext hteq.symm
-      rw [hfin]
-      obtain ⟨e, he⟩ := probeRowTree_isInl_of_stop (seen := seen)
-        (hstop.imp_right Or.inl)
-      rw [he]
-      dsimp only
-      omega
+    · rw [show (⟨step, by omega⟩ : Fin m) = t from Fin.ext hteq.symm]
+      obtain ⟨e, he⟩ := probeRowTree_isInl_of_stop (seen := seen) (hstop.imp_right Or.inl)
+      simp [he]
     · cases (probeRowTree m A seen a (π ⟨step, by omega⟩)).eval x with
-      | inl _ => dsimp only; omega
+      | inl _ => simp
       | inr c =>
+        have := lvScanSteps_le_of_stop rem (step + 1) (by omega) (insert c seen) t (by omega) hstop
         dsimp only
-        have ih := lvScanSteps_le_of_stop rem (step + 1) (by omega) (insert c seen) t
-          (by omega) hstop
         omega
 
 /-- If two distinct indices `t₁ < t₂` have the same column pointer `cellColPtr x (π t₁) a =
@@ -1263,27 +1135,25 @@ private theorem lvScanSteps_le_of_collision {m : ℕ} {A : Finset (Fin (m + 1))}
   | rem + 1, step, hsum, seen, t₁, t₂, hlt, hcol, hmem, hle => by
     simp only [lvScanSteps]
     by_cases ht2eq : t₂.val = step
-    · have hfin : (⟨step, by omega⟩ : Fin m) = t₂ := Fin.ext ht2eq.symm
-      rw [hfin]
-      have hseen2 : cellColPtr x (π t₂) a ∈ seen := hcol ▸ hmem (by omega)
-      obtain ⟨e, he⟩ := probeRowTree_isInl_of_stop (seen := seen) (Or.inr (Or.inr hseen2))
-      rw [he]
-      dsimp only
-      omega
+    · rw [show (⟨step, by omega⟩ : Fin m) = t₂ from Fin.ext ht2eq.symm]
+      obtain ⟨e, he⟩ := probeRowTree_isInl_of_stop (A := A) (seen := seen)
+        (Or.inr (Or.inr (hcol ▸ hmem (by omega))))
+      simp [he]
     · cases h : (probeRowTree m A seen a (π ⟨step, by omega⟩)).eval x with
-      | inl _ => dsimp only; omega
-      | inr c =>
+      | inl _ =>
         dsimp only
+        omega
+      | inr c =>
         obtain ⟨rfl, -, -, -⟩ := probeRowTree_inr_spec h
-        have ih := lvScanSteps_le_of_collision (A := A) rem (step + 1) (by omega)
+        have := lvScanSteps_le_of_collision (A := A) rem (step + 1) (by omega)
           (insert (cellColPtr x (π ⟨step, by omega⟩) a) seen) t₁ t₂ hlt hcol
           (fun ht1lt => by
             by_cases ht1eq : t₁.val = step
-            · have hfin : (⟨step, by omega⟩ : Fin m) = t₁ := Fin.ext ht1eq.symm
-              rw [hfin]
+            · rw [show (⟨step, by omega⟩ : Fin m) = t₁ from Fin.ext ht1eq.symm]
               exact mem_insert_self ..
             · exact mem_insert_of_mem (hmem (by omega)))
           (by omega)
+        dsimp only
         omega
 
 /-- Unordered collision bound: if two distinct positions `t₁ ≠ t₂` both lie below `t` and share
@@ -1295,10 +1165,10 @@ private theorem lvScanSteps_le_of_collision_ne {m : ℕ} {A : Finset (Fin (m + 1
     lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ ≤ t := by
   rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with hlt | hlt
   · have := lvScanSteps_le_of_collision (A := A) (a := a) (π := π) (x := x) m 0
-      (Nat.zero_add m) ∅ t₁ t₂ hlt hcol (fun h => absurd h (Nat.not_lt_zero _)) (Nat.zero_le _)
+      (Nat.zero_add m) ∅ t₁ t₂ hlt hcol (by omega) (Nat.zero_le _)
     omega
   · have := lvScanSteps_le_of_collision (A := A) (a := a) (π := π) (x := x) m 0
-      (Nat.zero_add m) ∅ t₂ t₁ hlt hcol.symm (fun h => absurd h (Nat.not_lt_zero _)) (Nat.zero_le _)
+      (Nat.zero_add m) ∅ t₂ t₁ hlt hcol.symm (by omega) (Nat.zero_le _)
     omega
 
 /-- **Per-round expected probe bound**: for any active set `A` with `|A| = k ≥ 5`, the expected
@@ -1312,9 +1182,7 @@ private theorem expect_lvScanSteps_le {m : ℕ}
   let B : Finset (Fin m) := Finset.univ.filter fun i : Fin m =>
     cellVal x i a = false ∨ cellColPtr x i a ∈ A
   let G : Finset (Fin m) := Finset.univ \ B
-  have hBG : B.card + G.card = m := by
-    dsimp only [G]
-    finset_card
+  have hBG : B.card + G.card = m := by dsimp only [G]; finset_card
   have hm4 : 4 ≤ m := by
     have : A.card ≤ m + 1 := (card_le_univ A).trans_eq (Fintype.card_fin (m + 1))
     omega
@@ -1358,13 +1226,11 @@ private theorem expect_lvScanSteps_le {m : ℕ}
       _ ≤ 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) + 3 := by
           have hsq : Real.sqrt (k : ℝ) ≤ (k : ℝ) :=
             Real.sqrt_le_iff.2 ⟨hk_pos.le, by cast_nlinarith [hA5]⟩
-          linarith [div_le_div_of_nonneg_left (by positivity : (0 : ℝ) ≤ 4 * ((m : ℝ) + 1))
-            (Real.sqrt_pos.2 hk_pos) hsq]
+          have : 4 * ((m : ℝ) + 1) / (k : ℝ) ≤ 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) := by gcongr
+          linarith
   · push Not at hB
     let Y : Finset (Fin (m + 1)) := Finset.univ \ A
-    have hYcard : Y.card = m + 1 - k := by
-      dsimp only [Y, k]
-      finset_card
+    have hYcard : Y.card = m + 1 - k := by dsimp only [Y, k]; finset_card
     have hfY : ∀ g ∈ G, cellColPtr x g a ∈ Y := fun g hg => by
       have hnotB := (mem_sdiff.1 hg).2
       simp only [B, mem_filter, mem_univ, true_and, not_or] at hnotB
@@ -1387,11 +1253,11 @@ private theorem expect_lvScanSteps_le {m : ℕ}
       refine Real.le_sqrt_of_sq_le ?_
       rw [div_pow, Real.sq_sqrt hk_pos.le]
       cast_linarith [h4M]
-    have hdiv1 := div_le_div_of_nonneg_left (by positivity : (0 : ℝ) ≤ 2 * (m : ℝ))
-      (by positivity) hsqrt_le
-    have hdiv2 : 4 * (m : ℝ) / Real.sqrt (k : ℝ) ≤ 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) :=
-      div_le_div_of_nonneg_right (by linarith) (by positivity)
-    linarith [show 2 * (m : ℝ) / (Real.sqrt (k : ℝ) / 2) = 4 * (m : ℝ) / Real.sqrt (k : ℝ) by ring]
+    calc 𝔼 π, (lvScanSteps m A a π x m 0 (Nat.zero_add m) ∅ : ℝ)
+        ≤ 2 * (m : ℝ) / Real.sqrt (M : ℝ) + 3 := hbd
+      _ ≤ 2 * (m : ℝ) / (Real.sqrt (k : ℝ) / 2) + 3 := by gcongr
+      _ = 4 * (m : ℝ) / Real.sqrt (k : ℝ) + 3 := by ring
+      _ ≤ 4 * ((m : ℝ) + 1) / Real.sqrt (k : ℝ) + 3 := by gcongr; linarith
 
 /-- Run `r` Las Vegas elimination rounds on active set `A` (`|A| = r + 1`), then deterministically
 verify the last surviving column. -/
@@ -1421,25 +1287,20 @@ private theorem eval_lvRun_eq {m : ℕ} (x : BitString (pointerBits m)) :
     simp only [lvRun, hA, ↓reduceDIte, eval_verifyColTree]
     cases hx : pointerFn m x with
     | false =>
-      have hnv : ¬ IsValidCol x (A.min' hA) := fun hv =>
-        Bool.noConfusion (hx.symm.trans ((pointerFn_eq_true_iff x).2 ⟨_, hv⟩))
-      simp [hnv]
+      rw [decide_eq_false_iff_not]
+      exact (pointerFn_eq_false_iff x).1 hx _
     | true =>
       obtain ⟨jstar, hv⟩ := (pointerFn_eq_true_iff x).1 hx
-      have hjA := hcont jstar hv
       obtain ⟨c, hc⟩ := Finset.card_eq_one.1 hcard
-      have h1 : jstar = c := mem_singleton.1 (hc ▸ hjA)
-      have h2 : A.min' hA = c := mem_singleton.1 (hc ▸ min'_mem A hA)
-      rw [h2, ← h1]
-      simp [hv]
+      have heq : A.min' hA = jstar :=
+        (mem_singleton.1 (hc ▸ min'_mem A hA)).trans (mem_singleton.1 (hc ▸ hcont jstar hv)).symm
+      simp [heq, hv]
   | r + 1, A, (π, tail), hcard, hcont => by
     have hA : A.Nonempty := Finset.card_pos.1 (by omega)
     simp only [lvRun, hA, ↓reduceDIte, eval_bind]
-    refine eval_lvRun_eq x r _ tail ?_ ?_
-    · rw [card_eval_lvScanRows (min'_mem A hA) π x, hcard]
-      omega
-    · intro jstar hv
-      exact valid_mem_eval_lvScanRows (by omega) hv (hcont jstar hv)
+    refine eval_lvRun_eq x r _ tail
+      (by rw [card_eval_lvScanRows (min'_mem A hA) π x, hcard]; omega) fun jstar hv =>
+      valid_mem_eval_lvScanRows (by omega) hv (hcont jstar hv)
         m 0 (Nat.zero_add m) ∅ (empty_subset _) rfl (by simp)
 
 /-- Per-round probe budget summed over `r` rounds: `m` for `k ≤ 4` and `4(m+1)/√k + 3` for `k ≥ 5`.
@@ -1455,7 +1316,7 @@ private theorem expect_cost_lvRun_le {m : ℕ} (x : BitString (pointerBits m)) :
   | 0, A, hcard => by
     have hA : A.Nonempty := Finset.card_pos.1 (by omega)
     simp only [lvRun, hA, ↓reduceDIte, Fintype.expect_const, range_zero, sum_empty, add_zero]
-    exact_mod_cast cost_verifyColTree_le m (A.min' hA) x
+    exact_mod_cast (cost_le_depth _ x).trans (depth_verifyColTree_le m (A.min' hA))
   | r + 1, A, hcard => by
     have hA : A.Nonempty := Finset.card_pos.1 (by omega)
     let scan : Equiv.Perm (Fin m) → DecisionTree (Fin (pointerBits m)) (Finset (Fin (m + 1))) :=
@@ -1476,24 +1337,21 @@ private theorem expect_cost_lvRun_le {m : ℕ} (x : BitString (pointerBits m)) :
         _ = (𝔼 π, (lvScanSteps m A (A.min' hA) π x m 0 (Nat.zero_add m) ∅ : ℝ)) *
               ((cellBits m + 1 : ℕ) : ℝ) := (Finset.expect_mul ..).symm
         _ ≤ lvRoundBound m (r + 2) * ((cellBits m + 1 : ℕ) : ℝ) := by
-            refine mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg _)
+            gcongr
             unfold lvRoundBound
             split_ifs with h5
             · have hbd := expect_lvScanSteps_le A (A.min' hA) x (by omega)
-              have hcardR : (A.card : ℝ) = ((r + 2 : ℕ) : ℝ) := by exact_mod_cast hcard
-              rwa [hcardR] at hbd
+              rwa [show (A.card : ℝ) = ((r + 2 : ℕ) : ℝ) by exact_mod_cast hcard] at hbd
             · exact (Finset.expect_le_expect fun π _ => by
                 exact_mod_cast lvScanSteps_le_rem m A (A.min' hA) π x m 0
                   (Nat.zero_add m) ∅).trans_eq (Fintype.expect_const _)
     have htail : 𝔼 π, 𝔼 (tail : LVCoins m r),
         ((lvRun m r ((scan π).eval x) tail).cost x : ℝ) ≤
         ((m : ℝ) + ∑ j ∈ Finset.range r, lvRoundBound m (j + 2)) *
-          ((cellBits m + 1 : ℕ) : ℝ) := by
-      refine (Finset.expect_le_expect fun π _ => ?_).trans_eq (Fintype.expect_const _)
-      have hcard' : ((scan π).eval x).card = r + 1 := by
-        rw [card_eval_lvScanRows (min'_mem A hA) π x, hcard]
-        omega
-      exact expect_cost_lvRun_le x r _ hcard'
+          ((cellBits m + 1 : ℕ) : ℝ) :=
+      (Finset.expect_le_expect fun π _ => expect_cost_lvRun_le x r _
+        (by rw [card_eval_lvScanRows (min'_mem A hA) π x, hcard]; omega)).trans_eq
+        (Fintype.expect_const _)
     rw [hprod, Finset.sum_range_succ]
     linarith
 
@@ -1506,9 +1364,9 @@ noncomputable def lvPointerAlg (m : ℕ) :
 
 /-- `lvPointerAlg m` computes `pointerFn m` with zero error (`Computes 0`). -/
 theorem lvPointerAlg_computes (m : ℕ) :
-    (lvPointerAlg m).Computes 0 (pointerFn m) := by
-  refine computes_uniformMixture fun coins x => ?_
-  exact eval_lvRun_eq x m Finset.univ coins (by simp) (fun _ _ => mem_univ _)
+    (lvPointerAlg m).Computes 0 (pointerFn m) :=
+  computes_uniformMixture fun coins x =>
+    eval_lvRun_eq x m Finset.univ coins (by simp) (fun _ _ => mem_univ _)
 
 /-- Explicit `O(m^{3/2} log m)` expected query-cost upper bound on `lvPointerAlg m` for every
 input `x`. -/
@@ -1518,26 +1376,22 @@ theorem expectedCost_lvPointerAlg_le (m : ℕ) (x : BitString (pointerBits m)) :
         ((cellBits m + 1 : ℕ) : ℝ) := by
   unfold lvPointerAlg
   rw [expectedCost_uniformMixture]
-  refine (expect_cost_lvRun_le x m Finset.univ (by simp)).trans ?_
-  refine mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg _)
+  refine (expect_cost_lvRun_le x m Finset.univ (by simp)).trans
+    (mul_le_mul_of_nonneg_right ?_ (Nat.cast_nonneg _))
   have hsum_le : ∑ j ∈ Finset.range m, lvRoundBound m (j + 2) ≤
       (∑ j ∈ Finset.range m, (if j < 3 then (m : ℝ) else 0)) +
       (∑ j ∈ Finset.range m, (4 * ((m : ℝ) + 1) / Real.sqrt ((j + 2 : ℕ) : ℝ) + 3)) := by
     rw [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun j _ => ?_
+    gcongr with j _
     unfold lvRoundBound
-    by_cases hj : j < 3
-    · have hnot5 : ¬ (5 ≤ j + 2) := by omega
-      simp only [hnot5, hj, ↓reduceIte]
-      have : (0 : ℝ) ≤ 4 * ((m : ℝ) + 1) / Real.sqrt ((j + 2 : ℕ) : ℝ) + 3 := by positivity
-      linarith
-    · have h5 : 5 ≤ j + 2 := by omega
-      simp only [h5, hj, ↓reduceIte, zero_add, le_rfl]
+    split_ifs <;> first | omega | linarith [show (0 : ℝ) ≤
+      4 * ((m : ℝ) + 1) / Real.sqrt ((j + 2 : ℕ) : ℝ) + 3 by positivity]
   have hfirst3 : ∑ j ∈ Finset.range m, (if j < 3 then (m : ℝ) else 0) ≤ 3 * (m : ℝ) := by
     have hcard : ((Finset.range m).filter (fun j => j < 3)).card ≤ 3 :=
       (card_le_card fun j hj => mem_range.2 (mem_filter.1 hj).2).trans_eq (card_range 3)
     rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul]
-    exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (Nat.cast_nonneg m)
+    gcongr
+    exact_mod_cast hcard
   have hinv_sqrt : ∑ j ∈ Finset.range m, (1 : ℝ) / Real.sqrt ((j + 2 : ℕ) : ℝ) ≤
       2 * Real.sqrt ((m : ℝ) + 1) := by
     have hsum := Finset.sum_range_one_div_sqrt_succ_le m
@@ -1549,7 +1403,6 @@ theorem expectedCost_lvPointerAlg_le (m : ℕ) (x : BitString (pointerBits m)) :
         congr 2
         push_cast
         ring
-    rw [hrew]
     linarith
   have hmain : ∑ j ∈ Finset.range m,
       (4 * ((m : ℝ) + 1) / Real.sqrt ((j + 2 : ℕ) : ℝ) + 3) ≤
@@ -1560,7 +1413,9 @@ theorem expectedCost_lvPointerAlg_le (m : ℕ) (x : BitString (pointerBits m)) :
       rw [Finset.mul_sum]
       exact Finset.sum_congr rfl fun j _ => by ring
     rw [hmul]
-    linarith [mul_le_mul_of_nonneg_left hinv_sqrt (by positivity : (0 : ℝ) ≤ 4 * ((m : ℝ) + 1))]
+    have : 4 * ((m : ℝ) + 1) * ∑ j ∈ Finset.range m, (1 : ℝ) / Real.sqrt ((j + 2 : ℕ) : ℝ) ≤
+        4 * ((m : ℝ) + 1) * (2 * Real.sqrt ((m : ℝ) + 1)) := by gcongr
+    linarith
   linarith
 
 /-- **Zero-error Las Vegas query upper bound** on the direct-pointer (fan-out) grid function
@@ -1584,26 +1439,23 @@ private theorem log_bounds_of_ge_16 {m : ℕ} (hm16 : 16 ≤ m) :
     ((cellBits m + 1 : ℕ) : ℝ) ≤ 12 * Real.log (m : ℝ) := by
   have hm_pos : (0 : ℝ) < m := by cast_linarith
   have hlog_ge1 : (1 : ℝ) ≤ Real.log (m : ℝ) := by
-    have h1 : Real.exp 1 ≤ (m : ℝ) := by cast_linarith [Real.exp_one_lt_d9]
-    have h2 := Real.log_le_log (Real.exp_pos 1) h1
-    rwa [Real.log_exp] at h2
+    simpa [Real.log_exp] using Real.log_le_log (by positivity)
+      (by cast_linarith [Real.exp_one_lt_d9] : Real.exp 1 ≤ (m : ℝ))
   have hlog2 : (Nat.log 2 (m + 1) : ℝ) ≤ Real.log ((m : ℝ) + 1) / Real.log 2 := by
-    have hpow : (2 : ℝ) ^ Nat.log 2 (m + 1) ≤ (m : ℝ) + 1 := by
-      exact_mod_cast Nat.pow_log_le_self 2 (by omega : m + 1 ≠ 0)
-    have hlog_le := Real.log_le_log (by positivity) hpow
+    have hlog_le := Real.log_le_log (by positivity)
+      (by exact_mod_cast Nat.pow_log_le_self 2 (by omega : m + 1 ≠ 0) :
+        (2 : ℝ) ^ Nat.log 2 (m + 1) ≤ (m : ℝ) + 1)
     rw [Real.log_pow] at hlog_le
     exact (le_div_iff₀ (Real.log_pos (by norm_num))).2 hlog_le
-  have hlog2_pos : (1 / 2 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
   have hlog_m1 : Real.log ((m : ℝ) + 1) ≤ 2 * Real.log (m : ℝ) := by
-    have h1 : (m : ℝ) + 1 ≤ (m : ℝ) ^ 2 := by cast_nlinarith
-    have h2 := Real.log_le_log (by positivity) h1
-    rw [Real.log_pow] at h2
-    simpa using h2
-  have hlog2_le : (Nat.log 2 (m + 1) : ℝ) ≤ 4 * Real.log (m : ℝ) := by
+    simpa [Real.log_pow] using Real.log_le_log (by positivity)
+      (by cast_nlinarith : (m : ℝ) + 1 ≤ (m : ℝ) ^ 2)
+  have hlog2_le : (Nat.log 2 (m + 1) : ℝ) ≤ 4 * Real.log (m : ℝ) :=
     calc (Nat.log 2 (m + 1) : ℝ)
         ≤ Real.log ((m : ℝ) + 1) / Real.log 2 := hlog2
-      _ ≤ (2 * Real.log (m : ℝ)) / (1 / 2) :=
-          div_le_div₀ (by positivity) hlog_m1 (by positivity) hlog2_pos.le
+      _ ≤ (2 * Real.log (m : ℝ)) / (1 / 2) := by
+          gcongr
+          linarith [Real.log_two_gt_d9]
       _ = 4 * Real.log (m : ℝ) := by ring
   have hcb : ((cellBits m + 1 : ℕ) : ℝ) ≤ 12 * Real.log (m : ℝ) := by
     have hnat : cellBits m + 1 ≤ 4 + 2 * Nat.log 2 (m + 1) := by
@@ -1622,40 +1474,29 @@ private theorem pow_div_two_le_complexity_rpow {m : ℕ} (hm16 : 16 ≤ m) {α�
   have hm_pos : (0 : ℝ) < m := by cast_linarith
   have hD_nat : m * m ≤ 2 * DecisionTree.complexity (pointerFn m) := by
     have hD := le_complexity_pointerFn m
-    have hmul : m * m ≤ 2 * (m * (m + 3) / 2) := by
-      have hm3 : m * (m + 3) = m * m + 3 * m := by rw [Nat.mul_add, Nat.mul_comm m 3]
-      omega
-    omega
+    nlinarith [Nat.div_add_mod (m * (m + 3)) 2, Nat.mod_lt (m * (m + 3)) two_pos]
   have hD_real : (m : ℝ) ^ 2 / 2 ≤ (DecisionTree.complexity (pointerFn m) : ℝ) := by
     cast_nlinarith [hD_nat]
   have hD_ge1 : (1 : ℝ) ≤ (DecisionTree.complexity (pointerFn m) : ℝ) := by cast_nlinarith [hD_real]
-  have hD_rpow : ((m : ℝ) ^ 2 / 2) ^ α₀ ≤ (DecisionTree.complexity (pointerFn m) : ℝ) ^ α₀ :=
-    Real.rpow_le_rpow (by positivity) hD_real hα₀_pos
-  have hD_mono : (DecisionTree.complexity (pointerFn m) : ℝ) ^ α₀ ≤
-      (DecisionTree.complexity (pointerFn m) : ℝ) ^ α :=
-    Real.rpow_le_rpow_of_exponent_le hD_ge1 hα₀_le
   have hsplit : ((m : ℝ) ^ 2 / 2) ^ α₀ = (m : ℝ) ^ (2 * α₀) / (2 : ℝ) ^ α₀ := by
     rw [Real.div_rpow (by positivity) (by positivity), ← Real.rpow_natCast (m : ℝ) 2,
       ← Real.rpow_mul hm_pos.le]
     norm_num
   have h2le : (2 : ℝ) ^ α₀ ≤ 2 := by
-    calc (2 : ℝ) ^ α₀ ≤ (2 : ℝ) ^ (1 : ℝ) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) hα₀_le1
-      _ = 2 := Real.rpow_one 2
+    simpa using Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hα₀_le1
   calc (m : ℝ) ^ (2 * α₀) / 2
-      ≤ (m : ℝ) ^ (2 * α₀) / (2 : ℝ) ^ α₀ :=
-        div_le_div_of_nonneg_left (by positivity) (by positivity) h2le
+      ≤ (m : ℝ) ^ (2 * α₀) / (2 : ℝ) ^ α₀ := by gcongr
     _ = ((m : ℝ) ^ 2 / 2) ^ α₀ := hsplit.symm
-    _ ≤ (DecisionTree.complexity (pointerFn m) : ℝ) ^ α₀ := hD_rpow
-    _ ≤ (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := hD_mono
+    _ ≤ (DecisionTree.complexity (pointerFn m) : ℝ) ^ α₀ := by gcongr
+    _ ≤ (DecisionTree.complexity (pointerFn m) : ℝ) ^ α :=
+        Real.rpow_le_rpow_of_exponent_le hD_ge1 hα₀_le
 
 /-- Helper: for any `δ > 0` and `η > 0`, eventually `16 ≤ m` and `Real.log m / m ^ δ < η`. -/
 private theorem eventually_ge_16_and_log_div_rpow_lt {δ η : ℝ} (hδ : 0 < δ) (hη : 0 < η) :
     ∀ᶠ m : ℕ in Filter.atTop, 16 ≤ m ∧ Real.log (m : ℝ) / (m : ℝ) ^ δ < η := by
-  have hev := (isLittleO_log_rpow_atTop hδ |>.tendsto_div_nhds_zero).eventually (gt_mem_nhds hη)
-  rw [Filter.eventually_atTop] at hev ⊢
-  obtain ⟨M, hM⟩ := hev
-  exact ⟨max 16 (Nat.ceil M), fun m hm =>
+  obtain ⟨M, hM⟩ := Filter.eventually_atTop.1
+    ((isLittleO_log_rpow_atTop hδ |>.tendsto_div_nhds_zero).eventually (gt_mem_nhds hη))
+  exact Filter.eventually_atTop.2 ⟨max 16 (Nat.ceil M), fun m hm =>
     ⟨(le_max_left ..).trans hm,
       hM m ((Nat.le_ceil M).trans (by exact_mod_cast (le_max_right ..).trans hm))⟩⟩
 
@@ -1668,20 +1509,16 @@ theorem eventually_depth_mcPointerAlg_lt_complexity_rpow {α : ℝ} (hα : 1 / 2
       (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := by
   set α₀ : ℝ := min α 1
   have hα₀_gt : 1 / 2 < α₀ := lt_min hα (by norm_num)
-  have hα₀_le1 : α₀ ≤ 1 := min_le_right α 1
-  have hα₀_le : α₀ ≤ α := min_le_left α 1
   set δ : ℝ := (2 * α₀ - 1) / 3
   have hδ_pos : 0 < δ := by dsimp only [δ]; linarith
   filter_upwards [eventually_ge_16_and_log_div_rpow_lt hδ_pos (by positivity : (0 : ℝ) < 1 / 10)]
     with m ⟨hm16, hlog_bd⟩
   have hm_pos : (0 : ℝ) < m := by cast_linarith
-  have hpow_pos : (0 : ℝ) < (m : ℝ) ^ δ := Real.rpow_pos_of_pos hm_pos δ
   have hlog_lt : 10 * Real.log (m : ℝ) < (m : ℝ) ^ δ := by
-    rw [div_lt_iff₀ hpow_pos] at hlog_bd
+    rw [div_lt_iff₀ (by positivity)] at hlog_bd
     linarith
   have hlog_cube : 1000 * (Real.log (m : ℝ)) ^ 3 < (m : ℝ) ^ (2 * α₀ - 1) := by
-    have hcub : (10 * Real.log (m : ℝ)) ^ 3 < ((m : ℝ) ^ δ) ^ 3 :=
-      pow_lt_pow_left₀ hlog_lt (by positivity) (by omega)
+    have hcub : (10 * Real.log (m : ℝ)) ^ 3 < ((m : ℝ) ^ δ) ^ 3 := by gcongr
     have hrpow : ((m : ℝ) ^ δ) ^ 3 = (m : ℝ) ^ (2 * α₀ - 1) := by
       rw [← Real.rpow_natCast ((m : ℝ) ^ δ) 3, ← Real.rpow_mul hm_pos.le]
       congr 1
@@ -1689,25 +1526,25 @@ theorem eventually_depth_mcPointerAlg_lt_complexity_rpow {α : ℝ} (hα : 1 / 2
       ring
     linarith [show (10 * Real.log (m : ℝ)) ^ 3 = 1000 * (Real.log (m : ℝ)) ^ 3 by ring]
   obtain ⟨hlog_ge1, hlog2_le, hcb⟩ := log_bounds_of_ge_16 hm16
-  have hR_bd := depth_mcPointerAlg_le m
   have hR_real : ((mcPointerAlg m).depth : ℝ) ≤ 264 * (m : ℝ) * (Real.log (m : ℝ)) ^ 3 := by
     have hlog2_plus : ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) ≤ 7 * Real.log (m : ℝ) := by
       cast_linarith [hlog2_le, hlog_ge1]
     have h2log : 2 + Real.log (m : ℝ) ≤ 3 * Real.log (m : ℝ) := by linarith
     have hprod_log : (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) ≤
         21 * (Real.log (m : ℝ)) ^ 2 := by
-      have hmul := mul_le_mul h2log hlog2_plus (Nat.cast_nonneg _) (by linarith)
+      have : (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) ≤
+          (3 * Real.log (m : ℝ)) * (7 * Real.log (m : ℝ)) := by gcongr
       nlinarith
     have h1 : (m : ℝ) * (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) + (m : ℝ) ≤
         22 * (m : ℝ) * (Real.log (m : ℝ)) ^ 2 := by
-      have hsq : (1 : ℝ) ≤ (Real.log (m : ℝ)) ^ 2 := by nlinarith
-      nlinarith
-    have h2 : ((m : ℝ) * (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) + (m : ℝ)) *
-        ((cellBits m + 1 : ℕ) : ℝ) ≤
-        (22 * (m : ℝ) * (Real.log (m : ℝ)) ^ 2) * (12 * Real.log (m : ℝ)) :=
-      mul_le_mul h1 hcb (Nat.cast_nonneg _) (by positivity)
-    linarith [hR_bd.trans h2]
-  have hlow := pow_div_two_le_complexity_rpow hm16 (by linarith) hα₀_le1 hα₀_le
+      nlinarith [show (1 : ℝ) ≤ (Real.log (m : ℝ)) ^ 2 by nlinarith]
+    calc ((mcPointerAlg m).depth : ℝ)
+        ≤ ((m : ℝ) * (2 + Real.log (m : ℝ)) * ((Nat.log 2 (m + 1) + 3 : ℕ) : ℝ) + (m : ℝ)) *
+            ((cellBits m + 1 : ℕ) : ℝ) := depth_mcPointerAlg_le m
+      _ ≤ (22 * (m : ℝ) * (Real.log (m : ℝ)) ^ 2) * (12 * Real.log (m : ℝ)) := by gcongr
+      _ = 264 * (m : ℝ) * (Real.log (m : ℝ)) ^ 3 := by ring
+  have hlow := pow_div_two_le_complexity_rpow hm16 (by linarith) (min_le_right α 1)
+    (min_le_left α 1)
   have hm2α : (m : ℝ) ^ (2 * α₀) = (m : ℝ) * (m : ℝ) ^ (2 * α₀ - 1) := by
     rw [← Real.rpow_one_add' hm_pos.le (by linarith : 1 + (2 * α₀ - 1) ≠ 0)]
     congr 1
@@ -1724,9 +1561,8 @@ theorem eventually_randomizedComplexity_lt_complexity_rpow {ε : ℝ≥0} (hε :
     ∀ᶠ m in Filter.atTop, (randomizedComplexity ε (pointerFn m) : ℝ) <
       (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := by
   filter_upwards [eventually_depth_mcPointerAlg_lt_complexity_rpow hα] with m hm
-  have hcomp : (mcPointerAlg m).Computes ε (pointerFn m) :=
-    (mcPointerAlg_computes m).mono (by exact_mod_cast hε)
-  exact (Nat.cast_le.2 (randomizedComplexity_le_depth hcomp)).trans_lt hm
+  exact (Nat.cast_le.2 (randomizedComplexity_le_depth
+    ((mcPointerAlg_computes m).mono (by exact_mod_cast hε)))).trans_lt hm
 
 /-- **Zero-error separation `R₀ = Õ(D^{3/4})`** on the direct-pointer (fan-out) `m × (m + 1)` grid
 function `pointerFn m` (achieving the same exponent as [MukhopadhyaySanyal2015]): for every
@@ -1738,43 +1574,38 @@ theorem eventually_zeroErrorComplexity_lt_mul_complexity_rpow {α c : ℝ} (hα 
       c * (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := by
   set α₀ : ℝ := min α 1
   have hα₀_gt : 3 / 4 < α₀ := lt_min hα (by norm_num)
-  have hα₀_le1 : α₀ ≤ 1 := min_le_right α 1
-  have hα₀_le : α₀ ≤ α := min_le_left α 1
   have hgap : (0 : ℝ) < 2 * α₀ - 3 / 2 := by linarith
   filter_upwards [eventually_ge_16_and_log_div_rpow_lt hgap (by positivity : (0 : ℝ) < c / 1000)]
     with m ⟨hm16, hlog_bd⟩
   have hm_pos : (0 : ℝ) < m := by cast_linarith
-  have hpow_pos : (0 : ℝ) < (m : ℝ) ^ (2 * α₀ - 3 / 2) := Real.rpow_pos_of_pos hm_pos _
   have hlog_mul : 1000 * Real.log (m : ℝ) < c * (m : ℝ) ^ (2 * α₀ - 3 / 2) := by
-    rw [div_lt_iff₀ hpow_pos] at hlog_bd
+    rw [div_lt_iff₀ (by positivity)] at hlog_bd
     linarith
   obtain ⟨-, -, hcb⟩ := log_bounds_of_ge_16 hm16
-  have hR0_bd := zeroErrorComplexity_pointerFn_le m
   have hsqrt_le : Real.sqrt ((m : ℝ) + 1) ≤ 2 * Real.sqrt (m : ℝ) := by
     have hsqrt4 : Real.sqrt (4 : ℝ) = 2 := by
       rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-    calc Real.sqrt ((m : ℝ) + 1) ≤ Real.sqrt (4 * (m : ℝ)) :=
-          Real.sqrt_le_sqrt (by cast_linarith)
+    calc Real.sqrt ((m : ℝ) + 1) ≤ Real.sqrt (4 * (m : ℝ)) := by gcongr; cast_linarith
       _ = 2 * Real.sqrt (m : ℝ) := by rw [Real.sqrt_mul (by norm_num), hsqrt4]
   have hR0_real : zeroErrorComplexity (pointerFn m) ≤
       468 * ((m : ℝ) * Real.sqrt (m : ℝ)) * Real.log (m : ℝ) := by
     have hsqrt_ge1 : (1 : ℝ) ≤ Real.sqrt (m : ℝ) := by
       simpa using Real.sqrt_le_sqrt (by cast_linarith : (1 : ℝ) ≤ (m : ℝ))
-    have h1 : 8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ) ≤
-        39 * ((m : ℝ) * Real.sqrt (m : ℝ)) := by
-      have hterm1 : 8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) ≤
-          32 * ((m : ℝ) * Real.sqrt (m : ℝ)) := by
-        have := mul_le_mul (by cast_linarith : 8 * ((m : ℝ) + 1) ≤ 16 * (m : ℝ))
-          hsqrt_le (Real.sqrt_nonneg _) (by positivity)
-        linarith
-      have hterm2 : 7 * (m : ℝ) ≤ 7 * ((m : ℝ) * Real.sqrt (m : ℝ)) := by nlinarith
+    have hterm1 : 8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) ≤
+        32 * ((m : ℝ) * Real.sqrt (m : ℝ)) := by
+      have : (8 * ((m : ℝ) + 1)) * Real.sqrt ((m : ℝ) + 1) ≤
+          (16 * (m : ℝ)) * (2 * Real.sqrt (m : ℝ)) :=
+        mul_le_mul (by cast_linarith) hsqrt_le (by positivity) (by positivity)
       linarith
-    have h2 : (8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ)) *
-        ((cellBits m + 1 : ℕ) : ℝ) ≤
-        (39 * ((m : ℝ) * Real.sqrt (m : ℝ))) * (12 * Real.log (m : ℝ)) :=
-      mul_le_mul h1 hcb (Nat.cast_nonneg _) (by positivity)
-    linarith [hR0_bd.trans h2]
-  have hlow := pow_div_two_le_complexity_rpow hm16 (by linarith) hα₀_le1 hα₀_le
+    have h1 : 8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ) ≤
+        39 * ((m : ℝ) * Real.sqrt (m : ℝ)) := by nlinarith
+    calc zeroErrorComplexity (pointerFn m)
+        ≤ (8 * ((m : ℝ) + 1) * Real.sqrt ((m : ℝ) + 1) + 7 * (m : ℝ)) *
+            ((cellBits m + 1 : ℕ) : ℝ) := zeroErrorComplexity_pointerFn_le m
+      _ ≤ (39 * ((m : ℝ) * Real.sqrt (m : ℝ))) * (12 * Real.log (m : ℝ)) := by gcongr
+      _ = 468 * ((m : ℝ) * Real.sqrt (m : ℝ)) * Real.log (m : ℝ) := by ring
+  have hlow := pow_div_two_le_complexity_rpow hm16 (by linarith) (min_le_right α 1)
+    (min_le_left α 1)
   have hm32 : (m : ℝ) * Real.sqrt (m : ℝ) = (m : ℝ) ^ ((3 : ℝ) / 2) := by
     rw [Real.sqrt_eq_rpow, ← Real.rpow_one_add' hm_pos.le (by norm_num : (1 : ℝ) + 1 / 2 ≠ 0)]
     norm_num
@@ -1786,8 +1617,7 @@ theorem eventually_zeroErrorComplexity_lt_mul_complexity_rpow {α c : ℝ} (hα 
   rw [hm2α] at hlow
   have hmsq_pos : 0 < (m : ℝ) * Real.sqrt (m : ℝ) := by positivity
   have hclow : c * (((m : ℝ) * Real.sqrt (m : ℝ)) * (m : ℝ) ^ (2 * α₀ - 3 / 2) / 2) ≤
-      c * (DecisionTree.complexity (pointerFn m) : ℝ) ^ α :=
-    mul_le_mul_of_nonneg_left hlow hc.le
+      c * (DecisionTree.complexity (pointerFn m) : ℝ) ^ α := by gcongr
   nlinarith
 
 /-- **Refutation of the Saks–Wigderson (1986) conjecture** [SaksWigderson1986]

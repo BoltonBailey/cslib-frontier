@@ -57,17 +57,11 @@ theorem sum_le_max_of_or {K : Type*} [Fintype K] (y : K → Bool) (T : Finset K)
     ∑ k ∈ T, s k ≤ max (Fintype.card K * S₀) S₁ := by
   by_cases hy : ∃ j, y j = true
   · obtain ⟨j, hj⟩ := hy
-    calc
-      _ ≤ ∑ k ∈ ({j} : Finset K), s k := sum_le_sum_of_subset_of_nonneg (hT j hj) (by simp)
-      _ = s j := sum_singleton _ _
-      _ ≤ S₁ := h₁ j hj
-      _ ≤ _ := le_max_right _ _
+    exact ((sum_le_sum_of_subset (hT j hj)).trans_eq (sum_singleton s j)).trans
+      ((h₁ j hj).trans (le_max_right _ _))
   · have hall (k : K) : y k = false := by simpa using fun h => hy ⟨k, h⟩
-    calc
-      _ ≤ ∑ _k ∈ T, S₀ := sum_le_sum fun k _ => h₀ k (hall k)
-      _ = T.card * S₀ := by simp
-      _ ≤ Fintype.card K * S₀ := Nat.mul_le_mul_right _ (card_le_univ _)
-      _ ≤ _ := le_max_left _ _
+    exact (sum_le_card_nsmul T s S₀ fun k _ => h₀ k (hall k)).trans
+      ((Nat.mul_le_mul_right S₀ (card_le_univ T)).trans (le_max_left _ _))
 
 variable {k n : ℕ} {sizes : Fin k → ℕ}
 
@@ -84,20 +78,15 @@ variable {k n : ℕ} {sizes : Fin k → ℕ}
 theorem blockOf_update_self (h : ∑ b, sizes b = n) (x : BitString n) (b : Fin k)
     (j : Fin (sizes b)) (v : Bool) :
     blockOf h (Function.update x (blockEquiv h ⟨b, j⟩) v) b =
-      Function.update (blockOf h x b) j v := by
-  funext i
-  rcases eq_or_ne i j with rfl | hi
-  · simp [blockOf]
-  · simp only [Function.update_of_ne hi, blockOf]
-    rw [Function.update_of_ne fun he => hi (by simpa using (blockEquiv h).injective he)]
+      Function.update (blockOf h x b) j v :=
+  Function.update_comp_eq_of_injective x ((blockEquiv h).injective.comp sigma_mk_injective) j v
 
 /-- Changing a coordinate of block `b` leaves every other block unchanged. -/
 theorem blockOf_update_of_ne (h : ∑ b, sizes b = n) (x : BitString n) {b c : Fin k}
     (hc : c ≠ b) (j : Fin (sizes b)) (v : Bool) :
-    blockOf h (Function.update x (blockEquiv h ⟨b, j⟩) v) c = blockOf h x c := by
-  funext i
-  simp only [blockOf]
-  rw [Function.update_of_ne fun he => hc (congrArg Sigma.fst ((blockEquiv h).injective he))]
+    blockOf h (Function.update x (blockEquiv h ⟨b, j⟩) v) c = blockOf h x c :=
+  Function.update_comp_eq_of_forall_ne x v fun _ he =>
+    hc (congrArg Sigma.fst ((blockEquiv h).injective he))
 
 /-- The OR of the local functions `g b` on the blocks of the consecutive layout. -/
 @[expose] def orBlocks (h : ∑ b, sizes b = n) (g : ∀ b, BooleanFunction (sizes b)) :
@@ -106,8 +95,8 @@ theorem blockOf_update_of_ne (h : ∑ b, sizes b = n) (x : BitString n) {b c : F
 
 /-- The disjunction accepts exactly when some block accepts. -/
 theorem orBlocks_eq_true_iff {h : ∑ b, sizes b = n} {g : ∀ b, BooleanFunction (sizes b)}
-    {x : BitString n} : orBlocks h g x = true ↔ ∃ b, g b (blockOf h x b) = true := by
-  simp [orBlocks]
+    {x : BitString n} : orBlocks h g x = true ↔ ∃ b, g b (blockOf h x b) = true :=
+  decide_eq_true_iff
 
 /-- The blocks whose value flip changes the disjunction at `x`. -/
 @[expose] def orSensitiveBlocks (h : ∑ b, sizes b = n) (g : ∀ b, BooleanFunction (sizes b))
@@ -119,15 +108,10 @@ theorem orBlocks_eq_true_iff {h : ∑ b, sizes b = n} {g : ∀ b, BooleanFunctio
 /-- If block `j` accepts, then no other block can change the disjunction. -/
 theorem orSensitiveBlocks_subset {h : ∑ b, sizes b = n} {g : ∀ b, BooleanFunction (sizes b)}
     {x : BitString n} {j : Fin k} (hj : g j (blockOf h x j) = true) :
-    orSensitiveBlocks h g x ⊆ {j} := by
-  intro b hb
-  rw [mem_singleton]
-  by_contra hbj
+    orSensitiveBlocks h g x ⊆ {j} := fun b hb => mem_singleton.mpr <| by_contra fun hbj => by
   simp only [orSensitiveBlocks, mem_filter, mem_univ, true_and, ne_eq] at hb
-  have h₁ : ∃ c, Function.update (fun c => g c (blockOf h x c)) b (!g b (blockOf h x b)) c =
-      true := ⟨j, by rwa [Function.update_of_ne (Ne.symm hbj)]⟩
-  have h₂ : ∃ c, g c (blockOf h x c) = true := ⟨j, hj⟩
-  exact hb (by simp [h₁, h₂])
+  exact hb <| by
+    rw [decide_eq_true ⟨j, by rwa [Function.update_of_ne (Ne.symm hbj)]⟩, decide_eq_true ⟨j, hj⟩]
 
 /-- A coordinate is sensitive for the disjunction iff it is sensitive for its block and that
 block is one whose flip changes the disjunction. -/
@@ -140,18 +124,12 @@ theorem isSensitiveCoord_orBlocks_iff {h : ∑ b, sizes b = n}
         Function.update (fun c => g c (blockOf h x c)) b
           (g b (Function.update (blockOf h x b) j (!blockOf h x b j))) c := by
     rcases eq_or_ne c b with rfl | hcb
-    · rw [blockOf_update_self, Function.update_self]
-      rfl
+    · simp only [blockOf_update_self, Function.update_self, blockOf]
     · rw [blockOf_update_of_ne h x hcb, Function.update_of_ne hcb]
   simp only [IsSensitiveCoord, orBlocks, orSensitiveBlocks, mem_filter, mem_univ, true_and, hupd]
   by_cases hl : g b (Function.update (blockOf h x b) j (!blockOf h x b j)) = g b (blockOf h x b)
   · simp [hl]
-  · simp only [hl, ne_eq, not_false_eq_true, true_and]
-    have hflip : g b (Function.update (blockOf h x b) j (!blockOf h x b j)) =
-        !g b (blockOf h x b) := by
-      cases h₁ : g b (Function.update (blockOf h x b) j (!blockOf h x b j)) <;>
-        cases h₂ : g b (blockOf h x b) <;> simp_all
-    rw [hflip]
+  · simp [Bool.eq_not_of_ne hl]
 
 /-- The sensitive coordinates of the disjunction are the sensitive coordinates of the blocks
 whose flip changes the disjunction, placed by the layout. -/
@@ -159,8 +137,7 @@ theorem sensitiveCoords_orBlocks (h : ∑ b, sizes b = n) (g : ∀ b, BooleanFun
     (x : BitString n) :
     sensitiveCoords (orBlocks h g) x =
       ((orSensitiveBlocks h g x).sigma fun b => sensitiveCoords (g b) (blockOf h x b)).map
-        (blockEquiv h).toEmbedding := by
-  ext i
+        (blockEquiv h).toEmbedding := Finset.ext fun i => by
   obtain ⟨⟨b, j⟩, rfl⟩ := (blockEquiv h).surjective i
   simp only [mem_sensitiveCoords, mem_map_equiv, Equiv.symm_apply_apply, mem_sigma,
     isSensitiveCoord_orBlocks_iff, and_comm]
@@ -171,36 +148,31 @@ theorem sensitivityAt_orBlocks (h : ∑ b, sizes b = n) (g : ∀ b, BooleanFunct
     (x : BitString n) :
     sensitivityAt (orBlocks h g) x =
       ∑ b ∈ orSensitiveBlocks h g x, sensitivityAt (g b) (blockOf h x b) := by
-  rw [sensitivityAt, sensitiveCoords_orBlocks, card_map, card_sigma]
-  rfl
+  simp only [sensitivityAt, sensitiveCoords_orBlocks, card_map, card_sigma]
 
 /-- If rejected blocks have local sensitivity at most `S₀` and accepted blocks at most `S₁`,
 then the disjunction of `k` blocks has sensitivity at most `max (k * S₀) S₁`. -/
 theorem sensitivity_orBlocks_le (h : ∑ b, sizes b = n) (g : ∀ b, BooleanFunction (sizes b))
     {S₀ S₁ : ℕ} (h₀ : ∀ b x, g b x = false → sensitivityAt (g b) x ≤ S₀)
     (h₁ : ∀ b x, g b x = true → sensitivityAt (g b) x ≤ S₁) :
-    sensitivity (orBlocks h g) ≤ max (k * S₀) S₁ := by
-  refine Finset.sup_le fun x _ => ?_
-  rw [sensitivityAt_orBlocks]
-  simpa only [Fintype.card_fin] using
-    sum_le_max_of_or (fun b => g b (blockOf h x b)) (orSensitiveBlocks h g x)
-      (fun b => sensitivityAt (g b) (blockOf h x b)) (fun j hj => orSensitiveBlocks_subset hj)
-      (fun b hb => h₀ b _ hb) (fun b hb => h₁ b _ hb)
+    sensitivity (orBlocks h g) ≤ max (k * S₀) S₁ :=
+  Finset.sup_le fun x _ => by
+    simpa only [sensitivityAt_orBlocks, Fintype.card_fin] using
+      sum_le_max_of_or (fun b => g b (blockOf h x b)) (orSensitiveBlocks h g x)
+        (fun b => sensitivityAt (g b) (blockOf h x b)) (fun _ => orSensitiveBlocks_subset)
+        (fun b => h₀ b _) (fun b => h₁ b _)
 
 /-- If exactly block `b` accepts, the disjunction has the local sensitivity of block `b`. -/
 theorem sensitivityAt_orBlocks_of_unique (h : ∑ b, sizes b = n)
     (g : ∀ b, BooleanFunction (sizes b)) {x : BitString n} {b : Fin k}
     (hb : g b (blockOf h x b) = true) (hother : ∀ c, c ≠ b → g c (blockOf h x c) = false) :
     sensitivityAt (orBlocks h g) x = sensitivityAt (g b) (blockOf h x b) := by
-  have hsens : orSensitiveBlocks h g x = {b} := by
-    refine subset_antisymm (orSensitiveBlocks_subset hb) (singleton_subset_iff.mpr ?_)
-    simp only [orSensitiveBlocks, mem_filter, mem_univ, true_and]
-    have hnone : ¬ ∃ c,
-        Function.update (fun c => g c (blockOf h x c)) b (!g b (blockOf h x b)) c = true := by
-      rintro ⟨c, hc⟩
-      rcases eq_or_ne c b with rfl | hcb <;> simp_all [Function.update_of_ne]
-    rw [decide_eq_false hnone, decide_eq_true ⟨b, hb⟩]
-    decide
+  have hsens : orSensitiveBlocks h g x = {b} :=
+    subset_antisymm (orSensitiveBlocks_subset hb) <| singleton_subset_iff.mpr <| by
+      simp only [orSensitiveBlocks, mem_filter, mem_univ, true_and,
+        decide_eq_true (⟨b, hb⟩ : ∃ c, g c (blockOf h x c) = true), ne_eq, decide_eq_true_eq,
+        not_exists]
+      exact fun c => if hcb : c = b then by simp [hcb, hb] else by simp [hcb, hother]
   rw [sensitivityAt_orBlocks, hsens, sum_singleton]
 
 end Cslib.BitString

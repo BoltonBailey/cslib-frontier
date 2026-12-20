@@ -96,29 +96,18 @@ private theorem bitVal_flipBlocks_mem_lowDegree {m : ℕ} {B : Fin m → Block n
       simp only [mem_biUnion, mem_filter, mem_univ, true_and]
       exact ⟨fun ⟨j', hj', hij'⟩ => hB.eq (Finset.not_disjoint_iff.2 ⟨i, hij', hj⟩) ▸ hj',
         fun h => ⟨j, h, hj⟩⟩
-    have h : (fun y => bitVal ℝ (flipBlocks B x y i)) = fun y => bitVal ℝ (x i ^^ y j) := by
-      funext y
-      unfold flipBlocks
-      by_cases hy : y j = true
-      · rw [flipBlock_apply_of_mem ((hmem y).2 hy), hy, Bool.xor_true]
-      · rw [flipBlock_apply_of_notMem (mt (hmem y).1 hy), Bool.eq_false_iff.2 hy,
-          Bool.xor_false]
+    have h : (fun y => bitVal ℝ (flipBlocks B x y i)) =
+        if x i then 1 - fun y => bitVal ℝ (y j) else fun y => bitVal ℝ (y j) :=
+      funext fun y => by
+        cases hx : x i <;> cases hy : y j <;> simp [flipBlocks, flipBlock, hmem, hx, hy]
     rw [h]
-    cases x i
-    · simpa using bitVal_mem_lowDegree (R := ℝ) j
-    · have := one_sub_mem_lowDegree (bitVal_mem_lowDegree (R := ℝ) j)
-      convert this using 1
-      funext y
-      simp [bitVal_not]
-  · push Not at hi
-    have h : (fun y => bitVal ℝ (flipBlocks B x y i)) = fun _ => bitVal ℝ (x i) := by
-      funext y
-      rw [flipBlocks, flipBlock_apply_of_notMem (by simp [hi])]
-    rw [h]
-    exact const_mem_lowDegree 1 _
-
-private theorem bitVal_mem_Icc (b : Bool) : bitVal ℝ b ∈ Set.Icc (0 : ℝ) 1 := by
-  cases b <;> simp
+    split_ifs
+    · exact one_sub_mem_lowDegree (bitVal_mem_lowDegree j)
+    · exact bitVal_mem_lowDegree j
+  · have h : (fun y => bitVal ℝ (flipBlocks B x y i)) = fun _ => bitVal ℝ (x i) :=
+      funext fun y => by
+        rw [flipBlocks, flipBlock_apply_of_notMem (by simpa using fun j _ => not_exists.1 hi j)]
+    exact h ▸ const_mem_lowDegree 1 _
 
 /-- **The Nisan–Szegedy argument with a range**: if a real function of degree at most `D` is within
 `ε < 1/2` of `f` at every input and takes values in `[-δ, 1 + δ]`, then
@@ -128,91 +117,59 @@ theorem one_sub_two_mul_mul_blockSensitivity_le_of_mem_Icc {p : BitString n → 
     (hp : p ∈ lowDegree ℝ (Fin n) D) {ε δ : ℝ} (hpf : ∀ x, |p x - bitVal ℝ (f x)| ≤ ε)
     (hpI : ∀ x, p x ∈ Set.Icc (-δ) (1 + δ)) (hε2 : 2 * ε < 1) :
     (1 - 2 * ε) * blockSensitivity f ≤ (2 - 2 * ε + 2 * δ) * D ^ 2 := by
-  have hε : 0 < 1 - 2 * ε := by linarith
-  have hδ : 0 ≤ 2 - 2 * ε + 2 * δ := by
-    have := hpI fun _ => false
-    linarith [this.1, this.2]
+  have hδ : 0 ≤ 2 - 2 * ε + 2 * δ := by linarith [(hpI fun _ => false).1, (hpI fun _ => false).2]
   -- an input and a family of pairwise disjoint sensitive blocks attaining `bs(f)`
   obtain ⟨x, -, hx⟩ := exists_mem_eq_sup univ univ_nonempty (blockSensitivityAt f)
+  rw [blockSensitivity, hx]
+  clear hx
+  wlog hfx : f x = false generalizing f p
+  · rw [← blockSensitivityAt_not]
+    exact this (f := fun z => !f z) (one_sub_mem_lowDegree hp)
+      (fun z => by
+        simpa only [Pi.sub_apply, Pi.one_apply, bitVal_not, sub_sub_sub_cancel_left] using
+          abs_sub_comm (p z) _ ▸ hpf z)
+      (fun z => ⟨show -δ ≤ 1 - p z by linarith [(hpI z).2],
+        show 1 - p z ≤ 1 + δ by linarith [(hpI z).1]⟩)
+      (by grind)
   obtain ⟨F, hF, hFcard⟩ := exists_mem_eq_sup (sensitiveFamilies f x)
-    ⟨∅, mem_sensitiveFamilies.2 ⟨by simp, by simp⟩⟩ card
+    ⟨∅, by simp [IsSensitiveFamily]⟩ card
   rw [mem_sensitiveFamilies] at hF
-  rw [blockSensitivity, hx, blockSensitivityAt, hFcard]
+  rw [blockSensitivityAt, hFcard]
   set m := #F
   rcases Nat.eq_zero_or_pos m with hm | hm
   · rw [hm, Nat.cast_zero, mul_zero]
-    exact mul_nonneg hδ (by positivity)
-  set B : Fin m → Block n := fun j => (F.equivFin.symm j : Block n)
-  have hBF (j : Fin m) : B j ∈ F := (F.equivFin.symm j).property
-  have hBinj : Function.Injective B := fun j j' h =>
-    F.equivFin.symm.injective (Subtype.ext h)
+    positivity
+  let B : Fin m → Block n := fun j => F.equivFin.symm j
   have hB : Pairwise fun j j' => Disjoint (B j) (B j') := fun j j' hjj =>
-    hF.2 (hBF j) (hBF j') (hBinj.ne hjj)
-  -- normalize so that `f x` reads as `0`
-  set h : BitString n → ℝ := fun z => if f x then 1 - p z else p z
-  have hh : h ∈ lowDegree ℝ (Fin n) D := by
-    cases hfx : f x
-    · simpa [h, hfx] using hp
-    · convert one_sub_mem_lowDegree hp using 1
-      funext z
-      simp [h, hfx]
-  have hhf (z : BitString n) : |h z - bitVal ℝ (f z ^^ f x)| ≤ ε := by
-    have := hpf z
-    cases hfx : f x
-    · simpa [h, hfx] using this
-    · rw [← abs_neg] at this
-      convert this using 2
-      simp only [h, hfx, ↓reduceIte, Bool.xor_true, bitVal_not]
-      ring
-  -- the restriction to the subcube spanned by the blocks
-  set g : BitString m → ℝ := fun y => h (flipBlocks B x y)
-  have hg : g ∈ lowDegree ℝ (Fin m) D :=
-    comp_mem_lowDegree (bitVal_flipBlocks_mem_lowDegree hB x) hh
-  have hgI (y : BitString m) : g y ∈ Set.Icc (-δ) (1 + δ) := by
-    have h₁ := hpI (flipBlocks B x y)
-    simp only [g, h]
-    split_ifs
-    · exact ⟨by linarith [h₁.2], by linarith [h₁.1]⟩
-    · exact h₁
-  have hg₀ (y : BitString m) (hy : weight y = 0) : g y ≤ ε := by
-    have hy' : ({j | y j = true} : Finset (Fin m)) = ∅ := card_eq_zero.1 hy
-    simpa [g, flipBlocks, hy'] using (abs_le.1 (hhf (flipBlocks B x y))).2
-  have hg₁ (y : BitString m) (hy : weight y = 1) : 1 - ε ≤ g y := by
-    obtain ⟨j, hj⟩ := card_eq_one.1 hy
-    have hsens : f (flipBlock (B j) x) ≠ f x := hF.1 _ (hBF j)
-    have hxor : (f (flipBlock (B j) x) ^^ f x) = true := by simpa using hsens
-    have := (abs_le.1 (hhf (flipBlocks B x y))).1
-    simp only [flipBlocks, hj, singleton_biUnion, hxor, bitVal_true] at this
-    simp only [g, flipBlocks, hj, singleton_biUnion]
-    linarith
-  -- its symmetrization
-  obtain ⟨q, hqdeg, hq⟩ := exists_natDegree_le_eval_eq_layerAverage hg
-  have hlayer {k : ℕ} (hk : k ≤ m) :
-      ({x : BitString m | weight x = k} : Finset (BitString m)).Nonempty :=
-    weightLayer_nonempty hk
+    hF.2 (F.equivFin.symm j).property (F.equivFin.symm j').property fun h =>
+      hjj (F.equivFin.symm.injective (Subtype.ext h))
+  -- restrict to the subcube spanned by the blocks and symmetrize
+  obtain ⟨q, hqdeg, hq⟩ := exists_natDegree_le_eval_eq_layerAverage
+    (comp_mem_lowDegree (bitVal_flipBlocks_mem_lowDegree hB x) hp)
   have hqI (k : ℕ) (hk : k ≤ m) : q.eval (k : ℝ) ∈ Set.Icc (-δ) (1 + δ) := by
-    rw [hq k (by rw [Fintype.card_fin]; exact hk), layerAverage]
-    exact ⟨le_expect (hlayer hk) fun y _ => (hgI y).1,
-      expect_le (hlayer hk) fun y _ => (hgI y).2⟩
+    rw [hq k (by simpa using hk), layerAverage]
+    exact ⟨le_expect (weightLayer_nonempty hk) fun y _ => (hpI _).1,
+      expect_le (weightLayer_nonempty hk) fun y _ => (hpI _).2⟩
   have hq₀ : q.eval 0 ≤ ε := by
-    have := hq 0 (Nat.zero_le _)
-    rw [Nat.cast_zero] at this
-    rw [this, layerAverage]
-    exact expect_le (hlayer (Nat.zero_le m)) fun y hy => hg₀ y (mem_filter.1 hy).2
+    simpa only [Nat.cast_zero, layerAverage] using (hq 0 (Nat.zero_le _)).trans_le <|
+      expect_le (weightLayer_nonempty (Nat.zero_le m)) fun y hy => by
+        simpa [flipBlocks, card_eq_zero.1 (mem_filter.1 hy).2, hfx] using (abs_le.1 (hpf x)).2
   have hq₁ : 1 - ε ≤ q.eval 1 := by
-    have := hq 1 (by rw [Fintype.card_fin]; exact hm)
-    rw [Nat.cast_one] at this
-    rw [this, layerAverage]
-    exact le_expect (hlayer hm) fun y hy => hg₁ y (mem_filter.1 hy).2
+    simpa only [Nat.cast_one, layerAverage] using
+      (le_expect (weightLayer_nonempty hm) fun y hy => by
+        obtain ⟨j, hj⟩ := card_eq_one.1 (mem_filter.1 hy).2
+        have hft : f (flipBlock (B j) x) = true := by
+          simpa [IsSensitiveBlock, hfx] using hF.1 _ (F.equivFin.symm j).property
+        have := (abs_le.1 (hpf (flipBlock (B j) x))).1
+        simp only [flipBlocks, hj, singleton_biUnion, hft, bitVal_true] at this ⊢
+        linarith).trans_eq (hq 1 (by simpa using Nat.one_le_of_lt hm)).symm
   -- the mean value theorem on `[0, 1]`
   obtain ⟨ξ, hξ, hξq⟩ := exists_hasDerivAt_eq_slope (fun t => q.eval t)
-    (fun t => (derivative q).eval t) zero_lt_one q.continuous.continuousOn
-    fun t _ => q.hasDerivAt t
+    (fun t => (derivative q).eval t) zero_lt_one q.continuous.continuousOn fun t _ => q.hasDerivAt t
   rw [sub_zero, div_one] at hξq
-  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
   have := mul_le_sq_mul_of_le_abs_eval_derivative hqdeg hm hqI
-    (ξ := ξ) (c := 1 - 2 * ε) ⟨hξ.1.le, hξ.2.le.trans hm1⟩ hε.le
-    (by rw [hξq]; exact (by linarith : 1 - 2 * ε ≤ q.eval 1 - q.eval 0).trans (le_abs_self _))
+    (ξ := ξ) (c := 1 - 2 * ε) ⟨hξ.1.le, hξ.2.le.trans (by exact_mod_cast hm)⟩ (by linarith)
+    (hξq ▸ (by linarith : 1 - 2 * ε ≤ q.eval 1 - q.eval 0).trans (le_abs_self _))
   linarith
 
 /-- **The Nisan–Szegedy argument**: if a real function of degree at most `D` is within `ε` of `f`
@@ -222,20 +179,19 @@ theorem one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree {p : BitString 
     (1 - 2 * ε) * blockSensitivity f ≤ 2 * D ^ 2 := by
   rcases le_or_gt (1 - 2 * ε) 0 with hε | hε
   · exact (mul_nonpos_of_nonpos_of_nonneg hε (Nat.cast_nonneg _)).trans (by positivity)
-  have := one_sub_two_mul_mul_blockSensitivity_le_of_mem_Icc hp hpf (δ := ε) (fun x => ?_)
-    (by linarith)
-  · linarith
-  · have h₁ := abs_le.1 (hpf x)
-    have h₂ := bitVal_mem_Icc (f x)
-    exact ⟨by linarith [h₁.1, h₂.1], by linarith [h₁.2, h₂.2]⟩
+  have := one_sub_two_mul_mul_blockSensitivity_le_of_mem_Icc hp hpf (δ := ε) (fun x => by
+    have := abs_le.1 (hpf x)
+    cases hfx : f x <;> simp only [hfx, bitVal_false, bitVal_true] at this <;>
+      exact ⟨by linarith, by linarith⟩) (by linarith)
+  linarith
 
 /-- **Nisan–Szegedy**: `bs(f) ≤ 2 deg(f)²`. -/
 theorem blockSensitivity_le_two_mul_degree_sq (f : BooleanFunction n) :
     blockSensitivity f ≤ 2 * degree f ^ 2 := by
   have := one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree (f := f)
-    (p := fun x => bitVal ℝ (f x)) (mem_lowDegree_totalDegree _) (ε := 0) fun x => by simp
-  rw [mul_zero, sub_zero, one_mul] at this
-  exact_mod_cast this
+    (p := fun x => bitVal ℝ (f x)) ((degree_le_iff_mem_lowDegree (f := f)).1 le_rfl) (ε := 0)
+    fun x => by simp
+  exact_mod_cast (by linarith : (blockSensitivity f : ℝ) ≤ 2 * degree f ^ 2)
 
 /-- **Nisan–Szegedy for approximate degree**: `(1 - 2ε) bs(f) ≤ 2 adeg_ε(f)²` for `ε ≥ 0`. -/
 theorem one_sub_two_mul_mul_blockSensitivity_le {ε : ℝ≥0} (f : BooleanFunction n) :
@@ -248,15 +204,12 @@ theorem blockSensitivity_le_six_mul_approxDegree_sq (f : BooleanFunction n) :
     blockSensitivity f ≤ 6 * approxDegree (1 / 3) f ^ 2 := by
   have := one_sub_two_mul_mul_blockSensitivity_le (ε := 1 / 3) f
   norm_num only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at this
-  have h : (blockSensitivity f : ℝ) ≤ 6 * approxDegree (1 / 3) f ^ 2 := by linarith
-  exact_mod_cast h
+  exact_mod_cast (by linarith : (blockSensitivity f : ℝ) ≤ 6 * approxDegree (1 / 3) f ^ 2)
 
 /-- `bs(f) ≤ 2 s(f)⁴`, from Nisan–Szegedy and Huang's theorem `deg(f) ≤ s(f)²`. -/
 theorem blockSensitivity_le_two_mul_sensitivity_pow_four (f : BooleanFunction n) :
-    blockSensitivity f ≤ 2 * sensitivity f ^ 4 :=
-  (blockSensitivity_le_two_mul_degree_sq f).trans (Nat.mul_le_mul_left 2 (by
-    rw [show 4 = 2 * 2 from rfl, pow_mul]
-    exact Nat.pow_le_pow_left (degree_le_sensitivity_sq f) 2))
+    blockSensitivity f ≤ 2 * sensitivity f ^ 4 := by
+  grw [blockSensitivity_le_two_mul_degree_sq, degree_le_sensitivity_sq, ← pow_mul]
 
 end QueryComplexity
 

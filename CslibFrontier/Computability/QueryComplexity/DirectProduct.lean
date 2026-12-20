@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.CoordinateCap
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Capped adaptive direct products
@@ -85,67 +84,40 @@ theorem weightedSuccess_nonneg (t : DecisionTree ι β) (f : (ι → Bool) → O
     {ν : (ι → Bool) → ℝ} (hν : ∀ x, 0 ≤ ν x) : 0 ≤ t.weightedSuccess ν f :=
   sum_nonneg fun x _ => mul_nonneg (hν x) (ite_nonneg zero_le_one le_rfl)
 
-omit [Fintype ι] [DecidableEq ι] in
-private theorem restrictWeight_nonneg {ν : (ι → Bool) → ℝ} (hν : ∀ x, 0 ≤ ν x)
-    (q : ι) (b : Bool) : ∀ x, 0 ≤ restrictWeight ν q b x :=
-  fun x => ite_nonneg (hν x) le_rfl
-
 private theorem weightedSuccess_node (f : (ι → Bool) → Option β) (ν : (ι → Bool) → ℝ)
     (q : ι) (t₀ t₁ : DecisionTree ι β) :
     (node q t₀ t₁).weightedSuccess ν f =
       t₀.weightedSuccess (restrictWeight ν q false) f +
         t₁.weightedSuccess (restrictWeight ν q true) f := by
-  unfold weightedSuccess restrictWeight
-  rw [← sum_add_distrib]
+  simp only [weightedSuccess, restrictWeight, ← sum_add_distrib]
   exact sum_congr rfl fun x _ => by cases hx : x q <;> simp [eval_node, hx]
 
 section Budget
 
 variable [Fintype β] [Nonempty β]
 
+/-- One step of the private dynamic programme: stop or query a coordinate. -/
+private noncomputable def budgetStep (v : ((ι → Bool) → ℝ) → ℝ)
+    (ν : (ι → Bool) → ℝ) : Option ι → ℝ
+  | none => v ν
+  | some q => v (restrictWeight ν q false) + v (restrictWeight ν q true)
+
 /-- A private dynamic programme for the best weighted success at a fixed query budget. -/
 private noncomputable def budgetValue (f : (ι → Bool) → Option β) :
     ℕ → ((ι → Bool) → ℝ) → ℝ
   | 0, ν => (univ : Finset β).sup' univ_nonempty fun b => (leaf b).weightedSuccess ν f
-  | c + 1, ν => (univ : Finset (Option ι)).sup' ⟨none, mem_univ _⟩ fun o =>
-      match o with
-      | none => budgetValue f c ν
-      | some q => budgetValue f c (restrictWeight ν q false) +
-          budgetValue f c (restrictWeight ν q true)
-
-private theorem budgetValue_le_succ (f : (ι → Bool) → Option β) (c : ℕ)
-    (ν : (ι → Bool) → ℝ) : budgetValue f c ν ≤ budgetValue f (c + 1) ν := by
-  rw [budgetValue]
-  exact le_sup' (f := fun o : Option ι => match o with
-    | none => budgetValue f c ν
-    | some q => budgetValue f c (restrictWeight ν q false) +
-        budgetValue f c (restrictWeight ν q true)) (mem_univ none)
-
-private theorem budgetValue_add_le (f : (ι → Bool) → Option β) (c : ℕ)
-    (ν : (ι → Bool) → ℝ) (q : ι) :
-    budgetValue f c (restrictWeight ν q false) + budgetValue f c (restrictWeight ν q true)
-      ≤ budgetValue f (c + 1) ν := by
-  rw [budgetValue]
-  exact le_sup' (f := fun o : Option ι => match o with
-    | none => budgetValue f c ν
-    | some q => budgetValue f c (restrictWeight ν q false) +
-        budgetValue f c (restrictWeight ν q true)) (mem_univ (some q))
-
-private theorem budgetValue_mono (f : (ι → Bool) → Option β) {c d : ℕ} (h : c ≤ d)
-    (ν : (ι → Bool) → ℝ) : budgetValue f c ν ≤ budgetValue f d ν := by
-  induction d, h using Nat.le_induction with
-  | base => exact le_rfl
-  | succ d _ ih => exact ih.trans (budgetValue_le_succ f d ν)
+  | c + 1, ν => (univ : Finset (Option ι)).sup' ⟨none, mem_univ _⟩ (budgetStep (budgetValue f c) ν)
 
 private theorem leafSuccess_le_budgetValue (f : (ι → Bool) → Option β) (c : ℕ)
     (ν : (ι → Bool) → ℝ) (b : β) : (leaf b).weightedSuccess ν f ≤ budgetValue f c ν :=
-  (le_sup' (f := fun b : β => (leaf b).weightedSuccess ν f) (mem_univ b)).trans
-    (budgetValue_mono f (Nat.zero_le c) ν)
+  (le_sup' (f := fun b : β => (leaf b).weightedSuccess ν f) (mem_univ b)).trans <|
+    monotone_nat_of_le_succ (f := fun k => budgetValue f k ν)
+      (fun k => le_sup' (budgetStep (budgetValue f k) ν) (mem_univ none)) (Nat.zero_le c)
 
 private theorem budgetValue_nonneg (f : (ι → Bool) → Option β) (c : ℕ)
     {ν : (ι → Bool) → ℝ} (hν : ∀ x, 0 ≤ ν x) : 0 ≤ budgetValue f c ν :=
-  let ⟨b⟩ := ‹Nonempty β›
-  (weightedSuccess_nonneg (leaf b) f hν).trans (leafSuccess_le_budgetValue f c ν b)
+  Nonempty.elim ‹_› fun b =>
+    (weightedSuccess_nonneg (leaf b) f hν).trans (leafSuccess_le_budgetValue f c ν b)
 
 /-- The finite recursion is attained by a tree. -/
 private theorem exists_tree_budgetValue_le (f : (ι → Bool) → Option β) (c : ℕ)
@@ -153,30 +125,16 @@ private theorem exists_tree_budgetValue_le (f : (ι → Bool) → Option β) (c 
     ∃ t : DecisionTree ι β, t.depth ≤ c ∧ budgetValue f c ν ≤ t.weightedSuccess ν f := by
   induction c generalizing ν with
   | zero =>
-    obtain ⟨b, -, hb⟩ := exists_mem_eq_sup' (s := (univ : Finset β)) univ_nonempty
-      fun b => (leaf b).weightedSuccess ν f
+    obtain ⟨b, -, hb⟩ := exists_mem_eq_sup' univ_nonempty fun b : β => (leaf b).weightedSuccess ν f
     exact ⟨leaf b, le_rfl, hb.le⟩
   | succ c ih =>
-    obtain ⟨o, -, ho⟩ := exists_mem_eq_sup' (s := (univ : Finset (Option ι))) ⟨none, mem_univ _⟩
-      fun | none => budgetValue f c ν
-          | some q => budgetValue f c (restrictWeight ν q false) +
-              budgetValue f c (restrictWeight ν q true)
-    rw [budgetValue, ho]
-    rcases o with _ | q
-    · obtain ⟨t, ht, h⟩ := ih ν
-      exact ⟨t, ht.trans (Nat.le_succ _), h⟩
+    obtain ⟨_ | q, -, ho⟩ := exists_mem_eq_sup' (s := univ) ⟨none, mem_univ _⟩
+      (budgetStep (budgetValue f c) ν)
+    · exact (ih ν).imp fun _ ⟨ht, h⟩ => ⟨ht.trans (Nat.le_succ _), ho.trans_le h⟩
     · obtain ⟨t₀, ht₀, h₀⟩ := ih (restrictWeight ν q false)
       obtain ⟨t₁, ht₁, h₁⟩ := ih (restrictWeight ν q true)
-      refine ⟨node q t₀ t₁, by simp only [depth_node]; omega, ?_⟩
-      rw [weightedSuccess_node]
-      exact add_le_add h₀ h₁
-
-private theorem budgetValue_le_of_forall {f : (ι → Bool) → Option β} {c : ℕ}
-    {ν : (ι → Bool) → ℝ} {b : ℝ}
-    (h : ∀ t : DecisionTree ι β, t.depth ≤ c → t.weightedSuccess ν f ≤ b) :
-    budgetValue f c ν ≤ b := by
-  obtain ⟨t, ht, hle⟩ := exists_tree_budgetValue_le f c ν
-  exact hle.trans (h t ht)
+      exact ⟨node q t₀ t₁, by simp only [depth_node]; omega,
+        ho.trans_le (weightedSuccess_node f ν q t₀ t₁ ▸ add_le_add h₀ h₁)⟩
 
 end Budget
 
@@ -193,8 +151,7 @@ correct. Each coordinate has its own partial function and weight. -/
 theorem productSuccess_leaf (ν : J → (ι → Bool) → ℝ)
     (f : J → (ι → Bool) → Option β) (s : J → β) :
     (leaf s).productSuccess ν f = ∏ j, (leaf (s j)).weightedSuccess (ν j) (f j) := by
-  unfold productSuccess weightedSuccess
-  rw [prod_univ_sum, Fintype.piFinset_univ]
+  simp only [productSuccess, weightedSuccess, prod_univ_sum, Fintype.piFinset_univ]
   refine sum_congr rfl fun U _ => ?_
   simp only [eval_leaf, prod_mul_distrib]
   exact congrArg (_ * ·) (Fintype.prod_boole (p := fun j => f j (U j) = some (s j))).symm
@@ -205,17 +162,15 @@ private theorem productSuccess_node (f : J → (ι → Bool) → Option β)
     (node (h, q) t₀ t₁).productSuccess ν f =
       t₀.productSuccess (Function.update ν h (restrictWeight (ν h) q false)) f +
         t₁.productSuccess (Function.update ν h (restrictWeight (ν h) q true)) f := by
-  unfold productSuccess
-  rw [← sum_add_distrib]
+  simp only [productSuccess, ← sum_add_distrib]
   refine sum_congr rfl fun U _ => ?_
   have hsplit (b : Bool) : ∏ j, Function.update ν h (restrictWeight (ν h) q b) j (U j) =
       (if U h q = b then 1 else 0) * ∏ j, ν j (U j) := by
-    simp_rw [Function.apply_update (fun j w => w (U j)) ν h (restrictWeight (ν h) q b)]
-    rw [prod_update_of_mem (mem_univ h), sdiff_singleton_eq_erase,
-      ← mul_prod_erase univ (fun j => ν j (U j)) (mem_univ h)]
+    rw [← mul_prod_erase univ _ (mem_univ h),
+      ← mul_prod_erase univ (fun j => ν j (U j)) (mem_univ h), Function.update_self,
+      prod_congr rfl fun j hj => congrFun (Function.update_of_ne (ne_of_mem_erase hj) _ _) (U j)]
     by_cases hq : U h q = b <;> simp [restrictWeight, hq]
-  rw [hsplit, hsplit]
-  cases hq : U h q <;> simp [eval_node, Function.uncurry, hq]
+  cases hq : U h q <;> simp [hsplit, eval_node, Function.uncurry, hq]
 
 section DirectProduct
 
@@ -227,37 +182,29 @@ private theorem productSuccess_le_prod_budgetValue (f : J → (ι → Bool) → 
     t.productSuccess ν f ≤ ∏ j, budgetValue (f j) (c j) (ν j) := by
   induction t generalizing ν c with
   | leaf s =>
-    rw [productSuccess_leaf]
-    exact prod_le_prod₀ (fun j _ => weightedSuccess_nonneg (leaf (s j)) (f j) (hν j))
+    exact (productSuccess_leaf ν f s).symm ▸ prod_le_prod₀
+      (fun j _ => weightedSuccess_nonneg (leaf (s j)) (f j) (hν j))
       fun j _ => leafSuccess_le_budgetValue (f j) (c j) (ν j) (s j)
   | node p t₀ t₁ ih₀ ih₁ =>
     obtain ⟨h, q⟩ := p
     obtain ⟨h0, h₀, h₁⟩ := capped_node_iff.mp ht
     have hν' (b : Bool) (j : J) (x : ι → Bool) :
-        0 ≤ Function.update ν h (restrictWeight (ν h) q b) j x := by
-      rcases eq_or_ne j h with rfl | hj
-      · simpa using restrictWeight_nonneg (hν j) q b x
-      · simpa [Function.update_of_ne hj] using hν j x
+        0 ≤ Function.update ν h (restrictWeight (ν h) q b) j x :=
+      if hj : j = h then by simpa [hj, restrictWeight] using ite_nonneg (hν h x) le_rfl
+      else by simpa [hj] using hν j x
     have hprod (b : Bool) : ∏ j, budgetValue (f j) (Function.update c h (c h - 1) j)
           (Function.update ν h (restrictWeight (ν h) q b) j) =
         budgetValue (f h) (c h - 1) (restrictWeight (ν h) q b) *
           ∏ j ∈ univ.erase h, budgetValue (f j) (c j) (ν j) := by
-      simp_rw [Function.apply_update₂ (fun j n w => budgetValue (f j) n w)
-        c ν h (c h - 1) (restrictWeight (ν h) q b)]
-      rw [prod_update_of_mem (mem_univ h), sdiff_singleton_eq_erase]
-    rw [productSuccess_node]
-    calc _ ≤ _ := add_le_add (ih₀ _ _ (hν' false) h₀) (ih₁ _ _ (hν' true) h₁)
-      _ = (budgetValue (f h) (c h - 1) (restrictWeight (ν h) q false) +
-            budgetValue (f h) (c h - 1) (restrictWeight (ν h) q true)) *
-          ∏ j ∈ univ.erase h, budgetValue (f j) (c j) (ν j) := by
-            rw [hprod, hprod, add_mul]
-      _ ≤ budgetValue (f h) (c h) (ν h) *
-          ∏ j ∈ univ.erase h, budgetValue (f j) (c j) (ν j) :=
-            mul_le_mul_of_nonneg_right
-              (Nat.sub_add_cancel h0 ▸ budgetValue_add_le (f h) (c h - 1) (ν h) q)
-              (prod_nonneg fun j _ => budgetValue_nonneg (f j) (c j) (hν j))
-      _ = ∏ j, budgetValue (f j) (c j) (ν j) :=
-        mul_prod_erase univ (fun j => budgetValue (f j) (c j) (ν j)) (mem_univ h)
+      rw [← mul_prod_erase univ _ (mem_univ h), Function.update_self, Function.update_self]
+      exact congrArg (_ * ·) (prod_congr rfl fun j hj => by simp [ne_of_mem_erase hj])
+    rw [productSuccess_node,
+      ← mul_prod_erase univ (fun j => budgetValue (f j) (c j) (ν j)) (mem_univ h)]
+    refine ((add_le_add (ih₀ _ _ (hν' false) h₀) (ih₁ _ _ (hν' true) h₁)).trans_eq
+      (by rw [hprod, hprod, add_mul])).trans (mul_le_mul_of_nonneg_right ?_
+        (prod_nonneg fun j _ => budgetValue_nonneg (f j) (c j) (hν j)))
+    rw [← Nat.sub_add_cancel h0, budgetValue]
+    exact le_sup' (budgetStep (budgetValue (f h) (c h - 1)) (ν h)) (mem_univ (some q))
 
 end DirectProduct
 
@@ -274,11 +221,12 @@ theorem productSuccess_le_prod {f : J → (ι → Bool) → Option β} {ν : J �
     {c : J → ℕ} {b : J → ℝ} (hν : ∀ j x, 0 ≤ ν j x)
     (hb : ∀ j (t : DecisionTree ι β), t.depth ≤ c j → t.weightedSuccess (ν j) (f j) ≤ b j)
     (t : DecisionTree (J × ι) (J → β)) (ht : t.Capped c) :
-    t.productSuccess ν f ≤ ∏ j, b j := by
-  let := Fintype.ofFinite β
-  refine (productSuccess_le_prod_budgetValue f t ν c hν ht).trans ?_
-  exact prod_le_prod₀ (fun j _ => budgetValue_nonneg (f j) (c j) (hν j))
-    fun j _ => budgetValue_le_of_forall (hb j)
+    t.productSuccess ν f ≤ ∏ j, b j :=
+  let _ := Fintype.ofFinite β
+  (productSuccess_le_prod_budgetValue f t ν c hν ht).trans <|
+    prod_le_prod₀ (fun j _ => budgetValue_nonneg (f j) (c j) (hν j)) fun j _ =>
+      let ⟨t', ht', hle⟩ := exists_tree_budgetValue_le (f j) (c j) (ν j)
+      hle.trans (hb j t' ht')
 
 /-- The capped direct product bound after drawing side information `s`, independent of the
 inputs, from a finitely supported probability distribution `p` and running the tree `T s`.

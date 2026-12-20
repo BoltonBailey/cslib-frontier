@@ -92,9 +92,9 @@ theorem sum_sum_sensitiveCoords_update {M : Type*} [AddCommMonoid M] (f : Boolea
       ∑ x, ∑ i ∈ sensitiveCoords f x, g i x := by
   simp only [sensitiveCoords, sum_filter]
   rw [sum_comm, sum_comm (f := fun x i => if IsSensitiveCoord f x i then g i x else 0)]
-  refine sum_congr rfl fun i _ => ?_
-  rw [← sum_update_not i fun x => if IsSensitiveCoord f x i then g i x else 0]
-  simp only [isSensitiveCoord_update_not_iff]
+  exact sum_congr rfl fun i _ => by
+    simpa only [isSensitiveCoord_update_not_iff] using
+      sum_update_not i fun x => if IsSensitiveCoord f x i then g i x else 0
 
 /-- The **sensitivity graph** `G_f` of `f` [AaronsonBenDavidKothariRaoTal2021]: the subgraph of
 the cube joining `x` and `x ⊕ eᵢ` when `i` is sensitive for `f` at `x`, that is, when
@@ -126,9 +126,8 @@ instance instDecidableRelSensitivityGraphAdj (f : BooleanFunction n) :
 coordinates. -/
 theorem neighborFinset_sensitivityGraph (f : BooleanFunction n) (x : BitString n) :
     (sensitivityGraph f).neighborFinset x =
-      (sensitiveCoords f x).image fun i => update x i (!x i) := by
-  ext
-  simp [sensitivityGraph_adj]
+      (sensitiveCoords f x).image fun i => update x i (!x i) :=
+  Finset.ext fun _ => by simp [sensitivityGraph_adj]
 
 /-- The adjacency matrix of the sensitivity graph sums over the neighbors across sensitive
 coordinates: `(A_f v)(x) = ∑_{i sensitive at x} v(x ⊕ eᵢ)`. -/
@@ -168,10 +167,6 @@ theorem inner_toEuclideanCLM_adjMatrix_sensitivityGraph (f : BooleanFunction n)
   simp only [Matrix.inner_toEuclideanCLM, dotProduct, adjMatrix_sensitivityGraph_mulVec_apply,
     mul_sum]
 
-private theorem norm_toLp_sq (v : BitString n → ℝ) :
-    ‖(WithLp.toLp 2 v : EuclideanSpace ℝ (BitString n))‖ ^ 2 = ∑ x, v x ^ 2 :=
-  EuclideanSpace.real_norm_sq_eq _
-
 /-- **Lower criterion**: a nonzero nonnegative `v` with `c v(x) ≤ (A_f v)(x)` at every point
 witnesses `c ≤ λ(f)`. -/
 theorem le_spectralSensitivity_of_le_sum {f : BooleanFunction n} {v : BitString n → ℝ} {c : ℝ}
@@ -182,12 +177,13 @@ theorem le_spectralSensitivity_of_le_sum {f : BooleanFunction n} {v : BitString 
   set w : EuclideanSpace ℝ (BitString n) := WithLp.toLp 2 v
   have hw : 0 < ‖w‖ := norm_pos_iff.2 fun h0 => hv0 (congrArg WithLp.ofLp h0)
   have h₁ : c * ‖w‖ ^ 2 ≤ inner ℝ w (A w) := by
-    rw [norm_toLp_sq, inner_toEuclideanCLM_adjMatrix_sensitivityGraph, mul_sum]
+    rw [EuclideanSpace.real_norm_sq_eq, inner_toEuclideanCLM_adjMatrix_sensitivityGraph, mul_sum]
     exact sum_le_sum fun x _ => by
-      rw [← mul_sum]; nlinarith [hv x, mul_nonneg (hv x) (sub_nonneg.2 (h x))]
-  have h₂ : inner ℝ w (A w) ≤ ‖A‖ * ‖w‖ ^ 2 :=
-    (real_inner_le_norm _ _).trans (by have := A.le_opNorm w; nlinarith [norm_nonneg w])
-  exact le_of_mul_le_mul_right (h₁.trans h₂) (pow_pos hw 2)
+      rw [← mul_sum, sq, mul_left_comm]
+      exact mul_le_mul_of_nonneg_left (h x) (hv x)
+  rw [spectralSensitivity_eq_opNorm]
+  exact le_of_mul_le_mul_right (h₁.trans <| (real_inner_le_norm _ _).trans <| by
+    nlinarith [A.le_opNorm w, norm_nonneg w]) (by positivity)
 
 /-- **Upper criterion**: `λ(f) ≤ K` if `⟨u, A_f w⟩ ≤ K` for all nonnegative unit vectors `u`
 and `w`. Since `A_f` has nonnegative entries, replacing a pair of unit vectors by their absolute
@@ -197,31 +193,23 @@ theorem spectralSensitivity_le_of_forall_sum_le {f : BooleanFunction n} {K : ℝ
       ∑ x, ∑ i ∈ sensitiveCoords f x, u x * w (update x i (!x i)) ≤ K) :
     spectralSensitivity f ≤ K := by
   refine ContinuousLinearMap.opNorm_le_bound _ hK fun z => ?_
-  set A := Matrix.toEuclideanCLM (𝕜 := ℝ) ((sensitivityGraph f).adjMatrix ℝ)
-  set y := A z
+  set y := Matrix.toEuclideanCLM (𝕜 := ℝ) ((sensitivityGraph f).adjMatrix ℝ) z
   rcases (norm_nonneg y).eq_or_lt with ha | ha
-  · rw [← ha]; positivity
-  rcases (norm_nonneg z).eq_or_lt with hb | hb
-  · simp [y, norm_eq_zero.1 hb.symm] at ha
-  -- `a² = ⟨y, A z⟩` is at most the form at the absolute values of `y` and `z`
+  · exact ha ▸ by positivity
+  have hb : 0 < ‖z‖ := (norm_nonneg z).lt_of_ne' fun h0 => by simp [y, norm_eq_zero.1 h0] at ha
   have h₁ : ‖y‖ ^ 2 ≤ ∑ x, ∑ i ∈ sensitiveCoords f x,
-      |y.ofLp x| * |z.ofLp (update x i (!x i))| := by
-    rw [← real_inner_self_eq_norm_sq]
-    change inner ℝ (WithLp.toLp 2 y.ofLp) (A (WithLp.toLp 2 z.ofLp)) ≤ _
-    rw [inner_toEuclideanCLM_adjMatrix_sensitivityGraph]
-    refine sum_le_sum fun x _ => sum_le_sum fun i _ => ?_
-    rw [← abs_mul]
-    exact le_abs_self _
-  -- the form at the normalized absolute values is at most `K`
+      |y.ofLp x| * |z.ofLp (update x i (!x i))| :=
+    real_inner_self_eq_norm_sq y ▸
+      (inner_toEuclideanCLM_adjMatrix_sensitivityGraph f y.ofLp z.ofLp).symm ▸
+      sum_le_sum fun x _ => sum_le_sum fun i _ =>
+        abs_mul (y.ofLp x) (z.ofLp (update x i (!x i))) ▸ le_abs_self _
   have hsq (v : EuclideanSpace ℝ (BitString n)) (hv : 0 < ‖v‖) :
       ∑ x, (|v.ofLp x| / ‖v‖) ^ 2 = 1 := by
-    simp only [div_pow, sq_abs, ← sum_div, ← norm_toLp_sq]
-    exact div_self (pow_pos hv 2).ne'
+    simpa only [div_pow, sq_abs, ← sum_div, ← EuclideanSpace.real_norm_sq_eq] using
+      div_self (pow_pos hv 2).ne'
   have h₂ := h (fun x => |y.ofLp x| / ‖y‖) (fun x => |z.ofLp x| / ‖z‖)
-    (fun _ => div_nonneg (abs_nonneg _) ha.le) (fun _ => div_nonneg (abs_nonneg _) hb.le)
-    (hsq y ha) (hsq z hb)
-  simp only [div_mul_div_comm, ← sum_div] at h₂
-  rw [div_le_iff₀ (mul_pos ha hb)] at h₂
+    (fun _ => by positivity) (fun _ => by positivity) (hsq y ha) (hsq z hb)
+  simp only [div_mul_div_comm, ← sum_div, div_le_iff₀ (by positivity : 0 < ‖y‖ * ‖z‖)] at h₂
   nlinarith
 
 /-- **Spectral sensitivity is at most sensitivity**: `λ(f) ≤ s(f)`, the second step of Huang's
@@ -229,24 +217,20 @@ proof [AaronsonBenDavidKothariRaoTal2021]. By `2 u(x) w(y) ≤ u(x)² + w(y)²`,
 vectors is at most half the sum of `s_x(f) u(x)²` and `s_y(f) w(y)²` over the points. -/
 theorem spectralSensitivity_le_sensitivity (f : BooleanFunction n) :
     spectralSensitivity f ≤ sensitivity f := by
-  refine spectralSensitivity_le_of_forall_sum_le (Nat.cast_nonneg _) fun u w _ _ hu1 hw1 => ?_
+  refine spectralSensitivity_le_of_forall_sum_le (by positivity) fun u w _ _ hu1 hw1 => ?_
   have hdeg (v : BitString n → ℝ) (hv1 : ∑ x, v x ^ 2 = 1) :
       ∑ x, ∑ _i ∈ sensitiveCoords f x, v x ^ 2 ≤ sensitivity f :=
-    calc ∑ x, ∑ _i ∈ sensitiveCoords f x, v x ^ 2 = ∑ x, (sensitivityAt f x : ℝ) * v x ^ 2 := by
-          simp [sum_const, sensitivityAt]
-      _ ≤ ∑ x, (sensitivity f : ℝ) * v x ^ 2 := sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_right (Nat.cast_le.2 (sensitivityAt_le_sensitivity f x))
-            (sq_nonneg _)
-      _ = sensitivity f := by rw [← mul_sum, hv1, mul_one]
-  have h₁ := hdeg u hu1
-  have h₂ := sum_sum_sensitiveCoords_update f (fun _ y => w y ^ 2) ▸ hdeg w hw1
-  have h₃ : ∑ x, ∑ i ∈ sensitiveCoords f x, u x * w (update x i (!x i)) ≤
-      (∑ x, ∑ _i ∈ sensitiveCoords f x, u x ^ 2 +
-        ∑ x, ∑ i ∈ sensitiveCoords f x, w (update x i (!x i)) ^ 2) / 2 := by
-    simp only [← sum_add_distrib, sum_div]
-    exact sum_le_sum fun x _ => sum_le_sum fun i _ =>
-      by nlinarith [sq_nonneg (u x - w (update x i (!x i)))]
-  linarith
+    (sum_le_sum fun x _ => by
+      simpa only [sum_const, nsmul_eq_mul, sensitivityAt] using mul_le_mul_of_nonneg_right
+        (Nat.cast_le.2 (sensitivityAt_le_sensitivity f x)) (sq_nonneg (v x))).trans_eq
+      (by rw [← mul_sum, hv1, mul_one])
+  have h₃ : 2 * ∑ x, ∑ i ∈ sensitiveCoords f x, u x * w (update x i (!x i)) ≤
+      ∑ x, ∑ _i ∈ sensitiveCoords f x, u x ^ 2 +
+        ∑ x, ∑ i ∈ sensitiveCoords f x, w (update x i (!x i)) ^ 2 := by
+    simpa only [mul_sum, ← sum_add_distrib] using sum_le_sum fun x _ =>
+      sum_le_sum fun i _ => (by nlinarith [sq_nonneg (u x - w (update x i (!x i)))] :
+        2 * (u x * w (update x i (!x i))) ≤ u x ^ 2 + w (update x i (!x i)) ^ 2)
+  linarith [hdeg u hu1, sum_sum_sensitiveCoords_update f (fun _ y => w y ^ 2) ▸ hdeg w hw1]
 
 end BitString
 
@@ -260,23 +244,21 @@ Theorem 1, from the proof of [Huang2019]. -/
 theorem degree_le_spectralSensitivity_sq (f : BooleanFunction n) :
     (degree f : ℝ) ≤ spectralSensitivity f ^ 2 := by
   rcases Nat.eq_zero_or_pos (degree f) with h0 | hpos
-  · rw [h0, Nat.cast_zero]; positivity
+  · simpa [h0] using sq_nonneg (spectralSensitivity f)
   rw [degree_eq_totalDegree_signVal] at hpos ⊢
   obtain ⟨S, hS, hne⟩ := exists_card_eq_totalDegree_fourierCoeff_ne_zero hpos.ne'
   obtain ⟨V, hV, hsens⟩ := exists_two_pow_lt_two_mul_card_forall_isSensitiveCoord hne
   obtain ⟨v, hv, hv0, hvV, hvS⟩ := exists_nonneg_ne_zero_sqrt_card_mul_le_sum
     (by rwa [Fintype.card_fin]) S
-  have h : √(#S : ℝ) ≤ spectralSensitivity f := by
-    refine le_spectralSensitivity_of_le_sum hv hv0 fun x => ?_
-    by_cases hx : x ∈ V
-    · exact (hvS x).trans (sum_le_sum_of_subset_of_nonneg
-        (fun i hi => mem_sensitiveCoords.2 (hsens x hx i (mem_filter.1 hi).1 (mem_filter.1 hi).2))
-        fun _ _ _ => hv _)
-    · rw [hvV x hx, mul_zero]
-      exact sum_nonneg fun _ _ => hv _
-  rw [← hS]
-  calc (#S : ℝ) = √(#S : ℝ) ^ 2 := (Real.sq_sqrt (Nat.cast_nonneg _)).symm
-    _ ≤ spectralSensitivity f ^ 2 := by gcongr
+  have h : √(#S : ℝ) ≤ spectralSensitivity f := le_spectralSensitivity_of_le_sum hv hv0 fun x =>
+    if hx : x ∈ V then (hvS x).trans <| sum_le_sum_of_subset_of_nonneg
+      (fun i hi => mem_sensitiveCoords.2 (hsens x hx i (mem_filter.1 hi).1 (mem_filter.1 hi).2))
+      fun _ _ _ => hv _
+    else by
+      simpa only [hvV x hx, mul_zero] using
+        sum_nonneg fun i (_ : i ∈ sensitiveCoords f x) => hv (update x i (!x i))
+  rw [← hS, ← Real.sq_sqrt (Nat.cast_nonneg #S)]
+  gcongr
 
 end QueryComplexity
 

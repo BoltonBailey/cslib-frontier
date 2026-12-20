@@ -96,8 +96,7 @@ private theorem sum_filter_mem_subset_eq (S : Finset (Fin n)) (w : Block n → �
       ∑ B, ((B ∩ S).card : ℝ) * w B := by
   simp only [Finset.sum_filter]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun B _ => ?_
-  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Finset.filter_mem_eq_inter,
+  simp only [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Finset.filter_mem_eq_inter,
     Finset.inter_comm]
 
 /-- A packing has total weight at most the size of any certificate for `f` at `x`: every sensitive
@@ -105,17 +104,14 @@ block meets the certificate in at least one coordinate. -/
 theorem sum_le_card_of_isCertificate {f : BooleanFunction n} {x : BitString n}
     {w : Block n → ℝ} (hw : IsFractionalBlockPacking f x w) {S : Finset (Fin n)}
     (hS : IsCertificate f x S) : ∑ B, w B ≤ S.card := by
-  calc ∑ B, w B ≤ ∑ B, ((B ∩ S).card : ℝ) * w B := by
-        refine Finset.sum_le_sum fun B _ => ?_
+  calc ∑ B, w B ≤ ∑ B, ((B ∩ S).card : ℝ) * w B := Finset.sum_le_sum fun B _ => by
         by_cases hB : IsSensitiveBlock f x B
-        · have h1 : (1 : ℝ) ≤ (B ∩ S).card := by
-            exact_mod_cast (sensitiveBlock_inter_nonempty hB hS).card_pos
-          exact le_mul_of_one_le_left (hw.1 B) h1
+        · exact le_mul_of_one_le_left (hw.1 B)
+            (by exact_mod_cast (sensitiveBlock_inter_nonempty hB hS).card_pos)
         · simp [hw.2.1 B hB]
     _ = ∑ i ∈ S, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B :=
         (sum_filter_mem_subset_eq S w).symm
-    _ ≤ ∑ _i ∈ S, (1 : ℝ) := Finset.sum_le_sum fun i _ => hw.2.2 i
-    _ = S.card := by simp
+    _ ≤ S.card := by simpa using Finset.sum_le_sum fun i (_ : i ∈ S) => hw.2.2 i
 
 /-- A packing has total weight at most `n`, so the supremum that defines `fbs_x(f)` is finite. -/
 theorem sum_le_card_of_isFractionalBlockPacking {f : BooleanFunction n} {x : BitString n}
@@ -146,32 +142,23 @@ theorem fractionalBlockSensitivityAt_nonneg (f : BooleanFunction n) (x : BitStri
 /-- Block sensitivity is the integral version of the same program. -/
 theorem blockSensitivityAt_le_fractionalBlockSensitivityAt (f : BooleanFunction n)
     (x : BitString n) : (blockSensitivityAt f x : ℝ) ≤ fractionalBlockSensitivityAt f x := by
-  have hne : (sensitiveFamilies f x).Nonempty :=
-    ⟨∅, by simp [IsSensitiveFamily]⟩
-  obtain ⟨F, hF, hsup⟩ := Finset.exists_mem_eq_sup _ hne Finset.card
+  obtain ⟨F, hF, hsup⟩ := Finset.exists_mem_eq_sup (sensitiveFamilies f x)
+    ⟨∅, by simp [IsSensitiveFamily]⟩ Finset.card
   rw [mem_sensitiveFamilies] at hF
   have hw : IsFractionalBlockPacking f x fun B => if B ∈ F then 1 else 0 := by
-    refine ⟨fun B => by dsimp only; split_ifs <;> norm_num, fun B hB => ?_, fun i => ?_⟩
-    · simp only [ite_eq_right_iff, one_ne_zero, imp_false]
-      exact fun hBF => hB (hF.1 B hBF)
-    · rw [Finset.sum_boole]
-      have : ((Finset.univ.filter fun B : Block n => i ∈ B).filter (· ∈ F)).card ≤ 1 := by
-        refine Finset.card_le_one.2 fun P hP Q hQ => ?_
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hP hQ
-        by_contra hPQ
-        exact Finset.disjoint_left.1 (hF.2 hP.2 hQ.2 hPQ) hP.1 hQ.1
-      exact_mod_cast this
-  have := sum_le_fractionalBlockSensitivityAt hw
-  rw [Finset.sum_boole] at this
-  rw [blockSensitivityAt, hsup]
-  simpa using this
+    refine ⟨fun B => by positivity,
+      fun B hB => ite_eq_right fun hBF => hB (hF.1 B hBF), fun i => ?_⟩
+    rw [Finset.sum_boole]
+    exact_mod_cast Finset.card_le_one.2 fun P hP Q hQ => by_contra fun hPQ => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hP hQ
+      exact Finset.disjoint_left.1 (hF.2 hP.2 hQ.2 hPQ) hP.1 hQ.1
+  simpa [blockSensitivityAt, hsup] using sum_le_fractionalBlockSensitivityAt hw
 
 /-- Pointwise certificate bound: `fbs_x(f) ≤ C(f, x)`. -/
 theorem fractionalBlockSensitivityAt_le_certificateComplexityAt (f : BooleanFunction n)
     (x : BitString n) : fractionalBlockSensitivityAt f x ≤ certificateComplexityAt f x := by
   obtain ⟨S, hS, hcard⟩ := exists_isCertificate_card_eq f x
-  rw [← hcard]
-  exact ciSup_le fun w => sum_le_card_of_isCertificate w.property hS
+  exact hcard ▸ ciSup_le fun w => sum_le_card_of_isCertificate w.property hS
 
 /-- `fbs_x(f)` is at most the number of coordinates. -/
 theorem fractionalBlockSensitivityAt_le_card (f : BooleanFunction n) (x : BitString n) :
@@ -192,8 +179,7 @@ theorem blockSensitivity_le_fractionalBlockSensitivity (f : BooleanFunction n) :
     (blockSensitivity f : ℝ) ≤ fractionalBlockSensitivity f := by
   obtain ⟨x, -, hx⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty
     (blockSensitivityAt f)
-  rw [blockSensitivity, hx]
-  exact (blockSensitivityAt_le_fractionalBlockSensitivityAt f x).trans
+  exact (hx ▸ blockSensitivityAt_le_fractionalBlockSensitivityAt f x).trans
     (fractionalBlockSensitivityAt_le_fractionalBlockSensitivity f x)
 
 /-- `fbs(f) ≤ C(f)`. -/
@@ -206,11 +192,9 @@ theorem fractionalBlockSensitivity_le_certificateComplexity (f : BooleanFunction
 /-- A sensitive block makes `fbs_x(f)` at least `1`. -/
 theorem one_le_fractionalBlockSensitivityAt {f : BooleanFunction n} {x : BitString n}
     {B : Block n} (hB : IsSensitiveBlock f x B) : 1 ≤ fractionalBlockSensitivityAt f x := by
-  have h := card_le_blockSensitivityAt (f := f) (x := x) (F := {B})
-    ⟨fun B' hB' => Finset.mem_singleton.1 hB' ▸ hB, by simp⟩
-  rw [Finset.card_singleton] at h
-  exact (by exact_mod_cast h : (1 : ℝ) ≤ blockSensitivityAt f x).trans
-    (blockSensitivityAt_le_fractionalBlockSensitivityAt f x)
+  refine le_trans ?_ (blockSensitivityAt_le_fractionalBlockSensitivityAt f x)
+  exact_mod_cast Finset.card_singleton B ▸ card_le_blockSensitivityAt (F := {B})
+    ⟨by simp [hB], by simp⟩
 
 /-- `fbs_x(f)` is `0` exactly when `f` has no sensitive block at `x`, and is at least `1` otherwise
 (`one_le_fractionalBlockSensitivityAt`). -/
@@ -235,7 +219,7 @@ with probability at most `ρ * ε`. -/
 /-- Stability with a constant gives stability with every larger constant. -/
 theorem IsMarginallyStableAt.mono {ρ ρ' : ℝ≥0} {f : BooleanFunction n} {z : BitString n}
     (h : IsMarginallyStableAt ρ f z) (hρ : ρ ≤ ρ') : IsMarginallyStableAt ρ' f z :=
-  fun ε p hp => (h ε p hp).trans (mul_le_mul_left (by exact_mod_cast hρ) ε)
+  fun ε p hp => (h ε p hp).trans (by gcongr)
 
 private theorem flipBlock_ne_iff {B : Block n} {z : BitString n} {i : Fin n} :
     flipBlock B z i ≠ z i ↔ i ∈ B := by
@@ -262,10 +246,7 @@ private theorem toOuterMeasure_ne_eq_sum (p : PMF (BitString n)) (z : BitString 
     p.toOuterMeasure {z' | z' i ≠ z i} =
       ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), p (flipBlock B z) := by
   rw [toOuterMeasure_eq_sum p z, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun B _ => ?_
-  by_cases hi : i ∈ B
-  · rw [ite_eq_left hi, Set.indicator_of_mem (by simpa [flipBlock_ne_iff] using hi)]
-  · rw [ite_eq_right hi, Set.indicator_of_notMem (by simpa [flipBlock_ne_iff] using hi)]
+  exact Finset.sum_congr rfl fun B _ => by by_cases hi : i ∈ B <;> simp [hi]
 
 /-- Real weights with coordinate loads at most `c` and support in the sensitive blocks have total
 weight at most `c` times the fractional block sensitivity. -/
@@ -275,21 +256,18 @@ private theorem sum_le_mul_of_forall {f : BooleanFunction n} {x : BitString n}
     (hvi : ∀ i : Fin n, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B ≤ c) :
     ∑ B, v B ≤ fractionalBlockSensitivityAt f x * c := by
   rcases hc.eq_or_lt with rfl | hc
-  · have hv : ∀ B, v B = 0 := fun B => by
-      by_cases hB : IsSensitiveBlock f x B
-      · obtain ⟨i, hi⟩ := hB.nonempty
-        have := (Finset.single_le_sum (fun B _ => hv0 B)
-          (Finset.mem_filter.2 ⟨Finset.mem_univ B, hi⟩)).trans (hvi i)
-        exact le_antisymm this (hv0 B)
-      · exact hvs B hB
-    simp [hv]
-  · have hw : IsFractionalBlockPacking f x fun B => v B / c := by
-      refine ⟨fun B => div_nonneg (hv0 B) hc.le, fun B hB => by simp [hvs B hB], fun i => ?_⟩
-      rw [← Finset.sum_div, div_le_one hc]
-      exact hvi i
-    have := sum_le_fractionalBlockSensitivityAt hw
-    rw [← Finset.sum_div, div_le_iff₀ hc] at this
-    exact this
+  · rw [mul_zero]
+    refine Finset.sum_nonpos fun B _ => ?_
+    by_cases hB : IsSensitiveBlock f x B
+    · obtain ⟨i, hi⟩ := hB.nonempty
+      exact (Finset.single_le_sum (fun B' _ => hv0 B')
+        (Finset.mem_filter.2 ⟨Finset.mem_univ B, hi⟩)).trans (hvi i)
+    · simp [hvs B hB]
+  · rw [← div_le_iff₀ hc, Finset.sum_div]
+    refine sum_le_fractionalBlockSensitivityAt
+      ⟨fun B => div_nonneg (hv0 B) hc.le, fun B hB => by simp [hvs B hB], fun i => ?_⟩
+    rw [← Finset.sum_div, div_le_one hc]
+    exact hvi i
 
 /-- **[BrownCohenIrvingPiliourasChenLiXun2026, Observation A.7].** `f` is `ρ`-stable at `z` if and
 only if its fractional block sensitivity at `z` is at most `ρ`. The source states it for the node
@@ -299,81 +277,50 @@ theorem isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le {ρ : ℝ≥0} 
     {z : BitString n} : IsMarginallyStableAt ρ f z ↔ fractionalBlockSensitivityAt f z ≤ ρ := by
   constructor
   · intro h
-    refine ciSup_le fun w => ?_
-    obtain ⟨w, hw⟩ := w
-    change ∑ B, w B ≤ ρ
+    refine ciSup_le fun ⟨w, hw⟩ => ?_
     rcases (Finset.sum_nonneg fun B _ => hw.1 B : 0 ≤ ∑ B, w B).eq_or_lt with h0 | hpos
-    · rw [← h0]
-      exact ρ.coe_nonneg
-    set W := ∑ B, w B with hW
+    · exact h0 ▸ ρ.coe_nonneg
+    set W := ∑ B, w B
     have hsumB : ∑ B, ENNReal.ofReal (w B / W) = 1 := by
-      rw [← ENNReal.ofReal_sum_of_nonneg (fun B _ => div_nonneg (hw.1 B) hpos.le),
+      rw [← ENNReal.ofReal_sum_of_nonneg fun B _ => div_nonneg (hw.1 B) hpos.le,
         ← Finset.sum_div, div_self hpos.ne', ENNReal.ofReal_one]
-    have hsum : ∑ z', ENNReal.ofReal (w ((flipEquiv z).symm z') / W) = 1 := by
-      rw [← Equiv.sum_comp (flipEquiv z)]
-      simpa only [Equiv.symm_apply_apply] using hsumB
+    have hsum : ∑ z', ENNReal.ofReal (w ((flipEquiv z).symm z') / W) = 1 :=
+      (Equiv.sum_comp (flipEquiv z) _).symm.trans
+        (by simpa only [Equiv.symm_apply_apply] using hsumB)
     set q := PMF.ofFintype _ hsum
-    have hq (B : Block n) : q (flipBlock B z) = ENNReal.ofReal (w B / W) := by
-      rw [PMF.ofFintype_apply]
-      change ENNReal.ofReal (w ((flipEquiv z).symm (flipEquiv z B)) / W) = _
-      rw [Equiv.symm_apply_apply]
-    have hclose : IsMarginallyClose z (ENNReal.ofReal (1 / W)) q := by
-      intro i
-      rw [toOuterMeasure_ne_eq_sum q z i]
-      calc ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), q (flipBlock B z)
-          = ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), ENNReal.ofReal (w B / W) :=
-            Finset.sum_congr rfl fun B _ => hq B
-        _ = ENNReal.ofReal ((∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B) / W) := by
-            rw [Finset.sum_div, ENNReal.ofReal_sum_of_nonneg
-              (fun B _ => div_nonneg (hw.1 B) hpos.le)]
-        _ ≤ ENNReal.ofReal (1 / W) :=
-            ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right (hw.2.2 i) hpos.le)
+    have hq (B : Block n) : q (flipBlock B z) = ENNReal.ofReal (w B / W) :=
+      congrArg (fun B' => ENNReal.ofReal (w B' / W)) ((flipEquiv z).symm_apply_apply B)
+    have hclose : IsMarginallyClose z (ENNReal.ofReal (1 / W)) q := fun i => by
+      rw [toOuterMeasure_ne_eq_sum, Finset.sum_congr rfl fun B _ => hq B,
+        ← ENNReal.ofReal_sum_of_nonneg fun B _ => div_nonneg (hw.1 B) hpos.le, ← Finset.sum_div]
+      exact ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right (hw.2.2 i) hpos.le)
     have hflip : q.toOuterMeasure {z' | f z' ≠ f z} = 1 := by
-      rw [toOuterMeasure_eq_sum q z]
-      calc ∑ B : Block n, ({z' | f z' ≠ f z} : Set (BitString n)).indicator q (flipBlock B z)
-          = ∑ B : Block n, ENNReal.ofReal (w B / W) := by
-            refine Finset.sum_congr rfl fun B _ => ?_
-            by_cases hB : IsSensitiveBlock f z B
-            · rw [Set.indicator_of_mem hB, hq]
-            · rw [Set.indicator_of_notMem hB, hw.2.1 B hB]
-              simp
-        _ = 1 := hsumB
-    have := h _ q hclose
-    rw [hflip, ← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_mul ρ.coe_nonneg,
-      ENNReal.one_le_ofReal, mul_one_div, one_le_div hpos] at this
-    exact this
+      rw [toOuterMeasure_eq_sum q z, ← hsumB]
+      refine Finset.sum_congr rfl fun B _ => ?_
+      by_cases hB : f (flipBlock B z) ≠ f z
+      · simp [hB, hq]
+      · simp [hB, hw.2.1 B hB]
+    have h1 := h _ q hclose
+    rwa [hflip, ← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_mul ρ.coe_nonneg,
+      ENNReal.one_le_ofReal, mul_one_div, one_le_div hpos] at h1
   · intro h ε p hp
-    by_cases hε : ε = ⊤
-    · subst hε
-      by_cases hρ : ρ = 0
-      · subst hρ
-        have h0 : fractionalBlockSensitivityAt f z = 0 :=
-          le_antisymm (by simpa using h) (fractionalBlockSensitivityAt_nonneg f z)
-        have hns := (fractionalBlockSensitivityAt_eq_zero_iff f z).1 h0
-        rw [toOuterMeasure_eq_sum p z, Finset.sum_eq_zero fun B _ => Set.indicator_of_notMem
-          (show flipBlock B z ∉ {z' | f z' ≠ f z} from hns B) p]
-        exact bot_le
-      · rw [ENNReal.mul_top (by exact_mod_cast hρ)]
-        exact le_top
-    set S : Set (BitString n) := {z' | f z' ≠ f z}
-    set v : Block n → ℝ := fun B => S.indicator (fun x => (p x).toReal) (flipBlock B z)
-    have hvi (i : Fin n) :
-        ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B ≤ ε.toReal := by
-      calc ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B
-          ≤ ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), (p (flipBlock B z)).toReal :=
-            Finset.sum_le_sum fun B _ => by
-              ennreal_to_real using Set.indicator_le_self S p (flipBlock B z)
-        _ = (p.toOuterMeasure {z' | z' i ≠ z i}).toReal := by
-            rw [toOuterMeasure_ne_eq_sum p z i]
-            ennreal_to_real
-        _ ≤ ε.toReal := by ennreal_to_real using hp i
-    have hv := sum_le_mul_of_forall (f := f) (x := z) (v := v) ENNReal.toReal_nonneg
-      (fun B => Set.indicator_nonneg (fun _ _ => ENNReal.toReal_nonneg) _)
-      (fun B hB => by simp [v, Set.indicator_of_notMem (show flipBlock B z ∉ S from hB)]) hvi
-    have hle : ∑ B, v B ≤ ρ * ε.toReal :=
-      hv.trans (mul_le_mul_of_nonneg_right h ENNReal.toReal_nonneg)
+    rcases eq_or_ne ε ⊤ with rfl | hε
+    · rcases eq_or_ne ρ 0 with rfl | hρ
+      · have hns := (fractionalBlockSensitivityAt_eq_zero_iff f z).1
+          (le_antisymm (by simpa using h) (fractionalBlockSensitivityAt_nonneg f z))
+        rw [toOuterMeasure_eq_sum p z]
+        simp [show ∀ B, ¬ f (flipBlock B z) ≠ f z from hns]
+      · simp [ENNReal.mul_top (ENNReal.coe_ne_zero.2 hρ)]
     rw [toOuterMeasure_eq_sum p z]
     ennreal_to_real
-    exact hle
+    refine (sum_le_mul_of_forall ENNReal.toReal_nonneg
+      (fun B => Set.indicator_nonneg (fun _ _ => ENNReal.toReal_nonneg) _)
+      (fun B hB => Set.indicator_of_notMem (show flipBlock B z ∉ {z' | f z' ≠ f z} from hB) _)
+      fun i => (Finset.sum_le_sum fun B _ => Set.indicator_le_self'
+        (s := {z' | f z' ≠ f z}) (f := fun x => (p x).toReal)
+        (fun _ _ => ENNReal.toReal_nonneg) (flipBlock B z)).trans ?_).trans (by gcongr)
+    have hi := hp i
+    rw [toOuterMeasure_ne_eq_sum p z i] at hi
+    ennreal_to_real using hi
 
 end Cslib.QueryComplexity

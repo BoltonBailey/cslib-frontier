@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.QueryComplexity.DegreeSeparation
 public import CslibFrontier.Computability.QueryComplexity.FractionalBlockSensitivity
 public import CslibFrontier.Computability.QueryComplexity.OneSided
 public import CslibFrontier.Foundations.BooleanAnalysis.MonomialSparsity
-public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Computability.QueryComplexity.Monotone
 import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
@@ -115,48 +114,25 @@ instance (f : BooleanFunction n) (x : BitString n) (B : Block n) :
 
 /-- Every monotone-sensitive block is nonempty. -/
 theorem IsMonotoneSensitiveBlock.nonempty {f : BooleanFunction n} {x : BitString n} {B : Block n}
-    (hB : IsMonotoneSensitiveBlock f x B) : B.Nonempty := by
-  by_contra h
-  rw [not_nonempty_iff_eq_empty] at h
-  subst h
-  exact hB.2 (by simp)
+    (hB : IsMonotoneSensitiveBlock f x B) : B.Nonempty :=
+  Finset.ne_empty_iff_nonempty.mp fun h => hB.2 (by simp [h])
 
 /-- Flipping a monotone-sensitive block `B` at `x` sets the coordinates of `B` to `true`. -/
 theorem flipBlock_eq_or_of_forall_false {x : BitString n} {B : Block n}
     (hB : ∀ i ∈ B, x i = false) :
     flipBlock B x = fun i => x i || decide (i ∈ B) := by
   funext i
-  by_cases hi : i ∈ B
-  · rw [flipBlock_apply_of_mem hi, hB i hi]
-    simp [hi]
-  · rw [flipBlock_apply_of_notMem hi]
-    simp [hi]
+  by_cases hi : i ∈ B <;> simp_all
 
 /-- Characterization of monotone-sensitive blocks at set indicators `1_X` ([McGuire2026],
 Section 2): `B` is disjoint from `X` and `f(X ∪ B) ≠ f(X)`. -/
 theorem isMonotoneSensitiveBlock_indicator_iff (f : BooleanFunction n) (X B : Block n) :
     IsMonotoneSensitiveBlock f (fun i => decide (i ∈ X)) B ↔
       Disjoint B X ∧ f (fun i => decide (i ∈ X ∪ B)) ≠ f (fun i => decide (i ∈ X)) := by
-  have hdisj : (∀ i ∈ B, decide (i ∈ X) = false) ↔ Disjoint B X := by
-    simp [Finset.disjoint_left]
-  constructor
-  · intro ⟨h0, hsens⟩
-    refine ⟨hdisj.mp h0, ?_⟩
-    have hfl := flipBlock_eq_or_of_forall_false h0
-    have heq : (fun i => decide (i ∈ X) || decide (i ∈ B)) = fun i => decide (i ∈ X ∪ B) := by
-      funext i
-      by_cases hX : i ∈ X <;> by_cases hB : i ∈ B <;> simp [hX, hB]
-    rw [IsSensitiveBlock, hfl, heq] at hsens
-    exact hsens
-  · intro ⟨hd, hne⟩
-    have h0 : ∀ i ∈ B, decide (i ∈ X) = false := hdisj.mpr hd
-    refine ⟨h0, ?_⟩
-    have hfl := flipBlock_eq_or_of_forall_false h0
-    have heq : (fun i => decide (i ∈ X) || decide (i ∈ B)) = fun i => decide (i ∈ X ∪ B) := by
-      funext i
-      by_cases hX : i ∈ X <;> by_cases hB : i ∈ B <;> simp [hX, hB]
-    rw [IsSensitiveBlock, hfl, heq]
-    exact hne
+  have heq : (fun i => decide (i ∈ X) || decide (i ∈ B)) = fun i => decide (i ∈ X ∪ B) :=
+    funext fun i => by simp
+  refine (and_congr_right fun h0 => ?_).trans (and_congr_left' (by simp [Finset.disjoint_left]))
+  rw [IsSensitiveBlock, flipBlock_eq_or_of_forall_false h0, heq]
 
 @[simp]
 theorem isMonotoneSensitiveBlock_not {f : BooleanFunction n} {x : BitString n} {B : Block n} :
@@ -213,9 +189,9 @@ theorem card_le_monotoneBlockSensitivity {f : BooleanFunction n} {x : BitString 
 /-- Pointwise `MBS(f, x) ≤ bs(f, x)`. -/
 theorem monotoneBlockSensitivityAt_le_blockSensitivityAt (f : BooleanFunction n)
     (x : BitString n) : monotoneBlockSensitivityAt f x ≤ blockSensitivityAt f x :=
-  Finset.sup_mono fun F hF => by
-    rw [mem_monotoneSensitiveFamilies] at hF
-    exact mem_sensitiveFamilies.mpr ⟨fun B hB => (hF.1 B hB).2, hF.2⟩
+  Finset.sup_mono fun _ hF =>
+    mem_sensitiveFamilies.mpr ⟨fun B hB => ((mem_monotoneSensitiveFamilies.mp hF).1 B hB).2,
+      (mem_monotoneSensitiveFamilies.mp hF).2⟩
 
 /-- `MBS(f) ≤ bs(f)`. -/
 theorem monotoneBlockSensitivity_le_blockSensitivity (f : BooleanFunction n) :
@@ -223,14 +199,11 @@ theorem monotoneBlockSensitivity_le_blockSensitivity (f : BooleanFunction n) :
   Finset.sup_mono_fun fun x _ => monotoneBlockSensitivityAt_le_blockSensitivityAt f x
 
 theorem monotoneBlockSensitivity_not (f : BooleanFunction n) :
-    monotoneBlockSensitivity (fun x => !f x) = monotoneBlockSensitivity f := by
-  have hAt (x : BitString n) :
-      monotoneBlockSensitivityAt (fun y => !f y) x = monotoneBlockSensitivityAt f x := by
-    unfold monotoneBlockSensitivityAt monotoneSensitiveFamilies
-    congr 1
-    ext F
-    simp [IsMonotoneSensitiveFamily]
-  rw [monotoneBlockSensitivity, monotoneBlockSensitivity, funext hAt]
+    monotoneBlockSensitivity (fun x => !f x) = monotoneBlockSensitivity f :=
+  Finset.sup_congr rfl fun _ _ => by
+    simp only [monotoneBlockSensitivityAt, monotoneSensitiveFamilies]
+    refine Finset.sup_congr (Finset.filter_congr fun _ _ => ?_) fun _ _ => rfl
+    simp only [IsMonotoneSensitiveFamily, isMonotoneSensitiveBlock_not]
 
 /-! ### Fractional monotone block sensitivity `FMBS` -/
 
@@ -285,12 +258,9 @@ theorem sum_le_fractionalMonotoneBlockSensitivityAt {f : BooleanFunction n} {x :
 theorem fractionalMonotoneBlockSensitivityAt_le_iff {f : BooleanFunction n} {x : BitString n}
     {c : ℝ} :
     fractionalMonotoneBlockSensitivityAt f x ≤ c ↔
-      ∀ w, IsMonotoneFractionalPacking f x w → ∑ B, w B ≤ c := by
-  constructor
-  · intro h w hw
-    exact (sum_le_fractionalMonotoneBlockSensitivityAt hw).trans h
-  · intro h
-    exact ciSup_le fun w => h w.val w.property
+      ∀ w, IsMonotoneFractionalPacking f x w → ∑ B, w B ≤ c :=
+  ⟨fun h _ hw => (sum_le_fractionalMonotoneBlockSensitivityAt hw).trans h,
+    fun h => ciSup_le fun w => h w.val w.property⟩
 
 theorem fractionalMonotoneBlockSensitivityAt_nonneg (f : BooleanFunction n) (x : BitString n) :
     0 ≤ fractionalMonotoneBlockSensitivityAt f x := by
@@ -352,44 +322,34 @@ theorem fractionalMonotoneBlockSensitivity_le_card (f : BooleanFunction n) :
 theorem monotoneBlockSensitivityAt_le_fractionalMonotoneBlockSensitivityAt (f : BooleanFunction n)
     (x : BitString n) :
     (monotoneBlockSensitivityAt f x : ℝ) ≤ fractionalMonotoneBlockSensitivityAt f x := by
-  have hne : (monotoneSensitiveFamilies f x).Nonempty :=
-    ⟨∅, by simp [IsMonotoneSensitiveFamily]⟩
-  obtain ⟨F, hF, hsup⟩ := Finset.exists_mem_eq_sup _ hne Finset.card
+  obtain ⟨F, hF, hsup⟩ := Finset.exists_mem_eq_sup (monotoneSensitiveFamilies f x)
+    ⟨∅, by simp [IsMonotoneSensitiveFamily]⟩ Finset.card
   rw [mem_monotoneSensitiveFamilies] at hF
   have hw : IsMonotoneFractionalPacking f x fun B => if B ∈ F then 1 else 0 := by
-    refine ⟨fun B => by dsimp only; split_ifs <;> norm_num, fun B hB => ?_, fun i => ?_⟩
-    · exact ite_eq_right fun hBF => hB (hF.1 B hBF)
-    · rw [Finset.sum_boole]
-      have : ((Finset.univ.filter fun B : Block n => i ∈ B).filter (· ∈ F)).card ≤ 1 := by
-        refine Finset.card_le_one.mpr fun P hP Q hQ => ?_
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hP hQ
-        by_contra hPQ
-        exact Finset.disjoint_left.mp (hF.2 hP.2 hQ.2 hPQ) hP.1 hQ.1
-      exact_mod_cast this
-  have hsum := sum_le_fractionalMonotoneBlockSensitivityAt hw
-  rw [Finset.sum_boole] at hsum
-  rw [monotoneBlockSensitivityAt, hsup]
-  simpa using hsum
+    refine ⟨fun _ => by positivity, fun B hB => ite_eq_right fun hBF => hB (hF.1 B hBF),
+      fun i => ?_⟩
+    rw [Finset.sum_boole]
+    exact_mod_cast Finset.card_le_one.mpr fun P hP Q hQ => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hP hQ
+      exact by_contra fun hPQ => Finset.disjoint_left.mp (hF.2 hP.2 hQ.2 hPQ) hP.1 hQ.1
+  simpa [monotoneBlockSensitivityAt, hsup, Finset.sum_boole] using
+    sum_le_fractionalMonotoneBlockSensitivityAt hw
 
 /-- `MBS(f) ≤ FMBS(f)` ([McGuire2026], Section 2.2). -/
 theorem monotoneBlockSensitivity_le_fractionalMonotoneBlockSensitivity (f : BooleanFunction n) :
     (monotoneBlockSensitivity f : ℝ) ≤ fractionalMonotoneBlockSensitivity f := by
   obtain ⟨x, -, hx⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty
     (monotoneBlockSensitivityAt f)
-  rw [monotoneBlockSensitivity, hx]
-  exact (monotoneBlockSensitivityAt_le_fractionalMonotoneBlockSensitivityAt f x).trans
+  exact (hx ▸ monotoneBlockSensitivityAt_le_fractionalMonotoneBlockSensitivityAt f x).trans
     (fractionalMonotoneBlockSensitivityAt_le_fractionalMonotoneBlockSensitivity f x)
 
 theorem fractionalMonotoneBlockSensitivity_not (f : BooleanFunction n) :
-    fractionalMonotoneBlockSensitivity (fun x => !f x) = fractionalMonotoneBlockSensitivity f := by
-  have hAt (x : BitString n) :
-      fractionalMonotoneBlockSensitivityAt (fun y => !f y) x =
-        fractionalMonotoneBlockSensitivityAt f x := by
+    fractionalMonotoneBlockSensitivity (fun x => !f x) = fractionalMonotoneBlockSensitivity f :=
+  Finset.sup'_congr Finset.univ_nonempty rfl fun _ _ => by
     refine le_antisymm ?_ ?_ <;>
-    · refine fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun w hw =>
-        sum_le_fractionalMonotoneBlockSensitivityAt ⟨hw.1, fun B hB => hw.2.1 B (by simpa using hB),
-          hw.2.2⟩
-  simp only [fractionalMonotoneBlockSensitivity, hAt]
+      exact fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun _ hw =>
+        sum_le_fractionalMonotoneBlockSensitivityAt ⟨hw.1, fun B hB =>
+          hw.2.1 B (by simpa using hB), hw.2.2⟩
 
 /-! ### Compactness attainment and coordinate-smooth distributions -/
 
@@ -403,19 +363,8 @@ private theorem isMonotoneFractionalPacking_le_one {f : BooleanFunction n} {x : 
     {w : Block n → ℝ} (hw : IsMonotoneFractionalPacking f x w) (B : Block n) : w B ≤ 1 := by
   by_cases hB : IsMonotoneSensitiveBlock f x B
   · obtain ⟨i, hi⟩ := hB.nonempty
-    have hmem : B ∈ Finset.univ.filter fun B' : Block n => i ∈ B' := by simp [hi]
-    exact (Finset.single_le_sum (fun B' _ => hw.1 B') hmem).trans (hw.2.2 i)
-  · rw [hw.2.1 B hB]
-    exact zero_le_one
-
-private theorem continuous_finset_sum_apply (s : Finset (Block n)) :
-    Continuous fun w : Block n → ℝ => ∑ B ∈ s, w B := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using continuous_const
-  | @insert a s ha ih =>
-    simp_rw [Finset.sum_insert ha]
-    exact Continuous.add (continuous_apply a) ih
+    exact (Finset.single_le_sum (fun B' _ => hw.1 B') (by simp [hi])).trans (hw.2.2 i)
+  · simp [hw.2.1 B hB]
 
 /-- Compactness attainment: there exists a feasible monotone fractional packing attaining
 `FMBS(f, x)` ([McGuire2026], Section 2). -/
@@ -424,46 +373,17 @@ theorem exists_optimal_monotoneFractionalPacking (f : BooleanFunction n) (x : Bi
       IsMonotoneFractionalPacking f x w ∧ ∑ B, w B = fractionalMonotoneBlockSensitivityAt f x := by
   let S : Set (Block n → ℝ) := {w | IsMonotoneFractionalPacking f x w}
   have hclosed : IsClosed S := by
-    have h1 : IsClosed {w : Block n → ℝ | ∀ B, 0 ≤ w B} := by
-      have : {w : Block n → ℝ | ∀ B, 0 ≤ w B} = ⋂ B : Block n, {w | 0 ≤ w B} := by
-        ext w; simp
-      rw [this]
-      exact isClosed_iInter fun B => isClosed_le continuous_const (continuous_apply B)
-    have h2 : IsClosed {w : Block n → ℝ | ∀ B, ¬ IsMonotoneSensitiveBlock f x B → w B = 0} := by
-      have : {w : Block n → ℝ | ∀ B, ¬ IsMonotoneSensitiveBlock f x B → w B = 0} =
-          ⋂ B : Block n, ⋂ (_ : ¬ IsMonotoneSensitiveBlock f x B), {w | w B = 0} := by
-        ext w; simp
-      rw [this]
-      exact isClosed_iInter fun B => isClosed_iInter fun _ =>
-        isClosed_eq (continuous_apply B) continuous_const
-    have h3 : IsClosed {w : Block n → ℝ |
-        ∀ i : Fin n, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B ≤ 1} := by
-      have : {w : Block n → ℝ |
-          ∀ i : Fin n, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B ≤ 1} =
-          ⋂ i : Fin n, {w | ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B ≤ 1} := by
-        ext w; simp
-      rw [this]
-      exact isClosed_iInter fun i =>
-        isClosed_le (continuous_finset_sum_apply _) continuous_const
-    have hSeq : S = ({w : Block n → ℝ | ∀ B, 0 ≤ w B} ∩
-        {w : Block n → ℝ | ∀ B, ¬ IsMonotoneSensitiveBlock f x B → w B = 0}) ∩
-        {w : Block n → ℝ |
-          ∀ i : Fin n, ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B ≤ 1} := by
-      ext w
-      simp only [S, IsMonotoneFractionalPacking, Set.mem_inter_iff, Set.mem_ofPred_eq, and_assoc]
-    rw [hSeq]
-    exact (h1.inter h2).inter h3
-  have hsub : S ⊆ Set.pi Set.univ fun _ : Block n => Set.Icc (0 : ℝ) 1 := by
-    intro w hw B _
-    exact ⟨hw.1 B, isMonotoneFractionalPacking_le_one hw B⟩
-  have hcompact : IsCompact S :=
-    (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hclosed hsub
-  have hne : S.Nonempty := ⟨0, isMonotoneFractionalPacking_zero f x⟩
-  have hcont : ContinuousOn (fun w : Block n → ℝ => ∑ B, w B) S :=
-    (continuous_finset_sum_apply Finset.univ).continuousOn
-  obtain ⟨w, hwS, hmax⟩ := hcompact.exists_isMaxOn hne hcont
-  refine ⟨w, hwS, le_antisymm (sum_le_fractionalMonotoneBlockSensitivityAt hwS) ?_⟩
-  exact fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun v hv => hmax hv
+    simp only [S, IsMonotoneFractionalPacking, Set.ofPred_and, Set.ofPred_forall]
+    refine (isClosed_iInter fun B => isClosed_le continuous_const (by fun_prop)).inter
+      ((isClosed_iInter fun B => isClosed_iInter fun _ =>
+        isClosed_eq (by fun_prop) continuous_const).inter
+      (isClosed_iInter fun i => isClosed_le (by fun_prop) continuous_const))
+  have hcompact : IsCompact S := (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset
+    hclosed fun w hw B _ => ⟨hw.1 B, isMonotoneFractionalPacking_le_one hw B⟩
+  obtain ⟨w, hwS, hmax⟩ := hcompact.exists_isMaxOn ⟨0, isMonotoneFractionalPacking_zero f x⟩
+    (by fun_prop : Continuous fun w : Block n → ℝ => ∑ B, w B).continuousOn
+  exact ⟨w, hwS, le_antisymm (sum_le_fractionalMonotoneBlockSensitivityAt hwS)
+    (fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun _ hv => hmax hv)⟩
 
 /-- Rescaling an optimal packing yields a `(FMBS(f, x))⁻¹`-smooth distribution over
 `𝒲(f, x)` whenever `0 < FMBS(f, x)` ([McGuire2026], Section 2). -/
@@ -477,24 +397,16 @@ theorem exists_isCoordSmooth_of_pos {f : BooleanFunction n} {x : BitString n}
   have htsum : ∑ B : Block n, ENNReal.ofReal (w B / b) = 1 := by
     rw [← ENNReal.ofReal_sum_of_nonneg (fun B _ => div_nonneg (hw.1 B) hpos.le),
       ← Finset.sum_div, hsum, div_self hpos.ne', ENNReal.ofReal_one]
-  refine ⟨PMF.ofFintype (fun B => ENNReal.ofReal (w B / b)) htsum, ?_, ?_⟩
-  · intro B hB
-    rw [PMF.mem_support_iff, PMF.ofFintype_apply] at hB
-    by_contra hnot
-    apply hB
-    rw [hw.2.1 B hnot, zero_div, ENNReal.ofReal_zero]
-  · intro i
-    calc ((PMF.ofFintype (fun B => ENNReal.ofReal (w B / b)) htsum).toOuterMeasure
-            {B : Block n | i ∈ B}).toReal
-        = ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), (w B / b) := by
-          rw [Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_filter]
+  refine ⟨PMF.ofFintype (fun B => ENNReal.ofReal (w B / b)) htsum,
+    fun B hB => by_contra fun hnot => ?_, fun i => ?_⟩
+  · simp [hw.2.1 B hnot] at hB
+  · rw [← one_div]
+    calc _ = (∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B) / b := by
+          rw [Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_div, Finset.sum_filter]
           refine Finset.sum_congr rfl fun B _ => ?_
-          by_cases hi : i ∈ B
-          · simp [hi, PMF.ofFintype_apply, ENNReal.toReal_ofReal (div_nonneg (hw.1 B) hpos.le)]
-          · simp [hi]
-      _ = (∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B) / b := (Finset.sum_div ..).symm
+          simp only [Set.mem_ofPred_eq]
+          split_ifs <;> simp [ENNReal.toReal_ofReal (div_nonneg (hw.1 B) hpos.le)]
       _ ≤ 1 / b := div_le_div_of_nonneg_right (hw.2.2 i) hpos.le
-      _ = b⁻¹ := one_div b
 
 /-- Conversely, any `p`-smooth distribution (`p > 0`) supported on `𝒲(f, x)` certifies
 `p⁻¹ ≤ FMBS(f, x)` ([McGuire2026], Section 2). -/
@@ -504,23 +416,17 @@ theorem inv_le_fractionalMonotoneBlockSensitivityAt_of_isCoordSmooth {f : Boolea
     p⁻¹ ≤ fractionalMonotoneBlockSensitivityAt f x := by
   let w : Block n → ℝ := fun B => (ν B).toReal / p
   have hw : IsMonotoneFractionalPacking f x w := by
-    refine ⟨fun B => div_nonneg ENNReal.toReal_nonneg hp.le, fun B hB => ?_, fun i => ?_⟩
-    · have h0 : ν B = 0 := by
-        by_contra hne
-        exact hB (hsupp B ((ν.mem_support_iff B).mpr hne))
-      simp [w, h0]
-    · have hsum_eq :
-          ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B =
-            (ν.toOuterMeasure {B : Block n | i ∈ B}).toReal / p := by
-        rw [Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_div, Finset.sum_filter]
-        refine Finset.sum_congr rfl fun B _ => ?_
-        simp only [Set.mem_ofPred_eq, w]
-        split_ifs <;> simp
-      rw [hsum_eq, div_le_one hp]
-      exact hsmooth i
-  have htot : ∑ B : Block n, w B = p⁻¹ := by
-    simp only [w, ← Finset.sum_div, Probability.PMF.sum_toReal, one_div]
-  exact htot ▸ sum_le_fractionalMonotoneBlockSensitivityAt hw
+    refine ⟨fun _ => by positivity,
+      fun B hB => by simp [w, (ν.apply_eq_zero_iff B).mpr fun h => hB (hsupp B h)], fun i => ?_⟩
+    rw [show ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B =
+        (ν.toOuterMeasure {B : Block n | i ∈ B}).toReal / p by
+      rw [Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_div, Finset.sum_filter]
+      refine Finset.sum_congr rfl fun B _ => ?_
+      simp only [Set.mem_ofPred_eq]
+      split_ifs <;> simp [w], div_le_one hp]
+    exact hsmooth i
+  simpa [w, ← Finset.sum_div, Probability.PMF.sum_toReal] using
+    sum_le_fractionalMonotoneBlockSensitivityAt hw
 
 /-! ### Non-constant functions, restrictions, and exact witnesses -/
 
@@ -529,50 +435,32 @@ input differing from `f(0^n)` gives a monotone-sensitive block). -/
 theorem one_le_monotoneBlockSensitivity_of_nonconst {f : BooleanFunction n}
     (hnc : ∃ x y, f x ≠ f y) : 1 ≤ monotoneBlockSensitivity f := by
   obtain ⟨x, y, hxy⟩ := hnc
-  have hex : ∃ z : BitString n, f z ≠ f (fun _ => false) := by
-    by_cases hx : f x = f (fun _ => false)
-    · exact ⟨y, fun hy => hxy (hx.trans hy.symm)⟩
-    · exact ⟨x, hx⟩
-  obtain ⟨z, hz⟩ := hex
-  let B : Block n := supportEquiv z
-  have hB : IsMonotoneSensitiveBlock f (fun _ => false) B := by
-    refine ⟨fun _ _ => rfl, ?_⟩
-    have hfl : flipBlock B (fun _ => false) = z := by
-      funext i
-      by_cases hi : i ∈ B
-      · rw [flipBlock_apply_of_mem hi, Bool.not_false]
-        exact (mem_supportEquiv z i).mp hi |>.symm
-      · rw [flipBlock_apply_of_notMem hi]
-        have := mt (mem_supportEquiv z i).mpr hi
-        cases hzi : z i <;> simp_all
-    rw [IsSensitiveBlock, hfl]
-    exact hz
-  have hfam : IsMonotoneSensitiveFamily f (fun _ => false) {B} :=
-    ⟨fun B' hB' => by simpa [mem_singleton.mp hB'] using hB, by simp⟩
-  simpa using card_le_monotoneBlockSensitivity hfam
+  obtain ⟨z, hz⟩ : ∃ z : BitString n, f z ≠ f (fun _ => false) :=
+    if hx : f x = f (fun _ => false) then ⟨y, fun hy => hxy (hx.trans hy.symm)⟩ else ⟨x, hx⟩
+  have hfl : flipBlock (supportEquiv z) (fun _ => false) = z := by
+    funext i
+    by_cases hi : i ∈ supportEquiv z <;> simp_all
+  have hB : IsMonotoneSensitiveBlock f (fun _ => false) (supportEquiv z) :=
+    ⟨fun _ _ => rfl, by rwa [IsSensitiveBlock, hfl]⟩
+  simpa using card_le_monotoneBlockSensitivity (x := fun _ => false) (F := {supportEquiv z})
+    ⟨by simp only [Finset.mem_singleton, forall_eq, hB], by simp⟩
 
 /-- Any non-constant Boolean function has `1 ≤ FMBS(f)` ([McGuire2026], Lemma 2 proof). -/
 theorem one_le_fractionalMonotoneBlockSensitivity_of_nonconst {f : BooleanFunction n}
-    (hnc : ∃ x y, f x ≠ f y) : 1 ≤ fractionalMonotoneBlockSensitivity f := by
-  have h1 : (1 : ℝ) ≤ (monotoneBlockSensitivity f : ℝ) := by
-    exact_mod_cast one_le_monotoneBlockSensitivity_of_nonconst hnc
-  exact h1.trans (monotoneBlockSensitivity_le_fractionalMonotoneBlockSensitivity f)
+    (hnc : ∃ x y, f x ≠ f y) : 1 ≤ fractionalMonotoneBlockSensitivity f :=
+  (Nat.one_le_cast.mpr (one_le_monotoneBlockSensitivity_of_nonconst hnc)).trans
+    (monotoneBlockSensitivity_le_fractionalMonotoneBlockSensitivity f)
 
 /-- `FMBS(f) = 0` if and only if `f` is constant. -/
 theorem fractionalMonotoneBlockSensitivity_eq_zero_iff (f : BooleanFunction n) :
     fractionalMonotoneBlockSensitivity f = 0 ↔ ∀ x y : BitString n, f x = f y := by
-  constructor
-  · intro h0
-    by_contra hnc
-    push Not at hnc
-    have h1 := one_le_fractionalMonotoneBlockSensitivity_of_nonconst hnc
-    linarith
-  · intro hconst
-    refine le_antisymm ?_ (fractionalMonotoneBlockSensitivity_nonneg f)
-    refine Finset.sup'_le _ _ fun x _ =>
+  refine ⟨fun h0 => by_contra fun hnc => ?_,
+    fun hconst => le_antisymm ?_ (fractionalMonotoneBlockSensitivity_nonneg f)⟩
+  · push Not at hnc
+    linarith [one_le_fractionalMonotoneBlockSensitivity_of_nonconst hnc]
+  · refine Finset.sup'_le _ _ fun x _ =>
       fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun w hw => ?_
-    have hw0 : ∀ B, w B = 0 := fun B => hw.2.1 B fun h => h.2 (hconst _ _)
-    simp [hw0]
+    simp [fun B => hw.2.1 B fun h => h.2 (hconst _ _)]
 
 /-- Setting coordinates in `Z` to `1` does not increase `FMBS` ([McGuire2026], Section 4):
 every monotone-sensitive block `B` of `f_Z` at `x` yields the monotone-sensitive block `B \ Z` of
@@ -580,115 +468,76 @@ every monotone-sensitive block `B` of `f_Z` at `x` yields the monotone-sensitive
 theorem fractionalMonotoneBlockSensitivity_restrictOnes_le (Z : Finset (Fin n))
     (f : BooleanFunction n) :
     fractionalMonotoneBlockSensitivity (restrictOnes Z f) ≤
-      fractionalMonotoneBlockSensitivity f := by
-  refine Finset.sup'_le _ _ fun x _ => ?_
-  let y : BitString n := fun i => x i || decide (i ∈ Z)
-  refine le_trans ?_
-    (fractionalMonotoneBlockSensitivityAt_le_fractionalMonotoneBlockSensitivity f y)
-  refine fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun w hw => ?_
-  let w' : Block n → ℝ := fun C =>
-    ∑ B ∈ Finset.univ.filter (fun B : Block n => B \ Z = C), w B
-  have hw' : IsMonotoneFractionalPacking f y w' := by
-    refine ⟨fun C => Finset.sum_nonneg fun B _ => hw.1 B, fun C hC => ?_, fun i => ?_⟩
-    · refine Finset.sum_eq_zero fun B hB => hw.2.1 B fun hBsens => hC ?_
-      have hBZ : B \ Z = C := (Finset.mem_filter.mp hB).2
-      refine ⟨fun i hi => ?_, ?_⟩
-      · rw [← hBZ, Finset.mem_sdiff] at hi
-        simp [y, hBsens.1 i hi.1, hi.2]
-      · have hfl₁ := flipBlock_eq_or_of_forall_false hBsens.1
-        have hfl₂ : flipBlock C y = fun i => x i || decide (i ∈ B) || decide (i ∈ Z) := by
-          funext i
-          by_cases hiC : i ∈ C
-          · rw [← hBZ, Finset.mem_sdiff] at hiC
-            rw [flipBlock_apply_of_mem (hBZ ▸ Finset.mem_sdiff.mpr hiC)]
-            simp [y, hBsens.1 i hiC.1, hiC.1, hiC.2]
-          · rw [flipBlock_apply_of_notMem hiC]
-            by_cases hiZ : i ∈ Z
-            · simp [y, hiZ]
-            · have hiB : i ∉ B := fun h => hiC (hBZ ▸ Finset.mem_sdiff.mpr ⟨h, hiZ⟩)
-              simp [y, hiB, hiZ]
-        have hsens := hBsens.2
-        rw [IsSensitiveBlock, hfl₁, restrictOnes] at hsens
-        rw [IsSensitiveBlock, hfl₂]
-        have heq : (fun i => x i || decide (i ∈ B) || decide (i ∈ Z)) =
-            (fun i => (x i || decide (i ∈ B)) || decide (i ∈ Z)) := rfl
-        exact hsens
-    · calc ∑ C ∈ Finset.univ.filter (fun C : Block n => i ∈ C), w' C
-          = ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B \ Z), w B := by
-            simp only [w']
-            rw [← Finset.sum_biUnion]
-            · refine Finset.sum_congr ?_ fun _ _ => rfl
-              ext B
-              simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and]
-              exact ⟨fun ⟨C, hC, hBC⟩ => hBC ▸ hC, fun h => ⟨B \ Z, h, rfl⟩⟩
-            · intro C₁ _ C₂ _ hne
-              exact Finset.disjoint_left.mpr fun B h1 h2 =>
-                hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
-        _ ≤ ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B := by
-            refine Finset.sum_le_sum_of_subset_of_nonneg (fun B hB => ?_) (fun B _ _ => hw.1 B)
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff] at hB ⊢
-            exact hB.1
-        _ ≤ 1 := hw.2.2 i
-  have hsum : ∑ C : Block n, w' C = ∑ B : Block n, w B := by
-    simp only [w']
-    exact Finset.sum_fiberwise_of_maps_to (g := fun B : Block n => B \ Z)
-      (fun _ _ => Finset.mem_univ _) w
-  exact hsum ▸ sum_le_fractionalMonotoneBlockSensitivityAt hw'
+      fractionalMonotoneBlockSensitivity f :=
+  Finset.sup'_le _ _ fun x _ =>
+    let y : BitString n := fun i => x i || decide (i ∈ Z)
+    (fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun w hw => by
+      let w' : Block n → ℝ := fun C =>
+        ∑ B ∈ Finset.univ.filter (fun B : Block n => B \ Z = C), w B
+      have hw' : IsMonotoneFractionalPacking f y w' := by
+        refine ⟨fun _ => Finset.sum_nonneg fun B _ => hw.1 B, fun C hC => ?_, fun i => ?_⟩
+        · refine Finset.sum_eq_zero fun B hB => hw.2.1 B fun hBsens => hC ?_
+          obtain rfl : B \ Z = C := (Finset.mem_filter.mp hB).2
+          have hC0 : ∀ i ∈ B \ Z, y i = false := fun i hi => by
+            simp [y, hBsens.1 i (Finset.mem_sdiff.mp hi).1, (Finset.mem_sdiff.mp hi).2]
+          refine ⟨hC0, ?_⟩
+          have hfl : flipBlock (B \ Z) y = fun i => (x i || decide (i ∈ B)) || decide (i ∈ Z) := by
+            funext i
+            rw [flipBlock_eq_or_of_forall_false hC0]
+            by_cases hiZ : i ∈ Z <;> simp [y, hiZ]
+          simpa only [IsSensitiveBlock, flipBlock_eq_or_of_forall_false hBsens.1, restrictOnes,
+            hfl] using hBsens.2
+        · calc ∑ C ∈ Finset.univ.filter (fun C : Block n => i ∈ C), w' C
+              = ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B \ Z), w B := by
+                refine (Finset.sum_congr rfl fun C hC => Finset.sum_congr ?_ fun _ _ => rfl).trans
+                  (Finset.sum_fiberwise_of_maps_to (g := (· \ Z)) (fun B hB => by simpa using hB) w)
+                ext B
+                simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hC ⊢
+                exact ⟨fun h => ⟨h.symm ▸ hC, h⟩, fun h => h.2⟩
+            _ ≤ ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), w B :=
+                Finset.sum_le_sum_of_subset_of_nonneg (fun B hB => by simp_all) fun B _ _ => hw.1 B
+            _ ≤ 1 := hw.2.2 i
+      simpa only [w', Finset.sum_fiberwise_of_maps_to (g := (· \ Z))
+        (fun _ _ => Finset.mem_univ _) w] using
+        sum_le_fractionalMonotoneBlockSensitivityAt hw').trans
+      (fractionalMonotoneBlockSensitivityAt_le_fractionalMonotoneBlockSensitivity f y)
 
 private theorem fractionalMonotoneBlockSensitivity_le_sensitivityFor_false_of_monotone
     {f : BooleanFunction n} (hf : Monotone f) :
-    fractionalMonotoneBlockSensitivity f ≤ (sensitivityFor f false : ℝ) := by
-  refine Finset.sup'_le _ _ fun x _ => ?_
-  cases hx : f x with
-  | false =>
-    exact (fractionalMonotoneBlockSensitivityAt_le_certificateComplexityAt f x).trans
-      (by exact_mod_cast hx ▸ certificateComplexityAt_le_sensitivityFor_of_monotone hf x)
-  | true =>
-    have h0 : fractionalMonotoneBlockSensitivityAt f x ≤ 0 := by
-      refine fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun w hw => ?_
-      have hw0 : ∀ B, w B = 0 := fun B => hw.2.1 B fun hB => by
-        have hle_x : x ≤ flipBlock B x := fun i => by
-          by_cases hi : i ∈ B
-          · rw [flipBlock_apply_of_mem hi, hB.1 i hi]
-            exact Bool.false_le _
-          · rw [flipBlock_apply_of_notMem hi]
-        exact hB.2 (le_antisymm (Bool.le_true _) (hx ▸ hf hle_x) |>.trans hx.symm)
+    fractionalMonotoneBlockSensitivity f ≤ (sensitivityFor f false : ℝ) :=
+  Finset.sup'_le _ _ fun x _ => by
+    cases hx : f x with
+    | false =>
+      exact (fractionalMonotoneBlockSensitivityAt_le_certificateComplexityAt f x).trans
+        (by exact_mod_cast hx ▸ certificateComplexityAt_le_sensitivityFor_of_monotone hf x)
+    | true =>
+      refine (fractionalMonotoneBlockSensitivityAt_le_iff.mpr fun w hw => ?_).trans
+        (Nat.cast_nonneg _)
+      have hw0 (B : Block n) : w B = 0 := hw.2.1 B fun hB =>
+        hB.2 <| (le_antisymm (Bool.le_true _) (hx ▸ hf fun i => by
+          rw [flipBlock_eq_or_of_forall_false hB.1]
+          cases hxi : x i <;> simp [hxi])).trans hx.symm
       simp [hw0]
-    exact h0.trans (Nat.cast_nonneg _)
 
 /-- For a monotone function, every sensitive coordinate at a `0`-input is a `0`-bit, while
 `1`-inputs have no monotone-sensitive blocks, so `MBS(f) = s₀(f)`. -/
 theorem monotoneBlockSensitivity_eq_sensitivityFor_false_of_monotone {f : BooleanFunction n}
     (hf : Monotone f) : monotoneBlockSensitivity f = sensitivityFor f false := by
-  have hle : (monotoneBlockSensitivity f : ℝ) ≤ (sensitivityFor f false : ℝ) :=
-    (monotoneBlockSensitivity_le_fractionalMonotoneBlockSensitivity f).trans
-      (fractionalMonotoneBlockSensitivity_le_sensitivityFor_false_of_monotone hf)
-  refine le_antisymm (by exact_mod_cast hle) ?_
-  refine Finset.sup_le fun x hx => ?_
+  refine le_antisymm (by exact_mod_cast
+    ((monotoneBlockSensitivity_le_fractionalMonotoneBlockSensitivity f).trans
+      (fractionalMonotoneBlockSensitivity_le_sensitivityFor_false_of_monotone hf)))
+    (Finset.sup_le fun x hx => ?_)
   have hfx : f x = false := (Finset.mem_filter.mp hx).2
-  let F : Finset (Block n) := (sensitiveCoords f x).image fun i => ({i} : Block n)
-  have hfam : IsMonotoneSensitiveFamily f x F := by
-    refine ⟨fun B hB => ?_, fun P hP Q hQ hPQ => ?_⟩
-    · obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hB
-      have hsens : IsSensitiveCoord f x i := (mem_sensitiveCoords (f := f)).mp hi
-      have hxi : x i = false := by
-        cases hval : x i with
-        | false => rfl
-        | true =>
-          have hle_y : Function.update x i (!x i) ≤ x := fun j => by
-            by_cases hj : j = i
-            · subst hj; simp [hval]
-            · simp [hj]
-          exact absurd (le_antisymm (hfx ▸ hf hle_y) (Bool.false_le _) |>.trans hfx.symm) hsens
-      refine ⟨fun j hj => (Finset.mem_singleton.mp hj) ▸ hxi, ?_⟩
-      rwa [isSensitiveBlock_singleton]
-    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hP
-      obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hQ
-      exact Finset.disjoint_singleton.mpr fun h => hPQ (by rw [h])
-  have hcard : F.card = sensitivityAt f x := by
-    rw [Finset.card_image_of_injective _ Finset.singleton_injective]
-    rfl
-  exact hcard.symm.trans_le (card_le_monotoneBlockSensitivity hfam)
+  have hfam : IsMonotoneSensitiveFamily f x ((sensitiveCoords f x).image ({·})) := by
+    refine ⟨fun B hB => ?_, by simp [Set.PairwiseDisjoint, Set.Pairwise, Function.onFun, ne_comm]⟩
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hB
+    have hsens := (mem_sensitiveCoords (f := f)).mp hi
+    refine ⟨fun j hj => by_contra fun hval => ?_, isSensitiveBlock_singleton.mpr hsens⟩
+    rw [Finset.mem_singleton.mp hj] at hval
+    exact hsens ((le_antisymm (hfx ▸ hf fun k => by by_cases hk : k = i <;> simp_all)
+      (Bool.false_le _)).trans hfx.symm)
+  simpa [sensitivityAt, Finset.card_image_of_injective _ Finset.singleton_injective] using
+    card_le_monotoneBlockSensitivity hfam
 
 /-- For a monotone function, `FMBS(f) = s₀(f)` (matching `MBS(f)`). -/
 theorem fractionalMonotoneBlockSensitivity_eq_sensitivityFor_false_of_monotone
@@ -703,12 +552,9 @@ theorem fractionalMonotoneBlockSensitivity_eq_sensitivityFor_false_of_monotone
 theorem monotoneBlockSensitivity_threshold {j : ℕ} (hj : 1 ≤ j) (hjn : j ≤ n) :
     monotoneBlockSensitivity (threshold n j) = n + 1 - j := by
   rw [monotoneBlockSensitivity_eq_sensitivityFor_false_of_monotone (monotone_threshold j)]
-  refine le_antisymm ?_ ?_
-  · refine Finset.sup_le fun x hx => ?_
-    have hlt : weight x < j := by
-      have h0 := (Finset.mem_filter.mp hx).2
-      rw [threshold_apply, decide_eq_false_iff_not] at h0
-      omega
+  refine le_antisymm (Finset.sup_le fun x hx => ?_) ?_
+  · have hlt : weight x < j := by
+      simpa [threshold_apply] using (Finset.mem_filter.mp hx).2
     by_cases hw : weight x + 1 = j
     · exact (sensitivityAt_threshold_of_weight_add_one_eq hw).le
     · have hzero : sensitiveCoords (threshold n j) x = ∅ := by
@@ -717,11 +563,8 @@ theorem monotoneBlockSensitivity_threshold {j : ℕ} (hj : 1 ≤ j) (hjn : j ≤
       simp [sensitivityAt, hzero]
   · obtain ⟨x, hx⟩ := weightLayer_nonempty (n := n) (k := j - 1) (by omega)
     have hwx : weight x = j - 1 := mem_weightLayer.mp hx
-    have hfx : threshold n j x = false := by
-      rw [threshold_apply, decide_eq_false_iff_not]
-      omega
-    exact (sensitivityAt_threshold_of_weight_add_one_eq (by omega)).ge.trans
-      (sensitivityAt_le_sensitivityFor hfx)
+    exact (sensitivityAt_threshold_of_weight_add_one_eq (x := x) (by omega)).ge.trans
+      (sensitivityAt_le_sensitivityFor (by simp [threshold_apply]; omega))
 
 /-- **Fractional monotone block sensitivity of threshold functions**: for `1 ≤ j ≤ n`,
 `FMBS(Th^n_j) = n + 1 - j`. In particular `FMBS(AND_n) = 1` whereas `bs(AND_n) = n`. -/
@@ -736,11 +579,9 @@ Section 2.2): `MBS(OR_n) = n` and `FMBS(OR_n) = n`. -/
 theorem monotoneBlockSensitivity_threshold_one_right (n : ℕ) :
     monotoneBlockSensitivity (threshold n 1) = n := by
   cases n with
-  | zero =>
-    exact Nat.le_zero.mp ((monotoneBlockSensitivity_le_blockSensitivity _).trans
+  | zero => exact Nat.le_zero.mp ((monotoneBlockSensitivity_le_blockSensitivity _).trans
       (blockSensitivity_le_card _))
-  | succ n =>
-    simpa using monotoneBlockSensitivity_threshold (n := n + 1) le_rfl (Nat.succ_pos n)
+  | succ n => simpa using monotoneBlockSensitivity_threshold (n := n + 1) le_rfl (Nat.succ_pos n)
 
 /-- `FMBS(OR_n) = n` ([McGuire2026], Section 2.2). -/
 theorem fractionalMonotoneBlockSensitivity_threshold_one_right (n : ℕ) :
@@ -757,21 +598,15 @@ theorem monotoneBlockSensitivity_kushilevitzIter (t : ℕ) :
     monotoneBlockSensitivity (kushilevitzIter t) = 6 ^ t := by
   refine le_antisymm
     ((monotoneBlockSensitivity_le_blockSensitivity _).trans (blockSensitivity_le_card _)) ?_
-  let F : Finset (Block (6 ^ t)) := Finset.univ.image fun i : Fin (6 ^ t) => ({i} : Block (6 ^ t))
-  have hfam : IsMonotoneSensitiveFamily (kushilevitzIter t) (fun _ => false) F := by
-    refine ⟨fun B hB => ?_, fun P hP Q hQ hPQ => ?_⟩
-    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hB
-      refine ⟨fun _ _ => rfl, ?_⟩
-      rw [isSensitiveBlock_singleton, IsSensitiveCoord, Bool.not_false,
-        kushilevitzIter_update_true, kushilevitzIter_false]
-      decide
-    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hP
-      obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hQ
-      exact Finset.disjoint_singleton.mpr fun h => hPQ (by rw [h])
-  have hcard : F.card = 6 ^ t := by
-    rw [Finset.card_image_of_injective _ Finset.singleton_injective, Finset.card_univ,
-      Fintype.card_fin]
-  exact hcard.symm.trans_le (card_le_monotoneBlockSensitivity hfam)
+  have hfam : IsMonotoneSensitiveFamily (kushilevitzIter t) (fun _ => false)
+      (Finset.univ.image fun i : Fin (6 ^ t) => ({i} : Block (6 ^ t))) := by
+    refine ⟨fun B hB => ?_, by simp [Set.PairwiseDisjoint, Set.Pairwise, Function.onFun, ne_comm]⟩
+    obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hB
+    exact ⟨fun _ _ => rfl, by
+      simp [isSensitiveBlock_singleton, IsSensitiveCoord, kushilevitzIter_update_true,
+        kushilevitzIter_false]⟩
+  simpa [Finset.card_image_of_injective _ Finset.singleton_injective] using
+    card_le_monotoneBlockSensitivity hfam
 
 /-- `FMBS(kushilevitzIter t) = 6 ^ t` ([McGuire2026], Section 2.2). -/
 theorem fractionalMonotoneBlockSensitivity_kushilevitzIter (t : ℕ) :
