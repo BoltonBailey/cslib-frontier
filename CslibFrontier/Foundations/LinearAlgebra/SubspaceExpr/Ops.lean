@@ -41,7 +41,7 @@ presented as the image of a direct sum (`Cslib.SubspaceExpr.PPExpr.base`) under 
 
 public section
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 
 namespace Cslib.SubspaceExpr
 

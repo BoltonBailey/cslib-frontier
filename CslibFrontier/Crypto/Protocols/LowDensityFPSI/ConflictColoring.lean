@@ -26,7 +26,8 @@ for bounded-radius fuzzy PSI, motivated by Singh, Jia, and Kate ([SinghJiaKate20
 2. **Computable greedy `(ρ + 1)`-coloring and clique lower bound (`lowDensityColoring`,
    `lowDensityColoring_separated`, `colorable_of_lowDensity`, `chromatic_lower_bound_clique`)**:
    delegates computable vertex coloring on `SimpleGraph (Fin n)` to
-   `SimpleGraph.greedyColoring`, proving `ρ`-low-density inputs decompose into `ρ + 1`
+   `Cslib.ForMathlib.SimpleGraph.greedyColoring`, proving `ρ`-low-density inputs decompose into
+   `ρ + 1`
    `2δ`-separated classes while any `(ρ + 1)`-clique forbids a `ρ`-coloring.
 3. **Non-disjointness failure counterexamples (`IsSoundCellEncoder`, `IsCorrectOn`,
    `nonDisjoint_cellCollision_falseNegative`, `nonDisjoint_multiplicity_leakage_eq_one`)**:
@@ -55,7 +56,7 @@ for bounded-radius fuzzy PSI, motivated by Singh, Jia, and Kate ([SinghJiaKate20
 * `Cslib.Crypto.Protocols.LowDensityFPSI.IsSeparatedColoring`: coloring whose classes are
   `2δ`-separated.
 * `Cslib.Crypto.Protocols.LowDensityFPSI.lowDensityColoring`: computable greedy
-  `(ρ + 1)`-coloring delegating to `SimpleGraph.greedyColoring`.
+  `(ρ + 1)`-coloring delegating to `Cslib.ForMathlib.SimpleGraph.greedyColoring`.
 * `Cslib.Crypto.Protocols.LowDensityFPSI.fuzzyBit`, `fuzzyInter`, `matchCount`: boolean fuzzy
   membership bit, ideal closed-`δ` receiver intersection, and match multiplicity.
 * `Cslib.Crypto.Protocols.LowDensityFPSI.IsSoundCellEncoder`, `IsCorrectOn`: one-per-cell
@@ -81,6 +82,7 @@ public section
 namespace Cslib.Crypto.Protocols.LowDensityFPSI
 
 open Cslib.Crypto.Protocols.StructureAwarePSI
+open Cslib.ForMathlib.SimpleGraph (greedyColoring greedyColoring_ne_of_adj)
 open scoped Cslib.Probability.PMF
 
 /-! ### 1. Pseudometric distances, conflict graphs, and `ρ`-low density -/
@@ -193,12 +195,12 @@ variable {α : Type*} {n : ℕ} {d : SymmDist α} {δ ρ : ℕ} {X : Fin n → �
 `IsLowDensity` fails). -/
 @[expose] def lowDensityColoring (d : SymmDist α) (δ ρ : ℕ) (X : Fin n → α) :
     Fin n → Fin (ρ + 1) :=
-  SimpleGraph.greedyColoring (conflictGraph d δ X) ρ
+  greedyColoring (conflictGraph d δ X) ρ
 
 /-- On a `ρ`-low-density input, `lowDensityColoring` produces `2δ`-separated classes. -/
 theorem lowDensityColoring_separated (h : IsLowDensity d δ ρ X) :
     IsSeparatedColoring d δ X (lowDensityColoring d δ ρ X) :=
-  isSeparatedColoring_iff.2 fun _ _ hadj ↦ SimpleGraph.greedyColoring_ne_of_adj _ h hadj
+  isSeparatedColoring_iff.2 fun _ _ hadj ↦ greedyColoring_ne_of_adj _ h hadj
 
 /-- The `2δ`-conflict graph of a `ρ`-low-density input is `(ρ + 1)`-colorable. -/
 theorem colorable_of_lowDensity (h : IsLowDensity d δ ρ X) :

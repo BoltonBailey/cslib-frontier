@@ -55,6 +55,8 @@ enc_structure encBoundedSTCON : BoundedSTCONInstance where
 
 namespace BoundedSTCONInstance
 
+open Cslib.ForMathlib.Relation (LayeredVertex)
+
 variable (I : BoundedSTCONInstance)
 
 /-- The number of useful transitions: longer walks can have their cycles removed. -/
@@ -99,10 +101,10 @@ theorem layered_adj_iff (i j : Fin (I.cap + 1)) (u v : Fin I.graph.n) :
 /-- The layered graph reaches its final-layer target exactly when the original graph has a
 source-to-target walk within the given bound. Zero bounds and coinciding terminals are included. -/
 theorem layered_mem_iff : I.layered ∈ STCON ↔ I ∈ BoundedSTCON := by
-  let e : Relation.LayeredVertex.Bounded (Fin I.graph.n) I.cap ≃ Fin I.layered.n :=
-    (Relation.LayeredVertex.boundedEquiv _ _).trans finProdFinEquiv
-  have hedge (a b : Relation.LayeredVertex.Bounded (Fin I.graph.n) I.cap) :
-      Relation.LayeredVertex.Step I.graph.Adj I.cap a.val b.val ↔ I.layered.Adj (e a) (e b) := by
+  let e : LayeredVertex.Bounded (Fin I.graph.n) I.cap ≃ Fin I.layered.n :=
+    (LayeredVertex.boundedEquiv _ _).trans finProdFinEquiv
+  have hedge (a b : LayeredVertex.Bounded (Fin I.graph.n) I.cap) :
+      LayeredVertex.Step I.graph.Adj I.cap a.val b.val ↔ I.layered.Adj (e a) (e b) := by
     change _ ↔ I.layered.Adj (I.node ⟨a.val.layer, Nat.lt_succ_of_le a.property⟩ a.val.vertex)
       (I.node ⟨b.val.layer, Nat.lt_succ_of_le b.property⟩ b.val.vertex)
     rw [I.layered_adj_iff]
@@ -112,7 +114,7 @@ theorem layered_mem_iff : I.layered ∈ STCON ↔ I ∈ BoundedSTCON := by
     exact ⟨h, Nat.lt_of_succ_le hnext, hr⟩
   refine (Relation.reflTransGen_equiv_iff e hedge
     ⟨⟨0, I.graph.s⟩, Nat.zero_le _⟩ ⟨⟨I.cap, I.graph.t⟩, le_rfl⟩).symm.trans ?_
-  exact (Relation.LayeredVertex.bounded_reachable_iff_relatesWithinSteps I.graph.s I.graph.t).trans
+  exact (LayeredVertex.bounded_reachable_iff_relatesWithinSteps I.graph.s I.graph.t).trans
     I.capped_iff
 
 end BoundedSTCONInstance

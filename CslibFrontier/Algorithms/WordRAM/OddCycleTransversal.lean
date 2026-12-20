@@ -86,7 +86,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.OddCycleTransversal
 
-open SimpleGraph SimpleGraph.OddCycleTransversal
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.SimpleGraph.OddCycleTransversal
 open Cslib.Algorithms.Lean.IterativeCompression
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
@@ -107,11 +107,11 @@ theorem exists_oct_program :
           res ≤ 1 ∧
           (res = 1 ↔ (oct G k).isSome) ∧
           (res = 1 ↔
-            ∃ T : Finset (Fin n), G.IsOddCycleTransversal (T : Set (Fin n)) ∧ T.card ≤ k) ∧
+            ∃ T : Finset (Fin n), IsOddCycleTransversal G (T : Set (Fin n)) ∧ T.card ≤ k) ∧
           (res = 1 →
             (∀ v : Fin n, y.mem (sepAddr n v.val) ≤ 1 ∧ y.mem (colAddr n v.val) ≤ 1) ∧
             let S : Finset (Fin n) := Finset.univ.filter fun v => y.mem (sepAddr n v.val) = 1
-            G.IsOddCycleTransversal (S : Set (Fin n)) ∧ S.card ≤ k ∧
+            IsOddCycleTransversal G (S : Set (Fin n)) ∧ S.card ≤ k ∧
               ∀ u v : Fin n, G.Adj u v → u ∉ S → v ∉ S →
                 (y.mem (colAddr n u.val) == 1) ≠ (y.mem (colAddr n v.val) == 1)) := by
   obtain ⟨r, C₀, pc, prog, frontier, _, hprog⟩ :=
@@ -200,7 +200,7 @@ attribute [instance] OctInstance.decAdj
 
 /-- The yes-instances of `OctInstance`: graphs admitting an odd cycle transversal of size `≤ k`. -/
 @[expose] def OctInstance.Yes : Set OctInstance :=
-  {x | ∃ T : Finset (Fin x.n), x.G.IsOddCycleTransversal (T : Set (Fin x.n)) ∧ T.card ≤ x.k}
+  {x | ∃ T : Finset (Fin x.n), IsOddCycleTransversal x.G (T : Set (Fin x.n)) ∧ T.card ≤ x.k}
 
 /-- **Uniform FPT Word-RAM decision for odd cycle transversal** at every word width fitting
 `octWorkspace x.n`. -/

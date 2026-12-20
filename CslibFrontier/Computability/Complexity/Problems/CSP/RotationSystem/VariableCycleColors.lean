@@ -23,6 +23,8 @@ public section
 namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL Graph
+open Cslib.ForMathlib.List (cyclePermutation cyclePermutation_apply_of_mem finiteCyclePermutation
+  formPerm_colorPairs_of_isChain val_finiteCyclePermutation)
 
 variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 
@@ -31,7 +33,7 @@ The constraint-side equations use the original ordered argument successor. -/
 theorem colors_rotate_rotationOfVariableCycles (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) (hn : cycles.flatten.Nodup) (P : Dart (incidenceGraph F) → Bool)
     (hconstraint : ∀ o : F.Occurrence,
       P (incidenceDart (argumentSuccessor o) true) = P (incidenceDart o false))
@@ -52,16 +54,16 @@ theorem colors_rotate_rotationOfVariableCycles (cycles : List (List ℕ))
     obtain ⟨word, hw, how⟩ := List.mem_flatten.mp
       ((hcover _).mpr (incidenceEdgeIndex_lt o))
     obtain ⟨color, hc⟩ := hwords word hw
-    have he := List.formPerm_colorPairs_of_isChain word
+    have he := formPerm_colorPairs_of_isChain word
       ((List.nodup_flatten.mp hn).1 word hw)
       (fun j => Dart.colorAtIndex P (2 * j))
       (fun j => Dart.colorAtIndex P (2 * j + 1)) color hc (incidenceEdgeIndex o) how
     rw [rotate_rotationOfVariableCycles_false]
-    refine Eq.trans (b := Dart.colorAtIndex P (2 * (List.finiteCyclePermutation cycles hcover
+    refine Eq.trans (b := Dart.colorAtIndex P (2 * (finiteCyclePermutation cycles hcover
         ⟨incidenceEdgeIndex o, incidenceEdgeIndex_lt o⟩).val))
       (Dart.colorAtIndex_index P (_, false)).symm ?_
-    rw [List.val_finiteCyclePermutation,
-      List.cyclePermutation_apply_of_mem cycles hn word hw _ how, he]
+    rw [val_finiteCyclePermutation,
+      cyclePermutation_apply_of_mem cycles hn word hw _ how, he]
     exact Dart.colorAtIndex_index P (incidenceDart o true)
 
 end Cslib.Complexity.CSP

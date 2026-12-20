@@ -66,6 +66,7 @@ open _root_.Turing.MultiTapeNTM _root_.Turing.MultiTapeNTM.ConfigurationGraph
 open _root_.Turing.DoubleCounting _root_.Turing.QueryMachine.Subdivision
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting Cslib.LayeredDigraph.Subdivision
 open Cslib.Reachability.Hoza
+open Cslib.ForMathlib.Relation (LayeredVertex)
 
 section GraphSemantics
 
@@ -250,7 +251,7 @@ private theorem modeLayeredCallback_agrees
   have hvLt : b.val.vertex.val < N ↔ b.val.vertex.val ≠ N := by omega
   have hswap (u v : ℕ) : u = v ↔ v = u := eq_comm
   dsimp only [modeLayeredEdgeQuery, modeLayeredQueryRequest, STCON.layeredQueryIndex,
-    STCON.layeredRelation, Relation.LayeredVertex.Step, STCONInstance.Adj,
+    STCON.layeredRelation, LayeredVertex.Step, STCONInstance.Adj,
     modeConfigurationInstance, modeSinkAdj, modeSinkTest,
     Turing.InductiveCounting.graphEdge, Turing.InductiveCounting.graphOverflow,
     Turing.InductiveCounting.graphAccepting]

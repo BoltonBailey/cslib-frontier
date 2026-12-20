@@ -39,6 +39,8 @@ open scoped BigOperators
 namespace Cslib.BranchingPrograms
 
 open Finset
+open Cslib.ForMathlib.Matrix (zmodChar zmodChar_eq_exp zmodChar_zero zmodChar_add norm_zmodChar
+  sum_zmodChar)
 
 /-- Explicit computable Savický–Žák modular pointer Boolean function on `Fin (p - 1)`: computes
 `s = (∑ i, if x i then i + 1 else 0) mod p` and returns `x (s - 1)` when `1 ≤ s < p` (`false`
@@ -255,11 +257,11 @@ end SavickyZakUpper
 section ZModSubsetSum
 
 private theorem norm_one_add_zmodChar_sq (p : ℕ) [NeZero p] (r : ZMod p) :
-    ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 =
+    ‖(1 : ℂ) + zmodChar p r‖ ^ 2 =
       2 + 2 * Real.cos (2 * Real.pi * (r.val : ℝ) / (p : ℝ)) := by
   set θ : ℝ := 2 * Real.pi * (r.val : ℝ) / (p : ℝ)
-  have hchar : Matrix.zmodChar p r = Complex.cos θ + Complex.sin θ * Complex.I := by
-    rw [Matrix.zmodChar_eq_exp,
+  have hchar : zmodChar p r = Complex.cos θ + Complex.sin θ * Complex.I := by
+    rw [zmodChar_eq_exp,
       show 2 * Real.pi * Complex.I * (r.val : ℂ) / (p : ℂ) = (θ : ℂ) * Complex.I by
         simp only [θ]
         push_cast
@@ -274,7 +276,7 @@ private theorem norm_one_add_zmodChar_sq (p : ℕ) [NeZero p] (r : ZMod p) :
 
 private theorem norm_one_add_zmodChar_sq_le_three {p : ℕ} [NeZero p] {r : ZMod p}
     (hlo : p ≤ 6 * r.val) (hhi : 6 * r.val ≤ 5 * p) :
-    ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ 3 := by
+    ‖(1 : ℂ) + zmodChar p r‖ ^ 2 ≤ 3 := by
   rw [norm_one_add_zmodChar_sq]
   set θ : ℝ := 2 * Real.pi * (r.val : ℝ) / (p : ℝ)
   have hp_r : (0 : ℝ) < p := Nat.cast_pos.mpr (NeZero.pos p)
@@ -310,39 +312,39 @@ private theorem subset_sum_zmod_orth_eq {p : ℕ} [Fact p.Prime]
     (S : Finset (ZMod p)) (c : ZMod p) (hno : ¬ ∃ B ⊆ S, ∑ a ∈ B, a = c) :
     (0 : ℂ) = (2 : ℂ) ^ S.card +
       ∑ t ∈ univ.erase (0 : ZMod p),
-        Matrix.zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + Matrix.zmodChar p (t * a)) := by
+        zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + zmodChar p (t * a)) := by
   classical
   have hgood_empty : S.powerset.filter (fun B => ∑ a ∈ B, a = c) = ∅ :=
     eq_empty_iff_forall_notMem.mpr fun B hB =>
       hno ⟨B, mem_powerset.mp (mem_filter.mp hB).1, (mem_filter.mp hB).2⟩
   have hprod_B (t : ZMod p) (B : Finset (ZMod p)) :
-      ∏ a ∈ B, Matrix.zmodChar p (t * a) = Matrix.zmodChar p (t * ∑ a ∈ B, a) := by
+      ∏ a ∈ B, zmodChar p (t * a) = zmodChar p (t * ∑ a ∈ B, a) := by
     induction B using Finset.cons_induction with
-    | empty => simp [Matrix.zmodChar_zero]
-    | cons a U ha ih => rw [prod_cons, sum_cons ha, mul_add, Matrix.zmodChar_add, ih]
+    | empty => simp [zmodChar_zero]
+    | cons a U ha ih => rw [prod_cons, sum_cons ha, mul_add, zmodChar_add, ih]
   have htotal :
       ∑ t : ZMod p,
-        Matrix.zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + Matrix.zmodChar p (t * a)) = 0 := by
+        zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + zmodChar p (t * a)) = 0 := by
     calc _ = ∑ t : ZMod p, ∑ B ∈ S.powerset,
-              Matrix.zmodChar p (-(t * c)) * Matrix.zmodChar p (t * ∑ a ∈ B, a) :=
+              zmodChar p (-(t * c)) * zmodChar p (t * ∑ a ∈ B, a) :=
             sum_congr rfl fun t _ => by
               rw [prod_one_add, sum_congr rfl fun B _ => hprod_B t B, Finset.mul_sum]
       _ = ∑ B ∈ S.powerset, ∑ t : ZMod p,
-              Matrix.zmodChar p (t * (∑ a ∈ B, a - c)) := by
+              zmodChar p (t * (∑ a ∈ B, a - c)) := by
             rw [sum_comm]
             refine sum_congr rfl fun B _ => sum_congr rfl fun t _ => ?_
-            rw [← Matrix.zmodChar_add]
+            rw [← zmodChar_add]
             congr 1
             ring
       _ = 0 := by
-            simp_rw [Matrix.sum_zmodChar, sub_eq_zero]
+            simp_rw [sum_zmodChar, sub_eq_zero]
             rw [← sum_filter, hgood_empty, sum_empty]
   rw [← sum_erase_add univ _ (mem_univ (0 : ZMod p)), add_comm] at htotal
-  simpa [Matrix.zmodChar_zero, one_add_one_eq_two] using htotal.symm
+  simpa [zmodChar_zero, one_add_one_eq_two] using htotal.symm
 
 private theorem zmod_prod_one_add_char_sq_le {p : ℕ} [Fact p.Prime] (hp : 251 ≤ p)
     (T : Finset (ZMod p)) (h0 : (0 : ZMod p) ∉ T) (hcard : (p + 1) / 2 ≤ T.card) :
-    (∏ r ∈ T, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2) ≤
+    (∏ r ∈ T, ‖(1 : ℂ) + zmodChar p r‖ ^ 2) ≤
       (4 : ℝ) ^ T.card * (3 / 4 : ℝ) ^ ((p + 1) / 6) := by
   classical
   have hp_odd : p % 2 = 1 := (Fact.out : p.Prime).eq_two_or_odd.resolve_left (by omega)
@@ -353,7 +355,7 @@ private theorem zmod_prod_one_add_char_sq_le {p : ℕ} [Fact p.Prime] (hp : 251 
       (card_union_le _ _).trans (Nat.add_le_add card_image_le card_image_le)
     simp only [Nat.card_Icc] at h1
     omega
-  have hgood_r : ∀ r ∈ T \ Bad, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ 3 := fun r hr => by
+  have hgood_r : ∀ r ∈ T \ Bad, ‖(1 : ℂ) + zmodChar p r‖ ^ 2 ≤ 3 := fun r hr => by
     obtain ⟨hrT, hrNotBad⟩ := mem_sdiff.mp hr
     have hr_pos : 1 ≤ r.val :=
       Nat.one_le_iff_ne_zero.mpr fun h => h0 ((ZMod.val_eq_zero r).mp h ▸ hrT)
@@ -365,11 +367,11 @@ private theorem zmod_prod_one_add_char_sq_le {p : ℕ} [Fact p.Prime] (hp : 251 
     exact norm_one_add_zmodChar_sq_le_three (by omega) (by omega)
   have hcards : (T \ Bad).card + (T ∩ Bad).card = T.card := by finset_card [T, Bad]
   have hk_ge : (p + 1) / 6 ≤ (T \ Bad).card := by finset_card [T, Bad]
-  have hp1 : ∏ r ∈ T \ Bad, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ (3 : ℝ) ^ (T \ Bad).card := by
+  have hp1 : ∏ r ∈ T \ Bad, ‖(1 : ℂ) + zmodChar p r‖ ^ 2 ≤ (3 : ℝ) ^ (T \ Bad).card := by
     rw [← prod_const]
     gcongr with r hr
     exact hgood_r r hr
-  have hp2 : ∏ r ∈ T ∩ Bad, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ (4 : ℝ) ^ (T ∩ Bad).card := by
+  have hp2 : ∏ r ∈ T ∩ Bad, ‖(1 : ℂ) + zmodChar p r‖ ^ 2 ≤ (4 : ℝ) ^ (T ∩ Bad).card := by
     rw [← prod_const]
     gcongr with r _
     rw [norm_one_add_zmodChar_sq]
@@ -387,16 +389,16 @@ private theorem zmod_prod_one_add_char_sq_le {p : ℕ} [Fact p.Prime] (hp : 251 
 private theorem subset_sum_zmod_char_term_lt {p : ℕ} [Fact p.Prime] (hp : 251 ≤ p)
     (S : Finset (ZMod p)) (h0 : (0 : ZMod p) ∉ S) (hcard : (p + 1) / 2 ≤ S.card)
     (c t : ZMod p) (ht_ne : t ≠ 0) :
-    ‖Matrix.zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + Matrix.zmodChar p (t * a))‖ <
+    ‖zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + zmodChar p (t * a))‖ <
       (2 : ℝ) ^ S.card / ((p - 1 : ℕ) : ℝ) := by
-  rw [norm_mul, Matrix.norm_zmodChar, one_mul, norm_prod]
-  set M : ℝ := ∏ a ∈ S, ‖(1 : ℂ) + Matrix.zmodChar p (t * a)‖
+  rw [norm_mul, norm_zmodChar, one_mul, norm_prod]
+  set M : ℝ := ∏ a ∈ S, ‖(1 : ℂ) + zmodChar p (t * a)‖
   let mulT : ZMod p ↪ ZMod p := ⟨fun a => t * a, mul_right_injective₀ ht_ne⟩
   have h0_not_T : (0 : ZMod p) ∉ S.map mulT := fun hmem => by
     obtain ⟨a, haS, hta⟩ := mem_map.mp hmem
     exact (mul_eq_zero.mp hta).elim ht_ne fun ha => h0 (ha ▸ haS)
   have hprod_bound : M ^ 2 ≤ (4 : ℝ) ^ S.card * (3 / 4 : ℝ) ^ ((p + 1) / 6) := by
-    have hM_sq : M ^ 2 = ∏ r ∈ S.map mulT, ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 := by
+    have hM_sq : M ^ 2 = ∏ r ∈ S.map mulT, ‖(1 : ℂ) + zmodChar p r‖ ^ 2 := by
       dsimp only [M]
       rw [← prod_pow, prod_map]
       rfl
@@ -428,16 +430,16 @@ private theorem exists_subset_sum_zmod {p : ℕ} [Fact p.Prime] (hp : 251 ≤ p)
   have horth := subset_sum_zmod_orth_eq S c hno
   have heq_neg : (2 : ℂ) ^ S.card =
       -(∑ t ∈ univ.erase (0 : ZMod p),
-        Matrix.zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + Matrix.zmodChar p (t * a))) := by
+        zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + zmodChar p (t * a))) := by
     linear_combination -horth
   have hcard_erase : (univ.erase (0 : ZMod p)).card = p - 1 := by
     rw [card_erase_of_mem (mem_univ _), card_univ, ZMod.card]
   have hlt_sum :
       ‖∑ t ∈ univ.erase (0 : ZMod p),
-        Matrix.zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + Matrix.zmodChar p (t * a))‖ <
+        zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + zmodChar p (t * a))‖ <
       (2 : ℝ) ^ S.card := by
     calc _ ≤ ∑ t ∈ univ.erase (0 : ZMod p),
-            ‖Matrix.zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + Matrix.zmodChar p (t * a))‖ :=
+            ‖zmodChar p (-(t * c)) * ∏ a ∈ S, ((1 : ℂ) + zmodChar p (t * a))‖ :=
           norm_sum_le ..
       _ < ∑ _t ∈ univ.erase (0 : ZMod p), ((2 : ℝ) ^ S.card / ((p - 1 : ℕ) : ℝ)) :=
           sum_lt_sum_of_nonempty (card_pos.mp (by omega)) fun t ht =>

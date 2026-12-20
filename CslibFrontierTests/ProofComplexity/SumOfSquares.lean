@@ -20,14 +20,14 @@ refutation of degree `3`. Finally, the expander family is instantiated.
 
 namespace CslibFrontierTests.ProofComplexity.SumOfSquares
 
-open Cslib Cslib.Logic.PL Cslib.Logic.PL.ParitySystem MvPolynomial Finset
+open Cslib Cslib.Logic.PL Cslib.Logic.PL.ParitySystem Cslib.ForMathlib.Finsupp MvPolynomial Finset
 open scoped symmDiff
 
 /-! ### Odd supports -/
 
-example : Finsupp.oddSupport (Finsupp.single (0 : Fin 2) 3 + Finsupp.single 1 2) = {0} := by
+example : oddSupport (Finsupp.single (0 : Fin 2) 3 + Finsupp.single 1 2) = {0} := by
   ext i
-  rw [Finsupp.mem_oddSupport]
+  rw [mem_oddSupport]
   fin_cases i <;> simp
 
 /-! ### A triangle with one charged vertex -/

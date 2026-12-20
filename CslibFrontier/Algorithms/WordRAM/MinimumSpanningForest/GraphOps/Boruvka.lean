@@ -64,6 +64,8 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.Kruskal
 open Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (subperm_map)
+open Cslib.ForMathlib.List.Subperm (append_of_disjoint exists_map nodup)
 
 /-! ## Public Argument and Result Encodings -/
 
@@ -190,7 +192,7 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
     rw [show (selIdxs.map fun i => es[i.val]).map IndexedEdge.toWeighted =
         idxW.map (fun i : Fin esW.length => esW[i.val]) from by
       simp only [idxW, esW, List.map_map, Function.comp_def, List.getElem_map]]
-    exact List.subperm_map (fun i : Fin esW.length => esW[i.val]) (List.subperm_of_subset
+    exact subperm_map (fun i : Fin esW.length => esW[i.val]) (List.subperm_of_subset
       (hnd.map fun _ _ h => Fin.ext (Fin.mk.inj h)) hsub_W)
   exact exists_extend_isMinSpanningForest_of_subperm_msfEdges esW _ hm
 
@@ -245,9 +247,9 @@ theorem boruvkaStepProg_lift_msf {n nComp nOut : ℕ}
     ⟨compFn e.u, compFn e.v, e.weight, e.id⟩
   let clift (e : IndexedEdge nOut) : IndexedEdge nComp := ⟨lift e.u, lift e.v, e.weight, e.id⟩
   have hL_dedup_sub : (L_out.map clift).Subperm esDedup :=
-    hes_compact ▸ List.subperm_map clift hL_sub
+    hes_compact ▸ subperm_map clift hL_sub
   obtain ⟨L_orig, hL_orig_sub, hL_orig_map⟩ :=
-    (hL_dedup_sub.trans hdedup_sub |>.trans (by rw [← hes_con])).exists_map
+    exists_map (hL_dedup_sub.trans hdedup_sub |>.trans (by rw [← hes_con]))
   have hdisj : List.Disjoint selEs L_orig := List.disjoint_left.mpr fun e he_sel he_L => by
     obtain ⟨i, hi, hi_eq⟩ := List.mem_iff_getElem.mp (hL_dedup_sub.subset
       (hL_orig_map ▸ List.mem_map.mpr ⟨e, he_L, rfl⟩))
@@ -263,14 +265,14 @@ theorem boruvkaStepProg_lift_msf {n nComp nOut : ℕ}
     simpa only [clift, contractEdgeList_map_toWeighted] using
       compactVertices_isMinSpanningForest hlift_inj hes_compact hL_msf
   obtain ⟨F_ext, hmsf_ext⟩ := hsel_ext
-  refine ⟨L_orig, hsel_sub.append_of_disjoint hL_orig_sub hdisj, by
+  refine ⟨L_orig, append_of_disjoint hsel_sub hL_orig_sub hdisj, by
     simpa only [remapper, clift, List.map_map, Function.comp_def] using
       congrArg (List.map IndexedEdge.id) hL_orig_map, ?_⟩
   simpa only [List.map_append] using isMinSpanningForest_append_of_contract
     (es.map IndexedEdge.toWeighted) (selEs.map IndexedEdge.toWeighted)
-    (L_orig.map IndexedEdge.toWeighted) compFn (List.subperm_map IndexedEdge.toWeighted hsel_sub)
+    (L_orig.map IndexedEdge.toWeighted) compFn (subperm_map IndexedEdge.toWeighted hsel_sub)
     (isAcyclic_sublist (List.sublist_append_left _ _) hmsf_ext.1.2.1) hcomp_rel hcomp_surj
-    ⟨F_ext, hmsf_ext⟩ (List.subperm_map IndexedEdge.toWeighted hL_orig_sub) hL_con_msf
+    ⟨F_ext, hmsf_ext⟩ (subperm_map IndexedEdge.toWeighted hL_orig_sub) hL_con_msf
 
 /-- Phase 1 of Borůvka contraction: computes minimum incident edges, materializes `sel`, and runs
 BFS connected components in `O(m + n)` time. -/
@@ -335,7 +337,7 @@ theorem boruvkaPartitionProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n
   obtain ⟨cc, s₃, -, -, hcc_eq, -, ⟨hcc_b, hcc_le, hfr₃, hwf₃, hcc_lt, hcc_surj, hcc_rel, _⟩,
     hsel_holds3⟩ := hcc.exists_eq
   have hsel_sub : selEs.Subperm es := by
-    simpa only [List.map_getElem_finRange] using List.subperm_map
+    simpa only [List.map_getElem_finRange] using subperm_map
       (fun i : Fin es.length => es[i.val])
       (List.subperm_of_subset hnd fun i _ => List.mem_finRange i)
   have hmin_at (x : Fin n) (idx : Fin es.length)
@@ -749,8 +751,8 @@ theorem boruvkaStepProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
       es.map remapper := List.ext_getElem (by simp only [List.length_map, List.length_finRange])
     fun _ _ _ => by simp only [List.getElem_map, List.getElem_finRange, Fin.cast_mk]
   obtain ⟨outIdxs, hout_sub_range, hout_map_eq⟩ :=
-    ((hfull ▸ hes_con ▸ hded_sub) :
-      esDedup.Subperm ((List.finRange es.length).map fun i => remapper es[i.val])).exists_map
+    exists_map ((hfull ▸ hes_con ▸ hded_sub) :
+      esDedup.Subperm ((List.finRange es.length).map fun i => remapper es[i.val]))
   have hmap_eq := hes_compact.trans hout_map_eq.symm
   have hout_len : outIdxs.length = out.numEdges := by
     have h1 := congrArg List.length hmap_eq; simp only [List.length_map] at h1; rw [← h1, hlen_out]
@@ -772,7 +774,7 @@ theorem boruvkaStepProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
       boruvkaStep_two_mul_le hes_con hded_sub hlift_inj hout_cover hes_compact hes_out_simp
         hcov_nonloop hcomp_rel,
       hne_le, hsel_cn, hsel_cm, hwf₂, selIdxs, outIdxs, esOut, hsl_len, hnd_sel, hout_len,
-      hout_sub_range.nodup (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
+      nodup hout_sub_range (List.nodup_finRange _), hlen_out, hdisj_idx, hsel_holds2,
       hout_holds, hes_out_simp,
       by simpa only [List.map_map, Function.comp_def, remapper] using
         congrArg (List.map IndexedEdge.weight) hmap_eq,

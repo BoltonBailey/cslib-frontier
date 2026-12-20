@@ -93,7 +93,7 @@ open scoped Computability
 
 namespace Nat.RecursiveIn
 
-open Code
+open Code Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 section TuringJump
 

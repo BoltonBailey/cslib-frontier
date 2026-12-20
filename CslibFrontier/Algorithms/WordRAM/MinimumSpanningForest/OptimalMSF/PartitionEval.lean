@@ -77,6 +77,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase
+open Cslib.ForMathlib.List (subperm_map)
 
 /-! ## Public Argument Bundles -/
 
@@ -374,7 +375,7 @@ private theorem evalAndLiftDTComp_spec {w r0 tableFrontier n : ℕ}
     dsimp only [s₁] at hs2_fr hFloc_holds
     have hs2_ge : s.frontier + 4 * r.compLocal.length ≤ s₂.frontier := hmod_dt.1
     let F_i := F_loc.map fun e => (⟨r.lift e.u, r.lift e.v, e.weight, e.id⟩ : IndexedEdge n)
-    have hFi_sub : F_i.Subperm r.compGlobal := List.subperm_map _ hFloc_sub
+    have hFi_sub : F_i.Subperm r.compGlobal := subperm_map _ hFloc_sub
     have hFi_msf : IsMinSpanningForest (List.map IndexedEdge.toWeighted r.compGlobal)
         (List.map IndexedEdge.toWeighted F_i) := by
       have hm_eq : List.map IndexedEdge.toWeighted F_i =
@@ -850,7 +851,7 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
         have h := List.getElem_of_eq hHa_lift (i := i) (by simpa using hi)
         simp only [List.getElem_map, List.getElem_mapIdx, IndexedEdge.mk.injEq] at h
         simp [byId, List.getD_eq_getElem?_getD, h.2.2.2, hi'] : H_a.map byId = H_rem) ▸
-      List.subperm_map byId hmsfa_sub
+      subperm_map byId hmsfa_sub
     have hcon_es_eq : contractEdgeList conglomFn (H_rem.map IndexedEdge.toWeighted) =
         (H_rem.mapIdx fun i e =>
           (⟨conglomFn e.u, conglomFn e.v, e.weight, i⟩ : IndexedEdge nConglom)).map

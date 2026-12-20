@@ -55,6 +55,8 @@ public section
 
 namespace Cslib.Distributed.ConcurrentObjects
 
+open Cslib.ForMathlib.List (nthFilterPos)
+
 /-- Appending a new invocation `Event.inv p x op` for an idle process `p` (whose subhistory in `H`
 consists solely of completed calls `cs_p` and has no pending response in `R`) preserves
 well-formedness of `(H ++ [Event.inv p x op]) ++ R`, leaves `complete` unchanged, and preserves
@@ -207,7 +209,7 @@ theorem History.linearize_pending_in_extension {P Obj : Type*} {Op Resp : Obj �
     have hiS' : History.invPos S' e₁ = some S.length := by
       simp only [S', History.invPos, he₁_p, he₁_idx]
       rw [History.nthProcPos_append_right S _ (by rw [hSp_len]), hSp_len, Nat.sub_self]
-      simp only [History.nthProcPos, List.nthFilterPos, Event.proc_inv, decide_true, ↓reduceIte,
+      simp only [History.nthProcPos, nthFilterPos, Event.proc_inv, decide_true, ↓reduceIte,
         Option.map_some, Nat.zero_add]
     exact ⟨rS₀, S.length, hresp_S' hrS₀, hiS', (History.nthProcPos_lt_length hrS₀).1⟩
 

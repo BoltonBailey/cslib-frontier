@@ -22,7 +22,8 @@ import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 
 Kernel-checked regression witnesses for `RotationSystem` basics (empty, bridge, loop, parallel),
 stars and double stars, dualization, corner insertion (including toroidal same-vertex insertion),
-edge contraction/deletion, disjoint union, transport, vertex join, and `List.nextInCycles`.
+edge contraction/deletion, disjoint union, transport, vertex join, and
+`Cslib.ForMathlib.List.nextInCycles`.
 -/
 
 namespace CslibFrontierTests.RotationSystem
@@ -190,6 +191,7 @@ end ContractionAndDeletion
 section DisjointTransportJoin
 
 open Cslib.Complexity Graph.RotationSystem
+open Cslib.ForMathlib.List (nextInCycles)
 
 private abbrev G : Graph := ⟨[1000, 100000, 7, 9, 9], [(1000, 100000), (7, 7)]⟩
 private abbrev c : Graph.RotationCertificate := ⟨[0, 1, 3, 2]⟩
@@ -225,10 +227,10 @@ example : Graph.RotationCertificate.ofRotation (rtr.transport coords vertexFiber
     Graph.RotationCertificate.verifyGenusZero Htr ⟨[1, 0, 2, 3, 4, 5]⟩ = true := by
   decide +kernel
 
-example : List.nextInCycles [[], [3], [1, 4, 2], []] 4 = 2 ∧
-    List.nextInCycles [[], [3], [1, 4, 2], []] 2 = 1 ∧
-    List.nextInCycles [[], [3], [1, 4, 2], []] 3 = 3 ∧
-    List.nextInCycles [[], [3], [1, 4, 2], []] 99 = 99 := by decide
+example : nextInCycles [[], [3], [1, 4, 2], []] 4 = 2 ∧
+    nextInCycles [[], [3], [1, 4, 2], []] 2 = 1 ∧
+    nextInCycles [[], [3], [1, 4, 2], []] 3 = 3 ∧
+    nextInCycles [[], [3], [1, 4, 2], []] 99 = 99 := by decide
 
 end DisjointTransportJoin
 

@@ -25,6 +25,8 @@ public section
 namespace Cslib.Complexity.CSP.GadgetRotation
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Graph
+open Cslib.ForMathlib.List (cyclePermutation finiteCyclePermutation
+  val_finiteCyclePermutation_eq_nextInCycles)
 
 variable {Rel : Type}
 
@@ -33,7 +35,7 @@ rotation, including empty bodies. No table extensionality or inverse lookup is r
 theorem ofRotation_rotationOfVariableCycles_eq (F : CSP Rel ℕ) (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) (hn : cycles.flatten.Nodup) :
     RotationCertificate.ofRotation (rotationOfVariableCycles F cycles hcover hfibers) =
       certificate F cycles := by
@@ -44,9 +46,9 @@ theorem ofRotation_rotationOfVariableCycles_eq (F : CSP Rel ℕ) (cycles : List 
   rw [← ho, getD_certificate_incidenceDart]
   cases d.2
   · simp only [Bool.false_eq_true, ite_false, rotate_rotationOfVariableCycles_false]
-    change _ = 2 * (List.finiteCyclePermutation cycles hcover
+    change _ = 2 * (finiteCyclePermutation cycles hcover
       ⟨incidenceEdgeIndex o, incidenceEdgeIndex_lt o⟩).val + 0
-    rw [List.val_finiteCyclePermutation_eq_nextInCycles cycles hcover hn, Nat.add_zero]
+    rw [val_finiteCyclePermutation_eq_nextInCycles cycles hcover hn, Nat.add_zero]
   · rw [ite_eq_left rfl, rotate_rotationOfVariableCycles_true]; rfl
 
 /-- The complete original raw rotation checker accepts this table once its actual
@@ -54,7 +56,7 @@ positional partition and endpoint fibers have been established. Genus is a separ
 theorem verifyRotation_certificate (F : CSP Rel ℕ) (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) (hn : cycles.flatten.Nodup) :
     RotationCertificate.verifyRotation (incidenceGraph F) (certificate F cycles) = true := by
   rw [← ofRotation_rotationOfVariableCycles_eq F cycles hcover hfibers hn]

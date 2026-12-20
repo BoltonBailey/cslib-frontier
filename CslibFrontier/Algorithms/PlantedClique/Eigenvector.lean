@@ -47,6 +47,8 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Finset Matrix
+open Cslib.ForMathlib.LinearMap.IsSymmetric (exists_sign_second_eigenvector_sub_sq_le_of_rank_two
+  second_eigenvalue_bounds_of_rank_two)
 open scoped RealInnerProductSpace
 
 variable {n : ℕ}
@@ -167,7 +169,7 @@ theorem secondEigenvector_alignment (G : SimpleGraph (Fin n)) [DecidableRel G.Ad
   have hT : T.IsSymmetric := Matrix.isSymmetric_toEuclideanLin_iff.mpr (G.isHermitian_adjMatrix ℝ)
   have herr := adjMatrix_rank_two_error G S hS hnoise
   have hab : 2 * ((S.card : ℝ) / 2) ≤ (n : ℝ) / 2 := by cast_linarith only [hsparse]
-  have h := hT.exists_sign_second_eigenvector_sub_sq_le_of_rank_two
+  have h := exists_sign_second_eigenvector_sub_sq_le_of_rank_two hT
     (finrank_euclideanSpace_fin (𝕜 := ℝ) (n := n)) hnthree
     (norm_unitIndicator huniv) (norm_unitIndicator hS)
     (by positivity : 0 < (S.card : ℝ) / 2) hab
@@ -192,7 +194,7 @@ theorem adjMatrix_eigenvalues_bounds (G : SimpleGraph (Fin n)) [DecidableRel G.A
   let T := (G.adjMatrix ℝ).toEuclideanLin
   have hT : T.IsSymmetric := Matrix.isSymmetric_toEuclideanLin_iff.mpr (G.isHermitian_adjMatrix ℝ)
   have hab : 2 * ((S.card : ℝ) / 2) ≤ (n : ℝ) / 2 := by cast_linarith only [hsparse]
-  have h := hT.second_eigenvalue_bounds_of_rank_two
+  have h := second_eigenvalue_bounds_of_rank_two hT
     (finrank_euclideanSpace_fin (𝕜 := ℝ) (n := n)) hnthree
     (norm_unitIndicator huniv) (norm_unitIndicator hS)
     (by positivity : 0 < (S.card : ℝ) / 2) hab

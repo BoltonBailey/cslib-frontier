@@ -33,6 +33,7 @@ public section
 namespace Cslib.Circuits.Boolean.Berkowitz
 
 open Cslib.Complexity Matrix
+open Cslib.ForMathlib.Relation (LayeredVertex)
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.CounterProgram
   _root_.Turing.CounterProgram.Instr _root_.Turing.CounterProgram.Expr
 
@@ -234,10 +235,10 @@ theorem det_stconToDetMatrix_eq_zero_iff (I : STCONInstance) :
     layeredAdjMat_pow_pos_iff]
   simp only [src, tgt, layeredIdx_div, layeredCoord_layeredIdx, zero_add, true_and]
   rw [← Relation.relatesWithinSteps_iff_relatesInSteps_reflGen,
-    ← Relation.LayeredVertex.reachable_iff (T := I.n - 1)]
-  change ¬ Relation.ReflTransGen (Relation.LayeredVertex.Step I.Adj (I.n - 1))
+    ← LayeredVertex.reachable_iff (T := I.n - 1)]
+  change ¬ Relation.ReflTransGen (LayeredVertex.Step I.Adj (I.n - 1))
     (STCON.layeredStart I).val (STCON.layeredTarget I).val ↔ I ∉ STCON
-  rw [← Relation.LayeredVertex.bounded_reachable_iff (a := STCON.layeredStart I)
+  rw [← LayeredVertex.bounded_reachable_iff (a := STCON.layeredStart I)
     (b := STCON.layeredTarget I)]
   exact (STCON.layered_reachable_iff I).not
 

@@ -12,6 +12,7 @@ import Mathlib.GroupTheory.Perm.Cycle.Factors
 /-! Ordinary permutation-surgery clients, with no graph import in their transitive closure. -/
 
 open Equiv Perm.SelectedOrbits
+open Cslib.ForMathlib.List (formPerm_join_skip_marker_iff)
 
 -- The swapped elements are distinct and both satisfy a genuinely nonconstant predicate.
 example (x : Fin 4) : (Equiv.swap (0 : Fin 4) 1 x).val < 2 ↔ x.val < 2 :=
@@ -30,14 +31,14 @@ example : Equiv.Perm.Insertion.insertAfter (Equiv.refl (Fin 1)) 0 none = some 0 
 -- The two cuts give opposite block orders after erasing marker 3.
 example : ([0, 1, 2, 4, 5] : List (Fin 6)).formPerm 2 = 4 ∧
     ([0, 4, 5, 1, 2] : List (Fin 6)).formPerm 5 = 1 := by
-  exact ⟨(List.formPerm_join_skip_marker_iff [1, 2] [4, 5] (0 : Fin 6) 3 2 4
+  exact ⟨(formPerm_join_skip_marker_iff [1, 2] [4, 5] (0 : Fin 6) 3 2 4
       (by decide) (by decide) (by decide)).1.mpr (Or.inr ⟨by decide, by decide⟩),
-    (List.formPerm_join_skip_marker_iff [1, 2] [4, 5] (0 : Fin 6) 3 5 1
+    (formPerm_join_skip_marker_iff [1, 2] [4, 5] (0 : Fin 6) 3 5 1
       (by decide) (by decide) (by decide)).2.mpr (Or.inr ⟨by decide, by decide⟩)⟩
 
 -- A singleton second cycle contributes an empty block in either order.
 example : ([0, 1, 2] : List (Fin 4)).formPerm 2 = 0 :=
-  (List.formPerm_join_skip_marker_iff [1, 2] [] (0 : Fin 4) 3 2 0
+  (formPerm_join_skip_marker_iff [1, 2] [] (0 : Fin 4) 3 2 0
     (by decide) (by decide) (by decide)).1.mpr (Or.inr ⟨by decide, by decide⟩)
 
 open Lean Elab Command in

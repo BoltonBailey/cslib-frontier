@@ -17,29 +17,37 @@ import CslibFrontier.Foundations.Data.List.Perm
 This module adds generic structural lemmas for `List.Subperm` (`<+~`) missing from `Init`,
 `Batteries`, and `Mathlib.Data.List.Perm.Subperm`:
 
-* Mapping without requiring injectivity (`List.subperm_map`) and lifting a subpermutation back
-  through `List.map` (`List.Subperm.exists_map`, `List.subperm_map_iff`).
-* Preserving `List.Nodup` (`List.Subperm.nodup`).
-* Erasing a matched head element (`List.cons_subperm_iff_subperm_erase`).
-* Combining disjoint subpermutations (`List.Subperm.append_of_disjoint`) and flattening lists of
-  pairwise-disjoint or aligned subpermutations (`List.Subperm.flatten_of_pairwise_disjoint`,
-  `List.Subperm.flatten_of_forall₂`).
+* Mapping without requiring injectivity (`Cslib.ForMathlib.List.subperm_map`) and lifting a
+  subpermutation back through `List.map` (`Cslib.ForMathlib.List.Subperm.exists_map`,
+  `Cslib.ForMathlib.List.subperm_map_iff`).
+* Preserving `List.Nodup` (`Cslib.ForMathlib.List.Subperm.nodup`).
+* Erasing a matched head element (`Cslib.ForMathlib.List.cons_subperm_iff_subperm_erase`).
+* Combining disjoint subpermutations (`Cslib.ForMathlib.List.Subperm.append_of_disjoint`) and
+  flattening lists of pairwise-disjoint or aligned subpermutations
+  (`Cslib.ForMathlib.List.Subperm.flatten_of_pairwise_disjoint`,
+  `Cslib.ForMathlib.List.Subperm.flatten_of_forall₂`).
 
 ## Main results
 
-* `List.subperm_map`: `xs <+~ ys → xs.map f <+~ ys.map f` for arbitrary `f`.
-* `List.Subperm.exists_map`, `List.subperm_map_iff`: preimage lifting along `List.map`.
-* `List.Subperm.nodup`: subpermutations of duplicate-free lists are duplicate-free.
-* `List.cons_subperm_iff_subperm_erase`: `a :: xs <+~ ys ↔ a ∈ ys ∧ xs <+~ ys.erase a`.
-* `List.Subperm.append_of_disjoint`: disjoint subpermutations of `zs` concatenate into `zs`.
-* `List.Subperm.flatten_of_pairwise_disjoint`: pairwise-disjoint subpermutations of `G` flatten
-  into `G`.
-* `List.Subperm.flatten_of_forall₂`: pointwise subpermutations flatten to a subpermutation.
+* `Cslib.ForMathlib.List.subperm_map`: `xs <+~ ys → xs.map f <+~ ys.map f` for arbitrary `f`.
+* `Cslib.ForMathlib.List.Subperm.exists_map`, `Cslib.ForMathlib.List.subperm_map_iff`: preimage
+  lifting along `List.map`.
+* `Cslib.ForMathlib.List.Subperm.nodup`: subpermutations of duplicate-free lists are duplicate-free.
+* `Cslib.ForMathlib.List.cons_subperm_iff_subperm_erase`:
+  `a :: xs <+~ ys ↔ a ∈ ys ∧ xs <+~ ys.erase a`.
+* `Cslib.ForMathlib.List.Subperm.append_of_disjoint`: disjoint subpermutations of `zs` concatenate
+  into `zs`.
+* `Cslib.ForMathlib.List.Subperm.flatten_of_pairwise_disjoint`: pairwise-disjoint subpermutations
+  of `G` flatten into `G`.
+* `Cslib.ForMathlib.List.Subperm.flatten_of_forall₂`: pointwise subpermutations flatten to a
+  subpermutation.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 /-- `List.Subperm` is preserved by `List.map` without requiring injectivity
 (unlike `List.Subperm.map`, which assumes `Function.Injective f`). -/
@@ -105,7 +113,7 @@ theorem Subperm.flatten_of_pairwise_disjoint {α : Type*} {ls : List (List α)} 
       intro a ha hmem
       obtain ⟨l', hl', hal'⟩ := mem_flatten.mp hmem
       exact hdisj.1 l' hl' ha hal'
-    exact (hsub l mem_cons_self).append_of_disjoint hflat hdisj_flat
+    exact Subperm.append_of_disjoint (hsub l mem_cons_self) hflat hdisj_flat
 
 /-- Pointwise subpermutations of aligned lists flatten to a subpermutation. -/
 theorem Subperm.flatten_of_forall₂ {α : Type*} {xs ys : List (List α)}
@@ -114,4 +122,4 @@ theorem Subperm.flatten_of_forall₂ {α : Type*} {xs ys : List (List α)}
   | nil => exact nil_subperm
   | cons h₁ _ ih => exact h₁.append ih
 
-end List
+end Cslib.ForMathlib.List

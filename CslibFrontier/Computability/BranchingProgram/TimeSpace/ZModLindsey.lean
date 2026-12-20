@@ -21,21 +21,22 @@ import Mathlib.Tactic.Ring
 /-!
 # Lindsey's lemma and quadratic-form bounds over `ZMod p`
 
-Additive characters `Matrix.zmodChar`, Lindsey's lemma over `ZMod p`
-(`Matrix.sq_norm_sum_bilinear_zmod_mul_pow_rank_le`), and its consequences for `quadFormZMod`:
-balanced-rectangle upper bounds
+Additive characters `Cslib.ForMathlib.Matrix.zmodChar`, Lindsey's lemma over `ZMod p`
+(`Cslib.ForMathlib.Matrix.sq_norm_sum_bilinear_zmod_mul_pow_rank_le`), and its consequences for
+`quadFormZMod`: balanced-rectangle upper bounds
 (`BalancedRectangle.card_mul_pow_blockRank_le_of_subset_quadFormZMod`) and Gauss-sum zero-set
 lower bounds (`card_quadFormZMod_true_ge`).
 
 ## Main definitions
 
-* `Matrix.zmodChar`: additive character `z ↦ exp (2πi · z.val / p)` on `ZMod p`.
+* `Cslib.ForMathlib.Matrix.zmodChar`: additive character `z ↦ exp (2πi · z.val / p)` on `ZMod p`.
 * `Cslib.BranchingPrograms.quadFormZMod`: zero-set Boolean decision problem of `x ⬝ᵥ Q *ᵥ x = 0`.
 
 ## Main results
 
-* `Matrix.sum_zmodChar`, `Matrix.sq_norm_sum_bilinear_zmod_mul_pow_rank_le`: character
-  orthogonality and Lindsey's lemma over `ZMod p`.
+* `Cslib.ForMathlib.Matrix.sum_zmodChar`,
+  `Cslib.ForMathlib.Matrix.sq_norm_sum_bilinear_zmod_mul_pow_rank_le`: character orthogonality and
+  Lindsey's lemma over `ZMod p`.
 * `Cslib.BranchingPrograms.BalancedRectangle.card_mul_pow_blockRank_le_of_subset_quadFormZMod`,
   `Cslib.BranchingPrograms.card_quadFormZMod_true_ge`: rectangle and zero-set bounds for quadratic
   forms over `ZMod p`.
@@ -43,9 +44,9 @@ lower bounds (`card_quadFormZMod_true_ge`).
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open Finset _root_.Matrix
 
 section ZModLindsey
 
@@ -225,11 +226,13 @@ theorem sq_norm_sum_bilinear_zmod_mul_pow_rank_le [Fact p.Prime] [Fintype α] [F
 
 end ZModLindsey
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 namespace Cslib.BranchingPrograms
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (zmodChar zmodChar_zero zmodChar_add norm_zmodChar sum_zmodChar
+  sq_norm_sum_bilinear_zmod_mul_pow_rank_le)
 open scoped BigOperators
 
 /-- Zero-set Boolean decision problem of a quadratic form `x ⬝ᵥ Q *ᵥ x = 0` over `ZMod p`. -/
@@ -319,7 +322,7 @@ private theorem sq_norm_sum_zmodChar_quadForm_glue_le {p m : ℕ} [Fact p.Prime]
     [DecidablePred (· ∈ B)] (hAB : Disjoint A B) (z : ↥(A ∪ B)ᶜ → ZMod p)
     (U : Finset (A → ZMod p)) (V : Finset (B → ZMod p)) {a : ZMod p} (ha : a ≠ 0) :
     ‖∑ u ∈ U, ∑ w ∈ V,
-      Matrix.zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))‖ ^ 2 *
+      zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))‖ ^ 2 *
         (p : ℝ) ^ ((Q + Qᵀ).submatrix (Subtype.val : A → Fin m) (Subtype.val : B → Fin m)).rank ≤
       (#U : ℝ) * (#V : ℝ) * (p : ℝ) ^ (#A + #B) := by
   classical
@@ -327,17 +330,17 @@ private theorem sq_norm_sum_zmodChar_quadForm_glue_le {p m : ℕ} [Fact p.Prime]
   obtain ⟨qA, qB, hq⟩ := quadFormZMod_three_block Q A B hAB z
   have hfactor :
       (∑ u ∈ U, ∑ w ∈ V,
-        Matrix.zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))) =
+        zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))) =
       ∑ u ∈ U, ∑ w ∈ V,
-        Matrix.zmodChar p (a * qA u) * Matrix.zmodChar p (a * qB w) *
-          Matrix.zmodChar p (u ⬝ᵥ (a • M) *ᵥ w) :=
+        zmodChar p (a * qA u) * zmodChar p (a * qB w) *
+          zmodChar p (u ⬝ᵥ (a • M) *ᵥ w) :=
     Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun w _ => by
-      rw [hq u w, mul_add, mul_add, Matrix.zmodChar_add, Matrix.zmodChar_add, smul_mulVec,
+      rw [hq u w, mul_add, mul_add, zmodChar_add, zmodChar_add, smul_mulVec,
         dotProduct_smul, smul_eq_mul]
   rw [hfactor]
-  have hL := Matrix.sq_norm_sum_bilinear_zmod_mul_pow_rank_le (a • M) U V
-    (fun u => Matrix.zmodChar p (a * qA u)) (fun w => Matrix.zmodChar p (a * qB w))
-    (fun _ => (Matrix.norm_zmodChar p _).le) (fun _ => (Matrix.norm_zmodChar p _).le)
+  have hL := sq_norm_sum_bilinear_zmod_mul_pow_rank_le (a • M) U V
+    (fun u => zmodChar p (a * qA u)) (fun w => zmodChar p (a * qB w))
+    (fun _ => (norm_zmodChar p _).le) (fun _ => (norm_zmodChar p _).le)
   rw [Matrix.rank_smul_of_mem_nonZeroDivisors M (mem_nonZeroDivisors_of_ne_zero ha),
     Fintype.card_coe, Fintype.card_coe] at hL
   rw [pow_add]
@@ -391,20 +394,20 @@ private theorem card_prod_mul_pow_rank_le_quadFormZMod {p m : ℕ} [Fact p.Prime
       (Subtype.val : B → Fin m)).rank ≤ 4 * p ^ (#A + #B) := by
   classical
   let f (a : ZMod p) : ℂ := ∑ u ∈ U, ∑ w ∈ V,
-    Matrix.zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))
+    zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))
   have hchar_total : ((p : ℂ) * ((#U : ℝ) : ℂ) * ((#V : ℝ) : ℂ)) =
       (((#U : ℝ) : ℂ) * ((#V : ℝ) : ℂ)) + ∑ a ∈ (univ : Finset (ZMod p)).erase 0, f a := by
     have hsum_all : ∑ a : ZMod p, f a = (p : ℂ) * (#U : ℂ) * (#V : ℂ) := by
       have h1 : ∑ a : ZMod p, f a = ∑ _a : ZMod p, ∑ _u ∈ U, ∑ _w ∈ V, (1 : ℂ) :=
         Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun u hu =>
-          Finset.sum_congr rfl fun w hw => by rw [hzero u hu w hw, mul_zero, Matrix.zmodChar_zero]
+          Finset.sum_congr rfl fun w hw => by rw [hzero u hu w hw, mul_zero, zmodChar_zero]
       rw [h1]
       simp [ZMod.card]
       ring
     simp only [Complex.ofReal_natCast]
     rw [← hsum_all, ← Finset.add_sum_erase _ _ (mem_univ (0 : ZMod p))]
     congr 1
-    simp [f, Matrix.zmodChar_zero]
+    simp [f, zmodChar_zero]
   exact_mod_cast card_prod_mul_pow_le_of_erase_zero_char_bound
     (Nat.cast_nonneg _) (Nat.cast_nonneg _) (by positivity) (by positivity) f hchar_total
     (fun a ha => sq_norm_sum_zmodChar_quadForm_glue_le Q A B hAB z U V (mem_erase.mp ha).1)
@@ -461,7 +464,7 @@ private theorem norm_gaussSum_quadFormZMod_le {p m : ℕ} [Fact p.Prime]
     (Q : Matrix (Fin m) (Fin m) (ZMod p)) (A B : Finset (Fin m)) (hAB : Disjoint A B)
     (hM_rank : 4 ≤ ((Q + Qᵀ).submatrix (Subtype.val : A → Fin m) (Subtype.val : B → Fin m)).rank)
     {a : ZMod p} (ha : a ≠ 0) :
-    ‖∑ x : Fin m → ZMod p, Matrix.zmodChar p (a * (x ⬝ᵥ Q *ᵥ x))‖ ≤ (p : ℝ) ^ (m - 2) := by
+    ‖∑ x : Fin m → ZMod p, zmodChar p (a * (x ⬝ᵥ Q *ᵥ x))‖ ≤ (p : ℝ) ^ (m - 2) := by
   classical
   set C : Finset (Fin m) := (A ∪ B)ᶜ
   set M : Matrix A B (ZMod p) := (Q + Qᵀ).submatrix Subtype.val Subtype.val
@@ -471,7 +474,7 @@ private theorem norm_gaussSum_quadFormZMod_le {p m : ℕ} [Fact p.Prime]
     omega
   have hslice_le (z : C → ZMod p) :
       ‖∑ u : A → ZMod p, ∑ w : B → ZMod p,
-        Matrix.zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))‖ ≤
+        zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))‖ ≤
         (p : ℝ) ^ (#A + #B - 2) := by
     have hp1 : (1 : ℝ) ≤ (p : ℝ) := by exact_mod_cast (Fact.out : p.Prime).one_le
     have hpow_eq : ((p : ℝ) ^ (#A + #B - 2)) ^ 2 * (p : ℝ) ^ 4 =
@@ -487,7 +490,7 @@ private theorem norm_gaussSum_quadFormZMod_le {p m : ℕ} [Fact p.Prime]
     exact (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp (le_of_mul_le_mul_right hsq_bound hpos4)
   rw [sum_threeBlockSplit A B hAB]
   calc ‖∑ z : C → ZMod p, ∑ u : A → ZMod p, ∑ w : B → ZMod p,
-          Matrix.zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))‖
+          zmodChar p (a * (threeBlockGlue A B u w z ⬝ᵥ Q *ᵥ threeBlockGlue A B u w z))‖
       ≤ ∑ z : C → ZMod p, (p : ℝ) ^ (#A + #B - 2) :=
         (norm_sum_le univ _).trans (Finset.sum_le_sum fun z _ => hslice_le z)
     _ = (p : ℝ) ^ (#C + (#A + #B - 2)) := by simp [Fintype.card_pi, ZMod.card, pow_add]
@@ -510,18 +513,18 @@ theorem card_quadFormZMod_true_ge {p m : ℕ} [Fact p.Prime] (hm : 1 ≤ m)
     hM_rank.trans ((by simpa using M.rank_le_card_height : M.rank ≤ #A).trans
       (by simpa using card_le_univ A))
   set errSum : ℂ := ∑ a ∈ (univ : Finset (ZMod p)).erase 0,
-    ∑ x : Fin m → ZMod p, Matrix.zmodChar p (a * (x ⬝ᵥ Q *ᵥ x))
+    ∑ x : Fin m → ZMod p, zmodChar p (a * (x ⬝ᵥ Q *ᵥ x))
   have hchar_count :
       ((p : ℂ) * (#{x : Fin m → ZMod p | quadFormZMod Q x = true} : ℂ)) =
         (p : ℂ) ^ m + errSum := by
-    have h1 : ∑ x : Fin m → ZMod p, ∑ a : ZMod p, Matrix.zmodChar p (a * (x ⬝ᵥ Q *ᵥ x)) =
+    have h1 : ∑ x : Fin m → ZMod p, ∑ a : ZMod p, zmodChar p (a * (x ⬝ᵥ Q *ᵥ x)) =
         (p : ℂ) * (#{x : Fin m → ZMod p | quadFormZMod Q x = true} : ℂ) := by
-      simp_rw [Matrix.sum_zmodChar]
+      simp_rw [sum_zmodChar]
       simp only [quadFormZMod, decide_eq_true_eq, ← Finset.sum_filter, Finset.sum_const,
         nsmul_eq_mul, mul_comm]
     rw [← h1, Finset.sum_comm, ← Finset.add_sum_erase _ _ (mem_univ (0 : ZMod p))]
     congr 1
-    simp [Matrix.zmodChar_zero, Fintype.card_pi, ZMod.card]
+    simp [zmodChar_zero, Fintype.card_pi, ZMod.card]
   have herr : ‖errSum‖ ≤ ((p : ℝ) - 1) * (p : ℝ) ^ (m - 2) :=
     (norm_sum_le _ _).trans <|
       (Finset.sum_le_sum fun a ha =>

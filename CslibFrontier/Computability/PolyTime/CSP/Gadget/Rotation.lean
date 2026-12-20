@@ -35,6 +35,7 @@ public section
 namespace Cslib.Complexity.CSP.GadgetRotation
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM Graph.RotationCertificate
+open Cslib.ForMathlib.List (nextInCycles)
 
 variable {Src Rel : Type}
 
@@ -71,12 +72,12 @@ theorem computableInPolyTime_shiftBlock :
 
 /-- The next-slot computation scans actual unary occurrence words. -/
 theorem computableInPolyTime_nextInCycles :
-    ComputableInPolyTime (fun p : List (List ℕ) × ℕ => List.nextInCycles p.1 p.2)
+    ComputableInPolyTime (fun p : List (List ℕ) × ℕ => nextInCycles p.1 p.2)
       (encProd (encList (encList encUnary)) encUnary) encUnary := by
   have _ := ComputableInPolyTime.findWithInput (encA := encList encUnary)
     (test := fun (q : List (List ℕ) × ℕ) (c : List ℕ) => decide (q.2 ∈ c))
     (ComputableInPolyTime.fst _ _) (by polytime)
-  polytime [List.nextInCycles]
+  polytime [nextInCycles]
 
 /-- A source body, framed, followed by its unary constraint and argument positions. -/
 abbrev encBlockRecordInput (encSrc : Src ↪ List Bool) :=
@@ -161,7 +162,7 @@ private theorem successorPairs_polyTime (encRel : Rel ↪ List Bool) :
     (encProd (encOccurrenceRecord encNat) encUnary)
   have _ : ComputableInPolyTime
       (fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) =>
-        List.nextInCycles p.1.2 p.2.2) encE encUnary := by
+        nextInCycles p.1.2 p.2.2) encE encUnary := by
     refine computableInPolyTime_nextInCycles.comp'
       (g := fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) => (p.1.2, p.2.2)) ?_
     polytime [encE]

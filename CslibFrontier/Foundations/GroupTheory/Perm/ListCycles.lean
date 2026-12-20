@@ -26,13 +26,15 @@ When their flattening is duplicate-free, this is exactly the product of Mathlib'
 fixed points, and points outside the words are fixed. No bound on the ambient type is needed.
 
 This module also provides complete cycle membership in a disjoint sum
-(`Equiv.Perm.sameCycle_sumCongr_iff`), corner color chains along listed cycles, and directed
-word equations for joining, splitting, skipping, and relabeling cycles.
+(`Cslib.ForMathlib.Equiv.Perm.sameCycle_sumCongr_iff`), corner color chains along listed cycles,
+and directed word equations for joining, splitting, skipping, and relabeling cycles.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 variable {α : Type*} [DecidableEq α]
 
@@ -184,9 +186,11 @@ theorem sameCycle_finiteCyclePermutation_iff (cycles : List (List ℕ)) {n : ℕ
   simpa only [Equiv.symm_apply_apply, f, Equiv.Perm.sameCycle_subtypePerm,
     Fin.equivSubtype_apply, Fin.equivSubtype_symm_apply, Fin.eta] using he
 
-end List
+end Cslib.ForMathlib.List
 
-namespace Equiv.Perm
+namespace Cslib.ForMathlib.Equiv.Perm
+
+open _root_.Equiv _root_.Equiv.Perm
 
 variable {α β : Type*} [Finite α] [Finite β]
 
@@ -205,9 +209,11 @@ theorem sameCycle_sumCongr_iff (f : Perm α) (g : Perm β) (x y : α ⊕ β) :
     by simp, by simp,
     Sum.inr_injective.eq_iff.trans ⟨fun h => Quotient.exact h, fun h => Quotient.sound h⟩]
 
-end Equiv.Perm
+end Cslib.ForMathlib.Equiv.Perm
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 section ColorPath
 
@@ -233,7 +239,7 @@ theorem isChain_colorPairs_cut_formPerm [DecidableEq α] (a : α) (tail : List �
   have hl : Q ((a :: tail).getLast (cons_ne_nil _ _)) = P a := by
     simpa only [formPerm_apply_getLast] using (h _ (getLast_mem (cons_ne_nil a tail))).symm
   simpa only [map_cons, cons_append, isChain_cons] using
-    hc.append (IsChain.singleton (P a, P a)) fun x hx y hy => by
+    hc.append (List.IsChain.singleton (P a, P a)) fun x hx y hy => by
       simp only [getLast?_map, getLast?_eq_some_getLast (cons_ne_nil a tail), Option.map_some,
         Option.mem_some_iff] at hx
       simp only [head?_cons, Option.mem_some_iff] at hy
@@ -286,7 +292,7 @@ end ColorPath
 
 section ListSplice
 
-open Equiv
+open _root_.Equiv
 
 variable {α : Type*} [DecidableEq α]
 
@@ -460,4 +466,4 @@ theorem formPerm_join_skip_marker_iff (left right : List α) (a b x y : α)
 
 end ListSplice
 
-end List
+end Cslib.ForMathlib.List

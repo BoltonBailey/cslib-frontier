@@ -41,6 +41,8 @@ end Dart
 
 namespace RotationCertificate
 
+open Cslib.ForMathlib.List (isChain_colorPairs_cut_formPerm isChain_colorPairs_cycle_formPerm)
+
 /-- The actual bounded raw cycle word computes the selected vertex's incidence parity. -/
 theorem vertexParity_eq_sum_cycleWord {G : Graph} {c : RotationCertificate}
     (hc : verifyRotation G c = true) (x : Fin G.edges.length → Bool) (d : Dart G) :
@@ -83,7 +85,7 @@ theorem isChain_colors_cycleWord {G : Graph} {c : RotationCertificate}
       ((P d, P d) :: (cycleWord c d.index).map
         (fun i => (Dart.colorAtIndex P i, Dart.colorAtIndex (fun e => P e.reverse) i)) ++
         [(P d, P d)]) := by
-  have h := List.isChain_colorPairs_cycle_formPerm d.index (cycleWord c d.index).tail
+  have h := isChain_colorPairs_cycle_formPerm d.index (cycleWord c d.index).tail
     (nodup_cycleWord hc d) (Dart.colorAtIndex P)
     (Dart.colorAtIndex fun e => P e.reverse) (formPerm_cycleWord_colors hc d P hP)
   simpa only [cycleWord, List.tail_cons, Dart.colorAtIndex_index] using h
@@ -98,7 +100,7 @@ theorem isChain_colors_tail_cycleWord {G : Graph} {c : RotationCertificate}
         (cycleWord c d.index).tail.map
           (fun i => (Dart.colorAtIndex P i, Dart.colorAtIndex (fun e => P e.reverse) i)) ++
         [(P d, P d)]) := by
-  have h := List.isChain_colorPairs_cut_formPerm d.index (cycleWord c d.index).tail
+  have h := isChain_colorPairs_cut_formPerm d.index (cycleWord c d.index).tail
     (nodup_cycleWord hc d) (Dart.colorAtIndex P)
     (Dart.colorAtIndex fun e => P e.reverse) (formPerm_cycleWord_colors hc d P hP)
   simpa only [Dart.colorAtIndex_index] using h

@@ -25,8 +25,9 @@ Barrel re-exporting the four submodules under `TimeSpace/`:
   input-independent epoch covers (`IsOblivious`, `exists_oblivious_epoch_cover`), and explicit
   Boolean quadratic-form lower bounds (`quadForm_oblivious_timeSpace_lower_bound`,
   `expanderWalkQuadForm_oblivious_timeSpace_lower_bound`, `quadForm_sublinear_time_impossible`).
-* `TimeSpace.ZModLindsey`: additive characters (`Matrix.zmodChar`), Lindsey's lemma over `ZMod p`
-  (`Matrix.sq_norm_sum_bilinear_zmod_mul_pow_rank_le`), and balanced-rectangle and Gauss-sum bounds
+* `TimeSpace.ZModLindsey`: additive characters (`Cslib.ForMathlib.Matrix.zmodChar`), Lindsey's
+  lemma over `ZMod p` (`Cslib.ForMathlib.Matrix.sq_norm_sum_bilinear_zmod_mul_pow_rank_le`), and
+  balanced-rectangle and Gauss-sum bounds
   for `quadFormZMod`.
 * `TimeSpace.PWay`: general non-oblivious `p`-way time–space bounds for the `k`-indexed
   Reed–Solomon code family (`reedSolomonCode_timeSpace_lower_bound`,

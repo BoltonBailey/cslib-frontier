@@ -141,7 +141,7 @@ end Cslib.ForMathlib.SimpleGraph
 
 namespace SimpleGraph
 
-open Cslib.ForMathlib.SimpleGraph (allowedColors)
+open Cslib.ForMathlib.SimpleGraph (allowedColors colorable_of_maxDegree_lt)
 
 variable {V : Type*} {q : ℕ} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
@@ -164,7 +164,7 @@ theorem mem_properColorings {x : V → Fin q} : x ∈ G.properColorings q ↔ G.
 
 /-- **Greedy coloring**: if `Δ < q`, proper `q`-colorings exist. -/
 theorem properColorings_nonempty (hq : G.maxDegree < q) : (G.properColorings q).Nonempty := by
-  obtain ⟨C⟩ := G.colorable_of_maxDegree_lt hq
+  obtain ⟨C⟩ := colorable_of_maxDegree_lt G hq
   exact ⟨C, (mem_properColorings G).2 fun u v huv => C.valid huv⟩
 
 /-- The proper colorings agreeing with `b` off `U`, the state space `X_k` of [LevinPeres2017],

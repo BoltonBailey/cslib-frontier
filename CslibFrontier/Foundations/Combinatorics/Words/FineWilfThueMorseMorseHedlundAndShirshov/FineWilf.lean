@@ -62,6 +62,9 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.Words
 
+open Cslib.ForMathlib.List (hasPeriod_iff_getElem)
+open Cslib.ForMathlib.List.HasPeriod (of_dvd)
+
 /-- Closed-form binary extremal Fine–Wilf word of exact length `p + q - Nat.gcd p q - 1` when
 `¬ (p ∣ q)` and `¬ (q ∣ p)` (cutting the `p'`-step cycle modulo `p' + q'` at `M - 2` and `M - 1`
 for `p' = p / d, q' = q / d`, and placing it on residue class `d - 1` modulo `d = Nat.gcd p q`). -/
@@ -308,7 +311,7 @@ private theorem fineWilfExtremalWord_spec {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤
       rw [min_eq_right hle, max_eq_left hle]
       exact ⟨hnb, hna⟩
   have hr₂_lt : r₂ < M := max_lt ha_lt hb_lt
-  have hper_p : w.HasPeriod p := List.hasPeriod_iff_getElem.mpr fun i hi => by
+  have hper_p : w.HasPeriod p := hasPeriod_iff_getElem.mpr fun i hi => by
     rw [hw_get i (by omega), hw_get (i + p) hi]
     have hmod_eq : (i + p) % d = i % d := by
       rw [← hp_eq, Nat.add_mul_mod_self_left]
@@ -325,7 +328,7 @@ private theorem fineWilfExtremalWord_spec {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤
         (hnot_ab _ (hjd ▸ hj_lt)).left (hnot_ab _ (hjd ▸ hj_lt)).right
         (hstep_p' (i / d))
     · simp only [hm, ↓reduceIte]
-  have hper_q : w.HasPeriod q := List.hasPeriod_iff_getElem.mpr fun i hi => by
+  have hper_q : w.HasPeriod q := hasPeriod_iff_getElem.mpr fun i hi => by
     rw [hw_get i (by omega), hw_get (i + q) hi]
     have hmod_eq : (i + q) % d = i % d := by
       rw [← hq_eq, Nat.add_mul_mod_self_left]
@@ -351,7 +354,7 @@ private theorem fineWilfExtremalWord_spec {p q : ℕ} (hp : 1 ≤ p) (hq : 1 ≤
       omega
     have hconst : ∀ k : ℕ, (hk : d * k + (d - 1) < w.length) →
         w[d - 1]'hd1_lt = w[d * k + (d - 1)]'hk := fun k hk => by
-      have h1 := List.hasPeriod_iff_getElem.mp (hwd.of_dvd (dvd_mul_right d k)) (d - 1) (by omega)
+      have h1 := hasPeriod_iff_getElem.mp (of_dvd hwd (dvd_mul_right d k)) (d - 1) (by omega)
       simpa only [Nat.add_comm (d - 1) (d * k)] using h1
     obtain ⟨k₁, hk₁⟩ := hpos_bij.right ⟨r₁ + 1, by omega⟩
     let t_out : ℕ := if 0 < r₁ then 0 else M - 1

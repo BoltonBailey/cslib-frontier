@@ -42,7 +42,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.OddCycleTransversal
 
-open SimpleGraph SimpleGraph.OddCycleTransversal
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.SimpleGraph.OddCycleTransversal
 open Cslib.Algorithms.Lean.IterativeCompression
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 

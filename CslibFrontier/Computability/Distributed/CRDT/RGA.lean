@@ -745,7 +745,7 @@ private theorem idxOf_filter_lt_of_lt {γ : Type*} [DecidableEq γ]
     (ha : a ∈ l) (hb : b ∈ l) (hpa : p a = true) (hpb : p b = true)
     (hlt : l.idxOf a < l.idxOf b) :
     (l.filter p).idxOf a < (l.filter p).idxOf b := by
-  obtain ⟨idx, hval, hmono⟩ := List.filter_strictMono_indices l p
+  obtain ⟨idx, hval, hmono⟩ := Cslib.ForMathlib.List.filter_strictMono_indices l p
   have hfa : (l.filter p).idxOf a < (l.filter p).length :=
     List.idxOf_lt_length_of_mem (List.mem_filter.mpr ⟨ha, hpa⟩)
   have hfb : (l.filter p).idxOf b < (l.filter p).length :=

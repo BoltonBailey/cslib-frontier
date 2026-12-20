@@ -20,7 +20,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.BranchingProgram.TimeSpace
 
-open Cslib.BranchingPrograms Matrix
+open Cslib.BranchingPrograms Matrix Cslib.ForMathlib.Matrix
 
 /-- A 2-query branching program on `Fin 2 → Bool` has `evalTime = 2`, `RunsInTime 2`, and is
 oblivious over horizon `2`. -/
@@ -104,25 +104,26 @@ theorem and_not_runsInTime_zero (P : BranchingProgram (Fin 2) Bool)
     simp
   simpa using le_of_eq (hr1 hab).symm
 
-/-- Concrete evaluation of `Matrix.zmodChar` at composite modulus `p = 4` (`[NeZero 4]`):
-`zmodChar 4 1 = I`, `zmodChar 4 2 = -1`, and zero-divisor character orthogonality at `c = 2`. -/
+/-- Concrete evaluation of `Cslib.ForMathlib.Matrix.zmodChar` at composite modulus `p = 4`
+(`[NeZero 4]`): `zmodChar 4 1 = I`, `zmodChar 4 2 = -1`, and zero-divisor character orthogonality
+at `c = 2`. -/
 theorem zmodChar_four_check :
-    Matrix.zmodChar 4 1 = Complex.I ∧
-      Matrix.zmodChar 4 2 = -1 ∧
-      ∑ a : ZMod 4, Matrix.zmodChar 4 (a * 2) = 0 := by
+    zmodChar 4 1 = Complex.I ∧
+      zmodChar 4 2 = -1 ∧
+      ∑ a : ZMod 4, zmodChar 4 (a * 2) = 0 := by
   refine ⟨?_, ?_, ?_⟩
-  · rw [Matrix.zmodChar_eq_exp]
+  · rw [zmodChar_eq_exp]
     conv_rhs => rw [← Complex.exp_pi_div_two_mul_I]
     congr 1
     rw [show (1 : ZMod 4).val = 1 from rfl]
     push_cast
     ring
-  · rw [Matrix.zmodChar_eq_exp, ← Complex.exp_pi_mul_I]
+  · rw [zmodChar_eq_exp, ← Complex.exp_pi_mul_I]
     congr 1
     rw [show (2 : ZMod 4).val = 2 from rfl]
     push_cast
     ring
-  · rw [Matrix.sum_zmodChar]
+  · rw [sum_zmodChar]
     exact ite_eq_right fun h => absurd h (by decide)
 
 end CslibFrontierTests.Computability.BranchingProgram.TimeSpace

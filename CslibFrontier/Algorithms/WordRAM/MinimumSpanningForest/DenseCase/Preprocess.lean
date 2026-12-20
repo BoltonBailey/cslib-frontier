@@ -48,6 +48,8 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest.DenseCase
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (subperm_map)
+open Cslib.ForMathlib.List.Subperm (exists_map)
 
 /-! ## Local Edge Retagging (`retagLocalEdgesProg`) -/
 
@@ -277,17 +279,17 @@ theorem densePreprocessProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)
     fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
   let L_ded : List (IndexedEdge n) := L.map clift
   have hL_ded_sub_ded : L_ded.Subperm esDedup :=
-    hesOut_map ▸ List.subperm_map clift hL_sub
+    hesOut_map ▸ subperm_map clift hL_sub
   have hesLoc_eq : esLoc = (List.finRange es.length).map
       (fun i : Fin es.length => ⟨es[i.val].u, es[i.val].v, es[i.val].weight, i.val⟩) :=
     List.ext_getElem (by simp [esLoc]) fun i _ _ => by simp [esLoc, List.getElem_mapIdx]
   have hL_ded_sub_fin : L_ded.Subperm ((List.finRange es.length).map
       fun i : Fin es.length => ⟨es[i.val].u, es[i.val].v, es[i.val].weight, i.val⟩) := by
     simpa only [← hesLoc_eq] using hL_ded_sub_ded.trans hded_sub
-  obtain ⟨idxs, hidxs_sub, hidxs_map⟩ := hL_ded_sub_fin.exists_map
+  obtain ⟨idxs, hidxs_sub, hidxs_map⟩ := exists_map hL_ded_sub_fin
   let msfEs := idxs.map (fun i : Fin es.length => es[i.val])
   have hmsf_sub : msfEs.Subperm es := by
-    have hm := List.subperm_map (fun i : Fin es.length => es[i.val]) hidxs_sub
+    have hm := subperm_map (fun i : Fin es.length => es[i.val]) hidxs_sub
     rwa [List.map_getElem_finRange] at hm
   have hmsf_len : msfEs.length = L.length := by
     simpa [msfEs, L_ded] using congrArg List.length hidxs_map

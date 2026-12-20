@@ -17,16 +17,16 @@ import Mathlib.Algebra.Module.BigOperators
 /-!
 # Scalar matrices acting on modules
 
-`Matrix.matMap` applies a scalar matrix to a vector of module elements, using a finite
-linear combination for each output row. This action respects matrix products and block
+`Cslib.ForMathlib.Matrix.matMap` applies a scalar matrix to a vector of module elements, using a
+finite linear combination for each output row. This action respects matrix products and block
 decompositions.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open Finset _root_.Matrix
 
 variable {K M : Type*} [CommSemiring K] [AddCommMonoid M] [Module K M]
 
@@ -81,4 +81,4 @@ theorem matMap_blockDiagonal' {ι : Type*} [Fintype ι] [DecidableEq ι] {m n : 
     simp [Matrix.blockDiagonal'_apply, Ne.symm hb]
   · simp
 
-end Matrix
+end Cslib.ForMathlib.Matrix

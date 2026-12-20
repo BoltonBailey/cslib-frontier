@@ -50,7 +50,7 @@ construction is that of the sources:
   otherwise (`ParitySystem.parityValue`). Since `0 = 1` is not derivable, at most one `c` is
   derivable.
 * A monomial `X ^ m` is reduced modulo `Xᵢ ^ 2 = 1` to the product over its odd support
-  (`Finsupp.oddSupport`), and `Ẽ` is extended linearly.
+  (`Cslib.ForMathlib.Finsupp.oddSupport`), and `Ẽ` is extended linearly.
 * `Ẽ (q (∏_{i ∈ S} Xᵢ - (-1) ^ b)) = 0` when the product has degree at most `d`: the equation
   `⟨S, b⟩` and every monomial of `q` have total width at most `d`, and summing a derivable equation
   shifts `parityValue` by its sign (`ParitySystem.parityValue_symmDiff`).
@@ -90,7 +90,8 @@ public section
 namespace Cslib.Logic.PL.ParitySystem
 
 open MvPolynomial Finset
-open Finsupp (single oddSupport oddSupport_zero oddSupport_add oddSupport_single_two
+open Finsupp (single)
+open Cslib.ForMathlib.Finsupp (oddSupport oddSupport_zero oddSupport_add oddSupport_single_two
   oddSupport_sum_single card_oddSupport_le_degree)
 open scoped symmDiff
 

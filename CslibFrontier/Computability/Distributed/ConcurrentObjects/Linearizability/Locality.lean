@@ -51,6 +51,7 @@ public section
 namespace Cslib.Distributed.ConcurrentObjects
 
 open Relation
+open Cslib.ForMathlib.List (filter_getElem_count_take map_eq_of_strictMono_surj)
 
 /-- Appending response events does not alter `<_H` on operations completed in `H ++ R`. -/
 theorem History.prec_append_resp_iff {P Obj : Type*} {Op Resp : Obj → Type*} [DecidableEq P]
@@ -362,7 +363,7 @@ private theorem eq_of_equivalent_of_prec {P Obj : Type*} {Op Resp : Obj → Type
       History.IsCompletedOp (l.flatMap OpCall.toEvents) (opIdAt l j hj) := fun l j hj => by
     rw [History.IsCompletedOp, (invPos_respPos_opIdAt l j hj).2]
     rfl
-  have hmap := (List.map_eq_of_strictMono_surj (src := List.finRange cs₁.length) (dst := cs₂)
+  have hmap := (map_eq_of_strictMono_surj (src := List.finRange cs₁.length) (dst := cs₂)
     (fun j => pos j j.isLt) (fun j => cs₁[j]) ?_ ?_ ?_).2
   · simpa [← List.ofFn_eq_map] using hmap
   · rintro ⟨j, hj⟩ _
@@ -428,7 +429,7 @@ theorem History.exists_sequential_of_acyclic {P Obj : Type*} {Op Resp : Obj → 
     let ord_p := order.filter fun a => decide (a.val.proc = p)
     have hproc_mem {a : α} (ha : a ∈ ord_p) : a.val.proc = p :=
       of_decide_eq_true (List.mem_filter.mp ha).2
-    refine List.map_eq_of_strictMono_surj (src := ord_p) (dst := pCalls p)
+    refine map_eq_of_strictMono_surj (src := ord_p) (dst := pCalls p)
       (fun a => a.val.idx) callOf ?_ ?_ fun k hk =>
         ⟨⟨⟨p, k⟩, (hcomp_op_iff ⟨p, k⟩).mpr hk⟩,
           List.mem_filter.mpr ⟨hord_mem _, decide_eq_true rfl⟩, rfl⟩
@@ -454,7 +455,7 @@ theorem History.exists_sequential_of_acyclic {P Obj : Type*} {Op Resp : Obj → 
         congrArg (List.flatMap OpCall.toEvents) (hord_proc p).2.symm
   have hopIdAt_order (j : ℕ) (hj : j < order.length) :
       opIdAt calls j ((List.length_map (f := callOf)).symm ▸ hj) = order[j].val := by
-    obtain ⟨hlt_f, hget_f⟩ := List.filter_getElem_count_take
+    obtain ⟨hlt_f, hget_f⟩ := filter_getElem_count_take
       (fun a : α => decide (a.val.proc = order[j].val.proc)) order j hj (decide_eq_true rfl)
     have hidx := List.getElem_of_eq (hord_proc order[j].val.proc).1 (by simpa using hlt_f)
     simp only [List.getElem_map, List.getElem_range] at hidx

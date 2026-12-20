@@ -20,7 +20,8 @@ This module formalizes the **Critical Factorization Theorem** for finite words
 (`[ChoffrutKarhumaki1997]`, Vol. 1, Chapter 6, §6.3, Theorem 6.2, p. 382) together with the
 constructive maximal-suffix critical factorization of Crochemore and Perrin
 (`[CrochemorePerrin1991]`, Theorem 3.1), building directly on Mathlib's `List.HasPeriod`
-(`Mathlib.Data.List.PeriodicityLemma`) and the shared minimal-period API `List.minPeriod`
+(`Mathlib.Data.List.PeriodicityLemma`) and the shared minimal-period API
+`Cslib.ForMathlib.List.minPeriod`
 (`CslibFrontier.Foundations.Data.List.Period`).
 
 For a factorization `w = u ++ v`, a *local repetition* (`IsLocalRepetition u v r`) is a nonempty
@@ -84,6 +85,8 @@ words separately; here `exists_criticalFactorization` states the sharp hypothesi
 public section
 
 namespace Cslib.Combinatorics.Words
+
+open Cslib.ForMathlib.List
 
 universe u v
 
@@ -201,7 +204,7 @@ theorem isLocalPeriod_of_hasPeriod {u v : List α} (hne : u ++ v ≠ []) {d : �
     IsLocalPeriod u v d :=
   (isLocalPeriod_iff hne).mpr ⟨hd, fun i j hi _ hj hji => by
     subst hji
-    exact List.hasPeriod_iff_getElem.mp hper i hj⟩
+    exact hasPeriod_iff_getElem.mp hper i hj⟩
 
 /-- `IsLocalPeriod` is invariant under letter maps injective on the letters of `u ++ v`. -/
 theorem isLocalPeriod_map_iff {f : α → β} {u v : List α} (hne : u ++ v ≠ [])
@@ -283,12 +286,12 @@ theorem localPeriod_le_of_isLocalPeriod [DecidableEq α] {u v : List α}
 
 /-- Every factorization has local period at most the global minimal period of `u ++ v`. -/
 theorem localPeriod_le_minPeriod [DecidableEq α] (u v : List α) :
-    localPeriod u v ≤ (u ++ v).minPeriod := by
+    localPeriod u v ≤ minPeriod (u ++ v) := by
   rcases eq_or_ne (u ++ v) [] with hnil | hne
   · obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp hnil
     simp
   · exact localPeriod_le_of_isLocalPeriod
-      (isLocalPeriod_of_hasPeriod hne (List.minPeriod_pos hne) (List.hasPeriod_minPeriod (u ++ v)))
+      (isLocalPeriod_of_hasPeriod hne (minPeriod_pos hne) (hasPeriod_minPeriod (u ++ v)))
 
 /-- `localPeriod` is invariant under letter maps injective on the letters of `u ++ v`. -/
 theorem localPeriod_map [DecidableEq α] [DecidableEq β] {f : α → β} {u v : List α}
@@ -472,7 +475,7 @@ private theorem hasPeriod_of_isLocalPeriod_maxSuffix {w : List α} (hw : w ≠ [
   obtain ⟨r, hr_len, hr_ne, hu_compat, hv_compat⟩ := hloc
   have hu₁r : u₁ <:+ r := hu_compat.resolve_left (not_suffix_take_maxSuffixPos hr_ne hv_compat)
   have hstr := ((isLocalPeriod_iff hne_split).mp ⟨r, hr_len, hr_ne, Or.inr hu₁r, hv_compat⟩).2
-  rw [List.hasPeriod_iff_getElem]
+  rw [hasPeriod_iff_getElem]
   rcases hv_compat with ⟨v₁', hv₁'⟩ | hv₁r
   · have hv₁'_pref : v₁' <+: v₁ := by
       by_contra hnp
@@ -500,7 +503,7 @@ private theorem hasPeriod_of_isLocalPeriod_maxSuffix {w : List α} (hw : w ≠ [
         have := hu₁r.length_le
         omega
       simpa only [hw_eq] using hstr i (i + d) (hu₁_len ▸ hil) (hu₁_len ▸ hlj) (hw_eq.symm ▸ hi) rfl
-    · have hget := List.hasPeriod_iff_getElem.mp hv₁_per (i - l₁) (by
+    · have hget := hasPeriod_iff_getElem.mp hv₁_per (i - l₁) (by
         simp only [v₁, List.length_drop]
         omega)
       simp only [v₁, List.getElem_drop] at hget
@@ -534,14 +537,14 @@ theorem criticalSplitPos_lt_of_hasPeriod {w : List α} {p : ℕ} (hp : 0 < p)
     (hper : w.HasPeriod p) :
     criticalSplitPos w < p := by
   have hper_d : (w.map OrderDual.toDual).HasPeriod p :=
-    (List.hasPeriod_map_iff fun _ _ _ _ h => OrderDual.toDual.injective h).mpr hper
+    (hasPeriod_map_iff fun _ _ _ _ h => OrderDual.toDual.injective h).mpr hper
   exact max_lt (maxSuffixPos_lt_of_hasPeriod hp hper)
     (maxSuffixPos_lt_of_hasPeriod hp hper_d)
 
-/-- For every nonempty word `w`, `criticalSplitPos w < w.minPeriod`. -/
+/-- For every nonempty word `w`, `criticalSplitPos w < minPeriod w`. -/
 theorem criticalSplitPos_lt_minPeriod {w : List α} (hw : w ≠ []) :
-    criticalSplitPos w < w.minPeriod :=
-  criticalSplitPos_lt_of_hasPeriod (List.minPeriod_pos hw) (List.hasPeriod_minPeriod w)
+    criticalSplitPos w < minPeriod w :=
+  criticalSplitPos_lt_of_hasPeriod (minPeriod_pos hw) (hasPeriod_minPeriod w)
 
 /-- **Maximal-Suffix Critical Factorization Theorem** (`[CrochemorePerrin1991]`, Theorem 3.1):
 at the split `l = criticalSplitPos w` of a nonempty word `w`, the local periods coincide with the
@@ -572,30 +575,30 @@ theorem isLocalPeriod_criticalSplitPos_iff {w : List α} (hw : w ≠ []) (d : �
         rw [← hl, ← List.map_take, ← List.map_drop]
         exact (isLocalPeriod_map_iff hne
           (fun _ _ _ _ h => OrderDual.toDual.injective h)).mpr hloc
-      exact (List.hasPeriod_map_iff (f := OrderDual.toDual)
+      exact (hasPeriod_map_iff (f := OrderDual.toDual)
         (fun _ _ _ _ h => OrderDual.toDual.injective h)).mp
         (hasPeriod_of_isLocalPeriod_maxSuffix hwd_ne hle_dual hloc_d)
 
 /-- At `criticalSplitPos w`, the minimal local period equals the global minimal period of `w`
 (`[CrochemorePerrin1991]`, Theorem 3.1). -/
 theorem localPeriod_criticalSplitPos {w : List α} (hw : w ≠ []) :
-    localPeriod (w.take (criticalSplitPos w)) (w.drop (criticalSplitPos w)) = w.minPeriod := by
+    localPeriod (w.take (criticalSplitPos w)) (w.drop (criticalSplitPos w)) = minPeriod w := by
   have hw_eq : w.take (criticalSplitPos w) ++ w.drop (criticalSplitPos w) = w :=
     List.take_append_drop _ w
   have hne : w.take (criticalSplitPos w) ++ w.drop (criticalSplitPos w) ≠ [] := by rwa [hw_eq]
   have hle : localPeriod (w.take (criticalSplitPos w)) (w.drop (criticalSplitPos w)) ≤
-      w.minPeriod := by
+      minPeriod w := by
     have h := localPeriod_le_minPeriod (w.take (criticalSplitPos w))
       (w.drop (criticalSplitPos w))
     rwa [hw_eq] at h
   refine Nat.le_antisymm hle ?_
   have ⟨hd_pos, hper⟩ :=
     (isLocalPeriod_criticalSplitPos_iff hw _).mp (isLocalPeriod_localPeriod hne)
-  exact List.minPeriod_le_of_hasPeriod hd_pos hper
+  exact minPeriod_le_of_hasPeriod hd_pos hper
 
-/-- Whenever `1 < w.minPeriod`, the maximal-suffix split position is strictly positive (so the
+/-- Whenever `1 < minPeriod w`, the maximal-suffix split position is strictly positive (so the
 prefix `w.take (criticalSplitPos w)` is nonempty). -/
-theorem criticalSplitPos_pos_of_one_lt_minPeriod {w : List α} (h : 1 < w.minPeriod) :
+theorem criticalSplitPos_pos_of_one_lt_minPeriod {w : List α} (h : 1 < minPeriod w) :
     0 < criticalSplitPos w := by
   have hw : w ≠ [] := by
     rintro rfl
@@ -633,8 +636,8 @@ theorem criticalSplitPos_pos_of_one_lt_minPeriod {w : List α} (h : 1 < w.minPer
       exact OrderDual.toDual_le_toDual.mp (head_le hdrop2')
     exact le_antisymm hle1 hle2
   have hper1 : w.HasPeriod 1 :=
-    List.hasPeriod_iff_getElem.mpr fun i hi => (hconst i (by omega)).trans (hconst (i + 1) hi).symm
-  have := List.minPeriod_le_of_hasPeriod Nat.one_pos hper1
+    hasPeriod_iff_getElem.mpr fun i hi => (hconst i (by omega)).trans (hconst (i + 1) hi).symm
+  have := minPeriod_le_of_hasPeriod Nat.one_pos hper1
   omega
 
 end MaximalSuffix
@@ -657,23 +660,23 @@ length at least `2` has `w.minPeriod = 1` and still admits a nontrivial critical
 -/
 theorem exists_criticalFactorization [DecidableEq α] {w : List α} (hw : 2 ≤ w.length) :
     ∃ u v : List α, u ++ v = w ∧ u ≠ [] ∧ v ≠ [] ∧
-      localPeriod u v = w.minPeriod ∧
-      (1 < w.minPeriod → u.length < w.minPeriod) := by
+      localPeriod u v = minPeriod w ∧
+      (1 < minPeriod w → u.length < minPeriod w) := by
   have hw_ne : w ≠ [] := List.ne_nil_of_length_pos (by omega)
-  by_cases hgt : 1 < w.minPeriod
+  by_cases hgt : 1 < minPeriod w
   · -- Non-unary case: encode letters by first index `List.idxOf` into `ℕ` and apply
     -- `criticalSplitPos`.
     let enc : α → ℕ := fun a => w.idxOf a
     have henc_inj : ∀ a ∈ w, ∀ b ∈ w, enc a = enc b → a = b :=
       fun _ ha _ _ h => (List.idxOf_inj ha).mp h
     let w' : List ℕ := w.map enc
-    have hw'_per : w'.minPeriod = w.minPeriod := List.minPeriod_map henc_inj
+    have hw'_per : minPeriod w' = minPeriod w := minPeriod_map henc_inj
     have hw'_ne : w' ≠ [] := by simpa [w'] using hw_ne
     let l := criticalSplitPos w'
     have hl_pos : 0 < l := criticalSplitPos_pos_of_one_lt_minPeriod (hw'_per ▸ hgt)
     have hl_lt_len : l < w.length := by
       simpa [w', List.length_map] using criticalSplitPos_lt hw'_ne
-    have hl_lt_per : l < w.minPeriod := hw'_per ▸ criticalSplitPos_lt_minPeriod hw'_ne
+    have hl_lt_per : l < minPeriod w := hw'_per ▸ criticalSplitPos_lt_minPeriod hw'_ne
     refine ⟨w.take l, w.drop l, List.take_append_drop l w,
       List.ne_nil_of_length_pos (by
         rw [List.length_take]
@@ -689,9 +692,9 @@ theorem exists_criticalFactorization [DecidableEq α] {w : List α} (hw : 2 ≤ 
       localPeriod_map (by rwa [List.take_append_drop])
     rw [← hloc_map, List.map_take, List.map_drop]
     exact (localPeriod_criticalSplitPos hw'_ne).trans hw'_per
-  · -- Unary case (`w.minPeriod = 1`): split at position `1`.
-    have hp1 : w.minPeriod = 1 := by
-      have := List.minPeriod_pos hw_ne
+  · -- Unary case (`minPeriod w = 1`): split at position `1`.
+    have hp1 : minPeriod w = 1 := by
+      have := minPeriod_pos hw_ne
       omega
     refine ⟨w.take 1, w.drop 1, List.take_append_drop 1 w,
       List.ne_nil_of_length_pos (by
@@ -714,11 +717,11 @@ end CriticalFactorizationTheorem
 -- Unary word `[0, 0]`: `minPeriod = 1`, nontrivial critical split `([0], [0])`, and no
 -- nonempty prefix can be strictly shorter than period `1`.
 private example :
-    ([0, 0] : List ℕ).minPeriod = 1 ∧
+    minPeriod ([0, 0] : List ℕ) = 1 ∧
       localPeriod ([0] : List ℕ) [0] = 1 ∧
-      ¬ ∃ u v : List ℕ, u ++ v = [0, 0] ∧ u ≠ [] ∧ u.length < ([0, 0] : List ℕ).minPeriod := by
-  have h1 : ([0, 0] : List ℕ).minPeriod = 1 :=
-    (List.minPeriod_eq_iff (by decide)).mpr ⟨Nat.one_pos, by decide, fun _ hq _ => hq⟩
+      ¬ ∃ u v : List ℕ, u ++ v = [0, 0] ∧ u ≠ [] ∧ u.length < minPeriod ([0, 0] : List ℕ) := by
+  have h1 : minPeriod ([0, 0] : List ℕ) = 1 :=
+    (minPeriod_eq_iff (by decide)).mpr ⟨Nat.one_pos, by decide, fun _ hq _ => hq⟩
   refine ⟨h1, by decide, ?_⟩
   rintro ⟨u, _, _, hu, hlt⟩
   have : 0 < u.length := List.length_pos_iff.mpr hu
@@ -726,12 +729,12 @@ private example :
 
 -- Non-unary word `[0, 1, 0]`: `minPeriod = 2`, `criticalSplitPos = 1 < 2`, critical split.
 private example :
-    ([0, 1, 0] : List ℕ).minPeriod = 2 ∧
+    minPeriod ([0, 1, 0] : List ℕ) = 2 ∧
       criticalSplitPos ([0, 1, 0] : List ℕ) = 1 ∧
       localPeriod ([0] : List ℕ) [1, 0] = 2 := by
   have hcrit : criticalSplitPos ([0, 1, 0] : List ℕ) = 1 := by decide
   have hloc : localPeriod ([0] : List ℕ) [1, 0] = 2 := by decide
-  have hmin : ([0, 1, 0] : List ℕ).minPeriod = 2 := by
+  have hmin : minPeriod ([0, 1, 0] : List ℕ) = 2 := by
     have := localPeriod_criticalSplitPos (w := ([0, 1, 0] : List ℕ)) (by decide)
     rw [hcrit] at this
     exact this.symm.trans hloc
@@ -739,13 +742,13 @@ private example :
 
 -- Dual-order word `[1, 0, 0, 1]`: `maxSuffixPos = 0` under `≤`, while `criticalSplitPos = 1 < 3`.
 private example :
-    ([1, 0, 0, 1] : List ℕ).minPeriod = 3 ∧
+    minPeriod ([1, 0, 0, 1] : List ℕ) = 3 ∧
       maxSuffixPos ([1, 0, 0, 1] : List ℕ) = 0 ∧
       criticalSplitPos ([1, 0, 0, 1] : List ℕ) = 1 ∧
       localPeriod ([1] : List ℕ) [0, 0, 1] = 3 := by
   have hcrit : criticalSplitPos ([1, 0, 0, 1] : List ℕ) = 1 := by decide
   have hloc : localPeriod ([1] : List ℕ) [0, 0, 1] = 3 := by decide
-  have hmin : ([1, 0, 0, 1] : List ℕ).minPeriod = 3 := by
+  have hmin : minPeriod ([1, 0, 0, 1] : List ℕ) = 3 := by
     have := localPeriod_criticalSplitPos (w := ([1, 0, 0, 1] : List ℕ)) (by decide)
     rw [hcrit] at this
     exact this.symm.trans hloc
@@ -755,10 +758,10 @@ private example :
 -- `1 < 3 = minPeriod`.
 private example :
     localPeriod ([0] : List ℕ) [0, 1, 0] = 1 ∧
-      ([0, 0, 1, 0] : List ℕ).minPeriod = 3 := by
+      minPeriod ([0, 0, 1, 0] : List ℕ) = 3 := by
   have hcrit : criticalSplitPos ([0, 0, 1, 0] : List ℕ) = 2 := by decide
   have hloc : localPeriod ([0, 0] : List ℕ) [1, 0] = 3 := by decide
-  have hmin : ([0, 0, 1, 0] : List ℕ).minPeriod = 3 := by
+  have hmin : minPeriod ([0, 0, 1, 0] : List ℕ) = 3 := by
     have := localPeriod_criticalSplitPos (w := ([0, 0, 1, 0] : List ℕ)) (by decide)
     rw [hcrit] at this
     exact this.symm.trans hloc

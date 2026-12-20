@@ -57,7 +57,7 @@ formalized in `Cslib.SubspaceExpr.ThresholdRank.toDimCalculus`
 
 public section
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 
 namespace Cslib.SubspaceExpr
 

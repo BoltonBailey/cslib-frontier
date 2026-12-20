@@ -49,7 +49,7 @@ theorem maxDegree_top_fin (n : ℕ) :
   rw [SimpleGraph.IsRegularOfDegree.top.maxDegree_eq, Fintype.card_fin, Nat.add_sub_cancel]
 
 example : (⊤ : SimpleGraph (Fin 3)).Colorable 3 :=
-  SimpleGraph.colorable_of_maxDegree_lt _ (by rw [maxDegree_top_fin]; decide)
+  Cslib.ForMathlib.SimpleGraph.colorable_of_maxDegree_lt _ (by rw [maxDegree_top_fin]; decide)
 
 example : (⊤ : SimpleGraph (Fin 3)).chromaticNumber = (⊤ : SimpleGraph (Fin 3)).maxDegree + 1 := by
   rw [SimpleGraph.chromaticNumber_top, maxDegree_top_fin, Fintype.card_fin]

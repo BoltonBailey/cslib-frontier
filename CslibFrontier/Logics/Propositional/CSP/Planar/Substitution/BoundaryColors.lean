@@ -29,6 +29,7 @@ public section
 namespace Cslib.Complexity.CSP.GadgetRotation
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP OrderedBoundary Graph
+open Cslib.ForMathlib.List (isChain_colorPairs_cycle_formPerm)
 
 variable {Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
   {n : ℕ} {R : Set (Fin n → Bool)}
@@ -155,7 +156,7 @@ theorem isChain_auxiliaryBoundaryBlock_colors (g : PPGadget arity sem R)
           Dart.colorAtIndex (fun d => P d.reverse) j := by
       rw [hcons] at hj ⊢
       exact he j hj
-    have h := List.isChain_colorPairs_cycle_formPerm start word.tail hn
+    have h := isChain_colorPairs_cycle_formPerm start word.tail hn
       (Dart.colorAtIndex P) (Dart.colorAtIndex fun d => P d.reverse) he'
     have hm : (word.map (· / 2)).map
         (fun j => (Dart.colorAtIndex P (2 * j), Dart.colorAtIndex P (2 * j + 1))) =

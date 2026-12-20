@@ -18,26 +18,30 @@ import all Batteries.Data.List.Basic
 Batteries' `List.toChunks n l` cuts `l` into consecutive chunks of `n` elements, in order; the last
 chunk may be shorter, and `n = 0` gives the whole list as one chunk. Batteries states no lemmas
 about it. This file proves one recursive equation through the accumulator loop `toChunks.go`,
-`List.toChunks_of_ne_nil`, and derives the other contracts from it by induction on the length.
+`Cslib.ForMathlib.List.toChunks_of_ne_nil`, and derives the other contracts from it by induction on
+the length.
 
 ## Main results
 
-* `List.flatten_toChunks`: the chunks flatten back to the list.
-* `List.length_pos_and_le_of_mem_toChunks`: for `0 < n`, every chunk has between `1` and `n`
-  elements.
-* `List.toChunks_of_ne_nil`: for `0 < n`, a non-empty list chunks as its first `n` elements
-  followed by the chunks of the rest.
-* `List.length_toChunks`, `List.length_toChunks_le`: for `0 < n`, there are `⌈l.length / n⌉`
-  chunks, so at most one per element.
-* `List.length_of_mem_dropLast_toChunks`: for `0 < n`, every chunk except the last has exactly
-  `n` elements.
-* `List.drop_toChunks`, `List.getElem_toChunks`: for `0 < n`, dropping `j` chunks drops `j * n`
-  elements, and chunk `j` holds the `n` elements from position `j * n`.
+* `Cslib.ForMathlib.List.flatten_toChunks`: the chunks flatten back to the list.
+* `Cslib.ForMathlib.List.length_pos_and_le_of_mem_toChunks`: for `0 < n`, every chunk has between
+  `1` and `n` elements.
+* `Cslib.ForMathlib.List.toChunks_of_ne_nil`: for `0 < n`, a non-empty list chunks as its first
+  `n` elements followed by the chunks of the rest.
+* `Cslib.ForMathlib.List.length_toChunks`, `Cslib.ForMathlib.List.length_toChunks_le`: for `0 < n`,
+  there are `⌈l.length / n⌉` chunks, so at most one per element.
+* `Cslib.ForMathlib.List.length_of_mem_dropLast_toChunks`: for `0 < n`, every chunk except the last
+  has exactly `n` elements.
+* `Cslib.ForMathlib.List.drop_toChunks`, `Cslib.ForMathlib.List.getElem_toChunks`: for `0 < n`,
+  dropping `j` chunks drops `j * n` elements, and chunk `j` holds the `n` elements from position
+  `j * n`.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 variable {α : Type*}
 
@@ -158,4 +162,4 @@ theorem getElem_toChunks {n : ℕ} (hn : 0 < n) {l : List α} {j : ℕ}
     Option.some.injEq] at this
   exact this
 
-end List
+end Cslib.ForMathlib.List

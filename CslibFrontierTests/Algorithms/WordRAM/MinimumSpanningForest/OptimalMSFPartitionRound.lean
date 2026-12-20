@@ -499,7 +499,7 @@ private theorem triMulti_msf_of_lift {m : ℕ} {accIds : List (Fin 5)}
     ∃ remIds : List (Fin 5), IsMinSpanningForest (triMultiEs.map IndexedEdge.toWeighted)
       ((accIds ++ remIds).map fun i => (triMultiEs.map IndexedEdge.toWeighted)[i.val]) := by
   have hkmsf := kruskalEdges_isMinSpanningForest (esFinal.map IndexedEdge.toWeighted)
-  obtain ⟨L, hL_sub, hL_eq⟩ := hkmsf.1.1.exists_map
+  obtain ⟨L, hL_sub, hL_eq⟩ := Cslib.ForMathlib.List.Subperm.exists_map hkmsf.1.1
   obtain ⟨remIds, _, hmsf⟩ := hinv.2.2.2.2 L hL_sub (hL_eq ▸ hkmsf)
   exact ⟨remIds, hmsf⟩
 

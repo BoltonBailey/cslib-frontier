@@ -93,7 +93,7 @@ public section
 
 namespace Cslib.Logic.PL.Tseitin
 
-open Finset MvPolynomial Cslib.Logic.PL.Algebraic
+open Finset MvPolynomial Cslib.Logic.PL.Algebraic Cslib.ForMathlib.Finsupp
 open scoped symmDiff
 
 variable {V E K : Type*} [Field K]
@@ -226,13 +226,13 @@ variable [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E] {ends : E → S
   {χ : V → Bool}
 
 /-- The sign functional at `T`: the linear functional sending each monomial `m` to the sign of
-`m.oddSupport ∆ T`. -/
+`oddSupport m ∆ T`. -/
 private noncomputable def signFunctional (ends : E → Sym2 V) (χ : V → Bool) (T : Finset E) :
     MvPolynomial E K →ₗ[K] K :=
-  (basisMonomials E K).constr K fun m => cutSign ends χ (m.oddSupport ∆ T)
+  (basisMonomials E K).constr K fun m => cutSign ends χ (oddSupport m ∆ T)
 
 private theorem signFunctional_monomial (T : Finset E) (m : E →₀ ℕ) (c : K) :
-    signFunctional ends χ T (monomial m c) = c * cutSign ends χ (m.oddSupport ∆ T) := by
+    signFunctional ends χ T (monomial m c) = c * cutSign ends χ (oddSupport m ∆ T) := by
   have h : monomial m c = c • basisMonomials E K m := by
     rw [coe_basisMonomials, smul_monomial, smul_eq_mul, mul_one]
   rw [h, map_smul, signFunctional, Module.Basis.constr_basis, smul_eq_mul]
@@ -243,13 +243,13 @@ private theorem signFunctional_X_mul (T : Finset E) (e : E) (q : MvPolynomial E 
   induction q using MvPolynomial.induction_on' with
   | monomial m c =>
     rw [X, monomial_mul_monomial, one_mul, signFunctional_monomial, signFunctional_monomial,
-      Finsupp.oddSupport_add, Finsupp.oddSupport_single_one, symmDiff_comm {e} m.oddSupport,
+      oddSupport_add, oddSupport_single_one, symmDiff_comm {e} (oddSupport m),
       symmDiff_assoc, symmDiff_comm {e} T]
   | add p q hp hq => rw [mul_add, map_add, map_add, hp, hq]
 
 private theorem signFunctional_one (T : Finset E) :
     signFunctional ends χ T (1 : MvPolynomial E K) = cutSign ends χ T := by
-  rw [← C_1, C_apply, signFunctional_monomial, one_mul, Finsupp.oddSupport_zero, ← bot_eq_empty,
+  rw [← C_1, C_apply, signFunctional_monomial, one_mul, oddSupport_zero, ← bot_eq_empty,
     bot_symmDiff]
 
 /-- The sign functional at `T` sends a multilinear monomial `∏_{i ∈ t} X i` to the sign of
@@ -268,24 +268,24 @@ private theorem signFunctional_prod_X (T t : Finset E) :
 `q`, then so do those at sets of `d + 1` edges. -/
 private theorem signFunctional_eq_zero (hG : (Multigraph.toSimpleGraph ends).Connected)
     {d k : ℕ} (hd : ((2 * d : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends) (hk : k + 1 ≤ d)
-    {q : MvPolynomial E K} (hq : ∀ m ∈ q.support, #m.oddSupport ≤ k)
+    {q : MvPolynomial E K} (hq : ∀ m ∈ q.support, #(oddSupport m) ≤ k)
     (h0 : ∀ A : Finset E, #A ≤ d → signFunctional ends χ A q = 0) {T : Finset E}
     (hT : #T ≤ d + 1) : signFunctional ends χ T q = 0 := by
-  by_cases hex : ∃ m₀ ∈ q.support, (cutSign ends χ (m₀.oddSupport ∆ T) : K) ≠ 0
+  by_cases hex : ∃ m₀ ∈ q.support, (cutSign ends χ (oddSupport m₀ ∆ T) : K) ≠ 0
   · obtain ⟨m₀, hm₀, hne⟩ := hex
     obtain ⟨U₀, hU₀⟩ := exists_of_cutSign_ne_zero hne
-    have key (m : E →₀ ℕ) (hm : m ∈ q.support) : (cutSign ends χ (m.oddSupport ∆ T) : K) =
-        cutSign ends χ (m.oddSupport ∆ m₀.oddSupport) * cutSign ends χ (m₀.oddSupport ∆ T) := by
-      have h₁ := (card_symmDiff_le m.oddSupport m₀.oddSupport).trans
+    have key (m : E →₀ ℕ) (hm : m ∈ q.support) : (cutSign ends χ (oddSupport m ∆ T) : K) =
+        cutSign ends χ (oddSupport m ∆ oddSupport m₀) * cutSign ends χ (oddSupport m₀ ∆ T) := by
+      have h₁ := (card_symmDiff_le (oddSupport m) (oddSupport m₀)).trans
         (add_le_add (hq m hm) (hq m₀ hm₀))
-      have h₂ := (card_symmDiff_le m.oddSupport T).trans (add_le_add (hq m hm) hT)
-      have hsplit : m.oddSupport ∆ T = m.oddSupport ∆ m₀.oddSupport ∆ (m₀.oddSupport ∆ T) := by
+      have h₂ := (card_symmDiff_le (oddSupport m) T).trans (add_le_add (hq m hm) hT)
+      have hsplit : oddSupport m ∆ T = oddSupport m ∆ oddSupport m₀ ∆ (oddSupport m₀ ∆ T) := by
         rw [symmDiff_assoc, symmDiff_symmDiff_cancel_left]
       rw [hsplit]
       exact cutSign_symmDiff hG hU₀ ((Nat.cast_le.2 (by omega)).trans_lt hd)
         (by rw [← hsplit]; exact (Nat.cast_le.2 (by omega)).trans_lt hd)
     have hsum : signFunctional ends χ T q =
-        signFunctional ends χ m₀.oddSupport q * cutSign ends χ (m₀.oddSupport ∆ T) := by
+        signFunctional ends χ (oddSupport m₀) q * cutSign ends χ (oddSupport m₀ ∆ T) := by
       rw [q.as_sum, map_sum, map_sum, sum_mul]
       refine sum_congr rfl fun m hm => ?_
       rw [signFunctional_monomial, signFunctional_monomial, key m hm, mul_assoc]
@@ -424,7 +424,7 @@ theorem minBalancedCut_le_two_mul_of_pc_refutableInDegree (h2 : (2 : K) ≠ 0)
     rw [totalDegree_mul_of_isDomain (X_ne_zero e) hp0, totalDegree_X, add_comm] at hpd
     have hzero (A : Finset E) (hA : #A ≤ d + 1) : signFunctional ends χ A (toSign p) = 0 :=
       signFunctional_eq_zero hG hd' hpd
-        (fun m hm => ((m.card_oddSupport_le_degree).trans (le_totalDegree hm)).trans
+        (fun m hm => ((card_oddSupport_le_degree m).trans (le_totalDegree hm)).trans
           (totalDegree_toSign_le p)) hp hA
     rw [signFunctional_toSign_X_mul, hzero T (by omega),
       hzero _ ((card_symmDiff_le T {e}).trans (by rw [card_singleton]; omega)), sub_self,

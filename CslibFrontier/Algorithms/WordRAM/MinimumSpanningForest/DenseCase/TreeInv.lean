@@ -44,6 +44,7 @@ open Cslib.DataStructure.PriorityQueue Cslib.DataStructure.PriorityQueue.Fibonac
 open Cslib.DataStructure.PriorityQueue.FibonacciHeap.Native
 open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (subperm_map)
 
 /-! ## Edge-Partition Closure and Disjointness Lemmas -/
 
@@ -377,7 +378,7 @@ theorem ftExtract_cutStep {w n K : ℕ} {hn : Fits w n} {hK : Fits w K}
       omega
   let selW := ((selIdxs0 ++ selTree).map fun i => es[i.val]).map IndexedEdge.toWeighted
   have hsub_es : selW.Subperm (es.map IndexedEdge.toWeighted) :=
-    List.subperm_map IndexedEdge.toWeighted (selIdxs_subperm_es hsel_nd)
+    subperm_map IndexedEdge.toWeighted (selIdxs_subperm_es hsel_nd)
   have hA_comp : ∀ x' ∈ A, ∀ z : Fin n, (edgePartition selW).rel x' z = true ↔ z ∈ A := by
     intro x' hx' z
     refine ⟨fun hrel => ?_, htr_conn x' hx' z⟩

@@ -25,7 +25,8 @@ the prefix `w.take k` is also a suffix of `w`. Equivalently, `d = w.length - k` 
 To treat failure-table construction and text scanning uniformly, we define
 `maxPrefixSuffixUpTo p t B` as the largest length `k ≤ B` with `k ≤ p.length` such that `p.take k`
 is a suffix of `t`. Specializing `t = w` and `B = w.length - 1` yields the maximum proper border
-length `maxBorderLen w` (dual to `List.minPeriod w` via `minPeriod_add_maxBorderLen`) and the KMP
+length `maxBorderLen w` (dual to `Cslib.ForMathlib.List.minPeriod w` via
+`minPeriod_add_maxBorderLen`) and the KMP
 prefix function `borderLen p q = maxBorderLen (p.take q)` (corresponding to $\pi[q]$ in
 `[CLRS2009]`, Section 32.4 for $1 \le q \le |p|$).
 
@@ -47,7 +48,8 @@ prefix function `borderLen p q = maxBorderLen (p.take q)` (corresponding to $\pi
 
 * `Cslib.Algorithms.Lean.KMP.isProperBorderLen_iff_hasPeriod`: `IsProperBorderLen w k` holds iff
   `k < w.length` and `w.HasPeriod (w.length - k)`.
-* `Cslib.Algorithms.Lean.KMP.minPeriod_add_maxBorderLen`: `w.minPeriod + maxBorderLen w = w.length`.
+* `Cslib.Algorithms.Lean.KMP.minPeriod_add_maxBorderLen`:
+  `Cslib.ForMathlib.List.minPeriod w + maxBorderLen w = w.length`.
 * `Cslib.Algorithms.Lean.KMP.IsProperBorderLen.trans` and `IsProperBorderLen.to_take`: proper
   borders of `w` strictly shorter than a proper border `k` are exactly the proper borders of
   `w.take k`.
@@ -74,6 +76,8 @@ prefix function `borderLen p q = maxBorderLen (p.take q)` (corresponding to $\pi
 public section
 
 namespace Cslib.Algorithms.Lean.KMP
+
+open Cslib.ForMathlib.List (hasPeriod_iff_getElem minPeriod minPeriod_eq_iff)
 
 /-! ## One-character suffix extension -/
 
@@ -117,7 +121,7 @@ theorem isProperBorderLen_iff_hasPeriod {α : Type*} {w : List α} {k : ℕ} :
     IsProperBorderLen w k ↔ k < w.length ∧ w.HasPeriod (w.length - k) := by
   rw [isProperBorderLen_iff_take_eq_drop]
   refine and_congr_right fun hk => ?_
-  rw [List.hasPeriod_iff_getElem]
+  rw [hasPeriod_iff_getElem]
   simp only [List.ext_getElem_iff, List.length_take, List.length_drop, List.getElem_take,
     List.getElem_drop, Nat.min_eq_left hk.le, Nat.sub_sub_self hk.le, true_and]
   exact ⟨fun heq i hi => by
@@ -241,15 +245,15 @@ theorem le_maxBorderLen_of_isProperBorderLen {α : Type*} [DecidableEq α] {w : 
     (h : IsProperBorderLen w k) : k ≤ maxBorderLen w :=
   le_maxPrefixSuffixUpTo (Nat.le_sub_one_of_lt h.1) h.1.le h.2
 
-/-- Border-period duality for minimal periods: `w.minPeriod + maxBorderLen w = w.length`. -/
+/-- Border-period duality for minimal periods: `minPeriod w + maxBorderLen w = w.length`. -/
 theorem minPeriod_add_maxBorderLen {α : Type*} [DecidableEq α] (w : List α) :
-    w.minPeriod + maxBorderLen w = w.length := by
+    minPeriod w + maxBorderLen w = w.length := by
   rcases eq_or_ne w [] with rfl | hw
   · simp
   · have hpos : 0 < w.length := List.length_pos_iff.mpr hw
     have hblt : maxBorderLen w < w.length := maxBorderLen_lt_length hpos
-    have hmin : w.minPeriod = w.length - maxBorderLen w := by
-      rw [List.minPeriod_eq_iff hw]
+    have hmin : minPeriod w = w.length - maxBorderLen w := by
+      rw [minPeriod_eq_iff hw]
       refine ⟨by omega,
         (isProperBorderLen_iff_hasPeriod.mp (isProperBorderLen_maxBorderLen hpos)).2,
         fun q hq hper => ?_⟩

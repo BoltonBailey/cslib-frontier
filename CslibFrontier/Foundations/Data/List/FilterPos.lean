@@ -14,31 +14,32 @@ public import CslibFrontier.Init
 
 Generic list-indexing helpers for positions of elements matching a Boolean predicate `pred`:
 
-* `List.nthFilterPos`: position in `l` of the `n`-th element satisfying `pred`, with bounds,
-  strict monotonicity, injectivity, and append equations.
-* `List.filter_getElem_count_take`: the `((cs.take k).filter pred).length`-th element of
-  `cs.filter pred` is `cs[k]` whenever `pred cs[k] = true`.
-* `List.filter_strictMono_indices` and `List.map_eq_of_strictMono_surj`: strictly monotone index
-  embeddings for filtered sublists and equality criteria via surjective strictly monotone
-  position maps.
+* `Cslib.ForMathlib.List.nthFilterPos`: position in `l` of the `n`-th element satisfying `pred`,
+  with bounds, strict monotonicity, injectivity, and append equations.
+* `Cslib.ForMathlib.List.filter_getElem_count_take`: the `((cs.take k).filter pred).length`-th
+  element of `cs.filter pred` is `cs[k]` whenever `pred cs[k] = true`.
+* `Cslib.ForMathlib.List.filter_strictMono_indices` and
+  `Cslib.ForMathlib.List.map_eq_of_strictMono_surj`: strictly monotone index embeddings for
+  filtered sublists and equality criteria via surjective strictly monotone position maps.
 
 ## Main definitions
 
-* `List.nthFilterPos`: index of the `n`-th element of a list satisfying a Boolean predicate.
+* `Cslib.ForMathlib.List.nthFilterPos`: index of the `n`-th element of a list satisfying a Boolean
+  predicate.
 
 ## Main results
 
-* `List.nthFilterPos_strictMono`, `List.nthFilterPos_inj`: `nthFilterPos` is strictly monotone and
-  injective in the filtered rank `n`.
-* `List.filter_getElem_count_take`: lookup in `cs.filter pred` at the prefix count
+* `Cslib.ForMathlib.List.nthFilterPos_strictMono`, `Cslib.ForMathlib.List.nthFilterPos_inj`:
+  `nthFilterPos` is strictly monotone and injective in the filtered rank `n`.
+* `Cslib.ForMathlib.List.filter_getElem_count_take`: lookup in `cs.filter pred` at the prefix count
   `(cs.take k).filter pred`.
-* `List.map_eq_of_strictMono_surj`: a list whose positions are strictly monotone, bounded, and
-  surjective onto `0 ..< dst.length` maps onto `dst`.
+* `Cslib.ForMathlib.List.map_eq_of_strictMono_surj`: a list whose positions are strictly monotone,
+  bounded, and surjective onto `0 ..< dst.length` maps onto `dst`.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- Position in `l` of the `n`-th element satisfying `pred` (`none` if at most `n` elements in `l`
 satisfy `pred`). -/
@@ -315,4 +316,4 @@ theorem filter_strictMono_indices {α : Type*} (l : List α) (pred : α → Bool
         ⟨fun i => (idx' i).succ, fun i => ?_, fun i j hij => Nat.succ_lt_succ (hmono' i j hij)⟩
       simpa only [Fin.val_succ, List.getElem_cons_succ] using hval' i
 
-end List
+end Cslib.ForMathlib.List

@@ -41,7 +41,7 @@ first `q - b` coefficients are a block lower-triangular map with diagonal `B_0`
 
 public section
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 
 namespace Cslib.SubspaceExpr
 

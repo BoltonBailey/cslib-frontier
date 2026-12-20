@@ -29,6 +29,9 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Finset Matrix
+open Cslib.ForMathlib.LinearMap (norm_sub_inner_smul_residual_le_of_rank_two)
+open Cslib.ForMathlib.LinearMap.IsSymmetric (abs_eigenvalue_sub_mul_abs_repr_le_norm_residual
+  gap_mul_sq_norm_sub_projection_le second_eigenvalue_separation_of_rank_two)
 open scoped RealInnerProductSpace
 
 private theorem residual_parameter_bounds {q k t : ℝ}
@@ -156,16 +159,16 @@ theorem secondEigenvector_bounds_of_residual_le
       exact hdirection
     simpa only [huu, mul_one] using hdir
   have hres : ‖T x - (k / 2) • x‖ ≤ residual :=
-    LinearMap.norm_sub_inner_smul_residual_le_of_rank_two hw hu
+    norm_sub_inner_smul_residual_le_of_rank_two hw hu
       (by positivity : 0 ≤ k / 2) hRw hRu
   have hsep : ∀ i, i ≠ j → gap ≤ |hT.eigenvalues hn i - k / 2| := by
-    apply hT.second_eigenvalue_separation_of_rank_two hn hnthree hw
+    apply second_eigenvalue_separation_of_rank_two hT hn hnthree hw
       (by positivity : 0 ≤ k / 2)
     · change k / 2 - ε ≤ (n : ℝ) / 2 - ε - k / 2
       cast_linarith only [hsparse, hkpos]
     · exact le_rfl
     · exact herr
-  have hprojection := hT.gap_mul_sq_norm_sub_projection_le hn j x (k / 2) gap
+  have hprojection := gap_mul_sq_norm_sub_projection_le hT hn j x (k / 2) gap
     hgap0.le hsep
   have hxclose : ‖x - c • v‖ ≤ d := by
     apply (sq_le_sq₀ (norm_nonneg _) hd0).mp
@@ -197,7 +200,7 @@ theorem secondEigenvector_bounds_of_residual_le
     rw [hu, norm_smul, hv, Real.norm_eq_abs, mul_one] at htriangle
     linarith only [htriangle, hnear]
   have hcenter : |hT.eigenvalues hn j - k / 2| ≤ k / 8 := by
-    have hcoord := (hT.abs_eigenvalue_sub_mul_abs_repr_le_norm_residual hn j x (k / 2)).trans
+    have hcoord := (abs_eigenvalue_sub_mul_abs_repr_le_norm_residual hT hn j x (k / 2)).trans
       (hres.trans hresk)
     change |hT.eigenvalues hn j - k / 2| * |c| ≤ k / 14 at hcoord
     have hscaled := mul_le_mul_of_nonneg_left hclower

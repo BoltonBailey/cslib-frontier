@@ -36,6 +36,8 @@ maximum call depth. The compiler turns its two saved registers into three words 
   of the number of chunks. `ofListCode_linear_spec` expresses the bounds in the input length.
 -/
 
+open Cslib.ForMathlib.List (flatten_toChunks length_toChunks length_toChunks_le toChunks_of_ne_nil)
+
 namespace Cslib.DataStructure.Rope.WordRAM.Bulk
 
 open Cslib.WordRAM Cslib.WordRAM.Procedure
@@ -327,9 +329,9 @@ private theorem chunkSizes_toChunks {B : ℕ} (hB : 0 < B) (xs : List ℕ) :
   by_cases hn : xs = []
   · subst xs
     have hz : ([] : List ℕ).toChunks B = [] := List.eq_nil_of_length_eq_zero (by
-      rw [List.length_toChunks hB]; exact Nat.div_eq_of_lt (by simp; lia))
+      rw [length_toChunks hB]; exact Nat.div_eq_of_lt (by simp; lia))
     rw [hz]; trivial
-  · rw [List.toChunks_of_ne_nil hB hn]
+  · rw [toChunks_of_ne_nil hB hn]
     refine ⟨by simp, ?_⟩
     have he : xs.length - (xs.take B).length = (xs.drop B).length := by simp; lia
     rw [he]
@@ -553,9 +555,9 @@ theorem sourceRoot {w I A T B : ℕ} {xs : List ℕ} (x : Data 21) (hB : 0 < B)
       ∀ d, d < A ∨ A + (xs.length + 7 * (xs.toChunks B).length - 5) ≤ d → y.mem d = x.mem d := by
   let cs := xs.toChunks B
   have hk : 0 < cs.length := by
-    rw [show cs = xs.toChunks B from rfl, List.length_toChunks hB]
+    rw [show cs = xs.toChunks B from rfl, length_toChunks hB]
     exact Nat.div_pos (by have := List.length_pos_iff.2 hne; lia) hB
-  have flat : cs.flatten = xs := List.flatten_toChunks B xs
+  have flat : cs.flatten = xs := flatten_toChunks B xs
   have hw : words cs = xs.length + 7 * cs.length - 5 := by simp only [words, flat]
   have same : fold cs = ofList B xs := by simp [fold, ofList, cs, Nat.max_eq_right hB]
   obtain ⟨y, t, d, ev, bound, depth, post⟩ := evalTree cs x hk ⟨hb, h1, h2⟩ hc hI hn hA
@@ -639,7 +641,7 @@ theorem ofListCode_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (hB : 0 
       sourceRoot (w := w) (q.comap userReg) hB hne hIA hAT (by fits)
         (fun i hi => (congrFun hq (I + i)).trans (hin i hi)) hi hn hb hf h1 h2 hk
     have hpos : 0 < (xs.toChunks B).length := by
-      rw [List.length_toChunks hB]
+      rw [length_toChunks hB]
       have hlen := List.length_pos_iff.2 hne
       exact Nat.div_pos (by lia) hB
     have hw : Fits w 3 := by fits
@@ -670,7 +672,7 @@ theorem ofListCode_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (hB : 0 
     ∀ b, b < A ∨ y.regs (userReg freep) ≤ b ∧ b < T ∨ _ ≤ b → _
   rcases eq_or_ne xs [] with rfl | hne
   · have hc : ([] : List ℕ).toChunks B = [] := List.eq_nil_of_length_eq_zero (by
-      rw [List.length_toChunks hB, List.length_nil]
+      rw [length_toChunks hB, List.length_nil]
       exact Nat.div_eq_of_lt (by lia))
     simp only [hc, List.length_nil] at hAT hn ⊢
     wram_exec * [ofListCode, hn, hF]
@@ -687,7 +689,7 @@ theorem ofListCode_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (hB : 0 
       wram_simp [h0, h1]
   · have hpos := List.length_pos_iff.2 hne
     have hk : xs.length.pred / B + 1 = (xs.toChunks B).length := by
-      rw [List.length_toChunks hB, Nat.pred_eq_sub_one,
+      rw [length_toChunks hB, Nat.pred_eq_sub_one,
         show xs.length + B - 1 = xs.length - 1 + B by lia, Nat.add_div_right _ hB]
     wram_exec * [ofListCode, hn, hb, hpos.ne']
     wram_call (run hne _ rfl (by wram_simp [hI]) (by wram_simp [hn]) (by wram_simp [hb])
@@ -710,7 +712,7 @@ theorem ofListCode_linear_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (
       Encodes (y.regs rF) y.mem (y.regs rRoot) (ofList B xs) ∧
       ∀ b, b < A ∨ y.regs rF ≤ b ∧ b < T ∨ T + 3 * Nat.clog 2 xs.length ≤ b →
         y.mem b = x.mem b := by
-  have hk := List.length_toChunks_le hB xs
+  have hk := length_toChunks_le hB xs
   have hc := Nat.clog_mono_right 2 hk
   obtain ⟨y, hy, hf, he, hm⟩ :=
     ofListCode_spec (w := w) hB hIA (by lia) (by fits [hc]) hin hI hn hb hF hT

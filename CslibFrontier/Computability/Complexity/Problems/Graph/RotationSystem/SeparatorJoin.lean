@@ -28,6 +28,8 @@ public section
 
 namespace Cslib.Complexity.Graph.RotationSystem
 
+open Cslib.ForMathlib.List (formPerm_filterMap_apply_of_injOn formPerm_skip_letter)
+
 /-- Cutting out the rooted dart keeps the other source darts in the same cyclic order. -/
 private theorem sourceTail_formPerm_skip {G : Graph} (r : RotationSystem G) (o : Dart G) :
     (r.sourceTail o).Nodup ∧
@@ -39,7 +41,7 @@ private theorem sourceTail_formPerm_skip {G : Graph} (r : RotationSystem G) (o :
     simpa only [id_eq, List.map_id] using r.formPerm_map_sourceTail o id (Set.injOn_id _)
   refine ⟨(List.nodup_cons.mp cycle.1).2, fun {a b} ha hao hbo => ?_⟩
   simpa only [List.nil_append, cycle.2 a ha, cycle.2 o rfl] using
-    List.formPerm_skip_letter [] (r.sourceTail o) o a b cycle.1 hao hbo
+    formPerm_skip_letter [] (r.sourceTail o) o a b cycle.1 hao hbo
 
 /-- At a terminal, deleting a nonloop edge removes the rooted dart from its source cycle.
 A partial readout agreeing with the surviving-dart embedding transports that cycle. -/
@@ -77,7 +79,7 @@ private theorem formPerm_at_deleted_terminal {G H : Graph} {β : Type*} [Decidab
     · have hz : (o.1, tag) = o := removed
         ((congrArg Dart.vertex h).symm.trans ((r.vertex_rotate (lift a)).trans ha)) rfl
       exact Or.inr ⟨h.trans hz, hz ▸ h'⟩
-  have hmap := List.formPerm_filterMap_apply_of_injOn _ hn read defined hinj
+  have hmap := formPerm_filterMap_apply_of_injOn _ hn read defined hinj
     ((r.mem_sourceTail_iff _ _).mpr ⟨ha, hne a⟩) (hread a)
   rw [hcycle, hread] at hmap
   exact Option.some.inj hmap

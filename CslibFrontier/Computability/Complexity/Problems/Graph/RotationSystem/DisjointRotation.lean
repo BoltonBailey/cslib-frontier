@@ -26,6 +26,7 @@ public section
 namespace Cslib.Complexity.Graph.RotationSystem
 
 open Equiv RotationCertificate Perm.SelectedOrbits
+open Cslib.ForMathlib.Equiv.Perm (sameCycle_sumCongr_iff)
 
 /-- The disjoint sum of source rotations, retaining both original directed cycles. -/
 @[expose] def disjointUnion {G H : Graph} (r : RotationSystem G) (s : RotationSystem H) :
@@ -38,7 +39,7 @@ open Equiv RotationCertificate Perm.SelectedOrbits
     change (e.permCongr (Equiv.sumCongr r.rotate s.rotate)).SameCycle (e a) (e b) ↔ _
     rw [Perm.sameCycle_equiv_iff e (Equiv.sumCongr r.rotate s.rotate) _ (fun d => by
       simp only [Equiv.permCongr_apply, Equiv.symm_apply_apply])]
-    rw [Perm.sameCycle_sumCongr_iff]
+    rw [sameCycle_sumCongr_iff]
     cases a with
     | inl a =>
       cases b with

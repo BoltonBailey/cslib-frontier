@@ -37,7 +37,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.OddCycleTransversal
 
-open SimpleGraph SimpleGraph.OddCycleTransversal
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.SimpleGraph.OddCycleTransversal
 open Cslib.Algorithms.Lean.MaxFlow Cslib.Algorithms.Lean.IterativeCompression
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
@@ -567,7 +567,7 @@ theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidable
       (Set.Ici (sepBase n)) fun res t =>
       res ≤ 1 ∧
         (res = 1 → OctStateAt G m k t) ∧
-        ((∃ T : Finset (Fin n), (prefixGraph G m).IsOddCycleTransversal (T : Set (Fin n)) ∧
+        ((∃ T : Finset (Fin n), IsOddCycleTransversal (prefixGraph G m) (T : Set (Fin n)) ∧
           T.card ≤ k) → res = 1) := by
   have hL_le := hW.card_le_n
   have hp1 : n + 1 ≤ (n + 1) ^ 4 := Nat.le_self_pow (by decide) _

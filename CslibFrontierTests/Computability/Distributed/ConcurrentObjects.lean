@@ -44,6 +44,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Distributed.ConcurrentObjects
 
 open Cslib Cslib.Distributed.ConcurrentObjects
+open Cslib.ForMathlib.List (nthFilterPos)
 
 /-! ### 1. Histories, `WellFormed`, `complete`, and real-time precedence `<_H` -/
 
@@ -90,7 +91,7 @@ theorem sampleRegHistory_overlapping_incomparable :
   refine ⟨?_, ?_⟩ <;>
     (rintro ⟨r, i, hr, hi, hlt⟩
      simp only [sampleRegHistory, History.respPos, History.invPos, History.nthProcPos,
-       List.nthFilterPos, Event.proc_inv, Event.proc_resp, Bool.true_eq_false, decide_true,
+       nthFilterPos, Event.proc_inv, Event.proc_resp, Bool.true_eq_false, decide_true,
        decide_false, Bool.false_eq_true, ↓reduceIte, Nat.mul_zero, Nat.zero_add, Option.map_some,
        Option.some.injEq] at hr hi
      omega)

@@ -29,6 +29,9 @@ public section
 namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL Graph
+open Cslib.ForMathlib.List (cyclePermutation finiteCyclePermutation nextInCycles
+  sameCycle_finiteCyclePermutation_iff val_finiteCyclePermutation_eq_nextInCycles)
+open Cslib.ForMathlib.Equiv.Perm (sameCycle_sumCongr_iff)
 
 variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 
@@ -55,17 +58,17 @@ private noncomputable def variableArgumentCoordinates (F : CSP Rel V) :
 private theorem rotationOfVariableCycles_sameCycle_iff (F : CSP Rel V) (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var)
     (d e : Dart (incidenceGraph F)) :
     ((variableArgumentCoordinates F).permCongr
-      (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover)
+      (Equiv.sumCongr (finiteCyclePermutation cycles hcover)
         (argumentPermutation F))).SameCycle d e ↔ d.vertex = e.vertex := by
   obtain ⟨x, rfl⟩ := (variableArgumentCoordinates F).surjective d
   obtain ⟨y, rfl⟩ := (variableArgumentCoordinates F).surjective e
   rw [Equiv.Perm.sameCycle_equiv_iff (variableArgumentCoordinates F)
-    (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover) (argumentPermutation F))
-    _ (fun z => by simp) x y, Equiv.Perm.sameCycle_sumCongr_iff]
+    (Equiv.sumCongr (finiteCyclePermutation cycles hcover) (argumentPermutation F))
+    _ (fun z => by simp) x y, sameCycle_sumCongr_iff]
   cases x with
   | inl i =>
     obtain ⟨o, ho⟩ := exists_incidenceEdgeIndex (F := F) i.val i.isLt
@@ -78,9 +81,9 @@ private theorem rotationOfVariableCycles_sameCycle_iff (F : CSP Rel V) (cycles :
       have he : (⟨incidenceEdgeIndex p, incidenceEdgeIndex_lt p⟩ :
           Fin (incidenceGraph F).edges.length) = j := Fin.ext hp
       subst j
-      change (List.finiteCyclePermutation cycles hcover).SameCycle _ _ ↔
+      change (finiteCyclePermutation cycles hcover).SameCycle _ _ ↔
         (incidenceDart o false).vertex = (incidenceDart p false).vertex
-      rw [List.sameCycle_finiteCyclePermutation_iff, hfibers,
+      rw [sameCycle_finiteCyclePermutation_iff, hfibers,
         vertex_incidenceDart_eq_iff]
       simp
     | inr p =>
@@ -108,22 +111,22 @@ actual ordered incidence rotation. These invariants do not assert numerical genu
 noncomputable def rotationOfVariableCycles (F : CSP Rel V) (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) : RotationSystem (incidenceGraph F) where
   rotate := (variableArgumentCoordinates F).permCongr
-    (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover) (argumentPermutation F))
+    (Equiv.sumCongr (finiteCyclePermutation cycles hcover) (argumentPermutation F))
   sameCycle_iff := rotationOfVariableCycles_sameCycle_iff F cycles hcover hfibers
 
 /-- The constructed constraint-side successor is exactly the original ordered scope step. -/
 theorem rotate_rotationOfVariableCycles_true (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) (o : F.Occurrence) :
     (rotationOfVariableCycles F cycles hcover hfibers).rotate (incidenceDart o true) =
       incidenceDart (argumentSuccessor o) true := by
   change (variableArgumentCoordinates F).permCongr
-    (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover) (argumentPermutation F))
+    (Equiv.sumCongr (finiteCyclePermutation cycles hcover) (argumentPermutation F))
       ((variableArgumentCoordinates F) (Sum.inr o)) = _
   rw [Equiv.permCongr_apply, Equiv.symm_apply_apply]
   rfl
@@ -132,7 +135,7 @@ theorem rotate_rotationOfVariableCycles_true (cycles : List (List ℕ))
 theorem respectsArgumentOrder_rotationOfVariableCycles (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) :
     RespectsArgumentOrder (rotationOfVariableCycles F cycles hcover hfibers) :=
   rotate_rotationOfVariableCycles_true cycles hcover hfibers
@@ -141,13 +144,13 @@ theorem respectsArgumentOrder_rotationOfVariableCycles (cycles : List (List ℕ)
 theorem rotate_rotationOfVariableCycles_false (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) (o : F.Occurrence) :
     (rotationOfVariableCycles F cycles hcover hfibers).rotate (incidenceDart o false) =
-      (List.finiteCyclePermutation cycles hcover
+      (finiteCyclePermutation cycles hcover
         ⟨incidenceEdgeIndex o, incidenceEdgeIndex_lt o⟩, false) := by
   change (variableArgumentCoordinates F).permCongr
-    (Equiv.sumCongr (List.finiteCyclePermutation cycles hcover) (argumentPermutation F))
+    (Equiv.sumCongr (finiteCyclePermutation cycles hcover) (argumentPermutation F))
       ((variableArgumentCoordinates F) (Sum.inl
         ⟨incidenceEdgeIndex o, incidenceEdgeIndex_lt o⟩)) = _
   rw [Equiv.permCongr_apply, Equiv.symm_apply_apply]
@@ -157,11 +160,11 @@ theorem rotate_rotationOfVariableCycles_false (cycles : List (List ℕ))
 theorem val_rotate_rotationOfVariableCycles_false (cycles : List (List ℕ))
     (hcover : ∀ i, i ∈ cycles.flatten ↔ i < (incidenceGraph F).edges.length)
     (hfibers : ∀ o p : F.Occurrence,
-      (List.cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
+      (cyclePermutation cycles).SameCycle (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔
         o.var = p.var) (hn : cycles.flatten.Nodup) (o : F.Occurrence) :
     ((rotationOfVariableCycles F cycles hcover hfibers).rotate (incidenceDart o false)).1.val =
-      List.nextInCycles cycles (incidenceEdgeIndex o) := by
+      nextInCycles cycles (incidenceEdgeIndex o) := by
   rw [rotate_rotationOfVariableCycles_false]
-  exact List.val_finiteCyclePermutation_eq_nextInCycles cycles hcover hn _
+  exact val_finiteCyclePermutation_eq_nextInCycles cycles hcover hn _
 
 end Cslib.Complexity.CSP

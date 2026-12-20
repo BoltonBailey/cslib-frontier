@@ -38,6 +38,8 @@ universe u
 
 namespace Cslib.DataStructure.Rope
 
+open Cslib.ForMathlib.List (length_of_mem_dropLast_toChunks length_toChunks)
+
 variable {α : Type u}
 
 /-- Rebuild `t` in bulk from its elements, in chunks of `B`. -/
@@ -58,16 +60,16 @@ theorem chunks_compact (hB : 1 ≤ B) (t : Rope α) : (compact B t).chunks = t.t
 theorem length_of_mem_dropLast_chunks_compact (hB : 1 ≤ B) {t : Rope α} {c : List α}
     (hc : c ∈ (compact B t).chunks.dropLast) : c.length = B := by
   rw [chunks_compact hB] at hc
-  exact List.length_of_mem_dropLast_toChunks hB hc
+  exact length_of_mem_dropLast_toChunks hB hc
 
 /-- For `1 ≤ B`, the compacted rope has `⌈n / B⌉` leaves for `n` elements. -/
 theorem length_chunks_compact (hB : 1 ≤ B) (t : Rope α) :
     (compact B t).chunks.length = (t.toList.length + B - 1) / B := by
-  rw [chunks_compact hB, List.length_toChunks hB]
+  rw [chunks_compact hB, length_toChunks hB]
 
 /-- For `1 ≤ B`, the compacted rope has height `⌈log₂ ⌈n / B⌉⌉` for `n` elements. -/
 theorem height_compact (hB : 1 ≤ B) (t : Rope α) :
     (compact B t).height = Nat.clog 2 ((t.toList.length + B - 1) / B) := by
-  rw [compact, height_ofList, max_eq_right hB, List.length_toChunks hB]
+  rw [compact, height_ofList, max_eq_right hB, length_toChunks hB]
 
 end Cslib.DataStructure.Rope

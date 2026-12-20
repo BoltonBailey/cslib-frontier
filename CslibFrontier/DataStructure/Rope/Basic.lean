@@ -76,6 +76,8 @@ universe u v
 
 namespace Cslib.DataStructure
 
+open Cslib.ForMathlib.List (flatten_toChunks length_pos_and_le_of_mem_toChunks)
+
 /-- A raw rope over `α`: the empty rope, a leaf holding a chunk, or an internal node caching its
 length and height. Well-formedness is the separate predicate `Rope.IsWF`. -/
 inductive Rope (α : Type u) where
@@ -430,7 +432,7 @@ theorem isWF_singleton {B : ℕ} (hB : 1 ≤ B) (x : α) : IsWF B (singleton x) 
 
 /-- Bulk construction represents its input. -/
 @[simp] theorem toList_ofList (B : ℕ) (xs : List α) : (ofList B xs).toList = xs := by
-  rw [← flatten_chunks, chunks_ofList, List.flatten_toChunks]
+  rw [← flatten_chunks, chunks_ofList, flatten_toChunks]
 
 /-- Joining leaf records with the balanced fold computes both cached fields correctly. -/
 theorem cacheCorrect_foldChunks (cs : List (List α)) :
@@ -449,7 +451,7 @@ theorem chunked_ofList {B : ℕ} (hB : 1 ≤ B) (xs : List α) : Chunked B (ofLi
     (fun _ => trivial) (fun c h => h c (List.mem_singleton_self c))
     (fun _ _ _ _ _ _ hx hy h => chunked_mkNode (hx fun c hc => h c (List.mem_append_left _ hc))
       (hy fun c hc => h c (List.mem_append_right _ hc))) (xs.toChunks (max 1 B)) fun c hc => ?_
-  have := List.length_pos_and_le_of_mem_toChunks (by omega) hc
+  have := length_pos_and_le_of_mem_toChunks (by omega) hc
   omega
 
 /-- Folding chunks into a rope builds a balanced tree of structural height `⌈log₂ n⌉`.

@@ -75,7 +75,8 @@ public section
 
 namespace Cslib.Algorithms.Lean.TwoWayMatching
 
-open Cslib.Combinatorics.Words
+open Cslib.Combinatorics.Words Cslib.ForMathlib.List
+open Cslib.ForMathlib.List.HasPeriod (of_dvd)
 
 universe u
 
@@ -119,7 +120,7 @@ private theorem prefix_drop_iff_getElem {p t : List α} {s : ℕ} (hs : s + p.le
 first `j` positions and mismatches at `j`, then `p` cannot occur in `t` at any shift `s'` with
 `s < s' ≤ s + j`. -/
 theorem no_match_of_right_mismatch [DecidableEq α] {p t : List α} {l s j : ℕ}
-    (hcrit : localPeriod (p.take l) (p.drop l) = p.minPeriod)
+    (hcrit : localPeriod (p.take l) (p.drop l) = minPeriod p)
     (hj : l + j < p.length) (hst : s + p.length ≤ t.length)
     (hmatch : ∀ (k : ℕ) (hk : k < j), p[l + k]'(by omega) = t[s + (l + k)]'(by omega))
     (hmis : p[l + j]'hj ≠ t[s + (l + j)]'(by omega))
@@ -143,21 +144,21 @@ theorem no_match_of_right_mismatch [DecidableEq α] {p t : List α} {l s j : ℕ
     have hidx2 : l + (r - l) = r := by omega
     simp only [hidx1, hidx2] at h1 h2
     exact h1.trans h2.symm
-  set q := p.minPeriod
-  have hq_per : p.HasPeriod q := List.hasPeriod_minPeriod p
+  set q := minPeriod p
+  have hq_per : p.HasPeriod q := hasPeriod_minPeriod p
   by_cases hdvd : q ∣ d
-  · have hper_d : p.HasPeriod d := hq_per.of_dvd hdvd
+  · have hper_d : p.HasPeriod d := of_dvd hq_per hdvd
     have hi0 : l + j - d < p.length := by omega
     have h1 : p[l + j - d]'hi0 = p[l + j]'hj := by
       have hidx : l + j - d + d = l + j := by omega
-      simpa only [hidx] using List.hasPeriod_iff_getElem.mp hper_d (l + j - d) (by omega)
+      simpa only [hidx] using hasPeriod_iff_getElem.mp hper_d (l + j - d) (by omega)
     have h2 : p[l + j - d]'hi0 = t[s + (l + j)]'(by omega) := by
       have hidx : s' + (l + j - d) = s + (l + j) := by omega
       simpa only [hidx] using hocc (l + j - d) hi0
     exact hmis (h1.symm.trans h2)
   · set r := d % q
     have hr_pos : 0 < r := Nat.pos_of_ne_zero fun h0 => hdvd (Nat.dvd_of_mod_eq_zero h0)
-    have hr_lt : r < q := Nat.mod_lt d (List.minPeriod_pos hp)
+    have hr_lt : r < q := Nat.mod_lt d (minPeriod_pos hp)
     have hdiv : q * (d / q) + r = d := Nat.div_add_mod d q
     have hloc_r : IsLocalPeriod (p.take l) (p.drop l) r := by
       rw [isLocalPeriod_iff hne_split]
@@ -167,7 +168,7 @@ theorem no_match_of_right_mismatch [DecidableEq α] {p t : List α} {l s j : ℕ
       have h1 : p[a]'ha = p[i + d]'hid_lt := by
         have hidx : a + q * (d / q) = i + d := by omega
         simpa only [hidx] using
-          List.hasPeriod_iff_getElem.mp (hq_per.of_dvd (dvd_mul_right q (d / q))) a (by omega)
+          hasPeriod_iff_getElem.mp (of_dvd hq_per (dvd_mul_right q (d / q))) a (by omega)
       have hstr := ((isLocalPeriod_iff hne_split).mp hloc_d).2
       have h2 : p[i]'(by omega) = p[i + d]'hid_lt := by
         simpa only [hp_split] using hstr i (i + d) (hu_len.symm ▸ hi) (by
@@ -183,10 +184,10 @@ matches `t` at `s + l`, then `p` cannot occur in `t` at any shift `s'` with
 `s < s' < s + p.minPeriod`. -/
 theorem no_match_of_right_match [DecidableEq α] {p t : List α} {l s : ℕ}
     (hp : p ≠ [])
-    (hcrit : localPeriod (p.take l) (p.drop l) = p.minPeriod)
+    (hcrit : localPeriod (p.take l) (p.drop l) = minPeriod p)
     (hst : s + p.length ≤ t.length)
     (hmatch : ∀ (r : ℕ) (hr : r < p.length), l ≤ r → p[r]'hr = t[s + r]'(by omega))
-    {s' : ℕ} (hs1 : s < s') (hs2 : s' < s + p.minPeriod) :
+    {s' : ℕ} (hs1 : s < s') (hs2 : s' < s + minPeriod p) :
     ¬ (p <+: t.drop s') := by
   have hp_split : p.take l ++ p.drop l = p := List.take_append_drop l p
   have hne_split : p.take l ++ p.drop l ≠ [] := by rwa [hp_split]
@@ -344,13 +345,13 @@ private theorem twoWayLoop_pairwise [DecidableEq α] {p t : List α} {l q s mem 
 termination_by t.length + 1 - s
 
 private theorem twoWayLoop_spec [DecidableEq α] {p t : List α} {l q s mem : ℕ} (hq : 0 < q)
-    (hp : p ≠ []) (hlq : l ≤ q) (hq_eq : q = p.minPeriod)
+    (hp : p ≠ []) (hlq : l ≤ q) (hq_eq : q = minPeriod p)
     (hcrit : localPeriod (p.take l) (p.drop l) = q)
     (hmem_le : mem ≤ p.length)
     (hmem : ∀ (k : ℕ) (hk : k < mem) (hs : s + p.length ≤ t.length),
       p[k]'(hk.trans_le hmem_le) = t[s + k]'(by omega)) :
     ∀ s', s' ∈ twoWayLoop p t l q s mem hq ↔ s ≤ s' ∧ s' ≤ t.length ∧ p <+: t.drop s' := by
-  have hq_le : q ≤ p.length := hq_eq ▸ List.minPeriod_le_length p
+  have hq_le : q ≤ p.length := hq_eq ▸ minPeriod_le_length p
   have hl_le : l ≤ p.length := by omega
   rw [twoWayLoop]
   by_cases hs : s + p.length ≤ t.length
@@ -378,7 +379,7 @@ private theorem twoWayLoop_spec [DecidableEq α] {p t : List α} {l q s mem : �
     · simp only [hi, ↓reduceDIte]
       have hmem_next_inv : ∀ (k : ℕ) (hk : k < p.length - q) (_ : s + q + p.length ≤ t.length),
           p[k]'(by omega) = t[(s + q) + k]'(by omega) := fun k hk _ =>
-        (List.hasPeriod_iff_getElem.mp (hq_eq ▸ List.hasPeriod_minPeriod p) k (by omega)).trans
+        (hasPeriod_iff_getElem.mp (hq_eq ▸ hasPeriod_minPeriod p) k (by omega)).trans
           (by simpa only [Nat.add_assoc, Nat.add_comm q k] using
             hmatch_i (k + q) (by omega) (by omega))
       have hmem_rest := twoWayLoop_spec (p := p) (t := t) (l := l) (q := q)
@@ -419,7 +420,7 @@ def twoWaySearchWithFactorization [DecidableEq α] (p t : List α) (l q : ℕ) :
 /-- Soundness and completeness of `twoWaySearchWithFactorization` for any critical factorization
 `(p.take l, p.drop l)` of `p` with `l ≤ p.minPeriod`. -/
 theorem mem_twoWaySearchWithFactorization_iff [DecidableEq α] {p t : List α} {l q : ℕ}
-    (hlq : p ≠ [] → l ≤ q) (hq_eq : p ≠ [] → q = p.minPeriod)
+    (hlq : p ≠ [] → l ≤ q) (hq_eq : p ≠ [] → q = minPeriod p)
     (hcrit : p ≠ [] → localPeriod (p.take l) (p.drop l) = q) (s : ℕ) :
     s ∈ twoWaySearchWithFactorization p t l q ↔ s ≤ t.length ∧ p <+: t.drop s := by
   unfold twoWaySearchWithFactorization
@@ -429,7 +430,7 @@ theorem mem_twoWaySearchWithFactorization_iff [DecidableEq α] {p t : List α} {
   · have hmem := twoWayLoop_spec (p := p) (t := t) (s := 0) (mem := 0)
       hq hp (hlq hp) (hq_eq hp) (hcrit hp) (Nat.zero_le _) (fun _ hk _ => by omega)
     simpa only [Nat.zero_le, true_and] using hmem s
-  · exact absurd (hq_eq hp ▸ List.minPeriod_pos hp) hq
+  · exact absurd (hq_eq hp ▸ minPeriod_pos hp) hq
 
 /-- `twoWaySearchWithFactorization` unconditionally emits shifts in strictly increasing order. -/
 theorem pairwise_lt_twoWaySearchWithFactorization [DecidableEq α] (p t : List α) (l q : ℕ) :
@@ -444,7 +445,7 @@ theorem pairwise_lt_twoWaySearchWithFactorization [DecidableEq α] (p t : List �
 maximal-suffix critical split `criticalSplitPos p` and minimal global period `p.minPeriod`,
 then finds all `0`-indexed occurrences of `p` in `t` in strictly increasing order. -/
 def twoWayMatches [LinearOrder α] (p t : List α) : List ℕ :=
-  twoWaySearchWithFactorization p t (criticalSplitPos p) p.minPeriod
+  twoWaySearchWithFactorization p t (criticalSplitPos p) (minPeriod p)
 
 /-- Unconditional soundness and completeness of `twoWayMatches`: `s ∈ twoWayMatches p t` iff
 `s ≤ t.length` and `p` is a prefix of `t.drop s`. -/
@@ -483,8 +484,8 @@ private example :
 -- `l = 1 = q = p.minPeriod`, where `twoWaySearchWithFactorization` matches KMP exactly.
 private example :
     twoWaySearchWithFactorization ([0, 0] : List ℕ) [0, 0, 0, 0] 1 1 = [0, 1, 2] := by
-  have hmin : ([0, 0] : List ℕ).minPeriod = 1 :=
-    (List.minPeriod_eq_iff (by decide)).mpr ⟨Nat.one_pos, by decide, fun _ hq _ => hq⟩
+  have hmin : minPeriod ([0, 0] : List ℕ) = 1 :=
+    (minPeriod_eq_iff (by decide)).mpr ⟨Nat.one_pos, by decide, fun _ hq _ => hq⟩
   have hcrit : localPeriod (([0, 0] : List ℕ).take 1) (([0, 0] : List ℕ).drop 1) = 1 := by
     have hpos := localPeriod_pos (u := ([0, 0] : List ℕ).take 1) (v := ([0, 0] : List ℕ).drop 1)
       (by decide)

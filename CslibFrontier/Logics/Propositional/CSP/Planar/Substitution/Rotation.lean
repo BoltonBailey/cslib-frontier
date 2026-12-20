@@ -27,6 +27,7 @@ public section
 namespace Cslib.Complexity.CSP.GadgetRotation
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP OrderedBoundary Graph
+open Cslib.ForMathlib.List (cyclePermutation sameCycle_cyclePermutation_iff_of_mem)
 
 variable {Src Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
   {srcArity : Src → ℕ} {srcSem : Src → List Bool → Bool}
@@ -64,7 +65,7 @@ theorem sameCycle_replacementCycles_iff
     (hF : WellFormed srcArity F) (c : RotationCertificate)
     (hc : RotationCertificate.verifyRotation (incidenceGraph F) c = true)
     (o p : (replaceGadgets B (fun r => (gadgets r).template) F).Occurrence) :
-    (List.cyclePermutation (replacementCycles (fun r => (gadgets r).template)
+    (cyclePermutation (replacementCycles (fun r => (gadgets r).template)
       (fun r => freeBoundaryBlocks (gadgets r) (witnesses r))
       (fun r => auxiliaryBoundaryBlocks (gadgets r) (witnesses r)) F c)).SameCycle
       (incidenceEdgeIndex o) (incidenceEdgeIndex p) ↔ o.var = p.var := by
@@ -72,7 +73,7 @@ theorem sameCycle_replacementCycles_iff
     (mem_flatten_replacementCycles_iff gadgets witnesses B F hF c hc _).mpr
       (incidenceEdgeIndex_lt_vars o)
   obtain ⟨label, hfiber⟩ := replacementCycles_word_fiber gadgets witnesses B hB F hF c hc word hw
-  rw [List.sameCycle_cyclePermutation_iff_of_mem _
+  rw [sameCycle_cyclePermutation_iff_of_mem _
     (nodup_flatten_replacementCycles gadgets witnesses F hF c hc) word hw _ _ how,
     hfiber (incidenceEdgeIndex p), getD_vars_incidenceEdgeIndex,
     ← (getD_vars_incidenceEdgeIndex o 0).symm.trans ((hfiber _).mp how).2]

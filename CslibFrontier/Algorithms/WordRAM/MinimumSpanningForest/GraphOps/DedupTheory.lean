@@ -46,6 +46,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 
 open Cslib.Algorithms.Lean.Kruskal (WeightedEdge)
 open Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (subperm_map)
 
 /-- Canonical ordered `(min u v, max u v)` endpoint pair of an `IndexedEdge`. -/
 @[expose] def edgePairNat {n : ℕ} (e : IndexedEdge n) : ℕ × ℕ :=
@@ -546,7 +547,7 @@ theorem dedup_out_spec_of_scan {n : ℕ} {es : List (IndexedEdge n)}
   obtain ⟨hpw_full, hmin_full⟩ := idList_step_aux hpw_lt hall_lt hpref_min hbi_cp hbi_min
   have hnd : (idPref ++ [bestIdx]).Nodup := hpw_full.imp fun h heq => by grind only [pairOrderLT]
   refine ⟨by simpa [List.map_getElem_finRange] using
-      (List.subperm_map (fun q : Fin es.length => es[q])
+      (subperm_map (fun q : Fin es.length => es[q])
         (List.subperm_of_subset hnd fun q _ => List.mem_finRange q)),
     by simpa only [List.map_map, Function.comp_def] using
       eq_dedupSimpleEdges_of_pairMin hpw_full hmin_full hcov,

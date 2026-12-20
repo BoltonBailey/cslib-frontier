@@ -42,6 +42,8 @@ public section
 
 namespace Cslib.SubspaceExpr
 
+open Cslib.ForMathlib.Matrix (matMap matMap_apply)
+
 variable {K J : Type*} [Field K] (D : DimCalculus K J)
 variable {e ι : Type} [Fintype e] [DecidableEq e] [Fintype ι] [DecidableEq ι]
 
@@ -55,9 +57,9 @@ private theorem dim_addImg_zero_eq (F : ι → PPExpr K J Unit) (c : ι → e �
   ext w
   rw [PPExpr.mem_eval_addImg, PPExpr.eval_image, Submodule.mem_map]
   have hmap (v : (Σ _ : ι, Unit) → N) :
-      Matrix.matMap (colMat c) v = ∑ k, fun r => c k r • v ⟨k, ()⟩ := by
+      matMap (colMat c) v = ∑ k, fun r => c k r • v ⟨k, ()⟩ := by
     funext r
-    rw [Matrix.matMap_apply, Fintype.sum_sigma]
+    rw [matMap_apply, Fintype.sum_sigma]
     simp [colMat, Finset.sum_apply]
   constructor
   · rintro ⟨u, hu, x, hx, rfl⟩

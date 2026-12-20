@@ -42,11 +42,15 @@ public section
 
 namespace Cslib.Distributed.ConcurrentObjects
 
+open Cslib.ForMathlib.List (nthFilterPos nthFilterPos_append_left nthFilterPos_cons_of_false
+  nthFilterPos_inj nthFilterPos_isSome_iff nthFilterPos_lt_length nthFilterPos_nil
+  nthFilterPos_of_append_lt)
+
 variable {P Obj : Type*} {Op Resp : Obj → Type*}
 
 /-- Position in `L` of the `n`-th event whose object is `x`. -/
 private def nthObjPos [DecidableEq Obj] (x : Obj) (L : History P Op Resp) (n : ℕ) : Option ℕ :=
-  List.nthFilterPos (fun e => decide (e.obj = x)) L n
+  nthFilterPos (fun e => decide (e.obj = x)) L n
 
 /-- Number of events on object `x` strictly preceding index `pos` in `M`. -/
 private def objProjPos [DecidableEq Obj] (x : Obj) (M : History P Op Resp) (pos : ℕ) : ℕ :=
@@ -87,12 +91,12 @@ private theorem objProjPos_lt_iff [DecidableEq Obj] (x : Obj) {M : History P Op 
 /-- `nthObjPos x L n` is `some` iff `n < (L | x).length`. -/
 private theorem nthObjPos_isSome_iff [DecidableEq Obj] (x : Obj) (L : History P Op Resp) (n : ℕ) :
     (nthObjPos x L n).isSome = true ↔ n < (History.objSubhistory L x).length :=
-  List.nthFilterPos_isSome_iff (fun e : Event P Op Resp => decide (e.obj = x)) L n
+  nthFilterPos_isSome_iff (fun e : Event P Op Resp => decide (e.obj = x)) L n
 
 /-- Bounds and object projection at `nthObjPos x L n = some m`. -/
 private theorem nthObjPos_lt_length [DecidableEq Obj] {x : Obj} {L : History P Op Resp}
     {n m : ℕ} (h : nthObjPos x L n = some m) : m < L.length ∧ L[m]?.map Event.obj = some x := by
-  obtain ⟨hlt, _, hpr⟩ := List.nthFilterPos_lt_length h
+  obtain ⟨hlt, _, hpr⟩ := nthFilterPos_lt_length h
   rw [List.getElem?_eq_getElem hlt] at hpr ⊢
   exact ⟨hlt, congrArg some (of_decide_eq_true (Option.some.inj hpr))⟩
 
@@ -104,9 +108,9 @@ private theorem nthObjPos_pair_of_isSequential [DecidableEq Obj] {x : Obj}
     ∃ k : ℕ, m = 2 * k + 1 ∧ nthObjPos x L (2 * k_x) = some (2 * k) := by
   dsimp only [nthObjPos] at h ⊢
   match L with
-  | [] => simp only [List.nthFilterPos_nil, reduceCtorEq] at h
+  | [] => simp only [nthFilterPos_nil, reduceCtorEq] at h
   | [.inv _ y _] =>
-    simp only [List.nthFilterPos, Event.obj_inv, Option.map_none] at h
+    simp only [nthFilterPos, Event.obj_inv, Option.map_none] at h
     split_ifs at h
   | [.resp _ _ _] | .inv _ _ _ :: .inv _ _ _ :: _ | .resp _ _ _ :: _ :: _ => exact False.elim hseq
   | .inv p₁ x₁ op :: .resp p₂ x₂ res :: rest =>
@@ -114,36 +118,36 @@ private theorem nthObjPos_pair_of_isSequential [DecidableEq Obj] {x : Obj}
     by_cases hxx : x₁ = x
     · cases k_x with
       | zero =>
-        simp only [Nat.zero_add, List.nthFilterPos, Event.obj_inv, Event.obj_resp,
+        simp only [Nat.zero_add, nthFilterPos, Event.obj_inv, Event.obj_resp,
           hxx, decide_true, ↓reduceIte, Option.map_some, Option.some.injEq] at h
         exact ⟨0, h.symm, by
-          simp only [Nat.mul_zero, List.nthFilterPos, Event.obj_inv, hxx, decide_true, ↓reduceIte]⟩
+          simp only [Nat.mul_zero, nthFilterPos, Event.obj_inv, hxx, decide_true, ↓reduceIte]⟩
       | succ k_x' =>
         have hstep₁ : 2 * (k_x' + 1) + 1 = (2 * k_x' + 1) + 1 + 1 := by omega
         have hstep₀ : 2 * (k_x' + 1) = 2 * k_x' + 1 + 1 := by omega
         rw [hstep₁] at h
-        simp only [List.nthFilterPos, Event.obj_inv, Event.obj_resp, hxx, decide_true, ↓reduceIte,
+        simp only [nthFilterPos, Event.obj_inv, Event.obj_resp, hxx, decide_true, ↓reduceIte,
           Option.map_eq_some_iff] at h
         obtain ⟨_, ⟨m', hm', rfl⟩, rfl⟩ := h
         obtain ⟨k', rfl, hk₀⟩ := nthObjPos_pair_of_isSequential hrest hm'
         refine ⟨k' + 1, by omega, ?_⟩
         rw [hstep₀]
-        simp only [List.nthFilterPos, Event.obj_inv, Event.obj_resp, hxx, decide_true, ↓reduceIte,
-          show List.nthFilterPos _ rest _ = _ from hk₀, Option.map_some]
+        simp only [nthFilterPos, Event.obj_inv, Event.obj_resp, hxx, decide_true, ↓reduceIte,
+          show nthFilterPos _ rest _ = _ from hk₀, Option.map_some]
         exact congrArg some (by omega)
     · have hf : decide (x₁ = x) = false := decide_eq_false hxx
-      rw [List.nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
+      rw [nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
           (a := .inv p₁ x₁ op) _ _ hf,
-        List.nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
+        nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
           (a := .resp p₁ x₁ res) _ _ hf] at h
       simp only [Option.map_eq_some_iff] at h
       obtain ⟨_, ⟨m', hm', rfl⟩, rfl⟩ := h
       obtain ⟨k', rfl, hk₀⟩ := nthObjPos_pair_of_isSequential hrest hm'
       refine ⟨k' + 1, by omega, ?_⟩
-      rw [List.nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
+      rw [nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
           (a := .inv p₁ x₁ op) _ _ hf,
-        List.nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
-          (a := .resp p₁ x₁ res) _ _ hf, show List.nthFilterPos _ rest _ = _ from hk₀,
+        nthFilterPos_cons_of_false (pred := fun e : Event P Op Resp => decide (e.obj = x))
+          (a := .resp p₁ x₁ res) _ _ hf, show nthFilterPos _ rest _ = _ from hk₀,
         Option.map_some, Option.map_some]
       exact congrArg some (by omega)
 
@@ -155,7 +159,7 @@ private theorem nthObjPos_complete_eq [DecidableEq P] [DecidableEq Obj] {x : Obj
     nthObjPos x L n = some m := by
   obtain ⟨T, hT, -⟩ := History.exists_eq_complete_append hseq
   rw [hT]
-  exact (List.nthFilterPos_append_left T
+  exact (nthFilterPos_append_left T
     ((nthObjPos_isSome_iff x _ n).mp (Option.isSome_iff_exists.mpr ⟨m, h⟩))).trans h
 
 /-- Composing `nthObjPos` on `M | p` with `nthProcPos` on `M` locates the exact event on object `x`
@@ -168,7 +172,7 @@ private theorem nthProcPos_objSubhistory_eq [DecidableEq P] [DecidableEq Obj]
       M[pos]?.map Event.obj = some x ∧
         History.nthProcPos p (History.objSubhistory M x) n_x = some (objProjPos x M pos)
   | [], _, _, _, hobj, _ => by
-    simp only [History.procSubhistory_nil, nthObjPos, List.nthFilterPos_nil, reduceCtorEq] at hobj
+    simp only [History.procSubhistory_nil, nthObjPos, nthFilterPos_nil, reduceCtorEq] at hobj
   | e :: rest, n_x, n, pos, hobj, hproc => by
     dsimp only [nthObjPos, History.nthProcPos] at hobj hproc ⊢
     by_cases hep : e.proc = p
@@ -176,46 +180,46 @@ private theorem nthProcPos_objSubhistory_eq [DecidableEq P] [DecidableEq Obj]
       by_cases hex : e.obj = x
       · cases n_x with
         | zero =>
-          simp only [List.nthFilterPos, hex, decide_true, ↓reduceIte, Option.some.injEq] at hobj
+          simp only [nthFilterPos, hex, decide_true, ↓reduceIte, Option.some.injEq] at hobj
           subst hobj
-          simp only [List.nthFilterPos, hep, decide_true, ↓reduceIte, Option.some.injEq] at hproc
+          simp only [nthFilterPos, hep, decide_true, ↓reduceIte, Option.some.injEq] at hproc
           subst hproc
           simp only [List.getElem?_cons_zero, Option.map_some, hex, History.objSubhistory_cons,
-            ↓reduceIte, List.nthFilterPos, hep, decide_true, objProjPos, List.take_zero,
+            ↓reduceIte, nthFilterPos, hep, decide_true, objProjPos, List.take_zero,
             History.objSubhistory_nil, List.length_nil, and_self]
         | succ n_x' =>
-          simp only [List.nthFilterPos, hex, decide_true, ↓reduceIte,
+          simp only [nthFilterPos, hex, decide_true, ↓reduceIte,
             Option.map_eq_some_iff] at hobj
           obtain ⟨n', hn', rfl⟩ := hobj
-          simp only [List.nthFilterPos, hep, decide_true, ↓reduceIte,
+          simp only [nthFilterPos, hep, decide_true, ↓reduceIte,
             Option.map_eq_some_iff] at hproc
           obtain ⟨pos', hpos', rfl⟩ := hproc
           obtain ⟨hm_obj, hm_pos⟩ := nthProcPos_objSubhistory_eq hn' hpos'
           simp only [List.getElem?_cons_succ, hm_obj, History.objSubhistory_cons, hex, ↓reduceIte,
-            List.nthFilterPos, hep, decide_true, objProjPos_cons_succ,
-            show List.nthFilterPos _ _ _ = _ from hm_pos, Option.map_some, and_self]
-      · rw [List.nthFilterPos_cons_of_false (pred := fun a : Event P Op Resp => decide (a.obj = x))
+            nthFilterPos, hep, decide_true, objProjPos_cons_succ,
+            show nthFilterPos _ _ _ = _ from hm_pos, Option.map_some, and_self]
+      · rw [nthFilterPos_cons_of_false (pred := fun a : Event P Op Resp => decide (a.obj = x))
           _ _ (decide_eq_false hex), Option.map_eq_some_iff] at hobj
         obtain ⟨n', hn', rfl⟩ := hobj
-        simp only [List.nthFilterPos, hep, decide_true, ↓reduceIte, Option.map_eq_some_iff] at hproc
+        simp only [nthFilterPos, hep, decide_true, ↓reduceIte, Option.map_eq_some_iff] at hproc
         obtain ⟨pos', hpos', rfl⟩ := hproc
         obtain ⟨hm_obj, hm_pos⟩ := nthProcPos_objSubhistory_eq hn' hpos'
         simp only [List.getElem?_cons_succ, hm_obj, History.objSubhistory_cons, hex, ↓reduceIte,
-          objProjPos_cons_succ, show List.nthFilterPos _ _ _ = _ from hm_pos, and_self]
+          objProjPos_cons_succ, show nthFilterPos _ _ _ = _ from hm_pos, and_self]
     · have hpF : decide (e.proc = p) = false := decide_eq_false hep
       simp only [History.procSubhistory_cons, hep, ↓reduceIte] at hobj
-      rw [List.nthFilterPos_cons_of_false (pred := fun a : Event P Op Resp => decide (a.proc = p))
+      rw [nthFilterPos_cons_of_false (pred := fun a : Event P Op Resp => decide (a.proc = p))
         _ _ hpF, Option.map_eq_some_iff] at hproc
       obtain ⟨pos', hpos', rfl⟩ := hproc
       obtain ⟨hm_obj, hm_pos⟩ := nthProcPos_objSubhistory_eq hobj hpos'
       by_cases hex : e.obj = x
       · simp only [List.getElem?_cons_succ, hm_obj, History.objSubhistory_cons, hex, ↓reduceIte,
-          List.nthFilterPos_cons_of_false (pred := fun a : Event P Op Resp => decide (a.proc = p))
+          nthFilterPos_cons_of_false (pred := fun a : Event P Op Resp => decide (a.proc = p))
             _ _ hpF,
-          objProjPos_cons_succ, show List.nthFilterPos _ _ _ = _ from hm_pos, Option.map_some,
+          objProjPos_cons_succ, show nthFilterPos _ _ _ = _ from hm_pos, Option.map_some,
           and_self]
       · simp only [List.getElem?_cons_succ, hm_obj, History.objSubhistory_cons, hex, ↓reduceIte,
-          objProjPos_cons_succ, show List.nthFilterPos _ _ _ = _ from hm_pos, and_self]
+          objProjPos_cons_succ, show nthFilterPos _ _ _ = _ from hm_pos, and_self]
 
 /-- Lift a local operation identifier `e_x` of `M | x` to its global `OpId P` in `M`, computed from
 `complete (M | e_x.proc)` so equivalent completions induce the identical lift. -/
@@ -265,7 +269,7 @@ private theorem liftOp_spec [DecidableEq P] [DecidableEq Obj] {M : History P Op 
     have hlt := (nthObjPos_lt_length hm).1
     rw [hT] at hk₀ hlt
     rw [List.length_append] at hlt
-    exact List.nthFilterPos_of_append_lt hk₀ (by omega)
+    exact nthFilterPos_of_append_lt hk₀ (by omega)
   have hlift : liftOp M x e_x = ⟨e_x.proc, k⟩ := by
     dsimp only [liftOp]
     rw [hk₀_comp]
@@ -304,7 +308,7 @@ private theorem liftOp_inj_of_isCompletedOp [DecidableEq P] [DecidableEq Obj]
   subst hi_eq
   dsimp only [History.invPos, History.nthProcPos] at hproj₁ hproj₂
   rw [hp_eq] at hproj₁
-  have h2eq := List.nthFilterPos_inj hproj₁ hproj₂
+  have h2eq := nthFilterPos_inj hproj₁ hproj₂
   ext
   · exact hp_eq
   · omega

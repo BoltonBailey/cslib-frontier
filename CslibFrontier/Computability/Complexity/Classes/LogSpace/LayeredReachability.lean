@@ -40,7 +40,8 @@ injective input encodings are supported. The construction reuses the existing ac
 
 For a graph `I` with `n` vertices, `STCON.LayeredGraphVertex I` has layers `0…n−1` and columns
 `Fin n`. Access them as `v.val.layer` and `v.val.vertex`.
-`Relation.LayeredVertex.boundedEquiv (Fin n) (n−1)` converts this carrier to the rectangular
+`Cslib.ForMathlib.Relation.LayeredVertex.boundedEquiv (Fin n) (n−1)` converts this carrier to the
+rectangular
 product `Fin ((n−1)+1) × Fin n`; `n` is positive because `I.s : Fin n`.
 `STCON.layeredRelation I` advances exactly one layer and either follows an original edge or
 waits in the same column. It has no self edges. The fixed endpoints are `layeredStart I` at

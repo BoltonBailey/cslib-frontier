@@ -30,6 +30,7 @@ namespace Cslib.Complexity.STCON
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph
+open Cslib.ForMathlib.Relation (LayeredVertex)
 
 /-- Short binary parameters of one layered adjacency query. The source input word is absent. -/
 structure LayeredQuery where
@@ -112,7 +113,7 @@ theorem layeredQuery_agrees (ntm : MultiTapeNTM k Bool State) (c : ℕ) (w : Lis
   have hvLt : b.val.vertex.val < N ↔ b.val.vertex.val ≠ N := by omega
   by_cases hu' : a.val.vertex.val = N <;> by_cases hv' : b.val.vertex.val = N <;>
     simp [layeredEdgeQuery, layeredQuery, layeredQueryRequest, layeredQueryIndex, layeredRelation,
-      Relation.LayeredVertex.Step, Relation.reflGen_iff, STCONInstance.Adj, configurationInstance,
+      LayeredVertex.Step, Relation.reflGen_iff, STCONInstance.Adj, configurationInstance,
       sinkAdj, hu, hv, huLt, hvLt, hu', hv', he, hb, B, N, Fin.ext_iff, and_assoc, hswap]
 
 

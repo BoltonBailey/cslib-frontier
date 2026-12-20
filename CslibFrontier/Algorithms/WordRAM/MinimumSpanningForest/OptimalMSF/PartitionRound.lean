@@ -75,6 +75,8 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (subperm_map)
+open Cslib.ForMathlib.List.Subperm (flatten_of_forall₂ nodup)
 
 /-! ## Section 1: Public Loop Records and Private Merging Subroutines -/
 
@@ -297,23 +299,23 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
   have hinv_next : MSFLiftInv es accIds esNext := by
     have hFC_sub : F_C.Subperm (rounds.flatMap PartitionRoundWitness.compGlobal) := by
       rw [List.flatMap_def]
-      exact List.Subperm.flatten_of_forall₂ (List.forall₂_iff_get.mpr ⟨by simp [hF_len],
+      exact flatten_of_forall₂ (List.forall₂_iff_get.mpr ⟨by simp [hF_len],
         fun i hi1 hi2 => by simpa using hF_sub ⟨i, by omega⟩⟩)
     have hmerged_sub : L_merged.Subperm es' :=
       ((hFC_sub.append hHL_sub).append (List.Subperm.refl M_C)).trans hperm.subperm
     have hnext_id_sub : (esNext.map IndexedEdge.id).Subperm (es'.map IndexedEdge.id) := by
       simpa only [← hlift_eq, List.map_map, Function.comp_def] using
-        List.subperm_map IndexedEdge.id (hdd_sub.trans hmerged_sub)
+        subperm_map IndexedEdge.id (hdd_sub.trans hmerged_sub)
     have hmem_id {e} (he : e ∈ esNext) : ∃ e' ∈ es', e'.id = e.id :=
       List.mem_map.mp (hnext_id_sub.subset (List.mem_map.mpr ⟨e, he, rfl⟩))
-    refine ⟨hinv.1, hnext_id_sub.nodup hinv.2.1,
+    refine ⟨hinv.1, nodup hnext_id_sub hinv.2.1,
       fun e he => (hmem_id he).elim fun e' ⟨he', heq⟩ => heq ▸ hinv.2.2.1 e' he',
       fun i hi e he => (hmem_id he).elim fun e' ⟨he', heq⟩ => heq ▸ hinv.2.2.2.1 i hi e' he',
       fun L_next hL_sub hL_msf => ?_⟩
     let L_dd : List (IndexedEdge n') :=
       L_next.map fun e => ⟨lift_next e.u, lift_next e.v, e.weight, e.id⟩
     have hLdd_sub_es' : L_dd.Subperm es' :=
-      ((hlift_eq ▸ List.subperm_map _ hL_sub).trans hdd_sub).trans hmerged_sub
+      ((hlift_eq ▸ subperm_map _ hL_sub).trans hdd_sub).trans hmerged_sub
     have hm1 : L_dd.map IndexedEdge.toWeighted =
         contractEdgeList lift_next (L_next.map IndexedEdge.toWeighted) := by
       simp [L_dd, contractEdgeList, List.map_map, Function.comp, contractEdge,
@@ -328,7 +330,7 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
       simp [L_merged, F_C, List.map_append, List.map_flatten]
     have hLdd_msf_es' := partition_isMinSpanningForest (hperm.map _) hcov hconglom_rel hrounds_part
       huncorr_rem huncorr_tree (by simp [hF_len]) (fun i => by simpa using hF_msf i)
-      (List.subperm_map _ hHL_sub) hHL_msf (hm_eq ▸ hLdd_msf_merged)
+      (subperm_map _ hHL_sub) hHL_msf (hm_eq ▸ hLdd_msf_merged)
     obtain ⟨remIds, hrem_val, hrem_msf⟩ := hinv.2.2.2.2 L_dd hLdd_sub_es' hLdd_msf_es'
     exact ⟨remIds, hrem_val.trans (by simp [L_dd, List.map_map, Function.comp]), hrem_msf⟩
   have hc := card_le_two_mul_of_noIsolated hnoiso

@@ -16,7 +16,7 @@ rank–nullity split. -/
 
 set_option linter.privateModule false
 
-open Cslib.SubspaceExpr Matrix
+open Cslib.SubspaceExpr Matrix Cslib.ForMathlib.Matrix
 
 private def oneInput (label : Option Unit) : PPExpr ℚ Unit Unit where
   σ := Unit

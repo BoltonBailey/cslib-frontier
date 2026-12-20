@@ -45,15 +45,16 @@ public section
 namespace Cslib.Complexity.STCON
 
 open _root_.Turing _root_.Turing.MultiTapeNTM.ConfigurationGraph
+open Cslib.ForMathlib.Relation (LayeredVertex)
 
 /-- A copy of the original vertices in each layer from zero through `n-1`. -/
 abbrev LayeredGraphVertex (I : STCONInstance) :=
-  Relation.LayeredVertex.Bounded (Fin I.n) (I.n - 1)
+  LayeredVertex.Bounded (Fin I.n) (I.n - 1)
 
 /-- The simple layered graph, with waiting edges between successive copies of a vertex. -/
 @[expose] def layeredRelation (I : STCONInstance) :
     LayeredGraphVertex I → LayeredGraphVertex I → Prop :=
-  fun a b => Relation.LayeredVertex.Step I.Adj (I.n - 1) a.val b.val
+  fun a b => LayeredVertex.Step I.Adj (I.n - 1) a.val b.val
 
 /-- Fixed source, in the first layer. -/
 @[expose] def layeredStart (I : STCONInstance) : LayeredGraphVertex I :=
@@ -65,20 +66,20 @@ abbrev LayeredGraphVertex (I : STCONInstance) :=
 
 /-- The layered graph is simple even if the original graph has self edges. -/
 theorem layeredRelation_irrefl (I : STCONInstance) (v : LayeredGraphVertex I) :
-    ¬ layeredRelation I v v := Relation.LayeredVertex.step_irrefl v.val
+    ¬ layeredRelation I v v := LayeredVertex.step_irrefl v.val
 
 /-- Reachability between the fixed layered endpoints is exactly the original STCON answer.
 Finite reachability supplies a path of at most `n-1` steps; waiting pads shorter paths. -/
 theorem layered_reachable_iff (I : STCONInstance) :
     Relation.ReflTransGen (layeredRelation I) (layeredStart I) (layeredTarget I) ↔ I ∈ STCON := by
-  exact (Relation.LayeredVertex.bounded_reachable_iff_relatesWithinSteps I.s I.t).trans
+  exact (LayeredVertex.bounded_reachable_iff_relatesWithinSteps I.s I.t).trans
     (Relation.reflTransGen_iff_relatesWithinSteps (r := I.Adj)
       (by rw [Nat.card_fin]; have := I.s.isLt; omega)).symm
 
 /-- Convert a bounded layered STCON vertex to its layer index followed by its original column. -/
 abbrev layeredCoordinates (I : STCONInstance) :
     LayeredGraphVertex I ≃ Fin ((I.n - 1) + 1) × Fin I.n :=
-  Relation.LayeredVertex.boundedEquiv (Fin I.n) (I.n - 1)
+  LayeredVertex.boundedEquiv (Fin I.n) (I.n - 1)
 
 /-- The bounded STCON layering on layer-first rectangular coordinates. Its edges are those of
 `layeredRelation`, transported by `layeredCoordinates`. -/
@@ -105,7 +106,7 @@ theorem layeredDigraph_reachable_iff (I : STCONInstance) :
 therefore has `n²` vertices. -/
 theorem card_layeredGraphVertex (I : STCONInstance) :
     Nat.card (LayeredGraphVertex I) = I.n ^ 2 := by
-  rw [LayeredGraphVertex, Relation.LayeredVertex.card_bounded, Nat.card_fin]
+  rw [LayeredGraphVertex, LayeredVertex.card_bounded, Nat.card_fin]
   have hn : 1 ≤ I.n := by have := I.s.isLt; omega
   rw [Nat.sub_add_cancel hn, pow_two]
 

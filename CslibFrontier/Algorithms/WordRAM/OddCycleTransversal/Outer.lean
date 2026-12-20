@@ -35,7 +35,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.OddCycleTransversal
 
-open SimpleGraph SimpleGraph.OddCycleTransversal
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.SimpleGraph.OddCycleTransversal
 open Cslib.Algorithms.Lean.IterativeCompression
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
@@ -65,7 +65,7 @@ private structure OctLoopInv {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G
   alive_le : alive ≤ 1
   oct_of_alive : alive = 1 → OctStateAt G m k st
   no_sol_of_dead : alive = 0 →
-    ¬ ∃ T : Finset (Fin n), G.IsOddCycleTransversal (T : Set (Fin n)) ∧ T.card ≤ k
+    ¬ ∃ T : Finset (Fin n), IsOddCycleTransversal G (T : Set (Fin n)) ∧ T.card ≤ k
 
 private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin n)}
     [DecidableRel G.Adj] {st : Memory.State}
@@ -173,7 +173,7 @@ theorem octProg_framedTriple {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G
     let s₀ := Memory.State.init (encodeInput G k)
     Memory.FramedTriple w s₀ (octProg ()) (680 * 3 ^ k * (n + 1) ^ 5) Set.univ fun res t =>
       res ≤ 1 ∧
-      (res = 1 ↔ ∃ T : Finset (Fin n), G.IsOddCycleTransversal (T : Set (Fin n)) ∧ T.card ≤ k) ∧
+      (res = 1 ↔ ∃ T : Finset (Fin n), IsOddCycleTransversal G (T : Set (Fin n)) ∧ T.card ≤ k) ∧
       (res = 1 → OctStateAt G n k t) := by
   intro s₀
   have hlen := length_encodeInput G k
@@ -240,7 +240,7 @@ theorem octProg_spec_and_cost {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
     let t := (Memory.spec 0).clientState s₀ (octProg ())
     memoryCost (octProg ()) s₀ ≤ 680 * 3 ^ k * (n + 1) ^ 5 ∧
       res ≤ 1 ∧
-      (res = 1 ↔ ∃ T : Finset (Fin n), G.IsOddCycleTransversal (T : Set (Fin n)) ∧ T.card ≤ k) ∧
+      (res = 1 ↔ ∃ T : Finset (Fin n), IsOddCycleTransversal G (T : Set (Fin n)) ∧ T.card ≤ k) ∧
       (res = 1 → OctStateAt G n k t) := by
   let M := max (octWorkspace n) k
   let w := Nat.log 2 M + 1

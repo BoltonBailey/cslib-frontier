@@ -24,14 +24,17 @@ This is the bounded-walk construction used by the native configuration-graph red
 
 ## Main results
 
-* `Relation.LayeredVertex.reachable_iff`: final-layer reachability is bounded reachability.
-* `Relation.LayeredVertex.bounded_reachable_iff_relatesWithinSteps`: the same criterion in the
-  finite window from layer zero to the horizon.
+* `Cslib.ForMathlib.Relation.LayeredVertex.reachable_iff`: final-layer reachability is bounded
+  reachability.
+* `Cslib.ForMathlib.Relation.LayeredVertex.bounded_reachable_iff_relatesWithinSteps`: the same
+  criterion in the finite window from layer zero to the horizon.
 -/
 
 public section
 
-namespace Relation
+namespace Cslib.ForMathlib.Relation
+
+open _root_.Relation
 
 /-- A vertex together with its time layer in a layered reachability graph. -/
 structure LayeredVertex (α : Type*) where
@@ -112,4 +115,4 @@ theorem bounded_reachable_iff_relatesWithinSteps (a b : α) :
 
 end LayeredVertex
 
-end Relation
+end Cslib.ForMathlib.Relation

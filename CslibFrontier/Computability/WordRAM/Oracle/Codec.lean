@@ -59,6 +59,9 @@ public section
 
 namespace Cslib.WordRAM
 
+open Cslib.ForMathlib.List (length_pos_and_le_of_mem_toChunks length_toChunks length_toChunks_le
+  toChunks_of_ne_nil)
+
 /-! ## Memory slices -/
 
 theorem mem_readMemSlice_fits {w r : ℕ} {data : Data r} (h : data.Bounded w) (base len : ℕ) :
@@ -180,14 +183,14 @@ theorem packBits_nil (w : ℕ) : packBits w [] = [] := by
   · have hwpos : 0 < w := Nat.pos_of_ne_zero hw
     have hlen : (List.toChunks w ([] : List Bool)).length = 0 := by
       simpa [Nat.zero_add, Nat.div_eq_of_lt (by omega : w - 1 < w)] using
-        List.length_toChunks hwpos ([] : List Bool)
+        length_toChunks hwpos ([] : List Bool)
     rw [List.eq_nil_of_length_eq_zero hlen, List.map_nil]
 
 /-- One-step recursion equation for `packBits` on non-empty bitstrings when `0 < w`. -/
 theorem packBits_cons {w : ℕ} (hw : 0 < w) (b : Bool) (bs : List Bool) :
     packBits w (b :: bs) =
       BitString.lsbValue ((b :: bs).take w) :: packBits w ((b :: bs).drop w) := by
-  simp only [packBits, hw.ne', ↓reduceIte, List.toChunks_of_ne_nil hw (List.cons_ne_nil b bs),
+  simp only [packBits, hw.ne', ↓reduceIte, toChunks_of_ne_nil hw (List.cons_ne_nil b bs),
     List.map_cons]
 
 @[simp]
@@ -205,19 +208,19 @@ theorem packBits_fits (w : ℕ) (bs : List Bool) : ∀ v ∈ packBits w bs, Fits
   · have hwpos : 0 < w := Nat.pos_of_ne_zero hw
     simp only [packBits, hw, ↓reduceIte, List.mem_map] at hv
     obtain ⟨c, hc, rfl⟩ := hv
-    have hcle := (List.length_pos_and_le_of_mem_toChunks hwpos hc).2
+    have hcle := (length_pos_and_le_of_mem_toChunks hwpos hc).2
     exact (BitString.lsbValue_lt c).trans_le (Nat.pow_le_pow_right (by decide) hcle)
 
 /-- Exact packed word count `⌈bs.length / w⌉` when `0 < w`. -/
 theorem length_packBits {w : ℕ} (hw : 0 < w) (bs : List Bool) :
     (packBits w bs).length = (bs.length + w - 1) / w := by
-  simp [packBits, hw.ne', List.length_toChunks hw]
+  simp [packBits, hw.ne', length_toChunks hw]
 
 /-- Packed word count never exceeds the bit length. -/
 theorem length_packBits_le (w : ℕ) (bs : List Bool) : (packBits w bs).length ≤ bs.length := by
   by_cases hw : w = 0
   · subst hw; simp
-  · simpa [packBits, hw] using List.length_toChunks_le (Nat.pos_of_ne_zero hw) bs
+  · simpa [packBits, hw] using length_toChunks_le (Nat.pos_of_ne_zero hw) bs
 
 /-- Unpacking `packBits w bs` and taking `bs.length` bits recovers `bs` whenever `0 < w`. -/
 theorem unpackBitsRaw_packBits {w : ℕ} (hw : 0 < w) (bs : List Bool) :

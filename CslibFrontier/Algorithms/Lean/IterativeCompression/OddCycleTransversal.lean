@@ -15,7 +15,8 @@ import CslibFrontier.Foundations.Data.List.Counting
 # Odd cycle transversal by iterative compression
 
 `Cslib.Algorithms.Lean.IterativeCompression.oct G k` decides whether a simple graph `G` on `Fin n`
-has an odd cycle transversal (`SimpleGraph.IsOddCycleTransversal`) of at most `k` vertices. When
+has an odd cycle transversal (`Cslib.ForMathlib.SimpleGraph.IsOddCycleTransversal`) of at most
+`k` vertices. When
 one exists it returns one, together with a Boolean colouring that is proper on the edges outside
 it. This is the iterative compression algorithm of Reed, Smith and Vetta [ReedSmithVetta2004], with
 the three-way guess of [Hueffner2009, Section 3] and [CyganEtAl2015, Section 4.4].
@@ -36,7 +37,8 @@ off `W` (`Cslib.Algorithms.Lean.IterativeCompression.guesses`). A vertex `w ∈ 
 `g w = none` is deleted, and `g w = some b` colours it `b`. For a guess that is proper on the kept
 part of `W`, compute a minimum separator `X` of the keep terminals from the flip terminals in
 `G - W`. Accept if the deleted part of `W` and `X` together have at most `k` vertices. Correctness
-is the compression lemma `SimpleGraph.exists_isOddCycleTransversal_card_le_iff` and its two
+is the compression lemma `Cslib.ForMathlib.SimpleGraph.exists_isOddCycleTransversal_card_le_iff`
+and its two
 directions.
 
 This module defines the pure mathematical algorithm and proves its soundness and completeness; the
@@ -78,7 +80,8 @@ public section
 
 namespace Cslib.Algorithms.Lean.IterativeCompression
 
-open SimpleGraph SimpleGraph.OddCycleTransversal Cslib.Algorithms.Lean.MaxFlow
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.SimpleGraph.OddCycleTransversal
+open Cslib.Algorithms.Lean.MaxFlow
 
 variable {n : ℕ}
 
@@ -314,7 +317,7 @@ theorem compress_sound {k : ℕ} {W : List (Fin n)} {c₀ : Vector Bool n}
 transversal of `G` has more than `k` vertices. -/
 theorem compress_complete {k : ℕ} {W : List (Fin n)} {c₀ : Vector Bool n}
     (hc₀ : IsProperOff G c₀ W) (hW : W.Nodup) (h : compress G k W c₀ = none)
-    (T : Finset (Fin n)) (hT : G.IsOddCycleTransversal T) : k < T.card := by
+    (T : Finset (Fin n)) (hT : IsOddCycleTransversal G T) : k < T.card := by
   classical
   by_contra hk
   push Not at hk
@@ -394,7 +397,7 @@ variable {G}
 
 /-- The loop invariant after `i` steps. -/
 private def Inv (G : SimpleGraph (Fin n)) (k i : ℕ) : Option (List (Fin n) × Vector Bool n) → Prop
-  | none => ∀ T : Finset (Fin n), (prefixGraph G i).IsOddCycleTransversal T → k < T.card
+  | none => ∀ T : Finset (Fin n), IsOddCycleTransversal (prefixGraph G i) T → k < T.card
   | some (S, c) => S.Nodup ∧ S.length ≤ k ∧ IsProperOff (prefixGraph G i) c S
 
 private theorem inv_step {k : ℕ} {i : Fin n} {r : Option (List (Fin n) × Vector Bool n)}
@@ -442,14 +445,14 @@ theorem oct_sound {k : ℕ} {S : List (Fin n)} {c : Vector Bool n}
 /-- **Soundness.** An output of `oct` is an odd cycle transversal of at most `k` vertices. -/
 theorem oct_isOddCycleTransversal {k : ℕ} {S : List (Fin n)} {c : Vector Bool n}
     (h : oct G k = some (S, c)) :
-    G.IsOddCycleTransversal {v | v ∈ S} ∧ S.length ≤ k := by
+    IsOddCycleTransversal G {v | v ∈ S} ∧ S.length ≤ k := by
   obtain ⟨-, hk, hc⟩ := oct_sound h
   exact ⟨isOddCycleTransversal_iff_exists_bool.mpr ⟨fun v => vget c v, hc⟩, hk⟩
 
 /-- **Completeness.** If `oct` returns `none`, every odd cycle transversal of `G` has more than
 `k` vertices. -/
 theorem oct_eq_none {k : ℕ} (h : oct G k = none) (T : Finset (Fin n))
-    (hT : G.IsOddCycleTransversal T) : k < T.card := by
+    (hT : IsOddCycleTransversal G T) : k < T.card := by
   have hinv := inv_loop (G := G) k n le_rfl
   rw [← oct, h] at hinv
   exact hinv T ((prefixGraph_of_le G le_rfl).symm ▸ hT)
@@ -457,7 +460,7 @@ theorem oct_eq_none {k : ℕ} (h : oct G k = none) (T : Finset (Fin n))
 /-- **Correctness.** `oct G k` succeeds exactly when `G` has an odd cycle transversal of at most
 `k` vertices. -/
 theorem oct_isSome_iff {k : ℕ} :
-    (oct G k).isSome ↔ ∃ T : Finset (Fin n), G.IsOddCycleTransversal T ∧ T.card ≤ k := by
+    (oct G k).isSome ↔ ∃ T : Finset (Fin n), IsOddCycleTransversal G T ∧ T.card ≤ k := by
   classical
   constructor
   · intro h

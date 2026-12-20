@@ -65,7 +65,7 @@ All operations run on canonical byte/residue lists rather than finite lookup tab
   Documentation*, Version 3.1][BaiEtAl2021Dilithium], §6.2.1, Appendix B.
 -/
 
-open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne length_toChunks)
 
 public section
 
@@ -308,7 +308,7 @@ private theorem bitsToBytesLE_eq_toChunks_map {bits : List Bool} (hdiv : 8 ∣ b
     Keccak.bitsToBytesLE (bits.length / 8) bits = (bits.toChunks 8).map Keccak.bitsToByteLE := by
   let bytes := (bits.toChunks 8).map Keccak.bitsToByteLE
   have hlen : bytes.length = bits.length / 8 := by
-    simp only [bytes, List.length_map, List.length_toChunks (by decide : 0 < 8)]
+    simp only [bytes, List.length_map, length_toChunks (by decide : 0 < 8)]
     obtain ⟨m, hm⟩ := hdiv
     omega
   have hbits : Keccak.bytesToBitsLE bytes = bits := Keccak.bytesToBitsLE_toChunks hdiv

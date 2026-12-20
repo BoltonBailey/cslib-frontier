@@ -30,19 +30,24 @@ of oracle programs is a primitive recursive operation on codes, for every oracle
 
 ## Main definitions
 
-* `Nat.RecursiveIn.Code.curry`: specialize the first argument of a code to a parameter.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.curry`: specialize the first argument of a code to a
+  parameter.
 
 ## Main results
 
-* `Nat.RecursiveIn.Code.primrec₂_pair`, `Nat.RecursiveIn.Code.primrec₂_comp`,
-  `Nat.RecursiveIn.Code.primrec₂_prec`, `Nat.RecursiveIn.Code.primrec_rfind'`: the code
-  constructors are primitive recursive.
-* `Nat.RecursiveIn.Code.primrec_ofPartrec`: embedding ordinary codes is primitive recursive.
-* `Nat.RecursiveIn.Code.eval_curry`, `Nat.RecursiveIn.Code.primrec₂_curry`: specialization
-  preserves evaluation relative to every oracle, and is primitive recursive.
-* `Nat.RecursiveIn.Code.exists_primrec₂_smn`: **the oracle-uniform s-m-n theorem.** One
-  primitive recursive `s : ℕ → ℕ → ℕ` on indices satisfies `Φ^g_{s(e, m)}(n) ≃ Φ^g_e(⟨m, n⟩)`
-  for every oracle `g`.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec₂_pair`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec₂_comp`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec₂_prec`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec_rfind'`: the code constructors are primitive
+  recursive.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec_ofPartrec`: embedding ordinary codes is primitive
+  recursive.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.eval_curry`,
+  `Cslib.ForMathlib.Nat.RecursiveIn.Code.primrec₂_curry`: specialization preserves evaluation
+  relative to every oracle, and is primitive recursive.
+* `Cslib.ForMathlib.Nat.RecursiveIn.Code.exists_primrec₂_smn`: **the oracle-uniform s-m-n
+  theorem.** One primitive recursive `s : ℕ → ℕ → ℕ` on indices satisfies
+  `Φ^g_{s(e, m)}(n) ≃ Φ^g_e(⟨m, n⟩)` for every oracle `g`.
 
 ## Implementation notes
 
@@ -66,8 +71,10 @@ Mathlib's `Nat.Partrec.Code.curry`.
 public section
 
 open Encodable Denumerable Primrec
+open _root_.Nat.RecursiveIn (Code)
+open _root_.Nat.RecursiveIn.Code
 
-namespace Nat.RecursiveIn.Code
+namespace Cslib.ForMathlib.Nat.RecursiveIn.Code
 
 /-- The pairing of the Gödel numbers of two codes is primitive recursive. -/
 private theorem primrec_natPair_encode :
@@ -75,7 +82,7 @@ private theorem primrec_natPair_encode :
   Primrec₂.natPair.comp (Primrec.encode.comp fst) (Primrec.encode.comp snd)
 
 /-- Forming the pairing code of two codes is primitive recursive. -/
-theorem primrec₂_pair : Primrec₂ pair :=
+theorem primrec₂_pair : Primrec₂ Code.pair :=
   Primrec₂.encode_iff.1 <|
     (nat_add.comp (nat_double.comp <| nat_double.comp primrec_natPair_encode)
       (const 5)).of_eq fun p => by simp [encodeCode_eq, encodeCode]
@@ -93,7 +100,7 @@ theorem primrec₂_prec : Primrec₂ prec :=
       (const 5)).of_eq fun p => by simp [encodeCode_eq, encodeCode]
 
 /-- Forming the unbounded search code of a code is primitive recursive. -/
-theorem primrec_rfind' : Primrec rfind' :=
+theorem primrec_rfind' : Primrec Code.rfind' :=
   Primrec.encode_iff.1 <|
     (nat_add.comp (nat_double_succ.comp <| nat_double_succ.comp Primrec.encode)
       (const 5)).of_eq fun c => by simp [encodeCode_eq, encodeCode]
@@ -108,8 +115,8 @@ theorem primrec_ofPartrec : Primrec ofPartrec := by
     hf.comp (fst.comp <| snd.comp <| snd.comp snd) (snd.comp <| snd.comp <| snd.comp snd)
   refine (Nat.Partrec.Code.primrec_recOn (c := id) _root_.Primrec.id (const Code.zero)
     (const Code.succ) (const Code.left) (const Code.right)
-    (pr := fun _ _ _ => pair) (h₂ primrec₂_pair) (co := fun _ _ _ => comp) (h₂ primrec₂_comp)
-    (pc := fun _ _ _ => prec) (h₂ primrec₂_prec) (rf := fun _ _ => rfind')
+    (pr := fun _ _ _ => Code.pair) (h₂ primrec₂_pair) (co := fun _ _ _ => comp) (h₂ primrec₂_comp)
+    (pc := fun _ _ _ => prec) (h₂ primrec₂_prec) (rf := fun _ _ => Code.rfind')
     (primrec_rfind'.comp <| snd.comp snd)).of_eq fun c => ?_
   induction c <;> simp_all [ofPartrec]
 
@@ -117,13 +124,13 @@ theorem primrec_ofPartrec : Primrec ofPartrec := by
 `curry c m` runs `c` on `Nat.pair m n`. It composes `c` with the pairing of the embedded constant
 code for `m` and the identity code `pair left right`. -/
 def curry (c : Code) (m : ℕ) : Code :=
-  comp c (pair (ofPartrec (Nat.Partrec.Code.const m)) (pair left right))
+  comp c (Code.pair (ofPartrec (Nat.Partrec.Code.const m)) (Code.pair left right))
 
 /-- Specialization preserves evaluation relative to every oracle `g`, including partial ones. -/
 @[simp]
 theorem eval_curry (g : ℕ →. ℕ) (c : Code) (m n : ℕ) :
     eval g (curry c m) n = eval g c (Nat.pair m n) := by
-  have h : eval g (pair (ofPartrec (Nat.Partrec.Code.const m)) (pair left right)) n =
+  have h : eval g (Code.pair (ofPartrec (Nat.Partrec.Code.const m)) (Code.pair left right)) n =
       Part.some (Nat.pair m n) := by
     simp [eval, Nat.Partrec.Code.eval_const, Seq.seq]
   exact (congrArg (· >>= eval g c) h).trans (Part.bind_some _ _)
@@ -132,7 +139,7 @@ theorem eval_curry (g : ℕ →. ℕ) (c : Code) (m n : ℕ) :
 theorem primrec₂_curry : Primrec₂ curry :=
   primrec₂_comp.comp fst <| primrec₂_pair.comp
     (primrec_ofPartrec.comp <| Nat.Partrec.Code.primrec_const.comp snd)
-    (const (pair left right))
+    (const (Code.pair left right))
 
 /-- **The oracle-uniform s-m-n theorem**, in the `s¹₁` form with paired arguments. A single
 primitive recursive map `s` on indices specializes the first argument: for every oracle `g`,
@@ -148,4 +155,4 @@ theorem exists_primrec₂_smn :
     Primrec.encode.comp <| primrec₂_curry.comp ((Primrec.ofNat Code).comp fst) snd,
     fun g e m n => by simp⟩
 
-end Nat.RecursiveIn.Code
+end Cslib.ForMathlib.Nat.RecursiveIn.Code

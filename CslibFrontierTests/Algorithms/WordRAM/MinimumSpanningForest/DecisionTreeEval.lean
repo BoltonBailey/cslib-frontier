@@ -579,7 +579,7 @@ example :
   have h0_sub' : F0.Subperm (k3Compact.map fun e : IndexedEdge 3 =>
       (⟨lift3To6 e.u, lift3To6 e.v, e.weight, e.id⟩ : IndexedEdge 6)) := by
     simpa [batchCs, k3Uncompacted] using h0_sub
-  obtain ⟨F0', hF0'_sub, hF0_eq⟩ := h0_sub'.exists_map
+  obtain ⟨F0', hF0'_sub, hF0_eq⟩ := Cslib.ForMathlib.List.Subperm.exists_map h0_sub'
   subst hF0_eq
   have hmsf_lift := compactVertices_isMinSpanningForest lift3To6_inj rfl
     k3Compact_witness_msf

@@ -62,6 +62,7 @@ public section
 namespace Cslib.Distributed.ConcurrentObjects
 
 open Relation
+open Cslib.ForMathlib.List (nthFilterPos nthFilterPos_isSome_iff nthFilterPos_strictMono)
 
 namespace History
 
@@ -73,7 +74,7 @@ variable {P Obj : Type*} {Op Resp : Obj → Type*}
 events in `H`). -/
 @[expose]
 def nthProcPos [DecidableEq P] (p : P) (H : History P Op Resp) (n : ℕ) : Option ℕ :=
-  List.nthFilterPos (fun e => decide (e.proc = p)) H n
+  nthFilterPos (fun e => decide (e.proc = p)) H n
 
 /-- Position in `H` of the invocation event of operation `e = (proc, idx)`. -/
 @[expose]
@@ -101,7 +102,7 @@ def prec [DecidableEq P] (H : History P Op Resp) (e₀ e₁ : OpId P) : Prop :=
 theorem isCompletedOp_iff_lt_length [DecidableEq P] (H : History P Op Resp) (e : OpId P) :
     IsCompletedOp H e ↔ 2 * e.idx + 1 < (procSubhistory H e.proc).length := by
   dsimp only [IsCompletedOp, respPos, nthProcPos, procSubhistory]
-  exact List.nthFilterPos_isSome_iff _ H _
+  exact nthFilterPos_isSome_iff _ H _
 
 /-- Equivalent histories have the same set of completed operations. -/
 theorem Equivalent.isCompletedOp_iff [DecidableEq P] {H₁ H₂ : History P Op Resp}
@@ -113,19 +114,19 @@ theorem Equivalent.isCompletedOp_iff [DecidableEq P] {H₁ H₂ : History P Op R
 theorem invPos_of_respPos [DecidableEq P] {H : History P Op Resp} {e : OpId P} {r : ℕ}
     (hr : respPos H e = some r) : ∃ i, invPos H e = some i ∧ i < r := by
   have hr_flt :
-      List.nthFilterPos (fun ev => decide (ev.proc = e.proc)) H (2 * e.idx + 1) = some r :=
+      nthFilterPos (fun ev => decide (ev.proc = e.proc)) H (2 * e.idx + 1) = some r :=
     hr
   have hlen : 2 * e.idx + 1 < (H.filter fun ev => decide (ev.proc = e.proc)).length :=
-    (List.nthFilterPos_isSome_iff _ H _).mp (by rw [hr_flt]; rfl)
+    (nthFilterPos_isSome_iff _ H _).mp (by rw [hr_flt]; rfl)
   obtain ⟨i, hi_flt⟩ := Option.isSome_iff_exists.mp
-    ((List.nthFilterPos_isSome_iff (fun ev => decide (ev.proc = e.proc)) H (2 * e.idx)).mpr
+    ((nthFilterPos_isSome_iff (fun ev => decide (ev.proc = e.proc)) H (2 * e.idx)).mpr
       (by omega))
-  exact ⟨i, hi_flt, List.nthFilterPos_strictMono (by omega) hi_flt hr_flt⟩
+  exact ⟨i, hi_flt, nthFilterPos_strictMono (by omega) hi_flt hr_flt⟩
 
 /-- Real-time precedence `<_H` is irreflexive ([HerlihyWing1990], §2.2, p. 468). -/
 theorem prec_irrefl [DecidableEq P] (H : History P Op Resp) (e : OpId P) : ¬ prec H e e := by
   rintro ⟨r, i, hr, hi, hlt⟩
-  have hir := List.nthFilterPos_strictMono (by omega : 2 * e.idx < 2 * e.idx + 1) hi hr
+  have hir := nthFilterPos_strictMono (by omega : 2 * e.idx < 2 * e.idx + 1) hi hr
   omega
 
 /-- Real-time precedence `<_H` is transitive ([HerlihyWing1990], §2.2, p. 468). -/
@@ -134,7 +135,7 @@ theorem prec_trans [DecidableEq P] {H : History P Op Resp} {e₀ e₁ e₂ : OpI
   obtain ⟨r₀, i₁, hr₀, hi₁, hlt₀⟩ := h₀₁
   obtain ⟨r₁, i₂, hr₁, hi₂, hlt₁⟩ := h₁₂
   have hir₁ : i₁ < r₁ :=
-    List.nthFilterPos_strictMono (by omega : 2 * e₁.idx < 2 * e₁.idx + 1) hi₁ hr₁
+    nthFilterPos_strictMono (by omega : 2 * e₁.idx < 2 * e₁.idx + 1) hi₁ hr₁
   exact ⟨r₀, i₂, hr₀, hi₂, by omega⟩
 
 /-- On the subtype of completed operations of `H`, real-time precedence `<_H` forms a
@@ -158,7 +159,7 @@ theorem prec_of_same_proc_lt [DecidableEq P] {H : History P Op Resp} {e₀ e₁ 
   refine ⟨r₀, i₁, hr₀, hi₁, ?_⟩
   dsimp only [respPos, invPos, nthProcPos] at hr₀ hi₁
   rw [← hp] at hi₁
-  exact List.nthFilterPos_strictMono (by omega : 2 * e₀.idx + 1 < 2 * e₁.idx) hr₀ hi₁
+  exact nthFilterPos_strictMono (by omega : 2 * e₀.idx + 1 < 2 * e₁.idx) hr₀ hi₁
 
 end History
 

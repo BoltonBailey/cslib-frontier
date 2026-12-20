@@ -19,7 +19,7 @@ import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
 For a total oracle `f : ℕ → ℕ`, the pca `K₁ᶠ` on `ℕ` applies `e` to `n` by evaluating the oracle
 code with index `e` at `n` relative to `f`: `e ⬝ n = eval f (ofNat Nat.RecursiveIn.Code e) n`.
 It is built by `PartialCombinatoryAlgebra.ofSmn` from the oracle-uniform s-m-n theorem
-(`Nat.RecursiveIn.Code.curry`) and the universal oracle code
+(`Cslib.ForMathlib.Nat.RecursiveIn.Code.curry`) and the universal oracle code
 (`Nat.RecursiveIn.Code.exists_universal`).
 
 The combinators do not depend on the oracle (`kleeneOneRel_k`, `kleeneOneRel_s`): `k` and `s` are
@@ -53,7 +53,7 @@ the extra atomic code `oracle`), so `K₁ = kleeneOne` is not literally `K₁ᶠ
 public section
 
 open Encodable Denumerable Nat.RecursiveIn Nat.RecursiveIn.Code
-open Cslib.ForMathlib.Nat.RecursiveIn.Code (HasUniformCode exists_universal)
+open Cslib.ForMathlib.Nat.RecursiveIn.Code (HasUniformCode exists_universal curry primrec₂_curry)
 
 namespace Cslib.PartialCombinatoryAlgebra
 

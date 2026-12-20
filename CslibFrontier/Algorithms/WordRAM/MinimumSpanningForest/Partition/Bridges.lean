@@ -57,6 +57,8 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 
 open Cslib.DataStructure.DisjointSet Cslib.Algorithms.Lean.Kruskal
 open Cslib.Query.MinimumSpanningForest
+open Cslib.ForMathlib.List (subperm_map)
+open Cslib.ForMathlib.List.Subperm (flatten_of_forall₂ nodup)
 
 /-! ## Section 1: Partition Round Witness -/
 
@@ -268,7 +270,7 @@ private theorem edgeUnionList_isSimple_of_subperm {n : ℕ}
         (hsimp'.2 (a₁ := ⟨i.val, by simpa using i.isLt⟩)
           (a₂ := ⟨j.val, by simpa using j.isLt⟩) hij))
   let endsFlat := L.flatten.map fun e : WeightedEdge n ℕ => s(e.u, e.v)
-  have hnd_flat : endsFlat.Nodup := (List.subperm_map _ hsub).nodup hnd_es
+  have hnd_flat : endsFlat.Nodup := nodup (subperm_map _ hsub) hnd_es
   refine (isSimple_iff _).mpr ⟨fun i => ?_, fun i₁ i₂ hij => ?_⟩
   · obtain ⟨j, hj, hje⟩ := List.getElem_of_mem (hsub.subset (List.getElem_mem (σ i).isLt))
     exact hσ i ▸ hje ▸ hsimp'.1 ⟨j, hj⟩
@@ -307,7 +309,7 @@ theorem partition_optDepth_sum_le {n : ℕ} {es : List (IndexedEdge n)}
   have hsub_es : ((rounds.reverse.map fun r =>
       r.compGlobal.map IndexedEdge.toWeighted).flatten).Subperm
       (es.map IndexedEdge.toWeighted) :=
-    map_compGlobal_flatten rounds.reverse ▸ List.subperm_map _
+    map_compGlobal_flatten rounds.reverse ▸ subperm_map _
       (((List.reverse_perm _).flatMap fun _ _ => List.Perm.refl _).subperm.trans hsub)
   have hsum_loc : (rounds.map fun r =>
       optDepth (edgeEnds (r.compLocal.map IndexedEdge.toWeighted))).sum =
@@ -776,7 +778,7 @@ theorem partition_isMinSpanningForest {n nConglom : ℕ}
       (((isMinSpanningForest_iff_threshold_partition _ _).mp (hF_msf k)).2 w ▸ h)
   have hFC_sub : F_comps.flatten.Subperm
       ((rounds.flatMap PartitionRoundWitness.compGlobal).map IndexedEdge.toWeighted) :=
-    map_compGlobal_flatten rounds ▸ List.Subperm.flatten_of_forall₂ (List.forall₂_iff_get.mpr
+    map_compGlobal_flatten rounds ▸ flatten_of_forall₂ (List.forall₂_iff_get.mpr
       ⟨by simp [hF_len], fun i _ _ => by simpa using (hF_msf ⟨i, by omega⟩).1.1⟩)
   refine isMinSpanningForest_of_weakSupport es B F
     (((hFC_sub.append hHL_sub).append (.refl M_C)).trans

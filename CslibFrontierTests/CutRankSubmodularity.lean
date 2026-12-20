@@ -44,7 +44,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.CutRankSubmodularity
 
-open Finset Matrix Set
+open Finset Matrix Cslib.ForMathlib.Matrix Set
 
 local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
 

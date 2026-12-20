@@ -15,31 +15,37 @@ public import Mathlib.Data.List.PeriodicityLemma
 
 Lightweight extensions of Mathlib's `List.HasPeriod` (`Mathlib.Data.List.PeriodicityLemma`),
 providing computable decidability, `getElem` and letter-map characterizations, divisibility
-closure, and the computable minimal positive period `List.minPeriod` shared across Fine–Wilf
-sharpness (`FineWilfThueMorseMorseHedlundAndShirshov.FineWilf`), Knuth–Morris–Pratt borders
-(`CslibFrontier.Algorithms.Lean.KMP.Basic`), critical factorizations
+closure, and the computable minimal positive period `Cslib.ForMathlib.List.minPeriod` shared across
+Fine–Wilf sharpness (`FineWilfThueMorseMorseHedlundAndShirshov.FineWilf`), Knuth–Morris–Pratt
+borders (`CslibFrontier.Algorithms.Lean.KMP.Basic`), critical factorizations
 (`CslibFrontier.Foundations.Combinatorics.Words.CriticalFactorization`), and Two-Way string
 matching (`CslibFrontier.Algorithms.Lean.TwoWayMatching`).
 
 ## Main definitions
 
-* `List.instDecidableHasPeriod`: computable `Decidable (w.HasPeriod p)` instance via
-  `w <+: w.take p ++ w`.
-* `List.minPeriod`: minimal positive period of a nonempty list `w` (`0` when `w = []`).
+* `Cslib.ForMathlib.List.instDecidableHasPeriod`: computable `Decidable (w.HasPeriod p)` instance
+  via `w <+: w.take p ++ w`.
+* `Cslib.ForMathlib.List.minPeriod`: minimal positive period of a nonempty list `w` (`0` when
+  `w = []`).
 
 ## Main results
 
-* `List.hasPeriod_iff_getElem`: `w.HasPeriod p` iff `w[i] = w[i + p]` for all `i + p < w.length`.
-* `List.HasPeriod.of_dvd`: every multiple of a period of `w` is a period of `w`.
-* `List.hasPeriod_map_iff`: invariance of `List.HasPeriod` under maps injective on letters of `w`.
-* `List.minPeriod_pos`, `List.minPeriod_le_length`, `List.hasPeriod_minPeriod`,
-  `List.minPeriod_le_of_hasPeriod`, `List.minPeriod_eq_iff`, `List.minPeriod_map`: core interface
-  for `List.minPeriod`.
+* `Cslib.ForMathlib.List.hasPeriod_iff_getElem`: `w.HasPeriod p` iff `w[i] = w[i + p]` for all
+  `i + p < w.length`.
+* `Cslib.ForMathlib.List.HasPeriod.of_dvd`: every multiple of a period of `w` is a period of `w`.
+* `Cslib.ForMathlib.List.hasPeriod_map_iff`: invariance of `List.HasPeriod` under maps injective on
+  letters of `w`.
+* `Cslib.ForMathlib.List.minPeriod_pos`, `Cslib.ForMathlib.List.minPeriod_le_length`,
+  `Cslib.ForMathlib.List.hasPeriod_minPeriod`, `Cslib.ForMathlib.List.minPeriod_le_of_hasPeriod`,
+  `Cslib.ForMathlib.List.minPeriod_eq_iff`, `Cslib.ForMathlib.List.minPeriod_map`: core interface
+  for `Cslib.ForMathlib.List.minPeriod`.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 universe u v
 
@@ -97,12 +103,12 @@ def minPeriod [DecidableEq α] (w : List α) : ℕ :=
 
 /-- The minimal period of the empty word is `0`. -/
 @[simp]
-theorem minPeriod_nil [DecidableEq α] : ([] : List α).minPeriod = 0 := by
+theorem minPeriod_nil [DecidableEq α] : minPeriod ([] : List α) = 0 := by
   simp [minPeriod]
 
 private theorem minPeriod_spec [DecidableEq α] {w : List α} (hw : w ≠ []) :
-    0 < w.minPeriod ∧ w.minPeriod ≤ w.length ∧ w.HasPeriod w.minPeriod ∧
-      ∀ p, 0 < p → w.HasPeriod p → w.minPeriod ≤ p := by
+    0 < minPeriod w ∧ minPeriod w ≤ w.length ∧ w.HasPeriod (minPeriod w) ∧
+      ∀ p, 0 < p → w.HasPeriod p → minPeriod w ≤ p := by
   have hlen : 0 < w.length := length_pos_iff.mpr hw
   cases hfind : (List.range w.length).find? (fun k => decide (w.HasPeriod (k + 1))) with
   | none =>
@@ -112,7 +118,7 @@ private theorem minPeriod_spec [DecidableEq α] {w : List α} (hw : w ≠ []) :
   | some k =>
     obtain ⟨hper, hmem, hmin⟩ := find?_range_eq_some.mp hfind
     have hklt : k < w.length := mem_range.mp hmem
-    have hval : w.minPeriod = k + 1 := by simp [minPeriod, hfind]
+    have hval : minPeriod w = k + 1 := by simp [minPeriod, hfind]
     rw [hval]
     refine ⟨by omega, by omega, of_decide_eq_true hper, fun p hp hwp => ?_⟩
     by_contra hlt
@@ -122,34 +128,34 @@ private theorem minPeriod_spec [DecidableEq α] {w : List α} (hw : w ≠ []) :
 
 /-- The minimal global period of a nonempty word is positive. -/
 theorem minPeriod_pos [DecidableEq α] {w : List α} (hw : w ≠ []) :
-    0 < w.minPeriod :=
+    0 < minPeriod w :=
   (minPeriod_spec hw).1
 
 /-- The minimal global period never exceeds the word's length. -/
 theorem minPeriod_le_length [DecidableEq α] (w : List α) :
-    w.minPeriod ≤ w.length := by
+    minPeriod w ≤ w.length := by
   rcases eq_or_ne w [] with rfl | hw
   · simp
   · exact (minPeriod_spec hw).2.1
 
 /-- Every word has its minimal global period as a period. -/
 theorem hasPeriod_minPeriod [DecidableEq α] (w : List α) :
-    w.HasPeriod w.minPeriod := by
+    w.HasPeriod (minPeriod w) := by
   rcases eq_or_ne w [] with rfl | hw
   · exact hasPeriod_empty _
   · exact (minPeriod_spec hw).2.2.1
 
-/-- `w.minPeriod` is at most every positive period of `w`. -/
+/-- `minPeriod w` is at most every positive period of `w`. -/
 theorem minPeriod_le_of_hasPeriod [DecidableEq α] {w : List α} {p : ℕ}
     (hp : 0 < p) (hper : w.HasPeriod p) :
-    w.minPeriod ≤ p := by
+    minPeriod w ≤ p := by
   rcases eq_or_ne w [] with rfl | hw
   · simp
   · exact (minPeriod_spec hw).2.2.2 p hp hper
 
-/-- Characterization of `w.minPeriod = p` for nonempty `w`. -/
+/-- Characterization of `minPeriod w = p` for nonempty `w`. -/
 theorem minPeriod_eq_iff [DecidableEq α] {w : List α} (hw : w ≠ []) {p : ℕ} :
-    w.minPeriod = p ↔
+    minPeriod w = p ↔
       0 < p ∧ w.HasPeriod p ∧ ∀ q, 0 < q → w.HasPeriod q → p ≤ q := by
   constructor
   · rintro rfl
@@ -159,10 +165,11 @@ theorem minPeriod_eq_iff [DecidableEq α] {w : List α} (hw : w ≠ []) {p : ℕ
     exact Nat.le_antisymm (minPeriod_le_of_hasPeriod hp hper)
       (hmin _ (minPeriod_pos hw) (hasPeriod_minPeriod w))
 
-/-- `List.minPeriod` is invariant under letter maps injective on the letters of `w`. -/
+/-- `Cslib.ForMathlib.List.minPeriod` is invariant under letter maps injective on the letters of
+`w`. -/
 theorem minPeriod_map [DecidableEq α] [DecidableEq β] {f : α → β} {w : List α}
     (hf : ∀ a ∈ w, ∀ b ∈ w, f a = f b → a = b) :
-    (w.map f).minPeriod = w.minPeriod := by
+    minPeriod (w.map f) = minPeriod w := by
   rcases eq_or_ne w [] with rfl | hw
   · simp
   · have hwf : w.map f ≠ [] := by simpa using hw
@@ -170,4 +177,4 @@ theorem minPeriod_map [DecidableEq α] [DecidableEq β] {f : α → β} {w : Lis
     refine ⟨minPeriod_pos hw, (hasPeriod_map_iff hf).mpr (hasPeriod_minPeriod w),
       fun q hq hper => minPeriod_le_of_hasPeriod hq ((hasPeriod_map_iff hf).mp hper)⟩
 
-end List
+end Cslib.ForMathlib.List

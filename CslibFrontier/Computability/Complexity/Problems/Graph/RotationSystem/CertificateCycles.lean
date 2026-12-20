@@ -25,6 +25,7 @@ public section
 namespace Cslib.Complexity.Graph.RotationCertificate
 
 open Cslib.PermutationTable (walk)
+open Cslib.ForMathlib.List (formPerm_join_skip_marker_iff)
 
 /-- List a cycle from its chosen start, stopping before its first return. The table length
 funds every walk, including malformed tables and oversized binary starts. -/
@@ -198,7 +199,7 @@ theorem formPerm_cycleWord_join_skip_iff {G : Graph} (r : RotationSystem G)
     have he := hform d (r.rotate.symm d) (hprev d)
     rw [r.rotate.apply_symm_apply] at he
     exact ((List.formPerm_eq_head_iff_eq_getLast _ _ _).mp he).symm
-  obtain ⟨hBefore, hAfter⟩ := List.formPerm_join_skip_marker_iff A.tail B.tail a.index b.index
+  obtain ⟨hBefore, hAfter⟩ := formPerm_join_skip_marker_iff A.tail B.tail a.index b.index
     x.index y.index hn (fun he => hxb (hidx he)) (fun he => hyb (hidx he))
   have hBefore' := hcompare (r.rotate.symm a) (r.rotate.symm b)
     (Or.inl (hprev a)) (Or.inr (hprev b))

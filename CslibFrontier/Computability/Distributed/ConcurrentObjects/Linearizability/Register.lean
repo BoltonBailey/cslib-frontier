@@ -45,6 +45,8 @@ public section
 
 namespace Cslib.Distributed.ConcurrentObjects
 
+open Cslib.ForMathlib.List (nthFilterPos)
+
 /-- Operations on an atomic read/write register over value type `V`. -/
 inductive RegOp (V : Type*) where
   /-- Read the current register value. -/
@@ -205,7 +207,7 @@ theorem exists_sequentiallyConsistent_not_linearizable :
         · obtain ⟨r, i, hr, hi, hlt⟩ := hpr_S
           simp only [History.respPos, History.invPos, List.flatMap_cons, List.flatMap_nil,
             OpCall.toEvents, List.cons_append, List.nil_append, History.nthProcPos,
-            List.nthFilterPos, Event.proc_inv, Event.proc_resp, hp₀, hp₁, Nat.mul_zero,
+            nthFilterPos, Event.proc_inv, Event.proc_resp, hp₀, hp₁, Nat.mul_zero,
             Nat.zero_add, decide_true, decide_false, Bool.true_eq_false, ↓reduceIte,
             Option.map_some, Option.some.injEq] at hr hi
           omega

@@ -87,6 +87,7 @@ public section
 namespace Cslib.Crypto.Keccak
 
 open Cslib
+open Cslib.ForMathlib.List (length_toChunks toChunks_of_ne_nil)
 
 /-- A 64-bit lane in the Keccak-p[1600] state. Bit-vector position zero is coordinate `z = 0`. -/
 abbrev Lane := BitVec 64
@@ -342,10 +343,10 @@ theorem bytesToBitsLE_toChunks {bits : List Bool} (h : 8 ∣ bits.length) :
   | _ n ih =>
     obtain rfl | hne := eq_or_ne bits []
     · have hnil : ([] : List Bool).toChunks 8 = [] :=
-        List.eq_nil_of_length_eq_zero ((List.length_toChunks (by decide) []).trans rfl)
+        List.eq_nil_of_length_eq_zero ((length_toChunks (by decide) []).trans rfl)
       simp only [hnil, List.map_nil, bytesToBitsLE, List.flatMap_nil]
     · have hle : 8 ≤ bits.length := Nat.le_of_dvd (List.length_pos_iff.mpr hne) h
-      rw [List.toChunks_of_ne_nil (by decide) hne, List.map_cons, bytesToBitsLE, List.flatMap_cons,
+      rw [toChunks_of_ne_nil (by decide) hne, List.map_cons, bytesToBitsLE, List.flatMap_cons,
         byteBitsLE_bitsToByteLE _ (by simp [hle])]
       change bits.take 8 ++ bytesToBitsLE (((bits.drop 8).toChunks 8).map bitsToByteLE) = bits
       rw [ih _ (List.length_drop ▸ hn ▸ Nat.sub_lt (List.length_pos_iff.mpr hne) (by decide))

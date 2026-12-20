@@ -37,7 +37,8 @@ set_option linter.hashCommand false
 
 namespace CslibFrontierTests.OddCycleTransversal
 
-open SimpleGraph Cslib.Algorithms.Lean.IterativeCompression Cslib.Algorithms.Lean.MaxFlow
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.Algorithms.Lean.IterativeCompression
+open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.Algorithms.WordRAM.OddCycleTransversal Cslib.WordRAM
 
 /-- The cycle on `Fin n`: `v` is adjacent to `v + 1 mod n`. -/
@@ -93,14 +94,14 @@ private theorem pigeon (c : Fin 3 → Bool) : ∃ u v : Fin 3, u ≠ v ∧ c u =
   decide
 
 /-- The triangle is not bipartite. -/
-example : ¬ (⊤ : SimpleGraph (Fin 3)).IsOddCycleTransversal ∅ := by
+example : ¬ IsOddCycleTransversal (⊤ : SimpleGraph (Fin 3)) ∅ := by
   rw [isOddCycleTransversal_iff_exists_bool]
   rintro ⟨c, hc⟩
   obtain ⟨u, v, huv, h⟩ := pigeon c
   exact hc huv (Set.notMem_empty u) (Set.notMem_empty v) h
 
 /-- Deleting one vertex of the triangle leaves an edge. -/
-example : (⊤ : SimpleGraph (Fin 3)).IsOddCycleTransversal {0} := by
+example : IsOddCycleTransversal (⊤ : SimpleGraph (Fin 3)) {0} := by
   rw [isOddCycleTransversal_iff_exists_bool]
   refine ⟨fun v => decide (v = 1), fun u v huv hu hv => ?_⟩
   simp only [Set.mem_singleton_iff] at hu hv
@@ -113,7 +114,7 @@ private theorem cyc5_not_bipartite :
   decide
 
 /-- The five-cycle with vertex `0` deleted is a path. -/
-private theorem cyc5_oct : (cyc 5).IsOddCycleTransversal ({0} : Finset (Fin 5)) := by
+private theorem cyc5_oct : IsOddCycleTransversal (cyc 5) ({0} : Finset (Fin 5)) := by
   rw [isOddCycleTransversal_iff_exists_bool]
   refine ⟨fun v => decide (v.val % 2 = 1), fun u v huv hu hv => ?_⟩
   simp only [Finset.coe_singleton, Set.mem_singleton_iff] at hu hv
@@ -121,7 +122,7 @@ private theorem cyc5_oct : (cyc 5).IsOddCycleTransversal ({0} : Finset (Fin 5)) 
   decide
 
 /-- The four-cycle is bipartite. -/
-private theorem cyc4_oct : (cyc 4).IsOddCycleTransversal ((∅ : Finset (Fin 4)) : Set (Fin 4)) := by
+private theorem cyc4_oct : IsOddCycleTransversal (cyc 4) ((∅ : Finset (Fin 4)) : Set (Fin 4)) := by
   rw [isOddCycleTransversal_iff_exists_bool]
   refine ⟨fun v => decide (v.val % 2 = 1), fun u v huv _ _ => ?_⟩
   revert u v
@@ -139,7 +140,7 @@ private theorem k4_pigeon :
 
 /-- `K₄` has no odd cycle transversal of at most one vertex. -/
 private theorem k4_no_small_oct (T : Finset (Fin 4)) (hT : T.card ≤ 1) :
-    ¬ (⊤ : SimpleGraph (Fin 4)).IsOddCycleTransversal T := by
+    ¬ IsOddCycleTransversal (⊤ : SimpleGraph (Fin 4)) T := by
   obtain ⟨a, ha⟩ : ∃ a, T ⊆ {a} := by
     rcases Finset.card_le_one_iff_subset_singleton.mp hT with ⟨a, ha⟩
     exact ⟨a, ha⟩
@@ -151,7 +152,7 @@ private theorem k4_no_small_oct (T : Finset (Fin 4)) (hT : T.card ≤ 1) :
 
 /-- Deleting two vertices of `K₄` leaves an edge. -/
 private theorem k4_oct :
-    (⊤ : SimpleGraph (Fin 4)).IsOddCycleTransversal ({0, 1} : Finset (Fin 4)) := by
+    IsOddCycleTransversal (⊤ : SimpleGraph (Fin 4)) ({0, 1} : Finset (Fin 4)) := by
   rw [isOddCycleTransversal_iff_exists_bool]
   refine ⟨fun v => decide (v = 2), fun u v huv hu hv => ?_⟩
   simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
@@ -254,7 +255,7 @@ example :
         step 8 prog ⟨pc, y₁⟩ = .halt 1 ∧
         s₁ + 1 ≤ C * 3 * 6 ^ 5 ∧
         let S : Finset (Fin 5) := Finset.univ.filter fun v => y₁.mem (sepAddr 5 v.val) = 1
-        (cyc 5).IsOddCycleTransversal (S : Set (Fin 5)) ∧ S.card ≤ 1) := by
+        IsOddCycleTransversal (cyc 5) (S : Set (Fin 5)) ∧ S.card ≤ 1) := by
   obtain ⟨r, C, pc, hC, prog, hprog⟩ := exists_oct_program
   obtain ⟨y₀, s₀, r₀, hrun₀, hhalt₀, htime₀, hle₀, his₀, _, _⟩ :=
     hprog (cyc 5) 0 8 (by decide) (by decide)

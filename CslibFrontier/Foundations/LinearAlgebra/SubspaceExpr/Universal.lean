@@ -35,7 +35,7 @@ inputs of `T` with the same label, with `P' A - P = J Q` and `Q' A = J' Q`
 
 public section
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 
 namespace Cslib.SubspaceExpr
 

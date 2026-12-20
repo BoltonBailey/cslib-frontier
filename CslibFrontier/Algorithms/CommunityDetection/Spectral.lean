@@ -63,6 +63,7 @@ public section
 namespace Cslib.Algorithms.CommunityDetection
 
 open Finset Matrix BitString NormedSpace Probability.StochasticBlockModel
+open Cslib.ForMathlib.LinearMap.IsSymmetric (exists_sign_first_eigenvector_sub_sq_le_of_rank_one)
 open scoped RealInnerProductSpace unitInterval
 
 variable {n : ℕ}
@@ -124,7 +125,7 @@ theorem leadingEigenvector_alignment (p q : I) (G : SimpleGraph (Fin n))
     rw [← sub_apply, ← map_sub]
     exact (ContinuousLinearMap.le_opNorm _ y).trans
       (mul_le_mul_of_nonneg_right hnoise (norm_nonneg y))
-  have h := (shifted_isSymmetric p q G).exists_sign_first_eigenvector_sub_sq_le_of_rank_one
+  have h := exists_sign_first_eigenvector_sub_sq_le_of_rank_one (shifted_isSymmetric p q G)
     (finrank_euclideanSpace_fin (𝕜 := ℝ) (n := n)) hn
     (norm_normalize_signWord g) (mul_pos hd (Nat.cast_pos.mpr hn)) herr
   simpa only [leadingEigenvector, dite_eq_left hn] using h

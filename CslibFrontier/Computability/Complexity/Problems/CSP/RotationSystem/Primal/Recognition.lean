@@ -30,6 +30,7 @@ public section
 namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL
+open Cslib.ForMathlib.Equiv.Perm (sameCycle_sumCongr_iff)
 
 private theorem exists_doubled {α : Type*} [Finite α] (p : Equiv.Perm (α × Bool))
     (h : ∀ x, p (x, false) = (x, true)) : ∃ a : Equiv.Perm α, p = a.doubled := by
@@ -98,7 +99,7 @@ theorem exists_ordered_rotation_polygon_iff (s : Graph.RotationSystem (polygonGr
       intro d d'
       obtain ⟨x, rfl⟩ := j.surjective d
       obtain ⟨y, rfl⟩ := j.surjective d'
-      rw [Equiv.Perm.sameCycle_equiv_iff j _ _ hperm, Equiv.Perm.sameCycle_sumCongr_iff]
+      rw [Equiv.Perm.sameCycle_equiv_iff j _ _ hperm, sameCycle_sumCongr_iff]
       cases x with
       | inl o =>
         cases y with

@@ -19,10 +19,11 @@ import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
 # Odd cycle transversals and the compression lemma
 
 An *odd cycle transversal* of a simple graph `G` is a set `S` of vertices whose deletion leaves a
-bipartite graph (`SimpleGraph.IsOddCycleTransversal`): the subgraph induced on `Sᶜ` is
-`IsBipartite`, that is, `2`-colourable. Equivalently, some Boolean colouring of `G` is proper on
-the edges outside `S` (`SimpleGraph.isOddCycleTransversal_iff_exists_bool`), or every closed walk of
-odd length visits `S` (`SimpleGraph.isOddCycleTransversal_iff_forall_odd_walk`). The last form
+bipartite graph (`Cslib.ForMathlib.SimpleGraph.IsOddCycleTransversal`): the subgraph induced on `Sᶜ`
+is `IsBipartite`, that is, `2`-colourable. Equivalently, some Boolean colouring of `G` is proper on
+the edges outside `S` (`Cslib.ForMathlib.SimpleGraph.isOddCycleTransversal_iff_exists_bool`), or
+every closed walk of odd length visits `S`
+(`Cslib.ForMathlib.SimpleGraph.isOddCycleTransversal_iff_forall_odd_walk`). The last form
 explains the name: a closed walk of odd length contains an odd cycle on its vertices.
 
 ## The compression lemma
@@ -32,19 +33,20 @@ starts from an odd cycle transversal `W` with a colouring `c₀` that is proper 
 an odd cycle transversal of at most `k` vertices. Guess the part `D ⊆ W` of the new solution inside
 `W` and a colouring `σ` of `W` that is proper off `D`. A vertex `v ∉ W` adjacent to `w ∈ W \ D`
 must, if it survives, receive the colour `!σ w`. Relative to `c₀`, it keeps its colour when
-`σ w ≠ c₀ v` (`SimpleGraph.OddCycleTransversal.keepTerminals`), and flips it when `σ w = c₀ v`
-(`SimpleGraph.OddCycleTransversal.flipTerminals`). The edges of `G - W` join vertices of opposite
-`c₀`-colours, so along a walk of `G - W` a vertex keeps its colour exactly when its neighbour does.
+`σ w ≠ c₀ v` (`Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.keepTerminals`), and flips it when
+`σ w = c₀ v` (`Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.flipTerminals`). The edges of
+`G - W` join vertices of opposite `c₀`-colours, so along a walk of `G - W` a vertex keeps its colour
+exactly when its neighbour does.
 
 The guess extends to a solution `D ∪ X` with `X ∩ W = ∅` exactly when `X` separates the keep
 terminals from the flip terminals in `G - W`, that is, when `W ∪ X` separates them in `G`
-(`SimpleGraph.exists_isOddCycleTransversal_card_le_iff`):
+(`Cslib.ForMathlib.SimpleGraph.exists_isOddCycleTransversal_card_le_iff`):
 
 * given a solution `S`, take `D = S ∩ W`, `σ` its colouring and `X = S \ W`
-  (`SimpleGraph.OddCycleTransversal.isSeparator_of_proper`);
+  (`Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.isSeparator_of_proper`);
 * given a separator `X`, every vertex outside `W` keeps or flips its colour according to a side
   labelling that is constant along the edges of `G - W - X`, true on the keep terminals and false
-  on the flip terminals (`SimpleGraph.OddCycleTransversal.proper_of_side`).
+  on the flip terminals (`Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.proper_of_side`).
 
 There are `3 ^ |W|` guesses: each vertex of `W` is deleted or receives one of two colours. This
 three-way count is the analysis of [Hueffner2009, Section 3]. The case `D = ∅` corresponds to
@@ -57,23 +59,28 @@ time.
 
 ## Main definitions
 
-* `SimpleGraph.IsOddCycleTransversal`: deleting `S` leaves a bipartite graph.
-* `SimpleGraph.OddCycleTransversal.keepTerminals`, `SimpleGraph.OddCycleTransversal.flipTerminals`:
+* `Cslib.ForMathlib.SimpleGraph.IsOddCycleTransversal`: deleting `S` leaves a bipartite graph.
+* `Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.keepTerminals`,
+  `Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.flipTerminals`:
   the vertices outside `W` whose colour a guess `(D, σ)` forces to be kept or flipped.
 
 ## Main results
 
-* `SimpleGraph.isOddCycleTransversal_iff_exists_bool`: a colouring proper off `S`.
-* `SimpleGraph.isOddCycleTransversal_iff_forall_odd_walk`: every odd closed walk visits `S`.
-* `SimpleGraph.IsOddCycleTransversal.mono`, `SimpleGraph.IsOddCycleTransversal.anti`,
-  `SimpleGraph.isOddCycleTransversal_univ`: monotonicity in the set and the graph.
-* `SimpleGraph.isOddCycleTransversal_empty_iff`: `∅` is an odd cycle transversal exactly when `G`
-  is bipartite.
-* `SimpleGraph.OddCycleTransversal.mem_keepTerminals`,
-  `SimpleGraph.OddCycleTransversal.mem_flipTerminals`: membership in the terminal sets.
-* `SimpleGraph.OddCycleTransversal.isSeparator_of_proper`,
-  `SimpleGraph.OddCycleTransversal.proper_of_side`: the two directions of the compression lemma.
-* `SimpleGraph.exists_isOddCycleTransversal_card_le_iff`: the compression lemma.
+* `Cslib.ForMathlib.SimpleGraph.isOddCycleTransversal_iff_exists_bool`: a colouring proper off `S`.
+* `Cslib.ForMathlib.SimpleGraph.isOddCycleTransversal_iff_forall_odd_walk`: every odd closed walk
+  visits `S`.
+* `Cslib.ForMathlib.SimpleGraph.IsOddCycleTransversal.mono`,
+  `Cslib.ForMathlib.SimpleGraph.IsOddCycleTransversal.anti`,
+  `Cslib.ForMathlib.SimpleGraph.isOddCycleTransversal_univ`: monotonicity in the set and the graph.
+* `Cslib.ForMathlib.SimpleGraph.isOddCycleTransversal_empty_iff`: `∅` is an odd cycle transversal
+  exactly when `G` is bipartite.
+* `Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.mem_keepTerminals`,
+  `Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.mem_flipTerminals`: membership in the terminal
+  sets.
+* `Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.isSeparator_of_proper`,
+  `Cslib.ForMathlib.SimpleGraph.OddCycleTransversal.proper_of_side`: the two directions of the
+  compression lemma.
+* `Cslib.ForMathlib.SimpleGraph.exists_isOddCycleTransversal_card_le_iff`: the compression lemma.
 
 ## References
 
@@ -85,9 +92,9 @@ time.
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
-open Cslib.ForMathlib.SimpleGraph (IsSeparator)
+open _root_.SimpleGraph
 
 variable {V : Type*} (G : SimpleGraph V)
 
@@ -107,7 +114,7 @@ private theorem isBipartite_iff_exists_bool {W : Type*} {H : SimpleGraph W} :
 /-- `S` is an odd cycle transversal exactly when some Boolean colouring of `G` is proper on the
 edges with both endpoints outside `S`. -/
 theorem isOddCycleTransversal_iff_exists_bool :
-    G.IsOddCycleTransversal S ↔
+    IsOddCycleTransversal G S ↔
       ∃ c : V → Bool, ∀ ⦃u v⦄, G.Adj u v → u ∉ S → v ∉ S → c u ≠ c v := by
   rw [IsOddCycleTransversal, isBipartite_iff_exists_bool]
   classical
@@ -117,7 +124,7 @@ theorem isOddCycleTransversal_iff_exists_bool :
 
 /-- `S` is an odd cycle transversal exactly when every closed walk of odd length visits `S`. -/
 theorem isOddCycleTransversal_iff_forall_odd_walk :
-    G.IsOddCycleTransversal S ↔
+    IsOddCycleTransversal G S ↔
       ∀ (u : V) (p : G.Walk u u), Odd p.length → ∃ x ∈ p.support, x ∈ S := by
   constructor
   · rintro ⟨C⟩ u p hodd
@@ -133,23 +140,23 @@ theorem isOddCycleTransversal_iff_forall_odd_walk :
       ((Walk.length_map _ p).symm ▸ Nat.not_even_iff_odd.mp hp)
     exact p.mem_of_mem_support_map_induce hx hxS
 
-theorem IsOddCycleTransversal.mono (h : G.IsOddCycleTransversal S) (hST : S ⊆ T) :
-    G.IsOddCycleTransversal T := by
+theorem IsOddCycleTransversal.mono (h : IsOddCycleTransversal G S) (hST : S ⊆ T) :
+    IsOddCycleTransversal G T := by
   rw [isOddCycleTransversal_iff_exists_bool] at h ⊢
   obtain ⟨c, hc⟩ := h
   exact ⟨c, fun u v huv hu hv => hc huv (fun h => hu (hST h)) fun h => hv (hST h)⟩
 
-theorem IsOddCycleTransversal.anti {H : SimpleGraph V} (h : G.IsOddCycleTransversal S)
-    (hHG : H ≤ G) : H.IsOddCycleTransversal S := by
+theorem IsOddCycleTransversal.anti {H : SimpleGraph V} (h : IsOddCycleTransversal G S)
+    (hHG : H ≤ G) : IsOddCycleTransversal H S := by
   rw [isOddCycleTransversal_iff_exists_bool] at h ⊢
   obtain ⟨c, hc⟩ := h
   exact ⟨c, fun u v huv => hc (hHG huv)⟩
 
-theorem isOddCycleTransversal_univ : G.IsOddCycleTransversal Set.univ :=
+theorem isOddCycleTransversal_univ : IsOddCycleTransversal G Set.univ :=
   isOddCycleTransversal_iff_exists_bool.mpr ⟨fun _ => false, fun _ _ _ hu => (hu trivial).elim⟩
 
 /-- `∅` is an odd cycle transversal exactly when `G` is bipartite. -/
-theorem isOddCycleTransversal_empty_iff : G.IsOddCycleTransversal ∅ ↔ G.IsBipartite := by
+theorem isOddCycleTransversal_empty_iff : IsOddCycleTransversal G ∅ ↔ G.IsBipartite := by
   rw [isOddCycleTransversal_iff_exists_bool, isBipartite_iff_exists_bool]
   simp only [Set.mem_empty_iff_false, not_false_eq_true, forall_const]
 
@@ -264,9 +271,9 @@ private theorem exists_side_of_isSeparator {W D X : Set V} {σ c₀ : V → Bool
 colouring `σ` proper on `W \ D`, and `X` disjoint from `W` such that `W ∪ X` separates the keep
 terminals from the flip terminals of `(D, σ)` and `|D| + |X| ≤ k`. [Hueffner2009, Lemma 2] is the
 disjoint case `D = ∅`, after subdividing the edges at `W`. -/
-theorem _root_.SimpleGraph.exists_isOddCycleTransversal_card_le_iff {W : Finset V}
+theorem _root_.Cslib.ForMathlib.SimpleGraph.exists_isOddCycleTransversal_card_le_iff {W : Finset V}
     {c₀ : V → Bool} (hc₀ : ∀ ⦃u v⦄, G.Adj u v → u ∉ W → v ∉ W → c₀ u ≠ c₀ v) (k : ℕ) :
-    (∃ S : Finset V, G.IsOddCycleTransversal S ∧ S.card ≤ k) ↔
+    (∃ S : Finset V, IsOddCycleTransversal G S ∧ S.card ≤ k) ↔
       ∃ (D X : Finset V) (σ : V → Bool), D ⊆ W ∧ Disjoint X W ∧
         (∀ ⦃u v⦄, G.Adj u v → u ∈ W → v ∈ W → u ∉ D → v ∉ D → σ u ≠ σ v) ∧
         IsSeparator G (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (↑W ∪ ↑X) ∧
@@ -292,4 +299,4 @@ theorem _root_.SimpleGraph.exists_isOddCycleTransversal_card_le_iff {W : Finset 
 
 end OddCycleTransversal
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

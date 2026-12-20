@@ -36,6 +36,11 @@ public section
 
 namespace Cslib.Distributed.ConcurrentObjects
 
+open Cslib.ForMathlib.List (filter_getElem_count_take nthFilterPos nthFilterPos_append_left
+  nthFilterPos_append_right nthFilterPos_cons_of_false nthFilterPos_cons_succ_of_true
+  nthFilterPos_cons_zero_of_true nthFilterPos_isSome_iff nthFilterPos_lt_length
+  nthFilterPos_of_append_lt nthFilterPos_strictMono)
+
 namespace History
 
 variable {P Obj : Type*} {Op Resp : Obj → Type*}
@@ -147,43 +152,43 @@ theorem isRespList_le_one_of_isSequential {L R : History P Op Resp}
 /-- `nthProcPos p H n` is `some` iff `n < (H | p).length`. -/
 theorem nthProcPos_isSome_iff [DecidableEq P] (p : P) (H : History P Op Resp) (n : ℕ) :
     (nthProcPos p H n).isSome = true ↔ n < (procSubhistory H p).length :=
-  List.nthFilterPos_isSome_iff (fun e : Event P Op Resp => decide (e.proc = p)) H n
+  nthFilterPos_isSome_iff (fun e : Event P Op Resp => decide (e.proc = p)) H n
 
 /-- Bounds and process projection at `nthProcPos p H n = some pos`. -/
 theorem nthProcPos_lt_length [DecidableEq P] {p : P} {H : History P Op Resp} {n pos : ℕ}
     (h : nthProcPos p H n = some pos) : pos < H.length ∧ H[pos]?.map Event.proc = some p := by
-  obtain ⟨hlt, _, hpr⟩ := List.nthFilterPos_lt_length h
+  obtain ⟨hlt, _, hpr⟩ := nthFilterPos_lt_length h
   rw [List.getElem?_eq_getElem hlt] at hpr ⊢
   exact ⟨hlt, congrArg some (of_decide_eq_true (Option.some.inj hpr))⟩
 
 /-- Lookup at `nthProcPos p H n = some pos` agrees with `(H | p)[n]?`. -/
 theorem nthProcPos_getElem? [DecidableEq P] {p : P} {H : History P Op Resp} {n pos : ℕ}
     (h : nthProcPos p H n = some pos) : H[pos]? = (procSubhistory H p)[n]? :=
-  (List.nthFilterPos_lt_length h).2.1
+  (nthFilterPos_lt_length h).2.1
 
 /-- `nthProcPos p H` is strictly monotone in the rank `m < n`. -/
 theorem nthProcPos_strictMono [DecidableEq P] {p : P} {H : History P Op Resp} {m n i j : ℕ}
     (hmn : m < n) (hm : nthProcPos p H m = some i) (hn : nthProcPos p H n = some j) : i < j :=
-  List.nthFilterPos_strictMono hmn hm hn
+  nthFilterPos_strictMono hmn hm hn
 
 /-- `nthProcPos` on `H₁ ++ H₂` for ranks within `H₁ | p`. -/
 theorem nthProcPos_append_left [DecidableEq P] {p : P} {H₁ : History P Op Resp}
     (H₂ : History P Op Resp) {n : ℕ} (hn : n < (procSubhistory H₁ p).length) :
     nthProcPos p (H₁ ++ H₂) n = nthProcPos p H₁ n :=
-  List.nthFilterPos_append_left H₂ hn
+  nthFilterPos_append_left H₂ hn
 
 /-- `nthProcPos` on `H₁ ++ H₂` for ranks at or beyond `(H₁ | p).length`. -/
 theorem nthProcPos_append_right [DecidableEq P] {p : P} (H₁ H₂ : History P Op Resp) {n : ℕ}
     (hn : (procSubhistory H₁ p).length ≤ n) :
     nthProcPos p (H₁ ++ H₂) n =
       (nthProcPos p H₂ (n - (procSubhistory H₁ p).length)).map (· + H₁.length) :=
-  List.nthFilterPos_append_right H₁ H₂ hn
+  nthFilterPos_append_right H₁ H₂ hn
 
 /-- Any `nthProcPos` match in `H₁ ++ H₂` landing before `H₁.length` comes from `H₁`. -/
 theorem nthProcPos_of_append_lt [DecidableEq P] {p : P} {H₁ H₂ : History P Op Resp}
     {n pos : ℕ} (h : nthProcPos p (H₁ ++ H₂) n = some pos) (hlt : pos < H₁.length) :
     nthProcPos p H₁ n = some pos :=
-  List.nthFilterPos_of_append_lt h hlt
+  nthFilterPos_of_append_lt h hlt
 
 end History
 
@@ -260,7 +265,7 @@ theorem filter_proc_getElem?_opIdAt [DecidableEq P] (calls : List (OpCall P Op R
     (hj : j < calls.length) :
     (calls.filter fun c => decide (c.proc = (opIdAt calls j hj).proc))[(opIdAt calls j hj).idx]? =
       some calls[j] :=
-  List.getElem?_eq_some_iff.mpr (List.filter_getElem_count_take _ calls j hj (decide_eq_true rfl))
+  List.getElem?_eq_some_iff.mpr (filter_getElem_count_take _ calls j hj (decide_eq_true rfl))
 
 /-- Filtered positions in `calls.flatMap OpCall.toEvents` of the invocation and response of
 `calls[k]` whenever `pred calls[k] = true`. -/
@@ -270,9 +275,9 @@ theorem nthFilterPos_flatMap_toEvents (pred : OpCall P Op Resp → Bool)
     (hresp_p : ∀ c : OpCall P Op Resp, evPred (.resp c.proc c.obj c.res) = pred c)
     (calls : List (OpCall P Op Resp)) (k : ℕ) (hk : k < calls.length)
     (hpk : pred calls[k] = true) :
-    List.nthFilterPos evPred (calls.flatMap OpCall.toEvents)
+    nthFilterPos evPred (calls.flatMap OpCall.toEvents)
         (2 * ((calls.take k).filter pred).length) = some (2 * k) ∧
-      List.nthFilterPos evPred (calls.flatMap OpCall.toEvents)
+      nthFilterPos evPred (calls.flatMap OpCall.toEvents)
         (2 * ((calls.take k).filter pred).length + 1) = some (2 * k + 1) := by
   induction calls generalizing k with
   | nil => simp only [List.length_nil] at hk; omega
@@ -282,23 +287,23 @@ theorem nthFilterPos_flatMap_toEvents (pred : OpCall P Op Resp → Bool)
       simp only [List.getElem_cons_zero] at hpk
       simp only [List.take_zero, List.filter_nil, List.length_nil, Nat.mul_zero, Nat.zero_add,
         List.flatMap_cons, OpCall.toEvents, List.cons_append, List.nil_append,
-        List.nthFilterPos_cons_zero_of_true _ ((hinv_p c).trans hpk),
-        List.nthFilterPos_cons_succ_of_true _ 0 ((hinv_p c).trans hpk),
-        List.nthFilterPos_cons_zero_of_true _ ((hresp_p c).trans hpk), Option.map_some, and_self]
+        nthFilterPos_cons_zero_of_true _ ((hinv_p c).trans hpk),
+        nthFilterPos_cons_succ_of_true _ 0 ((hinv_p c).trans hpk),
+        nthFilterPos_cons_zero_of_true _ ((hresp_p c).trans hpk), Option.map_some, and_self]
     | succ k' =>
       obtain ⟨hinv, hresp⟩ := ih k' (Nat.lt_of_succ_lt_succ hk) hpk
       simp only [List.take_succ_cons, List.flatMap_cons, OpCall.toEvents, List.cons_append,
         List.nil_append]
       cases hpc : pred c
       · simp only [List.filter_cons_of_neg (Bool.eq_false_iff.mp hpc),
-          List.nthFilterPos_cons_of_false _ _ ((hinv_p c).trans hpc),
-          List.nthFilterPos_cons_of_false _ _ ((hresp_p c).trans hpc), hinv, hresp, Option.map_some]
+          nthFilterPos_cons_of_false _ _ ((hinv_p c).trans hpc),
+          nthFilterPos_cons_of_false _ _ ((hresp_p c).trans hpc), hinv, hresp, Option.map_some]
         exact ⟨congrArg some (by omega), congrArg some (by omega)⟩
       · have hlen : 2 * (((rest.take k').filter pred).length + 1) =
             2 * ((rest.take k').filter pred).length + 1 + 1 := by omega
         simp only [List.filter_cons_of_pos hpc, List.length_cons, hlen,
-          List.nthFilterPos_cons_succ_of_true _ _ ((hinv_p c).trans hpc),
-          List.nthFilterPos_cons_succ_of_true _ _ ((hresp_p c).trans hpc), hinv, hresp,
+          nthFilterPos_cons_succ_of_true _ _ ((hinv_p c).trans hpc),
+          nthFilterPos_cons_succ_of_true _ _ ((hresp_p c).trans hpc), hinv, hresp,
           Option.map_some]
         exact ⟨congrArg some (by omega), congrArg some (by omega)⟩
 
