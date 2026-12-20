@@ -417,6 +417,20 @@ theorem dim_add_add_dim_inf (U V : PPExpr K J e) :
   simp only [F, Bool.cond_true, Bool.cond_false] at hk
   linarith
 
+/-- Swapping the two expressions in an intersection preserves its dimension. -/
+theorem dim_inf_comm (A B : PPExpr K J e) : D.dim (A.inf B) = D.dim (B.inf A) :=
+  D.dim_eq_of_eval_eq fun _ _ _ S => by rw [PPExpr.eval_inf, PPExpr.eval_inf, inf_comm]
+
+/-- Intersecting with a test expression preserves equality of dimension for nested expressions. -/
+theorem dim_inf_eq_of_le_of_dim_eq {A B : PPExpr K J e}
+    (hle : A.Le B) (heq : D.dim A = D.dim B) (Q : PPExpr K J e) :
+    D.dim (A.inf Q) = D.dim (B.inf Q) := by
+  have hadd := D.dim_mono (T := A.add Q) (T' := B.add Q) fun M _ _ S => by
+    simpa only [PPExpr.eval_add] using sup_le_sup_right (hle M S) (Q.eval S)
+  have hinf := D.dim_mono (T := A.inf Q) (T' := B.inf Q) fun M _ _ S => by
+    simpa only [PPExpr.eval_inf] using inf_le_inf_right (Q.eval S) (hle M S)
+  linarith [D.dim_add_add_dim_inf A Q, D.dim_add_add_dim_inf B Q]
+
 /-- **Pair-law cells have nonnegative mass** [OpenAI2026HamiltonianPermanent, Section 9.3]: for
 `A' ⊆ A` and `B' ⊆ B` universally,
 `dim_*(A ∩ B) - dim_*(A' ∩ B) - dim_*(A ∩ B') + dim_*(A' ∩ B') ≥ 0`. -/

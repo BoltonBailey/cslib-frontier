@@ -117,6 +117,26 @@ theorem dim_atom (j : Y × ℝ) :
   rw [colSub_one]
   rfl
 
+/-- The span of two site atoms has exactly the threshold rank of the corresponding
+two one-dimensional suppliers, for arbitrary sites and biases. -/
+theorem dim_add_atom_atom (j k : Y × ℝ) :
+    V.toDimCalculus.dim ((PPExpr.atom j).add (PPExpr.atom k)) =
+      V.rank (Sum.elim (fun _ : Unit => (⊤ : Submodule K (Unit → K))) (fun _ : Unit => ⊤))
+        (Sum.elim (fun _ => j) (fun _ => k)) := by
+  let P := (PPExpr.atom (K := K) j).add (PPExpr.atom k)
+  change V.toThresholdRank.dim P = _
+  have : IsEmpty P.γ := by change IsEmpty (Empty ⊕ Empty); infer_instance
+  rw [V.toThresholdRank.dim_of_isEmpty_constraints P]
+  change V.rank (colSub P.P) (fun s => labOf C (P.lab s)) = _
+  have hc : colSub P.P = Sum.elim (fun _ : Unit => ⊤) (fun _ : Unit => ⊤) := by
+    funext s
+    cases s <;> exact congrFun (colSub_one (K := K)) ()
+  have hl : (fun s => labOf C (P.lab s)) =
+      Sum.elim (fun _ : Unit => j) (fun _ : Unit => k) := by
+    funext s
+    cases s <;> rfl
+  rw [hc, hl]
+
 /-- **The expression of the whole space has dimension one.** -/
 theorem dim_top : V.toDimCalculus.dim (PPExpr.top : PPExpr K (Y × ℝ) Unit) = 1 := by
   change V.toThresholdRank.dim PPExpr.top = _

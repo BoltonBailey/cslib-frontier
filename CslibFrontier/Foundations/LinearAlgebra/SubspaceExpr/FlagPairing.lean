@@ -82,7 +82,7 @@ dimension this is the expectation of the product under the pair law. -/
   ∑ k ∈ range F.n, ∑ l ∈ range G.n, delta F.lev k * delta G.lev l * F.pairDim G D k l
 
 theorem pairDim_comm (k l : ℕ) : F.pairDim G D k l = G.pairDim F D l k :=
-  D.dim_eq_of_eval_eq fun _ _ _ Sub => by rw [PPExpr.eval_inf, PPExpr.eval_inf, inf_comm]
+  D.dim_inf_comm (F.thr k) (G.thr l)
 
 theorem pairing_comm : F.pairing G D = G.pairing F D := by
   rw [pairing, pairing, sum_comm]
