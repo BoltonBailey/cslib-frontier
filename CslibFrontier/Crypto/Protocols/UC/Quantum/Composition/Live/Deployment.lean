@@ -24,6 +24,10 @@ preserve the caller, the reply type and the wires lent with the request.
 * `lifted` adapts the child simulator to the network of the composite.
   By `routeAccess_lifted`, its direct calls still carry their original origins.
 
+* `wrap_bindRight` and `controller_bindRight` compose the setup map on the input
+  side of each adapter. With the identity as the second map the adapter can act on a
+  machine whose setup requests already carry their origins.
+
 These are routing identities. They also hold for overlapping reservations.
 In a replacement argument disjointness lets the outer protocol run in the
 environment of the child without using the child's reserved positions.
@@ -91,6 +95,41 @@ private theorem bindRight_controller (LP : Fin n × In → Type) (LN : NetQ → 
   all_goals
     exact (ProbOracleComp.simulate_bind _ _ _).trans
       (congrArg (· >>= _) (ProbOracleComp.simulate_map_query _ _ _))
+
+/-- Translate setup requests in the outer protocol before wrapping it. -/
+theorem wrap_bindRight (L₂ : RoutedNetQ n SubIn NQ₂ → Type) (NR₂ : Type)
+    (LG B : G → Type) (r : H → G) (t : U → H)
+    (M : QMachine O (Sum.elim LS (fun u => LG (r (t u))))
+      (partySpec n SubIn SubOut ⊕ₒ (fun u => B (r (t u)))) (Sum.elim LP LN)
+      (protocolSpec n In Out NetQ NetR)) :
+    wrap L₂ NR₂ LG B r (bindRight (fun i => LG (r i)) (fun i => B (r i)) t M) =
+      wrap L₂ NR₂ LG B (r ∘ t) M := by
+  refine congrArg (QMachine.mk M.State M.init) (funext fun q => funext fun s => ?_)
+  rcases q with x | j | j
+  case inr.inr => rfl
+  case' inr.inl =>
+    dsimp only [wrap]
+    refine congrArg _ ?_
+  all_goals
+    exact (ProbOracleComp.simulate_simulate _ _ _).trans
+      (congrArg (fun h => ProbOracleComp.simulate h _) (funext fun
+        | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _))
+
+/-- Translate setup requests in the child simulator before adapting its control port. -/
+theorem controller_bindRight (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type)
+    (LG B : G → Type) (r : H → G) (t : T → H)
+    (S : QMachine D (Sum.elim L₂ (fun u => LG (r (t u))))
+      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ (fun u => B (r (t u))))
+      L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))) :
+    controller LP LN Out NetR LG B r (bindRight (fun i => LG (r i)) (fun i => B (r i)) t S) =
+      controller LP LN Out NetR LG B (r ∘ t) S := by
+  refine congrArg (QMachine.mk S.State S.init) (funext fun q => funext fun s => ?_)
+  rcases q with x | j | j
+  · rfl
+  · rfl
+  · exact congrArg _ ((ProbOracleComp.simulate_simulate _ _ _).trans
+      (congrArg (fun h => ProbOracleComp.simulate h _) (funext fun
+        | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _)))
 
 private theorem bindPort_routeCorrupt (LG B : G → Type) (r : H → G)
     (M : QMachine O (fun i => LG (r i)) (fun i => B (r i)) (Sum.elim LP LN)
