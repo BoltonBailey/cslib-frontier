@@ -11,14 +11,11 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Foundations.Combinatorics.ApproximateMajority
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Degree
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -126,70 +123,61 @@ private theorem GridRefutation.restrict {A : Finset (Fin m × Fin n)}
         ∃ s ∈ liveLarge F ls b, s.erase x = s' ∧ c ^ s x ≠ 0 := by
   classical
   intro ρ
-  have hg : ∀ v, (∃ w, Function.update (X : Fin m × Fin n → MvPolynomial _ R) x (C c) v = X w) ∨
-      ∃ a, Function.update (X : Fin m × Fin n → MvPolynomial _ R) x (C c) v = C a := fun v => by
-    rcases eq_or_ne v x with rfl | hv
-    · exact .inr ⟨c, Function.update_self ..⟩
-    · exact .inl ⟨v, Function.update_of_ne hv ..⟩
-  have hX : ∀ v ≠ x, ρ (X v) = X v := fun v hv => by simp [ρ, Function.update_of_ne hv]
-  refine ⟨⟨h.isProof.map_aeval hg, List.mem_map.2 ⟨1, h.one_mem, map_one ρ⟩, ?_,
-    fun v hv => ?_, fun v hv w hw hne hline => ?_, ?_⟩, fun b s' hs' => ?_⟩
-  · simp only [List.forall_mem_map]
-    intro p hp s hs
-    obtain ⟨u, hu, rfl, -⟩ := exists_mem_support_of_mem_support_aeval_update_X_C hs
-    rw [Finsupp.support_erase]
-    exact erase_subset_erase x (h.support_subset p hp u hu)
-  · obtain ⟨hvx, hvA⟩ := mem_erase.1 hv
-    exact List.mem_map.2 ⟨_, h.boolAxiom_mem v hvA, by simp [boolAxiom, hX v hvx]⟩
-  · obtain ⟨hvx, hvA⟩ := mem_erase.1 hv
-    obtain ⟨hwx, hwA⟩ := mem_erase.1 hw
-    exact List.mem_map.2 ⟨_, h.mul_mem v hvA w hwA hne hline, by rw [map_mul, hX v hvx, hX w hwx]⟩
-  · simp only [List.forall_mem_map]
-    refine fun f hf =>
-      (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun v => ?_) f).trans
-        (h.totalDegree_le f hf)
-    rcases hg v with ⟨w, hw⟩ | ⟨a, ha⟩
-    · exact hw ▸ totalDegree_X_le w
-    · simp [ha]
+  have hX : ∀ v ≠ x, ρ (X v) = X v := fun v hv => by simp [ρ, hv]
+  refine ⟨⟨h.isProof.map_aeval fun v =>
+      if hv : v = x then .inr ⟨c, hv ▸ Function.update_self ..⟩
+      else .inl ⟨v, Function.update_of_ne hv ..⟩,
+    List.mem_map.2 ⟨1, h.one_mem, map_one ρ⟩,
+    List.forall_mem_map.2 fun p hp s hs => by
+      obtain ⟨u, hu, rfl, -⟩ := exists_mem_support_of_mem_support_aeval_update_X_C hs
+      exact (Finsupp.support_erase (f := u)).symm ▸
+        erase_subset_erase x (h.support_subset p hp u hu),
+    fun v hv => List.mem_map.2 ⟨_, h.boolAxiom_mem v (mem_erase.1 hv).2,
+      by simp [boolAxiom, hX v (mem_erase.1 hv).1]⟩,
+    fun v hv w hw hne hline => List.mem_map.2 ⟨_,
+      h.mul_mem v (mem_erase.1 hv).2 w (mem_erase.1 hw).2 hne hline,
+      by rw [map_mul, hX v (mem_erase.1 hv).1, hX w (mem_erase.1 hw).1]⟩,
+    List.forall_mem_map.2 fun f hf => (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
+      (fun v => by by_cases hv : v = x <;> simp [hv, totalDegree_X_le]) f).trans
+        (h.totalDegree_le f hf)⟩, fun b s' hs' => ?_⟩
   obtain ⟨⟨p', hp', hs'p⟩, hholes, hlive⟩ := mem_liveLarge.1 hs'
   obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hp'
   obtain ⟨s, hs, rfl, hcs⟩ := exists_mem_support_of_mem_support_aeval_update_X_C hs'p
-  have hsub : (s.erase x).support ⊆ s.support := by
-    rw [Finsupp.support_erase]
-    exact erase_subset ..
-  refine ⟨s, mem_liveLarge.2 ⟨⟨p, hp, hs⟩, hholes.trans (card_le_card (image_subset_image hsub)),
-    fun t ht htF => hlive (t.erase x) ?_ (List.mem_map.2 ⟨_, htF, ?_⟩)⟩, rfl, hcs⟩
-  · rw [Finsupp.support_erase]
-    exact erase_subset_erase x ht
-  have hprod : ∀ u : Finset (Fin m × Fin n), x ∉ u → ρ (∏ v ∈ u, X v) = ∏ v ∈ u, X v :=
-    fun u hu => (map_prod ..).trans (prod_congr rfl fun v hv => hX v (ne_of_mem_of_not_mem hv hu))
+  refine ⟨s, mem_liveLarge.2 ⟨⟨p, hp, hs⟩,
+    hholes.trans (card_le_card (image_subset_image ((Finsupp.support_erase (f := s)).symm ▸
+      erase_subset ..))),
+    fun t ht htF => hlive (t.erase x)
+      ((Finsupp.support_erase (f := s)).symm ▸ erase_subset_erase x ht)
+      (List.mem_map.2 ⟨_, htF, ?_⟩)⟩, rfl, hcs⟩
+  have hprod (u : Finset (Fin m × Fin n)) (hu : x ∉ u) : ρ (∏ v ∈ u, X v) = ∏ v ∈ u, X v :=
+    (map_prod ..).trans (prod_congr rfl fun v hv => hX v (ne_of_mem_of_not_mem hv hu))
   by_cases hxt : x ∈ t
-  swap
+  · have hc1 : c = 1 := hc.resolve_left fun h0 =>
+      hcs (by simp [h0, zero_pow (Finsupp.mem_support_iff.1 (ht hxt))])
+    rw [← mul_prod_erase t _ hxt, map_mul, show ρ (X x) = 1 by simp [ρ, hc1], one_mul,
+      hprod _ (notMem_erase x t)]
   · rw [erase_eq_of_notMem hxt, hprod t hxt]
-  have hc1 : c = 1 := hc.resolve_left fun h0 =>
-    hcs (by rw [h0]; exact zero_pow (Finsupp.mem_support_iff.1 (ht hxt)))
-  have hρx : ρ (X x) = 1 := by simp [ρ, hc1]
-  rw [← mul_prod_erase t _ hxt, map_mul, hρx, one_mul, hprod _ (Finset.notMem_erase x t)]
 
 /-- Some hole occurs in a share `b / n` of a set of monomials with variables in at least `b`
 distinct holes. -/
 private theorem exists_mul_card_le_mul_card_filter_hole {L : Finset (Fin m × Fin n →₀ ℕ)} {b : ℕ}
     (hL : L.Nonempty) (hb : b ≠ 0) (h : ∀ s ∈ L, b ≤ #(s.support.image Prod.snd)) :
     ∃ j : Fin n, b * #L ≤ n * #{s ∈ L | j ∈ s.support.image Prod.snd} := by
+  classical
   obtain ⟨s, hs⟩ := hL
-  obtain ⟨j, -⟩ := card_pos.1 ((Nat.pos_of_ne_zero hb).trans_le (h s hs))
-  have : Nonempty (Fin n) := ⟨j⟩
-  have hn : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.2 (Fin.pos j).ne'
-  obtain ⟨k, hk⟩ := exists_mul_card_le_card_filter_of_forall (R := ℚ) (ι := Fin n) (α := L)
-    (fun j s => j ∈ (s : Fin m × Fin n →₀ ℕ).support.image Prod.snd) (r := b / n) fun s => by
-      rw [Fintype.card_fin, div_mul_cancel₀ _ hn, filter_univ_mem]
-      exact_mod_cast h _ s.property
-  refine ⟨k, ?_⟩
-  rw [Fintype.card_coe, univ_eq_attach,
-    filter_attach (fun s : Fin m × Fin n →₀ ℕ => k ∈ s.support.image Prod.snd), card_map,
-    card_attach, div_mul_eq_mul_div, div_le_iff₀ (lt_of_le_of_ne (Nat.cast_nonneg n) hn.symm),
-    mul_comm (_ : ℚ) (n : ℚ)] at hk
-  exact_mod_cast hk
+  obtain ⟨j₀, -⟩ := card_pos.1 ((Nat.pos_of_ne_zero hb).trans_le (h s hs))
+  have hsum : b * #L ≤ ∑ j : Fin n, #{s ∈ L | j ∈ s.support.image Prod.snd} := by
+    calc b * #L = ∑ _s ∈ L, b := by simp [Nat.mul_comm]
+      _ ≤ ∑ s ∈ L, #(s.support.image Prod.snd) := sum_le_sum h
+      _ = ∑ j : Fin n, #{s ∈ L | j ∈ s.support.image Prod.snd} := by
+        simp_rw [card_filter]
+        rw [sum_comm]
+        exact sum_congr rfl fun s _ => by simp only [← card_filter, filter_univ_mem]
+  obtain ⟨j, -, hj⟩ := exists_le_of_sum_le (s := (univ : Finset (Fin n))) ⟨j₀, mem_univ _⟩
+    (f := fun _ => b * #L) (g := fun j => n * #{s ∈ L | j ∈ s.support.image Prod.snd}) <| by
+      rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, ← mul_sum]
+      exact Nat.mul_le_mul_left n hsum
+  exact ⟨j, hj⟩
 
 /-- To count the live large monomials of a restricted refutation it suffices to find the
 monomials of the original refutation that they come from. -/
@@ -219,16 +207,12 @@ private theorem GridRefutation.exists_restrict_loses_share {A : Finset (Fin m ×
   set L := liveLarge F ls b
   obtain ⟨j, hj⟩ := exists_mul_card_le_mul_card_filter_hole hne hb
     fun s hs => (mem_liveLarge.1 hs).2.1
-  obtain ⟨s₀, hs₀⟩ : {s ∈ L | j ∈ s.support.image Prod.snd}.Nonempty := by
-    refine card_pos.1 (Nat.pos_of_ne_zero fun h0 => ?_)
-    rw [h0, Nat.mul_zero, Nat.le_zero] at hj
-    exact mul_ne_zero hb hne.card_pos.ne' hj
-  obtain ⟨hs₀L, hj₀⟩ := mem_filter.1 hs₀
-  obtain ⟨x, hxs, rfl⟩ := mem_image.1 hj₀
-  obtain ⟨⟨p₀, hp₀, hs₀p⟩, -⟩ := mem_liveLarge.1 hs₀L
+  obtain ⟨s₀, hs₀⟩ := card_pos.1 (show 0 < #{s ∈ L | j ∈ s.support.image Prod.snd} by
+    nlinarith [Nat.pos_of_ne_zero hb, hne.card_pos])
+  obtain ⟨x, hxs, rfl⟩ := mem_image.1 (mem_filter.1 hs₀).2
+  obtain ⟨⟨p₀, hp₀, hs₀p⟩, -⟩ := mem_liveLarge.1 (mem_filter.1 hs₀).1
   have hx : x ∈ A := h.support_subset p₀ hp₀ s₀ hs₀p hxs
   refine ⟨x, hx, ?_⟩
-  -- it suffices to find a set `T` of the share `b / (2 n)` whose monomials disappear
   suffices ∃ c : R, (c = 0 ∨ c = 1) ∧ ∃ T ⊆ L, b * #L ≤ 2 * n * #T ∧
       ∀ s ∈ T, c ^ s x ≠ 0 → s.erase x ∉ liveLarge
         (F.map (aeval (Function.update X x (C c))))
@@ -236,37 +220,26 @@ private theorem GridRefutation.exists_restrict_loses_share {A : Finset (Fin m ×
     obtain ⟨c, hc, T, hTL, hcard, hgone⟩ := this
     refine ⟨c, hc, (Nat.mul_le_mul_right _ (h.card_liveLarge_restrict_le x hc (L \ T)
       fun s hs hcs hlive => mem_sdiff.2 ⟨hs, fun hsT => hgone s hsT hcs hlive⟩)).trans ?_⟩
-    have : 2 * n * #(L \ T) + 2 * n * #T = 2 * n * #L := by
-      rw [← Nat.mul_add, card_sdiff_add_card_eq_card hTL]
-    rw [Nat.sub_mul, Nat.mul_comm #(L \ T)]
-    omega
+    rw [Nat.sub_mul]
+    exact Nat.le_sub_of_add_le (by nlinarith [card_sdiff_add_card_eq_card hTL])
   by_cases hhalf : b * #L ≤ 2 * n * #{s ∈ L | x ∈ s.support}
   · exact ⟨0, .inl rfl, _, filter_subset _ L, hhalf, fun s hs h0 _ =>
       h0 (zero_pow (Finsupp.mem_support_iff.1 (mem_filter.1 hs).2))⟩
-  -- the other monomials in the hole of `x` die under `x := 1`
   refine ⟨1, .inr rfl, {s ∈ L | x.2 ∈ s.support.image Prod.snd ∧ x ∉ s.support},
     filter_subset _ L, ?_, fun s hs _ hlive => ?_⟩
-  · have : #{s ∈ L | x.2 ∈ s.support.image Prod.snd} ≤
+  · have hsplit : #{s ∈ L | x.2 ∈ s.support.image Prod.snd} ≤
         #{s ∈ L | x.2 ∈ s.support.image Prod.snd ∧ x ∉ s.support} +
-          #{s ∈ L | x ∈ s.support} := by
-      refine (card_le_card fun s hs => ?_).trans (card_union_le _ _)
-      obtain ⟨hsL, hjs⟩ := mem_filter.1 hs
-      by_cases hxs : x ∈ s.support
-      · exact mem_union_right _ (mem_filter.2 ⟨hsL, hxs⟩)
-      · exact mem_union_left _ (mem_filter.2 ⟨hsL, hjs, hxs⟩)
-    have := hj.trans (Nat.mul_le_mul_left n this)
-    rw [Nat.mul_add] at this
-    rw [Nat.mul_assoc] at hhalf ⊢
-    omega
+          #{s ∈ L | x ∈ s.support} :=
+      (card_le_card fun s hs => by grind).trans (card_union_le _ _)
+    nlinarith
   obtain ⟨hsL, hjs, hxs⟩ := mem_filter.1 hs
   obtain ⟨w, hws, hwx⟩ := mem_image.1 hjs
   have hne : w ≠ x := fun h => hxs (h ▸ hws)
   obtain ⟨⟨p, hp, hsp⟩, -⟩ := mem_liveLarge.1 hsL
-  have hwA := h.support_subset p hp s hsp hws
-  refine (mem_liveLarge.1 hlive).2.2 {w} ?_ (List.mem_map.2 ⟨_,
-    h.mul_mem x hx w hwA hne.symm (.inr hwx.symm), by simp [Function.update_of_ne hne]⟩)
-  rw [singleton_subset_iff, Finsupp.support_erase]
-  exact mem_erase.2 ⟨hne, hws⟩
+  refine (mem_liveLarge.1 hlive).2.2 {w}
+    (singleton_subset_iff.2 ((Finsupp.support_erase (f := s)).symm ▸ mem_erase.2 ⟨hne, hws⟩))
+    (List.mem_map.2 ⟨_, h.mul_mem x hx w (h.support_subset p hp s hsp hws) hne.symm (.inr hwx.symm),
+      by simp [Function.update_of_ne hne]⟩)
 
 /-- Without live large monomials, degree reduction gives a refutation. -/
 private theorem GridRefutation.refutableInDegree_of_liveLarge_eq_empty
@@ -275,21 +248,18 @@ private theorem GridRefutation.refutableInDegree_of_liveLarge_eq_empty
     PC.RefutableInDegree F (max b 2) := by
   classical
   refine h.isProof.exists_degree_le_of_card_support_lt_or_prod_mem (d := 2) h.one_mem
-    (fun p hp s hs => or_iff_not_imp_right.2 fun hlive => ?_) (fun p hp v hv => ?_)
+    (fun p hp s hs => or_iff_not_imp_right.2 fun hlive => ?_)
+    (fun p hp v hv => by
+      obtain ⟨s, hs, hvs⟩ := (mem_vars_iff_mem_support v).1 hv
+      exact h.boolAxiom_mem v (h.support_subset p hp s hs hvs))
     h.totalDegree_le (by simp)
-  swap
-  · obtain ⟨s, hs, hvs⟩ := (mem_vars_iff_mem_support v).1 hv
-    exact h.boolAxiom_mem v (h.support_subset p hp s hs hvs)
   have hholes : #(s.support.image Prod.snd) < b := not_le.1 fun hb => by
-    have : s ∈ liveLarge F ls b :=
-      mem_liveLarge.2 ⟨⟨p, hp, hs⟩, hb, fun t ht htF => hlive ⟨t, ht, htF⟩⟩
-    simp [hempty] at this
-  rwa [card_image_of_injOn fun v hv w hw hvw => ?_] at hholes
-  by_contra hne
-  refine hlive ⟨{v, w}, insert_subset hv (singleton_subset_iff.2 hw), ?_⟩
-  rw [prod_pair hne]
-  exact h.mul_mem v (h.support_subset p hp s hs hv) w (h.support_subset p hp s hs hw) hne
-    (.inr hvw)
+    simpa [hempty] using mem_liveLarge.2 ⟨⟨p, hp, hs⟩, hb, fun t ht htF => hlive ⟨t, ht, htF⟩⟩
+  rwa [card_image_of_injOn fun v hv w hw hvw => by_contra fun hne => hlive
+    ⟨{v, w}, insert_subset hv (singleton_subset_iff.2 hw),
+      prod_pair (f := fun u => (X u : MvPolynomial _ R)) hne ▸
+        h.mul_mem v (h.support_subset p hp s hs hv) w
+          (h.support_subset p hp s hs hw) hne (.inr hvw)⟩] at hholes
 
 /-- The induction behind the tradeoff, over the set `A` of variables of the refutation. -/
 private theorem refutableInDegree_of_card_liveLarge_mul_pow_lt {b : ℕ}
@@ -305,28 +275,24 @@ private theorem refutableInDegree_of_card_liveLarge_mul_pow_lt {b : ℕ}
     obtain ⟨hb, hk⟩ := Nat.ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hlt
     obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
     obtain ⟨x, hx, c, hc, hshare⟩ := h.exists_restrict_loses_share hne hb
-    have step : ∀ c : R, c = 0 ∨ c = 1 → ∀ k', #(liveLarge
-        (F.map (aeval (Function.update X x (C c))))
-        (ls.map (aeval (Function.update X x (C c)))) b) * (2 * n - b) ^ k' < (2 * n) ^ k' →
-        PC.RefutableInDegree (F.map (aeval (Function.update X x (C c)))) (max b 2 + k') :=
-      fun c hc k' => ih _ (erase_ssubset hx) (h.restrict x hc).1
-    -- neither restriction has more live large monomials
-    have keep : ∀ c : R, c = 0 ∨ c = 1 → PC.RefutableInDegree
-        (F.map (aeval (Function.update X x (C c)))) (max b 2 + (k + 1)) := fun c hc =>
+    let ρ (c : R) := aeval (R := R)
+      (Function.update (X : Fin m × Fin n → MvPolynomial (Fin m × Fin n) R) x (C c))
+    have step (c : R) (hc : c = 0 ∨ c = 1) (k' : ℕ)
+        (h' : #(liveLarge (F.map (ρ c)) (ls.map (ρ c)) b) * (2 * n - b) ^ k' < (2 * n) ^ k') :
+        PC.RefutableInDegree (F.map (ρ c)) (max b 2 + k') :=
+      ih _ (erase_ssubset hx) (h.restrict x hc).1 h'
+    have keep (c : R) (hc : c = 0 ∨ c = 1) :
+        PC.RefutableInDegree (F.map (ρ c)) (max b 2 + (k + 1)) :=
       step c hc _ <| lt_of_le_of_lt (Nat.mul_le_mul_right _
-        (h.card_liveLarge_restrict_le x hc _ fun s hs _ _ => hs)) hlt
+        (h.card_liveLarge_restrict_le x hc _ fun _ hs _ _ => hs)) hlt
     have lose := step c hc k (Nat.mul_pow_lt_pow_of_mul_le hshare hlt)
     have hdeg : ∀ f ∈ F, f.totalDegree ≤ max b 2 + k := fun f hf =>
       (h.totalDegree_le f hf).trans (Nat.le_add_right_of_le (le_max_right b 2))
     rcases hc with rfl | rfl
-    · have other := keep 1 (.inr rfl)
-      rw [C_0] at lose
-      rw [C_1] at other
-      exact .of_aeval_update (h.boolAxiom_mem x hx) hdeg lose other
-    · have other := keep 0 (.inl rfl)
-      rw [C_1] at lose
-      rw [C_0] at other
-      exact .of_aeval_update_one (h.boolAxiom_mem x hx) hdeg lose other
+    · exact .of_aeval_update (h.boolAxiom_mem x hx) hdeg (C_0 (R := R) ▸ lose)
+        (C_1 (R := R) ▸ keep 1 (.inr rfl))
+    · exact .of_aeval_update_one (h.boolAxiom_mem x hx) hdeg (C_1 (R := R) ▸ lose)
+        (C_0 (R := R) ▸ keep 0 (.inl rfl))
 
 /-- **The size–degree tradeoff of the algebraic functional pigeonhole principle** (Theorem 5.6 of
 the ECCC preprint TR97-042 of [ImpagliazzoPudlakSgall1999], with explicit constants). A polynomial
@@ -336,52 +302,39 @@ theorem pc_refutableInDegree_algFPHP_sqrt_log_size {ls : List (MvPolynomial (Fin
     (h : PC.IsProof (algFPHP m n R) ls) (h1 : 1 ∈ ls) :
     PC.RefutableInDegree (algFPHP m n R) (2 * ⌊√(2 * n * Real.log (PC.size ls))⌋₊ + 2) := by
   classical
-  have hgrid : GridRefutation univ (algFPHP m n R) ls := by
-    refine ⟨h, h1, fun _ _ _ _ => subset_univ _,
-      fun v _ => mem_algFPHP.2 (.inr ⟨v, rfl⟩), fun v _ w _ hne hline => ?_,
+  have hgrid : GridRefutation univ (algFPHP m n R) ls :=
+    ⟨h, h1, fun _ _ _ _ => subset_univ _, fun v _ => mem_algFPHP.2 (.inr ⟨v, rfl⟩),
+      fun ⟨i, j⟩ _ ⟨i', j'⟩ _ hne hline => by
+        rcases hline with rfl | rfl
+        · exact algPHPFunctionalityAxiom_mem_algFPHP i fun h => hne (by rw [h])
+        · exact algPHP_sublist_algFPHP.subset
+            (algPHPHoleAxiom_mem_algPHP (fun h => hne (by rw [h])) j),
       fun _ => totalDegree_le_two_of_mem_algFPHP⟩
-    obtain ⟨i, j⟩ := v
-    obtain ⟨i', j'⟩ := w
-    rcases hline with rfl | rfl
-    · exact algPHPFunctionalityAxiom_mem_algFPHP i fun h => hne (by rw [h])
-    · exact algPHP_sublist_algFPHP.subset
-        (algPHPHoleAxiom_mem_algPHP (fun h => hne (by rw [h])) j)
   set t := ⌊√(2 * n * Real.log (PC.size ls))⌋₊ with ht
   set L := liveLarge (algFPHP m n R) ls (t + 1)
-  suffices ∃ k, max (t + 1) 2 + k ≤ 2 * t + 2 ∧
-      #L * (2 * n - (t + 1)) ^ k < (2 * n) ^ k by
-    obtain ⟨k, hk, hlt⟩ := this
-    obtain ⟨ms, hms, h1ms, hd⟩ := refutableInDegree_of_card_liveLarge_mul_pow_lt univ hgrid hlt
-    exact ⟨ms, hms, h1ms, hd.trans hk⟩
   rcases L.eq_empty_or_nonempty with hempty | ⟨s, hs⟩
-  · exact ⟨0, by omega, by simp [hempty]⟩
+  · exact (hgrid.refutableInDegree_of_liveLarge_eq_empty hempty).mono
+      (List.Subset.refl _) (by omega)
   obtain ⟨⟨p, hp, hsp⟩, hholes, -⟩ := mem_liveLarge.1 hs
   have htn : t + 1 ≤ n := hholes.trans ((card_le_univ _).trans_eq (Fintype.card_fin n))
-  -- the constant monomial of the line `1` is not large
-  have h0 : (0 : Fin m × Fin n →₀ ℕ) ∈ (1 : MvPolynomial (Fin m × Fin n) R).support := by
-    rw [mem_support_iff, coeff_one, ite_eq_left rfl]
-    intro h10
-    have : Subsingleton R := subsingleton_of_zero_eq_one h10.symm
-    exact mem_support_iff.1 hsp (Subsingleton.elim _ _)
-  have h0L : (0 : Fin m × Fin n →₀ ℕ) ∉ L := fun h => by
-    simpa using (mem_liveLarge.1 h).2.1
+  have h0 : (0 : Fin m × Fin n →₀ ℕ) ∈ (1 : MvPolynomial (Fin m × Fin n) R).support :=
+    mem_support_iff.2 fun h10 => mem_support_iff.1 hsp
+      ((subsingleton_of_zero_eq_one (by simpa using h10.symm)).elim _ _)
   have hLS : #L + 1 ≤ PC.size ls := by
-    rw [← card_insert_of_notMem h0L]
-    refine (card_le_card (insert_subset (mem_biUnion.2 ⟨1, List.mem_toFinset.2 h1, h0⟩)
-      fun s hs => ?_)).trans (card_biUnion_le.trans
-        (PC.sum_support_card_le_size _ fun p hp => List.mem_toFinset.1 hp))
-    obtain ⟨⟨q, hq, hsq⟩, -⟩ := mem_liveLarge.1 hs
-    exact mem_biUnion.2 ⟨q, List.mem_toFinset.2 hq, hsq⟩
+    rw [← card_insert_of_notMem (show (0 : Fin m × Fin n →₀ ℕ) ∉ L from fun h => by
+      simpa using (mem_liveLarge.1 h).2.1)]
+    exact (card_le_card (insert_subset (mem_biUnion.2 ⟨1, List.mem_toFinset.2 h1, h0⟩)
+      (filter_subset _ _))).trans (card_biUnion_le.trans
+        (PC.sum_support_card_le_size _ fun _ => List.mem_toFinset.1))
   have hS : 2 ≤ PC.size ls := le_trans (Nat.succ_le_succ (card_pos.2 ⟨s, hs⟩)) hLS
-  have ht1 : 1 ≤ t := by
-    refine Nat.le_floor ?_
+  have ht1 : 1 ≤ t := Nat.le_floor <| by
     rw [Nat.cast_one, Real.one_le_sqrt]
-    have hlog : Real.log 2 ≤ Real.log (PC.size ls) :=
-      Real.log_le_log two_pos (by exact_mod_cast hS)
+    have := Real.log_le_log two_pos (show (2 : ℝ) ≤ PC.size ls by exact_mod_cast hS)
     have := Real.log_two_gt_d9
     cast_nlinarith [show 1 ≤ n by omega]
-  refine ⟨t + 1, by omega, lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.le_of_succ_le hLS))
-    (Nat.mul_sub_pow_lt_pow_of_mul_log_lt (by omega) ?_)⟩
+  refine (refutableInDegree_of_card_liveLarge_mul_pow_lt univ hgrid (k := t + 1)
+    (lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.le_of_succ_le hLS))
+      (Nat.mul_sub_pow_lt_pow_of_mul_log_lt (by omega) ?_))).mono (List.Subset.refl _) (by omega)
   have := (Real.sqrt_lt' (by positivity)).1
     (Nat.lt_floor_add_one √(2 * n * Real.log (PC.size ls)))
   rw [← ht, sq] at this
@@ -396,22 +349,17 @@ theorem exp_sq_div_le_size_of_isProof_algFPHP [Nontrivial R]
     {ls : List (MvPolynomial (Fin m × Fin n) R)} (hn : 2 ≤ n)
     (h : PC.IsProof (algFPHP m n R) ls) (h1 : 1 ∈ ls) :
     Real.exp (((n : ℝ) - 2) ^ 2 / (32 * n)) ≤ PC.size ls := by
-  have hS : 0 < PC.size ls := by
-    have := PC.sum_support_card_le_size (ls := ls) {1} (by simpa using h1)
-    rw [sum_singleton] at this
-    exact (card_pos.2 (support_nonempty.2 one_ne_zero)).trans_le this
+  have hS : 0 < PC.size ls := Nat.zero_lt_one.trans_le
+    (by simpa using PC.sum_support_card_le_size (ls := ls) {1} (by simpa using h1))
   have hdeg := le_of_pc_refutableInDegree_algFPHP (by omega)
     (pc_refutableInDegree_algFPHP_sqrt_log_size h h1)
-  set t := ⌊√(2 * n * Real.log (PC.size ls))⌋₊
-  have hlog : 0 ≤ Real.log (PC.size ls) := Real.log_natCast_nonneg _
-  have ht : (t : ℝ) ≤ √(2 * n * Real.log (PC.size ls)) := Nat.floor_le (Real.sqrt_nonneg _)
-  have hsq := pow_le_pow_left₀ (show (0 : ℝ) ≤ ((n : ℝ) - 2) / 4 by cast_linarith)
-    (show ((n : ℝ) - 2) / 4 ≤ √(2 * n * Real.log (PC.size ls)) by
-      cast_linarith [show n ≤ 4 * t + 2 by omega]) 2
-  rw [Real.sq_sqrt (by positivity)] at hsq
+  have ht : (⌊√(2 * n * Real.log (PC.size ls))⌋₊ : ℝ) ≤ √(2 * n * Real.log (PC.size ls)) :=
+    Nat.floor_le (Real.sqrt_nonneg _)
+  have hsq : √(2 * n * Real.log (PC.size ls)) ^ 2 = 2 * n * Real.log (PC.size ls) :=
+    Real.sq_sqrt (mul_nonneg (by positivity) (Real.log_natCast_nonneg _))
   refine (Real.exp_le_exp.2 ?_).trans_eq (Real.exp_log (Nat.cast_pos.2 hS))
   rw [div_le_iff₀ (by positivity)]
-  nlinarith
+  cast_nlinarith [show n ≤ 4 * ⌊√(2 * n * Real.log (PC.size ls))⌋₊ + 2 by omega]
 
 /-- **The size of refutations of the algebraic functional pigeonhole principle is `2 ^ Ω(n)`**
 (Corollary 5.7 of the ECCC preprint TR97-042 of [ImpagliazzoPudlakSgall1999]). Along any family

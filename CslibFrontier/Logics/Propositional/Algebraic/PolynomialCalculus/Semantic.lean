@@ -102,11 +102,11 @@ functions of degree at most `d`. -/
 theorem exists_eq_mul_add_mul (hf₂ : f₂ ∈ lowDegree (ZMod 2) V d)
     (hg : g ∈ lowDegree (ZMod 2) V d) (h : ∀ x, f₁ x = 0 → f₂ x = 0 → g x = 0) :
     ∃ h₁ ∈ lowDegree (ZMod 2) V (2 * d), ∃ h₂ ∈ lowDegree (ZMod 2) V (2 * d),
-      g = h₁ * f₁ + h₂ * f₂ := by
-  have key : ∀ a b c : ZMod 2, (a = 0 → b = 0 → c = 0) → c = c * (1 + b) * a + c * b := by decide
-  refine ⟨g * (1 + f₂), ?_, g, lowDegree_mono (by omega) hg, funext fun x => key _ _ _ (h x)⟩
-  rw [Nat.two_mul]
-  exact mul_mem_lowDegree hg (add_mem (one_mem_lowDegree d) hf₂)
+      g = h₁ * f₁ + h₂ * f₂ :=
+  ⟨g * (1 + f₂), Nat.two_mul d ▸ mul_mem_lowDegree hg (add_mem (one_mem_lowDegree d) hf₂),
+    g, lowDegree_mono (by omega) hg, funext fun x =>
+      (by decide : ∀ a b c : ZMod 2, (a = 0 → b = 0 → c = 0) →
+        c = c * (1 + b) * a + c * b) _ _ _ (h x)⟩
 
 /-- **One semantic inference in polynomial calculus.** Let `f₁`, `f₂` and `g` have degree at most
 `d`, and let `g` vanish wherever `f₁` and `f₂` do. If `f₁` and `f₂` are derivable in degree `3 d`
@@ -115,8 +115,7 @@ theorem mem_cubeDerivable_of_semantic (h₁ : f₁ ∈ cubeDerivable F (3 * d))
     (hf₁ : f₁ ∈ lowDegree (ZMod 2) V d) (h₂ : f₂ ∈ cubeDerivable F (3 * d))
     (hf₂ : f₂ ∈ lowDegree (ZMod 2) V d) (hg : g ∈ lowDegree (ZMod 2) V d)
     (h : ∀ x, f₁ x = 0 → f₂ x = 0 → g x = 0) : g ∈ cubeDerivable F (3 * d) := by
-  obtain ⟨a, ha, b, hb, hab⟩ := exists_eq_mul_add_mul hf₂ hg h
-  rw [hab]
+  obtain ⟨a, ha, b, hb, rfl⟩ := exists_eq_mul_add_mul hf₂ hg h
   exact add_mem (mul_mem_cubeDerivable h₁ hf₁ ha (by omega))
     (mul_mem_cubeDerivable h₂ hf₂ hb (by omega))
 
@@ -130,9 +129,7 @@ theorem mem_cubeDerivable_of_isSemanticDerivation {k : ℕ} {L : Fin k → (V �
   rcases hder j with ⟨f, hf, hfL⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
   · obtain rfl := injective_setOf_eq_zero hfL
     exact mem_cubeDerivable_of_mem hf (lowDegree_mono (by omega) (hL j))
-  · have : L j = 0 := injective_setOf_eq_zero (huniv.trans (by simp))
-    rw [this]
-    exact zero_mem _
+  · exact (injective_setOf_eq_zero (huniv.trans (by simp)) : L j = 0) ▸ zero_mem _
   · exact mem_cubeDerivable_of_semantic (ih i₁ h₁) (hL i₁) (ih i₂ h₂) (hL i₂) (hL j)
       fun x hx₁ hx₂ => hsub ⟨hx₁, hx₂⟩
 
@@ -141,11 +138,9 @@ theorem mem_cubeDerivable_of_isSemanticDerivation {k : ℕ} {L : Fin k → (V �
 theorem RefutableInDegree.one_mem_cubeDerivable (h : RefutableInDegree F d) :
     (1 : (V → Bool) → ZMod 2) ∈ cubeDerivable F (3 * d) := by
   obtain ⟨k, L, hL, hder, j₀, hj₀⟩ := h
-  -- the line without zeros is the constant `1`
-  have : L j₀ = 1 := funext fun x => by
-    have h01 : ∀ a : ZMod 2, a ≠ 0 → a = 1 := by decide
-    exact h01 _ (Set.eq_empty_iff_forall_notMem.1 hj₀ x)
-  exact this ▸ mem_cubeDerivable_of_isSemanticDerivation hL hder j₀
+  have h1 : L j₀ = 1 := funext fun x =>
+    ZMod.eq_one_of_ne_zero (Set.eq_empty_iff_forall_notMem.1 hj₀ x)
+  exact h1 ▸ mem_cubeDerivable_of_isSemanticDerivation hL hder j₀
 
 /-- A semantic refutation of degree at most `d` of the functions of inputs `G` gives a formal
 polynomial calculus refutation of `G` with the Boolean axioms of degree at most `e + 1`, for every
@@ -153,9 +148,8 @@ polynomial calculus refutation of `G` with the Boolean axioms of degree at most 
 theorem RefutableInDegree.pc_refutableInDegree [Fintype V] {G : List (MvPolynomial V (ZMod 2))}
     {e : ℕ} (h : RefutableInDegree (evalCubeHom V (ZMod 2) '' {g | g ∈ G}) d) (he : 3 * d ≤ e)
     (hG : ∀ g ∈ G, g.totalDegree ≤ e + 1) :
-    PC.RefutableInDegree (G ++ boolAxioms V (ZMod 2)) (e + 1) := by
-  have : Nontrivial (ZMod 2) := ⟨0, 1, by decide⟩
-  exact PC.RefutableInDegree.of_one_mem_cubeDerivable hG
+    PC.RefutableInDegree (G ++ boolAxioms V (ZMod 2)) (e + 1) :=
+  PC.RefutableInDegree.of_one_mem_cubeDerivable hG
     (cubeDerivable_mono subset_rfl he h.one_mem_cubeDerivable)
 
 /-! ### Modulo an ideal -/
@@ -166,20 +160,14 @@ not vanish is a multiple of `e`. -/
 theorem mem_ideal_of_forall_eq_zero [Finite V] {I : Ideal ((V → Bool) → ZMod 2)}
     {f : (V → Bool) → ZMod 2} (hf : ∀ x, (∀ e ∈ I, e x = 0) → f x = 0) : f ∈ I := by
   classical
-  have : Fintype V := Fintype.ofFinite V
+  have := Fintype.ofFinite V
   rw [← Finset.univ_sum_single f]
   refine Submodule.sum_mem _ fun x _ => ?_
   by_cases hx : ∀ e ∈ I, e x = 0
-  · rw [hf x hx, Pi.single_zero]
-    exact I.zero_mem
-  obtain ⟨e, he, hex⟩ : ∃ e ∈ I, e x ≠ 0 := by simpa using hx
-  have heq : Pi.single x (f x) = Pi.single x (f x) * e := by
-    funext y
-    rcases eq_or_ne y x with rfl | hy
-    · simp [ZMod.eq_one_of_ne_zero hex]
-    · simp [hy]
-  rw [heq]
-  exact I.mul_mem_left _ he
+  · simp [hf x hx]
+  · obtain ⟨e, he, hex⟩ : ∃ e ∈ I, e x ≠ 0 := by simpa using hx
+    exact (funext fun y => by grind [Pi.mul_apply, ZMod.eq_one_of_ne_zero hex] :
+      Pi.single x (f x) = Pi.single x (f x) * e) ▸ I.mul_mem_left _ he
 
 /-- **One semantic inference modulo an ideal**, Lemma 4.10 of
 [AlekseevGryaznovItsyksonPitassiRobereTzameret2026]. Let `f₁`, `f₂` and `g` have degree at most `d`,
@@ -190,17 +178,15 @@ theorem mem_cubeDerivableModulo_of_semantic [Finite V] {I : Ideal ((V → Bool) 
     (h₂ : f₂ ∈ cubeDerivableModulo I F (3 * d)) (hf₂ : f₂ ∈ lowDegree (ZMod 2) V d)
     (hg : g ∈ lowDegree (ZMod 2) V d)
     (h : ∀ x, (∀ e ∈ I, e x = 0) → f₁ x = 0 → f₂ x = 0 → g x = 0) :
-    g ∈ cubeDerivableModulo I F (3 * d) := by
-  have key : ∀ a b c : ZMod 2, (a = 0 → b = 0 → c = 0) → c - (c * (1 + b) * a + c * b) = 0 := by
-    decide
-  exact mem_cubeDerivableModulo_of_sub_mem_of_mem
+    g ∈ cubeDerivableModulo I F (3 * d) :=
+  mem_cubeDerivableModulo_of_sub_mem_of_mem
     (add_mem (mul_mem_cubeDerivableModulo h₁ hf₁
         (mul_mem_lowDegree hg (add_mem (one_mem_lowDegree d) hf₂)) (by omega))
       (mul_mem_cubeDerivableModulo h₂ hf₂ hg (by omega)))
     (lowDegree_mono (by omega) hg)
-    (mem_ideal_of_forall_eq_zero fun x hx => by
-      simp only [Pi.sub_apply, Pi.add_apply, Pi.mul_apply, Pi.one_apply]
-      exact key _ _ _ (h x hx))
+    (mem_ideal_of_forall_eq_zero fun x hx =>
+      (by decide : ∀ a b c : ZMod 2, (a = 0 → b = 0 → c = 0) →
+        c - (c * (1 + b) * a + c * b) = 0) _ _ _ (h x hx))
 
 /-- Over `ZMod 2`, two values that vanish together are equal. -/
 private theorem zmod_two_sub_eq_zero_of_iff {a b : ZMod 2} (h : a = 0 ↔ b = 0) : b - a = 0 := by
@@ -220,16 +206,14 @@ theorem mem_cubeDerivableModulo_of_isSemanticDerivation [Finite V]
     (j : Fin k) : L j ∈ cubeDerivableModulo I F (3 * d) := by
   induction j using WellFoundedLT.induction with | _ j ih => ?_
   rcases hder j with ⟨f, hf, hfL⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
-  · refine mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem 0 hf)
-      (lowDegree_mono (by omega) (hL j)) (mem_ideal_of_forall_eq_zero fun x hx => ?_)
-    have hx' := Set.ext_iff.1 hfL x
-    rw [Pi.sub_apply]
-    exact zmod_two_sub_eq_zero_of_iff
-      ⟨fun h => hx'.1 (fun _ => h) hx, fun h => hx'.2 (fun _ => h) hx⟩
-  · refine mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert 0 F)
-      (lowDegree_mono (by omega) (hL j)) (mem_ideal_of_forall_eq_zero fun x hx => ?_)
-    have hx' : (∀ e ∈ I, e x = 0) → L j x = 0 := Set.eq_univ_iff_forall.1 huniv x
-    simpa using hx' hx
+  · exact mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem 0 hf)
+      (lowDegree_mono (by omega) (hL j)) (mem_ideal_of_forall_eq_zero fun x hx =>
+        zmod_two_sub_eq_zero_of_iff
+          ⟨fun h => (Set.ext_iff.1 hfL x).1 (fun _ => h) hx,
+           fun h => (Set.ext_iff.1 hfL x).2 (fun _ => h) hx⟩)
+  · exact mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert 0 F)
+      (lowDegree_mono (by omega) (hL j)) (mem_ideal_of_forall_eq_zero fun x hx => by
+        simpa using Set.eq_univ_iff_forall.1 huniv x hx)
   · exact mem_cubeDerivableModulo_of_semantic (ih i₁ h₁) (hL i₁) (ih i₂ h₂) (hL i₂) (hL j)
       fun x hx hx₁ hx₂ => hsub ⟨fun _ => hx₁, fun _ => hx₂⟩ hx
 
@@ -248,57 +232,36 @@ theorem mem_cubeDerivableModulo_of_mul_lines [Finite V]
     f ∈ cubeDerivableModulo I F (3 * (k + max d₀ d)) := by
   have hDQ (j : Fin t) : Q j ∈ lowDegree (ZMod 2) V (k + max d₀ d) :=
     lowDegree_mono (by omega) (hQ j).1
-  have hval (x : V → Bool) (hx : ∀ e ∈ I, e x = 0) (j : Fin t) : Q j x = f x * P j x := by
-    have h := hx _ (hQ j).2
-    rw [Pi.sub_apply, Pi.mul_apply, sub_eq_zero] at h
-    exact h.symm
+  have hval (x : V → Bool) (hx : ∀ e ∈ I, e x = 0) (j : Fin t) : Q j x = f x * P j x :=
+    (sub_eq_zero.1 (hx _ (hQ j).2)).symm
   -- every line, multiplied by `f`, is derivable modulo `I`
   have hder (j : Fin t) : Q j ∈ cubeDerivableModulo I F (3 * (k + max d₀ d)) := by
     induction j using WellFoundedLT.induction with | _ j ih => ?_
     rcases hπ.1 j with ⟨g, hg, hgP⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
     · obtain ⟨g', hg', hgg'⟩ := hF g hg
-      have hPg : P j - g' ∈ I := by
-        refine mem_ideal_of_forall_eq_zero fun x hx => ?_
-        have hiff := Set.ext_iff.1 hgP ⟨x, hΩ x hx⟩
-        change (g x = 0 ↔ P j x = 0) at hiff
-        have hgx := hx _ hgg'
-        rw [Pi.sub_apply, sub_eq_zero] at hgx
-        rw [Pi.sub_apply, hgx]
-        exact zmod_two_sub_eq_zero_of_iff hiff
-      have hg'der : g' ∈ cubeDerivableModulo I F (3 * (k + max d₀ d)) :=
-        mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem 0 hg)
-          (lowDegree_mono (by omega) hg') hgg'
       refine mem_cubeDerivableModulo_of_sub_mem_of_mem
-        (mul_mem_cubeDerivableModulo hg'der hg' hf (by omega))
-        (lowDegree_mono (by omega) (hQ j).1) ?_
-      have heq : Q j - f * g' = -(f * P j - Q j) + f * (P j - g') := by ring
-      rw [heq]
-      exact I.add_mem (I.neg_mem (hQ j).2) (I.mul_mem_left f hPg)
-    · have hP : P j ∈ I := mem_ideal_of_forall_eq_zero fun x hx =>
-        (Set.eq_univ_iff_forall.1 huniv) ⟨x, hΩ x hx⟩
-      refine mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert 0 F)
-        (lowDegree_mono (by omega) (hQ j).1) ?_
-      have heq : Q j - 0 = f * P j - (f * P j - Q j) := by ring
-      rw [heq]
-      exact I.sub_mem (I.mul_mem_left f hP) (hQ j).2
+        (mul_mem_cubeDerivableModulo
+          (mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem 0 hg)
+            (lowDegree_mono (by omega) hg') hgg') hg' hf (by omega))
+        (lowDegree_mono (by omega) (hQ j).1) (mem_ideal_of_forall_eq_zero fun x hx => by
+          simp [hval x hx, sub_eq_zero.1 (hx _ hgg'),
+            sub_eq_zero.1 (zmod_two_sub_eq_zero_of_iff (Set.ext_iff.1 hgP ⟨x, hΩ x hx⟩))])
+    · exact mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert 0 F)
+        (lowDegree_mono (by omega) (hQ j).1) (mem_ideal_of_forall_eq_zero fun x hx => by
+          simp [hval x hx, show P j x = 0 from Set.eq_univ_iff_forall.1 huniv ⟨x, hΩ x hx⟩])
     · refine mem_cubeDerivableModulo_of_semantic (ih i₁ h₁) (hDQ i₁) (ih i₂ h₂) (hDQ i₂) (hDQ j)
         fun x hx hx₁ hx₂ => ?_
       rw [hval x hx] at hx₁ hx₂ ⊢
       rcases eq_or_ne (f x) 0 with h0 | h0
-      · rw [h0, zero_mul]
-      have hmem : (⟨x, hΩ x hx⟩ : Ω) ∈ {y : Ω | P j y = 0} :=
-        hsub ⟨(mul_eq_zero.1 hx₁).resolve_left h0, (mul_eq_zero.1 hx₂).resolve_left h0⟩
-      have hPj : P j x = 0 := hmem
-      rw [hPj, mul_zero]
+      · simp [h0]
+      · rw [show P j x = 0 from hsub (a := ⟨x, hΩ x hx⟩)
+          ⟨(mul_eq_zero.1 hx₁).resolve_left h0, (mul_eq_zero.1 hx₂).resolve_left h0⟩, mul_zero]
   -- the last line is `1` on the points, so `f` is congruent to its multiple by `f`
   obtain ⟨j₀, hj₀⟩ := hπ.2
-  have hP1 : P j₀ - 1 ∈ I := mem_ideal_of_forall_eq_zero fun x hx => by
-    have hne : P j₀ x ≠ 0 := fun h => Set.eq_empty_iff_forall_notMem.1 hj₀ ⟨x, hΩ x hx⟩ h
-    rw [Pi.sub_apply, Pi.one_apply, ZMod.eq_one_of_ne_zero hne, sub_self]
-  refine mem_cubeDerivableModulo_of_sub_mem_of_mem (hder j₀) (lowDegree_mono (by omega) hf) ?_
-  have heq : f - Q j₀ = (f * P j₀ - Q j₀) - f * (P j₀ - 1) := by ring
-  rw [heq]
-  exact I.sub_mem (hQ j₀).2 (I.mul_mem_left f hP1)
+  exact mem_cubeDerivableModulo_of_sub_mem_of_mem (hder j₀) (lowDegree_mono (by omega) hf)
+    (mem_ideal_of_forall_eq_zero fun x hx => by
+      simp [hval x hx, ZMod.eq_one_of_ne_zero fun h =>
+        Set.eq_empty_iff_forall_notMem.1 hj₀ ⟨x, hΩ x hx⟩ h])
 
 /-- **A refutation from point indicators.** Let the axioms `F` have degree at most `d₀` modulo `I`
 and no common zero among the common zeros of `I`, and let every common zero of `I` have an
@@ -312,7 +275,7 @@ theorem one_mem_cubeDerivableModulo_of_indicator [Finite V] {I : Ideal ((V → B
       χ x = 1 ∧ ∀ y, (∀ e ∈ I, e y = 0) → y ≠ x → χ y = 0) :
     (1 : (V → Bool) → ZMod 2) ∈ cubeDerivableModulo I F (d₀ + D) := by
   classical
-  have : Fintype V := Fintype.ofFinite V
+  have := Fintype.ofFinite V
   have hpt (x : V → Bool) : ∃ u ∈ cubeDerivableModulo I F (d₀ + D),
       ∀ y, (∀ e ∈ I, e y = 0) → u y = if y = x then 1 else 0 := by
     by_cases hx : ∀ e ∈ I, e x = 0
@@ -322,22 +285,15 @@ theorem one_mem_cubeDerivableModulo_of_indicator [Finite V] {I : Ideal ((V → B
       refine ⟨χ * f', mul_mem_cubeDerivableModulo (mem_cubeDerivableModulo_of_sub_mem
         (Set.mem_insert_of_mem 0 hf) (lowDegree_mono (by omega) hf') hff') hf' hχ (by omega),
         fun y hy => ?_⟩
-      have h := hy _ hff'
-      rw [Pi.sub_apply, sub_eq_zero] at h
-      rw [Pi.mul_apply, h]
       split_ifs with hyx
-      · rw [hyx, hχx, one_mul, ZMod.eq_one_of_ne_zero hfx]
-      · rw [hχy y hy hyx, zero_mul]
-    · refine ⟨0, zero_mem _, fun y hy => ?_⟩
-      rw [Pi.zero_apply, ite_eq_right]
-      rintro rfl
-      exact hx hy
+      · simp [hyx, sub_eq_zero.1 (hx _ hff'), hχx, ZMod.eq_one_of_ne_zero hfx]
+      · simp [hχy y hy hyx]
+    · exact ⟨0, zero_mem _, fun y hy => by simp [show y ≠ x from fun h => hx (h ▸ hy)]⟩
   choose u hu hux using hpt
-  refine mem_cubeDerivableModulo_of_sub_mem_of_mem
-    (Submodule.sum_mem _ (t := Finset.univ) fun x _ => hu x)
-    (one_mem_lowDegree _) (mem_ideal_of_forall_eq_zero fun y hy => ?_)
-  rw [Pi.sub_apply, Finset.sum_apply, Finset.sum_congr rfl fun x _ => hux x y hy,
-    Finset.sum_ite_eq, ite_eq_left (Finset.mem_univ _), Pi.one_apply, sub_self]
+  exact mem_cubeDerivableModulo_of_sub_mem_of_mem
+    (Submodule.sum_mem _ fun x (_ : x ∈ Finset.univ) => hu x)
+    (one_mem_lowDegree _) (mem_ideal_of_forall_eq_zero fun y hy => by
+      simp [Finset.sum_apply, hux _ y hy])
 
 /-- **A refutation on few variables.** Axioms of degree at most `d₀` on `n` variables without a
 common zero are refuted in degree `d₀ + n`: every point has an indicator of degree at most `n`. -/
@@ -345,8 +301,7 @@ theorem one_mem_cubeDerivable_of_forall_exists_ne_zero [Fintype V] {d₀ : ℕ}
     (hF : ∀ f ∈ F, f ∈ lowDegree (ZMod 2) V d₀) (hunsat : ∀ x, ∃ f ∈ F, f x ≠ 0) :
     (1 : (V → Bool) → ZMod 2) ∈ cubeDerivable F (d₀ + Fintype.card V) := by
   classical
-  rw [← cubeDerivableModulo_bot]
-  exact one_mem_cubeDerivableModulo_of_indicator
+  exact cubeDerivableModulo_bot (R := ZMod 2) ▸ one_mem_cubeDerivableModulo_of_indicator
     (fun f hf => ⟨f, hF f hf, Ideal.mem_bot.2 (sub_self f)⟩) (fun x _ => hunsat x)
     fun x _ => ⟨Pi.single x 1, mem_lowDegree_self _, Pi.single_eq_same x 1,
       fun y _ hy => Pi.single_eq_of_ne hy 1⟩

@@ -247,9 +247,7 @@ theorem SPCertificate.IsRefutation.not_exists_common_zero [CommSemiring K] [Nont
     {F : List (MvPolynomial V K)} {C : SPCertificate V K F.length} (h : C.IsRefutation F) :
     ¬ ∃ x : V → K, ∀ f ∈ F, MvPolynomial.eval x f = 0 := by
   rintro ⟨x, hx⟩
-  have h1 := h.eval_eq_zero hx
-  rw [map_one] at h1
-  exact one_ne_zero h1
+  simpa using h.eval_eq_zero hx
 
 /-- **Boolean-cube soundness of constant-depth `IPS`**: a constant-depth `IPS` refutation of
 `F ++ boolAxioms V K` rules out Boolean solutions of `F`. -/
@@ -295,12 +293,9 @@ theorem Certificate.IsSyntacticallyMultilinear.poly_mem_restrictDegree [CommSemi
     {C : Certificate V R m} (hC : C.IsSyntacticallyMultilinear) :
     C.poly ∈ MvPolynomial.restrictDegree (V ⊕ Fin m) R 1 := by
   classical
-  have hren : C.poly = C.circuit.eval (arithInterpretationWith R MvPolynomial.C)
-      (X ∘ C.wireVar) 0 :=
-    Circuit.rename_polynomial C.circuit C.wireVar 0
-  rw [hren]
+  rw [Certificate.poly, Circuit.rename_polynomial]
   exact C.circuit.program.trace_mem_restrictDegree hC.1 id (X ∘ C.wireVar)
-    (fun i => {C.wireVar i}) (fun i j hij => Finset.disjoint_singleton.mpr (hC.2.ne hij))
+    (fun i => {C.wireVar i}) (fun _ _ hij => Finset.disjoint_singleton.mpr (hC.2.ne hij))
     (fun _ => vars_X_subset) (fun i => MvPolynomial.X_mem_restrictDegree le_rfl (C.wireVar i))
     (C.circuit.outputs 0)
 
@@ -337,10 +332,9 @@ structure FormulaCertificate (V R : Type*) (m : ℕ) where
 
 /-- Compiling a `FormulaCertificate` preserves its formal polynomial. -/
 @[simp] theorem FormulaCertificate.poly_toCertificate [CommSemiring R] {m : ℕ}
-    (F : FormulaCertificate V R m) : F.toCertificate.poly = F.poly := by
-  simp only [toCertificate, Certificate.poly, FormulaCertificate.poly]
-  congr 1
-  exact F.formula.eval_toCircuit (arithInterpretationWith R MvPolynomial.C) X 0
+    (F : FormulaCertificate V R m) : F.toCertificate.poly = F.poly :=
+  congrArg (MvPolynomial.rename F.wireVar)
+    (F.formula.eval_toCircuit (arithInterpretationWith R MvPolynomial.C) X 0)
 
 /-- A `FormulaCertificate` proof of `q` from `F_sys`. -/
 @[expose] def FormulaCertificate.IsProof [CommSemiring R] (F_sys : List (MvPolynomial V R))
@@ -363,23 +357,18 @@ private theorem formula_isSM_of_toCircuit {n : ℕ} (G : Formula (arithSignature
   induction G with
   | input _ => trivial
   | gate op args ih =>
-    dsimp only [Circuit.IsSyntacticallyMultilinear, Formula.toCircuit] at hc
-    rw [Program.isDecomposableAt_iff_decomposesOver, Circuit.decomposesOver_comp,
+    rw [Circuit.IsSyntacticallyMultilinear, Formula.toCircuit,
+      Program.isDecomposableAt_iff_decomposesOver, Circuit.decomposesOver_comp,
       Circuit.decomposesOver_pi, Circuit.decomposesOver_oneGate] at hc
     refine ⟨fun hop a b hab => ?_, fun a => ih a ((Program.isDecomposableAt_iff_decomposesOver
       _ _).2 (hc.1 a))⟩
-    have hdisj := hc.2 hop hab
-    dsimp only at hdisj
     have hsupp (u : Fin ((arithSignature R).Arity op)) :
         ((Circuit.pi fun j => (args j).toCircuit).program.wireSupport
-          ((Circuit.pi fun j => (args j).toCircuit).outputs (id u))).biUnion
-          (fun i => {i}) = (args u).varSupport := by
-      rw [← Program.trace_supportInterpretation]
-      change (Circuit.pi fun j => (args j).toCircuit).eval
-        (supportInterpretation (arithSignature R) n) (fun i => {i}) u = _
-      rw [Circuit.eval_pi]
-      exact (args u).eval_toCircuit _ _ 0
-    rwa [hsupp a, hsupp b] at hdisj
+          ((Circuit.pi fun j => (args j).toCircuit).outputs u)).biUnion (fun i => {i}) =
+          (args u).varSupport :=
+      (Program.trace_supportInterpretation ..).symm.trans <|
+        (congrFun (Circuit.eval_pi ..) u).trans ((args u).eval_toCircuit _ _ 0)
+    simpa only [id_eq, hsupp] using hc.2 hop hab
 
 /-- Compiling a `FormulaCertificate` preserves syntactic multilinearity. -/
 theorem FormulaCertificate.isSyntacticallyMultilinear_iff_toCertificate {m : ℕ}
@@ -392,9 +381,9 @@ theorem FormulaCertificate.isSyntacticallyMultilinear_iff_toCertificate {m : ℕ
 /-- Every syntactically multilinear `FormulaCertificate` computes a multilinear polynomial. -/
 theorem FormulaCertificate.IsSyntacticallyMultilinear.poly_mem_restrictDegree [CommSemiring R]
     {m : ℕ} {F : FormulaCertificate V R m} (hF : F.IsSyntacticallyMultilinear) :
-    F.poly ∈ MvPolynomial.restrictDegree (V ⊕ Fin m) R 1 := by
-  rw [← F.poly_toCertificate]
-  exact (F.isSyntacticallyMultilinear_iff_toCertificate.1 hF).poly_mem_restrictDegree
+    F.poly ∈ MvPolynomial.restrictDegree (V ⊕ Fin m) R 1 :=
+  F.poly_toCertificate ▸
+    (F.isSyntacticallyMultilinear_iff_toCertificate.1 hF).poly_mem_restrictDegree
 
 /-- Soundness of `FormulaCertificate` proofs over any commutative semiring. -/
 theorem FormulaCertificate.IsProof.eval_eq_zero [CommSemiring R] {F_sys : List (MvPolynomial V R)}
@@ -408,9 +397,7 @@ theorem FormulaCertificate.IsRefutation.not_exists_common_zero [CommSemiring R] 
     {F_sys : List (MvPolynomial V R)} {F : FormulaCertificate V R F_sys.length}
     (h : F.IsRefutation F_sys) : ¬ ∃ x : V → R, ∀ f ∈ F_sys, MvPolynomial.eval x f = 0 := by
   rintro ⟨x, hx⟩
-  have h1 := h.eval_eq_zero hx
-  rw [map_one] at h1
-  exact one_ne_zero h1
+  simpa using h.eval_eq_zero hx
 
 /-- Boolean-cube soundness of `FormulaCertificate` refutations. -/
 theorem FormulaCertificate.IsRefutation.not_isBoolSolution [CommRing R] [Nontrivial R] [Fintype V]
@@ -470,10 +457,7 @@ placeholder (`IPS_LIN'`). -/
 theorem IsLinearInAxioms.isLinearInFirstAxiom [CommSemiring R] {k : ℕ}
     {P : MvPolynomial (V ⊕ Fin (k + 1)) R} (hP : IsLinearInAxioms P) :
     IsLinearInFirstAxiom P := fun d hd htrail => by
-  have hsum := hP d hd
-  rw [Fin.sum_univ_succ] at hsum
-  have h0 : (∑ j : Fin k, d (Sum.inr j.succ)) = 0 := Finset.sum_eq_zero fun j _ => htrail j
-  omega
+  simpa [Fin.sum_univ_succ, Finset.sum_eq_zero fun j _ => htrail j] using hP d hd
 
 /-- **Automatic `IPS_LIN'` for multilinear `IPS`**: any multilinear polynomial
 `P ∈ restrictDegree (V ⊕ Fin (k + 1)) R 1` satisfying `substZero P = 0` is automatically linear in
@@ -488,22 +472,13 @@ theorem isLinearInFirstAxiom_of_mem_restrictDegree [CommSemiring R] {k : ℕ}
   by_contra hne
   have hall : ∀ i : Fin (k + 1), d (Sum.inr i) = 0 := Fin.cases (by omega) htrail
   let dV : V →₀ ℕ := d.comapDomain Sum.inl Sum.inl_injective.injOn
-  have hmap : Finsupp.mapDomain (Sum.inl : V → V ⊕ Fin (k + 1)) dV = d := by
-    ext u
-    cases u with
-    | inl v => exact Finsupp.mapDomain_apply_of_injective Sum.inl_injective dV v
-    | inr i =>
-      rw [hall i]
-      exact Finsupp.mapDomain_of_notMem_range dV (Sum.inr i) fun ⟨_, h⟩ => nomatch h
-  have hkill : substZero P = P.killCompl Sum.inl_injective := by
-    rw [substZero, killCompl]
-    refine congrArg (fun g => aeval g P) (funext fun u => ?_)
-    cases u with
-    | inl v => simp
-    | inr i => simp
+  have hmap : Finsupp.mapDomain (Sum.inl : V → V ⊕ Fin (k + 1)) dV = d :=
+    Finsupp.ext (Sum.rec (Finsupp.mapDomain_apply_of_injective Sum.inl_injective dV) fun i => by
+      rw [hall i, Finsupp.mapDomain_of_notMem_range _ _ fun ⟨_, h⟩ => nomatch h])
   have hcoeff := MvPolynomial.coeff_killCompl Sum.inl_injective (p := P) (s := dV)
-  rw [← hkill, h0, hmap] at hcoeff
-  simp only [AddMonoidAlgebra.coeff_zero] at hcoeff
+  rw [show P.killCompl Sum.inl_injective = substZero P from
+    congrArg (fun g => aeval g P) (funext (Sum.rec (fun _ => by simp) fun _ => by simp)),
+    h0, hmap, AddMonoidAlgebra.coeff_zero] at hcoeff
   exact (mem_support_iff.1 hd) hcoeff.symm
 
 /-- `linearCoeff P i` preserves multilinearity (`restrictDegree _ _ 1`). -/
@@ -512,43 +487,21 @@ theorem linearCoeff_mem_restrictDegree [CommSemiring R] {m : ℕ}
     (hml : P ∈ MvPolynomial.restrictDegree (V ⊕ Fin m) R 1) :
     linearCoeff P i ∈ MvPolynomial.restrictDegree V R 1 := by
   classical
-  rw [P.as_sum, linearCoeff, map_sum]
-  refine Submodule.sum_mem _ fun d hd => ?_
-  rw [aeval_monomial, algebraMap_eq, Finsupp.prod]
-  by_cases hother : ∀ j : Fin m, j ≠ i → d (Sum.inr j) = 0
-  · let dV : V →₀ ℕ := d.comapDomain Sum.inl Sum.inl_injective.injOn
-    have hprod : (∏ u ∈ d.support,
-        (Sum.elim (X : V → MvPolynomial V R) (Pi.single i 1) u) ^ d u) = monomial dV (1 : R) := by
-      have hsub : d.support ⊆ insert (Sum.inr i) (dV.support.image Sum.inl) := by
-        intro u hu
-        cases u with
-        | inl v =>
-          have hv : d (Sum.inl v) ≠ 0 := Finsupp.mem_support_iff.1 hu
-          exact Finset.mem_insert_of_mem
-            (Finset.mem_image.2 ⟨v, Finsupp.mem_support_iff.2 hv, rfl⟩)
-        | inr j =>
-          by_cases hji : j = i
-          · exact hji ▸ Finset.mem_insert_self _ _
-          · exact absurd (hother j hji) (Finsupp.mem_support_iff.1 hu)
-      rw [Finset.prod_subset hsub]
-      · rw [Finset.prod_insert (by simp), Sum.elim_inr, Pi.single_eq_same, one_pow, one_mul,
-          Finset.prod_image (fun _ _ _ _ hab => Sum.inl_injective hab),
-          monomial_eq, map_one, one_mul, Finsupp.prod]
-        exact Finset.prod_congr rfl fun v _ => by simp [dV]
-      · intro u _ hnot
-        rw [Finsupp.notMem_support_iff.1 hnot, pow_zero]
-    rw [hprod, C_mul_monomial, mul_one, mem_restrictDegree]
-    intro e he v
-    rw [Finset.mem_singleton.1 (support_monomial_subset he)]
-    exact (mem_restrictDegree _ _ _).1 hml d hd (Sum.inl v)
-  · push Not at hother
-    obtain ⟨j, hji, hj⟩ := hother
-    have hzero : (∏ u ∈ d.support,
-        (Sum.elim (X : V → MvPolynomial V R) (Pi.single i 1) u) ^ d u) = 0 :=
-      Finset.prod_eq_zero (Finsupp.mem_support_iff.2 hj)
-        (by simp [Pi.single_eq_of_ne hji, zero_pow hj])
-    rw [hzero, mul_zero]
-    exact Submodule.zero_mem _
+  rw [show linearCoeff P i =
+      MvPolynomial.map (MvPolynomial.eval (Pi.single i 1)) (sumAlgEquiv R V (Fin m) P) from
+    congrArg (fun φ : MvPolynomial (V ⊕ Fin m) R →ₐ[R] MvPolynomial V R => φ P)
+      (MvPolynomial.algHom_ext (f := aeval (Sum.elim X (Pi.single i 1)))
+        (g := (MvPolynomial.mapAlgHom (MvPolynomial.aeval (Pi.single i 1))).comp
+          (sumAlgEquiv R V (Fin m)).toAlgHom)
+        (Sum.rec (fun _ => by simp) fun j => by by_cases h : j = i <;> simp [h])),
+    mem_restrictDegree]
+  intro e he v
+  obtain ⟨f, hf⟩ := support_nonempty (p := (sumAlgEquiv R V (Fin m) P).coeff e).2 fun h0 =>
+    (mem_support_iff.1 he) (by rw [coeff_map, h0, map_zero])
+  have hmem : e.sumElim f ∈ P.support := mem_support_iff.2 <| by
+    simpa [sumAlgEquiv, AddMonoidAlgebra.curryAlgEquiv, AddMonoidAlgebra.curryRingEquiv,
+      AddMonoidAlgebra.curryAddEquiv, AddMonoidAlgebra.domCongr] using mem_support_iff.1 hf
+  simpa using (mem_restrictDegree _ _ _).1 hml _ hmem (Sum.inl v)
 
 /-- **Polynomial-level functional lower-bound identity** [ForbesShpilkaTzameretWigderson2021]:
 if `P` is linear in the first axiom placeholder (`IsLinearInFirstAxiom P`) and
@@ -564,43 +517,22 @@ theorem eval_mul_linearCoeff_zero_eq_one [CommSemiring R] {f : MvPolynomial V R}
   have h1 : MvPolynomial.eval x (substAxioms (f :: G) P) = 1 := by rw [href, map_one]
   rw [eval_substAxioms, P.as_sum, map_sum] at h1
   rw [eval_linearCoeff, P.as_sum, map_sum, Finset.mul_sum]
-  refine Eq.trans ?_ h1
-  refine Finset.sum_congr rfl fun d hd => ?_
+  refine (Finset.sum_congr rfl fun d hd => ?_).trans h1
   simp only [eval_monomial, Finsupp.prod]
-  let φ₁ : V ⊕ Fin (G.length + 1) → R := Sum.elim x (Pi.single 0 1)
-  let φ₂ : V ⊕ Fin (G.length + 1) → R :=
-    Sum.elim x (fun i : Fin (f :: G).length => eval x ((f :: G).get i))
-  change eval x f * (P.coeff d * ∏ u ∈ d.support, φ₁ u ^ d u) =
-    P.coeff d * ∏ u ∈ d.support, φ₂ u ^ d u
+  rw [mul_left_comm]
+  congr 1
   by_cases htrail : ∀ j : Fin G.length, d (Sum.inr j.succ) = 0
   · have hd0 : d (Sum.inr 0) = 1 := hlin d hd htrail
-    have hmem0 : (Sum.inr 0 : V ⊕ Fin (G.length + 1)) ∈ d.support :=
-      Finsupp.mem_support_iff.2 (by omega)
-    rw [← Finset.mul_prod_erase d.support (fun u => φ₁ u ^ d u) hmem0,
-      ← Finset.mul_prod_erase d.support (fun u => φ₂ u ^ d u) hmem0]
-    have hφ₁0 : φ₁ (Sum.inr 0) ^ d (Sum.inr 0) = 1 := by simp [φ₁, hd0]
-    have hφ₂0 : φ₂ (Sum.inr 0) ^ d (Sum.inr 0) = eval x f := by simp [φ₂, hd0]
-    have hrest : (∏ u ∈ d.support.erase (Sum.inr 0), φ₁ u ^ d u) =
-        ∏ u ∈ d.support.erase (Sum.inr 0), φ₂ u ^ d u := by
-      refine Finset.prod_congr rfl fun u hu => ?_
-      cases u with
-      | inl _ => rfl
-      | inr i =>
-        revert hu
-        refine Fin.cases (fun h0 => absurd rfl (Finset.ne_of_mem_erase h0)) (fun j hj => ?_) i
-        exact absurd (htrail j) (Finsupp.mem_support_iff.1 (Finset.mem_of_mem_erase hj))
-    rw [hφ₁0, hφ₂0, hrest]
-    ring
-  · push Not at htrail
-    obtain ⟨j, hj⟩ := htrail
-    have hmem : (Sum.inr j.succ : V ⊕ Fin (G.length + 1)) ∈ d.support :=
-      Finsupp.mem_support_iff.2 hj
-    have hL : (∏ u ∈ d.support, φ₁ u ^ d u) = 0 :=
-      Finset.prod_eq_zero hmem (by simp [φ₁, zero_pow hj])
-    have hR : (∏ u ∈ d.support, φ₂ u ^ d u) = 0 :=
-      Finset.prod_eq_zero hmem (by rw [show φ₂ (Sum.inr j.succ) = 0 from hx _ (List.get_mem G j),
-        zero_pow hj])
-    rw [hL, hR, mul_zero, mul_zero]
+    rw [← Finset.mul_prod_erase _ _ (Finsupp.mem_support_iff.2 (show d (Sum.inr 0) ≠ 0 by omega)),
+      ← Finset.mul_prod_erase _ _ (Finsupp.mem_support_iff.2 (show d (Sum.inr 0) ≠ 0 by omega))]
+    simp only [Sum.elim_inr, Pi.single_eq_same, hd0, pow_one, one_mul, List.get_cons_zero]
+    exact congrArg _ (Finset.prod_congr rfl fun u hu => Sum.rec (fun _ _ => rfl)
+      (Fin.cases (fun h => absurd rfl (Finset.ne_of_mem_erase h)) fun j hj =>
+        absurd (htrail j) (Finsupp.mem_support_iff.1 (Finset.mem_of_mem_erase hj))) u hu)
+  · obtain ⟨j, hj⟩ := not_forall.1 htrail
+    rw [Finset.prod_eq_zero (Finsupp.mem_support_iff.2 hj) (by simp [zero_pow hj]),
+      Finset.prod_eq_zero (Finsupp.mem_support_iff.2 hj)
+        (by simp [hx _ (List.getElem_mem j.isLt), zero_pow hj]), mul_zero]
 
 /-- **Cube-inverse evaluation identity** [ForbesShpilkaTzameretWigderson2021]: over a field `K`,
 for any `IPS_LIN'` refutation polynomial `P` of `f :: boolAxioms V K`, `linearCoeff P 0` agrees
@@ -609,12 +541,10 @@ theorem eval_linearCoeff_zero_bitPoint_eq_inv {K : Type*} [Field K] [Fintype V]
     {f : MvPolynomial V K} {P : MvPolynomial (V ⊕ Fin (f :: boolAxioms V K).length) K}
     (hlin : IsLinearInFirstAxiom (k := (boolAxioms V K).length) P)
     (href : substAxioms (f :: boolAxioms V K) P = 1) (a : V → Bool) :
-    MvPolynomial.eval (bitPoint a) (linearCoeff P 0) = (MvPolynomial.eval (bitPoint a) f)⁻¹ := by
-  have hmul := eval_mul_linearCoeff_zero_eq_one hlin href (x := bitPoint a)
-    fun g hg => by
-      obtain ⟨i, rfl⟩ := mem_boolAxioms.1 hg
-      exact eval_boolAxiom a i
-  exact eq_inv_of_mul_eq_one_right hmul
+    MvPolynomial.eval (bitPoint a) (linearCoeff P 0) = (MvPolynomial.eval (bitPoint a) f)⁻¹ :=
+  eq_inv_of_mul_eq_one_right <| eval_mul_linearCoeff_zero_eq_one hlin href fun _ hg =>
+    let ⟨i, hi⟩ := mem_boolAxioms.1 hg
+    hi ▸ eval_boolAxiom a i
 
 /-- **Exact multilinear functional inverse** [ForbesShpilkaTzameretWigderson2021]: over a field `K`,
 for **any** multilinear `IPS` refutation polynomial `P` of `f :: boolAxioms V K` (with no linearity
@@ -626,17 +556,28 @@ theorem linearCoeff_zero_eq_multilinearExtension {K : Type*} [Field K] [Fintype 
     (h0 : substZero P = 0) (h1 : substAxioms (f :: boolAxioms V K) P = 1) :
     linearCoeff P 0 =
       multilinearExtension fun a : V → Bool => (MvPolynomial.eval (bitPoint a) f)⁻¹ := by
-  have hlin := isLinearInFirstAxiom_of_mem_restrictDegree (k := (boolAxioms V K).length) hml h0
   rw [eq_multilinearExtension_of_mem_restrictDegree (linearCoeff_mem_restrictDegree 0 hml)]
-  congr 1
-  funext a
-  exact eval_linearCoeff_zero_bitPoint_eq_inv hlin h1 a
+  exact congrArg multilinearExtension (funext <| eval_linearCoeff_zero_bitPoint_eq_inv
+    (isLinearInFirstAxiom_of_mem_restrictDegree (k := (boolAxioms V K).length) hml h0) h1)
 
 end FunctionalMethodPoly
 
 /-! ### Section 4: Circuit-class functional lower-bound reductions -/
 
 section FunctionalMethodCircuits
+
+private theorem pairwise_disjoint_elim_singleton {n m k : ℕ} {w : Fin m → Fin n ⊕ Fin k}
+    (hw : Function.Injective w) :
+    Pairwise fun i j => Disjoint
+      (Sum.elim (fun v => ({v} : Finset (Fin n))) (fun _ => ∅) (w i))
+      (Sum.elim (fun v => ({v} : Finset (Fin n))) (fun _ => ∅) (w j)) := fun i j hij => by
+  dsimp only
+  cases hi : w i <;> cases hj : w j
+  · exact Finset.disjoint_singleton.2 fun h =>
+      hij (hw (hi.trans ((congrArg Sum.inl h).trans hj.symm)))
+  · exact Finset.disjoint_empty_right _
+  · exact Finset.disjoint_empty_left _
+  · exact Finset.disjoint_empty_left _
 
 private def formulaFirstOneSub {K : Type*} [Zero K] [One K] {n k m : ℕ}
     (wireVar : Fin m → Fin n ⊕ Fin (k + 1)) (i : Fin m) : Formula (arithSignature K) n :=
@@ -649,9 +590,7 @@ private theorem varSupport_formulaFirstOneSub {K : Type*} [Zero K] [One K] {n k 
     (formulaFirstOneSub (K := K) wireVar i).varSupport =
       Sum.elim (fun v => ({v} : Finset (Fin n))) (fun _ => ∅) (wireVar i) := by
   unfold formulaFirstOneSub
-  cases wireVar i with
-  | inl _ => rfl
-  | inr _ => simp [Formula.varSupport, supportInterpretation]
+  cases wireVar i <;> simp [Formula.varSupport, supportInterpretation]
 
 private theorem arithPoly_formulaFirstOneSub {K : Type*} [CommSemiring K] {n k m : ℕ}
     (wireVar : Fin m → Fin n ⊕ Fin (k + 1)) (i : Fin m) :
@@ -660,7 +599,7 @@ private theorem arithPoly_formulaFirstOneSub {K : Type*} [CommSemiring K] {n k m
   unfold formulaFirstOneSub
   cases wireVar i with
   | inl _ => rfl
-  | inr j => simp only [Sum.elim_inr, Pi.single_apply, Formula.arithPoly_const]; split_ifs <;> simp
+  | inr j => by_cases hj : j = 0 <;> simp [hj]
 
 private theorem isSyntacticallyMultilinear_bind {K : Type*} {m n : ℕ}
     {F : Formula (arithSignature K) m} (hF : F.IsSyntacticallyMultilinear)
@@ -670,22 +609,19 @@ private theorem isSyntacticallyMultilinear_bind {K : Type*} {m n : ℕ}
     (F.bind s).IsSyntacticallyMultilinear := by
   have hbi (G : Formula (arithSignature K) m) :
       (G.bind s).varSupport = G.varSupport.biUnion (fun i => (s i).varSupport) := by
-    rw [Formula.varSupport, Formula.eval_bind]
     induction G with
     | input _ => simp [Formula.varSupport]
     | gate _ _ ih =>
-      simp only [Formula.varSupport, Formula.eval_gate, supportInterpretation,
-        Finset.biUnion_biUnion]
-      exact Finset.biUnion_congr rfl fun j _ => ih j
+      simpa only [Formula.varSupport, Formula.gate_bind, Formula.eval_gate, supportInterpretation,
+        Finset.biUnion_biUnion] using Finset.biUnion_congr rfl fun j _ => ih j
   induction F with
   | input i => exact hs_sm i
-  | gate op args ih =>
+  | gate _ args ih =>
     refine ⟨fun h a b hab => ?_, fun a => ih a (hF.2 a)⟩
     change Disjoint ((args a).bind s).varSupport ((args b).bind s).varSupport
     rw [hbi (args a), hbi (args b), Finset.disjoint_biUnion_left]
-    intro i hi
-    rw [Finset.disjoint_biUnion_right]
-    exact fun j hj => hs_disj fun hij => Finset.disjoint_left.mp (hF.1 h hab) hi (hij ▸ hj)
+    exact fun i hi => (Finset.disjoint_biUnion_right ..).2 fun j hj =>
+      hs_disj fun hij => Finset.disjoint_left.mp (hF.1 h hab) hi (hij ▸ hj)
 
 private theorem arithPoly_bind {K : Type*} [CommSemiring K] {m n : ℕ}
     (F : Formula (arithSignature K) m) (s : Fin m → Formula (arithSignature K) n) :
@@ -693,12 +629,8 @@ private theorem arithPoly_bind {K : Type*} [CommSemiring K] {m n : ℕ}
   induction F with
   | input _ => simp [Formula.arithPoly]
   | gate op _ ih =>
-    cases op with
-    | const _ => simp [Formula.arithPoly]
-    | add =>
-      rw [Formula.gate_bind, Formula.arithPoly_add, Formula.arithPoly_add, map_add, ih 0, ih 1]
-    | mul =>
-      rw [Formula.gate_bind, Formula.arithPoly_mul, Formula.arithPoly_mul, map_mul, ih 0, ih 1]
+    cases op <;> simp only [Formula.gate_bind, Formula.arithPoly_const, Formula.arithPoly_add,
+      Formula.arithPoly_mul, aeval_C, algebraMap_eq, map_add, map_mul, ih]
 
 /-- **Functional lower-bound reduction for syntactically multilinear formula `IPS`**
 [ForbesShpilkaTzameretWigderson2021], [BeheraHansenLimayeSrinivasan2026]:
@@ -719,32 +651,24 @@ theorem exists_syntacticallyMultilinear_formula_of_refutation {K : Type*} [Field
       G.size ≤ F.formula.size + F.formula.leafSize ∧
       G.leafSize ≤ F.formula.leafSize ∧
       G.depth ≤ F.depth + 1 := by
-  let s : Fin F.inputCount → Formula (arithSignature K) n :=
-    formulaFirstOneSub (k := (boolAxioms (Fin n) K).length) F.wireVar
-  have hs_props : ∀ i,
-      (s i).IsSyntacticallyMultilinear ∧ (s i).size ≤ 1 ∧ (s i).leafSize ≤ 1 ∧ (s i).depth ≤ 1 :=
-    fun i => by
-      dsimp only [s, formulaFirstOneSub]
-      cases F.wireVar i with
-      | inl _ => simp [Formula.IsSyntacticallyMultilinear, Formula.DecomposesOver]
-      | inr _ => exact ⟨⟨fun h => (by cases h), fun a => Fin.elim0 a⟩, by simp, by simp, by simp⟩
-  have hs_disj : Pairwise fun i j => Disjoint (s i).varSupport (s j).varSupport := by
-    intro i j hij
-    rw [varSupport_formulaFirstOneSub, varSupport_formulaFirstOneSub]
-    cases hi : F.wireVar i with
-    | inl vi =>
-      cases hj : F.wireVar j with
-      | inl vj => exact Finset.disjoint_singleton.mpr fun h => hij (hml.2 (by rw [hi, hj, h]))
-      | inr _ => exact Finset.disjoint_empty_right _
-    | inr _ => exact Finset.disjoint_empty_left _
-  refine ⟨F.formula.bind s, isSyntacticallyMultilinear_bind hml.1 (fun i => (hs_props i).1) hs_disj,
-    ?_, ?_, Formula.leafSize_bind_le (fun i => (hs_props i).2.2.1) F.formula,
+  let s := formulaFirstOneSub (K := K) (k := (boolAxioms (Fin n) K).length) F.wireVar
+  have hs_props (i) :
+      (s i).IsSyntacticallyMultilinear ∧ (s i).size ≤ 1 ∧ (s i).leafSize ≤ 1 ∧ (s i).depth ≤ 1 := by
+    dsimp only [s, formulaFirstOneSub]
+    cases F.wireVar i with
+    | inl _ => simp [Formula.IsSyntacticallyMultilinear]
+    | inr _ => exact ⟨⟨fun h => (by cases h), fun a => Fin.elim0 a⟩, by simp, by simp, by simp⟩
+  refine ⟨F.formula.bind s,
+    isSyntacticallyMultilinear_bind hml.1 (fun i => (hs_props i).1) fun i j hij => by
+      simpa only [s, varSupport_formulaFirstOneSub] using
+        pairwise_disjoint_elim_singleton (k := (boolAxioms (Fin n) K).length + 1) hml.2 hij,
+    ?_, by simpa only [mul_one] using Formula.size_bind_le (fun i => (hs_props i).2.1) F.formula,
+    Formula.leafSize_bind_le (fun i => (hs_props i).2.2.1) F.formula,
     Formula.depth_bind_le (fun i => (hs_props i).2.2.2) F.formula⟩
-  · rw [arithPoly_bind, ← linearCoeff_zero_eq_multilinearExtension hml.poly_mem_restrictDegree
-      href.1 href.2, linearCoeff, FormulaCertificate.poly, aeval_rename]
-    exact congrArg (fun g => aeval g F.formula.arithPoly) (funext fun i =>
-      arithPoly_formulaFirstOneSub (k := (boolAxioms (Fin n) K).length) F.wireVar i)
-  · simpa only [mul_one] using Formula.size_bind_le (fun i => (hs_props i).2.1) F.formula
+  rw [arithPoly_bind, ← linearCoeff_zero_eq_multilinearExtension hml.poly_mem_restrictDegree
+    href.1 href.2, linearCoeff, FormulaCertificate.poly, aeval_rename]
+  exact congrArg (fun g => aeval g F.formula.arithPoly)
+    (funext (arithPoly_formulaFirstOneSub F.wireVar))
 
 /-- Budgeted functional lower-bound reduction for `RefutableInMultilinearFormulaSize`. -/
 theorem exists_syntacticallyMultilinear_formula_of_refutableInMultilinearFormulaSize {K : Type*}
@@ -760,13 +684,13 @@ theorem exists_syntacticallyMultilinear_formula_of_refutableInMultilinearFormula
   obtain ⟨G, hGsm, hGpoly, hGsize, hGleaf, -⟩ :=
     exists_syntacticallyMultilinear_formula_of_refutation href hml
   have hleaf : F.formula.leafSize ≤ F.formula.size + 1 := by
-    have har : ∀ op : (arithSignature K).Op, (arithSignature K).Arity op ≤ 2 := by
-      intro op; cases op <;> simp
-    simpa only [Nat.reduceSub, one_mul] using Formula.leafSize_le har F.formula
-  exact ⟨G, hGsm, hGpoly, by unfold FormulaCertificate.size at hFs; omega,
-    hGleaf.trans (by unfold FormulaCertificate.size at hFs; omega)⟩
+    simpa only [Nat.reduceSub, one_mul] using
+      Formula.leafSize_le (r := 2) (fun op : (arithSignature K).Op => by cases op <;> simp)
+        F.formula
+  rw [FormulaCertificate.size] at hFs
+  exact ⟨G, hGsm, hGpoly, by omega, by omega⟩
 
-private def circuitFirstOneSub {K : Type*} [CommSemiring K] {n k m : ℕ}
+private def circuitFirstOneSub {K : Type*} [Zero K] [One K] {n k m : ℕ}
     (wireVar : Fin m → Fin n ⊕ Fin (k + 1)) (i : Fin m) : Circuit (arithSignature K) n 1 :=
   match wireVar i with
   | .inl v => Circuit.wiring (arithSignature K) fun _ => v
@@ -779,12 +703,9 @@ private theorem polynomial_circuitFirstOneSub {K : Type*} [CommSemiring K] {n k 
   unfold circuitFirstOneSub
   cases wireVar i with
   | inl _ => rfl
-  | inr j =>
-    simp only [Sum.elim_inr, Pi.single_apply, Circuit.polynomial, Circuit.eval_oneGate,
-      arithInterpretationWith]
-    split_ifs <;> simp
+  | inr j => by_cases hj : j = 0 <;> simp [hj, Circuit.polynomial, arithInterpretationWith]
 
-private theorem wireSupport_circuitFirstOneSub {K : Type*} [CommSemiring K] {n k m : ℕ}
+private theorem wireSupport_circuitFirstOneSub {K : Type*} [Zero K] [One K] {n k m : ℕ}
     (wireVar : Fin m → Fin n ⊕ Fin (k + 1)) (i : Fin m) :
     (circuitFirstOneSub (K := K) wireVar i).program.wireSupport
         ((circuitFirstOneSub (K := K) wireVar i).outputs 0) =
@@ -793,7 +714,6 @@ private theorem wireSupport_circuitFirstOneSub {K : Type*} [CommSemiring K] {n k
   cases wireVar i with
   | inl _ => rfl
   | inr j =>
-    dsimp only
     exact Program.wireSupport_gate_last_of_arity_eq_zero (σ := arithSignature K)
       Program.empty ⟨ArithOp.const (if j = 0 then 1 else 0), Fin.elim0⟩ rfl
 
@@ -816,7 +736,6 @@ theorem exists_syntacticallyMultilinear_circuit_of_refutation {K : Type*} [Field
       c.depth ≤ C.circuit.depth + 1 := by
   let G : Fin C.inputCount → Circuit (arithSignature K) n 1 :=
     circuitFirstOneSub (k := (boolAxioms (Fin n) K).length) C.wireVar
-  let c : Circuit (arithSignature K) n 1 := C.circuit.comp (Circuit.pi G)
   have hG_props : ∀ i,
       (G i).program.DecomposesOver (· = .mul) (fun v => {v}) ∧
         (G i).size ≤ 1 ∧ (G i).depth ≤ 1 := fun i => by
@@ -824,50 +743,30 @@ theorem exists_syntacticallyMultilinear_circuit_of_refutation {K : Type*} [Field
     cases C.wireVar i with
     | inl _ => exact ⟨Program.decomposesOver_empty _ _, by simp [Circuit.size_wiring],
         by simp [Circuit.depth_wiring]⟩
-    | inr _ =>
-      exact ⟨(Circuit.decomposesOver_oneGate _ _ _ _).2 fun h => (by cases h),
+    | inr _ => exact ⟨(Circuit.decomposesOver_oneGate _ _ _ _).2 fun h => (by cases h),
         by simp [Circuit.size_oneGate], by simp [Circuit.depth_oneGate]⟩
   have hG_supp (i : Fin C.inputCount) :
       ((Circuit.pi G).program.wireSupport ((Circuit.pi G).outputs i)).biUnion (fun v => {v}) =
-        Sum.elim (fun v => ({v} : Finset (Fin n))) (fun _ => ∅) (C.wireVar i) := by
-    rw [← Program.trace_supportInterpretation]
-    change (Circuit.pi G).eval (supportInterpretation (arithSignature K) n) (fun v => {v}) i = _
-    rw [Circuit.eval_pi]
-    change (G i).program.trace (supportInterpretation (arithSignature K) n) (fun v => {v})
-      ((G i).outputs 0) = _
-    rw [Program.trace_supportInterpretation, Finset.biUnion_singleton_eq_self]
-    exact wireSupport_circuitFirstOneSub (K := K) (k := (boolAxioms (Fin n) K).length) C.wireVar i
-  have hc_sm : c.IsSyntacticallyMultilinear := by
-    rw [Circuit.IsSyntacticallyMultilinear, Program.isDecomposableAt_iff_decomposesOver,
-      Circuit.decomposesOver_comp, Circuit.decomposesOver_pi]
-    refine ⟨fun i => (hG_props i).1, hml.1.decomposesOver fun i j hij => ?_⟩
-    change Disjoint (((Circuit.pi G).program.wireSupport ((Circuit.pi G).outputs i)).biUnion
-        fun v => {v})
-      (((Circuit.pi G).program.wireSupport ((Circuit.pi G).outputs j)).biUnion fun v => {v})
-    rw [hG_supp i, hG_supp j]
-    cases hi : C.wireVar i with
-    | inl vi =>
-      cases hj : C.wireVar j with
-      | inl vj => exact Finset.disjoint_singleton.mpr fun h => hij (hml.2 (by rw [hi, hj, h]))
-      | inr _ => exact Finset.disjoint_empty_right _
-    | inr _ => exact Finset.disjoint_empty_left _
-  have hc_poly : c.polynomial 0 =
-      multilinearExtension (fun a : Fin n → Bool => (MvPolynomial.eval (bitPoint a) f)⁻¹) := by
-    rw [← linearCoeff_zero_eq_multilinearExtension hml.poly_mem_restrictDegree href.1 href.2,
-      linearCoeff, Certificate.poly, aeval_rename]
-    change (C.circuit.comp (Circuit.pi G)).eval (arithInterpretationWith K MvPolynomial.C) X 0 = _
-    rw [Circuit.eval_comp, Circuit.eval_pi, ← Circuit.aeval_polynomial_mvPolynomial]
-    exact congrArg (fun g => aeval g (C.circuit.polynomial 0)) (funext fun i =>
-      polynomial_circuitFirstOneSub (k := (boolAxioms (Fin n) K).length) C.wireVar i)
+        Sum.elim (fun v => ({v} : Finset (Fin n))) (fun _ => ∅) (C.wireVar i) :=
+    (Program.trace_supportInterpretation ..).symm.trans <|
+      (congrFun (Circuit.eval_pi ..) i).trans <|
+        (Program.trace_supportInterpretation ..).trans <|
+          Finset.biUnion_singleton_eq_self.trans (wireSupport_circuitFirstOneSub C.wireVar i)
   have hG_depth : ∀ i, (G i).depth ≤ 1 := fun i => (hG_props i).2.2
-  have hc_size : c.size ≤ C.size := by
-    change (C.circuit.comp (Circuit.pi G)).size ≤ C.inputCount + C.circuit.size
-    rw [Circuit.size_comp, Circuit.size_pi]
+  refine ⟨C.circuit.comp (Circuit.pi G), ?_, ?_, ?_, by circuit_bound⟩
+  · rw [Circuit.IsSyntacticallyMultilinear, Program.isDecomposableAt_iff_decomposesOver,
+      Circuit.decomposesOver_comp, Circuit.decomposesOver_pi]
+    exact ⟨fun i => (hG_props i).1, hml.1.decomposesOver fun i j hij => by
+      simpa only [hG_supp] using pairwise_disjoint_elim_singleton hml.2 hij⟩
+  · rw [← linearCoeff_zero_eq_multilinearExtension hml.poly_mem_restrictDegree href.1 href.2,
+      linearCoeff, Certificate.poly, aeval_rename, Circuit.polynomial, Circuit.eval_comp,
+      Circuit.eval_pi, ← Circuit.aeval_polynomial_mvPolynomial]
+    exact congrArg (fun g => aeval g (C.circuit.polynomial 0))
+      (funext (polynomial_circuitFirstOneSub C.wireVar))
+  · rw [Certificate.size, Circuit.size_comp, Circuit.size_pi]
     have hsum : (∑ i : Fin C.inputCount, (G i).size) ≤ C.inputCount :=
-      (Finset.sum_le_sum fun i _ => (hG_props i).2.1).trans (by simp)
+      (Finset.sum_le_card_nsmul _ _ 1 fun i _ => (hG_props i).2.1).trans (by simp)
     omega
-  exact ⟨c, hc_sm, hc_poly, hc_size,
-    by change (C.circuit.comp (Circuit.pi G)).depth ≤ _; circuit_bound⟩
 
 /-- **Functional lower-bound reduction for general `IPS_LIN'`**
 [ForbesShpilkaTzameretWigderson2021]: any `IPS.Certificate` refutation `C` of
@@ -900,9 +799,7 @@ private theorem polynomial_spFirstOneSub {K : Type*} [CommSemiring K] {n k m : �
   unfold spFirstOneSub
   cases wireVar i with
   | inl _ => simp
-  | inr j =>
-    simp only [Sum.elim_inr, Pi.single_apply, SPCircuit.polynomial_const]
-    split_ifs <;> simp
+  | inr j => by_cases hj : j = 0 <;> simp [hj]
 
 /-- **Functional lower-bound reduction for constant-depth `SPCircuit`-`IPS_LIN'`**
 [ForbesShpilkaTzameretWigderson2021]: any `SPCertificate` refutation `C` of
@@ -920,30 +817,25 @@ theorem exists_spCircuit_cubeInverse_of_isLinearInFirstAxiom {K : Type*} [Field 
         MvPolynomial.eval (bitPoint a) G.polynomial = (MvPolynomial.eval (bitPoint a) f)⁻¹) ∧
       G.productDepth ≤ C.productDepth ∧
       G.wireSize ≤ C.inputCount * (n + 1) + C.wireSize + n := by
-  let sub : Fin C.inputCount → SPCircuit K n :=
-    spFirstOneSub (k := (boolAxioms (Fin n) K).length) C.wireVar
+  let sub := spFirstOneSub (K := K) (k := (boolAxioms (Fin n) K).length) C.wireVar
   have hpoly : (SPCircuit.substCircuit sub C.circuit).polynomial = linearCoeff C.poly 0 := by
     rw [SPCircuit.polynomial_substCircuit, linearCoeff, SPCertificate.poly, aeval_rename]
-    exact congrArg (fun g => aeval g C.circuit.polynomial) (funext fun i =>
-      polynomial_spFirstOneSub (k := (boolAxioms (Fin n) K).length) C.wireVar i)
-  refine ⟨SPCircuit.substCircuit sub C.circuit, hpoly, fun a => by
-      rw [hpoly]; exact eval_linearCoeff_zero_bitPoint_eq_inv hlin href.2 a, ?_, ?_⟩
-  · unfold SPCertificate.productDepth
-    simpa only [add_zero] using SPCircuit.productDepth_substCircuit_le (B := 0) (fun i => by
+    exact congrArg (fun g => aeval g C.circuit.polynomial)
+      (funext (polynomial_spFirstOneSub C.wireVar))
+  refine ⟨SPCircuit.substCircuit sub C.circuit, hpoly,
+    fun a => hpoly ▸ eval_linearCoeff_zero_bitPoint_eq_inv hlin href.2 a,
+    by simpa only [SPCertificate.productDepth, add_zero] using
+      SPCircuit.productDepth_substCircuit_le (B := 0) (fun i => by
+        dsimp only [sub, spFirstOneSub]
+        cases C.wireVar i <;> simp) C.circuit,
+    (SPCircuit.wireSize_substCircuit_le sub C.circuit).trans ?_⟩
+  have hsum : (∑ i : Fin C.inputCount, (sub i).wireSize) ≤ C.inputCount * (n + 1) :=
+    (Finset.sum_le_card_nsmul _ _ (n + 1) fun i _ => by
       dsimp only [sub, spFirstOneSub]
-      cases C.wireVar i with
-      | inl _ => simp
-      | inr _ => simp) C.circuit
-  · unfold SPCertificate.wireSize
-    refine (SPCircuit.wireSize_substCircuit_le sub C.circuit).trans ?_
-    have hsub_ws : ∀ i : Fin C.inputCount, (sub i).wireSize ≤ n + 1 := fun i => by
-      dsimp only [sub, spFirstOneSub]
-      cases C.wireVar i with
-      | inl _ => rw [SPCircuit.wireSize_input]; omega
-      | inr _ => simp [SPCircuit.wireSize_const]
-    have hsum : (∑ i : Fin C.inputCount, (sub i).wireSize) ≤ C.inputCount * (n + 1) :=
-      (Finset.sum_le_sum fun i _ => hsub_ws i).trans (by simp)
-    omega
+      cases C.wireVar i <;>
+        simp [SPCircuit.wireSize_input, SPCircuit.wireSize_const]).trans (by simp)
+  rw [SPCertificate.wireSize]
+  omega
 
 /-- Budgeted functional lower-bound reduction for `RefutableInLinearSPWireSizeAndProductDepth`. -/
 theorem exists_spCircuit_cubeInverse_of_refutableInLinearSP {K : Type*} [Field K] {n s Δ : ℕ}
@@ -958,7 +850,7 @@ theorem exists_spCircuit_cubeInverse_of_refutableInLinearSP {K : Type*} [Field K
   obtain ⟨G, -, hinv, hGpd, hGws⟩ :=
     exists_spCircuit_cubeInverse_of_isLinearInFirstAxiom href hlin.isLinearInFirstAxiom
   have hmul : C.inputCount * (n + 1) ≤ s * (n + 1) :=
-    Nat.mul_le_mul_right (n + 1) (C.inputCount_le_wireSize.trans hws)
+    Nat.mul_le_mul_right _ (C.inputCount_le_wireSize.trans hws)
   exact ⟨G, hinv, hGpd.trans hpd, by omega⟩
 
 end FunctionalMethodCircuits
@@ -981,24 +873,14 @@ private theorem dvd_aeval_cons_sub_zero [CommRing R] {k : ℕ} (f : MvPolynomial
       MvPolynomial.aeval (Sum.elim MvPolynomial.X (Fin.cons 0 g)) P := by
   induction P using MvPolynomial.induction_on with
   | C _ => simp only [aeval_C, sub_self, dvd_zero]
-  | add p q ihp ihq =>
-    have heq : aeval (Sum.elim X (Fin.cons f g)) (p + q) -
-        aeval (Sum.elim X (Fin.cons 0 g)) (p + q) =
-        (aeval (Sum.elim X (Fin.cons f g)) p - aeval (Sum.elim X (Fin.cons 0 g)) p) +
-        (aeval (Sum.elim X (Fin.cons f g)) q - aeval (Sum.elim X (Fin.cons 0 g)) q) := by
-      simp only [map_add]; ring
-    rw [heq]
+  | add _ _ ihp ihq =>
+    rw [map_add, map_add, add_sub_add_comm]
     exact dvd_add ihp ihq
   | mul_X p u ih =>
-    have heq : aeval (Sum.elim X (Fin.cons f g)) (p * X u) -
-        aeval (Sum.elim X (Fin.cons 0 g)) (p * X u) =
-        (aeval (Sum.elim X (Fin.cons f g)) p - aeval (Sum.elim X (Fin.cons 0 g)) p) *
-          Sum.elim X (Fin.cons f g) u +
-        aeval (Sum.elim X (Fin.cons 0 g)) p *
-          (Sum.elim X (Fin.cons f g) u - Sum.elim X (Fin.cons 0 g) u) := by
-      simp only [map_mul, aeval_X]; ring
-    rw [heq]
-    refine dvd_add (dvd_mul_of_dvd_left ih _) ?_
+    have hstep : ∀ a b c d : MvPolynomial V R, a * b - c * d = (a - c) * b + c * (b - d) :=
+      fun _ _ _ _ => by ring
+    rw [map_mul, map_mul, aeval_X, aeval_X, hstep]
+    refine dvd_add (dvd_mul_of_dvd_left ih _) (dvd_mul_of_dvd_right ?_ _)
     cases u with
     | inl _ => simp
     | inr i => exact Fin.cases (by simp) (fun _ => by simp) i
@@ -1009,11 +891,9 @@ assumption), `f` formally divides `multiplesPoly G P` in `MvPolynomial V R`. -/
 theorem dvd_multiplesPoly [CommRing R] {f : MvPolynomial V R} {G : List (MvPolynomial V R)}
     {P : MvPolynomial (V ⊕ Fin (f :: G).length) R} (h1 : substAxioms (f :: G) P = 1) :
     f ∣ multiplesPoly G P := by
-  have hcons : (f :: G).get = Fin.cons f G.get := funext (Fin.cases rfl fun _ => rfl)
   have hdvd := dvd_aeval_cons_sub_zero f G.get P
-  rw [← hcons] at hdvd
-  change f ∣ substAxioms (f :: G) P - aeval (Sum.elim X (Fin.cons 0 G.get)) P at hdvd
-  rwa [h1] at hdvd
+  rw [show Fin.cons f G.get = (f :: G).get from funext (Fin.cases rfl fun _ => rfl)] at hdvd
+  rwa [show aeval (Sum.elim X (f :: G).get) P = 1 from h1] at hdvd
 
 /-- At every common zero `x` of `G`, if `substZero P = 0` then `multiplesPoly G P` evaluates to
 `1`. -/
@@ -1021,18 +901,10 @@ theorem eval_multiplesPoly_eq_one [CommRing R] {G : List (MvPolynomial V R)}
     {P : MvPolynomial (V ⊕ Fin (G.length + 1)) R} (h0 : substZero P = 0) {x : V → R}
     (hx : ∀ g ∈ G, MvPolynomial.eval x g = 0) :
     MvPolynomial.eval x (multiplesPoly G P) = 1 := by
-  rw [multiplesPoly, map_sub, map_one, eval_aeval_sum]
-  have hpt :
-      (Sum.elim x fun i =>
-        MvPolynomial.eval x (Fin.cons (α := fun _ => MvPolynomial V R) 0 G.get i)) =
-      Sum.elim x 0 := by
-    ext u
-    cases u with
-    | inl _ => rfl
-    | inr i =>
-      refine Fin.cases (by simp) (fun j => ?_) i
-      simpa only [Sum.elim_inr, Fin.cons_succ, Pi.zero_apply] using hx _ (List.get_mem G j)
-  rw [hpt, ← eval_substZero, h0, map_zero, sub_zero]
+  rw [multiplesPoly, map_sub, map_one, eval_aeval_sum,
+    show (fun i => MvPolynomial.eval x (Fin.cons (α := fun _ => MvPolynomial V R) 0 G.get i)) = 0
+      from funext (Fin.cases (by simp) fun j => hx _ (List.get_mem G j)),
+    ← eval_substZero, h0, map_zero, sub_zero]
 
 /-- Over a nontrivial commutative ring, if `G` admits a common zero and `substZero P = 0`, then
 `multiplesPoly G P` is nonzero. -/
@@ -1040,22 +912,20 @@ theorem multiplesPoly_ne_zero [CommRing R] [Nontrivial R] {G : List (MvPolynomia
     {P : MvPolynomial (V ⊕ Fin (G.length + 1)) R} (h0 : substZero P = 0)
     (hG : ∃ x : V → R, ∀ g ∈ G, MvPolynomial.eval x g = 0) :
     multiplesPoly G P ≠ 0 := by
-  obtain ⟨x, hx⟩ := hG
+  obtain ⟨_, hx⟩ := hG
   intro hzero
-  have h1 := eval_multiplesPoly_eq_one h0 hx
-  rw [hzero, map_zero] at h1
-  exact zero_ne_one h1
+  simpa [hzero] using eval_multiplesPoly_eq_one h0 hx
 
 /-- For `G = boolAxioms V R`, `multiplesPoly (boolAxioms V R) P` evaluates to `1` on the entire
 Boolean cube `{0, 1}^V` and is therefore nonzero over any nontrivial commutative ring. -/
 theorem multiplesPoly_boolAxioms_ne_zero [CommRing R] [Nontrivial R] [Fintype V]
     {P : MvPolynomial (V ⊕ Fin ((boolAxioms V R).length + 1)) R} (h0 : substZero P = 0) :
     multiplesPoly (boolAxioms V R) P ≠ 0 :=
-  multiplesPoly_ne_zero h0 ⟨bitPoint (fun _ : V => false), fun g hg => by
-    obtain ⟨i, rfl⟩ := mem_boolAxioms.1 hg
-    exact eval_boolAxiom _ i⟩
+  multiplesPoly_ne_zero h0 ⟨bitPoint (fun _ : V => false), fun _ hg =>
+    let ⟨i, hi⟩ := mem_boolAxioms.1 hg
+    hi ▸ eval_boolAxiom _ i⟩
 
-private def boolAxiomSPCircuit {K : Type*} [Ring K] {n : ℕ} (v : Fin n) : SPCircuit K n :=
+private def boolAxiomSPCircuit {K : Type*} [One K] [Neg K] {n : ℕ} (v : Fin n) : SPCircuit K n :=
   SPCircuit.add ![1, -1] ![SPCircuit.mul ![SPCircuit.input v, SPCircuit.input v], SPCircuit.input v]
 
 private theorem polynomial_boolAxiomSPCircuit {K : Type*} [CommRing K] {n : ℕ} (v : Fin n) :
@@ -1065,24 +935,21 @@ private theorem polynomial_boolAxiomSPCircuit {K : Type*} [CommRing K] {n : ℕ}
     Matrix.cons_val_one, Matrix.cons_val_fin_one, map_one, one_mul, map_neg, neg_mul, boolAxiom, sq]
   ring
 
-private theorem productDepth_boolAxiomSPCircuit_le {K : Type*} [Ring K] {n : ℕ} (v : Fin n) :
-    (boolAxiomSPCircuit (K := K) v).productDepth ≤ 1 := by
-  refine SPCircuit.productDepth_add_le _ _ fun j => ?_
-  fin_cases j
-  · exact SPCircuit.productDepth_mul_le (Δ := 0) _ fun a => by fin_cases a <;> simp
-  · simp
+private theorem productDepth_boolAxiomSPCircuit_le {K : Type*} [One K] [Neg K] {n : ℕ}
+    (v : Fin n) : (boolAxiomSPCircuit (K := K) v).productDepth ≤ 1 :=
+  SPCircuit.productDepth_add_le _ _ fun j => by
+    fin_cases j
+    · exact SPCircuit.productDepth_mul_le (Δ := 0) _ fun a => by fin_cases a <;> simp
+    · simp
 
-private theorem wireSize_boolAxiomSPCircuit_le {K : Type*} [Ring K] {n : ℕ} (v : Fin n) :
+private theorem wireSize_boolAxiomSPCircuit_le {K : Type*} [One K] [Neg K] {n : ℕ} (v : Fin n) :
     (boolAxiomSPCircuit (K := K) v).wireSize ≤ 5 * n + 6 := by
-  refine (SPCircuit.wireSize_add_le _ _).trans ?_
-  have hmul : (SPCircuit.mul ![SPCircuit.input v, SPCircuit.input v] : SPCircuit K n).wireSize ≤
-      3 * n + 3 := by
-    refine (SPCircuit.wireSize_mul_le _).trans ?_
-    simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-      SPCircuit.wireSize_input]
-    omega
+  have hmul := SPCircuit.wireSize_mul_le (K := K) ![SPCircuit.input v, SPCircuit.input v]
+  have hadd := SPCircuit.wireSize_add_le (K := K) ![1, -1]
+    ![SPCircuit.mul ![SPCircuit.input v, SPCircuit.input v], SPCircuit.input v]
   simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    SPCircuit.wireSize_input]
+    SPCircuit.wireSize_input] at hmul hadd
+  dsimp only [boolAxiomSPCircuit]
   omega
 
 /-- **Constant-depth `SPCircuit` multiples extraction** [ForbesShpilkaTzameretWigderson2021]:
@@ -1101,61 +968,51 @@ theorem exists_spCircuit_multiple_of_spCertificate_refutation {K : Type*} [CommR
       M.productDepth ≤ C.productDepth + 1 ∧
       M.wireSize ≤ C.inputCount * (5 * n + 6) + C.wireSize + 3 * n + 4 := by
   classical
-  let boolVar (j : Fin (boolAxioms (Fin n) K).length) : Fin n :=
-    (mem_boolAxioms.1 (List.get_mem (boolAxioms (Fin n) K) j)).choose
-  have hboolVar (j : Fin (boolAxioms (Fin n) K).length) :
-      boolAxiom (boolVar j) = (boolAxioms (Fin n) K).get j :=
-    (mem_boolAxioms.1 (List.get_mem (boolAxioms (Fin n) K) j)).choose_spec
   let sub : Fin C.inputCount → SPCircuit K n := fun i =>
     match C.wireVar i with
     | .inl v => SPCircuit.input v
-    | .inr j => Fin.cases (SPCircuit.const 0) (fun j' => boolAxiomSPCircuit (boolVar j')) j
+    | .inr j => Fin.cases (SPCircuit.const 0)
+        (fun j' => boolAxiomSPCircuit (mem_boolAxioms.1 (List.get_mem _ j')).choose) j
   let S : SPCircuit K n := SPCircuit.substCircuit sub C.circuit
   let M : SPCircuit K n := SPCircuit.add ![1, -1] ![SPCircuit.const 1, S]
-  have hsub_poly : (fun i => (sub i).polynomial) =
-      Sum.elim X (Fin.cons 0 (boolAxioms (Fin n) K).get) ∘ C.wireVar := funext fun i => by
-    dsimp only [sub, Function.comp_apply]
-    cases C.wireVar i with
-    | inl _ => simp
-    | inr j =>
-      exact Fin.cases (by simp)
-        (fun j' => by simp only [Fin.cases_succ, Sum.elim_inr, Fin.cons_succ,
-          polynomial_boolAxiomSPCircuit, hboolVar j']) j
   have hM_poly : M.polynomial = multiplesPoly (boolAxioms (Fin n) K) C.poly := by
+    have hsub_poly : (fun i => (sub i).polynomial) =
+        Sum.elim X (Fin.cons 0 (boolAxioms (Fin n) K).get) ∘ C.wireVar := funext fun i => by
+      dsimp only [sub, Function.comp_apply]
+      cases C.wireVar i with
+      | inl _ => simp
+      | inr j => exact Fin.cases (by simp) (fun j' => by
+          simpa only [Fin.cases_succ, Sum.elim_inr, Fin.cons_succ, polynomial_boolAxiomSPCircuit]
+            using (mem_boolAxioms.1 (List.get_mem (boolAxioms (Fin n) K) j')).choose_spec) j
     simp only [M, S, SPCircuit.polynomial_add, SPCircuit.polynomial_const,
       SPCircuit.polynomial_substCircuit, Fin.sum_univ_two, Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val_fin_one, map_one, one_mul, map_neg, neg_mul,
       multiplesPoly, SPCertificate.poly, aeval_rename, hsub_poly]
     ring
-  have hsub_pd (i : Fin C.inputCount) : (sub i).productDepth ≤ 1 := by
-    dsimp only [sub]
-    cases C.wireVar i with
-    | inl _ => simp
-    | inr j => exact Fin.cases (by simp) (fun _ => productDepth_boolAxiomSPCircuit_le _) j
-  have hM_pd : M.productDepth ≤ C.productDepth + 1 :=
-    SPCircuit.productDepth_add_le _ _ fun a => by
+  refine ⟨M, hM_poly, hM_poly ▸ dvd_multiplesPoly href.2,
+    hM_poly ▸ multiplesPoly_boolAxioms_ne_zero href.1, SPCircuit.productDepth_add_le _ _ fun a => by
       fin_cases a
       · simp
-      · exact SPCircuit.productDepth_substCircuit_le hsub_pd C.circuit
-  have hsub_ws (i : Fin C.inputCount) : (sub i).wireSize ≤ 5 * n + 6 := by
-    dsimp only [sub]
-    cases C.wireVar i with
-    | inl _ => rw [SPCircuit.wireSize_input]; omega
-    | inr j =>
-      exact Fin.cases (by simp only [Fin.cases_zero, SPCircuit.wireSize_const]; omega)
-        (fun _ => wireSize_boolAxiomSPCircuit_le _) j
-  have hS_ws : S.wireSize ≤ C.inputCount * (5 * n + 6) + C.wireSize + n := by
-    refine (SPCircuit.wireSize_substCircuit_le sub C.circuit).trans ?_
-    have hsum : (∑ i : Fin C.inputCount, (sub i).wireSize) ≤ C.inputCount * (5 * n + 6) :=
-      (Finset.sum_le_card_nsmul _ _ _ fun i _ => hsub_ws i).trans (by simp)
-    unfold SPCertificate.wireSize; omega
-  have hM_ws : M.wireSize ≤ C.inputCount * (5 * n + 6) + C.wireSize + 3 * n + 4 := by
-    refine (SPCircuit.wireSize_add_le _ _).trans ?_
-    simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-      SPCircuit.wireSize_const]
-    omega
-  exact ⟨M, hM_poly, hM_poly ▸ dvd_multiplesPoly href.2,
-    hM_poly ▸ multiplesPoly_boolAxioms_ne_zero href.1, hM_pd, hM_ws⟩
+      · exact SPCircuit.productDepth_substCircuit_le (fun i => by
+          dsimp only [sub]
+          cases C.wireVar i with
+          | inl _ => simp
+          | inr j => exact Fin.cases (by simp) (fun _ => productDepth_boolAxiomSPCircuit_le _) j) _,
+    ?_⟩
+  have hS_ws := SPCircuit.wireSize_substCircuit_le sub C.circuit
+  have hM_ws := SPCircuit.wireSize_add_le ![1, -1] ![SPCircuit.const 1, S]
+  have hsum : (∑ i : Fin C.inputCount, (sub i).wireSize) ≤ C.inputCount * (5 * n + 6) :=
+    (Finset.sum_le_card_nsmul _ _ (5 * n + 6) fun i _ => by
+      dsimp only [sub]
+      cases C.wireVar i with
+      | inl _ => exact (SPCircuit.wireSize_input (K := K) _).trans_le (by omega)
+      | inr j => exact Fin.cases ((SPCircuit.wireSize_const (K := K) (n := n) 0).trans_le
+          (by omega)) (fun _ => wireSize_boolAxiomSPCircuit_le _) j).trans (by simp)
+  simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_fin_one, SPCircuit.wireSize_const] at hM_ws
+  dsimp only [M, S] at hM_ws ⊢
+  rw [SPCertificate.wireSize]
+  omega
 
 /-- **Constant-depth `SPCircuit`-`IPS` factor extraction** [ForbesShpilkaTzameretWigderson2021],
 [BeheraHansenLimayeSrinivasan2026]: over any field `K` of zero or large characteristic
@@ -1178,12 +1035,11 @@ theorem exists_spCircuit_of_spCertificate_refutation {K : Type*} [Field K] {n : 
       G.wireSize ≤ factorClosureCircuitCost D n * W := by
   intro W D
   obtain ⟨M, -, hdvd, hne, hpd, hws⟩ := exists_spCircuit_multiple_of_spCertificate_refutation href
-  have hdeg : M.polynomial.totalDegree ≤ D := by
-    refine (SPCircuit.totalDegree_polynomial_le_wireSize_pow_productDepth M).trans ?_
-    exact (Nat.pow_le_pow_left hws _).trans
-      (Nat.pow_le_pow_right (by omega : 1 ≤ W) hpd)
+  have hdeg : M.polynomial.totalDegree ≤ D :=
+    (SPCircuit.totalDegree_polynomial_le_wireSize_pow_productDepth M).trans
+      ((Nat.pow_le_pow_left hws _).trans (Nat.pow_le_pow_right (by omega : 1 ≤ W) hpd))
   obtain ⟨G, hGpoly, hGpd, -, hGws⟩ := exists_spCircuit_of_dvd hchar M hne hdeg hdvd
-  exact ⟨G, hGpoly, by omega, hGws.trans (Nat.mul_le_mul_left _ hws)⟩
+  exact ⟨G, hGpoly, by omega, hGws.trans (by gcongr)⟩
 
 /-- Budgeted constant-depth `SPCircuit`-`IPS` factor extraction for
 `RefutableInSPWireSizeAndProductDepth`. -/
@@ -1199,18 +1055,16 @@ theorem exists_spCircuit_of_refutableInSPWireSizeAndProductDepth {K : Type*} [Fi
       G.wireSize ≤ factorClosureCircuitCost D n * W := by
   intro W D
   obtain ⟨C, href, hws, hpd⟩ := h
-  have hW : C.inputCount * (5 * n + 6) + C.wireSize + 3 * n + 4 ≤ W := by
-    have hmul := Nat.mul_le_mul_right (5 * n + 6) (C.inputCount_le_wireSize.trans hws)
-    dsimp only [W]; omega
+  have hW : C.inputCount * (5 * n + 6) + C.wireSize + 3 * n + 4 ≤ W :=
+    Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add
+      (Nat.mul_le_mul_right _ (C.inputCount_le_wireSize.trans hws)) hws) _) _
   have hD : (C.inputCount * (5 * n + 6) + C.wireSize + 3 * n + 4) ^ (C.productDepth + 1) ≤ D :=
-    (Nat.pow_le_pow_left hW _).trans (Nat.pow_le_pow_right (by omega) (Nat.succ_le_succ hpd))
-  have hcharC := hchar.mono (Nat.pow_le_pow_left (Nat.add_le_add_right hD 2) 5)
-  obtain ⟨G, hGpoly, hGpd, hGws⟩ := exists_spCircuit_of_spCertificate_refutation href hcharC
-  have hfc : factorClosureCircuitCost
-      ((C.inputCount * (5 * n + 6) + C.wireSize + 3 * n + 4) ^ (C.productDepth + 1)) n ≤
-      factorClosureCircuitCost D n :=
-    Nat.pow_le_pow_left (by omega) 94
-  exact ⟨G, hGpoly, hGpd.trans (by omega), hGws.trans (Nat.mul_le_mul hfc hW)⟩
+    (Nat.pow_le_pow_left hW _).trans (Nat.pow_le_pow_right (by omega) (by omega))
+  obtain ⟨G, hGpoly, hGpd, hGws⟩ :=
+    exists_spCircuit_of_spCertificate_refutation href (hchar.mono (by gcongr))
+  refine ⟨G, hGpoly, by omega, hGws.trans ?_⟩
+  unfold factorClosureCircuitCost
+  gcongr
 
 end MultiplesMethod
 
@@ -1237,29 +1091,20 @@ theorem exists_univariate_cubeInverse_of_image_subset [Field K]
         MvPolynomial.eval (bitPoint a) (Polynomial.aeval f L) =
           (MvPolynomial.eval (bitPoint a) f)⁻¹ := by
   classical
-  have hS : S.Nonempty := ⟨_, him fun _ => false⟩
   let L : Polynomial K := Lagrange.interpolate S id (fun α : K => α⁻¹)
   have hev_L (a : V → Bool) :
       MvPolynomial.eval (bitPoint a) (Polynomial.aeval f L) =
         (MvPolynomial.eval (bitPoint a) f)⁻¹ := by
-    have hcomp : MvPolynomial.eval (bitPoint a) (Polynomial.aeval f L) =
-        L.eval (MvPolynomial.eval (bitPoint a) f) := by
-      have hring : (MvPolynomial.eval (bitPoint a)).comp
-          (Polynomial.eval₂RingHom (algebraMap K (MvPolynomial V K)) f) =
-          Polynomial.evalRingHom (MvPolynomial.eval (bitPoint a) f) := by
-        ext <;> simp
-      exact congrArg (fun h => h L) hring
-    rw [hcomp]
-    exact Lagrange.eval_interpolate_at_node (fun α : K => α⁻¹) (Set.injOn_id _) (him a)
-  refine ⟨L, ?_, fun a => ?_, hev_L⟩
+    have hcomp := (Polynomial.aeval_algHom_apply
+      (MvPolynomial.aeval (bitPoint a) : MvPolynomial V K →ₐ[K] K) f L).symm
+    rw [Polynomial.coe_aeval_eq_eval] at hcomp
+    exact hcomp.trans (Lagrange.eval_interpolate_at_node _ (Set.injOn_id _) (him a))
+  refine ⟨L, ?_, fun a => (hev_L a) ▸ mul_inv_cancel₀ fun hz => h0 (hz ▸ him a), hev_L⟩
+  rcases eq_or_ne L 0 with hL | hL
+  · simpa [hL] using Finset.card_pos.2 ⟨_, him fun _ => false⟩
   · have hdeg := Lagrange.degree_interpolate_lt (s := S) (fun α : K => α⁻¹) (Set.injOn_id _)
-    by_cases hL : L = 0
-    · rw [hL, Polynomial.natDegree_zero]
-      exact hS.card_pos
-    · rw [Polynomial.degree_eq_natDegree hL] at hdeg
-      exact WithBot.coe_lt_coe.1 hdeg
-  · rw [hev_L a]
-    exact mul_inv_cancel₀ fun hz => h0 (hz ▸ him a)
+    rw [Polynomial.degree_eq_natDegree hL] at hdeg
+    exact WithBot.coe_lt_coe.1 hdeg
 
 /-- **Self-inverse `{0, 1}`-to-`{-1, 1}` transform** [BeheraHansenLimayeSrinivasan2026]: over any
 field `K`, if `g` takes only values `0` and `1` on `{0, 1}^V`, then `2 * g - 1` never vanishes on
@@ -1281,23 +1126,10 @@ theorem two_mul_sub_one_cubeInverse [Field K] [Fintype V] [DecidableEq V]
         1 := by
     simp only [map_sub, map_mul, map_ofNat, map_one]
     rcases hg a with ha | ha <;> rw [ha] <;> ring
-  have hne (a : V → Bool) : MvPolynomial.eval (bitPoint a) (2 * g - 1) ≠ 0 := fun hz => by
-    have h := hsq a
-    rw [hz, zero_mul] at h
-    exact zero_ne_one h
-  have hinv (a : V → Bool) :
-      (MvPolynomial.eval (bitPoint a) (2 * g - 1))⁻¹ =
-        MvPolynomial.eval (bitPoint a) (2 * g - 1) :=
-    (eq_inv_of_mul_eq_one_right (hsq a)).symm
-  refine ⟨hne, hinv, fun hml => ?_⟩
-  have h2g : (2 * g : MvPolynomial V K) ∈ MvPolynomial.restrictDegree V K 1 := by
-    rw [two_mul]
-    exact add_mem hml hml
-  have h1 : (1 : MvPolynomial V K) ∈ MvPolynomial.restrictDegree V K 1 := by
-    simpa only [map_one] using MvPolynomial.C_mem_restrictDegree (σ := V) 1 (1 : K)
-  have hext := eq_multilinearExtension_of_mem_restrictDegree (sub_mem h2g h1)
-  conv_rhs => rw [hext]
-  exact congrArg multilinearExtension (funext hinv)
+  have hinv (a : V → Bool) := (eq_inv_of_mul_eq_one_right (hsq a)).symm
+  exact ⟨fun a hz => by simpa [hz] using hsq a, hinv, fun hml => (funext hinv).symm ▸
+    (eq_multilinearExtension_of_mem_restrictDegree (sub_mem (two_mul g ▸ add_mem hml hml)
+      (by simpa using C_mem_restrictDegree (σ := V) 1 (1 : K)))).symm⟩
 
 end SmallImage
 

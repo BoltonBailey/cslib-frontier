@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
-import Mathlib.RingTheory.Ideal.Span
 
 /-!
 # Clause-indicator polynomials and Boolean-cube model counting
@@ -87,13 +86,12 @@ theorem span_boolAxioms_eq_boolIdeal (σ R : Type*) [CommRing R] [Fintype σ] :
 theorem not_isBoolSolution_of_one_mem_sup_boolIdeal {σ R : Type*} [CommRing R] [Nontrivial R]
     {F : List (MvPolynomial σ R)}
     (h1 : (1 : MvPolynomial σ R) ∈ Ideal.span {p | p ∈ F} ⊔ boolIdeal σ R) (x : σ → Bool) :
-    ¬ IsBoolSolution F x := by
-  intro hx
+    ¬ IsBoolSolution F x := fun hx => by
   obtain ⟨f, hf, g, hg, hfg⟩ := Submodule.mem_sup.1 h1
   have hf0 : eval (bitPoint (R := R) x) f = 0 :=
-    RingHom.mem_ker.1 (Ideal.span_le.2 (fun p hp => RingHom.mem_ker.2 (hx p hp)) hf)
-  have hg0 : eval (bitPoint (R := R) x) g = 0 := mem_boolIdeal_iff_forall_eval_bitPoint.1 hg x
-  simpa [hf0, hg0] using congrArg (eval (bitPoint (R := R) x)) hfg
+    Ideal.span_le.2 (fun p hp => RingHom.mem_ker.2 (hx p hp)) hf
+  simpa [hf0, mem_boolIdeal_iff_forall_eval_bitPoint.1 hg x] using
+    congrArg (eval (bitPoint (R := R) x)) hfg
 
 /-- A Nullstellensatz refutation of `F ++ boolAxioms σ R` witnesses
 `1 ∈ Ideal.span {p | p ∈ F} ⊔ boolIdeal σ R`. -/
@@ -102,15 +100,9 @@ theorem one_mem_sup_boolIdeal_of_ns {σ R : Type*} [CommRing R] [Fintype σ]
     {P : Fin (F ++ boolAxioms σ R).length → MvPolynomial σ R}
     (hP : NS.IsProof (F ++ boolAxioms σ R) P 1) :
     (1 : MvPolynomial σ R) ∈ Ideal.span {p | p ∈ F} ⊔ boolIdeal σ R := by
-  have hspan : Ideal.span {p | p ∈ F ++ boolAxioms σ R} =
-      Ideal.span {p | p ∈ F} ⊔ boolIdeal σ R := by
-    have hset : {p | p ∈ F ++ boolAxioms σ R} = {p | p ∈ F} ∪ {p | p ∈ boolAxioms σ R} := by
-      ext p
-      simp
-    rw [hset, Ideal.span_union, span_boolAxioms_eq_boolIdeal]
-  rw [← hspan, ← hP]
+  rw [← span_boolAxioms_eq_boolIdeal, ← Ideal.span_union, ← hP]
   exact Submodule.sum_mem _ fun i _ =>
-    Ideal.mul_mem_right _ _ (Ideal.subset_span (List.get_mem _ i))
+    Ideal.mul_mem_right _ _ (Ideal.subset_span (List.mem_append.1 (List.get_mem _ i)))
 
 /-- Over a field `K` and finite variable type `σ`, `1` lies in
 `Ideal.span {p | p ∈ F} ⊔ boolIdeal σ K` if and only if `F` has no Boolean solution. -/
@@ -204,11 +196,8 @@ theorem CNF.totalDegree_satIndicatorPoly_le (φ : CNF V) :
 most `φ.length * w`. -/
 theorem CNF.totalDegree_satIndicatorPoly_le_mul {φ : CNF V} {w : ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ w) :
-    (φ.satIndicatorPoly R).totalDegree ≤ φ.length * w := by
-  refine (CNF.totalDegree_satIndicatorPoly_le φ).trans ?_
-  calc (φ.map List.length).sum
-      ≤ (φ.map fun _ => w).sum := List.sum_le_sum fun c hc => hw c hc
-    _ = φ.length * w := by simp
+    (φ.satIndicatorPoly R).totalDegree ≤ φ.length * w :=
+  (CNF.totalDegree_satIndicatorPoly_le φ).trans <| (List.sum_le_sum hw).trans_eq (by simp)
 
 end Indicators
 
@@ -232,22 +221,18 @@ theorem CNF.sum_eval_satIndicatorPoly_declared [DecidableEq V] (φ : CNF V)
 theorem CNF.sum_eval_satIndicatorPoly_vars [DecidableEq V] (φ : CNF V) :
     (∑ τ : φ.vars.toFinset → Bool,
       MvPolynomial.eval (bitPoint (R := R) (φ.extendAssignment τ)) (φ.satIndicatorPoly R)) =
-      (φ.modelCount : R) := by
-  rw [← CNF.modelCountOn_vars]
-  exact φ.sum_eval_satIndicatorPoly_declared _
+      (φ.modelCount : R) :=
+  CNF.modelCountOn_vars φ ▸ φ.sum_eval_satIndicatorPoly_declared _
 
 /-- Over a finite variable type `V`, summing `φ.satIndicatorPoly R` over `V → Bool` counts models
 on `Finset.univ`. -/
 theorem CNF.sum_eval_satIndicatorPoly_eq_modelCountOn [Fintype V] [DecidableEq V] (φ : CNF V) :
     (∑ x : V → Bool, MvPolynomial.eval (bitPoint (R := R) x) (φ.satIndicatorPoly R)) =
       (φ.modelCountOn Finset.univ : R) := by
-  simp only [CNF.eval_satIndicatorPoly, Finset.sum_boole, CNF.modelCountOn, Finset.mem_univ,
-    ↓reduceDIte]
-  congr 1
-  exact Finset.card_bij (fun x _ (v : (Finset.univ : Finset V)) => x v.val)
-    (fun _ hx => by simpa using hx)
-    (fun _ _ _ _ hxy => funext fun v => congrFun hxy ⟨v, Finset.mem_univ v⟩)
-    (fun σ hσ => ⟨fun v => σ ⟨v, Finset.mem_univ v⟩, by simpa using hσ, rfl⟩)
+  rw [← φ.sum_eval_satIndicatorPoly_declared Finset.univ]
+  exact Fintype.sum_equiv
+    (Equiv.arrowCongr (Equiv.subtypeUnivEquiv Finset.mem_univ).symm (Equiv.refl Bool)) _ _
+    fun _ => by simp
 
 /-- Over a finite variable type `V`, summing `φ.satIndicatorPoly R` over `V → Bool` gives
 `2 ^ (Fintype.card V - φ.numVars) * (φ.modelCount : R)`. -/
@@ -265,30 +250,28 @@ theorem CNF.sum_range_eval_satIndicatorPoly_distinctVars [DecidableEq V] (φ : C
       MvPolynomial.eval (bitPoint (R := R) (bitsAssignment φ.distinctVars i))
         (φ.satIndicatorPoly R)) =
       (φ.modelCount : R) := by
-  simp only [CNF.eval_satIndicatorPoly, Finset.sum_boole, CNF.modelCount]
-  congr 1
-  refine Finset.card_bij (fun i _ v => bitsAssignment φ.distinctVars i v.val)
-    (fun i hi => Finset.mem_filter.2 ⟨Finset.mem_univ _,
-      (CNF.eval_congr fun _ hv => CNF.extendAssignment_of_mem _ hv).trans
-        (Finset.mem_filter.1 hi).2⟩)
-    (fun i₁ hi₁ i₂ hi₂ h => Nat.eq_of_testBit_eq fun k => ?_) (fun τ hτ => ?_)
-  · by_cases hk : k < φ.distinctVars.length
-    · have hkmem : φ.distinctVars[k]'hk ∈ φ.vars.toFinset :=
-        List.mem_toFinset.2 (CNF.mem_distinctVars.1 (List.getElem_mem hk))
-      simpa only [bitsAssignment, (CNF.nodup_distinctVars φ).idxOf_getElem k hk]
-        using congrFun h ⟨φ.distinctVars[k]'hk, hkmem⟩
-    · have hklen : φ.numVars ≤ k := CNF.length_distinctVars φ ▸ Nat.le_of_not_lt hk
-      have hlt {j : ℕ} (hj : j < 2 ^ φ.numVars) : j.testBit k = false :=
-        Nat.testBit_lt_two_pow (hj.trans_le (Nat.pow_le_pow_right (by omega) hklen))
-      rw [hlt (Finset.mem_range.1 (Finset.mem_filter.1 hi₁).1),
-        hlt (Finset.mem_range.1 (Finset.mem_filter.1 hi₂).1)]
-  · obtain ⟨i, hi, hiτ⟩ :=
-      exists_lt_two_pow_bitsAssignment_eq (vs := φ.distinctVars) (φ.extendAssignment τ)
-    refine ⟨i, Finset.mem_filter.2 ⟨Finset.mem_range.2 (CNF.length_distinctVars φ ▸ hi),
-      (CNF.eval_congr fun v hv => hiτ v (CNF.mem_distinctVars.2 hv)).trans
-        (Finset.mem_filter.1 hτ).2⟩, funext fun v => ?_⟩
-    have hv := List.mem_toFinset.1 v.property
-    exact (hiτ v.val (CNF.mem_distinctVars.2 hv)).trans (CNF.extendAssignment_of_mem τ hv)
+  rw [← φ.sum_eval_satIndicatorPoly_vars]
+  refine Finset.sum_bij (fun i _ v => bitsAssignment φ.distinctVars i v.val)
+    (fun _ _ => Finset.mem_univ _)
+    (fun _ hi₁ _ hi₂ h => Nat.eq_of_testBit_eq fun k => by
+      by_cases hk : k < φ.distinctVars.length
+      · simpa only [bitsAssignment, (CNF.nodup_distinctVars φ).idxOf_getElem k hk] using
+          congrFun h ⟨φ.distinctVars[k],
+            List.mem_toFinset.2 (CNF.mem_distinctVars.1 (List.getElem_mem hk))⟩
+      · have hlt {j} (hj : j ∈ Finset.range (2 ^ φ.numVars)) : j.testBit k = false :=
+          Nat.testBit_lt_two_pow <| (Finset.mem_range.1 hj).trans_le <|
+            Nat.pow_le_pow_right (by omega) (CNF.length_distinctVars φ ▸ Nat.le_of_not_lt hk)
+        rw [hlt hi₁, hlt hi₂])
+    (fun τ _ =>
+      let ⟨i, hi, hiτ⟩ :=
+        exists_lt_two_pow_bitsAssignment_eq (vs := φ.distinctVars) (φ.extendAssignment τ)
+      ⟨i, Finset.mem_range.2 (CNF.length_distinctVars φ ▸ hi),
+        funext fun v => (hiτ _ (CNF.mem_distinctVars.2 (List.mem_toFinset.1 v.property))).trans
+          (CNF.extendAssignment_of_mem τ (List.mem_toFinset.1 v.property))⟩)
+    fun i _ => by
+      rw [CNF.eval_satIndicatorPoly, CNF.eval_satIndicatorPoly,
+        CNF.eval_congr fun _ hv =>
+          (CNF.extendAssignment_of_mem (fun v => bitsAssignment φ.distinctVars i v.val) hv).symm]
 
 end ModelCounting
 
@@ -324,22 +307,20 @@ theorem CNF.sum_eval_multilinearExtension_satIndicator [Fintype V] [DecidableEq 
 modulo `boolIdeal V R`. -/
 theorem CNF.toBoolPoly_mul_satIndicatorPoly_mem_boolIdeal {φ : CNF V} {c : Clause V}
     (hc : c ∈ φ) :
-    c.toBoolPoly R * φ.satIndicatorPoly R ∈ boolIdeal V R := by
-  rw [mem_boolIdeal_iff_forall_eval_bitPoint]
-  intro x
-  rw [map_mul, Clause.eval_toBoolPoly, CNF.eval_satIndicatorPoly]
-  by_cases hcx : c.eval x = true
-  · simp [hcx]
-  · simp [hcx, show φ.eval x ≠ true from fun hpx => hcx ((CNF.eval_eq_true_iff x φ).1 hpx c hc)]
+    c.toBoolPoly R * φ.satIndicatorPoly R ∈ boolIdeal V R :=
+  mem_boolIdeal_iff_forall_eval_bitPoint.2 fun x => by
+    rw [map_mul, Clause.eval_toBoolPoly, CNF.eval_satIndicatorPoly]
+    by_cases hcx : c.eval x = true
+    · simp [hcx]
+    · simp [hcx, show φ.eval x ≠ true from fun hpx => hcx ((CNF.eval_eq_true_iff x φ).1 hpx c hc)]
 
 /-- Over any nontrivial commutative ring `R`, `φ.satIndicatorPoly R` lies in `boolIdeal V R` if
 and only if `φ` is unsatisfiable. -/
 theorem CNF.satIndicatorPoly_mem_boolIdeal_iff [Nontrivial R] (φ : CNF V) :
     φ.satIndicatorPoly R ∈ boolIdeal V R ↔ ¬ φ.Satisfiable := by
-  rw [mem_boolIdeal_iff_forall_eval_bitPoint]
-  simp only [CNF.eval_satIndicatorPoly, CNF.Satisfiable, not_exists]
-  refine forall_congr' fun x => ?_
-  cases φ.eval x <;> simp
+  simp only [mem_boolIdeal_iff_forall_eval_bitPoint, CNF.eval_satIndicatorPoly, CNF.Satisfiable,
+    not_exists]
+  exact forall_congr' fun x => by cases φ.eval x <;> simp
 
 /-- Over any nontrivial commutative ring `R`, `φ` is satisfiable if and only if
 `φ.satIndicatorPoly R ∉ boolIdeal V R`. -/

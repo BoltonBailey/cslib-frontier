@@ -17,9 +17,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Tseitin
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -83,7 +81,7 @@ private theorem exists_ns_rename_toBoolPoly_diff {V R : Type*} [DecidableEq V] [
   induction d with
   | nil =>
     exact ⟨1, fun _ => 0, by simpa using NS.IsProof.zero F,
-      by rw [← C_1, C_apply]; exact card_support_monomial_le_one _ _,
+      card_support_monomial_le_one 0 1,
       by simp [Clause.width], by simp [NS.size_zero], by simp [NS.degree_zero]⟩
   | cons l d ih =>
     obtain ⟨m, Q, hQ, hms, hmd, hQs, hQd⟩ := ih
@@ -95,14 +93,13 @@ private theorem exists_ns_rename_toBoolPoly_diff {V R : Type*} [DecidableEq V] [
     have ha_deg : a.totalDegree ≤ 1 :=
       (totalDegree_rename_le _ _).trans (Literal.totalDegree_truthPoly_le l.negate)
     have hmul_s : NS.size F (fun i => a * Q i) ≤ 3 * d.length * 2 ^ (d.length + 1) :=
-      (NS.size_mul_left_le F a Q).trans <|
-        (Nat.mul_le_mul has hQs).trans_eq (by rw [pow_succ]; ring)
+      (NS.size_mul_left_le F a Q).trans <| (Nat.mul_le_mul has hQs).trans_eq (by ring)
     have hmul_d : NS.degree F (fun i => a * Q i) ≤ d.length + 1 :=
       (NS.degree_mul_left_le F a Q).trans (Nat.add_le_add hQd ha_deg)
     by_cases hl : l ∈ d
     · have hw : Clause.width (l :: d) = Clause.width d := by simp [Clause.width, hl]
       refine ⟨a * m, fun i => a * Q i, ?_,
-        (card_support_mul_le _ _).trans <| (Nat.mul_le_mul has hms).trans_eq (pow_succ' ..).symm,
+        (card_support_mul_le _ _).trans <| (Nat.mul_le_mul has hms).trans_eq (by ring),
         (Nat.add_le_add_left (totalDegree_mul a m) _).trans (by omega),
         hmul_s.trans (Nat.mul_le_mul_right _ (by omega)), hmul_d⟩
       convert hQ.mul_left a using 1
@@ -115,30 +112,33 @@ private theorem exists_ns_rename_toBoolPoly_diff {V R : Type*} [DecidableEq V] [
       · refine ⟨m, fun i => a * Q i, ?_, hms', by omega,
           hmul_s.trans (Nat.mul_le_mul_right _ (by omega)), hmul_d⟩
         convert hQ.mul_left a using 1
-        rw [Clause.toPCRPoly_cons_of_not_mem hl]
-        simp [a, Std.Sat.Literal.negate, Literal.truthPoly]
+        simp only [a, Clause.toPCRPoly_cons_of_not_mem hl, Std.Sat.Literal.negate, Bool.not_false,
+          Literal.truthPoly, ↓reduceIte, rename_X]
         ring
       · obtain ⟨j₀, hj₀⟩ := List.get_of_mem (hF v)
         let S : Fin F.length → _ := Pi.single j₀ (-(m * Clause.toPCRPoly d R))
         refine ⟨m, fun i => a * Q i + S i, ?_, hms', by omega, ?_, ?_⟩
         · convert (hQ.mul_left a).add (NS.IsProof.single_mul F j₀ _) using 1
-          rw [Clause.toPCRPoly_cons_of_not_mem hl, hj₀]
-          simp only [a, Std.Sat.Literal.negate, Bool.not_true, Literal.truthPoly,
-            Bool.false_eq_true, ↓reduceIte, map_sub, map_one, rename_X, PCR.complementAxiom]
+          simp only [a, Clause.toPCRPoly_cons_of_not_mem hl, hj₀, Std.Sat.Literal.negate,
+            Bool.not_true, Literal.truthPoly, Bool.false_eq_true, ↓reduceIte, map_sub, map_one,
+            rename_X, PCR.complementAxiom]
           ring
-        · refine (NS.size_add_le F _ S).trans <|
-            (Nat.add_le_add hmul_s (d := 3 * 2 ^ d.length) ?_).trans <| by
-            rw [pow_succ]
-            nlinarith [Nat.one_le_pow d.length 2 two_pos]
-          rw [NS.size_single, hj₀, support_neg]
-          exact Nat.mul_le_mul (PCR.card_support_complementAxiom_le v) <|
-            (card_support_mul_le _ _).trans <|
-              (Nat.mul_le_mul hms (Clause.card_support_toPCRPoly_le d)).trans_eq (mul_one _)
+        · have hS : NS.size F S ≤ 3 * 2 ^ d.length := by
+            rw [NS.size_single, hj₀, support_neg]
+            exact Nat.mul_le_mul (PCR.card_support_complementAxiom_le v) <|
+              (card_support_mul_le _ _).trans <|
+                (Nat.mul_le_mul hms (Clause.card_support_toPCRPoly_le d)).trans_eq (mul_one _)
+          exact (NS.size_add_le F _ S).trans <|
+            ((Nat.add_le_add hmul_s hS).trans (Nat.add_le_add_left
+              (Nat.mul_le_mul_left 3 (Nat.pow_le_pow_right two_pos (Nat.le_add_right d.length 1)))
+              _)).trans_eq (by ring)
         · refine (NS.degree_add_le F _ S).trans
             (max_le hmul_d <| (NS.degree_single_le F j₀ _).trans ?_)
+          have := PCR.totalDegree_complementAxiom_le (R := R) v
+          have := Clause.totalDegree_toPCRPoly_le (R := R) d
+          have := totalDegree_mul m (Clause.toPCRPoly d R)
           rw [hj₀, totalDegree_neg]
-          exact (Nat.add_le_add (PCR.totalDegree_complementAxiom_le v) ((totalDegree_mul _ _).trans
-            (Nat.add_le_add_left (Clause.totalDegree_toPCRPoly_le d) _))).trans (by omega)
+          omega
 
 private theorem exists_ns_rename_toBoolPoly {V R : Type*} [DecidableEq V] [Fintype V]
     [CommRing R] {φ : CNF V} {c : Clause V} (hc : c ∈ φ) :
@@ -149,17 +149,14 @@ private theorem exists_ns_rename_toBoolPoly {V R : Type*} [DecidableEq V] [Finty
     (F := φ.toPCRPolys R) (fun v => φ.axioms_subset_toPCRPolys (PCR.complementAxiom_mem_axioms v)) c
   obtain ⟨i₀, hi₀⟩ := List.get_of_mem (CNF.toPCRPoly_mem_toPCRPolys (R := R) hc)
   let S : Fin (φ.toPCRPolys R).length → _ := Pi.single i₀ m
-  refine ⟨fun i => Q i + S i, ?_, ?_, ?_⟩
-  · convert hQ.add (NS.IsProof.single_mul (φ.toPCRPolys R) i₀ m) using 1
-    rw [hi₀]
-    ring
-  · refine (NS.size_add_le _ _ S).trans <|
-      (Nat.add_le_add hQs (d := 2 ^ c.length) ?_).trans_eq (by ring)
-    rw [NS.size_single, hi₀]
-    exact (Nat.mul_le_mul (Clause.card_support_toPCRPoly_le c) hms).trans_eq (one_mul _)
-  · refine (NS.degree_add_le _ _ S).trans (max_le hQd ?_)
-    exact (NS.degree_single_le _ i₀ m).trans <|
-      (Nat.add_le_add (hi₀ ▸ Clause.totalDegree_toPCRPoly_le c) le_rfl).trans hmd
+  exact ⟨fun i => Q i + S i,
+    by simpa only [hi₀, mul_comm _ m, sub_add_cancel] using
+      hQ.add (NS.IsProof.single_mul (φ.toPCRPolys R) i₀ m),
+    (NS.size_add_le _ _ S).trans <| (Nat.add_le_add hQs (d := 2 ^ c.length) <| by
+      simpa only [S, NS.size_single, hi₀, Nat.one_mul] using
+        Nat.mul_le_mul (Clause.card_support_toPCRPoly_le (R := R) c) hms).trans_eq (by ring),
+    (NS.degree_add_le _ _ S).trans <| max_le hQd <| (NS.degree_single_le _ i₀ m).trans <|
+      (Nat.add_le_add (hi₀ ▸ Clause.totalDegree_toPCRPoly_le c) le_rfl).trans hmd⟩
 
 /-- In characteristic `2`, a Tseitin formula with odd total charge and maximum vertex incidence `k`
 has a `PCR` refutation of quadratic monomial size `O(|V|²)`. -/
@@ -178,29 +175,25 @@ public theorem pcr_refutableInSize_tseitinFormula_of_charP_two {V E R : Type*} [
     exists_ns_rename_toBoolPoly (R := R) (List.get_mem φ i)
   have hQone : NS.IsProof (φ.toPCRPolys R) (fun j => ∑ i : Fin φ.length, P i j) 1 := by
     refine (NS.IsProof.sum Finset.univ fun i _ => hP i).trans ?_
-    have hsum : (∑ i : Fin φ.length, (φ.get i).toBoolPoly R) = (φ.toBoolPolys R).sum := by
-      rw [← Fin.sum_ofFn]
-      change (List.ofFn (Clause.toBoolPoly R ∘ φ.get)).sum = (φ.toBoolPolys R).sum
-      rw [← List.map_ofFn, List.ofFn_get, CNF.toBoolPolys]
-    rw [← map_sum, hsum]
-    simpa only [map_one] using congrArg (rename fun e : E => (e, true))
+    rw [← map_sum, ← Fin.sum_ofFn, ← Function.comp_def (Clause.toBoolPoly R), ← List.map_ofFn,
+      List.ofFn_get]
+    simpa only [CNF.toBoolPolys, map_one] using congrArg (rename fun e : E => (e, true))
       (sum_toBoolPolys_tseitinFormula (R := R) h)
   have hQsize : NS.size (φ.toPCRPolys R) (fun j => ∑ i : Fin φ.length, P i j) ≤
-      (3 * k + 1) * 2 ^ (2 * k) * Fintype.card V := by
-    calc NS.size (φ.toPCRPolys R) (fun j => ∑ i : Fin φ.length, P i j)
-        ≤ ∑ i : Fin φ.length, NS.size (φ.toPCRPolys R) (P i) := NS.size_sum_le _ Finset.univ P
-      _ ≤ ∑ _ : Fin φ.length, (3 * k + 1) * 2 ^ k := Finset.sum_le_sum fun i _ =>
-          (hPs i).trans (Nat.mul_le_mul (by have := hcl_len i; omega)
-            (Nat.pow_le_pow_right two_pos (hcl_len i)))
-      _ = φ.length * ((3 * k + 1) * 2 ^ k) := by simp
-      _ ≤ (Fintype.card V * 2 ^ k) * ((3 * k + 1) * 2 ^ k) :=
-          Nat.mul_le_mul_right _ (length_tseitinFormula_le (χ := χ) hk)
-      _ = (3 * k + 1) * 2 ^ (2 * k) * Fintype.card V := by
+      (3 * k + 1) * 2 ^ (2 * k) * Fintype.card V :=
+    calc _ ≤ ∑ _ : Fin φ.length, (3 * k + 1) * 2 ^ k :=
+          (NS.size_sum_le _ _ P).trans <| Finset.sum_le_sum fun i _ =>
+            (hPs i).trans (Nat.mul_le_mul
+              (Nat.add_le_add_right (Nat.mul_le_mul_left 3 (hcl_len i)) 1)
+              (Nat.pow_le_pow_right two_pos (hcl_len i)))
+      _ ≤ (Fintype.card V * 2 ^ k) * ((3 * k + 1) * 2 ^ k) := by
+          simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
+            Nat.mul_le_mul_right _ (length_tseitinFormula_le (χ := χ) hk)
+      _ = _ := by
           rw [two_mul, pow_add]
           ring
-  have hQdeg : NS.degree (φ.toPCRPolys R) (fun j => ∑ i : Fin φ.length, P i j) ≤ k :=
-    NS.degree_sum_le _ Finset.univ P fun i _ => (hPd i).trans (hcl_len i)
-  obtain ⟨ls, hls, h1, hls_size, -⟩ := PC.exists_refutation_of_ns hQone hQsize hQdeg
+  obtain ⟨ls, hls, h1, hls_size, -⟩ := PC.exists_refutation_of_ns hQone hQsize
+    (NS.degree_sum_le _ Finset.univ P fun i _ => (hPd i).trans (hcl_len i))
   exact ⟨ls, hls, h1, hls_size⟩
 
 /-- **Quantitative exponential separation between `PCR` in characteristic `2` and `Resolution`**:
@@ -223,10 +216,8 @@ public theorem exists_tseitin_pcr_charTwo_exp_resolution_separation :
   intro n hn
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n (by omega)
-  have hodd : parityOn univ χ = true := by
-    cases h : parityOn univ χ
-    · exact absurd ((satisfiable_tseitinFormula_iff hG).2 h) hunsat
-    · rfl
+  have hodd : parityOn univ χ = true :=
+    Bool.eq_true_of_not_eq_false fun h => hunsat ((satisfiable_tseitinFormula_iff hG).2 h)
   refine ⟨m, hm, tseitinFormula ends χ, hlen, hw, hunsat, fun R _ _ => ?_,
     fun _ hs => Tseitin.exp_div_le_of_refutableInSize hn hm hG hdeg he hs⟩
   simpa [Fintype.card_fin] using
@@ -249,22 +240,16 @@ public theorem not_exists_polynomiallyBounded_resolution_of_pcr_charTwo
         φ.RefutableInSize (f s) := by
   rintro ⟨f, hf, hsim⟩
   let C : ℕ := 960 * 36000 ^ 2
-  have hg : PolynomiallyBounded
-      fun k => f ((361 * 2 ^ 240 * (C * k)) ^ 2 + 121 * (361 * 2 ^ 240 * (C * k))) :=
-    hf.comp (by fun_prop)
-  obtain ⟨k, hlt, hk1⟩ := (hg.eventually_lt_two_pow.and (Filter.eventually_ge_atTop 1)).exists
+  obtain ⟨k, hlt, hk1⟩ := ((hf.comp (by fun_prop : PolynomiallyBounded fun k =>
+    (361 * 2 ^ 240 * (C * k)) ^ 2 + 121 * (361 * 2 ^ 240 * (C * k)))).eventually_lt_two_pow.and
+    (Filter.eventually_ge_atTop 1)).exists
   obtain ⟨m, -, φ, -, hw, -, hpcr, hres⟩ :=
-    exists_tseitin_pcr_charTwo_exp_resolution_separation.{u} (C * k) (by dsimp [C]; omega)
-  have hlow := hres _ (hsim m _ φ hw (hpcr R))
-  have hdiv : ((C * k : ℕ) : ℝ) / (960 * 36000 ^ 2) = (k : ℝ) := by
-    dsimp [C]
-    push_cast
+    exists_tseitin_pcr_charTwo_exp_resolution_separation.{u} (C * k) (by grind)
+  have hdiv : ((C * k : ℕ) : ℝ) / (960 * 36000 ^ 2) = k := by
+    push_cast [C]
     ring
-  rw [hdiv] at hlow
-  have h2e : (2 : ℝ) ^ k ≤ Real.exp (k : ℝ) := Real.two_pow_le_exp k
-  have hlt' : ((f ((361 * 2 ^ 240 * (C * k)) ^ 2 + 121 * (361 * 2 ^ 240 * (C * k))) : ℕ) : ℝ) <
-      (2 : ℝ) ^ k := by
-    exact_mod_cast hlt
-  linarith
+  exact absurd (Nat.cast_lt (α := ℝ).2 hlt)
+    (not_lt_of_ge (by
+      simpa using (Real.two_pow_le_exp k).trans (hdiv ▸ hres _ (hsim m _ φ hw (hpcr R)))))
 
 end Cslib.Logic.PL.CNF

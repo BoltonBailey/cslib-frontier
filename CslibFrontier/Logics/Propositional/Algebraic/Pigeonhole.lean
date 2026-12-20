@@ -185,205 +185,103 @@ theorem algPHPPigeonPoly_zero (i : Fin m) :
     (algPHPPigeonPoly (n := 0) (R := R) i) = 1 := by
   simp [algPHPPigeonPoly]
 
-private theorem coeff_X_mul_X {V : Type*} [DecidableEq V] (u v : V) (d : V →₀ ℕ) :
-    (X u * X v : MvPolynomial V R).coeff d =
-      if Finsupp.single u 1 + Finsupp.single v 1 = d then 1 else 0 := by
-  have hm : (X u * X v : MvPolynomial V R) = monomial (Finsupp.single u 1 + Finsupp.single v 1) 1 :=
-    by simp only [X, monomial_mul_monomial, one_mul]
-  rw [hm, coeff_monomial]
-  exact if_congr eq_comm rfl rfl
-
-private theorem coeff_zero_X_mul_X {V : Type*} (u v : V) :
-    (X u * X v : MvPolynomial V R).coeff 0 = 0 := by
-  classical
-  rw [coeff_X_mul_X]
-  refine ite_eq_right fun h => ?_
-  have hv := Finsupp.ext_iff.1 h u
-  simp only [add_apply, Finsupp.single_apply, ite_true, zero_apply] at hv
-  omega
-
-private theorem coeff_single_X_mul_X {V : Type*} (u v w : V) :
-    (X u * X v : MvPolynomial V R).coeff (Finsupp.single w 1) = 0 := by
-  classical
-  rw [coeff_X_mul_X]
-  refine ite_eq_right fun h => ?_
-  have hdeg := congrArg (fun d : V →₀ ℕ => d.sum fun _ k => k) h
-  simp [Finsupp.sum_add_index'] at hdeg
-
-private theorem single_add_single_eq_iff {V : Type*} {a b c d : V} :
-    (Finsupp.single a 1 + Finsupp.single b 1 : V →₀ ℕ) =
-        Finsupp.single c 1 + Finsupp.single d 1 ↔
-      (a = c ∧ b = d) ∨ (a = d ∧ b = c) := by
-  classical
-  refine ⟨fun h => ?_, fun h => h.elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl)
-    (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ add_comm _ _)⟩
-  have ha := Finsupp.ext_iff.1 h a
-  simp only [add_apply, Finsupp.single_apply, ite_true] at ha
-  by_cases hac : a = c
-  · subst hac
-    exact Or.inl ⟨rfl, Finsupp.single_left_injective one_ne_zero (add_left_cancel h)⟩
-  · have had : a = d := by
-      by_contra had
-      simp only [hac, had, ite_false, add_zero] at ha
-      omega
-    subst had
-    rw [add_comm (Finsupp.single c 1)] at h
-    exact Or.inr ⟨rfl, Finsupp.single_left_injective one_ne_zero (add_left_cancel h)⟩
-
-private theorem X_mul_X_eq_iff {V : Type*} [Nontrivial R] {u₁ v₁ u₂ v₂ : V} :
-    (X u₁ * X v₁ : MvPolynomial V R) = X u₂ * X v₂ ↔
-      (u₁ = u₂ ∧ v₁ = v₂) ∨ (u₁ = v₂ ∧ v₁ = u₂) := by
-  classical
-  refine ⟨fun heq => ?_, fun h => h.elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ rfl)
-    (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ mul_comm _ _)⟩
-  have hc := congrArg (fun f : MvPolynomial V R =>
-    f.coeff (Finsupp.single u₁ 1 + Finsupp.single v₁ 1)) heq
-  rw [coeff_X_mul_X, coeff_X_mul_X, ite_eq_left rfl] at hc
-  by_contra hne
-  have hneq : Finsupp.single u₂ 1 + Finsupp.single v₂ 1 ≠
-      Finsupp.single u₁ 1 + Finsupp.single v₁ 1 :=
-    fun hs => hne (single_add_single_eq_iff.1 hs.symm)
-  rw [ite_eq_right hneq] at hc
-  exact one_ne_zero hc
+private theorem X_mul_X_eq {V : Type*} [Nontrivial R] {u₁ v₁ u₂ v₂ : V}
+    (heq : (X u₁ * X v₁ : MvPolynomial V R) = X u₂ * X v₂) :
+    (u₁ = u₂ ∧ v₁ = v₂) ∨ (u₁ = v₂ ∧ v₁ = u₂) := by
+  have hm := congrArg Finsupp.toMultiset (monomial_left_injective (one_ne_zero (α := R))
+    (by simpa only [X, monomial_mul_monomial, one_mul] using heq))
+  simp only [map_add, Finsupp.toMultiset_single, one_smul, Multiset.singleton_add] at hm
+  rcases Multiset.cons_eq_cons.1 hm with ⟨rfl, h⟩ | ⟨_, w, h, h'⟩
+  · exact .inl ⟨rfl, Multiset.singleton_inj.1 h⟩
+  · exact .inr ⟨Multiset.mem_singleton.1 (h' ▸ Multiset.mem_cons_self u₁ w),
+      (Multiset.mem_singleton.1 (h ▸ Multiset.mem_cons_self u₂ w)).symm⟩
 
 private theorem nodup_collisionAxioms {V : Type*} [Nontrivial R] {r k : ℕ}
     {v : Fin r → Fin k → V} (hv : Function.Injective (Function.uncurry v)) :
     (collisionAxioms R r k v).Nodup := by
+  have hinj {a₁ a₂ : Fin r} {i₁ j₁ i₂ j₂ : Fin k} (h₁ : i₁ < j₁) (h₂ : i₂ < j₂)
+      (heq : (X (v a₁ i₁) * X (v a₁ j₁) : MvPolynomial V R) = X (v a₂ i₂) * X (v a₂ j₂)) :
+      a₁ = a₂ ∧ i₁ = i₂ ∧ j₁ = j₂ := by
+    rcases X_mul_X_eq heq with ⟨h, h'⟩ | ⟨h, h'⟩
+    · exact ⟨(Prod.mk.inj (hv h)).1, (Prod.mk.inj (hv h)).2, (Prod.mk.inj (hv h')).2⟩
+    · have := (Prod.mk.inj (hv h)).2
+      have := (Prod.mk.inj (hv h')).2
+      omega
   rw [collisionAxioms, List.nodup_flatMap]
-  refine ⟨fun a _ => List.nodup_flatMap.2 ⟨fun i _ => ?_, ?_⟩, ?_⟩
-  · refine ((List.nodup_finRange k).filter _).map_on fun i₁ _ i₂ _ heq => ?_
-    rcases X_mul_X_eq_iff.1 heq with ⟨_, h2⟩ | ⟨h1, h2⟩
-    · exact (Prod.mk.inj (hv h2)).2
-    · exact (Prod.mk.inj (hv h2)).2.trans (Prod.mk.inj (hv h1)).2
-  · exact (List.nodup_finRange k).imp fun {i₁ i₂} hne p hp₁ hp₂ => by
-      simp only [List.mem_map, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq]
-        at hp₁ hp₂
-      obtain ⟨j₁, hj₁, rfl⟩ := hp₁
-      obtain ⟨j₂, hj₂, heq⟩ := hp₂
-      rcases X_mul_X_eq_iff.1 heq with ⟨h1, _⟩ | ⟨h1, h2⟩
-      · exact hne (Prod.mk.inj (hv h1)).2.symm
-      · have e1 : i₂ = j₁ := (Prod.mk.inj (hv h1)).2
-        have e2 : j₂ = i₁ := (Prod.mk.inj (hv h2)).2
-        omega
-  · exact (List.nodup_finRange r).imp fun {a₁ a₂} hne p hp₁ hp₂ => by
-      simp only [List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_finRange, true_and,
-        decide_eq_true_eq] at hp₁ hp₂
-      obtain ⟨i₁, j₁, _, rfl⟩ := hp₁
-      obtain ⟨i₂, j₂, _, heq⟩ := hp₂
-      rcases X_mul_X_eq_iff.1 heq with ⟨h1, _⟩ | ⟨h1, _⟩ <;>
-        exact hne (Prod.mk.inj (hv h1)).1.symm
-
-private theorem coeff_zero_algPHPPigeonPoly (i : Fin m) :
-    (algPHPPigeonPoly (n := n) (R := R) i).coeff 0 = 1 := by
-  classical
-  simp only [algPHPPigeonPoly, sumEqOnePoly, AddMonoidAlgebra.coeff_sub, sub_apply,
-    AddMonoidAlgebra.coeff_one_zero, coeff_sum]
-  have h0 : (∑ j : Fin n, (X (i, j) : MvPolynomial (Fin m × Fin n) R).coeff 0) = 0 :=
-    Finset.sum_eq_zero fun j _ => coeff_zero_X (i, j)
-  rw [h0, sub_zero]
+  refine ⟨fun a _ => List.nodup_flatMap.2 ⟨fun i _ =>
+    ((List.nodup_finRange k).filter _).map_on fun j₁ hj₁ j₂ hj₂ heq =>
+      (hinj (by simpa using hj₁) (by simpa using hj₂) heq).2.2, ?_⟩, ?_⟩
+  · refine (List.nodup_finRange k).imp fun hne _ hp₁ hp₂ => ?_
+    simp only [List.mem_map, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq]
+      at hp₁ hp₂
+    obtain ⟨_, hj₁, rfl⟩ := hp₁
+    obtain ⟨_, hj₂, heq⟩ := hp₂
+    exact hne (hinj hj₁ hj₂ heq.symm).2.1
+  · refine (List.nodup_finRange r).imp fun hne _ hp₁ hp₂ => ?_
+    simp only [List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_finRange, true_and,
+      decide_eq_true_eq] at hp₁ hp₂
+    obtain ⟨_, _, h₁, rfl⟩ := hp₁
+    obtain ⟨_, _, h₂, heq⟩ := hp₂
+    exact hne (hinj h₁ h₂ heq.symm).1
 
 private theorem coeff_single_algPHPPigeonPoly (i i' : Fin m) (j' : Fin n) :
     (algPHPPigeonPoly (n := n) (R := R) i).coeff (Finsupp.single (i', j') 1) =
       if i = i' then -1 else 0 := by
   classical
-  simp only [algPHPPigeonPoly, sumEqOnePoly, AddMonoidAlgebra.coeff_sub, sub_apply,
-    coeff_one, coeff_sum, coeff_X]
-  have h1 : (Finsupp.single (i', j') 1 : Fin m × Fin n →₀ ℕ) ≠ 0 := by
-    intro h
-    have := Finsupp.ext_iff.1 h (i', j')
-    simp at this
-  rw [ite_eq_right h1, zero_sub]
-  by_cases hi : i = i'
-  · subst hi
-    rw [ite_eq_left rfl, Finset.sum_eq_single j']
-    · simp
-    · intro j _ hjj'
-      exact ite_eq_right fun h =>
-        hjj' (Prod.mk.inj (Finsupp.single_left_injective one_ne_zero h.symm)).2
-    · intro hj
-      exact absurd (Finset.mem_univ j') hj
-  · rw [ite_eq_right hi]
-    have hsum : (∑ j : Fin n,
-        if Finsupp.single (i', j') 1 = Finsupp.single (i, j) 1 then (1 : R) else 0) = 0 :=
-      Finset.sum_eq_zero fun j _ =>
-        ite_eq_right fun h => hi (Prod.mk.inj (Finsupp.single_left_injective one_ne_zero h.symm)).1
-    rw [hsum, neg_zero]
+  by_cases hi : i = i' <;>
+    simp [algPHPPigeonPoly, sumEqOnePoly, coeff_one, coeff_X,
+      Finsupp.single_eq_single_iff, hi, eq_comm (a := i')]
 
 private theorem coeff_single_boolAxiom {V : Type*} [DecidableEq V] (w u : V) :
     (boolAxiom (R := R) w).coeff (Finsupp.single u 1) = if w = u then -1 else 0 := by
-  simp only [boolAxiom, sq, AddMonoidAlgebra.coeff_sub, sub_apply, coeff_single_X_mul_X,
-    coeff_X, zero_sub]
-  by_cases hwu : w = u
-  · subst hwu
-    simp
-  · have hne : (Finsupp.single w 1 : V →₀ ℕ) ≠ Finsupp.single u 1 :=
-      fun h => hwu (Finsupp.single_left_injective one_ne_zero h)
-    simp [hwu, hne.symm]
-
-private theorem algPHPPigeonPoly_ne_X_mul_X [Nontrivial R] (i : Fin m) (u v : Fin m × Fin n) :
-    algPHPPigeonPoly (R := R) i ≠ X u * X v := fun heq => by
-  have hc := congrArg (fun p : MvPolynomial (Fin m × Fin n) R => p.coeff 0) heq
-  rw [coeff_zero_algPHPPigeonPoly, coeff_zero_X_mul_X] at hc
-  exact one_ne_zero hc
-
-private theorem X_mul_X_ne_boolAxiom [Nontrivial R] (u v w : Fin m × Fin n) :
-    (X u * X v : MvPolynomial (Fin m × Fin n) R) ≠ boolAxiom w := fun heq => by
-  classical
-  have hc := congrArg (fun p : MvPolynomial (Fin m × Fin n) R =>
-    p.coeff (Finsupp.single w 1)) heq
-  rw [coeff_single_X_mul_X, coeff_single_boolAxiom, ite_eq_left rfl] at hc
-  exact neg_ne_zero.2 one_ne_zero hc.symm
+  by_cases h : w = u <;>
+    simp [boolAxiom, coeff_X_pow, coeff_X, Finsupp.single_eq_single_iff, h, eq_comm (a := u)]
 
 /-- Over any nontrivial commutative ring `R`, the axiom list `algFPHP m n R` is duplicate-free
 whenever `0 < n` (at `n = 0`, every pigeon axiom equals `1`). -/
 theorem nodup_algFPHP [Nontrivial R] (hn : 0 < n) : (algFPHP m n R).Nodup := by
   classical
+  have hpig_ne {i : Fin m} {q : MvPolynomial (Fin m × Fin n) R} (hq : eval 0 q = 0) :
+      algPHPPigeonPoly i ≠ q := fun h => one_ne_zero <| by
+    simpa only [algPHPPigeonPoly, eval_sumEqOnePoly, hq, Pi.zero_apply, Finset.sum_const_zero,
+      sub_zero] using congrArg (eval 0) h
+  have hXneB (u v w : Fin m × Fin n) : (X u * X v : MvPolynomial (Fin m × Fin n) R) ≠ boolAxiom w :=
+    fun h => by
+      have hne : Finsupp.single u 1 + Finsupp.single v 1 ≠ Finsupp.single w 1 := fun hd => by
+        simpa [Finsupp.degree_single] using congrArg Finsupp.degree hd
+      have hc := congrArg (fun p : MvPolynomial _ R => p.coeff (Finsupp.single w 1)) h
+      simp [X, monomial_mul_monomial, coeff_monomial, coeff_single_boolAxiom, hne.symm] at hc
   have hpig : (algPHPPigeonAxioms m n R).Nodup :=
-    (List.nodup_finRange m).map fun i i' h => by
-      have hc := congrArg (fun p : MvPolynomial (Fin m × Fin n) R =>
-        p.coeff (Finsupp.single (i, ⟨0, hn⟩) 1)) h
-      rw [coeff_single_algPHPPigeonPoly, coeff_single_algPHPPigeonPoly, ite_eq_left rfl] at hc
-      by_contra hne
-      rw [ite_eq_right (Ne.symm hne)] at hc
-      exact neg_ne_zero.2 one_ne_zero hc
-  have hhole : (algPHPHoleAxioms m n R).Nodup :=
-    nodup_collisionAxioms fun _ _ h => Prod.ext (Prod.mk.inj h).2 (Prod.mk.inj h).1
-  have hfunc : (algPHPFunctionalityAxioms m n R).Nodup :=
-    nodup_collisionAxioms fun _ _ h => h
+    (List.nodup_finRange m).map fun i i' h => by_contra fun hne => by
+      have hc := congrArg (fun p : MvPolynomial _ R => p.coeff (Finsupp.single (i, ⟨0, hn⟩) 1)) h
+      simp [coeff_single_algPHPPigeonPoly, Ne.symm hne] at hc
   have hbool : (boolAxioms (Fin m × Fin n) R).Nodup :=
-    (Finset.nodup_toList _).map fun u v heq => by
-      have hc := congrArg (fun p : MvPolynomial (Fin m × Fin n) R =>
-        p.coeff (Finsupp.single u 1)) heq
-      rw [coeff_single_boolAxiom, coeff_single_boolAxiom, ite_eq_left rfl] at hc
-      by_contra huv
-      rw [ite_eq_right (Ne.symm huv)] at hc
-      exact neg_ne_zero.2 one_ne_zero hc
+    (Finset.nodup_toList _).map fun u v h => by_contra fun huv => by
+      have hc := congrArg (fun p : MvPolynomial _ R => p.coeff (Finsupp.single u 1)) h
+      simp [coeff_single_boolAxiom, Ne.symm huv] at hc
   rw [algFPHP_eq_append_boolAxioms, List.nodup_append]
   refine ⟨?_, hbool, fun a ha b hb => ?_⟩
   · rw [algFPHPConstraints_eq, algPHPConstraints, List.nodup_append]
-    refine ⟨List.nodup_append.2 ⟨hpig, hhole, fun a ha b hb => ?_⟩, hfunc, fun a ha b hb => ?_⟩
-    · obtain ⟨i, rfl⟩ := mem_algPHPPigeonAxioms.1 ha
-      obtain ⟨i₁, i₂, j, _, rfl⟩ := mem_algPHPHoleAxioms.1 hb
-      exact algPHPPigeonPoly_ne_X_mul_X i (i₁, j) (i₂, j)
-    · obtain ⟨i, j₁, j₂, hj, rfl⟩ := mem_algPHPFunctionalityAxioms.1 hb
+    refine ⟨List.nodup_append.2 ⟨hpig,
+        nodup_collisionAxioms fun _ _ h => Prod.ext (Prod.mk.inj h).2 (Prod.mk.inj h).1,
+        fun _ ha _ hb => ?_⟩,
+      nodup_collisionAxioms fun _ _ h => h, fun _ ha _ hb => ?_⟩
+    · obtain ⟨_, rfl⟩ := mem_algPHPPigeonAxioms.1 ha
+      obtain ⟨_, _, _, _, rfl⟩ := mem_algPHPHoleAxioms.1 hb
+      exact hpig_ne (by simp)
+    · obtain ⟨_, _, _, _, rfl⟩ := mem_algPHPFunctionalityAxioms.1 hb
       rcases List.mem_append.1 ha with hp | hh
-      · obtain ⟨i₀, rfl⟩ := mem_algPHPPigeonAxioms.1 hp
-        exact algPHPPigeonPoly_ne_X_mul_X i₀ (i, j₁) (i, j₂)
-      · obtain ⟨i₁, i₂, j, hi, rfl⟩ := mem_algPHPHoleAxioms.1 hh
-        intro heq
-        rcases X_mul_X_eq_iff.1 heq with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
-          exact hi.ne ((Prod.mk.inj h1).1.trans (Prod.mk.inj h2).1.symm)
+      · obtain ⟨_, rfl⟩ := mem_algPHPPigeonAxioms.1 hp
+        exact hpig_ne (by simp)
+      · obtain ⟨_, _, _, hi, rfl⟩ := mem_algPHPHoleAxioms.1 hh
+        exact fun heq => (X_mul_X_eq heq).elim
+          (fun ⟨h1, h2⟩ => hi.ne ((Prod.mk.inj h1).1.trans (Prod.mk.inj h2).1.symm))
+          (fun ⟨h1, h2⟩ => hi.ne ((Prod.mk.inj h1).1.trans (Prod.mk.inj h2).1.symm))
   · obtain ⟨w, rfl⟩ := mem_boolAxioms.1 hb
-    rcases mem_algFPHPConstraints.1 ha with ⟨i, rfl⟩ | ⟨i, j₁, j₂, _, rfl⟩ | ⟨i₁, i₂, j, _, rfl⟩
-    · intro heq
-      have hc := congrArg (fun p : MvPolynomial (Fin m × Fin n) R => p.coeff 0) heq
-      have hcb : (boolAxiom (R := R) w).coeff 0 = 0 := by
-        simp only [boolAxiom, sq, AddMonoidAlgebra.coeff_sub, sub_apply,
-          coeff_zero_X_mul_X, coeff_zero_X, sub_self]
-      rw [coeff_zero_algPHPPigeonPoly, hcb] at hc
-      exact one_ne_zero hc
-    · exact X_mul_X_ne_boolAxiom (i, j₁) (i, j₂) w
-    · exact X_mul_X_ne_boolAxiom (i₁, j) (i₂, j) w
+    rcases mem_algFPHPConstraints.1 ha with ⟨_, rfl⟩ | ⟨i, j₁, j₂, _, rfl⟩ | ⟨i₁, i₂, j, _, rfl⟩
+    · exact hpig_ne (by simp [boolAxiom])
+    · exact hXneB (i, j₁) (i, j₂) w
+    · exact hXneB (i₁, j) (i₂, j) w
 
 /-- Rewriting `IsBoolSolution` on `algFPHP` in terms of `algFPHPConstraints`. -/
 theorem isBoolSolution_algFPHP_iff_constraints {m n : ℕ} {R : Type*} [CommRing R]
@@ -401,19 +299,11 @@ theorem isBoolSolution_algPHP_iff (x : Fin m × Fin n → Bool) :
         ∀ (i i' : Fin m) (j : Fin n), i < i' →
           (bitPoint x (i, j) : R) * bitPoint x (i', j) = 0 := by
   rw [algPHP, isBoolSolution_append_boolAxioms, algPHPConstraints]
-  constructor
-  · intro h
-    refine ⟨fun i => ?_, fun i i' j hij => ?_⟩
-    · have hp := h _ (List.mem_append_left _ (mem_algPHPPigeonAxioms.2 ⟨i, rfl⟩))
-      symm
-      simpa [algPHPPigeonPoly, sub_eq_zero] using hp
-    · simpa using h _ (List.mem_append_right _ (mem_algPHPHoleAxioms.2 ⟨i, i', j, hij, rfl⟩))
-  · rintro ⟨hrow, hcol⟩ p hp
-    rcases List.mem_append.1 hp with hp | hp
-    · obtain ⟨i, rfl⟩ := mem_algPHPPigeonAxioms.1 hp
-      simp [algPHPPigeonPoly, hrow]
-    · obtain ⟨i, i', j, hij, rfl⟩ := mem_algPHPHoleAxioms.1 hp
-      simpa using hcol i i' j hij
+  simp only [IsBoolSolution, List.mem_append, or_imp, forall_and, mem_algPHPPigeonAxioms,
+    mem_algPHPHoleAxioms]
+  refine and_congr ?_ ?_
+  · simp [algPHPPigeonPoly, sub_eq_zero, eq_comm (a := (1 : R))]
+  · simp
 
 private theorem isBoolSolution_onto (F : List (MvPolynomial (Fin m × Fin n) R))
     (x : Fin m × Fin n → Bool) :

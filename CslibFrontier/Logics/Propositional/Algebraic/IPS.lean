@@ -14,7 +14,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Proof
 import CslibFrontier.Computability.Circuit.Arithmetic.Power
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Data.Nat.Log
 
 /-!
 # The Ideal Proof System (IPS)
@@ -178,13 +177,12 @@ variables and `i ↦ eval x (g i)` on the placeholder variables. -/
 theorem eval_aeval_sum {ι : Type*} (g : ι → MvPolynomial V R) (x : V → R)
     (P : MvPolynomial (V ⊕ ι) R) :
     MvPolynomial.eval x (MvPolynomial.aeval (Sum.elim MvPolynomial.X g) P) =
-      MvPolynomial.eval (Sum.elim x fun i => MvPolynomial.eval x (g i)) P := by
-  induction P using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q ihp ihq => simp only [map_add, ihp, ihq]
-  | mul_X p u ih =>
-    simp only [map_mul, aeval_X, eval_X, ih]
-    cases u <;> simp
+      MvPolynomial.eval (Sum.elim x fun i => MvPolynomial.eval x (g i)) P :=
+  congrArg (fun φ : MvPolynomial (V ⊕ ι) R →ₐ[R] R => φ P)
+    (MvPolynomial.algHom_ext
+      (f := (MvPolynomial.aeval x).comp (MvPolynomial.aeval (Sum.elim MvPolynomial.X g)))
+      (g := MvPolynomial.aeval (Sum.elim x fun i => MvPolynomial.eval x (g i)))
+      fun u => by cases u <;> simp)
 
 /-- Extract the `i`-th axiom multiplier `P(x, 0, …, 1, …, 0)` by setting placeholder `i` to `1` and
 all other placeholders to `0` [GrochowPitassi2018]. -/
@@ -198,37 +196,24 @@ theorem eval_linearCoeff {m : ℕ} (x : V → R) (P : MvPolynomial (V ⊕ Fin m)
     MvPolynomial.eval x (linearCoeff P i) =
       MvPolynomial.eval (Sum.elim x (Pi.single i 1)) P := by
   rw [linearCoeff, eval_aeval_sum]
-  refine congrArg (fun φ => MvPolynomial.eval φ P) (funext fun u => ?_)
-  cases u with
-  | inl v => rfl
-  | inr j =>
-    simp only [Sum.elim_inr, Pi.single_apply]
-    split_ifs <;> simp
+  exact congrArg (fun φ => MvPolynomial.eval φ P)
+    (funext (Sum.rec (fun _ => rfl) fun j => by by_cases h : j = i <;> simp [h]))
 
 /-- Extracting any single multiplier `linearCoeff P i` from a circuit of size `s` is a projection
 (hence an affine projection) and therefore costs at most `5 * s` nodes [GrochowPitassi2018]. -/
 theorem computedWithin_linearCoeff {m : ℕ} {P : MvPolynomial (V ⊕ Fin m) R} {s : ℕ}
     (hP : ComputedWithin P s) (i : Fin m) :
-    ComputedWithin (linearCoeff P i) (5 * s) := by
-  refine hP.of_isAffineProjection (IsProjection.isAffineProjection
-    ⟨Sum.elim Sum.inl (fun j => Sum.inr ((Pi.single i (1 : R) : Fin m → R) j)), ?_⟩)
-  change aeval _ P = aeval (Sum.elim X (Pi.single i 1)) P
-  congr 1
-  congr 1
-  funext u
-  cases u with
-  | inl v => rfl
-  | inr j =>
-    simp only [Sum.elim_inr, Pi.single_apply]
-    split_ifs <;> simp
+    ComputedWithin (linearCoeff P i) (5 * s) :=
+  hP.of_isAffineProjection (IsProjection.isAffineProjection
+    ⟨Sum.elim Sum.inl fun j => Sum.inr ((Pi.single i (1 : R) : Fin m → R) j),
+      congrArg (fun g => aeval g P) (funext (Sum.rec (fun _ => rfl) fun j => by
+        by_cases h : j = i <;> simp [h]))⟩)
 
 /-- Evaluating `substZero P` at `x : V → R` evaluates `P` with `0` on the placeholder
 coordinates. -/
 theorem eval_substZero {ι : Type*} (x : V → R) (P : MvPolynomial (V ⊕ ι) R) :
     MvPolynomial.eval x (substZero P) = MvPolynomial.eval (Sum.elim x 0) P := by
-  rw [substZero, eval_aeval_sum]
-  simp only [Pi.zero_apply, map_zero]
-  rfl
+  simpa [substZero, Pi.zero_def] using eval_aeval_sum (0 : ι → MvPolynomial V R) x P
 
 /-- Evaluating `substAxioms F P` at `x : V → R` evaluates `P` with `i ↦ eval x (F.get i)` on the
 placeholder coordinates. -/
@@ -284,14 +269,10 @@ theorem eval_eq_zero_of_substZero_substAxioms {F : List (MvPolynomial V R)}
     {P : MvPolynomial (V ⊕ Fin F.length) R} {q : MvPolynomial V R}
     (h0 : substZero P = 0) (h1 : substAxioms F P = q) {x : V → R}
     (hx : ∀ f ∈ F, MvPolynomial.eval x f = 0) : MvPolynomial.eval x q = 0 := by
-  rw [← h1, eval_substAxioms]
-  have hpt : (Sum.elim x fun i : Fin F.length => MvPolynomial.eval x (F.get i)) =
-      Sum.elim x 0 := by
-    ext u
-    cases u with
-    | inl v => rfl
-    | inr i => exact hx _ (List.get_mem F i)
-  rw [hpt, ← eval_substZero, h0, map_zero]
+  rw [← h1, eval_substAxioms,
+    show (fun i : Fin F.length => MvPolynomial.eval x (F.get i)) = 0 from
+      funext fun i => hx _ (List.get_mem F i),
+    ← eval_substZero, h0, map_zero]
 
 /-- **Soundness of `IPS`**: every common zero of the input polynomials `F` is a zero of the proved
 polynomial `q`. -/
@@ -312,10 +293,8 @@ theorem IsRefutation.exists_eval_ne_zero [Nontrivial R] {F : List (MvPolynomial 
 zero of `F` in `V → R`. -/
 theorem IsRefutation.not_exists_common_zero [Nontrivial R] {F : List (MvPolynomial V R)}
     {C : Certificate V R F.length} (h : IsRefutation F C) :
-    ¬ ∃ x : V → R, ∀ f ∈ F, MvPolynomial.eval x f = 0 := by
-  rintro ⟨x, hx⟩
-  obtain ⟨f, hf, hne⟩ := h.exists_eval_ne_zero x
-  exact hne (hx f hf)
+    ¬ ∃ x : V → R, ∀ f ∈ F, MvPolynomial.eval x f = 0 :=
+  fun ⟨x, hx⟩ => (h.exists_eval_ne_zero x).elim fun _ ⟨hf, hne⟩ => hne (hx _ hf)
 
 /-- Over a nontrivial coefficient semiring, `IPS.RefutableInSize` rules out common zeros of `F`. -/
 theorem RefutableInSize.not_exists_common_zero [Nontrivial R] {F : List (MvPolynomial V R)}
@@ -326,129 +305,74 @@ theorem RefutableInSize.not_exists_common_zero [Nontrivial R] {F : List (MvPolyn
 
 /-! ### Binary-power monomial synthesis and `NS ≤ IPS` simulation -/
 
-/-- A variable power `X v ^ e` is computed by an arithmetic circuit of node size at most
+/-- A positive variable power `X v ^ e` is computed by an arithmetic circuit of node size at most
 `2 * Nat.log2 e + 1` via repeated squaring (`Cslib.Circuits.binaryPowerCircuit`). -/
-private theorem computedWithin_X_pow {σ : Type*} (v : σ) (e : ℕ) :
+private theorem computedWithin_X_pow {σ : Type*} (v : σ) {e : ℕ} (he : 0 < e) :
     ComputedWithin (X v ^ e : MvPolynomial σ R) (2 * Nat.log2 e + 1) := by
-  rcases Nat.eq_zero_or_pos e with rfl | he
-  · simpa using computedWithin_C (σ := σ) (1 : R)
-  · refine ⟨1, fun _ => v, binaryPowerCircuit (1 : R) e, ?_, ?_⟩
-    · have hsize := size_binaryPowerCircuit_le (1 : R) he
-      omega
-    · have hpoly : (binaryPowerCircuit (1 : R) e).polynomial 0 =
-          (X 0 : MvPolynomial (Fin 1) R) ^ e :=
-        eval_binaryPowerCircuit (1 : R) C (map_one C) e X
-      rw [hpoly, map_pow, rename_X]
+  refine ⟨1, fun _ => v, binaryPowerCircuit (1 : R) e, ?_, ?_⟩
+  · have := size_binaryPowerCircuit_le (1 : R) he
+    omega
+  · rw [show (binaryPowerCircuit (1 : R) e).polynomial 0 = (X 0 : MvPolynomial (Fin 1) R) ^ e from
+      eval_binaryPowerCircuit (1 : R) C (map_one C) e X, map_pow, rename_X]
 
-private theorem two_mul_log2_add_two_le {k : ℕ} (hk : 1 ≤ k) :
-    2 * Nat.log2 k + 2 ≤ 2 * k := by
-  induction k using Nat.binaryRecFromOne with
-  | zero => omega
-  | one => decide
-  | bit bit e he ih =>
-    have ihe := ih (Nat.pos_of_ne_zero he)
-    rw [Nat.log2_eq_log_two, Nat.log_two_bit he]
-    rw [Nat.log2_eq_log_two] at ihe
-    cases bit <;> simp only [Nat.bit, Bool.cond_true, Bool.cond_false] <;> omega
-
-/-- A monomial `monomial m a` is computed within `(∑ v ∈ m.support, (2 * Nat.log2 (m v) + 2)) + 1`
-circuit nodes, hence also within `2 * m.degree + 1` nodes. -/
-private theorem computedWithin_monomial {σ : Type*} (m : σ →₀ ℕ) (a : R) :
-    ComputedWithin (monomial m a) ((∑ v ∈ m.support, (2 * Nat.log2 (m v) + 2)) + 1) := by
-  classical
-  rw [monomial_eq, Finsupp.prod]
-  suffices ∀ S : Finset σ,
-      ComputedWithin (C a * ∏ v ∈ S, X v ^ m v) ((∑ v ∈ S, (2 * Nat.log2 (m v) + 2)) + 1) from
-    this m.support
-  intro S
-  induction S using Finset.induction_on with
-  | empty => simpa using computedWithin_C (σ := σ) a
-  | insert v S hv ih =>
-    rw [Finset.prod_insert hv, mul_left_comm (C a), Finset.sum_insert hv]
-    exact ((computedWithin_X_pow v (m v)).mul ih).mono (by omega)
-
-/-- Degree-linear specialization of `computedWithin_monomial`: `monomial m a` is computed within
-`2 * m.degree + 1` nodes. -/
+/-- A monomial `monomial m a` is computed within `2 * m.degree + 1` circuit nodes. -/
 private theorem computedWithin_monomial_le_degree {σ : Type*} (m : σ →₀ ℕ) (a : R) :
     ComputedWithin (monomial m a) (2 * m.degree + 1) := by
-  refine (computedWithin_monomial m a).mono ?_
-  have hsum : ∑ v ∈ m.support, (2 * Nat.log2 (m v) + 2) ≤ ∑ v ∈ m.support, 2 * m v :=
-    Finset.sum_le_sum fun v hv =>
-      two_mul_log2_add_two_le (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hv))
-  rw [← Finset.mul_sum] at hsum
-  exact Nat.add_le_add_right hsum 1
-
-private noncomputable def nsFilteredMult (F : List (MvPolynomial V R))
-    (P : Fin F.length → MvPolynomial V R) (i : Fin F.length) : MvPolynomial V R :=
-  letI := Classical.decEq (MvPolynomial V R)
-  if F.get i = 0 then 0 else P i
+  induction m using Finsupp.induction with
+  | zero => simpa using computedWithin_C (σ := σ) a
+  | single_add v e m _ he ih =>
+    have hlog := Nat.lt_two_pow_self.trans_le (Nat.log2_self_le he)
+    rw [show monomial (Finsupp.single v e + m) a = X v ^ e * monomial m a by
+      rw [X_pow_eq_monomial, MvPolynomial.monomial_mul_monomial, one_mul]]
+    refine ((computedWithin_X_pow v (Nat.pos_of_ne_zero he)).mul ih).mono ?_
+    simp only [map_add, Finsupp.degree_single]
+    omega
 
 private noncomputable def nsTerms (F : List (MvPolynomial V R))
     (P : Fin F.length → MvPolynomial V R) : Finset (Σ _ : Fin F.length, V →₀ ℕ) :=
-  Finset.univ.sigma fun i => (nsFilteredMult F P i).support
+  open Classical in
+  (Finset.univ.filter fun i : Fin F.length => F.get i ≠ 0).sigma fun i => (P i).support
 
 private noncomputable def nsTargetPoly (F : List (MvPolynomial V R))
     (P : Fin F.length → MvPolynomial V R) : MvPolynomial (V ⊕ Fin F.length) R :=
-  ∑ t ∈ nsTerms F P,
-    X (Sum.inr t.1) * rename Sum.inl (monomial t.2 ((nsFilteredMult F P t.1).coeff t.2))
+  ∑ t ∈ nsTerms F P, X (Sum.inr t.1) * rename Sum.inl (monomial t.2 ((P t.1).coeff t.2))
 
 private theorem nsTerms_degree_le {F : List (MvPolynomial V R)}
     {P : Fin F.length → MvPolynomial V R} {t : Σ _ : Fin F.length, V →₀ ℕ}
     (ht : t ∈ nsTerms F P) : t.2.degree ≤ NS.degree F P := by
-  obtain ⟨-, hm⟩ := Finset.mem_sigma.1 ht
-  have hmP : t.2 ∈ (P t.1).support := by
-    dsimp only [nsFilteredMult] at hm
-    split_ifs at hm with hi
-    · simp at hm
-    · exact hm
   have hsup : (F.get t.1).totalDegree + t.2.degree ≤ NS.degree F P :=
     Finset.le_sup_of_le (Finset.mem_univ t.1)
-      (Finset.le_sup (f := fun m => (F.get t.1).totalDegree + m.degree) hmP)
+      (Finset.le_sup (f := fun m => (F.get t.1).totalDegree + m.degree) (Finset.mem_sigma.1 ht).2)
   omega
 
 private theorem computedWithin_nsTargetPoly (F : List (MvPolynomial V R))
     (P : Fin F.length → MvPolynomial V R) :
     ComputedWithin (nsTargetPoly F P) (NS.size F P * (2 * NS.degree F P + 4) + 1) := by
+  classical
   have hcard : (nsTerms F P).card ≤ NS.size F P := by
     rw [nsTerms, Finset.card_sigma, NS.size]
-    refine Finset.sum_le_sum fun i _ => ?_
-    dsimp only [nsFilteredMult]
-    split_ifs with hi
-    · simp
-    · have hpos : 1 ≤ (F.get i).support.card :=
-        Finset.card_pos.mpr (MvPolynomial.support_nonempty.mpr hi)
-      simpa using Nat.mul_le_mul_right (P i).support.card hpos
-  have hterm : ∀ t ∈ nsTerms F P,
-      ComputedWithin
-        (X (Sum.inr t.1) * rename Sum.inl (monomial t.2 ((nsFilteredMult F P t.1).coeff t.2)))
-        (2 * NS.degree F P + 3) := fun t ht => by
-    have hmon := (computedWithin_monomial_le_degree t.2
-      ((nsFilteredMult F P t.1).coeff t.2)).rename (Sum.inl : V → V ⊕ Fin F.length)
-    have hdeg := nsTerms_degree_le ht
-    exact ((computedWithin_X (Sum.inr t.1)).mul hmon).mono (by omega)
-  exact (ComputedWithin.sum (nsTerms F P) hterm).mono
-    (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcard) 1)
+    exact (Finset.sum_le_sum fun i hi => Nat.le_mul_of_pos_left _
+      (Finset.card_pos.mpr (MvPolynomial.support_nonempty.mpr (Finset.mem_filter.1 hi).2))).trans
+      (Finset.sum_le_sum_of_subset (Finset.filter_subset _ _))
+  refine (ComputedWithin.sum (s := 2 * NS.degree F P + 3) (nsTerms F P) fun t ht =>
+    ((computedWithin_X (Sum.inr t.1)).mul
+      ((computedWithin_monomial_le_degree t.2 ((P t.1).coeff t.2)).rename Sum.inl)).mono ?_).mono
+    (by gcongr)
+  have := nsTerms_degree_le ht
+  omega
 
 private theorem substAxioms_nsTargetPoly {F : List (MvPolynomial V R)}
     {P : Fin F.length → MvPolynomial V R} {q : MvPolynomial V R} (hP : NS.IsProof F P q) :
     substAxioms F (nsTargetPoly F P) = q := by
+  classical
   simp only [nsTargetPoly, substAxioms, map_sum, map_mul, aeval_X, Sum.elim_inr,
     aeval_rename, Function.comp_def, Sum.elim_inl, aeval_X_left_apply]
   rw [nsTerms, Finset.sum_sigma]
-  calc (∑ i : Fin F.length, ∑ m ∈ (nsFilteredMult F P i).support,
-          F.get i * monomial m ((nsFilteredMult F P i).coeff m))
-      = ∑ i : Fin F.length, F.get i *
-          ∑ m ∈ (nsFilteredMult F P i).support, monomial m ((nsFilteredMult F P i).coeff m) :=
-        Finset.sum_congr rfl fun i _ => (Finset.mul_sum _ _ _).symm
-    _ = ∑ i : Fin F.length, F.get i * nsFilteredMult F P i :=
-        Finset.sum_congr rfl fun i _ => by rw [← (nsFilteredMult F P i).as_sum]
-    _ = ∑ i : Fin F.length, F.get i * P i :=
-        Finset.sum_congr rfl fun i _ => by
-          dsimp only [nsFilteredMult]
-          split_ifs with hi
-          · rw [hi, zero_mul, zero_mul]
-          · rfl
-    _ = q := hP
+  refine (Finset.sum_congr rfl fun i _ => ?_).trans
+    ((Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => ?_).trans hP)
+  · simp only [← Finset.mul_sum, ← (P i).as_sum]
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hi
+    rw [hi, zero_mul]
 
 /-- **`NS ≤ IPS` simulation**: every Nullstellensatz proof `P` of `q` from `F` compiles into an
 `IPS` algebraic circuit certificate `C` of `q` from `F` with node size at most
@@ -462,15 +386,12 @@ theorem exists_isProof_of_ns {F : List (MvPolynomial V R)}
   obtain ⟨C, hCpoly, hCsize⟩ :=
     (exists_certificate_iff_computedWithin (nsTargetPoly F P) _).2 (computedWithin_nsTargetPoly F P)
   refine ⟨C, ⟨?_, hCpoly ▸ substAxioms_nsTargetPoly hP⟩, hCsize, ?_⟩
-  · rw [hCpoly]
-    simp only [nsTargetPoly, substZero, map_sum, map_mul, aeval_X, Sum.elim_inr,
+  · simp only [hCpoly, nsTargetPoly, substZero, map_sum, map_mul, aeval_X, Sum.elim_inr,
       Pi.zero_apply, zero_mul, Finset.sum_const_zero]
-  · unfold Certificate.degree
-    rw [hCpoly, nsTargetPoly]
+  · rw [Certificate.degree, hCpoly, nsTargetPoly]
     total_degree
-    have := nsTerms_degree_le ‹_›
-    simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply]
-    omega
+    simpa only [Finsupp.sum, id_eq, ← Finsupp.degree_apply, add_comm 1] using
+      Nat.add_le_add_right (nsTerms_degree_le ‹_›) 1
 
 /-- Simultaneous size and formal-degree simulation of Nullstellensatz refutations in `IPS`. -/
 theorem RefutableInSizeAndDegree.of_ns {F : List (MvPolynomial V R)}
@@ -478,8 +399,7 @@ theorem RefutableInSizeAndDegree.of_ns {F : List (MvPolynomial V R)}
     (hs : NS.size F P ≤ s) (hd : NS.degree F P ≤ d) :
     RefutableInSizeAndDegree F (s * (2 * d + 4) + 1) (d + 1) := by
   obtain ⟨C, hC, hCs, hCd⟩ := exists_isProof_of_ns hP
-  refine ⟨C, hC, hCs.trans ?_, hCd.trans (Nat.add_le_add_right hd 1)⟩
-  exact Nat.add_le_add_right (Nat.mul_le_mul hs (by omega)) 1
+  exact ⟨C, hC, hCs.trans (by gcongr), hCd.trans (by omega)⟩
 
 /-- Pure size simulation of Nullstellensatz refutations in `IPS` when every input polynomial has
 total degree at most `d₀` (via `NS.IsProof.exists_degree_le_mul_size`). -/
@@ -542,9 +462,8 @@ theorem CNF.not_satisfiable_of_ips {φ : CNF V} {s : ℕ}
 /-- **CNF refutation soundness for `IPS` (twin-variable PCR encoding)**: an `IPS` refutation of
 `φ.toPCRPolys R` over a nontrivial commutative ring certifies that `φ` is unsatisfiable. -/
 theorem CNF.not_satisfiable_of_ips_pcr [DecidableEq V] {φ : CNF V} {s : ℕ}
-    (h : IPS.RefutableInSize (φ.toPCRPolys R) s) : ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  exact h.not_exists_common_zero
+    (h : IPS.RefutableInSize (φ.toPCRPolys R) s) : ¬ φ.Satisfiable :=
+  fun ⟨σ, hσ⟩ => h.not_exists_common_zero
     ⟨Literal.toPolyAssignment R σ,
       (CNF.eval_eq_true_iff_forall_eval_toPCRPolys_eq_zero φ σ).1 hσ⟩
 

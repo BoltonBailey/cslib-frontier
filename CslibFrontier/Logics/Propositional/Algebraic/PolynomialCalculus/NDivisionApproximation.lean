@@ -67,18 +67,6 @@ open Finset Module Submodule Cslib.BitString
 
 /-! ### Points and averaging -/
 
-private theorem zmod_two_one_add_eq_zero {a : ZMod 2} (h : a ≠ 0) : 1 + a = 0 := by
-  revert a
-  decide
-
-private theorem zmod_two_one_add_mul_self (a : ZMod 2) : (1 + a) * a = 0 := by
-  revert a
-  decide
-
-private theorem zmod_two_mul_self (a : ZMod 2) : a * a = a := by
-  revert a
-  decide
-
 section Points
 
 variable {X : Type*}
@@ -90,31 +78,26 @@ private theorem exists_dual_points [Finite X] (U : Submodule (ZMod 2) (X → ZMo
     ∃ P : Finset X, finrank (ZMod 2) U ≤ #P ∧
       ∀ x ∈ P, ∃ v ∈ U, v x = 1 ∧ ∀ y ∈ P, y ≠ x → v y = 0 := by
   classical
-  have : Fintype X := Fintype.ofFinite X
+  have := Fintype.ofFinite X
   obtain ⟨P, hP, hmin⟩ := (univ.powerset.filter fun P : Finset X =>
       ∀ v ∈ U, (∀ y ∈ P, v y = 0) → v = 0).exists_min_image card
-    ⟨univ, mem_filter.2 ⟨mem_powerset_self _, fun v _ hv => funext fun y => hv y (mem_univ y)⟩⟩
-  have hgood : ∀ v ∈ U, (∀ y ∈ P, v y = 0) → v = 0 := (mem_filter.1 hP).2
+    ⟨univ, mem_filter.2 ⟨mem_powerset_self _, fun _ _ hv => funext fun y => hv y (mem_univ y)⟩⟩
+  have hgood := (mem_filter.1 hP).2
   refine ⟨P, ?_, fun x hx => ?_⟩
-  · let res : U →ₗ[ZMod 2] (P → ZMod 2) :=
-      (LinearMap.funLeft (ZMod 2) (ZMod 2) ((↑) : P → X)).comp U.subtype
-    have hinj : Function.Injective res := by
-      refine (injective_iff_map_eq_zero res).2 fun v hv => ?_
-      exact Subtype.ext (hgood v v.property fun y hy => congrFun hv ⟨y, hy⟩)
-    calc finrank (ZMod 2) U ≤ finrank (ZMod 2) (P → ZMod 2) :=
-          LinearMap.finrank_le_finrank_of_injective hinj
-      _ = #P := by rw [Module.finrank_fintype_fun_eq_card, Fintype.card_coe]
+  · have hinj : Function.Injective
+        ((LinearMap.funLeft (ZMod 2) (ZMod 2) ((↑) : P → X)).comp U.subtype) :=
+      (injective_iff_map_eq_zero _).2 fun v hv =>
+        Subtype.ext (hgood v v.property fun y hy => congrFun hv ⟨y, hy⟩)
+    simpa only [Module.finrank_fintype_fun_eq_card, Fintype.card_coe] using
+      LinearMap.finrank_le_finrank_of_injective hinj
   · have hbad : ¬∀ v ∈ U, (∀ y ∈ P.erase x, v y = 0) → v = 0 := fun h =>
       (not_lt.2 (hmin (P.erase x) (mem_filter.2 ⟨mem_powerset.2 (subset_univ _), h⟩)))
         (card_erase_lt_of_mem hx)
-    obtain ⟨v, hv⟩ := not_forall.1 hbad
-    obtain ⟨hvU, hv⟩ := not_imp.1 hv
-    obtain ⟨hzero, hne⟩ := not_imp.1 hv
-    refine ⟨v, hvU, ZMod.eq_one_of_ne_zero fun h => hne (hgood v hvU fun y hy => ?_),
+    push Not at hbad
+    obtain ⟨v, hvU, hzero, hne⟩ := hbad
+    refine ⟨v, hvU, ZMod.eq_one_of_ne_zero fun h => hne (hgood v hvU fun y hy =>
+        (eq_or_ne y x).elim (· ▸ h) fun hyx => hzero y (mem_erase.2 ⟨hyx, hy⟩)),
       fun y hy hyx => hzero y (mem_erase.2 ⟨hyx, hy⟩)⟩
-    rcases eq_or_ne y x with rfl | hyx
-    · exact h
-    · exact hzero y (mem_erase.2 ⟨hyx, hy⟩)
 
 /-- Multiplying a space with dual points `P` by `q` keeps the dual functions of the points where
 `q = 1` independent. -/
@@ -124,24 +107,19 @@ private theorem card_filter_le_finrank_map_mulLeft [Finite X] {U : Submodule (ZM
     #{x ∈ P | q x = 1} ≤ finrank (ZMod 2) (U.map (LinearMap.mulLeft (ZMod 2) q)) := by
   classical
   choose! v hvU hv1 hv0 using hP
-  set s : Finset X := {x ∈ P | q x = 1}
-  have hamb : LinearIndependent (ZMod 2) fun x : s => q * v x.val := by
-    rw [linearIndependent_iff']
-    intro t c hsum x hx
-    have hxP : x.val ∈ P := (mem_filter.1 x.property).1
-    have hqx : q x.val = 1 := (mem_filter.1 x.property).2
-    have h := congrFun hsum x.val
-    simp only [Finset.sum_apply, Pi.smul_apply, Pi.mul_apply, smul_eq_mul, Pi.zero_apply] at h
-    rw [sum_eq_single x] at h
-    · simpa [hqx, hv1 _ hxP] using h
-    · intro b _ hbx
-      rw [hv0 _ (mem_filter.1 b.property).1 _ hxP fun h => hbx (Subtype.ext h.symm)]
-      simp
-    · exact fun hxt => absurd hx hxt
+  set s := {x ∈ P | q x = 1}
   have hli : LinearIndependent (ZMod 2) fun x : s =>
       (⟨q * v x.val, mem_map_of_mem (hvU _ (mem_filter.1 x.property).1)⟩ :
         U.map (LinearMap.mulLeft (ZMod 2) q)) :=
-    LinearIndependent.of_comp (U.map (LinearMap.mulLeft (ZMod 2) q)).subtype hamb
+    LinearIndependent.of_comp (U.map (LinearMap.mulLeft (ZMod 2) q)).subtype <|
+      linearIndependent_iff'.2 fun t c hsum x hx => by
+        have ⟨hxP, hqx⟩ := mem_filter.1 x.property
+        have h := congrFun hsum x.val
+        simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at h
+        rw [sum_eq_single x (fun b _ hbx => by
+            simp [hv0 _ (mem_filter.1 b.property).1 _ hxP fun h => hbx (Subtype.ext h.symm)])
+          (fun hxt => absurd hx hxt)] at h
+        simpa [hqx, hv1 _ hxP] using h
   simpa using hli.fintype_card_le_finrank
 
 /-- The combination `∑ j, c j • (1 + g j)` of the functions `1 + g j`. -/
@@ -149,26 +127,9 @@ private noncomputable def combo {J : Type*} [Fintype J] (g : J → X → ZMod 2)
     (c : J → ZMod 2) : X → ZMod 2 :=
   ∑ j, c j • (1 + g j)
 
-private theorem combo_apply {J : Type*} [Fintype J] (g : J → X → ZMod 2) (c : J → ZMod 2)
-    (x : X) : combo g c x = ∑ j, c j * (1 + g j x) := by
-  simp only [combo, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.add_apply, Pi.one_apply]
-
 private theorem combo_mem_span {J : Type*} [Fintype J] (g : J → X → ZMod 2) (c : J → ZMod 2) :
     combo g c ∈ span (ZMod 2) (Set.range fun j => 1 + g j) :=
   Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (subset_span ⟨j, rfl⟩)
-
-/-- **Half of the combinations are `1`** at a point where some `g j₀` vanishes: there, the
-combination with coefficients `c` is the dot product of `c` with the nonzero vector of the values
-of the `1 + g j`. -/
-private theorem two_mul_card_combo_eq_one {J : Type*} [Fintype J] [DecidableEq J]
-    (g : J → X → ZMod 2) {x : X} {j₀ : J} (hj₀ : g j₀ x = 0) :
-    2 * #{c : J → ZMod 2 | combo g c x = 1} = Fintype.card (J → ZMod 2) := by
-  have hv : (fun j => 1 + g j x) ≠ 0 := fun h => by simpa [hj₀] using congrFun h j₀
-  have h := card_filter_dotProduct_eq_mul_card hv 1
-  rw [← Fintype.card_fun, ZMod.card] at h
-  rw [mul_comm, ← h]
-  congr 2
-  simp only [combo_apply, dotProduct]
 
 /-- **Averaging, Claim 4.12.** If every function of a space `U` that is nonzero at a point has some
 `g j` vanishing there, then some combination `q` of the functions `1 + g j` keeps half the
@@ -183,46 +144,28 @@ private theorem exists_le_two_mul_finrank_map_mulLeft [Finite X] {J : Type*} [Fi
   have hhalf (x : X) (hx : x ∈ P) :
       2 * #{c : J → ZMod 2 | combo g c x = 1} = Fintype.card (J → ZMod 2) := by
     obtain ⟨v, hv, hvx, -⟩ := hP x hx
-    obtain ⟨j₀, hj₀⟩ := hU v hv x (by rw [hvx]; exact one_ne_zero)
-    exact two_mul_card_combo_eq_one g hj₀
-  have hsum : ∑ _c : J → ZMod 2, finrank (ZMod 2) U ≤
-      ∑ c : J → ZMod 2, 2 * finrank (ZMod 2) (U.map (LinearMap.mulLeft (ZMod 2) (combo g c))) :=
-    calc ∑ _c : J → ZMod 2, finrank (ZMod 2) U
-        = Fintype.card (J → ZMod 2) * finrank (ZMod 2) U := by
-          rw [sum_const, card_univ, smul_eq_mul]
+    obtain ⟨j₀, hj₀⟩ := hU v hv x (hvx ▸ one_ne_zero)
+    have h := card_filter_dotProduct_eq_mul_card
+      (v := fun j => 1 + g j x) (fun h => by simpa [hj₀] using congrFun h j₀) 1
+    rw [← Fintype.card_fun, ZMod.card, mul_comm] at h
+    simpa only [combo, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.add_apply,
+      Pi.one_apply, dotProduct] using h
+  obtain ⟨c, -, hc⟩ := exists_le_of_sum_le
+    (f := fun _ : J → ZMod 2 => finrank (ZMod 2) U)
+    (g := fun c => 2 * finrank (ZMod 2) (U.map (LinearMap.mulLeft (ZMod 2) (combo g c))))
+    univ_nonempty <|
+    calc _ = Fintype.card (J → ZMod 2) * finrank (ZMod 2) U := by simp
       _ ≤ Fintype.card (J → ZMod 2) * #P := Nat.mul_le_mul_left _ hPU
       _ = ∑ x ∈ P, 2 * #{c : J → ZMod 2 | combo g c x = 1} := by
-          rw [sum_congr rfl hhalf, sum_const, smul_eq_mul, mul_comm]
+            rw [sum_congr rfl hhalf, sum_const, smul_eq_mul, mul_comm]
       _ = 2 * ∑ c : J → ZMod 2, #{x ∈ P | combo g c x = 1} := by
-          rw [← mul_sum]
-          congr 1
-          simp only [card_filter]
-          exact sum_comm
-      _ ≤ 2 * ∑ c : J → ZMod 2,
-          finrank (ZMod 2) (U.map (LinearMap.mulLeft (ZMod 2) (combo g c))) :=
-          Nat.mul_le_mul_left _ (sum_le_sum fun c _ => card_filter_le_finrank_map_mulLeft hP _)
-      _ = _ := by rw [mul_sum]
-  obtain ⟨c, -, hc⟩ := exists_le_of_sum_le univ_nonempty hsum
+            simp only [← mul_sum, card_filter]
+            rw [sum_comm]
+      _ ≤ _ := by
+            rw [← mul_sum]
+            exact Nat.mul_le_mul_left _
+              (sum_le_sum fun _ _ => card_filter_le_finrank_map_mulLeft hP _)
   exact ⟨c, hc⟩
-
-/-- A product of functions `g j` with values in `ZMod 2` annihilates every `1 + g j`. -/
-private theorem prod_mul_one_add_eq_zero {J : Type*} [Fintype J] (g : J → X → ZMod 2) (j : J) :
-    (∏ i, g i) * (1 + g j) = 0 := by
-  funext x
-  rw [Pi.mul_apply, Finset.prod_apply, Pi.add_apply, Pi.one_apply, Pi.zero_apply]
-  by_cases h : g j x = 0
-  · rw [Finset.prod_eq_zero (mem_univ j) h, zero_mul]
-  · rw [zmod_two_one_add_eq_zero h, mul_zero]
-
-/-- A product of functions `g j` annihilates the span of the functions `1 + g j`. -/
-private theorem prod_mul_eq_zero_of_mem_span {J : Type*} [Fintype J] {g : J → X → ZMod 2}
-    {q : X → ZMod 2} (hq : q ∈ span (ZMod 2) (Set.range fun j => 1 + g j)) :
-    (∏ i, g i) * q = 0 := by
-  have hle : span (ZMod 2) (Set.range fun j => 1 + g j) ≤
-      LinearMap.ker (LinearMap.mulLeft (ZMod 2) (∏ i, g i)) :=
-    span_le.2 (Set.range_subset_iff.2 fun j =>
-      LinearMap.mem_ker.2 (prod_mul_one_add_eq_zero g j))
-  exact LinearMap.mem_ker.1 (hle hq)
 
 end Points
 
@@ -254,23 +197,6 @@ theorem nDivisionHilbert_le_two_mul {n h k : ℕ} (hh : 0 < h) (hk : 3 * k ≤ n
     _ ≤ 2 * n.choose k * h ^ k := Nat.mul_le_mul_right _ (sum_range_choose_le_two_mul_choose hk)
     _ = 2 * (n.choose k * h ^ k) := Nat.mul_assoc _ _ _
 
-/-- `C(n, k) k^w ≤ C(n, k - w) (2 n)^w` when `2 w ≤ k`: by symmetry, lowering `k` by `w` scales
-`C(n, k)` by at most `((n - k + w) / (k - w + 1))^w` (`Nat.choose_sub_mul_pow_le`), and
-`k ≤ 2 (k - w + 1)`. -/
-private theorem choose_mul_pow_le_choose_sub {n k w : ℕ} (hw : 2 * w ≤ k) :
-    n.choose k * k ^ w ≤ n.choose (k - w) * (2 ^ w * n ^ w) := by
-  rcases lt_or_ge n k with hnk | hkn
-  · simp [Nat.choose_eq_zero_of_lt hnk]
-  have h := Nat.choose_sub_mul_pow_le (m := n) (ℓ := n - (k - w)) (s := w) (by omega) (by omega)
-  rw [show n - (k - w) - w = n - k by omega, show n - (n - (k - w)) + 1 = k - w + 1 by omega,
-    Nat.choose_symm hkn, Nat.choose_symm (by omega : k - w ≤ n)] at h
-  calc n.choose k * k ^ w ≤ n.choose k * (k - w + 1) ^ w * 2 ^ w := by
-        rw [Nat.mul_assoc, ← Nat.mul_pow]
-        exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) w)
-    _ ≤ n.choose (k - w) * n ^ w * 2 ^ w :=
-        Nat.mul_le_mul_right _ (h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) w)))
-    _ = n.choose (k - w) * (2 ^ w * n ^ w) := by ring
-
 /-- The explicit form of the bound of Lemma 4.9:
 `H(k) (1 - H(k - w) / (2 H(k)))^r ≤ 2 C(n, k) h^k exp (-(r / 4) (k / (2 n h))^w)` when `2 w ≤ k`,
 `3 k ≤ n` and `h ≥ 1`. -/
@@ -281,60 +207,51 @@ private theorem nDivisionHilbert_mul_one_sub_pow_le {n h k w : ℕ} (hh : 0 < h)
       2 * n.choose k * h ^ k * Real.exp (-(r / 4 * (k / (2 * (n * h))) ^ w)) := by
   have hnat : n.choose k * k ^ w * h ^ k ≤
       n.choose (k - w) * h ^ (k - w) * (2 * (n * h)) ^ w := by
-    have e : h ^ k = h ^ (k - w) * h ^ w := by
-      rw [← pow_add, Nat.sub_add_cancel (show w ≤ k by omega)]
-    calc n.choose k * k ^ w * h ^ k = n.choose k * k ^ w * (h ^ (k - w) * h ^ w) := by rw [e]
-      _ ≤ n.choose (k - w) * (2 ^ w * n ^ w) * (h ^ (k - w) * h ^ w) :=
-        Nat.mul_le_mul_right _ (choose_mul_pow_le_choose_sub hwk)
-      _ = n.choose (k - w) * h ^ (k - w) * (2 * (n * h)) ^ w := by ring
+    have hch := Nat.choose_sub_mul_pow_le (m := n) (ℓ := n - (k - w)) (s := w) (by omega) (by omega)
+    rw [show n - (k - w) - w = n - k by omega, show n - (n - (k - w)) + 1 = k - w + 1 by omega,
+      Nat.choose_symm (by omega), Nat.choose_symm (by omega : k - w ≤ n)] at hch
+    calc n.choose k * k ^ w * h ^ k
+        = n.choose k * k ^ w * (h ^ (k - w) * h ^ w) := by
+          rw [← pow_add, Nat.sub_add_cancel (by omega)]
+      _ ≤ n.choose k * (2 * (k - w + 1)) ^ w * (h ^ (k - w) * h ^ w) :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) w))
+      _ = n.choose k * (k - w + 1) ^ w * (2 ^ w * (h ^ (k - w) * h ^ w)) := by
+          rw [mul_pow]
+          ring
+      _ ≤ n.choose (k - w) * n ^ w * (2 ^ w * (h ^ (k - w) * h ^ w)) :=
+          Nat.mul_le_mul_right _
+            (hch.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) w)))
+      _ = _ := by ring
   have hβ : ((k : ℝ) / (2 * (n * h))) ^ w * (n.choose k * h ^ k) ≤
       n.choose (k - w) * h ^ (k - w) := by
-    rcases Nat.eq_zero_or_pos n with hn | hn
-    · have hk0 : k = 0 := by omega
-      have hw0 : w = 0 := by omega
-      subst hk0 hw0
-      simp
-    · have hpos : (0 : ℝ) < 2 * (n * h) := mul_pos two_pos
-        (mul_pos (by exact_mod_cast hn) (by exact_mod_cast hh))
-      rw [div_pow, div_mul_eq_mul_div, div_le_iff₀ (pow_pos hpos w)]
-      have h' := (Nat.cast_le (α := ℝ)).2 hnat
-      push_cast at h'
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp [show k = 0 by omega, show w = 0 by omega]
+    · rw [div_pow, div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
       calc (k : ℝ) ^ w * (n.choose k * h ^ k) = n.choose k * k ^ w * h ^ k := by ring
-        _ ≤ _ := h'
-  have hβ0 : (0 : ℝ) ≤ ((k : ℝ) / (2 * (n * h))) ^ w := by positivity
-  have hH : (0 : ℝ) < nDivisionHilbert n h k := by
-    exact_mod_cast one_le_nDivisionHilbert n h k
+        _ ≤ _ := by exact_mod_cast hnat
+  set β := ((k : ℝ) / (2 * (n * h))) ^ w
+  set α := (nDivisionHilbert n h (k - w) : ℝ) / (2 * nDivisionHilbert n h k)
+  have hH : (0 : ℝ) < nDivisionHilbert n h k := by exact_mod_cast one_le_nDivisionHilbert n h k
   have hHle : (nDivisionHilbert n h k : ℝ) ≤ 2 * (n.choose k * h ^ k) := by
     exact_mod_cast nDivisionHilbert_le_two_mul hh hkn
   have hH' : (n.choose (k - w) : ℝ) * h ^ (k - w) ≤ nDivisionHilbert n h (k - w) := by
-    exact_mod_cast choose_mul_pow_le_nDivisionHilbert (n := n) (h := h) (le_refl (k - w))
-  have hH'H : (nDivisionHilbert n h (k - w) : ℝ) ≤ nDivisionHilbert n h k := by
-    exact_mod_cast nDivisionHilbert_mono (n := n) (h := h) (Nat.sub_le k w)
-  set β := ((k : ℝ) / (2 * (n * h))) ^ w
-  set α := (nDivisionHilbert n h (k - w) : ℝ) / (2 * nDivisionHilbert n h k) with hα
-  have hα0 : 0 ≤ 1 - α := by
-    rw [sub_nonneg, hα, div_le_one₀ (mul_pos two_pos hH)]
+    exact_mod_cast choose_mul_pow_le_nDivisionHilbert (n := n) (h := h) le_rfl
+  have hα0 : 0 ≤ 1 - α := sub_nonneg.2 <| (div_le_one (by positivity)).2 <| by
+    have : (nDivisionHilbert n h (k - w) : ℝ) ≤ nDivisionHilbert n h k := by
+      exact_mod_cast nDivisionHilbert_mono (n := n) (h := h) (Nat.sub_le k w)
     linarith
   have hαβ : β / 4 ≤ α := by
-    rw [hα, div_le_div_iff₀ (by norm_num) (mul_pos two_pos hH)]
-    calc β * (2 * nDivisionHilbert n h k) ≤ β * (2 * (2 * (n.choose k * h ^ k))) :=
-          mul_le_mul_of_nonneg_left (by linarith) hβ0
-      _ = 4 * (β * (n.choose k * h ^ k)) := by ring
-      _ ≤ 4 * (n.choose (k - w) * h ^ (k - w)) := by linarith
-      _ ≤ 4 * nDivisionHilbert n h (k - w) := by linarith
-      _ = nDivisionHilbert n h (k - w) * 4 := by ring
+    rw [div_le_div_iff₀ (by norm_num) (by positivity)]
+    have : β * (2 * nDivisionHilbert n h k) ≤ β * (2 * (2 * (n.choose k * h ^ k))) := by gcongr
+    linarith
   calc (nDivisionHilbert n h k : ℝ) * (1 - α) ^ r
       ≤ nDivisionHilbert n h k * Real.exp (-α) ^ r :=
         mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hα0 (Real.one_sub_le_exp_neg α) r) hH.le
-    _ = nDivisionHilbert n h k * Real.exp (-(r * α)) := by
-        rw [← Real.exp_natCast_mul, mul_neg]
-    _ ≤ nDivisionHilbert n h k * Real.exp (-(r / 4 * β)) := by
-        refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 (neg_le_neg ?_)) hH.le
-        calc (r : ℝ) / 4 * β = r * (β / 4) := by ring
-          _ ≤ r * α := mul_le_mul_of_nonneg_left hαβ (Nat.cast_nonneg r)
-    _ ≤ 2 * (n.choose k * h ^ k) * Real.exp (-(r / 4 * β)) :=
-        mul_le_mul_of_nonneg_right hHle (Real.exp_pos _).le
-    _ = 2 * n.choose k * h ^ k * Real.exp (-(r / 4 * β)) := by ring
+    _ = nDivisionHilbert n h k * Real.exp (-(r * α)) := by rw [← Real.exp_natCast_mul, mul_neg]
+    _ ≤ 2 * n.choose k * h ^ k * Real.exp (-(r / 4 * β)) := by
+        have : (r : ℝ) / 4 * β ≤ r * α := by nlinarith
+        rw [mul_assoc 2]
+        gcongr
 
 end Explicit
 
@@ -358,8 +275,8 @@ private theorem nrank_mul_one_add_add_nrank_mul_le [Finite ι] [Finite κ]
     (hq : q ∈ lowDegree (ZMod 2) (ι × κ) w)
     (hwk : w ≤ k) : nrank (b * (1 + q)) k + nrank (b * q) (k - w) ≤ nrank b k := by
   unfold nrank
-  rw [show nDivisionIndicator ι κ * (b * (1 + q)) = (1 + q) * (nDivisionIndicator ι κ * b) by
-    ring, LinearMap.mulLeft_mul (R := ZMod 2) (a := 1 + q) (b := nDivisionIndicator ι κ * b),
+  rw [show nDivisionIndicator ι κ * (b * (1 + q)) = (1 + q) * (nDivisionIndicator ι κ * b) by ring,
+    LinearMap.mulLeft_mul (R := ZMod 2) (a := 1 + q) (b := nDivisionIndicator ι κ * b),
     Submodule.map_comp]
   set U := (lowDegree (ZMod 2) (ι × κ) k).map
     (LinearMap.mulLeft (ZMod 2) (nDivisionIndicator ι κ * b))
@@ -367,15 +284,12 @@ private theorem nrank_mul_one_add_add_nrank_mul_le [Finite ι] [Finite κ]
       (LinearMap.mulLeft (ZMod 2) (nDivisionIndicator ι κ * (b * q))) ≤
         U ⊓ LinearMap.ker (LinearMap.mulLeft (ZMod 2) (1 + q)) := by
     rintro _ ⟨f, hf, rfl⟩
-    refine ⟨⟨q * f, ?_, ?_⟩, ?_⟩
-    · have h := mul_mem_lowDegree hq hf
-      rwa [Nat.add_sub_cancel' hwk] at h
-    · simp only [LinearMap.mulLeft_apply]
-      ring
-    · rw [SetLike.mem_coe, LinearMap.mem_ker, LinearMap.mulLeft_apply, LinearMap.mulLeft_apply]
-      funext x
-      simp only [Pi.mul_apply, Pi.add_apply, Pi.one_apply, Pi.zero_apply]
-      linear_combination (nDivisionIndicator ι κ x * b x * f x) * zmod_two_one_add_mul_self (q x)
+    refine ⟨⟨q * f, Nat.add_sub_cancel' hwk ▸ mul_mem_lowDegree hq hf, by
+      simp only [LinearMap.mulLeft_apply]
+      ring⟩, funext fun x => ?_⟩
+    simp only [LinearMap.mulLeft_apply, Pi.mul_apply, Pi.add_apply, Pi.one_apply, Pi.zero_apply]
+    linear_combination (nDivisionIndicator ι κ x * b x * f x) *
+      (by decide : ∀ y : ZMod 2, (1 + y) * y = 0) (q x)
   have := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker
     (LinearMap.mulLeft (ZMod 2) (1 + q)) U
   have := Submodule.finrank_mono hZ
@@ -402,24 +316,20 @@ private theorem exists_step {J : Type*} [Fintype J] {g : J → (ι × κ → Boo
     ((lowDegree (ZMod 2) (ι × κ) (k - w)).map
       (LinearMap.mulLeft (ZMod 2) (nDivisionIndicator ι κ * b))) g (by
     rintro _ ⟨f, -, rfl⟩ x hx
-    have hbx : b x ≠ 0 := fun h => hx (by simp [h])
-    have h := congrFun hb x
-    rw [Pi.mul_apply, Finset.prod_apply, Pi.zero_apply] at h
-    obtain ⟨j, -, hj⟩ := Finset.prod_eq_zero_iff.1 ((mul_eq_zero.1 h).resolve_left hbx)
+    have h0 : b x = 0 ∨ ∏ j, g j x = 0 := by simpa using congrFun hb x
+    obtain ⟨j, -, hj⟩ := Finset.prod_eq_zero_iff.1 (h0.resolve_left fun h => hx (by simp [h]))
     exact ⟨j, hj⟩)
   refine ⟨c, ?_⟩
-  have hq := combo_mem_lowDegree hg c
-  have hdec := nrank_mul_one_add_add_nrank_mul_le b hq hwk
-  have hmono := finrank_map_mulLeft_mul_nDivisionHilbert_le b (Nat.sub_le k w)
+  have hdec := nrank_mul_one_add_add_nrank_mul_le b (combo_mem_lowDegree hg c) hwk
+  have hmono : nrank b k * nDivisionHilbert (Fintype.card ι) (Fintype.card κ) (k - w) ≤
+      nrank b (k - w) * nDivisionHilbert (Fintype.card ι) (Fintype.card κ) k :=
+    finrank_map_mulLeft_mul_nDivisionHilbert_le b (Nat.sub_le k w)
   have hc' : nrank b (k - w) ≤ 2 * nrank (b * combo g c) (k - w) := by
     unfold nrank
     rwa [show nDivisionIndicator ι κ * (b * combo g c) =
       combo g c * (nDivisionIndicator ι κ * b) by ring,
       LinearMap.mulLeft_mul (R := ZMod 2) (a := combo g c) (b := nDivisionIndicator ι κ * b),
       Submodule.map_comp]
-  change nrank b k * _ ≤ nrank b (k - w) * _ at hmono
-  have h1 := Nat.mul_le_mul_left (2 * nDivisionHilbert (Fintype.card ι) (Fintype.card κ) k) hdec
-  have h2 := Nat.mul_le_mul_left (nDivisionHilbert (Fintype.card ι) (Fintype.card κ) k) hc'
   nlinarith
 
 /-- Lemma 4.9 with the bound in `ℕ`: `(2 H(k))^r dim ((T + a) B^{≤k}) ≤ (2 H(k) - H(k - w))^r H(k)`.
@@ -441,48 +351,44 @@ private theorem exists_approximation_nat {J : Type*} [Fintype J]
   set H' := nDivisionHilbert (Fintype.card ι) (Fintype.card κ) (k - w) with hH'
   induction r with
   | zero =>
-    refine ⟨Fin.elim0, fun l => l.elim0, ?_, by simp, ?_⟩
-    · simpa using one_mem_lowDegree (R := ZMod 2) (ι := ι × κ) 0
-    · simp only [pow_zero, one_mul, Fin.prod_univ_zero]
-      rw [hH, ← finrank_map_mulLeft_nDivisionIndicator, nrank,
-        mul_comm (nDivisionIndicator ι κ),
-        LinearMap.mulLeft_mul (R := ZMod 2) (a := T + 1) (b := nDivisionIndicator ι κ),
-        Submodule.map_comp]
-      exact Submodule.finrank_map_le _ _
+    refine ⟨Fin.elim0, fun l => l.elim0, by simpa using one_mem_lowDegree 0, by simp, ?_⟩
+    simp only [pow_zero, one_mul, Fin.prod_univ_zero]
+    rw [hH, ← finrank_map_mulLeft_nDivisionIndicator, nrank,
+      mul_comm (nDivisionIndicator ι κ), LinearMap.mulLeft_mul, Submodule.map_comp]
+    exact Submodule.finrank_map_le _ _
   | succ r ih =>
     obtain ⟨q, hqW, hqdeg, hqT, hqr⟩ := ih
     set a := ∏ l, (1 + q l) with ha
-    have hTT : T * T = T := funext fun x => zmod_two_mul_self (T x)
     have hbT : (T + a) * T = 0 := by
-      rw [add_mul, hTT, hqT]
+      rw [add_mul, show T * T = T from funext fun x => (by decide : ∀ y : ZMod 2, y * y = y) (T x),
+        hqT]
       exact funext fun x => CharTwo.add_self_eq_zero (T x)
     obtain ⟨c, hc⟩ := exists_step hg hwk hbT
-    have hTq : T * combo g c = 0 := prod_mul_eq_zero_of_mem_span (combo_mem_span g c)
-    have hq₀ := add_mem (one_mem_lowDegree w) (combo_mem_lowDegree hg c)
+    have hTq : T * combo g c = 0 := funext fun x => by
+      simp only [T, combo, Pi.mul_apply, Finset.prod_apply, Finset.sum_apply, Pi.smul_apply,
+        smul_eq_mul, Pi.add_apply, Pi.one_apply, Pi.zero_apply, mul_sum]
+      refine sum_eq_zero fun j _ => ?_
+      rcases ZMod.eq_zero_or_one (g j x) with h | h
+      · simp [Finset.prod_eq_zero (f := fun i => g i x) (mem_univ j) h]
+      · simp [h, CharTwo.add_self_eq_zero]
     have hprod : ∏ l, (1 + (Fin.cons (combo g c) q : Fin (r + 1) → _) l) =
         (1 + combo g c) * a := by
-      rw [Fin.prod_univ_succ]
-      simp only [Fin.cons_zero, Fin.cons_succ]
-      rfl
-    refine ⟨Fin.cons (combo g c) q, fun l => ?_, ?_, ?_, ?_⟩
-    · refine Fin.cases ?_ (fun l => ?_) l
-      · simpa only [Fin.cons_zero] using combo_mem_span g c
-      · simpa only [Fin.cons_succ] using hqW l
+      simp [Fin.prod_univ_succ, a]
+    refine ⟨Fin.cons (combo g c) q, Fin.cases (combo_mem_span g c) hqW, ?_, ?_, ?_⟩
     · rw [hprod, Nat.succ_mul, Nat.add_comm (r * w) w]
-      exact mul_mem_lowDegree hq₀ hqdeg
+      exact mul_mem_lowDegree (add_mem (one_mem_lowDegree w) (combo_mem_lowDegree hg c)) hqdeg
     · rw [hprod, mul_assoc, hqT, add_mul, one_mul, mul_comm (combo g c), hTq, add_zero]
     · rw [hprod, show T + (1 + combo g c) * a = (T + a) * (1 + combo g c) by
         linear_combination -hTq]
-      have h3 : 2 * H * nrank ((T + a) * (1 + combo g c)) k ≤ (2 * H - H') * nrank (T + a) k := by
-        rw [Nat.sub_mul]
-        exact Nat.le_sub_of_add_le hc
-      set D := 2 * H - H'
+      have h3 : 2 * H * nrank ((T + a) * (1 + combo g c)) k ≤ (2 * H - H') * nrank (T + a) k :=
+        Nat.sub_mul .. ▸ Nat.le_sub_of_add_le hc
       calc (2 * H) ^ (r + 1) * nrank ((T + a) * (1 + combo g c)) k
           = (2 * H) ^ r * (2 * H * nrank ((T + a) * (1 + combo g c)) k) := by ring
-        _ ≤ (2 * H) ^ r * (D * nrank (T + a) k) := Nat.mul_le_mul_left _ h3
-        _ = D * ((2 * H) ^ r * nrank (T + a) k) := by ring
-        _ ≤ D * (D ^ r * H) := Nat.mul_le_mul_left _ hqr
-        _ = D ^ (r + 1) * H := by ring
+        _ ≤ (2 * H) ^ r * ((2 * H - H') * nrank (T + a) k) := by gcongr
+        _ = (2 * H - H') * ((2 * H) ^ r * nrank (T + a) k) := by ring
+        _ ≤ (2 * H - H') ^ (r + 1) * H := by
+            rw [pow_succ']
+            nlinarith
 
 /-- **Lemma 4.9** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026], the approximation of a
 product, general form. Let `T = ∏ j, g j` be a product of functions of degree at most `w ≤ k` on the
@@ -508,15 +414,12 @@ theorem exists_approximation {J : Type*} [Fintype J] (g : J → (ι × κ → Bo
   set H' := nDivisionHilbert (Fintype.card ι) (Fintype.card κ) (k - w)
   have hH : (0 : ℝ) < H := by exact_mod_cast one_le_nDivisionHilbert _ _ _
   have hH'H : H' ≤ 2 * H := (nDivisionHilbert_mono (Nat.sub_le k w)).trans (by omega)
-  have h2H : (2 * H : ℝ) ≠ 0 := mul_ne_zero two_ne_zero hH.ne'
-  have key : (1 - (H' : ℝ) / (2 * H)) = ((2 * H - H' : ℕ) : ℝ) / (2 * H) := by
-    rw [Nat.cast_sub hH'H, Nat.cast_mul, Nat.cast_ofNat, eq_div_iff h2H, sub_mul, one_mul,
-      div_mul_cancel₀ _ h2H]
-  have h4c := h4
-  unfold nrank at h4c
-  rw [Nat.mul_comm ((2 * H) ^ r), Nat.mul_comm ((2 * H - H') ^ r)] at h4c
-  rw [key, div_pow, ← mul_div_assoc, le_div_iff₀ (pow_pos (mul_pos two_pos hH) r)]
-  exact_mod_cast h4c
+  rw [show (1 - (H' : ℝ) / (2 * H)) = ((2 * H - H' : ℕ) : ℝ) / (2 * H) by
+      rw [Nat.cast_sub hH'H, Nat.cast_mul, Nat.cast_ofNat]
+      field_simp,
+    div_pow, ← mul_div_assoc, le_div_iff₀ (by positivity), mul_comm _ ((2 * H : ℝ) ^ r),
+    mul_comm (H : ℝ)]
+  exact_mod_cast h4
 
 end Approximation
 
