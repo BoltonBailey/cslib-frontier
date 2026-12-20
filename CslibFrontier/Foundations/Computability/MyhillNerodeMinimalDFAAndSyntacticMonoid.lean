@@ -72,6 +72,9 @@ syntactic transformation monoids.
 * `Cslib.ForMathlib.DFA.exists_mem_accepts_iff_reachFinset`,
   `Cslib.ForMathlib.DFA.instDecidableExistsMemAccepts`: reachability characterization and
   computable decidability of DFA language nonemptiness.
+* `Cslib.ForMathlib.DFA.ReachesFrom`, `Cslib.ForMathlib.DFA.instDecidableReachesFrom`,
+  `Cslib.ForMathlib.DFA.evalFrom_inter`: decidable reachability from an arbitrary state, and
+  evaluation of product automata.
 * `DFA.accepts_minimize`, `DFA.isReachable_minimize`, `DFA.isReduced_minimize`,
   `DFA.one_le_card_minState`, `DFA.card_minState_le`: language preservation, reachability,
   reducedness, and state-count bounds for `D.minimize` ([Hopcroft2006, Section 4.4]).
@@ -303,6 +306,24 @@ instance instDecidableExistsMemAccepts {α : Type u} {Q : Type v}
     [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
     [DecidablePred (· ∈ D.accept)] : Decidable (∃ w, w ∈ D.accepts) :=
   decidable_of_iff _ (exists_mem_accepts_iff_reachFinset D).symm
+
+/-- Some word leads the automaton from `p` to a state satisfying `P`. -/
+@[expose] def ReachesFrom {α : Type u} {Q : Type v} (D : DFA α Q) (p : Q) (P : Q → Prop) : Prop :=
+  ∃ w : List α, P (D.evalFrom p w)
+
+/-- Decide reachability by using `p` as the start state and `P` as the accepting set. -/
+instance instDecidableReachesFrom {α : Type u} {Q : Type v}
+    [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q) (p : Q) (P : Q → Prop)
+    [DecidablePred P] : Decidable (ReachesFrom D p P) :=
+  instDecidableExistsMemAccepts (DFA.mk D.step p {s | P s})
+
+/-- The product automaton evaluates both automata on the same input word. -/
+@[simp] theorem evalFrom_inter {α : Type u} {Q R : Type v} (D : DFA α Q) (E : DFA α R)
+    (p : Q) (q : R) (w : List α) :
+    (D.inter E).evalFrom (p, q) w = (D.evalFrom p w, E.evalFrom q w) := by
+  induction w generalizing p q with
+  | nil => rfl
+  | cons a w ih => simp only [DFA.evalFrom_cons, DFA.inter_step, ih]
 
 end Cslib.ForMathlib.DFA
 

@@ -16556,6 +16556,7 @@ public import CslibFrontier.Crypto.Protocols.PAKE.CPace.Spec
 public import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWeyl
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Simulation.TryC1
+public import CslibFrontier.Computability.Languages.Code.RegularFreeness
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage34
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 public import CslibFrontier.Computability.Communication.FactorizationNorm.Duality
