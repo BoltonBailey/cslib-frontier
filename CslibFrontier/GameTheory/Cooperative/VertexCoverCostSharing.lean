@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Algebra.Order.Archimedean.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -112,21 +110,15 @@ variable {V : Type*}
 theorem isVertexCover_edgeSubgraph_iff (G : SimpleGraph V) (S : Finset G.edgeSet)
     (c : Set V) :
     (G.edgeSubgraph S).IsVertexCover c ↔ ∀ e ∈ S, ∃ v ∈ c, v ∈ e.val := by
-  constructor
-  · intro hc e he
-    rcases e with ⟨e, hmem⟩
-    induction e using Sym2.ind with
+  refine ⟨fun hc ⟨e, hmem⟩ he => ?_, fun hc u w hadj => ?_⟩
+  · induction e using Sym2.ind with
     | _ u w =>
-      have hadj : (G.edgeSubgraph S).Adj u w :=
-        (G.edgeSubgraph_adj S).2 ⟨⟨s(u, w), hmem⟩, he, rfl⟩
-      rcases hc hadj with hu | hw
+      rcases hc ((G.edgeSubgraph_adj S).2 ⟨⟨s(u, w), hmem⟩, he, rfl⟩) with hu | hw
       · exact ⟨u, hu, Sym2.mem_mk_left u w⟩
       · exact ⟨w, hw, Sym2.mem_mk_right u w⟩
-  · intro hc u w hadj
-    obtain ⟨e, he, hval⟩ := (G.edgeSubgraph_adj S).1 hadj
+  · obtain ⟨e, he, hval⟩ := (G.edgeSubgraph_adj S).1 hadj
     obtain ⟨v, hvc, hve⟩ := hc e he
-    rw [hval, Sym2.mem_iff] at hve
-    rcases hve with rfl | rfl
+    rcases Sym2.mem_iff.1 (hval ▸ hve) with rfl | rfl
     · exact Or.inl hvc
     · exact Or.inr hvc
 
@@ -149,27 +141,24 @@ theorem vertexCoverCostSharingGame_cost_le_card (G : SimpleGraph V) {S : Finset 
       simpa only [Finset.mem_coe] using hC e he
   have hle : (G.edgeSubgraph S).vertexCoverNum ≤ (C.card : ℕ∞) := by
     simpa only [Set.encard_coe_eq_coe_finsetCard] using hvc.vertexCoverNum_le
-  have hnat : (G.edgeSubgraph S).vertexCoverNum.toNat ≤ C.card :=
-    ENat.toNat_le_of_le_natCast hle
   dsimp only [vertexCoverCostSharingGame]
-  exact_mod_cast hnat
+  exact_mod_cast ENat.toNat_le_of_le_natCast hle
 
 theorem exists_isVertexCover_card_eq_cost (G : SimpleGraph V) (S : Finset G.edgeSet) :
     ∃ C : Finset V, (∀ e ∈ S, ∃ v ∈ C, v ∈ e.val) ∧
       (C.card : ℝ) = (vertexCoverCostSharingGame G).cost S := by
   obtain ⟨s, hs_card, hs_vc⟩ := (G.edgeSubgraph S).vertexCoverNum_exists
-  have hne : (G.edgeSubgraph S).vertexCoverNum ≠ ⊤ :=
-    SimpleGraph.vertexCoverNum_ne_top_of_finite_edgeSet (G.edgeSet_edgeSubgraph_finite S)
-  have hfin : s.Finite := Set.encard_ne_top_iff.1 (hs_card.symm ▸ hne)
+  have hfin : s.Finite := Set.encard_ne_top_iff.1
+    (hs_card.symm ▸ SimpleGraph.vertexCoverNum_ne_top_of_finite_edgeSet
+      (G.edgeSet_edgeSubgraph_finite S))
   refine ⟨hfin.toFinset, fun e he => ?_, ?_⟩
   · obtain ⟨v, hvs, hve⟩ := (isVertexCover_edgeSubgraph_iff G S s).1 hs_vc e he
     exact ⟨v, hfin.mem_toFinset.2 hvs, hve⟩
   · have hcard : (hfin.toFinset.card : ℕ∞) = (G.edgeSubgraph S).vertexCoverNum := by
       rw [← Set.encard_coe_eq_coe_finsetCard, Set.Finite.coe_toFinset, hs_card]
-    have htoNat : hfin.toFinset.card = (G.edgeSubgraph S).vertexCoverNum.toNat := by
-      rw [← hcard, ENat.toNat_natCast]
     dsimp only [vertexCoverCostSharingGame]
-    exact_mod_cast htoNat
+    exact_mod_cast (by rw [← hcard, ENat.toNat_natCast] :
+      hfin.toFinset.card = (G.edgeSubgraph S).vertexCoverNum.toNat)
 
 theorem vertexCoverCostSharingGame_cost_mono (G : SimpleGraph V) {S T : Finset G.edgeSet}
     (hST : S ⊆ T) :
@@ -181,15 +170,10 @@ theorem vertexCoverCostSharingGame_cost_le_edgeCard (G : SimpleGraph V) (S : Fin
     (vertexCoverCostSharingGame G).cost S ≤ (S.card : ℝ) := by
   have hle := (G.edgeSubgraph S).vertexCoverNum_le_encard_edgeSet
   rw [G.edgeSet_edgeSubgraph S] at hle
-  have hcard : (Subtype.val '' (S : Set G.edgeSet)).encard ≤ (S.card : ℕ∞) := by
-    calc
-      (Subtype.val '' (S : Set G.edgeSet)).encard ≤ (S : Set G.edgeSet).encard :=
-        Set.encard_image_le Subtype.val _
-      _ = (S.card : ℕ∞) := Set.encard_coe_eq_coe_finsetCard S
-  have hnat : (G.edgeSubgraph S).vertexCoverNum.toNat ≤ S.card :=
-    ENat.toNat_le_of_le_natCast (hle.trans hcard)
+  have hcard : (Subtype.val '' (S : Set G.edgeSet)).encard ≤ (S.card : ℕ∞) :=
+    (Set.encard_image_le Subtype.val _).trans_eq (Set.encard_coe_eq_coe_finsetCard S)
   dsimp only [vertexCoverCostSharingGame]
-  exact_mod_cast hnat
+  exact_mod_cast ENat.toNat_le_of_le_natCast (hle.trans hcard)
 
 /-- Vertex cover cost-sharing games are subadditive: taking the union of optimal covers for `S₁`
 and `S₂` covers `S₁ ∪ S₂`. -/
@@ -204,12 +188,9 @@ theorem vertexCoverCostSharingGame_isSubadditive [DecidableEq V] (G : SimpleGrap
       exact ⟨v, Finset.mem_union_left _ hv, hve⟩
     · obtain ⟨v, hv, hve⟩ := hC₂ e h₂
       exact ⟨v, Finset.mem_union_right _ hv, hve⟩
-  calc
-    (vertexCoverCostSharingGame G).cost (S₁ ∪ S₂) ≤ ((C₁ ∪ C₂).card : ℝ) :=
-      vertexCoverCostSharingGame_cost_le_card G hU
-    _ ≤ (C₁.card : ℝ) + (C₂.card : ℝ) := by exact_mod_cast Finset.card_union_le C₁ C₂
-    _ = (vertexCoverCostSharingGame G).cost S₁ + (vertexCoverCostSharingGame G).cost S₂ := by
-      rw [hC₁_eq, hC₂_eq]
+  rw [← hC₁_eq, ← hC₂_eq]
+  exact (vertexCoverCostSharingGame_cost_le_card G hU).trans
+    (by exact_mod_cast Finset.card_union_le C₁ C₂)
 
 /-- Matching lower bound: if `M ⊆ S` is a set of pairwise vertex-disjoint edges, then every vertex
 cover of `S` has size at least `|M|`. -/
@@ -225,18 +206,15 @@ theorem card_le_vertexCoverCostSharingGame_cost_of_matching (G : SimpleGraph V)
   obtain ⟨v₀, _, _⟩ := hC e₀ (hMS he₀)
   choose f hfC hfe using fun e (he : e ∈ M) => hC e (hMS he)
   let g : G.edgeSet → V := fun e => if h : e ∈ M then f e h else v₀
-  have hg_inj : Set.InjOn g (M : Set G.edgeSet) := by
-    intro e₁ he₁ e₂ he₂ heq
+  have hg_inj : Set.InjOn g (M : Set G.edgeSet) := fun e₁ he₁ e₂ he₂ heq => by
     have he₁' : e₁ ∈ M := he₁
     have he₂' : e₂ ∈ M := he₂
     have hf_eq : f e₁ he₁' = f e₂ he₂' := by simpa only [g, he₁', he₂', ↓reduceDIte] using heq
-    by_contra hne
-    exact hdisj e₁ he₁' e₂ he₂' hne (f e₁ he₁') (hfe e₁ he₁') (hf_eq ▸ hfe e₂ he₂')
-  have hg_maps : Set.MapsTo g (M : Set G.edgeSet) (C : Set V) := by
-    intro e he
+    exact not_not.1 fun hne =>
+      hdisj e₁ he₁' e₂ he₂' hne (f e₁ he₁') (hfe e₁ he₁') (hf_eq ▸ hfe e₂ he₂')
+  exact_mod_cast Finset.card_le_card_of_injOn g (fun e he => by
     have he' : e ∈ M := he
-    simpa only [g, he', ↓reduceDIte, Finset.mem_coe] using hfC e he'
-  exact_mod_cast Finset.card_le_card_of_injOn g hg_maps hg_inj
+    simpa only [g, he', ↓reduceDIte, Finset.mem_coe] using hfC e he') hg_inj
 
 end VertexCoverGame
 
@@ -288,26 +266,23 @@ theorem IsVertexCoverDualFeasible.sum_le_cost {G : SimpleGraph V} {S : Finset G.
   classical
   rcases S.eq_empty_or_nonempty with rfl | ⟨e₀, he₀⟩
   · simp
-  obtain ⟨hnn, hdeg⟩ := hα
   obtain ⟨C, hC, hC_eq⟩ := exists_isVertexCover_card_eq_cost G S
   rw [← hC_eq]
   obtain ⟨v₀, _, _⟩ := hC e₀ he₀
   choose assign hassign_mem hassign_inc using hC
   let f : G.edgeSet → V := fun e => if h : e ∈ S then assign e h else v₀
-  have hmaps : ∀ e ∈ S, f e ∈ C := fun e he => by
-    simp only [f, he, ↓reduceDIte]
-    exact hassign_mem e he
   calc
     ∑ e ∈ S, α e = ∑ v ∈ C, ∑ e ∈ S with f e = v, α e :=
-      (Finset.sum_fiberwise_of_maps_to hmaps α).symm
-    _ ≤ ∑ v ∈ C, ∑ e ∈ incidentEdges S v, α e := by
-      refine Finset.sum_le_sum fun v _ => Finset.sum_le_sum_of_subset_of_nonneg ?_
-        fun e he _ => hnn e (mem_incidentEdges.1 he).1
-      intro e he
-      obtain ⟨heS, hfev⟩ := Finset.mem_filter.1 he
-      have hass : assign e heS = v := by simpa only [f, heS, ↓reduceDIte] using hfev
-      exact mem_incidentEdges.2 ⟨heS, hass ▸ hassign_inc e heS⟩
-    _ ≤ ∑ _v ∈ C, (1 : ℝ) := Finset.sum_le_sum fun v _ => hdeg v
+      (Finset.sum_fiberwise_of_maps_to
+        (fun e he => by simpa only [f, he, ↓reduceDIte] using hassign_mem e he) α).symm
+    _ ≤ ∑ v ∈ C, ∑ e ∈ incidentEdges S v, α e :=
+      Finset.sum_le_sum fun v _ => Finset.sum_le_sum_of_subset_of_nonneg
+        (fun e he => by
+          obtain ⟨heS, hfev⟩ := Finset.mem_filter.1 he
+          have hass : assign e heS = v := by simpa only [f, heS, ↓reduceDIte] using hfev
+          exact mem_incidentEdges.2 ⟨heS, hass ▸ hassign_inc e heS⟩)
+        fun e he _ => hα.1 e (mem_incidentEdges.1 he).1
+    _ ≤ ∑ _v ∈ C, (1 : ℝ) := Finset.sum_le_sum fun v _ => hα.2 v
     _ = (C.card : ℝ) := by simp
 
 /-- **Primal-dual 2-approximation bound** ([JainMahdian2007], Exercise 15.3, p. 410): if `α` is
@@ -319,29 +294,24 @@ theorem IsVertexCoverDualFeasible.card_le_two_mul_sum_of_tight {G : SimpleGraph 
     {C : Finset V} (htight : ∀ v ∈ C, ∑ e ∈ incidentEdges S v, α e = 1) :
     (C.card : ℝ) ≤ 2 * ∑ e ∈ S, α e := by
   classical
-  have hnn := hα.1
+  have hcomm : ∑ v ∈ C, ∑ e ∈ incidentEdges S v, α e =
+      ∑ e ∈ S, ∑ _v ∈ C.filter fun v => v ∈ e.val, α e :=
+    Finset.sum_comm' fun v e =>
+      ⟨fun ⟨h1, h2⟩ =>
+          ⟨Finset.mem_filter.2 ⟨h1, (mem_incidentEdges.1 h2).2⟩, (mem_incidentEdges.1 h2).1⟩,
+        fun ⟨h1, h2⟩ =>
+          ⟨(Finset.mem_filter.1 h1).1, mem_incidentEdges.2 ⟨h2, (Finset.mem_filter.1 h1).2⟩⟩⟩
   calc
-    (C.card : ℝ) = ∑ _v ∈ C, (1 : ℝ) := by simp
-    _ = ∑ v ∈ C, ∑ e ∈ incidentEdges S v, α e :=
-      Finset.sum_congr rfl fun v hv => (htight v hv).symm
-    _ = ∑ v ∈ C, ∑ e ∈ S, if v ∈ e.val then α e else 0 := by
-      refine Finset.sum_congr rfl fun v _ => ?_
-      rw [← Finset.sum_filter]
-      refine Finset.sum_congr ?_ fun _ _ => rfl
-      ext e
-      simp [mem_incidentEdges]
-    _ = ∑ e ∈ S, ∑ v ∈ C, if v ∈ e.val then α e else 0 := Finset.sum_comm
+    (C.card : ℝ) = ∑ v ∈ C, ∑ e ∈ incidentEdges S v, α e := by
+      simpa [Finset.sum_const] using (Finset.sum_congr rfl fun v hv => (htight v hv).symm)
     _ = ∑ e ∈ S, ((C.filter fun v => v ∈ e.val).card : ℝ) * α e := by
-      refine Finset.sum_congr rfl fun e _ => ?_
-      rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-    _ ≤ ∑ e ∈ S, 2 * α e := by
-      refine Finset.sum_le_sum fun e he => mul_le_mul_of_nonneg_right ?_ (hnn e he)
-      have hsub : C.filter (fun v => v ∈ e.val) ⊆ e.val.toFinset := fun v hv =>
-        Sym2.mem_toFinset.2 (Finset.mem_filter.1 hv).2
+      rw [hcomm]
+      exact Finset.sum_congr rfl fun e _ => by rw [Finset.sum_const, nsmul_eq_mul]
+    _ ≤ ∑ e ∈ S, 2 * α e := Finset.sum_le_sum fun e he => mul_le_mul_of_nonneg_right (by
       have hcard : (C.filter fun v => v ∈ e.val).card ≤ 2 :=
-        (Finset.card_le_card hsub).trans_eq
+        (Finset.card_le_card fun v hv => Sym2.mem_toFinset.2 (Finset.mem_filter.1 hv).2).trans_eq
           (Sym2.card_toFinset_of_not_isDiag e.val (G.not_isDiag_of_mem_edgeSet e.property))
-      exact_mod_cast hcard
+      exact_mod_cast hcard) (hα.1 e he)
     _ = 2 * ∑ e ∈ S, α e := (Finset.mul_sum _ _ _).symm
 
 end DualLP
@@ -422,14 +392,11 @@ theorem vertexCoverGhostScheme_share_mk {G : SimpleGraph V} {S : Finset G.edgeSe
     (vertexCoverGhostScheme G).share S ⟨s(u, w), hmem⟩ =
       min (vertexTightTime S u) (vertexTightTime S w) := by
   classical
-  rw [vertexCoverGhostScheme_share_of_mem he]
   have hto : (s(u, w) : Sym2 V).toFinset = {u, w} := by
     ext x
     simp
-  have hpair : ({u, w} : Finset V).inf' (by simp) (vertexTightTime S) =
-      min (vertexTightTime S u) (vertexTightTime S w) := by
-    rw [Finset.inf'_insert (H := Finset.singleton_nonempty w), Finset.inf'_singleton]
-  simpa only [hto] using hpair
+  rw [vertexCoverGhostScheme_share_of_mem he]
+  simp only [hto, Finset.inf'_insert (H := Finset.singleton_nonempty w), Finset.inf'_singleton]
 
 theorem vertexCoverGhostScheme_share_mk_eq_one_div_max {G : SimpleGraph V} {S : Finset G.edgeSet}
     {u w : V} {hmem : s(u, w) ∈ G.edgeSet} (he : (⟨s(u, w), hmem⟩ : G.edgeSet) ∈ S) :
@@ -527,21 +494,18 @@ averaging lower bound for vertex cover cost sharing ([JainMahdian2007], Exercise
 abbrev vcHostGraph (m k : ℕ) : SimpleGraph (Fin m ⊕ Fin (k + m)) :=
   completeBipartiteGraph (Fin m) (Fin (k + m))
 
+private theorem sym2_inl_inr_eq_iff {α β : Type*} {a₁ a₂ : α} {b₁ b₂ : β} :
+    (s(Sum.inl a₁, Sum.inr b₁) : Sym2 (α ⊕ β)) = s(Sum.inl a₂, Sum.inr b₂) ↔
+      a₁ = a₂ ∧ b₁ = b₂ := by
+  simp
+
 /-- The edge joining left vertex `inl i` and right vertex `inr j` in `vcHostGraph m k`. -/
 private def bipartiteEdge (m k : ℕ) (i : Fin m) (j : Fin (k + m)) : (vcHostGraph m k).edgeSet :=
   ⟨s(Sum.inl i, Sum.inr j), Or.inl ⟨rfl, rfl⟩⟩
 
 private theorem bipartiteEdge_eq_iff {m k : ℕ} {i₁ i₂ : Fin m} {j₁ j₂ : Fin (k + m)} :
-    bipartiteEdge m k i₁ j₁ = bipartiteEdge m k i₂ j₂ ↔ i₁ = i₂ ∧ j₁ = j₂ := by
-  constructor
-  · intro h
-    have hs : s(Sum.inl i₁, Sum.inr j₁) = s(Sum.inl i₂, Sum.inr j₂) := congrArg Subtype.val h
-    rw [Sym2.eq_iff] at hs
-    rcases hs with ⟨hi, hj⟩ | ⟨hbad, _⟩
-    · exact ⟨Sum.inl.inj hi, Sum.inr.inj hj⟩
-    · cases hbad
-  · rintro ⟨rfl, rfl⟩
-    rfl
+    bipartiteEdge m k i₁ j₁ = bipartiteEdge m k i₂ j₂ ↔ i₁ = i₂ ∧ j₁ = j₂ :=
+  Subtype.ext_iff.trans sym2_inl_inr_eq_iff
 
 /-- The `m * k` complete-bipartite edges connecting every left vertex `inl i` to the first `k`
 permuted right vertices `inr (π (castAdd m r))`. -/
@@ -612,30 +576,23 @@ private theorem cost_eq_left_card_of_bipartite_matching {m : ℕ} {R : Type*}
     exact (vertexCoverCostSharingGame_cost_le_card G hLcover).trans_eq (by exact_mod_cast hLcard)
   · choose hw_edge hw_in using hw_mem
     let matchEdge : Fin m → G.edgeSet := fun i => ⟨s(Sum.inl i, Sum.inr (w i)), hw_edge i⟩
-    have hmatch_inj : Function.Injective matchEdge := fun i₁ i₂ h => by
-      have hs : s(Sum.inl i₁, Sum.inr (w i₁)) = s(Sum.inl i₂, Sum.inr (w i₂)) :=
-        congrArg Subtype.val h
-      rw [Sym2.eq_iff] at hs
-      rcases hs with ⟨hi, _⟩ | ⟨hbad, _⟩
-      · exact Sum.inl.inj hi
-      · cases hbad
+    have hmatch_inj : Function.Injective matchEdge := fun _ _ h =>
+      (sym2_inl_inr_eq_iff.1 (congrArg Subtype.val h)).1
     let M : Finset G.edgeSet := Finset.univ.image matchEdge
-    have hMsub : M ⊆ S := Finset.image_subset_iff.2 fun i _ => hw_in i
     have hMcard : M.card = m := by
       rw [Finset.card_image_of_injective _ hmatch_inj, Finset.card_univ, Fintype.card_fin]
     have hMdisj : ∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁ ≠ e₂ → ∀ v, v ∈ e₁.val → v ∉ e₂.val := by
       intro e₁ he₁ e₂ he₂ hne v hv₁ hv₂
       obtain ⟨i₁, _, rfl⟩ := Finset.mem_image.1 he₁
       obtain ⟨i₂, _, rfl⟩ := Finset.mem_image.1 he₂
-      have hi_ne : i₁ ≠ i₂ := fun h => hne (by subst h; rfl)
       simp only [matchEdge, Sym2.mem_iff] at hv₁ hv₂
       rcases hv₁ with rfl | rfl <;> rcases hv₂ with h | h
-      · exact hi_ne (Sum.inl.inj h)
+      · exact hne (congrArg matchEdge (Sum.inl.inj h))
       · cases h
       · cases h
-      · exact hi_ne (hw_inj (Sum.inr.inj h))
-    simpa only [hMcard] using
-      card_le_vertexCoverCostSharingGame_cost_of_matching G hMsub hMdisj
+      · exact hne (congrArg matchEdge (hw_inj (Sum.inr.inj h)))
+    have hMsub : M ⊆ S := Finset.image_subset_iff.2 fun i _ => hw_in i
+    simpa only [hMcard] using card_le_vertexCoverCostSharingGame_cost_of_matching G hMsub hMdisj
 
 /-- Every permuted slice `vcSlice m k π` has exact minimum vertex cover cost `m`. -/
 private theorem vcSlice_cost (m k : ℕ) (π : Equiv.Perm (Fin (k + m))) :
@@ -677,35 +634,18 @@ private def vcTightMatchEdge (m k : ℕ) (i : Fin m) : (vcTightGraph m k).edgeSe
   ⟨s(Sum.inl i, Sum.inr (Fin.natAdd k i)), Or.inr rfl⟩
 
 private theorem vcTightBiEdge_eq_iff {m k : ℕ} {i₁ i₂ : Fin m} {r₁ r₂ : Fin k} :
-    vcTightBiEdge m k i₁ r₁ = vcTightBiEdge m k i₂ r₂ ↔ i₁ = i₂ ∧ r₁ = r₂ := by
-  constructor
-  · intro h
-    have hs := congrArg Subtype.val h
-    simp only [vcTightBiEdge, Sym2.eq_iff] at hs
-    rcases hs with ⟨hi, hr⟩ | ⟨hbad, _⟩
-    · exact ⟨Sum.inl.inj hi, Fin.ext (by simpa using congrArg Fin.val (Sum.inr.inj hr))⟩
-    · cases hbad
-  · rintro ⟨rfl, rfl⟩
-    rfl
+    vcTightBiEdge m k i₁ r₁ = vcTightBiEdge m k i₂ r₂ ↔ i₁ = i₂ ∧ r₁ = r₂ :=
+  (Subtype.ext_iff.trans sym2_inl_inr_eq_iff).trans
+    (and_congr Iff.rfl (Fin.castAdd_injective k m).eq_iff)
 
 private theorem vcTightMatchEdge_injective (m k : ℕ) :
-    Function.Injective (vcTightMatchEdge m k) := by
-  intro i₁ i₂ h
-  have hs := congrArg Subtype.val h
-  simp only [vcTightMatchEdge, Sym2.eq_iff] at hs
-  rcases hs with ⟨hi, _⟩ | ⟨hbad, _⟩
-  · exact Sum.inl.inj hi
-  · cases hbad
+    Function.Injective (vcTightMatchEdge m k) :=
+  fun _ _ h => (sym2_inl_inr_eq_iff.1 (congrArg Subtype.val h)).1
 
 private theorem vcTightBiEdge_ne_matchEdge {m k : ℕ} (i₁ i₂ : Fin m) (r : Fin k) :
-    vcTightBiEdge m k i₁ r ≠ vcTightMatchEdge m k i₂ := by
-  intro h
-  have hs := congrArg Subtype.val h
-  simp only [vcTightBiEdge, vcTightMatchEdge, Sym2.eq_iff] at hs
-  rcases hs with ⟨_, hj⟩ | ⟨hbad, _⟩
-  · have := Sum.inr.inj hj
-    fin_index
-  · cases hbad
+    vcTightBiEdge m k i₁ r ≠ vcTightMatchEdge m k i₂ := fun h => by
+  have := (sym2_inl_inr_eq_iff.1 (congrArg Subtype.val h)).2
+  fin_index
 
 /-- The bipartite edges of `vcTightGraph m k` connecting `Fin m` to the `k` hub vertices. -/
 private def vcTightBiEdges (m k : ℕ) : Finset (vcTightGraph m k).edgeSet :=
@@ -715,38 +655,35 @@ private def vcTightBiEdges (m k : ℕ) : Finset (vcTightGraph m k).edgeSet :=
 private def vcTightMatchEdges (m k : ℕ) : Finset (vcTightGraph m k).edgeSet :=
   (Finset.univ : Finset (Fin m)).image (vcTightMatchEdge m k)
 
+private theorem vcTightGraph_edge_cases (m k : ℕ) (e : (vcTightGraph m k).edgeSet) :
+    (∃ i r, e = vcTightBiEdge m k i r) ∨ (∃ i, e = vcTightMatchEdge m k i) := by
+  have hpair (i : Fin m) (j : Fin (k + m)) (h : j.val < k ∨ j = Fin.natAdd k i) :
+      (∃ i' r, (⟨s(Sum.inl i, Sum.inr j), h⟩ : (vcTightGraph m k).edgeSet) =
+        vcTightBiEdge m k i' r) ∨
+      ∃ i', (⟨s(Sum.inl i, Sum.inr j), h⟩ : (vcTightGraph m k).edgeSet) =
+        vcTightMatchEdge m k i' := by
+    rcases h with hlt | rfl
+    · exact Or.inl ⟨i, ⟨j.val, hlt⟩, Subtype.ext (by congr 2)⟩
+    · exact Or.inr ⟨i, rfl⟩
+  rcases e with ⟨e, hmem⟩
+  induction e using Sym2.ind with
+  | _ u w =>
+    rcases u with i | j <;> rcases w with i' | j'
+    · exact False.elim hmem
+    · exact hpair i j' hmem
+    · convert hpair i' j hmem using 1 <;>
+        exact exists_congr fun _ => by simp only [Subtype.ext_iff, Sym2.eq_swap]
+    · exact False.elim hmem
+
 private theorem vcTightGraph_edgeSet_eq_union (m k : ℕ) :
     (Finset.univ : Finset (vcTightGraph m k).edgeSet) =
       vcTightBiEdges m k ∪ vcTightMatchEdges m k := by
-  ext ⟨e, hmem⟩
+  ext e
   simp only [Finset.mem_univ, Finset.mem_union, vcTightBiEdges, vcTightMatchEdges,
     Finset.mem_image, true_and, true_iff]
-  induction e using Sym2.ind with
-  | _ u w =>
-    cases u with
-    | inl i =>
-      cases w with
-      | inl _ => exact False.elim hmem
-      | inr j =>
-        rcases hmem with hlt | rfl
-        · left
-          refine ⟨(i, ⟨j.val, hlt⟩), Subtype.ext ?_⟩
-          change s(Sum.inl i, Sum.inr (Fin.castAdd m ⟨j.val, hlt⟩)) = s(Sum.inl i, Sum.inr j)
-          congr 2
-        · right
-          exact ⟨i, Subtype.ext rfl⟩
-    | inr j =>
-      cases w with
-      | inl i =>
-        rcases hmem with hlt | rfl
-        · left
-          refine ⟨(i, ⟨j.val, hlt⟩), Subtype.ext ?_⟩
-          change s(Sum.inl i, Sum.inr (Fin.castAdd m ⟨j.val, hlt⟩)) = s(Sum.inr j, Sum.inl i)
-          rw [Sym2.eq_swap]
-          congr 2
-        · right
-          exact ⟨i, Subtype.ext (Sym2.eq_swap)⟩
-      | inr _ => exact False.elim hmem
+  rcases vcTightGraph_edge_cases m k e with ⟨i, r, rfl⟩ | ⟨i, rfl⟩
+  · exact Or.inl ⟨(i, r), rfl⟩
+  · exact Or.inr ⟨i, rfl⟩
 
 private theorem vcTightBiEdges_disjoint_vcTightMatchEdges (m k : ℕ) :
     Disjoint (vcTightBiEdges m k) (vcTightMatchEdges m k) := by
@@ -761,16 +698,11 @@ vertex cover size `m`. -/
 theorem vcTightGraph_cost_univ (m k : ℕ) :
     (vertexCoverCostSharingGame (vcTightGraph m k)).cost Finset.univ = (m : ℝ) :=
   cost_eq_left_card_of_bipartite_matching (vcTightGraph m k) Finset.univ
-    (fun e he => by
-      rw [vcTightGraph_edgeSet_eq_union] at he
-      rcases Finset.mem_union.1 he with hbi | hmat
-      · obtain ⟨⟨i, r⟩, _, rfl⟩ := Finset.mem_image.1 hbi
-        exact ⟨i, Sym2.mem_mk_left _ _⟩
-      · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hmat
-        exact ⟨i, Sym2.mem_mk_left _ _⟩)
-    (Fin.natAdd k)
-    (Fin.natAdd_injective _ _)
-    (fun i => ⟨Or.inr rfl, Finset.mem_univ _⟩)
+    (fun e _ => by
+      rcases vcTightGraph_edge_cases m k e with ⟨i, _, rfl⟩ | ⟨i, rfl⟩
+      · exact ⟨i, Sym2.mem_mk_left _ _⟩
+      · exact ⟨i, Sym2.mem_mk_left _ _⟩)
+    (Fin.natAdd k) (Fin.natAdd_injective _ _) (fun _ => ⟨Or.inr rfl, Finset.mem_univ _⟩)
 
 private theorem vcTightGraph_deg_inl (m k : ℕ) (i : Fin m) :
     incidentDegree (G := vcTightGraph m k) Finset.univ (Sum.inl i) = k + 1 := by
@@ -779,28 +711,18 @@ private theorem vcTightGraph_deg_inl (m k : ℕ) (i : Fin m) :
         ((Finset.univ : Finset (Fin k)).image (vcTightBiEdge m k i)) := by
     ext e
     simp only [mem_incidentEdges, Finset.mem_univ, true_and, Finset.mem_insert, Finset.mem_image]
-    constructor
-    · intro hmem
-      have heU : e ∈ vcTightBiEdges m k ∪ vcTightMatchEdges m k := by
-        rw [← vcTightGraph_edgeSet_eq_union]; exact Finset.mem_univ e
-      rcases Finset.mem_union.1 heU with hbi | hmat
-      · obtain ⟨⟨i', r⟩, _, rfl⟩ := Finset.mem_image.1 hbi
-        simp only [vcTightBiEdge, Sym2.mem_iff, Sum.inl.injEq, reduceCtorEq, or_false] at hmem
-        subst hmem
-        exact Or.inr ⟨r, rfl⟩
-      · obtain ⟨i', _, rfl⟩ := Finset.mem_image.1 hmat
-        simp only [vcTightMatchEdge, Sym2.mem_iff, Sum.inl.injEq, reduceCtorEq, or_false] at hmem
-        subst hmem
-        exact Or.inl rfl
-    · rintro (rfl | ⟨r, rfl⟩)
-      · exact Sym2.mem_mk_left _ _
-      · exact Sym2.mem_mk_left _ _
-  rw [incidentDegree, hinc, Finset.card_insert_of_notMem]
-  · rw [Finset.card_image_of_injective _ fun r₁ r₂ h => (vcTightBiEdge_eq_iff.1 h).2,
-      Finset.card_univ, Fintype.card_fin]
-  · intro hmem
-    obtain ⟨r, _, heq⟩ := Finset.mem_image.1 hmem
-    exact vcTightBiEdge_ne_matchEdge i i r heq
+    refine ⟨fun hmem => ?_, by rintro (rfl | ⟨r, rfl⟩) <;> exact Sym2.mem_mk_left _ _⟩
+    rcases vcTightGraph_edge_cases m k e with ⟨i', r, rfl⟩ | ⟨i', rfl⟩
+    · simp only [vcTightBiEdge, Sym2.mem_iff, Sum.inl.injEq, reduceCtorEq, or_false] at hmem
+      exact Or.inr ⟨r, hmem ▸ rfl⟩
+    · simp only [vcTightMatchEdge, Sym2.mem_iff, Sum.inl.injEq, reduceCtorEq, or_false] at hmem
+      exact Or.inl (hmem ▸ rfl)
+  rw [incidentDegree, hinc, Finset.card_insert_of_notMem,
+    Finset.card_image_of_injective _ fun _ _ h => (vcTightBiEdge_eq_iff.1 h).2,
+    Finset.card_univ, Fintype.card_fin]
+  rintro hmem
+  obtain ⟨r, _, heq⟩ := Finset.mem_image.1 hmem
+  exact vcTightBiEdge_ne_matchEdge i i r heq
 
 private theorem vcTightGraph_deg_inr_castAdd (m k : ℕ) (r : Fin k) :
     incidentDegree (G := vcTightGraph m k) Finset.univ (Sum.inr (Fin.castAdd m r)) = m := by
@@ -808,23 +730,14 @@ private theorem vcTightGraph_deg_inr_castAdd (m k : ℕ) (r : Fin k) :
       (Finset.univ : Finset (Fin m)).image fun i => vcTightBiEdge m k i r := by
     ext e
     simp only [mem_incidentEdges, Finset.mem_univ, true_and, Finset.mem_image]
-    constructor
-    · intro hmem
-      have heU : e ∈ vcTightBiEdges m k ∪ vcTightMatchEdges m k := by
-        rw [← vcTightGraph_edgeSet_eq_union]; exact Finset.mem_univ e
-      rcases Finset.mem_union.1 heU with hbi | hmat
-      · obtain ⟨⟨i, r'⟩, _, rfl⟩ := Finset.mem_image.1 hbi
-        simp only [vcTightBiEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-        have hr : r = r' := Fin.ext (by simpa using congrArg Fin.val hmem)
-        subst hr
-        exact ⟨i, rfl⟩
-      · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hmat
-        simp only [vcTightMatchEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-        fin_index
-    · rintro ⟨i, rfl⟩
-      exact Sym2.mem_mk_right _ _
+    refine ⟨fun hmem => ?_, fun ⟨i, hi⟩ => hi ▸ Sym2.mem_mk_right _ _⟩
+    rcases vcTightGraph_edge_cases m k e with ⟨i, r', rfl⟩ | ⟨i, rfl⟩
+    · simp only [vcTightBiEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
+      exact ⟨i, Fin.castAdd_injective k m hmem ▸ rfl⟩
+    · simp only [vcTightMatchEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
+      fin_index
   rw [incidentDegree, hinc,
-    Finset.card_image_of_injective _ fun i₁ i₂ h => (vcTightBiEdge_eq_iff.1 h).1,
+    Finset.card_image_of_injective _ fun _ _ h => (vcTightBiEdge_eq_iff.1 h).1,
     Finset.card_univ, Fintype.card_fin]
 
 private theorem vcTightGraph_deg_inr_natAdd (m k : ℕ) (i : Fin m) :
@@ -833,21 +746,12 @@ private theorem vcTightGraph_deg_inr_natAdd (m k : ℕ) (i : Fin m) :
       {vcTightMatchEdge m k i} := by
     ext e
     simp only [mem_incidentEdges, Finset.mem_univ, true_and, Finset.mem_singleton]
-    constructor
-    · intro hmem
-      have heU : e ∈ vcTightBiEdges m k ∪ vcTightMatchEdges m k := by
-        rw [← vcTightGraph_edgeSet_eq_union]; exact Finset.mem_univ e
-      rcases Finset.mem_union.1 heU with hbi | hmat
-      · obtain ⟨⟨i', r⟩, _, rfl⟩ := Finset.mem_image.1 hbi
-        simp only [vcTightBiEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-        fin_index
-      · obtain ⟨i', _, rfl⟩ := Finset.mem_image.1 hmat
-        simp only [vcTightMatchEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-        have hi : i = i' := by fin_index
-        subst hi
-        rfl
-    · rintro rfl
-      exact Sym2.mem_mk_right _ _
+    refine ⟨fun hmem => ?_, fun h => h ▸ Sym2.mem_mk_right _ _⟩
+    rcases vcTightGraph_edge_cases m k e with ⟨i', r, rfl⟩ | ⟨i', rfl⟩
+    · simp only [vcTightBiEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
+      fin_index
+    · simp only [vcTightMatchEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
+      exact congrArg (vcTightMatchEdge m k) (Fin.natAdd_injective m k hmem).symm
   rw [incidentDegree, hinc, Finset.card_singleton]
 
 /-- **Failure of `O(1)` budget balance for `vertexCoverGhostScheme`** ([JainMahdian2007],
@@ -859,56 +763,38 @@ theorem vcTightGraph_ghostScheme_sum {m k : ℕ} (hkm : k + 1 ≤ m) :
       (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e =
         (k : ℝ) + (m : ℝ) / ((k : ℝ) + 1) := by
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast (by omega : 0 < m)
-  have hsplit :
-      ∑ e : (vcTightGraph m k).edgeSet,
-        (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e =
-      (∑ e ∈ vcTightBiEdges m k,
-        (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e) +
-      ∑ e ∈ vcTightMatchEdges m k,
-        (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e := by
-    calc
-      ∑ e : (vcTightGraph m k).edgeSet,
-          (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e
-          = ∑ e ∈ vcTightBiEdges m k ∪ vcTightMatchEdges m k,
-              (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e :=
-            Finset.sum_congr (vcTightGraph_edgeSet_eq_union m k) fun _ _ => rfl
-      _ = _ := Finset.sum_union (vcTightBiEdges_disjoint_vcTightMatchEdges m k)
+  rw [Finset.sum_congr (vcTightGraph_edgeSet_eq_union m k) (fun _ _ => rfl),
+    Finset.sum_union (vcTightBiEdges_disjoint_vcTightMatchEdges m k)]
   have hbi : ∑ e ∈ vcTightBiEdges m k,
       (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e = (k : ℝ) := by
-    rw [vcTightBiEdges, Finset.sum_image (fun p₁ _ p₂ _ h =>
+    rw [vcTightBiEdges, Finset.sum_image (fun _ _ _ _ h =>
       Prod.ext (vcTightBiEdge_eq_iff.1 h).1 (vcTightBiEdge_eq_iff.1 h).2)]
     have hterm (p : Fin m × Fin k) :
         (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ (vcTightBiEdge m k p.1 p.2) =
           1 / (m : ℝ) := by
-      have hadj : (vcTightGraph m k).Adj (Sum.inl p.1) (Sum.inr (Fin.castAdd m p.2)) :=
-        Or.inl p.2.isLt
-      have hmem : (⟨s(Sum.inl p.1, Sum.inr (Fin.castAdd m p.2)), hadj⟩ :
-          (vcTightGraph m k).edgeSet) ∈ Finset.univ := Finset.mem_univ _
-      change (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ
-        ⟨s(Sum.inl p.1, Sum.inr (Fin.castAdd m p.2)), hadj⟩ = 1 / (m : ℝ)
-      rw [vertexCoverGhostScheme_share_mk_eq_one_div_max hmem,
-        vcTightGraph_deg_inl, vcTightGraph_deg_inr_castAdd, max_eq_right hkm]
+      have h := vertexCoverGhostScheme_share_mk_eq_one_div_max (G := vcTightGraph m k)
+        (S := Finset.univ) (u := Sum.inl p.1) (w := Sum.inr (Fin.castAdd m p.2))
+        (hmem := Or.inl p.2.isLt) (Finset.mem_univ _)
+      simpa only [vcTightBiEdge, vcTightGraph_deg_inl, vcTightGraph_deg_inr_castAdd,
+        max_eq_right hkm] using h
     simp_rw [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
       nsmul_eq_mul, Nat.cast_mul]
     field_simp [hm_pos.ne']
   have hmat : ∑ e ∈ vcTightMatchEdges m k,
       (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ e =
         (m : ℝ) / ((k : ℝ) + 1) := by
-    rw [vcTightMatchEdges, Finset.sum_image (fun i₁ _ i₂ _ h => vcTightMatchEdge_injective m k h)]
+    rw [vcTightMatchEdges, Finset.sum_image (fun _ _ _ _ h => vcTightMatchEdge_injective m k h)]
     have hterm (i : Fin m) :
         (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ (vcTightMatchEdge m k i) =
           1 / ((k : ℝ) + 1) := by
-      have hadj : (vcTightGraph m k).Adj (Sum.inl i) (Sum.inr (Fin.natAdd k i)) := Or.inr rfl
-      have hmem : (⟨s(Sum.inl i, Sum.inr (Fin.natAdd k i)), hadj⟩ :
-          (vcTightGraph m k).edgeSet) ∈ Finset.univ := Finset.mem_univ _
-      change (vertexCoverGhostScheme (vcTightGraph m k)).share Finset.univ
-        ⟨s(Sum.inl i, Sum.inr (Fin.natAdd k i)), hadj⟩ = 1 / ((k : ℝ) + 1)
-      rw [vertexCoverGhostScheme_share_mk_eq_one_div_max hmem,
-        vcTightGraph_deg_inl, vcTightGraph_deg_inr_natAdd, max_eq_left (by omega : 1 ≤ k + 1),
-        Nat.cast_add, Nat.cast_one]
+      have h := vertexCoverGhostScheme_share_mk_eq_one_div_max (G := vcTightGraph m k)
+        (S := Finset.univ) (u := Sum.inl i) (w := Sum.inr (Fin.natAdd k i))
+        (hmem := Or.inr rfl) (Finset.mem_univ _)
+      simpa only [vcTightMatchEdge, vcTightGraph_deg_inl, vcTightGraph_deg_inr_natAdd,
+        max_eq_left (by omega : 1 ≤ k + 1), Nat.cast_add, Nat.cast_one] using h
     simp_rw [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
       mul_one_div]
-  rw [hsplit, hbi, hmat]
+  rw [hbi, hmat]
 
 /-! ### General `Ω(1)` budget-balance impossibility for ALL cross-monotonic schemes -/
 
@@ -1001,102 +887,63 @@ theorem vcHostGraph_budgetBalance_le {m k : ℕ} [NeZero m]
     exact_mod_cast Fintype.card_pos (α := Equiv.Perm (Fin (k + m)))
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne m)
   have hk1_pos : (0 : ℝ) < (k : ℝ) + 1 := by positivity
-  -- Pointwise upper bound on `∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e`.
+  let f (i : Fin m) (π : Equiv.Perm (Fin (k + m))) : ℝ :=
+    ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i)))
   have hslice_le (π : Equiv.Perm (Fin (k + m))) :
-      ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e ≤
-        (k : ℝ) + ∑ i : Fin m,
-          ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) := by
+      ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e ≤ (k : ℝ) + ∑ i : Fin m, f i π := by
+    have hbi_le : ∑ e ∈ vcBiEdges m k π, ξ.share (vcSlice m k π) e ≤ (k : ℝ) :=
+      ((Finset.sum_le_sum fun e he => hcm Finset.subset_union_left he).trans
+        (hbb (vcBiEdges m k π)).2).trans (vcBiEdges_cost_le m k π)
+    have hmat_le : ∑ e ∈ vcMatchEdges m k π, ξ.share (vcSlice m k π) e ≤ ∑ i : Fin m, f i π := by
+      rw [vcMatchEdges, Finset.sum_image (fun _ _ _ _ h => (bipartiteEdge_eq_iff.1 h).1)]
+      exact Finset.sum_le_sum fun i _ =>
+        hcm (vcStar_subset_vcSlice m k π i) (matchEdge_mem_vcStar m k π i)
     have hsplit : ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e =
         (∑ e ∈ vcBiEdges m k π, ξ.share (vcSlice m k π) e) +
           ∑ e ∈ vcMatchEdges m k π, ξ.share (vcSlice m k π) e :=
       Finset.sum_union (f := ξ.share (vcSlice m k π)) (vcBiEdges_disjoint_vcMatchEdges m k π)
-    have hbi_le : ∑ e ∈ vcBiEdges m k π, ξ.share (vcSlice m k π) e ≤ (k : ℝ) := by
-      calc
-        ∑ e ∈ vcBiEdges m k π, ξ.share (vcSlice m k π) e
-            ≤ ∑ e ∈ vcBiEdges m k π, ξ.share (vcBiEdges m k π) e :=
-              Finset.sum_le_sum fun e he => hcm Finset.subset_union_left he
-        _ ≤ (vertexCoverCostSharingGame (vcHostGraph m k)).cost (vcBiEdges m k π) :=
-              (hbb (vcBiEdges m k π)).2
-        _ ≤ (k : ℝ) := vcBiEdges_cost_le m k π
-    have hmat_le : ∑ e ∈ vcMatchEdges m k π, ξ.share (vcSlice m k π) e ≤
-        ∑ i : Fin m, ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) := by
-      rw [vcMatchEdges, Finset.sum_image (fun i₁ _ i₂ _ h => (bipartiteEdge_eq_iff.1 h).1)]
-      exact Finset.sum_le_sum fun i _ =>
-        hcm (vcStar_subset_vcSlice m k π i) (matchEdge_mem_vcStar m k π i)
     linarith
-  -- Double-counting over permutations and star indices for each fixed `i : Fin m`.
-  have hstar_sum (i : Fin m) :
-      ((k : ℝ) + 1) * ∑ π : Equiv.Perm (Fin (k + m)),
-          ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) ≤ N := by
-    have hstep :
-        ((k : ℝ) + 1) * ∑ π : Equiv.Perm (Fin (k + m)),
-            ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) =
-          ∑ π : Equiv.Perm (Fin (k + m)),
-            ∑ e ∈ vcStar m k π i, ξ.share (vcStar m k π i) e := by
-      calc
-        ((k : ℝ) + 1) * ∑ π : Equiv.Perm (Fin (k + m)),
-            ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i)))
-            = ∑ _r : Fin (k + 1), ∑ π : Equiv.Perm (Fin (k + m)),
-                ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) := by
-                  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-                    Nat.cast_add, Nat.cast_one]
-        _ = ∑ r : Fin (k + 1), ∑ π : Equiv.Perm (Fin (k + m)),
-              ξ.share (vcStar m k (π * starSwap m k i r) i)
-                (bipartiteEdge m k i ((π * starSwap m k i r) (Fin.natAdd k i))) := by
-                  refine Finset.sum_congr rfl fun r _ => ?_
-                  exact (Equiv.sum_comp (Equiv.mulRight (starSwap m k i r))
-                    (fun σ => ξ.share (vcStar m k σ i)
-                      (bipartiteEdge m k i (σ (Fin.natAdd k i))))).symm
-        _ = ∑ π : Equiv.Perm (Fin (k + m)), ∑ r : Fin (k + 1),
-              ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (starIndex m k i r))) := by
-                  rw [Finset.sum_comm]
-                  refine Finset.sum_congr rfl fun π _ => Finset.sum_congr rfl fun r _ => ?_
-                  rw [vcStar_mul_starSwap, Equiv.Perm.mul_apply]
-                  simp only [starSwap, Equiv.swap_apply_right]
-        _ = ∑ π : Equiv.Perm (Fin (k + m)),
-              ∑ e ∈ vcStar m k π i, ξ.share (vcStar m k π i) e := by
-                  refine Finset.sum_congr rfl fun π _ => ?_
-                  rw [vcStar, Finset.sum_image (fun r₁ _ r₂ _ h =>
-                    starIndex_injective m k i (π.injective (bipartiteEdge_eq_iff.1 h).2))]
-    rw [hstep]
+  have hstar_sum (i : Fin m) : ((k : ℝ) + 1) * ∑ π : Equiv.Perm (Fin (k + m)), f i π ≤ N := by
     calc
-      ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcStar m k π i, ξ.share (vcStar m k π i) e
-          ≤ ∑ _π : Equiv.Perm (Fin (k + m)), (1 : ℝ) :=
+      ((k : ℝ) + 1) * ∑ π : Equiv.Perm (Fin (k + m)), f i π
+          = ∑ _r : Fin (k + 1), ∑ π : Equiv.Perm (Fin (k + m)), f i π := by
+            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+              Nat.cast_add, Nat.cast_one]
+      _ = ∑ r : Fin (k + 1), ∑ π : Equiv.Perm (Fin (k + m)), f i (π * starSwap m k i r) :=
+            Finset.sum_congr rfl fun r _ =>
+              (Equiv.sum_comp (Equiv.mulRight (starSwap m k i r)) (f i)).symm
+      _ = ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcStar m k π i, ξ.share (vcStar m k π i) e := by
+            rw [Finset.sum_comm]
+            refine Finset.sum_congr rfl fun π _ => ?_
+            have himg : ∑ e ∈ vcStar m k π i, ξ.share (vcStar m k π i) e =
+                ∑ r : Fin (k + 1),
+                  ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (starIndex m k i r))) :=
+              Finset.sum_image fun _ _ _ _ h =>
+                starIndex_injective m k i (π.injective (bipartiteEdge_eq_iff.1 h).2)
+            rw [himg]
+            exact Finset.sum_congr rfl fun r _ => by
+              dsimp only [f]
+              rw [vcStar_mul_starSwap]
+              simp only [Equiv.Perm.mul_apply, starSwap, Equiv.swap_apply_right]
+      _ ≤ ∑ _π : Equiv.Perm (Fin (k + m)), (1 : ℝ) :=
             Finset.sum_le_sum fun π _ => (hbb (vcStar m k π i)).2.trans (vcStar_cost_le_one m k π i)
       _ = N := by simp [N]
   have htotal_star :
-      ∑ π : Equiv.Perm (Fin (k + m)), ∑ i : Fin m,
-          ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) ≤
-        (m : ℝ) * (N / ((k : ℝ) + 1)) := by
+      ∑ π : Equiv.Perm (Fin (k + m)), ∑ i : Fin m, f i π ≤ (m : ℝ) * (N / ((k : ℝ) + 1)) := by
     rw [Finset.sum_comm]
-    calc
-      ∑ i : Fin m, ∑ π : Equiv.Perm (Fin (k + m)),
-          ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i)))
-          ≤ ∑ _i : Fin m, (N / ((k : ℝ) + 1)) :=
-            Finset.sum_le_sum fun i _ => (le_div_iff₀' hk1_pos).2 (hstar_sum i)
-      _ = (m : ℝ) * (N / ((k : ℝ) + 1)) := by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    exact (Finset.sum_le_sum fun i _ => (le_div_iff₀' hk1_pos).2 (hstar_sum i)).trans_eq
+      (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
   have hlhs_ge : N * (γ * (m : ℝ)) ≤
       ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e := by
-    calc
-      N * (γ * (m : ℝ)) = ∑ _π : Equiv.Perm (Fin (k + m)), (γ * (m : ℝ)) := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      _ ≤ ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e :=
-            Finset.sum_le_sum fun π _ => by rw [← vcSlice_cost m k π]; exact (hbb (vcSlice m k π)).1
+    rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
+    exact Finset.sum_le_sum fun π _ => vcSlice_cost m k π ▸ (hbb (vcSlice m k π)).1
   have hrhs_le :
       ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e ≤
         N * ((k : ℝ) + (m : ℝ) / ((k : ℝ) + 1)) := by
-    calc
-      ∑ π : Equiv.Perm (Fin (k + m)), ∑ e ∈ vcSlice m k π, ξ.share (vcSlice m k π) e
-          ≤ ∑ π : Equiv.Perm (Fin (k + m)),
-              ((k : ℝ) + ∑ i : Fin m,
-                ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i)))) :=
-            Finset.sum_le_sum fun π _ => hslice_le π
-      _ = N * (k : ℝ) + ∑ π : Equiv.Perm (Fin (k + m)), ∑ i : Fin m,
-              ξ.share (vcStar m k π i) (bipartiteEdge m k i (π (Fin.natAdd k i))) := by
-            rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      _ ≤ N * (k : ℝ) + (m : ℝ) * (N / ((k : ℝ) + 1)) := by linarith
-      _ = N * ((k : ℝ) + (m : ℝ) / ((k : ℝ) + 1)) := by ring
+    have h1 := Finset.sum_le_sum fun π (_ : π ∈ Finset.univ) => hslice_le π
+    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h1
+    linarith [show N * ((k : ℝ) + (m : ℝ) / ((k : ℝ) + 1)) =
+      N * (k : ℝ) + (m : ℝ) * (N / ((k : ℝ) + 1)) by ring]
   have hmul : γ * (m : ℝ) ≤ ((k : ℝ) / (m : ℝ) + 1 / ((k : ℝ) + 1)) * (m : ℝ) :=
     (le_of_mul_le_mul_left (hlhs_ge.trans hrhs_le) hN_pos).trans_eq (by field_simp [hm_pos.ne'])
   exact le_of_mul_le_mul_right hmul hm_pos
@@ -1116,22 +963,14 @@ theorem not_exists_vertexCover_crossMonotone_isBudgetBalanced {γ : ℝ} (hγ : 
   refine ⟨m, k, hm_ne, fun ⟨ξ, hcm, hbb⟩ => ?_⟩
   have hbound := vcHostGraph_budgetBalance_le (m := m) (k := k) hcm hbb
   have hk1_pos : (0 : ℝ) < (k : ℝ) + 1 := by positivity
-  have hm_eq : (m : ℝ) = ((k : ℝ) + 1) * ((k : ℝ) + 1) := by
-    dsimp only [m]
-    push_cast
-    ring
-  rw [hm_eq] at hbound
-  have hlt : 2 < γ * ((k : ℝ) + 1) := by
-    have h1 : 2 / γ < (k : ℝ) + 1 := lt_trans hk (lt_add_one (k : ℝ))
-    exact (div_lt_iff₀ hγ).1 h1 |>.trans_eq (mul_comm _ _)
-  have hfrac : (k : ℝ) / (((k : ℝ) + 1) * ((k : ℝ) + 1)) + 1 / ((k : ℝ) + 1) <
-      2 / ((k : ℝ) + 1) := by
-    have hpos : (0 : ℝ) < ((k : ℝ) + 1) * ((k : ℝ) + 1) := mul_pos hk1_pos hk1_pos
-    rw [div_add_div _ _ hpos.ne' hk1_pos.ne', div_lt_div_iff₀ (mul_pos hpos hk1_pos) hk1_pos]
-    nlinarith
-  have hγ_lt : γ < 2 / ((k : ℝ) + 1) := lt_of_le_of_lt hbound hfrac
-  have h2 : γ * ((k : ℝ) + 1) < 2 := (lt_div_iff₀ hk1_pos).1 hγ_lt
-  linarith
+  have hm_eq : (m : ℝ) = ((k : ℝ) + 1) * ((k : ℝ) + 1) := by push_cast [m]; ring
+  have hkm : (k : ℝ) / (m : ℝ) < 1 / ((k : ℝ) + 1) := by
+    rw [hm_eq, div_lt_div_iff₀ (mul_pos hk1_pos hk1_pos) hk1_pos]
+    have hdiff : ((k : ℝ) + 1) * ((k : ℝ) + 1) - (k : ℝ) * ((k : ℝ) + 1) = (k : ℝ) + 1 := by ring
+    linarith [mul_pos hk1_pos hk1_pos]
+  have h2 : 2 / ((k : ℝ) + 1) < γ :=
+    (div_lt_iff₀ hk1_pos).2 (((div_lt_iff₀ hγ).1 (hk.trans (lt_add_one _))).trans_eq (mul_comm _ _))
+  linarith [show 1 / ((k : ℝ) + 1) + 1 / ((k : ℝ) + 1) = 2 / ((k : ℝ) + 1) by ring]
 
 end LowerBound
 

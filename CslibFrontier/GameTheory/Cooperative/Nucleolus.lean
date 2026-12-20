@@ -12,15 +12,7 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Order.PiLex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Topology.Algebra.Group.Basic
 import Mathlib.Topology.Algebra.Ring.Real
-import Mathlib.Topology.Compactness.Compact
-import Mathlib.Topology.Order.Compact
-import Mathlib.Topology.Order.IsLUB
 import Mathlib.Topology.Order.Lattice
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -216,68 +208,57 @@ theorem sortDesc_comp_equiv {κ₁ κ₂ : Type*} [Fintype κ₁] [Fintype κ₂
     (u : κ₂ → ℝ) (k : Fin (Fintype.card κ₁)) :
     sortDesc (u ∘ e) k = sortDesc u (k.cast (Fintype.card_congr e)) := by
   classical
-  have hcount : ∀ r : ℝ, countGe (u ∘ e) r = countGe u r := by
-    intro r
-    simp only [countGe]
-    refine Finset.card_nbij' (fun s => e s) (fun s => e.symm s) ?_ ?_ ?_ ?_ <;>
-      intro s hs <;> simp_all
-  apply le_antisymm
-  · rw [le_sortDesc_iff]
-    have hge := (le_sortDesc_iff (u ∘ e) k (sortDesc (u ∘ e) k)).1 le_rfl
-    rw [hcount] at hge
-    simpa only [Fin.val_cast] using hge
-  · have hge := (le_sortDesc_iff u (k.cast (Fintype.card_congr e))
-      (sortDesc u (k.cast (Fintype.card_congr e)))).1 le_rfl
-    rw [le_sortDesc_iff, hcount]
-    simpa only [Fin.val_cast] using hge
+  have hcount (r : ℝ) : countGe (u ∘ e) r = countGe u r :=
+    Finset.card_nbij' (fun s => e s) (fun s => e.symm s)
+      (by intro s hs; simp_all) (by intro s hs; simp_all)
+      (by intro s _; simp) (by intro s _; simp)
+  exact eq_of_forall_le_iff fun r => by
+    rw [le_sortDesc_iff, le_sortDesc_iff, Fin.val_cast, hcount r]
 
 theorem sortDesc_scale_add {κ : Type*} [Fintype κ] (u : κ → ℝ) {a : ℝ} (ha : 0 ≤ a) (b : ℝ)
     (k : Fin (Fintype.card κ)) :
     sortDesc (fun s => a * u s + b) k = a * sortDesc u k + b := by
-  dsimp only [sortDesc]
-  set P := (Finset.univ : Finset κ).powersetCard (k.val + 1)
-  have hPne : P.attach.Nonempty := Finset.attach_nonempty_iff.2 (powersetCard_univ_nonempty_aux k)
-  have hinf : ∀ T : {T // T ∈ P},
-      T.val.inf' (mem_powersetCard_nonempty_aux T.property) (fun s => a * u s + b) =
-        a * T.val.inf' (mem_powersetCard_nonempty_aux T.property) u + b := by
-    intro T
-    obtain ⟨s₀, hs₀T, hs₀⟩ := Finset.exists_mem_eq_inf' (mem_powersetCard_nonempty_aux T.property) u
-    apply le_antisymm
-    · exact (Finset.inf'_le (fun s => a * u s + b) hs₀T).trans_eq (by rw [hs₀])
-    · refine Finset.le_inf' (mem_powersetCard_nonempty_aux T.property) _ fun s hs => ?_
-      exact add_le_add (mul_le_mul_of_nonneg_left (Finset.inf'_le u hs) ha) le_rfl
-  simp_rw [hinf]
-  obtain ⟨T₀, hT₀, hsup₀⟩ :=
-    Finset.exists_mem_eq_sup' hPne fun T => T.val.inf' (mem_powersetCard_nonempty_aux T.property) u
-  apply le_antisymm
-  · refine Finset.sup'_le hPne _ fun T hT => ?_
-    have hle := Finset.le_sup' (fun S : {T // T ∈ P} =>
-      S.val.inf' (mem_powersetCard_nonempty_aux S.property) u) hT
-    exact add_le_add (mul_le_mul_of_nonneg_left hle ha) le_rfl
-  · refine (Finset.le_sup' (fun S : {T // T ∈ P} =>
-      a * S.val.inf' (mem_powersetCard_nonempty_aux S.property) u + b) hT₀).trans_eq' ?_
-    dsimp only [P] at hsup₀ ⊢
-    rw [hsup₀]
+  rcases ha.eq_or_lt with rfl | ha_pos
+  · refine eq_of_forall_le_iff fun r => ?_
+    simp only [zero_mul, zero_add, le_sortDesc_iff, countGe]
+    by_cases hr : r ≤ b
+    · simp [hr, Nat.succ_le_of_lt k.isLt]
+    · simp [hr]
+  · refine eq_of_forall_le_iff fun r => ?_
+    have hiff (s : ℝ) : r ≤ a * s + b ↔ (r - b) / a ≤ s := by
+      rw [div_le_iff₀ ha_pos, sub_le_iff_le_add, mul_comm]
+    have hcnt : countGe (fun s => a * u s + b) r = countGe u ((r - b) / a) := by
+      simp only [countGe, hiff]
+    rw [le_sortDesc_iff, hcnt, ← le_sortDesc_iff, hiff]
+
+private theorem le_sortDesc_zero {κ : Type*} [Fintype κ] [Nonempty κ] (u : κ → ℝ) (s : κ) :
+    u s ≤ sortDesc u ⟨0, Fintype.card_pos⟩ := by
+  rw [le_sortDesc_iff, countGe]
+  exact Finset.card_pos.2 ⟨s, Finset.mem_filter.2 ⟨Finset.mem_univ s, le_rfl⟩⟩
+
+private theorem sortDesc_zero_le_iff {κ : Type*} [Fintype κ] [Nonempty κ] (u : κ → ℝ) (r : ℝ) :
+    sortDesc u ⟨0, Fintype.card_pos⟩ ≤ r ↔ ∀ s, u s ≤ r :=
+  ⟨fun h s => (le_sortDesc_zero u s).trans h, fun h => by
+    obtain ⟨s, hs⟩ := sortDesc_mem_range u ⟨0, Fintype.card_pos⟩
+    exact hs ▸ h s⟩
+
+private theorem lex_lt_of_zero_lt {m : ℕ} (hm : 0 < m) {u v : Fin m → ℝ}
+    (h : u ⟨0, hm⟩ < v ⟨0, hm⟩) : toLex u < toLex v :=
+  ⟨⟨0, hm⟩, fun _ hj => absurd hj (Nat.not_lt_zero _), h⟩
 
 private theorem card_filter_le_sortDesc {κ : Type*} [Fintype κ] (u : κ → ℝ) (r : ℝ) :
     (Finset.univ.filter fun k : Fin (Fintype.card κ) => r ≤ sortDesc u k).card =
       countGe u r := by
-  have hle : countGe u r ≤ Fintype.card κ := countGe_le_card u r
   have hfilt : (Finset.univ.filter fun k : Fin (Fintype.card κ) => r ≤ sortDesc u k) =
-      Finset.univ.filter fun k : Fin (Fintype.card κ) => k.val + 1 ≤ countGe u r := by
-    ext k
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, le_sortDesc_iff]
+      Finset.univ.filter fun k : Fin (Fintype.card κ) => k.val < countGe u r :=
+    Finset.filter_congr fun k _ => by rw [le_sortDesc_iff, Nat.succ_le_iff]
   rw [hfilt]
-  refine (Finset.card_bij (s := Finset.univ.filter fun k : Fin (Fintype.card κ) =>
-      k.val + 1 ≤ countGe u r) (t := Finset.range (countGe u r))
-      (fun k _ => k.val) ?_ ?_ ?_).trans (Finset.card_range (countGe u r))
-  · intro k hk
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_range] at hk ⊢
-    omega
-  · exact fun _ _ _ _ heq => Fin.ext heq
-  · intro i hi
-    rw [Finset.mem_range] at hi
-    exact ⟨⟨i, hi.trans_le hle⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, hi⟩, rfl⟩
+  refine (Finset.card_bij (t := Finset.range (countGe u r)) (fun k _ => k.val)
+    (fun k hk => Finset.mem_range.2 (Finset.mem_filter.1 hk).2)
+    (fun _ _ _ _ h => Fin.ext h)
+    fun i hi => ⟨⟨i, (Finset.mem_range.1 hi).trans_le (countGe_le_card u r)⟩,
+      Finset.mem_filter.2 ⟨Finset.mem_univ _, Finset.mem_range.1 hi⟩, rfl⟩).trans
+    (Finset.card_range _)
 
 private theorem card_filter_lt_sortDesc {κ : Type*} [Fintype κ] (u : κ → ℝ) (r : ℝ) :
     (Finset.univ.filter fun k : Fin (Fintype.card κ) => r < sortDesc u k).card =
@@ -352,36 +333,30 @@ theorem sortDesc_lex_lt_iff_countGe {κ : Type*} [Fintype κ] (u v : κ → ℝ)
       ∃ r : ℝ, countGe u r < countGe v r ∧ ∀ t : ℝ, r < t → countGe u t = countGe v t := by
   constructor
   · rintro ⟨k, hk_eq, hk_lt⟩
-    refine ⟨sortDesc v k, ?_, ?_⟩
-    · have h1 : countGe u (sortDesc v k) ≤ k.val := (sortDesc_lt_iff u k (sortDesc v k)).1 hk_lt
-      have h2 : k.val + 1 ≤ countGe v (sortDesc v k) :=
-        (le_sortDesc_iff v k (sortDesc v k)).1 le_rfl
+    change sortDesc u k < sortDesc v k at hk_lt
+    have hk_eq' (j : Fin (Fintype.card κ)) (hjk : j < k) : sortDesc u j = sortDesc v j :=
+      hk_eq j hjk
+    refine ⟨sortDesc v k, ?_, fun t ht => ?_⟩
+    · have h1 := (sortDesc_lt_iff u k (sortDesc v k)).1 hk_lt
+      have h2 := (le_sortDesc_iff v k (sortDesc v k)).1 le_rfl
       omega
-    · intro t ht
-      rw [← card_filter_le_sortDesc u t, ← card_filter_le_sortDesc v t]
-      congr 1
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    · rw [← card_filter_le_sortDesc u t, ← card_filter_le_sortDesc v t]
+      refine congrArg Finset.card (Finset.filter_congr fun j _ => ?_)
       rcases lt_or_ge j k with hjk | hkj
-      · rw [show sortDesc u j = sortDesc v j from hk_eq j hjk]
+      · rw [hk_eq' j hjk]
       · exact iff_of_false (not_le.2 ((sortDesc_antitone u hkj).trans_lt (hk_lt.trans ht)))
           (not_le.2 ((sortDesc_antitone v hkj).trans_lt ht))
   · rintro ⟨r, hlt, heqt⟩
-    have hlt_card : countGe u r < Fintype.card κ := lt_of_lt_of_le hlt (countGe_le_card v r)
-    let k : Fin (Fintype.card κ) := ⟨countGe u r, hlt_card⟩
-    refine ⟨k, fun j hj => ?_, ?_⟩
-    · change sortDesc u j = sortDesc v j
-      refine eq_of_forall_le_iff fun t => ?_
-      rw [le_sortDesc_iff, le_sortDesc_iff]
-      rcases lt_or_ge r t with hrt | htr
-      · rw [heqt t hrt]
-      · have hjk : j.val < countGe u r := hj
-        have hu : j.val + 1 ≤ countGe u t :=
-          (Nat.succ_le_of_lt hjk).trans (countGe_mono u htr)
-        have hv : j.val + 1 ≤ countGe v t :=
-          (Nat.succ_le_of_lt (hjk.trans hlt)).trans (countGe_mono v htr)
-        exact iff_of_true hu hv
-    · exact ((sortDesc_lt_iff u k r).2 le_rfl).trans_le ((le_sortDesc_iff v k r).2 hlt)
+    let k : Fin (Fintype.card κ) := ⟨countGe u r, lt_of_lt_of_le hlt (countGe_le_card v r)⟩
+    refine ⟨k, fun j hj => ?_,
+      ((sortDesc_lt_iff u k r).2 le_rfl).trans_le ((le_sortDesc_iff v k r).2 hlt)⟩
+    change sortDesc u j = sortDesc v j
+    refine eq_of_forall_le_iff fun t => ?_
+    rw [le_sortDesc_iff, le_sortDesc_iff]
+    rcases lt_or_ge r t with hrt | htr
+    · rw [heqt t hrt]
+    · exact iff_of_true ((Nat.succ_le_of_lt hj).trans (countGe_mono u htr))
+        ((Nat.succ_le_of_lt (lt_trans hj hlt)).trans (countGe_mono v htr))
 
 private theorem sortDesc_lex_lt_of_countGe_lt {κ : Type*} [Fintype κ] {u v : κ → ℝ} (r₀ : ℝ)
     (hlt : countGe u r₀ < countGe v r₀) (hle : ∀ t : ℝ, r₀ ≤ t → countGe u t ≤ countGe v t) :
@@ -425,38 +400,6 @@ private theorem sortDesc_lex_lt_of_tail_pres {κ : Type*} [Fintype κ] {u' u : �
     exact Finset.card_le_card fun s hs =>
       Finset.mem_filter.2 ⟨Finset.mem_univ _, hpres t ht s (Finset.mem_filter.1 hs).2⟩
 
-private theorem sortDesc_midpoint_lt_aux {κ : Type*} [Fintype κ] {u v : κ → ℝ} (M : ℝ)
-    (hD_le : ∀ s, u s ≠ v s → max (u s) (v s) ≤ M)
-    (hs₀ : ∃ s, u s ≠ v s ∧ u s = M) :
-    toLex (sortDesc fun s => (u s + v s) / 2) < toLex (sortDesc u) := by
-  classical
-  set w : κ → ℝ := fun s => (u s + v s) / 2
-  have hw_lt : ∀ s, u s ≠ v s → w s < M := fun s hs => by
-    have hmax := max_le_iff.1 (hD_le s hs)
-    rcases lt_or_gt_of_ne hs with h | h <;> dsimp only [w] <;> linarith [hmax.1, hmax.2]
-  rw [sortDesc_lex_lt_iff_countGe]
-  refine ⟨M, ?_, ?_⟩
-  · obtain ⟨s₀, hs₀ne, hs₀eq⟩ := hs₀
-    simp only [countGe]
-    refine Finset.card_lt_card ⟨fun s hs => ?_, fun hsub => ?_⟩
-    · have hMs : M ≤ w s := (Finset.mem_filter.1 hs).2
-      by_cases hne : u s = v s
-      · refine Finset.mem_filter.2 ⟨Finset.mem_univ s, ?_⟩
-        dsimp only [w] at hMs
-        linarith
-      · exact absurd hMs (not_le.2 (hw_lt s hne))
-    · exact absurd (Finset.mem_filter.1 (hsub (Finset.mem_filter.2
-        ⟨Finset.mem_univ s₀, hs₀eq.ge⟩))).2 (not_le.2 (hw_lt s₀ hs₀ne))
-  · intro t ht
-    simp only [countGe]
-    congr 1
-    ext s
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    by_cases hne : u s = v s
-    · simp only [w, hne, add_self_div_two]
-    · exact iff_of_false (not_le.2 ((hw_lt s hne).trans ht))
-        (not_le.2 ((le_trans (le_max_left _ _) (hD_le s hne)).trans_lt ht))
-
 /-- **Schmeidler's midpoint descent lemma** ([Schmeidler1969]): if `u, v : κ → ℝ` are distinct
 vectors with identical descendingly sorted tuples `sortDesc u = sortDesc v`, then their midpoint
 `(u + v) / 2` has a lexicographically strictly smaller `sortDesc`. -/
@@ -465,27 +408,27 @@ theorem sortDesc_midpoint_lt_of_ne {κ : Type*} [Fintype κ] {u v : κ → ℝ}
     toLex (sortDesc fun s => (u s + v s) / 2) < toLex (sortDesc u) := by
   classical
   set D := Finset.univ.filter fun s : κ => u s ≠ v s
-  have hD : D.Nonempty := by
-    by_contra hne_D
-    rw [Finset.not_nonempty_iff_eq_empty, Finset.filter_eq_empty_iff] at hne_D
-    exact hne (funext fun s => not_not.1 fun h => hne_D (Finset.mem_univ s) h)
+  have hD : D.Nonempty :=
+    let ⟨s, hs⟩ := Function.ne_iff.1 hne
+    ⟨s, Finset.mem_filter.2 ⟨Finset.mem_univ s, hs⟩⟩
   set M := D.sup' hD fun s => max (u s) (v s)
-  have hD_le : ∀ s, u s ≠ v s → max (u s) (v s) ≤ M := fun s hs =>
+  have hD_le (s : κ) (hs : u s ≠ v s) : max (u s) (v s) ≤ M :=
     Finset.le_sup' (fun t => max (u t) (v t)) (Finset.mem_filter.2 ⟨Finset.mem_univ s, hs⟩)
   obtain ⟨s₀, hs₀D, hs₀eq⟩ := Finset.exists_mem_eq_sup' hD fun s => max (u s) (v s)
   have hs₀ne : u s₀ ≠ v s₀ := (Finset.mem_filter.1 hs₀D).2
+  have hmid (a b : κ → ℝ) (hmax : ∀ s, a s ≠ b s → max (a s) (b s) ≤ M)
+      (ha : a s₀ ≠ b s₀) (haM : a s₀ = M) :
+      toLex (sortDesc fun s => (a s + b s) / 2) < toLex (sortDesc a) := by
+    have hlt (s : κ) (hs : a s ≠ b s) : (a s + b s) / 2 < M := by
+      have hm := max_le_iff.1 (hmax s hs)
+      rcases lt_or_gt_of_ne hs with h | h <;> linarith [hm.1, hm.2]
+    refine sortDesc_lex_lt_of_tail_pres M (fun t ht s hts => ?_) haM.ge (hlt s₀ ha)
+    exact if hs : a s = b s then by linarith else absurd (ht.trans hts) (not_le.2 (hlt s hs))
   rcases le_total (u s₀) (v s₀) with huv | hvu
-  · have hvM : v s₀ = M := by
-      dsimp only [M]
-      rw [hs₀eq, max_eq_right huv]
-    have hD_le' : ∀ s, v s ≠ u s → max (v s) (u s) ≤ M := fun s hs => by
-      simpa only [max_comm] using hD_le s hs.symm
-    have hlt := sortDesc_midpoint_lt_aux M hD_le' ⟨s₀, hs₀ne.symm, hvM⟩
-    simpa only [add_comm, heq] using hlt
-  · have huM : u s₀ = M := by
-      dsimp only [M]
-      rw [hs₀eq, max_eq_left hvu]
-    exact sortDesc_midpoint_lt_aux M hD_le ⟨s₀, hs₀ne, huM⟩
+  · simpa only [add_comm, heq] using
+      hmid v u (fun s hs => by simpa only [max_comm] using hD_le s hs.symm)
+        hs₀ne.symm (by simpa only [max_eq_right huv] using hs₀eq.symm)
+  · exact hmid u v hD_le hs₀ne (by simpa only [max_eq_left hvu] using hs₀eq.symm)
 
 theorem continuous_sortDesc {κ : Type*} [Fintype κ] (k : Fin (Fintype.card κ)) :
     Continuous fun u : κ → ℝ => sortDesc u k := by
@@ -510,7 +453,7 @@ private theorem exists_lexMin_of_continuous {X : Type*} [TopologicalSpace X] :
     have hx_eq : f 0 x = v₀ := le_antisymm hxK'.2 (isMinOn_iff.1 hx₀min x hxK'.1)
     have hv₀_le_y : v₀ ≤ f 0 y := isMinOn_iff.1 hx₀min y hy
     rcases lt_or_eq_of_le (hx_eq ▸ hv₀_le_y) with hlt | heq
-    · exact le_of_lt ⟨0, fun _ hj => absurd hj (Nat.not_lt_zero _), hlt⟩
+    · exact le_of_lt (lex_lt_of_zero_lt (Nat.succ_pos m) hlt)
     · have hyK' : y ∈ K' := ⟨hy, show f 0 y ≤ v₀ from by linarith⟩
       have hsucc := hxmin y hyK'
       rcases eq_or_lt_of_le hsucc with heq_succ | hlt_succ
@@ -568,33 +511,7 @@ theorem IsDummyAgent.val_singleton [DecidableEq A] {G : CooperativeGame A} {i : 
 theorem AreSymmetric.perm_swap_eq [DecidableEq A] {G : CooperativeGame A} {i j : A}
     (hsym : G.AreSymmetric i j) : G.perm (Equiv.swap i j) = G := by
   ext S
-  simp only [perm_val]
-  -- Membership in the swapped coalition is membership of the swapped agent.
-  have hmem : ∀ x, x ∈ S.map (Equiv.swap i j).symm.toEmbedding ↔ Equiv.swap i j x ∈ S :=
-    fun x => by rw [Finset.mem_map_equiv, Equiv.symm_symm]
-  by_cases hi : i ∈ S <;> by_cases hj : j ∈ S
-  · congr 1
-    ext x
-    rw [hmem, Equiv.swap_apply_def]
-    split_ifs <;> simp_all
-  · have hij : i ≠ j := fun h => hj (h ▸ hi)
-    have hsub : S.map (Equiv.swap i j).symm.toEmbedding = insert j (S.erase i) := by
-      ext x
-      rw [hmem, Equiv.swap_apply_def]
-      split_ifs <;> simp_all [eq_comm]
-    rw [hsub, ← hsym (S.erase i) (Finset.notMem_erase i S) fun h => hj (Finset.mem_of_mem_erase h),
-      Finset.insert_erase hi]
-  · have hij : i ≠ j := fun h => hi (h ▸ hj)
-    have hsub : S.map (Equiv.swap i j).symm.toEmbedding = insert i (S.erase j) := by
-      ext x
-      rw [hmem, Equiv.swap_apply_def]
-      split_ifs <;> simp_all [eq_comm]
-    rw [hsub, hsym (S.erase j) (fun h => hi (Finset.mem_of_mem_erase h)) (Finset.notMem_erase j S),
-      Finset.insert_erase hj]
-  · congr 1
-    ext x
-    rw [hmem, Equiv.swap_apply_def]
-    split_ifs <;> simp_all
+  exact apply_map_swap_eq hsym S
 
 /-! ## Excesses, preimputations, and imputations -/
 
@@ -711,19 +628,19 @@ private theorem isCompact_cappedPreimputations [Fintype A]
   dsimp only [ub]
   linarith
 
+theorem convex_preimputations [Fintype A] (G : CooperativeGame A) : Convex ℝ G.preimputations := by
+  intro x hx y hy a b _ _ hab
+  rw [preimputations, Set.mem_ofPred_eq, show G.val Finset.univ = a * ∑ i, x i + b * ∑ i, y i by
+    rw [show ∑ i, x i = G.val Finset.univ from hx, show ∑ i, y i = G.val Finset.univ from hy,
+      ← add_mul, hab, one_mul]]
+  sum_ring [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+
 private theorem convex_cappedPreimputations [Fintype A] (G : CooperativeGame A) (lb : A → ℝ) :
     Convex ℝ (G.cappedPreimputations lb) := by
-  intro x hx y hy a b ha hb hab
-  refine ⟨?_, fun i => ?_⟩
-  · rw [show G.val Finset.univ = a * ∑ i, x i + b * ∑ i, y i by
-      rw [hx.1, hy.1, ← add_mul, hab, one_mul]]
-    sum_ring [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    calc
-      lb i = (a + b) * lb i := by rw [hab, one_mul]
-      _ = a * lb i + b * lb i := add_mul _ _ _
-      _ ≤ a * x i + b * y i :=
-        add_le_add (mul_le_mul_of_nonneg_left (hx.2 i) ha) (mul_le_mul_of_nonneg_left (hy.2 i) hb)
+  have heq : G.cappedPreimputations lb = G.preimputations ∩ Set.univ.pi fun i => Set.Ici (lb i) :=
+    Set.ext fun _ => by simp [cappedPreimputations, preimputations, Pi.le_def]
+  rw [heq]
+  exact G.convex_preimputations.inter (convex_pi fun i _ => convex_Ici (lb i))
 
 theorem isCompact_imputations [Fintype A] (G : CooperativeGame A) : IsCompact G.imputations := by
   classical
@@ -731,13 +648,6 @@ theorem isCompact_imputations [Fintype A] (G : CooperativeGame A) : IsCompact G.
 
 theorem convex_imputations [Fintype A] (G : CooperativeGame A) : Convex ℝ G.imputations :=
   G.convex_cappedPreimputations _
-
-theorem convex_preimputations [Fintype A] (G : CooperativeGame A) : Convex ℝ G.preimputations := by
-  intro x hx y hy a b _ _ hab
-  rw [preimputations, Set.mem_ofPred_eq, show G.val Finset.univ = a * ∑ i, x i + b * ∑ i, y i by
-    rw [show ∑ i, x i = G.val Finset.univ from hx, show ∑ i, y i = G.val Finset.univ from hy,
-      ← add_mul, hab, one_mul]]
-  sum_ring [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
 
 /-! ### Equivalence of full-coalition and proper-nonempty-coalition comparisons -/
 
@@ -826,19 +736,10 @@ private theorem lex_zero_le_of_le {m : ℕ} (hm : 0 < m) {u v : Fin m → ℝ}
 private theorem inCore_of_lex_le_core [Fintype A] {G : CooperativeGame A} {x y : A → ℝ}
     (hx_pre : x ∈ G.preimputations) (hy : G.InCore y)
     (hle : toLex (G.sortExcess x) ≤ toLex (G.sortExcess y)) : G.InCore x := by
-  have hlex0 : G.sortExcess x ⟨0, Fintype.card_pos⟩ ≤ G.sortExcess y ⟨0, Fintype.card_pos⟩ :=
-    lex_zero_le_of_le Fintype.card_pos hle
-  have hy0 : G.sortExcess y ⟨0, Fintype.card_pos⟩ ≤ 0 := by
-    obtain ⟨S, hS⟩ := sortDesc_mem_range (fun S => G.excess S y) ⟨0, Fintype.card_pos⟩
-    change G.sortExcess y ⟨0, Fintype.card_pos⟩ = G.excess S y at hS
-    rw [hS]
-    exact ((G.inCore_iff_excess y).1 hy).2 S
-  rw [G.inCore_iff_excess]
-  refine ⟨hx_pre, fun S => ?_⟩
-  have hS_le : G.excess S x ≤ G.sortExcess x ⟨0, Fintype.card_pos⟩ := by
-    rw [sortExcess, le_sortDesc_iff, countGe]
-    exact Finset.card_pos.2 ⟨S, Finset.mem_filter.2 ⟨Finset.mem_univ S, le_rfl⟩⟩
-  exact hS_le.trans (hlex0.trans hy0)
+  have hy0 : G.sortExcess y ⟨0, Fintype.card_pos⟩ ≤ 0 :=
+    (sortDesc_zero_le_iff _ 0).2 ((G.inCore_iff_excess y).1 hy).2
+  exact (G.inCore_iff_excess x).2
+    ⟨hx_pre, (sortDesc_zero_le_iff _ 0).1 ((lex_zero_le_of_le Fintype.card_pos hle).trans hy0)⟩
 
 /-- `x` is a lexicographic excess minimizer of `G` over the payoff set `K` ([Schmeidler1969]). -/
 @[expose] def IsLexMinimizerOn [Fintype A] (G : CooperativeGame A) (K : Set (A → ℝ))
@@ -863,25 +764,23 @@ theorem unique_isLexMinimizerOn_of_convex [Fintype A] (G : CooperativeGame A) {K
     (hKconv : Convex ℝ K) {x y : A → ℝ}
     (hx : G.IsLexMinimizerOn K x) (hy : G.IsLexMinimizerOn K y) : x = y := by
   classical
-  have hlex : sortDesc (fun S => G.excess S x) = sortDesc (fun S => G.excess S y) :=
-    congrArg ofLex (le_antisymm (hx.2 y hy.1) (hy.2 x hx.1))
+  have hlex : G.sortExcess x = G.sortExcess y := by
+    rcases eq_or_lt_of_le (hx.2 y hy.1) with heq | hlt
+    · exact congrArg ofLex heq
+    · exact absurd hlt (not_lt_of_ge (hy.2 x hx.1))
   by_contra hxy
-  have hex_ne : (fun S : Finset A => G.excess S x) ≠ (fun S : Finset A => G.excess S y) := by
-    intro heq
-    apply hxy
-    funext i
-    have hi := congrFun heq {i}
-    simp only [excess, Finset.sum_singleton] at hi
-    linarith
-  have hlt := sortDesc_midpoint_lt_of_ne hlex hex_ne
+  have hex_ne : (fun S : Finset A => G.excess S x) ≠ (fun S : Finset A => G.excess S y) :=
+    fun heq => hxy <| funext fun i => by
+      have hi := congrFun heq {i}
+      simp only [excess, Finset.sum_singleton] at hi
+      linarith
   let m : A → ℝ := (1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y
   have hmK : m ∈ K := hKconv hx.1 hy.1 (by norm_num) (by norm_num) (by norm_num)
-  have hex_m : (fun S : Finset A => G.excess S m) =
-      fun S => (G.excess S x + G.excess S y) / 2 :=
-    funext fun S => G.excess_midpoint S x y
-  have hlt' : toLex (G.sortExcess m) < toLex (G.sortExcess x) := by
-    simpa only [sortExcess, hex_m] using hlt
-  exact absurd (hx.2 m hmK) (not_le.2 hlt')
+  have hlt : toLex (G.sortExcess m) < toLex (G.sortExcess x) := by
+    have hex_m : (fun S : Finset A => G.excess S m) =
+        fun S => (G.excess S x + G.excess S y) / 2 := funext fun S => G.excess_midpoint S x y
+    simpa only [sortExcess, hex_m] using sortDesc_midpoint_lt_of_ne hlex hex_ne
+  exact absurd hlt (not_lt_of_ge (hx.2 m hmK))
 
 theorem existsUnique_isLexMinimizerOn [Fintype A] (G : CooperativeGame A) {K : Set (A → ℝ)}
     (hKne : K.Nonempty) (hKcomp : IsCompact K) (hKconv : Convex ℝ K) :
@@ -956,16 +855,14 @@ theorem existsUnique_prenucleolus [Fintype A] (G : CooperativeGame A) :
   set M := (Finset.univ : Finset (Finset A)).sup' Finset.univ_nonempty fun S => G.excess S x₀
   set lb : A → ℝ := fun i => G.val {i} - M
   set K := G.cappedPreimputations lb
-  have hx₀K : x₀ ∈ K := by
-    refine ⟨hx₀, fun i => ?_⟩
+  have hx₀K : x₀ ∈ K := ⟨hx₀, fun i => by
     have hle : G.excess {i} x₀ ≤ M := Finset.le_sup' (fun S => G.excess S x₀) (Finset.mem_univ _)
     simp only [excess, Finset.sum_singleton] at hle
     dsimp only [lb]
-    linarith
+    linarith⟩
   obtain ⟨x, hxK, hxmin⟩ :=
     G.exists_isLexMinimizerOn_of_isCompact ⟨x₀, hx₀K⟩ (G.isCompact_cappedPreimputations lb)
-  have hx_pre : G.IsPrenucleolus x := by
-    refine ⟨hxK.1, fun y hy => ?_⟩
+  have hx_pre : G.IsPrenucleolus x := ⟨hxK.1, fun y hy => by
     by_cases hyK : y ∈ K
     · exact hxmin y hyK
     · obtain ⟨i, hi_lt⟩ : ∃ i, y i < lb i := by
@@ -975,20 +872,13 @@ theorem existsUnique_prenucleolus [Fintype A] (G : CooperativeGame A) :
         simp only [excess, Finset.sum_singleton]
         dsimp only [lb] at hi_lt
         linarith
-      have hx_le_x₀ : G.sortExcess x ⟨0, Fintype.card_pos⟩ ≤
-          G.sortExcess x₀ ⟨0, Fintype.card_pos⟩ :=
-        lex_zero_le_of_le Fintype.card_pos (hxmin x₀ hx₀K)
-      have hx₀_le_M : G.sortExcess x₀ ⟨0, Fintype.card_pos⟩ ≤ M := by
-        obtain ⟨S, hS⟩ := sortDesc_mem_range (fun S => G.excess S x₀) ⟨0, Fintype.card_pos⟩
-        change G.sortExcess x₀ ⟨0, Fintype.card_pos⟩ = G.excess S x₀ at hS
-        rw [hS]
-        exact Finset.le_sup' (fun S => G.excess S x₀) (Finset.mem_univ S)
-      have hM_lt_y : M < G.sortExcess y ⟨0, Fintype.card_pos⟩ := by
-        refine hM_lt_ex.trans_le ?_
-        rw [sortExcess, le_sortDesc_iff, countGe]
-        exact Finset.card_pos.2 ⟨{i}, Finset.mem_filter.2 ⟨Finset.mem_univ _, le_rfl⟩⟩
-      exact le_of_lt ⟨0, fun _ hj => absurd hj (Nat.not_lt_zero _),
-        hx_le_x₀.trans_lt (hx₀_le_M.trans_lt hM_lt_y)⟩
+      have hx₀_le_M : G.sortExcess x₀ ⟨0, Fintype.card_pos⟩ ≤ M :=
+        (sortDesc_zero_le_iff _ M).2 fun S =>
+          Finset.le_sup' (fun S => G.excess S x₀) (Finset.mem_univ S)
+      exact le_of_lt (lex_lt_of_zero_lt Fintype.card_pos
+        ((lex_zero_le_of_le Fintype.card_pos (hxmin x₀ hx₀K)).trans_lt
+          (hx₀_le_M.trans_lt
+            (hM_lt_ex.trans_le (le_sortDesc_zero (fun S => G.excess S y) {i})))))⟩
   exact ⟨x, hx_pre, fun y hy =>
     (G.unique_isLexMinimizerOn_of_convex G.convex_preimputations hx_pre hy).symm⟩
 
@@ -1073,19 +963,84 @@ private theorem excess_add_smul (G : CooperativeGame A) (S : Finset A) (x d : A 
     G.excess S (x + ε • d) = G.excess S x - ε * ∑ j ∈ S, d j := by
   sum_ring [excess, Pi.add_apply, Pi.smul_apply]
 
-/-- A weight vanishing off `ℬ` has the same sum over `{S | j ∈ S}` and `{S ∈ ℬ | j ∈ S}`. -/
-private theorem sum_filter_mem_eq_of_eq_zero [Fintype A] [DecidableEq A]
-    {ℬ : Finset (Finset A)} (j : A) {f : Finset A → ℝ} (hf : ∀ S ∉ ℬ, f S = 0) :
-    ∑ S ∈ ℬ with j ∈ S, f S = ∑ S with j ∈ S, f S :=
-  Finset.sum_subset
-    (fun _ hS => Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hS).2⟩)
-    fun S hS hnot => hf S fun h => hnot (Finset.mem_filter.2 ⟨h, (Finset.mem_filter.1 hS).2⟩)
-
 private theorem add_smul_mem_preimputations [Fintype A] {G : CooperativeGame A} {x d : A → ℝ}
     (hx : x ∈ G.preimputations) (hd : ∑ j, d j = 0) (ε : ℝ) :
     x + ε • d ∈ G.preimputations := by
   simpa only [preimputations, Set.mem_ofPred_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
     Finset.sum_add_distrib, ← Finset.mul_sum, hd, mul_zero, add_zero] using hx
+
+/-- Farkas balanced-cover criterion for a coalition family `ℬ` containing at least one nonempty
+coalition with tight-singleton index set `I`: if no zero-sum direction `d` nonnegative on `I` and on
+every coalition sum in `ℬ` can have a strictly positive sum over `ℬ`, then `ℬ` admits strictly
+positive weights `w` on `ℬ` and nonnegative `I`-supported singleton weights `u` covering every agent
+to `1`. -/
+private theorem exists_positive_balanced_of_forall_sum_nonpos [Fintype A] [DecidableEq A]
+    (ℬ : Finset (Finset A)) (hℬ : ∃ S ∈ ℬ, S.Nonempty) (I : Finset A)
+    (h_no_pos : ∀ d : A → ℝ, (∑ j : A, d j = 0) → (∀ j ∈ I, 0 ≤ d j) →
+      (∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j) → ∑ S ∈ ℬ, ∑ j ∈ S, d j ≤ 0) :
+    ∃ (w : Finset A → ℝ) (u : A → ℝ),
+      (∀ S ∈ ℬ, 0 < w S) ∧ (∀ S ∉ ℬ, w S = 0) ∧
+      (∀ j : A, 0 ≤ u j) ∧ (∀ j ∉ I, u j = 0) ∧
+      ∀ j : A, u j + (∑ S with j ∈ S, w S) = 1 := by
+  classical
+  let Row := Unit ⊕ Unit ⊕ A ⊕ Finset A
+  let M : Matrix Row A ℝ
+    | .inl (), _ => 1
+    | .inr (.inl ()), _ => -1
+    | .inr (.inr (.inl j)), i => if j ∈ I ∧ i = j then -1 else 0
+    | .inr (.inr (.inr S)), i => if S ∈ ℬ ∧ i ∈ S then -1 else 0
+  let obj : A → ℝ := fun j => ∑ S ∈ ℬ, if j ∈ S then 1 else 0
+  have hle_M : ∀ d : A → ℝ, M *ᵥ d ≤ 0 → obj ⬝ᵥ d ≤ 0 := fun d hd => by
+    have hd_sum : ∑ j : A, d j = 0 := le_antisymm
+      (by simpa [M, Matrix.mulVec, dotProduct] using hd (.inl ()))
+      (neg_nonpos.1 (by
+        simpa [M, Matrix.mulVec, dotProduct, Finset.sum_neg_distrib] using hd (.inr (.inl ()))))
+    have hd_I : ∀ j ∈ I, 0 ≤ d j := fun j hj => by
+      simpa [M, Matrix.mulVec, dotProduct, hj] using hd (.inr (.inr (.inl j)))
+    have hd_ℬ : ∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j := fun S hS => by
+      simpa [M, Matrix.mulVec, dotProduct, hS, ite_mul, ← Finset.sum_filter,
+        Finset.sum_neg_distrib, Finset.filter_mem_eq_inter] using hd (.inr (.inr (.inr S)))
+    have hobj : obj ⬝ᵥ d = ∑ S ∈ ℬ, ∑ j ∈ S, d j := by
+      simpa only [obj, dotProduct, Finset.sum_mul, ite_mul, one_mul, zero_mul, Finset.sum_ite_mem,
+        Finset.univ_inter] using
+        Finset.sum_comm (s := Finset.univ) (t := ℬ) (f := fun j S => if j ∈ S then d j else 0)
+    exact hobj.symm ▸ h_no_pos d hd_sum hd_I hd_ℬ
+  obtain ⟨y, hy0, hyM, -⟩ := Matrix.exists_dual_le_of_forall_le M 0 obj 0 ⟨0, by simp⟩ hle_M
+  let c : ℝ := y (.inl ()) - y (.inr (.inl ()))
+  let u : A → ℝ := fun j => if j ∈ I then y (.inr (.inr (.inl j))) else 0
+  let w : Finset A → ℝ := fun S => if S ∈ ℬ then y (.inr (.inr (.inr S))) else 0
+  have hu_nn (j : A) : 0 ≤ u j :=
+    if h : j ∈ I then by simpa [u, h] using hy0 (.inr (.inr (.inl j))) else by simp [u, h]
+  have hw_nn (S : Finset A) : 0 ≤ w S :=
+    if h : S ∈ ℬ then by simpa [w, h] using hy0 (.inr (.inr (.inr S))) else by simp [w, h]
+  have heq_row (j : A) : u j + (∑ S with j ∈ S, w S) + obj j = c := by
+    have hyj := congrFun hyM j
+    dsimp only [Row] at hyj
+    simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, M,
+      mul_one, mul_neg, mul_ite, mul_zero] at hyj
+    have hsum_I : ∑ a : A, (if a ∈ I ∧ j = a then -y (.inr (.inr (.inl a))) else 0) = -u j := by
+      by_cases hj : j ∈ I <;> simp [u, hj, and_comm, ite_and]
+    have hsum_ℬ : ∑ S : Finset A, (if S ∈ ℬ ∧ j ∈ S then -y (.inr (.inr (.inr S))) else 0) =
+        -(∑ S with j ∈ S, w S) := by
+      rw [Finset.sum_filter, ← Finset.sum_neg_distrib]
+      exact Finset.sum_congr rfl fun S _ => by
+        by_cases hS : S ∈ ℬ <;> by_cases hj : j ∈ S <;> simp [w, hS, hj]
+    rw [hsum_I, hsum_ℬ] at hyj
+    linarith
+  have hc : 0 < c := by
+    obtain ⟨S, hS, j, hj⟩ := hℬ
+    have hpos : 0 < obj j := Finset.sum_pos' (fun _ _ => by positivity) ⟨S, hS, by simp [hj]⟩
+    linarith [heq_row j, hu_nn j,
+      (Finset.sum_nonneg fun S _ => hw_nn S : 0 ≤ ∑ S with j ∈ S, w S)]
+  refine ⟨fun S => (w S + if S ∈ ℬ then 1 else 0) / c, fun j => u j / c,
+    fun S hS => div_pos (by simpa [hS] using add_pos_of_nonneg_of_pos (hw_nn S) one_pos) hc,
+    fun S hS => by simp [w, hS], fun j => div_nonneg (hu_nn j) hc.le,
+    fun j hj => by simp [u, hj], fun j => ?_⟩
+  have hcount : (∑ S with j ∈ S, if S ∈ ℬ then (1 : ℝ) else 0) = obj j := by
+    simpa [obj] using congrArg Finset.card (Finset.ext fun S => by simp [and_comm] :
+      (Finset.univ.filter (j ∈ ·) ∩ ℬ) = ℬ.filter (j ∈ ·))
+  simp only [div_eq_mul_inv, ← Finset.sum_mul, Finset.sum_add_distrib, hcount, ← add_mul,
+    ← add_assoc, heq_row, mul_inv_cancel₀ hc.ne']
 
 private theorem kohlberg_forward [Fintype A] [DecidableEq A] (G : CooperativeGame A)
     {K : Set (A → ℝ)} {x : A → ℝ} (hx_pre : x ∈ G.preimputations)
@@ -1099,133 +1054,49 @@ private theorem kohlberg_forward [Fintype A] [DecidableEq A] (G : CooperativeGam
       ∀ j : A, u j + (∑ S with j ∈ S, w S) = 1 := by
   classical
   set ℬ := G.upperLevel x t
-  have hℬ_sub : ∀ S ∈ ℬ, S ∈ properNonemptyCoalitions A := fun S hS =>
-    (Finset.mem_filter.1 hS).1
-  have h_no_strict : ∀ S₀ ∈ ℬ, ∀ d : A → ℝ,
-      (∑ j : A, d j = 0) → (∀ j ∈ I, 0 ≤ d j) → (∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j) →
-      ∑ j ∈ S₀, d j ≤ 0 := by
-    intro S₀ hS₀ d hd_sum hd_I hd_ℬ
-    apply le_of_not_gt
-    intro hd_pos
-    -- Every coalition below the threshold remains below it for sufficiently small moves.
-    have hgap : ∀ᶠ ε : ℝ in 𝓝[>] 0, ∀ S ∈ properNonemptyCoalitions A \ ℬ,
-        G.excess S (x + ε • d) < t := by
-      rw [Filter.eventually_all_finset]
-      intro S hS
-      obtain ⟨hproper, hbelow⟩ := Finset.mem_sdiff.mp hS
-      have hlt : G.excess S x < t :=
-        lt_of_not_ge fun h => hbelow (Finset.mem_filter.mpr ⟨hproper, h⟩)
-      simp_rw [G.excess_add_smul]
-      exact (continuous_const.sub (continuous_id.mul continuous_const)).continuousWithinAt
-        |>.eventually_lt tendsto_const_nhds (by simpa using hlt)
-    obtain ⟨ε, hgapε, hx'K, hε0 : 0 < ε⟩ :=
-      (hgap.and ((hmove d hd_sum hd_I).and self_mem_nhdsWithin)).exists
-    have hx'_pre := add_smul_mem_preimputations hx_pre hd_sum ε
-    let r₀ := G.excess S₀ x
-    have hr₀_ge : t ≤ r₀ := (Finset.mem_filter.mp hS₀).2
-    have hlt_S₀ : G.excess S₀ (x + ε • d) < r₀ := by
-      rw [G.excess_add_smul]
-      nlinarith [mul_pos hε0 hd_pos]
-    let u' : {S : Finset A // S ∈ properNonemptyCoalitions A} → ℝ :=
-      fun S => G.excess S.val (x + ε • d)
-    let u : {S : Finset A // S ∈ properNonemptyCoalitions A} → ℝ := fun S => G.excess S.val x
-    have hmem_of_ge : ∀ t' : ℝ, t ≤ t' →
-        ∀ S : {S : Finset A // S ∈ properNonemptyCoalitions A}, t' ≤ u' S → t' ≤ u S := by
-      intro t' ht' S hSt'
-      by_cases hSℬ : S.val ∈ ℬ
-      · exact hSt'.trans (show G.excess S.val (x + ε • d) ≤ G.excess S.val x by
-          rw [G.excess_add_smul]; nlinarith [mul_nonneg hε0.le (hd_ℬ S.val hSℬ)])
-      · exact absurd (ht'.trans hSt')
-          (not_le.2 (hgapε S.val (Finset.mem_sdiff.mpr ⟨S.property, hSℬ⟩)))
-    have hprop_lt : toLex (G.sortProperExcess (x + ε • d)) < toLex (G.sortProperExcess x) :=
-      sortDesc_lex_lt_of_tail_pres r₀ (fun t' ht' => hmem_of_ge t' (hr₀_ge.trans ht'))
-        (s₀ := ⟨S₀, hℬ_sub S₀ hS₀⟩) le_rfl hlt_S₀
-    have hall_lt : toLex (G.sortExcess (x + ε • d)) < toLex (G.sortExcess x) :=
-      (G.sortExcess_lex_lt_iff_proper hx'_pre hx_pre).2 hprop_lt
-    exact absurd (hx_opt.2 (x + ε • d) hx'K) (not_le.2 hall_lt)
-  -- All upper-level coalitions share the same feasible directions. Apply Farkas to the sum
-  -- of their incidence vectors, so each coalition gets a strictly positive weight in one step.
-  let Row := Unit ⊕ Unit ⊕ {j : A // j ∈ I} ⊕ {S : Finset A // S ∈ ℬ}
-  let M : Matrix Row A ℝ
-    | .inl (), _ => 1
-    | .inr (.inl ()), _ => -1
-    | .inr (.inr (.inl j)), i => if i = j.val then -1 else 0
-    | .inr (.inr (.inr S)), i => if i ∈ S.val then -1 else 0
-  have hP : ∃ d : A → ℝ, M *ᵥ d ≤ 0 := ⟨0, by simp⟩
-  let obj : A → ℝ := fun j => ∑ S ∈ ℬ, if j ∈ S then 1 else 0
-  have hle_M : ∀ d : A → ℝ, M *ᵥ d ≤ 0 → obj ⬝ᵥ d ≤ 0 := by
-    intro d hd
-    have h1 : ∑ j : A, d j ≤ 0 := by
-      simpa [M, Matrix.mulVec, dotProduct] using hd (.inl ())
-    have h2 : -(∑ j : A, d j) ≤ 0 := by
-      simpa [M, Matrix.mulVec, dotProduct, Finset.sum_neg_distrib] using hd (.inr (.inl ()))
-    have hd_sum : ∑ j : A, d j = 0 := le_antisymm h1 (by linarith)
-    have hd_I : ∀ j ∈ I, 0 ≤ d j := fun j hj => by
-      simpa only [M, Matrix.mulVec, dotProduct, Pi.zero_apply,
-        ite_mul, neg_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-        neg_nonpos] using hd (.inr (.inr (.inl ⟨j, hj⟩)))
-    have hd_ℬ : ∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j := by
-      intro S hS
-      have hrow := hd (.inr (.inr (.inr ⟨S, hS⟩)))
-      simp only [M, Matrix.mulVec, dotProduct, Pi.zero_apply, ite_mul, neg_mul,
-        one_mul, zero_mul, ← Finset.sum_filter, Finset.sum_neg_distrib, neg_nonpos] at hrow
-      simpa [Finset.filter_mem_eq_inter] using hrow
-    have hobj : obj ⬝ᵥ d = ∑ S ∈ ℬ, ∑ j ∈ S, d j := by
-      simp only [obj, dotProduct, Finset.sum_mul, ite_mul, one_mul, zero_mul]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun S _ => by simp
-    rw [hobj]
-    exact Finset.sum_nonpos fun S hS => h_no_strict S hS d hd_sum hd_I hd_ℬ
-  obtain ⟨y, hy0, hyM, -⟩ := Matrix.exists_dual_le_of_forall_le M 0 obj 0 hP hle_M
-  let c : ℝ := y (.inl ()) - y (.inr (.inl ()))
-  let u : A → ℝ := fun j => if hj : j ∈ I then y (.inr (.inr (.inl ⟨j, hj⟩))) else 0
-  let w : Finset A → ℝ := fun S => if hS : S ∈ ℬ then y (.inr (.inr (.inr ⟨S, hS⟩))) else 0
-  have hu_nn : ∀ j, 0 ≤ u j := fun j => by
-    dsimp only [u]; split_ifs <;> [exact hy0 _; exact le_rfl]
-  have hw_nn : ∀ S, 0 ≤ w S := fun S => by
-    dsimp only [w]; split_ifs <;> [exact hy0 _; exact le_rfl]
-  have heq_row : ∀ j : A, u j + (∑ S with j ∈ S, w S) + obj j = c := by
-    intro j
-    have hyj := congrFun hyM j
-    dsimp only [Row] at hyj
-    simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, M,
-      mul_one, mul_neg, mul_ite, mul_zero] at hyj
-    have hsum_I : ∑ a : {a : A // a ∈ I}, (if j = a.val then -y (.inr (.inr (.inl a))) else 0) =
-        -u j := by
-      calc
-        _ = ∑ a : {a // a ∈ I}, if j = a.val then -u a.val else 0 :=
-          Finset.sum_congr rfl fun a _ => by simp [u, a.property]
-        _ = -u j := by
-          rw [← Finset.sum_subtype I (fun _ => Iff.rfl) (fun a => if j = a then -u a else 0),
-            Finset.sum_ite_eq]
-          split_ifs with hj <;> simp [u, hj]
-    have hsum_ℬ : ∑ S : {S : Finset A // S ∈ ℬ},
-        (if j ∈ S.val then -y (.inr (.inr (.inr S))) else 0) = -(∑ S with j ∈ S, w S) := by
-      rw [← sum_filter_mem_eq_of_eq_zero (ℬ := ℬ) j (fun S hS => by simp [w, hS]),
-        Finset.sum_filter, Finset.sum_subtype ℬ (fun _ => Iff.rfl), ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun S _ => ?_
-      by_cases hj : j ∈ S.val <;> simp [hj, w, S.property]
-    rw [hsum_I, hsum_ℬ] at hyj
-    dsimp only [c] at hyj ⊢
-    linarith
-  have hc : 0 < c := by
-    obtain ⟨S, hS⟩ := hℬ
-    obtain ⟨j, hj⟩ := (mem_properNonemptyCoalitions.1 (hℬ_sub S hS)).1
-    have hobj_pos : 0 < obj j :=
-      Finset.sum_pos' (fun _ _ => by positivity) ⟨S, hS, by simp [hj]⟩
-    linarith [heq_row j, hu_nn j,
-      (Finset.sum_nonneg fun S _ => hw_nn S : 0 ≤ ∑ S with j ∈ S, w S)]
-  -- Add back the coalition incidence vectors and normalize the resulting cover.
-  refine ⟨fun S => (w S + if S ∈ ℬ then 1 else 0) / c, fun j => u j / c,
-    fun S hS => div_pos (by simpa [hS] using add_pos_of_nonneg_of_pos (hw_nn S) one_pos) hc,
-    fun S hS => by simp [w, hS], fun j => div_nonneg (hu_nn j) hc.le,
-    fun j hj => by simp [u, hj], fun j => ?_⟩
-  have hcount : (∑ S with j ∈ S, if S ∈ ℬ then (1 : ℝ) else 0) = obj j := by
-    rw [← sum_filter_mem_eq_of_eq_zero (ℬ := ℬ) j (fun S hS => by simp [hS])]
-    rw [Finset.sum_filter]
-    exact Finset.sum_congr rfl fun S hS => by simp [hS]
-  simp only [div_eq_mul_inv, ← Finset.sum_mul, Finset.sum_add_distrib, hcount, ← add_mul,
-    ← add_assoc, heq_row, mul_inv_cancel₀ hc.ne']
+  have hℬ_sub : ∀ S ∈ ℬ, S ∈ properNonemptyCoalitions A := fun S hS => (Finset.mem_filter.1 hS).1
+  refine exists_positive_balanced_of_forall_sum_nonpos ℬ
+    (hℬ.imp fun S hS => ⟨hS, (mem_properNonemptyCoalitions.1 (hℬ_sub S hS)).1⟩) I
+    fun d hd_sum hd_I hd_ℬ => Finset.sum_nonpos fun S₀ hS₀ => le_of_not_gt fun hd_pos => ?_
+  have hgap : ∀ᶠ ε : ℝ in 𝓝[>] 0, ∀ S ∈ properNonemptyCoalitions A \ ℬ,
+      G.excess S (x + ε • d) < t := by
+    rw [Filter.eventually_all_finset]
+    intro S hS
+    obtain ⟨hproper, hbelow⟩ := Finset.mem_sdiff.mp hS
+    have hlt : G.excess S x < t :=
+      lt_of_not_ge fun h => hbelow (Finset.mem_filter.mpr ⟨hproper, h⟩)
+    simp_rw [G.excess_add_smul]
+    exact (continuous_const.sub (continuous_id.mul continuous_const)).continuousWithinAt
+      |>.eventually_lt tendsto_const_nhds (by simpa using hlt)
+  obtain ⟨ε, hgapε, hx'K, hε0 : 0 < ε⟩ :=
+    (hgap.and ((hmove d hd_sum hd_I).and self_mem_nhdsWithin)).exists
+  have hx'_pre := add_smul_mem_preimputations hx_pre hd_sum ε
+  let r₀ := G.excess S₀ x
+  have hr₀_ge : t ≤ r₀ := (Finset.mem_filter.mp hS₀).2
+  have hlt_S₀ : G.excess S₀ (x + ε • d) < r₀ := by
+    rw [G.excess_add_smul]
+    linarith [mul_pos hε0 hd_pos]
+  have hmem_of_ge : ∀ t' : ℝ, r₀ ≤ t' →
+      ∀ S : {S : Finset A // S ∈ properNonemptyCoalitions A},
+        t' ≤ G.excess S.val (x + ε • d) → t' ≤ G.excess S.val x := fun t' ht' S hSt' => by
+    by_cases hSℬ : S.val ∈ ℬ
+    · rw [G.excess_add_smul] at hSt'
+      linarith [mul_nonneg hε0.le (hd_ℬ S.val hSℬ)]
+    · exact absurd ((hr₀_ge.trans ht').trans hSt')
+        (not_le.2 (hgapε S.val (Finset.mem_sdiff.mpr ⟨S.property, hSℬ⟩)))
+  have hprop_lt : toLex (G.sortProperExcess (x + ε • d)) < toLex (G.sortProperExcess x) :=
+    sortDesc_lex_lt_of_tail_pres r₀ hmem_of_ge (s₀ := ⟨S₀, hℬ_sub S₀ hS₀⟩) le_rfl hlt_S₀
+  exact absurd (hx_opt.2 (x + ε • d) hx'K)
+    (not_le.2 ((G.sortExcess_lex_lt_iff_proper hx'_pre hx_pre).2 hprop_lt))
+
+private theorem preimputation_eq_val_univ_of_card_lt_two [Fintype A] {G : CooperativeGame A}
+    (hA : Fintype.card A < 2) {x : A → ℝ} (hx : x ∈ G.preimputations) (i : A) :
+    x i = G.val Finset.univ := by
+  have : Subsingleton A := Fintype.card_le_one_iff_subsingleton.1 (Nat.lt_succ_iff.1 hA)
+  have huniv : (Finset.univ : Finset A) = {i} := by
+    ext j
+    simp [Subsingleton.elim j i]
+  simpa [preimputations, huniv] using hx
 
 private theorem kohlberg_backward [Fintype A] [DecidableEq A] (G : CooperativeGame A)
     {K : Set (A → ℝ)} {x : A → ℝ} (hxK : x ∈ K) (hK_pre : K ⊆ G.preimputations)
@@ -1239,15 +1110,9 @@ private theorem kohlberg_backward [Fintype A] [DecidableEq A] (G : CooperativeGa
   have hx_pre : x ∈ G.preimputations := hK_pre hxK
   have hy_pre : y ∈ G.preimputations := hK_pre hyK
   by_cases hA : Fintype.card A < 2
-  · have hsub : Subsingleton A := Fintype.card_le_one_iff_subsingleton.1 (Nat.lt_succ_iff.1 hA)
-    have hyx : y = x := by
-      funext i
-      have huniv : (Finset.univ : Finset A) = {i} := by
-        ext j
-        simp [Subsingleton.elim j i]
-      have hx_i : x i = G.val Finset.univ := by simpa [preimputations, huniv] using hx_pre
-      have hy_i : y i = G.val Finset.univ := by simpa [preimputations, huniv] using hy_pre
-      exact hy_i.trans hx_i.symm
+  · have hyx : y = x := funext fun i =>
+      (preimputation_eq_val_univ_of_card_lt_two hA hy_pre i).trans
+        (preimputation_eq_val_univ_of_card_lt_two hA hx_pre i).symm
     rw [hyx]
   · have hA2 : 2 ≤ Fintype.card A := le_of_not_gt hA
     let d : A → ℝ := fun j => y j - x j
@@ -1258,72 +1123,51 @@ private theorem kohlberg_backward [Fintype A] [DecidableEq A] (G : CooperativeGa
     by_cases hD : D.Nonempty
     · let r : ℝ := D.sup' hD fun S => G.excess S x
       obtain ⟨S₀, hS₀D, hS₀eq⟩ := Finset.exists_mem_eq_sup' hD fun S => G.excess S x
-      have hS₀_prop : S₀ ∈ properNonemptyCoalitions A := (Finset.mem_filter.1 hS₀D).1
-      have hS₀_ne : ∑ j ∈ S₀, d j ≠ 0 := (Finset.mem_filter.1 hS₀D).2
       let ℬ := G.upperLevel x r
-      have hS₀ℬ : S₀ ∈ ℬ := Finset.mem_filter.2 ⟨hS₀_prop, hS₀eq.symm.ge⟩
-      obtain ⟨w, u, hw_pos, hw_zero, hu_nn, hu_move, hrow⟩ := hbal r ⟨S₀, hS₀ℬ⟩
+      have hS₀ℬ : S₀ ∈ ℬ := Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hS₀D).1, hS₀eq.symm.ge⟩
+      obtain ⟨w, u, hw_pos, hw_zero, _, hu_move, hrow⟩ := hbal r ⟨S₀, hS₀ℬ⟩
       have hidentity : (∑ j : A, u j * d j) + ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) = 0 := by
-        have hws_all : ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) = ∑ S : Finset A, w S * (∑ j ∈ S, d j) :=
+        have hws : ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) = ∑ S : Finset A, w S * (∑ j ∈ S, d j) :=
           Finset.sum_subset (Finset.subset_univ ℬ) fun S _ hSℬ => by rw [hw_zero S hSℬ, zero_mul]
-        have hswap : (∑ S : Finset A, w S * (∑ j ∈ S, d j)) =
-            ∑ j : A, (∑ S with j ∈ S, w S) * d j := by
-          simp only [Finset.mul_sum, Finset.sum_mul]
-          exact Finset.sum_comm' fun S j => by simp
-        set t : A → ℝ := fun j => ∑ S with j ∈ S, w S
-        have hu_eq (j : A) : u j = 1 - t j := eq_sub_of_add_eq (hrow j)
-        change _ = ∑ j : A, t j * d j at hswap
-        rw [← hd_sum]
-        sum_ring [hws_all, hswap, hu_eq, sub_mul]
-      have hu_nonneg : 0 ≤ ∑ j : A, u j * d j :=
-        Finset.sum_nonneg fun j _ => hu_move y hyK j
-      have hw_nonpos : ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) ≤ 0 := by linarith
-      -- Coalitions with excess above `r = max_D excess` do not change total payoff.
+        rw [hws, sum_coalition_mul_sum, ← Finset.sum_add_distrib]
+        simpa only [← add_mul, hrow, one_mul] using hd_sum
+      have hw_nonpos : ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) ≤ 0 := by
+        linarith [Finset.sum_nonneg fun j (_ : j ∈ Finset.univ) => hu_move y hyK j]
       have hd0_of_lt : ∀ S ∈ properNonemptyCoalitions A, r < G.excess S x → ∑ j ∈ S, d j = 0 :=
         fun S hS hr => not_not.1 fun hne => not_le.2 hr
           (Finset.le_sup' (fun T => G.excess T x) (Finset.mem_filter.2 ⟨hS, hne⟩))
       let ℬeq : Finset (Finset A) := ℬ.filter fun S => G.excess S x = r
-      have hℬeq_sum : ∑ S ∈ ℬeq, w S * (∑ j ∈ S, d j) = ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) := by
-        refine Finset.sum_subset (Finset.filter_subset _ _) fun S hSℬ hnot => ?_
-        rw [hd0_of_lt S (Finset.mem_filter.1 hSℬ).1 (lt_of_le_of_ne (Finset.mem_filter.1 hSℬ).2
-          fun heq => hnot (Finset.mem_filter.2 ⟨hSℬ, heq.symm⟩)), mul_zero]
+      have hℬeq_sum : ∑ S ∈ ℬeq, w S * (∑ j ∈ S, d j) = ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) :=
+        Finset.sum_subset (Finset.filter_subset _ _) fun S hSℬ hnot => by
+          rw [hd0_of_lt S (Finset.mem_filter.1 hSℬ).1 (lt_of_le_of_ne (Finset.mem_filter.1 hSℬ).2
+            fun heq => hnot (Finset.mem_filter.2 ⟨hSℬ, heq.symm⟩)), mul_zero]
       have hex_neg : ∃ S' ∈ ℬeq, ∑ j ∈ S', d j < 0 := by
         by_contra! hnone
         have hall_nn : ∀ S ∈ ℬeq, 0 ≤ w S * (∑ j ∈ S, d j) := fun S hS =>
           mul_nonneg (hw_pos S (Finset.mem_filter.1 hS).1).le (hnone S hS)
-        exact mul_ne_zero (hw_pos S₀ hS₀ℬ).ne' hS₀_ne ((Finset.sum_eq_zero_iff_of_nonneg hall_nn).1
-          (le_antisymm (by rwa [hℬeq_sum]) (Finset.sum_nonneg hall_nn)) S₀
-          (Finset.mem_filter.2 ⟨hS₀ℬ, hS₀eq.symm⟩))
+        exact mul_ne_zero (hw_pos S₀ hS₀ℬ).ne' (Finset.mem_filter.1 hS₀D).2
+          ((Finset.sum_eq_zero_iff_of_nonneg hall_nn).1
+            (le_antisymm (by rwa [hℬeq_sum]) (Finset.sum_nonneg hall_nn)) S₀
+            (Finset.mem_filter.2 ⟨hS₀ℬ, hS₀eq.symm⟩))
       obtain ⟨S', hS'eq, hd_lt⟩ := hex_neg
-      have hS'ℬ : S' ∈ ℬ := (Finset.mem_filter.1 hS'eq).1
-      have hS'prop : S' ∈ properNonemptyCoalitions A := (Finset.mem_filter.1 hS'ℬ).1
+      have hS'prop : S' ∈ properNonemptyCoalitions A :=
+        (Finset.mem_filter.1 (Finset.mem_filter.1 hS'eq).1).1
       have hS'ex : G.excess S' x = r := (Finset.mem_filter.1 hS'eq).2
-      let r₀ : ℝ := G.excess S' y
-      have hr_lt_r₀ : r < r₀ := by
-        have hex_diff : G.excess S' y = G.excess S' x - ∑ j ∈ S', d j := by
-          sum_ring [excess, d]
-        dsimp only [r₀]
+      have hr_lt_r₀ : r < G.excess S' y := by
+        have : G.excess S' y = G.excess S' x - ∑ j ∈ S', d j := by sum_ring [excess, d]
         linarith
-      let u_prop : {S : Finset A // S ∈ properNonemptyCoalitions A} → ℝ :=
-        fun S => G.excess S.val x
-      let v_prop : {S : Finset A // S ∈ properNonemptyCoalitions A} → ℝ :=
-        fun S => G.excess S.val y
-      have hmem_of_ge : ∀ t : ℝ, r₀ ≤ t →
+      have hmem_of_ge : ∀ t : ℝ, G.excess S' y ≤ t →
           ∀ S : {S : Finset A // S ∈ properNonemptyCoalitions A},
-            t ≤ u_prop S → t ≤ v_prop S := by
-        intro t ht S hSt
+            t ≤ G.excess S.val x → t ≤ G.excess S.val y := fun t ht S hSt => by
         have hd0 := hd0_of_lt S.val S.property (hr_lt_r₀.trans_le (ht.trans hSt))
         simp only [d, Finset.sum_sub_distrib, sub_eq_zero] at hd0
-        simpa only [u_prop, v_prop, excess, hd0] using hSt
-      have hprop_lt : toLex (G.sortProperExcess x) < toLex (G.sortProperExcess y) :=
-        sortDesc_lex_lt_of_tail_pres r₀ hmem_of_ge (s₀ := ⟨S', hS'prop⟩) le_rfl
-          (by dsimp only [u_prop]; rwa [hS'ex])
-      exact le_of_lt ((G.sortExcess_lex_lt_iff_proper hx_pre hy_pre).2 hprop_lt)
-    · have hyx : y = x := by
-        funext i
-        have hnotD : ({i} : Finset A) ∉ D := fun hmem => hD ⟨{i}, hmem⟩
+        simpa only [excess, hd0] using hSt
+      exact le_of_lt ((G.sortExcess_lex_lt_iff_proper hx_pre hy_pre).2
+        (sortDesc_lex_lt_of_tail_pres (G.excess S' y) hmem_of_ge (s₀ := ⟨S', hS'prop⟩) le_rfl
+          (hS'ex.symm ▸ hr_lt_r₀)))
+    · have hyx : y = x := funext fun i => by
         have hsingle : ∑ j ∈ ({i} : Finset A), d j = 0 := not_not.1 fun hne =>
-          hnotD (Finset.mem_filter.2 ⟨singleton_mem_properNonemptyCoalitions hA2 i, hne⟩)
+          hD ⟨{i}, Finset.mem_filter.2 ⟨singleton_mem_properNonemptyCoalitions hA2 i, hne⟩⟩
         simpa only [Finset.sum_singleton, d, sub_eq_zero] using hsingle
       rw [hyx]
 
@@ -1430,33 +1274,26 @@ theorem mem_preimputations_perm_iff [Fintype A] (π : Equiv.Perm A) (G : Coopera
 theorem mem_imputations_perm_iff [Fintype A] (π : Equiv.Perm A) (G : CooperativeGame A)
     (x : A → ℝ) :
     x ∘ π.symm ∈ (G.perm π).imputations ↔ x ∈ G.imputations := by
-  simp only [imputations, Set.mem_ofPred_eq, perm_val, Finset.map_singleton, Equiv.coe_toEmbedding,
-    Function.comp_apply]
-  have hsum : ∑ i : A, x (π.symm i) = ∑ i : A, x i := Equiv.sum_comp π.symm x
-  have hmap : (Finset.univ : Finset A).map π.symm.toEmbedding = Finset.univ := by
-    ext i
-    simp
-  rw [hsum, hmap]
-  exact and_congr Iff.rfl
-    ⟨fun h i => by simpa using h (π i), fun h i => h (π.symm i)⟩
+  refine and_congr (G.mem_preimputations_perm_iff π x) ?_
+  simp only [perm_val, Finset.map_singleton, Equiv.coe_toEmbedding, Function.comp_apply]
+  exact ⟨fun h i => by simpa using h (π i), fun h i => h (π.symm i)⟩
+
+private theorem isLexMinimizerOn_equiv [Fintype A] {G₁ G₂ : CooperativeGame A}
+    {K₁ K₂ : Set (A → ℝ)} {f g : (A → ℝ) → (A → ℝ)} (hfg : ∀ z, f (g z) = z)
+    (hK : ∀ z, f z ∈ K₂ ↔ z ∈ K₁)
+    (hle : ∀ x y, toLex (G₂.sortExcess (f x)) ≤ toLex (G₂.sortExcess (f y)) ↔
+      toLex (G₁.sortExcess x) ≤ toLex (G₁.sortExcess y)) (x : A → ℝ) :
+    G₂.IsLexMinimizerOn K₂ (f x) ↔ G₁.IsLexMinimizerOn K₁ x :=
+  ⟨fun h => ⟨(hK x).1 h.1, fun y hy => (hle x y).1 (h.2 (f y) ((hK y).2 hy))⟩,
+    fun h => ⟨(hK x).2 h.1, fun y hy => by
+      have hy' : g y ∈ K₁ := (hK (g y)).1 ((hfg y).symm ▸ hy)
+      simpa only [hfg] using (hle x (g y)).2 (h.2 (g y) hy')⟩⟩
 
 private theorem isLexMinimizerOn_perm [Fintype A] (π : Equiv.Perm A) (G : CooperativeGame A)
     {K K' : Set (A → ℝ)} (hK : ∀ z : A → ℝ, z ∘ π.symm ∈ K' ↔ z ∈ K) (x : A → ℝ) :
-    (G.perm π).IsLexMinimizerOn K' (x ∘ π.symm) ↔ G.IsLexMinimizerOn K x := by
-  constructor
-  · intro h
-    refine ⟨(hK x).1 h.1, fun y hy => ?_⟩
-    have hlex := h.2 (y ∘ π.symm) ((hK y).2 hy)
-    rwa [G.sortExcess_perm π x, G.sortExcess_perm π y] at hlex
-  · intro h
-    refine ⟨(hK x).2 h.1, fun y hy => ?_⟩
-    have hcomp : (y ∘ π) ∘ π.symm = y := by ext i; simp
-    have hy' : y ∘ π ∈ K := (hK (y ∘ π)).1 (hcomp.symm ▸ hy)
-    have hlex := h.2 (y ∘ π) hy'
-    have hpy : (G.perm π).sortExcess y = G.sortExcess (y ∘ π) := by
-      have := G.sortExcess_perm π (y ∘ π)
-      rwa [hcomp] at this
-    rwa [G.sortExcess_perm π x, hpy]
+    (G.perm π).IsLexMinimizerOn K' (x ∘ π.symm) ↔ G.IsLexMinimizerOn K x :=
+  isLexMinimizerOn_equiv (f := (· ∘ π.symm)) (g := (· ∘ π)) (fun z => by ext i; simp) hK
+    (fun z w => by rw [G.sortExcess_perm π z, G.sortExcess_perm π w]) x
 
 theorem isPrenucleolus_perm [Fintype A] (π : Equiv.Perm A) (G : CooperativeGame A) (x : A → ℝ) :
     (G.perm π).IsPrenucleolus (x ∘ π.symm) ↔ G.IsPrenucleolus x :=
@@ -1544,33 +1381,19 @@ private theorem mem_preimputations_mapAffine_iff [Fintype A] (G : CooperativeGam
 private theorem mem_imputations_mapAffine_iff [Fintype A] (G : CooperativeGame A)
     {a : ℝ} (ha : 0 < a) (b : A → ℝ) (z : A → ℝ) :
     (fun i => a * z i + b i) ∈ (G.mapAffine a b).imputations ↔ z ∈ G.imputations := by
-  simp only [imputations, Set.mem_ofPred_eq, mapAffine_val, Finset.sum_add_distrib,
-    ← Finset.mul_sum, Finset.sum_singleton, add_left_inj, add_le_add_iff_right]
-  exact and_congr ⟨fun h => mul_left_cancel₀ ha.ne' h, fun h => by rw [h]⟩
-    (forall_congr' fun i => mul_le_mul_iff_right₀ ha)
+  refine and_congr (G.mem_preimputations_mapAffine_iff ha b z) ?_
+  simp only [mapAffine_val, Finset.sum_singleton, add_le_add_iff_right]
+  exact forall_congr' fun _ => mul_le_mul_iff_right₀ ha
 
 private theorem isLexMinimizerOn_mapAffine [Fintype A] (G : CooperativeGame A) {a : ℝ}
     (ha : 0 < a) (b : A → ℝ) {K K' : Set (A → ℝ)}
     (hK : ∀ z : A → ℝ, (fun i => a * z i + b i) ∈ K' ↔ z ∈ K) (x : A → ℝ) :
-    (G.mapAffine a b).IsLexMinimizerOn K' (fun i => a * x i + b i) ↔ G.IsLexMinimizerOn K x := by
-  constructor
-  · intro h
-    refine ⟨(hK x).1 h.1, fun y hy => ?_⟩
-    have hlex := h.2 (fun i => a * y i + b i) ((hK y).2 hy)
-    rwa [G.sortExcess_mapAffine ha.le b x, G.sortExcess_mapAffine ha.le b y,
-      lex_scale_le_iff ha] at hlex
-  · intro h
-    refine ⟨(hK x).2 h.1, fun y hy => ?_⟩
-    let y' : A → ℝ := fun i => a⁻¹ * (y i - b i)
-    have hy_eq : y = fun i => a * y' i + b i := by
-      funext i
-      dsimp only [y']
-      field_simp [ha.ne']
-      ring
-    have hy' : y' ∈ K := (hK y').1 (hy_eq ▸ hy)
-    rw [hy_eq, G.sortExcess_mapAffine ha.le b x, G.sortExcess_mapAffine ha.le b y',
-      lex_scale_le_iff ha]
-    exact h.2 y' hy'
+    (G.mapAffine a b).IsLexMinimizerOn K' (fun i => a * x i + b i) ↔ G.IsLexMinimizerOn K x :=
+  isLexMinimizerOn_equiv (f := fun z i => a * z i + b i) (g := fun z i => a⁻¹ * (z i - b i))
+    (fun z => funext fun i => by field_simp [ha.ne']; ring) hK
+    (fun z w => by
+      rw [G.sortExcess_mapAffine ha.le b z, G.sortExcess_mapAffine ha.le b w, lex_scale_le_iff ha])
+    x
 
 theorem isPrenucleolus_mapAffine [Fintype A] (G : CooperativeGame A) {a : ℝ} (ha : 0 < a)
     (b : A → ℝ) (x : A → ℝ) :
@@ -1613,27 +1436,31 @@ private theorem erase_univ_mem_without [Fintype A] [DecidableEq A]
 private theorem dummy_eq_zero_of_card_lt_two [Fintype A] [DecidableEq A] {G : CooperativeGame A}
     {i : A} (hd : G.IsDummyAgent i) (hA : Fintype.card A < 2) {x : A → ℝ}
     (hx_pre : x ∈ G.preimputations) : x i = 0 := by
-  have hsub : Subsingleton A := Fintype.card_le_one_iff_subsingleton.1 (Nat.lt_succ_iff.1 hA)
+  have : Subsingleton A := Fintype.card_le_one_iff_subsingleton.1 (Nat.lt_succ_iff.1 hA)
   have huniv : (Finset.univ : Finset A) = {i} := by
     ext j
     simp [Subsingleton.elim j i]
-  have hsum : ∑ j : A, x j = G.val Finset.univ := hx_pre
-  have hx_eff : x i = G.val {i} := by
-    simpa only [huniv, Finset.sum_singleton] using hsum
-  exact hx_eff.trans hd.val_singleton
+  exact (preimputation_eq_val_univ_of_card_lt_two hA hx_pre i).trans (huniv ▸ hd.val_singleton)
 
 private theorem dummy_excess_erase_univ [Fintype A] [DecidableEq A] {G : CooperativeGame A}
     {i : A} (hd : G.IsDummyAgent i) {x : A → ℝ} (hx_pre : x ∈ G.preimputations) :
     G.excess (Finset.univ.erase i) x = x i := by
-  have huniv_eq : insert i (Finset.univ.erase i) = Finset.univ :=
-    Finset.insert_erase (Finset.mem_univ i)
   have hval_er : G.val (Finset.univ.erase i) = G.val Finset.univ := by
-    rw [← hd (Finset.univ.erase i) (Finset.notMem_erase i _), huniv_eq]
+    rw [← hd (Finset.univ.erase i) (Finset.notMem_erase i _),
+      Finset.insert_erase (Finset.mem_univ i)]
   have hx_eff : ∑ j : A, x j = G.val Finset.univ := hx_pre
   have hsum_er : x i + ∑ j ∈ Finset.univ.erase i, x j = G.val Finset.univ := by
     simpa only [Finset.add_sum_erase _ _ (Finset.mem_univ i)] using hx_eff
   simp only [excess, hval_er]
   linarith
+
+private theorem dummy_upperLevel_maxWithout_nonempty [Fintype A] [DecidableEq A]
+    (G : CooperativeGame A) (hA2 : 2 ≤ Fintype.card A) (i : A) (x : A → ℝ) :
+    (G.upperLevel x (((properNonemptyCoalitions A).filter fun S => i ∉ S).sup'
+      ⟨Finset.univ.erase i, erase_univ_mem_without hA2 i⟩ fun S => G.excess S x)).Nonempty := by
+  obtain ⟨S₀, hS₀Pw, hS₀eq⟩ := Finset.exists_mem_eq_sup'
+    ⟨Finset.univ.erase i, erase_univ_mem_without hA2 i⟩ fun S => G.excess S x
+  exact ⟨S₀, Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hS₀Pw).1, hS₀eq.symm.ge⟩⟩
 
 private theorem dummy_pos_contradiction [Fintype A] [DecidableEq A] {G : CooperativeGame A}
     {i : A} (hd : G.IsDummyAgent i) (hA2 : 2 ≤ Fintype.card A) {x : A → ℝ}
@@ -1647,27 +1474,21 @@ private theorem dummy_pos_contradiction [Fintype A] [DecidableEq A] {G : Coopera
   let P_without := (properNonemptyCoalitions A).filter fun S => i ∉ S
   have hPw : P_without.Nonempty := ⟨Finset.univ.erase i, erase_univ_mem_without hA2 i⟩
   set M := P_without.sup' hPw fun S => G.excess S x
-  have hlt_M : ∀ T ∈ properNonemptyCoalitions A, i ∈ T → G.excess T x < M := by
-    intro T hT hiT
+  have hlt_M : ∀ T ∈ properNonemptyCoalitions A, i ∈ T → G.excess T x < M := fun T _ hiT => by
     by_cases hsingle : T = {i}
-    · have hex_er_le : G.excess (Finset.univ.erase i) x ≤ M :=
-        Finset.le_sup' (fun S => G.excess S x) (erase_univ_mem_without hA2 i)
-      have hex_er : G.excess (Finset.univ.erase i) x = x i :=
-        dummy_excess_erase_univ hd hx_pre
-      have hex_single : G.excess T x = -x i := by
-        simp only [excess, hsingle, Finset.sum_singleton, hd.val_singleton, zero_sub]
+    · have hex_er := Finset.le_sup' (fun S => G.excess S x) (erase_univ_mem_without hA2 i)
+      rw [dummy_excess_erase_univ hd hx_pre] at hex_er
+      simp only [excess, hsingle, Finset.sum_singleton, hd.val_singleton, zero_sub]
       linarith
-    · let S := T.erase i
-      have hS_ne : S.Nonempty :=
-        (Finset.erase_nonempty hiT).2 ((Finset.nontrivial_iff_ne_singleton hiT).2 hsingle)
-      have hS_Pw : S ∈ P_without := Finset.mem_filter.2
+    · have hS_Pw : T.erase i ∈ P_without := Finset.mem_filter.2
         ⟨mem_properNonemptyCoalitions.2
-          ⟨hS_ne, fun heq => Finset.notMem_erase i T (show i ∈ S from heq ▸ Finset.mem_univ i)⟩,
+          ⟨(Finset.erase_nonempty hiT).2 ((Finset.nontrivial_iff_ne_singleton hiT).2 hsingle),
+            fun heq => Finset.notMem_erase i T (heq ▸ Finset.mem_univ i)⟩,
           Finset.notMem_erase i T⟩
-      have hS_le : G.excess S x ≤ M := Finset.le_sup' (fun S => G.excess S x) hS_Pw
-      have hex_T : G.excess T x = G.excess S x - x i := by
+      have hS_le : G.excess (T.erase i) x ≤ M := Finset.le_sup' (fun S => G.excess S x) hS_Pw
+      have hex_T : G.excess T x = G.excess (T.erase i) x - x i := by
         conv_lhs => rw [← Finset.insert_erase hiT]
-        simp only [S, excess, hd (T.erase i) (Finset.notMem_erase i T),
+        simp only [excess, hd (T.erase i) (Finset.notMem_erase i T),
           Finset.sum_insert (Finset.notMem_erase i T)]
         ring
       linarith
@@ -1688,20 +1509,13 @@ theorem nucleolus_isDummyAgent [Fintype A] [DecidableEq A] {G : CooperativeGame 
   by_cases hA : Fintype.card A < 2
   · exact dummy_eq_zero_of_card_lt_two hd hA hx.1.1
   · have hA2 : 2 ≤ Fintype.card A := le_of_not_gt hA
-    have hir : 0 ≤ x i := by
-      simpa only [hd.val_singleton] using hx.1.2 i
+    have hir : 0 ≤ x i := by simpa only [hd.val_singleton] using hx.1.2 i
     by_contra hne0
     have hxi_pos : 0 < x i := lt_of_le_of_ne hir (Ne.symm hne0)
-    have hkohl := (G.isNucleolus_iff_kohlberg hx.1).1 hx
-    let P_without := (properNonemptyCoalitions A).filter fun S => i ∉ S
-    have hPw : P_without.Nonempty := ⟨Finset.univ.erase i, erase_univ_mem_without hA2 i⟩
-    obtain ⟨S₀, hS₀Pw, hS₀eq⟩ := Finset.exists_mem_eq_sup' hPw fun S => G.excess S x
-    set M := P_without.sup' hPw fun S => G.excess S x
-    have hℬne : (G.upperLevel x M).Nonempty :=
-      ⟨S₀, Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hS₀Pw).1, hS₀eq.symm.ge⟩⟩
-    obtain ⟨w, u, _, hw_zero, _, hu_slack, hrow⟩ := hkohl M hℬne
-    have hu0 : u i = 0 := hu_slack i (by simpa only [hd.val_singleton] using hxi_pos)
-    exact dummy_pos_contradiction hd hA2 hx.1.1 hxi_pos ⟨w, u, hw_zero, hu0, hrow i⟩
+    obtain ⟨w, u, _, hw_zero, _, hu_slack, hrow⟩ :=
+      (G.isNucleolus_iff_kohlberg hx.1).1 hx _ (G.dummy_upperLevel_maxWithout_nonempty hA2 i x)
+    exact dummy_pos_contradiction hd hA2 hx.1.1 hxi_pos
+      ⟨w, u, hw_zero, hu_slack i (by simpa only [hd.val_singleton] using hxi_pos), hrow i⟩
 
 /-- **Dummy-player property of the prenucleolus**: a dummy agent receives zero payoff in
 `G.prenucleolus`. -/
@@ -1713,44 +1527,40 @@ theorem prenucleolus_isDummyAgent [Fintype A] [DecidableEq A] {G : CooperativeGa
   · exact dummy_eq_zero_of_card_lt_two hd hA hx.1
   · have hA2 : 2 ≤ Fintype.card A := le_of_not_gt hA
     have hkohl := (G.isPrenucleolus_iff_kohlberg hx.1).1 hx
-    let P_without := (properNonemptyCoalitions A).filter fun S => i ∉ S
-    have hPw : P_without.Nonempty := ⟨Finset.univ.erase i, erase_univ_mem_without hA2 i⟩
     rcases lt_trichotomy (x i) 0 with hxi_neg | hxi_zero | hxi_pos
-    · obtain ⟨S₀, hS₀Pw, hS₀eq⟩ := Finset.exists_mem_eq_sup' hPw fun S => G.excess S x
+    · let P_without := (properNonemptyCoalitions A).filter fun S => i ∉ S
+      have hPw : P_without.Nonempty := ⟨Finset.univ.erase i, erase_univ_mem_without hA2 i⟩
+      obtain ⟨S₀, hS₀Pw, hS₀eq⟩ := Finset.exists_mem_eq_sup' hPw fun S => G.excess S x
       set M := P_without.sup' hPw fun S => G.excess S x
       have hi_not_S₀ : i ∉ S₀ := (Finset.mem_filter.1 hS₀Pw).2
       have hex_above : ∃ T₀ ∈ properNonemptyCoalitions A, M < G.excess T₀ x := by
         by_cases hfull : insert i S₀ = Finset.univ
         · refine ⟨{i}, singleton_mem_properNonemptyCoalitions hA2 i, ?_⟩
-          have hS₀_er : S₀ = Finset.univ.erase i := by
-            rw [← hfull, Finset.erase_insert hi_not_S₀]
-          have hex_S₀ : G.excess S₀ x = x i := hS₀_er ▸ dummy_excess_erase_univ hd hx.1
-          have hex_single : G.excess ({i} : Finset A) x = -x i := by
-            simp only [excess, Finset.sum_singleton, hd.val_singleton, zero_sub]
+          have hex_S₀ : G.excess S₀ x = x i :=
+            (show S₀ = Finset.univ.erase i by rw [← hfull, Finset.erase_insert hi_not_S₀]) ▸
+              dummy_excess_erase_univ hd hx.1
+          simp only [excess, Finset.sum_singleton, hd.val_singleton, zero_sub]
           linarith
-        · refine ⟨insert i S₀, mem_properNonemptyCoalitions.2
-            ⟨Finset.insert_nonempty i S₀, hfull⟩, ?_⟩
+        · refine ⟨insert i S₀,
+            mem_properNonemptyCoalitions.2 ⟨Finset.insert_nonempty i S₀, hfull⟩, ?_⟩
           have hex_ins : G.excess (insert i S₀) x = G.excess S₀ x - x i := by
             simp only [excess, hd S₀ hi_not_S₀, Finset.sum_insert hi_not_S₀]
             ring
           linarith
       obtain ⟨T₀, hT₀prop, hM_lt_T₀⟩ := hex_above
-      set t := G.excess T₀ x
-      have hℬne : (G.upperLevel x t).Nonempty := ⟨T₀, Finset.mem_filter.2 ⟨hT₀prop, le_rfl⟩⟩
-      obtain ⟨w, hw_pos, hw_zero, hw_sum⟩ := hkohl t hℬne
-      have hi_mem_all : ∀ S ∈ G.upperLevel x t, i ∈ S := fun S hSℬ => by
-        by_contra hiS
-        exact hM_lt_T₀.not_ge ((Finset.mem_filter.1 hSℬ).2.trans (Finset.le_sup'
-          (fun S => G.excess S x) (Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hSℬ).1, hiS⟩)))
-      have hsum_all : (∑ S : Finset A, w S) = 1 := by
-        rw [← hw_sum i]
-        refine (Finset.sum_subset (Finset.filter_subset _ _) fun S _ hnot => ?_).symm
-        exact hw_zero S fun hSℬ =>
-          hnot (Finset.mem_filter.2 ⟨Finset.mem_univ _, hi_mem_all S hSℬ⟩)
+      obtain ⟨w, hw_pos, hw_zero, hw_sum⟩ :=
+        hkohl (G.excess T₀ x) ⟨T₀, Finset.mem_filter.2 ⟨hT₀prop, le_rfl⟩⟩
+      have hi_mem_all : ∀ S ∈ G.upperLevel x (G.excess T₀ x), i ∈ S := fun S hSℬ =>
+        not_not.1 fun hiS => hM_lt_T₀.not_ge ((Finset.mem_filter.1 hSℬ).2.trans
+          (Finset.le_sup' (fun S => G.excess S x)
+            (Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hSℬ).1, hiS⟩)))
+      have hsum_all : (∑ S : Finset A, w S) = 1 :=
+        (Finset.sum_subset (Finset.filter_subset _ _) fun S _ hnot => hw_zero S fun hSℬ =>
+          hnot (Finset.mem_filter.2 ⟨Finset.mem_univ _, hi_mem_all S hSℬ⟩)).symm.trans (hw_sum i)
       obtain ⟨j, hjT₀⟩ : ∃ j : A, j ∉ T₀ := by
         by_contra! hall
         exact (mem_properNonemptyCoalitions.1 hT₀prop).2 (Finset.eq_univ_iff_forall.2 hall)
-      have hw_nn : ∀ S : Finset A, 0 ≤ w S := fun S =>
+      have hw_nn (S : Finset A) : 0 ≤ w S :=
         (em _).elim (fun hS => (hw_pos S hS).le) fun hS => (hw_zero S hS).ge
       have hmiss_zero : (∑ S with j ∉ S, w S) = 0 := by
         linarith [hw_sum j, Finset.sum_filter_add_sum_filter_not Finset.univ (fun S => j ∈ S) w]
@@ -1758,11 +1568,7 @@ theorem prenucleolus_isDummyAgent [Fintype A] [DecidableEq A] {G : CooperativeGa
         hmiss_zero T₀ (Finset.mem_filter.2 ⟨Finset.mem_univ T₀, hjT₀⟩)
       exact absurd (hw_pos T₀ (Finset.mem_filter.2 ⟨hT₀prop, le_rfl⟩)) (by linarith)
     · exact hxi_zero
-    · obtain ⟨S₀, hS₀Pw, hS₀eq⟩ := Finset.exists_mem_eq_sup' hPw fun S => G.excess S x
-      set M := P_without.sup' hPw fun S => G.excess S x
-      have hℬne : (G.upperLevel x M).Nonempty :=
-        ⟨S₀, Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hS₀Pw).1, hS₀eq.symm.ge⟩⟩
-      obtain ⟨w, _, hw_zero, hw_sum⟩ := hkohl M hℬne
+    · obtain ⟨w, _, hw_zero, hw_sum⟩ := hkohl _ (G.dummy_upperLevel_maxWithout_nonempty hA2 i x)
       exact False.elim (dummy_pos_contradiction hd hA2 hx.1 hxi_pos
         ⟨w, 0, hw_zero, rfl, by simpa using hw_sum i⟩)
 
@@ -1798,10 +1604,8 @@ theorem sum_nucleolus [Fintype A] (C : CostSharingGame A)
     (hle : C.cost Finset.univ ≤ ∑ i : A, C.cost {i}) :
     ∑ i : A, C.nucleolus i = C.cost Finset.univ := by
   have hle' : ∑ i : A, C.toCooperativeGame.val {i} ≤ C.toCooperativeGame.val Finset.univ := by
-    simp only [toCooperativeGame_val, Finset.sum_neg_distrib, neg_le_neg_iff]
-    exact hle
-  have hsum : ∑ i : A, C.toCooperativeGame.nucleolus i = C.toCooperativeGame.val Finset.univ :=
-    (C.toCooperativeGame.nucleolus_mem_imputations hle').1
+    simpa only [toCooperativeGame_val, Finset.sum_neg_distrib, neg_le_neg_iff] using hle
+  have hsum := (C.toCooperativeGame.nucleolus_mem_imputations hle').1
   rw [C.toCooperativeGame_val Finset.univ] at hsum
   simp only [nucleolus, Pi.neg_apply, Finset.sum_neg_distrib, hsum, neg_neg]
 
@@ -1809,10 +1613,9 @@ theorem nucleolus_le_singleton [Fintype A] (C : CostSharingGame A)
     (hle : C.cost Finset.univ ≤ ∑ i : A, C.cost {i}) (i : A) :
     C.nucleolus i ≤ C.cost {i} := by
   have hle' : ∑ j : A, C.toCooperativeGame.val {j} ≤ C.toCooperativeGame.val Finset.univ := by
-    simp only [toCooperativeGame_val, Finset.sum_neg_distrib, neg_le_neg_iff]
-    exact hle
+    simpa only [toCooperativeGame_val, Finset.sum_neg_distrib, neg_le_neg_iff] using hle
   have hir := (C.toCooperativeGame.nucleolus_mem_imputations hle').2 i
-  simp only [toCooperativeGame_val] at hir
+  rw [C.toCooperativeGame_val {i}] at hir
   simp only [nucleolus, Pi.neg_apply]
   linarith
 

@@ -14,9 +14,6 @@ public import Mathlib.Data.Finset.Piecewise
 public import Mathlib.Logic.Relation
 public import Mathlib.Order.Bounds.Defs
 import Cslib.Foundations.Relation.Preserves
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Logic.Function.Iterate
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -151,6 +148,22 @@ theorem isCrossMonotone_iff_union [DecidableEq A] (ξ : CostSharingScheme A) :
   have hU : S ∪ T = T := Finset.union_eq_right.2 hST
   exact hU ▸ h S T i hi
 
+/-- Cross-monotonicity criterion by single-element insertion: `ξ` is cross-monotone if adding one
+new agent never increases any existing member's cost share. -/
+theorem IsCrossMonotone.of_insert [DecidableEq A] {ξ : CostSharingScheme A}
+    (h : ∀ ⦃S : Finset A⦄ ⦃j : A⦄, j ∉ S → ∀ ⦃i : A⦄, i ∈ S →
+      ξ.share (insert j S) i ≤ ξ.share S i) :
+    ξ.IsCrossMonotone := by
+  intro S T hST i hi
+  rw [← Finset.sdiff_union_of_subset hST]
+  induction T \ S using Finset.induction_on with
+  | empty => simp
+  | insert j D _ ih =>
+    rw [Finset.insert_union]
+    by_cases hj : j ∈ D ∪ S
+    · simpa [Finset.insert_eq_of_mem hj] using ih
+    · exact (h hj (Finset.mem_union_right D hi)).trans ih
+
 /-- **Proposition 15.14** ([JainMahdian2007], p. 393): if `ξ` is `γ`-budget-balanced for `G` and
 cross-monotone, then `ξ.share Finset.univ` lies in the `γ`-core of `G`. -/
 theorem inApproxCore_univ [Fintype A] {ξ : CostSharingScheme A} {G : CostSharingGame A} {γ : ℝ}
@@ -284,19 +297,15 @@ theorem IsGroupStrategyproof.isDSIC [DecidableEq A] {M : CostSharingMechanism A}
   let u : A → ℝ := Function.update b i v
   have hb : b = ({i} : Finset A).piecewise b u := by
     ext j
-    by_cases hj : j = i
-    · subst hj; simp [Finset.piecewise]
-    · simp [Finset.piecewise, u, hj]
-  have hvi : v = u i := (Function.update_self i v b).symm
+    by_cases hj : j = i <;> simp [Finset.piecewise, u, hj]
   change M.toSingleParameterMechanism.utility i v b ≤ M.toSingleParameterMechanism.utility i v u
-  rw [hvi, toSingleParameterMechanism_utility, toSingleParameterMechanism_utility]
+  rw [← Function.update_self i v b, toSingleParameterMechanism_utility,
+    toSingleParameterMechanism_utility]
   by_contra hlt
-  have hgt : M.utility u u i < M.utility u b i := lt_of_not_ge hlt
-  rw [hb] at hgt
-  have heq := hgsp u b {i} (fun j hj => by
-    rw [Finset.mem_singleton.1 hj]
-    exact hgt.le) i (Finset.mem_singleton_self i)
-  exact hgt.ne' heq
+  have hgt : M.utility u u i < M.utility u (({i} : Finset A).piecewise b u) i := by
+    simpa [← hb] using lt_of_not_ge hlt
+  exact hgt.ne' (hgsp u b {i}
+    (fun j hj => by simpa [Finset.mem_singleton.1 hj] using hgt.le) i (Finset.mem_singleton_self i))
 
 end CostSharingMechanism
 
@@ -471,20 +480,18 @@ theorem moulinMechanism_noPositiveTransfers [Fintype A] {ξ : CostSharingScheme 
 theorem moulinMechanism_consumerSovereignty [Fintype A] [DecidableEq A]
     (ξ : CostSharingScheme A) : ξ.moulinMechanism.ConsumerSovereignty := by
   intro i
-  let bStar : ℝ := (Finset.univ : Finset (Finset A)).sup' Finset.univ_nonempty
-    (fun S => ξ.share S i)
-  refine ⟨bStar, fun b => ?_⟩
-  have hmem : ∀ k : ℕ,
-      i ∈ (ξ.moulinStep (Function.update b i bStar))^[k] Finset.univ := by
-    intro k
-    induction k with
-    | zero => exact Finset.mem_univ i
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      refine Finset.mem_filter.2 ⟨ih, ?_⟩
+  refine ⟨(Finset.univ : Finset (Finset A)).sup' Finset.univ_nonempty (fun S => ξ.share S i),
+    fun b => ?_⟩
+  suffices ∀ k : ℕ, i ∈ (ξ.moulinStep (Function.update b i _))^[k] Finset.univ from
+    this (Fintype.card A)
+  intro k
+  induction k with
+  | zero => exact Finset.mem_univ i
+  | succ k ih =>
+    rw [Function.iterate_succ_apply']
+    exact Finset.mem_filter.2 ⟨ih, by
       rw [Function.update_self]
-      exact Finset.le_sup' (fun S : Finset A => ξ.share S i) (Finset.mem_univ _)
-  exact hmem (Fintype.card A)
+      exact Finset.le_sup' (fun S : Finset A => ξ.share S i) (Finset.mem_univ _)⟩
 
 /-- **Theorem 15.16 (budget-balance half)** ([JainMahdian2007], p. 394): if `ξ` is
 `γ`-budget-balanced for `G`, then `ξ.moulinMechanism` is `γ`-budget-balanced for `G`. -/
@@ -501,31 +508,19 @@ theorem moulinMechanism_isGroupStrategyproof [Fintype A] [DecidableEq A]
   intro u z C hle
   let b' := C.piecewise z u
   have hvp := ξ.moulinMechanism_voluntaryParticipation
-  -- Lower all overbids simultaneously via `b'' j = min (b' j) (u j)`.
-  let b'' : A → ℝ := fun j => min (b' j) (u j)
-  have hQ'_willing_b'' : ξ.IsWilling b'' (ξ.moulinServiced b') := by
-    intro j hj
-    refine le_min (ξ.isWilling_moulinServiced b' j hj) ?_
+  have hQ'_willing_u : ξ.IsWilling u (ξ.moulinServiced b') := fun j hj => by
     by_cases hjC : j ∈ C
-    · have hben : 0 ≤ ξ.moulinMechanism.utility u b' j :=
-        (hvp.utility_truthful_nonneg u j).trans (hle j hjC)
+    · have hben := (hvp.utility_truthful_nonneg u j).trans (hle j hjC)
       rw [ξ.moulinMechanism_utility_of_mem hj] at hben
       linarith
     · simpa [b', hjC] using ξ.isWilling_moulinServiced b' j hj
-  -- Since `b'' ≤ u`, `moulinServiced b'` is willing under `u`, hence `⊆ moulinServiced u`.
-  have hQ'_willing_u : ξ.IsWilling u (ξ.moulinServiced b') :=
-    fun j hj => (hQ'_willing_b'' j hj).trans (min_le_right _ _)
   have hQ'_sub_Q : ξ.moulinServiced b' ⊆ ξ.moulinServiced u :=
     (ξ.isGreatest_isWilling_moulinServiced hcm u).2 hQ'_willing_u
-  -- Every member of `C` is at most as happy under `b'` as under truthful `u`.
   intro i hiC
   refine le_antisymm ?_ (hle i hiC)
   by_cases hiQ' : i ∈ ξ.moulinServiced b'
-  · have hiQ : i ∈ ξ.moulinServiced u := hQ'_sub_Q hiQ'
-    have hshare : ξ.share (ξ.moulinServiced u) i ≤ ξ.share (ξ.moulinServiced b') i :=
-      hcm hQ'_sub_Q hiQ'
-    rw [ξ.moulinMechanism_utility_of_mem hiQ', ξ.moulinMechanism_utility_of_mem hiQ]
-    linarith
+  · rw [ξ.moulinMechanism_utility_of_mem hiQ', ξ.moulinMechanism_utility_of_mem (hQ'_sub_Q hiQ')]
+    linarith [hcm hQ'_sub_Q hiQ']
   · rw [ξ.moulinMechanism_utility_of_notMem hiQ']
     exact hvp.utility_truthful_nonneg u i
 
@@ -618,25 +613,21 @@ theorem isGreatest_maximalTightSet {G : CostSharingGame A} {T : Finset A} {α : 
     (hsub : G.IsSubmodular) (hfeas : G.IsCoreFeasibleOn T α) :
     IsGreatest {S : Finset A | S ⊆ T ∧ G.IsTight α S} (G.maximalTightSet T α) := by
   classical
-  let P := T.powerset.filter (G.IsTight α)
-  have hbiUnion : ∀ Q : Finset (Finset A), Q ⊆ P →
+  have hbiUnion : ∀ Q ⊆ T.powerset.filter (G.IsTight α),
       Q.biUnion id ⊆ T ∧ G.IsTight α (Q.biUnion id) := by
     intro Q
     induction Q using Finset.induction_on with
     | empty => exact fun _ => ⟨Finset.empty_subset T, G.isTight_empty α⟩
-    | insert S Q hSQ ih =>
+    | insert S Q _ ih =>
       intro hQP
       obtain ⟨hS_sub, hS_tight⟩ := Finset.mem_filter.1 (hQP (Finset.mem_insert_self S Q))
-      rw [Finset.mem_powerset] at hS_sub
       obtain ⟨hQ_sub, hQ_tight⟩ := ih ((Finset.subset_insert S Q).trans hQP)
+      rw [Finset.mem_powerset] at hS_sub
       rw [Finset.biUnion_insert, id_eq]
       exact ⟨Finset.union_subset hS_sub hQ_sub,
         hS_tight.union hsub hfeas hS_sub hQ_sub hQ_tight⟩
-  have hmain : P.biUnion id = G.maximalTightSet T α := by
-    simp only [P, maximalTightSet]
-  refine ⟨hmain ▸ hbiUnion P (Finset.Subset.refl P), fun S ⟨hST, hSt⟩ => ?_⟩
-  rw [← hmain]
-  exact Finset.subset_biUnion_of_mem id (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hST, hSt⟩)
+  exact ⟨hbiUnion _ Finset.Subset.rfl, fun S ⟨hST, hSt⟩ =>
+    Finset.subset_biUnion_of_mem id (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hST, hSt⟩)⟩
 
 theorem isTight_maximalTightSet {G : CostSharingGame A} {T : Finset A} {α : A → ℝ}
     (hsub : G.IsSubmodular) (hfeas : G.IsCoreFeasibleOn T α) :
@@ -665,13 +656,10 @@ private noncomputable def nextFreezeDelta (G : CostSharingGame A) (T F : Finset 
 
 private theorem nextFreezeDelta_le (G : CostSharingGame A) {T F S : Finset A}
     (hne : (T \ F).Nonempty) (α : A → ℝ) (hST : S ⊆ T) (hSF : (S \ F).Nonempty) :
-    G.nextFreezeDelta T F hne α ≤ (G.cost S - ∑ j ∈ S, α j) / ((S \ F).card : ℝ) := by
-  have hmem : S ∈ T.powerset.filter (fun S => (S \ F).Nonempty) :=
-    Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hST, hSF⟩
-  exact Finset.inf'_le
-    (fun x : {S // S ∈ T.powerset.filter (fun S => (S \ F).Nonempty)} =>
-      (G.cost x.val - ∑ j ∈ x.val, α j) / ((x.val \ F).card : ℝ))
-    (Finset.mem_attach _ ⟨S, hmem⟩)
+    G.nextFreezeDelta T F hne α ≤ (G.cost S - ∑ j ∈ S, α j) / ((S \ F).card : ℝ) :=
+  Finset.inf'_le (s := (T.powerset.filter (fun S => (S \ F).Nonempty)).attach)
+    (fun x => (G.cost x.val - ∑ j ∈ x.val, α j) / ((x.val \ F).card : ℝ))
+    (Finset.mem_attach _ ⟨S, Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hST, hSF⟩⟩)
 
 /-- Raising the unfrozen shares `S \ F` of a core-feasible `α` by `nextFreezeDelta` keeps the
 coalition `S ⊆ T` feasible. -/
@@ -681,8 +669,11 @@ private theorem mul_nextFreezeDelta_le (G : CostSharingGame A) {T F S : Finset A
   rcases (S \ F).eq_empty_or_nonempty with hSF | hSF
   · simpa [hSF] using hfeas hST
   have hcard_pos : (0 : ℝ) < (S \ F).card := by exact_mod_cast Finset.card_pos.2 hSF
-  have hmul := (le_div_iff₀ hcard_pos).1 (G.nextFreezeDelta_le hne α hST hSF)
-  linarith
+  linarith [(le_div_iff₀ hcard_pos).1 (G.nextFreezeDelta_le hne α hST hSF)]
+
+/-- Uniformly raise `α` by `Δ` on the unfrozen agents `T \ F`. -/
+private def shiftOn (T F : Finset A) (α : A → ℝ) (Δ : ℝ) : A → ℝ :=
+  fun j => if j ∈ T \ F then α j + Δ else α j
 
 /-- Fuel-bounded primal-dual water-filling loop for `SubmodularCostShare` ([JainMahdian2007],
 Figure 15.3). Since `maximalTightSet` grows strictly at each step, `T.card` iterations suffice. -/
@@ -692,8 +683,7 @@ private noncomputable def submodularCostShareLoop (G : CostSharingGame A) (T : F
   | fuel + 1, α =>
     let F := G.maximalTightSet T α
     if hne : (T \ F).Nonempty then
-      let δ := G.nextFreezeDelta T F hne α
-      submodularCostShareLoop G T fuel (fun j => if j ∈ T \ F then α j + δ else α j)
+      submodularCostShareLoop G T fuel (shiftOn T F α (G.nextFreezeDelta T F hne α))
     else α
 
 private theorem submodularCostShareLoop_of_notMem (G : CostSharingGame A) (T : Finset A) :
@@ -704,8 +694,7 @@ private theorem submodularCostShareLoop_of_notMem (G : CostSharingGame A) (T : F
     dsimp only [submodularCostShareLoop]
     split_ifs with hne
     · rw [submodularCostShareLoop_of_notMem G T fuel _ j hj]
-      have hj' : j ∉ T \ G.maximalTightSet T α := fun h => hj (Finset.mem_sdiff.1 h).1
-      simp only [hj', ↓reduceIte]
+      simp [shiftOn, hj]
     · rfl
 
 /-- **Algorithm `SubmodularCostShare`** ([JainMahdian2007], Figure 15.3, pp. 396–397; Dutta and
@@ -727,14 +716,43 @@ private structure WaterFillingState (G : CostSharingGame A) (T : Finset A) (α :
     G.IsCoreFeasibleOn T (fun j => min (α j) t) ∧
       T.filter (fun j => α j ≤ t) = G.maximalTightSet T (fun j => min (α j) t)
 
-private theorem sum_shift_on_sdiff {T F S : Finset A} (hST : S ⊆ T) (α : A → ℝ) (δ : ℝ) :
-    (∑ j ∈ S, if j ∈ T \ F then α j + δ else α j) =
-      (∑ j ∈ S, α j) + ((S \ F).card : ℝ) * δ := by
-  have hcongr : ∀ j ∈ S, (if j ∈ T \ F then α j + δ else α j) =
-      α j + if j ∈ S \ F then δ else 0 := fun j hj => by
-    by_cases hjF : j ∈ F <;> simp [hjF, hj, hST hj]
+private theorem sum_shift_on_sdiff {T F S : Finset A} (hST : S ⊆ T) (α : A → ℝ) (Δ : ℝ) :
+    ∑ j ∈ S, shiftOn T F α Δ j = (∑ j ∈ S, α j) + ((S \ F).card : ℝ) * Δ := by
+  have hcongr : ∀ j ∈ S, shiftOn T F α Δ j = α j + if j ∈ S \ F then Δ else 0 := fun j hj => by
+    by_cases hjF : j ∈ F <;> simp [shiftOn, hjF, hj, hST hj]
   rw [Finset.sum_congr rfl hcongr, Finset.sum_add_distrib, Finset.sum_ite_mem,
     Finset.inter_eq_right.2 Finset.sdiff_subset, Finset.sum_const, nsmul_eq_mul]
+
+/-- Shared shift invariant for water-filling: raising unfrozen shares `T \ F` by any `Δ ≤ δ`
+preserves core-feasibility and tightness of `F`, and strictly before `δ` keeps the maximal tight
+set equal to `F`. -/
+private theorem waterFilling_shift_spec {G : CostSharingGame A} {T : Finset A} {α : A → ℝ}
+    {t₀ Δ : ℝ} (hsub : G.IsSubmodular) (st : WaterFillingState G T α t₀)
+    (hne : (T \ G.maximalTightSet T α).Nonempty)
+    (hΔ : Δ ≤ G.nextFreezeDelta T (G.maximalTightSet T α) hne α) :
+    let F := G.maximalTightSet T α
+    let α' := shiftOn T F α Δ
+    G.IsCoreFeasibleOn T α' ∧ F ⊆ G.maximalTightSet T α' ∧
+      (Δ < G.nextFreezeDelta T F hne α → G.maximalTightSet T α' = F) := by
+  intro F α'
+  have hF_sub_T : F ⊆ T := G.maximalTightSet_subset T α
+  have hslack (S : Finset A) (hST : S ⊆ T) :
+      (∑ j ∈ S, α' j) + ((S \ F).card : ℝ) * (G.nextFreezeDelta T F hne α - Δ) ≤ G.cost S := by
+    rw [sum_shift_on_sdiff hST]
+    linarith [G.mul_nextFreezeDelta_le hne st.feasible hST]
+  have hfeas : G.IsCoreFeasibleOn T α' := fun S hST => by
+    linarith [hslack S hST, mul_nonneg (Nat.cast_nonneg (α := ℝ) (S \ F).card) (sub_nonneg.2 hΔ)]
+  have hF_sub : F ⊆ G.maximalTightSet T α' :=
+    G.subset_maximalTightSet_of_isTight hsub hfeas hF_sub_T
+      (by simpa [IsTight, α', sum_shift_on_sdiff hF_sub_T] using
+        G.isTight_maximalTightSet hsub st.feasible)
+  refine ⟨hfeas, hF_sub, fun hlt => le_antisymm ?_ hF_sub⟩
+  by_contra hnot
+  have hcard_pos : (0 : ℝ) < (G.maximalTightSet T α' \ F).card := by
+    exact_mod_cast Finset.card_pos.2 (Finset.sdiff_nonempty.2 hnot)
+  have htight : ∑ j ∈ G.maximalTightSet T α', α' j = G.cost (G.maximalTightSet T α') :=
+    G.isTight_maximalTightSet hsub hfeas
+  linarith [hslack _ (G.maximalTightSet_subset T α'), mul_pos hcard_pos (sub_pos.2 hlt)]
 
 private theorem waterFilling_step_history {G : CostSharingGame A} {T : Finset A} {α : A → ℝ}
     {t₀ : ℝ} (hsub : G.IsSubmodular) (st : WaterFillingState G T α t₀)
@@ -742,131 +760,89 @@ private theorem waterFilling_step_history {G : CostSharingGame A} {T : Finset A}
     {t : ℝ} (ht0 : 0 ≤ t)
     (htt : t < t₀ + G.nextFreezeDelta T (G.maximalTightSet T α) hne α) :
     let F := G.maximalTightSet T α
-    let δ := G.nextFreezeDelta T F hne α
-    let α' : A → ℝ := fun j => if j ∈ T \ F then α j + δ else α j
+    let α' := shiftOn T F α (G.nextFreezeDelta T F hne α)
     G.IsCoreFeasibleOn T (fun j => min (α' j) t) ∧
       T.filter (fun j => α' j ≤ t) = G.maximalTightSet T (fun j => min (α' j) t) := by
-  intro F δ α'
+  intro F α'
+  change t < t₀ + G.nextFreezeDelta T F hne α at htt
   have hF_sub_T : F ⊆ T := G.maximalTightSet_subset T α
-  have htt' : t ≤ t₀ + δ := htt.le
   rcases lt_or_ge t t₀ with htt₀ | ht₀t
-  · -- Earlier times `t < t₀`: truncation at `t` agrees identically with `α`.
-    have hmin_eq : (fun j => min (α' j) t) = (fun j => min (α j) t) := by
-      ext j
-      by_cases hjTF : j ∈ T \ F
-      · simp only [α', hjTF, ↓reduceIte, st.eq_t₀_unfrozen j hjTF, min_eq_right htt₀.le,
-          min_eq_right htt']
-      · simp only [α', hjTF, ↓reduceIte]
-    have hfilt_eq : T.filter (fun j => α' j ≤ t) = T.filter (fun j => α j ≤ t) := by
-      refine Finset.filter_congr fun j _ => ?_
-      by_cases hjTF : j ∈ T \ F
-      · simp only [α', hjTF, ↓reduceIte, st.eq_t₀_unfrozen j hjTF]
-        exact iff_of_false (not_le.2 htt) (not_le.2 htt₀)
-      · simp only [α', hjTF, ↓reduceIte]
-    rw [hmin_eq, hfilt_eq]
+  · have hmin : (fun j => min (α' j) t) = (fun j => min (α j) t) := funext fun j => by
+      by_cases hj : j ∈ T \ F
+      · simp [α', shiftOn, hj, st.eq_t₀_unfrozen j hj, min_eq_right htt₀.le, min_eq_right htt.le]
+      · simp [α', shiftOn, hj]
+    have hfilt : T.filter (fun j => α' j ≤ t) = T.filter (fun j => α j ≤ t) :=
+      Finset.filter_congr fun j _ => by
+        by_cases hj : j ∈ T \ F
+        · simp [α', shiftOn, hj, st.eq_t₀_unfrozen j hj, not_le.2 htt, not_le.2 htt₀]
+        · simp [α', shiftOn, hj]
+    rw [hmin, hfilt]
     exact st.history t ht0 htt₀
-  · -- Current interval `t₀ ≤ t < t₀ + δ`: `min (α' ·) t` shifts `T \ F` by `t - t₀ < δ`.
-    have hsum_t : ∀ ⦃S : Finset A⦄, S ⊆ T →
-        (∑ j ∈ S, min (α' j) t) = (∑ j ∈ S, α j) + ((S \ F).card : ℝ) * (t - t₀) := by
-      intro S hST
-      rw [← sum_shift_on_sdiff hST α (t - t₀)]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      by_cases hjTF : j ∈ T \ F
-      · simp only [α', hjTF, ↓reduceIte, st.eq_t₀_unfrozen j hjTF, min_eq_right htt']
+  · have hmin : (fun j => min (α' j) t) = shiftOn T F α (t - t₀) := funext fun j => by
+      by_cases hj : j ∈ T \ F
+      · simp only [α', shiftOn, hj, ↓reduceIte, st.eq_t₀_unfrozen j hj, min_eq_right htt.le]
         ring
-      · have hjF : j ∈ F := by simpa [hST hj] using hjTF
-        simp only [α', hjTF, ↓reduceIte, min_eq_left ((st.le_t₀_frozen j hjF).trans ht₀t)]
-    -- Every `S ⊆ T` keeps slack `(S \ F).card * (t₀ + δ - t)` below its cost.
-    have hgap : 0 < t₀ + δ - t := by linarith
-    have hslack : ∀ ⦃S : Finset A⦄, S ⊆ T →
-        (∑ j ∈ S, min (α' j) t) + ((S \ F).card : ℝ) * (t₀ + δ - t) ≤ G.cost S := by
-      intro S hST
-      rw [hsum_t hST]
-      linarith [G.mul_nextFreezeDelta_le hne st.feasible hST]
-    have hfeas_t : G.IsCoreFeasibleOn T (fun j => min (α' j) t) := fun S hST => by
-      linarith [hslack hST, mul_nonneg (Nat.cast_nonneg (α := ℝ) (S \ F).card) hgap.le]
-    have hfilt_F : T.filter (fun j => α' j ≤ t) = F := by
+      · simp only [α', shiftOn, hj, ↓reduceIte]
+        apply min_eq_left
+        by_cases hjT : j ∈ T
+        · exact (st.le_t₀_frozen j (by simpa [hjT] using hj)).trans ht₀t
+        · exact (st.zero_outside j hjT).trans_le ht0
+    have hfilt : T.filter (fun j => α' j ≤ t) = F := by
       ext j
-      simp only [Finset.mem_filter]
-      constructor
-      · rintro ⟨hjT, hle⟩
-        by_contra hjF
-        have hjTF : j ∈ T \ F := Finset.mem_sdiff.2 ⟨hjT, hjF⟩
-        simp only [α', hjTF, ↓reduceIte, st.eq_t₀_unfrozen j hjTF] at hle
-        linarith
-      · intro hjF
-        have hjTF : j ∉ T \ F := fun h => (Finset.mem_sdiff.1 h).2 hjF
-        simp only [α', hjTF, ↓reduceIte]
-        exact ⟨hF_sub_T hjF, (st.le_t₀_frozen j hjF).trans ht₀t⟩
-    have htight_sub : ∀ S ⊆ T, G.IsTight (fun k => min (α' k) t) S → S ⊆ F := by
-      intro S hST hSt
-      by_contra hnot
-      have hcard_pos : (0 : ℝ) < (S \ F).card := by
-        exact_mod_cast Finset.card_pos.2 (Finset.sdiff_nonempty.2 hnot)
-      have heq : (∑ k ∈ S, min (α' k) t) = G.cost S := hSt
-      linarith [hslack hST, mul_pos hcard_pos hgap]
-    have hmax_F : G.maximalTightSet T (fun j => min (α' j) t) = F :=
-      (htight_sub _ (G.maximalTightSet_subset T _)
-        (G.isTight_maximalTightSet hsub hfeas_t)).antisymm
-        (G.subset_maximalTightSet_of_isTight hsub hfeas_t hF_sub_T
-          (by simpa [IsTight, hsum_t hF_sub_T] using G.isTight_maximalTightSet hsub st.feasible))
-    exact ⟨hfeas_t, hfilt_F.trans hmax_F.symm⟩
+      simp only [Finset.mem_filter, α', shiftOn]
+      by_cases hjF : j ∈ F
+      · have hjTF : j ∉ T \ F := fun h => (Finset.mem_sdiff.1 h).2 hjF
+        simp [hjF, hF_sub_T hjF, hjTF, (st.le_t₀_frozen j hjF).trans ht₀t]
+      · by_cases hjT : j ∈ T
+        · have hjTF : j ∈ T \ F := Finset.mem_sdiff.2 ⟨hjT, hjF⟩
+          simp [hjF, hjT, hjTF, st.eq_t₀_unfrozen j hjTF, not_le.2 htt]
+        · simp [hjT, hjF]
+    obtain ⟨hfeas, _, hmax⟩ := waterFilling_shift_spec hsub st hne (by linarith : t - t₀ ≤ _)
+    rw [hmin, hfilt, hmax (by linarith)]
+    exact ⟨hfeas, rfl⟩
 
 private theorem waterFilling_step {G : CostSharingGame A} {T : Finset A} {α : A → ℝ} {t₀ : ℝ}
     (hsub : G.IsSubmodular) (st : WaterFillingState G T α t₀)
     (hne : (T \ G.maximalTightSet T α).Nonempty) :
     let F := G.maximalTightSet T α
     let δ := G.nextFreezeDelta T F hne α
-    let α' : A → ℝ := fun j => if j ∈ T \ F then α j + δ else α j
+    let α' := shiftOn T F α δ
     0 < δ ∧ F ⊂ G.maximalTightSet T α' ∧ WaterFillingState G T α' (t₀ + δ) := by
   intro F δ α'
-  obtain ⟨⟨SStar, hSStar_mem⟩, _, hδ_eq⟩ :=
+  obtain ⟨⟨SStar, hSStar_mem⟩, _, hδ_val⟩ :=
     Finset.exists_mem_eq_inf' (nonempty_attach_activeSubsets hne)
       (fun x : {S // S ∈ T.powerset.filter (fun S => (S \ F).Nonempty)} =>
         (G.cost x.val - ∑ j ∈ x.val, α j) / ((x.val \ F).card : ℝ))
-  have hδ_val : δ = (G.cost SStar - ∑ j ∈ SStar, α j) / ((SStar \ F).card : ℝ) := hδ_eq
   obtain ⟨hSStar_T, hSStar_SF⟩ := Finset.mem_filter.1 hSStar_mem
   rw [Finset.mem_powerset] at hSStar_T
   have hSStar_F : ¬SStar ⊆ F := Finset.sdiff_nonempty.1 hSStar_SF
   have hcard_pos : (0 : ℝ) < (SStar \ F).card := by exact_mod_cast Finset.card_pos.2 hSStar_SF
   have hδ_pos : 0 < δ := by
-    rw [hδ_val]
-    refine div_pos (sub_pos.2 ((st.feasible hSStar_T).lt_of_ne fun heq => hSStar_F ?_)) hcard_pos
-    exact G.subset_maximalTightSet_of_isTight hsub st.feasible hSStar_T heq
-  have hsum' : ∀ ⦃S : Finset A⦄, S ⊆ T →
-      ∑ j ∈ S, α' j = (∑ j ∈ S, α j) + ((S \ F).card : ℝ) * δ :=
-    fun S hST => sum_shift_on_sdiff hST α δ
-  have hfeas' : G.IsCoreFeasibleOn T α' := fun S hST => by
-    rw [hsum' hST]
-    linarith [G.mul_nextFreezeDelta_le hne st.feasible hST]
-  have hF_sub_T : F ⊆ T := G.maximalTightSet_subset T α
-  have hF_sub_F' : F ⊆ G.maximalTightSet T α' :=
-    G.subset_maximalTightSet_of_isTight hsub hfeas' hF_sub_T
-      (by simpa [IsTight, hsum' hF_sub_T] using G.isTight_maximalTightSet hsub st.feasible)
-  have hSStar_sub_F' : SStar ⊆ G.maximalTightSet T α' := by
-    refine G.subset_maximalTightSet_of_isTight hsub hfeas' hSStar_T ?_
-    rw [IsTight, hsum' hSStar_T, hδ_val]
-    have := hcard_pos.ne'
-    field_simp
-    ring
+    rw [show δ = _ from hδ_val]
+    exact div_pos (sub_pos.2 ((st.feasible hSStar_T).lt_of_ne fun heq =>
+      hSStar_F (G.subset_maximalTightSet_of_isTight hsub st.feasible hSStar_T heq))) hcard_pos
+  obtain ⟨hfeas', hF_sub_F', _⟩ := waterFilling_shift_spec hsub st hne le_rfl
+  have hSStar_sub_F' : SStar ⊆ G.maximalTightSet T α' :=
+    G.subset_maximalTightSet_of_isTight hsub hfeas' hSStar_T <| by
+      rw [IsTight, sum_shift_on_sdiff hSStar_T, show δ = _ from hδ_val,
+        mul_div_cancel₀ _ hcard_pos.ne']
+      ring
   refine ⟨hδ_pos, ssubset_of_subset_not_subset hF_sub_F' fun h => hSStar_F (hSStar_sub_F'.trans h),
     { t₀_nonneg := by linarith [st.t₀_nonneg]
       feasible := hfeas'
-      zero_outside := fun j hj => by simp [α', hj, st.zero_outside j hj]
+      zero_outside := fun j hj => by simp [α', shiftOn, hj, st.zero_outside j hj]
       nonneg := fun j => by
-        simp only [α']
+        simp only [α', shiftOn]
         split_ifs <;> linarith [st.nonneg j]
       eq_t₀_unfrozen := fun j hj => by
-        have hjTF : j ∈ T \ F :=
-          Finset.mem_sdiff.2 ⟨(Finset.mem_sdiff.1 hj).1,
-            fun hjF => (Finset.mem_sdiff.1 hj).2 (hF_sub_F' hjF)⟩
-        simp only [α', hjTF, ↓reduceIte, st.eq_t₀_unfrozen j hjTF]
+        have hjTF : j ∈ T \ F := Finset.mem_sdiff.2
+          ⟨(Finset.mem_sdiff.1 hj).1, fun hjF => (Finset.mem_sdiff.1 hj).2 (hF_sub_F' hjF)⟩
+        simp only [α', shiftOn, hjTF, ↓reduceIte, st.eq_t₀_unfrozen j hjTF]
       le_t₀_frozen := fun j hjF' => by
-        simp only [α']
+        simp only [α', shiftOn]
         split_ifs with hjTF
         · linarith [st.eq_t₀_unfrozen j hjTF]
-        · have hjF : j ∈ F := by simpa [G.maximalTightSet_subset T α' hjF'] using hjTF
-          linarith [st.le_t₀_frozen j hjF]
+        · linarith [st.le_t₀_frozen j (by simpa [G.maximalTightSet_subset T α' hjF'] using hjTF)]
       history := fun _ ht0 htt => waterFilling_step_history hsub st hne ht0 htt }⟩
 
 private theorem waterFilling_loop_spec {G : CostSharingGame A} {T : Finset A}
@@ -947,52 +923,42 @@ theorem submodularCostShareScheme_isCrossMonotone {G : CostSharingGame A}
     (hsub : G.IsSubmodular) (hnn : G.IsNonneg) :
     G.submodularCostShareScheme.IsCrossMonotone := by
   intro T₁ T₂ hT₁₂ i hiT₁
-  change G.submodularCostShare T₂ i ≤ G.submodularCostShare T₁ i
   set α₁ := G.submodularCostShare T₁
   set α₂ := G.submodularCostShare T₂
   obtain ⟨_, _, _, hnn₁, hhist₁⟩ := G.submodularCostShare_waterFilling hsub hnn T₁
   obtain ⟨_, _, _, _, hhist₂⟩ := G.submodularCostShare_waterFilling hsub hnn T₂
-  -- Compare both runs at time `t = α₁ i ≥ 0` (`F₁ ⊆ F₂`, following pp. 396–397).
   set t := α₁ i
-  have ht0 : 0 ≤ t := hnn₁ i
-  obtain ⟨hfeas₁, hF₁_eq⟩ := hhist₁ t ht0
-  obtain ⟨hfeas₂, hF₂_eq⟩ := hhist₂ t ht0
+  obtain ⟨hfeas₁, hF₁_eq⟩ := hhist₁ t (hnn₁ i)
+  obtain ⟨hfeas₂, hF₂_eq⟩ := hhist₂ t (hnn₁ i)
   set α₁t : A → ℝ := fun j => min (α₁ j) t
   set α₂t : A → ℝ := fun j => min (α₂ j) t
   set F₁ := T₁.filter (fun j => α₁ j ≤ t)
   set F₂ := T₂.filter (fun j => α₂ j ≤ t)
-  have hF₁_tight : G.IsTight α₁t F₁ :=
+  have hF₁_tight : ∑ j ∈ F₁, α₁t j = G.cost F₁ :=
     hF₁_eq.symm ▸ G.isTight_maximalTightSet hsub hfeas₁
-  have hF₂_tight : G.IsTight α₂t F₂ :=
+  have hF₂_tight : ∑ j ∈ F₂, α₂t j = G.cost F₂ :=
     hF₂_eq.symm ▸ G.isTight_maximalTightSet hsub hfeas₂
   have hF₁_sub_T₁ : F₁ ⊆ T₁ := Finset.filter_subset _ T₁
-  have hF₂_sub_T₂ : F₂ ⊆ T₂ := Finset.filter_subset _ T₂
-  have hinter_le : ∑ j ∈ F₁ ∩ F₂, α₁t j ≤ G.cost (F₁ ∩ F₂) :=
-    hfeas₁ (Finset.inter_subset_left.trans hF₁_sub_T₁)
-  -- Every `j ∈ F₁ \ F₂` lies in `T₂` and is unfrozen at time `t` in the `T₂`-run, so `α₂t j = t`.
-  have hsdiff_le : ∑ j ∈ F₁ \ F₂, α₁t j ≤ ∑ j ∈ F₁ \ F₂, α₂t j := by
-    refine Finset.sum_le_sum fun j hj => ?_
-    obtain ⟨hjF₁, hjF₂⟩ := Finset.mem_sdiff.1 hj
-    have hgt : t < α₂ j :=
-      not_le.1 fun hle => hjF₂ (Finset.mem_filter.2 ⟨hT₁₂ (hF₁_sub_T₁ hjF₁), hle⟩)
-    simp only [α₁t, α₂t, min_eq_right hgt.le, min_le_right]
-  -- Submodularity uncrosses `F₁` and `F₂` to show `F₁ ∪ F₂` is tight for `α₂t`.
-  have hU_sub_T₂ : F₁ ∪ F₂ ⊆ T₂ := Finset.union_subset (hF₁_sub_T₁.trans hT₁₂) hF₂_sub_T₂
+  have hsdiff_le : ∑ j ∈ F₁ \ F₂, α₁t j ≤ ∑ j ∈ F₁ \ F₂, α₂t j :=
+    Finset.sum_le_sum fun j hj => by
+      obtain ⟨hjF₁, hjF₂⟩ := Finset.mem_sdiff.1 hj
+      have hgt : t < α₂ j :=
+        not_le.1 fun hle => hjF₂ (Finset.mem_filter.2 ⟨hT₁₂ (hF₁_sub_T₁ hjF₁), hle⟩)
+      simp only [α₁t, α₂t, min_eq_right hgt.le, min_le_right]
+  have hU_sub_T₂ : F₁ ∪ F₂ ⊆ T₂ :=
+    Finset.union_subset (hF₁_sub_T₁.trans hT₁₂) (Finset.filter_subset _ T₂)
   have hU_tight : G.IsTight α₂t (F₁ ∪ F₂) := by
-    have hU_le : ∑ j ∈ F₁ ∪ F₂, α₂t j ≤ G.cost (F₁ ∪ F₂) := hfeas₂ hU_sub_T₂
-    have hmod : G.cost (F₁ ∪ F₂) + G.cost (F₁ ∩ F₂) ≤ G.cost F₁ + G.cost F₂ := hsub F₁ F₂
     have hsplit₁ : ∑ j ∈ F₁, α₁t j = (∑ j ∈ F₁ \ F₂, α₁t j) + ∑ j ∈ F₁ ∩ F₂, α₁t j := by
       rw [← Finset.sum_union (Finset.disjoint_sdiff_inter F₁ F₂), Finset.sdiff_union_inter]
     have hsplit₂ : ∑ j ∈ F₁ ∪ F₂, α₂t j = (∑ j ∈ F₁ \ F₂, α₂t j) + ∑ j ∈ F₂, α₂t j := by
       rw [← Finset.sum_union Finset.sdiff_disjoint, Finset.sdiff_union_self_eq_union]
-    rw [IsTight] at hF₁_tight hF₂_tight ⊢
-    linarith
-  have hU_sub_F₂ : F₁ ∪ F₂ ⊆ F₂ := by
-    have h := G.subset_maximalTightSet_of_isTight hsub hfeas₂ hU_sub_T₂ hU_tight
-    rwa [← hF₂_eq] at h
-  have hiF₁ : i ∈ F₁ := Finset.mem_filter.2 ⟨hiT₁, le_rfl⟩
-  have hiF₂ : i ∈ F₂ := hU_sub_F₂ (Finset.subset_union_left hiF₁)
-  exact (Finset.mem_filter.1 hiF₂).2
+    rw [IsTight]
+    linarith [hfeas₂ hU_sub_T₂,
+      hfeas₁ (Finset.inter_subset_left (s₁ := F₁) (s₂ := F₂) |>.trans hF₁_sub_T₁), hsub F₁ F₂]
+  have hU_sub_F₂ : F₁ ∪ F₂ ⊆ F₂ :=
+    (G.subset_maximalTightSet_of_isTight hsub hfeas₂ hU_sub_T₂ hU_tight).trans hF₂_eq.symm.subset
+  exact (Finset.mem_filter.1 (hU_sub_F₂ (Finset.subset_union_left
+    (Finset.mem_filter.2 ⟨hiT₁, le_rfl⟩)))).2
 
 end Submodular
 

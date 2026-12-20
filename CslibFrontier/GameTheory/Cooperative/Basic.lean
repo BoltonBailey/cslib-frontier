@@ -14,7 +14,6 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -381,30 +380,47 @@ Definition 15.5) if `w S ≥ 0` for all `S` and `∑_{S : j ∈ S} w S = 1` for 
 
 /-- The trivial balanced weight collection putting weight `1` on `Finset.univ` and `0` elsewhere. -/
 theorem isBalancedWeights_univ {A : Type*} [Fintype A] [DecidableEq A] :
-    IsBalancedWeights (fun S : Finset A => if S = Finset.univ then 1 else 0) := by
-  refine ⟨fun S => by dsimp only; split_ifs <;> norm_num, fun j => ?_⟩
-  simp
+    IsBalancedWeights (fun S : Finset A => if S = Finset.univ then 1 else 0) :=
+  ⟨fun _ => by dsimp only; split_ifs <;> norm_num, fun _ => by
+    simp only [Finset.sum_ite_eq', Finset.mem_filter, Finset.mem_univ, and_self, ↓reduceIte]⟩
+
+/-- If a coalition function `f : Finset A → β` is symmetric between `i` and `j` on coalitions
+avoiding both, then `f` is invariant under pushing coalitions forward along `Equiv.swap i j`. -/
+theorem apply_map_swap_eq {A β : Type*} [DecidableEq A] {f : Finset A → β} {i j : A}
+    (hsym : ∀ S : Finset A, i ∉ S → j ∉ S → f (insert i S) = f (insert j S)) (S : Finset A) :
+    f (S.map (Equiv.swap i j).symm.toEmbedding) = f S := by
+  have hfix (h : i ∈ S ↔ j ∈ S) : S.map (Equiv.swap i j).symm.toEmbedding = S := by
+    ext x
+    simp only [Finset.mem_map_equiv, Equiv.symm_symm, Equiv.swap_apply_def]
+    grind
+  have hins (a b : A) (ha : a ∈ S) (hb : b ∉ S) :
+      S.map (Equiv.swap a b).symm.toEmbedding = insert b (S.erase a) := by
+    ext x
+    simp only [Finset.mem_map_equiv, Equiv.symm_symm, Equiv.swap_apply_def, Finset.mem_insert,
+      Finset.mem_erase]
+    grind
+  by_cases hi : i ∈ S <;> by_cases hj : j ∈ S
+  · rw [hfix (iff_of_true hi hj)]
+  · rw [hins i j hi hj, ← hsym (S.erase i) (Finset.notMem_erase i S) (by grind),
+      Finset.insert_erase hi]
+  · rw [Equiv.swap_comm, hins j i hj hi, hsym (S.erase j) (by grind) (Finset.notMem_erase j S),
+      Finset.insert_erase hj]
+  · rw [hfix (iff_of_false hi hj)]
+
+/-- Double-sum exchange over all coalitions `S : Finset A` and their members `j ∈ S`:
+`∑ S, w S * (∑ j ∈ S, α j) = ∑ j, (∑ S with j ∈ S, w S) * α j`. -/
+theorem sum_coalition_mul_sum {A : Type*} [Fintype A] [DecidableEq A]
+    (w : Finset A → ℝ) (α : A → ℝ) :
+    ∑ S : Finset A, w S * (∑ j ∈ S, α j) = ∑ j : A, (∑ S with j ∈ S, w S) * α j := by
+  simp only [Finset.mul_sum, Finset.sum_mul]
+  exact Finset.sum_comm' fun _ _ => by simp
 
 /-- Weighted coalition sum identity: for any `α : A → ℝ` and balanced weights `w`,
 `∑ S, w S * (∑ j ∈ S, α j) = ∑ j, α j`. -/
 theorem IsBalancedWeights.sum_mul_sum_eq {A : Type*} [Fintype A] [DecidableEq A]
     {w : Finset A → ℝ} (hw : IsBalancedWeights w) (α : A → ℝ) :
     ∑ S : Finset A, w S * (∑ j ∈ S, α j) = ∑ j : A, α j := by
-  calc
-    ∑ S : Finset A, w S * (∑ j ∈ S, α j)
-      = ∑ S : Finset A, ∑ j : A, if j ∈ S then w S * α j else 0 := by
-        refine Finset.sum_congr rfl fun S _ => ?_
-        rw [Finset.mul_sum, ← Finset.sum_filter]
-        refine Finset.sum_congr ?_ fun _ _ => rfl
-        ext j
-        simp
-    _ = ∑ j : A, ∑ S : Finset A, if j ∈ S then w S * α j else 0 := Finset.sum_comm
-    _ = ∑ j : A, (∑ S with j ∈ S, w S) * α j := by
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Finset.sum_mul, ← Finset.sum_filter]
-    _ = ∑ j : A, α j := by
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [hw.2 j, one_mul]
+  simp [sum_coalition_mul_sum, hw.2]
 
 /-- Weak duality for `γ`-approximate core allocations: if `α` lies in the `γ`-core of `G`, then
 every balanced weight collection `w` satisfies `γ * G.cost univ ≤ ∑ S, w S * G.cost S`. -/
@@ -526,12 +542,12 @@ theorem toCostSharingGame_cost_le_planCost [Fintype F] [Nonempty F]
     I.toCostSharingGame.cost S ≤ I.planCost S F' hF' := by
   by_cases hS : S.Nonempty
   · simp only [toCostSharingGame, hS, ↓reduceIte]
-    have hmem : F' ∈ (Finset.univ : Finset F).powerset.filter Finset.Nonempty :=
-      Finset.mem_filter.2 ⟨Finset.mem_powerset.2 (Finset.subset_univ F'), hF'⟩
-    exact Finset.inf'_le (fun x => I.planCost S x.val (Finset.mem_filter.1 x.property).2)
-      (Finset.mem_attach _ ⟨F', hmem⟩)
-  · rw [Finset.not_nonempty_iff_eq_empty.1 hS, CostSharingGame.cost_empty]
-    exact add_nonneg (Finset.sum_nonneg fun i _ => I.openCost_nonneg i) (by simp)
+    exact Finset.inf'_le (s := ((Finset.univ : Finset F).powerset.filter Finset.Nonempty).attach)
+      (fun x => I.planCost S x.val (Finset.mem_filter.1 x.property).2)
+      (Finset.mem_attach _ ⟨F', by simp [hF']⟩)
+  · rw [Finset.not_nonempty_iff_eq_empty.1 hS, CostSharingGame.cost_empty, planCost,
+      Finset.sum_empty, add_zero]
+    exact Finset.sum_nonneg fun i _ => I.openCost_nonneg i
 
 theorem le_toCostSharingGame_cost_of_nonempty [Fintype F] [Nonempty F]
     (I : FacilityLocationInstance A F) {S : Finset A} (hS : S.Nonempty) {c : ℝ}
@@ -645,14 +661,7 @@ theorem example15_2_connCost :
     example15_2.connCost 0 0 = 2 ∧ example15_2.connCost 0 1 = 2 ∧
     example15_2.connCost 0 2 = 4 ∧ example15_2.connCost 1 0 = 5 ∧
     example15_2.connCost 1 1 = 1 ∧ example15_2.connCost 1 2 = 1 := by
-  simp only [example15_2, ofMetric]
-  change |example15_2_pos (.inr 0) - example15_2_pos (.inl 0)| = 2 ∧
-    |example15_2_pos (.inr 0) - example15_2_pos (.inl 1)| = 2 ∧
-    |example15_2_pos (.inr 0) - example15_2_pos (.inl 2)| = 4 ∧
-    |example15_2_pos (.inr 1) - example15_2_pos (.inl 0)| = 5 ∧
-    |example15_2_pos (.inr 1) - example15_2_pos (.inl 1)| = 1 ∧
-    |example15_2_pos (.inr 1) - example15_2_pos (.inl 2)| = 1
-  simp only [example15_2_pos]
+  simp only [example15_2, ofMetric, dist, example15_2_pos]
   norm_num
 
 private theorem fin2_nonempty_subsets (F' : Finset (Fin 2)) (hF' : F'.Nonempty) :
@@ -773,11 +782,34 @@ private noncomputable local instance k33MinusMatchingMetric :
   dist := k33MinusMatchingDist
   dist_self x := by simp [k33MinusMatchingDist]
   dist_comm x y := by
-    fin_cases x <;> fin_cases y <;> simp [k33MinusMatchingDist]
+    rcases x with a | a <;> rcases y with b | b <;>
+      simp [k33MinusMatchingDist, eq_comm]
   dist_triangle x y z := by
-    rcases x with a | a <;> rcases y with b | b <;> rcases z with c | c <;>
-      simp only [k33MinusMatchingDist, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq] <;>
-      split_ifs <;> subst_vars <;> norm_num at *
+    by_cases hxy : x = y
+    · subst hxy
+      simp [k33MinusMatchingDist]
+    by_cases hyz : y = z
+    · subst hyz
+      simp [k33MinusMatchingDist]
+    have hge1 (u v : Fin 3 ⊕ Fin 3) (huv : u ≠ v) : 1 ≤ k33MinusMatchingDist u v := by
+      rcases u with a | a <;> rcases v with b | b <;>
+        simp only [k33MinusMatchingDist, huv, ↓reduceIte]
+      all_goals try split_ifs
+      all_goals norm_num
+    have hsame (u v : Fin 3 ⊕ Fin 3) (hs : u.isLeft = v.isLeft) :
+        k33MinusMatchingDist u v ≤ 2 ∧ (u ≠ v → k33MinusMatchingDist u v = 2) := by
+      rcases u with a | a <;> rcases v with b | b <;> simp at hs
+      all_goals simp only [k33MinusMatchingDist]
+      all_goals exact ⟨by split_ifs <;> norm_num, fun huv => by simp [huv]⟩
+    have hle3 : k33MinusMatchingDist x z ≤ 3 := by
+      rcases x with a | a <;> rcases z with c | c <;> simp only [k33MinusMatchingDist]
+      all_goals split_ifs <;> norm_num
+    by_cases hxz : x.isLeft = z.isLeft
+    · linarith [(hsame x z hxz).1, hge1 x y hxy, hge1 y z hyz]
+    · by_cases hxyL : x.isLeft = y.isLeft
+      · linarith [(hsame x y hxyL).2 hxy, hge1 y z hyz]
+      · have hyzL : y.isLeft = z.isLeft := by grind
+        linarith [(hsame y z hyzL).2 hyz, hge1 x y hxy]
 
 /-- Genuine 6-vertex (`3` agents, `3` facilities) **metric facility location instance** on the
 shortest-path metric of `K_{3,3} \ M` with opening costs `3`: every pair `{j, k}` costs `5`, the
@@ -789,66 +821,56 @@ noncomputable def emptyCoreMetricFL : FacilityLocationInstance (Fin 3) (Fin 3) :
 theorem emptyCoreMetricFL_isMetric : emptyCoreMetricFL.IsMetric :=
   ⟨k33MinusMatchingMetric, fun _ _ => rfl⟩
 
-/-- The symmetric pairwise balanced weight collection assigning `1 / 2` to each 2-agent coalition
-`{0, 1}`, `{1, 2}`, `{0, 2}` and `0` to all other coalitions ([JainMahdian2007], p. 389). -/
-private noncomputable def pairBalancedWeights (S : Finset (Fin 3)) : ℝ :=
-  if S.card = 2 then 1 / 2 else 0
+/-- Shared 3-agent approximate-core obstruction: if the three pairwise coalition costs sum to
+strictly less than `2 * γ * c(univ)`, then the `γ`-core is empty. -/
+private theorem not_nonemptyApproxCore_of_pair_sum {G : CostSharingGame (Fin 3)} {γ : ℝ}
+    (hsum : G.cost {0, 1} + G.cost {1, 2} + G.cost {0, 2} < 2 * γ * G.cost Finset.univ) :
+    ¬ G.NonemptyApproxCore γ := by
+  rintro ⟨α, hα⟩
+  have c01 := hα.2 {0, 1}
+  have c12 := hα.2 {1, 2}
+  have c02 := hα.2 {0, 2}
+  rw [Finset.sum_pair (by decide)] at c01 c12 c02
+  have htot := hα.1.1
+  rw [Fin.sum_univ_three] at htot
+  linarith
 
-private theorem isBalancedWeights_pairBalancedWeights :
-    IsBalancedWeights pairBalancedWeights := by
-  refine ⟨fun S => by simp only [pairBalancedWeights]; split_ifs <;> norm_num, fun j => ?_⟩
-  have huniv_sets : (Finset.univ : Finset (Finset (Fin 3))) =
-      {∅, {0}, {1}, {2}, {0, 1}, {1, 2}, {0, 2}, Finset.univ} := by decide
-  rw [Finset.sum_filter, huniv_sets]
-  repeat rw [Finset.sum_insert (by decide)]
-  rw [Finset.sum_singleton]
-  fin_cases j <;> norm_num [pairBalancedWeights]
+private theorem toCostSharingGame_cost_pair_le_singleton {F : Type*} [Fintype F] [Nonempty F]
+    (I : FacilityLocationInstance (Fin 3) F) {a b : Fin 3} (hab : a ≠ b) (i : F) :
+    I.toCostSharingGame.cost {a, b} ≤ I.openCost i + I.connCost i a + I.connCost i b := by
+  refine (I.toCostSharingGame_cost_le_planCost {a, b} {i} (Finset.singleton_nonempty i)).trans ?_
+  rw [planCost, Finset.sum_singleton, Finset.sum_pair hab, Finset.inf'_singleton,
+    Finset.inf'_singleton]
+  linarith
 
 private theorem emptyCoreMetricFL_connCost (i j : Fin 3) :
-    emptyCoreMetricFL.connCost i j = if i = j then 3 else 1 := by
-  fin_cases i <;> fin_cases j <;> rfl
+    emptyCoreMetricFL.connCost i j = if i = j then 3 else 1 :=
+  show k33MinusMatchingDist (.inr i) (.inl j) = _ by simp [k33MinusMatchingDist]
 
 private theorem emptyCoreMetricFL_pair_and_univ_cost :
     emptyCoreMetricFL.toCostSharingGame.cost {0, 1} ≤ 5 ∧
     emptyCoreMetricFL.toCostSharingGame.cost {1, 2} ≤ 5 ∧
     emptyCoreMetricFL.toCostSharingGame.cost {0, 2} ≤ 5 ∧
     emptyCoreMetricFL.toCostSharingGame.cost Finset.univ = 8 := by
-  have hopen : ∀ i : Fin 3, emptyCoreMetricFL.openCost i = 3 := fun _ => rfl
-  have hpair : ∀ a b c : Fin 3, a ≠ b ∧ c ≠ a ∧ c ≠ b →
-      emptyCoreMetricFL.toCostSharingGame.cost {a, b} ≤ 5 := fun a b c ⟨hab, hca, hcb⟩ => by
-    refine (emptyCoreMetricFL.toCostSharingGame_cost_le_planCost {a, b} {c} (by simp)).trans ?_
-    rw [planCost, Finset.sum_singleton, hopen, Finset.sum_pair hab]
-    simp only [Finset.inf'_singleton, emptyCoreMetricFL_connCost, hca, hcb, ↓reduceIte]
-    norm_num
-  refine ⟨hpair 0 1 2 (by decide), hpair 1 2 0 (by decide), hpair 0 2 1 (by decide), ?_⟩
-  refine le_antisymm ?_
-    (emptyCoreMetricFL.le_toCostSharingGame_cost_of_nonempty Finset.univ_nonempty fun F' hF' => ?_)
-  · refine (emptyCoreMetricFL.toCostSharingGame_cost_le_planCost Finset.univ {0}
-      (by simp)).trans ?_
-    rw [planCost, Finset.sum_singleton, hopen, Fin.sum_univ_three]
-    simp only [Finset.inf'_singleton, emptyCoreMetricFL_connCost]
-    norm_num
-  · rw [planCost, Fin.sum_univ_three]
-    have hopen_sum : ∑ i ∈ F', emptyCoreMetricFL.openCost i = 3 * (F'.card : ℝ) := by
-      simp [hopen, nsmul_eq_mul, mul_comm]
-    rw [hopen_sum]
-    rcases fin3_subsets F' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · simp at hF'
-    all_goals simp [Finset.inf'_insert (H := Finset.insert_nonempty _ _),
-      Finset.inf'_insert (H := Finset.singleton_nonempty _), emptyCoreMetricFL_connCost]
-    all_goals norm_num
-
-private theorem emptyCoreMetricFL_weighted_sum_le :
-    ∑ S : Finset (Fin 3), pairBalancedWeights S * emptyCoreMetricFL.toCostSharingGame.cost S ≤
-      15 / 2 := by
-  obtain ⟨h01, h12, h02, -⟩ := emptyCoreMetricFL_pair_and_univ_cost
-  have huniv_sets : (Finset.univ : Finset (Finset (Fin 3))) =
-      {∅, {0}, {1}, {2}, {0, 1}, {1, 2}, {0, 2}, Finset.univ} := by decide
-  rw [huniv_sets]
-  repeat rw [Finset.sum_insert (by decide)]
-  rw [Finset.sum_singleton]
-  norm_num [pairBalancedWeights]
-  linarith
+  have hopen (i : Fin 3) : emptyCoreMetricFL.openCost i = 3 := rfl
+  have hpair (a b c : Fin 3) (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b) :
+      emptyCoreMetricFL.toCostSharingGame.cost {a, b} ≤ 5 :=
+    (emptyCoreMetricFL.toCostSharingGame_cost_pair_le_singleton hab c).trans <| by
+      norm_num [hopen, emptyCoreMetricFL_connCost, hca, hcb]
+  refine ⟨hpair 0 1 2 (by decide) (by decide) (by decide),
+    hpair 1 2 0 (by decide) (by decide) (by decide),
+    hpair 0 2 1 (by decide) (by decide) (by decide), le_antisymm
+      ((emptyCoreMetricFL.toCostSharingGame_cost_le_planCost Finset.univ {0}
+        (Finset.singleton_nonempty 0)).trans <| by
+        norm_num [planCost, hopen, Fin.sum_univ_three, emptyCoreMetricFL_connCost])
+      (emptyCoreMetricFL.le_toCostSharingGame_cost_of_nonempty Finset.univ_nonempty
+        fun F' hF' => ?_)⟩
+  rw [planCost, Fin.sum_univ_three, show ∑ i ∈ F', emptyCoreMetricFL.openCost i = 3 * (F'.card : ℝ)
+    by simp [hopen, nsmul_eq_mul, mul_comm]]
+  rcases fin3_subsets F' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · simp at hF'
+  all_goals norm_num [Finset.inf'_insert (H := Finset.insert_nonempty _ _),
+    Finset.inf'_insert (H := Finset.singleton_nonempty _), emptyCoreMetricFL_connCost]
 
 /-- Grand-coalition cost `c(univ) = 8` for the 6-vertex metric facility location game
 `emptyCoreMetricFL`. -/
@@ -859,11 +881,8 @@ theorem emptyCoreMetricFL_cost_univ :
 /-- For every `γ > 15 / 16`, the `γ`-core of `emptyCoreMetricFL` is empty. -/
 theorem emptyCoreMetricFL_not_nonemptyApproxCore_of_gt {γ : ℝ} (hγ : 15 / 16 < γ) :
     ¬ emptyCoreMetricFL.toCostSharingGame.NonemptyApproxCore γ := by
-  rintro ⟨α, hα⟩
-  have hle := hα.mul_le_sum_balanced isBalancedWeights_pairBalancedWeights
-  have hsum := emptyCoreMetricFL_weighted_sum_le
-  rw [emptyCoreMetricFL_cost_univ] at hle
-  linarith
+  obtain ⟨h01, h12, h02, huniv⟩ := emptyCoreMetricFL_pair_and_univ_cost
+  exact not_nonemptyApproxCore_of_pair_sum (by rw [huniv]; linarith)
 
 /-- The 6-vertex metric facility location game `emptyCoreMetricFL` has an **empty exact core**
 (`γ = 1` fails): pairwise balanced weights sum to at most `7.5 < 8 = c(univ)`. -/
@@ -877,20 +896,18 @@ theorem emptyCoreMetricFL_not_nonemptyCore :
 `β_{ij} = max(0, α_j - d_{ij}) = 3 / 2` for `i ≠ j`). -/
 theorem emptyCoreMetricFL_inApproxCore :
     emptyCoreMetricFL.toCostSharingGame.InApproxCore (15 / 16) (fun _ => 5 / 2) := by
-  have huniv := emptyCoreMetricFL_pair_and_univ_cost.2.2.2
+  have huniv := emptyCoreMetricFL_cost_univ
+  have hsum : ∑ _ : Fin 3, (5 / 2 : ℝ) = 15 / 2 := by norm_num
   have hdual : emptyCoreMetricFL.IsDualFeasible (fun _ => 5 / 2)
       (fun i j => if i = j then 0 else 3 / 2) := by
-    refine ⟨fun _ => by norm_num,
-      fun i j => by by_cases h : i = j <;> (simp only [h, ↓reduceIte]; norm_num),
+    refine ⟨fun _ => by norm_num, fun i j => by by_cases h : i = j <;> norm_num [h],
       fun i j => ?_, fun i => ?_⟩
     · rw [emptyCoreMetricFL_connCost]
-      by_cases h : i = j <;> (simp only [h, ↓reduceIte]; norm_num)
+      by_cases h : i = j <;> norm_num [h]
     · rw [Fin.sum_univ_three]
-      have hopen : emptyCoreMetricFL.openCost i = 3 := rfl
-      rw [hopen]
+      change _ ≤ (3 : ℝ)
       fin_cases i <;> norm_num
-  refine ⟨⟨by rw [Fin.sum_univ_three, huniv]; norm_num,
-    by rw [Fin.sum_univ_three, huniv]; norm_num⟩, hdual.isCoreFeasible⟩
+  exact ⟨⟨by linarith, by linarith⟩, hdual.isCoreFeasible⟩
 
 /-- Grand-coalition cost `c(univ) = 8` for `emptyCoreBipartiteFL` ([JainMahdian2007],
 pp. 388–389). -/
@@ -902,40 +919,28 @@ theorem emptyCoreBipartiteFL_cost_univ :
   · refine (emptyCoreBipartiteFL.toCostSharingGame_cost_le_planCost Finset.univ {0, 1}
       (by simp)).trans ?_
     rw [planCost, Finset.sum_pair (by decide), Fin.sum_univ_three]
-    simp [Finset.inf'_insert (H := Finset.singleton_nonempty _),
-      emptyCoreBipartiteFL]
-    norm_num
+    norm_num [Finset.inf'_insert (H := Finset.singleton_nonempty _), emptyCoreBipartiteFL]
   · rw [planCost, Fin.sum_univ_three]
     rcases fin3_subsets F' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · simp at hF'
-    all_goals simp [Finset.sum_insert, Finset.inf'_insert (H := Finset.insert_nonempty _ _),
+    all_goals norm_num [Finset.sum_insert, Finset.inf'_insert (H := Finset.insert_nonempty _ _),
       Finset.inf'_insert (H := Finset.singleton_nonempty _), emptyCoreBipartiteFL]
-    all_goals norm_num
 
 /-- For every `γ > 15 / 16` (`7.5 / 8`), the `γ`-core of `emptyCoreBipartiteFL` is empty
 ([JainMahdian2007], p. 389). -/
 theorem emptyCoreBipartiteFL_not_nonemptyApproxCore_of_gt {γ : ℝ} (hγ : 15 / 16 < γ) :
     ¬ emptyCoreBipartiteFL.toCostSharingGame.NonemptyApproxCore γ := by
-  rintro ⟨α, hα⟩
   have h01 : emptyCoreBipartiteFL.toCostSharingGame.cost {0, 1} ≤ 6 :=
-    (emptyCoreBipartiteFL.toCostSharingGame_cost_le_planCost {0, 1} {0} (by simp)).trans
-      (by rw [planCost, Finset.sum_singleton, Finset.sum_pair (by decide)]
-          simp [emptyCoreBipartiteFL]; norm_num)
+    (emptyCoreBipartiteFL.toCostSharingGame_cost_pair_le_singleton (by decide) 0).trans
+      (by norm_num [emptyCoreBipartiteFL])
   have h12 : emptyCoreBipartiteFL.toCostSharingGame.cost {1, 2} ≤ 4 :=
-    (emptyCoreBipartiteFL.toCostSharingGame_cost_le_planCost {1, 2} {1} (by simp)).trans
-      (by rw [planCost, Finset.sum_singleton, Finset.sum_pair (by decide)]
-          simp [emptyCoreBipartiteFL]; norm_num)
+    (emptyCoreBipartiteFL.toCostSharingGame_cost_pair_le_singleton (by decide) 1).trans
+      (by norm_num [emptyCoreBipartiteFL])
   have h02 : emptyCoreBipartiteFL.toCostSharingGame.cost {0, 2} ≤ 5 :=
-    (emptyCoreBipartiteFL.toCostSharingGame_cost_le_planCost {0, 2} {2} (by simp)).trans
-      (by rw [planCost, Finset.sum_singleton, Finset.sum_pair (by decide)]
-          simp [emptyCoreBipartiteFL]; norm_num)
-  have huniv := emptyCoreBipartiteFL_cost_univ
-  have c01 := hα.2 {0, 1}
-  have c12 := hα.2 {1, 2}
-  have c02 := hα.2 {0, 2}
-  rw [Finset.sum_pair (by decide)] at c01 c12 c02
-  have htot := hα.1.1
-  rw [Fin.sum_univ_three, huniv] at htot
+    (emptyCoreBipartiteFL.toCostSharingGame_cost_pair_le_singleton (by decide) 2).trans
+      (by norm_num [emptyCoreBipartiteFL])
+  refine not_nonemptyApproxCore_of_pair_sum ?_
+  rw [emptyCoreBipartiteFL_cost_univ]
   linarith
 
 /-- **Example 15.4** ([JainMahdian2007], pp. 388–389): on the 3-facility bipartite connection table
@@ -950,16 +955,15 @@ theorem emptyCoreBipartiteFL_not_nonemptyCore :
 theorem emptyCoreBipartiteFL_inApproxCore :
     emptyCoreBipartiteFL.toCostSharingGame.InApproxCore (15 / 16) ![7 / 2, 5 / 2, 3 / 2] := by
   have huniv := emptyCoreBipartiteFL_cost_univ
+  have hsum : ∑ i : Fin 3, (![7 / 2, 5 / 2, 3 / 2] : Fin 3 → ℝ) i = 15 / 2 := by
+    rw [Fin.sum_univ_three]
+    norm_num
   have hdual : emptyCoreBipartiteFL.IsDualFeasible ![7 / 2, 5 / 2, 3 / 2]
       (fun i j => max 0 (![7 / 2, 5 / 2, 3 / 2] j - emptyCoreBipartiteFL.connCost i j)) := by
-    refine ⟨fun j => by fin_cases j <;> norm_num,
-      fun _ _ => le_max_left _ _,
+    refine ⟨fun j => by fin_cases j <;> norm_num, fun _ _ => le_max_left _ _,
       fun _ _ => le_max_right _ _,
-      fun i => ?_⟩
-    rw [Fin.sum_univ_three]
-    fin_cases i <;> (simp [emptyCoreBipartiteFL]; norm_num)
-  refine ⟨⟨by rw [Fin.sum_univ_three, huniv]; norm_num,
-    by rw [Fin.sum_univ_three, huniv]; norm_num⟩, hdual.isCoreFeasible⟩
+      fun i => by fin_cases i <;> norm_num [Fin.sum_univ_three, emptyCoreBipartiteFL]⟩
+  exact ⟨⟨by linarith, by linarith⟩, hdual.isCoreFeasible⟩
 
 end FacilityLocationInstance
 

@@ -13,15 +13,8 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Topology.Compactness.Compact
-import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Normed.Lp.ProdLp
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Topology.ContinuousOn
-import Mathlib.Topology.Order.Compact
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -235,9 +228,9 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
   set n := Fintype.card A
   set s := S.card
   have hiS : i ∉ S := fun hi => (Finset.mem_erase.1 (hS hi)).1 rfl
-  have hs_lt : s < n := by
-    dsimp only [n, s]
-    finset_card
+  have hs_lt : s < n :=
+    Finset.card_lt_card (ssubset_iff_subset_ne.2 ⟨Finset.subset_univ S, fun h =>
+      hiS (h ▸ Finset.mem_univ i)⟩)
   let iPos : Fin n := ⟨s, hs_lt⟩
   let K := {k : Fin n // k ≠ iPos}
   let B := {x : A // x ≠ i}
@@ -248,30 +241,29 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
   let Φ (p : ({k : K // k.val < iPos} ≃ {x : B // x.val ∈ S}) ×
       ({k : K // ¬ k.val < iPos} ≃ {x : B // x.val ∉ S})) : Fin n ≃ A :=
     eIdx.symm.trans ((p.1.sumCongr p.2).optionCongr.trans eVal)
-  have hΦ_inj : Function.Injective Φ := fun ⟨eL₁, eG₁⟩ ⟨eL₂, eG₂⟩ h => by
-    refine Prod.ext (Equiv.ext fun k => ?_) (Equiv.ext fun k => ?_)
-    · simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inl k))))) h
-    · simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inr k))))) h
+  have hΦ_inj : Function.Injective Φ := fun ⟨_, _⟩ ⟨_, _⟩ h =>
+    Prod.ext
+      (Equiv.ext fun k => by
+        simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inl k))))) h)
+      (Equiv.ext fun k => by
+        simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inr k))))) h)
   have himg : Finset.univ.filter (fun σ : Fin n ≃ A => orderPredecessors σ i = S) =
       Finset.univ.image Φ := by
     ext σ
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-    constructor
-    · intro hσ
-      have hpos : σ.symm i = iPos :=
-        Fin.ext ((card_orderPredecessors σ i).symm.trans (hσ ▸ rfl))
+    refine ⟨fun hσ => ?_, ?_⟩
+    · have hpos : σ.symm i = iPos := Fin.ext ((card_orderPredecessors σ i).symm.trans (hσ ▸ rfl))
       let σ' : K ≃ B := σ.subtypeEquiv fun k => by
         simpa [← hpos] using (σ.injective.ne_iff (x := k) (y := σ.symm i)).symm
-      have hlt : ∀ k : K, k.val < iPos ↔ (σ' k).val ∈ S := fun k => by
+      have hlt (k : K) : k.val < iPos ↔ (σ' k).val ∈ S := by
         rw [← hσ, mem_orderPredecessors, hpos]
         exact (σ.symm_apply_apply k.val).symm ▸ Iff.rfl
-      refine ⟨(σ'.subtypeEquiv hlt, σ'.subtypeEquiv fun k => not_congr (hlt k)), ?_⟩
-      ext k
+      refine ⟨(σ'.subtypeEquiv hlt, σ'.subtypeEquiv fun k => not_congr (hlt k)),
+        Equiv.ext fun k => ?_⟩
       obtain ⟨z, rfl⟩ := eIdx.surjective k
       simp only [Φ, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.optionCongr_apply]
       rcases z with _ | (a | b)
-      · change i = σ iPos
-        rw [← hpos, σ.apply_symm_apply]
+      · exact (σ.apply_symm_apply i).symm.trans (congrArg σ hpos)
       · rfl
       · rfl
     · rintro ⟨⟨eL, eG⟩, rfl⟩
@@ -280,69 +272,44 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
         simp only [Φ, Equiv.symm_trans_apply, Equiv.symm_symm, h1]
         rfl
       ext x
-      rw [mem_orderPredecessors, hσi]
       obtain ⟨z, rfl⟩ := eVal.surjective x
+      rw [mem_orderPredecessors, hσi]
       simp only [Φ, Equiv.symm_trans_apply, Equiv.symm_symm, Equiv.symm_apply_apply]
       rcases z with _ | (a | b)
-      · change iPos < iPos ↔ i ∈ S
-        simp [hiS]
+      · exact iff_of_false (lt_irrefl iPos) hiS
       · exact ⟨fun _ => a.property, fun _ => (eL.symm a).property⟩
       · exact ⟨fun h => absurd h (eG.symm b).property, fun h => absurd h b.property⟩
   have hLIdx : Fintype.card {k : K // k.val < iPos} = s :=
     (Fintype.card_congr (Equiv.subtypeSubtypeEquivSubtype fun h => ne_of_lt h)).trans
       ((Fintype.card_subtype _).trans (card_fin_lt iPos))
   have hLVal : Fintype.card {x : B // x.val ∈ S} = s :=
-    (Fintype.card_congr
-      (Equiv.subtypeSubtypeEquivSubtype (p := (· ≠ i)) (q := (· ∈ S))
-        fun hx hxi => hiS (hxi ▸ hx))).trans (Fintype.card_coe S)
+    (Fintype.card_congr (Equiv.subtypeSubtypeEquivSubtype (p := (· ≠ i)) (q := (· ∈ S))
+      fun hx hxi => hiS (hxi ▸ hx))).trans (Fintype.card_coe S)
   have hGIdx : Fintype.card {k : K // ¬ k.val < iPos} = n - 1 - s := by
-    have h1 := Fintype.card_congr eIdx
-    simp only [Fintype.card_option, Fintype.card_sum, hLIdx, Fintype.card_fin] at h1
+    have := Fintype.card_congr eIdx
+    simp only [Fintype.card_option, Fintype.card_sum, hLIdx, Fintype.card_fin] at this
     omega
   have hGVal : Fintype.card {x : B // x.val ∉ S} = n - 1 - s := by
-    have h1 := Fintype.card_congr eVal
-    simp only [Fintype.card_option, Fintype.card_sum, hLVal] at h1
+    have := Fintype.card_congr eVal
+    simp only [Fintype.card_option, Fintype.card_sum, hLVal] at this
     omega
   rw [himg, Finset.card_image_of_injective _ hΦ_inj, Finset.card_univ, Fintype.card_prod,
     Fintype.card_equiv (Fintype.equivOfCardEq (hLIdx.trans hLVal.symm)),
-    Fintype.card_equiv (Fintype.equivOfCardEq (hGIdx.trans hGVal.symm)),
-    hLIdx, hGIdx]
+    Fintype.card_equiv (Fintype.equivOfCardEq (hGIdx.trans hGVal.symm)), hLIdx, hGIdx]
 
 /-- Equivalence of the subset-size formula `shapleyValue` ([JainMahdian2007], Section 15.6.1,
 p. 403) and the uniform permutation-average formula `permShapleyValue` ([TardosVazirani2007],
 Example 1.14, p. 22). -/
 theorem shapleyValue_eq_permShapleyValue (G : CostSharingGame A) (i : A) :
     shapleyValue G i = permShapleyValue G i := by
-  have hmem : ∀ σ : Fin (Fintype.card A) ≃ A,
-      orderPredecessors σ i ∈ (Finset.univ.erase i).powerset := fun σ =>
+  have hmaps : ∀ σ ∈ (Finset.univ : Finset (Fin (Fintype.card A) ≃ A)),
+      orderPredecessors σ i ∈ (Finset.univ.erase i).powerset := fun σ _ =>
     Finset.mem_powerset.2 fun j hj =>
       Finset.mem_erase.2 ⟨fun hji => not_mem_orderPredecessors σ i (hji ▸ hj), Finset.mem_univ j⟩
-  have hpart :
-      (∑ σ : Fin (Fintype.card A) ≃ A,
-          (G.cost (insert i (orderPredecessors σ i)) - G.cost (orderPredecessors σ i))) =
-        ∑ S ∈ (Finset.univ.erase i).powerset,
-          ∑ σ ∈ Finset.univ.filter (fun σ : Fin (Fintype.card A) ≃ A =>
-              orderPredecessors σ i = S),
-            (G.cost (insert i (orderPredecessors σ i)) - G.cost (orderPredecessors σ i)) := by
-    rw [← Finset.sum_biUnion]
-    · refine Finset.sum_congr ?_ fun _ _ => rfl
-      ext σ
-      simp only [Finset.mem_univ, Finset.mem_biUnion, Finset.mem_filter, true_and, true_iff]
-      exact ⟨orderPredecessors σ i, hmem σ, rfl⟩
-    · intro S₁ _ S₂ _ hne
-      exact Finset.disjoint_filter.2 fun σ _ h₁ h₂ => hne (h₁.symm.trans h₂)
-  rw [permShapleyValue, hpart, Finset.mul_sum, shapleyValue]
+  rw [permShapleyValue, ← Finset.sum_fiberwise_of_maps_to hmaps, Finset.mul_sum, shapleyValue]
   refine Finset.sum_congr rfl fun S hS => ?_
-  have hconst :
-      (∑ σ ∈ Finset.univ.filter (fun σ : Fin (Fintype.card A) ≃ A =>
-          orderPredecessors σ i = S),
-        (G.cost (insert i (orderPredecessors σ i)) - G.cost (orderPredecessors σ i))) =
-      ((Finset.univ.filter (fun σ : Fin (Fintype.card A) ≃ A =>
-          orderPredecessors σ i = S)).card : ℝ) *
-        (G.cost (insert i S) - G.cost S) := by
-    rw [← nsmul_eq_mul, ← Finset.sum_const]
-    exact Finset.sum_congr rfl fun σ hσ => by rw [(Finset.mem_filter.1 hσ).2]
-  rw [hconst, card_filter_orderPredecessors_eq i (Finset.mem_powerset.1 hS)]
+  rw [Finset.sum_congr rfl fun σ hσ => by rw [(Finset.mem_filter.1 hσ).2], Finset.sum_const,
+    nsmul_eq_mul, card_filter_orderPredecessors_eq i (Finset.mem_powerset.1 hS)]
   simp only [shapleyWeight, div_eq_mul_inv, Nat.cast_mul]
   ring
 
@@ -363,35 +330,33 @@ theorem example15_24_shapleyValue :
     shapleyValue FacilityLocationInstance.example15_2.toCostSharingGame 0 = 23 / 6 ∧
     shapleyValue FacilityLocationInstance.example15_2.toCostSharingGame 1 = 11 / 6 ∧
     shapleyValue FacilityLocationInstance.example15_2.toCostSharingGame 2 = 7 / 3 := by
+  set G := FacilityLocationInstance.example15_2.toCostSharingGame
   obtain ⟨h0, h1, h2, h01, h12, h02, huniv⟩ := FacilityLocationInstance.example15_2_cost
-  have hc0 : FacilityLocationInstance.example15_2.toCostSharingGame.cost ∅ = 0 :=
-    CostSharingGame.cost_empty _
-  have huniv3 : ({0, 1, 2} : Finset (Fin 3)) = Finset.univ := by decide
-  have h10 : ({1, 0} : Finset (Fin 3)) = {0, 1} := by decide
-  have h20 : ({2, 0} : Finset (Fin 3)) = {0, 2} := by decide
-  have h21 : ({2, 1} : Finset (Fin 3)) = {1, 2} := by decide
-  have h102 : ({1, 0, 2} : Finset (Fin 3)) = Finset.univ := by decide
-  have h201 : ({2, 0, 1} : Finset (Fin 3)) = Finset.univ := by decide
-  have her0 : (Finset.univ.erase (0 : Fin 3)).powerset = {∅, {1}, {2}, {1, 2}} := by decide
-  have her1 : (Finset.univ.erase (1 : Fin 3)).powerset = {∅, {0}, {2}, {0, 2}} := by decide
-  have her2 : (Finset.univ.erase (2 : Fin 3)).powerset = {∅, {0}, {1}, {0, 1}} := by decide
-  have hcardA : Fintype.card (Fin 3) = 3 := Fintype.card_fin 3
-  have hw0 : shapleyWeight 3 0 = 1 / 3 := by norm_num [shapleyWeight, Nat.factorial]
-  have hw1 : shapleyWeight 3 1 = 1 / 6 := by norm_num [shapleyWeight, Nat.factorial]
-  have hw2 : shapleyWeight 3 2 = 1 / 3 := by norm_num [shapleyWeight, Nat.factorial]
+  have heval (i j k : Fin 3) (hjk : j ≠ k)
+      (hpow : (Finset.univ.erase i).powerset = {∅, {j}, {k}, {j, k}})
+      (h3 : insert i ({j, k} : Finset (Fin 3)) = Finset.univ) :
+      shapleyValue G i = 1 / 3 * (G.cost {i} + G.cost Finset.univ - G.cost {j, k}) +
+        1 / 6 * (G.cost {i, j} - G.cost {j} + G.cost {i, k} - G.cost {k}) := by
+    rw [shapleyValue, Fintype.card_fin, hpow]
+    have h12' : ({j} : Finset (Fin 3)) ≠ {k} := fun h => hjk (Finset.singleton_injective h)
+    have h13 : ({j} : Finset (Fin 3)) ≠ {j, k} := fun h =>
+      hjk.symm (Finset.mem_singleton.1 (h ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self k)))
+    have h23 : ({k} : Finset (Fin 3)) ≠ {j, k} := fun h =>
+      hjk (Finset.mem_singleton.1 (h ▸ Finset.mem_insert_self j {k}))
+    rw [Finset.sum_insert (by simp), Finset.sum_insert (by simp [h12', h13]),
+      Finset.sum_insert (by simp [h23]), Finset.sum_singleton, Finset.insert_empty, h3]
+    simp only [Finset.card_empty, Finset.card_singleton, Finset.card_pair hjk,
+      shapleyWeight, Nat.factorial, G.cost_empty]
+    ring
   refine ⟨?_, ?_, ?_⟩
-  · rw [shapleyValue, hcardA, her0]
-    repeat rw [Finset.sum_insert (by decide)]
-    rw [Finset.sum_singleton, Finset.insert_empty, huniv3]
-    norm_num [hw0, hw1, hw2, hc0, h0, h1, h2, h01, h12, h02, huniv]
-  · rw [shapleyValue, hcardA, her1]
-    repeat rw [Finset.sum_insert (by decide)]
-    rw [Finset.sum_singleton, Finset.insert_empty, h10, h102]
-    norm_num [hw0, hw1, hw2, hc0, h0, h1, h2, h01, h12, h02, huniv]
-  · rw [shapleyValue, hcardA, her2]
-    repeat rw [Finset.sum_insert (by decide)]
-    rw [Finset.sum_singleton, Finset.insert_empty, h20, h21, h201]
-    norm_num [hw0, hw1, hw2, hc0, h0, h1, h2, h01, h12, h02, huniv]
+  · rw [heval 0 1 2 (by decide) (by decide) (by decide), h0, h1, h2, h01, h12, h02, huniv]
+    norm_num
+  · rw [heval 1 0 2 (by decide) (by decide) (by decide), Finset.pair_comm (1 : Fin 3) 0,
+      h0, h1, h2, h01, h12, h02, huniv]
+    norm_num
+  · rw [heval 2 0 1 (by decide) (by decide) (by decide), Finset.pair_comm (2 : Fin 3) 0,
+      Finset.pair_comm (2 : Fin 3) 1, h0, h1, h2, h01, h12, h02, huniv]
+    norm_num
 
 /-- **Example 15.24** ([JainMahdian2007], p. 403): the Shapley value `(23 / 6, 11 / 6, 7 / 3)` of
 `example15_2` does *not* lie in the core (`φ_b + φ_c = 25 / 6 > 4 = c({b, c})`), even though
@@ -462,46 +427,11 @@ private theorem sum_powerset_map {α β M : Type*} [AddCommMonoid M] (f : α ↪
 theorem IsAnonymousValue.isSymmetricValue {A : Type*} [DecidableEq A]
     {φ : CostSharingGame A → A → ℝ} (hanon : IsAnonymousValue φ) : IsSymmetricValue φ := by
   intro G i j hsym
-  let π := Equiv.swap i j
-  have hperm : G.perm π = G := by
+  have hperm : G.perm (Equiv.swap i j) = G := by
     ext S
-    rw [CostSharingGame.perm_cost, Equiv.symm_swap]
-    -- `swap i j` fixes `S` when `i` and `j` are both in `S` or both outside it.
-    have hfix (h : i ∈ S ↔ j ∈ S) : S.map π.toEmbedding = S := by
-      ext x
-      rw [Finset.mem_map_equiv, Equiv.symm_swap, Equiv.swap_apply_def]
-      split_ifs with hxi hxj
-      · exact hxi ▸ h.symm
-      · exact hxj ▸ h
-      · rfl
-    by_cases hi : i ∈ S <;> by_cases hj : j ∈ S
-    · rw [hfix (iff_of_true hi hj)]
-    · have hij : i ≠ j := fun h => hj (h ▸ hi)
-      have hmap_eq : S.map π.toEmbedding = insert j (S.erase i) := by
-        ext x
-        rw [Finset.mem_map_equiv, Equiv.symm_swap, Finset.mem_insert, Finset.mem_erase]
-        by_cases hxi : x = i
-        · subst hxi; simp [hj, hij]
-        · by_cases hxj : x = j
-          · subst hxj; simp [hi]
-          · simp [Equiv.swap_apply_of_ne_of_ne hxi hxj, hxi, hxj]
-      rw [hmap_eq, (hsym (S.erase i) (Finset.notMem_erase i S)
-        (fun h => hj (Finset.erase_subset i S h))).symm, Finset.insert_erase hi]
-    · have hji : j ≠ i := fun h => hi (h ▸ hj)
-      have hmap_eq : S.map π.toEmbedding = insert i (S.erase j) := by
-        ext x
-        rw [Finset.mem_map_equiv, Equiv.symm_swap, Finset.mem_insert, Finset.mem_erase]
-        by_cases hxi : x = i
-        · subst hxi; simp [hj]
-        · by_cases hxj : x = j
-          · subst hxj; simp [hi, hji]
-          · simp [Equiv.swap_apply_of_ne_of_ne hxi hxj, hxi, hxj]
-      rw [hmap_eq, hsym (S.erase j) (fun h => hi (Finset.erase_subset j S h))
-        (Finset.notMem_erase j S), Finset.insert_erase hj]
-    · rw [hfix (iff_of_false hi hj)]
-  have h := hanon π G i
-  rw [hperm, Equiv.swap_apply_left] at h
-  exact h.symm
+    rw [CostSharingGame.perm_cost]
+    exact apply_map_swap_eq hsym S
+  simpa [hperm] using (hanon (Equiv.swap i j) G i).symm
 
 section ShapleyAxiomsAndUniqueness
 
@@ -513,23 +443,15 @@ theorem shapleyValue_isEfficient : IsEfficientValue (shapleyValue (A := A)) := b
   intro G
   simp only [shapleyValue_eq_permShapleyValue, permShapleyValue, ← Finset.mul_sum]
   rw [Finset.sum_comm]
-  have htelescope : ∀ σ : Fin (Fintype.card A) ≃ A,
-      (∑ i : A, (G.cost (insert i (orderPredecessors σ i)) - G.cost (orderPredecessors σ i))) =
+  have htelescope (σ : Fin (Fintype.card A) ≃ A) :
+      ∑ i : A, (G.cost (insert i (orderPredecessors σ i)) - G.cost (orderPredecessors σ i)) =
         G.cost Finset.univ := by
-    intro σ
-    let pref : ℕ → Finset A := fun m => Finset.univ.filter (fun j : A => (σ.symm j : ℕ) < m)
-    have hpref0 : pref 0 = ∅ := by
-      ext j
-      simp [pref]
-    have hprefN : pref (Fintype.card A) = Finset.univ := by
-      ext j
-      simp [pref]
+    let pref (m : ℕ) : Finset A := Finset.univ.filter fun j : A => (σ.symm j : ℕ) < m
     rw [← Equiv.sum_comp σ]
-    have hstep : ∀ k : Fin (Fintype.card A),
+    have hstep (k : Fin (Fintype.card A)) :
         G.cost (insert (σ k) (orderPredecessors σ (σ k))) -
           G.cost (orderPredecessors σ (σ k)) =
         G.cost (pref ((k : ℕ) + 1)) - G.cost (pref (k : ℕ)) := by
-      intro k
       have hpred : orderPredecessors σ (σ k) = pref (k : ℕ) := by
         ext j
         simp only [orderPredecessors, pref, Finset.mem_filter, Finset.mem_univ, true_and,
@@ -544,10 +466,12 @@ theorem shapleyValue_isEfficient : IsEfficientValue (shapleyValue (A := A)) := b
       rw [hins, hpred]
     rw [Finset.sum_congr rfl fun k _ => hstep k,
       Fin.sum_univ_eq_sum_range (fun m => G.cost (pref (m + 1)) - G.cost (pref m)),
-      Finset.sum_range_sub (fun m => G.cost (pref m)), hprefN, hpref0, G.cost_empty, sub_zero]
+      Finset.sum_range_sub (fun m => G.cost (pref m)),
+      show pref (Fintype.card A) = Finset.univ by ext j; simp [pref],
+      show pref 0 = ∅ by ext j; simp [pref], G.cost_empty, sub_zero]
   rw [Finset.sum_congr rfl fun σ _ => htelescope σ, Finset.sum_const, Finset.card_univ,
-    Fintype.card_equiv (Fintype.equivFin A).symm, Fintype.card_fin, nsmul_eq_mul]
-  rw [inv_mul_cancel_left₀ (by positivity)]
+    Fintype.card_equiv (Fintype.equivFin A).symm, Fintype.card_fin, nsmul_eq_mul,
+    inv_mul_cancel_left₀ (by positivity)]
 
 /-- `shapleyValue` satisfies **Anonymity**. -/
 theorem shapleyValue_isAnonymous : IsAnonymousValue (shapleyValue (A := A)) := by
@@ -624,45 +548,33 @@ private theorem value_unanimityGame_of_axioms {φ : CostSharingGame A → A → 
     (heff : IsEfficientValue φ) (hsym : IsSymmetricValue φ) (hdum : SatisfiesDummy φ)
     (T : Finset A) (hT : T.Nonempty) (w : ℝ) (i : A) :
     φ (unanimityGame T hT w) i = if i ∈ T then w / (T.card : ℝ) else 0 := by
-  have hdum_out : ∀ j ∉ T, φ (unanimityGame T hT w) j = 0 := by
-    intro j hjT
-    refine hdum _ j fun S _ => ?_
-    have hiff : T ⊆ insert j S ↔ T ⊆ S :=
-      ⟨fun h x hx => (Finset.mem_insert.1 (h hx)).resolve_left (fun hxj => hjT (hxj ▸ hx)),
-       fun h => h.trans (Finset.subset_insert j S)⟩
-    simp only [unanimityGame_cost, hiff]
-  have hsym_in : ∀ j ∈ T, ∀ k ∈ T,
-      φ (unanimityGame T hT w) j = φ (unanimityGame T hT w) k := by
-    intro j hjT k hkT
-    refine hsym _ j k fun S hjS hkS => ?_
-    simp only [unanimityGame]
-    by_cases hjk : j = k
-    · subst hjk; rfl
-    · have hnj : ¬ T ⊆ insert j S := fun h =>
-        hkS ((Finset.mem_insert.1 (h hkT)).resolve_left (Ne.symm hjk))
-      have hnk : ¬ T ⊆ insert k S := fun h =>
-        hjS ((Finset.mem_insert.1 (h hjT)).resolve_left hjk)
-      simp only [hnj, hnk, ↓reduceIte]
+  have hdum_out (j : A) (hjT : j ∉ T) : φ (unanimityGame T hT w) j = 0 :=
+    hdum _ j fun S _ => by
+      have hiff : T ⊆ insert j S ↔ T ⊆ S :=
+        ⟨fun h x hx => (Finset.mem_insert.1 (h hx)).resolve_left fun hxj => hjT (hxj ▸ hx),
+         fun h => h.trans (Finset.subset_insert j S)⟩
+      simp only [unanimityGame_cost, hiff]
+  have hsym_in (j : A) (hjT : j ∈ T) (k : A) (hkT : k ∈ T) :
+      φ (unanimityGame T hT w) j = φ (unanimityGame T hT w) k :=
+    hsym _ j k fun S hjS hkS => by
+      by_cases hjk : j = k
+      · subst hjk; rfl
+      · have hnj : ¬ T ⊆ insert j S := fun h =>
+          hkS ((Finset.mem_insert.1 (h hkT)).resolve_left (Ne.symm hjk))
+        have hnk : ¬ T ⊆ insert k S := fun h =>
+          hjS ((Finset.mem_insert.1 (h hjT)).resolve_left hjk)
+        simp only [unanimityGame_cost, hnj, hnk, ↓reduceIte]
   by_cases hiT : i ∈ T
   · simp only [hiT, ↓reduceIte]
-    have htot := heff (unanimityGame T hT w)
-    have huniv_cost : (unanimityGame T hT w).cost Finset.univ = w := by
-      simp only [unanimityGame, Finset.subset_univ T, ↓reduceIte]
-    rw [huniv_cost] at htot
-    have hsplit : (∑ j : A, φ (unanimityGame T hT w) j) = (T.card : ℝ) *
-        φ (unanimityGame T hT w) i := by
-      calc
-        (∑ j : A, φ (unanimityGame T hT w) j)
-          = ∑ j ∈ T, φ (unanimityGame T hT w) j :=
-            (Finset.sum_subset (Finset.subset_univ T) fun j _ hjT => hdum_out j hjT).symm
-        _ = ∑ _j ∈ T, φ (unanimityGame T hT w) i :=
-            Finset.sum_congr rfl fun j hj => hsym_in j hj i hiT
-        _ = (T.card : ℝ) * φ (unanimityGame T hT w) i := by rw [Finset.sum_const, nsmul_eq_mul]
-    rw [hsplit] at htot
+    have htot : ∑ j : A, φ (unanimityGame T hT w) j = w := by
+      simpa [unanimityGame_cost] using heff (unanimityGame T hT w)
+    have hsplit : ∑ j : A, φ (unanimityGame T hT w) j =
+        (T.card : ℝ) * φ (unanimityGame T hT w) i := by
+      rw [← Finset.sum_subset (Finset.subset_univ T) fun j _ hjT => hdum_out j hjT,
+        Finset.sum_congr rfl fun j hj => hsym_in j hj i hiT, Finset.sum_const, nsmul_eq_mul]
     have hcard_pos : (0 : ℝ) < T.card := by exact_mod_cast Finset.card_pos.2 hT
     exact eq_div_of_mul_eq hcard_pos.ne' (by linarith)
-  · simp only [hiT, ↓reduceIte]
-    exact hdum_out i hiT
+  · simp only [hiT, ↓reduceIte, hdum_out i hiT]
 
 omit [Fintype A] in
 private theorem value_sum_of_isAdditive {φ : CostSharingGame A → A → ℝ}
@@ -798,62 +710,28 @@ private theorem shapleyWeight_split {t s : ℕ} (hs : s ≤ t) :
 Shapley cost-sharing scheme `G.shapleyScheme` is **cross-monotone**. -/
 theorem IsSubmodular.shapleyScheme_isCrossMonotone {G : CostSharingGame A}
     (hsub : G.IsSubmodular) : G.shapleyScheme.IsCrossMonotone := by
-  -- Single-agent step: adding `j ∉ T` never increases the Shapley share of `i ∈ T`.
-  have hstep : ∀ (T : Finset A) (j : A), j ∉ T → ∀ i ∈ T,
-      G.shapleyScheme.share (insert j T) i ≤ G.shapleyScheme.share T i := by
-    intro T j hjT i hiT
-    have hji : j ≠ i := fun h => hjT (h ▸ hiT)
-    set E := T.erase i
-    have hjE : j ∉ E := fun h => hjT (Finset.erase_subset i T h)
-    have herase_ins : (insert j T).erase i = insert j E := by
-      ext x
-      simp only [E, Finset.mem_erase, Finset.mem_insert]
-      by_cases hxi : x = i <;> simp [hxi, hji.symm]
-    set t := E.card
-    have hT_card : T.card = t + 1 := (Finset.card_erase_add_one hiT).symm
-    have hinsT_card : (insert j T).card = t + 2 := by
-      rw [Finset.card_insert_of_notMem hjT, hT_card]
-    simp only [shapleyScheme, hiT, Finset.mem_insert_of_mem hiT, ↓reduceIte, herase_ins,
-      hT_card, hinsT_card]
-    rw [Finset.sum_powerset_insert hjE, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun S hS => ?_
-    have hjS : j ∉ S := fun hj => hjE (Finset.mem_powerset.1 hS hj)
-    rw [Finset.card_insert_of_notMem hjS]
-    have hs_le : S.card ≤ t := Finset.card_le_card (Finset.mem_powerset.1 hS)
-    have hiS : i ∉ S := fun hi => (Finset.mem_erase.1 (Finset.mem_powerset.1 hS hi)).1 rfl
-    have hi_insjS : i ∉ insert j S := by simp [hji.symm, hiS]
-    have hdim : G.cost (insert i (insert j S)) - G.cost (insert j S) ≤
-        G.cost (insert i S) - G.cost S :=
-      hsub.marginalGain_le i (Finset.subset_insert j S) hi_insjS
-    have hw_nn : 0 ≤ shapleyWeight (t + 2) (S.card + 1) := shapleyWeight_nonneg _ _
-    calc
-      shapleyWeight (t + 2) S.card * (G.cost (insert i S) - G.cost S) +
-          shapleyWeight (t + 2) (S.card + 1) *
-            (G.cost (insert i (insert j S)) - G.cost (insert j S))
-        ≤ shapleyWeight (t + 2) S.card * (G.cost (insert i S) - G.cost S) +
-            shapleyWeight (t + 2) (S.card + 1) * (G.cost (insert i S) - G.cost S) :=
-          add_le_add le_rfl (mul_le_mul_of_nonneg_left hdim hw_nn)
-      _ = (shapleyWeight (t + 2) S.card + shapleyWeight (t + 2) (S.card + 1)) *
-            (G.cost (insert i S) - G.cost S) := (add_mul _ _ _).symm
-      _ = shapleyWeight (t + 1) S.card * (G.cost (insert i S) - G.cost S) := by
-          rw [shapleyWeight_split hs_le]
-  -- Induct on `D = T₂ \ T₁`.
-  intro T₁ T₂ hT₁₂ i hiT₁
-  have hind : ∀ D : Finset A, Disjoint T₁ D →
-      G.shapleyScheme.share (T₁ ∪ D) i ≤ G.shapleyScheme.share T₁ i := by
-    intro D
-    induction D using Finset.induction_on with
-    | empty =>
-      intro _
-      simp
-    | insert j D hjD ih =>
-      intro hdisj
-      obtain ⟨hjT₁, hdisj'⟩ := Finset.disjoint_insert_right.1 hdisj
-      have hj_not : j ∉ T₁ ∪ D := by simp [hjT₁, hjD]
-      rw [Finset.union_insert]
-      exact (hstep (T₁ ∪ D) j hj_not i (Finset.subset_union_left hiT₁)).trans (ih hdisj')
-  have h := hind (T₂ \ T₁) Finset.disjoint_sdiff
-  rwa [Finset.union_sdiff_of_subset hT₁₂] at h
+  refine CostSharingScheme.IsCrossMonotone.of_insert fun T j hjT i hiT => ?_
+  have hji : j ≠ i := fun h => hjT (h ▸ hiT)
+  set E := T.erase i
+  have hjE : j ∉ E := fun h => hjT (Finset.erase_subset i T h)
+  have hT_card : T.card = E.card + 1 := (Finset.card_erase_add_one hiT).symm
+  have hinsT_card : (insert j T).card = E.card + 2 := by
+    rw [Finset.card_insert_of_notMem hjT, hT_card]
+  simp only [shapleyScheme, hiT, Finset.mem_insert_of_mem hiT, ↓reduceIte,
+    Finset.erase_insert_of_ne hji, hinsT_card, hT_card]
+  rw [Finset.sum_powerset_insert hjE, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun S hS => ?_
+  have hSE : S ⊆ E := Finset.mem_powerset.1 hS
+  have hjS : j ∉ S := fun hj => hjE (hSE hj)
+  have hiS : i ∉ S := fun hi => (Finset.mem_erase.1 (hSE hi)).1 rfl
+  rw [Finset.card_insert_of_notMem hjS]
+  have hdim : G.cost (insert i (insert j S)) - G.cost (insert j S) ≤
+      G.cost (insert i S) - G.cost S :=
+    hsub.marginalGain_le i (Finset.subset_insert j S) (by simp [hji.symm, hiS])
+  have hsplit := shapleyWeight_split (Finset.card_le_card hSE)
+  have hw := mul_le_mul_of_nonneg_left hdim (shapleyWeight_nonneg (E.card + 2) (S.card + 1))
+  rw [← hsplit, add_mul]
+  linarith
 
 /-- **Shapley (1953)** ([JainMahdian2007], Section 15.6.1, p. 403): for any submodular cost-sharing
 game `G`, `shapleyValue G` lies in the **core** of `G` (immediate from Exercise 15.2 and
@@ -910,22 +788,13 @@ theorem nashProduct_apply (B : BargainingProblem) (x : ℝ × ℝ) :
   rfl
 
 theorem isCompact_individuallyRational (B : BargainingProblem) :
-    IsCompact B.individuallyRational := by
-  have hclosed : IsClosed {x : ℝ × ℝ | B.disagreement.1 ≤ x.1 ∧ B.disagreement.2 ≤ x.2} :=
-    (isClosed_le continuous_const continuous_fst).inter
-      (isClosed_le continuous_const continuous_snd)
-  exact B.isCompact.inter_right hclosed
+    IsCompact B.individuallyRational :=
+  B.isCompact.inter_right ((isClosed_le continuous_const continuous_fst).inter
+    (isClosed_le continuous_const continuous_snd))
 
 theorem convex_individuallyRational (B : BargainingProblem) :
-    Convex ℝ B.individuallyRational := by
-  refine B.convex.inter ?_
-  intro x hx y hy a b ha hb hab
-  obtain rfl : b = 1 - a := by linarith
-  simp only [Set.mem_ofPred_eq, Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add,
-    smul_eq_mul] at hx hy ⊢
-  -- `d = a • d + (1 - a) • d ≤ a • x + (1 - a) • y` in each coordinate.
-  exact ⟨by linarith [mul_le_mul_of_nonneg_left hx.1 ha, mul_le_mul_of_nonneg_left hy.1 hb],
-    by linarith [mul_le_mul_of_nonneg_left hx.2 ha, mul_le_mul_of_nonneg_left hy.2 hb]⟩
+    Convex ℝ B.individuallyRational :=
+  B.convex.inter ((convex_Ici B.disagreement.1).prod (convex_Ici B.disagreement.2))
 
 theorem individuallyRational_nonempty (B : BargainingProblem) :
     B.individuallyRational.Nonempty :=
@@ -953,7 +822,9 @@ def mapAffine (B : BargainingProblem) (a₁ a₂ : ℝ) (ha₁ : 0 < a₁) (ha�
       ((continuous_const.mul continuous_snd).add continuous_const)
   exists_strictlyIR := by
     obtain ⟨x, hx, hx₁, hx₂⟩ := B.exists_strictlyIR
-    exact ⟨(a₁ * x.1 + b₁, a₂ * x.2 + b₂), ⟨x, hx, rfl⟩, by nlinarith, by nlinarith⟩
+    exact ⟨(a₁ * x.1 + b₁, a₂ * x.2 + b₂), ⟨x, hx, rfl⟩,
+      by linarith [mul_lt_mul_of_pos_left hx₁ ha₁],
+      by linarith [mul_lt_mul_of_pos_left hx₂ ha₂]⟩
 
 @[simp]
 theorem mapAffine_feasible (B : BargainingProblem) (a₁ a₂ : ℝ) (ha₁ : 0 < a₁) (ha₂ : 0 < a₂)
@@ -1038,7 +909,8 @@ theorem nashBargainingSolution_unique_maximizer (B : BargainingProblem) {y : ℝ
     y = nashBargainingSolution B := by
   set x := nashBargainingSolution B
   have hxIR := nashBargainingSolution_mem_individuallyRational B
-  have heq_prod : B.nashProduct y = B.nashProduct x :=
+  have hprod : (y.1 - B.disagreement.1) * (y.2 - B.disagreement.2) =
+      (x.1 - B.disagreement.1) * (x.2 - B.disagreement.2) :=
     le_antisymm (le_nashProduct_nashBargainingSolution B hy) hge
   obtain ⟨hx₁, hx₂⟩ := disagreement_lt_nashBargainingSolution B
   set u₁ := x.1 - B.disagreement.1
@@ -1047,41 +919,27 @@ theorem nashBargainingSolution_unique_maximizer (B : BargainingProblem) {y : ℝ
   set v₂ := y.2 - B.disagreement.2
   have hu₁ : 0 < u₁ := sub_pos.2 hx₁
   have hu₂ : 0 < u₂ := sub_pos.2 hx₂
-  have hv₁_nn : 0 ≤ v₁ := sub_nonneg.2 hy.2.1
-  have hv₂_nn : 0 ≤ v₂ := sub_nonneg.2 hy.2.2
-  have hprod : v₁ * v₂ = u₁ * u₂ := heq_prod
-  -- Midpoint `m = (1/2) • x + (1/2) • y ∈ B.individuallyRational`.
-  let m : ℝ × ℝ := ((1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y)
-  have hmIR : m ∈ B.individuallyRational :=
-    B.convex_individuallyRational hxIR hy (by norm_num) (by norm_num) (by norm_num)
-  have hm_le : B.nashProduct m ≤ B.nashProduct x := le_nashProduct_nashBargainingSolution B hmIR
+  let m : ℝ × ℝ := (1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y
+  have hm_le : B.nashProduct m ≤ B.nashProduct x :=
+    le_nashProduct_nashBargainingSolution B
+      (B.convex_individuallyRational hxIR hy (by norm_num) (by norm_num) (by norm_num))
   have hm_prod : 4 * B.nashProduct m = (u₁ + v₁) * (u₂ + v₂) := by
     simp only [BargainingProblem.nashProduct, m, Prod.fst_add, Prod.snd_add, Prod.smul_fst,
       Prod.smul_snd, smul_eq_mul, u₁, u₂, v₁, v₂]
     ring
-  have hdiff_nonpos : (u₁ - v₁) * (v₂ - u₂) ≤ 0 := by
-    have : (u₁ + v₁) * (u₂ + v₂) ≤ 4 * (u₁ * u₂) := by
-      rw [← hm_prod]
-      exact mul_le_mul_of_nonneg_left hm_le (by norm_num)
-    nlinarith [hprod]
-  have hu₁_eq_v₁ : u₁ = v₁ := by
-    rcases lt_trichotomy u₁ v₁ with hlt | heq | hgt
-    · have hv₂_lt : v₂ < u₂ := by
-        by_contra hge₂
-        nlinarith [not_lt.1 hge₂]
-      have : 0 < (u₁ - v₁) * (v₂ - u₂) := mul_pos_of_neg_of_neg (sub_neg.2 hlt) (sub_neg.2 hv₂_lt)
-      linarith
-    · exact heq
-    · have hu₂_lt : u₂ < v₂ := by
-        by_contra hge₂
-        nlinarith [not_lt.1 hge₂]
-      have : 0 < (u₁ - v₁) * (v₂ - u₂) := mul_pos (sub_pos.2 hgt) (sub_pos.2 hu₂_lt)
-      linarith
-  have hu₂_eq_v₂ : u₂ = v₂ :=
-    mul_left_cancel₀ hu₁.ne' (by rw [← hu₁_eq_v₁] at hprod; exact hprod.symm)
-  ext
-  · dsimp only [u₁, v₁] at hu₁_eq_v₁; linarith
-  · dsimp only [u₂, v₂] at hu₂_eq_v₂; linarith
+  have hsum : u₁ * v₂ + v₁ * u₂ - 2 * (u₁ * u₂) ≤ 0 := by
+    have : (u₁ + v₁) * (u₂ + v₂) - (u₁ * u₂ + v₁ * v₂) = u₁ * v₂ + v₁ * u₂ := by ring
+    change B.nashProduct m ≤ u₁ * u₂ at hm_le
+    linarith
+  have hid : u₁ * (v₂ - u₂) ^ 2 =
+      v₂ * (u₁ * v₂ + v₁ * u₂ - 2 * (u₁ * u₂)) + u₂ * (u₁ * u₂ - v₁ * v₂) := by ring
+  have hsq_nonpos : u₁ * (v₂ - u₂) ^ 2 ≤ 0 := by
+    rw [hid, hprod, sub_self, mul_zero, add_zero]
+    exact mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.2 hy.2.2) hsum
+  have hv₂_eq : v₂ = u₂ := sub_eq_zero.1 <| sq_eq_zero_iff.1 <|
+    le_antisymm (nonpos_of_mul_nonpos_right hsq_nonpos hu₁) (sq_nonneg _)
+  have hv₁_eq : v₁ = u₁ := mul_right_cancel₀ hu₂.ne' (hv₂_eq ▸ hprod)
+  ext <;> dsimp only [u₁, u₂, v₁, v₂] at hv₁_eq hv₂_eq <;> linarith
 
 /-- A **bargaining solution** selects a feasible outcome `φ B ∈ B.feasible` for every bargaining
 problem `B` ([JainMahdian2007], Definition 15.27). -/
@@ -1158,32 +1016,26 @@ theorem nashBargainingSolution_isScaleInvariant :
   intro B a₁ a₂ ha₁ ha₂ b₁ b₂
   set B' := B.mapAffine a₁ a₂ ha₁ ha₂ b₁ b₂
   set x := nashBargainingSolution B
-  let Tx : ℝ × ℝ := (a₁ * x.1 + b₁, a₂ * x.2 + b₂)
   have hxIR := nashBargainingSolution_mem_individuallyRational B
-  have hTxIR : Tx ∈ B'.individuallyRational :=
-    ⟨by
-      rw [show B'.feasible = _ from BargainingProblem.mapAffine_feasible B a₁ a₂ ha₁ ha₂ b₁ b₂]
-      exact ⟨x, hxIR.1, rfl⟩,
-      by simp only [Tx, B', BargainingProblem.mapAffine_disagreement]; nlinarith [hxIR.2.1],
-      by simp only [Tx, B', BargainingProblem.mapAffine_disagreement]; nlinarith [hxIR.2.2]⟩
+  have hTxIR : (a₁ * x.1 + b₁, a₂ * x.2 + b₂) ∈ B'.individuallyRational :=
+    ⟨⟨x, hxIR.1, rfl⟩,
+      by simp only [B', BargainingProblem.mapAffine_disagreement]
+         linarith [mul_le_mul_of_nonneg_left hxIR.2.1 ha₁.le],
+      by simp only [B', BargainingProblem.mapAffine_disagreement]
+         linarith [mul_le_mul_of_nonneg_left hxIR.2.2 ha₂.le]⟩
   refine (nashBargainingSolution_unique_maximizer B' hTxIR ?_).symm
-  obtain ⟨hy_mem, hy₁, hy₂⟩ := nashBargainingSolution_mem_individuallyRational B'
-  rw [show B'.feasible = _ from BargainingProblem.mapAffine_feasible B a₁ a₂ ha₁ ha₂ b₁ b₂]
-    at hy_mem
-  obtain ⟨y, hy, hy_eq⟩ := hy_mem
-  have hyIR : y ∈ B.individuallyRational := by
-    rw [← hy_eq] at hy₁ hy₂
-    simp only [B', BargainingProblem.mapAffine_disagreement] at hy₁ hy₂
-    exact ⟨hy, by nlinarith, by nlinarith⟩
-  have hle := le_nashProduct_nashBargainingSolution B hyIR
-  rw [← hy_eq]
-  have hscale : ∀ z : ℝ × ℝ,
+  obtain ⟨⟨y, hy, hy_eq⟩, hy₁, hy₂⟩ := nashBargainingSolution_mem_individuallyRational B'
+  rw [← hy_eq] at hy₁ hy₂ ⊢
+  have hyIR : y ∈ B.individuallyRational :=
+    ⟨hy, le_of_mul_le_mul_left (le_of_add_le_add_right hy₁) ha₁,
+      le_of_mul_le_mul_left (le_of_add_le_add_right hy₂) ha₂⟩
+  have hscale (z : ℝ × ℝ) :
       B'.nashProduct (a₁ * z.1 + b₁, a₂ * z.2 + b₂) = (a₁ * a₂) * B.nashProduct z := by
-    intro z
     simp only [BargainingProblem.nashProduct, B', BargainingProblem.mapAffine_disagreement]
     ring
-  rw [hscale y, show Tx = (a₁ * x.1 + b₁, a₂ * x.2 + b₂) from rfl, hscale x]
-  exact mul_le_mul_of_nonneg_left hle (mul_pos ha₁ ha₂).le
+  rw [hscale y, hscale x]
+  exact mul_le_mul_of_nonneg_left
+    (le_nashProduct_nashBargainingSolution B hyIR) (mul_pos ha₁ ha₂).le
 
 theorem nashBargainingSolution_satisfiesIIA :
     SatisfiesIIA nashBargainingSolution := by
@@ -1204,68 +1056,39 @@ private theorem sum_le_two_of_unit_nashMax {B : BargainingProblem} (hd : B.disag
     (hx : nashBargainingSolution B = (1, 1)) {y : ℝ × ℝ} (hy : y ∈ B.feasible) :
     y.1 + y.2 ≤ 2 := by
   by_contra hgt
-  set δ : ℝ := y.1 + y.2 - 2
-  have hδ : 0 < δ := by linarith
-  set M : ℝ := |y.1 - 1| + |y.2 - 1| + |(y.1 - 1) * (y.2 - 1)| + 1
-  have hM_one : 1 ≤ M := by
-    dsimp only [M]
-    linarith [abs_nonneg (y.1 - 1), abs_nonneg (y.2 - 1), abs_nonneg ((y.1 - 1) * (y.2 - 1))]
-  have hM_pos : 0 < M := by positivity
-  let t : ℝ := min (1 / (2 * M)) (δ / (2 * M))
-  have ht_pos : 0 < t := lt_min (div_pos (by norm_num) (by positivity)) (div_pos hδ (by positivity))
-  have htM_half : t * M ≤ 1 / 2 := by
-    have ht1 : t ≤ 1 / (2 * M) := min_le_left _ _
-    have := (le_div_iff₀ (by positivity : 0 < 2 * M)).1 ht1
-    linarith
-  have ht_le_half : t ≤ 1 / 2 := by
-    have : t * 1 ≤ t * M := mul_le_mul_of_nonneg_left hM_one ht_pos.le
-    linarith
-  have htM_δ : t * M ≤ δ / 2 := by
-    have ht2 : t ≤ δ / (2 * M) := min_le_right _ _
-    have := (le_div_iff₀ (by positivity : 0 < 2 * M)).1 ht2
-    linarith
-  have h1_mem : ((1 : ℝ), (1 : ℝ)) ∈ B.feasible := hx ▸ nashBargainingSolution_mem B
+  set a : ℝ := y.1 - 1
+  set b : ℝ := y.2 - 1
+  have hab : 0 < a + b := by dsimp only [a, b]; linarith
+  set D₁ : ℝ := |a| + |b| + 1
+  set D₂ : ℝ := |a * b| + 1
+  have hD₁ : 1 ≤ D₁ := by dsimp only [D₁]; linarith [abs_nonneg a, abs_nonneg b]
+  have hD₂ : 0 < D₂ := by positivity
+  let t : ℝ := min (1 / D₁) ((a + b) / (2 * D₂))
+  have ht_pos : 0 < t := lt_min (by positivity) (by positivity)
+  have htD₁ : t * D₁ ≤ 1 := (le_div_iff₀ (by positivity)).1 (min_le_left _ _)
+  have ht_le1 : t ≤ 1 := by linarith [mul_le_mul_of_nonneg_left hD₁ ht_pos.le]
+  have htD₂ : t * (2 * D₂) ≤ a + b := (le_div_iff₀ (by positivity)).1 (min_le_right _ _)
   let z : ℝ × ℝ := (1 - t) • ((1 : ℝ), (1 : ℝ)) + t • y
-  have hz_mem : z ∈ B.feasible :=
-    B.convex h1_mem hy (by linarith) ht_pos.le (by ring)
-  have hz_coords : z = (1 + t * (y.1 - 1), 1 + t * (y.2 - 1)) := by
-    ext <;> simp only [z, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
+  have hz_eq : z = (1 + t * a, 1 + t * b) := by
+    ext <;> simp only [z, a, b, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
       smul_eq_mul] <;> ring
-  have hshift_nn : ∀ r : ℝ, |r| ≤ M → 0 ≤ 1 + t * r := fun r hr => by
-    have hmul : t * (-M) ≤ t * r :=
-      mul_le_mul_of_nonneg_left (by linarith [neg_abs_le r]) ht_pos.le
+  have hcoord (r : ℝ) (hr : |r| ≤ D₁) : 0 ≤ 1 + t * r := by
+    have h1 := mul_le_mul_of_nonneg_left (neg_abs_le r) ht_pos.le
+    have h2 := mul_le_mul_of_nonneg_left hr ht_pos.le
     linarith
-  have hz₁_nn : 0 ≤ z.1 := by
-    rw [hz_coords]
-    exact hshift_nn (y.1 - 1) (by
-      dsimp only [M]; linarith [abs_nonneg (y.2 - 1), abs_nonneg ((y.1 - 1) * (y.2 - 1))])
-  have hz₂_nn : 0 ≤ z.2 := by
-    rw [hz_coords]
-    exact hshift_nn (y.2 - 1) (by
-      dsimp only [M]; linarith [abs_nonneg (y.1 - 1), abs_nonneg ((y.1 - 1) * (y.2 - 1))])
-  have hzIR : z ∈ B.individuallyRational := ⟨hz_mem, hd ▸ hz₁_nn, hd ▸ hz₂_nn⟩
+  have hzIR : z ∈ B.individuallyRational :=
+    ⟨B.convex (hx ▸ nashBargainingSolution_mem B) hy (by linarith) ht_pos.le (by ring),
+      hd ▸ hz_eq ▸ hcoord a (by dsimp only [D₁]; linarith [abs_nonneg b]),
+      hd ▸ hz_eq ▸ hcoord b (by dsimp only [D₁]; linarith [abs_nonneg a])⟩
   have hle_max : B.nashProduct z ≤ 1 := by
-    have h := le_nashProduct_nashBargainingSolution B hzIR
-    have h1 : B.nashProduct (nashBargainingSolution B) = 1 := by
-      rw [hx, BargainingProblem.nashProduct, hd]
-      norm_num
+    simpa [hx, BargainingProblem.nashProduct, hd] using le_nashProduct_nashBargainingSolution B hzIR
+  have hlin : 0 < a + b + t * (a * b) := by
+    have h1 := mul_le_mul_of_nonneg_left (neg_abs_le (a * b)) ht_pos.le
+    have h2 := mul_le_mul_of_nonneg_left (by dsimp only [D₂]; linarith : |a * b| ≤ D₂) ht_pos.le
     linarith
-  have hquad_low : -(t * (δ / 2)) ≤ t ^ 2 * ((y.1 - 1) * (y.2 - 1)) := by
-    have hlow : -M ≤ (y.1 - 1) * (y.2 - 1) := by
-      dsimp only [M]
-      linarith [abs_nonneg (y.1 - 1), abs_nonneg (y.2 - 1), neg_abs_le ((y.1 - 1) * (y.2 - 1))]
-    have hmul1 : t ^ 2 * (-M) ≤ t ^ 2 * ((y.1 - 1) * (y.2 - 1)) :=
-      mul_le_mul_of_nonneg_left hlow (sq_nonneg t)
-    have hmul2 : t * (t * M) ≤ t * (δ / 2) :=
-      mul_le_mul_of_nonneg_left htM_δ ht_pos.le
-    have hsq : t ^ 2 * (-M) = -(t * (t * M)) := by ring
-    linarith
-  have hz_prod : B.nashProduct z = 1 + t * δ + t ^ 2 * ((y.1 - 1) * (y.2 - 1)) := by
-    rw [BargainingProblem.nashProduct, hz_coords, hd]
-    dsimp only [δ]
-    ring
-  have hpos_step : 0 < t * (δ / 2) := by positivity
-  linarith
+  have hz_prod : B.nashProduct z = 1 + t * (a + b + t * (a * b)) := by
+    rw [BargainingProblem.nashProduct, hz_eq, hd]; ring
+  linarith [mul_pos ht_pos hlin]
 
 /-- **Theorem 15.28 (Nash's bargaining uniqueness theorem)** (Nash 1950; [JainMahdian2007],
 Definition 15.27 & Theorem 15.28, pp. 404–405): any bargaining solution satisfying Weak Pareto
@@ -1286,49 +1109,39 @@ theorem eq_nashBargainingSolution_of_axioms {φ : BargainingProblem → ℝ × �
   set u₂ : ℝ := x.2 - d.2
   have hu₁ : 0 < u₁ := sub_pos.2 hd₁
   have hu₂ : 0 < u₂ := sub_pos.2 hd₂
-  let a₁ : ℝ := u₁⁻¹
-  let a₂ : ℝ := u₂⁻¹
-  have ha₁ : 0 < a₁ := inv_pos.2 hu₁
-  have ha₂ : 0 < a₂ := inv_pos.2 hu₂
-  let b₁ : ℝ := -(a₁ * d.1)
-  let b₂ : ℝ := -(a₂ * d.2)
-  set B' := B.mapAffine a₁ a₂ ha₁ ha₂ b₁ b₂
+  have ha₁ : 0 < u₁⁻¹ := inv_pos.2 hu₁
+  have ha₂ : 0 < u₂⁻¹ := inv_pos.2 hu₂
+  set B' := B.mapAffine u₁⁻¹ u₂⁻¹ ha₁ ha₂ (-(u₁⁻¹ * d.1)) (-(u₂⁻¹ * d.2))
   have hd' : B'.disagreement = (0, 0) := by
-    ext <;> simp only [B', BargainingProblem.mapAffine_disagreement, b₁, b₂] <;> ring
+    ext <;> simp only [B', BargainingProblem.mapAffine_disagreement] <;> ring
   have hx' : nashBargainingSolution B' = (1, 1) := by
     rw [nashBargainingSolution_isScaleInvariant]
-    ext <;> dsimp only [a₁, a₂, b₁, b₂] <;> rw [← sub_eq_add_neg, ← mul_sub]
-    exacts [inv_mul_cancel₀ hu₁.ne', inv_mul_cancel₀ hu₂.ne']
-  have hsum_le : ∀ y ∈ B'.feasible, y.1 + y.2 ≤ 2 :=
-    fun _ hy => sum_le_two_of_unit_nashMax hd' hx' hy
-  -- Enclose `B'.feasible` inside a compact, convex, symmetric triangle `H`.
-  have hcont_bound : ContinuousOn (fun y : ℝ × ℝ => max (-y.1) (-y.2)) B'.feasible :=
-    (continuous_fst.neg.max continuous_snd.neg).continuousOn
-  obtain ⟨y₀, _, hy₀_max⟩ :=
-    B'.isCompact.exists_isMaxOn ⟨B'.disagreement, B'.disagreement_mem⟩ hcont_bound
+    ext
+    · change u₁⁻¹ * x.1 + -(u₁⁻¹ * d.1) = 1
+      rw [← sub_eq_add_neg, ← mul_sub]
+      exact inv_mul_cancel₀ hu₁.ne'
+    · change u₂⁻¹ * x.2 + -(u₂⁻¹ * d.2) = 1
+      rw [← sub_eq_add_neg, ← mul_sub]
+      exact inv_mul_cancel₀ hu₂.ne'
+  obtain ⟨y₀, _, hy₀_max⟩ := B'.isCompact.exists_isMaxOn ⟨B'.disagreement, B'.disagreement_mem⟩
+    ((continuous_fst.neg.max continuous_snd.neg).continuousOn :
+      ContinuousOn (fun y : ℝ × ℝ => max (-y.1) (-y.2)) B'.feasible)
   let R : ℝ := max 1 (max (-y₀.1) (-y₀.2))
   have hR_one : 1 ≤ R := le_max_left _ _
   let H : Set (ℝ × ℝ) := {y : ℝ × ℝ | -R ≤ y.1 ∧ -R ≤ y.2 ∧ y.1 + y.2 ≤ 2}
-  have h0_mem_H : ((0 : ℝ), (0 : ℝ)) ∈ H := ⟨by linarith, by linarith, by norm_num⟩
   have h1_mem_H : ((1 : ℝ), (1 : ℝ)) ∈ H := ⟨by linarith, by linarith, by norm_num⟩
-  have hsub_H : B'.feasible ⊆ H := by
-    intro y hy
-    have hmax_le : max (-y.1) (-y.2) ≤ R :=
-      (isMaxOn_iff.1 hy₀_max y hy).trans (le_max_right _ _)
-    have hy₁ : -y.1 ≤ R := (le_max_left _ _).trans hmax_le
-    have hy₂ : -y.2 ≤ R := (le_max_right _ _).trans hmax_le
-    exact ⟨by linarith, by linarith, hsum_le y hy⟩
-  have hH_convex : Convex ℝ H := by
-    intro p hp q hq u v hu hv huv
+  have hsub_H : B'.feasible ⊆ H := fun y hy => by
+    have hmax : max (-y.1) (-y.2) ≤ R := (isMaxOn_iff.1 hy₀_max y hy).trans (le_max_right 1 _)
+    exact ⟨by linarith [le_max_left (-y.1) (-y.2)], by linarith [le_max_right (-y.1) (-y.2)],
+      sum_le_two_of_unit_nashMax hd' hx' hy⟩
+  have hH_convex : Convex ℝ H := fun p hp q hq u v hu hv huv => by
     simp only [H, Set.mem_ofPred_eq, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
       smul_eq_mul] at hp hq ⊢
-    refine ⟨?_, ?_, ?_⟩
-    · have : -R = u * (-R) + v * (-R) := by linear_combination -R * huv.symm
-      nlinarith [hp.1, hq.1]
-    · have : -R = u * (-R) + v * (-R) := by linear_combination -R * huv.symm
-      nlinarith [hp.2.1, hq.2.1]
-    · have : 2 = u * 2 + v * 2 := by linear_combination 2 * huv.symm
-      nlinarith [hp.2.2, hq.2.2]
+    have hR : u * (-R) + v * (-R) = -R := by linear_combination -R * huv
+    have h2 : u * 2 + v * 2 = 2 := by linear_combination 2 * huv
+    exact ⟨by linarith [mul_le_mul_of_nonneg_left hp.1 hu, mul_le_mul_of_nonneg_left hq.1 hv],
+      by linarith [mul_le_mul_of_nonneg_left hp.2.1 hu, mul_le_mul_of_nonneg_left hq.2.1 hv],
+      by linarith [mul_le_mul_of_nonneg_left hp.2.2 hu, mul_le_mul_of_nonneg_left hq.2.2 hv]⟩
   have hH_compact : IsCompact H := by
     have hH_eq : H = (Set.Icc (-R) (2 + R) ×ˢ Set.Icc (-R) (2 + R)) ∩
         {y : ℝ × ℝ | y.1 + y.2 ≤ 2} := by
@@ -1340,38 +1153,24 @@ theorem eq_nashBargainingSolution_of_axioms {φ : BargainingProblem → ℝ × �
     exact (isCompact_Icc.prod isCompact_Icc).inter_right
       (isClosed_le (continuous_fst.add continuous_snd) continuous_const)
   let B'' : BargainingProblem :=
-    { feasible := H
-      disagreement := (0, 0)
-      disagreement_mem := h0_mem_H
-      convex := hH_convex
-      isCompact := hH_compact
-      exists_strictlyIR := ⟨(1, 1), h1_mem_H, by norm_num, by norm_num⟩ }
-  have hB''_sym : B''.IsSymmetric := by
-    refine ⟨rfl, fun y => ?_⟩
+    ⟨H, (0, 0), ⟨by linarith, by linarith, by norm_num⟩, hH_convex, hH_compact,
+      ⟨(1, 1), h1_mem_H, by norm_num, by norm_num⟩⟩
+  have hB''_sym : B''.IsSymmetric := ⟨rfl, fun y => by
     simp only [B'', H, Set.mem_ofPred_eq, Prod.fst_swap, Prod.snd_swap]
-    exact ⟨fun ⟨h₁, h₂, hs⟩ => ⟨h₂, h₁, by linarith⟩,
-      fun ⟨h₂, h₁, hs⟩ => ⟨h₁, h₂, by linarith⟩⟩
+    exact ⟨fun ⟨h₁, h₂, hs⟩ => ⟨h₂, h₁, by linarith⟩, fun ⟨h₂, h₁, hs⟩ => ⟨h₁, h₂, by linarith⟩⟩⟩
   have hφB'' : φ B'' = (1, 1) := by
-    have hmem := hsol B''
-    simp only [B'', H, Set.mem_ofPred_eq] at hmem
+    have hmem : -R ≤ (φ B'').1 ∧ -R ≤ (φ B'').2 ∧ (φ B'').1 + (φ B'').2 ≤ 2 := hsol B''
     have hsym_eq : (φ B'').1 = (φ B'').2 := hsym B'' hB''_sym
-    have hle1 : (φ B'').1 ≤ 1 := by linarith [hmem.2.2]
-    -- Weak Pareto optimality rules out `(φ B'').1 = (φ B'').2 < 1`, as `(1, 1) ∈ H`.
-    have hge1 : 1 ≤ (φ B'').1 :=
-      not_lt.1 fun hlt => hwpo B'' ⟨(1, 1), h1_mem_H, hlt, hsym_eq ▸ hlt⟩
-    have h1 : (φ B'').1 = 1 := le_antisymm hle1 hge1
+    have h1 : (φ B'').1 = 1 := le_antisymm (by linarith [hmem.2.2])
+      (not_lt.1 fun hlt => hwpo B'' ⟨(1, 1), h1_mem_H, hlt, hsym_eq ▸ hlt⟩)
     exact Prod.ext h1 (hsym_eq.symm.trans h1)
-  have h1_mem_B' : ((1 : ℝ), (1 : ℝ)) ∈ B'.feasible := hx' ▸ nashBargainingSolution_mem B'
-  have hφB' : φ B' = (1, 1) :=
-    (hiia B' B'' hd' hsub_H (hφB''.symm ▸ h1_mem_B')).trans hφB''
-  have hφB_scale : (a₁ * (φ B).1 + b₁, a₂ * (φ B).2 + b₂) = (1, 1) :=
-    (hscale B a₁ a₂ ha₁ ha₂ b₁ b₂).symm.trans hφB'
-  have hc₁ : u₁⁻¹ * ((φ B).1 - d.1) = 1 := by
-    rw [mul_sub, sub_eq_add_neg]; exact congr_arg Prod.fst hφB_scale
-  have hc₂ : u₂⁻¹ * ((φ B).2 - d.2) = 1 := by
-    rw [mul_sub, sub_eq_add_neg]; exact congr_arg Prod.snd hφB_scale
-  have h₁ := (inv_mul_eq_one₀ hu₁.ne').1 hc₁
-  have h₂ := (inv_mul_eq_one₀ hu₂.ne').1 hc₂
+  have hφB_scale : (u₁⁻¹ * (φ B).1 + -(u₁⁻¹ * d.1), u₂⁻¹ * (φ B).2 + -(u₂⁻¹ * d.2)) = (1, 1) :=
+    (hscale B u₁⁻¹ u₂⁻¹ ha₁ ha₂ _ _).symm.trans <|
+      (hiia B' B'' hd' hsub_H (hφB''.symm ▸ hx' ▸ nashBargainingSolution_mem B')).trans hφB''
+  have h₁ := (inv_mul_eq_one₀ hu₁.ne').1 (by
+    rw [mul_sub, sub_eq_add_neg]; exact congr_arg Prod.fst hφB_scale)
+  have h₂ := (inv_mul_eq_one₀ hu₂.ne').1 (by
+    rw [mul_sub, sub_eq_add_neg]; exact congr_arg Prod.snd hφB_scale)
   dsimp only [u₁, u₂] at h₁ h₂
   ext <;> linarith
 

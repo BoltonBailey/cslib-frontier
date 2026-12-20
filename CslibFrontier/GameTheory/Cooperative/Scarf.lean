@@ -10,13 +10,9 @@ module
 public import CslibFrontier.GameTheory.Cooperative.Core
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Analysis.Brouwer.KKMS
-import Mathlib.Algebra.Group.Pointwise.Set.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Lattice.Fold
+import Mathlib.Algebra.Order.Group.Pointwise.Bounds
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
-import Mathlib.Topology.MetricSpace.Pseudo.Pi
-import Mathlib.Topology.Order.Real
 
 /-!
 # Nontransferable-utility cooperative games and Scarf's theorem
@@ -215,7 +211,6 @@ private theorem scarf_payoff_lemma {A : Type*} [Fintype A] [Nonempty A] (G : NTU
       (∀ q : A → ℝ, BddAbove (TSet q)) ∧
       (∀ q : A → ℝ, sSup (TSet q) ∈ TSet q) ∧
       Continuous (fun q => sSup (TSet q)) ∧
-      (∀ q : A → ℝ, (∀ i, 0 ≤ q i) → (∑ i, q i = 1) → ∀ i, v i ≤ base q i + sSup (TSet q)) ∧
       (∀ q : A → ℝ, (∀ i, 0 ≤ q i) → (∑ i, q i = 1) →
         ∀ S : Finset A, S.Nonempty → (fun i => base q i + sSup (TSet q)) ∈ G.feasible S →
           ∀ j ∈ S, 0 < q j) := by
@@ -223,8 +218,8 @@ private theorem scarf_payoff_lemma {A : Type*} [Fintype A] [Nonempty A] (G : NTU
   let vmin : ℝ := Finset.univ.inf' Finset.univ_nonempty v
   have hvmin (i : A) : vmin ≤ v i := Finset.inf'_le v (Finset.mem_univ i)
   let M : ℝ := (Fintype.card A : ℝ) * max 1 (B - vmin + 1)
-  have hcardA : (0 : ℝ) < Fintype.card A := Nat.cast_pos.2 Fintype.card_pos
-  have hM_pos : 0 < M := mul_pos hcardA (lt_max_of_lt_left zero_lt_one)
+  have hM_pos : 0 < M :=
+    mul_pos (Nat.cast_pos.2 Fintype.card_pos) (lt_max_of_lt_left zero_lt_one)
   let base : (A → ℝ) → A → ℝ := fun q i => v i - M * q i
   let TSet : (A → ℝ) → Set ℝ := fun q =>
     {t : ℝ | ∃ S : Finset A, S.Nonempty ∧ (fun i => base q i + t) ∈ G.feasible S}
@@ -236,11 +231,10 @@ private theorem scarf_payoff_lemma {A : Type*} [Fintype A] [Nonempty A] (G : NTU
     exact hUnion ▸ isClosed_iUnion_of_finite fun S =>
       (G.isClosed S.property).preimage (continuous_pi fun _ => continuous_const.add continuous_id)
   have hT_bdd (q : A → ℝ) : BddAbove (TSet q) := by
-    let qmax : ℝ := Finset.univ.sup' Finset.univ_nonempty q
-    have hqmax (i : A) : M * q i ≤ M * qmax :=
-      mul_le_mul_of_nonneg_left (Finset.le_sup' q (Finset.mem_univ i)) hM_pos.le
-    refine ⟨max (M * qmax) (B - vmin + M * qmax), fun t ht => ?_⟩
-    rcases le_or_gt t (M * qmax) with hle | hgt
+    obtain ⟨imax, himax⟩ := Finite.exists_max q
+    have hqmax (i : A) : M * q i ≤ M * q imax := mul_le_mul_of_nonneg_left (himax i) hM_pos.le
+    refine ⟨max (M * q imax) (B - vmin + M * q imax), fun t ht => ?_⟩
+    rcases le_or_gt t (M * q imax) with hle | hgt
     · exact hle.trans (le_max_left _ _)
     · obtain ⟨S, ⟨i₀, hi₀⟩, hS⟩ := ht
       have hiB := hB ⟨i₀, hi₀⟩ hS (fun i _ => by dsimp only [base]; linarith [hqmax i]) i₀ hi₀
@@ -248,36 +242,27 @@ private theorem scarf_payoff_lemma {A : Type*} [Fintype A] [Nonempty A] (G : NTU
       exact le_max_of_le_right (by linarith [hqmax i₀, hvmin i₀])
   have hsSup_mem (q : A → ℝ) : sSup (TSet q) ∈ TSet q :=
     (hT_closed q).csSup_mem ⟨_, hsing_mem q (Classical.arbitrary A)⟩ (hT_bdd q)
-  have ht_lip (q₁ q₂ : A → ℝ) : |sSup (TSet q₁) - sSup (TSet q₂)| ≤ M * dist q₁ q₂ := by
-    have hstep (p q : A → ℝ) : sSup (TSet q) - M * dist p q ≤ sSup (TSet p) := by
-      obtain ⟨S, hSne, hS⟩ := hsSup_mem q
-      refine le_csSup (hT_bdd p) ⟨S, hSne, G.isComprehensive hSne hS fun i _ => ?_⟩
-      dsimp only [base]
-      nlinarith [(abs_le.1 (Real.dist_eq (p i) (q i) ▸ dist_le_pi_dist p q i)).1]
-    exact abs_le.2 ⟨by linarith [hstep q₁ q₂],
-      by linarith [dist_comm q₂ q₁ ▸ hstep q₂ q₁]⟩
+  have hstep (p q : A → ℝ) : sSup (TSet q) - M * dist p q ≤ sSup (TSet p) := by
+    obtain ⟨S, hSne, hS⟩ := hsSup_mem q
+    refine le_csSup (hT_bdd p) ⟨S, hSne, G.isComprehensive hSne hS fun i _ => ?_⟩
+    dsimp only [base]
+    nlinarith [(abs_le.1 (Real.dist_eq (p i) (q i) ▸ dist_le_pi_dist p q i)).1]
   have hcont : Continuous (fun q => sSup (TSet q)) :=
     Metric.continuous_iff.2 fun q ε hε => ⟨ε / M, div_pos hε hM_pos, fun q' hq' =>
-      (Real.dist_eq _ _).trans_lt ((ht_lip q' q).trans_lt ((lt_div_iff₀' hM_pos).1 hq'))⟩
-  have hv_le (q : A → ℝ) (_ : ∀ i, 0 ≤ q i) (_ : ∑ i, q i = 1) (i : A) :
-      v i ≤ base q i + sSup (TSet q) := by
-    linarith [le_csSup (hT_bdd q) (hsing_mem q i)]
-  have hpos_of_mem (q : A → ℝ) (hq0 : ∀ i, 0 ≤ q i) (hq1 : ∑ i, q i = 1)
-      (S : Finset A) (hSne : S.Nonempty) (hS : (fun i => base q i + sSup (TSet q)) ∈ G.feasible S)
-      (j : A) (hjS : j ∈ S) : 0 < q j := by
-    by_contra hj0
-    obtain ⟨imax, himax⟩ := Finite.exists_max q
-    have hsum_le : 1 ≤ (Fintype.card A : ℝ) * q imax := by
-      simpa [hq1, nsmul_eq_mul] using
-        Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => himax i
-    have hdiv_le : max 1 (B - vmin + 1) ≤ sSup (TSet q) :=
-      (le_mul_of_one_le_right (zero_le_one.trans (le_max_left _ _)) hsum_le).trans <|
-        ((mul_left_comm _ _ _).trans (mul_assoc _ _ _).symm).trans_le
-          (le_csSup (hT_bdd q) (hsing_mem q imax))
-    have hj_bound := hB hSne hS (fun i _ => hv_le q hq0 hq1 i) j hjS
-    simp only [base, le_antisymm (not_lt.1 hj0) (hq0 j), mul_zero, sub_zero] at hj_bound
-    linarith [hvmin j, le_max_right (1 : ℝ) (B - vmin + 1)]
-  exact ⟨M, hM_pos, hT_bdd, hsSup_mem, hcont, hv_le, hpos_of_mem⟩
+      (Real.dist_eq _ _).trans_lt <| (abs_le.2 ⟨by linarith [hstep q' q],
+        by linarith [dist_comm q q' ▸ hstep q q']⟩).trans_lt ((lt_div_iff₀' hM_pos).1 hq')⟩
+  refine ⟨M, hM_pos, hT_bdd, hsSup_mem, hcont,
+    fun q hq0 hq1 S hSne hS j hjS => by_contra fun hj0 => ?_⟩
+  obtain ⟨imax, himax⟩ := Finite.exists_max q
+  have hsum_le : 1 ≤ (Fintype.card A : ℝ) * q imax := by
+    simpa [hq1, nsmul_eq_mul] using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => himax i
+  have hdiv_le : max 1 (B - vmin + 1) ≤ sSup (TSet q) :=
+    (le_mul_of_one_le_right (zero_le_one.trans (le_max_left _ _)) hsum_le).trans <|
+      ((mul_left_comm _ _ _).trans (mul_assoc _ _ _).symm).trans_le
+        (le_csSup (hT_bdd q) (hsing_mem q imax))
+  have hj_bound := hB hSne hS (fun i _ => by linarith [le_csSup (hT_bdd q) (hsing_mem q i)]) j hjS
+  simp only [le_antisymm (not_lt.1 hj0) (hq0 j), mul_zero, sub_zero] at hj_bound
+  linarith [hvmin j, le_max_right (1 : ℝ) (B - vmin + 1)]
 
 /-- **Scarf's theorem** ([Scarf1967]; [Shapley1973]): every balanced, bounded, closed,
 comprehensive NTU cooperative game on a finite nonempty player set has a nonempty core. -/
@@ -285,7 +270,7 @@ theorem nonemptyCore_of_isBalanced {A : Type*} [Fintype A] [DecidableEq A] [None
     (G : NTUGame A) (hbdd : G.IsBounded) (hbal : G.IsBalanced) : G.NonemptyCore := by
   classical
   obtain ⟨hsing, B, hB⟩ := hbdd
-  obtain ⟨M, _, hT_bdd, hsSup_mem, hcont, _, hpos_of_mem⟩ :=
+  obtain ⟨M, _, hT_bdd, hsSup_mem, hcont, hpos_of_mem⟩ :=
     scarf_payoff_lemma G G.individualValue
       (fun i x => G.mem_feasible_singleton_iff i (hsing i) x) B hB
   let base : (A → ℝ) → A → ℝ := fun q i => G.individualValue i - M * q i
@@ -421,28 +406,19 @@ theorem individualValue_toNTUGame (C : NTUCostSharingGame A) (i : A) :
 
 theorem isBounded_toNTUGame_iff (C : NTUCostSharingGame A) :
     C.toNTUGame.IsBounded ↔ C.IsBounded := by
-  refine and_congr (forall_congr' fun i => ?_)
+  refine and_congr (forall_congr' fun i => by rw [C.image_neg_singleton_eq i, bddAbove_neg])
     ⟨fun ⟨B, hB⟩ => ⟨-B, fun S hS α hα hir i hi => neg_le.1 ?_⟩,
       fun ⟨B, hB⟩ => ⟨-B, fun S hS x hx hir i hi => le_neg.1 ?_⟩⟩
-  · rw [C.image_neg_singleton_eq i]
-    exact ⟨fun ⟨b, hb⟩ => ⟨-b, fun _ ht => neg_le.1 (hb (Set.neg_mem_neg.2 ht))⟩,
-      fun ⟨b, hb⟩ => ⟨-b, fun _ ht => le_neg.1 (hb (Set.mem_neg.1 ht))⟩⟩
   · exact hB hS (x := -α) (by simpa only [mem_toNTUGame_feasible, neg_neg] using hα)
-      (fun j hj => by rw [C.individualValue_toNTUGame j]; exact neg_le_neg (hir j hj)) i hi
+      (fun j hj => (C.individualValue_toNTUGame j).symm ▸ neg_le_neg (hir j hj)) i hi
   · exact hB hS hx (fun j hj => neg_le.1 (C.individualValue_toNTUGame j ▸ hir j hj)) i hi
-
-private theorem bddAbove_toNTUGame_singleton (C : NTUCostSharingGame A) (i : A)
-    (hbdd : BddBelow ((fun α : A → ℝ => α i) '' C.feasible {i})) :
-    BddAbove ((fun x : A → ℝ => x i) '' C.toNTUGame.feasible {i}) :=
-  let ⟨b, hb⟩ := hbdd
-  C.image_neg_singleton_eq i ▸ ⟨-b, fun _ ht => le_neg.1 (hb (Set.mem_neg.1 ht))⟩
 
 /-- Under singleton lower-boundedness, `{i}` covers `α` iff `C.individualCost i ≤ α i`. -/
 theorem mem_feasible_singleton_iff (C : NTUCostSharingGame A) (i : A)
     (hbdd : BddBelow ((fun α : A → ℝ => α i) '' C.feasible {i})) (α : A → ℝ) :
     α ∈ C.feasible {i} ↔ C.individualCost i ≤ α i := by
   simpa [mem_toNTUGame_feasible, Pi.neg_apply, C.individualValue_toNTUGame i] using
-    C.toNTUGame.mem_feasible_singleton_iff i (C.bddAbove_toNTUGame_singleton i hbdd) (-α)
+    C.toNTUGame.mem_feasible_singleton_iff i (C.image_neg_singleton_eq i ▸ bddAbove_neg.2 hbdd) (-α)
 
 /-- Every core cost allocation charges each player at most `C.individualCost i`. -/
 theorem InCore.le_individualCost [Fintype A] {C : NTUCostSharingGame A} {α : A → ℝ}
@@ -451,7 +427,7 @@ theorem InCore.le_individualCost [Fintype A] {C : NTUCostSharingGame A} {α : A 
     α i ≤ C.individualCost i := by
   simpa [Pi.neg_apply, C.individualValue_toNTUGame i] using
     ((C.inCore_toNTUGame_iff α).2 hα).individualValue_le i
-      (C.bddAbove_toNTUGame_singleton i hbdd)
+      (C.image_neg_singleton_eq i ▸ bddAbove_neg.2 hbdd)
 
 end
 

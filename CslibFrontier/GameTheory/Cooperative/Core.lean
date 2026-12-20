@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Cooperative.Basic
 public import Mathlib.Order.Bounds.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -125,7 +124,7 @@ theorem exists_isGreatest_isLeast_coreLP [DecidableEq A] (G : CostSharingGame A)
         {w | IsBalancedWeights w}) v := by
   have hP : ∃ α : A → ℝ, incidenceMatrix *ᵥ α ≤ G.cost := by
     let B : ℝ := ∑ T : Finset A, |G.cost T|
-    have hB : 0 ≤ B := Finset.sum_nonneg fun T _ => abs_nonneg (G.cost T)
+    have hB : 0 ≤ B := Finset.sum_nonneg fun T _ => abs_nonneg _
     refine ⟨fun _ => -B, (G.mulVec_incidenceMatrix_le_iff _).2 fun S => ?_⟩
     rcases S.eq_empty_or_nonempty with rfl | hS
     · simp
@@ -133,10 +132,8 @@ theorem exists_isGreatest_isLeast_coreLP [DecidableEq A] (G : CostSharingGame A)
     linarith [le_mul_of_one_le_left hB (Nat.one_le_cast.mpr (Finset.one_le_card.2 hS)),
       neg_abs_le (G.cost S),
       Finset.single_le_sum (fun T _ => abs_nonneg (G.cost T)) (Finset.mem_univ S)]
-  have hD : ∃ w : Finset A → ℝ, 0 ≤ w ∧ w ᵥ* incidenceMatrix = fun _ => 1 :=
-    ⟨_, (vecMul_incidenceMatrix_eq_iff _).2 isBalancedWeights_univ⟩
-  obtain ⟨v, hG, hL⟩ :=
-    Matrix.exists_isGreatest_isLeast_dotProduct incidenceMatrix G.cost (fun _ => 1) hP hD
+  obtain ⟨v, hG, hL⟩ := Matrix.exists_isGreatest_isLeast_dotProduct incidenceMatrix G.cost
+    (fun _ => 1) hP ⟨_, (vecMul_incidenceMatrix_eq_iff _).2 isBalancedWeights_univ⟩
   exact ⟨v, by simpa only [dotProduct, one_mul, G.mulVec_incidenceMatrix_le_iff] using hG,
     by simpa only [dotProduct, vecMul_incidenceMatrix_eq_iff] using hL⟩
 
@@ -175,11 +172,7 @@ theorem nonemptyApproxCore_iff_balanced [DecidableEq A] (G : CostSharingGame A) 
   refine ⟨fun ⟨α, hα⟩ _ hw => hα.mul_le_sum_balanced hw, fun h => ?_⟩
   obtain ⟨⟨α, hα, hsum⟩, -⟩ := G.isGreatest_coreFeasible_lpOpt
   obtain ⟨⟨w, hw, hwsum⟩, -⟩ := G.isLeast_balanced_lpOpt
-  refine ⟨α, ⟨⟨?_, hα Finset.univ⟩, hα⟩⟩
-  calc
-    γ * G.cost Finset.univ ≤ ∑ S : Finset A, w S * G.cost S := h w hw
-    _ = G.lpOpt := hwsum
-    _ = ∑ j : A, α j := hsum.symm
+  exact ⟨α, ⟨⟨(h w hw).trans_eq (hwsum.trans hsum.symm), hα Finset.univ⟩, hα⟩⟩
 
 theorem nonemptyApproxCore_iff_le_lpOpt (G : CostSharingGame A) (γ : ℝ) :
     G.NonemptyApproxCore γ ↔ γ * G.cost Finset.univ ≤ G.lpOpt := by
@@ -259,33 +252,29 @@ private theorem integralBalanced_support_spec [DecidableEq A] (G : CostSharingGa
       P.biUnion id = Finset.univ ∧
       ∑ S : Finset A, (w S : ℝ) * G.cost S = ∑ S ∈ P, G.cost S := by
   intro P
-  have hw_one (S) (hS : S ∈ P) : w S = 1 := by
+  have hw_one {S} (hS : S ∈ P) : w S = 1 := by
     obtain ⟨⟨j, hj⟩, hne⟩ := (Finset.mem_filter.1 hS).2
     have hle : w S ≤ ∑ T with j ∈ T, w T := Finset.single_le_sum (fun _ _ => Nat.zero_le _)
       (Finset.mem_filter.2 ⟨Finset.mem_univ S, hj⟩)
-    rw [hw j] at hle; omega
-  have hP_disj : (P : Set (Finset A)).PairwiseDisjoint id := fun S₁ h₁ S₂ h₂ hne =>
-    Finset.disjoint_left.2 fun j hj₁ hj₂ => by
-      have hsub : ({S₁, S₂} : Finset (Finset A)) ⊆ Finset.univ.filter (j ∈ ·) := by
-        simpa [Finset.insert_subset_iff] using ⟨hj₁, hj₂⟩
-      have hle := Finset.sum_le_sum_of_subset hsub (f := w)
-      rw [Finset.sum_pair hne, hw_one S₁ h₁, hw_one S₂ h₂, hw j] at hle; omega
-  have hP_union : P.biUnion id = Finset.univ := by
-    ext j
+    rw [hw j] at hle
+    omega
+  refine ⟨fun S₁ h₁ S₂ h₂ hne => Finset.disjoint_left.2 fun j hj₁ hj₂ => ?_, ?_, ?_⟩
+  · have hle := Finset.sum_le_sum_of_subset (f := w)
+      (by simpa [Finset.insert_subset_iff] using ⟨hj₁, hj₂⟩ :
+        ({S₁, S₂} : Finset (Finset A)) ⊆ Finset.univ.filter (j ∈ ·))
+    rw [Finset.sum_pair hne, hw_one h₁, hw_one h₂, hw j] at hle
+    omega
+  · ext j
     simp only [Finset.mem_biUnion, id_eq, Finset.mem_univ, iff_true]
     obtain ⟨T, hT, hwT⟩ := Finset.sum_pos_iff.1 (by rw [hw j]; omega)
     exact ⟨T, Finset.mem_filter.2 ⟨Finset.mem_univ T, ⟨j, (Finset.mem_filter.1 hT).2⟩, hwT.ne'⟩,
       (Finset.mem_filter.1 hT).2⟩
-  refine ⟨hP_disj, hP_union, ?_⟩
-  calc
-    ∑ S : Finset A, (w S : ℝ) * G.cost S
-      = ∑ S ∈ P, (w S : ℝ) * G.cost S := by
-        refine (Finset.sum_subset (Finset.subset_univ P) fun S _ hSP => ?_).symm
-        simp only [P, Finset.mem_filter, Finset.mem_univ, true_and, not_and, not_not] at hSP
-        rcases S.eq_empty_or_nonempty with rfl | hS
-        · simp
-        · rw [hSP hS, Nat.cast_zero, zero_mul]
-    _ = ∑ S ∈ P, G.cost S := Finset.sum_congr rfl fun S hS => by simp [hw_one S hS]
+  · refine (Finset.sum_subset (Finset.subset_univ P) fun S _ hSP => ?_).symm.trans
+      (Finset.sum_congr rfl fun S hS => by simp [hw_one hS])
+    rcases S.eq_empty_or_nonempty with rfl | hS
+    · simp
+    · simp only [P, Finset.mem_filter, Finset.mem_univ, true_and, hS, not_not] at hSP
+      rw [hSP, Nat.cast_zero, zero_mul]
 
 private theorem exists_isLeast_integralBalanced [DecidableEq A] (G : CostSharingGame A) :
     ∃ v : ℝ,
@@ -349,10 +338,7 @@ theorem IsSubadditive.isLeast_integralBalanced [DecidableEq A] {G : CostSharingG
     by simp [ite_mul]⟩, ?_⟩
   rintro _ ⟨w, hw, rfl⟩
   obtain ⟨hP_disj, hP_union, hsum⟩ := G.integralBalanced_support_spec hw
-  calc
-    G.cost Finset.univ = G.cost _ := by rw [hP_union]
-    _ ≤ _ := cost_biUnion_le_sum_of_pairwiseDisjoint hsub hP_disj
-    _ = ∑ S : Finset A, (w S : ℝ) * G.cost S := hsum.symm
+  exact (hP_union ▸ cost_biUnion_le_sum_of_pairwiseDisjoint hsub hP_disj).trans_eq hsum.symm
 
 theorem IsSubadditive.integralLpOpt_eq_cost_univ [DecidableEq A] {G : CostSharingGame A}
     (hsub : G.IsSubadditive) :
@@ -524,22 +510,22 @@ theorem marketPriceAllocation_of_nonempty [Fintype A] [Fintype G]
 `E.toCooperativeGame`. -/
 theorem marketPriceAllocation_inCore [Fintype A] [Fintype G] (E : LinearExchangeEconomy A G) :
     E.toCooperativeGame.InCore E.marketPriceAllocation := by
+  have hsum (S : Finset A) (hA : (Finset.univ : Finset A).Nonempty) :
+      ∑ i ∈ S, E.marketPriceAllocation i =
+        ∑ g : G, (Finset.univ.sup' hA (E.utility · g)) * ∑ i ∈ S, E.endowment i g := by
+    simp only [marketPriceAllocation, hA, ↓reduceDIte, Finset.mul_sum]
+    exact Finset.sum_comm
   refine ⟨?_, fun S => ?_⟩
   · by_cases hA : (Finset.univ : Finset A).Nonempty
-    · simp only [marketPriceAllocation, toCooperativeGame, coalitionValue, hA, ↓reduceDIte]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun g _ => (Finset.mul_sum _ _ _).symm
-    · simp [marketPriceAllocation, toCooperativeGame, coalitionValue, hA]
-  · by_cases hS : S.Nonempty
-    · have hA : (Finset.univ : Finset A).Nonempty := hS.mono (Finset.subset_univ S)
-      simp only [marketPriceAllocation, toCooperativeGame, coalitionValue, hS, hA, ↓reduceDIte]
-      rw [Finset.sum_comm]
-      exact Finset.sum_le_sum fun g _ => by
-        rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_right
-          (Finset.sup'_le hS _ fun i _ => Finset.le_sup' (E.utility · g) (Finset.mem_univ i))
-          (Finset.sum_nonneg fun i _ => E.endowment_nonneg i g)
-    · simp [Finset.not_nonempty_iff_eq_empty.1 hS]
+    · rw [hsum Finset.univ hA, toCooperativeGame_val, E.coalitionValue_of_nonempty hA]
+    · simp [marketPriceAllocation, coalitionValue, hA]
+  · rcases S.eq_empty_or_nonempty with rfl | hS
+    · simp
+    · rw [hsum S (hS.mono (Finset.subset_univ S)), toCooperativeGame_val,
+        E.coalitionValue_of_nonempty hS]
+      exact Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_right
+        (Finset.sup'_le hS _ fun i _ => Finset.le_sup' (E.utility · g) (Finset.mem_univ i))
+        (Finset.sum_nonneg fun i _ => E.endowment_nonneg i g)
 
 /-- **Exercise 15.1** ([JainMahdian2007], p. 410): every linear Arrow–Debreu exchange economy TU
 game has a **nonempty core** (answering Exercise 15.1 in the affirmative), and hence satisfies the
