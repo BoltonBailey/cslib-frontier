@@ -406,9 +406,9 @@ theorem proj3To2C_reduction_isRun_same_tweak :
   let φ : Projection μ 1 0 := fun x : ZMod 3 => if x = 0 then (0 : ZMod 2) else 1
   obtain ⟨r₁, A, h₁⟩ := exists_isRun_sample (T := Fin 2) (ProbComp.uniform (Env (Label μ ℓ) [1]))
   obtain ⟨r_q, u, h_q, hmem⟩ := exists_isRun_queryRows toyH (tw 0) (A.get .here) (x₀.get .here)
-    φ (Finset.univ : Finset (ZMod (μ 1))).toList
+    φ ((List.range (μ 1)).map Nat.cast)
   have hredM : ∃ N, IsRun (reduceM toyH tw 0 proj3To2C A x₀) r_q N := by
-    simp only [proj3To2C, reduceM, pure_bind]
+    simp only [proj3To2C, reduceM, ZMod.card, pure_bind]
     exact ⟨_, isRun_bind_pure h_q⟩
   obtain ⟨N, hN⟩ := hredM
   have h_red : IsRun (reduction toyH tw proj3To2C x₀ fun _ => pure false) (r₁ ++ r_q) false := by
@@ -421,7 +421,7 @@ theorem proj3To2C_reduction_isRun_same_tweak :
         a := (1 : ZMod (μ 1)), b := (1 : ZMod (μ 0)) }) ∈
       (r₁ ++ r_q).filterMap Sum.getRight? := by
     refine List.mem_filterMap.mpr ⟨Sum.inr _, List.mem_append_right r₁ ?_, rfl⟩
-    have hm1 := hmem 1 (Finset.mem_toList.mpr (Finset.mem_univ 1)) (by decide)
+    have hm1 := hmem 1 (List.mem_map.mpr ⟨1, by decide, rfl⟩) (by decide)
     simpa only [show 1 - x₀.get .here = (1 : ZMod (μ 1)) by decide,
       show φ 1 - φ (x₀.get .here) = (1 : ZMod (μ 0)) by decide] using hm1
   have h2 : (tw 0,
@@ -429,7 +429,7 @@ theorem proj3To2C_reduction_isRun_same_tweak :
         a := (2 : ZMod (μ 1)), b := (1 : ZMod (μ 0)) }) ∈
       (r₁ ++ r_q).filterMap Sum.getRight? := by
     refine List.mem_filterMap.mpr ⟨Sum.inr _, List.mem_append_right r₁ ?_, rfl⟩
-    have hm2 := hmem 2 (Finset.mem_toList.mpr (Finset.mem_univ 2)) (by decide)
+    have hm2 := hmem 2 (List.mem_map.mpr ⟨2, by decide, rfl⟩) (by decide)
     simpa only [show 2 - x₀.get .here = (2 : ZMod (μ 1)) by decide,
       show φ 2 - φ (x₀.get .here) = (1 : ZMod (μ 0)) by decide] using hm2
   exact ⟨r₁ ++ r_q, false, A.get .here, h_red, h1, h2⟩

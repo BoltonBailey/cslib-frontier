@@ -19,8 +19,10 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -66,6 +68,8 @@ scheme whose semantics is `evalCirc`.
 * `Cslib.Crypto.Garbling.evalCirc_polyTime`: the semantics of valid circuits is computed in
   polynomial time.
 * `Cslib.Crypto.Garbling.phiTopo_polyTime`: so is the side information `Φ_topo`.
+* `Cslib.Crypto.Garbling.runWith_iterate_replyStepWord_tabulate`: stateful-oracle `runWith`
+  equivalence between iterated word-oracle replies and `ProbOracleComp.tabulate`.
 
 ## References
 
@@ -498,5 +502,86 @@ theorem isOraclePPTOn_iterate_replyStepWord {γ : Type} {encIn : γ ↪ List Boo
     ((by polytime : ComputableInPolyTime (fun p => 2 * len p + 2) encIn encUnary)
       |>.polyBounded_length.mono fun _ => by simp)
     (fun _ _ _ => length_le_of_mem_support_replyStepWord)
+
+private theorem prefix_of_mem_support_runWith_iterate_replyStepWord {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (len : ℕ) (req : ℕ → List Bool) :
+    ∀ (m : ℕ) (acc : List (List Bool)) (s : State) {rs : List (List Bool)} {s' : State},
+      (rs, s') ∈ (ProbOracleComp.runWith oracle
+          (OracleComp.iterate m (fun rs => replyStepWord len (req rs.length) rs) acc) s).support →
+        acc <+: rs
+  | 0, acc, s, rs, s', h => by
+    supp_cases h [OracleComp.iterate_zero, ProbOracleComp.runWith_pure]
+    exact List.prefix_refl _
+  | m + 1, acc, s, rs, s', h => by
+    rw [OracleComp.iterate_succ_bind, ProbOracleComp.runWith_bind] at h
+    supp_cases h [replyStepWord, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query] with ⟨⟨w, s₁⟩, hw, hrest⟩
+    obtain ⟨⟨raw, s₀⟩, _, hpair⟩ := hw
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
+    exact (List.prefix_append _ _).trans
+      (prefix_of_mem_support_runWith_iterate_replyStepWord oracle len req m _ s₀ hrest)
+
+/-- Library infrastructure (no cited result): against any stateful function oracle, iterating
+`replyStepWord len (req ·.length)` for `ps.length` steps and looking up each `x ∈ ps` at
+`acc.length + ps.idxOf x` has the exact `runWith` distribution of `ProbOracleComp.tabulate q ps`
+whenever `decode` ignores bits past `len` and each word request matches `encode (q ps[idx])`
+(on duplicate entries in `ps`, both `List.idxOf` and `ProbOracleComp.tabulate` read the first
+occurrence). -/
+theorem runWith_iterate_replyStepWord_tabulate {P Q R State : Type} [DecidableEq P] [Zero R]
+    (len : ℕ) (encode : Q → Unit × List Bool) (decode : List Bool → R)
+    (hdec : ∀ w, decode (w.take len) = decode w)
+    (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (req : ℕ → List Bool) (q : P → Q) (ps : List P) :
+    ∀ (acc : List (List Bool)) (s : State),
+      (∀ (idx : ℕ) (hidx : idx < ps.length), ((), req (acc.length + idx)) = encode (q ps[idx])) →
+      (ProbOracleComp.runWith oracle
+          (OracleComp.iterate ps.length
+            (fun rs => replyStepWord len (req rs.length) rs) acc) s).map
+          (fun p => (fun x => if x ∈ ps then
+              decode (p.1.getD (acc.length + ps.idxOf x) []) else 0, p.2)) =
+        ProbOracleComp.runWith
+          (fun x s' => (oracle (encode x) s').map fun p => (decode p.1, p.2))
+          (ProbOracleComp.tabulate q ps) s := by
+  induction ps with
+  | nil =>
+    intro acc s _
+    simp only [List.length_nil, OracleComp.iterate_zero, ProbOracleComp.tabulate,
+      ProbOracleComp.runWith_pure, PMF.pure_map, List.not_mem_nil, ↓reduceIte]
+    rfl
+  | cons p ps ih =>
+    intro acc s hreq
+    have hreq0 : ((), req acc.length) = encode (q p) := by
+      have h0 := hreq 0 (by simp)
+      simpa only [Nat.add_zero, List.getElem_cons_zero] using h0
+    rw [List.length_cons, OracleComp.iterate_succ_bind, ProbOracleComp.runWith_bind, PMF.map_bind]
+    simp only [replyStepWord, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      hreq0, PMF.bind_map, ProbOracleComp.tabulate, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_pure]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨w, s₁⟩ _ => ?_
+    dsimp only [Function.comp_def, Prod.map_apply, id_eq]
+    have hih := ih (acc ++ [w.take len]) s₁ fun idx hidx => by
+      have h1 := hreq (idx + 1) (Nat.succ_lt_succ hidx)
+      simpa only [List.length_append, List.length_singleton, Nat.add_assoc, Nat.add_comm 1 idx,
+        List.getElem_cons_succ] using h1
+    rw [← hih, PMF.bind_map, PMF.map]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨rs, s₂⟩ hrs => ?_
+    have hpref : acc ++ [w.take len] <+: rs :=
+      prefix_of_mem_support_runWith_iterate_replyStepWord oracle len req ps.length _ s₁ hrs
+    have hget : rs.getD acc.length [] = w.take len := by
+      obtain ⟨t, rfl⟩ := hpref
+      simp [List.getD_eq_getElem?_getD]
+    dsimp only [Function.comp_def]
+    congr 1
+    refine Prod.ext (funext fun x => ?_) rfl
+    by_cases hxp : x = p
+    · subst hxp
+      simp only [Function.update_self, List.mem_cons_self, ↓reduceIte, List.idxOf_cons_self,
+        Nat.add_zero, hget, hdec]
+    · simp only [Function.update_of_ne hxp, List.mem_cons, hxp, false_or,
+        List.idxOf_cons_ne _ (Ne.symm hxp), List.length_append, List.length_singleton]
+      split_ifs
+      · congr 2
+        omega
+      · rfl
 
 end Cslib.Crypto.Garbling

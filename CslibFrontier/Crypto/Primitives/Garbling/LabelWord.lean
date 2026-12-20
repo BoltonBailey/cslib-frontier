@@ -35,6 +35,7 @@ equivalence `α ≃ Fin n` via `uniformList_map_labelOfWord_equiv`).
 * `Cslib.Crypto.Garbling.labelBits`: the word of a label.
 * `Cslib.Crypto.Garbling.labelEquiv`: labels as `(k + 2)`-bit strings.
 * `Cslib.Crypto.Garbling.labelOfWord`: the label of a word.
+* `Cslib.Crypto.Garbling.padLabel`: pad or truncate a word to `k + 2` bits with trailing `false`.
 
 ## Main results
 
@@ -48,6 +49,8 @@ equivalence `α ≃ Fin n` via `uniformList_map_labelOfWord_equiv`).
   `Cslib.Crypto.Garbling.uniformList_map_labelOfWord_prod`: uniform `(n * (k + 2))`-bit coins give
   `n` uniform labels (along `α ≃ Fin n`, on `Fin n`, or as independent label families along
   `α ⊕ β ≃ Fin n`) via `labelOfWord`.
+* `Cslib.Crypto.Garbling.labelOfWord_labelBits`, `Cslib.Crypto.Garbling.labelOfWord_take`:
+  round-trip and truncation invariance for `labelOfWord`.
 -/
 
 public section
@@ -179,5 +182,26 @@ theorem uniformList_map_labelOfWord_prod {α β : Type*} [Fintype α] [Fintype �
         BitString.ofList (k + 2) (BitString.listRow (k + 2) (e i) word) := rfl
   rw [h, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv e (k + 2)]
   exact Probability.PMF.uniformOfFintype_map_equiv E
+
+/-- Reading a label back from its own word recovers the label. -/
+theorem labelOfWord_labelBits {k : ℕ} (r : BitString (k + 1) × Bool) :
+    labelOfWord k (labelBits r) = r := by
+  apply ((labelCodec k).encodeReply 0).injective
+  exact labelBits_labelOfWord (length_labelBits r)
+
+/-- Truncating a word to `k + 2` bits does not change the label read from it. -/
+theorem labelOfWord_take (k : ℕ) (w : List Bool) :
+    labelOfWord k (w.take (k + 2)) = labelOfWord k w := by
+  apply ((labelCodec k).encodeReply 0).injective
+  change labelBits _ = labelBits _
+  rw [labelBits_labelOfWord_eq_take, labelBits_labelOfWord_eq_take,
+    List.take_append, List.take_append, List.take_take, min_self, List.length_take]
+  congr 2
+  omega
+
+/-- Pad or truncate a word to `k + 2` bits with trailing `false`, matching
+`labelBits (labelOfWord k w)`. -/
+@[expose] def padLabel (k : ℕ) (w : List Bool) : List Bool :=
+  (w ++ List.replicate (k + 2) false).take (k + 2)
 
 end Cslib.Crypto.Garbling

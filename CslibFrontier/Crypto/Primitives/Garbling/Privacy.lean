@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Product
@@ -74,9 +75,14 @@ cost bounds for garbling, evaluation, the simulator or the reductions.
 * `Cslib.Crypto.Garbling.realGame`, `Cslib.Crypto.Garbling.simGame`: the privacy experiments.
 * `Cslib.Crypto.Garbling.hybridView`, `Cslib.Crypto.Garbling.hybridGame`: the hybrid views and
   experiments.
+* `Cslib.Crypto.Garbling.slotEnum`: canonical computable enumeration of argument slots.
 * `Cslib.Crypto.Garbling.reduction`: the PRF adversary for one hybrid step.
 
 ## Main results
+
+* `Cslib.Crypto.Garbling.mem_slotEnum`: every argument slot appears in `slotEnum`.
+* `Cslib.Crypto.Garbling.flatMap_range_two_pow_finRange_eq_ofFn`: binary-gate row/slot
+  flattening as an 8-element `List.ofFn`.
 
 * `Cslib.Crypto.Garbling.View.run_simulateWith`: simulated views decode to the output.
 * `Cslib.Crypto.Garbling.isQueryBounded_reduction`: at most one query per slot.
@@ -343,17 +349,78 @@ noncomputable def hybridGame (C : Circuit σ n m) (I : Interpretation σ Bool)
     let R ← ProbComp.uniform (Row C.topology → K × Bool)
     D (hybridView C I F tw x j key perm R (realOracle C F tw key))
 
+/-- Canonical computable enumeration of `Slot τ`: gates `0, ..., s - 1`, then for each gate the
+`2 ^ (τ.arity g)` rows in big-endian row-index order, then argument slots `0, ..., τ.arity g - 1`.
+-/
+@[expose] def slotEnum (τ : Circuit.Topology n m s) : List (Slot τ) :=
+  (List.finRange s).flatMap fun g =>
+    (List.range (2 ^ τ.arity g)).flatMap fun i =>
+      (List.finRange (τ.arity g)).map fun a =>
+        ⟨⟨g, fun b => i.testBit (τ.arity g - 1 - b.val)⟩, a⟩
+
+/-- For a binary gate (`a = 2`), flattening its `2 ^ a` rows and `a` argument slots yields the
+8-element `List.ofFn` indexed by `(j / 2, j % 2)`. -/
+theorem flatMap_range_two_pow_finRange_eq_ofFn {α : Type} {a : ℕ} (ha : a = 2)
+    (F : ℕ → Fin a → α) :
+    ((List.range (2 ^ a)).flatMap fun i => (List.finRange a).map (F i)) =
+      List.ofFn fun j : Fin 8 =>
+        F (j.val / 2) (Fin.cast ha.symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩) := by
+  subst ha
+  simp [List.range_succ, List.finRange_succ, List.ofFn_succ]
+
+/-- Every argument slot of `τ` appears in the canonical enumeration `slotEnum τ`. -/
+theorem mem_slotEnum (τ : Circuit.Topology n m s) (p : Slot τ) : p ∈ slotEnum τ := by
+  rcases p with ⟨⟨g, ρ⟩, a⟩
+  let i := BitString.equivFin (τ.arity g) (ρ ∘ Fin.rev)
+  simp only [slotEnum, List.mem_flatMap, List.mem_finRange, List.mem_range, List.mem_map, true_and]
+  refine ⟨g, i.val, i.isLt, a, ?_⟩
+  congr 2
+  funext b
+  simpa only [Fin.val_rev, Nat.sub_sub, Nat.add_comm 1, Function.comp_apply, Fin.rev_rev] using
+    BitString.testBit_equivFin (ρ ∘ Fin.rev) b.rev
+
+private theorem nodup_slotEnum (τ : Circuit.Topology n m s) : (slotEnum τ).Nodup := by
+  rw [slotEnum, List.nodup_flatMap]
+  refine ⟨fun g _ => List.nodup_flatMap.mpr ⟨fun i _ => (List.nodup_finRange (τ.arity g)).map
+      fun a a' h => by cases h; rfl,
+    (List.nodup_range (n := 2 ^ τ.arity g)).pairwise_of_forall_ne fun i hi i' hi' hne p hp hp' => by
+      simp only [List.mem_map, List.mem_finRange, true_and] at hp hp'
+      obtain ⟨a, rfl⟩ := hp
+      obtain ⟨a', ha'⟩ := hp'
+      have hρ := eq_of_heq (Sigma.mk.inj (congrArg Sigma.fst ha')).2
+      exact hne (congrArg Fin.val ((BitString.equivFin (τ.arity g)).symm.injective
+        (funext fun b => by
+          have hb := b.isLt
+          have hsub : τ.arity g - 1 - (τ.arity g - (b.val + 1)) = b.val := by omega
+          simpa only [BitString.equivFin_symm_apply, Fin.val_rev, hsub] using
+            (congrFun hρ b.rev).symm) :
+        (⟨i, List.mem_range.mp hi⟩ : Fin (2 ^ τ.arity g)) = ⟨i', List.mem_range.mp hi'⟩))⟩,
+    (List.nodup_finRange s).pairwise_of_forall_ne fun g _ g' _ hne p hp hp' => by
+      simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_finRange, true_and]
+        at hp hp'
+      obtain ⟨_, _, _, rfl⟩ := hp
+      obtain ⟨_, _, _, h⟩ := hp'
+      exact hne (Sigma.mk.inj (congrArg Sigma.fst h)).1.symm⟩
+
+private theorem length_slotEnum (τ : Circuit.Topology n m s) :
+    (slotEnum τ).length = Fintype.card (Slot τ) := by
+  classical
+  have huniv : (slotEnum τ).toFinset = Finset.univ :=
+    Finset.eq_univ_iff_forall.mpr fun p => List.mem_toFinset.mpr (mem_slotEnum τ p)
+  rw [← List.toFinset_card_of_nodup (nodup_slotEnum τ), huniv, Finset.card_univ]
+
 /-- The PRF adversary for hybrid step `j`: sample keys, permutation bits and filler rows, query
-the oracle at the tweak of every argument slot, build hybrid view `j` with the answers in place
-of the mask terms on the inactive colour of wire `j`, and run `D` on it. -/
-noncomputable def reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
+the oracle at the tweak of every argument slot in canonical `slotEnum` order, build hybrid view `j`
+with the answers in place of the mask terms on the inactive colour of wire `j`, and run `D` on
+it. -/
+@[expose] noncomputable def reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
     (F : K → T → K × Bool) (tw : Slot C.topology → T) (x : Fin n → Bool)
     (D : View C.topology K → ProbComp Bool) (j : ℕ) :
     ProbOracleComp (fun _ : T => K × Bool) Bool := do
   let key ← ProbOracleComp.sample (ProbComp.uniform (Wire n C.size × Bool → K))
   let perm ← ProbOracleComp.sample (ProbComp.uniform (Wire n C.size → Bool))
   let R ← ProbOracleComp.sample (ProbComp.uniform (Row C.topology → K × Bool))
-  let O ← ProbOracleComp.tabulate tw (Finset.univ : Finset (Slot C.topology)).toList
+  let O ← ProbOracleComp.tabulate tw (slotEnum C.topology)
   ProbOracleComp.sample (D (hybridView C I F tw x j key perm R O))
 
 /-- Each reduction makes at most one oracle query per argument slot of the garbled table. -/
@@ -364,9 +431,9 @@ theorem isQueryBounded_reduction (C : Circuit σ n m) (I : Interpretation σ Boo
   refine ProbOracleComp.isCostBounded_sample_bind fun key =>
     ProbOracleComp.isCostBounded_sample_bind fun perm =>
       ProbOracleComp.isCostBounded_sample_bind fun R => ?_
-  simpa only [Finset.length_toList, Finset.card_univ] using
+  simpa only [length_slotEnum] using
     (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool) tw
-      (Finset.univ : Finset (Slot C.topology)).toList).bind_zero_right fun O =>
+      (slotEnum C.topology)).bind_zero_right fun O =>
       ProbOracleComp.IsQueryBounded.sample (D (hybridView C I F tw x j key perm R O))
 
 /-- Against a table `f`, the reduction samples hybrid view `j` with the table at the slots' tweaks
@@ -380,8 +447,7 @@ theorem eval_run_reduction (C : Circuit σ n m) (I : Interpretation σ Bool)
           (PMF.uniformOfFintype (Row C.topology → K × Bool)).bind fun R =>
             ProbComp.eval (D (hybridView C I F tw x j key perm R fun p => f (tw p))) := by
   simp only [ProbOracleComp.run, reduction, interp_norm, ProbOracleComp.interpret_tabulate,
-    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, Finset.mem_toList, Finset.mem_univ,
-    ite_true]
+    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, mem_slotEnum, ite_true]
 
 /-- Hybrid `0` is the real experiment. -/
 theorem hybridGame_zero (C : Circuit σ n m) (I : Interpretation σ Bool)

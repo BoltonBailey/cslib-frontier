@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic.Execution
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecSimulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Asymptotic control-bit-conditioned security for garbled switch systems
@@ -167,9 +169,21 @@ without input-dependent `controls`). -/
         encBool encσ B →
       Negligible fun k => switchControlSimAdvantage ringBits labelDims hash sim B k
 
-/-- Uniform oracle-PPT CCR distinguisher reducing asymptotic switch-garbling privacy against
-control-bit simulation (`switchSimWord`) to `ArithmeticCCR`. -/
-noncomputable def switchReduction (ringBits labelDims : ℕ → ℕ)
+private theorem switchLabelOfWord_codec_encodeReply (b d : ℕ)
+    (q : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1))))
+    (r : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
+    switchLabelOfWord b d ((codec b d).encodeReply q r) = r := by
+  have hr := functionOracle_codec_encodeQuery (b := b) (d := d) (O := fun _ => pure r) q
+  rw [OracleCodec.functionOracle_encodeQuery, map_pure, map_pure] at hr
+  have h1 := congrArg (fun p => ProbComp.eval p ((codec b d).encodeReply q r)) hr
+  simp only [ProbComp.eval_pure, PMF.pure_apply_self, PMF.pure_apply] at h1
+  split_ifs at h1 with h2
+  · rw [h2, switchLabelOfWord_switchLabelBits]
+  · simp at h1
+
+/-- Word-level implementation of `switchReduction` using `runWordSwitchGates`, used to transfer the
+uniform strict oracle-PPT certificate via `IsOraclePPT.congr`. -/
+private noncomputable def switchReductionWord (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) {σ : Type}
     (B : ℕ → SwitchAdversary σ) : OracleDistinguisher := fun k _ => do
   let (ch, state) ← ProbOracleComp.sample ((B k).choose ())
@@ -183,6 +197,26 @@ noncomputable def switchReduction (ringBits labelDims : ℕ → ℕ)
   else
     ProbOracleComp.sample ((B k).guess state none)
 
+/-- Uniform oracle-PPT CCR distinguisher reducing asymptotic switch-garbling privacy against
+control-bit simulation (`switchSimWord`) to `ArithmeticCCR` by running typed `Switch.reduction`
+over `codec`. -/
+noncomputable def switchReduction (ringBits labelDims : ℕ → ℕ)
+    (hash : List Bool → List Bool → List Bool) {σ : Type}
+    (B : ℕ → SwitchAdversary σ) : OracleDistinguisher := fun k _ => do
+  let (ch, state) ← ProbOracleComp.sample ((B k).choose ())
+  if admissibleSwitch (ringBits k) ch then
+    match toSystem (ringBits k) ch with
+    | some S =>
+      ProbOracleComp.simulate
+        (fun q => switchLabelOfWord (ringBits k) (labelDims k) <$>
+          ProbOracleComp.query ((codec (ringBits k) (labelDims k)).encodeQuery q))
+        (Switch.reduction S (hashAt (ringBits k) (labelDims k) hash)
+          (colOf (ringBits k) (labelDims k)) (ch.toAssignment (ringBits k))
+          (fun V => (B k).guess state (some (wordViewOf (ringBits k) (labelDims k) V))))
+    | none => ProbOracleComp.sample ((B k).guess state none)
+  else
+    ProbOracleComp.sample ((B k).guess state none)
+
 /-- `switchReduction` makes at most one query with each tweak at every level `k`. -/
 theorem isTweakUnique_switchReduction (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) {σ : Type}
@@ -191,18 +225,52 @@ theorem isTweakUnique_switchReduction (ringBits labelDims : ℕ → ℕ)
       ((codec (ringBits k) (labelDims k)).adapt
         (switchReduction ringBits labelDims hash B k [])) := by
   intro t
-  refine (codec (ringBits k) (labelDims k)).isCostBounded_adapt
-    (wordCost := tweakCost (ringBits k) (labelDims k) t)
-    (tweakCost_encodeQuery (ringBits k) (labelDims k) t) ?_
   unfold switchReduction
+  simp only [OracleCodec.adapt_bind, OracleCodec.adapt_sample]
   refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun ⟨ch, state⟩ => ?_).mono
-    (by simp)
+    (by omega)
   dsimp only
   split_ifs
-  · refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun coins => ?_).mono (by simp)
-    refine ((isCostBounded_runWordSwitchGates (ringBits k) (labelDims k) t hash ch coins).bind
-      (m := 0) fun _ => ProbOracleComp.isCostBounded_sample _ _).mono (by simp)
-  · exact (ProbOracleComp.isCostBounded_sample _ _).mono (by omega)
+  · cases hsys : toSystem (ringBits k) ch with
+    | none =>
+      rw [OracleCodec.adapt_sample]
+      exact (ProbOracleComp.isCostBounded_sample _ _).mono (Nat.zero_le _)
+    | some S =>
+      rw [OracleCodec.adapt_simulate_id (codec (ringBits k) (labelDims k))
+        (fun _ => switchLabelOfWord (ringBits k) (labelDims k))
+        (switchLabelOfWord_codec_encodeReply (ringBits k) (labelDims k))]
+      exact Switch.isTweakUnique_reduction S _ _ _ _ t
+  · rw [OracleCodec.adapt_sample]
+    exact (ProbOracleComp.isCostBounded_sample _ _).mono (Nat.zero_le _)
+
+private theorem runWith_switchReductionWord_eq (ringBits labelDims : ℕ → ℕ)
+    (hash : List Bool → List Bool → List Bool) {σ State : Type}
+    (B : ℕ → SwitchAdversary σ) (k : ℕ) (aux : List Bool)
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State) :
+    ProbOracleComp.runWith oracle (switchReductionWord ringBits labelDims hash B k aux) s =
+      ProbOracleComp.runWith oracle (switchReduction ringBits labelDims hash B k aux) s := by
+  simp only [switchReductionWord, switchReduction, ProbOracleComp.runWith_sample_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨ch, state⟩ _ => ?_
+  by_cases hadm : admissibleSwitch (ringBits k) ch = true
+  · obtain ⟨S, hsys, _, _, _⟩ := toSystem_of_admissible hadm
+    have hmap := toSystem_eq_some_gates hsys
+    simp only [hadm, ↓reduceIte, hsys, ProbOracleComp.runWith_simulate, Switch.reduction,
+      ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList, ProbComp.eval_uniform]
+    conv_rhs =>
+      rw [← uniformList_map_switchLabelOfWord (ringBits k) (labelDims k) ch.numInputs, PMF.bind_map]
+    refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+    have hdec : (fun q => ProbOracleComp.runWith oracle
+        (switchLabelOfWord (ringBits k) (labelDims k) <$>
+          ProbOracleComp.query ((codec (ringBits k) (labelDims k)).encodeQuery q))) =
+        fun q s' => (oracle ((codec (ringBits k) (labelDims k)).encodeQuery q) s').map fun p =>
+          (switchLabelOfWord (ringBits k) (labelDims k) p.1, p.2) := by
+      funext q s'
+      rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+      rfl
+    simp only [hdec, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, Function.comp_def,
+      runWith_runWordSwitchGates oracle hash hmap coins s, PMF.bind_map]
+    simp [wordViewOf, listRow_toX_switchLabelBits]
+  · simp [hadm]
 
 /-- `switchReduction` is uniform strict oracle PPT whenever `ringBits`, `labelDims`, `hash`, and
 the two-stage adversary `B` are PPT. -/
@@ -216,10 +284,13 @@ theorem isOraclePPT_switchReduction {ringBits labelDims : ℕ → ℕ}
     (hB : TwoStage.IsPPT encUnit encSwitchChallenge (encSilentOption encWordSwitchView)
       encBool encσ B) :
     IsOraclePPT encBool (switchReduction ringBits labelDims hash B) := by
-  have := isOraclePPT_runWordSwitchGates hhash
-  have := hB.choose
-  have := hB.guess
-  ppt [switchReduction]
+  have hword : IsOraclePPT encBool (switchReductionWord ringBits labelDims hash B) := by
+    have _ := isOraclePPT_runWordSwitchGates hhash
+    have _ := hB.choose
+    have _ := hB.guess
+    exact IsOraclePPTOn.isOraclePPT (by realize_ppt [switchReductionWord])
+  exact hword.congr fun k aux _ oracle s =>
+    runWith_switchReductionWord_eq ringBits labelDims hash B k aux oracle s
 
 /-- Running the `codec`-adapted word reduction `switchReduction` against any arithmetic oracle `O`
 has the exact distribution of sampling `(ch, state)` from `(B k).choose ()` and, on admissible
@@ -244,21 +315,18 @@ theorem eval_run_switchReduction (ringBits labelDims : ℕ → ℕ)
                 (some (wordViewOf (ringBits k) (labelDims k) V)))).run O
           | none => (B k).guess state none
         else (B k).guess state none) := by
-  rw [OracleCodec.run_adapt]
-  simp only [switchReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbComp.eval_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨ch, state⟩ _ => ?_
-  by_cases hadm : admissibleSwitch (ringBits k) ch = true
-  · obtain ⟨S, hsys, _, _, _⟩ := toSystem_of_admissible hadm
-    have hmap := toSystem_eq_some_gates hsys
-    simp only [hadm, ↓reduceIte, hsys, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbComp.eval_bind, BitString.eval_sampleList, Switch.reduction, ProbComp.eval_uniform]
-    conv_rhs =>
-      rw [← uniformList_map_switchLabelOfWord (ringBits k) (labelDims k) ch.numInputs, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
-    rw [eval_runWordSwitchGates hash hmap coins, PMF.bind_map]
-    simp [Function.comp_def, wordViewOf, listRow_toX_switchLabelBits]
-  · simp [hadm]
+  simp only [switchReduction, OracleCodec.adapt_bind, OracleCodec.adapt_sample,
+    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
+  refine congrArg _ (funext fun ⟨ch, state⟩ => ?_)
+  dsimp only
+  split_ifs
+  · cases toSystem (ringBits k) ch with
+    | none => simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
+    | some S =>
+      rw [OracleCodec.adapt_simulate_id (codec (ringBits k) (labelDims k))
+        (fun _ => switchLabelOfWord (ringBits k) (labelDims k))
+        (switchLabelOfWord_codec_encodeReply (ringBits k) (labelDims k))]
+  · simp only [OracleCodec.adapt_sample, ProbOracleComp.run_sample]
 
 private theorem switchRealExperiment_eq_realGame (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) {σ : Type}

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Tabulating an oracle on a list of points
@@ -36,6 +37,8 @@ construction, reads them all up front this way and then runs without further que
   `Cslib.ProbOracleComp.isCostBounded_tabulate_le_one`: at most one query per fibre when `f ∘ q` is
   injective on a duplicate-free list.
 * `Cslib.ProbOracleComp.isQueryBounded_tabulate`: at most one query per list entry.
+* `Cslib.ProbOracleComp.runWith_tabulate_append`: stateful-oracle decomposition of `tabulate` on a
+  concatenated list.
 -/
 
 public section
@@ -48,7 +51,7 @@ variable {P Query R : Type} [DecidableEq P] [Zero R]
 
 /-- Query the oracle at `q p` for each `p` in `ps`, in order, and return the table `p ↦ answer`,
 which is `0` off the list. -/
-def tabulate (q : P → Query) : List P → ProbOracleComp (fun _ : Query => R) (P → R)
+@[expose] def tabulate (q : P → Query) : List P → ProbOracleComp (fun _ : Query => R) (P → R)
   | [] => pure 0
   | p :: ps => do
     let a ← query (q p)
@@ -112,5 +115,35 @@ theorem isQueryBounded_tabulate (q : P → Query) (ps : List P) :
     (tabulate (R := R) q ps).IsQueryBounded ps.length := by
   simpa [IsQueryBounded, Function.comp_def] using
     isCostBounded_tabulate (R := R) (fun _ => 1) q ps
+
+/-- Running `tabulate q (l₁ ++ l₂)` against a stateful oracle is equivalent to tabulating `l₁` and
+then `l₂`, combining the two tables with `l₁` taking precedence. -/
+theorem runWith_tabulate_append {State : Type}
+    (oracle : Query → StateT State PMF R) (q : P → Query) (l₁ l₂ : List P) :
+    ∀ s : State,
+      ProbOracleComp.runWith oracle (tabulate q (l₁ ++ l₂)) s =
+        (ProbOracleComp.runWith oracle (tabulate q l₁) s).bind fun p₁ =>
+          (ProbOracleComp.runWith oracle (tabulate q l₂) p₁.2).map fun p₂ =>
+            (fun x => if x ∈ l₁ then p₁.1 x else p₂.1 x, p₂.2) := by
+  induction l₁ with
+  | nil =>
+    intro s
+    simp only [List.nil_append, tabulate, ProbOracleComp.runWith_pure, PMF.pure_bind,
+      List.not_mem_nil, ↓reduceIte]
+    exact (PMF.map_id _).symm
+  | cons a l₁ ih =>
+    intro s
+    simp only [List.cons_append, tabulate, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨v, s₁⟩ _ => ?_
+    rw [ih s₁, PMF.bind_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨t₁, s₂⟩ _ => ?_
+    simp only [PMF.bind_map, Function.comp_def]
+    refine congrArg (fun fn => PMF.map fn _)
+      (funext fun ⟨t₂, s₃⟩ => Prod.ext (funext fun x => ?_) rfl)
+    by_cases hxa : x = a
+    · subst hxa
+      simp
+    · simp [hxa]
 
 end Cslib.ProbOracleComp

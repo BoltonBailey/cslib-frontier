@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Basic
 public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Uniform
@@ -678,14 +679,84 @@ only the topology, the free gates, the hash, the tweaks and the output. -/
     let V ← simulate C.topology free H tw (C.eval I x)
     D V
 
+/-- Canonical computable enumeration of `GarbledSlot τ free`: non-free gates in gate order
+`0, ..., s - 1`, then for each non-free gate its `2 ^ (τ.arity g)` rows in big-endian row-index
+order, then argument slots `0, ..., τ.arity g - 1`. -/
+@[expose] def garbledSlotEnum (τ : Circuit.Topology n m s) (free : Fin s → Bool) :
+    List (GarbledSlot τ free) :=
+  (List.finRange s).flatMap fun g =>
+    if hg : free g = false then
+      (List.range (2 ^ τ.arity g)).flatMap fun i =>
+        (List.finRange (τ.arity g)).map fun a =>
+          ⟨⟨⟨g, hg⟩, fun b => i.testBit (τ.arity g - 1 - b.val)⟩, a⟩
+    else []
+
+private theorem mem_garbledSlotEnum (τ : Circuit.Topology n m s) (free : Fin s → Bool)
+    (p : GarbledSlot τ free) : p ∈ garbledSlotEnum τ free := by
+  rcases p with ⟨⟨⟨g, hg⟩, ρ⟩, a⟩
+  let i := BitString.equivFin (τ.arity g) (ρ ∘ Fin.rev)
+  simp only [garbledSlotEnum, List.mem_flatMap, List.mem_finRange, true_and]
+  refine ⟨g, ?_⟩
+  simp only [hg, ↓reduceDIte, List.mem_flatMap, List.mem_range, List.mem_map, List.mem_finRange,
+    true_and]
+  refine ⟨i.val, i.isLt, a, ?_⟩
+  congr 2
+  funext b
+  simpa only [Fin.val_rev, Nat.sub_sub, Nat.add_comm 1, Function.comp_apply, Fin.rev_rev] using
+    BitString.testBit_equivFin (ρ ∘ Fin.rev) b.rev
+
+private theorem nodup_garbledSlotEnum (τ : Circuit.Topology n m s) (free : Fin s → Bool) :
+    (garbledSlotEnum τ free).Nodup := by
+  rw [garbledSlotEnum, List.nodup_flatMap]
+  refine ⟨fun g _ => ?_,
+    (List.nodup_finRange s).pairwise_of_forall_ne fun g _ g' _ hne p hp hp' => ?_⟩
+  · split_ifs with hg
+    · exact List.nodup_flatMap.mpr ⟨fun i _ => (List.nodup_finRange (τ.arity g)).map
+          fun a a' h => by cases h; rfl,
+        (List.nodup_range (n := 2 ^ τ.arity g)).pairwise_of_forall_ne
+          fun i hi i' hi' hne p hp hp' => by
+            simp only [List.mem_map, List.mem_finRange, true_and] at hp hp'
+            obtain ⟨a, rfl⟩ := hp
+            obtain ⟨a', ha'⟩ := hp'
+            have hρ := eq_of_heq (Sigma.mk.inj (congrArg Sigma.fst ha')).2
+            exact hne (Nat.eq_of_testBit_eq fun k => by
+              by_cases hk : k < τ.arity g
+              · have hsub : τ.arity g - 1 - (τ.arity g - (k + 1)) = k := by omega
+                simpa only [Fin.val_rev, hsub] using
+                  (congrFun hρ (⟨k, hk⟩ : Fin (τ.arity g)).rev).symm
+              · have hle : τ.arity g ≤ k := Nat.le_of_not_lt hk
+                have hilt := (List.mem_range.mp hi).trans_le
+                  (Nat.pow_le_pow_right (by decide) hle)
+                have hi'lt := (List.mem_range.mp hi').trans_le
+                  (Nat.pow_le_pow_right (by decide) hle)
+                rw [Nat.testBit_lt_two_pow hilt, Nat.testBit_lt_two_pow hi'lt])⟩
+    · exact List.nodup_nil
+  · dsimp only at hp hp'
+    split_ifs at hp with hg <;> split_ifs at hp' with hg'
+    · simp only [List.mem_flatMap, List.mem_range, List.mem_map, List.mem_finRange, true_and]
+        at hp hp'
+      obtain ⟨_, _, _, rfl⟩ := hp
+      obtain ⟨_, _, _, h⟩ := hp'
+      exact hne (congrArg Subtype.val (Sigma.mk.inj (congrArg Sigma.fst h)).1).symm
+    · simp at hp'
+    · simp at hp
+    · simp at hp
+
+private theorem length_garbledSlotEnum (τ : Circuit.Topology n m s) (free : Fin s → Bool) :
+    (garbledSlotEnum τ free).length = Fintype.card (GarbledSlot τ free) := by
+  classical
+  have huniv : (garbledSlotEnum τ free).toFinset = Finset.univ :=
+    Finset.eq_univ_iff_forall.mpr fun p => List.mem_toFinset.mpr (mem_garbledSlotEnum τ free p)
+  rw [← List.toFinset_card_of_nodup (nodup_garbledSlotEnum τ free), huniv, Finset.card_univ]
+
 /-- The adversary against circular correlation robustness: sample base labels, propagate them,
-query the oracle once for each slot of the garbled table, build the view from the answers, and
-run `D` on it. -/
+query the oracle once for each slot of the garbled table in canonical `garbledSlotEnum` order,
+build the view from the answers, and run `D` on it. -/
 @[expose] noncomputable def reduction :
     ProbOracleComp (fun _ : CCR.Query K T => K × Bool) Bool := do
   let base ← ProbOracleComp.sample (ProbComp.uniform (Wire n C.size → K × Bool))
   let O ← ProbOracleComp.tabulate (reductionQuery C I tw x (propagate C.topology free base))
-    (Finset.univ : Finset (GarbledSlot C.topology free)).toList
+    (garbledSlotEnum C.topology free)
   ProbOracleComp.sample (D (reductionView C.topology H tw (C.eval I x)
     (propagate C.topology free base) O))
 
@@ -693,10 +764,10 @@ run `D` on it. -/
 theorem isQueryBounded_reduction :
     (reduction C I H tw x D).IsQueryBounded (Fintype.card (GarbledSlot C.topology free)) :=
   ProbOracleComp.isCostBounded_sample_bind fun base => by
-    simpa only [Finset.length_toList, Finset.card_univ] using
+    simpa only [length_garbledSlotEnum] using
       (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool)
         (reductionQuery C I tw x (propagate C.topology free base))
-        (Finset.univ : Finset (GarbledSlot C.topology free)).toList).bind_zero_right fun O =>
+        (garbledSlotEnum C.topology free)).bind_zero_right fun O =>
         ProbOracleComp.IsQueryBounded.sample (D (reductionView C.topology H tw (C.eval I x)
           (propagate C.topology free base) O))
 
@@ -707,7 +778,7 @@ theorem isTweakUnique_reduction [DecidableEq T] (htw : Function.Injective tw) :
   ProbOracleComp.isCostBounded_sample_bind fun base =>
     (ProbOracleComp.isCostBounded_tabulate_le_one (R := K × Bool) CCR.Query.tweak
       (reductionQuery C I tw x (propagate C.topology free base))
-      (Finset.univ : Finset (GarbledSlot C.topology free)).nodup_toList
+      (nodup_garbledSlotEnum C.topology free)
       (by simpa [Function.comp_def, reductionQuery_tweak] using htw) t).bind_zero_right fun O =>
       ProbOracleComp.isCostBounded_sample _
         (D (reductionView C.topology H tw (C.eval I x) (propagate C.topology free base) O))
@@ -721,8 +792,7 @@ theorem eval_run_reduction (f : CCR.Query K T → K × Bool) :
           (propagate C.topology free base)
           fun p => f (reductionQuery C I tw x (propagate C.topology free base) p))) := by
   simp only [ProbOracleComp.run, reduction, interp_norm, ProbOracleComp.interpret_tabulate,
-    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, Finset.mem_toList, Finset.mem_univ,
-    ite_true]
+    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, mem_garbledSlotEnum, ite_true]
 
 /-- Library infrastructure (no cited result): with the circular oracle, the reduction plays the
 real experiment. -/

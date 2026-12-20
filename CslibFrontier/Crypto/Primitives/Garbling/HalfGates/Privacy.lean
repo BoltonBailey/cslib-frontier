@@ -201,7 +201,7 @@ theorem evalLabels_oracleTable (f : CCR.Query (K × Bool) T → K × Bool) (X : 
     ((isLocal_entry C H tw x f X).isFixed_iterate 0)
 
 /-- Tables agreeing on the gates below `k` give the same labels on the wires below `n + k`. -/
-private theorem evalLabels_congr (X : Fin n → K × Bool) {ct ct' : Slot C → K × Bool} (k : ℕ)
+theorem evalLabels_congr (X : Fin n → K × Bool) {ct ct' : Slot C → K × Bool} (k : ℕ)
     (hct : ∀ s : Slot C, (s.gate : ℕ) < k → ct s = ct' s) (w : Wire n C.size)
     (hw : w.toNat < n + k) : evalLabels C H tw ct X w = evalLabels C H tw ct' X w := by
   have hE : evalStep C H tw ct X (evalLabels C H tw ct X) = evalLabels C H tw ct X :=
@@ -308,17 +308,49 @@ section Table
 
 variable (H : K × Bool → T → K × Bool) (tw : Slot C → T) (x : Fin n → Bool)
 
-/-- The ciphertexts of gate `k`: query the oracle at the two slots of gate `k`, from the labels
-the evaluator holds with the table `ct` built so far, and keep `ct` elsewhere. -/
-private noncomputable def gateStep (X : Fin n → K × Bool) (k : ℕ) (ct : Slot C → K × Bool) :
+/-- The canonical slot list of gate `k` in `C`: `[false, true]` (generator half then evaluator
+half) when `k` is an AND gate, and `[]` otherwise. -/
+@[expose] def gateSlots (k : ℕ) : List (Slot C) :=
+  if hk : k < C.size then
+    if hop : op C ⟨k, hk⟩ = .and then [(⟨⟨k, hk⟩, hop⟩, false), (⟨⟨k, hk⟩, hop⟩, true)] else []
+  else []
+
+private theorem mem_gateSlots (k : ℕ) (s : Slot C) :
+    s ∈ gateSlots C k ↔ (s.gate : ℕ) = k := by
+  rcases s with ⟨⟨g, hg⟩, b⟩
+  simp only [gateSlots, Slot.gate]
+  constructor
+  · intro hs
+    split_ifs at hs with hk hop
+    · simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, Subtype.mk.injEq] at hs
+      rcases hs with ⟨h, _⟩ | ⟨h, _⟩ <;> exact congrArg Fin.val h
+    · simp at hs
+    · simp at hs
+  · rintro rfl
+    simp only [g.isLt, ↓reduceDIte, hg, List.mem_cons, List.not_mem_nil, or_false]
+    cases b <;> simp
+
+private theorem nodup_gateSlots (k : ℕ) : (gateSlots C k).Nodup := by
+  unfold gateSlots
+  split_ifs <;> simp
+
+private theorem length_gateSlots (k : ℕ) :
+    (gateSlots C k).length = (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).card := by
+  have heq : (gateSlots C k).toFinset = Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k :=
+    Finset.ext fun s => by simp [mem_gateSlots]
+  rw [← List.toFinset_card_of_nodup (nodup_gateSlots C k), heq]
+
+/-- The ciphertexts of gate `k`: query the oracle at the two slots of gate `k` in canonical
+`gateSlots` order, from the labels the evaluator holds with the table `ct` built so far, and keep
+`ct` elsewhere. -/
+@[expose] noncomputable def gateStep (X : Fin n → K × Bool) (k : ℕ) (ct : Slot C → K × Bool) :
     ProbOracleComp (fun _ : CCR.Query (K × Bool) T => K × Bool) (Slot C → K × Bool) := do
-  let O ← ProbOracleComp.tabulate (slotQuery C tw x (evalLabels C H tw ct X))
-    (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).toList
+  let O ← ProbOracleComp.tabulate (slotQuery C tw x (evalLabels C H tw ct X)) (gateSlots C k)
   return fun s => if (s.gate : ℕ) = k then slotKnown C H tw (evalLabels C H tw ct X) s + O s
     else ct s
 
 /-- The table built from the gates below `k`. -/
-private noncomputable def tableRun (X : Fin n → K × Bool) :
+@[expose] noncomputable def tableRun (X : Fin n → K × Bool) :
     ℕ → ProbOracleComp (fun _ : CCR.Query (K × Bool) T => K × Bool) (Slot C → K × Bool)
   | 0 => pure 0
   | k + 1 => do
@@ -341,7 +373,7 @@ private theorem run_tableRun (f : CCR.Query (K × Bool) T → K × Bool) (X : Fi
   | zero => rfl
   | succ k ih =>
     simp only [tableRun, gateStep, OracleComp.interpret_bind, ih, pure_bind,
-      ProbOracleComp.interpret_tabulate, OracleComp.interpret_pure]
+      ProbOracleComp.interpret_tabulate, OracleComp.interpret_pure, mem_gateSlots]
     exact congrArg _ (funext fun s => by by_cases h : (s.gate : ℕ) = k <;> simp [detRun, entry, h])
 
 private theorem detRun_eq (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin n → K × Bool) :
@@ -374,10 +406,10 @@ private theorem card_filter_gate_lt_succ (k : ℕ) :
 private theorem isQueryBounded_gateStep (X : Fin n → K × Bool) (k : ℕ) (ct : Slot C → K × Bool) :
     (gateStep C H tw x X k ct).IsQueryBounded
       (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).card := by
-  simpa only [gateStep, Finset.length_toList] using
+  simpa only [gateStep, length_gateSlots] using
     (ProbOracleComp.isQueryBounded_tabulate (R := K × Bool)
       (slotQuery C tw x (evalLabels C H tw ct X))
-      (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).toList).bind_pure
+      (gateSlots C k)).bind_pure
 
 /-- Building the table up to gate `k` makes at most one query per slot below `k`. -/
 private theorem isQueryBounded_tableRun (X : Fin n → K × Bool) (k : ℕ) :
@@ -398,10 +430,9 @@ private theorem isCostBounded_gateStep_tweak [DecidableEq T] (htw : Function.Inj
   classical
   refine (ProbOracleComp.isCostBounded_tabulate_eq (R := K × Bool) CCR.Query.tweak
     (slotQuery C tw x (evalLabels C H tw ct X))
-    (Finset.univ.filter fun s : Slot C => (s.gate : ℕ) = k).nodup_toList
+    (nodup_gateSlots C k)
     (by simpa [Function.comp_def, slotQuery_tweak] using htw) t).bind_pure.mono ?_
-  simp only [Finset.mem_toList, Finset.mem_filter, Finset.mem_univ, true_and, slotQuery_tweak,
-    le_refl]
+  simp only [mem_gateSlots, slotQuery_tweak, le_refl]
 
 private theorem isCostBounded_tableRun_tweak [DecidableEq T] (htw : Function.Injective tw)
     (X : Fin n → K × Bool) (k : ℕ) (t : T) :
@@ -461,7 +492,7 @@ variable (H : K × Bool → T → K × Bool) (tw : Slot C → T) (x : Fin n → 
 
 /-- The CCR adversary: sample the input labels the evaluator holds, build the table gate by gate
 with the oracle, and run `D` on the resulting simulated view. -/
-noncomputable def reduction (D : View C K → ProbComp Bool) :
+@[expose] noncomputable def reduction (D : View C K → ProbComp Bool) :
     ProbOracleComp (fun _ : CCR.Query (K × Bool) T => K × Bool) Bool := do
   let X ← ProbOracleComp.sample (ProbComp.uniform (Fin n → K × Bool))
   let ct ← tableRun C H tw x X C.size
