@@ -14,11 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
-import Mathlib.RingTheory.Polynomial.Chebyshev
 
 /-!
 # Normalized Fejér Kernel and Chebyshev Cosine Realization
@@ -49,10 +45,10 @@ and `2 / (r ^ 2 * (1 - cos t))` tail decay) and its degree-`(r - 1)` Chebyshev c
 
 public section
 
-namespace Polynomial
-
 open scoped BigOperators
 open Finset Real
+
+namespace Polynomial
 
 /-- Normalized Fejér kernel of order `r` (for `r ≥ 1`):
 `fejerKernel r t = (1 / r) * (1 + 2 * ∑ m ∈ Ico 1 r, (1 - m / r) * cos (m * t))`. -/
@@ -121,18 +117,29 @@ private theorem sq_mul_fejerKernel_eq {r : ℕ} (hr : 1 ≤ r) (t : ℝ) :
   congr 2
   exact sum_congr rfl fun m _ => by field_simp [hrne]
 
-private theorem fejerKernel_mul_one_sub_cos {r : ℕ} (hr : 1 ≤ r) (t : ℝ) :
-    fejerKernel r t * (1 - Real.cos t) = (1 - Real.cos ((r : ℝ) * t)) / (r : ℝ) ^ 2 := by
+end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+/-- Closed-form trigonometric identity for the normalized Fejér kernel:
+`Polynomial.fejerKernel r t * (1 - cos t) = (1 - cos (r * t)) / r ^ 2` for `1 ≤ r`. -/
+theorem fejerKernel_mul_one_sub_cos {r : ℕ} (hr : 1 ≤ r) (t : ℝ) :
+    _root_.Polynomial.fejerKernel r t * (1 - Real.cos t) =
+      (1 - Real.cos ((r : ℝ) * t)) / (r : ℝ) ^ 2 := by
   have hrne : (r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have htele : (∑ k ∈ range r, dirichletSum k t) * (1 - Real.cos t) =
+  have htele : (∑ k ∈ range r, _root_.Polynomial.dirichletSum k t) * (1 - Real.cos t) =
       1 - Real.cos ((r : ℝ) * t) := by
-    rw [sum_mul, sum_congr rfl fun k _ => dirichletSum_mul_one_sub_cos k t,
+    rw [sum_mul, sum_congr rfl fun k _ => _root_.Polynomial.dirichletSum_mul_one_sub_cos k t,
       sum_range_sub' (fun k => Real.cos ((k : ℝ) * t)) r]
     simp only [Nat.cast_zero, zero_mul, Real.cos_zero]
   rw [eq_div_iff (pow_ne_zero 2 hrne)]
-  calc fejerKernel r t * (1 - Real.cos t) * (r : ℝ) ^ 2
-      = ((r : ℝ) ^ 2 * fejerKernel r t) * (1 - Real.cos t) := by ring
-    _ = 1 - Real.cos ((r : ℝ) * t) := by rw [sq_mul_fejerKernel_eq hr, htele]
+  calc _root_.Polynomial.fejerKernel r t * (1 - Real.cos t) * (r : ℝ) ^ 2
+      = ((r : ℝ) ^ 2 * _root_.Polynomial.fejerKernel r t) * (1 - Real.cos t) := by ring
+    _ = 1 - Real.cos ((r : ℝ) * t) := by rw [_root_.Polynomial.sq_mul_fejerKernel_eq hr, htele]
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
 
 /-- At `t = 0`, the normalized Fejér kernel equals `1` for every `r ≥ 1`. -/
 theorem fejerKernel_zero {r : ℕ} (hr : 1 ≤ r) : fejerKernel r 0 = 1 := by
@@ -165,7 +172,7 @@ theorem fejerKernel_nonneg {r : ℕ} (hr : 1 ≤ r) (t : ℝ) : 0 ≤ fejerKerne
   · have hpos : 0 < 1 - Real.cos t := by linarith [lt_of_le_of_ne (Real.cos_le_one t) hcos]
     have hrhs : 0 ≤ (1 - Real.cos ((r : ℝ) * t)) / (r : ℝ) ^ 2 :=
       div_nonneg (by linarith [Real.cos_le_one ((r : ℝ) * t)]) (sq_nonneg _)
-    nlinarith only [fejerKernel_mul_one_sub_cos hr t, hpos, hrhs]
+    nlinarith only [Cslib.ForMathlib.Polynomial.fejerKernel_mul_one_sub_cos hr t, hpos, hrhs]
 
 /-- Upper bound `fejerKernel r t ≤ 1` for all `r ≥ 1` and `t : ℝ`. -/
 theorem fejerKernel_le_one {r : ℕ} (hr : 1 ≤ r) (t : ℝ) : fejerKernel r t ≤ 1 := by
@@ -186,7 +193,8 @@ theorem fejerKernel_le_div {r : ℕ} (hr : 1 ≤ r) {t : ℝ} (ht : 0 < 1 - Real
   rw [le_div_iff₀ (mul_pos (sq_pos_of_pos hrpos) ht),
     show fejerKernel r t * ((r : ℝ) ^ 2 * (1 - Real.cos t)) =
       (fejerKernel r t * (1 - Real.cos t)) * (r : ℝ) ^ 2 by ring,
-    fejerKernel_mul_one_sub_cos hr t, div_mul_cancel₀ _ (pow_ne_zero 2 (ne_of_gt hrpos))]
+    Cslib.ForMathlib.Polynomial.fejerKernel_mul_one_sub_cos hr t,
+    div_mul_cancel₀ _ (pow_ne_zero 2 (ne_of_gt hrpos))]
   linarith [Real.neg_one_le_cos ((r : ℝ) * t)]
 
 /-- Even Fejér-cosine polynomial `A_{r, θ₀}(x)` satisfying

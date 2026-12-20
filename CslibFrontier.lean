@@ -9902,6 +9902,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fr
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 public import CslibFrontier.Crypto.Computational.ElGamal.MultiUser
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BeurlingSelbergVaaler.Basic
 public import CslibFrontier.Algorithms.WordRAM.CountingSort
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaBitPigeonhole
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInverters
@@ -14834,6 +14835,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Circ
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayInsertBase
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.TwoBidderClinching
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BeurlingSelbergVaaler.Interval
 public import CslibFrontier.Computability.Distributed.Byzantine.Basic
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Parity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhp.Internal
@@ -18234,6 +18236,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.TimeInSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
 public import CslibFrontier.Computability.Circuit.Pointwise
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BeurlingSelbergVaaler.Sawtooth
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Discharge
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.WeightedKernel
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderson
