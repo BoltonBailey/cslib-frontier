@@ -1723,6 +1723,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactlyOne
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
 public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.CRT
+public import CslibFrontier.Computability.WordRAM.Trace.PublicControl
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.UsedAxioms
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviderLabels
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.EntropicUncertainty
