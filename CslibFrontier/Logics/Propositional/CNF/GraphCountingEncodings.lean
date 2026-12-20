@@ -55,9 +55,28 @@ variable {V : Type*}
 @[expose] def edgePairs [DecidableEq V] (vs : List V) (es : List (V × V)) : List (V × V) :=
   es.filter fun e => decide (e.1 ∈ vs ∧ e.2 ∈ vs ∧ e.1 ≠ e.2)
 
+@[local simp]
 private theorem mem_edgePairs [DecidableEq V] {vs : List V} {es : List (V × V)} {e : V × V} :
     e ∈ edgePairs vs es ↔ e ∈ es ∧ e.1 ∈ vs ∧ e.2 ∈ vs ∧ e.1 ≠ e.2 := by
   simp only [edgePairs, List.mem_filter, decide_eq_true_eq]
+
+@[local simp]
+private theorem eq_false_or_eq_false_iff (a b : Bool) :
+    (a = false ∨ b = false) ↔ (a = true → b = false) := by
+  cases a <;> cases b <;> decide
+
+private theorem modelCountOn_eq_card_of_equiv {α β : Type*} [DecidableEq α] {φ : CNF α}
+    {U : Finset α}
+    (e : {σ : U → Bool // φ.eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true} ≃ β) :
+    φ.modelCountOn U = Nat.card β := by
+  rw [modelCountOn, ← Nat.card_eq_finsetCard]
+  exact Nat.card_congr ((Equiv.subtypeEquivRight fun _ => by simp).trans e)
+
+private theorem modelCount_eq_card_of_equiv {α β : Type*} [DecidableEq α] {φ : CNF α}
+    {U : Finset α} (hU : φ.vars.toFinset = U)
+    (e : {σ : U → Bool // φ.eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true} ≃ β) :
+    φ.modelCount = Nat.card β :=
+  (modelCountOn_vars φ).symm.trans (hU ▸ modelCountOn_eq_card_of_equiv e)
 
 /-! ### 1. Independent sets (`n = |V|`, width `2`) -/
 
@@ -78,36 +97,29 @@ theorem length_clause_indepSetCNF [DecidableEq V] {vs : List V} {es : List (V ×
 @[simp]
 theorem mem_vars_indepSetCNF [DecidableEq V] {vs : List V} {es : List (V × V)} {v : V} :
     v ∈ (indepSetCNF vs es).vars ↔ v ∈ vs := by
-  simp only [indepSetCNF, CNF.vars, List.flatten_append, List.map_append, List.mem_append,
-    List.mem_map, List.mem_flatten]
-  refine ⟨?_, fun hv => Or.inl ⟨(v, true),
-    ⟨[(v, true), (v, false)], ⟨v, hv, rfl⟩, List.mem_cons_self ..⟩, rfl⟩⟩
-  rintro (⟨l, ⟨c, ⟨u, hu, rfl⟩, hl⟩, rfl⟩ | ⟨l, ⟨c, ⟨e, he, rfl⟩, hl⟩, rfl⟩)
-  · rcases (by simpa using hl : l = (u, true) ∨ l = (u, false)) with rfl | rfl <;> exact hu
-  · obtain ⟨-, h1, h2, -⟩ := mem_edgePairs.mp he
-    rcases (by simpa using hl : l = (e.1, false) ∨ l = (e.2, false)) with rfl | rfl <;> assumption
+  simp only [CNF.mem_vars, indepSetCNF, List.mem_append, List.mem_map, mem_edgePairs]
+  refine ⟨?_, fun hv => ⟨_, Or.inl ⟨v, hv, rfl⟩, true, List.mem_cons_self⟩⟩
+  rintro ⟨_, ⟨_, _, rfl⟩ | ⟨_, ⟨-, _, _, -⟩, rfl⟩, _, hl⟩ <;>
+    rcases List.mem_pair.mp hl with h | h <;> cases h <;> assumption
 
 /-- `indepSetCNF vs es` has at most `vs.toFinset.card` variables (equality holds always). -/
 @[simp]
 theorem numVars_indepSetCNF [DecidableEq V] (vs : List V) (es : List (V × V)) :
-    (indepSetCNF vs es).numVars = vs.toFinset.card := by
-  unfold CNF.numVars
-  congr 1
-  ext v
-  simp only [List.mem_toFinset, mem_vars_indepSetCNF]
+    (indepSetCNF vs es).numVars = vs.toFinset.card :=
+  congrArg Finset.card (Finset.ext fun _ => by simp)
 
 /-- Evaluation of `indepSetCNF vs es` under `σ`: no declared edge has both endpoints `true`. -/
 theorem eval_indepSetCNF [DecidableEq V] (vs : List V) (es : List (V × V)) (σ : V → Bool) :
     (indepSetCNF vs es).eval σ = true ↔
       ∀ e ∈ es, e.1 ∈ vs → e.2 ∈ vs → e.1 ≠ e.2 → σ e.1 = true → σ e.2 = true → False := by
-  simp only [indepSetCNF, CNF.eval_append, Bool.and_eq_true, CNF.eval_eq_true_iff,
-    List.forall_mem_map, mem_edgePairs]
-  rw [iff_true_intro (fun v (_ : v ∈ vs) => by simp [Clause.eval, Literal.eval]), true_and]
-  simp only [Clause.eval_eq_true_iff, List.mem_cons, List.not_mem_nil, or_false,
-    exists_eq_or_imp, exists_eq_left, Bool.eq_false_iff, ne_eq]
-  exact ⟨fun h e he h1 h2 hne hs1 hs2 => (h e ⟨he, h1, h2, hne⟩).elim (· hs1) (· hs2),
-    fun h e ⟨he, h1, h2, hne⟩ =>
-      if hs1 : σ e.1 = true then Or.inr (h e he h1 h2 hne hs1) else Or.inl hs1⟩
+  have htaut (v : V) : Clause.eval σ [(v, true), (v, false)] = true :=
+    (by decide : ∀ b : Bool, ((b == true) || ((b == false) || false)) = true) (σ v)
+  have hpair (a b : V) :
+      Clause.eval σ [(a, false), (b, false)] = true ↔ (σ a = true → σ b = true → False) :=
+    (by decide : ∀ x y : Bool, ((x == false) || ((y == false) || false)) = true ↔
+      (x = true → y = true → False)) (σ a) (σ b)
+  simp only [indepSetCNF, CNF.eval_append, Bool.and_eq_true, CNF.eval_map_eq_true_iff, htaut,
+    implies_true, true_and, mem_edgePairs, hpair, and_imp]
 
 /-- **Assignment bijection for `indepSetCNF`**: given a simple graph `G` on vertex subtype
 `{v // v ∈ vs}` whose adjacency matches `es`, satisfying assignments on `vs.toFinset` biject with
@@ -165,9 +177,7 @@ theorem mem_indepSetCNFEquiv_val [DecidableEq V] {vs : List V} {es : List (V × 
     (u : {v : V // v ∈ vs}) :
     u ∈ (indepSetCNFEquiv hG σ).val ↔
       σ.val ⟨u.val, List.mem_toFinset.mpr u.property⟩ = true := by
-  change u ∈ Finset.univ.filter (fun u => σ.val ⟨u.val, List.mem_toFinset.mpr u.property⟩ = true) ↔
-    _
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  simp [indepSetCNFEquiv]
 
 /-- The inverse map of `indepSetCNFEquiv` assigns `true` iff the vertex belongs to `S`. -/
 @[simp]
@@ -187,14 +197,8 @@ theorem modelCount_indepSetCNF [DecidableEq V] {vs : List V} {es : List (V × V)
     (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
       u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es)) :
     (indepSetCNF vs es).modelCount =
-      Nat.card {S : Finset {v : V // v ∈ vs} // G.IsIndepSet (S : Set {v : V // v ∈ vs})} := by
-  classical
-  have hvars : (indepSetCNF vs es).vars.toFinset = vs.toFinset := by
-    ext v; simp
-  rw [← modelCountOn_vars, hvars, modelCountOn, ← Nat.card_eq_finsetCard]
-  exact Nat.card_congr ((Equiv.subtypeEquivRight
-    (fun _ => by simp only [Finset.mem_filter, Finset.mem_univ, true_and])).trans
-    (indepSetCNFEquiv hG))
+      Nat.card {S : Finset {v : V // v ∈ vs} // G.IsIndepSet (S : Set {v : V // v ∈ vs})} :=
+  modelCount_eq_card_of_equiv (Finset.ext fun _ => by simp) (indepSetCNFEquiv hG)
 
 /-! ### 2. Proper `q`-colourings (`n = q * |V|`, width `≤ max q 2`) -/
 
@@ -209,48 +213,29 @@ theorem modelCount_indepSetCNF [DecidableEq V] {vs : List V} {es : List (V × V)
 /-- Every clause of `coloringCNF q vs es` has width at most `max q 2`. -/
 theorem length_clause_coloringCNF_le [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
     {c : Clause (V × ℕ)} (hc : c ∈ coloringCNF q vs es) : c.length ≤ max q 2 := by
-  simp only [coloringCNF, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range] at hc
-  rcases hc with ⟨v, _, hc⟩ | ⟨_, _, _, _, rfl⟩
-  · rw [CNF.exactlyOne, List.mem_append] at hc
-    rcases hc with hc | hc
-    · rw [CNF.atLeastOne, List.mem_singleton] at hc
-      simp [hc]
-    · simp only [CNF.atMostOne, List.mem_flatMap, List.mem_map] at hc
-      obtain ⟨_, _, _, _, rfl⟩ := hc
-      exact le_max_right q 2
-  · exact le_max_right q 2
+  simp only [coloringCNF, CNF.exactlyOne, CNF.atLeastOne, CNF.atMostOne, List.mem_append,
+    List.mem_flatMap, List.mem_map, List.mem_singleton] at hc
+  rcases hc with ⟨_, _, rfl | ⟨_, _, _, _, rfl⟩⟩ | ⟨_, _, _, _, rfl⟩ <;> simp
 
 /-- The occurring variables of `coloringCNF q vs es` are `{v ∈ vs} × {c < q}`. -/
 @[simp]
 theorem mem_vars_coloringCNF [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
     {p : V × ℕ} :
     p ∈ (coloringCNF q vs es).vars ↔ p.1 ∈ vs ∧ p.2 < q := by
-  rcases p with ⟨v, col⟩
-  simp only [coloringCNF, CNF.vars, List.flatten_append, List.map_append, List.mem_append,
-    List.mem_map, List.mem_flatten, List.mem_flatMap]
-  refine ⟨?_, fun ⟨hv, hcol⟩ => Or.inl ⟨((v, col), true),
-    ⟨((List.range q).map fun c => (v, c)).map (·, true),
-      ⟨v, hv, by simp [CNF.exactlyOne, CNF.atLeastOne]⟩,
-      List.mem_map.mpr ⟨(v, col), List.mem_map.mpr ⟨col, List.mem_range.mpr hcol, rfl⟩, rfl⟩⟩,
-    rfl⟩⟩
-  rintro (⟨⟨p', b⟩, ⟨c, ⟨w, hw, hc⟩, hl⟩, rfl⟩ |
-      ⟨⟨p', b⟩, ⟨c, ⟨e, he, col', hcol', rfl⟩, hl⟩, rfl⟩)
-  · obtain ⟨k, hk, heqp⟩ := List.mem_map.mp (CNF.fst_mem_of_mem_exactlyOne hc hl)
-    cases heqp
+  simp only [CNF.mem_vars, coloringCNF, List.mem_append, List.mem_flatMap, List.mem_map,
+    List.mem_range, mem_edgePairs]
+  refine ⟨?_, fun ⟨hv, hq⟩ => ⟨_, Or.inl ⟨p.1, hv, List.mem_append_left _ List.mem_cons_self⟩,
+    true, List.mem_map.mpr ⟨p, List.mem_map.mpr ⟨p.2, List.mem_range.mpr hq, rfl⟩, rfl⟩⟩⟩
+  rintro ⟨_, ⟨w, hw, hc⟩ | ⟨_, ⟨-, _, _, -⟩, _, hcol, rfl⟩, _, hl⟩
+  · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp (CNF.fst_mem_of_mem_exactlyOne hc hl)
     exact ⟨hw, List.mem_range.mp hk⟩
-  · obtain ⟨-, h1, h2, -⟩ := mem_edgePairs.mp he
-    rw [List.mem_range] at hcol'
-    rcases (by simpa using hl : ((v, col), b) = ((e.1, col'), false) ∨
-        ((v, col), b) = ((e.2, col'), false)) with h | h <;> cases h
-    exacts [⟨h1, hcol'⟩, ⟨h2, hcol'⟩]
+  · rcases List.mem_pair.mp hl with h | h <;> cases h <;> exact ⟨‹_›, hcol⟩
 
 /-- `coloringCNF q vs es` has `q * |vs.toFinset|` occurring variables. -/
 theorem numVars_coloringCNF [DecidableEq V] (q : ℕ) (vs : List V) (es : List (V × V)) :
     (coloringCNF q vs es).numVars = vs.toFinset.card * q := by
-  have hvars : (coloringCNF q vs es).vars.toFinset = vs.toFinset ×ˢ Finset.range q := by
-    ext ⟨v, c⟩
-    simp [Finset.mem_product]
-  rw [CNF.numVars, hvars, Finset.card_product, Finset.card_range]
+  rw [← Finset.card_range q, ← Finset.card_product]
+  exact congrArg Finset.card (Finset.ext fun ⟨_, _⟩ => by simp)
 
 /-- Evaluation of `coloringCNF q vs es` under `σ`: every `v ∈ vs` has a unique true colour `< q`,
 and adjacent vertices never share a colour. -/
@@ -261,25 +246,8 @@ theorem eval_coloringCNF [DecidableEq V] (q : ℕ) (vs : List V) (es : List (V �
         ∀ c₁ < q, ∀ c₂ < q, σ (v, c₁) = true → σ (v, c₂) = true → c₁ = c₂) ∧
       (∀ e ∈ es, e.1 ∈ vs → e.2 ∈ vs → e.1 ≠ e.2 →
         ∀ c < q, σ (e.1, c) = true → σ (e.2, c) = true → False) := by
-  rw [coloringCNF, CNF.eval_append, Bool.and_eq_true, CNF.eval_flatMap_eq_true_iff,
-    CNF.eval_flatMap_eq_true_iff]
-  refine and_congr (forall₂_congr fun v _ => ?_) ?_
-  · rw [CNF.eval_exactlyOne]
-    simp only [List.mem_map, List.mem_range]
-    exact ⟨fun ⟨⟨_, ⟨c, hc, rfl⟩, hsc⟩, huniq⟩ =>
-      ⟨⟨c, hc, hsc⟩, fun c₁ hc₁ c₂ hc₂ h1 h2 =>
-        congrArg Prod.snd (huniq (v, c₁) ⟨c₁, hc₁, rfl⟩ (v, c₂) ⟨c₂, hc₂, rfl⟩ h1 h2)⟩,
-      fun ⟨⟨c, hc, hsc⟩, huniq⟩ =>
-        ⟨⟨(v, c), ⟨c, hc, rfl⟩, hsc⟩, fun _ ⟨k₁, hk₁, heq₁⟩ _ ⟨k₂, hk₂, heq₂⟩ h1 h2 => by
-          cases heq₁; cases heq₂
-          exact congrArg (v, ·) (huniq k₁ hk₁ k₂ hk₂ h1 h2)⟩⟩
-  · simp only [mem_edgePairs, CNF.eval_eq_true_iff, List.forall_mem_map, List.mem_range,
-      Clause.eval_eq_true_iff, List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp,
-      exists_eq_left, Bool.eq_false_iff]
-    exact ⟨fun h e he h1 h2 hne c hc hs1 hs2 =>
-      (h e ⟨he, h1, h2, hne⟩ c hc).elim (· hs1) (· hs2),
-      fun h e ⟨he, h1, h2, hne⟩ c hc =>
-        if hs1 : σ (e.1, c) = true then Or.inr (h e he h1 h2 hne c hc hs1) else Or.inl hs1⟩
+  simp [coloringCNF, CNF.eval_append, CNF.eval_flatMap_eq_true_iff, CNF.eval_exactlyOne,
+    CNF.eval_map_eq_true_iff, and_imp]
 
 private noncomputable def coloringDecode [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
     {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool}
@@ -289,118 +257,28 @@ private noncomputable def coloringDecode [DecidableEq V] {q : ℕ} {vs : List V}
   let h := ((eval_coloringCNF q vs es _).mp hσ).1 u.val u.property
   ⟨h.1.choose, h.1.choose_spec.1⟩
 
-private theorem coloringDecode_spec [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
-    {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool}
-    (hσ : (coloringCNF q vs es).eval
-      (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) = true)
-    (u : {v : V // v ∈ vs}) :
-    (if hp : (u.val, (coloringDecode hσ u).val) ∈ vs.toFinset ×ˢ Finset.range q
-      then σ ⟨(u.val, (coloringDecode hσ u).val), hp⟩ else false) = true :=
-  (((eval_coloringCNF q vs es _).mp hσ).1 u.val u.property).1.choose_spec.2
-
 private def coloringEncode [DecidableEq V] {q : ℕ} {vs : List V}
     {G : SimpleGraph {v : V // v ∈ vs}}
     (C : G.Coloring (Fin q)) : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool :=
   fun p => decide (p.val.2 =
     (C ⟨p.val.1, List.mem_toFinset.mp (Finset.mem_product.mp p.property).1⟩).val)
 
-private theorem eval_coloringEncode [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
-    {G : SimpleGraph {v : V // v ∈ vs}}
-    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
-      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
-    (C : G.Coloring (Fin q)) :
-    (coloringCNF q vs es).eval
-      (fun p =>
-        if hp : p ∈ vs.toFinset ×ˢ Finset.range q then coloringEncode C ⟨p, hp⟩ else false) =
-        true := by
-  have hmem {w : V} {c : ℕ} (hw : w ∈ vs) (hc : c < q) :
-      (w, c) ∈ vs.toFinset ×ˢ Finset.range q :=
-    Finset.mem_product.mpr ⟨List.mem_toFinset.mpr hw, Finset.mem_range.mpr hc⟩
-  rw [eval_coloringCNF]
-  refine ⟨fun v hv =>
-    ⟨⟨(C ⟨v, hv⟩).val, (C ⟨v, hv⟩).isLt, by simp [coloringEncode, hmem hv (C ⟨v, hv⟩).isLt]⟩,
-      fun c₁ hc₁ c₂ hc₂ h1 h2 => ?_⟩,
-    fun e he h1 h2 hne c hc hs1 hs2 => ?_⟩
-  · simp only [coloringEncode, hmem hv hc₁, hmem hv hc₂, ↓reduceDIte, decide_eq_true_eq] at h1 h2
-    exact h1.trans h2.symm
-  · simp only [coloringEncode, hmem h1 hc, hmem h2 hc, ↓reduceDIte, decide_eq_true_eq] at hs1 hs2
-    exact C.valid ((hG _ _).mpr ⟨hne, Or.inl he⟩) (Fin.ext (hs1.symm.trans hs2))
-
-private theorem coloringCNFEquiv_valid [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
-    {G : SimpleGraph {v : V // v ∈ vs}}
-    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
-      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
+private theorem coloringDecode_eq_iff [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
     {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool}
     (hσ : (coloringCNF q vs es).eval
       (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) = true)
-    {u w : {v : V // v ∈ vs}} (hadj : G.Adj u w) :
-    coloringDecode hσ u ≠ coloringDecode hσ w := by
-  intro hfin
-  have heqcol : (coloringDecode hσ u).val = (coloringDecode hσ w).val := congrArg Fin.val hfin
-  obtain ⟨hne, h1 | h2⟩ := (hG u w).mp hadj
-  · exact ((eval_coloringCNF q vs es _).mp hσ).2 (u.val, w.val) h1 u.property w.property
-      (fun h => hne h) (coloringDecode hσ u).val (coloringDecode hσ u).isLt
-      (coloringDecode_spec hσ u) (heqcol ▸ coloringDecode_spec hσ w)
-  · exact ((eval_coloringCNF q vs es _).mp hσ).2 (w.val, u.val) h2 w.property u.property
-      (fun h => hne h.symm) (coloringDecode hσ u).val (coloringDecode hσ u).isLt
-      (heqcol ▸ coloringDecode_spec hσ w) (coloringDecode_spec hσ u)
-
-private theorem coloringCNFEquiv_left_inv [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
-    {G : SimpleGraph {v : V // v ∈ vs}}
-    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
-      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
-    (σ : {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool //
-      (coloringCNF q vs es).eval
-        (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) = true}) :
-    (⟨coloringEncode (SimpleGraph.Coloring.mk (coloringDecode σ.property)
-        (coloringCNFEquiv_valid hG σ.property)),
-      eval_coloringEncode hG _⟩ :
-      {σ : (vs.toFinset ×ˢ Finset.range q : Finset (V × ℕ)) → Bool //
-        (coloringCNF q vs es).eval
-          (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) =
-            true}) = σ := by
-  obtain ⟨σ, hσ⟩ := σ
-  ext ⟨⟨v, c⟩, hp⟩
-  have hv : v ∈ vs := List.mem_toFinset.mp (Finset.mem_product.mp hp).1
-  have hc : c < q := Finset.mem_range.mp (Finset.mem_product.mp hp).2
-  have huniq := ((eval_coloringCNF q vs es _).mp hσ).1 v hv
-  let col : ℕ := (coloringDecode hσ ⟨v, hv⟩).val
-  have hcolLt : col < q := (coloringDecode hσ ⟨v, hv⟩).isLt
-  have hpcol : (v, col) ∈ vs.toFinset ×ˢ Finset.range q :=
-    Finset.mem_product.mpr ⟨List.mem_toFinset.mpr hv, Finset.mem_range.mpr hcolLt⟩
-  have hσcol : σ ⟨(v, col), hpcol⟩ = true := by
-    have hspec := coloringDecode_spec hσ ⟨v, hv⟩
-    change (if h : (v, col) ∈ vs.toFinset ×ˢ Finset.range q
-      then σ ⟨(v, col), h⟩ else false) = true at hspec
-    simpa only [hpcol, ↓reduceDIte] using hspec
-  change decide (c = col) = σ ⟨(v, c), hp⟩
-  by_cases hval : σ ⟨(v, c), hp⟩ = true
-  · have hc_eq : c = col := huniq.2 c hc col hcolLt (by simpa [hp] using hval)
-      (by simpa [hpcol] using hσcol)
-    subst hc_eq
-    simp [hval]
-  · have hne : c ≠ col := fun h => hval (h ▸ hσcol)
-    have hfalse : σ ⟨(v, c), hp⟩ = false := Bool.eq_false_iff.mpr hval
-    simp [hfalse, hne]
-
-private theorem coloringCNFEquiv_right_inv [DecidableEq V] {q : ℕ} {vs : List V} {es : List (V × V)}
-    {G : SimpleGraph {v : V // v ∈ vs}}
-    (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
-      u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es))
-    (C : G.Coloring (Fin q)) :
-    SimpleGraph.Coloring.mk (coloringDecode (eval_coloringEncode hG C))
-      (coloringCNFEquiv_valid hG (eval_coloringEncode hG C)) = C := by
-  ext ⟨u, hu⟩
-  let σ0 := coloringEncode C
-  have hσ0 : (coloringCNF q vs es).eval
-      (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ0 ⟨p, hp⟩ else false) =
-      true := eval_coloringEncode hG C
-  change (coloringDecode hσ0 ⟨u, hu⟩).val = (C ⟨u, hu⟩).val
-  have hspec := coloringDecode_spec hσ0 ⟨u, hu⟩
-  have hp : (u, (coloringDecode hσ0 ⟨u, hu⟩).val) ∈ vs.toFinset ×ˢ Finset.range q :=
-    Finset.mem_product.mpr ⟨List.mem_toFinset.mpr hu,
-      Finset.mem_range.mpr (coloringDecode hσ0 ⟨u, hu⟩).isLt⟩
-  simpa only [σ0, coloringEncode, hp, ↓reduceDIte, decide_eq_true_eq] using hspec
+    (u : {v : V // v ∈ vs}) (c : Fin q) :
+    coloringDecode hσ u = c ↔
+      σ ⟨(u.val, c.val),
+        Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr c.isLt⟩⟩ =
+        true := by
+  have h := ((eval_coloringCNF q vs es _).mp hσ).1 u.val u.property
+  have hm (k : Fin q) : (u.val, k.val) ∈ vs.toFinset ×ˢ Finset.range q :=
+    Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr k.isLt⟩
+  refine ⟨?_, fun hc => Fin.ext <| h.2 _ (coloringDecode hσ u).isLt c.val c.isLt
+    h.1.choose_spec.2 (by simpa only [hm, ↓reduceDIte] using hc)⟩
+  rintro rfl
+  exact (dite_eq_left (hm (coloringDecode hσ u))).symm.trans h.1.choose_spec.2
 
 /-- **Assignment bijection for `coloringCNF`**: satisfying assignments on the one-hot variables
 `vs.toFinset ×ˢ Finset.range q` biject with proper `Fin q`-colourings of `G`. -/
@@ -413,11 +291,33 @@ noncomputable def coloringCNFEquiv [DecidableEq V] {q : ℕ} {vs : List V} {es :
         (fun p => if hp : p ∈ vs.toFinset ×ˢ Finset.range q then σ ⟨p, hp⟩ else false) =
           true} ≃
       G.Coloring (Fin q) where
-  toFun σ := SimpleGraph.Coloring.mk (coloringDecode σ.property)
-    (coloringCNFEquiv_valid hG σ.property)
-  invFun C := ⟨coloringEncode C, eval_coloringEncode hG C⟩
-  left_inv := coloringCNFEquiv_left_inv hG
-  right_inv := coloringCNFEquiv_right_inv hG
+  toFun σ := SimpleGraph.Coloring.mk (coloringDecode σ.property) fun {u w} hadj h => by
+    have hs (x : {v : V // v ∈ vs}) :=
+      (((eval_coloringCNF q vs es _).mp σ.property).1 x.val x.property).1.choose_spec.2
+    obtain ⟨hne, h1 | h2⟩ := (hG u w).mp hadj
+    · exact ((eval_coloringCNF q vs es _).mp σ.property).2 (u.val, w.val) h1 u.property
+        w.property hne _ (coloringDecode σ.property u).isLt (hs u) (congrArg Fin.val h ▸ hs w)
+    · exact ((eval_coloringCNF q vs es _).mp σ.property).2 (w.val, u.val) h2 w.property
+        u.property hne.symm _ (coloringDecode σ.property u).isLt (congrArg Fin.val h ▸ hs w) (hs u)
+  invFun C := ⟨coloringEncode C, by
+    rw [eval_coloringCNF]
+    refine ⟨fun v hv => ⟨⟨(C ⟨v, hv⟩).val, (C ⟨v, hv⟩).isLt, by simp [coloringEncode, hv]⟩,
+      fun c₁ hc₁ c₂ hc₂ h1 h2 => ?_⟩, fun e he h1 h2 hne c hc hs1 hs2 => ?_⟩
+    · simp only [coloringEncode, Finset.mem_product, List.mem_toFinset, Finset.mem_range,
+        hv, hc₁, hc₂, and_self, ↓reduceDIte, decide_eq_true_eq] at h1 h2
+      exact h1.trans h2.symm
+    · simp only [coloringEncode, Finset.mem_product, List.mem_toFinset, Finset.mem_range,
+        h1, h2, hc, and_self, ↓reduceDIte, decide_eq_true_eq] at hs1 hs2
+      exact C.valid ((hG _ _).mpr ⟨hne, Or.inl he⟩) (Fin.ext (hs1.symm.trans hs2))⟩
+  left_inv σ := by
+    ext ⟨⟨v, c⟩, hp⟩
+    have hc : c < q := Finset.mem_range.mp (Finset.mem_product.mp hp).2
+    have hv : v ∈ vs := List.mem_toFinset.mp (Finset.mem_product.mp hp).1
+    change decide (c = (coloringDecode σ.property ⟨v, hv⟩).val) = σ.val ⟨(v, c), hp⟩
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, eq_comm]
+    exact Fin.ext_iff.symm.trans (coloringDecode_eq_iff σ.property ⟨v, hv⟩ ⟨c, hc⟩)
+  right_inv C := DFunLike.ext _ _ fun u => by
+    simp [SimpleGraph.Coloring.mk, coloringDecode_eq_iff, coloringEncode]
 
 /-- Vertex `u` receives colour `c` under `coloringCNFEquiv hG σ` iff `σ` sets the one-hot variable
 `(u, c)` to `true`. -/
@@ -435,17 +335,7 @@ theorem coloringCNFEquiv_apply_eq_iff [DecidableEq V] {q : ℕ} {vs : List V} {e
       σ.val ⟨(u.val, c.val),
         Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr c.isLt⟩⟩ =
         true := by
-  change coloringDecode σ.property u = c ↔ _
-  have hmem : (u.val, c.val) ∈ vs.toFinset ×ˢ Finset.range q :=
-    Finset.mem_product.mpr ⟨List.mem_toFinset.mpr u.property, Finset.mem_range.mpr c.isLt⟩
-  constructor
-  · rintro rfl
-    have hspec := coloringDecode_spec σ.property u
-    simpa only [hmem, ↓reduceDIte] using hspec
-  · intro hval
-    have huniq := ((eval_coloringCNF q vs es _).mp σ.property).1 u.val u.property
-    exact Fin.ext (huniq.2 _ (coloringDecode σ.property u).isLt c.val c.isLt
-      (coloringDecode_spec σ.property u) (by simpa only [hmem, ↓reduceDIte] using hval))
+  exact coloringDecode_eq_iff σ.property u c
 
 /-- The inverse map of `coloringCNFEquiv` sets `(v, c)` to `true` iff `C` assigns vertex `v` the
 colour `c`. -/
@@ -466,14 +356,8 @@ theorem modelCount_coloringCNF [DecidableEq V] {q : ℕ} {vs : List V} {es : Lis
     {G : SimpleGraph {v : V // v ∈ vs}}
     (hG : ∀ (u w : {v : V // v ∈ vs}), G.Adj u w ↔
       u.val ≠ w.val ∧ ((u.val, w.val) ∈ es ∨ (w.val, u.val) ∈ es)) :
-    (coloringCNF q vs es).modelCount = Nat.card (G.Coloring (Fin q)) := by
-  classical
-  have hvars : (coloringCNF q vs es).vars.toFinset = vs.toFinset ×ˢ Finset.range q := by
-    ext ⟨v, c⟩; simp
-  rw [← modelCountOn_vars, hvars, modelCountOn, ← Nat.card_eq_finsetCard]
-  exact Nat.card_congr ((Equiv.subtypeEquivRight
-    (fun _ => by simp only [Finset.mem_filter, Finset.mem_univ, true_and])).trans
-    (coloringCNFEquiv hG))
+    (coloringCNF q vs es).modelCount = Nat.card (G.Coloring (Fin q)) :=
+  modelCount_eq_card_of_equiv (Finset.ext fun ⟨_, _⟩ => by simp) (coloringCNFEquiv hG)
 
 /-! ### 3. Ordered `k`-set splitting (`n = |U|`, width `≤ k`) -/
 
@@ -492,16 +376,7 @@ theorem length_clause_setSplittingCNF_le {k : ℕ} {sets : List (List V)}
 /-- All variables of `setSplittingCNF sets` belong to `sets.flatten`. -/
 theorem mem_vars_setSplittingCNF {sets : List (List V)} {v : V} :
     v ∈ (setSplittingCNF sets).vars ↔ v ∈ sets.flatten := by
-  simp only [setSplittingCNF, CNF.vars, List.mem_map, List.mem_flatten, List.mem_flatMap,
-    List.mem_cons, List.not_mem_nil, or_false]
-  constructor
-  · rintro ⟨l, ⟨c, ⟨s, hs, rfl | rfl⟩, hc⟩, rfl⟩ <;>
-      · obtain ⟨x, hx, heq⟩ := List.mem_map.mp hc
-        cases heq
-        exact ⟨s, hs, hx⟩
-  · rintro ⟨s, hs, hv⟩
-    exact ⟨(v, true), ⟨s.map (·, true), ⟨s, hs, Or.inl rfl⟩,
-      List.mem_map.mpr ⟨v, hv, rfl⟩⟩, rfl⟩
+  simp [CNF.mem_vars, setSplittingCNF, exists_or, and_or_left, or_and_right]
 
 /-- Evaluation of `setSplittingCNF sets` matches `CNF.evalNAE` on the positive clauses:
 every set contains at least one `true` and one `false` element. -/
@@ -520,71 +395,6 @@ theorem eval_setSplittingCNF_eq_evalNAE (sets : List (List V)) (σ : V → Bool)
   simp only [CNF.eval_map_eq_true_iff, Clause.eval_eq_true_iff, List.mem_map,
     exists_exists_and_eq_and, Bool.not_eq_true', imp_and, forall_and]
 
-private theorem setSplittingCNFEquiv_toFun_prop [DecidableEq V] (U : Finset V)
-    (sets : List (List V)) (hsets : ∀ s ∈ sets, ∀ x ∈ s, x ∈ U)
-    {σ : U → Bool}
-    (hσ : (setSplittingCNF sets).eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true) :
-    let A := U.filter fun v => if hv : v ∈ U then σ ⟨v, hv⟩ = true else False
-    let B := U.filter fun v => if hv : v ∈ U then σ ⟨v, hv⟩ = false else False
-    A ∪ B = U ∧ Disjoint A B ∧ ∀ s ∈ sets, (∃ x ∈ s, x ∈ A) ∧ (∃ y ∈ s, y ∈ B) := by
-  refine ⟨?_, ?_, ?_⟩
-  · ext v
-    simp only [Finset.mem_union, Finset.mem_filter]
-    constructor
-    · rintro (⟨hv, _⟩ | ⟨hv, _⟩) <;> exact hv
-    · intro hv
-      cases h : σ ⟨v, hv⟩
-      · exact Or.inr ⟨hv, by simp [hv, h]⟩
-      · exact Or.inl ⟨hv, by simp [hv, h]⟩
-  · rw [Finset.disjoint_left]
-    intro v h1 h2
-    rw [Finset.mem_filter] at h1 h2
-    rcases h1 with ⟨hv, h1⟩
-    simp only [hv, ↓reduceDIte] at h1 h2
-    exact Bool.noConfusion (h1.symm.trans h2.2)
-  · intro s hs
-    obtain ⟨⟨x, hx, hxt⟩, ⟨y, hy, hyf⟩⟩ := (eval_setSplittingCNF sets _).mp hσ s hs
-    have hxU := hsets s hs x hx
-    have hyU := hsets s hs y hy
-    refine ⟨⟨x, hx, Finset.mem_filter.mpr ⟨hxU, by simpa [hxU] using hxt⟩⟩,
-      ⟨y, hy, Finset.mem_filter.mpr ⟨hyU, by simpa [hyU] using hyf⟩⟩⟩
-
-private theorem setSplittingCNFEquiv_invFun_prop [DecidableEq V] (U : Finset V)
-    (sets : List (List V)) (hsets : ∀ s ∈ sets, ∀ x ∈ s, x ∈ U)
-    {A B : Finset V} (hdisj : Disjoint A B)
-    (hsp : ∀ s ∈ sets, (∃ x ∈ s, x ∈ A) ∧ (∃ y ∈ s, y ∈ B)) :
-    (setSplittingCNF sets).eval
-      (fun v => if hv : v ∈ U then decide ((⟨v, hv⟩ : U).val ∈ A) else false) = true := by
-  rw [eval_setSplittingCNF]
-  intro s hs
-  obtain ⟨⟨x, hx, hx1⟩, ⟨y, hy, hy2⟩⟩ := hsp s hs
-  have hxU := hsets s hs x hx
-  have hyU := hsets s hs y hy
-  have hy1 : y ∉ A := Finset.disjoint_right.mp hdisj hy2
-  exact ⟨⟨x, hx, by simp [hxU, hx1]⟩, ⟨y, hy, by simp [hyU, hy1]⟩⟩
-
-private theorem setSplittingCNFEquiv_right_inv [DecidableEq V] (U : Finset V)
-    {A B : Finset V} (hAB : A ∪ B = U) (hdisj : Disjoint A B) :
-    (U.filter fun v => if hv : v ∈ U then decide ((⟨v, hv⟩ : U).val ∈ A) = true else False,
-      U.filter fun v => if hv : v ∈ U then decide ((⟨v, hv⟩ : U).val ∈ A) = false else False) =
-      (A, B) := by
-  ext v
-  · simp only [Finset.mem_filter, decide_eq_true_eq]
-    exact ⟨fun ⟨hvU, h⟩ => by simpa [hvU] using h,
-      fun hv => ⟨hAB ▸ Finset.mem_union_left B hv, by simp [hAB ▸ Finset.mem_union_left B hv, hv]⟩⟩
-  · simp only [Finset.mem_filter, decide_eq_false_iff_not]
-    constructor
-    · intro ⟨hvU, hv⟩
-      rw [← hAB, Finset.mem_union] at hvU
-      refine hvU.resolve_left fun hA => ?_
-      have hv_in : v ∈ U := hAB ▸ Finset.mem_union_left B hA
-      have : decide (v ∈ A) = false := by simpa [hv_in] using hv
-      simp [hA] at this
-    · intro hvB
-      have hvU : v ∈ U := hAB ▸ Finset.mem_union_right A hvB
-      have hvnotA : v ∉ A := Finset.disjoint_right.mp hdisj hvB
-      exact ⟨hvU, by simp [hvU, hvnotA]⟩
-
 /-- **Assignment bijection for `setSplittingCNF`**: on any declared universe `U : Finset V`
 covering `sets`, satisfying assignments on `U` biject with ordered bipartitions `(A, B)` of `U`
 such that every `s ∈ sets` meets both `A` and `B`. -/
@@ -598,13 +408,33 @@ def setSplittingCNFEquiv [DecidableEq V] (U : Finset V) (sets : List (List V))
   toFun σ :=
     ⟨(U.filter fun v => if hv : v ∈ U then σ.val ⟨v, hv⟩ = true else False,
       U.filter fun v => if hv : v ∈ U then σ.val ⟨v, hv⟩ = false else False),
-      setSplittingCNFEquiv_toFun_prop U sets hsets σ.property⟩
+      ⟨Finset.ext fun v => by
+        simp only [Finset.mem_union, Finset.mem_filter]
+        grind,
+       Finset.disjoint_left.mpr fun v h1 h2 => by
+        simp only [Finset.mem_filter] at h1 h2
+        grind,
+       fun s hs => by
+        obtain ⟨⟨x, hx, hxt⟩, ⟨y, hy, hyf⟩⟩ := (eval_setSplittingCNF sets _).mp σ.property s hs
+        exact ⟨⟨x, hx, by simpa [hsets s hs x hx] using hxt⟩,
+          ⟨y, hy, by simpa [hsets s hs y hy] using hyf⟩⟩⟩⟩
   invFun := fun ⟨(A, _), _, hdisj, hsplit⟩ =>
-    ⟨fun v => decide (v.val ∈ A),
-      setSplittingCNFEquiv_invFun_prop U sets hsets hdisj hsplit⟩
+    ⟨fun v => decide (v.val ∈ A), (eval_setSplittingCNF sets _).mpr fun s hs => by
+      obtain ⟨⟨x, hx, hxA⟩, ⟨y, hy, hyB⟩⟩ := hsplit s hs
+      exact ⟨⟨x, hx, by simp [hsets s hs x hx, hxA]⟩,
+        ⟨y, hy, by simp [hsets s hs y hy, Finset.disjoint_right.mp hdisj hyB]⟩⟩⟩
   left_inv σ := Subtype.ext (funext fun v => by simp [v.property])
-  right_inv := fun ⟨(_, _), hAB, hdisj, _⟩ =>
-    Subtype.ext (setSplittingCNFEquiv_right_inv U hAB hdisj)
+  right_inv := fun ⟨(A, B), hAB, hdisj, _⟩ => Subtype.ext <| Prod.ext
+    (Finset.ext fun v => by
+      simp only [Finset.mem_filter, decide_eq_true_eq]
+      have : v ∈ A → v ∈ U := fun h => hAB ▸ Finset.mem_union_left B h
+      grind)
+    (Finset.ext fun v => by
+      simp only [Finset.mem_filter, decide_eq_false_iff_not]
+      have h1 : v ∈ U → v ∈ A ∨ v ∈ B := fun h => Finset.mem_union.mp (hAB ▸ h)
+      have h2 : v ∈ B → v ∈ U ∧ v ∉ A := fun h =>
+        ⟨hAB ▸ Finset.mem_union_right A h, Finset.disjoint_right.mp hdisj h⟩
+      grind)
 
 /-- An element belongs to the first part of `setSplittingCNFEquiv U sets hsets σ` iff it lies in
 `U` and is assigned `true` by `σ`. -/
@@ -615,10 +445,8 @@ theorem mem_setSplittingCNFEquiv_fst [DecidableEq V] (U : Finset V) (sets : List
       (setSplittingCNF sets).eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true})
     (v : V) :
     v ∈ (setSplittingCNFEquiv U sets hsets σ).val.1 ↔ ∃ hv : v ∈ U, σ.val ⟨v, hv⟩ = true := by
-  change v ∈ U.filter (fun v => if hv : v ∈ U then σ.val ⟨v, hv⟩ = true else False) ↔ _
-  simp only [Finset.mem_filter]
-  exact ⟨fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv] at h⟩,
-    fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv]⟩⟩
+  simp only [setSplittingCNFEquiv, Equiv.coe_fn_mk, Finset.mem_filter]
+  grind
 
 /-- An element belongs to the second part of `setSplittingCNFEquiv U sets hsets σ` iff it lies in
 `U` and is assigned `false` by `σ`. -/
@@ -629,10 +457,8 @@ theorem mem_setSplittingCNFEquiv_snd [DecidableEq V] (U : Finset V) (sets : List
       (setSplittingCNF sets).eval (fun v => if hv : v ∈ U then σ ⟨v, hv⟩ else false) = true})
     (v : V) :
     v ∈ (setSplittingCNFEquiv U sets hsets σ).val.2 ↔ ∃ hv : v ∈ U, σ.val ⟨v, hv⟩ = false := by
-  change v ∈ U.filter (fun v => if hv : v ∈ U then σ.val ⟨v, hv⟩ = false else False) ↔ _
-  simp only [Finset.mem_filter]
-  exact ⟨fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv] at h⟩,
-    fun ⟨hv, h⟩ => ⟨hv, by rwa [dite_eq_left hv]⟩⟩
+  simp only [setSplittingCNFEquiv, Equiv.coe_fn_mk, Finset.mem_filter]
+  grind
 
 /-- The inverse map of `setSplittingCNFEquiv` assigns `true` iff the element belongs to the first
 part of the bipartition. -/
@@ -653,11 +479,7 @@ theorem modelCountOn_setSplittingCNF [DecidableEq V] (U : Finset V) (sets : List
     (setSplittingCNF sets).modelCountOn U =
       Nat.card {P : Finset V × Finset V //
         P.1 ∪ P.2 = U ∧ Disjoint P.1 P.2 ∧
-          ∀ s ∈ sets, (∃ x ∈ s, x ∈ P.1) ∧ (∃ y ∈ s, y ∈ P.2)} := by
-  classical
-  rw [modelCountOn, ← Nat.card_eq_finsetCard]
-  exact Nat.card_congr ((Equiv.subtypeEquivRight
-    (fun _ => by simp only [Finset.mem_filter, Finset.mem_univ, true_and])).trans
-    (setSplittingCNFEquiv U sets hsets))
+          ∀ s ∈ sets, (∃ x ∈ s, x ∈ P.1) ∧ (∃ y ∈ s, y ∈ P.2)} :=
+  modelCountOn_eq_card_of_equiv (setSplittingCNFEquiv U sets hsets)
 
 end Cslib.Logic.PL.CNF

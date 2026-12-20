@@ -114,43 +114,25 @@ forcing it is false under the other solution. -/
 theorem disjoint_agreeOffForced {x x' : BitString N} (hx : φ.eval x = true) (hx' : φ.eval x' = true)
     (hne : x ≠ x') : Disjoint (φ.agreeOffForced σ x) (φ.agreeOffForced σ x') := by
   refine disjoint_left.2 fun y hy hy' => ?_
-  -- the first variable where `x` and `x'` differ
   have : Nonempty {v // x v ≠ x' v} := nonempty_subtype.2 (Function.ne_iff.1 hne)
   obtain ⟨⟨v, hxv⟩, hmin⟩ := Finite.exists_min (fun v : {v // x v ≠ x' v} => σ v)
-  have hagree (u) (hu : σ u < σ v) : x u = x' u :=
-    by_contra fun h => hu.not_ge (hmin ⟨u, h⟩)
-  -- `v` is forced on one of them, by a clause false under the other
+  have hagree (u) (hu : σ u < σ v) : x u = x' u := by_contra fun h => hu.not_ge (hmin ⟨u, h⟩)
   have key {a b : BitString N} (hb : φ.eval b = true) (hab : a v ≠ b v)
-      (hagr : ∀ u, σ u < σ v → a u = b u) (hforced : v ∈ φ.forced σ a) : False := by
-    obtain ⟨c, hc, _, hrest⟩ := (mem_filter.1 hforced).2
-    obtain ⟨⟨u, e⟩, hl, hle⟩ :=
-      (Clause.eval_eq_true_iff b c).1 ((CNF.eval_eq_true_iff b φ).1 hb c hc)
-    by_cases hl' : (u, e) = (v, a v)
-    · exact hab ((Prod.mk.inj hl').2.symm.trans ((Prod.mk.inj hl').1 ▸ hle.symm))
-    · exact (hrest (u, e) hl hl').2 ((hagr u (hrest (u, e) hl hl').1).trans hle)
-  by_cases hfx : v ∈ φ.forced σ x
-  · exact key hx' hxv hagree hfx
-  · by_cases hfx' : v ∈ φ.forced σ x'
-    · exact key hx hxv.symm (fun u hu => (hagree u hu).symm) hfx'
-    · exact hxv (((mem_filter.1 hy).2 v hfx).symm.trans ((mem_filter.1 hy').2 v hfx'))
-
-/-- `2 ^ |forced σ x|` words agree with `x` off its forced variables. -/
-private theorem card_agreeOffForced (x : BitString N) :
-    (φ.agreeOffForced σ x).card = 2 ^ (φ.forced σ x).card :=
-  BitString.card_filter_forall_notMem_eq _ x
+      (hagr : ∀ u, σ u < σ v → a u = b u) (hf : v ∈ φ.forced σ a) : False := by
+    obtain ⟨c, hc, _, hrest⟩ := mem_forced.1 hf
+    obtain ⟨l, hl, hle⟩ := (Clause.eval_eq_true_iff b c).1 ((CNF.eval_eq_true_iff b φ).1 hb c hc)
+    grind
+  exact if hfx : v ∈ φ.forced σ x then key hx' hxv hagree hfx
+    else if hfx' : v ∈ φ.forced σ x' then key hx hxv.symm (fun u hu => (hagree u hu).symm) hfx'
+    else hxv (((mem_filter.1 hy).2 v hfx).symm.trans ((mem_filter.1 hy').2 v hfx'))
 
 /-- **The coding bound for one order**: the solutions `x` of `φ` satisfy
 `∑ₓ 2 ^ |forced σ x| ≤ 2 ^ N`. -/
 theorem sum_two_pow_card_forced_le (φ : CNF (Fin N)) (σ : Equiv.Perm (Fin N)) :
     ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true, 2 ^ (φ.forced σ x).card ≤ 2 ^ N := by
-  calc ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true, 2 ^ (φ.forced σ x).card
-      = ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true, (φ.agreeOffForced σ x).card :=
-        sum_congr rfl fun x _ => (card_agreeOffForced x).symm
-    _ = ((univ.filter fun x : BitString N => φ.eval x = true).biUnion (φ.agreeOffForced σ)).card :=
-        (card_biUnion fun x hx x' hx' hne => disjoint_agreeOffForced (mem_filter.1 hx).2
-          (mem_filter.1 hx').2 hne).symm
-    _ ≤ (univ : Finset (BitString N)).card := card_le_univ _
-    _ = 2 ^ N := by simp
+  simpa [-mem_forced, agreeOffForced, BitString.card_filter_forall_notMem_eq, card_biUnion
+    fun _ hx _ hx' h => disjoint_agreeOffForced (mem_filter.1 hx).2 (mem_filter.1 hx').2 h] using
+    card_le_univ (({x | φ.eval x = true} : Finset (BitString N)).biUnion (φ.agreeOffForced σ))
 
 /-! ### Isolated directions are forced often -/
 
@@ -167,19 +149,13 @@ instance (x : BitString N) (c : Clause (Fin N)) (i : Fin N) : Decidable (Critica
 /-- A direction `i` in which a solution `x` is isolated has a critical clause. -/
 theorem exists_critical {x : BitString N} {i : Fin N} (hx : φ.eval x = true)
     (hi : φ.eval (Function.update x i (!x i)) = false) : ∃ c ∈ φ, Critical x c i := by
-  obtain ⟨c, hc, hcf⟩ : ∃ c ∈ φ, c.eval (Function.update x i (!x i)) = false := by
-    simpa only [CNF.eval, List.all_eq_false, Bool.not_eq_true] using hi
-  have hfalse (l) (hl : l ∈ c) : Function.update x i (!x i) l.1 ≠ l.2 := fun h =>
-    Bool.false_ne_true (hcf.symm.trans ((Clause.eval_eq_true_iff _ c).2 ⟨l, hl, h⟩))
+  obtain ⟨c, hc, hfalse⟩ : ∃ c ∈ φ, ∀ u, (u, Function.update x i (!x i) u) ∉ c := by
+    simpa [CNF.eval, ← Bool.not_eq_true, Clause.eval_eq_true_iff] using hi
   obtain ⟨⟨u, e⟩, hl, hle⟩ := (Clause.eval_eq_true_iff x c).1 ((CNF.eval_eq_true_iff x φ).1 hx c hc)
-  -- the true literal is on `i`
-  obtain rfl : u = i := by_contra fun hui => hfalse _ hl ((Function.update_of_ne hui ..).trans hle)
+  obtain rfl : u = i := by_contra fun h => hfalse u (by simpa [h, hle] using hl)
   refine ⟨c, hc, hle ▸ hl, fun ⟨v, b⟩ hl' hne => ?_⟩
-  have hvi : v ≠ u := by
-    rintro rfl
-    -- `l = (u, !x u)`, as `l ≠ (u, x u)`
-    exact hfalse (v, b) hl' (by cases b <;> cases hxv : x v <;> simp_all)
-  exact ⟨hvi, fun h => hfalse (v, b) hl' ((Function.update_of_ne hvi ..).trans h)⟩
+  have := hfalse v
+  cases b <;> cases h : x v <;> grind [Function.update_apply]
 
 /-- Criticality depends only on the literals of the clause. -/
 theorem critical_congr {x : BitString N} {i : Fin N} {c c' : Clause (Fin N)}
@@ -192,29 +168,19 @@ private theorem card_filter_critical_le (c : Clause (Fin N)) (i : Fin N) :
     #{x : BitString N | Critical x c i} ≤ 2 ^ (N - (c.map Prod.fst).toFinset.card) := by
   refine (BitString.card_le_of_forall_agree fun x hx x₀ hx₀ u hu => ?_).trans_eq
     (by rw [Fintype.card_fin])
-  obtain ⟨l, hl, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hu)
-  by_cases hli : l = (i, x i)
-  · -- the literal of `i` true under `x₀` is in the clause too, so it is `l`
-    subst hli
-    exact by_contra fun hne => ((mem_filter.1 hx).2.2 (i, x₀ i) (mem_filter.1 hx₀).2.1
-      fun h => hne (Prod.mk.inj h).2.symm).1 rfl
-  · have h₁ := (mem_filter.1 hx).2.2 l hl hli
-    have h₂ := (mem_filter.1 hx₀).2.2 l hl fun h => h₁.1 (congrArg Prod.fst h)
-    exact (by decide : ∀ a b e : Bool, a ≠ e → b ≠ e → a = b) _ _ _ h₁.2 h₂.2
+  obtain ⟨⟨v, b⟩, hl, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hu)
+  cases h : x v <;> cases h₀ : x₀ v <;> cases b <;> grind [Critical]
 
 /-- A clause with `v` variables is critical for at most `v 2 ^ (N - v)` pairs of an input and a
 direction. -/
 theorem card_filter_critical_prod_le (c : Clause (Fin N)) :
     #{p : BitString N × Fin N | Critical p.1 c p.2} ≤
       (c.map Prod.fst).toFinset.card * 2 ^ (N - (c.map Prod.fst).toFinset.card) := by
-  set V := (c.map Prod.fst).toFinset
-  rw [card_eq_sum_card_fiberwise (f := Prod.snd) (t := V) fun p hp =>
+  rw [card_eq_sum_card_fiberwise (f := Prod.snd) (t := (c.map Prod.fst).toFinset) fun p hp =>
     List.mem_toFinset.2 (List.mem_map.2 ⟨_, (mem_filter.1 hp).2.1, rfl⟩)]
-  refine (sum_le_sum fun i _ => ?_).trans_eq (by rw [sum_const, smul_eq_mul])
-  refine (card_le_card_of_injOn Prod.fst (fun p hp => mem_filter.2 ⟨mem_univ _,
-    (mem_filter.1 hp).2 ▸ (mem_filter.1 (mem_filter.1 hp).1).2⟩) fun p hp q hq h =>
-    Prod.ext h (((mem_filter.1 hp).2).trans ((mem_filter.1 hq).2).symm)).trans
-    (card_filter_critical_le c i)
+  refine (sum_le_sum fun i _ => (card_le_card_of_injOn Prod.fst (fun p hp => by grind)
+    fun p hp q hq h => by grind [Prod.ext_iff]).trans (card_filter_critical_le c i)).trans_eq
+    (by rw [sum_const, smul_eq_mul])
 
 /-- **Critical clauses force often.** A direction `i` with a critical clause `c` at `x` is forced
 whenever it comes last among the variables of `c`, so for at least a `1 / v` fraction of the
@@ -223,18 +189,14 @@ private theorem factorial_le_card_mul_card_filter_mem_forced {x : BitString N} {
     {c : Clause (Fin N)} (hc : c ∈ φ) (hcrit : Critical x c i) :
     N.factorial ≤ (c.map Prod.fst).toFinset.card *
       (univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card := by
-  obtain ⟨hic, hrest⟩ := hcrit
-  set S := (c.map Prod.fst).toFinset
-  have hiS : i ∈ S := List.mem_toFinset.2 (List.mem_map.2 ⟨_, hic, rfl⟩)
-  have hlast := Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial hiS
-  rw [Fintype.card_fin] at hlast
-  refine hlast.ge.trans (Nat.mul_le_mul_left _ (card_le_card ?_))
-  intro σ hσ
-  simp only [mem_filter, mem_univ, true_and] at hσ
-  refine mem_filter.2 ⟨mem_univ σ, mem_filter.2 ⟨mem_univ i, c, hc, hic, fun l hl hne => ?_⟩⟩
-  obtain ⟨hli, hxl⟩ := hrest l hl hne
-  have hle := hσ l.1 (List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, rfl⟩))
-  exact ⟨lt_of_le_of_ne hle fun h => hli (σ.injective h), hxl⟩
+  refine (Fintype.card_fin N ▸ Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial
+    (S := (c.map Prod.fst).toFinset)
+    (List.mem_toFinset.2 (List.mem_map.2 ⟨_, hcrit.1, rfl⟩))).ge.trans
+    (Nat.mul_le_mul_left _ (card_le_card fun σ hσ => ?_))
+  simp only [mem_filter, mem_univ, true_and, mem_forced] at hσ ⊢
+  exact ⟨c, hc, hcrit.1, fun l hl hne =>
+    ⟨lt_of_le_of_ne (hσ l.1 (List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, rfl⟩)))
+      fun h => (hcrit.2 l hl hne).1 (σ.injective h), (hcrit.2 l hl hne).2⟩⟩
 
 /-- **Isolated directions are forced often.** If every clause of `φ` has at most `k` literals,
 every direction `i` in which a solution `x` is isolated is forced for at least a `1 / k` fraction
@@ -244,9 +206,9 @@ theorem factorial_le_mul_card_filter_mem_forced {k : ℕ} (hk : ∀ c ∈ φ, c.
     (hi : φ.eval (Function.update x i (!x i)) = false) :
     N.factorial ≤ k * (univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card := by
   obtain ⟨c, hc, hcrit⟩ := exists_critical hx hi
-  have hS : (c.map Prod.fst).toFinset.card ≤ k :=
-    (List.toFinset_card_le _).trans ((List.length_map _).trans_le (hk c hc))
-  exact (factorial_le_card_mul_card_filter_mem_forced hc hcrit).trans (Nat.mul_le_mul_right _ hS)
+  exact (factorial_le_card_mul_card_filter_mem_forced hc hcrit).trans
+    (Nat.mul_le_mul_right _
+      ((List.toFinset_card_le _).trans ((List.length_map _).trans_le (hk c hc))))
 
 /-- Summed over the variables, the orders forcing each count the forced variables of every
 order. -/
@@ -259,6 +221,12 @@ private theorem sum_card_filter_mem_forced (x : BitString N) :
 
 /-! ### Averaging over the orders -/
 
+private theorem card_mul_two_rpow_le_sum {s t : Finset (BitString N)} {f : BitString N → ℝ} {μ : ℝ}
+    (hst : s ⊆ t) (hμ : ∀ x ∈ s, μ ≤ f x) : (#s : ℝ) * 2 ^ μ ≤ ∑ x ∈ t, (2 : ℝ) ^ f x := by
+  rw [← nsmul_eq_mul, ← sum_const]
+  exact (sum_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num) (hμ x hx)).trans
+    (sum_le_sum_of_subset_of_nonneg hst fun _ _ _ => by positivity)
+
 /-- **The coding lemma** [Paturi, Pudlák and Zane, Lemma 1 and Fact 3][PaturiPudlakZane1999]: with
 `E(x)` the average, over all `N!` orders, of the number of variables forced on a solution `x`, the
 solutions satisfy `∑ₓ 2 ^ E(x) ≤ 2 ^ N`. -/
@@ -266,37 +234,17 @@ theorem sum_two_rpow_average_card_forced_le (φ : CNF (Fin N)) :
     ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true,
         (2 : ℝ) ^ ((∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ)) / N.factorial) ≤
       2 ^ N := by
-  have hF : (0 : ℝ) < N.factorial := by exact_mod_cast N.factorial_pos
-  have hP : ((univ : Finset (Equiv.Perm (Fin N))).card : ℝ) = N.factorial := by
-    rw [card_univ, Fintype.card_perm, Fintype.card_fin]
-  -- `2 ^ (average) ≤ average of 2 ^ ·`, by the weighted inequality of arithmetic and geometric
-  -- means
-  have hamgm (x : BitString N) :
-      (2 : ℝ) ^ ((∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ)) / N.factorial) ≤
-        ∑ σ : Equiv.Perm (Fin N), 1 / N.factorial * (2 : ℝ) ^ (φ.forced σ x).card := by
-    refine Eq.trans_le ?_ (Real.geom_mean_le_arith_mean_weighted (s := univ)
-      (fun _ => 1 / (N.factorial : ℝ)) (fun σ => (2 : ℝ) ^ (φ.forced σ x).card)
-      (fun _ _ => div_nonneg zero_le_one hF.le)
-      (by rw [sum_const, nsmul_eq_mul, hP, mul_one_div_cancel hF.ne'])
-      (fun _ _ => pow_nonneg zero_le_two _))
-    rw [div_eq_mul_one_div, sum_mul, Real.rpow_sum_of_pos two_pos]
+  have hP : ∑ _σ : Equiv.Perm (Fin N), (1 / N.factorial : ℝ) = 1 := by
+    simp [Fintype.card_perm, mul_inv_cancel₀ (Nat.cast_ne_zero (R := ℝ).2 N.factorial_ne_zero)]
+  refine (sum_le_sum fun x _ => Eq.trans_le ?_ (Real.geom_mean_le_arith_mean_weighted univ
+    (fun _ => (1 / N.factorial : ℝ)) (fun σ => (2 : ℝ) ^ (φ.forced σ x).card)
+    (fun _ _ => by positivity) hP (fun _ _ => by positivity))).trans ?_
+  · rw [div_eq_mul_one_div, sum_mul, Real.rpow_sum_of_pos two_pos]
     exact prod_congr rfl fun σ _ => by rw [← Real.rpow_natCast, ← Real.rpow_mul zero_le_two]
-  calc ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true,
-        (2 : ℝ) ^ ((∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ)) / N.factorial)
-      ≤ ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true,
-          ∑ σ : Equiv.Perm (Fin N), 1 / N.factorial * (2 : ℝ) ^ (φ.forced σ x).card :=
-        sum_le_sum fun x _ => hamgm x
-    _ = ∑ σ : Equiv.Perm (Fin N), 1 / N.factorial *
-          ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true,
-            (2 : ℝ) ^ (φ.forced σ x).card := by
-        rw [sum_comm]
-        simp only [mul_sum]
-    _ ≤ ∑ _σ : Equiv.Perm (Fin N), 1 / N.factorial * (2 : ℝ) ^ N :=
-        sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left
-          (mod_cast sum_two_pow_card_forced_le φ σ) (by positivity)
-    _ = 2 ^ N := by
-        rw [sum_const, nsmul_eq_mul, hP]
-        field_simp
+  · rw [sum_comm]
+    refine (sum_le_sum fun σ _ => ?_).trans_eq (by rw [← sum_mul, hP, one_mul])
+    rw [← mul_sum]
+    exact mul_le_mul_of_nonneg_left (mod_cast sum_two_pow_card_forced_le φ σ) (by positivity)
 
 /-- **The coding lemma for formulas of width `k`**
 [Paturi, Pudlák and Zane, Lemma 2][PaturiPudlakZane1999]: if every clause has at most `k ≥ 1`
@@ -306,40 +254,24 @@ theorem sum_two_rpow_card_isolated_div_le {k : ℕ} (hk1 : 1 ≤ k) (hk : ∀ c 
     ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true,
         (2 : ℝ) ^ (((univ.filter fun i => φ.eval (Function.update x i (!x i)) = false).card : ℝ) /
           k) ≤ 2 ^ N := by
-  refine le_trans (sum_le_sum fun x hx => ?_) (sum_two_rpow_average_card_forced_le φ)
-  refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-  have hx' := (mem_filter.1 hx).2
-  -- `ι(x) N! ≤ k ∑_σ |forced σ x|`
-  have hcount : (univ.filter fun i => φ.eval (Function.update x i (!x i)) = false).card *
-      N.factorial ≤ k * ∑ σ : Equiv.Perm (Fin N), (φ.forced σ x).card :=
-    calc (univ.filter fun i => φ.eval (Function.update x i (!x i)) = false).card * N.factorial
-        = ∑ i ∈ univ.filter fun i => φ.eval (Function.update x i (!x i)) = false,
-            N.factorial := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ i ∈ univ.filter fun i => φ.eval (Function.update x i (!x i)) = false,
-            k * (univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card :=
-          sum_le_sum fun i hi => factorial_le_mul_card_filter_mem_forced hk hx' (mem_filter.1 hi).2
-      _ ≤ k * ∑ i : Fin N, (univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card := by
-          rw [← mul_sum]
-          exact Nat.mul_le_mul_left _ (sum_le_sum_of_subset (filter_subset _ _))
-      _ = k * ∑ σ : Equiv.Perm (Fin N), (φ.forced σ x).card := by
-          rw [sum_card_filter_mem_forced]
+  refine le_trans (sum_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
+    (sum_two_rpow_average_card_forced_le φ)
   rw [div_le_div_iff₀ (mod_cast hk1) (mod_cast N.factorial_pos), mul_comm _ (k : ℝ)]
-  exact_mod_cast hcount
+  norm_cast
+  rw [← smul_eq_mul, ← sum_const, ← sum_card_filter_mem_forced, mul_sum]
+  exact (sum_le_sum fun i hi => factorial_le_mul_card_filter_mem_forced hk (mem_filter.1 hx).2
+    (mem_filter.1 hi).2).trans (sum_le_sum_of_subset (filter_subset _ _))
 
 /-- **Few isolated solutions** [Paturi, Pudlák and Zane, Lemma 4][PaturiPudlakZane1999]: a formula
 whose clauses have at most `k ≥ 1` literals has at most `2 ^ ((1 - 1 / k) N)` solutions isolated in
 every direction. -/
 theorem card_isolatedInputs_mul_two_rpow_le {k : ℕ} (hk1 : 1 ≤ k) (hk : ∀ c ∈ φ, c.length ≤ k) :
     (#(BitString.isolatedInputs φ.eval true) : ℝ) * 2 ^ ((N : ℝ) / k) ≤
-      2 ^ N := by
-  refine le_trans ?_ (sum_two_rpow_card_isolated_div_le hk1 hk)
-  rw [← nsmul_eq_mul, ← sum_const]
-  refine (sum_le_sum_of_subset_of_nonneg (fun x hx => mem_filter.2 ⟨mem_univ x,
-    (BitString.mem_isolatedInputs.1 hx).1⟩) fun _ _ _ => by positivity).trans'
-      (le_of_eq (sum_congr rfl fun x hx => ?_))
-  congr 2
-  rw [← Bool.not_true, filter_true_of_mem fun i _ => (BitString.mem_isolatedInputs.1 hx).2 i,
-    card_univ, Fintype.card_fin]
+      2 ^ N :=
+  (card_mul_two_rpow_le_sum (fun x hx => by grind [BitString.mem_isolatedInputs]) fun x hx =>
+    le_of_eq <| by simp [← Bool.not_true, filter_true_of_mem fun i _ =>
+      (BitString.mem_isolatedInputs.1 hx).2 i]).trans
+    (sum_two_rpow_card_isolated_div_le hk1 hk)
 
 /-! ### Weights of solutions -/
 
@@ -353,35 +285,30 @@ noncomputable def critWidth (φ : CNF (Fin N)) (x : BitString N) (i : Fin N) : �
 theorem critWidth_le_card {x : BitString N} {i : Fin N} {c : Clause (Fin N)}
     (hc : c ∈ φ) (hcrit : Critical x c i) :
     φ.critWidth x i ≤ (c.map Prod.fst).toFinset.card :=
-  ENat.iInf_subtype_natCast_le (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card)
+  ENat.iInf_subtype_natCast_le (d := fun c : Clause (Fin N) => #(c.map Prod.fst).toFinset)
     ⟨hc, hcrit⟩
 
 /-- `φ.critWidth x i = ⊤` if and only if no clause of `φ` is critical for `i` at `x`. -/
 theorem critWidth_eq_top_iff {x : BitString N} {i : Fin N} :
     φ.critWidth x i = ⊤ ↔ ¬ ∃ c ∈ φ, Critical x c i := by
-  rw [← not_ne_iff, critWidth,
-    ENat.iInf_subtype_natCast_ne_top_iff
-      (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card)]
+  rw [← not_ne_iff, critWidth, ENat.iInf_subtype_natCast_ne_top_iff
+    (d := fun c : Clause (Fin N) => #(c.map Prod.fst).toFinset)]
 
 /-- When some clause of `φ` is critical for direction `i` at `x`, there is a critical clause whose
 number of distinct variables equals `φ.critWidth x i`. -/
 theorem exists_critical_card_eq_critWidth {x : BitString N} {i : Fin N}
     (h : ∃ c ∈ φ, Critical x c i) :
-    ∃ c ∈ φ, Critical x c i ∧ ((c.map Prod.fst).toFinset.card : ℕ∞) = φ.critWidth x i := by
-  obtain ⟨c, ⟨hc, hcrit⟩, hcard⟩ :=
-    ENat.exists_eq_iInf_subtype_natCast
-      (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card) h
-  exact ⟨c, hc, hcrit, hcard⟩
+    ∃ c ∈ φ, Critical x c i ∧ ((c.map Prod.fst).toFinset.card : ℕ∞) = φ.critWidth x i :=
+  (ENat.exists_eq_iInf_subtype_natCast h).imp fun _ ⟨⟨hc, hcrit⟩, hcard⟩ => ⟨hc, hcrit, hcard⟩
 
 /-- Every critical width is positive (at least `1` when a critical clause exists, and `⊤`
 otherwise). -/
 theorem critWidth_pos (φ : CNF (Fin N)) (x : BitString N) (i : Fin N) :
     0 < φ.critWidth x i :=
   lt_of_lt_of_le (by decide : (0 : ℕ∞) < 1) <|
-    (ENat.le_iInf_subtype_natCast_iff
-      (d := fun c : Clause (Fin N) => (c.map Prod.fst).toFinset.card)).2 fun _ ⟨_, hcrit⟩ =>
-        ENat.natCast_le_natCast.2
-          (card_pos.2 ⟨i, List.mem_toFinset.2 (List.mem_map.2 ⟨_, hcrit.1, rfl⟩)⟩)
+    (ENat.le_iInf_subtype_natCast_iff (d := fun c : Clause (Fin N) => #(c.map Prod.fst).toFinset)).2
+      fun _ ⟨_, h⟩ => ENat.natCast_le_natCast.2
+        (card_pos.2 ⟨i, List.mem_toFinset.2 (List.mem_map.2 ⟨_, h.1, rfl⟩)⟩)
 
 /-- When some clause of `φ` is critical for direction `i` at `x`, `(φ.critWidth x i).toNat` is
 positive. -/
@@ -394,21 +321,13 @@ theorem critWidth_toNat_pos {x : BitString N} {i : Fin N} (h : ∃ c ∈ φ, Cri
 private theorem sum_inv_critWidth_le (x : BitString N) :
     ∑ i ∈ univ.filter fun i => ∃ c ∈ φ, Critical x c i, 1 / ((φ.critWidth x i).toNat : ℝ) ≤
       (∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ)) / N.factorial := by
-  have hswap : ∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ) =
-      ∑ i, ((univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card : ℝ) := by
-    exact_mod_cast (sum_card_filter_mem_forced x).symm
-  have hF : (0 : ℝ) < N.factorial := by exact_mod_cast N.factorial_pos
-  rw [hswap, sum_div]
-  refine le_trans ?_
-    (sum_le_sum_of_subset_of_nonneg (filter_subset (fun i => ∃ c ∈ φ, Critical x c i) univ)
-      fun _ _ _ => by positivity)
-  refine sum_le_sum fun i hi => ?_
-  have h := (mem_filter.1 hi).2
-  obtain ⟨c, hc, hcrit, hcard⟩ := exists_critical_card_eq_critWidth h
-  have htoNat : (c.map Prod.fst).toFinset.card = (φ.critWidth x i).toNat := by
-    rw [← hcard, ENat.toNat_natCast]
-  rw [div_le_div_iff₀ (mod_cast critWidth_toNat_pos h) hF, one_mul, mul_comm]
-  exact_mod_cast htoNat ▸ factorial_le_card_mul_card_filter_mem_forced hc hcrit
+  rw [← Nat.cast_sum, ← sum_card_filter_mem_forced, Nat.cast_sum, sum_div]
+  refine (sum_le_sum fun i hi => ?_).trans
+    (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity)
+  obtain ⟨c, hc, hcrit, hcard⟩ := exists_critical_card_eq_critWidth (mem_filter.1 hi).2
+  rw [div_le_div_iff₀ (mod_cast critWidth_toNat_pos (mem_filter.1 hi).2) (by positivity),
+    one_mul, mul_comm, ← hcard, ENat.toNat_natCast]
+  exact_mod_cast factorial_le_card_mul_card_filter_mem_forced hc hcrit
 
 /-- **The weighted coding lemma**, after [Paturi, Pudlák and Zane, Lemma 5][PaturiPudlakZane1999]:
 the solutions `x` of any formula satisfy `∑ₓ 2 ^ w(x) ≤ 2 ^ N`, where the weight
@@ -426,12 +345,9 @@ most `2 ^ (N - μ)` solutions have weight at least `μ`. -/
 theorem card_filter_le_sum_inv_critWidth_mul_two_rpow_le (φ : CNF (Fin N)) (μ : ℝ) :
     (#{x : BitString N | φ.eval x = true ∧
       μ ≤ ∑ i ∈ univ.filter fun i => ∃ c ∈ φ, Critical x c i,
-        1 / ((φ.critWidth x i).toNat : ℝ)} : ℝ) * 2 ^ μ ≤ 2 ^ N := by
-  refine le_trans ?_ (sum_two_rpow_sum_inv_critWidth_le φ)
-  rw [← nsmul_eq_mul, ← sum_const]
-  refine (sum_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num)
-    (mem_filter.1 hx).2.2).trans (sum_le_sum_of_subset_of_nonneg (fun x hx => mem_filter.2
-      ⟨mem_univ x, (mem_filter.1 hx).2.1⟩) fun _ _ _ => by positivity)
+        1 / ((φ.critWidth x i).toNat : ℝ)} : ℝ) * 2 ^ μ ≤ 2 ^ N :=
+  (card_mul_two_rpow_le_sum (fun x hx => mem_filter.2 ⟨mem_univ x, (mem_filter.1 hx).2.1⟩)
+    fun _ hx => (mem_filter.1 hx).2.2).trans (sum_two_rpow_sum_inv_critWidth_le φ)
 
 end CNF
 

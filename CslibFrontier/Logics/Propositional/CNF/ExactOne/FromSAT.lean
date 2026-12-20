@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Gadgets
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ModelCount
-import CslibFrontier.Logics.Propositional.CNF.Vars
 import Mathlib.Algebra.BigOperators.Group.List.Lemmas
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -106,6 +105,8 @@ def assignment (φ : CNF V) (σ : V → Bool) : Variable V → Bool
   | Sum.inl v => σ v
   | Sum.inr (i, k) => auxiliaryValue σ (φ[i]?.getD []) k
 
+attribute [local simp] evalOne_disjunctionClauses_iff_canonical evalOne_forceFalseClauses_iff
+
 /-- A clause contributes at most thirteen clauses. -/
 theorem length_clause_le (i : ℕ) (c : Clause V) : (clause i c).length ≤ 13 := by
   rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩ <;>
@@ -119,104 +120,55 @@ theorem width_clause (i : ℕ) (c : Clause V) :
 
 /-- Clause replacement increases the number of clauses by at most a factor of thirteen. -/
 theorem length_formula_le (φ : CNF V) : (formula φ).length ≤ 13 * φ.length := by
-  calc
-    _ = (φ.zipIdx.map fun c => (clause c.2 c.1).length).sum := List.length_flatMap
-    _ ≤ (φ.zipIdx.map fun _ => 13).sum := List.sum_le_sum fun _ _ => length_clause_le _ _
-    _ = _ := by simp [Nat.mul_comm]
+  rw [formula, List.length_flatMap]
+  simpa [Nat.mul_comm] using List.sum_le_sum (l := φ.zipIdx) fun _ _ => length_clause_le _ _
 
 /-- Every output clause is exact-three, including on malformed source inputs. -/
-theorem width_formula (φ : CNF V) : ∀ c ∈ formula φ, c.length = 3 := by
-  intro c hc
-  obtain ⟨d, _, hc⟩ := List.mem_flatMap.mp hc
-  exact width_clause d.2 d.1 c hc
+theorem width_formula (φ : CNF V) : ∀ c ∈ formula φ, c.length = 3 :=
+  fun _ hc => (List.mem_flatMap.mp hc).elim fun d h => width_clause d.2 d.1 _ h.2
 
 /-- Every satisfying replacement restricts to a satisfying source clause. -/
 theorem clause_sound (i : ℕ) (c : Clause V) (hc : c.length ≤ 3)
     (τ : Variable V → Bool) (hτ : (clause i c).evalOne τ = true) :
     c.eval (fun v => τ (Sum.inl v)) = true := by
-  rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩
-  · simp only [clause, CNF.evalOne_append, Bool.and_eq_true, core,
-      evalOne_disjunctionClauses_iff_canonical, forcePadding,
-      evalOne_forceFalseClauses_iff] at hτ
-    obtain ⟨⟨⟨hcore, h₀⟩, h₁⟩, h₂⟩ := hτ
-    simpa [padding, Literal.eval, h₀.1, h₁.1, h₂.1] using hcore.1
-  · simp only [clause, CNF.evalOne_append, Bool.and_eq_true, core,
-      evalOne_disjunctionClauses_iff_canonical, forcePadding,
-      evalOne_forceFalseClauses_iff] at hτ
-    obtain ⟨⟨hcore, h₁⟩, h₂⟩ := hτ
-    simpa [padding, lift, Literal.eval, h₁.1, h₂.1, Clause.eval] using hcore.1
-  · simp only [clause, CNF.evalOne_append, Bool.and_eq_true, core,
-      evalOne_disjunctionClauses_iff_canonical, forcePadding,
-      evalOne_forceFalseClauses_iff] at hτ
-    obtain ⟨hcore, h₂⟩ := hτ
-    simpa [padding, lift, Literal.eval, h₂.1, Clause.eval] using hcore.1
-  · have hrest : rest = [] := by simpa using hc
-    subst rest
-    have hcore := (evalOne_disjunctionClauses_iff_canonical τ _ _ _ _ _ _ _ _).mp hτ
-    simpa [lift, Literal.eval, Clause.eval, or_assoc] using hcore.1
+  rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, _ | _⟩⟩⟩ <;>
+    simp [clause, core, forcePadding, padding, lift, Literal.eval, Clause.eval, Bool.or_assoc]
+      at hc hτ ⊢
+  all_goals grind
 
 /-- The canonical extension satisfies a local gadget exactly when its source clause holds. -/
 theorem clause_complete (φ : CNF V) (σ : V → Bool) (i : ℕ) (c : Clause V)
     (hi : φ[i]? = some c) (hc : c.length ≤ 3) :
     (clause i c).evalOne (assignment φ σ) = c.eval σ := by
   rw [Bool.eq_iff_iff]
-  constructor
-  · intro h
-    exact clause_sound i c hc (assignment φ σ) h
-  · intro h
-    rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩
-    · simp at h
-    · simpa [clause, core, CNF.evalOne_append, evalOne_disjunctionClauses_iff_canonical,
-        forcePadding, evalOne_forceFalseClauses_iff, padding, lift, assignment, auxiliaryValue,
-        sourceValue, hi, aux, Clause.eval, Literal.eval] using h
-    · simpa [clause, core, CNF.evalOne_append, evalOne_disjunctionClauses_iff_canonical,
-        forcePadding, evalOne_forceFalseClauses_iff, padding, lift, assignment, auxiliaryValue,
-        sourceValue, hi, aux, Clause.eval, Literal.eval] using h
-    · have hrest : rest = [] := by simpa using hc
-      subst rest
-      simpa [clause, core, CNF.evalOne_append, evalOne_disjunctionClauses_iff_canonical,
-        padding, lift, assignment, auxiliaryValue, sourceValue, hi, aux, Clause.eval,
-        Literal.eval, or_assoc] using h
+  rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, _ | _⟩⟩⟩ <;>
+    simp_all [clause, core, forcePadding, padding, lift, assignment,
+      auxiliaryValue, sourceValue, aux, Literal.eval, Clause.eval, Bool.or_assoc]
 
 /-- Restricting an exact-one output assignment recovers an ordinary satisfying assignment. -/
 theorem formula_sound (φ : CNF V) (hw : ∀ c ∈ φ, c.length ≤ 3)
     (τ : Variable V → Bool) (hτ : (formula φ).evalOne τ = true) :
     φ.eval (fun v => τ (Sum.inl v)) = true := by
-  rw [CNF.eval_eq_true_iff]
-  intro c hc
+  refine (CNF.eval_eq_true_iff ..).mpr fun c hc => ?_
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
-  apply clause_sound i _ (hw _ (List.getElem_mem hi)) τ
-  exact (CNF.evalOne_flatMap_eq_true_iff τ φ.zipIdx _).mp hτ (φ[i], i)
+  exact clause_sound i _ (hw _ hc) τ <| (CNF.evalOne_flatMap_eq_true_iff ..).mp hτ (φ[i], i)
     (List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi))
 
 /-- The canonical extension satisfies the output exactly when the source assignment does. -/
 theorem evalOne_formula_assignment (φ : CNF V) (σ : V → Bool)
     (hw : ∀ c ∈ φ, c.length ≤ 3) :
     (formula φ).evalOne (assignment φ σ) = φ.eval σ := by
-  rw [Bool.eq_iff_iff, formula, CNF.evalOne_flatMap_eq_true_iff, CNF.eval_eq_true_iff]
-  constructor
-  · intro h c hc
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
-    have hm : (φ[i], i) ∈ φ.zipIdx :=
-      List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi)
-    have hlocal := h _ hm
-    rw [clause_complete φ σ i _ (List.getElem?_eq_getElem hi)
-      (hw _ (List.getElem_mem hi))] at hlocal
-    exact hlocal
-  · intro h ⟨c, i⟩ hi
-    have hic : φ[i]? = some c := List.mem_zipIdx_iff_getElem?.mp hi
-    have hc : c ∈ φ := List.fst_mem_of_mem_zipIdx hi
-    rw [clause_complete φ σ i c hic (hw c hc)]
-    exact h c hc
+  refine Bool.eq_iff_iff.mpr ⟨formula_sound φ hw _, fun h =>
+    (CNF.evalOne_flatMap_eq_true_iff ..).mpr fun ⟨c, i⟩ hi => ?_⟩
+  have hc := List.fst_mem_of_mem_zipIdx hi
+  exact (clause_complete φ σ i c (List.mem_zipIdx_iff_getElem?.mp hi) (hw c hc)).trans
+    ((CNF.eval_eq_true_iff ..).mp h c hc)
 
 /-- Width-three ordinary satisfiability is equivalent to exact-one output satisfiability. -/
 theorem oneSatisfiable_formula (φ : CNF V) (hw : ∀ c ∈ φ, c.length ≤ 3) :
-    (formula φ).OneSatisfiable ↔ φ.Satisfiable := by
-  constructor
-  · rintro ⟨τ, hτ⟩
-    exact ⟨_, formula_sound φ hw τ hτ⟩
-  · rintro ⟨σ, hσ⟩
-    exact ⟨assignment φ σ, (evalOne_formula_assignment φ σ hw).trans hσ⟩
+    (formula φ).OneSatisfiable ↔ φ.Satisfiable :=
+  ⟨fun ⟨τ, hτ⟩ => ⟨_, formula_sound φ hw τ hτ⟩,
+   fun ⟨σ, hσ⟩ => ⟨assignment φ σ, (evalOne_formula_assignment φ σ hw).trans hσ⟩⟩
 
 /-- Three literal occurrences per output clause give a constant-factor literal bound. -/
 theorem length_vars_formula_le (φ : CNF V) : (formula φ).vars.length ≤ 39 * φ.length := by
@@ -227,17 +179,9 @@ theorem length_vars_formula_le (φ : CNF V) : (formula φ).vars.length ≤ 39 * 
 source clause. This includes repeated literals with either polarity. -/
 theorem count_inl_clause [DecidableEq V] (i : ℕ) (c : Clause V) (hc : c.length ≤ 3) (v : V) :
     (clause i c).vars.count (Sum.inl v) = (CNF.vars [c]).count v := by
-  rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩
-  · simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses, CNF.vars,
-      padding, aux, Std.Sat.Literal.negate]
-  · simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses, CNF.vars,
+  rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, _ | _⟩⟩⟩ <;>
+    simp_all [clause, core, disjunctionClauses, forcePadding, forceFalseClauses, CNF.vars,
       padding, lift, aux, Std.Sat.Literal.negate, List.count_cons]
-  · simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses, CNF.vars,
-      padding, lift, aux, Std.Sat.Literal.negate, List.count_cons]
-  · have hrest : rest = [] := by simpa using hc
-    subst rest
-    simp [clause, core, disjunctionClauses, CNF.vars, lift, aux, Std.Sat.Literal.negate,
-      List.count_cons]
 
 /-- The replacement uses auxiliaries only in its own clause index. -/
 theorem auxiliary_index {i j k : ℕ} {c : Clause V}
@@ -246,97 +190,24 @@ theorem auxiliary_index {i j k : ℕ} {c : Clause V}
     simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses,
       padding, lift, aux, CNF.vars, Std.Sat.Literal.negate] at h <;> tauto
 
-private def coreVar (i : ℕ) (p q r : Literal (Variable V)) : ℕ → Variable V
-  | 0 => p.1
-  | 1 => q.1
-  | 2 => r.1
-  | k => aux i k
-
-private def coreSlots : List ℕ :=
-  disjunction.vars.filter (3 ≤ ·)
-
-private def forcePaddingSlots (k : ℕ) : List ℕ :=
-  (forceFalseClauses k (8 + 3 * k) (9 + 3 * k) (10 + 3 * k)).vars
-
-private theorem vars_core (i : ℕ) (p q r : Literal (Variable V)) :
-    (core i p q r).vars = disjunction.vars.map (coreVar i p q r) := by
-  simp [core, disjunction, disjunctionClauses, CNF.vars, coreVar, Std.Sat.Literal.negate]
-
-private theorem vars_forcePadding (i k : ℕ) :
-    (forcePadding (V := V) i k).vars = (forcePaddingSlots k).map (aux i) := rfl
-
-private theorem aux_injective (i : ℕ) : Function.Injective (aux (V := V) i) := by
-  intro a b h
-  simpa [aux] using h
-
-private theorem count_map_coreVar [DecidableEq V] (i k : ℕ)
-    (p q r : Literal (Variable V)) (l : List ℕ) :
-    (l.map (coreVar i p q r)).count (aux i k) =
-      ((l.filter (· < 3)).map (coreVar i p q r)).count (aux i k) +
-        (l.filter (3 ≤ ·)).count k := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    rw [List.map_cons, List.count_cons, ih]
-    rcases lt_or_ge a 3 with ha | ha
-    · have hne : ¬ 3 ≤ a := by omega
-      simp [ha, hne, List.count_cons]
-      omega
-    · have hne : ¬ a < 3 := by omega
-      have hcv : coreVar i p q r a = aux i a := by
-        match a, ha with
-        | 0, _ | 1, _ | 2, _ => omega
-        | n + 3, _ => rfl
-      simp [ha, hne, hcv, List.count_cons, (aux_injective i).eq_iff, beq_iff_eq]
-      omega
-
-private theorem count_aux_core [DecidableEq V] (i k : ℕ) (p q r : Literal (Variable V)) :
-    (core i p q r).vars.count (aux i k) =
-      [p.1, q.1, r.1].count (aux i k) + coreSlots.count k := by
-  rw [vars_core, count_map_coreVar]
-  rfl
-
-private theorem count_aux_forcePadding [DecidableEq V] (i m k : ℕ) :
-    (forcePadding (V := V) i m).vars.count (aux i k) = (forcePaddingSlots m).count k := by
-  rw [vars_forcePadding, List.count_map_of_injective _ (aux (V := V) i) (aux_injective i) k]
-
 /-- No local auxiliary exceeds three occurrences. -/
 theorem count_aux_clause [DecidableEq V] (i j k : ℕ) (c : Clause V) :
     (clause i c).vars.count (Sum.inr (j, k)) ≤ 3 := by
-  by_cases hji : j = i
-  · subst j
-    let allSlots : List ℕ :=
-      [0, 1, 2] ++ coreSlots ++
-        forcePaddingSlots 0 ++ forcePaddingSlots 1 ++ forcePaddingSlots 2
-    have hbound : allSlots.count k ≤ 3 := by
-      by_cases hk : k ∈ allSlots
-      · exact (by decide : ∀ m ∈ allSlots, allSlots.count m ≤ 3) k hk
-      · simp [List.count_eq_zero.mpr hk]
-    have hsum : ([0, 1, 2] : List ℕ).count k + coreSlots.count k +
-        (forcePaddingSlots 0).count k + (forcePaddingSlots 1).count k +
-        (forcePaddingSlots 2).count k ≤ 3 := by
-      simpa only [allSlots, List.count_append] using hbound
-    change (clause i c).vars.count (aux i k) ≤ 3
-    rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩ <;>
-      simp only [clause, CNF.vars_append, List.count_append, count_aux_core,
-        count_aux_forcePadding]
-    · have hc : [(padding (V := V) i 0).1, (padding i 1).1, (padding i 2).1].count (aux i k) =
-          ([0, 1, 2] : List ℕ).count k :=
-        List.count_map_of_injective [0, 1, 2] (aux (V := V) i) (aux_injective i) k
-      omega
-    · have hc : [(lift p).1, (padding i 1).1, (padding i 2).1].count (aux i k) ≤
-          ([0, 1, 2] : List ℕ).count k := by
-        simp [lift, padding, aux, List.count_cons, beq_iff_eq]
-      omega
-    · have hc : [(lift p).1, (lift q).1, (padding i 2).1].count (aux i k) ≤
-          ([0, 1, 2] : List ℕ).count k := by
-        simp [lift, padding, aux, List.count_cons, beq_iff_eq]; omega
-      omega
-    · have hc : [(lift p).1, (lift q).1, (lift r).1].count (aux i k) = 0 := by
-        simp [lift, aux]
-      omega
-  · rw [List.count_eq_zero.mpr (fun hm => hji (auxiliary_index hm))]
-    omega
+  rcases eq_or_ne j i with rfl | hji
+  · rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, _⟩⟩⟩ <;>
+      simp only [clause, core, disjunctionClauses, forcePadding, forceFalseClauses,
+        padding, lift, aux, CNF.vars, Std.Sat.Literal.negate,
+        List.flatten_cons, List.flatten_nil, List.cons_append, List.nil_append,
+        List.map_cons, List.map_nil, List.count_cons, List.count_nil,
+        beq_iff_eq, reduceCtorEq, Sum.inr.injEq, Prod.mk.injEq, true_and, ↓reduceIte,
+        Nat.zero_add, Nat.add_zero]
+    all_goals
+      rcases lt_or_ge k 17 with hk | hk
+      · revert k hk
+        decide
+      · simp (disch := decide) only [show ∀ m < 17, (m = k) = False from
+          fun m hm => eq_false (by omega), ↓reduceIte, Nat.add_zero, Nat.zero_le]
+  · simp [List.count_eq_zero.mpr fun hm => hji (auxiliary_index hm)]
 
 /-- Every replacement clause has three distinct variable names, even when source variables
 are repeated. -/
@@ -356,47 +227,32 @@ theorem vars_formula (φ : CNF V) :
 theorem count_inl_formula [DecidableEq V] (φ : CNF V)
     (hw : ∀ c ∈ φ, c.length ≤ 3) (v : V) :
     (formula φ).vars.count (Sum.inl v) = φ.vars.count v := by
-  rw [vars_formula, List.count_flatMap]
-  have hlocal (c : Clause V × ℕ) (hc : c ∈ φ.zipIdx) :
-      (clause c.2 c.1).vars.count (Sum.inl v) = (CNF.vars [c.1]).count v :=
-    count_inl_clause c.2 c.1 (hw _ (List.fst_mem_of_mem_zipIdx hc)) v
-  simp only [Function.comp_def]
-  rw [List.map_congr_left (fun c hc => hlocal c hc)]
-  simp only [CNF.vars, List.flatten_cons, List.flatten_nil, List.append_nil,
-    List.map_flatten, List.count_flatten, List.map_map, Function.comp_def]
-  simpa only [List.map_map, Function.comp_def] using
-    congrArg (fun cs : List (Clause V) => (cs.map fun c => (c.map Prod.fst).count v).sum)
-      (List.zipIdx_map_fst 0 φ)
+  rw [vars_formula, List.count_flatMap, CNF.vars, List.map_flatten, List.count_flatten]
+  conv_rhs => rw [← List.zipIdx_map_fst 0 φ, List.map_map, List.map_map]
+  congr 1
+  refine List.map_congr_left fun c hc => ?_
+  simpa [CNF.vars] using count_inl_clause c.2 c.1 (hw _ (List.fst_mem_of_mem_zipIdx hc)) v
 
 /-- Each auxiliary belongs to just one source clause, so the local degree bound is global. -/
 theorem count_aux_formula [DecidableEq V] (φ : CNF V) (i k : ℕ) :
     (formula φ).vars.count (Sum.inr (i, k)) ≤ 3 := by
   rw [vars_formula, List.count_flatMap]
-  have hlocal (c : Clause V × ℕ) :
-      (clause c.2 c.1).vars.count (Sum.inr (i, k)) ≤ if c.2 = i then 3 else 0 := by
-    split_ifs with hi
-    · exact count_aux_clause _ _ _ _
-    · rw [List.count_eq_zero.mpr (fun hm => hi (auxiliary_index hm).symm)]
-  calc
-    _ ≤ (φ.zipIdx.map fun c => if c.2 = i then 3 else 0).sum :=
-      List.sum_le_sum fun c _ => hlocal c
-    _ = ((φ.zipIdx.map Prod.snd).map fun j => if j = i then 3 else 0).sum := by
-      rw [List.map_map]
-      rfl
-    _ = (φ.zipIdx.map Prod.snd).count i * 3 := by
-      rw [List.sum_map_eq_nsmul_single i _ (fun _ h _ => by simp [h])]
-      simp
-    _ ≤ 3 := by
-      have h := List.nodup_iff_count_le_one.mp (List.nodup_zipIdx_map_snd φ) i
-      omega
+  refine (List.sum_le_sum (g := fun c => if c.2 = i then 3 else 0) fun c _ =>
+    if hi : c.2 = i then by simpa [hi] using count_aux_clause c.2 i k c.1
+    else by simp [hi, List.count_eq_zero.mpr fun hm => hi (auxiliary_index hm).symm]).trans ?_
+  rw [show (φ.zipIdx.map fun c => if c.2 = i then 3 else 0) =
+      (φ.zipIdx.map Prod.snd).map fun j => if j = i then 3 else 0 by
+      simp only [List.map_map, Function.comp_def],
+    List.sum_map_eq_nsmul_single i _ fun _ h _ => by simp [h]]
+  simpa using Nat.mul_le_mul_right 3
+    (List.nodup_iff_count_le_one.mp (List.nodup_zipIdx_map_snd φ) i)
 
 /-- A three-occurrence source produces a three-occurrence exact-one formula. -/
 theorem count_vars_formula_le [DecidableEq V] (φ : CNF V)
     (hw : ∀ c ∈ φ, c.length ≤ 3) (ho : ∀ v, φ.vars.count v ≤ 3)
-    (v : Variable V) : (formula φ).vars.count v ≤ 3 := by
-  cases v with
-  | inl v => rw [count_inl_formula φ hw]; exact ho v
-  | inr v => exact count_aux_formula φ v.1 v.2
+    (v : Variable V) : (formula φ).vars.count v ≤ 3 :=
+  v.casesOn (fun v => (count_inl_formula φ hw v).trans_le (ho v)) fun v =>
+    count_aux_formula φ v.1 v.2
 
 /-- Exactly the used source variables occur among the inherited output variables. -/
 theorem inl_mem_vars_formula (φ : CNF V)
@@ -405,73 +261,20 @@ theorem inl_mem_vars_formula (φ : CNF V)
   classical
   rw [← List.count_pos_iff, count_inl_formula φ hw, List.count_pos_iff]
 
-private theorem core_agree (i : ℕ) {p q r : Literal (Variable V)} {σ τ : Variable V → Bool}
-    (hσ : (core i p q r).evalOne σ = true) (hτ : (core i p q r).evalOne τ = true)
-    (hp : σ p.1 = τ p.1) (hq : σ q.1 = τ q.1) (hr : σ r.1 = τ r.1) :
-    ∀ v ∈ (core i p q r).vars, σ v = τ v := by
-  have hp' : Literal.eval σ p = Literal.eval τ p := by simp [Literal.eval, hp]
-  have hq' : Literal.eval σ q = Literal.eval τ q := by simp [Literal.eval, hq]
-  have hr' : Literal.eval σ r = Literal.eval τ r := by simp [Literal.eval, hr]
-  simp only [core, evalOne_disjunctionClauses_iff_canonical] at hσ hτ
-  intro v hv
-  rw [vars_core] at hv
-  obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hv
-  have hm' : m ∈ [0, 1, 2, 3, 4, 5, 6, 7] :=
-    (by decide : ∀ n ∈ disjunction.vars, n ∈ [0, 1, 2, 3, 4, 5, 6, 7]) m hm
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hm'
-  rcases hm' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp [coreVar, hp, hq, hr, hp', hq', hr', hσ, hτ]
-
-private theorem forcePadding_agree (i k : ℕ) {σ τ : Variable V → Bool}
-    (hσ : (forcePadding i k).evalOne σ = true) (hτ : (forcePadding i k).evalOne τ = true) :
-    ∀ v ∈ (forcePadding i k).vars, σ v = τ v := by
-  simp only [forcePadding, evalOne_forceFalseClauses_iff] at hσ hτ
-  intro v hv
-  rw [vars_forcePadding] at hv
-  obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hv
-  have hm' : m = k ∨ m = 8 + 3 * k ∨ m = 9 + 3 * k ∨ m = 10 + 3 * k := by
-    simp [forcePaddingSlots, forceFalseClauses, CNF.vars] at hm; tauto
-  rcases hm' with rfl | rfl | rfl | rfl <;> simp [hσ, hτ]
-
 /-- Two satisfying local assignments that agree on source variables agree everywhere used
 by the replacement. This is the unique-extension property on the actual variable support. -/
 theorem clause_agree (i : ℕ) (c : Clause V) (σ τ : Variable V → Bool)
     (hσ : (clause i c).evalOne σ = true) (hτ : (clause i c).evalOne τ = true)
     (hs : ∀ l ∈ c, σ (Sum.inl l.1) = τ (Sum.inl l.1)) :
     ∀ v ∈ (clause i c).vars, σ v = τ v := by
-  have pad_mem (k : ℕ) : (padding (V := V) i k).1 ∈ (forcePadding (V := V) i k).vars := by
-    rw [vars_forcePadding]; exact List.mem_cons_self
-  rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, rest⟩⟩⟩
-  · simp only [clause, CNF.evalOne_append, Bool.and_eq_true] at hσ hτ
-    obtain ⟨⟨⟨hcσ, h0σ⟩, h1σ⟩, h2σ⟩ := hσ
-    obtain ⟨⟨⟨hcτ, h0τ⟩, h1τ⟩, h2τ⟩ := hτ
-    have hf0 := forcePadding_agree i 0 h0σ h0τ
-    have hf1 := forcePadding_agree i 1 h1σ h1τ
-    have hf2 := forcePadding_agree i 2 h2σ h2τ
-    have hcore := core_agree i hcσ hcτ (hf0 _ (pad_mem 0)) (hf1 _ (pad_mem 1)) (hf2 _ (pad_mem 2))
-    intro v hv
-    simp only [clause, CNF.vars_append, List.mem_append] at hv
-    rcases hv with ((hv | hv) | hv) | hv
-    exacts [hcore v hv, hf0 v hv, hf1 v hv, hf2 v hv]
-  · simp only [clause, CNF.evalOne_append, Bool.and_eq_true] at hσ hτ
-    obtain ⟨⟨hcσ, h1σ⟩, h2σ⟩ := hσ
-    obtain ⟨⟨hcτ, h1τ⟩, h2τ⟩ := hτ
-    have hf1 := forcePadding_agree i 1 h1σ h1τ
-    have hf2 := forcePadding_agree i 2 h2σ h2τ
-    have hcore := core_agree i hcσ hcτ (hs p (by simp)) (hf1 _ (pad_mem 1)) (hf2 _ (pad_mem 2))
-    intro v hv
-    simp only [clause, CNF.vars_append, List.mem_append] at hv
-    rcases hv with (hv | hv) | hv
-    exacts [hcore v hv, hf1 v hv, hf2 v hv]
-  · simp only [clause, CNF.evalOne_append, Bool.and_eq_true] at hσ hτ
-    obtain ⟨hcσ, h2σ⟩ := hσ
-    obtain ⟨hcτ, h2τ⟩ := hτ
-    have hf2 := forcePadding_agree i 2 h2σ h2τ
-    have hcore := core_agree i hcσ hcτ (hs p (by simp)) (hs q (by simp)) (hf2 _ (pad_mem 2))
-    intro v hv
-    simp only [clause, CNF.vars_append, List.mem_append] at hv
-    exact hv.elim (hcore v) (hf2 v)
-  · exact core_agree i hσ hτ (hs p (by simp)) (hs q (by simp)) (hs r (by simp))
+  rcases c with _ | ⟨p, _ | ⟨q, _ | ⟨r, _⟩⟩⟩ <;>
+    simp only [clause, core, forcePadding, CNF.evalOne_append, Bool.and_eq_true,
+      evalOne_disjunctionClauses_iff_canonical, evalOne_forceFalseClauses_iff,
+      padding, lift, Literal.eval] at hσ hτ
+  all_goals
+    simp [clause, core, disjunctionClauses, forcePadding, forceFalseClauses, padding, lift,
+      CNF.vars, Std.Sat.Literal.negate, or_imp, forall_and] at hs ⊢
+    grind
 
 /-- Satisfying output assignments are determined exactly by their source restrictions. -/
 theorem assignments_agree_iff (φ : CNF V) (hw : ∀ c ∈ φ, c.length ≤ 3)
@@ -479,38 +282,26 @@ theorem assignments_agree_iff (φ : CNF V) (hw : ∀ c ∈ φ, c.length ≤ 3)
     (hτ : (formula φ).evalOne τ = true) :
     (∀ v ∈ φ.vars, σ (Sum.inl v) = τ (Sum.inl v)) ↔
       ∀ v ∈ (formula φ).vars, σ v = τ v := by
-  constructor
-  · intro hs v hv
-    rw [vars_formula] at hv
-    obtain ⟨⟨c, i⟩, hi, hv⟩ := List.mem_flatMap.mp hv
-    have hc := List.fst_mem_of_mem_zipIdx hi
-    exact clause_agree i c σ τ
-      ((CNF.evalOne_flatMap_eq_true_iff σ φ.zipIdx _).mp hσ _ hi)
-      ((CNF.evalOne_flatMap_eq_true_iff τ φ.zipIdx _).mp hτ _ hi)
-      (fun l hl => hs l.1 (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩)) v hv
-  · intro hs v hv
-    exact hs _ ((inl_mem_vars_formula φ hw v).mpr hv)
+  refine ⟨fun hs v hv => ?_, fun hs v hv => hs _ ((inl_mem_vars_formula φ hw v).mpr hv)⟩
+  obtain ⟨⟨c, i⟩, hi, hv⟩ := List.mem_flatMap.mp (vars_formula φ ▸ hv)
+  exact clause_agree i c σ τ
+    ((CNF.evalOne_flatMap_eq_true_iff ..).mp hσ _ hi)
+    ((CNF.evalOne_flatMap_eq_true_iff ..).mp hτ _ hi)
+    (fun l hl => hs l.1 (CNF.mem_vars.mpr ⟨c, List.fst_mem_of_mem_zipIdx hi, l.2, hl⟩)) v hv
 
 /-- The ordinary and exact-one counts coincide, on occurring variables on both sides. -/
 theorem oneModelCount_formula [DecidableEq V] (φ : CNF V)
     (hw : ∀ c ∈ φ, c.length ≤ 3) : (formula φ).oneModelCount = φ.modelCount := by
-  let f (τ : Variable V → Bool) (v : φ.vars.toFinset) : Bool := τ (Sum.inl v)
-  change (formula φ).oneModelCount =
-    (Finset.univ.filter fun τ : φ.vars.toFinset → Bool =>
-      φ.eval (φ.extendAssignment τ) = true).card
-  refine CNF.oneModelCount_eq_card_filter f
+  rw [CNF.modelCount]
+  refine CNF.oneModelCount_eq_card_filter
+    (fun (τ : Variable V → Bool) (v : φ.vars.toFinset) => τ (Sum.inl v))
     (fun τ => φ.eval (φ.extendAssignment τ) = true) (fun σ τ hσ hτ => ?_) fun τ => ?_
-  · rw [← assignments_agree_iff φ hw σ τ hσ hτ]
-    exact ⟨fun h v hv => congrFun h ⟨v, List.mem_toFinset.mpr hv⟩,
-      fun h => funext fun v => h v (List.mem_toFinset.mp v.property)⟩
-  · constructor
-    · intro hτ
-      refine ⟨assignment φ (φ.extendAssignment τ), ?_, funext fun v => ?_⟩
-      · exact (evalOne_formula_assignment φ _ hw).trans hτ
-      · exact CNF.extendAssignment_of_mem τ (List.mem_toFinset.mp v.property)
-    · rintro ⟨σ, hσ, rfl⟩
-      have hs := formula_sound φ hw σ hσ
-      exact (CNF.eval_congr (fun v hv =>
-        CNF.extendAssignment_of_mem (f σ) hv)).trans hs
+  · simp only [funext_iff, Subtype.forall, List.mem_toFinset,
+      assignments_agree_iff φ hw σ τ hσ hτ]
+  · refine ⟨fun hτ => ⟨assignment φ (φ.extendAssignment τ),
+        (evalOne_formula_assignment φ _ hw).trans hτ,
+        funext fun v => CNF.extendAssignment_of_mem τ (List.mem_toFinset.mp v.property)⟩, ?_⟩
+    rintro ⟨σ, hσ, rfl⟩
+    exact (CNF.eval_extendAssignment_restrict φ _).trans (formula_sound φ hw σ hσ)
 
 end Cslib.Logic.PL.CNF.FromSAT

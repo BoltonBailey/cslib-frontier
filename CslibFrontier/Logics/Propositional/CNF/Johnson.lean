@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.List.EraseDupsBy
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 public import CslibFrontier.Logics.Propositional.Resolution
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -141,19 +140,11 @@ theorem CNF.restrict_cons (v : V) (b : Bool) (c : Clause V) (ψ : CNF V) :
 the number of falsified clauses. -/
 theorem CNF.countUnsat_restrict {σ : V → Bool} {v : V} {b : Bool} (hσ : σ v = b) (ψ : CNF V) :
     (ψ.restrict v b).countUnsat σ = ψ.countUnsat σ := by
-  induction ψ with
-  | nil => rfl
-  | cons c ψ ih =>
-    rw [CNF.restrict_cons]
-    split_ifs with h
-    · exact ih.trans (List.countP_cons_of_neg
-        (by simp [(Clause.eval_eq_true_iff σ c).2 ⟨_, h, by simp [hσ]⟩])).symm
-    · have hc : Clause.eval σ (c.filter (· ≠ (v, !b))) = c.eval σ := by
-        rw [Bool.eq_iff_iff, Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
-        simp only [List.mem_filter, decide_eq_true_eq]
-        exact ⟨fun ⟨l, hl, hle⟩ => ⟨l, hl.1, hle⟩,
-          fun ⟨l, hl, hle⟩ => ⟨l, ⟨hl, fun heq => by simp [heq, hσ] at hle⟩, hle⟩⟩
-      simpa only [CNF.countUnsat, List.countP_cons, hc] using congrArg (· + _) ih
+  simp only [CNF.countUnsat, CNF.restrict, List.countP_map, List.countP_filter, Function.comp_def]
+  refine congrArg (List.countP · ψ) (funext fun c => Bool.eq_iff_iff.2 ?_)
+  simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq,
+    Clause.eval_eq_true_iff, List.mem_filter]
+  grind [Literal.eval]
 
 /-! ### Johnson's weight -/
 
@@ -172,15 +163,6 @@ omit [DecidableEq V] in
 @[simp] theorem CNF.johnsonWeight_cons (L : ℕ) (c : Clause V) (ψ : CNF V) :
     CNF.johnsonWeight L (c :: ψ) = 2 ^ (L - c.length) + CNF.johnsonWeight L ψ := rfl
 
-private theorem length_filter_ne_add_one {c : Clause V} (hc : c.Nodup) {a : Literal V}
-    (ha : a ∈ c) : (c.filter (· ≠ a)).length + 1 = c.length := by
-  simpa only [hc.erase_eq_filter, bne, Bool.beq_eq_decide_eq, ← decide_not] using
-    List.length_erase_add_one ha
-
-private theorem filter_ne_eq_self {c : Clause V} {a : Literal V} (ha : a ∉ c) :
-    c.filter (· ≠ a) = c :=
-  List.filter_eq_self.2 fun l hl => by simpa using fun h : l = a => ha (h ▸ hl)
-
 /-- **Averaging**: on clauses without repeated literals and of length at most `L`, setting a
 variable to `true` and to `false` gives weights summing to at most twice the weight. -/
 theorem CNF.johnsonWeight_restrict_add_le {L : ℕ} (v : V) {ψ : CNF V}
@@ -192,22 +174,16 @@ theorem CNF.johnsonWeight_restrict_add_le {L : ℕ} (v : V) {ψ : CNF V}
   | cons c ψ ih =>
     obtain ⟨hnd, hlen⟩ := hψ c List.mem_cons_self
     have ih := ih fun c hc => hψ c (List.mem_cons_of_mem _ hc)
-    rw [CNF.restrict_cons, CNF.restrict_cons, CNF.johnsonWeight_cons]
-    -- Deleting one literal from a nonempty clause doubles its term.
-    have hdouble {a : Literal V} (ha : a ∈ c) :
-        2 ^ (L - (c.filter (· ≠ a)).length) = 2 ^ (L - c.length) + 2 ^ (L - c.length) := by
-      have h1 : L - (c.filter (· ≠ a)).length = L - c.length + 1 := by
-        have := length_filter_ne_add_one hnd ha
-        omega
-      rw [h1, pow_succ, Nat.mul_two]
+    have hf (a : Literal V) :
+        (c.filter (· ≠ a)).length = if a ∈ c then c.length - 1 else c.length := by
+      simpa only [hnd.erase_eq_filter, bne, Bool.beq_eq_decide_eq, ← decide_not] using
+        List.length_erase (l := c) (a := a)
+    have hd {a : Literal V} (ha : a ∈ c) : 2 ^ (L - (c.length - 1)) = 2 ^ (L - c.length) * 2 :=
+      pow_succ 2 (L - c.length) ▸ congrArg (2 ^ ·) (by grind [List.length_pos_of_mem ha])
     by_cases hT : (v, true) ∈ c <;> by_cases hF : (v, false) ∈ c <;>
-      simp only [hT, hF, ite_true, ite_false, CNF.johnsonWeight_cons, Bool.not_true,
-        Bool.not_false]
-    · lia
-    · linarith [hdouble hT]
-    · linarith [hdouble hF]
-    · rw [filter_ne_eq_self hT, filter_ne_eq_self hF]
-      lia
+      simp only [CNF.restrict_cons, CNF.johnsonWeight_cons, hT, hF, ↓reduceIte, Bool.not_true,
+        Bool.not_false, hf] <;>
+      first | lia | grind [hd hT] | grind [hd hF]
 
 omit [DecidableEq V] in
 /-- A formula without variables has weight `2 ^ L` per clause, all of them falsified. -/
@@ -237,56 +213,37 @@ occurrence, each to the value giving the smaller weight. -/
 
 omit [DecidableEq V] in
 private theorem length_le_length_vars {φ : CNF V} {c : Clause V} (hc : c ∈ φ) :
-    c.length ≤ φ.vars.length := by
-  rw [CNF.length_vars]
-  exact List.le_sum_of_mem (List.mem_map_of_mem hc)
+    c.length ≤ φ.vars.length :=
+  CNF.length_vars φ ▸ List.le_sum_of_mem (List.mem_map_of_mem hc)
 
 /-- **Correctness of Johnson's algorithm**: with `L` the number of variable occurrences, `2 ^ L`
 times the number of clauses that the output falsifies is at most the initial weight. -/
 theorem two_pow_mul_countUnsat_johnsonAssignment_le (φ : CNF V) :
     2 ^ φ.vars.length * φ.countUnsat (johnsonAssignment φ) ≤
       φ.eraseDupLits.johnsonWeight φ.vars.length := by
-  set L := φ.vars.length
-  let Inv : List V → CNF V × List V → Prop := fun rs s =>
-    rs.Nodup ∧ (∀ c ∈ s.1, c.Nodup ∧ c.length ≤ L) ∧ (∀ v ∈ s.1.vars, v ∈ rs) ∧
+  let Inv (rs : List V) (s : CNF V × List V) : Prop :=
+    rs.Nodup ∧ (∀ c ∈ s.1, c.Nodup ∧ c.length ≤ φ.vars.length) ∧ (∀ v ∈ s.1.vars, v ∈ rs) ∧
       (∀ v ∈ s.2, v ∉ rs) ∧
       ∀ σ : V → Bool, (∀ v, v ∉ rs → σ v = decide (v ∈ s.2)) → s.1.countUnsat σ = φ.countUnsat σ
-  have hbranch : ∀ r rs s b, Inv (r :: rs) s → Inv rs (johnsonBranch r b s) := by
-    rintro r rs ⟨ψ, T⟩ b ⟨hnd, hcl, hvars, hT, hcount⟩
-    obtain ⟨hr, hnd⟩ := List.nodup_cons.1 hnd
-    refine ⟨hnd, fun c hc => ?_, fun w hw => ?_, fun w hw => ?_, fun σ hσ => ?_⟩
-    · obtain ⟨c₀, hc₀, -, rfl⟩ := CNF.mem_restrict.1 hc
-      obtain ⟨hnd, hlen⟩ := hcl c₀ hc₀
-      exact ⟨hnd.filter _, (List.length_filter_le _ _).trans hlen⟩
-    · obtain ⟨c, hc, b', hl⟩ := CNF.mem_vars.1 hw
-      have hne := CNF.fst_ne_of_mem_restrict hc hl
-      obtain ⟨c₀, hc₀, -, rfl⟩ := CNF.mem_restrict.1 hc
-      exact (List.mem_cons.1 (hvars w (CNF.mem_vars.2 ⟨c₀, hc₀, b', (List.mem_filter.1 hl).1⟩)))
-        |>.resolve_left hne
-    · have hw : w = r ∨ w ∈ T := by cases b; exacts [.inr hw, List.mem_cons.1 hw]
-      rcases hw with rfl | hw
-      exacts [hr, fun h => hT w hw (List.mem_cons_of_mem _ h)]
-    · have hrσ : σ r = b := (hσ r hr).trans
-        (Bool.rec (decide_eq_false fun h => hT r h List.mem_cons_self)
-          (decide_eq_true List.mem_cons_self) b)
-      rw [johnsonBranch, CNF.countUnsat_restrict hrσ]
-      refine hcount σ fun v hv => ?_
-      rw [List.mem_cons, not_or] at hv
-      rw [hσ v hv.2]
-      cases b <;> simp [johnsonBranch, hv.1]
-  have havg : ∀ r rs s, Inv (r :: rs) s →
-      (johnsonBranch r true s).1.johnsonWeight L + (johnsonBranch r false s).1.johnsonWeight L ≤
-        s.1.johnsonWeight L + s.1.johnsonWeight L :=
-    fun r _ s hs => CNF.johnsonWeight_restrict_add_le r hs.2.1
-  have hinit : Inv φ.distinctVars (φ.eraseDupLits, []) := by
-    refine ⟨φ.nodup_distinctVars, fun c hc => ?_, fun v hv => ?_, by simp, fun σ _ => by simp⟩
-    · obtain ⟨c₀, hc₀, rfl⟩ := List.mem_map.1 hc
-      exact ⟨c₀.nodup_eraseDupLits, c₀.length_eraseDupLits_le.trans (length_le_length_vars hc₀)⟩
-    · obtain ⟨c', hc', b, hb⟩ := CNF.mem_vars.1 hv
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hc'
-      exact CNF.mem_distinctVars.2 (CNF.mem_vars.2 ⟨c, hc, b, Clause.mem_eraseDupLits.1 hb⟩)
-  obtain ⟨⟨-, -, hvars, -, hcount⟩, hle⟩ :=
-    greedy_spec_of_add_le johnsonBranch (fun s => s.1.johnsonWeight L) Inv hbranch havg _ _ hinit
+  obtain ⟨⟨-, -, hvars, -, hcount⟩, hle⟩ := greedy_spec_of_add_le johnsonBranch
+    (·.1.johnsonWeight φ.vars.length) Inv
+    (fun r rs ⟨ψ, T⟩ b ⟨hnd, hcl, hvars, hT, hcount⟩ => by
+      obtain ⟨hr, hnd⟩ := List.nodup_cons.1 hnd
+      exact ⟨hnd,
+        fun c hc => (CNF.mem_restrict.1 hc).elim fun c₀ ⟨hc₀, _, h⟩ =>
+          h ▸ ⟨(hcl c₀ hc₀).1.filter _, (List.length_filter_le _ _).trans (hcl c₀ hc₀).2⟩,
+        fun w hw => (Finset.mem_erase.1 (CNF.vars_restrict_subset (List.mem_toFinset.2 hw))).elim
+          fun hne hm => (List.mem_cons.1 (hvars w (List.mem_toFinset.1 hm))).resolve_left hne,
+        fun w hw => by cases b <;> grind [johnsonBranch],
+        fun σ hσ => (CNF.countUnsat_restrict (by cases b <;> grind [johnsonBranch]) ψ).trans <|
+          hcount σ fun v hv => by cases b <;> simp_all [johnsonBranch]⟩)
+    (fun r _ s hs => CNF.johnsonWeight_restrict_add_le r hs.2.1)
+    φ.distinctVars (φ.eraseDupLits, [])
+    ⟨φ.nodup_distinctVars,
+      fun c hc => (List.mem_map.1 hc).elim fun c₀ ⟨hc₀, h⟩ =>
+        h ▸ ⟨c₀.nodup_eraseDupLits, c₀.length_eraseDupLits_le.trans (length_le_length_vars hc₀)⟩,
+      fun v hv => CNF.mem_distinctVars.2 (by simpa [CNF.mem_vars, CNF.eraseDupLits] using hv),
+      by simp, fun _ _ => by simp⟩
   rwa [CNF.johnsonWeight_of_vars_eq_nil (fun v hv => List.not_mem_nil (hvars v hv))
     (johnsonAssignment φ), hcount (johnsonAssignment φ) fun _ _ => rfl] at hle
 
@@ -304,19 +261,12 @@ and an upper bound for it otherwise. -/
 theorem countUnsat_johnsonAssignment_le_sum (φ : CNF V) :
     (φ.countUnsat (johnsonAssignment φ) : ℝ) ≤
       (φ.map fun c => (2 : ℝ)⁻¹ ^ c.toFinset.card).sum := by
-  set L := φ.vars.length
-  have h := Nat.cast_le (α := ℝ).2 (CNF.johnsonWeight_eraseDupLits L φ ▸
+  have h := Nat.cast_le (α := ℝ).2 (CNF.johnsonWeight_eraseDupLits _ φ ▸
     two_pow_mul_countUnsat_johnsonAssignment_le φ)
-  have hterm : ∀ c ∈ φ, ((2 ^ (L - c.toFinset.card) : ℕ) : ℝ) =
-      2 ^ L * (2 : ℝ)⁻¹ ^ c.toFinset.card := by
-    intro c hc
-    have hle : c.toFinset.card ≤ L :=
-      (Clause.length_eraseDupLits c ▸ c.length_eraseDupLits_le).trans (length_le_length_vars hc)
-    rw [Nat.cast_pow, Nat.cast_ofNat, inv_pow, ← div_eq_mul_inv,
-      eq_div_iff (by positivity), ← pow_add, Nat.sub_add_cancel hle]
-  rw [Nat.cast_list_sum, List.map_map, List.map_congr_left (fun c hc => by
-    simpa only [Function.comp_apply] using hterm c hc), List.sum_map_mul_left,
-    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at h
+  rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_list_sum, List.map_map,
+    List.map_congr_left (g := fun c => (2 : ℝ) ^ φ.vars.length * (2 : ℝ)⁻¹ ^ c.toFinset.card)
+      fun c hc => by simp [pow_sub₀, (List.toFinset_card_le c).trans (length_le_length_vars hc)],
+    List.sum_map_mul_left] at h
   exact le_of_mul_le_mul_left h (by positivity)
 
 /-- **Johnson's bound**: if every clause has at least `k` distinct literals, Johnson's algorithm
@@ -324,22 +274,13 @@ falsifies at most `2 ^ -k` of the clauses. -/
 theorem two_pow_mul_countUnsat_johnsonAssignment_le_length {k : ℕ} {φ : CNF V}
     (hk : ∀ c ∈ φ, k ≤ c.toFinset.card) :
     2 ^ k * φ.countUnsat (johnsonAssignment φ) ≤ φ.length := by
-  by_cases hne : φ = []
-  · simp [hne, CNF.countUnsat]
-  set L := φ.vars.length
-  obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil φ hne
-  have hkL : k ≤ L := (hk c hc).trans
-    ((Clause.length_eraseDupLits c ▸ c.length_eraseDupLits_le).trans (length_le_length_vars hc))
-  have h : 2 ^ L * φ.countUnsat (johnsonAssignment φ) ≤
-      (φ.map fun c => 2 ^ (L - c.toFinset.card)).sum := by
-    simpa only [CNF.johnsonWeight_eraseDupLits] using two_pow_mul_countUnsat_johnsonAssignment_le φ
-  have hw : (φ.map fun c => 2 ^ (L - c.toFinset.card)).sum ≤ φ.length * 2 ^ (L - k) := by
-    rw [← smul_eq_mul, ← List.sum_replicate, ← List.map_const']
-    exact List.sum_le_sum fun c hc => Nat.pow_le_pow_right (by norm_num)
-      (Nat.sub_le_sub_left (hk c hc) L)
-  have hsplit : 2 ^ L = 2 ^ k * 2 ^ (L - k) := by rw [← pow_add, Nat.add_sub_cancel' hkL]
-  rw [hsplit, mul_right_comm] at h
-  exact Nat.le_of_mul_le_mul_right (h.trans hw) (by positivity)
+  have hsum : (φ.map fun c => (2 : ℝ)⁻¹ ^ c.toFinset.card).sum ≤ φ.length * (2 : ℝ)⁻¹ ^ k := by
+    rw [← nsmul_eq_mul, ← List.sum_replicate, ← List.map_const']
+    exact List.sum_le_sum fun c hc => pow_le_pow_of_le_one (by positivity) (by norm_num) (hk c hc)
+  have h := mul_le_mul_of_nonneg_left ((countUnsat_johnsonAssignment_le_sum φ).trans hsum)
+    (by positivity : (0 : ℝ) ≤ 2 ^ k)
+  rw [mul_left_comm, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow, mul_one] at h
+  exact_mod_cast h
 
 /-- **The `7 / 8` guarantee**: on an exact 3-CNF formula with three distinct variables per
 clause, Johnson's algorithm falsifies at most `1 / 8` of the clauses. -/
@@ -373,16 +314,16 @@ variables per clause. -/
 theorem CNF.IsExactThreeDistinct.seven_div_eight_mul_le_johnsonAssignment {φ : CNF V}
     (hφne : φ ≠ []) (hφ : φ.IsExactThreeDistinct) :
     7 / 8 * (1 - φ.unsatVal) ≤ 1 - (φ.countUnsat (johnsonAssignment φ) : ℝ) / φ.length := by
-  convert one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 3) hφne
-    (fun _ hc => (hφ.card_toFinset_eq hc).ge) using 2
-  norm_num
+  simpa only [show (1 - (2 : ℝ)⁻¹ ^ 3) = 7 / 8 by norm_num] using
+    one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 3) hφne fun _ hc =>
+      (hφ.card_toFinset_eq hc).ge
 
 /-- **The `1 / 2` approximation ratio** for MAX-SAT on nonempty formulas without empty clauses. -/
 theorem one_div_two_mul_le_johnsonAssignment {φ : CNF V} (hφne : φ ≠ [])
     (hφ : ∀ c ∈ φ, c ≠ []) :
     1 / 2 * (1 - φ.unsatVal) ≤ 1 - (φ.countUnsat (johnsonAssignment φ) : ℝ) / φ.length := by
-  convert one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 1) hφne
-    (fun c hc => Finset.one_le_card.2 ⟨_, List.mem_toFinset.2 (List.head_mem (hφ c hc))⟩) using 2
-  norm_num
+  simpa only [show (1 - (2 : ℝ)⁻¹ ^ 1) = 1 / 2 by norm_num] using
+    one_sub_inv_two_pow_mul_le_johnsonAssignment (k := 1) hφne fun c hc =>
+      Finset.one_le_card.2 ⟨_, List.mem_toFinset.2 (List.head_mem (hφ c hc))⟩
 
 end Cslib.Logic.PL

@@ -121,12 +121,9 @@ private def dbOfList (l : List (ℕ × Clause ℕ)) : Array (Option (Clause ℕ)
   l.foldr (fun e db => Array.setGrow db e.1 none (some e.2)) #[]
 
 private theorem getD_dbOfList (l : List (ℕ × Clause ℕ)) (n : ℕ) :
-    (dbOfList l).getD n none = l.lookup n := by
-  induction l with
-  | nil => simp [dbOfList]
-  | cons e l ih =>
-    simp only [dbOfList, List.foldr_cons] at ih ⊢
-    rw [Array.getD_setGrow, ih, List.lookup_cons_eq_ite]
+    (dbOfList l).getD n none = l.lookup n :=
+  l.rec rfl fun _ _ ih => by
+    rw [dbOfList, List.foldr_cons, ← dbOfList, Array.getD_setGrow, ih, List.lookup_cons_eq_ite]
 
 /-- Delete the clauses with the given numbers. -/
 private def deleteAll (db : Array (Option (Clause ℕ))) (ids : List ℕ) :
@@ -134,13 +131,10 @@ private def deleteAll (db : Array (Option (Clause ℕ))) (ids : List ℕ) :
   ids.foldl (fun db i => db.setIfInBounds i none) db
 
 private theorem getD_deleteAll (db : Array (Option (Clause ℕ))) (ids : List ℕ) (n : ℕ) :
-    (deleteAll db ids).getD n none = if ids.contains n then none else db.getD n none := by
-  induction ids generalizing db with
-  | nil => simp [deleteAll]
-  | cons i ids ih =>
-    simp only [deleteAll, List.foldl_cons] at ih ⊢
-    rw [ih, Array.getD_setIfInBounds_self]
-    by_cases h : n = i <;> simp [h]
+    (deleteAll db ids).getD n none = if ids.contains n then none else db.getD n none :=
+  ids.rec (fun _ => rfl) (fun i _ ih _ => by
+    rw [deleteAll, List.foldl_cons, ← deleteAll, ih, Array.getD_setIfInBounds_self]
+    by_cases h : n = i <;> simp [h]) db
 
 /-- Whether `f n c` holds for every clause `c` stored under a number `n`. -/
 private def allArray (db : Array (Option (Clause ℕ))) (f : ℕ → Clause ℕ → Bool) : Bool :=
@@ -148,14 +142,9 @@ private def allArray (db : Array (Option (Clause ℕ))) (f : ℕ → Clause ℕ 
 
 private theorem allArray_eq_true (db : Array (Option (Clause ℕ))) (f : ℕ → Clause ℕ → Bool) :
     allArray db f = true ↔ ∀ n c, db.getD n none = some c → f n c = true := by
-  refine ⟨fun h n c hc => ?_, fun h => List.all_eq_true.2 fun n _ => ?_⟩
-  · have hn : n < db.size := by
-      by_contra hn
-      simp [Array.getD, hn] at hc
-    simpa [hc] using List.all_eq_true.1 h n (List.mem_range.2 hn)
-  · cases hc : db.getD n none with
-    | none => rfl
-    | some c => simpa using h n c hc
+  simp only [allArray, List.all_eq_true, List.mem_range, Option.all_eq_true]
+  exact ⟨fun h n c hc => h n (by_contra fun hn => by simp [Array.getD, hn] at hc) c hc,
+    fun h n _ c hc => h n c hc⟩
 
 /-! ### Assignments -/
 
@@ -163,9 +152,7 @@ private theorem allArray_eq_true (db : Array (Option (Clause ℕ))) (f : ℕ →
 private def litIdx (l : Literal ℕ) : ℕ := 2 * l.1 + l.2.toNat
 
 private theorem litIdx_inj {l l' : Literal ℕ} : litIdx l = litIdx l' ↔ l = l' := by
-  rcases l with ⟨v, b⟩
-  rcases l' with ⟨v', b'⟩
-  cases b <;> cases b' <;> simp [litIdx] <;> omega
+  rcases l with ⟨_, _ | _⟩ <;> rcases l' with ⟨_, _ | _⟩ <;> grind [litIdx]
 
 /-- Whether a literal is marked true. -/
 private def isTrue (asg : Array Bool) (l : Literal ℕ) : Bool := asg.getD (litIdx l) false
@@ -187,20 +174,17 @@ private theorem isTrue_assign (asg : Array Bool) (l l' : Literal ℕ) :
   simp only [isTrue, assign, Array.getD_setGrow, litIdx_inj]
   by_cases h : l' = l <;> simp [h]
 
-private theorem isTrue_assignAll (asg : Array Bool) (ls : List (Literal ℕ)) (l' : Literal ℕ) :
-    isTrue (assignAll asg ls) l' = (isTrue asg l' || ls.contains l') := by
-  rw [assignAll, ← List.foldl_hom (fun a => isTrue a l')
-    (g₂ := fun ok l => ok || (l' == l)) (fun a l => by rw [isTrue_assign, Bool.or_comm]),
-    List.foldl_or_eq, List.contains_eq_any_beq]
+@[local simp] private theorem isTrue_assignAll (asg : Array Bool) (ls : List (Literal ℕ))
+    (l' : Literal ℕ) : isTrue (assignAll asg ls) l' = (isTrue asg l' || ls.contains l') := by
+  rw [assignAll, ← List.foldl_hom (fun a => isTrue a l') (g₂ := fun ok l => ok || (l' == l))
+    (fun _ _ => by rw [isTrue_assign, Bool.or_comm]), List.foldl_or_eq, List.contains_eq_any_beq]
 
-private theorem isTrue_unassign (asg : Array Bool) (ls : List (Literal ℕ)) (l' : Literal ℕ) :
-    isTrue (unassign asg ls) l' = (isTrue asg l' && !ls.contains l') := by
-  have hstep (a : Array Bool) (l : Literal ℕ) :
-      (isTrue a l' && !(l' == l)) = isTrue (a.setIfInBounds (litIdx l) false) l' := by
-    simp only [isTrue, Array.getD_setIfInBounds_self, litIdx_inj]
-    by_cases h : l' = l <;> simp [h]
-  rw [unassign, ← List.foldl_hom (fun a => isTrue a l')
-    (g₂ := fun ok l => ok && !(l' == l)) hstep,
+@[local simp] private theorem isTrue_unassign (asg : Array Bool) (ls : List (Literal ℕ))
+    (l' : Literal ℕ) : isTrue (unassign asg ls) l' = (isTrue asg l' && !ls.contains l') := by
+  rw [unassign, ← List.foldl_hom (fun a => isTrue a l') (g₂ := fun ok l => ok && !(l' == l))
+    (fun _ l => by
+      simp only [isTrue, Array.getD_setIfInBounds_self, litIdx_inj]
+      by_cases h : l' = l <;> simp [h]),
     foldl_and_eq_and_all, List.contains_eq_any_beq, List.not_any_eq_all_not]
 
 /-! ### The checker -/
@@ -269,65 +253,40 @@ private theorem propagateFast_eq {db : Array (Option (Clause ℕ))} {L : List (�
     (hdb : ∀ n, db.getD n none = L.lookup n) (hs : List ℕ) :
     ∀ (asg : Array Bool) (trail : List (Literal ℕ)), (∀ l, isTrue asg l = trail.contains l) →
       (propagateFast db asg trail hs).1 = propagateHints L trail hs ∧
-        ∀ l, isTrue (propagateFast db asg trail hs).2 l = false := by
-  have hreset (asg : Array Bool) (trail : List (Literal ℕ))
-      (hasg : ∀ l, isTrue asg l = trail.contains l) (l : Literal ℕ) :
-      isTrue (unassign asg trail) l = false := by
-    rw [isTrue_unassign, hasg]
-    cases trail.contains l <;> rfl
-  induction hs with
-  | nil => exact fun asg trail hasg => ⟨rfl, hreset asg trail hasg⟩
-  | cons h hs ih =>
-    intro asg trail hasg
-    have hfind : db.getD h none = (L.find? (·.1 == h)).map (·.2) := by
-      rw [hdb, List.lookup_eq_map_find?]
-      congr 2 with e
-      simp [eq_comm]
-    rw [propagateHints_cons]
-    simp only [propagateFast, hfind]
-    cases L.find? (·.1 == h) with
-    | none => exact ⟨rfl, hreset asg trail hasg⟩
-    | some e =>
-      simp only [Option.map_some, hasg, Clause.residual]
-      cases e.2.filter (fun l => !trail.contains (Std.Sat.Literal.negate l)) with
-      | nil => exact ⟨rfl, hreset asg trail hasg⟩
-      | cons l ls =>
-        dsimp only
-        split_ifs with hall
-        · exact ih _ _ fun l' => by rw [isTrue_assign, hasg, List.contains_cons]
-        · exact ⟨rfl, hreset asg trail hasg⟩
+        ∀ l, isTrue (propagateFast db asg trail hs).2 l = false :=
+  hs.rec (fun _ _ hasg => ⟨rfl, by simp [propagateFast, hasg]⟩) fun h _ ih asg trail hasg => by
+    simp only [propagateFast, propagateHints, propagateWith, hdb]
+    cases L.lookup h <;> try exact ⟨rfl, by simp [hasg]⟩
+    simp only [hasg, Clause.residual]
+    cases List.filter _ _ <;> try exact ⟨rfl, by simp [hasg]⟩
+    dsimp only
+    split_ifs <;> first
+      | exact ih _ _ fun _ => by rw [isTrue_assign, hasg, List.contains_cons]
+      | exact ⟨rfl, by simp [hasg]⟩
 
 private theorem checkLRATFastAux_eq (lpr : Bool) {db : Array (Option (Clause ℕ))}
     {L : List (ℕ × Clause ℕ)} (hdb : ∀ n, db.getD n none = L.lookup n) {asg : Array Bool}
     (hasg : ∀ l, isTrue asg l = false) (cert : List LRAT.IntAction) :
     checkLRATFastAux lpr db asg cert = checkLRATRatAux lpr L cert := by
-  have hset {db : Array (Option (Clause ℕ))} {L : List (ℕ × Clause ℕ)}
-      (hdb : ∀ n, db.getD n none = L.lookup n) (id : ℕ) (cl : Clause ℕ) (n : ℕ) :
-      (Array.setGrow db id none (some cl)).getD n none = ((id, cl) :: L).lookup n := by
-    rw [Array.getD_setGrow, hdb, List.lookup_cons_eq_ite]
+  have hset {db} {L : List (ℕ × Clause ℕ)} (hdb : ∀ n, db.getD n none = L.lookup n)
+      (id : ℕ) (cl : Clause ℕ) (n : ℕ) :=
+    ((Array.getD_setGrow db id n none (some cl)).trans
+      (congrArg (if n = id then some cl else ·) (hdb n))).trans
+      (List.lookup_cons_eq_ite id n cl L).symm
   have hall {db : Array (Option (Clause ℕ))} {L : List (ℕ × Clause ℕ)}
-      (hdb : ∀ n, db.getD n none = L.lookup n) : allArray db = allLookup L :=
-    all_eq_of_forall_lookup (lookup := (L.lookup ·))
-      (fun f => (allArray_eq_true db f).trans (by simp only [hdb])) (fun _ => allLookup_eq_true)
+      (hdb : ∀ n, db.getD n none = L.lookup n) :=
+    all_eq_of_forall_lookup (fun f => (allArray_eq_true db f).trans (by simp only [hdb]))
+      fun _ => allLookup_eq_true (db := L)
   fun_induction checkLRATFastAux lpr db asg cert generalizing L with
-  | case1 => rfl -- no actions
-  | case2 db asg => exact (propagateFast_eq hdb _ asg [] (by simp [hasg])).1 -- addEmpty
-  | case3 db asg id c hints rest cl w hw ih => -- addRup, PR step
-    simp only [checkLRATRatAux, hw]
-    rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb, hall hdb]
-  | case4 db asg id c hints rest hw cl neg r ih => -- addRup
-    simp only [checkLRATRatAux, hw]
-    have hp := propagateFast_eq hdb hints.toList (assignAll asg neg) neg
-      (fun l => by rw [isTrue_assignAll, hasg, Bool.false_or])
-    exact congrArg₂ (· && ·) hp.1 (ih (hset hdb _ _) hp.2)
-  | case5 db asg id c _ rup rat rest cl w hw ih => -- addRat, PR step
-    simp only [checkLRATRatAux, hw]
-    rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb, hall hdb]
-  | case6 db asg id c _ rup rat rest hw cl ih => -- addRat
-    simp only [checkLRATRatAux, hw]
-    rw [ih (hset hdb _ _) hasg, show (db.getD · none) = (L.lookup ·) from funext hdb, hall hdb]
-  | case7 db asg ids rest ih => -- del
-    exact ih (fun n => by rw [getD_deleteAll, hdb, List.lookup_filter_not_contains]) hasg
+  | case1 => rfl
+  | case2 => exact (propagateFast_eq hdb _ _ [] (by simp [hasg])).1
+  | case3 _ _ _ _ _ _ _ _ hw ih | case5 _ _ _ _ _ _ _ _ _ _ hw ih | case6 _ _ _ _ _ _ _ _ hw _ ih =>
+    simp +zetaDelta only [checkLRATRatAux, hw, ih (hset hdb _ _) hasg, funext hdb, hall hdb]
+  | case4 _ asg _ _ hints _ hw _ neg _ ih =>
+    have hp := propagateFast_eq hdb hints.toList (assignAll asg neg) neg (by simp [hasg])
+    simp +zetaDelta only [checkLRATRatAux, hw, hp.1, ih (hset hdb _ _) hp.2]
+  | case7 _ _ _ _ ih =>
+    exact ih (fun _ => by rw [getD_deleteAll, hdb, List.lookup_filter_not_contains]) hasg
 
 /-- **The array-based checker agrees with the reference checker with RAT steps** on every formula
 and certificate. -/

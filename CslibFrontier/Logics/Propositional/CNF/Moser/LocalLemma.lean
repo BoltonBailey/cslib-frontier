@@ -106,11 +106,9 @@ def violated (φ : CNF (Fin n)) (i : Fin φ.length) : Set (Fin n → Bool) :=
   {σ | φ[i].eval σ = false}
 
 theorem violated_dependsOn (φ : CNF (Fin n)) (i : Fin φ.length) :
-    DependsOn (· ∈ violated φ i) (clauseVbl φ i : Set (Fin n)) := by
-  intro σ τ h
-  simp only [violated, Set.mem_ofPred_eq]
-  rw [Clause.eval_congr fun l hl =>
-    h l.1 (Finset.mem_coe.2 (List.mem_toFinset.2 (List.mem_map_of_mem hl)))]
+    DependsOn (· ∈ violated φ i) (clauseVbl φ i : Set (Fin n)) :=
+  fun _ _ h => congrArg (· = false) (Clause.eval_congr fun l hl =>
+    h l.1 (Finset.mem_coe.2 (List.mem_toFinset.2 (List.mem_map_of_mem hl))))
 
 theorem measurableSet_violated (φ : CNF (Fin n)) (i : Fin φ.length) :
     MeasurableSet (violated φ i) :=
@@ -119,11 +117,10 @@ theorem measurableSet_violated (φ : CNF (Fin n)) (i : Fin φ.length) :
 theorem measureReal_violated {k : ℕ} {φ : CNF (Fin n)} (hφ : φ.IsExactDistinct k)
     (i : Fin φ.length) :
     (Measure.pi (fairCoin (n := n))).real (violated φ i) = 2⁻¹ ^ k := by
-  have hi := hφ _ (getElem_mem_fin i)
   unfold fairCoin
   rw [← MoserTardos.toReal_toOuterMeasure_pi_eq_measureReal _ (measurableSet_violated φ i),
-    violated, Clause.toOuterMeasure_pi_setOf_eval_eq_false hi.2, hi.1]
-  simp
+    violated, Clause.toOuterMeasure_pi_setOf_eval_eq_false (hφ _ (getElem_mem_fin i)).2,
+    (hφ _ (getElem_mem_fin i)).1, ENNReal.toReal_pow, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
 
 /-- Deterministic selection rule picking the first clause violated in the current assignment. -/
 @[expose] def firstViolatedRule (φ : CNF (Fin n)) :
@@ -138,21 +135,22 @@ theorem firstViolatedRule_eq_some {φ : CNF (Fin n)}
     MoserTardos.current (clauseVbl φ) T w ∈ violated φ i := by
   simpa [firstViolatedRule, violated] using List.find?_some h
 
-theorem firstViolatedRule_eq_none {φ : CNF (Fin n)}
-    {T : ∀ p : Fin n × ℕ, (fun _ : Fin n => Bool) p.1} {w : List (Fin φ.length)}
-    (h : firstViolatedRule φ T w = none) :
-    φ.eval (MoserTardos.current (clauseVbl φ) T w) = true := by
-  rw [CNF.eval_eq_true_iff]
-  intro c hc
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-  simpa using List.find?_eq_none.1 h ⟨i, hi⟩ (List.mem_finRange _)
+private theorem eval_of_forall_notMem_violated {φ : CNF (Fin n)} {σ : Fin n → Bool}
+    (h : ∀ i : Fin φ.length, σ ∉ violated φ i) : φ.eval σ = true :=
+  (CNF.eval_eq_true_iff _ _).2 fun _ hc => match List.getElem_of_mem hc with
+    | ⟨i, hi, h'⟩ => h' ▸ by simpa [violated] using h ⟨i, hi⟩
 
 theorem firstViolatedRule_notMem_violated {φ : CNF (Fin n)}
     {T : ∀ p : Fin n × ℕ, (fun _ : Fin n => Bool) p.1} {w : List (Fin φ.length)}
     (h : firstViolatedRule φ T w = none) (i : Fin φ.length) :
     MoserTardos.current (clauseVbl φ) T w ∉ violated φ i := by
-  simpa [violated] using
-    (CNF.eval_eq_true_iff _ φ).1 (firstViolatedRule_eq_none h) φ[i] (getElem_mem_fin i)
+  simpa [violated, firstViolatedRule] using List.find?_eq_none.1 h i (List.mem_finRange _)
+
+theorem firstViolatedRule_eq_none {φ : CNF (Fin n)}
+    {T : ∀ p : Fin n × ℕ, (fun _ : Fin n => Bool) p.1} {w : List (Fin φ.length)}
+    (h : firstViolatedRule φ T w = none) :
+    φ.eval (MoserTardos.current (clauseVbl φ) T w) = true :=
+  eval_of_forall_notMem_violated (firstViolatedRule_notMem_violated h)
 
 private theorem exp_mul_inv_pow_le {k d : ℕ} {r : ℝ}
     (hlll : Real.exp 1 * (d + 1) ≤ r * 2 ^ k) :
@@ -160,39 +158,41 @@ private theorem exp_mul_inv_pow_le {k d : ℕ} {r : ℝ}
   rw [inv_pow, mul_comm (Real.exp 1), mul_assoc, inv_mul_le_iff₀ (by positivity)]
   simpa [mul_comm r] using hlll
 
+private theorem exp_mul_le {k d : ℕ} (h : Real.exp 1 * (d + 1) ≤ 2 ^ k) :
+    Real.exp 1 * (2⁻¹ ^ k : ℝ) * (d + 1) ≤ 1 :=
+  exp_mul_inv_pow_le (by simpa using h)
+
+private theorem measureReal_le {k : ℕ} {φ : CNF (Fin n)} (hφ : φ.IsExactDistinct k)
+    (i : Fin φ.length) : (Measure.pi (fairCoin (n := n))).real (violated φ i) ≤ 2⁻¹ ^ k :=
+  (measureReal_violated hφ i).le
+
 private theorem card_fin_mul_inv_le_ofReal {m d : ℕ} {x : ℝ≥0∞}
     (hx : x ≤ Fintype.card (Fin m) * ENNReal.ofReal (1 / (d : ℝ))) :
     x ≤ ENNReal.ofReal ((m : ℝ) / (d : ℝ)) := by
-  rw [Fintype.card_fin, ← ENNReal.ofReal_natCast,
-    ← ENNReal.ofReal_mul (Nat.cast_nonneg _), mul_one_div] at hx
-  exact hx
+  simpa [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul, div_eq_mul_inv] using hx
 
 private theorem ae_eval_of_ae_notMem_violated (φ : CNF (Fin n))
     (trace : (∀ p : Fin n × ℕ, (fun _ : Fin n => Bool) p.1) → ℕ → List (Fin φ.length))
     (hae : ∀ᵐ T ∂MoserTardos.table (fairCoin (n := n)),
       ∃ N, ∀ i, MoserTardos.current (clauseVbl φ) T (trace T N) ∉ violated φ i) :
     ∀ᵐ T ∂MoserTardos.table (fairCoin (n := n)),
-      ∃ N, φ.eval (MoserTardos.current (clauseVbl φ) T (trace T N)) = true := by
-  filter_upwards [hae] with T ⟨N, hN⟩
-  refine ⟨N, (CNF.eval_eq_true_iff _ φ).2 fun c hc => ?_⟩
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-  simpa [violated] using hN ⟨i, hi⟩
+      ∃ N, φ.eval (MoserTardos.current (clauseVbl φ) T (trace T N)) = true :=
+  hae.mono fun _ ⟨N, hN⟩ => ⟨N, eval_of_forall_notMem_violated hN⟩
 
 end Setup
 
 section StandardMT
 
-variable {n : ℕ}
+open MoserTardos (lintegral_resamplings_le_symmetric lintegral_sum_resamplings_le_symmetric
+  ae_exists_forall_notMem_run_symmetric)
 
-private theorem shares_iff_not_disjoint (φ : CNF (Fin n)) (i j : Fin φ.length) :
-    Shares φ[i] φ[j] ↔ ¬Disjoint (clauseVbl φ i) (clauseVbl φ j) := by
-  simp only [Shares, clauseVbl, Finset.not_disjoint_iff, List.mem_toFinset]
+variable {n : ℕ}
 
 private theorem degree_card_le {d : ℕ} {φ : CNF (Fin n)}
     (hdeg : ∀ i : Fin φ.length, degree φ i ≤ d) (i : Fin φ.length) :
-    #{j : Fin φ.length | j ≠ i ∧ ¬Disjoint (clauseVbl φ i) (clauseVbl φ j)} ≤ d := by
-  refine le_of_eq_of_le (congrArg card (filter_congr fun j _ => ?_)) (hdeg i)
-  exact (and_congr_right fun _ => (shares_iff_not_disjoint φ i j).symm)
+    #{j : Fin φ.length | j ≠ i ∧ ¬Disjoint (clauseVbl φ i) (clauseVbl φ j)} ≤ d :=
+  (congrArg card (filter_congr fun _ _ => by
+    simp only [Shares, clauseVbl, Finset.not_disjoint_iff, List.mem_toFinset])).trans_le (hdeg i)
 
 /-- Under `e (d + 1) ≤ 2 ^ k` with `1 ≤ d`, any valid clause-resampling rule resamples clause `i`
 at most `1 / d` times in expectation. -/
@@ -205,9 +205,8 @@ theorem lintegral_resamplings_le_of_exp_mul_le {k d : ℕ} {φ : CNF (Fin n)}
     (i : Fin φ.length) :
     ∫⁻ T, MoserTardos.resamplings (α := fun _ : Fin n => Bool) sel i T
       ∂MoserTardos.table (fairCoin (n := n)) ≤ ENNReal.ofReal (1 / (d : ℝ)) :=
-  MoserTardos.lintegral_resamplings_le_symmetric (fairCoin (n := n)) (clauseVbl φ) (violated φ)
-    (measurableSet_violated φ) (violated_dependsOn φ) hdpos (degree_card_le hdeg)
-    (fun j => (measureReal_violated hφ j).le) (exp_mul_inv_pow_le (by simpa using hlll)) hsel i
+  lintegral_resamplings_le_symmetric _ _ _ (measurableSet_violated _) (violated_dependsOn _) hdpos
+    (degree_card_le hdeg) (measureReal_le hφ) (exp_mul_le hlll) hsel i
 
 /-- Under `e (d + 1) ≤ 2 ^ k` with `1 ≤ d`, the expected total number of resamplings of any valid
 clause-resampling rule is at most `φ.length / d`. -/
@@ -219,10 +218,9 @@ theorem lintegral_sum_resamplings_le_of_exp_mul_le {k d : ℕ} {φ : CNF (Fin n)
     (hsel : ∀ T w i, sel T w = some i → MoserTardos.current (clauseVbl φ) T w ∈ violated φ i) :
     ∫⁻ T, ∑ i, MoserTardos.resamplings (α := fun _ : Fin n => Bool) sel i T
       ∂MoserTardos.table (fairCoin (n := n)) ≤ ENNReal.ofReal ((φ.length : ℝ) / (d : ℝ)) :=
-  card_fin_mul_inv_le_ofReal (MoserTardos.lintegral_sum_resamplings_le_symmetric
-    (fairCoin (n := n)) (clauseVbl φ) (violated φ) (measurableSet_violated φ)
-    (violated_dependsOn φ) hdpos (degree_card_le hdeg)
-    (fun j => (measureReal_violated hφ j).le) (exp_mul_inv_pow_le (by simpa using hlll)) hsel)
+  card_fin_mul_inv_le_ofReal (lintegral_sum_resamplings_le_symmetric _ _ _
+    (measurableSet_violated _) (violated_dependsOn _) hdpos
+    (degree_card_le hdeg) (measureReal_le hφ) (exp_mul_le hlll) hsel)
 
 /-- Under `e (d + 1) ≤ 2 ^ k`, almost surely any valid complete rule stops after finitely many
 steps at a satisfying assignment of `φ`. -/
@@ -236,10 +234,9 @@ theorem ae_exists_eval_run_of_exp_mul_le {k d : ℕ} {φ : CNF (Fin n)}
     ∀ᵐ T ∂MoserTardos.table (fairCoin (n := n)),
       ∃ N, φ.eval (MoserTardos.current (clauseVbl φ) T
         (MoserTardos.run (α := fun _ : Fin n => Bool) sel T N)) = true :=
-  ae_eval_of_ae_notMem_violated φ _ (MoserTardos.ae_exists_forall_notMem_run_symmetric
-    (fairCoin (n := n)) (clauseVbl φ) (violated φ) (measurableSet_violated φ)
-    (violated_dependsOn φ) (degree_card_le hdeg) (fun j => (measureReal_violated hφ j).le)
-    (exp_mul_inv_pow_le (by simpa using hlll)) hsel hstop)
+  ae_eval_of_ae_notMem_violated φ _ (ae_exists_forall_notMem_run_symmetric _ _ _
+    (measurableSet_violated _) (violated_dependsOn _) (degree_card_le hdeg) (measureReal_le hφ)
+    (exp_mul_le hlll) hsel hstop)
 
 /-- Under `e (d + 1) ≤ 2 ^ k`, almost surely the deterministic `firstViolatedRule` stops after
 finitely many resamplings with a satisfying assignment of `φ`. -/
@@ -249,13 +246,14 @@ theorem ae_exists_eval_run_firstViolated_of_exp_mul_le {k d : ℕ} {φ : CNF (Fi
     ∀ᵐ T ∂MoserTardos.table (fairCoin (n := n)),
       ∃ N, φ.eval (MoserTardos.current (clauseVbl φ) T
         (MoserTardos.run (α := fun _ : Fin n => Bool) (firstViolatedRule φ) T N)) = true :=
-  ae_exists_eval_run_of_exp_mul_le hφ hdeg hlll
-    (fun _ _ _ h => firstViolatedRule_eq_some h)
-    (fun _ _ h i => firstViolatedRule_notMem_violated h i)
+  ae_exists_eval_run_of_exp_mul_le hφ hdeg hlll (fun _ _ _ => firstViolatedRule_eq_some)
+    (fun _ _ => firstViolatedRule_notMem_violated)
 
 end StandardMT
 
 section ConflictLopsided
+
+open MoserTardos.Lopsided
 
 variable {n : ℕ}
 
@@ -279,24 +277,18 @@ theorem conflicts_comm (c d : Clause (Fin n)) : Conflicts c d ↔ Conflicts d c 
 theorem not_lopsidependent_of_not_conflicts (φ : CNF (Fin n)) {i j : Fin φ.length}
     (hc : ¬Conflicts φ[i] φ[j]) :
     ¬MoserTardos.Lopsidependent (clauseVbl φ) (violated φ) i j := by
-  have haux {a b : Fin φ.length} {fa ga : Fin n → Bool}
+  have haux {a b} {fa ga : Fin n → Bool}
       (hfg : ∀ v, v ∉ clauseVbl φ a ∩ clauseVbl φ b → fa v = ga v)
       (hab : ¬Conflicts φ[a] φ[b]) (hfa : fa ∈ violated φ a) (hgb : ga ∈ violated φ b) :
-      ga ∈ violated φ a := by
-    by_contra hga
-    rw [violated, Set.mem_ofPred_eq, Bool.not_eq_false, Clause.eval_eq_true_iff] at hga
-    obtain ⟨l, hla, hlga⟩ := hga
-    have hlfa := (Clause.eval_eq_false_iff fa φ[a]).1 hfa l hla
-    have hinter : l.1 ∈ clauseVbl φ a ∩ clauseVbl φ b := by_contra fun hni =>
-      Bool.not_ne_self l.2 ((hlfa.symm.trans (hfg l.1 hni)).trans hlga)
-    obtain ⟨m, hmb, hml⟩ := List.mem_map.1 (List.mem_toFinset.1 (mem_inter.1 hinter).2)
-    have hmg := (Clause.eval_eq_false_iff ga φ[b]).1 hgb m hmb
-    have hm_eq : m = (l.1, !l.2) := Prod.ext hml <| by
-      rw [((congrArg ga hml).trans hlga).symm.trans hmg, Bool.not_not]
-    exact hab ⟨l, hla, hm_eq ▸ hmb⟩
+      ga ∈ violated φ a := (Clause.eval_eq_false_iff _ _).2 fun ⟨u, t⟩ hla => by
+    by_cases hb : (u, t) ∈ φ[b]
+    · exact (Clause.eval_eq_false_iff ga φ[b]).1 hgb (u, t) hb
+    · have : (u, !t) ∉ φ[b] := fun hn => hab ⟨(u, t), hla, hn⟩
+      rw [← hfg u (by cases t <;> simp_all [clauseVbl])]
+      exact (Clause.eval_eq_false_iff fa φ[a]).1 hfa (u, t) hla
   rw [MoserTardos.lopsidependent_iff]
-  rintro ⟨f, g, hfg, hfi, hgj, hfj | hgi⟩
-  · exact hfj (haux (fun v hv => (hfg v (inter_comm (clauseVbl φ j) (clauseVbl φ i) ▸ hv)).symm)
+  rintro ⟨_, _, hfg, hfi, hgj, hfj | hgi⟩
+  · exact hfj (haux (fun v hv => (hfg v (inter_comm (clauseVbl φ j) _ ▸ hv)).symm)
       (mt (conflicts_comm _ _).1 hc) hgj hfi)
   · exact hgi (haux hfg hc hfi hgj)
 
@@ -306,13 +298,7 @@ private def conflictNbhd (φ : CNF (Fin n)) (i : Fin φ.length) : Finset (Fin φ
 private theorem mem_conflictNbhd (φ : CNF (Fin n)) (i j : Fin φ.length) (hji : j ≠ i)
     (hlop : MoserTardos.Lopsidependent (clauseVbl φ) (violated φ) i j) :
     j ∈ conflictNbhd φ i :=
-  mem_filter.2 ⟨mem_univ _, hji,
-    Classical.byContradiction fun hc => not_lopsidependent_of_not_conflicts φ hc hlop⟩
-
-private theorem conflictNbhd_card_le {d : ℕ} {φ : CNF (Fin n)}
-    (hdeg : ∀ i : Fin φ.length, conflictDegree φ i ≤ d) (i : Fin φ.length) :
-    #(conflictNbhd φ i) ≤ d := by
-  simpa [conflictNbhd, conflictDegree] using hdeg i
+  mem_filter.2 ⟨mem_univ _, hji, not_not.1 fun hc => not_lopsidependent_of_not_conflicts φ hc hlop⟩
 
 /-- Under the lopsided conflict-graph condition `e (d' + 1) ≤ 2 ^ k` with `1 ≤ d'`, any valid
 clause-resampling rule resamples clause `i` at most `1 / d'` times in expectation. -/
@@ -326,10 +312,8 @@ theorem lintegral_resamplings_le_of_conflict_exp_mul_le {k d' : ℕ} {φ : CNF (
     (i : Fin φ.length) :
     ∫⁻ T, MoserTardos.resamplings (α := fun _ : Fin n => Bool) sel i T
       ∂MoserTardos.table (fairCoin (n := n)) ≤ ENNReal.ofReal (1 / (d' : ℝ)) :=
-  MoserTardos.Lopsided.lintegral_resamplings_le_symmetric (fairCoin (n := n)) (clauseVbl φ)
-    (violated φ) (measurableSet_violated φ) (violated_dependsOn φ) (conflictNbhd φ)
-    (mem_conflictNbhd φ) hdpos (conflictNbhd_card_le hdeg)
-    (fun j => (measureReal_violated hφ j).le) (exp_mul_inv_pow_le (by simpa using hlll)) hsel i
+  lintegral_resamplings_le_symmetric _ _ _ (measurableSet_violated _) (violated_dependsOn _) _
+    (mem_conflictNbhd _) hdpos hdeg (measureReal_le hφ) (exp_mul_le hlll) hsel i
 
 /-- Under the lopsided conflict-graph condition `e (d' + 1) ≤ 2 ^ k` with `1 ≤ d'`, the expected
 total number of resamplings of any valid rule is at most `φ.length / d'`. -/
@@ -342,11 +326,9 @@ theorem lintegral_sum_resamplings_le_of_conflict_exp_mul_le {k d' : ℕ} {φ : C
     (hsel : ∀ T w i, sel T w = some i → MoserTardos.current (clauseVbl φ) T w ∈ violated φ i) :
     ∫⁻ T, ∑ i, MoserTardos.resamplings (α := fun _ : Fin n => Bool) sel i T
       ∂MoserTardos.table (fairCoin (n := n)) ≤ ENNReal.ofReal ((φ.length : ℝ) / (d' : ℝ)) :=
-  card_fin_mul_inv_le_ofReal (MoserTardos.Lopsided.lintegral_sum_resamplings_le_symmetric
-    (fairCoin (n := n)) (clauseVbl φ) (violated φ) (measurableSet_violated φ)
-    (violated_dependsOn φ) (conflictNbhd φ) (mem_conflictNbhd φ) hdpos
-    (conflictNbhd_card_le hdeg) (fun j => (measureReal_violated hφ j).le)
-    (exp_mul_inv_pow_le (by simpa using hlll)) hsel)
+  card_fin_mul_inv_le_ofReal (lintegral_sum_resamplings_le_symmetric _ _ _
+    (measurableSet_violated _) (violated_dependsOn _) _ (mem_conflictNbhd _) hdpos hdeg
+    (measureReal_le hφ) (exp_mul_le hlll) hsel)
 
 /-- Under the lopsided conflict-graph condition `e (d' + 1) ≤ 2 ^ k` (for any `d' : ℕ`,
 including `d' = 0`), almost surely any valid complete rule stops at a satisfying assignment. -/
@@ -360,11 +342,9 @@ theorem ae_exists_eval_run_of_conflict_exp_mul_le {k d' : ℕ} {φ : CNF (Fin n)
     ∀ᵐ T ∂MoserTardos.table (fairCoin (n := n)),
       ∃ N, φ.eval (MoserTardos.current (clauseVbl φ) T
         (MoserTardos.run (α := fun _ : Fin n => Bool) sel T N)) = true :=
-  ae_eval_of_ae_notMem_violated φ _ (MoserTardos.Lopsided.ae_exists_forall_notMem_run_symmetric
-    (fairCoin (n := n)) (clauseVbl φ) (violated φ) (measurableSet_violated φ)
-    (violated_dependsOn φ) (conflictNbhd φ) (mem_conflictNbhd φ) (conflictNbhd_card_le hdeg)
-    (fun j => (measureReal_violated hφ j).le) (exp_mul_inv_pow_le (by simpa using hlll))
-    hsel hstop)
+  ae_eval_of_ae_notMem_violated φ _ (ae_exists_forall_notMem_run_symmetric _ _ _
+    (measurableSet_violated _) (violated_dependsOn _) _ (mem_conflictNbhd _) hdeg
+    (measureReal_le hφ) (exp_mul_le hlll) hsel hstop)
 
 /-- Under `e (d' + 1) ≤ 2 ^ k` on `conflictDegree`, almost surely `firstViolatedRule` stops after
 finitely many resamplings with a satisfying assignment of `φ`. -/
@@ -374,13 +354,15 @@ theorem ae_exists_eval_run_firstViolated_of_conflict_exp_mul_le {k d' : ℕ} {φ
     ∀ᵐ T ∂MoserTardos.table (fairCoin (n := n)),
       ∃ N, φ.eval (MoserTardos.current (clauseVbl φ) T
         (MoserTardos.run (α := fun _ : Fin n => Bool) (firstViolatedRule φ) T N)) = true :=
-  ae_exists_eval_run_of_conflict_exp_mul_le hφ hdeg hlll
-    (fun _ _ _ h => firstViolatedRule_eq_some h)
-    (fun _ _ h i => firstViolatedRule_notMem_violated h i)
+  ae_exists_eval_run_of_conflict_exp_mul_le hφ hdeg hlll (fun _ _ _ => firstViolatedRule_eq_some)
+    (fun _ _ => firstViolatedRule_notMem_violated)
 
 end ConflictLopsided
 
 section ParallelMT
+
+open MoserTardos (lintegral_parallelRounds_le_symmetric_of_pos lintegral_parallelRounds_le_symmetric
+  ae_exists_forall_notMem_parallelRun_symmetric)
 
 variable {n : ℕ}
 
@@ -392,9 +374,8 @@ variable {n : ℕ}
 
 theorem isValidParallelRule_greedyParallelCNF (φ : CNF (Fin n)) :
     MoserTardos.IsValidParallelRule (clauseVbl φ) (violated φ) (greedyParallelCNF φ) :=
-  MoserTardos.isValidParallelRule_greedyParallelList (clauseVbl φ) (violated φ)
-    (List.finRange φ.length) List.mem_finRange _ fun _ _ => by
-      simp only [violated, Set.mem_ofPred_eq, Bool.not_eq_true']
+  MoserTardos.isValidParallelRule_greedyParallelList _ _ _ List.mem_finRange _ fun _ _ => by
+    simp [violated]
 
 /-- Parallel Moser–Tardos theorem for `k`-SAT (`1 ≤ d`): under `e (d + 1) ≤ (1 - ε) * 2 ^ k`
 with `ε ∈ (0, 1]`, every admissible parallel clause-resampling rule terminates in at most
@@ -408,11 +389,9 @@ theorem lintegral_parallelRounds_le_of_exp_mul_le_of_pos {k d : ℕ} {ε : ℝ} 
     ∫⁻ T, MoserTardos.parallelRounds (α := fun _ : Fin n => Bool) psel T
         ∂MoserTardos.table (fairCoin (n := n)) ≤
       ENNReal.ofReal ((max 0 (Real.log ((φ.length : ℝ) / d)) + 1) / ε) := by
-  simpa only [Fintype.card_fin] using
-    MoserTardos.lintegral_parallelRounds_le_symmetric_of_pos (fairCoin (n := n)) (clauseVbl φ)
-      (violated φ) (measurableSet_violated φ) (violated_dependsOn φ) hdpos
-      (degree_card_le hdeg) (fun j => (measureReal_violated hφ j).le) hε
-      (exp_mul_inv_pow_le hlll) hrule
+  simpa only [Fintype.card_fin] using lintegral_parallelRounds_le_symmetric_of_pos _ _ _
+    (measurableSet_violated _) (violated_dependsOn _) hdpos (degree_card_le hdeg)
+    (measureReal_le hφ) hε (exp_mul_inv_pow_le hlll) hrule
 
 /-- Parallel Moser–Tardos theorem for `k`-SAT (all `d : ℕ`): under `e (d + 1) ≤ (1 - ε) * 2 ^ k`
 with `ε ∈ (0, 1]`, every admissible parallel clause-resampling rule terminates in at most
@@ -426,11 +405,9 @@ theorem lintegral_parallelRounds_le_of_exp_mul_le {k d : ℕ} {ε : ℝ} {φ : C
     ∫⁻ T, MoserTardos.parallelRounds (α := fun _ : Fin n => Bool) psel T
         ∂MoserTardos.table (fairCoin (n := n)) ≤
       ENNReal.ofReal ((max 0 (Real.log (φ.length : ℝ)) + 1) / ε) := by
-  simpa only [Fintype.card_fin] using
-    MoserTardos.lintegral_parallelRounds_le_symmetric (fairCoin (n := n)) (clauseVbl φ)
-      (violated φ) (measurableSet_violated φ) (violated_dependsOn φ)
-      (degree_card_le hdeg) (fun j => (measureReal_violated hφ j).le) hε
-      (exp_mul_inv_pow_le hlll) hrule
+  simpa only [Fintype.card_fin] using lintegral_parallelRounds_le_symmetric _ _ _
+    (measurableSet_violated _) (violated_dependsOn _) (degree_card_le hdeg) (measureReal_le hφ) hε
+    (exp_mul_inv_pow_le hlll) hrule
 
 /-- Under `e (d + 1) ≤ 2 ^ k`, the bound of the sequential theorem, almost surely every
 admissible parallel clause-resampling rule reaches a satisfying assignment of `φ` in finitely many
@@ -444,10 +421,9 @@ theorem ae_exists_eval_parallelRun_of_exp_mul_le {k d : ℕ} {φ : CNF (Fin n)}
     ∀ᵐ T ∂MoserTardos.table (fairCoin (n := n)),
       ∃ N, φ.eval (MoserTardos.current (clauseVbl φ) T
         (MoserTardos.parallelRun (α := fun _ : Fin n => Bool) psel T N)) = true :=
-  ae_eval_of_ae_notMem_violated φ _ (MoserTardos.ae_exists_forall_notMem_parallelRun_symmetric
-    (fairCoin (n := n)) (clauseVbl φ) (violated φ) (measurableSet_violated φ)
-    (violated_dependsOn φ) (degree_card_le hdeg) (fun j => (measureReal_violated hφ j).le)
-    (exp_mul_inv_pow_le (by simpa using hlll)) hrule)
+  ae_eval_of_ae_notMem_violated φ _ (ae_exists_forall_notMem_parallelRun_symmetric _ _ _
+    (measurableSet_violated _) (violated_dependsOn _) (degree_card_le hdeg) (measureReal_le hφ)
+    (exp_mul_le hlll) hrule)
 
 /-- Under `e (d + 1) ≤ 2 ^ k`, almost surely `greedyParallelCNF` reaches a satisfying assignment of
 `φ` in finitely many parallel rounds. -/

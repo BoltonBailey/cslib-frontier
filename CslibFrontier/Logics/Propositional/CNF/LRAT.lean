@@ -93,17 +93,13 @@ def Clause.toDIMACS (c : Clause ℕ) : Array Int :=
 
 /-- The DIMACS integer of the variable `v` has absolute value `v + 1`. -/
 @[simp] theorem Literal.natAbs_toDIMACS (l : Literal ℕ) : l.toDIMACS.natAbs = l.1 + 1 := by
-  unfold Literal.toDIMACS
-  split <;> omega
+  rcases l with ⟨v, _ | _⟩ <;> grind [Literal.toDIMACS]
 
 /-- **Reading the DIMACS integer of a literal gives it back.** -/
 @[simp] theorem Literal.ofDIMACS_toDIMACS (l : Literal ℕ) :
     Literal.ofDIMACS l.toDIMACS = some l := by
-  rw [Literal.ofDIMACS, Literal.natAbs_toDIMACS, Nat.add_sub_cancel]
-  rcases l with ⟨v, _ | _⟩
-  · rw [ite_eq_right (by simp [Literal.toDIMACS]; omega),
-      ite_eq_left (by simp [Literal.toDIMACS]; omega)]
-  · rw [ite_eq_left (by simp [Literal.toDIMACS])]
+  rcases l with ⟨v, _ | _⟩ <;> simp only [Literal.ofDIMACS, Literal.toDIMACS]
+  all_goals split_ifs <;> grind
 
 /-- Reading the DIMACS integers of a clause gives it back. -/
 @[simp] theorem Clause.ofDIMACS_toDIMACS (c : Clause ℕ) :
@@ -134,60 +130,40 @@ def Clause.residual (c : Clause ℕ) (t : List (Literal ℕ)) : Clause.Residual 
 theorem Clause.residual_eq_empty_iff {c : Clause ℕ} {t : List (Literal ℕ)} :
     c.residual t = .empty ↔ ∀ m ∈ c, Std.Sat.Literal.negate m ∈ t := by
   unfold residual
-  split
-  · rename_i h
-    simpa [List.filter_eq_nil_iff] using h
-  · rename_i l ls h
-    have hl := List.mem_filter.1 (h ▸ List.mem_cons_self : l ∈ _)
-    split <;> simp only [reduceCtorEq, false_iff, not_forall]
-    all_goals exact ⟨l, hl.1, by simpa using hl.2⟩
+  split <;> try split_ifs
+  all_goals grind [List.filter_eq_nil_iff]
 
 /-- The residual of a clause is the unit `l` exactly when `l` is a literal of the clause that is
 not false, and every other literal of the clause is false. -/
 theorem Clause.residual_eq_unit_iff {c : Clause ℕ} {t : List (Literal ℕ)} {l : Literal ℕ} :
     c.residual t = .unit l ↔
       l ∈ c ∧ Std.Sat.Literal.negate l ∉ t ∧ ∀ m ∈ c, m ≠ l → Std.Sat.Literal.negate m ∈ t := by
-  have hmem (m : Literal ℕ) :
-      m ∈ c.filter (fun l => !t.contains (Std.Sat.Literal.negate l)) ↔
-        m ∈ c ∧ Std.Sat.Literal.negate m ∉ t := by simp
-  -- under the right side, every literal of the filtered clause is `l`
-  have honly (hc : ∀ m ∈ c, m ≠ l → Std.Sat.Literal.negate m ∈ t) (m)
-      (hm : m ∈ c.filter (fun l => !t.contains (Std.Sat.Literal.negate l))) : m = l :=
-    by_contra fun hne => ((hmem m).1 hm).2 (hc m ((hmem m).1 hm).1 hne)
   unfold residual
   split
-  next h =>
-    exact ⟨nofun, fun ⟨hl, hlt, _⟩ => (List.not_mem_nil (h ▸ (hmem l).2 ⟨hl, hlt⟩)).elim⟩
+  · grind [List.filter_eq_nil_iff]
   · rename_i a as h
-    split <;> rename_i hall
-    · simp only [Clause.Residual.unit.injEq]
-      refine ⟨?_, fun ⟨_, _, hc⟩ => honly hc a (h ▸ List.mem_cons_self)⟩
-      rintro rfl
-      refine ⟨((hmem a).1 (h ▸ List.mem_cons_self)).1, ((hmem a).1 (h ▸ List.mem_cons_self)).2,
-        fun m hm hne => by_contra fun hmt => hne ?_⟩
-      rcases List.mem_cons.1 (h ▸ (hmem m).2 ⟨hm, hmt⟩) with rfl | hm'
-      · rfl
-      · simpa using List.all_eq_true.1 hall m hm'
-    · simp only [reduceCtorEq, false_iff, not_and]
-      refine fun _ _ hc => hall (List.all_eq_true.2 fun m hm => ?_)
-      simp [honly hc m (h ▸ List.mem_cons_of_mem _ hm), honly hc a (h ▸ List.mem_cons_self)]
+    have hmem (m) : m = a ∨ m ∈ as ↔ m ∈ c ∧ Std.Sat.Literal.negate m ∉ t := by
+      simpa [← h] using (List.mem_cons (a := m) (b := a) (l := as)).symm
+    split_ifs with hall
+    · simp only [List.all_eq_true, beq_iff_eq] at hall
+      grind
+    · simp only [List.all_eq_true, beq_iff_eq, not_forall, exists_prop] at hall
+      have := hmem a
+      grind
 
 /-- **A clause whose literals other than `l` are false** has an empty residual or the residual
 `l`. -/
 theorem Clause.residual_of_forall_ne {c : Clause ℕ} {t : List (Literal ℕ)} {l : Literal ℕ}
     (h : ∀ m ∈ c, m ≠ l → Std.Sat.Literal.negate m ∈ t) :
     c.residual t = .empty ∨ c.residual t = .unit l := by
-  by_cases hl : l ∈ c ∧ Std.Sat.Literal.negate l ∉ t
-  · exact .inr (residual_eq_unit_iff.2 ⟨hl.1, hl.2, h⟩)
-  · exact .inl (residual_eq_empty_iff.2 fun m hm =>
-      if hml : m = l then not_not.1 fun hmt => hl ⟨hml ▸ hm, hml ▸ hmt⟩ else h m hm hml)
+  grind [residual_eq_empty_iff, residual_eq_unit_iff]
 
 /-- The residual of a clause reads the assumed literals only through membership. -/
 theorem Clause.residual_congr (c : Clause ℕ) {t t' : List (Literal ℕ)} (h : ∀ l, l ∈ t ↔ l ∈ t') :
     c.residual t = c.residual t' := by
   unfold residual
   rw [List.filter_congr (q := fun l => !t'.contains (Std.Sat.Literal.negate l))
-    fun _ _ => by simp only [List.contains_eq_mem, h]]
+    fun _ _ => by simp [h]]
 
 /-- Unit propagation along hints, from the literals `trail` assumed true, reading the hinted
 clauses with `lookup`. Each hinted clause must have every literal but one false under `trail`, and
@@ -215,8 +191,7 @@ theorem CNF.propagateWith_cons_of_forall_ne {lookup : ℕ → Option (Clause ℕ
     propagateWith lookup t (h :: hs) = true := by
   simp only [propagateWith, hc]
   rcases Clause.residual_of_forall_ne hfalse with hr | hr <;> rw [hr]
-  obtain ⟨hl, hlt, -⟩ := Clause.residual_eq_unit_iff.1 hr
-  exact hnext hl hlt
+  exact hnext (Clause.residual_eq_unit_iff.1 hr).1 (Clause.residual_eq_unit_iff.1 hr).2.1
 
 /-- **Unit propagation along hints** in a database of numbered clauses
 (`Cslib.Logic.PL.CNF.propagateWith`), looking up the first clause of each number (`List.lookup`). -/
@@ -238,9 +213,8 @@ theorem CNF.propagateHints_cons (db : List (ℕ × Clause ℕ)) (t : List (Liter
         | .empty => true
         | .unit l => propagateHints db (l :: t) hs
         | .other => false := by
-  have hk : (fun e : ℕ × Clause ℕ => h == e.1) = (·.1 == h) := funext fun _ => BEq.comm
-  simp only [propagateHints, propagateWith, List.lookup_eq_map_find?, hk]
-  cases db.find? (·.1 == h) <;> rfl
+  simp only [propagateHints, propagateWith, List.lookup_eq_map_find?, BEq.comm]
+  cases db.find? (fun e => h == e.1) <;> rfl
 
 /-- **One step of unit propagation along hints in a database**: if every literal of the hinted
 clause other than `l` is false, propagation succeeds, at once when `l` is also false or absent,
@@ -249,10 +223,10 @@ theorem CNF.propagateHints_cons_of_forall_ne {db : List (ℕ × Clause ℕ)} {t 
     {h : ℕ} {hs : List ℕ} {e : ℕ × Clause ℕ} {l : Literal ℕ} (he : db.find? (·.1 == h) = some e)
     (hfalse : ∀ m ∈ e.2, m ≠ l → Std.Sat.Literal.negate m ∈ t)
     (hnext : l ∈ e.2 → Std.Sat.Literal.negate l ∉ t → propagateHints db (l :: t) hs = true) :
-    propagateHints db t (h :: hs) = true := by
-  have hk : (fun e : ℕ × Clause ℕ => h == e.1) = (·.1 == h) := funext fun _ => BEq.comm
-  refine propagateWith_cons_of_forall_ne (c := e.2) ?_ hfalse hnext
-  simp only [List.lookup_eq_map_find?, hk, he, Option.map_some]
+    propagateHints db t (h :: hs) = true :=
+  propagateWith_cons_of_forall_ne (c := e.2)
+    (by simpa [List.lookup_eq_map_find?, BEq.comm] using congrArg (Option.map Prod.snd) he)
+    hfalse hnext
 
 /-- The **number of RUP and empty-clause hints** of a certificate: the total length of the hint
 lists of its RUP and empty-clause steps. `CNF.checkLRUP` reads no other hints and rejects RAT
@@ -290,13 +264,9 @@ theorem CNF.propagateWith_congr (lookup : ℕ → Option (Clause ℕ)) :
   | _, _, _, [] => rfl
   | t, t', h, x :: hs => by
     simp only [propagateWith]
-    cases lookup x with
-    | none => rfl
-    | some c =>
-      dsimp only
-      rw [Clause.residual_congr _ h]
-      cases c.residual t' <;>
-        first | rfl | exact CNF.propagateWith_congr lookup (fun _ => by simp [h]) hs
+    cases lookup x <;> simp only [Clause.residual_congr _ h]
+    cases Clause.residual _ t' <;>
+      first | rfl | exact CNF.propagateWith_congr lookup (fun _ => by simp [h]) hs
 
 /-- Unit propagation along hints reads the starting literals only through membership. -/
 theorem CNF.propagateHints_congr (db : List (ℕ × Clause ℕ)) {t t' : List (Literal ℕ)}
@@ -311,24 +281,14 @@ theorem CNF.false_of_propagateWith {lookup : ℕ → Option (Clause ℕ)} {σ : 
     (hlookup : ∀ h c, lookup h = some c → c.eval σ = true) {trail : List (Literal ℕ)}
     (htrail : ∀ l ∈ trail, Literal.eval σ l = true) {hs : List ℕ}
     (h : propagateWith lookup trail hs = true) : False := by
-  -- a literal of a looked-up clause holds, so it is not false under the trail
-  have key {trail : List (Literal ℕ)} (htrail : ∀ l ∈ trail, Literal.eval σ l = true) {x c}
-      (hc : lookup x = some c) :
-      ∃ l' ∈ c, Literal.eval σ l' = true ∧ Std.Sat.Literal.negate l' ∉ trail := by
-    obtain ⟨l', hl', hl'σ⟩ := (Clause.eval_eq_true_iff σ c).1 (hlookup x c hc)
-    have hl'e : Literal.eval σ l' = true := by simp [Literal.eval, hl'σ]
-    exact ⟨l', hl', hl'e, fun hm => by simpa [hl'e] using htrail _ hm⟩
   fun_induction propagateWith lookup trail hs with
-  | case1 | case2 | case5 => simp at h -- no hints, unknown clause, non-unit residual
-  | case3 trail x hs c hc hr => -- residual empty: conflict
-    obtain ⟨l', hl', -, hl't⟩ := key htrail hc
-    exact hl't (Clause.residual_eq_empty_iff.1 hr l' hl')
-  | case4 trail x hs c hc l hr ih => -- residual unit l: propagate
-    obtain ⟨l', hl', hl'e, hl't⟩ := key htrail hc
-    -- the literal that holds is the propagated one
-    obtain rfl : l' = l :=
-      by_contra fun hne => hl't ((Clause.residual_eq_unit_iff.1 hr).2.2 l' hl' hne)
-    exact ih (by simpa only [List.mem_cons, forall_eq_or_imp] using ⟨hl'e, htrail⟩) h
+  | case1 | case2 | case5 => simp at h
+  | case3 =>
+    grind [Clause.eval_eq_true_iff, Clause.residual_eq_empty_iff, Literal.eval,
+      Std.Sat.Literal.negate]
+  | case4 _ _ _ _ _ _ _ ih =>
+    exact ih (by grind [Clause.eval_eq_true_iff, Clause.residual_eq_unit_iff, Literal.eval,
+      Std.Sat.Literal.negate]) h
 
 /-- If unit propagation along hints succeeds, no assignment satisfies the database and makes the
 starting literals true. -/
@@ -336,9 +296,8 @@ theorem CNF.false_of_propagateHints {db : List (ℕ × Clause ℕ)} {σ : ℕ �
     (hdb : ∀ e ∈ db, e.2.eval σ = true) {trail : List (Literal ℕ)}
     (htrail : ∀ l ∈ trail, Literal.eval σ l = true) {hs : List ℕ}
     (h : propagateHints db trail hs = true) : False :=
-  CNF.false_of_propagateWith (fun k c hc => by
-    obtain ⟨l₁, l₂, hl, -⟩ := List.lookup_eq_some_iff.1 hc
-    exact hdb (k, c) (by simp [hl])) htrail h
+  CNF.false_of_propagateWith (fun k c hc =>
+    match List.lookup_eq_some_iff.1 hc with | ⟨_, _, hl, _⟩ => hdb (k, c) (by simp [hl])) htrail h
 
 /-- **A RUP clause holds**: if unit propagation along hints from its negation succeeds, every
 assignment satisfying the database satisfies it. -/
@@ -346,31 +305,27 @@ theorem CNF.eval_of_propagateHints {db : List (ℕ × Clause ℕ)} {σ : ℕ →
     (hdb : ∀ e ∈ db, e.2.eval σ = true) {c : Clause ℕ} {hs : List ℕ}
     (h : propagateHints db (c.map Std.Sat.Literal.negate) hs = true) : c.eval σ = true := by
   by_contra hne
-  refine false_of_propagateHints hdb (fun l hl => ?_) h
-  obtain ⟨l₀, hl₀, rfl⟩ := List.mem_map.1 hl
-  rw [Literal.eval_negate]
-  simpa [Literal.eval] using fun hσ => hne ((Clause.eval_eq_true_iff σ c).2 ⟨l₀, hl₀, hσ⟩)
+  exact false_of_propagateHints hdb
+    (by grind [Clause.eval, List.any_eq_true, Literal.eval_negate]) h
 
 /-- If the LRUP checker accepts on a database, no assignment satisfies the database. -/
 theorem CNF.false_of_checkLRUPAux {σ : ℕ → Bool} {db : List (ℕ × Clause ℕ)}
     (hdb : ∀ e ∈ db, e.2.eval σ = true) {cert : List LRAT.IntAction}
     (h : checkLRUPAux db cert = true) : False := by
   fun_induction checkLRUPAux db cert with
-  | case1 | case4 => simp at h -- no actions, addRat
-  | case2 => exact false_of_propagateHints hdb (trail := []) (by simp) h -- addEmpty
-  | case3 db id c hints rest ih => -- addRup
-    rw [Bool.and_eq_true] at h
-    exact ih (by simpa only [List.mem_cons, forall_eq_or_imp] using
-      ⟨eval_of_propagateHints hdb h.1, hdb⟩) h.2
-  | case5 db ids rest ih => exact ih (fun e he => hdb e (List.mem_filter.1 he).1) h -- del
+  | case1 | case4 => simp at h
+  | case2 => exact false_of_propagateHints hdb (trail := []) (by simp) h
+  | case3 _ _ _ _ _ ih =>
+    have ⟨h1, h2⟩ := Bool.and_eq_true _ _ ▸ h
+    exact ih (List.forall_mem_cons.2 ⟨eval_of_propagateHints hdb h1, hdb⟩) h2
+  | case5 _ _ _ ih => exact ih (by grind) h
 
 /-- **A formula with an accepted LRUP (RUP-only LRAT) certificate is unsatisfiable.** -/
 theorem CNF.not_satisfiable_of_checkLRUP {φ : CNF ℕ} {cert : Array LRAT.IntAction}
-    (h : φ.checkLRUP cert = true) : ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  refine false_of_checkLRUPAux (σ := σ) (fun e he => ?_) h
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (he : e ∈ φ.zipIdx.map fun e => (e.2 + 1, e.1))
-  exact (CNF.eval_eq_true_iff σ φ).1 hσ _
-    (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp))
+    (h : φ.checkLRUP cert = true) : ¬ φ.Satisfiable :=
+  fun ⟨_, hσ⟩ => false_of_checkLRUPAux (fun _ he => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 he
+    exact (CNF.eval_eq_true_iff _ _).1 hσ _
+      (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp))) h
 
 end Cslib.Logic.PL

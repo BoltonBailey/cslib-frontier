@@ -157,8 +157,7 @@ theorem CNF.card_mem_branchParityRowSystem_le {φ : CNF V} {k : ℕ}
     (j : Fin rows.length) {M : Finset (Fin n')}
     (hM : M ∈ φ.branchParityRowSystem rows S e b j) :
     #M ≤ k :=
-  card_mem_relabelRestrictedMonomials_le
-    (fun _M₀ hM₀ => CNF.card_mem_parityRowSystem_le hk rows j hM₀) M hM
+  card_mem_relabelRestrictedMonomials_le (fun _ => CNF.card_mem_parityRowSystem_le hk rows j) M hM
 
 /-- Every branch equation `φ.branchParityRowSystem rows S e b j` contains at most `W * 2 ^ k`
 monomials whenever every clause of `φ` has width at most `k` and every row in `rows` has Hamming
@@ -168,8 +167,7 @@ theorem CNF.card_branchParityRowSystem_le {φ : CNF V} {k W : ℕ}
     (hW : ∀ r ∈ rows, weight r ≤ W) (S : Finset V) (e : ↥(univ \ S) ≃ Fin n')
     (b : V → Bool) (j : Fin rows.length) :
     #(φ.branchParityRowSystem rows S e b j) ≤ W * 2 ^ k :=
-  (card_relabelRestrictedMonomials_le S e b (φ.parityRowSystem rows j)).trans
-    (CNF.card_parityRowSystem_le hk hW j)
+  (card_relabelRestrictedMonomials_le S e b _).trans (CNF.card_parityRowSystem_le hk hW j)
 
 /-- Every branch equation scope `φ.branchParityRowScope rows S e b j` has size at most
 `k * (W * 2 ^ k)` whenever every clause of `φ` has width at most `k` and every row in `rows` has
@@ -179,8 +177,7 @@ theorem CNF.card_branchParityRowScope_le {φ : CNF V} {k W : ℕ}
     (hW : ∀ r ∈ rows, weight r ≤ W) (S : Finset V) (e : ↥(univ \ S) ≃ Fin n')
     (b : V → Bool) (j : Fin rows.length) :
     #(φ.branchParityRowScope rows S e b j) ≤ k * (W * 2 ^ k) :=
-  (card_equationScope_le (fun _ hM =>
-    CNF.card_mem_branchParityRowSystem_le hk rows S e b j hM)).trans
+  (card_equationScope_le fun _ => CNF.card_mem_branchParityRowSystem_le hk rows S e b j).trans
     (Nat.mul_le_mul_left k (CNF.card_branchParityRowSystem_le hk hW S e b j))
 
 /-- Every factor in `φ.branchParityRowNeutralScope rows S e b` has scope width at most
@@ -212,9 +209,8 @@ theorem CNF.le_totalIncidence_branchParityRowNeutralScope (φ : CNF V)
     (rows : List (Fin φ.length → Bool)) (S : Finset V) (e : ↥(univ \ S) ≃ Fin n')
     (b : V → Bool) :
     n' ≤ totalIncidence (univ : Finset (Fin rows.length ⊕ Fin n'))
-      (φ.branchParityRowNeutralScope rows S e b) := by
-  rw [CNF.totalIncidence_branchParityRowNeutralScope_eq]
-  exact Nat.le_add_left n' _
+      (φ.branchParityRowNeutralScope rows S e b) :=
+  CNF.totalIncidence_branchParityRowNeutralScope_eq φ rows S e b ▸ Nat.le_add_left n' _
 
 /-- When `S = heavyVars univ univ (fun j => equationScope (φ.parityRowSystem rows j)) b₀`, every
 free variable `v : Fin n'` occurs in at most `b₀` restricted equation scopes of
@@ -229,8 +225,7 @@ theorem CNF.varIncidence_branchParityRowScope_heavyVars_le (φ : CNF V)
         (heavyVars univ (univ : Finset (Fin rows.length))
           (fun j => equationScope (φ.parityRowSystem rows j)) b₀)
         e b) v ≤ b₀ :=
-  varIncidence_relabelRestrictedMonomials_heavyVars_le univ univ
-    (φ.parityRowSystem rows) b₀ subset_rfl e b v
+  varIncidence_relabelRestrictedMonomials_heavyVars_le univ univ _ b₀ subset_rfl e b v
 
 /-- When `S = heavyVars univ univ (fun j => equationScope (φ.parityRowSystem rows j)) b₀`, every
 free variable `v : Fin n'` occurs in at most `b₀ + 1` scopes of
@@ -261,8 +256,7 @@ theorem CNF.totalIncidence_branchParityRowNeutralScope_heavyVars_le (φ : CNF V)
         (heavyVars univ (univ : Finset (Fin rows.length))
           (fun j => equationScope (φ.parityRowSystem rows j)) b₀)
         e b) ≤ (b₀ + 1) * n' := by
-  rw [CNF.branchParityRowNeutralScope, ← withNeutralFactors_univ]
-  simpa only [Fintype.card_fin] using
+  simpa only [CNF.branchParityRowNeutralScope, ← withNeutralFactors_univ, Fintype.card_fin] using
     totalIncidence_withNeutralFactors_le
       (CNF.varIncidence_branchParityRowScope_heavyVars_le φ rows b₀ e b)
 
@@ -351,10 +345,8 @@ theorem CNF.natDegree_univariateClearedParityCoord_branchParityRowSystem_le
         (φ.branchParityRowSystem rows S e b) (commonDenom Q R : ℤ) k ℓ
         (designReplacementScaledIntMap D emb) s).natDegree ≤
       (k * (R - 1)) * (rows.length + 2 * (ℓ - 1)) := by
-  simpa only [card_univ, Fintype.card_fin] using
-    natDegree_univariateClearedParityCoord_design_le D emb
-      (univ : Finset (Fin rows.length)) (φ.branchParityRowSystem rows S e b)
-      (fun j _ _M hM => CNF.card_mem_branchParityRowSystem_le hk rows S e b j hM) hs
+  simpa only [card_univ, Fintype.card_fin] using natDegree_univariateClearedParityCoord_design_le
+    D emb univ _ (fun j _ _ => CNF.card_mem_branchParityRowSystem_le hk rows S e b j) hs
 
 /-- **Equation (5.5) degree bound for `univariateClearedParityTruncatedSum` on a branch-restricted
 CNF parity system**: under `∀ c ∈ φ, c.length ≤ k`, the truncated sum has
@@ -372,9 +364,8 @@ theorem CNF.natDegree_univariateClearedParityTruncatedSum_branchParityRowSystem_
         (designReplacementScaledIntMap D emb)).natDegree ≤
       (k * (R - 1)) * (rows.length + 2 * (ℓ - 1)) := by
   simpa only [card_univ, Fintype.card_fin] using
-    natDegree_univariateClearedParityTruncatedSum_design_le D emb
-      (univ : Finset (Fin rows.length)) (φ.branchParityRowSystem rows S e b) k ℓ
-      (fun j _ _M hM => CNF.card_mem_branchParityRowSystem_le hk rows S e b j hM)
+    natDegree_univariateClearedParityTruncatedSum_design_le D emb univ _ k ℓ
+      fun j _ _ => CNF.card_mem_branchParityRowSystem_le hk rows S e b j
 
 /-- **Appendix B.2 coordinate `coeffNorm1` bound on a branch-restricted CNF parity system**: if
 every clause of `φ` has width at most `k` and every row in `rows` has Hamming weight at most `W`,
@@ -396,10 +387,8 @@ theorem CNF.coeffNorm1_univariateClearedParityCoord_branchParityRowSystem_le
           ((W * 2 ^ k) * designRowNormBound Q R ^ k + commonDenom Q R ^ k) ^ (2 * ℓ - 1)) ^
             rows.length := by
   simpa only [card_univ, Fintype.card_fin] using
-    coeffNorm1_univariateClearedParityCoord_design_le D emb
-      (univ : Finset (Fin rows.length)) (φ.branchParityRowSystem rows S e b) k ℓ
-      (S_mon := W * 2 ^ k)
-      (fun j _ _M hM => CNF.card_mem_branchParityRowSystem_le hk rows S e b j hM)
+    coeffNorm1_univariateClearedParityCoord_design_le D emb univ _ k ℓ (S_mon := W * 2 ^ k)
+      (fun j _ _ => CNF.card_mem_branchParityRowSystem_le hk rows S e b j)
       (fun j _ => CNF.card_branchParityRowSystem_le hk hW S e b j) hE s
 
 end BranchDesignBounds
@@ -427,9 +416,8 @@ theorem CNF.emod_ediv_eval_zero_branchParityRowSystem_design_eq_commonZeroCount
             #(univ : Finset (Fin rows.length))) % ((2 : ℤ) ^ ℓ) =
       (commonZeroCount (univ : Finset (Fin rows.length))
         (φ.branchParityRowSystem rows S e b) : ℤ) :=
-  emod_ediv_eval_zero_clearedParityTruncatedSum_design_eq_commonZeroCount D emb
-    (univ : Finset (Fin rows.length)) (φ.branchParityRowSystem rows S e b) hℓ
-    (fun j _ _M hM => CNF.card_mem_branchParityRowSystem_le hk rows S e b j hM)
+  emod_ediv_eval_zero_clearedParityTruncatedSum_design_eq_commonZeroCount D emb univ _ hℓ
+    fun j _ _ => CNF.card_mem_branchParityRowSystem_le hk rows S e b j
 
 /-- **§5.4–5.5 & §6 (branch-summed `ReplacementDesign` recovery of `commonZeroCount` on
 `φ.parityRowSystem rows`)**: when every clause of `φ` has width at most `k`, evaluating
@@ -455,11 +443,10 @@ theorem CNF.commonZeroCount_parityRowSystem_eq_sum_branch_emod_ediv_design
             clearedProductDenom (commonDenom Q R : ℤ) k
               (branchPrecision (Fintype.card V)) #(univ : Finset (Fin rows.length))) %
                 ((2 : ℤ) ^ branchPrecision (Fintype.card V)) :=
-  commonZeroCount_eq_sum_branch_emod_ediv_cleared S e (univ : Finset (Fin rows.length))
-    (φ.parityRowSystem rows) (commonDenom_intCast_ne_zero Q R)
+  commonZeroCount_eq_sum_branch_emod_ediv_cleared S e univ _ (commonDenom_intCast_ne_zero Q R)
     (fun b => designReplacementScaledIntMap (D b) (emb b))
-    (fun j _ _M hM => CNF.card_mem_parityRowSystem_le hk rows j hM)
-    (fun b _ x j _ _ _ v _ => eval_zero_designReplacementScaledIntMap (D b) (emb b) x j v)
+    (fun j _ _ => CNF.card_mem_parityRowSystem_le hk rows j)
+    fun b _ x j _ _ _ v _ => eval_zero_designReplacementScaledIntMap (D b) (emb b) x j v
 
 /-- **§5.4–5.5 & §6 (branch-summed `ReplacementDesign` recovery of
 `numPassing φ.violations rows`)**: when every clause of `φ` has width at most `k`, the
@@ -480,9 +467,9 @@ theorem CNF.numPassing_eq_sum_branch_emod_ediv_design
           (designReplacementScaledIntMap (D b) (emb b))).eval 0 /
             clearedProductDenom (commonDenom Q R : ℤ) k
               (branchPrecision (Fintype.card V)) #(univ : Finset (Fin rows.length))) %
-                ((2 : ℤ) ^ branchPrecision (Fintype.card V)) := by
-  rw [← CNF.commonZeroCount_parityRowSystem]
-  exact CNF.commonZeroCount_parityRowSystem_eq_sum_branch_emod_ediv_design hk rows S e scope D emb
+                ((2 : ℤ) ^ branchPrecision (Fintype.card V)) :=
+  CNF.commonZeroCount_parityRowSystem φ rows ▸
+    CNF.commonZeroCount_parityRowSystem_eq_sum_branch_emod_ediv_design hk rows S e scope D emb
 
 /-- **§5.4–5.5 & §6.2–6.3 (branch-summed `ReplacementDesign` recovery of
 `φ.modelCountOn Finset.univ` after `3 * n` greedy rounds)**: under the hypotheses of
@@ -515,10 +502,9 @@ theorem CNF.modelCountOn_eq_sum_branch_emod_ediv_design_greedy
             clearedProductDenom (commonDenom Q R : ℤ) k
               (branchPrecision (Fintype.card V))
               #(univ : Finset (Fin (A (3 * Fintype.card V)).length))) %
-                ((2 : ℤ) ^ branchPrecision (Fintype.card V)) := by
-  rw [← CNF.commonZeroCount_parityRowSystem_greedy φ hn hP A hinit γ hA hγ]
-  exact CNF.commonZeroCount_parityRowSystem_eq_sum_branch_emod_ediv_design hk
-    (A (3 * Fintype.card V)) S e scope D emb
+                ((2 : ℤ) ^ branchPrecision (Fintype.card V)) :=
+  CNF.commonZeroCount_parityRowSystem_greedy φ hn hP A hinit γ hA hγ ▸
+    CNF.commonZeroCount_parityRowSystem_eq_sum_branch_emod_ediv_design hk _ S e scope D emb
 
 /-- **Lemmas 6.1–6.2 & §§5.4–5.5, 6.3 (end-to-end initial + greedy parity-test compilation and
 branch-summed `ReplacementDesign` recovery of `φ.modelCountOn Finset.univ`)**: for any width-`≤ k`
@@ -569,13 +555,11 @@ theorem CNF.exists_initialTests_modelCountOn_eq_sum_branch_emod_ediv_design_gree
                     (branchPrecision (Fintype.card V))
                     #(univ : Finset (Fin (A (3 * Fintype.card V)).length))) %
                       ((2 : ℤ) ^ branchPrecision (Fintype.card V)) := by
-  obtain ⟨A_init, hlen, hw, hgreedy⟩ := CNF.exists_initialTests_commonZeroCount_greedy φ hk hn hB hm
-  refine ⟨A_init, hlen, hw, fun A γ h0 hA hγ => ?_⟩
-  obtain ⟨hcount, hbounds⟩ := hgreedy A γ h0 hA hγ
-  refine ⟨fun i hi => ⟨(hbounds i hi).1, fun j => ?_⟩, fun S e scope D emb =>
-    hcount ▸ CNF.commonZeroCount_parityRowSystem_eq_sum_branch_emod_ediv_design hk
-      (A (3 * Fintype.card V)) S e scope D emb⟩
-  simpa only [max_initialRowWeightBound_greedyRowListLength] using (hbounds i hi).2 j
+  obtain ⟨A_init, hlen, hw, hg⟩ := CNF.exists_initialTests_commonZeroCount_greedy φ hk hn hB hm
+  exact ⟨A_init, hlen, hw, fun A γ h0 hA hγ =>
+    ⟨by simpa only [max_initialRowWeightBound_greedyRowListLength] using (hg A γ h0 hA hγ).2,
+      fun S e scope D emb => (hg A γ h0 hA hγ).1 ▸
+        CNF.commonZeroCount_parityRowSystem_eq_sum_branch_emod_ediv_design hk _ S e scope D emb⟩⟩
 
 end DesignRecovery
 

@@ -176,10 +176,43 @@ theorem ratWith_congr {lookup : ℕ → Option (Clause ℕ)} {all all' : (ℕ �
 /-- The negations of the literals of a false clause are true. -/
 private theorem eval_of_mem_map_negate {σ : ℕ → Bool} {r : Clause ℕ} (hr : r.eval σ = false)
     {l : Literal ℕ} (hl : l ∈ r.map Std.Sat.Literal.negate) : Literal.eval σ l = true := by
-  obtain ⟨l₀, hl₀, rfl⟩ := List.mem_map.1 hl
-  simp only [Clause.eval, List.any_eq_false] at hr
-  rw [Literal.eval_negate, Bool.eq_false_iff.2 (hr l₀ hl₀)]
-  rfl
+  grind [Clause.eval, List.any_eq_false, Literal.eval_negate]
+
+/-- Common soundness step for RAT (`w = [p]`) and PR checks: making the witness literals true
+keeps every clause satisfied when every reduced unsatisfied clause has a refuted resolvent. -/
+private theorem exists_eval_of_witness {lookup : ℕ → Option (Clause ℕ)} {c w : Clause ℕ}
+    {rup : List ℕ} {rat : List (ℕ × List ℕ)} {σ : ℕ → Bool}
+    (hσ : ∀ n d, lookup n = some d → d.eval σ = true)
+    (h : propagateWith lookup (c.map Std.Sat.Literal.negate) rup = true ∨
+      ((∃ l ∈ c, l ∈ w) ∧ (∀ l ∈ w, Std.Sat.Literal.negate l ∉ w) ∧
+        ∀ n d, lookup n = some d → (∃ l ∈ d, Std.Sat.Literal.negate l ∈ w) →
+          (∀ l ∈ d, l ∉ w) →
+          let r := c ++ d.filter (fun l => !w.contains (Std.Sat.Literal.negate l))
+          isTautClause r = true ∨
+            propagateWith lookup (r.map Std.Sat.Literal.negate)
+              (rup ++ (rat.lookup n).getD []) = true)) :
+    ∃ τ : ℕ → Bool, (∀ n d, lookup n = some d → d.eval τ = true) ∧ c.eval τ = true := by
+  by_cases hc : c.eval σ = true
+  · exact ⟨σ, hσ, hc⟩
+  rcases h with h | ⟨⟨lc, hlc, hlcw⟩, hcons, hres⟩
+  · exact (false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate (by simpa using hc)) h).elim
+  let τ := fun v => if (v, true) ∈ w then true else if (v, false) ∈ w then false else σ v
+  have hw {l} (hl : l ∈ w) : Literal.eval τ l = true := by
+    rcases l with ⟨_, _ | _⟩ <;> grind [Literal.eval, Std.Sat.Literal.negate]
+  have hrest {l} (hl : l ∉ w) (hn : Std.Sat.Literal.negate l ∉ w) :
+      Literal.eval τ l = Literal.eval σ l := by
+    rcases l with ⟨_, _ | _⟩ <;> grind [Literal.eval, Std.Sat.Literal.negate]
+  refine ⟨τ, fun n d hd => by_contra fun hne => ?_, List.any_eq_true.2 ⟨lc, hlc, hw hlcw⟩⟩
+  have hs : ∀ l ∈ d, l ∉ w := by grind [Clause.eval, List.any_eq_true]
+  have ht : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ w := by
+    have := hσ n d hd
+    grind [Clause.eval, List.any_eq_true]
+  have hr :
+      Clause.eval σ (c ++ d.filter (fun l => !w.contains (Std.Sat.Literal.negate l))) = false := by
+    grind [Clause.eval, List.any_eq_false]
+  exact (hres n d hd ht hs).elim
+    (fun hf => Bool.false_ne_true (hr ▸ eval_eq_true_of_isTautClause hf σ))
+    (false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate hr))
 
 /-- **A RAT step keeps a database satisfiable**: if the RAT check of `c` succeeds and `σ`
 satisfies every clause that `lookup` returns, some assignment satisfies them and `c`. It is `σ`
@@ -193,51 +226,14 @@ theorem exists_eval_of_ratWith {lookup : ℕ → Option (Clause ℕ)}
     ∃ τ : ℕ → Bool, (∀ n d, lookup n = some d → d.eval τ = true) ∧ c.eval τ = true := by
   obtain _ | ⟨p, ps⟩ := c
   · simp [ratWith] at h
-  by_cases hc : Clause.eval σ (p :: ps) = true
-  · exact ⟨σ, hσ, hc⟩
-  rw [Bool.not_eq_true] at hc
-  simp only [ratWith, Bool.or_eq_true] at h
-  rcases h with h | h
-  · exact (false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate hc) h).elim
-  -- the assignment `σ` with the pivot made true
-  let τ := Function.update σ p.1 p.2
-  -- a literal other than `¬p` true under `σ` is true under `τ`
-  have hτ {l : Literal ℕ} (hl : l ≠ Std.Sat.Literal.negate p) (hσl : Literal.eval σ l = true) :
-      Literal.eval τ l = true := by
-    obtain ⟨v, b⟩ := l
-    obtain ⟨w, a⟩ := p
-    by_cases hv : v = w
-    · subst hv
-      have hb : b = a := by
-        cases a <;> cases b <;> simp_all [Std.Sat.Literal.negate]
-      simp [τ, Literal.eval, hb]
-    · simpa [τ, Literal.eval, Function.update_of_ne hv] using hσl
-  refine ⟨τ, fun n d hd => ?_, by simp [τ, Clause.eval_cons, Literal.eval]⟩
-  -- some literal of `d` other than `¬p` is true under `σ`
-  suffices ∃ l ∈ d, l ≠ Std.Sat.Literal.negate p ∧ Literal.eval σ l = true by
-    obtain ⟨l, hl, hne, hσl⟩ := this
-    exact List.any_eq_true.2 ⟨l, hl, hτ hne hσl⟩
-  have hf := hall _ h n d hd
-  by_cases hp : Std.Sat.Literal.negate p ∈ d
-  · simp only [List.contains_eq_mem, hp, decide_true, Bool.not_true, Bool.false_or,
-      Bool.or_eq_true] at hf
-    by_contra hno
-    push Not at hno
-    -- the resolvent is false under `σ`
-    have hr : Clause.eval σ ((p :: ps) ++ d.filter (· != Std.Sat.Literal.negate p)) = false := by
-      simp only [Clause.eval, List.any_eq_false] at hc ⊢
-      intro l hl
-      rcases List.mem_append.1 hl with hl | hl
-      · exact hc l hl
-      · obtain ⟨hld, hlp⟩ := List.mem_filter.1 hl
-        simpa using hno l hld (by simpa using hlp)
-    rcases hf with hf | hf
-    · have ht := eval_eq_true_of_isTautClause hf σ
-      rw [hr] at ht
-      exact Bool.false_ne_true ht
-    · exact false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate hr) hf
-  · obtain ⟨l, hl, hσl⟩ := List.any_eq_true.1 (hσ n d hd)
-    exact ⟨l, hl, fun h => hp (h ▸ hl), hσl⟩
+  have hneg (m : Literal ℕ) : (Std.Sat.Literal.negate m = p) ↔ (m = Std.Sat.Literal.negate p) := by
+    rcases m with ⟨_, _ | _⟩ <;> rcases p with ⟨_, _ | _⟩ <;> simp [Std.Sat.Literal.negate]
+  refine exists_eval_of_witness (w := [p]) (rup := rup) (rat := rat) hσ
+    ((Bool.or_eq_true _ _ ▸ h).imp id fun h => ⟨⟨p, .head _, .head _⟩,
+      fun _ => by rcases p with ⟨_, _ | _⟩ <;> simp_all [Std.Sat.Literal.negate],
+      fun n d hd ⟨l, hld, hlw⟩ _ => ?_⟩)
+  rw [List.filter_congr (q := (· != Std.Sat.Literal.negate p)) fun _ _ => by grind]
+  simpa [(hneg l).1 (List.mem_singleton.1 hlw) ▸ hld] using hall _ h n d hd
 
 /-! ### PR steps -/
 
@@ -268,60 +264,12 @@ theorem exists_eval_of_prWith {lookup : ℕ → Option (Clause ℕ)}
     (h : prWith lookup all c w rup rat = true)
     {σ : ℕ → Bool} (hσ : ∀ n d, lookup n = some d → d.eval σ = true) :
     ∃ τ : ℕ → Bool, (∀ n d, lookup n = some d → d.eval τ = true) ∧ c.eval τ = true := by
-  by_cases hc : c.eval σ = true
-  · exact ⟨σ, hσ, hc⟩
-  rw [Bool.not_eq_true] at hc
+  refine exists_eval_of_witness (w := w) (rup := rup) (rat := rat) hσ ?_
   simp only [prWith, Bool.or_eq_true, Bool.and_eq_true] at h
-  rcases h with h | ⟨⟨hcw, hcons⟩, h⟩
-  · exact (false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate hc) h).elim
-  have hcons' (l : Literal ℕ) (hl : l ∈ w) : Std.Sat.Literal.negate l ∉ w := by
-    simpa using List.all_eq_true.1 hcons l hl
-  -- the assignment `σ` with the literals of `w` made true
-  let τ : ℕ → Bool := fun v =>
-    if (v, true) ∈ w then true else if (v, false) ∈ w then false else σ v
-  have hw (l : Literal ℕ) (hl : l ∈ w) : Literal.eval τ l = true := by
-    obtain ⟨v, b⟩ := l
-    have := hcons' _ hl
-    cases b <;> simp_all [τ, Literal.eval, Std.Sat.Literal.negate]
-  have hrest (l : Literal ℕ) (hl : l ∉ w) (hn : Std.Sat.Literal.negate l ∉ w) :
-      Literal.eval τ l = Literal.eval σ l := by
-    obtain ⟨v, b⟩ := l
-    cases b <;> simp_all [τ, Literal.eval, Std.Sat.Literal.negate]
-  refine ⟨τ, fun n d hd => ?_, ?_⟩
-  · by_cases hs : ∃ l ∈ d, l ∈ w
-    · obtain ⟨l, hl, hlw⟩ := hs
-      exact List.any_eq_true.2 ⟨l, hl, hw l hlw⟩
-    push Not at hs
-    by_cases ht : ∃ l ∈ d, Std.Sat.Literal.negate l ∈ w
-    · have hf := hall _ h n d hd
-      have h₁ : d.any (fun l => w.contains (Std.Sat.Literal.negate l)) = true := by
-        obtain ⟨l, hl, hn⟩ := ht
-        exact List.any_eq_true.2 ⟨l, hl, by simpa using hn⟩
-      have h₂ : d.any w.contains = false := List.any_eq_false.2 fun l hl => by simpa using hs l hl
-      rw [h₁, h₂] at hf
-      simp only [Bool.not_true, Bool.false_or, Bool.or_eq_true] at hf
-      by_contra hne
-      rw [Bool.not_eq_true] at hne
-      -- the negation of `c ∨ d'` holds under `σ`
-      have hr : Clause.eval σ
-          (c ++ d.filter (fun l => !w.contains (Std.Sat.Literal.negate l))) = false := by
-        simp only [Clause.eval, List.any_eq_false] at hc hne ⊢
-        intro l hl
-        rcases List.mem_append.1 hl with hl | hl
-        · exact hc l hl
-        · obtain ⟨hld, hlw⟩ := List.mem_filter.1 hl
-          rw [← hrest l (hs l hld) (by simpa using hlw)]
-          exact hne l hld
-      rcases hf with hf | hf
-      · have ht := eval_eq_true_of_isTautClause hf σ
-        rw [hr] at ht
-        exact Bool.false_ne_true ht
-      · exact false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate hr) hf
-    · push Not at ht
-      obtain ⟨l, hl, hσl⟩ := List.any_eq_true.1 (hσ n d hd)
-      exact List.any_eq_true.2 ⟨l, hl, (hrest l (hs l hl) (ht l hl)).trans hσl⟩
-  · obtain ⟨l, hl, hlw⟩ := List.any_eq_true.1 hcw
-    exact List.any_eq_true.2 ⟨l, hl, hw l (by simpa using hlw)⟩
+  refine h.imp id fun ⟨⟨hcw, hcons⟩, h⟩ => ⟨by simpa using hcw, by simpa using hcons,
+    fun n d hd ht hs => ?_⟩
+  have := hall _ h n d hd
+  grind [List.any_eq_true, List.any_eq_false]
 
 /-! ### The checker -/
 
@@ -335,11 +283,9 @@ def allLookup (db : List (ℕ × Clause ℕ)) (f : ℕ → Clause ℕ → Bool) 
 theorem allLookup_eq_true {db : List (ℕ × Clause ℕ)} {f : ℕ → Clause ℕ → Bool} :
     allLookup db f = true ↔ ∀ n d, db.lookup n = some d → f n d = true := by
   refine ⟨fun h n d hd => ?_, fun h => List.all_eq_true.2 fun e _ => ?_⟩
-  · obtain ⟨l₁, l₂, hl, -⟩ := List.lookup_eq_some_iff.1 hd
+  · obtain ⟨_, _, hl, -⟩ := List.lookup_eq_some_iff.1 hd
     simpa [hd] using List.all_eq_true.1 h (n, d) (by simp [hl])
-  · cases hl : db.lookup e.1 with
-    | none => rfl
-    | some d => simpa using h _ _ hl
+  · cases hl : db.lookup e.1 <;> simp [h, hl]
 
 /-- The RAT hints of a step as lists. -/
 def ratHintList (rat : Array (ℕ × Array ℕ)) : List (ℕ × List ℕ) :=
@@ -400,80 +346,55 @@ def noWitness (cert : Array LRAT.IntAction) : Bool :=
 private theorem eval_lookup_cons {db : List (ℕ × Clause ℕ)} {σ : ℕ → Bool}
     (hdb : ∀ n d, db.lookup n = some d → d.eval σ = true) {id : ℕ} {c : Clause ℕ}
     (hc : c.eval σ = true) : ∀ n d, ((id, c) :: db).lookup n = some d → d.eval σ = true := by
-  intro n d hd
-  rw [List.lookup_cons_eq_ite] at hd
-  split_ifs at hd
-  · exact Option.some.inj hd ▸ hc
-  · exact hdb n d hd
+  grind [List.lookup_cons_eq_ite]
 
 /-- If the checker accepts on a database, no assignment satisfies the clauses it looks up. -/
 theorem false_of_checkLRATRatAux {lpr : Bool} {db : List (ℕ × Clause ℕ)}
     {cert : List LRAT.IntAction} (h : checkLRATRatAux lpr db cert = true) {σ : ℕ → Bool}
     (hdb : ∀ n d, db.lookup n = some d → d.eval σ = true) : False := by
   fun_induction checkLRATRatAux lpr db cert generalizing σ with
-  | case1 => simp at h -- no actions
-  | case2 db => exact false_of_propagateWith hdb (trail := []) (by simp) h -- addEmpty
-  | case3 db id c hints rest cl w _ ih => -- addRup, PR step
-    rw [Bool.and_eq_true] at h
-    obtain ⟨τ, hτ, hc⟩ := exists_eval_of_prWith (fun _ => allLookup_eq_true.1) h.1 hdb
-    exact ih h.2 (eval_lookup_cons hτ hc)
-  | case4 db id c hints rest _ ih => -- addRup
-    rw [Bool.and_eq_true] at h
-    have hc : (Clause.ofDIMACS c.toList).eval σ = true := by
-      by_contra hne
-      exact false_of_propagateWith hdb
-        (fun _ => eval_of_mem_map_negate (Bool.not_eq_true _ ▸ hne)) h.1
-    exact ih h.2 (eval_lookup_cons hdb hc)
-  | case5 db id c _ rup rat rest cl w _ ih => -- addRat, PR step
-    rw [Bool.and_eq_true] at h
-    obtain ⟨τ, hτ, hc⟩ := exists_eval_of_prWith (fun _ => allLookup_eq_true.1) h.1 hdb
-    exact ih h.2 (eval_lookup_cons hτ hc)
-  | case6 db id c _ rup rat rest _ ih => -- addRat
-    rw [Bool.and_eq_true] at h
-    obtain ⟨τ, hτ, hc⟩ := exists_eval_of_ratWith (fun _ => allLookup_eq_true.1) h.1 hdb
-    exact ih h.2 (eval_lookup_cons hτ hc)
-  | case7 db ids rest ih => -- del
-    refine ih h fun n d hd => hdb n d ?_
-    rw [List.lookup_filter_not_contains] at hd
-    split_ifs at hd
-    exact hd
+  | case1 => simp at h
+  | case2 => exact false_of_propagateWith hdb (trail := []) (by simp) h
+  | case3 _ _ _ _ _ _ _ _ ih | case5 _ _ _ _ _ _ _ _ _ _ ih =>
+    obtain ⟨τ, hτ, hc⟩ :=
+      exists_eval_of_prWith (fun _ => allLookup_eq_true.1) (Bool.and_eq_true _ _ ▸ h).1 hdb
+    exact ih (Bool.and_eq_true _ _ ▸ h).2 (eval_lookup_cons hτ hc)
+  | case4 _ _ _ _ _ _ ih =>
+    exact ih (Bool.and_eq_true _ _ ▸ h).2 (eval_lookup_cons hdb (by_contra fun hne =>
+      false_of_propagateWith hdb (fun _ => eval_of_mem_map_negate (by simpa using hne))
+        (Bool.and_eq_true _ _ ▸ h).1))
+  | case6 _ _ _ _ _ _ _ _ ih =>
+    obtain ⟨τ, hτ, hc⟩ :=
+      exists_eval_of_ratWith (fun _ => allLookup_eq_true.1) (Bool.and_eq_true _ _ ▸ h).1 hdb
+    exact ih (Bool.and_eq_true _ _ ▸ h).2 (eval_lookup_cons hτ hc)
+  | case7 db ids rest ih =>
+    exact ih h fun n d hd => hdb n d (by grind [List.lookup_filter_not_contains db ids.toList n])
 
 /-- The clauses of a formula, numbered as the checkers number them, hold under its models. -/
 private theorem eval_lratDB {φ : CNF ℕ} {σ : ℕ → Bool} (hσ : φ.eval σ = true) :
-    ∀ n d, φ.lratDB.lookup n = some d → d.eval σ = true := by
-  intro n d hd
-  obtain ⟨l₁, l₂, hl, -⟩ := List.lookup_eq_some_iff.1 hd
-  have he : (n, d) ∈ φ.zipIdx.map fun e => (e.2 + 1, e.1) := by
-    rw [← lratDB, hl]
-    simp
-  obtain ⟨p, hp, hpe⟩ := List.mem_map.1 he
-  obtain rfl : p.1 = d := (Prod.mk.inj hpe).2
-  exact (CNF.eval_eq_true_iff σ φ).1 hσ _
-    (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp))
+    ∀ n d, φ.lratDB.lookup n = some d → d.eval σ = true := fun n d hd => by
+  obtain ⟨_, _, hl, -⟩ := List.lookup_eq_some_iff.1 hd
+  have : (n, d) ∈ φ.lratDB := hl ▸ List.mem_append_right _ List.mem_cons_self
+  grind [lratDB, List.mem_zipIdx_iff_getElem?, List.mem_of_getElem?, CNF.eval_eq_true_iff]
 
 /-- **A formula with a certificate accepted by the checker with RAT steps is unsatisfiable.** -/
 theorem not_satisfiable_of_checkLRATRat {φ : CNF ℕ} {cert : Array LRAT.IntAction}
-    (h : φ.checkLRATRat cert = true) : ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  exact false_of_checkLRATRatAux h (eval_lratDB hσ)
+    (h : φ.checkLRATRat cert = true) : ¬ φ.Satisfiable :=
+  fun ⟨_, hσ⟩ => false_of_checkLRATRatAux h (eval_lratDB hσ)
 
 /-- **A formula with an LPR certificate accepted by `CNF.checkLPR` is unsatisfiable.** -/
 theorem not_satisfiable_of_checkLPR {φ : CNF ℕ} {cert : Array LRAT.IntAction}
-    (h : φ.checkLPR cert = true) : ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  exact false_of_checkLRATRatAux h (eval_lratDB hσ)
+    (h : φ.checkLPR cert = true) : ¬ φ.Satisfiable :=
+  fun ⟨_, hσ⟩ => false_of_checkLRATRatAux h (eval_lratDB hσ)
 
 /-- The checker with RAT steps accepts on a database whatever `checkLRUPAux` accepts. -/
 theorem checkLRATRatAux_of_checkLRUPAux {db : List (ℕ × Clause ℕ)} {cert : List LRAT.IntAction}
     (h : checkLRUPAux db cert = true) : checkLRATRatAux false db cert = true := by
   fun_induction checkLRUPAux db cert with
-  | case1 | case4 => simp at h -- no actions, addRat
-  | case2 => simpa [checkLRATRatAux] using h -- addEmpty
-  | case3 db id c hints rest ih => -- addRup
-    simp only [Bool.and_eq_true] at h
-    simp only [checkLRATRatAux, readWitness, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true]
-    exact ⟨h.1, ih h.2⟩
-  | case5 db ids rest ih => simpa [checkLRATRatAux] using ih h -- del
+  | case1 | case4 => simp at h
+  | case2 => exact h
+  | case3 _ _ _ _ _ ih => grind [checkLRATRatAux, readWitness]
+  | case5 _ _ _ ih => exact ih h
 
 /-- **The full LRAT checker with RAT steps accepts every certificate `checkLRUP` accepts.** -/
 theorem checkLRATRat_of_checkLRUP {φ : CNF ℕ} {cert : Array LRAT.IntAction}
@@ -489,18 +410,8 @@ theorem checkLRATRatAux_true_of_noWitness {db : List (ℕ × Clause ℕ)}
   | nil => rfl
   | cons a cert ih =>
     simp only [noWitness, List.all_cons, Bool.and_eq_true] at h
-    have ih' (db' : List (ℕ × Clause ℕ)) :
-        checkLRATRatAux true db' cert = checkLRATRatAux false db' cert :=
-      ih (by simpa [noWitness] using h.2)
-    cases a with
-    | addEmpty => rfl
-    | addRup id c hints =>
-      simp only [Option.isNone_iff_eq_none] at h
-      simp only [checkLRATRatAux, readWitness, h.1, ↓reduceIte, Bool.false_eq_true, ih']
-    | addRat id c _ rup rat =>
-      simp only [Option.isNone_iff_eq_none] at h
-      simp only [checkLRATRatAux, readWitness, h.1, ↓reduceIte, Bool.false_eq_true, ih']
-    | del ids => simp only [checkLRATRatAux, ih']
+    have ih' {db'} := ih (db := db') (by simpa [noWitness] using h.2)
+    cases a <;> simp_all [checkLRATRatAux, readWitness, Option.isNone_iff_eq_none]
 
 /-- **On certificates whose additions do not repeat their first literal, the LPR checker agrees
 with the LRAT checker with RAT steps.** -/

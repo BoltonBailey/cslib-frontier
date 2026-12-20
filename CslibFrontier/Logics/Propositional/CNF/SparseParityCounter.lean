@@ -105,8 +105,7 @@ def CNF.parityRowSystem (φ : CNF V) (rows : List (Fin φ.length → Bool))
 theorem CNF.isCommonZero_parityRowSystem_iff (φ : CNF V)
     (rows : List (Fin φ.length → Bool)) (σ : V → Bool) :
     IsCommonZero univ (φ.parityRowSystem rows) σ ↔ PassesTests φ.violations rows σ := by
-  simp only [IsCommonZero, ← CNF.commonZero_parityRowMonomials_iff_passesTests, mem_univ,
-    forall_const, List.mem_iff_get, forall_exists_index, forall_apply_eq_imp_iff,
+  simp [IsCommonZero, ← CNF.commonZero_parityRowMonomials_iff_passesTests, List.mem_iff_get,
     CNF.parityRowSystem, monomialSum]
 
 /-- If every clause of `φ` has width at most `k`, then every monomial in
@@ -123,8 +122,7 @@ theorem CNF.card_parityRowSystem_le {φ : CNF V} {k W : ℕ} (hk : ∀ c ∈ φ,
     {rows : List (Fin φ.length → Bool)} (hW : ∀ r ∈ rows, weight r ≤ W)
     (i : Fin rows.length) :
     #(φ.parityRowSystem rows i) ≤ W * 2 ^ k :=
-  (CNF.card_parityRowMonomials_le hk (rows.get i)).trans
-    (Nat.mul_le_mul_right (2 ^ k) (hW (rows.get i) (List.get_mem rows i)))
+  (CNF.card_parityRowMonomials_le hk _).trans (Nat.mul_le_mul_right _ (hW _ (List.get_mem rows i)))
 
 /-- If every clause of `φ` has width at most `k` and every row in `rows` has Hamming weight at most
 `W`, then the variable scope `equationScope (φ.parityRowSystem rows i)` has size at most
@@ -133,7 +131,7 @@ theorem CNF.card_equationScope_parityRowSystem_le {φ : CNF V} {k W : ℕ}
     (hk : ∀ c ∈ φ, c.length ≤ k) {rows : List (Fin φ.length → Bool)}
     (hW : ∀ r ∈ rows, weight r ≤ W) (i : Fin rows.length) :
     #(equationScope (φ.parityRowSystem rows i)) ≤ k * (W * 2 ^ k) :=
-  (card_equationScope_le (fun _ hM => CNF.card_mem_parityRowSystem_le hk rows i hM)).trans
+  (card_equationScope_le (fun _ => CNF.card_mem_parityRowSystem_le hk rows i)).trans
     (Nat.mul_le_mul_left k (CNF.card_parityRowSystem_le hk hW i))
 
 /-- Under the same hypotheses, the total variable-equation incidence across all `rows.length`
@@ -144,10 +142,8 @@ theorem CNF.totalIncidence_parityRowSystem_le {φ : CNF V} {k W : ℕ}
     totalIncidence (univ : Finset (Fin rows.length))
         (fun i => equationScope (φ.parityRowSystem rows i)) ≤
       (k * (W * 2 ^ k)) * rows.length := by
-  have hle := totalIncidence_le_mul_card (univ : Finset (Fin rows.length))
-    (fun i => equationScope (φ.parityRowSystem rows i))
-    (fun i _ => CNF.card_equationScope_parityRowSystem_le hk hW i)
-  simpa only [card_univ, Fintype.card_fin] using hle
+  simpa only [card_univ, Fintype.card_fin] using totalIncidence_le_mul_card univ _ fun i _ =>
+    CNF.card_equationScope_parityRowSystem_le hk hW i
 
 end ParityRowSystem
 
@@ -162,10 +158,9 @@ variable [Fintype V] [DecidableEq V]
 theorem CNF.commonZeroCount_parityRowSystem (φ : CNF V)
     (rows : List (Fin φ.length → Bool)) :
     commonZeroCount univ (φ.parityRowSystem rows) = numPassing φ.violations rows := by
-  unfold commonZeroCount numPassing
-  congr 1
-  ext σ
-  simp only [mem_filter, mem_univ, true_and, CNF.isCommonZero_parityRowSystem_iff]
+  simp only [commonZeroCount, numPassing, CNF.isCommonZero_parityRowSystem_iff]
+
+attribute [local simp] CNF.commonZeroCount_parityRowSystem
 
 /-- **`N(P_A) = #F + D(A)` in `commonZeroCount` form** ([OpenAI2026ETH], §6, p. 40). -/
 theorem CNF.commonZeroCount_parityRowSystem_eq_modelCountOn_add (φ : CNF V)
@@ -185,10 +180,8 @@ theorem CNF.card_branchAssignments_heavyVars_parityRowSystem_le {φ : CNF V} {k 
     #(branchAssignments
         (heavyVars univ (univ : Finset (Fin rows.length))
           (fun i => equationScope (φ.parityRowSystem rows i)) b₀)) ≤
-      2 ^ (((k * (W * 2 ^ k)) * rows.length) / b₀) := by
-  refine (card_branchAssignments_heavyVars_le univ univ
-    (fun i => equationScope (φ.parityRowSystem rows i)) hb₀).trans ?_
-  exact Nat.pow_le_pow_right (by omega)
+      2 ^ (((k * (W * 2 ^ k)) * rows.length) / b₀) :=
+  (card_branchAssignments_heavyVars_le univ univ _ hb₀).trans <| Nat.pow_le_pow_right two_pos
     (Nat.div_le_div_right (CNF.totalIncidence_parityRowSystem_le hk hW))
 
 /-- **§5.5 & §6.3 (post-branching free-variable incidence bound on compiled parity systems)**:
@@ -220,10 +213,10 @@ theorem CNF.commonZeroCount_parityRowSystem_greedy (φ : CNF V) {P : ℕ}
       commonZeroCount univ (φ.parityRowSystem (A i ++ [testRow (γ i)])) ≤
         commonZeroCount univ (φ.parityRowSystem (A i ++ [testRow γ']))) :
     commonZeroCount univ (φ.parityRowSystem (A (3 * Fintype.card V))) =
-      φ.modelCountOn Finset.univ := by
-  rw [CNF.commonZeroCount_parityRowSystem, CNF.numPassing_greedy φ hn hP A hinit γ hA
-    (fun i γ' => by simpa only [CNF.commonZeroCount_parityRowSystem] using hγ i γ'),
-    CNF.modelCountOn_univ]
+      φ.modelCountOn Finset.univ :=
+  ((CNF.commonZeroCount_parityRowSystem _ _).trans <|
+    CNF.numPassing_greedy φ hn hP A hinit γ hA fun i γ' => by simpa using hγ i γ').trans
+      (CNF.modelCountOn_univ φ).symm
 
 /-- **Lemmas 6.1–6.2 & §6.3 (initial + greedy parity tests via `commonZeroCount` with system
 sparsity and scope bounds)**: for any width-`≤ k` CNF `φ` on `n = Fintype.card V ≥ 1` variables with
@@ -260,17 +253,13 @@ theorem CNF.exists_initialTests_commonZeroCount_greedy (φ : CNF V) {k B : ℕ}
             #(equationScope (φ.parityRowSystem (A i) j)) ≤ k * (max D₀ P * 2 ^ k) := by
   dsimp only [initialRowWeightBound, greedyRowListLength]
   obtain ⟨A₀, hlen, hw, hgreedy⟩ := φ.numPassing_greedy_initial hn hB hm
-  refine ⟨A₀, hlen, hw, fun A γ h0 hA hγ => ⟨?_, fun i hi => ?_⟩⟩
-  · rw [CNF.commonZeroCount_parityRowSystem, CNF.modelCountOn_univ]
-    refine hgreedy A γ h0 hA fun i γ' => ?_
-    simpa only [CNF.commonZeroCount_parityRowSystem] using hγ i γ'
-  · have hbounds := φ.greedy_system_bounds hk A (h0 ▸ hlen) (h0 ▸ hw) γ hA hi
-    refine ⟨by simpa only [List.length_map] using hbounds.1, fun j => ?_⟩
-    obtain ⟨hM_bounds, hcard_le⟩ :=
-      hbounds.2 _ (List.mem_map_of_mem (List.get_mem (A i) j))
-    refine ⟨hM_bounds, hcard_le, ?_⟩
-    exact (card_equationScope_le fun M hM => (hM_bounds M hM).2).trans
-      (Nat.mul_le_mul_left k hcard_le)
+  refine ⟨A₀, hlen, hw, fun A γ h0 hA hγ => ⟨((CNF.commonZeroCount_parityRowSystem _ _).trans <|
+    hgreedy A γ h0 hA fun i γ' => by simpa using hγ i γ').trans (CNF.modelCountOn_univ φ).symm,
+    fun i hi => ?_⟩⟩
+  have hb := φ.greedy_system_bounds hk A (h0 ▸ hlen) (h0 ▸ hw) γ hA hi
+  exact ⟨by simpa only [List.length_map] using hb.1, fun j =>
+    let ⟨hM, hc⟩ := hb.2 _ (List.mem_map_of_mem (List.get_mem (A i) j))
+    ⟨hM, hc, (card_equationScope_le fun M h => (hM M h).2).trans (Nat.mul_le_mul_left k hc)⟩⟩
 
 /-- **§5.4–5.5 & §6.3 (branch-summed cleared-denominator recovery of `φ.modelCountOn Finset.univ`
 after `3 * n` greedy rounds)**: under the hypotheses of
@@ -304,11 +293,10 @@ theorem CNF.modelCountOn_eq_sum_branch_emod_ediv_cleared_greedy {ι' : Type*}
           d_den k (branchPrecision (Fintype.card V)) (θ b)).eval 0 /
             clearedProductDenom d_den k (branchPrecision (Fintype.card V))
               #(univ : Finset (Fin (A (3 * Fintype.card V)).length))) %
-                ((2 : ℤ) ^ branchPrecision (Fintype.card V)) := by
-  rw [← CNF.commonZeroCount_parityRowSystem_greedy φ hn hP A hinit γ hA hγ]
-  exact commonZeroCount_eq_sum_branch_emod_ediv_cleared S e univ
-    (φ.parityRowSystem (A (3 * Fintype.card V))) hd θ
-    (fun j _ M hM => CNF.card_mem_parityRowSystem_le hk (A (3 * Fintype.card V)) j hM) hθ
+                ((2 : ℤ) ^ branchPrecision (Fintype.card V)) :=
+  CNF.commonZeroCount_parityRowSystem_greedy φ hn hP A hinit γ hA hγ ▸
+    commonZeroCount_eq_sum_branch_emod_ediv_cleared S e univ _ hd θ
+      (fun j _ _ => CNF.card_mem_parityRowSystem_le hk _ j) hθ
 
 end GreedyParityCounter
 

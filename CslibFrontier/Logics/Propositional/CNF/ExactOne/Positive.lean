@@ -106,11 +106,8 @@ theorem extend_auxiliary_constants (φ : CNF V) (σ : V → Bool) (i j : ℕ) :
 theorem evalOne_complementBlock_extend (φ : CNF V) (σ : V → Bool) {i j : ℕ}
     {c : Clause V} {l : Literal V} (hc : φ[i]? = some c) (hl : c[j]? = some l) :
     CNF.evalOne (extend φ σ) (complementBlock i j l) = true := by
-  unfold complementBlock
-  split
-  · rfl
-  · rw [evalOne_complementClauses_iff, extend_auxiliary_zero φ σ hc hl]
-    exact ⟨by simp [extend], extend_auxiliary_constants φ σ i j⟩
+  rcases l with ⟨v, false | true⟩ <;>
+    simp [complementBlock, evalOne_complementClauses_iff, extend, auxiliary, hc, hl]
 
 /-- If every complement block holds, the inherited positive clause has the original
 exact-one value under the assignment read from source variables. -/
@@ -118,22 +115,13 @@ theorem evalOne_inheritedClause (τ : Variable V → Bool) (i : ℕ) (c : Clause
     (hcomp : ∀ a ∈ c.zipIdx, CNF.evalOne τ (complementBlock i a.2 a.1) = true) :
     Clause.evalOne τ (c.zipIdx.map fun (l, j) => positiveLiteral i j l) =
       Clause.evalOne (fun v => τ (.inl v)) c := by
-  have heval (a : Literal V × ℕ) (ha : a ∈ c.zipIdx) :
-      Literal.eval τ (positiveLiteral i a.2 a.1) =
-        Literal.eval (fun v => τ (.inl v)) a.1 := by
-    rcases a with ⟨⟨v, false | true⟩, j⟩
-    · have hh := (evalOne_complementClauses_iff _ _ _ _ _ _ _).mp (hcomp _ ha)
-      simpa [positiveLiteral, Literal.eval] using (congrArg Bool.not hh.1).symm
-    · simp [positiveLiteral, Literal.eval]
-  unfold Clause.evalOne
-  congr 1
-  rw [List.countP_map]
-  calc
-    _ = c.zipIdx.countP (fun a => Literal.eval (fun v => τ (.inl v)) a.1) :=
-      List.countP_congr fun ⟨l, j⟩ ha => by simp only [Function.comp_apply, heval (l, j) ha]
-    _ = c.countP (Literal.eval (fun v => τ (.inl v))) := by
-      simpa only [List.countP_map, Function.comp_def] using
-        congrArg (List.countP (Literal.eval (fun v => τ (.inl v)))) (List.zipIdx_map_fst 0 c)
+  refine congrArg (· == 1) <| (List.countP_map ..).trans <|
+    (List.countP_congr fun ⟨⟨v, b⟩, j⟩ ha => ?_).trans
+      ((List.countP_map ..).symm.trans (congrArg _ (List.zipIdx_map_fst 0 c)))
+  cases b
+  · simpa [positiveLiteral, Literal.eval] using
+      (congrArg Bool.not ((evalOne_complementClauses_iff ..).mp (hcomp _ ha)).1).symm
+  · simp [positiveLiteral, Literal.eval]
 
 /-- A compiled clause is exactly the source clause together with its complement constraints. -/
 theorem evalOne_clauseClauses_iff (τ : Variable V → Bool) (i : ℕ) (c : Clause V) :
@@ -147,30 +135,25 @@ theorem evalOne_clauseClauses_iff (τ : Variable V → Bool) (i : ℕ) (c : Clau
 /-- A satisfying positive output assignment restricts to a satisfying source assignment. -/
 theorem evalOne_of_formula (φ : CNF V) (τ : Variable V → Bool)
     (hτ : CNF.evalOne τ (formula φ) = true) :
-    CNF.evalOne (fun v => τ (.inl v)) φ = true := by
-  refine (CNF.evalOne_eq_true_iff _ _).mpr fun c hc => ?_
-  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
-  exact ((evalOne_clauseClauses_iff τ i φ[i]).mp ((CNF.evalOne_flatMap_eq_true_iff τ φ.zipIdx
-    fun (c, i) => clauseClauses i c).mp hτ (φ[i], i)
-    (List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi)))).1
+    CNF.evalOne (fun v => τ (.inl v)) φ = true :=
+  (CNF.evalOne_eq_true_iff ..).mpr fun _ hc => (List.mem_iff_getElem.mp hc).elim fun i hi =>
+    hi.2 ▸ ((evalOne_clauseClauses_iff ..).mp <| (CNF.evalOne_flatMap_eq_true_iff ..).mp hτ
+      (φ[i]'hi.1, i) (List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hi.1))).1
 
 /-- Canonical extension preserves the exact-one value of the whole source formula. -/
 theorem evalOne_formula_extend (φ : CNF V) (σ : V → Bool) :
-    CNF.evalOne (extend φ σ) (formula φ) = CNF.evalOne σ φ := by
-  rw [Bool.eq_iff_iff]
-  refine ⟨evalOne_of_formula φ (extend φ σ), fun hσ => ?_⟩
-  rw [formula, CNF.evalOne_flatMap_eq_true_iff]
-  rintro ⟨c, i⟩ ha
-  rw [evalOne_clauseClauses_iff]
-  exact ⟨(CNF.evalOne_eq_true_iff σ φ).mp hσ c (List.fst_mem_of_mem_zipIdx ha),
-    fun ⟨l, j⟩ ha' => evalOne_complementBlock_extend φ σ
-      (List.mem_zipIdx_iff_getElem?.mp ha) (List.mem_zipIdx_iff_getElem?.mp ha')⟩
+    CNF.evalOne (extend φ σ) (formula φ) = CNF.evalOne σ φ :=
+  Bool.eq_iff_iff.mpr ⟨evalOne_of_formula φ _, fun hσ =>
+    (CNF.evalOne_flatMap_eq_true_iff ..).mpr fun ⟨c, _⟩ ha => (evalOne_clauseClauses_iff ..).mpr
+      ⟨(CNF.evalOne_eq_true_iff ..).mp hσ c (List.fst_mem_of_mem_zipIdx ha),
+       fun ⟨_, _⟩ ha' => evalOne_complementBlock_extend φ σ
+        (List.mem_zipIdx_iff_getElem?.mp ha) (List.mem_zipIdx_iff_getElem?.mp ha')⟩⟩
 
 /-- The positive output is exact-one satisfiable exactly when the source is. -/
 theorem oneSatisfiable_formula_iff (φ : CNF V) :
-    (formula φ).OneSatisfiable ↔ φ.OneSatisfiable := by
-  exact ⟨fun ⟨τ, hτ⟩ => ⟨fun v => τ (.inl v), evalOne_of_formula φ τ hτ⟩,
-    fun ⟨σ, hσ⟩ => ⟨extend φ σ, (evalOne_formula_extend φ σ).trans hσ⟩⟩
+    (formula φ).OneSatisfiable ↔ φ.OneSatisfiable :=
+  ⟨fun ⟨τ, hτ⟩ => ⟨fun v => τ (.inl v), evalOne_of_formula φ τ hτ⟩,
+   fun ⟨σ, hσ⟩ => ⟨extend φ σ, (evalOne_formula_extend φ σ).trans hσ⟩⟩
 
 /-- Every negative-occurrence complement block is satisfied by a satisfying output assignment. -/
 theorem evalOne_complementBlock_of_formula (φ : CNF V) (τ : Variable V → Bool)
@@ -187,14 +170,11 @@ theorem sourceVariable_mem_formula {φ : CNF V} {v : V} (hv : v ∈ φ.vars) :
   obtain ⟨c, hc, b, hl⟩ := CNF.mem_vars.mp hv
   obtain ⟨⟨c, i⟩, hci, rfl⟩ := List.mem_map.mp ((List.zipIdx_map_fst 0 φ).symm ▸ hc)
   obtain ⟨⟨_, j⟩, hlj, rfl⟩ := List.mem_map.mp ((List.zipIdx_map_fst 0 c).symm ▸ hl)
-  cases b with
-  | true =>
-    exact CNF.mem_vars.mpr ⟨_, List.mem_flatMap.mpr ⟨_, hci, List.mem_cons_self⟩,
-      true, List.mem_map.mpr ⟨((v, true), j), hlj, rfl⟩⟩
-  | false =>
-    exact CNF.mem_vars.mpr ⟨_, List.mem_flatMap.mpr ⟨_, hci, List.mem_cons_of_mem _
-      (List.mem_flatMap.mpr ⟨((v, false), j), hlj, List.mem_cons_self⟩)⟩,
-      true, List.mem_cons_self⟩
+  cases b
+  · exact CNF.mem_vars.mpr ⟨_, List.mem_flatMap.mpr
+      ⟨_, hci, .tail _ <| List.mem_flatMap.mpr ⟨_, hlj, .head _⟩⟩, true, .head _⟩
+  · exact CNF.mem_vars.mpr ⟨_, List.mem_flatMap.mpr ⟨_, hci, .head _⟩, true,
+      List.mem_map.mpr ⟨_, hlj, rfl⟩⟩
 
 /-- Satisfying complement blocks with equal source values agree on all of their variables. -/
 theorem complementBlock_assignments_agree (σ τ : Variable V → Bool) (i j : ℕ)
@@ -203,17 +183,11 @@ theorem complementBlock_assignments_agree (σ τ : Variable V → Bool) (i j : �
     (hsource : σ (.inl l.1) = τ (.inl l.1)) :
     ∀ v ∈ (complementBlock i j l).vars, σ v = τ v := by
   rcases l with ⟨a, false | true⟩
-  · have hs := (evalOne_complementClauses_iff σ _ _ _ _ _ _).mp hσ
-    have ht := (evalOne_complementClauses_iff τ _ _ _ _ _ _).mp hτ
-    have hy : σ (auxiliary i j 0) = τ (auxiliary i j 0) := by
-      simpa using congrArg Bool.not (hs.1.symm.trans (hsource.trans ht.1))
-    intro v hv
-    simp only [complementBlock, Bool.false_eq_true, ↓reduceIte, complementClauses,
-      forceFalseClauses, CNF.vars, List.flatten_cons, List.flatten_nil, List.cons_append,
-      List.nil_append, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
-      or_false] at hv
-    rcases hv with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [hsource, hy, hs.2, ht.2]
+  · have hs := (evalOne_complementClauses_iff ..).mp hσ
+    have ht := (evalOne_complementClauses_iff ..).mp hτ
+    have hy := Bool.not_inj (hs.1.symm.trans (hsource.trans ht.1))
+    simp [complementBlock, complementClauses, forceFalseClauses, CNF.vars,
+      or_imp, forall_and, hsource, hy, hs.2, ht.2]
   · simp [complementBlock, CNF.vars]
 
 /-- Satisfying output assignments agree exactly when their source restrictions agree. -/
@@ -224,44 +198,33 @@ theorem assignments_agree_iff {φ : CNF V} {σ τ : Variable V → Bool}
   refine ⟨fun h v hv => h (.inl v) (sourceVariable_mem_formula hv), fun h v hv => ?_⟩
   obtain ⟨c, hc, b, hl⟩ := CNF.mem_vars.mp hv
   obtain ⟨⟨a, i⟩, ha, hc⟩ := List.mem_flatMap.mp hc
-  have hsource (l : Literal V) (j : ℕ) (hlj : (l, j) ∈ a.zipIdx) :
-      σ (.inl l.1) = τ (.inl l.1) :=
-    h l.1 (CNF.mem_vars.mpr ⟨a, List.fst_mem_of_mem_zipIdx ha, l.2,
-      List.fst_mem_of_mem_zipIdx hlj⟩)
-  have hagree (l : Literal V) (j : ℕ) (hlj : (l, j) ∈ a.zipIdx) :
-      ∀ u ∈ (complementBlock i j l).vars, σ u = τ u :=
-    complementBlock_assignments_agree σ τ i j l
-      (evalOne_complementBlock_of_formula φ σ hσ (List.mem_zipIdx_iff_getElem?.mp ha)
-        (List.mem_zipIdx_iff_getElem?.mp hlj))
-      (evalOne_complementBlock_of_formula φ τ hτ (List.mem_zipIdx_iff_getElem?.mp ha)
-        (List.mem_zipIdx_iff_getElem?.mp hlj))
-      (hsource l j hlj)
+  have hs {l j} (hlj : (l, j) ∈ a.zipIdx) : σ (.inl l.1) = τ (.inl l.1) :=
+    h l.1 (CNF.mem_vars.mpr ⟨a, List.fst_mem_of_mem_zipIdx ha, l.2, List.fst_mem_of_mem_zipIdx hlj⟩)
+  have hbl {ρ} (hρ : CNF.evalOne ρ (formula φ) = true) :=
+    ((evalOne_clauseClauses_iff ..).mp <| (CNF.evalOne_flatMap_eq_true_iff ..).mp hρ _ ha).2
   rcases List.mem_cons.mp hc with rfl | hc
   · obtain ⟨⟨⟨w, false | true⟩, j⟩, hlj, ⟨rfl, -⟩⟩ := List.mem_map.mp hl
-    · exact hagree (w, false) j hlj _
+    · exact complementBlock_assignments_agree σ τ i j _ (hbl hσ _ hlj) (hbl hτ _ hlj) (hs hlj) _
         (by simp [complementBlock, complementClauses, forceFalseClauses, CNF.vars])
-    · exact hsource (w, true) j hlj
-  · obtain ⟨⟨l, j⟩, hlj, hc⟩ := List.mem_flatMap.mp hc
-    exact hagree l j hlj v (CNF.mem_vars.mpr ⟨c, hc, b, hl⟩)
+    · exact hs hlj
+  · exact (List.mem_flatMap.mp hc).elim fun ⟨l, j⟩ h' =>
+      complementBlock_assignments_agree σ τ i j l (hbl hσ _ h'.1) (hbl hτ _ h'.1) (hs h'.1) v
+        (CNF.mem_vars.mpr ⟨c, h'.2, b, hl⟩)
 
 /-- Polarity elimination preserves the number of satisfying assignments on occurring variables. -/
 theorem oneModelCount_formula [DecidableEq V] (φ : CNF V) :
     (formula φ).oneModelCount = φ.oneModelCount := by
   classical
   let P (a : φ.vars.toFinset → Bool) : Prop :=
-    ∃ σ : V → Bool, φ.evalOne σ = true ∧ ∀ v : φ.vars.toFinset, σ v = a v
-  have hsource := CNF.oneModelCount_eq_card_filter
-    (φ := φ) (fun σ (v : φ.vars.toFinset) => σ v) P
-    (fun σ τ _ _ => by simp [funext_iff, List.mem_toFinset])
-    (fun a => by simp [P, funext_iff])
-  have houtput := CNF.oneModelCount_eq_card_filter
-    (φ := formula φ) (fun τ (v : φ.vars.toFinset) => τ (.inl v)) P
+    ∃ σ : V → Bool, φ.evalOne σ = true ∧ (fun v : φ.vars.toFinset => σ v) = a
+  exact (CNF.oneModelCount_eq_card_filter (φ := formula φ)
+    (fun τ (v : φ.vars.toFinset) => τ (.inl v)) P
     (fun σ τ hσ hτ => by
       simp only [funext_iff, Subtype.forall, List.mem_toFinset, assignments_agree_iff hσ hτ])
-    (fun a =>
-      ⟨fun ⟨σ, hσ, ha⟩ => ⟨extend φ σ, (evalOne_formula_extend φ σ).trans hσ, funext ha⟩,
-       fun ⟨τ, hτ, ha⟩ => ⟨fun v => τ (.inl v), evalOne_of_formula φ τ hτ, congrFun ha⟩⟩)
-  exact houtput.trans hsource.symm
+    fun a => ⟨fun ⟨σ, hσ, ha⟩ => ⟨extend φ σ, (evalOne_formula_extend φ σ).trans hσ, ha⟩,
+      fun ⟨τ, hτ, ha⟩ => ⟨fun v => τ (.inl v), evalOne_of_formula φ τ hτ, ha⟩⟩).trans
+    (CNF.oneModelCount_eq_card_filter (φ := φ) (fun σ (v : φ.vars.toFinset) => σ v) P
+      (fun _ _ _ _ => by simp [funext_iff, List.mem_toFinset]) fun _ => Iff.rfl).symm
 
 /-- A positive literal introduces no complement clauses. -/
 theorem complementBlock_positive (i j : ℕ) (v : V) :
@@ -274,70 +237,56 @@ theorem length_complementBlock_negative (i j : ℕ) (v : V) :
 /-- An individual complement block has at most four clauses. -/
 theorem length_complementBlock_le (i j : ℕ) (l : Literal V) :
     (complementBlock i j l).length ≤ 4 := by
-  cases l with
-  | mk v b => cases b <;> simp [complementBlock, complementClauses, forceFalseClauses]
+  cases hb : l.2 <;> simp [complementBlock, hb, complementClauses, forceFalseClauses]
 
 /-- An individual source clause contributes at most four clauses per literal, plus itself. -/
 theorem length_clauseClauses_le (i : ℕ) (c : Clause V) :
     (clauseClauses i c).length ≤ 1 + 4 * c.length := by
-  simp only [clauseClauses, List.length_append, List.length_cons, List.length_nil,
-    List.length_flatMap]
+  rw [clauseClauses, List.length_append, List.length_singleton, List.length_flatMap]
   simpa [Nat.mul_comm] using
-    List.sum_le_sum (l := c.zipIdx) (g := fun _ => 4) fun a _ =>
-      length_complementBlock_le i a.2 a.1
+    List.sum_le_sum (l := c.zipIdx) fun a _ => length_complementBlock_le i a.2 a.1
 
 /-- Width at most `k` gives a factor `1 + 4*k` bound on the number of clauses. -/
 theorem length_formula_le {k : ℕ} {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ k) :
     (formula φ).length ≤ (1 + 4 * k) * φ.length := by
-  simp only [formula, List.length_flatMap]
-  simpa [Nat.mul_comm] using List.sum_le_sum (g := fun _ => 1 + 4 * k) fun a ha =>
-    (length_clauseClauses_le a.2 a.1).trans
-      (Nat.add_le_add_left (Nat.mul_le_mul_left _ (hw _ (List.fst_mem_of_mem_zipIdx ha))) _)
+  rw [formula, List.length_flatMap]
+  simpa [Nat.mul_comm] using List.sum_le_sum fun a ha => (length_clauseClauses_le a.2 a.1).trans
+    (Nat.add_le_add_left (Nat.mul_le_mul_left _ (hw _ (List.fst_mem_of_mem_zipIdx ha))) _)
 
 /-- All literals in a complement block are positive. -/
 theorem positive_complementBlock (i j : ℕ) (l : Literal V) :
     ∀ c ∈ complementBlock i j l, ∀ a ∈ c, a.2 = true := by
-  unfold complementBlock
-  split
-  · simp
-  · exact positive_complementClauses _ _ _ _ _ _
+  cases hb : l.2 <;> simp [complementBlock, hb, complementClauses, forceFalseClauses]
+
+private theorem mem_formula_cases {φ : CNF V} {c : Clause (Variable V)} (hc : c ∈ formula φ)
+    {P : Clause (Variable V) → Prop}
+    (h1 : ∀ a ∈ φ, ∀ i, P (a.zipIdx.map fun (l, j) => positiveLiteral i j l))
+    (h2 : ∀ i j l, ∀ d ∈ complementBlock i j l, P d) : P c := by
+  obtain ⟨⟨a, i⟩, ha, hc⟩ := List.mem_flatMap.mp hc
+  rcases List.mem_cons.mp hc with rfl | hc
+  · exact h1 a (List.fst_mem_of_mem_zipIdx ha) i
+  · exact (List.mem_flatMap.mp hc).elim fun ⟨l, j⟩ h => h2 i j l c h.2
 
 /-- Every literal emitted by the compiler is positive. -/
 theorem positive_formula (φ : CNF V) :
-    ∀ c ∈ formula φ, ∀ l ∈ c, l.2 = true := by
-  intro c hc l hl
-  obtain ⟨⟨a, i⟩, _, hc⟩ := List.mem_flatMap.mp hc
-  rcases List.mem_cons.mp hc with rfl | hc
-  · obtain ⟨⟨b, j⟩, _, rfl⟩ := List.mem_map.mp hl
-    rfl
-  · obtain ⟨⟨b, j⟩, _, hc⟩ := List.mem_flatMap.mp hc
-    exact positive_complementBlock i j b c hc l hl
+    ∀ c ∈ formula φ, ∀ l ∈ c, l.2 = true :=
+  fun _ hc => mem_formula_cases hc
+    (fun _ _ _ _ hl => (List.mem_map.mp hl).elim fun _ h => h.2 ▸ rfl) positive_complementBlock
 
 private theorem width_complementBlock (i j : ℕ) (l : Literal V) :
     ∀ c ∈ complementBlock i j l, c.length = 3 := by
-  unfold complementBlock
-  split
-  · simp
-  · exact width_complementClauses _ _ _ _ _ _
+  cases hb : l.2 <;> simp [complementBlock, hb, complementClauses, forceFalseClauses]
 
 /-- The inherited clause retains its width and every complement clause has width three. -/
 theorem width_clauseClauses {k : ℕ} (hk : 3 ≤ k) (i : ℕ) (c : Clause V)
-    (hc : c.length ≤ k) : ∀ a ∈ clauseClauses i c, a.length ≤ k := by
-  intro a ha
-  rcases List.mem_cons.mp ha with rfl | ha
-  · simpa using hc
-  · obtain ⟨⟨l, j⟩, _, ha⟩ := List.mem_flatMap.mp ha
-    exact (width_complementBlock i j l a ha).le.trans hk
+    (hc : c.length ≤ k) : ∀ a ∈ clauseClauses i c, a.length ≤ k :=
+  fun a ha => (List.mem_cons.mp ha).elim (fun h => h ▸ by simpa using hc) fun ha =>
+    (List.mem_flatMap.mp ha).elim fun ⟨l, j⟩ h => (width_complementBlock i j l a h.2).le.trans hk
 
 /-- Exact-three input clauses yield exact-three positive clauses. -/
 theorem exactWidth_formula {φ : CNF V} (hw : ∀ c ∈ φ, c.length = 3) :
-    ∀ c ∈ formula φ, c.length = 3 := by
-  intro c hc
-  obtain ⟨⟨a, i⟩, ha, hc⟩ := List.mem_flatMap.mp hc
-  rcases List.mem_cons.mp hc with rfl | hc
-  · simpa using hw a (List.fst_mem_of_mem_zipIdx ha)
-  · obtain ⟨⟨l, j⟩, _, hc⟩ := List.mem_flatMap.mp hc
-    exact width_complementBlock i j l c hc
+    ∀ c ∈ formula φ, c.length = 3 :=
+  fun _ hc => mem_formula_cases hc (fun a ha _ => by simpa using hw a ha) width_complementBlock
 
 /-- Variable occurrences contributed by one transformed source literal, including its private
 complement gadget when needed. -/
@@ -349,10 +298,8 @@ theorem nodup_inheritedClause (i : ℕ) (c : Clause V) (hc : (c.map Prod.fst).No
     ((c.zipIdx.map fun (l, j) => positiveLiteral i j l).map Prod.fst).Nodup := by
   rw [← List.zipIdx_map_fst 0 c, List.map_map] at hc
   rw [List.Nodup, List.map_map, List.pairwise_map]
-  refine ((List.pairwise_map.mp hc).and
-    (List.pairwise_map.mp (List.nodup_zipIdx_map_snd c))).imp ?_
-  rintro ⟨⟨v, p⟩, j⟩ ⟨⟨w, q⟩, k⟩ hab
-  cases p <;> cases q <;> simp_all [positiveLiteral, auxiliary]
+  refine ((List.pairwise_map.mp hc).and (List.pairwise_map.mp (List.nodup_zipIdx_map_snd c))).imp ?_
+  rintro ⟨⟨_, _ | _⟩, _⟩ ⟨⟨_, _ | _⟩, _⟩ hab <;> simp_all [positiveLiteral, auxiliary]
 
 /-- Every complement clause has three distinct variables, regardless of its source literal. -/
 theorem nodup_complementBlock (i j : ℕ) (l : Literal V) :
@@ -361,20 +308,15 @@ theorem nodup_complementBlock (i j : ℕ) (l : Literal V) :
 
 /-- Distinct variables in every source clause give distinct variables in every output clause. -/
 theorem nodup_formula {φ : CNF V} (hn : ∀ c ∈ φ, (c.map Prod.fst).Nodup) :
-    ∀ c ∈ formula φ, (c.map Prod.fst).Nodup := by
-  intro c hc
-  obtain ⟨⟨a, i⟩, ha, hc⟩ := List.mem_flatMap.mp hc
-  rcases List.mem_cons.mp hc with rfl | hc
-  · exact nodup_inheritedClause i a (hn a (List.fst_mem_of_mem_zipIdx ha))
-  · obtain ⟨⟨l, j⟩, _, hc⟩ := List.mem_flatMap.mp hc
-    exact nodup_complementBlock i j l c hc
+    ∀ c ∈ formula φ, (c.map Prod.fst).Nodup :=
+  fun _ hc => mem_formula_cases hc (fun a ha i => nodup_inheritedClause i a (hn a ha))
+    nodup_complementBlock
 
 /-- Width at most three is preserved. -/
 theorem width_formula {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ 3) :
-    ∀ c ∈ formula φ, c.length ≤ 3 := by
-  intro c hc
-  obtain ⟨⟨a, i⟩, ha, hc⟩ := List.mem_flatMap.mp hc
-  exact width_clauseClauses (by decide) i a (hw a (List.fst_mem_of_mem_zipIdx ha)) c hc
+    ∀ c ∈ formula φ, c.length ≤ 3 :=
+  fun _ hc => mem_formula_cases hc (fun a ha _ => by simpa using hw a ha)
+    fun i j l d hd => (width_complementBlock i j l d hd).le
 
 /-- Width-three inputs have at most thirty-nine output literal occurrences per source clause. -/
 theorem length_vars_formula_le {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ 3) :
@@ -382,36 +324,24 @@ theorem length_vars_formula_le {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ 3) 
   have h := CNF.length_vars_le_mul_length (width_formula hw)
   exact h.trans (by simpa [← Nat.mul_assoc] using Nat.mul_le_mul_left 3 (length_formula_le hw))
 
-private theorem count_map_append_flatMap {α β : Type*} [BEq β]
-    (as : List α) (f : α → β) (g : α → List β) (v : β) :
-    (as.map f ++ as.flatMap g).count v =
-      (as.map fun a => ([f a] ++ g a).count v).sum := by
-  induction as with
-  | nil => simp
-  | cons a as ih =>
-    simp only [List.map_cons, List.flatMap_cons, List.cons_append, List.count_cons,
-      List.count_append, List.sum_cons, List.count_nil] at *
-    split_ifs <;> omega
-
 /-- Clause-block variable counts are the sum of the individual occurrence contributions. -/
 theorem count_vars_clauseClauses [DecidableEq V] (i : ℕ) (c : Clause V)
     (v : Variable V) :
     (clauseClauses i c).vars.count v =
       (c.zipIdx.map fun a => (occurrenceVariables i a.2 a.1).count v).sum := by
-  have hv : (clauseClauses i c).vars =
-      c.zipIdx.map (fun a => (positiveLiteral i a.2 a.1).1) ++
-        c.zipIdx.flatMap (fun a => (complementBlock i a.2 a.1).vars) := by
-    simp [clauseClauses, CNF.vars, List.flatMap_def, List.map_flatten, List.flatten_flatten,
-      List.map_map, Function.comp_def]
-  exact hv ▸ count_map_append_flatMap c.zipIdx (fun a => (positiveLiteral i a.2 a.1).1)
-    (fun a => (complementBlock i a.2 a.1).vars) v
+  simp only [clauseClauses, CNF.vars, List.flatten_append, List.flatten_cons, List.flatten_nil,
+    List.append_nil, List.map_append, List.count_append, occurrenceVariables, List.sum_map_add]
+  congr 1
+  · rw [← List.flatMap_singleton' (List.map _ _), List.count_flatMap]
+    simp [Function.comp_def]
+  · simp [List.flatMap_def, List.map_flatten, List.flatten_flatten, List.count_flatten,
+      Function.comp_def]
 
 /-- An original variable contributes exactly one occurrence at its original literal position. -/
 theorem count_inl_occurrenceVariables [DecidableEq V] (i j : ℕ) (l : Literal V)
     (v : V) : (occurrenceVariables i j l).count (Sum.inl v) = [l.1].count v := by
-  cases hb : l.2 <;>
-    simp [occurrenceVariables, positiveLiteral, complementBlock, complementClauses,
-      forceFalseClauses, auxiliary, CNF.vars, List.count_cons, hb]
+  cases hb : l.2 <;> simp [occurrenceVariables, positiveLiteral, complementBlock,
+    complementClauses, forceFalseClauses, auxiliary, CNF.vars, List.count_cons, hb]
 
 /-- A private occurrence contribution uses only its own clause and literal indices and has
 degree at most three at each auxiliary. -/
@@ -419,43 +349,27 @@ theorem count_aux_occurrenceVariables [DecidableEq V] (i j a b k : ℕ) (l : Lit
     (occurrenceVariables i j l).count (auxiliary a b k) ≤
       if a = i ∧ b = j then 3 else 0 := by
   rcases l with ⟨v, _ | _⟩
-  · by_cases h : a = i ∧ b = j
-    · rcases h with ⟨rfl, rfl⟩
-      simp only [occurrenceVariables, positiveLiteral, complementBlock, complementClauses,
-        forceFalseClauses, auxiliary, CNF.vars, Bool.false_eq_true, ↓reduceIte, List.flatten_cons,
-        List.flatten_nil, List.cons_append, List.nil_append, List.map_cons, List.map_nil,
-        List.count_cons, List.count_nil, beq_iff_eq, reduceCtorEq, Sum.inr.injEq, Prod.mk.injEq,
-        true_and]
-      split_ifs <;> omega
-    · have h' : ¬ (i = a ∧ j = b) := fun ⟨h1, h2⟩ => h ⟨h1.symm, h2.symm⟩
-      simp [occurrenceVariables, positiveLiteral, complementBlock, complementClauses,
-        forceFalseClauses, auxiliary, CNF.vars, h, h']
+  · simp [occurrenceVariables, positiveLiteral, complementBlock, complementClauses,
+      forceFalseClauses, auxiliary, CNF.vars, List.count_cons, beq_iff_eq]
+    grind
   · simp [occurrenceVariables, positiveLiteral, complementBlock, auxiliary, CNF.vars]
 
 /-- Original variable occurrence counts are unchanged in each compiled clause block. -/
 theorem count_inl_clause [DecidableEq V] (i : ℕ) (c : Clause V) (v : V) :
     (clauseClauses i c).vars.count (Sum.inl v) = (CNF.vars [c]).count v := by
   rw [count_vars_clauseClauses]
-  simp only [count_inl_occurrenceVariables, CNF.vars, List.flatten_cons, List.flatten_nil,
-    List.append_nil]
-  conv_rhs => rw [← List.zipIdx_map_fst 0 c, List.map_map,
-    ← List.flatMap_singleton' (c.zipIdx.map (Prod.fst ∘ Prod.fst)), List.count_flatMap,
-    List.map_map]
-  rfl
+  conv_rhs => rw [CNF.vars, List.flatten_singleton, ← List.zipIdx_map_fst 0 c, List.map_map,
+    ← List.flatMap_singleton' (c.zipIdx.map (Prod.fst ∘ Prod.fst)), List.count_flatMap]
+  simp [count_inl_occurrenceVariables, Function.comp_def]
 
 private theorem sum_map_zipIdx_ite_le {α : Type*} (l : List α) (i k : ℕ) :
     (l.zipIdx.map fun x => if i = x.2 then k else 0).sum ≤ k := by
-  have he : (l.zipIdx.map fun x => if i = x.2 then k else 0).sum =
-      (l.zipIdx.map Prod.snd).count i * k := by
-    calc
-      _ = ((l.zipIdx.map Prod.snd).map fun b => if i = b then k else 0).sum := by
-        rw [List.map_map]; rfl
-      _ = _ := by
-        rw [List.sum_map_eq_nsmul_single i _ (fun _ h _ => by simp [Ne.symm h])]
-        simp
-  rw [he]
-  have hcount := List.nodup_iff_count_le_one.mp (List.nodup_zipIdx_map_snd l) i
-  exact (Nat.mul_le_mul_right k hcount).trans (Nat.one_mul k).le
+  rw [show (l.zipIdx.map fun x => if i = x.2 then k else 0) =
+      (l.zipIdx.map Prod.snd).map fun b => if i = b then k else 0 by
+      simp only [List.map_map, Function.comp_def],
+    List.sum_map_eq_nsmul_single i _ fun _ h _ => by simp [Ne.symm h]]
+  simpa using Nat.mul_le_mul_right k
+    (List.nodup_iff_count_le_one.mp (List.nodup_zipIdx_map_snd l) i)
 
 /-- An auxiliary contributes at most three occurrences in a clause block, and no occurrences
 outside its own source clause index. -/
@@ -463,10 +377,7 @@ theorem count_aux_clause [DecidableEq V] (i a j k : ℕ) (c : Clause V) :
     (clauseClauses i c).vars.count (auxiliary a j k) ≤ if a = i then 3 else 0 := by
   rw [count_vars_clauseClauses]
   refine (List.sum_le_sum fun l _ => count_aux_occurrenceVariables i l.2 a j k l.1).trans ?_
-  by_cases hi : a = i
-  · simp only [hi, true_and, ite_true]
-    exact sum_map_zipIdx_ite_le c j 3
-  · simp [hi]
+  by_cases hi : a = i <;> simp [hi, sum_map_zipIdx_ite_le]
 
 /-- Taking variable occurrences commutes with concatenating clause replacements. -/
 theorem vars_formula (φ : CNF V) :
@@ -479,25 +390,21 @@ theorem count_inl_formula [DecidableEq V] (φ : CNF V) (v : V) :
     (formula φ).vars.count (Sum.inl v) = φ.vars.count v := by
   rw [vars_formula, List.count_flatMap]
   simp only [Function.comp_def, count_inl_clause]
-  simp only [CNF.vars, List.flatten_cons, List.flatten_nil, List.append_nil,
-    List.map_flatten, List.count_flatten, List.map_map, Function.comp_def]
-  simpa only [List.map_map, Function.comp_def] using
-    congrArg (fun cs : List (Clause V) => (cs.map fun c => (c.map Prod.fst).count v).sum)
-      (List.zipIdx_map_fst 0 φ)
+  conv_rhs => rw [CNF.vars, List.map_flatten, List.count_flatten, ← List.zipIdx_map_fst 0 φ,
+    List.map_map, List.map_map]
+  simp only [CNF.vars, List.flatten_singleton, Function.comp_def]
 
 /-- Every private auxiliary has at most three occurrences in the whole output. -/
 theorem count_aux_formula [DecidableEq V] (φ : CNF V) (i j k : ℕ) :
     (formula φ).vars.count (auxiliary i j k) ≤ 3 := by
   rw [vars_formula, List.count_flatMap]
-  exact (List.sum_le_sum fun c _ => count_aux_clause _ _ _ _ _).trans
-    (sum_map_zipIdx_ite_le φ i 3)
+  exact (List.sum_le_sum fun _ _ => count_aux_clause ..).trans (sum_map_zipIdx_ite_le φ i 3)
 
 /-- The positive compiler preserves the three-occurrence restriction. -/
 theorem count_vars_formula_le [DecidableEq V] (φ : CNF V)
     (ho : ∀ v, φ.vars.count v ≤ 3) (v : Variable V) :
-    (formula φ).vars.count v ≤ 3 := by
-  cases v with
-  | inl v => rw [count_inl_formula]; exact ho v
-  | inr v => exact count_aux_formula φ v.1.1 v.1.2 v.2
+    (formula φ).vars.count v ≤ 3 :=
+  v.casesOn (fun v => (count_inl_formula φ v).trans_le (ho v)) fun v =>
+    count_aux_formula φ v.1.1 v.1.2 v.2
 
 end Cslib.Logic.PL.CNF.PositiveExactOne

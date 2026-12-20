@@ -121,28 +121,17 @@ structure BranchRule (V : Type*) where
 
 /-- Every partitioning branching rule is in particular a covering branching rule. -/
 theorem PartitionsModels.coversModels {φ : CNF V} {branches : List (CNF V)}
-    (h : PartitionsModels φ branches) : CoversModels φ branches := by
-  intro σ
-  have hcount := h σ
-  cases heval : φ.eval σ
-  · simp only [heval, Bool.false_eq_true, ↓reduceIte] at hcount
-    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-    exact fun ψ hψ => (List.countP_eq_zero.mp hcount) ψ hψ
-  · simp only [heval, ↓reduceIte] at hcount
-    simp only [true_iff]
-    exact List.countP_pos_iff.mp (hcount ▸ Nat.zero_lt_one)
+    (h : PartitionsModels φ branches) : CoversModels φ branches := fun σ => by
+  rw [← List.countP_pos_iff, h σ]
+  cases φ.eval σ <;> simp
 
 /-- A covering branching rule preserves satisfiability (`φ.Satisfiable` iff some branch is
 satisfiable). -/
 theorem CoversModels.satisfiable_iff {φ : CNF V} {branches : List (CNF V)}
     (h : CoversModels φ branches) :
-    φ.Satisfiable ↔ ∃ ψ ∈ branches, ψ.Satisfiable := by
-  constructor
-  · rintro ⟨σ, hσ⟩
-    obtain ⟨ψ, hψ, hψσ⟩ := (h σ).mp hσ
-    exact ⟨ψ, hψ, σ, hψσ⟩
-  · rintro ⟨ψ, hψ, σ, hψσ⟩
-    exact ⟨σ, (h σ).mpr ⟨ψ, hψ, hψσ⟩⟩
+    φ.Satisfiable ↔ ∃ ψ ∈ branches, ψ.Satisfiable :=
+  ⟨fun ⟨σ, hσ⟩ => ((h σ).mp hσ).imp fun _ ⟨hψ, hψσ⟩ => ⟨hψ, σ, hψσ⟩,
+   fun ⟨ψ, hψ, σ, hψσ⟩ => ⟨σ, (h σ).mpr ⟨ψ, hψ, hψσ⟩⟩⟩
 
 /-- A partitioning branching rule preserves satisfiability. -/
 theorem PartitionsModels.satisfiable_iff {φ : CNF V} {branches : List (CNF V)}
@@ -156,51 +145,32 @@ private def extDeclared [DecidableEq V] (declared : Finset V) (σ : declared →
 
 private theorem modelCountOn_eq_sum_ite [DecidableEq V] (φ : CNF V) (declared : Finset V) :
     φ.modelCountOn declared =
-      ∑ σ : declared → Bool, if φ.eval (extDeclared declared σ) then 1 else 0 := by
-  simp only [modelCountOn, Finset.card_filter]
-  rfl
+      ∑ σ : declared → Bool, if φ.eval (extDeclared declared σ) then 1 else 0 :=
+  Finset.card_filter _ _
+
+private theorem sum_map_modelCountOn [DecidableEq V] (branches : List (CNF V))
+    (declared : Finset V) :
+    (branches.map fun ψ => ψ.modelCountOn declared).sum =
+      ∑ σ : declared → Bool, branches.countP fun ψ : CNF V => ψ.eval (extDeclared declared σ) := by
+  simp only [modelCountOn_eq_sum_ite, ← Finset.sum_list_sum_comm, ← List.length_filter_eq_sum,
+    ← List.countP_eq_length_filter]
 
 /-- **Subadditivity of covering rules.** If `CoversModels φ branches`, then
 `φ.modelCountOn declared` is at most the sum of `ψ.modelCountOn declared` over `ψ ∈ branches`. -/
 theorem CoversModels.modelCountOn_le_sum [DecidableEq V] {φ : CNF V} {branches : List (CNF V)}
     (h : CoversModels φ branches) (declared : Finset V) :
     φ.modelCountOn declared ≤ (branches.map fun ψ => ψ.modelCountOn declared).sum := by
-  rw [modelCountOn_eq_sum_ite]
-  have hpoint : ∀ σ : declared → Bool,
-      (if φ.eval (extDeclared declared σ) then 1 else 0) ≤
-        (branches.map fun ψ : CNF V => if ψ.eval (extDeclared declared σ) then 1 else 0).sum := by
-    intro σ
-    rw [← List.length_filter_eq_sum branches (fun ψ : CNF V => ψ.eval (extDeclared declared σ)),
-      ← List.countP_eq_length_filter]
-    cases heval : φ.eval (extDeclared declared σ)
-    · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_le]
-    · simp only [↓reduceIte]
-      exact Nat.succ_le_of_lt (List.countP_pos_iff.mpr ((h _).mp heval))
-  refine (Finset.sum_le_sum fun σ _ => hpoint σ).trans ?_
-  rw [Finset.sum_list_sum_comm]
-  simp only [← modelCountOn_eq_sum_ite, le_refl]
+  rw [modelCountOn_eq_sum_ite, sum_map_modelCountOn]
+  refine Finset.sum_le_sum fun σ _ => ?_
+  split_ifs with heval <;> simp [Nat.succ_le_iff, List.countP_pos_iff, ← h _, heval]
 
 /-- **Additivity of partitioning rules.** If `PartitionsModels φ branches`, then
 `φ.modelCountOn declared` equals the sum of `ψ.modelCountOn declared` over `ψ ∈ branches`. -/
 theorem PartitionsModels.modelCountOn_eq_sum [DecidableEq V] {φ : CNF V} {branches : List (CNF V)}
     (h : PartitionsModels φ branches) (declared : Finset V) :
     φ.modelCountOn declared = (branches.map fun ψ => ψ.modelCountOn declared).sum := by
-  rw [modelCountOn_eq_sum_ite]
-  have hpoint : ∀ σ : declared → Bool,
-      (if φ.eval (extDeclared declared σ) then 1 else 0) =
-        (branches.map fun ψ : CNF V => if ψ.eval (extDeclared declared σ) then 1 else 0).sum := by
-    intro σ
-    rw [← List.length_filter_eq_sum branches (fun ψ : CNF V => ψ.eval (extDeclared declared σ)),
-      ← List.countP_eq_length_filter]
-    exact (h _).symm
-  calc
-    ∑ σ : declared → Bool, (if φ.eval (extDeclared declared σ) then 1 else 0)
-        = ∑ σ : declared → Bool, (branches.map fun ψ : CNF V =>
-            if ψ.eval (extDeclared declared σ) then 1 else 0).sum :=
-      Finset.sum_congr rfl fun σ _ => hpoint σ
-    _ = (branches.map fun ψ => ψ.modelCountOn declared).sum := by
-      rw [Finset.sum_list_sum_comm]
-      simp only [← modelCountOn_eq_sum_ite]
+  rw [modelCountOn_eq_sum_ite, sum_map_modelCountOn]
+  exact Finset.sum_congr rfl fun σ _ => (h _).symm
 
 /-! ### Explicit formula-level SAT branching rules -/
 
@@ -210,8 +180,7 @@ theorem PartitionsModels.modelCountOn_eq_sum [DecidableEq V] {φ : CNF V} {branc
 
 /-- Binary variable splitting partitions satisfying assignments on every formula. -/
 theorem partitionsModels_varSplitBranches (v : V) (φ : CNF V) :
-    PartitionsModels φ (varSplitBranches v φ) := by
-  intro σ
+    PartitionsModels φ (varSplitBranches v φ) := fun σ => by
   simp only [varSplitBranches, List.countP_cons, List.countP_nil, eval_cons, Clause.eval_cons,
     Clause.eval_nil, Bool.or_false, Literal.eval_mk]
   cases σ v <;> cases φ.eval σ <;> rfl
@@ -229,17 +198,11 @@ theorem partitionsModels_varSplitBranches (v : V) (φ : CNF V) :
 
 /-- Naive clause literal branching covers satisfying assignments whenever `c ∈ φ`. -/
 theorem coversModels_clauseCoverBranches {c : Clause V} {φ : CNF V} (hc : c ∈ φ) :
-    CoversModels φ (clauseCoverBranches c φ) := by
-  intro σ
+    CoversModels φ (clauseCoverBranches c φ) := fun σ => by
   simp only [clauseCoverBranches, List.mem_map, exists_exists_and_eq_and, eval_cons,
-    Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_eq_true]
-  constructor
-  · intro hφ
-    have hc_true : c.eval σ = true := (CNF.eval_eq_true_iff σ φ).mp hφ c hc
-    obtain ⟨l, hl, hσl⟩ := (Clause.eval_eq_true_iff σ c).mp hc_true
-    exact ⟨l, hl, (Literal.eval_eq_true_iff σ l).mpr hσl, hφ⟩
-  · rintro ⟨_, _, _, hφ⟩
-    exact hφ
+    Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_eq_true, Literal.eval_eq_true_iff,
+    ← and_assoc, exists_and_right, ← Clause.eval_eq_true_iff]
+  exact (and_iff_right_of_imp fun hφ => (CNF.eval_eq_true_iff σ φ).mp hφ c hc).symm
 
 /-- Packaged `BranchRule` for naive clause literal branching (`mode = .covering`). -/
 @[expose] def clauseCoverRule (c : Clause V) : BranchRule V where
@@ -255,18 +218,9 @@ theorem not_partitionsModels_clauseCoverBranches_two {l₁ l₂ : Literal V}
     ¬ PartitionsModels [[l₁, l₂]] (clauseCoverBranches [l₁, l₂] [[l₁, l₂]]) := by
   classical
   intro hpart
-  let σ : V → Bool := Function.update (Function.update (fun _ => false) l₁.1 l₁.2) l₂.1 l₂.2
-  have hl₁ : Literal.eval σ l₁ = true := by
-    rw [Literal.eval_eq_true_iff]
-    simp only [σ, Function.update_of_ne hne, Function.update_self]
-  have hl₂ : Literal.eval σ l₂ = true := by
-    rw [Literal.eval_eq_true_iff]
-    simp only [σ, Function.update_self]
-  have hspec := hpart σ
-  simp only [clauseCoverBranches, List.map_cons, List.map_nil, List.countP_cons, List.countP_nil,
-    eval_cons, eval_nil, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_true,
-    hl₁, hl₂, Bool.true_or, ↓reduceIte] at hspec
-  omega
+  have hspec := hpart (Function.update (Function.update (fun _ => false) l₁.1 l₁.2) l₂.1 l₂.2)
+  simp [clauseCoverBranches, eval_cons, eval_nil, Clause.eval_cons, Clause.eval_nil,
+    Literal.eval_eq_true_iff, Function.update_of_ne hne] at hspec
 
 /-- Disjoint literal prefixes `[l₁]`, `[¬l₁, l₂]`, …, `[¬l₁, …, ¬l_{b-1}, l_b]` of a clause `c`. -/
 @[expose] def clausePrefixLitsList : Clause V → List (List (Literal V))
@@ -275,31 +229,21 @@ theorem not_partitionsModels_clauseCoverBranches_two {l₁ l₂ : Literal V}
 
 @[simp] theorem length_clausePrefixLitsList (c : Clause V) :
     (clausePrefixLitsList c).length = c.length := by
-  induction c with
-  | nil => rfl
-  | cons _ ls ih => simp only [clausePrefixLitsList, List.length_cons, List.length_map, ih]
-
-private theorem map_succ_range' (a n : ℕ) :
-    (List.range' a n).map (· + 1) = List.range' (a + 1) n := by
-  induction n generalizing a with
-  | zero => rfl
-  | succ n ih =>
-    simp only [List.range'_succ, List.map_cons]
-    rw [ih (a + 1)]
+  induction c <;> simp only [clausePrefixLitsList, List.length_nil, List.length_cons,
+    List.length_map, *]
 
 /-- The prefix lengths of `clausePrefixLitsList c` form the branching vector `prefixSteps c.length`
 (`[1, 2, …, c.length]`). -/
 theorem map_length_clausePrefixLitsList (c : Clause V) :
     (clausePrefixLitsList c).map List.length = prefixSteps c.length := by
+  have hshift : ∀ a n, (List.range' a n).map (· + 1) = List.range' (a + 1) n := fun a n =>
+    Nat.rec (fun _ => rfl) (fun _ ih a => congrArg ((a + 1) :: ·) (ih (a + 1))) n a
   induction c with
   | nil => rfl
-  | cons l ls ih =>
-    rw [clausePrefixLitsList, List.map_cons, List.length_singleton, List.map_map,
-      List.length_cons, prefixSteps, List.range'_succ]
-    congr 1
-    have hcomp : (List.length ∘ fun xs => Std.Sat.Literal.negate l :: xs) =
-        ((· + 1) ∘ List.length) := rfl
-    rw [hcomp, ← List.map_map, ih, prefixSteps, map_succ_range']
+  | cons _ _ ih =>
+    rw [clausePrefixLitsList, List.map_cons, List.length_singleton, List.length_cons, prefixSteps,
+      List.range'_succ, ← hshift, ← prefixSteps, ← ih, List.map_map, List.map_map]
+    rfl
 
 /-- For any assignment `σ`, the number of prefixes in `clausePrefixLitsList c` satisfied by `σ` is
 `1` when `c.eval σ = true` and `0` when `c.eval σ = false`. -/
@@ -309,41 +253,19 @@ theorem countP_all_clausePrefixLitsList (c : Clause V) (σ : V → Bool) :
   induction c with
   | nil => rfl
   | cons l ls ih =>
-    rw [clausePrefixLitsList, List.countP_cons, List.all_cons, List.all_nil, Bool.and_true,
-      Clause.eval_cons]
-    cases hl : Literal.eval σ l
-    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or, Nat.add_zero, List.countP_map]
-      have hcongr : ((fun lits => lits.all (Literal.eval σ)) ∘
-          fun xs => Std.Sat.Literal.negate l :: xs) = fun xs => xs.all (Literal.eval σ) := by
-        funext xs
-        simp only [Function.comp_def, List.all_cons, Literal.eval_negate, hl, Bool.not_false,
-          Bool.true_and]
-      rw [hcongr, ih]
-    · simp only [↓reduceIte, Bool.true_or]
-      have hzero : ((clausePrefixLitsList ls).countP
-          ((fun lits => lits.all (Literal.eval σ)) ∘
-            fun xs => Std.Sat.Literal.negate l :: xs)) = 0 := by
-        rw [List.countP_eq_zero]
-        intro xs _
-        simp only [Function.comp_def, List.all_cons, Literal.eval_negate, hl, Bool.not_true,
-          Bool.false_and, Bool.false_eq_true, not_false_eq_true]
-      rw [List.countP_map, hzero]
+    cases hl : Literal.eval σ l <;>
+      simp [clausePrefixLitsList, List.countP_map, Function.comp_def, Clause.eval_cons,
+        Literal.eval_negate, hl, ih]
 
 /-- **Disjoint prefix clause branching** (`[l₁]`, `[¬l₁, l₂]`, …) as formula-level unit-clause
 extensions of `φ`. -/
 @[expose] def clausePrefixBranches (c : Clause V) (φ : CNF V) : List (CNF V) :=
   (clausePrefixLitsList c).map fun lits => (lits.map (fun l => ([l] : Clause V)) ++ φ : CNF V)
 
-private theorem eval_map_singleton_append (lits : List (Literal V)) (φ : CNF V) (σ : V → Bool) :
-    CNF.eval σ (lits.map (fun l => ([l] : Clause V)) ++ φ) =
-      (lits.all (Literal.eval σ) && φ.eval σ) := by
-  rw [CNF.eval_append]
-  congr 1
-  induction lits with
-  | nil => rfl
-  | cons l rest ih =>
-    simp only [List.map_cons, CNF.eval_cons, Clause.eval_cons, Clause.eval_nil, Bool.or_false,
-      List.all_cons, ih]
+@[local simp]
+private theorem eval_map_singleton (lits : List (Literal V)) (σ : V → Bool) :
+    CNF.eval σ (lits.map fun l => ([l] : Clause V)) = lits.all (Literal.eval σ) := by
+  induction lits <;> simp [CNF.eval_cons, Clause.eval_cons, Clause.eval_nil, *]
 
 private theorem map_fst_sublist_of_mem_clausePrefixLitsList {c : Clause V}
     {lits : List (Literal V)} (hlits : lits ∈ clausePrefixLitsList c) :
@@ -351,36 +273,19 @@ private theorem map_fst_sublist_of_mem_clausePrefixLitsList {c : Clause V}
   induction c generalizing lits with
   | nil => nomatch hlits
   | cons l ls ih =>
-    rw [clausePrefixLitsList, List.mem_cons] at hlits
-    rcases hlits with rfl | htail
-    · simp only [List.map_cons]
-      exact List.Sublist.cons_cons l.1 (List.nil_sublist _)
+    rcases List.mem_cons.mp hlits with rfl | htail
+    · exact .cons_cons l.1 (List.nil_sublist _)
     · obtain ⟨rest, hrest, rfl⟩ := List.mem_map.mp htail
-      have hneg_fst : (Std.Sat.Literal.negate l).1 = l.1 := by
-        cases l.2 <;> rfl
-      simp only [List.map_cons, hneg_fst]
-      exact List.Sublist.cons_cons l.1 (ih hrest)
+      simpa [Std.Sat.Literal.negate] using List.Sublist.cons_cons l.1 (ih hrest)
 
 /-- Whenever `c` holds on every model of `φ` (`∀ σ, φ.eval σ = true → c.eval σ = true`),
 `clausePrefixBranches c φ` partitions the models of `φ`. -/
 theorem partitionsModels_clausePrefixBranches_of_imp {c : Clause V} {φ : CNF V}
     (himp : ∀ σ : V → Bool, φ.eval σ = true → Clause.eval σ c = true) :
-    PartitionsModels φ (clausePrefixBranches c φ) := by
-  intro σ
-  rw [clausePrefixBranches, List.countP_map]
-  cases hφ : φ.eval σ
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [List.countP_eq_zero]
-    intro lits _
-    simp only [Function.comp_def, eval_map_singleton_append, hφ, Bool.and_false,
-      Bool.false_eq_true, not_false_eq_true]
-  · have hc_true : Clause.eval σ c = true := himp σ hφ
-    have hcomp : ((fun ψ : CNF V => ψ.eval σ) ∘ fun lits : List (Literal V) =>
-        (lits.map (fun l => ([l] : Clause V)) ++ φ : CNF V)) =
-        fun lits => lits.all (Literal.eval σ) := by
-      funext lits
-      simp only [Function.comp_def, eval_map_singleton_append, hφ, Bool.and_true]
-    rw [hcomp, countP_all_clausePrefixLitsList, hc_true]
+    PartitionsModels φ (clausePrefixBranches c φ) := fun σ => by
+  cases hφ : φ.eval σ <;>
+    simp [clausePrefixBranches, List.countP_map, Function.comp_def, hφ,
+      countP_all_clausePrefixLitsList, himp]
 
 /-- **Disjoint prefix clause branching partitions models** whenever `c ∈ φ`. -/
 theorem partitionsModels_clausePrefixBranches {c : Clause V} {φ : CNF V} (hc : c ∈ φ) :
@@ -417,58 +322,38 @@ private theorem mem_substLit {l : Literal V} {φ : CNF V} {c' : Clause V}
 private theorem fst_ne_of_mem_filter {l l' : Literal V} {c : Clause V} (hmem : l ∉ c)
     (hl' : l' ∈ c.filter (· ≠ Std.Sat.Literal.negate l)) : l'.1 ≠ l.1 := by
   obtain ⟨hl'c, hne⟩ := List.mem_filter.mp hl'
-  obtain ⟨v, b⟩ := l
-  obtain ⟨v', b'⟩ := l'
-  rintro (rfl : v' = v)
-  cases b <;> cases b' <;> first | exact hmem hl'c | exact (of_decide_eq_true hne) rfl
+  exact fun h => of_decide_eq_true hne
+    (Prod.ext h (Bool.eq_not_of_ne fun hb => hmem (Prod.ext h hb ▸ hl'c)))
 
 /-- Evaluating `substLit l φ` at `σ` agrees with evaluating `φ` at `Function.update σ l.1 l.2`. -/
 theorem eval_substLit (l : Literal V) (φ : CNF V) (σ : V → Bool) :
     (substLit l φ).eval σ = φ.eval (Function.update σ l.1 l.2) := by
-  induction φ with
-  | nil => rfl
-  | cons c rest ih =>
-    rw [substLit, List.filterMap_cons, CNF.eval_cons]
-    by_cases hmem : l ∈ c
-    · simp only [hmem, ↓reduceIte]
-      have hc_true : c.eval (Function.update σ l.1 l.2) = true := by
-        rw [Clause.eval_eq_true_iff]
-        exact ⟨l, hmem, Function.update_self l.1 l.2 σ⟩
-      rw [hc_true, Bool.true_and]
-      exact ih
-    · simp only [hmem, ↓reduceIte, CNF.eval_cons]
-      rw [← substLit, ih]
-      congr 1
-      rw [Bool.eq_iff_iff, Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
-      constructor
-      · rintro ⟨l', hl', hσ'⟩
-        refine ⟨l', (List.mem_filter.mp hl').1, ?_⟩
-        simpa only [Function.update_of_ne (fst_ne_of_mem_filter hmem hl')] using hσ'
-      · rintro ⟨l', hl'_c, hupd⟩
-        by_cases hv : l'.1 = l.1
-        · rw [hv, Function.update_self] at hupd
-          exact absurd (Prod.ext hv hupd.symm ▸ hl'_c) hmem
-        · rw [Function.update_of_ne hv] at hupd
-          exact ⟨l', List.mem_filter.mpr ⟨hl'_c, decide_eq_true fun hneg =>
-            hv (congrArg Prod.fst hneg :)⟩, hupd⟩
-
-/-- `substLit l φ` eliminates every occurrence of `l.1`. -/
-theorem notMem_vars_substLit (l : Literal V) (φ : CNF V) : l.1 ∉ (substLit l φ).vars := by
-  rw [CNF.mem_vars]
-  rintro ⟨c', hc', b', hb'⟩
-  obtain ⟨c, -, hmem, rfl⟩ := mem_substLit hc'
-  exact fst_ne_of_mem_filter hmem hb' rfl
+  rw [Bool.eq_iff_iff, CNF.eval_eq_true_iff, CNF.eval_eq_true_iff]
+  simp only [Clause.eval_eq_true_iff]
+  refine ⟨fun h c hc => ?_, fun h c' hc' => ?_⟩
+  · by_cases hmem : l ∈ c
+    · exact ⟨l, hmem, Function.update_self l.1 l.2 σ⟩
+    · obtain ⟨l', hl', hσ'⟩ := h (c.filter (· ≠ Std.Sat.Literal.negate l))
+        (List.mem_filterMap.mpr ⟨c, hc, by simp only [hmem, ↓reduceIte]⟩)
+      exact ⟨l', (List.mem_filter.mp hl').1, by simpa [fst_ne_of_mem_filter hmem hl'] using hσ'⟩
+  · obtain ⟨c, hc, hmem, rfl⟩ := mem_substLit hc'
+    obtain ⟨l', hl', hupd⟩ := h c hc
+    have hv : l'.1 ≠ l.1 := fun hv => hmem (Prod.ext hv (by simpa [hv] using hupd.symm) ▸ hl')
+    exact ⟨l', List.mem_filter.mpr ⟨hl', decide_eq_true fun h => hv (congrArg Prod.fst h :)⟩,
+      by simpa [hv] using hupd⟩
 
 /-- Every variable occurring in `substLit l φ` belonged to `φ.vars.toFinset.erase l.1`. -/
 theorem vars_substLit_subset (l : Literal V) (φ : CNF V) :
     (substLit l φ).vars.toFinset ⊆ φ.vars.toFinset.erase l.1 := by
   intro w hw
-  rw [List.mem_toFinset] at hw
-  refine Finset.mem_erase.mpr ⟨fun h => notMem_vars_substLit l φ (h ▸ hw), ?_⟩
-  rw [List.mem_toFinset, CNF.mem_vars]
-  obtain ⟨c', hc', b', hb'⟩ := CNF.mem_vars.mp hw
-  obtain ⟨c, hc, -, rfl⟩ := mem_substLit hc'
-  exact ⟨c, hc, b', (List.mem_filter.mp hb').1⟩
+  obtain ⟨c', hc', b', hb'⟩ := CNF.mem_vars.mp (List.mem_toFinset.mp hw)
+  obtain ⟨c, hc, hmem, rfl⟩ := mem_substLit hc'
+  exact Finset.mem_erase.mpr ⟨fst_ne_of_mem_filter hmem hb',
+    List.mem_toFinset.mpr (CNF.mem_vars.mpr ⟨c, hc, b', (List.mem_filter.mp hb').1⟩)⟩
+
+/-- `substLit l φ` eliminates every occurrence of `l.1`. -/
+theorem notMem_vars_substLit (l : Literal V) (φ : CNF V) : l.1 ∉ (substLit l φ).vars := fun h =>
+  (Finset.mem_erase.mp (vars_substLit_subset l φ (List.mem_toFinset.mpr h))).1 rfl
 
 /-- `substLit` never increases maximum clause length. -/
 theorem length_le_of_mem_substLit {l : Literal V} {φ : CNF V} {k : ℕ}
@@ -482,52 +367,21 @@ theorem length_le_of_mem_substLit {l : Literal V} {φ : CNF V} {k : ℕ}
 theorem modelCountOn_cons_unit_eq_substLit {l : Literal V} {φ : CNF V} {U : Finset V}
     (hl : l.1 ∈ U) :
     CNF.modelCountOn (([l] : Clause V) :: φ) U = (substLit l φ).modelCountOn (U.erase l.1) := by
-  let extU (σ : U → Bool) (v : V) : Bool := if hv : v ∈ U then σ ⟨v, hv⟩ else false
-  let extE (τ : U.erase l.1 → Bool) (v : V) : Bool :=
-    if hv : v ∈ U.erase l.1 then τ ⟨v, hv⟩ else false
-  let ins (τ : U.erase l.1 → Bool) (u : U) : Bool :=
-    if h : u.val = l.1 then l.2 else τ ⟨u.val, Finset.mem_erase.mpr ⟨h, u.property⟩⟩
-  have heval_ins (τ : U.erase l.1 → Bool) :
-      Function.update (extE τ) l.1 l.2 = extU (ins τ) := by
+  let ins (b : Bool) (τ : U.erase l.1 → Bool) (u : U) : Bool :=
+    if h : u.val = l.1 then b else τ ⟨u.val, Finset.mem_erase.mpr ⟨h, u.property⟩⟩
+  have hext (b τ) :
+      extDeclared U (ins b τ) = Function.update (extDeclared (U.erase l.1) τ) l.1 b := by
     funext v
-    by_cases hv : v = l.1
-    · subst hv
-      simp only [Function.update_self, extU, hl, ↓reduceDIte, ins]
-    · rw [Function.update_of_ne hv]
-      by_cases hvU : v ∈ U
-      · have hvE : v ∈ U.erase l.1 := Finset.mem_erase.mpr ⟨hv, hvU⟩
-        simp only [extE, hvE, ↓reduceDIte, extU, hvU, ins, hv]
-      · have hvE : v ∉ U.erase l.1 := fun h => hvU (Finset.mem_of_mem_erase h)
-        simp only [extE, hvE, ↓reduceDIte, extU, hvU]
-  have heval_cons (σ : U → Bool) : CNF.eval (extU σ) (([l] : Clause V) :: φ) = true ↔
-      σ ⟨l.1, hl⟩ = l.2 ∧ φ.eval (extU σ) = true := by
-    rw [CNF.eval_cons, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_eq_true,
-      Literal.eval_eq_true_iff]
-    simp only [extU, hl, ↓reduceDIte]
-  have hins (σ : U → Bool) (hσ : σ ⟨l.1, hl⟩ = l.2) :
-      ins (fun u => σ ⟨u.val, Finset.mem_of_mem_erase u.property⟩) = σ := by
-    funext ⟨v, hv⟩
-    by_cases hvl : v = l.1
-    · subst hvl
-      simpa only [ins, ↓reduceDIte] using hσ.symm
-    · simp only [ins, hvl, ↓reduceDIte]
-  let e : {σ : U → Bool // CNF.eval (extU σ) (([l] : Clause V) :: φ) = true} ≃
-      {τ : U.erase l.1 → Bool // (substLit l φ).eval (extE τ) = true} :=
-    { toFun := fun ⟨σ, hσ⟩ =>
-        ⟨fun u => σ ⟨u.val, Finset.mem_of_mem_erase u.property⟩, by
-          rw [eval_substLit, heval_ins (fun u => σ ⟨u.val, Finset.mem_of_mem_erase u.property⟩),
-            hins σ ((heval_cons σ).1 hσ).1]
-          exact ((heval_cons σ).1 hσ).2⟩
-      invFun := fun ⟨τ, hτ⟩ =>
-        ⟨ins τ, (heval_cons _).2 ⟨by simp only [ins, ↓reduceDIte],
-          by rwa [eval_substLit, heval_ins] at hτ⟩⟩
-      left_inv := fun ⟨σ, hσ⟩ => Subtype.ext (hins σ ((heval_cons σ).1 hσ).1)
-      right_inv := fun ⟨τ, _⟩ => by
-        apply Subtype.ext
-        funext ⟨v, hv⟩
-        have hne : v ≠ l.1 := (Finset.mem_erase.mp hv).1
-        simp only [ins, hne, ↓reduceDIte] }
-  simpa only [modelCountOn, Fintype.card_subtype] using Fintype.card_congr e
+    by_cases hv : v = l.1 <;> by_cases hvU : v ∈ U <;> simp [extDeclared, ins, hv, hvU, hl]
+  rw [modelCountOn_eq_sum_ite, modelCountOn_eq_sum_ite, ← Fintype.sum_equiv
+    ⟨fun p : Bool × (U.erase l.1 → Bool) => ins p.1 p.2,
+     fun σ => (σ ⟨l.1, hl⟩, fun u => σ ⟨u.val, Finset.mem_of_mem_erase u.property⟩),
+     fun ⟨_, _⟩ => Prod.ext (by simp [ins])
+       (funext fun ⟨_, hv⟩ => by simp [ins, (Finset.mem_erase.mp hv).1]),
+     fun _ => funext fun ⟨v, _⟩ => by by_cases h : v = l.1 <;> simp_all [ins]⟩ _ _ fun _ => rfl,
+    Fintype.sum_prod_type, Fintype.sum_bool]
+  cases hb : l.2 <;> simp [hext, eval_cons, Clause.eval_cons, Clause.eval_nil, eval_substLit,
+    Literal.eval_eq_true_iff, hb]
 
 /-- Sequentially substitute a list of literals into `φ`. -/
 @[expose] def substLits (lits : List (Literal V)) (φ : CNF V) : CNF V :=
@@ -537,22 +391,22 @@ theorem modelCountOn_cons_unit_eq_substLit {l : Literal V} {φ : CNF V} {U : Fin
 @[expose] def eraseLits (lits : List (Literal V)) (U : Finset V) : Finset V :=
   lits.foldl (fun S l => S.erase l.1) U
 
+private theorem mem_erase_of_nodup {l : Literal V} {rest : List (Literal V)} {U : Finset V}
+    (hnot : l.1 ∉ rest.map Prod.fst) (hsub : ∀ l' ∈ l :: rest, l'.1 ∈ U) :
+    ∀ l' ∈ rest, l'.1 ∈ U.erase l.1 := fun l' hl' =>
+  Finset.mem_erase.mpr ⟨fun h => hnot (List.mem_map.mpr ⟨l', hl', h⟩), hsub l' (.tail _ hl')⟩
+
 /-- Erasing `lits` with distinct variables contained in `U` decreases `U.card` by `lits.length`. -/
 theorem card_eraseLits_add {lits : List (Literal V)} {U : Finset V}
     (hnodup : (lits.map Prod.fst).Nodup) (hsub : ∀ l ∈ lits, l.1 ∈ U) :
     (eraseLits lits U).card + lits.length = U.card := by
-  have herase (ls : List (Literal V)) (S : Finset V) :
-      eraseLits ls S = S \ (ls.map Prod.fst).toFinset := by
-    induction ls generalizing S with
-    | nil => simp [eraseLits]
-    | cons l ls ih =>
-      change eraseLits ls (S.erase l.1) = _
-      rw [ih, ← Finset.sdiff_singleton_eq_erase, sdiff_sdiff, List.map_cons,
-        List.toFinset_cons, Finset.insert_eq]
-  rw [herase, ← List.length_map (as := lits) Prod.fst, ← List.toFinset_card_of_nodup hnodup]
-  exact Finset.card_sdiff_add_card_eq_card (fun v hv => by
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
-    exact hsub l hl)
+  induction lits generalizing U with
+  | nil => rfl
+  | cons l rest ih =>
+    rw [List.map_cons, List.nodup_cons] at hnodup
+    rw [eraseLits, List.foldl_cons, List.length_cons, ← Nat.add_assoc, ← eraseLits,
+      ih hnodup.2 (mem_erase_of_nodup hnodup.1 hsub),
+      Finset.card_erase_add_one (hsub l (.head _))]
 
 /-- `substLits` preserves `vars.toFinset ⊆ eraseLits lits U` when `φ.vars.toFinset ⊆ U`. -/
 theorem vars_substLits_subset {lits : List (Literal V)} {φ : CNF V} {U : Finset V}
@@ -560,9 +414,7 @@ theorem vars_substLits_subset {lits : List (Literal V)} {φ : CNF V} {U : Finset
     (substLits lits φ).vars.toFinset ⊆ eraseLits lits U := by
   induction lits generalizing φ U with
   | nil => exact hvars
-  | cons l rest ih =>
-    refine ih ((vars_substLit_subset l φ).trans ?_)
-    exact Finset.erase_subset_erase l.1 hvars
+  | cons l _ ih => exact ih ((vars_substLit_subset l φ).trans (Finset.erase_subset_erase l.1 hvars))
 
 /-- `substLits` preserves clause-width bounds. -/
 theorem length_le_of_mem_substLits {lits : List (Literal V)} {φ : CNF V} {k : ℕ}
@@ -578,17 +430,10 @@ private theorem substLit_map_units (l : Literal V) (rest : List (Literal V))
   induction rest with
   | nil => rfl
   | cons l' rs ihr =>
-    have hne_var : l'.1 ≠ l.1 := fun heq =>
-      hnodup (List.mem_map.mpr ⟨l', List.mem_cons_self, heq⟩)
-    have hne1 : l ≠ l' := fun h => hne_var (congrArg Prod.fst h).symm
-    have hne2 : decide (l' ≠ Std.Sat.Literal.negate l) = true := by
-      refine decide_eq_true fun h => hne_var ?_
-      rw [h]
-      cases l.2 <;> rfl
-    have htail : l.1 ∉ rs.map Prod.fst := fun h => hnodup (List.mem_cons_of_mem _ h)
-    rw [List.map_cons, substLit, List.filterMap_cons]
-    simp only [List.mem_singleton, hne1, ↓reduceIte, List.filter_cons, hne2, List.filter_nil]
-    exact congrArg ([l'] :: ·) (ihr htail)
+    simp only [List.map_cons, List.mem_cons, not_or] at hnodup
+    have hne1 : l ≠ l' := fun h => hnodup.1 (congrArg Prod.fst h)
+    have hne2 : l' ≠ Std.Sat.Literal.negate l := fun h => hnodup.1 (congrArg Prod.fst h).symm
+    simpa [substLit, hne1, hne2] using ihr hnodup.2
 
 /-- Conjoining unit clauses `[l]` for `l ∈ lits` with distinct variables in `U` has the same model
 count on `U` as `substLits lits φ` on `eraseLits lits U`. -/
@@ -600,19 +445,9 @@ theorem modelCountOn_append_units_eq_substLits {lits : List (Literal V)} {φ : C
   | nil => rfl
   | cons l rest ih =>
     rw [List.map_cons, List.nodup_cons] at hnodup
-    have hlU : l.1 ∈ U := hsub l List.mem_cons_self
-    have hrest : ∀ l' ∈ rest, l'.1 ∈ U.erase l.1 := by
-      intro l' hl'
-      refine Finset.mem_erase.mpr ⟨fun heq => hnodup.1 ?_, hsub l' (List.mem_cons_of_mem _ hl')⟩
-      exact List.mem_map.mpr ⟨l', hl', heq⟩
-    have hcomm :=
-      modelCountOn_cons_unit_eq_substLit (φ := rest.map (fun x => ([x] : Clause V)) ++ φ) hlU
-    have hsubst_units : substLit l (rest.map (fun x => ([x] : Clause V)) ++ φ) =
-        rest.map (fun x => ([x] : Clause V)) ++ substLit l φ := by
-      rw [substLit, List.filterMap_append, ← substLit, ← substLit,
-        substLit_map_units l rest hnodup.1]
-    rw [List.map_cons, List.cons_append, hcomm, hsubst_units]
-    exact ih hnodup.2 hrest
+    rw [List.map_cons, List.cons_append, modelCountOn_cons_unit_eq_substLit (hsub l (.head _)),
+      substLit, List.filterMap_append, ← substLit, ← substLit, substLit_map_units l rest hnodup.1]
+    exact ih hnodup.2 (mem_erase_of_nodup hnodup.1 hsub)
 
 /-- Search-tree state for variable-eliminating CNF branching: remaining `unassigned` variables and
 residual `formula`. -/
@@ -632,12 +467,25 @@ structure ClauseBranchState (V : Type*) where
 @[expose] def pivotClause (k : ℕ) (s : ClauseBranchState V) : Option (Clause V) :=
   if [] ∈ s.formula then none else s.formula.find? (isPivotClause k s.unassigned)
 
-private theorem mem_and_isPivotClause_of_pivotClause_eq_some {k : ℕ} {s : ClauseBranchState V}
-    {c : Clause V} (hpiv : pivotClause k s = some c) :
-    c ∈ s.formula ∧ isPivotClause k s.unassigned c = true := by
+private theorem isPivotClause_eq_true {k : ℕ} {U : Finset V} {c : Clause V} :
+    isPivotClause k U c = true ↔
+      isTautClause c = false ∧ (∀ l ∈ c, l.1 ∈ U) ∧ 1 ≤ c.dedup.length ∧ c.dedup.length ≤ k := by
+  simp only [isPivotClause, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true,
+    decide_eq_true_eq, and_assoc]
+
+private theorem pivotClause_spec {k : ℕ} {s : ClauseBranchState V} {c : Clause V}
+    (hpiv : pivotClause k s = some c) :
+    c ∈ s.formula ∧ c.dedup.length ≤ k ∧
+      ∀ lits ∈ clausePrefixLitsList c.dedup,
+        (lits.map Prod.fst).Nodup ∧ ∀ l ∈ lits, l.1 ∈ s.unassigned := by
   unfold pivotClause at hpiv
   split_ifs at hpiv
-  exact ⟨List.mem_of_find?_eq_some hpiv, List.find?_some hpiv⟩
+  obtain ⟨htaut, hallU, _, hlenk⟩ := isPivotClause_eq_true.mp (List.find?_some hpiv)
+  refine ⟨List.mem_of_find?_eq_some hpiv, hlenk, fun lits hlits => ?_⟩
+  have hsub := map_fst_sublist_of_mem_clausePrefixLitsList hlits
+  refine ⟨hsub.nodup (nodup_map_fst_dedup_of_not_isTautClause htaut), fun l hl => ?_⟩
+  obtain ⟨l', hl', heq⟩ := List.mem_map.mp (hsub.subset (List.mem_map_of_mem hl))
+  exact heq ▸ hallU l' (List.mem_dedup.mp hl')
 
 /-- **Disjoint prefix `k`-clause `BranchingTree`** on `ClauseBranchState V`, measured by
 `s.unassigned.card` with branching vector `prefixSteps k = [1, 2, …, k]`. -/
@@ -655,45 +503,23 @@ private theorem mem_and_isPivotClause_of_pivotClause_eq_some {k : ℕ} {s : Clau
   steps_pos _ hd := prefixSteps_pos hd
   children_steps s hleaf := by
     cases hpiv : pivotClause k s with
-    | none =>
-      simp only [hpiv, Option.isNone_none, Bool.true_eq_false] at hleaf
+    | none => simp [hpiv] at hleaf
     | some c =>
-      obtain ⟨_, hpred⟩ := mem_and_isPivotClause_of_pivotClause_eq_some hpiv
-      simp only [isPivotClause, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true,
-        decide_eq_true_eq] at hpred
-      obtain ⟨⟨htaut, hallU⟩, _, hlenk⟩ := hpred
-      have hnodup_c : (c.dedup.map Prod.fst).Nodup := nodup_map_fst_dedup_of_not_isTautClause htaut
+      obtain ⟨_, hlenk, hspec⟩ := pivotClause_spec hpiv
       refine ⟨prefixSteps c.dedup.length, prefixSteps_sublist hlenk, ?_⟩
-      rw [← map_length_clausePrefixLitsList c.dedup]
-      have hsame : List.Forall₂
-          (fun lits => fun d =>
-            (eraseLits lits s.unassigned).card + d ≤ s.unassigned.card)
-          (clausePrefixLitsList c.dedup) ((clausePrefixLitsList c.dedup).map List.length) := by
-        refine List.forall₂_map_right_iff.mpr (List.forall₂_same.mpr fun lits hlits => ?_)
-        have hsub_fst := map_fst_sublist_of_mem_clausePrefixLitsList hlits
-        have hnodup_lits : (lits.map Prod.fst).Nodup := hsub_fst.nodup hnodup_c
-        have hU_lits : ∀ l ∈ lits, l.1 ∈ s.unassigned := by
-          intro l hl
-          have hf_mem : l.1 ∈ c.dedup.map Prod.fst :=
-            hsub_fst.subset (List.mem_map_of_mem hl)
-          obtain ⟨l', hl', heq⟩ := List.mem_map.mp hf_mem
-          exact heq ▸ hallU l' (List.mem_dedup.mp hl')
-        exact (card_eraseLits_add hnodup_lits hU_lits).le
-      exact List.forall₂_map_left_iff.mpr hsame
+      rw [← map_length_clausePrefixLitsList c.dedup, List.forall₂_map_left_iff,
+        List.forall₂_map_right_iff, List.forall₂_same]
+      exact fun lits hlits => (card_eraseLits_add (hspec lits hlits).1 (hspec lits hlits).2).le
 
 private theorem valid_preserved {k : ℕ} {u child : ClauseBranchState V}
-    (hleaf : (clausePrefixTree k).isLeaf u = false)
     (hchild : child ∈ (clausePrefixTree k).children u)
     (hwid : ∀ c ∈ u.formula, c.length ≤ k)
     (hvars : u.formula.vars.toFinset ⊆ u.unassigned) :
     (∀ c ∈ child.formula, c.length ≤ k) ∧ child.formula.vars.toFinset ⊆ child.unassigned := by
-  dsimp only [clausePrefixTree] at hleaf hchild
-  cases hpiv : pivotClause k u with
-  | none => simp only [hpiv, Option.isNone_none, Bool.true_eq_false] at hleaf
-  | some c =>
-    simp only [hpiv, List.mem_map] at hchild
-    obtain ⟨lits, _, rfl⟩ := hchild
-    exact ⟨length_le_of_mem_substLits hwid, vars_substLits_subset hvars⟩
+  dsimp only [clausePrefixTree] at hchild
+  cases hpiv : pivotClause k u <;> simp only [hpiv, List.not_mem_nil, List.mem_map] at hchild
+  obtain ⟨_, _, rfl⟩ := hchild
+  exact ⟨length_le_of_mem_substLits hwid, vars_substLits_subset hvars⟩
 
 private theorem reachable_valid {k : ℕ} {s₀ u : ClauseBranchState V}
     (hreach : (clausePrefixTree k).Reachable s₀ u)
@@ -702,7 +528,7 @@ private theorem reachable_valid {k : ℕ} {s₀ u : ClauseBranchState V}
     (∀ c ∈ u.formula, c.length ≤ k) ∧ u.formula.vars.toFinset ⊆ u.unassigned := by
   induction hreach with
   | refl => exact ⟨hwid₀, hvars₀⟩
-  | snoc _ hleaf hchild ih => exact valid_preserved hleaf hchild ih.1 ih.2
+  | snoc _ _ hchild ih => exact valid_preserved hchild ih.1 ih.2
 
 private theorem leaf_modelCountOn_eq {k : ℕ} {u : ClauseBranchState V}
     (hleaf : (clausePrefixTree k).isLeaf u = true)
@@ -710,32 +536,20 @@ private theorem leaf_modelCountOn_eq {k : ℕ} {u : ClauseBranchState V}
     (hvars : u.formula.vars.toFinset ⊆ u.unassigned) :
     u.formula.modelCountOn u.unassigned =
       if [] ∈ u.formula then 0 else 2 ^ u.unassigned.card := by
-  by_cases hnil : [] ∈ u.formula
-  · simp only [hnil, ↓reduceIte, modelCountOn_eq_zero_of_nil_mem hnil]
-  · simp only [hnil, ↓reduceIte]
-    have hpiv : pivotClause k u = none := Option.isNone_iff_eq_none.mp hleaf
-    simp only [pivotClause, hnil, ↓reduceIte, List.find?_eq_none] at hpiv
-    have hall_taut : ∀ c ∈ u.formula, isTautClause c = true := by
-      intro c hc
-      by_contra hnt
-      have htaut_f : isTautClause c = false := Bool.eq_false_iff.mpr hnt
-      have hc_ne : c ≠ [] := fun he => hnil (he ▸ hc)
-      have hdedup_ne : c.dedup ≠ [] := by
-        obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c hc_ne
-        exact List.ne_nil_of_mem (List.mem_dedup.mpr hl)
-      have h1 : 1 ≤ c.dedup.length := Nat.succ_le_of_lt (List.length_pos_of_ne_nil hdedup_ne)
-      have hk_c : c.dedup.length ≤ k := c.dedup_sublist.length_le.trans (hwid c hc)
-      have hallU : ∀ l ∈ c, l.1 ∈ u.unassigned := fun l hl =>
-        hvars (List.mem_toFinset.mpr (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩))
-      apply hpiv c hc
-      simp only [isPivotClause, htaut_f, Bool.not_false, Bool.true_and, Bool.and_eq_true,
-        List.all_eq_true, decide_eq_true_eq]
-      exact ⟨hallU, h1, hk_c⟩
-    have heval_true : ∀ σ : V → Bool, u.formula.eval σ = true := fun σ =>
-      (CNF.eval_eq_true_iff σ u.formula).mpr fun c hc =>
-        eval_eq_true_of_isTautClause (hall_taut c hc) σ
-    rw [modelCountOn, Finset.filter_true_of_mem fun σ _ => heval_true _, Finset.card_univ,
-      Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
+  split_ifs with hnil
+  · exact modelCountOn_eq_zero_of_nil_mem hnil _
+  · dsimp only [clausePrefixTree] at hleaf
+    have heval : ∀ σ : V → Bool, u.formula.eval σ = true := fun σ =>
+      (CNF.eval_eq_true_iff σ u.formula).mpr fun c hc => eval_eq_true_of_isTautClause (by
+        by_contra hnt
+        obtain ⟨_, hl⟩ := List.exists_mem_of_ne_nil c fun h => hnil (h ▸ hc)
+        exact Bool.false_ne_true (((by simpa [pivotClause, hnil] using hleaf :
+            ∀ c ∈ u.formula, isPivotClause k u.unassigned c = false) c hc).symm.trans <|
+          isPivotClause_eq_true.mpr ⟨Bool.eq_false_iff.mpr hnt,
+            fun l hl => hvars (List.mem_toFinset.mpr (CNF.mem_vars.mpr ⟨c, hc, l.2, hl⟩)),
+            List.length_pos_of_mem (List.mem_dedup.mpr hl),
+            c.dedup_sublist.length_le.trans (hwid c hc)⟩)) σ
+    simp [modelCountOn, heval]
 
 /-- **Exact model-count conservation across `clausePrefixTree k`.** For `φ` with each raw
 clause list of length `≤ k` (counting duplicates) and all variables in `declared`,
@@ -746,44 +560,22 @@ theorem modelCountOn_eq_sum_clausePrefixTree_leaves {k : ℕ} {φ : CNF V} {decl
     φ.modelCountOn declared =
       (((clausePrefixTree k).leaves { unassigned := declared, formula := φ }).map
         fun l => if [] ∈ l.formula then 0 else 2 ^ l.unassigned.card).sum := by
-  let s₀ : ClauseBranchState V := { unassigned := declared, formula := φ }
-  have hsum := (clausePrefixTree k).sum_leaves_eq (s := s₀)
+  rw [← (clausePrefixTree k).sum_leaves_eq (s := { unassigned := declared, formula := φ })
     (w := fun u => u.formula.modelCountOn u.unassigned) fun u _ hleaf => by
       dsimp only [clausePrefixTree] at hleaf ⊢
       cases hpiv : pivotClause k u with
-      | none => simp only [hpiv, Option.isNone_none, Bool.true_eq_false] at hleaf
+      | none => simp [hpiv] at hleaf
       | some c =>
-        obtain ⟨hc_mem, hpred⟩ := mem_and_isPivotClause_of_pivotClause_eq_some hpiv
-        simp only [isPivotClause, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true,
-          decide_eq_true_eq] at hpred
-        obtain ⟨⟨htaut, hallU⟩, _, _⟩ := hpred
-        have hnodup_c : (c.dedup.map Prod.fst).Nodup :=
-          nodup_map_fst_dedup_of_not_isTautClause htaut
-        have hpart_dedup : PartitionsModels u.formula (clausePrefixBranches c.dedup u.formula) :=
-          partitionsModels_clausePrefixBranches_of_imp fun σ hφ => by
-            rw [eval_dedup_clause]
-            exact (CNF.eval_eq_true_iff σ u.formula).mp hφ c hc_mem
-        rw [hpart_dedup.modelCountOn_eq_sum u.unassigned, clausePrefixBranches, List.map_map,
-          List.map_map]
-        congr 1
-        refine List.map_congr_left fun lits hlits => ?_
-        dsimp only [Function.comp_def]
-        have hsub_fst := map_fst_sublist_of_mem_clausePrefixLitsList hlits
-        have hnodup_lits : (lits.map Prod.fst).Nodup := hsub_fst.nodup hnodup_c
-        have hU_lits : ∀ l ∈ lits, l.1 ∈ u.unassigned := by
-          intro l hl
-          obtain ⟨l', hl', heq⟩ :=
-            List.mem_map.mp (hsub_fst.subset (List.mem_map_of_mem hl))
-          exact heq ▸ hallU l' (List.mem_dedup.mp hl')
-        exact modelCountOn_append_units_eq_substLits hnodup_lits hU_lits
-  change s₀.formula.modelCountOn s₀.unassigned = _
-  rw [← hsum]
-  congr 1
-  refine List.map_congr_left fun l hl => ?_
-  have hreach := (clausePrefixTree k).reachable_of_mem_leaves hl
-  have hleaf := (clausePrefixTree k).isLeaf_of_mem_leaves hl
-  obtain ⟨hwid_l, hvars_l⟩ := reachable_valid hreach hwid hvars
-  exact leaf_modelCountOn_eq hleaf hwid_l hvars_l
+        obtain ⟨hc_mem, _, hspec⟩ := pivotClause_spec hpiv
+        rw [(partitionsModels_clausePrefixBranches_of_imp fun σ hφ =>
+            eval_dedup_clause c σ ▸ (CNF.eval_eq_true_iff σ u.formula).mp hφ c hc_mem
+          ).modelCountOn_eq_sum u.unassigned, clausePrefixBranches, List.map_map, List.map_map]
+        exact congrArg List.sum (List.map_congr_left fun lits hlits =>
+          modelCountOn_append_units_eq_substLits (hspec lits hlits).1 (hspec lits hlits).2)]
+  refine congrArg List.sum (List.map_congr_left fun l hl => ?_)
+  obtain ⟨hwid_l, hvars_l⟩ :=
+    reachable_valid ((clausePrefixTree k).reachable_of_mem_leaves hl) hwid hvars
+  exact leaf_modelCountOn_eq ((clausePrefixTree k).isLeaf_of_mem_leaves hl) hwid_l hvars_l
 
 /-- **Satisfiability equivalence across `clausePrefixTree k`.** For a formula `φ` with
 each raw clause list of length `≤ k` (counting duplicates) and all variables in `declared`,
@@ -793,28 +585,11 @@ theorem satisfiable_iff_exists_clausePrefixTree_leaf {k : ℕ} {φ : CNF V} {dec
     φ.Satisfiable ↔
       ∃ l ∈ (clausePrefixTree k).leaves { unassigned := declared, formula := φ },
         [] ∉ l.formula := by
-  rw [← modelCount_pos_iff]
-  have hmul : φ.modelCountOn declared = 2 ^ (declared.card - φ.numVars) * φ.modelCount :=
-    modelCountOn_eq_mul_modelCount φ declared hvars
-  have hpos_iff : 0 < φ.modelCount ↔ 0 < φ.modelCountOn declared := by
-    rw [hmul]
-    have hpow : 0 < 2 ^ (declared.card - φ.numVars) := by positivity
-    exact ⟨fun h => Nat.mul_pos hpow h, fun h => Nat.pos_of_mul_pos_left h⟩
-  rw [hpos_iff, modelCountOn_eq_sum_clausePrefixTree_leaves hwid hvars, Nat.pos_iff_ne_zero,
-    ne_eq, List.sum_eq_zero_iff]
-  constructor
-  · intro hne
-    by_contra! hall
-    apply hne
-    rintro x hx
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
-    have hnil : [] ∈ l.formula := hall l hl
-    simp only [hnil, ↓reduceIte]
-  · rintro ⟨l, hl, hnil⟩ hzero
-    have hx := hzero (if [] ∈ l.formula then 0 else 2 ^ l.unassigned.card)
-      (List.mem_map_of_mem hl)
-    simp only [hnil, ↓reduceIte] at hx
-    exact (by positivity : (0 : ℕ) < 2 ^ l.unassigned.card).ne' hx
+  rw [← modelCount_pos_iff,
+    ← Nat.mul_pos_iff_of_pos_left (Nat.two_pow_pos (declared.card - φ.numVars)),
+    ← modelCountOn_eq_mul_modelCount φ declared hvars,
+    modelCountOn_eq_sum_clausePrefixTree_leaves hwid hvars, Nat.pos_iff_ne_zero]
+  simp [List.sum_eq_zero_iff]
 
 /-- **Sub-`2 ^ n` `k`-SAT branching-tree leaf bound.** For `k ≥ 1`, `clausePrefixTree k` expands any
 state on `n = declared.card` unassigned variables into at most `(2 - (1 / 2) ^ k) ^ n` leaves. -/
@@ -834,11 +609,8 @@ theorem nodeCount_clausePrefixTree_le {k : ℕ} (hk : 1 ≤ k) (s : ClauseBranch
 /-- **Golden-ratio `2`-CNF branching-tree leaf bound.** For `k = 2`, `clausePrefixTree 2` expands
 into at most `((1 + √5) / 2) ^ n` leaves (`goldenBranchFactor ^ s.unassigned.card`). -/
 theorem leafCount_clausePrefixTree_two_le (s : ClauseBranchState V) :
-    ((clausePrefixTree 2).leafCount s : ℝ) ≤ goldenBranchFactor ^ s.unassigned.card := by
-  have hchar : charSum (prefixSteps 2) goldenBranchFactor ≤ 1 := by
-    change charSum [1, 2] goldenBranchFactor ≤ 1
-    exact charSum_fibonacci.le
-  exact (clausePrefixTree 2).leafCount_le_pow one_lt_goldenBranchFactor.le hchar s
+    ((clausePrefixTree 2).leafCount s : ℝ) ≤ goldenBranchFactor ^ s.unassigned.card :=
+  (clausePrefixTree 2).leafCount_le_pow one_lt_goldenBranchFactor.le charSum_fibonacci.le s
 
 end Elimination
 

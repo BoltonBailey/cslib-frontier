@@ -120,31 +120,22 @@ theorem resample_getElem {c : Clause (Fin n)} (hc : (vbl c).Nodup) (x : ℕ → 
 theorem unresample_resample {c : Clause (Fin n)} {σ : Fin n → Bool} (hc : c.eval σ = false)
     (x : ℕ → Bool) (o : ℕ) : unresample c (resample c x o σ) = σ := by
   funext v
+  simp only [unresample]
   cases h : c.find? (fun l => l.1 == v) with
-  | some l =>
-    have hlv : l.1 = v := by simpa using List.find?_some h
-    simp only [unresample, h]
-    rw [← hlv, (Clause.eval_eq_false_iff σ c).1 hc l (List.mem_of_find?_eq_some h)]
-  | none =>
-    simp only [unresample, h]
-    exact resample_of_not_mem fun hv => by
-      obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hv
-      exact List.find?_eq_none.1 h l hl (by simp)
+  | some l => grind [Clause.eval_eq_false_iff, List.mem_of_find?_eq_some]
+  | none => exact resample_of_not_mem (by grind [List.find?_eq_none])
 
 theorem eval_resample_of_not_shares {c d : Clause (Fin n)} (h : ¬Shares c d) (x : ℕ → Bool)
     (o : ℕ) (σ : Fin n → Bool) : d.eval (resample c x o σ) = d.eval σ :=
   Clause.eval_congr fun l hl =>
-    resample_of_not_mem fun hv => h ⟨l.1, hv, List.mem_map.2 ⟨l, hl, rfl⟩⟩
+    resample_of_not_mem fun hv => h ⟨l.1, hv, List.mem_map_of_mem hl⟩
 
 /-- Resampling only reads the tape bits `x o, …, x (o + |c| - 1)`. -/
 theorem resample_congr {c : Clause (Fin n)} {x y : ℕ → Bool} {o : ℕ}
     (h : ∀ i < (vbl c).length, x (o + i) = y (o + i)) (σ : Fin n → Bool) :
     resample c x o σ = resample c y o σ := by
   funext v
-  by_cases hv : v ∈ vbl c
-  · simp only [resample, hv, ite_true]
-    exact h _ (List.idxOf_lt_length_of_mem hv)
-  · rw [resample_of_not_mem hv, resample_of_not_mem hv]
+  grind [resample, List.idxOf_lt_length_of_mem]
 
 /-! ### The machine -/
 
@@ -249,15 +240,10 @@ theorem mem_neighbors {c d : Fin φ.length} : d ∈ neighbors φ c ↔ Shares φ
 
 /-- The clauses sharing a variable with a clause are at most one more than its degree. -/
 theorem length_neighbors_le (c : Fin φ.length) : (neighbors φ c).length ≤ degree φ c + 1 := by
-  have hnd : (neighbors φ c).Nodup := (List.nodup_finRange _).filter _
-  rw [← List.toFinset_card_of_nodup hnd]
-  calc #(neighbors φ c).toFinset
-      ≤ #(insert c ({j : Fin φ.length | j ≠ c ∧ Shares φ[c] φ[j]} : Finset _)) := by
-        refine card_le_card fun j hj => ?_
-        rw [List.mem_toFinset, mem_neighbors] at hj
-        rw [mem_insert, mem_filter]
-        exact (eq_or_ne j c).imp_right fun h => ⟨mem_univ _, h, hj⟩
-    _ ≤ degree φ c + 1 := card_insert_le _ _
+  rw [← List.toFinset_card_of_nodup (l := neighbors φ c) ((List.nodup_finRange _).filter _)]
+  refine (card_le_card (t := insert c ({j | j ≠ c ∧ Shares φ[c] φ[j]} : Finset _))
+    fun j hj => ?_).trans (card_insert_le _ _)
+  grind [List.mem_toFinset, mem_neighbors]
 
 theorem getElem_mem_fin (c : Fin φ.length) : φ[c] ∈ φ := List.getElem_mem c.isLt
 
@@ -275,29 +261,16 @@ theorem move_cases (t : ℕ) (s : State n φ.length) :
     (∃ e st, move φ t s = .pop ∧ s.stack = e :: st ∧
       ∀ d ∈ neighbors φ e, φ[d].eval s.assignment = true) ∨
     (move φ t s = .stop ∧ (t ≤ s.trace.length ∨ (s.stack = [] ∧ φ.length ≤ s.ptr))) := by
-  obtain ⟨⟨stack, ptr, trace⟩, σ⟩ := s
-  cases stack with
-  | nil =>
-    by_cases hp : ptr < φ.length
-    · by_cases hc : φ[ptr].eval σ = true
-      · exact .inl ⟨by simp [move, hp, hc], rfl, hp, hc⟩
-      · by_cases ht : trace.length < t
-        · exact .inr <| .inl ⟨⟨ptr, hp⟩, by simp [move, hp, hc, ht], rfl, rfl,
-            by simpa using hc, ht⟩
-        · exact .inr <| .inr <| .inr <| .inr ⟨by simp [move, hp, hc, ht],
-            .inl (Nat.le_of_not_lt ht)⟩
-    · exact .inr <| .inr <| .inr <| .inr ⟨by simp [move, hp], .inr ⟨rfl, Nat.le_of_not_lt hp⟩⟩
-  | cons e st =>
+  rcases s with ⟨⟨_ | ⟨e, st⟩, ptr, trace⟩, σ⟩
+  · simp only [move]
+    split_ifs with hp hc ht <;> first | exact .inr (.inl ⟨⟨ptr, hp⟩, by grind⟩) | grind
+  · simp only [move]
     cases hf : (neighbors φ e).find? (fun d => !φ[d].eval σ) with
     | some d =>
-      by_cases ht : trace.length < t
-      · exact .inr <| .inr <| .inl ⟨e, st, d, by simp only [move, hf, ht, ite_true], rfl,
-          List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf, ht⟩
-      · exact .inr <| .inr <| .inr <| .inr ⟨by simp only [move, hf, ht, ite_false],
-          .inl (Nat.le_of_not_lt ht)⟩
-    | none =>
-      exact .inr <| .inr <| .inr <| .inl ⟨e, st, by simp only [move, hf], rfl,
-        fun d hd => by simpa using List.find?_eq_none.1 hf d hd⟩
+      split_ifs with ht <;> first
+        | exact .inr (.inr (.inl ⟨e, st, d, by grind [List.mem_of_find?_eq_some]⟩))
+        | grind
+    | none => exact .inr (.inr (.inr (.inl ⟨e, st, by grind [List.find?_eq_none]⟩)))
 
 /-! ### Correctness -/
 
@@ -312,71 +285,34 @@ theorem sound_init (x : ℕ → Bool) : Sound φ (init φ x) := fun _ _ => Or.in
 
 theorem sound_step (hne : ∀ c ∈ φ, c ≠ []) (k t : ℕ) (x : ℕ → Bool) {s : State n φ.length}
     (hs : Sound φ s) : Sound φ (step φ k t x s) := by
+  intro j hj
+  have := hs j
+  have := shares_self (hne _ (getElem_mem_fin j))
   rcases move_cases t s with ⟨hm, hst, hp, hev⟩ | ⟨c, hm, hst, hc, -, -⟩ |
     ⟨e, st, d, hm, -, -, -, -⟩ | ⟨e, st, hm, hst, hall⟩ | ⟨hm, -⟩ <;>
-    simp only [step, hm, apply]
-  · intro j hj
-    rcases hs j hj with h | ⟨e, he, -⟩
-    · refine .inl (h.lt_or_eq.resolve_right fun h' => ?_)
-      have hj' : j = ⟨s.ptr, hp⟩ := Fin.ext h'.symm
-      subst hj'
-      rw [hev] at hj
-      cases hj
-    · simp [hst] at he
-  · intro j hj
-    by_cases hsh : Shares φ[c] φ[j]
-    · exact .inr ⟨c, List.mem_singleton_self c, hsh⟩
-    · rw [eval_resample_of_not_shares hsh] at hj
-      rcases hs j hj with h | ⟨e, he, -⟩
-      · refine .inl (h.lt_or_eq.resolve_right fun h' => ?_)
-        have hjc : j = c := Fin.ext (h'.symm.trans hc.symm)
-        subst hjc
-        exact hsh (shares_self (hne _ (getElem_mem_fin j)))
-      · simp [hst] at he
-  · intro j hj
-    by_cases hsh : Shares φ[d] φ[j]
-    · exact .inr ⟨d, List.mem_cons_self, hsh⟩
-    · rw [eval_resample_of_not_shares hsh] at hj
-      exact (hs j hj).imp id fun ⟨e, he, hshe⟩ => ⟨e, List.mem_cons_of_mem _ he, hshe⟩
-  · intro j hj
-    refine (hs j hj).imp id ?_
-    rw [hst, List.tail_cons]
-    rintro ⟨e', he', hshe⟩
-    rcases List.mem_cons.1 he' with rfl | he'
-    · rw [hall j (mem_neighbors.2 hshe)] at hj
-      cases hj
-    · exact ⟨e', he', hshe⟩
-  · exact hs
+    simp only [step, hm, apply] at hj ⊢ <;>
+    grind [eval_resample_of_not_shares, List.tail_cons, mem_neighbors]
 
 /-- When `Solve` has finished its scan with no active `Fix` call, the assignment satisfies `φ`. -/
 theorem eval_of_sound {s : State n φ.length} (hs : Sound φ s) (hst : s.stack = [])
     (hp : φ.length ≤ s.ptr) : φ.eval s.assignment = true := by
-  rw [CNF.eval_eq_true_iff]
-  intro c hc
+  refine (CNF.eval_eq_true_iff _ _).2 fun _ hc => ?_
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hc
-  by_contra hf
-  rcases hs ⟨i, hi⟩ (Bool.eq_false_iff.2 hf) with h | ⟨e, he, -⟩
-  · omega
-  · simp [hst] at he
+  have := hs ⟨i, hi⟩
+  grind
 
 theorem sound_run (hne : ∀ c ∈ φ, c ≠ []) (k t : ℕ) (x : ℕ → Bool) (N : ℕ) :
-    Sound φ (run φ k t x N) := by
-  induction N with
-  | zero => exact sound_init x
-  | succ N ih => exact sound_step hne k t x ih
+    Sound φ (run φ k t x N) :=
+  Nat.rec (sound_init x) (fun _ => sound_step hne k t x) N
 
 /-- `Solve` calls `Fix` on the first violated clause: in a sound state, every clause before the one
 it fixes is satisfied. -/
 theorem eval_of_lt_of_move_eq_root {t : ℕ} {s : State n φ.length} (hs : Sound φ s)
     {c : Fin φ.length} (hm : move φ t s = .root c) {j : Fin φ.length} (hj : j < c) :
     φ[j].eval s.assignment = true := by
-  rcases move_cases t s with ⟨hm', -⟩ | ⟨c', hm', hst, hc', -⟩ | ⟨_, _, _, hm', -⟩ |
-    ⟨_, _, hm', -⟩ | ⟨hm', -⟩ <;> rw [hm] at hm' <;> cases hm'
-  by_contra hf
-  rcases hs j (Bool.eq_false_iff.2 hf) with h | ⟨e, he, -⟩
-  · have : j.val < c.val := hj
-    omega
-  · simp [hst] at he
+  have := move_cases t s
+  have := hs j
+  grind
 
 /-! ### Termination -/
 
@@ -387,32 +323,13 @@ def potential (t : ℕ) (s : State n φ.length) : ℕ :=
 
 theorem potential_step_lt (k t : ℕ) (x : ℕ → Bool) {s : State n φ.length}
     (hm : move φ t s ≠ .stop) : potential φ t (step φ k t x s) < potential φ t s := by
-  rcases move_cases t s with ⟨hm', -, hp, -⟩ | ⟨c, hm', hst, hc, -, ht⟩ |
-    ⟨_, _, _, hm', -, -, -, ht⟩ | ⟨_, _, hm', hst, -⟩ | ⟨hm', -⟩
-  · simp only [potential, step, hm', apply]
-    omega
-  · have := c.isLt
-    simp only [potential, step, hm', apply, List.length_cons, hst, List.length_nil]
-    omega
-  · simp only [potential, step, hm', apply, List.length_cons]
-    omega
-  · simp only [potential, step, hm', apply, hst, List.tail_cons, List.length_cons]
-    omega
-  · exact absurd hm' hm
+  have := move_cases t s
+  grind [potential, step, apply]
 
 theorem move_eq_stop_of_potential_eq_zero {t : ℕ} {s : State n φ.length}
     (h : potential φ t s = 0) : move φ t s = .stop := by
-  rcases move_cases t s with ⟨-, -, hp, -⟩ | ⟨_, -, -, -, -, ht⟩ |
-    ⟨_, _, _, -, -, -, -, ht⟩ | ⟨_, _, -, hst, -⟩ | ⟨hm, -⟩
-  · simp only [potential] at h
-    omega
-  · simp only [potential] at h
-    omega
-  · simp only [potential] at h
-    omega
-  · simp only [potential, hst, List.length_cons] at h
-    omega
-  · exact hm
+  have := move_cases t s
+  grind [potential]
 
 theorem step_eq_self {k t : ℕ} {x : ℕ → Bool} {s : State n φ.length} (h : move φ t s = .stop) :
     step φ k t x s = s := by
@@ -423,35 +340,27 @@ theorem potential_run_add_le (k t : ℕ) (x : ℕ → Bool) (N : ℕ) :
   induction N with
   | zero => exact .inr (by simp [potential, run, init, fuel])
   | succ N ih =>
-    rcases ih with h | h
-    · exact .inl (by rwa [run_succ, step_eq_self h])
-    · by_cases hm : move φ t (run φ k t x N) = .stop
-      · exact .inl (by rwa [run_succ, step_eq_self hm])
-      · have := potential_step_lt k t x hm
-        rw [run_succ]
-        exact .inr (by omega)
+    by_cases hm : move φ t (run φ k t x N) = .stop
+    · exact .inl (by rwa [run_succ, step_eq_self hm])
+    · have := potential_step_lt k t x hm
+      grind [run_succ]
 
 /-- **Termination.** Every run with a budget of `t` resamplings stops within `m + 2 t` steps. -/
-theorem move_final_eq_stop (k t : ℕ) (x : ℕ → Bool) : move φ t (final φ k t x) = .stop := by
-  unfold final
-  rcases potential_run_add_le k t x (fuel φ t) with h | h
-  · exact h
-  · exact move_eq_stop_of_potential_eq_zero (by omega)
+theorem move_final_eq_stop (k t : ℕ) (x : ℕ → Bool) : move φ t (final φ k t x) = .stop :=
+  (potential_run_add_le k t x (fuel φ t)).elim id fun h =>
+    move_eq_stop_of_potential_eq_zero (show potential φ t (run φ k t x (fuel φ t)) = 0 by omega)
 
 theorem run_eq_final {k t : ℕ} {x : ℕ → Bool} {N : ℕ} (hN : fuel φ t ≤ N) :
-    run φ k t x N = final φ k t x := by
-  induction N, hN using Nat.le_induction with
-  | base => rfl
-  | succ N hN ih => rw [run_succ, ih, step_eq_self (move_final_eq_stop k t x)]
+    run φ k t x N = final φ k t x :=
+  Nat.le_induction rfl
+    (fun _ _ ih => by rw [run_succ, ih, step_eq_self (move_final_eq_stop k t x)]) N hN
 
 /-- A run that does not use up its budget ends with `Solve` done: no active `Fix` call and a
 finished scan. -/
 theorem final_halted {k t : ℕ} {x : ℕ → Bool} (h : ¬Exhausts φ k t x) :
     (final φ k t x).stack = [] ∧ φ.length ≤ (final φ k t x).ptr := by
-  rcases move_cases t (final φ k t x) with ⟨hm, -⟩ | ⟨_, hm, -⟩ | ⟨_, _, _, hm, -⟩ |
-    ⟨_, _, hm, -⟩ | ⟨-, ht | hh⟩ <;> try simp [move_final_eq_stop] at hm
-  · exact absurd ht h
-  · exact hh
+  have := move_cases t (final φ k t x)
+  grind [move_final_eq_stop, Exhausts]
 
 /-- **Correctness.** A run that does not use up its budget of `t` resamplings ends with a
 satisfying assignment. -/
@@ -465,9 +374,8 @@ theorem eval_final_of_not_exhausts (hne : ∀ c ∈ φ, c ≠ []) {k t : ℕ} {x
 theorem length_trace_step (k t : ℕ) (x : ℕ → Bool) (s : State n φ.length) :
     (step φ k t x s).trace.length = s.trace.length ∨
       ((step φ k t x s).trace.length = s.trace.length + 1 ∧ s.trace.length < t) := by
-  rcases move_cases t s with ⟨hm, -⟩ | ⟨c, hm, -, -, -, ht⟩ | ⟨e, st, d, hm, -, -, -, ht⟩ |
-    ⟨e, st, hm, -⟩ | ⟨hm, -⟩ <;>
-    simp only [step, hm, apply, List.length_cons, true_or, true_and] <;> omega
+  have := move_cases t s
+  grind [step, apply]
 
 theorem length_trace_le_step (k t : ℕ) (x : ℕ → Bool) (s : State n φ.length) :
     s.trace.length ≤ (step φ k t x s).trace.length := by
@@ -477,9 +385,7 @@ theorem length_trace_run_le (k t : ℕ) (x : ℕ → Bool) (N : ℕ) :
     (run φ k t x N).trace.length ≤ t := by
   induction N with
   | zero => exact Nat.zero_le _
-  | succ N ih =>
-    rw [run_succ]
-    rcases length_trace_step k t x (run φ k t x N) with h | ⟨h, ht⟩ <;> omega
+  | succ N ih => grind [run_succ, length_trace_step]
 
 theorem length_trace_final_eq {k t : ℕ} {x : ℕ → Bool} (h : Exhausts φ k t x) :
     (final φ k t x).trace.length = t :=
@@ -493,21 +399,14 @@ theorem run_budget {k t t' : ℕ} (ht : t ≤ t') (x : ℕ → Bool) (N : ℕ) :
     t ≤ (run φ k t x N).trace.length ∨ run φ k t x N = run φ k t' x N := by
   induction N with
   | zero => exact .inr rfl
-  | succ N ih =>
-    by_cases hl : t ≤ (run φ k t x N).trace.length
-    · exact .inl (hl.trans (length_trace_le_step k t x _))
-    · rw [run_succ, run_succ, ← ih.resolve_left hl, step,
-        move_eq_move_of_lt (Nat.lt_of_not_le hl) ((Nat.lt_of_not_le hl).trans_le ht)]
-      exact .inr rfl
+  | succ N ih => grind [run_succ, step, length_trace_le_step, move_eq_move_of_lt]
 
 /-- **Budget dichotomy.** For budgets `t ≤ t'`, either the run uses up the budget `t`, or the larger
 budget does not change the final state. -/
 theorem exhausts_or_final_eq {k t t' : ℕ} (ht : t ≤ t') (x : ℕ → Bool) :
     Exhausts φ k t x ∨ final φ k t' x = final φ k t x := by
-  have hf : run φ k t x (fuel φ t') = final φ k t x :=
-    run_eq_final (by simp only [fuel]; omega)
-  exact (run_budget (k := k) ht x (fuel φ t')).imp
-    (fun h' => show t ≤ (final φ k t x).trace.length from hf ▸ h') fun h' => (hf ▸ h').symm
+  have := run_budget (φ := φ) (k := k) ht x (fuel φ t')
+  grind [Exhausts, final, fuel, run_eq_final]
 
 /-- A run that uses up a budget of `t'` resamplings uses up any budget `t ≤ t'`. -/
 theorem Exhausts.mono {k t t' : ℕ} {x : ℕ → Bool} (ht : t ≤ t') (h : Exhausts φ k t' x) :
@@ -523,36 +422,26 @@ theorem final_eq_of_not_exhausts {k t t' : ℕ} {x : ℕ → Bool} (ht : t ≤ t
 
 theorem resample_congr_block {k t : ℕ} (hφ : φ.IsExactDistinct k) {x y : ℕ → Bool}
     (hxy : ∀ i < n + t * k, x i = y i) (c : Fin φ.length) {j : ℕ} (hj : j < t)
-    (σ : Fin n → Bool) : resample φ[c] x (n + j * k) σ = resample φ[c] y (n + j * k) σ := by
-  refine resample_congr (fun i hi => hxy _ ?_) σ
-  rw [List.length_map, (hφ _ (getElem_mem_fin c)).1] at hi
-  have := Nat.mul_le_mul_right k (Nat.succ_le_of_lt hj)
-  rw [Nat.succ_mul] at this
-  omega
+    (σ : Fin n → Bool) : resample φ[c] x (n + j * k) σ = resample φ[c] y (n + j * k) σ :=
+  resample_congr (fun i hi => hxy _ (by
+    have := (hφ _ (getElem_mem_fin c)).1
+    have := Nat.mul_le_mul_right k (Nat.succ_le_of_lt hj)
+    grind [Nat.succ_mul])) σ
 
 /-- A run with a budget of `t` resamplings reads only the first `n + t k` tape bits. -/
 theorem run_congr {k : ℕ} (hφ : φ.IsExactDistinct k) {t : ℕ} {x y : ℕ → Bool}
     (hxy : ∀ i < n + t * k, x i = y i) (N : ℕ) : run φ k t x N = run φ k t y N := by
   induction N with
-  | zero =>
-    simp [run, init, funext fun v : Fin n => hxy _ (v.isLt.trans_le (Nat.le_add_right _ _))]
+  | zero => simp [run, init, funext fun v : Fin n => hxy v.val (by omega)]
   | succ N ih =>
-    rw [run_succ, run_succ, ← ih]
-    simp only [step]
-    rcases move_cases t (run φ k t x N) with ⟨hm, -⟩ | ⟨c, hm, -, -, -, ht⟩ |
-      ⟨_, _, d, hm, -, -, -, ht⟩ | ⟨_, _, hm, -⟩ | ⟨hm, -⟩
-    · simp only [hm, apply]
-    · simp only [hm, apply, resample_congr_block hφ hxy c ht]
-    · simp only [hm, apply, resample_congr_block hφ hxy d ht]
-    · simp only [hm, apply]
-    · simp only [hm, apply]
+    have := move_cases t (run φ k t x N)
+    grind [run_succ, step, apply, resample_congr_block]
 
 /-- Whether a run uses up its budget of `t` resamplings depends only on the first `n + t k` tape
 bits. -/
 theorem exhausts_congr {k : ℕ} (hφ : φ.IsExactDistinct k) {t : ℕ} {x y : ℕ → Bool}
     (hxy : ∀ i < n + t * k, x i = y i) : Exhausts φ k t x ↔ Exhausts φ k t y := by
-  unfold Exhausts final
-  rw [run_congr hφ hxy]
+  simp only [Exhausts, final, run_congr hφ hxy]
 
 end Moser
 

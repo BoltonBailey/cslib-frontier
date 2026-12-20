@@ -66,10 +66,9 @@ scales `ψ.modelCount` by `2 ^ (φ.numVars - ψ.numVars)`. -/
 theorem CNF.modelCount_eq_two_pow_mul_of_eval_eq [DecidableEq V] {φ ψ : CNF V}
     (hvars : ψ.vars.toFinset ⊆ φ.vars.toFinset)
     (h : ∀ σ : V → Bool, ψ.eval σ = φ.eval σ) :
-    φ.modelCount = 2 ^ (φ.numVars - ψ.numVars) * ψ.modelCount := by
-  rw [← CNF.modelCountOn_vars φ, ← CNF.modelCountOn_eq_of_eval_eq h φ.vars.toFinset,
-    CNF.modelCountOn_eq_mul_modelCount ψ φ.vars.toFinset hvars]
-  rfl
+    φ.modelCount = 2 ^ (φ.numVars - ψ.numVars) * ψ.modelCount :=
+  (CNF.modelCountOn_vars φ).symm.trans <|
+    (CNF.modelCountOn_eq_of_eval_eq h _).symm.trans (CNF.modelCountOn_eq_mul_modelCount ψ _ hvars)
 
 /-- Subclause subsumption preserves clause truth. -/
 theorem Clause.eval_eq_true_of_subclause [DecidableEq V] {c d : Clause V}
@@ -90,9 +89,9 @@ theorem CNF.eval_filter_ne_of_subsumed [DecidableEq V] {φ : CNF V} {c d : Claus
     CNF.eval σ (φ.filter (· ≠ c)) = φ.eval σ := by
   rw [Bool.eq_iff_iff, CNF.eval_eq_true_iff, CNF.eval_eq_true_iff]
   simp only [List.mem_filter, decide_eq_true_eq]
-  exact ⟨fun h e he => if hec : e = c then
-    hec ▸ Clause.eval_eq_true_of_subclause hsub (h d ⟨hd, hne⟩) else h e ⟨he, hec⟩,
-    fun h e he => h e he.1⟩
+  exact ⟨fun h e he => if hec : e = c
+    then hec ▸ Clause.eval_eq_true_of_subclause hsub (h d ⟨hd, hne⟩)
+    else h e ⟨he, hec⟩, fun h e he => h e he.1⟩
 
 /-- Removing a subsumed clause preserves satisfiability. -/
 theorem CNF.satisfiable_filter_ne_of_subsumed [DecidableEq V] {φ : CNF V} {c d : Clause V}
@@ -130,21 +129,18 @@ theorem nodup_of_mem_countingNormalize {φ : CNF V} {C : Clause V}
 
 /-- Literal deduplication preserves clause evaluation. -/
 @[simp] theorem eval_dedup (C : Clause V) (σ : V → Bool) :
-    Clause.eval σ (List.eraseDups C) = C.eval σ := by
-  rw [Bool.eq_iff_iff]
-  simp only [Clause.eval_eq_true_iff, List.mem_eraseDups]
+    Clause.eval σ (List.eraseDups C) = C.eval σ :=
+  Bool.eq_iff_iff.mpr (by simp only [Clause.eval_eq_true_iff, List.mem_eraseDups])
 
 /-- Literal deduplication across all clauses preserves formula evaluation. -/
 @[simp] theorem eval_map_dedup (φ : CNF V) (σ : V → Bool) :
-    CNF.eval σ (φ.map List.eraseDups) = φ.eval σ := by
-  rw [Bool.eq_iff_iff, CNF.eval_eq_true_iff, CNF.eval_eq_true_iff]
-  simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, eval_dedup]
+    CNF.eval σ (φ.map List.eraseDups) = φ.eval σ :=
+  Bool.eq_iff_iff.mpr (by simp [CNF.eval_eq_true_iff])
 
 /-- Clause deduplication preserves formula evaluation. -/
 @[simp] theorem eval_dedupClauses (φ : CNF V) (σ : V → Bool) :
-    (dedupClauses φ).eval σ = φ.eval σ := by
-  rw [Bool.eq_iff_iff, ← CNF.sat_toClauseSet_iff, toClauseSet_dedupClauses,
-    CNF.sat_toClauseSet_iff]
+    (dedupClauses φ).eval σ = φ.eval σ :=
+  Bool.eq_iff_iff.mpr <| by simp only [← CNF.sat_toClauseSet_iff, toClauseSet_dedupClauses]
 
 /-- Subsumption reduction preserves formula evaluation. -/
 @[simp] theorem eval_reduce (φ : CNF V) (σ : V → Bool) :
@@ -206,23 +202,21 @@ theorem satisfiable_countingNormalize_iff (φ : CNF V) :
 
 private theorem vars_toFinset_sublist {ψ φ : CNF V} (hsub : ψ <+ φ) :
     ψ.vars.toFinset ⊆ φ.vars.toFinset := by
-  intro v
-  simp only [List.mem_toFinset, CNF.mem_vars]
-  exact fun ⟨c, hc, b, hb⟩ => ⟨c, hsub.subset hc, b, hb⟩
+  simp only [Finset.subset_iff, List.mem_toFinset, CNF.mem_vars]
+  exact fun _ ⟨c, hc, h⟩ => ⟨c, hsub.subset hc, h⟩
 
 /-- Literal deduplication preserves the occurring variable set. -/
 @[simp] theorem vars_toFinset_map_dedup (φ : CNF V) :
-    (CNF.vars (φ.map List.eraseDups)).toFinset = φ.vars.toFinset := by
-  ext v
-  simp [CNF.mem_vars, List.mem_eraseDups]
+    (CNF.vars (φ.map List.eraseDups)).toFinset = φ.vars.toFinset :=
+  Finset.ext fun _ => by simp [CNF.mem_vars, List.mem_eraseDups]
 
 /-- Clause deduplication preserves the occurring variable set. -/
 @[simp] theorem vars_toFinset_dedupClauses (φ : CNF V) :
     (dedupClauses φ).vars.toFinset = φ.vars.toFinset := by
-  refine Subset.antisymm (vars_toFinset_sublist (dedupClauses_sublist φ)) fun v hv => ?_
+  refine Subset.antisymm (vars_toFinset_sublist (dedupClauses_sublist φ)) fun _ hv => ?_
   obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.mp (List.mem_toFinset.mp hv)
-  obtain ⟨d, hd, hdeq⟩ := mem_toClauseSet.mp
-    (toClauseSet_dedupClauses φ ▸ mem_toClauseSet.mpr ⟨c, hc, rfl⟩)
+  obtain ⟨d, hd, hdeq⟩ :=
+    mem_toClauseSet.mp (toClauseSet_dedupClauses φ ▸ mem_toClauseSet.mpr ⟨c, hc, rfl⟩)
   exact List.mem_toFinset.mpr (CNF.mem_vars.mpr
     ⟨d, hd, b, List.mem_toFinset.mp (hdeq ▸ List.mem_toFinset.mpr hb)⟩)
 
@@ -314,12 +308,9 @@ private theorem vars_length_sublist_le {ψ φ : CNF V} (hsub : ψ <+ φ) :
 /-- Literal deduplication does not increase total literal occurrences (`φ.vars.length`). -/
 theorem vars_length_map_dedup_le (φ : CNF V) :
     (CNF.vars (φ.map List.eraseDups)).length ≤ φ.vars.length := by
-  rw [CNF.length_vars, CNF.length_vars, List.map_map]
-  induction φ with
-  | nil => exact le_rfl
-  | cons c _ ih =>
-    simp only [List.map_cons, Function.comp_apply, List.sum_cons]
-    exact Nat.add_le_add (List.eraseDups_sublist (l := c)).length_le ih
+  rw [CNF.length_vars, CNF.length_vars]
+  exact List.rec le_rfl
+    (fun c _ ih => Nat.add_le_add (List.eraseDups_sublist (l := c)).length_le ih) φ
 
 /-- Clause deduplication does not increase total literal occurrences. -/
 theorem vars_length_dedupClauses_le (φ : CNF V) :

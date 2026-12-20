@@ -87,10 +87,8 @@ omit [DecidableEq V] in
 /-- If `φ.findUnit? = some l`, then the unit clause `[l]` belongs to `φ`. -/
 theorem mem_of_findUnit?_eq_some {φ : CNF V} {l : Literal V} (h : φ.findUnit? = some l) :
     [l] ∈ φ := by
-  rw [findUnit?, List.findSome?_eq_some_iff] at h
-  obtain ⟨_, c, _, rfl, hc, -⟩ := h
-  obtain rfl := Clause.unit?_eq_some_iff.mp hc
-  simp
+  obtain ⟨_, _, _, rfl, hc, -⟩ := List.findSome?_eq_some_iff.mp h
+  simp [Clause.unit?_eq_some_iff.mp hc]
 
 omit [DecidableEq V] in
 /-- If `φ.findUnit? = some l`, then `l.1` occurs in `φ`. -/
@@ -102,8 +100,7 @@ omit [DecidableEq V] in
 /-- `φ.findUnit? = none` holds iff `φ` contains no unit clauses. -/
 theorem findUnit?_eq_none_iff {φ : CNF V} :
     φ.findUnit? = none ↔ ∀ c ∈ φ, c.length ≠ 1 := by
-  rw [findUnit?, List.findSome?_eq_none_iff]
-  simp [Clause.unit?_eq_none_iff]
+  simp [findUnit?, Clause.unit?_eq_none_iff]
 
 /-! ### Single-unit forcing and model-count conservation -/
 
@@ -111,25 +108,21 @@ omit [DecidableEq V] in
 /-- Any model of a formula containing the unit clause `[l]` sets `l.1` to `l.2`. -/
 theorem eval_eq_of_mem_singleton {φ : CNF V} {l : Literal V} (hl : [l] ∈ φ)
     {σ : V → Bool} (hσ : φ.eval σ = true) : σ l.1 = l.2 := by
-  have hc := (CNF.eval_eq_true_iff σ φ).mp hσ [l] hl
-  simpa [Clause.eval, Literal.eval] using hc
+  simpa [Clause.eval, Literal.eval] using (CNF.eval_eq_true_iff σ φ).mp hσ [l] hl
 
 /-- For a unit clause `[l] ∈ φ`, `φ` holds under `σ` iff `σ l.1 = l.2` and `φ.restrict l.1 l.2`
 holds under `σ`. -/
 theorem eval_restrict_of_mem_singleton {φ : CNF V} {l : Literal V} (hl : [l] ∈ φ) (σ : V → Bool) :
-    φ.eval σ = true ↔ σ l.1 = l.2 ∧ (φ.restrict l.1 l.2).eval σ = true := by
-  constructor
-  · intro hσ
-    have hval := eval_eq_of_mem_singleton hl hσ
-    exact ⟨hval, (eval_restrict_of_eq hval).symm ▸ hσ⟩
-  · rintro ⟨hval, hres⟩
-    rwa [eval_restrict_of_eq hval] at hres
+    φ.eval σ = true ↔ σ l.1 = l.2 ∧ (φ.restrict l.1 l.2).eval σ = true :=
+  ⟨fun h => ⟨eval_eq_of_mem_singleton hl h,
+      (eval_restrict_of_eq (eval_eq_of_mem_singleton hl h)).trans h⟩,
+   fun ⟨hval, hres⟩ => (eval_restrict_of_eq hval).symm.trans hres⟩
 
 /-- Propagating a unit clause `[l] ∈ φ` preserves satisfiability. -/
 theorem satisfiable_restrict_of_mem_singleton {φ : CNF V} {l : Literal V} (hl : [l] ∈ φ) :
-    (φ.restrict l.1 l.2).Satisfiable ↔ φ.Satisfiable := by
-  rw [satisfiable_restrict_iff]
-  exact exists_congr fun _ => and_iff_right_of_imp (eval_eq_of_mem_singleton hl)
+    (φ.restrict l.1 l.2).Satisfiable ↔ φ.Satisfiable :=
+  (satisfiable_restrict_iff φ l.1 l.2).trans
+    (exists_congr fun _ => and_iff_right_of_imp (eval_eq_of_mem_singleton hl))
 
 /-- Propagating a unit clause `[l] ∈ φ` on `l.1 ∈ declared` preserves `CNF.modelCountOn` on
 `declared.erase l.1`. -/
@@ -144,12 +137,10 @@ theorem modelCount_restrict_of_mem_singleton {φ : CNF V} {l : Literal V} (hl : 
     φ.modelCount =
       2 ^ (φ.numVars - 1 - (φ.restrict l.1 l.2).numVars) * (φ.restrict l.1 l.2).modelCount := by
   have hlvars : l.1 ∈ φ.vars.toFinset :=
-    List.mem_toFinset.mpr (mem_vars.mpr ⟨[l], hl, l.2, List.mem_cons_self⟩)
+    List.mem_toFinset.mpr (mem_vars.mpr ⟨[l], hl, l.2, .head _⟩)
   rw [← modelCountOn_vars φ, modelCountOn_restrict_of_mem_singleton hl hlvars,
-    modelCountOn_eq_mul_modelCount (φ.restrict l.1 l.2) (φ.vars.toFinset.erase l.1)
-      vars_restrict_subset,
-    Finset.card_erase_of_mem hlvars]
-  rfl
+    modelCountOn_eq_mul_modelCount (φ.restrict l.1 l.2) _ vars_restrict_subset,
+    Finset.card_erase_of_mem hlvars, ← numVars]
 
 /-! ### Single-step and iterated unit propagation -/
 
@@ -171,20 +162,13 @@ theorem unitPropagateStep_of_some {φ : CNF V} {l : Literal V} (h : φ.findUnit?
 /-- One step of unit propagation preserves satisfiability. -/
 theorem satisfiable_unitPropagateStep_iff (φ : CNF V) :
     φ.unitPropagateStep.Satisfiable ↔ φ.Satisfiable := by
-  cases h : φ.findUnit? with
-  | none => simp [unitPropagateStep_of_none h]
-  | some l =>
-    rw [unitPropagateStep_of_some h]
-    exact satisfiable_restrict_of_mem_singleton (mem_of_findUnit?_eq_some h)
+  cases h : φ.findUnit? <;>
+    simp [unitPropagateStep, h, satisfiable_restrict_of_mem_singleton, mem_of_findUnit?_eq_some]
 
 /-- One step of unit propagation does not increase clause count. -/
 theorem length_unitPropagateStep_le (φ : CNF V) :
     φ.unitPropagateStep.length ≤ φ.length := by
-  cases h : φ.findUnit? with
-  | none => simp [unitPropagateStep_of_none h]
-  | some l =>
-    rw [unitPropagateStep_of_some h]
-    exact length_restrict_le φ l.1 l.2
+  cases h : φ.findUnit? <;> simp [unitPropagateStep, h, length_restrict_le]
 
 /-- Structural fuel helper for iterated unit propagation. -/
 @[expose] def unitPropagateWithTrailAux : ℕ → CNF V → List (Literal V) × CNF V
@@ -209,57 +193,50 @@ the list of propagated unit literals and the resulting unit-free CNF. -/
 @[expose] def unitTrail (φ : CNF V) : List (Literal V) :=
   (φ.unitPropagateWithTrail).1
 
+@[local simp]
 private theorem unitPropagateWithTrailAux_of_none {n : ℕ} {φ : CNF V} (h : φ.findUnit? = none) :
     unitPropagateWithTrailAux n φ = ([], φ) := by
-  cases n with
-  | zero => rfl
-  | succ k => simp [unitPropagateWithTrailAux, h]
+  cases n <;> simp [unitPropagateWithTrailAux, h]
 
 private theorem unitPropagateWithTrailAux_eq_of_le {n m : ℕ} {φ : CNF V}
     (hn : φ.length ≤ n) (hm : φ.length ≤ m) :
     unitPropagateWithTrailAux n φ = unitPropagateWithTrailAux m φ := by
   fun_induction unitPropagateWithTrailAux n φ generalizing m with
-  | case1 φ => -- fuel exhausted
-    obtain rfl : φ = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hn)
-    exact (unitPropagateWithTrailAux_of_none (φ := []) rfl).symm
-  | case2 k φ hnone => exact (unitPropagateWithTrailAux_of_none hnone).symm -- no unit clause
-  | case3 k φ l hunit res ih => -- unit clause [l]: propagate
-    have hpos : 0 < φ.length := List.length_pos_of_mem (mem_of_findUnit?_eq_some hunit)
+  | case1 φ =>
+    simp [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hn),
+      unitPropagateWithTrailAux_of_none (φ := []) rfl]
+  | case2 _ _ hnone => simp [hnone]
+  | case3 _ φ l hunit res ih =>
+    have hlt := length_restrict_lt (mem_of_findUnit?_eq_some hunit) List.mem_cons_self
     obtain ⟨m', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : m ≠ 0)
-    have hlt : (φ.restrict l.1 l.2).length < φ.length :=
-      length_restrict_lt (mem_of_findUnit?_eq_some hunit) List.mem_cons_self
     simp [unitPropagateWithTrailAux, hunit, res, ih (by omega) (by omega : _ ≤ m')]
-
-private theorem unitPropagateWithTrail_of_none {φ : CNF V} (h : φ.findUnit? = none) :
-    φ.unitPropagateWithTrail = ([], φ) :=
-  unitPropagateWithTrailAux_of_none h
 
 private theorem unitPropagateWithTrail_of_some {φ : CNF V} {l : Literal V}
     (h : φ.findUnit? = some l) :
     φ.unitPropagateWithTrail =
       (l :: (φ.restrict l.1 l.2).unitTrail, (φ.restrict l.1 l.2).unitPropagate) := by
-  have hpos : 0 < φ.length := List.length_pos_of_mem (mem_of_findUnit?_eq_some h)
-  obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hpos)
-  have hlt : (φ.restrict l.1 l.2).length < φ.length :=
-    length_restrict_lt (mem_of_findUnit?_eq_some h) List.mem_cons_self
-  have hfuel : unitPropagateWithTrailAux k (φ.restrict l.1 l.2) =
-      (φ.restrict l.1 l.2).unitPropagateWithTrail :=
-    unitPropagateWithTrailAux_eq_of_le (by omega) le_rfl
+  have hlt := length_restrict_lt (mem_of_findUnit?_eq_some h) List.mem_cons_self
+  obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : φ.length ≠ 0)
   rw [unitPropagateWithTrail, hk]
-  simp only [unitPropagateWithTrailAux, h, hfuel, unitTrail, unitPropagate]
+  simp [unitPropagateWithTrailAux, h, unitTrail, unitPropagate, unitPropagateWithTrail,
+    unitPropagateWithTrailAux_eq_of_le (by omega : (φ.restrict l.1 l.2).length ≤ k) le_rfl]
 
+@[local simp]
 private theorem unitPropagate_of_none {φ : CNF V} (h : φ.findUnit? = none) :
     φ.unitPropagate = φ := by
-  rw [unitPropagate, unitPropagateWithTrail_of_none h]
+  rw [unitPropagate, unitPropagateWithTrail, unitPropagateWithTrailAux_of_none h]
 
+@[local simp]
 private theorem unitTrail_of_none {φ : CNF V} (h : φ.findUnit? = none) :
     φ.unitTrail = [] := by
-  rw [unitTrail, unitPropagateWithTrail_of_none h]
+  rw [unitTrail, unitPropagateWithTrail, unitPropagateWithTrailAux_of_none h]
 
+@[local simp]
 private theorem unitPropagate_of_some {φ : CNF V} {l : Literal V} (h : φ.findUnit? = some l) :
     φ.unitPropagate = (φ.restrict l.1 l.2).unitPropagate := by
   rw [unitPropagate, unitPropagateWithTrail_of_some h]
 
+@[local simp]
 private theorem unitTrail_of_some {φ : CNF V} {l : Literal V} (h : φ.findUnit? = some l) :
     φ.unitTrail = l :: (φ.restrict l.1 l.2).unitTrail := by
   rw [unitTrail, unitPropagateWithTrail_of_some h]
@@ -269,78 +246,64 @@ some unit literal `l` is propagated via `φ.restrict l.1 l.2` with strictly fewe
 theorem unitPropagate_ind {motive : CNF V → Prop}
     (base : ∀ φ, φ.findUnit? = none → motive φ)
     (step : ∀ φ l, φ.findUnit? = some l → motive (φ.restrict l.1 l.2) → motive φ)
-    (φ : CNF V) : motive φ := by
-  induction φ using (_root_.measure fun φ : CNF V => φ.numVars).wf.induction with
-  | h φ ih =>
-    cases h : φ.findUnit? with
-    | none => exact base φ h
-    | some l =>
-      exact step φ l h (ih _ (numVars_restrict_lt (mem_vars_of_findUnit?_eq_some h)))
+    (φ : CNF V) : motive φ :=
+  (_root_.measure fun φ : CNF V => φ.numVars).wf.induction φ fun φ ih =>
+    match h : φ.findUnit? with
+    | none => base φ h
+    | some l => step φ l h (ih _ (numVars_restrict_lt (mem_vars_of_findUnit?_eq_some h)))
 
 /-- Iterated unit propagation equals sequential restriction along `φ.unitTrail`. -/
 theorem unitPropagate_eq_restrictList (φ : CNF V) :
     φ.unitPropagate = φ.restrictList φ.unitTrail := by
-  induction φ using unitPropagate_ind with
-  | base φ h => simp [unitPropagate_of_none h, unitTrail_of_none h]
-  | step φ l h ih =>
-    rw [unitPropagate_of_some h, unitTrail_of_some h, restrictList_cons]
-    exact ih
+  induction φ using unitPropagate_ind <;> simp_all
 
 /-- Exact evaluation equivalence for iterated unit propagation together with the forced unit
 trail. -/
 theorem eval_unitPropagate_iff (φ : CNF V) (σ : V → Bool) :
     ((∀ l ∈ φ.unitTrail, σ l.1 = l.2) ∧ φ.unitPropagate.eval σ = true) ↔ φ.eval σ = true := by
   induction φ using unitPropagate_ind with
-  | base φ h => simp [unitPropagate_of_none h, unitTrail_of_none h]
-  | step φ l h ih =>
-    rw [unitPropagate_of_some h, unitTrail_of_some h,
-      eval_restrict_of_mem_singleton (mem_of_findUnit?_eq_some h),
-      List.forall_mem_cons, and_assoc, ih]
+  | base _ h => simp [h]
+  | step _ _ h ih =>
+    simp only [unitPropagate_of_some h, unitTrail_of_some h, List.forall_mem_cons, and_assoc, ih,
+      ← eval_restrict_of_mem_singleton (mem_of_findUnit?_eq_some h)]
 
 /-- Iterated unit propagation preserves satisfiability. -/
 theorem satisfiable_unitPropagate_iff (φ : CNF V) :
     φ.unitPropagate.Satisfiable ↔ φ.Satisfiable := by
-  induction φ using unitPropagate_ind with
-  | base φ h => rw [unitPropagate_of_none h]
-  | step φ l h ih =>
-    rw [unitPropagate_of_some h]
-    exact ih.trans (satisfiable_restrict_of_mem_singleton (mem_of_findUnit?_eq_some h))
+  induction φ using unitPropagate_ind <;>
+    simp_all [satisfiable_restrict_of_mem_singleton, mem_of_findUnit?_eq_some]
 
 /-- A unit-propagation conflict (deriving the empty clause) certifies unsatisfiability. -/
 theorem not_satisfiable_of_nil_mem_unitPropagate {φ : CNF V} (h : [] ∈ φ.unitPropagate) :
-    ¬φ.Satisfiable := by
-  rw [← satisfiable_unitPropagate_iff]
-  exact fun ⟨σ, hσ⟩ => by simpa using (CNF.eval_eq_true_iff σ φ.unitPropagate).mp hσ [] h
+    ¬φ.Satisfiable :=
+  fun hsat => ((satisfiable_unitPropagate_iff φ).mpr hsat).elim fun σ hσ => by
+    simpa using (CNF.eval_eq_true_iff σ φ.unitPropagate).mp hσ [] h
 
 /-- Every variable in `φ.unitTrail` occurs in `φ`. -/
 theorem mem_vars_of_mem_unitTrail (φ : CNF V) {l : Literal V} (hl : l ∈ φ.unitTrail) :
     l.1 ∈ φ.vars := by
   induction φ using unitPropagate_ind with
-  | base φ h => simp [unitTrail_of_none h] at hl
-  | step φ u h ih =>
-    rw [unitTrail_of_some h, List.mem_cons] at hl
-    rcases hl with rfl | hl'
-    · exact mem_vars_of_findUnit?_eq_some h
-    · exact List.mem_toFinset.mp (Finset.mem_of_mem_erase
+  | base _ h => simp [h] at hl
+  | step _ _ h ih =>
+    exact (List.mem_cons.mp (unitTrail_of_some h ▸ hl)).elim
+      (fun e => congrArg Prod.fst e.symm ▸ mem_vars_of_findUnit?_eq_some h)
+      fun hl' => List.mem_toFinset.mp (Finset.mem_of_mem_erase
         (vars_restrict_subset (List.mem_toFinset.mpr (ih hl'))))
 
 /-- `φ.unitTrail` never repeats a variable. -/
 theorem unitTrail_nodup_vars (φ : CNF V) :
     (φ.unitTrail.map Prod.fst).Nodup := by
   induction φ using unitPropagate_ind with
-  | base φ h => simp [unitTrail_of_none h]
+  | base _ h => simp [h]
   | step φ u h ih =>
-    rw [unitTrail_of_some h, List.map_cons, List.nodup_cons]
-    refine ⟨fun hu => ?_, ih⟩
-    obtain ⟨m, hm, hmu⟩ := List.mem_map.mp hu
-    exact notMem_vars_restrict φ u.1 u.2 (hmu ▸ mem_vars_of_mem_unitTrail (φ.restrict u.1 u.2) hm)
+    have hnot {b} (hm : (u.1, b) ∈ (φ.restrict u.1 u.2).unitTrail) :=
+      notMem_vars_restrict φ u.1 u.2 (mem_vars_of_mem_unitTrail (l := (u.1, b)) _ hm)
+    simpa [h] using ⟨⟨hnot, hnot⟩, ih⟩
 
 /-- No unit clauses remain after `CNF.unitPropagate`. -/
 theorem findUnit?_unitPropagate (φ : CNF V) :
     φ.unitPropagate.findUnit? = none := by
-  induction φ using unitPropagate_ind with
-  | base φ h => rwa [unitPropagate_of_none h]
-  | step φ u h ih => rwa [unitPropagate_of_some h]
+  induction φ using unitPropagate_ind <;> simp_all
 
 /-- Every clause remaining in `φ.unitPropagate` has length distinct from `1`. -/
 theorem length_ne_one_of_mem_unitPropagate {φ : CNF V} {c : Clause V}
@@ -359,20 +322,15 @@ theorem modelCountOn_unitPropagate (φ : CNF V) (declared : Finset V)
     φ.modelCountOn declared =
       φ.unitPropagate.modelCountOn (declared \ (φ.unitTrail.map Prod.fst).toFinset) := by
   induction φ using unitPropagate_ind generalizing declared with
-  | base φ h => simp [unitPropagate_of_none h, unitTrail_of_none h]
+  | base _ h => simp [h]
   | step φ u h ih =>
-    rw [unitTrail_of_some h, List.forall_mem_cons] at htrail
-    have hnd := unitTrail_nodup_vars φ
-    rw [unitTrail_of_some h, List.map_cons, List.nodup_cons] at hnd
-    have hsub : ∀ m ∈ (φ.restrict u.1 u.2).unitTrail, m.1 ∈ declared.erase u.1 := fun m hm =>
-      Finset.mem_erase.mpr ⟨fun heq => hnd.1 (List.mem_map.mpr ⟨m, hm, heq⟩), htrail.2 m hm⟩
+    simp only [unitTrail_of_some h, List.forall_mem_cons] at htrail
     rw [modelCountOn_restrict_of_mem_singleton (mem_of_findUnit?_eq_some h) htrail.1,
-      ih (declared.erase u.1) hsub, unitPropagate_of_some h, unitTrail_of_some h]
-    congr 1
-    ext v
-    simp only [Finset.mem_sdiff, Finset.mem_erase, List.map_cons, List.mem_toFinset,
-      List.mem_cons, not_or]
-    tauto
+      ih (declared.erase u.1) fun _ hm => Finset.mem_erase.mpr
+        ⟨fun e => notMem_vars_restrict φ u.1 u.2
+          (e ▸ mem_vars_of_mem_unitTrail (φ.restrict u.1 u.2) hm), htrail.2 _ hm⟩,
+      unitPropagate_of_some h, unitTrail_of_some h, ← Finset.sdiff_singleton_eq_erase,
+      sdiff_sdiff, List.map_cons, List.toFinset_cons, Finset.insert_eq]
 
 /-- When `declared` contains all occurring variables of `φ`, `φ.modelCountOn declared` equals
 `φ.unitPropagate.modelCountOn` on the unpropagated declared variables. -/
@@ -383,49 +341,41 @@ theorem modelCountOn_unitPropagate_of_vars_subset (φ : CNF V) {declared : Finse
   modelCountOn_unitPropagate φ declared fun _ hl =>
     hvars (List.mem_toFinset.mpr (mem_vars_of_mem_unitTrail φ hl))
 
+/-- Remaining variables after iterated unit propagation belong to `φ` outside the trail. -/
+theorem vars_unitPropagate_subset (φ : CNF V) :
+    φ.unitPropagate.vars.toFinset ⊆
+      φ.vars.toFinset \ (φ.unitTrail.map Prod.fst).toFinset :=
+  unitPropagate_eq_restrictList φ ▸ vars_restrictList_subset φ φ.unitTrail
+
 /-- Occurring-variable `CNF.modelCount` under iterated unit propagation, accounting for any
 variables eliminated alongside forced unit clauses. -/
 theorem modelCount_unitPropagate (φ : CNF V) :
     φ.modelCount =
       2 ^ (φ.numVars - φ.unitTrail.length - φ.unitPropagate.numVars) *
         φ.unitPropagate.modelCount := by
-  have hcount := (modelCountOn_vars φ).symm.trans
-    (modelCountOn_unitPropagate_of_vars_subset φ Finset.Subset.rfl)
-  have hsubTrail : (φ.unitTrail.map Prod.fst).toFinset ⊆ φ.vars.toFinset := fun _ hv =>
+  have hsub : (φ.unitTrail.map Prod.fst).toFinset ⊆ φ.vars.toFinset := fun _ hv =>
     (List.mem_map.mp (List.mem_toFinset.mp hv)).elim fun _ ⟨hl, h⟩ =>
       List.mem_toFinset.mpr (h ▸ mem_vars_of_mem_unitTrail φ hl)
-  have hvarsProp : φ.unitPropagate.vars.toFinset ⊆
-      φ.vars.toFinset \ (φ.unitTrail.map Prod.fst).toFinset :=
-    unitPropagate_eq_restrictList φ ▸ vars_restrictList_subset φ φ.unitTrail
-  rw [hcount, modelCountOn_eq_mul_modelCount _ _ hvarsProp,
-    Finset.card_sdiff_of_subset hsubTrail,
-    List.toFinset_card_of_nodup (unitTrail_nodup_vars φ), List.length_map]
-  rfl
+  rw [← modelCountOn_vars φ, modelCountOn_unitPropagate_of_vars_subset φ Finset.Subset.rfl,
+    modelCountOn_eq_mul_modelCount _ _ (vars_unitPropagate_subset φ),
+    Finset.card_sdiff_of_subset hsub, List.toFinset_card_of_nodup (unitTrail_nodup_vars φ),
+    List.length_map, ← numVars]
 
 /-- Iterated unit propagation does not increase clause count. -/
 theorem length_unitPropagate_le (φ : CNF V) :
-    φ.unitPropagate.length ≤ φ.length := by
-  rw [unitPropagate_eq_restrictList]
-  exact length_restrictList_le φ φ.unitTrail
-
-/-- Remaining variables after iterated unit propagation belong to `φ` outside the trail. -/
-theorem vars_unitPropagate_subset (φ : CNF V) :
-    φ.unitPropagate.vars.toFinset ⊆
-      φ.vars.toFinset \ (φ.unitTrail.map Prod.fst).toFinset := by
-  rw [unitPropagate_eq_restrictList]
-  exact vars_restrictList_subset φ φ.unitTrail
+    φ.unitPropagate.length ≤ φ.length :=
+  unitPropagate_eq_restrictList φ ▸ length_restrictList_le φ φ.unitTrail
 
 /-- Iterated unit propagation does not increase variable occurrences. -/
 theorem occurrences_unitPropagate_le (φ : CNF V) (u : V) :
-    φ.unitPropagate.occurrences u ≤ φ.occurrences u := by
-  rw [unitPropagate_eq_restrictList]
-  exact occurrences_restrictList_le φ φ.unitTrail u
+    φ.unitPropagate.occurrences u ≤ φ.occurrences u :=
+  unitPropagate_eq_restrictList φ ▸ occurrences_restrictList_le φ φ.unitTrail u
 
 /-- Any variable forced in `φ.unitTrail` has zero remaining occurrences in `φ.unitPropagate`. -/
 theorem occurrences_unitPropagate_eq_zero (φ : CNF V) {l : Literal V} (hl : l ∈ φ.unitTrail) :
-    φ.unitPropagate.occurrences l.1 = 0 := by
-  rw [unitPropagate_eq_restrictList]
-  exact occurrences_restrictList_eq_zero φ φ.unitTrail (List.mem_map.mpr ⟨l, hl, rfl⟩)
+    φ.unitPropagate.occurrences l.1 = 0 :=
+  unitPropagate_eq_restrictList φ ▸
+    occurrences_restrictList_eq_zero φ φ.unitTrail (List.mem_map_of_mem hl)
 
 end CNF
 

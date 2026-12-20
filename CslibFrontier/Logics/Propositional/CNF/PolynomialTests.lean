@@ -117,26 +117,16 @@ monomial set. -/
 theorem Clause.falsifyMonomials_eq_empty_of_tautology {c : Clause V} {v : V}
     (hpos : (v, true) ∈ c) (hneg : (v, false) ∈ c) :
     c.falsifyMonomials = ∅ := by
-  dsimp only [Clause.falsifyMonomials]
-  have hv_vars : v ∈ (c.map Prod.fst).toFinset :=
-    List.mem_toFinset.mpr (List.mem_map.mpr ⟨(v, true), hpos, rfl⟩)
-  have hndisj : ¬ Disjoint
-      ((c.map Prod.fst).toFinset.filter fun u => (u, true) ∈ c)
-      ((c.map Prod.fst).toFinset.filter fun u => (u, false) ∈ c) :=
-    Finset.not_disjoint_iff.mpr
-      ⟨v, Finset.mem_filter.mpr ⟨hv_vars, hpos⟩, Finset.mem_filter.mpr ⟨hv_vars, hneg⟩⟩
-  simp only [hndisj, ↓reduceIte]
+  simpa [Clause.falsifyMonomials, not_disjoint_iff] using
+    ⟨v, ⟨Or.inr hpos, hpos⟩, ⟨Or.inl hneg, hneg⟩⟩
 
 /-- Every monomial in `c.falsifyMonomials` uses only variables occurring in `c`. -/
 theorem Clause.subset_vars_of_mem_falsifyMonomials {c : Clause V} {M : Finset V}
     (hM : M ∈ c.falsifyMonomials) : M ⊆ (c.map Prod.fst).toFinset := by
-  dsimp only [Clause.falsifyMonomials] at hM
-  split_ifs at hM with hdisj
-  · obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hM
-    exact Finset.union_subset
-      ((Finset.mem_powerset.mp hS).trans (Finset.filter_subset _ _))
-      (Finset.filter_subset _ _)
-  · simp at hM
+  simp only [Clause.falsifyMonomials, apply_ite (M ∈ ·), notMem_empty, ite_false_right, mem_image,
+    mem_powerset] at hM
+  obtain ⟨-, S, hS, rfl⟩ := hM
+  exact union_subset (hS.trans (filter_subset _ _)) (filter_subset _ _)
 
 /-- Every monomial in `c.falsifyMonomials` has degree at most the number of distinct variables in
 `c`. -/
@@ -154,78 +144,36 @@ theorem Clause.card_le_length_of_mem_falsifyMonomials {c : Clause V} {M : Finset
 theorem Clause.card_falsifyMonomials_le_two_pow_card_vars (c : Clause V) :
     #c.falsifyMonomials ≤ 2 ^ (c.map Prod.fst).toFinset.card := by
   dsimp only [Clause.falsifyMonomials]
-  split_ifs with hdisj
-  · refine Finset.card_image_le.trans ?_
-    rw [Finset.card_powerset]
-    exact Nat.pow_le_pow_right (by positivity) (Finset.card_filter_le _ _)
+  split_ifs
+  · exact card_image_le.trans <| (card_powerset _).trans_le
+      (Nat.pow_le_pow_right two_pos (card_filter_le _ _))
   · simp
 
 /-- A clause `c` expands to at most `2 ^ c.length` falsification monomials. -/
 theorem Clause.card_falsifyMonomials_le (c : Clause V) :
     #c.falsifyMonomials ≤ 2 ^ c.length :=
-  (Clause.card_falsifyMonomials_le_two_pow_card_vars c).trans
-    (Nat.pow_le_pow_right (by positivity)
-      ((List.toFinset_card_le _).trans_eq (List.length_map _)))
+  (Clause.card_falsifyMonomials_le_two_pow_card_vars c).trans <|
+    Nat.pow_le_pow_right two_pos ((List.toFinset_card_le _).trans_eq (List.length_map _))
 
 /-- **Clause-falsification polynomial identity over `𝔽₂`** [OpenAI2026ETH, §6]. For every clause
 `c` and truth assignment `σ`, the sum over `c.falsifyMonomials` in `ZMod 2` equals the violation
 bit `!c.eval σ` read in `ZMod 2`. -/
 theorem Clause.sum_falsifyMonomials (c : Clause V) (σ : V → Bool) :
     ∑ M ∈ c.falsifyMonomials, monomial (ZMod 2) M σ = bitVal (ZMod 2) (!c.eval σ) := by
-  let vars := (c.map Prod.fst).toFinset
-  let pos := vars.filter fun v => (v, true) ∈ c
-  let neg := vars.filter fun v => (v, false) ∈ c
-  have hmem_pos : ∀ {v : V}, v ∈ pos ↔ (v, true) ∈ c := fun {v} =>
-    ⟨fun h => (Finset.mem_filter.mp h).2, fun h =>
-      Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr (List.mem_map.mpr ⟨(v, true), h, rfl⟩), h⟩⟩
-  have hmem_neg : ∀ {v : V}, v ∈ neg ↔ (v, false) ∈ c := fun {v} =>
-    ⟨fun h => (Finset.mem_filter.mp h).2, fun h =>
-      Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr (List.mem_map.mpr ⟨(v, false), h, rfl⟩), h⟩⟩
-  change ∑ M ∈ (if Disjoint pos neg then pos.powerset.image fun S => S ∪ neg else ∅),
-      monomial (ZMod 2) M σ = bitVal (ZMod 2) (!c.eval σ)
+  dsimp only [Clause.falsifyMonomials]
   split_ifs with hdisj
-  · have hinj : Set.InjOn (fun S : Finset V => S ∪ neg) pos.powerset := fun S₁ hS₁ S₂ hS₂ heq => by
-      rw [← Finset.union_sdiff_cancel_right (hdisj.mono_left (Finset.mem_powerset.mp hS₁)),
-        show S₁ ∪ neg = S₂ ∪ neg from heq,
-        Finset.union_sdiff_cancel_right (hdisj.mono_left (Finset.mem_powerset.mp hS₂))]
-    rw [Finset.sum_image hinj]
-    have hmul : ∀ S ∈ pos.powerset,
-        monomial (ZMod 2) (S ∪ neg) σ = monomial (ZMod 2) S σ * monomial (ZMod 2) neg σ := by
-      intro S _
-      simpa only [Pi.mul_apply] using congrFun (monomial_mul (R := ZMod 2) S neg).symm σ
-    rw [Finset.sum_congr rfl hmul, ← Finset.sum_mul]
-    have hpos_sum : ∑ S ∈ pos.powerset, monomial (ZMod 2) S σ =
-        if ∀ v ∈ pos, σ v = false then 1 else 0 := by
-      have hfilt : (pos.powerset.filter fun S => ∀ v ∈ S, σ v = true) =
-          (pos.filter fun v => σ v = true).powerset := by
-        ext S
-        simp only [Finset.mem_filter, Finset.mem_powerset, Finset.subset_iff, ← forall₂_and]
-      simp only [monomial_apply, Finset.sum_boole, hfilt, Finset.card_powerset, Nat.cast_pow,
-        ZMod.natCast_self, zero_pow_eq, Finset.card_eq_zero, Finset.filter_eq_empty_iff,
-        Bool.not_eq_true]
-    rw [hpos_sum, monomial_apply, ite_zero_mul_ite_zero, one_mul]
-    have hfals : c.eval σ = false ↔
-        (∀ v ∈ pos, σ v = false) ∧ (∀ v ∈ neg, σ v = true) := by
-      rw [Clause.eval_eq_false_iff]
-      constructor
-      · intro h
-        exact ⟨fun v hv => h _ (hmem_pos.mp hv), fun v hv => h _ (hmem_neg.mp hv)⟩
-      · rintro ⟨hp, hn⟩ ⟨v, _ | _⟩ hl
-        · exact hn v (hmem_neg.mpr hl)
-        · exact hp v (hmem_pos.mpr hl)
-    by_cases h : c.eval σ = false
-    · rw [ite_eq_left (hfals.mp h), h]
-      decide
-    · rw [ite_eq_right (mt hfals.mpr h), Bool.eq_true_of_not_eq_false h]
-      decide
-  · rw [Finset.not_disjoint_iff] at hdisj
-    obtain ⟨v, hvp, hvn⟩ := hdisj
-    have hsat : c.eval σ = true := by
-      rw [Clause.eval_eq_true_iff]
-      cases hσ : σ v
-      · exact ⟨(v, false), hmem_neg.mp hvn, hσ⟩
-      · exact ⟨(v, true), hmem_pos.mp hvp, hσ⟩
-    simp [hsat]
+  · rw [sum_image fun S₁ hS₁ S₂ hS₂ h => by
+      rw [← union_sdiff_cancel_right (hdisj.mono_left (mem_powerset.1 hS₁)), h,
+        union_sdiff_cancel_right (hdisj.mono_left (mem_powerset.1 hS₂))]]
+    simp_rw [← monomial_mul, Pi.mul_apply, ← sum_mul, monomial, ← prod_one_add]
+    have h1 : ∀ b : Bool, (1 : ZMod 2) + (if b = true then 1 else 0) = if b = false then 1 else 0 :=
+      by decide
+    simp only [bitVal, h1, prod_boole, ite_zero_mul_ite_zero, one_mul, Bool.not_eq_true']
+    refine if_congr ?_ rfl rfl
+    simp +contextual [Clause.eval_eq_false_iff, Prod.forall, Bool.forall_bool, forall_and, and_comm]
+  · obtain ⟨v, ⟨-, hp⟩, ⟨-, hn⟩⟩ := by simpa only [not_disjoint_iff, mem_filter] using hdisj
+    simp [(Clause.eval_eq_true_iff σ c).2
+      (match h : σ v with | true => ⟨_, hp, h⟩ | false => ⟨_, hn, h⟩)]
 
 /-- The falsification polynomial of `c` vanishes at `σ` over `ZMod 2` if and only if `σ` satisfies
 `c`. -/
@@ -239,7 +187,7 @@ theorem Clause.sum_falsifyMonomials_mem_lowDegree (c : Clause V) :
     (fun σ => ∑ M ∈ c.falsifyMonomials, monomial (ZMod 2) M σ) ∈
       lowDegree (ZMod 2) V c.length := by
   rw [← Finset.sum_fn]
-  exact sum_mem_lowDegree _ fun M hM =>
+  exact sum_mem_lowDegree _ fun _ hM =>
     monomial_mem_lowDegree (Clause.card_le_length_of_mem_falsifyMonomials hM)
 
 end Clause
@@ -264,42 +212,26 @@ active clauses `e` with `r e = true`. -/
 @[simp] theorem CNF.mem_parityRowMonomials {φ : CNF V} {r : Fin φ.length → Bool} {M : Finset V} :
     M ∈ φ.parityRowMonomials r ↔
       #{e : Fin φ.length | r e = true ∧ M ∈ (φ.get e).falsifyMonomials} % 2 = 1 := by
-  simp only [CNF.parityRowMonomials, Finset.mem_filter, Finset.mem_biUnion, and_iff_right_iff_imp]
+  simp only [CNF.parityRowMonomials, mem_filter, mem_biUnion, mem_univ, true_and,
+    and_iff_right_iff_imp]
   intro hodd
-  have hne : ({e : Fin φ.length | r e = true ∧ M ∈ (φ.get e).falsifyMonomials} :
-      Finset _).Nonempty := by
-    rw [← Finset.card_pos]
-    omega
-  obtain ⟨e, he⟩ := hne
-  obtain ⟨-, hr, hM⟩ := Finset.mem_filter.mp he
-  exact ⟨e, ⟨Finset.mem_univ e, hr⟩, hM⟩
+  obtain ⟨e, he⟩ := card_pos.1 (by omega : 0 < #{e | r e = true ∧ M ∈ (φ.get e).falsifyMonomials})
+  exact ⟨e, (mem_filter.1 he).2⟩
 
 /-- The zero parity row compiles to the empty monomial set. -/
 @[simp] theorem CNF.parityRowMonomials_zero (φ : CNF V) :
-    φ.parityRowMonomials 0 = ∅ := by
-  ext M
-  simp [Bool.zero_eq_false]
+    φ.parityRowMonomials 0 = ∅ :=
+  eq_empty_of_forall_notMem fun _ => by simp [Bool.zero_eq_false]
 
 /-- A unit parity row selecting only clause `e` compiles to `(φ.get e).falsifyMonomials`. -/
 theorem CNF.parityRowMonomials_single (φ : CNF V) (e : Fin φ.length) :
     φ.parityRowMonomials (Pi.single e true) = (φ.get e).falsifyMonomials := by
   ext M
-  rw [CNF.mem_parityRowMonomials]
-  have hset : ({i : Fin φ.length |
-      (Pi.single e true : Fin φ.length → Bool) i = true ∧
-        M ∈ (φ.get i).falsifyMonomials} : Finset _) =
-      if M ∈ (φ.get e).falsifyMonomials then {e} else ∅ := by
+  have hs : univ.filter (fun i : Fin φ.length =>
+      (Pi.single e true : Fin φ.length → Bool) i = true) = {e} := by
     ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    by_cases hi : i = e
-    · subst hi
-      simp only [Pi.single_eq_same, true_and]
-      split_ifs with hM <;> simpa using hM
-    · have h0 : (Pi.single e true : Fin φ.length → Bool) i = false :=
-        Pi.single_eq_of_ne (M := fun _ => Bool) hi true
-      rw [h0]
-      split_ifs <;> simp [hi]
-  rw [hset]
+    simp [Pi.single_apply, Bool.zero_eq_false]
+  rw [CNF.mem_parityRowMonomials, ← filter_filter, hs, filter_singleton]
   split_ifs with hM <;> simpa using hM
 
 /-- **Mod-`2` monomial cancellation across rows.** Adding two parity-check rows in the Boolean ring
@@ -308,43 +240,29 @@ theorem CNF.parityRowMonomials_add (φ : CNF V) (r₁ r₂ : Fin φ.length → B
     φ.parityRowMonomials (r₁ + r₂) =
       symmDiff (φ.parityRowMonomials r₁) (φ.parityRowMonomials r₂) := by
   ext M
-  rw [CNF.mem_parityRowMonomials, Finset.mem_symmDiff, CNF.mem_parityRowMonomials,
-    CNF.mem_parityRowMonomials]
-  let s₁ : Finset (Fin φ.length) :=
-    {e : Fin φ.length | r₁ e = true ∧ M ∈ (φ.get e).falsifyMonomials}
-  let s₂ : Finset (Fin φ.length) :=
-    {e : Fin φ.length | r₂ e = true ∧ M ∈ (φ.get e).falsifyMonomials}
-  have hs : ({e : Fin φ.length | (r₁ + r₂) e = true ∧ M ∈ (φ.get e).falsifyMonomials} :
-      Finset _) = symmDiff s₁ s₂ := by
-    ext e
-    simp only [s₁, s₂, Finset.mem_symmDiff, Finset.mem_filter, Finset.mem_univ, true_and,
-      Pi.add_apply, Bool.add_eq_xor]
-    cases r₁ e <;> cases r₂ e <;> simp
-  rw [hs]
-  change #(symmDiff s₁ s₂) % 2 = 1 ↔
-    (#s₁ % 2 = 1 ∧ ¬#s₂ % 2 = 1 ∨ #s₂ % 2 = 1 ∧ ¬#s₁ % 2 = 1)
-  rw [Finset.symmDiff_def]
+  simp only [CNF.mem_parityRowMonomials, mem_symmDiff]
+  rw [show ({e : Fin φ.length | (r₁ + r₂) e = true ∧ M ∈ (φ.get e).falsifyMonomials} : Finset _) =
+      symmDiff ({e | r₁ e = true ∧ M ∈ (φ.get e).falsifyMonomials} : Finset _)
+        ({e | r₂ e = true ∧ M ∈ (φ.get e).falsifyMonomials} : Finset _) from Finset.ext fun e => by
+      cases h₁ : r₁ e <;> cases h₂ : r₂ e <;> simp [mem_symmDiff, Bool.add_eq_xor, h₁, h₂],
+    Finset.symmDiff_def]
   finset_card
 
 /-- Every monomial in `φ.parityRowMonomials r` is supported on the variables of `φ`. -/
 theorem CNF.subset_vars_of_mem_parityRowMonomials {φ : CNF V} {r : Fin φ.length → Bool}
     {M : Finset V} (hM : M ∈ φ.parityRowMonomials r) : M ⊆ φ.vars.toFinset := by
-  dsimp only [CNF.parityRowMonomials] at hM
-  obtain ⟨hU, -⟩ := Finset.mem_filter.mp hM
-  obtain ⟨e, -, hMe⟩ := Finset.mem_biUnion.mp hU
-  intro v hv
-  have hv_c := Clause.subset_vars_of_mem_falsifyMonomials hMe hv
-  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv_c)
-  exact List.mem_toFinset.mpr (CNF.mem_vars.mpr ⟨φ.get e, List.get_mem φ e, l.2, hl⟩)
+  obtain ⟨⟨e, -, hMe⟩, -⟩ := by
+    simpa only [CNF.parityRowMonomials, mem_filter, mem_biUnion] using hM
+  exact (Clause.subset_vars_of_mem_falsifyMonomials hMe).trans fun v hv => by
+    simpa [CNF.mem_vars] using ⟨_, List.get_mem φ e, by simpa using hv⟩
 
 /-- When every clause of `φ` has length at most `k`, every monomial in `φ.parityRowMonomials r` has
 degree at most `k`. -/
 theorem CNF.card_le_of_mem_parityRowMonomials {φ : CNF V} {k : ℕ}
     (hk : ∀ c ∈ φ, c.length ≤ k) {r : Fin φ.length → Bool} {M : Finset V}
     (hM : M ∈ φ.parityRowMonomials r) : #M ≤ k := by
-  dsimp only [CNF.parityRowMonomials] at hM
-  obtain ⟨hU, -⟩ := Finset.mem_filter.mp hM
-  obtain ⟨e, -, hMe⟩ := Finset.mem_biUnion.mp hU
+  obtain ⟨⟨e, -, hMe⟩, -⟩ := by
+    simpa only [CNF.parityRowMonomials, mem_filter, mem_biUnion] using hM
   exact (Clause.card_le_length_of_mem_falsifyMonomials hMe).trans (hk _ (List.get_mem φ e))
 
 /-- When every clause of `φ` has length at most `k`, the compiled polynomial of row `r` has
@@ -354,22 +272,17 @@ theorem CNF.sum_parityRowMonomials_mem_lowDegree {φ : CNF V} {k : ℕ}
     (fun σ => ∑ M ∈ φ.parityRowMonomials r, monomial (ZMod 2) M σ) ∈
       lowDegree (ZMod 2) V k := by
   rw [← Finset.sum_fn]
-  exact sum_mem_lowDegree _ fun M hM =>
+  exact sum_mem_lowDegree _ fun _ hM =>
     monomial_mem_lowDegree (CNF.card_le_of_mem_parityRowMonomials hk hM)
 
 /-- **Sparsity of a compiled parity row** [OpenAI2026ETH, §6.2]. When every clause of `φ` has
 length at most `k`, `φ.parityRowMonomials r` contains at most `weight r * 2 ^ k` monomials. -/
 theorem CNF.card_parityRowMonomials_le {φ : CNF V} {k : ℕ}
     (hk : ∀ c ∈ φ, c.length ≤ k) (r : Fin φ.length → Bool) :
-    #(φ.parityRowMonomials r) ≤ weight r * 2 ^ k := by
-  calc #(φ.parityRowMonomials r)
-      ≤ #( ({e : Fin φ.length | r e = true} : Finset (Fin φ.length)).biUnion
-          fun e => (φ.get e).falsifyMonomials ) :=
-        Finset.card_filter_le _ _
-    _ ≤ weight r * 2 ^ k :=
-      Finset.card_biUnion_le_card_mul _ _ _ fun e _ =>
-        (Clause.card_falsifyMonomials_le (φ.get e)).trans
-          (Nat.pow_le_pow_right (by positivity) (hk _ (List.get_mem φ e)))
+    #(φ.parityRowMonomials r) ≤ weight r * 2 ^ k :=
+  (card_filter_le _ _).trans <| card_biUnion_le_card_mul _ _ _ fun e _ =>
+    (Clause.card_falsifyMonomials_le (φ.get e)).trans
+      (Nat.pow_le_pow_right two_pos (hk _ (List.get_mem φ e)))
 
 /-- **Sparsity of a compiled test-list row** [OpenAI2026ETH, Lemma 6.2]. For any test list
 `γ : Fin P → Fin φ.length × Bool` on a `k`-CNF formula `φ`, `φ.parityRowMonomials (testRow γ)`
@@ -386,58 +299,20 @@ in `ZMod 2`. -/
 theorem CNF.sum_parityRowMonomials (φ : CNF V) (r : Fin φ.length → Bool) (σ : V → Bool) :
     ∑ M ∈ φ.parityRowMonomials r, monomial (ZMod 2) M σ =
       bitVal (ZMod 2) (∑ e : Fin φ.length, r e * φ.violations σ e) := by
-  let s : Finset (Fin φ.length) := {e : Fin φ.length | r e = true}
-  let U : Finset (Finset V) := s.biUnion fun e => (φ.get e).falsifyMonomials
-  have hdouble :
-      ∑ e ∈ s, ∑ M ∈ (φ.get e).falsifyMonomials, monomial (ZMod 2) M σ =
-        ∑ M ∈ φ.parityRowMonomials r, monomial (ZMod 2) M σ := by
-    have hext : ∀ e ∈ s,
-        ∑ M ∈ (φ.get e).falsifyMonomials, monomial (ZMod 2) M σ =
-          ∑ M ∈ U, if M ∈ (φ.get e).falsifyMonomials then monomial (ZMod 2) M σ else 0 := by
-      intro e he
-      have hfilter_eq : (U.filter fun M => M ∈ (φ.get e).falsifyMonomials) =
-          (φ.get e).falsifyMonomials := by
-        ext M
-        simp only [U, Finset.mem_filter, Finset.mem_biUnion, and_iff_right_iff_imp]
-        exact fun hM => ⟨e, he, hM⟩
-      rw [← Finset.sum_filter, hfilter_eq]
-    rw [Finset.sum_congr rfl hext, Finset.sum_comm]
-    have hcoeff : ∀ M ∈ U,
-        (∑ e ∈ s, if M ∈ (φ.get e).falsifyMonomials then monomial (ZMod 2) M σ else 0) =
-          if #{e : Fin φ.length | r e = true ∧ M ∈ (φ.get e).falsifyMonomials} % 2 = 1 then
-            monomial (ZMod 2) M σ
-          else 0 := by
-      intro M _
-      rw [← Finset.sum_filter]
-      have hfilt : (s.filter fun e => M ∈ (φ.get e).falsifyMonomials) =
-          ({e : Fin φ.length | r e = true ∧ M ∈ (φ.get e).falsifyMonomials} : Finset _) := by
-        ext e
-        simp [s]
-      rw [hfilt, Finset.sum_const, nsmul_eq_mul, ← ZMod.natCast_mod _ 2]
-      rcases Nat.mod_two_eq_zero_or_one
-        #{e : Fin φ.length | r e = true ∧ M ∈ (φ.get e).falsifyMonomials} with hc | hc <;>
-        rw [hc] <;> simp
-    rw [Finset.sum_congr rfl hcoeff, ← Finset.sum_filter]
-    rfl
-  rw [← hdouble]
-  calc ∑ e ∈ s, ∑ M ∈ (φ.get e).falsifyMonomials, monomial (ZMod 2) M σ
-      = ∑ e ∈ s, bitVal (ZMod 2) (φ.violations σ e) :=
-        Finset.sum_congr rfl fun e _ => Clause.sum_falsifyMonomials (φ.get e) σ
-    _ = ∑ e : Fin φ.length, bitVal (ZMod 2) (r e * φ.violations σ e) := by
-        rw [← Finset.sum_subset (Finset.subset_univ s)]
-        · refine Finset.sum_congr rfl fun e he => ?_
-          have hr : r e = true := (Finset.mem_filter.mp he).2
-          rw [hr, Bool.one_eq_true.symm, one_mul]
-        · intro e _ he
-          have hr : r e = false := by
-            simpa only [s, Finset.mem_filter, Finset.mem_univ, true_and, Bool.not_eq_true] using he
-          rw [hr, Bool.zero_eq_false.symm, zero_mul, Bool.zero_eq_false, bitVal_false]
-    _ = ∑ e : Fin φ.length, bitEquiv.symm (r e * φ.violations σ e) :=
-        Finset.sum_congr rfl fun e _ => (bitEquiv_symm_apply _).symm
-    _ = bitEquiv.symm (∑ e : Fin φ.length, r e * φ.violations σ e) :=
-        (map_sum bitEquiv.symm _ _).symm
-    _ = bitVal (ZMod 2) (∑ e : Fin φ.length, r e * φ.violations σ e) :=
-        bitEquiv_symm_apply _
+  conv_lhs => rw [← univ_sum_single r]
+  rw [← bitEquiv_symm_apply]
+  induction (univ : Finset (Fin φ.length)) using Finset.induction with
+  | empty => simp
+  | insert a s ha ih =>
+    cases h : r a
+    · simpa [sum_insert ha, h, ← Bool.zero_eq_false] using ih
+    · rw [sum_insert ha, h, CNF.parityRowMonomials_add, CNF.parityRowMonomials_single,
+        sum_insert ha, h, Bool.mul_eq_and, Bool.true_and, map_add, ← ih, bitEquiv_symm_apply,
+        CNF.violations, ← Clause.sum_falsifyMonomials, symmDiff_def,
+        sum_union disjoint_sdiff_sdiff, ← sdiff_inter_self_left,
+        sum_sdiff_eq_sub inter_subset_left, ← sdiff_inter_self_left,
+        sum_sdiff_eq_sub inter_subset_left, inter_comm]
+      exact (by decide : ∀ x y z : ZMod 2, (x - z) + (y - z) = x + y) _ _ _
 
 /-- **Parity-row zero criterion** [OpenAI2026ETH, eq. (6.1)]. An assignment `σ` is a zero of the
 compiled `ZMod 2` polynomial of row `r` if and only if the violation parity
@@ -477,9 +352,8 @@ theorem CNF.commonZero_parityRowMonomials_iff_passesTests (φ : CNF V)
 theorem CNF.commonZero_map_parityRowMonomials_iff_passesTests (φ : CNF V)
     (rows : List (Fin φ.length → Bool)) (σ : V → Bool) :
     (∀ eq ∈ rows.map φ.parityRowMonomials, ∑ M ∈ eq, monomial (ZMod 2) M σ = 0) ↔
-      PassesTests φ.violations rows σ := by
-  rw [List.forall_mem_map]
-  exact CNF.commonZero_parityRowMonomials_iff_passesTests φ rows σ
+      PassesTests φ.violations rows σ :=
+  List.forall_mem_map.trans (CNF.commonZero_parityRowMonomials_iff_passesTests φ rows σ)
 
 end ParityRow
 
@@ -492,14 +366,10 @@ variable [Fintype V] [DecidableEq V]
 /-- On a finite variable type `V`, `φ.modelCountOn Finset.univ` counts all satisfying assignments
 `σ : V → Bool`. -/
 @[simp] theorem CNF.modelCountOn_univ (φ : CNF V) :
-    φ.modelCountOn Finset.univ = #{σ : V → Bool | φ.eval σ = true} := by
-  unfold CNF.modelCountOn
-  refine Finset.card_nbij' (fun σ v => σ ⟨v, Finset.mem_univ v⟩) (fun τ v => τ v.val)
-    (fun σ hσ => ?_) (fun τ hτ => ?_) (fun _ _ => rfl) (fun _ _ => rfl)
-  · simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, dite_true] at hσ ⊢
-    exact hσ
-  · simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, dite_true] at hτ ⊢
-    exact hτ
+    φ.modelCountOn Finset.univ = #{σ : V → Bool | φ.eval σ = true} :=
+  Finset.card_nbij' (fun σ v => σ ⟨v, mem_univ v⟩) (fun τ v => τ v.val)
+    (fun _ h => by simpa [dite_true] using h) (fun _ h => by simpa [dite_true] using h)
+    (fun _ _ => rfl) (fun _ _ => rfl)
 
 /-- The number of common zeros of `{φ.parityRowMonomials r | r ∈ rows}` on `V → Bool` equals
 `numPassing φ.violations rows`. -/
@@ -508,11 +378,7 @@ theorem CNF.card_commonZeros_parityRowMonomials (φ : CNF V)
     #{σ : V → Bool |
         ∀ r ∈ rows, ∑ M ∈ φ.parityRowMonomials r, monomial (ZMod 2) M σ = 0} =
       numPassing φ.violations rows := by
-  unfold numPassing
-  congr 1
-  ext σ
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and,
-    CNF.commonZero_parityRowMonomials_iff_passesTests]
+  simp only [numPassing, CNF.commonZero_parityRowMonomials_iff_passesTests]
 
 /-- **`N(A) = #F + D(A)` decomposition** [OpenAI2026ETH, §6, p. 40]. The number of assignments
 passing `rows` equals `φ.modelCountOn Finset.univ` plus the number of nonsatisfying assignments
@@ -523,14 +389,7 @@ theorem CNF.numPassing_violations_eq_modelCountOn_add (φ : CNF V)
       φ.modelCountOn Finset.univ +
         #{σ : V → Bool | φ.eval σ = false ∧ PassesTests φ.violations rows σ} := by
   rw [numPassing_eq, CNF.modelCountOn_univ]
-  congr 1
-  · congr 1
-    ext σ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, CNF.violations_eq_zero_iff]
-  · congr 1
-    ext σ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq, CNF.violations_eq_zero_iff,
-      Bool.not_eq_true, and_comm]
+  simp only [ne_eq, CNF.violations_eq_zero_iff, Bool.not_eq_true, and_comm]
 
 /-- **`N(P_A) = #F + D(A)` for compiled `𝔽₂` equations** [OpenAI2026ETH, §6, p. 40]. -/
 theorem CNF.card_commonZeros_eq_modelCountOn_add (φ : CNF V)
@@ -576,26 +435,16 @@ theorem CNF.greedy_system_bounds (φ : CNF V) {k D₀ P : ℕ}
     ((A i).map φ.parityRowMonomials).length ≤ 6 * Fintype.card V ∧
       ∀ eq ∈ (A i).map φ.parityRowMonomials,
         (∀ M ∈ eq, M ⊆ φ.vars.toFinset ∧ #M ≤ k) ∧ #eq ≤ max D₀ P * 2 ^ k := by
-  have hstep : ∀ j, (A j).length ≤ 3 * Fintype.card V + j ∧
-      ∀ r ∈ A j, weight r ≤ max D₀ P := by
-    intro j
-    induction j with
-    | zero =>
-      exact ⟨by simpa using hA₀_len, fun r hr => (hA₀_wt r hr).trans (le_max_left D₀ P)⟩
-    | succ j ih =>
-      rw [hA j, List.length_append, List.length_singleton]
-      refine ⟨by omega, fun r hr => ?_⟩
-      rcases List.mem_append.mp hr with hr | hr
-      · exact ih.2 r hr
-      · rw [List.mem_singleton.mp hr]
-        exact (weight_testRow_le (γ j)).trans (le_max_right D₀ P)
-  obtain ⟨hlen, hwt⟩ := hstep i
-  refine ⟨by rw [List.length_map]; omega, ?_⟩
-  rw [List.forall_mem_map]
-  intro r hr
-  refine ⟨fun M hM => ⟨CNF.subset_vars_of_mem_parityRowMonomials hM,
-    CNF.card_le_of_mem_parityRowMonomials hk hM⟩, ?_⟩
-  exact (CNF.card_parityRowMonomials_le hk r).trans (Nat.mul_le_mul_right _ (hwt r hr))
+  have hstep : ∀ j, (A j).length ≤ 3 * Fintype.card V + j ∧ ∀ r ∈ A j, weight r ≤ max D₀ P :=
+    Nat.rec ⟨by omega, fun r hr => (hA₀_wt r hr).trans (le_max_left _ _)⟩ fun j ih => by
+      simp only [hA, List.length_append, List.length_singleton, List.mem_append, List.mem_singleton]
+      exact ⟨by omega, fun r hr => hr.elim (ih.2 r)
+        fun h => h ▸ (weight_testRow_le (γ j)).trans (le_max_right _ _)⟩
+  exact ⟨((List.length_map _).trans_le (hstep i).1).trans (by omega),
+    List.forall_mem_map.2 fun r hr =>
+    ⟨fun _ hM => ⟨CNF.subset_vars_of_mem_parityRowMonomials hM,
+      CNF.card_le_of_mem_parityRowMonomials hk hM⟩,
+      (CNF.card_parityRowMonomials_le hk r).trans (Nat.mul_le_mul_right _ ((hstep i).2 r hr))⟩⟩
 
 end ModelCountBridge
 
