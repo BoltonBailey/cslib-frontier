@@ -12478,6 +12478,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.BenderKnuthPieriRulesAndKostkaSchurBasis.BenderKnuth
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHashConcrete
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
+public import CslibFrontier.Computability.MCSP.SharpMagnification.AsymptoticMagnification
 public import CslibFrontier.Crypto.Computational.OneWay.WeakNotStrong
 public import CslibFrontier.Computability.MCSP.AntiChecker.Efficient
 public import CslibFrontier.Computability.RAM.Defs

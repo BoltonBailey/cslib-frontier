@@ -3396,6 +3396,14 @@ Lijie Chen, Ce Jin and R. Ryan Williams.
 *Proceedings of the 52nd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2020)*, 1335–1348, 2020; full version ECCC TR20-065 (bibliography key `ChenJinWilliams2020`). https://doi.org/10.1145/3357713.3384283 . Bibliographic metadata and abstract summary (sharp thresholds for explicit obstructions against De Morgan formulas at `n ^ (2 + ε)` and their equivalence to polynomial-size explicit obstructions and `E ⊄ SIZE[2 ^ o(n)]`) were checked via secondary search records on 2026-12-07 UTC; the full PDF text was not inspected locally in this pass, so no internal theorem or page locators are attributed here.
 Cited in [ExplicitObstructions.lean](../CslibFrontier/Computability/Complexity/ExplicitObstructions.lean).
 
+<a id="chenliyang2022"></a>
+## chenliyang2022
+
+Lijie Chen, Jiatu Li and Tianqi Yang.
+"Extremely Efficient Constructions of Hash Functions, with Applications to Hardness Magnification and PRFs."
+*37th Computational Complexity Conference (CCC 2022)*, LIPIcs Vol. 234, Schloss Dagstuhl, 2022; full version ECCC TR22-086 (bibliography key `ChenLiYang2022`). https://eccc.weizmann.ac.il/report/2022/086/ . Checked firsthand against ECCC TR22-086 (41 pages, SHA-256 `19636165c27fd72e658a64bba4c45b8786ca45b7ae6d22be09f41ac7a4e76350`) on 2026-12-19 UTC: Construction 4 and Lemma 3.5 (pp. 21–22, explicit expander-walk linear `B₂` hash family), Construction 5 and Theorem 3.9 (pp. 22–26, explicit `o(log⁵ n)`-seed `2n + O(n / log log n)`-size almost-universal `B₂` hash family), Theorems 1.2 and 1.3 (pp. 6–7), Lemma 4.2 and Theorem 4.1 (pp. 26–28, asymptotic sparse `NTIME` hardness magnification with `1/5` exponent), and Definition 4.4 and Theorem 4.5 (pp. 29–30, asymptotic explicit obstruction magnification with `1/5` exponent).
+Formalized in [ExplicitExpanderWalkHash.lean](../CslibFrontier/Computability/MCSP/SharpMagnification/ExplicitExpanderWalkHash.lean), [ExplicitHighGirth.lean](../CslibFrontier/Computability/MCSP/SharpMagnification/ExplicitHighGirth.lean), [ExpanderWalkPerm.lean](../CslibFrontier/Computability/MCSP/SharpMagnification/ExpanderWalkPerm.lean), [AsymptoticHash.lean](../CslibFrontier/Computability/MCSP/SharpMagnification/AsymptoticHash.lean), and [AsymptoticMagnification.lean](../CslibFrontier/Computability/MCSP/SharpMagnification/AsymptoticMagnification.lean).
+
 <a id="chenpansanina2026"></a>
 ## chenpansanina2026
 

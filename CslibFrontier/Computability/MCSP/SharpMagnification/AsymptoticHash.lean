@@ -28,13 +28,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Explicit Polylogarithmic-Seed Sharp `B₂` Hash Steps toward `#14011`
+# Explicit Polylogarithmic-Seed Sharp `B₂` Hash Family
 
-Intermediate explicit-hash steps toward `#14011` (after Chen, Li, and Yang, CCC 2022 /
-ECCC TR22-086, Construction 5 and Theorem 3.9; `#14011` stays open until the asymptotic
-magnification endpoints land). This module lifts the fixed-`n` non-explicit constructions of
-`ExpanderWalkHash.lean` and `PolylogSharpHash.lean` to a uniform, explicitly binary-seeded,
-polynomial-time computable `B₂` almost-universal hash family with
+Explicit binary-seeded polylogarithmic-seed almost-universal `B₂` hash family after Chen, Li, and
+Yang (CCC 2022 / ECCC TR22-086, Construction 5 and Theorem 3.9), feeding into the asymptotic
+magnification endpoints in `AsymptoticMagnification.lean`. This module lifts the fixed-`n`
+non-explicit constructions of `ExpanderWalkHash.lean` and `PolylogSharpHash.lean` to a uniform,
+explicitly binary-seeded, polynomial-time computable `B₂` almost-universal hash family with
 `O(ℓ * log ^ 3 n) = o(log ^ 5 n)` seed length:
 
 1. **Binary-seeded `k`-wise coordinate sampler (`kwiseBitsCoord`, `kwiseBitsCoord_miss_prob_le`):**
@@ -778,12 +778,13 @@ private theorem clyFinal_err_le (ℓ : ℕ) :
     3 * Real.exp (-(ℓ : ℝ) / 20480)
   linarith [expanderWalk_error_le ℓ]
 
-/-- Fixed-`(n, ℓ)` explicit binary-seeded `B₂` hash family after CLY22 Construction 5 (intermediate
-step toward `#14011`): composes `clyModerateHashB2` with `explicitExpanderWalkHashB2`, achieving
-concrete binary seed type `BitString (clyFinalSeedLen n ℓ)`, `B₂` circuit size
-`2 * n + 2 * clyModerateWidth n * ℓ + 1`, and collision probability
-`≤ 3 * Real.exp (-ℓ / 20480)`. See `clyFinalSeedLen_le` and `clyFinalSeedLen_isLittleO_log_pow_five`
-for the seed-length bounds and `clyFinalHashB2_asymptotic_step` for the combined asymptotic step. -/
+/-- Fixed-`(n, ℓ)` explicit binary-seeded `B₂` hash family after CLY22 Construction 5: composes
+`clyModerateHashB2` with `explicitExpanderWalkHashB2`, achieving concrete binary seed type
+`BitString (clyFinalSeedLen n ℓ)`, `B₂` circuit size `2 * n + 2 * clyModerateWidth n * ℓ + 1`, and
+collision probability `≤ 3 * Real.exp (-ℓ / 20480)`. See `clyFinalSeedLen_le` and
+`clyFinalSeedLen_isLittleO_log_pow_five` for the seed-length bounds and
+`clyFinalHashB2_asymptotic_step` for the combined asymptotic family used in
+`AsymptoticMagnification.lean`. -/
 noncomputable def clyFinalHashB2 (n ℓ : ℕ) (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ)
     (hℓ_ub : ℓ ≤ clyPolylogMaxOutputLength n) :
     ExplicitHashB2 n ℓ (clyFinalSeedLen n ℓ)
@@ -1229,9 +1230,8 @@ end FinalHashPolyTime
 
 /-! #### Asymptotic explicit-hash step (after CLY22 Theorem 3.9) -/
 
-/-- **Intermediate explicit polylogarithmic-seed almost-universal `B₂` hash step toward `#14011`**
-(after CLY22 Construction 5 / Theorem 3.9; `#14011` stays open until the asymptotic magnification
-endpoints land): for every output-length sequence `ℓ : ℕ → ℕ` eventually satisfying
+/-- **Explicit polylogarithmic-seed almost-universal `B₂` hash family** (CLY22 Construction 5 /
+Theorem 3.9): for every output-length sequence `ℓ : ℕ → ℕ` eventually satisfying
 `1 ≤ ℓ n ≤ clyPolylogMaxOutputLength n` (`L ^ 2 / (1280 * LL)`), `clyFinalHashEval` is uniform
 `ComputableInPolyTime` and realizes a binary-seeded almost-universal `B₂` hash family with:
 1. Seed length `clyFinalSeedLen n (ℓ n) ≤ 7000000 * ℓ n * (Nat.log 2 n) ^ 3`, hence

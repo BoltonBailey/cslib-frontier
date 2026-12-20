@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.MCSP.SharpMagnification.AsymptoticHash
+import CslibFrontier.Computability.MCSP.SharpMagnification.AsymptoticMagnification
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
@@ -18,8 +18,9 @@ import Mathlib.Tactic.NormNum
 
 Verifies concrete admitted parameter regimes with collision / union-bound error strictly less than
 `1` for the fixed-length CLY22 steps, including the polylogarithmic-seed threshold, together with
-executable checks and concrete non-vacuity witnesses for the explicit binary-seeded hash steps
-toward `#14011`:
+executable checks and concrete/asymptotic non-vacuity witnesses for the explicit binary-seeded hash
+family (`AsymptoticHash.lean`) and asymptotic magnification theorems
+(`AsymptoticMagnification.lean`):
 
 1. `exists_moderateHashB2` (`HighGirthDetector.lean`) at `n = 210, m = 42, b = 60, d = 10, g = 3,
    r = 10`: output length `m + b = 102 < 210 = n` and collision bound `1 / 201 + exp (-10 / 7) < 1`.
@@ -39,6 +40,8 @@ toward `#14011`:
    `expwHashEval`, `feistelWalkPermEval`, and `kwiseBitsCoordEval`, plus concrete and asymptotic
    non-vacuity checks for `clyFinalHashB2` and `clyFinalHashB2_asymptotic_step` at
    `n = 2 ^ (2 ^ 15)` (`L = 32768`, `LL = 15`, `ℓ = 55924`).
+6. Executable check for `clyPaddedLen` and asymptotic sparsity-schedule non-vacuity witness for
+   Theorems 4.1 and 4.5 (`AsymptoticMagnification.lean`).
 -/
 
 set_option linter.privateModule false
@@ -350,7 +353,7 @@ example (n : ℕ) (hn : n = 2 ^ 32768) :
     norm_num
     exact he.trans_le (Real.exp_le_exp.mpr (by norm_num))
 
-/-! ### Explicit binary-seeded hash steps (`#14011`) -/
+/-! ### Explicit binary-seeded hash family and asymptotic magnification -/
 
 -- 7. Executable deterministic greedy high-girth edge list (`m = 10, d = 2, g = 3, E = 5`).
 example :
@@ -461,5 +464,51 @@ example :
     exact (Nat.le_div_iff_mul_le (by omega)).mpr (by nlinarith only [hL', hLL, hpow])
   have h := clyFinalHashB2_asymptotic_step hℓ
   exact ⟨h.1, h.2.1⟩
+
+-- 14. Executable kernel check for `clyPaddedLen` and `nthRoot_five_clyPaddedLen`.
+example :
+    clyPaddedLen 1 (2 ^ 4) = 32 ∧
+    Nat.nthRoot 5 (clyPaddedLen 1 (2 ^ 4)) = 2 ∧
+    clyPaddedLen 2 (2 ^ 12) = 243 := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [clyPaddedLen_eq]
+    decide
+  · rw [nthRoot_five_clyPaddedLen]
+    decide
+  · rw [clyPaddedLen_eq]
+    decide
+
+-- 15. Asymptotic sparsity-schedule non-vacuity witness for Theorems 4.1 and 4.5:
+-- `s n := clyPolylogMaxOutputLength n / 81920` eventually satisfies both
+-- `1 ≤ s n ∧ 61440 * s n ≤ clyPolylogMaxOutputLength n` and
+-- `1 ≤ s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n`.
+example :
+    let s : ℕ → ℕ := fun n => clyPolylogMaxOutputLength n / 81920
+    (∀ᶠ n in Filter.atTop, 1 ≤ s n ∧ 61440 * s n ≤ clyPolylogMaxOutputLength n) ∧
+    (∀ᶠ n in Filter.atTop, 1 ≤ s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n) := by
+  intro s
+  have hbound : ∀ᶠ n in Filter.atTop, 1 ≤ s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n := by
+    let k : ℕ := 2 ^ 32
+    filter_upwards [Filter.eventually_ge_atTop (2 ^ k)] with n hn
+    have hL : k ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) hn
+    clear hn
+    have hLL : 32 ≤ Nat.log 2 (Nat.log 2 n) :=
+      Nat.le_log_of_pow_le (by decide) hL
+    have hpow : 104857600 * Nat.log 2 (Nat.log 2 n) ≤ Nat.log 2 n := by
+      have grow (m : ℕ) (hm : 32 ≤ m) : 104857600 * m ≤ 2 ^ m := by
+        induction m, hm using Nat.le_induction with
+        | base => decide
+        | succ m _ ih => rw [pow_succ]; omega
+      exact (grow _ hLL).trans (Nat.pow_log_le_self _ (by omega))
+    have h81920 : 81920 ≤ clyPolylogMaxOutputLength n := by
+      change 81920 ≤ (Nat.log 2 n) ^ 2 / (1280 * Nat.log 2 (Nat.log 2 n))
+      have hLL_pos : 0 < 1280 * Nat.log 2 (Nat.log 2 n) := by omega
+      exact (Nat.le_div_iff_mul_le hLL_pos).mpr (by
+        have h1 : 81920 * (1280 * Nat.log 2 (Nat.log 2 n)) =
+            104857600 * Nat.log 2 (Nat.log 2 n) := by ring
+        have h2 : Nat.log 2 n ≤ (Nat.log 2 n) ^ 2 := Nat.le_self_pow (by decide) _
+        omega)
+    refine ⟨(Nat.le_div_iff_mul_le (by decide)).mpr (by omega), Nat.mul_div_le _ _⟩
+  exact ⟨hbound.mono fun _ ⟨h1, h2⟩ => ⟨h1, by omega⟩, hbound⟩
 
 end CslibFrontierTests.Computability.MCSP.SharpMagnification
