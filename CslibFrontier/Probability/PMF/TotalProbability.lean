@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -54,9 +53,8 @@ theorem toOuterMeasure_bind_le_mul_add_mul (p : PMF α) (kernel : α → PMF β)
   simp only [mul_assoc, ← mul_add]
   refine tsum_mul_mono_support p fun a hs => ?_
   by_cases ha : a ∈ pre
-  · simpa [Set.indicator_of_mem ha, Set.indicator_of_notMem (Set.notMem_compl_iff.mpr ha)] using
-      hpre a hs ha
-  · simpa [Set.indicator_of_notMem ha, Set.indicator_of_mem (Set.mem_compl ha)] using hnot a hs ha
+  · simpa [ha] using hpre a hs ha
+  · simpa [ha] using hnot a hs ha
 
 /-- **Total probability with two cases**, in `ℝ`: if the continuation reaches `event` with
 probability at most `a₁ ≥ 0` after a supported outcome in `pre` and at most `a₂ ≥ 0` after any
@@ -68,10 +66,9 @@ theorem toOuterMeasure_bind_toReal_le_mul_add_mul (p : PMF α) (kernel : α → 
     (hnot : ∀ a ∈ p.support, a ∉ pre → ((kernel a).toOuterMeasure event).toReal ≤ a₂) :
     ((p.bind kernel).toOuterMeasure event).toReal ≤
       (p.toOuterMeasure pre).toReal * a₁ + (p.toOuterMeasure preᶜ).toReal * a₂ := by
-  have hle := toOuterMeasure_bind_le_mul_add_mul p kernel pre event
+  ennreal_to_real using toOuterMeasure_bind_le_mul_add_mul p kernel pre event
     (a₁ := ENNReal.ofReal a₁) (a₂ := ENNReal.ofReal a₂)
     (fun a hs ha => by ennreal_to_real using hpre a hs ha)
     (fun a hs ha => by ennreal_to_real using hnot a hs ha)
-  ennreal_to_real using hle
 
 end Cslib.Probability.PMF

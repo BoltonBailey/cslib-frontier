@@ -41,12 +41,9 @@ open scoped ENNReal
 `(2 * s - 1) * (s + 1) = 2 * s ^ 2 + s - 1 ≥ 2 * s ^ 2`. -/
 theorem one_sub_sq_one_sub_inv_ge {s : ℕ} (hs : 1 ≤ s) :
     (2 : ℝ≥0∞) / ((s + 1 : ℕ) : ℝ≥0∞) ≤ 1 - (1 - (1 : ℝ≥0∞) / (s : ℝ≥0∞)) ^ 2 := by
-  -- `ennreal_to_real` splits the outer subtraction automatically and the inner one with `h₁`.
-  have h₁ : (1 : ℝ≥0∞) / s ≤ 1 := by
-    rw [ENNReal.div_le_iff (by positivity) (by finiteness), one_mul]
-    exact_mod_cast hs
+  have h₁ : (1 : ℝ≥0∞) / s ≤ 1 := ENNReal.div_le_of_le_mul (by exact_mod_cast (one_mul s).symm ▸ hs)
   ennreal_to_real
-  have hs' : (1 : ℝ) ≤ s := by exact_mod_cast hs
+  have hs' : (1 : ℝ) ≤ s := Nat.one_le_cast.mpr hs
   rw [div_le_iff₀ (by positivity)]
   push_cast
   field_simp
@@ -62,18 +59,14 @@ theorem two_branch_hit_prob_ge {α β γ : Type*} (m₁ : PMF α) (m₂ : α →
     (hb₂ : ∀ a ∈ m₁.support, a ∉ hit₁ →
       (1 : ℝ≥0∞) / (s : ℝ≥0∞) ≤ ((m₂ a).map (f a)).toOuterMeasure hit) :
     (2 : ℝ≥0∞) / ((s + 1 : ℕ) : ℝ≥0∞) ≤
-      (m₁.bind fun a => (m₂ a).map (f a)).toOuterMeasure hit := by
-  let p := m₁.bind fun a => (m₂ a).map (f a)
-  have hcompl_le : p.toOuterMeasure hitᶜ ≤ (1 - (1 : ℝ≥0∞) / (s : ℝ≥0∞)) ^ 2 := by
-    dsimp only [p]
+      (m₁.bind fun a => (m₂ a).map (f a)).toOuterMeasure hit :=
+  (one_sub_sq_one_sub_inv_ge hs).trans <| one_sub_le_toOuterMeasure_of_compl_le _ hit <| by
     rw [sq]
     refine toOuterMeasure_bind_le_mul_ennreal m₁ (fun a => (m₂ a).map (f a))
-      hit₁ᶜ hitᶜ (toOuterMeasure_compl_le_one_sub m₁ hit₁ hb₁) ?_ ?_
-    · exact fun a ha ha_miss => toOuterMeasure_compl_le_one_sub _ hit (hb₂ a ha ha_miss)
-    · intro a ha ha_not_miss
-      rw [PMF.toOuterMeasure_map_apply]
-      exact toOuterMeasure_eq_zero_of_forall_notMem_support (m₂ a) fun b hb hc =>
-        hc (hprop₁ a ha (not_not.mp ha_not_miss) b hb)
-  exact (one_sub_sq_one_sub_inv_ge hs).trans (one_sub_le_toOuterMeasure_of_compl_le p hit hcompl_le)
+      hit₁ᶜ hitᶜ (toOuterMeasure_compl_le_one_sub m₁ hit₁ hb₁)
+      (fun a ha h => toOuterMeasure_compl_le_one_sub _ hit (hb₂ a ha h)) fun a ha h => ?_
+    rw [PMF.toOuterMeasure_map_apply]
+    exact toOuterMeasure_eq_zero_of_forall_notMem_support _ fun b hb hc =>
+      hc (hprop₁ a ha (not_not.mp h) b hb)
 
 end Cslib.Probability.PMF

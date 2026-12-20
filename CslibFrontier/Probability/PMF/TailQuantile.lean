@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Constructions.BorelSpace.Real
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
-import Mathlib.MeasureTheory.Measure.Continuity
 
 /-!
 # Tail quantiles of a nonnegative discrete law
@@ -60,37 +59,29 @@ theorem toOuterMeasure_Ici_eq_Ioi_add {α : Type*} [LinearOrder α] (μ : PMF α
 theorem exists_tail_quantile (μ : PMF ℝ≥0) {q : ℝ≥0∞} (hq : 0 < q) (hq1 : q ≤ 1) :
     ∃ τ : ℝ≥0, μ.toOuterMeasure (Ioi τ) ≤ q ∧ q ≤ μ.toOuterMeasure (Ici τ) := by
   simp only [← PMF.toMeasure_apply_eq_toOuterMeasure]
-  set ν := μ.toMeasure
-  have hlim : Tendsto (fun t : ℝ≥0 => ν (Ioi t)) atTop (nhds 0) := by
-    have hinter : (⋂ t : ℝ≥0, Ioi t) = ∅ :=
-      iInter_eq_empty_iff.2 fun x => ⟨x, lt_irrefl x⟩
-    have h := tendsto_measure_iInter_atTop (μ := ν)
-      (fun _ => measurableSet_Ioi.nullMeasurableSet) antitone_Ioi ⟨0, measure_ne_top _ _⟩
-    rwa [hinter, measure_empty] at h
+  have hlim : Tendsto (fun t : ℝ≥0 => μ.toMeasure (Ioi t)) atTop (nhds 0) := by
+    have hinter : (⋂ t : ℝ≥0, Ioi t) = ∅ := iInter_eq_empty_iff.2 fun x => ⟨x, lt_irrefl x⟩
+    simpa only [Function.comp_def, hinter, measure_empty] using
+      tendsto_measure_iInter_atTop (μ := μ.toMeasure)
+        (fun _ => measurableSet_Ioi.nullMeasurableSet) antitone_Ioi ⟨0, measure_ne_top _ _⟩
   obtain ⟨t, ht⟩ := (hlim.eventually (gt_mem_nhds hq)).exists
-  set S := {t : ℝ≥0 | ν (Ioi t) ≤ q}
+  set S := {t : ℝ≥0 | μ.toMeasure (Ioi t) ≤ q}
   have hS : S.Nonempty := ⟨t, ht.le⟩
   refine ⟨sInf S, ?_, ?_⟩
   · -- Approach the infimum by cutoffs already in `S`.
     obtain ⟨u, hu, _, hlim, hmem⟩ :=
       (isGLB_csInf hS (OrderBot.bddBelow S)).exists_seq_antitone_tendsto hS
-    rw [← (isGLB_of_tendsto_atTop hu hlim).iUnion_Ioi_eq,
-      hu.Ioi.measure_iUnion]
+    rw [← (isGLB_of_tendsto_atTop hu hlim).iUnion_Ioi_eq, hu.Ioi.measure_iUnion]
     exact iSup_le hmem
   · rcases eq_or_ne (sInf S) 0 with h0 | h0
-    · rw [h0, show Ici (0 : ℝ≥0) = univ from eq_univ_of_forall fun x => by simp, measure_univ]
-      exact hq1
+    · simpa only [h0, ← bot_eq_zero, Ici_bot, measure_univ] using hq1
     -- Cutoffs strictly below the infimum have tail mass greater than `q`.
-    obtain ⟨u, hu, hmem, hlim⟩ :=
-      exists_seq_strictMono_tendsto' (pos_iff_ne_zero.mpr h0)
-    have hinter : (⋂ n, Ioi (u n)) = Ici (sInf S) := by
-      ext x
-      simp only [mem_iInter, mem_Ioi, mem_Ici]
-      exact ⟨fun h => le_of_tendsto' hlim fun n => (h n).le,
-        fun h n => (hmem n).2.trans_le h⟩
-    rw [← hinter, hu.monotone.Ioi.measure_iInter
-      (fun _ => measurableSet_Ioi.nullMeasurableSet) ⟨0, measure_ne_top _ _⟩]
-    exact le_iInf fun n =>
-      (not_le.1 (notMem_of_lt_csInf (hmem n).2 (OrderBot.bddBelow S))).le
+    obtain ⟨u, hu, hmem, hlim⟩ := exists_seq_strictMono_tendsto' (pos_iff_ne_zero.mpr h0)
+    rw [show Ici (sInf S) = ⋂ n, Ioi (u n) from Set.ext fun x => by
+        simp only [mem_Ici, mem_iInter, mem_Ioi]
+        exact ⟨fun h n => (hmem n).2.trans_le h, fun h => le_of_tendsto' hlim fun n => (h n).le⟩,
+      hu.monotone.Ioi.measure_iInter (fun _ => measurableSet_Ioi.nullMeasurableSet)
+        ⟨0, measure_ne_top _ _⟩]
+    exact le_iInf fun n => (not_le.1 (notMem_of_lt_csInf (hmem n).2 (OrderBot.bddBelow S))).le
 
 end Cslib.Probability.PMF

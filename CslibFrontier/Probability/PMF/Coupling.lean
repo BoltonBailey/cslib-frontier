@@ -63,18 +63,17 @@ structure HiddenCoupling (d₁ : PMF α) (exp₀ : PMF γ) (exp : α → PMF γ)
 /-- Pointwise hidden-sample coupling on `PMF.pure`. -/
 theorem HiddenCoupling.pure {a : α} {exp₀ : PMF γ} {exp : α → PMF γ} {rep : α → β} {b : γ → β}
     {inv : α → Prop} (hexp : exp a = exp₀) (hrep : ∀ k ∈ exp₀.support, rep a = b k)
-    (hinv : inv a) : HiddenCoupling (PMF.pure a) exp₀ exp rep (fun k => PMF.pure (b k)) inv := by
-  refine ⟨?_, fun _ h => (PMF.mem_support_pure_iff _ _).mp h ▸ hinv⟩
-  simp only [PMF.pure_bind, hexp, PMF.map]
-  exact bind_congr_on_support _ _ _ fun k hk => by simp only [Function.comp_def, hrep k hk]
+    (hinv : inv a) : HiddenCoupling (PMF.pure a) exp₀ exp rep (fun k => PMF.pure (b k)) inv :=
+  ⟨by simpa only [PMF.pure_bind, hexp, PMF.map] using
+      bind_congr_on_support _ _ _ fun k hk => by simp only [Function.comp_def, hrep k hk],
+    fun _ h => (PMF.mem_support_pure_iff _ _).mp h ▸ hinv⟩
 
 /-- Transport `HiddenCoupling` along distribution equalities on support and invariant weakening. -/
 theorem HiddenCoupling.congr {d₁ d₁' : PMF α} {exp₀ : PMF γ} {exp : α → PMF γ} {rep : α → β}
     {d₂ d₂' : γ → PMF β} {inv₁ inv₂ : α → Prop} (h : HiddenCoupling d₁ exp₀ exp rep d₂ inv₁)
     (hd₁ : d₁ = d₁') (hd₂ : ∀ k ∈ exp₀.support, d₂ k = d₂' k)
-    (hinv : ∀ a ∈ d₁.support, inv₁ a → inv₂ a) : HiddenCoupling d₁' exp₀ exp rep d₂' inv₂ := by
-  subst hd₁
-  exact ⟨h.bind_eq.trans (bind_congr_on_support _ _ _ fun k hk => by rw [hd₂ k hk]),
+    (hinv : ∀ a ∈ d₁.support, inv₁ a → inv₂ a) : HiddenCoupling d₁' exp₀ exp rep d₂' inv₂ :=
+  hd₁ ▸ ⟨h.bind_eq.trans (bind_congr_on_support _ _ _ fun k hk => by rw [hd₂ k hk]),
     fun a ha => hinv a ha (h.support_inv a ha)⟩
 
 /-- Sequence two `HiddenCoupling` stages with distributions and continuations inferred. -/
@@ -85,11 +84,10 @@ theorem HiddenCoupling.bind {d₁ : PMF α₁} {exp₀ : PMF γ} {exp₁ : α₁
       HiddenCoupling (f₁ a) (exp₁ a) exp rep (fun k => f₂ k (rep₁ a)) inv) :
     HiddenCoupling (d₁.bind f₁) exp₀ exp rep (fun k => (d₂ k).bind (f₂ k)) inv := by
   refine ⟨?_, forall_mem_support_bind.mpr fun a ha => (hf a ha (hd.support_inv a ha)).support_inv⟩
-  · rw [PMF.bind_bind,
-      bind_congr_on_support _ _ _ fun a ha => (hf a ha (hd.support_inv a ha)).bind_eq]
-    have h2 := congrArg (fun d => d.bind fun (k, b₁) => (f₂ k b₁).map (k, ·)) hd.bind_eq
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def] at h2 ⊢
-    exact h2.trans (bind_congr_on_support _ _ _ fun _ _ => by simp only [PMF.map_bind])
+  rw [PMF.bind_bind,
+    bind_congr_on_support _ _ _ fun a ha => (hf a ha (hd.support_inv a ha)).bind_eq]
+  simpa only [PMF.bind_bind, PMF.bind_map, PMF.map_bind, Function.comp_def] using
+    congrArg (fun d => d.bind fun (k, b₁) => (f₂ k b₁).map (k, ·)) hd.bind_eq
 
 /-- Sequence a `HiddenCoupling` whose ideal first stage is `PMF.pure (b k)` with a continuation
 `fun k => f₂ k (b k)`. -/
@@ -122,9 +120,9 @@ theorem HiddenCoupling.iterate {step₁ : α → PMF α} {step₂ : γ → β �
   induction m with
   | zero => exact .pure hexp₀ hrep₀ hinit
   | succ m ih =>
-    simp only [Function.iterate_succ_apply']
-    exact (ih fun i hi => hstep i (Nat.lt_succ_of_lt hi)).bind
-      fun a _ ha => hstep m (Nat.lt_succ_self m) a ha
+    simpa only [Function.iterate_succ_apply'] using
+      (ih fun i hi => hstep i (Nat.lt_succ_of_lt hi)).bind fun a _ ha =>
+        hstep m (Nat.lt_succ_self m) a ha
 
 /-- Couple a concrete distribution `d₁` with an abstract distribution `d₂` via `d₁.map rep = d₂`,
 carrying `inv` on `d₁.support`. -/
@@ -149,10 +147,10 @@ theorem RepInv.bind {d₁ : PMF α₁} {d₂ : PMF β₁} {rep₁ : α₁ → β
     {f₁ : α₁ → PMF α} {f₂ : β₁ → PMF β} {rep : α → β} {inv : α → Prop}
     (hd : RepInv d₁ d₂ rep₁ inv₁)
     (hf : ∀ a ∈ d₁.support, inv₁ a → RepInv (f₁ a) (f₂ (rep₁ a)) rep inv) :
-    RepInv (d₁.bind f₁) (d₂.bind f₂) rep inv := by
-  refine ⟨?_, forall_mem_support_bind.mpr fun a ha => (hf a ha (hd.support_inv a ha)).support_inv⟩
-  · rw [PMF.map_bind, ← hd.map_eq, PMF.bind_map]
-    exact bind_congr_on_support _ _ _ fun a ha => (hf a ha (hd.support_inv a ha)).map_eq
+    RepInv (d₁.bind f₁) (d₂.bind f₂) rep inv :=
+  ⟨by rw [PMF.map_bind, ← hd.map_eq, PMF.bind_map]
+      exact bind_congr_on_support _ _ _ fun a ha => (hf a ha (hd.support_inv a ha)).map_eq,
+    forall_mem_support_bind.mpr fun a ha => (hf a ha (hd.support_inv a ha)).support_inv⟩
 
 /-- Postprocess both sides of a `RepInv` coupling on `d₁.support`. -/
 theorem RepInv.map {d₁ : PMF α₁} {d₂ : PMF β₁} {rep₁ : α₁ → β₁} {inv₁ : α₁ → Prop}
@@ -171,9 +169,9 @@ theorem RepInv.iterate {step₁ : α → PMF α} {step₂ : β → PMF β} {rep 
   induction m with
   | zero => exact .pure hrep₀ hinit
   | succ m ih =>
-    simp only [Function.iterate_succ_apply']
-    exact (ih fun i hi => hstep i (Nat.lt_succ_of_lt hi)).bind
-      fun a _ ha => hstep m (Nat.lt_succ_self m) a ha
+    simpa only [Function.iterate_succ_apply'] using
+      (ih fun i hi => hstep i (Nat.lt_succ_of_lt hi)).bind fun a _ ha =>
+        hstep m (Nat.lt_succ_self m) a ha
 
 /-- Every reachable state of a chain of `m` steps satisfies an invariant indexed by the round,
 when every possible step from a state satisfying the invariant of its round preserves it. -/

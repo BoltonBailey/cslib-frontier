@@ -39,29 +39,31 @@ namespace Cslib.Probability.PMF
 
 open scoped ENNReal
 
+/-- A Boolean point mass at `true` is bounded by `x` iff `b = true` implies `1 ≤ x`. -/
+private theorem pure_apply_true_le_iff (b : Bool) (x : ℝ≥0∞) :
+    (PMF.pure b) true ≤ x ↔ (b = true → 1 ≤ x) := by
+  cases b <;> simp [PMF.pure_apply]
+
 /-- Pointwise `PMF.bind` union-bound step: if `f a b ≤ g a b + ∑ u, h u a b` for all `a`, then
 `(μ.bind f) b ≤ (μ.bind g) b + ∑ u, (μ.bind (h u)) b`. -/
 theorem bind_apply_le_add_sum {α β ι : Type*} [Fintype ι] (μ : PMF α) (f g : α → PMF β)
     (h : ι → α → PMF β) (b : β)
     (hle : ∀ a, f a b ≤ g a b + ∑ u : ι, h u a b) :
     (μ.bind f) b ≤ (μ.bind g) b + ∑ u : ι, (μ.bind (h u)) b := by
-  simp only [PMF.bind_apply]
-  rw [← Summable.tsum_finsetSum (s := Finset.univ) (f := fun u a => μ a * h u a b)
-      (fun _ _ => CompleteLattice.summable), ← tsum_add]
-  refine tsum_le_tsum fun a => ?_
-  simp_rw [← Finset.mul_sum, ← mul_add]
-  exact mul_le_mul_of_nonneg_left (hle a) zero_le
+  simp only [PMF.bind_apply, ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable,
+    ← tsum_add]
+  exact tsum_le_tsum fun a => by
+    simpa only [← Finset.mul_sum, ← mul_add] using mul_le_mul_of_nonneg_left (hle a) zero_le
 
 /-- Pointwise scaled additive `PMF.bind` bound: if `f a b ≤ c * g₁ a b + g₂ a b` for all `a`, then
 `(μ.bind f) b ≤ c * (μ.bind g₁) b + (μ.bind g₂) b`. -/
 theorem bind_apply_le_mul_add {α β : Type*} (μ : PMF α) (c : ℝ≥0∞) (f g₁ g₂ : α → PMF β) (b : β)
     (hle : ∀ a, f a b ≤ c * g₁ a b + g₂ a b) :
     (μ.bind f) b ≤ c * (μ.bind g₁) b + (μ.bind g₂) b := by
-  simp only [PMF.bind_apply]
-  rw [← ENNReal.tsum_mul_left, ← tsum_add]
-  refine tsum_le_tsum fun a => ?_
-  rw [← mul_assoc, mul_comm c (μ a), mul_assoc, ← mul_add]
-  exact mul_le_mul_of_nonneg_left (hle a) zero_le
+  simp only [PMF.bind_apply, ← ENNReal.tsum_mul_left, ← tsum_add]
+  exact tsum_le_tsum fun a => by
+    simpa only [mul_add, mul_left_comm (μ a) c] using
+      mul_le_mul_of_nonneg_left (hle a) (zero_le (a := μ a))
 
 /-- Uniform guessing inequality for a pair `(i : Fin k, j : Fin m)` with guarded outcomes. -/
 theorem tsum_double_fin_guard_le {α : Type*} {k m : ℕ} [Nonempty (Fin k)] [Nonempty (Fin m)]
@@ -75,35 +77,13 @@ theorem tsum_double_fin_guard_le {α : Type*} {k m : ℕ} [Nonempty (Fin k)] [No
           (PMF.uniformOfFintype (Fin m)).bind fun j =>
             if guard i j then dist.bind fun r => PMF.pure (hit i j r)
             else PMF.pure (fallback i j)) true := by
-  have hrhs :
-      ((k : ℝ≥0∞) * (m : ℝ≥0∞)) *
-        ((PMF.uniformOfFintype (Fin k)).bind fun i =>
-          (PMF.uniformOfFintype (Fin m)).bind fun j =>
-            if guard i j then dist.bind fun r => PMF.pure (hit i j r)
-            else PMF.pure (fallback i j)) true =
-      ∑ i : Fin k, ∑ j : Fin m,
-        (if guard i j then dist.bind fun r => PMF.pure (hit i j r)
-          else PMF.pure (fallback i j)) true := by
-    have hk := card_mul_uniformOfFintype_bind_apply (α := Fin k)
-      (fun i => (PMF.uniformOfFintype (Fin m)).bind fun j =>
-        if guard i j then dist.bind fun r => PMF.pure (hit i j r) else PMF.pure (fallback i j))
-      true
-    simp only [Fintype.card_fin] at hk
-    rw [mul_comm (k : ℝ≥0∞) (m : ℝ≥0∞), mul_assoc, hk, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    have hm := card_mul_uniformOfFintype_bind_apply (α := Fin m)
-      (fun j => if guard i j then dist.bind fun r => PMF.pure (hit i j r)
-        else PMF.pure (fallback i j)) true
-    simpa only [Fintype.card_fin] using hm
-  rw [hrhs]
-  simp_rw [Finset.mul_sum]
-  rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine Finset.sum_le_sum fun i _ => ?_
-  rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine Finset.sum_le_sum fun j _ => ?_
-  by_cases hguard : guard i j
-  · simp only [hguard, ↓reduceIte, PMF.bind_apply, le_refl]
-  · simp only [hguard, ↓reduceIte, mul_zero, tsum_zero, zero_le]
+  rw [show (k : ℝ≥0∞) * (m : ℝ≥0∞) = (Fintype.card (Fin m) : ℝ≥0∞) * (Fintype.card (Fin k) : ℝ≥0∞)
+      by simp [mul_comm],
+    mul_assoc, card_mul_uniformOfFintype_bind_apply, Finset.mul_sum]
+  simp_rw [card_mul_uniformOfFintype_bind_apply, Finset.mul_sum,
+    Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+  exact Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => by
+    split_ifs <;> simp [PMF.bind_apply]
 
 /-- Single-term lower bound for a guarded double `Fin` sum of Boolean point masses. -/
 theorem one_le_sum_fin_pair_ite {k m : ℕ} {guard : Fin k → Fin m → Prop}
@@ -111,15 +91,9 @@ theorem one_le_sum_fin_pair_ite {k m : ℕ} {guard : Fin k → Fin m → Prop}
     (hg : guard i₀ j₀) (hh : hit i₀ j₀ = true) :
     (1 : ℝ≥0∞) ≤ ∑ i : Fin k, ∑ j : Fin m,
       if guard i j then (PMF.pure (hit i j)) true else 0 := by
-  calc (1 : ℝ≥0∞) = (if guard i₀ j₀ then (PMF.pure (hit i₀ j₀)) true else 0) := by
-        simp only [hg, hh, ↓reduceIte, PMF.pure_apply_self]
-    _ ≤ ∑ j : Fin m, if guard i₀ j then (PMF.pure (hit i₀ j)) true else 0 :=
-        Finset.single_le_sum (f := fun j => if guard i₀ j then (PMF.pure (hit i₀ j)) true else 0)
-          (fun _ _ => zero_le) (Finset.mem_univ j₀)
-    _ ≤ _ :=
-        Finset.single_le_sum
-          (f := fun i => ∑ j : Fin m, if guard i j then (PMF.pure (hit i j)) true else 0)
-          (fun _ _ => zero_le) (Finset.mem_univ i₀)
+  refine le_trans ?_ (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_univ i₀))
+  refine le_trans ?_ (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_univ j₀))
+  simp [hg, hh]
 
 /-- Combined guessing-plus-collision `PMF.bind` union bound: if every outcome `r` with
 `win r = true` either satisfies a guarded pair `(i₀, j₀)` with `hit i₀ j₀ r = true` or satisfies
@@ -140,23 +114,17 @@ theorem bind_pure_le_double_fin_guard_add {α : Type*} {k m : ℕ}
       (dist.bind fun r => PMF.pure (col r)) true := by
   refine le_trans ?_ (add_le_add (tsum_double_fin_guard_le dist guard hit fallback) le_rfl)
   rw [PMF.bind_apply, PMF.bind_apply, ← tsum_add]
-  refine tsum_le_tsum fun r => ?_
-  rw [← mul_add]
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  cases hw : win r
-  · simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-  · simp only [PMF.pure_apply_self]
-    rcases hsplit r hw with ⟨i₀, j₀, hg, hh⟩ | hcol
-    · exact (one_le_sum_fin_pair_ite (i₀ := i₀) (j₀ := j₀) hg hh).trans le_self_add
-    · simp only [hcol, PMF.pure_apply_self, le_add_self]
+  refine tsum_le_tsum fun r => by
+    rw [← mul_add]
+    exact mul_le_mul_of_nonneg_left ((pure_apply_true_le_iff _ _).mpr fun hw =>
+      (hsplit r hw).elim (fun ⟨_, _, hg, hh⟩ => (one_le_sum_fin_pair_ite hg hh).trans le_self_add)
+        fun hcol => by simp [hcol]) zero_le
 
 /-- Monotonicity of `PMF.pure` between Booleans: `a = true → b = true` implies
 `PMF.pure a true ≤ PMF.pure b true`. -/
 theorem pure_bool_le {a b : Bool} (h : a = true → b = true) :
-    (PMF.pure a) true ≤ (PMF.pure b) true := by
-  cases ha : a
-  · simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-  · simp only [h ha, PMF.pure_apply_self, le_refl]
+    (PMF.pure a) true ≤ (PMF.pure b) true :=
+  (pure_apply_true_le_iff _ _).mpr fun ha => by simp only [h ha, PMF.pure_apply_self, le_rfl]
 
 /-- Pointwise `PMF.pure` union bound: if `win = true` implies `col = true` or `hit u₀` for some
 `u₀ : ι`, then `PMF.pure win true ≤ PMF.pure col true + ∑ u, PMF.pure (decide (hit u)) true`. -/
@@ -164,14 +132,9 @@ theorem pure_le_pure_add_sum_decide {ι : Type*} [Fintype ι] {win col : Bool}
     {hit : ι → Prop} [∀ u, Decidable (hit u)]
     (h : win = true → col = true ∨ ∃ u₀, hit u₀) :
     (PMF.pure win) true ≤ (PMF.pure col) true + ∑ u : ι, (PMF.pure (decide (hit u))) true := by
-  cases hw : win
-  · simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-  · simp only [PMF.pure_apply_self]
-    rcases h hw with hc | ⟨u₀, hu⟩
-    · simp only [hc, PMF.pure_apply_self, le_self_add]
-    · have h1 := Finset.single_le_sum (f := fun u : ι => (PMF.pure (decide (hit u))) true)
-        (fun _ _ => zero_le) (Finset.mem_univ u₀)
-      simp only [decide_eq_true hu, PMF.pure_apply_self] at h1
-      exact h1.trans le_add_self
+  refine (pure_apply_true_le_iff _ _).mpr fun hw =>
+    (h hw).elim (fun hc => by simp [hc]) fun ⟨u₀, hu⟩ => le_trans ?_ le_add_self
+  simpa [hu] using Finset.single_le_sum (f := fun u : ι => (PMF.pure (decide (hit u))) true)
+    (fun _ _ => zero_le) (Finset.mem_univ u₀)
 
 end Cslib.Probability.PMF

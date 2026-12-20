@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -57,13 +60,11 @@ theorem bind_congr_of_map_eq_map {γ δ : Type*} {p : PMF α} {q : PMF β}
     {k : α → PMF δ} {l : β → PMF δ}
     (step : ∀ a ∈ p.support, f a = g (recover (f a)) → k a = l (recover (f a))) :
     p.bind k = q.bind l := by
-  have hview := congrArg (PMF.map recover) h
-  rw [PMF.map_comp, PMF.map_comp, hleft.comp_eq_id, PMF.map_id] at hview
-  rw [← hview, PMF.bind_map]
+  rw [← map_map_eq_self q hleft, ← h, PMF.map_comp, PMF.bind_map]
   refine bind_congr_on_support _ _ _ fun a ha => step a ha ?_
-  have hm := (PMF.mem_support_map_iff f p (f a)).2 ⟨a, ha, rfl⟩
-  rw [h, PMF.mem_support_map_iff] at hm
-  obtain ⟨b, _, hb⟩ := hm
+  have ⟨b, _, hb⟩ : ∃ b ∈ q.support, g b = f a := by
+    rw [← PMF.mem_support_map_iff, ← h, PMF.mem_support_map_iff]
+    exact ⟨a, ha, rfl⟩
   rw [← hb, hleft]
 
 -- Moved from `CslibFrontier/Crypto/Primitives/PRG/NextBit.lean`, where it was private.
@@ -71,9 +72,7 @@ theorem bind_congr_of_map_eq_map {γ δ : Type*} {p : PMF α} {q : PMF β}
 theorem bind_apply_add_of_forall {α β : Type*} (μ : PMF α) {f g h : α → PMF β} {b : β}
     {c : ℝ≥0∞} (hfg : ∀ x, f x b + g x b = h x b + c) :
     μ.bind f b + μ.bind g b = μ.bind h b + c := by
-  simp only [PMF.bind_apply]
-  rw [← tsum_add]
-  simp_rw [← mul_add, hfg]
+  simp only [PMF.bind_apply, ← tsum_add, ← mul_add, hfg]
   simpa only [one_mul] using tsum_mul_affine μ (fun a => h a b) 1 c
 
 -- Moved from `CslibFrontier/Crypto/Computational/Encryption/CCA.lean`, where it was
@@ -93,22 +92,9 @@ up to the probability of that result. -/
 theorem bind_apply_le_add_of_ne {T β : Type*} (μ : PMF T) (F G : T → PMF β) (b : β)
     (bad : T) {ε : ℝ≥0∞} (h : ∀ t, t ≠ bad → F t b ≤ G t b + ε) :
     μ.bind F b ≤ μ.bind G b + ε + μ bad := by
-  classical
-  have hpoint (t : T) :
-      μ t * F t b ≤ μ t * G t b + μ t * ε + if t = bad then μ bad else 0 := by
-    by_cases ht : t = bad
-    · subst ht
-      rw [ite_eq_left_of_eq_true _ _ (eq_self t)]
-      exact le_add_of_le_right (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _))
-    · simp only [ht, ↓reduceIte, add_zero]
-      rw [← mul_add]
-      exact mul_le_mul_right (h t ht) _
-  simp only [PMF.bind_apply]
-  calc ∑' t, μ t * F t b
-      ≤ ∑' t, (μ t * G t b + μ t * ε + if t = bad then μ bad else 0) :=
-        tsum_le_tsum hpoint
-    _ = ∑' t, μ t * G t b + ε + μ bad := by
-        rw [tsum_add, tsum_add, tsum_mul_const, tsum_ite_eq]
+  simpa only [PMF.toOuterMeasure_apply_singleton] using
+    toOuterMeasure_bind_le_add_of_le μ F G {b} {b} {bad} ε fun t _ ht => by
+      simpa only [PMF.toOuterMeasure_apply_singleton] using h t ht
 
 -- Moved from `CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/NotBot/Challenge.lean`, where it
 -- was private.
@@ -120,11 +106,11 @@ theorem bind_apply_eq_of_good {α β σ : Type*} {bad : σ → Prop} {p₁ p₂ 
     (h₁ : ∀ x, bad x.2 → ∀ y ∈ (f₁ x).support, bad y.2)
     (h₂ : ∀ x, bad x.2 → ∀ y ∈ (f₂ x).support, bad y.2) (y : β × σ) (hy : ¬bad y.2) :
     (p₁.bind f₁) y = (p₂.bind f₂) y := by
-  rw [PMF.bind_apply, PMF.bind_apply]
+  simp only [PMF.bind_apply]
   refine tsum_congr fun x => ?_
   by_cases hx : bad x.2
-  · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hm => hy (h₁ x hx y hm),
-      (PMF.apply_eq_zero_iff _ _).mpr fun hm => hy (h₂ x hx y hm), mul_zero, mul_zero]
+  · simp [(PMF.apply_eq_zero_iff ..).mpr fun hm => hy (h₁ x hx y hm),
+      (PMF.apply_eq_zero_iff ..).mpr fun hm => hy (h₂ x hx y hm)]
   · rw [hp x hx, hf x hx y hy]
 
 /-- If the masses of `p` on `s` are a common multiple of the masses of `q`, then drawing from
@@ -133,20 +119,14 @@ theorem bind_pure_or_resample_eq {α : Type*} {p q : PMF α} (s : Set α) [Decid
     {c : ℝ≥0∞} (h : ∀ a, s.indicator p a = c * q a) :
     p.bind (fun a => if a ∈ s then PMF.pure a else q) = q := by
   classical
-  have hsum : ∑' a, s.indicator p a = c := by
-    simp only [h, ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
-  have hmass : c + ∑' a, sᶜ.indicator p a = 1 := by
-    rw [← hsum, ← tsum_add, ← p.tsum_coe]
-    exact tsum_congr fun a => by by_cases ha : a ∈ s <;> simp [ha]
+  have hmass : c + p.toOuterMeasure sᶜ = 1 := by
+    rw [← toOuterMeasure_add_compl_ennreal p s]
+    congr 1
+    simp only [PMF.toOuterMeasure_apply, h, ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
   ext b
-  have hterm (a : α) :
-      p a * (if a ∈ s then PMF.pure a else q) b =
-        (if b = a then s.indicator p a else 0) + sᶜ.indicator p a * q b := by
-    by_cases ha : a ∈ s
-    · by_cases hba : b = a <;> simp [ha, hba, PMF.pure_apply]
-    · simp [ha]
-  rw [PMF.bind_apply]
-  simp only [hterm, tsum_add, tsum_ite_eq', ENNReal.tsum_mul_right, h, ← add_mul, hmass,
-    one_mul]
+  rw [PMF.bind_apply, ← one_mul (q b), ← hmass, add_mul, ← h b, PMF.toOuterMeasure_apply,
+    ← ENNReal.tsum_mul_right, ← tsum_ite_eq' b (s.indicator p), ← tsum_add]
+  refine tsum_congr fun a => ?_
+  by_cases ha : a ∈ s <;> by_cases hba : b = a <;> simp [ha, hba, PMF.pure_apply]
 
 end Cslib.Probability.PMF
