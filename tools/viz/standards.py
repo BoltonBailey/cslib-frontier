@@ -23,6 +23,7 @@ if _TOOLS_DIR not in sys.path:
 
 from _md_links import iter_md_links, strip_md_links  # noqa: E402
 import crypto_trust  # noqa: E402
+import editions  # noqa: E402
 
 
 @dataclasses.dataclass(frozen=True)
@@ -496,6 +497,10 @@ def build_payload(
     raw_assumptions_by_id: dict[str, list[str]] = {}
     bodies_meta: list[dict] = []
     review_guides: dict[str, list[dict]] = {}
+    ce_index = editions.cached_counterexamples(repo, lib_meta, ctx)
+    all_playgrounds = editions.cached_playgrounds(repo, ctx)
+    sig_pairs: set[tuple[str, str]] = set()
+    referenced_short_mods: set[str] = set()
 
     for cat in available_catalogs(repo):
         text = (repo / cat.path).read_text(encoding="utf-8", errors="replace")
@@ -532,7 +537,12 @@ def build_payload(
                     hit = _resolve_decl_for_standard(lib_meta, d, paired_mod, hint_full_mods)
                     if hit is not None:
                         full_mod, full_name, line = hit
+                        sig_pairs.add((full_mod, full_name))
                 resolved_decls.append([d, full_mod, full_name, line])
+            referenced_short_mods.update(e["modules"])
+            for _, full_mod, _, _ in resolved_decls:
+                if full_mod.startswith("CslibFrontier."):
+                    referenced_short_mods.add(full_mod.removeprefix("CslibFrontier."))
 
             # Match explicit assumptions against `assumptions.md`.
             ass_ids: list[int] = []
@@ -568,6 +578,19 @@ def build_payload(
                         seen_rids.add(rid)
                         linked_res.append([rid, r.get("title", rid)])
 
+            decl_names = [full_name for _, _, full_name, _ in resolved_decls]
+            std_short_mods = list(dict.fromkeys([
+                *e["modules"],
+                *(
+                    fm.removeprefix("CslibFrontier.")
+                    for _, fm, _, _ in resolved_decls
+                    if fm.startswith("CslibFrontier.")
+                ),
+            ]))
+            counterexamples = editions.counterexamples_for_modules(
+                ce_index, std_short_mods, exclude_names=decl_names,
+            )
+
             raw_assumptions_by_id[e["id"]] = e["raw_assumptions"]
             all_entries.append({
                 "id": e["id"],
@@ -580,6 +603,7 @@ def build_payload(
                 "coverage": e["coverage"],
                 "modules": e["modules"],
                 "decls": resolved_decls,
+                "counterexamples": counterexamples,
                 "tests": e["tests"],
                 "tests_note": e["tests_note"],
                 "security": e["security"],
@@ -604,6 +628,14 @@ def build_payload(
     by_body = Counter(e["body"] for e in all_entries)
     by_badge = Counter(b for e in all_entries for b in e["badges"])
     formalized_by_badge = Counter(b for e in formalized_entries for b in e["badges"])
+    decl_sigs = editions.extract_decl_sigs(
+        repo, lib_meta, sig_pairs, max_sig_chars=1100, include_doc=True,
+    )
+    playgrounds = {
+        m: all_playgrounds[m]
+        for m in sorted(referenced_short_mods)
+        if m in all_playgrounds
+    }
     default_guide = next(iter(review_guides.values()), [])
     return {
         "schema_version": 1,
@@ -619,6 +651,8 @@ def build_payload(
         },
         "scorecard": scorecard,
         "assumptions": used_assumptions,
+        "decl_sigs": decl_sigs,
+        "playgrounds": playgrounds,
         "standards": all_entries,
         "review_guide": default_guide,
         "review_guides": review_guides,

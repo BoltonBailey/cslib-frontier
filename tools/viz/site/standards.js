@@ -3,7 +3,7 @@
 // RFC/FIPS/primitive/module/declaration/assumption, and inspect verified Lean statements & links.
 "use strict";
 (() => {
-  const { data, meta, int, esc } = V;
+  const { data, meta, int, esc, highlightLean } = V;
   V.header("Standards");
 
   const SP = data.standards || {};
@@ -14,6 +14,8 @@
   const SC_CHECKS = (SCORECARD && SCORECARD.checks) || [];
   const SC_SLUGS = new Set(SC_CHECKS.map((c) => c.slug));
   const ASSUMPTIONS = SP.assumptions || [];
+  const DECL_SIGS = SP.decl_sigs || {};
+  const PLAYGROUNDS = SP.playgrounds || {};
   const REVIEW_GUIDES = SP.review_guides || {};
   const DEFAULT_GUIDE = SP.review_guide || [];
   const COUNTS = SP.counts || { total: ITEMS.length, by_body: {}, by_badge: {} };
@@ -707,7 +709,7 @@
       html += `<div class="trust-row">${s.badges.map((b) => renderBadge(b)).join("")}</div>`;
     }
 
-    // 2. Primary links: catalog line + external spec URLs
+    // 2. Primary links: catalog line + external spec URLs + verified interactive playground links
     const links = [
       `<a href="${esc(V.source(s.source_path, s.line || undefined))}">Catalog: <code>${esc(s.source_path.replace(/^results\//, ""))}#L${int(s.line)}</code></a>`,
     ];
@@ -716,6 +718,17 @@
       if (safe) {
         const lbl = (s.spec_urls.length > 1) ? `Spec ${ui + 1} ↗` : "Specification ↗";
         links.push(`<a href="${esc(safe)}" target="_blank" rel="noopener">${lbl}</a>`);
+      }
+    });
+    const seenStdLabs = new Set();
+    (s.modules || []).forEach((m) => {
+      const shortM = m.replace(/^CslibFrontier\./, "");
+      const pg = PLAYGROUNDS[shortM];
+      if (pg && !seenStdLabs.has(pg[0])) {
+        seenStdLabs.add(pg[0]);
+        links.push(
+          `<a href="${esc(V.siteUrl("playground/index.html#lab=" + encodeURIComponent(pg[0])))}">▶ Open in Playground (${esc(pg[1])})</a>`
+        );
       }
     });
     html += `<div class="links">${links.join("")}</div>`;
@@ -756,18 +769,59 @@
       html += `<p class="small" style="margin:0">${esc(s.assumptions_text || "None")}</p>`;
     }
 
-    // 5. Key Lean Declarations
+    // 5. Key Lean Declarations (statement-first signature cards with Module Explorer & copyable #check)
     if (s.decls && s.decls.length) {
+      const renderStdDecl = ([raw, mod, full, line]) => {
+        const fullName = full || raw;
+        const shortM = mod ? mod.replace(/^CslibFrontier\./, "") : "";
+        const modRel = mod ? mod.replace(/\./g, "/") + ".lean" : "";
+        const sigEntry = mod ? DECL_SIGS[`${mod}:${fullName}`] : null;
+        const sigLine = line || (sigEntry && sigEntry[0]) || 0;
+        const sig = sigEntry ? sigEntry[1] : "";
+        const doc = sigEntry && sigEntry.length > 2 ? sigEntry[2] : "";
+        const pg = shortM ? PLAYGROUNDS[shortM] : null;
+        const nameHtml = mod
+          ? `<a class="stmt-name" href="${esc(V.apiDecl(mod, fullName))}"><code>${esc(raw)}</code></a>`
+          : `<code class="stmt-name">${esc(raw)}</code>`;
+        const acts = [
+          mod ? `<a href="${esc(V.apiDecl(mod, fullName))}">API</a>` : "",
+          shortM ? `<a href="modules.html#m=${encodeURIComponent(shortM)}">Module</a>` : "",
+          modRel ? `<a href="${esc(V.source(modRel, sigLine || undefined))}">${sigLine ? `#L${int(sigLine)}` : "Source"}</a>` : "",
+          pg ? `<a href="${esc(V.siteUrl("playground/index.html#lab=" + encodeURIComponent(pg[0])))}">Playground</a>` : "",
+          mod ? `<button type="button" class="ed-copy-btn" data-copy-mod="${esc(mod)}" data-copy-decl="${esc(fullName)}" title="Copy Lean #check and #print axioms snippet">Copy #check</button>` : "",
+        ].filter(Boolean).join("");
+        if (sig) {
+          return `<div class="stmt-card">` +
+            `<div class="stmt-head">${nameHtml}<span class="stmt-actions">${acts}</span></div>` +
+            (doc ? `<div class="stmt-doc">${esc(doc)}</div>` : "") +
+            `<pre class="stmt-code">${highlightLean(sig)}</pre>` +
+            `</div>`;
+        }
+        return `<div class="decl-row"><span class="grow">${nameHtml}</span><span class="stmt-actions">${acts}</span></div>`;
+      };
+      const primaryDecls = s.decls.slice(0, 4);
+      const extraDecls = s.decls.slice(4);
       html += `<div class="section-title">Key Lean declarations (${int(s.decls.length)})</div>` +
-        `<div class="decl-list">` + s.decls.map(([raw, mod, full, line]) => {
-          const modRel = mod ? mod.replace(/\./g, "/") + ".lean" : "";
-          const apiLink = mod
-            ? `<a href="${esc(V.apiDecl(mod, full))}"><code>${esc(raw)}</code></a>`
-            : `<code>${esc(raw)}</code>`;
-          const srcLink = modRel
-            ? `<a class="src-ln" href="${esc(V.source(modRel, line || undefined))}">${line ? `#L${int(line)}` : "source"}</a>`
-            : "";
-          return `<div class="decl-row"><span class="grow">${apiLink}</span>${srcLink}</div>`;
+        `<div class="stmt-list">${primaryDecls.map(renderStdDecl).join("")}</div>`;
+      if (extraDecls.length) {
+        html += `<details class="std-more-decls"><summary>Show ${int(extraDecls.length)} more declaration${extraDecls.length === 1 ? "" : "s"}</summary>` +
+          `<div class="stmt-list">${extraDecls.map(renderStdDecl).join("")}</div></details>`;
+      }
+    }
+
+    // 5b. Companion necessity counterexamples
+    if (s.counterexamples && s.counterexamples.length) {
+      html += `<div class="section-title">Companion necessity counterexamples (${int(s.counterexamples.length)})</div>` +
+        `<div class="decl-list">` + s.counterexamples.map(([ceName, ceMod, ceLine]) => {
+          const fullMod = `CslibFrontier.${ceMod}`;
+          const modRel = fullMod.replace(/\./g, "/") + ".lean";
+          return `<div class="decl-row"><span class="grow">` +
+            `<span class="tbadge tb-warn tbadge-sm" style="margin-right:6px">⊘</span>` +
+            `<a href="${esc(V.apiDecl(fullMod, ceName))}"><code>${esc(ceName)}</code></a>` +
+            `</span><span class="stmt-actions">` +
+            `<a href="modules.html#m=${encodeURIComponent(ceMod)}">Module</a>` +
+            `<a href="${esc(V.source(modRel, ceLine || undefined))}">${ceLine ? `#L${int(ceLine)}` : "Source"}</a>` +
+            `</span></div>`;
         }).join("") + `</div>`;
     }
 
@@ -802,6 +856,9 @@
     }
 
     detailEl.innerHTML = html;
+    detailEl.querySelectorAll("button.ed-copy-btn").forEach((btn) => {
+      btn.onclick = () => V.copyLeanSnippet(btn, btn.dataset.copyMod, btn.dataset.copyDecl);
+    });
     listEl.querySelectorAll("tbody tr").forEach((tr) => tr.setAttribute("aria-selected", String(+tr.dataset.i === i)));
     if (updateUrl) pushHash();
     if (window.innerWidth <= 900) detailEl.scrollIntoView({ behavior: "smooth", block: "start" });

@@ -40,6 +40,38 @@ const V = (() => {
       .replace(LEAN_TY, '<span class="ty">$1</span>');
   }
 
+  async function copyLeanSnippet(btn, mod, full) {
+    const text = `import ${mod}\n#check @${full}\n#print axioms ${full}\n`;
+    if (!btn.dataset.origText) btn.dataset.origText = btn.textContent;
+    if (btn._copyTimer) clearTimeout(btn._copyTimer);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        try {
+          ta.select();
+          const ok = document.execCommand("copy");
+          if (!ok) throw new Error("Copy command rejected");
+        } finally {
+          ta.remove();
+        }
+      }
+      btn.textContent = "Copied!";
+    } catch (_e) {
+      btn.textContent = "Copy failed";
+    }
+    if (btn._copyTimer) clearTimeout(btn._copyTimer);
+    btn._copyTimer = setTimeout(() => {
+      btn.textContent = btn.dataset.origText;
+      btn._copyTimer = null;
+    }, 1400);
+  }
+
   // ---- colours: CSS tokens across all 12 first-class areas + fallback Other ------------
   const MAX_SERIES = 12;
   const areaSlot = {};
@@ -320,7 +352,7 @@ const V = (() => {
   }
 
   return {
-    data, meta, human, int, niceTicks, signed, date, when, esc, highlightLean,
+    data, meta, human, int, niceTicks, signed, date, when, esc, highlightLean, copyLeanSnippet,
     areaColor, areaToken, key, apiModule, apiDecl, apiRef, siteUrl, source, pr, modPath,
     showTip, hideTip, sparkline, stackedArea, meter, header, getHash, setHash, percentile,
   };

@@ -1154,12 +1154,51 @@ class LibraryIndex:
         return m, fn, self.decl_map[fn][2]
 
 
+def _is_standalone_attr_line(line: str) -> bool:
+    """True when `line` contains only `@[...]` attribute block(s) (and optional `--` comment)."""
+    s = line.lstrip()
+    if not s.startswith("@["):
+        return False
+    k, n = 0, len(s)
+    depth = 0
+    in_str = False
+    while k < n:
+        if in_str:
+            if s[k] == "\\":
+                k += 2
+                continue
+            if s[k] == '"':
+                in_str = False
+            k += 1
+            continue
+        if s[k] == '"':
+            in_str = True
+            k += 1
+            continue
+        if depth == 0:
+            while k < n and s[k] in " \t":
+                k += 1
+            if k >= n or s.startswith("--", k):
+                return True
+            if s.startswith("@[", k):
+                depth = 1
+                k += 2
+                continue
+            return False
+        if s[k] == "[":
+            depth += 1
+        elif s[k] == "]":
+            depth -= 1
+        k += 1
+    return depth == 0
+
+
 def _extract_preceding_docstring(lines: list[str], decl_idx: int) -> str:
-    """Extract `/-- ... -/` docstring immediately above 0-based `decl_idx` (skipping `@[...]` attrs)."""
+    """Extract `/-- ... -/` docstring immediately above 0-based `decl_idx` (skipping standalone `@[...]` attrs)."""
     j = decl_idx - 1
     while j >= 0:
         s = lines[j].strip()
-        if not s or s.startswith("@["):
+        if not s or _is_standalone_attr_line(lines[j]):
             j -= 1
             continue
         break
@@ -1180,23 +1219,212 @@ def _extract_preceding_docstring(lines: list[str], decl_idx: int) -> str:
     return ""
 
 
-_SIG_KW_RE = re.compile(r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class)\b")
-_SIG_NEXT_DECL_RE = re.compile(
-    r"(?:/--|@\[|private\b|protected\b|public\b|noncomputable\b|"
-    r"theorem\b|lemma\b|def\b|abbrev\b|end\b|namespace\b|section\b)"
+_SIG_KW_RE = re.compile(
+    r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class|instance)\b"
 )
+_DECL_LEAD_RE = re.compile(
+    r"(?:(?:public|private|protected|noncomputable|unsafe|partial|meta|scoped|local)\s+)*"
+    r"(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance)\b"
+)
+_SIG_NEXT_DECL_RE = re.compile(
+    r"(?:/--|/-!|@\[|private\b|protected\b|public\b|noncomputable\b|unsafe\b|partial\b|"
+    r"theorem\b|lemma\b|def\b|abbrev\b|opaque\b|structure\b|inductive\b|class\b|instance\b|"
+    r"axiom\b|end\b|namespace\b|section\b)"
+)
+_EQ_ARM_HEADER_KWS = frozenset({"def", "abbrev", "theorem", "lemma", "instance"})
+
+
+def _advance_to_decl_line(lines: list[str], start_idx: int) -> int:
+    """Advance past leading blank lines, comments, docstrings, and standalone `@[...]` blocks.
+
+    Stops immediately on a line that already carries a declaration keyword (including
+    inline-attributed headers such as `@[simp] theorem ...` or `@[expose] def ...`).
+    """
+    i = start_idx
+    n = len(lines)
+    while i < n:
+        s = lines[i].lstrip()
+        if not s or s.startswith("--"):
+            i += 1
+            continue
+        if s.startswith("/-"):
+            # In Lean 4, `"` inside `/- ... -/` comments is ordinary prose, not a string literal.
+            depth = 0
+            j = i
+            while j < n:
+                ln = lines[j]
+                k = 0
+                while k < len(ln):
+                    if ln.startswith("/-", k):
+                        depth += 1
+                        k += 2
+                        continue
+                    if ln.startswith("-/", k):
+                        depth -= 1
+                        k += 2
+                        if depth <= 0:
+                            rest = ln[k:].lstrip()
+                            if rest and not rest.startswith("--") and _DECL_LEAD_RE.match(rest):
+                                return j
+                            break
+                        continue
+                    k += 1
+                j += 1
+                if depth <= 0:
+                    break
+            i = j
+            continue
+        if s.startswith("@["):
+            j = i
+            pos = lines[i].find("@[")
+            depth = 0
+            in_str = False
+            while j < n:
+                ln = lines[j]
+                k = pos if j == i else 0
+                while k < len(ln):
+                    if in_str:
+                        if ln[k] == "\\":
+                            k += 2
+                            continue
+                        if ln[k] == '"':
+                            in_str = False
+                        k += 1
+                        continue
+                    if ln[k] == '"':
+                        in_str = True
+                        k += 1
+                        continue
+                    if depth == 0:
+                        while k < len(ln) and ln[k] in " \t":
+                            k += 1
+                        if k >= len(ln) or ln.startswith("--", k):
+                            break
+                        if ln.startswith("@[", k):
+                            depth = 1
+                            k += 2
+                            continue
+                        return i
+                    if ln[k] == "[":
+                        depth += 1
+                    elif ln[k] == "]":
+                        depth -= 1
+                    k += 1
+                if depth == 0:
+                    i = j + 1
+                    break
+                j += 1
+            else:
+                return start_idx
+            continue
+        return i
+    return start_idx
+
+
+_NON_PAT_TWO = (":=", "->", "<-", "<=", ">=", "!=", "==", "&&", "||", "|>")
+_NON_PAT_ONE = frozenset("=<>≤≥≠↔→←∧∨∈∉⊆⊂∀∃")
+
+
+def _looks_like_eq_arm(chunk: str, pipe_pos: int) -> bool:
+    """True when `|` at `pipe_pos` opens a top-level equation-compiler arm `| pat => rhs`.
+
+    Accepts single-line (`| .zero | .epsilon => 0`) and multi-line (`| .a | .b\\n  | .c => ...`)
+    or-pattern arms while rejecting continuation expressions like `|x| ≤ 1` or spaced `| x | ≤ 1`.
+    """
+    n = len(chunk)
+    if pipe_pos >= n or chunk[pipe_pos] != "|":
+        return False
+    # Equation-compiler arms separate `|` from the pattern with whitespace; `|x|` norm/abs bars do not.
+    if pipe_pos + 1 >= n or chunk[pipe_pos + 1] not in " \t\r\n":
+        return False
+    paren = brack = brace = angle = 0
+    in_str = False
+    block_c = 0
+    k = pipe_pos + 1
+    while k < n:
+        if block_c > 0:
+            if chunk.startswith("/-", k):
+                block_c += 1
+                k += 2
+            elif chunk.startswith("-/", k):
+                block_c -= 1
+                k += 2
+            else:
+                k += 1
+            continue
+        if in_str:
+            if chunk[k] == "\\":
+                k += 2
+                continue
+            if chunk[k] == '"':
+                in_str = False
+            k += 1
+            continue
+        if chunk.startswith("--", k):
+            nl = chunk.find("\n", k)
+            k = n if nl < 0 else nl + 1
+            continue
+        if chunk.startswith("/-", k):
+            block_c = 1
+            k += 2
+            continue
+        ch = chunk[k]
+        if ch == '"':
+            in_str = True
+            k += 1
+            continue
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "[":
+            brack += 1
+        elif ch == "]":
+            brack = max(0, brack - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "⟨":
+            angle += 1
+        elif ch == "⟩":
+            angle = max(0, angle - 1)
+        elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
+            if chunk.startswith("=>", k):
+                return True
+            # Relations, arrows, and boolean/definition operators cannot occur at depth 0
+            # inside a Lean 4 equation-compiler pattern before `=>`.
+            if chunk[k:k + 2] in _NON_PAT_TWO or ch in _NON_PAT_ONE:
+                return False
+            if ch == "|":
+                # In an or-pattern `| pat1 | pat2 =>`, each subsequent `|` is followed by
+                # whitespace and another pattern on the same line, whereas a closing bar in
+                # `| x |` is flush with a following token or sits at EOL.
+                if k + 1 >= n or chunk[k + 1] not in " \t":
+                    return False
+                q = k + 1
+                while q < n and chunk[q] in " \t":
+                    q += 1
+                if q >= n or chunk[q] in "\r\n":
+                    return False
+            if ch == "\n" and k + 1 < n and chunk[k + 1] not in (" ", "\t", "\r", "\n"):
+                if _SIG_NEXT_DECL_RE.match(chunk, k + 1):
+                    return False
+        k += 1
+    return False
 
 
 def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100) -> str:
     """Extract the Lean declaration header starting at 0-based `decl_idx` up to its proof/body."""
     chunk = "\n".join(lines[decl_idx:min(len(lines), decl_idx + 45)])
-    # Scan forward at delimiter depth 0 until top-level `:=` or standalone `where` or next decl.
+    # Scan forward at delimiter depth 0 until top-level `:=`, `where`, equation-compiler arm, or next decl.
     paren = brack = brace = angle = 0
     in_str = False
     block_c = 0
     i, n = 0, len(chunk)
     end = n
-    saw_header_kw = False
+    header_kw = ""
+    saw_top_match = False
     while i < n:
         if block_c > 0:
             if chunk.startswith("/-", i):
@@ -1246,9 +1474,18 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
         elif ch == "⟩":
             angle = max(0, angle - 1)
         elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
-            if not saw_header_kw and _SIG_KW_RE.match(chunk, i):
-                saw_header_kw = True
-            elif saw_header_kw:
+            if not header_kw:
+                if i == 0 or not (chunk[i - 1].isalnum() or chunk[i - 1] in "_.'"):
+                    m_kw = _SIG_KW_RE.match(chunk, i)
+                    if m_kw:
+                        header_kw = m_kw.group(1)
+            else:
+                if (
+                    chunk.startswith("match", i)
+                    and (i == 0 or not (chunk[i - 1].isalnum() or chunk[i - 1] in "_.'"))
+                    and (i + 5 >= n or not (chunk[i + 5].isalnum() or chunk[i + 5] in "_.'"))
+                ):
+                    saw_top_match = True
                 if chunk.startswith(":=", i) and (i == 0 or chunk[i - 1] in " \t\r\n)]}⟩"):
                     end = i
                     break
@@ -1259,11 +1496,19 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
                 ):
                     end = i
                     break
-                if ch == "\n" and i + 1 < n and chunk[i + 1] not in (" ", "\t", "\r", "\n", "|"):
-                    # Blank line or unindented next declaration stops a signature without `:=`.
-                    if _SIG_NEXT_DECL_RE.match(chunk, i + 1):
-                        end = i
-                        break
+                if ch == "\n" and i + 1 < n:
+                    if header_kw in _EQ_ARM_HEADER_KWS and not saw_top_match:
+                        p = i + 1
+                        while p < n and chunk[p] in " \t":
+                            p += 1
+                        if p < n and chunk[p] == "|" and _looks_like_eq_arm(chunk, p):
+                            end = i
+                            break
+                    if chunk[i + 1] not in (" ", "\t", "\r", "\n", "|"):
+                        # Blank line or unindented next declaration stops a signature without `:=`.
+                        if _SIG_NEXT_DECL_RE.match(chunk, i + 1):
+                            end = i
+                            break
         i += 1
 
     sig = chunk[:end].rstrip()
@@ -1278,7 +1523,7 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
             cleaned_lines.append(r)
     sig = "\n".join(cleaned_lines).strip()
     if len(sig) > max_chars:
-        sig = sig[:max_chars - 1].rstrip() + " …"
+        sig = sig[:max(1, max_chars - 2)].rstrip() + " …"
     return sig
 
 
@@ -1316,7 +1561,7 @@ class TheoremExtractor:
         if lines and (line <= 0 or line > len(lines)):
             tail = full_name.rsplit(".", 1)[-1]
             pat = re.compile(
-                rf"\b(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive)\s+"
+                rf"\b(?:theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance)\s+"
                 rf"(?:[\w.']+\.)?{re.escape(tail)}(?![\w.'₀-₉])"
             )
             for idx, ln in enumerate(lines):
@@ -1324,14 +1569,11 @@ class TheoremExtractor:
                     line = idx + 1
                     break
 
-        # If `api-docs.db` pointed at a docstring or `@[...]` line, advance to the decl keyword.
+        # If `api-docs.db` pointed at a preceding docstring or standalone `@[...]` line,
+        # advance to the declaration header without skipping inline `@[...] theorem ...` headers.
         sig_idx = line - 1 if 1 <= line <= len(lines) else -1
         if sig_idx >= 0:
-            while sig_idx < len(lines) and (
-                lines[sig_idx].lstrip().startswith(("/--", "@[", "--"))
-                or not lines[sig_idx].strip()
-            ):
-                sig_idx += 1
+            sig_idx = _advance_to_decl_line(lines, sig_idx)
             if sig_idx < len(lines):
                 line = sig_idx + 1
             else:

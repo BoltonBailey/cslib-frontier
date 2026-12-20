@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import audits
+import editions
 import history as h
 import lean_census as lc
 import repo_meta as rm
@@ -1057,6 +1058,47 @@ def textbooks(
             "rows": rows,
         })
     agg = audits.summarize(all_rows)
+    unique_pairs = {
+        (pair[0], pair[1])
+        for pair in decl_links.values()
+        if len(pair) >= 2 and pair[0] and pair[1]
+    }
+    referenced_short_mods = {
+        full_mod.removeprefix("CslibFrontier.")
+        for full_mod, _ in unique_pairs
+        if full_mod.startswith("CslibFrontier.")
+    }
+    decl_sigs = editions.extract_decl_sigs(
+        H.repo, lib_meta, unique_pairs, max_sig_chars=480, include_doc=False,
+    )
+    all_playgrounds = editions.cached_playgrounds(H.repo, ctx)
+    playgrounds = {
+        m: all_playgrounds[m]
+        for m in sorted(referenced_short_mods)
+        if m in all_playgrounds
+    }
+    all_counterexamples = editions.cached_counterexamples(H.repo, lib_meta, ctx)
+    rows_meta = []
+    for bk in (*books, *citation_indexes):
+        bkey = bk["key"]
+        for row in bk["rows"]:
+            rid, row_thms, row_kind = row[0], row[6], row[8]
+            own_names = set(row_thms)
+            resolved_decls: list[tuple[str, str]] = []
+            for t in row_thms:
+                hit = decl_links.get(f"{bkey}:{rid}:{t}") or decl_links.get(t)
+                if not hit or not hit[0]:
+                    continue
+                full_mod, full_name = hit[0], hit[1] or t
+                own_names.add(full_name)
+                own_names.add(full_name.rsplit(".", 1)[-1])
+                if full_mod.startswith("CslibFrontier."):
+                    resolved_decls.append((full_mod.removeprefix("CslibFrontier."), full_name))
+            if resolved_decls:
+                rows_meta.append((f"{bkey}:{rid}", row_kind, own_names, resolved_decls))
+    counterexamples = editions.textbook_row_counterexamples(
+        H.repo, lib_meta, all_counterexamples, rows_meta,
+    )
     return {
         "schema_version": 2,
         "kinds": audits.KINDS,
@@ -1065,6 +1107,9 @@ def textbooks(
         "class_tokens": audits.CLASS_TOKENS,
         "row_fields": ROW_FIELDS,
         "decl_links": decl_links,
+        "decl_sigs": decl_sigs,
+        "playgrounds": playgrounds,
+        "counterexamples": counterexamples,
         "summary": agg["summary"],
         "by_kind": agg["by_kind"],
         "books": books,
