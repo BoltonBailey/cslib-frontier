@@ -28,6 +28,7 @@ uses only rational arithmetic on the announced supply widths, including the head
 
 ## Main results
 
+* `RefreshTable.width_le` bounds each supplied width by the table maximum.
 * `exists_uniform_binary_refresh` realizes every demand from one finite menu.
   This is the grouped identity and budget step only.
 
@@ -100,7 +101,8 @@ variable {G : RotationMap V D} {base : RefreshTie V → ℕ} {K : Type*} [CommSe
 def bound (S : RefreshTable G base K) : ℕ := univ.sup fun k => univ.sup (S.width k)
 
 omit [DecidableEq V] [DecidableEq D] [CommSemiring K] in
-private theorem width_le (S : RefreshTable G base K) (k : Fin S.count) (e : V × D) :
+/-- Each supplied arc width is bounded by the maximum over the table. -/
+theorem width_le (S : RefreshTable G base K) (k : Fin S.count) (e : V × D) :
     S.width k e ≤ S.bound :=
   (le_sup (s := univ) (f := S.width k) (mem_univ e)).trans
     (le_sup (f := fun j => univ.sup (S.width j)) (mem_univ k))
