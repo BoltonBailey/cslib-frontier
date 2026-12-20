@@ -35,9 +35,11 @@ the hierarchy separation witnesses.
   `Cslib.Distributed.ConcurrentObjects.ProgressSystem.IsWaitFree.isObstructionFree`: in a
   deterministic `ProgressSystem`, lock-freedom and wait-freedom imply obstruction-freedom (for
   arbitrary `P`, without finiteness).
-* `Cslib.Distributed.ConcurrentObjects.ProgressSystem.isLockFree_of_bounded_shared_changes`:
-  original reusable lock-freedom criterion for optimistic `CAS` implementations (shared by
-  `casCounterSystem` and `TreiberStack`).
+* `Cslib.Distributed.ConcurrentObjects.ProgressSystem.eventually_frozen_of_committed`,
+  `Cslib.Distributed.ConcurrentObjects.ProgressSystem.isLockFree_of_eventually_frozen_shared`,
+  `Cslib.Distributed.ConcurrentObjects.ProgressSystem.isLockFree_of_bounded_shared_changes`:
+  original reusable lock-freedom criteria for optimistic `CAS` implementations (shared by
+  `casCounterSystem`, `TreiberStack`, `TreiberStack.ABA`, and `MichaelScottQueue`).
 * `Cslib.Distributed.ConcurrentObjects.atomicIncSystem_isWaitFree`: atomic increment accepts calls
   and is wait-free.
 
@@ -296,7 +298,121 @@ theorem IsWaitFree.isObstructionFree {sys : ProgressSystem P} (hwf : sys.IsWaitF
   dsimp only [nonCompletingSoloExec] at hc
   nomatch hc
 
-/-! ### Reusable bounded-shared-change engine for lock-free `CAS` implementations -/
+/-! ### Reusable bounded-shared-change engines for lock-free `CAS` implementations -/
+
+/-- Extract the executing process, active hypothesis, and non-completing step equation at index `n`
+from a suffix of an infinite execution consisting solely of non-completing `.exec` steps. -/
+private theorem exec_step_of_only_exec {sys : ProgressSystem P} (exec : sys.InfiniteExec)
+    {n : ℕ} (he : (exec.labels n).isExec = true) (hc : (exec.labels n).isCompleted = false) :
+    ∃ p, exec.labels n = .exec p false ∧
+      sys.Active (exec.states n) p ∧ (sys.step (exec.states n) p).1 = exec.states (n + 1) ∧
+      (sys.step (exec.states n) p).2 = false := by
+  have htr := exec.valid n
+  cases hlbl : exec.labels n with
+  | invoke _ => simp [hlbl] at he
+  | exec p done =>
+    obtain rfl : done = false := by simpa only [hlbl, StepLabel.isCompleted_exec] using hc
+    rw [hlbl] at htr
+    exact ⟨p, rfl, htr.1, congrArg Prod.fst htr.2, congrArg Prod.snd htr.2⟩
+
+/-- If every non-completing step of `p` that modifies `shared` places `p` into a `Committed` state
+that persists across other processes' steps and from which `p` cannot modify `shared` without
+completing, then over `[Finite P]` every completion-free `.exec`-only suffix `[N₁, ∞)` of an
+infinite execution eventually freezes `shared` at some `N₂ ≥ N₁`. -/
+theorem eventually_frozen_of_committed [Finite P] {sys : ProgressSystem P} {α : Type*}
+    (exec : sys.InfiniteExec) {N₁ : ℕ}
+    (honly : ∀ n ≥ N₁, (exec.labels n).isExec = true ∧ (exec.labels n).isCompleted = false)
+    (shared : sys.State → α)
+    (Committed : sys.State → P → Prop)
+    (committed_of_shared_ne : ∀ {s p}, sys.Reachable s → sys.Active s p → (sys.step s p).2 = false →
+      shared (sys.step s p).1 ≠ shared s → Committed (sys.step s p).1 p)
+    (committed_frame : ∀ {s p q}, sys.Reachable s → sys.Active s p → (sys.step s p).2 = false →
+      q ≠ p → Committed s q → Committed (sys.step s p).1 q)
+    (committed_step_preserves : ∀ {s p}, sys.Reachable s → sys.Active s p →
+      (sys.step s p).2 = false → Committed s p →
+      Committed (sys.step s p).1 p ∧ shared (sys.step s p).1 = shared s) :
+    ∃ N₂ ≥ N₁, ∀ n ≥ N₂, shared (exec.states (n + 1)) = shared (exec.states n) := by
+  have hcomm_persist {n₁ n₂ p} (hN₁ : N₁ ≤ n₁) (hle : n₁ ≤ n₂)
+      (hcomm : Committed (exec.states n₁) p) : Committed (exec.states n₂) p := by
+    induction n₂, hle using Nat.le_induction with
+    | base => exact hcomm
+    | succ m hlt ih =>
+      obtain ⟨q, -, hq_act, hq1, hq2⟩ :=
+        exec_step_of_only_exec exec (honly m (hN₁.trans hlt)).1 (honly m (hN₁.trans hlt)).2
+      by_cases hpq : p = q
+      · subst hpq
+        exact hq1 ▸ (committed_step_preserves (exec.reachable m) hq_act hq2 ih).1
+      · exact hq1 ▸ committed_frame (exec.reachable m) hq_act hq2 hpq ih
+  by_contra hnot_fr
+  push Not at hnot_fr
+  obtain ⟨n₁, n₂, hn₁_N₁, hlt, hchg₁, hchg₂, hp_eq⟩ :=
+    exists_lt_map_eq_of_unbounded
+      (Q := fun n => shared (exec.states (n + 1)) ≠ shared (exec.states n))
+      (fun n => (exec.labels n).proc) N₁ fun K =>
+        let ⟨n, hn, hne⟩ := hnot_fr (max N₁ K) (Nat.le_max_left N₁ K)
+        ⟨n, by omega, by omega, hne⟩
+  obtain ⟨p₁, hl₁, hact₁, h1, h2⟩ :=
+    exec_step_of_only_exec exec (honly n₁ hn₁_N₁).1 (honly n₁ hn₁_N₁).2
+  obtain ⟨p₂, hl₂, hact₂, h1', h2'⟩ :=
+    exec_step_of_only_exec exec (honly n₂ (by omega)).1 (honly n₂ (by omega)).2
+  obtain rfl : p₁ = p₂ := by simpa only [hl₁, hl₂, StepLabel.proc_exec] using hp_eq
+  have hcomm₁ : Committed (exec.states (n₁ + 1)) p₁ :=
+    h1 ▸ committed_of_shared_ne (exec.reachable n₁) hact₁ h2 (h1.symm ▸ hchg₁)
+  have hcomm₂ : Committed (exec.states n₂) p₁ := hcomm_persist (by omega) (by omega) hcomm₁
+  exact hchg₂ (h1' ▸ (committed_step_preserves (exec.reachable n₂) hact₂ h2' hcomm₂).2)
+
+/-- **Eventually-frozen-shared lock-freedom criterion**: in a deterministic `ProgressSystem` over
+`[Finite P]`, suppose:
+1. In every completion-free `.exec`-only suffix `[N₁, ∞)` of an infinite execution, some shared
+   projection `shared` eventually freezes (`eventually_frozen`).
+2. Whenever `shared` is unchanged across a non-completing step of `p` from a reachable state, a
+   natural-number measure `rank s p` strictly decreases for `p` (`rank_lt_of_shared_eq`) and does
+   not increase for any `q ≠ p` (`rank_le_of_shared_eq_ne`).
+
+Then `sys` is lock-free (`sys.IsLockFree`). -/
+theorem isLockFree_of_eventually_frozen_shared [Finite P] {sys : ProgressSystem P} {α : Type*}
+    (shared : sys.State → α)
+    (rank : sys.State → P → ℕ)
+    (eventually_frozen : ∀ (exec : sys.InfiniteExec) (N₁ : ℕ),
+      (∀ n ≥ N₁, (exec.labels n).isExec = true ∧ (exec.labels n).isCompleted = false) →
+      ∃ N₂ ≥ N₁, ∀ n ≥ N₂, shared (exec.states (n + 1)) = shared (exec.states n))
+    (rank_lt_of_shared_eq : ∀ {s p}, sys.Reachable s → sys.Active s p → (sys.step s p).2 = false →
+      shared (sys.step s p).1 = shared s → rank (sys.step s p).1 p < rank s p)
+    (rank_le_of_shared_eq_ne : ∀ {s p q}, sys.Reachable s → sys.Active s p →
+      (sys.step s p).2 = false → shared (sys.step s p).1 = shared s → q ≠ p →
+      rank (sys.step s p).1 q ≤ rank s q) :
+    sys.IsLockFree := by
+  intro exec _ M
+  by_contra hnone
+  have hno : ∀ n ≥ M, (exec.labels n).isCompleted = false :=
+    fun n hn => Bool.of_not_eq_true fun hb => hnone ⟨n, hn, hb⟩
+  obtain ⟨N₁, hN₁_M, honly_exec⟩ := exec.eventually_isExec_of_no_completion hno
+  have honly : ∀ n ≥ N₁, (exec.labels n).isExec = true ∧ (exec.labels n).isCompleted = false :=
+    fun n hn => ⟨honly_exec n hn, hno n (hN₁_M.trans hn)⟩
+  obtain ⟨N₂, hN₂_N₁, hfrozen⟩ := eventually_frozen exec N₁ honly
+  obtain ⟨p, hinf_p⟩ :=
+    Finite.exists_infinite_fiber (fun k : ℕ => (exec.labels (N₂ + k)).proc)
+  have hp_unbdd := exists_ge_of_infinite_fiber hinf_p
+  refine not_inf_strict_drop_of_antitone (g := fun m => rank (exec.states m) p) (N := N₂) ?_ ?_
+  · intro m hm
+    obtain ⟨q, -, hq_act, hq1, hq2⟩ :=
+      exec_step_of_only_exec exec (honly m (by omega)).1 (honly m (by omega)).2
+    have hsh : shared (sys.step (exec.states m) q).1 = shared (exec.states m) :=
+      (congrArg shared hq1).trans (hfrozen m hm)
+    rw [← hq1]
+    by_cases hqp : q = p
+    · subst hqp
+      exact (rank_lt_of_shared_eq (exec.reachable m) hq_act hq2 hsh).le
+    · exact rank_le_of_shared_eq_ne (exec.reachable m) hq_act hq2 hsh (Ne.symm hqp)
+  · intro K
+    obtain ⟨k, hk_ge, hk_p⟩ := hp_unbdd K
+    obtain ⟨q, hlq, hq_act, hq1, hq2⟩ :=
+      exec_step_of_only_exec exec (honly (N₂ + k) (by omega)).1 (honly (N₂ + k) (by omega)).2
+    obtain rfl : q = p := by simpa only [hlq, StepLabel.proc_exec] using hk_p
+    refine ⟨k, hk_ge, ?_⟩
+    rw [← hq1]
+    exact rank_lt_of_shared_eq (exec.reachable (N₂ + k)) hq_act hq2
+      ((congrArg shared hq1).trans (hfrozen (N₂ + k) (by omega)))
 
 /-- **Bounded-shared-change lock-freedom criterion**: in an optimistic `CAS`-based implementation
 over `[Finite P]`, suppose:
@@ -309,8 +425,8 @@ over `[Finite P]`, suppose:
    `rank s p` strictly decreases for `p` (`rank_lt_of_shared_eq`) and does not increase for any
    `q ≠ p` (`rank_le_of_shared_eq_ne`).
 
-Then `sys` is lock-free (`sys.IsLockFree`). Both `casCounterSystem` and `treiberFreshNodeSystem`
-instantiate this criterion directly. -/
+Then `sys` is lock-free (`sys.IsLockFree`). `casCounterSystem`, `treiberFreshNodeSystem`, and
+`treiberTaggedSystem` instantiate this criterion directly. -/
 theorem isLockFree_of_bounded_shared_changes [Finite P] {sys : ProgressSystem P} {α : Type*}
     (shared : sys.State → α)
     (Committed : sys.State → P → Prop)
@@ -324,72 +440,12 @@ theorem isLockFree_of_bounded_shared_changes [Finite P] {sys : ProgressSystem P}
       shared (sys.step s p).1 = shared s → rank (sys.step s p).1 p < rank s p)
     (rank_le_of_shared_eq_ne : ∀ {s p q}, sys.Active s p → (sys.step s p).2 = false →
       shared (sys.step s p).1 = shared s → q ≠ p → rank (sys.step s p).1 q ≤ rank s q) :
-    sys.IsLockFree := by
-  intro exec _ M
-  by_contra hnone
-  have hno : ∀ n ≥ M, (exec.labels n).isCompleted = false :=
-    fun n hn => Bool.of_not_eq_true fun hb => hnone ⟨n, hn, hb⟩
-  obtain ⟨N₁, hN₁_M, honly_exec⟩ := exec.eventually_isExec_of_no_completion hno
-  have hstep_at (n : ℕ) (hn : n ≥ N₁) : ∃ p, exec.labels n = .exec p false ∧
-      sys.Active (exec.states n) p ∧ (sys.step (exec.states n) p).1 = exec.states (n + 1) ∧
-      (sys.step (exec.states n) p).2 = false := by
-    have he := honly_exec n hn
-    have hc := hno n (hN₁_M.trans hn)
-    have htr := exec.valid n
-    cases hlbl : exec.labels n with
-    | invoke _ => simp [hlbl] at he
-    | exec p done =>
-      obtain rfl : done = false := by simpa only [hlbl, StepLabel.isCompleted_exec] using hc
-      rw [hlbl] at htr
-      exact ⟨p, rfl, htr.1, congrArg Prod.fst htr.2, congrArg Prod.snd htr.2⟩
-  have hcomm_persist {n₁ n₂ p} (hN₁ : N₁ ≤ n₁) (hle : n₁ ≤ n₂)
-      (hcomm : Committed (exec.states n₁) p) : Committed (exec.states n₂) p := by
-    induction n₂, hle using Nat.le_induction with
-    | base => exact hcomm
-    | succ m hlt ih =>
-      obtain ⟨q, -, hq_act, hq1, hq2⟩ := hstep_at m (hN₁.trans hlt)
-      have hpq : p ≠ q := fun h => by
-        subst h
-        simp [complete_of_committed hq_act ih] at hq2
-      exact hq1 ▸ committed_frame hq_act hq2 hpq ih
-  have hshared_freeze : ∃ N₂ ≥ N₁, ∀ n ≥ N₂,
-      shared (exec.states (n + 1)) = shared (exec.states n) := by
-    by_contra hnot_fr
-    push Not at hnot_fr
-    obtain ⟨n₁, n₂, hn₁_N₁, hlt, hchg₁, -, hp_eq⟩ :=
-      exists_lt_map_eq_of_unbounded
-        (Q := fun n => shared (exec.states (n + 1)) ≠ shared (exec.states n))
-        (fun n => (exec.labels n).proc) N₁ fun K =>
-          let ⟨n, hn, hne⟩ := hnot_fr (max N₁ K) (Nat.le_max_left N₁ K)
-          ⟨n, by omega, by omega, hne⟩
-    obtain ⟨p₁, hl₁, hact₁, h1, h2⟩ := hstep_at n₁ hn₁_N₁
-    obtain ⟨p₂, hl₂, hact₂, -, h2'⟩ := hstep_at n₂ (by omega)
-    obtain rfl : p₁ = p₂ := by simpa only [hl₁, hl₂, StepLabel.proc_exec] using hp_eq
-    have hcomm₁ : Committed (exec.states (n₁ + 1)) p₁ :=
-      h1 ▸ committed_of_shared_ne hact₁ h2 (h1.symm ▸ hchg₁)
-    simp [complete_of_committed hact₂ (hcomm_persist (by omega) (by omega) hcomm₁)] at h2'
-  obtain ⟨N₂, hN₂_N₁, hfrozen⟩ := hshared_freeze
-  obtain ⟨p, hinf_p⟩ :=
-    Finite.exists_infinite_fiber (fun k : ℕ => (exec.labels (N₂ + k)).proc)
-  have hp_unbdd := exists_ge_of_infinite_fiber hinf_p
-  refine not_inf_strict_drop_of_antitone (g := fun m => rank (exec.states m) p) (N := N₂) ?_ ?_
-  · intro m hm
-    obtain ⟨q, -, hq_act, hq1, hq2⟩ := hstep_at m (by omega)
-    have hsh : shared (sys.step (exec.states m) q).1 = shared (exec.states m) :=
-      (congrArg shared hq1).trans (hfrozen m hm)
-    rw [← hq1]
-    by_cases hqp : q = p
-    · subst hqp
-      exact (rank_lt_of_shared_eq hq_act hq2 hsh).le
-    · exact rank_le_of_shared_eq_ne hq_act hq2 hsh (Ne.symm hqp)
-  · intro K
-    obtain ⟨k, hk_ge, hk_p⟩ := hp_unbdd K
-    obtain ⟨q, hlq, hq_act, hq1, hq2⟩ := hstep_at (N₂ + k) (by omega)
-    obtain rfl : q = p := by simpa only [hlq, StepLabel.proc_exec] using hk_p
-    refine ⟨k, hk_ge, ?_⟩
-    rw [← hq1]
-    exact rank_lt_of_shared_eq hq_act hq2
-      ((congrArg shared hq1).trans (hfrozen (N₂ + k) (by omega)))
+    sys.IsLockFree :=
+  isLockFree_of_eventually_frozen_shared shared rank
+    (fun exec _ honly => eventually_frozen_of_committed exec honly shared Committed
+      (fun _ => committed_of_shared_ne) (fun _ => committed_frame)
+      fun _ hact hfalse hcomm => by simp [complete_of_committed hact hcomm] at hfalse)
+    (fun _ => rank_lt_of_shared_eq) (fun _ => rank_le_of_shared_eq_ne)
 
 /-! ### Two-thread phase maps for separation witnesses -/
 

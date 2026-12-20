@@ -32,9 +32,12 @@ pp. 1-15–1-16][MoirShavit2007]).
   `List V` ([Hendler, Shavit, and Yerushalmi, §5, Definition 5.1,
   p. 212][HendlerShavitYerushalmi2004]).
 * `Cslib.Distributed.ConcurrentObjects.StackNode`,
+  `Cslib.Distributed.ConcurrentObjects.StackSpine`,
+  `Cslib.Distributed.ConcurrentObjects.stackSpineVals`,
   `Cslib.Distributed.ConcurrentObjects.TreiberPhase`,
-  `Cslib.Distributed.ConcurrentObjects.TreiberFreshNodeState`: shared heap nodes, fine-grained
-  per-thread control phases, and global fresh-node Treiber stack configurations.
+  `Cslib.Distributed.ConcurrentObjects.TreiberFreshNodeState`: shared heap nodes, linked-list spine
+  reachability and value projection (shared with `TreiberStack.ABA`), fine-grained per-thread
+  control phases, and global fresh-node Treiber stack configurations.
 * `Cslib.Distributed.ConcurrentObjects.treiberFreshNodeStep`,
   `Cslib.Distributed.ConcurrentObjects.treiberFreshNodeSystem`: multi-step operational semantics and
   `ProgressSystem` instance for Treiber's stack in the fresh-node model.
@@ -117,6 +120,72 @@ structure StackNode (V : Type u) where
   /-- Heap index of the next node down the stack, or `none` at the bottom. -/
   next : Option ℕ
   deriving @[expose] DecidableEq
+
+/-- `StackSpine heap ptr spine` holds when traversing `.next` links starting from `ptr` through
+`heap` visits the exact in-bounds node indices `spine : List ℕ` and ends at `none`. -/
+@[expose]
+def StackSpine {V : Type u} (heap : List (StackNode V)) : Option ℕ → List ℕ → Prop
+  | none, [] => True
+  | some idx, headIdx :: rest =>
+    idx = headIdx ∧ idx < heap.length ∧
+      ∃ nd : StackNode V, heap[idx]? = some nd ∧ StackSpine heap nd.next rest
+  | _, _ => False
+
+/-- Abstract LIFO stack `List V` read along `spine` in `heap`. -/
+@[expose]
+def stackSpineVals {V : Type u} (heap : List (StackNode V)) (spine : List ℕ) : List V :=
+  spine.filterMap fun idx => (heap[idx]?).map StackNode.val
+
+namespace StackSpine
+
+variable {V : Type u}
+
+/-- A spine starting at `none` is empty. -/
+theorem eq_nil_of_none {heap : List (StackNode V)} {spine : List ℕ}
+    (h : StackSpine heap none spine) : spine = [] :=
+  match spine, h with
+  | [], _ => rfl
+
+/-- A spine starting at `some idx` decomposes into `idx :: rest` with valid head node `nd`. -/
+theorem eq_cons_of_some {heap : List (StackNode V)} {idx : ℕ} {spine : List ℕ}
+    (h : StackSpine heap (some idx) spine) :
+    ∃ rest nd, spine = idx :: rest ∧ idx < heap.length ∧ heap[idx]? = some nd ∧
+      StackSpine heap nd.next rest :=
+  match spine, h with
+  | _ :: rest, ⟨rfl, hlt, nd, hnd, hrest⟩ => ⟨rest, nd, rfl, hlt, hnd, hrest⟩
+
+/-- Every node index along a valid spine lies within `heap`. -/
+theorem mem_lt {heap : List (StackNode V)} {ptr : Option ℕ} {spine : List ℕ}
+    (h : StackSpine heap ptr spine) : ∀ i ∈ spine, i < heap.length := by
+  induction spine generalizing ptr with
+  | nil => simp
+  | cons hd rest ih =>
+    rcases ptr with _ | idx
+    · exact False.elim h
+    · obtain ⟨rfl, hlt, _, _, hrest⟩ := h
+      simpa only [List.mem_cons, forall_eq_or_imp, hlt, true_and] using ih hrest
+
+/-- Any heap update agreeing on all indices in `spine` preserves both `StackSpine` and
+`stackSpineVals`. -/
+theorem congr_heap {heap₁ heap₂ : List (StackNode V)} {ptr : Option ℕ} {spine : List ℕ}
+    (h : StackSpine heap₁ ptr spine)
+    (heq : ∀ i ∈ spine, heap₂[i]? = heap₁[i]?) :
+    StackSpine heap₂ ptr spine ∧ stackSpineVals heap₂ spine = stackSpineVals heap₁ spine := by
+  induction spine generalizing ptr with
+  | nil => cases ptr <;> simp_all [StackSpine, stackSpineVals]
+  | cons hd rest ih =>
+    cases ptr with
+    | none => exact False.elim h
+    | some idx =>
+      obtain ⟨rfl, _, nd, hnd₁, hrest⟩ := h
+      have hnd₂ : heap₂[idx]? = some nd := (heq idx List.mem_cons_self).trans hnd₁
+      have hlt₂ : idx < heap₂.length := (List.getElem?_eq_some_iff.mp hnd₂).1
+      obtain ⟨hsp₂, hvals₂⟩ := ih hrest fun i hi => heq i (List.mem_cons_of_mem _ hi)
+      refine ⟨⟨rfl, hlt₂, nd, hnd₂, hsp₂⟩, ?_⟩
+      dsimp only [stackSpineVals] at hvals₂ ⊢
+      simp only [List.filterMap_cons, hnd₂, hnd₁, Option.map_some, hvals₂]
+
+end StackSpine
 
 /-- Fine-grained local execution phase of a thread in the fresh-node Treiber stack
 ([Hendler, Shavit, and Yerushalmi, §2.2, Fig. 3, p. 208][HendlerShavitYerushalmi2004]). -/
@@ -321,11 +390,12 @@ private theorem treiberFreshNodeStep_head_ne {P V : Type u} [DecidableEq P]
     simp only [treiberFreshNodeStep, htp] at hne
     (try split at hne) <;> simp only [ne_eq, not_true_eq_false] at hne
 
-/-- Fresh-node model step for #7501, not the cited endpoint (after [Treiber1986];
+/-- Fresh-node model step for #7501 (after [Treiber1986];
 [Hendler, Shavit, and Yerushalmi, §5, Theorem 5.17, p. 215][HendlerShavitYerushalmi2004]):
 `treiberFreshNodeSystem` is lock-free over finitely many processes (`[Finite P]`), instantiated via
-`ProgressSystem.isLockFree_of_bounded_shared_changes`, leaving the ABA version-tagged free-list
-recycling model open in #7501. -/
+`ProgressSystem.isLockFree_of_bounded_shared_changes`. `TreiberStack.ABA` discharges the
+version-tagged free-list recycling model (`treiberTagged_isLockFree`), leaving elimination-backoff
+and hazard-pointer safe memory reclamation open in #7501. -/
 theorem treiberFreshNode_isLockFree (P V : Type u) [DecidableEq P] [Finite P] :
     (treiberFreshNodeSystem P V).IsLockFree := by
   refine ProgressSystem.isLockFree_of_bounded_shared_changes

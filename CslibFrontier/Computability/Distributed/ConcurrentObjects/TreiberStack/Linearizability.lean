@@ -49,142 +49,13 @@ private def TreiberPhase.OwnsNode {V : Type u} : TreiberPhase V → ℕ → Prop
   | .pushCAS _ n _, node => n = node
   | _, _ => False
 
-/-- `ValidSpine heap ptr spine` holds when traversing `next` pointers starting from `ptr` through
-`heap` visits the exact in-bounds node indices `spine : List ℕ` and ends at `none`. -/
-private def ValidSpine {V : Type u} (heap : List (StackNode V)) : Option ℕ → List ℕ → Prop
-  | none, [] => True
-  | some idx, headIdx :: rest =>
-    idx = headIdx ∧ idx < heap.length ∧
-      ∃ nd : StackNode V, heap[idx]? = some nd ∧ ValidSpine heap nd.next rest
-  | _, _ => False
-
-/-- Abstract LIFO stack `List V` read along `spine` in `heap`. -/
-private def spineVals {V : Type u} (heap : List (StackNode V)) (spine : List ℕ) : List V :=
-  spine.filterMap fun idx => (heap[idx]?).map StackNode.val
-
-private theorem ValidSpine.eq_nil_of_none {V : Type u} {heap : List (StackNode V)} {spine : List ℕ}
-    (h : ValidSpine heap none spine) : spine = [] :=
-  match spine, h with
-  | [], _ => rfl
-
-private theorem ValidSpine.eq_cons_of_some {V : Type u} {heap : List (StackNode V)} {idx : ℕ}
-    {spine : List ℕ} (h : ValidSpine heap (some idx) spine) :
-    ∃ rest nd, spine = idx :: rest ∧ idx < heap.length ∧ heap[idx]? = some nd ∧
-      ValidSpine heap nd.next rest :=
-  match spine, h with
-  | _ :: rest, ⟨rfl, hlt, nd, hnd, hrest⟩ => ⟨rest, nd, rfl, hlt, hnd, hrest⟩
-
-private theorem ValidSpine.mem_lt {V : Type u} {heap : List (StackNode V)} {ptr : Option ℕ}
-    {spine : List ℕ} (h : ValidSpine heap ptr spine) :
-    ∀ i ∈ spine, i < heap.length := by
-  induction spine generalizing ptr with
-  | nil => simp
-  | cons hd rest ih =>
-    rcases ptr with _ | idx
-    · exact False.elim h
-    · obtain ⟨rfl, hlt, _, _, hrest⟩ := h
-      simpa only [List.mem_cons, forall_eq_or_imp, hlt, true_and] using ih hrest
-
-private theorem ValidSpine.congr_heap {V : Type u} {heap₁ heap₂ : List (StackNode V)}
-    {ptr : Option ℕ} {spine : List ℕ} (h : ValidSpine heap₁ ptr spine)
-    (heq : ∀ i ∈ spine, heap₂[i]? = heap₁[i]? ∧ i < heap₂.length) :
-    ValidSpine heap₂ ptr spine ∧ spineVals heap₂ spine = spineVals heap₁ spine := by
-  induction spine generalizing ptr with
-  | nil => cases ptr <;> simp_all [ValidSpine, spineVals]
-  | cons hd rest ih =>
-    cases ptr with
-    | none => exact False.elim h
-    | some idx =>
-      obtain ⟨rfl, _, nd, hnd₁, hrest⟩ := h
-      obtain ⟨hnd₂_eq, hlt₂⟩ := heq idx List.mem_cons_self
-      obtain ⟨hsp₂, hvals₂⟩ := ih hrest fun i hi => heq i (List.mem_cons_of_mem _ hi)
-      refine ⟨⟨rfl, hlt₂, nd, hnd₂_eq.trans hnd₁, hsp₂⟩, ?_⟩
-      dsimp only [spineVals] at hvals₂ ⊢
-      simp only [List.filterMap_cons, hnd₂_eq.trans hnd₁, hnd₁, Option.map_some, hvals₂]
-
-/-- `EvalStack stk cs stkOut` holds when executing the completed stack calls `cs` sequentially from
-`stk` produces responses matching `cs` and ends in abstract stack `stkOut`. -/
-private def EvalStack {P V : Type u} :
-    List V → List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)) →
-      List V → Prop
-  | stk, [], stkOut => stk = stkOut
-  | stk, c :: rest, stkOut =>
-    c.res = (stackStep stk c.op).2 ∧ EvalStack (stackStep stk c.op).1 rest stkOut
-
-private theorem evalStack_snoc {P V : Type u} {stk stk₁ stk₂ : List V}
-    {cs : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))}
-    (p : P) (op : StackOp V) (resp : StackResp V)
-    (heval : EvalStack stk cs stk₁) (hstep : stackStep stk₁ op = (stk₂, resp)) :
-    EvalStack stk (cs ++ [⟨p, (), op, resp⟩]) stk₂ := by
-  induction cs generalizing stk with
-  | nil =>
-    exact heval ▸ ⟨by rw [hstep], congrArg Prod.fst hstep⟩
-  | cons c rest ih =>
-    exact ⟨heval.1, ih heval.2⟩
-
-private theorem evalStack_mem_allowed {P V : Type u} {stk stk₁ : List V}
-    {cs : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))}
-    (heval : EvalStack stk cs stk₁) :
-    SeqSpec.evalMachine () stackStep stk (cs.flatMap OpCall.toEvents) := by
-  induction cs generalizing stk with
-  | nil => trivial
-  | cons c rest ih =>
-    rcases c with ⟨p, ⟨⟩, op, res⟩
-    exact ⟨rfl, rfl, rfl, heval.1.symm, ih heval.2⟩
-
-private def ProcHistoryMatch {P V : Type u} [DecidableEq P]
-    (H R : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))
-    (p : P) : TreiberPhase V → Prop
-  | .idle =>
-    History.procSubhistory R p = [] ∧
-      ∃ cs : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)),
-        History.procSubhistory H p = cs.flatMap OpCall.toEvents
-  | .pushAlloc v | .pushRead v _ | .pushCAS v _ _ =>
-    History.procSubhistory R p = [] ∧
-      ∃ cs : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)),
-        History.procSubhistory H p = cs.flatMap OpCall.toEvents ++ [.inv p () (.push v)]
-  | .popRead | .popNext _ | .popCAS _ _ _ =>
-    History.procSubhistory R p = [] ∧
-      ∃ cs : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)),
-        History.procSubhistory H p = cs.flatMap OpCall.toEvents ++ [.inv p () .pop]
-  | .returning resp =>
-    History.procSubhistory R p = [.resp p () resp] ∧
-      ∃ (cs : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)))
-        (op : StackOp V),
-        History.procSubhistory H p = cs.flatMap OpCall.toEvents ++ [.inv p () op]
-
-private theorem procHistoryMatch_congr {P V : Type u} [DecidableEq P]
-    {H₁ H₂ R₁ R₂ : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)}
-    {q : P} {ph : TreiberPhase V}
-    (hH : History.procSubhistory H₁ q = History.procSubhistory H₂ q)
-    (hR : History.procSubhistory R₁ q = History.procSubhistory R₂ q)
-    (h : ProcHistoryMatch H₂ R₂ q ph) :
-    ProcHistoryMatch H₁ R₁ q ph := by
-  cases ph <;> simpa only [ProcHistoryMatch, hH, hR] using h
-
-private theorem wellFormed_of_procHistoryMatch {P V : Type u} [DecidableEq P]
-    {H R : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)}
-    {threads : P → TreiberPhase V}
-    (hm : ∀ p, ProcHistoryMatch H R p (threads p)) :
-    History.WellFormed (H ++ R) := by
-  intro p
-  rw [History.procSubhistory_append]
-  have hp := hm p
-  cases hph : threads p with
-  | idle =>
-    obtain ⟨hR, cs, hH⟩ := hph ▸ hp
-    rw [hR, List.append_nil, hH]
-    exact History.isSequential_flatMap_toEvents cs
-  | pushAlloc _ | pushRead _ _ | pushCAS _ _ _ | popRead | popNext _ | popCAS _ _ _ =>
-    obtain ⟨hR, cs, hH⟩ := hph ▸ hp
-    rw [hR, List.append_nil, hH]
-    exact History.isSequential_flatMap_toEvents_append_inv cs p () _
-  | returning resp =>
-    obtain ⟨hR, cs, op, hH⟩ := hph ▸ hp
-    rw [hR, hH]
-    simpa only [List.append_assoc, List.cons_append, List.nil_append] using
-      History.isSequential_append_pair (History.isSequential_flatMap_toEvents cs)
-        (History.length_flatMap_toEvents cs ▸ Nat.mul_mod_right 2 cs.length) p () op resp
+/-- Coarse history phase of a fresh-node Treiber thread for `LinearizationSim`. -/
+private def TreiberPhase.toHistPhase {V : Type u} :
+    TreiberPhase V → ProcHistPhase (StackOp V) (StackResp V)
+  | .idle => .idle
+  | .pushAlloc v | .pushRead v _ | .pushCAS v _ _ => .pending (.push v)
+  | .popRead | .popNext _ | .popCAS _ _ _ => .pending .pop
+  | .returning resp => .linearized resp
 
 /-- Heap and fresh-node ownership invariant relating `heap`, `spine`, and `threads`. -/
 private structure NodeOwnershipInv {P V : Type u}
@@ -319,55 +190,26 @@ private theorem NodeOwnershipInv.alloc {P V : Type u} [DecidableEq P]
       have ⟨hlt, hno, hnd⟩ := hn.popCAS_ok q t nx vl (update_eq_of_ne hq nofun).2
       ⟨hlen ▸ Nat.lt_succ_of_lt hlt, hno' hlt hno, (List.getElem?_append_left hlt).trans hnd⟩ }
 
-private theorem procSubhistory_append_singleton {P V : Type u} [DecidableEq P]
-    (H : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))
-    (e : Event P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)) (q : P) :
-    History.procSubhistory (H ++ [e]) q =
-      if e.proc = q then History.procSubhistory H q ++ [e] else History.procSubhistory H q := by
-  simp only [History.procSubhistory_append, History.procSubhistory_cons,
-    History.procSubhistory_nil]
-  split_ifs <;> simp only [List.append_nil]
-
 /-- Witness bundle for the forward inductive invariant of `TreiberFreshNodeState`. -/
 private structure TreiberWitness {P V : Type u} [DecidableEq P]
-    (s : TreiberFreshNodeState P V) (spine : List ℕ)
-    (R : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))
-    (S_calls : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))) :
-    Prop where
-  validSpine : ValidSpine s.heap s.head spine
+    (s : TreiberFreshNodeState P V) (spine : List ℕ) : Prop where
+  validSpine : StackSpine s.heap s.head spine
   nodeOwn : NodeOwnershipInv s.heap spine s.threads
-  eval : EvalStack ([] : List V) S_calls (spineVals s.heap spine)
-  isResp : History.IsRespList R
-  procMatch : ∀ p, ProcHistoryMatch s.history R p (s.threads p)
-  equiv : History.Equivalent (History.complete (s.history ++ R)) (S_calls.flatMap OpCall.toEvents)
-  prec : ∀ e₀ e₁, History.IsCompletedOp (s.history ++ R) e₀ →
-    History.IsCompletedOp (s.history ++ R) e₁ →
-    History.prec s.history e₀ e₁ → History.prec (S_calls.flatMap OpCall.toEvents) e₀ e₁
+  sim : LinearizationSim stackStep ([] : List V) s.history (stackSpineVals s.heap spine)
+    (fun p => (s.threads p).toHistPhase)
 
 /-- Forward inductive invariant of `TreiberFreshNodeState` maintaining the heap spine, fresh-node
-ownership disjointness, pending response extension `R` for `.returning` threads, and linearized
-call sequence `S_calls`. -/
+ownership disjointness, and `LinearizationSim` forward-simulation witness. -/
 private def TreiberInv {P V : Type u} [DecidableEq P] (s : TreiberFreshNodeState P V) : Prop :=
-  ∃ spine R S_calls, TreiberWitness s spine R S_calls
+  ∃ spine, TreiberWitness s spine
 
 private theorem treiberInv_init (P V : Type u) [DecidableEq P] :
     TreiberInv (treiberFreshNodeInit P V) :=
-  ⟨[], [], [],
-    { validSpine := trivial
-      nodeOwn := ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
-      eval := rfl
-      isResp := nofun
-      procMatch := fun _ => ⟨rfl, [], rfl⟩
-      equiv := fun _ => rfl
-      prec := fun _ _ hc₀ _ _ => by
-        simp [treiberFreshNodeInit, History.isCompletedOp_iff_lt_length] at hc₀ }⟩
+  ⟨[], ⟨trivial, ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩, LinearizationSim.init stackStep []⟩⟩
 
 private theorem treiberInv_invoke_op {P V : Type u} [DecidableEq P]
     {s : TreiberFreshNodeState P V} {p : P} (op : StackOp V) (ph : TreiberPhase V)
-    (hinv : TreiberInv s) (hp_idle : s.threads p = .idle)
-    (hpm_ph : ∀ H R, ProcHistoryMatch H R p ph = (History.procSubhistory R p = [] ∧
-      ∃ cs : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)),
-        History.procSubhistory H p = cs.flatMap OpCall.toEvents ++ [.inv p () op]))
+    (hinv : TreiberInv s) (hp_idle : s.threads p = .idle) (hph_hist : ph.toHistPhase = .pending op)
     (hph_no_own : ∀ n, ¬ ph.OwnsNode n := by exact nofun)
     (hph_not_pc : ∀ w n e, ph ≠ .pushCAS w n e := by exact nofun)
     (hph_not_pn : ∀ t, ph ≠ .popNext t := by exact nofun)
@@ -376,218 +218,135 @@ private theorem treiberInv_invoke_op {P V : Type u} [DecidableEq P]
       { s with
         threads := Function.update s.threads p ph
         history := s.history ++ [.inv p () op] } := by
-  obtain ⟨spine, R, S_calls, w⟩ := hinv
-  obtain ⟨hRp_nil, cs_p, hHp⟩ := (hp_idle ▸ w.procMatch p :)
-  obtain ⟨_, heq_new, hprec_new⟩ :=
-    History.append_pending_inv_extension (Op := fun _ : Unit => StackOp V)
-      (Resp := fun _ : Unit => StackResp V) (x := ()) op
-      (wellFormed_of_procHistoryMatch w.procMatch) w.equiv w.prec hHp hRp_nil
-  refine ⟨spine, R, S_calls,
+  obtain ⟨spine, w⟩ := hinv
+  refine ⟨spine,
     { w with
       nodeOwn := w.nodeOwn.update_no_own (fun q n _ => w.nodeOwn.own_not_spine q n)
         hph_no_own hph_not_pc hph_not_pn hph_not_popc
-      equiv := heq_new
-      prec := hprec_new
-      procMatch := fun q => ?_ }⟩
-  by_cases hqp : q = p
-  · subst hqp
-    simp only [Function.update_self, hpm_ph]
-    exact ⟨hRp_nil, cs_p, by simp only [procSubhistory_append_singleton, Event.proc_inv, ↓reduceIte,
-      hHp]⟩
-  · simp only [Function.update_of_ne hqp]
-    exact procHistoryMatch_congr
-      (by simp only [procSubhistory_append_singleton, Event.proc_inv, Ne.symm hqp, ↓reduceIte])
-      rfl (w.procMatch q)
+      sim := (w.sim.invoke op (hp_idle ▸ rfl)).congr rfl fun q => by
+        by_cases hqp : q = p <;> simp [hqp, hph_hist] }⟩
 
 private theorem treiberInv_invoke {P V : Type u} [DecidableEq P]
     {s s' : TreiberFreshNodeState P V} {p : P}
     (hinv : TreiberInv s) (htr : treiberFreshNodeInvoke s p s') :
     TreiberInv s' := by
   obtain ⟨hp_idle, ⟨v, rfl⟩ | rfl⟩ := htr
-  · exact treiberInv_invoke_op (.push v) (.pushAlloc v) hinv hp_idle fun _ _ => rfl
-  · exact treiberInv_invoke_op .pop .popRead hinv hp_idle fun _ _ => rfl
-
-private theorem procHistoryMatch_update_same {P V : Type u} [DecidableEq P]
-    {H R : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)}
-    {threads : P → TreiberPhase V} {p : P} {ph : TreiberPhase V}
-    (hpm : ∀ q, ProcHistoryMatch H R q (threads q))
-    (hp : ProcHistoryMatch H R p ph) :
-    ∀ q, ProcHistoryMatch H R q (Function.update threads p ph q) := by
-  intro q
-  by_cases hqp : q = p <;> simp_all
+  · exact treiberInv_invoke_op (.push v) (.pushAlloc v) hinv hp_idle rfl
+  · exact treiberInv_invoke_op .pop .popRead hinv hp_idle rfl
 
 /-- Shared helper for the 6 non-linearizing internal phases that preserve `(s.head, s.history)`
-and keep `(spine, R, S_calls, equiv, prec)` unchanged while updating `s.heap` and `s.threads p`. -/
+and keep `(spine, LinearizationSim)` unchanged while updating `s.heap` and `s.threads p`. -/
 private theorem TreiberWitness.silent {P V : Type u} [DecidableEq P]
-    {s : TreiberFreshNodeState P V} {spine : List ℕ}
-    {R : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)}
-    {S_calls : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))}
-    (w : TreiberWitness s spine R S_calls) {heap' : List (StackNode V)} {p : P}
-    {ph : TreiberPhase V}
-    (hsp : ValidSpine heap' s.head spine ∧ spineVals heap' spine = spineVals s.heap spine)
+    {s : TreiberFreshNodeState P V} {spine : List ℕ} (w : TreiberWitness s spine)
+    {heap' : List (StackNode V)} {p : P} {ph : TreiberPhase V}
+    (hsp : StackSpine heap' s.head spine ∧
+      stackSpineVals heap' spine = stackSpineVals s.heap spine)
     (hnode' : NodeOwnershipInv heap' spine (Function.update s.threads p ph))
-    (hpm_p : ProcHistoryMatch s.history R p ph) :
+    (hph_hist : ph.toHistPhase = (s.threads p).toHistPhase) :
     TreiberInv { s with heap := heap', threads := Function.update s.threads p ph } :=
-  ⟨spine, R, S_calls,
-    { w with
-      validSpine := hsp.1
+  ⟨spine,
+    { validSpine := hsp.1
       nodeOwn := hnode'
-      eval := hsp.2.symm ▸ w.eval
-      procMatch := procHistoryMatch_update_same w.procMatch hpm_p }⟩
+      sim := w.sim.congr hsp.2.symm fun q => by
+        by_cases hqp : q = p <;> simp [hqp, hph_hist] }⟩
 
-/-- Shared helper updating `(R, S_calls)` at the 3 linearization points (successful `pushCAS`,
-empty `popRead`, and successful `popCAS`), where an active unlinearized operation `op` of process
-`p` linearizes with response `resp` and updates `(s.head, spine)`. -/
+/-- Shared helper updating `LinearizationSim` at the 3 linearization points (successful `pushCAS`,
+empty `popRead`, and successful `popCAS`). -/
 private theorem TreiberWitness.linearize {P V : Type u} [DecidableEq P]
-    {s : TreiberFreshNodeState P V} {spine spine' : List ℕ}
-    {R : History P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)}
-    {S_calls : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V))}
-    (w : TreiberWitness s spine R S_calls)
+    {s : TreiberFreshNodeState P V} {spine spine' : List ℕ} (w : TreiberWitness s spine)
     {head' : Option ℕ} {p : P} {op : StackOp V} {resp : StackResp V}
-    (hsp' : ValidSpine s.heap head' spine')
+    (hsp' : StackSpine s.heap head' spine')
     (hnode' : NodeOwnershipInv s.heap spine' (Function.update s.threads p (.returning resp)))
-    (hstep_stk : stackStep (spineVals s.heap spine) op = (spineVals s.heap spine', resp))
-    (hpm_p : History.procSubhistory R p = [] ∧
-      ∃ cs_p : List (OpCall P (fun _ : Unit => StackOp V) (fun _ : Unit => StackResp V)),
-        History.procSubhistory s.history p = cs_p.flatMap OpCall.toEvents ++ [.inv p () op]) :
+    (hp_hist : (s.threads p).toHistPhase = .pending op)
+    (hstep_stk :
+      stackStep (stackSpineVals s.heap spine) op = (stackSpineVals s.heap spine', resp)) :
     TreiberInv
-      { s with head := head', threads := Function.update s.threads p (.returning resp) } := by
-  obtain ⟨hRp_nil, cs_p, hHp⟩ := hpm_p
-  let R₁ := R ++ [.resp p () resp]
-  let S_calls' := S_calls ++ [⟨p, (), op, resp⟩]
-  obtain ⟨hR₁_resp, _, _, heqS', hprecS'⟩ :=
-    History.linearize_pending_in_extension (Op := fun _ : Unit => StackOp V)
-      (Resp := fun _ : Unit => StackResp V) (x := ()) resp w.isResp
-      (wellFormed_of_procHistoryMatch w.procMatch) (History.isSequential_flatMap_toEvents S_calls)
-      w.equiv w.prec hHp hRp_nil
-  have hS'_eq : S_calls'.flatMap OpCall.toEvents =
-      S_calls.flatMap OpCall.toEvents ++ [.inv p () op, .resp p () resp] := by
-    simp only [S_calls', List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil, OpCall.toEvents]
-  rw [← hS'_eq] at heqS' hprecS'
-  refine ⟨spine', R₁, S_calls',
+      { s with head := head', threads := Function.update s.threads p (.returning resp) } :=
+  ⟨spine',
     { validSpine := hsp'
       nodeOwn := hnode'
-      eval := evalStack_snoc p op resp w.eval hstep_stk
-      isResp := hR₁_resp
-      equiv := heqS'
-      prec := hprecS'
-      procMatch := fun q => ?_ }⟩
-  by_cases hqp : q = p
-  · subst hqp
-    simp only [Function.update_self, ProcHistoryMatch]
-    exact ⟨by simp only [R₁, procSubhistory_append_singleton, Event.proc_resp, ↓reduceIte, hRp_nil,
-      List.nil_append], cs_p, op, hHp⟩
-  · simp only [Function.update_of_ne hqp]
-    exact procHistoryMatch_congr rfl
-      (by simp only [R₁, procSubhistory_append_singleton, Event.proc_resp, Ne.symm hqp, ↓reduceIte])
-      (w.procMatch q)
+      sim := (w.sim.linearize hp_hist hstep_stk).congr rfl fun q => by
+        by_cases hqp : q = p <;> simp [hqp, TreiberPhase.toHistPhase] }⟩
 
 private theorem treiberInv_exec {P V : Type u} [DecidableEq P]
     {s : TreiberFreshNodeState P V} {p : P}
     (hinv : TreiberInv s) (hact : s.threads p ≠ .idle) :
     TreiberInv (treiberFreshNodeStep s p).1 := by
-  obtain ⟨spine, R, S_calls, w⟩ := hinv
+  obtain ⟨spine, w⟩ := hinv
   unfold treiberFreshNodeStep
   cases htp : s.threads p with
   | idle => exact absurd htp hact
   | pushAlloc v =>
     have hsp_lt := w.validSpine.mem_lt
     exact w.silent (w.validSpine.congr_heap (heap₂ := s.heap ++ [⟨v, none⟩]) fun i hi =>
-      ⟨List.getElem?_append_left (hsp_lt i hi), by simpa using Nat.lt_succ_of_lt (hsp_lt i hi)⟩)
-      (w.nodeOwn.alloc hsp_lt) (htp ▸ w.procMatch p :)
+      List.getElem?_append_left (hsp_lt i hi))
+      (w.nodeOwn.alloc hsp_lt) (htp ▸ rfl)
   | pushRead v node =>
     have hp_own : (s.threads p).OwnsNode node := htp ▸ rfl
     exact w.silent (w.validSpine.congr_heap (heap₂ := s.heap.set node ⟨v, s.head⟩) fun i hi =>
-      ⟨List.getElem?_set_ne fun (h : node = i) => w.nodeOwn.own_not_spine p node hp_own (h ▸ hi),
-        (List.length_set ..).symm ▸ w.validSpine.mem_lt i hi⟩)
+      List.getElem?_set_ne fun (h : node = i) => w.nodeOwn.own_not_spine p node hp_own (h ▸ hi))
       (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl) (List.length_set ..)
         (fun n hn => List.getElem?_set_ne fun (h : node = n) => hn (h ▸ hp_own))
         (hpc := fun _ _ _ hq => match hq with
           | rfl => List.getElem?_set_self (w.nodeOwn.own_lt p node hp_own)))
-      (htp ▸ w.procMatch p :)
+      (htp ▸ rfl)
   | pushCAS v node exp =>
-    by_cases hc : s.head = exp
-    · -- Linearization point 1: `pushCAS` succeeds (`s.head = exp`), pushing `node` onto `spine`.
-      simp only [hc, ↓reduceIte]
+    dsimp only
+    split
+    · rename_i hc
       have hp_own : (s.threads p).OwnsNode node := htp ▸ rfl
       have hnd_eq := w.nodeOwn.pushCAS_nd p v node exp htp
-      exact w.linearize (spine' := node :: spine)
+      exact w.linearize (spine' := node :: spine) (op := .push v) (resp := .pushAck)
         ⟨rfl, w.nodeOwn.own_lt p node hp_own, ⟨v, exp⟩, hnd_eq, hc ▸ w.validSpine⟩
         (w.nodeOwn.update_no_own fun q n hqp hq hm =>
           (List.mem_cons.mp hm).elim (fun h => hqp (w.nodeOwn.own_uniq q p n hq (h ▸ hp_own)))
             (w.nodeOwn.own_not_spine q n hq))
-        (by simp only [stackStep, spineVals, List.filterMap_cons, hnd_eq, Option.map_some])
-        (htp ▸ w.procMatch p :)
-    · simp only [hc, ↓reduceIte]
-      exact w.silent ⟨w.validSpine, rfl⟩ (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl))
-        (htp ▸ w.procMatch p :)
+        (htp ▸ rfl) (by simp only [stackStep, stackSpineVals, List.filterMap_cons, hnd_eq,
+          Option.map_some])
+    · exact w.silent ⟨w.validSpine, rfl⟩
+        (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl)) (htp ▸ rfl)
   | popRead =>
     cases hh : s.head with
     | none =>
-      -- Linearization point 2: `popRead` observes `s.head = none`, linearizing empty `pop → none`.
-      obtain rfl := (hh ▸ w.validSpine : ValidSpine s.heap none spine).eq_nil_of_none
-      exact w.linearize (spine' := []) trivial (w.nodeOwn.update_no_own nofun) rfl
-        (htp ▸ w.procMatch p :)
+      obtain rfl := (hh ▸ w.validSpine : StackSpine s.heap none spine).eq_nil_of_none
+      exact w.linearize (spine' := []) (op := .pop) (resp := .popRet none) trivial
+        (w.nodeOwn.update_no_own nofun) (htp ▸ rfl) rfl
     | some top =>
       obtain ⟨_, _, rfl, hlt, _⟩ :=
-        (hh ▸ w.validSpine : ValidSpine s.heap (some top) spine).eq_cons_of_some
+        (hh ▸ w.validSpine : StackSpine s.heap (some top) spine).eq_cons_of_some
       dsimp only
       rw [← hh]
-      exact w.silent ⟨w.validSpine, rfl⟩
-        (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl)
-          (hpn := fun _ hq => (TreiberPhase.popNext.inj hq) ▸
-            ⟨hlt, fun r hr => w.nodeOwn.own_not_spine r top hr List.mem_cons_self⟩))
-        (htp ▸ w.procMatch p :)
+      exact w.silent ⟨w.validSpine, rfl⟩ (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl)
+        (hpn := fun _ hq => (TreiberPhase.popNext.inj hq) ▸
+          ⟨hlt, fun r hr => w.nodeOwn.own_not_spine r top hr List.mem_cons_self⟩)) (htp ▸ rfl)
   | popNext top =>
     obtain ⟨htop_lt, htop_no⟩ := w.nodeOwn.popNext_ok p top htp
     have hget : s.heap[top]? = some s.heap[top] := List.getElem?_eq_getElem htop_lt
     dsimp only
     rw [hget]
-    exact w.silent ⟨w.validSpine, rfl⟩
-      (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl)
-        (hpcas := fun _ _ _ hq => match hq with | rfl => ⟨htop_lt, htop_no, hget⟩))
-      (htp ▸ w.procMatch p :)
+    exact w.silent ⟨w.validSpine, rfl⟩ (w.nodeOwn.update_owns_iff (fun _ => htp ▸ Iff.rfl)
+      (hpcas := fun _ _ _ hq => match hq with | rfl => ⟨htop_lt, htop_no, hget⟩)) (htp ▸ rfl)
   | popCAS top nxt retVal =>
-    by_cases hc : s.head = some top
-    · -- Linearization point 3: `popCAS` succeeds (`s.head = some top`), popping `top` from `spine`.
-      simp only [hc, ↓reduceIte]
+    dsimp only
+    split
+    · rename_i hc
       obtain ⟨_, _, hnd_top⟩ := w.nodeOwn.popCAS_ok p top nxt retVal htp
       obtain ⟨rest, nd, rfl, _, hnd', hsp_rest⟩ :=
-        (hc ▸ w.validSpine : ValidSpine s.heap (some top) spine).eq_cons_of_some
+        (hc ▸ w.validSpine : StackSpine s.heap (some top) spine).eq_cons_of_some
       cases hnd_top.symm.trans hnd'
-      exact w.linearize hsp_rest
+      exact w.linearize (op := .pop) (resp := .popRet (some retVal)) hsp_rest
         (w.nodeOwn.update_no_own fun q n _ hq hm =>
           w.nodeOwn.own_not_spine q n hq (List.mem_cons_of_mem _ hm))
-        (by simp only [spineVals, List.filterMap_cons, hnd_top, Option.map_some, stackStep])
-        (htp ▸ w.procMatch p :)
-    · simp only [hc, ↓reduceIte]
-      exact w.silent ⟨w.validSpine, rfl⟩
-        (w.nodeOwn.update_no_own fun q n _ => w.nodeOwn.own_not_spine q n)
-        (htp ▸ w.procMatch p :)
+        (htp ▸ rfl)
+        (by simp only [stackSpineVals, List.filterMap_cons, hnd_top, Option.map_some, stackStep])
+    · exact w.silent ⟨w.validSpine, rfl⟩
+        (w.nodeOwn.update_no_own fun q n _ => w.nodeOwn.own_not_spine q n) (htp ▸ rfl)
   | returning resp =>
-    obtain ⟨hRp_eq, cs_p, op_p, hHp⟩ := (htp ▸ w.procMatch p :)
-    obtain ⟨hR'_resp, _, _, heq_fl, hprec_fl⟩ :=
-      History.flush_resp_from_extension w.isResp (wellFormed_of_procHistoryMatch w.procMatch)
-        w.equiv w.prec hRp_eq
-    refine ⟨spine, _, S_calls,
+    refine ⟨spine,
       { w with
         nodeOwn := w.nodeOwn.update_no_own fun q n _ => w.nodeOwn.own_not_spine q n
-        isResp := hR'_resp, equiv := heq_fl, prec := hprec_fl, procMatch := fun q => ?_ }⟩
-    by_cases hqp : q = p
-    · subst hqp
-      simp only [Function.update_self, ProcHistoryMatch]
-      refine ⟨by simp +contextual [History.procSubhistory, List.filter_filter],
-        cs_p ++ [⟨q, (), op_p, resp⟩], ?_⟩
-      simp only [procSubhistory_append_singleton, Event.proc_resp, ↓reduceIte, hHp,
-        List.flatMap_append, List.flatMap_singleton, OpCall.toEvents, List.append_assoc,
-        List.cons_append, List.nil_append]
-    · simp only [Function.update_of_ne hqp]
-      refine procHistoryMatch_congr
-        (by simp only [procSubhistory_append_singleton, Event.proc_resp, Ne.symm hqp, ↓reduceIte])
-        ?_ (w.procMatch q)
-      simp only [History.procSubhistory, List.filter_filter]
-      exact List.filter_congr fun e _ => by by_cases h : e.proc = q <;> simp [h, hqp]
+        sim := (w.sim.flush (htp ▸ rfl)).congr rfl fun q => by
+          by_cases hqp : q = p <;> simp [hqp, TreiberPhase.toHistPhase] }⟩
 
 private theorem treiberInv_of_reachable {P V : Type u} [DecidableEq P]
     {s : TreiberFreshNodeState P V} (hs : (treiberFreshNodeSystem P V).Reachable s) :
@@ -602,20 +361,17 @@ private theorem treiberInv_of_reachable {P V : Type u} [DecidableEq P]
 
 end LinearizabilityProof
 
-/-- Fresh-node model step for #7501, not the cited endpoint (after [Treiber1986];
+/-- Fresh-node model step for #7501 (after [Treiber1986];
 [Hendler, Shavit, and Yerushalmi, §5, Lemma 5.13, p. 214][HendlerShavitYerushalmi2004]): for every
 reachable configuration `s` of `treiberFreshNodeSystem P V`, the recorded concurrent history
 `s.history` is linearizable with respect to the sequential LIFO stack specification
-`stackSeqSpec V`, leaving the ABA version-tagged free-list recycling model open in #7501. -/
+`stackSeqSpec V`. `TreiberStack.ABA` discharges the version-tagged free-list recycling model
+(`treiberTagged_isLinearizable`), leaving elimination-backoff and hazard-pointer safe memory
+reclamation open in #7501. -/
 theorem treiberFreshNode_isLinearizable {P V : Type u} [DecidableEq P]
     {s : TreiberFreshNodeState P V} (hs : (treiberFreshNodeSystem P V).Reachable s) :
-    IsLinearizable (fun _ : Unit => stackSeqSpec V) s.history := by
-  obtain ⟨spine, R, S_calls, w⟩ := treiberInv_of_reachable hs
-  refine ⟨s.history ++ R, ⟨R, w.isResp, rfl, wellFormed_of_procHistoryMatch w.procMatch⟩,
-    S_calls.flatMap OpCall.toEvents, History.isSequential_flatMap_toEvents S_calls, ?_,
-    w.equiv, w.prec⟩
-  rintro ⟨⟩
-  rw [History.objSubhistory_eq_self_of_forall_obj fun _ _ => rfl, mem_stackSeqSpec_allowed]
-  exact evalStack_mem_allowed w.eval
+    IsLinearizable (fun _ : Unit => stackSeqSpec V) s.history :=
+  let ⟨_, w⟩ := treiberInv_of_reachable hs
+  w.sim.isLinearizable
 
 end Cslib.Distributed.ConcurrentObjects

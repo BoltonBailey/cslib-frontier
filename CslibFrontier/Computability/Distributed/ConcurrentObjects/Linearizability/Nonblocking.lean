@@ -19,6 +19,13 @@ completion extension, flushing already-linearized responses into the observed hi
 property of linearizability for pending total operations; [HerlihyWing1990], §3.2, Theorem 2,
 pp. 471–472; [SelaHerlihyPetrank2021], §5.3, Theorem 5.2, p. 9).
 
+## Main definitions
+
+* `Cslib.Distributed.ConcurrentObjects.ProcHistPhase`,
+  `Cslib.Distributed.ConcurrentObjects.LinearizationSim`: reusable single-object forward-simulation
+  invariant for linearization-point proofs (shared by `TreiberStack`, `TreiberStack.ABA`, and
+  `MichaelScottQueue`).
+
 ## Main results
 
 * `Cslib.Distributed.ConcurrentObjects.History.append_pending_inv_extension`,
@@ -26,6 +33,12 @@ pp. 471–472; [SelaHerlihyPetrank2021], §5.3, Theorem 5.2, p. 9).
   `Cslib.Distributed.ConcurrentObjects.History.flush_resp_from_extension`: reusable forward
   simulation step lemmas maintaining `(H ++ R, S)` across invocation, linearization point, and
   response emission.
+* `Cslib.Distributed.ConcurrentObjects.LinearizationSim.init`,
+  `Cslib.Distributed.ConcurrentObjects.LinearizationSim.invoke`,
+  `Cslib.Distributed.ConcurrentObjects.LinearizationSim.linearize`,
+  `Cslib.Distributed.ConcurrentObjects.LinearizationSim.flush`,
+  `Cslib.Distributed.ConcurrentObjects.LinearizationSim.isLinearizable`: single-object
+  forward-simulation transition rules extracting `IsLinearizable`.
 * `Cslib.Distributed.ConcurrentObjects.exists_linearizable_append_resp_of_total`: **Herlihy–Wing
   Theorem 2 (Nonblocking)** — any pending invocation of a total operation in a linearizable history
   admits a matching response whose append remains linearizable.
@@ -297,5 +310,237 @@ theorem exists_linearizable_append_resp_of_total {P Obj : Type*} {Op Resp : Obj 
     obtain ⟨hR'_resp, _, hwf_fl, heq_fl, hprec_fl⟩ :=
       History.flush_resp_from_extension hR_resp hwf' heqS hprecS hRp_eq
     exact ⟨res, _, ⟨_, hR'_resp, rfl, hwf_fl⟩, S, hseqS, hlegS, heq_fl, hprec_fl⟩
+
+/-! ### Single-object forward-simulation witness for linearization-point proofs -/
+
+/-- Coarse per-process history phase for single-object forward-simulation proofs of linearizability:
+idle, pending an unlinearized invocation `op`, or linearized with pending response `resp`. -/
+inductive ProcHistPhase (Op Resp : Type*) where
+  /-- Process has no pending operation. -/
+  | idle
+  /-- Process has invoked `op` and has not yet passed its linearization point. -/
+  | pending (op : Op)
+  /-- Process has passed its linearization point with `resp` and has not yet emitted `.resp`. -/
+  | linearized (resp : Resp)
+  deriving @[expose] DecidableEq
+
+/-- `EvalCalls step st cs stOut` holds when sequentially executing completed single-object calls
+`cs` from abstract state `st` under deterministic machine `step` matches every response and ends in
+`stOut`. -/
+private def EvalCalls {P State Op Resp : Type*} (step : State → Op → State × Resp) :
+    State → List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp)) → State → Prop
+  | st, [], stOut => st = stOut
+  | st, c :: rest, stOut =>
+    c.res = (step st c.op).2 ∧ EvalCalls step (step st c.op).1 rest stOut
+
+private theorem evalCalls_snoc {P State Op Resp : Type*} {step : State → Op → State × Resp}
+    {st st₁ st₂ : State} {cs : List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp))}
+    (p : P) (op : Op) (resp : Resp)
+    (heval : EvalCalls step st cs st₁) (hstep : step st₁ op = (st₂, resp)) :
+    EvalCalls step st (cs ++ [⟨p, (), op, resp⟩]) st₂ := by
+  induction cs generalizing st with
+  | nil => exact heval ▸ ⟨by rw [hstep], congrArg Prod.fst hstep⟩
+  | cons _ _ ih => exact ⟨heval.1, ih heval.2⟩
+
+private theorem evalCalls_mem_allowed {P State Op Resp : Type*} {step : State → Op → State × Resp}
+    {st st₁ : State} {cs : List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp))}
+    (heval : EvalCalls step st cs st₁) :
+    SeqSpec.evalMachine () step st (cs.flatMap OpCall.toEvents) := by
+  induction cs generalizing st with
+  | nil => trivial
+  | cons c _ ih =>
+    rcases c with ⟨p, ⟨⟩, op, res⟩
+    exact ⟨rfl, rfl, rfl, heval.1.symm, ih heval.2⟩
+
+/-- Matching invariant relating observed single-object history `H`, response extension `R`, and
+process `p`'s coarse phase in `ProcHistPhase Op Resp`. -/
+private def ProcHistMatch {P Op Resp : Type*} [DecidableEq P]
+    (H R : History P (fun _ : Unit => Op) (fun _ : Unit => Resp)) (p : P) :
+    ProcHistPhase Op Resp → Prop
+  | .idle =>
+    History.procSubhistory R p = [] ∧
+      ∃ cs : List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp)),
+        History.procSubhistory H p = cs.flatMap OpCall.toEvents
+  | .pending op =>
+    History.procSubhistory R p = [] ∧
+      ∃ cs : List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp)),
+        History.procSubhistory H p = cs.flatMap OpCall.toEvents ++ [.inv p () op]
+  | .linearized resp =>
+    History.procSubhistory R p = [.resp p () resp] ∧
+      ∃ (cs : List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp))) (op : Op),
+        History.procSubhistory H p = cs.flatMap OpCall.toEvents ++ [.inv p () op]
+
+private theorem procHistMatch_congr {P Op Resp : Type*} [DecidableEq P]
+    {H₁ H₂ R₁ R₂ : History P (fun _ : Unit => Op) (fun _ : Unit => Resp)}
+    {q : P} {ph : ProcHistPhase Op Resp}
+    (hH : History.procSubhistory H₁ q = History.procSubhistory H₂ q)
+    (hR : History.procSubhistory R₁ q = History.procSubhistory R₂ q)
+    (h : ProcHistMatch H₂ R₂ q ph) : ProcHistMatch H₁ R₁ q ph := by
+  cases ph <;> simpa only [ProcHistMatch, hH, hR] using h
+
+private theorem wellFormed_of_procHistMatch {P Op Resp : Type*} [DecidableEq P]
+    {H R : History P (fun _ : Unit => Op) (fun _ : Unit => Resp)}
+    {phaseOf : P → ProcHistPhase Op Resp}
+    (hm : ∀ p, ProcHistMatch H R p (phaseOf p)) :
+    History.WellFormed (H ++ R) := by
+  intro p
+  rw [History.procSubhistory_append]
+  have hp := hm p
+  cases hph : phaseOf p with
+  | idle =>
+    obtain ⟨hR, cs, hH⟩ := hph ▸ hp
+    rw [hR, List.append_nil, hH]
+    exact History.isSequential_flatMap_toEvents cs
+  | pending _ =>
+    obtain ⟨hR, cs, hH⟩ := hph ▸ hp
+    rw [hR, List.append_nil, hH]
+    exact History.isSequential_flatMap_toEvents_append_inv cs p () _
+  | linearized resp =>
+    obtain ⟨hR, cs, op, hH⟩ := hph ▸ hp
+    rw [hR, hH]
+    simpa only [List.append_assoc, List.cons_append, List.nil_append] using
+      History.isSequential_append_pair (History.isSequential_flatMap_toEvents cs)
+        (History.length_flatMap_toEvents cs ▸ Nat.mul_mod_right 2 cs.length) p () op resp
+
+private theorem procSubhistory_append_singleton_eq {P Obj : Type*} {Op Resp : Obj → Type*}
+    [DecidableEq P] (H : History P Op Resp) (e : Event P Op Resp) (q : P) :
+    History.procSubhistory (H ++ [e]) q =
+      if e.proc = q then History.procSubhistory H q ++ [e] else History.procSubhistory H q := by
+  simp only [History.procSubhistory_append, History.procSubhistory_cons,
+    History.procSubhistory_nil]
+  split_ifs <;> simp only [List.append_nil]
+
+/-- Forward-simulation linearizability invariant for a single-object deterministic machine
+`(init, step)`: `LinearizationSim step init H abs phaseOf` certifies the existence of a pending
+response extension `R` and linearized call sequence `S_calls` evaluating `init ↦ abs` whose
+process subhistories match `H ++ R` according to `phaseOf` and preserve real-time precedence `<_H`.
+Shared by `TreiberStack`, `TreiberStack.ABA`, and `MichaelScottQueue`. -/
+def LinearizationSim {P State Op Resp : Type*} [DecidableEq P]
+    (step : State → Op → State × Resp) (init : State)
+    (H : History P (fun _ : Unit => Op) (fun _ : Unit => Resp))
+    (abs : State) (phaseOf : P → ProcHistPhase Op Resp) : Prop :=
+  ∃ (R : History P (fun _ : Unit => Op) (fun _ : Unit => Resp))
+    (S_calls : List (OpCall P (fun _ : Unit => Op) (fun _ : Unit => Resp))),
+    EvalCalls step init S_calls abs ∧
+    History.IsRespList R ∧
+    (∀ p, ProcHistMatch H R p (phaseOf p)) ∧
+    History.Equivalent (History.complete (H ++ R)) (S_calls.flatMap OpCall.toEvents) ∧
+    ∀ e₀ e₁, History.IsCompletedOp (H ++ R) e₀ →
+      History.IsCompletedOp (H ++ R) e₁ →
+      History.prec H e₀ e₁ → History.prec (S_calls.flatMap OpCall.toEvents) e₀ e₁
+
+namespace LinearizationSim
+
+variable {P State Op Resp : Type*} [DecidableEq P]
+  {step : State → Op → State × Resp} {initSt abs abs' : State}
+  {H : History P (fun _ : Unit => Op) (fun _ : Unit => Resp)}
+  {phaseOf phaseOf' : P → ProcHistPhase Op Resp}
+
+/-- Initial empty history with all processes idle satisfies `LinearizationSim`. -/
+theorem init (step : State → Op → State × Resp) (initSt : State) :
+    LinearizationSim (P := P) step initSt [] initSt (fun _ => .idle) :=
+  ⟨[], [], rfl, nofun, fun _ => ⟨rfl, [], rfl⟩, fun _ => rfl,
+    fun _ _ hc₀ _ _ => by simp [History.isCompletedOp_iff_lt_length] at hc₀⟩
+
+/-- Silent internal steps that leave the observed history, abstract state, and coarse phases
+unchanged preserve `LinearizationSim`. -/
+theorem congr (h : LinearizationSim step initSt H abs phaseOf)
+    (habs : abs = abs') (hph : ∀ q, phaseOf q = phaseOf' q) :
+    LinearizationSim step initSt H abs' phaseOf' := by
+  subst habs
+  have hfun : phaseOf = phaseOf' := funext hph
+  exact hfun ▸ h
+
+/-- Invocation step: an idle process `p` invokes `op`, appending `.inv p () op` to `H`. -/
+theorem invoke (h : LinearizationSim step initSt H abs phaseOf) {p : P} (op : Op)
+    (hp : phaseOf p = .idle) :
+    LinearizationSim step initSt (H ++ [.inv p () op]) abs
+      (Function.update phaseOf p (.pending op)) := by
+  obtain ⟨R, S_calls, heval, hR, hpm, heq, hprec⟩ := h
+  obtain ⟨hRp_nil, cs_p, hHp⟩ := (hp ▸ hpm p :)
+  obtain ⟨_, heq_new, hprec_new⟩ :=
+    History.append_pending_inv_extension (Op := fun _ : Unit => Op) (Resp := fun _ : Unit => Resp)
+      (x := ()) op (wellFormed_of_procHistMatch hpm) heq hprec hHp hRp_nil
+  refine ⟨R, S_calls, heval, hR, fun q => ?_, heq_new, hprec_new⟩
+  by_cases hqp : q = p
+  · subst hqp
+    simp only [Function.update_self, ProcHistMatch]
+    exact ⟨hRp_nil, cs_p, by
+      simp only [procSubhistory_append_singleton_eq, Event.proc_inv, ↓reduceIte, hHp]⟩
+  · simp only [Function.update_of_ne hqp]
+    exact procHistMatch_congr
+      (by simp only [procSubhistory_append_singleton_eq, Event.proc_inv, Ne.symm hqp, ↓reduceIte])
+      rfl (hpm q)
+
+/-- Linearization point: a pending operation `op` of process `p` takes effect atomically via
+`step abs op = (abs', resp)`, advancing `abs ↦ abs'` and moving `p` to `.linearized resp`. -/
+theorem linearize (h : LinearizationSim step initSt H abs phaseOf) {p : P} {op : Op} {resp : Resp}
+    (hp : phaseOf p = .pending op) (hstep : step abs op = (abs', resp)) :
+    LinearizationSim step initSt H abs' (Function.update phaseOf p (.linearized resp)) := by
+  obtain ⟨R, S_calls, heval, hR, hpm, heq, hprec⟩ := h
+  obtain ⟨hRp_nil, cs_p, hHp⟩ := (hp ▸ hpm p :)
+  let R₁ := R ++ [.resp p () resp]
+  let S_calls' := S_calls ++ [⟨p, (), op, resp⟩]
+  obtain ⟨hR₁_resp, _, _, heqS', hprecS'⟩ :=
+    History.linearize_pending_in_extension (Op := fun _ : Unit => Op) (Resp := fun _ : Unit => Resp)
+      (x := ()) resp hR (wellFormed_of_procHistMatch hpm)
+      (History.isSequential_flatMap_toEvents S_calls) heq hprec hHp hRp_nil
+  have hS'_eq : S_calls'.flatMap OpCall.toEvents =
+      S_calls.flatMap OpCall.toEvents ++ [.inv p () op, .resp p () resp] := by
+    simp only [S_calls', List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil, OpCall.toEvents]
+  rw [← hS'_eq] at heqS' hprecS'
+  refine ⟨R₁, S_calls', evalCalls_snoc p op resp heval hstep, hR₁_resp, fun q => ?_,
+    heqS', hprecS'⟩
+  by_cases hqp : q = p
+  · subst hqp
+    simp only [Function.update_self, ProcHistMatch]
+    exact ⟨by
+      simp only [R₁, procSubhistory_append_singleton_eq, Event.proc_resp, ↓reduceIte, hRp_nil,
+        List.nil_append], cs_p, op, hHp⟩
+  · simp only [Function.update_of_ne hqp]
+    exact procHistMatch_congr rfl
+      (by simp only [R₁, procSubhistory_append_singleton_eq, Event.proc_resp, Ne.symm hqp,
+        ↓reduceIte])
+      (hpm q)
+
+/-- Response emission step: a linearized process `p` flushes `.resp p () resp` into `H` and returns
+to `.idle`. -/
+theorem flush (h : LinearizationSim step initSt H abs phaseOf) {p : P} {resp : Resp}
+    (hp : phaseOf p = .linearized resp) :
+    LinearizationSim step initSt (H ++ [.resp p () resp]) abs
+      (Function.update phaseOf p .idle) := by
+  obtain ⟨R, S_calls, heval, hR, hpm, heq, hprec⟩ := h
+  obtain ⟨hRp_eq, cs_p, op_p, hHp⟩ := (hp ▸ hpm p :)
+  obtain ⟨hR'_resp, _, _, heq_fl, hprec_fl⟩ :=
+    History.flush_resp_from_extension hR (wellFormed_of_procHistMatch hpm) heq hprec hRp_eq
+  refine ⟨_, S_calls, heval, hR'_resp, fun q => ?_, heq_fl, hprec_fl⟩
+  by_cases hqp : q = p
+  · subst hqp
+    simp only [Function.update_self, ProcHistMatch]
+    refine ⟨by simp +contextual [History.procSubhistory, List.filter_filter],
+      cs_p ++ [⟨q, (), op_p, resp⟩], ?_⟩
+    simp only [procSubhistory_append_singleton_eq, Event.proc_resp, ↓reduceIte, hHp,
+      List.flatMap_append, List.flatMap_singleton, OpCall.toEvents, List.append_assoc,
+      List.cons_append, List.nil_append]
+  · simp only [Function.update_of_ne hqp]
+    refine procHistMatch_congr
+      (by simp only [procSubhistory_append_singleton_eq, Event.proc_resp, Ne.symm hqp, ↓reduceIte])
+      ?_ (hpm q)
+    simp only [History.procSubhistory, List.filter_filter]
+    exact List.filter_congr fun e _ => by by_cases h : e.proc = q <;> simp [h, hqp]
+
+/-- Extract Herlihy–Wing linearizability of `H` against `SeqSpec.ofMachine () initSt step` from a
+`LinearizationSim` witness. -/
+theorem isLinearizable (h : LinearizationSim step initSt H abs phaseOf) :
+    IsLinearizable (fun _ : Unit => SeqSpec.ofMachine () initSt step) H := by
+  obtain ⟨R, S_calls, heval, hR, hpm, heq, hprec⟩ := h
+  refine ⟨H ++ R, ⟨R, hR, rfl, wellFormed_of_procHistMatch hpm⟩,
+    S_calls.flatMap OpCall.toEvents, History.isSequential_flatMap_toEvents S_calls, ?_, heq, hprec⟩
+  rintro ⟨⟩
+  rw [History.objSubhistory_eq_self_of_forall_obj fun _ _ => rfl, SeqSpec.mem_ofMachine_allowed]
+  exact evalCalls_mem_allowed heval
+
+end LinearizationSim
 
 end Cslib.Distributed.ConcurrentObjects
