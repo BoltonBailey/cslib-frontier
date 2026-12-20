@@ -86,24 +86,18 @@ private theorem log2_le_of_le_mul {z x y : ℕ} (h : z ≤ x * y) :
     z.log2 ≤ x.log2 + y.log2 + 1 := by
   rcases Nat.eq_zero_or_pos z with rfl | hz
   · simp
-  apply Nat.le_of_lt_succ
-  apply (Nat.log2_lt hz.ne').2
-  calc
-    z ≤ x * y := h
-    _ < 2 ^ (x.log2 + 1) * 2 ^ (y.log2 + 1) :=
-      (Nat.mul_le_mul_right y (Nat.lt_log2_self (n := x)).le).trans_lt
-        (Nat.mul_lt_mul_of_pos_left (Nat.lt_log2_self (n := y)) (by positivity))
-    _ = _ := by rw [← pow_add]; congr 1; omega
+  refine Nat.le_of_lt_succ ((Nat.log2_lt hz.ne').2 (h.trans_lt ?_))
+  have hlt := (Nat.mul_le_mul_right y (Nat.lt_log2_self (n := x)).le).trans_lt
+    (Nat.mul_lt_mul_of_pos_left (Nat.lt_log2_self (n := y)) (by positivity))
+  rwa [← pow_add, show x.log2 + 1 + (y.log2 + 1) = x.log2 + y.log2 + 1 + 1 by omega] at hlt
 
 /-- The bit-length of a rational product is at most the sum of its factors' bit-lengths. -/
 theorem ratBits_mul_le_add (q r : ℚ) : RAM.ratBits (q * r) ≤ RAM.ratBits q + RAM.ratBits r := by
-  have hn : (q * r).num.natAbs ≤ q.num.natAbs * r.num.natAbs := by
-    rw [Rat.mul_num, ← Int.natAbs_mul]
-    exact Int.natAbs_ediv_le_natAbs _ _
-  have hd : (q * r).den ≤ q.den * r.den :=
-    Nat.le_of_dvd (Nat.mul_pos q.pos r.pos) (Rat.mul_den_dvd q r)
-  have hn' := log2_le_of_le_mul hn
-  have hd' := log2_le_of_le_mul hd
+  have hn := log2_le_of_le_mul (z := (q * r).num.natAbs) (x := q.num.natAbs) (y := r.num.natAbs) <|
+    by
+      rw [Rat.mul_num, ← Int.natAbs_mul]
+      exact Int.natAbs_ediv_le_natAbs _ _
+  have hd := log2_le_of_le_mul (Nat.le_of_dvd (Nat.mul_pos q.pos r.pos) (Rat.mul_den_dvd q r))
   unfold RAM.ratBits
   omega
 
@@ -249,7 +243,7 @@ theorem runEpoch_spec (step : P → Move P Q O) (serve : S → Q → Reply S) (h
       | .restart => restartCount r.log = 1
       | .expired => False := by
   induction h generalizing p s with
-  | zero => exact False.elim hb
+  | zero => exact hb.elim
   | succ h ih =>
     cases hx : step p with
     | done x => simp [runEpoch, hx, ServicePath.nil, LearnerRun.done hx]
@@ -265,11 +259,10 @@ theorem runEpoch_spec (step : P → Move P Q O) (serve : S → Q → Reply S) (h
       | restart s' =>
         simp only [runEpoch, hx, hr, List.length_cons, List.length_nil, restartCount_restart,
           restartCount_nil, zero_add, and_true]
-        exact ⟨.restart hr (.nil _), by omega⟩
+        exact ⟨.restart hr (.nil _), Nat.succ_le_succ (Nat.zero_le _)⟩
       | answer b s' =>
-        have hby : Bounded step h no ∧ Bounded step h yes := by simpa [Bounded, hx] using hb
-        have hbc : Bounded step h (if b then yes else no) := by cases b <;> simp_all
-        obtain ⟨path, len, finish⟩ := ih _ s' hbc
+        obtain ⟨path, len, finish⟩ := ih (if b then yes else no) s'
+          (by cases b <;> simp_all [Bounded])
         simp only [runEpoch, hx, hr, List.length_cons, restartCount_answer]
         refine ⟨.answer hr path, Nat.succ_le_succ len, ?_⟩
         cases hz : (runEpoch step serve h (if b then yes else no) s').outcome <;>
@@ -314,38 +307,25 @@ theorem run_spec (step : P → Move P Q O) (serve : S → Q → Reply S) (h : �
           ServicePath serve mid suf res.state ∧ LearnerRun step p suf x ∧
           restartCount suf = 0 := by
   induction attempts generalizing s with
-  | zero =>
-    simp [run, ServicePath.nil]
+  | zero => simp [run, ServicePath.nil]
   | succ n ih =>
     have he := runEpoch_spec step serve h p s hb
     generalize hr : runEpoch step serve h p s = r at he ⊢
-    cases ho : r.outcome with
-    | expired =>
-      simp only [ho] at he
-      exact he.2.2.elim
-    | done x =>
-      simp only [ho] at he
-      obtain ⟨path, len, lrun, noR⟩ := he
+    cases ho : r.outcome <;> simp only [ho] at he
+    · obtain ⟨path, len, lrun, noR⟩ := he
       simp only [run, hr, ho]
-      refine ⟨path, len.trans (Nat.le_mul_of_pos_left h (Nat.succ_pos n)),
+      exact ⟨path, len.trans (Nat.le_mul_of_pos_left h (Nat.succ_pos n)),
         s, [], r.log, rfl, .nil s, path, lrun, noR⟩
-    | restart =>
-      simp only [ho] at he
-      obtain ⟨path, len, oneR⟩ := he
+    · obtain ⟨path, len, oneR⟩ := he
       obtain ⟨path', len', rest⟩ := ih r.state
       simp only [run, hr, ho]
-      refine ⟨path.append path', ?_, ?_⟩
-      · rw [List.length_append, Nat.succ_mul, Nat.add_comm (n * h) h]
-        exact Nat.add_le_add len len'
-      · cases hv : (run step serve h p n r.state).value with
-        | none =>
-          simp only [hv] at rest
-          simp [oneR, rest, Nat.add_comm]
-        | some x =>
-          simp only [hv] at rest
-          obtain ⟨mid, pre, suf, hlog, hpre, hsuf, lrun, noR⟩ := rest
-          refine ⟨mid, r.log ++ pre, suf, by simp [hlog, List.append_assoc],
-            path.append hpre, hsuf, lrun, noR⟩
+      refine ⟨path.append path', by simp only [List.length_append, Nat.succ_mul]; omega, ?_⟩
+      cases hv : (run step serve h p n r.state).value <;> simp only [hv] at rest
+      · simp [oneR, rest, Nat.add_comm]
+      · obtain ⟨mid, pre, suf, hlog, hpre, hsuf, lrun, noR⟩ := rest
+        exact ⟨mid, r.log ++ pre, suf, by simp [hlog, List.append_assoc],
+          path.append hpre, hsuf, lrun, noR⟩
+    · exact he.2.2.elim
 
 /-- If every restart-free epoch admits a witness explaining its replies and forcing output
 `target`, and the service can restart at most `restarts` times, then `run` with `restarts + 1`
@@ -363,16 +343,11 @@ theorem restart_recovery (step : P → Move P Q O) (serve : S → Q → Reply S)
     let res := run step serve h p (restarts + 1) initial
     res.value = some target ∧ res.log.length ≤ (restarts + 1) * h := by
   obtain ⟨path, len, hres⟩ := run_spec step serve h p hb (restarts + 1) initial
-  cases hv : (run step serve h p (restarts + 1) initial).value with
-  | none =>
-    simp only [hv] at hres
-    have hle := restartCap _ path
+  cases hv : (run step serve h p (restarts + 1) initial).value <;> simp only [hv] at hres
+  · have := restartCap _ path
     omega
-  | some x =>
-    simp only [hv] at hres
-    obtain ⟨mid, pre, suf, _, hpre, hsuf, lrun, noR⟩ := hres
-    have hx := learnerSound lrun (epochWitness pre suf hpre hsuf noR)
-    exact ⟨by simp [hv, hx], len⟩
+  · obtain ⟨mid, pre, suf, _, hpre, hsuf, lrun, noR⟩ := hres
+    exact ⟨by simp [hv, learnerSound lrun (epochWitness pre suf hpre hsuf noR)], len⟩
 
 end Restart
 
@@ -511,16 +486,9 @@ theorem translated_nonneg {i : Fin N} (hi : i ∈ d.active) : 0 ≤ d.translated
 /-- Translated active costs are bounded by `d.range`. -/
 theorem translated_le_range {i : Fin N} (hi : i ∈ d.active) : d.translated i ≤ d.range := by
   have hs : (0 : ℝ) < d.ε := by exact_mod_cast d.scale_pos
-  calc
-    (d.cost i - d.origin) / (d.ε : ℝ) ≤ d.width / (d.ε : ℝ) :=
-      div_le_div_of_nonneg_right (by linarith [d.upper i hi]) hs.le
-    _ ≤ (⌈d.width / (d.ε : ℝ)⌉₊ : ℝ) := Nat.le_ceil _
-    _ ≤ _ := by exact_mod_cast (le_max_right 1 ⌈d.width / (d.ε : ℝ)⌉₊)
-
-private theorem round_nonnegative {z : ℝ} (h : 0 ≤ z) : 0 ≤ round z := by
-  have : (-1 : ℝ) < (round z : ℝ) := by linarith [sub_half_lt_round z]
-  have : (-1 : ℤ) < round z := by exact_mod_cast this
-  omega
+  have hnum : d.cost i - d.origin ≤ d.width := by linarith [d.upper i hi]
+  exact ((div_le_div_of_nonneg_right hnum hs.le).trans (Nat.le_ceil _)).trans
+    (by exact_mod_cast le_max_right 1 ⌈d.width / (d.ε : ℝ)⌉₊)
 
 /-- Rounded discrete `Hidden` instance associated with `d`. -/
 @[expose] noncomputable def rounded : Hidden N d.range anchor where
@@ -541,9 +509,11 @@ theorem rounded_positive : d.rounded.positive = d.positive := rfl
 /-- Rounding error on active coordinates is at most `1 / 2`. -/
 theorem error_le_half {i : Fin N} (hi : i ∈ d.active) :
     |d.translated i - ((d.rounded.cost i).val : ℝ)| ≤ 1 / 2 := by
-  have h : 0 ≤ round (d.translated i) := round_nonnegative (d.translated_nonneg hi)
+  have h0 : 0 ≤ round (d.translated i) := by
+    rw [round_eq]
+    exact Int.floor_nonneg.mpr (by linarith [d.translated_nonneg hi])
   have cast : ((round (d.translated i)).toNat : ℝ) = (round (d.translated i) : ℝ) := by
-    exact_mod_cast Int.toNat_of_nonneg h
+    exact_mod_cast Int.toNat_of_nonneg h0
   simpa [rounded, hi, cast] using abs_sub_round (d.translated i)
 
 /-- Signed real price `+z` when `d.positive = true`, and `-z` otherwise. -/
@@ -565,23 +535,20 @@ end Instance
 /-- Every exact minimizer in `d.rounded` is an `ε`-approximate minimizer at `scaleQuery d.ε q`. -/
 theorem forced_tolerated {N : ℕ} {anchor : Fin N} (d : Instance N anchor) (q : Query N)
     (h : d.rounded.Forced q) : d.Tolerated (scaleQuery d.ε q) := by
-  obtain ⟨hi, hm⟩ := h
-  refine ⟨hi, fun j hj => ?_⟩
+  refine ⟨h.1, fun j hj => ?_⟩
   have hs : (0 : ℝ) < d.ε := by exact_mod_cast d.scale_pos
   have comp : ((d.rounded.cost q.index).val : ℝ) + (d.rounded.signedPrice (q.prices q.index) : ℝ) ≤
       ((d.rounded.cost j).val : ℝ) + (d.rounded.signedPrice (q.prices j) : ℝ) := by
-    exact_mod_cast hm j hj
-  have ea := (abs_le.mp (d.error_le_half hi)).2
-  have eb := (abs_le.mp (d.error_le_half hj)).1
+    exact_mod_cast h.2 j hj
   have shifted : d.translated q.index + (d.rounded.signedPrice (q.prices q.index) : ℝ) ≤
-      d.translated j + (d.rounded.signedPrice (q.prices j) : ℝ) + 1 := by linarith
+      d.translated j + (d.rounded.signedPrice (q.prices j) : ℝ) + 1 := by
+    linarith [(abs_le.mp (d.error_le_half h.1)).2, (abs_le.mp (d.error_le_half hj)).1]
   have scaled := mul_le_mul_of_nonneg_left shifted hs.le
-  change d.cost q.index + d.signedPrice ((d.ε * q.prices q.index : ℚ) : ℝ) ≤
-    d.cost j + d.signedPrice ((d.ε * q.prices j : ℚ) : ℝ) + (d.ε : ℝ)
   have cancel (i) : (d.ε : ℝ) * d.translated i = d.cost i - d.origin := mul_div_cancel₀ _ hs.ne'
-  rw [mul_add, cancel, mul_add, mul_add, cancel, mul_one] at scaled
+  rw [mul_add, mul_add, mul_add, cancel, cancel, mul_one] at scaled
   cases hp : d.positive <;>
-    simp [Instance.signedPrice, Hidden.signedPrice, Instance.rounded, hp] at scaled ⊢ <;> linarith
+    simp only [scaleQuery, Instance.signedPrice, Hidden.signedPrice, Instance.rounded, hp,
+      Bool.false_eq_true, ↓reduceIte, Rat.cast_mul, Rat.cast_neg] at scaled ⊢ <;> linarith
 
 /-- Scale every query price in a decision tree by `ε`. -/
 @[expose] def scaleTree {N : ℕ} (ε : ℚ) : Tree N → Tree N
@@ -655,10 +622,10 @@ theorem unitInstance_range {N : ℕ} {anchor : Fin N} (side : Bool) (active : Fi
 theorem forced_geometric {N : ℕ} {anchor : Fin N} (d : Instance N anchor) (he : d.ε = 1)
     (q : Query N) (h : d.rounded.Forced q) : nearTwo d q := by
   obtain ⟨hi, hm⟩ := forced_tolerated d q h
-  refine ⟨hi, fun j hj => ?_⟩
-  have hh := hm j hj
-  simp [scaleQuery, he] at hh
-  linarith
+  exact ⟨hi, fun j hj => by
+    have hh := hm j hj
+    simp only [scaleQuery, he, one_mul, Rat.cast_one] at hh
+    linarith⟩
 
 /-- One-step adapter embedding `Tree N` into `Restart.Move`. -/
 @[expose] def restartStep {N : ℕ} : Tree N → Restart.Move (Tree N) (Query N) Bool
@@ -670,15 +637,12 @@ theorem bounded_of_height {N : ℕ} (t : Tree N) {fuel : ℕ} (hf : t.height < f
     Restart.Bounded restartStep fuel t := by
   induction t generalizing fuel with
   | result a =>
-    cases fuel with
-    | zero => omega
-    | succ k => exact True.intro
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : fuel ≠ 0)
+    exact True.intro
   | ask q children ih =>
-    cases fuel with
-    | zero => omega
-    | succ k =>
-      simp only [Tree.height] at hf
-      exact ⟨ih false (by omega), ih true (by omega)⟩
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : fuel ≠ 0)
+    simp only [Tree.height] at hf
+    exact ⟨ih false (by omega), ih true (by omega)⟩
 
 /-- Valid answers along one `Restart.LearnerRun` induce a `Tree.Reaches` witness. -/
 theorem reaches_of_learnerRun {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R anchor) (t : Tree N)
@@ -689,18 +653,17 @@ theorem reaches_of_learnerRun {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R 
   induction t generalizing log answer with
   | result a =>
     cases hr with
-    | done he => cases he; exact .result a
-    | work he _ => cases he
-    | query _ he _ => cases he
+    | done h => cases h; exact .result a
+    | work h _ => cases h
+    | query _ h _ => cases h
   | ask q kids ih =>
     cases hr with
-    | done he => cases he
-    | work he _ => cases he
+    | done h => cases h
+    | work h _ => cases h
     | query b he tail =>
       cases he
       apply Tree.Reaches.ask (valid q b (by simp))
-      cases b <;>
-        exact ih _ tail (fun q' b' mem => valid q' b' (List.mem_cons_of_mem _ mem))
+      cases b <;> exact ih _ tail fun q' b' mem => valid q' b' (List.mem_cons_of_mem _ mem)
 
 /-- Clock-bounded restartable sign recovery: if each restart-free epoch admits a consistent
 real-cost `Instance` of range `B` and unit tolerance, and restarts are capped at `restarts`, then
@@ -718,23 +681,18 @@ theorem recover_sign_with_clock {N : ℕ} {anchor : Fin N} {State : Type*}
       Restart.ServicePath serve initial log t → Restart.restartCount log ≤ restarts) :
     let result := Restart.run restartStep serve (maxQueries + 1) learner (restarts + 1) initial
     result.value = some winning ∧ result.log.length ≤ (restarts + 1) * (maxQueries + 1) := by
-  let Witness := {d : Instance N anchor // d.range = B ∧ d.ε = 1 ∧ d.positive = winning}
-  let admissible (w : Witness) (q : Query N) (b : Bool) := nearTwo w.val q → b = winning
-  apply Restart.restart_recovery restartStep serve (maxQueries + 1) restarts learner initial
-    winning admissible (bounded_of_height learner (Nat.lt_succ_of_le hClock)) _ _ cap
+  refine Restart.restart_recovery restartStep serve (maxQueries + 1) restarts learner initial
+    winning (W := {d : Instance N anchor // d.range = B ∧ d.ε = 1 ∧ d.positive = winning})
+    (fun w q b => nearTwo w.val q → b = winning)
+    (bounded_of_height learner (Nat.lt_succ_of_le hClock)) ?_ ?_ cap
   · intro s t past log reachable epoch noRestart
     obtain ⟨d, hr, hu, hs, hw⟩ := common past log reachable epoch noRestart
     exact ⟨⟨d, hr, hu, hs⟩, hw⟩
-  · intro log answer run witness
-    obtain ⟨⟨d, hr, hu, hs⟩, responses⟩ := witness
-    have ok : Tree.Correct d.rounded learner := by
-      subst B
-      exact sound d.rounded
-    have trace := reaches_of_learnerRun d.rounded learner run (by
-      intro q b mem forced
+  · rintro log answer run ⟨⟨d, rfl, hu, hs⟩, responses⟩
+    have trace := reaches_of_learnerRun d.rounded learner run fun q b mem forced => by
       simpa only [Instance.rounded_positive] using
-        (responses q b mem (forced_geometric d hu q forced)).trans hs.symm)
-    simpa only [Instance.rounded_positive] using (ok answer trace).trans hs
+        (responses q b mem (forced_geometric d hu q forced)).trans hs.symm
+    simpa only [Instance.rounded_positive] using (sound d.rounded answer trace).trans hs
 
 /-- Intrinsic tree-height specialization of `recover_sign_with_clock`. -/
 theorem recover_sign {N : ℕ} {anchor : Fin N} {State : Type*}

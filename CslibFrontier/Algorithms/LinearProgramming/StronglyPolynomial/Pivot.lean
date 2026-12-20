@@ -13,7 +13,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.List.FinRange
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -104,29 +103,22 @@ private theorem cast_expTruncation (x : ℚ) (n : ℕ) :
 private theorem expTruncation_error {x : ℝ} (hx : |x| ≤ 1) (k : ℕ) :
     |expTruncation x (k + 6) - Real.exp x| ≤ 4 * (1 / 2 : ℝ) ^ (k + 6) := by
   let n := k + 6
-  have hn : 0 < n := by dsimp [n]; omega
+  have hn : 0 < n := by omega
   have hnr : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  have hnz : (0 : ℝ) < n := by positivity
   have hf : (0 : ℝ) < n.factorial := by exact_mod_cast Nat.factorial_pos _
   have hl : (2 : ℝ) ^ (k + 5) ≤ n.factorial := by
-    have h := @Nat.factorial_mul_pow_le_factorial 1 (k + 5)
+    have h := Nat.factorial_mul_pow_le_factorial (m := 1) (n := k + 5)
     norm_num at h
-    change (2 : ℝ) ^ (k + 5) ≤ ((k + 6).factorial : ℝ)
     exact_mod_cast (show 2 ^ (k + 5) ≤ (k + 6).factorial by
       simpa [show 1 + (k + 5) = k + 6 by omega] using h)
   have hrat : ((n.succ : ℕ) : ℝ) / (n.factorial * n) ≤ 2 / n.factorial := by
-    rw [div_le_div_iff₀ (mul_pos hf hnz) hf, Nat.cast_succ]
+    rw [div_le_div_iff₀ (mul_pos hf (by positivity)) hf, Nat.cast_succ]
     nlinarith [mul_nonneg hf.le (sub_nonneg.mpr hnr)]
-  have hp : |x| ^ n ≤ 1 := pow_le_one₀ (abs_nonneg _) hx
   rw [abs_sub_comm, expTruncation]
-  calc
-    _ ≤ |x| ^ n * (n.succ / (n.factorial * n)) := Real.exp_bound hx hn
-    _ ≤ 1 * (n.succ / (n.factorial * n) : ℝ) :=
-      mul_le_mul_of_nonneg_right hp (by positivity)
-    _ ≤ 2 / (2 : ℝ) ^ (k + 5) := by
-      rw [one_mul]
-      exact hrat.trans (div_le_div_of_nonneg_left (by norm_num) (by positivity) hl)
-    _ = 4 * (1 / 2 : ℝ) ^ (k + 6) := by rw [pow_succ, _root_.one_div_pow]; ring
+  exact (Real.exp_bound hx hn).trans <|
+    (mul_le_of_le_one_left (by positivity) (pow_le_one₀ (abs_nonneg _) hx)).trans <|
+      (hrat.trans (div_le_div_of_nonneg_left (by norm_num) (by positivity) hl)).trans_eq
+        (by rw [pow_succ, _root_.one_div_pow]; ring)
 
 /-- Rational approximation to `2^z` on `[0, 1]` using `B + 6` terms of `logTruncation` and
 `expTruncation`. -/
@@ -142,48 +134,38 @@ theorem fractionalPowerApprox_error {z : ℚ} (hz : 0 ≤ z) (hz' : z ≤ 1) (B 
   have hzR : (0 : ℝ) ≤ z := by exact_mod_cast hz
   have hzR' : (z : ℝ) ≤ 1 := by exact_mod_cast hz'
   have hEL : |Real.log 2 - L| ≤ e := abs_log_sub_logTruncation (by norm_num) le_rfl _
-  have he : e ≤ 1 / 64 := by
-    dsimp only [e]
-    rw [pow_add]
-    norm_num
-    linarith [pow_le_one₀ (by norm_num : (0 : ℝ) ≤ 1 / 2)
-      (by norm_num : (1 / 2 : ℝ) ≤ 1) (n := B)]
-  have hL₀ : 0 ≤ L := by
-    have h := two_thirds_le_logTruncation_two (M := B + 6) (by omega)
-    dsimp only [L]
-    linarith
+  have he : e ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  have hL₀ : 0 ≤ L := by linarith [two_thirds_le_logTruncation_two (M := B + 6) (by omega)]
   have hL₁ : L ≤ 1 := by
-    have h := (abs_le.mp hEL).1
-    linarith [Real.log_two_lt_d9]
+    have : e ≤ 1 / 64 := by
+      dsimp only [e]
+      rw [pow_add]
+      norm_num
+      linarith [pow_le_one₀ (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num) (n := B)]
+    linarith [(abs_le.mp hEL).1, Real.log_two_lt_d9]
   let x := (z : ℝ) * L
   let y := Real.log 2 * (z : ℝ)
   have hx : |x| ≤ 1 := by
     rw [abs_of_nonneg (mul_nonneg hzR hL₀)]
-    exact (mul_le_mul hzR' hL₁ hL₀ zero_le_one).trans_eq (one_mul _)
+    exact (mul_le_mul hzR' hL₁ hL₀ zero_le_one).trans_eq (one_mul 1)
   have hxy : |x - y| ≤ e := by
-    have h : x - y = (z : ℝ) * (L - Real.log 2) := by dsimp [x, y]; ring
-    rw [h, abs_mul, abs_of_nonneg hzR, abs_sub_comm L]
-    exact (mul_le_mul_of_nonneg_right hzR' (abs_nonneg _)).trans ((one_mul _).le.trans hEL)
-  have hy : Real.exp y = (2 : ℝ) ^ (z : ℝ) :=
-    (Real.rpow_def_of_pos (by norm_num) _).symm
-  have hy' : Real.exp y ≤ 2 := by
-    rw [hy]
-    simpa only [Real.rpow_one] using
-      Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hzR'
+    rw [show x - y = (z : ℝ) * (L - Real.log 2) by dsimp only [x, y]; ring, abs_mul,
+      abs_of_nonneg hzR, abs_sub_comm L]
+    exact (mul_le_of_le_one_left (abs_nonneg _) hzR').trans hEL
+  have hy : Real.exp y = (2 : ℝ) ^ (z : ℝ) := (Real.rpow_def_of_pos (by norm_num) _).symm
   have habs : |Real.exp x - Real.exp y| ≤ 4 * e := by
-    have h := Real.abs_exp_sub_one_le (hxy.trans (by linarith : e ≤ 1))
+    have hy' : Real.exp y ≤ 2 := hy ▸ by
+      simpa only [Real.rpow_one] using
+        Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hzR'
     rw [show Real.exp x - Real.exp y = Real.exp y * (Real.exp (x - y) - 1) by
       rw [mul_sub, ← Real.exp_add, add_sub_cancel, mul_one], abs_mul,
       abs_of_pos (Real.exp_pos y)]
-    calc
-      _ ≤ 2 * (2 * |x - y|) := mul_le_mul hy' h (abs_nonneg _) (by norm_num)
-      _ ≤ 4 * e := by linarith
-  have hTaylor := expTruncation_error hx B
-  change |((expTruncation (z * logTruncation 2 (B + 6)) (B + 6) : ℚ) : ℝ) -
-    (2 : ℝ) ^ (z : ℝ)| ≤ _
-  rw [cast_expTruncation, Rat.cast_mul, cast_logTruncation, Rat.cast_ofNat, ← hy]
-  change |expTruncation x (B + 6) - Real.exp y| ≤ 8 * e
-  exact (abs_sub_le _ (Real.exp x) _).trans (by linarith)
+    exact (mul_le_mul hy' (Real.abs_exp_sub_one_le (hxy.trans he)) (abs_nonneg _)
+      (by norm_num)).trans (by linarith)
+  rw [fractionalPowerApprox, cast_expTruncation, Rat.cast_mul, cast_logTruncation, Rat.cast_ofNat,
+    ← hy]
+  exact (abs_sub_le (expTruncation x (B + 6)) (Real.exp x) (Real.exp y)).trans
+    (by linarith [expTruncation_error hx B])
 
 /-- Rational approximation to `2^θ` splitting `θ = ⌊θ⌋ + fract θ`. -/
 @[expose] def reducedPowerApprox (θ : ℚ) (B : ℕ) : ℚ :=
@@ -192,18 +174,16 @@ theorem fractionalPowerApprox_error {z : ℚ} (hz : 0 ≤ z) (hz' : z ≤ 1) (B 
 private lemma reducedPowerApprox_error {θ : ℚ} (hθ : θ ≤ 0) (B : ℕ) :
     |((reducedPowerApprox θ B : ℚ) : ℝ) - (2 : ℝ) ^ (θ : ℝ)| ≤
       8 * (1 / 2 : ℝ) ^ (B + 6) := by
-  have h := fractionalPowerApprox_error (Int.fract_nonneg θ) (Int.fract_lt_one θ).le B
   have hsplit : (θ : ℝ) = (⌊θ⌋ : ℝ) + ((Int.fract θ : ℚ) : ℝ) := by
     exact_mod_cast (Int.floor_add_fract θ).symm
-  have hpow : 0 ≤ (2 : ℝ) ^ ⌊θ⌋ := by positivity
   have hpow' : (2 : ℝ) ^ ⌊θ⌋ ≤ 1 := by
     rw [← Real.rpow_intCast]
-    apply Real.rpow_le_one_of_one_le_of_nonpos (by norm_num)
-    exact_mod_cast Int.floor_nonpos hθ
+    exact Real.rpow_le_one_of_one_le_of_nonpos (by norm_num) (by exact_mod_cast Int.floor_nonpos hθ)
   rw [reducedPowerApprox, Rat.cast_mul, Rat.cast_zpow, Rat.cast_ofNat,
     hsplit, Real.rpow_add (by norm_num : 0 < (2 : ℝ)), Real.rpow_intCast,
-    ← mul_sub, abs_mul, abs_of_nonneg hpow]
-  exact (mul_le_mul_of_nonneg_right hpow' (abs_nonneg _)).trans ((one_mul _).le.trans h)
+    ← mul_sub, abs_mul, abs_of_nonneg (by positivity : 0 ≤ (2 : ℝ) ^ ⌊θ⌋)]
+  exact (mul_le_of_le_one_left (abs_nonneg _) hpow').trans
+    (fractionalPowerApprox_error (Int.fract_nonneg θ) (Int.fract_lt_one θ).le B)
 
 /-- Clamp a rational to `[0, 1]`. -/
 @[expose] def capUnit (x : ℚ) : ℚ := max 0 (min x 1)
@@ -237,14 +217,12 @@ private lemma capUnit_error (x : ℚ) {y : ℝ} (hy : 0 ≤ y) (hy' : y ≤ 1) :
 theorem roundedPowerNumerator_le (θ : ℚ) (B : ℕ) :
     roundedPowerNumerator θ B ≤ 2 ^ (B + 1) := by
   unfold roundedPowerNumerator
-  split_ifs with h₀ hsmall
+  split_ifs
   · rfl
   · exact Nat.zero_le _
-  · apply Nat.floor_le_of_le
-    push_cast
-    have h : capUnit (reducedPowerApprox θ B) ≤ 1 :=
-      max_le zero_le_one (min_le_right _ _)
-    exact (mul_le_mul_of_nonneg_left h (by positivity)).trans_eq (mul_one _)
+  · exact Nat.floor_le_of_le (by
+      push_cast
+      exact mul_le_of_le_one_right (by positivity) (max_le zero_le_one (min_le_right _ _)))
 
 @[simp, scoped grind =]
 theorem roundedPower_zero (B : ℕ) : roundedPower 0 B = 1 := by
@@ -267,38 +245,28 @@ theorem roundedPower_error {θ : ℚ} (hθ : θ ≤ 0) (B : ℕ) :
   by_cases hsmall : θ < -(B : ℚ)
   · rw [roundedPower, roundedPowerNumerator, ite_eq_right hz, ite_eq_left hsmall]
     simp only [Nat.cast_zero, zero_div, Rat.cast_zero, zero_sub, abs_neg, abs_of_nonneg hy]
-    have h' : (θ : ℝ) ≤ -(B : ℝ) := by exact_mod_cast hsmall.le
-    calc
-      _ ≤ (2 : ℝ) ^ (-(B : ℝ)) := Real.rpow_le_rpow_of_exponent_le (by norm_num) h'
-      _ = (1 / 2 : ℝ) ^ B := by
-        rw [Real.rpow_neg (by norm_num : 0 ≤ (2 : ℝ)), Real.rpow_natCast, _root_.one_div_pow,
-          one_div]
+    exact (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+      (show (θ : ℝ) ≤ -(B : ℝ) by exact_mod_cast hsmall.le)).trans_eq
+      (by rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast,
+            _root_.one_div_pow, one_div])
   · let x := capUnit (reducedPowerApprox θ B)
     let D : ℚ := 2 ^ (B + 1)
-    have hx : 0 ≤ x := le_max_left _ _
-    have hD : 0 < D := by dsimp [D]; positivity
-    have hN : roundedPowerNumerator θ B = ⌊D * x⌋₊ := by
-      simp [roundedPowerNumerator, hz, hsmall, D, x]
+    have hD : 0 < D := by dsimp only [D]; positivity
     have hgrid : |roundedPower θ B - x| ≤ 1 / D := by
-      rw [roundedPower, hN]
+      rw [roundedPower, show roundedPowerNumerator θ B = ⌊D * x⌋₊ by
+        simp [roundedPowerNumerator, hz, hsmall, D, x]]
       change |(⌊D * x⌋₊ : ℚ) / D - x| ≤ 1 / D
-      have hlo := Nat.floor_le (mul_nonneg hD.le hx)
-      have hhi := Nat.lt_floor_add_one (D * x)
-      rw [abs_of_nonpos (sub_nonpos.mpr
-        ((div_le_iff₀ hD).2 (hlo.trans_eq (mul_comm _ _)))), neg_sub]
-      apply (le_div_iff₀ hD).2
-      rw [sub_mul, div_mul_cancel₀ _ hD.ne']
-      linarith [mul_comm D x]
+      have hx0 : 0 ≤ x := le_max_left 0 _
+      rw [abs_of_nonpos (sub_nonpos.mpr ((div_le_iff₀ hD).2
+          ((Nat.floor_le (mul_nonneg hD.le hx0)).trans_eq (mul_comm ..)))),
+        neg_sub, le_div_iff₀ hD, sub_mul, div_mul_cancel₀ _ hD.ne']
+      linarith [Nat.lt_floor_add_one (D * x), mul_comm D x]
     have hgridR : |((roundedPower θ B : ℚ) : ℝ) - (x : ℝ)| ≤ (1 / 2 : ℝ) ^ (B + 1) := by
-      rw [_root_.one_div_pow]
-      dsimp only [D] at hgrid
-      have hh := Rat.cast_le (K := ℝ) |>.mpr hgrid
-      push_cast at hh
-      exact hh
-    have happ := (capUnit_error (reducedPowerApprox θ B) hy
-      (Real.rpow_le_one_of_one_le_of_nonpos (by norm_num) hθR)).trans
-      (reducedPowerApprox_error hθ B)
-    change |(x : ℝ) - 2 ^ (θ : ℝ)| ≤ _ at happ
+      simpa only [_root_.one_div_pow, D, Rat.cast_abs, Rat.cast_sub, Rat.cast_div, Rat.cast_one,
+        Rat.cast_pow, Rat.cast_ofNat] using (Rat.cast_le (K := ℝ)).mpr hgrid
+    have happ : |(x : ℝ) - (2 : ℝ) ^ (θ : ℝ)| ≤ 8 * (1 / 2 : ℝ) ^ (B + 6) :=
+      (capUnit_error _ hy (Real.rpow_le_one_of_one_le_of_nonpos (by norm_num) hθR)).trans
+        (reducedPowerApprox_error hθ B)
     refine (abs_sub_le _ (x : ℝ) _).trans ((add_le_add hgridR happ).trans ?_)
     rw [pow_succ, pow_add]
     norm_num
@@ -306,17 +274,14 @@ theorem roundedPower_error {θ : ℚ} (hθ : θ ≤ 0) (B : ℕ) :
 
 /-- Common denominator for all partial exponential Taylor sums up to order `M`. -/
 theorem expTruncation_den_dvd (x : ℚ) {m M : ℕ} (hm : m ≤ M) :
-    (expTruncation x m).den ∣ x.den ^ M * M.factorial := by
-  apply Cslib.ForMathlib.Rat.sum_den_dvd
-  intro i hi
-  have hiM : i ≤ M := (Finset.mem_range.mp hi).le.trans hm
-  have hiPos := Nat.factorial_pos i
-  have hiDen : (((i.factorial : ℕ) : ℚ)⁻¹).den = i.factorial := by
-    simp [Rat.den_inv, hiPos.ne']
-  rw [div_eq_mul_inv]
-  have h := Rat.mul_den_dvd (x ^ i) ((i.factorial : ℚ)⁻¹)
-  rw [Rat.den_pow, hiDen] at h
-  exact h.trans (Nat.mul_dvd_mul (pow_dvd_pow _ hiM) (Nat.factorial_dvd_factorial hiM))
+    (expTruncation x m).den ∣ x.den ^ M * M.factorial :=
+  Cslib.ForMathlib.Rat.sum_den_dvd _ _ _ fun i hi => by
+    have hiM : i ≤ M := (Finset.mem_range.mp hi).le.trans hm
+    have hiDen : (((i.factorial : ℕ) : ℚ)⁻¹).den = i.factorial := by
+      simp [Rat.den_inv, (Nat.factorial_pos i).ne']
+    rw [div_eq_mul_inv]
+    exact ((Rat.den_pow x i ▸ hiDen ▸ Rat.mul_den_dvd (x ^ i) ((i.factorial : ℚ)⁻¹))).trans
+      (Nat.mul_dvd_mul (pow_dvd_pow _ hiM) (Nat.factorial_dvd_factorial hiM))
 
 /-- Polynomial bit-length bound for every partial sum of `expTruncation x` on `[0, 1]`. -/
 theorem expTruncation_bitSize {x : ℚ} (hx : 0 ≤ x) (hx' : x ≤ 1) {m M : ℕ} (hm : m ≤ M) :
@@ -324,41 +289,30 @@ theorem expTruncation_bitSize {x : ℚ} (hx : 0 ≤ x) (hx' : x ≤ 1) {m M : �
     (expTruncation x m).den.size ≤ L ∧ (expTruncation x m).num.natAbs.size ≤ L := by
   let D := x.den ^ M * M.factorial
   let E := M * (x.den.size + M)
-  have hd : 0 < D := Nat.mul_pos (pow_pos x.den_pos _) (Nat.factorial_pos _)
-  have hden := Nat.le_of_dvd hd (expTruncation_den_dvd x hm)
-  have hpow : D ≤ 2 ^ E := by
-    calc
-      D ≤ (2 ^ x.den.size) ^ M * (2 ^ M) ^ M :=
-        Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.lt_size_self _).le _)
-          ((Nat.factorial_le_pow M).trans (Nat.pow_le_pow_left Nat.lt_two_pow_self.le _))
-      _ = _ := by simp [E, ← pow_mul, ← pow_add]; ring
-  have hsum : expTruncation x m ≤ (M : ℚ) := by
-    calc
-      _ ≤ ∑ _i ∈ Finset.range m, (1 : ℚ) := by
-        apply Finset.sum_le_sum
-        intro i _
-        have hf : (1 : ℚ) ≤ i.factorial := by exact_mod_cast Nat.factorial_pos _
-        exact (div_le_one (by positivity)).2 ((pow_le_one₀ hx hx').trans hf)
-      _ = (m : ℚ) := by simp
-      _ ≤ M := by exact_mod_cast hm
-  have hs₀ : 0 ≤ expTruncation x m := Finset.sum_nonneg fun i _ =>
-    div_nonneg (pow_nonneg hx i) (by positivity)
-  have hnum := (Cslib.ForMathlib.Rat.numerator_le_mul_den hs₀ hsum).trans
-    (Nat.mul_le_mul_left M hden)
+  have hden := Nat.le_of_dvd (Nat.mul_pos (pow_pos x.den_pos _) (Nat.factorial_pos _))
+    (expTruncation_den_dvd x hm)
+  have hpow : D ≤ 2 ^ E :=
+    (Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.lt_size_self _).le _)
+      ((Nat.factorial_le_pow M).trans (Nat.pow_le_pow_left Nat.lt_two_pow_self.le _))).trans_eq
+      (by simp [E, ← pow_mul, ← pow_add]; ring)
+  have hsum : expTruncation x m ≤ (M : ℚ) :=
+    ((Finset.sum_le_sum (g := fun _ => (1 : ℚ)) fun i _ => (div_le_one (by positivity)).2 <|
+      (pow_le_one₀ hx hx').trans (by exact_mod_cast Nat.factorial_pos i)).trans_eq
+      (by simp : ∑ _ ∈ Finset.range m, (1 : ℚ) = m)).trans (by exact_mod_cast hm)
+  have hnum : (expTruncation x m).num.natAbs ≤ M * D :=
+    (Cslib.ForMathlib.Rat.numerator_le_mul_den
+      (Finset.sum_nonneg fun i _ => div_nonneg (pow_nonneg hx i) (by positivity)) hsum).trans
+      (Nat.mul_le_mul_left M hden)
   have hnum' : M * D ≤ 2 ^ (E + M) := by
-    rw [pow_add, Nat.mul_comm]; exact Nat.mul_le_mul hpow Nat.lt_two_pow_self.le
-  change (expTruncation x m).den.size ≤ E + M + 1 ∧
-    (expTruncation x m).num.natAbs.size ≤ E + M + 1
-  constructor
-  · exact (Nat.size_le_size (hden.trans hpow)).trans (by rw [Nat.size_pow]; omega)
-  · simpa only [Nat.size_pow] using Nat.size_le_size (hnum.trans hnum')
+    rw [pow_add, Nat.mul_comm]
+    exact Nat.mul_le_mul hpow Nat.lt_two_pow_self.le
+  exact ⟨(Nat.size_le_size (hden.trans hpow)).trans (by rw [Nat.size_pow]; dsimp only [E]; omega),
+    by simpa only [Nat.size_pow] using Nat.size_le_size (hnum.trans hnum')⟩
 
 /-- Both numerator and denominator of `roundedPower θ B` have bit-length at most `B + 2`. -/
 theorem roundedPower_dyadic_size (θ : ℚ) (B : ℕ) :
-    (roundedPowerNumerator θ B).size ≤ B + 2 ∧ (2 ^ (B + 1)).size = B + 2 := by
-  constructor
-  · simpa only [Nat.size_pow] using Nat.size_le_size (roundedPowerNumerator_le θ B)
-  · rw [Nat.size_pow]
+    (roundedPowerNumerator θ B).size ≤ B + 2 ∧ (2 ^ (B + 1)).size = B + 2 :=
+  ⟨by simpa only [Nat.size_pow] using Nat.size_le_size (roundedPowerNumerator_le θ B), Nat.size_pow⟩
 
 end DyadicExponential
 
@@ -385,17 +339,15 @@ theorem abs_pivotRound_le_one {n : ℕ} (raw f price : Fin n → ℚ) (p : Fin n
   have hs (a : SignType) : |(a : ℚ)| ≤ 1 := by cases a <;> norm_num
   have h := roundedPower_bounds ((f j - price j) - (f p - price p)) B
   rw [pivotRound, abs_mul, abs_mul, abs_of_nonneg h.1]
-  calc
-    _ ≤ (1 : ℚ) * 1 * 1 := by gcongr <;> first | exact h.1 | exact h.2 | apply hs
-    _ = 1 := by norm_num
+  have hprod : |(sign (raw p) : ℚ)| * |(sign (raw j) : ℚ)| ≤ 1 :=
+    (mul_le_mul (hs _) (hs _) (abs_nonneg _) zero_le_one).trans_eq (one_mul 1)
+  exact (mul_le_mul hprod h.2 h.1 zero_le_one).trans_eq (one_mul 1)
 
 private theorem rat_cast_sign (q : ℚ) : ((sign q : ℚ) : ℝ) = (sign (q : ℝ) : ℝ) := by
   rcases lt_trichotomy q 0 with h | rfl | h
-  · have hh : (q : ℝ) < 0 := by exact_mod_cast h
-    simp [sign_neg h, sign_neg hh]
+  · simp [sign_neg h, sign_neg (by exact_mod_cast h : (q : ℝ) < 0)]
   · simp
-  · have hh : 0 < (q : ℝ) := by exact_mod_cast h
-    simp [sign_pos h, sign_pos hh]
+  · simp [sign_pos h, sign_pos (by exact_mod_cast h : (0 : ℝ) < q)]
 
 /-- A maximizing nonzero coordinate realizes the `ℓ_∞` norm of `pricedMinorRow`. -/
 theorem norm_pricedMinorRow_of_max {n : ℕ} (raw f price : Fin n → ℝ) (p : Fin n)
@@ -406,15 +358,11 @@ theorem norm_pricedMinorRow_of_max {n : ℕ} (raw f price : Fin n → ℝ) (p : 
     rcases lt_or_gt_of_ne hj with h | h <;>
       simp [pricedMinorRow, sign_neg, sign_pos, h, Real.norm_eq_abs,
         abs_of_nonneg (Real.rpow_nonneg (by norm_num : (0 : ℝ) ≤ 2) _)]
-  apply le_antisymm
-  · apply (pi_norm_le_iff_of_nonneg (Real.rpow_nonneg (by norm_num) _)).2
-    intro j
-    by_cases hj : raw j = 0
-    · simp [pricedMinorRow, hj, Real.rpow_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
-    · rw [mag j hj]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (hm j hj)
-  · rw [← mag p hp]
-    exact norm_le_pi_norm _ p
+  refine le_antisymm ((pi_norm_le_iff_of_nonneg (Real.rpow_nonneg (by norm_num) _)).2 fun j => ?_)
+    (mag p hp ▸ norm_le_pi_norm _ p)
+  by_cases hj : raw j = 0
+  · simp [pricedMinorRow, hj, Real.rpow_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
+  · exact mag j hj ▸ Real.rpow_le_rpow_of_exponent_le (by norm_num) (hm j hj)
 
 /-- `pivotRound` approximates the exact sign-oriented `normalizedMinorRow` to error
 `(1 / 2) ^ B`. -/
@@ -424,13 +372,11 @@ theorem pivotRound_error {n : ℕ} (raw f price : Fin n → ℚ) (p : Fin n) (B 
       normalizedMinorRow (fun u => (raw u : ℝ)) (fun u => (f u : ℝ))
         (fun u => (price u : ℝ)) j| ≤ (1 / 2 : ℝ) ^ B := by
   have hn := norm_pricedMinorRow_of_max (fun u => (raw u : ℝ)) (fun u => (f u : ℝ))
-    (fun u => (price u : ℝ)) p (by exact_mod_cast hp) (by
-      intro u hu
-      exact_mod_cast hm u (by exact_mod_cast hu))
+    (fun u => (price u : ℝ)) p (by exact_mod_cast hp) fun u hu => by
+      exact_mod_cast hm u (by exact_mod_cast hu)
   by_cases hj : raw j = 0
   · simp [pivotRound, normalizedMinorRow, pricedMinorRow, hj]
   · let θ := (f j - price j) - (f p - price p)
-    have hθ := roundedPower_error (show θ ≤ 0 from sub_nonpos.mpr (hm j hj)) B
     have hs (v : SignType) : |(v : ℝ)| ≤ 1 := by cases v <;> norm_num
     have he : (2 : ℝ) ^ (θ : ℝ) =
         (2 : ℝ) ^ ((f j : ℝ) - (price j : ℝ)) / (2 : ℝ) ^ ((f p : ℝ) - (price p : ℝ)) := by
@@ -439,15 +385,17 @@ theorem pivotRound_error {n : ℕ} (raw f price : Fin n → ℚ) (p : Fin n) (B 
       hn, pricedMinorRow]
     change |(sign ((raw p : ℚ) : ℝ) : ℝ) * (sign ((raw j : ℚ) : ℝ) : ℝ) *
       (roundedPower θ B : ℝ) - _| ≤ _
-    have hx : (2 : ℝ) ^ ((f p : ℝ) - (price p : ℝ)) ≠ 0 :=
-      (Real.rpow_pos_of_pos (by norm_num) _).ne'
-    calc
-      _ = |(sign ((raw p : ℚ) : ℝ) : ℝ)| * |(sign ((raw j : ℚ) : ℝ) : ℝ)| *
-          |(roundedPower θ B : ℝ) - (2 : ℝ) ^ (θ : ℝ)| := by
-        rw [← abs_mul, ← abs_mul, he, div_eq_mul_inv]
-        congr 1; ring
-      _ ≤ 1 * 1 * ((1 / 2 : ℝ) ^ B) := by gcongr <;> apply hs
-      _ = _ := by ring
+    rw [show (sign ((raw p : ℚ) : ℝ) : ℝ) * (sign ((raw j : ℚ) : ℝ) : ℝ) * (roundedPower θ B : ℝ) -
+        (sign ((raw p : ℚ) : ℝ) : ℝ) * (((2 : ℝ) ^ ((f p : ℝ) - (price p : ℝ)))⁻¹ *
+          ((sign ((raw j : ℚ) : ℝ) : ℝ) * (2 : ℝ) ^ ((f j : ℝ) - (price j : ℝ)))) =
+        ((sign ((raw p : ℚ) : ℝ) : ℝ) * (sign ((raw j : ℚ) : ℝ) : ℝ)) *
+          ((roundedPower θ B : ℝ) - (2 : ℝ) ^ (θ : ℝ)) by
+      rw [he, div_eq_mul_inv]; ring, abs_mul]
+    have hprod : |(sign ((raw p : ℚ) : ℝ) : ℝ) * (sign ((raw j : ℚ) : ℝ) : ℝ)| ≤ 1 := by
+      rw [abs_mul]
+      exact (mul_le_mul (hs _) (hs _) (abs_nonneg _) zero_le_one).trans_eq (one_mul 1)
+    exact (mul_le_of_le_one_left (abs_nonneg _) hprod).trans
+      (roundedPower_error (sub_nonpos.mpr (hm j hj)) B)
 
 end PivotRounding
 
@@ -649,14 +597,11 @@ structure PivotStepSpec (D : Matrix (Fin (k + 1)) (Fin n) ℚ) (J : Fin k → Fi
 /-- Each pivot stage issues at most `n` minor queries. -/
 theorem pivotStep_bounded (D : Matrix (Fin (k + 1)) (Fin n) ℚ) (J : Fin k → Fin n)
     (price : Fin n → ℚ) : (pivotStep D J price).Bounded n := by
-  unfold pivotStep
   let raw := (Vector.ofFn (borderedMinor D J)).get
-  apply MinorQuery.bounded_mono (n := (candidateList raw).length + 0)
-  · apply MinorQuery.bounded_bind
-    · exact MinorQuery.readColumns_bounded ..
-    · intro _; exact True.intro
-  · simpa [candidateList] using
-      List.length_filter_le (fun j : Fin n => decide (raw j ≠ 0)) (List.finRange n)
+  exact MinorQuery.bounded_mono (n := (candidateList raw).length + 0)
+    (MinorQuery.bounded_bind _ _ (MinorQuery.readColumns_bounded ..) fun _ => True.intro)
+    (by simpa [candidateList] using
+      List.length_filter_le (fun j : Fin n => decide (raw j ≠ 0)) (List.finRange n))
 
 /-- Soundness of `pivotStep` whenever `D` has independent rows and the prior `k × k` prefix minor
 is nonsingular. -/
@@ -674,18 +619,13 @@ theorem pivotStep_eval (D : Matrix (Fin (k + 1)) (Fin n) ℚ) (J : Fin k → Fin
   obtain ⟨p, hp⟩ : ∃ p, cols.argmax (fun i => l i - price i) = some p := by
     cases h : cols.argmax (fun i => l i - price i) with
     | some p => exact ⟨p, rfl⟩
-    | none => exact False.elim (List.ne_nil_of_mem hin (List.argmax_eq_none.mp h))
+    | none => exact (List.ne_nil_of_mem hin (List.argmax_eq_none.mp h)).elim
   have hm := List.argmax_eq_some_iff.mp hp
-  refine ⟨⟨p, raw, l⟩, ?_, ⟨hraw, ?_, (mem_candidateList _ _).mp hm.1, ?_⟩⟩
-  · unfold pivotStep
-    rw [MinorQuery.eval_bind]
-    change Option.map _ (cols.argmax (fun i => l i - price i)) = _
-    rw [hp]; rfl
-  · intro u hu
-    exact (MinorQuery.readColumns_eval (pivotKey J) cols 0 f u).trans
-      (ite_eq_left ((mem_candidateList _ _).mpr hu))
-  · intro u hu
-    exact hm.2.1 u ((mem_candidateList _ _).mpr hu)
+  exact ⟨⟨p, raw, l⟩,
+    by rw [pivotStep, MinorQuery.eval_bind]; change Option.map _ _ = _; rw [hp]; rfl,
+    ⟨hraw, fun u hu => (MinorQuery.readColumns_eval (pivotKey J) cols 0 f u).trans
+        (ite_eq_left ((mem_candidateList _ _).mpr hu)),
+      (mem_candidateList _ _).mp hm.1, fun u hu => hm.2.1 u ((mem_candidateList _ _).mpr hu)⟩⟩
 
 /-- Iteratively construct the first `a ≤ m` adaptive pivot rows for `D` at prices `price`. -/
 def pivotPrefix (D : Matrix (Fin m) (Fin n) ℚ) (price : Fin n → ℚ) :
@@ -704,11 +644,10 @@ theorem pivotPrefix_bounded (D : Matrix (Fin m) (Fin n) ℚ) (price : Fin n → 
   | zero => exact True.intro
   | succ a ih =>
     rw [pivotPrefix, Nat.succ_mul]
-    apply MinorQuery.bounded_bind _ _ (ih (by omega))
-    rintro (_ | rows)
-    · exact True.intro
-    · exact MinorQuery.bounded_mono (MinorQuery.bounded_bind _ _ (pivotStep_bounded ..)
-        (m := 0) (fun _ => True.intro)) (by omega)
+    refine MinorQuery.bounded_bind _ _ (ih (by omega)) fun
+      | none => True.intro
+      | some _ => MinorQuery.bounded_mono (MinorQuery.bounded_bind _ _ (pivotStep_bounded ..)
+          (m := 0) fun _ => True.intro) (by omega)
 
 /-- Every run of `pivotPrefix` (completed or restarted) makes at most `a * n` minor queries. -/
 theorem pivotPrefix_run_bound (D : Matrix (Fin m) (Fin n) ℚ) (price : Fin n → ℚ) (a) (ha : a ≤ m)
@@ -725,13 +664,13 @@ private theorem earlierPivots_last {a : ℕ} (rows : Fin a → PivotRow n) (r : 
     earlierPivots (Fin.lastCases r rows) (Fin.last a) = fun j => (rows j).pivot := by
   funext j
   change (Fin.lastCases (motive := fun _ => PivotRow n) r rows j.castSucc).pivot = _
-  simp
+  rw [Fin.lastCases_castSucc]
 
 private theorem earlierPivots_castSucc {a : ℕ} (rows : Fin a → PivotRow n) (r : PivotRow n)
     (s : Fin a) : earlierPivots (Fin.lastCases r rows) s.castSucc = earlierPivots rows s := by
   funext j
   change (Fin.lastCases (motive := fun _ => PivotRow n) r rows
-    (Fin.castSucc ⟨j.val, j.isLt.trans s.isLt⟩)).pivot = _
+    (⟨j.val, j.isLt.trans s.isLt⟩ : Fin a).castSucc).pivot = _
   rw [Fin.lastCases_castSucc]
   rfl
 
@@ -751,35 +690,26 @@ theorem pivotPrefix_eval (D : Matrix (Fin m) (Fin n) ℚ) (price : Fin n → ℚ
     ∃ rows, MinorQuery.eval f (pivotPrefix D price a ha) = some rows ∧
       PivotSystemSpec D price f ha rows := by
   induction a with
-  | zero =>
-    refine ⟨Fin.elim0, rfl, ⟨?_, fun s => Fin.elim0 s⟩⟩
-    simp
+  | zero => exact ⟨Fin.elim0, rfl, ⟨by simp, fun s => s.elim0⟩⟩
   | succ a ih =>
-    have ha' : a ≤ m := by omega
-    obtain ⟨rows, hrows, hOld⟩ := ih ha'
+    obtain ⟨rows, hrows, hOld⟩ := ih (by omega)
     let A := D.submatrix (Fin.castLE ha) id
     let J := fun j => (rows j).pivot
-    have hA : LinearIndependent ℚ A.row := hD.comp (Fin.castLE ha) (Fin.castLE_injective ha)
-    have hJ : (A.submatrix Fin.castSucc J).det ≠ 0 := hOld.nonsingular
-    obtain ⟨r, hr, h⟩ := pivotStep_eval A J price f hA hJ
-    refine ⟨Fin.lastCases r rows, ?_, ?_⟩
-    · simp only [pivotPrefix, MinorQuery.eval_bind, hrows]
+    obtain ⟨r, hr, h⟩ := pivotStep_eval A J price f
+      (hD.comp (Fin.castLE ha) (Fin.castLE_injective ha)) hOld.nonsingular
+    refine ⟨Fin.lastCases r rows, by
+      simp only [pivotPrefix, MinorQuery.eval_bind, hrows]
       change Option.map _ (MinorQuery.eval f (pivotStep A J price)) = _
-      rw [hr]; rfl
-    · constructor
-      · have hcols : (fun j => (Fin.lastCases (motive := fun _ => PivotRow n) r rows j).pivot) =
-            Fin.lastCases r.pivot J := by
-          funext j; refine Fin.lastCases ?_ (fun q => ?_) j <;> simp [J]
-        rw [hcols]
-        have hn := h.nonzero
-        rw [h.minors] at hn
-        exact hn
-      · intro s
-        refine Fin.lastCases ?_ (fun j => ?_) s
-        · rw [earlierPivots_last, Fin.lastCases_last]
-          exact h
-        · rw [earlierPivots_castSucc, Fin.lastCases_castSucc]
-          exact hOld.stage j
+      rw [hr]
+      rfl, ⟨?_, Fin.lastCases (by rw [earlierPivots_last, Fin.lastCases_last]; exact h)
+        fun j => by rw [earlierPivots_castSucc, Fin.lastCases_castSucc]; exact hOld.stage j⟩⟩
+    have hcols : (fun j => (Fin.lastCases (motive := fun _ => PivotRow n) r rows j).pivot) =
+        Fin.lastCases r.pivot J :=
+      funext <| Fin.lastCases (by simp) fun _ => by simp [J]
+    rw [hcols]
+    change circuitMinor A J r.pivot ≠ 0
+    rw [← h.minors r.pivot]
+    exact h.nonzero
 
 /-- Transcript soundness: any completed run of `pivotPrefix` produces valid pivot rows for every
 assignment `f` extending the recorded replies. -/
@@ -808,11 +738,8 @@ theorem pivotPrefix_run_correct (D : Matrix (Fin m) (Fin n) ℚ) (price : Fin n 
 theorem normalizedMinorRow_congr_logs {ι : Type*} [Fintype ι] (raw t l g : ι → ℝ)
     (h : ∀ i, raw i ≠ 0 → l i = g i) :
     normalizedMinorRow raw l t = normalizedMinorRow raw g t := by
-  have he : pricedMinorRow raw l t = pricedMinorRow raw g t := by
-    funext j
-    by_cases hj : raw j = 0
-    · simp [pricedMinorRow, hj]
-    · simp [pricedMinorRow, h j hj]
+  have he : pricedMinorRow raw l t = pricedMinorRow raw g t := funext fun j => by
+    by_cases hj : raw j = 0 <;> simp [pricedMinorRow, hj, h]
   funext j
   simp only [normalizedMinorRow, he]
 
@@ -823,10 +750,8 @@ variable {D : Matrix (Fin m) (Fin n) ℚ} {price : Fin n → ℚ} {f : PivotKey 
 
 /-- Later pivot rows vanish on all earlier pivot columns. -/
 theorem earlier_zero (cert : PivotSystemSpec D price f ha rows) (r s : Fin a) (hrs : r < s) :
-    (rows s).raw (rows r).pivot = 0 := by
-  rw [(cert.stage s).minors]
-  let j : Fin s.val := ⟨r.val, hrs⟩
-  exact circuitMinor_of_mem_columns _ (earlierPivots rows s) j
+    (rows s).raw (rows r).pivot = 0 :=
+  (cert.stage s).minors _ ▸ circuitMinor_of_mem_columns _ (earlierPivots rows s) ⟨r.val, hrs⟩
 
 /-- The dyadic-rounded rows satisfy the three triangular pivot invariants over `ℚ`. -/
 theorem rounded_triangular (cert : PivotSystemSpec D price f ha rows) (B : ℕ) :
@@ -842,16 +767,10 @@ theorem isPivotFrame (cert : PivotSystemSpec D price f ha rows) (B : ℕ) :
     IsPivotFrame ((roundedPivotMatrix rows price B).map (Rat.castHom ℝ))
       (fun s => (rows s).pivot) := by
   obtain ⟨hd, hz, hb⟩ := cert.rounded_triangular B
-  constructor
-  · intro s
-    change ((rows s).rounded price B (rows s).pivot : ℝ) = 1
-    exact_mod_cast hd s
-  · intro r s hrs
-    change ((rows s).rounded price B (rows r).pivot : ℝ) = 0
-    exact_mod_cast hz r s hrs
-  · intro s j
-    change |((rows s).rounded price B j : ℝ)| ≤ 1
-    exact_mod_cast hb s j
+  exact ⟨fun s => by simpa [roundedPivotMatrix] using congrArg (Rat.cast : ℚ → ℝ) (hd s),
+    fun r s hrs => by simpa [roundedPivotMatrix] using congrArg (Rat.cast : ℚ → ℝ) (hz r s hrs),
+    fun s j => by
+      simpa [roundedPivotMatrix] using (Rat.cast_le (K := ℝ)).mpr (hb s j)⟩
 
 /-- Each entry of `roundedPivotMatrix` approximates `exactPivotFrameRow` within `(1 / 2) ^ B`. -/
 theorem rounded_approximates_extension (cert : PivotSystemSpec D price f ha rows)
@@ -860,26 +779,20 @@ theorem rounded_approximates_extension (cert : PivotSystemSpec D price f ha rows
       (1 / 2 : ℝ) ^ B := by
   have hg := normalizedMinorRow_congr_logs (fun u => ((rows s).raw u : ℝ))
     (fun u => (price u : ℝ)) (fun u => ((rows s).logs u : ℝ))
-    (fun u => (f (pivotKey (earlierPivots rows s) u) : ℝ)) (by
-      intro u hu
-      exact_mod_cast (cert.stage s).replies u (by exact_mod_cast hu))
+    (fun u => (f (pivotKey (earlierPivots rows s) u) : ℝ)) fun u hu => by
+      exact_mod_cast (cert.stage s).replies u (by exact_mod_cast hu)
   simpa only [roundedPivotMatrix, exactPivotFrameRow, PivotRow.rounded, hg] using
     pivotRound_error _ _ _ _ _ (cert.stage s).nonzero (cert.stage s).maximizing j
 
 /-- Every raw minor row lies in the real row space of `D`. -/
 theorem raw_mem_realRowSpan (cert : PivotSystemSpec D price f ha rows) (s : Fin a) :
     (fun j => ((rows s).raw j : ℝ)) ∈ span ℝ (Set.range (D.map (Rat.castHom ℝ)).row) := by
-  let idx := Fin.castLE (Nat.le_trans s.isLt ha)
-  let J := earlierPivots rows s
   have he : (fun j => ((rows s).raw j : ℝ)) =
-      circuitMinor ((D.map (Rat.castHom ℝ)).submatrix idx id) J := by
-    funext j
+      circuitMinor ((D.map (Rat.castHom ℝ)).submatrix (Fin.castLE (Nat.le_trans s.isLt ha)) id)
+        (earlierPivots rows s) := funext fun j => by
     rw [(cert.stage s).minors]
-    change (Rat.castHom ℝ) (((D.submatrix idx id).submatrix id (Fin.lastCases j J)).det) = _
-    rw [RingHom.map_det]
-    rfl
-  rw [he]
-  exact circuitMinor_rowPrefix_mem_rowSpan _ _ _
+    exact RingHom.map_det (Rat.castHom ℝ) _
+  exact he ▸ circuitMinor_rowPrefix_mem_rowSpan _ _ _
 
 end PivotSystemSpec
 

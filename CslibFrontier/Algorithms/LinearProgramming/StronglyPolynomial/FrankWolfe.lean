@@ -95,27 +95,25 @@ variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] {n : ℕ}
 private theorem fwLower_bounds (i j : Fin n) :
     0 ≤ fwLower (K := K) i j ∧ fwLower (K := K) i j ≤ 1 := by
   unfold fwLower
-  split <;> constructor <;> norm_num
+  split <;> norm_num
 
 /-- Deterministic box corner minimizing the linear functional `g ⬝ᵥ ·` over `InLabelBox i`. -/
 @[expose] def fwCorner (i : Fin n) (g : Fin n → K) (j : Fin n) : K :=
   if 0 ≤ g j then fwLower i j else 1
 
 /-- Every minimizing corner lies in `InLabelBox i`. -/
-theorem fwCorner_mem (i : Fin n) (g : Fin n → K) : InLabelBox i (fwCorner i g) := by
-  intro j
+theorem fwCorner_mem (i : Fin n) (g : Fin n → K) : InLabelBox i (fwCorner i g) := fun j => by
   unfold fwCorner
   split <;> simpa using (fwLower_bounds (K := K) i j).2
 
 /-- `fwCorner i g` minimizes `g ⬝ᵥ ·` over `InLabelBox i`. -/
 theorem fwCorner_min (i : Fin n) (g w : Fin n → K) (hw : InLabelBox i w) :
-    g ⬝ᵥ fwCorner i g ≤ g ⬝ᵥ w := by
-  apply Finset.sum_le_sum
-  intro j _
-  unfold fwCorner
-  split
-  · exact mul_le_mul_of_nonneg_left (hw j).1 ‹0 ≤ g j›
-  · exact mul_le_mul_of_nonpos_left (hw j).2 (le_of_not_ge ‹¬ 0 ≤ g j›)
+    g ⬝ᵥ fwCorner i g ≤ g ⬝ᵥ w :=
+  Finset.sum_le_sum fun j _ => by
+    unfold fwCorner
+    split_ifs with h
+    · exact mul_le_mul_of_nonneg_left (hw j).1 h
+    · exact mul_le_mul_of_nonpos_left (hw j).2 (le_of_not_ge h)
 
 /-- Quadratic residual energy `‖Q *ᵥ z‖₂²`. -/
 @[expose] def fwEnergy (Q : Matrix (Fin n) (Fin n) K) (z : Fin n → K) : K :=
@@ -133,16 +131,13 @@ theorem fwCorner_min (i : Fin n) (g w : Fin n → K) (hw : InLabelBox i w) :
 
 private theorem fwMix_mem (i : Fin n) (z c : Fin n → K) (hz : InLabelBox i z)
     (hc : InLabelBox i c) (a : K) (ha₀ : 0 ≤ a) (ha₁ : a ≤ 1) :
-    InLabelBox i (z + a • (c - z)) := by
-  intro j
-  change fwLower i j ≤ z j + a * (c j - z j) ∧ z j + a * (c j - z j) ≤ 1
+    InLabelBox i (z + a • (c - z)) := fun j => by
   rcases hz j with ⟨hz₀, hz₁⟩
   rcases hc j with ⟨hc₀, hc₁⟩
-  constructor
-  · nlinarith [mul_nonneg (sub_nonneg.mpr ha₁) (sub_nonneg.mpr hz₀),
-                mul_nonneg ha₀ (sub_nonneg.mpr hc₀)]
-  · nlinarith [mul_nonneg (sub_nonneg.mpr ha₁) (sub_nonneg.mpr hz₁),
-                mul_nonneg ha₀ (sub_nonneg.mpr hc₁)]
+  exact ⟨by dsimp; nlinarith [mul_nonneg (sub_nonneg.mpr ha₁) (sub_nonneg.mpr hz₀),
+      mul_nonneg ha₀ (sub_nonneg.mpr hc₀)],
+    by dsimp; nlinarith [mul_nonneg (sub_nonneg.mpr ha₁) (sub_nonneg.mpr hz₁),
+      mul_nonneg ha₀ (sub_nonneg.mpr hc₁)]⟩
 
 /-- Every Frank–Wolfe iterate remains inside `InLabelBox i`. -/
 theorem fwIterate_mem (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) (p : ℕ) :
@@ -150,9 +145,8 @@ theorem fwIterate_mem (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) (p : ℕ) :
   induction p with
   | zero => exact fun j => ⟨le_rfl, (fwLower_bounds i j).2⟩
   | succ p ih =>
-    apply fwMix_mem i _ _ ih (fwCorner_mem i _) _ (by positivity)
-    exact (div_le_one (by positivity)).mpr
-      (by have : (0 : K) ≤ p := Nat.cast_nonneg _; linarith)
+    exact fwMix_mem i _ _ ih (fwCorner_mem i _) _ (by positivity)
+      ((div_le_one (by positivity)).mpr (by linarith [Nat.cast_nonneg (α := K) p]))
 
 private theorem fwDot_nonneg (u : Fin n → K) : 0 ≤ u ⬝ᵥ u :=
   Finset.sum_nonneg fun j _ => mul_self_nonneg (u j)
@@ -164,32 +158,14 @@ theorem fwEnergy_le_norm_sq (Q : Matrix (Fin n) (Fin n) K) (hs : Qᵀ = Q) (he :
   have hdot : (Q *ᵥ u) ⬝ᵥ (Q *ᵥ u) = u ⬝ᵥ (Q *ᵥ u) := by
     rw [dotProduct_mulVec, ← mulVec_transpose, hs, mulVec_mulVec, he, dotProduct_comm]
   simp only [sub_dotProduct, dotProduct_sub, hdot, dotProduct_comm (Q *ᵥ u) u] at h
-  unfold fwEnergy
-  linarith
+  linarith [show fwEnergy Q u = (Q *ᵥ u) ⬝ᵥ (Q *ᵥ u) from rfl]
 
-private theorem fwDiameter (i : Fin n) (z c : Fin n → K) (hz : InLabelBox i z)
-    (hc : InLabelBox i c) : (c - z) ⬝ᵥ (c - z) ≤ (n : K) := by
+private theorem fwUnitBox_dot_le (u : Fin n → K) (hu : ∀ j, -1 ≤ u j ∧ u j ≤ 1) :
+    u ⬝ᵥ u ≤ (n : K) := by
   calc
-    (c - z) ⬝ᵥ (c - z) ≤ ∑ _j : Fin n, (1 : K) := by
-      apply Finset.sum_le_sum
-      intro j _
-      change (c j - z j) * (c j - z j) ≤ 1
-      have hz₀ := le_trans (fwLower_bounds i j).1 (hz j).1
-      have hc₀ := le_trans (fwLower_bounds i j).1 (hc j).1
-      have h₁ : 0 ≤ 1 + (c j - z j) := by linarith [(hz j).2]
-      have h₂ : 0 ≤ 1 - (c j - z j) := by linarith [(hc j).2]
-      nlinarith [mul_nonneg h₁ h₂]
-    _ = n := by simp
-
-private theorem fwEnergy_initial (i : Fin n) (Q : Matrix (Fin n) (Fin n) K)
-    (hs : Qᵀ = Q) (he : Q * Q = Q) : fwEnergy Q (fwLower i) ≤ n := by
-  apply (fwEnergy_le_norm_sq Q hs he _).trans
-  calc
-    _ ≤ ∑ _j : Fin n, (1 : K) := by
-      apply Finset.sum_le_sum
-      intro j _
-      rcases fwLower_bounds (K := K) i j with ⟨h₀, h₁⟩
-      exact (mul_le_mul h₁ h₁ h₀ zero_le_one).trans_eq (one_mul _)
+    u ⬝ᵥ u ≤ ∑ _j : Fin n, (1 : K) := Finset.sum_le_sum fun j _ => by
+      nlinarith [mul_nonneg (by linarith [(hu j).1] : 0 ≤ 1 + u j)
+        (by linarith [(hu j).2] : 0 ≤ 1 - u j)]
     _ = n := by simp
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
@@ -210,22 +186,22 @@ theorem fwStep_gap (Q : Matrix (Fin n) (Fin n) K) (hs : Qᵀ = Q) (he : Q * Q = 
       (1 - a) * (fwEnergy Q z - fwEnergy Q w) + n * a ^ 2 := by
   let g := (Q *ᵥ z) ᵥ* Q
   let c := fwCorner i g
-  have hc := fwCorner_min i g w hw
-  have hd := (fwEnergy_le_norm_sq Q hs he (c - z)).trans (fwDiameter i z c hz (fwCorner_mem i _))
+  have hd : fwEnergy Q (c - z) ≤ n := (fwEnergy_le_norm_sq Q hs he _).trans <|
+    fwUnitBox_dot_le (c - z) fun j => by
+      have hz₀ := (fwLower_bounds i j).1.trans (hz j).1
+      have hc₀ := (fwLower_bounds i j).1.trans (fwCorner_mem i g j).1
+      change -1 ≤ c j - z j ∧ c j - z j ≤ 1
+      exact ⟨by linarith [(hz j).2], by linarith [(fwCorner_mem i g j).2]⟩
   have hlin : 2 * (g ⬝ᵥ (w - z)) ≤ fwEnergy Q w - fwEnergy Q z := by
     have h := fwExpand Q z (w - z) 1
     rw [one_smul, add_sub_cancel] at h
-    have hnn := fwDot_nonneg (Q *ᵥ (w - z))
-    change 0 ≤ fwEnergy Q (w - z) at hnn
+    have hnn : 0 ≤ fwEnergy Q (w - z) := fwDot_nonneg _
     dsimp only [g]
     linarith
   have h₁ : 2 * (g ⬝ᵥ (c - z)) ≤ fwEnergy Q w - fwEnergy Q z := by
     rw [dotProduct_sub] at hlin ⊢
-    change g ⬝ᵥ c ≤ g ⬝ᵥ w at hc
-    linarith
-  change fwEnergy Q (z + a • (c - z)) - _ ≤ _
-  rw [fwExpand]
-  change fwEnergy Q z + 2 * a * (g ⬝ᵥ (c - z)) + a ^ 2 * fwEnergy Q (c - z) - _ ≤ _
+    linarith [fwCorner_min i g w hw]
+  rw [fwStep, fwExpand]
   linarith only [mul_le_mul_of_nonneg_left h₁ ha, mul_le_mul_of_nonneg_left hd (sq_nonneg a)]
 
 /-- Uniform `4 n / (p + 2)` Frank–Wolfe convergence bound relative to any box point `w`. -/
@@ -234,22 +210,20 @@ theorem fwIterate_gap (Q : Matrix (Fin n) (Fin n) K) (hs : Qᵀ = Q) (he : Q * Q
     fwEnergy Q (fwIterate Q i p) - fwEnergy Q w ≤ 4 * n / (p + 2 : K) := by
   induction p with
   | zero =>
-    have h := fwEnergy_initial i Q hs he
-    have hw₀ := fwDot_nonneg (Q *ᵥ w)
-    change 0 ≤ fwEnergy Q w at hw₀
-    change fwEnergy Q (fwLower i) - fwEnergy Q w ≤ _
+    have h₀ : fwEnergy Q (fwLower i) ≤ n := (fwEnergy_le_norm_sq Q hs he _).trans <|
+      fwUnitBox_dot_le _ fun j => ⟨by linarith [(fwLower_bounds (K := K) i j).1],
+        (fwLower_bounds (K := K) i j).2⟩
+    have hw₀ : 0 ≤ fwEnergy Q w := fwDot_nonneg (Q *ᵥ w)
+    rw [fwIterate]
     norm_num
     linarith [Nat.cast_nonneg (α := K) n]
   | succ p ih =>
     let a : K := 2 / (p + 2 : K)
-    have ha : 0 ≤ a := by dsimp [a]; positivity
-    have ha₁ : a ≤ 1 := (div_le_one (by positivity)).mpr
-      (by have : (0 : K) ≤ p := Nat.cast_nonneg _; linarith)
-    have h := fwStep_gap Q hs he i (fwIterate Q i p) w (fwIterate_mem Q i p) hw a ha
-    have hi := mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr ha₁)
-    change fwEnergy Q (fwStep Q i (fwIterate Q i p) a) - fwEnergy Q w ≤ _
-    refine h.trans ((add_le_add hi le_rfl).trans ?_)
-    dsimp [a]
+    have ha₁ : a ≤ 1 := (div_le_one (by positivity)).mpr (by linarith [Nat.cast_nonneg (α := K) p])
+    have h := fwStep_gap Q hs he i (fwIterate Q i p) w (fwIterate_mem Q i p) hw a (by positivity)
+    refine h.trans ((add_le_add
+      (mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr ha₁)) le_rfl).trans ?_)
+    dsimp only [a]
     push_cast
     have hp : (0 : K) ≤ p := Nat.cast_nonneg _
     field_simp
@@ -261,11 +235,9 @@ theorem fwIterate_accept (Q : Matrix (Fin n) (Fin n) K) (hs : Qᵀ = Q)
     (he : Q * Q = Q) (i : Fin n) (w : Fin n → K) (hw : InLabelBox i w) (τ : K)
     (hwτ : fwEnergy Q w ≤ τ ^ 2 / 4) (p : ℕ) (hp : 8 * n ≤ p * τ ^ 2) :
     fwEnergy Q (fwIterate Q i p) ≤ τ ^ 2 := by
-  have h := fwIterate_gap Q hs he i w hw p
-  have he' : 4 * (n : K) / ((p : K) + 2) ≤ τ ^ 2 / 2 := by
-    apply (div_le_iff₀ (by positivity)).mpr
-    nlinarith [sq_nonneg τ]
-  linarith [sq_nonneg τ]
+  have he' : 4 * (n : K) / ((p : K) + 2) ≤ τ ^ 2 / 2 :=
+    (div_le_iff₀ (by positivity)).mpr (by nlinarith [sq_nonneg τ])
+  linarith [fwIterate_gap Q hs he i w hw p, sq_nonneg τ]
 
 /-- Corner selected at Frank–Wolfe iteration `p`. -/
 @[expose] def fwChosen (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) (p : ℕ) : Fin n → K :=
@@ -295,10 +267,8 @@ def fwArray (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) : ℕ → Vector K n
     let a : K := 2 / (p + 2 : K)
     Vector.ofFn (fun j => z.get j + a * (fwCorner i g.get j - z.get j))
 
-private theorem fwGet_ofFn {α : Type*} (f : Fin n → α) : (Vector.ofFn f).get = f := by
-  funext j
-  change (Vector.ofFn f)[j.val] = f j
-  exact Vector.getElem_ofFn j.isLt
+private theorem fwGet_ofFn {α : Type*} (f : Fin n → α) : (Vector.ofFn f).get = f :=
+  funext fun j => Vector.getElem_ofFn j.isLt
 
 omit [IsStrictOrderedRing K] in
 @[simp, scoped grind =]
@@ -313,10 +283,9 @@ theorem fwArray_correct (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) (p : ℕ) :
 private theorem fwChosen_quarters (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) (p : ℕ) (j : Fin n) :
     ∃ q : ℕ, (q : K) = 4 * fwChosen Q i p j := by
   unfold fwChosen fwCorner fwLower
-  split
-  · split
-    · exact ⟨1, by norm_num⟩
-    · exact ⟨0, by norm_num⟩
+  split_ifs
+  · exact ⟨1, by norm_num⟩
+  · exact ⟨0, by simp⟩
   · exact ⟨4, by norm_num⟩
 
 /-- Every coordinate at iteration `p` lies on the grid with denominator `4 * p * (p + 1)` and
@@ -326,16 +295,13 @@ theorem fwIterate_grid (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) (p : ℕ) (j :
   choose u hu using fun k => fwChosen_quarters Q i k j
   let num := 2 * ∑ k ∈ Finset.range p, (k + 1) * u k
   have hnum : (num : K) = (4 * p * (p + 1) : K) * fwIterate Q i p j := by
-    dsimp [num]
+    dsimp only [num]
     push_cast
-    simp_rw [hu]
-    have h := fwIterate_weighted Q i p j
-    simp_rw [show ∀ k : ℕ, ((k : K) + 1) * (4 * fwChosen Q i k j) =
-      4 * (((k : K) + 1) * fwChosen Q i k j) by intro k; ring, ← Finset.mul_sum]
-    linear_combination -4 * h
+    simp_rw [hu, ← mul_assoc, mul_comm _ (4 : K), mul_assoc, ← Finset.mul_sum]
+    linear_combination -4 * fwIterate_weighted Q i p j
   refine ⟨num, ?_, hnum⟩
-  have h := mul_le_mul_of_nonneg_left ((fwIterate_mem Q i p j).2)
-    (show (0 : K) ≤ 4 * p * (p + 1) by positivity)
+  have h := mul_le_mul_of_nonneg_left (fwIterate_mem Q i p j).2
+    (by positivity : (0 : K) ≤ 4 * p * (p + 1))
   rw [mul_one, ← hnum] at h
   exact_mod_cast h
 
@@ -352,16 +318,12 @@ private theorem fwCastStep (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) (z : Fin
     (fwStep (K := ℚ) Q i z a j : K) =
       fwStep (Q.map (Rat.castHom K)) i (fun k => (z k : K)) (a : K) j := by
   let f := Rat.castHom K
-  have h₁ : f ∘ (Q *ᵥ z) = Q.map f *ᵥ (f ∘ z) := funext (f.map_mulVec Q z)
-  have h₂ : f ∘ ((Q *ᵥ z) ᵥ* Q) = (Q.map f *ᵥ (f ∘ z)) ᵥ* Q.map f := by
-    rw [← h₁]
-    exact funext (f.map_vecMul Q (Q *ᵥ z))
-  change ((z j + a * (fwCorner i ((Q *ᵥ z) ᵥ* Q) j - z j) : ℚ) : K) = _
-  push_cast
-  rw [fwCastCorner]
-  change _ + _ * (fwCorner i (f ∘ ((Q *ᵥ z) ᵥ* Q)) j - _) = _
-  rw [h₂]
-  rfl
+  have h₂ : (fun k => f (((Q *ᵥ z) ᵥ* Q) k)) = (Q.map f *ᵥ (fun k => f (z k))) ᵥ* Q.map f := by
+    rw [funext (f.map_vecMul Q (Q *ᵥ z))]
+    exact congrArg (· ᵥ* Q.map f) (funext (f.map_mulVec Q z))
+  simp only [fwStep, Pi.add_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul,
+    Rat.cast_add, Rat.cast_mul, Rat.cast_sub, fwCastCorner]
+  exact congrArg (fun g => (z j : K) + (a : K) * (fwCorner i g j - (z j : K))) h₂
 
 /-- Rational Frank–Wolfe iterates commute with the canonical embedding `ℚ →+* K`. -/
 theorem fwCastIterate_field (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) (p : ℕ) :
@@ -370,17 +332,17 @@ theorem fwCastIterate_field (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) (p : �
   | zero => exact funext (fwCastLower i)
   | succ p ih =>
     funext j
-    change (fwStep (K := ℚ) Q i (fwIterate Q i p) _ j : K) = fwStep _ _ _ _ j
-    rw [fwCastStep, ih]
-    push_cast
-    rfl
+    simp only [fwIterate, fwCastStep, ih, Rat.cast_div, Rat.cast_ofNat, Rat.cast_add,
+      Rat.cast_natCast]
 
 /-- Quadratic energy commutes with `ℚ →+* K`. -/
 theorem fwCastEnergy_field (Q : Matrix (Fin n) (Fin n) ℚ) (z : Fin n → ℚ) :
     (fwEnergy (K := ℚ) Q z : K) = fwEnergy (Q.map (Rat.castHom K)) (fun j => (z j : K)) := by
   let f := Rat.castHom K
-  have h₁ : f ∘ (Q *ᵥ z) = Q.map f *ᵥ (f ∘ z) := funext (f.map_mulVec Q z)
-  exact (f.map_dotProduct _ _).trans (by rw [h₁]; rfl)
+  refine (f.map_dotProduct _ _).trans ?_
+  change (fun k => f ((Q *ᵥ z) k)) ⬝ᵥ (fun k => f ((Q *ᵥ z) k)) = _
+  rw [funext (f.map_mulVec Q z)]
+  rfl
 
 /-- Rational iterates agree coordinatewise with real iterates. -/
 theorem fwCastIterate (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) (p : ℕ) :
@@ -393,12 +355,8 @@ theorem fwRat_accept_real (Q : Matrix (Fin n) (Fin n) ℚ) (hs : Qᵀ = Q) (he :
     (hwτ : fwEnergy (Q.map (Rat.castHom ℝ)) w ≤ (τ : ℝ) ^ 2 / 4)
     (p : ℕ) (hp : 8 * n ≤ (p : ℚ) * τ ^ 2) : fwEnergy Q (fwArray Q i p).get ≤ τ ^ 2 := by
   let f := Rat.castHom ℝ
-  have hs' : (Q.map f)ᵀ = Q.map f := congrArg (fun M : Matrix (Fin n) (Fin n) ℚ => M.map f) hs
-  have he' : (Q.map f) * (Q.map f) = Q.map f := by
-    ext j k
-    rw [← f.map_matrix_mul, he]
-    rfl
-  have h := fwIterate_accept (Q.map f) hs' he' i w hw (τ : ℝ) hwτ p (by exact_mod_cast hp)
+  have h := fwIterate_accept (Q.map f) (congrArg (Matrix.map · f) hs)
+    (by rw [← Matrix.map_mul, he]) i w hw (τ : ℝ) hwτ p (by exact_mod_cast hp)
   rw [fwArray_correct]
   apply Rat.cast_le (K := ℝ).mp
   rw [fwCastEnergy_field, fwCastIterate]
@@ -456,37 +414,32 @@ theorem fwArray_reduced_size (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n)
   rw [fwArray_correct]
   let z := fwIterate Q i p j
   let d := 4 * p * (p + 1)
-  have hd : 0 < d := by dsimp [d]; positivity
+  have hd : 0 < d := by positivity
   obtain ⟨k, _, hk⟩ := fwIterate_grid Q i p j
-  have hcast : (k : ℚ) = (d : ℚ) * z := by simpa [d, z] using hk
   have heq : z = Rat.divInt k d := by
     rw [Rat.divInt_eq_div]
-    push_cast
-    apply (eq_div_iff (Nat.cast_ne_zero.mpr hd.ne')).mpr
-    rwa [mul_comm, eq_comm]
+    exact ((eq_div_iff (Nat.cast_ne_zero.mpr hd.ne')).mpr (by simpa [d, z, mul_comm] using hk.symm))
   have hdvd : z.den ∣ d := by
-    have hh := Rat.den_dvd (k : ℤ) (d : ℤ)
-    rw [← heq] at hh
+    have hh := heq ▸ Rat.den_dvd (k : ℤ) (d : ℤ)
     exact_mod_cast hh
+  have hden := Nat.le_of_dvd hd hdvd
   have hb := fwIterate_mem Q i p j
-  have h₀ : 0 ≤ z := le_trans (fwLower_bounds i j).1 hb.1
-  have h₁ : z.num ≤ (z.den : ℤ) := by simpa using (Rat.le_iff z 1).mp hb.2
-  have h₂ := Rat.num_nonneg.mpr h₀
-  have hs : z.num.natAbs ≤ z.den := by omega
-  exact ⟨Nat.le_of_dvd hd hdvd, hs.trans (Nat.le_of_dvd hd hdvd)⟩
+  have hnum : z.num.natAbs ≤ z.den := by
+    simpa using Cslib.ForMathlib.Rat.numerator_le_mul_den (n := 1)
+      ((fwLower_bounds i j).1.trans hb.1) (by simpa using hb.2)
+  exact ⟨hden, hnum.trans hden⟩
 
 /-- Coordinatewise characterization of `InLabelBox i z`. -/
 theorem inLabelBox_iff (i : Fin n) (z : Fin n → K) :
     InLabelBox i z ↔ (∀ j, 0 ≤ z j ∧ z j ≤ 1) ∧ 1 / 4 ≤ z i := by
   constructor
-  · intro h
-    refine ⟨fun j => ⟨le_trans (fwLower_bounds i j).1 (h j).1, (h j).2⟩, ?_⟩
-    simpa [fwLower] using (h i).1
+  · exact fun h => ⟨fun j => ⟨(fwLower_bounds i j).1.trans (h j).1, (h j).2⟩,
+      by simpa [fwLower] using (h i).1⟩
   · rintro ⟨h, hi⟩ j
     refine ⟨?_, (h j).2⟩
     by_cases hj : j = i
-    · simpa [hj, fwLower] using hi
-    · simpa [hj, fwLower] using (h j).1
+    · simpa [fwLower, hj] using hi
+    · simp [fwLower, hj, (h j).1]
 
 /-- Real soundness of `fwLabel`. -/
 theorem fwLabel_sound_real (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n)
@@ -494,15 +447,9 @@ theorem fwLabel_sound_real (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n)
     ∃ z : Fin n → ℝ, InLabelBox i z ∧
       fwEnergy (Q.map (Rat.castHom ℝ)) z ≤ (fwTolerance n : ℝ) ^ 2 := by
   obtain ⟨w, hw, he⟩ := fwLabel_sound Q i h
-  refine ⟨fun j => (w j : ℝ), ?_, ?_⟩
-  · intro j
-    rcases hw j with ⟨h₁, h₂⟩
-    constructor
-    · change fwLower i j ≤ (w j : ℝ)
-      rw [← fwCastLower]
-      exact Rat.cast_le.mpr h₁
-    · change (w j : ℝ) ≤ 1
-      exact_mod_cast h₂
+  refine ⟨fun j => (w j : ℝ), fun j => ⟨?_, by simpa using Rat.cast_le (K := ℝ).mpr (hw j).2⟩, ?_⟩
+  · rw [← fwCastLower]
+    exact Rat.cast_le.mpr (hw j).1
   · rw [← fwCastEnergy_field, ← fwTolerance_cast]
     exact_mod_cast he
 
@@ -523,24 +470,21 @@ theorem fwDotPartialBound (s : Finset (Fin n)) (x y : Fin n → ℚ) (D E : ℕ)
     (hx : ∀ j, FWBounded D U (x j)) (hy : ∀ j, FWBounded E V (y j)) :
     FWBounded (D * E) (n * U * V) (∑ j ∈ s, x j * y j) := by
   cases n with
-  | zero =>
-    simp [Finset.eq_empty_of_isEmpty s, FWBounded]
+  | zero => simp [Finset.eq_empty_of_isEmpty s, FWBounded]
   | succ m =>
     have hU : 0 ≤ U := (abs_nonneg _).trans (hx 0).2
     have hV : 0 ≤ V := (abs_nonneg _).trans (hy 0).2
-    constructor
-    · apply Cslib.ForMathlib.Rat.sum_den_dvd
-      exact fun j _ => (Rat.mul_den_dvd _ _).trans (Nat.mul_dvd_mul (hx j).1 (hy j).1)
-    · have hc : (s.card : ℚ) ≤ (m + 1 : ℕ) := by
-        exact_mod_cast (Finset.card_le_univ s).trans_eq (Fintype.card_fin (m + 1))
-      calc
-        _ ≤ ∑ j ∈ s, |x j * y j| := Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ _j ∈ s, U * V := Finset.sum_le_sum fun j _ => by
-          rw [abs_mul]
-          exact mul_le_mul (hx j).2 (hy j).2 (abs_nonneg _) hU
-        _ = (s.card : ℚ) * (U * V) := by simp
-        _ ≤ ((m + 1 : ℕ) : ℚ) * (U * V) := mul_le_mul_of_nonneg_right hc (mul_nonneg hU hV)
-        _ = _ := by ring
+    refine ⟨Cslib.ForMathlib.Rat.sum_den_dvd _ _ _ fun j _ =>
+      (Rat.mul_den_dvd _ _).trans (Nat.mul_dvd_mul (hx j).1 (hy j).1), ?_⟩
+    have hc : (s.card : ℚ) ≤ (m + 1 : ℕ) := by
+      exact_mod_cast (Finset.card_le_univ s).trans_eq (Fintype.card_fin (m + 1))
+    calc
+      _ ≤ ∑ j ∈ s, |x j * y j| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ _j ∈ s, U * V := Finset.sum_le_sum fun j _ =>
+        (abs_mul ..).le.trans (mul_le_mul (hx j).2 (hy j).2 (abs_nonneg _) hU)
+      _ = (s.card : ℚ) * (U * V) := by simp
+      _ ≤ ((m + 1 : ℕ) : ℚ) * (U * V) := mul_le_mul_of_nonneg_right hc (mul_nonneg hU hV)
+      _ = _ := by ring
 
 /-- Every entry of a symmetric idempotent projection matrix has absolute value at most `1`. -/
 theorem fwProjection_entry (Q : Matrix (Fin n) (Fin n) K) (hs : Qᵀ = Q) (he : Q * Q = Q)
@@ -579,14 +523,10 @@ theorem fwBounded_encoding {d m : ℕ} {x : ℚ} (hd : 0 < d) (h : FWBounded d m
   have hd' := Nat.le_of_dvd hd h.1
   refine ⟨hd', ?_⟩
   have he : (x.num.natAbs : ℚ) = |x| * (x.den : ℚ) := by
-    calc
-      (x.num.natAbs : ℚ) = |(x.num : ℚ)| := by rw [Nat.cast_natAbs, Int.cast_abs]
-      _ = |x * (x.den : ℚ)| := by rw [x.mul_den_eq_num]
-      _ = |x| * (x.den : ℚ) := by
-        rw [abs_mul, abs_of_nonneg (show (0 : ℚ) ≤ x.den from Nat.cast_nonneg _)]
-  have hm : (x.num.natAbs : ℚ) ≤ (m : ℚ) * d := by
-    rw [he]
-    exact mul_le_mul h.2 (by exact_mod_cast hd') (by positivity) (by positivity)
-  exact_mod_cast hm
+    rw [Nat.cast_natAbs, Int.cast_abs, ← x.mul_den_eq_num, abs_mul,
+      abs_of_nonneg (a := (x.den : ℚ)) (Nat.cast_nonneg _)]
+  have hle : (x.num.natAbs : ℚ) ≤ (m : ℚ) * (d : ℚ) :=
+    he.le.trans (mul_le_mul h.2 (Nat.cast_le.mpr hd') (by positivity) (by positivity))
+  exact_mod_cast hle
 
 end Cslib.Algorithms.LinearProgramming.StronglyPolynomial

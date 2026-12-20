@@ -141,35 +141,30 @@ theorem abs_det_sorted_columns {K : Type*} [Field K] [LinearOrder K] [IsStrictOr
     (A : Matrix (Fin k) (Fin n) K) (col : Fin k → Fin n) (S : Finset (Fin n))
     (hS : ∀ i, col i ∈ S) (hcard : S.card = k) (hc : Function.Injective col) :
     |(A.submatrix id col).det| = |(A.submatrix id (S.orderEmbOfFin hcard)).det| := by
-  let order := S.orderIsoOfFin hcard
-  let p (i : Fin k) : Fin k := order.symm ⟨col i, hS i⟩
+  let p (i : Fin k) : Fin k := (S.orderIsoOfFin hcard).symm ⟨col i, hS i⟩
   have hp (i) : S.orderEmbOfFin hcard (p i) = col i := by
-    change (order (order.symm ⟨col i, hS i⟩)).val = _
+    change ((S.orderIsoOfFin hcard) ((S.orderIsoOfFin hcard).symm ⟨col i, hS i⟩)).val = _
     simp
-  have hinj : Function.Injective p :=
-    fun i j hij => hc ((hp i).symm.trans ((congrArg _ hij).trans (hp j)))
+  have hinj : Function.Injective p := fun i j hij =>
+    hc ((hp i).symm.trans ((congrArg _ hij).trans (hp j)))
   let e := Equiv.ofBijective p hinj.bijective_of_finite
-  let M := A.submatrix id (S.orderEmbOfFin hcard)
-  have hperm : A.submatrix id col = M.submatrix id e := by
-    ext i j
-    change A i (col j) = A i (S.orderEmbOfFin hcard (p j))
-    rw [hp]
+  have hperm : A.submatrix id col = (A.submatrix id (S.orderEmbOfFin hcard)).submatrix id e :=
+    Matrix.ext fun i j => by simp [e, hp]
   rw [hperm, Matrix.det_permute', abs_mul]
-  rcases Int.units_eq_one_or (Equiv.Perm.sign e) with hs | hs <;> simp [hs, M]
+  rcases Int.units_eq_one_or (Equiv.Perm.sign e) with hs | hs <;> simp [hs]
 
 /-- Image of `Fin.lastCases j J` equals `insert j (univ.image J)`. -/
 theorem image_lastCases (J : Fin k → Fin n) (j : Fin n) :
     univ.image (Fin.lastCases j J) = insert j (univ.image J) := by
   ext x
   simp only [mem_image, mem_univ, true_and, mem_insert]
-  constructor
-  · rintro ⟨i, rfl⟩
-    refine Fin.lastCases ?_ (fun i => ?_) i
-    · left; simp
-    · right; exact ⟨i, by simp⟩
-  · rintro (rfl | ⟨i, rfl⟩)
-    · exact ⟨Fin.last k, by simp⟩
-    · exact ⟨i.castSucc, by simp⟩
+  refine ⟨fun ⟨i, hi⟩ => ?_, ?_⟩
+  · revert hi
+    refine Fin.lastCases (fun hi => Or.inl (by simpa using hi.symm))
+      (fun i hi => Or.inr ⟨i, by simpa using hi⟩) i
+  rintro (rfl | ⟨i, rfl⟩)
+  · exact ⟨Fin.last k, by simp⟩
+  · exact ⟨i.castSucc, by simp⟩
 
 /-- Every nonzero bordered minor `circuitMinor` corresponds to an admissible sorted
 `SquareMinorIndex` of equal absolute determinant. -/
@@ -181,27 +176,19 @@ theorem canonicalPrefixIndex_spec {K : Type*} [Field K] [LinearOrder K] [IsStric
       let ⟨_, rows, cols⟩ := u
       |(A.submatrix rows cols).det| = |circuitMinor (A.submatrix (Fin.castLE hr) id) J j| := by
   let col : Fin (k + 1) → Fin n := Fin.lastCases j J
-  let S := insert j (univ.image J)
-  have hinj : Function.Injective col := by
-    intro x y he
-    by_contra hxy
-    apply hnz
-    exact Matrix.det_zero_of_column_eq hxy fun i => congrArg (fun z => A (Fin.castLE hr i) z) he
-  have hcard : S.card = k + 1 := by
-    rw [show S = univ.image col from (image_lastCases J j).symm]
+  have hinj : Function.Injective col := fun x y he => by_contra fun hxy =>
+    hnz (Matrix.det_zero_of_column_eq hxy fun i => congrArg (A (Fin.castLE hr i)) he)
+  have hcard : (insert j (univ.image J)).card = k + 1 := by
+    rw [← image_lastCases J j]
     simpa using Finset.card_image_of_injective univ hinj
-  have hmem (i) : col i ∈ S := by
-    rw [show S = univ.image col from (image_lastCases J j).symm]
+  have hmem (i) : col i ∈ insert j (univ.image J) := by
+    rw [← image_lastCases J j]
     exact mem_image_of_mem _ (mem_univ i)
-  have hn : k + 1 ≤ n := by
-    have := S.card_le_univ
-    simpa [hcard] using this
-  let u : SquareMinorIndex r n :=
-    ⟨⟨k + 1, Nat.lt_succ_of_le hn⟩, Fin.castLEOrderEmb hr, S.orderEmbOfFin hcard⟩
-  refine ⟨u, ?_, ?_⟩
-  · simp [canonicalPrefixIndex, pivotKey, hr,
-      show (insert j (univ.image J)).card = k + 1 from hcard, u, S]
-  · exact (abs_det_sorted_columns (A.submatrix (Fin.castLE hr) id) col S hmem hcard hinj).symm
+  have hkn : k + 1 ≤ n := by simpa [hcard] using (insert j (univ.image J)).card_le_univ
+  refine ⟨⟨⟨k + 1, Nat.lt_succ_of_le hkn⟩,
+      Fin.castLEOrderEmb hr, (insert j (univ.image J)).orderEmbOfFin hcard⟩,
+    by simp [canonicalPrefixIndex, pivotKey, hr, hcard],
+    (abs_det_sorted_columns (A.submatrix (Fin.castLE hr) id) col _ hmem hcard hinj).symm⟩
 
 /-- Totalized primal prefix lookup induced by a global minor assignment `f`. -/
 @[expose] noncomputable def prefixAssignment (D : Matrix (Fin r) (Fin n) ℚ)
@@ -224,6 +211,21 @@ theorem canonicalPrefixIndex_spec {K : Type*} [Field K] [LinearOrder K] [IsStric
     (E : Matrix (Fin s) (Fin n) ℚ) (u : NonzeroPairMinor D E) : ℝ :=
   Real.logb 2 |((pairMinorValue D E u.val : ℚ) : ℝ)|
 
+private theorem prefixAssignment_matches_aux {m : ℕ} (D : Matrix (Fin r) (Fin n) ℚ)
+    (E : Matrix (Fin s) (Fin n) ℚ) (A : Matrix (Fin m) (Fin n) ℚ)
+    (emb : SquareMinorIndex m n → PairMinorIndex r s n)
+    (hdet : ∀ a : SquareMinorIndex m n, pairMinorValue D E (emb a) = (A.submatrix a.2.1 a.2.2).det)
+    (hr : k + 1 ≤ m) (J : Fin k → Fin n) (j : Fin n)
+    (hnz : circuitMinor (A.submatrix (Fin.castLE hr) id) J j ≠ 0) :
+    ∃ a : SquareMinorIndex m n, canonicalPrefixIndex m (pivotKey J j) = some a ∧
+      ∃ hval : pairMinorValue D E (emb a) ≠ 0,
+        pairMinorLog D E ⟨emb a, hval⟩ =
+          Real.logb 2 |((circuitMinor (A.submatrix (Fin.castLE hr) id) J j : ℚ) : ℝ)| := by
+  obtain ⟨a, ha, he⟩ := canonicalPrefixIndex_spec A hr J j hnz
+  have hval : pairMinorValue D E (emb a) ≠ 0 := fun hz =>
+    hnz (abs_eq_zero.mp (he.symm.trans (by rw [← hdet a, hz, abs_zero])))
+  refine ⟨a, ha, hval, congrArg (Real.logb 2) (by rw [hdet]; exact_mod_cast he)⟩
+
 /-- Every nonzero primal bordered minor matches `prefixAssignment` and `pairMinorLog`. -/
 theorem prefixAssignment_matches (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
     (f : NonzeroPairMinor D E → ℚ) (hr : k + 1 ≤ r) (J : Fin k → Fin n) (j : Fin n)
@@ -231,15 +233,9 @@ theorem prefixAssignment_matches (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (F
     ∃ u, f u = prefixAssignment D E f (pivotKey J j) ∧
       pairMinorLog D E u =
         Real.logb 2 |((circuitMinor (D.submatrix (Fin.castLE hr) id) J j : ℚ) : ℝ)| := by
-  obtain ⟨a, ha, he⟩ := canonicalPrefixIndex_spec D hr J j hnz
-  have hval : pairMinorValue D E (.inl a) ≠ 0 := by
-    intro hz; change (D.submatrix a.2.1 a.2.2).det = 0 at hz
-    exact hnz (abs_eq_zero.mp (he.symm.trans (by rw [hz, abs_zero])))
-  refine ⟨⟨.inl a, hval⟩, ?_, ?_⟩
-  · simp [prefixAssignment, ha, hval]
-  · unfold pairMinorLog
-    apply congrArg (Real.logb 2)
-    exact_mod_cast he
+  obtain ⟨a, ha, hval, hlog⟩ :=
+    prefixAssignment_matches_aux D E D .inl (fun _ => rfl) hr J j hnz
+  exact ⟨⟨.inl a, hval⟩, by simp [prefixAssignment, ha, hval], hlog⟩
 
 /-- Every nonzero dual bordered minor matches `dualPrefixAssignment` and `pairMinorLog`. -/
 theorem dualPrefixAssignment_matches (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
@@ -248,15 +244,9 @@ theorem dualPrefixAssignment_matches (D : Matrix (Fin r) (Fin n) ℚ) (E : Matri
     ∃ u, f u = dualPrefixAssignment D E f (pivotKey J j) ∧
       pairMinorLog D E u =
         Real.logb 2 |((circuitMinor (E.submatrix (Fin.castLE hr) id) J j : ℚ) : ℝ)| := by
-  obtain ⟨a, ha, he⟩ := canonicalPrefixIndex_spec E hr J j hnz
-  have hval : pairMinorValue D E (.inr a) ≠ 0 := by
-    intro hz; change (E.submatrix a.2.1 a.2.2).det = 0 at hz
-    exact hnz (abs_eq_zero.mp (he.symm.trans (by rw [hz, abs_zero])))
-  refine ⟨⟨.inr a, hval⟩, ?_, ?_⟩
-  · simp [dualPrefixAssignment, ha, hval]
-  · unfold pairMinorLog
-    apply congrArg (Real.logb 2)
-    exact_mod_cast he
+  obtain ⟨a, ha, hval, hlog⟩ :=
+    prefixAssignment_matches_aux D E E .inr (fun _ => rfl) hr J j hnz
+  exact ⟨⟨.inr a, hval⟩, by simp [dualPrefixAssignment, ha, hval], hlog⟩
 
 /-- Computable decoder verifying nonzeroness of a primal minor via `Elimination.determinant`. -/
 @[expose] def checkedPrimalMinor (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
@@ -275,13 +265,12 @@ theorem checkedPrimalMinor_value (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (F
     (checkedPrimalMinor D E key).elim 0 f = prefixAssignment D E f key := by
   classical
   unfold checkedPrimalMinor prefixAssignment
-  cases hk : canonicalPrefixIndex r key with
+  cases canonicalPrefixIndex r key with
   | none => rfl
   | some u =>
-    simp only [Elimination.determinant_eq, pairMinorValue]
-    split
-    · rename_i h; simp [h]
-    · rename_i h; simp [h]; rfl
+    rcases u with ⟨k, rows, cols⟩
+    by_cases h : (D.submatrix rows cols).det = 0 <;>
+      simp [Elimination.determinant_eq, pairMinorValue, Option.elim, h]
 
 end CanonicalMinorKeys
 
@@ -316,28 +305,21 @@ private theorem registeredCircuit_of_matching (A : Matrix (Fin r) (Fin n) ℚ)
   cases r with
   | zero => simp [minorCircuitFamily, fullCircuitFamily] at hc
   | succ k =>
-    let L (J : Fin k → Fin n) (j : Fin n) : ℝ := keyLog (pivotKey J j)
+    let L (J : Fin k → Fin n) (j : Fin n) : ℝ := (keyLog (pivotKey J j) : ℝ)
     change c ∈ compressedCircuitFamily (A.map (Rat.castHom ℝ)) L at hc
-    obtain ⟨code, _, rfl⟩ :=
-      (mem_compressedCircuitFamily (D := A.map (Rat.castHom ℝ)) (f := L)).mp hc
-    let raw := signedCircuit (A.map (Rat.castHom ℝ)) code
-    refine ⟨raw, (fun j => (keyLog (pivotKey code.1 j) : ℝ)), 1, ?_, by norm_num, ?_, ?_⟩
-    · unfold raw signedCircuit
+    obtain ⟨code, _, rfl⟩ := (mem_compressedCircuitFamily (D := A.map (Rat.castHom ℝ))).mp hc
+    refine ⟨signedCircuit (A.map (Rat.castHom ℝ)) code,
+      fun j => (keyLog (pivotKey code.1 j) : ℝ), 1, ?_, by norm_num, fun j hj => ?_,
+      by simpa only [one_mul] using priceNormalize_normalizedMinorRow _ _ t⟩
+    · unfold signedCircuit
       split
       · exact Submodule.neg_mem _ (circuitMinor_mem_rowSpan _ _)
       · exact circuitMinor_mem_rowSpan _ _
-    · intro j hj
-      have ha := abs_signedCircuit_real A code j
-      have hnz : circuitMinor A code.1 j ≠ 0 := by
-        intro h0
-        exact hj (abs_eq_zero.mp (ha.trans (by simp [h0])))
-      have hid : A.submatrix (Fin.castLE (show k + 1 ≤ k + 1 from le_rfl)) id = A := rfl
-      obtain ⟨u, hfu, heu⟩ :=
-        matching (show k + 1 ≤ k + 1 from le_rfl) code.1 j (by simpa only [hid] using hnz)
-      refine ⟨u, congrArg (fun z : ℚ => (z : ℝ)) hfu, ?_⟩
-      rw [hid] at heu
-      exact heu.trans (congrArg (Real.logb 2) ha.symm)
-    · simpa only [one_mul] using priceNormalize_normalizedMinorRow raw _ t
+    · have ha := abs_signedCircuit_real A code j
+      obtain ⟨u, hfu, heu⟩ := matching le_rfl code.1 j fun h0 =>
+        hj (abs_eq_zero.mp (ha.trans (by
+          rw [show circuitMinor A code.1 j = 0 from h0, Rat.cast_zero, abs_zero])))
+      exact ⟨u, congrArg ((↑) : ℚ → ℝ) hfu, heu.trans (congrArg (Real.logb 2) ha.symm)⟩
 
 /-- Registration of all compressed primal circuit representatives against `pairMinorLog D E`. -/
 theorem registered_primal_circuit (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
@@ -362,23 +344,28 @@ theorem minorCircuitFamily_unitCube (A : Matrix (Fin r) (Fin n) ℚ) (keyLog : P
   cases r with
   | zero => simp [minorCircuitFamily, fullCircuitFamily] at hc
   | succ k =>
-    let L (J : Fin k → Fin n) (j : Fin n) : ℝ := keyLog (pivotKey J j)
+    let L (J : Fin k → Fin n) (j : Fin n) : ℝ := (keyLog (pivotKey J j) : ℝ)
     change c ∈ compressedCircuitFamily (A.map (Rat.castHom ℝ)) L at hc
-    exact compressedCircuitFamily_unitCube (D := A.map (Rat.castHom ℝ)) (f := L) hc i
+    exact compressedCircuitFamily_unitCube (D := A.map (Rat.castHom ℝ)) hc i
 
-private theorem register_pivot_extension {D : Matrix (Fin r) (Fin n) ℚ} {price : Fin n → ℚ}
+private theorem register_pivot_of_matching {D : Matrix (Fin r) (Fin n) ℚ} {price : Fin n → ℚ}
     {localLogs : PivotKey n → ℚ} {ha : a ≤ r} {rows : Fin a → PivotRow n}
-    (cert : PivotSystemSpec D price localLogs ha rows) (ell g : κ → ℝ) (v : Fin a)
-    (matchLog : ∀ j, (rows v).raw j ≠ 0 →
-      ∃ u, g u = localLogs (pivotKey (earlierPivots rows v) j) ∧
-        ell u = Real.logb 2 |((rows v).raw j : ℝ)|) :
-    RegisteredVector (span ℝ (Set.range (D.map (Rat.castHom ℝ)).row)) ell g
+    (cert : PivotSystemSpec D price localLogs ha rows) (ell : κ → ℝ) (f : κ → ℚ) (v : Fin a)
+    (matching : ∀ {k : ℕ} (hk : k + 1 ≤ r) (J : Fin k → Fin n) (j : Fin n),
+      circuitMinor (D.submatrix (Fin.castLE hk) id) J j ≠ 0 →
+      ∃ u, f u = localLogs (pivotKey J j) ∧
+        ell u = Real.logb 2 |((circuitMinor (D.submatrix (Fin.castLE hk) id) J j : ℚ) : ℝ)|) :
+    RegisteredVector (span ℝ (Set.range (D.map (Rat.castHom ℝ)).row)) ell (fun u => (f u : ℝ))
       (fun j => (price j : ℝ)) (exactPivotFrameRow rows price localLogs v) := by
   let σ := sign (((rows v).raw (rows v).pivot : ℚ) : ℝ)
-  have hσ : |(σ : ℝ)| ≤ 1 := by cases σ <;> norm_num [SignType.cast]
-  exact ⟨fun j => ((rows v).raw j : ℝ),
+  refine ⟨fun j => ((rows v).raw j : ℝ),
     fun j => (localLogs (pivotKey (earlierPivots rows v) j) : ℝ), (σ : ℝ),
-    cert.raw_mem_realRowSpan v, hσ, fun j hj => matchLog j (fun hz => hj (by simp [hz])), rfl⟩
+    cert.raw_mem_realRowSpan v, by cases σ <;> norm_num [SignType.cast], fun j hj => ?_, rfl⟩
+  have hnz : (rows v).raw j ≠ 0 := fun hz => hj (by simp [hz])
+  dsimp only
+  rw [(cert.stage v).minors] at hnz ⊢
+  obtain ⟨u, hu, hlog⟩ := matching (Nat.le_trans v.isLt ha) (earlierPivots rows v) j hnz
+  exact ⟨u, congrArg ((↑) : ℚ → ℝ) hu, hlog⟩
 
 /-- Registration of every primal exact oriented pivot-frame row against `pairMinorLog D E`. -/
 theorem PivotSystemSpec.exactPivotFrameRow_registered {D : Matrix (Fin r) (Fin n) ℚ}
@@ -387,13 +374,8 @@ theorem PivotSystemSpec.exactPivotFrameRow_registered {D : Matrix (Fin r) (Fin n
     (cert : PivotSystemSpec D price (prefixAssignment D E f) ha rows) (v : Fin a) :
     RegisteredVector (span ℝ (Set.range (D.map (Rat.castHom ℝ)).row))
       (pairMinorLog D E) (fun u => (f u : ℝ)) (fun j => (price j : ℝ))
-      (exactPivotFrameRow rows price (prefixAssignment D E f) v) := by
-  apply register_pivot_extension cert
-  intro j hj
-  rw [(cert.stage v).minors] at hj ⊢
-  obtain ⟨u, hu, hlog⟩ :=
-    prefixAssignment_matches D E f (Nat.le_trans v.isLt ha) (earlierPivots rows v) j hj
-  exact ⟨u, congrArg ((↑) : ℚ → ℝ) hu, hlog⟩
+      (exactPivotFrameRow rows price (prefixAssignment D E f) v) :=
+  register_pivot_of_matching cert _ f v (fun hk J j => prefixAssignment_matches D E f hk J j)
 
 /-- Registration of every dual exact oriented pivot-frame row against `pairMinorLog D E`. -/
 theorem PivotSystemSpec.exactPivotFrameRow_dualRegistered {D : Matrix (Fin r) (Fin n) ℚ}
@@ -402,13 +384,8 @@ theorem PivotSystemSpec.exactPivotFrameRow_dualRegistered {D : Matrix (Fin r) (F
     (cert : PivotSystemSpec E price (dualPrefixAssignment D E f) ha rows) (v : Fin a) :
     RegisteredVector (span ℝ (Set.range (E.map (Rat.castHom ℝ)).row))
       (pairMinorLog D E) (fun u => (f u : ℝ)) (fun j => (price j : ℝ))
-      (exactPivotFrameRow rows price (dualPrefixAssignment D E f) v) := by
-  apply register_pivot_extension cert
-  intro j hj
-  rw [(cert.stage v).minors] at hj ⊢
-  obtain ⟨u, hu, hlog⟩ :=
-    dualPrefixAssignment_matches D E f (Nat.le_trans v.isLt ha) (earlierPivots rows v) j hj
-  exact ⟨u, congrArg ((↑) : ℚ → ℝ) hu, hlog⟩
+      (exactPivotFrameRow rows price (dualPrefixAssignment D E f) v) :=
+  register_pivot_of_matching cert _ f v (fun hk J j => dualPrefixAssignment_matches D E f hk J j)
 
 /-- Materialize a rectangular matrix in nested vectors before reuse. -/
 @[expose] def tabulateRect {K : Type*} (A : Matrix (Fin r) (Fin n) K) : Matrix (Fin r) (Fin n) K :=
@@ -418,13 +395,8 @@ theorem PivotSystemSpec.exactPivotFrameRow_dualRegistered {D : Matrix (Fin r) (F
 @[simp, scoped grind =]
 theorem tabulateRect_eq {K : Type*} (A : Matrix (Fin r) (Fin n) K) : tabulateRect A = A := by
   ext i j
-  change ((Vector.ofFn (fun a : Fin r => Vector.ofFn (fun b : Fin n => A a b))).get i).get j =
-    A i j
-  have row : (Vector.ofFn (fun a : Fin r => Vector.ofFn (fun b : Fin n => A a b))).get i =
-      Vector.ofFn (fun b : Fin n => A i b) :=
-    Vector.getElem_ofFn (f := fun a : Fin r => Vector.ofFn (fun b : Fin n => A a b)) i.isLt
-  rw [row]
-  exact Vector.getElem_ofFn (f := fun b : Fin n => A i b) j.isLt
+  exact (congrArg (·.get j) (Vector.getElem_ofFn (f := fun a => Vector.ofFn (A a)) i.isLt)).trans
+    (Vector.getElem_ofFn j.isLt)
 
 /-- Exact rational Gram inverse via division-free Bird determinants and one reciprocal. -/
 @[expose] def gramInverse {K : Type*} [Field K] [DecidableEq K] (G : Matrix (Fin r) (Fin r) K) :
@@ -606,19 +578,12 @@ theorem validNearLabel_on_instance {R : ℕ} (C : Finset (Fin N → ℝ)) (flag 
 theorem rowSpan_dotOrthogonal_eq_ker {K : Type*} [Field K] (D : Matrix (Fin r) (Fin n) K) :
     dotOrthogonal (span K (Set.range D.row)) = LinearMap.ker D.mulVecLin := by
   ext y
-  constructor
-  · intro h
-    apply LinearMap.mem_ker.mpr
-    funext i
-    change D.row i ⬝ᵥ y = 0
-    rw [dotProduct_comm]
-    exact h _ (subset_span ⟨i, rfl⟩)
-  · intro h x hx
-    rw [← range_vecMulLinear] at hx
-    obtain ⟨u, rfl⟩ := hx
-    change y ⬝ᵥ (u ᵥ* D) = 0
-    have hz : D *ᵥ y = 0 := LinearMap.mem_ker.mp h
-    rw [dotProduct_comm, ← Matrix.dotProduct_mulVec, hz, dotProduct_zero]
+  refine ⟨fun h => LinearMap.mem_ker.mpr (funext fun i =>
+      (dotProduct_comm ..).trans (h _ (subset_span ⟨i, rfl⟩))),
+    fun h x hx => ?_⟩
+  obtain ⟨u, rfl⟩ := (range_vecMulLinear D).symm ▸ hx
+  have hy : D *ᵥ y = 0 := LinearMap.mem_ker.mp h
+  rw [Matrix.vecMulLinear_apply, dotProduct_comm, ← Matrix.dotProduct_mulVec, hy, dotProduct_zero]
 
 /-- Orthogonal independent row bases with `r + s = n` span complementary subspaces. -/
 theorem complementary_rowSpan {K : Type*} [Field K] (D : Matrix (Fin r) (Fin n) K)
@@ -626,34 +591,27 @@ theorem complementary_rowSpan {K : Type*} [Field K] (D : Matrix (Fin r) (Fin n) 
     (hE : LinearIndependent K E.row) (hDE : D * Eᵀ = 0) (hsize : r + s = n) :
     span K (Set.range E.row) = dotOrthogonal (span K (Set.range D.row)) := by
   apply Submodule.eq_of_le_of_finrank_eq
-  · intro y hy x hx
-    rw [dotProduct_comm]
-    exact rowSpan_dot_eq_zero D E hDE hx hy
-  · rw [rowSpan_dotOrthogonal_eq_ker, Matrix.finrank_span_range_row]
+  · exact fun y hy x hx => (dotProduct_comm ..).trans (rowSpan_dot_eq_zero D E hDE hx hy)
+  · rw [rowSpan_dotOrthogonal_eq_ker, Matrix.finrank_span_range_row, hE.rank_matrix,
+      Fintype.card_fin]
     have h := D.mulVecLin.finrank_range_add_finrank_ker
     rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col, Module.finrank_fintype_fun_eq_card,
       Fintype.card_fin, hD.rank_matrix, Fintype.card_fin] at h
-    rw [hE.rank_matrix, Fintype.card_fin]
     omega
 
 /-- Full row rank over an ordered field is preserved under any field homomorphism `f : K →+* L`. -/
 theorem independent_rows_map {K L : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     [Field L] (f : K →+* L) (D : Matrix (Fin r) (Fin n) K) (hD : LinearIndependent K D.row) :
     LinearIndependent L (D.map f).row := by
-  let E := D.map f
-  have hG := (gram_det_isUnit_of_independent_rows D hD).map f.toMonoidHom
-  have hf : (E * Eᵀ).det = f (D * Dᵀ).det := by
-    rw [f.map_det]
-    change (E * Eᵀ).det = ((D * Dᵀ).map f).det
-    rw [Matrix.map_mul]
+  have hf : (D.map f * (D.map f)ᵀ).det = f (D * Dᵀ).det := by
+    rw [f.map_det, ← Matrix.transpose_map, ← Matrix.map_mul]
     rfl
-  have hInv : IsUnit (E * Eᵀ) := (Matrix.isUnit_iff_isUnit_det _).mpr (hf.symm ▸ hG)
-  apply Matrix.vecMul_injective_iff.mp
-  intro u v huv
-  apply Matrix.vecMul_injective_of_isUnit hInv
-  change u ᵥ* (E * Eᵀ) = v ᵥ* (E * Eᵀ)
+  have hInv : IsUnit (D.map f * (D.map f)ᵀ) := (Matrix.isUnit_iff_isUnit_det _).mpr <|
+    hf.symm ▸ (gram_det_isUnit_of_independent_rows D hD).map f.toMonoidHom
+  refine Matrix.vecMul_injective_iff.mp fun u v huv => Matrix.vecMul_injective_of_isUnit hInv ?_
+  change u ᵥ* (D.map f * (D.map f)ᵀ) = v ᵥ* (D.map f * (D.map f)ᵀ)
   rw [← Matrix.vecMul_vecMul, ← Matrix.vecMul_vecMul]
-  exact congrArg (fun z => z ᵥ* Eᵀ) huv
+  exact congrArg (· ᵥ* (D.map f)ᵀ) huv
 
 /-- Ring homomorphisms commute with `circuitMinor`. -/
 theorem circuitMinor_map {K L : Type*} [CommRing K] [CommRing L] (f : K →+* L)
@@ -668,61 +626,42 @@ theorem rational_row_witness_iff_real (D : Matrix (Fin r) (Fin n) ℚ)
   let f := Rat.castHom ℝ
   constructor
   · rintro ⟨x, hx, h0, hi⟩
-    refine ⟨f ∘ x, ?_, fun j => ?_, ?_⟩
-    · rw [← range_vecMulLinear] at hx ⊢
-      obtain ⟨c, rfl⟩ := hx
-      exact ⟨f ∘ c, funext fun j => (f.map_vecMul D c j).symm⟩
-    · change (0 : ℝ) ≤ (x j : ℝ); exact_mod_cast (show (0 : ℚ) ≤ x j from h0 j)
-    · change (0 : ℝ) < (x i : ℝ); exact_mod_cast hi
+    obtain ⟨c, rfl⟩ := (range_vecMulLinear D).symm ▸ hx
+    rw [Matrix.vecMulLinear_apply] at h0 hi
+    exact ⟨f ∘ (c ᵥ* D), (range_vecMulLinear (D.map f)).symm ▸
+      ⟨f ∘ c, funext fun j => (f.map_vecMul D c j).symm⟩,
+      fun j => Rat.cast_nonneg.mpr (h0 j), Rat.cast_pos.mpr hi⟩
   · cases r with
     | zero => simp
     | succ k =>
       rintro ⟨x, hx, hx0, hxi⟩
       obtain ⟨J, _, _, hor⟩ :=
         exists_nonnegative_circuitMinor (D.map f) (independent_rows_map f D hD) i hx hx0 hxi
-      have hm := circuitMinor_mem_rowSpan D J
+      have of_real {v : Fin n → ℚ} (hv : v ∈ span ℚ (Set.range D.row))
+          (h0 : ∀ j, (0 : ℝ) ≤ (v j : ℝ)) (hi : (0 : ℝ) < (v i : ℝ)) :
+          ∃ x ∈ span ℚ (Set.range D.row), 0 ≤ x ∧ 0 < x i :=
+        ⟨v, hv, fun j => by exact_mod_cast h0 j, by exact_mod_cast hi⟩
       rcases hor with ⟨hpos, hp⟩ | ⟨hneg, hn⟩
-      · refine ⟨circuitMinor D J, hm, fun j => ?_, ?_⟩
-        · have h := hpos j
-          change (0 : ℝ) ≤ circuitMinor (D.map f) J j at h
-          rw [circuitMinor_map] at h
-          change (0 : ℚ) ≤ circuitMinor D J j
-          change (0 : ℝ) ≤ ((circuitMinor D J j : ℚ) : ℝ) at h
-          exact_mod_cast h
-        · rw [circuitMinor_map] at hp
-          change (0 : ℝ) < ((circuitMinor D J i : ℚ) : ℝ) at hp
-          exact_mod_cast hp
-      · refine ⟨-circuitMinor D J, Submodule.neg_mem _ hm, fun j => ?_, ?_⟩
-        · have h := hneg j
-          change (0 : ℝ) ≤ -circuitMinor (D.map f) J j at h
-          rw [circuitMinor_map] at h
-          change (0 : ℚ) ≤ -circuitMinor D J j
-          change (0 : ℝ) ≤ -((circuitMinor D J j : ℚ) : ℝ) at h
-          exact_mod_cast h
-        · rw [circuitMinor_map] at hn
-          change (0 : ℚ) < -circuitMinor D J i
-          change (0 : ℝ) < -((circuitMinor D J i : ℚ) : ℝ) at hn
-          exact_mod_cast hn
+      · exact of_real (circuitMinor_mem_rowSpan D J)
+          (fun j => by simpa [circuitMinor_map] using hpos j)
+          (by simpa [circuitMinor_map] using hp)
+      · exact of_real (Submodule.neg_mem _ (circuitMinor_mem_rowSpan D J))
+          (fun j => by simpa [circuitMinor_map] using hneg j)
+          (by simpa [circuitMinor_map] using hn)
 
 /-- Magnitude bound on `f` transfers to both `prefixAssignment` and `dualPrefixAssignment`. -/
 theorem prefixAssignment_bounds (D : Matrix (Fin r) (Fin N) ℚ) (E : Matrix (Fin s) (Fin N) ℚ)
     (f : NonzeroPairMinor D E → ℚ) {F : ℝ} (hF : 0 ≤ F) (hb : ∀ u, |(f u : ℝ)| ≤ F)
     (key : PivotKey N) :
     |(prefixAssignment D E f key : ℝ)| ≤ F ∧ |(dualPrefixAssignment D E f key : ℝ)| ≤ F := by
-  classical
+  unfold prefixAssignment dualPrefixAssignment
   constructor
-  · unfold prefixAssignment
-    split
-    · simpa using hF
-    · split
-      · exact hb _
-      · simpa using hF
-  · unfold dualPrefixAssignment
-    split
-    · simpa using hF
-    · split
-      · exact hb _
-      · simpa using hF
+  · cases canonicalPrefixIndex r key with
+    | none => simpa using hF
+    | some u => by_cases h : pairMinorValue D E (.inl u) ≠ 0 <;> simp [h, hF, hb]
+  · cases canonicalPrefixIndex s key with
+    | none => simpa using hF
+    | some u => by_cases h : pairMinorValue D E (.inr u) ≠ 0 <;> simp [h, hF, hb]
 
 /-- Bounded minor-log assignment implies `circuitCost ∈ [0, 2 * F]` on every active coordinate. -/
 theorem minorCircuitFamily_costBound (A : Matrix (Fin r) (Fin N) ℚ) (g : PivotKey N → ℚ)
@@ -753,14 +692,12 @@ theorem exists_winning_circuit_side (D : Matrix (Fin r) (Fin N) ℚ) (E : Matrix
       ∀ f g, 0 < circuitEnvelope
         (if flag then minorCircuitFamily D f else minorCircuitFamily E g) anchor := by
   classical
-  have horth := complementary_rowSpan D E hD hE hDE hsize
-  have halt := subspace_coordinate_alternative (span ℚ (Set.range D.row)) anchor
-  rw [← horth] at halt
+  have halt := complementary_rowSpan D E hD hE hDE hsize ▸
+    subspace_coordinate_alternative (span ℚ (Set.range D.row)) anchor
   by_cases h : ∃ x ∈ span ℚ (Set.range D.row), 0 ≤ x ∧ 0 < x anchor
   · exact ⟨true, iff_of_true rfl h, fun f _ => (minorCircuitFamily_active_iff D hD f anchor).2 h⟩
-  · have hy := Classical.not_not.mp (halt.not.mp h)
-    exact ⟨false, iff_of_false (by decide) h,
-      fun _ g => (minorCircuitFamily_active_iff E hE g anchor).2 hy⟩
+  · exact ⟨false, iff_of_false (by decide) h, fun _ g =>
+      (minorCircuitFamily_active_iff E hE g anchor).2 (Classical.not_not.mp (halt.not.mp h))⟩
 
 /-- `geoDelta n` written as `(1 / 2) ^ geoCutoff n`. -/
 theorem geoDelta_eq (n : ℕ) : geoDelta n = (1 / 2 : ℝ) ^ geoCutoff n := by
@@ -789,31 +726,21 @@ theorem geometricLabel_correct_assignment
   let ft := prefixAssignment D E f
   let gt := dualPrefixAssignment D E f
   let t : Fin n → ℝ := fun j => q.prices j
-  let C := minorCircuitFamily D ft
-  let C' := minorCircuitFamily E gt
   obtain ⟨rows, hrows, hlabel⟩ := geometricMinorLabel_eval D hD ft q.prices q.index
   obtain ⟨dualRows, _, hdual⟩ := pivotPrefix_eval E (-q.prices) gt s le_rfl hE
-  let d := roundedPivotMatrix rows q.prices (geoCutoff n)
-  let e := roundedPivotMatrix dualRows (-q.prices) (geoCutoff n)
-  let W := span ℝ (Set.range (D.map (Rat.castHom ℝ)).row)
-  let V := span ℝ (Set.range (E.map (Rat.castHom ℝ)).row)
   have horth : D.map (Rat.castHom ℝ) * (E.map (Rat.castHom ℝ))ᵀ = 0 := by
-    rw [← Matrix.transpose_map, ← Matrix.map_mul, hDE]; simp
-  have hr₁ : ∀ j, RoundedRegistered W (pairMinorLog D E) (fun u => (f u : ℝ))
-      t (geoDelta n) ((d.map (Rat.castHom ℝ)).row j) := fun j =>
-    ⟨exactPivotFrameRow rows q.prices ft j, hrows.exactPivotFrameRow_registered j, fun l => by
-      change |((d j l : ℚ) : ℝ) - exactPivotFrameRow rows q.prices ft j l| ≤ geoDelta n
-      rw [geoDelta_eq]; exact hrows.rounded_approximates_extension (geoCutoff n) j l⟩
-  have hr₂ : ∀ j, RoundedRegistered V (pairMinorLog D E) (fun u => (f u : ℝ))
-      (-t) (geoDelta n) ((e.map (Rat.castHom ℝ)).row j) := fun j =>
-    ⟨exactPivotFrameRow dualRows (-q.prices) gt j,
-      by simpa only [neg_rat_prices, t] using hdual.exactPivotFrameRow_dualRegistered j,
-      fun l => by
-        change |((e j l : ℚ) : ℝ) - exactPivotFrameRow dualRows (-q.prices) gt j l| ≤ geoDelta n
-        rw [geoDelta_eq]; exact hdual.rounded_approximates_extension (geoCutoff n) j l⟩
+    rw [← Matrix.transpose_map, ← Matrix.map_mul, hDE]
+    simp
   have H := label_of_registered_frames (pairMinorLog D E) (fun u => (f u : ℝ)) hclip
-    (fun a ha b hb => rowSpan_dot_eq_zero _ _ horth ha hb) d e _ _
-    (hrows.isPivotFrame (geoCutoff n)) (hdual.isPivotFrame (geoCutoff n)) hrank t hr₁ hr₂ C C'
+    (fun a ha b hb => rowSpan_dot_eq_zero _ _ horth ha hb)
+    (roundedPivotMatrix rows q.prices (geoCutoff n))
+    (roundedPivotMatrix dualRows (-q.prices) (geoCutoff n)) _ _
+    (hrows.isPivotFrame (geoCutoff n)) (hdual.isPivotFrame (geoCutoff n)) hrank t
+    (fun j => ⟨_, hrows.exactPivotFrameRow_registered j, fun l => by
+      simpa [geoDelta_eq] using hrows.rounded_approximates_extension (geoCutoff n) j l⟩)
+    (fun j => ⟨_, by simpa only [neg_rat_prices, t] using hdual.exactPivotFrameRow_dualRegistered j,
+      fun l => by simpa [geoDelta_eq] using hdual.rounded_approximates_extension (geoCutoff n) j l⟩)
+    (minorCircuitFamily D ft) (minorCircuitFamily E gt)
     (fun c hc j => (minorCircuitFamily_unitCube D ft hc j).1)
     (fun c hc j => (minorCircuitFamily_unitCube E gt hc j).1)
     (fun _ hc => registered_primal_circuit D E f t hc)
@@ -888,18 +815,11 @@ theorem completed_minor_run_sign {R : ℕ} (hR : 1 ≤ R) (anchor : Fin N) (p : 
       ∀ q, ValidNearLabel C flag q ((label q).eval f)) : v = flag := by
   obtain ⟨f, C, hlog, ha, hb, hv⟩ := ext
   let d := circuitInstance C flag anchor ha hb
-  have hrange : d.range = R := circuitInstance_range _ _ _ _ _ hR
-  have hs : PriceGame.Tree.Correct d.rounded p := by
-    have hcorrect : ∀ H : PriceGame.Hidden N d.range anchor, PriceGame.Tree.Correct H p :=
-      hrange.symm ▸ correct
-    exact hcorrect d.rounded
-  have hh : ∀ history q, d.rounded.Forced q →
-      (fun (_ : List (PriceGame.Query N × Bool)) q => (label q).eval f) history q =
-        d.rounded.positive := fun _ q hq =>
-    validNearLabel_on_instance C flag anchor ha hb q (hv q)
-      (PriceGame.forced_geometric d rfl q hq)
   rw [← run.eval_of_extends f hlog, priceToMinor_eval label f p []]
-  exact PriceGame.Tree.run_eq_of_correct d.rounded p hs _ hh
+  exact PriceGame.Tree.run_eq_of_correct d.rounded p
+    (((circuitInstance_range _ _ _ _ _ hR).symm ▸ correct) d.rounded) _ fun _ q hq =>
+      validNearLabel_on_instance C flag anchor ha hb q (hv q)
+        (PriceGame.forced_geometric d rfl q hq)
 
 /-- Specialize `PriceGame.recover_sign_with_clock` to per-epoch bounded circuit families. -/
 theorem priceLearner_retry_correct {W : Type*} {R : ℕ} (hR : 1 ≤ R) (anchor : Fin N)
@@ -969,11 +889,7 @@ private theorem generatorService_answer [DecidableEq κ] (request : MinorRequest
     (label : Q → MinorQuery κ Bool) {J J' : Finset κ} {q : Q} {b : Bool}
     (h : generatorService request label J q = .answer b J') :
     atGenerators request J (label q) = .inr b ∧ J' = J := by
-  cases he : atGenerators request J (label q) with
-  | inl => simp [generatorService, he] at h
-  | inr v =>
-    have h' : v = b ∧ J = J' := by simpa [generatorService, he] using h
-    exact ⟨congrArg Sum.inr h'.1, h'.2.symm⟩
+  cases he : atGenerators request J (label q) <;> simp_all [generatorService]
 
 private theorem generatorService_restart [DecidableEq κ] (request : MinorRequest κ)
     (label : Q → MinorQuery κ Bool) {J J' : Finset κ} {q : Q}
@@ -981,8 +897,7 @@ private theorem generatorService_restart [DecidableEq κ] (request : MinorReques
     ∃ u, request J u = none ∧ J' = insert u J := by
   cases he : atGenerators request J (label q) with
   | inl u =>
-    refine ⟨u, atGenerators_reject _ _ _ he, ?_⟩
-    simpa [generatorService, he, eq_comm] using h
+    exact ⟨u, atGenerators_reject _ _ _ he, by simpa [generatorService, he, eq_comm] using h⟩
   | inr => simp [generatorService, he] at h
 
 /-- Every restart along `generatorService` strictly grows the dissociated generator set by one. -/
@@ -994,16 +909,15 @@ theorem generatorService_path_card [DecidableEq κ] (request : MinorRequest κ)
     IsDissociated l J' ∧ J'.card = J.card + Restart.restartCount log := by
   induction path with
   | nil => simpa using hJ
-  | @answer s s' t q b log ans p ih =>
+  | answer ans _ ih =>
     obtain ⟨_, rfl⟩ := generatorService_answer _ _ ans
     simpa only [Restart.restartCount_answer] using ih hJ
-  | @restart s s' t q log rej p ih =>
+  | restart rej _ ih =>
     obtain ⟨u, hu, rfl⟩ := generatorService_restart _ _ rej
-    have hnew := test.fresh _ _ hJ hu
     obtain ⟨hind, hcard⟩ := ih (test.independent _ _ hJ hu)
-    refine ⟨hind, ?_⟩
-    rw [hcard, Finset.card_insert_of_notMem hnew, Restart.restartCount_restart]
-    omega
+    exact ⟨hind, by
+      rw [hcard, Finset.card_insert_of_notMem (test.fresh _ _ hJ hu), Restart.restartCount_restart]
+      omega⟩
 
 /-- Along any restart-free epoch, every label matches `(label q).eval f` for one assignment `f`. -/
 theorem generatorService_path_eval [DecidableEq κ] (request : MinorRequest κ)
@@ -1014,12 +928,13 @@ theorem generatorService_path_eval [DecidableEq κ] (request : MinorRequest κ)
     ∀ q b, (q, some b) ∈ log → (label q).eval f = b := by
   induction path with
   | nil => simp
-  | @answer s s' t q b log ans p ih =>
+  | answer ans _ ih =>
     obtain ⟨hans, rfl⟩ := generatorService_answer _ _ ans
     simp only [Restart.restartCount_answer] at noRestart
-    intro q' b' hmem
+    rintro q' b' hmem
     rcases List.mem_cons.mp hmem with he | ht
-    · cases he; exact atGenerators_eval request _ (label _) f hf hans
+    · cases he
+      exact atGenerators_eval request _ (label _) f hf hans
     · exact ih noRestart hf _ _ ht
   | restart => simp only [Restart.restartCount_restart, Nat.add_one_ne_zero] at noRestart
 
@@ -1218,32 +1133,30 @@ theorem subspaceDecisionRun_spec (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (F
   let C (f : NonzeroPairMinor D E → ℚ) :=
     if flag then minorCircuitFamily D (prefixAssignment D E f)
     else minorCircuitFamily E (dualPrefixAssignment D E f)
-  have cap (J : Finset (NonzeroPairMinor D E)) (hJ : IsDissociated l J) :
-      J.card ≤ minorRestartBudget n :=
-    (generatorCap_of_minor_proxy D E anchor.pos hsize l herr J hJ).trans (ceil_minorCap_le_budget n)
-  have hbound (f) (hf : AdmissibleMinorAssignment D E F f) (i)
-      (hi : 0 < circuitEnvelope (C f) i) :
-      circuitCost (C f) i ∈ Set.Icc 0 ((2 * F : ℕ) : ℝ) := by
-    have hb := prefixAssignment_bounds D E f (Nat.cast_nonneg F) hf.1
-    by_cases hside : flag = true
-    · rw [show C f = minorCircuitFamily D (prefixAssignment D E f) from ite_eq_left hside] at hi ⊢
-      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-        minorCircuitFamily_costBound D _ (fun k => (hb k).1) i hi
-    · rw [show C f = minorCircuitFamily E (dualPrefixAssignment D E f) from
-        ite_eq_right hside] at hi ⊢
-      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-        minorCircuitFamily_costBound E _ (fun k => (hb k).2) i hi
-  have hv (f) (hf : AdmissibleMinorAssignment D E F f) (q : PriceGame.Query n) :
-      ValidNearLabel (C f) flag q ((geometricLabel D E q.prices q.index).eval f) := by
-    have hg := geometricLabel_correct_assignment D E hD hE hsize hDE f hf.2 q
-    dsimp only [C]
-    cases flag
-    · exact hg.2
-    · exact hg.1
   have hout := generatorService_recovers (by omega : 1 ≤ 2 * F) anchor learner maxQueries hClock
     sound request (fun q : PriceGame.Query n => geometricLabel D E q.prices q.index) l test
-    (minorRestartBudget n) cap (AdmissibleMinorAssignment D E F) extend flag C
-    (fun f _ => hanchor (prefixAssignment D E f) (dualPrefixAssignment D E f)) hbound hv
+    (minorRestartBudget n)
+    (fun J hJ => (generatorCap_of_minor_proxy D E anchor.pos hsize l herr J hJ).trans
+      (ceil_minorCap_le_budget n))
+    (AdmissibleMinorAssignment D E F) extend flag C
+    (fun f _ => hanchor (prefixAssignment D E f) (dualPrefixAssignment D E f))
+    (fun f hf i hi => by
+      have hb := prefixAssignment_bounds D E f (Nat.cast_nonneg F) hf.1
+      dsimp only [C] at hi ⊢
+      cases flag with
+      | true =>
+        simp only [ite_true] at hi ⊢
+        simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+          minorCircuitFamily_costBound D _ (fun k => (hb k).1) i hi
+      | false =>
+        simp only [Bool.false_eq_true, ite_false] at hi ⊢
+        simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+          minorCircuitFamily_costBound E _ (fun k => (hb k).2) i hi)
+    (fun f hf q => by
+      have hg := geometricLabel_correct_assignment D E hD hE hsize hDE f hf.2 q
+      cases flag with
+      | true => exact hg.1
+      | false => exact hg.2)
   exact ⟨flag, hout.1, hflag, hout.2⟩
 
 /-- Marked-coordinate correctness of `subspaceDecision`. -/
@@ -1285,15 +1198,13 @@ variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] {m n k : 
 
 /-- Over an ordered field, `range (A * Aᵀ).mulVecLin = range A.mulVecLin`. -/
 theorem gram_range (A : Matrix (Fin m) (Fin n) K) :
-    LinearMap.range (A * Aᵀ).mulVecLin = LinearMap.range A.mulVecLin := by
-  apply Submodule.eq_of_le_of_finrank_le
-  · rintro x ⟨v, rfl⟩
-    refine ⟨Aᵀ *ᵥ v, ?_⟩
-    change A *ᵥ (Aᵀ *ᵥ v) = (A * Aᵀ) *ᵥ v
-    exact Matrix.mulVec_mulVec v A Aᵀ
-  · rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col,
-      Matrix.range_mulVecLin, Matrix.finrank_span_range_col]
-    exact (Matrix.rank_self_mul_transpose A).ge
+    LinearMap.range (A * Aᵀ).mulVecLin = LinearMap.range A.mulVecLin :=
+  Submodule.eq_of_le_of_finrank_le
+    (fun _ ⟨v, hv⟩ => ⟨Aᵀ *ᵥ v, hv ▸ Matrix.mulVec_mulVec v A Aᵀ⟩)
+    (by
+      rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col,
+        Matrix.range_mulVecLin, Matrix.finrank_span_range_col]
+      exact (Matrix.rank_self_mul_transpose A).ge)
 
 /-- Solve `(A * Aᵀ) * U = A` column-by-column via exact elimination. -/
 @[expose] def gramSolutions (A : Matrix (Fin m) (Fin n) K) : Matrix (Fin m) (Fin n) K :=
@@ -1308,9 +1219,8 @@ theorem gramSolutions_spec (A : Matrix (Fin m) (Fin n) K) : (A * Aᵀ) * gramSol
     rw [gram_range, Matrix.range_mulVecLin]
     exact Submodule.subset_span ⟨j, rfl⟩
   obtain ⟨z, hz⟩ := Elimination.solve_complete (A * Aᵀ) (A.col j) hcol
-  have hv := congrFun (Elimination.solve_sound _ _ _ hz) i
   simpa [gramSolutions, Elimination.tabulate_eq, hz, Matrix.mul_apply, Matrix.mulVec, dotProduct,
-    Matrix.col_apply] using hv
+    Matrix.col_apply] using congrFun (Elimination.solve_sound _ _ _ hz) i
 
 /-- Exact kernel projector matrix `1 - Aᵀ * gramSolutions A` spanning `ker A.mulVecLin`. -/
 @[expose] def kernelMatrix (A : Matrix (Fin m) (Fin n) K) : Matrix (Fin n) (Fin n) K :=
@@ -1319,26 +1229,22 @@ theorem gramSolutions_spec (A : Matrix (Fin m) (Fin n) K) : (A * Aᵀ) * gramSol
 /-- The column space of `kernelMatrix A` equals `ker A.mulVecLin`. -/
 theorem kernelMatrix_range (A : Matrix (Fin m) (Fin n) K) :
     LinearMap.range (kernelMatrix A).mulVecLin = LinearMap.ker A.mulVecLin := by
-  let P := kernelMatrix A
-  have hp : P = 1 - Aᵀ * gramSolutions A := Elimination.tabulate_eq _
-  have left : A * P = 0 := by
+  have hp : kernelMatrix A = 1 - Aᵀ * gramSolutions A := Elimination.tabulate_eq _
+  have left : A * kernelMatrix A = 0 := by
     rw [hp, Matrix.mul_sub, Matrix.mul_one, ← Matrix.mul_assoc, gramSolutions_spec, sub_self]
-  have right : LinearMap.ker A.mulVecLin ≤ LinearMap.range Pᵀ.mulVecLin := by
-    intro x hx
-    change A *ᵥ x = 0 at hx
-    refine ⟨x, ?_⟩
-    change Pᵀ *ᵥ x = x
+  refine Submodule.eq_of_le_of_finrank_le
+    (fun _ ⟨v, hv⟩ => LinearMap.mem_ker.mpr <| by
+      rw [← hv, Matrix.mulVecLin_apply, Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, left,
+        Matrix.zero_mulVec]) ?_
+  have h := Submodule.finrank_mono (show LinearMap.ker A.mulVecLin ≤
+      LinearMap.range (kernelMatrix A)ᵀ.mulVecLin from fun x hx => ⟨x, by
+    change (kernelMatrix A)ᵀ *ᵥ x = x
+    have hx' : A *ᵥ x = 0 := LinearMap.mem_ker.mp hx
     rw [hp, Matrix.transpose_sub, Matrix.transpose_one, Matrix.transpose_mul,
       Matrix.transpose_transpose, Matrix.sub_mulVec, Matrix.one_mulVec, ← Matrix.mulVec_mulVec,
-      hx, Matrix.mulVec_zero, sub_zero]
-  apply Submodule.eq_of_le_of_finrank_le
-  · rintro x ⟨v, rfl⟩
-    change A *ᵥ (P *ᵥ v) = 0
-    rw [Matrix.mulVec_mulVec, left, Matrix.zero_mulVec]
-  · have h := Submodule.finrank_mono right
-    rw [Matrix.range_mulVecLin, Matrix.finrank_span_range_col, Matrix.rank_transpose,
-      ← Matrix.finrank_span_range_col, ← Matrix.range_mulVecLin] at h
-    exact h
+      hx', Matrix.mulVec_zero, sub_zero]⟩)
+  rwa [Matrix.range_mulVecLin, Matrix.finrank_span_range_col, Matrix.rank_transpose,
+    ← Matrix.finrank_span_range_col, ← Matrix.range_mulVecLin] at h
 
 namespace Presentation
 

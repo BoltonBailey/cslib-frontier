@@ -11,14 +11,9 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Sign
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Round
 public import Mathlib.Data.Matrix.Mul
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Tauto
 
 /-!
 # Sign-Oracle Rounding Program and Rational Orthogonal-Residual Tables
@@ -151,12 +146,10 @@ theorem ratioDyadicSearch_numerator_lt {p : ℕ} (oracle : (Fin p → ℤ) → B
 /-- Coordinate magnitude bound on `dyadicQuery`. -/
 theorem dyadicQuery_coeff_le {p : ℕ} (a b : Fin p → ℤ) (k : ℕ) (n : ℤ)
     (hn : |n| ≤ 2 ^ k) (i : Fin p) :
-    |dyadicQuery a b k n i| ≤ 2 ^ k * (|a i| + |b i|) := by
-  calc
-    _ ≤ |(2 : ℤ) ^ k * a i| + |n * b i| := abs_sub ..
-    _ = 2 ^ k * |a i| + |n| * |b i| := by simp [abs_mul]
-    _ ≤ 2 ^ k * |a i| + 2 ^ k * |b i| := by gcongr
-    _ = _ := by ring
+    |dyadicQuery a b k n i| ≤ 2 ^ k * (|a i| + |b i|) :=
+  ((abs_sub ..).trans <| by
+    simp only [abs_mul, abs_pow, abs_of_pos (by decide : (0 : ℤ) < 2)]
+    exact add_le_add le_rfl (mul_le_mul_of_nonneg_right hn (abs_nonneg _))).trans_eq (by ring)
 
 /-- Every query issued by `ratioDyadicSearch` has coordinates bounded by
 `2 ^ k * (|a i| + |b i|)`. -/
@@ -167,14 +160,11 @@ theorem ratioDyadicSearch_query_coeff_bound {p : ℕ} (oracle : (Fin p → ℤ) 
   induction k with
   | zero => simp [ratioDyadicSearch] at hm
   | succ k ih =>
-    have hp : (2 : ℤ) ^ k ≤ 2 ^ (k + 1) := by
-      rw [pow_succ]
-      have : 0 ≤ (2 : ℤ) ^ k := by positivity
-      omega
-    have hmul := mul_le_mul_of_nonneg_right hp (add_nonneg (abs_nonneg (a i)) (abs_nonneg (b i)))
-    rcases List.mem_cons.mp hm with h | h
-    · subst query
-      exact (dyadicQuery_coeff_le a b k _
+    have hmul := mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by decide : (1 : ℤ) ≤ 2) (Nat.le_succ k))
+      (add_nonneg (abs_nonneg (a i)) (abs_nonneg (b i)))
+    rcases List.mem_cons.mp hm with rfl | h
+    · exact (dyadicQuery_coeff_le a b k _
         (ratioDyadicSearch_numerator_lt oracle a b k).le i).trans hmul
     · exact (ih h).trans hmul
 
@@ -186,17 +176,16 @@ private theorem ratioDyadicSearch_scaled_error {p : ℕ} (oracle : (Fin p → �
   induction k with
   | zero => simpa [ratioDyadicSearch] using hab
   | succ k ih =>
-    have hsign := hOracle (dyadicQuery a b k (ratioDyadicSearch oracle a b k).numerator)
-    rw [dyadicQuery_value] at hsign
+    have hsign := dyadicQuery_value a b v k (ratioDyadicSearch oracle a b k).numerator ▸
+      hOracle (dyadicQuery a b k (ratioDyadicSearch oracle a b k).numerator)
     rw [abs_le] at ih ⊢
     simp only [ratioDyadicSearch, pow_succ]
-    split
-    · rename_i h
-      have h' := hsign.mp h
-      constructor <;> cast_linarith
-    · rename_i h
-      have h' := lt_of_not_ge fun h' => h (hsign.mpr h')
-      constructor <;> cast_linarith
+    split_ifs with h <;>
+      simp only [Int.cast_add, Int.cast_mul, Int.cast_ofNat, Int.cast_one, Int.cast_neg]
+    · have := hsign.mp h
+      exact ⟨by linarith, by linarith⟩
+    · have := lt_of_not_ge fun h' => h (hsign.mpr h')
+      exact ⟨by linarith, by linarith⟩
 
 /-- `ratioDyadicSearch` approximates `formValue a v / formValue b v` to within `2 ^ (-k)`. -/
 theorem ratioDyadicSearch_ratio_error {p : ℕ} (oracle : (Fin p → ℤ) → Bool)
@@ -254,35 +243,31 @@ private theorem maxAbsRow_cons_value {p : ℕ} (oracle : (Fin p → ℤ) → Boo
         abs_of_neg (lt_of_not_ge fun hh => h ((hOracle _).mpr hh))]
   change formValue (if oracle (oriented - _) then oriented else _) v = _
   rw [← ho]
-  split
-  · rename_i h
-    have hh := (hOracle _).mp h
-    rw [formValue_sub] at hh
-    exact (max_eq_left (sub_nonneg.mp hh)).symm
-  · rename_i h
-    have hh := lt_of_not_ge fun hh => h ((hOracle _).mpr hh)
-    rw [formValue_sub] at hh
-    exact (max_eq_right (sub_neg.mp hh).le).symm
+  split_ifs with h
+  · exact (max_eq_left (sub_nonneg.mp (formValue_sub .. ▸ (hOracle _).mp h))).symm
+  · exact (max_eq_right
+      (sub_neg.mp (formValue_sub .. ▸ lt_of_not_ge fun hh => h ((hOracle _).mpr hh))).le).symm
 
 private theorem maxAbsRow_le_iff {p : ℕ} (oracle : (Fin p → ℤ) → Bool) (v : Fin p → ℝ)
     (hOracle : ∀ c, oracle c = true ↔ 0 ≤ formValue c v) (rows : List (Fin p → ℤ)) (t : ℝ) :
     formValue (maxAbsRow oracle rows).row v ≤ t ↔ 0 ≤ t ∧ ∀ a ∈ rows, |formValue a v| ≤ t := by
   induction rows with
   | nil => simp [maxAbsRow, formValue]
-  | cons a rows ih => rw [maxAbsRow_cons_value oracle v hOracle, max_le_iff, ih]; simp; tauto
+  | cons a rows ih =>
+    simp only [maxAbsRow_cons_value oracle v hOracle, max_le_iff, ih, List.mem_cons,
+      forall_eq_or_imp]
+    exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h2, h1, h3⟩, fun ⟨h2, h1, h3⟩ => ⟨h1, h2, h3⟩⟩
 
 /-- `maxAbsRow` evaluates on `v` to the exact `ℓ_∞` norm of `(formValue (rows i) v)_i`. -/
 theorem maxAbsRow_value {p n : ℕ} (oracle : (Fin p → ℤ) → Bool) (v : Fin p → ℝ)
     (hOracle : ∀ c, oracle c = true ↔ 0 ≤ formValue c v) (rows : Fin n → Fin p → ℤ) :
-    formValue (maxAbsRow oracle (List.ofFn rows)).row v = ‖fun i => formValue (rows i) v‖ := by
-  apply le_antisymm
-  · apply (maxAbsRow_le_iff oracle v hOracle _ _).mpr
-    refine ⟨norm_nonneg _, ?_⟩
-    intro a ha
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ha
-    exact norm_le_pi_norm (fun j => formValue (rows j) v) i
-  · have hh := (maxAbsRow_le_iff oracle v hOracle (List.ofFn rows) _).mp le_rfl
-    exact (pi_norm_le_iff_of_nonneg hh.1).mpr fun i => hh.2 _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
+    formValue (maxAbsRow oracle (List.ofFn rows)).row v = ‖fun i => formValue (rows i) v‖ :=
+  le_antisymm
+    ((maxAbsRow_le_iff oracle v hOracle _ _).mpr ⟨norm_nonneg _, fun _ ha =>
+      let ⟨i, hi⟩ := List.mem_ofFn.mp ha
+      hi ▸ norm_le_pi_norm (fun j => formValue (rows j) v) i⟩)
+    (let hh := (maxAbsRow_le_iff oracle v hOracle (List.ofFn rows) _).mp le_rfl
+     (pi_norm_le_iff_of_nonneg hh.1).mpr fun i => hh.2 _ (List.mem_ofFn.mpr ⟨i, rfl⟩))
 
 /-- Common positive product denominator of all entries of a rational matrix. -/
 @[expose] def matrixDenominator {n p : ℕ} (P : Fin n → Fin p → ℚ) : ℕ := ∏ i, ∏ j, (P i j).den
@@ -305,10 +290,11 @@ theorem integralRows_value {n p : ℕ} (P : Fin n → Fin p → ℚ) (v : Fin p 
       (fun i => ∏ j, (P i j).den) (Finset.mem_univ i))
   have hprod : ((matrixDenominator P / (P i j).den : ℕ) : ℝ) * ((P i j).den : ℝ) =
       matrixDenominator P := by exact_mod_cast Nat.div_mul_cancel hdiv
-  have hden : ((P i j).den : ℝ) ≠ 0 := by exact_mod_cast (P i j).den_ne_zero
   simp only [integralRows, Int.cast_mul, Int.cast_natCast, Rat.cast_def]
-  rw [← hprod]
-  field_simp
+  rw [← hprod, mul_assoc ((matrixDenominator P / (P i j).den : ℕ) : ℝ) ((P i j).den : ℝ),
+    ← mul_assoc ((P i j).den : ℝ),
+    mul_div_cancel₀ _ (by exact_mod_cast (P i j).den_ne_zero : ((P i j).den : ℝ) ≠ 0),
+    mul_assoc]
 
 /-- Dyadic rational approximation to `P v / ‖P v‖_∞` computed solely from sign queries. -/
 @[expose] def normalizedRowApprox {n p : ℕ} (oracle : (Fin p → ℤ) → Bool)
@@ -327,26 +313,22 @@ theorem normalizedRowApprox_error {n p : ℕ} (oracle : (Fin p → ℤ) → Bool
   let rows := integralRows P
   let d := (maxAbsRow oracle (List.ofFn rows)).row
   let D : ℝ := matrixDenominator P
-  have hD : 0 < D := by dsimp [D]; exact_mod_cast matrixDenominator_pos P
+  have hD : 0 < D := Nat.cast_pos.mpr (matrixDenominator_pos P)
   have hrow (j : Fin n) : formValue (rows j) v = D * x j := integralRows_value P v j
   have hnorm : formValue d v = D * ‖x‖ := by
-    rw [show formValue d v = _ from maxAbsRow_value oracle v hOracle rows]
-    rw [show (fun j => formValue (rows j) v) = D • x from funext hrow, norm_smul,
+    rw [maxAbsRow_value oracle v hOracle rows,
+      show (fun j => formValue (rows j) v) = D • x from funext hrow, norm_smul,
       Real.norm_eq_abs, abs_of_pos hD]
   have htest := hOracle (-d)
   rw [formValue_neg, hnorm] at htest
   change |x i / ‖x‖ - ((if oracle (-d) then 0 else
     fun j => (ratioDyadicSearch oracle (rows j) d k).numerator / (2 : ℚ) ^ k) i : ℝ)| ≤ _
-  split
-  · rename_i ht
-    have hx : ‖x‖ = 0 := by nlinarith [htest.mp ht, norm_nonneg x]
-    simp [hx]
-  · rename_i ht
-    have hnd : 0 < formValue d v := by
-      rw [hnorm]; exact lt_of_not_ge fun h => ht (htest.mpr (neg_nonneg.mpr h))
-    have hbound : |formValue (rows i) v| ≤ formValue d v := by
-      rw [maxAbsRow_value oracle v hOracle rows]
-      exact norm_le_pi_norm (fun j => formValue (rows j) v) i
+  split_ifs with ht
+  · simp [show ‖x‖ = 0 by nlinarith [htest.mp ht, norm_nonneg x]]
+  · have hnd : 0 < formValue d v :=
+      hnorm.symm ▸ lt_of_not_ge fun h => ht (htest.mpr (neg_nonneg.mpr h))
+    have hbound : |formValue (rows i) v| ≤ formValue d v :=
+      maxAbsRow_value oracle v hOracle rows ▸ norm_le_pi_norm (fun j => formValue (rows j) v) i
     have h := ratioDyadicSearch_ratio_error oracle (rows i) d v hOracle hnd hbound k
     rw [hrow, hnorm, mul_div_mul_left _ _ hD.ne'] at h
     simpa using h
@@ -517,18 +499,16 @@ section RationalProjectionTables
 variable {p : ℕ}
 
 private theorem sup_span_residual (S : Submodule ℝ (EuclideanSpace ℝ (Fin p))) (z : Fin p → ℝ) :
-    S ⊔ ℝ ∙ roundingResidual S z = S ⊔ ℝ ∙ toLp 2 z := by
-  apply le_antisymm
-  · apply sup_le le_sup_left
-    apply (span_singleton_le_iff_mem ..).2
-    exact (S ⊔ ℝ ∙ toLp 2 z).sub_mem (mem_sup_right (mem_span_singleton_self _))
-      (mem_sup_left (S.starProjection_apply_mem _))
-  · apply sup_le le_sup_left
-    apply (span_singleton_le_iff_mem ..).2
-    have h := (S ⊔ ℝ ∙ roundingResidual S z).add_mem
-      (mem_sup_right (mem_span_singleton_self (roundingResidual S z)))
-      (mem_sup_left (S.starProjection_apply_mem (toLp 2 z)))
-    simpa only [roundingResidual, sub_add_cancel] using h
+    S ⊔ ℝ ∙ roundingResidual S z = S ⊔ ℝ ∙ toLp 2 z :=
+  le_antisymm
+    (sup_le le_sup_left <| (span_singleton_le_iff_mem ..).2 <|
+      (S ⊔ ℝ ∙ toLp 2 z).sub_mem (mem_sup_right (mem_span_singleton_self _))
+        (mem_sup_left (S.starProjection_apply_mem _)))
+    (sup_le le_sup_left <| (span_singleton_le_iff_mem ..).2 <| by
+      simpa only [roundingResidual, sub_add_cancel] using
+        (S ⊔ ℝ ∙ roundingResidual S z).add_mem
+          (mem_sup_right (mem_span_singleton_self (roundingResidual S z)))
+          (mem_sup_left (S.starProjection_apply_mem (toLp 2 z))))
 
 private theorem residual_sup_span (S : Submodule ℝ (EuclideanSpace ℝ (Fin p))) (z v : Fin p → ℝ) :
     roundingResidual (S ⊔ ℝ ∙ toLp 2 z) v =
@@ -536,15 +516,16 @@ private theorem residual_sup_span (S : Submodule ℝ (EuclideanSpace ℝ (Fin p)
   let T := ℝ ∙ roundingResidual S z
   have hTS : T ≤ Sᗮ := (span_singleton_le_iff_mem ..).2 (sub_starProjection_mem_orthogonal _)
   have hproj : (S ⊔ T).starProjection (toLp 2 v) =
-      S.starProjection (toLp 2 v) + T.starProjection (roundingResidual S v) := by
-    apply eq_starProjection_of_mem_orthogonal
-    · exact (S ⊔ T).add_mem (mem_sup_left (S.starProjection_apply_mem _))
-        (mem_sup_right (T.starProjection_apply_mem _))
-    · rw [← inf_orthogonal]
-      change toLp 2 v - (_ + _) ∈ Sᗮ ⊓ Tᗮ
-      rw [← sub_sub]
-      exact ⟨Sᗮ.sub_mem (sub_starProjection_mem_orthogonal _)
-        (hTS (T.starProjection_apply_mem _)), sub_starProjection_mem_orthogonal _⟩
+      S.starProjection (toLp 2 v) + T.starProjection (roundingResidual S v) :=
+    eq_starProjection_of_mem_orthogonal
+      ((S ⊔ T).add_mem (mem_sup_left (S.starProjection_apply_mem _))
+        (mem_sup_right (T.starProjection_apply_mem _)))
+      (by
+        rw [← inf_orthogonal]
+        change toLp 2 v - (_ + _) ∈ Sᗮ ⊓ Tᗮ
+        rw [← sub_sub]
+        exact ⟨Sᗮ.sub_mem (sub_starProjection_mem_orthogonal _)
+          (hTS (T.starProjection_apply_mem _)), sub_starProjection_mem_orthogonal _⟩)
   rw [← sup_span_residual S z]
   change toLp 2 v - (S ⊔ T).starProjection (toLp 2 v) = roundingResidual S v - _
   rw [hproj, ← sub_sub]
@@ -598,21 +579,18 @@ private theorem real_lineComplement_apply (u : Fin p → ℚ) (v : Fin p → ℝ
   have hinner : inner ℝ e (toLp 2 v) = ∑ i, (u i : ℝ) * v i := by
     simp [e, PiLp.inner_apply, RCLike.inner_apply, mul_comm]
   have hnorm : ‖e‖ ^ 2 = ((u ⬝ᵥ u : ℚ) : ℝ) := by
-    rw [EuclideanSpace.norm_sq_eq]
-    change (∑ i, ‖(u i : ℝ)‖ ^ 2) = ((u ⬝ᵥ u : ℚ) : ℝ)
-    simp only [Real.norm_eq_abs, sq_abs]
-    simp only [pow_two, dotProduct, Rat.cast_sum, Rat.cast_mul]
+    rw [EuclideanSpace.real_norm_sq_eq]
+    simp only [e, pow_two, dotProduct, Rat.cast_sum, Rat.cast_mul]
   ext i
-  change realMatrixApply (rationalLineComplement u) v i =
-    (toLp 2 v - (ℝ ∙ e).starProjection (toLp 2 v)) i
-  rw [Submodule.starProjection_singleton, hinner, hnorm]
   change (∑ j, ((rationalLineComplement u i j : ℚ) : ℝ) * v j) =
-    v i - (∑ j, (u j : ℝ) * v j) / ((u ⬝ᵥ u : ℚ) : ℝ) * (u i : ℝ)
+    v i - ((ℝ ∙ e).starProjection (toLp 2 v)).ofLp i
+  rw [Submodule.starProjection_singleton, hinner, hnorm]
   simp only [rationalLineComplement_apply, Rat.cast_sub, Rat.cast_div, Rat.cast_mul, sub_mul,
-    Finset.sum_sub_distrib]
+    Finset.sum_sub_distrib, Finset.sum_div, Finset.sum_mul, WithLp.ofLp_smul, Pi.smul_apply,
+    smul_eq_mul, RCLike.ofReal_real_eq_id, id_eq, e]
   have hd : (∑ j : Fin p, (((1 : Matrix (Fin p) (Fin p) ℚ) i j : ℚ) : ℝ) * v j) = v i :=
     congrFun (apply_one v) i
-  rw [hd, Finset.sum_div, Finset.sum_mul]
+  rw [hd]
   congr 1
   exact Finset.sum_congr rfl fun j _ => by ring
 
@@ -679,19 +657,13 @@ private theorem read_write_table (a : Matrix (Fin p) (Fin p) ℚ) :
 theorem rationalLineComplement_mul_entry (P : Matrix (Fin p) (Fin p) ℚ) (u : Fin p → ℚ)
     (i j : Fin p) : (rationalLineComplement u * P) i j =
       P i j - u i / (u ⬝ᵥ u) * (u ᵥ* P) j := by
-  have hentry (k : Fin p) : rationalLineComplement u i k =
-      (1 : Matrix (Fin p) (Fin p) ℚ) i k - u i * u k / (u ⬝ᵥ u) := by
-    by_cases h : u ⬝ᵥ u = 0 <;> simp [rationalLineComplement, h]
   rw [Matrix.mul_apply]
-  simp_rw [hentry, sub_mul]
-  rw [Finset.sum_sub_distrib]
-  have hone : (∑ k, (1 : Matrix (Fin p) (Fin p) ℚ) i k * P k j) = P i j :=
-    congrFun (congrFun (Matrix.one_mul P) i) j
-  rw [hone]
+  simp_rw [rationalLineComplement_apply, sub_mul, Matrix.one_apply, ite_mul, one_mul, zero_mul]
+  rw [Finset.sum_sub_distrib, Finset.sum_ite_eq, ite_eq_left (Finset.mem_univ _)]
   congr 1
   change _ = (u i / (u ⬝ᵥ u)) * ∑ k, u k * P k j
   rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun k _ => by ring
+  exact Finset.sum_congr rfl fun _ _ => by ring
 
 private theorem read_step_table (t : ProjectionTable p) (z : Fin p → ℤ) :
     readProjectionTable (stepProjectionTable t z) =
@@ -699,19 +671,18 @@ private theorem read_step_table (t : ProjectionTable p) (z : Fin p → ℤ) :
         readProjectionTable t := by
   let P := readProjectionTable t
   let u := P *ᵥ fun i => (z i : ℚ)
-  let update : Matrix (Fin p) (Fin p) ℚ := fun i j => P i j - u i / (u ⬝ᵥ u) * (u ᵥ* P) j
-  have hstep : stepProjectionTable t z =
-      (if u ⬝ᵥ u = 0 then t else writeProjectionTable update) := by
+  have hstep : stepProjectionTable t z = (if u ⬝ᵥ u = 0 then t else
+      writeProjectionTable fun i j => P i j - u i / (u ⬝ᵥ u) * (u ᵥ* P) j) := by
     simp only [stepProjectionTable, tableDot_eq, Fin.getElem_fin, Vector.getElem_ofFn]
     rfl
   rw [hstep]
   ext i j
   rw [rationalLineComplement_mul_entry]
-  change readProjectionTable (if u ⬝ᵥ u = 0 then t else writeProjectionTable update) i j =
-    P i j - u i / (u ⬝ᵥ u) * (u ᵥ* P) j
   by_cases h : u ⬝ᵥ u = 0
-  · simp [h, P]
-  · simpa only [h, ↓reduceIte] using congrFun (congrFun (read_write_table update) i) j
+  · simp only [h, ↓reduceIte]
+    change P i j = P i j - u i / (u ⬝ᵥ u) * (u ᵥ* P) j
+    simp [h]
+  · simpa only [h, ↓reduceIte] using congrFun (congrFun (read_write_table _) i) j
 
 /-- Materialized `ProjectionTable` for a list of integer directions `zs`. -/
 @[expose] def materializedProjection : List (Fin p → ℤ) → ProjectionTable p
@@ -773,46 +744,35 @@ theorem directionLoop_correct (next : List (Fin p → ℤ) → Option (Fin p →
             sign (realCoordinates a ⬝ᵥ v) := by
     induction k generalizing old with
     | zero =>
-      have hle := (integerDirectionSpan old).finrank_le
-      have heq : Module.finrank ℝ (integerDirectionSpan old) =
-          Module.finrank ℝ (EuclideanSpace ℝ (Fin p)) := by
-        rw [finrank_euclideanSpace_fin] at hle ⊢
-        omega
-      have hv : toLp 2 v ∈ integerDirectionSpan old :=
-        Submodule.eq_top_of_finrank_eq heq ▸ Submodule.mem_top
-      refine ⟨by simp [directionLoop], by simp [directionLoop], fun a _ ha => ?_⟩
-      simp [directionLoop, leadingSign, ha (toLp 2 v) hv]
+      have ht := Submodule.eq_top_of_finrank_eq (le_antisymm (integerDirectionSpan old).finrank_le
+        (by rw [finrank_euclideanSpace_fin]; omega))
+      exact ⟨by simp [directionLoop], by simp [directionLoop], fun a _ ha => by
+        simp [directionLoop, leadingSign, ha (toLp 2 v) (ht ▸ Submodule.mem_top)]⟩
     | succ k ih =>
       cases h : next old with
       | none =>
         rw [directionLoop, h]
-        refine ⟨by simp, by simp, fun a _ ha => ?_⟩
-        simp [leadingSign, ha (toLp 2 v) (hstop old h)]
+        exact ⟨by simp, by simp, fun a _ ha => by simp [leadingSign, ha (toLp 2 v) (hstop old h)]⟩
       | some z =>
         rw [directionLoop, h]
         obtain ⟨hz, hnew, htest⟩ := hstep old z h
-        have hw : toLp 2 (realCoordinates z) ∈ integerDirectionSpan (z :: old) :=
-          (show ℝ ∙ toLp 2 (realCoordinates z) ≤ integerDirectionSpan (z :: old) from le_sup_right)
-            (Submodule.subset_span (Set.mem_singleton _))
-        have hlt : integerDirectionSpan old < integerDirectionSpan (z :: old) :=
-          lt_of_le_of_ne le_sup_left fun he => hnew (he ▸ hw)
-        have hdim := Submodule.finrank_lt_finrank_of_lt hlt
+        have hdim : Module.finrank ℝ (integerDirectionSpan old) <
+            Module.finrank ℝ (integerDirectionSpan (z :: old)) :=
+          Submodule.finrank_lt_finrank_of_lt <|
+            lt_of_le_of_ne (le_sup_left : integerDirectionSpan old ≤ _) fun he =>
+              hnew (he.symm ▸ (le_sup_right : _ ≤ integerDirectionSpan (z :: old))
+                (Submodule.subset_span (Set.mem_singleton _)))
         obtain ⟨hlen, hb, hall⟩ := ih (z :: old) (by omega)
-        refine ⟨by simpa using hlen, ?_, ?_⟩
-        · intro x hx
-          rcases List.mem_cons.mp hx with rfl | hx
-          · exact hz
-          · exact hb x hx
-        · intro a ha hS
-          simp only [List.map_cons, leadingSign]
-          split_ifs with hzero
-          · exact hall a ha (annihilates_span_extension _ a z hS hzero)
-          · exact htest a ha hS hzero
+        refine ⟨by simpa using hlen, fun x hx => (List.mem_cons.mp hx).elim (· ▸ hz) (hb x),
+          fun a ha hS => ?_⟩
+        simp only [List.map_cons, leadingSign]
+        split_ifs with hzero
+        · exact hall a ha (annihilates_span_extension _ a z hS hzero)
+        · exact htest a ha hS hzero
   obtain ⟨hlen, hb, hall⟩ := go p [] (by simp [integerDirectionSpan])
-  refine ⟨hlen, hb, fun a ha => hall a ha ?_⟩
-  intro y hy
-  simp only [integerDirectionSpan, Submodule.mem_bot] at hy
-  simp [hy]
+  exact ⟨hlen, hb, fun a ha => hall a ha fun y hy => by
+    simp only [integerDirectionSpan, Submodule.mem_bot] at hy
+    simp only [hy, WithLp.ofLp_zero, dotProduct_zero]⟩
 
 /-- Candidate common denominators in `[1, Q ^ p]` achieving `1 / Q` approximation error. -/
 @[expose] def admissibleDenominators {p : ℕ} (Q : ℕ) (u : Fin p → ℚ) : Finset ℕ :=
@@ -831,11 +791,9 @@ theorem rationalDirichlet_correct {p Q : ℕ} (hQ : 0 < Q) (u : Fin p → ℚ) :
       ∀ i, |((rationalDirichlet Q u).1 : ℚ) * u i - (rationalDirichlet Q u).2 i| ≤
         1 / (Q : ℚ) := by
   obtain ⟨q, hq, hb, z, hz⟩ := simultaneous_dirichlet hQ (fun i => (u i : ℝ))
-  have hm : q ∈ admissibleDenominators Q u := by
-    refine Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hq, hb⟩, fun i => (round_le _ (z i)).trans ?_⟩
-    apply (Rat.cast_le (K := ℝ)).mp
-    simpa using hz i
-  have hne : (admissibleDenominators Q u).Nonempty := ⟨q, hm⟩
+  have hne : (admissibleDenominators Q u).Nonempty :=
+    ⟨q, Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hq, hb⟩, fun i => (round_le _ (z i)).trans <|
+      (Rat.cast_le (K := ℝ)).mp (by simpa using hz i)⟩⟩
   have hmin := Finset.mem_filter.mp ((admissibleDenominators Q u).min'_mem hne)
   obtain ⟨lo, hi⟩ := Finset.mem_Icc.mp hmin.1
   simp only [rationalDirichlet, dite_eq_left hne]
@@ -854,21 +812,17 @@ theorem rationalDirichlet_correct {p Q : ℕ} (hQ : 0 < Q) (u : Fin p → ℚ) :
 private theorem dyadic_lift_bound (hp : 0 < p) (hM : 0 < M) {q : ℕ}
     (hq : q ≤ searchDenominator p M ^ (p + 1)) :
     (q : ℝ) * (1 / (2 : ℝ) ^ searchPrecision p M) ≤ (1 / (4 * (p : ℝ) * M)) / 2 := by
-  let Q := searchDenominator p M
-  have hQ : 0 < (Q : ℝ) := by exact_mod_cast searchDenominator_pos p M
-  have hpow : (2 : ℝ) ^ searchPrecision p M = (Q : ℝ) ^ (p + 2) := by
+  have hQ : (0 : ℝ) < searchDenominator p M := Nat.cast_pos.mpr (searchDenominator_pos p M)
+  have hpow : (2 : ℝ) ^ searchPrecision p M = (searchDenominator p M : ℝ) ^ (p + 2) := by
     exact_mod_cast two_pow_searchPrecision p M
-  have hq' : (q : ℝ) ≤ (Q : ℝ) ^ (p + 1) := by exact_mod_cast hq
-  have hbig : 8 * (p : ℝ) * M ≤ Q := by exact_mod_cast searchDenominator_ge p M
-  have hpos : 0 < 8 * (p : ℝ) * M := by positivity
-  calc
-    _ ≤ (Q : ℝ) ^ (p + 1) / (Q : ℝ) ^ (p + 2) := by
-      rw [mul_one_div, hpow]
-      exact div_le_div_of_nonneg_right hq' (by positivity)
-    _ = 1 / Q := by
-      rw [show p + 2 = (p + 1) + 1 by omega, pow_succ]; field_simp; simp [pow_succ]; ring
-    _ ≤ 1 / (8 * (p : ℝ) * M) := one_div_le_one_div_of_le hpos hbig
-    _ = _ := by ring
+  have hdiv : (q : ℝ) * (1 / (2 : ℝ) ^ searchPrecision p M) ≤ 1 / (searchDenominator p M : ℝ) := by
+    rw [mul_one_div, hpow, show p + 2 = (p + 1) + 1 by omega, pow_succ]
+    exact (div_le_div_of_nonneg_right
+      (by exact_mod_cast hq : (q : ℝ) ≤ (searchDenominator p M : ℝ) ^ (p + 1))
+      (by positivity)).trans_eq (by rw [div_mul_eq_div_div, div_self (by positivity)])
+  have hge : 8 * (p : ℝ) * M ≤ searchDenominator p M := by
+    exact_mod_cast searchDenominator_ge p M
+  exact (hdiv.trans (one_div_le_one_div_of_le (by positivity) hge)).trans_eq (by ring)
 
 /-- One step of `selectedDirection` produces a bounded direction strictly enlarging the integer
 span and preserving all newly detected bounded linear-form signs. -/
@@ -889,40 +843,28 @@ theorem selectedDirection_correct (hp : 0 < p) (hM : 0 < M) (v : Fin p → ℝ)
       a ⬝ᵥ z ≠ 0 → sign (a ⬝ᵥ z) = sign (realCoordinates a ⬝ᵥ v) := by
   obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp h
   have hv : toLp 2 v ∉ integerDirectionSpan old := fun hv => by
-    have hn := (hzero old).mpr hv
-    simp [hu] at hn
+    have := (hzero old).mpr hv
+    simp [hu] at this
   obtain ⟨hq, hqle, hz⟩ := hsel u
   let q := (select u).1
   let z := (select u).2
   let ε := 1 / (4 * (p : ℝ) * M)
-  have he : ∀ i, |(q : ℝ) * roundingDirection (integerDirectionSpan old) v i - z i| ≤ ε := by
-    apply simultaneous_approximation_stable _ (fun i => (u i : ℝ)) z q
+  have he : ∀ i, |(q : ℝ) * roundingDirection (integerDirectionSpan old) v i - z i| ≤ ε :=
+    simultaneous_approximation_stable _ (fun i => (u i : ℝ)) z q
       (1 / (2 : ℝ) ^ searchPrecision p M) ε (hprobe old u hu) (dyadic_lift_bound hp hM hqle)
-    intro i
-    have ht : |(q : ℝ) * (u i : ℝ) - z i| ≤ 1 / (8 * (p : ℝ) * M) := by
-      simpa [q, z] using (Rat.cast_le (K := ℝ)).mpr (hz i)
-    exact ht.trans_eq (by dsimp [ε]; ring)
-  refine ⟨?_, roundingProjectionStep (integerDirectionSpan old) v hv hp hM q hq z he⟩
-  intro i
-  have hε : ε ≤ 1 := by
-    change 1 / (4 * (p : ℝ) * M) ≤ 1
-    have hp' : (1 : ℝ) ≤ p := by exact_mod_cast hp
-    have hM' : (1 : ℝ) ≤ M := by exact_mod_cast hM
-    rw [div_le_iff₀ (by positivity), one_mul]
-    nlinarith [mul_le_mul hp' hM' (by norm_num : (0 : ℝ) ≤ 1) (by positivity)]
+      fun i => ((by simpa [q, z] using (Rat.cast_le (K := ℝ)).mpr (hz i) :
+        |(q : ℝ) * (u i : ℝ) - z i| ≤ 1 / (8 * (p : ℝ) * M))).trans_eq (by dsimp only [ε]; ring)
+  refine ⟨fun i => ?_, roundingProjectionStep (integerDirectionSpan old) v hv hp hM q hq z he⟩
+  have hε : ε ≤ 1 := (div_le_one (by positivity)).mpr <| by
+    exact_mod_cast Nat.mul_pos (Nat.mul_pos (by decide : 0 < 4) hp) hM
   have habs : |(z i : ℝ)| ≤ (q : ℝ) + 1 := by
-    let x := (q : ℝ) * roundingDirection (integerDirectionSpan old) v i
-    calc
-      |(z i : ℝ)| = |x - (x - z i)| := by ring_nf
-      _ ≤ |x| + |x - z i| := abs_sub ..
-      _ ≤ (q : ℝ) + 1 := by
-        dsimp [x]
-        rw [abs_mul, abs_of_nonneg (Nat.cast_nonneg q)]
-        exact add_le_add
-          (mul_le_of_le_one_right (by positivity) (abs_roundingDirection_le_one _ _ _))
-          ((he i).trans hε)
-  have hzq : |z i| ≤ (q : ℤ) + 1 := by exact_mod_cast habs
-  exact hzq.trans (by exact_mod_cast Nat.add_le_add_right hqle 1)
+    have h := abs_sub_abs_le_abs_sub (z i : ℝ)
+      ((q : ℝ) * roundingDirection (integerDirectionSpan old) v i)
+    rw [abs_sub_comm, abs_mul, Nat.abs_cast] at h
+    linarith [mul_le_of_le_one_right (Nat.cast_nonneg (α := ℝ) q)
+      (abs_roundingDirection_le_one (integerDirectionSpan old) v i), (he i).trans hε]
+  exact (by exact_mod_cast habs : |z i| ≤ (q : ℤ) + 1).trans
+    (by exact_mod_cast Nat.add_le_add_right hqle 1)
 
 /-- Full correctness and bit-width bound of `roundWithSelection`. -/
 theorem roundWithSelection_correct (hp : 0 < p) (hM : 0 < M) (v : Fin p → ℝ)
@@ -941,32 +883,19 @@ theorem roundWithSelection_correct (hp : 0 < p) (hM : 0 < M) (v : Fin p → ℝ)
   let next := selectedDirection probe select
   let D := searchDenominator p M ^ (p + 1) + 1
   let B : ℤ := 2 ^ radixWidth p M
-  have hstop old (h : next old = none) : toLp 2 v ∈ integerDirectionSpan old :=
-    (hzero old).mp (Option.map_eq_none_iff.mp h)
-  have hstep := selectedDirection_correct hp hM v probe select hzero hprobe hsel
-  obtain ⟨hlen, hz, hsign⟩ := directionLoop_correct next v M D hstop hstep
-  have hD : (D : ℤ) < B := by dsimp [B, D]; exact_mod_cast (digit_bounds p M).1
-  have hMD : (M : ℤ) * D < B := by dsimp [B, D]; exact_mod_cast (digit_bounds p M).2
-  have hB : 1 ≤ B := by
-    dsimp [B]
-    have := pow_pos (by decide : (0 : ℤ) < 2) (radixWidth p M)
-    omega
-  constructor
-  · intro i
-    apply Nat.size_le.mpr
-    have h := abs_radixVector_lt (B := B) (by omega) (directionLoop next p [])
-      (fun z hm j => (hz z hm j).trans_lt hD) i
-    have h' : |roundWithSelection M probe select i| < (2 : ℤ) ^ (radixWidth p M * p) := by
-      rw [pow_mul]
-      exact h.trans_le (pow_le_pow_right₀ hB hlen)
-    have hc : ((roundWithSelection M probe select i).natAbs : ℤ) <
-        ((2 ^ (radixWidth p M * p) : ℕ) : ℤ) := by
-      simpa only [Int.natCast_natAbs, Nat.cast_pow, Nat.cast_ofNat] using h'
-    exact_mod_cast hc
-  · intro a ha
-    rw [roundWithSelection, sign_dotProduct_radixVector (by omega) (by positivity : (0 : ℤ) ≤ D)
-      hMD _ hz a ha]
-    exact hsign a ha
+  obtain ⟨hlen, hz, hsign⟩ := directionLoop_correct next v M D
+    (fun old h => (hzero old).mp (Option.map_eq_none_iff.mp h))
+    (selectedDirection_correct hp hM v probe select hzero hprobe hsel)
+  have hD : (D : ℤ) < B := by dsimp only [B, D]; exact_mod_cast (digit_bounds p M).1
+  have hMD : (M : ℤ) * D < B := by dsimp only [B, D]; exact_mod_cast (digit_bounds p M).2
+  refine ⟨fun i => Nat.size_le.mpr ?_, fun a ha =>
+    (sign_dotProduct_radixVector (by omega) (by positivity) hMD _ hz a ha).trans (hsign a ha)⟩
+  have h' : |roundWithSelection M probe select i| < (2 : ℤ) ^ (radixWidth p M * p) := by
+    rw [pow_mul]
+    exact (abs_radixVector_lt (by omega) _ (fun z hm j => (hz z hm j).trans_lt hD) i).trans_le
+      (pow_le_pow_right₀ (one_le_pow₀ (by decide : (1 : ℤ) ≤ 2)) hlen)
+  exact_mod_cast (by simpa only [Int.natCast_natAbs, Nat.cast_pow, Nat.cast_ofNat] using h' :
+    ((roundWithSelection M probe select i).natAbs : ℤ) < ((2 ^ (radixWidth p M * p) : ℕ) : ℤ))
 
 /-- `rationalDirichlet (searchDenominator p M)` satisfies the selector contract. -/
 theorem search_selector_correct (hp : 0 < p) (hM : 0 < M) (u : Fin p → ℚ) :
@@ -1019,10 +948,10 @@ theorem cost_directionsQ (M : ℕ) (select : (Fin p → ℚ) → ℕ × (Fin p �
     have hb := probeRowsQ_cost oracle (rationalResidualMatrix old) (searchPrecision p M)
     cases h : SignQueries.run oracle
         (probeRowsQ (rationalResidualMatrix old) (searchPrecision p M)) with
-    | none => simp [SignQueries.cost]; omega
+    | none => simp only [SignQueries.cost]; omega
     | some u =>
-      simp only [SignQueries.cost_bind, SignQueries.cost, Nat.add_zero]
       have ht := ih ((select u).2 :: old)
+      simp only [SignQueries.cost_bind, SignQueries.cost, Nat.add_zero]
       omega
 
 /-- Parameterized sign-query rounding program using an arbitrary simultaneous approximator. -/
@@ -1049,20 +978,14 @@ theorem residualProbe_correct {M : ℕ} (v : Fin p → ℝ) (oracle : (Fin p →
   intro P S probe
   have he : (fun i => ∑ j, (P i j : ℝ) * v j) = (roundingResidual S v).ofLp :=
     congrArg WithLp.ofLp (rationalResidualMatrix_correct old v)
-  constructor
-  · rw [← roundingResidual_eq_zero_iff,
-      show probe = none ↔ _ from probeRowsQ_none_iff oracle v hOracle P _]
-    constructor
-    · intro hz
-      ext i
-      exact (congrFun he i).symm.trans (hz i)
-    · intro hz i
-      exact (congrFun he i).trans (by simp [hz])
-  · intro u hu i
+  refine ⟨?_, fun u hu i => by
     obtain rfl := probeRowsQ_some oracle P (searchPrecision p M) hu
-    have hh := normalizedRowApprox_error oracle v hOracle P (searchPrecision p M) i
-    rw [he] at hh
-    exact hh
+    simpa only [roundingDirection, congrFun he i, he] using
+      normalizedRowApprox_error oracle v hOracle P (searchPrecision p M) i⟩
+  rw [← roundingResidual_eq_zero_iff,
+    show probe = none ↔ _ from probeRowsQ_none_iff oracle v hOracle P _]
+  exact ⟨fun hz => by ext i; exact (congrFun he i).symm.trans (hz i),
+    fun hz i => (congrFun he i).trans (by simp [hz])⟩
 
 /-- Full correctness and bit-width bound of `roundingProgramWith`. -/
 theorem roundingProgramWith_correct {M : ℕ} (hp : 0 < p) (hM : 0 < M)
@@ -1076,10 +999,9 @@ theorem roundingProgramWith_correct {M : ℕ} (hp : 0 < p) (hM : 0 < M)
       ∀ a : Fin p → ℤ, (∑ i, |a i|) ≤ (M : ℤ) →
         sign (dotProduct a z) = sign (dotProduct (realCoordinates a) v) := by
   simp only [roundingProgramWith, SignQueries.run_bind, SignQueries.run, run_directionsQ]
-  apply roundWithSelection_correct hp hM v _ select
-  · exact fun old => (residualProbe_correct (M := M) v oracle hOracle old).1
-  · exact fun old => (residualProbe_correct (M := M) v oracle hOracle old).2
-  · exact hsel
+  exact roundWithSelection_correct hp hM v _ select
+    (fun old => (residualProbe_correct (M := M) v oracle hOracle old).1)
+    (fun old => (residualProbe_correct (M := M) v oracle hOracle old).2) hsel
 
 /-- Reference sign-only rounding program using `rationalDirichlet`. -/
 @[expose] def oracleRoundingProgram (p M : ℕ) : SignQueries p (Fin p → ℤ) :=
@@ -1098,8 +1020,7 @@ theorem oracleRoundingProgram_correct {M : ℕ} (hp : 0 < p) (hM : 0 < M)
         sign (dotProduct a z) = sign (dotProduct (realCoordinates a) v) := by
   intro reply z
   refine ⟨roundingProgramWith_cost _ _ _, roundingProgramWith_correct hp hM _
-    (search_selector_correct hp hM) v reply ?_⟩
-  intro c
+    (search_selector_correct hp hM) v reply fun c => ?_⟩
   simp only [reply, decide_eq_true_eq, hOracle, sign_nonneg_iff]
   rfl
 

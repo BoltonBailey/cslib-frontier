@@ -11,11 +11,8 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Rati
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.Rat.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Computable Online Minor Compressor Unified onto Rational LLL
@@ -128,40 +125,31 @@ theorem powerSearch_spec (fuel : ℕ) (z p : ℚ) (hz : 1 ≤ z) (hp : 1 < p) :
   induction fuel generalizing p with
   | zero =>
     by_cases h : z < p
-    · simpa [powerSearch, h] using (show 1 ≤ z ∧ z < p from ⟨hz, h⟩)
+    · simpa [powerSearch, h] using And.intro hz h
     · simp [powerSearch, h, le_of_not_gt h]
   | succ n ih =>
     by_cases h : z < p
     · simp [powerSearch, h, hz]
-    · have hsq : 1 < p * p := by nlinarith [sq_nonneg (p - 1)]
-      have hrec := ih (p * p) hsq
+    · obtain ⟨hc, ho⟩ := ih (p * p)
+        (hp.trans (lt_mul_of_one_lt_right (zero_lt_one.trans hp) hp))
       have hpow (k : ℕ) : (p * p) ^ k = p ^ (2 * k) := by rw [← sq, pow_mul]
-      cases hr : powerSearch n z (p * p) with
-      | mk answer cost =>
-        rw [hr] at hrec
-        obtain ⟨hc, ho⟩ := hrec
-        change cost ≤ 2 * n + 1 at hc
-        cases answer with
-        | none =>
-          change (p * p) ^ (2 ^ n) ≤ z at ho
-          rw [hpow, ← Nat.pow_succ'] at ho
-          simpa [powerSearch, h, hr, ho] using (show cost + 1 ≤ 2 * (n + 1) + 1 by omega)
-        | some pair =>
-          rcases pair with ⟨e, q⟩
-          change q = (p * p) ^ e ∧ q ≤ z ∧ z < q * (p * p) ∧ e < 2 ^ n at ho
-          obtain ⟨hq, hqz, hzq, he⟩ := ho
-          rw [hpow] at hq
-          have hcost : cost + 2 ≤ 2 * (n + 1) + 1 := by omega
-          by_cases ht : z < q * p
-          · have he' : 2 * e < 2 ^ (n + 1) := by rw [Nat.pow_succ']; omega
-            simp only [powerSearch, ite_eq_right h, hr, ite_eq_left ht]
-            exact ⟨hcost, hq, hqz, ht, he'⟩
-          · have hn : q * p ≤ z := le_of_not_gt ht
-            have hzq' : z < q * p * p := by simpa [mul_assoc] using hzq
-            have hq' : q * p = p ^ (2 * e + 1) := by rw [hq, pow_succ]
-            have he' : 2 * e + 1 < 2 ^ (n + 1) := by rw [Nat.pow_succ']; omega
-            simp only [powerSearch, ite_eq_right h, hr, ite_eq_right ht]
-            exact ⟨hcost, hq', hn, hzq', he'⟩
+      simp only [powerSearch, ite_eq_right h]
+      cases hr : (powerSearch n z (p * p)).answer with
+      | none =>
+        rw [hr, hpow, ← Nat.pow_succ'] at ho
+        dsimp only
+        exact ⟨by omega, ho⟩
+      | some pair =>
+        rcases pair with ⟨e, q⟩
+        rw [hr] at ho
+        obtain ⟨hq, hqz, hzq, he⟩ := ho
+        rw [hpow] at hq
+        by_cases ht : z < q * p
+        · simp only [ite_eq_left ht]
+          exact ⟨by omega, hq, hqz, ht, by rw [Nat.pow_succ']; omega⟩
+        · simp only [ite_eq_right ht]
+          exact ⟨by omega, by rw [hq, pow_succ], le_of_not_gt ht,
+            by simpa [mul_assoc] using hzq, by rw [Nat.pow_succ']; omega⟩
 
 /-- Normalize a positive rational magnitude to `[1, ∞)` by taking its reciprocal when `< 1`. -/
 @[expose] def normalizedMagnitude (mag : ℚ) : ℚ := if mag < 1 then mag⁻¹ else mag
@@ -177,12 +165,11 @@ theorem logb_normalizedMagnitude {mag : ℚ} (h : 0 < mag) :
     Real.logb 2 (normalizedMagnitude mag : ℝ) = |Real.logb 2 (mag : ℝ)| := by
   have hpos : (0 : ℝ) < mag := by exact_mod_cast h
   by_cases hm : mag < 1
-  · have hneg : Real.logb 2 (mag : ℝ) < 0 :=
-      (Real.logb_neg_iff (by norm_num) hpos).mpr (by exact_mod_cast hm)
+  · have hneg := (Real.logb_neg_iff (b := 2) (by norm_num) hpos).mpr (by exact_mod_cast hm)
     simp [normalizedMagnitude, hm, abs_of_neg hneg]
-  · have hnonneg := Real.logb_nonneg (b := 2) (by norm_num) (x := (mag : ℝ))
-      (by exact_mod_cast le_of_not_gt hm)
-    simp [normalizedMagnitude, hm, abs_of_nonneg hnonneg]
+  · have hnn := Real.logb_nonneg (b := 2) (by norm_num)
+      (show (1 : ℝ) ≤ mag by exact_mod_cast le_of_not_gt hm)
+    simp [normalizedMagnitude, hm, abs_of_nonneg hnn]
 
 /-- `powerSearch` saturates iff `2 ^ fuel ≤ |log₂ mag|`. -/
 theorem powerSearch_saturates_iff (fuel : ℕ) {mag : ℚ} (hm : 0 < mag) :
@@ -190,25 +177,21 @@ theorem powerSearch_saturates_iff (fuel : ℕ) {mag : ℚ} (hm : 0 < mag) :
       (2 : ℝ) ^ fuel ≤ |Real.logb 2 (mag : ℝ)| := by
   let z := normalizedMagnitude mag
   have hz : 1 ≤ z := one_le_normalizedMagnitude hm
-  have hz' : (0 : ℝ) < z := by exact_mod_cast (zero_lt_one.trans_le hz)
   have hcomp : (2 : ℚ) ^ (2 ^ fuel) ≤ z ↔ (2 : ℝ) ^ fuel ≤ Real.logb 2 (z : ℝ) := by
     have he := Real.logb_le_logb (by norm_num : (1 : ℝ) < 2)
-      (x := (2 : ℝ) ^ (2 ^ fuel : ℕ)) (by positivity) hz'
+      (x := (2 : ℝ) ^ (2 ^ fuel : ℕ)) (by positivity)
+      (show (0 : ℝ) < z by exact_mod_cast zero_lt_one.trans_le hz)
     rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at he
     exact_mod_cast he.symm
-  rw [← logb_normalizedMagnitude hm]
-  change (powerSearch fuel z 2).answer = none ↔ _
-  rw [← hcomp]
+  rw [← logb_normalizedMagnitude hm, show normalizedMagnitude mag = z from rfl, ← hcomp]
   have hs := (powerSearch_spec fuel z 2 hz (by norm_num)).2
   cases hv : (powerSearch fuel z 2).answer with
   | none => simpa [hv] using hs
   | some pr =>
     rcases pr with ⟨e, q⟩
-    simp only [hv] at hs
-    obtain ⟨rfl, _, hu, he⟩ := hs
-    have hle : (2 : ℚ) ^ (e + 1) ≤ 2 ^ (2 ^ fuel) := pow_le_pow_right₀ (by norm_num) he
+    obtain ⟨rfl, _, hu, he⟩ := hv ▸ hs
     rw [← pow_succ] at hu
-    simp [not_le.mpr (hu.trans_le hle)]
+    simp [not_le.mpr (hu.trans_le (pow_le_pow_right₀ (by norm_num) he))]
 
 /-- Mantissa interval and exact log decomposition for a non-saturating `powerSearch`. -/
 theorem powerSearch_mantissa (fuel : ℕ) {mag : ℚ} (hm : 0 < mag) {e : ℕ} {q : ℚ}
@@ -216,21 +199,13 @@ theorem powerSearch_mantissa (fuel : ℕ) {mag : ℚ} (hm : 0 < mag) {e : ℕ} {
     1 ≤ normalizedMagnitude mag / q ∧ normalizedMagnitude mag / q < 2 ∧
     |Real.logb 2 (mag : ℝ)| =
       e + Real.logb 2 ((normalizedMagnitude mag / q : ℚ) : ℝ) := by
-  let z := normalizedMagnitude mag
-  have hz : 1 ≤ z := one_le_normalizedMagnitude hm
-  have hs := (powerSearch_spec fuel z 2 hz (by norm_num)).2
-  change (powerSearch fuel z 2).answer = _ at h
-  rw [h] at hs
-  obtain ⟨rfl, hl, hu, _⟩ := hs
+  have hz : 1 ≤ normalizedMagnitude mag := one_le_normalizedMagnitude hm
+  obtain ⟨rfl, hl, hu, _⟩ := h ▸ (powerSearch_spec fuel _ 2 hz (by norm_num)).2
   have hp : (0 : ℚ) < 2 ^ e := by positivity
   refine ⟨(one_le_div hp).mpr hl, (div_lt_iff₀ hp).mpr (by simpa [mul_comm] using hu), ?_⟩
-  rw [← logb_normalizedMagnitude hm]
-  have hz' : (0 : ℝ) < z := by exact_mod_cast (zero_lt_one.trans_le hz)
-  change Real.logb 2 (z : ℝ) = _
-  push_cast
-  rw [Real.logb_div hz'.ne' (by positivity), Real.logb_pow,
-    Real.logb_self_eq_one (by norm_num), mul_one]
-  ring
+  rw [← logb_normalizedMagnitude hm, Rat.cast_div, Rat.cast_pow, Rat.cast_ofNat,
+    Real.logb_div (by exact_mod_cast (zero_lt_one.trans_le hz).ne') (by positivity),
+    Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one, add_sub_cancel]
 
 end RangeReduction
 
@@ -252,54 +227,35 @@ symbolic logarithms. -/
   | none => Real.logb 2 mag
   | some u => (u : ℝ) / (2 : ℝ) ^ (k + 2)
 
-private theorem logProxyNumerator_of_some (fuel k : ℕ) (mag : ℚ) (e : ℕ) (q : ℚ)
-    (h : (powerSearch fuel (normalizedMagnitude mag) 2).answer = some (e, q)) :
-    logProxyNumerator fuel k mag =
-      some (if mag < 1 then
-          -((2 ^ (k + 2) * e +
-            (mantissaGridNumerator (normalizedMagnitude mag / q) k).1 : ℕ) : ℤ)
-        else
-          ((2 ^ (k + 2) * e +
-            (mantissaGridNumerator (normalizedMagnitude mag / q) k).1 : ℕ) : ℤ)) := by
-  simp only [logProxyNumerator, h]
-
 /-- Every hybrid log proxy lies strictly within `(1 / 2) ^ k / 2` of `log₂ mag`. -/
 theorem logProxyValue_error (fuel k : ℕ) {mag : ℚ} (hm : 0 < mag) :
     |logProxyValue k mag (logProxyNumerator fuel k mag) - Real.logb 2 (mag : ℝ)| <
       (1 / 2 : ℝ) ^ k / 2 := by
-  let z := normalizedMagnitude mag
   have hm' : (0 : ℝ) < mag := by exact_mod_cast hm
-  cases hs : (powerSearch fuel z 2).answer with
-  | none =>
-    simp only [logProxyNumerator, ← show z = normalizedMagnitude mag from rfl, hs,
-      logProxyValue, sub_self, abs_zero]
-    positivity
+  cases hs : (powerSearch fuel (normalizedMagnitude mag) 2).answer with
+  | none => simp only [logProxyNumerator, hs, logProxyValue, sub_self, abs_zero]; positivity
   | some pair =>
     rcases pair with ⟨e, q⟩
     obtain ⟨hl, hu, he⟩ := powerSearch_mantissa fuel hm hs
-    change |Real.logb 2 (mag : ℝ)| = (e : ℝ) + Real.logb 2 ((z / q : ℚ) : ℝ) at he
-    let n := (mantissaGridNumerator (z / q) k).1
-    let u := 2 ^ (k + 2) * e + n
-    have hfrac : (u : ℝ) / (2 : ℝ) ^ (k + 2) = (e : ℝ) + (n : ℝ) / (2 : ℝ) ^ (k + 2) := by
-      dsimp [u]; push_cast; field_simp
-    have hg := mantissaGrid_error hl hu.le k
-    change |(n : ℝ) / (2 : ℝ) ^ (k + 2) - Real.logb 2 ((z / q : ℚ) : ℝ)| < _ at hg
-    have habs :
-        |(u : ℝ) / (2 : ℝ) ^ (k + 2) - abs (Real.logb 2 (mag : ℝ))| < (1 / 2 : ℝ) ^ k / 2 := by
-      rw [hfrac, he, add_sub_add_left_eq_sub]; exact hg
-    rw [logProxyNumerator_of_some fuel k mag e q hs]
+    let u := 2 ^ (k + 2) * e + (mantissaGridNumerator (normalizedMagnitude mag / q) k).1
+    have habs : |(u : ℝ) / (2 : ℝ) ^ (k + 2) - (|Real.logb 2 (mag : ℝ)|)| <
+        (1 / 2 : ℝ) ^ k / 2 := by
+      rw [show (u : ℝ) / (2 : ℝ) ^ (k + 2) =
+          (e : ℝ) + ((mantissaGridNumerator (normalizedMagnitude mag / q) k).1 : ℝ) /
+            (2 : ℝ) ^ (k + 2) by
+        dsimp [u]
+        push_cast
+        rw [add_div, mul_div_cancel_left₀ _ (by positivity)],
+        he, add_sub_add_left_eq_sub]
+      exact mantissaGrid_error hl hu.le k
+    simp only [logProxyNumerator, hs]
     by_cases hm1 : mag < 1
-    · have hneg : Real.logb 2 (mag : ℝ) < 0 :=
-        (Real.logb_neg_iff (by norm_num) hm').mpr (by exact_mod_cast hm1)
-      rw [abs_of_neg hneg] at habs
-      simp only [ite_eq_left hm1, logProxyValue, Int.cast_neg, Int.cast_natCast]
-      change |-(u : ℝ) / (2 : ℝ) ^ (k + 2) - Real.logb 2 (mag : ℝ)| < _
-      rw [show -(u : ℝ) / (2 : ℝ) ^ (k + 2) - Real.logb 2 (mag : ℝ) =
-        -((u : ℝ) / (2 : ℝ) ^ (k + 2) + Real.logb 2 (mag : ℝ)) by ring, abs_neg]
-      simpa [sub_neg_eq_add] using habs
-    · have hpos := (Real.logb_nonneg_iff (by norm_num : (1 : ℝ) < 2) hm').mpr
-        (by exact_mod_cast le_of_not_gt hm1)
-      rw [abs_of_nonneg hpos] at habs
+    · rw [abs_of_neg ((Real.logb_neg_iff (by norm_num) hm').mpr (by exact_mod_cast hm1)),
+        sub_neg_eq_add] at habs
+      simpa only [ite_eq_left hm1, logProxyValue, Int.cast_neg, Int.cast_natCast, neg_div,
+        sub_eq_add_neg, ← neg_add, abs_neg] using habs
+    · rw [abs_of_nonneg ((Real.logb_nonneg_iff (by norm_num : (1 : ℝ) < 2) hm').mpr
+        (by exact_mod_cast le_of_not_gt hm1))] at habs
       simpa only [ite_eq_right hm1, logProxyValue, Int.cast_natCast] using habs
 
 /-- Exact affine sign query on positive rational magnitudes using the hybrid dyadic/symbolic log
@@ -317,15 +273,10 @@ theorem logProxyAffine_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
     let large := Finset.univ.filter (fun i => data i = none)
     proxyAffine large (2 ^ (k + 2)) c a (fun i => (data i).getD 0) mag =
       (c : ℝ) + ∑ i, (a i : ℝ) * logProxyValue k (mag i) (data i) := by
-  let data i := logProxyNumerator fuel k (mag i)
-  let large := Finset.univ.filter (fun i => data i = none)
-  change proxyAffine large (2 ^ (k + 2)) c a (fun i => (data i).getD 0) mag = _
-  unfold proxyAffine
+  dsimp only [proxyAffine]
   congr 1
-  apply Finset.sum_congr rfl
-  intro i _
-  change _ = (a i : ℝ) * logProxyValue k (mag i) (data i)
-  cases hi : data i <;> simp [large, hi, logProxyValue]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  cases hi : logProxyNumerator fuel k (mag i) <;> simp [hi, logProxyValue]
 
 /-- `logProxySign` returns the exact trichotomy of `c + ∑ aᵢ · proxyᵢ`. -/
 theorem logProxySign_correct {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -333,12 +284,9 @@ theorem logProxySign_correct {ι : Type*} [Fintype ι] [DecidableEq ι]
     let value i := logProxyValue k (mag i) (logProxyNumerator fuel k (mag i))
     let form : ℝ := c + ∑ i, (a i : ℝ) * value i
     logProxySign fuel k c a mag = if form < 0 then .lt else if 0 < form then .gt else .eq := by
-  let data i := logProxyNumerator fuel k (mag i)
-  let large := Finset.univ.filter (fun i => data i = none)
-  have hc := compareProxyAffine_correct large (2 ^ (k + 2)) (by positivity) c a
-    (fun i => (data i).getD 0) mag (fun i _ => hm i)
-  rw [logProxyAffine_eq fuel k c a mag] at hc
-  exact hc
+  simpa only [logProxySign, logProxyAffine_eq] using compareProxyAffine_correct
+    (Finset.univ.filter fun i => logProxyNumerator fuel k (mag i) = none) (2 ^ (k + 2))
+    (by positivity) c a (fun i => (logProxyNumerator fuel k (mag i)).getD 0) mag (fun i _ => hm i)
 
 end ProxyOracle
 
@@ -424,23 +372,15 @@ theorem requestReducedRows_spec {d : ℕ} (w : Fin d → ℚ) (r : Fin d → Fin
     (∀ i, euclideanRow (r i) = requestGraph w (requestDecodeRow (r i))) ∧
     ∀ z : Fin d → ℤ, ∃ a : Fin d → ℤ, requestGraph w z =
       ∑ i, (a i : ℝ) • requestGraph w (requestDecodeRow (r i)) := by
-  have hr (i : Fin d) : euclideanRow (r i) = requestGraph w (requestDecodeRow (r i)) := by
-    have he := requestDecodeRow_valid (w := w) (r := r i) (by
-      rw [← hspan]
-      exact Submodule.subset_span ⟨i, rfl⟩)
-    exact (congrArg euclideanRow he).trans (euclideanRow_requestGraphRat _ _)
+  have hr (i : Fin d) : euclideanRow (r i) = requestGraph w (requestDecodeRow (r i)) :=
+    (congrArg euclideanRow (requestDecodeRow_valid (hspan ▸ Submodule.subset_span ⟨i, rfl⟩))).trans
+      (euclideanRow_requestGraphRat _ _)
   refine ⟨hr, fun z => ?_⟩
-  have hm : requestGraphRat w z ∈ Submodule.span ℤ (Set.range r) := by
-    rw [hspan, requestGraphRat_mem_span]
-    exact ⟨z, rfl⟩
-  obtain ⟨a, ha⟩ := (Submodule.mem_span_range_iff_exists_fun ..).mp hm
-  refine ⟨a, ?_⟩
-  calc
-    requestGraph w z = euclideanRow (requestGraphRat w z) :=
-      (euclideanRow_requestGraphRat w z).symm
-    _ = euclideanRow (∑ i, a i • r i) := congrArg euclideanRow ha.symm
-    _ = ∑ i, (a i : ℝ) • euclideanRow (r i) := euclideanRow_sum a r
-    _ = _ := by simp_rw [hr]
+  obtain ⟨a, ha⟩ := (Submodule.mem_span_range_iff_exists_fun ..).mp
+    (hspan.symm ▸ (requestGraphRat_mem_span w _).mpr ⟨z, rfl⟩)
+  exact ⟨a, by
+    rw [← euclideanRow_requestGraphRat, ← ha, euclideanRow_sum]
+    simp_rw [hr]⟩
 
 /-- Public request specification for any `(3 / 4)`-LLL reduced rational basis of the graph
 lattice. -/
@@ -498,17 +438,17 @@ theorem isDissociated_map_iff {ι κ : Type*} (x : ι → ℝ) (j : κ ↪ ι) (
 private theorem map_requestIndexEmbedding {ι : Type*} [LinearOrder ι] (J : Finset ι) (u : ι)
     (hu : u ∉ J) : Finset.univ.map (requestIndexEmbedding J u hu) = insert u J := by
   ext x
-  constructor
-  · intro h
-    obtain ⟨k, _, rfl⟩ := Finset.mem_map.mp h
-    change requestIndices J u k ∈ insert u J
-    refine Fin.lastCases ?_ (fun j => ?_) k <;> simp
-  · intro h
-    rcases Finset.mem_insert.mp h with rfl | hj
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · obtain ⟨k, _, rfl⟩ := Finset.mem_map.mp h
+    refine Fin.lastCases (Finset.mem_insert.mpr (.inl (requestIndices_last J u))) (fun j => ?_) k
+    refine Finset.mem_insert.mpr (.inr ?_)
+    change requestIndices J u j.castSucc ∈ J
+    rw [requestIndices_castSucc]
+    exact J.orderEmbOfFin_mem rfl j
+  · rcases Finset.mem_insert.mp h with rfl | hj
     · exact Finset.mem_map.mpr ⟨Fin.last J.card, Finset.mem_univ _, requestIndices_last J _⟩
-    · have hr : x ∈ Set.range (J.orderEmbOfFin rfl) := by
+    · obtain ⟨j, rfl⟩ : x ∈ Set.range (J.orderEmbOfFin rfl) := by
         simpa only [Finset.range_orderEmbOfFin, Finset.mem_coe] using hj
-      obtain ⟨j, rfl⟩ := hr
       exact Finset.mem_map.mpr ⟨j.castSucc, Finset.mem_univ _, requestIndices_castSucc J u j⟩
 
 private theorem request_dissociated_old {ι : Type*} [LinearOrder ι] {l : ι → ℝ} {J : Finset ι}
@@ -552,20 +492,16 @@ theorem evaluated_request_restartTest {ι : Type*} [LinearOrder ι]
       runMinorRequest (w J u) (fun i => requestDecodeRow (r J u i)) (oracle J u) q)) := by
   have fresh (J : Finset ι) (u : ι) (h : evaluateMinorRequest commit (fun J u =>
       runMinorRequest (w J u) (fun i => requestDecodeRow (r J u i)) (oracle J u) q) J u = none) :
-      u ∉ J := by
-    intro hu
-    simp [evaluateMinorRequest, hu] at h
-  refine ⟨fun J u _ h => fresh J u h, ?_⟩
-  intro J u hJ h
+      u ∉ J := fun hu => by simp [evaluateMinorRequest, hu] at h
+  refine ⟨fun J u _ => fresh J u, fun J u hJ h => ?_⟩
   have hu := fresh J u h
-  have hh : runMinorRequest (w J u) (fun i => requestDecodeRow (r J u i))
-      (oracle J u) q = none := by
-    simpa [evaluateMinorRequest, hu] using h
-  obtain ⟨hr, hz⟩ := hred J u
-  have hs := runMinorRequest_reduced_basis (fun i => l (requestIndices J u i)) (w J u) (r J u)
-    (oracle J u) (ho J u) q hq (request_dissociated_old hu hJ) (hsign J u) hr hz
-  rw [hh] at hs
-  exact request_dissociated_insert hu hs
+  have hh : runMinorRequest (w J u) (fun i => requestDecodeRow (r J u i)) (oracle J u) q = none :=
+    by simpa [evaluateMinorRequest, hu] using h
+  have hres := runMinorRequest_reduced_basis (fun i => l (requestIndices J u i)) (w J u) (r J u)
+    (oracle J u) (ho J u) q hq (request_dissociated_old hu hJ) (hsign J u) (hred J u).1
+    (hred J u).2
+  rw [hh] at hres
+  exact request_dissociated_insert hu hres
 
 end RequestBasisAndIndex
 
@@ -576,15 +512,12 @@ theorem requestSlope_height {n : ℕ} {w : Fin (n + 1) → ℚ} {z : Fin (n + 1)
     (hn : z (Fin.last n) ≠ 0) (hs : ‖requestGraph w z‖ ≤ requestCutoff (n + 1)) (i : Fin n) :
     (requestSlope z i).num.natAbs ≤ requestCutoff (n + 1) ∧
       (requestSlope z i).den ≤ requestCutoff (n + 1) := by
-  have hc := (requestGraph_coords_le hs).1
-  have hnat (j : Fin (n + 1)) : (z j).natAbs ≤ requestCutoff (n + 1) := by
-    apply Int.ofNat_le.mp
+  have hnat (j : Fin (n + 1)) : (z j).natAbs ≤ requestCutoff (n + 1) := Int.ofNat_le.mp <| by
     rw [Int.natCast_natAbs]
-    exact_mod_cast hc j
+    exact_mod_cast (requestGraph_coords_le hs).1 j
   obtain ⟨hnum, hden⟩ := reduced_fraction_height (-z i.castSucc) (z (Fin.last n)) hn
-  constructor
-  · simpa [requestSlope] using hnum.trans (by simpa using hnat i.castSucc)
-  · simpa [requestSlope] using hden.trans (hnat (Fin.last n))
+  exact ⟨by simpa [requestSlope] using hnum.trans (by simpa using hnat i.castSucc),
+    by simpa [requestSlope] using hden.trans (hnat (Fin.last n))⟩
 
 /-- Reduced height bound on the offset produced by `requestGridRun`. -/
 theorem requestOffset_height {d : ℕ} (v : Fin d → ℝ)
@@ -594,15 +527,11 @@ theorem requestOffset_height {d : ℕ} (v : Fin d → ℝ)
     (hr : |requestForm v z / (z last : ℝ)| ≤ K) :
     let e' : ℚ := ((requestGridRun oracle z last q K).1 : ℚ) / q
     e'.num.natAbs ≤ K * q ∧ e'.den ≤ q := by
-  have hn' := requestGridRun_num_bound v oracle ho z last hn q K hr
-  have hn'' : (requestGridRun oracle z last q K).1.natAbs ≤ K * q := by
-    apply Int.ofNat_le.mp
-    simpa only [Int.natCast_natAbs] using hn'
-  have hq' : (q : ℤ) ≠ 0 := by exact_mod_cast hq.ne'
-  obtain ⟨hc, hd⟩ := reduced_fraction_height (requestGridRun oracle z last q K).1 (q : ℤ) hq'
-  constructor
-  · simpa using hc.trans hn''
-  · simpa using hd
+  have hn' : (requestGridRun oracle z last q K).1.natAbs ≤ K * q := Int.ofNat_le.mp <| by
+    simpa only [Int.natCast_natAbs] using requestGridRun_num_bound v oracle ho z last hn q K hr
+  obtain ⟨hc, hd⟩ := reduced_fraction_height (requestGridRun oracle z last q K).1 (q : ℤ)
+    (by exact_mod_cast hq.ne')
+  exact ⟨by simpa using hc.trans hn', by simpa using hd⟩
 
 /-- Height bound on the rational affine representation selected by `runMinorRequest`. -/
 theorem runMinorRequest_height {n : ℕ} (v : Fin (n + 1) → ℝ) (w : Fin (n + 1) → ℚ)
@@ -620,9 +549,8 @@ theorem runMinorRequest_height {n : ℕ} (v : Fin (n + 1) → ℝ) (w : Fin (n +
     obtain ⟨hn, hs⟩ := requestCandidate_some hc
     simp only [hc, Option.map_some, Option.some.injEq] at h
     subst f
-    refine ⟨requestSlope_height hn hs, ?_⟩
-    exact requestOffset_height v oracle ho _ _ hn q _ hq
-      (request_residual_le v _ _ hn (abs_requestForm_le_of_basis v w _ hsign hs))
+    exact ⟨requestSlope_height hn hs, requestOffset_height v oracle ho _ _ hn q _ hq
+      (request_residual_le v _ _ hn (abs_requestForm_le_of_basis v w _ hsign hs))⟩
 
 /-- Generator-indexed representation of a request row (coordinate projection on `J`). -/
 @[expose] def requestRepresentation {ι : Type*} [LinearOrder ι] (J : Finset ι) (u : ι)
@@ -700,21 +628,17 @@ theorem knownRequestFamily_spec_of_raw {ι : Type*} [LinearOrder ι] (l : ι →
       |F.eval (fun j : J => l j) u - l u| ≤ 1 / (q : ℝ) ∧
       (∀ j, (F.coefficient u j).num.natAbs ≤ H ∧ (F.coefficient u j).den ≤ H) ∧
       (F.offset u).num.natAbs ≤ H ∧ (F.offset u).den ≤ H := by
-  dsimp only
-  intro u hu
+  intro F u hu
+  dsimp only [F]
   rw [mem_acceptedRequests_iff] at hu
   by_cases hj : u.val ∈ J
-  · constructor
-    · calc
-        _ = 0 := by
-          simp [knownRequestFamily, requestRepresentation, hj, AffineFamily.eval, ite_mul,
-            apply_ite]
-        _ ≤ 1 / (q : ℝ) := (one_div_pos.mpr (Nat.cast_pos.mpr hq)).le
-    · constructor
-      · intro j
-        by_cases hju : j = (⟨u.val, hj⟩ : J) <;>
-          simp [knownRequestFamily, requestRepresentation, hj, hju, hH]
-      · simp [knownRequestFamily, requestRepresentation, hj, hH]
+  · refine ⟨?_, fun j => by by_cases hju : j = ⟨u.val, hj⟩ <;>
+        simp [knownRequestFamily, requestRepresentation, hj, hju, hH],
+      by simp [knownRequestFamily, requestRepresentation, hj, hH]⟩
+    have hzero : |(knownRequestFamily U J raw).eval (fun j : J => l j) u - l u| = 0 := by
+      simp [knownRequestFamily, requestRepresentation, hj, AffineFamily.eval, ite_mul, apply_ite]
+    rw [hzero]
+    exact (one_div_pos.mpr (Nat.cast_pos (α := ℝ).mpr hq)).le
   · cases hh : raw u.val with
     | none => simp [requestRepresentation, hj, hh] at hu
     | some f =>
@@ -722,8 +646,7 @@ theorem knownRequestFamily_spec_of_raw {ι : Type*} [LinearOrder ι] (l : ι →
       simp only [knownRequestFamily, requestRepresentation, dite_eq_right hj, hh, Option.map_some,
         Option.getD_some, AffineFamily.eval]
       refine ⟨?_, fun _ => hcf _, hnum, hden⟩
-      rw [abs_sub_comm, sum_ordered_generators J (fun i => (f.1 i : ℝ)) (fun j => l j)]
-      exact herr
+      rwa [abs_sub_comm, sum_ordered_generators J (fun i => (f.1 i : ℝ)) (fun j => l j)]
 
 /-- Concrete accuracy and height specification of `knownRequestFamily` for a `(3 / 4)`-LLL
 lattice-reduced request routine. -/
@@ -747,20 +670,18 @@ theorem knownRequestFamily_spec {ι : Type*} [LinearOrder ι]
       (∀ j, (F.coefficient u j).num.natAbs ≤ H ∧ (F.coefficient u j).den ≤ H) ∧
       (F.offset u).num.natAbs ≤ H ∧ (F.offset u).den ≤ H := by
   dsimp only
-  let K := requestCutoff (J.card + 1)
-  have hK : 0 < K := by dsimp [K, requestCutoff]; positivity
-  have hKq : K ≤ K * q := Nat.le_mul_of_pos_right K hq
-  have hqK : q ≤ K * q := Nat.le_mul_of_pos_left q hK
-  apply knownRequestFamily_spec_of_raw l U J q (K * q) hq (Nat.succ_le_of_lt (Nat.mul_pos hK hq))
-  intro u hj f hraw
-  obtain ⟨hr, hz⟩ := hred u
+  have hK : 0 < requestCutoff (J.card + 1) := by dsimp [requestCutoff]; positivity
+  refine knownRequestFamily_spec_of_raw l U J q (requestCutoff (J.card + 1) * q) hq
+    (Nat.succ_le_of_lt (Nat.mul_pos hK hq)) _ fun u hj f hraw => ?_
   have hs := runMinorRequest_reduced_basis (fun i => l (requestIndices J u i)) (w u) (r u)
-    (oracle u) (ho u) q hq (request_dissociated_old hj hJ) (hsign u) hr hz
+    (oracle u) (ho u) q hq (request_dissociated_old hj hJ) (hsign u) (hred u).1 (hred u).2
   rw [hraw] at hs
   obtain ⟨hcf, hnum, hden⟩ := runMinorRequest_height (fun i => l (requestIndices J u i)) (w u)
     (fun i => requestDecodeRow (r u i)) (oracle u) (ho u) q hq (hsign u) hraw
-  refine ⟨?_, fun i => ⟨(hcf i).1.trans hKq, (hcf i).2.trans hKq⟩, hnum, hden.trans hqK⟩
-  simpa only [requestIndices_castSucc, requestIndices_last] using hs.le
+  exact ⟨by simpa only [requestIndices_castSucc, requestIndices_last] using hs.le,
+    fun i => ⟨(hcf i).1.trans (Nat.le_mul_of_pos_right _ hq),
+      (hcf i).2.trans (Nat.le_mul_of_pos_right _ hq)⟩,
+    hnum, hden.trans (Nat.le_mul_of_pos_left q hK)⟩
 
 end RequestHeightAndFamily
 
@@ -776,18 +697,10 @@ theorem affineCommitReply_correct {d : ℕ} (x : Fin d → ℝ)
     (negative : (Fin d → ℤ) → ℤ → Bool)
     (ho : ∀ a c, negative a c = true ↔ requestForm x a + c < 0) (a : Fin (d + 1) → ℤ) :
     affineCommitReply negative a = true ↔ 0 ≤ formValue a (Fin.snoc x (1 : ℝ)) := by
-  have ha : formValue a (Fin.snoc x (1 : ℝ)) =
-      requestForm x (fun i => a i.castSucc) + a (Fin.last d) := by
-    simp [formValue, requestForm, Fin.sum_univ_castSucc]
-  rw [ha]
-  cases h : negative (fun i => a i.castSucc) (a (Fin.last d)) with
-  | false =>
-    have hnon : ¬ requestForm x (fun i => a i.castSucc) + a (Fin.last d) < 0 :=
-      fun hh => by simpa [h] using (ho _ _).mpr hh
-    simp [affineCommitReply, h, le_of_not_gt hnon]
-  | true =>
-    have hneg := (ho _ _).mp h
-    simp [affineCommitReply, h, hneg.not_ge]
+  rw [show formValue a (Fin.snoc x (1 : ℝ)) =
+      requestForm x (fun i => a i.castSucc) + a (Fin.last d) by
+    simp [formValue, requestForm, Fin.sum_univ_castSucc]]
+  simp [affineCommitReply, ← not_lt, ← ho]
 
 /-- Normalize the integer rounding-program output using a simultaneous-approximation selector. -/
 @[expose] def computeCommitWith {d : ℕ} (M : ℕ)
@@ -843,9 +756,8 @@ theorem validEpochCommit_of_encoded_signs {κ : Type*} [Fintype κ] {d : ℕ}
       (epochFormBudget d width H)) :
     ValidEpochCommit x width H (fun j => γ (e j)) := by
   have hd : Fintype.card κ = d := (Fintype.card_congr e).trans (Fintype.card_fin _)
-  constructor
-  · intro i
-    rw [hd]
+  refine ⟨fun i => ?_, ?_⟩
+  · rw [hd]
     exact ⟨computed_lt_fiberCommitCap (hs (e i)).1, computed_lt_fiberCommitCap (hs (e i)).2⟩
   · rw [hd]
     exact projection_tests_of_requestSigns e x γ (fiberProjectionBudget d width H) ht
@@ -865,10 +777,10 @@ theorem computedEpochCommitWith_valid {κ : Type*} [Fintype κ] {d : ℕ} (e : �
         1 / (8 * ((d + 1 : ℕ) : ℚ) * epochFormBudget d width H))
     (negative : (Fin d → ℤ) → ℤ → Bool)
     (ho : ∀ a c, negative a c = true ↔ requestForm (fun i => x (e.symm i)) a + c < 0) :
-    ValidEpochCommit x width H (computedEpochCommitWith e width H select negative) := by
-  have hM : 0 < epochFormBudget d width H := Nat.zero_lt_succ _
-  obtain ⟨hs, _, ht⟩ := computeCommitWith_spec (fun i => x (e.symm i)) hM select hsel negative ho
-  exact validEpochCommit_of_encoded_signs e x _ width H hs ht
+    ValidEpochCommit x width H (computedEpochCommitWith e width H select negative) :=
+  let h := computeCommitWith_spec (fun i => x (e.symm i)) (Nat.zero_lt_succ _) select hsel
+    negative ho
+  validEpochCommit_of_encoded_signs e x _ width H h.1 h.2.2
 
 /-- Real log proxy associated to a positive rational magnitude `m`. -/
 @[expose] noncomputable def requestMagnitudeProxy (fuel k : ℕ) (m : ℚ) : ℝ :=
@@ -888,7 +800,7 @@ theorem requestMagnitudeNegative_correct {d : ℕ} (fuel k : ℕ) (mag : Fin d �
   let v := requestForm (fun i => requestMagnitudeProxy fuel k (mag i)) z
   change (if c + v < 0 then Ordering.lt else if 0 < c + v then .gt else .eq) = .lt ↔ v + c < 0
   rw [add_comm v]
-  split_ifs <;> simp_all
+  split_ifs with h1 h2 <;> simp [h1]
 
 /-- Signature for a rational graph-lattice row reducer. -/
 abbrev GraphRowReducer :=
@@ -907,10 +819,9 @@ structure CorrectGraphRowReducer (reduce : GraphRowReducer) : Prop where
   fun _ w => reduceRational (requestInputRows w)
 
 /-- Soundness of `nativeGraphRowReducer` via `reduceRational_spec`. -/
-theorem nativeGraphRowReducer_correct : CorrectGraphRowReducer nativeGraphRowReducer := by
-  constructor
-  intro _ w
-  exact reduceRational_spec (requestInputRows w) (euclideanRow_requestInputRows_independent w)
+theorem nativeGraphRowReducer_correct : CorrectGraphRowReducer nativeGraphRowReducer :=
+  ⟨fun _ w =>
+    reduceRational_spec (requestInputRows w) (euclideanRow_requestInputRows_independent w)⟩
 
 /-- Computable per-request rounding using `lllShortSelector` and `requestMagnitudeNegative`. -/
 @[expose] def nativeRequestRounded {d : ℕ} (fuel k : ℕ) (mag : Fin d → ℚ) : Fin d → ℚ :=
@@ -926,12 +837,11 @@ theorem nativeRequestRounded_correct {d : ℕ} (fuel k : ℕ) (mag : Fin d → �
       (w i).den.size ≤ affineCommitWidth d M) ∧
     RequestSigns (fun i => requestMagnitudeProxy fuel k (mag i)) (fun i => w i) M := by
   let M := (d + 2) * (requestCutoff d + 3)
-  have hM : 0 < M := by dsimp [M]; positivity
-  obtain ⟨height, _, signed⟩ := computeCommitWith_spec
-    (fun i => requestMagnitudeProxy fuel k (mag i)) hM
-    (lllShortSelector M) (lllShortSelector_correct (Nat.succ_pos d) hM)
+  let h := computeCommitWith_spec (fun i => requestMagnitudeProxy fuel k (mag i))
+    (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) (lllShortSelector M)
+    (lllShortSelector_correct (Nat.succ_pos d) (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
     (requestMagnitudeNegative fuel k mag) (requestMagnitudeNegative_correct fuel k mag hm)
-  exact ⟨height, signed⟩
+  exact ⟨h.1, h.2.2⟩
 
 /-- Complete LLL-backed per-request local affine representation routine. -/
 @[expose] def nativeMinorRequest {ι : Type*} [LinearOrder ι] (fuel k q : ℕ) (mag : ι → ℚ)
@@ -1007,17 +917,15 @@ structure GoodRequestRows {ι : Type*} [LinearOrder ι] [Fintype ι] (N : ℕ) (
 theorem nativeMinorRequest_goodRequestRows {ι : Type*} [LinearOrder ι] [Fintype ι]
     (N fuel k : ℕ) (mag : ι → ℚ) (hm : ∀ i, 0 < mag i) :
     GoodRequestRows N (fun i => requestMagnitudeProxy fuel k (mag i))
-      (nativeMinorRequest fuel k (paperGrid N) mag) := by
-  constructor
-  intro J hJ
-  let m := fun u i => mag (requestIndices J u i)
-  let w := fun u => nativeRequestRounded fuel k (m u)
-  exact knownRequestFamily_spec _ Finset.univ J hJ (paperGrid N) (by unfold paperGrid; positivity)
-    w (fun u => nativeGraphRowReducer J.card (w u))
-    (fun u => requestMagnitudeNegative fuel k (m u))
+      (nativeMinorRequest fuel k (paperGrid N) mag) :=
+  ⟨fun J hJ => knownRequestFamily_spec _ Finset.univ J hJ (paperGrid N)
+    (by unfold paperGrid; positivity)
+    (fun u => nativeRequestRounded fuel k (fun i => mag (requestIndices J u i)))
+    (fun u => nativeGraphRowReducer J.card _)
+    (fun u => requestMagnitudeNegative fuel k (fun i => mag (requestIndices J u i)))
     (fun u => requestMagnitudeNegative_correct _ _ _ fun i => hm (requestIndices J u i))
     (fun u => (nativeRequestRounded_correct _ _ _ fun i => hm (requestIndices J u i)).2)
-    (fun u => nativeGraphRowReducer_correct.spec _ (w u))
+    (fun u => nativeGraphRowReducer_correct.spec _ _)⟩
 
 /-- Every dissociated generator set admits a single `ValidMinorAssignment` extending all
 accepted requests of that epoch. -/
@@ -1035,34 +943,25 @@ theorem all_successful_requests_extend {ι : Type*} [LinearOrder ι] [Fintype ι
     ∃ f : ι → ℚ, ValidMinorAssignment N trueLog f ∧
       ∀ u q, evaluateMinorRequest commit raw J u = some q → f u = q := by
   classical
-  let U := (Finset.univ : Finset ι)
-  let F := knownRequestFamily U J (raw J)
-  let S := acceptedRequests U J (raw J)
-  have hE : 0 < paperGrid N := by dsimp [paperGrid]; positivity
   have hgood := hrows.spec J hJ
-  obtain ⟨f, hagree, hsize, hclip⟩ := epoch_commit_extends_accepted proxy U J
-    (fun u => trueLog u) (Finset.subset_univ _) hJ (paperWidth N) (geoCutoff N)
-    (paperGrid N) (epochCandidateHeight N J.card) hE (fun I _ => hwidth I)
-    (fun u => hproxy u) S F (fun u hu => (hgood u hu).1)
+  obtain ⟨f, hagree, hsize, hclip⟩ := epoch_commit_extends_accepted proxy Finset.univ J
+    (fun u => trueLog u) (Finset.subset_univ _) hJ (paperWidth N) (geoCutoff N) (paperGrid N)
+    (epochCandidateHeight N J.card) (by dsimp [paperGrid]; positivity) (fun I _ => hwidth I)
+    (fun u => hproxy u) (acceptedRequests Finset.univ J (raw J))
+    (knownRequestFamily Finset.univ J (raw J)) (fun u hu => (hgood u hu).1)
     (fun u hu => (hgood u hu).2.1) (fun u hu => (hgood u hu).2.2) (commit J) (hcommit J hJ)
-  refine ⟨fun i => f (liftUniv i), ⟨?_, ?_⟩, ?_⟩
-  · intro i
-    have hcap := fiber_manuscript_value_height N J.card (paperWidth N) (hwidth J hJ) le_rfl
-    have hn := (hsize (liftUniv i)).1.trans hcap
-    have hd := (hsize (liftUniv i)).2.trans hcap
-    exact ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast hn), hn, hd⟩
-  · intro a ha
-    have hm : (∑ u : U, |(a u.val : ℝ)|) ≤ 4 := by rw [reindex_sum]; exact ha
-    have h := hclip (fun u => a u.val) hm
-    unfold intForm at h ⊢
-    rw [reindex_sum, reindex_sum] at h
-    apply h.trans
-    simpa only [paperGrid, Nat.cast_pow, Nat.cast_ofNat] using
-      seventeen_units_le_clip_precision (geoCutoff N)
-  · intro i q hh
-    have ha := mem_accepted_of_evaluate_some U J raw commit (liftUniv i) hh
-    have h := knownRequestFamily_evaluate U J raw commit (liftUniv i) ha
-    exact (hagree _ ha).trans (Option.some.inj (h.symm.trans hh))
+  have hcap := fiber_manuscript_value_height N J.card (paperWidth N) (hwidth J hJ) le_rfl
+  refine ⟨fun i => f (liftUniv i), ⟨fun i => ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans
+      (by exact_mod_cast (hsize (liftUniv i)).1.trans hcap),
+      (hsize (liftUniv i)).1.trans hcap, (hsize (liftUniv i)).2.trans hcap⟩, fun a ha => ?_⟩,
+    fun i q hh => let ha := mem_accepted_of_evaluate_some Finset.univ J raw commit (liftUniv i) hh
+      (hagree _ ha).trans (Option.some.inj
+        ((knownRequestFamily_evaluate Finset.univ J raw commit (liftUniv i) ha).symm.trans hh))⟩
+  have h := hclip (fun u => a u.val) (by rwa [reindex_sum])
+  unfold intForm at h ⊢
+  rw [reindex_sum, reindex_sum] at h
+  exact h.trans (by simpa only [paperGrid, Nat.cast_pow, Nat.cast_ofNat] using
+    seventeen_units_le_clip_precision (geoCutoff N))
 
 /-- Every adaptive request prefix extends to a single `ValidMinorAssignment`. -/
 theorem all_prefixes_extend {ι : Type*} [LinearOrder ι] [Fintype ι]
@@ -1127,21 +1026,16 @@ theorem minorProxy_close {rD rE N : ℕ}
     (fuel : ℕ) (u : NonzeroPairMinor D E) :
     |minorProxy D E fuel u - pairMinorLog D E u| ≤ 1 / (paperGrid N : ℝ) := by
   rw [← logb_minorMagnitude_eq_pairMinorLog D E u]
-  have h := (logProxyValue_error fuel (geoCutoff N + 7) (minorMagnitude_pos D E u)).le
-  apply h.trans
-  rw [one_div_pow]
-  have hpos : 0 ≤ 1 / (2 : ℝ) ^ (geoCutoff N + 7) := by positivity
-  simp only [paperGrid, Nat.cast_pow, Nat.cast_ofNat]
-  linarith
+  refine (logProxyValue_error fuel (geoCutoff N + 7) (minorMagnitude_pos D E u)).le.trans ?_
+  simpa only [one_div_pow, paperGrid, Nat.cast_pow, Nat.cast_ofNat] using
+    half_le_self (by positivity : (0 : ℝ) ≤ 1 / (2 : ℝ) ^ (geoCutoff N + 7))
 
 private theorem minorMagnitude_zero_columns {rD rE : ℕ}
     (D₀ : Matrix (Fin rD) (Fin 0) ℚ) (E₀ : Matrix (Fin rE) (Fin 0) ℚ)
     (u : NonzeroPairMinor D₀ E₀) : minorMagnitude D₀ E₀ u = 1 := by
-  rcases u with ⟨u, _⟩
-  rcases u with ⟨⟨k, hk⟩, _, _⟩ | ⟨⟨k, hk⟩, _, _⟩
+  rcases u with ⟨⟨⟨k, hk⟩, _, _⟩ | ⟨⟨k, hk⟩, _, _⟩, _⟩
   all_goals
-    have : k = 0 := by omega
-    subst k
+    obtain rfl : k = 0 := by omega
     simp only [minorMagnitude, evaluatePairMinor_eq, pairMinorValue, Matrix.det_isEmpty, abs_one]
 
 /-- Dissociated generator-set cardinality bound for all `N` (including `N = 0`). -/
@@ -1152,33 +1046,24 @@ theorem minorProxy_independent_bound_all {rD rE N : ℕ}
     ((J.card : ℝ) ≤ (7 * (N : ℝ) ^ 2 + 8) * Real.logb 2 (N + 1)) ∧ J.card ≤ paperWidth N := by
   cases N with
   | succ n =>
-    have hclose (i : NonzeroPairMinor D E) :
-        |minorProxy D E fuel i -
-          Real.logb 2 (abs ((Rat.castHom ℝ) (pairMinorValue D E i.val)))| ≤
-          1 / 2 ^ (100 * (n + 1 + 1) ^ 3 + 7 : ℕ) := by
-      simpa only [pairMinorLog, paperGrid, geoCutoff, Nat.cast_pow, Nat.cast_ofNat,
-        Rat.coe_castHom] using minorProxy_close D E fuel i
     have h := dissociated_nonzeroPairMinor_card_le D E (Nat.succ_pos n) hr (Rat.castHom ℝ)
-      Rat.cast_injective J (minorProxy D E fuel) (fun i _ => hclose i) hJ
-    refine ⟨h, ?_⟩
-    have hc := h.trans_lt (log_bound_lt_cutoff (n + 1))
-    unfold paperWidth
-    exact_mod_cast hc.le
+      Rat.cast_injective J (minorProxy D E fuel) (fun i _ => by
+        simpa only [pairMinorLog, paperGrid, geoCutoff, Nat.cast_pow, Nat.cast_ofNat,
+          Rat.coe_castHom] using minorProxy_close D E fuel i) hJ
+    exact ⟨h, by exact_mod_cast (h.trans_lt (log_bound_lt_cutoff (n + 1))).le⟩
   | zero =>
-    have hg : (1 : ℝ) ≤ paperGrid 0 := by
-      exact_mod_cast (show 1 ≤ paperGrid 0 from Nat.two_pow_pos _)
-    have small (j : NonzeroPairMinor D E) : |minorProxy D E fuel j| ≤ 1 := by
+    have hempty : J = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun j hj => by
       have hlog : pairMinorLog D E j = 0 := by
-        rw [← logb_minorMagnitude_eq_pairMinorLog]; simp [minorMagnitude_zero_columns]
-      have he := minorProxy_close D E fuel j
-      rw [hlog, sub_zero] at he
-      exact he.trans ((div_le_one (by positivity)).mpr hg)
-    have hempty : J = ∅ := by
-      apply Finset.eq_empty_iff_forall_notMem.mpr
-      intro j hj
-      have hh := hJ {j} (Finset.singleton_subset_iff.mpr hj) ∅ (Finset.empty_subset _) (by simp)
-      have ht : 2 < |minorProxy D E fuel j| := by simpa using hh
-      linarith [small j]
+        rw [← logb_minorMagnitude_eq_pairMinorLog]
+        simp [minorMagnitude_zero_columns]
+      have hsmall : |minorProxy D E fuel j| ≤ 1 := by
+        have hclose := minorProxy_close D E fuel j
+        rw [hlog, sub_zero] at hclose
+        have hp : (1 : ℝ) ≤ paperGrid 0 := by exact_mod_cast Nat.two_pow_pos (geoCutoff 0 + 7)
+        exact hclose.trans ((div_le_one (zero_lt_one.trans_le hp)).mpr hp)
+      have ht : 2 < |minorProxy D E fuel j| := by
+        simpa using hJ {j} (Finset.singleton_subset_iff.mpr hj) ∅ (Finset.empty_subset _) (by simp)
+      exact absurd (ht.trans_le hsmall) (by norm_num)
     simp [hempty]
 
 /-- Computable LLL-backed generator commitment for a complementary matrix pair `(D, E)`. -/

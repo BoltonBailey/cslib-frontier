@@ -95,31 +95,21 @@ private theorem support_descent [Fintype ι] (W : Submodule K (ι → K)) (i : �
       (Finset.univ.filter (fun j => y j ≠ 0)).card <
         (Finset.univ.filter (fun j => x j ≠ 0)).card := by
   classical
-  let p := Finset.univ.filter (fun j => 0 < v j)
-  have hp : p.Nonempty := by simpa [p, Finset.Nonempty] using hpos
-  obtain ⟨k, hkp, hmin⟩ := p.exists_min_image (fun j => x j / v j) hp
+  let p := Finset.univ.filter fun j => 0 < v j
+  obtain ⟨k, hkp, hmin⟩ := p.exists_min_image (fun j => x j / v j)
+    (by simpa [p, Finset.Nonempty] using hpos)
   have hk : 0 < v k := (Finset.mem_filter.mp hkp).2
   let t := x k / v k
-  have ht : 0 ≤ t := div_nonneg (hx k) hk.le
   let y := x - t • v
-  have hyW : y ∈ W := W.sub_mem hxW (W.smul_mem t hvW)
-  have hy : 0 ≤ y := by
-    intro j
-    change 0 ≤ x j - t * v j
-    apply sub_nonneg.mpr
-    by_cases hj : 0 < v j
-    · exact (le_div_iff₀ hj).mp (hmin j (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩))
-    · exact (mul_nonpos_of_nonneg_of_nonpos ht (le_of_not_gt hj)).trans (hx j)
-  have hyi : y i = x i := by simp [y, hvi]
   have hyz (j : ι) (hj : x j = 0) : y j = 0 := by simp [y, hj, hsupp j hj]
-  have hyk : y k = 0 := by simp [y, t, hk.ne']
   have hxk : x k ≠ 0 := fun h => hk.ne' (hsupp k h)
-  refine ⟨y, hyW, hy, hyi, hyz, Finset.card_lt_card ?_⟩
-  apply Finset.ssubset_iff_of_subset ?_ |>.mpr
-  · exact ⟨k, by simp [hxk], by simp [hyk]⟩
-  · intro j hj
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-    exact fun h => hj (hyz j h)
+  refine ⟨y, W.sub_mem hxW (W.smul_mem t hvW), fun j => sub_nonneg.mpr ?_, by simp [y, hvi], hyz,
+    Finset.card_lt_card <| Finset.ssubset_iff_of_subset
+      (fun j hj => by simpa using mt (hyz j) (by simpa using hj)) |>.mpr
+      ⟨k, by simp [hxk], by simp [y, t, hk.ne']⟩⟩
+  by_cases hj : 0 < v j
+  · exact (le_div_iff₀ hj).mp (hmin j (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩))
+  · exact (mul_nonpos_of_nonneg_of_nonpos (div_nonneg (hx k) hk.le) (le_of_not_gt hj)).trans (hx j)
 
 /-- Every nonnegative witness positive at `i` reduces to a witness on a support where `W`
 restricts to a line, preserving the value at `i`. -/
@@ -129,36 +119,24 @@ theorem exists_witness_support_line [Finite ι] (W : Submodule K (ι → K)) (i 
       ∀ v ∈ W, (∀ j, c j = 0 → v j = 0) → v = (v i / c i) • c := by
   classical
   let : Fintype ι := Fintype.ofFinite ι
-  let size (v : ι → K) := (Finset.univ.filter (fun j => v j ≠ 0)).card
+  let size (v : ι → K) := (Finset.univ.filter fun j => v j ≠ 0).card
   let Qualified (n : ℕ) := ∃ c ∈ W, 0 ≤ c ∧ c i = x i ∧
     (∀ j, x j = 0 → c j = 0) ∧ size c = n
   have hex : ∃ n, Qualified n := ⟨size x, x, hxW, hx, rfl, fun _ hj => hj, rfl⟩
   obtain ⟨c, hcW, hc, hci, hxc, hsize⟩ := Nat.find_spec hex
-  have hci0 : c i ≠ 0 := by rw [hci]; exact hxi.ne'
-  refine ⟨c, hcW, hc, hci, hxc, ?_⟩
-  intro v hvW hcv
+  refine ⟨c, hcW, hc, hci, hxc, fun v hvW hcv => sub_eq_zero.mp ?_⟩
   let w := v - (v i / c i) • c
   have hwW : w ∈ W := W.sub_mem hvW (W.smul_mem _ hcW)
-  have hwi : w i = 0 := by simp [w, hci0]
+  have hwi : w i = 0 := by simp [w, hci ▸ hxi.ne']
   have hwz (j : ι) (hj : c j = 0) : w j = 0 := by simp [w, hj, hcv j hj]
   have hno (d : ι → K) (hd : d ∈ W) (hdi : d i = 0)
-      (hdz : ∀ j, c j = 0 → d j = 0) : ¬ ∃ j, 0 < d j := by
-    intro hp
+      (hdz : ∀ j, c j = 0 → d j = 0) (hp : ∃ j, 0 < d j) : False := by
     obtain ⟨y, hyW, hy, hyi, hyz, hs⟩ := support_descent W i hcW hc hd hdi hdz hp
-    have hqual : Qualified (size y) :=
-      ⟨y, hyW, hy, hyi.trans hci, fun j hj => hyz j (hxc j hj), rfl⟩
-    have hle := Nat.find_min' hex hqual
-    change size y < size c at hs
-    exact (not_lt_of_ge hle) (hsize ▸ hs)
-  have hw : w = 0 := by
-    funext j
-    apply le_antisymm
-    · exact le_of_not_gt fun hj => hno w hwW hwi hwz ⟨j, hj⟩
-    · apply le_of_not_gt
-      intro hj
-      apply hno (-w) (W.neg_mem hwW) (by simp [hwi]) (fun k hk => by simp [hwz k hk])
-      exact ⟨j, by simpa using hj⟩
-  exact sub_eq_zero.mp hw
+    exact (Nat.find_min' hex ⟨y, hyW, hy, hyi.trans hci, fun j hj => hyz j (hxc j hj), rfl⟩).not_gt
+      (hsize ▸ hs)
+  exact funext fun j => le_antisymm (le_of_not_gt fun hj => hno w hwW hwi hwz ⟨j, hj⟩)
+    (le_of_not_gt fun hj => hno (-w) (W.neg_mem hwW) (by simp [hwi])
+      (fun k hk => by simp [hwz k hk]) ⟨j, neg_pos.mpr hj⟩)
 
 /-- The support-restricted subspace of the reduced witness has dimension exactly `1`. -/
 theorem exists_witness_supportSlice_finrank_one [Finite ι] (W : Submodule K (ι → K)) (i : ι)
@@ -167,18 +145,10 @@ theorem exists_witness_supportSlice_finrank_one [Finite ι] (W : Submodule K (ι
       Module.finrank K (supportSlice W c) = 1 := by
   obtain ⟨c, hcW, hc, hci, hxc, hline⟩ := exists_witness_support_line W i hxW hx hxi
   refine ⟨c, hcW, hc, hci, hxc, ?_⟩
-  have heq : supportSlice W c = K ∙ c := by
-    apply le_antisymm
-    · intro v hv
-      exact Submodule.mem_span_singleton.mpr ⟨v i / c i, (hline v hv.1 hv.2).symm⟩
-    · apply Submodule.span_le.mpr
-      rintro v (rfl : v = c)
-      exact ⟨hcW, fun _ hj => hj⟩
-  rw [heq]
-  apply finrank_span_singleton
-  intro heq0
-  have : c i = 0 := congrFun heq0 i
-  exact hxi.ne' (hci.symm.trans this)
+  have heq : supportSlice W c = K ∙ c := le_antisymm
+    (fun v hv => Submodule.mem_span_singleton.mpr ⟨v i / c i, (hline v hv.1 hv.2).symm⟩)
+    (Submodule.span_le.mpr <| by rintro v (rfl : v = c); exact ⟨hcW, fun _ hj => hj⟩)
+  exact heq ▸ finrank_span_singleton fun h => hxi.ne' (hci.symm.trans (congrFun h i))
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- Rank-nullity for restricting the row space of `D` to the zero coordinates of `x`. -/
@@ -194,18 +164,12 @@ theorem rank_vanishing_columns_add_finrank [Finite ι] {κ : Type*} [Finite κ]
   let T := (LinearMap.funLeft K K (Subtype.val : {j // x j = 0} → ι)).domRestrict W
   have hr : LinearMap.range T = LinearMap.range M.vecMulLinear := by
     ext q
-    constructor
-    · rintro ⟨⟨v, t, rfl⟩, rfl⟩
-      exact ⟨t, rfl⟩
-    · rintro ⟨t, rfl⟩
-      exact ⟨⟨D.vecMulLinear t, t, rfl⟩, rfl⟩
-  have hs : (LinearMap.ker T).map W.subtype = supportSlice W x := by
-    ext v
-    constructor
-    · rintro ⟨a, ha, rfl⟩
-      exact ⟨a.property, fun j hj => congrFun (LinearMap.mem_ker.mp ha) ⟨j, hj⟩⟩
-    · rintro ⟨hv, hz⟩
-      exact ⟨⟨v, hv⟩, LinearMap.mem_ker.mpr (funext fun j => hz j.val j.property), rfl⟩
+    exact ⟨by rintro ⟨⟨_, t, rfl⟩, rfl⟩; exact ⟨t, rfl⟩,
+      by rintro ⟨t, rfl⟩; exact ⟨⟨D.vecMulLinear t, t, rfl⟩, rfl⟩⟩
+  have hs : (LinearMap.ker T).map W.subtype = supportSlice W x :=
+    Submodule.ext fun v =>
+      ⟨fun ⟨a, ha, h⟩ => h ▸ ⟨a.property, fun j hj => congrFun (LinearMap.mem_ker.mp ha) ⟨j, hj⟩⟩,
+       fun ⟨hv, hz⟩ => ⟨⟨v, hv⟩, LinearMap.mem_ker.mpr (funext fun j => hz j.val j.property), rfl⟩⟩
   have hk := (Submodule.equivMapOfInjective W.subtype W.subtype_injective
     (LinearMap.ker T)).finrank_eq
   rw [hs] at hk
@@ -262,29 +226,19 @@ theorem deleteCoordinates_spec {P : Finset ι → Prop}
   induction order generalizing s with
   | nil => simp [deleteCoordinates, hs]
   | cons j js ih =>
-    let t := if oracle (s.erase j) then s.erase j else s
-    have hts : t ⊆ s := by
-      dsimp [t]
-      split
-      · exact Finset.erase_subset _ _
-      · exact fun _ h => h
-    have ht : P t := by
-      dsimp [t]
-      split
-      · rename_i h
-        exact (horacle _).mp h
-      · exact hs
-    have hj : j ∈ t → ¬ P (t.erase j) := by
-      dsimp [t]; split <;> rename_i h
-      · simp
-      · exact fun _ hp => h ((horacle _).mpr hp)
+    have hstep : let t := if oracle (s.erase j) then s.erase j else s
+        t ⊆ s ∧ P t ∧ (j ∈ t → ¬ P (t.erase j)) := by
+      cases h : oracle (s.erase j) with
+      | true => exact ⟨Finset.erase_subset _ _, (horacle _).mp h, by simp⟩
+      | false =>
+        simp only [Bool.false_eq_true, ite_false]
+        exact ⟨Subset.rfl, hs, fun _ hp => by rw [(horacle _).mpr hp] at h; cases h⟩
+    obtain ⟨hts, ht, hj⟩ := hstep
     obtain ⟨hout, hpout, hmin, hlen⟩ := ih ht
     simp only [deleteCoordinates, List.length_cons]
-    refine ⟨hout.trans hts, hpout, ?_, congrArg Nat.succ hlen⟩
-    intro k hk hkout
+    refine ⟨hout.trans hts, hpout, fun k hk hkout => ?_, congrArg Nat.succ hlen⟩
     rcases List.mem_cons.mp hk with rfl | htail
-    · intro hp
-      exact hj (hout hkout) (hmono (Finset.erase_subset_erase _ hout) hp)
+    · exact fun hp => hj (hout hkout) (hmono (Finset.erase_subset_erase _ hout) hp)
     · exact hmin k htail hkout
 
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] [Fintype ι]
@@ -302,28 +256,21 @@ theorem deleteCoordinates_witness_line (W : Submodule K (ι → K)) (i : ι)
     ∃ c ∈ W, 0 ≤ c ∧ 0 < c i ∧
       (∀ j, c j ≠ 0 ↔ j ∈ (deleteCoordinates oracle order Finset.univ).1) ∧
       Module.finrank K (supportSlice W c) = 1 := by
-  have hmono {s t : Finset ι} (hsub : s ⊆ t) (h : s ∈ witnessSupports W i) :
-      t ∈ witnessSupports W i := by
-    obtain ⟨v, hvW, hv, hvi, hvz⟩ := h
-    exact ⟨v, hvW, hv, hvi, fun j hj => hvz j (fun hjs => hj (hsub hjs))⟩
-  obtain ⟨_, hout, hnecess, hlen⟩ := deleteCoordinates_spec hmono horacle order hs
-  obtain ⟨v, hvW, hv, hvi, hvout⟩ := hout
+  have hmono {s t : Finset ι} (hsub : s ⊆ t) :
+      s ∈ witnessSupports W i → t ∈ witnessSupports W i :=
+    fun ⟨v, hvW, hv, hvi, hvz⟩ => ⟨v, hvW, hv, hvi, fun j hj => hvz j fun hjs => hj (hsub hjs)⟩
+  obtain ⟨_, ⟨v, hvW, hv, hvi, hvout⟩, hnecess, hlen⟩ :=
+    deleteCoordinates_spec hmono horacle order hs
   obtain ⟨c, hcW, hc, hci, hcsupp, hdim⟩ := exists_witness_supportSlice_finrank_one W i hvW hv hvi
   have hpositive : 0 < c i := hci ▸ hvi
   have hzero j (hj : j ∉ (deleteCoordinates oracle order Finset.univ).1) : c j = 0 :=
     hcsupp j (hvout j hj)
-  refine ⟨hlen, c, hcW, hc, hpositive, ?_, hdim⟩
-  intro j
-  constructor
-  · exact fun h => not_not.mp fun hj => h (hzero j hj)
-  · intro hj hz
-    have hji : j ≠ i := by rintro rfl; exact hpositive.ne' hz
-    apply hnecess j (hcovers j hji) hj
-    refine ⟨c, hcW, hc, hpositive, ?_⟩
-    intro k hk
-    by_cases heq : k = j
-    · simpa [heq] using hz
-    · exact hzero k fun hkout => hk (Finset.mem_erase.mpr ⟨heq, hkout⟩)
+  refine ⟨hlen, c, hcW, hc, hpositive, fun j => ⟨fun h => not_not.mp fun hj => h (hzero j hj),
+    fun hj hz => hnecess j (hcovers j fun h => hpositive.ne' (h ▸ hz)) hj
+      ⟨c, hcW, hc, hpositive, fun k hk => ?_⟩⟩, hdim⟩
+  by_cases heq : k = j
+  · exact heq ▸ hz
+  · exact hzero k fun hkout => hk (Finset.mem_erase.mpr ⟨heq, hkout⟩)
 
 /-- Testing every non-anchor coordinate once recovers a 1-dimensional witness line in exactly
 `n - 1` oracle queries. -/
@@ -379,23 +326,16 @@ theorem normalizeGenerator {W : Submodule K (Fin n → K)} (i : Fin n)
     (hdim : Module.finrank K W = 1) {g c : Fin n → K} (hg : g ∈ W) (hn : g ≠ 0)
     (hc : c ∈ W) (hc₀ : 0 ≤ c) (hi : 0 < c i) :
     g i ≠ 0 ∧ (fun j => g j / g i) ∈ W ∧ 0 ≤ (fun j => g j / g i) ∧ g i / g i = 1 := by
-  have hs : W = K ∙ g := eq_span_singleton_of_mem_of_finrank_eq_one hdim hg hn
-  obtain ⟨a, ha⟩ := Submodule.mem_span_singleton.mp (hs ▸ hc)
+  obtain ⟨a, ha⟩ := Submodule.mem_span_singleton.mp
+    ((eq_span_singleton_of_mem_of_finrank_eq_one hdim hg hn) ▸ hc)
   have eq j : a * g j = c j := congrFun ha j
   have hgi : g i ≠ 0 := fun h => hi.ne' (by rw [← eq i, h, mul_zero])
   have ha₀ : a ≠ 0 := fun h => hi.ne' (by rw [← eq i, h, zero_mul])
-  refine ⟨hgi, ?_, ?_, div_self hgi⟩
-  · have heq : (fun j => g j / g i) = (g i)⁻¹ • g := by
-      funext j
-      exact div_eq_inv_mul _ _
-    rw [heq]
-    exact W.smul_mem _ hg
-  · intro j
-    have e : g j / g i = c j / c i := by
-      rw [← eq i, ← eq j, mul_div_mul_left _ _ ha₀]
-    change 0 ≤ g j / g i
-    rw [e]
-    exact div_nonneg (hc₀ j) hi.le
+  refine ⟨hgi, (show (fun j => g j / g i) = (g i)⁻¹ • g from
+      funext fun j => div_eq_inv_mul _ _) ▸ W.smul_mem _ hg, fun j => ?_, div_self hgi⟩
+  change 0 ≤ g j / g i
+  rw [← mul_div_mul_left (g j) (g i) ha₀, eq j, eq i]
+  exact div_nonneg (hc₀ j) hi.le
 
 /-- Correctness and exact `n`-query bound for `recoverWitness` over any linearly ordered field. -/
 theorem recoverWitness_spec (denote : R → Submodule K (Fin n → K)) (decide : R → Bool)
@@ -413,33 +353,23 @@ theorem recoverWitness_spec (denote : R → Submodule K (Fin n → K)) (decide :
     0 ≤ result.point ∧ result.point i = 1 ∧
     (∀ j, j ∉ result.allowed → result.point j = 0) := by
   let side := if decide original then original else complement original
-  let ask := fun s => decide (restrict side s)
-  let out := deleteCoordinates ask ((List.finRange n).erase i) Finset.univ
+  let out := deleteCoordinates (fun s => decide (restrict side s)) ((List.finRange n).erase i)
+    Finset.univ
   have win : ∃ x ∈ denote side, 0 ≤ x ∧ 0 < x i := by
     cases h : decide original with
     | true => simpa only [side, h, ite_true] using (oracle original).mp h
     | false =>
-      have no : ¬ ∃ x ∈ denote original, 0 ≤ x ∧ 0 < x i := by
-        intro h'
-        rw [(oracle original).mpr h'] at h
-        contradiction
-      have win' : ∃ x ∈ dotOrthogonal (denote original), 0 ≤ x ∧ 0 < x i := by
-        by_contra h'
-        exact no ((subspace_coordinate_alternative _ _).mpr h')
-      simpa only [side, h, Bool.false_eq_true, ite_false, dual] using win'
-  have hinit : Finset.univ ∈ witnessSupports (denote side) i := by
-    obtain ⟨x, hx, hn, hp⟩ := win
-    exact ⟨x, hx, hn, hp, fun j hj => (hj (Finset.mem_univ j)).elim⟩
-  have hdec s : ask s = true ↔ s ∈ witnessSupports (denote side) i := by
-    rw [show ask s = decide (restrict side s) from rfl, oracle]
-    constructor
-    · rintro ⟨x, h, nn, pos⟩
-      exact ⟨x, ((cut side s x).mp h).1, nn, pos, ((cut side s x).mp h).2⟩
-    · rintro ⟨x, h, nn, pos, supp⟩
-      exact ⟨x, (cut side s x).mpr ⟨h, supp⟩, nn, pos⟩
-  obtain ⟨hlen, c, hc, hn, hp, hs, hline⟩ := witness_line_in_pred_queries (denote side) i ask
-    hdec hinit
-  have hzero (j : Fin n) : c j = 0 ↔ j ∉ out.1 := by simpa [out] using (not_congr (hs j))
+      simpa only [side, h, Bool.false_eq_true, ite_false, dual] using
+        not_not.mp fun h' => by
+          have := (oracle original).mpr ((subspace_coordinate_alternative _ _).mpr h')
+          simp [h] at this
+  have hdec s : decide (restrict side s) = true ↔ s ∈ witnessSupports (denote side) i := by
+    rw [oracle]
+    exact ⟨fun ⟨x, h, nn, pos⟩ => ⟨x, ((cut side s x).mp h).1, nn, pos, ((cut side s x).mp h).2⟩,
+      fun ⟨x, h, nn, pos, supp⟩ => ⟨x, (cut side s x).mpr ⟨h, supp⟩, nn, pos⟩⟩
+  obtain ⟨hlen, c, hc, hn, hp, hs, hline⟩ := witness_line_in_pred_queries (denote side) i _ hdec
+    (let ⟨x, hx, hn, hp⟩ := win; ⟨x, hx, hn, hp, fun j hj => (hj (Finset.mem_univ j)).elim⟩)
+  have hzero (j : Fin n) : c j = 0 ↔ j ∉ out.1 := by simpa [out] using not_congr (hs j)
   have hid : denote (restrict side out.1) = supportSlice (denote side) c := by
     ext x
     rw [cut]
@@ -450,8 +380,7 @@ theorem recoverWitness_spec (denote : R → Submodule K (Fin n → K)) (decide :
   obtain ⟨hg, hg₀⟩ := basis _ hdim ⟨c, hcs, hn, hp⟩
   obtain ⟨_, normalized, hnn, hi⟩ := normalizeGenerator i hdim hg hg₀ hcs hn hp
   have endPoint := (cut side out.1 _).mp normalized
-  change (original :: out.2.map (restrict side)).length = n ∧ _
-  refine ⟨by simpa [out] using hlen, rfl, hdim, endPoint.1, hnn, hi, endPoint.2⟩
+  exact ⟨by simpa [recoverWitness, out] using hlen, rfl, hdim, endPoint.1, hnn, hi, endPoint.2⟩
 
 /-- Aggregate service-call bound across a list of subspace queries when each query uses at most
 `(restarts + 1) * h` lower-level calls. -/
@@ -506,42 +435,33 @@ theorem restrict_equations (u : Presentation K n) (s : Finset (Fin n)) (z : Fin 
       u.equations *ᵥ z = 0 ∧ ∀ j, j ∉ s → (u.output *ᵥ z) j = 0 := by
   have left (k : Fin u.rows) :
       ((u.restrict s).equations *ᵥ z) (Fin.castAdd n k) = (u.equations *ᵥ z) k := by
-    change Fin.append (fun r j => u.equations r j)
-      (fun j => if j ∈ s then 0 else u.output j) (Fin.castAdd n k) ⬝ᵥ z = u.equations k ⬝ᵥ z
-    rw [Fin.append_left]
+    simp only [restrict, Matrix.mulVec, Fin.append_left]
+    rfl
   have right (k : Fin n) : ((u.restrict s).equations *ᵥ z) (Fin.natAdd u.rows k) =
       if k ∈ s then (0 : K) else (u.output *ᵥ z) k := by
-    change Fin.append (fun r j => u.equations r j)
-      (fun j => if j ∈ s then 0 else u.output j) (Fin.natAdd u.rows k) ⬝ᵥ z = _
-    rw [Fin.append_right]
     by_cases hk : k ∈ s
-    · simp [hk]
-    · simp [hk, Matrix.mulVec]
-  constructor
-  · intro h
-    refine ⟨funext fun k => (left k).symm.trans (congrFun h _), fun j hj => ?_⟩
-    have h' := congrFun h (Fin.natAdd u.rows j)
-    rw [right j, ite_eq_right hj] at h'
-    exact h'
-  · rintro ⟨h, zout⟩
-    funext r
-    refine Fin.addCases (fun k => (left k).trans (congrFun h _)) (fun k => ?_) r
-    change ((u.restrict s).equations *ᵥ z) (Fin.natAdd u.rows k) = 0
-    rw [right]
-    split_ifs with hk
-    · rfl
-    · exact zout k hk
+    · simp [restrict, Matrix.mulVec, dotProduct, Fin.append_right, hk]
+    · simp only [restrict, Matrix.mulVec, Fin.append_right, hk, ite_false]
+      rfl
+  refine ⟨fun h => ⟨funext fun k => (left k).symm.trans (congrFun h _), fun j hj => ?_⟩,
+    fun ⟨h, zout⟩ => funext <| Fin.addCases (fun k => (left k).trans (congrFun h _)) fun k => by
+      rw [right]
+      split_ifs with hk
+      · rfl
+      · exact zout k hk⟩
+  have h' : ((u.restrict s).equations *ᵥ z) (Fin.natAdd u.rows j) = 0 := congrFun h _
+  rwa [right j, ite_eq_right hj] at h'
 
 /-- `Presentation.restrict` faithfully implements coordinate support restriction. -/
 theorem restrict_spec :
-    Restricts (denote (K := K) (n := n)) restrict := by
-  intro u s x
-  constructor
-  · rintro ⟨z, hz, rfl⟩
-    obtain ⟨h, hs⟩ := (restrict_equations u s z).mp hz
-    exact ⟨⟨z, h, rfl⟩, hs⟩
-  · rintro ⟨⟨z, h, rfl⟩, hz⟩
-    exact ⟨z, (restrict_equations u s z).mpr ⟨h, hz⟩, rfl⟩
+    Restricts (denote (K := K) (n := n)) restrict := fun u s x =>
+  ⟨by
+      rintro ⟨z, hz, rfl⟩
+      obtain ⟨h, hs⟩ := (restrict_equations u s z).mp hz
+      exact ⟨⟨z, h, rfl⟩, hs⟩,
+   by
+      rintro ⟨⟨z, h, rfl⟩, hz⟩
+      exact ⟨z, (restrict_equations u s z).mpr ⟨h, hz⟩, rfl⟩⟩
 
 /-- Augmented system enforcing `(u.output *ᵥ z) i = 1` and `u.equations *ᵥ z = 0`. -/
 @[expose] def anchorMatrix (u : Presentation K n) (i : Fin n) :
@@ -554,12 +474,9 @@ theorem restrict_spec :
 /-- Equivalence between `anchorMatrix *ᵥ z = anchorRhs` and normalized membership in `u.denote`. -/
 theorem anchor_equations (u : Presentation K n) (i : Fin n) (z : Fin u.nVars → K) :
     u.anchorMatrix i *ᵥ z = anchorRhs u.rows ↔
-      (u.output *ᵥ z) i = 1 ∧ u.equations *ᵥ z = 0 := by
-  constructor
-  · intro h
-    exact ⟨congrFun h 0, funext fun j => congrFun h j.succ⟩
-  · rintro ⟨hi, h⟩
-    exact funext fun j => Fin.cases hi (fun k => congrFun h k) j
+      (u.output *ᵥ z) i = 1 ∧ u.equations *ᵥ z = 0 :=
+  ⟨fun h => ⟨congrFun h 0, funext fun j => congrFun h j.succ⟩,
+   fun ⟨hi, h⟩ => funext <| Fin.cases hi (congrFun h)⟩
 
 /-- Presentation of the column space `range B.mulVecLin`. -/
 @[expose] def fromColumns (B : Matrix (Fin n) (Fin t) K) : Presentation K n :=
@@ -571,29 +488,27 @@ theorem anchor_equations (u : Presentation K n) (i : Fin n) (z : Fin u.nVars →
 
 @[simp, scoped grind =]
 theorem denote_columns (B : Matrix (Fin n) (Fin t) K) :
-    (fromColumns B).denote = LinearMap.range B.mulVecLin := by
-  ext x
-  change (∃ z : Fin t → K, (0 : Matrix (Fin 0) (Fin t) K) *ᵥ z = 0 ∧ B *ᵥ z = x) ↔ _
-  simp only [Matrix.zero_mulVec, true_and]
-  rfl
+    (fromColumns B).denote = LinearMap.range B.mulVecLin :=
+  Submodule.ext fun x => by
+    change (∃ z : Fin t → K, (0 : Matrix (Fin 0) (Fin t) K) *ᵥ z = 0 ∧ B *ᵥ z = x) ↔ _
+    simp only [Matrix.zero_mulVec, true_and]
+    rfl
 
 @[simp, scoped grind =]
 theorem denote_kernel {r : ℕ} (B : Matrix (Fin r) (Fin n) K) :
-    (fromKernel B).denote = LinearMap.ker B.mulVecLin := by
-  ext x
-  change (∃ z, B *ᵥ z = 0 ∧ (1 : Matrix (Fin n) (Fin n) K) *ᵥ z = x) ↔ B *ᵥ x = 0
-  simp
+    (fromKernel B).denote = LinearMap.ker B.mulVecLin :=
+  Submodule.ext fun x => by simp [fromKernel]
 
 /-- The transpose kernel presents the `dotOrthogonal` complement of the column space of `B`. -/
 theorem transpose_kernel (B : Matrix (Fin n) (Fin t) K) :
     (fromKernel Bᵀ).denote = dotOrthogonal (fromColumns B).denote := by
   rw [denote_kernel, denote_columns]
-  ext x
-  change Bᵀ *ᵥ x = 0 ↔ ∀ y ∈ LinearMap.range B.mulVecLin, x ⬝ᵥ y = 0
-  constructor
+  refine Submodule.ext fun x => ⟨?_, ?_⟩
   · rintro h _ ⟨z, rfl⟩
     change x ⬝ᵥ (B *ᵥ z) = 0
-    rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, h, zero_dotProduct]
+    rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose]
+    change Bᵀ *ᵥ x = 0 at h
+    rw [h, zero_dotProduct]
   · intro h
     apply dotProduct_eq_zero
     intro z
@@ -612,14 +527,12 @@ theorem transpose_kernel (B : Matrix (Fin n) (Fin t) K) :
 theorem generator_spec [LinearOrder K] [IsStrictOrderedRing K] (u : Presentation K n) (i : Fin n)
     (h : ∃ x ∈ u.denote, x i ≠ 0) :
     generator i u ∈ u.denote ∧ generator i u i = 1 := by
-  obtain ⟨x, ⟨z, hz, hx⟩, hi⟩ := h
+  obtain ⟨x, ⟨z, hz, rfl⟩, hi⟩ := h
   change u.equations *ᵥ z = 0 at hz
-  change u.output *ᵥ z = x at hx
-  have hex : ∃ y, u.anchorMatrix i *ᵥ y = anchorRhs u.rows := by
-    refine ⟨(x i)⁻¹ • z, (anchor_equations u i _).mpr ⟨?_, ?_⟩⟩
-    · simp [Matrix.mulVec_smul, hx, hi]
-    · simp [Matrix.mulVec_smul, hz]
-  obtain ⟨y, hy⟩ := Elimination.solve_complete _ _ hex
+  change (u.output *ᵥ z) i ≠ 0 at hi
+  obtain ⟨y, hy⟩ := Elimination.solve_complete _ _
+    ⟨((u.output *ᵥ z) i)⁻¹ • z, (anchor_equations u i _).mpr
+      ⟨by simp [Matrix.mulVec_smul, hi], by simp [Matrix.mulVec_smul, hz]⟩⟩
   obtain ⟨hanchor, hker⟩ := (anchor_equations u i y).mp (Elimination.solve_sound _ _ _ hy)
   simpa only [generator, hy, Elimination.tabulateVec_eq] using
     And.intro ((mem_denote u _).mpr ⟨y, hker, rfl⟩) hanchor
@@ -644,15 +557,11 @@ theorem recoverColumns_spec (decide : Presentation K n → Bool) (B : Matrix (Fi
     let side := if r.primal then fromColumns B else fromKernel Bᵀ
     r.queries.length = n ∧ r.primal = decide (fromColumns B) ∧
     Module.finrank K (side.restrict r.allowed).denote = 1 ∧ r.point ∈ side.denote ∧
-    0 ≤ r.point ∧ r.point i = 1 ∧ (∀ j, j ∉ r.allowed → r.point j = 0) := by
-  apply recoverWitness_spec (denote := denote) (dual := transpose_kernel B) (cut := restrict_spec)
-    (oracle := oracle)
-  intro u _ h
-  obtain ⟨x, hx, _, hi⟩ := h
-  obtain ⟨hg, hi'⟩ := generator_spec u i ⟨x, hx, hi.ne'⟩
-  refine ⟨hg, fun zero => one_ne_zero (α := K) ?_⟩
-  rw [← hi', zero]
-  rfl
+    0 ≤ r.point ∧ r.point i = 1 ∧ (∀ j, j ∉ r.allowed → r.point j = 0) :=
+  recoverWitness_spec denote decide _ restrict (generator i) (fromColumns B) i
+    (transpose_kernel B) restrict_spec oracle fun u _ ⟨x, hx, _, hi⟩ =>
+      let ⟨hg, hi'⟩ := generator_spec u i ⟨x, hx, hi.ne'⟩
+      ⟨hg, fun zero => one_ne_zero (α := K) (hi'.symm.trans (congrFun zero i))⟩
 
 /-- Explicit column matrix whose range equals `range (slackMap A b)`. -/
 @[expose] def slackColumns (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) :
@@ -665,9 +574,8 @@ theorem slackColumns_mulVec (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) (z 
     slackColumns A b *ᵥ z = slackMap A b (z 0, Fin.tail z) := by
   ext i
   refine Fin.cases ?_ (fun j => ?_) i
-  · change (Fin.cons 1 (fun _ : Fin d => (0 : K)) ⬝ᵥ z) = z 0
-    simp [dotProduct, Fin.sum_univ_succ]
-  · change (Fin.cons (b j) (fun a => -A j a) ⬝ᵥ z) = z 0 * b j - A j ⬝ᵥ Fin.tail z
+  · simp [slackColumns, slackMap, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
+  · change Fin.cons (b j) (fun a => -A j a) ⬝ᵥ z = z 0 * b j - A j ⬝ᵥ Fin.tail z
     simp only [dotProduct, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, neg_mul,
       Finset.sum_neg_distrib, Fin.tail]
     ring
@@ -675,26 +583,20 @@ theorem slackColumns_mulVec (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) (z 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- The column space of `slackColumns A b` equals `range (slackMap A b)`. -/
 theorem slackColumns_range (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) :
-    LinearMap.range (slackColumns A b).mulVecLin = LinearMap.range (slackMap A b) := by
-  ext w
-  constructor
-  · rintro ⟨z, rfl⟩
-    exact ⟨(z 0, Fin.tail z), (slackColumns_mulVec A b z).symm⟩
-  · rintro ⟨⟨β, u⟩, rfl⟩
-    refine ⟨Fin.cons β u, ?_⟩
-    change slackColumns A b *ᵥ Fin.cons β u = _
-    simp [slackColumns_mulVec]
+    LinearMap.range (slackColumns A b).mulVecLin = LinearMap.range (slackMap A b) :=
+  Submodule.ext fun _ =>
+    ⟨fun ⟨z, hz⟩ => ⟨(z 0, Fin.tail z), (slackColumns_mulVec A b z).symm.trans hz⟩,
+     fun ⟨⟨β, u⟩, h⟩ => ⟨Fin.cons β u, by simpa [slackColumns_mulVec] using h⟩⟩
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- A 1-dimensional subspace contains at most one vector with `i`-th coordinate equal to `1`. -/
 theorem marked_line_unique (W : Submodule K (Fin n → K)) (i : Fin n)
     (h : Module.finrank K W = 1) {x y : Fin n → K} (hx : x ∈ W) (hy : y ∈ W)
     (hxi : x i = 1) (hyi : y i = 1) : x = y := by
-  have hx₀ : x ≠ 0 := fun e => one_ne_zero (α := K) (by rw [← hxi, e]; rfl)
-  have line := eq_span_singleton_of_mem_of_finrank_eq_one h hx hx₀
-  obtain ⟨a, ha⟩ := Submodule.mem_span_singleton.mp (line ▸ hy)
-  have hi : a * x i = y i := congrFun ha i
-  have ha₁ : a = 1 := by simpa [hxi, hyi] using hi
+  obtain ⟨a, ha⟩ := Submodule.mem_span_singleton.mp
+    ((eq_span_singleton_of_mem_of_finrank_eq_one h hx
+      fun e => one_ne_zero (α := K) (hxi.symm.trans (congrFun e i))) ▸ hy)
+  have ha₁ : a = 1 := by simpa [hxi, hyi] using congrFun ha i
   simpa [ha₁] using ha
 
 /-- Primal slack-space presentation for `A *ᵥ x ≤ b`. -/
@@ -722,17 +624,13 @@ theorem decodePrimal (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) (w : Fin (
   rw [primalPresentation, denote_columns, slackColumns_range] at hw
   obtain ⟨⟨β, u⟩, hu⟩ := hw
   have hβ : β = 1 := (congrFun hu 0).trans hi
-  have hAu : A *ᵥ u = b - Fin.tail w := by
-    funext j
-    have he := congrFun hu j.succ
-    change β * b j - (A *ᵥ u) j = w j.succ at he
-    change (A *ᵥ u) j = b j - w j.succ
+  have hAu : A *ᵥ u = b - Fin.tail w := funext fun j => by
+    have he : β * b j - (A *ᵥ u) j = w j.succ := congrFun hu j.succ
     rw [hβ, one_mul] at he
+    change (A *ᵥ u) j = b j - w j.succ
     linarith only [he]
   obtain ⟨x, hx⟩ := Elimination.solve_complete _ _ ⟨u, hAu⟩
-  refine ⟨x, hx, ?_⟩
-  rw [Elimination.solve_sound _ _ _ hx]
-  exact fun j => sub_le_self _ (hn j.succ)
+  exact ⟨x, hx, (Elimination.solve_sound _ _ _ hx).trans_le fun j => sub_le_self _ (hn j.succ)⟩
 
 /-- Uniqueness on the recovered dual line forces any normalized sub-supported Farkas certificate
 to coincide with `Fin.tail w`, thereby establishing sparsity of the returned vector itself. -/
@@ -742,23 +640,13 @@ theorem sameNormalizedMultiplier (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K
     (hrank : Module.finrank K ((dualPresentation A b).restrict S).denote = 1)
     (z : Fin m → K) (hAz : Aᵀ *ᵥ z = 0) (hbz : b ⬝ᵥ z = -1)
     (hs : Function.support z ⊆ Function.support (Fin.tail w)) : Fin.tail w = z := by
-  let z' : Fin (m + 1) → K := Fin.cons 1 z
-  have hwS := (restrict_spec (dualPresentation A b) S w).mpr ⟨hw, hz⟩
-  have hz'S : z' ∈ ((dualPresentation A b).restrict S).denote := by
-    apply (restrict_spec _ _ _).mpr
-    constructor
-    · exact (mem_dualPresentation A b z').mpr (by simpa [z'] using And.intro hAz hbz)
-    · intro j
-      refine Fin.cases ?_ (fun k hk => ?_) j
-      · intro h0
-        exact False.elim (one_ne_zero (α := K) (hi.symm.trans (hz 0 h0)))
-      · change z k = 0
-        by_contra hnon
-        exact hs hnon (hz k.succ hk)
-  have him : w = z' := marked_line_unique _ 0 hrank hwS hz'S hi rfl
-  rw [him]
-  funext j
-  rfl
+  have hz'S : Fin.cons 1 z ∈ ((dualPresentation A b).restrict S).denote :=
+    (restrict_spec _ _ _).mpr ⟨(mem_dualPresentation A b _).mpr (by simpa using And.intro hAz hbz),
+      Fin.cases (fun h0 => (one_ne_zero (α := K) (hi.symm.trans (hz 0 h0))).elim)
+        (fun k hk => by_contra fun hnon => hs hnon (hz k.succ hk))⟩
+  have him := marked_line_unique _ 0 hrank
+    ((restrict_spec (dualPresentation A b) S w).mpr ⟨hw, hz⟩) hz'S hi rfl
+  exact him ▸ rfl
 
 /-- Decode a recovered dual line generator into a normalized sparse Farkas certificate with
 support cardinality at most `A.rank + 1`. -/
@@ -771,11 +659,9 @@ theorem decodeDual (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) (w : Fin (m 
   obtain ⟨hA, hb⟩ := (mem_dualPresentation A b w).mp hw
   rw [hi] at hb
   have hy : 0 ≤ Fin.tail w := fun j => hn j.succ
-  refine ⟨hy, hA, hb, ?_⟩
   obtain ⟨z, _, hAz, hbz, hcard, hs⟩ := sparse_certificate_supported A b (Fin.tail w) hy hA
     (hb.trans_lt neg_one_lt_zero)
-  have ht := sameNormalizedMultiplier A b w S hw hi hz hrank z hAz hbz hs
-  simpa [ht] using hcard
+  exact ⟨hy, hA, hb, (sameNormalizedMultiplier A b w S hw hi hz hrank z hAz hbz hs).symm ▸ hcard⟩
 
 /-- Result of oracle-based LP feasibility recovery: either a primal point or a Farkas vector,
 paired with the transcript of subspace presentations queried. -/
@@ -808,31 +694,20 @@ theorem solveLP_spec (decide : Presentation K (m + 1) → Bool)
         (Finset.univ.filter fun j => y j ≠ 0).card ≤ A.rank + 1) := by
   let r := recoverColumns decide (slackColumns A b) 0
   obtain ⟨hlen, _, hdim, hm, hn, hi, hz⟩ := recoverColumns_spec decide (slackColumns A b) 0 oracle
-  change r.point ∈ (if r.primal then primalPresentation A b else dualPresentation A b).denote at hm
-  change Module.finrank K
-    ((if r.primal then primalPresentation A b else dualPresentation A b).restrict r.allowed).denote
-      = 1 at hdim
-  have hvalue : (solveLP decide A b).value = if r.primal then
-      (Elimination.solve A (b - Fin.tail r.point)).map Sum.inl
-      else some (Sum.inr (Fin.tail r.point)) := rfl
   refine ⟨hlen, ?_⟩
   cases hp : r.primal with
   | true =>
-    left
-    have hw : r.point ∈ (primalPresentation A b).denote := by simpa only [hp, ite_true] using hm
-    obtain ⟨x, hx, ok⟩ := decodePrimal A b r.point hw hn hi
-    exact ⟨x, by rw [hvalue]; simp [hp, hx], ok⟩
+    dsimp only [r] at hp
+    simp only [hp, ite_true] at hm
+    obtain ⟨x, hx, ok⟩ := decodePrimal A b r.point hm hn hi
+    exact Or.inl ⟨x, by simp [solveLP, r, hp, hx], ok⟩
   | false =>
-    right
-    have hw : r.point ∈ (dualPresentation A b).denote := by
-      simpa only [hp, Bool.false_eq_true, ite_false] using hm
-    have hd : Module.finrank K ((dualPresentation A b).restrict r.allowed).denote = 1 := by
-      have sideEq : (if r.primal then primalPresentation A b else dualPresentation A b) =
-          dualPresentation A b := by simp [hp]
-      exact (congrArg (fun side : Presentation K (m + 1) =>
-        Module.finrank K (side.restrict r.allowed).denote) sideEq).symm.trans hdim
-    exact ⟨Fin.tail r.point, by rw [hvalue]; simp [hp],
-      decodeDual A b r.point r.allowed hw hn hi hz hd⟩
+    have hpres : (if r.primal = true then Presentation.fromColumns (slackColumns A b)
+        else Presentation.fromKernel (slackColumns A b)ᵀ) = dualPresentation A b := by
+      simp [hp, dualPresentation]
+    rw [hpres] at hm hdim
+    exact Or.inr ⟨Fin.tail r.point, by simp [solveLP, r, hp],
+      decodeDual A b r.point r.allowed hm hn hi hz hdim⟩
 
 omit [IsStrictOrderedRing K] in
 /-- Total service-call bound across the `m + 1` subspace queries issued by `solveLP`. -/
@@ -846,8 +721,7 @@ theorem solveLP_service_bound (decide : Presentation K (m + 1) → Bool)
       deleteCoordinates_queries_length]
     simpa only [List.length_finRange] using
       List.length_erase_add_one (List.mem_finRange (0 : Fin (m + 1)))
-  have hs := serviceCalls_le calls (solveLP decide A b).queries restarts h bounded
-  simpa only [hlen] using hs
+  simpa only [hlen] using serviceCalls_le calls (solveLP decide A b).queries restarts h bounded
 
 end PresentationLP
 

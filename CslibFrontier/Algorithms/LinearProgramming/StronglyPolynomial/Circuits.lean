@@ -13,7 +13,6 @@ public import Mathlib.Data.Finset.Max
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SupportRecovery
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -96,60 +95,35 @@ theorem exists_circuit_columns {K ι : Type*} [Field K] [Finite ι] {k : ℕ}
   classical
   let : Fintype ι := Fintype.ofFinite ι
   let T : Set ι := {j | j = i ∨ x j = 0}
-  have hi : i ∈ T := Or.inl rfl
   let A := D.submatrix id (Subtype.val : T → ι)
-  have hA : Function.Injective A.vecMul := by
-    change Function.Injective A.vecMulLinear
-    apply LinearMap.ker_eq_bot.mp
-    apply LinearMap.ker_eq_bot'.mpr
-    intro u hu
-    exact hker u (congrFun hu ⟨i, hi⟩) fun j hj => congrFun hu ⟨j, Or.inr hj⟩
-  have himage (s : Set ι) : Set.range (fun j : s => D.col j.val) = D.col '' s := by
-    ext v; simp
-  have hT : span K (D.col '' T) = ⊤ := by
-    apply Submodule.eq_top_of_finrank_eq
+  have hA : Function.Injective A.vecMul := fun u v huv => sub_eq_zero.mp <|
+    have h0 : (u - v) ᵥ* A = 0 := (Matrix.sub_vecMul ..).trans (sub_eq_zero.mpr huv)
+    hker (u - v) (congrFun h0 ⟨i, Or.inl rfl⟩) fun j hj => congrFun h0 ⟨j, Or.inr hj⟩
+  have himage (s : Set ι) : Set.range (fun j : s => D.col j.val) = D.col '' s := by ext v; simp
+  have hT : span K (D.col '' T) = ⊤ := Submodule.eq_top_of_finrank_eq <| by
     have h := (Matrix.vecMul_injective_iff.mp hA).rank_matrix
     rw [← A.finrank_span_range_col] at h
-    change Module.finrank K (span K (Set.range (fun j : T => D.col j.val))) = _ at h
-    rw [← himage T, Module.finrank_fintype_fun_eq_card]
-    exact h
-  have hcol : D.col i ≠ 0 := by
-    obtain ⟨w, hw⟩ := (show x ∈ LinearMap.range D.vecMulLinear by rwa [range_vecMulLinear])
-    intro h
-    apply hxi
-    rw [← hw]
-    change w ⬝ᵥ D.col i = 0
-    rw [h, dotProduct_zero]
-  have hli : LinearIndepOn K D.col {i} := (linearIndepOn_singleton_iff K).mpr hcol
-  have hsub : {i} ⊆ T := Set.singleton_subset_iff.mpr hi
+    exact (himage T ▸ h).trans (Module.finrank_fintype_fun_eq_card K).symm
+  have hli : LinearIndepOn K D.col {i} := (linearIndepOn_singleton_iff K).mpr fun h => by
+    obtain ⟨w, hw⟩ := (range_vecMulLinear D).symm ▸ hx
+    exact hxi (hw ▸ show w ⬝ᵥ D.col i = 0 by rw [h, dotProduct_zero])
+  have hsub : {i} ⊆ T := Set.singleton_subset_iff.mpr (Or.inl rfl)
   let B := hli.extend hsub
   have hB : LinearIndepOn K D.col B := hli.linearIndepOn_extend hsub
-  have hBspan : span K (D.col '' B) = ⊤ := (hli.span_image_extend_eq_span_image hsub).trans hT
   have hcard : Fintype.card B = k + 1 := by
     have h := finrank_span_eq_card hB.linearIndependent
-    rw [himage, hBspan] at h
+    rw [himage, (hli.span_image_extend_eq_span_image hsub).trans hT] at h
     simpa using h.symm
-  let b : B := ⟨i, hli.subset_extend hsub (Set.mem_singleton i)⟩
   let e : Fin (k + 1) ≃ B := (Fintype.equivFinOfCardEq hcard).symm
-  let p := e.trans (Equiv.swap (e (Fin.last k)) b)
-  have hlast : p (Fin.last k) = b := by simp [p]
+  let p := e.trans (Equiv.swap (e (Fin.last k)) ⟨i, hli.subset_extend hsub (Set.mem_singleton i)⟩)
   let J : Fin k → ι := fun q => (p q.castSucc).val
-  have hJ : Fin.lastCases i J = fun q => (p q).val := by
-    funext q
-    refine Fin.lastCases ?_ (fun j => ?_) q
-    · simp [hlast, b]
-    · simp [J]
-  refine ⟨J, Subtype.val_injective.comp (p.injective.comp (Fin.castSucc_injective k)), ?_, ?_⟩
-  · intro q
-    rcases hli.extend_subset hsub (p q.castSucc).property with he | he
-    · have hsame : p q.castSucc = p (Fin.last k) := by rw [hlast]; exact Subtype.ext he
-      exact (Fin.ne_of_lt (Fin.castSucc_lt_last q) (p.injective hsame)).elim
-    · exact he
-  · apply IsUnit.ne_zero
-    apply (Matrix.isUnit_iff_isUnit_det _).mp
-    apply Matrix.linearIndependent_col_iff_isUnit.mp
-    rw [hJ]
-    exact hB.linearIndependent.comp p p.injective
+  have hJ : Fin.lastCases i J = fun q => (p q).val :=
+    funext <| Fin.lastCases (by simp [p]) fun _ => by simp [J]
+  refine ⟨J, Subtype.val_injective.comp (p.injective.comp (Fin.castSucc_injective k)), fun q =>
+    (hli.extend_subset hsub (p q.castSucc).property).resolve_left fun he =>
+      Fin.ne_of_lt (Fin.castSucc_lt_last q) (p.injective (Subtype.ext (he.trans (by simp [p])))),
+    IsUnit.ne_zero <| (Matrix.isUnit_iff_isUnit_det _).mp <|
+      Matrix.linearIndependent_col_iff_isUnit.mp <| hJ ▸ hB.linearIndependent.comp p p.injective⟩
 
 /-- Any nonsingular `k × k` prefix minor extends by a new column `j ∉ range J` to a nonsingular
 `(k + 1) × (k + 1)` minor whenever the `k + 1` rows of `D` are linearly independent. -/
@@ -160,39 +134,24 @@ theorem exists_nonsingular_column_extension {K ι : Type*} [Field K] [Finite ι]
   classical
   let : Fintype ι := Fintype.ofFinite ι
   let v := D.col ∘ J
-  have hv : LinearIndependent K v := by
-    let restrictRows : (Fin (k + 1) → K) →ₗ[K] (Fin k → K) :=
-      LinearMap.pi fun r => LinearMap.proj r.castSucc
-    apply LinearIndependent.of_comp restrictRows
-    exact Matrix.linearIndependent_cols_of_det_ne_zero hJ
-  have hspan : span K (Set.range D.col) = ⊤ := by
-    apply Submodule.eq_top_of_finrank_eq
+  have hv : LinearIndependent K v := LinearIndependent.of_comp
+    (LinearMap.pi fun r : Fin k => LinearMap.proj (R := K) r.castSucc)
+    (Matrix.linearIndependent_cols_of_det_ne_zero hJ)
+  have hspan : span K (Set.range D.col) = ⊤ := Submodule.eq_top_of_finrank_eq <| by
     rw [D.finrank_span_range_col, hD.rank_matrix, Module.finrank_fintype_fun_eq_card]
-  have hproper : span K (Set.range v) ≠ ⊤ := by
-    intro ht
-    have h := finrank_span_eq_card hv
-    rw [ht] at h
-    simp at h
-  obtain ⟨j, hj⟩ : ∃ j, D.col j ∉ span K (Set.range v) := by
-    by_contra h
-    push Not at h
-    apply hproper
-    apply top_unique
-    rw [← hspan]
-    exact Submodule.span_le.mpr (Set.range_subset_iff.mpr h)
-  refine ⟨j, ?_, ?_⟩
-  · rintro ⟨q, rfl⟩
-    exact hj (Submodule.subset_span (Set.mem_range_self q))
-  · have hs : (D.submatrix id (Fin.lastCases j J)).col = Fin.snoc v (D.col j) := by
-      funext q
-      refine Fin.lastCases ?_ (fun r => ?_) q
-      · funext a; simp [Matrix.col, Matrix.submatrix]
-      · funext a; simp [Matrix.col, Matrix.submatrix, v, Function.comp_def]
-    apply IsUnit.ne_zero
-    apply (Matrix.isUnit_iff_isUnit_det _).mp
-    apply Matrix.linearIndependent_col_iff_isUnit.mp
-    rw [hs]
-    exact linearIndependent_finSnoc.mpr ⟨hv, hj⟩
+  obtain ⟨j, hj⟩ : ∃ j, D.col j ∉ span K (Set.range v) := by_contra fun h => by
+    have ht := top_unique (hspan ▸ Submodule.span_le.mpr
+      (Set.range_subset_iff.mpr fun j => not_not.mp fun hn => h ⟨j, hn⟩))
+    have hcard := finrank_span_eq_card hv
+    rw [ht] at hcard
+    simp at hcard
+  have hs : (D.submatrix id (Fin.lastCases j J)).col = Fin.snoc v (D.col j) :=
+    funext <| Fin.lastCases (funext fun _ => by simp [Matrix.col, Matrix.submatrix])
+      fun _ => funext fun _ => by
+        simp [Matrix.col, Matrix.submatrix, v, Function.comp_def, Matrix.transpose_apply]
+  exact ⟨j, fun ⟨q, hq⟩ => hj (hq ▸ Submodule.subset_span (Set.mem_range_self q)),
+    IsUnit.ne_zero <| (Matrix.isUnit_iff_isUnit_det _).mp <|
+      Matrix.linearIndependent_col_iff_isUnit.mp <| hs ▸ linearIndependent_finSnoc.mpr ⟨hv, hj⟩⟩
 
 end ColumnSelection
 
@@ -216,9 +175,7 @@ theorem circuitMinor_eq_vecMul [CommRing K] (D : Matrix (Fin (k + 1)) ι K) (J :
   simp only [Fin.val_last, Matrix.submatrix_apply, id_eq, Fin.lastCases_last,
     Matrix.submatrix_submatrix, Function.comp_def, Fin.succAbove_last, Fin.lastCases_castSucc,
     Matrix.vecMul, dotProduct]
-  apply Finset.sum_congr rfl
-  intro i _
-  ring
+  exact Finset.sum_congr rfl fun _ _ => by ring
 
 /-- Every `circuitMinor D J` lies in the row span of `D`. -/
 theorem circuitMinor_mem_rowSpan [CommRing K] (D : Matrix (Fin (k + 1)) ι K) (J : Fin k → ι) :
@@ -229,19 +186,14 @@ theorem circuitMinor_mem_rowSpan [CommRing K] (D : Matrix (Fin (k + 1)) ι K) (J
 /-- `circuitMinor D J` vanishes on every column in `J`. -/
 @[simp]
 theorem circuitMinor_of_mem_columns [CommRing K] (D : Matrix (Fin (k + 1)) ι K)
-    (J : Fin k → ι) (u : Fin k) : circuitMinor D J (J u) = 0 := by
-  apply Matrix.det_zero_of_column_eq (Fin.ne_of_lt (Fin.castSucc_lt_last u))
-  intro r
-  simp
+    (J : Fin k → ι) (u : Fin k) : circuitMinor D J (J u) = 0 :=
+  Matrix.det_zero_of_column_eq (Fin.ne_of_lt (Fin.castSucc_lt_last u)) fun _ => by simp
 
 /-- Taking a row prefix preserves membership in the ambient row span of `D`. -/
 theorem circuitMinor_rowPrefix_mem_rowSpan [CommRing K] {ρ : Type*} (D : Matrix ρ ι K)
     (rows : Fin (k + 1) → ρ) (J : Fin k → ι) :
-    circuitMinor (D.submatrix rows id) J ∈ span K (Set.range D.row) := by
-  apply Submodule.span_mono (s := Set.range (D.submatrix rows id).row) _
-    (circuitMinor_mem_rowSpan _ J)
-  rintro _ ⟨r, rfl⟩
-  exact ⟨rows r, rfl⟩
+    circuitMinor (D.submatrix rows id) J ∈ span K (Set.range D.row) :=
+  Submodule.span_mono (by rintro _ ⟨r, rfl⟩; exact ⟨rows r, rfl⟩) (circuitMinor_mem_rowSpan _ J)
 
 private theorem eq_of_restrict_columns [Field K] (D : Matrix (Fin (k + 1)) ι K)
     (cols : Fin (k + 1) → ι) {x y : ι → K} (hx : x ∈ span K (Set.range D.row))
@@ -250,24 +202,23 @@ private theorem eq_of_restrict_columns [Field K] (D : Matrix (Fin (k + 1)) ι K)
   rw [← range_vecMulLinear] at hx hy
   obtain ⟨u, rfl⟩ := hx
   obtain ⟨v, rfl⟩ := hy
-  have h : (u ᵥ* (D.submatrix id cols)) = v ᵥ* (D.submatrix id cols) := funext hxy
-  have huv := (Matrix.vecMul_injective_iff.mpr
-    (Matrix.linearIndependent_rows_of_det_ne_zero hcols)) h
-  rw [huv]
+  exact congrArg (· ᵥ* D) <|
+    Matrix.vecMul_injective_iff.mpr
+      (Matrix.linearIndependent_rows_of_det_ne_zero hcols) (funext hxy)
 
 /-- Any row-space vector vanishing on `J` is a scalar multiple of `circuitMinor D J` whenever
 `circuitMinor D J i ≠ 0`. -/
 theorem eq_smul_circuitMinor [Field K] (D : Matrix (Fin (k + 1)) ι K) (J : Fin k → ι)
     (i : ι) (x : ι → K) (hx : x ∈ span K (Set.range D.row)) (hz : ∀ t, x (J t) = 0)
-    (hi : circuitMinor D J i ≠ 0) : x = (x i / circuitMinor D J i) • circuitMinor D J := by
-  let cols : Fin (k + 1) → ι := Fin.lastCases (motive := fun _ => ι) i J
-  refine eq_of_restrict_columns D cols hx
-    (Submodule.smul_mem _ (x i / circuitMinor D J i) (circuitMinor_mem_rowSpan D J))
-    (show (D.submatrix id cols).det ≠ 0 from hi) ?_
-  intro t
-  refine Fin.lastCases ?_ (fun u => ?_) t
-  · simp [cols, hi]
-  · simp [cols, hz]
+    (hi : circuitMinor D J i ≠ 0) : x = (x i / circuitMinor D J i) • circuitMinor D J :=
+  eq_of_restrict_columns D (Fin.lastCases i J) hx
+    (Submodule.smul_mem _ _ (circuitMinor_mem_rowSpan D J))
+    (show (D.submatrix id (Fin.lastCases i J)).det ≠ 0 from hi) <|
+    Fin.lastCases
+      (by simp only [Fin.lastCases_last, Pi.smul_apply, smul_eq_mul, div_mul_cancel₀ _ hi])
+      fun u => by
+        simp only [Fin.lastCases_castSucc, hz, Pi.smul_apply, circuitMinor_of_mem_columns,
+          smul_zero]
 
 /-- Either `circuitMinor D J` or its negation is nonnegative and positive at `i`. -/
 theorem circuitMinor_or_neg_nonnegative [Field K] [LinearOrder K] [IsStrictOrderedRing K]
@@ -277,19 +228,14 @@ theorem circuitMinor_or_neg_nonnegative [Field K] [LinearOrder K] [IsStrictOrder
     (0 ≤ circuitMinor D J ∧ 0 < circuitMinor D J i) ∨
       (0 ≤ -(circuitMinor D J) ∧ 0 < -circuitMinor D J i) := by
   have hx' := eq_smul_circuitMinor D J i x hx hz hi
+  have hmul (j : ι) : 0 ≤ (x i / circuitMinor D J i) * circuitMinor D J j := by
+    have h := hpos j
+    rw [congrFun hx' j] at h
+    exact h
   rcases lt_or_gt_of_ne hi with hi | hi
-  · right
-    refine ⟨fun j => ?_, neg_pos.mpr hi⟩
-    have hj := hpos j
-    rw [congrFun hx' j] at hj
-    change 0 ≤ (x i / circuitMinor D J i) * circuitMinor D J j at hj
-    exact neg_nonneg.mpr (nonpos_of_mul_nonneg_right hj (div_neg_of_pos_of_neg hxi hi))
-  · left
-    refine ⟨fun j => ?_, hi⟩
-    have hj := hpos j
-    rw [congrFun hx' j] at hj
-    change 0 ≤ (x i / circuitMinor D J i) * circuitMinor D J j at hj
-    exact nonneg_of_mul_nonneg_right hj (div_pos hxi hi)
+  · exact Or.inr ⟨fun j => neg_nonneg.mpr
+      (nonpos_of_mul_nonneg_right (hmul j) (div_neg_of_pos_of_neg hxi hi)), neg_pos.mpr hi⟩
+  · exact Or.inl ⟨fun j => nonneg_of_mul_nonneg_right (hmul j) (div_pos hxi hi), hi⟩
 
 /-- Vectors in the row spaces of orthogonal matrices (`D * Eᵀ = 0`) have zero dot product. -/
 theorem rowSpan_dot_eq_zero [CommRing K] [Fintype ι] {ρ σ : Type*} [Finite ρ] [Finite σ]
@@ -297,9 +243,8 @@ theorem rowSpan_dot_eq_zero [CommRing K] [Fintype ι] {ρ σ : Type*} [Finite ρ
     (hx : x ∈ span K (Set.range D.row)) (hy : y ∈ span K (Set.range E.row)) : x ⬝ᵥ y = 0 := by
   let : Fintype ρ := Fintype.ofFinite ρ
   let : Fintype σ := Fintype.ofFinite σ
-  rw [← range_vecMulLinear] at hx hy
-  obtain ⟨u, rfl⟩ := hx
-  obtain ⟨v, rfl⟩ := hy
+  obtain ⟨u, rfl⟩ := (range_vecMulLinear D).symm ▸ hx
+  obtain ⟨v, rfl⟩ := (range_vecMulLinear E).symm ▸ hy
   change (u ᵥ* D) ⬝ᵥ (v ᵥ* E) = 0
   rw [← E.mulVec_transpose, ← Matrix.dotProduct_mulVec, Matrix.mulVec_mulVec, hDE,
     Matrix.zero_mulVec, dotProduct_zero]
@@ -327,20 +272,15 @@ theorem exists_nonnegative_circuitMinor [Field K] [LinearOrder K] [IsStrictOrder
   have hci' : 0 < c i := hci.symm ▸ hxi
   have hker (u : Fin (k + 1) → K) (hui : (u ᵥ* D) i = 0)
       (huz : ∀ j, c j = 0 → (u ᵥ* D) j = 0) : u = 0 := by
-    have hu : u ᵥ* D ∈ span K (Set.range D.row) := by
-      rw [← range_vecMulLinear]
-      exact ⟨u, rfl⟩
-    have hv := hline (u ᵥ* D) hu huz
+    have hv := hline (u ᵥ* D) ((range_vecMulLinear D).symm ▸ ⟨u, rfl⟩) huz
     rw [hui, zero_div, zero_smul] at hv
-    apply Matrix.vecMul_injective_iff.mpr hD
-    simpa using hv
+    exact Matrix.vecMul_injective_iff.mpr hD (by simpa using hv)
   obtain ⟨J, hJ, hz, hi⟩ := exists_circuit_columns D i c hc hci'.ne' hker
   have hf := eq_smul_circuitMinor D J i c hc hz hi
-  refine ⟨J, hJ, ?_, circuitMinor_or_neg_nonnegative D J i c hc hc0 hci' hz hi⟩
-  intro j hj
-  have heq := congrFun hf j
-  change c j = (c i / circuitMinor D J i) * circuitMinor D J j at heq
-  exact (mul_eq_zero.mp ((hxc j hj).symm.trans heq).symm).resolve_left (div_ne_zero hci'.ne' hi)
+  exact ⟨J, hJ, fun j hj =>
+    (mul_eq_zero.mp ((hxc j hj).symm.trans (congrFun hf j)).symm).resolve_left
+      (div_ne_zero hci'.ne' hi),
+    circuitMinor_or_neg_nonnegative D J i c hc hc0 hci' hz hi⟩
 
 /-- Almost-orthogonality of compressed signed prefix circuit minors from orthogonal matrices. -/
 theorem almostOrthogonal_circuitMinor {ι κ ρ σ : Type*}
@@ -420,8 +360,6 @@ theorem exists_priced_circuit_witness [Finite ι]
   classical
   let : Fintype ι := Fintype.ofFinite ι
   obtain ⟨c, hc, hci⟩ := circuitEnvelope_attained hi
-  have hci' : pricedVector t c i = pricedVector t (circuitEnvelope C) i := by
-    simp [pricedVector, hci]
   have hn j : 0 ≤ pricedVector t c j :=
     mul_nonneg (Real.rpow_nonneg (by norm_num) _) (hC c hc j)
   have hp : 0 < pricedVector t c i :=
@@ -430,17 +368,17 @@ theorem exists_priced_circuit_witness [Finite ι]
   have hkp : 0 < pricedVector t c k := hp.trans_le (hk i (mem_univ _))
   refine ⟨c, hc, k, hkp, fun j => ⟨div_nonneg (hn j) hkp.le,
     (div_le_one hkp).mpr (hk j (mem_univ _))⟩, (le_div_iff₀ hkp).mpr ?_⟩
-  have hck : 0 < c k := pos_of_mul_pos_right hkp (Real.rpow_nonneg (by norm_num) _)
-  have hen := hck.trans_le (le_circuitEnvelope hc k)
-  have hcomp : pricedVector t c k ≤ 4 * pricedVector t c i := by
-    calc
-      pricedVector t c k ≤ pricedVector t (circuitEnvelope C) k :=
-        mul_le_mul_of_nonneg_left (le_circuitEnvelope hc k) (Real.rpow_nonneg (by norm_num) _)
-      _ = (2 : ℝ) ^ (-(circuitCost C k + t k)) := priced_envelope_eq t hen
-      _ ≤ (2 : ℝ) ^ (2 + -(circuitCost C i + t i)) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith [hnear k hen])
-      _ = 4 * pricedVector t c i := by
-        rw [hci', priced_envelope_eq t hi, Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
+  have hen := (pos_of_mul_pos_right hkp (Real.rpow_nonneg (by norm_num) _)).trans_le
+    (le_circuitEnvelope hc k)
+  have hcomp : pricedVector t c k ≤ 4 * pricedVector t c i :=
+    ((mul_le_mul_of_nonneg_left (le_circuitEnvelope hc k)
+        (Real.rpow_nonneg (by norm_num) _)).trans_eq (priced_envelope_eq t hen)).trans <|
+      (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+        (show -(circuitCost C k + t k) ≤ -(circuitCost C i + t i) + 2 by
+          linarith [hnear k hen])).trans_eq <| by
+        rw [show pricedVector t c i = pricedVector t (circuitEnvelope C) i by
+            simp [pricedVector, hci],
+          priced_envelope_eq t hi, Real.rpow_add (by norm_num : (0 : ℝ) < 2), mul_comm]
         norm_num
   linarith
 
@@ -451,8 +389,8 @@ theorem exists_priced_circuit_witness [Finite ι]
 theorem abs_coordinate_le_of_squareLength_le [Fintype ι] {x : ι → ℝ} {r : ℝ}
     (hr : 0 ≤ r) (hx : squareLength x ≤ r ^ 2) (j : ι) : |x j| ≤ r := by
   classical
-  have h : x j ^ 2 ≤ squareLength x :=
-    single_le_sum (f := fun k => x k ^ 2) (fun k _ => sq_nonneg (x k)) (mem_univ j)
+  unfold squareLength at hx
+  have h := single_le_sum (f := fun k => x k ^ 2) (fun k _ => sq_nonneg (x k)) (mem_univ j)
   nlinarith [sq_abs (x j), abs_nonneg (x j)]
 
 /-- **Dual exclusion for symmetric projectors**: if a test-box witness `y` has `‖P y‖₂ ≤ τ` and
@@ -466,27 +404,19 @@ theorem dual_witness_excludes_small_residual [Fintype ι]
     ¬ squareLength (z - P *ᵥ z) ≤ τ ^ 2 := by
   classical
   intro hpz
-  have hl : 1 / 16 ≤ z ⬝ᵥ y := by
-    calc
-      1 / 16 = (1 / 4 : ℝ) * (1 / 4) := by norm_num
-      _ ≤ z i * y i := mul_le_mul hzi hyi (by norm_num) (hz i).1
-      _ ≤ z ⬝ᵥ y := single_le_sum (f := fun j => z j * y j)
-        (fun j _ => mul_nonneg (hz j).1 (hy j).1) (mem_univ i)
+  have hl : 1 / 16 ≤ z ⬝ᵥ y :=
+    ((by norm_num : (1 / 16 : ℝ) = 1 / 4 * (1 / 4)).le.trans
+      (mul_le_mul hzi hyi (by norm_num) (hz i).1)).trans
+      (single_le_sum (f := fun j => z j * y j)
+        (fun j _ => mul_nonneg (hz j).1 (hy j).1) (mem_univ i))
   have bounded (a b : ι → ℝ) (ha : ∀ j, |a j| ≤ τ) (hb : ∀ j, 0 ≤ b j ∧ b j ≤ 1) :
-      a ⬝ᵥ b ≤ (Fintype.card ι : ℝ) * τ := by
-    calc
-      a ⬝ᵥ b ≤ ∑ _j : ι, τ := sum_le_sum (fun j _ => by
-        calc
-          a j * b j ≤ τ * b j := mul_le_mul_of_nonneg_right
-            ((le_abs_self _).trans (ha j)) (hb j).1
-          _ ≤ τ * 1 := mul_le_mul_of_nonneg_left (hb j).2 hτ
-          _ = τ := mul_one _)
-      _ = _ := by simp
-  have heq : z ⬝ᵥ (P *ᵥ y) = (P *ᵥ z) ⬝ᵥ y := by
-    rw [dotProduct_mulVec, ← mulVec_transpose, hP.eq]
+      a ⬝ᵥ b ≤ (Fintype.card ι : ℝ) * τ :=
+    (sum_le_sum (g := fun _ => τ) fun j _ =>
+      (mul_le_mul_of_nonneg_right ((le_abs_self _).trans (ha j)) (hb j).1).trans
+        (mul_le_of_le_one_right hτ (hb j).2)).trans_eq (by simp)
   have h₁ := bounded (P *ᵥ y) z (abs_coordinate_le_of_squareLength_le hτ hpy) hz
   have h₂ := bounded (z - P *ᵥ z) y (abs_coordinate_le_of_squareLength_le hτ hpz) hy
-  rw [dotProduct_comm (P *ᵥ y), heq] at h₁
+  rw [dotProduct_comm (P *ᵥ y), dotProduct_mulVec, ← mulVec_transpose, hP.eq] at h₁
   rw [sub_dotProduct] at h₂
   linarith
 
@@ -562,52 +492,43 @@ theorem circuitEnvelope_pos_iff_rowSpan_witness (D : Matrix (Fin (k + 1)) ι ℝ
       ∃ x ∈ span ℝ (Set.range D.row), 0 ≤ x ∧ 0 < x i := by
   constructor
   · intro h
-    obtain ⟨x, hx, hxi⟩ := circuitEnvelope_attained h
+    obtain ⟨_, hx, hxi⟩ := circuitEnvelope_attained h
     obtain ⟨code, hc, rfl⟩ := mem_compressedCircuitFamily.mp hx
     have hc0 := (mem_circuitCodes.mp hc).2.1
-    refine ⟨signedCircuit D code, ?_, hc0,
-      (normalizedMinorRow_pos_iff hc0 _ _ i).mp (hxi.symm ▸ h)⟩
-    unfold signedCircuit
-    split
-    · exact Submodule.neg_mem _ (circuitMinor_mem_rowSpan _ _)
+    refine ⟨signedCircuit D code, ?_, hc0, (normalizedMinorRow_pos_iff hc0 _ _ i).mp (hxi.symm ▸ h)⟩
+    cases hbit : code.2 <;> simp only [signedCircuit, hbit, Bool.false_eq_true, ite_true, ite_false]
     · exact circuitMinor_mem_rowSpan _ _
+    · exact Submodule.neg_mem _ (circuitMinor_mem_rowSpan _ _)
   · rintro ⟨x, hxW, hx0, hxi⟩
     obtain ⟨J, hJ, _, hor⟩ := exists_nonnegative_circuitMinor D hD i hxW hx0 hxi
     have lift (code : (Fin k → ι) × Bool) (hJ : Function.Injective code.1)
         (hc0 : 0 ≤ signedCircuit D code) (hp : 0 < signedCircuit D code i) :
-        0 < circuitEnvelope (compressedCircuitFamily D f) i := by
-      have hc : code ∈ circuitCodes D :=
-        mem_circuitCodes.mpr ⟨hJ, hc0, fun hz => hp.ne' (congrFun hz i)⟩
-      exact ((normalizedMinorRow_pos_iff hc0 _ _ i).mpr hp).trans_le
-        (le_circuitEnvelope (mem_compressedCircuitFamily.mpr ⟨code, hc, rfl⟩) i)
-    rcases hor with ⟨hc, hp⟩ | ⟨hc, hp⟩
-    · exact lift (J, false) hJ hc hp
-    · exact lift (J, true) hJ hc hp
+        0 < circuitEnvelope (compressedCircuitFamily D f) i :=
+      ((normalizedMinorRow_pos_iff hc0 _ _ i).mpr hp).trans_le <| le_circuitEnvelope
+        (mem_compressedCircuitFamily.mpr
+          ⟨code, mem_circuitCodes.mpr ⟨hJ, hc0, fun hz => hp.ne' (congrFun hz i)⟩, rfl⟩) i
+    exact hor.elim (fun ⟨hc, hp⟩ => lift (J, false) hJ hc hp)
+      fun ⟨hc, hp⟩ => lift (J, true) hJ hc hp
 
 private theorem normalizedMinorRow_lower {x f : ι → ℝ} {F : ℝ} (hx : 0 ≤ x)
     (hb : ∀ j, x j ≠ 0 → |f j| ≤ F) (i : ι) (hi : 0 < x i) :
     (2 : ℝ) ^ (-(2 * F)) ≤ normalizedMinorRow x f 0 i := by
   let a := pricedMinorRow x f (0 : ι → ℝ)
-  have ai (j : ι) (hj : 0 < x j) : a j = (2 : ℝ) ^ (f j) := by
-    simp [a, pricedMinorRow, sign_pos hj]
-  have hn : 0 < ‖a‖ := norm_pos_iff.mpr fun hzero => by
-    have heq : (2 : ℝ) ^ (f i) = 0 := (ai i hi).symm.trans (congrFun hzero i)
-    exact (Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) _).ne' heq
-  have hmax : ‖a‖ ≤ (2 : ℝ) ^ F := by
-    apply (pi_norm_le_iff_of_nonneg (Real.rpow_nonneg (by norm_num) _)).mpr
-    intro j
-    rcases (hx j).eq_or_lt with hj | hj
-    · simp [a, pricedMinorRow, ← hj, Real.rpow_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
-    · rw [ai j hj, Real.norm_eq_abs, abs_of_nonneg (Real.rpow_nonneg (by norm_num) _)]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (abs_le.mp (hb j hj.ne')).2
-  have hmin := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2)
-    (abs_le.mp (hb i hi.ne')).1
+  have ai (j : ι) (hj : 0 < x j) : a j = (2 : ℝ) ^ (f j) := by simp [a, pricedMinorRow, sign_pos hj]
+  have hn : 0 < ‖a‖ := norm_pos_iff.mpr fun hzero =>
+    (Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) _).ne'
+      ((ai i hi).symm.trans (congrFun hzero i))
+  have hmax : ‖a‖ ≤ (2 : ℝ) ^ F :=
+    (pi_norm_le_iff_of_nonneg (Real.rpow_nonneg (by norm_num) _)).mpr fun j => by
+      rcases (hx j).eq_or_lt with hj | hj
+      · simp [a, pricedMinorRow, ← hj, Real.rpow_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
+      · rw [ai j hj, Real.norm_eq_abs, abs_of_nonneg (Real.rpow_nonneg (by norm_num) _)]
+        exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (abs_le.mp (hb j hj.ne')).2
   change (2 : ℝ) ^ (-(2 * F)) ≤ ‖a‖⁻¹ * a i
-  rw [mul_comm (‖a‖⁻¹) (a i), ← div_eq_mul_inv, le_div_iff₀ hn, ai i hi]
-  calc
-    (2 : ℝ) ^ (-(2 * F)) * ‖a‖ ≤ 2 ^ (-(2 * F)) * 2 ^ F := by gcongr
-    _ = (2 : ℝ) ^ (-F) := by rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]; congr 1; ring
-    _ ≤ (2 : ℝ) ^ (f i) := hmin
+  rw [mul_comm ‖a‖⁻¹, ← div_eq_mul_inv, le_div_iff₀ hn, ai i hi]
+  refine (mul_le_mul_of_nonneg_left hmax (Real.rpow_nonneg (by norm_num) _)).trans ?_
+  rw [← Real.rpow_add (by norm_num : (0 : ℝ) < 2), show -(2 * F) + F = -F by ring]
+  exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (abs_le.mp (hb i hi.ne')).1
 
 /-- Bounded minor logarithms `|f J j| ≤ F` confine every active circuit cost to `[0, 2 * F]`. -/
 theorem circuitCost_mem_Icc (D : Matrix (Fin (k + 1)) ι ℝ) (f : (Fin k → ι) → ι → ℝ)
@@ -615,21 +536,14 @@ theorem circuitCost_mem_Icc (D : Matrix (Fin (k + 1)) ι ℝ) (f : (Fin k → ι
     (hpos : 0 < circuitEnvelope (compressedCircuitFamily D f) i) :
     circuitCost (compressedCircuitFamily D f) i ∈ Set.Icc 0 (2 * F) := by
   obtain ⟨x, hx, hxi⟩ := circuitEnvelope_attained hpos
-  have hupper := (compressedCircuitFamily_unitCube hx i).2
+  have hupper := hxi ▸ (compressedCircuitFamily_unitCube hx i).2
   obtain ⟨c, hc, rfl⟩ := mem_compressedCircuitFamily.mp hx
   have hc0 := (mem_circuitCodes.mp hc).2.1
-  have hci := (normalizedMinorRow_pos_iff hc0 _ _ i).mp (hxi.symm ▸ hpos)
-  have hbf (j : ι) (hj : signedCircuit D c j ≠ 0) : |f c.1 j| ≤ F := by
-    apply hb
-    intro heq
-    apply hj
-    unfold signedCircuit
-    split <;> simp [heq]
-  have hlower := normalizedMinorRow_lower hc0 hbf i hci
-  rw [hxi] at hupper hlower
-  constructor
-  · exact neg_nonneg.mpr (Real.logb_nonpos (by norm_num) hpos.le hupper)
-  · exact neg_le.mp ((Real.le_logb_iff_rpow_le (by norm_num : (1 : ℝ) < 2) hpos).2 hlower)
+  have hlower := hxi ▸ normalizedMinorRow_lower hc0
+    (fun j hj => hb c.1 j fun heq => hj (by cases hbit : c.2 <;> simp [signedCircuit, hbit, heq]))
+    i ((normalizedMinorRow_pos_iff hc0 _ _ i).mp (hxi.symm ▸ hpos))
+  exact ⟨neg_nonneg.mpr (Real.logb_nonpos (by norm_num) hpos.le hupper),
+    neg_le.mp ((Real.le_logb_iff_rpow_le (by norm_num : (1 : ℝ) < 2) hpos).2 hlower)⟩
 
 /-- Compressed circuit family handling both positive rank `r = k + 1` and zero rank `r = 0`. -/
 @[expose] noncomputable def fullCircuitFamily (r : ℕ) :

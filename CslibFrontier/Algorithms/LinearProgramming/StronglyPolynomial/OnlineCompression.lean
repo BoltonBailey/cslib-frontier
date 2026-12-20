@@ -16,8 +16,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.PriceGameModel
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -149,39 +147,33 @@ theorem RequestTrace.replay_invariants (proxy : ι → ℝ) (request : MinorRequ
     let st := RequestTrace.replay request indices
     IsDissociated proxy st.generators ∧ st.generators.card = st.restarts ∧
       ∀ u q, (u, q) ∈ st.replies → request st.generators u = some q := by
-  let invariant := fun st : RequestTrace ι =>
-    IsDissociated proxy st.generators ∧ st.generators.card = st.restarts ∧
-      ∀ u q, (u, q) ∈ st.replies → request st.generators u = some q
-  have starting : invariant RequestTrace.start := by
-    refine ⟨?_, rfl, by simp [RequestTrace.start]⟩
-    intro A hA B hB hne
-    change A ⊆ ∅ at hA
-    change B ⊆ ∅ at hB
-    exact (hne ((Finset.subset_empty.mp hA).trans (Finset.subset_empty.mp hB).symm)).elim
-  have one_step (st : RequestTrace ι) (u : ι) (hs : invariant st) :
-      invariant (st.step request u) := by
-    obtain ⟨hJ, hcard, hlog⟩ := hs
+  suffices ∀ (qs : List ι) (st : RequestTrace ι),
+      (IsDissociated proxy st.generators ∧ st.generators.card = st.restarts ∧
+        ∀ u q, (u, q) ∈ st.replies → request st.generators u = some q) →
+      let st' := qs.foldl (RequestTrace.step request) st
+      IsDissociated proxy st'.generators ∧ st'.generators.card = st'.restarts ∧
+        ∀ u q, (u, q) ∈ st'.replies → request st'.generators u = some q by
+    exact this indices .start ⟨fun A hA B hB hne =>
+      (hne ((Finset.subset_empty.mp hA).trans (Finset.subset_empty.mp hB).symm)).elim,
+      rfl, by simp [RequestTrace.start]⟩
+  intro qs
+  induction qs with
+  | nil => exact fun _ hs => hs
+  | cons u us ih =>
+    rintro st ⟨hJ, hcard, hlog⟩
+    apply ih
     cases he : request st.generators u with
     | none =>
-      have hu := htest.fresh _ _ hJ he
-      exact ⟨by simpa [RequestTrace.step, he] using htest.independent _ _ hJ he,
-        by simp [RequestTrace.step, he, Finset.card_insert_of_notMem hu, hcard],
-        by simp [RequestTrace.step, he]⟩
-    | some q =>
-      refine ⟨by simpa [RequestTrace.step, he] using hJ,
-        by simpa [RequestTrace.step, he] using hcard, ?_⟩
-      intro v r hvr
-      simp only [RequestTrace.step, he, List.mem_cons, Prod.mk.injEq] at hvr
       simp only [RequestTrace.step, he]
-      rcases hvr with ⟨rfl, rfl⟩ | ht
-      · exact he
+      exact ⟨htest.independent _ _ hJ he, by
+        rw [Finset.card_insert_of_notMem (htest.fresh _ _ hJ he), hcard], by simp⟩
+    | some q =>
+      simp only [RequestTrace.step, he]
+      refine ⟨hJ, hcard, fun v r hvr => ?_⟩
+      rcases List.mem_cons.mp hvr with h | ht
+      · rcases Prod.mk.inj h with ⟨rfl, rfl⟩
+        exact he
       · exact hlog _ _ ht
-  have fold (qs : List ι) (st : RequestTrace ι) (hs : invariant st) :
-      invariant (qs.foldl (RequestTrace.step request) st) := by
-    induction qs generalizing st with
-    | nil => exact hs
-    | cons u us ih => exact ih _ (one_step _ _ hs)
-  exact fold _ _ starting
 
 /-- Any bound on dissociated subset cardinality bounds the total restart count of any prefix. -/
 theorem RequestTrace.restarts_le (proxy : ι → ℝ) (request : MinorRequest ι)
@@ -189,8 +181,7 @@ theorem RequestTrace.restarts_le (proxy : ι → ℝ) (request : MinorRequest ι
     (hbound : ∀ J : Finset ι, IsDissociated proxy J → (J.card : ℝ) ≤ bound)
     (indices : List ι) : ((RequestTrace.replay request indices).restarts : ℝ) ≤ bound := by
   obtain ⟨hJ, hcard, _⟩ := RequestTrace.replay_invariants proxy request htest indices
-  rw [← hcard]
-  exact hbound _ hJ
+  exact hcard ▸ hbound _ hJ
 
 /-- Any per-epoch valid assignment explaining `request J` explains the entire active reply log. -/
 theorem RequestTrace.common_assignment (proxy : ι → ℝ) (request : MinorRequest ι)
@@ -215,11 +206,10 @@ theorem minor_request_restarts_le {rD rE N : ℕ}
     (request : MinorRequest (NonzeroPairMinor D E)) (htest : RestartTest l request)
     (indices : List (NonzeroPairMinor D E)) :
     ((RequestTrace.replay request indices).restarts : ℝ) ≤
-      (7 * (N : ℝ) ^ 2 + 8) * Real.logb 2 (N + 1) := by
-  apply RequestTrace.restarts_le l request htest
-  intro J hd
-  exact dissociated_nonzeroPairMinor_card_le D E hN hrows (Rat.castHom ℝ)
-    Rat.cast_injective J l (fun i _ => herr i) hd
+      (7 * (N : ℝ) ^ 2 + 8) * Real.logb 2 (N + 1) :=
+  RequestTrace.restarts_le l request htest _ (fun J hd =>
+    dissociated_nonzeroPairMinor_card_le D E hN hrows (Rat.castHom ℝ)
+      Rat.cast_injective J l (fun i _ => herr i) hd) indices
 
 end OnlineTranscript
 
@@ -259,25 +249,22 @@ theorem requestGraph_norm_sq_le {d : ℕ} (w : Fin d → ℚ) (z : Fin d → ℤ
     ‖requestGraph w z‖ ^ 2 ≤ d + 4 := by
   rw [EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_castSucc]
   simp only [requestGraph_castSucc, requestGraph_last]
-  have hsum : ∑ i, (z i : ℝ) ^ 2 ≤ ∑ _ : Fin d, (1 : ℝ) := by
-    apply Finset.sum_le_sum
-    intro i _
-    simpa [sq_abs] using pow_le_pow_left₀ (abs_nonneg _) (hcoeff i) 2
-  have hsum' : ∑ i, (z i : ℝ) ^ 2 ≤ d := by simpa using hsum
-  have hsq := pow_le_pow_left₀ (abs_nonneg _) hform 2
-  rw [sq_abs] at hsq
-  linarith
+  have hsum : ∑ i, (z i : ℝ) ^ 2 ≤ d :=
+    (Finset.sum_le_sum fun i _ =>
+      (sq_abs (z i : ℝ) ▸ pow_le_pow_left₀ (abs_nonneg _) (hcoeff i) 2).trans_eq
+        (one_pow 2)).trans_eq (by simp)
+  exact add_le_add hsum <|
+    (sq_abs (requestForm (fun i => w i) z) ▸ pow_le_pow_left₀ (abs_nonneg _) hform 2).trans_eq
+      (by norm_num)
 
 /-- Norm bound on `requestGraph w z` bounds every integer coordinate and the residual form. -/
 theorem requestGraph_coords_le {d : ℕ} {w : Fin d → ℚ} {z : Fin d → ℤ} {K : ℝ}
     (h : ‖requestGraph w z‖ ≤ K) :
-    (∀ i, |(z i : ℝ)| ≤ K) ∧ |requestForm (fun i => w i) z| ≤ K := by
-  constructor
-  · intro i
-    simpa only [Real.norm_eq_abs, requestGraph_castSucc] using
-      (PiLp.norm_apply_le (requestGraph w z) i.castSucc).trans h
-  · simpa only [Real.norm_eq_abs, requestGraph_last] using
-      (PiLp.norm_apply_le (requestGraph w z) (Fin.last d)).trans h
+    (∀ i, |(z i : ℝ)| ≤ K) ∧ |requestForm (fun i => w i) z| ≤ K :=
+  ⟨fun i => by simpa only [Real.norm_eq_abs, requestGraph_castSucc] using
+      (PiLp.norm_apply_le (requestGraph w z) i.castSucc).trans h,
+   by simpa only [Real.norm_eq_abs, requestGraph_last] using
+      (PiLp.norm_apply_le (requestGraph w z) (Fin.last d)).trans h⟩
 
 /-- Norm cutoff `2 ^ (d + 2) * (d + 3)` for scanning the LLL-reduced graph basis. -/
 @[expose] def requestCutoff (d : ℕ) : ℕ := 2 ^ (d + 2) * (d + 3)
@@ -285,9 +272,9 @@ theorem requestGraph_coords_le {d : ℕ} {w : Fin d → ℚ} {z : Fin d → ℤ}
 /-- The `2 ^ d` LLL approximation factor on a squared-norm `≤ d + 4` vector fits `requestCutoff`. -/
 theorem requestGraph_reduction_bound {d : ℕ} {x : EuclideanSpace ℝ (Fin (d + 1))}
     (hx : ‖x‖ ^ 2 ≤ d + 4) : (2 : ℝ) ^ d * ‖x‖ ≤ requestCutoff d := by
-  have hn : ‖x‖ ≤ 4 * ((d : ℝ) + 3) := by
-    nlinarith [norm_nonneg x, sq_nonneg ((d : ℝ) + 2), sq_nonneg (‖x‖ - 1)]
-  have h := mul_le_mul_of_nonneg_left hn (by positivity : 0 ≤ (2 : ℝ) ^ d)
+  have h := mul_le_mul_of_nonneg_left (a := (2 : ℝ) ^ d)
+    (by nlinarith [norm_nonneg x, sq_nonneg ((d : ℝ) + 2), sq_nonneg (‖x‖ - 1)] :
+      ‖x‖ ≤ 4 * ((d : ℝ) + 3)) (by positivity)
   push_cast [requestCutoff, pow_add]
   linarith only [h]
 
@@ -301,22 +288,17 @@ theorem exists_short_request_basis_vector {d : ℕ} (w : Fin d → ℚ) (g : Fin
       ∀ i ≤ j, ‖requestGraph w (g i)‖ ≤ 2 ^ d * ‖requestGraph w z‖) :
     ∃ i, g i last ≠ 0 ∧ ‖requestGraph w (g i)‖ ≤ requestCutoff d := by
   obtain ⟨j, hspan, hsmall⟩ := hprefix
-  have any : ∃ i ≤ j, g i last ≠ 0 := by
-    by_contra! hall
-    let ev : EuclideanSpace ℝ (Fin (d + 1)) →ₗ[ℝ] ℝ :=
-      PiLp.projₗ (𝕜 := ℝ) 2 (fun _ : Fin (d + 1) => ℝ) last.castSucc
-    have hker : Submodule.span ℝ ((fun i => requestGraph w (g i)) '' Set.Iic j) ≤
-        LinearMap.ker ev := by
-      apply Submodule.span_le.mpr
-      rintro _ ⟨i, hi, rfl⟩
-      change requestGraph w (g i) last.castSucc = 0
-      simp [hall i hi]
-    have hx := hker hspan
-    change requestGraph w z last.castSucc = 0 at hx
-    rw [requestGraph_castSucc, Int.cast_eq_zero] at hx
-    exact hz hx
-  obtain ⟨i, hi, hne⟩ := any
-  exact ⟨i, hne, (hsmall i hi).trans (requestGraph_reduction_bound hshort)⟩
+  suffices ∃ i ≤ j, g i last ≠ 0 by
+    obtain ⟨i, hi, hne⟩ := this
+    exact ⟨i, hne, (hsmall i hi).trans (requestGraph_reduction_bound hshort)⟩
+  by_contra! hall
+  let ev : EuclideanSpace ℝ (Fin (d + 1)) →ₗ[ℝ] ℝ :=
+    PiLp.projₗ (𝕜 := ℝ) 2 (fun _ : Fin (d + 1) => ℝ) last.castSucc
+  have hx := (Submodule.span_le.mpr (by
+    rintro _ ⟨i, hi, rfl⟩
+    exact show requestGraph w (g i) last.castSucc = 0 by simp [hall i hi]) :
+    _ ≤ LinearMap.ker ev) hspan
+  exact hz (by simpa [ev] using hx)
 
 /-- Agreement of nonnegativity for all integer affine forms with `ℓ₁` budget at most `M`. -/
 @[expose] def RequestSigns {d : ℕ} (v w : Fin d → ℝ) (M : ℕ) : Prop :=
@@ -331,13 +313,7 @@ theorem RequestSigns.abs_iff {d M : ℕ} {v w : Fin d → ℝ} (h : RequestSigns
   have hm := h (-z) K (by simpa using hbudget)
   simp only [requestForm_neg, Int.cast_natCast] at hp hm
   rw [abs_le, abs_le]
-  constructor
-  · rintro ⟨hlo, hhi⟩
-    exact ⟨by linarith only [hp.mp (by linarith only [hlo])],
-      by linarith only [hm.mp (by linarith only [hhi])]⟩
-  · rintro ⟨hlo, hhi⟩
-    exact ⟨by linarith only [hp.mpr (by linarith only [hlo])],
-      by linarith only [hm.mpr (by linarith only [hhi])]⟩
+  grind
 
 /-- Empty candidate search certifies dissociation of the enlarged proxy family. -/
 theorem dissociated_of_request_search_empty {d : ℕ} (v : Fin d → ℝ) (w : Fin d → ℚ)
@@ -350,18 +326,19 @@ theorem dissociated_of_request_search_empty {d : ℕ} (v : Fin d → ℝ) (w : F
     (hnone : ¬ ∃ i, g i last ≠ 0 ∧ ‖requestGraph w (g i)‖ ≤ requestCutoff d) :
     IsDissociated v Finset.univ := by
   by_contra hbad
-  have hins : insert last (Finset.univ.erase last) = Finset.univ :=
-    Finset.insert_erase (Finset.mem_univ _)
+  have hins := Finset.insert_erase (Finset.mem_univ last)
   obtain ⟨z, hz, hn, hr⟩ := exists_signed_of_not_isDissociated_insert v _ last
     (Finset.notMem_erase _ _) hprev (by rwa [hins])
   rw [hins] at hz hr
   have hone (i : Fin d) : |(z i : ℝ)| ≤ 1 := by
-    rcases hz i (by simp) with hi | hi | hi <;> simp [hi]
+    rcases hz i (Finset.mem_univ i) with hi | hi | hi <;> simp [hi]
   have hsum : ∑ i, |(z i : ℝ)| ≤ d := by
     simpa using Finset.sum_le_sum (s := Finset.univ) fun i _ => hone i
-  change |requestForm v z| ≤ 2 at hr
-  have hwr := (hsign.abs_iff z 2 (by
-    cast_nlinarith [Nat.cast_nonneg (α := ℝ) (requestCutoff d)])).mp hr
+  have hwr := (hsign.abs_iff z 2 <| by
+    have hnat : d + 2 ≤ (d + 2) * (requestCutoff d + 3) :=
+      Nat.le_mul_of_pos_right (d + 2) (by omega)
+    refine (add_le_add hsum le_rfl).trans ?_
+    exact_mod_cast hnat).mp hr
   exact hnone (exists_short_request_basis_vector w g z last hn
     (requestGraph_norm_sq_le w z hone hwr) (hlll z hn))
 
@@ -373,9 +350,11 @@ theorem abs_requestForm_le_of_basis {d : ℕ} (v : Fin d → ℝ) (w : Fin d →
   obtain ⟨hc, hr⟩ := requestGraph_coords_le hshort
   have hsum : ∑ i, |(z i : ℝ)| ≤ d * (requestCutoff d : ℝ) := by
     simpa [nsmul_eq_mul] using Finset.sum_le_sum (s := Finset.univ) fun i _ => hc i
-  exact (hsign.abs_iff z (requestCutoff d) (by
-    cast_nlinarith [Nat.cast_nonneg (α := ℝ) d,
-      Nat.cast_nonneg (α := ℝ) (requestCutoff d)])).mpr hr
+  have hnat : d * requestCutoff d + requestCutoff d ≤ (d + 2) * (requestCutoff d + 3) :=
+    (Nat.succ_mul d _).symm.le.trans (Nat.mul_le_mul (by omega) (by omega))
+  exact (hsign.abs_iff z (requestCutoff d) <| by
+    refine (add_le_add hsum le_rfl).trans ?_
+    exact_mod_cast hnat).mpr hr
 
 /-- Exact rational slope obtained by solving `z ⬝ v = r` for `v (Fin.last n)`. -/
 @[expose] def requestSlope {n : ℕ} (z : Fin (n + 1) → ℤ) (i : Fin n) : ℚ :=
@@ -389,18 +368,16 @@ theorem request_affine_identity {n : ℕ} (v : Fin (n + 1) → ℝ) (z : Fin (n 
   have hn : (z (Fin.last n) : ℝ) ≠ 0 := by exact_mod_cast hz
   rw [requestForm, Fin.sum_univ_castSucc]
   simp only [requestSlope, Rat.cast_div, Rat.cast_neg, Rat.cast_intCast, neg_div,
-    div_mul_eq_mul_div, neg_mul, ← Finset.sum_div, Finset.sum_neg_distrib]
-  field_simp
+    div_mul_eq_mul_div, neg_mul, ← Finset.sum_div, Finset.sum_neg_distrib, add_div,
+    mul_div_cancel_left₀ _ hn]
   ring
 
 /-- Dividing by a nonzero integer `z last` cannot increase `|requestForm v z|`. -/
 theorem request_residual_le {d : ℕ} (v : Fin d → ℝ) (z : Fin d → ℤ) (last : Fin d)
     {K : ℝ} (hz : z last ≠ 0) (hform : |requestForm v z| ≤ K) :
     |requestForm v z / (z last : ℝ)| ≤ K := by
-  have hden : (1 : ℝ) ≤ |(z last : ℝ)| := by exact_mod_cast Int.one_le_abs hz
-  rw [abs_div, div_le_iff₀ (by linarith only [hden])]
-  have hK := (abs_nonneg (requestForm v z)).trans hform
-  nlinarith [mul_nonneg hK (sub_nonneg.mpr hden)]
+  rw [abs_div]
+  exact (div_le_self (abs_nonneg _) (by exact_mod_cast Int.one_le_abs hz)).trans hform
 
 /-- Binary threshold search returning `(floor, queriedThresholds)` over `[lo, lo + 2 ^ depth)`. -/
 @[expose] def requestGridSearch (below : ℤ → Bool) : ℕ → ℤ → ℤ × List ℤ
@@ -426,18 +403,13 @@ theorem requestGridSearch_correct (below : ℤ → Bool) (t : ℝ)
   induction depth generalizing lo with
   | zero => simpa [requestGridSearch] using And.intro hlo hhi
   | succ k ih =>
-    let mid := lo + (2 : ℤ) ^ k
-    have hm : (mid : ℝ) = lo + (2 : ℝ) ^ k := by simp [mid]
     rw [pow_succ] at hhi
-    by_cases ht' : below mid = true
-    · have hm' := (ht mid).mp ht'
-      rw [hm] at hm'
-      dsimp [mid] at ht'
-      simpa [requestGridSearch, ht'] using ih lo hlo hm'
-    · have hm' := le_of_not_gt fun h => ht' ((ht mid).mpr h)
-      have hb : below mid = false := Bool.eq_false_iff.mpr ht'
-      dsimp [mid] at hb
-      simpa [requestGridSearch, hb, mid] using ih mid hm' (by rw [hm]; linarith)
+    by_cases ht' : below (lo + 2 ^ k) = true
+    · simpa [requestGridSearch, ht'] using ih lo hlo (by simpa using (ht _).mp ht')
+    · have hb : below (lo + 2 ^ k) = false := Bool.eq_false_iff.mpr ht'
+      simpa [requestGridSearch, hb] using
+        ih (lo + 2 ^ k) (le_of_not_gt fun h => ht' ((ht _).mpr h))
+          (by rw [Int.cast_add, Int.cast_pow, Int.cast_ofNat]; linarith)
 
 /-- Sign-cleared oracle query testing `(q : ℝ) * requestForm v z / z last < k`. -/
 @[expose] def requestGridBelow {d : ℕ} (oracle : (Fin d → ℤ) → ℤ → Bool) (z : Fin d → ℤ)
@@ -456,11 +428,11 @@ theorem requestGridBelow_correct {d : ℕ} (v : Fin d → ℝ)
   · have hp : 0 < (z last : ℝ) := by exact_mod_cast hz
     simp only [requestGridBelow, hz, ↓reduceIte, ho, requestForm_int_mul, div_lt_iff₀ hp]
     push_cast
-    constructor <;> intro h <;> linarith only [h]
+    rw [neg_mul, ← sub_eq_add_neg, sub_lt_zero]
   · have hn : (z last : ℝ) < 0 := by exact_mod_cast lt_of_le_of_ne (le_of_not_gt hz) hne
     simp only [requestGridBelow, hz, ↓reduceIte, ho, requestForm_int_mul, div_lt_iff_of_neg hn]
     push_cast
-    constructor <;> intro h <;> linarith only [h]
+    rw [neg_mul, add_comm, ← sub_eq_add_neg, sub_lt_zero]
 
 /-- Binary grid search over `[-K, K]` at resolution `1 / q`. -/
 @[expose] def requestGridRun {d : ℕ} (oracle : (Fin d → ℤ) → ℤ → Bool) (z : Fin d → ℤ)
@@ -480,18 +452,20 @@ theorem requestGridRun_correct {d : ℕ} (v : Fin d → ℝ)
     (z : Fin d → ℤ) (last : Fin d) (hne : z last ≠ 0) (q K : ℕ)
     (hres : |requestForm v z / (z last : ℝ)| ≤ K) :
     (requestGridRun oracle z last q K).1 = ⌊(q : ℝ) * (requestForm v z / (z last : ℝ))⌋ := by
-  let e := requestForm v z / (z last : ℝ)
   obtain ⟨hl, hu⟩ := abs_le.mp hres
-  have hl' := mul_le_mul_of_nonneg_left hl (Nat.cast_nonneg (α := ℝ) q)
-  have hu' := mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg (α := ℝ) q)
+  have hq0 := Nat.cast_nonneg (α := ℝ) q
+  have hlo : -((K * q : ℕ) : ℝ) ≤ (q : ℝ) * (requestForm v z / (z last : ℝ)) := by
+    simpa [mul_comm, neg_mul] using mul_le_mul_of_nonneg_left hl hq0
+  have hhi : (q : ℝ) * (requestForm v z / (z last : ℝ)) ≤ (K * q : ℕ) := by
+    simpa [mul_comm] using mul_le_mul_of_nonneg_left hu hq0
   have hpow : (2 : ℝ) * K * q < 2 ^ ((2 * K * q).log2 + 1) := by
     exact_mod_cast (Nat.lt_log2_self (n := 2 * K * q))
-  have h := requestGridSearch_correct (requestGridBelow oracle z last q) ((q : ℝ) * e)
-    (fun k => by simpa [e, mul_div_assoc] using requestGridBelow_correct v oracle ho z last hne q k)
-    ((2 * K * q).log2 + 1) (-(K * q : ℕ))
-    (by dsimp [e]; cast_linarith [hl'])
-    (by dsimp [e]; cast_linarith [hu', hpow])
-  exact (Int.floor_eq_iff.mpr h).symm
+  refine (Int.floor_eq_iff.mpr (requestGridSearch_correct _ _
+    (fun k => by simpa [mul_div_assoc] using requestGridBelow_correct v oracle ho z last hne q k)
+    _ _ (by simpa only [Int.cast_neg, Int.cast_natCast] using hlo) (by
+      rw [Nat.cast_mul] at hhi
+      rw [Int.cast_neg, Int.cast_natCast, Nat.cast_mul]
+      linarith))).symm
 
 /-- Accepted request yields a rational affine fit within `1 / q` using only sign queries. -/
 theorem request_grid_affine_approx {n : ℕ} (v : Fin (n + 1) → ℝ)
@@ -503,21 +477,16 @@ theorem request_grid_affine_approx {n : ℕ} (v : Fin (n + 1) → ℝ)
     |v (Fin.last n) - (∑ i : Fin n, (requestSlope z i : ℝ) * v i.castSucc + e')| <
       (1 : ℝ) / q := by
   dsimp only
-  rw [requestGridRun_correct v oracle ho z (Fin.last n) hne q K hr]
+  rw [requestGridRun_correct v oracle ho z (Fin.last n) hne q K hr,
+    request_affine_identity v z hne, add_sub_add_left_eq_sub,
+    Rat.cast_div, Rat.cast_intCast, Rat.cast_natCast]
   let e := requestForm v z / (z (Fin.last n) : ℝ)
   have hq' : (0 : ℝ) < q := by exact_mod_cast hq
-  have heq := request_affine_identity v z hne
-  change v (Fin.last n) = _ + e at heq
-  rw [heq, Rat.cast_div, Rat.cast_intCast, Rat.cast_natCast]
-  change |(_ + e) - (_ + (⌊(q : ℝ) * e⌋ : ℝ) / q)| < (1 : ℝ) / q
-  have hlo := Int.floor_le ((q : ℝ) * e)
-  have hhi := Int.lt_floor_add_one ((q : ℝ) * e)
-  rw [add_sub_add_left_eq_sub, abs_lt]
-  constructor
-  · rw [← neg_div, div_lt_iff₀ hq', sub_mul, div_mul_cancel₀ _ hq'.ne']
-    nlinarith only [hlo]
-  · rw [lt_div_iff₀ hq', sub_mul, div_mul_cancel₀ _ hq'.ne']
-    nlinarith only [hhi]
+  change |e - (⌊(q : ℝ) * e⌋ : ℝ) / q| < (1 : ℝ) / q
+  rw [show e - (⌊(q : ℝ) * e⌋ : ℝ) / q = ((q : ℝ) * e - ⌊(q : ℝ) * e⌋) / q by
+    rw [sub_div, mul_div_cancel_left₀ _ hq'.ne'],
+    abs_of_nonneg (div_nonneg (sub_nonneg.mpr (Int.floor_le _)) hq'.le)]
+  exact div_lt_div_of_pos_right (by linarith [Int.lt_floor_add_one ((q : ℝ) * e)]) hq'
 
 /-- Numerator magnitude bound `|num| ≤ K * q` for `requestGridRun`. -/
 theorem requestGridRun_num_bound {d : ℕ} (v : Fin d → ℝ)
@@ -528,13 +497,10 @@ theorem requestGridRun_num_bound {d : ℕ} (v : Fin d → ℝ)
     |(requestGridRun oracle z last q K).1| ≤ (K * q : ℕ) := by
   rw [requestGridRun_correct v oracle ho z last hne q K hres, abs_le]
   obtain ⟨hl, hu⟩ := abs_le.mp hres
-  have hlo := mul_le_mul_of_nonneg_left hl (Nat.cast_nonneg (α := ℝ) q)
-  have hhi := mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg (α := ℝ) q)
-  constructor
-  · apply Int.le_floor.mpr
-    cast_linarith [hlo]
-  · have hf := Int.floor_le_floor hhi
-    simpa only [← Nat.cast_mul, Int.floor_natCast, Nat.mul_comm q K] using hf
+  exact ⟨Int.le_floor.mpr (by
+      simpa [mul_comm, neg_mul] using mul_le_mul_of_nonneg_left hl (Nat.cast_nonneg (α := ℝ) q)),
+    by simpa only [← Nat.cast_mul, Int.floor_natCast, Nat.mul_comm q K] using
+      Int.floor_le_floor (mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg (α := ℝ) q))⟩
 
 /-- Exact rational squared norm of `requestGraph w z`. -/
 @[expose] def requestGraphSquare {d : ℕ} (w : Fin d → ℚ) (z : Fin d → ℤ) : ℚ :=
@@ -556,32 +522,28 @@ theorem requestGraphSquare_eq {d : ℕ} (w : Fin d → ℚ) (z : Fin d → ℤ) 
 theorem requestGraphSquare_le_iff {d : ℕ} (w : Fin d → ℚ) (z : Fin d → ℤ) :
     requestGraphSquare w z ≤ (requestCutoff d : ℚ) ^ 2 ↔
       ‖requestGraph w z‖ ≤ requestCutoff d := by
-  have hcast : requestGraphSquare w z ≤ (requestCutoff d : ℚ) ^ 2 ↔
-      (requestGraphSquare w z : ℝ) ≤ (requestCutoff d : ℝ) ^ 2 := by norm_cast
-  rw [hcast, requestGraphSquare_eq, sq_le_sq₀ (norm_nonneg _) (Nat.cast_nonneg _)]
+  rw [← Rat.cast_le (K := ℝ), Rat.cast_pow, Rat.cast_natCast, requestGraphSquare_eq,
+    sq_le_sq₀ (norm_nonneg _) (Nat.cast_nonneg _)]
 
 /-- Soundness of `requestCandidate = some i`. -/
 theorem requestCandidate_some {d : ℕ} {w : Fin d → ℚ} {g : Fin d → Fin d → ℤ}
     {last i : Fin d} (h : requestCandidate w g last = some i) :
     g i last ≠ 0 ∧ ‖requestGraph w (g i)‖ ≤ requestCutoff d := by
-  have hs := List.find?_some h
-  simpa only [decide_eq_true_eq, requestGraphSquare_le_iff] using hs
+  simpa only [decide_eq_true_eq, requestGraphSquare_le_iff] using List.find?_some h
 
 /-- Soundness of `requestCandidate = none`. -/
 theorem requestCandidate_none {d : ℕ} {w : Fin d → ℚ} {g : Fin d → Fin d → ℤ}
     {last : Fin d} (h : requestCandidate w g last = none) :
     ¬ ∃ i, g i last ≠ 0 ∧ ‖requestGraph w (g i)‖ ≤ requestCutoff d := by
   rintro ⟨i, hn, hs⟩
-  have him := List.find?_eq_none.mp h i (List.mem_finRange i)
-  exact him (by simpa only [decide_eq_true_eq, requestGraphSquare_le_iff] using And.intro hn hs)
+  exact List.find?_eq_none.mp h i (List.mem_finRange i)
+    (by simpa only [decide_eq_true_eq, requestGraphSquare_le_iff] using And.intro hn hs)
 
 /-- Any integer vector with `z last ≠ 0` has nonzero graph vector. -/
 theorem requestGraph_ne_zero {d : ℕ} (w : Fin d → ℚ) (z : Fin d → ℤ) (last : Fin d)
-    (hn : z last ≠ 0) : requestGraph w z ≠ 0 := by
-  intro h
-  have he := congrArg (fun x : EuclideanSpace ℝ (Fin (d + 1)) => x last.castSucc) h
-  have he' : z last = 0 := by simpa [requestGraph_castSucc] using he
-  exact hn he'
+    (hn : z last ≠ 0) : requestGraph w z ≠ 0 := fun h =>
+  hn (by simpa [requestGraph_castSucc] using
+    congrArg (fun x : EuclideanSpace ℝ (Fin (d + 1)) => x last.castSucc) h)
 
 /-- Unified directly onto `Cslib.Algorithms.LatticeReduction.IsReduced (3 / 4)`: when
 `requestCandidate = none` on a reduced integer basis spanning the graph lattice, the extended
@@ -665,24 +627,15 @@ private theorem clearedProxyOffset_add (large : Finset ι) (D : ℕ) (hD : 0 < D
       ∑ i ∈ large, ((D : ℝ) * a i) * Real.logb 2 (mag i) =
     D * proxyAffine large D c a grid mag := by
   have hD' : (D : ℝ) ≠ 0 := by exact_mod_cast hD.ne'
-  rw [proxyAffine, mul_add, Finset.mul_sum, ← Finset.sum_sdiff (Finset.subset_univ large)]
+  rw [proxyAffine, mul_add, Finset.mul_sum, ← Finset.sum_sdiff (Finset.subset_univ large),
+    ← add_assoc]
   simp only [clearedProxyOffset, Int.cast_add, Int.cast_mul, Int.cast_natCast, Int.cast_sum]
-  have hsmall :
-      (∑ i ∈ Finset.univ \ large, (D : ℝ) * ((a i : ℝ) *
-        (if i ∈ large then Real.logb 2 (mag i) else (grid i : ℝ) / D))) =
-       ∑ i ∈ Finset.univ \ large, (a i : ℝ) * grid i := by
-    apply Finset.sum_congr rfl
-    intro i hi
-    rw [ite_eq_right (Finset.mem_sdiff.mp hi).2]
-    field_simp
-  have hlarge :
-      (∑ i ∈ large, (D : ℝ) * ((a i : ℝ) *
-        (if i ∈ large then Real.logb 2 (mag i) else (grid i : ℝ) / D))) =
-       ∑ i ∈ large, ((D : ℝ) * a i) * Real.logb 2 (mag i) := by
-    apply Finset.sum_congr rfl
-    intro i hi
-    rw [ite_eq_left hi, mul_assoc]
-  rw [hsmall, hlarge, add_assoc]
+  congr 1
+  · congr 1
+    exact (Finset.sum_congr rfl fun i hi => by
+      rw [ite_eq_right (Finset.mem_sdiff.mp hi).2, ← mul_div_assoc, ← mul_div_assoc,
+        mul_div_cancel_left₀ _ hD']).symm
+  · exact (Finset.sum_congr rfl fun i hi => by rw [ite_eq_left hi, mul_assoc]).symm
 
 /-- Exact base-2 logarithm identity for `proxyProduct`. -/
 theorem logb_proxyProduct (large : Finset ι) (D : ℕ) (hD : 0 < D)
@@ -697,11 +650,6 @@ theorem logb_proxyProduct (large : Finset ι) (D : ℕ) (hD : 0 < D)
     Real.logb_prod _ _ (fun i hi => (hpow i hi).ne')]
   simp only [logb_zpow', Int.cast_mul, Int.cast_natCast]
   exact clearedProxyOffset_add large D hD c a grid mag
-
-private theorem pos_mul_neg_iff {x y : ℝ} (hx : 0 < x) : x * y < 0 ↔ y < 0 := by
-  constructor
-  · intro h; by_contra! hn; exact (mul_nonneg hx.le hn).not_gt h
-  · exact mul_neg_of_pos_of_neg hx
 
 /-- Purely rational sign comparison of `proxyAffine` against `0`. -/
 @[expose] def compareProxyAffine (large : Finset ι) (D : ℕ) (c : ℤ) (a grid : ι → ℤ)
@@ -720,34 +668,31 @@ theorem compareProxyAffine_correct (large : Finset ι) (D : ℕ) (hD : 0 < D)
       (if proxyAffine large D c a grid mag < 0 then .lt
        else if 0 < proxyAffine large D c a grid mag then .gt else .eq) := by
   have hD' : (0 : ℝ) < D := by exact_mod_cast hD
+  have hneg (x : ℝ) : (D : ℝ) * x < 0 ↔ x < 0 := by
+    rw [← neg_pos, ← mul_neg, mul_pos_iff_of_pos_left hD', neg_pos]
   by_cases hl : large.Nonempty
   · rw [compareProxyAffine, ite_eq_left hl]
-    have hp : 0 < proxyProduct large D c a grid mag :=
-      mul_pos (zpow_pos (by norm_num) _) (Finset.prod_pos fun i hi => zpow_pos (hmag i hi) _)
-    have hr : (0 : ℝ) < proxyProduct large D c a grid mag := by exact_mod_cast hp
-    have hn := Real.logb_neg_iff (by norm_num : (1 : ℝ) < 2) hr
-    have hpos := Real.logb_pos_iff (by norm_num : (1 : ℝ) < 2) hr
-    rw [logb_proxyProduct large D hD c a grid mag hmag, pos_mul_neg_iff hD'] at hn
-    rw [logb_proxyProduct large D hD c a grid mag hmag, mul_pos_iff_of_pos_left hD'] at hpos
-    have hn' : proxyAffine large D c a grid mag < 0 ↔ proxyProduct large D c a grid mag < 1 := by
-      exact_mod_cast hn
-    have hpos' : 0 < proxyAffine large D c a grid mag ↔ 1 < proxyProduct large D c a grid mag := by
-      exact_mod_cast hpos
-    simp only [hn', hpos']
+    have hr : (0 : ℝ) < proxyProduct large D c a grid mag := by
+      exact_mod_cast mul_pos (zpow_pos (by norm_num) _)
+        (Finset.prod_pos fun i hi => zpow_pos (hmag i hi) _)
+    have hlog := logb_proxyProduct large D hD c a grid mag hmag
+    have hn : proxyProduct large D c a grid mag < 1 ↔ proxyAffine large D c a grid mag < 0 := by
+      rw [← Rat.cast_lt (K := ℝ), Rat.cast_one, ← Real.logb_neg_iff (by norm_num : (1 : ℝ) < 2) hr,
+        hlog, hneg]
+    have hpos : 1 < proxyProduct large D c a grid mag ↔ 0 < proxyAffine large D c a grid mag := by
+      rw [← Rat.cast_lt (K := ℝ), Rat.cast_one, ← Real.logb_pos_iff (by norm_num : (1 : ℝ) < 2) hr,
+        hlog, mul_pos_iff_of_pos_left hD']
+    simp only [hn, hpos]
   · rw [compareProxyAffine, ite_eq_right hl]
     have hempty := Finset.not_nonempty_iff_eq_empty.mp hl
     subst large
     have he := clearedProxyOffset_add (∅ : Finset ι) D hD c a grid mag
     simp only [Finset.sum_empty, add_zero] at he
-    have hn : (clearedProxyOffset ∅ D c a grid : ℝ) < 0 ↔ proxyAffine ∅ D c a grid mag < 0 := by
-      rw [he, pos_mul_neg_iff hD']
-    have hp : (0 : ℝ) < clearedProxyOffset ∅ D c a grid ↔ 0 < proxyAffine ∅ D c a grid mag := by
-      rw [he, mul_pos_iff_of_pos_left hD']
-    have hn' : clearedProxyOffset ∅ D c a grid < 0 ↔ proxyAffine ∅ D c a grid mag < 0 := by
-      exact_mod_cast hn
-    have hp' : 0 < clearedProxyOffset ∅ D c a grid ↔ 0 < proxyAffine ∅ D c a grid mag := by
-      exact_mod_cast hp
-    simp only [hn', hp']
+    have hn : clearedProxyOffset ∅ D c a grid < 0 ↔ proxyAffine ∅ D c a grid mag < 0 := by
+      rw [← Int.cast_lt (R := ℝ), Int.cast_zero, he, hneg]
+    have hp : 0 < clearedProxyOffset ∅ D c a grid ↔ 0 < proxyAffine ∅ D c a grid mag := by
+      rw [← Int.cast_lt (R := ℝ), Int.cast_zero, he, mul_pos_iff_of_pos_left hD']
+    simp only [hn, hp]
 
 end ProxyComparison
 
@@ -846,25 +791,22 @@ theorem binaryPowerTrace_intermediate (q : ℚ) (bs : List Bool) :
   induction bs with
   | nil => simp [binaryPowerTrace]
   | cons b bs ih =>
-    have hp := binaryPowerTrace_value q bs
     have hsq : (binaryPowerTrace q bs).1 * (binaryPowerTrace q bs).1 =
-        q ^ (2 * exponentDigits bs) := by rw [hp, two_mul, pow_add]
+        q ^ (2 * exponentDigits bs) := by rw [binaryPowerTrace_value, two_mul, pow_add]
+    have htail (z : ℚ) (h : z ∈ (binaryPowerTrace q bs).2) :
+        ∃ k ≤ exponentDigits (b :: bs), z = q ^ k := by
+      obtain ⟨k, hk, hval⟩ := ih z h
+      exact ⟨k, by cases b <;> simp [exponentDigits, Nat.bit_val] <;> omega, hval⟩
     intro z hz
     cases b with
     | false =>
-      change z ∈ _ :: (binaryPowerTrace q bs).2 at hz
-      rcases List.mem_cons.mp hz with he | h
-      · exact ⟨_, by simp [exponentDigits, Nat.bit_val], he.trans hsq⟩
-      · obtain ⟨k, hk, hval⟩ := ih z h
-        exact ⟨k, by simp [exponentDigits, Nat.bit_val]; omega, hval⟩
+      exact (List.mem_cons.mp hz).elim (fun h => ⟨_, by simp [exponentDigits, Nat.bit_val],
+        h.trans hsq⟩) (htail z)
     | true =>
-      change z ∈ _ :: _ :: (binaryPowerTrace q bs).2 at hz
-      rcases List.mem_cons.mp hz with he | h
-      · exact ⟨_, le_rfl, he.trans (binaryPowerTrace_value q (true :: bs))⟩
-      · rcases List.mem_cons.mp h with he | h'
-        · exact ⟨_, by simp [exponentDigits, Nat.bit_val], he.trans hsq⟩
-        · obtain ⟨k, hk, hval⟩ := ih z h'
-          exact ⟨k, by simp [exponentDigits, Nat.bit_val]; omega, hval⟩
+      exact (List.mem_cons.mp hz).elim
+        (fun h => ⟨_, le_rfl, h.trans (binaryPowerTrace_value q (true :: bs))⟩)
+        fun h => (List.mem_cons.mp h).elim (fun h' => ⟨_, by simp [exponentDigits, Nat.bit_val],
+          h'.trans hsq⟩) (htail z)
 
 /-- Signed integer binary powering with a single reciprocal for negative exponents. -/
 @[expose] def signedPowerTrace (q : ℚ) : ℤ → ℚ × List ℚ
@@ -944,20 +886,20 @@ theorem powerProductTrace_bitBounds (ps : List (ℚ × ℤ)) :
   | cons p ps ih =>
     rcases p with ⟨q, e⟩
     let budget := (ps.map fun p => 3 + p.2.natAbs * ratBits p.1).sum
-    have h₁ : ratBits (powerProductTrace ps).1 ≤ 3 + budget := ih.1
-    have h₂ : ratBits (signedPowerTrace q e).1 ≤ 3 + e.natAbs * ratBits q := by
-      simpa only [signedPowerTrace_value] using ratBits_intPow_le q e
-    have h₃ := ratBits_mul_le_add (signedPowerTrace q e).1 (powerProductTrace ps).1
     have hval : ratBits ((signedPowerTrace q e).1 * (powerProductTrace ps).1) ≤
-        3 + (3 + e.natAbs * ratBits q + budget) := by omega
-    refine ⟨hval, ?_⟩
-    intro z hz
-    rcases List.mem_cons.mp hz with rfl | hz
-    · exact hval
-    · change ratBits z ≤ 3 + (3 + e.natAbs * ratBits q + budget)
-      rcases List.mem_append.mp hz with h | h
-      · have := signedPowerTrace_intermediate q e z h; omega
-      · have : ratBits z ≤ 3 + budget := ih.2 z h; omega
+        3 + (3 + e.natAbs * ratBits q + budget) := by
+      have h₂ : ratBits (signedPowerTrace q e).1 ≤ 3 + e.natAbs * ratBits q := by
+        simpa only [signedPowerTrace_value] using ratBits_intPow_le q e
+      have h₃ := ratBits_mul_le_add (signedPowerTrace q e).1 (powerProductTrace ps).1
+      have h₁ : ratBits (powerProductTrace ps).1 ≤ 3 + budget := ih.1
+      omega
+    refine ⟨hval, fun z hz => (List.mem_cons.mp hz).elim (· ▸ hval) fun hz => ?_⟩
+    change ratBits z ≤ 3 + (3 + e.natAbs * ratBits q + budget)
+    rcases List.mem_append.mp hz with h | h
+    · have := signedPowerTrace_intermediate q e z h
+      omega
+    · have : ratBits z ≤ 3 + budget := ih.2 z h
+      omega
 
 /-- Evaluate `proxyProduct` via binary powering on an enumeration of `large`. -/
 @[expose] noncomputable def proxyPowerTrace {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -1012,32 +954,24 @@ theorem exists_scaled_integer_matrix {n H : ℕ} (A : Matrix (Fin n) (Fin n) ℚ
     (hnum : ∀ i j, (A i j).num.natAbs ≤ H) (hden : ∀ i j, (A i j).den ≤ H) :
     ∃ (D : ℕ) (C : Matrix (Fin n) (Fin n) ℤ), 0 < D ∧ D ≤ H ^ (n ^ 2) ∧
       (∀ i j, (C i j : ℚ) = (D : ℚ) * A i j) ∧ ∀ i j, (C i j).natAbs ≤ H * D := by
-  classical
   let D := ∏ i, ∏ j, (A i j).den
-  have hDpos : 0 < D := Finset.prod_pos fun i _ => Finset.prod_pos fun j _ => (A i j).pos
-  have hdvd (i j) : (A i j).den ∣ D :=
-    (Finset.dvd_prod_of_mem (fun j => (A i j).den) (Finset.mem_univ j)).trans
-      (Finset.dvd_prod_of_mem (fun i => ∏ j, (A i j).den) (Finset.mem_univ i))
-  have hD : D ≤ H ^ (n ^ 2) := calc
-    D ≤ ∏ _i : Fin n, ∏ _j : Fin n, H :=
-      Finset.prod_le_prod fun i _ => Finset.prod_le_prod fun j _ => hden i j
-    _ = _ := by simp [pow_two, pow_mul]
-  let C : Matrix (Fin n) (Fin n) ℤ := fun i j => (A i j).num * (D / (A i j).den : ℕ)
-  have hC : ∀ i j, (C i j).natAbs ≤ H * D := fun i j => by
-    simp only [C, Int.natAbs_mul, Int.natAbs_natCast]
-    exact Nat.mul_le_mul (hnum i j) (Nat.div_le_self _ _)
-  have heq : C.map (fun z : ℤ => (z : ℚ)) = (D : ℚ) • A := by
-    ext i j
-    change (↑((A i j).num * ((D / (A i j).den : ℕ) : ℤ)) : ℚ) = (D : ℚ) * A i j
+  refine ⟨D, fun i j => (A i j).num * (D / (A i j).den : ℕ),
+    Finset.prod_pos fun i _ => Finset.prod_pos fun j _ => (A i j).pos,
+    (Finset.prod_le_prod fun i _ => Finset.prod_le_prod fun j _ => hden i j).trans_eq
+      (by simp [pow_two, pow_mul]), fun i j => ?_, fun i j => ?_⟩
+  · have hdvd : (A i j).den ∣ D :=
+      (Finset.dvd_prod_of_mem (fun j => (A i j).den) (Finset.mem_univ j)).trans
+        (Finset.dvd_prod_of_mem (fun i => ∏ j, (A i j).den) (Finset.mem_univ i))
+    have hprod : ((D / (A i j).den : ℕ) : ℚ) * (A i j).den = D := by
+      exact_mod_cast Nat.div_mul_cancel hdvd
     push_cast
-    change ((A i j).num : ℚ) * (↑(D / (A i j).den) : ℚ) = D * A i j
-    have hprod : (↑(D / (A i j).den) : ℚ) * ((A i j).den : ℚ) = D := by
-      exact_mod_cast Nat.div_mul_cancel (hdvd i j)
-    calc
-      _ = ((A i j).num / ((A i j).den : ℚ)) * (↑(D / (A i j).den) * (A i j).den) := by
-        field_simp [Rat.den_nz]
-      _ = _ := by rw [Rat.num_div_den, hprod, mul_comm]
-  exact ⟨D, C, hDpos, hD, (fun i j => congrFun (congrFun heq i) j), hC⟩
+    calc ((A i j).num : ℚ) * ((D / (A i j).den : ℕ) : ℚ)
+        = ((A i j).num : ℚ) / (A i j).den * (((D / (A i j).den : ℕ) : ℚ) * (A i j).den) := by
+          rw [mul_comm ((D / (A i j).den : ℕ) : ℚ), ← mul_assoc,
+            div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr (A i j).den_nz)]
+      _ = (D : ℚ) * A i j := by rw [Rat.num_div_den, hprod, mul_comm]
+  · simp only [Int.natAbs_mul, Int.natAbs_natCast]
+    exact Nat.mul_le_mul (hnum i j) (Nat.div_le_self _ _)
 
 /-- Reduced numerator and denominator height bounds for the determinant of a rational matrix. -/
 theorem rational_det_height {n H : ℕ} (A : Matrix (Fin n) (Fin n) ℚ)
@@ -1046,16 +980,16 @@ theorem rational_det_height {n H : ℕ} (A : Matrix (Fin n) (Fin n) ℚ)
     A.det.den ≤ (H ^ (n ^ 2)) ^ n := by
   obtain ⟨D, C, hDpos, hD, hcast, hC⟩ := exists_scaled_integer_matrix A hnum hden
   have heq : C.map (fun z : ℤ => (z : ℚ)) = (D : ℚ) • A := Matrix.ext hcast
-  have hq : A.det = ((C.det : ℤ) : ℚ) / ((D ^ n : ℕ) : ℤ) := by
-    apply (eq_div_iff (by positivity)).2
-    rw [Int.cast_det, heq, Matrix.det_smul, Fintype.card_fin, mul_comm]
-    norm_cast
-  have hred := reduced_fraction_height C.det (((D ^ n : ℕ) : ℤ)) (by positivity)
-  have hred' : A.det.num.natAbs ≤ C.det.natAbs ∧ A.det.den ≤ D ^ n := by
-    simpa only [← hq, Int.natAbs_natCast] using hred
-  have hCdet := det_natAbs_le_factorial_mul_pow C hC
-  rw [Fintype.card_fin] at hCdet
-  exact ⟨hred'.1.trans (hCdet.trans (by gcongr)), hred'.2.trans (by gcongr)⟩
+  have hq : A.det = ((C.det : ℤ) : ℚ) / ((D ^ n : ℕ) : ℤ) :=
+    (eq_div_iff (by positivity)).2 <| by
+      rw [Int.cast_det, heq, Matrix.det_smul, Fintype.card_fin, mul_comm]
+      norm_cast
+  have hred : A.det.num.natAbs ≤ C.det.natAbs ∧ A.det.den ≤ D ^ n := by
+    simpa only [← hq, Int.natAbs_natCast] using
+      reduced_fraction_height C.det (((D ^ n : ℕ) : ℤ)) (by positivity)
+  have hCdet : C.det.natAbs ≤ n.factorial * (H * D) ^ n := by
+    simpa only [Fintype.card_fin] using det_natAbs_le_factorial_mul_pow C hC
+  exact ⟨hred.1.trans (hCdet.trans (by gcongr)), hred.2.trans (by gcongr)⟩
 
 /-- Bit-length bound for the determinant of an `n × n` rational matrix with `B`-bit entries. -/
 theorem rational_det_bits {n B : ℕ} (A : Matrix (Fin n) (Fin n) ℚ)
@@ -1071,20 +1005,13 @@ theorem rational_det_bits {n B : ℕ} (A : Matrix (Fin n) (Fin n) ℚ)
       Nat.lt_log2_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega))⟩
   obtain ⟨hnum, hden⟩ :=
     rational_det_height A (fun i j => (height i j).1) (fun i j => (height i j).2)
-  have hfac : n.factorial ≤ 2 ^ (n ^ 2) := calc
-    n.factorial ≤ n ^ n := n.factorial_le_pow
-    _ ≤ (2 ^ n) ^ n := Nat.pow_le_pow_left n.lt_two_pow_self.le _
-    _ = 2 ^ (n ^ 2) := by rw [← pow_mul, pow_two]
-  have hn : A.det.num.natAbs ≤ 2 ^ (n ^ 2 + (B + B * n ^ 2) * n) := calc
-    _ ≤ n.factorial * (2 ^ B * (2 ^ B) ^ (n ^ 2)) ^ n := hnum
-    _ ≤ 2 ^ (n ^ 2) * (2 ^ B * (2 ^ B) ^ (n ^ 2)) ^ n := Nat.mul_le_mul_right _ hfac
-    _ = _ := by rw [← pow_mul, ← pow_add, ← pow_mul, ← pow_add]
+  have hfac : n.factorial ≤ 2 ^ (n ^ 2) :=
+    n.factorial_le_pow.trans <|
+      (Nat.pow_le_pow_left n.lt_two_pow_self.le _).trans_eq (by rw [← pow_mul, pow_two])
+  have hn : A.det.num.natAbs ≤ 2 ^ (n ^ 2 + (B + B * n ^ 2) * n) :=
+    hnum.trans <| (Nat.mul_le_mul_right _ hfac).trans_eq (by simp [← pow_mul, ← pow_add])
   have hd : A.det.den ≤ 2 ^ (B * n ^ 2 * n) := by simpa only [← pow_mul] using hden
-  unfold ratBits
-  calc
-    _ ≤ 3 + (n ^ 2 + (B + B * n ^ 2) * n) + B * n ^ 2 * n :=
-      Nat.add_le_add (Nat.add_le_add_left (hlog hn) 3) (hlog hd)
-    _ = _ := by ring
+  exact (Nat.add_le_add (Nat.add_le_add_left (hlog hn) 3) (hlog hd)).trans_eq (by ring)
 
 /-- Total bit-length of all entries of a rational matrix. -/
 @[expose] def matrixEncodingLength {m d : ℕ} (A : Matrix (Fin m) (Fin d) ℚ) : ℕ :=
@@ -1114,56 +1041,44 @@ theorem rational_minor_bits {m d k : ℕ} (A : Matrix (Fin m) (Fin d) ℚ)
   have hk : k ≤ L := by
     obtain rfl | hk := eq_or_ne k 0
     · exact Nat.zero_le _
-    let c := cols ⟨0, Nat.pos_of_ne_zero hk⟩
-    have hrow (i : Fin m) : 1 ≤ ∑ j, ratBits (A i j) :=
-      (show 1 ≤ ratBits (A i c) by unfold ratBits; omega).trans
-        (Finset.single_le_sum (f := fun j => ratBits (A i j)) (fun _ _ => Nat.zero_le _)
-          (Finset.mem_univ c))
-    calc
-      k ≤ m := by simpa using Fintype.card_le_of_injective rows rows.injective
-      _ = ∑ _ : Fin m, 1 := by simp
-      _ ≤ L := Finset.sum_le_sum fun i _ => hrow i
-  calc
-    _ ≤ 3 + k ^ 2 + L * k + 2 * L * k ^ 3 :=
-      rational_det_bits _ fun i j => matrix_entry_bits_le A (rows i) (cols j)
-    _ ≤ 3 + L ^ 2 + L * L + 2 * L * L ^ 3 := by gcongr
-    _ = 3 + 2 * L ^ 2 + 2 * L ^ 4 := by ring
+    have hkm : k ≤ m := by simpa using Fintype.card_le_of_injective rows rows.injective
+    refine hkm.trans ((by simp : m = ∑ _ : Fin m, 1).trans_le <| Finset.sum_le_sum fun i _ =>
+      (show 1 ≤ ratBits (A i (cols ⟨0, Nat.pos_of_ne_zero hk⟩)) by unfold ratBits; omega).trans <|
+        Finset.single_le_sum (f := fun j => ratBits (A i j)) (fun _ _ => Nat.zero_le _)
+          (Finset.mem_univ _))
+  exact ((rational_det_bits _ fun i j => matrix_entry_bits_le A (rows i) (cols j)).trans
+    (by gcongr : 3 + k ^ 2 + L * k + 2 * L * k ^ 3 ≤ 3 + L ^ 2 + L * L + 2 * L * L ^ 3)).trans_eq
+    (by ring)
 
 /-- Quartic `RAM.polyBound` on any square minor in terms of `totalBits (lpInput A b)`. -/
 theorem rational_minor_bits_lpInput {m d k : ℕ} (A : Matrix (Fin m) (Fin d) ℚ)
     (b : Fin m → ℚ) (rows : Fin k ↪ Fin m) (cols : Fin k ↪ Fin d) :
     ratBits (A.submatrix rows cols).det ≤ polyBound 7 4 (totalBits (lpInput A b)) := by
-  let L := totalBits (lpInput A b)
-  have hL : matrixEncodingLength A ≤ L := by
-    change _ ≤ totalBits (lpInput A b)
-    rw [totalBits_lpInput]; exact Nat.le_add_right ..
-  calc
-    _ ≤ 3 + 2 * (matrixEncodingLength A) ^ 2 + 2 * (matrixEncodingLength A) ^ 4 :=
-      rational_minor_bits A rows cols
-    _ ≤ 3 + 2 * L ^ 2 + 2 * L ^ 4 := by gcongr
-    _ ≤ 7 * (L + 1) ^ 4 := by ring_nf; omega
+  have hL : matrixEncodingLength A ≤ totalBits (lpInput A b) :=
+    (totalBits_lpInput A b).symm ▸ Nat.le_add_right ..
+  exact ((rational_minor_bits A rows cols).trans
+    (by gcongr : 3 + 2 * (matrixEncodingLength A) ^ 2 + 2 * (matrixEncodingLength A) ^ 4 ≤
+      3 + 2 * totalBits (lpInput A b) ^ 2 + 2 * totalBits (lpInput A b) ^ 4)).trans
+    (by simp only [polyBound]; ring_nf; omega)
 
 /-- `|log₂ |q|| ≤ ratBits q` for every nonzero rational `q`. -/
 theorem abs_logb_rat_le_bits {q : ℚ} (hq : q ≠ 0) :
     |Real.logb 2 (|(q : ℝ)|)| ≤ (ratBits q : ℝ) := by
   have hb : (1 : ℝ) < 2 := by norm_num
-  have hnum : 0 < q.num.natAbs := Int.natAbs_pos.mpr (by simpa using hq)
-  have hden := q.pos
   have log_bounds (z : ℕ) (hz : 0 < z) :
-      0 ≤ Real.logb 2 (z : ℝ) ∧ Real.logb 2 (z : ℝ) ≤ (z.log2 : ℝ) + 1 := by
-    refine ⟨Real.logb_nonneg hb (by exact_mod_cast hz), ?_⟩
-    have h : (z : ℝ) ≤ (2 : ℝ) ^ (z.log2 + 1) := by exact_mod_cast Nat.lt_log2_self.le
-    have hh := Real.logb_le_logb_of_le hb (by exact_mod_cast hz) h
-    simpa [Real.logb_pow, Real.logb_self_eq_one hb] using hh
-  have hn := log_bounds _ hnum
-  have hd := log_bounds _ hden
+      0 ≤ Real.logb 2 (z : ℝ) ∧ Real.logb 2 (z : ℝ) ≤ (z.log2 : ℝ) + 1 :=
+    ⟨Real.logb_nonneg hb (by exact_mod_cast hz), by
+      simpa [Real.logb_pow, Real.logb_self_eq_one hb] using
+        Real.logb_le_logb_of_le hb (by exact_mod_cast hz)
+          (by exact_mod_cast Nat.lt_log2_self.le : (z : ℝ) ≤ (2 : ℝ) ^ (z.log2 + 1))⟩
+  have hn := log_bounds q.num.natAbs (Int.natAbs_pos.mpr (Rat.num_ne_zero.mpr hq))
+  have hd := log_bounds q.den q.pos
   have habs : |(q : ℝ)| = (q.num.natAbs : ℝ) / (q.den : ℝ) := by
-    have hdabs : |(q.den : ℝ)| = (q.den : ℝ) := abs_of_nonneg (by positivity)
-    rw [Rat.cast_def, abs_div, hdabs, ← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
+    rw [Rat.cast_def, abs_div, abs_of_nonneg (a := (q.den : ℝ)) (by positivity),
+      ← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast]
   rw [habs, Real.logb_div (by positivity) (by positivity), abs_le]
-  unfold ratBits
-  constructor <;> cast_linarith [Nat.cast_nonneg (α := ℝ) q.num.natAbs.log2,
-    Nat.cast_nonneg (α := ℝ) q.den.log2]
+  simp only [ratBits, Nat.cast_add, Nat.cast_ofNat]
+  constructor <;> linarith
 
 /-- Quartic bound on `|log₂ |det||` for any nonzero square minor of a rational matrix. -/
 theorem rational_minor_abs_log {m d k : ℕ} (A : Matrix (Fin m) (Fin d) ℚ)

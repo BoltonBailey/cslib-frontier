@@ -14,9 +14,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.Data.Rat.Basic
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.GCDMonoid.FinsetLemmas
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -108,9 +106,7 @@ private theorem signed_sum_eq_sub (J : Finset ι) (l : ι → ℝ) (ε : ι → 
        ∑ i ∈ J.filter (fun i => ε i = -1), l i := by
   classical
   rw [Finset.sum_filter, Finset.sum_filter, ← Finset.sum_sub_distrib]
-  apply Finset.sum_congr rfl
-  intro i hi
-  rcases hε i hi with h | h | h <;> simp [h]
+  exact Finset.sum_congr rfl fun i hi => by rcases hε i hi with h | h | h <;> simp [h]
 
 private noncomputable def subsetDiff (A B : Finset ι) (i : ι) : ℤ :=
   open Classical in (if i ∈ A then 1 else 0) - (if i ∈ B then 1 else 0)
@@ -126,14 +122,10 @@ private theorem sum_subsetDiff (J : Finset ι) (l : ι → ℝ) (A B : Finset ι
   classical
   have hsum (S : Finset ι) (hS : S ⊆ J) :
       (∑ i ∈ J, if i ∈ S then l i else 0) = ∑ i ∈ S, l i := by
-    rw [← Finset.sum_filter]
-    congr 1
-    ext i
-    exact Finset.mem_filter.trans ⟨And.right, fun hi => ⟨hS hi, hi⟩⟩
+    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.inter_eq_right.mpr hS]
   rw [← hsum A hA, ← hsum B hB, ← Finset.sum_sub_distrib]
-  apply Finset.sum_congr rfl
-  intro i _
-  by_cases ha : i ∈ A <;> by_cases hb : i ∈ B <;> simp [subsetDiff, ha, hb]
+  exact Finset.sum_congr rfl fun i _ => by
+    by_cases ha : i ∈ A <;> by_cases hb : i ∈ B <;> simp [subsetDiff, ha, hb]
 
 /-- Dissociation in terms of nonzero ternary linear combinations on `J`. -/
 theorem isDissociated_iff_signed (l : ι → ℝ) (J : Finset ι) :
@@ -141,33 +133,22 @@ theorem isDissociated_iff_signed (l : ι → ℝ) (J : Finset ι) :
       ∀ ε : ι → ℤ, (∀ i ∈ J, ε i = -1 ∨ ε i = 0 ∨ ε i = 1) →
         (∃ i ∈ J, ε i ≠ 0) → 2 < |∑ i ∈ J, (ε i : ℝ) * l i| := by
   classical
-  constructor
-  · intro h ε hε hn
-    rw [signed_sum_eq_sub J l ε hε]
-    apply h _ (Finset.filter_subset _ _) _ (Finset.filter_subset _ _)
-    obtain ⟨i, hi, hn⟩ := hn
-    intro heq
+  refine ⟨fun h ε hε ⟨i, hi, hn⟩ => ?_, fun h A hA B hB hAB => ?_⟩
+  · rw [signed_sum_eq_sub J l ε hε]
+    refine h _ (Finset.filter_subset _ _) _ (Finset.filter_subset _ _) fun heq => ?_
     have hmem := Finset.ext_iff.mp heq i
     simp only [Finset.mem_filter, hi, true_and] at hmem
     rcases hε i hi with hc | hc | hc
-    · have hpos := hmem.mpr hc; omega
+    · have := hmem.mpr hc; omega
     · exact hn hc
-    · have hneg := hmem.mp hc; omega
-  · intro h A hA B hB hAB
-    let ε := subsetDiff A B
-    have hn : ∃ i ∈ J, ε i ≠ 0 := by
+    · have := hmem.mp hc; omega
+  · have hn : ∃ i ∈ J, subsetDiff A B i ≠ 0 := by
       by_contra! hz
-      apply hAB
-      ext i
-      constructor
-      · intro hi
-        by_contra hni
-        simpa [ε, subsetDiff, hi, hni] using hz i (hA hi)
-      · intro hi
-        by_contra hni
-        simpa [ε, subsetDiff, hi, hni] using hz i (hB hi)
-    have hform := h ε (fun i _ => subsetDiff_ternary A B i) hn
-    rwa [sum_subsetDiff J l A B hA hB] at hform
+      exact hAB <| Finset.ext fun i =>
+        ⟨fun hi => by_contra fun hni => by simpa [subsetDiff, hi, hni] using hz i (hA hi),
+         fun hi => by_contra fun hni => by simpa [subsetDiff, hi, hni] using hz i (hB hi)⟩
+    simpa only [sum_subsetDiff J l A B hA hB] using
+      h (subsetDiff A B) (fun i _ => subsetDiff_ternary A B i) hn
 
 /-- A small ternary form for a rejected insertion must put nonzero weight on the new index `u`. -/
 theorem exists_signed_of_not_isDissociated_insert [DecidableEq ι]
@@ -179,16 +160,10 @@ theorem exists_signed_of_not_isDissociated_insert [DecidableEq ι]
   rw [isDissociated_iff_signed] at hJ hJu
   push Not at hJu
   obtain ⟨ε, hε, ⟨i, hi, hne⟩, hsmall⟩ := hJu
-  refine ⟨ε, hε, ?_, hsmall⟩
-  intro hz
-  have hi' : i ∈ J := by
-    rcases Finset.mem_insert.mp hi with rfl | hj
-    · exact (hne hz).elim
-    · exact hj
-  have hlarge := hJ ε (fun j hj => hε j (Finset.mem_insert_of_mem hj)) ⟨i, hi', hne⟩
-  have hsmall' : |∑ j ∈ J, (ε j : ℝ) * l j| ≤ 2 := by
-    simpa [Finset.sum_insert hu, hz] using hsmall
-  exact (not_lt_of_ge hsmall') hlarge
+  refine ⟨ε, hε, fun hz => ?_, hsmall⟩
+  have hi' : i ∈ J := (Finset.mem_insert.mp hi).resolve_left fun h => hne (h ▸ hz)
+  exact (not_lt_of_ge (by simpa [Finset.sum_insert hu, hz] using hsmall))
+    (hJ ε (fun j hj => hε j (Finset.mem_insert_of_mem hj)) ⟨i, hi', hne⟩)
 
 /-- If adjoining `u` destroys dissociation, `l u` lies within `2` of a signed subset sum on `J`. -/
 theorem exists_subsets_approx_of_not_isDissociated_insert [DecidableEq ι]
@@ -196,24 +171,23 @@ theorem exists_subsets_approx_of_not_isDissociated_insert [DecidableEq ι]
     (hJ : IsDissociated l J) (hJu : ¬ IsDissociated l (insert u J)) :
     ∃ A ⊆ J, ∃ B ⊆ J, |l u - ((∑ i ∈ A, l i) - ∑ i ∈ B, l i)| ≤ 2 := by
   classical
-  obtain ⟨ε, hε, hn, hsmall⟩ :=
-    exists_signed_of_not_isDissociated_insert l J u hu hJ hJu
-  have hrest := fun j (hj : j ∈ J) => hε j (Finset.mem_insert_of_mem hj)
-  rw [Finset.sum_insert hu, signed_sum_eq_sub J l ε hrest] at hsmall
+  obtain ⟨ε, hε, hn, hsmall⟩ := exists_signed_of_not_isDissociated_insert l J u hu hJ hJu
+  rw [Finset.sum_insert hu, signed_sum_eq_sub J l ε fun j hj => hε j (Finset.mem_insert_of_mem hj)]
+    at hsmall
   rcases hε u (Finset.mem_insert_self _ _) with hm | hz | hp
   · refine ⟨J.filter (fun i => ε i = 1), Finset.filter_subset _ _,
-           J.filter (fun i => ε i = -1), Finset.filter_subset _ _, ?_⟩
+        J.filter (fun i => ε i = -1), Finset.filter_subset _ _, ?_⟩
     rw [hm] at hsmall
-    simp only [Int.cast_neg, Int.cast_one, neg_one_mul] at hsmall
     rw [← abs_neg]
     convert hsmall using 2
+    norm_num
     ring
   · exact (hn hz).elim
   · refine ⟨J.filter (fun i => ε i = -1), Finset.filter_subset _ _,
-           J.filter (fun i => ε i = 1), Finset.filter_subset _ _, ?_⟩
+        J.filter (fun i => ε i = 1), Finset.filter_subset _ _, ?_⟩
     rw [hp] at hsmall
-    simp only [Int.cast_one, one_mul] at hsmall
     convert hsmall using 2
+    norm_num
     ring
 
 /-- Extend any dissociated subset `J ⊆ U` to an inclusion-maximal dissociated subset `I ⊆ U`. -/
@@ -222,17 +196,13 @@ theorem exists_maximal_dissociated [DecidableEq ι] (l : ι → ℝ) (U J : Fins
     ∃ I, J ⊆ I ∧ I ⊆ U ∧ IsDissociated l I ∧
       ∀ u ∈ U, u ∉ I → ¬ IsDissociated l (insert u I) := by
   classical
-  let family := U.powerset.filter (fun I => J ⊆ I ∧ IsDissociated l I)
-  have mem_family (I : Finset ι) : I ∈ family ↔ I ⊆ U ∧ J ⊆ I ∧ IsDissociated l I := by
-    simp [family]
-  have hj : J ∈ family := (mem_family J).mpr ⟨hJU, fun _ h => h, hJ⟩
-  obtain ⟨I, hI, hmax⟩ := family.exists_max_image Finset.card ⟨J, hj⟩
-  obtain ⟨hiu, hji, hd⟩ := (mem_family I).mp hI
-  refine ⟨I, hji, hiu, hd, ?_⟩
-  intro u hu hnu hins
-  have hmem : insert u I ∈ family := (mem_family _).mpr
-    ⟨Finset.insert_subset hu hiu, fun i hi => Finset.mem_insert_of_mem (hji hi), hins⟩
-  have hcard := hmax _ hmem
+  let family := U.powerset.filter fun I => J ⊆ I ∧ IsDissociated l I
+  obtain ⟨I, hI, hmax⟩ := family.exists_max_image Finset.card
+    ⟨J, by simp [family, hJU, hJ]⟩
+  simp only [family, Finset.mem_filter, Finset.mem_powerset] at hI
+  refine ⟨I, hI.2.1, hI.1, hI.2.2, fun u hu hnu hins => ?_⟩
+  have hcard := hmax (insert u I) (by
+    simp [family, Finset.insert_subset hu hI.1, hI.2.1.trans (Finset.subset_insert u I), hins])
   rw [Finset.card_insert_of_notMem hnu] at hcard
   omega
 
@@ -254,20 +224,14 @@ theorem exists_simultaneous_ternary_approx [DecidableEq ι] (l : ι → ℝ)
       (u.val ∈ I → ∀ i, row i = if i = u.val then 1 else 0) ∧
       |l u - ∑ i ∈ I, (row i : ℝ) * l i| ≤ 2 := by
     by_cases hu : u.val ∈ I
-    · refine ⟨(fun i => if i = u.val then 1 else 0), ?_, ?_, fun _ _ => rfl, ?_⟩
-      · intro i; by_cases hi : i = u.val <;> simp [hi]
-      · intro i hi
-        have hne : i ≠ u.val := fun h => hi (h.symm ▸ hu)
-        simp [hne]
-      · simp [Int.cast_ite, ite_mul, hu]
+    · exact ⟨fun i => if i = u.val then 1 else 0, fun i => by by_cases hi : i = u.val <;> simp [hi],
+        fun i hi => by simp [show i ≠ u.val from fun h => hi (h ▸ hu)], fun _ _ => rfl,
+        by simp [Int.cast_ite, ite_mul, hu]⟩
     · obtain ⟨A, hA, B, hB, herr⟩ :=
         exists_subsets_approx_of_not_isDissociated_insert l I u hu hd (hmax u u.property hu)
-      refine ⟨subsetDiff A B, subsetDiff_ternary A B, ?_, fun h => (hu h).elim, ?_⟩
-      · intro i hi
-        have hna : i ∉ A := fun ha => hi (hA ha)
-        have hnb : i ∉ B := fun hb => hi (hB hb)
-        simp [subsetDiff, hna, hnb]
-      · rwa [sum_subsetDiff I l A B hA hB]
+      exact ⟨subsetDiff A B, subsetDiff_ternary A B,
+        fun i hi => by simp [subsetDiff, mt (hA ·) hi, mt (hB ·) hi],
+        fun h => (hu h).elim, by rwa [sum_subsetDiff I l A B hA hB]⟩
   choose c hc using hrow
   exact ⟨I, hji, hiu, hd, c, hc⟩
 
@@ -276,18 +240,16 @@ private theorem floor_grid {r : ℝ} (hr : |r| ≤ 2) (D : ℕ) (hD : 0 < D) :
     |r - (⌊(D : ℝ) * r⌋ : ℤ) / (D : ℝ)| < 1 / (D : ℝ) := by
   have hd : (0 : ℝ) < D := by exact_mod_cast hD
   obtain ⟨hr₁, hr₂⟩ := abs_le.mp hr
-  have h₁ := Int.floor_le ((D : ℝ) * r)
-  have h₂ := Int.lt_floor_add_one ((D : ℝ) * r)
-  constructor
-  · apply abs_le.mpr
-    constructor
-    · apply Int.le_floor.mpr
-      cast_nlinarith [mul_le_mul_of_nonneg_left hr₁ hd.le]
-    · apply Int.floor_le_iff.mpr
-      cast_nlinarith [mul_le_mul_of_nonneg_left hr₂ hd.le]
-  · rw [abs_of_nonneg (sub_nonneg.mpr ((div_le_iff₀ hd).mpr (by linarith))),
-      sub_lt_iff_lt_add, ← add_div, lt_div_iff₀ hd]
-    linarith
+  have hlo : -(2 * (D : ℝ)) ≤ (D : ℝ) * r := by
+    simpa [mul_comm, neg_mul] using mul_le_mul_of_nonneg_left hr₁ hd.le
+  have hhi : (D : ℝ) * r ≤ 2 * (D : ℝ) := by
+    simpa [mul_comm] using mul_le_mul_of_nonneg_left hr₂ hd.le
+  refine ⟨abs_le.mpr ⟨Int.le_floor.mpr (by simpa using hlo),
+    Int.floor_le_iff.mpr (by rw [Int.cast_mul, Int.cast_ofNat, Int.cast_natCast]; linarith)⟩, ?_⟩
+  rw [abs_of_nonneg (sub_nonneg.mpr ((div_le_iff₀ hd).mpr
+      (by linarith [Int.floor_le ((D : ℝ) * r)]))),
+    sub_lt_iff_lt_add, ← add_div, lt_div_iff₀ hd]
+  linarith [Int.lt_floor_add_one ((D : ℝ) * r)]
 
 /-- Simultaneous ternary affine approximation on a grid of mesh `1 / D` with residual numerators
 bounded by `2 * D`. -/
@@ -302,17 +264,12 @@ theorem exists_simultaneous_affine_grid [DecidableEq ι] (l : ι → ℝ)
           |l u - ((∑ i ∈ I, (c u i : ℝ) * l i) + (k u : ℝ) / D)| < 1 / (D : ℝ) := by
   classical
   obtain ⟨I, hji, hiu, hd, c, hc⟩ := exists_simultaneous_ternary_approx l U J hJU hJ
-  let r (u : U) := l u - ∑ i ∈ I, (c u i : ℝ) * l i
-  refine ⟨I, hji, hiu, hd, c, fun u => ⌊(D : ℝ) * r u⌋, ?_⟩
-  intro u
+  refine ⟨I, hji, hiu, hd, c, fun u => ⌊(D : ℝ) * (l u - ∑ i ∈ I, (c u i : ℝ) * l i)⌋, fun u => ?_⟩
   obtain ⟨hcoeff, hsupp, hcoordinate, hres⟩ := hc u
   obtain ⟨hnum, herr⟩ := floor_grid hres D hD
-  refine ⟨hcoeff, hsupp, ?_, hnum, ?_⟩
-  · intro hu
-    refine ⟨?_, hcoordinate hu⟩
-    simp [r, hcoordinate hu, Int.cast_ite, ite_mul, hu]
-  · rw [← sub_sub]
-    exact herr
+  exact ⟨hcoeff, hsupp,
+    fun hu => ⟨by simp [hcoordinate hu, Int.cast_ite, ite_mul, hu], hcoordinate hu⟩,
+    hnum, sub_sub (l u) _ _ ▸ herr⟩
 
 end SignedDissociation
 
@@ -320,18 +277,15 @@ section RepresentativeCompletion
 
 private theorem sum_zeroPad {ι M : Type*} [DecidableEq ι] [AddCommMonoid M]
     {J I : Finset ι} (hJI : J ⊆ I) (g : J → M) :
-    (∑ i : I, if h : i.val ∈ J then g ⟨i.val, h⟩ else 0) = ∑ j, g j := by
-  symm
-  refine Finset.sum_bij_ne_zero (fun j _ _ => (⟨j.val, hJI j.property⟩ : I))
-    (fun _ _ _ => Finset.mem_univ _) ?_ ?_ ?_
-  · intro a _ _ b _ _ hab
-    exact Subtype.ext (congrArg (fun z : I => z.val) hab)
-  · intro b _ hne
-    by_cases hb : b.val ∈ J
-    · exact ⟨⟨b.val, hb⟩, Finset.mem_univ _, by simpa only [dite_eq_left hb] using hne, rfl⟩
-    · exact False.elim (hne (dite_eq_right hb))
-  · intro a _ _
-    simp only [dite_eq_left a.property]
+    (∑ i : I, if h : i.val ∈ J then g ⟨i.val, h⟩ else 0) = ∑ j, g j :=
+  (Finset.sum_bij_ne_zero (fun j _ _ => (⟨j.val, hJI j.property⟩ : I))
+    (fun _ _ _ => Finset.mem_univ _)
+    (fun _ _ _ _ _ _ hab => Subtype.ext (Subtype.mk.inj hab))
+    (fun b _ hne => by
+      by_cases hb : b.val ∈ J
+      · exact ⟨⟨b.val, hb⟩, Finset.mem_univ _, by simpa only [dite_eq_left hb] using hne, rfl⟩
+      · exact (hne (dite_eq_right hb)).elim)
+    fun a _ _ => by simp only [dite_eq_left a.property]).symm
 
 /-- Pad rational affine coefficients by zero on newly added generators `I \ J`. -/
 @[expose] def AffineFamily.zeroPad {ι υ : Type*} [DecidableEq ι] {J I : Finset ι}
@@ -347,9 +301,8 @@ theorem AffineFamily.eval_zeroPad {ι υ : Type*} [DecidableEq ι] {J I : Finset
   unfold AffineFamily.eval
   congr 1
   rw [← sum_zeroPad hJI (fun j : J => (F.coefficient u j : ℝ) * y ⟨j.val, hJI j.property⟩)]
-  apply Finset.sum_congr rfl
-  intro i _
-  by_cases hi : i.val ∈ J <;> simp [AffineFamily.zeroPad, hi]
+  exact Finset.sum_congr rfl fun i _ => by
+    by_cases hi : i.val ∈ J <;> simp [AffineFamily.zeroPad, hi]
 
 /-- Rational evaluation of `zeroPad` equals evaluation on the restricted generator coordinates. -/
 @[simp, scoped grind =]
@@ -359,9 +312,8 @@ theorem AffineFamily.evalRat_zeroPad {ι υ : Type*} [DecidableEq ι] {J I : Fin
   unfold AffineFamily.evalRat
   congr 1
   rw [← sum_zeroPad hJI (fun j : J => F.coefficient u j * y ⟨j.val, hJI j.property⟩)]
-  apply Finset.sum_congr rfl
-  intro i _
-  by_cases hi : i.val ∈ J <;> simp [AffineFamily.zeroPad, hi]
+  exact Finset.sum_congr rfl fun i _ => by
+    by_cases hi : i.val ∈ J <;> simp [AffineFamily.zeroPad, hi]
 
 /-- Extend accepted rational affine forms on `J` to a maximal dissociated set `I ⊇ J`, keeping
 all accepted evaluations exact while approximating unseen indices within `1 / D`. -/
@@ -386,39 +338,31 @@ theorem exists_completed_affineFamily {ι : Type*}
     coefficient := fun u i => if u ∈ accepted then old.coefficient u i else (c u i : ℚ)
     offset := fun u => if u ∈ accepted then old.offset u else (k u : ℚ) / D }
   have hlarge : 1 ≤ max H (2 * D) := by omega
-  refine ⟨I, hJI, hIU, hI, F, ?_, ?_, ?_, ?_⟩
-  · intro u
-    by_cases hu : u ∈ accepted
-    · have he : F.eval (fun i => l i) u = old.eval (fun i => l i) u := by
-        simp only [AffineFamily.eval, F, ite_eq_left hu]
-      rw [he, show old.eval (fun i => l i) u = _ from known.eval_zeroPad hJI _ _]
-      exact hk _ hu
-    · obtain ⟨_, _, _, _, he⟩ := hc u
-      simp only [AffineFamily.eval, F, ite_eq_right hu, Rat.cast_intCast, Rat.cast_div,
-        Rat.cast_natCast]
-      rw [Finset.sum_coe_sort I (fun i => (c u i : ℝ) * l i), abs_sub_comm]
-      exact he.le
-  · intro u hu y
-    have he : F.evalRat y u = old.evalRat y u := by
-      simp only [AffineFamily.evalRat, F, ite_eq_left hu]
-    exact he.trans (known.evalRat_zeroPad hJI y u)
-  · intro u i
-    by_cases hu : u ∈ accepted
+  refine ⟨I, hJI, hIU, hI, F, fun u => ?_, fun u hu y => ?_, fun u i => ?_, fun u => ?_⟩
+  · by_cases hu : u ∈ accepted
+    · have heval : F.eval (fun i => l i) u = old.eval (fun i => l i) u := by
+        simp [AffineFamily.eval, F, hu]
+      rw [heval, known.eval_zeroPad hJI]
+      exact hk u hu
+    · simpa only [AffineFamily.eval, F, ite_eq_right hu, Rat.cast_intCast, Rat.cast_div,
+        Rat.cast_natCast, Finset.sum_coe_sort I fun i => (c u i : ℝ) * l i, abs_sub_comm] using
+        (hc u).2.2.2.2.le
+  · simp only [AffineFamily.evalRat, F, ite_eq_left hu]
+    exact known.evalRat_zeroPad hJI y u
+  · by_cases hu : u ∈ accepted
     · by_cases hi : i.val ∈ J
-      · obtain ⟨hn, hd⟩ := hkc u hu ⟨i.val, hi⟩
-        simpa only [F, ite_eq_left hu, old, AffineFamily.zeroPad, dite_eq_left hi] using
-          And.intro (hn.trans (le_max_left H (2 * D))) (hd.trans (le_max_left H (2 * D)))
+      · exact ⟨by simpa [F, old, AffineFamily.zeroPad, hu, hi] using
+            (hkc u hu ⟨i.val, hi⟩).1.trans (le_max_left H (2 * D)),
+          by simpa [F, old, AffineFamily.zeroPad, hu, hi] using
+            (hkc u hu ⟨i.val, hi⟩).2.trans (le_max_left H (2 * D))⟩
       · simp [F, old, AffineFamily.zeroPad, hu, hi, hlarge]
     · rcases (hc u).1 i with h | h | h <;> simp [F, hu, h, hlarge]
-  · intro u
-    by_cases hu : u ∈ accepted
-    · obtain ⟨hn, hd⟩ := hko u hu
-      simpa only [F, ite_eq_left hu, old, AffineFamily.zeroPad] using
-        And.intro (hn.trans (le_max_left H (2 * D))) (hd.trans (le_max_left H (2 * D)))
-    · obtain ⟨_, _, _, hkn, _⟩ := hc u
+  · by_cases hu : u ∈ accepted
+    · exact ⟨by simpa [F, old, AffineFamily.zeroPad, hu] using (hko u hu).1.trans (le_max_left ..),
+        by simpa [F, old, AffineFamily.zeroPad, hu] using (hko u hu).2.trans (le_max_left ..)⟩
+    · obtain ⟨hn, hd⟩ := reduced_fraction_height (k u) (D : ℤ) (by exact_mod_cast hD.ne')
       have hkn' : (k u).natAbs ≤ 2 * D := by
-        exact_mod_cast (show ((k u).natAbs : ℤ) ≤ 2 * (D : ℤ) by simpa using hkn)
-      obtain ⟨hn, hd⟩ := reduced_fraction_height (k u) (D : ℤ) (by exact_mod_cast hD.ne')
+        exact_mod_cast (by simpa using (hc u).2.2.2.1 : ((k u).natAbs : ℤ) ≤ 2 * (D : ℤ))
       simp only [F, ite_eq_right hu]
       norm_cast at hn hd ⊢
       exact ⟨by omega, by omega⟩
@@ -509,61 +453,46 @@ theorem comparisonRows_iff_mulVec_le (F : AffineFamily ι κ) (B η : ℚ)
     rw [intForm_eval_eq]
     simp only [clippingMatrix, clippingRhs, Matrix.mulVec, dotProduct, Matrix.map_apply,
       Rat.cast_sub, Rat.cast_mul, mul_add, Finset.mul_sum, mul_assoc, le_sub_iff_add_le]
-  constructor
-  · intro hall ⟨a, s⟩
-    apply (row a s).mp
-    apply (ClipRow.holds_iff_halfspaces ..).mp
-    apply hall
-    rw [abs_sum_cast]; exact_mod_cast a.property
-  · intro hall w hw
-    rw [abs_sum_cast] at hw
-    have hnat : (∑ i, (w i).natAbs) ≤ 4 := by exact_mod_cast hw
-    apply (ClipRow.holds_iff_halfspaces ..).mpr
-    intro s
-    exact (row ⟨w, hnat⟩ s).mpr (hall (⟨w, hnat⟩, s))
+  refine ⟨fun hall ⟨a, s⟩ => (row a s).mp <| (ClipRow.holds_iff_halfspaces ..).mp
+      (hall a.val (by rw [abs_sum_cast]; exact_mod_cast a.property)) s, fun hall w hw => ?_⟩
+  rw [abs_sum_cast] at hw
+  have hnat : (∑ i, (w i).natAbs) ≤ 4 := by exact_mod_cast hw
+  exact (ClipRow.holds_iff_halfspaces ..).mpr fun s => (row ⟨w, hnat⟩ s).mpr (hall (⟨w, hnat⟩, s))
 
 /-- A `BoundedForm` has support size at most `4`. -/
 theorem boundedForm_support_card (a : BoundedForm ι) :
     (Finset.univ.filter fun i => a.val i ≠ 0).card ≤ 4 := by
   let S := Finset.univ.filter fun i => a.val i ≠ 0
-  calc
-    S.card = ∑ i ∈ S, 1 := by simp
-    _ ≤ ∑ i ∈ S, (a.val i).natAbs := Finset.sum_le_sum fun i hi =>
-      Int.natAbs_pos.mpr (Finset.mem_filter.mp hi).2
-    _ ≤ ∑ i, (a.val i).natAbs := Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-    _ ≤ _ := a.property
+  exact ((Finset.sum_le_sum fun i hi => Int.natAbs_pos.mpr (Finset.mem_filter.mp hi).2).trans
+    (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)).trans a.property |>
+    (by simpa [S] using ·)
 
 /-- Combining rational coefficients along a `BoundedForm` grows magnitude by at most `4` and
 denominator by at most `D ^ 4`, independent of `|ι|`. -/
 theorem boundedSum_bounds (a : BoundedForm ι) (v : ι → ℚ) {C D : ℕ}
     (hD : 0 < D) (hv : ∀ i, |v i| ≤ (C : ℚ) ∧ (v i).den ≤ D) :
     |boundedSum a v| ≤ 4 * (C : ℚ) ∧ (boundedSum a v).den ≤ D ^ 4 := by
-  constructor
-  · calc
-      |boundedSum a v| ≤ ∑ i, |(a.val i : ℚ) * v i| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ i, |(a.val i : ℚ)| * C := Finset.sum_le_sum fun i _ =>
-        (abs_mul ..).le.trans (mul_le_mul_of_nonneg_left (hv i).1 (abs_nonneg _))
-      _ = ((∑ i, (a.val i).natAbs : ℕ) : ℚ) * C := by
-        rw [← Finset.sum_mul, Nat.cast_sum]; simp [Nat.cast_natAbs, Int.cast_abs]
-      _ ≤ _ := mul_le_mul_of_nonneg_right (by exact_mod_cast a.property) (by positivity)
+  refine ⟨?_, ?_⟩
+  · refine ((Finset.abs_sum_le_sum_abs _ _).trans <| Finset.sum_le_sum fun i _ =>
+      (abs_mul ..).le.trans (mul_le_mul_of_nonneg_left (hv i).1 (abs_nonneg _))).trans ?_
+    rw [← Finset.sum_mul]
+    have hsum : (∑ i, |(a.val i : ℚ)|) ≤ 4 := by
+      simpa [Nat.cast_natAbs, Int.cast_abs] using
+        (Nat.cast_le (α := ℚ).mpr a.property)
+    exact mul_le_mul_of_nonneg_right hsum (Nat.cast_nonneg C)
   · let S := Finset.univ.filter fun i => a.val i ≠ 0
-    have hsum : boundedSum a v = ∑ i ∈ S, (a.val i : ℚ) * v i := by
-      apply Eq.symm
-      apply Finset.sum_subset (Finset.subset_univ _)
-      intro i _ hi
-      have : a.val i = 0 := by simpa [S] using hi
-      simp [this]
+    have hsum : boundedSum a v = ∑ i ∈ S, (a.val i : ℚ) * v i :=
+      (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => by
+        have : a.val i = 0 := by simpa [S] using hi
+        simp [this]).symm
     rw [hsum]
-    have hp : 0 < ∏ i ∈ S, ((a.val i : ℚ) * v i).den := Finset.prod_pos fun i _ => Rat.den_pos _
-    calc
-      _ ≤ ∏ i ∈ S, ((a.val i : ℚ) * v i).den :=
-        Nat.le_of_dvd hp (Finset.Rat.den_sum_dvd_prod_den _ _)
-      _ ≤ ∏ _i ∈ S, D := Finset.prod_le_prod fun i _ => by
-        have hd : ((a.val i : ℚ) * v i).den ∣ (v i).den := by
-          simpa using Rat.mul_den_dvd (a.val i) (v i)
-        exact (Nat.le_of_dvd (Rat.den_pos _) hd).trans (hv i).2
-      _ = D ^ S.card := by simp
-      _ ≤ D ^ 4 := Nat.pow_le_pow_right hD (boundedForm_support_card a)
+    exact ((Nat.le_of_dvd (Finset.prod_pos fun _ _ => Rat.den_pos _)
+        (Finset.Rat.den_sum_dvd_prod_den _ _)).trans <|
+      (Finset.prod_le_prod (g := fun _ => D) fun i _ =>
+        (Nat.le_of_dvd (Rat.den_pos _)
+          (by simpa only [Rat.den_intCast, one_mul] using Rat.mul_den_dvd (a.val i) (v i))).trans
+          (hv i).2).trans_eq (Finset.prod_const D)).trans
+      (Nat.pow_le_pow_right hD (boundedForm_support_card a))
 
 /-- Reduced numerator bound from magnitude and denominator bounds. -/
 theorem numerator_bound_of_abs_den (q : ℚ) {C D : ℕ} (habs : |q| ≤ (C : ℚ))
@@ -572,9 +501,8 @@ theorem numerator_bound_of_abs_den (q : ℚ) {C D : ℕ} (habs : |q| ≤ (C : �
   have hq : ((q.num.natAbs : ℕ) : ℚ) / q.den = |q| := by
     rw [Nat.cast_natAbs, Int.cast_abs, ← abs_of_nonneg hd.le, ← abs_div]
     simp [Rat.num_div_den]
-  have hle := (div_le_iff₀ hd).mp (hq.trans_le habs)
-  exact_mod_cast hle.trans
-    (mul_le_mul_of_nonneg_left (by exact_mod_cast hden : (q.den : ℚ) ≤ D) (by positivity))
+  exact_mod_cast ((div_le_iff₀ hd).mp (hq.trans_le habs)).trans
+    (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hden) (by positivity))
 
 omit [Fintype κ] in
 /-- Entry height bounds for `clippingMatrix` and `clippingRhs`, independent of `|ι|`. -/
@@ -594,27 +522,20 @@ theorem clipping_entries_bounds (F : AffineFamily ι κ) (B η : ℚ) (trueLog :
       let x := ((comparisonRow B η (intForm a.val trueLog)).halfspace s).1 * boundedSum a v
       |x| ≤ ((4 * C : ℕ) : ℚ) ∧ x.den ≤ D ^ 4 := by
     dsimp only
-    have hb := boundedSum_bounds a v hD hv
     rcases (comparisonRow B η (intForm a.val trueLog)).halfspace_sign s with h | h <;>
-      simpa [h] using hb
-  constructor
-  · intro ⟨a, s⟩ j
-    have h := signed a s (fun i => F.coefficient i j) (fun i => hc i j)
-    exact ⟨numerator_bound_of_abs_den _ h.1 h.2, h.2⟩
-  · intro ⟨a, s⟩
-    let e := ((comparisonRow B η (intForm a.val trueLog)).halfspace s).2
-    let o := ((comparisonRow B η (intForm a.val trueLog)).halfspace s).1 * boundedSum a F.offset
-    have he : |e| ≤ (U : ℚ) ∧ e.den ≤ E := hend a s
-    have h₁ : |o| ≤ ((4 * C : ℕ) : ℚ) ∧ o.den ≤ D ^ 4 := signed a s _ ho
-    have h₂ : |e - o| ≤ ((U + 4 * C : ℕ) : ℚ) := by
-      calc
-        _ ≤ |e| + |o| := abs_sub _ _
-        _ ≤ U + (4 * C : ℕ) := add_le_add he.1 h₁.1
-        _ = _ := by push_cast; rfl
-    have h₃ : (e - o).den ≤ E * D ^ 4 :=
-      (Nat.le_of_dvd (Nat.mul_pos e.den_pos o.den_pos) (Rat.sub_den_dvd _ _)).trans
-        (Nat.mul_le_mul he.2 h₁.2)
-    exact ⟨numerator_bound_of_abs_den _ h₂ h₃, h₃⟩
+      simpa [h] using boundedSum_bounds a v hD hv
+  refine ⟨fun ⟨a, s⟩ j => let h := signed a s (F.coefficient · j) (hc · j);
+      ⟨numerator_bound_of_abs_den _ h.1 h.2, h.2⟩, fun ⟨a, s⟩ => ?_⟩
+  let e := ((comparisonRow B η (intForm a.val trueLog)).halfspace s).2
+  let o := ((comparisonRow B η (intForm a.val trueLog)).halfspace s).1 * boundedSum a F.offset
+  have he := hend a s
+  have h₁ := signed a s _ ho
+  have h₂ : |e - o| ≤ ((U + 4 * C : ℕ) : ℚ) :=
+    (abs_sub _ _).trans (by push_cast; exact add_le_add he.1 (by exact_mod_cast h₁.1))
+  have h₃ : (e - o).den ≤ E * D ^ 4 :=
+    (Nat.le_of_dvd (Nat.mul_pos e.den_pos o.den_pos) (Rat.sub_den_dvd _ _)).trans
+      (Nat.mul_le_mul he.2 h₁.2)
+  exact ⟨numerator_bound_of_abs_den _ h₂ h₃, h₃⟩
 
 /-- Endpoints of `comparisonRow B (1 / E) v` have magnitude `≤ B + 17` and denominator `≤ E`. -/
 theorem comparisonRow_endpoint_bounds (B E : ℕ) (hE : 0 < E) (v : ℝ) (s : Bool) :
@@ -622,46 +543,39 @@ theorem comparisonRow_endpoint_bounds (B E : ℕ) (hE : 0 < E) (v : ℝ) (s : Bo
     |e| ≤ ((B + 17 : ℕ) : ℚ) ∧ e.den ≤ E := by
   let η : ℚ := 1 / (E : ℚ)
   have he : (0 : ℚ) < E := by exact_mod_cast hE
-  have he₁ : (1 : ℚ) ≤ E := by exact_mod_cast hE
   have hη : 0 < η := div_pos one_pos he
-  have hη₁ : η ≤ 1 := (div_le_one he).mpr he₁
+  have hη₁ : η ≤ 1 := (div_le_one he).mpr (by exact_mod_cast hE)
   have hηγ : η * E = 1 := div_mul_cancel₀ _ he.ne'
-  have denominator (q : ℚ) (z : ℤ) (hz : q * E = z) : q.den ≤ E := by
-    rw [(eq_div_iff he.ne').mpr hz, ← Int.cast_natCast E, Rat.intCast_div_eq_divInt]
-    exact Nat.le_of_dvd hE (Int.natCast_dvd_natCast.mp (Rat.den_dvd z (E : ℤ)))
   have bound (x : ℚ) (z : ℤ) (hx : |x| ≤ (B : ℚ) + 1) (hz : x * E = z) :
       |x + 16 * η| ≤ ((B + 17 : ℕ) : ℚ) ∧ (x + 16 * η).den ≤ E := by
-    constructor
-    · apply (abs_add_le _ _).trans
-      rw [abs_of_nonneg (mul_nonneg (by norm_num) hη.le)]
-      cast_linarith
-    · apply denominator _ (z + 16)
-      rw [add_mul, mul_assoc, hηγ, mul_one, hz]; push_cast; rfl
-  have ext := bound (-(B : ℚ)) (-(B : ℤ) * E) (by simp) (by push_cast; rfl)
+    refine ⟨(abs_add_le _ _).trans <| by
+        rw [abs_of_nonneg (mul_nonneg (by norm_num) hη.le), Nat.cast_add, Nat.cast_ofNat]
+        linarith, ?_⟩
+    have hmul : (x + 16 * η) * E = ((z + 16 : ℤ) : ℚ) := by
+      rw [add_mul, mul_assoc, hηγ, mul_one, hz, Int.cast_add, Int.cast_ofNat]
+    rw [(eq_div_iff he.ne').mpr hmul, ← Int.cast_natCast E, Rat.intCast_div_eq_divInt]
+    exact Nat.le_of_dvd hE (Int.natCast_dvd_natCast.mp (Rat.den_dvd (z + 16) (E : ℤ)))
+  have ext := bound (-(B : ℚ)) (-(B : ℤ) * E) (by simp) (by simp [Int.cast_mul])
   let w := gridFloor η v
   have hw : w * E = (⌊v / (η : ℝ)⌋ : ℤ) := by
-    dsimp only [w, gridFloor]; rw [mul_assoc, hηγ, mul_one]
-  change let e := ((comparisonRow (B : ℚ) η v).halfspace s).2; _
+    dsimp only [w, gridFloor]
+    rw [mul_assoc, hηγ, mul_one]
   dsimp only
   unfold comparisonRow
-  split
+  split_ifs with hlo hhi
   · simpa [η, ClipRow.halfspace, neg_sub, sub_eq_add_neg, add_comm] using ext
-  · rename_i hlo
-    split
-    · simpa [η, ClipRow.halfspace] using ext
-    · rename_i hhi
-      have hboundR : |(w : ℝ)| ≤ (B : ℝ) + 1 := by
-        have hg := gridFloor_bounds hη v
-        have hηR : (η : ℝ) ≤ 1 := by exact_mod_cast hη₁
-        dsimp only [w]
-        push_cast at hlo hhi
-        exact abs_le.mpr ⟨by linarith [hg.2], by linarith [hg.1]⟩
-      have hbound : |w| ≤ (B : ℚ) + 1 := by exact_mod_cast hboundR
-      cases s
-      · have h := bound (-w) (-⌊v / (η : ℝ)⌋) (by simpa using hbound)
-          (by simpa using congrArg Neg.neg hw)
-        simpa [η, ClipRow.halfspace, w, neg_sub, sub_eq_add_neg, add_comm] using h
-      · simpa [η, ClipRow.halfspace, w] using bound w _ hbound hw
+  · simpa [η, ClipRow.halfspace] using ext
+  · have hbound : |w| ≤ (B : ℚ) + 1 := by
+      have hg := gridFloor_bounds hη v
+      have hηR : (η : ℝ) ≤ 1 := by exact_mod_cast hη₁
+      dsimp only [w]
+      push_cast at hlo hhi
+      exact_mod_cast (abs_le.mpr ⟨by linarith [hg.2], by linarith [hg.1]⟩ :
+        |((gridFloor η v : ℚ) : ℝ)| ≤ (B : ℝ) + 1)
+    cases s
+    · simpa [η, ClipRow.halfspace, w, neg_sub, sub_eq_add_neg, add_comm] using
+        bound (-w) (-⌊v / (η : ℝ)⌋) (by simpa using hbound) (by simpa using congrArg Neg.neg hw)
+    · simpa [η, ClipRow.halfspace, w] using bound w _ hbound hw
 
 omit [Fintype κ] in
 /-- Uniform height bound `(B + 17 + 4 * C) * (E * D ^ 4)` for the entire clipping system. -/
@@ -678,12 +592,9 @@ theorem clipping_system_height (F : AffineFamily ι κ) (B E : ℕ) (trueLog : �
     (fun a s => comparisonRow_endpoint_bounds B E hE (intForm a.val trueLog) s)
   have hd : D ^ 4 ≤ E * D ^ 4 := Nat.le_mul_of_pos_left _ hE
   have hu : E * D ^ 4 ≤ (B + 17 + 4 * C) * (E * D ^ 4) := Nat.le_mul_of_pos_left _ (by omega)
-  constructor
-  · intro t j
-    obtain ⟨hn, hz⟩ := ha t j
-    exact ⟨hn.trans (Nat.mul_le_mul (by omega) hd), hz.trans (hd.trans hu)⟩
-  · intro t
-    exact ⟨(hb t).1, (hb t).2.trans hu⟩
+  exact ⟨fun t j => ⟨(ha t j).1.trans (Nat.mul_le_mul (by omega) hd),
+      (ha t j).2.trans (hd.trans hu)⟩,
+    fun t => ⟨(hb t).1, (hb t).2.trans hu⟩⟩
 
 omit [Fintype ι] in
 /-- Evaluating `F` at a bounded rational generator vector `y` yields height bounds depending only
@@ -697,30 +608,26 @@ theorem AffineFamily.evalRat_height (F : AffineFamily ι κ) (y : κ → ℚ) (u
     |F.evalRat y u| ≤ (M : ℚ) ∧ (F.evalRat y u).num.natAbs ≤ M * K ∧
       (F.evalRat y u).den ≤ K := by
   let v (j : κ) := F.coefficient u j * y j
-  have term (j : κ) : |v j| ≤ ((C * H : ℕ) : ℚ) ∧ (v j).den ≤ D * H := by
-    constructor
-    · rw [show v j = _ by rfl, abs_mul, Nat.cast_mul]
-      have hyabs : |y j| ≤ (H : ℚ) :=
-        (Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast (hy j).1)
-      exact mul_le_mul (hc j).1 hyabs (abs_nonneg _) (by positivity)
-    · exact (Nat.le_of_dvd (Nat.mul_pos (Rat.den_pos _) (Rat.den_pos _))
-        (Rat.mul_den_dvd _ _)).trans (Nat.mul_le_mul (hc j).2 (hy j).2)
-  have hvabs : |∑ j, v j| ≤ ((Fintype.card κ * (C * H) : ℕ) : ℚ) := calc
-    _ ≤ ∑ j, |v j| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _j : κ, ((C * H : ℕ) : ℚ) := Finset.sum_le_sum fun j _ => (term j).1
-    _ = _ := by simp
-  have hvden : (∑ j, v j).den ≤ (D * H) ^ (Fintype.card κ) := calc
-    _ ≤ ∏ j, (v j).den := Nat.le_of_dvd (Finset.prod_pos fun _ _ => Rat.den_pos _)
-      (Finset.Rat.den_sum_dvd_prod_den _ _)
-    _ ≤ ∏ _j : κ, D * H := Finset.prod_le_prod fun j _ => (term j).2
-    _ = _ := by simp
+  have term (j : κ) : |v j| ≤ ((C * H : ℕ) : ℚ) ∧ (v j).den ≤ D * H :=
+    ⟨by
+        rw [show v j = _ by rfl, abs_mul, Nat.cast_mul]
+        exact mul_le_mul (hc j).1
+          ((Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast (hy j).1))
+          (abs_nonneg _) (by positivity),
+     (Nat.le_of_dvd (Nat.mul_pos (Rat.den_pos _) (Rat.den_pos _)) (Rat.mul_den_dvd _ _)).trans
+       (Nat.mul_le_mul (hc j).2 (hy j).2)⟩
+  have hvabs : |∑ j, v j| ≤ ((Fintype.card κ * (C * H) : ℕ) : ℚ) :=
+    (Finset.abs_sum_le_sum_abs _ _).trans <|
+      (Finset.sum_le_sum (g := fun _ => ((C * H : ℕ) : ℚ)) fun j _ => (term j).1).trans_eq (by simp)
+  have hvden : (∑ j, v j).den ≤ (D * H) ^ (Fintype.card κ) :=
+    (Nat.le_of_dvd (Finset.prod_pos fun _ _ => Rat.den_pos _)
+      (Finset.Rat.den_sum_dvd_prod_den _ _)).trans <|
+      (Finset.prod_le_prod (g := fun _ => D * H) fun j _ => (term j).2).trans_eq (by simp)
   have habs : |F.evalRat y u| ≤ ((Fintype.card κ * (C * H) + C : ℕ) : ℚ) :=
     (abs_add_le _ _).trans (by push_cast; simpa using add_le_add hvabs ho.1)
-  have hden : (F.evalRat y u).den ≤ D * (D * H) ^ (Fintype.card κ) := calc
-    _ ≤ (∑ j, v j).den * (F.offset u).den := Nat.le_of_dvd
-      (Nat.mul_pos (Rat.den_pos _) (Rat.den_pos _)) (Rat.add_den_dvd _ _)
-    _ ≤ (D * H) ^ (Fintype.card κ) * D := Nat.mul_le_mul hvden ho.2
-    _ = _ := mul_comm ..
+  have hden : (F.evalRat y u).den ≤ D * (D * H) ^ (Fintype.card κ) :=
+    ((Nat.le_of_dvd (Nat.mul_pos (Rat.den_pos _) (Rat.den_pos _)) (Rat.add_den_dvd _ _)).trans
+      (Nat.mul_le_mul hvden ho.2)).trans_eq (mul_comm ..)
   exact ⟨habs, numerator_bound_of_abs_den _ habs hden, hden⟩
 
 /-- Simplified evaluation height envelope `(s + 1) * ((C + 1) * (Y + 1)) ^ (s + 2)` when
@@ -734,25 +641,21 @@ theorem affine_evalRat_height {ι κ : Type*} [Fintype κ] (F : AffineFamily ι 
     (F.evalRat y u).num.natAbs ≤ (s + 1) * P ^ (s + 2) ∧
     (F.evalRat y u).den ≤ (s + 1) * P ^ (s + 2) := by
   let P := (C + 1) * (Y + 1)
-  have hp : 0 < P := by dsimp [P]; positivity
-  have hC : C ≤ P := by dsimp [P]; nlinarith
-  have hCY : C * Y ≤ P := by dsimp [P]; nlinarith
-  have habs (q : ℚ) {c : ℕ} (h : q.num.natAbs ≤ c) : |q| ≤ (c : ℚ) :=
-    (Cslib.ForMathlib.Rat.abs_le_natAbs_num q).trans (by exact_mod_cast h)
-  obtain ⟨_, hn, hd⟩ := F.evalRat_height y u (fun j => ⟨habs _ (hc j).1, (hc j).2⟩)
-    ⟨habs _ ho.1, ho.2⟩ hy
+  have hp : 0 < P := Nat.mul_pos (Nat.succ_pos C) (Nat.succ_pos Y)
+  have hC : C ≤ P := (Nat.le_succ C).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos Y))
+  have hCY : C * Y ≤ P := Nat.mul_le_mul (Nat.le_succ C) (Nat.le_succ Y)
+  obtain ⟨_, hn, hd⟩ := F.evalRat_height y u
+    (fun j => ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast (hc j).1),
+      (hc j).2⟩)
+    ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast ho.1), ho.2⟩ hy
+  have hk : C * (C * Y) ^ Fintype.card κ ≤ P ^ (s + 1) :=
+    (pow_succ' P s).symm ▸ Nat.mul_le_mul hC
+      ((Nat.pow_le_pow_left hCY _).trans (Nat.pow_le_pow_right hp hs))
   have hm : Fintype.card κ * (C * Y) + C ≤ (s + 1) * P := by
     simpa [add_mul] using Nat.add_le_add (Nat.mul_le_mul hs hCY) hC
-  have hk : C * (C * Y) ^ Fintype.card κ ≤ P ^ (s + 1) := by
-    rw [pow_succ']
-    exact Nat.mul_le_mul hC ((Nat.pow_le_pow_left hCY _).trans (Nat.pow_le_pow_right hp hs))
-  constructor
-  · calc
-      _ ≤ _ := hn
-      _ ≤ ((s + 1) * P) * P ^ (s + 1) := Nat.mul_le_mul hm hk
-      _ = _ := by change _ = (s + 1) * P ^ (s + 2); ring
-  · exact hd.trans (hk.trans ((Nat.pow_le_pow_right hp (by omega : s + 1 ≤ s + 2)).trans
-        (Nat.le_mul_of_pos_left _ (by omega))))
+  exact ⟨hn.trans ((Nat.mul_le_mul hm hk).trans_eq (by ring)),
+    hd.trans (hk.trans ((Nat.pow_le_pow_right hp (by omega : s + 1 ≤ s + 2)).trans
+      (Nat.le_mul_of_pos_left _ (by omega))))⟩
 
 end AffineClippingRows
 
@@ -771,24 +674,19 @@ section OfflineBudgets
 
 /-- `offlinePointCap` is monotone in the dimension parameter `s`. -/
 theorem offlinePointCap_mono {s t K : ℕ} (hst : s ≤ t) (hK : 0 < K) :
-    offlinePointCap s K ≤ offlinePointCap t K := by
-  unfold offlinePointCap
-  apply Nat.mul_le_mul (Nat.factorial_le hst)
-  calc
-    _ ≤ (K ^ (t + 2)) ^ s :=
-      Nat.pow_le_pow_left (Nat.pow_le_pow_right hK (Nat.add_le_add_right hst 2)) s
-    _ ≤ _ := Nat.pow_le_pow_right (Nat.pow_pos hK) hst
+    offlinePointCap s K ≤ offlinePointCap t K :=
+  Nat.mul_le_mul (Nat.factorial_le hst) <|
+    (Nat.pow_le_pow_left (Nat.pow_le_pow_right hK (Nat.add_le_add_right hst 2)) s).trans
+      (Nat.pow_le_pow_right (Nat.pow_pos hK) hst)
 
 /-- `offlineValueCap` is monotone in all three arguments. -/
 theorem offlineValueCap_mono {s t C D Y Z : ℕ} (hst : s ≤ t) (hCD : C ≤ D) (hYZ : Y ≤ Z) :
-    offlineValueCap s C Y ≤ offlineValueCap t D Z := by
-  unfold offlineValueCap
-  apply Nat.mul_le_mul (Nat.add_le_add_right hst 1)
-  calc
-    _ ≤ ((D + 1) * (Z + 1)) ^ (s + 2) := Nat.pow_le_pow_left
-      (Nat.mul_le_mul (Nat.add_le_add_right hCD 1) (Nat.add_le_add_right hYZ 1)) _
-    _ ≤ _ := Nat.pow_le_pow_right (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
-      (Nat.add_le_add_right hst 2)
+    offlineValueCap s C Y ≤ offlineValueCap t D Z :=
+  Nat.mul_le_mul (Nat.add_le_add_right hst 1) <|
+    (Nat.pow_le_pow_left (Nat.mul_le_mul (Nat.add_le_add_right hCD 1)
+      (Nat.add_le_add_right hYZ 1)) _).trans
+      (Nat.pow_le_pow_right (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+        (Nat.add_le_add_right hst 2))
 
 /-- Adding `1` to a number at most `2 ^ n` stays within `2 ^ (n + 1)`. -/
 theorem add_one_le_next_pow {a n : ℕ} (h : a ≤ 2 ^ n) : a + 1 ≤ 2 ^ (n + 1) := by
@@ -801,28 +699,21 @@ private theorem row_le_envelope (B E Z : ℕ) (hZ : 0 < Z) (he : E ≤ Z)
   have hc4 : (2 * E) ^ 4 ≤ Z ^ 4 := Nat.pow_le_pow_left hc 4
   have hec := Nat.mul_le_mul he hc4
   have h4c := Nat.mul_le_mul_left 4 hc
-  calc
-    _ ≤ 1 + (4 * Z) * Z ^ 4 + Z ^ 4 + (Z + 4 * Z) * (Z * Z ^ 4) + Z * Z ^ 4 :=
-      Nat.add_le_add (Nat.add_le_add (Nat.add_le_add
-        (Nat.add_le_add_left (Nat.mul_le_mul h4c hc4) 1) hc4)
-        (Nat.mul_le_mul (Nat.add_le_add hb h4c) hec)) hec
-    _ = 1 + 4 * Z ^ 5 + Z ^ 4 + 5 * Z ^ 6 + Z ^ 5 := by ring
-    _ ≤ 16 * Z ^ 6 := by
-      have hp : 0 < Z ^ 6 := Nat.pow_pos hZ
-      have h4 : Z ^ 4 ≤ Z ^ 6 := Nat.pow_le_pow_right hZ (by decide)
-      have h5 : Z ^ 5 ≤ Z ^ 6 := Nat.pow_le_pow_right hZ (by decide)
-      omega
+  have hstep : offlineRowCap B E ≤ 1 + 4 * Z ^ 5 + Z ^ 4 + 5 * Z ^ 6 + Z ^ 5 :=
+    (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add
+      (Nat.add_le_add_left (Nat.mul_le_mul h4c hc4) 1) hc4)
+      (Nat.mul_le_mul (Nat.add_le_add hb h4c) hec)) hec).trans_eq (by ring)
+  have hp : 0 < Z ^ 6 := Nat.pow_pos hZ
+  have h4 : Z ^ 4 ≤ Z ^ 6 := Nat.pow_le_pow_right hZ (by decide)
+  have h5 : Z ^ 5 ≤ Z ^ 6 := Nat.pow_le_pow_right hZ (by decide)
+  omega
 
 private theorem row_le_power (B n k : ℕ) (hn : n + 1 ≤ k) (hb : B + 17 ≤ k) :
-    offlineRowCap B (2 ^ n) ≤ 2 ^ (4 + k * 6) := by
-  have he : (2 : ℕ) ^ n ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
-  have hc : 2 * (2 : ℕ) ^ n ≤ 2 ^ k :=
-    (pow_succ' 2 n).symm.le.trans (Nat.pow_le_pow_right (by decide) hn)
-  have hcap := row_le_envelope B (2 ^ n) (2 ^ k) (Nat.two_pow_pos _) he hc
-    (hb.trans k.lt_two_pow_self.le)
-  calc
-    _ ≤ (2 : ℕ) ^ 4 * ((2 : ℕ) ^ k) ^ 6 := hcap
-    _ = _ := by rw [← pow_mul, ← pow_add]
+    offlineRowCap B (2 ^ n) ≤ 2 ^ (4 + k * 6) :=
+  (row_le_envelope B (2 ^ n) (2 ^ k) (Nat.two_pow_pos _)
+    (Nat.pow_le_pow_right (by decide) (by omega))
+    ((pow_succ' 2 n).symm.le.trans (Nat.pow_le_pow_right (by decide) hn))
+    (hb.trans k.lt_two_pow_self.le)).trans_eq (by rw [pow_add, pow_mul]; norm_num)
 
 /-- Power-of-two envelope for `offlineRowCap B (2 ^ (B + 7))`. -/
 theorem offlineRowCap_le_two_pow (B : ℕ) :
@@ -831,14 +722,10 @@ theorem offlineRowCap_le_two_pow (B : ℕ) :
 
 /-- Power-of-two envelope for `offlinePointCap s K`. -/
 theorem offlinePointCap_le_two_pow (s : ℕ) {K k : ℕ} (hK : K ≤ 2 ^ k) :
-    offlinePointCap s K ≤ 2 ^ (s * s + k * (s + 2) * s) := by
-  have hf : s.factorial ≤ (2 ^ s) ^ s :=
-    (Nat.factorial_le_pow s).trans (Nat.pow_le_pow_left s.lt_two_pow_self.le s)
-  unfold offlinePointCap
-  calc
-    _ ≤ (2 ^ s) ^ s * ((2 ^ k) ^ (s + 2)) ^ s :=
-      Nat.mul_le_mul hf (Nat.pow_le_pow_left (Nat.pow_le_pow_left hK _) _)
-    _ = _ := by rw [← pow_mul, ← pow_mul, ← pow_mul, ← pow_add, Nat.mul_assoc k]
+    offlinePointCap s K ≤ 2 ^ (s * s + k * (s + 2) * s) :=
+  (Nat.mul_le_mul ((Nat.factorial_le_pow s).trans (Nat.pow_le_pow_left s.lt_two_pow_self.le s))
+    (Nat.pow_le_pow_left (Nat.pow_le_pow_left hK _) _)).trans_eq
+    (by rw [← pow_mul, ← pow_mul, ← pow_mul, ← pow_add, Nat.mul_assoc k])
 
 /-- Explicit dimension-polynomial bit-length bound for offline minor-log assignments. -/
 @[expose] def offlineValueBits (N : ℕ) : ℕ :=
@@ -857,42 +744,34 @@ theorem offlineValueCap_le_two_pow (N : ℕ) :
     let Y := offlinePointCap s (offlineRowCap B E)
     offlineValueCap s C Y ≤ 2 ^ offlineValueBits N := by
   let B := 100 * (N + 1) ^ 3
-  let E := 2 ^ (B + 7)
   let s := (N + 1) ^ 6
-  let C := 2 * E
-  let k := 4 + (B + 17) * 6
-  let Y := offlinePointCap s (offlineRowCap B E)
-  let y := s * s + k * (s + 2) * s
-  change (s + 1) * ((C + 1) * (Y + 1)) ^ (s + 2) ≤ 2 ^ (s + 1 + (B + 9 + (y + 1)) * (s + 2))
-  have hC : C + 1 ≤ 2 ^ (B + 9) := add_one_le_next_pow (pow_succ' 2 (B + 7)).symm.le
-  have hY : Y + 1 ≤ 2 ^ (y + 1) :=
-    add_one_le_next_pow (offlinePointCap_le_two_pow s (offlineRowCap_le_two_pow B))
-  calc
-    _ ≤ 2 ^ (s + 1) * ((2 ^ (B + 9)) * (2 ^ (y + 1))) ^ (s + 2) :=
-      Nat.mul_le_mul (s + 1).lt_two_pow_self.le (Nat.pow_le_pow_left (Nat.mul_le_mul hC hY) _)
-    _ = _ := by rw [← pow_add, ← pow_mul, ← pow_add]
+  have hC : 2 * 2 ^ (B + 7) + 1 ≤ 2 ^ (B + 9) := add_one_le_next_pow (pow_succ' 2 (B + 7)).symm.le
+  have hY := add_one_le_next_pow (offlinePointCap_le_two_pow s (offlineRowCap_le_two_pow B))
+  exact (Nat.mul_le_mul (s + 1).lt_two_pow_self.le
+    (Nat.pow_le_pow_left (Nat.mul_le_mul hC hY) _)).trans_eq
+    (by simp only [offlineValueBits, B, s, ← pow_add, ← pow_mul])
 
 /-- Single-monomial upper bound `offlineValueBits N ≤ 6689 * (N + 1) ^ 21`. -/
 theorem offlineValueBits_le (N : ℕ) : offlineValueBits N ≤ 6689 * (N + 1) ^ 21 := by
   let u := N + 1
-  have hu : 0 < u := Nat.succ_pos _
-  have hpow (d : ℕ) (hd : d ≤ 21) : u ^ d ≤ u ^ 21 := Nat.pow_le_pow_right hu hd
-  have hp : 0 < u ^ 21 := Nat.pow_pos hu
-  calc
-    offlineValueBits N = 600 * u ^ 21 + 107 * u ^ 18 + 2400 * u ^ 15 + 426 * u ^ 12 +
-        2500 * u ^ 9 + 435 * u ^ 6 + 200 * u ^ 3 + 21 := by
-      change u ^ 6 + 1 + (100 * u ^ 3 + 9 +
-        (u ^ 6 * u ^ 6 + (4 + (100 * u ^ 3 + 17) * 6) * (u ^ 6 + 2) * u ^ 6 + 1)) *
-        (u ^ 6 + 2) = _
-      ring
-    _ ≤ 6689 * u ^ 21 := by
-      have h18 := hpow 18 (by decide)
-      have h15 := hpow 15 (by decide)
-      have h12 := hpow 12 (by decide)
-      have h9 := hpow 9 (by decide)
-      have h6 := hpow 6 (by decide)
-      have h3 := hpow 3 (by decide)
-      omega
+  have hu : 1 ≤ u := Nat.succ_pos _
+  have h1 : 1 ≤ u ^ 3 := one_le_pow₀ hu
+  have h6 : 1 ≤ u ^ 6 := one_le_pow₀ hu
+  have h315 : u ^ 3 ≤ u ^ 15 := Nat.pow_le_pow_right hu (by decide)
+  have h1215 : u ^ 6 * u ^ 6 ≤ u ^ 15 := by
+    rw [← pow_add]
+    exact Nat.pow_le_pow_right hu (by decide)
+  have h621 : u ^ 6 ≤ u ^ 21 := Nat.pow_le_pow_right hu (by decide)
+  have hks : (4 + (100 * u ^ 3 + 17) * 6) * (u ^ 6 + 2) * u ^ 6 ≤ 2118 * u ^ 15 :=
+    (Nat.mul_le_mul_right (u ^ 6) (Nat.mul_le_mul (by omega : 4 + (100 * u ^ 3 + 17) * 6 ≤
+      706 * u ^ 3) (by omega : u ^ 6 + 2 ≤ 3 * u ^ 6))).trans_eq (by ring)
+  have hmul : (100 * u ^ 3 + 9 + (u ^ 6 * u ^ 6 +
+      (4 + (100 * u ^ 3 + 17) * 6) * (u ^ 6 + 2) * u ^ 6 + 1)) * (u ^ 6 + 2) ≤ 6687 * u ^ 21 :=
+    (Nat.mul_le_mul (by omega : _ ≤ 2229 * u ^ 15) (by omega : u ^ 6 + 2 ≤ 3 * u ^ 6)).trans_eq
+      (by ring)
+  change u ^ 6 + 1 + (100 * u ^ 3 + 9 + (u ^ 6 * u ^ 6 +
+    (4 + (100 * u ^ 3 + 17) * 6) * (u ^ 6 + 2) * u ^ 6 + 1)) * (u ^ 6 + 2) ≤ 6689 * u ^ 21
+  omega
 
 end OfflineBudgets
 
@@ -913,46 +792,34 @@ theorem exists_offline_assignment_of_family {ι κ : Type*} [Fintype ι] [Fintyp
         |clip B (intForm a (fun i => (f i : ℝ))) - clip B (intForm a l)| ≤ 17 * (1 / (E : ℝ)) := by
   classical
   let η := (1 / (E : ℚ))
-  have hη : 0 < η := by dsimp [η]; positivity
+  have hη : 0 < η := by dsimp only [η]; positivity
   have hηcast : (η : ℝ) = 1 / (E : ℝ) := by simp [η]
   let A := clippingMatrix F (B : ℚ) η l
   let b := clippingRhs F (B : ℚ) η l
   let K := offlineRowCap B E
   have hK : 0 < K := by simp only [K, offlineRowCap]; omega
-  have hC : 0 < 2 * E := by omega
   have abs_from_num (q : ℚ) {c : ℕ} (h : q.num.natAbs ≤ c) : |q| ≤ (c : ℚ) :=
     (Cslib.ForMathlib.Rat.abs_le_natAbs_num q).trans (by exact_mod_cast h)
-  have ⟨hA, hb⟩ := clipping_entries_bounds F B η l hC
+  have ⟨hA, hb⟩ := clipping_entries_bounds F B η l (by omega : 0 < 2 * E)
     (fun u j => ⟨abs_from_num _ (hc u j).1, (hc u j).2⟩)
     (fun u => ⟨abs_from_num _ (ho u).1, (ho u).2⟩)
     (fun a t => comparisonRow_endpoint_bounds B E hE (intForm a.val l) t)
-  have hAk (t j) : (A t j).num.natAbs ≤ K ∧ (A t j).den ≤ K := by
-    have h := hA t j
-    change _ ≤ K ∧ _ ≤ K
-    dsimp only [K, offlineRowCap, A]
-    omega
-  have hbk (t) : (b t).num.natAbs ≤ K ∧ (b t).den ≤ K := by
-    have h := hb t
-    dsimp only [K, offlineRowCap, b]
-    omega
-  have hreal := (comparisonRows_iff_mulVec_le F B η l y).mp
-    (affineFamily_comparisonRows_feasible F y l l B η hη
-      (fun u => (hηcast ▸ happrox u)) (fun u => by simp [hη.le]))
-  obtain ⟨v, hv, hheight⟩ := exists_small_rat_feasible A b hK hAk hbk ⟨y, hreal⟩
-  have hheight' (j) :
-      (v j).num.natAbs ≤ offlinePointCap s K ∧ (v j).den ≤ offlinePointCap s K := by
-    obtain ⟨hn, hd⟩ := hheight j
-    exact ⟨hn.trans (offlinePointCap_mono hs hK), hd.trans (offlinePointCap_mono hs hK)⟩
-  refine ⟨F.evalRat v, fun i => affine_evalRat_height F v i s (2 * E) (offlinePointCap s K) hs
-    (hc i) (ho i) hheight', ?_⟩
-  have hvr : A.map (Rat.cast : ℚ → ℝ) *ᵥ (fun j => (v j : ℝ)) ≤ fun t => (b t : ℝ) := by
-    intro t
+  obtain ⟨v, hv, hheight⟩ := exists_small_rat_feasible A b hK
+    (fun t j => by have := hA t j; dsimp only [K, offlineRowCap, A] at *; omega)
+    (fun t => by have := hb t; dsimp only [K, offlineRowCap, b] at *; omega)
+    ⟨y, (comparisonRows_iff_mulVec_le F B η l y).mp (affineFamily_comparisonRows_feasible F y l l B
+      η hη (fun u => hηcast ▸ happrox u) fun _ => by simp [hη.le])⟩
+  have hvr : A.map (Rat.cast : ℚ → ℝ) *ᵥ (fun j => (v j : ℝ)) ≤ fun t => (b t : ℝ) := fun t => by
     change (∑ j, (A t j : ℝ) * (v j : ℝ)) ≤ (b t : ℝ)
     exact_mod_cast (hv t : (∑ j, A t j * v j) ≤ b t)
   have hr := (comparisonRows_iff_mulVec_le F B η l (fun j => (v j : ℝ))).mpr hvr
-  intro a ha
-  simpa only [AffineFamily.cast_evalRat, hηcast, Rat.cast_natCast] using
-    comparisonRow_abs_clip_sub_le (B := (B : ℚ)) (by positivity) hη (hr a ha)
+  exact ⟨F.evalRat v, fun i => affine_evalRat_height F v i s (2 * E) (offlinePointCap s K) hs
+      (hc i) (ho i) fun j =>
+        ⟨(hheight j).1.trans (offlinePointCap_mono hs hK),
+          (hheight j).2.trans (offlinePointCap_mono hs hK)⟩,
+    fun a ha => by
+      simpa only [AffineFamily.cast_evalRat, hηcast, Rat.cast_natCast] using
+        comparisonRow_abs_clip_sub_le (B := (B : ℚ)) (by positivity) hη (hr a ha)⟩
 
 /-- Any dissociation cardinality bound `≤ s` yields a height-bounded simultaneous rational
 assignment for all clipped 4-term comparisons. -/
@@ -965,19 +832,15 @@ theorem exists_offline_assignment_of_dissociated_bound {ι : Type*} [Fintype ι]
       ∀ a : ι → ℤ, (∑ i, |(a i : ℝ)|) ≤ 4 →
         |clip B (intForm a (fun i => (f i : ℝ))) - clip B (intForm a l)| ≤ 17 * (1 / (E : ℝ)) := by
   classical
-  let U := (Finset.univ : Finset ι)
-  have hnone : IsDissociated l ∅ := by
-    intro A hA B hB hne
-    exact (hne ((Finset.subset_empty.mp hA).trans (Finset.subset_empty.mp hB).symm)).elim
-  let zeroFamily : AffineFamily U (∅ : Finset ι) := ⟨fun _ _ => 0, fun _ => 0⟩
-  obtain ⟨I, _, _, hI, F, hF, _, hc, ho⟩ := exists_completed_affineFamily l U ∅
-    (Finset.empty_subset _) hnone E 0 hE ∅ zeroFamily (by simp) (by simp) (by simp)
-  let lift := fun i : ι => (⟨i, Finset.mem_univ i⟩ : U)
-  let G : AffineFamily ι I := ⟨fun i => F.coefficient (lift i), fun i => F.offset (lift i)⟩
-  apply exists_offline_assignment_of_family G l (fun i => l i) B E s hE (by simpa using hd I hI)
-  · intro i; exact hF (lift i)
-  · intro i j; simpa [G] using hc (lift i) j
-  · intro i; simpa [G] using ho (lift i)
+  have hnone : IsDissociated l ∅ := fun _ hA _ hB hne =>
+    (hne ((Finset.subset_empty.mp hA).trans (Finset.subset_empty.mp hB).symm)).elim
+  obtain ⟨I, _, _, hI, F, hF, _, hc, ho⟩ := exists_completed_affineFamily l Finset.univ ∅
+    (Finset.empty_subset _) hnone E 0 hE ∅ ⟨fun _ _ => 0, fun _ => 0⟩ (by simp) (by simp) (by simp)
+  let lift (i : ι) : (Finset.univ : Finset ι) := ⟨i, Finset.mem_univ i⟩
+  exact exists_offline_assignment_of_family ⟨fun i => F.coefficient (lift i),
+      fun i => F.offset (lift i)⟩ l (fun i => l i) B E s hE (by simpa using hd I hI)
+    (fun i => hF (lift i)) (fun i j => by simpa using hc (lift i) j)
+    fun i => by simpa using ho (lift i)
 
 open scoped Classical in
 /-- **Offline Logarithmic Minor Compression (component of Theorem 4, §4.2, p. 16; proof in §5)** of
@@ -997,31 +860,22 @@ theorem exists_bounded_minor_log_assignment {R : Type*} [CommRing R] {rD rE N : 
         |clip B (intForm a (fun i => (f i : ℝ))) - clip B (intForm a l)| ≤ 1 / (2 : ℝ) ^ B := by
   classical
   let B := 100 * (N + 1) ^ 3
-  let G := 2 ^ (B + 7)
-  let s := (N + 1) ^ 6
-  let l := fun i : NonzeroPairMinor D E => Real.logb 2 (|v (pairMinorValue D E i.val)|)
-  have hG : 0 < G := by dsimp [G]; positivity
-  have hcard (I : Finset (NonzeroPairMinor D E)) (hI : IsDissociated l I) : I.card ≤ s := by
+  let l (i : NonzeroPairMinor D E) := Real.logb 2 (|v (pairMinorValue D E i.val)|)
+  have hcard (I : Finset (NonzeroPairMinor D E)) (hI : IsDissociated l I) :
+      I.card ≤ (N + 1) ^ 6 := by
     have h := dissociated_nonzeroPairMinor_card_le D E hN hrows v hv I l
-      (fun i _ => by dsimp [l]; simp only [sub_self, abs_zero]; positivity) hI
-    have hs : (I.card : ℝ) ≤ ((N : ℝ) + 1) ^ 6 := h.trans (log_bound_lt_cutoff N).le
-    exact_mod_cast hs
-  obtain ⟨f, hheight, hclip⟩ := exists_offline_assignment_of_dissociated_bound l B G s hG hcard
-  refine ⟨f, ?_, ?_⟩
-  · intro i
-    obtain ⟨hn, hd⟩ := hheight i
-    have hpow := offlineValueCap_le_two_pow N
-    have hn' : (f i).num.natAbs ≤ 2 ^ offlineValueBits N := hn.trans hpow
-    have hd' : (f i).den ≤ 2 ^ offlineValueBits N := hd.trans hpow
-    exact ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast hn'), hn', hd'⟩
-  · intro a ha
-    apply (hclip a ha).trans
-    change 17 * (1 / ((2 ^ (B + 7) : ℕ) : ℝ)) ≤ 1 / (2 : ℝ) ^ B
-    push_cast
-    rw [pow_add]
-    have hp : (0 : ℝ) < 2 ^ B := by positivity
-    field_simp
-    norm_num
+      (fun i _ => by dsimp only [l]; simp only [sub_self, abs_zero]; positivity) hI
+    exact_mod_cast h.trans (log_bound_lt_cutoff N).le
+  obtain ⟨f, hheight, hclip⟩ := exists_offline_assignment_of_dissociated_bound l B (2 ^ (B + 7))
+    ((N + 1) ^ 6) (by positivity) hcard
+  refine ⟨f, fun i => ?_, fun a ha => (hclip a ha).trans ?_⟩
+  · have hpow := offlineValueCap_le_two_pow N
+    exact ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans
+        (by exact_mod_cast (hheight i).1.trans hpow),
+      (hheight i).1.trans hpow, (hheight i).2.trans hpow⟩
+  · rw [mul_one_div, Nat.cast_pow, Nat.cast_ofNat, pow_add, mul_comm ((2 : ℝ) ^ B), ← div_div]
+    exact div_le_div_of_nonneg_right ((div_le_one (by norm_num : (0 : ℝ) < 2 ^ 7)).mpr
+      (by norm_num)) (by positivity)
 
 end OfflineTheorem
 
