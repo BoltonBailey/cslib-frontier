@@ -582,7 +582,7 @@ theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
       (stage2Loop w k le_rfl).program.cost f + (prefixOrKS (w - 1)).program.cost f := by
     simp only [binaryWeightInverter, circuit_simps, Nat.zero_add, Nat.add_zero]
     rfl
-  -- Shared input wiring identity for Stage 2 evaluation
+  -- Shared input wiring and Stage 2 evaluation identity
   have hinit (g : BitString (w - 1)) : Fin.append (fun _ : Fin 1 => true) g ∘
       Fin.addCases (fun i : Fin (w - 1) => Fin.natAdd 1 i)
         (fun _ : Fin (aLen w k) => (0 : Fin (1 + (w - 1)))) =
@@ -593,8 +593,15 @@ theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
     | right i =>
       simp only [circuit_simps, Fin.addCases_right]
       exact Fin.append_left (fun _ : Fin 1 => true) g (0 : Fin 1)
-  have htriv {u : ℕ} (hu : u < w) :
-      ∀ m : Fin (aLen w k), true = decide (IsSubmask (u / 2 ^ k) m.val) := fun m => by
+  have hs2 (g : BitString (w - 1)) (u : ℕ) (hu : u < w)
+      (hg : ∀ ℓ : Fin (w - 1), g ℓ = decide (ℓ.val + 1 ≤ u)) (i : Fin (aLen w 0)) :
+      (stage2Loop w k le_rfl).eval interpretation
+        (Fin.append (fun _ : Fin 1 => true) g ∘
+          Fin.addCases (fun i : Fin (w - 1) => Fin.natAdd 1 i)
+            (fun _ : Fin (aLen w k) => (0 : Fin (1 + (w - 1))))) i =
+        decide (IsSubmask u i.val) := by
+    rw [hinit g]
+    refine he2 g (fun _ => true) u hu hg (fun m => ?_) i
     have hm0 : m.val = 0 := by omega
     have hu0 : u / 2 ^ k = 0 := Nat.div_eq_of_lt (by omega)
     simp [hm0, hu0, isSubmask_zero_iff]
@@ -606,41 +613,28 @@ theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
           hbP.trans (Nat.mul_le_mul_left _ hclogP)
         nlinarith
       size_eq := by
-        have hszL : (binaryWeightInverter w).size =
-            (stage2Loop w k le_rfl).size + (prefixOrKS (w - 1)).size := by
-          simp only [binaryWeightInverter, circuit_simps, Nat.zero_add, Nat.add_zero]
-          rfl
+        have hszL := hcost (fun _ => 1)
+        simp only [Program.cost_const, one_mul] at hszL
         rw [hcost, hb2]
         omega
       depth_le := by
         have := sum_stage2_depth_le k
         circuit_bound [binaryWeightInverter]
-      eval_zero := ?_
-      eval_comp := ?_ }
-  · -- Wire `0` reads `IsSubmask u 0 ↔ u = 0` directly from Stage 2
-    intro g u hu hg
-    simp only [binaryWeightInverter, circuit_simps]
-    erw [hinit g, he2 g (fun _ => true) u hu hg (htriv hu)]
-    simp only [isSubmask_zero_iff]
-  · -- Remaining wires apply reversed prefix-OR to the submask table
-    intro g u hu hg idx
-    simp only [binaryWeightInverter, circuit_simps, heP]
-    apply Bool.eq_iff_iff.2
-    simp only [decide_eq_true_eq]
-    constructor
-    · rintro ⟨j, hj, hsub⟩
-      erw [hinit g, he2 g (fun _ => true) u hu hg (htriv hu)] at hsub
-      rw [decide_eq_true_eq] at hsub
-      dsimp only at hj hsub
-      have := isSubmask_le hsub
-      have := idx.isLt
-      omega
-    · intro hlt
-      refine ⟨⟨u, by omega⟩, ?_, ?_⟩
-      · change u ≤ w - 1 - 1 - idx.val
-        omega
-      · erw [hinit g, he2 g (fun _ => true) u hu hg (htriv hu)]
-        rw [decide_eq_true_eq]
-        exact isSubmask_refl _
+      eval_zero := fun g u hu hg => by
+        simp only [binaryWeightInverter, circuit_simps]
+        rw [hs2 g u hu hg]
+        simp only [isSubmask_zero_iff]
+      eval_comp := fun g u hu hg idx => by
+        simp only [binaryWeightInverter, circuit_simps, heP]
+        apply Bool.eq_iff_iff.2
+        simp only [decide_eq_true_eq]
+        refine ⟨fun ⟨j, hj, hsub⟩ => ?_, fun hlt => ⟨⟨u, by omega⟩, by dsimp only; omega, ?_⟩⟩
+        · rw [hs2 g u hu hg, decide_eq_true_eq] at hsub
+          dsimp only at hj hsub
+          have := isSubmask_le hsub
+          have := idx.isLt
+          omega
+        · rw [hs2 g u hu hg, decide_eq_true_eq]
+          exact isSubmask_refl _ }
 
 end Cslib.Circuits.Boolean.MarkovFischer.WindowedInverter

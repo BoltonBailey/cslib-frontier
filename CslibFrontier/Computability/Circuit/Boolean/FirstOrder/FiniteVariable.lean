@@ -680,14 +680,15 @@ section SumArb
 
 variable {L_in L_num : Language} {v n N : ℕ}
 
-open Classical in
-private noncomputable def sumSpec (e : Atom L_in n ≃ Fin N) (numStruct : L_num.Structure (Fin n)) :
+private def sumSpec (e : Atom L_in n ≃ Fin N) (numStruct : L_num.Structure (Fin n))
+    [∀ l (R : L_num.Relations l) t, Decidable (numStruct.RelMap R t)] :
     Atom (L_in.sum L_num) n → Fin N ⊕ Bool
   | ⟨⟨l, .inl R⟩, t⟩ => .inl (e ⟨⟨l, R⟩, t⟩)
   | ⟨⟨_, .inr R⟩, t⟩ => .inr (decide (numStruct.RelMap R t))
 
 private theorem specMatches_sumSpec (e : Atom L_in n ≃ Fin N) (s : L_in.Structure (Fin n))
-    (numStruct : L_num.Structure (Fin n)) :
+    (numStruct : L_num.Structure (Fin n))
+    [∀ l (R : L_num.Relations l) t, Decidable (numStruct.RelMap R t)] :
     letI : L_in.Structure (Fin n) := s
     letI : L_num.Structure (Fin n) := numStruct
     SpecMatches (sumSpec e numStruct) (atomsOf (L := L_in) (Equiv.refl _) ∘ e.symm) := by
@@ -708,6 +709,7 @@ private theorem specMatches_sumSpec (e : Atom L_in n ≃ Fin N) (s : L_in.Struct
 
 private theorem eval_toCircuit_sum (e : Atom L_in n ≃ Fin N) (s : L_in.Structure (Fin n))
     (numStruct : L_num.Structure (Fin n))
+    [∀ l (R : L_num.Relations l) t, Decidable (numStruct.RelMap R t)]
     (φ : Cslib.Logic.FO.FiniteVariable.Formula (L_in.sum L_num) v) (a : Fin v → Fin n) :
     letI : L_in.Structure (Fin n) := s
     letI : L_num.Structure (Fin n) := numStruct
@@ -735,8 +737,9 @@ theorem exists_circuit_sum_arb (e : Atom L_in n ≃ Fin N)
       C.depth ≤ formulaDepth φ ∧
       C.depthWith Unbounded.andOrCost ≤ andOrDepth φ ∧
       C.size ≤ 2 * formulaSize φ * n ^ v ∧
-      C.program.cost Unbounded.andOrCost ≤ formulaSize φ * n ^ v :=
-  ⟨toCircuit (sumSpec e numStruct) φ a,
+      C.program.cost Unbounded.andOrCost ≤ formulaSize φ * n ^ v := by
+  classical
+  exact ⟨toCircuit (sumSpec e numStruct) φ a,
     fun s => eval_toCircuit_sum e s numStruct φ a,
     depth_toCircuit_le _ φ a,
     depthWith_andOrCost_toCircuit_le _ φ a,
@@ -763,44 +766,34 @@ namespace GraphExpansion
 
 variable {E : L.Relations 2} {numStruct : L.Structure (Fin n)} {G : SimpleGraph (Fin n)}
 
-open Classical in
 /-- The `L`-structure on `GraphExpansion E numStruct G` interpreting `E` as `G.Adj` and all other
 relations (and any functions) as in `numStruct`. -/
 instance : L.Structure (GraphExpansion E numStruct G) where
   funMap f t := numStruct.funMap f t
   RelMap {l} R t :=
-    if h : l = 2 then
-      if h ▸ R = E then G.Adj (t (h ▸ (0 : Fin 2))) (t (h ▸ (1 : Fin 2)))
-      else numStruct.RelMap R t
-    else numStruct.RelMap R t
+    (∃ h : l = 2, h ▸ R = E ∧ G.Adj (t (h ▸ (0 : Fin 2))) (t (h ▸ (1 : Fin 2)))) ∨
+      ((⟨l, R⟩ : Σ l, L.Relations l) ≠ ⟨2, E⟩ ∧ numStruct.RelMap R t)
 
-open Classical in
 /-- On `GraphExpansion E numStruct G`, the edge symbol `E` holds of `t` iff
 `G.Adj (t 0) (t 1)`. -/
 @[simp] theorem relMap_self (t : Fin 2 → GraphExpansion E numStruct G) :
     Structure.RelMap E t ↔ G.Adj (t 0) (t 1) := by
-  change (if h : (2 : ℕ) = 2 then
-      if h ▸ E = E then G.Adj (t (h ▸ (0 : Fin 2))) (t (h ▸ (1 : Fin 2)))
-      else numStruct.RelMap E t
-    else numStruct.RelMap E t) ↔ G.Adj (t 0) (t 1)
-  simp only [↓reduceDIte, ↓reduceIte]
+  change ((∃ h : (2 : ℕ) = 2, h ▸ E = E ∧ G.Adj (t (h ▸ (0 : Fin 2))) (t (h ▸ (1 : Fin 2)))) ∨
+    ((⟨2, E⟩ : Σ l, L.Relations l) ≠ ⟨2, E⟩ ∧ numStruct.RelMap E t)) ↔ G.Adj (t 0) (t 1)
+  simp only [exists_prop, true_and, ne_eq, not_true_eq_false, false_and, or_false]
 
-open Classical in
 /-- Every relation symbol other than `⟨2, E⟩` keeps its interpretation from `numStruct`. -/
 theorem relMap_of_ne {l : ℕ} {R : L.Relations l}
     (h : (⟨l, R⟩ : Σ l, L.Relations l) ≠ ⟨2, E⟩)
     (t : Fin l → GraphExpansion E numStruct G) :
-    Structure.RelMap R t ↔ numStruct.RelMap R t := by
-  by_cases hl : l = 2
-  · subst hl
-    have hRE : R ≠ E := fun hEq => h (hEq ▸ rfl)
-    change (if h' : (2 : ℕ) = 2 then
-        if h' ▸ R = E then G.Adj (t (h' ▸ (0 : Fin 2))) (t (h' ▸ (1 : Fin 2)))
-        else numStruct.RelMap R t
-      else numStruct.RelMap R t) ↔ _
-    simp only [↓reduceDIte, hRE, ↓reduceIte]
-  · change (if h' : l = 2 then _ else numStruct.RelMap R t) ↔ _
-    simp only [hl, ↓reduceDIte]
+    Structure.RelMap R t ↔ numStruct.RelMap R t :=
+  ⟨fun
+    | .inl ⟨hl, hR, _⟩ => by
+        subst hl
+        subst hR
+        exact (h rfl).elim
+    | .inr ⟨_, hr⟩ => hr,
+   fun hr => .inr ⟨h, hr⟩⟩
 
 end GraphExpansion
 
@@ -817,9 +810,9 @@ private theorem adj_graph_iff_edgeAtomSpec (x : Fin (edgeCount n) → Bool) (t :
   · simp only [edgeAtomSpec, h, ↓reduceDIte, Sum.elim_inl]
     exact graph_adj h
 
-open Classical in
 private noncomputable def graphExpansionSpec (E : L.Relations 2)
-    (numStruct : L.Structure (Fin n)) :
+    (numStruct : L.Structure (Fin n))
+    [DecidableEq (L.Relations 2)] [∀ l (R : L.Relations l) t, Decidable (numStruct.RelMap R t)] :
     Atom L n → Fin (edgeCount n) ⊕ Bool
   | ⟨⟨l, R⟩, t⟩ =>
       if h : l = 2 then
@@ -828,10 +821,10 @@ private noncomputable def graphExpansionSpec (E : L.Relations 2)
       else .inr (decide (numStruct.RelMap R t))
 
 private theorem specMatches_graphExpansionSpec (E : L.Relations 2)
-    (numStruct : L.Structure (Fin n)) (x : Fin (edgeCount n) → Bool) :
+    (numStruct : L.Structure (Fin n)) (x : Fin (edgeCount n) → Bool)
+    [DecidableEq (L.Relations 2)] [∀ l (R : L.Relations l) t, Decidable (numStruct.RelMap R t)] :
     @SpecMatches L n (edgeCount n) (graphExpansionSpec E numStruct) x
       (inferInstanceAs (L.Structure (GraphExpansion E numStruct (graph x)))) := by
-  classical
   intro l R t
   by_cases hl : l = 2
   · subst hl
@@ -850,7 +843,9 @@ private theorem specMatches_graphExpansionSpec (E : L.Relations 2)
     simp only [graphExpansionSpec, hl, ↓reduceDIte, decide_eq_true_eq]
 
 private theorem eval_toCircuit_graphExpansion (E : L.Relations 2)
-    (numStruct : L.Structure (Fin n)) (φ : Cslib.Logic.FO.FiniteVariable.Formula L v)
+    (numStruct : L.Structure (Fin n))
+    [DecidableEq (L.Relations 2)] [∀ l (R : L.Relations l) t, Decidable (numStruct.RelMap R t)]
+    (φ : Cslib.Logic.FO.FiniteVariable.Formula L v)
     (a : Fin v → Fin n) (x : Fin (edgeCount n) → Bool) :
     (toCircuit (graphExpansionSpec E numStruct) φ a).eval Unbounded.interpretation x 0 = true ↔
       φ.Realize (M := GraphExpansion E numStruct (graph x)) a :=
@@ -874,6 +869,7 @@ theorem exists_circuit_graphExpansion_computes (E : L.Relations 2)
       C.depthWith Unbounded.andOrCost ≤ andOrDepth φ ∧
       C.size ≤ 2 * formulaSize φ * n ^ v ∧
       C.program.cost Unbounded.andOrCost ≤ formulaSize φ * n ^ v := by
+  classical
   refine ⟨toCircuit (graphExpansionSpec E numStruct) φ a, fun x => funext fun j => ?_,
     depth_toCircuit_le _ φ a,
     depthWith_andOrCost_toCircuit_le _ φ a,

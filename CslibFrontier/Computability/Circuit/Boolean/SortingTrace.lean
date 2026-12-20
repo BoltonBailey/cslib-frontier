@@ -219,13 +219,15 @@ theorem eval_bitonicUnmergeCircuit (r d : ℕ) (flags : BitString (mergeTraceSiz
       BitonicSort.unrouteMerge d flags x := by
   induction d with
   | zero =>
-    simp only [bitonicUnmergeCircuit, BitonicSort.unrouteMerge]
-    erw [Circuit.eval_wiring]
+    dsimp only [bitonicUnmergeCircuit, mergeTraceSize, BitonicSort.unrouteMerge] at flags ⊢
+    change BitString.block
+      ((Circuit.wiring signature (Fin.natAdd (0 * 2))).eval interpretation
+        (pack (pairs flags) x)) = x
+    rw [Circuit.eval_wiring]
     exact records_pack _ _
   | succ d ih =>
-    dsimp only [arity, mergeTraceSize] at flags x
-    simp only [bitonicUnmergeCircuit, arity, mergeTraceSize, BitonicSort.unrouteMerge]
-    erw [eval_unchain, eval_unhalves]
+    dsimp only [bitonicUnmergeCircuit, arity, mergeTraceSize, BitonicSort.unrouteMerge] at flags x ⊢
+    rw [eval_unchain, eval_unhalves]
     simp only [← pairs_comp, ih]
     exact eval_unlayer _ _ _ _
 
@@ -236,16 +238,35 @@ theorem eval_bitonicUnsortCircuit (r d : ℕ) (flags : BitString (sortTraceSize 
       BitonicSort.unrouteSort d flags x := by
   induction d with
   | zero =>
-    simp only [bitonicUnsortCircuit, BitonicSort.unrouteSort]
-    erw [Circuit.eval_wiring]
+    dsimp only [bitonicUnsortCircuit, sortTraceSize, BitonicSort.unrouteSort] at flags ⊢
+    change BitString.block
+      ((Circuit.wiring signature (Fin.natAdd (0 * 2))).eval interpretation
+        (pack (pairs flags) x)) = x
+    rw [Circuit.eval_wiring]
     exact records_pack _ _
   | succ d ih =>
-    dsimp only [arity, sortTraceSize] at flags x
-    simp only [bitonicUnsortCircuit, arity, sortTraceSize, BitonicSort.unrouteSort]
-    erw [eval_unchain]
-    simp only [← pairs_comp]
-    erw [eval_bitonicUnmergeCircuit, eval_unhalves]
-    simp only [← pairs_comp, ih]
+    let m : Fin (arity (d + 1)) → BitString r :=
+      BitString.block ((bitonicUnmergeCircuit r (d + 1)).eval interpretation
+        (pack (pairs (flags ∘ Fin.natAdd (sortTraceSize d + sortTraceSize d))) x))
+    have hch : BitString.block ((bitonicUnsortCircuit r (d + 1)).eval interpretation
+        (pack (pairs flags) x)) =
+        BitString.block ((unhalves (bitonicUnsortCircuit r d) (bitonicUnsortCircuit r d)).eval
+          interpretation (pack (pairs (flags ∘ Fin.castAdd (mergeTraceSize (d + 1)))) m)) :=
+      congrArg BitString.block (eval_unchain
+        (unhalves (bitonicUnsortCircuit r d) (bitonicUnsortCircuit r d))
+        (bitonicUnmergeCircuit r (d + 1)) (pairs flags) x)
+    refine hch.trans ((eval_unhalves (bitonicUnsortCircuit r d) (bitonicUnsortCircuit r d)
+      (pairs (flags ∘ Fin.castAdd (mergeTraceSize (d + 1)))) m).trans ?_)
+    rw [← pairs_comp, ← pairs_comp, ih, ih]
+    exact congrArg (fun y : Fin (arity (d + 1)) → BitString r =>
+      Fin.append
+        (BitonicSort.unrouteSort d
+          ((flags ∘ Fin.castAdd (mergeTraceSize (d + 1))) ∘ Fin.castAdd (sortTraceSize d))
+          (y ∘ Fin.castAdd (arity d)))
+        (BitonicSort.unrouteSort d
+          ((flags ∘ Fin.castAdd (mergeTraceSize (d + 1))) ∘ Fin.natAdd (sortTraceSize d))
+          (y ∘ Fin.natAdd (arity d))))
+      (eval_bitonicUnmergeCircuit r (d + 1) _ x)
 
 /-- A reverse merge charges only switching; saved controls require no new negations. -/
 private theorem cost_program_bitonicUnmergeCircuit (r d : ℕ) (cost : signature.Op → ℕ) :
@@ -254,8 +275,8 @@ private theorem cost_program_bitonicUnmergeCircuit (r d : ℕ) (cost : signature
   induction d with
   | zero => simp [bitonicUnmergeCircuit, mergeTraceSize]
   | succ d ih =>
-    simp only [bitonicUnmergeCircuit]
-    erw [cost_unchain, cost_unlayer, cost_unhalves, ih, mergeTraceSize]
+    dsimp only [bitonicUnmergeCircuit, mergeTraceSize, arity]
+    rw [cost_unchain, cost_unlayer, cost_unhalves, ih]
     ring
 
 /-- A reverse sort charges only switching; saved controls require no new negations. -/
@@ -265,8 +286,11 @@ theorem cost_program_bitonicUnsortCircuit (r d : ℕ) (cost : signature.Op → �
   induction d with
   | zero => simp [bitonicUnsortCircuit, sortTraceSize]
   | succ d ih =>
-    simp only [bitonicUnsortCircuit]
-    erw [cost_unchain, cost_unhalves, ih, cost_program_bitonicUnmergeCircuit, sortTraceSize]
+    have hch : (bitonicUnsortCircuit r (d + 1)).program.cost cost =
+        (unhalves (bitonicUnsortCircuit r d) (bitonicUnsortCircuit r d)).program.cost cost +
+        (bitonicUnmergeCircuit r (d + 1)).program.cost cost :=
+      cost_unchain _ (bitonicUnmergeCircuit r (d + 1)) cost
+    rw [hch, cost_unhalves, ih, cost_program_bitonicUnmergeCircuit, sortTraceSize]
     ring
 
 /-- Reversing a sort uses six gates per payload bit and comparison. -/

@@ -144,14 +144,12 @@ private structure DisjGoodSubcube {n : ℕ} (b : R) (r : ℕ)
   eval_zero : MvPolynomial.eval (encodeBits 0 b (liftDisj A (fun _ => false))) p = b
   small_support : ∀ α ∈ p.support, pairSupport α ⊆ A → #(pairSupport α) < r
 
-private theorem disjBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
+private theorem disjBool_good_subcube_err_lb [DecidableEq R] {b : R} (hb : b ≠ 0)
     {n k r : ℕ} (p : MvPolynomial (Fin n ⊕ Fin n) R) (A : Finset (Fin n)) (hcardA : #A = k)
     (hr1 : 1 ≤ r) (hrk : r ≤ k) (hg : DisjGoodSubcube b r p A) :
-    open Classical in
     (2 : ℝ) ^ (k - r) ≤ ∑ z : A → Bool,
       (if MvPolynomial.eval (encodeBits 0 b (liftDisj A z)) p =
           encodeBit 0 b (disjBool n (liftDisj A z)) then (0 : ℝ) else 1) := by
-  classical
   have hcardA' : Fintype.card A = k := by rw [Fintype.card_coe, hcardA]
   let live : Finset (Fin n ⊕ Fin n) := A.image Sum.inl
   let Q : (A → Bool) → R := fun z => MvPolynomial.eval (encodeBits 0 b (liftDisj A z)) p
@@ -159,13 +157,10 @@ private theorem disjBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
   have hQ_mem : Q ∈ lowDegree R A (r - 1) := by
     refine eval_restrict_mem_lowDegree p
       (fun v z => encodeBit 0 b (liftDisj A z v)) live ?_ ?_ (r - 1) ?_
-    · intro v hv
-      cases v with
-      | inl i =>
-        have hi : i ∉ A := fun h => hv (mem_image.2 ⟨i, h, rfl⟩)
+    · rintro (i | i) hv
+      · have hi : i ∉ A := fun h => hv (mem_image.2 ⟨i, h, rfl⟩)
         exact ⟨0, funext fun z => by simp only [liftDisj, dite_eq_right hi, encodeBit_false]⟩
-      | inr i =>
-        exact ⟨encodeBit 0 b (decide (i ∈ A)), funext fun z => by simp only [liftDisj]⟩
+      · exact ⟨encodeBit 0 b (decide (i ∈ A)), funext fun z => by simp only [liftDisj]⟩
     · intro v hv
       rcases mem_image.1 hv with ⟨i, hi, rfl⟩
       exact ⟨0, b, ⟨i, hi⟩, funext fun z => by simp only [liftDisj, dite_eq_left hi]⟩
@@ -184,38 +179,30 @@ private theorem disjBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
         obtain ⟨i, hi_mem, hi_notA⟩ := Finset.not_subset.1 hsub
         rcases mem_image.1 hi_mem with ⟨v, hv, hcoord⟩
         refine ⟨v, hv, fun z => ?_⟩
-        cases v with
-        | inl j =>
-          simp only [pairCoord, Sum.elim_inl, id_eq] at hcoord
-          subst hcoord
-          simp only [liftDisj, dite_eq_right hi_notA, encodeBit_false]
-        | inr j =>
-          simp only [pairCoord, Sum.elim_inr, id_eq] at hcoord
-          subst hcoord
-          simp only [liftDisj, decide_eq_false hi_notA, encodeBit_false]
+        cases v <;> simp only [pairCoord, Sum.elim_inl, Sum.elim_inr, id_eq] at hcoord <;>
+          subst hcoord <;>
+          simp only [liftDisj, dite_eq_right hi_notA, decide_eq_false hi_notA, encodeBit_false]
   have hQ_ne : Q (fun _ => false) ≠ 0 := by
     change MvPolynomial.eval (encodeBits 0 b (liftDisj A fun _ => false)) p ≠ 0
     rw [hg.eval_zero]
     exact hb
   -- Apply the Boolean Schwartz–Zippel lower bound on `A → Bool`.
-  refine sum_err_ge_two_pow_sub_of_lowDegree hcardA' hr1 hrk hQ_mem hQ_ne ?_ ?_
-  · intro z
-    split_ifs <;> simp
-  · intro z hz hQz
-    dsimp only [Q] at hQz
-    have hdisj : disjBool n (liftDisj A z) = false := by
-      rw [disjBool_liftDisj]
-      exact decide_eq_false fun hall => hz (funext hall)
-    simp only [hdisj, encodeBit_false, ite_eq_right hQz]
+  refine sum_err_ge_two_pow_sub_of_lowDegree hcardA' hr1 hrk hQ_mem hQ_ne
+    (fun z => by split_ifs <;> simp) fun z hz hQz => ?_
+  have hdisj : disjBool n (liftDisj A z) = false := by
+    rw [disjBool_liftDisj]
+    exact decide_eq_false fun hall => hz (funext hall)
+  dsimp only [Q] at hQz
+  simp only [hdisj, encodeBit_false, ite_eq_right hQz]
 
 private theorem disjBool_badDeg_card_le {n S k r : ℕ}
     (p : MvPolynomial (Fin n ⊕ Fin n) R) (hS : p.support.card ≤ S)
-    (hn_pos : 0 < n) :
-    open Classical in
+    (hn_pos : 0 < n)
+    [DecidablePred fun A : Finset (Fin n) =>
+      ¬ ∀ α ∈ p.support, pairSupport α ⊆ A → #(pairSupport α) < r] :
     (#(((univ : Finset (Fin n)).powersetCard k).filter fun A =>
         ¬ ∀ α ∈ p.support, pairSupport α ⊆ A → #(pairSupport α) < r) : ℝ) ≤
       (S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r * (#((univ : Finset (Fin n)).powersetCard k) : ℝ) := by
-  classical
   let subs : Finset (Finset (Fin n)) := (univ : Finset (Fin n)).powersetCard k
   have hsub_union :
       (subs.filter fun A => ¬ ∀ α ∈ p.support, pairSupport α ⊆ A → #(pairSupport α) < r) ⊆
@@ -227,12 +214,12 @@ private theorem disjBool_badDeg_card_le {n S k r : ℕ}
     exact ⟨α, ⟨hα, hge⟩, hA.1, hsubA⟩
   have hcard_nat :
       #(subs.filter fun A => ¬ ∀ α ∈ p.support, pairSupport α ⊆ A → #(pairSupport α) < r) *
-          n ^ r ≤ S * k ^ r * Nat.choose n k := by
+          n ^ r ≤ S * k ^ r * Nat.choose n k :=
     calc _ ≤ (∑ α ∈ p.support with r ≤ #(pairSupport α),
             #(subs.filter fun A => pairSupport α ⊆ A)) * n ^ r :=
           Nat.mul_le_mul_right _ ((Finset.card_le_card hsub_union).trans Finset.card_biUnion_le)
       _ = ∑ α ∈ p.support with r ≤ #(pairSupport α),
-            #(subs.filter fun A => pairSupport α ⊆ A) * n ^ r := by rw [Finset.sum_mul]
+            #(subs.filter fun A => pairSupport α ⊆ A) * n ^ r := Finset.sum_mul _ _ _
       _ ≤ ∑ _α ∈ p.support with r ≤ #(pairSupport _α), k ^ r * Nat.choose n k :=
           Finset.sum_le_sum fun α hα =>
             card_powersetCard_subset_le (pairSupport α) (mem_filter.1 hα).2
@@ -303,15 +290,9 @@ theorem disjBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
       simp only [← Finset.sum_add_distrib]
       refine Finset.sum_le_sum fun A _ => Finset.sum_le_sum fun ω _ => ?_
       have hw := P.weight_nonneg ω
-      by_cases h1 : goodZero ω A
-      · by_cases h2 : goodDeg ω A
-        · have hg : DisjGoodSubcube b r (P.poly ω) A := ⟨h1, h2⟩
-          simp only [hg, h1, h2, ↓reduceIte]
-          linarith
-        · simp only [h2, ↓reduceIte]
-          split_ifs <;> linarith
-      · simp only [h1, ↓reduceIte]
-        split_ifs <;> linarith
+      split_ifs with hg
+      all_goals try linarith
+      exact absurd ⟨‹goodZero ω A›, ‹goodDeg ω A›⟩ hg
     have htot : ∑ _A ∈ subs, ∑ ω : P.Seed, P.weight ω = (#subs : ℝ) := by
       simp [P.sum_weight_eq_one]
     linarith
@@ -520,14 +501,12 @@ private structure CompGoodSubcube {n : ℕ} (b : R) (D r : ℕ)
   heavy_killed : CompGoodHeavy D p A w
   light_small_inter : CompGoodLight D r p A
 
-private theorem compBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
+private theorem compBool_good_subcube_err_lb [DecidableEq R] {b : R} (hb : b ≠ 0)
     {n D k r : ℕ} (p : MvPolynomial (Fin n ⊕ Fin n) R) (A : Finset (Fin n)) (hcardA : #A = k)
     (w : BitString n) (hr1 : 1 ≤ r) (hrk : r ≤ k) (hg : CompGoodSubcube b D r p A w) :
-    open Classical in
     (2 : ℝ) ^ (k - r) ≤ ∑ z : A → Bool,
       (if MvPolynomial.eval (encodeBits 0 b (liftComp A w z)) p =
           encodeBit 0 b (compBool n (liftComp A w z)) then (0 : ℝ) else 1) := by
-  classical
   have hcardA' : Fintype.card A = k := by rw [Fintype.card_coe, hcardA]
   let live : Finset (Fin n ⊕ Fin n) := A.image Sum.inl
   let Q : (A → Bool) → R := fun z => MvPolynomial.eval (encodeBits 0 b (liftComp A w z)) p
@@ -535,13 +514,10 @@ private theorem compBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
   have hQ_mem : Q ∈ lowDegree R A (r - 1) := by
     refine eval_restrict_mem_lowDegree p
       (fun v z => encodeBit 0 b (liftComp A w z v)) live ?_ ?_ (r - 1) ?_
-    · intro v hv
-      cases v with
-      | inl i =>
-        have hi : i ∉ A := fun h => hv (mem_image.2 ⟨i, h, rfl⟩)
+    · rintro (i | i) hv
+      · have hi : i ∉ A := fun h => hv (mem_image.2 ⟨i, h, rfl⟩)
         exact ⟨encodeBit 0 b (w i), funext fun z => by simp only [liftComp, dite_eq_right hi]⟩
-      | inr i =>
-        exact ⟨encodeBit 0 b (if i ∈ A then true else !(w i)),
+      · exact ⟨encodeBit 0 b (if i ∈ A then true else !(w i)),
           funext fun z => by simp only [liftComp]⟩
     · intro v hv
       rcases mem_image.1 hv with ⟨i, hi, rfl⟩
@@ -551,48 +527,39 @@ private theorem compBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
       · left
         obtain ⟨v, hv, hvOut, hvFalse⟩ := hg.heavy_killed α hα hDα
         refine ⟨v, hv, fun z => ?_⟩
-        cases v with
-        | inl i =>
-          simp only [pairCoord, Sum.elim_inl, id_eq] at hvOut
-          simp only [liftComp, dite_eq_right hvOut, hvFalse, encodeBit_false]
-        | inr i =>
-          simp only [pairCoord, Sum.elim_inr, id_eq] at hvOut
-          simp only [liftComp, ite_eq_right hvOut, hvFalse, encodeBit_false]
+        cases v <;> simp only [pairCoord, Sum.elim_inl, Sum.elim_inr, id_eq] at hvOut <;>
+          simp only [liftComp, dite_eq_right hvOut, ite_eq_right hvOut, hvFalse, encodeBit_false]
       · right
-        have hltD : #(pairSupport α) < D := Nat.lt_of_not_ge hDα
-        have hcard_le : #(α.support ∩ live) ≤ #(pairSupport α ∩ A) := by
-          refine Finset.card_le_card_of_injOn pairCoord ?_ ?_
-          · intro v hv
-            rcases mem_image.1 (mem_inter.1 hv).2 with ⟨i, hi, rfl⟩
-            exact mem_inter.2 ⟨mem_image.2 ⟨.inl i, (mem_inter.1 hv).1, rfl⟩, hi⟩
-          · intro v₁ hv₁ v₂ hv₂ heq
-            rcases mem_image.1 (mem_inter.1 hv₁).2 with ⟨i₁, _, rfl⟩
-            rcases mem_image.1 (mem_inter.1 hv₂).2 with ⟨i₂, _, rfl⟩
-            simp only [pairCoord, Sum.elim_inl, id_eq] at heq
-            rw [heq]
-        exact hcard_le.trans (Nat.le_sub_one_of_lt (hg.light_small_inter α hα hltD))
+        have hcard_le : #(α.support ∩ live) ≤ #(pairSupport α ∩ A) :=
+          Finset.card_le_card_of_injOn pairCoord
+            (fun _ hv => by
+              rcases mem_image.1 (mem_inter.1 hv).2 with ⟨i, hi, rfl⟩
+              exact mem_inter.2 ⟨mem_image.2 ⟨.inl i, (mem_inter.1 hv).1, rfl⟩, hi⟩)
+            fun _ hv₁ _ hv₂ heq => by
+              rcases mem_image.1 (mem_inter.1 hv₁).2 with ⟨i₁, _, rfl⟩
+              rcases mem_image.1 (mem_inter.1 hv₂).2 with ⟨i₂, _, rfl⟩
+              simpa [pairCoord] using heq
+        exact hcard_le.trans
+          (Nat.le_sub_one_of_lt (hg.light_small_inter α hα (Nat.lt_of_not_ge hDα)))
   have hQ_ne : Q (fun _ => false) ≠ 0 := by
     change MvPolynomial.eval (encodeBits 0 b (liftComp A w fun _ => false)) p ≠ 0
     rw [hg.eval_zero]
     exact hb
   -- Apply the Boolean Schwartz–Zippel lower bound on `A → Bool`.
-  refine sum_err_ge_two_pow_sub_of_lowDegree hcardA' hr1 hrk hQ_mem hQ_ne ?_ ?_
-  · intro z
-    split_ifs <;> simp
-  · intro z hz hQz
-    dsimp only [Q] at hQz
-    have hcomp : compBool n (liftComp A w z) = false := by
-      rw [compBool_liftComp]
-      exact decide_eq_false fun hall => hz (funext hall)
-    simp only [hcomp, encodeBit_false, ite_eq_right hQz]
+  refine sum_err_ge_two_pow_sub_of_lowDegree hcardA' hr1 hrk hQ_mem hQ_ne
+    (fun z => by split_ifs <;> simp) fun z hz hQz => ?_
+  have hcomp : compBool n (liftComp A w z) = false := by
+    rw [compBool_liftComp]
+    exact decide_eq_false fun hall => hz (funext hall)
+  dsimp only [Q] at hQz
+  simp only [hcomp, encodeBit_false, ite_eq_right hQz]
 
 private theorem compBool_badHeavy_card_le {n S D k : ℕ}
     (p : MvPolynomial (Fin n ⊕ Fin n) R) (hS : p.support.card ≤ S)
-    (A : Finset (Fin n)) (hcardA : #A = k) :
-    open Classical in
+    (A : Finset (Fin n)) (hcardA : #A = k)
+    [DecidablePred fun w : BitString n => ¬ CompGoodHeavy D p A w] :
     (#(univ.filter fun w : BitString n => ¬ CompGoodHeavy D p A w) : ℝ) ≤
       (S : ℝ) / (2 : ℝ) ^ (D - k) * (2 : ℝ) ^ n := by
-  classical
   have hsub_union :
       (univ.filter fun w : BitString n => ¬ CompGoodHeavy D p A w) ⊆
         (p.support.filter fun α => D ≤ #(pairSupport α)).biUnion fun α =>
@@ -605,7 +572,7 @@ private theorem compBool_badHeavy_card_le {n S D k : ℕ}
     obtain ⟨α, hα, hDα, hsurv⟩ := hw.2
     exact mem_biUnion.2 ⟨α, mem_filter.2 ⟨hα, hDα⟩, mem_filter.2 ⟨mem_univ _, hsurv⟩⟩
   have hcard_nat :
-      #(univ.filter fun w : BitString n => ¬ CompGoodHeavy D p A w) * 2 ^ (D - k) ≤ S * 2 ^ n := by
+      #(univ.filter fun w : BitString n => ¬ CompGoodHeavy D p A w) * 2 ^ (D - k) ≤ S * 2 ^ n :=
     calc _ ≤ (∑ α ∈ p.support with D ≤ #(pairSupport α),
             #(univ.filter fun w : BitString n =>
               ∀ v ∈ α.support, pairCoord v ∉ A →
@@ -614,16 +581,16 @@ private theorem compBool_badHeavy_card_le {n S D k : ℕ}
       _ = ∑ α ∈ p.support with D ≤ #(pairSupport α),
             #(univ.filter fun w : BitString n =>
               ∀ v ∈ α.support, pairCoord v ∉ A →
-                (match v with | .inl i => w i | .inr i => !(w i)) = true) * 2 ^ (D - k) := by
-          rw [Finset.sum_mul]
-      _ ≤ ∑ _α ∈ p.support with D ≤ #(pairSupport _α), 2 ^ n := by
-          refine Finset.sum_le_sum fun α hα => ?_
-          have hDα : D ≤ #(pairSupport α) := (mem_filter.1 hα).2
-          have hdiff_ge : D - k ≤ #(pairSupport α \ A) := by
-            have hle := Finset.le_card_sdiff A (pairSupport α)
-            omega
-          exact (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hdiff_ge)).trans
-            (card_survive_comp_outside_le A α)
+                (match v with | .inl i => w i | .inr i => !(w i)) = true) * 2 ^ (D - k) :=
+          Finset.sum_mul _ _ _
+      _ ≤ ∑ _α ∈ p.support with D ≤ #(pairSupport _α), 2 ^ n :=
+          Finset.sum_le_sum fun α hα => by
+            have hDα : D ≤ #(pairSupport α) := (mem_filter.1 hα).2
+            have hdiff_ge : D - k ≤ #(pairSupport α \ A) := by
+              have hle := Finset.le_card_sdiff A (pairSupport α)
+              omega
+            exact (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hdiff_ge)).trans
+              (card_survive_comp_outside_le A α)
       _ = #(p.support.filter fun α => D ≤ #(pairSupport α)) * 2 ^ n := by
           rw [Finset.sum_const, smul_eq_mul]
       _ ≤ S * 2 ^ n := Nat.mul_le_mul_right _ ((Finset.card_filter_le _ _).trans hS)
@@ -632,12 +599,11 @@ private theorem compBool_badHeavy_card_le {n S D k : ℕ}
 
 private theorem compBool_badLight_card_le {n S D k r : ℕ}
     (p : MvPolynomial (Fin n ⊕ Fin n) R) (hS : p.support.card ≤ S)
-    (hn_pos : 0 < n) :
-    open Classical in
+    (hn_pos : 0 < n)
+    [DecidablePred fun A : Finset (Fin n) => ¬ CompGoodLight D r p A] :
     (#(((univ : Finset (Fin n)).powersetCard k).filter fun A => ¬ CompGoodLight D r p A) : ℝ) ≤
       (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r *
         (#((univ : Finset (Fin n)).powersetCard k) : ℝ) := by
-  classical
   let subs : Finset (Finset (Fin n)) := (univ : Finset (Fin n)).powersetCard k
   have hsub_union :
       (subs.filter fun A => ¬ CompGoodLight D r p A) ⊆
@@ -649,12 +615,12 @@ private theorem compBool_badLight_card_le {n S D k r : ℕ}
     exact ⟨α, ⟨hα, hltD⟩, hA.1, hge⟩
   have hcard_nat :
       #(subs.filter fun A => ¬ CompGoodLight D r p A) * n ^ r ≤
-        S * Nat.choose D r * k ^ r * Nat.choose n k := by
+        S * Nat.choose D r * k ^ r * Nat.choose n k :=
     calc _ ≤ (∑ α ∈ p.support with #(pairSupport α) < D,
             #(subs.filter fun A => r ≤ #(pairSupport α ∩ A))) * n ^ r :=
           Nat.mul_le_mul_right _ ((Finset.card_le_card hsub_union).trans Finset.card_biUnion_le)
       _ = ∑ α ∈ p.support with #(pairSupport α) < D,
-            #(subs.filter fun A => r ≤ #(pairSupport α ∩ A)) * n ^ r := by rw [Finset.sum_mul]
+            #(subs.filter fun A => r ≤ #(pairSupport α ∩ A)) * n ^ r := Finset.sum_mul _ _ _
       _ ≤ ∑ _α ∈ p.support with #(pairSupport _α) < D,
             Nat.choose D r * k ^ r * Nat.choose n k :=
           Finset.sum_le_sum fun α hα =>
@@ -673,8 +639,8 @@ private theorem compBool_badLight_card_le {n S D k r : ℕ}
 private theorem compBool_goodMass_lb {b : R}
     {n S D k r : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n))
     (hS : P.SparsityLe S) (herr : P.ComputesWithError 0 b (compBool n) ε)
-    (hn_pos : 0 < n) :
-    open Classical in
+    (hn_pos : 0 < n)
+    [∀ A w ω, Decidable (CompGoodSubcube b D r (P.poly ω) A w)] :
     (#((univ : Finset (Fin n)).powersetCard k) : ℝ) * (2 : ℝ) ^ n *
         (1 - ε - (S : ℝ) / (2 : ℝ) ^ (D - k) -
           (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r) ≤
@@ -687,13 +653,10 @@ private theorem compBool_goodMass_lb {b : R}
   -- Phase 1: Bound the total weight failing correctness at the all-`false` point of `A`.
   have hZ : ∑ A ∈ subs, ∑ w : BitString n, ∑ ω : P.Seed,
       (if CompGoodZero b (P.poly ω) A w then (0 : ℝ) else P.weight ω) ≤
-        (#subs : ℝ) * (2 : ℝ) ^ n * ε := by
+        (#subs : ℝ) * (2 : ℝ) ^ n * ε :=
     calc _ ≤ ∑ _A ∈ subs, ∑ _w : BitString n, ε :=
-          Finset.sum_le_sum fun A _ => Finset.sum_le_sum fun w _ => by
-            have hc0 : compBool n (liftComp A w (fun _ => false)) = true := by
-              rw [compBool_liftComp]
-              simp
-            exact herr.sum_weight_eval_ne_le_of_true hc0
+          Finset.sum_le_sum fun A _ => Finset.sum_le_sum fun w _ =>
+            herr.sum_weight_eval_ne_le_of_true (by rw [compBool_liftComp]; simp)
       _ = (#subs : ℝ) * (2 : ℝ) ^ n * ε := by
           simp only [sum_const_bitString]
           rw [Finset.sum_const, nsmul_eq_mul]
@@ -701,21 +664,21 @@ private theorem compBool_goodMass_lb {b : R}
   -- Phase 2: Bound the total weight failing the heavy-monomial killing event.
   have hH : ∑ A ∈ subs, ∑ w : BitString n, ∑ ω : P.Seed,
       (if CompGoodHeavy D (P.poly ω) A w then (0 : ℝ) else P.weight ω) ≤
-        (#subs : ℝ) * (2 : ℝ) ^ n * badH := by
+        (#subs : ℝ) * (2 : ℝ) ^ n * badH :=
     calc _ = ∑ A ∈ subs, ∑ ω : P.Seed,
             P.weight ω *
-              (#(univ.filter fun w : BitString n => ¬ CompGoodHeavy D (P.poly ω) A w) : ℝ) := by
-          refine Finset.sum_congr rfl fun A _ => ?_
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun ω _ =>
-            sum_ite_not_eq_mul_card_filter (univ : Finset (BitString n)) (P.weight ω) _
-      _ ≤ ∑ A ∈ subs, ∑ ω : P.Seed, P.weight ω * (badH * (2 : ℝ) ^ n) := by
-          refine Finset.sum_le_sum fun A hA => Finset.sum_le_sum fun ω _ => ?_
-          by_cases hw0 : P.weight ω = 0
-          · simp [hw0]
-          · exact mul_le_mul_of_nonneg_left
-              (compBool_badHeavy_card_le (P.poly ω) (hS ω hw0) A (mem_powersetCard.1 hA).2)
-              (P.weight_nonneg ω)
+              (#(univ.filter fun w : BitString n => ¬ CompGoodHeavy D (P.poly ω) A w) : ℝ) :=
+          Finset.sum_congr rfl fun A _ => by
+            rw [Finset.sum_comm]
+            exact Finset.sum_congr rfl fun ω _ =>
+              sum_ite_not_eq_mul_card_filter (univ : Finset (BitString n)) (P.weight ω) _
+      _ ≤ ∑ A ∈ subs, ∑ ω : P.Seed, P.weight ω * (badH * (2 : ℝ) ^ n) :=
+          Finset.sum_le_sum fun A hA => Finset.sum_le_sum fun ω _ => by
+            by_cases hw0 : P.weight ω = 0
+            · simp [hw0]
+            · exact mul_le_mul_of_nonneg_left
+                (compBool_badHeavy_card_le (P.poly ω) (hS ω hw0) A (mem_powersetCard.1 hA).2)
+                (P.weight_nonneg ω)
       _ = (#subs : ℝ) * (2 : ℝ) ^ n * badH := by
           simp only [← Finset.sum_mul, P.sum_weight_eq_one, one_mul, Finset.sum_const,
             nsmul_eq_mul]
@@ -723,7 +686,7 @@ private theorem compBool_goodMass_lb {b : R}
   -- Phase 3: Bound the total weight failing light-monomial degree shrinkage.
   have hL : ∑ A ∈ subs, ∑ w : BitString n, ∑ ω : P.Seed,
       (if CompGoodLight D r (P.poly ω) A then (0 : ℝ) else P.weight ω) ≤
-        (#subs : ℝ) * (2 : ℝ) ^ n * badL := by
+        (#subs : ℝ) * (2 : ℝ) ^ n * badL :=
     calc _ = ∑ A ∈ subs, (2 : ℝ) ^ n *
             ∑ ω : P.Seed,
               (if CompGoodLight D r (P.poly ω) A then (0 : ℝ) else P.weight ω) :=
@@ -734,13 +697,13 @@ private theorem compBool_goodMass_lb {b : R}
           rw [← Finset.mul_sum, Finset.sum_comm]
           exact congrArg ((2 : ℝ) ^ n * ·) (Finset.sum_congr rfl fun ω _ =>
             sum_ite_not_eq_mul_card_filter subs (P.weight ω) _)
-      _ ≤ (2 : ℝ) ^ n * ∑ ω : P.Seed, P.weight ω * (badL * (#subs : ℝ)) := by
-          refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun ω _ => ?_) (by positivity)
-          by_cases hw0 : P.weight ω = 0
-          · simp [hw0]
-          · exact mul_le_mul_of_nonneg_left
-              (compBool_badLight_card_le (P.poly ω) (hS ω hw0) hn_pos)
-              (P.weight_nonneg ω)
+      _ ≤ (2 : ℝ) ^ n * ∑ ω : P.Seed, P.weight ω * (badL * (#subs : ℝ)) :=
+          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun ω _ => by
+            by_cases hw0 : P.weight ω = 0
+            · simp [hw0]
+            · exact mul_le_mul_of_nonneg_left
+                (compBool_badLight_card_le (P.poly ω) (hS ω hw0) hn_pos)
+                (P.weight_nonneg ω)) (by positivity)
       _ = (#subs : ℝ) * (2 : ℝ) ^ n * badL := by
           rw [← Finset.sum_mul, P.sum_weight_eq_one, one_mul]
           ring
@@ -758,18 +721,10 @@ private theorem compBool_goodMass_lb {b : R}
     simp only [← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun A _ => Finset.sum_le_sum fun w _ => Finset.sum_le_sum fun ω _ => ?_
     have hw := P.weight_nonneg ω
-    by_cases hZ' : CompGoodZero b (P.poly ω) A w
-    · by_cases hH' : CompGoodHeavy D (P.poly ω) A w
-      · by_cases hL' : CompGoodLight D r (P.poly ω) A
-        · rw [ite_eq_left (⟨hZ', hH', hL'⟩ : CompGoodSubcube b D r (P.poly ω) A w)]
-          split_ifs
-          linarith
-        · rw [ite_eq_right hL']
-          split_ifs <;> linarith
-      · rw [ite_eq_right hH']
-        split_ifs <;> linarith
-    · rw [ite_eq_right hZ']
-      split_ifs <;> linarith
+    split_ifs with hg
+    all_goals try linarith
+    exact absurd ⟨‹CompGoodZero b (P.poly ω) A w›, ‹CompGoodHeavy D (P.poly ω) A w›,
+      ‹CompGoodLight D r (P.poly ω) A›⟩ hg
   have htot : ∑ _A ∈ subs, ∑ _w : BitString n, ∑ ω : P.Seed, P.weight ω =
       (#subs : ℝ) * (2 : ℝ) ^ n := by
     simp only [P.sum_weight_eq_one, sum_const_bitString, mul_one]

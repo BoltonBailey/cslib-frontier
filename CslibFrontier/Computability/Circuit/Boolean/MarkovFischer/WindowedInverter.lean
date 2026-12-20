@@ -409,6 +409,29 @@ private theorem bundle_downInp_top_comp (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ 
       simp only [Matrix.cons_val_zero, Bool.false_eq_true, decide_eq_true_eq, false_iff]
       omega)
 
+private theorem bundle_s2_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1) (x : BitString n) :
+    let p := Nat.clog 2 n
+    let P := 2 ^ p
+    let w := t₂ - t₁
+    let xPad : BitString P := zeroExtend (d' := P) x
+    let lvls := (sortLevels p p le_rfl).eval interpretation xPad
+    let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ min (w - 1) (weight x - t₁))
+    let bOut := (binaryWeightInverter w).eval interpretation (Fin.append (fun _ => true) gVec)
+    let pad : Circuit signature (n + 2) (2 + P) := Circuit.wiring signature (bundlePadWiring n)
+    let s1 : Circuit signature (2 + P) (2 + (p + 1) * P) :=
+      (Circuit.id signature 2).parallel (sortLevels p p le_rfl)
+    let feed2 : Circuit signature (2 + (p + 1) * P) (1 + (w - 1)) :=
+      Circuit.wiring signature (bundleFeed2Wiring n t₁ w)
+    let s2 : Circuit signature (2 + (p + 1) * P) ((2 + (p + 1) * P) + (1 + (w - 1))) :=
+      (Circuit.id signature (2 + (p + 1) * P)).append ((binaryWeightInverter w).comp feed2)
+    (s2.comp (s1.comp (pad.comp (constPair n)))).eval interpretation x =
+      Fin.append (Fin.append ![false, true] lvls) bOut := by
+  have hS1 := bundle_stage1_eval ht₁ ht₂ x
+  dsimp only
+  rw [Circuit.eval_comp, Circuit.eval_comp, Circuit.eval_comp, Circuit.eval_wiring,
+    hS1.pad_eval, hS1.s1_eval, Circuit.eval_append, Circuit.id, Circuit.eval_wiring,
+    Function.comp_id, Circuit.eval_comp, Circuit.eval_wiring, hS1.feed2_eval]
+
 private theorem bundle_inv_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
     (x : BitString n) (hlo : t₁ ≤ weight x) (hhi : weight x < t₂) (i : Fin n) :
     (windowedInverterBundle n t₁ t₂).eval interpretation x
@@ -421,7 +444,6 @@ private theorem bundle_inv_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
   have hnP : n ≤ P := Nat.le_pow_clog (by decide) n
   have hS := sortLevels_spec p p le_rfl
   have hD := topDownInvert_spec p p le_rfl
-  have hS1 := bundle_stage1_eval ht₁ ht₂ x
   let xPad : BitString P := zeroExtend (d' := P) x
   -- Propagate `CompSorted` from root level `p` down to single-bit level `0`
   have hDown := hD.eval_compSorted xPad (bundleDownInp n t₁ t₂ x)
@@ -466,9 +488,9 @@ private theorem bundle_inv_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
       (topDownInvert p p le_rfl).eval interpretation (bundleDownInp n t₁ t₂ x)
         ⟨i.val, lt_of_lt_of_le i.isLt hnP⟩ := by
     rw [windowedInverterBundle, hw_eq]
-    simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
-      Circuit.eval_wiring]
-    erw [hS1.pad_eval, hS1.s1_eval, hS1.feed2_eval]
+    dsimp only [bundleWithWidth]
+    rw [Circuit.eval_comp, Circuit.eval_comp, bundle_s2_eval ht₁ ht₂ x, Circuit.eval_wiring,
+      Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring]
     have hidx : (⟨i.val, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.castAdd 2 i) := Fin.ext rfl
     rw [hidx, Function.comp_apply, Fin.addCases_left, Fin.addCases_left, Fin.append_left]
     rfl
@@ -485,11 +507,10 @@ private theorem bundle_ind_lower_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n 
   set w := t₂ - t₁
   have hw_eq : max 1 (t₂ - t₁) = w := Nat.max_eq_right (by omega)
   have hB := binaryWeightInverter_spec w (by omega)
-  have hS1 := bundle_stage1_eval ht₁ ht₂ x
   rw [windowedInverterBundle, hw_eq]
-  simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
-    Circuit.eval_wiring]
-  erw [hS1.pad_eval, hS1.s1_eval, hS1.feed2_eval]
+  dsimp only [bundleWithWidth]
+  rw [Circuit.eval_comp, Circuit.eval_comp, bundle_s2_eval ht₁ ht₂ x, Circuit.eval_wiring,
+    Circuit.eval_append, Circuit.eval_wiring]
   have h1 : (⟨n, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.natAdd n 0) := Fin.ext rfl
   have h3 : (⟨2 + (p + 1) * 2 ^ p, by omega⟩ :
       Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
@@ -497,7 +518,8 @@ private theorem bundle_ind_lower_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n 
   rw [h1, Function.comp_apply, Fin.addCases_left, Fin.addCases_right, Fin.append_right,
     Function.comp_apply, Fin.addCases_left, Fin.val_zero]
   simp only [↓reduceIte]
-  erw [h3, Fin.append_right, hB.eval_zero _ (min (w - 1) (weight x - t₁)) (by omega) (fun _ => rfl)]
+  change Fin.append _ _ ⟨2 + (p + 1) * 2 ^ p, _⟩ = _
+  rw [h3, Fin.append_right, hB.eval_zero _ (min (w - 1) (weight x - t₁)) (by omega) (fun _ => rfl)]
   exact decide_eq_decide.2 (by omega)
 
 private theorem bundle_ind_upper_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1)
@@ -510,26 +532,24 @@ private theorem bundle_ind_upper_eval (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n 
   set w := t₂ - t₁
   have hw_eq : max 1 (t₂ - t₁) = w := Nat.max_eq_right (by omega)
   have hB := binaryWeightInverter_spec w (by omega)
-  have hS1 := bundle_stage1_eval ht₁ ht₂ x
   rw [windowedInverterBundle, hw_eq]
-  simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
-    Circuit.eval_wiring]
-  erw [hS1.pad_eval, hS1.s1_eval, hS1.feed2_eval]
+  dsimp only [bundleWithWidth]
+  rw [Circuit.eval_comp, Circuit.eval_comp, bundle_s2_eval ht₁ ht₂ x, Circuit.eval_wiring,
+    Circuit.eval_append, Circuit.eval_wiring]
   have h1 : (⟨n + 1, _⟩ : Fin (n + 2 + P)) = Fin.castAdd P (Fin.natAdd n 1) := Fin.ext rfl
+  have hwp : 0 < w - 1 := by omega
   have h3 : (⟨2 + (p + 1) * 2 ^ p + 1, by omega⟩ :
       Fin ((2 + (p + 1) * 2 ^ p) + (1 + (w - 1)))) =
-      Fin.natAdd (2 + (p + 1) * 2 ^ p) (Fin.natAdd 1 ⟨0, by omega⟩) := by
+      Fin.natAdd (2 + (p + 1) * 2 ^ p) (Fin.natAdd 1 ⟨0, hwp⟩) := by
     apply Fin.ext
     simp only [Fin.val_natAdd]
   rw [h1, Function.comp_apply, Fin.addCases_left, Fin.addCases_right, Fin.append_right,
     Function.comp_apply, Fin.addCases_left, Fin.val_one]
-  have hwp : 0 < w - 1 := by omega
   simp only [one_ne_zero, ↓reduceIte, hwp, ↓reduceDIte]
-  erw [h3, Fin.append_right,
+  change Fin.append _ _ ⟨2 + (p + 1) * 2 ^ p + 1, _⟩ = _
+  rw [h3, Fin.append_right,
     hB.eval_comp _ (min (w - 1) (weight x - t₁)) (by omega) (fun _ => rfl) ⟨0, hwp⟩]
-  refine decide_eq_decide.2 ?_
-  dsimp only
-  omega
+  exact decide_eq_decide.2 (by dsimp only; omega)
 
 /-- Full specification of `windowedInverterBundle`: exact `Nat.clog 2 (t₂ - t₁)` `NOT` gates,
 `O(n log² n)` binary gates, at most two shared constant gates, `O(log² n)` depth, pointwise
@@ -590,9 +610,9 @@ theorem windowedInverterBundle_spec (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 
   intro x i
   have hS1 := bundle_stage1_eval ht₁ ht₂ x
   rw [windowedInverterBundle, hw_eq]
-  simp only [bundleWithWidth, Circuit.eval_comp, Circuit.eval_append, Circuit.id,
-    Circuit.eval_wiring]
-  erw [hS1.pad_eval, hS1.s1_eval]
+  dsimp only [bundleWithWidth]
+  rw [Circuit.eval_comp, Circuit.eval_comp, bundle_s2_eval ht₁ ht₂ x, Circuit.eval_wiring,
+    Circuit.eval_append, Circuit.eval_wiring]
   have h1 : (⟨n + 2 + i.val, _⟩ : Fin (n + 2 + P)) = Fin.natAdd (n + 2) i := Fin.ext rfl
   have hi2 : p * 2 ^ p + i.val < (p + 1) * 2 ^ p := by
     have hi : i.val < 2 ^ p := i.isLt
@@ -603,7 +623,9 @@ theorem windowedInverterBundle_spec (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 
       Fin.castAdd (1 + (w - 1)) (Fin.natAdd 2 ⟨p * 2 ^ p + i.val, hi2⟩) := by
     fin_index
   rw [h1, Function.comp_apply, Fin.addCases_right, Fin.append_right, Function.comp_apply,
-    Fin.addCases_right, h3, Fin.append_left, Function.comp_id, Fin.append_right]
+    Fin.addCases_right]
+  change Fin.append _ _ ⟨2 + p * 2 ^ p + i.val, _⟩ = _
+  rw [h3, Fin.append_left, Fin.append_right]
   exact hS1.root_sorted i
 
 end BundleCorrectness
@@ -668,11 +690,10 @@ theorem windowedInverter_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ :
         size_le := by simp [circuit_simps]
         depth_le := by circuit_bound [depth_constGate]
         eval_inv := fun x _ hhi i => ?_ }
-    have hx0 : weight x = 0 := by omega
     have hxi : x i = false := by
       by_contra h
-      have ht : x i = true := by cases hx : x i <;> simp_all
-      have : 0 < weight x := Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, ht⟩⟩
+      have : 0 < weight x := Finset.card_pos.2
+        ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, Bool.eq_true_of_not_eq_false h⟩⟩
       omega
     simp [hxi]
   · -- Boundary slice `[n, n + 1)`: constant-`false` output
@@ -686,14 +707,14 @@ theorem windowedInverter_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ :
         size_le := by simp [circuit_simps]
         depth_le := by circuit_bound [depth_constGate]
         eval_inv := fun x hlo _ i => ?_ }
-    have hxn : weight x = t₁ := le_antisymm (weight_le_length x) hlo
     have hxi : x i = true := by
       by_contra h
-      have hf : x i = false := by cases hx : x i <;> simp_all
       have hcard := card_filter_eq_false_eq_card_sub_weight x
-      rw [Fintype.card_fin, hxn, Nat.sub_self, Finset.card_eq_zero] at hcard
-      exact (Finset.eq_empty_iff_forall_notMem.1 hcard) i
-        (Finset.mem_filter.2 ⟨Finset.mem_univ _, hf⟩)
+      have hpos : 0 < (Finset.univ.filter fun j => x j = false).card :=
+        Finset.card_pos.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, Bool.eq_false_iff.2 h⟩⟩
+      have := weight_le_length x
+      rw [Fintype.card_fin] at hcard
+      omega
     simp [hxi]
   · -- General interior/multi-slice case: project the first `n` wires of `windowedInverterBundle`
     have hB := windowedInverterBundle_spec (n := n) ht₁ ht₂
@@ -843,12 +864,9 @@ theorem one_le_deMorgan_notCost_of_inverts_const {n : ℕ} (hn : 1 ≤ n) (b : B
             change q.cost (notCost ∘ DeMorgan.toBoolean) + notCost .not = 0 at hp
             rw [notCost_not] at hp
             omega
-          | and =>
-            have hq : q.cost (notCost ∘ DeMorgan.toBoolean) = 0 := by omega
-            simp only [Program.trace_gate_last, DeMorgan.interpretation, ih hq, Bool.and_self]
-          | or =>
-            have hq : q.cost (notCost ∘ DeMorgan.toBoolean) = 0 := by omega
-            simp only [Program.trace_gate_last, DeMorgan.interpretation, ih hq, Bool.or_self]
+          | and | or =>
+            simp only [Program.trace_gate_last, DeMorgan.interpretation, ih (by omega),
+              Bool.and_self, Bool.or_self]
   have h := hconst c.program h0 (c.outputs ⟨0, hn⟩)
   change c.eval DeMorgan.interpretation (fun _ => b) ⟨0, hn⟩ = b at h
   rw [hinv ⟨0, hn⟩] at h

@@ -91,33 +91,30 @@ namespace Expansion
 
 variable {P : L.Relations 1} {N : L.Structure (Fin n)} {S : Finset (Fin n)}
 
-open Classical in
 /-- The `L`-structure on `Expansion P N S` interpreting `P` as `S` and all other relations as in
 `N`. -/
 instance : L.Structure (Expansion P N S) where
   funMap f := isEmptyElim f
   RelMap {l} R t :=
-    if (⟨l, R⟩ : Σ l, L.Relations l) = ⟨1, P⟩ then ∀ i, (t i : Fin n) ∈ S else N.RelMap R t
+    ((⟨l, R⟩ : Σ l, L.Relations l) = ⟨1, P⟩ ∧ ∀ i, (t i : Fin n) ∈ S) ∨
+      ((⟨l, R⟩ : Σ l, L.Relations l) ≠ ⟨1, P⟩ ∧ N.RelMap R t)
 
-open Classical in
 /-- `P` holds of the elements of `S`. -/
 @[simp] theorem relMap_self (t : Fin 1 → Expansion P N S) :
     Structure.RelMap P t ↔ (t 0 : Fin n) ∈ S := by
-  change (if _ then _ else _) ↔ _
-  rw [ite_eq_left rfl, Fin.forall_fin_one]
+  change (((⟨1, P⟩ : Σ l, L.Relations l) = ⟨1, P⟩ ∧ ∀ i, (t i : Fin n) ∈ S) ∨
+    ((⟨1, P⟩ : Σ l, L.Relations l) ≠ ⟨1, P⟩ ∧ N.RelMap P t)) ↔ (t 0 : Fin n) ∈ S
+  simp only [true_and, ne_eq, not_true_eq_false, false_and, or_false, Fin.forall_fin_one]
 
-open Classical in
 /-- The other relation symbols are interpreted as in `N`. -/
 theorem relMap_of_ne {l : ℕ} {R : L.Relations l} (h : (⟨l, R⟩ : Σ l, L.Relations l) ≠ ⟨1, P⟩)
-    (t : Fin l → Expansion P N S) : Structure.RelMap R t ↔ N.RelMap R t := by
-  change (if _ then _ else _) ↔ _
-  rw [ite_eq_right h]
+    (t : Fin l → Expansion P N S) : Structure.RelMap R t ↔ N.RelMap R t :=
+  ⟨fun | .inl ⟨heq, _⟩ => (h heq).elim | .inr ⟨_, hr⟩ => hr, fun hr => .inr ⟨h, hr⟩⟩
 
 end Expansion
 
 /-! ### Parity is not first-order definable -/
 
-open Classical in
 /-- Substituting input wires for the unary relation `P` and constants for the other relations `N`
 into a formula `G` over atomic facts deciding even cardinality of `P`, then negating, gives a
 formula computing `parity n`. -/
@@ -130,6 +127,7 @@ theorem exists_formula_computes_parity_of_atoms {N' d s : ℕ} (e : Atom L n ≃
     ∃ F : Circuits.Formula Unbounded.signature n,
       F.Computes Unbounded.interpretation (parity n) ∧ F.depth ≤ d + 2 ∧
         F.size ≤ (s + 2) * (n + 2) ^ s := by
+  classical
   let sub : Fin N' → Circuits.Formula Unbounded.signature n := fun j =>
     let ⟨⟨l, R⟩, t⟩ := e.symm j
     if (⟨l, R⟩ : Σ l, L.Relations l) = ⟨1, P⟩ then .gate (.and _) fun i => .input (t i)
@@ -166,7 +164,6 @@ theorem exists_formula_computes_parity_of_atoms {N' d s : ℕ} (e : Atom L n ≃
   simp only [Bool.not_eq_true', ← Bool.not_eq_true, hreal, Nat.even_iff, decide_eq_true_iff]
   omega
 
-open Classical in
 /-- A sentence defining even cardinality of `P` over the numerical relations `N` on `Fin n` gives a
 formula on `n` inputs computing parity, of depth at most `foDepth φ + 2` and polynomial size: the
 translation of the sentence, reading the facts `P(a)` from the input bits and the other facts from

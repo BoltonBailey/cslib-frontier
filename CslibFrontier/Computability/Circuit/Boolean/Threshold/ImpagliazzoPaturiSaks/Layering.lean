@@ -72,6 +72,14 @@ variable (C : LeveledCircuit n R) (d : ℕ) (c : R)
 /-- Some gate above level `m` reads the variable `x`. -/
 @[expose] def NeedsInput (x : Fin n) (m : ℕ) : Prop := ∃ i, C.w i x ≠ 0 ∧ m < C.level i
 
+/-- Decidability of `NeedsGate` over the finite gate set `Fin C.N`. -/
+instance decidableNeedsGate (j : Fin C.N) (m : ℕ) : Decidable (C.NeedsGate j m) :=
+  inferInstanceAs (Decidable (∃ i, C.v i j ≠ 0 ∧ m < C.level i))
+
+/-- Decidability of `NeedsInput` over the finite gate set `Fin C.N`. -/
+instance decidableNeedsInput (x : Fin n) (m : ℕ) : Decidable (C.NeedsInput x m) :=
+  inferInstanceAs (Decidable (∃ i, C.w i x ≠ 0 ∧ m < C.level i))
+
 variable {C} in
 private theorem NeedsGate.mono {j : Fin C.N} {m m' : ℕ} (h : C.NeedsGate j m)
     (hm : m' ≤ m) : C.NeedsGate j m' :=
@@ -92,17 +100,15 @@ abbrev Slot := (Fin C.N ⊕ Fin n) × Fin (d + 1)
   | (Sum.inl j, ℓ) => if C.level j ≤ ℓ.val then ℓ.val else 1
   | (Sum.inr _, ℓ) => if 1 ≤ ℓ.val then ℓ.val else 1
 
-open Classical in
 /-- The input weights of a slot: gates of level one keep theirs, and the copies of a variable on
 level one read it with weight `c`. -/
-@[expose] noncomputable def slotW : C.Slot d → Fin n → R
+@[expose] def slotW : C.Slot d → Fin n → R
   | (Sum.inl j, ℓ), x => if ℓ.val = C.level j ∧ C.level j = 1 then C.w j x else 0
   | (Sum.inr y, ℓ), x => if ℓ.val = 1 ∧ x = y ∧ C.NeedsInput y 1 then c else 0
 
-open Classical in
 /-- The weights between slots: a gate reads the slots of its inputs one level below, and a copy
 reads the slot of its gate or variable one level below with weight `c`. -/
-@[expose] noncomputable def slotV : C.Slot d → C.Slot d → R
+@[expose] def slotV : C.Slot d → C.Slot d → R
   | (Sum.inl j, ℓ), (Sum.inl i, ℓ') =>
       if ℓ.val = C.level j ∧ 2 ≤ ℓ.val ∧ ℓ'.val + 1 = ℓ.val then C.v j i
       else if i = j ∧ C.level j < ℓ.val ∧ C.NeedsGate j ℓ.val ∧ ℓ'.val + 1 = ℓ.val then c else 0
@@ -135,43 +141,31 @@ private theorem slotLevel_le (hd1 : 1 ≤ d) (s : C.Slot d) : C.slotLevel d s �
 /-- Only slots of level one read inputs. -/
 private theorem slotLevel_of_slotW_ne_zero (s : C.Slot d) (x : Fin n)
     (h : C.slotW d c s x ≠ 0) : C.slotLevel d s = 1 := by
-  rcases s with ⟨j | y, ℓ⟩
-  · simp only [slotW] at h
-    split_ifs at h with h1
-    · simp only [slotLevel]
-      split_ifs <;> omega
-    · exact absurd rfl h
-  · simp only [slotW] at h
-    split_ifs at h with h1
-    · simp only [slotLevel]
-      split_ifs <;> omega
-    · exact absurd rfl h
+  rcases s with ⟨j | y, ℓ⟩ <;> simp only [slotW] at h <;> split_ifs at h with h1
+  all_goals try exact absurd rfl h
+  all_goals simp only [slotLevel]
+  all_goals split_ifs <;> omega
 
 /-- Wires between slots join neighboring levels. -/
 theorem slotLevel_of_slotV_ne_zero (s t : C.Slot d)
     (h : C.slotV d c s t ≠ 0) : C.slotLevel d s = C.slotLevel d t + 1 := by
-  rcases s with ⟨j | y, ℓ⟩ <;> rcases t with ⟨i | x, ℓ'⟩
-  · simp only [slotV] at h
-    split_ifs at h with h1 h2
-    · have hlt : C.level i < C.level j := by
-        by_contra h3
-        exact h (C.v_eq_zero j i h3)
+  rcases s with ⟨j | y, ℓ⟩ <;> rcases t with ⟨i | x, ℓ'⟩ <;> simp only [slotV] at h
+  · split_ifs at h with h1 h2
+    · have hlt : C.level i < C.level j := by_contra fun h3 => h (C.v_eq_zero j i h3)
       simp only [slotLevel]
       split_ifs <;> omega
-    · obtain ⟨rfl, h3, -, h4⟩ := h2
-      have := C.one_le_level i
+    · have := C.one_le_level i
+      rcases h2 with ⟨rfl, hlt, -, hsucc⟩
       simp only [slotLevel]
       split_ifs <;> omega
     · exact absurd rfl h
-  · simp only [slotV] at h
-    split_ifs at h with h1
+  · split_ifs at h with h1
     · have := C.one_le_level j
       simp only [slotLevel]
       split_ifs <;> omega
     · exact absurd rfl h
-  · simp [slotV] at h
-  · simp only [slotV] at h
-    split_ifs at h with h1
+  · exact absurd rfl h
+  · split_ifs at h with h1
     · simp only [slotLevel]
       split_ifs <;> omega
     · exact absurd rfl h
@@ -179,22 +173,19 @@ theorem slotLevel_of_slotV_ne_zero (s t : C.Slot d)
 /-- A slot of index `ℓ` reads only slots of index `ℓ - 1`, and only if `2 ≤ ℓ`. -/
 private theorem index_of_slotV_ne_zero {z z' : Fin C.N ⊕ Fin n} {ℓ ℓ' : Fin (d + 1)}
     (h : C.slotV d c (z, ℓ) (z', ℓ') ≠ 0) : 2 ≤ ℓ.val ∧ ℓ'.val + 1 = ℓ.val := by
-  rcases z with j | y <;> rcases z' with i | x
+  rcases z with j | y <;> rcases z' with i | x <;> simp only [slotV] at h
   · have := C.one_le_level j
-    simp only [slotV] at h
     split_ifs at h <;> first | omega | exact absurd rfl h
-  · simp only [slotV] at h
-    split_ifs at h <;> first | omega | exact absurd rfl h
-  · simp [slotV] at h
-  · simp only [slotV] at h
-    split_ifs at h <;> first | omega | exact absurd rfl h
+  · split_ifs at h <;> first | omega | exact absurd rfl h
+  · exact absurd rfl h
+  · split_ifs at h <;> first | omega | exact absurd rfl h
 
 /-- The numbering of the slots. -/
 @[expose] def slotEquiv : C.Slot d ≃ Fin ((C.N + n) * (d + 1)) :=
   (Equiv.prodCongr finSumFinEquiv (Equiv.refl _)).trans finProdFinEquiv
 
 /-- The layered circuit on the slots. -/
-@[expose, reducible] noncomputable def layer : LeveledCircuit n R where
+@[expose, reducible] def layer : LeveledCircuit n R where
   N := (C.N + n) * (d + 1)
   level j := C.slotLevel d ((C.slotEquiv d).symm j)
   one_le_level j := C.one_le_slotLevel d _
@@ -367,7 +358,6 @@ private theorem sum_readers : ∑ x, C.readers x = C.inputWires univ := by
   simp only [card_filter]
   exact sum_comm
 
-open Classical in
 /-- A slot of gate `j` has the wires of `j` on the level of `j`, and at most one wire above it,
 present only where some gate above reads `j`. -/
 private theorem wires_slot_gate_le (j : Fin C.N) (ℓ : Fin (d + 1)) :
@@ -396,7 +386,6 @@ private theorem wires_slot_gate_le (j : Fin C.N) (ℓ : Fin (d + 1)) :
     by_cases hq : ℓ.val = C.level j ∧ C.level j = 1 <;> simp [slotW, hV, gateFanIn, hq]
     omega
 
-open Classical in
 /-- A slot of the variable `y` has at most one wire, present only where some gate reads `y`. -/
 private theorem wires_slot_input_le (y : Fin n) (ℓ : Fin (d + 1)) :
     (univ.filter (fun x => C.slotW d c (Sum.inr y, ℓ) x ≠ 0)).card +
@@ -417,59 +406,37 @@ private theorem wires_slot_input_le (y : Fin n) (ℓ : Fin (d + 1)) :
     simp only [slotW, true_and, ne_eq, ite_eq_right_iff, and_imp, not_imp, hV, not_true_eq_false,
       ↓reduceIte, sum_const_zero, add_zero, ge_iff_le]
     split_ifs with h
-    · obtain ⟨-, hn, -⟩ := h
-      exact one_le_readers hn
+    · exact one_le_readers h.2.1
     · exact Nat.zero_le _
 
-open Classical in
 /-- The layered circuit has at most `d + 2` times as many wires. -/
 theorem wires_layer_le (hd : ∀ j, C.level j ≤ d) :
     (C.layer d c).wires univ ≤ (d + 2) * C.wires univ := by
   unfold wires
   rw [sum_layer]
   simp only [Equiv.symm_apply_apply]
-  have hc : ∀ t,
+  have hc (t : C.Slot d) :
       (univ.filter (fun i : Fin (C.layer d c).N => C.slotV d c t ((C.slotEquiv d).symm i) ≠ 0)).card
       = (univ.filter (fun t' => C.slotV d c t t' ≠ 0)).card := by
-    intro t
     rw [card_filter, card_filter, sum_layer]
     simp only [Equiv.symm_apply_apply]
   simp only [hc]
   rw [sum_slot]
-  have hG : ∀ j, ∑ ℓ : Fin (d + 1), ((if ℓ.val = C.level j then C.gateFanIn j else 0) +
+  have hG (j : Fin C.N) : ∑ ℓ : Fin (d + 1), ((if ℓ.val = C.level j then C.gateFanIn j else 0) +
       (if C.NeedsGate j ℓ.val then 1 else 0)) ≤ C.gateFanIn j + (d + 1) * C.fanout j := by
-    intro j
-    classical
     rw [sum_add_distrib]
-    apply Nat.add_le_add
-    · rw [Finset.sum_eq_single ⟨C.level j, Nat.lt_succ_of_le (hd j)⟩]
-      · simp
-      · intro b _ hb
-        rw [ite_eq_right]
-        intro h
-        exact hb (Fin.ext h)
-      · simp
-    · calc _ ≤ ∑ _ℓ : Fin (d + 1), C.fanout j := by
-            apply sum_le_sum
-            intro ℓ _
-            split_ifs with h
-            · exact one_le_fanout h
-            · exact Nat.zero_le _
-        _ = _ := by simp
-  have hX : ∀ y, ∑ ℓ : Fin (d + 1),
-      ((univ.filter (fun x => C.slotW d c (Sum.inr y, ℓ) x ≠ 0)).card +
-      (univ.filter (fun t => C.slotV d c (Sum.inr y, ℓ) t ≠ 0)).card) ≤ (d + 1) * C.readers y := by
-    intro y
-    calc _ ≤ ∑ _ℓ : Fin (d + 1),
-        C.readers y := sum_le_sum (fun ℓ _ => C.wires_slot_input_le d c y ℓ)
-      _ = _ := by simp
-  classical
-  calc _ ≤ ∑ j, (C.gateFanIn j + (d + 1) * C.fanout j) + ∑ y, (d + 1) * C.readers y := by
-        apply Nat.add_le_add
-        · apply sum_le_sum
-          intro j _
-          exact (sum_le_sum (fun ℓ _ => C.wires_slot_gate_le d c j ℓ)).trans (hG j)
-        · exact sum_le_sum (fun y _ => hX y)
+    refine Nat.add_le_add ?_ ((sum_le_sum fun ℓ _ => by
+        split_ifs with h
+        · exact one_le_fanout h
+        · exact Nat.zero_le _).trans (by simp))
+    rw [Finset.sum_eq_single ⟨C.level j, Nat.lt_succ_of_le (hd j)⟩
+      (fun b _ hb => ite_eq_right fun h => hb (Fin.ext h)) (by simp)]
+    simp only [↓reduceIte, le_refl]
+  calc _ ≤ ∑ j, (C.gateFanIn j + (d + 1) * C.fanout j) + ∑ y, (d + 1) * C.readers y :=
+        Nat.add_le_add
+          (sum_le_sum fun j _ => (sum_le_sum fun ℓ _ => C.wires_slot_gate_le d c j ℓ).trans (hG j))
+          (sum_le_sum fun y _ =>
+            (sum_le_sum fun ℓ _ => C.wires_slot_input_le d c y ℓ).trans (by simp))
     _ = C.wires univ + (d + 1) * C.gateWires + (d + 1) * C.inputWires univ := by
         rw [sum_add_distrib, ← mul_sum, ← mul_sum, sum_fanout, sum_readers]
         rfl

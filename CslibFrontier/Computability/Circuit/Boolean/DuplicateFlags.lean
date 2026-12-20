@@ -93,8 +93,8 @@ private theorem cost_program_adjacentDuplicateCircuit {input count k : ℕ}
   unfold adjacentDuplicateCircuit
   rw [Circuit.cost_program_comp]
   congr 1
-  erw [Circuit.cost_program_pi]
-  simp [Formula.cost_toCircuit, Formula.or, Formula.cost_gate, Fin.sum_univ_two]
+  simp [Circuit.cost_program_pi, Formula.cost_toCircuit, Formula.or, Formula.cost_gate,
+    Fin.sum_univ_two]
 
 private theorem duplicate_iff_not_unique {α β : Type*} (f : α → β) (i : α) :
     (∃ j, j ≠ i ∧ f j = f i) ↔ ¬ ∃! j, f j = f i := by

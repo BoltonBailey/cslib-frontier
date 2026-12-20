@@ -309,11 +309,10 @@ theorem merge_code_succ {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) (up : Bool
       Circuit.compCode (BitonicSort.arity (d + 1) * r)
         ((bitonicMergeCircuit key d up).parallel (bitonicMergeCircuit key d up)).code
         (bitonicLayerCircuit key (BitonicSort.arity d) up).code := by
-  rw [merge_payload_code key (d + 1) up hr, bitonicMergeTraceCircuit]
-  erw [payload_chain]
-  simp only [Circuit.code_comp]
-  erw [payload_halves, ← layer_payload_code key _ up hr]
-  rw [← Circuits.Boolean.parallelCode_code, ← Circuits.Boolean.parallelCode_code,
+  rw [merge_payload_code key (d + 1) up hr]
+  dsimp only [bitonicMergeTraceCircuit, BitonicSort.arity, BitonicSort.mergeTraceSize]
+  rw [payload_chain, Circuit.code_comp, payload_halves, ← layer_payload_code key _ up hr,
+    ← Circuits.Boolean.parallelCode_code, ← Circuits.Boolean.parallelCode_code,
     ← merge_payload_code key d up hr]
 
 /-- The actual sorter code is the exact two recursive half sorts followed by their merge. -/
@@ -321,11 +320,15 @@ theorem sort_code_succ {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) (up : Bool)
     (bitonicSortCircuit key (d + 1) up).code =
       Circuit.compCode (BitonicSort.arity (d + 1) * r) (bitonicMergeCircuit key (d + 1) up).code
         ((bitonicSortCircuit key d true).parallel (bitonicSortCircuit key d false)).code := by
-  rw [sort_payload_code key (d + 1) up hr, bitonicSortTraceCircuit]
-  erw [payload_chain]
-  simp only [Circuit.code_comp]
-  erw [payload_halves, ← merge_payload_code key (d + 1) up hr]
-  rw [← Circuits.Boolean.parallelCode_code, ← Circuits.Boolean.parallelCode_code,
+  rw [sort_payload_code key (d + 1) up hr]
+  have hch : (payload (bitonicSortTraceCircuit key (d + 1) up)).code =
+      Circuit.compCode (BitonicSort.arity (d + 1) * r)
+        (payload (bitonicMergeTraceCircuit key (d + 1) up)).code
+        (payload (halves (bitonicSortTraceCircuit key d true)
+          (bitonicSortTraceCircuit key d false))).code :=
+    (payload_chain _ (bitonicMergeTraceCircuit key (d + 1) up)).trans (Circuit.code_comp _ _)
+  rw [hch, payload_halves, ← merge_payload_code key (d + 1) up hr,
+    ← Circuits.Boolean.parallelCode_code, ← Circuits.Boolean.parallelCode_code,
     ← sort_payload_code key d true hr, ← sort_payload_code key d false hr]
 
 private theorem base_payload (r : ℕ) :

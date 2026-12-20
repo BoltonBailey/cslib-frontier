@@ -528,8 +528,10 @@ private theorem compileBand_eval {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
   -- Reduce `compileBand` evaluation to the 5-input combiner fed with `vOut`
   have hstep : (compileBand cLo cHi t₁ t₂ cH).eval interpretation x 0 =
       (bandCombiner needLo needHi).eval interpretation vOut 0 := by
-    simp only [compileBand, Circuit.id, circuit_simps, Function.comp_id]
-    erw [hcv]
+    dsimp only [compileBand]
+    simp only [Circuit.eval_comp, Circuit.eval_append, Circuit.id, Circuit.eval_wiring,
+      Function.comp_id]
+    rw [hcv]
     congr 1
     funext k
     cases k using Fin.addCases with
@@ -624,7 +626,10 @@ theorem compileBand_spec {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
         linarith [hbin, hmono_bin]
       size_le := by
         simp only [compileBand, Circuit.id, circuit_simps]
-        erw [hcsz, hmono_sz, hsz]
+        change 0 + (windowedInverterBundle n t₁' t₂').size + (0 + 1 + (0 + 1)) +
+            (0 + (0 + ((Monotone.dualRail cH).mapOp Monotone.toDeMorgan).size)) +
+            (bandCombiner needLo needHi).size ≤ _
+        rw [hcsz, hmono_sz, hsz]
         linarith [hbin]
       depth_le := by circuit_bound [compileBand, Circuit.id, hmono_d]
       eval_eq := fun x => compileBand_eval cLo cHi ht₁ ht₂ cH x }

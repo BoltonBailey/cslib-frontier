@@ -458,8 +458,8 @@ theorem eval_layer_sum {R : Type*} [AddCommMonoid R]
     (layer A).eval (sumInterpretation R) x = fun j => ∑ i, if A i j = true then x i else 0 := by
   funext j
   simp only [layer, Circuit.eval_pi, Circuit.eval_oneGate, sumInterpretation]
-  erw [((univ.filter fun i => A i j = true).equivFin.symm).sum_comp
-    (fun i : (univ.filter fun i => A i j = true) => x i)]
+  refine (Fintype.sum_equiv (univ.filter fun i => A i j = true).equivFin.symm _
+    (fun i => x i.val) fun _ => rfl).trans ?_
   rw [sum_coe_sort, sum_filter]
 
 private theorem eval_blockCircuit_sum {R : Type*} [AddCommMonoid R] {b s : ℕ}

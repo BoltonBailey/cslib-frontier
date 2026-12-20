@@ -365,7 +365,8 @@ private theorem cost_pair {r : ℕ} (flag : Circuit signature (r + r) 1) (ascend
     (pair flag ascending).program.cost cost =
       (compareSwapCircuit.record flag).program.cost cost := by
   cases ascending
-  · erw [pair, Circuit.cost_program_comp, Circuit.cost_program_wiring, Nat.add_zero]
+  · rw [pair, ite_eq_right Bool.false_ne_true, Circuit.cost_program_comp,
+      Circuit.cost_program_wiring, Nat.add_zero]
   · rfl
 
 /-- The output wiring of `bitonicSortTraceCircuit.layer`: controls, then scattered records. -/
@@ -393,8 +394,8 @@ def layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascending : Bool) :
     (((comparator key ascending).replicate n).comp
       (Circuit.wiring signature (bitonicLayerCircuit.gather n r)))
 
-open Classical in
-private theorem flag_eq_decide {k r : ℕ} (key : Fin k → Fin r) (x y : BitString r) :
+private theorem flag_eq_decide {k r : ℕ} (key : Fin k → Fin r) (x y : BitString r)
+    [Decidable (toLex (y ∘ key) < toLex (x ∘ key))] :
     (Formula.lexLt (Fin.natAdd r ∘ key) (Fin.castAdd r ∘ key)).toCircuit.eval interpretation
       (Fin.append x y) 0 = decide (toLex (y ∘ key) < toLex (x ∘ key)) := by
   apply Bool.eq_iff_iff.mpr
@@ -501,10 +502,9 @@ theorem eval_bitonicMergeTraceCircuit {k r : ℕ} (key : Fin k → Fin r) (d : �
       BitString.blocksEquiv_symm_apply, BitString.block, Prod.mk.eta,
       Equiv.apply_symm_apply, id_eq]
   | succ d ih =>
-    dsimp only [arity] at x
-    simp only [bitonicMergeTraceCircuit, mergeTraceSize, arity,
-      BitonicSort.mergeTrace, BitonicSort.merge]
-    erw [eval_chain _ _ _ _ _ (eval_layer key (arity d) ascending x), eval_halves]
+    dsimp only [bitonicMergeTraceCircuit, mergeTraceSize, arity,
+      BitonicSort.mergeTrace, BitonicSort.merge] at x ⊢
+    rw [eval_chain _ _ _ _ _ (eval_layer key (arity d) ascending x), eval_halves]
     simp only [ih, controls_pack, records_pack, bitonicMergeCircuit.records_firstHalf,
       bitonicMergeCircuit.records_secondHalf, BitString.block_blocksEquiv_symm, pairs_append]
 
@@ -524,14 +524,23 @@ theorem eval_bitonicSortTraceCircuit {k r : ℕ} (key : Fin k → Fin r) (d : �
       BitString.blocksEquiv_symm_apply, BitString.block, Prod.mk.eta,
       Equiv.apply_symm_apply, id_eq]
   | succ d ih =>
-    dsimp only [arity] at x
-    simp only [bitonicSortTraceCircuit, sortTraceSize, arity,
-      BitonicSort.sortTrace, BitonicSort.sort]
-    erw [eval_chain _ _ _ _ _ (eval_halves _ _ x), eval_bitonicMergeTraceCircuit]
-    simp only [ih, arity, mergeTraceSize, controls_pack, records_pack,
-      bitonicMergeCircuit.records_firstHalf,
-      bitonicMergeCircuit.records_secondHalf, BitString.block_blocksEquiv_symm]
-    erw [controls_pack, records_pack, ← pairs_append, ← pairs_append]
+    let L := (bitonicSortTraceCircuit key d true).eval interpretation
+      (x ∘ bitonicMergeCircuit.firstHalf (arity d) r)
+    let R := (bitonicSortTraceCircuit key d false).eval interpretation
+      (x ∘ bitonicMergeCircuit.secondHalf (arity d) r)
+    let M := (bitonicMergeTraceCircuit key (d + 1) ascending).eval interpretation
+      (flatten (Fin.append (records L) (records R)))
+    have hch : (bitonicSortTraceCircuit key (d + 1) ascending).eval interpretation x =
+        pack (Fin.append (Fin.append (controls L) (controls R)) (controls M)) (records M) :=
+      eval_chain (halves _ _) (bitonicMergeTraceCircuit key (d + 1) ascending) x _ _
+        (eval_halves _ _ x)
+    refine hch.trans ?_
+    dsimp only [M, L, R]
+    rw [eval_bitonicMergeTraceCircuit, controls_pack, records_pack]
+    dsimp only [arity, sortTraceSize, BitonicSort.sortTrace, BitonicSort.sort] at x ⊢
+    simp only [ih, controls_pack, records_pack, bitonicMergeCircuit.records_firstHalf,
+      bitonicMergeCircuit.records_secondHalf, flatten, BitString.block_blocksEquiv_symm,
+      pairs_append]
 
 /-- A traced merge computes each comparator once, retaining its existing control pair. -/
 private theorem cost_program_bitonicMergeTraceCircuit {k r : ℕ} (key : Fin k → Fin r) (d : ℕ)
@@ -543,8 +552,8 @@ private theorem cost_program_bitonicMergeTraceCircuit {k r : ℕ} (key : Fin k �
   induction d with
   | zero => simp [bitonicMergeTraceCircuit, mergeTraceSize]
   | succ d ih =>
-    simp only [bitonicMergeTraceCircuit]
-    erw [cost_chain, cost_layer, cost_halves, ih, mergeTraceSize]
+    dsimp only [bitonicMergeTraceCircuit, mergeTraceSize, arity]
+    rw [cost_chain, cost_layer, cost_halves, ih]
     simp only [comparator, cost_pair]
     ring
 
@@ -558,8 +567,12 @@ theorem cost_program_bitonicSortTraceCircuit {k r : ℕ} (key : Fin k → Fin r)
   induction d generalizing ascending with
   | zero => simp [bitonicSortTraceCircuit, sortTraceSize]
   | succ d ih =>
-    simp only [bitonicSortTraceCircuit]
-    erw [cost_chain, cost_halves, ih, ih, cost_program_bitonicMergeTraceCircuit, sortTraceSize]
+    have hch : (bitonicSortTraceCircuit key (d + 1) ascending).program.cost cost =
+        (halves (bitonicSortTraceCircuit key d true)
+          (bitonicSortTraceCircuit key d false)).program.cost cost +
+        (bitonicMergeTraceCircuit key (d + 1) ascending).program.cost cost :=
+      cost_chain _ (bitonicMergeTraceCircuit key (d + 1) ascending) cost
+    rw [hch, cost_halves, ih, ih, cost_program_bitonicMergeTraceCircuit, sortTraceSize]
     ring
 
 /-- Compare corresponding records, discarding the saved controls. Empty records use no gates. -/

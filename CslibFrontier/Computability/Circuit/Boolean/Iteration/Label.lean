@@ -245,13 +245,15 @@ theorem shortLabel_eq_canonicalLabel : shortLabel f K x = canonicalLabel f x := 
   have hl := cycleLength_le_two_pow f x
   have hpos := cycleLength_pos f x
   have hlt1 : 2 * (BitVec.ofNat (n + 3) (cycleLength f x)).toNat ≤ 2 ^ (n + 3) := by
-    rw [toNat_ofNat_cycleLength, Nat.pow_succ, Nat.pow_succ, Nat.pow_succ]; omega
+    rw [toNat_ofNat_cycleLength, Nat.pow_succ, Nat.pow_succ, Nat.pow_succ]
+    omega
   have hlt2 : canonicalTime f x < 2 ^ (n + 3) :=
     ((canonicalTime_lt_cycleLength f x hx).trans_le hl).trans
       (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_add_of_pos_right (Nat.succ_pos 2)))
   rw [toNat_subMod _ _ _ ((toNat_ofNat_cycleLength f x).symm ▸ hpos) hlt1,
-    toNat_ofNat_cycleLength, toNat_ofNat_phase, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt2]
-  erw [Nat.zero_add]; rfl
+    toNat_ofNat_cycleLength, toNat_ofNat_phase, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt2,
+    show (0 : BitVec (n + 3)).toNat = 0 from rfl, Nat.zero_add]
+  rfl
 
 end Short
 

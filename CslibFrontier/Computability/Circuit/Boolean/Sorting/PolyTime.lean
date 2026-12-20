@@ -188,14 +188,30 @@ private theorem next_uniform {α : Type} {enc : α ↪ List Bool} {k r v : α �
     (su.of_enc_eq (fun _ => rfl)) (sd.of_enc_eq (fun _ => rfl))
     (um.of_enc_eq (fun _ => rfl)) (us.of_enc_eq (fun _ => rfl))
 
+private theorem size_chain {input a b n m r : ℕ}
+    (first : Circuit signature input (a * 2 + n * r))
+    (second : Circuit signature (n * r) (b * 2 + m * r)) :
+    (chain first second).size = first.size + second.size := by
+  simp only [chain, Circuit.id, Circuit.size_comp, Circuit.size_parallel, Circuit.size_wiring,
+    Nat.zero_add, Nat.add_zero]
+
+private theorem size_unchain {a b n r : ℕ}
+    (first : Circuit signature (a * 2 + n * r) (n * r))
+    (second : Circuit signature (b * 2 + n * r) (n * r)) :
+    (unchain first second).size = second.size + first.size := by
+  simp only [unchain, select, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
+    Circuit.size_wiringOn, Nat.zero_add]
+
 private theorem merge_size_le {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) (up : Bool) :
     (bitonicMergeTraceCircuit key d up).size ≤ (bitonicSortTraceCircuit key d up).size := by
   cases d with
   | zero => exact le_rfl
   | succ d =>
-    conv_rhs =>
-      erw [bitonicSortTraceCircuit, chain, Circuit.size_comp, Circuit.size_comp,
-        Circuit.size_parallel _ (bitonicMergeTraceCircuit key (d + 1) up)]
+    have hsz : (bitonicSortTraceCircuit key (d + 1) up).size =
+        (halves (bitonicSortTraceCircuit key d true)
+          (bitonicSortTraceCircuit key d false)).size +
+        (bitonicMergeTraceCircuit key (d + 1) up).size :=
+      size_chain _ (bitonicMergeTraceCircuit key (d + 1) up)
     omega
 
 private theorem unmerge_size_le (r d : ℕ) :
@@ -203,9 +219,10 @@ private theorem unmerge_size_le (r d : ℕ) :
   cases d with
   | zero => exact le_rfl
   | succ d =>
-    conv_rhs =>
-      erw [bitonicUnsortCircuit, unchain, Circuit.size_comp, Circuit.size_append,
-        Circuit.size_comp]
+    have hsz : (bitonicUnsortCircuit r (d + 1)).size =
+        (bitonicUnmergeCircuit r (d + 1)).size +
+        (unhalves (bitonicUnsortCircuit r d) (bitonicUnsortCircuit r d)).size :=
+      size_unchain _ (bitonicUnmergeCircuit r (d + 1))
     omega
 
 private def codeBound (ports gates : ℕ) : ℕ :=

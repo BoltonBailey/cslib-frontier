@@ -168,8 +168,10 @@ private theorem eval_singleCarryCircuit (m : ℕ) (x : BitString (2 * m + 1)) :
   | succ m ih =>
     rw [singleCarryCircuit, Circuit.eval_comp, eval_carryStep, Circuit.eval_parallel,
       carryChain_succ]
-    erw [Fin.append_left _ _ (0 : Fin 1), Fin.append_right _ _ (0 : Fin 2),
-      Fin.append_right _ _ (1 : Fin 2), ih]
+    change (Fin.append _ _ (Fin.natAdd 1 (0 : Fin 2)) ||
+        (Fin.append _ _ (Fin.natAdd 1 (1 : Fin 2)) &&
+          Fin.append _ _ (Fin.castAdd 2 (0 : Fin 1)))) = _
+    rw [Fin.append_left, Fin.append_right, Fin.append_right, ih]
     rfl
 
 private theorem size_singleCarryCircuit (m : ℕ) : (singleCarryCircuit m).size = 2 * m := by

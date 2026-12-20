@@ -94,10 +94,7 @@ private theorem card_approxMonomial_wrong_mul_le [DecidableEq R]
   -- Express `approxMonomial` and `monomial` via De Morgan duality in terms of `u`.
   have hsum_eq (S : Finset (Fin n)) :
       ∑ i ∈ S ∩ M, (1 - bitVal R (x i)) = ∑ i ∈ S, bitVal R (u i) := by
-    have hfilt : S ∩ M = S.filter (fun i => i ∈ M) := by
-      ext i
-      simp
-    rw [hfilt, Finset.sum_filter]
+    rw [show S ∩ M = S.filter (fun i => i ∈ M) from by ext i; simp, Finset.sum_filter]
     refine Finset.sum_congr rfl fun i _ => ?_
     by_cases hi : i ∈ M
     · simp only [hi, ↓reduceIte, u, decide_true, Bool.true_and]
@@ -105,10 +102,7 @@ private theorem card_approxMonomial_wrong_mul_le [DecidableEq R]
     · simp [hi, u]
   have happrox_eq (T : Fin ℓ → Finset (Fin n)) :
       approxMonomial (R := R) p T M x = 1 - Smolensky.orApprox p T (fun i => bitVal R (u i)) := by
-    simp only [approxMonomial, Smolensky.andApprox, Smolensky.orApprox]
-    congr 2
-    refine Finset.prod_congr rfl fun j _ => ?_
-    rw [hsum_eq (T j)]
+    simp only [approxMonomial, Smolensky.andApprox, Smolensky.orApprox, hsum_eq]
   have hmon_eq : monomial R M x = 1 - bitVal R (decide (∃ j : Fin n, u j = true)) := by
     rw [monomial_apply]
     by_cases hall : ∀ i ∈ M, x i = true
@@ -117,13 +111,13 @@ private theorem card_approxMonomial_wrong_mul_le [DecidableEq R]
         simp only [u, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hj
         exact Bool.false_ne_true (hj.2.symm.trans (hall j hj.1))
       rw [ite_eq_left hall, decide_eq_false hno, bitVal_false, sub_zero]
-    · have hex : ∃ j : Fin n, u j = true := by
-        push Not at hall
-        obtain ⟨j, hjM, hjx⟩ := hall
-        refine ⟨j, ?_⟩
-        simp only [u, hjM, decide_true, Bool.true_and, Bool.not_eq_true']
-        exact Bool.eq_false_iff.2 hjx
-      rw [ite_eq_right hall, decide_eq_true hex, bitVal_true, sub_self]
+    · push Not at hall
+      obtain ⟨j, hjM, hjx⟩ := hall
+      have hex : ∃ j : Fin n, u j = true :=
+        ⟨j, by simp only [u, hjM, decide_true, Bool.true_and, Bool.not_eq_true',
+          Bool.eq_false_iff.2 hjx]⟩
+      rw [ite_eq_right (by push Not; exact ⟨j, hjM, hjx⟩), decide_eq_true hex, bitVal_true,
+        sub_self]
   -- Reduce to `Smolensky.card_orApprox_wrong_mul_le`.
   have hfilt_eq :
       (univ.filter fun T : Fin ℓ → Finset (Fin n) =>
@@ -132,10 +126,7 @@ private theorem card_approxMonomial_wrong_mul_le [DecidableEq R]
         Smolensky.orApprox p T (fun i => bitVal R (u i)) ≠
           bitVal R (decide (∃ j : Fin n, u j = true))) := by
     ext T
-    simp only [mem_filter, mem_univ, true_and, happrox_eq, hmon_eq, ne_eq]
-    constructor <;> intro h heq <;> apply h
-    · rw [heq]
-    · exact sub_right_injective heq
+    simp only [mem_filter, mem_univ, true_and, happrox_eq, hmon_eq, ne_eq, sub_right_inj]
   rw [hfilt_eq]
   exact Smolensky.card_orApprox_wrong_mul_le u
 
@@ -158,12 +149,10 @@ private theorem eval_encodeBits_zero_one {n : ℕ}
 private theorem approxPoly_compress_card_le [DecidableEq R]
     {p : ℕ} [Fact p.Prime] [CharP R p] {n S ℓ : ℕ} (q : MvPolynomial (Fin n) R)
     (hS : q.support.card ≤ S) (x : BitString n) :
-    open Classical in
     (#(univ.filter fun T : Fin ℓ → Finset (Fin n) =>
       (∑ α ∈ q.support, q.coeff α * approxMonomial p T α.support x) ≠
         MvPolynomial.eval (encodeBits 0 1 x) q) : ℝ) ≤
       (S : ℝ) / (2 : ℝ) ^ ℓ * ((2 ^ n : ℝ) ^ ℓ) := by
-  classical
   have hsub :
       (univ.filter fun T : Fin ℓ → Finset (Fin n) =>
         (∑ α ∈ q.support, q.coeff α * approxMonomial p T α.support x) ≠
@@ -172,11 +161,10 @@ private theorem approxPoly_compress_card_le [DecidableEq R]
         univ.filter fun T : Fin ℓ → Finset (Fin n) =>
           approxMonomial (R := R) p T α.support x ≠ monomial R α.support x := by
     intro T hT
-    rw [mem_filter] at hT
     rw [mem_biUnion]
     by_contra hall
     push Not at hall
-    apply hT.2
+    apply (mem_filter.1 hT).2
     rw [eval_encodeBits_zero_one]
     refine Finset.sum_congr rfl fun α hα => ?_
     have hnot := hall α hα
@@ -185,13 +173,13 @@ private theorem approxPoly_compress_card_le [DecidableEq R]
   have hnat :
       #(univ.filter fun T : Fin ℓ → Finset (Fin n) =>
         (∑ α ∈ q.support, q.coeff α * approxMonomial p T α.support x) ≠
-          MvPolynomial.eval (encodeBits 0 1 x) q) * 2 ^ ℓ ≤ S * (2 ^ n) ^ ℓ := by
+          MvPolynomial.eval (encodeBits 0 1 x) q) * 2 ^ ℓ ≤ S * (2 ^ n) ^ ℓ :=
     calc _ ≤ (∑ α ∈ q.support, #(univ.filter fun T : Fin ℓ → Finset (Fin n) =>
               approxMonomial (R := R) p T α.support x ≠ monomial R α.support x)) * 2 ^ ℓ :=
           Nat.mul_le_mul_right _ ((Finset.card_le_card hsub).trans Finset.card_biUnion_le)
       _ = ∑ α ∈ q.support, #(univ.filter fun T : Fin ℓ → Finset (Fin n) =>
-              approxMonomial (R := R) p T α.support x ≠ monomial R α.support x) * 2 ^ ℓ := by
-          rw [Finset.sum_mul]
+              approxMonomial (R := R) p T α.support x ≠ monomial R α.support x) * 2 ^ ℓ :=
+          Finset.sum_mul _ _ _
       _ ≤ ∑ _α ∈ q.support, (2 ^ n) ^ ℓ :=
           Finset.sum_le_sum fun α _ => card_approxMonomial_wrong_mul_le α.support x
       _ = q.support.card * (2 ^ n) ^ ℓ := by rw [Finset.sum_const, smul_eq_mul]
@@ -202,13 +190,11 @@ private theorem approxPoly_compress_card_le [DecidableEq R]
 private theorem approxPoly_sum_bound [DecidableEq R]
     {p : ℕ} [Fact p.Prime] [CharP R p] {n S ℓ : ℕ} {ε : ℝ} {f : BitString n → Bool}
     (P : ProbPoly R (Fin n)) (hS : P.SparsityLe S) (herr : P.ComputesWithError 0 1 f ε) :
-    open Classical in
     ∑ ω : P.Seed, P.weight ω * ∑ T : Fin ℓ → Finset (Fin n),
         (#(univ.filter fun x : BitString n =>
           (∑ α ∈ (P.poly ω).support, (P.poly ω).coeff α * approxMonomial p T α.support x) ≠
             bitVal R (f x)) : ℝ) ≤
       ((2 ^ n : ℝ) ^ ℓ) * (2 : ℝ) ^ n * (ε + (S : ℝ) / (2 : ℝ) ^ ℓ) := by
-  classical
   let Q (ω : P.Seed) (T : Fin ℓ → Finset (Fin n)) (x : BitString n) : R :=
     ∑ α ∈ (P.poly ω).support, (P.poly ω).coeff α * approxMonomial p T α.support x
   -- Phase 1: For each fixed input `x`, split errors into polynomial error `ε` and compression
@@ -231,18 +217,14 @@ private theorem approxPoly_sum_bound [DecidableEq R]
           exact_mod_cast (Finset.card_filter_le _ _).trans_eq (by simp)
         linarith [Nat.cast_nonneg (α := ℝ) #(univ.filter fun T : Fin ℓ → Finset (Fin n) =>
           Q ω T x ≠ MvPolynomial.eval (encodeBits 0 1 x) (P.poly ω))]
-    calc _ ≤ ∑ ω : P.Seed, P.weight ω *
-            ((if MvPolynomial.eval (encodeBits 0 1 x) (P.poly ω) = bitVal R (f x) then 0
-              else ((2 ^ n : ℝ) ^ ℓ)) +
-             (#(univ.filter fun T : Fin ℓ → Finset (Fin n) =>
-               Q ω T x ≠ MvPolynomial.eval (encodeBits 0 1 x) (P.poly ω)) : ℝ)) :=
-          Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left (htri ω) (P.weight_nonneg ω)
-      _ = (∑ ω : P.Seed, P.weight ω *
+    calc _ ≤ (∑ ω : P.Seed, P.weight ω *
             if MvPolynomial.eval (encodeBits 0 1 x) (P.poly ω) = bitVal R (f x) then 0
             else ((2 ^ n : ℝ) ^ ℓ)) +
           (∑ ω : P.Seed, P.weight ω * (#(univ.filter fun T : Fin ℓ → Finset (Fin n) =>
               Q ω T x ≠ MvPolynomial.eval (encodeBits 0 1 x) (P.poly ω)) : ℝ)) := by
-          simp only [mul_add, Finset.sum_add_distrib]
+          rw [← Finset.sum_add_distrib]
+          exact Finset.sum_le_sum fun ω _ =>
+            (mul_le_mul_of_nonneg_left (htri ω) (P.weight_nonneg ω)).trans_eq (mul_add _ _ _)
       _ ≤ ((2 ^ n : ℝ) ^ ℓ) * ε + ((2 ^ n : ℝ) ^ ℓ) * ((S : ℝ) / (2 : ℝ) ^ ℓ) := by
           refine add_le_add ?_ ?_
           · have heq1 :
@@ -250,18 +232,19 @@ private theorem approxPoly_sum_bound [DecidableEq R]
                   (if MvPolynomial.eval (encodeBits 0 1 x) (P.poly ω) = bitVal R (f x) then 0
                    else ((2 ^ n : ℝ) ^ ℓ)) =
                   ((2 ^ n : ℝ) ^ ℓ) * P.errorProb 0 1 f x := by
+              classical
               rw [ProbPoly.errorProb, Finset.mul_sum]
-              refine Finset.sum_congr rfl fun ω _ => by
+              exact Finset.sum_congr rfl fun ω _ => by
                 simp only [encodeBit_zero_one]
                 split_ifs <;> ring
             rw [heq1]
             exact mul_le_mul_of_nonneg_left (herr x) (by positivity)
-          · calc _ ≤ ∑ ω : P.Seed, P.weight ω * ((S : ℝ) / (2 : ℝ) ^ ℓ * ((2 ^ n : ℝ) ^ ℓ)) := by
-                  refine Finset.sum_le_sum fun ω _ => ?_
-                  by_cases hw0 : P.weight ω = 0
-                  · simp [hw0]
-                  · exact mul_le_mul_of_nonneg_left
-                      (approxPoly_compress_card_le (P.poly ω) (hS ω hw0) x) (P.weight_nonneg ω)
+          · calc _ ≤ ∑ ω : P.Seed, P.weight ω * ((S : ℝ) / (2 : ℝ) ^ ℓ * ((2 ^ n : ℝ) ^ ℓ)) :=
+                  Finset.sum_le_sum fun ω _ => by
+                    by_cases hw0 : P.weight ω = 0
+                    · simp [hw0]
+                    · exact mul_le_mul_of_nonneg_left
+                        (approxPoly_compress_card_le (P.poly ω) (hS ω hw0) x) (P.weight_nonneg ω)
               _ = ((2 ^ n : ℝ) ^ ℓ) * ((S : ℝ) / (2 : ℝ) ^ ℓ) := by
                   rw [← Finset.sum_mul, P.sum_weight_eq_one, one_mul]
                   ring

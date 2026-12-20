@@ -84,31 +84,27 @@ section MinWeight
 
 variable {G : Type*} [Finite G] (C : LayeredSemiUnboundedCircuit G) (w : G → ℕ)
 
-open Classical in
 private noncomputable def treeFinset (g : G) : Finset (ProofTree C g) :=
-  (Set.toFinite (Set.univ : Set (ProofTree C g))).toFinset
+  @Finset.univ (ProofTree C g) (Fintype.ofFinite _)
 
-private theorem mem_treeFinset {g : G} (t : ProofTree C g) : t ∈ C.treeFinset g := by
-  simp [treeFinset]
+private theorem mem_treeFinset {g : G} (t : ProofTree C g) : t ∈ C.treeFinset g :=
+  @Finset.mem_univ _ (Fintype.ofFinite _) t
 
 private theorem treeFinset_nonempty {g : G} (hg : C.Eval g) : (C.treeFinset g).Nonempty := by
   obtain ⟨t⟩ := (C.eval_iff_nonempty_proofTree g).mp hg
   exact ⟨t, C.mem_treeFinset t⟩
 
-open Classical in
 /-- Minimum proof-tree weight of a satisfied gate `g` under an arbitrary gate weighting `w`. -/
 noncomputable def minWeight {g : G} (hg : C.Eval g) : ℕ :=
   ((C.treeFinset g).image fun t => t.weight w).min' ((C.treeFinset_nonempty hg).image _)
 
 theorem minWeight_le {g : G} (hg : C.Eval g) (t : ProofTree C g) :
-    C.minWeight w hg ≤ t.weight w := by
-  classical
-  exact min'_le _ _ (mem_image_of_mem _ (C.mem_treeFinset t))
+    C.minWeight w hg ≤ t.weight w :=
+  min'_le _ _ (mem_image_of_mem _ (C.mem_treeFinset t))
 
 theorem minWeight_eq_of_isMinOn {g : G} (hg : C.Eval g) {t : ProofTree C g}
     (ht : IsMinOn (ProofTree.weight w) Set.univ t) :
     C.minWeight w hg = t.weight w := by
-  classical
   obtain ⟨t', -, ht'⟩ := mem_image.mp (min'_mem _ ((C.treeFinset_nonempty hg).image
     fun q => q.weight w))
   exact le_antisymm (C.minWeight_le w hg t) (by
@@ -117,7 +113,6 @@ theorem minWeight_eq_of_isMinOn {g : G} (hg : C.Eval g) {t : ProofTree C g}
 
 theorem exists_isMinOn_proofTree {g : G} (hg : C.Eval g) :
     ∃ t : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ t := by
-  classical
   obtain ⟨t, -, ht⟩ := mem_image.mp (min'_mem _ ((C.treeFinset_nonempty hg).image
     fun q => q.weight w))
   refine ⟨t, isMinOn_univ_iff.mpr fun q => ?_⟩
@@ -405,6 +400,11 @@ theorem layerSummary_zero_of_leaf_zero (hnorm : C.InNormalForm)
       ⟨(C.trueAndGatesAt 0).card,
         ∑ u ∈ C.trueAndGatesAt 0, w u⟩ := by
   classical
+  have hleaf_min {x : G} (hx0 : C.layer x = 0) (hx : C.Eval x) : C.minWeight w hx = 0 := by
+    obtain ⟨b, hb⟩ := hnorm.leaf_of_layer_zero hx0
+    have hbt : b = true := (C.eval_leaf hb).mp hx
+    subst hbt
+    rw [C.minWeight_leaf w hb hx, hleaf x true hb]
   unfold layerSummary
   congr 1
   rw [trueAndGatesAt, Finset.sum_filter]
@@ -415,23 +415,13 @@ theorem layerSummary_zero_of_leaf_zero (hnorm : C.InNormalForm)
     cases inp with
     | unary c =>
       have hc0 : C.layer c = 0 := by have := C.layer_andUnary hkind; omega
-      obtain ⟨b, hb⟩ := hnorm.leaf_of_layer_zero hc0
       have hc : C.Eval c := (C.eval_andUnary hkind).mp h.2
-      have hbt : b = true := (C.eval_leaf hb).mp hc
-      subst hbt
-      rw [C.minWeight_andUnary w hkind h.2 hc, C.minWeight_leaf w hb hc, hleaf c true hb, add_zero]
+      rw [C.minWeight_andUnary w hkind h.2 hc, hleaf_min hc0 hc, add_zero]
     | binary l r =>
       have hlr := C.layer_andBinary hkind
-      have hl0 : C.layer l = 0 := by omega
-      have hr0 : C.layer r = 0 := by omega
-      obtain ⟨bl, hbl⟩ := hnorm.leaf_of_layer_zero hl0
-      obtain ⟨br, hbr⟩ := hnorm.leaf_of_layer_zero hr0
       obtain ⟨hl, hr⟩ := (C.eval_andBinary hkind).mp h.2
-      have hblt : bl = true := (C.eval_leaf hbl).mp hl
-      have hbrt : br = true := (C.eval_leaf hbr).mp hr
-      subst hblt; subst hbrt
-      rw [C.minWeight_andBinary w hkind h.2 hl hr, C.minWeight_leaf w hbl hl,
-        C.minWeight_leaf w hbr hr, hleaf l true hbl, hleaf r true hbr, add_zero, add_zero]
+      rw [C.minWeight_andBinary w hkind h.2 hl hr, hleaf_min (by omega) hl,
+        hleaf_min (by omega) hr, add_zero, add_zero]
   · rfl
 
 /-- Advancing the layer summary from OR-layer `2 * m + 2` to AND-layer `2 * m + 3`. -/
@@ -521,6 +511,25 @@ lemma dfsPotential_pos (cur : G) (stk : List G) : 0 < C.dfsPotential cur stk := 
   rw [pow_succ]
   omega
 
+private theorem dfsPotential_lt_of_layer_lt {c cur : G} (stk : List G)
+    (h : C.layer c < C.layer cur) : C.dfsPotential c stk < C.dfsPotential cur stk := by
+  simp only [dfsPotential]
+  have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
+    Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+  have := Nat.one_le_two_pow (n := C.layer c + 1)
+  omega
+
+private theorem dfsPotential_andBinary_lt {cur l r : G} (stk : List G)
+    (h : C.kind cur = .and (.binary l r)) :
+    C.dfsPotential l (r :: stk) < C.dfsPotential cur stk := by
+  have hlr := C.layer_andBinary h
+  simp only [dfsPotential, List.map_cons, List.sum_cons]
+  have hl : 2 ^ (C.layer l + 1) = 2 ^ C.layer cur := by rw [hlr.1]
+  have hr : 2 ^ (C.layer r + 1) = 2 ^ C.layer cur := by rw [hlr.2]
+  have : 2 ^ (C.layer cur + 1) = 2 ^ C.layer cur + 2 ^ C.layer cur := by rw [pow_succ, mul_two]
+  have hpos : 1 ≤ 2 ^ C.layer cur := Nat.one_le_two_pow
+  omega
+
 /-- Pure stack-based pre-order DFS proof-tree verifier consuming OR-child choices from `choices`. -/
 def dfsEval [DecidableRel C.orChild] (cur : G) (stk : List G) (acc : ℕ) (choices : List G) :
     Option (ℕ × List G) :=
@@ -543,26 +552,9 @@ decreasing_by
     have := Nat.one_le_two_pow (n := C.layer cur)
     rw [pow_succ]
     omega
-  · have h := C.layer_andUnary _hk
-    simp only [dfsPotential]
-    have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-      Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-    have := Nat.one_le_two_pow (n := C.layer c + 1)
-    omega
-  · have h := C.layer_andBinary _hk
-    simp only [dfsPotential, List.map_cons, List.sum_cons]
-    have hl : 2 ^ (C.layer l + 1) = 2 ^ C.layer cur := by rw [h.1]
-    have hr : 2 ^ (C.layer r + 1) = 2 ^ C.layer cur := by rw [h.2]
-    have : 2 ^ (C.layer cur + 1) = 2 ^ C.layer cur + 2 ^ C.layer cur := by
-      rw [pow_succ, mul_two]
-    have hpos : 1 ≤ 2 ^ C.layer cur := Nat.one_le_two_pow
-    omega
-  · have h := C.layer_orChild _hk _hch
-    simp only [dfsPotential]
-    have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-      Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-    have := Nat.one_le_two_pow (n := C.layer c + 1)
-    omega
+  · exact C.dfsPotential_lt_of_layer_lt stk (by have := C.layer_andUnary _hk; omega)
+  · exact C.dfsPotential_andBinary_lt stk _hk
+  · exact C.dfsPotential_lt_of_layer_lt stk (by have := C.layer_orChild _hk _hch; omega)
 
 /-- Replaying `t.orChoices ++ rest` through `dfsEval` reduces cleanly to popping `stk` with
 `acc + t.weight w`. -/
@@ -575,37 +567,25 @@ theorem dfsEval_orChoices [DecidableRel C.orChild] {g : G} (t : ProofTree C g)
   induction t generalizing stk acc rest with
   | leaf hkind =>
     rw [dfsEval.eq_def]
-    split
-    · cases stk <;> simp [ProofTree.orChoices, ProofTree.weight]
-    all_goals simp_all
+    split <;> cases hkind.symm.trans ‹_›
+    cases stk <;> simp [ProofTree.orChoices, ProofTree.weight]
   | andUnary hkind sub ih =>
     rw [dfsEval.eq_def]
     split <;> simp_all [ProofTree.orChoices, ProofTree.weight, Nat.add_assoc]
   | andBinary hkind left right ihl ihr =>
     rw [dfsEval.eq_def]
-    split
-    · cases hkind.symm.trans ‹_›
-    · cases hkind.symm.trans ‹_›
-    · cases hkind.symm.trans ‹_›
-    · rename_i l' r' hk'
-      obtain ⟨rfl, rfl⟩ : _ ∧ _ := by
-        simpa only [GateKind.and.injEq, AndInputs.binary.injEq] using hkind.symm.trans hk'
-      simp only [ProofTree.orChoices, List.append_assoc, ProofTree.weight]
-      rw [ihl (_ :: stk) (acc + w _) (right.orChoices ++ rest)]
-      dsimp only
-      rw [ihr stk (acc + w _ + left.weight w) rest]
-      simp only [Nat.add_assoc]
-    · cases hkind.symm.trans ‹_›
+    split <;> cases hkind.symm.trans ‹_›
+    simp only [ProofTree.orChoices, List.append_assoc, ProofTree.weight]
+    rw [ihl (_ :: stk) (acc + w _) (right.orChoices ++ rest)]
+    dsimp only
+    rw [ihr stk (acc + w _ + left.weight w) rest]
+    simp only [Nat.add_assoc]
   | orChoice hkind hch sub ih =>
     rw [dfsEval.eq_def]
-    split
-    · cases hkind.symm.trans ‹_›
-    · cases hkind.symm.trans ‹_›
-    · cases hkind.symm.trans ‹_›
-    · cases hkind.symm.trans ‹_›
-    · simp only [ProofTree.orChoices, List.cons_append, hch, ↓reduceDIte, ProofTree.weight,
-        ← Nat.add_assoc]
-      exact ih stk (acc + w _) rest
+    split <;> cases hkind.symm.trans ‹_›
+    simp only [ProofTree.orChoices, List.cons_append, hch, ↓reduceDIte, ProofTree.weight,
+      ← Nat.add_assoc]
+    exact ih stk (acc + w _) rest
 
 /-- Any successful `dfsEval` run from `(g, stk, acc, choices)` decomposes as a valid `ProofTree C g`
 followed by the continuation from `stk`. -/
@@ -631,31 +611,16 @@ theorem exists_proofTree_of_dfsEval_some [DecidableRel C.orChild] (cur : G) (stk
       | cons next tail => simpa [ProofTree.weight] using h
     · cases h
     · rename_i c hkind
-      have hlt : C.dfsPotential c stk < P := by
-        subst hpot; have h1 := C.layer_andUnary hkind
-        have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-          Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-        have := Nat.one_le_two_pow (n := C.layer c + 1)
-        simp only [dfsPotential]; omega
+      have hlt : C.dfsPotential c stk < P :=
+        hpot ▸ C.dfsPotential_lt_of_layer_lt stk (by have := C.layer_andUnary hkind; omega)
       obtain ⟨sub, mid, hch, hcont⟩ := ih _ hlt c stk (acc + w cur) choices h rfl
       refine ⟨.andUnary hkind sub, mid, hch, ?_⟩
       cases stk <;> simpa [ProofTree.weight, Nat.add_assoc] using hcont
     · rename_i l r hkind
-      have hltL : C.dfsPotential l (r :: stk) < P := by
-        subst hpot; have hlr := C.layer_andBinary hkind
-        have hl : 2 ^ (C.layer l + 1) = 2 ^ C.layer cur := by rw [hlr.1]
-        have hr : 2 ^ (C.layer r + 1) = 2 ^ C.layer cur := by rw [hlr.2]
-        have hcur : 2 ^ (C.layer cur + 1) = 2 ^ C.layer cur + 2 ^ C.layer cur := by
-          rw [pow_succ, mul_two]
-        have hpos : 1 ≤ 2 ^ C.layer cur := Nat.one_le_two_pow
-        simp only [dfsPotential, List.map_cons, List.sum_cons]; omega
+      have hltL : C.dfsPotential l (r :: stk) < P := hpot ▸ C.dfsPotential_andBinary_lt stk hkind
       obtain ⟨tl, mid₁, hch₁, hcont₁⟩ := ih _ hltL l (r :: stk) (acc + w cur) choices h rfl
-      have hltR : C.dfsPotential r stk < P := by
-        subst hpot; have hlr := C.layer_andBinary hkind
-        have hr : 2 ^ (C.layer r + 1) < 2 ^ (C.layer cur + 1) :=
-          Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-        have := Nat.one_le_two_pow (n := C.layer r + 1)
-        simp only [dfsPotential]; omega
+      have hltR : C.dfsPotential r stk < P :=
+        hpot ▸ C.dfsPotential_lt_of_layer_lt stk (by have := (C.layer_andBinary hkind).2; omega)
       obtain ⟨tr, mid₂, hch₂, hcont₂⟩ := ih _ hltR r stk (acc + w cur + tl.weight w) mid₁ hcont₁ rfl
       refine ⟨.andBinary hkind tl tr, mid₂, by simp [ProofTree.orChoices, hch₁, hch₂], ?_⟩
       cases stk <;> simpa [ProofTree.weight, Nat.add_assoc] using hcont₂
@@ -665,12 +630,8 @@ theorem exists_proofTree_of_dfsEval_some [DecidableRel C.orChild] (cur : G) (stk
       | cons c rest =>
         simp only at h
         split_ifs at h with hch
-        · have hlt : C.dfsPotential c stk < P := by
-            subst hpot; have h1 := C.layer_orChild hkind hch
-            have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-              Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-            have := Nat.one_le_two_pow (n := C.layer c + 1)
-            simp only [dfsPotential]; omega
+        · have hlt : C.dfsPotential c stk < P :=
+            hpot ▸ C.dfsPotential_lt_of_layer_lt stk (by have := C.layer_orChild hkind hch; omega)
           obtain ⟨sub, mid, hrest, hcont⟩ := ih _ hlt c stk (acc + w cur) rest h rfl
           refine ⟨.orChoice hkind hch sub, mid, by simp [ProofTree.orChoices, hrest], ?_⟩
           cases stk <;> simpa [ProofTree.weight, Nat.add_assoc] using hcont
@@ -754,6 +715,33 @@ theorem ScanLayerTranscript.ext {C : LayeredSemiUnboundedCircuit (Fin N)} {m : �
   count := (Finset.univ.filter fun u : Fin N => (τ.choice u).isSome).card
   sum := ∑ u : Fin N, match τ.choice u with | none => 0 | some t => t.weight w
 
+private noncomputable def canonicalTranscript (m : ℕ)
+    (hiso : C.IsMinIsolatingUpTo w (2 * m + 1))
+    [∀ u, Decidable (C.layer u = 2 * m + 1 ∧ C.Eval u)] : ScanLayerTranscript C m :=
+  { choice := fun u =>
+      if h : C.layer u = 2 * m + 1 ∧ C.Eval u then
+        some (hiso u h.1.le h.2).choose
+      else none
+    none_of_ne := fun u hne => by
+      simp only [show ¬(C.layer u = 2 * m + 1 ∧ C.Eval u) from fun h => hne h.1, ↓reduceDIte] }
+
+private theorem canonicalTranscript_summary (m : ℕ)
+    (hiso : C.IsMinIsolatingUpTo w (2 * m + 1))
+    [∀ u, Decidable (C.layer u = 2 * m + 1 ∧ C.Eval u)] :
+    (C.canonicalTranscript w m hiso).summary C w = C.layerSummary w m := by
+  classical
+  unfold ScanLayerTranscript.summary layerSummary trueAndGatesAt
+  congr 1
+  · congr 1
+    ext u
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, canonicalTranscript]
+    split_ifs with h <;> simp [h]
+  · refine Finset.sum_congr rfl fun u _ => ?_
+    simp only [canonicalTranscript]
+    split_ifs with h
+    · exact (C.minWeight_eq_of_isMinOn w h.2 (hiso u h.1.le h.2).choose_spec.1).symm
+    · rfl
+
 /-- **Reinhardt–Allender Double-Counting Uniqueness**: under `IsMinIsolatingUpTo C w (2 * m + 1)`,
 there is a **unique** layer-`m` scan transcript whose `(count, sum)` matches `layerSummary C w m`.
 On that unique transcript, every satisfied gate at layer `2 * m + 1` is selected with its unique
@@ -762,25 +750,7 @@ theorem existsUnique_layerTranscript_of_summary (m : ℕ)
     (hiso : C.IsMinIsolatingUpTo w (2 * m + 1)) :
     ∃! τ : ScanLayerTranscript C m, τ.summary C w = C.layerSummary w m := by
   classical
-  let τStar : ScanLayerTranscript C m :=
-    { choice := fun u =>
-        if h : C.layer u = 2 * m + 1 ∧ C.Eval u then
-          some (hiso u (by omega) h.2).choose
-        else none
-      none_of_ne := fun u hne => by simp only [show ¬(C.layer u = 2 * m + 1 ∧ C.Eval u) from
-        fun h => hne h.1, ↓reduceDIte] }
-  have hτStar_sum : τStar.summary C w = C.layerSummary w m := by
-    unfold ScanLayerTranscript.summary layerSummary trueAndGatesAt
-    congr 1
-    · congr 1; ext u
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, τStar]
-      split_ifs with h <;> simp [h]
-    · refine Finset.sum_congr rfl fun u _ => ?_
-      simp only [τStar]
-      split_ifs with h
-      · exact (C.minWeight_eq_of_isMinOn w h.2 (hiso u (by omega) h.2).choose_spec.1).symm
-      · rfl
-  refine ⟨τStar, hτStar_sum, fun τ hτ => ?_⟩
+  refine ⟨C.canonicalTranscript w m hiso, C.canonicalTranscript_summary w m hiso, fun τ hτ => ?_⟩
   have hcount : (Finset.univ.filter fun u : Fin N => (τ.choice u).isSome).card =
       (C.trueAndGatesAt m).card := congrArg LayerSummary.count hτ
   have hsum : (∑ u : Fin N, match τ.choice u with | none => 0 | some t => t.weight w) =
@@ -797,8 +767,8 @@ theorem existsUnique_layerTranscript_of_summary (m : ℕ)
   have hsetEq : (Finset.univ.filter fun u : Fin N => (τ.choice u).isSome) = C.trueAndGatesAt m :=
     Finset.eq_of_subset_of_card_le hsub hcount.ge
   have hmem_iff (u : Fin N) : (τ.choice u).isSome ↔ C.layer u = 2 * m + 1 ∧ C.Eval u := by
-    have := Finset.ext_iff.mp hsetEq u
-    simpa only [Finset.mem_filter, Finset.mem_univ, true_and, trueAndGatesAt] using this
+    simpa only [Finset.mem_filter, Finset.mem_univ, true_and, trueAndGatesAt] using
+      Finset.ext_iff.mp hsetEq u
   have hterm_ge (u : Fin N) :
       (if h : C.layer u = 2 * m + 1 ∧ C.Eval u then C.minWeight w h.2 else 0) ≤
         match τ.choice u with | none => 0 | some t => t.weight w := by
@@ -811,25 +781,21 @@ theorem existsUnique_layerTranscript_of_summary (m : ℕ)
       (match τ.choice u with | none => 0 | some t => t.weight w) =
         if h : C.layer u = 2 * m + 1 ∧ C.Eval u then C.minWeight w h.2 else 0 := by
     by_contra hne
-    have hlt : (if h : C.layer u = 2 * m + 1 ∧ C.Eval u then C.minWeight w h.2 else 0) <
-        match τ.choice u with | none => 0 | some t => t.weight w :=
-      lt_of_le_of_ne (hterm_ge u) (Ne.symm hne)
+    have hlt := lt_of_le_of_ne (hterm_ge u) (Ne.symm hne)
     have hsumLt := Finset.sum_lt_sum (fun v _ => hterm_ge v) ⟨u, Finset.mem_univ u, hlt⟩
     omega
   apply ScanLayerTranscript.ext
   intro u
-  dsimp only [τStar]
+  dsimp only [canonicalTranscript]
   split_ifs with h
   · obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp ((hmem_iff u).mpr h)
     rw [ht]
     have hweq : t.weight w = C.minWeight w h.2 := by
       have htu := hterm_eq u
       rw [ht] at htu
-      split_ifs at htu
-      exact htu
-    have hmin : IsMinOn (ProofTree.weight w) Set.univ t :=
-      (C.isMinOn_iff_weight_eq_minWeight w h.2 t).mpr hweq
-    exact congrArg some ((hiso u (by omega) h.2).choose_spec.2 t hmin)
+      simpa only [dite_eq_left h] using htu
+    exact congrArg some ((hiso u h.1.le h.2).choose_spec.2 t
+      ((C.isMinOn_iff_weight_eq_minWeight w h.2 t).mpr hweq))
   · exact Option.eq_none_iff_forall_ne_some.mpr fun t ht =>
       h ((hmem_iff u).mp (Option.isSome_iff_exists.mpr ⟨t, ht⟩))
 
@@ -854,6 +820,38 @@ structure ScanOrResult where
 @[expose] def scanOrFold (obs : List (Option ℕ)) : ScanOrResult :=
   obs.foldl (fun acc o => match o with | none => acc | some wu => acc.update wu) ⟨false, 0, false⟩
 
+private theorem dup_append_iff_of_ne {l : List (Option ℕ)} {x y : Option ℕ} (hxy : x ≠ y) :
+    (∃ i j : Fin (l ++ [x]).length, i ≠ j ∧ (l ++ [x])[i.val] = y ∧ (l ++ [x])[j.val] = y) ↔
+      (∃ i j : Fin l.length, i ≠ j ∧ l[i.val] = y ∧ l[j.val] = y) := by
+  constructor
+  · rintro ⟨i, j, hij, hi, hj⟩
+    have hlt (k : Fin (l ++ [x]).length) (hk : (l ++ [x])[k.val] = y) : k.val < l.length := by
+      by_contra hge
+      have hbound : k.val < l.length + 1 := by simpa using k.isLt
+      have keq : k.val = l.length := by omega
+      simp only [keq, List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero] at hk
+      exact hxy hk
+    have hiLt := hlt i hi
+    have hjLt := hlt j hj
+    exact ⟨⟨i.val, hiLt⟩, ⟨j.val, hjLt⟩, fun h => hij (Fin.ext (Fin.mk.inj h)),
+      by simpa [List.getElem_append_left hiLt] using hi,
+      by simpa [List.getElem_append_left hjLt] using hj⟩
+  · rintro ⟨i, j, hij, hi, hj⟩
+    exact ⟨⟨i.val, by simp⟩, ⟨j.val, by simp⟩, fun h => hij (Fin.ext (Fin.mk.inj h)),
+      by simpa [List.getElem_append_left i.isLt] using hi,
+      by simpa [List.getElem_append_left j.isLt] using hj⟩
+
+private theorem not_dup_append_of_notMem {l : List (Option ℕ)} {y : Option ℕ} (hy : y ∉ l) :
+    ¬ ∃ i j : Fin (l ++ [y]).length, i ≠ j ∧ (l ++ [y])[i.val] = y ∧ (l ++ [y])[j.val] = y := by
+  rintro ⟨i, j, hij, hi, hj⟩
+  have hpos (k : Fin (l ++ [y]).length) (hk : (l ++ [y])[k.val] = y) : k.val = l.length := by
+    by_contra hne
+    have hbound : k.val < l.length + 1 := by simpa using k.isLt
+    have hklt : k.val < l.length := by omega
+    rw [List.getElem_append_left hklt] at hk
+    exact hy (hk ▸ List.getElem_mem hklt)
+  exact hij (Fin.ext ((hpos i hi).trans (hpos j hj).symm))
+
 private theorem scanOrFold_spec (obs : List (Option ℕ)) :
     let res := scanOrFold obs
     (res.found = true ↔ ∃ wu, some wu ∈ obs) ∧
@@ -865,60 +863,30 @@ private theorem scanOrFold_spec (obs : List (Option ℕ)) :
   | nil => simp [scanOrFold]
   | append_singleton l x ih =>
     obtain ⟨ihFound, ihMin, ihTie⟩ := ih
-    have hfold : scanOrFold (l ++ [x]) =
-        match x with | none => scanOrFold l | some wu => (scanOrFold l).update wu := by
-      simp [scanOrFold]
-    rw [hfold]
+    rw [show scanOrFold (l ++ [x]) =
+        match x with | none => scanOrFold l | some wu => (scanOrFold l).update wu by
+      simp [scanOrFold]]
     cases x with
     | none =>
-      refine ⟨?_, ?_, ?_⟩
-      · simpa using ihFound
-      · intro hf
-        obtain ⟨hmem, hle⟩ := ihMin hf
+      refine ⟨by simpa using ihFound, fun hf => ?_, fun hf => ?_⟩
+      · obtain ⟨hmem, hle⟩ := ihMin hf
         exact ⟨List.mem_append_left _ hmem, fun wu hwu => hle wu (by simpa using hwu)⟩
-      · intro hf
-        rw [ihTie hf]
-        constructor
-        · rintro ⟨i, j, hij, hi, hj⟩
-          refine ⟨⟨i.val, by simp⟩, ⟨j.val, by simp⟩,
-            fun h => hij (Fin.ext (by simpa using congrArg Fin.val h)), ?_, ?_⟩
-          · simpa [List.getElem_append_left i.isLt] using hi
-          · simpa [List.getElem_append_left j.isLt] using hj
-        · rintro ⟨i, j, hij, hi, hj⟩
-          have hiLt : i.val < l.length := by
-            by_contra hge
-            have hbound : i.val < l.length + 1 := by simpa using i.isLt
-            have heq : i.val = l.length := by omega
-            simp [heq] at hi
-          have hjLt : j.val < l.length := by
-            by_contra hge
-            have hbound : j.val < l.length + 1 := by simpa using j.isLt
-            have heq : j.val = l.length := by omega
-            simp [heq] at hj
-          refine ⟨⟨i.val, hiLt⟩, ⟨j.val, hjLt⟩,
-            fun h => hij (Fin.ext (by simpa using congrArg Fin.val h)), ?_, ?_⟩
-          · simpa [List.getElem_append_left hiLt] using hi
-          · simpa [List.getElem_append_left hjLt] using hj
+      · exact (ihTie hf).trans (dup_append_iff_of_ne (fun h => by cases h)).symm
     | some wu =>
       dsimp only [ScanOrResult.update]
       by_cases hfl : (scanOrFold l).found = false
       · simp only [hfl, Bool.not_false, ↓reduceIte]
         have hno : ∀ v, some v ∉ l := fun v hv => by
-          have := ihFound.mpr ⟨v, hv⟩; rw [hfl] at this; cases this
+          have := ihFound.mpr ⟨v, hv⟩
+          rw [hfl] at this
+          cases this
         refine ⟨by simp, fun _ => ⟨by simp, fun v hv => ?_⟩, fun _ => ?_⟩
         · rcases List.mem_append.mp hv with hl | hr
           · exact (hno v hl).elim
-          · simp only [List.mem_singleton, Option.some.injEq] at hr; omega
-        · simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-          intro i j hij hi hj
-          have hpos (k : Fin (l ++ [some wu]).length) (hk : (l ++ [some wu])[k.val] = some wu) :
-              k.val = l.length := by
-            by_contra hne
-            have hbound : k.val < l.length + 1 := by simpa using k.isLt
-            have hlt : k.val < l.length := by omega
-            rw [List.getElem_append_left hlt] at hk
-            exact hno wu (hk ▸ List.getElem_mem hlt)
-          exact hij (Fin.ext ((hpos i hi).trans (hpos j hj).symm))
+          · simp only [List.mem_singleton, Option.some.injEq] at hr
+            omega
+        · simp only [Bool.false_eq_true, false_iff]
+          exact not_dup_append_of_notMem (hno wu)
       · have hft : (scanOrFold l).found = true := Bool.eq_true_of_not_eq_false hfl
         obtain ⟨hmemL, hleL⟩ := ihMin hft
         simp only [hft, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
@@ -927,60 +895,31 @@ private theorem scanOrFold_spec (obs : List (Option ℕ)) :
           refine ⟨by simp, fun _ => ⟨by simp, fun v hv => ?_⟩, fun _ => ?_⟩
           · rcases List.mem_append.mp hv with hl | hr
             · exact hlt.le.trans (hleL v hl)
-            · simp only [List.mem_singleton, Option.some.injEq] at hr; omega
-          · simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-            intro i j hij hi hj
-            have hpos (k : Fin (l ++ [some wu]).length) (hk : (l ++ [some wu])[k.val] = some wu) :
-                k.val = l.length := by
-              by_contra hne
-              have hbound : k.val < l.length + 1 := by simpa using k.isLt
-              have hklt : k.val < l.length := by omega
-              rw [List.getElem_append_left hklt] at hk
-              have := hleL wu (hk ▸ List.getElem_mem hklt)
+            · simp only [List.mem_singleton, Option.some.injEq] at hr
               omega
-            exact hij (Fin.ext ((hpos i hi).trans (hpos j hj).symm))
+          · simp only [Bool.false_eq_true, false_iff]
+            exact not_dup_append_of_notMem fun hmem => by have := hleL wu hmem; omega
         · by_cases heq : wu = (scanOrFold l).minW
           · subst heq
             simp only [lt_irrefl, ↓reduceIte, beq_self_eq_true]
             refine ⟨by simp, fun _ => ⟨by simp [hmemL], fun v hv => ?_⟩, fun _ => ?_⟩
             · rcases List.mem_append.mp hv with hl | hr
               · exact hleL v hl
-              · simp only [List.mem_singleton, Option.some.injEq] at hr; omega
+              · simp only [List.mem_singleton, Option.some.injEq] at hr
+                omega
             · simp only [true_iff]
               obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hmemL
-              refine ⟨⟨i, by simp [Nat.lt_succ_of_lt hi]⟩, ⟨l.length, by simp⟩,
-                fun h => by have := Fin.val_eq_of_eq h; dsimp at this; omega, ?_, ?_⟩
-              · simpa [List.getElem_append_left hi] using hget
-              · simp
-          · have hbeq : (wu == (scanOrFold l).minW) = false := beq_false_of_ne heq
-            simp only [hlt, ↓reduceIte, hbeq, Bool.false_eq_true]
+              exact ⟨⟨i, by simp [Nat.lt_succ_of_lt hi]⟩, ⟨l.length, by simp⟩,
+                fun h => by have := Fin.val_eq_of_eq h; dsimp at this; omega,
+                by simpa [List.getElem_append_left hi] using hget, by simp⟩
+          · simp only [hlt, ↓reduceIte, beq_false_of_ne heq, Bool.false_eq_true]
             refine ⟨by simp [hft], fun _ => ⟨by simp [hmemL], fun v hv => ?_⟩, fun _ => ?_⟩
             · rcases List.mem_append.mp hv with hl | hr
               · exact hleL v hl
-              · simp only [List.mem_singleton, Option.some.injEq] at hr; omega
-            · rw [ihTie hft]
-              constructor
-              · rintro ⟨i, j, hij, hi, hj⟩
-                refine ⟨⟨i.val, by simp⟩, ⟨j.val, by simp⟩,
-                  fun h => hij (Fin.ext (by simpa using congrArg Fin.val h)), ?_, ?_⟩
-                · simpa [List.getElem_append_left i.isLt] using hi
-                · simpa [List.getElem_append_left j.isLt] using hj
-              · rintro ⟨i, j, hij, hi, hj⟩
-                have hltIdx (k : Fin (l ++ [some wu]).length)
-                    (hk : (l ++ [some wu])[k.val] = some (scanOrFold l).minW) :
-                    k.val < l.length := by
-                  by_contra hge
-                  have hbound : k.val < l.length + 1 := by simpa using k.isLt
-                  have keq : k.val = l.length := by omega
-                  simp only [keq, List.getElem_append_right le_rfl, Nat.sub_self,
-                    List.getElem_cons_zero, Option.some.injEq] at hk
-                  exact heq hk
-                have hiLt := hltIdx i hi
-                have hjLt := hltIdx j hj
-                refine ⟨⟨i.val, hiLt⟩, ⟨j.val, hjLt⟩,
-                  fun h => hij (Fin.ext (by simpa using congrArg Fin.val h)), ?_, ?_⟩
-                · simpa [List.getElem_append_left hiLt] using hi
-                · simpa [List.getElem_append_left hjLt] using hj
+              · simp only [List.mem_singleton, Option.some.injEq] at hr
+                omega
+            · exact (ihTie hft).trans
+                (dup_append_iff_of_ne (fun h => heq (Option.some.inj h))).symm
 
 /-- On any `(count, sum)`-matching layer-`m` transcript under `IsMinIsolatingUpTo C w (2 * m + 1)`,
 every satisfied gate at layer `2 * m + 1` is mapped to a minimum-weight proof tree and every other
@@ -991,31 +930,14 @@ theorem layerTranscript_choice_spec (m : ℕ) (hiso : C.IsMinIsolatingUpTo w (2 
       ∃ t, τ.choice u = some t ∧ t.weight w = C.minWeight w h.2) ∧
     (¬(C.layer u = 2 * m + 1 ∧ C.Eval u) → τ.choice u = none) := by
   classical
-  let τStar : ScanLayerTranscript C m :=
-    { choice := fun v =>
-        if h : C.layer v = 2 * m + 1 ∧ C.Eval v then
-          some (hiso v h.1.le h.2).choose
-        else none
-      none_of_ne := fun v hne => by
-        simp only [show ¬(C.layer v = 2 * m + 1 ∧ C.Eval v) from fun h => hne h.1, ↓reduceDIte] }
-  have hτStar_sum : τStar.summary C w = C.layerSummary w m := by
-    unfold ScanLayerTranscript.summary layerSummary trueAndGatesAt
-    congr 1
-    · congr 1; ext v
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, τStar]
-      split_ifs with h <;> simp [h]
-    · refine Finset.sum_congr rfl fun v _ => ?_
-      simp only [τStar]
-      split_ifs with h
-      · exact (C.minWeight_eq_of_isMinOn w h.2 (hiso v h.1.le h.2).choose_spec.1).symm
-      · rfl
   obtain ⟨_, _, huniq⟩ := C.existsUnique_layerTranscript_of_summary w m hiso
-  have hτEq : τ = τStar := (huniq τ hτ).trans (huniq τStar hτStar_sum).symm
+  have hτEq : τ = C.canonicalTranscript w m hiso :=
+    (huniq τ hτ).trans (huniq _ (C.canonicalTranscript_summary w m hiso)).symm
   rw [hτEq]
   refine ⟨fun h => ⟨(hiso u h.1.le h.2).choose, ?_,
     (C.minWeight_eq_of_isMinOn w h.2 (hiso u h.1.le h.2).choose_spec.1).symm⟩, fun h => ?_⟩
-  · dsimp only [τStar]; split_ifs; rfl
-  · dsimp only [τStar]; split_ifs; rfl
+  · simp only [canonicalTranscript, dite_eq_left h]
+  · simp only [canonicalTranscript, dite_eq_right h]
 
 /-- On the unique `(count, sum)`-matching layer-`m` transcript `τ`, folding `scanOrFold` over
 `u = 0..N-1` for any OR gate `g` at layer `2 * m + 2` (with `w g = 0`) recovers `C.Eval g`,
@@ -1050,31 +972,23 @@ theorem scanOrFold_eq_of_summary [DecidableRel C.orChild] (hnorm : C.InNormalFor
       rw [hnone, Option.map_none]
     · exact absurd h3.1 h1
     · rfl
+  have hobs_of {u : Fin N} (hch : C.orChild g u) (hu : C.Eval u) :
+      obs[u.val]'(by simp [obs]) = some (C.minWeight w hu) := by
+    rw [hobs_get u, dite_eq_left ⟨hch, hu⟩]
   have hobs_mem (wu : ℕ) :
       some wu ∈ obs ↔ ∃ u : Fin N, C.orChild g u ∧ ∃ hu : C.Eval u, C.minWeight w hu = wu := by
     rw [List.mem_iff_getElem]
-    constructor
-    · rintro ⟨i, hi, hget⟩
-      have hiN : i < N := by simpa [obs] using hi
-      let u : Fin N := ⟨i, hiN⟩
-      rw [show obs[i]'hi = obs[u.val]'(by simp [obs]) from rfl, hobs_get u] at hget
-      split_ifs at hget with h
-      · exact ⟨u, h.1, h.2, Option.some.inj hget⟩
-    · rintro ⟨u, hch, hu, rfl⟩
-      refine ⟨u.val, by simp [obs], ?_⟩
-      rw [hobs_get u]
-      split_ifs with h
-      · rfl
-      · exact absurd ⟨hch, hu⟩ h
+    refine ⟨?_, fun ⟨u, hch, hu, hwu⟩ => ⟨u.val, by simp [obs], hwu ▸ hobs_of hch hu⟩⟩
+    rintro ⟨i, hi, hget⟩
+    let u : Fin N := ⟨i, by simpa [obs] using hi⟩
+    rw [show obs[i]'hi = obs[u.val]'(by simp [obs]) from rfl, hobs_get u] at hget
+    split_ifs at hget with h
+    exact ⟨u, h.1, h.2, Option.some.inj hget⟩
   obtain ⟨hFound, hMin, hTie⟩ := scanOrFold_spec obs
   have hEvalIff : res.found = true ↔ C.Eval g := by
     rw [hFound, C.eval_or hkind]
-    constructor
-    · rintro ⟨wu, hwu⟩
-      obtain ⟨u, hch, hu, _⟩ := (hobs_mem wu).mp hwu
-      exact ⟨u, hch, hu⟩
-    · rintro ⟨u, hch, hu⟩
-      exact ⟨C.minWeight w hu, (hobs_mem _).mpr ⟨u, hch, hu, rfl⟩⟩
+    exact ⟨fun ⟨_, h⟩ => let ⟨u, hc, hu, _⟩ := (hobs_mem _).mp h; ⟨u, hc, hu⟩,
+      fun ⟨u, hc, hu⟩ => ⟨_, (hobs_mem _).mpr ⟨u, hc, hu, rfl⟩⟩⟩
   have hMinEq : ∀ hg : C.Eval g, res.minW = C.minWeight w hg := by
     intro hg
     obtain ⟨hmem, hle⟩ := hMin (hEvalIff.mpr hg)
@@ -1091,16 +1005,13 @@ theorem scanOrFold_eq_of_summary [DecidableRel C.orChild] (hnorm : C.InNormalFor
     rw [hTie hft]
     constructor
     · rintro ⟨i, j, hij, hi, hj⟩
-      have hiN : i.val < N := by simpa [obs] using i.isLt
-      have hjN : j.val < N := by simpa [obs] using j.isLt
-      let u : Fin N := ⟨i.val, hiN⟩
-      let v : Fin N := ⟨j.val, hjN⟩
+      let u : Fin N := ⟨i.val, by simpa [obs] using i.isLt⟩
+      let v : Fin N := ⟨j.val, by simpa [obs] using j.isLt⟩
       rw [show obs[i.val] = obs[u.val]'(by simp [obs]) from rfl, hobs_get u] at hi
       rw [show obs[j.val] = obs[v.val]'(by simp [obs]) from rfl, hobs_get v] at hj
       split_ifs at hi with hu
       split_ifs at hj with hv
-      refine ⟨u, v, hu.1, hv.1,
-        fun h => hij (Fin.ext (by simpa [u, v] using congrArg Fin.val h)), hu.2, hv.2,
+      refine ⟨u, v, hu.1, hv.1, fun h => hij (Fin.ext (Fin.mk.inj h)), hu.2, hv.2,
         (Option.some.inj hi).trans (Option.some.inj hj).symm, fun c hcc hc => ?_⟩
       rw [Option.some.inj hi]
       exact (hMin hft).2 _ ((hobs_mem _).mpr ⟨c, hcc, hc, rfl⟩)
@@ -1109,32 +1020,25 @@ theorem scanOrFold_eq_of_summary [DecidableRel C.orChild] (hnorm : C.InNormalFor
         obtain ⟨hmem, hle⟩ := hMin hft
         obtain ⟨c, hcc, hc, hwc⟩ := (hobs_mem res.minW).mp hmem
         exact le_antisymm (hwc ▸ hmin c hcc hc) (hle _ ((hobs_mem _).mpr ⟨u, hcu, hu, rfl⟩))
-      refine ⟨⟨u.val, by simp [obs]⟩, ⟨v.val, by simp [obs]⟩,
-        fun h => hne (Fin.ext (by simpa using congrArg Fin.val h)), ?_, ?_⟩
-      · have h1 := hobs_get u
-        split_ifs at h1 with h'
-        · exact h1.trans (congrArg some hwu)
-        · exact absurd ⟨hcu, hu⟩ h'
-      · have h1 := hobs_get v
-        split_ifs at h1 with h'
-        · exact h1.trans (congrArg some (heq.symm.trans hwu))
-        · exact absurd ⟨hcv, hv⟩ h'
-  · have hff : res.found = false := Bool.eq_false_iff.mpr (mt hEvalIff.mp hg)
-    have htf : res.tie = false := by
-      have : ∀ l : List (Option ℕ), (scanOrFold l).found = false → (scanOrFold l).tie = false := by
-        intro l
+      exact ⟨⟨u.val, by simp [obs]⟩, ⟨v.val, by simp [obs]⟩,
+        fun h => hne (Fin.ext (Fin.mk.inj h)),
+        (hobs_of hcu hu).trans (congrArg some hwu),
+        (hobs_of hcv hv).trans (congrArg some (heq.symm.trans hwu))⟩
+  · have htf : res.tie = false := by
+      have hno : ∀ l : List (Option ℕ),
+          (scanOrFold l).found = false → (scanOrFold l).tie = false := fun l => by
         induction l using List.reverseRecOn with
         | nil => simp [scanOrFold]
         | append_singleton l x ih =>
-          simp only [scanOrFold, List.foldl_append, List.foldl_cons, List.foldl_nil]
           cases x with
-          | none => exact ih
+          | none => simpa [scanOrFold] using ih
           | some wu =>
             intro hbad
-            dsimp only [ScanOrResult.update] at hbad
+            simp only [scanOrFold, List.foldl_append, List.foldl_cons, List.foldl_nil,
+              ScanOrResult.update] at hbad
             split_ifs at hbad with hnf
-            simp only [hbad, Bool.not_false, not_true_eq_false] at hnf
-      exact this obs hff
+            simp_all
+      exact hno obs (Bool.eq_false_iff.mpr (mt hEvalIff.mp hg))
     rw [htf]
     simp only [Bool.false_eq_true, false_iff]
     rintro ⟨u, _, hcu, _, _, hu, _⟩
@@ -1154,6 +1058,18 @@ theorem ProofTree.weight_lt_of_bound {G : Type*} {C : LayeredSemiUnboundedCircui
     (hand : ∀ x, C.andLevel x ≤ K → w x < B) :
     ∀ {g : G} (t : ProofTree C g), C.layer g ≤ 2 * K + 2 →
       t.weight w < 2 ^ (K + 1) * B := by
+  have leaf_zero {x : G} (hx : C.layer x = 0) (t : ProofTree C x) : t.weight w = 0 := by
+    obtain ⟨b, hb⟩ := hnorm.leaf_of_layer_zero hx
+    cases t with
+    | leaf h' => exact hleaf _ _ h'
+    | _ => cases hb.symm.trans ‹_›
+  have base_bound {k : ℕ} {x : G} (hwx : w x ≤ B - 1) :
+      w x ≤ (2 ^ (k + 1) - 1) * (B - 1) := by
+    have h1 : 1 ≤ 2 ^ (k + 1) - 1 := by
+      have := Nat.one_le_two_pow (n := k)
+      rw [pow_succ]
+      omega
+    exact hwx.trans (by simpa only [one_mul] using Nat.mul_le_mul_right (B - 1) h1)
   have aux : ∀ {g : G} (t : ProofTree C g) (k : ℕ), C.layer g ≤ 2 * k + 2 →
       C.layer g ≤ 2 * K + 2 →
       t.weight w ≤ (2 ^ (k + 1) - 1) * (B - 1) := by
@@ -1170,30 +1086,19 @@ theorem ProofTree.weight_lt_of_bound {G : Type*} {C : LayeredSemiUnboundedCircui
       have hwg : w g ≤ B - 1 := by have := hand g (by omega); omega
       cases m with
       | zero =>
-        have hc0 : C.layer c = 0 := by omega
-        obtain ⟨b, hb⟩ := hnorm.leaf_of_layer_zero hc0
-        have hsub0 : sub.weight w = 0 := by
-          cases sub with
-          | leaf h' => simp [ProofTree.weight, hleaf _ _ h']
-          | _ => cases hb.symm.trans ‹_›
-        simp only [ProofTree.weight, hsub0, add_zero]
-        have h1 : 1 ≤ 2 ^ (k + 1) - 1 := by
-          have := Nat.one_le_two_pow (n := k); rw [pow_succ]; omega
-        calc w g ≤ 1 * (B - 1) := by omega
-          _ ≤ (2 ^ (k + 1) - 1) * (B - 1) := Nat.mul_le_mul_right _ h1
+        simp only [ProofTree.weight, leaf_zero (by omega) sub, add_zero]
+        exact base_bound hwg
       | succ m' =>
-        have hkpos : 1 ≤ k := by omega
         have hsub := ih (k - 1) (by omega) (by omega)
         have hpow : 2 ^ (k - 1 + 1) = 2 ^ k := by congr 1; omega
         rw [hpow] at hsub
         have h2k : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by rw [pow_succ, mul_two]
         have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-        have hle : 1 + (2 ^ k - 1) ≤ 2 ^ (k + 1) - 1 := by omega
-        simp only [ProofTree.weight]
         calc w g + sub.weight w
-            ≤ (B - 1) + (2 ^ k - 1) * (B - 1) := Nat.add_le_add hwg hsub
-          _ = (1 + (2 ^ k - 1)) * (B - 1) := by rw [Nat.add_mul, one_mul]
-          _ ≤ (2 ^ (k + 1) - 1) * (B - 1) := Nat.mul_le_mul_right _ hle
+            ≤ (1 + (2 ^ k - 1)) * (B - 1) := by
+              rw [Nat.add_mul, one_mul]
+              exact Nat.add_le_add hwg hsub
+          _ ≤ (2 ^ (k + 1) - 1) * (B - 1) := Nat.mul_le_mul_right _ (by omega)
     | @andBinary g l r hkind left right ihl ihr =>
       intro k hk hK
       have hlr := C.layer_andBinary hkind
@@ -1202,25 +1107,10 @@ theorem ProofTree.weight_lt_of_bound {G : Type*} {C : LayeredSemiUnboundedCircui
       have hwg : w g ≤ B - 1 := by have := hand g (by omega); omega
       cases m with
       | zero =>
-        have hl0 : C.layer l = 0 := by omega
-        have hr0 : C.layer r = 0 := by omega
-        obtain ⟨bl, hbl⟩ := hnorm.leaf_of_layer_zero hl0
-        obtain ⟨br, hbr⟩ := hnorm.leaf_of_layer_zero hr0
-        have hlW : left.weight w = 0 := by
-          cases left with
-          | leaf h' => simp [ProofTree.weight, hleaf _ _ h']
-          | _ => cases hbl.symm.trans ‹_›
-        have hrW : right.weight w = 0 := by
-          cases right with
-          | leaf h' => simp [ProofTree.weight, hleaf _ _ h']
-          | _ => cases hbr.symm.trans ‹_›
-        simp only [ProofTree.weight, hlW, hrW, add_zero]
-        have h1 : 1 ≤ 2 ^ (k + 1) - 1 := by
-          have := Nat.one_le_two_pow (n := k); rw [pow_succ]; omega
-        calc w g ≤ 1 * (B - 1) := by omega
-          _ ≤ (2 ^ (k + 1) - 1) * (B - 1) := Nat.mul_le_mul_right _ h1
+        simp only [ProofTree.weight, leaf_zero (by omega) left, leaf_zero (by omega) right,
+          add_zero]
+        exact base_bound hwg
       | succ m' =>
-        have hkpos : 1 ≤ k := by omega
         have hl := ihl (k - 1) (by omega) (by omega)
         have hr := ihr (k - 1) (by omega) (by omega)
         have hpow : 2 ^ (k - 1 + 1) = 2 ^ k := by congr 1; omega
@@ -1228,11 +1118,10 @@ theorem ProofTree.weight_lt_of_bound {G : Type*} {C : LayeredSemiUnboundedCircui
         have h2k : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by rw [pow_succ, mul_two]
         have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
         have hle : 1 + (2 ^ k - 1) + (2 ^ k - 1) = 2 ^ (k + 1) - 1 := by omega
-        simp only [ProofTree.weight]
         calc w g + left.weight w + right.weight w
-            ≤ (B - 1) + (2 ^ k - 1) * (B - 1) + (2 ^ k - 1) * (B - 1) :=
-              Nat.add_le_add (Nat.add_le_add hwg hl) hr
-          _ = (1 + (2 ^ k - 1) + (2 ^ k - 1)) * (B - 1) := by rw [Nat.add_mul, Nat.add_mul, one_mul]
+            ≤ (1 + (2 ^ k - 1) + (2 ^ k - 1)) * (B - 1) := by
+              rw [Nat.add_mul, Nat.add_mul, one_mul]
+              exact Nat.add_le_add (Nat.add_le_add hwg hl) hr
           _ = (2 ^ (k + 1) - 1) * (B - 1) := by rw [hle]
     | @orChoice g c hkind hch sub ih =>
       intro k hk hK

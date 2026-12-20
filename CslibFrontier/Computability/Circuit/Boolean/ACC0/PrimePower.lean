@@ -109,7 +109,6 @@ private noncomputable def digitCircuit (m r : ℕ) : Circuit extSignature m 1 :=
 private theorem eval_digitCircuit (m r p : ℕ) (x : Fin m → Bool) :
     (digitCircuit m r).eval (extInterpretation (modGate p)) x 0 =
       decide ((((Finset.univ.filter fun j => x j = true).card).choose r) % p ≠ 0) := by
-  classical
   simp only [digitCircuit, Circuit.eval_comp, Circuit.eval_oneGate, extInterpretation_gate, id_eq,
     Circuit.eval_pi, modGate]
   have e : (Finset.univ.filter
@@ -117,8 +116,9 @@ private theorem eval_digitCircuit (m r p : ℕ) (x : Fin m → Bool) :
         (extInterpretation (modGate p)) x 0 = true)) =
       (Finset.univ.filter (fun i => ∀ j ∈ (enumSubsets m r i).val, x j = true)) := by
     ext i
-    simp [eval_subsetAnd]
-  erw [e, subset_count]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, eval_subsetAnd]
+  exact congrArg (fun k => decide (k % p ≠ 0))
+    ((congrArg Finset.card e).trans (subset_count r x))
 
 /-- Three layers suffice for a single prime-power gate. Each middle-layer MOD gate reads all
 conjunctions of a fixed subset size, and the final OR detects a nonzero digit. -/
