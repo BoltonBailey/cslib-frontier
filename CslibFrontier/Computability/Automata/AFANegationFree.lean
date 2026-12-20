@@ -20,17 +20,19 @@ states, and Theorem 2.11 that a negation-free AFA with `k` states has an equival
 
 ## Main definitions
 
-* `AFA.IsMonotone`: every `g q a` is monotone (the negation-free AFA of the chapter).
-* `AFA.dualRail`: the AFA on `σ × Bool` whose state `(q, b)` computes whether `q` computes `b`.
-* `AFA.withFinal`: a negation-free AFA with one more state that is final, so that at most the
-  start state stays final besides it.
+* `Cslib.Automata.AFA.IsMonotone`: every `g q a` is monotone (the negation-free AFA of the
+  chapter).
+* `Cslib.Automata.AFA.dualRail`: the AFA on `σ × Bool` whose state `(q, b)` computes whether `q`
+  computes `b`.
+* `Cslib.Automata.AFA.withFinal`: a negation-free AFA with one more state that is final, so that
+  at most the start state stays final besides it.
 
 ## Main results
 
-* `AFA.accepts_dualRail`, `AFA.dualRail_isMonotone`, `AFA.exists_isMonotone_accepts_eq`:
-  [Yu1997, §2.3.3, Theorem 2.10].
-* `AFA.accepts_withFinal`, `AFA.withFinal_isMonotone`, `AFA.exists_isMonotone_accepts_eq_option`:
-  [Yu1997, §2.3.3, Theorem 2.11].
+* `Cslib.Automata.AFA.accepts_dualRail`, `Cslib.Automata.AFA.dualRail_isMonotone`,
+  `Cslib.Automata.AFA.exists_isMonotone_accepts_eq`: [Yu1997, §2.3.3, Theorem 2.10].
+* `Cslib.Automata.AFA.accepts_withFinal`, `Cslib.Automata.AFA.withFinal_isMonotone`,
+  `Cslib.Automata.AFA.exists_isMonotone_accepts_eq_option`: [Yu1997, §2.3.3, Theorem 2.11].
 
 ## Implementation notes
 
@@ -53,7 +55,7 @@ public section
 
 universe u v
 
-namespace AFA
+namespace Cslib.Automata.AFA
 
 variable {α : Type u} {σ : Type v} (A : AFA α σ)
 
@@ -162,6 +164,6 @@ theorem exists_isMonotone_accepts_eq_option (hA : A.IsMonotone) :
     simp only [withFinal, Set.mem_ofPred_eq, Set.mem_singleton_iff, or_iff_left_iff_imp]
     exact fun h' => absurd h'.2 h
 
-end AFA
+end Cslib.Automata.AFA
 
 end

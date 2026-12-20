@@ -20,14 +20,14 @@ register_result "afa-without-negations" where
       locator := "Vol. 1, Ch. 2, §2.3.3, p. 60" }
   ]
   theorems := [
-    AFA.exists_isMonotone_accepts_eq,
-    AFA.exists_isMonotone_accepts_eq_option
+    Cslib.Automata.AFA.exists_isMonotone_accepts_eq,
+    Cslib.Automata.AFA.exists_isMonotone_accepts_eq_option
   ]
   corollaries := [
-    AFA.accepts_dualRail,
-    AFA.dualRail_isMonotone,
-    AFA.accepts_withFinal,
-    AFA.withFinal_isMonotone
+    Cslib.Automata.AFA.accepts_dualRail,
+    Cslib.Automata.AFA.dualRail_isMonotone,
+    Cslib.Automata.AFA.accepts_withFinal,
+    Cslib.Automata.AFA.withFinal_isMonotone
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by fidelity-rev-16619 at commit \
@@ -35,10 +35,10 @@ register_result "afa-without-negations" where
     revised to name B.start instead of some A.start, as the check requested; \
     https://github.com/cslib-community/cslib-frontier/pull/16619#issuecomment-7674270959; agent \
     review is not human review."
-  scope := "AFA are Frontier's AFA (arbitrary Boolean transition functions g q a on vectors \
-    Set σ). 'Without negations' is formalized as AFA.IsMonotone: every g q a is monotone, which \
-    for Boolean functions on a finite state set is the same as being expressible with ∧ and ∨ \
-    only (and the constants); for infinite σ it is semantic monotonicity. \
+  scope := "AFA are Frontier's Cslib.Automata.AFA (arbitrary Boolean transition functions g q a \
+    on vectors Set σ). 'Without negations' is formalized as Cslib.Automata.AFA.IsMonotone: every \
+    g q a is monotone, which for Boolean functions on a finite state set is the same as being \
+    expressible with ∧ and ∨ only (and the constants); for infinite σ it is semantic monotonicity. \
     For every AFA on σ the AFA dualRail on σ × Bool, with exactly 2|σ| states, is monotone and \
     accepts the same language; its state (q, b) computes whether q computes b (Theorem 2.10). \
     Theorem 2.11: a monotone AFA on σ has an equivalent monotone AFA withFinal on Option σ (one \

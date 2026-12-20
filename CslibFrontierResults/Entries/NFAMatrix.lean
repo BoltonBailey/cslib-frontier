@@ -20,11 +20,11 @@ register_result "nfa-matrix-representation" where
       locator := "Vol. 1, Ch. 2, §2.2, p. 54" }
   ]
   theorems := [
-    NFA.mem_accepts_iff_matrix
+    Cslib.ForMathlib.NFA.mem_accepts_iff_matrix
   ]
   corollaries := [
-    NFA.mem_accepts_iff_series,
-    NFA.toRep_tail_eq_one_iff
+    Cslib.ForMathlib.NFA.mem_accepts_iff_series,
+    Cslib.ForMathlib.NFA.toRep_tail_eq_one_iff
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by t5-rev-16629-r2 at commit b90de8f9b1 \
@@ -33,9 +33,9 @@ register_result "nfa-matrix-representation" where
     https://github.com/cslib-community/cslib-frontier/pull/16629#issuecomment-7675379999; agent \
     review is not human review."
   scope := "NNFA (NFA with a set of start states) are Mathlib's NFA over a finite state type. \
-    NFA.toRep packages the start vector π, the transition matrices h(a) and the final vector ξ \
-    as a linear representation (Cslib.Automata.Weighted.Rep) over the two-element Boolean \
-    semiring (Cslib.Automata.Weighted.BoolSemiring), as in the chapter. The headline states \
-    π h(w) ξ = 1 with h(w) the product of the h(a) along w (h(λ) = I); equivalently the \
-    series of NFA.toRep is 1 at w (NFA.mem_accepts_iff_series). The chapter cites [107] \
-    (Salomaa, Jewels of Formal Language Theory) without proof."
+    Cslib.ForMathlib.NFA.toRep packages the start vector π, the transition matrices h(a) and the \
+    final vector ξ as a linear representation (Cslib.Automata.Weighted.Rep) over the two-element \
+    Boolean semiring (Cslib.Automata.Weighted.BoolSemiring), as in the chapter. The headline \
+    states π h(w) ξ = 1 with h(w) the product of the h(a) along w (h(λ) = I); equivalently the \
+    series of Cslib.ForMathlib.NFA.toRep is 1 at w (Cslib.ForMathlib.NFA.mem_accepts_iff_series). \
+    The chapter cites [107] (Salomaa, Jewels of Formal Language Theory) without proof."

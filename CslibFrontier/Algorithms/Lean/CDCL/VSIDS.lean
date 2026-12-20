@@ -54,9 +54,9 @@ The invariant (`VarOrder.Inv`) asks that the heap be well formed in the order of
 activities, that the positions be consistent with it (`VarOrder.PosOK`), that every variable have
 room in the position array, and that every unassigned variable admitted by the solver be in the
 heap. Bumping a variable raises its activity alone, so moving it up restores the heap
-(`Batteries.BinaryHeap.topDown_heapifyUp_of_isGE`). Under the invariant, the variable popped has the
-greatest activity among the unassigned variables (`VarOrder.pop_spec`), and among ties the greatest
-variable.
+(`Cslib.ForMathlib.Batteries.BinaryHeap.topDown_heapifyUp_of_isGE`). Under the invariant, the
+variable popped has the greatest activity among the unassigned variables (`VarOrder.pop_spec`),
+and among ties the greatest variable.
 
 The choice of variable does not affect correctness: the solver only needs an unassigned variable
 of the database, or the fact that there is none. `Activity.pick` scans for one of greatest
@@ -100,6 +100,9 @@ admitted variable is assigned (`VarOrder.pop_none`).
 namespace Cslib.Algorithms.Lean.CDCL
 
 open Cslib.Logic.PL
+open Cslib.ForMathlib.Batteries.BinaryHeap (emptyF_eq heapifyDownF heapifyUpF heapifyUpF_eq
+  heapifyUpF_perm insertF_eq maxChildF maxF maxF_eq mem_of_mem_popMaxF mem_popMaxF popMaxF
+  popMaxF_eq topDown_heapifyUp_of_isGE topDown_of_isGE wf_of_topDown)
 
 /-- **Variable activities**: a score for each variable, by index, and the current increment. -/
 structure Activity where
@@ -451,11 +454,11 @@ def VarOrder.siftUp (A : @& Activity) : (fuel : ℕ) → {n : ℕ} → Vector �
 
 theorem VarOrder.siftUp_fst (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n),
-    (VarOrder.siftUp A fuel (a, p) i).1 = @Batteries.BinaryHeap.heapifyUpF ℕ A.keyOrd fuel n a i
+    (VarOrder.siftUp A fuel (a, p) i).1 = @heapifyUpF ℕ A.keyOrd fuel n a i
   | 0, _, _, _, _ => rfl
   | _ + 1, _, _, _, ⟨0, _⟩ => rfl
   | fuel + 1, _, a, p, ⟨i + 1, hi⟩ => by
-    unfold VarOrder.siftUp Batteries.BinaryHeap.heapifyUpF
+    unfold VarOrder.siftUp heapifyUpF
     simp only [Activity.isLT_compare]
     split
     · exact VarOrder.siftUp_fst A fuel _ _ _
@@ -497,8 +500,8 @@ theorem VarOrder.siftUp_pos (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vec
   else none
 
 theorem VarOrder.maxChild_eq (A : Activity) {n : ℕ} (a : Vector ℕ n) (i : Fin n) :
-    VarOrder.maxChild A a i = @Batteries.BinaryHeap.maxChildF ℕ A.keyOrd n a i := by
-  unfold VarOrder.maxChild Batteries.BinaryHeap.maxChildF
+    VarOrder.maxChild A a i = @maxChildF ℕ A.keyOrd n a i := by
+  unfold VarOrder.maxChild maxChildF
   simp only [Activity.isLT_compare]
 
 /-- `heapifyDownF` in the order of the activities `A`, updating `(a, p)` in place without
@@ -519,10 +522,10 @@ def VarOrder.siftDown (A : @& Activity) : (fuel : ℕ) → {n : ℕ} → Vector 
 
 theorem VarOrder.siftDown_fst (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n),
-    (VarOrder.siftDown A fuel (a, p) i).1 = @Batteries.BinaryHeap.heapifyDownF ℕ A.keyOrd fuel n a i
+    (VarOrder.siftDown A fuel (a, p) i).1 = @heapifyDownF ℕ A.keyOrd fuel n a i
   | 0, _, _, _, _ => rfl
   | fuel + 1, _, a, p, i => by
-    unfold VarOrder.siftDown Batteries.BinaryHeap.heapifyDownF
+    unfold VarOrder.siftDown heapifyDownF
     rw [← VarOrder.maxChild_eq]
     cases VarOrder.maxChild A a i with
     | none => rfl
@@ -629,7 +632,7 @@ def VarOrder.rebuild (A : @& Activity) (H : VarOrder) : VarOrder :=
 theorem VarOrder.wf_empty (A : Activity) (n : ℕ) : (VarOrder.empty n).WF A := by
   let _ := A.keyOrd
   have := @Batteries.BinaryHeap.empty_wf ℕ A.keyOrd
-  rw [← Batteries.BinaryHeap.emptyF_eq] at this
+  rw [← emptyF_eq] at this
   exact this
 
 /-- A comparison `x ≥ y` survives activities raised at `x` and unchanged at `y`. -/
@@ -642,7 +645,7 @@ theorem Activity.isGE_raise {A A' : Activity} {x y : ℕ} (hx : A.get x ≤ A'.g
 /-- A heap stays well formed when the activities of its variables do not change. -/
 theorem VarOrder.WF.congr {A A' : Activity} {H : VarOrder} (hwf : H.WF A)
     (h : ∀ w ∈ H.heap, A'.get w = A.get w) : H.WF A' :=
-  Batteries.BinaryHeap.topDown_of_isGE (fun k j hkj =>
+  topDown_of_isGE (fun k j hkj =>
     Activity.isGE_raise (h _ (Array.getElem_mem k.isLt)).ge (h _ (Array.getElem_mem j.isLt))
       hkj) hwf
 
@@ -669,7 +672,7 @@ theorem VarOrder.insert_spec (A : Activity) (H : VarOrder) (v : ℕ)
     have heq : (VarOrder.siftUp A (H.heap.size + 1) (((⟨H.heap, rfl⟩ : Vector ℕ _).push v),
         H.pos.setIfInBounds v (H.heap.size + 1)) ⟨H.heap.size, Nat.lt_succ_self _⟩).1.toArray =
         (Batteries.BinaryHeap.insert ⟨H.heap⟩ v).arr := by
-      rw [← Batteries.BinaryHeap.insertF_eq, hfst]; rfl
+      rw [← insertF_eq, hfst]; rfl
     dsimp only
     refine ⟨fun hwf => ?_, ?_, ?_, fun w => ?_⟩
     · change Batteries.BinaryHeap.WF ⟨_⟩
@@ -705,17 +708,17 @@ theorem VarOrder.increase_spec {A A' : Activity} {H : VarOrder} {v : ℕ}
     have hfst₀ := VarOrder.siftUp_fst A' (H.pos.getD v 0) (⟨H.heap, rfl⟩ : Vector ℕ _) H.pos
       ⟨_, h.2⟩
     have hfst := hfst₀.trans
-      (@Batteries.BinaryHeap.heapifyUpF_eq ℕ A'.keyOrd _ _ _ _ (by simp only; omega))
+      (@heapifyUpF_eq ℕ A'.keyOrd _ _ _ _ (by simp only; omega))
     refine ⟨?_, VarOrder.siftUp_pos A' _ _ _ _ hp, VarOrder.siftUp_size .., fun w => ?_⟩
     · change @Batteries.BinaryHeap.WF ℕ A'.keyOrd (@Batteries.BinaryHeap.mk ℕ A'.keyOrd _)
       rw [hfst]
-      refine @Batteries.BinaryHeap.wf_of_topDown ℕ A'.keyOrd _ _ ?_
-      refine @Batteries.BinaryHeap.topDown_heapifyUp_of_isGE ℕ A.keyOrd A'.keyOrd A.transOrd
+      refine @wf_of_topDown ℕ A'.keyOrd _ _ ?_
+      refine @topDown_heapifyUp_of_isGE ℕ A.keyOrd A'.keyOrd A.transOrd
         A'.transOrd _ _ _ (fun k j hj hkj => ?_) hwf
       refine Activity.isGE_raise (hle _) (heq _ fun e => hj (Fin.ext ?_)) hkj
       exact hp.inj j.isLt hk (e.trans hget.symm)
     · rw [hfst₀, Vector.mem_toArray_iff,
-        (@Batteries.BinaryHeap.heapifyUpF_perm ℕ A'.keyOrd _ _ _ _).mem_iff]
+        (@heapifyUpF_perm ℕ A'.keyOrd _ _ _ _).mem_iff]
       simp
   · rename_i h
     refine ⟨hwf.congr fun w hw => heq w fun e => h ?_, hp, rfl, fun _ => Iff.rfl⟩
@@ -732,8 +735,8 @@ theorem VarOrder.removeTop_spec (A : Activity) (H : VarOrder) (h : 0 < H.heap.si
       (H.removeTop A h).pos.size = H.pos.size ∧
       ∀ w, w ∈ (H.removeTop A h).heap ↔ w ∈ H.heap ∧ w ≠ H.heap[0] := by
   let _ := A.keyOrd
-  have heq : (H.removeTop A h).heap = (Batteries.BinaryHeap.popMaxF ⟨H.heap⟩).arr := by
-    unfold VarOrder.removeTop Batteries.BinaryHeap.popMaxF
+  have heq : (H.removeTop A h).heap = (popMaxF ⟨H.heap⟩).arr := by
+    unfold VarOrder.removeTop popMaxF
     have hs : ¬ (⟨H.heap⟩ : Batteries.BinaryHeap ℕ).size = 0 := by
       change ¬ H.heap.size = 0; omega
     rw [dite_eq_right_of_eq_false (eq_false hs)]
@@ -759,7 +762,7 @@ theorem VarOrder.removeTop_spec (A : Activity) (H : VarOrder) (h : 0 < H.heap.si
     exact h₂
   refine ⟨fun hwf => ?_, ?_, ?_, fun w => ?_⟩
   · change Batteries.BinaryHeap.WF ⟨_⟩
-    rw [heq, Batteries.BinaryHeap.popMaxF_eq]
+    rw [heq, popMaxF_eq]
     have := A.transOrd
     exact Batteries.BinaryHeap.popMax_wf hwf
   · unfold VarOrder.removeTop
@@ -771,21 +774,21 @@ theorem VarOrder.removeTop_spec (A : Activity) (H : VarOrder) (h : 0 < H.heap.si
     dsimp only
     split <;> simp [VarOrder.siftDown_size, size_swapPos]
   · rw [heq]
-    have hmax : (Batteries.BinaryHeap.maxF ⟨H.heap⟩ : Option ℕ) = some H.heap[0] := by
-      simp [Batteries.BinaryHeap.maxF, h]
+    have hmax : (maxF ⟨H.heap⟩ : Option ℕ) = some H.heap[0] := by
+      simp [maxF, h]
     constructor
     · intro hw
       have hw' : w ∈ (⟨H.heap⟩ : Batteries.BinaryHeap ℕ) :=
-        Batteries.BinaryHeap.mem_of_mem_popMaxF hw
+        mem_of_mem_popMaxF hw
       refine ⟨hw', fun e => ?_⟩
       subst e
       have hperm := Batteries.BinaryHeap.popMax_perm (heap := (⟨H.heap⟩ : Batteries.BinaryHeap ℕ))
         h
       have hnd := hperm.nodup_iff.2 hp.nodup
-      rw [Batteries.BinaryHeap.popMaxF_eq] at hw
+      rw [popMaxF_eq] at hw
       exact (List.nodup_cons.1 hnd).1 (Array.mem_toList_iff.2 hw)
     · rintro ⟨hw, hne⟩
-      exact (Batteries.BinaryHeap.mem_popMaxF hmax hw).resolve_left hne
+      exact (mem_popMaxF hmax hw).resolve_left hne
 
 
 /-- **What inserting the variables `vs` keeps**: a well-formed heap stays well formed, the
@@ -977,8 +980,8 @@ theorem VarOrder.le_top {A : Activity} {H : VarOrder} (hwf : H.WF A) (h : 0 < H.
   let _ := A.keyOrd
   have := A.transOrd
   have hm : (⟨H.heap⟩ : Batteries.BinaryHeap ℕ).max = some H.heap[0] := by
-    rw [← Batteries.BinaryHeap.maxF_eq]
-    simp [Batteries.BinaryHeap.maxF, h]
+    rw [← maxF_eq]
+    simp [maxF, h]
   have hge := Batteries.BinaryHeap.max_ge_all hwf hy h
   simp only [hm, Option.get_some] at hge
   rw [Activity.isGE_compare_iff] at hge

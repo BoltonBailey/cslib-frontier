@@ -36,26 +36,29 @@ therefore deterministic, which gives Yu's link between AFA and reversal:
 
 ## Main definitions
 
-* `AFA`: alternating finite automata, with `AFA.evalVec` and `AFA.accepts`.
-* `AFA.IsSAFA`: the start state does not occur in any transition function.
-* `AFA.reverseDFA`: the DFA on vectors that reads words backwards.
-* `DFA.reverseAFA`: the `(k + 1)`-state s-AFA for the reversal of a DFA language, given an
-  injective encoding of the DFA states by `k` bits.
+* `Cslib.Automata.AFA`: alternating finite automata, with `Cslib.Automata.AFA.evalVec` and
+  `Cslib.Automata.AFA.accepts`.
+* `Cslib.Automata.AFA.IsSAFA`: the start state does not occur in any transition function.
+* `Cslib.Automata.AFA.reverseDFA`: the DFA on vectors that reads words backwards.
+* `Cslib.ForMathlib.DFA.reverseAFA`: the `(k + 1)`-state s-AFA for the reversal of a DFA language,
+  given an injective encoding of the DFA states by `k` bits.
 
 ## Main results
 
-* `AFA.accepts_reverseDFA`, `AFA.stateComplexity_reverse_accepts_le`, `AFA.isRegular_accepts`
-  [Yu1997, Theorem 2.13].
-* `AFA.accepts_reverse_toNFA_reverseDFA`: an equivalent NNFA on `2^n` states
+* `Cslib.Automata.AFA.accepts_reverseDFA`,
+  `Cslib.Automata.AFA.stateComplexity_reverse_accepts_le`,
+  `Cslib.Automata.AFA.isRegular_accepts` [Yu1997, Theorem 2.13].
+* `Cslib.Automata.AFA.accepts_reverse_toNFA_reverseDFA`: an equivalent NNFA on `2^n` states
   [Yu1997, Theorem 2.12].
-* `DFA.exists_isSAFA_accepts_eq_reverse` [Yu1997, Theorem 2.14, "only if" part].
-* `DFA.exists_isSAFA_clog` [Yu1997, Corollary 2.1].
-* `AFA.accepts_normalize`, `AFA.normalize_accept_subset`: at most one final state
-  [Yu1997, Theorem 2.9].
-* `AFA.two_le_stateComplexity_reverse_startsWith`: the "if" part of [Yu1997, Theorem 2.14]
-  fails as stated for `k = 0`, and so does the lower bound of [Yu1997, Theorem 4.10].
-* `Language.exists_isSAFA_clog_of_stateComplexity_reverse_le`: a language whose reversal has
-  state complexity at most `k` is accepted by an s-AFA with `⌈log₂ k⌉ + 1` states
+* `Cslib.ForMathlib.DFA.exists_isSAFA_accepts_eq_reverse` [Yu1997, Theorem 2.14, "only if" part].
+* `Cslib.ForMathlib.DFA.exists_isSAFA_clog` [Yu1997, Corollary 2.1].
+* `Cslib.Automata.AFA.accepts_normalize`, `Cslib.Automata.AFA.normalize_accept_subset`: at most
+  one final state [Yu1997, Theorem 2.9].
+* `Cslib.Automata.AFA.two_le_stateComplexity_reverse_startsWith`: the "if" part of
+  [Yu1997, Theorem 2.14] fails as stated for `k = 0`, and so does the lower bound of
+  [Yu1997, Theorem 4.10].
+* `Cslib.ForMathlib.Language.exists_isSAFA_clog_of_stateComplexity_reverse_le`: a language whose
+  reversal has state complexity at most `k` is accepted by an s-AFA with `⌈log₂ k⌉ + 1` states
   [Yu1997, Theorem 4.10, upper bound].
 
 ## References
@@ -66,6 +69,8 @@ therefore deterministic, which gives Yu's link between AFA and reversal:
 public section
 
 universe u v w
+
+namespace Cslib.Automata
 
 /-- An alternating finite automaton [Yu1997, §2.3.1]. In state `q`, after the remaining input has
 produced the vector `u` of results of all states, reading `a` gives the result `g q a u`. -/
@@ -219,7 +224,13 @@ theorem two_le_stateComplexity_reverse_startsWith (a : α) :
 
 end AFA
 
-namespace DFA
+end Cslib.Automata
+
+section
+
+open Cslib.Automata (AFA)
+
+namespace Cslib.ForMathlib.DFA
 
 variable {α : Type u} {σ : Type v} {ι : Type w} (M : DFA α σ) (enc : σ → ι → Prop)
 
@@ -237,24 +248,24 @@ and `none` reports whether that successor is accepting. -/
 
 variable {M enc}
 
-theorem reverseAFA_isSAFA : (M.reverseAFA enc).IsSAFA := by
+theorem reverseAFA_isSAFA : (reverseAFA M enc).IsSAFA := by
   intro q a u u' h
   have : (some · ∈ u) = (some · ∈ u') :=
     funext fun i => propext (h (some i) (Option.some_ne_none i))
   simp only [reverseAFA, this]
 
-/-- The vectors of `M.reverseAFA enc` encode the run of `M` on the reversed word. -/
+/-- The vectors of `reverseAFA M enc` encode the run of `M` on the reversed word. -/
 private theorem evalVec_reverseAFA (henc : Function.Injective enc) (w : List α) :
-    (some · ∈ (M.reverseAFA enc).evalVec w (M.reverseAFA enc).accept) =
+    (some · ∈ (reverseAFA M enc).evalVec w (reverseAFA M enc).accept) =
         enc (M.eval w.reverse) ∧
-      (none ∈ (M.reverseAFA enc).evalVec w (M.reverseAFA enc).accept ↔
+      (none ∈ (reverseAFA M enc).evalVec w (reverseAFA M enc).accept ↔
         M.eval w.reverse ∈ M.accept) := by
   have : Nonempty σ := ⟨M.start⟩
   have hinv := Function.leftInverse_invFun (f := enc) henc
   induction w with
   | nil => exact ⟨rfl, Iff.rfl⟩
   | cons a w ih =>
-    rw [List.reverse_cons, eval_append_singleton]
+    rw [List.reverse_cons, DFA.eval_append_singleton]
     refine ⟨funext fun i => ?_, ?_⟩
     · change enc (M.step (Function.invFun enc (some · ∈ _)) a) i = _
       rw [ih.1, hinv]
@@ -262,9 +273,9 @@ private theorem evalVec_reverseAFA (henc : Function.Injective enc) (w : List α)
       rw [ih.1, hinv]
 
 theorem accepts_reverseAFA (henc : Function.Injective enc) :
-    (M.reverseAFA enc).accepts = M.accepts.reverse := by
+    (reverseAFA M enc).accepts = M.accepts.reverse := by
   ext w
-  rw [AFA.mem_accepts, Language.mem_reverse, mem_accepts]
+  rw [AFA.mem_accepts, Language.mem_reverse, DFA.mem_accepts]
   exact (evalVec_reverseAFA henc w).2
 
 variable (M)
@@ -276,7 +287,7 @@ theorem exists_isSAFA_accepts_eq_reverse [Fintype σ] {k : ℕ} (hk : Fintype.ca
     ∃ A : AFA α (Option (Fin k)), A.IsSAFA ∧ A.accepts = M.accepts.reverse := by
   obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le (α := σ) (β := Fin k → Bool)
     (by simpa using hk)
-  refine ⟨M.reverseAFA fun q i => e q i = true, reverseAFA_isSAFA, accepts_reverseAFA ?_⟩
+  refine ⟨reverseAFA M fun q i => e q i = true, reverseAFA_isSAFA, accepts_reverseAFA ?_⟩
   intro q q' h
   exact e.injective (funext fun i => Bool.eq_iff_iff.mpr (iff_of_eq (congrFun h i)))
 
@@ -285,26 +296,27 @@ language of an `n`-state DFA is accepted by an s-AFA with `⌈log₂ n⌉ + 1` s
 theorem exists_isSAFA_clog [Fintype σ] :
     ∃ A : AFA α (Option (Fin (Nat.clog 2 (Fintype.card σ)))), A.IsSAFA ∧
       A.accepts = M.accepts.reverse :=
-  M.exists_isSAFA_accepts_eq_reverse (Nat.le_pow_clog one_lt_two _)
+  exists_isSAFA_accepts_eq_reverse M (Nat.le_pow_clog one_lt_two _)
 
-end DFA
+end Cslib.ForMathlib.DFA
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 variable {α : Type u}
 
 /-- **Minimal s-AFA, upper bound** [Yu1997, §4.3, Theorem 4.10]: if the reversal of `L` has state
 complexity at most `k`, then `L` is accepted by an s-AFA with `⌈log₂ k⌉ + 1` states. The chapter
 also claims the matching lower bound for `k > 1`, but it fails: the one-state s-AFA
-`AFA.startsWith a` accepts a language whose reversal has state complexity at least `2`
-(`AFA.two_le_stateComplexity_reverse_startsWith`), while `⌈log₂ 2⌉ + 1 = 2`. What remains true is
-the lower bound `⌈log₂ k⌉` from Theorem 2.13 (`AFA.stateComplexity_reverse_accepts_le`). -/
+`Cslib.Automata.AFA.startsWith a` accepts a language whose reversal has state complexity at least
+`2` (`Cslib.Automata.AFA.two_le_stateComplexity_reverse_startsWith`), while `⌈log₂ 2⌉ + 1 = 2`.
+What remains true is the lower bound `⌈log₂ k⌉` from Theorem 2.13
+(`Cslib.Automata.AFA.stateComplexity_reverse_accepts_le`). -/
 theorem exists_isSAFA_clog_of_stateComplexity_reverse_le {L : Language α} {k : ℕ}
     (h : L.reverse.stateComplexity ≤ k) :
     ∃ A : AFA α (Option (Fin (Nat.clog 2 k))), A.IsSAFA ∧ A.accepts = L := by
   classical
   have hle : ENat.card (Set.range L.reverse.leftQuotient) ≤ k :=
-    (le_stateComplexity_of_injective (Set.rangeSplitting _) fun q q' hq =>
+    (Language.le_stateComplexity_of_injective (Set.rangeSplitting _) fun q q' hq =>
       Subtype.ext (by simpa only [Function.comp_apply, Set.apply_rangeSplitting] using hq)).trans h
   have : Finite (Set.range L.reverse.leftQuotient) :=
     ENat.card_lt_top.mp (hle.trans_lt (ENat.natCast_lt_top k))
@@ -312,8 +324,10 @@ theorem exists_isSAFA_clog_of_stateComplexity_reverse_le {L : Language α} {k : 
   have hcard : Fintype.card (Set.range L.reverse.leftQuotient) ≤ k := by
     rw [ENat.card_eq_coe_fintype_card] at hle
     exact_mod_cast hle
-  obtain ⟨A, hA, hAL⟩ := L.reverse.toDFA.exists_isSAFA_accepts_eq_reverse
+  obtain ⟨A, hA, hAL⟩ := Cslib.ForMathlib.DFA.exists_isSAFA_accepts_eq_reverse L.reverse.toDFA
     (hcard.trans (Nat.le_pow_clog one_lt_two k))
-  exact ⟨A, hA, by rw [hAL, accepts_toDFA, reverse_reverse]⟩
+  exact ⟨A, hA, by rw [hAL, Language.accepts_toDFA, Language.reverse_reverse]⟩
 
-end Language
+end Cslib.ForMathlib.Language
+
+end

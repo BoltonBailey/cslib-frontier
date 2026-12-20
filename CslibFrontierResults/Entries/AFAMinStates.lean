@@ -20,7 +20,7 @@ register_result "safa-min-states" where
       locator := "Vol. 1, Ch. 2, §4.3, p. 95" }
   ]
   theorems := [
-    Language.exists_isSAFA_clog_of_stateComplexity_reverse_le
+    Cslib.ForMathlib.Language.exists_isSAFA_clog_of_stateComplexity_reverse_le
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by rev-cold-16615-14cdd1 at commit \
@@ -31,9 +31,10 @@ register_result "safa-min-states" where
     ⌈log₂ k⌉ + 1, where k > 1 is the minimum number of states of a DFA for the reversal of L. \
     The upper bound holds: if L.reverse.stateComplexity ≤ k then L is accepted by an s-AFA on \
     Option (Fin (Nat.clog 2 k)), via Corollary 2.1 applied to the Myhill–Nerode DFA of the \
-    reversal. The lower bound is false: the one-state s-AFA AFA.startsWith a accepts a Σ*, whose \
-    reversal has state complexity at least 2 (AFA.two_le_stateComplexity_reverse_startsWith in \
-    the afa-reversal-dfa entry; a partial DFA also needs two states, since Σ* a contains some \
-    words but not ε), while ⌈log₂ 2⌉ + 1 = 2. Like the 'if' part of Theorem 2.14 on \
-    which it rests, it is off by one; Theorem 2.13 (AFA.stateComplexity_reverse_accepts_le) only \
-    gives the lower bound ⌈log₂ k⌉."
+    reversal. The lower bound is false: the one-state s-AFA Cslib.Automata.AFA.startsWith a \
+    accepts a Σ*, whose reversal has state complexity at least 2 \
+    (Cslib.Automata.AFA.two_le_stateComplexity_reverse_startsWith in the afa-reversal-dfa entry; \
+    a partial DFA also needs two states, since Σ* a contains some words but not ε), while \
+    ⌈log₂ 2⌉ + 1 = 2. Like the 'if' part of Theorem 2.14 on which it rests, it is off by one; \
+    Theorem 2.13 (Cslib.Automata.AFA.stateComplexity_reverse_accepts_le) only gives the lower \
+    bound ⌈log₂ k⌉."

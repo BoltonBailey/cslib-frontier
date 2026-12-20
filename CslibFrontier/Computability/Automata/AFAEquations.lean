@@ -26,15 +26,17 @@ membership of the tail in the Boolean combination, i.e. `a :: w ∈ X q ↔ g q 
 
 ## Main definitions
 
-* `AFA.IsSolution A X`: the family `X : σ → Language α` solves the equations of `A`.
-* `AFA.stateLang A q`: the language accepted from state `q`.
+* `Cslib.Automata.AFA.IsSolution A X`: the family `X : σ → Language α` solves the equations of
+  `A`.
+* `Cslib.Automata.AFA.stateLang A q`: the language accepted from state `q`.
 
 ## Main results
 
-* `AFA.isSolution_iff`: the state languages are the unique solution [Yu1997, Theorem 2.6].
-* `AFA.isRegular_of_isSolution`: over finitely many states the solution is regular
+* `Cslib.Automata.AFA.isSolution_iff`: the state languages are the unique solution
   [Yu1997, Theorem 2.6].
-* `AFA.eq_accepts_of_isSolution`: the start component of any solution is `L(A)`
+* `Cslib.Automata.AFA.isRegular_of_isSolution`: over finitely many states the solution is regular
+  [Yu1997, Theorem 2.6].
+* `Cslib.Automata.AFA.eq_accepts_of_isSolution`: the start component of any solution is `L(A)`
   [Yu1997, Theorem 2.7]. Applied to the AFA `⟨q₀, accept, g⟩` built from a system, it is also
   Theorem 2.8: the component `X_{q₀}` is the language of an AFA.
 
@@ -47,7 +49,7 @@ public section
 
 universe u v
 
-namespace AFA
+namespace Cslib.Automata.AFA
 
 variable {α : Type u} {σ : Type v} (A : AFA α σ)
 
@@ -98,6 +100,6 @@ theorem isRegular_of_isSolution [Finite σ] {X : σ → Language α} (hX : A.IsS
   rw [eq_accepts_of_isSolution (A := { A with start := q }) hX]
   exact AFA.isRegular_accepts _
 
-end AFA
+end Cslib.Automata.AFA
 
 end

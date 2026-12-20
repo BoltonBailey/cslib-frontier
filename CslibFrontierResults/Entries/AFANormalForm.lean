@@ -20,14 +20,15 @@ register_result "afa-normal-form-nnfa" where
       locator := "Vol. 1, Ch. 2, §2.3.3–2.3.4, pp. 59–61" }
   ]
   theorems := [
-    AFA.accepts_normalize,
-    AFA.normalize_accept_subset,
-    AFA.accepts_reverse_toNFA_reverseDFA
+    Cslib.Automata.AFA.accepts_normalize,
+    Cslib.Automata.AFA.normalize_accept_subset,
+    Cslib.Automata.AFA.accepts_reverse_toNFA_reverseDFA
   ]
   review := .recorded
-  scope := "Theorem 2.9: every AFA has an equivalent AFA on the same states (AFA.normalize) whose \
-    only possible final state is the start state, final exactly when the empty word is accepted; \
-    the construction twists every transition function by the symmetric difference c of the old \
-    and new final vectors, using negation as the chapter indicates. Theorem 2.12: reversing \
-    AFA.reverseDFA gives an equivalent NNFA (Mathlib's NFA, which has a set of start states) on \
-    2^n states. AFA are as in the afa-reversal-dfa entry."
+  scope := "Theorem 2.9: every AFA has an equivalent AFA on the same states \
+    (Cslib.Automata.AFA.normalize) whose only possible final state is the start state, final \
+    exactly when the empty word is accepted; the construction twists every transition function by \
+    the symmetric difference c of the old and new final vectors, using negation as the chapter \
+    indicates. Theorem 2.12: reversing Cslib.Automata.AFA.reverseDFA gives an equivalent NNFA \
+    (Mathlib's NFA, which has a set of start states) on 2^n states. AFA are as in the \
+    afa-reversal-dfa entry."

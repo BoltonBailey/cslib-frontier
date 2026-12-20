@@ -24,35 +24,42 @@ functions recurse by well-founded recursion, which the kernel does not evaluate,
 solver is meant to run in the kernel. So this file defines sifting by structural recursion on a
 fuel (`heapifyUpF`, `heapifyDownF`), proves that with enough fuel it computes exactly what
 Batteries' functions compute, and defines insertion and removal of the maximum with it
-(`Batteries.BinaryHeap.insertF`, `Batteries.BinaryHeap.popMaxF`), equal to Batteries' operations,
-so that all of Batteries' theorems apply. The empty heap, the maximum and the larger child are
-redefined too (`Batteries.BinaryHeap.emptyF`, `Batteries.BinaryHeap.maxF`,
-`Batteries.BinaryHeap.maxChildF`), as Batteries does not expose their bodies to other modules,
-which the kernel would need.
+(`Cslib.ForMathlib.Batteries.BinaryHeap.insertF`,
+`Cslib.ForMathlib.Batteries.BinaryHeap.popMaxF`), equal to Batteries' operations, so that all of
+Batteries' theorems apply. The empty heap, the maximum and the larger child are redefined too
+(`Cslib.ForMathlib.Batteries.BinaryHeap.emptyF`, `Cslib.ForMathlib.Batteries.BinaryHeap.maxF`,
+`Cslib.ForMathlib.Batteries.BinaryHeap.maxChildF`), as Batteries does not expose their bodies to
+other modules, which the kernel would need.
 
 ## Main definitions
 
-* `Batteries.BinaryHeap.insertF`, `Batteries.BinaryHeap.popMaxF`: insertion and removal of the
-  maximum by structural recursion.
-* `Batteries.BinaryHeap.emptyF`, `Batteries.BinaryHeap.maxF`: the empty heap and the maximum.
+* `Cslib.ForMathlib.Batteries.BinaryHeap.insertF`,
+  `Cslib.ForMathlib.Batteries.BinaryHeap.popMaxF`: insertion and removal of the maximum by
+  structural recursion.
+* `Cslib.ForMathlib.Batteries.BinaryHeap.emptyF`, `Cslib.ForMathlib.Batteries.BinaryHeap.maxF`:
+  the empty heap and the maximum.
 
 ## Main results
 
-* `Batteries.BinaryHeap.insertF_eq`, `Batteries.BinaryHeap.popMaxF_eq`: they are Batteries'
-  `insert` and `popMax`.
-* `Batteries.BinaryHeap.mem_popMaxF`, `Batteries.BinaryHeap.mem_of_mem_popMaxF`: removing the
-  maximum removes it and nothing else.
-* `Batteries.BinaryHeap.heapifyUpF_perm`, `Batteries.BinaryHeap.heapifyDownF_perm`: sifting
-  permutes the elements.
-* `Batteries.BinaryHeap.topDown_heapifyUp_of_isGE`: after the order changed at one element, as when
-  the key of a variable alone grew, sifting it up restores the heap.
+* `Cslib.ForMathlib.Batteries.BinaryHeap.insertF_eq`,
+  `Cslib.ForMathlib.Batteries.BinaryHeap.popMaxF_eq`: they are Batteries' `insert` and `popMax`.
+* `Cslib.ForMathlib.Batteries.BinaryHeap.mem_popMaxF`,
+  `Cslib.ForMathlib.Batteries.BinaryHeap.mem_of_mem_popMaxF`: removing the maximum removes it and
+  nothing else.
+* `Cslib.ForMathlib.Batteries.BinaryHeap.heapifyUpF_perm`,
+  `Cslib.ForMathlib.Batteries.BinaryHeap.heapifyDownF_perm`: sifting permutes the elements.
+* `Cslib.ForMathlib.Batteries.BinaryHeap.topDown_heapifyUp_of_isGE`: after the order changed at
+  one element, as when the key of a variable alone grew, sifting it up restores the heap.
 -/
 
 @[expose] public section
 
 universe u
 
-namespace Batteries.BinaryHeap
+open Batteries (BinaryHeap)
+open Batteries.BinaryHeap
+
+namespace Cslib.ForMathlib.Batteries.BinaryHeap
 
 variable {α : Type u} [Ord α]
 
@@ -64,7 +71,7 @@ theorem emptyF_eq : (emptyF : BinaryHeap α) = empty := by unfold emptyF empty; 
 /-- The maximum, `max` with an exposed body. -/
 def maxF (heap : BinaryHeap α) : Option α := heap.arr[0]?
 
-theorem maxF_eq (heap : BinaryHeap α) : heap.maxF = heap.max := by unfold maxF max; rfl
+theorem maxF_eq (heap : BinaryHeap α) : maxF heap = heap.max := by unfold maxF BinaryHeap.max; rfl
 
 /-- The larger child, `maxChild` with an exposed body. -/
 def maxChildF {sz : Nat} (a : Vector α sz) (i : Fin sz) : Option (Fin sz) :=
@@ -135,8 +142,8 @@ def insertF (heap : BinaryHeap α) (x : α) : BinaryHeap α :=
   let v := heap.vector.push x
   ⟨heapifyUpF (n + 1) v ⟨n, Nat.lt_succ_self _⟩ |>.toArray⟩
 
-theorem insertF_eq (heap : BinaryHeap α) (x : α) : heap.insertF x = heap.insert x := by
-  simp only [insertF, insert]
+theorem insertF_eq (heap : BinaryHeap α) (x : α) : insertF heap x = heap.insert x := by
+  simp only [insertF, BinaryHeap.insert]
   rw [heapifyUpF_eq (heap.size + 1) _ _ (Nat.lt_succ_self _)]
 
 /-- **Removing the maximum** by structural recursion. -/
@@ -152,7 +159,7 @@ def popMaxF (heap : BinaryHeap α) : BinaryHeap α :=
     else
       ⟨v.toArray⟩
 
-theorem popMaxF_eq (heap : BinaryHeap α) : heap.popMaxF = heap.popMax := by
+theorem popMaxF_eq (heap : BinaryHeap α) : popMaxF heap = heap.popMax := by
   unfold popMaxF popMax
   dsimp only
   split
@@ -162,18 +169,18 @@ theorem popMaxF_eq (heap : BinaryHeap α) : heap.popMaxF = heap.popMax := by
     · rfl
 
 /-- The maximum is the first element. -/
-theorem eq_getElem_zero_of_max {heap : BinaryHeap α} {x : α} (h : heap.maxF = some x) :
+theorem eq_getElem_zero_of_max {heap : BinaryHeap α} {x : α} (h : maxF heap = some x) :
     ∃ hpos : 0 < heap.size, x = heap.arr[0] := by
   obtain ⟨hpos, hx⟩ := Array.getElem?_eq_some_iff.1 h
   exact ⟨hpos, hx.symm⟩
 
-theorem mem_of_max {heap : BinaryHeap α} {x : α} (h : heap.maxF = some x) : x ∈ heap := by
+theorem mem_of_max {heap : BinaryHeap α} {x : α} (h : maxF heap = some x) : x ∈ heap := by
   obtain ⟨hpos, rfl⟩ := eq_getElem_zero_of_max h
   exact Array.getElem_mem _
 
 /-- Removing the maximum `x` leaves every other element. -/
-theorem mem_popMaxF {heap : BinaryHeap α} {x y : α} (hx : heap.maxF = some x) (hy : y ∈ heap) :
-    y = x ∨ y ∈ heap.popMaxF := by
+theorem mem_popMaxF {heap : BinaryHeap α} {x y : α} (hx : maxF heap = some x) (hy : y ∈ heap) :
+    y = x ∨ y ∈ popMaxF heap := by
   obtain ⟨hpos, rfl⟩ := eq_getElem_zero_of_max hx
   have : y ∈ heap.arr[0] :: heap.popMax.arr.toList :=
     (popMax_perm hpos).mem_iff.2 (Array.mem_toList_iff.2 hy)
@@ -181,7 +188,7 @@ theorem mem_popMaxF {heap : BinaryHeap α} {x y : α} (hx : heap.maxF = some x) 
   exact (List.mem_cons.1 this).imp_right Array.mem_toList_iff.1
 
 /-- Removing the maximum adds no element. -/
-theorem mem_of_mem_popMaxF {heap : BinaryHeap α} {y : α} (hy : y ∈ heap.popMaxF) : y ∈ heap := by
+theorem mem_of_mem_popMaxF {heap : BinaryHeap α} {y : α} (hy : y ∈ popMaxF heap) : y ∈ heap := by
   rw [popMaxF_eq] at hy
   exact mem_of_mem_popMax hy
 
@@ -218,11 +225,11 @@ private theorem topDown_of_wf {sz : Nat} {v : Vector α sz} (h : WF ⟨v.toArray
   rcases v with ⟨arr, rfl⟩
   exact h
 
-end Batteries.BinaryHeap
+end Cslib.ForMathlib.Batteries.BinaryHeap
 
 /-! ### Heaps whose order changes -/
 
-namespace Batteries.BinaryHeap
+namespace Cslib.ForMathlib.Batteries.BinaryHeap
 
 variable {α : Type u}
 
@@ -325,4 +332,4 @@ theorem topDown_heapifyUp_of_isGE {o₁ o₂ : Ord α} [h₁ : @Std.TransOrd α 
         · exact h k c (Fin.ne_of_val_ne hci) (@topDown_child_isGE α o₁ sz a hwf k c hc)
       exact fun k => ⟨fun hl => hedge k ⟨_, hl⟩ (.inl rfl), fun hr => hedge k ⟨_, hr⟩ (.inr rfl)⟩
 
-end Batteries.BinaryHeap
+end Cslib.ForMathlib.Batteries.BinaryHeap
