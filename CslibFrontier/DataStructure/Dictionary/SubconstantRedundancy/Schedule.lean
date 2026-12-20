@@ -482,21 +482,27 @@ def tableCap (ℓ : ℕ) : ℕ :=
   else if ℓ < P.depth then P.nLow ℓ - P.branchFactor ℓ * P.nLow (ℓ + 1)
   else P.nLow P.depth
 
+/-- Product of node count and floor load at any level `ℓ ≤ depth` is at most `cap`. -/
+theorem numNodes_mul_nFloor_le_cap :
+    ∀ {ℓ : ℕ}, ℓ ≤ P.depth → P.numNodes ℓ * P.nFloor ℓ ≤ P.cap
+  | 0, _ => by simp only [numNodes_zero, one_mul, nFloor_zero, le_rfl]
+  | ℓ + 1, hℓ1 => by
+    rw [P.numNodes_succ, branchFactor, Nat.mul_assoc]
+    exact (Nat.mul_le_mul_left _ (P.nFloor_step_le ℓ (Nat.lt_of_succ_le hℓ1))).trans
+      (numNodes_mul_nFloor_le_cap (Nat.le_of_succ_le hℓ1))
+
+/-- Every level `ℓ ≤ depth` has `P.numNodes ℓ ≤ P.cap`. -/
+theorem numNodes_le_cap {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) : P.numNodes ℓ ≤ P.cap :=
+  (Nat.le_mul_of_pos_right _ (P.nFloor_pos ℓ hℓ)).trans (P.numNodes_mul_nFloor_le_cap hℓ)
+
 /-- Capacity `cap - N_2 * nLow 2` of the shared root value pool. -/
 @[expose, wram_arith]
 def rootValPoolCap : ℕ :=
   P.cap - P.numNodes 2 * P.nLow 2
 
-theorem numNodes_two_mul_nLow_two_le_cap : P.numNodes 2 * P.nLow 2 ≤ P.cap := by
-  calc P.numNodes 2 * P.nLow 2
-      = P.branchFactor 0 * (P.branchFactor 1 * P.nLow 2) := by
-        simp [numNodes_succ, numNodes_zero, Nat.mul_assoc]
-    _ ≤ P.branchFactor 0 * (P.branchFactor 1 * P.nFloor 2) := by
-        gcongr; exact Nat.sub_le _ _
-    _ ≤ P.branchFactor 0 * P.nFloor 1 :=
-        Nat.mul_le_mul_left _ (P.nFloor_step_le 1 (by have := P.two_le_depth; omega))
-    _ ≤ P.nFloor 0 := P.nFloor_step_le 0 (by have := P.two_le_depth; omega)
-    _ = P.cap := P.nFloor_zero
+theorem numNodes_two_mul_nLow_two_le_cap : P.numNodes 2 * P.nLow 2 ≤ P.cap :=
+  (Nat.mul_le_mul_left _ (Nat.sub_le (P.nFloor 2) (P.delta 2))).trans
+    (P.numNodes_mul_nFloor_le_cap P.two_le_depth)
 
 /-- Lower load bound for children at inner levels:
 `B_ℓ * nLow (ℓ + 1) ≤ nLow ℓ` for `2 ≤ ℓ < depth`. -/

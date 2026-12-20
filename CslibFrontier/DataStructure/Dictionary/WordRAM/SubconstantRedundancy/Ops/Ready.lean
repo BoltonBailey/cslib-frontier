@@ -105,12 +105,8 @@ private theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max
 private theorem canonical_numNodes_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
-    (canonicalSchedule h).numNodes ℓ ≤ n := by
-  obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
-  have hℓk : ℓ ≤ treeDepth U (redundancyRatio n R) := (canonicalSchedule_depth h) ▸ hℓ
-  obtain ⟨hNT, _⟩ := numNodes_mul_targetSize_bounds (hT_pos ℓ hℓk) (hT_le ℓ hℓk)
-  rw [canonicalSchedule_numNodes_eq h hℓ]
-  exact (Nat.le_mul_of_pos_right _ (hT_pos ℓ hℓk)).trans hNT
+    (canonicalSchedule h).numNodes ℓ ≤ n :=
+  ((canonicalSchedule h).numNodes_le_cap hℓ).trans_eq (canonicalSchedule_cap h)
 
 private theorem canonical_branchBits_le_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -258,9 +254,8 @@ private theorem canonical_nHigh_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
       (hb0.trans_eq h1_eq.symm).trans (cumBranchBits_mono (canonicalSchedule h) h1)
     have hN2 : 2 ≤ (canonicalSchedule h).numNodes ℓ :=
       (by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right Nat.two_pos hcbb1
-    have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n := by
-      rw [canonicalSchedule_nFloor_div_eq h hℓ]
-      exact Nat.mul_div_le n _
+    have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n :=
+      ((canonicalSchedule h).numNodes_mul_nFloor_le_cap hℓ).trans_eq (canonicalSchedule_cap h)
     have h2nf : 2 * (canonicalSchedule h).nFloor ℓ ≤ n :=
       (Nat.mul_le_mul_right _ hN2).trans hm
     dsimp only [TreeSchedule.nHigh]
@@ -302,20 +297,10 @@ private theorem canonical_region_bounds (P : TreeSchedule) {ℓ : ℕ} (hℓ : �
     altSeedRegionOffOf P ≤ forestBitOffOf P ∧
     metaRegionOffOf P ≤ forestBitOffOf P ∧
     sub3BaseOffOf P ≤ forestBitOffOf P := by
-  have hsl : P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ := by
-    dsimp only [levelSeedSliceBits, TreeSchedule.nodeHashSeedBits]
-    by_cases h0 : ℓ = 0
-    · subst h0
-      simp only [↓reduceIte, le_rfl]
-    · rw [ite_eq_right h0, ite_eq_left hℓ, ite_eq_right h0]
-      exact Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)
-  have hseed : seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P := by
-    have hsub : ∑ j ∈ Finset.range (ℓ + 1), levelSeedSliceBits P j ≤
-        ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j :=
-      Finset.sum_le_sum_of_subset (Finset.range_mono (by omega : ℓ + 1 ≤ P.depth + 1))
-    rw [Finset.sum_range_succ] at hsub
-    dsimp only [seedBaseOffOf, altSeedRegionOffOf]
-    omega
+  have hsl : P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ :=
+    (levelSeedSliceBits_eq P hℓ).symm ▸ Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)
+  have hseed : seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P :=
+    (seedBaseOffOf_add_levelSeedSliceBits_le P ℓ).1
   have hwait : waitBaseOffOf P ℓ ≤ metaRegionOffOf P := by
     have hsub := Finset.sum_le_sum_of_subset (f := levelWaitSliceBits P)
       (Finset.range_mono (by omega : ℓ ≤ P.depth + 1))
@@ -672,11 +657,10 @@ private theorem canonical_levelDesc_tri_lt {U V n R p_min q_min p_max q_max ℓ 
       obtain ⟨hc1, _, _, hcb⟩ := DfsCoordSpec.routerSeedBits_dt_bounds (canonicalSchedule h) hdt
       have hsq := (Nat.le_self_pow (by decide : 2 ≠ 0)
         ((canonicalSchedule h).routerSeedBits ℓ)).trans (routerSeedBits_sq_le_nFloor h hlt)
-      have hm : (canonicalSchedule h).numNodes ℓ * (canonicalSchedule h).nFloor ℓ ≤ n := by
-        rw [canonicalSchedule_nFloor_div_eq h hlt.le]
-        exact Nat.mul_div_le n _
       have hnf : (canonicalSchedule h).nFloor ℓ ≤ n :=
-        (Nat.le_mul_of_pos_left _ ((canonicalSchedule h).numNodes_pos ℓ)).trans hm
+        (Nat.le_mul_of_pos_left _ ((canonicalSchedule h).numNodes_pos ℓ)).trans
+          (((canonicalSchedule h).numNodes_mul_nFloor_le_cap hlt.le).trans_eq
+            (canonicalSchedule_cap h))
       have hb_cb : FeistelPerm.childRouterCharBits
             (FeistelPerm.childRouterChars (canonicalSchedule h).epsInv)
             ((canonicalSchedule h).routerRightUniv ℓ) ≤

@@ -224,14 +224,6 @@ private theorem sum_range_seedDrawLevelCost_mul (f : ℕ → ℝ≥0∞) (k ℓ 
     ∑ j ∈ range k, seedDrawLevelCost ℓ j * f j = if ℓ < k then f ℓ else 0 := by
   simp [seedDrawLevelCost, ite_mul, Finset.sum_ite_eq']
 
-private theorem numNodes_mul_nFloor_le_cap :
-    ∀ {ℓ : ℕ}, ℓ ≤ P.depth → P.numNodes ℓ * P.nFloor ℓ ≤ P.cap
-  | 0, _ => by simp [P.nFloor_zero]
-  | ℓ + 1, hℓ1 => by
-    rw [P.numNodes_succ, TreeSchedule.branchFactor, Nat.mul_assoc]
-    exact (Nat.mul_le_mul_left _ (P.nFloor_step_le ℓ (Nat.lt_of_succ_le hℓ1))).trans
-      (numNodes_mul_nFloor_le_cap (Nat.le_of_succ_le hℓ1))
-
 /-! ## Section 3: Level-Localized Expected-Cost Identities and Trace Conditioning -/
 
 section OracleLaw
@@ -409,7 +401,7 @@ theorem expectedCost_initIdealTrunc_le (ℓ : ℕ) {k : ℕ} (hk : k ≤ P.depth
   · rw [ite_eq_left hℓk] at hle
     calc _ ≤ (P.nFloor ℓ : ℝ≥0∞) * (P.numNodes ℓ : ℝ≥0∞) := mul_le_mul_of_nonneg_left hle zero_le
       _ = ((P.numNodes ℓ * P.nFloor ℓ : ℕ) : ℝ≥0∞) := by rw [Nat.cast_mul, mul_comm]
-      _ ≤ (P.cap : ℝ≥0∞) := by exact_mod_cast numNodes_mul_nFloor_le_cap (P := P) (by omega)
+      _ ≤ (P.cap : ℝ≥0∞) := by exact_mod_cast P.numNodes_mul_nFloor_le_cap (by omega)
   · rw [ite_eq_right hℓk] at hle
     rw [le_antisymm hle zero_le, mul_zero]
     exact zero_le

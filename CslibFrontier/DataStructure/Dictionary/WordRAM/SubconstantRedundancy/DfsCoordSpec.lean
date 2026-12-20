@@ -248,16 +248,25 @@ theorem cumRemFrom_succ (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j)
     cumRemFrom P ℓ₀ (j + 1) = cumRemFrom P ℓ₀ j + P.remBits j :=
   Finset.sum_Ico_succ_top hle P.remBits
 
+/-- Product factorization `P.numNodes j = P.numNodes ℓ₀ * 2 ^ cumBranchFrom P ℓ₀ j` for
+`ℓ₀ ≤ j`. -/
+theorem numNodes_eq_mul_two_pow_cumBranchFrom (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :
+    P.numNodes j = P.numNodes ℓ₀ * 2 ^ cumBranchFrom P ℓ₀ j :=
+  (pow_mul_pow_sub 2 (cumBranchBits_mono P hle)).symm
+
 /-- Ratio of level node counts `P.numNodes j / P.numNodes ℓ₀ = 2 ^ cumBranchFrom P ℓ₀ j`. -/
 theorem numNodes_div_eq_two_pow_cumBranchFrom (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j) :
     P.numNodes j / P.numNodes ℓ₀ = 2 ^ cumBranchFrom P ℓ₀ j := by
-  have hm := cumBranchBits_mono P hle
-  have heq : P.numNodes j = P.numNodes ℓ₀ * 2 ^ cumBranchFrom P ℓ₀ j := by
-    dsimp only [TreeSchedule.numNodes, cumBranchFrom]
-    rw [← Nat.pow_add]
-    congr 1
-    omega
-  rw [heq, Nat.mul_div_cancel_left _ (P.numNodes_pos ℓ₀)]
+  rw [numNodes_eq_mul_two_pow_cumBranchFrom P hle, Nat.mul_div_cancel_left _ (P.numNodes_pos ℓ₀)]
+
+/-- For `ℓ₀ ≤ j` and `u₀ : Fin (P.numNodes ℓ₀)`, the contiguous index interval
+`[u₀ * 2 ^ cumBranchFrom P ℓ₀ j, (u₀ + 1) * 2 ^ cumBranchFrom P ℓ₀ j)` fits in `P.numNodes j`.
+-/
+theorem mul_two_pow_cumBranchFrom_add_le (P : TreeSchedule) {ℓ₀ j : ℕ} (hle : ℓ₀ ≤ j)
+    (u₀ : Fin (P.numNodes ℓ₀)) :
+    u₀.val * 2 ^ cumBranchFrom P ℓ₀ j + 2 ^ cumBranchFrom P ℓ₀ j ≤ P.numNodes j := by
+  rw [numNodes_eq_mul_two_pow_cumBranchFrom P hle, ← Nat.add_one_mul]
+  exact Nat.mul_le_mul_right _ u₀.isLt
 
 /-- **Exact telescoping subtree coordinate identity**: for every `1 ≤ ℓ₀ ≤ j ≤ depth`,
 `(cumBranchBits j - cumBranchBits ℓ₀) + idBits j + ∑_{m=ℓ₀}^{j-1} remBits m = idBits ℓ₀`. -/

@@ -1295,9 +1295,7 @@ private example :
     have hv0 : fe.valBits = 0 :=
       (canonicalSchedule_valBound h ▸ hV ▸ Nat.clog_one_right 2 : Nat.clog 2 P.valBound = 0)
     have hnr : fe.numRoots ≤ n :=
-      (Nat.le_mul_of_pos_right _ (P.nFloor_pos 1 (Nat.le_of_succ_le P.two_le_depth))).trans
-        ((canonicalSchedule_nFloor_div_eq h (Nat.le_of_succ_le P.two_le_depth) ▸
-          Nat.mul_div_le n (P.numNodes 1)))
+      (P.numNodes_le_cap (Nat.one_le_of_lt P.two_le_depth)).trans_eq (canonicalSchedule_cap h)
     obtain ⟨-, htd, h2tc, -⟩ := canonical_tailDirCap_lt_n h
     obtain ⟨-, -, -, -, -, -, -, -, -, -, hnm_w, h2k_w, h2v_w⟩ :=
       canonical_rootBTree_bounds h hfitU

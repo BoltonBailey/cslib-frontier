@@ -822,16 +822,9 @@ private theorem bridgeSeed_union_prod_le :
   set L := Nat.log 2 n
   have hL_256 : 2560000 ≤ L := log_n_ge_2560000 h
   have hN1_le : (cP).numNodes 1 ≤ 2 * 2 ^ L := by
-    have hle : (cP).numNodes 1 ≤ (cP).cap := by
-      calc (cP).numNodes 1
-          = (cP).branchFactor 0 := by
-            rw [TreeSchedule.numNodes_succ, TreeSchedule.numNodes_zero, Nat.one_mul]
-        _ ≤ (cP).branchFactor 0 * (cP).nFloor 1 :=
-            Nat.le_mul_of_pos_right _ ((cP).nFloor_pos 1 (Nat.one_le_of_lt (cP).two_le_depth))
-        _ ≤ (cP).nFloor 0 :=
-            (cP).nFloor_step_le 0 (Nat.zero_lt_of_lt (cP).two_le_depth)
-        _ = (cP).cap := (cP).nFloor_zero
-    rw [canonicalSchedule_cap h] at hle
+    have hle : (cP).numNodes 1 ≤ n :=
+      ((cP).numNodes_le_cap (Nat.one_le_of_lt (cP).two_le_depth)).trans_eq
+        (canonicalSchedule_cap h)
     nat_log
   have hT_le : T ≤ 2 ^ L := by nat_log
   have hm0_bounds : 3 * L + 4 ≤ m0 ∧ m0 ≤ 2 ^ L := by

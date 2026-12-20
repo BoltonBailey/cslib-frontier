@@ -1346,14 +1346,9 @@ private theorem canonical_caps_pos {U V n R p_min q_min p_max q_max : ℕ}
     dsimp only [TreeSchedule.nLow]
     rw [ite_eq_right (by omega : 2 ≠ 0)]
     exact Nat.sub_lt (hnf_pos 2 h2d) (hdel_pos 2 h2d)
-  have hmul : P.numNodes 2 * P.nLow 2 < P.cap := by
-    rw [P.numNodes_succ 1, P.numNodes_succ 0, P.numNodes_zero, Nat.one_mul, Nat.mul_assoc]
-    calc P.branchFactor 0 * (P.branchFactor 1 * P.nLow 2)
-        < P.branchFactor 0 * (P.branchFactor 1 * P.nFloor 2) :=
-          Nat.mul_lt_mul_of_pos_left (Nat.mul_lt_mul_of_pos_left hlow_lt (P.branchFactor_pos 1))
-            (P.branchFactor_pos 0)
-      _ ≤ P.branchFactor 0 * P.nFloor 1 := Nat.mul_le_mul_left _ (P.nFloor_step_le 1 (by omega))
-      _ ≤ P.cap := P.nFloor_zero ▸ P.nFloor_step_le 0 (by omega)
+  have hmul : P.numNodes 2 * P.nLow 2 < P.cap :=
+    (Nat.mul_lt_mul_of_pos_left hlow_lt (P.numNodes_pos 2)).trans_le
+      (P.numNodes_mul_nFloor_le_cap P.two_le_depth)
   change 1 ≤ P.tableCap 1 ∧ 1 ≤ P.rootValPoolCap
   dsimp only [TreeSchedule.rootValPoolCap]
   exact ⟨htc, by omega⟩

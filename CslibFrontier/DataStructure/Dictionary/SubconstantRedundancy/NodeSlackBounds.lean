@@ -376,7 +376,8 @@ theorem rootExtra_and_poolDir_slack_le {U V n R p_min q_min p_max q_max : ℕ}
   refine rootExtra_and_poolDir_of_schedule (canonicalSchedule h) h.two_le_n rfl (by omega)
     (by omega) hL_s1 h.redundancyRatio_le_log (canonicalSchedule_cap h)
     (paddedUniv_le_two_pow_mul_log h) ?_ ?_ (numNodes_mul_tableCap_le h le_rfl h1_lt_d) ?_ ?_
-  · exact (canonicalSchedule_nFloor_div_eq h h1_lt_d.le).symm ▸ Nat.mul_div_le n _
+  · exact ((canonicalSchedule h).numNodes_mul_nFloor_le_cap h1_lt_d.le).trans_eq
+      (canonicalSchedule_cap h)
   · rw [canonicalSchedule_numNodes_eq h h1_lt_d.le, canonicalSchedule_delta_eq h 1]
     exact hls1 ▸ numNodes_mul_delta_mul_levelScale_cubed_le le_rfl (hT_pos 1 h1_lt.le)
       (hT_le 1 h1_lt.le)
@@ -503,9 +504,11 @@ theorem waitingLists_and_hashSeeds_slack_le {U V n R p_min q_min p_max q_max : �
   · rw [canonicalSchedule_numNodes_eq h hle, canonicalSchedule_delta_eq h ℓ, hk]
     exact numNodes_mul_delta_mul_levelScale_cubed_le h1 (hT_pos ℓ (hk ▸ hle))
       (hT_le ℓ (hk ▸ hle))
-  · rw [canonicalSchedule_numNodes_eq h hle, canonicalSchedule_nFloor_eq h ℓ, hk,
-      ← targetSize_eq_levelScale_pow h1]
-    exact ⟨(numNodes_mul_targetSize_bounds (hT_pos ℓ (hk ▸ hle)) (hT_le ℓ (hk ▸ hle))).1,
-      (targetSize_le_nFloor_and_lt (hT_pos ℓ (hk ▸ hle)) (hT_le ℓ (hk ▸ hle))).1, Nat.mul_div_le ..⟩
+  · refine ⟨?_, ?_, ((canonicalSchedule h).numNodes_mul_nFloor_le_cap hle).trans_eq
+      (canonicalSchedule_cap h)⟩
+    · rw [canonicalSchedule_numNodes_eq h hle, hk, ← targetSize_eq_levelScale_pow h1]
+      exact (numNodes_mul_targetSize_bounds (hT_pos ℓ (hk ▸ hle)) (hT_le ℓ (hk ▸ hle))).1
+    · rw [canonicalSchedule_nFloor_eq h ℓ, hk, ← targetSize_eq_levelScale_pow h1]
+      exact (targetSize_le_nFloor_and_lt (hT_pos ℓ (hk ▸ hle)) (hT_le ℓ (hk ▸ hle))).1
 
 end Cslib.DataStructure.Dictionary.SubconstantRedundancy
