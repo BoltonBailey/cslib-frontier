@@ -301,14 +301,19 @@ challenges modulo `F.order d`. -/
         tr.del₂.commitK)
 
 /-- Explicit word-level discrete-log extractor from a supplied-delegation-fork adversary: runs
-`A n input` and computes `(c₁ - c₂)⁻¹ * (del₁.respSigma - del₂.respSigma) mod F.order d` in binary
-via `PrimeOrderGroupFamily.extractNatOrZero`. -/
+`delegationForkToDlog` on the word adversary's transcript projected into `wordSetup` and outputs
+the extracted `ZMod (F.order input.1)` scalar in canonical binary. -/
 def wordDelegationForkToDlog (F : PrimeOrderGroupFamily)
     (A : WordDelegationForkAdversary F) (n : ℕ) (input : F.Desc × List Bool) :
-    ProbComp (List Bool) := do
-  let tr ← A n input
-  return (PrimeOrderGroupFamily.extractNatOrZero (F.order input.1) tr.c₁ tr.del₁.respSigma
-    tr.c₂ tr.del₂.respSigma).bits
+    ProbComp (List Bool) :=
+  (fun x : ZMod (F.order input.1) => x.val.bits) <$>
+    delegationForkToDlog (fun _ => wordSetup F (fun _ _ _ _ => 0) input.1)
+      (fun m _ =>
+        (fun tr =>
+          ⟨tr.c₁, ⟨tr.del₁.warrant, 0, tr.del₁.respSigma⟩,
+            tr.c₂, ⟨tr.del₂.warrant, 0, tr.del₂.respSigma⟩⟩) <$>
+          A m input)
+      n 0
 
 /-- `wordDelegationForkToDlog` is uniform strict PPT whenever `A` is uniform strict PPT on
 `F.encDiscreteLogInput`. -/
@@ -324,7 +329,10 @@ theorem isPPTOn_wordDelegationForkToDlog (F : PrimeOrderGroupFamily)
       (z := fun (_, tr) => tr.del₁.respSigma) (c' := fun (_, tr) => tr.c₂)
       (z' := fun (_, tr) => tr.del₂.respSigma)
       (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))
-  exact (hA.map_pair hExt).congr fun ⟨_, _, _⟩ => rfl
+  refine (hA.map_pair hExt).congr fun ⟨n, d, pk⟩ => ?_
+  simp only [wordDelegationForkToDlog, delegationForkToDlog, Function.comp_apply, map_bind,
+    bind_map_left, map_pure, extractOriginalSk, SigmaProtocol.linearExtract,
+    Function.Embedding.refl_apply, smul_eq_mul, PrimeOrderGroupFamily.extractNatOrZero_eq_val]
 
 private def readWordDelegationFor (F : PrimeOrderGroupFamily) (d : F.Desc) (pkO : F.Carrier d)
     (c : ℕ) (del : WordDelegation) : Delegation (F.Carrier d) (List Bool) (F.order d) :=
@@ -399,11 +407,9 @@ private theorem wordDelegationForkToDlog_encode (F : PrimeOrderGroupFamily)
         delegationForkToDlog (fun _ => wordSetup F Hw d)
           (fun m pk => readDelegationForkTranscript F Hw d pk <$> A m (d, F.encode d pk))
           n pkO := by
-  simp only [wordDelegationForkToDlog, delegationForkToDlog, map_bind, bind_map_left, map_pure]
-  congr 1 with tr
-  simp only [extractOriginalSk, SigmaProtocol.linearExtract, Function.Embedding.refl_apply,
-    readDelegationForkTranscript, readWordDelegationFor, smul_eq_mul,
-    PrimeOrderGroupFamily.extractNatOrZero_eq_val]
+  simp only [wordDelegationForkToDlog, delegationForkToDlog, map_bind, bind_map_left, map_pure,
+    extractOriginalSk, SigmaProtocol.linearExtract, readDelegationForkTranscript,
+    readWordDelegationFor]
 
 /-- Exact zero-loss reduction from `wordDelegationForkGame` to `F.discreteLogGame`: at each group
 `d` drawn from `setup n`, this reduces through `wordDelegationForkToDlog_encode` and the typed
@@ -486,19 +492,25 @@ sharing `(warrant, commitK, sigR)` under distinct challenges modulo `F.order d`.
         tr.sig₂.sigR)
 
 /-- Explicit word-level discrete-log extractor from a supplied-proxy-signature-fork adversary and
-delegation generator: runs `sup ← delGen n d pkPWord` and `tr ← A n ⟨d, ...⟩`, and computes
-`((e₁ - e₂)⁻¹ * (sig₁.sigS - sig₂.sigS) - sup.del.respSigma) mod F.order d` in binary via
-`PrimeOrderGroupFamily.extractNatOrZero`. -/
+delegation generator: runs `sigForkToDlog` on the supplied delegation and word adversary transcript
+projected into `wordSetup`, and outputs the extracted `ZMod (F.order input.1)` scalar in canonical
+binary. -/
 def wordSigForkToDlog (F : PrimeOrderGroupFamily)
     (delGen : ∀ (_n : ℕ) (d : F.Desc), List Bool → ProbComp (GroupSuppliedDelegation F d))
     (A : WordProxySigForkAdversary F) (n : ℕ) (input : F.Desc × List Bool) :
-    ProbComp (List Bool) := do
-  let sup ← delGen n input.1 input.2
-  let tr ← A n ⟨input.1, F.encode input.1 sup.pkO, input.2,
-    encodeWordDelegation F input.1 sup.del⟩
-  let q := F.order input.1
-  let x := PrimeOrderGroupFamily.extractNatOrZero q tr.e₁ tr.sig₁.sigS tr.e₂ tr.sig₂.sigS
-  return ((x + q - sup.del.respSigma.val % q) % q).bits
+    ProbComp (List Bool) :=
+  (fun x : ZMod (F.order input.1) => x.val.bits) <$>
+    sigForkToDlog (fun _ => wordSetup F (fun _ _ _ _ => 0) input.1)
+      (fun m _ =>
+        (fun sup : GroupSuppliedDelegation F input.1 =>
+          (⟨sup.pkO, sup.del⟩ : SuppliedDelegation (wordSetup F (fun _ _ _ _ => 0) input.1))) <$>
+          delGen m input.1 input.2)
+      (fun m pkO _ del =>
+        (fun tr =>
+          ⟨tr.e₁, ⟨tr.sig₁.warrant, 0, 0, tr.sig₁.sigS⟩,
+            tr.e₂, ⟨tr.sig₂.warrant, 0, 0, tr.sig₂.sigS⟩⟩) <$>
+          A m ⟨input.1, F.encode input.1 pkO, input.2, encodeWordDelegation F input.1 del⟩)
+      n 0
 
 private theorem computableInPolyTime_wordSigExtract (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
@@ -555,7 +567,9 @@ theorem isPPTOn_wordSigForkToDlog (F : PrimeOrderGroupFamily)
     polytime
   have hStep := (hA.preprocess hArg).map_pair (computableInPolyTime_wordSigExtract F)
   refine (hDelGenWord.bind_pair hStep).congr fun ⟨n, d, pkP⟩ => ?_
-  simp only [wordSigForkToDlog, encodeSuppliedDelegation, encodeWordDelegation, bind_map_left]
+  simp only [wordSigForkToDlog, sigForkToDlog, encodeSuppliedDelegation, encodeWordDelegation,
+    map_bind, bind_map_left, map_pure, extractProxySignerSk, extractProxySk,
+    SigmaProtocol.linearExtract, Function.Embedding.refl_apply, smul_eq_mul, extractSubNat_eq_val]
 
 private def readWordProxySigFor (F : PrimeOrderGroupFamily)
     (Hw : ∀ d, List Bool → F.Carrier d → F.Carrier d → ZMod (F.order d))
@@ -682,12 +696,9 @@ private theorem wordSigForkToDlog_encode (F : PrimeOrderGroupFamily)
             readProxySigForkTranscript F Hw d ⟨pkO, del⟩ pk <$>
               A m ⟨d, F.encode d pkO, F.encode d pk, encodeWordDelegation F d del⟩)
           n pkP := by
-  simp only [wordSigForkToDlog, sigForkToDlog, map_bind, bind_map_left, map_pure]
-  congr 1 with sup
-  congr 1 with tr
-  simp only [extractProxySignerSk, extractProxySk, SigmaProtocol.linearExtract,
-    Function.Embedding.refl_apply, readProxySigForkTranscript, readWordProxySigFor, smul_eq_mul,
-    extractSubNat_eq_val]
+  simp only [wordSigForkToDlog, sigForkToDlog, map_bind, bind_map_left, map_pure,
+    extractProxySignerSk, extractProxySk, SigmaProtocol.linearExtract, readProxySigForkTranscript,
+    readWordProxySigFor]
 
 /-- Exact zero-loss reduction from `wordProxySigForkGame` to `F.discreteLogGame`: at each group `d`
 drawn from `setup n`, this reduces through `wordSigForkToDlog_encode` and the typed pointwise bound

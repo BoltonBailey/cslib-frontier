@@ -288,6 +288,29 @@ theorem padPKE_gammaSpread : padPKE.GammaSpread fun n => n := by
     rw [Cslib.BitString.card]
     simp [padPKE]
 
+/-- Direct uniform strict-PPT certificates for both stages of the typed `FO-notbot` and `FO^⊥`
+IND-CPA reductions on `identityPKE.finiteScheme` and any saved-coin machine replay. -/
+example {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control CCAOp) (c d keyC keyD : ℕ) :
+    (IsPPTOn (encProd encUnary encBits) (WordPKE.encFiniteChooseOut identityPKE) (fun ⟨n, pk⟩ =>
+        (fun out => ⟨n, out⟩) <$>
+          ((identityPKE.finiteScheme (fun n => n) n).romCpaReduction
+            (identityPKE.savedCoinAdversary (fun n => n) machine c d keyC keyD n)).choose pk) ∧
+      IsPPTOn (WordPKE.encFiniteGuessIn identityPKE) encBool (fun ⟨n, state, cStar⟩ =>
+        ((identityPKE.finiteScheme (fun n => n) n).romCpaReduction
+          (identityPKE.savedCoinAdversary (fun n => n) machine c d keyC keyD n)).guess
+          state cStar)) ∧
+    (IsPPTOn (encProd encUnary encBits) (WordPKE.encFiniteChooseOut identityPKE) (fun ⟨n, pk⟩ =>
+        (fun out => ⟨n, out⟩) <$>
+          ((identityPKE.finiteScheme (fun n => n) n).romBotCpaReduction
+            (identityPKE.savedCoinAdversary (fun n => n) machine c d keyC keyD n)).choose pk) ∧
+      IsPPTOn (WordPKE.encFiniteGuessIn identityPKE) encBool (fun ⟨n, state, cStar⟩ =>
+        ((identityPKE.finiteScheme (fun n => n) n).romBotCpaReduction
+          (identityPKE.savedCoinAdversary (fun n => n) machine c d keyC keyD n)).guess
+          state cStar)) :=
+  ⟨identityPKE_isEfficient.isPPTOn_romCpaReduction (by fun_prop) machine c d keyC keyD,
+    identityPKE_isEfficient.isPPTOn_romBotCpaReduction (by fun_prop) machine c d keyC keyD⟩
+
 end CslibFrontierTests.Crypto.FujisakiOkamotoWord
 
 end

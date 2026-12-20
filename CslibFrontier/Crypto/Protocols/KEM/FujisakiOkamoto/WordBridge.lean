@@ -88,6 +88,10 @@ filters that agree on represented caches.
   random-oracle caches as words, shared with word-level bridges of other FO-style transforms.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.challengeWords`: the challenge words of the
   saved-coin budget.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.encFiniteChooseOut`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.encFiniteGuessIn`: canonical parameter-indexed
+  word encodings for the first-stage outputs and second-stage inputs of the typed FO IND-CPA
+  reductions on `finiteScheme`.
 
 ## Main results
 
@@ -102,6 +106,11 @@ filters that agree on represented caches.
   against fresh random oracles draws uniform `(m, r, k)` and leaves the typed challenge caches.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.IsEfficient.exists_typedAdversary`: the word games
   are the typed games, and the native reductions' IND-CPA advantages are the typed reductions'.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.IsEfficient.isPPTOn_romFilterCpaReduction`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.IsEfficient.isPPTOn_romCpaReduction`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.IsEfficient.isPPTOn_romBotCpaReduction`: direct
+  uniform strict-PPT certificates for both stages of the typed FO IND-CPA reductions on
+  `finiteScheme` and `savedCoinAdversary`.
 
 ## References
 
@@ -1289,6 +1298,261 @@ theorem IsEfficient.exists_typedAdversary (hP : P.IsEfficient)
       eval_gameOn_romCpaReductionWord_eq hfit machine c d keyC keyD (hrun n)]
   · simp only [Encryption.advantage, Experiment.advantage,
       eval_gameOn_romBotCpaReductionWord_eq hfit machine c d keyC keyD (hrun n)]
+
+/-! ### Direct uniform strict-PPT certificates for the typed FO IND-CPA reductions -/
+
+/-- Canonical word encoding of the parameter-indexed first-stage output `(n, (⟨m₀, m₁⟩, (pk, m')))`
+of `Scheme.romFilterCpaReduction` on `P.finiteScheme`: encodes `n` in unary paired with the
+word-level `Encryption.encChoiceOut encBits` encoding. -/
+def encFiniteChooseOut (P : WordPKE) :
+    (Σ n : ℕ, MessagePair (BitString (P.msgLen n)) × (List Bool × BitString (P.msgLen n))) ↪
+      List Bool where
+  toFun
+    | ⟨n, (mp, (pk, m'))⟩ =>
+      encProd encUnary (Encryption.encChoiceOut encBits)
+        (n, { msg₀ := List.ofFn mp.msg₀, msg₁ := List.ofFn mp.msg₁,
+              state := encProd encBits encBits (pk, List.ofFn m') })
+  inj' := by
+    rintro ⟨n₁, ⟨⟨m₀, m₁⟩, ⟨pk₁, m'₁⟩⟩⟩ ⟨n₂, ⟨⟨m₀', m₁'⟩, ⟨pk₂, m'₂⟩⟩⟩ h
+    rcases Prod.mk.inj ((encProd encUnary (Encryption.encChoiceOut encBits)).injective h) with
+      ⟨rfl, hch⟩
+    cases List.ofFn_injective (congrArg (fun c => c.msg₀) hch)
+    cases List.ofFn_injective (congrArg (fun c => c.msg₁) hch)
+    rcases Prod.mk.inj ((encProd encBits encBits).injective (congrArg (fun c => c.state) hch)) with
+      ⟨rfl, hm'⟩
+    cases List.ofFn_injective hm'
+    rfl
+
+/-- Canonical word encoding of the parameter-indexed second-stage input `(n, (pk, m₁), cStar)` of
+`Scheme.romFilterCpaReduction` on `P.finiteScheme`: encodes
+`(n, encProd encBits encBits (pk, List.ofFn m₁), cStar.val)` via `Encryption.encGuessInput`. -/
+def encFiniteGuessIn (P : WordPKE) :
+    (Σ n : ℕ, (List Bool × BitString (P.msgLen n)) × P.Ciphertext n) ↪ List Bool where
+  toFun
+    | ⟨n, ((pk, m₁), cStar)⟩ =>
+      Encryption.encGuessInput (n, encProd encBits encBits (pk, List.ofFn m₁), cStar.val)
+  inj' := by
+    rintro ⟨n₁, ⟨⟨pk₁, m₁⟩, c₁⟩⟩ ⟨n₂, ⟨⟨pk₂, m₂⟩, c₂⟩⟩ h
+    rcases Prod.mk.inj (Encryption.encGuessInput.injective h) with ⟨rfl, hrest⟩
+    rcases Prod.mk.inj hrest with ⟨hst, hc⟩
+    rcases Prod.mk.inj ((encProd encBits encBits).injective hst) with ⟨rfl, hm⟩
+    cases List.ofFn_injective hm
+    cases Subtype.ext hc
+    rfl
+
+/-- Ciphertext-clipped view of `P`: identical to `P` except `encDet` projects outputs into
+`Ciphertext n` via `toCiphertext`, so ciphertexts fit unconditionally for every public key while
+inducing the exact same `finitePKE n` and `finiteScheme keyLen n`. -/
+private def clip (P : WordPKE) : WordPKE where
+  msgLen := P.msgLen
+  coinLen := P.coinLen
+  ctLen := P.ctLen
+  keyGen := P.keyGen
+  encDet n pk m r := (P.toCiphertext n (P.encDet n pk m r)).val
+  dec := P.dec
+
+private theorem clip_encDet_le (P : WordPKE) (n : ℕ) (pk m r : List Bool) :
+    (P.clip.encDet n pk m r).length ≤ P.clip.ctLen n :=
+  (P.toCiphertext n _).property
+
+private theorem clip_finitePKE (P : WordPKE) (n : ℕ) : P.clip.finitePKE n = P.finitePKE n := by
+  simp only [finitePKE, clip]
+  exact congrArg (ExplicitCoinPKE.mk _ _ · _)
+    (funext fun _ => funext fun _ => funext fun _ =>
+      Subtype.ext (toCiphertext_val (P.toCiphertext n _).property))
+
+private theorem clip_finiteScheme (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ) :
+    P.clip.finiteScheme keyLen n = P.finiteScheme keyLen n :=
+  congrArg (Scheme.mk · _ _) (clip_finitePKE P n)
+
+private theorem clip_typedQuery (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ) :
+    P.clip.typedQuery keyLen n = P.typedQuery keyLen n := by
+  funext op w
+  cases op with
+  | G => rfl
+  | H =>
+    have hh : P.clip.typedHQuery n w = P.typedHQuery n w := by
+      simp only [typedHQuery, isHQuery, toCiphertext, clip]
+      rcases hQueryDecoder.decode w with ⟨b, m, c⟩
+      split_ifs <;> rfl
+    simp only [typedQuery, hh]
+    cases P.typedHQuery n w <;> rfl
+  | decaps => rfl
+
+private theorem IsEfficient.clip {P : WordPKE} (hP : P.IsEfficient) : P.clip.IsEfficient where
+  msgLen := hP.msgLen
+  coinLen := hP.coinLen
+  ctLen := hP.ctLen
+  keyGen := hP.keyGen
+  encDet := by
+    have _ := hP.encDet
+    have _ := hP.ctLen
+    refine (by realize_ppt : ComputableInPolyTime
+        (fun x : ℕ × List Bool × List Bool × List Bool =>
+          if (P.encDet x.1 x.2.1 x.2.2.1 x.2.2.2).length ≤ P.ctLen x.1 then
+            P.encDet x.1 x.2.1 x.2.2.1 x.2.2.2
+          else [])
+        encEncDetInput encBits).of_enc_eq fun ⟨n, pk, m, r⟩ => congrArg encBits ?_
+    simp only [WordPKE.clip, toCiphertext, apply_dite Subtype.val, dite_eq_ite]
+  dec := hP.dec
+
+/-- Word-level saved-coin replay program matching `savedCoinAdversary`: samples a uniform tape of
+`savedCoinBudget c d keyC keyD n` bits and replays `machine` with word queries whenever the
+challenge word fits within `keyC * (n + 1) ^ keyD`. -/
+private noncomputable def savedCoinWordAdversary {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control CCAOp) (c d keyC keyD : ℕ) :
+    ℕ → List Bool → FunctionOracleComp CCAOp Bool :=
+  fun n ch => do
+    let tape ← ProbOracleComp.sample (BitString.sampleList (savedCoinBudget c d keyC keyD n))
+    if ch.length ≤ keyC * (n + 1) ^ keyD then
+      Decoder.bool.decode <$> machine.runCoins (fun op w => ProbOracleComp.query (op, w))
+        (tape.take (c * ((encProd encUnary encBits (n, ch)).length + 1) ^ d))
+        (encProd encUnary encBits (n, ch))
+    else pure false
+
+private theorem isOraclePPT_savedCoinWordAdversary {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control CCAOp) (c d keyC keyD : ℕ) :
+    IsOraclePPT encBool (savedCoinWordAdversary machine c d keyC keyD) := by
+  have _ := Decoder.bool.computableInPolyTime
+  realize_ppt [savedCoinWordAdversary]
+
+private theorem isPPTOn_romFilterCpaReduction_of_word {P : WordPKE} {keyLen : ℕ → ℕ}
+    {test : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool}
+    {test' : (n : ℕ) → List Bool → List (BitString (P.msgLen n) × BitString (P.coinLen n)) →
+      P.Ciphertext n → Bool}
+    (htest : ∀ n pk (gCache : List (BitString (P.msgLen n) × BitString (P.coinLen n)))
+      (c : P.Ciphertext n),
+      test n pk (gCache.map fun e => (List.ofFn e.1, List.ofFn e.2)) c.val = test' n pk gCache c)
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control CCAOp)
+    (c d keyC keyD : ℕ)
+    (hword : (P.clip.romFilterCpaReductionWord keyLen test
+      (savedCoinWordAdversary machine c d keyC keyD)).IsPPT encBits) :
+    IsPPTOn (encProd encUnary encBits) (encFiniteChooseOut P) (fun ⟨n, pk⟩ =>
+        (fun out => ⟨n, out⟩) <$>
+          ((P.finiteScheme keyLen n).romFilterCpaReduction (test' n)
+            (P.savedCoinAdversary keyLen machine c d keyC keyD n)).choose pk) ∧
+      IsPPTOn (encFiniteGuessIn P) encBool (fun ⟨n, state, cStar⟩ =>
+        ((P.finiteScheme keyLen n).romFilterCpaReduction (test' n)
+          (P.savedCoinAdversary keyLen machine c d keyC keyD n)).guess state cStar) := by
+  refine ⟨?_, ?_⟩
+  · have _ := hword.choose
+    refine (by realize_ppt : IsPPTOn (encProd encUnary encBits)
+        (encProd encUnary (Encryption.encChoiceOut encBits))
+        (fun p => (fun ch => (p.1, ch)) <$>
+          (P.clip.romFilterCpaReductionWord keyLen test
+            (savedCoinWordAdversary machine c d keyC keyD)).choose p.1 p.2)).congr_enc
+      id (fun _ => rfl) fun ⟨n, pk⟩ => ?_
+    simp only [id_eq, romFilterCpaReductionWord, Scheme.romFilterCpaReduction, clip,
+      finiteScheme_sampleMsg, encFiniteChooseOut,
+      BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn, pmf_norm]
+    rfl
+  · refine hword.guess.congr_enc
+      (fun ⟨n, (pk, m₁), cStar⟩ =>
+        (n, encProd encBits encBits (pk, List.ofFn m₁), cStar.val))
+      (fun ⟨_, _, _⟩ => rfl) fun ⟨n, (pk, m₁), cStar⟩ => ?_
+    simp only [romFilterCpaReductionWord, simFilterWordHit, Scheme.romFilterCpaReduction,
+      Scheme.simFilterHit, savedCoinWordAdversary, savedCoinAdversary,
+      Decoder.decode_enc, finiteScheme_sampleKey, BitString.eval_sampleList,
+      BitString.uniformList_eq_map_ofFn, ProbOracleComp.eval_run_interpret_eq_runWith,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, pmf_norm]
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun kStar _ =>
+      Probability.PMF.bind_congr_on_support _ _ _ fun tape _ => ?_
+    by_cases hlen :
+        (Encryption.encKEMChallenge (pk, List.ofFn kStar, cStar.val)).length ≤ keyC * (n + 1) ^ keyD
+    · simp only [hlen, ↓reduceIte, ProbOracleComp.runWith_map, OracleComp.interpret_map,
+        StateT.run_map, ProbComp.eval_map]
+      have hstep := represents_simFilterWordHandler (P := P.clip) (keyLen := keyLen)
+        test (test' n) pk cStar (fun m r _ _ => P.clip_encDet_le n pk m r)
+        (fun st ct => htest n pk st.gCache ct)
+      rw [P.clip_finiteScheme keyLen n] at hstep
+      have hrun := run_runCoins_typedQuery (P := P.clip) (keyLen := keyLen) n
+        (simRep P.clip keyLen n)
+        ((P.finiteScheme keyLen n).simFilterHandler (test' n pk) pk cStar)
+        (P.clip.simFilterWordHandler keyLen test n pk cStar.val) hstep machine
+        ((List.ofFn tape).take (c * ((encProd encUnary encBits
+          (n, Encryption.encKEMChallenge (pk, List.ofFn kStar, cStar.val))).length + 1) ^ d))
+        (encProd encUnary encBits
+          (n, Encryption.encKEMChallenge (pk, List.ofFn kStar, cStar.val))) {}
+      rw [show ({} : SimState (List Bool) (List Bool) (List Bool) (List Bool)) =
+          simRep P.clip keyLen n {} from rfl, ← hrun, P.clip_typedQuery keyLen n]
+      simp only [Prod.map_apply, id_eq, pmf_norm]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun x _ =>
+        congrArg (fun b => PMF.pure (encBool b))
+          (lookup_simRep_isSome (P := P.clip) (keyLen := keyLen) n x.2 m₁).symm
+    · simp only [hlen, ↓reduceIte, ProbOracleComp.runWith_pure, OracleComp.interpret_pure,
+        StateT.run_pure, ProbComp.eval_pure, pmf_norm, List.lookup_nil, Option.isSome_none]
+
+/-- **Direct uniform strict-PPT certificate for `Scheme.romFilterCpaReduction`** on
+`P.finiteScheme` and `P.savedCoinAdversary`: whenever `P` is efficient, `keyLen` and the word
+filter `test` are polynomial-time computable, and `test` agrees with the typed filter `test'` on
+represented `G` caches, both stages of `(P.finiteScheme keyLen n).romFilterCpaReduction (test' n)
+(P.savedCoinAdversary keyLen machine c d keyC keyD n)` are uniform strict PPT. -/
+theorem IsEfficient.isPPTOn_romFilterCpaReduction {P : WordPKE} (hP : P.IsEfficient)
+    {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
+    {test : ℕ → List Bool → List (List Bool × List Bool) → List Bool → Bool}
+    {test' : (n : ℕ) → List Bool → List (BitString (P.msgLen n) × BitString (P.coinLen n)) →
+      P.Ciphertext n → Bool}
+    (htestPoly : ComputableInPolyTime (fun (n, pk, cache, c) => test n pk cache c)
+      encFilterInput encBool)
+    (htest : ∀ n pk (gCache : List (BitString (P.msgLen n) × BitString (P.coinLen n)))
+      (c : P.Ciphertext n),
+      test n pk (gCache.map fun e => (List.ofFn e.1, List.ofFn e.2)) c.val = test' n pk gCache c)
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control CCAOp) (c d keyC keyD : ℕ) :
+    IsPPTOn (encProd encUnary encBits) (encFiniteChooseOut P) (fun ⟨n, pk⟩ =>
+        (fun out => ⟨n, out⟩) <$>
+          ((P.finiteScheme keyLen n).romFilterCpaReduction (test' n)
+            (P.savedCoinAdversary keyLen machine c d keyC keyD n)).choose pk) ∧
+      IsPPTOn (encFiniteGuessIn P) encBool (fun ⟨n, state, cStar⟩ =>
+        ((P.finiteScheme keyLen n).romFilterCpaReduction (test' n)
+          (P.savedCoinAdversary keyLen machine c d keyC keyD n)).guess state cStar) :=
+  isPPTOn_romFilterCpaReduction_of_word htest machine c d keyC keyD
+    (hP.clip.isPPT_romFilterCpaReductionWord hkeyLen htestPoly
+      (isOraclePPT_savedCoinWordAdversary machine c d keyC keyD))
+
+/-- **Direct uniform strict-PPT certificate for `Scheme.romCpaReduction`** (`FO-notbot`) on
+`P.finiteScheme` and `P.savedCoinAdversary`. -/
+theorem IsEfficient.isPPTOn_romCpaReduction {P : WordPKE} (hP : P.IsEfficient)
+    {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control CCAOp) (c d keyC keyD : ℕ) :
+    IsPPTOn (encProd encUnary encBits) (encFiniteChooseOut P) (fun ⟨n, pk⟩ =>
+        (fun out => ⟨n, out⟩) <$>
+          ((P.finiteScheme keyLen n).romCpaReduction
+            (P.savedCoinAdversary keyLen machine c d keyC keyD n)).choose pk) ∧
+      IsPPTOn (encFiniteGuessIn P) encBool (fun ⟨n, state, cStar⟩ =>
+        ((P.finiteScheme keyLen n).romCpaReduction
+          (P.savedCoinAdversary keyLen machine c d keyC keyD n)).guess state cStar) :=
+  hP.isPPTOn_romFilterCpaReduction hkeyLen (test := fun _ _ _ _ => true)
+    (ComputableInPolyTime.const true) (fun _ _ _ _ => rfl) machine c d keyC keyD
+
+/-- **Direct uniform strict-PPT certificate for `Scheme.romBotCpaReduction`** (`FO^⊥`) on
+`P.finiteScheme` and `P.savedCoinAdversary`. -/
+theorem IsEfficient.isPPTOn_romBotCpaReduction {P : WordPKE} (hP : P.IsEfficient)
+    {keyLen : ℕ → ℕ} (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control CCAOp) (c d keyC keyD : ℕ) :
+    IsPPTOn (encProd encUnary encBits) (encFiniteChooseOut P) (fun ⟨n, pk⟩ =>
+        (fun out => ⟨n, out⟩) <$>
+          ((P.finiteScheme keyLen n).romBotCpaReduction
+            (P.savedCoinAdversary keyLen machine c d keyC keyD n)).choose pk) ∧
+      IsPPTOn (encFiniteGuessIn P) encBool (fun ⟨n, state, cStar⟩ =>
+        ((P.finiteScheme keyLen n).romBotCpaReduction
+          (P.savedCoinAdversary keyLen machine c d keyC keyD n)).guess state cStar) :=
+  isPPTOn_romFilterCpaReduction_of_word
+    (test := fun n => Scheme.simBotCheck (P.clip.toExplicitCoin n))
+    (test' := fun n => Scheme.simBotCheck (P.finiteScheme keyLen n).pke)
+    (fun n pk gCache ct => by
+      have hbot := simBotCheck_simRep (P := P.clip) (keyLen := keyLen)
+        (fun m r _ _ => P.clip_encDet_le n pk m r)
+        ({ gCache := gCache, hCache := [], hqCache := [] } :
+          SimState (BitString (P.clip.msgLen n)) (BitString (P.clip.coinLen n))
+            (P.clip.Ciphertext n) (BitString (keyLen n))) ct
+      rwa [P.clip_finitePKE n] at hbot)
+    machine c d keyC keyD
+    (hP.clip.isPPT_romBotCpaReductionWord hkeyLen
+      (isOraclePPT_savedCoinWordAdversary machine c d keyC keyD))
 
 end WordPKE
 

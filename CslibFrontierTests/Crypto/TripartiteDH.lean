@@ -702,11 +702,13 @@ example :
         (fun _ _ => pure ⟨0, 1, 1, 1⟩) 0 (d2, []) = pure (Turing.MultiTapeTM.encNat 0) ∧
       sdss2ExtractDLAdversaryWord CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields
         (fun _ _ => pure ⟨1, 1, 1, 1⟩) 0 (d2, []) = pure (Turing.MultiTapeTM.encNat 0) := by
-  simp only [sdss1ExtractDLAdversaryWord, sdss2ExtractDLAdversaryWord, pure_bind]
-  refine ⟨congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide),
-    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide),
-    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide),
-    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide)⟩
+  simp only [sdss1ExtractDLAdversaryWord, sdss2ExtractDLAdversaryWord, sdss1ExtractDLAdversary,
+    sdss2ExtractDLAdversary, ForkTranscriptWord.toForkTranscript, extractSK1, extractSK2,
+    map_pure, pure_bind]
+  refine ⟨congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide +kernel),
+    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide +kernel),
+    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide +kernel),
+    congrArg (fun k => pure (Turing.MultiTapeTM.encNat k)) (by decide +kernel)⟩
 
 end
 

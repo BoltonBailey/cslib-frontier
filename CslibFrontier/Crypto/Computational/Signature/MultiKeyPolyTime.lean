@@ -17,13 +17,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnInsertNth
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -195,12 +196,9 @@ slots (`out.slot ≥ count n`, including every output when `count n = 0`) are re
   else
     pure []
 
-/-- Word-level strict-PPT realization of `singleKeyOfMultiKeyForger`: draws `guess` uniformly from
-`Fin (dyadicSize (count n))`, embeds the challenge `pk` at slot `guess` among `count n - 1`
-freshly generated local key pairs when `guess < count n`, and on padding indices
-`guess ≥ count n` queries `[]` (reading `0` reply bits) and returns `([], [])` so `eufCmaGame`
-unconditionally rejects. -/
-@[expose] noncomputable def singleKeyOfMultiKeyForgerWord (S : WordSignatureScheme)
+/-- Private executable word-level implementation of `singleKeyOfMultiKeyForgerWord`, used to
+certify uniform strict oracle-PPT execution via `IsOraclePPT.congr`. -/
+private noncomputable def singleKeyOfMultiKeyForgerWordImpl (S : WordSignatureScheme)
     (count : ℕ → ℕ) (sigBound : ℕ → ℕ → ℕ) (A : WordMultiKeyForger) : Cslib.Crypto.Forger :=
   fun n pk => do
     let guess ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (count n))
@@ -215,6 +213,150 @@ unconditionally rejects. -/
     else do
       let _ ← List.take 0 <$> ProbOracleComp.query ((), [])
       return ([], [])
+
+/-- Word-level strict-PPT realization of `singleKeyOfMultiKeyForger`: draws an active-slot mask
+from `ProbComp.sampleDyadicIndex (count n)`, invokes `singleKeyOfMultiKeyForger` (with external
+signature replies truncated to `sigBound n msg.length` bits) on active indices `guess < count n`,
+and on padding indices `guess ≥ count n` queries `[]` (reading `0` reply bits) and returns
+`([], [])` so `eufCmaGame` unconditionally rejects. -/
+@[expose] noncomputable def singleKeyOfMultiKeyForgerWord (S : WordSignatureScheme)
+    (count : ℕ → ℕ) (sigBound : ℕ → ℕ → ℕ) (A : WordMultiKeyForger) : Cslib.Crypto.Forger :=
+  fun n pk => do
+    let guess ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (count n))
+    if guess < count n then
+      ProbOracleComp.simulate
+        (fun msg : List Bool =>
+          List.take (sigBound n msg.length) <$> ProbOracleComp.query ((), msg))
+        (singleKeyOfMultiKeyForger (S.toScheme n) (count n - 1) (A.toTyped n (count n - 1)) pk)
+    else do
+      let _ ← List.take 0 <$> ProbOracleComp.query ((), [])
+      return ([], [])
+
+private theorem fin_eq_succAbove_of_lt {m : ℕ} (guess : Fin (m + 1)) {i : ℕ}
+    (hlt : i < guess.val) (hi : i < m + 1) :
+    (⟨i, hi⟩ : Fin (m + 1)) = guess.succAbove ⟨i, by omega⟩ := by
+  ext; simp [Fin.succAbove, Fin.lt_def, hlt]
+
+private theorem fin_eq_succAbove_of_gt {m : ℕ} (guess : Fin (m + 1)) {i : ℕ}
+    (hgt : guess.val < i) (hi : i < m + 1) :
+    (⟨i, hi⟩ : Fin (m + 1)) = guess.succAbove ⟨i - 1, by omega⟩ := by
+  ext
+  simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc,
+    ite_eq_right (by omega : ¬ i - 1 < guess.val), Fin.val_succ]
+  omega
+
+private theorem runWith_wordSlot_eq_typed_slot (S : WordSignatureScheme)
+    (sigBound : ℕ → ℕ → ℕ) (n m : ℕ) (guess : Fin (m + 1))
+    (otherKeys : Fin m → List Bool × List Bool) {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (state : State)
+    (prog : FunctionOracleComp Unit WordMultiKeyForgery) :
+    ProbOracleComp.runWith
+        (fun req s => ProbOracleComp.runWith oracle
+          (wordSlotSignHandler S sigBound n (m + 1) guess.val (List.ofFn otherKeys) req) s)
+        prog state =
+      ProbOracleComp.runWith
+        (fun req s => ProbOracleComp.runWith
+          (fun q s' => ProbOracleComp.runWith
+            (fun msg s'' => ProbOracleComp.runWith oracle
+              (List.take (sigBound n msg.length) <$> ProbOracleComp.query ((), msg)) s'')
+            (slotSignHandler (S.toScheme n) guess otherKeys q) s')
+          (let q := wordMultiKeySignQueryDecoder.decode req.2
+           if h : q.slot < m + 1 then ProbOracleComp.query ⟨⟨q.slot, h⟩, q.msg⟩ else pure []) s)
+        prog state := by
+  congr 1
+  funext req s
+  dsimp only [wordSlotSignHandler]
+  set q := wordMultiKeySignQueryDecoder.decode req.2
+  by_cases hlt : q.slot < m + 1
+  · simp only [hlt, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_query]
+    by_cases heq : q.slot = guess.val
+    · simp only [heq, ↓reduceIte, slotSignHandler, Fin.insertNth_apply_same,
+        ProbOracleComp.runWith_query]
+    · simp only [heq, ↓reduceIte]
+      by_cases hbelow : q.slot < guess.val
+      · simp only [fin_eq_succAbove_of_lt guess hbelow hlt, hbelow, ↓reduceIte, slotSignHandler,
+          Fin.insertNth_apply_succAbove, WordSignatureScheme.toScheme_sign,
+          ProbOracleComp.runWith_sample, List.getD_ofFn_of_lt otherKeys (i := q.slot) (by omega)]
+      · simp only [fin_eq_succAbove_of_gt guess (by omega) hlt, hbelow, ↓reduceIte, slotSignHandler,
+          Fin.insertNth_apply_succAbove, WordSignatureScheme.toScheme_sign,
+          ProbOracleComp.runWith_sample,
+          List.getD_ofFn_of_lt otherKeys (i := q.slot - 1) (by omega)]
+  · simp only [hlt, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure]
+
+private theorem bind_uniform_dyadic_eq_uniform_const {α : Type} {m D : ℕ} [NeZero D]
+    (hle : m + 1 ≤ D) (F : Fin (m + 1) → PMF α) (E : PMF α) :
+    (PMF.uniformOfFintype (Fin D)).bind
+        (fun i => if hi : i.val < m + 1 then F ⟨i.val, hi⟩ else E) =
+      (PMF.uniformOfFintype (Fin D)).bind
+        (fun i => if i.val < m + 1 then (PMF.uniformOfFintype (Fin (m + 1))).bind F else E) := by
+  ext y
+  simp only [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin,
+    ← Finset.mul_sum, apply_dite (fun p : PMF α => p y), apply_ite (fun p : PMF α => p y)]
+  have h2 := sum_fin_dyadic_split hle
+    (fun _ : Fin (m + 1) => ((m + 1 : ℕ) : ENNReal)⁻¹ * ∑ i, F i y) (E y)
+  simp only [dite_eq_ite] at h2
+  rw [sum_fin_dyadic_split hle (fun g => F g y) (E y), h2]
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
+    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero m)) (ENNReal.natCast_ne_top _),
+    one_mul]
+
+private theorem runWith_singleKeyOfMultiKeyForgerWordImpl_eq (S : WordSignatureScheme)
+    (count : ℕ → ℕ) (sigBound : ℕ → ℕ → ℕ) (A : WordMultiKeyForger)
+    (n : ℕ) (pk : List Bool) (State : Type)
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle (singleKeyOfMultiKeyForgerWordImpl S count sigBound A n pk)
+        state =
+      ProbOracleComp.runWith oracle (singleKeyOfMultiKeyForgerWord S count sigBound A n pk)
+        state := by
+  dsimp only [singleKeyOfMultiKeyForgerWordImpl, singleKeyOfMultiKeyForgerWord]
+  generalize count n = k
+  cases k with
+  | zero => simp only [Nat.not_lt_zero, ↓reduceIte]
+  | succ m =>
+    let F (g : Fin (m + 1)) : PMF ((List Bool × List Bool) × State) :=
+      (ProbComp.eval (OracleComp.replicateFin m (S.keyGen n))).bind fun otherKeys =>
+        (ProbOracleComp.runWith
+          (fun req s => ProbOracleComp.runWith oracle
+            (wordSlotSignHandler S sigBound n (m + 1) g.val (List.ofFn otherKeys) req) s)
+          (A n (encList encBits (List.ofFn (g.insertNth pk (Prod.fst ∘ otherKeys)))))
+          state).map fun p => ((p.1.msg, p.1.sig), p.2)
+    let E : PMF ((List Bool × List Bool) × State) := ProbOracleComp.runWith oracle
+      (do let _ ← List.take 0 <$> ProbOracleComp.query ((), []); return ([], [])) state
+    simp only [Nat.add_sub_cancel, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+      ProbComp.eval_sampleDyadicIndex, pmf_norm]
+    calc
+      _ = (PMF.uniformOfFintype (Fin (dyadicSize (m + 1)))).bind
+            (fun i => if hi : i.val < m + 1 then F ⟨i.val, hi⟩ else E) := by
+          refine Probability.PMF.bind_congr_on_support _ _ _ fun i _ => ?_
+          split_ifs with hi
+          · simp only [F, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+              ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_pure,
+              ← OracleComp.map_ofFn_replicateFin, pmf_norm]
+            refine Probability.PMF.bind_congr_on_support _ _ _ fun otherKeys _ => ?_
+            rw [List.map_ofFn, ← Cslib.List.ofFn_insertNth ⟨i.val, hi⟩ pk (Prod.fst ∘ otherKeys),
+              ← PMF.bind_pure_comp]
+            rfl
+          · rfl
+      _ = (PMF.uniformOfFintype (Fin (dyadicSize (m + 1)))).bind
+            (fun i =>
+              if i.val < m + 1 then (PMF.uniformOfFintype (Fin (m + 1))).bind F else E) :=
+          bind_uniform_dyadic_eq_uniform_const (lt_dyadicSize (m + 1)).le F E
+      _ = _ := by
+          refine Probability.PMF.bind_congr_on_support _ _ _ fun i _ => ?_
+          split_ifs with hi
+          · rw [show singleKeyOfMultiKeyForger (S.toScheme n) (m + 1 - 1)
+                (A.toTyped n (m + 1 - 1)) pk =
+              singleKeyOfMultiKeyForger (S.toScheme n) m (A.toTyped n m) pk from rfl]
+            simp only [F, singleKeyOfMultiKeyForger, WordMultiKeyForger.toTyped,
+              WordSignatureScheme.toScheme_keyGen, ProbOracleComp.runWith_simulate,
+              ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+              ProbOracleComp.runWith_pure, ProbComp.eval_unifFin, pmf_norm]
+            refine Probability.PMF.bind_congr_on_support _ _ _ fun g _ =>
+              Probability.PMF.bind_congr_on_support _ _ _ fun otherKeys _ => ?_
+            rw [← runWith_wordSlot_eq_typed_slot S sigBound n m g otherKeys oracle state,
+              ← PMF.bind_pure_comp]
+            rfl
+          · rfl
 
 /-! ### Uniform strict oracle-PPT certificate -/
 
@@ -248,99 +390,12 @@ theorem isOraclePPT_singleKeyOfMultiKeyForgerWord (S : WordSignatureScheme)
       (fun p : ℕ × List Bool => ProbComp.sampleDyadicIndex (count p.1)) :=
     isPPTOn_sampleDyadicIndex (hcount.comp (ComputableInPolyTime.fst _ _))
   have _ := S.keyGen_ppt
-  realize_ppt [singleKeyOfMultiKeyForgerWord]
+  have himpl : IsOraclePPT (encProd encBits encBits)
+      (singleKeyOfMultiKeyForgerWordImpl S count sigBound A) := by
+    realize_ppt [singleKeyOfMultiKeyForgerWordImpl]
+  exact himpl.congr (runWith_singleKeyOfMultiKeyForgerWordImpl_eq S count sigBound A)
 
 /-! ### Exact dyadic-scaled law equality with `singleKeyOfMultiKeyForger` -/
-
-private theorem getD_ofFn {α : Type} {k : ℕ} (f : Fin k → α) (i : ℕ) (hi : i < k) (d : α) :
-    (List.ofFn f).getD i d = f ⟨i, hi⟩ := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
-private theorem fin_eq_succAbove_of_lt {m : ℕ} (guess : Fin (m + 1)) {i : ℕ}
-    (hlt : i < guess.val) (hi : i < m + 1) :
-    (⟨i, hi⟩ : Fin (m + 1)) = guess.succAbove ⟨i, by omega⟩ := by
-  ext; simp [Fin.succAbove, Fin.lt_def, hlt]
-
-private theorem fin_eq_succAbove_of_gt {m : ℕ} (guess : Fin (m + 1)) {i : ℕ}
-    (hgt : guess.val < i) (hi : i < m + 1) :
-    (⟨i, hi⟩ : Fin (m + 1)) = guess.succAbove ⟨i - 1, by omega⟩ := by
-  ext
-  simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc,
-    ite_eq_right (by omega : ¬ i - 1 < guess.val), Fin.val_succ]
-  omega
-
-private noncomputable def wordSlotGame (S : WordSignatureScheme) (A : WordMultiKeyForger)
-    (n m : ℕ) (guess : Fin (m + 1)) : Game :=
-  ProbComp.eval do
-    let (pk, sk) ← S.keyGen n
-    let otherKeys ← OracleComp.replicateFin m (S.keyGen n)
-    let (out, log) ← (ProbOracleComp.simulate
-      (slotSignHandler (S.toScheme n) guess otherKeys)
-      (A.toTyped n m (guess.insertNth pk fun j => (otherKeys j).1))).runLog (S.sign sk)
-    return S.verify pk out.msg out.sig && freshMessage out.msg out.sig log
-
-private theorem eval_typed_singleKey_eq_uniform (S : WordSignatureScheme)
-    (A : WordMultiKeyForger) (n m : ℕ) :
-    ProbComp.eval ((S.toScheme n).eufCmaExperiment
-        (singleKeyOfMultiKeyForger (S.toScheme n) m (A.toTyped n m))) =
-      (PMF.uniformOfFintype (Fin (m + 1))).bind (wordSlotGame S A n m) := by
-  simp only [Scheme.eufCmaExperiment, forgeExperiment, singleKeyOfMultiKeyForger,
-    WordSignatureScheme.toScheme_keyGen, WordSignatureScheme.toScheme_sign,
-    WordSignatureScheme.toScheme_verify,
-    show ∀ sk : List Bool, Signer.ofSign S.sign sk = fun _ msg => some (S.sign sk msg)
-      from fun _ => rfl,
-    ProbOracleComp.runLogWith_some, ProbOracleComp.runLog, ProbOracleComp.runState_bind,
-    ProbOracleComp.runState_sample, ProbOracleComp.runState_pure, StateT.run_bind,
-    StateT.run_lift, StateT.run_pure, pmf_norm, ProbComp.eval_unifFin]
-  pmf_swap with g
-  simp only [wordSlotGame, ProbOracleComp.runLog, pmf_norm]
-
-private theorem runWith_wordSlotSignHandler_eq (S : WordSignatureScheme)
-    {sigBound : ℕ → ℕ → ℕ} {n m : ℕ} (sk : List Bool)
-    (hsig : ∀ msg sig, sig ∈ (ProbComp.eval (S.sign sk msg)).support →
-      sig.length ≤ sigBound n msg.length)
-    (guess : Fin (m + 1)) (otherKeys : Fin m → List Bool × List Bool)
-    (prog : FunctionOracleComp Unit WordMultiKeyForgery) :
-    (ProbOracleComp.runWith
-      (fun req log => ProbOracleComp.runWith
-        (fun msg (l : List (List Bool × List Bool)) =>
-          (ProbComp.eval (S.sign sk msg)).bind fun r => PMF.pure (r, l ++ [(msg, r)]))
-        (let q := wordMultiKeySignQueryDecoder.decode req.2
-         if h : q.slot < m + 1 then
-           slotSignHandler (S.toScheme n) guess otherKeys ⟨⟨q.slot, h⟩, q.msg⟩
-         else pure []) log)
-      prog []).map (fun (out, log) => (out, (log.map Prod.fst).reverse)) =
-    ProbOracleComp.runWith
-      (fun req queried => ProbOracleComp.runWith
-        (fun r qd => ProbComp.eval (S.signingOracle sk r qd))
-        (wordSlotSignHandler S sigBound n (m + 1) guess.val (List.ofFn otherKeys) req) queried)
-      prog [] := by
-  refine ProbOracleComp.runWith_map_state _ _
-    (fun log : List (List Bool × List Bool) => (log.map Prod.fst).reverse)
-    (fun req log => ?_) prog []
-  dsimp only [wordSlotSignHandler]
-  set q := wordMultiKeySignQueryDecoder.decode req.2
-  by_cases hlt : q.slot < m + 1
-  · simp only [hlt, ↓reduceDIte, ↓reduceIte]
-    by_cases heq : q.slot = guess.val
-    · simp only [heq, ↓reduceIte, slotSignHandler, Fin.insertNth_apply_same,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_map, WordSignatureScheme.signingOracle,
-        SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, pmf_norm, PMF.map_bind,
-        PMF.pure_map, List.map_append, List.map_cons, List.map_nil, List.reverse_append,
-        List.reverse_singleton, List.singleton_append]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun sig hmem => ?_
-      simp only [Prod.map_apply, id_eq, List.take_of_length_le (hsig q.msg sig hmem)]
-    · simp only [heq, ↓reduceIte]
-      by_cases hbelow : q.slot < guess.val
-      · simp only [fin_eq_succAbove_of_lt guess hbelow hlt, hbelow, ↓reduceIte, slotSignHandler,
-          Fin.insertNth_apply_succAbove, WordSignatureScheme.toScheme_sign,
-          ProbOracleComp.runWith_sample, getD_ofFn otherKeys q.slot (by omega), pmf_norm,
-          PMF.map_comp, Function.comp_def]
-      · simp only [fin_eq_succAbove_of_gt guess (by omega) hlt, hbelow, ↓reduceIte, slotSignHandler,
-          Fin.insertNth_apply_succAbove, WordSignatureScheme.toScheme_sign,
-          ProbOracleComp.runWith_sample, getD_ofFn otherKeys (q.slot - 1) (by omega), pmf_norm,
-          PMF.map_comp, Function.comp_def]
-  · simp only [hlt, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
 
 private theorem eval_word_singleKey_eq_uniform (S : WordSignatureScheme)
     (count : ℕ → ℕ) (sigBound : ℕ → ℕ → ℕ) (A : WordMultiKeyForger)
@@ -349,53 +404,51 @@ private theorem eval_word_singleKey_eq_uniform (S : WordSignatureScheme)
       sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support → sig.length ≤ sigBound n msg.length) :
     ProbComp.eval (S.eufCmaGame (singleKeyOfMultiKeyForgerWord S count sigBound A) n) =
       (PMF.uniformOfFintype (Fin (dyadicSize (count n)))).bind fun i =>
-        if hi : i.val < m + 1 then wordSlotGame S A n m ⟨i.val, hi⟩ else PMF.pure false := by
-  simp only [WordSignatureScheme.eufCmaGame, singleKeyOfMultiKeyForgerWord,
-    ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbComp.eval_sampleDyadicIndex, pmf_norm]
+        if i.val < m + 1 then
+          ProbComp.eval ((S.toScheme n).eufCmaExperiment
+            (singleKeyOfMultiKeyForger (S.toScheme n) m (A.toTyped n m)))
+        else PMF.pure false := by
+  dsimp only [WordSignatureScheme.eufCmaGame, singleKeyOfMultiKeyForgerWord]
+  rw [hcount]
+  simp only [ProbOracleComp.eval_run_interpret_eq_runWith,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_sampleDyadicIndex,
+    pmf_norm]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun i _ => ?_
   by_cases hi : i.val < m + 1
-  · simp only [hi, hcount, Nat.add_sub_cancel, ↓reduceIte, ↓reduceDIte, wordSlotGame,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-      ProbOracleComp.runWith_simulate, ← OracleComp.map_ofFn_replicateFin, pmf_norm]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun otherKeys _ => ?_
-    have hpks :
-        ((List.ofFn otherKeys).map Prod.fst).take i.val ++
-          pk :: ((List.ofFn otherKeys).map Prod.fst).drop i.val =
-        List.ofFn ((⟨i.val, hi⟩ : Fin (m + 1)).insertNth pk fun j => (otherKeys j).1) := by
-      rw [List.map_ofFn]
-      exact (Cslib.List.ofFn_insertNth ⟨i.val, hi⟩ pk (fun j => (otherKeys j).1)).symm
-    rw [hpks, ← runWith_wordSlotSignHandler_eq S sk (hsigBound (pk, sk) hkeys) ⟨i.val, hi⟩
-      otherKeys, PMF.bind_map]
-    simp only [WordMultiKeyForger.toTyped, ProbOracleComp.runLog, ProbOracleComp.eval_runState,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_pure, ProbOracleComp.runWith_simulate, ProbComp.eval_map,
-      ← PMF.bind_pure_comp, Function.comp_def, pmf_norm]
-    have hstep :
-        (fun (req : Unit × List Bool) (log : List (List Bool × List Bool)) =>
-          ProbOracleComp.runWith
-            (fun q l => ProbOracleComp.runWith (fun msg l' => (ProbComp.eval (S.sign sk msg)).bind
-              fun r => PMF.pure (r, l' ++ [(msg, r)]))
-              (slotSignHandler (S.toScheme n) ⟨i.val, hi⟩ otherKeys q) l)
-            (if h : (wordMultiKeySignQueryDecoder.decode req.2).slot < m + 1 then
-              ProbOracleComp.query ⟨⟨_, h⟩, (wordMultiKeySignQueryDecoder.decode req.2).msg⟩
-            else pure []) log) =
-        (fun (req : Unit × List Bool) (log : List (List Bool × List Bool)) =>
-          ProbOracleComp.runWith (fun msg l' => (ProbComp.eval (S.sign sk msg)).bind
-            fun r => PMF.pure (r, l' ++ [(msg, r)]))
-            (if h : (wordMultiKeySignQueryDecoder.decode req.2).slot < m + 1 then
-              slotSignHandler (S.toScheme n) ⟨i.val, hi⟩ otherKeys
-                ⟨⟨_, h⟩, (wordMultiKeySignQueryDecoder.decode req.2).msg⟩
-            else pure []) log) := by
-      funext req log; split_ifs <;> simp [ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-    rw [hstep]
+  · simp only [hi, ↓reduceIte, Scheme.eufCmaExperiment, forgeExperiment,
+      WordSignatureScheme.toScheme_keyGen, WordSignatureScheme.toScheme_sign,
+      WordSignatureScheme.toScheme_verify,
+      show ∀ sk : List Bool, Signer.ofSign S.sign sk = fun _ msg => some (S.sign sk msg)
+        from fun _ => rfl,
+      ProbOracleComp.runLogWith_some, ProbOracleComp.runLog, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_simulate, ProbComp.eval_map, pmf_norm]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
+    have hsim := ProbOracleComp.runWith_map_state
+      (fun log : List (List Bool × List Bool) => (log.map Prod.fst).reverse)
+      (oracle := fun msg log =>
+        PMF.map (fun r => (r, log ++ [(msg, r)])) (ProbComp.eval (S.sign sk msg)))
+      (oracle' := fun msg queried => ProbOracleComp.runWith
+        (fun r qd => ProbComp.eval (S.signingOracle sk r qd))
+        (List.take (sigBound n msg.length) <$> ProbOracleComp.query ((), msg)) queried)
+      (fun msg log => by
+        simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+          WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
+          SignatureScheme.signingOracleOn, ite_true, pmf_norm,
+          List.map_append, List.map_cons, List.map_nil, List.reverse_append,
+          List.reverse_singleton, List.singleton_append, ← PMF.bind_pure_comp, Function.comp_def]
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun sig hmem => ?_
+        simp only [Prod.map_apply, id_eq,
+          List.take_of_length_le (hsigBound (pk, sk) hkeys msg sig hmem)])
+      (singleKeyOfMultiKeyForger (S.toScheme n) m (A.toTyped n m) pk) []
+    rw [show singleKeyOfMultiKeyForger (S.toScheme n) (m + 1 - 1) (A.toTyped n (m + 1 - 1)) pk =
+        singleKeyOfMultiKeyForger (S.toScheme n) m (A.toTyped n m) pk from rfl,
+      show ([] : List (List Bool)) = (([] : List (List Bool × List Bool)).map Prod.fst).reverse
+        from rfl, ← hsim, PMF.bind_map]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨out, log⟩ _ => ?_
-    simp only [freshMessage, List.contains_eq_mem]
-    cases S.verify pk out.msg out.sig <;> by_cases hm : out.msg ∈ log.map Prod.fst <;> simp [hm]
-  · have hi' : ¬ i.val < count n := by omega
-    simp only [hi, hi', ↓reduceIte, ↓reduceDIte, ProbOracleComp.runWith_bind,
+    simp only [Function.comp_apply, freshMessage, List.contains_eq_mem]
+    cases S.verify pk out.1 out.2 <;> by_cases hm : out.1 ∈ log.map Prod.fst <;> simp [hm]
+  · simp only [hi, ↓reduceIte, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
       WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
       SignatureScheme.signingOracleOn, Prod.map_apply, id_eq, pmf_norm, List.contains_cons,
@@ -417,24 +470,28 @@ theorem succProbability_eufCmaGame_singleKeyOfMultiKeyForgerWord_eq
         (Game.succProbability
           (ProbComp.eval
             (S.eufCmaGame (singleKeyOfMultiKeyForgerWord S count sigBound A) n)) : ℝ) := by
-  let f (j : ℕ) : ℝ :=
-    if hj : j < m + 1 then (Game.succProbability (wordSlotGame S A n m ⟨j, hj⟩) : ℝ) else 0
-  have hterm₁ (j : Fin (m + 1)) :
-      (Game.succProbability (wordSlotGame S A n m j) : ℝ) = f j.val := by
-    simp only [f, j.isLt, ↓reduceDIte]
-  have hterm₂ (j : Fin (dyadicSize (count n))) :
+  let p : ℝ :=
+    (Experiment.succProbability
+      ((S.toScheme n).eufCmaExperiment
+        (singleKeyOfMultiKeyForger (S.toScheme n) m (A.toTyped n m))) : ℝ)
+  have hterm (j : Fin (dyadicSize (count n))) :
       (Game.succProbability
-        (if hj : j.val < m + 1 then wordSlotGame S A n m ⟨j.val, hj⟩ else PMF.pure false) : ℝ) =
-      if j.val < m + 1 then f j.val else 0 := by
+        (if j.val < m + 1 then
+          ProbComp.eval ((S.toScheme n).eufCmaExperiment
+            (singleKeyOfMultiKeyForger (S.toScheme n) m (A.toTyped n m)))
+        else PMF.pure false) : ℝ) = if j.val < m + 1 then p else 0 := by
     by_cases hj : j.val < m + 1 <;>
-      simp only [f, hj, ↓reduceDIte, ↓reduceIte, Game.succProbability, PMF.pure_apply,
-        Bool.true_eq_false, ENNReal.toNNReal_zero, NNReal.coe_zero]
-  simp_rw [Experiment.succProbability, eval_typed_singleKey_eq_uniform,
-    eval_word_singleKey_eq_uniform S count sigBound A hcount hsigBound,
+      simp only [p, hj, ↓reduceIte, Experiment.succProbability, Game.succProbability,
+        PMF.pure_apply, Bool.true_eq_false, ENNReal.toNNReal_zero, NNReal.coe_zero]
+  rw [eval_word_singleKey_eq_uniform S count sigBound A hcount hsigBound,
     Game.succProbability_uniform, Fintype.card_fin]
-  simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, hterm₁, hterm₂]
-  exact mul_uniform_eq_padded_ite (m + 1) (dyadicSize (count n)) (Nat.succ_pos m)
-    (hcount ▸ (lt_dyadicSize (count n)).le) f
+  simp only [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, hterm]
+  have hsum := mul_uniform_eq_padded_ite (m + 1) (dyadicSize (count n)) (Nat.succ_pos m)
+    (hcount ▸ (lt_dyadicSize (count n)).le) (fun _ => p)
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+    mul_div_cancel_left₀ p (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero m) : ((m + 1 : ℕ) : ℝ) ≠ 0)]
+    at hsum
+  exact hsum
 
 /-! ### Concrete and asymptotic word-level multi-key EUF-CMA bounds -/
 
@@ -470,7 +527,7 @@ private theorem succProbability_multiKeyEufCmaWordGame_le_typed
       set q := wordMultiKeySignQueryDecoder.decode req.2
       by_cases h : q.slot < m + 1
       · simp only [h, List.length_ofFn, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_query,
-          typedStep, getD_ofFn keys q.slot h, pmf_norm,
+          typedStep, List.getD_ofFn_of_lt keys h, pmf_norm,
           PMF.map_bind, PMF.pure_map, rep, List.map_append, List.map_cons, List.map_nil,
           List.reverse_append, List.reverse_singleton, List.singleton_append]
       · simp only [h, List.length_ofFn, ↓reduceDIte, ↓reduceIte, ProbOracleComp.runWith_pure,
@@ -496,7 +553,7 @@ private theorem succProbability_multiKeyEufCmaWordGame_le_typed
         simp only [MultiKeySignQuery.mk.injEq] at heq
         exact ⟨⟨⟨s, msg⟩, σ⟩, hp, by simp [heq.1, heq.2]⟩
     simp only [hslot, ↓reduceDIte, decide_true, Bool.true_and, hmem,
-      getD_ofFn keys out.slot hslot, decide_not, Bool.and_comm]
+      List.getD_ofFn_of_lt keys hslot, decide_not, Bool.and_comm]
     exact le_rfl
   · simp [hslot]
 
