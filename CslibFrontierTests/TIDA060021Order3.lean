@@ -206,7 +206,7 @@ theorem ellip_isExponentiallyStable :
   LyapunovCert.isExponentiallyStable_of_check ellip_lyap_check
 
 /-- The state matrix of the realization is Hurwitz. -/
-theorem ellip_isHurwitz : ellipLTI.toSystem.A.IsHurwitz :=
+theorem ellip_isHurwitz : Cslib.ForMathlib.Matrix.IsHurwitz ellipLTI.toSystem.A :=
   Matrix.isHurwitz_of_isExponentiallyStable ellip_isExponentiallyStable
 
 /-- **The transfer function has order 3**: it is `K (s² + d) / ((s + a) (s² + b s + c))` with the

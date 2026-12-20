@@ -64,7 +64,7 @@ private theorem determinant_integerRows (A : List (List Bool)) :
 
 private theorem determinant_cast_eq_count (A : List (List Bool)) :
     (detRows (integerRows A) : ZMod 2) = (BipartitePerfectMatchingCount A : ZMod 2) := by
-  rw [determinant_integerRows, Int.cast_det, Matrix.det_eq_permanent_of_charTwo,
+  rw [determinant_integerRows, Int.cast_det, Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo,
     bipartitePerfectMatchingCount_eq_zeroOnePermanent, ZeroOnePermanent]
   change _ = (Nat.castRingHom (ZMod 2)) (boolTableMatrix A).permanent
   rw [RingHom.map_permanent]

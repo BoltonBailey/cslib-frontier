@@ -28,6 +28,7 @@ public section
 namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL Graph.RotationCertificate
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 
@@ -117,7 +118,7 @@ theorem polygon_sameComponent_of_incidence (o p : F.Occurrence)
     exact ⟨t, !c, hv, hu.trans
       (polygon_sameComponent_incidence_vertex q t b c (hq.trans ht.symm))⟩
   obtain ⟨hu, hv, hreach⟩ := h
-  obtain ⟨q, b, hq, hconn⟩ := hreach.imp_of_adj (P := fun x => P x.val) (fun _ _ => step)
+  obtain ⟨q, b, hq, hconn⟩ := imp_of_adj hreach (P := fun x => P x.val) (fun _ _ => step)
     ⟨o, false, vertex_incidenceDart o false, .refl (polygon_declared o)⟩
   exact hconn.trans (polygon_sameComponent_incidence_vertex q p b false
     (hq.trans (vertex_incidenceDart p false).symm))
@@ -153,7 +154,7 @@ theorem incidence_sameComponent_of_polygon {u v : ℕ}
       (polygonNext_occurrence o).symm.trans (congrArg Prod.snd he)
     exact hu ▸ hv ▸ incidence_sameComponent_polygonEdge o
   obtain ⟨hu, _, hreach⟩ := h
-  exact hreach.imp_of_adj (P := fun y => SameComponent (incidenceGraph F) u y.val)
+  exact imp_of_adj hreach (P := fun y => SameComponent (incidenceGraph F) u y.val)
     (fun _ _ hadj hxy =>
       hxy.trans ((Graph.toSimpleGraph_adj.mp hadj).2.elim edge fun he => (edge he).symm))
     (.refl (polygon_vertex_incidence_declared hu))

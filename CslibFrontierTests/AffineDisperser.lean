@@ -44,7 +44,8 @@ example (a b : ZMod 2) (a' u : GaloisField 2 3) :
   ⟨by rw [sum_cube_prod_affine_eq_permanent (κ := Fin 1) (fun _ => a) (fun _ _ => b)]
       simp [Matrix.permanent_unique],
     by rw [sum_cube_pow_eq_det_mooreMatrix]; simp [mooreMatrix, Matrix.det_unique],
-    (!![(1 : ZMod 2), 1, 0; 0, 1, 1; 1, 0, 1]).det_eq_permanent_of_charTwo⟩
+    Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo
+      !![(1 : ZMod 2), 1, 0; 0, 1, 1; 1, 0, 1]⟩
 
 theorem strictAnti_three_sub : StrictAnti fun i : Fin 3 => 3 - (i : ℕ) := fun i j hij =>
   show 3 - (j : ℕ) < 3 - (i : ℕ) by have := j.isLt; have : (i : ℕ) < j := hij; omega

@@ -54,6 +54,8 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.PlanarAndRotationSystems
 
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
+
 universe u
 
 section DeleteEdgeAndEuler
@@ -487,7 +489,7 @@ private lemma graphCompCount_delEdge_of_not_reachable {u v : V} (huv : G.Adj u v
   -- Vertices in `u`'s component split into the `G'`-components of `u` and `v`; others are fixed.
   have hsplit : ∀ w : V, G.Reachable u w → G'.Reachable u w ∨ G'.Reachable v w := by
     intro w hw
-    refine hw.imp_of_adj (P := fun x => G'.Reachable u x ∨ G'.Reachable v x)
+    refine imp_of_adj hw (P := fun x => G'.Reachable u x ∨ G'.Reachable v x)
       (fun x₁ x₂ hx₁₂ hx₁ => ?_) (Or.inl (SimpleGraph.Reachable.refl u))
     by_cases hhit : (x₁ = u ∧ x₂ = v) ∨ (x₁ = v ∧ x₂ = u)
     · rcases hhit with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
@@ -500,7 +502,7 @@ private lemma graphCompCount_delEdge_of_not_reachable {u v : V} (huv : G.Adj u v
     intro x hnx
     ext y
     rw [mem_compFinset_iff_reachable, mem_compFinset_iff_reachable]
-    refine ⟨fun h => h.mono hle, fun h => (h.imp_of_adj
+    refine ⟨fun h => h.mono hle, fun h => (imp_of_adj h
       (P := fun z => ¬ G.Reachable u z ∧ G'.Reachable x z) (fun a b hab ⟨hna, hxa⟩ => ?_)
       ⟨hnx, SimpleGraph.Reachable.refl _⟩).2⟩
     have hnb : ¬ G.Reachable u b := fun h => hna (h.trans hab.symm.reachable)

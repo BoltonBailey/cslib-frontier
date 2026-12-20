@@ -38,9 +38,10 @@ are both lists of `n` rows of `n` entries, `P ≻ 0` and `-(Aᵀ * P + P * A) �
 (`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`). With `P` free, a rational `A` of `n` rows
 of `n` entries has an accepted certificate exactly when it is Hurwitz over `ℝ`
 (`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`): the solution of
-`Aᵀ P + P A = -1` is rational (`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`) and positive
-definite (`Matrix.IsHurwitz.posDef_of_lyapunov_eq`), and both of its inequalities have exact
-`LDLᵀ` witnesses. Completeness is a statement of existence: no solver is formalized.
+`Aᵀ P + P A = -1` is rational
+(`Cslib.ForMathlib.Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`) and positive definite
+(`Cslib.ForMathlib.Matrix.IsHurwitz.posDef_of_lyapunov_eq`), and both of its inequalities have
+exact `LDLᵀ` witnesses. Completeness is a statement of existence: no solver is formalized.
 
 A single rejection still says nothing about `A`: the checker rejects a stable system whenever the
 supplied `P` or one of the two witnesses is wrong, for example after rounding. Only the absence of
@@ -136,6 +137,7 @@ matrix with `P = -1`, but it never proves an unbounded trajectory.
 public section
 
 open Matrix Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 namespace Cslib.LinearAlgebra.LyapunovCert
 
@@ -164,11 +166,11 @@ theorem re_lt_of_check_shiftRows {σ : ℚ} (h : c.check n (shiftRows n σ A) P 
 /-- **Soundness and completeness.** A rational `A`, given by its rows, has an accepted Lyapunov
 certificate for some `P` exactly when it lists `n` rows of `n` entries and, read over `ℝ`, is
 Hurwitz. The witness `P` is the solution of `Aᵀ P + P A = -1`, which is rational
-(`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`) and positive definite, and its two
-inequalities have exact `LDLᵀ` witnesses (`LyapunovCert.exists_check_iff`). -/
+(`Cslib.ForMathlib.Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`) and positive definite, and
+its two inequalities have exact `LDLᵀ` witnesses (`LyapunovCert.exists_check_iff`). -/
 theorem exists_check_iff_isHurwitz {n : ℕ} {A : List (List ℚ)} :
     (∃ (P : List (List ℚ)) (c : LyapunovCert), c.check n A P = true) ↔
-      isShape n n A = true ∧ ((ofLists n n A).map ((↑) : ℚ → ℝ)).IsHurwitz := by
+      isShape n n A = true ∧ IsHurwitz ((ofLists n n A).map ((↑) : ℚ → ℝ)) := by
   constructor
   · rintro ⟨P, c, h⟩
     exact ⟨(exists_check_iff.1 ⟨c, h⟩).1,

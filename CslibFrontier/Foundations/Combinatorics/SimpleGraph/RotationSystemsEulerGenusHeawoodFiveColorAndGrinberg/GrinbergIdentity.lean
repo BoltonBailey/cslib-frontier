@@ -46,6 +46,7 @@ assert_not_exists Complex
 namespace Cslib.Combinatorics.PlanarAndRotationSystems
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 universe u
 
@@ -377,7 +378,7 @@ private lemma grinberg_partition_hamiltonian_cycle (R : GraphRotationSystem G)
       obtain ⟨x₀, hx₀⟩ := hS_ne
       ext y
       simp only [Finset.mem_univ, iff_true]
-      exact (hconn x₀ y).imp_of_adj (fun _ _ hab ha => hS_closed _ _ hab ha) hx₀
+      exact imp_of_adj (hconn x₀ y) (fun _ _ hab ha => hS_closed _ _ hab ha) hx₀
     calc
       Fintype.card V = S.card := by rw [hS_univ, Finset.card_univ]
       _ ≤ (permOrbitFinset (faceNext R) d₀).card := Finset.card_image_le

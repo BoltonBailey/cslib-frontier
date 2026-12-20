@@ -82,9 +82,9 @@ private theorem outer_list {L m : ℕ} (w : OutStr L) (h : (innerSetO w).card = 
     (f : OutVar → Fin 3) :
     ((List.ofFn w).filter fun z => ¬z.IsInner).map (fun z => (f z).val) =
       List.ofFn (fun k => (f (w ((innerSetO w)ᶜ.orderEmbOfFin
-        (Finset.card_compl_of_card_eq _ h) k))).val) := by
+        (Cslib.ForMathlib.Finset.card_compl_of_card_eq _ h) k))).val) := by
   rw [Finset.ofFn_orderEmbOfFin (innerSetO w)ᶜ
-    (Finset.card_compl_of_card_eq _ h) (fun i => (f (w i)).val),
+    (Cslib.ForMathlib.Finset.card_compl_of_card_eq _ h) (fun i => (f (w i)).val),
     Finset.sort_eq_filter_finRange,
     List.ofFn_eq_map, List.filter_map, List.map_map]
   simp only [Function.comp_def, innerSetO, Finset.mem_compl, Finset.mem_filter, Finset.mem_univ,
@@ -117,7 +117,7 @@ theorem pack_outStrOfPos {L m : ℕ} (hm : m ≤ L) (I J : ℕ) :
         exact congrArg Fin.val (MaskTable.maskCode_maskSet _)
   have hcoord (f : OutVar → Fin 3) (v : Fin (N0 L m))
       (hf : (fun k => f (w ((innerSetO w)ᶜ.orderEmbOfFin
-        (Finset.card_compl_of_card_eq _ h) k))) = finFunctionFinEquiv.symm v) :
+        (Cslib.ForMathlib.Finset.card_compl_of_card_eq _ h) k))) = finFunctionFinEquiv.symm v) :
       Nat.ofDigits 3 (((List.ofFn w).filter fun z => ¬z.IsInner).map fun z => (f z).val) =
         v.val := by
     rw [outer_list w h f, Nat.ofDigits_finFunctionFinEquiv, hf]

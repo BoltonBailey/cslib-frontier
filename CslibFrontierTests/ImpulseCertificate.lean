@@ -355,7 +355,8 @@ theorem hiddenUnstable_no_lyapunov (c : LyapunovCert) (P : List (List ℚ)) :
 /-- **Not Hurwitz, from the absence of certificates.** By completeness
 (`LyapunovCert.exists_check_iff_isHurwitz`), `hiddenUnstable_no_lyapunov` says that
 `A = diag (1, -1)` is not Hurwitz. -/
-theorem not_isHurwitz_hiddenUnstable : ¬ hiddenUnstable.toSystem.A.IsHurwitz := fun hH =>
+theorem not_isHurwitz_hiddenUnstable :
+    ¬ Cslib.ForMathlib.Matrix.IsHurwitz hiddenUnstable.toSystem.A := fun hH =>
   let ⟨P, c, h⟩ := LyapunovCert.exists_check_iff_isHurwitz.2 ⟨by decide +kernel, hH⟩
   Bool.false_ne_true ((hiddenUnstable_no_lyapunov c P).symm.trans h)
 

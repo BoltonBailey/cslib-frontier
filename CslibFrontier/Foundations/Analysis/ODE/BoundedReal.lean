@@ -197,7 +197,7 @@ with `0 ≤ γ`. Then `‖H(i ω)‖ ≤ γ` in the `ℓ²` operator norm for ev
 over `Re s > 0` used to define `‖H‖∞` in [BoydElGhaouiFeronBalakrishnan1994], §2.7.3, is not
 treated here. The usual hypothesis `P ⪰ 0` is not needed for this conclusion; it is needed for
 the time-domain form `LTISystem.integral_output_le`. -/
-theorem norm_transferFunction_le (hA : S.A.IsHurwitz) {γ : ℝ}
+theorem norm_transferFunction_le (hA : Cslib.ForMathlib.Matrix.IsHurwitz S.A) {γ : ℝ}
     (hM : (-S.boundedRealMatrix P (γ ^ 2)).PosSemidef) (hγ : 0 ≤ γ) (ω : ℝ) :
     ‖S.transferFunction (ω * I)‖ ≤ γ :=
   norm_transferFunction_le_of_isUnit hM hγ

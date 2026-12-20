@@ -62,6 +62,15 @@ private theorem euler_eq (f : R⸨X⸩) : euler f = derivative R f * single 1 1 
   ext j
   simp [euler_coeff, coeff_mul_single, derivative_apply, zsmul_eq_mul]
 
+end LaurentSeries
+
+namespace Cslib.ForMathlib.LaurentSeries
+
+open _root_.LaurentSeries HahnSeries Finset Cslib.RingTheory.LaurentSeries
+open scoped LaurentSeries
+
+variable {R : Type*} [CommRing R]
+
 /-- The ordinary Laurent-series derivative satisfies the product rule. -/
 theorem derivative_mul (x y : R⸨X⸩) :
     derivative R (x * y) = derivative R x * y + x * derivative R y := by
@@ -72,6 +81,16 @@ theorem derivative_mul (x y : R⸨X⸩) :
   rw [mul_right_comm ((derivative R) x), ← mul_assoc x, coeff_add,
     coeff_mul_single_add, coeff_mul_single_add, coeff_mul_single_add] at hh
   simpa only [coeff_add, mul_one] using hh
+
+end Cslib.ForMathlib.LaurentSeries
+
+namespace LaurentSeries
+
+open HahnSeries Finset Cslib.RingTheory.LaurentSeries
+open Cslib.ForMathlib.LaurentSeries (derivative_mul)
+open scoped LaurentSeries
+
+variable {R : Type*} [CommRing R]
 
 private theorem euler_pow_succ (x : R⸨X⸩) (m : ℕ) :
     euler (x ^ (m + 1)) = (m + 1 : ℕ) * x ^ m * euler x := by

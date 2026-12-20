@@ -23,7 +23,7 @@ and Nash-Williams exact graph arboricity theorems ([NashWilliams1961]; [Tutte196
 [Edmonds1965Lehman]; [NashWilliams1964]):
 
 * Connected-component partitions (`componentFinpartition`) and cycle-matroid rank/component
-  bridges for `SimpleGraph.cycleMatroid`.
+  bridges for `Cslib.ForMathlib.SimpleGraph.cycleMatroid`.
 * Double-counting `2k`-edge-cut lower bounds, `K_n` partition-cross-edge thresholds, and the
   computable ceiling characterization of `graphArboricity`.
 
@@ -61,6 +61,8 @@ public section
 namespace Cslib.Combinatorics.MatroidDuality
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph
+  (cycleMatroid cycleMatroid_indep_iff cycleMatroid_isBase_iff cycleMatroid_eRk)
 
 universe u
 
@@ -107,11 +109,11 @@ theorem card_parts_componentFinpartition (H : SimpleGraph V) [DecidableRel H.Adj
 `SimpleGraph.fromEdgeSet F`. -/
 theorem cycleMatroid_eRk_finset (G : SimpleGraph V) {F : Finset (Sym2 V)}
     (hF : (F : Set (Sym2 V)) ⊆ G.edgeSet) :
-    G.cycleMatroid.eRk (F : Set (Sym2 V)) =
+    (cycleMatroid G).eRk (F : Set (Sym2 V)) =
       ((Fintype.card V -
         Fintype.card (SimpleGraph.fromEdgeSet (F : Set (Sym2 V))).ConnectedComponent : ℕ) :
           ℕ∞) := by
-  rw [G.cycleMatroid_eRk, inf_of_le_left (SimpleGraph.fromEdgeSet_le_of_subset hF),
+  rw [cycleMatroid_eRk, inf_of_le_left (SimpleGraph.fromEdgeSet_le_of_subset hF),
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
 
 /-- Adjacent vertices `u, w` in `H` lie in a common connected-component part of
@@ -150,22 +152,22 @@ theorem notMem_edgeSet_of_mem_partitionCrossEdges_componentFinpartition {V : Typ
     exact (mem_partitionCrossEdges.mp he).2 ⟨C, hCP, hall⟩
 
 /-- For a connected finite graph `G`, `k` pairwise edge-disjoint spanning trees correspond
-bijectively to `k` pairwise disjoint bases of `G.cycleMatroid`. -/
+bijectively to `k` pairwise disjoint bases of `cycleMatroid G`. -/
 theorem exists_disjoint_spanningTree_iff_isBase {V : Type u} [Finite V]
     {G : SimpleGraph V} (hGconn : G.Connected) (k : ℕ) :
     (∃ T : Fin k → SimpleGraph V,
         (∀ i : Fin k, T i ≤ G ∧ (T i).IsTree) ∧
         Pairwise fun i j => Disjoint (T i).edgeSet (T j).edgeSet) ↔
       ∃ B : Fin k → Set (Sym2 V),
-        (∀ i : Fin k, G.cycleMatroid.IsBase (B i)) ∧
+        (∀ i : Fin k, (cycleMatroid G).IsBase (B i)) ∧
         Pairwise (Function.onFun Disjoint B) := by
   constructor
   · rintro ⟨T, hT, hDisjT⟩
-    exact ⟨fun i => (T i).edgeSet, fun i => (SimpleGraph.cycleMatroid_isBase_iff hGconn).mpr
+    exact ⟨fun i => (T i).edgeSet, fun i => (cycleMatroid_isBase_iff hGconn).mpr
       ⟨SimpleGraph.edgeSet_mono (hT i).1,
         by simpa only [SimpleGraph.fromEdgeSet_edgeSet] using (hT i).2⟩, hDisjT⟩
   · rintro ⟨B, hBase, hDisjB⟩
-    have hB i := (SimpleGraph.cycleMatroid_isBase_iff hGconn).mp (hBase i)
+    have hB i := (cycleMatroid_isBase_iff hGconn).mp (hBase i)
     refine ⟨fun i => SimpleGraph.fromEdgeSet (B i),
       fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hB i).1, (hB i).2⟩, fun i j hij => ?_⟩
     dsimp only
@@ -378,7 +380,7 @@ theorem partitionCrossEdges_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : ℕ)
       omega
 
 /-- Edge-disjoint decompositions of `G` into `k` forests correspond bijectively to partitions of
-`G.edgeFinset` into `k` independent sets of `G.cycleMatroid`. -/
+`G.edgeFinset` into `k` independent sets of `cycleMatroid G`. -/
 theorem exists_forest_partition_iff_cycleMatroid {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
     (∃ F : Fin k → SimpleGraph V,
@@ -386,13 +388,13 @@ theorem exists_forest_partition_iff_cycleMatroid {V : Type u} [Fintype V] [Decid
         (Pairwise fun i j => Disjoint (F i).edgeSet (F j).edgeSet) ∧
         (⋃ i : Fin k, (F i).edgeSet) = G.edgeSet) ↔
       ∃ I : Fin k → Finset (Sym2 V),
-        (∀ i : Fin k, G.cycleMatroid.Indep (I i : Set (Sym2 V))) ∧
+        (∀ i : Fin k, (cycleMatroid G).Indep (I i : Set (Sym2 V))) ∧
         Pairwise (Function.onFun Disjoint I) ∧
         Finset.univ.biUnion I = G.edgeFinset := by
   constructor
   · rintro ⟨F, hF, hDisjF, hUnionF⟩
     refine ⟨fun i => (Set.toFinite (F i).edgeSet).toFinset, fun i => ?_, fun i j hij => ?_, ?_⟩
-    · rw [Set.Finite.coe_toFinset, G.cycleMatroid_indep_iff, SimpleGraph.fromEdgeSet_edgeSet]
+    · rw [Set.Finite.coe_toFinset, cycleMatroid_indep_iff, SimpleGraph.fromEdgeSet_edgeSet]
       exact ⟨SimpleGraph.edgeSet_mono (hF i).1, (hF i).2⟩
     · rw [Function.onFun, ← Finset.disjoint_coe, Set.Finite.coe_toFinset, Set.Finite.coe_toFinset]
       exact hDisjF hij
@@ -400,7 +402,7 @@ theorem exists_forest_partition_iff_cycleMatroid {V : Type u} [Fintype V] [Decid
       simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Set.Finite.mem_toFinset,
         SimpleGraph.mem_edgeFinset, ← hUnionF, Set.mem_iUnion]
   · rintro ⟨I, hInd, hDisjI, hUnionI⟩
-    have hI i := G.cycleMatroid_indep_iff.mp (hInd i)
+    have hI i := (cycleMatroid_indep_iff G).mp (hInd i)
     refine ⟨fun i => SimpleGraph.fromEdgeSet (I i : Set (Sym2 V)),
       fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hI i).1, (hI i).2⟩, fun i j hij => ?_, ?_⟩
     · dsimp only

@@ -646,7 +646,7 @@ private theorem qAdicLiftFinish_eq_of_good {q K : ℕ} (hq : 0 < q)
     qAdicLiftFinish ⟨q, K, RowTable.ofMatrix M, t₀⟩ st = List.ofFn c₀ := by
   obtain ⟨cK, hqPow, -, -, hrec, htarg⟩ := hgood
   have hMinv : M⁻¹.map (Rat.cast : ℚ → ℝ) = (M.map (Rat.cast : ℚ → ℝ))⁻¹ :=
-    Matrix.map_nonsing_inv (Rat.castHom ℝ) M
+    Cslib.ForMathlib.Matrix.map_nonsing_inv (Rat.castHom ℝ) M
   have hMinvR : (M.map (Rat.cast : ℚ → ℝ))⁻¹ * M.map (Rat.cast : ℚ → ℝ) = 1 :=
     Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.mpr
       (((Rat.castHom ℝ).map_det M).symm ▸ Rat.cast_ne_zero.mpr hM))
@@ -801,7 +801,7 @@ theorem qAdicLiftProb_succProb_ge_dual {q K : ℕ} (hq : 0 < q)
   have hMR : BQ⁻¹ᵀ.map (Rat.cast : ℚ → ℝ) = (matR B)⁻¹ᵀ := by
     rw [Matrix.transpose_map,
       show BQ⁻¹.map (Rat.cast : ℚ → ℝ) = (BQ.map (Rat.cast : ℚ → ℝ))⁻¹ from
-        Matrix.map_nonsing_inv (Rat.castHom ℝ) BQ, map_ratCast_matQ B]
+        Cslib.ForMathlib.Matrix.map_nonsing_inv (Rat.castHom ℝ) BQ, map_ratCast_matQ B]
   have hMRinv : ((matR B)⁻¹ᵀ)⁻¹ = (matR B)ᵀ :=
     Matrix.inv_eq_left_inv (by rw [← Matrix.transpose_mul, matR_inv_mul hB, Matrix.transpose_one])
   exact qAdicLiftProb_succProb_ge hq BQ⁻¹ᵀ hMdet t₀ c₀ e₀ he₀_norm

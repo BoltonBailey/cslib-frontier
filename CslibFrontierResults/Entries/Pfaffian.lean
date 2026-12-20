@@ -17,7 +17,7 @@ register_result "cayley-pfaffian-sq" where
   sources := [
     { paper := Cayley1849, theorem := unverified, locator := unverified }
   ]
-  theorems := [Matrix.pfaffian_sq]
+  theorems := [Cslib.ForMathlib.Matrix.pfaffian_sq]
   corollaries := [
     Matrix.pfaffian_stdSkew,
     Cslib.ForMathlib.Matrix.pfaffian_submatrix_perm

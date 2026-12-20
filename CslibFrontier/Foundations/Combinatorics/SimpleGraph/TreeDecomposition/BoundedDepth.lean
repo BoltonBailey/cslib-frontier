@@ -954,7 +954,7 @@ theorem subgraph_treewidth_lemma {G : SimpleGraph V} {d Δ : ℕ}
     obtain ⟨c, hc, ht₀c⟩ := exists_mem_children_of_isDescendant (S.isDescendant_zero t₀) ht₀0
     have hpar_c : S.parent c = 0 := (mem_children.1 hc).2
     have hsubVerts : ∀ w : W i₀, w ∈ S.subtreeVerts c := fun w =>
-      ((hconn i₀) w₀ w).imp_of_adj
+      Cslib.ForMathlib.SimpleGraph.Reachable.imp_of_adj ((hconn i₀) w₀ w)
         (fun _ _ hab ha => mem_subtreeVerts_of_adj ha (by rw [hpar_c]; exact hmissS _) hab)
         (mem_subtreeVerts.2 ⟨t₀, ht₀c, ht₀⟩)
     have hsubBag : ∀ w : W i₀, ∀ j, w ∈ S.bag j → S.IsDescendant j c := fun w j hj =>

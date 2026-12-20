@@ -53,6 +53,7 @@ assert_not_exists Complex
 namespace Cslib.Combinatorics.PlanarAndRotationSystems
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 universe u
 
@@ -140,8 +141,8 @@ private lemma kempe_path_props {H : SimpleGraph V} {v : V}
     rcases List.mem_map.mp hm with ⟨x, -, hx⟩
     exact (Finset.mem_erase.mp x.property).left hx
   have hcols : ∀ x ∈ p.val.support, col x = c₁ ∨ col x = c₂ := fun _ hx =>
-    (p.val.reachable_of_mem_support p.val.start_mem_support hx).imp_of_adj
-      (fun _ _ hxy _ => hxy.right.right) (Or.inl hcu₁)
+    imp_of_adj (p.val.reachable_of_mem_support p.val.start_mem_support hx)
+      (P := fun z => col z = c₁ ∨ col z = c₂) (fun _ _ hxy _ => hxy.right.right) (Or.inl hcu₁)
   have hwalk_adj : ∀ {x y : ↥((Finset.univ.erase v : Finset V) : Set V)}
       (w : (kempeGraph H v col c₁ c₂).Walk x y) (i : ℕ) (hi : i + 1 < w.support.length),
       (kempeGraph H v col c₁ c₂).Adj w.support[i] w.support[i + 1] := by
@@ -187,7 +188,8 @@ private lemma kempe_recolor_of_not_reachable {G : SimpleGraph V} {v : V}
   let col' : ↥(S : Set V) → Fin 5 := fun x =>
     if K.Reachable a x then (if col x = col a then col b else col a) else col x
   have hcol'_in : ∀ x : ↥(S : Set V), K.Reachable a x → col x = col a ∨ col x = col b := fun _ hx =>
-    hx.imp_of_adj (fun _ _ hxy _ => hxy.right.right) (Or.inl rfl)
+    imp_of_adj hx (P := fun z => col z = col a ∨ col z = col b) (fun _ _ hxy _ => hxy.right.right)
+      (Or.inl rfl)
   -- Verify `col'` remains proper on `G \ {v}` and frees color `col a` on all neighbors of `v`.
   have hcol'_valid : ∀ x y : ↥(S : Set V), G.Adj x.val y.val → col' x ≠ col' y := by
     intro x y hxy

@@ -50,7 +50,7 @@ theorem re_neg_of_sq_add_add_one {μ : ℂ} (h : μ ^ 2 + μ + 1 = 0) : μ.re < 
   nlinarith
 
 /-- `Areal` is Hurwitz from the definition: `det (μ I - A) = (μ + 1) (μ² + μ + 1)`. -/
-theorem isHurwitz_Areal : Areal.IsHurwitz := by
+theorem isHurwitz_Areal : Cslib.ForMathlib.Matrix.IsHurwitz Areal := by
   intro μ hμ
   rw [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one, isUnit_iff_isUnit_det, isUnit_iff_ne_zero,
     not_not, det_fin_three] at hμ

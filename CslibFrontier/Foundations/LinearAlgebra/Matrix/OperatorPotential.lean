@@ -84,6 +84,7 @@ public section
 namespace Matrix
 
 open Cslib.ForMathlib.Matrix (conj_le_conj continuousOn_spectrum_matrix inv_le_inv_of_le)
+open Cslib.ForMathlib.Matrix.PosDef (log_det_le_trace_sub_card)
 open Finset Real
 open scoped BigOperators InnerProductSpace MatrixOrder Matrix.Norms.L2Operator
 
@@ -132,7 +133,7 @@ private theorem det_le_trace_div_card_pow [Nonempty ι] {A : Matrix ι ι ℝ} (
   have htr : 0 < A.trace := hA.trace_pos
   set μ : ℝ := A.trace / Fintype.card ι
   have hμ : 0 < μ := div_pos htr hcard
-  have hlog := (hA.smul (inv_pos.mpr hμ)).log_det_le_trace_sub_card
+  have hlog := log_det_le_trace_sub_card (hA.smul (inv_pos.mpr hμ))
   have htr_eq : μ⁻¹ * A.trace = Fintype.card ι := by
     dsimp only [μ]
     field_simp [htr.ne']

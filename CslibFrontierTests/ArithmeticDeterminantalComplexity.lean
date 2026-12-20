@@ -111,7 +111,7 @@ Here `(3 - 1)! = 2 = 0`, so the hypothesis `(n - 1)! ≠ 0` cannot be dropped. -
 example : HasDeterminantalRepresentation (genericMatrix (ZMod 2) 3).permanent 3 ∧
     ¬ 3 ^ 2 ≤ 2 * 3 ∧ (((3 - 1).factorial : ℕ) : ZMod 2) = 0 :=
   ⟨by
-    rw [← Matrix.det_eq_permanent_of_charTwo]
+    rw [← Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo]
     exact hasDeterminantalRepresentation_det 3, by omega, by decide⟩
 
 /-! ### Grenet's upper bound -/

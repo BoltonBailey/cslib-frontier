@@ -69,6 +69,7 @@ namespace Cslib.Combinatorics.Kakeya
 
 open scoped BigOperators
 open Finset
+open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero)
 
 /-! ### 1. Shared binomial-to-asymptotic helpers -/
 
@@ -164,7 +165,7 @@ theorem false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero
   set D := P.totalDegree
   set PD := MvPolynomial.homogeneousComponent D P
   have hPD_hom : PD.IsHomogeneous D := MvPolynomial.homogeneousComponent_isHomogeneous D P
-  have hPD_ne : PD ≠ 0 := MvPolynomial.homogeneousComponent_totalDegree_ne_zero hP_ne
+  have hPD_ne : PD ≠ 0 := homogeneousComponent_totalDegree_ne_zero hP_ne
   by_cases hD : D < r
   · obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr hPD_ne
     have hα_deg : α.sum (fun _ k => k) = D := by

@@ -19,7 +19,8 @@ edges without unpacking walks or rewriting to `Relation.ReflTransGen`.
 
 ## Main results
 
-* `SimpleGraph.Reachable.imp_of_adj`: transport an edge-preserved predicate along reachability.
+* `Cslib.ForMathlib.SimpleGraph.Reachable.imp_of_adj`: transport an edge-preserved predicate along
+  reachability.
 * `SimpleGraph.Reachable.iff_of_adj`: an edge-invariant predicate has the same truth value at
   reachable vertices.
 * `SimpleGraph.Reachable.apply_eq_of_adj`: an edge-invariant function takes the same value at
@@ -32,9 +33,9 @@ edges without unpacking walks or rewriting to `Relation.ReflTransGen`.
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
-variable {V W : Type*} {G : SimpleGraph V}
+variable {V : Type*} {G : _root_.SimpleGraph V}
 
 /-- If `P` is preserved across every edge of `G`, then `P` holds at every vertex reachable from a
 vertex satisfying `P`. -/
@@ -45,22 +46,30 @@ theorem Reachable.imp_of_adj {P : V → Prop} {u v : V} (h : G.Reachable u v)
   | nil => exact hu
   | cons hab _ ih => exact ih (hP hab hu)
 
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
+
+variable {V W : Type*} {G : SimpleGraph V}
+
 /-- If `P` is invariant across every edge of `G`, then `P` has the same truth value at any two
 reachable vertices. -/
 theorem Reachable.iff_of_adj {P : V → Prop} {u v : V} (h : G.Reachable u v)
     (hP : ∀ ⦃a b⦄, G.Adj a b → (P a ↔ P b)) : P u ↔ P v :=
-  ⟨h.imp_of_adj fun _ _ hab => (hP hab).mp, h.symm.imp_of_adj fun _ _ hab => (hP hab).mp⟩
+  ⟨imp_of_adj h fun _ _ hab => (hP hab).mp, imp_of_adj h.symm fun _ _ hab => (hP hab).mp⟩
 
 /-- If `f` is constant across every edge of `G`, then `f` takes the same value at any two reachable
 vertices. -/
 theorem Reachable.apply_eq_of_adj {α : Type*} {f : V → α} {u v : V} (h : G.Reachable u v)
     (hf : ∀ ⦃a b⦄, G.Adj a b → f a = f b) : f u = f v :=
-  h.imp_of_adj (P := fun x => f u = f x) (fun _ _ hab heq => heq.trans (hf hab)) rfl
+  imp_of_adj h (P := fun x => f u = f x) (fun _ _ hab heq => heq.trans (hf hab)) rfl
 
 /-- If `f` sends every edge of `G` to a reachable pair in `H`, then `f` preserves reachability. -/
 theorem Reachable.map_of_adj_reachable {H : SimpleGraph W} {u v : V} (h : G.Reachable u v)
     (f : V → W) (hf : ∀ ⦃a b⦄, G.Adj a b → H.Reachable (f a) (f b)) : H.Reachable (f u) (f v) :=
-  h.imp_of_adj (P := fun x => H.Reachable (f u) (f x)) (fun _ _ hab hr => hr.trans (hf hab)) .rfl
+  imp_of_adj h (P := fun x => H.Reachable (f u) (f x)) (fun _ _ hab hr => hr.trans (hf hab)) .rfl
 
 /-- If `S` is closed under adjacency in `G`, then reachability between vertices of `S` lifts to the
 induced subgraph `G.induce S`. -/
@@ -68,6 +77,6 @@ theorem Reachable.induce_of_closed {S : Set V} {u v : V} (h : G.Reachable u v)
     (hS : ∀ ⦃a b⦄, G.Adj a b → a ∈ S → b ∈ S) (hu : u ∈ S) (hv : v ∈ S) :
     (G.induce S).Reachable ⟨u, hu⟩ ⟨v, hv⟩ :=
   h.elim fun p => ⟨p.induce S fun _ hx =>
-    (p.reachable_of_mem_support p.start_mem_support hx).imp_of_adj hS hu⟩
+    imp_of_adj (p.reachable_of_mem_support p.start_mem_support hx) hS hu⟩
 
 end SimpleGraph

@@ -94,6 +94,7 @@ public section
 namespace Cslib.Combinatorics.MatroidDuality
 
 open scoped BigOperators symmDiff
+open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_ground cycleMatroid_eRk)
 open Cslib.Algorithms.Lean.Matroid (IsCommonIndep card_exchange indep_exchange_chain IsExchSource
   IsExchSink IsExchArc IsExchWalk IsExchAugWalk isExchWalk_parity isExchArc_swap
   symmDiff_of_alt_walk exists_separator_of_not_exists_exchAugWalk unitPartitionMatroid
@@ -1020,12 +1021,12 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
     exact ⟨Fin.elim0, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩
   | succ k' =>
     by_cases hGconn : G.Connected
-    · have heRank : G.cycleMatroid.eRank = ((Fintype.card V - 1 : ℕ) : ℕ∞) := by
-        rw [Matroid.eRank_def, G.cycleMatroid_ground, G.cycleMatroid_eRk,
+    · have heRank : (cycleMatroid G).eRank = ((Fintype.card V - 1 : ℕ) : ℕ∞) := by
+        rw [Matroid.eRank_def, cycleMatroid_ground, cycleMatroid_eRk,
           SimpleGraph.fromEdgeSet_edgeSet, inf_idem, Nat.card_eq_fintype_card,
           SimpleGraph.card_connectedComponent_eq_one_iff.mpr hGconn]
       rw [exists_disjoint_spanningTree_iff_isBase hGconn,
-        exists_disjoint_isBase_iff G.cycleMatroid (Set.toFinite _), G.cycleMatroid_ground, heRank]
+        exists_disjoint_isBase_iff (cycleMatroid G) (Set.toFinite _), cycleMatroid_ground, heRank]
       constructor
       · intro hmat P
         let T := G.edgeFinset \ partitionCrossEdges G P
@@ -1109,7 +1110,7 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
         (⋃ i : Fin k, (F i).edgeSet) = G.edgeSet) ↔
       ∀ S : Finset V, 2 ≤ S.card → (inducedEdgeFinset G S).card ≤ k * (S.card - 1) := by
   rw [exists_forest_partition_iff_cycleMatroid,
-    exists_partition_indep_const_iff G.cycleMatroid k G.edgeFinset]
+    exists_partition_indep_const_iff (cycleMatroid G) k G.edgeFinset]
   constructor
   · intro hmat S hS2
     have hT_set : (inducedEdgeFinset G S : Set (Sym2 V)) ⊆ G.edgeSet :=

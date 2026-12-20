@@ -111,8 +111,8 @@ theorem localUnitaryError_le_two {V : Matrix κ κ ℂ} (hV : V ∈ unitaryGroup
   change ‖f (NormedSpace.normalize v) - NormedSpace.normalize u‖ ≤ 2
   refine (norm_sub_le _ _).trans ?_
   rw [(mem_unitaryGroup_iff_forall_norm_toEuclideanCLM M).mp hM (NormedSpace.normalize v)]
-  exact (add_le_add (NormedSpace.norm_normalize_le_one v)
-    (NormedSpace.norm_normalize_le_one u)).trans_eq (by norm_num)
+  exact (add_le_add (Cslib.ForMathlib.NormedSpace.norm_normalize_le_one v)
+    (Cslib.ForMathlib.NormedSpace.norm_normalize_le_one u)).trans_eq (by norm_num)
 
 /-- Before normalizing, the scaled unitary error is bounded by its normalized counterpart
 and the two relative norm deviations. -/

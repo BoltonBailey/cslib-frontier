@@ -117,6 +117,7 @@ No running-time claim is made in this module.
 -/
 
 open Finset
+open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_ground cycleMatroid_isBase_iff)
 open scoped BigOperators
 
 public section
@@ -1395,14 +1396,14 @@ trees of `G` form a matroid base family. -/
 theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [Fintype G.edgeSet]
     [DecidableEq G.edgeSet] (hconn : G.Connected) :
     IsMatroidBaseFamily (spanningTreeFamily G) := by
-  have hbij : Set.BijOn (Subtype.val : G.edgeSet → Sym2 V) Set.univ G.cycleMatroid.E := by
-    rw [G.cycleMatroid_ground]
+  have hbij : Set.BijOn (Subtype.val : G.edgeSet → Sym2 V) Set.univ (cycleMatroid G).E := by
+    rw [cycleMatroid_ground]
     exact ⟨fun e _ => e.property, Subtype.val_injective.injOn,
       fun e he => ⟨⟨e, he⟩, trivial, rfl⟩⟩
   refine (isMatroidBaseFamily_iff_exists_matroid _).2
-    ⟨G.cycleMatroid.comapOn Set.univ Subtype.val, Matroid.comapOn_ground_eq, fun S => ?_⟩
+    ⟨(cycleMatroid G).comapOn Set.univ Subtype.val, Matroid.comapOn_ground_eq, fun S => ?_⟩
   rw [mem_spanningTreeFamily_iff, Matroid.comapOn_isBase_iff_of_bijOn hbij,
-    and_iff_left (Set.subset_univ _), SimpleGraph.cycleMatroid_isBase_iff hconn,
+    and_iff_left (Set.subset_univ _), cycleMatroid_isBase_iff hconn,
     ← G.edgeSet_edgeSubgraph S, SimpleGraph.fromEdgeSet_edgeSet, SimpleGraph.IsSpanningTree,
     SimpleGraph.edgeSet_subset_edgeSet]
 

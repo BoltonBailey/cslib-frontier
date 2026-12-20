@@ -40,6 +40,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.LTIAcyclicStability
 
 open Set Matrix Cslib.LinearAlgebra Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 /-! ### RC low-pass driving a Sallen–Key stage -/
 
@@ -65,14 +66,14 @@ theorem skCert_ok : (⟨⟨[[1], [2/3, 1]], [3/20000, 13/120000]⟩, ⟨[[1], [0
     LyapunovCert).check 2 sk.A [[3/20000, 1/10000], [1/10000, 7/40000]] = true := by
   decide +kernel
 
-theorem isHurwitz_rc : rc.toSystem.A.IsHurwitz :=
+theorem isHurwitz_rc : IsHurwitz rc.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check rcCert_ok)
 
-theorem isHurwitz_sk : sk.toSystem.A.IsHurwitz :=
+theorem isHurwitz_sk : IsHurwitz sk.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check skCert_ok)
 
 /-- **The cascade is internally stable**, from the two stage certificates only. -/
-theorem isHurwitz_filter : filter.toSystem.A.IsHurwitz := by
+theorem isHurwitz_filter : IsHurwitz filter.toSystem.A := by
   rw [filter, RatLTI.toSystem_series, LTISystem.isHurwitz_reindexState_A_iff,
     LTISystem.isHurwitz_series_A_iff]
   exact ⟨isHurwitz_rc, isHurwitz_sk⟩
@@ -243,7 +244,7 @@ theorem net_stage_re_le (a : ℕᵒᵈ) :
     fin_cases i <;> norm_num [net]
 
 /-- **The network is Hurwitz**, stage by stage (`Matrix.BlockTriangular.isHurwitz_iff`). -/
-theorem isHurwitz_net : net.IsHurwitz :=
+theorem isHurwitz_net : IsHurwitz net :=
   net_blockTriangular.isHurwitz_iff.2 fun a μ hμ => (net_stage_re_le a μ hμ).trans_lt (by norm_num)
 
 /-- **The network decays at the rate `9/10`** (`Matrix.BlockTriangular.exists_norm_le`). -/

@@ -33,6 +33,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.MasonLogConcavity
 
 open Finset Set
+open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_ground cycleMatroid_indep_iff)
 
 /-! ### 1. Uniform Matroid `U_{2, 4}` -/
 
@@ -291,22 +292,22 @@ private theorem spanningForestCount_le_two_eq_choose {V : Type*} [Fintype V]
       isAcyclic_of_card_le_two (hcard.le.trans hk), hcard⟩
 
 -- `K₃` ground set and boundary witnesses (single edge independent, self-loop & 3-cycle dependent).
-example : (⊤ : SimpleGraph (Fin 3)).cycleMatroid.E = (⊤ : SimpleGraph (Fin 3)).edgeSet :=
-  SimpleGraph.cycleMatroid_ground ⊤
+example : (cycleMatroid (⊤ : SimpleGraph (Fin 3))).E = (⊤ : SimpleGraph (Fin 3)).edgeSet :=
+  cycleMatroid_ground ⊤
 
-example : (⊤ : SimpleGraph (Fin 3)).cycleMatroid.Indep {s((0 : Fin 3), (1 : Fin 3))} := by
-  rw [SimpleGraph.cycleMatroid_indep_iff]
+example : (cycleMatroid (⊤ : SimpleGraph (Fin 3))).Indep {s((0 : Fin 3), (1 : Fin 3))} := by
+  rw [cycleMatroid_indep_iff]
   refine ⟨by simp, ?_⟩
   simpa using isAcyclic_of_card_le_two (I := {s((0 : Fin 3), (1 : Fin 3))}) (by decide)
 
-example : ¬ (⊤ : SimpleGraph (Fin 3)).cycleMatroid.Indep {s((0 : Fin 3), (0 : Fin 3))} := by
-  rw [SimpleGraph.cycleMatroid_indep_iff]
+example : ¬ (cycleMatroid (⊤ : SimpleGraph (Fin 3))).Indep {s((0 : Fin 3), (0 : Fin 3))} := by
+  rw [cycleMatroid_indep_iff]
   intro ⟨hsub, _⟩
   have hmem : s((0 : Fin 3), (0 : Fin 3)) ∈ (⊤ : SimpleGraph (Fin 3)).edgeSet := hsub rfl
   simp at hmem
 
-example : ¬ (⊤ : SimpleGraph (Fin 3)).cycleMatroid.Indep (⊤ : SimpleGraph (Fin 3)).edgeSet := by
-  rw [SimpleGraph.cycleMatroid_indep_iff, SimpleGraph.fromEdgeSet_edgeSet]
+example : ¬ (cycleMatroid (⊤ : SimpleGraph (Fin 3))).Indep (⊤ : SimpleGraph (Fin 3)).edgeSet := by
+  rw [cycleMatroid_indep_iff, SimpleGraph.fromEdgeSet_edgeSet]
   intro ⟨_, hacyc⟩
   have hbd := hacyc.ncard_edgeSet_add_one_le_card
   have hcard : ((⊤ : SimpleGraph (Fin 3)).edgeSet).ncard = 3 := by

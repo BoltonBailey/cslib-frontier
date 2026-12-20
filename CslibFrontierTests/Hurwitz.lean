@@ -20,7 +20,8 @@ A `module` client using the public statements only.
   kernel-checked certificate with `P = 1` proves exponential stability, which gives Hurwitz again
   through the converse. The Lyapunov equation `Aᵀ P + P A = -1` has the unique solution
   `P = !![1/2, 1/4; 1/4, 3/4]`, which is positive definite by
-  `Matrix.IsHurwitz.posDef_of_lyapunov_eq`, and every `Q ≻ 0` has exactly one solution `P ≻ 0`.
+  `Cslib.ForMathlib.Matrix.IsHurwitz.posDef_of_lyapunov_eq`, and every `Q ≻ 0` has exactly one
+  solution `P ≻ 0`.
 * A non-Hurwitz matrix: `A = diag (1, -1, -3)` has the unstable eigenvalue `1`, so it is not
   exponentially stable and no `P ≻ 0` solves `Aᵀ P + P A = -1`.
 -/
@@ -30,6 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Hurwitz
 
 open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra
+open Cslib.ForMathlib.Matrix (IsHurwitz isHurwitz_iff_forall_posDef_exists_posDef)
 
 /-! ### A defective Hurwitz matrix -/
 
@@ -50,7 +52,7 @@ abbrev Adef : Matrix (Fin 2) (Fin 2) ℝ := !![-1, 1; 0, -1]
 
 /-- `Adef` is Hurwitz directly from the definition: `det (μ I - A) = (μ + 1)²`, so the only
 eigenvalue is `-1`, a defective double eigenvalue. -/
-theorem isHurwitz_Adef_of_det : Adef.IsHurwitz := by
+theorem isHurwitz_Adef_of_det : IsHurwitz Adef := by
   intro μ hμ
   rw [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one, isUnit_iff_isUnit_det, isUnit_iff_ne_zero,
     not_not, det_fin_two] at hμ
@@ -73,7 +75,7 @@ theorem map_Arows : (ofLists 2 2 Arows).map ((↑) : ℚ → ℝ) = Adef := by
   ext i j
   fin_cases i <;> fin_cases j <;> norm_num [Arows, ofLists_apply, ofList_apply]
 
-theorem isHurwitz_Adef : Adef.IsHurwitz :=
+theorem isHurwitz_Adef : IsHurwitz Adef :=
   isHurwitz_of_isExponentiallyStable <|
     map_Arows ▸ LyapunovCert.isExponentiallyStable_of_check cert_ok
 
@@ -118,7 +120,7 @@ theorem one_mem_spectrum : (1 : ℂ) ∈ spectrum ℂ (Aunst.map (algebraMap ℝ
     diagonal_map (map_zero _), ← diagonal_one, diagonal_sub, det_diagonal, Fin.prod_univ_three]
   simp [d]
 
-theorem not_isHurwitz_Aunst : ¬ Aunst.IsHurwitz := fun h => by
+theorem not_isHurwitz_Aunst : ¬ IsHurwitz Aunst := fun h => by
   have := h 1 one_mem_spectrum
   norm_num at this
 

@@ -38,12 +38,18 @@ counts and identities; they give no native program or instruction-cost certifica
 
 open Finset
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 /-- The complement of a size-`m` subset of `Fin L` has size `L - m`. -/
 theorem card_compl_of_card_eq {L m : ℕ} (Q : Finset (Fin L)) (hQ : Q.card = m) :
     Qᶜ.card = L - m := by
-  rw [Finset.card_compl, Fintype.card_fin, hQ]
+  rw [_root_.Finset.card_compl, Fintype.card_fin, hQ]
+
+end Cslib.ForMathlib.Finset
+
+namespace Finset
+
+open Cslib.ForMathlib.Finset (card_compl_of_card_eq)
 
 variable {L m : ℕ} (Q : Finset (Fin L)) (hQ : Q.card = m)
 

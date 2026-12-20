@@ -41,6 +41,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PositiveRealCertificate
 
 open Complex Matrix Cslib.LinearAlgebra
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 open scoped ComplexOrder
 
 /-! ### A passive RLC one-port -/
@@ -96,7 +97,7 @@ theorem opamp_witness_half : opampWitnessHalf.checkPassivity opamp = true := by 
 theorem opamp_stable : (⟨⟨[[1]], [1]⟩, ⟨[[1]], [2]⟩⟩ : LyapunovCert).check 1 opamp.A [[1]] = true :=
   by decide +kernel
 
-theorem opamp_isHurwitz : opamp.toSystem.A.IsHurwitz :=
+theorem opamp_isHurwitz : IsHurwitz opamp.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check opamp_stable)
 
 /-- **The op-amp model is not passive.** -/
@@ -168,7 +169,7 @@ theorem twoPort_stable :
       [[1, 0], [0, 1]] = true := by
   decide +kernel
 
-theorem twoPort_isHurwitz : twoPort.toSystem.A.IsHurwitz :=
+theorem twoPort_isHurwitz : IsHurwitz twoPort.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check twoPort_stable)
 
 /-- **The two-port is not passive**, although each of its ports is. -/

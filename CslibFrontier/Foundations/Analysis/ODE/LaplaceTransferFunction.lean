@@ -304,7 +304,8 @@ theorem differentiableOn_transferFunction_of_abs_exp_smul_apply_le
 /-- **A stable transfer function is holomorphic past, and bounded on, the closed right
 half-plane.** If `A` is Hurwitz, there is `α > 0` such that each entry of `H` is holomorphic on
 `re s > -α` and bounded on `re s ≥ 0`: there, `H = laplace h + D` with `|h t| ≤ K exp (-α t)`. -/
-theorem exists_norm_transferFunction_le_of_isHurwitz (hA : S.A.IsHurwitz) (i : p) (j : m) :
+theorem exists_norm_transferFunction_le_of_isHurwitz
+    (hA : Cslib.ForMathlib.Matrix.IsHurwitz S.A) (i : p) (j : m) :
     ∃ α > 0, DifferentiableOn ℂ (fun s => S.transferFunction s i j) {s | -α < s.re} ∧
       ∃ K, ∀ s : ℂ, 0 ≤ s.re → ‖S.transferFunction s i j‖ ≤ K := by
   obtain ⟨M, α, hα, h⟩ := hA.isExponentiallyStable

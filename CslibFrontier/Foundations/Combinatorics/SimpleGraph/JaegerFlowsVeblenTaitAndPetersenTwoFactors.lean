@@ -82,6 +82,7 @@ namespace Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors
 
 open scoped BigOperators
 open Internal
+open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_eRk)
 
 /-! ### 1. Forest acyclicity and Nash-Williams–Tutte spanning-tree packing -/
 
@@ -132,11 +133,11 @@ private theorem multiEdgeConn_iff_fromEdgeSet_reachable {n m : ℕ} (G : FinLoop
 
 private theorem multiCycleMatroid_eRk {n m : ℕ} (G : FinLoopMultigraph n m)
     (F : Finset (Fin m)) :
-    (((⊤ : SimpleGraph (Fin n)).cycleMatroid).comapOn Set.univ
+    ((cycleMatroid (⊤ : SimpleGraph (Fin n))).comapOn Set.univ
         (fun e : Fin m => s(G.tail e, G.head e))).eRk (F : Set (Fin m)) =
       ((n - multiCompCount G F : ℕ) : ℕ∞) := by
   rw [Matroid.comapOn, Matroid.restrict_eRk_eq _ (Set.subset_univ _), Matroid.eRk_comap,
-    SimpleGraph.cycleMatroid_eRk, inf_top_eq, Nat.card_fin]
+    cycleMatroid_eRk, inf_top_eq, Nat.card_fin]
   let H := SimpleGraph.fromEdgeSet
     ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))
   have hcc : Nat.card H.ConnectedComponent = multiCompCount G F := by
@@ -160,7 +161,7 @@ private theorem hasDisjointSpanningTrees_of_comp_bound {n m k : ℕ} (hn : 1 ≤
     (hcut : ∀ A : Finset (Fin m), k * (multiCompCount G A - 1) ≤ (Finset.univ \ A).card) :
     HasDisjointSpanningTrees G k := by
   let M : Matroid (Fin m) :=
-    ((⊤ : SimpleGraph (Fin n)).cycleMatroid).comapOn Set.univ
+    (cycleMatroid (⊤ : SimpleGraph (Fin n))).comapOn Set.univ
       (fun e => s(G.tail e, G.head e))
   have huniv_one : multiCompCount G Finset.univ = 1 := by
     have h0 := hcut Finset.univ

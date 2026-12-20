@@ -48,8 +48,8 @@ private theorem chain_of_parameter_zero
   | add P Q hP hQ => simp only [map_add, add_mul, sum_add_distrib, hP, hQ]
   | mul_X P i hP =>
     change δ (ev (P * X i)) = ∑ j, ev _ * _
-    simp only [map_mul, LaurentSeries.derivative_mul, Derivation.leibniz, smul_eq_mul,
-      map_add, add_mul, sum_add_distrib]
+    simp only [map_mul, Cslib.ForMathlib.LaurentSeries.derivative_mul, Derivation.leibniz,
+      smul_eq_mul, map_add, add_mul, sum_add_distrib]
     change δ (ev P) = _ at hP
     rw [hP, hX, sum_mul, mul_sum, add_comm]
     congr 1 <;> apply sum_congr rfl <;> intro j hj <;> ring
@@ -97,7 +97,7 @@ theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [CharP k p] [Per
   have hzero : δ s = 0 := by
     change ev P / ev Q = s at he
     have h := congrArg (fun v : κ⸨X⸩ => δ v) ((div_eq_iff hQ).mp he)
-    rw [hev, LaurentSeries.derivative_mul, hev, mul_zero, add_zero] at h
+    rw [hev, Cslib.ForMathlib.LaurentSeries.derivative_mul, hev, mul_zero, add_zero] at h
     exact (mul_eq_zero.mp h.symm).resolve_right hQ
   have hcoeff := congrArg (fun v : κ⸨X⸩ => v.coeff 0) hzero
   change (LaurentSeries.hasseDeriv κ 1 s).coeff 0 = _ at hcoeff

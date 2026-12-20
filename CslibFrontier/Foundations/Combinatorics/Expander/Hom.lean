@@ -72,6 +72,8 @@ other.
 
 namespace Cslib.RotationMap
 
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
+
 variable {V W X D E : Type*}
 
 /-- A **homomorphism** from `G` to `G'`, rotation maps with the same labels: a map of the vertices
@@ -265,7 +267,7 @@ theorem Hom.reachable_map (φ : Hom G G') {u v : V} (h : G.toSimpleGraph.Reachab
 image of a vertex reachable from `u`. -/
 theorem Hom.exists_reachable_apply_eq (φ : Hom G G') {u : V} {w : W}
     (h : G'.toSimpleGraph.Reachable (φ u) w) : ∃ v, G.toSimpleGraph.Reachable u v ∧ φ v = w :=
-  h.imp_of_adj (P := fun y => ∃ v, G.toSimpleGraph.Reachable u v ∧ φ v = y)
+  imp_of_adj h (P := fun y => ∃ v, G.toSimpleGraph.Reachable u v ∧ φ v = y)
     (fun _ _ ⟨_, i, hxy⟩ ⟨v, huv, hv⟩ =>
       ⟨G.neighbor v i, huv.trans (G.reachable_neighbor v i),
         (φ.neighbor_map v i).symm.trans (hv.symm ▸ hxy)⟩)

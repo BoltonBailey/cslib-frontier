@@ -50,6 +50,7 @@ public section
 namespace Cslib.AffineDisperser
 
 open Module
+open Cslib.ForMathlib.Matrix (det_eq_permanent_of_charTwo)
 
 variable {F : Type*} [Field F]
 
@@ -266,7 +267,7 @@ omit [NeZero n] in
 private theorem permanent_ne_zero_of_isTriangular [CharP F 2] {τ : Fin k → ZMod n}
     (h : IsTriangular a τ) :
     (Matrix.of fun l m : Fin k => a (τ l - (m : ℕ)) ^ 2 ^ (m : ℕ)).permanent ≠ 0 := by
-  rw [← Matrix.det_eq_permanent_of_charTwo, Matrix.det_of_isUpperTriangular]
+  rw [← det_eq_permanent_of_charTwo, Matrix.det_of_isUpperTriangular]
   · exact Finset.prod_ne_zero_iff.2 fun l _ => pow_ne_zero _ (h.1 l)
   · intro l m hml
     simp [h.2 l m hml]
@@ -322,7 +323,7 @@ theorem exists_trace_mul_prod_det_mooreMatrix_ne_zero {ι : Type*} [Fintype ι] 
       ∑ τ' : (i : ι) → Fin (k i) → ZMod n, C τ' * ∏ i, ∏ l, w i l ^ 2 ^ (τ' i l).val := by
     intro w
     rw [FiniteField.algebraMap_trace_eq_sum_pow, hn, Nat.card_zmod]
-    simp_rw [Matrix.det_eq_permanent_of_charTwo, permanent_mooreMatrix_linearizedEval hn]
+    simp_rw [det_eq_permanent_of_charTwo, permanent_mooreMatrix_linearizedEval hn]
     have hrot : ∀ (ρ : ℕ) (i : ι),
         (∑ σ : Fin (k i) → ZMod n, P i σ * ∏ l, w i l ^ 2 ^ (σ l).val) ^ 2 ^ ρ =
           ∑ σ : Fin (k i) → ZMod n,

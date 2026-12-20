@@ -32,13 +32,14 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.TransferFunction
 
 open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 /-! ### A defective stable system -/
 
 /-- The defective matrix over `ℝ`. -/
 abbrev Adef : Matrix (Fin 2) (Fin 2) ℝ := !![-1, 1; 0, -1]
 
-theorem isHurwitz_Adef : Adef.IsHurwitz := by
+theorem isHurwitz_Adef : IsHurwitz Adef := by
   intro μ hμ
   rw [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one, isUnit_iff_isUnit_det, isUnit_iff_ne_zero,
     not_not, det_fin_two] at hμ
@@ -76,7 +77,7 @@ theorem one_mem_spectrum : (1 : ℂ) ∈ spectrum ℂ (hidden.A.map (algebraMap 
     det_diagonal, Fin.prod_univ_three]
   simp [d]
 
-theorem not_isHurwitz_hidden : ¬ hidden.A.IsHurwitz := fun h => by
+theorem not_isHurwitz_hidden : ¬ IsHurwitz hidden.A := fun h => by
   have := h 1 one_mem_spectrum
   norm_num at this
 

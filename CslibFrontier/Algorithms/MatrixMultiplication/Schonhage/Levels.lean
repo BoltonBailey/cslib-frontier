@@ -33,6 +33,7 @@ counts and identities; they give no native program or instruction-cost certifica
 @[expose] public section
 
 open Finset
+open Cslib.ForMathlib.Finset (card_compl_of_card_eq)
 
 namespace Cslib.Algorithms.MatrixMultiplication.Schonhage
 

@@ -53,6 +53,7 @@ only: the Hurwitz property of the two state matrices is a separate certificate (
 public section
 
 open Complex
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 namespace Cslib.LinearAlgebra
 
@@ -162,9 +163,9 @@ the loop with sign (or gain) `σ` is well-posed, and the banded loop-gain check 
 closed loop is internally stable: its state matrix is Hurwitz. -/
 theorem feedback_isHurwitz_of_loopGainCheck {G₁ : RatLTI n₁ 1 1} {G₂ : RatLTI n₂ 1 1}
     {σ : ℚ} {bands : List LoopBand} (hw : G₁.toSystem.WellPosed G₂.toSystem σ)
-    (h₁ : G₁.toSystem.A.IsHurwitz) (h₂ : G₂.toSystem.A.IsHurwitz)
+    (h₁ : IsHurwitz G₁.toSystem.A) (h₂ : IsHurwitz G₂.toSystem.A)
     (h : loopGainCheck G₁ G₂ σ bands = true) :
-    (G₁.toSystem.feedback G₂.toSystem σ hw).A.IsHurwitz := by
+    IsHurwitz (G₁.toSystem.feedback G₂.toSystem σ hw).A := by
   obtain ⟨ρ, hρ, hL⟩ := norm_loop_le_of_loopGainCheck h
   exact LTISystem.feedback_isHurwitz_of_norm_loop_le hw h₁ h₂ hρ hL
 
@@ -177,10 +178,10 @@ test for multiplicative uncertainty; relating the realization to the perturbed p
 loop is client work (see `LTISystem.feedback_isHurwitz_of_norm_le`). -/
 theorem feedback_isHurwitz_of_gainBelowOneCheck {G : RatLTI n 1 1} {bands : List GainBand}
     {k : Type*} [Fintype k] [DecidableEq k] {Δ : LTISystem k (Fin 1) (Fin 1)} {σ : ℝ}
-    (hw : G.toSystem.WellPosed Δ σ) (hG : G.toSystem.A.IsHurwitz) (hΔ : Δ.A.IsHurwitz)
+    (hw : G.toSystem.WellPosed Δ σ) (hG : IsHurwitz G.toSystem.A) (hΔ : IsHurwitz Δ.A)
     (hσ : |σ| ≤ 1) (hΔ1 : ∀ ω : ℝ, ‖Δ.transferFunction (ω * I) 0 0‖ ≤ 1)
     (h : gainBelowOneCheck G bands = true) :
-    (G.toSystem.feedback Δ σ hw).A.IsHurwitz := by
+    IsHurwitz (G.toSystem.feedback Δ σ hw).A := by
   obtain ⟨ρ, hρ, hG1⟩ := norm_le_of_gainBelowOneCheck h
   exact LTISystem.feedback_isHurwitz_of_norm_le hw hG hΔ hσ hρ hG1 hΔ1
 

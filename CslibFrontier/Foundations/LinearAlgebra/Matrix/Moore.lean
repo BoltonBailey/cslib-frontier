@@ -82,7 +82,7 @@ theorem sum_cube_pow_eq_det_mooreMatrix {k : ℕ} (a : F) (u : Fin k → F) :
     rw [add_pow_char_pow, sum_pow_char_pow]
     simp_rw [smul_pow, ZMod.pow_card_pow]
   simp_rw [pow_two_pow_sub_one_eq_prod, hfrob]
-  rw [sum_cube_prod_affine_eq_permanent, Matrix.det_eq_permanent_of_charTwo,
+  rw [sum_cube_prod_affine_eq_permanent, Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo,
     ← Matrix.permanent_transpose]
   rfl
 

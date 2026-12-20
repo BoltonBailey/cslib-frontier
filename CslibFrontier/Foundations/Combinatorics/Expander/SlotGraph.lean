@@ -62,6 +62,7 @@ spectral expanders (`Cslib.RotationMap.spectralExpansion_le_of_preconnected`).
 namespace Cslib.RotationMap
 
 open Finset
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 variable {V D B : Type*}
 
@@ -270,7 +271,7 @@ theorem reachable_slotGraph_iff (hσ : ∀ a b, σ.SameCycle a b) {v w a b : V} 
   have hcycle (u a b : V) : (slotGraph G σ).toSimpleGraph.Reachable (u, a) (u, b) :=
     let ⟨i, hi⟩ := hσ a b
     hi ▸ reachable_slotGraph_zpow G σ u a i
-  exact h.imp_of_adj (P := fun z => ∀ c, (slotGraph G σ).toSimpleGraph.Reachable (v, a) (z, c))
+  exact imp_of_adj h (P := fun z => ∀ c, (slotGraph G σ).toSimpleGraph.Reachable (v, a) (z, c))
     (fun x y hxy hx c => by
       have hswap : (slotGraph G σ).neighbor (x, y) (.inl ()) = (y, x) := by simp [slotSwap, hxy]
       exact (hx y).trans ((hswap ▸ (slotGraph G σ).reachable_neighbor (x, y) (.inl ())).trans

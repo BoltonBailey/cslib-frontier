@@ -44,7 +44,8 @@ A `ContinuousTimeSystem encIn encOut D` solves a function `f : α → β` (or de
 4. **ODE flow, full-dimensional attracting basin, and quantized uniform readout.** The trajectory
    `trajectory a` is a forward integral curve (`IsIntegralCurveOn ... (Set.Ici 0)`) starting from
    `init a` inside a forward-invariant exponentially attracting basin `region a` containing an open
-   neighborhood of `attractor a`, whose Jacobian is `Matrix.IsHurwitz` on every instance. Precision
+   neighborhood of `attractor a`, whose Jacobian is `Cslib.ForMathlib.Matrix.IsHurwitz` on every
+   instance. Precision
    radii satisfy `0 < precision a < 1 / 2`. Output extraction thresholds coordinates at `1 / 2`
    (`thresholdBits`) and applies a `D.paramClass`-uniform discrete decoder `decode`, ruling out
    uncomputable readout collapse (`countable_CP`, `CP_ne_univ`).
@@ -205,7 +206,8 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   /-- Hurwitz stability of the Jacobian at every instance's attractor (ruling out unstable
   saddles on non-reference instances and fixing a positive reference characteristic time). -/
   attractor_hurwitz : ∀ a,
-    (jacobianMatrix (evalField (field (shape a)) (params a)) (attractor a)).IsHurwitz
+    Cslib.ForMathlib.Matrix.IsHurwitz
+      (jacobianMatrix (evalField (field (shape a)) (params a)) (attractor a))
   /-- Uniform bound on the Jacobian spectral radius at every attractor (preventing fast-clock
   local eigenvalue inflation relative to `τ_ref`). -/
   exists_spectralBound : ∃ M : ℝ, ∀ a, ∀ μ ∈ spectrum ℂ

@@ -147,10 +147,10 @@ private theorem parts_outer_of_filter {L m : ℕ} (a : Fin (7 ^ L)) (Q : Finset 
     (outF : Fin (L - m) → Fin 3)
     (hout : ∀ k, (outF k).val =
       (finFunctionFinEquiv.symm a
-        (Qᶜ.orderEmbOfFin (Finset.card_compl_of_card_eq _ hcard) k)).val) :
+        (Qᶜ.orderEmbOfFin (Cslib.ForMathlib.Finset.card_compl_of_card_eq _ hcard) k)).val) :
     (parts L a.val).outer = (finFunctionFinEquiv outF).val := by
   have h1 := filter_digits_of_fin (finFunctionFinEquiv.symm a) Qᶜ (fun d => decide (d < 3))
-    (fun ℓ => by simp [hQ ℓ]) (Finset.card_compl_of_card_eq _ hcard)
+    (fun ℓ => by simp [hQ ℓ]) (Cslib.ForMathlib.Finset.card_compl_of_card_eq _ hcard)
     (fun ℓ => (finFunctionFinEquiv.symm a ℓ).val) id fun _ _ => rfl
   rw [(parts_lists L a.val).2.1, sevenDigits_eq_ofFn]
   have hlist : (List.ofFn fun i : Fin L => a.val / 7 ^ i.val % 7).filter
@@ -192,7 +192,7 @@ private theorem bandValue_eq_array {L m N : ℕ} {α : Type} (hm : m ≤ L) (rig
     (outF : (hcard : Q.card = m) → Fin (L - m) → Fin 3)
     (inF : (hcard : Q.card = m) → Fin m → Fin 2 × Fin 2)
     (houtF : ∀ hcard k, outF hcard k = outerIdx (ofFin (finFunctionFinEquiv.symm a
-      (Qᶜ.orderEmbOfFin (Finset.card_compl_of_card_eq _ hcard) k))))
+      (Qᶜ.orderEmbOfFin (Cslib.ForMathlib.Finset.card_compl_of_card_eq _ hcard) k))))
     (hinF : ∀ hcard k, inF hcard k = innerIdx (ofFin (finFunctionFinEquiv.symm a
       (Q.orderEmbOfFin hcard k))))
     (rhs : ℤ)

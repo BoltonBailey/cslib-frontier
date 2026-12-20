@@ -64,6 +64,7 @@ assert_not_exists Complex
 namespace Cslib.Combinatorics.PlanarAndRotationSystems
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 universe u
 
@@ -392,7 +393,7 @@ lemma three_le_face_card_of_connected {G : SimpleGraph V} [DecidableRel G.Adj]
       rw [Function.iterate_fixed hfix k] at hk
       exact (congrArg (fun z : G.Dart => z.snd) hk).symm
     have hsub : ∀ x : V, x = d.fst ∨ x = d.snd := fun x =>
-      (hconn d.fst x).imp_of_adj (P := fun a => a = d.fst ∨ a = d.snd)
+      imp_of_adj (hconn d.fst x) (P := fun a => a = d.fst ∨ a = d.snd)
         (fun _ c hac ha => by
           rcases ha with rfl | rfl
           · exact Or.inr (hdeg1 d hrot_d c hac)

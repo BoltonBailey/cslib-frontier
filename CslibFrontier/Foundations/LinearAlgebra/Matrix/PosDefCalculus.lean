@@ -32,10 +32,11 @@ index types `ι`:
 * PD-cone spectral lower bound (`Matrix.PosDef.exists_sub_smul_one_posSemidef`) and directional
   openness (`Matrix.PosDef.eventually_posDef_add_smul`).
 * Jacobi's determinant and log-determinant derivative formulas via the Leibniz expansion
-  (`Matrix.hasDerivAt_det_one_add_smul`, `Matrix.hasDerivAt_det_add_smul`,
+  (`Cslib.ForMathlib.Matrix.hasDerivAt_det_one_add_smul`, `Matrix.hasDerivAt_det_add_smul`,
   `Matrix.hasDerivAt_log_det_add_smul`, `Matrix.hasDerivAt_log_det_of_entries`).
 * Eigenvalue `log det` trace inequalities and strict concavity
-  (`Matrix.PosDef.log_det_le_trace_sub_card`, `Matrix.PosDef.log_det_eq_trace_sub_card_iff`,
+  (`Cslib.ForMathlib.Matrix.PosDef.log_det_le_trace_sub_card`,
+  `Cslib.ForMathlib.Matrix.PosDef.log_det_eq_trace_sub_card_iff`,
   `Matrix.PosDef.log_det_sub_log_det_le_trace`,
   `Matrix.PosDef.log_det_sub_log_det_eq_trace_iff`, `Matrix.PosDef.log_det_le_of_le`,
   `Matrix.PosDef.log_det_concave`, `Matrix.PosDef.log_det_strictConcave`).
@@ -141,6 +142,12 @@ theorem PosDef.eventually_posDef_add_smul [Finite ι] {M H : Matrix ι ι ℝ}
 
 end BasicHelpers
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
 section JacobiCalculus
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -151,8 +158,8 @@ theorem hasDerivAt_det_one_add_smul (M : Matrix ι ι ℝ) :
   have hdet_eq : ∀ t : ℝ, ((1 : Matrix ι ι ℝ) + t • M).det =
       ∑ σ : Equiv.Perm ι, (Equiv.Perm.sign σ : ℝ) *
         ∏ i : ι, ((if σ i = i then (1 : ℝ) else 0) + t * M (σ i) i) := fun t => by
-    simp only [det_apply, Units.smul_def, zsmul_eq_mul, Matrix.add_apply, Matrix.smul_apply,
-      Matrix.one_apply, smul_eq_mul]
+    simp only [det_apply, Units.smul_def, zsmul_eq_mul, _root_.Matrix.add_apply,
+      _root_.Matrix.smul_apply, _root_.Matrix.one_apply, smul_eq_mul]
   simp_rw [hdet_eq]
   have hterm : ∀ σ : Equiv.Perm ι,
       HasDerivAt (fun t : ℝ => (Equiv.Perm.sign σ : ℝ) *
@@ -169,7 +176,8 @@ theorem hasDerivAt_det_one_add_smul (M : Matrix ι ι ℝ) :
     by_cases hσ : σ = 1
     · subst hσ
       simp only [ite_true, map_one, Units.val_one, Int.cast_one, one_mul, Equiv.Perm.one_apply,
-        zero_mul, add_zero, smul_eq_mul, Finset.prod_const_one, Matrix.trace, Matrix.diag]
+        zero_mul, add_zero, smul_eq_mul, Finset.prod_const_one, _root_.Matrix.trace,
+        _root_.Matrix.diag]
     · simp only [hσ, ite_false]
       obtain ⟨a, ha⟩ : ∃ a : ι, σ a ≠ a := by
         by_contra! hall
@@ -192,6 +200,16 @@ theorem hasDerivAt_det_one_add_smul (M : Matrix ι ι ℝ) :
     fun σ _ => hterm σ
   simpa only [Finset.sum_ite_eq', Finset.mem_univ, ite_true] using hsum
 
+end JacobiCalculus
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+section JacobiCalculus
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+
 /-- Jacobi's determinant derivative at any invertible matrix `A`:
 `d/dt|_{t=0} det (A + t • H) = det A * tr (A⁻¹ H)`. -/
 theorem hasDerivAt_det_add_smul {A : Matrix ι ι ℝ} (hA : IsUnit A.det) (H : Matrix ι ι ℝ) :
@@ -202,7 +220,7 @@ theorem hasDerivAt_det_add_smul {A : Matrix ι ι ℝ} (hA : IsUnit A.det) (H : 
     rw [← det_mul, Matrix.mul_add, Matrix.mul_one, Matrix.mul_smul, ← Matrix.mul_assoc,
       mul_nonsing_inv _ hA, Matrix.one_mul]
   rw [hEq]
-  exact (hasDerivAt_det_one_add_smul (A⁻¹ * H)).const_mul A.det
+  exact (Cslib.ForMathlib.Matrix.hasDerivAt_det_one_add_smul (A⁻¹ * H)).const_mul A.det
 
 /-- 1D Jacobi formula for `log det` along any line `t ↦ A + t • H` at an invertible matrix `A`:
 `d/dt|_{t=0} log det (A + t • H) = tr (A⁻¹ H)`. -/
@@ -274,6 +292,18 @@ private theorem exists_whitened_posDef {A B : Matrix ι ι ℝ} (hA : A.PosDef) 
     rw [Matrix.trace_mul_cycle C B C, hCsq]
   exact ⟨C, hCpd, hCsq, hSpd, hSdet, hStr⟩
 
+end LogDetInequalities
+
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+section LogDetInequalities
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+
 /-- Fundamental eigenvalue `log det` inequality: `log (det A) ≤ tr A - |ι|` for `A ≻ 0`. -/
 theorem PosDef.log_det_le_trace_sub_card {A : Matrix ι ι ℝ} (hA : A.PosDef) :
     Real.log A.det ≤ A.trace - Fintype.card ι := by
@@ -308,18 +338,30 @@ theorem PosDef.log_det_eq_trace_sub_card_iff {A : Matrix ι ι ℝ} (hA : A.PosD
       ext i j
       by_cases hij : i = j
       · subst hij; simp only [diagonal_apply_eq, Function.comp_apply, RCLike.ofReal_real_eq_id,
-          id_eq, heig, Matrix.one_apply_eq]
-      · simp only [diagonal_apply_ne _ hij, Matrix.one_apply_ne hij]
+          id_eq, heig, _root_.Matrix.one_apply_eq]
+      · simp only [diagonal_apply_ne _ hij, _root_.Matrix.one_apply_ne hij]
     rw [hd, map_one]
   · rintro rfl
-    simp only [Matrix.det_one, Matrix.trace_one, Real.log_one, sub_self]
+    simp only [_root_.Matrix.det_one, _root_.Matrix.trace_one, Real.log_one, sub_self]
+
+end LogDetInequalities
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Cslib.ForMathlib.Matrix.PosDef (log_det_le_trace_sub_card log_det_eq_trace_sub_card_iff)
+
+section LogDetInequalities
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- Relative `log det` inequality: `log (det B) - log (det A) ≤ tr (A⁻¹ B) - |ι|`
 for `A, B ≻ 0`. -/
 theorem PosDef.log_det_sub_log_det_le_trace {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hB : B.PosDef) :
     Real.log B.det - Real.log A.det ≤ (A⁻¹ * B).trace - Fintype.card ι := by
   obtain ⟨_, _, _, hSpd, hSdet, hStr⟩ := exists_whitened_posDef hA hB
-  have h := hSpd.log_det_le_trace_sub_card
+  have h := log_det_le_trace_sub_card hSpd
   rwa [hSdet, hStr, Real.log_div hB.det_pos.ne' hA.det_pos.ne'] at h
 
 /-- Equality in `log (det B) - log (det A) ≤ tr (A⁻¹ B) - |ι|` holds iff `A = B`. -/
@@ -329,7 +371,7 @@ theorem PosDef.log_det_sub_log_det_eq_trace_iff {A B : Matrix ι ι ℝ}
   constructor
   · intro heq
     obtain ⟨C, hCpd, hCsq, hSpd, hSdet, hStr⟩ := exists_whitened_posDef hA hB
-    have hS1 : C * B * C = 1 := hSpd.log_det_eq_trace_sub_card_iff.mp (by
+    have hS1 : C * B * C = 1 := (log_det_eq_trace_sub_card_iff hSpd).mp (by
       rw [hSdet, hStr, Real.log_div hB.det_pos.ne' hA.det_pos.ne']; exact heq)
     have hCinv : C * C⁻¹ = 1 := mul_nonsing_inv C hCpd.det_pos.ne'.isUnit
     have hAB : A⁻¹ * B = 1 := by

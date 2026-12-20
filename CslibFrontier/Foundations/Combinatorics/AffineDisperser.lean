@@ -311,8 +311,8 @@ private theorem sum_cube_traceSym_eq {r t : ℕ} (μ : F) {I₀ : Finset (Fin r)
       ∏ j ∈ I₀, (((∑ q : κ, c q • v q.1 q.2) +ᵥ γ) j) ^ (2 ^ (r + 1 - (j : ℕ)) - 1) =
         ∏ i : I₀, (mooreMatrix (u i)).det := by
     simp_rw [prod_pow_two_pow_sub_one_affine (fun q : κ => v q.1 q.2) γ I₀]
-    rw [Cslib.sum_cube_prod_affine_eq_permanent, ← Matrix.det_eq_permanent_of_charTwo,
-      ← Matrix.det_transpose]
+    rw [Cslib.sum_cube_prod_affine_eq_permanent,
+      ← Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo, ← Matrix.det_transpose]
     have hblock :
         (Matrix.of fun p q : κ => v q.1 q.2 p.1 ^ 2 ^ (p.2 : ℕ)).transpose.BlockTriangular
           Sigma.fst := fun q p hpq => by

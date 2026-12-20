@@ -84,6 +84,7 @@ public section
 namespace Cslib.RingTheory.PowerSeries
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero)
 
 /-! ### Directional affine preprocessing and specialization at $x = 0$ -/
 

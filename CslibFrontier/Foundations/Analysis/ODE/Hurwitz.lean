@@ -18,25 +18,28 @@ import CslibFrontier.Tactic.RealLog
 /-!
 # Hurwitz matrices and the Lyapunov characterization
 
-A real square matrix `A` is *Hurwitz* (`Matrix.IsHurwitz`) when every complex eigenvalue of `A`,
-i.e. every point of the spectrum of `A` read over `ℂ`, has negative real part; equivalently every
-complex root of the characteristic polynomial does (`Matrix.isHurwitz_iff_isRoot_charpoly`). This
-module proves the classical characterizations of Hurwitz matrices for the finite-dimensional real
-linear system `ẋ = A x`, for every `A`, diagonalizable or not:
+A real square matrix `A` is *Hurwitz* (`Cslib.ForMathlib.Matrix.IsHurwitz`) when every complex
+eigenvalue of `A`, i.e. every point of the spectrum of `A` read over `ℂ`, has negative real part;
+equivalently every complex root of the characteristic polynomial does
+(`Matrix.isHurwitz_iff_isRoot_charpoly`). This module proves the classical characterizations of
+Hurwitz matrices for the finite-dimensional real linear system `ẋ = A x`, for every `A`,
+diagonalizable or not:
 
 * **Spectrum and stability.** `A` is Hurwitz iff `ẋ = A x` is exponentially stable in the
   Euclidean norm (`Matrix.isHurwitz_iff_isExponentiallyStable`). More precisely, a decay bound
   `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for all trajectories puts the spectrum in `re μ ≤ -α`
   (`Matrix.re_le_of_forall_norm_le`).
 * **The Lyapunov equation.** If `A` is Hurwitz, then for every `Q` the Lyapunov equation
-  `Aᵀ P + P A = -Q` has exactly one solution (`Matrix.IsHurwitz.existsUnique_lyapunov_eq`); it is
-  symmetric when `Q` is (`Matrix.IsHurwitz.isHermitian_of_lyapunov_eq`) and positive definite
-  when `Q` is (`Matrix.IsHurwitz.posDef_of_lyapunov_eq`); packaged as
-  `Matrix.IsHurwitz.existsUnique_isHermitian_lyapunov_eq` and
-  `Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`. Conversely, `A` is Hurwitz iff every
-  `Q ≻ 0` admits a solution `P ≻ 0` (`Matrix.isHurwitz_iff_forall_posDef_exists_posDef`, and
-  with uniqueness `Matrix.isHurwitz_iff_forall_posDef_existsUnique_posDef`), iff some `P ≻ 0`
-  has `-(Aᵀ P + P A) ≻ 0` (`Matrix.isHurwitz_iff_exists_posDef`).
+  `Aᵀ P + P A = -Q` has exactly one solution
+  (`Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_lyapunov_eq`); it is symmetric when `Q` is
+  (`Cslib.ForMathlib.Matrix.IsHurwitz.isHermitian_of_lyapunov_eq`) and positive definite when `Q`
+  is (`Cslib.ForMathlib.Matrix.IsHurwitz.posDef_of_lyapunov_eq`); packaged as
+  `Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_isHermitian_lyapunov_eq` and
+  `Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`. Conversely, `A` is Hurwitz
+  iff every `Q ≻ 0` admits a solution `P ≻ 0`
+  (`Cslib.ForMathlib.Matrix.isHurwitz_iff_forall_posDef_exists_posDef`, and with uniqueness
+  `Matrix.isHurwitz_iff_forall_posDef_existsUnique_posDef`), iff some `P ≻ 0` has
+  `-(Aᵀ P + P A) ≻ 0` (`Matrix.isHurwitz_iff_exists_posDef`).
 
 When `Q = Cᵀ C`, the solution is the Gramian `∫₀^∞ exp (t Aᵀ) Q exp (t A) dt` entrywise, by
 `Matrix.dotProduct_mulVec_eq_integral`.
@@ -53,9 +56,9 @@ real and imaginary parts of `v` are real initial states, whose trajectories boun
 `exp (t A) v = exp (t μ) ∑_{j < k} tʲ / j! (A - μ)ʲ v`
 (`Matrix.exp_smul_mulVec_eq_of_pow_mulVec_eq_zero`), which tends to `0` when `re μ < 0`. The
 generalized eigenspaces span `ℂⁿ` (`Module.End.iSup_maxGenEigenspace_eq_top`), so
-`exp (t A) → 0` (`Matrix.IsHurwitz.tendsto_exp_smul`). For any bounded operator on a real Banach
-space, `exp (t A) → 0` is equivalent to exponential stability: once `‖exp (T A)‖ ≤ 1/2`, the
-semigroup property gives the rate `log 2 / T`
+`exp (t A) → 0` (`Cslib.ForMathlib.Matrix.IsHurwitz.tendsto_exp_smul`). For any bounded operator
+on a real Banach space, `exp (t A) → 0` is equivalent to exponential stability: once
+`‖exp (T A)‖ ≤ 1/2`, the semigroup property gives the rate `log 2 / T`
 (`ContinuousLinearMap.isExponentiallyStable_iff_tendsto_exp_smul`).
 
 *The Lyapunov equation.* If `Aᵀ X + X A = 0` then `X exp (t A) = exp (-t Aᵀ) X`, so
@@ -66,7 +69,8 @@ semigroup property gives the rate `log 2 / T`
 
 ## Main definitions
 
-* `Matrix.IsHurwitz`: every eigenvalue of the real matrix `A` over `ℂ` has negative real part.
+* `Cslib.ForMathlib.Matrix.IsHurwitz`: every eigenvalue of the real matrix `A` over `ℂ` has
+  negative real part.
 
 ## Main results
 
@@ -78,15 +82,16 @@ semigroup property gives the rate `log 2 / T`
   indefinite `P` puts an eigenvalue in `re μ ≥ ε`
 * `Matrix.isHurwitz_sub_smul_one_iff`: `A - σ • 1` is Hurwitz iff the spectrum lies in `re μ < σ`
 * `Matrix.exists_norm_le_of_forall_re_lt`: the spectrum in `re μ < -α` gives the decay rate `α`
-* `Matrix.IsHurwitz.existsUnique_lyapunov_eq`, `Matrix.IsHurwitz.posDef_of_lyapunov_eq`
+* `Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_lyapunov_eq`,
+  `Cslib.ForMathlib.Matrix.IsHurwitz.posDef_of_lyapunov_eq`
 * `Matrix.existsUnique_lyapunov_eq_of_injective`, `Matrix.transpose_eq_of_lyapunov_eq`: over any
   field, an injective Lyapunov map is bijective, with symmetric solutions for symmetric data
-* `Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`: for rational `A` and `Q` the solution is
-  rational (`Matrix.eq_zero_of_lyapunov_eq_zero_of_map_ratCast`)
+* `Cslib.ForMathlib.Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`: for rational `A` and `Q`
+  the solution is rational (`Matrix.eq_zero_of_lyapunov_eq_zero_of_map_ratCast`)
 * `Matrix.PosSemidef.posDef_of_lyapunov`: `P ⪰ 0` with `Aᵀ P + P A ≺ 0` is `≻ 0`
-* `Matrix.IsHurwitz.existsUnique_isHermitian_lyapunov_eq`,
-  `Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`
-* `Matrix.isHurwitz_iff_forall_posDef_exists_posDef`,
+* `Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_isHermitian_lyapunov_eq`,
+  `Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`
+* `Cslib.ForMathlib.Matrix.isHurwitz_iff_forall_posDef_exists_posDef`,
   `Matrix.isHurwitz_iff_forall_posDef_existsUnique_posDef`, `Matrix.isHurwitz_iff_exists_posDef`
 
 ## References
@@ -164,7 +169,7 @@ theorem isExponentiallyStable_iff_tendsto_exp_smul :
 
 end ContinuousLinearMap
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
@@ -172,13 +177,21 @@ variable {n : Type*} [Fintype n] [DecidableEq n]
 spectrum of `A` read as a complex matrix, has negative real part. Repeated and defective
 eigenvalues are allowed. See `Matrix.isHurwitz_iff_isRoot_charpoly` for the characteristic
 polynomial form. -/
-@[expose] def IsHurwitz (A : Matrix n n ℝ) : Prop :=
+@[expose] def IsHurwitz (A : _root_.Matrix n n ℝ) : Prop :=
   ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < 0
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Cslib.ForMathlib.Matrix (IsHurwitz)
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-- `A` is Hurwitz iff every complex root of its characteristic polynomial has negative real
 part. -/
 theorem isHurwitz_iff_isRoot_charpoly {A : Matrix n n ℝ} :
-    A.IsHurwitz ↔ ∀ μ : ℂ, (A.charpoly.map (algebraMap ℝ ℂ)).IsRoot μ → μ.re < 0 := by
+    IsHurwitz A ↔ ∀ μ : ℂ, (A.charpoly.map (algebraMap ℝ ℂ)).IsRoot μ → μ.re < 0 := by
   simp only [IsHurwitz, mem_spectrum_iff_isRoot_charpoly, charpoly_map]
 
 /-- **The flow on a generalized eigenvector.** If `(M - μ)ᵏ v = 0` for a complex matrix `M`, the
@@ -227,11 +240,19 @@ theorem map_algebraMap_exp_smul (A : Matrix n n ℝ) (t : ℝ) :
     (continuous_id.matrix_map Complex.continuous_ofReal) (t • A)
     ((expSeries_radius_eq_top ℝ (Matrix n n ℝ)).symm ▸ edist_lt_top _ _)
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
 /-- **Hurwitz matrices have decaying flows.** If `A` is Hurwitz, then `exp (t • A) → 0` as
 `t → ∞`. Each generalized eigenvector over `ℂ` decays by
 `Matrix.exp_smul_mulVec_eq_of_pow_mulVec_eq_zero`, and generalized eigenvectors span `ℂⁿ`; no
 diagonalization is used. -/
-theorem IsHurwitz.tendsto_exp_smul {A : Matrix n n ℝ} (hA : A.IsHurwitz) :
+theorem IsHurwitz.tendsto_exp_smul {A : Matrix n n ℝ} (hA : IsHurwitz A) :
     Tendsto (fun t : ℝ => exp (t • A)) atTop (𝓝 0) := by
   set Ac := A.map (algebraMap ℝ ℂ)
   let S : Submodule ℂ (n → ℂ) :=
@@ -292,14 +313,22 @@ theorem IsHurwitz.tendsto_exp_smul {A : Matrix n n ℝ} (hA : A.IsHurwitz) :
     ((continuous_apply i).tendsto _).comp (hcol (Pi.single j 1))
 
 /-- A Hurwitz matrix gives an exponentially stable system `ẋ = A x` in the Euclidean norm. -/
-theorem IsHurwitz.isExponentiallyStable {A : Matrix n n ℝ} (hA : A.IsHurwitz) :
+theorem IsHurwitz.isExponentiallyStable {A : Matrix n n ℝ} (hA : IsHurwitz A) :
     (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable := by
   rw [ContinuousLinearMap.isExponentiallyStable_iff_tendsto_exp_smul]
   have hc : Continuous (toEuclideanCLM (n := n) (𝕜 := ℝ)) :=
     (toEuclideanCLM (n := n) (𝕜 := ℝ)).toAlgEquiv.toLinearEquiv.toLinearMap
       |>.continuous_of_finiteDimensional
-  simpa [Function.comp_def, ← map_smul, ← Cslib.ForMathlib.Matrix.toEuclideanCLM_exp] using
+  simpa [Function.comp_def, ← map_smul, ← toEuclideanCLM_exp] using
     (hc.tendsto 0).comp hA.tendsto_exp_smul
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Cslib.ForMathlib.Matrix (IsHurwitz)
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-- **A decay rate bounds the spectrum.** If every trajectory of `ẋ = A x` on `[0, ∞)` satisfies
 `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, then every eigenvalue `μ` of `A` over `ℂ`
@@ -377,7 +406,7 @@ theorem re_le_of_forall_norm_le {A : Matrix n n ℝ} {M α : ℝ}
 
 /-- **Exponential stability gives a Hurwitz matrix.** -/
 theorem isHurwitz_of_isExponentiallyStable {A : Matrix n n ℝ}
-    (hA : (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable) : A.IsHurwitz := by
+    (hA : (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable) : IsHurwitz A := by
   obtain ⟨M, α, hα, h⟩ := hA
   exact fun μ hμ => (re_le_of_forall_norm_le h hμ).trans_lt (neg_neg_of_pos hα)
 
@@ -385,7 +414,7 @@ theorem isHurwitz_of_isExponentiallyStable {A : Matrix n n ℝ}
 exponentially stable in the Euclidean norm: there are `M` and `α > 0` with
 `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for every trajectory on `[0, ∞)` and every `t ≥ 0`. -/
 theorem isHurwitz_iff_isExponentiallyStable {A : Matrix n n ℝ} :
-    A.IsHurwitz ↔ (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable :=
+    IsHurwitz A ↔ (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable :=
   ⟨IsHurwitz.isExponentiallyStable, isHurwitz_of_isExponentiallyStable⟩
 
 /-- `A - σ • 1` read over `ℂ` is `A` read over `ℂ` plus the scalar `-σ`. -/
@@ -399,7 +428,7 @@ private theorem map_sub_smul_one {A : Matrix n n ℝ} {σ : ℝ} :
 /-- **Shifting the spectrum.** `A - σ • 1` is Hurwitz iff every eigenvalue of `A` over `ℂ` has
 real part less than `σ`. -/
 theorem isHurwitz_sub_smul_one_iff {A : Matrix n n ℝ} {σ : ℝ} :
-    (A - σ • 1).IsHurwitz ↔ ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < σ := by
+    IsHurwitz (A - σ • 1) ↔ ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < σ := by
   rw [IsHurwitz, map_sub_smul_one, ← spectrum.add_singleton_eq, Set.add_singleton,
     Set.forall_mem_image]
   simp only [← sub_eq_add_neg, Complex.sub_re, Complex.ofReal_re, sub_neg]
@@ -456,7 +485,7 @@ Hurwitz. `P` need not be definite and `ε` may have any sign. -/
 theorem exists_mem_spectrum_le_re_of_posSemidef {A P : Matrix n n ℝ} {ε : ℝ}
     (hQ : (-((A - ε • 1)ᵀ * P + P * (A - ε • 1))).PosSemidef) {x₀ : n → ℝ}
     (hx₀ : x₀ ⬝ᵥ P *ᵥ x₀ < 0) : ∃ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), ε ≤ μ.re := by
-  have hB : ¬(A - ε • 1).IsHurwitz := fun hB =>
+  have hB : ¬IsHurwitz (A - ε • 1) := fun hB =>
     not_isAsymptoticallyStable_toEuclideanCLM_of_posSemidef le_rfl
       (by simpa only [zero_smul, sub_zero] using hQ) hx₀
       hB.isExponentiallyStable.isAsymptoticallyStable
@@ -464,19 +493,27 @@ theorem exists_mem_spectrum_le_re_of_posSemidef {A P : Matrix n n ℝ} {ε : ℝ
 
 /-! ### The Lyapunov equation -/
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
 /-- **Uniqueness for the homogeneous Lyapunov equation.** If `A` is Hurwitz and
 `Aᵀ X + X A = 0`, then `X = 0`: `X exp (t A) = exp (-t Aᵀ) X`, so `exp (t Aᵀ) X exp (t A) = X`
 for all `t`, and the left side tends to `0`. `X` need not be symmetric. -/
-theorem IsHurwitz.eq_zero_of_lyapunov_eq_zero {A X : Matrix n n ℝ} (hA : A.IsHurwitz)
+theorem IsHurwitz.eq_zero_of_lyapunov_eq_zero {A X : Matrix n n ℝ} (hA : IsHurwitz A)
     (hX : Aᵀ * X + X * A = 0) : X = 0 := by
   have hF : ∀ t : ℝ, exp (t • Aᵀ) * X * exp (t • A) = X := by
     intro t
     have hsc : SemiconjBy X (t • A) (t • -Aᵀ) := by
       rw [SemiconjBy, mul_smul_comm, smul_mul_assoc, neg_mul, eq_neg_of_add_eq_zero_right hX]
     have hsc' : X * exp (t • A) = exp (t • -Aᵀ) * X := by
-      open scoped Matrix.Norms.Operator in
+      open scoped _root_.Matrix.Norms.Operator in
       exact hsc.exp_right
-    rw [mul_assoc, hsc', ← mul_assoc, ← Matrix.exp_add_of_commute _ _
+    rw [mul_assoc, hsc', ← mul_assoc, ← _root_.Matrix.exp_add_of_commute _ _
       (((Commute.refl Aᵀ).neg_right).smul_left t |>.smul_right t), smul_neg, add_neg_cancel,
       exp_zero, one_mul]
   have hE := hA.tendsto_exp_smul
@@ -485,6 +522,14 @@ theorem IsHurwitz.eq_zero_of_lyapunov_eq_zero {A X : Matrix n n ℝ} (hA : A.IsH
       (continuous_id.matrix_transpose.tendsto 0).comp hE
   exact tendsto_nhds_unique (tendsto_const_nhds.congr fun t => (hF t).symm)
     (by simpa only [zero_mul] using (hET.mul_const X).mul hE)
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Cslib.ForMathlib.Matrix (IsHurwitz)
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
 
 omit [DecidableEq n] in
 /-- **Injective Lyapunov maps are bijective.** Over a field, if `Aᵀ X + X A = 0` only for
@@ -516,13 +561,29 @@ theorem transpose_eq_of_lyapunov_eq {K : Type*} [Field K] {A P Q : Matrix n n K}
       using congrArg transpose hP
   exact (existsUnique_lyapunov_eq_of_injective hA Q).unique hPt hP
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
 /-- **Existence and uniqueness for the Lyapunov equation.** If `A` is Hurwitz, then for every
 real matrix `Q` the Lyapunov equation `Aᵀ P + P A = -Q` has exactly one solution `P` among all
 real matrices: the linear map `P ↦ Aᵀ P + P A` is injective
-(`Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. -/
-theorem IsHurwitz.existsUnique_lyapunov_eq {A : Matrix n n ℝ} (hA : A.IsHurwitz)
+(`Cslib.ForMathlib.Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. -/
+theorem IsHurwitz.existsUnique_lyapunov_eq {A : Matrix n n ℝ} (hA : IsHurwitz A)
     (Q : Matrix n n ℝ) : ∃! P : Matrix n n ℝ, Aᵀ * P + P * A = -Q :=
   existsUnique_lyapunov_eq_of_injective (fun _ => hA.eq_zero_of_lyapunov_eq_zero) Q
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Cslib.ForMathlib.Matrix (IsHurwitz)
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
 
 omit [DecidableEq n] in
 /-- **Injectivity descends to `ℚ`.** If the Lyapunov map of the real cast of a rational matrix
@@ -540,24 +601,40 @@ theorem eq_zero_of_lyapunov_eq_zero_of_map_ratCast {A X : Matrix n n ℚ}
   ext i j
   simpa using congrFun (congrFun h0 i) j
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
 /-- **Rational data give a rational Lyapunov solution.** If a rational matrix `A` is Hurwitz over
 `ℝ`, then for every rational `Q` the Lyapunov equation `Aᵀ P + P A = -Q` has a rational solution
 `P`: the `ℚ`-linear map `P ↦ Aᵀ P + P A` is injective, because its real form is
-(`Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. Read over `ℝ`, `P` is the
-unique real solution of `Matrix.IsHurwitz.existsUnique_lyapunov_eq`. -/
+(`Cslib.ForMathlib.Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. Read over `ℝ`,
+`P` is the unique real solution of `Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_lyapunov_eq`. -/
 theorem IsHurwitz.exists_lyapunov_eq_of_map_ratCast {A : Matrix n n ℚ}
-    (hA : (A.map ((↑) : ℚ → ℝ)).IsHurwitz) (Q : Matrix n n ℚ) :
+    (hA : IsHurwitz (A.map ((↑) : ℚ → ℝ))) (Q : Matrix n n ℚ) :
     ∃ P : Matrix n n ℚ, Aᵀ * P + P * A = -Q :=
   (existsUnique_lyapunov_eq_of_injective (fun _ =>
     eq_zero_of_lyapunov_eq_zero_of_map_ratCast fun _ => hA.eq_zero_of_lyapunov_eq_zero) Q).exists
 
 /-- If `A` is Hurwitz and `Q` is symmetric, the solution of `Aᵀ P + P A = -Q` is symmetric: `Pᵀ`
 solves the same equation. -/
-theorem IsHurwitz.isHermitian_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : A.IsHurwitz)
+theorem IsHurwitz.isHermitian_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : IsHurwitz A)
     (hQ : Q.IsHermitian) (hP : Aᵀ * P + P * A = -Q) : P.IsHermitian := by
   rw [IsHermitian, conjTranspose_eq_transpose_of_trivial]
   exact transpose_eq_of_lyapunov_eq (fun _ => hA.eq_zero_of_lyapunov_eq_zero)
     ((conjTranspose_eq_transpose_of_trivial (A := Q)).symm.trans hQ) hP
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Cslib.ForMathlib.Matrix (IsHurwitz)
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
 
 omit [DecidableEq n] in
 /-- **Semidefinite with a strict Lyapunov inequality is definite.** If `P ⪰ 0` and
@@ -580,11 +657,19 @@ theorem PosSemidef.posDef_of_lyapunov {A P : Matrix n n ℝ} (hP : P.PosSemidef)
   rw [star_trivial, neg_mulVec, dotProduct_neg, h0, neg_zero] at hpos
   exact lt_irrefl _ hpos
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
 /-- **The Lyapunov solution is positive definite.** If `A` is Hurwitz, `Q ≻ 0` and
 `Aᵀ P + P A = -Q`, then `P ≻ 0`. Along `x t = exp (t A) y` the energy `xᵀ P x` is nonincreasing
 and tends to `0`, so `yᵀ P y ≥ 0`; if `yᵀ P y = 0` then `P y = 0`, so
 `yᵀ Q y = -yᵀ (Aᵀ P + P A) y = 0` and `y = 0`. -/
-theorem IsHurwitz.posDef_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : A.IsHurwitz)
+theorem IsHurwitz.posDef_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : IsHurwitz A)
     (hQ : Q.PosDef) (hP : Aᵀ * P + P * A = -Q) : P.PosDef := by
   have hH := hA.isHermitian_of_lyapunov_eq hQ.isHermitian hP
   have hQy : ∀ y : n → ℝ, 0 ≤ y ⬝ᵥ Q *ᵥ y := fun y => by
@@ -606,25 +691,26 @@ theorem IsHurwitz.posDef_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : A.IsHurwi
 
 /-- **The unique symmetric solution.** If `A` is Hurwitz and `Q` is symmetric, the Lyapunov
 equation `Aᵀ P + P A = -Q` has exactly one symmetric solution. It is in fact the only solution
-among all real matrices (`Matrix.IsHurwitz.existsUnique_lyapunov_eq`). -/
-theorem IsHurwitz.existsUnique_isHermitian_lyapunov_eq {A Q : Matrix n n ℝ} (hA : A.IsHurwitz)
+among all real matrices (`Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_lyapunov_eq`). -/
+theorem IsHurwitz.existsUnique_isHermitian_lyapunov_eq {A Q : Matrix n n ℝ} (hA : IsHurwitz A)
     (hQ : Q.IsHermitian) : ∃! P : Matrix n n ℝ, P.IsHermitian ∧ Aᵀ * P + P * A = -Q := by
   obtain ⟨P, hP, huniq⟩ := hA.existsUnique_lyapunov_eq Q
   exact ⟨P, ⟨hA.isHermitian_of_lyapunov_eq hQ hP, hP⟩, fun P' hP' => huniq P' hP'.2⟩
 
 /-- **The unique positive definite solution.** If `A` is Hurwitz and `Q ≻ 0`, the Lyapunov
 equation `Aᵀ P + P A = -Q` has exactly one positive definite solution, and no other solution at
-all (`Matrix.IsHurwitz.existsUnique_lyapunov_eq`). -/
-theorem IsHurwitz.existsUnique_posDef_lyapunov_eq {A Q : Matrix n n ℝ} (hA : A.IsHurwitz)
+all (`Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_lyapunov_eq`). -/
+theorem IsHurwitz.existsUnique_posDef_lyapunov_eq {A Q : Matrix n n ℝ} (hA : IsHurwitz A)
     (hQ : Q.PosDef) : ∃! P : Matrix n n ℝ, P.PosDef ∧ Aᵀ * P + P * A = -Q := by
   obtain ⟨P, hP, huniq⟩ := hA.existsUnique_lyapunov_eq Q
   exact ⟨P, ⟨hA.posDef_of_lyapunov_eq hQ hP, hP⟩, fun P' hP' => huniq P' hP'.2⟩
 
 /-- **Lyapunov's theorem, with the quantifiers explicit.** A real square matrix `A` is Hurwitz iff
 for every positive definite `Q` there is a positive definite `P` with `Aᵀ P + P A = -Q`. The
-solution is then unique among all real matrices (`Matrix.IsHurwitz.existsUnique_lyapunov_eq`). -/
+solution is then unique among all real matrices
+(`Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_lyapunov_eq`). -/
 theorem isHurwitz_iff_forall_posDef_exists_posDef {A : Matrix n n ℝ} :
-    A.IsHurwitz ↔ ∀ Q : Matrix n n ℝ, Q.PosDef → ∃ P : Matrix n n ℝ, P.PosDef ∧
+    IsHurwitz A ↔ ∀ Q : Matrix n n ℝ, Q.PosDef → ∃ P : Matrix n n ℝ, P.PosDef ∧
       Aᵀ * P + P * A = -Q := by
   refine ⟨fun hA Q hQ => ?_, fun h => ?_⟩
   · obtain ⟨P, hP, -⟩ := hA.existsUnique_lyapunov_eq Q
@@ -634,10 +720,18 @@ theorem isHurwitz_iff_forall_posDef_exists_posDef {A : Matrix n n ℝ} :
       isExponentiallyStable_toEuclideanCLM_of_posDef hP
         (by simpa only [hPQ, neg_neg] using PosDef.one)
 
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Cslib.ForMathlib.Matrix (IsHurwitz isHurwitz_iff_forall_posDef_exists_posDef)
+
+variable {n : Type*} [Fintype n] [DecidableEq n]
+
 /-- **Lyapunov's theorem, with uniqueness.** A real square matrix `A` is Hurwitz iff for every
 positive definite `Q` there is exactly one positive definite `P` with `Aᵀ P + P A = -Q`. -/
 theorem isHurwitz_iff_forall_posDef_existsUnique_posDef {A : Matrix n n ℝ} :
-    A.IsHurwitz ↔ ∀ Q : Matrix n n ℝ, Q.PosDef → ∃! P : Matrix n n ℝ, P.PosDef ∧
+    IsHurwitz A ↔ ∀ Q : Matrix n n ℝ, Q.PosDef → ∃! P : Matrix n n ℝ, P.PosDef ∧
       Aᵀ * P + P * A = -Q :=
   ⟨fun hA _ hQ => hA.existsUnique_posDef_lyapunov_eq hQ, fun h =>
     isHurwitz_iff_forall_posDef_exists_posDef.2 fun Q hQ => (h Q hQ).exists⟩
@@ -645,7 +739,7 @@ theorem isHurwitz_iff_forall_posDef_existsUnique_posDef {A : Matrix n n ℝ} :
 /-- **Lyapunov's theorem, existential form.** A real square matrix `A` is Hurwitz iff some
 positive definite `P` has `-(Aᵀ P + P A)` positive definite. -/
 theorem isHurwitz_iff_exists_posDef {A : Matrix n n ℝ} :
-    A.IsHurwitz ↔ ∃ P : Matrix n n ℝ, P.PosDef ∧ (-(Aᵀ * P + P * A)).PosDef := by
+    IsHurwitz A ↔ ∃ P : Matrix n n ℝ, P.PosDef ∧ (-(Aᵀ * P + P * A)).PosDef := by
   refine ⟨fun hA => ?_, fun ⟨P, hP, hQ⟩ =>
     isHurwitz_of_isExponentiallyStable (isExponentiallyStable_toEuclideanCLM_of_posDef hP hQ)⟩
   obtain ⟨P, hP, hPQ⟩ := isHurwitz_iff_forall_posDef_exists_posDef.1 hA 1 PosDef.one

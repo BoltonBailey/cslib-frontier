@@ -136,7 +136,7 @@ the impulse model, not about the exact charge-pump loop, whose pulse width depen
 state (#9896). -/
 theorem isSchurStable_gardnerMap_iff {K₀ Iₚ R₂ C ωᵢ : ℝ} (hK₀ : 0 < K₀) (hIₚ : 0 < Iₚ)
     (hR₂ : 0 < R₂) (hC : 0 < C) (hω : 0 < ωᵢ) :
-    (gardnerMap K₀ Iₚ R₂ C ωᵢ).IsSchurStable ↔
+    Cslib.ForMathlib.Matrix.IsSchurStable (gardnerMap K₀ Iₚ R₂ C ωᵢ) ↔
       K₀ * Iₚ * R₂ / (2 * π) * (R₂ * C) < (ωᵢ * (R₂ * C)) ^ 2 / (π * (π + ωᵢ * (R₂ * C))) := by
   have hπ := Real.pi_pos
   set α := K₀ * Iₚ * R₂ / ωᵢ with hα

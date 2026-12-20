@@ -82,6 +82,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.SchurCertificate
 
 open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra NormedSpace
+open Cslib.ForMathlib.Matrix (IsSchurStable)
 open Cslib.Electrical Cslib.Electrical.Text Cslib.Electrical.ChargePump
 open scoped Real
 
@@ -95,7 +96,7 @@ theorem rot_check : SchurCert.check ⟨⟨[[1], [0, 1]], [1, 1]⟩,
     ⟨[[1], [0, 1]], [(19/100 : ℚ), (19/100 : ℚ)]⟩⟩ 2 rot [[1, 0], [0, 1]] = true := by
   decide +kernel
 
-example : ((ofLists 2 2 rot).map ((↑) : ℚ → ℝ)).IsSchurStable :=
+example : IsSchurStable ((ofLists 2 2 rot).map ((↑) : ℚ → ℝ)) :=
   SchurCert.isSchurStable_of_check rot_check
 
 /-- The rate `9/10` with `P = 1`: the residual vanishes. -/
@@ -543,7 +544,7 @@ theorem box_checkBox : boxCert.checkBox 3 sampledF [0, (3/5 : ℚ)] [(1/10 : ℚ
 
 /-- **Schur stability at the nominal gain.** The sampled map of the impulse model at `K₀` is
 Schur stable, with spectral radius at most `3/5`. -/
-theorem sampled_nominal : (sampledMap 1).IsSchurStable ∧
+theorem sampled_nominal : IsSchurStable (sampledMap 1) ∧
     spectralRadius ℂ ((sampledMap 1).map (algebraMap ℝ ℂ)) ≤ ENNReal.ofReal (3 / 5) := by
   have hθ : ![q, 1] ∈ Icc (fun j : Fin 2 => (([0, 1] : List ℚ).getD j 0 : ℝ))
       (fun j => (([(1/10 : ℚ), 1] : List ℚ).getD j 0 : ℝ)) :=
@@ -561,7 +562,7 @@ private theorem box_mem {κ : ℝ} (hκ : κ ∈ Icc (3 / 5 : ℝ) (7 / 5)) :
 /-- **Schur stability on the gain box.** For every loop gain `κ K₀` with `κ ∈ [0.6, 1.4]`, the
 sampled map of the impulse model is Schur stable, with spectral radius at most `19/20`. -/
 theorem sampled_box {κ : ℝ} (hκ : κ ∈ Icc (3 / 5 : ℝ) (7 / 5)) :
-    (sampledMap κ).IsSchurStable ∧
+    IsSchurStable (sampledMap κ) ∧
       spectralRadius ℂ ((sampledMap κ).map (algebraMap ℝ ℂ)) ≤ ENNReal.ofReal (19 / 20) := by
   rw [sampledMap_eq_toMatrix]
   refine ⟨PolytopeSchurCert.isSchurStable_of_checkBox box_checkBox (by norm_num [boxCert])
@@ -621,7 +622,7 @@ theorem two_checkSegment : twoCert.checkSegment twoQ₁ twoD 3 (sampledF.evalRow
 /-- **Instability at `2 K₀`.** The sampled map of the impulse model at twice the nominal loop
 gain has an eigenvalue of modulus at least `1`, so it is not Schur stable. -/
 theorem sampled_two : (∃ ν ∈ spectrum ℂ ((sampledMap 2).map (algebraMap ℝ ℂ)), 1 ≤ ‖ν‖) ∧
-    ¬(sampledMap 2).IsSchurStable := by
+    ¬IsSchurStable (sampledMap 2) := by
   have hm : sampledMap 2 ∈ segment ℝ ((ofLists 3 3 (sampledF.evalRows 3 ![0, 2])).map
       ((↑) : ℚ → ℝ)) ((ofLists 3 3 (sampledF.evalRows 3 ![(1/10 : ℚ), 2])).map ((↑) : ℚ → ℝ)) := by
     rw [sampledMap_eq_toMatrix]
@@ -676,7 +677,7 @@ loop gain has an eigenvalue of modulus at least `1`, so it is not Schur stable: 
 certificate exists there, in agreement with Gardner's limit `K < 1.533 K₀`. -/
 theorem sampled_eight_fifths :
     (∃ ν ∈ spectrum ℂ ((sampledMap (8 / 5)).map (algebraMap ℝ ℂ)), 1 ≤ ‖ν‖) ∧
-      ¬(sampledMap (8 / 5)).IsSchurStable := by
+      ¬IsSchurStable (sampledMap (8 / 5)) := by
   have hm : sampledMap (8 / 5) ∈ segment ℝ
       ((ofLists 3 3 (sampledF.evalRows 3 ![(1/55 : ℚ), (8/5 : ℚ)])).map ((↑) : ℚ → ℝ))
       ((ofLists 3 3 (sampledF.evalRows 3 ![(1/25 : ℚ), (8/5 : ℚ)])).map ((↑) : ℚ → ℝ)) := by
@@ -782,7 +783,7 @@ theorem crit_checkBox : critCert.checkBox 3 sampledF [(35116320/10^9 : ℚ), (15
   decide +kernel
 
 /-- **Schur stability at `1.5333 K₀`**, with spectral radius at most `0.99996`. -/
-theorem sampled_crit_stable : (sampledMap (15333 / 10000)).IsSchurStable ∧
+theorem sampled_crit_stable : IsSchurStable (sampledMap (15333 / 10000)) ∧
     spectralRadius ℂ ((sampledMap (15333 / 10000)).map (algebraMap ℝ ℂ)) ≤
       ENNReal.ofReal (24999 / 25000) := by
   have hθ : ![q, 15333 / 10000] ∈ Icc
@@ -816,8 +817,8 @@ theorem det_one_add_sampledMap (κ : ℝ) : (1 + sampledMap κ).det =
   ring
 
 /-- **Instability at `1.5334 K₀`**: `det (1 + Φ) < 0`, against the Jury condition
-`Matrix.IsSchurStable.det_one_add_pos`. -/
-theorem sampled_crit_unstable : ¬(sampledMap (15334 / 10000)).IsSchurStable := fun h => by
+`Cslib.ForMathlib.Matrix.IsSchurStable.det_one_add_pos`. -/
+theorem sampled_crit_unstable : ¬IsSchurStable (sampledMap (15334 / 10000)) := fun h => by
   have h1 := h.det_one_add_pos
   have hq := q_mem_Icc_tight
   rw [det_one_add_sampledMap] at h1
@@ -928,7 +929,7 @@ theorem gardner18_iff (κ : ℝ) : gardnerK κ * τ₂ < gardnerLimit ↔ 0 < (1
 /-- **Gardner's Eq. (18) is necessary for the impulse model.** If the sampled map at the gain
 `κ K₀` is Schur stable, then `K τ₂` is below Gardner's limit. This is a theorem about the impulse
 model, not about the exact loop (#9896). -/
-theorem sampled_gardner18 {κ : ℝ} (h : (sampledMap κ).IsSchurStable) :
+theorem sampled_gardner18 {κ : ℝ} (h : IsSchurStable (sampledMap κ)) :
     gardnerK κ * τ₂ < gardnerLimit :=
   (gardner18_iff κ).2 h.det_one_add_pos
 
@@ -955,7 +956,7 @@ theorem gardnerLimit_mem : gardnerK (15333 / 10000) * τ₂ < gardnerLimit ∧
 stable, then `κ < 1.5334`, by Gardner's Eq. (18) (`sampled_gardner18`, `gardnerLimit_mem`). With
 `sampled_crit_stable`, the supremum of the Schur-stable gains of the impulse model is in
 `[1.5333, 1.5334) K₀`. -/
-theorem sampled_lt_of_isSchurStable {κ : ℝ} (h : (sampledMap κ).IsSchurStable) :
+theorem sampled_lt_of_isSchurStable {κ : ℝ} (h : IsSchurStable (sampledMap κ)) :
     κ < 15334 / 10000 := by
   have h1 := (sampled_gardner18 h).trans gardnerLimit_mem.2
   have hτ₂ : 0 < τ₂ := by rw [τ₂]; norm_num [R2, C2]

@@ -95,6 +95,7 @@ systems is not treated.
 public section
 
 open Matrix Mathlib.Tactic.Matrix Polynomial Complex
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 open scoped ComplexOrder
 
 namespace Cslib.LinearAlgebra
@@ -179,7 +180,7 @@ theorem posSemidef_transferFunction_add_conjTranspose_of_isUnit (h : c.check G =
 /-- **Positive realness on the whole axis from an accepted certificate.** If the kernel accepts
 `c` for `G` and `A` is Hurwitz, then `H(i ω) + H(i ω)ᴴ ⪰ 0` for every real `ω`. -/
 theorem posSemidef_transferFunction_add_conjTranspose (h : c.check G = true)
-    (hA : G.toSystem.A.IsHurwitz) (ω : ℝ) :
+    (hA : IsHurwitz G.toSystem.A) (ω : ℝ) :
     (G.toSystem.transferFunction (ω * I) + (G.toSystem.transferFunction (ω * I))ᴴ).PosSemidef :=
   LTISystem.posSemidef_transferFunction_add_conjTranspose hA (sound h).2 ω
 
@@ -270,7 +271,7 @@ private theorem real_or_ne_zero (hω : w.ω ≠ 0 ∨ ∀ j : Fin m, w.im.getD j
 `A` is Hurwitz, and `ω ≠ 0` or the witness phasor `v` is real (every `w.im.getD j 0` is `0`),
 then the solution from the zero initial state driven by `u(t) = Re (v e^{i ω t})`
 (`LTISystem.sinusoid`) has `∫₀ᵀ ⟪u, y⟫ < 0` for every long enough horizon `T`. -/
-theorem exists_integral_lt_zero (h : w.checkPassivity G = true) (hA : G.toSystem.A.IsHurwitz)
+theorem exists_integral_lt_zero (h : w.checkPassivity G = true) (hA : IsHurwitz G.toSystem.A)
     (hω : w.ω ≠ 0 ∨ ∀ j : Fin m, w.im.getD j 0 = 0) {x : ℝ → Fin n → ℝ}
     (hx : G.toSystem.IsSolutionOn (LTISystem.sinusoid (w.vec m) w.ω) x (Set.Ici 0))
     (hx₀ : x 0 = 0) :
@@ -280,7 +281,7 @@ theorem exists_integral_lt_zero (h : w.checkPassivity G = true) (hA : G.toSystem
     (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2 (real_or_ne_zero hω) hx hx₀
 
 /-- **An accepted passivity witness refutes passivity** of a model with Hurwitz `A`. -/
-theorem not_isPassive (h : w.checkPassivity G = true) (hA : G.toSystem.A.IsHurwitz) :
+theorem not_isPassive (h : w.checkPassivity G = true) (hA : IsHurwitz G.toSystem.A) :
     ¬ G.toSystem.IsPassive :=
   LTISystem.not_isPassive_of_re_lt_zero hA
     (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2

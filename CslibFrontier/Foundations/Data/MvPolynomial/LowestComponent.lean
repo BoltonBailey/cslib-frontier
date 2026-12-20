@@ -55,8 +55,8 @@ polynomial.
   when `P` is homogeneous of degree `r`.
 * `MvPolynomial.homogeneousComponent_prod_one_add`: degree-`k` component of `∏ j, (1 + g j)` for
   degree-`1` homogeneous polynomials `g j`.
-* `MvPolynomial.homogeneousComponent_totalDegree_ne_zero`: the top-degree homogeneous component of
-  a nonzero polynomial is nonzero.
+* `Cslib.ForMathlib.MvPolynomial.homogeneousComponent_totalDegree_ne_zero`: the top-degree
+  homogeneous component of a nonzero polynomial is nonzero.
 -/
 
 public section
@@ -337,6 +337,12 @@ theorem linearIndependent_of_homogeneousComponent [CommRing R] {ι : Type*}
   rw [ite_eq_left rfl] at h0
   exact (Finset.mem_filter.1 hi₀).2 h0
 
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
 /-- The top-degree homogeneous component of a nonzero polynomial is nonzero. -/
 theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSemiring R]
     {P : MvPolynomial σ R} (hP : P ≠ 0) :
@@ -350,4 +356,4 @@ theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSemiring R]
     ite_eq_left (show u.degree = P.totalDegree from hu_sup.symm)] at hc
   exact mem_support_iff.mp hu hc
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

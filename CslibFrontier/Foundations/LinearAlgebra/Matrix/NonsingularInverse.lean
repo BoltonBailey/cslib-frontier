@@ -15,13 +15,15 @@ public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 ## Main results
 
-* `Matrix.map_nonsing_inv`: the inverse of a square matrix over a field commutes with a ring
-  homomorphism to a field.
+* `Cslib.ForMathlib.Matrix.map_nonsing_inv`: the inverse of a square matrix over a field commutes
+  with a ring homomorphism to a field.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
@@ -40,4 +42,4 @@ theorem map_nonsing_inv {K L : Type*} [Field K] [Field L] (f : K →+* L)
     ext
     simp
 
-end Matrix
+end Cslib.ForMathlib.Matrix

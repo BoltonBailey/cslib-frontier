@@ -16,24 +16,27 @@ import Mathlib.Combinatorics.Matroid.IndepAxioms
 /-!
 # Graphic (Cycle) Matroid of a Finite Simple Graph
 
-Constructs the cycle (graphic) matroid `SimpleGraph.cycleMatroid` of a simple graph `G` on a finite
-vertex type `V`, with ground set `G.edgeSet` and independent sets the edge subsets `I ⊆ G.edgeSet`
-for which `SimpleGraph.fromEdgeSet I` is acyclic.
+Constructs the cycle (graphic) matroid `Cslib.ForMathlib.SimpleGraph.cycleMatroid` of a simple graph
+`G` on a finite vertex type `V`, with ground set `G.edgeSet` and independent sets the edge subsets
+`I ⊆ G.edgeSet` for which `SimpleGraph.fromEdgeSet I` is acyclic.
 
 For a multigraph given by an endpoint map `ends : E → Sym2 V` (possibly with parallel edges and
 self-loops), pull back the complete graph's cycle matroid via
-`((⊤ : SimpleGraph V).cycleMatroid).comapOn Set.univ ends` so that the ground set is `Set.univ`
-and self-loops remain in the ground set as matroid loops.
+`(Cslib.ForMathlib.SimpleGraph.cycleMatroid (⊤ : SimpleGraph V)).comapOn Set.univ ends` so that the
+ground set is `Set.univ` and self-loops remain in the ground set as matroid loops.
 
 ## Main definitions
 
-* `SimpleGraph.cycleMatroid`: the cycle (graphic) matroid of a finite simple graph `G`.
+* `Cslib.ForMathlib.SimpleGraph.cycleMatroid`: the cycle (graphic) matroid of a finite simple
+  graph `G`.
 
 ## Main results
 
-* `SimpleGraph.cycleMatroid_isBase_iff`: for a connected finite simple graph `G`, the bases of
-  `G.cycleMatroid` are the edge sets of spanning trees of `G`.
-* `SimpleGraph.cycleMatroid_eRk`: the rank of any `F : Set (Sym2 V)` in `G.cycleMatroid` equals
+* `Cslib.ForMathlib.SimpleGraph.cycleMatroid_isBase_iff`: for a connected finite simple graph `G`,
+  the bases of `Cslib.ForMathlib.SimpleGraph.cycleMatroid G` are the edge sets of spanning trees of
+  `G`.
+* `Cslib.ForMathlib.SimpleGraph.cycleMatroid_eRk`: the rank of any `F : Set (Sym2 V)` in
+  `Cslib.ForMathlib.SimpleGraph.cycleMatroid G` equals
   `Nat.card V - Nat.card (fromEdgeSet F ⊓ G).ConnectedComponent`.
 -/
 
@@ -61,12 +64,6 @@ theorem edgeSet_fromEdgeSet_of_subset {V : Type*} {G : SimpleGraph V} {I : Set (
     (hI : I ⊆ G.edgeSet) : (fromEdgeSet I).edgeSet = I := by
   rw [edgeSet_fromEdgeSet, sdiff_eq_left, Set.disjoint_left]
   exact fun e heI heD => G.not_isDiag_of_mem_edgeSet (hI heI) heD
-
-end Cslib.ForMathlib.SimpleGraph
-
-namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} [Finite V]
 
@@ -136,17 +133,17 @@ noncomputable def cycleMatroid (G : SimpleGraph V) : Matroid (Sym2 V) :=
     (cycleMatroid_indep_aug G)
     (fun _ hI => hI.1)).matroid
 
-/-- The ground set of `G.cycleMatroid` is `G.edgeSet`. -/
+/-- The ground set of `cycleMatroid G` is `G.edgeSet`. -/
 @[simp] theorem cycleMatroid_ground (G : SimpleGraph V) :
-    G.cycleMatroid.E = G.edgeSet := by
+    (cycleMatroid G).E = G.edgeSet := by
   classical
   dsimp only [cycleMatroid]
   rw [IndepMatroid.matroid_E, IndepMatroid.ofFinset_E]
 
-/-- An edge set `I` is independent in `G.cycleMatroid` iff `I ⊆ G.edgeSet` and
+/-- An edge set `I` is independent in `cycleMatroid G` iff `I ⊆ G.edgeSet` and
 `SimpleGraph.fromEdgeSet I` is acyclic. -/
 @[simp] theorem cycleMatroid_indep_iff (G : SimpleGraph V) {I : Set (Sym2 V)} :
-    G.cycleMatroid.Indep I ↔ I ⊆ G.edgeSet ∧ (fromEdgeSet I).IsAcyclic := by
+    (cycleMatroid G).Indep I ↔ I ⊆ G.edgeSet ∧ (fromEdgeSet I).IsAcyclic := by
   classical
   dsimp only [cycleMatroid]
   rw [IndepMatroid.matroid_Indep, IndepMatroid.ofFinset_indep']
@@ -158,7 +155,7 @@ noncomputable def cycleMatroid (G : SimpleGraph V) : Matroid (Sym2 V) :=
     exact ⟨hJI.trans hsub, hacyc.anti (fromEdgeSet_mono hJI)⟩
 
 private theorem cycleMatroid_isBasis'_iff (G : SimpleGraph V) {I F : Set (Sym2 V)} :
-    G.cycleMatroid.IsBasis' I F ↔
+    (cycleMatroid G).IsBasis' I F ↔
       I ⊆ F ∩ G.edgeSet ∧
         Maximal (fun H : SimpleGraph V => H ≤ fromEdgeSet F ⊓ G ∧ H.IsAcyclic)
           (fromEdgeSet I) := by
@@ -185,23 +182,23 @@ private theorem cycleMatroid_isBasis'_iff (G : SimpleGraph V) {I F : Set (Sym2 V
       exact edgeSet_mono hle
     exact hIJ.antisymm hJI
 
-/-- For a connected finite simple graph `G`, an edge set `B` is a base of `G.cycleMatroid` iff
+/-- For a connected finite simple graph `G`, an edge set `B` is a base of `cycleMatroid G` iff
 `B ⊆ G.edgeSet` and `SimpleGraph.fromEdgeSet B` is a spanning tree. -/
 theorem cycleMatroid_isBase_iff {G : SimpleGraph V} (hG : G.Connected) {B : Set (Sym2 V)} :
-    G.cycleMatroid.IsBase B ↔ B ⊆ G.edgeSet ∧ (fromEdgeSet B).IsTree := by
+    (cycleMatroid G).IsBase B ↔ B ⊆ G.edgeSet ∧ (fromEdgeSet B).IsTree := by
   rw [← Matroid.isBasis_ground_iff, ← Matroid.isBasis'_iff_isBasis (by rfl),
     cycleMatroid_ground, cycleMatroid_isBasis'_iff, Set.inter_self, fromEdgeSet_edgeSet, inf_idem]
   exact and_congr_right fun hBG =>
     hG.maximal_le_isAcyclic_iff_isTree (fromEdgeSet_le_of_subset hBG)
 
-/-- The rank of an edge set `F` in `G.cycleMatroid` equals
+/-- The rank of an edge set `F` in `cycleMatroid G` equals
 `Nat.card V - Nat.card (fromEdgeSet F ⊓ G).ConnectedComponent`. -/
 theorem cycleMatroid_eRk (G : SimpleGraph V) (F : Set (Sym2 V)) :
-    G.cycleMatroid.eRk F =
+    (cycleMatroid G).eRk F =
       ((Nat.card V - Nat.card (fromEdgeSet F ⊓ G).ConnectedComponent : ℕ) : ℕ∞) := by
-  obtain ⟨I, hI⟩ := G.cycleMatroid.exists_isBasis' F
+  obtain ⟨I, hI⟩ := (cycleMatroid G).exists_isBasis' F
   rw [hI.eRk_eq_encard]
-  obtain ⟨hIsub, hmax⟩ := (G.cycleMatroid_isBasis'_iff).mp hI
+  obtain ⟨hIsub, hmax⟩ := (cycleMatroid_isBasis'_iff G).mp hI
   have hIG : I ⊆ G.edgeSet := hIsub.trans Set.inter_subset_right
   have hreach : (fromEdgeSet I).Reachable = (fromEdgeSet F ⊓ G).Reachable :=
     reachable_eq_of_maximal_isAcyclic (fromEdgeSet I) hmax
@@ -218,6 +215,6 @@ theorem cycleMatroid_eRk (G : SimpleGraph V) (F : Set (Sym2 V)) :
   exact_mod_cast (show I.ncard = Nat.card V - Nat.card (fromEdgeSet F ⊓ G).ConnectedComponent
     by omega)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
 
 end

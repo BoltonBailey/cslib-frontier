@@ -79,6 +79,7 @@ with `Bᵀ P + P B ≺ 0`; the free choice of `ε` makes that unnecessary here.
 public section
 
 open Polynomial
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 namespace Matrix
 
@@ -141,7 +142,7 @@ theorem eq_zero_of_lyapunov_eq_zero_of_add_ne_zero {B X : Matrix n n ℝ}
 /-- **Existence and uniqueness off opposite eigenvalue pairs.** If no two complex eigenvalues of
 the real matrix `B` sum to `0`, then for every `Q` the Lyapunov equation `Bᵀ P + P B = -Q` has
 exactly one real solution; it is symmetric when `Q` is (`Matrix.transpose_eq_of_lyapunov_eq`).
-For a Hurwitz `B` this is `Matrix.IsHurwitz.existsUnique_lyapunov_eq`. -/
+For a Hurwitz `B` this is `Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_lyapunov_eq`. -/
 theorem existsUnique_lyapunov_eq_of_add_ne_zero {B : Matrix n n ℝ}
     (hB : ∀ μ ∈ spectrum ℂ (B.map (algebraMap ℝ ℂ)), ∀ ν ∈ spectrum ℂ (B.map (algebraMap ℝ ℂ)),
       μ + ν ≠ 0)
@@ -153,7 +154,7 @@ theorem existsUnique_lyapunov_eq_of_add_ne_zero {B : Matrix n n ℝ}
 `x`. Otherwise `P ⪰ 0`, hence `P ≻ 0` (`Matrix.PosSemidef.posDef_of_lyapunov`), and Lyapunov's
 theorem (`Matrix.isHurwitz_iff_exists_posDef`) makes `B` Hurwitz. -/
 theorem exists_dotProduct_mulVec_neg_of_not_isHurwitz {B P : Matrix n n ℝ} (hP : P.IsHermitian)
-    (hR : (-(Bᵀ * P + P * B)).PosDef) (hB : ¬B.IsHurwitz) : ∃ x : n → ℝ, x ⬝ᵥ P *ᵥ x < 0 := by
+    (hR : (-(Bᵀ * P + P * B)).PosDef) (hB : ¬IsHurwitz B) : ∃ x : n → ℝ, x ⬝ᵥ P *ᵥ x < 0 := by
   by_contra! hx
   have hpsd : P.PosSemidef := .of_dotProduct_mulVec_nonneg hP (by simpa using hx)
   exact hB (isHurwitz_iff_exists_posDef.2 ⟨P, hpsd.posDef_of_lyapunov hR, hR⟩)
@@ -181,7 +182,7 @@ eigenvalue `μ - ε` in the right half-plane, so not Hurwitz, while no two eigen
 numbers `re (μ₁ + μ₂) / 2` for eigenvalues `μ₁`, `μ₂` of `A`. -/
 private theorem exists_rat_shift {A : Matrix n n ℝ} {μ : ℂ}
     (hμ : μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ))) (hre : 0 < μ.re) :
-    ∃ ε : ℚ, 0 < ε ∧ (ε : ℝ) < μ.re ∧ ¬(A - (ε : ℝ) • 1).IsHurwitz ∧
+    ∃ ε : ℚ, 0 < ε ∧ (ε : ℝ) < μ.re ∧ ¬IsHurwitz (A - (ε : ℝ) • 1) ∧
       ∀ X : Matrix n n ℝ, (A - (ε : ℝ) • 1)ᵀ * X + X * (A - (ε : ℝ) • 1) = 0 → X = 0 := by
   set S := spectrum ℂ (A.map (algebraMap ℝ ℂ))
   have hfin : (Set.image2 (fun a b : ℂ => (a + b).re / 2) S S).Finite :=

@@ -108,6 +108,7 @@ settling check `γ β vmax² ≤ ε² Real.expLower N (2 α T)` therefore certif
 public section
 
 open Set Matrix Mathlib.Tactic.Matrix MeasureTheory
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 namespace Cslib.LinearAlgebra
 
@@ -674,18 +675,19 @@ theorem integrableOn_Ioi_and_integral_eq (h : c.check G = true) :
 /-- **Completeness.** A rational model has an accepted exact energy certificate exactly when it
 is well formed without direct feedthrough (`RatLTI.check`) and `A` is Hurwitz. The observability
 Gramian, the solution `W` of `Aᵀ W + W A = -Cᵀ C`, is rational
-(`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`), so it meets the exact residual check,
-the stability part comes from `LyapunovCert.exists_check_iff_isHurwitz`, and the energy is
-`tr (Bᵀ W B)`, which `integrableOn_Ioi_and_integral_eq` identifies with `∫₀^∞ ‖h t‖_F² dt`. -/
+(`Cslib.ForMathlib.Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`), so it meets the exact
+residual check, the stability part comes from `LyapunovCert.exists_check_iff_isHurwitz`, and the
+energy is `tr (Bᵀ W B)`, which `integrableOn_Ioi_and_integral_eq` identifies with
+`∫₀^∞ ‖h t‖_F² dt`. -/
 theorem exists_check_iff_isHurwitz :
-    (∃ c : EnergyCert, c.check G = true) ↔ G.check = true ∧ G.toSystem.A.IsHurwitz := by
+    (∃ c : EnergyCert, c.check G = true) ↔ G.check = true ∧ IsHurwitz G.toSystem.A := by
   constructor
   · rintro ⟨c, h⟩
     refine ⟨?_, isHurwitz_of_isExponentiallyStable (isExponentiallyStable h)⟩
     simp only [check, Bool.and_eq_true] at h
     exact h.1.1.1.1
   · rintro ⟨hG, hH⟩
-    have hH' : ((ofLists n n G.A).map ((↑) : ℚ → ℝ)).IsHurwitz := hH
+    have hH' : IsHurwitz ((ofLists n n G.A).map ((↑) : ℚ → ℝ)) := hH
     have hA : isShape n n G.A = true := by
       simp only [RatLTI.check, Bool.and_eq_true] at hG
       exact hG.1.1.1.1

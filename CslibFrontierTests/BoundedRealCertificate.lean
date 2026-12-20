@@ -131,8 +131,8 @@ theorem g₁_wf : g₁.check = true := by decide +kernel
 
 /-- **The loop with gain `σ = -7/5` is internally stable**, by small gain:
 `σ² γ₁² γ₂² = 196/225 < 1`. -/
-example : (g₁.toSystem.feedback g₂.toSystem (-7 / 5 : ℚ)
-    (LTISystem.wellPosed_of_D_eq_zero _ _ (g₁.toSystem_D g₁_wf))).A.IsHurwitz := by
+example : Cslib.ForMathlib.Matrix.IsHurwitz (g₁.toSystem.feedback g₂.toSystem (-7 / 5 : ℚ)
+    (LTISystem.wellPosed_of_D_eq_zero _ _ (g₁.toSystem_D g₁_wf))).A := by
   refine BoundedRealCert.feedback_isHurwitz g₁_check g₂_check (by norm_num) _
 
 end CslibFrontierTests.BoundedRealCertificate

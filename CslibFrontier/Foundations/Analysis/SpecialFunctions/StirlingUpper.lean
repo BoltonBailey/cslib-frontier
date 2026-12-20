@@ -28,7 +28,7 @@ public interface.
 
 ## Main results
 
-* `Stirling.factorial_le_stirling`: `n! ≤ exp 1 * √n * (n / exp 1)^n` for `1 ≤ n`.
+* `Cslib.ForMathlib.Stirling.factorial_le_stirling`: `n! ≤ exp 1 * √n * (n / exp 1)^n` for `1 ≤ n`.
 * `Cslib.ForMathlib.Stirling.log_factorial_le_stirling`:
   `Real.log (n!) ≤ n * Real.log n - n + Real.log n / 2 + 1`
   for `1 ≤ n`.
@@ -38,7 +38,9 @@ public section
 
 open scoped Nat
 
-namespace Stirling
+namespace Cslib.ForMathlib.Stirling
+
+open _root_.Stirling
 
 /-- Stirling upper bound `n! ≤ e √n (n / e)^n` for `1 ≤ n`, from the antitonicity of
 `Stirling.stirlingSeq` on positive integers. -/
@@ -60,14 +62,10 @@ theorem factorial_le_stirling {n : ℕ} (hn : 1 ≤ n) :
         rw [Real.sqrt_mul zero_le_two]
         field_simp
 
-/-- At `n = 1`, `Stirling.factorial_le_stirling` is tight (`1 ≤ 1`). -/
+/-- At `n = 1`, `Cslib.ForMathlib.Stirling.factorial_le_stirling` is tight (`1 ≤ 1`). -/
 private example :
     ((1 : ℕ)! : ℝ) ≤ Real.exp 1 * Real.sqrt (1 : ℕ) * (((1 : ℕ) : ℝ) / Real.exp 1) ^ 1 :=
   factorial_le_stirling le_rfl
-
-end Stirling
-
-namespace Cslib.ForMathlib.Stirling
 
 /-- Weak logarithmic form of Stirling's upper bound:
 `log (n!) ≤ n * log n - n + log n / 2 + 1` for `n ≥ 1`. -/
@@ -75,7 +73,7 @@ theorem log_factorial_le_stirling {n : ℕ} (hn : 1 ≤ n) :
     Real.log (n ! : ℝ) ≤ (n : ℝ) * Real.log n - n + Real.log n / 2 + 1 := by
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
   have hlog :=
-    Real.log_le_log (Nat.cast_pos.mpr (Nat.factorial_pos n)) (Stirling.factorial_le_stirling hn)
+    Real.log_le_log (Nat.cast_pos.mpr (Nat.factorial_pos n)) (factorial_le_stirling hn)
   rw [Real.log_mul (by positivity) (by positivity),
     Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_sqrt hn0.le,
     Real.log_pow, Real.log_div hn0.ne' (Real.exp_pos _).ne', Real.log_exp] at hlog

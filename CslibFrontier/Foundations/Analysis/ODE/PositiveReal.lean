@@ -119,6 +119,7 @@ real `P`.
 public section
 
 open Set Matrix Complex MeasureTheory
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 open scoped ComplexOrder
 
 /-- **The Hermitian part of a complex matrix.** `M + Mᴴ` is positive semidefinite iff
@@ -238,7 +239,7 @@ the positive-real matrix is negative semidefinite, then `H(i ω) + H(i ω)ᴴ �
 `ω`. The condition for `Re s > 0` used to define positive realness in
 [BoydElGhaouiFeronBalakrishnan1994], §2.7.2, is not treated here. The hypothesis `P ⪰ 0` is not
 needed for this conclusion. -/
-theorem posSemidef_transferFunction_add_conjTranspose [Finite m] (hA : S.A.IsHurwitz)
+theorem posSemidef_transferFunction_add_conjTranspose [Finite m] (hA : IsHurwitz S.A)
     (hM : (-S.positiveRealMatrix P).PosSemidef) (ω : ℝ) :
     (S.transferFunction (ω * I) + (S.transferFunction (ω * I))ᴴ).PosSemidef :=
   posSemidef_transferFunction_add_conjTranspose_of_isUnit hM
@@ -313,7 +314,7 @@ theorem integral_exp_neg_mul_le {α : ℝ} (hα : 0 < α) (T : ℝ) :
 /-- **The transient decays exponentially.** If `A` is Hurwitz, the power exchanged between the
 sinusoid `Re (v e^{i ω t})` and the free output `C e^{t A} y` is at most `K e^{-α t}` for some
 `α > 0`. -/
-private theorem exists_sinusoid_dotProduct_exp_le (hA : S.A.IsHurwitz) (v : m → ℂ) (ω : ℝ)
+private theorem exists_sinusoid_dotProduct_exp_le (hA : IsHurwitz S.A) (v : m → ℂ) (ω : ℝ)
     (y : n → ℝ) : ∃ K α, 0 ≤ K ∧ 0 < α ∧ ∀ t, 0 ≤ t →
       sinusoid v ω t ⬝ᵥ S.C *ᵥ (NormedSpace.exp (t • S.A) *ᵥ y) ≤ K * Real.exp (-(α * t)) := by
   obtain ⟨M, α, hα, hM⟩ := hA.isExponentiallyStable
@@ -377,7 +378,7 @@ theorem IsSolutionOn.eq_steady_add_exp_smul_mulVec {ω : ℝ} {v : m → ℂ} {a
 steady-state data `a`, `b` of `LTISystem.IsSolutionOn.eq_steady_add_exp_smul_mulVec`: if the
 steady-state power `c ⬝ (C a + D c) + d ⬝ (C b + D d)` is negative, the energy is eventually
 negative. -/
-private theorem exists_integral_lt_zero_of_steady (hA : S.A.IsHurwitz) {ω : ℝ} {v : m → ℂ}
+private theorem exists_integral_lt_zero_of_steady (hA : IsHurwitz S.A) {ω : ℝ} {v : m → ℂ}
     {a b : n → ℝ} (h₁ : S.A *ᵥ a + S.B *ᵥ (fun j => (v j).re) = -ω • b)
     (h₂ : S.A *ᵥ b + S.B *ᵥ (fun j => (v j).im) = ω • a)
     (hρ : (fun j => (v j).re) ⬝ᵥ (S.C *ᵥ a + S.D *ᵥ fun j => (v j).re) +
@@ -439,7 +440,7 @@ from the zero initial state driven by the real sinusoid `u(t) = Re (v e^{i ω t}
 (`LTISystem.sinusoid`) absorbs negative energy over every long horizon:
 `∫₀ᵀ ⟪u, y⟫ < 0` for all `T ≥ T₀`. (At `ω = 0` with `v` not real, the input `Re v` sees only
 part of the phasor power; `LTISystem.not_isPassive_of_re_lt_zero` needs no such condition.) -/
-theorem exists_integral_lt_zero_of_re_lt_zero (hA : S.A.IsHurwitz) {ω : ℝ} {v : m → ℂ}
+theorem exists_integral_lt_zero_of_re_lt_zero (hA : IsHurwitz S.A) {ω : ℝ} {v : m → ℂ}
     (hv : (star v ⬝ᵥ (S.transferFunction (ω * I) *ᵥ v)).re < 0)
     (hω : ω ≠ 0 ∨ ∀ j, (v j).im = 0) {x : ℝ → n → ℝ}
     (hx : S.IsSolutionOn (sinusoid v ω) x (Ici 0)) (hx₀ : x 0 = 0) :
@@ -471,7 +472,7 @@ private theorem not_isPassive_of_forall {ω : ℝ} {v : m → ℂ}
 `Re (v* H(i ω) v) < 0`, then the system is not passive: the sinusoid `Re (v e^{i ω t})` from the
 zero initial state, or at `ω = 0` the constant input `Re v` or `Im v`, violates `∫₀ᵀ ⟪u, y⟫ ≥ 0`
 for long `T`. -/
-theorem not_isPassive_of_re_lt_zero (hA : S.A.IsHurwitz) {ω : ℝ} {v : m → ℂ}
+theorem not_isPassive_of_re_lt_zero (hA : IsHurwitz S.A) {ω : ℝ} {v : m → ℂ}
     (hv : (star v ⬝ᵥ (S.transferFunction (ω * I) *ᵥ v)).re < 0) : ¬ S.IsPassive := by
   obtain ⟨a, b, h₁, h₂, hre, him⟩ :=
     S.exists_re_im_of_isUnit (isUnit_smul_one_sub_map_of_isHurwitz hA (by simp)) v

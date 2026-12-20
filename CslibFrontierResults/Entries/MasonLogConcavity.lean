@@ -32,7 +32,8 @@ register_result "mason-second-conjecture-matroid-ultra-log-concavity" where
   scope := "For every finite matroid M : Matroid α ([M.Finite]) and every integer k ≥ 1, \
     (k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤ k * (M.indepCount k) ^ 2, proved \
     via the rational combinatorial contraction atlas over ℚ. Specializing to the cycle matroid \
-    SimpleGraph.cycleMatroid G of any finite simple graph G ([Finite V]) yields the same \
+    Cslib.ForMathlib.SimpleGraph.cycleMatroid G of any finite simple graph G ([Finite V]) yields \
+    the same \
     ultra-log-concavity bound for SimpleGraph.spanningForestCount G k (all k-edge acyclic \
     spanning subgraphs H ≤ G). Establishes Mason's second conjecture, not Mason's third \
     conjecture with the additional (n - k + 1) / (n - k) factor."

@@ -100,6 +100,7 @@ feedback realization here with that perturbed plant–controller loop is left to
 public section
 
 open Set Matrix Filter Complex
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 namespace LTISystem
 
@@ -261,7 +262,7 @@ theorem det_closeLoop (S : LTISystem n m p) (J : Matrix m p ℝ) (hJ : IsUnit (1
   abel
 
 /-- `s I - A` is invertible on the closed right half-plane when `A` is Hurwitz. -/
-theorem isUnit_smul_one_sub_map_of_isHurwitz {A : Matrix n n ℝ} (hA : A.IsHurwitz) {s : ℂ}
+theorem isUnit_smul_one_sub_map_of_isHurwitz {A : Matrix n n ℝ} (hA : IsHurwitz A) {s : ℂ}
     (hs : 0 ≤ s.re) : IsUnit (s • (1 : Matrix n n ℂ) - A.map (algebraMap ℝ ℂ)) := by
   by_contra h
   have hmem : s ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) := by
@@ -272,9 +273,9 @@ omit [DecidableEq p] in
 /-- **Internal stability of static output feedback from its characteristic equation.** If `A` is
 Hurwitz and `det (1 - J H(s)) ≠ 0` on `re s ≥ 0`, the closed loop is internally stable. -/
 theorem closeLoop_isHurwitz_of_det_ne_zero (S : LTISystem n m p) (J : Matrix m p ℝ)
-    (hJ : IsUnit (1 - J * S.D)) (hA : S.A.IsHurwitz)
+    (hJ : IsUnit (1 - J * S.D)) (hA : IsHurwitz S.A)
     (hL : ∀ s : ℂ, 0 ≤ s.re → det (1 - J.map (algebraMap ℝ ℂ) * S.transferFunction s) ≠ 0) :
-    (S.closeLoop J hJ).A.IsHurwitz := by
+    IsHurwitz (S.closeLoop J hJ).A := by
   intro μ hμ
   by_contra hre
   have hre : 0 ≤ μ.re := not_lt.1 hre
@@ -304,8 +305,8 @@ private theorem map_loopMatrix (σ : ℝ) :
 
 /-- The state matrix of two systems side by side is Hurwitz when both are. -/
 private theorem isHurwitz_blockDiag {m₁ m₂ p₁ p₂ : Type*} {S₁ : LTISystem n₁ m₁ p₁}
-    {S₂ : LTISystem n₂ m₂ p₂} (h₁ : S₁.A.IsHurwitz) (h₂ : S₂.A.IsHurwitz) :
-    (blockDiag S₁ S₂).A.IsHurwitz := by
+    {S₂ : LTISystem n₂ m₂ p₂} (h₁ : IsHurwitz S₁.A) (h₂ : IsHurwitz S₂.A) :
+    IsHurwitz (blockDiag S₁ S₂).A := by
   intro μ hμ
   by_contra hre
   have hre : 0 ≤ μ.re := not_lt.1 hre
@@ -354,10 +355,10 @@ theorem det_feedback (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p m) (σ
 `A₂` are Hurwitz, the loop is well-posed and `det (1 - σ H₂(s) H₁(s)) ≠ 0` on `re s ≥ 0`, then
 every eigenvalue of the closed-loop state matrix has negative real part. -/
 theorem feedback_isHurwitz_of_det_ne_zero {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p m}
-    {σ : ℝ} (h : S₁.WellPosed S₂ σ) (h₁ : S₁.A.IsHurwitz) (h₂ : S₂.A.IsHurwitz)
+    {σ : ℝ} (h : S₁.WellPosed S₂ σ) (h₁ : IsHurwitz S₁.A) (h₂ : IsHurwitz S₂.A)
     (hL : ∀ s : ℂ, 0 ≤ s.re →
       det (1 - (σ : ℂ) • (S₂.transferFunction s * S₁.transferFunction s)) ≠ 0) :
-    (S₁.feedback S₂ σ h).A.IsHurwitz := by
+    IsHurwitz (S₁.feedback S₂ σ h).A := by
   refine closeLoop_isHurwitz_of_det_ne_zero _ _ _ (isHurwitz_blockDiag h₁ h₂) fun s hs => ?_
   rw [transferFunction_blockDiag S₁ S₂ (isUnit_smul_one_sub_map_of_isHurwitz h₁ hs)
     (isUnit_smul_one_sub_map_of_isHurwitz h₂ hs), map_loopMatrix, det_one_sub_loop]
@@ -406,10 +407,10 @@ real `ω`, with `ρ < 1`, then the closed loop is internally stable: its state m
 The hypothesis bounds the loop transfer function on the imaginary axis, which is weaker than
 bounding the product of the two peak gains. -/
 theorem feedback_isHurwitz_of_norm_loop_le {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p m}
-    {σ ρ : ℝ} (h : S₁.WellPosed S₂ σ) (h₁ : S₁.A.IsHurwitz) (h₂ : S₂.A.IsHurwitz) (hρ : ρ < 1)
+    {σ ρ : ℝ} (h : S₁.WellPosed S₂ σ) (h₁ : IsHurwitz S₁.A) (h₂ : IsHurwitz S₂.A) (hρ : ρ < 1)
     (hL : ∀ ω : ℝ, ‖(σ : ℂ) * (S₂.transferFunction (ω * I) default default *
       S₁.transferFunction (ω * I) default default)‖ ≤ ρ) :
-    (S₁.feedback S₂ σ h).A.IsHurwitz := by
+    IsHurwitz (S₁.feedback S₂ σ h).A := by
   obtain ⟨α₁, hα₁, hd₁, K₁, hK₁⟩ :=
     S₁.exists_norm_transferFunction_le_of_isHurwitz h₁ (default : p) (default : m)
   obtain ⟨α₂, hα₂, hd₂, K₂, hK₂⟩ :=
@@ -449,11 +450,11 @@ internally stabilized plant. Identifying a particular feedback realization with 
 plant–controller loop, up to a similarity of state and an exchange of signals, is client work
 and is not done here; nor is the converse half of the cited theorem. -/
 theorem feedback_isHurwitz_of_norm_le {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p m}
-    {σ ρ : ℝ} (h : S₁.WellPosed S₂ σ) (h₁ : S₁.A.IsHurwitz) (h₂ : S₂.A.IsHurwitz)
+    {σ ρ : ℝ} (h : S₁.WellPosed S₂ σ) (h₁ : IsHurwitz S₁.A) (h₂ : IsHurwitz S₂.A)
     (hσ : |σ| ≤ 1) (hρ : ρ < 1)
     (hS₁ : ∀ ω : ℝ, ‖S₁.transferFunction (ω * I) default default‖ ≤ ρ)
     (hS₂ : ∀ ω : ℝ, ‖S₂.transferFunction (ω * I) default default‖ ≤ 1) :
-    (S₁.feedback S₂ σ h).A.IsHurwitz := by
+    IsHurwitz (S₁.feedback S₂ σ h).A := by
   refine feedback_isHurwitz_of_norm_loop_le h h₁ h₂ hρ fun ω => ?_
   have hρ0 : 0 ≤ ρ := (norm_nonneg _).trans (hS₁ 0)
   rw [norm_mul, norm_mul, Complex.norm_real, Real.norm_eq_abs]

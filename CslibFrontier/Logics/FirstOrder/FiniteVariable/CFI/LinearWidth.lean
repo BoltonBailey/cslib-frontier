@@ -84,6 +84,7 @@ lower bound of Cai, Fürer, and Immerman ([CaiFurerImmerman1992], Section 6):
 public section
 
 open FirstOrder Language Structure SimpleGraph
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 namespace SimpleGraph
 
@@ -462,7 +463,7 @@ private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (e
       rw [Walk.support_reverse, List.mem_reverse] at hx
       exact hp x hx
     have hv_in_A : v ∈ A :=
-      (p.reverse.induce Sᶜ hp_rev).reachable.imp_of_adj (P := fun x => x.val ∈ A)
+      imp_of_adj (p.reverse.induce Sᶜ hp_rev).reachable (P := fun x => x.val ∈ A)
         (fun a b hab ha => hA_closed a.val ha b.val b.property hab) hwA
     exact hvA hv_in_A
   let A' := A ∪ C

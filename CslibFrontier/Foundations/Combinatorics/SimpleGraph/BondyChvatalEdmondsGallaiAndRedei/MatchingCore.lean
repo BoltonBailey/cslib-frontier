@@ -86,6 +86,7 @@ public section
 namespace Cslib.Combinatorics.HamiltonianAndGallai
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 universe u
 
@@ -303,7 +304,7 @@ lemma mem_iterInducedNbh_iff_reachable
       exact ⟨hv, SimpleGraph.Reachable.refl _⟩
     exact (mem_iterInducedNbh_reachable G S hv S.card {v} hA w hmem).snd
   · intro hreach
-    exact hreach.imp_of_adj (P := fun x => x.val ∈ iterInducedNbh G S S.card {v})
+    exact imp_of_adj hreach (P := fun x => x.val ∈ iterInducedNbh G S S.card {v})
       (fun x y hadj hx => iterInducedNbh_closed_of_card G S hv x.val hx y.val y.property hadj)
       (subset_iterInducedNbh G S S.card {v} (Finset.mem_singleton_self v))
 

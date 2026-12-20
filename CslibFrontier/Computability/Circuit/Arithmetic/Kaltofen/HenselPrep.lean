@@ -194,7 +194,7 @@ private lemma exists_shear_top_ne_zero {F : Type*} [Field F] [Infinite F] {m : �
         (MvPolynomial.homogeneousComponent p.totalDegree p) ≠ 0 := by
   obtain ⟨v, hv⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero
     (mul_ne_zero (MvPolynomial.X_ne_zero 0)
-      (MvPolynomial.homogeneousComponent_totalDegree_ne_zero hp))
+      (Cslib.ForMathlib.MvPolynomial.homogeneousComponent_totalDegree_ne_zero hp))
   rw [map_mul, MvPolynomial.eval_X] at hv
   refine ⟨fun i ↦ (v 0)⁻¹ * v i.succ, ?_⟩
   rw [show Fin.cons (1 : F) (fun i ↦ (v 0)⁻¹ * v i.succ) = (v 0)⁻¹ • v from

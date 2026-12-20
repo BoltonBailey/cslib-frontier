@@ -36,6 +36,7 @@ public section
 namespace Cslib.Complexity.Graph.PolygonalDrawing
 
 open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 private theorem reach_declared {G : Graph} (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     {V : Set ℕ} {K : SimpleGraph V} (hK : ∀ {x y}, K.Adj x y → G.toSimpleGraph.Adj x.val y.val)
@@ -51,7 +52,7 @@ private theorem reach_declared {G : Graph} (hG : ∀ v ∈ G.incidenceVertices, 
     (G.induced.induce (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Reachable
       ⟨⟨x.val, hx⟩, hT x hx⟩ ⟨⟨z.val, hz⟩, hT z hz⟩
   suffices P y from this.2
-  refine h.imp_of_adj (P := P) (fun a b hab ⟨_, hra⟩ => ?_) ⟨hx, .rfl⟩
+  refine imp_of_adj h (P := P) (fun a b hab ⟨_, hra⟩ => ?_) ⟨hx, .rfl⟩
   obtain ⟨d, _, hd⟩ := Dart.exists_of_adj (hK hab)
   have hb : b.val ∈ G.vertices := hd ▸ RotationSystem.vertex_mem hG d.reverse
   exact ⟨hb, hra.trans (SimpleGraph.Adj.reachable (G := G.induced.induce _) (hK hab))⟩

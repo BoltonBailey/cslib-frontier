@@ -42,6 +42,7 @@ public section
 namespace MvPolynomial
 
 open Algebra Set
+open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero)
 
 variable {K : Type*} [Field K] {n : ℕ}
 variable {A : Type*} [CommRing A] [Algebra K A]

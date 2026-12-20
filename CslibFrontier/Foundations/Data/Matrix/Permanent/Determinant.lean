@@ -19,13 +19,14 @@ The signs in the determinant expansion vanish over a commutative ring of charact
 
 ## Main results
 
-* `Matrix.det_eq_permanent_of_charTwo`: determinant and permanent agree in characteristic two.
+* `Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo`: determinant and permanent agree in
+  characteristic two.
 -/
 
 public section
 
 /-- In characteristic two the determinant of a matrix is its permanent. -/
-theorem Matrix.det_eq_permanent_of_charTwo {R ι : Type*} [CommRing R] [CharP R 2]
+theorem Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo {R ι : Type*} [CommRing R] [CharP R 2]
     [Fintype ι] [DecidableEq ι] (M : Matrix ι ι R) : M.det = M.permanent := by
   rw [Matrix.det_apply, Matrix.permanent]
   refine Finset.sum_congr rfl fun σ _ => ?_

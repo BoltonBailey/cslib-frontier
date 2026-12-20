@@ -25,8 +25,8 @@ Defines the Pfaffian `Cslib.ForMathlib.Matrix.pfaffian` of a `(2 * m) × (2 * m)
 commutative ring `R` via the Wick expansion `Cslib.Pfaffian.wick` along `List.finRange (2 * m)`, and
 proves:
 
-1. **Cayley's identity (`Matrix.pfaffian_sq`)**: for every alternating matrix `A` (`Aᵀ = -A` and
-   `∀ i, A i i = 0`) over every commutative ring `R` (including characteristic `2`),
+1. **Cayley's identity (`Cslib.ForMathlib.Matrix.pfaffian_sq`)**: for every alternating matrix `A`
+   (`Aᵀ = -A` and `∀ i, A i i = 0`) over every commutative ring `R` (including characteristic `2`),
    `pfaffian A ^ 2 = A.det` [Cayley1849].
 2. **Standard symplectic block matrix (`Matrix.stdSkew`)**: `Matrix.pfaffian_stdSkew` proves
    `pfaffian (Matrix.stdSkew m) = 1`.
@@ -50,7 +50,8 @@ proves:
 * `Matrix.skewPerturb`, `Matrix.skewPerturb_pfaffian_recurrence`: polynomial perturbation and
   quadratic recurrence for `J_{2m} + X • B`.
 * `Matrix.lagrangePolyInt`: division-free `N!`-scaled integer Lagrange basis polynomials.
-* `Matrix.pfaffian_sq`: `pfaffian A ^ 2 = A.det` for alternating matrices over every `CommRing`.
+* `Cslib.ForMathlib.Matrix.pfaffian_sq`: `pfaffian A ^ 2 = A.det` for alternating matrices over
+  every `CommRing`.
 
 ## References
 
@@ -437,6 +438,12 @@ private theorem pfaffian_sq_of_field {F : Type*} [Field F] :
       rw [← hpf1, ← hdet1, ← hMpf, ← hMdet, pfaffian_blockDiag hM0,
         det_blockDiag_two (hM_diag _) (hM_diag _) hM10 hM0 hM1, mul_pow, hih]
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
 /-- **Cayley's Pfaffian identity** [Cayley1849]: for every alternating `(2 * m) × (2 * m)` matrix
 `A` (`Aᵀ = -A` and `∀ i, A i i = 0`) over any commutative ring `R` (including characteristic `2`),
 `pfaffian A ^ 2 = A.det`. -/
@@ -460,7 +467,7 @@ theorem pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
   let K := FractionRing (MvPolynomial σ ℤ)
   let ι : MvPolynomial σ ℤ →+* K := algebraMap (MvPolynomial σ ℤ) K
   have hK : pfaffian (G.map ι) ^ 2 = (G.map ι).det := by
-    refine pfaffian_sq_of_field (G.map ι) ?_ (fun i => by simp [hG_diag])
+    refine _root_.Matrix.pfaffian_sq_of_field (G.map ι) ?_ (fun i => by simp [hG_diag])
     ext i j
     simp only [transpose_apply, map_apply, Matrix.neg_apply, ← map_neg]
     simpa only [transpose_apply, Matrix.neg_apply] using
@@ -482,6 +489,12 @@ theorem pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
   rw [map_pow, ← pfaffian_map, RingHom.map_det] at hres
   have hmapG' : ev.mapMatrix G = A := hmapG
   rwa [hmapG, hmapG'] at hres
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+open Equiv Equiv.Perm Finset Cslib.ForMathlib.Matrix
 
 
 /-! ### Section 4: Univariate polynomial square-root recurrence for `det(stdSkew m + X • B)` -/

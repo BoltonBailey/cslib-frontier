@@ -18,7 +18,8 @@ where `NormedSpace.normalize 0 = 0` and division by `0` gives `0`.
 
 ## Main results
 
-* `NormedSpace.norm_normalize_le_one`: normalization maps into the closed unit ball.
+* `Cslib.ForMathlib.NormedSpace.norm_normalize_le_one`: normalization maps into the closed unit
+  ball.
 * `NormedSpace.norm_sub_normalize_le`: compare `f (normalize v)` to `normalize u` via
   `‖f v - u‖ / ‖v‖` and the norm ratio error `|‖u‖ / ‖v‖ - 1|`.
 * `NormedSpace.norm_sub_div_le_normalized_add`: bound the scaled error of a norm-preserving map
@@ -27,14 +28,20 @@ where `NormedSpace.normalize 0 = 0` and division by `0` gives `0`.
 
 public section
 
-namespace NormedSpace
+namespace Cslib.ForMathlib.NormedSpace
 
 /-- Normalization maps the space into the closed unit ball. -/
 theorem norm_normalize_le_one {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (v : E) : ‖NormedSpace.normalize v‖ ≤ 1 := by
+    (v : E) : ‖_root_.NormedSpace.normalize v‖ ≤ 1 := by
   by_cases hv : v = 0
   · simp [hv]
-  · rw [NormedSpace.norm_normalize hv]
+  · rw [_root_.NormedSpace.norm_normalize hv]
+
+end Cslib.ForMathlib.NormedSpace
+
+namespace NormedSpace
+
+open Cslib.ForMathlib.NormedSpace (norm_normalize_le_one)
 
 private theorem norm_inv_smul_sub_normalize_le {E : Type*}
     [NormedAddCommGroup E] [NormedSpace ℝ E] (c : ℝ) (u : E) :

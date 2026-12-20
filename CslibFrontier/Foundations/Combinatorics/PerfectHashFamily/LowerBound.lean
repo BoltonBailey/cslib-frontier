@@ -445,14 +445,14 @@ theorem fredman_komlos_minimal_perfectHashFamily
   exact h
 
 /-- Stirling upper bound `k! ≤ e · k · (k / e) ^ k` for all `1 ≤ k`, from
-`Stirling.factorial_le_stirling`. -/
+`Cslib.ForMathlib.Stirling.factorial_le_stirling`. -/
 private theorem factorial_le_exp_mul_pow {k : ℕ} (hk : 1 ≤ k) :
     (k.factorial : ℝ) ≤ Real.exp 1 * (k : ℝ) * ((k : ℝ) / Real.exp 1) ^ k := by
   have hsqrt_le : Real.sqrt (k : ℝ) ≤ (k : ℝ) := by
     rw [Real.sqrt_le_left (Nat.cast_nonneg k)]
     have hk1 : (1 : ℝ) ≤ (k : ℝ) := Nat.one_le_cast.mpr hk
     nlinarith
-  exact (Stirling.factorial_le_stirling hk).trans (by gcongr)
+  exact (Cslib.ForMathlib.Stirling.factorial_le_stirling hk).trans (by gcongr)
 
 /-- Consequent exponential lower bound `exp (k - 1) / k² ≤ k ^ (k - 1) / k!` for `1 ≤ k`. -/
 private theorem exp_sub_one_div_sq_le_pow_div_factorial {k : ℕ} (hk : 1 ≤ k) :

@@ -106,6 +106,7 @@ witnesses and the Lyapunov certificate), which is not proved either.
 public section
 
 open Matrix Mathlib.Tactic.Matrix Polynomial Complex Set MeasureTheory
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 namespace Cslib.LinearAlgebra
 
@@ -200,7 +201,7 @@ variable {c G} {γsq : ℚ}
 /-- **Soundness of the checker.** An accepted certificate gives `0 ≤ γ²`, a Hurwitz `A`,
 `P ⪰ 0` and a negative semidefinite bounded-real matrix, over `ℝ`. -/
 theorem sound (h : c.check G γsq = true) :
-    0 ≤ γsq ∧ G.toSystem.A.IsHurwitz ∧ ((ofLists n n c.P).map ((↑) : ℚ → ℝ)).PosSemidef ∧
+    0 ≤ γsq ∧ IsHurwitz G.toSystem.A ∧ ((ofLists n n c.P).map ((↑) : ℚ → ℝ)).PosSemidef ∧
       (-G.toSystem.boundedRealMatrix ((ofLists n n c.P).map (↑)) γsq).PosSemidef := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hγ, hs⟩, hP⟩, hM⟩ := h
@@ -260,7 +261,7 @@ theorem feedback_isHurwitz {n₁ n₂ : ℕ} {G₁ : RatLTI n₁ 1 1} {G₂ : Ra
     {c₁ c₂ : BoundedRealCert} {γ₁sq γ₂sq σ : ℚ} (h₁ : c₁.check G₁ γ₁sq = true)
     (h₂ : c₂.check G₂ γ₂sq = true) (hσ : σ * σ * (γ₁sq * γ₂sq) < 1)
     (hw : G₁.toSystem.WellPosed G₂.toSystem σ) :
-    (G₁.toSystem.feedback G₂.toSystem σ hw).A.IsHurwitz := by
+    IsHurwitz (G₁.toSystem.feedback G₂.toSystem σ hw).A := by
   obtain ⟨-, hA₁, -, -⟩ := sound h₁
   obtain ⟨-, hA₂, -, -⟩ := sound h₂
   set ρ := Real.sqrt ((σ * σ * (γ₁sq * γ₂sq) : ℚ) : ℝ)

@@ -45,6 +45,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.SmallGain
 
 open Complex Matrix Cslib.LinearAlgebra Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 /-! ### Helpers -/
 
@@ -52,7 +53,7 @@ open Complex Matrix Cslib.LinearAlgebra Mathlib.Tactic.Matrix
 Hurwitz. -/
 private theorem not_isHurwitz_of_mulVec_eq_zero {k : Type*} [Fintype k] [DecidableEq k]
     {A : Matrix k k ℝ} {μ : ℂ} (hμ : 0 ≤ μ.re) {v : k → ℂ} (hv : v ≠ 0)
-    (h : (μ • (1 : Matrix k k ℂ) - A.map (algebraMap ℝ ℂ)) *ᵥ v = 0) : ¬ A.IsHurwitz := by
+    (h : (μ • (1 : Matrix k k ℂ) - A.map (algebraMap ℝ ℂ)) *ᵥ v = 0) : ¬ IsHurwitz A := by
   intro hA
   have hdet := Matrix.exists_mulVec_eq_zero_iff.1 ⟨v, hv, h⟩
   have hs : μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) := by
@@ -62,7 +63,7 @@ private theorem not_isHurwitz_of_mulVec_eq_zero {k : Type*} [Fintype k] [Decidab
 
 /-- The trace of a Hurwitz matrix, the sum of its eigenvalues, is at most `0`. -/
 private theorem trace_nonpos_of_isHurwitz {k : Type*} [Fintype k] [DecidableEq k]
-    {A : Matrix k k ℝ} (hA : A.IsHurwitz) : A.trace ≤ 0 := by
+    {A : Matrix k k ℝ} (hA : IsHurwitz A) : A.trace ≤ 0 := by
   have hre : (A.map (algebraMap ℝ ℂ)).trace.re = A.trace := by
     simp [Matrix.trace, Complex.re_sum]
   rw [← hre, Matrix.trace_eq_sum_roots_charpoly]
@@ -80,7 +81,7 @@ private theorem trace_nonpos_of_isHurwitz {k : Type*} [Fintype k] [DecidableEq k
     linarith
 
 /-- A `0 × 0` matrix is Hurwitz: its spectrum is empty. -/
-private theorem isHurwitz_fin_zero (A : Matrix (Fin 0) (Fin 0) ℝ) : A.IsHurwitz := fun _ hμ =>
+private theorem isHurwitz_fin_zero (A : Matrix (Fin 0) (Fin 0) ℝ) : IsHurwitz A := fun _ hμ =>
   absurd (isUnit_of_subsingleton _) (spectrum.mem_iff.1 hμ)
 
 /-- `ẋ = -x + u`, `y = 2 x`: `G(s) = 2 / (s + 1)`. -/
@@ -91,7 +92,7 @@ def lowPassCert : LyapunovCert := ⟨⟨[[1]], [1]⟩, ⟨[[1]], [2]⟩⟩
 
 theorem lowPassCert_ok : lowPassCert.check 1 lowPass.A [[1]] = true := by decide +kernel
 
-theorem isHurwitz_lowPass : lowPass.toSystem.A.IsHurwitz :=
+theorem isHurwitz_lowPass : IsHurwitz lowPass.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check lowPassCert_ok)
 
 /-- The low-pass has no direct feedthrough. -/
@@ -108,8 +109,8 @@ theorem wellPosed_lowPass {k : ℕ} (G₂ : RatLTI k 1 1) (σ : ℚ) :
 
 /-- The positive-feedback loop of two copies of `2 / (s + 1)` has the eigenvalue `1`. -/
 theorem not_isHurwitz_counterexample :
-    ¬ (lowPass.toSystem.feedback lowPass.toSystem ((1 : ℚ) : ℝ)
-      (wellPosed_lowPass lowPass 1)).A.IsHurwitz := by
+    ¬ IsHurwitz (lowPass.toSystem.feedback lowPass.toSystem ((1 : ℚ) : ℝ)
+      (wellPosed_lowPass lowPass 1)).A := by
   rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ D_lowPass]
   refine not_isHurwitz_of_mulVec_eq_zero (μ := 1) (by simp) (v := fun _ => 1)
     (fun h => one_ne_zero (congrFun h (Sum.inl 0))) ?_
@@ -138,7 +139,7 @@ def highPassCert : LyapunovCert := ⟨⟨[[1]], [1]⟩, ⟨[[1]], [200]⟩⟩
 
 theorem highPassCert_ok : highPassCert.check 1 highPass.A [[1]] = true := by decide +kernel
 
-theorem isHurwitz_highPass : highPass.toSystem.A.IsHurwitz :=
+theorem isHurwitz_highPass : IsHurwitz highPass.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check highPassCert_ok)
 
 /-- The bands `[0, 10]` and `[10, ∞)`: on the first `|G₁|² ≤ 4`, `|G₂|² ≤ 1/25`; on the second
@@ -149,8 +150,8 @@ theorem splitBands_ok : loopGainCheck lowPass highPass 1 splitBands = true := by
 
 /-- **The banded loop is internally stable.** -/
 theorem isHurwitz_banded :
-    (lowPass.toSystem.feedback highPass.toSystem ((1 : ℚ) : ℝ)
-      (wellPosed_lowPass highPass 1)).A.IsHurwitz :=
+    IsHurwitz (lowPass.toSystem.feedback highPass.toSystem ((1 : ℚ) : ℝ)
+      (wellPosed_lowPass highPass 1)).A :=
   RatLTI.feedback_isHurwitz_of_loopGainCheck _ isHurwitz_lowPass isHurwitz_highPass splitBands_ok
 
 /-- `|G₁(0)|² = 4`. -/
@@ -193,7 +194,7 @@ def lcFilterCert : LyapunovCert := ⟨⟨[[1], [1 / 20, 1]], [10, 401 / 40]⟩, 
 theorem lcFilterCert_ok :
     lcFilterCert.check 2 lcFilter.A [[10, 1 / 2], [1 / 2, 201 / 20]] = true := by decide +kernel
 
-theorem isHurwitz_lcFilter : lcFilter.toSystem.A.IsHurwitz :=
+theorem isHurwitz_lcFilter : IsHurwitz lcFilter.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check lcFilterCert_ok)
 
 /-- The LC filter has no direct feedthrough. -/
@@ -215,16 +216,16 @@ theorem lc_stable_ok : loopGainCheck lcFilter (load (-1 / 12)) (-1) [⟨0, 102, 
 
 /-- **The filter with the load `g = -1/12` is internally stable.** -/
 theorem isHurwitz_lc_stable :
-    (lcFilter.toSystem.feedback (load (-1 / 12)).toSystem ((-1 : ℚ) : ℝ)
-      (wellPosed_lcFilter _ _)).A.IsHurwitz :=
+    IsHurwitz (lcFilter.toSystem.feedback (load (-1 / 12)).toSystem ((-1 : ℚ) : ℝ)
+      (wellPosed_lcFilter _ _)).A :=
   RatLTI.feedback_isHurwitz_of_loopGainCheck _ isHurwitz_lcFilter (isHurwitz_fin_zero _)
     lc_stable_ok
 
 /-- **The filter with the load `g = -1/5` is unstable**: the closed-loop state matrix
 `[[-1/10, -1], [1, 1/5]]` has trace `1/10 > 0`. -/
 theorem not_isHurwitz_lc_unstable :
-    ¬ (lcFilter.toSystem.feedback (load (-1 / 5)).toSystem ((-1 : ℚ) : ℝ)
-      (wellPosed_lcFilter _ _)).A.IsHurwitz := by
+    ¬ IsHurwitz (lcFilter.toSystem.feedback (load (-1 / 5)).toSystem ((-1 : ℚ) : ℝ)
+      (wellPosed_lcFilter _ _)).A := by
   intro h
   have ht := trace_nonpos_of_isHurwitz h
   rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ D_lcFilter, Matrix.trace_fromBlocks] at ht
@@ -252,10 +253,10 @@ theorem halfLowPass_ok : gainBelowOneCheck halfLowPass [⟨0, 1 / 4⟩] = true :
 /-- **Robust stability**: `M` in a loop with any stable SISO `Δ` with `|Δ(iω)| ≤ 1` and any
 `|σ| ≤ 1` is internally stable. -/
 example {k : Type*} [Fintype k] [DecidableEq k] (Δ : LTISystem k (Fin 1) (Fin 1))
-    (hΔ : Δ.A.IsHurwitz) (hΔ1 : ∀ ω : ℝ, ‖Δ.transferFunction (ω * I) 0 0‖ ≤ 1) {σ : ℝ}
+    (hΔ : IsHurwitz Δ.A) (hΔ1 : ∀ ω : ℝ, ‖Δ.transferFunction (ω * I) 0 0‖ ≤ 1) {σ : ℝ}
     (hσ : |σ| ≤ 1) :
-    (halfLowPass.toSystem.feedback Δ σ
-      (LTISystem.wellPosed_of_D_eq_zero _ _ D_lowPass)).A.IsHurwitz :=
+    IsHurwitz (halfLowPass.toSystem.feedback Δ σ
+      (LTISystem.wellPosed_of_D_eq_zero _ _ D_lowPass)).A :=
   RatLTI.feedback_isHurwitz_of_gainBelowOneCheck _
     (isHurwitz_of_isExponentiallyStable
       (LyapunovCert.isExponentiallyStable_of_check halfLowPassCert_ok)) hΔ hσ hΔ1 halfLowPass_ok

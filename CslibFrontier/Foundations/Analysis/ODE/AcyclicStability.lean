@@ -120,6 +120,7 @@ certificate-level forms are in `CslibFrontier.Algorithms.LinearAlgebra.CascadeIn
 public section
 
 open Set Matrix NormedSpace
+open Cslib.ForMathlib.Matrix (IsHurwitz)
 
 namespace Matrix
 
@@ -212,18 +213,18 @@ private theorem mem_spectrum_map_fromBlocks_zero₂₁_iff (A : Matrix m m ℝ) 
 /-- **A block lower triangular matrix is Hurwitz iff its diagonal blocks are**, whatever the
 off-diagonal block. -/
 theorem isHurwitz_fromBlocks_zero₁₂_iff {A : Matrix m m ℝ} {C : Matrix n m ℝ}
-    {D : Matrix n n ℝ} : (fromBlocks A 0 C D).IsHurwitz ↔ A.IsHurwitz ∧ D.IsHurwitz := by
+    {D : Matrix n n ℝ} : IsHurwitz (fromBlocks A 0 C D) ↔ IsHurwitz A ∧ IsHurwitz D := by
   simp only [IsHurwitz, mem_spectrum_map_fromBlocks_zero₁₂_iff, or_imp, forall_and]
 
 /-- **A block upper triangular matrix is Hurwitz iff its diagonal blocks are**, whatever the
 off-diagonal block. -/
 theorem isHurwitz_fromBlocks_zero₂₁_iff {A : Matrix m m ℝ} {B : Matrix m n ℝ}
-    {D : Matrix n n ℝ} : (fromBlocks A B 0 D).IsHurwitz ↔ A.IsHurwitz ∧ D.IsHurwitz := by
+    {D : Matrix n n ℝ} : IsHurwitz (fromBlocks A B 0 D) ↔ IsHurwitz A ∧ IsHurwitz D := by
   simp only [IsHurwitz, mem_spectrum_map_fromBlocks_zero₂₁_iff, or_imp, forall_and]
 
 /-- Relabelling the state of `ẋ = A x` by an equivalence preserves the Hurwitz property. -/
 theorem isHurwitz_submatrix_equiv_iff {A : Matrix m m ℝ} (e : n ≃ m) :
-    (A.submatrix e e).IsHurwitz ↔ A.IsHurwitz := by
+    IsHurwitz (A.submatrix e e) ↔ IsHurwitz A := by
   simp only [IsHurwitz, ← submatrix_map, spectrum_submatrix_equiv]
 
 /-- `μ` is an eigenvalue over `ℂ` of a real block triangular matrix iff it is one of a diagonal
@@ -239,7 +240,7 @@ triangular for the stage map `b`, a topological order of the stages, it is Hurwi
 diagonal block, the state matrix of one stage, is Hurwitz; the coupling between stages does not
 matter. -/
 theorem BlockTriangular.isHurwitz_iff [LinearOrder α] {b : ι → α} {A : Matrix ι ι ℝ}
-    (h : A.BlockTriangular b) : A.IsHurwitz ↔ ∀ a, (A.toSquareBlock b a).IsHurwitz := by
+    (h : A.BlockTriangular b) : IsHurwitz A ↔ ∀ a, IsHurwitz (A.toSquareBlock b a) := by
   simp only [IsHurwitz, h.mem_spectrum_map_iff]
   exact ⟨fun H a μ hμ => H μ ⟨a, hμ⟩, fun H μ ⟨a, hμ⟩ => H a μ hμ⟩
 
@@ -655,17 +656,17 @@ theorem mem_spectrum_series_A_iff [Fintype p] (S₁ : LTISystem n₁ m p) (S₂ 
 
 /-- **A cascade is internally stable iff both stages are**, for every coupling. -/
 theorem isHurwitz_series_A_iff [Fintype p] (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p q) :
-    (S₁.series S₂).A.IsHurwitz ↔ S₁.A.IsHurwitz ∧ S₂.A.IsHurwitz :=
+    IsHurwitz (S₁.series S₂).A ↔ IsHurwitz S₁.A ∧ IsHurwitz S₂.A :=
   isHurwitz_fromBlocks_zero₁₂_iff
 
 /-- **A parallel connection is internally stable iff both branches are.** -/
 theorem isHurwitz_parallel_A_iff (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) :
-    (S₁.parallel S₂).A.IsHurwitz ↔ S₁.A.IsHurwitz ∧ S₂.A.IsHurwitz :=
+    IsHurwitz (S₁.parallel S₂).A ↔ IsHurwitz S₁.A ∧ IsHurwitz S₂.A :=
   isHurwitz_fromBlocks_zero₁₂_iff
 
 /-- Relabelling the state preserves internal stability. -/
 theorem isHurwitz_reindexState_A_iff [Fintype n] [DecidableEq n] (e : n₁ ≃ n)
-    (S : LTISystem n₁ m p) : (S.reindexState e).A.IsHurwitz ↔ S.A.IsHurwitz :=
+    (S : LTISystem n₁ m p) : IsHurwitz (S.reindexState e).A ↔ IsHurwitz S.A :=
   isHurwitz_submatrix_equiv_iff e.symm
 
 /-- **A cascade is exponentially stable iff both stages are**, for every coupling, in the

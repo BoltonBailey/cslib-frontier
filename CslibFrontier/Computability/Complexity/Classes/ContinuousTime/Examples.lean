@@ -53,8 +53,8 @@ This module exercises the continuous-time model of
      `Pi.single k 1`), establishing forward invariance and exponential attraction unconditionally;
    * `jacobianMatrix_max`, `mem_spectrum_maxJacobian_iff`, `isHurwitz_maxJacobian`, and
      `characteristicTime_maxRefJacobian`: the Jacobian at every attractor `Pi.single k 1` is
-     block-triangular with eigenvalues `{c_i - c_k | i ≠ k} ∪ {-c_k}`, hence `Matrix.IsHurwitz` on
-     every instance with `τ_ref = 1` at `[1, 2]`;
+     block-triangular with eigenvalues `{c_i - c_k | i ≠ k} ∪ {-c_k}`, hence
+     `Cslib.ForMathlib.Matrix.IsHurwitz` on every instance with `τ_ref = 1` at `[1, 2]`;
    * `haltingTime_maxTrajectory_le` and `le_haltingTime_maxTrajectory_unitGap`: the halting time
      into `Metric.closedBall (Pi.single k 1) (1 / 4)` is `≤ log (4 * m)` whenever the gap is `≥ 1`
      and `≥ log (3 * (m - 1))` on unit-gap instances `[1, ..., 1, 2]` (`m ≥ 2`);
@@ -1188,10 +1188,11 @@ theorem mem_spectrum_maxJacobian_iff {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {
     by_cases hik : i = k <;> simp [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def,
       maxJacobian, hdef, hik]
 
-/-- `maxJacobian m c k` is `Matrix.IsHurwitz` whenever `0 < c_k` and `c_i < c_k` for all `i ≠ k`. -/
+/-- `maxJacobian m c k` is `Cslib.ForMathlib.Matrix.IsHurwitz` whenever `0 < c_k` and `c_i < c_k`
+for all `i ≠ k`. -/
 theorem isHurwitz_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
     (hck : (0 : ℝ) < (c k : ℝ)) (hmax : ∀ i : Fin m, i ≠ k → (c i : ℝ) < (c k : ℝ)) :
-    (maxJacobian m c k).IsHurwitz := by
+    Cslib.ForMathlib.Matrix.IsHurwitz (maxJacobian m c k) := by
   intro μ hμ
   obtain ⟨i, rfl⟩ := (mem_spectrum_maxJacobian_iff c k).mp hμ
   rw [Complex.ofReal_re]
@@ -1328,8 +1329,9 @@ private theorem max_cast_attracts (a : MaxInstance) (c : Fin a.entries.length �
 private theorem max_cast_hurwitz (a : MaxInstance) (c : Fin a.entries.length → ℚ)
     (hc0 : ∀ i, (0 : ℚ) < c i) (hc_lt : ∀ i ≠ a.maxIdx, c i < c a.maxIdx)
     {n : ℕ} (hn : n = a.entries.length) :
-    (jacobianMatrix (evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
-      (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))).IsHurwitz := by
+    Cslib.ForMathlib.Matrix.IsHurwitz
+      (jacobianMatrix (evalField (maxVectorField n) (fun i => c (Fin.cast hn i)))
+        (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))) := by
   subst hn
   simp only [Fin.cast_refl, id_eq]
   rw [jacobianMatrix_max a.two_le_length]

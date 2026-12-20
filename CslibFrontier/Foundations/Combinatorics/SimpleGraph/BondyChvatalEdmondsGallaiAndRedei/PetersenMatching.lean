@@ -76,6 +76,7 @@ namespace Cslib.Combinatorics.HamiltonianAndGallai
 
 open scoped BigOperators
 open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching)
+open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
 
 universe u
 
@@ -442,7 +443,7 @@ theorem petersen_perfectMatching_of_bridges_le_two
       ((mem_inducedCompFinsets_props G (gallaiD G) hK).subset haK) haA
     rw [SimpleGraph.isBridge_iff]
     intro hreach
-    refine ha_notK (hreach.imp_of_adj (P := (· ∈ K)) (fun u v hadj huK => by_contra fun hvK => ?_)
+    refine ha_notK (imp_of_adj hreach (P := (· ∈ K)) (fun u v hadj huK => by_contra fun hvK => ?_)
       hdK)
     rw [SimpleGraph.deleteEdges_adj] at hadj
     exact hadj.2 (Set.mem_singleton_iff.mpr (Finset.mem_singleton.mp (hcut ▸ Finset.mem_filter.mpr
@@ -642,7 +643,7 @@ private lemma sylvesterThreeBridgeCubicGraph_isBridge_iff
         omega
       have hbL : b ∈ L := Finset.mem_filter.mpr ⟨Finset.mem_univ _,
         by rcases hb with rfl | rfl | rfl <;> decide, rfl⟩
-      refine hreach.imp_of_adj (P := (· ∉ L)) (fun x1 x2 hadj hx1 hx2 => ?_) h0notL hbL
+      refine imp_of_adj hreach (P := (· ∉ L)) (fun x1 x2 hadj hx1 hx2 => ?_) h0notL hbL
       rw [SimpleGraph.deleteEdges_adj] at hadj
       have hx2L := (Finset.mem_filter.mp hx2).2
       rcases hadj.1 with ⟨hx1_0, hx2_hub⟩ | ⟨hx2_0, _⟩ | ⟨hx1_1, _, hq, _, _⟩
