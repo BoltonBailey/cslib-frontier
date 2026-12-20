@@ -214,23 +214,14 @@ private theorem birdStageWire_lt_base {n i j : ℕ} (t' t p : ℕ) (ht : t' ≤ 
     (hi : i < n) (hj : j < n) :
     birdStageWire n t' i j < birdEntryBase n t p := by
   have hprod : j + n * i < n * n := by nlinarith
-  have hbase_le : birdEntryBase n t' 0 ≤ birdEntryBase n t p := by
-    dsimp only [birdEntryBase]
-    have h1 : t' * (n * n) + 0 ≤ t * (n * n) + p := by
-      simp only [Nat.add_zero]
-      exact (Nat.mul_le_mul_right (n * n) ht).trans (Nat.le_add_right _ _)
-    exact Nat.add_le_add_left (Nat.mul_le_mul_right _ h1) _
-  refine lt_of_lt_of_le ?_ hbase_le
   cases t' with
   | zero =>
     dsimp only [birdStageWire, birdEntryBase]
     omega
   | succ s =>
     dsimp only [birdStageWire, birdEntryBase, birdEntrySize]
-    have hstep : s * (n * n) + (j + n * i) + 1 ≤ (s + 1) * (n * n) := by nlinarith
-    have hle : (s * (n * n) + (j + n * i) + 1) * (3 * n + 3) ≤
-        ((s + 1) * (n * n) + 0) * (3 * n + 3) :=
-      Nat.mul_le_mul_right _ (by omega)
+    have hstep : s * (n * n) + (j + n * i) + 1 ≤ t * (n * n) + p := by nlinarith
+    have := Nat.mul_le_mul_right (3 * n + 3) hstep
     nlinarith
 
 private theorem pos_div_mod_of_lt_mul_self {p n : ℕ} (hp : p < n * n) :
@@ -243,10 +234,7 @@ private theorem isCodeFrom_cons_bin {n k a b : ℕ} {op : ArithOp ℚ}
     {gs : List (ArithOp ℚ × List ℕ)}
     (hgs : Program.IsCodeFrom (arithSignature ℚ) n (k + 1) gs) :
     Program.IsCodeFrom (arithSignature ℚ) n k ((op, [a, b]) :: gs) := by
-  have hw : ∀ w ∈ [a, b], w < n + k := fun w hw => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    rcases hw with rfl | rfl <;> assumption
-  rcases hop with rfl | rfl <;> exact ⟨⟨rfl, hw⟩, hgs⟩
+  rcases hop with rfl | rfl <;> exact ⟨⟨rfl, by simp [ha, hb]⟩, hgs⟩
 
 private theorem isCodeFrom_birdAccumPrefix {n t p m : ℕ} (hp : p < n * n) (hm : m ≤ n) :
     Program.IsCodeFrom (arithSignature ℚ) (n * n)
@@ -260,33 +248,21 @@ private theorem isCodeFrom_birdAccumPrefix {n t p m : ℕ} (hp : p < n * n) (hm 
       Program.isCodeFrom_append]
     refine ⟨ih (by omega), ?_⟩
     rw [← birdAccumPrefix, length_birdAccumPrefix]
-    set k0 := 3 + (t * (n * n) + p) * birdEntrySize n + 3 * m
-    have hk0 : n * n + k0 = birdEntryBase n t p + 3 * m := by dsimp only [k0, birdEntryBase]; omega
-    have hk1 : n * n + (k0 + 1) = birdEntryBase n t p + 3 * m + 1 := by omega
-    have hk2 : n * n + (k0 + 1 + 1) = birdEntryBase n t p + 3 * m + 2 := by omega
-    have hdPrev : (if m = 0 then n * n else birdEntryBase n t p + 3 * (m - 1)) < n * n + k0 := by
-      rw [hk0]; split_ifs <;> dsimp only [birdEntryBase] <;> omega
-    have htPrev :
-        (if m = 0 then n * n else birdEntryBase n t p + 3 * (m - 1) + 2) <
-          n * n + (k0 + 1 + 1) := by
-      rw [hk2]; split_ifs <;> dsimp only [birdEntryBase] <;> omega
-    have hdiag : (if p / n < m then birdStageWire n t m m else n * n) < n * n + k0 := by
-      rw [hk0]
+    have hwire {u : ℕ} (hu : u < n) :
+        (if p / n < m then birdStageWire n t u m else n * n) <
+          n * n + (3 + (t * (n * n) + p) * birdEntrySize n + 3 * m) := by
       split_ifs
-      · exact (birdStageWire_lt_base t t p le_rfl hm_lt hm_lt).trans_le (by omega)
-      · dsimp only [birdEntryBase]; omega
-    have hrow : (if p / n < m then birdStageWire n t (p / n) m else n * n) < n * n + (k0 + 1) := by
-      rw [hk1]
-      split_ifs
-      · exact (birdStageWire_lt_base t t p le_rfl hi hm_lt).trans_le (by omega)
-      · dsimp only [birdEntryBase]; omega
-    have hcol : birdStageWire n 0 m (p % n) < n * n + (k0 + 1) := by
-      rw [hk1]
-      have : p % n + n * m < n * n := by nlinarith
-      dsimp only [birdStageWire, birdEntryBase]; omega
-    exact isCodeFrom_cons_bin (Or.inl rfl) hdPrev hdiag
-      (isCodeFrom_cons_bin (Or.inr rfl) hrow hcol
-        (isCodeFrom_cons_bin (Or.inl rfl) htPrev (by omega) trivial))
+      · exact (birdStageWire_lt_base t t p le_rfl hu hm_lt).trans_le
+          (by dsimp only [birdEntryBase]; omega)
+      · omega
+    exact isCodeFrom_cons_bin (Or.inl rfl)
+      (by dsimp only [birdEntryBase]; split_ifs <;> omega) (hwire hm_lt)
+      (isCodeFrom_cons_bin (Or.inr rfl) ((hwire hi).trans (by omega))
+        ((birdStageWire_lt_base 0 t p (Nat.zero_le t) hm_lt hj).trans_le
+          (by dsimp only [birdEntryBase]; omega))
+        (isCodeFrom_cons_bin (Or.inl rfl)
+          (by dsimp only [birdEntryBase]; split_ifs <;> omega)
+          (by dsimp only [birdEntryBase]; omega) trivial))
 
 private theorem isCodeFrom_birdEntryGates {n t p : ℕ} (hp : p < n * n) :
     Program.IsCodeFrom (arithSignature ℚ) (n * n)
@@ -310,10 +286,9 @@ private theorem isCodeFrom_birdStagePrefix {n t P : ℕ} (hP : P ≤ n * n) :
     rw [birdStagePrefix, List.range_succ, List.flatMap_append, List.flatMap_singleton,
       Program.isCodeFrom_append]
     refine ⟨ih (by omega), ?_⟩
-    rw [← birdStagePrefix, length_birdStagePrefix]
-    have heq : 3 + t * (n * n * birdEntrySize n) + P * birdEntrySize n =
-        3 + (t * (n * n) + P) * birdEntrySize n := by ring
-    rw [heq]
+    rw [← birdStagePrefix, length_birdStagePrefix,
+      show 3 + t * (n * n * birdEntrySize n) + P * birdEntrySize n =
+        3 + (t * (n * n) + P) * birdEntrySize n by ring]
     exact isCodeFrom_birdEntryGates (by omega)
 
 private theorem isCodeFrom_birdStagesPrefix (n T : ℕ) :
@@ -331,30 +306,18 @@ private theorem isSome_ofCode_birdDetCode (n : ℕ) :
     (Circuit.ofCode (σ := arithSignature ℚ) (n * n) 1 (birdDetCode n)).isSome := by
   rw [Circuit.isSome_ofCode_iff]
   rcases eq_or_ne n 0 with rfl | hn0
-  · dsimp only [birdDetCode, ↓reduceIte]
-    exact ⟨⟨⟨rfl, by simp⟩, trivial⟩, rfl, by simp⟩
-  · have hn : 0 < n := Nat.pos_of_ne_zero hn0
-    dsimp only [birdDetCode]
-    rw [ite_eq_right hn0]
-    dsimp only
-    rw [List.append_assoc, Program.isCodeFrom_append]
-    have hhdr : Program.IsCodeFrom (arithSignature ℚ) (n * n) 0 (birdHeaderGates (n - 1)) :=
-      ⟨⟨rfl, by simp⟩, ⟨rfl, by simp⟩, ⟨rfl, by simp⟩, trivial⟩
-    refine ⟨⟨hhdr, ?_⟩, rfl, ?_⟩
+  · exact ⟨⟨⟨rfl, by simp⟩, trivial⟩, rfl, by simp [birdDetCode]⟩
+  · dsimp only [birdDetCode]
+    rw [ite_eq_right hn0, List.append_assoc, Program.isCodeFrom_append]
+    refine ⟨⟨⟨⟨rfl, by simp⟩, ⟨rfl, by simp⟩, ⟨rfl, by simp⟩, trivial⟩, ?_⟩, rfl, ?_⟩
     · rw [show (birdHeaderGates (n - 1)).length = 3 from rfl, Program.isCodeFrom_append]
       refine ⟨isCodeFrom_birdStagesPrefix n (n - 1), ?_⟩
       rw [length_birdStagesPrefix]
-      have hw0 : birdStageWire n (n - 1) 0 0 <
-          n * n + (3 + (n - 1) * (n * n * birdEntrySize n)) := by
-        have hlt := birdStageWire_lt_base (n - 1) (n - 1) 0 le_rfl hn hn
-        have hmul : ((n - 1) * (n * n) + 0) * birdEntrySize n =
-            (n - 1) * (n * n * birdEntrySize n) := by ring
-        dsimp only [birdEntryBase] at hlt
-        omega
-      exact isCodeFrom_cons_bin (Or.inr rfl) (by omega) hw0 trivial
-    · simp only [List.mem_singleton, forall_eq, List.length_append, length_birdStagesPrefix,
-        List.length_singleton]
-      rw [show (birdHeaderGates (n - 1)).length = 3 from rfl]
+      have hlt := birdStageWire_lt_base (n - 1) (n - 1) 0 le_rfl
+        (Nat.pos_of_ne_zero hn0) (Nat.pos_of_ne_zero hn0)
+      dsimp only [birdEntryBase] at hlt
+      exact isCodeFrom_cons_bin (Or.inr rfl) (by omega) (by linarith) trivial
+    · simp [length_birdStagesPrefix, birdHeaderGates]
       omega
 
 /-- Constructive single-output rational arithmetic circuit on `n * n` inputs computing the generic
@@ -481,10 +444,6 @@ private theorem evalCode_constGate {m : ℕ} (xs : List (MvPolynomial (Fin m) �
         [(ArithOp.const q, [])] =
       xs ++ [C q] := rfl
 
-private theorem getD_append_singleton_self {α : Type*} (xs : List α) (x d : α) :
-    (xs ++ [x]).getD xs.length d = x := by
-  rw [List.getD_append_right xs [x] d xs.length le_rfl, Nat.sub_self, List.getD_cons_zero]
-
 private noncomputable def birdGenStage (n t : ℕ) (i j : Fin n) :
     MvPolynomial (Fin (n * n)) ℚ :=
   (BirdDet.Spec.stepEntry (genericMatrix ℚ n))^[t] (genericMatrix ℚ n) i j
@@ -493,10 +452,9 @@ private theorem const_sign_eq_neg_one_pow (n k : ℕ) :
     (C (if k % 2 = 0 then (1 : ℚ) else -1) : MvPolynomial (Fin (n * n)) ℚ) = (-1) ^ k := by
   rcases Nat.even_or_odd' k with ⟨m, rfl | rfl⟩
   · simp [pow_mul]
-  · have hmod : (2 * m + 1) % 2 = 1 := by omega
-    simp [hmod, pow_add, pow_mul]
+  · simp [show (2 * m + 1) % 2 = 1 by omega, pow_add, pow_mul]
 
-private theorem evalCode_birdStepGates {n t p m : ℕ} (hn : 0 < n) (hp : p < n * n) (hm : m < n)
+private theorem evalCode_birdStepGates {n t p m : ℕ} (hp : p < n * n) (hm : m < n)
     (vm : List (MvPolynomial (Fin (n * n)) ℚ))
     (hlen_m : vm.length = birdEntryBase n t p + 3 * m) :
     let dPrevW := if m = 0 then n * n else birdEntryBase n t p + 3 * (m - 1)
@@ -504,33 +462,30 @@ private theorem evalCode_birdStepGates {n t p m : ℕ} (hn : 0 < n) (hp : p < n 
     let diagW := if p / n < m then birdStageWire n t m m else n * n
     let rowW := if p / n < m then birdStageWire n t (p / n) m else n * n
     evalCode (birdPolyInterp n) 0 vm (birdStepGates n t p m) =
-      vm ++ [vm.getD dPrevW 0 + vm.getD diagW 0] ++
-        [vm.getD rowW 0 * vm.getD (birdStageWire n 0 m (p % n)) 0] ++
-        [vm.getD tPrevW 0 + vm.getD rowW 0 * vm.getD (birdStageWire n 0 m (p % n)) 0] := by
+      vm ++ [vm.getD dPrevW 0 + vm.getD diagW 0,
+        vm.getD rowW 0 * vm.getD (birdStageWire n 0 m (p % n)) 0,
+        vm.getD tPrevW 0 + vm.getD rowW 0 * vm.getD (birdStageWire n 0 m (p % n)) 0] := by
   intro dPrevW tPrevW diagW rowW
-  have hi : p / n < n := Nat.div_lt_of_lt_mul (by nlinarith)
-  have hj : p % n < n := Nat.mod_lt p hn
+  obtain ⟨_, hi, hj⟩ := pos_div_mod_of_lt_mul_self hp
   have htPrev_lt : tPrevW < vm.length := by
-    rw [hlen_m]; dsimp only [tPrevW]; split_ifs <;> dsimp only [birdEntryBase] <;> omega
+    dsimp only [tPrevW, birdEntryBase] at hlen_m ⊢
+    split_ifs <;> omega
   have hrow_lt : rowW < vm.length := by
-    rw [hlen_m]; dsimp only [rowW]
+    dsimp only [rowW]
     split_ifs
     · exact (birdStageWire_lt_base t t p le_rfl hi hm).trans_le (by omega)
-    · dsimp only [birdEntryBase]; omega
-  have hcol_lt : birdStageWire n 0 m (p % n) < vm.length := by
-    rw [hlen_m]
-    exact (birdStageWire_lt_base 0 t p (Nat.zero_le t) hm hj).trans_le (by omega)
-  have hstep_eq : birdStepGates n t p m =
-      [(ArithOp.add, [dPrevW, diagW]),
-       (ArithOp.mul, [rowW, birdStageWire n 0 m (p % n)]),
-       (ArithOp.add, [tPrevW, birdEntryBase n t p + 3 * m + 1])] := rfl
-  rw [hstep_eq, evalCode_cons_add, evalCode_cons_mul,
-    List.getD_append _ _ _ _ hrow_lt, List.getD_append _ _ _ _ hcol_lt, evalCode_cons_add]
+    · dsimp only [birdEntryBase] at hlen_m; omega
+  have hcol_lt : birdStageWire n 0 m (p % n) < vm.length :=
+    (birdStageWire_lt_base 0 t p (Nat.zero_le t) hm hj).trans_le (by omega)
+  dsimp only [birdStepGates]
+  rw [evalCode_cons_add, evalCode_cons_mul, List.getD_append _ _ _ _ hrow_lt,
+    List.getD_append _ _ _ _ hcol_lt, evalCode_cons_add]
   change vm ++ _ ++ _ ++ [_] = _
-  rw [List.append_assoc vm, List.getD_append _ _ _ _ htPrev_lt, ← List.append_assoc vm,
-    show birdEntryBase n t p + 3 * m + 1 =
-      (vm ++ [vm.getD dPrevW 0 + vm.getD diagW 0]).length by simp [hlen_m],
-    getD_append_singleton_self]
+  rw [List.append_assoc vm, List.getD_append _ _ _ _ htPrev_lt,
+    List.getD_append_right _ _ _ _ (by omega), hlen_m]
+  simp only [show birdEntryBase n t p + 3 * m + 1 - (birdEntryBase n t p + 3 * m) = 1 by omega,
+    List.getD_cons_succ, List.getD_cons_zero, List.append_assoc, List.cons_append, List.nil_append]
+  rfl
 
 private theorem evalCode_birdAccumPrefix {n t p m : ℕ} (hn : 0 < n) (hp : p < n * n)
     (hm : m ≤ n) (vals : List (MvPolynomial (Fin (n * n)) ℚ))
@@ -566,61 +521,34 @@ private theorem evalCode_birdAccumPrefix {n t p m : ℕ} (hn : 0 < n) (hp : p < 
     have hget_old {w : ℕ} (hw : w < birdEntryBase n t p) : vm.getD w 0 = vals.getD w 0 :=
       Cslib.Circuits.getD_evalCode_of_lt _ _ vals _ (hlen.symm ▸ hw)
     have hbase0 : n * n < birdEntryBase n t p := by dsimp [birdEntryBase]; omega
-    have hdPrev : vm.getD (if m = 0 then n * n else birdEntryBase n t p + 3 * (m - 1)) 0 =
-        ∑ r ∈ Finset.range m,
-          if hlt : p / n < r ∧ r < n then birdGenStage n t ⟨r, hlt.2⟩ ⟨r, hlt.2⟩ else 0 := by
+    have hS_wire {u : ℕ} (hu : u < n) :
+        vm.getD (if p / n < m then birdStageWire n t u m else n * n) 0 =
+          if p / n < m then birdGenStage n t ⟨u, hu⟩ ⟨m, hm_lt⟩ else 0 := by
+      split_ifs
+      · rw [hget_old (birdStageWire_lt_base t t p le_rfl hu hm_lt), hS ⟨u, hu⟩ ⟨m, hm_lt⟩]
+      · rw [hget_old hbase0, h0]
+    have hprev {w : ℕ} {f : ℕ → MvPolynomial (Fin (n * n)) ℚ}
+        (hf : 0 < m → vm.getD w 0 = ∑ r ∈ Finset.range m, f r) :
+        vm.getD (if m = 0 then n * n else w) 0 = ∑ r ∈ Finset.range m, f r := by
       rcases eq_or_ne m 0 with rfl | hm0
       · simp only [↓reduceIte, Finset.range_zero, Finset.sum_empty, hget_old hbase0, h0]
-      · rw [ite_eq_right hm0]; exact hd_m (Nat.pos_of_ne_zero hm0)
-    have htPrev : vm.getD (if m = 0 then n * n else birdEntryBase n t p + 3 * (m - 1) + 2) 0 =
-        ∑ r ∈ Finset.range m,
-          if hlt : p / n < r ∧ r < n then
-            birdGenStage n t ⟨p / n, hi⟩ ⟨r, hlt.2⟩ * genericMatrix ℚ n ⟨r, hlt.2⟩ ⟨p % n, hj⟩
-          else 0 := by
-      rcases eq_or_ne m 0 with rfl | hm0
-      · simp only [↓reduceIte, Finset.range_zero, Finset.sum_empty, hget_old hbase0, h0]
-      · rw [ite_eq_right hm0]; exact ht_m (Nat.pos_of_ne_zero hm0)
-    have hdiag : vm.getD (if p / n < m then birdStageWire n t m m else n * n) 0 =
-        if hlt : p / n < m ∧ m < n then birdGenStage n t ⟨m, hlt.2⟩ ⟨m, hlt.2⟩ else 0 := by
-      by_cases him : p / n < m
-      · simp only [him, hm_lt, and_self, ↓reduceIte, ↓reduceDIte]
-        rw [hget_old (birdStageWire_lt_base t t p le_rfl hm_lt hm_lt)]
-        exact hS ⟨m, hm_lt⟩ ⟨m, hm_lt⟩
-      · simp only [him, false_and, ↓reduceIte, ↓reduceDIte, hget_old hbase0, h0]
-    have hrow : vm.getD (if p / n < m then birdStageWire n t (p / n) m else n * n) 0 =
-        if p / n < m then birdGenStage n t ⟨p / n, hi⟩ ⟨m, hm_lt⟩ else 0 := by
-      by_cases him : p / n < m
-      · simp only [him, ↓reduceIte, hget_old (birdStageWire_lt_base t t p le_rfl hi hm_lt)]
-        exact hS ⟨p / n, hi⟩ ⟨m, hm_lt⟩
-      · simp only [him, ↓reduceIte, hget_old hbase0, h0]
-    have hcol : vm.getD (birdStageWire n 0 m (p % n)) 0 =
-        genericMatrix ℚ n ⟨m, hm_lt⟩ ⟨p % n, hj⟩ := by
-      rw [hget_old (birdStageWire_lt_base 0 t p (Nat.zero_le t) hm_lt hj)]
-      exact hA ⟨m, hm_lt⟩ ⟨p % n, hj⟩
-    rw [evalCode_birdStepGates hn hp hm_lt vm hlen_m, hdPrev, htPrev, hdiag, hrow, hcol]
-    refine ⟨by simp [hlen_m]; omega, fun _ => ?_, fun _ => ?_⟩
-    · rw [Nat.add_sub_cancel, List.append_assoc, List.append_assoc,
-        List.getD_append_right _ _ _ _ (by omega)]
-      simp only [hlen_m, Nat.sub_self, List.singleton_append, List.getD_cons_zero,
-        Finset.sum_range_succ]
-    · rw [Nat.add_sub_cancel, List.getD_append_right _ _ _ _ (by simp [hlen_m])]
-      simp only [List.length_append, hlen_m, List.length_singleton,
-        show birdEntryBase n t p + 3 * m + 2 - (birdEntryBase n t p + 3 * m + 1 + 1) = 0 by omega,
-        List.getD_cons_zero, Finset.sum_range_succ]
-      congr 1
-      by_cases him : p / n < m <;> simp [him, hm_lt]
+      · rw [ite_eq_right hm0]
+        exact hf (Nat.pos_of_ne_zero hm0)
+    rw [evalCode_birdStepGates hp hm_lt vm hlen_m, hprev hd_m, hprev ht_m, hS_wire hm_lt,
+      hS_wire hi, hget_old (birdStageWire_lt_base 0 t p (Nat.zero_le t) hm_lt hj),
+      hA ⟨m, hm_lt⟩ ⟨p % n, hj⟩]
+    refine ⟨by simp [hlen_m]; omega, fun _ => ?_, fun _ => ?_⟩ <;>
+      · rw [Nat.add_sub_cancel, List.getD_append_right _ _ _ _ (by omega), hlen_m]
+        by_cases him : p / n < m <;> simp [Finset.sum_range_succ, him, hm_lt]
 
 private theorem sum_range_lt_eq_sum_Ioi {α : Type*} [AddCommMonoid α] {n : ℕ} (i : Fin n)
     (f : Fin n → α) :
     (∑ r ∈ Finset.range n, if hlt : i.val < r ∧ r < n then f ⟨r, hlt.2⟩ else 0) =
       ∑ r ∈ Finset.Ioi i, f r := by
-  refine (Fin.sum_univ_eq_sum_range
-    (fun r => if hlt : i.val < r ∧ r < n then f ⟨r, hlt.2⟩ else 0) n).symm.trans ?_
-  simp only [Fin.is_lt, and_true, Fin.eta]
-  change (∑ r : Fin n, if i.val < r.val then f r else 0) = _
-  simp [← Finset.sum_filter, Finset.filter_lt_eq_Ioi]
+  rw [← Fin.sum_univ_eq_sum_range]
+  simp [Fin.is_lt, ← Finset.sum_filter, Finset.filter_lt_eq_Ioi]
 
-private theorem evalCode_birdFinishEntryGates {n t p : ℕ} (hn : 0 < n) (hp : p < n * n)
+private theorem evalCode_birdFinishEntryGates {n t p : ℕ} (hp : p < n * n)
     (va : List (MvPolynomial (Fin (n * n)) ℚ))
     (hlen_acc : va.length = birdEntryBase n t p + 3 * n)
     {Dsum Tsum aij : MvPolynomial (Fin (n * n)) ℚ}
@@ -629,23 +557,37 @@ private theorem evalCode_birdFinishEntryGates {n t p : ℕ} (hn : 0 < n) (hp : p
     (ht_val : va.getD (birdEntryBase n t p + 3 * (n - 1) + 2) 0 = Tsum)
     (hij_va : va.getD (birdStageWire n 0 (p / n) (p % n)) 0 = aij) :
     evalCode (birdPolyInterp n) 0 va (birdFinishEntryGates n t p) =
-      va ++ [-1 * Dsum] ++ [-1 * Dsum * aij] ++ [-1 * Dsum * aij + Tsum] := by
-  have hi : p / n < n := Nat.div_lt_of_lt_mul (by nlinarith)
-  have hj : p % n < n := Nat.mod_lt p hn
+      va ++ [-1 * Dsum, -1 * Dsum * aij, -1 * Dsum * aij + Tsum] := by
+  obtain ⟨_, hi, hj⟩ := pos_div_mod_of_lt_mul_self hp
   have hij_lt : birdStageWire n 0 (p / n) (p % n) < va.length :=
     (birdStageWire_lt_base 0 t p (Nat.zero_le t) hi hj).trans_le (by omega)
-  have hfin_eq : birdFinishEntryGates n t p =
-      [(ArithOp.mul, [n * n + 1, birdEntryBase n t p + 3 * (n - 1)]),
-       (ArithOp.mul, [birdEntryBase n t p + 3 * n, birdStageWire n 0 (p / n) (p % n)]),
-       (ArithOp.add, [birdEntryBase n t p + 3 * n + 1,
-         birdEntryBase n t p + 3 * (n - 1) + 2])] := rfl
-  rw [hfin_eq, evalCode_cons_mul, hm1_va, hd_val, evalCode_cons_mul,
-    show birdEntryBase n t p + 3 * n = va.length from hlen_acc.symm,
-    getD_append_singleton_self, List.getD_append _ _ _ _ hij_lt, hij_va, evalCode_cons_add]
+  dsimp only [birdFinishEntryGates]
+  rw [evalCode_cons_mul, hm1_va, hd_val, evalCode_cons_mul,
+    List.getD_append_right _ _ _ _ (by omega), hlen_acc, Nat.sub_self, List.getD_cons_zero,
+    List.getD_append _ _ _ _ hij_lt, hij_va, evalCode_cons_add]
   change va ++ _ ++ _ ++ [_] = _
-  rw [show va.length + 1 = (va ++ [-1 * Dsum]).length by simp,
-    getD_append_singleton_self, List.append_assoc va, List.getD_append _ _ _ _ (by omega),
-    ← List.append_assoc va, ht_val]
+  simp only [List.append_assoc]
+  rw [List.getD_append_right va _ _ _ (by omega), List.getD_append va _ _ _ (by omega), hlen_acc,
+    ht_val]
+  simp [show birdEntryBase n t p + 3 * n + 1 - (birdEntryBase n t p + 3 * n) = 1 by omega]
+
+private theorem evalCode_preserves_birdHeader {n : ℕ}
+    (vals : List (MvPolynomial (Fin (n * n)) ℚ)) (gs : List (ArithOp ℚ × List ℕ))
+    (hlen : n * n + 2 ≤ vals.length)
+    (h0 : vals.getD (n * n) 0 = 0)
+    (hm1 : vals.getD (n * n + 1) 0 = -1)
+    (hA : ∀ u v : Fin n, vals.getD (birdStageWire n 0 u.val v.val) 0 = genericMatrix ℚ n u v) :
+    (evalCode (birdPolyInterp n) 0 vals gs).getD (n * n) 0 = 0 ∧
+      (evalCode (birdPolyInterp n) 0 vals gs).getD (n * n + 1) 0 = -1 ∧
+      ∀ u v : Fin n,
+        (evalCode (birdPolyInterp n) 0 vals gs).getD (birdStageWire n 0 u.val v.val) 0 =
+          genericMatrix ℚ n u v :=
+  ⟨by rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs (by omega), h0],
+    by rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs (by omega), hm1],
+    fun u v => by
+      have : v.val + n * u.val < n * n := by nlinarith [u.isLt, v.isLt]
+      rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs
+        (by dsimp [birdStageWire]; omega), hA u v]⟩
 
 private theorem evalCode_birdEntryGates {n t p : ℕ} (hn : 0 < n) (hp : p < n * n)
     (vals : List (MvPolynomial (Fin (n * n)) ℚ))
@@ -664,47 +606,19 @@ private theorem evalCode_birdEntryGates {n t p : ℕ} (hn : 0 < n) (hp : p < n *
   obtain ⟨hlen_acc, hd_acc, ht_acc⟩ :=
     evalCode_birdAccumPrefix hn hp le_rfl vals hlen h0 hA hS hi hj
   rw [birdEntryGates, evalCode_append]
-  set va := evalCode (birdPolyInterp n) 0 vals (birdAccumPrefix n t p n)
-  have hm1_va : va.getD (n * n + 1) 0 = -1 := by
-    rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vals _ (by rw [hlen]; dsimp [birdEntryBase]; omega),
-      hm1]
-  have hij_va : va.getD (birdStageWire n 0 (p / n) (p % n)) 0 =
-      genericMatrix ℚ n ⟨p / n, hi⟩ ⟨p % n, hj⟩ := by
-    rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vals _
-      (hlen.symm ▸ birdStageWire_lt_base 0 t p (Nat.zero_le t) hi hj)]
-    exact hA ⟨p / n, hi⟩ ⟨p % n, hj⟩
-  rw [evalCode_birdFinishEntryGates hn hp va hlen_acc hm1_va (hd_acc hn) (ht_acc hn) hij_va]
+  obtain ⟨_, hm1_va, hA_va⟩ := evalCode_preserves_birdHeader vals _
+    (by dsimp only [birdEntryBase] at hlen; omega) h0 hm1 hA
+  rw [evalCode_birdFinishEntryGates hp _ hlen_acc hm1_va (hd_acc hn) (ht_acc hn)
+    (hA_va ⟨p / n, hi⟩ ⟨p % n, hj⟩)]
   refine ⟨by simp [hlen_acc, birdEntrySize]; omega, ?_⟩
-  rw [List.getD_append_right _ _ _ _
-    (by simp only [List.length_append, hlen_acc, List.length_singleton]; omega)]
-  simp only [List.length_append, hlen_acc, List.length_singleton,
-    show birdEntryBase n t p + (3 * n + 2) - (birdEntryBase n t p + 3 * n + 1 + 1) = 0 by omega,
-    List.getD_cons_zero]
-  let i : Fin n := ⟨p / n, hi⟩
-  let j : Fin n := ⟨p % n, hj⟩
-  rw [sum_range_lt_eq_sum_Ioi i (fun r => birdGenStage n t r r),
-    sum_range_lt_eq_sum_Ioi i (fun r => birdGenStage n t i r * genericMatrix ℚ n r j)]
-  simp only [birdGenStage, Function.iterate_succ_apply', BirdDet.Spec.stepEntry_eq,
-    Matrix.of_apply]
+  rw [List.getD_append_right _ _ _ _ (by omega), hlen_acc,
+    show birdEntryBase n t p + (3 * n + 2) - (birdEntryBase n t p + 3 * n) = 2 by omega]
+  simp only [List.getD_cons_succ, List.getD_cons_zero]
+  rw [sum_range_lt_eq_sum_Ioi ⟨p / n, hi⟩ (fun r => birdGenStage n t r r),
+    sum_range_lt_eq_sum_Ioi ⟨p / n, hi⟩ (fun r => birdGenStage n t ⟨p / n, hi⟩ r *
+      genericMatrix ℚ n r ⟨p % n, hj⟩)]
+  simp only [birdGenStage, Function.iterate_succ_apply', BirdDet.Spec.stepEntry_eq, Matrix.of_apply]
   ring
-
-private theorem evalCode_preserves_birdHeader {n : ℕ}
-    (vals : List (MvPolynomial (Fin (n * n)) ℚ)) (gs : List (ArithOp ℚ × List ℕ))
-    (hlen : n * n + 2 ≤ vals.length)
-    (h0 : vals.getD (n * n) 0 = 0)
-    (hm1 : vals.getD (n * n + 1) 0 = -1)
-    (hA : ∀ u v : Fin n, vals.getD (birdStageWire n 0 u.val v.val) 0 = genericMatrix ℚ n u v) :
-    (evalCode (birdPolyInterp n) 0 vals gs).getD (n * n) 0 = 0 ∧
-      (evalCode (birdPolyInterp n) 0 vals gs).getD (n * n + 1) 0 = -1 ∧
-      ∀ u v : Fin n,
-        (evalCode (birdPolyInterp n) 0 vals gs).getD (birdStageWire n 0 u.val v.val) 0 =
-          genericMatrix ℚ n u v := by
-  refine ⟨by rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs (by omega), h0],
-    by rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs (by omega), hm1],
-    fun u v => ?_⟩
-  have : v.val + n * u.val < n * n := by nlinarith [u.isLt, v.isLt]
-  rw [Cslib.Circuits.getD_evalCode_of_lt (birdPolyInterp n) 0 vals gs
-    (by dsimp [birdStageWire]; omega), hA u v]
 
 private theorem evalCode_birdStagePrefix {n t P : ℕ} (hP : P ≤ n * n)
     (vals : List (MvPolynomial (Fin (n * n)) ℚ))
@@ -730,32 +644,23 @@ private theorem evalCode_birdStagePrefix {n t P : ℕ} (hP : P ≤ n * n)
     have hlen_base : vP.length = birdEntryBase n t P := by
       rw [hlen_P]; dsimp only [birdEntryBase]; ring
     obtain ⟨h0', hm1', hA'⟩ := evalCode_preserves_birdHeader vals _ (by omega) h0 hm1 hA
-    have hS' (u v : Fin n) :
-        vP.getD (birdStageWire n t u.val v.val) 0 = birdGenStage n t u v := by
-      have hbase0 := birdStageWire_lt_base t t 0 le_rfl u.isLt v.isLt
-      have hmul : (t * (n * n) + 0) * birdEntrySize n = t * (n * n * birdEntrySize n) := by ring
-      dsimp only [birdEntryBase] at hbase0
-      rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vals _ (by omega), hS u v]
     obtain ⟨hlen_next, hval_next⟩ :=
-      evalCode_birdEntryGates hn (by omega) vP hlen_base h0' hm1' hA' hS'
+      evalCode_birdEntryGates hn (by omega) vP hlen_base h0' hm1' hA' fun u v => by
+        have hbase0 := birdStageWire_lt_base t t 0 le_rfl u.isLt v.isLt
+        dsimp only [birdEntryBase] at hbase0
+        rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vals _ (by linarith), hS u v]
     refine ⟨by rw [hlen_next]; dsimp only [birdEntryBase]; ring, fun u v huv => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.1 huv with hlt | heq
-    · have hw_lt : birdStageWire n (t + 1) u.val v.val < vP.length := by
+    · rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vP _ (by
         rw [hlen_base]
         dsimp only [birdStageWire, birdEntryBase, birdEntrySize]
-        have hle : (t * (n * n) + (v.val + n * u.val) + 1) * (3 * n + 3) ≤
-            (t * (n * n) + P) * (3 * n + 3) :=
-          Nat.mul_le_mul_right _ (by omega)
-        nlinarith
-      rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vP _ hw_lt]
+        nlinarith [Nat.mul_le_mul_right (3 * n + 3)
+          (show t * (n * n) + (v.val + n * u.val) + 1 ≤ t * (n * n) + P by omega)])]
       exact hout_P u v hlt
-    · have hdiv : P / n = u.val := by
-        rw [← heq, Nat.add_mul_div_left _ _ hn, Nat.div_eq_of_lt v.isLt, Nat.zero_add]
-      have hmod : P % n = v.val := by
-        rw [← heq, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt v.isLt]
-      dsimp only [birdStageWire]
+    · dsimp only [birdStageWire]
       rw [heq, hval_next]
-      congr 1 <;> ext <;> simp [hdiv, hmod]
+      congr 1 <;> ext <;>
+        simp [← heq, Nat.add_mul_div_left _ _ hn, Nat.div_eq_of_lt v.isLt, Nat.mod_eq_of_lt v.isLt]
 
 private theorem evalCode_birdStagesPrefix (n T : ℕ)
     (vals : List (MvPolynomial (Fin (n * n)) ℚ))
@@ -771,17 +676,14 @@ private theorem evalCode_birdStagesPrefix (n T : ℕ)
           birdGenStage n T u v := by
   induction T with
   | zero =>
-    simp only [birdStagesPrefix, List.range_zero, List.flatMap_nil, Nat.zero_mul, Nat.add_zero,
-      birdGenStage, Function.iterate_zero_apply]
-    exact ⟨hlen, hA⟩
+    simpa [birdStagesPrefix, birdGenStage] using ⟨hlen, hA⟩
   | succ T ih =>
     obtain ⟨hlen_T, hout_T⟩ := ih
     rw [birdStagesPrefix, List.range_succ, List.flatMap_append, List.flatMap_singleton,
       evalCode_append, ← birdStagesPrefix]
-    set vT := evalCode (birdPolyInterp n) 0 vals (birdStagesPrefix n T)
     obtain ⟨h0', hm1', hA'⟩ := evalCode_preserves_birdHeader vals _ (by omega) h0 hm1 hA
     obtain ⟨hlen_next, hout_next⟩ :=
-      evalCode_birdStagePrefix le_rfl vT hlen_T h0' hm1' hA' hout_T
+      evalCode_birdStagePrefix le_rfl _ hlen_T h0' hm1' hA' hout_T
     refine ⟨by rw [hlen_next, Nat.succ_mul]; ring, fun u v => hout_next u v (by
       nlinarith [u.isLt, v.isLt])⟩
 
@@ -796,38 +698,35 @@ private theorem evalCode_birdHeaderGates (k : ℕ) :
       ∀ u v : Fin m, vHdr.getD (birdStageWire m 0 u.val v.val) 0 = genericMatrix ℚ m u v := by
   intro m init vHdr
   have hvHdr_eq : vHdr = init ++ [0, -1, (-1 : MvPolynomial (Fin (m * m)) ℚ) ^ k] := by
-    have hhdr_split :
-        birdHeaderGates k =
-          ([(ArithOp.const 0, [])] ++ [(ArithOp.const (-1), [])]) ++
-            [(ArithOp.const (if k % 2 = 0 then 1 else -1), [])] := rfl
+    have hsplit : birdHeaderGates k = ([(ArithOp.const 0, [])] ++ [(ArithOp.const (-1), [])]) ++
+        [(ArithOp.const (if k % 2 = 0 then 1 else -1), [])] := rfl
     dsimp only [vHdr]
-    rw [hhdr_split, evalCode_append, evalCode_append, evalCode_constGate, evalCode_constGate,
+    rw [hsplit, evalCode_append, evalCode_append, evalCode_constGate, evalCode_constGate,
       evalCode_constGate, const_sign_eq_neg_one_pow]
     simp [List.append_assoc]
-  have hinit_len : init.length = m * m := List.length_ofFn
-  refine ⟨by rw [hvHdr_eq, List.length_append, hinit_len]; rfl,
-    by rw [hvHdr_eq, List.getD_append_right _ _ _ _ (by omega), hinit_len, Nat.sub_self]; rfl,
-    by rw [hvHdr_eq, List.getD_append_right _ _ _ _ (by omega), hinit_len]; simp,
-    by rw [hvHdr_eq, List.getD_append_right _ _ _ _ (by omega), hinit_len]; simp,
+  have hlen : init.length = m * m := List.length_ofFn
+  refine ⟨by simp only [hvHdr_eq, List.length_append, hlen, List.length_cons, List.length_nil],
+    by rw [hvHdr_eq, List.getD_append_right _ _ _ _ (by omega), hlen, Nat.sub_self,
+      List.getD_cons_zero],
+    by rw [hvHdr_eq, List.getD_append_right _ _ _ _ (by omega), hlen, Nat.add_sub_cancel_left,
+      List.getD_cons_succ, List.getD_cons_zero],
+    by rw [hvHdr_eq, List.getD_append_right _ _ _ _ (by omega), hlen, Nat.add_sub_cancel_left,
+      List.getD_cons_succ, List.getD_cons_succ, List.getD_cons_zero],
     fun u v => ?_⟩
-  have huv : v.val + m * u.val < m * m := by nlinarith [u.isLt, v.isLt]
-  dsimp only [birdStageWire]
-  rw [hvHdr_eq, List.getD_append _ _ _ _ (by omega)]
-  simp only [init, List.getD_eq_getElem?_getD, List.getElem?_ofFn, huv,
-    ↓reduceDIte, Option.getD_some, genericMatrix, Matrix.of_apply]
+  rw [hvHdr_eq, birdStageWire, List.getD_append _ _ _ _ (by rw [hlen]; nlinarith [u.isLt, v.isLt])]
+  simp only [init, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+    show v.val + m * u.val < m * m by nlinarith [u.isLt, v.isLt], ↓reduceDIte, Option.getD_some,
+    genericMatrix, Matrix.of_apply]
   congr 1
 
 /-- `birdDetCircuit n` formally computes `(genericMatrix ℚ n).det` in
 `MvPolynomial (Fin (n * n)) ℚ`. -/
 theorem polynomial_birdDetCircuit (n : ℕ) :
     (birdDetCircuit n).polynomial 0 = (genericMatrix ℚ n).det := by
-  rw [Circuit.polynomial, Circuit.eval_eq_getD _ _ 0]
-  have hcode := code_birdDetCircuit n
-  have hout0 : ((birdDetCircuit n).outputs 0).toNat = (birdDetCode n).2.getD 0 0 := by
-    have := congrArg Prod.snd hcode
-    simp only [Circuit.code] at this
-    simpa using congrArg (fun l => l.getD 0 0) this
-  rw [congrArg Prod.fst hcode, hout0]
+  rw [Circuit.polynomial, Circuit.eval_eq_getD _ _ 0,
+    congrArg Prod.fst (code_birdDetCircuit n),
+    show ((birdDetCircuit n).outputs 0).toNat = (birdDetCode n).2.getD 0 0 by
+      simpa [Circuit.code] using congrArg (fun p => p.2.getD 0 0) (code_birdDetCircuit n)]
   cases n with
   | zero =>
     change (evalCode (birdPolyInterp 0) 0 (List.ofFn X) [(ArithOp.const 1, [])]).getD 0 0 = _
@@ -835,33 +734,19 @@ theorem polynomial_birdDetCircuit (n : ℕ) :
     simp
   | succ k =>
     let m := k + 1
-    have hcode_m :
-        birdDetCode m =
-          (birdHeaderGates k ++ birdStagesPrefix m k ++
-              [(ArithOp.mul, [m * m + 2, birdStageWire m k 0 0])],
-            [m * m + 3 + k * (m * m * birdEntrySize m)]) := by
-      dsimp only [birdDetCode]
-      rw [ite_eq_right (Nat.succ_ne_zero k)]
-      rfl
-    change (evalCode (birdPolyInterp m) 0 (List.ofFn X) (birdDetCode m).1).getD
-        ((birdDetCode m).2.getD 0 0) 0 = (genericMatrix ℚ m).det
-    rw [hcode_m]
-    simp only [List.getD_cons_zero]
+    simp only [birdDetCode, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, List.getD_cons_zero]
     rw [evalCode_append, evalCode_append]
     obtain ⟨hvHdr_len, hvHdr_0, hvHdr_m1, hvHdr_sign, hvHdr_A⟩ := evalCode_birdHeaderGates k
     set vHdr := evalCode (birdPolyInterp m) 0 (List.ofFn X) (birdHeaderGates k)
     obtain ⟨hlen_S, hout_S⟩ :=
       evalCode_birdStagesPrefix m k vHdr hvHdr_len hvHdr_0 hvHdr_m1 hvHdr_A
-    set vStages := evalCode (birdPolyInterp m) 0 vHdr (birdStagesPrefix m k)
-    have hsign_S : vStages.getD (m * m + 2) 0 = (-1) ^ k := by
-      rw [Cslib.Circuits.getD_evalCode_of_lt _ _ vHdr _ (by rw [hvHdr_len]; dsimp only [m]; omega),
-        hvHdr_sign]
-    have h00_S : vStages.getD (birdStageWire m k 0 0) 0 = birdGenStage m k 0 0 := hout_S 0 0
-    rw [evalCode_cons_mul, hsign_S, h00_S]
-    change (vStages ++ [_]).getD _ 0 = _
-    rw [List.getD_append_right _ _ _ _ (by omega)]
-    simp only [hlen_S, Nat.sub_self, List.getD_cons_zero]
-    rw [← Bird.spec_eq_det, BirdDet.Spec.birdDetSpec_succ]
+    rw [evalCode_cons_mul,
+      Cslib.Circuits.getD_evalCode_of_lt _ _ vHdr _ (by rw [hvHdr_len]; omega),
+      hvHdr_sign, show (evalCode (birdPolyInterp m) 0 vHdr (birdStagesPrefix m k)).getD
+        (birdStageWire m k 0 0) 0 = birdGenStage m k 0 0 from hout_S 0 0]
+    change (_ ++ [_]).getD _ 0 = _
+    rw [← hlen_S, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero,
+      ← Bird.spec_eq_det, BirdDet.Spec.birdDetSpec_succ]
     rfl
 
 end BirdCircuit
@@ -909,47 +794,27 @@ private theorem rename_toRatFinMatrix_apply (A : SymbolicLinearMatrix) (i j : Fi
   simp only [toRatFinMatrix, toMatrix, Matrix.of_apply, map_list_sum, List.map_map]
   refine congrArg List.sum (List.map_congr_left fun t ht => ?_)
   dsimp only [Function.comp_apply]
-  by_cases hrc : t.row = i.val ∧ t.col = j.val
-  · have hmem : t.var ∈ A.vars := A.mem_vars.2 (List.mem_map_of_mem ht)
-    have hidx : A.vars.idxOf t.var < A.vars.length := List.idxOf_lt_length_iff.2 hmem
-    rw [ite_eq_left hrc, ite_eq_left hrc, dite_eq_left hidx]
-    simp [List.getElem_idxOf hidx]
-  · rw [ite_eq_right hrc, ite_eq_right hrc]
-    simp
+  split_ifs with hrc hidx
+  · simp [List.getElem_idxOf hidx]
+  · exact absurd (List.idxOf_lt_length_iff.2 (A.mem_vars.2 (List.mem_map_of_mem ht))) hidx
+  · simp
 
 /-- `A.toRatFinMatrix.det = 0` over `ℚ` in `Fin A.vars.length` variables iff `A.toMatrix.det = 0`
 over `ℤ` in `ℕ` variables. -/
 theorem det_toRatFinMatrix_eq_zero_iff (A : SymbolicLinearMatrix) :
     A.toRatFinMatrix.det = 0 ↔ A.toMatrix.det = 0 := by
   let φ : Fin A.vars.length → ℕ := fun k => A.vars[k.val]
-  have hφ : Function.Injective φ := List.nodup_iff_injective_get.1 A.nodup_vars
-  have hmat :
-      A.toRatFinMatrix.map (MvPolynomial.rename φ) =
-        A.toMatrix.map (MvPolynomial.map (Int.castRingHom ℚ)) :=
+  have hmat : A.toRatFinMatrix.map (MvPolynomial.rename φ) =
+      A.toMatrix.map (MvPolynomial.map (Int.castRingHom ℚ)) :=
     Matrix.ext fun i j => A.rename_toRatFinMatrix_apply i j
-  have hdet :
-      MvPolynomial.rename φ A.toRatFinMatrix.det =
-        MvPolynomial.map (Int.castRingHom ℚ) A.toMatrix.det := by
-    have h1 :
-        (A.toRatFinMatrix.map (MvPolynomial.rename φ)).det =
-          MvPolynomial.rename φ A.toRatFinMatrix.det := by
-      simpa only [AlgHom.mapMatrix_apply] using
-        ((MvPolynomial.rename φ).map_det A.toRatFinMatrix).symm
-    have h2 :
-        (A.toMatrix.map (MvPolynomial.map (Int.castRingHom ℚ))).det =
-          MvPolynomial.map (Int.castRingHom ℚ) A.toMatrix.det := by
-      simpa only [RingHom.mapMatrix_apply] using
-        ((MvPolynomial.map (Int.castRingHom ℚ)).map_det A.toMatrix).symm
-    rw [← h1, ← h2, hmat]
-  have hinj_ren := MvPolynomial.rename_injective (R := ℚ) φ hφ
-  have hinj_map := MvPolynomial.map_injective (σ := ℕ) (Int.castRingHom ℚ) Int.cast_injective
-  constructor
-  · intro h0
-    apply hinj_map
-    rw [map_zero, ← hdet, h0, map_zero]
-  · intro h0
-    apply hinj_ren
-    rw [map_zero, hdet, h0, map_zero]
+  have hdet : MvPolynomial.rename φ A.toRatFinMatrix.det =
+      MvPolynomial.map (Int.castRingHom ℚ) A.toMatrix.det := by
+    rw [(MvPolynomial.rename φ).map_det, (MvPolynomial.map (Int.castRingHom ℚ)).map_det,
+      AlgHom.mapMatrix_apply, RingHom.mapMatrix_apply, hmat]
+  rw [← (MvPolynomial.rename_injective (R := ℚ) φ
+      (List.nodup_iff_injective_get.1 A.nodup_vars)).eq_iff,
+    map_zero, hdet, ← map_zero (MvPolynomial.map (Int.castRingHom ℚ)),
+    (MvPolynomial.map_injective (σ := ℕ) (Int.castRingHom ℚ) Int.cast_injective).eq_iff]
 
 end SymbolicLinearMatrix
 
@@ -966,16 +831,13 @@ private theorem polynomial_sditTermCircuit (m idx : ℕ) (q : ℚ) :
     (sditTermCircuit m idx q).polynomial 0 =
       if h : idx < m then C q * X ⟨idx, h⟩ else 0 := by
   dsimp only [sditTermCircuit]
-  by_cases h : idx < m
-  · rw [dite_eq_left h, dite_eq_left h]
-    simp only [Circuit.polynomial, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_oneGate,
+  split_ifs with h
+  · simp only [Circuit.polynomial, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_oneGate,
       Circuit.eval_wiring, id_eq, arithInterpretationWith_mul]
     rw [show (0 : Fin 2) = Fin.castAdd 1 (0 : Fin 1) from rfl,
-      show (1 : Fin 2) = Fin.natAdd 1 (0 : Fin 1) from rfl,
-      Fin.append_left, Fin.append_right]
+      show (1 : Fin 2) = Fin.natAdd 1 (0 : Fin 1) from rfl, Fin.append_left, Fin.append_right]
     simp
-  · rw [dite_eq_right h, dite_eq_right h]
-    simp [Circuit.polynomial]
+  · simp [Circuit.polynomial]
 
 private theorem computableInPolyTime_code_sditTermCircuit {α : Type} {enc : α ↪ List Bool}
     {m idx : α → ℕ} {q : α → ℚ}
@@ -984,27 +846,16 @@ private theorem computableInPolyTime_code_sditTermCircuit {α : Type} {enc : α 
     (hq : ComputableInPolyTime q enc encRat) :
     ComputableInPolyTime (fun a => (sditTermCircuit (m a) (idx a) (q a)).code)
       enc encRatArithCode := by
-  have hcode_lt (a : α) (h : idx a < m a) :
-      (sditTermCircuit (m a) (idx a) (q a)).code =
-        ([(ArithOp.const (q a), []), (ArithOp.mul, [m a, idx a])], [m a + 1]) := by
-    dsimp only [sditTermCircuit]
-    rw [dite_eq_left h, Circuit.code_comp, Circuit.code_append, Circuit.code_oneGate,
-      Circuit.code_oneGate, Circuit.code_wiring]
-    simp [Circuit.appendCode, Circuit.compCode, Circuit.compCodeWire, Circuit.shiftCodeWire, h]
-  have hcode_ge (a : α) (h : ¬idx a < m a) :
-      (sditTermCircuit (m a) (idx a) (q a)).code =
-        ([(ArithOp.const 0, [])], [m a]) := by
-    dsimp only [sditTermCircuit]
-    rw [dite_eq_right h, Circuit.code_oneGate]
-    simp
   refine (by polytime : ComputableInPolyTime
       (fun a : α => if idx a < m a then
           ([(ArithOp.const (q a), ([] : List ℕ)), (ArithOp.mul, [m a, idx a])], [m a + 1])
         else ([(ArithOp.const (0 : ℚ), ([] : List ℕ))], [m a]))
-      enc encRatArithCode).of_enc_eq fun a => ?_
-  by_cases h : idx a < m a
-  · simp [h, hcode_lt a h]
-  · simp [h, hcode_ge a h]
+      enc encRatArithCode).of_enc_eq fun a => congrArg encRatArithCode ?_
+  dsimp only [sditTermCircuit]
+  split_ifs with h
+  · simp [Circuit.code_comp, Circuit.code_append, Circuit.code_oneGate, Circuit.code_wiring,
+      Circuit.appendCode, Circuit.compCode, Circuit.compCodeWire, Circuit.shiftCodeWire, h]
+  · simp [Circuit.code_oneGate]
 
 /-- Balanced-addition circuit summing the linear terms of `A` at cell `(row, col)`. -/
 private def sditEntryCircuit (A : SymbolicLinearMatrix) (row col : ℕ) :
@@ -1111,13 +962,12 @@ theorem computableInPolyTime_compileSDITCircuit :
 theorem polynomial_compileSDITCircuit (A : SymbolicLinearMatrix) :
     (compileSDITCircuit A).2.polynomial 0 = A.toRatFinMatrix.det := by
   dsimp only [compileSDITCircuit, compileSDITCircuitBody]
-  have heval :
-      ((birdDetCircuit A.dim).comp (sditLinearEntriesCircuit A)).polynomial 0 =
-        aeval (fun p => (sditLinearEntriesCircuit A).polynomial p)
-          ((birdDetCircuit A.dim).polynomial 0) := by
-    rw [Circuit.aeval_polynomial_mvPolynomial]
-    simp only [Circuit.polynomial, Circuit.eval_comp]
-  rw [heval, polynomial_birdDetCircuit, AlgHom.map_det]
+  rw [show ((birdDetCircuit A.dim).comp (sditLinearEntriesCircuit A)).polynomial 0 =
+      aeval (fun p => (sditLinearEntriesCircuit A).polynomial p)
+        ((birdDetCircuit A.dim).polynomial 0) by
+      rw [Circuit.aeval_polynomial_mvPolynomial]
+      simp [Circuit.polynomial, Circuit.eval_comp],
+    polynomial_birdDetCircuit, AlgHom.map_det]
   congr 1
   refine Matrix.ext fun i j => ?_
   simp only [genericMatrix, AlgHom.mapMatrix_apply, Matrix.map_apply, Matrix.of_apply, aeval_X,
@@ -1137,40 +987,28 @@ theorem eval_compileSDITCircuit (A : SymbolicLinearMatrix)
               (t.coeff : ℚ) * x ⟨A.vars.idxOf t.var, h⟩
             else 0
           else 0).sum).det := by
-  have hpoly : (compileSDITCircuitBody A).polynomial 0 = A.toRatFinMatrix.det :=
-    polynomial_compileSDITCircuit A
-  let x' : Fin A.vars.length → ℚ := x
-  change (compileSDITCircuitBody A).eval (arithInterpretation ℚ) x' 0 =
-    (Matrix.of fun i j : Fin A.dim =>
-      (A.terms.map fun t =>
-        if t.row = i.val ∧ t.col = j.val then
-          if h : A.vars.idxOf t.var < A.vars.length then
-            (t.coeff : ℚ) * x' ⟨A.vars.idxOf t.var, h⟩
-          else 0
-        else 0).sum).det
-  rw [← Circuit.eval_polynomial, hpoly,
-    (MvPolynomial.eval x').map_det A.toRatFinMatrix, RingHom.mapMatrix_apply]
+  dsimp only [compileSDITCircuit] at x ⊢
+  rw [← Circuit.eval_polynomial,
+    show (compileSDITCircuitBody A).polynomial 0 = A.toRatFinMatrix.det from
+      polynomial_compileSDITCircuit A,
+    (MvPolynomial.eval x).map_det A.toRatFinMatrix, RingHom.mapMatrix_apply]
   congr 1
   refine Matrix.ext fun i j => ?_
   simp only [Matrix.map_apply, SymbolicLinearMatrix.toRatFinMatrix, Matrix.of_apply, map_list_sum,
     List.map_map]
   refine congrArg List.sum (List.map_congr_left fun t _ => ?_)
   dsimp only [Function.comp_apply]
-  by_cases hrc : t.row = i.val ∧ t.col = j.val
-  · rw [ite_eq_left hrc, ite_eq_left hrc]
-    by_cases h : A.vars.idxOf t.var < A.vars.length
-    · rw [dite_eq_left h, dite_eq_left h]
-      simp
-    · rw [dite_eq_right h, dite_eq_right h, map_zero]
-  · rw [ite_eq_right hrc, ite_eq_right hrc, map_zero]
+  split_ifs with h1 h2
+  · simp [h2]
+  · simp [h2]
+  · simp
 
 /-- `compileSDITCircuit A` lies in `PIT` if and only if `A` lies in `SDITSingular`. -/
 @[simp] theorem compileSDITCircuit_mem_PIT_iff (A : SymbolicLinearMatrix) :
     compileSDITCircuit A ∈ PIT ↔ A ∈ SDITSingular := by
-  have hpoly : (compileSDITCircuitBody A).polynomial 0 = A.toRatFinMatrix.det :=
-    polynomial_compileSDITCircuit A
   change (compileSDITCircuitBody A).polynomial 0 = 0 ↔ A.toMatrix.det = 0
-  rw [hpoly, SymbolicLinearMatrix.det_toRatFinMatrix_eq_zero_iff]
+  rw [show (compileSDITCircuitBody A).polynomial 0 = A.toRatFinMatrix.det from
+    polynomial_compileSDITCircuit A, SymbolicLinearMatrix.det_toRatFinMatrix_eq_zero_iff]
 
 /-- **Polynomial-time Karp reduction `SDITSingular ≤_m^p PIT`** [Bird2011],
 [KabanetsImpagliazzo2004]: symbolic determinant vanishing over `ℤ` reduces in deterministic
@@ -1283,24 +1121,22 @@ private theorem ofGraph_eq_ofTutte_inducedFinGraph (G : Graph) :
   refine SymbolicLinearMatrix.ext rfl ?_
   dsimp only [ofGraph, ofTutte]
   rw [show List.range G.distinctVertices.length =
-    (List.finRange G.distinctVertices.length).map Fin.val by simp [List.map_coe_finRange_eq_range]]
-  rw [List.flatMap_map]
+      (List.finRange G.distinctVertices.length).map Fin.val by simp,
+    List.flatMap_map]
   refine List.flatMap_congr fun u _ => ?_
   rw [List.map_map]
   refine List.map_congr_left fun v _ => ?_
-  dsimp only [Function.comp_apply]
   have hadj :
       (G.adjBool (G.distinctVertices.getD u.val 0) (G.distinctVertices.getD v.val 0) = true) ↔
         (inducedFinGraph G).Adj u v := by
     rw [Graph.adjBool_eq_true_iff, ← Graph.vertexEquiv_apply, ← Graph.vertexEquiv_apply]
     rfl
+  dsimp only [Function.comp_apply]
   congr 1
   by_cases h : (inducedFinGraph G).Adj u v
   · rw [ite_eq_left (hadj.2 h), ite_eq_left h]
     rfl
-  · have hf : G.adjBool (G.distinctVertices.getD u.val 0) (G.distinctVertices.getD v.val 0) =
-        false := Bool.eq_false_iff.2 fun ht => h (hadj.1 ht)
-    rw [hf, ite_eq_right Bool.false_ne_true, ite_eq_right h]
+  · rw [Bool.eq_false_iff.2 (h ∘ hadj.1), ite_eq_right Bool.false_ne_true, ite_eq_right h]
 
 private theorem exists_isPerfectMatching_of_equiv {V W : Type*}
     {G₁ : SimpleGraph V} {G₂ : SimpleGraph W} (e : V ≃ W)
@@ -1311,16 +1147,12 @@ private theorem exists_isPerfectMatching_of_equiv {V W : Type*}
   refine ⟨{
     verts := Set.univ
     Adj := fun x y => M.Adj (e.symm x) (e.symm y)
-    adj_sub := fun hxy => by
-      have hadj := (he _ _).1 (M.adj_sub hxy)
-      simpa only [Equiv.apply_symm_apply] using hadj
+    adj_sub := fun hxy => by simpa using (he _ _).1 (M.adj_sub hxy)
     edge_vert := fun _ => Set.mem_univ _
     symm := ⟨fun _ _ hxy => hxy.symm⟩
   }, SimpleGraph.Subgraph.isPerfectMatching_iff.2 fun x => ?_⟩
   obtain ⟨v, hv, huniq⟩ := SimpleGraph.Subgraph.isPerfectMatching_iff.1 hM (e.symm x)
-  refine ⟨e v, by simpa only [Equiv.symm_apply_apply] using hv, fun y hy => ?_⟩
-  have hvy : e.symm y = v := huniq (e.symm y) hy
-  rw [← hvy, Equiv.apply_symm_apply]
+  exact ⟨e v, by simpa using hv, fun y hy => by rw [← huniq (e.symm y) hy, Equiv.apply_symm_apply]⟩
 
 /-- **Tutte's symbolic matrix characterization on `Graph`** [Tutte1947], [Lovasz1979]:
 `SymbolicLinearMatrix.ofGraph G ∈ SDIT` if and only if `G.induced` admits a perfect matching
@@ -1328,12 +1160,9 @@ private theorem exists_isPerfectMatching_of_equiv {V W : Type*}
 theorem ofGraph_mem_SDIT_iff (G : Graph) :
     ofGraph G ∈ SDIT ↔ G ∈ Graph.perfectMatchingProblem := by
   rw [ofGraph_eq_ofTutte_inducedFinGraph G, ofTutte_mem_SDIT_iff]
-  dsimp only [Graph.perfectMatchingProblem, inducedFinGraph, Set.mem_ofPred_eq]
   exact ⟨exists_isPerfectMatching_of_equiv G.vertexEquiv fun _ _ => Iff.rfl,
     exists_isPerfectMatching_of_equiv G.vertexEquiv.symm fun u v => by
-      change G.induced.Adj u v ↔ G.induced.Adj (G.vertexEquiv (G.vertexEquiv.symm u))
-        (G.vertexEquiv (G.vertexEquiv.symm v))
-      simp⟩
+      simp [inducedFinGraph]⟩
 
 end SymbolicLinearMatrix
 
@@ -1349,9 +1178,8 @@ theorem polyTimeReducible_perfectMatchingProblem_SDIT :
 determinant circuit reduces `Graph.perfectMatchingProblemᶜ` (absence of a perfect matching) in
 deterministic polynomial time to rational `PIT`. -/
 theorem polyTimeReducible_compl_perfectMatchingProblem_PIT :
-    PolyTimeReducible encGraph (encRatArithCircuit 1) Graph.perfectMatchingProblemᶜ PIT := by
-  have hcompl := polyTimeReducible_perfectMatchingProblem_SDIT.compl
-  rw [compl_SDIT] at hcompl
-  exact hcompl.trans polyTimeReducible_SDITSingular_PIT
+    PolyTimeReducible encGraph (encRatArithCircuit 1) Graph.perfectMatchingProblemᶜ PIT :=
+  (compl_SDIT ▸ polyTimeReducible_perfectMatchingProblem_SDIT.compl).trans
+    polyTimeReducible_SDITSingular_PIT
 
 end Cslib.Circuits.Arithmetic

@@ -175,37 +175,23 @@ private theorem isSubstABP_list_sum {K : Type*} [CommRing K] {σ : Type*}
 private theorem isSubstABP_const_mul_lagrangeInd {K : Type*} [Field K] [Fintype K]
     [DecidableEq K] {m : ℕ} (c : K) (i : Fin m) (a : K) :
     IsSubstABP (2 * Fintype.card K - 1) (C c * lagrangeInd K i a) := by
-  let S : Finset K := Finset.univ.erase a
-  have hq : 1 < Fintype.card K := Fintype.one_lt_card
-  have hS_card : S.card = Fintype.card K - 1 := Finset.card_erase_of_mem (Finset.mem_univ a)
-  let eS : S ≃ Fin S.card := Fintype.equivFinOfCardEq (Fintype.card_coe S)
-  -- Express `∏ r ≠ a, (X i - C r)` as a list product of `q - 1` size-1 affine factors.
-  let L : List (MvPolynomial (Fin m) K) := List.ofFn fun j => X i - C (eS.symm j).val
-  have hL_len : L.length = Fintype.card K - 1 := by simp [L, hS_card]
+  let L : List (MvPolynomial (Fin m) K) := (Finset.univ.erase a).toList.map fun r => X i - C r
   have hL_abp : ∀ p ∈ L, IsSubstABP 1 p := by
-    intro p hp
-    simp only [L, List.mem_ofFn] at hp
-    obtain ⟨j, rfl⟩ := hp
-    have hsub := (IsSubstABP.of_isSubstEntry (IsSubstEntry.X i)).add
-      (IsSubstABP.of_isSubstEntry (IsSubstEntry.C (-(eS.symm j).val)))
-    simpa [sub_eq_add_neg, map_neg] using hsub
-  have hprod_abp : IsSubstABP (2 * Fintype.card K - 2) L.prod := by
-    have h := isSubstABP_list_prod L hL_abp
-    have hlen : L.length * (1 + 1) = 2 * Fintype.card K - 2 := by
-      rw [hL_len]
-      omega
-    rwa [hlen] at h
-  have hprod_eq : L.prod = ∏ r ∈ S, (X i - C r) := by
-    rw [List.prod_ofFn, Fintype.prod_equiv eS.symm (fun j => X i - C (eS.symm j).val)
-      (fun r : S => X i - C r.val) (fun _ => rfl), Finset.prod_coe_sort S fun r => X i - C r]
-  -- Multiply by `C (-c)` to absorb the leading minus sign of `lagrangeInd`.
-  have hmul : IsSubstABP (0 + (2 * Fintype.card K - 2) + 1) (C (-c) * L.prod) :=
-    (IsSubstABP.of_isSubstEntry (IsSubstEntry.C (-c))).mul hprod_abp
-  have hsz : 0 + (2 * Fintype.card K - 2) + 1 = 2 * Fintype.card K - 1 := by omega
+    rintro _ hp
+    obtain ⟨r, -, rfl⟩ := List.mem_map.mp hp
+    simpa [sub_eq_add_neg, map_neg] using
+      (IsSubstABP.of_isSubstEntry (IsSubstEntry.X i)).add
+        (IsSubstABP.of_isSubstEntry (IsSubstEntry.C (-r)))
+  have hmul := (IsSubstABP.of_isSubstEntry (IsSubstEntry.C (-c))).mul
+    (isSubstABP_list_prod L hL_abp)
+  have hq : 1 < Fintype.card K := Fintype.one_lt_card
+  have hsz : 0 + L.length * (1 + 1) + 1 = 2 * Fintype.card K - 1 := by
+    simp only [L, List.length_map, Finset.length_toList,
+      Finset.card_erase_of_mem (Finset.mem_univ a), Finset.card_univ]
+    omega
   have hpoly : C (-c) * L.prod = C c * lagrangeInd K i a := by
-    rw [hprod_eq, lagrangeInd, map_neg, neg_mul, mul_neg]
-  rw [hsz, hpoly] at hmul
-  exact hmul
+    simp [L, lagrangeInd, mul_neg]
+  rwa [hsz, hpoly] at hmul
 
 /-- Any univariate Lagrange interpolant `lagrangeInterpVar K α i` has a specialization ABP of size
 `2 * |K| ^ 2`. -/
@@ -213,29 +199,20 @@ private theorem isSubstABP_lagrangeInterpVar {K : Type*} [Field K] [Fintype K]
     {m : ℕ} (α : K → K) (i : Fin m) :
     IsSubstABP (2 * (Fintype.card K) ^ 2) (lagrangeInterpVar K α i) := by
   classical
-  let q := Fintype.card K
-  have hq : 1 < q := Fintype.one_lt_card
-  let eK : K ≃ Fin q := Fintype.equivFin K
   let L : List (MvPolynomial (Fin m) K) :=
-    List.ofFn fun j => C (α (eK.symm j)) * lagrangeInd K i (eK.symm j)
-  have hL_abp : ∀ p ∈ L, IsSubstABP (2 * q - 1) p := by
-    intro p hp
-    simp only [L, List.mem_ofFn] at hp
-    obtain ⟨j, rfl⟩ := hp
-    exact isSubstABP_const_mul_lagrangeInd (α (eK.symm j)) i (eK.symm j)
-  have hsum := isSubstABP_list_sum L hL_abp
-  have hlen : L.length * ((2 * q - 1) + 1) = 2 * (Fintype.card K) ^ 2 := by
-    simp only [L, List.length_ofFn]
-    have h2q : (2 * q - 1) + 1 = 2 * q := by omega
+    (Finset.univ : Finset K).toList.map fun a => C (α a) * lagrangeInd K i a
+  have hsum := isSubstABP_list_sum L fun _ hp => by
+    obtain ⟨a, -, rfl⟩ := List.mem_map.mp hp
+    exact isSubstABP_const_mul_lagrangeInd (α a) i a
+  have hq : 1 < Fintype.card K := Fintype.one_lt_card
+  have hlen : L.length * ((2 * Fintype.card K - 1) + 1) = 2 * (Fintype.card K) ^ 2 := by
+    simp only [L, List.length_map, Finset.length_toList, Finset.card_univ]
+    have h2q : (2 * Fintype.card K - 1) + 1 = 2 * Fintype.card K := by omega
     rw [h2q]
-    change q * (2 * q) = 2 * q ^ 2
     ring
   have hpoly : L.sum = lagrangeInterpVar K α i := by
-    rw [lagrangeInterpVar, List.sum_ofFn, Fintype.sum_equiv eK.symm
-      (fun j => C (α (eK.symm j)) * lagrangeInd K i (eK.symm j))
-      (fun a => C (α a) * lagrangeInd K i a) (fun _ => rfl)]
-  rw [hlen, hpoly] at hsum
-  exact hsum
+    simp [L, lagrangeInterpVar]
+  rwa [hlen, hpoly] at hsum
 
 private def IsSubstABP2 {K : Type*} [CommRing K] {σ : Type*} (n : ℕ)
     (P₀ P₁ : MvPolynomial σ K) : Prop :=
@@ -260,17 +237,12 @@ private theorem IsSubstABP2.rename {K : Type*} [CommRing K] {σ τ : Type*} (f :
     IsSubstABP2 n (MvPolynomial.rename f P₀) (MvPolynomial.rename f P₁) := by
   obtain ⟨N, q, hM, hN, hq, hP₀, hP₁⟩ := h
   refine ⟨N.map (MvPolynomial.rename f), MvPolynomial.rename f ∘ q, fun i j => ?_,
-    fun i j hji => ?_, ?_, by simp [hP₀], by simp [hP₁]⟩
-  · obtain ⟨s, hs⟩ := hM i j
-    rcases s with k | c
-    · refine ⟨Sum.inl (f k), ?_⟩
-      simpa using congrArg (MvPolynomial.rename f) hs
-    · refine ⟨Sum.inr c, ?_⟩
-      simpa using congrArg (MvPolynomial.rename f) hs
-  · simp [hN i j hji]
-  · funext i
-    have hi := congrArg (MvPolynomial.rename f) (congrFun hq i)
-    by_cases hi0 : i = 0 <;> simpa [hi0, Matrix.vecMul, dotProduct] using hi
+    fun i j hji => by simp [hN i j hji], funext fun i => ?_, by simp [hP₀], by simp [hP₁]⟩
+  · obtain ⟨k | c, hs⟩ := hM i j
+    · exact ⟨Sum.inl (f k), by simpa using congrArg (MvPolynomial.rename f) hs⟩
+    · exact ⟨Sum.inr c, by simpa using congrArg (MvPolynomial.rename f) hs⟩
+  · by_cases hi0 : i = 0 <;>
+      simpa [hi0, Matrix.vecMul, dotProduct] using congrArg (MvPolynomial.rename f) (congrFun hq i)
 
 private def pair2 : Fin 2 × Fin 2 ≃ Fin 4 := finProdFinEquiv
 
@@ -317,18 +289,14 @@ private theorem single_zero_equiv_apply {α R : Type*} [DecidableEq α] [Zero R]
     (e : α ≃ Fin (m + 1)) {a₀ : α} (he0 : e a₀ = 0) (y : α) :
     (Pi.single 0 (1 : R) : Fin (m + 1) → R) (e y) = if y = a₀ then 1 else 0 := by
   by_cases hy : y = a₀
-  · subst hy
-    rw [he0, Pi.single_eq_same, ite_eq_left rfl]
-  · have hne : e y ≠ 0 := fun h => hy (e.injective (h.trans he0.symm))
-    rw [Pi.single_eq_of_ne hne, ite_eq_right hy]
+  · simp [hy, he0]
+  · simp [hy, show e y ≠ 0 from fun h => hy (e.injective (h.trans he0.symm))]
 
 private theorem vecMul_submatrix_equiv {α β R : Type*} [Fintype α] [Fintype β] [CommSemiring R]
     (e : α ≃ β) (r₀ : α → R) (M : Matrix α α R) (y : α) :
     Matrix.vecMul (r₀ ∘ e.symm) (M.submatrix e.symm e.symm) (e y) = Matrix.vecMul r₀ M y := by
-  rw [Matrix.vecMul, dotProduct, Matrix.vecMul, dotProduct]
-  rw [← Fintype.sum_equiv e (fun x => (r₀ ∘ e.symm) (e x) * M.submatrix e.symm e.symm (e x) (e y))
-    (fun i => (r₀ ∘ e.symm) i * M.submatrix e.symm e.symm i (e y)) (fun _ => rfl)]
-  exact Finset.sum_congr rfl fun x _ => by simp
+  rw [Matrix.vecMul, dotProduct, Matrix.vecMul, dotProduct, ← Equiv.sum_comp e]
+  simp
 
 private theorem abp2Raw_isSubstMatrix {K : Type*} [CommRing K] {σ : Type*} {n s : ℕ}
     {N : Matrix (Fin (n + 3)) (Fin (n + 3)) (MvPolynomial σ K)}
@@ -339,21 +307,10 @@ private theorem abp2Raw_isSubstMatrix {K : Type*} [CommRing K] {σ : Type*} {n s
   obtain ⟨x, rfl⟩ := (abp2Equiv n s).surjective i
   obtain ⟨y, rfl⟩ := (abp2Equiv n s).surjective j
   simp only [Matrix.submatrix_apply, Equiv.symm_apply_apply]
-  rcases x with i' | ⟨⟨t₁, b₁⟩ | c₁⟩ <;> rcases y with j' | ⟨⟨t₂, b₂⟩ | c₂⟩
-  · exact hM i' j'
-  · dsimp only [abp2Raw, Matrix.of_apply]
-    split_ifs <;> first | exact hMt t₂ 0 b₂.succ | exact .zero
-  · exact .zero
-  · exact .zero
-  · dsimp only [abp2Raw, Matrix.of_apply]
-    split_ifs with ht
-    · exact hMt t₁ b₁.succ b₂.succ
-    · exact .zero
-  · dsimp only [abp2Raw, Matrix.of_apply]
-    split_ifs <;> [exact .one; exact .zero]
-  · exact .zero
-  · exact .zero
-  · exact .zero
+  rcases x with i' | ⟨⟨t₁, b₁⟩ | c₁⟩ <;> rcases y with j' | ⟨⟨t₂, b₂⟩ | c₂⟩ <;>
+    dsimp only [abp2Raw, Matrix.of_apply] <;>
+    (try split_ifs) <;>
+    first | exact hM _ _ | exact hMt _ _ _ | exact .one | exact .zero
 
 private theorem abp2Raw_strictlyUpper {K : Type*} [CommRing K] {σ : Type*} {n s : ℕ}
     {N : Matrix (Fin (n + 3)) (Fin (n + 3)) (MvPolynomial σ K)}
@@ -365,33 +322,18 @@ private theorem abp2Raw_strictlyUpper {K : Type*} [CommRing K] {σ : Type*} {n s
   obtain ⟨y, rfl⟩ := (abp2Equiv n s).surjective j
   simp only [Matrix.submatrix_apply, Equiv.symm_apply_apply]
   have hval : (abp2Equiv n s y : ℕ) ≤ (abp2Equiv n s x : ℕ) := hji
-  rcases x with i' | ⟨⟨t₁, b₁⟩ | c₁⟩ <;> rcases y with j' | ⟨⟨t₂, b₂⟩ | c₂⟩
-  · rw [abp2Equiv_inl_val, abp2Equiv_inl_val] at hval
-    exact hN i' j' hval
-  · rw [abp2Equiv_inl_val, abp2Equiv_mid_val] at hval
-    omega
-  · rw [abp2Equiv_inl_val, abp2Equiv_out_val] at hval
-    omega
-  · rfl
+  rcases x with i' | ⟨⟨t₁, b₁⟩ | c₁⟩ <;> rcases y with j' | ⟨⟨t₂, b₂⟩ | c₂⟩ <;>
+    simp only [abp2Equiv_inl_val, abp2Equiv_mid_val, abp2Equiv_out_val] at hval <;>
+    try first | rfl | omega
+  · exact hN i' j' hval
   · dsimp only [abp2Raw, Matrix.of_apply]
-    by_cases ht : t₁ = t₂
+    split_ifs with ht
     · subst ht
-      rw [ite_eq_left rfl]
-      rw [abp2Equiv_mid_val, abp2Equiv_mid_val] at hval
-      have hb : b₂ ≤ b₁ := by
-        change (b₂ : ℕ) ≤ (b₁ : ℕ)
-        omega
-      exact hNt t₁ b₁.succ b₂.succ (Fin.succ_le_succ_iff.mpr hb)
-    · rw [ite_eq_right ht]
-  · rw [abp2Equiv_mid_val, abp2Equiv_out_val] at hval
-    have : (b₁ : ℕ) + (s + 1) * (t₁ : ℕ) < 4 * (s + 1) := by
-      have ht₁ := t₁.isLt
-      have hb₁ := b₁.isLt
-      nlinarith
-    omega
-  · rfl
-  · rfl
-  · rfl
+      exact hNt t₁ b₁.succ b₂.succ (Fin.succ_le_succ_iff.mpr (Fin.le_def.mpr (by omega)))
+    · rfl
+  · have ht₁ := t₁.isLt
+    have hb₁ := b₁.isLt
+    nlinarith
 
 private theorem abp2Raw_vecMul_inr_inl {K : Type*} [CommRing K] {σ : Type*} {n s : ℕ}
     {P₀ P₁ : MvPolynomial σ K}
@@ -414,31 +356,22 @@ private theorem abp2Raw_vecMul_inr_inl {K : Type*} [CommRing K] {σ : Type*} {n 
     dsimp only [ua]
     by_cases ha : a = 0 <;> simp [ha, hP₀, hP₁]
   have hqt0 : qt t 0 = 1 := by
-    have h00 : Matrix.vecMul (qt t) (Nt t) 0 = 0 := by
-      rw [Matrix.vecMul, dotProduct]
-      exact Finset.sum_eq_zero fun i _ => by rw [hNt t i 0 (Fin.zero_le i), mul_zero]
-    simpa [h00] using congrFun (hqt t) 0
-  -- Split incoming transitions into the source vertex `ua`, the internal block `t`, and sinks.
+    simpa [Matrix.vecMul, dotProduct, fun i => hNt t i 0 (Fin.zero_le i)] using congrFun (hqt t) 0
   rw [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_sum_type]
   have h1 : (∑ i : Fin (n + 3), r₀ (.inl i) * abp2Raw N Nt (.inl i) (.inr (.inl (t, b)))) =
       (if a = 0 then P₀ else P₁) * (qt t 0 * Nt t 0 b.succ) := by
-    rw [Finset.sum_eq_single ua]
-    · simp [hr_inl, abp2Raw, a, ua, hua, hqt0]
-    · intro i _ hi
-      simp [abp2Raw, a, ua, hi]
-    · simp
+    rw [Finset.sum_eq_single ua (fun _ _ hi => by simp [abp2Raw, a, ua, hi]) (by simp)]
+    simp [hr_inl, abp2Raw, a, ua, hua, hqt0]
   have h2 : (∑ x : Fin 4 × Fin (s + 1),
       r₀ (.inr (.inl x)) * abp2Raw N Nt (.inr (.inl x)) (.inr (.inl (t, b)))) =
       (if a = 0 then P₀ else P₁) * ∑ b' : Fin (s + 1), qt t b'.succ * Nt t b'.succ b.succ := by
-    rw [Fintype.sum_prod_type, Finset.sum_eq_single t]
-    · rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun b' _ => by simp [hr_mid, abp2Raw, a, mul_assoc]
-    · intro t' _ ht'
-      exact Finset.sum_eq_zero fun b' _ => by simp [abp2Raw, ht']
-    · simp
+    rw [Fintype.sum_prod_type, Finset.sum_eq_single t
+      (fun _ _ ht' => Finset.sum_eq_zero fun _ _ => by simp [abp2Raw, ht']) (by simp),
+      Finset.mul_sum]
+    exact Finset.sum_congr rfl fun b' _ => by simp [hr_mid, abp2Raw, a, mul_assoc]
   have h3 : (∑ c' : Fin 2, r₀ (.inr (.inr c')) *
       abp2Raw N Nt (.inr (.inr c')) (.inr (.inl (t, b)))) = 0 :=
-    Finset.sum_eq_zero fun c' _ => by simp [abp2Raw]
+    Finset.sum_eq_zero fun _ _ => by simp [abp2Raw]
   rw [h1, h2, h3, add_zero, ← mul_add,
     ← Fin.sum_univ_succ (fun i => qt t i * Nt t i b.succ), ← dotProduct, ← Matrix.vecMul]
   have hqtb := congrFun (hqt t) b.succ
@@ -456,35 +389,24 @@ private theorem abp2Raw_vecMul_inr_inr {K : Type*} [CommRing K] {σ : Type*} {n 
       (if (pair2.symm t).1 = 0 then P₀ else P₁) * qt t b.succ)
     (c : Fin 2) :
     Matrix.vecMul r₀ (abp2Raw N Nt) (.inr (.inr c)) = P₀ * M (0, c) + P₁ * M (1, c) := by
-  rw [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_sum_type]
   have h1 : (∑ i : Fin (n + 3), r₀ (.inl i) * abp2Raw N Nt (.inl i) (.inr (.inr c))) = 0 :=
-    Finset.sum_eq_zero fun i _ => by simp [abp2Raw]
-  have h3 : (∑ c' : Fin 2,
-      r₀ (.inr (.inr c')) * abp2Raw N Nt (.inr (.inr c')) (.inr (.inr c))) = 0 :=
-    Finset.sum_eq_zero fun c' _ => by simp [abp2Raw]
-  rw [h1, h3, zero_add, add_zero, Fintype.sum_prod_type]
-  rw [← Fintype.sum_equiv pair2
-    (fun ac : Fin 2 × Fin 2 => ∑ b : Fin (s + 1),
-      r₀ (.inr (.inl (pair2 ac, b))) * abp2Raw N Nt (.inr (.inl (pair2 ac, b))) (.inr (.inr c)))
-    (fun t : Fin 4 => ∑ b : Fin (s + 1),
-      r₀ (.inr (.inl (t, b))) * abp2Raw N Nt (.inr (.inl (t, b))) (.inr (.inr c))) (fun _ => rfl)]
-  rw [Fintype.sum_prod_type, Fin.sum_univ_two]
+    Finset.sum_eq_zero fun _ _ => by simp [abp2Raw]
+  have h3 : (∑ c' : Fin 2, r₀ (.inr (.inr c')) *
+      abp2Raw N Nt (.inr (.inr c')) (.inr (.inr c))) = 0 :=
+    Finset.sum_eq_zero fun _ _ => by simp [abp2Raw]
+  rw [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_sum_type, h1, h3, zero_add,
+    add_zero, Fintype.sum_prod_type, ← Equiv.sum_comp pair2, Fintype.sum_prod_type,
+    Fin.sum_univ_two]
   have hcol (a : Fin 2) :
       (∑ c' : Fin 2, ∑ b : Fin (s + 1),
           r₀ (.inr (.inl (pair2 (a, c'), b))) *
             abp2Raw N Nt (.inr (.inl (pair2 (a, c'), b))) (.inr (.inr c))) =
         (if a = 0 then P₀ else P₁) * M (a, c) := by
-    rw [Finset.sum_eq_single c]
-    · rw [Finset.sum_eq_single (Fin.last s)]
-      · simp [hr_mid, abp2Raw, hout]
-      · intro b _ hb
-        simp [abp2Raw, hb]
-      · simp
-    · intro c' _ hc'
-      exact Finset.sum_eq_zero fun b _ => by simp [abp2Raw, hc']
-    · simp
-  rw [hcol 0, hcol 1]
-  simp
+    rw [Finset.sum_eq_single c
+        (fun c' _ hc' => Finset.sum_eq_zero fun _ _ => by simp [abp2Raw, hc']) (by simp),
+      Finset.sum_eq_single (Fin.last s) (fun b _ hb => by simp [abp2Raw, hb]) (by simp)]
+    simp [hr_mid, abp2Raw, hout]
+  simp [hcol 0, hcol 1]
 
 private theorem abp2_step {K : Type*} [CommRing K] {σ : Type*} {n s : ℕ}
     {P₀ P₁ : MvPolynomial σ K} (hprev : IsSubstABP2 n P₀ P₁)
@@ -500,49 +422,27 @@ private theorem abp2_step {K : Type*} [CommRing K] {σ : Type*} {n s : ℕ}
     | .inl i => q i
     | .inr (.inl (t, b)) => (if (pair2.symm t).1 = 0 then P₀ else P₁) * qt t b.succ
     | .inr (.inr c) => P₀ * M (0, c) + P₁ * M (1, c)
+  have hout_idx (c : Fin 2) :
+      e (.inr (.inr c)) = ⟨(n + 4 * s + 6) + 1 + c, by omega⟩ :=
+    Fin.ext <| by
+      simp only [e, abp2Equiv_out_val]
+      omega
   refine ⟨(abp2Raw N Nt).submatrix e.symm e.symm, r₀ ∘ e.symm,
-    abp2Raw_isSubstMatrix hM hMt, abp2Raw_strictlyUpper hN hNt, funext fun j => ?_, ?_, ?_⟩
-  -- Verify the fixed-point equation `r = e₀ + r * N'` on old, intermediate, and output blocks.
-  · obtain ⟨y, rfl⟩ := e.surjective j
-    have he0 : e (.inl 0) = 0 := Fin.ext (abp2Equiv_inl_val n s 0)
-    simp only [Pi.add_apply, Function.comp_apply, Equiv.symm_apply_apply]
-    rw [single_zero_equiv_apply e he0 y, vecMul_submatrix_equiv e r₀ (abp2Raw N Nt) y]
-    rcases y with j' | ⟨⟨t, b⟩ | c⟩
-    · rw [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_sum_type]
-      have h1 : (∑ i : Fin (n + 3), r₀ (.inl i) * abp2Raw N Nt (.inl i) (.inl j')) =
-          Matrix.vecMul q N j' := rfl
-      have h2 : (∑ x : Fin 4 × Fin (s + 1),
-          r₀ (.inr (.inl x)) * abp2Raw N Nt (.inr (.inl x)) (.inl j')) = 0 :=
-        Finset.sum_eq_zero fun x _ => by simp [abp2Raw]
-      have h3 : (∑ c' : Fin 2,
-          r₀ (.inr (.inr c')) * abp2Raw N Nt (.inr (.inr c')) (.inl j')) = 0 :=
-        Finset.sum_eq_zero fun c' _ => by simp [abp2Raw]
-      rw [h1, h2, h3, add_zero, add_zero]
-      have hqj := congrFun hq j'
-      by_cases hj0 : j' = 0
-      · subst hj0
-        simpa [r₀] using hqj
-      · have hne : Sum.inl j' ≠ (Sum.inl 0 : Fin (n + 3) ⊕ ((Fin 4 × Fin (s + 1)) ⊕ Fin 2)) :=
-          fun h => hj0 (Sum.inl.inj h)
-        simpa [r₀, Pi.single_eq_of_ne hj0, hne] using hqj
-    · rw [ite_eq_right (by simp), zero_add,
-        abp2Raw_vecMul_inr_inl hP₀ hP₁ hNt hqt r₀ (fun _ => rfl) (fun _ _ => rfl) t b]
-    · rw [ite_eq_right (by simp), zero_add, abp2Raw_vecMul_inr_inr hout r₀ (fun _ _ => rfl) c]
-  -- Read off the two new output vertices.
-  · have he0 : e (.inr (.inr 0)) = ⟨(n + 4 * s + 6) + 1, by omega⟩ :=
-      Fin.ext <| by
-        rw [abp2Equiv_out_val]
-        simp
-        omega
-    rw [← he0]
-    simp [r₀]
-  · have he1 : e (.inr (.inr 1)) = ⟨(n + 4 * s + 6) + 2, by omega⟩ :=
-      Fin.ext <| by
-        rw [abp2Equiv_out_val]
-        simp
-        omega
-    rw [← he1]
-    simp [r₀]
+    abp2Raw_isSubstMatrix hM hMt, abp2Raw_strictlyUpper hN hNt, funext fun j => ?_,
+    by simpa [r₀] using congrArg (r₀ ∘ e.symm) (hout_idx 0).symm,
+    by simpa [r₀] using congrArg (r₀ ∘ e.symm) (hout_idx 1).symm⟩
+  obtain ⟨y, rfl⟩ := e.surjective j
+  simp only [Pi.add_apply, Function.comp_apply, Equiv.symm_apply_apply]
+  rw [single_zero_equiv_apply e (Fin.ext (abp2Equiv_inl_val n s 0)) y,
+    vecMul_submatrix_equiv e r₀ (abp2Raw N Nt) y]
+  rcases y with j' | ⟨⟨t, b⟩ | c⟩
+  · have hvec : Matrix.vecMul r₀ (abp2Raw N Nt) (.inl j') = Matrix.vecMul q N j' := by
+      simp [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, abp2Raw, r₀]
+    rw [hvec]
+    by_cases hj0 : j' = 0 <;> simpa [r₀, hj0] using congrFun hq j'
+  · rw [ite_eq_right (by simp), zero_add,
+      abp2Raw_vecMul_inr_inl hP₀ hP₁ hNt hqt r₀ (fun _ => rfl) (fun _ _ => rfl) t b]
+  · rw [ite_eq_right (by simp), zero_add, abp2Raw_vecMul_inr_inr hout r₀ (fun _ _ => rfl) c]
 
 private def abp2FinishEquiv (n : ℕ) : Fin (n + 3) ⊕ Fin 1 ≃ Fin ((n + 2) + 2) :=
   finSumFinEquiv.trans (finCongr (by omega))
@@ -574,13 +474,10 @@ private theorem abp2Finish_strictlyUpper {K : Type*} [CommRing K] {σ : Type*} {
   obtain ⟨y, rfl⟩ := (abp2FinishEquiv n).surjective j
   simp only [Matrix.submatrix_apply, Equiv.symm_apply_apply]
   have hval : (abp2FinishEquiv n y : ℕ) ≤ (abp2FinishEquiv n x : ℕ) := hji
-  rcases x with i' | _ <;> rcases y with j' | _
-  · rw [abp2FinishEquiv_inl_val, abp2FinishEquiv_inl_val] at hval
-    exact hN i' j' hval
-  · rw [abp2FinishEquiv_inl_val, abp2FinishEquiv_inr_val] at hval
-    omega
-  · rfl
-  · rfl
+  rcases x with i' | _ <;> rcases y with j' | _ <;>
+    simp only [abp2FinishEquiv_inl_val, abp2FinishEquiv_inr_val] at hval <;>
+    try first | rfl | omega
+  exact hN i' j' hval
 
 private theorem abp2_finish {K : Type*} [CommRing K] {σ : Type*} {n : ℕ}
     {P₀ P₁ : MvPolynomial σ K} (h : IsSubstABP2 n P₀ P₁) (z : σ) :
@@ -593,51 +490,37 @@ private theorem abp2_finish {K : Type*} [CommRing K] {σ : Type*} {n : ℕ}
     | .inr _ => P₀ + X z * P₁
   refine isSubstABP_iff.mpr ⟨Rmat.submatrix e.symm e.symm, r₀ ∘ e.symm, fun i j => ?_,
     abp2Finish_strictlyUpper z hN, funext fun j => ?_, ?_⟩
-  -- Check that every entry of the augmented matrix is a valid substitution entry.
   · obtain ⟨x, rfl⟩ := e.surjective i
     obtain ⟨y, rfl⟩ := e.surjective j
     simp only [Matrix.submatrix_apply, Equiv.symm_apply_apply]
-    rcases x with i' | _ <;> rcases y with j' | _
-    · exact hM i' j'
-    · dsimp only [Rmat, abp2FinishRaw, Matrix.of_apply]
-      split_ifs <;> [exact .one; exact .X z; exact .zero]
-    · exact .zero
-    · exact .zero
-  -- Verify the fixed-point equation on the preserved prefix and the final sink vertex.
+    rcases x with i' | _ <;> rcases y with j' | _ <;>
+      dsimp only [Rmat, abp2FinishRaw, Matrix.of_apply] <;>
+      (try split_ifs) <;>
+      first | exact hM _ _ | exact .one | exact .X z | exact .zero
   · obtain ⟨y, rfl⟩ := e.surjective j
-    have he0 : e (.inl 0) = 0 := Fin.ext (abp2FinishEquiv_inl_val n 0)
     simp only [Pi.add_apply, Function.comp_apply, Equiv.symm_apply_apply]
-    rw [single_zero_equiv_apply e he0 y, vecMul_submatrix_equiv e r₀ Rmat y,
-      Matrix.vecMul, dotProduct, Fintype.sum_sum_type]
+    rw [single_zero_equiv_apply e (Fin.ext (abp2FinishEquiv_inl_val n 0)) y,
+      vecMul_submatrix_equiv e r₀ Rmat y, Matrix.vecMul, dotProduct, Fintype.sum_sum_type]
     rcases y with j' | y'
-    · have h1 : (∑ i : Fin (n + 3), r₀ (.inl i) * Rmat (.inl i) (.inl j')) =
-          Matrix.vecMul q N j' := rfl
-      have h2 : (∑ x : Fin 1, r₀ (.inr x) * Rmat (.inr x) (.inl j')) = 0 :=
-        Finset.sum_eq_zero fun _ _ => by simp [Rmat, abp2FinishRaw]
-      rw [h1, h2, add_zero]
-      have hqj := congrFun hq j'
-      by_cases hj0 : j' = 0
-      · subst hj0
-        simpa [r₀] using hqj
-      · have hne : Sum.inl j' ≠ (Sum.inl 0 : Fin (n + 3) ⊕ Fin 1) := fun h => hj0 (Sum.inl.inj h)
-        simpa [r₀, Pi.single_eq_of_ne hj0, hne] using hqj
-    · obtain rfl : y' = 0 := Subsingleton.elim y' 0
-      have hne12 : (⟨n + 1, by omega⟩ : Fin (n + 3)) ≠ ⟨n + 2, by omega⟩ := by simp [Fin.ext_iff]
-      have h2 : (∑ x : Fin 1, r₀ (.inr x) * Rmat (.inr x) (.inr 0)) = 0 :=
-        Finset.sum_eq_zero fun _ _ => by simp [Rmat, abp2FinishRaw]
-      rw [ite_eq_right (by simp), zero_add, h2, add_zero,
-        ← Finset.add_sum_erase _ _ (Finset.mem_univ ⟨n + 1, by omega⟩),
-        ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hne12.symm, Finset.mem_univ _⟩)]
-      have hrest : ∑ i ∈ (Finset.univ.erase ⟨n + 1, by omega⟩).erase ⟨n + 2, by omega⟩,
-          r₀ (.inl i) * Rmat (.inl i) (.inr 0) = 0 := Finset.sum_eq_zero fun i hi => by
-        simp [Rmat, abp2FinishRaw, Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hi),
-          Finset.ne_of_mem_erase hi]
-      rw [hrest, add_zero]
-      simp [r₀, Rmat, abp2FinishRaw, hP₀, hP₁, hne12.symm, mul_comm]
-  · have helast : e (.inr 0) = Fin.last ((n + 2) + 1) :=
-      Fin.ext (abp2FinishEquiv_inr_val n 0)
-    rw [← helast]
-    simp [r₀]
+    · have hvec : ∑ i : Fin (n + 3), r₀ (.inl i) * Rmat (.inl i) (.inl j') +
+          ∑ x : Fin 1, r₀ (.inr x) * Rmat (.inr x) (.inl j') = Matrix.vecMul q N j' := by
+        simp [Matrix.vecMul, dotProduct, Rmat, abp2FinishRaw, r₀]
+      rw [hvec]
+      by_cases hj0 : j' = 0 <;> simpa [r₀, hj0] using congrFun hq j'
+    · have hterm (i : Fin (n + 3)) :
+          r₀ (.inl i) * Rmat (.inl i) (.inr y') =
+            (if i = ⟨n + 1, by omega⟩ then q i else 0) +
+              if i = ⟨n + 2, by omega⟩ then X z * q i else 0 := by
+        simp only [r₀, Rmat, abp2FinishRaw, Matrix.of_apply]
+        split_ifs with h1 h2 <;>
+          first | exact absurd (h1.symm.trans h2) (by simp [Fin.ext_iff]) | ring
+      have h2 : ∑ x : Fin 1, r₀ (.inr x) * Rmat (.inr x) (.inr y') = 0 := by
+        simp [Rmat, abp2FinishRaw]
+      rw [ite_eq_right (by simp), zero_add, h2, add_zero]
+      simp only [hterm, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+        hP₀, hP₁, r₀]
+  · simpa [r₀] using congrArg (r₀ ∘ e.symm)
+      (show Fin.last ((n + 2) + 1) = e (.inr 0) from (Fin.ext (abp2FinishEquiv_inr_val n 0)).symm)
 
 private theorem exists_isSubstABP2_dualStateAux (K : Type*) [Field K] [Fintype K]
     {m : ℕ} : ∀ k ≤ m,
@@ -647,22 +530,18 @@ private theorem exists_isSubstABP2_dualStateAux (K : Type*) [Field K] [Fintype K
     rw [dualStateAux_zero, zero_mul]
     exact abp2_init (K := K) (σ := Fin m)
   | k + 1, hk => by
-    have hk_le : k ≤ m := by omega
     have hk_lt : k < m := by omega
-    have ih := exists_isSubstABP2_dualStateAux K k hk_le
     obtain ⟨b, c, α₀, α₁, hstep_eq⟩ := exists_dualStateAux_step K
     let s := 4 * (Fintype.card K) ^ 2 + 2
     let idx : Fin m := ⟨k, hk_lt⟩
     let a₀ := lagrangeInterpVar K α₀ idx
     let a₁ := lagrangeInterpVar K α₁ idx
-    -- Build the `2 × 2` transition matrix `M` whose entries each admit a size-`s` `IsSubstABP`.
     let M : Fin 2 × Fin 2 → MvPolynomial (Fin m) K
       | (0, 0) => a₀
       | (1, 0) => C (-c) * a₁
       | (0, 1) => a₁
       | (1, 1) => a₀ + C (-b) * a₁
-    have hG : ∀ ac : Fin 2 × Fin 2, IsSubstABP s (M ac) := by
-      rintro ⟨a, d⟩
+    have hG : ∀ ac : Fin 2 × Fin 2, IsSubstABP s (M ac) := fun ⟨a, d⟩ => by
       fin_cases a <;> fin_cases d
       · exact isSubstABP_mono (by omega) (isSubstABP_lagrangeInterpVar α₀ idx)
       · exact isSubstABP_mono (by omega) (isSubstABP_lagrangeInterpVar α₁ idx)
@@ -673,25 +552,20 @@ private theorem exists_isSubstABP2_dualStateAux (K : Type*) [Field K] [Fintype K
           ((isSubstABP_lagrangeInterpVar α₀ idx).add
             ((IsSubstABP.of_isSubstEntry (IsSubstEntry.C (-b))).mul
               (isSubstABP_lagrangeInterpVar α₁ idx)))
-    -- Advance the width-2 ABP by one transition matrix `M`.
-    have hstep := abp2_step ih M hG
+    have hstep := abp2_step (exists_isSubstABP2_dualStateAux K k (by omega)) M hG
     have hsz : k * (16 * (Fintype.card K) ^ 2 + 14) + 4 * s + 6 =
         (k + 1) * (16 * (Fintype.card K) ^ 2 + 14) := by
       dsimp only [s]
       ring
-    have hsucc := hstep_eq hk_lt
     have h1 : (dualStateAux K m k).1 * M (0, 0) + (dualStateAux K m k).2 * M (1, 0) =
         (dualStateAux K m (k + 1)).1 := by
-      rw [hsucc]
-      simp only [M, a₀, a₁, idx, map_neg]
+      simp only [hstep_eq hk_lt, M, a₀, a₁, idx, map_neg]
       ring
     have h2 : (dualStateAux K m k).1 * M (0, 1) + (dualStateAux K m k).2 * M (1, 1) =
         (dualStateAux K m (k + 1)).2 := by
-      rw [hsucc]
-      simp only [M, a₀, a₁, idx, map_neg]
+      simp only [hstep_eq hk_lt, M, a₀, a₁, idx, map_neg]
       ring
-    rw [hsz, h1, h2] at hstep
-    exact hstep
+    rwa [hsz, h1, h2] at hstep
 
 /-- `dualSymmPoly K m` is computed by a uniform size-`(m * (16 * q^2 + 14) + 2)`
 specialization branching program (`IsSubstABP`). -/
@@ -746,19 +620,13 @@ theorem DepthThreeCircuit.eval_compProjection {K : Type*} [CommRing K] {σ τ : 
     (x : σ → K) :
     eval x (D.compProjection ρ).polynomial = eval x (projection ρ Q) := by
   let _ := Classical.decEq σ
-  rw [compProjection, polynomial_compAffine, aeval_def, eval_eval₂,
-    projection, aeval_def, eval_eval₂]
-  have hcomp1 : RingHom.comp (eval x) (algebraMap K (MvPolynomial σ K)) = RingHom.id K := by
-    ext c
-    simp [algebraMap_eq]
-  rw [hcomp1]
-  have harg :
-      (fun i : τ => eval x ((∑ j : σ,
-        C (Sum.elim (fun k => if k = j then (1 : K) else 0) (fun _ => 0) (ρ i)) * X j) +
-        C (Sum.elim (fun _ => 0) id (ρ i)))) =
-      (fun i : τ => eval x (Sum.elim X C (ρ i))) := by
-    ext i
-    rcases ρ i with k | a <;> simp [Finset.sum_ite_eq]
+  rw [compProjection, polynomial_compAffine, aeval_def, eval_eval₂, projection, aeval_def,
+    eval_eval₂, show RingHom.comp (eval x) (algebraMap K (MvPolynomial σ K)) = RingHom.id K from
+      RingHom.ext fun _ => by simp]
+  have harg : (fun i : τ => eval x ((∑ j : σ,
+      C (Sum.elim (fun k => if k = j then (1 : K) else 0) (fun _ => 0) (ρ i)) * X j) +
+      C (Sum.elim (fun _ => 0) id (ρ i)))) = fun i : τ => eval x (Sum.elim X C (ρ i)) :=
+    funext fun i => by rcases ρ i with k | a <;> simp [Finset.sum_ite_eq]
   rw [harg]
   exact hD _
 
@@ -774,26 +642,17 @@ private theorem lower_bound_of_isProjection_dualSymmPoly
       4 * D.topFanIn := by
   let q := Fintype.card K
   let m := (N - 3) / (16 * q ^ 2 + 14)
-  have hm_mul : m * (16 * q ^ 2 + 14) + 3 ≤ N := by
-    have hdiv : m * (16 * q ^ 2 + 14) ≤ N - 3 := Nat.div_mul_le_self (N - 3) (16 * q ^ 2 + 14)
-    dsimp only [q] at hdiv hN ⊢
-    omega
+  have hm_mul : m * (16 * q ^ 2 + 14) + 3 ≤ N :=
+    Nat.add_le_of_le_sub (by omega) (Nat.div_mul_le_self (N - 3) (16 * q ^ 2 + 14))
   have hm_ge : 10000 * q ^ 2 ≤ m := by
     rw [Nat.le_div_iff_mul_le (by positivity)]
     have hmul : 10000 * q ^ 2 * (16 * q ^ 2 + 14) = 160000 * q ^ 4 + 140000 * q ^ 2 := by ring
-    change 10000 * q ^ 2 * (16 * q ^ 2 + 14) ≤ N - 3
-    rw [hmul]
-    dsimp only [q] at hN ⊢
+    dsimp only [q] at hmul hN ⊢
     omega
   obtain ⟨ρ, hρ⟩ := hproj m hm_mul
-  let D' := D.compProjection ρ
-  have hD'_eval : ∀ x : Fin (m + 1) → K, eval x D'.polynomial = eval x (dualSymmPoly K m) := by
-    intro x
+  have hlb := (D.compProjection ρ).lower_bound_dualSymmPoly K hm_ge fun x => by
     rw [D.eval_compProjection ρ hD_eval, hρ]
-  have hlb := D'.lower_bound_dualSymmPoly K hm_ge hD'_eval
-  have hdiv_eq : m / (10000 * q ^ 2) =
-      (N - 3) / (160000 * q ^ 4 + 140000 * q ^ 2) := by
-    dsimp only [m]
+  have hdiv_eq : m / (10000 * q ^ 2) = (N - 3) / (160000 * q ^ 4 + 140000 * q ^ 2) := by
     rw [Nat.div_div_eq_div_mul]
     congr 1
     ring
@@ -825,10 +684,7 @@ theorem SPCircuit.lower_bound_det_productDepth_le_one
     4 ^ ((N - 3) / (160000 * (Fintype.card K) ^ 4 + 140000 * (Fintype.card K) ^ 2)) ≤
       4 * (C.size + 1) := by
   obtain ⟨D, hD_size, hD_poly⟩ := C.exists_depthThreeCircuit_of_productDepth_le_one hC
-  have hlb := D.lower_bound_det hN fun x => by
-    rw [hD_poly]
-    exact hC_eval x
-  exact hlb.trans (Nat.mul_le_mul_left 4 hD_size)
+  exact (D.lower_bound_det hN fun x => hD_poly ▸ hC_eval x).trans (Nat.mul_le_mul_left 4 hD_size)
 
 /-- **Grigoriev–Karpinski / Grigoriev–Razborov permanent lower bound (`DepthThreeCircuit`)**:
 any unrestricted depth-3 circuit over any finite field `K` (including characteristic `2`)
@@ -854,34 +710,27 @@ theorem SPCircuit.lower_bound_permanent_productDepth_le_one
     4 ^ ((N - 3) / (160000 * (Fintype.card K) ^ 4 + 140000 * (Fintype.card K) ^ 2)) ≤
       4 * (C.size + 1) := by
   obtain ⟨D, hD_size, hD_poly⟩ := C.exists_depthThreeCircuit_of_productDepth_le_one hC
-  have hlb := D.lower_bound_permanent hN fun x => by
-    rw [hD_poly]
-    exact hC_eval x
-  exact hlb.trans (Nat.mul_le_mul_left 4 hD_size)
+  exact (D.lower_bound_permanent hN fun x => hD_poly ▸ hC_eval x).trans
+    (Nat.mul_le_mul_left 4 hD_size)
 
 private theorem not_polynomiallyBounded_of_exp_lb {c : ℕ} (hc : 0 < c) {sz : ℕ → ℕ}
     (hlb : ∀ N, c + 3 ≤ N → 4 ^ ((N - 3) / c) ≤ 4 * sz N) :
     ¬ Cslib.PolynomiallyBounded sz := by
   intro hpoly
-  let g : ℕ → ℕ := fun k => 4 * sz (c * k + 3)
-  have hg : Cslib.PolynomiallyBounded g :=
+  have hg : Cslib.PolynomiallyBounded fun k => 4 * sz (c * k + 3) :=
     ((by fun_prop : Cslib.PolynomiallyBounded fun _ : ℕ => 4)).mul
       (hpoly.comp (by fun_prop : Cslib.PolynomiallyBounded fun k => c * k + 3))
   obtain ⟨k, hk_lt, hk_ge⟩ :=
     ((Cslib.PolynomiallyBounded.eventually_lt_two_pow hg).and
       (Filter.eventually_ge_atTop 1)).exists
   have hbound := hlb (c * k + 3) (by nlinarith)
-  have hdiv : (c * k + 3 - 3) / c = k := by
-    rw [Nat.add_sub_cancel, Nat.mul_div_cancel_left k hc]
-  rw [hdiv] at hbound
+  rw [Nat.add_sub_cancel, Nat.mul_div_cancel_left k hc] at hbound
   have hpow : 2 ^ k ≤ 4 ^ k := Nat.pow_le_pow_left (by decide) k
-  dsimp only [g] at hk_lt
   omega
 
 private theorem eventually_exp_lt_of_exp_lb {c : ℕ} (hc : 0 < c) {sz : ℕ → ℕ}
     (hlb : ∀ N, c + 3 ≤ N → 4 ^ ((N - 3) / c) ≤ 4 * (sz N + 1)) :
     ∀ᶠ (N : ℕ) in Filter.atTop, Real.exp ((1 / (2 * (c : ℝ))) * (N : ℝ)) < (sz N : ℝ) := by
-  -- Establish `1 < log 4`, giving a strictly positive slope gap `log 4 / c - 1 / (2 c)`.
   have hlog4 : (1 : ℝ) < Real.log 4 := by
     have hbd := Real.exp_bound' (x := 1) zero_le_one le_rfl (n := 2) zero_lt_two
     norm_num [Finset.sum_range_succ, Nat.factorial] at hbd
@@ -890,40 +739,33 @@ private theorem eventually_exp_lt_of_exp_lb {c : ℕ} (hc : 0 < c) {sz : ℕ →
   have hgap : (0 : ℝ) < Real.log 4 / (c : ℝ) - 1 / (2 * (c : ℝ)) := by
     rw [sub_pos, div_lt_div_iff₀ (by positivity) hc_pos]
     nlinarith
-  -- Choose `M` large enough that the linear exponent gap absorbs the rounding and constant `log 8`.
-  obtain ⟨N₀, hN₀⟩ := exists_nat_gt (((c : ℝ) + 3) * (Real.log 4 / (c : ℝ)) + Real.log 8)
-  obtain ⟨M, hM⟩ := exists_nat_gt ((N₀ : ℝ) / (Real.log 4 / (c : ℝ) - 1 / (2 * (c : ℝ))))
+  obtain ⟨M, hM⟩ := exists_nat_gt
+    ((((c : ℝ) + 3) * (Real.log 4 / (c : ℝ)) + Real.log 8) /
+      (Real.log 4 / (c : ℝ) - 1 / (2 * (c : ℝ))))
   refine Filter.eventually_atTop.mpr ⟨max (c + 3) M, fun N hN => ?_⟩
   have hNc : c + 3 ≤ N := le_trans (le_max_left _ _) hN
-  have hN_real : (N₀ : ℝ) < (Real.log 4 / (c : ℝ) - 1 / (2 * (c : ℝ))) * (N : ℝ) :=
+  have hN_real : ((c : ℝ) + 3) * (Real.log 4 / (c : ℝ)) + Real.log 8 <
+      (Real.log 4 / (c : ℝ) - 1 / (2 * (c : ℝ))) * (N : ℝ) :=
     ((div_lt_iff₀ hgap).mp (lt_of_lt_of_le hM (Nat.cast_le.mpr (le_trans (le_max_right _ _) hN))))
       |>.trans_eq (mul_comm _ _)
-  have hdiv_nat : N - 3 < ((N - 3) / c + 1) * c := by
-    have hdm := Nat.div_add_mod (N - 3) c
-    have hml := Nat.mod_lt (N - 3) hc
-    nlinarith
   have hdiv_real : ((N : ℝ) - (c : ℝ) - 3) / (c : ℝ) < (((N - 3) / c : ℕ) : ℝ) := by
     rw [div_lt_iff₀ hc_pos]
-    have h1 : ((N - 3 : ℕ) : ℝ) = (N : ℝ) - 3 := by
-      rw [Nat.cast_sub (by omega)]
-      norm_num
-    have h2 : ((N - 3 : ℕ) : ℝ) < ((((N - 3) / c : ℕ) : ℝ) + 1) * (c : ℝ) := by
-      exact_mod_cast hdiv_nat
-    linarith
+    have hdiv_nat : N < ((N - 3) / c + 1) * c + 3 := by
+      have := Nat.sub_add_cancel (by omega : 3 ≤ N)
+      have := Nat.div_add_mod (N - 3) c
+      have := Nat.mod_lt (N - 3) hc
+      nlinarith
+    cast_linarith [hdiv_nat]
   have hlin : (1 / (2 * (c : ℝ))) * (N : ℝ) + Real.log 8 <
       (((N - 3) / c : ℕ) : ℝ) * Real.log 4 := by
-    have hmul := mul_lt_mul_of_pos_right hdiv_real (by linarith : (0 : ℝ) < Real.log 4)
-    have hdiv_eq : ((N : ℝ) - (c : ℝ) - 3) / (c : ℝ) * Real.log 4 =
+    have := mul_lt_mul_of_pos_right hdiv_real (by linarith : (0 : ℝ) < Real.log 4)
+    have : ((N : ℝ) - (c : ℝ) - 3) / (c : ℝ) * Real.log 4 =
         (Real.log 4 / (c : ℝ)) * (N : ℝ) - ((c : ℝ) + 3) * (Real.log 4 / (c : ℝ)) := by ring
     linarith
-  -- Exponentiate and compare with `hlb N hNc : 4 ^ ((N - 3) / c) ≤ 4 * (sz N + 1)`.
   have hexp_lt : 8 * Real.exp ((1 / (2 * (c : ℝ))) * (N : ℝ)) < (4 : ℝ) ^ ((N - 3) / c) := by
-    calc 8 * Real.exp ((1 / (2 * (c : ℝ))) * (N : ℝ))
-        = Real.exp ((1 / (2 * (c : ℝ))) * (N : ℝ) + Real.log 8) := by
-          rw [Real.exp_add, Real.exp_log (by norm_num), mul_comm]
-      _ < Real.exp ((((N - 3) / c : ℕ) : ℝ) * Real.log 4) := Real.exp_lt_exp.mpr hlin
-      _ = (4 : ℝ) ^ ((N - 3) / c) := by
-          rw [← Real.rpow_natCast 4 ((N - 3) / c), Real.rpow_def_of_pos (by norm_num), mul_comm]
+    rw [← Real.exp_log (by norm_num : (0 : ℝ) < 8), ← Real.exp_add, add_comm,
+      ← Real.rpow_natCast 4 ((N - 3) / c), Real.rpow_def_of_pos (by norm_num)]
+    exact Real.exp_lt_exp.mpr (by linarith)
   have he1 : (1 : ℝ) ≤ Real.exp ((1 / (2 * (c : ℝ))) * (N : ℝ)) := Real.one_le_exp (by positivity)
   cast_linarith [hlb N hNc]
 
@@ -961,9 +803,7 @@ private theorem not_polynomiallyBounded_of_depthThree_lb (K : Type*) [Field K] [
   refine ⟨hD, fun ⟨B, hB, hC⟩ => hD ⟨fun N => B N + 1, hB.add (by fun_prop), fun N => ?_⟩⟩
   obtain ⟨C, hpd, hCB, hCeval⟩ := hC N
   obtain ⟨D, hDsize, hDpoly⟩ := C.exists_depthThreeCircuit_of_productDepth_le_one hpd
-  refine ⟨D, hDsize.trans (Nat.add_le_add_right hCB 1), fun x => ?_⟩
-  rw [hDpoly]
-  exact hCeval x
+  exact ⟨D, hDsize.trans (Nat.add_le_add_right hCB 1), fun x => hDpoly ▸ hCeval x⟩
 
 private theorem eventually_exp_lt_of_depthThree_lb (K : Type*) [Field K] [Finite K]
     {P : ∀ N, MvPolynomial (Fin (N * N)) K} (hlb : HasDepthThreeExpLB K P) :
@@ -982,10 +822,7 @@ private theorem eventually_exp_lt_of_depthThree_lb (K : Type*) [Field K] [Finite
     ⟨1 / (2 * (depthThreeGKConst K : ℝ)), by positivity, fun C hpd hCeval =>
       eventually_exp_lt_of_exp_lb hc (sz := fun N => (C N).size) fun N hN => by
         obtain ⟨D, hDsize, hDpoly⟩ := (C N).exists_depthThreeCircuit_of_productDepth_le_one (hpd N)
-        have hD_eval : ∀ x, eval x D.polynomial = eval x (P N) := fun x => by
-          rw [hDpoly]
-          exact hCeval N x
-        exact (hlb hN D hD_eval).trans (Nat.mul_le_mul_left 4 hDsize)⟩⟩
+        exact (hlb hN D fun x => hDpoly ▸ hCeval N x).trans (Nat.mul_le_mul_left 4 hDsize)⟩⟩
 
 /-- No polynomially bounded family of unrestricted depth-3 circuits functionally computes
 `detFamily K` over a finite field `K`. -/

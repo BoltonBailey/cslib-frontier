@@ -74,22 +74,53 @@ variable {R : Type*} {d t : ℕ}
 theorem kill_gates (C : SMCircuit R d t) (killed : Finset (Fin C.size)) (i : Fin C.size) :
     (C.kill killed).gates i = if i ∈ killed then .zero (C.blocks i) else C.gates i := rfl
 
-theorem polyAt_kill_empty [CommSemiring R] (C : SMCircuit R d t) (i : Fin C.size) :
-    (C.kill ∅).polyAt i = C.polyAt i := by
-  rw [polyAt_eq (C.kill ∅) i, polyAt_eq C i, kill_gates]
-  rw [ite_eq_right (notMem_empty i)]
-  cases h : C.gates i with
-  | var _ _ _ => rfl
-  | zero _ => rfl
-  | scale g c => exact congrArg (MvPolynomial.C c * ·) (C.polyAt_kill_empty (liftChild g))
+private theorem polyAt_kill_eq [CommSemiring R] (C : SMCircuit R d t)
+    (killed : Finset (Fin C.size)) (i : Fin C.size) :
+    (C.kill killed).polyAt i = if i ∈ killed then 0 else match C.gates i with
+      | .var j v c => MvPolynomial.C c * MvPolynomial.X (j, v)
+      | .zero _ => 0
+      | .scale g c => MvPolynomial.C c * (C.kill killed).polyAt (liftChild (s := C.size) g)
+      | .add g₁ g₂ =>
+        (C.kill killed).polyAt (liftChild (s := C.size) g₁) +
+          (C.kill killed).polyAt (liftChild (s := C.size) g₂)
+      | .mul g₁ g₂ =>
+        (C.kill killed).polyAt (liftChild (s := C.size) g₁) *
+          (C.kill killed).polyAt (liftChild (s := C.size) g₂) := by
+  rw [polyAt_eq (C.kill killed) i, kill_gates]
+  split_ifs
+  · rfl
+  · cases C.gates i <;> rfl
+
+private theorem polyAt_eq_of_gates_eq [CommSemiring R] {C₁ C₂ : SMCircuit R d t}
+    (hsz : C₁.size = C₂.size) {P : Finset (Fin d) → Prop}
+    (hP : ∀ ⦃A B⦄, A ⊆ B → P B → P A)
+    (hg : ∀ i : Fin C₁.size, P (C₁.blocks i) → C₁.gates i = C₂.gates (i.cast hsz))
+    (i : Fin C₁.size) (hi : P (C₁.blocks i)) :
+    C₁.polyAt i = C₂.polyAt (i.cast hsz) := by
+  rw [polyAt_eq C₁ i, polyAt_eq C₂ (i.cast hsz), ← hg i hi]
+  have ht := C₁.typed i
+  generalize C₁.gates i = g at ht ⊢
+  cases g with
+  | var _ _ _ | zero _ => rfl
+  | scale g c =>
+    exact congrArg (MvPolynomial.C c * ·)
+      (polyAt_eq_of_gates_eq hsz hP hg (liftChild g) (ht ▸ hi))
   | add g₁ g₂ =>
     exact congrArg₂ (· + ·)
-      (C.polyAt_kill_empty (liftChild g₁)) (C.polyAt_kill_empty (liftChild g₂))
+      (polyAt_eq_of_gates_eq hsz hP hg (liftChild g₁) (ht.1 ▸ hi))
+      (polyAt_eq_of_gates_eq hsz hP hg (liftChild g₂) (ht.2 ▸ ht.1 ▸ hi))
   | mul g₁ g₂ =>
     exact congrArg₂ (· * ·)
-      (C.polyAt_kill_empty (liftChild g₁)) (C.polyAt_kill_empty (liftChild g₂))
+      (polyAt_eq_of_gates_eq hsz hP hg (liftChild g₁) (hP (ht.2 ▸ subset_union_left) hi))
+      (polyAt_eq_of_gates_eq hsz hP hg (liftChild g₂) (hP (ht.2 ▸ subset_union_right) hi))
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
+
+theorem polyAt_kill_empty [CommSemiring R] (C : SMCircuit R d t) (i : Fin C.size) :
+    (C.kill ∅).polyAt i = C.polyAt i :=
+  polyAt_eq_of_gates_eq (C₁ := C.kill ∅) (C₂ := C) (P := fun _ => True) rfl
+    (fun _ _ _ _ => trivial)
+    (fun (j : Fin C.size) _ => show (C.kill ∅).gates j = C.gates j by simp [kill_gates]) i trivial
 
 /-- Formal scalar derivative `∂(kill C killed)(i) / ∂u` for gates with `C.blocks i = C.blocks u`.
 Returns `0` for gates of other types. -/
@@ -267,37 +298,25 @@ theorem depthAt_diffAt_le [CommSemiring R] (C : SMCircuit R d t)
     (killed : Finset (Fin C.size)) (u i : Fin C.size) :
     (C.diffAt killed u).depthAt i ≤ C.depthAt i := by
   rw [depthAt_eq (C.diffAt killed u) i, depthAt_eq C i, diffAt_gates]
-  split_ifs
-  · exact Nat.zero_le _
-  · cases hg : C.gates i with
-    | var _ _ _ => exact Nat.zero_le _
-    | zero _ => exact Nat.zero_le _
-    | scale g _ => exact Nat.succ_le_succ (C.depthAt_diffAt_le killed u (liftChild g))
-    | add g₁ g₂ =>
-      exact Nat.succ_le_succ (max_le_max (C.depthAt_diffAt_le killed u (liftChild g₁))
-        (C.depthAt_diffAt_le killed u (liftChild g₂)))
-    | mul g₁ g₂ =>
-      dsimp only
-      have ih1 := C.depthAt_diffAt_le killed u (liftChild g₁)
-      have ih2 := C.depthAt_diffAt_le killed u (liftChild g₂)
-      split_ifs
-      · exact Nat.succ_le_succ (le_trans ih2 (le_max_right _ _))
-      · exact Nat.succ_le_succ (max_le_max ih1 ih2)
-      · exact Nat.succ_le_succ (le_trans ih1 (le_max_left _ _))
-      · exact Nat.succ_le_succ (max_le_max ih1 ih2)
-      · exact Nat.zero_le _
-  · exact Nat.zero_le _
-  · exact Nat.zero_le _
-  · cases hg : C.gates i with
-    | var _ _ _ => exact Nat.zero_le _
-    | zero _ => exact Nat.zero_le _
-    | scale g _ => exact Nat.succ_le_succ (C.depthAt_diffAt_le killed u (liftChild g))
-    | add g₁ g₂ =>
-      exact Nat.succ_le_succ (max_le_max (C.depthAt_diffAt_le killed u (liftChild g₁))
-        (C.depthAt_diffAt_le killed u (liftChild g₂)))
-    | mul g₁ g₂ =>
-      exact Nat.succ_le_succ (max_le_max (C.depthAt_diffAt_le killed u (liftChild g₁))
-        (C.depthAt_diffAt_le killed u (liftChild g₂)))
+  cases C.gates i with
+  | var _ _ _ | zero _ =>
+    dsimp only
+    split_ifs <;> exact Nat.zero_le _
+  | scale g _ =>
+    have h := C.depthAt_diffAt_le killed u (liftChild g)
+    dsimp only
+    split_ifs <;> dsimp only
+    all_goals first | exact Nat.zero_le _ | exact Nat.succ_le_succ h
+  | add g₁ g₂ | mul g₁ g₂ =>
+    have h1 := C.depthAt_diffAt_le killed u (liftChild g₁)
+    have h2 := C.depthAt_diffAt_le killed u (liftChild g₂)
+    dsimp only
+    split_ifs <;> dsimp only
+    all_goals first
+      | exact Nat.zero_le _
+      | exact Nat.succ_le_succ (max_le_max h1 h2)
+      | exact Nat.succ_le_succ (h1.trans (le_max_left _ _))
+      | exact Nat.succ_le_succ (h2.trans (le_max_right _ _))
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -306,12 +325,28 @@ theorem depth_diffAt_le [CommSemiring R] (C : SMCircuit R d t)
     (C.diffAt killed u).depth ≤ C.depth :=
   Finset.sup_le fun i _ => le_trans (C.depthAt_diffAt_le killed u i) (C.depthAt_le_depth i)
 
+private theorem polyAt_kill_not_subset [CommSemiring R] (C : SMCircuit R d t)
+    (killed : Finset (Fin C.size)) (u i : Fin C.size) (hnsub : ¬ C.blocks u ⊆ C.blocks i) :
+    (C.kill killed).polyAt i = (C.kill (insert u killed)).polyAt i ∧
+      (C.diffAt killed u).polyAt i = (C.kill (insert u killed)).polyAt i := by
+  have hP : ∀ ⦃A B⦄, A ⊆ B → ¬ C.blocks u ⊆ B → ¬ C.blocks u ⊆ A := fun _ _ hAB hB hA =>
+    hB (hA.trans hAB)
+  have hneq (j : Fin C.size) (hj : ¬ C.blocks u ⊆ C.blocks j) :
+      j ≠ u ∧ ¬ C.blocks u ⊂ C.blocks j ∧ C.blocks u ≠ C.blocks j :=
+    ⟨fun h => hj (h ▸ Subset.rfl), fun h => hj h.subset, fun h => hj h.subset⟩
+  refine ⟨polyAt_eq_of_gates_eq (C₁ := C.kill killed) (C₂ := C.kill (insert u killed)) rfl hP
+      (fun (j : Fin C.size) hj =>
+        show (C.kill killed).gates j = (C.kill (insert u killed)).gates j by
+          simp [kill_gates, (hneq j hj).1]) i hnsub,
+    (polyAt_eq_of_gates_eq (C₁ := C.kill (insert u killed)) (C₂ := C.diffAt killed u) rfl hP
+      (fun (j : Fin C.size) hj =>
+        show (C.kill (insert u killed)).gates j = (C.diffAt killed u).gates j by
+          obtain ⟨hju, hns, hne⟩ := hneq j hj
+          simp [kill_gates, diffAt_gates, hju, hns, hne]) i hnsub).symm⟩
+
 /-- Three-way syntactic multilinearity differentiation identity for `diffAt`. -/
 private theorem polyAt_kill_diff_trichotomy [CommSemiring R] (C : SMCircuit R d t)
     (killed : Finset (Fin C.size)) (u i : Fin C.size) :
-    (¬ C.blocks u ⊆ C.blocks i →
-      (C.kill killed).polyAt i = (C.kill (insert u killed)).polyAt i ∧
-      (C.diffAt killed u).polyAt i = (C.kill (insert u killed)).polyAt i) ∧
     (C.blocks u = C.blocks i →
       (C.kill killed).polyAt i =
         (C.kill (insert u killed)).polyAt i +
@@ -321,211 +356,102 @@ private theorem polyAt_kill_diff_trichotomy [CommSemiring R] (C : SMCircuit R d 
         (C.kill (insert u killed)).polyAt i +
         (C.diffAt killed u).polyAt i * (C.kill killed).polyAt u) := by
   have ht := C.typed i
-  have hune := C.blocks_nonempty u
-  refine ⟨?_, ?_, ?_⟩
-  · intro hnsub
-    have hns : ¬ C.blocks u ⊂ C.blocks i := fun h => hnsub h.subset
-    have hne : C.blocks u ≠ C.blocks i := fun h => hnsub h.subset
-    have hiu : i ≠ u := fun h => hne (by rw [h])
-    rw [polyAt_eq (C.kill killed) i, polyAt_eq (C.kill (insert u killed)) i,
-      polyAt_eq (C.diffAt killed u) i, kill_gates, kill_gates, diffAt_gates]
-    by_cases hk : i ∈ killed
-    · simp [hk, hns, hne]
-    · have hki : i ∉ insert u killed := by simp [hiu, hk]
-      simp only [hk, hki, hns, hne, ↓reduceIte]
-      cases hg : C.gates i with
-      | var _ _ _ => exact ⟨rfl, rfl⟩
-      | zero _ => exact ⟨rfl, rfl⟩
-      | scale g c =>
-        rw [hg] at ht; dsimp only
-        have ih := (C.polyAt_kill_diff_trichotomy killed u (liftChild g)).1 (ht ▸ hnsub)
-        exact ⟨congrArg (MvPolynomial.C c * ·) ih.1, congrArg (MvPolynomial.C c * ·) ih.2⟩
-      | add g₁ g₂ =>
-        rw [hg] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-        have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 (h1 ▸ hnsub)
-        have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 (h2 ▸ h1 ▸ hnsub)
-        exact ⟨congrArg₂ (· + ·) ih1.1 ih2.1, congrArg₂ (· + ·) ih1.2 ih2.2⟩
-      | mul g₁ g₂ =>
-        rw [hg] at ht; rcases ht with ⟨_, hunion⟩; dsimp only
-        have hns1 : ¬ C.blocks u ⊆ C.blocks (liftChild g₁) := fun h =>
-          hnsub (h.trans (hunion ▸ subset_union_left))
-        have hns2 : ¬ C.blocks u ⊆ C.blocks (liftChild g₂) := fun h =>
-          hnsub (h.trans (hunion ▸ subset_union_right))
-        have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 hns1
-        have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 hns2
-        exact ⟨congrArg₂ (· * ·) ih1.1 ih2.1, congrArg₂ (· * ·) ih1.2 ih2.2⟩
-  · intro heq
-    by_cases hk : i ∈ killed
-    · rw [polyAt_eq (C.kill killed) i, polyAt_eq (C.kill (insert u killed)) i,
-        scalarDeriv_eq, kill_gates, kill_gates]
+  refine ⟨fun heq => ?_, fun hsub => ?_⟩
+  · by_cases hk : i ∈ killed
+    · rw [polyAt_kill_eq, polyAt_kill_eq, scalarDeriv_eq]
       simp [hk]
     · by_cases hiu : i = u
       · subst hiu
-        rw [scalarDeriv_eq, ite_eq_right hk, ite_eq_left rfl,
-          polyAt_eq (C.kill (insert i killed)) i, kill_gates,
-          ite_eq_left (mem_insert_self i killed)]
-        simp
-      · have hki : i ∉ insert u killed := by simp [hiu, hk]
-        rw [polyAt_eq (C.kill killed) i, polyAt_eq (C.kill (insert u killed)) i,
-          scalarDeriv_eq, kill_gates, kill_gates]
-        simp only [hk, hiu, hki, heq.symm, ↓reduceIte]
+        rw [polyAt_kill_eq C (insert i killed) i, scalarDeriv_eq]
+        simp [hk]
+      · rw [polyAt_kill_eq, polyAt_kill_eq, scalarDeriv_eq]
+        simp only [hk, hiu, mem_insert, or_self, heq.symm, ↓reduceIte]
         cases hg : C.gates i with
-        | var _ _ _ => simp
-        | zero _ => simp
+        | var _ _ _ | zero _ => simp
         | scale g c =>
-          rw [hg] at ht; dsimp only
-          have ih := (C.polyAt_kill_diff_trichotomy killed u (liftChild g)).2.1 (heq.trans ht)
-          calc MvPolynomial.C c * (C.kill killed).polyAt (liftChild g)
-              = MvPolynomial.C c * ((C.kill (insert u killed)).polyAt (liftChild g) +
-                  MvPolynomial.C (C.scalarDeriv killed u (liftChild g)) *
-                    (C.kill killed).polyAt u) := congrArg _ ih
-            _ = _ := by rw [mul_add, map_mul, mul_assoc]
+          rw [hg] at ht
+          dsimp only
+          rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g)).1 (heq.trans ht), map_mul]
+          ring
         | add g₁ g₂ =>
-          rw [hg] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-          have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).2.1 (heq.trans h1)
-          have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).2.1
-            ((heq.trans h1).trans h2)
-          calc (C.kill killed).polyAt (liftChild g₁) + (C.kill killed).polyAt (liftChild g₂)
-              = ((C.kill (insert u killed)).polyAt (liftChild g₁) +
-                  MvPolynomial.C (C.scalarDeriv killed u (liftChild g₁)) *
-                    (C.kill killed).polyAt u) +
-                ((C.kill (insert u killed)).polyAt (liftChild g₂) +
-                  MvPolynomial.C (C.scalarDeriv killed u (liftChild g₂)) *
-                    (C.kill killed).polyAt u) := congrArg₂ (· + ·) ih1 ih2
-            _ = ((C.kill (insert u killed)).polyAt (liftChild g₁) +
-                  (C.kill (insert u killed)).polyAt (liftChild g₂)) +
-                MvPolynomial.C (C.scalarDeriv killed u (liftChild g₁) +
-                  C.scalarDeriv killed u (liftChild g₂)) * (C.kill killed).polyAt u := by
-                rw [map_add]; ring
+          rw [hg] at ht
+          dsimp only
+          rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 (heq.trans ht.1),
+            (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 ((heq.trans ht.1).trans ht.2),
+            map_add]
+          ring
         | mul g₁ g₂ =>
-          rw [hg] at ht; rcases ht with ⟨hdisj, hunion⟩; dsimp only
-          have hns1 : ¬ C.blocks u ⊆ C.blocks (liftChild g₁) := by
-            intro hs
-            obtain ⟨b, hb⟩ := C.blocks_nonempty (liftChild g₂)
-            have hbu : b ∈ C.blocks u := heq.symm ▸ hunion ▸ mem_union_right _ hb
-            exact disjoint_left.mp hdisj (hs hbu) hb
-          have hns2 : ¬ C.blocks u ⊆ C.blocks (liftChild g₂) := by
-            intro hs
-            obtain ⟨b, hb⟩ := C.blocks_nonempty (liftChild g₁)
-            have hbu : b ∈ C.blocks u := heq.symm ▸ hunion ▸ mem_union_left _ hb
-            exact disjoint_left.mp hdisj hb (hs hbu)
-          have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 hns1
-          have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 hns2
-          rw [map_zero, zero_mul, add_zero]
-          exact congrArg₂ (· * ·) ih1.1 ih2.1
-  · intro hsub
-    have hiu : i ≠ u := fun h => hsub.ne (by rw [h])
-    rw [polyAt_eq (C.kill killed) i, polyAt_eq (C.kill (insert u killed)) i,
-      polyAt_eq (C.diffAt killed u) i, kill_gates, kill_gates, diffAt_gates]
+          rw [hg] at ht
+          dsimp only
+          have hns1 : ¬ C.blocks u ⊆ C.blocks (liftChild g₁) := fun hs =>
+            let ⟨_, hb⟩ := C.blocks_nonempty (liftChild g₂)
+            disjoint_left.mp ht.1 (hs (heq ▸ ht.2 ▸ mem_union_right _ hb)) hb
+          have hns2 : ¬ C.blocks u ⊆ C.blocks (liftChild g₂) := fun hs =>
+            let ⟨_, hb⟩ := C.blocks_nonempty (liftChild g₁)
+            disjoint_left.mp ht.1 hb (hs (heq ▸ ht.2 ▸ mem_union_left _ hb))
+          rw [(C.polyAt_kill_not_subset killed u (liftChild g₁) hns1).1,
+            (C.polyAt_kill_not_subset killed u (liftChild g₂) hns2).1]
+          simp
+  · have hiu : i ≠ u := fun h => hsub.ne (h ▸ rfl)
+    rw [polyAt_kill_eq, polyAt_kill_eq, polyAt_eq (C.diffAt killed u) i, diffAt_gates]
     by_cases hk : i ∈ killed
     · simp [hk, hsub]
-    · have hki : i ∉ insert u killed := by simp [hiu, hk]
-      simp only [hk, hki, hsub, ↓reduceIte]
+    · simp only [hk, hiu, mem_insert, or_self, hsub, ↓reduceIte]
       cases hg : C.gates i with
-      | var j _ _ =>
+      | var _ _ _ =>
         rw [hg] at ht
-        have hc := Finset.card_lt_card hsub
-        rw [ht, card_singleton] at hc
-        have hpos := Finset.card_pos.mpr hune
+        have := Finset.card_lt_card hsub
+        have := Finset.card_pos.mpr (C.blocks_nonempty u)
+        simp only [ht, card_singleton] at *
         omega
       | zero _ => simp
       | scale g c =>
-        rw [hg] at ht; dsimp only
-        have ih := (C.polyAt_kill_diff_trichotomy killed u (liftChild g)).2.2 (ht ▸ hsub)
-        calc MvPolynomial.C c * (C.kill killed).polyAt (liftChild g)
-            = MvPolynomial.C c * ((C.kill (insert u killed)).polyAt (liftChild g) +
-                (C.diffAt killed u).polyAt (liftChild g) * (C.kill killed).polyAt u) :=
-              congrArg _ ih
-          _ = MvPolynomial.C c * (C.kill (insert u killed)).polyAt (liftChild g) +
-                (MvPolynomial.C c * (C.diffAt killed u).polyAt (liftChild g)) *
-                  (C.kill killed).polyAt u := by ring
+        rw [hg] at ht
+        dsimp only
+        rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g)).2 (ht ▸ hsub)]
+        change _ = _ + MvPolynomial.C c * (C.diffAt killed u).polyAt (liftChild (s := C.size) g) * _
+        ring
       | add g₁ g₂ =>
-        rw [hg] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-        have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).2.2 (h1 ▸ hsub)
-        have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).2.2 (h2 ▸ h1 ▸ hsub)
-        calc (C.kill killed).polyAt (liftChild g₁) + (C.kill killed).polyAt (liftChild g₂)
-            = ((C.kill (insert u killed)).polyAt (liftChild g₁) +
-                (C.diffAt killed u).polyAt (liftChild g₁) * (C.kill killed).polyAt u) +
-              ((C.kill (insert u killed)).polyAt (liftChild g₂) +
-                (C.diffAt killed u).polyAt (liftChild g₂) * (C.kill killed).polyAt u) :=
-              congrArg₂ (· + ·) ih1 ih2
-          _ = ((C.kill (insert u killed)).polyAt (liftChild g₁) +
-                (C.kill (insert u killed)).polyAt (liftChild g₂)) +
-              ((C.diffAt killed u).polyAt (liftChild g₁) +
-                (C.diffAt killed u).polyAt (liftChild g₂)) * (C.kill killed).polyAt u := by ring
+        rw [hg] at ht
+        dsimp only
+        rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).2 (ht.1 ▸ hsub),
+          (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).2 (ht.2 ▸ ht.1 ▸ hsub)]
+        change _ = _ + ((C.diffAt killed u).polyAt (liftChild (s := C.size) g₁) +
+          (C.diffAt killed u).polyAt (liftChild (s := C.size) g₂)) * _
+        ring
       | mul g₁ g₂ =>
-        rw [hg] at ht; rcases ht with ⟨hdisj, _⟩; dsimp only
-        have hns2_of : C.blocks u ⊆ C.blocks (liftChild g₁) →
-            ¬ C.blocks u ⊆ C.blocks (liftChild g₂) := by
-          intro h1 h2; obtain ⟨b, hb⟩ := hune
-          exact disjoint_left.mp hdisj (h1 hb) (h2 hb)
-        have hns1_of : C.blocks u ⊆ C.blocks (liftChild g₂) →
-            ¬ C.blocks u ⊆ C.blocks (liftChild g₁) := by
-          intro h2 h1; obtain ⟨b, hb⟩ := hune
-          exact disjoint_left.mp hdisj (h1 hb) (h2 hb)
-        split_ifs with he1 hs1 he2 hs2
-        · have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).2.1 he1
-          have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 (hns2_of he1.subset)
-          dsimp only
-          calc (C.kill killed).polyAt (liftChild g₁) * (C.kill killed).polyAt (liftChild g₂)
-              = _ * _ := congrArg₂ (· * ·) ih1 ih2.1
-            _ = _ := by
-                have e : (C.diffAt killed u).polyAt (liftChild g₂) =
-                    (C.kill (insert u killed)).polyAt (liftChild g₂) := ih2.2
-                rw [add_mul, mul_right_comm]; congr 1; exact congrArg (· * _) (congrArg _ e.symm)
-        · have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).2.2 hs1
-          have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 (hns2_of hs1.subset)
-          dsimp only
-          calc (C.kill killed).polyAt (liftChild g₁) * (C.kill killed).polyAt (liftChild g₂)
-              = _ * _ := congrArg₂ (· * ·) ih1 ih2.1
-            _ = _ := by
-                have e : (C.diffAt killed u).polyAt (liftChild g₂) =
-                    (C.kill (insert u killed)).polyAt (liftChild g₂) := ih2.2
-                rw [add_mul, mul_right_comm]; congr 1; exact congrArg (· * _) (congrArg _ e.symm)
-        · have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).2.1 he2
-          have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 (hns1_of he2.subset)
-          dsimp only
-          calc (C.kill killed).polyAt (liftChild g₁) * (C.kill killed).polyAt (liftChild g₂)
-              = _ * _ := congrArg₂ (· * ·) ih1.1 ih2
-            _ = _ := by
-                have e : (C.diffAt killed u).polyAt (liftChild g₁) =
-                    (C.kill (insert u killed)).polyAt (liftChild g₁) := ih1.2
-                rw [mul_add]; congr 1
-                calc (C.kill (insert u killed)).polyAt (liftChild g₁) *
-                      (MvPolynomial.C (C.scalarDeriv killed u (liftChild g₂)) *
-                        (C.kill killed).polyAt u)
-                    = MvPolynomial.C (C.scalarDeriv killed u (liftChild g₂)) *
-                        (C.kill (insert u killed)).polyAt (liftChild g₁) *
-                        (C.kill killed).polyAt u := by ring
-                  _ = MvPolynomial.C (C.scalarDeriv killed u (liftChild g₂)) *
-                        (C.diffAt killed u).polyAt (liftChild g₁) *
-                        (C.kill killed).polyAt u := congrArg (· * _) (congrArg _ e.symm)
-        · have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).2.2 hs2
-          have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 (hns1_of hs2.subset)
-          dsimp only
-          calc (C.kill killed).polyAt (liftChild g₁) * (C.kill killed).polyAt (liftChild g₂)
-              = _ * _ := congrArg₂ (· * ·) ih1.1 ih2
-            _ = _ := by
-                have e : (C.diffAt killed u).polyAt (liftChild g₁) =
-                    (C.kill (insert u killed)).polyAt (liftChild g₁) := ih1.2
-                rw [mul_add]; congr 1
-                calc (C.kill (insert u killed)).polyAt (liftChild g₁) *
-                      ((C.diffAt killed u).polyAt (liftChild g₂) * (C.kill killed).polyAt u)
-                    = (C.kill (insert u killed)).polyAt (liftChild g₁) *
-                        (C.diffAt killed u).polyAt (liftChild g₂) *
-                        (C.kill killed).polyAt u := by ring
-                  _ = (C.diffAt killed u).polyAt (liftChild g₁) *
-                        (C.diffAt killed u).polyAt (liftChild g₂) *
-                        (C.kill killed).polyAt u := congrArg (· * _) (congrArg (· * _) e.symm)
-        · have hns1 : ¬ C.blocks u ⊆ C.blocks (liftChild g₁) := fun h =>
-            hs1 (Finset.ssubset_iff_subset_ne.mpr ⟨h, he1⟩)
-          have hns2 : ¬ C.blocks u ⊆ C.blocks (liftChild g₂) := fun h =>
-            hs2 (Finset.ssubset_iff_subset_ne.mpr ⟨h, he2⟩)
-          have ih1 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 hns1
-          have ih2 := (C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 hns2
-          dsimp only
-          rw [zero_mul, add_zero]
-          exact congrArg₂ (· * ·) ih1.1 ih2.1
+        rw [hg] at ht
+        dsimp only
+        obtain ⟨b, hb⟩ := C.blocks_nonempty u
+        have hdisj (h1 : C.blocks u ⊆ C.blocks (liftChild g₁))
+            (h2 : C.blocks u ⊆ C.blocks (liftChild g₂)) : False :=
+          disjoint_left.mp ht.1 (h1 hb) (h2 hb)
+        split_ifs with he1 hs1 he2 hs2 <;> dsimp only
+        · have ih2 := C.polyAt_kill_not_subset killed u (liftChild g₂) (hdisj he1.subset)
+          change _ = _ +
+            (MvPolynomial.C _ * (C.diffAt killed u).polyAt (liftChild (s := C.size) g₂)) * _
+          rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).1 he1, ih2.1, ih2.2]
+          ring
+        · have ih2 := C.polyAt_kill_not_subset killed u (liftChild g₂) (hdisj hs1.subset)
+          change _ = _ + ((C.diffAt killed u).polyAt (liftChild (s := C.size) g₁) *
+            (C.diffAt killed u).polyAt (liftChild (s := C.size) g₂)) * _
+          rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g₁)).2 hs1, ih2.1, ih2.2]
+          ring
+        · have ih1 := C.polyAt_kill_not_subset killed u (liftChild g₁) (fun h => hdisj h he2.subset)
+          change _ = _ +
+            (MvPolynomial.C _ * (C.diffAt killed u).polyAt (liftChild (s := C.size) g₁)) * _
+          rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).1 he2, ih1.1, ih1.2]
+          ring
+        · have ih1 := C.polyAt_kill_not_subset killed u (liftChild g₁) (fun h => hdisj h hs2.subset)
+          change _ = _ + ((C.diffAt killed u).polyAt (liftChild (s := C.size) g₁) *
+            (C.diffAt killed u).polyAt (liftChild (s := C.size) g₂)) * _
+          rw [(C.polyAt_kill_diff_trichotomy killed u (liftChild g₂)).2 hs2, ih1.1, ih1.2]
+          ring
+        · rw [(C.polyAt_kill_not_subset killed u (liftChild g₁)
+                fun h => hs1 (Finset.ssubset_iff_subset_ne.mpr ⟨h, he1⟩)).1,
+              (C.polyAt_kill_not_subset killed u (liftChild g₂)
+                fun h => hs2 (Finset.ssubset_iff_subset_ne.mpr ⟨h, he2⟩)).1]
+          simp
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -534,7 +460,7 @@ theorem poly_kill_eq_add_mul_diff [CommSemiring R] (C : SMCircuit R d t)
     (killed : Finset (Fin C.size)) (u : Fin C.size) (hsub : C.blocks u ⊂ C.blocks C.root) :
     (C.kill killed).poly =
       (C.kill (insert u killed)).poly + (C.diffAt killed u).poly * (C.kill killed).polyAt u :=
-  (C.polyAt_kill_diff_trichotomy killed u C.root).2.2 hsub
+  (C.polyAt_kill_diff_trichotomy killed u C.root).2 hsub
 
 /-- Pivot selection threshold predicate for one level of the caterpillar decomposition. -/
 @[expose] def isPivotGate (C : SMCircuit R d t) (D : ℕ) (i : Fin C.size) : Bool :=
@@ -559,81 +485,35 @@ theorem pivotList_nodup (C : SMCircuit R d t) (D : ℕ) : (C.pivotList D).Nodup 
   (List.nodup_finRange C.size).filter _
 
 theorem pivotList_length_le (C : SMCircuit R d t) (D : ℕ) :
-    (C.pivotList D).length ≤ C.size := by
-  calc (C.pivotList D).length
-      ≤ (List.finRange C.size).length := List.length_filter_le _ _
-    _ = C.size := List.length_finRange
+    (C.pivotList D).length ≤ C.size :=
+  (List.length_filter_le _ _).trans_eq List.length_finRange
 
 theorem pivot_card_bounds (C : SMCircuit R d t) {D : ℕ} (hD : 1 ≤ D)
     (hgt : D < (C.blocks C.root).card) {u : Fin C.size} (hu : u ∈ C.pivotList D) :
     D / 2 + 1 ≤ (C.blocks u).card ∧ (C.blocks u).card ≤ D ∧
       C.blocks u ⊂ C.blocks C.root := by
-  rw [pivotList, List.mem_filter] at hu
-  have hp := hu.2
+  have hp := (List.mem_filter.mp hu).2
+  have ht := C.typed u
   unfold isPivotGate at hp
+  generalize C.gates u = g at hp ht
   split_ifs at hp with h2
-  · have ht := C.typed u
-    cases hg : C.gates u with
+  · cases g with
     | mul g₁ g₂ =>
-      rw [hg] at hp ht
       simp only [decide_eq_true_eq] at hp
-      rcases hp with ⟨hsub, hge, hlt1, hlt2⟩
-      rcases ht with ⟨hdisj, hunion⟩
       have hcard : (C.blocks u).card =
           (C.blocks (liftChild g₁)).card + (C.blocks (liftChild g₂)).card := by
-        rw [hunion, Finset.card_union_of_disjoint hdisj]
-      refine ⟨hge, by omega, Finset.ssubset_iff_subset_ne.mpr
-        ⟨hsub, fun heq => by rw [heq] at hcard; omega⟩⟩
-    | var _ _ _ => rw [hg] at hp; cases hp
-    | zero _ => rw [hg] at hp; cases hp
-    | scale _ _ => rw [hg] at hp; cases hp
-    | add _ _ => rw [hg] at hp; cases hp
-  · have hD1 : D = 1 := by omega
-    subst hD1
-    have ht := C.typed u
-    cases hg : C.gates u with
+        rw [ht.2, Finset.card_union_of_disjoint ht.1]
+      exact ⟨hp.2.1, by omega, Finset.ssubset_iff_subset_ne.mpr
+        ⟨hp.1, fun heq => by rw [heq] at hcard; omega⟩⟩
+    | var _ _ _ | zero _ | scale _ _ | add _ _ => cases hp
+  · cases g with
     | var j _ _ =>
-      rw [hg] at hp ht
       simp only [decide_eq_true_eq] at hp
       have hbmem : j ∈ C.blocks C.root := hp ▸ Finset.min'_mem _ _
-      rw [ht]
-      refine ⟨by simp, by simp,
-        Finset.ssubset_iff_subset_ne.mpr ⟨singleton_subset_iff.mpr hbmem, fun heq => by
-          rw [← heq, card_singleton] at hgt; omega⟩⟩
-    | zero _ => rw [hg] at hp; cases hp
-    | scale _ _ => rw [hg] at hp; cases hp
-    | add _ _ => rw [hg] at hp; cases hp
-    | mul _ _ => rw [hg] at hp; cases hp
-
-private theorem polyAt_kill_small_eq [CommSemiring R] (C : SMCircuit R d t)
-    {killed : Finset (Fin C.size)} {τ : ℕ}
-    (hk_ge : ∀ w ∈ killed, τ ≤ (C.blocks w).card)
-    (i : Fin C.size) (hi : (C.blocks i).card < τ) :
-    (C.kill killed).polyAt i = C.polyAt i := by
-  have hnot : i ∉ killed := fun h => by have := hk_ge i h; omega
-  have ht := C.typed i
-  rw [polyAt_eq (C.kill killed) i, polyAt_eq C i, kill_gates, ite_eq_right hnot]
-  cases hg : C.gates i with
-  | var _ _ _ => rfl
-  | zero _ => rfl
-  | scale g c =>
-    rw [hg] at ht; dsimp only
-    exact congrArg (MvPolynomial.C c * ·) (C.polyAt_kill_small_eq hk_ge (liftChild g) (ht ▸ hi))
-  | add g₁ g₂ =>
-    rw [hg] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-    exact congrArg₂ (· + ·)
-      (C.polyAt_kill_small_eq hk_ge (liftChild g₁) (h1 ▸ hi))
-      (C.polyAt_kill_small_eq hk_ge (liftChild g₂) (h2 ▸ h1 ▸ hi))
-  | mul g₁ g₂ =>
-    rw [hg] at ht; rcases ht with ⟨hdisj, hunion⟩; dsimp only
-    have hc : (C.blocks i).card =
-        (C.blocks (liftChild g₁)).card + (C.blocks (liftChild g₂)).card := by
-      rw [hunion, Finset.card_union_of_disjoint hdisj]
-    exact congrArg₂ (· * ·)
-      (C.polyAt_kill_small_eq hk_ge (liftChild g₁) (by omega))
-      (C.polyAt_kill_small_eq hk_ge (liftChild g₂) (by omega))
-termination_by i.val
-decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
+      rw [ht, card_singleton]
+      exact ⟨by omega, by omega, Finset.ssubset_iff_subset_ne.mpr
+        ⟨singleton_subset_iff.mpr hbmem, fun heq => by rw [← heq, card_singleton] at hgt; omega⟩⟩
+    | zero _ | scale _ _ | add _ _ | mul _ _ => cases hp
 
 /-- Killing earlier pivots does not alter the polynomial evaluated at any unkilled pivot `u`. -/
 theorem polyAt_kill_pivot_eq [CommSemiring R] (C : SMCircuit R d t) {D : ℕ} (hD : 1 ≤ D)
@@ -641,98 +521,61 @@ theorem polyAt_kill_pivot_eq [CommSemiring R] (C : SMCircuit R d t) {D : ℕ} (h
     (hksub : ∀ w ∈ killed, w ∈ C.pivotList D)
     {u : Fin C.size} (hu : u ∈ C.pivotList D) (huk : u ∉ killed) :
     (C.kill killed).polyAt u = C.polyAt u := by
-  rw [pivotList, List.mem_filter] at hu
-  have hp := hu.2
+  have hp := (List.mem_filter.mp hu).2
   unfold isPivotGate at hp
-  rw [polyAt_eq (C.kill killed) u, polyAt_eq C u, kill_gates, ite_eq_right huk]
+  rw [polyAt_kill_eq, polyAt_eq C u, ite_eq_right huk]
+  generalize C.gates u = g at hp ⊢
   split_ifs at hp with h2
-  · cases hg : C.gates u with
+  · cases g with
     | mul g₁ g₂ =>
-      rw [hg] at hp; dsimp only
       simp only [decide_eq_true_eq] at hp
-      have hk_ge : ∀ w ∈ killed, D / 2 + 1 ≤ (C.blocks w).card := fun w hw =>
-        (C.pivot_card_bounds hD hgt (hksub w hw)).1
-      exact congrArg₂ (· * ·)
-        (C.polyAt_kill_small_eq hk_ge (liftChild g₁) hp.2.2.1)
-        (C.polyAt_kill_small_eq hk_ge (liftChild g₂) hp.2.2.2)
-    | var _ _ _ => simp [hg] at hp
-    | zero _ => simp [hg] at hp
-    | scale _ _ => simp [hg] at hp
-    | add _ _ => simp [hg] at hp
-  · cases hg : C.gates u with
+      have hsmall (i : Fin C.size) (hi : (C.blocks i).card < D / 2 + 1) :
+          (C.kill killed).polyAt i = C.polyAt i :=
+        polyAt_eq_of_gates_eq (C₁ := C.kill killed) (C₂ := C) (P := fun B => B.card < D / 2 + 1)
+          rfl (fun _ _ hsub h => (Finset.card_le_card hsub).trans_lt h)
+          (fun (j : Fin C.size) hj => show (C.kill killed).gates j = C.gates j by
+            rw [kill_gates, ite_eq_right fun hk => by
+              have := (C.pivot_card_bounds hD hgt (hksub j hk)).1
+              change (C.blocks j).card < _ at hj
+              omega])
+          i hi
+      exact congrArg₂ (· * ·) (hsmall _ hp.2.2.1) (hsmall _ hp.2.2.2)
+    | var _ _ _ | zero _ | scale _ _ | add _ _ => cases hp
+  · cases g with
     | var _ _ _ => rfl
-    | zero _ => simp [hg] at hp
-    | scale _ _ => simp [hg] at hp
-    | add _ _ => simp [hg] at hp
-    | mul _ _ => simp [hg] at hp
+    | zero _ | scale _ _ | add _ _ | mul _ _ => cases hp
 
-private theorem polyAt_kill_all_pivots_ge2 [CommSemiring R] (C : SMCircuit R d t)
-    {D : ℕ} (h2 : 2 ≤ D) (i : Fin C.size)
-    (hsub : C.blocks i ⊆ C.blocks C.root) (hge : D / 2 + 1 ≤ (C.blocks i).card) :
-    (C.kill (C.pivotList D).toFinset).polyAt i = 0 := by
-  rw [polyAt_eq (C.kill (C.pivotList D).toFinset) i, kill_gates]
-  by_cases hm : i ∈ (C.pivotList D).toFinset
+private theorem polyAt_kill_eq_zero_of_pred [CommSemiring R] (C : SMCircuit R d t)
+    (killed : Finset (Fin C.size)) (P : Finset (Fin d) → Prop)
+    (hvar : ∀ i j idx c, C.gates i = .var j idx c → P (C.blocks i) → i ∈ killed)
+    (hmul : ∀ i g₁ g₂, C.gates i = .mul g₁ g₂ → P (C.blocks i) → i ∉ killed →
+      P (C.blocks (liftChild g₁)) ∨ P (C.blocks (liftChild g₂)))
+    (i : Fin C.size) (hi : P (C.blocks i)) :
+    (C.kill killed).polyAt i = 0 := by
+  rw [polyAt_kill_eq]
+  by_cases hm : i ∈ killed
   · simp [hm]
-  · have ht := C.typed i
-    rw [ite_eq_right hm]
+  · rw [ite_eq_right hm]
+    have ht := C.typed i
     cases hg : C.gates i with
-    | var j _ _ => rw [hg] at ht; rw [ht, card_singleton] at hge; omega
+    | var j idx c => exact absurd (hvar i j idx c hg hi) hm
     | zero _ => rfl
-    | scale g c =>
-      rw [hg] at ht; dsimp only
+    | scale g _ =>
+      rw [hg] at ht
+      dsimp only
       exact mul_eq_zero_of_right _
-        (C.polyAt_kill_all_pivots_ge2 h2 (liftChild g) (ht ▸ hsub) (ht ▸ hge))
+        (C.polyAt_kill_eq_zero_of_pred killed P hvar hmul (liftChild g) (ht ▸ hi))
     | add g₁ g₂ =>
-      rw [hg] at ht; rcases ht with ⟨h1, h2'⟩; dsimp only
-      have e1 := C.polyAt_kill_all_pivots_ge2 h2 (liftChild g₁) (h1 ▸ hsub) (h1 ▸ hge)
-      have e2 := C.polyAt_kill_all_pivots_ge2 h2 (liftChild g₂) (h2' ▸ h1 ▸ hsub) (h2' ▸ h1 ▸ hge)
-      exact (congrArg₂ (· + ·) e1 e2).trans (add_zero 0)
+      rw [hg] at ht
+      dsimp only
+      rw [C.polyAt_kill_eq_zero_of_pred killed P hvar hmul (liftChild g₁) (ht.1 ▸ hi),
+        C.polyAt_kill_eq_zero_of_pred killed P hvar hmul (liftChild g₂) (ht.2 ▸ ht.1 ▸ hi),
+        add_zero]
     | mul g₁ g₂ =>
-      rw [hg] at ht; rcases ht with ⟨_, hunion⟩; dsimp only
-      have hsub1 : C.blocks (liftChild g₁) ⊆ C.blocks C.root :=
-        subset_union_left.trans (hunion ▸ hsub)
-      have hsub2 : C.blocks (liftChild g₂) ⊆ C.blocks C.root :=
-        subset_union_right.trans (hunion ▸ hsub)
-      by_cases hc1 : D / 2 + 1 ≤ (C.blocks (liftChild g₁)).card
-      · exact mul_eq_zero_of_left (C.polyAt_kill_all_pivots_ge2 h2 (liftChild g₁) hsub1 hc1) _
-      · by_cases hc2 : D / 2 + 1 ≤ (C.blocks (liftChild g₂)).card
-        · exact mul_eq_zero_of_right _ (C.polyAt_kill_all_pivots_ge2 h2 (liftChild g₂) hsub2 hc2)
-        · exfalso; apply hm
-          simp only [List.mem_toFinset, pivotList, List.mem_filter, List.mem_finRange, true_and,
-            isPivotGate, h2, ↓reduceIte, hg, decide_eq_true_eq]
-          exact ⟨hsub, hge, by omega, by omega⟩
-termination_by i.val
-decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
-
-private theorem polyAt_kill_all_pivots_one [CommSemiring R] (C : SMCircuit R d t)
-    (i : Fin C.size)
-    (hb : (C.blocks C.root).min' (C.blocks_nonempty C.root) ∈ C.blocks i) :
-    (C.kill (C.pivotList 1).toFinset).polyAt i = 0 := by
-  rw [polyAt_eq (C.kill (C.pivotList 1).toFinset) i, kill_gates]
-  by_cases hm : i ∈ (C.pivotList 1).toFinset
-  · simp [hm]
-  · have ht := C.typed i
-    rw [ite_eq_right hm]
-    cases hg : C.gates i with
-    | var j _ _ =>
-      rw [hg] at ht; rw [ht, mem_singleton] at hb
-      exfalso; apply hm
-      simp [pivotList, isPivotGate, hg, hb]
-    | zero _ => rfl
-    | scale g c =>
-      rw [hg] at ht; dsimp only
-      exact mul_eq_zero_of_right _ (C.polyAt_kill_all_pivots_one (liftChild g) (ht ▸ hb))
-    | add g₁ g₂ =>
-      rw [hg] at ht; rcases ht with ⟨h1, h2⟩; dsimp only
-      exact (congrArg₂ (· + ·)
-        (C.polyAt_kill_all_pivots_one (liftChild g₁) (h1 ▸ hb))
-        (C.polyAt_kill_all_pivots_one (liftChild g₂) (h2 ▸ h1 ▸ hb))).trans (add_zero 0)
-    | mul g₁ g₂ =>
-      rw [hg] at ht; rcases ht with ⟨_, hunion⟩; dsimp only
-      rw [hunion, mem_union] at hb
-      rcases hb with h1 | h2
-      · exact mul_eq_zero_of_left (C.polyAt_kill_all_pivots_one (liftChild g₁) h1) _
-      · exact mul_eq_zero_of_right _ (C.polyAt_kill_all_pivots_one (liftChild g₂) h2)
+      dsimp only
+      rcases hmul i g₁ g₂ hg hi hm with h1 | h2
+      · exact mul_eq_zero_of_left (C.polyAt_kill_eq_zero_of_pred killed P hvar hmul _ h1) _
+      · exact mul_eq_zero_of_right _ (C.polyAt_kill_eq_zero_of_pred killed P hvar hmul _ h2)
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -742,10 +585,37 @@ theorem poly_kill_all_pivots [CommSemiring R] (C : SMCircuit R d t) {D : ℕ} (h
     (hgt : D < (C.blocks C.root).card) :
     (C.kill (C.pivotList D).toFinset).poly = 0 := by
   by_cases h2 : 2 ≤ D
-  · exact C.polyAt_kill_all_pivots_ge2 h2 C.root Subset.rfl (by omega)
+  · refine C.polyAt_kill_eq_zero_of_pred _ (fun B => B ⊆ C.blocks C.root ∧ D / 2 + 1 ≤ B.card)
+      (fun i j _ _ hg hi => by
+        have ht := C.typed i
+        rw [hg] at ht
+        rw [ht, card_singleton] at hi
+        omega)
+      (fun i g₁ g₂ hg hi hni => ?_) C.root ⟨Subset.rfl, by omega⟩
+    have ht := C.typed i
+    rw [hg] at ht
+    by_contra h
+    push Not at h
+    have h1 := h.1 (subset_union_left.trans (ht.2 ▸ hi.1))
+    have h2' := h.2 (subset_union_right.trans (ht.2 ▸ hi.1))
+    apply hni
+    simp only [List.mem_toFinset, pivotList, List.mem_filter, List.mem_finRange, true_and,
+      isPivotGate, h2, ↓reduceIte, hg, decide_eq_true_eq]
+    exact ⟨hi.1, hi.2, by omega, by omega⟩
   · have hD1 : D = 1 := by omega
     subst hD1
-    exact C.polyAt_kill_all_pivots_one C.root (Finset.min'_mem _ _)
+    refine C.polyAt_kill_eq_zero_of_pred _
+      (fun B => (C.blocks C.root).min' (C.blocks_nonempty C.root) ∈ B)
+      (fun i j _ _ hg hi => by
+        have ht := C.typed i
+        rw [hg] at ht
+        rw [ht, mem_singleton] at hi
+        simp [pivotList, isPivotGate, hg, hi])
+      (fun i g₁ g₂ hg hi _ => by
+        have ht := C.typed i
+        rw [hg] at ht
+        rwa [ht.2, mem_union] at hi)
+      C.root (Finset.min'_mem _ _)
 
 /-- Product of root polynomials of a list of factor circuits. -/
 @[expose] noncomputable def termPoly [CommSemiring R] (term : List (SMCircuit R d t)) :
@@ -774,12 +644,11 @@ private theorem mem_scanKilled_subset {α : Type*} [DecidableEq α] {acc : Finse
     {p : Finset α × α} (hp : p ∈ scanKilled acc l) :
     p.2 ∈ l ∧ p.2 ∉ p.1 ∧ (∀ w ∈ p.1, w ∈ acc ∨ w ∈ l) := by
   induction l generalizing acc with
-  | nil => simp [scanKilled] at hp
+  | nil => cases hp
   | cons u rest ih =>
-    simp only [scanKilled, List.mem_cons] at hp
     rcases List.nodup_cons.mp hnd with ⟨hunot, hnd'⟩
-    rcases hp with rfl | hrest
-    · exact ⟨List.mem_cons_self, hdisj u List.mem_cons_self, fun w hw => Or.inl hw⟩
+    rcases List.mem_cons.mp hp with rfl | hrest
+    · exact ⟨List.mem_cons_self, hdisj u List.mem_cons_self, fun _ => Or.inl⟩
     · have hdisj' : ∀ x ∈ rest, x ∉ insert u acc := fun x hx hmem => by
         rcases Finset.mem_insert.mp hmem with rfl | hacc
         · exact hunot hx
@@ -802,13 +671,14 @@ private theorem telescoping_scanKilled [CommSemiring R] (C : SMCircuit R d t)
   induction l generalizing acc with
   | nil => simp [scanKilled]
   | cons u rest ih =>
-    have hstep := C.poly_kill_eq_add_mul_diff acc u (hsub u List.mem_cons_self)
-    have hrec := ih (insert u acc) (fun x hx => hsub x (List.mem_cons_of_mem u hx))
+    have hrec := ih (insert u acc) fun x hx => hsub x (List.mem_cons_of_mem u hx)
     have hunion : insert u acc ∪ rest.toFinset = acc ∪ (u :: rest).toFinset := by
-      ext x; simp only [mem_union, mem_insert, List.toFinset_cons]; tauto
+      ext x
+      simp only [mem_union, mem_insert, List.toFinset_cons]
+      tauto
     rw [hunion] at hrec
     simp only [scanKilled, List.map_cons, List.sum_cons]
-    rw [hstep, hrec, mul_comm ((C.diffAt acc u).poly)]
+    rw [C.poly_kill_eq_add_mul_diff acc u (hsub u List.mem_cons_self), hrec]
     ring
 
 /-- Deterministic zero-blowup caterpillar decomposition of `C` with factor block-size cap `D`.
@@ -870,45 +740,48 @@ theorem decompBuildGates_eq [CommSemiring R] (C : SMCircuit R d t) (D : ℕ) :
       else 0 := by
   rw [decompBuildGates]
 
+private theorem diffAt_blocks_root [CommSemiring R] (C : SMCircuit R d t)
+    (killed : Finset (Fin C.size)) {u : Fin C.size} (hss : C.blocks u ⊂ C.blocks C.root) :
+    (C.diffAt killed u).blocks (C.diffAt killed u).root = C.blocks C.root \ C.blocks u ∧
+      ((C.diffAt killed u).blocks (C.diffAt killed u).root).card =
+        (C.blocks C.root).card - (C.blocks u).card ∧
+      ((C.diffAt killed u).blocks (C.diffAt killed u).root).card < (C.blocks C.root).card := by
+  have hb : (C.diffAt killed u).blocks (C.diffAt killed u).root = C.blocks C.root \ C.blocks u := by
+    dsimp only [diffAt]
+    rw [ite_eq_left hss]
+  exact ⟨hb, hb.symm ▸ Finset.card_sdiff_of_subset hss.subset,
+    hb.symm ▸ Finset.card_lt_card (Finset.sdiff_ssubset hss.subset (C.blocks_nonempty u))⟩
+
+private theorem sum_map_scanKilled_le (C : SMCircuit R d t) (D M : ℕ)
+    (f : {p // p ∈ scanKilled ∅ (C.pivotList D)} → ℕ) (hf : ∀ x, f x ≤ M) :
+    ((scanKilled ∅ (C.pivotList D)).attach.map f).sum ≤ C.size * M :=
+  calc ((scanKilled ∅ (C.pivotList D)).attach.map f).sum
+      ≤ ((scanKilled ∅ (C.pivotList D)).attach.map f).length * M :=
+        (List.sum_le_length_nsmul _ M fun n hn => by
+          rcases List.mem_map.mp hn with ⟨x, _, rfl⟩
+          exact hf x).trans_eq (smul_eq_mul _ _)
+    _ ≤ C.size * M := by
+        rw [List.length_map, List.length_attach, scanKilled_length]
+        exact Nat.mul_le_mul_right M (C.pivotList_length_le D)
+
 private theorem div_step_le {k c D : ℕ} (hgt : D < k)
     (hge : D / 2 + 1 ≤ c) (hle : c ≤ D) :
     (k - c - 1) / (D / 2 + 1) + 1 ≤ (k - 1) / (D / 2 + 1) := by
   set τ := D / 2 + 1
-  have hτ : 0 < τ := Nat.succ_pos _
-  have hτle : τ ≤ D := by omega
-  have hsub : k - c - 1 ≤ k - 1 - τ := by omega
   calc (k - c - 1) / τ + 1
-      ≤ (k - 1 - τ) / τ + 1 := Nat.add_le_add_right (Nat.div_le_div_right hsub) 1
-    _ = (k - 1 - τ + τ) / τ := (Nat.add_div_right _ hτ).symm
+      ≤ (k - 1 - τ) / τ + 1 := Nat.add_le_add_right (Nat.div_le_div_right (by omega)) 1
+    _ = (k - 1 - τ + τ) / τ := (Nat.add_div_right _ (Nat.succ_pos _)).symm
     _ = (k - 1) / τ := by rw [Nat.sub_add_cancel (by omega)]
 
 private theorem depthAt_reroot (C : SMCircuit R d t) (u i : Fin C.size) :
     ({ C with root := u } : SMCircuit R d t).depthAt i = C.depthAt i := by
   rw [depthAt_eq { C with root := u } i, depthAt_eq C i]
-  cases h : C.gates i with
-  | var _ _ _ => rfl
-  | zero _ => rfl
+  cases C.gates i with
+  | var _ _ _ | zero _ => rfl
   | scale g _ => exact congrArg (· + 1) (depthAt_reroot C u (liftChild g))
-  | add g₁ g₂ =>
+  | add g₁ g₂ | mul g₁ g₂ =>
     exact congrArg (· + 1) (congrArg₂ max
       (depthAt_reroot C u (liftChild g₁)) (depthAt_reroot C u (liftChild g₂)))
-  | mul g₁ g₂ =>
-    exact congrArg (· + 1) (congrArg₂ max
-      (depthAt_reroot C u (liftChild g₁)) (depthAt_reroot C u (liftChild g₂)))
-termination_by i.val
-decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
-
-private theorem polyAt_reroot [CommSemiring R] (C : SMCircuit R d t) (u i : Fin C.size) :
-    ({ C with root := u } : SMCircuit R d t).polyAt i = C.polyAt i := by
-  rw [polyAt_eq { C with root := u } i, polyAt_eq C i]
-  cases h : C.gates i with
-  | var _ _ _ => rfl
-  | zero _ => rfl
-  | scale g c => exact congrArg (MvPolynomial.C c * ·) (polyAt_reroot C u (liftChild g))
-  | add g₁ g₂ =>
-    exact congrArg₂ (· + ·) (polyAt_reroot C u (liftChild g₁)) (polyAt_reroot C u (liftChild g₂))
-  | mul g₁ g₂ =>
-    exact congrArg₂ (· * ·) (polyAt_reroot C u (liftChild g₁)) (polyAt_reroot C u (liftChild g₂))
 termination_by i.val
 decreasing_by all_goals first | exact g.isLt | exact g₁.isLt | exact g₂.isLt
 
@@ -939,168 +812,100 @@ theorem caterpillarDecomp_spec [CommSemiring R] (C : SMCircuit R d t) {D : ℕ} 
   set k := (C.blocks C.root).card
   rw [caterpillarDecomp_eq]
   by_cases hgt : D < k
-  · have hcond : 1 ≤ D ∧ D < (C.blocks C.root).card := ⟨hD, hgt⟩
-    rw [ite_eq_left hcond]
+  · rw [ite_eq_left ⟨hD, hgt⟩]
     set pairs := scanKilled ∅ (C.pivotList D)
     have hp_info : ∀ p ∈ pairs,
-        p.2 ∈ C.pivotList D ∧ p.2 ∉ p.1 ∧ (∀ w ∈ p.1, w ∈ C.pivotList D) := by
-      intro p hp
+        p.2 ∈ C.pivotList D ∧ p.2 ∉ p.1 ∧ (∀ w ∈ p.1, w ∈ C.pivotList D) := fun p hp => by
       rcases mem_scanKilled_subset (C.pivotList_nodup D) (fun _ _ => notMem_empty _) hp
         with ⟨h1, h2, h3⟩
       exact ⟨h1, h2, fun w hw => (h3 w hw).resolve_left (notMem_empty w)⟩
-    have hpoly : decompPoly (pairs.attach.flatMap fun ⟨⟨killed, u⟩, _⟩ =>
-        if C.blocks u ⊂ C.blocks C.root then
-          ((C.diffAt killed u).caterpillarDecomp D).map ({ C with root := u } :: ·)
-        else []) = C.poly := by
-      have hflat : ∀ (l : List {p // p ∈ pairs}),
-          decompPoly (l.flatMap fun ⟨⟨killed, u⟩, _⟩ =>
-            if C.blocks u ⊂ C.blocks C.root then
-              ((C.diffAt killed u).caterpillarDecomp D).map ({ C with root := u } :: ·)
-            else []) =
-          (l.map fun ⟨⟨killed, u⟩, _⟩ =>
-            (C.kill killed).polyAt u * (C.diffAt killed u).poly).sum := by
-        intro l
+    have hdiv_ge : 1 ≤ (k - 1) / τ := (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr (by omega)
+    refine ⟨?_, ?_, ?_⟩
+    · have hsum_flatMap (l : List {p // p ∈ pairs}) (f : _ → List (List (SMCircuit R d t))) :
+          decompPoly (l.flatMap f) = (l.map fun x => decompPoly (f x)).sum := by
         induction l with
-        | nil => simp [decompPoly]
-        | cons x xs ih =>
-          rcases x with ⟨⟨killed, u⟩, hx⟩
-          rcases hp_info ⟨killed, u⟩ hx with ⟨hu_piv, huk, hksub⟩
-          have hss : C.blocks u ⊂ C.blocks C.root := (C.pivot_card_bounds hD hgt hu_piv).2.2
-          have ihB := (C.diffAt killed u).caterpillarDecomp_spec hD
-          simp only [List.flatMap_cons, decompPoly, List.map_append, List.sum_append,
-            ite_eq_left hss, List.map_cons, List.sum_cons]
-          have hhead : (((C.diffAt killed u).caterpillarDecomp D).map
-              (fun t => termPoly ({ C with root := u } :: t))).sum =
-              (C.kill killed).polyAt u * (C.diffAt killed u).poly := by
-            have hA : ({ C with root := u } : SMCircuit R d t).poly = (C.kill killed).polyAt u :=
-              (polyAt_reroot C u u).trans (C.polyAt_kill_pivot_eq hD hgt hksub hu_piv huk).symm
-            have hmul : ∀ ts : List (List (SMCircuit R d t)),
-                (ts.map fun t => termPoly ({ C with root := u } :: t)).sum =
-                  ({ C with root := u } : SMCircuit R d t).poly * decompPoly ts := by
-              intro ts
-              induction ts with
-              | nil => simp [decompPoly]
-              | cons t ts' iht =>
-                simp only [List.map_cons, List.sum_cons, termPoly, List.prod_cons, decompPoly,
-                  mul_add] at iht ⊢
-                rw [iht]
-            rw [hmul, hA, ihB.1]
-          rw [List.map_map]
-          change (((C.diffAt killed u).caterpillarDecomp D).map
-            (fun t => termPoly ({ C with root := u } :: t))).sum + _ = _
-          rw [hhead]
-          exact congrArg _ ih
-      rw [hflat, List.map_attach_eq_pmap, List.pmap_eq_map]
-      have htel := C.telescoping_scanKilled ∅ (C.pivotList D)
-        (fun u hu => (C.pivot_card_bounds hD hgt hu).2.2)
-      rw [Finset.empty_union, C.poly_kill_all_pivots hD hgt, zero_add] at htel
-      rw [← htel]
-      exact C.polyAt_kill_empty C.root
-    have hdiv_ge : 1 ≤ (k - 1) / τ := by
-      have hτle : τ ≤ D := by omega
-      exact (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr (by omega)
-    have hlen : (pairs.attach.flatMap fun ⟨⟨killed, u⟩, _⟩ =>
-        if C.blocks u ⊂ C.blocks C.root then
-          ((C.diffAt killed u).caterpillarDecomp D).map ({ C with root := u } :: ·)
-        else []).length ≤ C.size ^ ((k - 1) / τ) := by
-      have hbound_each : ∀ x ∈ pairs.attach,
-          (if C.blocks x.val.2 ⊂ C.blocks C.root then
-            ((C.diffAt x.val.1 x.val.2).caterpillarDecomp D).map ({ C with root := x.val.2 } :: ·)
-          else []).length ≤ C.size ^ ((k - 1) / τ - 1) := by
+        | nil => rfl
+        | cons _ _ ih =>
+          simp only [decompPoly, List.flatMap_cons, List.map_append, List.sum_append,
+            List.map_cons, List.sum_cons] at ih ⊢
+          rw [ih]
+      have hterm_eq : ∀ x ∈ pairs.attach,
+          decompPoly (if C.blocks x.val.2 ⊂ C.blocks C.root then
+              ((C.diffAt x.val.1 x.val.2).caterpillarDecomp D).map ({ C with root := x.val.2 } :: ·)
+            else []) =
+          (C.kill x.val.1).polyAt x.val.2 * (C.diffAt x.val.1 x.val.2).poly := by
         rintro ⟨⟨killed, u⟩, hx⟩ _
-        rcases hp_info ⟨killed, u⟩ hx with ⟨hu_piv, _, _⟩
-        rcases C.pivot_card_bounds hD hgt hu_piv with ⟨hge, hle, hss⟩
         dsimp only
-        rw [ite_eq_left hss, List.length_map]
+        rcases hp_info ⟨killed, u⟩ hx with ⟨hu_piv, huk, hksub⟩
+        have hss := (C.pivot_card_bounds hD hgt hu_piv).2.2
         have ihB := (C.diffAt killed u).caterpillarDecomp_spec hD
-        have hBcard : ((C.diffAt killed u).blocks C.root).card = k - (C.blocks u).card := by
-          dsimp only [diffAt]; rw [ite_eq_left hss, Finset.card_sdiff_of_subset hss.subset]
-        have hexp : ((k - (C.blocks u).card) - 1) / τ ≤ (k - 1) / τ - 1 := by
-          have hd := div_step_le hgt hge hle
-          dsimp only [τ] at *; omega
-        refine ihB.2.1.trans ?_
-        change C.size ^ ((((C.diffAt killed u).blocks C.root).card - 1) / τ) ≤ _
-        rw [hBcard]
-        exact Nat.pow_le_pow_right C.size_pos hexp
-      rw [List.length_flatMap]
-      calc (pairs.attach.map _).sum
-          ≤ pairs.attach.length * C.size ^ ((k - 1) / τ - 1) := by
-            refine (List.sum_le_length_nsmul _ (C.size ^ ((k - 1) / τ - 1)) fun n hn => ?_).trans_eq
-              ?_
-            · rw [List.mem_map] at hn
-              rcases hn with ⟨⟨⟨killed, u⟩, hx⟩, hm, rfl⟩
-              exact hbound_each ⟨⟨killed, u⟩, hx⟩ hm
-            · simp only [List.length_map, smul_eq_mul]
-        _ ≤ C.size * C.size ^ ((k - 1) / τ - 1) := by
-            refine Nat.mul_le_mul_right _ ?_
-            rw [List.length_attach, scanKilled_length]
-            exact C.pivotList_length_le D
-        _ = C.size ^ ((k - 1) / τ) := by
-            rw [← pow_succ', Nat.sub_add_cancel hdiv_ge]
-    refine ⟨hpoly, hlen, ?_⟩
-    intro term hterm
-    rw [List.mem_flatMap] at hterm
-    rcases hterm with ⟨⟨⟨killed, u⟩, hx⟩, _, hterm'⟩
-    dsimp only at hterm'
-    rcases hp_info ⟨killed, u⟩ hx with ⟨hu_piv, _, _⟩
-    rcases C.pivot_card_bounds hD hgt hu_piv with ⟨hge, hle, hss⟩
-    rw [ite_eq_left hss, List.mem_map] at hterm'
-    rcases hterm' with ⟨rest, hrest, rfl⟩
-    have ihB := ((C.diffAt killed u).caterpillarDecomp_spec hD).2.2 rest hrest
-    have hBroot : (C.diffAt killed u).blocks (C.diffAt killed u).root =
-        C.blocks C.root \ C.blocks u := by
-      dsimp only [diffAt]; rw [ite_eq_left hss]
-    have hBcard : ((C.diffAt killed u).blocks (C.diffAt killed u).root).card =
-        k - (C.blocks u).card := by
-      rw [hBroot, Finset.card_sdiff_of_subset hss.subset]
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [List.length_cons]
-      have hdiv := div_step_le hgt hge hle
-      have h1 := ihB.1
-      rw [hBcard] at h1
-      dsimp only [τ] at *
-      omega
-    · simp only [List.map_cons, List.pairwise_cons]
-      refine ⟨fun B hB => ?_, ihB.2.1⟩
-      have hsub_fold : ∀ (ls : List (Finset (Fin d))),
-          B ∈ ls → B ⊆ ls.foldr (· ∪ ·) ∅ := fun ls => by
-        induction ls with
-        | nil => intro h; cases h
-        | cons x xs ih =>
-          intro h
-          rcases List.mem_cons.mp h with rfl | hxs
-          · exact subset_union_left
-          · exact (ih hxs).trans subset_union_right
-      have hsubB := hsub_fold _ hB
-      rw [ihB.2.2.1, hBroot] at hsubB
-      exact disjoint_sdiff_self_right.mono_right hsubB
-    · simp only [List.map_cons, List.foldr_cons, ihB.2.2.1, hBroot]
-      exact Finset.union_sdiff_of_subset hss.subset
-    · intro F hF
-      rcases List.mem_cons.mp hF with rfl | hFr
-      · refine ⟨rfl, ?_, Finset.card_pos.mpr (C.blocks_nonempty u), hle⟩
-        exact Finset.sup_le fun i _ =>
-          le_of_eq_of_le (depthAt_reroot C u i) (C.depthAt_le_depth i)
-      · rcases ihB.2.2.2 F hFr with ⟨hsF, hdF, hc1, hc2⟩
-        exact ⟨hsF, le_trans hdF (C.depth_diffAt_le killed u), hc1, hc2⟩
-  · have hcond : ¬ (1 ≤ D ∧ D < (C.blocks C.root).card) := fun h => hgt h.2
-    rw [ite_eq_right hcond]
-    refine ⟨by simp [decompPoly, termPoly],
-      by simp [Nat.one_le_pow _ _ C.size_pos], ?_⟩
-    intro term hterm
-    simp only [List.mem_singleton] at hterm
-    subst hterm
-    refine ⟨by simp, by simp, by simp, ?_⟩
-    intro F hF
-    simp only [List.mem_singleton] at hF
-    subst hF
-    exact ⟨rfl, le_rfl, Finset.card_pos.mpr (blocks_nonempty F F.root), by omega⟩
+        have hA : ({ C with root := u } : SMCircuit R d t).poly = (C.kill killed).polyAt u :=
+          (polyAt_eq_of_gates_eq (C₁ := { C with root := u }) (C₂ := C) (P := fun _ => True)
+            rfl (fun _ _ _ _ => trivial) (fun _ _ => rfl) u trivial).trans
+            (C.polyAt_kill_pivot_eq hD hgt hksub hu_piv huk).symm
+        rw [ite_eq_left hss, decompPoly, List.map_map]
+        have hmul (ts : List (List (SMCircuit R d t))) :
+            (ts.map (termPoly ∘ ({ C with root := u } :: ·))).sum =
+              ({ C with root := u } : SMCircuit R d t).poly * decompPoly ts := by
+          induction ts with
+          | nil => simp [decompPoly]
+          | cons _ _ iht => simp [termPoly, decompPoly, mul_add, iht]
+        rw [hmul, hA, ihB.1]
+      rw [hsum_flatMap, List.map_congr_left hterm_eq,
+        pairs.attach_map_val (f := fun p => (C.kill p.1).polyAt p.2 * (C.diffAt p.1 p.2).poly)]
+      have htel := C.telescoping_scanKilled ∅ (C.pivotList D)
+        fun u hu => (C.pivot_card_bounds hD hgt hu).2.2
+      rw [Finset.empty_union, C.poly_kill_all_pivots hD hgt, zero_add] at htel
+      exact htel.symm.trans (C.polyAt_kill_empty C.root)
+    · rw [List.length_flatMap]
+      refine (C.sum_map_scanKilled_le D (C.size ^ ((k - 1) / τ - 1)) _
+        fun ⟨⟨killed, u⟩, hx⟩ => ?_).trans_eq (by rw [← pow_succ', Nat.sub_add_cancel hdiv_ge])
+      dsimp only
+      have hu_piv : u ∈ C.pivotList D := (hp_info (killed, u) hx).1
+      rcases C.pivot_card_bounds hD hgt hu_piv with ⟨hge, hle, hss⟩
+      have hd := div_step_le hgt hge hle
+      rw [ite_eq_left hss, List.length_map]
+      refine ((C.diffAt killed u).caterpillarDecomp_spec hD).2.1.trans ?_
+      change C.size ^ ((((C.diffAt killed u).blocks (C.diffAt killed u).root).card - 1) / τ) ≤ _
+      rw [(C.diffAt_blocks_root killed hss).2.1]
+      exact Nat.pow_le_pow_right C.size_pos (by dsimp only [τ, k] at *; omega)
+    · intro term hterm
+      rcases List.mem_flatMap.mp hterm with ⟨⟨⟨killed, u⟩, hx⟩, _, hterm'⟩
+      dsimp only at hterm'
+      have hu_piv : u ∈ C.pivotList D := (hp_info (killed, u) hx).1
+      rcases C.pivot_card_bounds hD hgt hu_piv with ⟨hge, hle, hss⟩
+      rw [ite_eq_left hss, List.mem_map] at hterm'
+      rcases hterm' with ⟨rest, hrest, rfl⟩
+      have ihB := ((C.diffAt killed u).caterpillarDecomp_spec hD).2.2 rest hrest
+      obtain ⟨hBroot, hBcard, _⟩ := C.diffAt_blocks_root killed hss
+      have hd := div_step_le hgt hge hle
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · have h1 := ihB.1
+        rw [hBcard] at h1
+        simp only [List.length_cons]
+        dsimp only [τ, k] at *
+        omega
+      · simp only [List.map_cons, List.pairwise_cons]
+        refine ⟨fun B hB => ?_, ihB.2.1⟩
+        let rec hsub_fold : ∀ {ls : List (Finset (Fin d))}, B ∈ ls → B ⊆ ls.foldr (· ∪ ·) ∅
+          | [], h => nomatch h
+          | _ :: _, h => (List.mem_cons.mp h).elim (fun e => e ▸ subset_union_left)
+              fun h' => (hsub_fold h').trans subset_union_right
+        exact disjoint_sdiff_self_right.mono_right (hBroot ▸ ihB.2.2.1 ▸ hsub_fold hB)
+      · simp only [List.map_cons, List.foldr_cons, ihB.2.2.1, hBroot]
+        exact Finset.union_sdiff_of_subset hss.subset
+      · intro F hF
+        rcases List.mem_cons.mp hF with rfl | hFr
+        · exact ⟨rfl, Finset.sup_le fun i _ =>
+              le_of_eq_of_le (depthAt_reroot C u i) (C.depthAt_le_depth i),
+            Finset.card_pos.mpr (C.blocks_nonempty u), hle⟩
+        · rcases ihB.2.2.2 F hFr with ⟨hsF, hdF, hc1, hc2⟩
+          exact ⟨hsF, hdF.trans (C.depth_diffAt_le killed u), hc1, hc2⟩
+  · rw [ite_eq_right (fun h => hgt h.2)]
+    exact ⟨by simp [decompPoly, termPoly], by simp [Nat.one_le_pow _ _ C.size_pos], by
+      simp [C.blocks_nonempty C.root, show (C.blocks C.root).card ≤ D by omega]⟩
 termination_by (C.blocks C.root).card
-decreasing_by
-  all_goals
-    dsimp only [diffAt]
-    rw [ite_eq_left hss]
-    exact Finset.card_lt_card (Finset.sdiff_ssubset hss.subset (blocks_nonempty _ _))
+decreasing_by all_goals exact (C.diffAt_blocks_root killed hss).2.2
 
 /-- Explicit upper bound on total intermediate gate copies created across `caterpillarDecomp`:
 `decompBuildGates C D ≤ ((k - 1) / τ) * s ^ (1 + (k - 1) / τ)` (matching both `s = 1` and
@@ -1113,61 +918,34 @@ theorem decompBuildGates_le [CommSemiring R] (C : SMCircuit R d t) {D : ℕ} (hD
   set k := (C.blocks C.root).card
   rw [decompBuildGates_eq]
   by_cases hgt : D < k
-  · have hcond : 1 ≤ D ∧ D < (C.blocks C.root).card := ⟨hD, hgt⟩
-    rw [ite_eq_left hcond]
-    set pairs := scanKilled ∅ (C.pivotList D)
+  · rw [ite_eq_left ⟨hD, hgt⟩]
     set m := (k - 1) / τ
-    have hm_pos : 1 ≤ m :=
-      (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr (by omega)
-    have hterm : ∀ x ∈ pairs.attach,
-        (if C.blocks x.val.2 ⊂ C.blocks C.root then
-          C.size + (C.diffAt x.val.1 x.val.2).decompBuildGates D
-        else 0) ≤ m * C.size ^ m := by
-      rintro ⟨⟨killed, u⟩, hx⟩ _
-      have hu_piv : u ∈ C.pivotList D :=
-        (mem_scanKilled_subset (C.pivotList_nodup D) (fun _ _ => notMem_empty _) hx).1
-      rcases C.pivot_card_bounds hD hgt hu_piv with ⟨hge, hle, hss⟩
-      rw [ite_eq_left hss]
-      have ih : (C.diffAt killed u).decompBuildGates D ≤
-          (((C.diffAt killed u).blocks C.root).card - 1) / τ *
-            C.size ^ (1 + (((C.diffAt killed u).blocks C.root).card - 1) / τ) :=
-        (C.diffAt killed u).decompBuildGates_le hD
-      have hBcard : ((C.diffAt killed u).blocks C.root).card = k - (C.blocks u).card := by
-        dsimp only [diffAt]; rw [ite_eq_left hss, Finset.card_sdiff_of_subset hss.subset]
-      rw [hBcard] at ih
-      set m' := (k - (C.blocks u).card - 1) / τ
-      have hm' : m' + 1 ≤ m := div_step_le hgt hge hle
-      have hpow1 : C.size ≤ C.size ^ m := by
-        simpa only [pow_one] using Nat.pow_le_pow_right C.size_pos hm_pos
-      have hpow2 : C.size ^ (1 + m') ≤ C.size ^ m :=
-        Nat.pow_le_pow_right C.size_pos (by omega)
-      calc C.size + (C.diffAt killed u).decompBuildGates D
-          ≤ C.size ^ m + m' * C.size ^ (1 + m') := Nat.add_le_add hpow1 ih
-        _ ≤ C.size ^ m + (m - 1) * C.size ^ m :=
-            Nat.add_le_add_left (Nat.mul_le_mul (by omega) hpow2) _
-        _ = (1 + (m - 1)) * C.size ^ m := by ring
-        _ = m * C.size ^ m := by rw [Nat.add_sub_cancel' hm_pos]
-    calc (pairs.attach.map _).sum
-        ≤ pairs.attach.length * (m * C.size ^ m) := by
-          refine (List.sum_le_length_nsmul _ (m * C.size ^ m) fun n hn => ?_).trans_eq ?_
-          · rw [List.mem_map] at hn
-            rcases hn with ⟨⟨⟨killed, u⟩, hx⟩, hm, rfl⟩
-            exact hterm ⟨⟨killed, u⟩, hx⟩ hm
-          · simp only [List.length_map, smul_eq_mul]
-      _ ≤ C.size * (m * C.size ^ m) := by
-          refine Nat.mul_le_mul_right _ ?_
-          rw [List.length_attach, scanKilled_length]
-          exact C.pivotList_length_le D
-      _ = m * C.size ^ (1 + m) := by rw [Nat.add_comm 1 m, pow_succ']; ring
-  · have hcond : ¬ (1 ≤ D ∧ D < (C.blocks C.root).card) := fun h => hgt h.2
-    rw [ite_eq_right hcond]
+    have hm_pos : 1 ≤ m := (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr (by omega)
+    refine (C.sum_map_scanKilled_le D (m * C.size ^ m) _ fun ⟨⟨killed, u⟩, hx⟩ => ?_).trans_eq
+      (by rw [Nat.add_comm 1 m, pow_succ']; ring)
+    dsimp only
+    have hu_piv : u ∈ C.pivotList D :=
+      (mem_scanKilled_subset (C.pivotList_nodup D) (fun _ _ => notMem_empty _) hx).1
+    rcases C.pivot_card_bounds hD hgt hu_piv with ⟨hge, hle, hss⟩
+    rw [ite_eq_left hss]
+    have ih := (C.diffAt killed u).decompBuildGates_le hD
+    rw [(C.diffAt_blocks_root killed hss).2.1] at ih
+    set m' := (k - (C.blocks u).card - 1) / τ
+    have hm' : m' + 1 ≤ m := div_step_le hgt hge hle
+    have hpow1 : C.size ≤ C.size ^ m := by
+      simpa only [pow_one] using Nat.pow_le_pow_right C.size_pos hm_pos
+    have hpow2 : C.size ^ (1 + m') ≤ C.size ^ m :=
+      Nat.pow_le_pow_right C.size_pos (by omega)
+    calc C.size + (C.diffAt killed u).decompBuildGates D
+        ≤ C.size ^ m + m' * C.size ^ (1 + m') := Nat.add_le_add hpow1 ih
+      _ ≤ C.size ^ m + (m - 1) * C.size ^ m :=
+          Nat.add_le_add_left (Nat.mul_le_mul (by omega) hpow2) _
+      _ = (1 + (m - 1)) * C.size ^ m := by ring
+      _ = m * C.size ^ m := by rw [Nat.add_sub_cancel' hm_pos]
+  · rw [ite_eq_right (fun h => hgt h.2)]
     exact Nat.zero_le _
 termination_by (C.blocks C.root).card
-decreasing_by
-  change ((C.diffAt killed u).blocks C.root).card < (C.blocks C.root).card
-  dsimp only [diffAt]
-  rw [ite_eq_left hss]
-  exact Finset.card_lt_card (Finset.sdiff_ssubset hss.subset (C.blocks_nonempty u))
+decreasing_by exact (C.diffAt_blocks_root killed hss).2.2
 
 end SMCircuit
 

@@ -115,16 +115,9 @@ private theorem mergeKept_spec : ∀ s : Finset (Fin 2),
     (mergeKept s).Nodup ∧ ∀ i, i ∈ mergeKept s ↔ i ∉ s.map mergePort := by
   decide +kernel
 
-private theorem card_finset_fin2 (s : Finset (Fin 2)) :
+private theorem card_finset_fin2 : ∀ s : Finset (Fin 2),
     s.card = (if 0 ∈ s then 1 else 0) + (if 1 ∈ s then 1 else 0) := by
-  have h : s = (if 0 ∈ s then {0} else ∅) ∪ (if 1 ∈ s then {1} else ∅) := by
-    ext x
-    fin_cases x <;> by_cases h0 : (0 : Fin 2) ∈ s <;> by_cases h1 : (1 : Fin 2) ∈ s <;>
-      simp [h0, h1]
-  conv_lhs => rw [h]
-  rw [Finset.card_union_of_disjoint]
-  · split_ifs <;> simp
-  · split_ifs <;> simp
+  decide
 
 private theorem gadgetMatrix_minors {R : Type*} [CommRing R] {half y : R}
     (hhalf : 2 * half = 1) (hy : y * y = y) (O I : Finset (Fin 2)) :
@@ -159,16 +152,11 @@ private theorem permOn_scale_cols {V R : Type*} [Fintype V] [DecidableEq V] [Com
     refine Finset.prod_congr rfl fun i _ => ?_
     rw [hscale]
     split_ifs <;> simp
-  rw [hprod]
-  congr 1
   obtain ⟨hmem, hinj, hsurj, -⟩ := Matrix.mem_bijOn.1 hf
   have hbij : (∏ i ∈ S, if f i ∈ C then y else 1) = ∏ j ∈ T, if j ∈ C then y else 1 :=
     Finset.prod_bij (fun i _ => f i) hmem hinj
-      (fun t ht => by
-        obtain ⟨i, hi, hfi⟩ := hsurj t ht
-        exact ⟨i, hi, hfi⟩)
-      (fun _ _ => rfl)
-  rw [hbij, Finset.prod_ite, Finset.prod_const, Finset.prod_const_one, mul_one,
+      (fun t ht => Exists.elim (hsurj t ht) fun i ⟨hi, hfi⟩ => ⟨i, hi, hfi⟩) (fun _ _ => rfl)
+  rw [hprod, hbij, Finset.prod_ite, Finset.prod_const, Finset.prod_const_one, mul_one,
     ← Finset.filter_mem_eq_inter]
 
 /-- Expand a `fromBlocks M₀ B C H` matrix along the `Fin 4` gadget block via
@@ -186,35 +174,18 @@ private theorem permanent_fromBlocks_gadget {α R : Type*} [Fintype α] [Decidab
               (O.map mergePort).map Function.Embedding.inr)
             (Finset.univ \ Finset.univ.map Function.Embedding.inr ∪
               (I.map mergePort).map Function.Embedding.inr) := by
-  let N : Matrix (α ⊕ Fin 4) (α ⊕ Fin 4) R := Matrix.fromBlocks 0 0 0 H
-  let D : Matrix (α ⊕ Fin 4) (α ⊕ Fin 4) R := Matrix.fromBlocks M₀ B C 0
-  have hadd : Matrix.fromBlocks M₀ B C H = N + D := by
-    ext (i | i) (j | j) <;> simp [N, D]
+  have hadd : Matrix.fromBlocks M₀ B C H =
+      Matrix.fromBlocks 0 0 0 H + Matrix.fromBlocks M₀ B C 0 := by
+    ext (i | i) (j | j) <;> simp
   rw [hadd, Matrix.permanent_eq_permOn,
-    Matrix.permOn_add_of_gadget Function.Embedding.inr mergePort mergePort N D
-      (fun i hi j => by
-        cases i with
-        | inl _ => cases j <;> rfl
-        | inr k => exact (hi k rfl).elim)
-      (fun j hj i => by
-        cases j with
-        | inl _ => cases i <;> rfl
-        | inr k => exact (hj k rfl).elim)
-      (fun k hk j => by
-        have h0 : k ≠ 0 := hk 0
-        have h1 : k ≠ 1 := hk 1
-        cases j with
-        | inl x => exact hC k h0 h1 x
-        | inr _ => rfl)
-      (fun k hk i => by
-        have h0 : k ≠ 0 := hk 0
-        have h1 : k ≠ 1 := hk 1
-        cases i with
-        | inl x => exact hB x k h0 h1
-        | inr _ => rfl)
+    Matrix.permOn_add_of_gadget Function.Embedding.inr mergePort mergePort _ _
+      (by rintro (_ | k) hi (_ | _) <;> first | rfl | exact (hi k rfl).elim)
+      (by rintro (_ | k) hj (_ | _) <;> first | rfl | exact (hj k rfl).elim)
+      (by rintro k hk (x | _) <;> first | rfl | exact hC k (hk 0) (hk 1) x)
+      (by rintro k hk (x | _) <;> first | rfl | exact hB x k (hk 0) (hk 1))
       (Finset.subset_univ _) (Finset.subset_univ _)]
   refine Finset.sum_congr rfl fun O _ => Finset.sum_congr rfl fun I _ => ?_
-  rw [Matrix.permOn_map_sdiff_eq_permOnList _ N (mergeKept_spec O).1 (mergeKept_spec I).1
+  rw [Matrix.permOn_map_sdiff_eq_permOnList _ _ (mergeKept_spec O).1 (mergeKept_spec I).1
     (mergeKept_spec O).2 (mergeKept_spec I).2]
   rfl
 
@@ -235,16 +206,12 @@ private theorem permanent_mergeMatrix_eq_relays {α R : Type*} [Fintype α] [Dec
     Matrix.of fun i k => if (i = i₁ ∧ k = 0) ∨ (i = i₂ ∧ k = 1) then y else 0
   let C : Matrix (Fin 4) α R :=
     Matrix.of fun k j => if (k = 0 ∧ j = j₁) ∨ (k = 1 ∧ j = j₂) then 1 else 0
-  have hB : ∀ i, ∀ k : Fin 4, k ≠ 0 → k ≠ 1 → B i k = 0 := fun _ _ h0 h1 => by
-    simp [B, h0, h1]
-  have hBy : ∀ i, ∀ k : Fin 4, k ≠ 0 → k ≠ 1 → By i k = 0 := fun _ _ h0 h1 => by
-    simp [By, h0, h1]
-  have hC : ∀ k : Fin 4, k ≠ 0 → k ≠ 1 → ∀ j, C k j = 0 := fun _ h0 h1 _ => by
-    simp [C, h0, h1]
   change (Matrix.fromBlocks M₀ B C (gadgetMatrix half y)).permanent =
     (Matrix.fromBlocks M₀ By C 1).permanent
-  rw [permanent_fromBlocks_gadget M₀ B C (gadgetMatrix half y) hB hC,
-    permanent_fromBlocks_gadget M₀ By C 1 hBy hC]
+  rw [permanent_fromBlocks_gadget M₀ B C (gadgetMatrix half y)
+      (fun _ _ h0 h1 => by simp [B, h0, h1]) (fun _ h0 h1 _ => by simp [C, h0, h1]),
+    permanent_fromBlocks_gadget M₀ By C 1
+      (fun _ _ h0 h1 => by simp [By, h0, h1]) (fun _ h0 h1 _ => by simp [C, h0, h1])]
   refine Finset.sum_congr rfl fun O _ => Finset.sum_congr rfl fun I _ => ?_
   let ports : Finset (α ⊕ Fin 4) := (Finset.univ.map mergePort).map Function.Embedding.inr
   have hscale : ∀ x z, Matrix.fromBlocks M₀ By C 0 x z =
@@ -258,14 +225,11 @@ private theorem permanent_mergeMatrix_eq_relays {α R : Type*} [Fintype α] [Dec
       (Finset.univ \ Finset.univ.map Function.Embedding.inr ∪
         (I.map mergePort).map Function.Embedding.inr) ∩ ports =
       (I.map mergePort).map Function.Embedding.inr := by
-    ext x
-    cases x with
-    | inl _ => simp [ports]
-    | inr k =>
-      simp only [ports, Finset.mem_inter, Finset.mem_union, Finset.mem_sdiff, Finset.mem_map,
+    ext (i | k)
+    · simp [ports]
+    · simp only [ports, Finset.mem_inter, Finset.mem_union, Finset.mem_sdiff, Finset.mem_map,
         Finset.mem_univ, Function.Embedding.inr_apply, true_and, Sum.inr.injEq, exists_eq_right]
-      exact ⟨fun h => h.1.resolve_left (fun hc => hc ⟨k, rfl⟩),
-        fun ⟨p, hp, hpk⟩ => ⟨Or.inr ⟨p, hp, hpk⟩, ⟨p, hpk⟩⟩⟩
+      grind
   rw [permOn_scale_cols hscale, hinter, Finset.card_map, Finset.card_map,
     gadgetMatrix_minors hhalf hy]
   ring
@@ -286,38 +250,24 @@ private theorem permanent_fromBlocks_two_relays {n : ℕ} {R : Type*} [CommRing 
       (Matrix.of fun i (k : Fin 2) => if (i = i₁ ∧ k = 0) ∨ (i = i₂ ∧ k = 1) then y else 0)
       (Matrix.of fun (k : Fin 2) j => if (k = 0 ∧ j = j₁) ∨ (k = 1 ∧ j = j₂) then 1 else 0)
       (1 : Matrix (Fin 2) (Fin 2) R)).submatrix e2.symm e2.symm
-  have hM_perm : M.permanent = (Matrix.fromBlocks M₀
-      (Matrix.of fun i (k : Fin 2) => if (i = i₁ ∧ k = 0) ∨ (i = i₂ ∧ k = 1) then y else 0)
-      (Matrix.of fun (k : Fin 2) j => if (k = 0 ∧ j = j₁) ∨ (k = 1 ∧ j = j₂) then 1 else 0)
-      (1 : Matrix (Fin 2) (Fin 2) R)).permanent :=
-    Cslib.ForMathlib.Matrix.permanent_submatrix_equiv _ _
-  have hlast1 : e2.symm (Fin.last (n + 2)) = Sum.inr 1 := by
-    apply e2.injective
-    ext
-    simp [e2]
-  have hlast0 : e2.symm (Fin.last (n + 1)).castSucc = Sum.inr 0 := by
-    apply e2.injective
-    ext
-    simp [e2]
-  have hcast : ∀ i : Fin (n + 1), e2.symm i.castSucc.castSucc = Sum.inl i := fun i => by
-    apply e2.injective
-    ext
-    simp [e2]
-  rw [← hM_perm]
+  have hlast1 : e2.symm (Fin.last (n + 2)) = Sum.inr 1 :=
+    e2.symm_apply_eq.2 (Fin.ext (by simp [e2]))
+  have hlast0 : e2.symm (Fin.last (n + 1)).castSucc = Sum.inr 0 :=
+    e2.symm_apply_eq.2 (Fin.ext (by simp [e2]))
+  have hcast (i : Fin (n + 1)) : e2.symm i.castSucc.castSucc = Sum.inl i :=
+    e2.symm_apply_eq.2 (Fin.ext (by simp [e2]))
+  rw [← Cslib.ForMathlib.Matrix.permanent_submatrix_equiv e2.symm]
+  change M.permanent = _
   rw [Matrix.permanent_eq_of_relay M i₂.castSucc j₂.castSucc y 1
     (by simp [M, hlast1])
-    (fun j => by
-      refine Fin.lastCases ?_ (fun x => ?_) j
-      · simp [M, hlast1, hlast0, Ne.symm (Fin.castSucc_ne_last _)]
-      · simp [M, hlast1, hcast x])
-    (fun i => by
-      refine Fin.lastCases ?_ (fun x => ?_) i
-      · simp [M, hlast1, hlast0, Ne.symm (Fin.castSucc_ne_last _)]
-      · simp [M, hlast1, hcast x])]
-  rw [Matrix.permanent_eq_of_relay _ i₁ j₁ y 1
-    (by simp [M, hlast0, Ne.symm (Fin.castSucc_ne_last _)])
-    (fun j => by simp [M, hlast0, hcast j, Ne.symm (Fin.castSucc_ne_last _)])
-    (fun i => by simp [M, hlast0, hcast i, Ne.symm (Fin.castSucc_ne_last _)])]
+    (Fin.lastCases (by simp [M, hlast1, hlast0, Ne.symm (Fin.castSucc_ne_last _)])
+      (fun x => by simp [M, hlast1, hcast x]))
+    (Fin.lastCases (by simp [M, hlast1, hlast0, Ne.symm (Fin.castSucc_ne_last _)])
+      (fun x => by simp [M, hlast1, hcast x])),
+    Matrix.permanent_eq_of_relay _ i₁ j₁ y 1
+      (by simp [M, hlast0, Ne.symm (Fin.castSucc_ne_last _)])
+      (fun j => by simp [M, hlast0, hcast j, Ne.symm (Fin.castSucc_ne_last _)])
+      (fun i => by simp [M, hlast0, hcast i, Ne.symm (Fin.castSucc_ne_last _)])]
   congr 1
   ext i j
   simp only [Matrix.add_apply, Matrix.submatrix_apply, Matrix.of_apply, mul_one, M, hcast,
@@ -333,9 +283,8 @@ theorem permanent_mergeMatrix {α R : Type*} [Fintype α] [DecidableEq α] [Comm
     (h₁ : A i₁ j₁ = y) (h₂ : A i₂ j₂ = y) :
     (mergeMatrix A i₁ j₁ i₂ j₂ half y).permanent = A.permanent := by
   rw [permanent_mergeMatrix_eq_relays A i₁ j₁ i₂ j₂ hhalf hy]
-  have hcard_pos : 0 < Fintype.card α := Fintype.card_pos_iff.2 ⟨i₁⟩
-  obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero hcard_pos.ne'
-  let e : α ≃ Fin (n + 1) := Fintype.equivFinOfCardEq hn
+  obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (Fintype.card_pos_iff.2 ⟨i₁⟩).ne'
+  obtain ⟨e⟩ : Nonempty (α ≃ Fin (n + 1)) := ⟨Fintype.equivFinOfCardEq hn⟩
   let e4 : Fin 4 ≃ Fin 2 ⊕ Fin 2 :=
     (finCongr (show 4 = 2 + 2 by decide)).trans finSumFinEquiv.symm
   have he4 : e4.symm (Sum.inl 0) = 0 ∧ e4.symm (Sum.inl 1) = 1 ∧
@@ -357,33 +306,17 @@ theorem permanent_mergeMatrix {α R : Type*} [Fintype α] [DecidableEq α] [Comm
           (1 : Matrix (Fin 2) (Fin 2) R))
         0 0 (1 : Matrix (Fin 2) (Fin 2) R) := by
     ext ((i | k) | k) ((j | l) | l)
-    · rfl
-    · fin_cases l <;> simp [eqv, he4, e.symm_apply_eq]
-    · fin_cases l <;> simp [eqv, he4]
-    · fin_cases k <;> simp [eqv, he4, e.symm_apply_eq]
-    · fin_cases k <;> fin_cases l <;> simp [eqv, he4]
-    · fin_cases k <;> fin_cases l <;> simp [eqv, he4]
-    · fin_cases k <;> simp [eqv, he4]
-    · fin_cases k <;> fin_cases l <;> simp [eqv, he4]
-    · fin_cases k <;> fin_cases l <;> simp [eqv, he4]
+    all_goals try fin_cases k
+    all_goals try fin_cases l
+    all_goals simp [eqv, he4, e.symm_apply_eq, M₀']
   rw [← Cslib.ForMathlib.Matrix.permanent_submatrix_equiv eqv, hsub,
-    Matrix.permanent_fromBlocks_zero,
-    Matrix.permanent_one, mul_one, permanent_fromBlocks_two_relays,
-    ← Cslib.ForMathlib.Matrix.permanent_submatrix_equiv e.symm A]
+    Matrix.permanent_fromBlocks_zero, Matrix.permanent_one, mul_one,
+    permanent_fromBlocks_two_relays, ← Cslib.ForMathlib.Matrix.permanent_submatrix_equiv e.symm A]
   congr 1
   ext i j
   simp only [Matrix.add_apply, Matrix.of_apply, M₀', Matrix.submatrix_apply, eraseTwo,
     ← e.symm_apply_eq, Prod.mk.injEq]
-  generalize e.symm i = a
-  generalize e.symm j = b
-  by_cases h1 : a = i₁ ∧ b = j₁
-  · rcases h1 with ⟨rfl, rfl⟩
-    have hne' : ¬(a = i₂ ∧ b = j₂) := fun ⟨hi, hj⟩ => hne (Prod.ext hi hj)
-    simp [hne', h₁]
-  · by_cases h2 : a = i₂ ∧ b = j₂
-    · rcases h2 with ⟨rfl, rfl⟩
-      simp [h1, h₂]
-    · simp [h1, h2]
+  split_ifs <;> grind
 
 end MergeGadget
 
@@ -395,8 +328,7 @@ section BooleanSumElimination
 theorem booleanSum_succ {K : Type u} [CommSemiring K] {n m : ℕ}
     (P : MvPolynomial (Fin (n + (m + 1))) K) :
     booleanSum (m + 1) P = booleanSum m (booleanSum 1 P) := by
-  rw [booleanSum, booleanSum, booleanSum]
-  simp_rw [map_sum]
+  simp only [booleanSum, map_sum]
   rw [← (Fin.snocEquiv (fun _ : Fin (m + 1) => Bool)).sum_comp, Fintype.sum_prod_type,
     Finset.sum_comm]
   refine Finset.sum_congr rfl fun e _ => ?_
@@ -407,27 +339,20 @@ theorem booleanSum_succ {K : Type u} [CommSemiring K] {n m : ℕ}
   funext i
   induction i using Fin.addCases with
   | left i =>
-    have hcast : Fin.castAdd (m + 1) i = Fin.castAdd 1 (Fin.castAdd m i) := by
-      ext
-      simp
+    have hcast : Fin.castAdd (m + 1) i = Fin.castAdd 1 (Fin.castAdd m i) := Fin.ext (by simp)
     rw [hcast]
     simp only [booleanAssignment, Fin.append_left, Sum.elim_inl]
-    have hleft : Fin.castAdd 1 (Fin.castAdd m i) = Fin.castAdd (m + 1) i := hcast.symm
-    rw [hleft, Fin.append_left]
+    rw [← hcast, Fin.append_left]
   | right j =>
     induction j using Fin.lastCases with
     | last =>
-      have hlast : Fin.natAdd n (Fin.last m) = Fin.natAdd (n + m) (0 : Fin 1) := by
-        ext
-        simp
+      have hlast : Fin.natAdd n (Fin.last m) = Fin.natAdd (n + m) (0 : Fin 1) := Fin.ext (by simp)
       rw [hlast]
       simp only [booleanAssignment, Fin.append_right, Sum.elim_inr]
       rw [← hlast, Fin.append_right]
       simp [Fin.snoc_last]
     | cast j =>
-      have hmid : Fin.natAdd n j.castSucc = Fin.castAdd 1 (Fin.natAdd n j) := by
-        ext
-        simp
+      have hmid : Fin.natAdd n j.castSucc = Fin.castAdd 1 (Fin.natAdd n j) := Fin.ext (by simp)
       rw [hmid]
       simp only [booleanAssignment, Fin.append_left, Sum.elim_inl]
       rw [← hmid, Fin.append_right, Fin.append_right]
@@ -453,9 +378,7 @@ private def isVarEntry {k : ℕ} (v : Fin k) : Fin k ⊕ K → Bool
 omit [CommRing K] in
 private lemma isVarEntry_eq_true_iff {k : ℕ} (v : Fin k) (s : Fin k ⊕ K) :
     isVarEntry v s = true ↔ s = .inl v := by
-  cases s with
-  | inl w => simp [isVarEntry]
-  | inr c => simp [isVarEntry]
+  cases s <;> simp [isVarEntry]
 
 /-- Set of matrix positions whose substitution entry is syntactically variable `v`. -/
 private def varPos {d k : ℕ} (S : Fin d → Fin d → Fin k ⊕ K) (v : Fin k) :
@@ -496,24 +419,19 @@ private lemma projection_booleanAssignment_one_substMatrix {d k : ℕ} (b : Bool
   rw [AlgHom.map_permanent]
   refine congrArg Matrix.permanent (Matrix.ext fun i j => ?_)
   simp only [substMatrix, evalLast, Matrix.map_apply, Matrix.of_apply]
-  cases h : S i j with
+  cases S i j with
   | inr c => simp [replaceLastEntry]
   | inl w =>
     induction w using Fin.lastCases with
     | last =>
-      have hlast : Fin.last k = Fin.natAdd k (0 : Fin 1) := by
-        ext
-        simp
-      rw [hlast]
-      simp only [Sum.elim_inl, projection_X, booleanAssignment, Fin.append_right, Sum.elim_inr]
-      rw [← hlast]
+      have hlast : Fin.last k = Fin.natAdd k (0 : Fin 1) := Fin.ext (by simp)
+      rw [hlast, Sum.elim_inl, projection_X, booleanAssignment, Fin.append_right, Sum.elim_inr,
+        ← hlast]
       simp [replaceLastEntry]
     | cast u =>
-      have hcast : u.castSucc = Fin.castAdd 1 u := rfl
-      rw [hcast]
-      simp only [Sum.elim_inl, projection_X, booleanAssignment, Fin.append_left]
-      rw [← hcast]
-      simp only [replaceLastEntry, Fin.lastCases_castSucc, Sum.elim_inl]
+      simp only [Sum.elim_inl, projection_X, booleanAssignment, replaceLastEntry,
+        Fin.lastCases_castSucc]
+      rw [show u.castSucc = Fin.castAdd 1 u from rfl, Fin.append_left, Sum.elim_inl]
 
 private lemma booleanSum_one_substMatrix {d k : ℕ} (S : Fin d → Fin d → Fin (k + 1) ⊕ K) :
     booleanSum 1 (substMatrix S).permanent =
@@ -568,31 +486,22 @@ private lemma evalLast_mergeSubst_permanent {d k : ℕ} (S : Fin d → Fin d →
         finSumFinEquiv.symm finSumFinEquiv.symm := by
     ext i j
     simp only [substMatrix, evalLast, mergeSubst, Matrix.of_apply, Matrix.submatrix_apply]
-    cases hi : finSumFinEquiv.symm i with
-    | inl r =>
-      cases hj : finSumFinEquiv.symm j with
-      | inl c =>
-        simp only [mergeSubstRaw, mergeMatrix, Matrix.fromBlocks_apply₁₁, eraseTwo, Matrix.of_apply]
-        split_ifs <;> simp [replaceLastEntry]
-      | inr c =>
-        simp only [mergeSubstRaw, mergeMatrix, Matrix.fromBlocks_apply₁₂, Matrix.of_apply]
-        split_ifs <;> simp [replaceLastEntry]
-    | inr r =>
-      cases hj : finSumFinEquiv.symm j with
-      | inl c =>
-        simp only [mergeSubstRaw, mergeMatrix, Matrix.fromBlocks_apply₂₁, Matrix.of_apply]
-        split_ifs <;> simp [replaceLastEntry]
-      | inr c =>
-        simp only [mergeSubstRaw, mergeMatrix, Matrix.fromBlocks_apply₂₂, gadgetMatrix,
-          Matrix.of_apply]
-        fin_cases r <;> fin_cases c <;>
-          simp [gadgetSubst, replaceLastEntry, y, map_neg, map_zero, map_one]
+    cases hi : finSumFinEquiv.symm i <;> cases hj : finSumFinEquiv.symm j
+    · simp only [mergeSubstRaw, mergeMatrix, Matrix.fromBlocks_apply₁₁, eraseTwo, Matrix.of_apply]
+      split_ifs <;> simp [replaceLastEntry]
+    · simp only [mergeSubstRaw, mergeMatrix, Matrix.fromBlocks_apply₁₂, Matrix.of_apply]
+      split_ifs <;> simp [replaceLastEntry]
+    · simp only [mergeSubstRaw, mergeMatrix, Matrix.fromBlocks_apply₂₁, Matrix.of_apply]
+      split_ifs <;> simp [replaceLastEntry]
+    · rename_i r c
+      fin_cases r <;> fin_cases c <;>
+        simp [mergeSubstRaw, mergeMatrix, gadgetMatrix, gadgetSubst, replaceLastEntry, y]
   rw [hsub, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv]
-  refine permanent_mergeMatrix (substMatrix (evalLast b S)) i₁ j₁ i₂ j₂ hne
+  exact permanent_mergeMatrix (substMatrix (evalLast b S)) i₁ j₁ i₂ j₂ hne
     (by rw [← map_ofNat MvPolynomial.C 2, ← map_mul, hhalf, map_one])
-    (by cases b <;> simp [y]) ?_ ?_
-  · simp [substMatrix, evalLast, h₁, replaceLastEntry, y]
-  · simp [substMatrix, evalLast, h₂, replaceLastEntry, y]
+    (by cases b <;> simp [y])
+    (by simp [substMatrix, evalLast, h₁, replaceLastEntry, y])
+    (by simp [substMatrix, evalLast, h₂, replaceLastEntry, y])
 
 /-- Canonical embedding of `Fin d × Fin d` into `Fin (d + r) × Fin (d + r)` via `finSumFinEquiv`. -/
 private def finSumInlProd (d r : ℕ) (p : Fin d × Fin d) : Fin (d + r) × Fin (d + r) :=
@@ -609,40 +518,15 @@ private lemma mergeSubstRaw_eq_inl_iff {d k : ℕ} (S : Fin d → Fin d → Fin 
       (∃ r c : Fin d, a = .inl r ∧ b = .inl c ∧
         (r, c) ≠ (i₁, j₁) ∧ (r, c) ≠ (i₂, j₂) ∧ S r c = .inl w) ∨
       (a = .inr 3 ∧ b = .inr 3 ∧ w = Fin.last k) := by
-  cases a with
-  | inl r =>
-    cases b with
-    | inl c =>
-      simp only [mergeSubstRaw, Sum.inl.injEq, reduceCtorEq, false_and, or_false]
-      by_cases hmatch : (r, c) = (i₁, j₁) ∨ (r, c) = (i₂, j₂)
-      · rw [ite_eq_left hmatch]
-        constructor
-        · intro h
-          cases h
-        · rintro ⟨r', c', hr, hc, h1, h2, -⟩
-          subst hr hc
-          rcases hmatch with h | h
-          · exact absurd h h1
-          · exact absurd h h2
-      · rw [ite_eq_right hmatch]
-        push Not at hmatch
-        constructor
-        · intro h
-          exact ⟨r, c, rfl, rfl, hmatch.1, hmatch.2, h⟩
-        · rintro ⟨r', c', hr, hc, -, -, h⟩
-          subst hr hc
-          exact h
-    | inr c =>
-      simp only [mergeSubstRaw]
-      split_ifs <;> simp
-  | inr r =>
-    cases b with
-    | inl c =>
-      simp only [mergeSubstRaw]
-      split_ifs <;> simp
-    | inr c =>
-      simp only [mergeSubstRaw]
-      fin_cases r <;> fin_cases c <;> simp [gadgetSubst, eq_comm]
+  cases a <;> cases b
+  · simp only [mergeSubstRaw]
+    split_ifs <;> grind
+  · simp only [mergeSubstRaw]
+    split_ifs <;> simp
+  · simp only [mergeSubstRaw]
+    split_ifs <;> simp
+  · rename_i r c
+    fin_cases r <;> fin_cases c <;> simp [mergeSubstRaw, gadgetSubst, eq_comm]
 
 private lemma card_varPos_mergeSubst_last {d k : ℕ} (S : Fin d → Fin d → Fin (k + 1) ⊕ K)
     (i₁ j₁ i₂ j₂ : Fin d) (hne : (i₁, j₁) ≠ (i₂, j₂)) (half : K)
@@ -654,34 +538,16 @@ private lemma card_varPos_mergeSubst_last {d k : ℕ} (S : Fin d → Fin d → F
   have himg : varPos (mergeSubst S i₁ j₁ i₂ j₂ half) (Fin.last k) =
       insert corner ((((varPos S (Fin.last k)).erase (i₁, j₁)).erase (i₂, j₂)).image
         (finSumInlProd d 4)) := by
-    ext p
-    rw [mem_varPos_iff, mergeSubst, mergeSubstRaw_eq_inl_iff, Finset.mem_insert, Finset.mem_image]
-    constructor
-    · rintro (⟨r, c, h1, h2, hne1, hne2, hrc⟩ | ⟨h1, h2, -⟩)
-      · refine Or.inr ⟨(r, c), Finset.mem_erase.2 ⟨hne2, Finset.mem_erase.2 ⟨hne1,
-          (mem_varPos_iff S _ _).2 hrc⟩⟩, Prod.ext ?_ ?_⟩
-        · dsimp only [finSumInlProd]
-          rw [← h1, finSumFinEquiv.apply_symm_apply]
-        · dsimp only [finSumInlProd]
-          rw [← h2, finSumFinEquiv.apply_symm_apply]
-      · refine Or.inl (Prod.ext ?_ ?_)
-        · dsimp only [corner]
-          rw [← h1, finSumFinEquiv.apply_symm_apply]
-        · dsimp only [corner]
-          rw [← h2, finSumFinEquiv.apply_symm_apply]
-    · rintro (rfl | ⟨⟨r, c⟩, hrc, rfl⟩)
-      · exact Or.inr ⟨by simp [corner], by simp [corner], rfl⟩
-      · obtain ⟨hne2, hrc1⟩ := Finset.mem_erase.1 hrc
-        obtain ⟨hne1, hrc0⟩ := Finset.mem_erase.1 hrc1
-        exact Or.inl ⟨r, c, by simp [finSumInlProd], by simp [finSumInlProd], hne1, hne2,
-          (mem_varPos_iff S _ _).1 hrc0⟩
+    ext ⟨p₁, p₂⟩
+    simp only [mem_varPos_iff, mergeSubst, mergeSubstRaw_eq_inl_iff, Finset.mem_insert,
+      Finset.mem_image, Finset.mem_erase, finSumInlProd, corner, Prod.mk.injEq, Prod.exists,
+      and_true, finSumFinEquiv.symm_apply_eq]
+    grind
   rw [himg]
   have hnotmem : corner ∉
       ((((varPos S (Fin.last k)).erase (i₁, j₁)).erase (i₂, j₂)).image (finSumInlProd d 4)) := by
-    intro h
-    obtain ⟨q, _, hq⟩ := Finset.mem_image.1 h
-    have h1 := finSumFinEquiv.injective (congrArg Prod.fst hq)
-    simp at h1
+    simp only [Finset.mem_image, finSumInlProd, corner, Prod.mk.injEq, Equiv.apply_eq_iff_eq,
+      reduceCtorEq, and_false, exists_false, not_false_eq_true]
   finset_card [finSumInlProd_injective d 4, (mem_varPos_iff S (Fin.last k) (i₁, j₁)).2 h₁,
     (mem_varPos_iff S (Fin.last k) (i₂, j₂)).2 h₂]
 
@@ -692,25 +558,11 @@ private lemma card_varPos_mergeSubst_castSucc {d k : ℕ} (S : Fin d → Fin d �
       (varPos S v.castSucc).card := by
   have himg : varPos (mergeSubst S i₁ j₁ i₂ j₂ half) v.castSucc =
       (varPos S v.castSucc).image (finSumInlProd d 4) := by
-    ext p
-    rw [mem_varPos_iff, mergeSubst, mergeSubstRaw_eq_inl_iff, Finset.mem_image]
-    constructor
-    · rintro (⟨r, c, h1, h2, -, -, hrc⟩ | ⟨-, -, hw⟩)
-      · refine ⟨(r, c), (mem_varPos_iff S _ _).2 hrc, Prod.ext ?_ ?_⟩
-        · dsimp only [finSumInlProd]
-          rw [← h1, finSumFinEquiv.apply_symm_apply]
-        · dsimp only [finSumInlProd]
-          rw [← h2, finSumFinEquiv.apply_symm_apply]
-      · exact absurd hw (Fin.castSucc_ne_last v)
-    · rintro ⟨q, hq, rfl⟩
-      have hq' : S q.1 q.2 = .inl v.castSucc := (mem_varPos_iff S _ _).1 hq
-      have hne1 : q ≠ (i₁, j₁) := fun heq => by
-        rw [heq] at hq'
-        exact Fin.castSucc_ne_last v (Sum.inl.inj (h₁.symm.trans hq')).symm
-      have hne2 : q ≠ (i₂, j₂) := fun heq => by
-        rw [heq] at hq'
-        exact Fin.castSucc_ne_last v (Sum.inl.inj (h₂.symm.trans hq')).symm
-      exact Or.inl ⟨q.1, q.2, by simp [finSumInlProd], by simp [finSumInlProd], hne1, hne2, hq'⟩
+    ext ⟨p₁, p₂⟩
+    simp only [mem_varPos_iff, mergeSubst, mergeSubstRaw_eq_inl_iff, Finset.mem_image,
+      finSumInlProd, Prod.mk.injEq, Prod.exists, Fin.castSucc_ne_last, and_false, or_false,
+      finSumFinEquiv.symm_apply_eq]
+    grind [Fin.castSucc_ne_last]
   rw [himg, Finset.card_image_of_injective _ (finSumInlProd_injective d 4)]
 
 /-- Reduce the occurrence count of `Fin.last k` in specialization data `S` to at most `1`,
@@ -727,26 +579,25 @@ private lemma reduceLastVar {k : ℕ} {half : K} (hhalf : 2 * half = 1) :
         (∀ v : Fin k, (varPos S' v.castSucc).card = (varPos S v.castSucc).card) := by
   intro c
   induction c with
-  | zero =>
-    intro d S hc
-    exact ⟨d, S, by omega, by omega, fun _ => rfl, fun _ => rfl⟩
+  | zero => exact fun d S hc => ⟨d, S, by omega, by omega, fun _ => rfl, fun _ => rfl⟩
   | succ c ih =>
     intro d S hc
     by_cases hle : c = 0
-    · subst hle
-      exact ⟨d, S, by omega, by omega, fun _ => rfl, fun _ => rfl⟩
-    · have hgt : 1 < (varPos S (Fin.last k)).card := by omega
-      obtain ⟨p₁, hp₁, p₂, hp₂, hne⟩ := Finset.one_lt_card.1 hgt
-      have h₁ : S p₁.1 p₁.2 = .inl (Fin.last k) := (mem_varPos_iff S _ _).1 hp₁
-      have h₂ : S p₂.1 p₂.2 = .inl (Fin.last k) := (mem_varPos_iff S _ _).1 hp₂
+    · exact ⟨d, S, by omega, by omega, fun _ => rfl, fun _ => rfl⟩
+    · obtain ⟨p₁, hp₁, p₂, hp₂, hne⟩ :=
+        Finset.one_lt_card.1 (by omega : 1 < (varPos S (Fin.last k)).card)
+      have h₁ := (mem_varPos_iff S _ _).1 hp₁
+      have h₂ := (mem_varPos_iff S _ _).1 hp₂
       let S₁ := mergeSubst S p₁.1 p₁.2 p₂.1 p₂.2 half
       have hcard₁ : (varPos S₁ (Fin.last k)).card = c := by
         rw [card_varPos_mergeSubst_last S p₁.1 p₁.2 p₂.1 p₂.2 hne half h₁ h₂, hc]
         omega
       obtain ⟨d', S', hd', hle1, hperm, hother⟩ := ih (d + 4) S₁ hcard₁
-      refine ⟨d', S', by omega, hle1, fun b => ?_, fun v => ?_⟩
-      · rw [hperm b, evalLast_mergeSubst_permanent S p₁.1 p₁.2 p₂.1 p₂.2 hne hhalf h₁ h₂ b]
-      · rw [hother v, card_varPos_mergeSubst_castSucc S p₁.1 p₁.2 p₂.1 p₂.2 half h₁ h₂ v]
+      exact ⟨d', S', by omega, hle1,
+        fun b => (hperm b).trans
+          (evalLast_mergeSubst_permanent S p₁.1 p₁.2 p₂.1 p₂.2 hne hhalf h₁ h₂ b),
+        fun v => (hother v).trans
+          (card_varPos_mergeSubst_castSucc S p₁.1 p₁.2 p₂.1 p₂.2 half h₁ h₂ v)⟩
 
 /-- Adjoin a `1 × 1` diagonal block `[2]` to specialization data `T`. -/
 private def blockTwoSubst {d k : ℕ} (T : Fin d → Fin d → Fin k ⊕ K) :
@@ -759,51 +610,27 @@ private def blockTwoSubst {d k : ℕ} (T : Fin d → Fin d → Fin k ⊕ K) :
 
 private lemma substMatrix_blockTwoSubst_permanent {d k : ℕ} (T : Fin d → Fin d → Fin k ⊕ K) :
     (substMatrix (blockTwoSubst T)).permanent = 2 * (substMatrix T).permanent := by
-  let B : Matrix (Fin d ⊕ Fin 1) (Fin d ⊕ Fin 1) (MvPolynomial (Fin k) K) :=
-    Matrix.fromBlocks (substMatrix T) 0 0 (Matrix.of fun _ _ => MvPolynomial.C 2)
   have hsub : substMatrix (blockTwoSubst T) =
-      B.submatrix finSumFinEquiv.symm finSumFinEquiv.symm := by
+      (Matrix.fromBlocks (substMatrix T) 0 0
+          (Matrix.of fun _ _ : Fin 1 => MvPolynomial.C 2)).submatrix
+        finSumFinEquiv.symm finSumFinEquiv.symm := by
     ext i j
     simp only [substMatrix, blockTwoSubst, Matrix.of_apply, Matrix.submatrix_apply]
-    cases finSumFinEquiv.symm i <;> cases finSumFinEquiv.symm j <;> simp [B, substMatrix, map_zero]
-  have htwo : (Matrix.of fun _ _ : Fin 1 => MvPolynomial.C (2 : K)).permanent =
-      (2 : MvPolynomial (Fin k) K) := by
-    rw [Matrix.permanent_unique, Matrix.of_apply, map_ofNat]
+    cases finSumFinEquiv.symm i <;> cases finSumFinEquiv.symm j <;> simp [map_zero]
   rw [hsub, Cslib.ForMathlib.Matrix.permanent_submatrix_equiv, Matrix.permanent_fromBlocks_zero,
-    htwo, mul_comm]
+    Matrix.permanent_unique (Matrix.of fun _ _ : Fin 1 => MvPolynomial.C (2 : K)),
+    Matrix.of_apply, map_ofNat, mul_comm]
 
 private lemma card_varPos_blockTwoSubst {d k : ℕ} (T : Fin d → Fin d → Fin k ⊕ K) (v : Fin k) :
     (varPos (blockTwoSubst T) v).card = (varPos T v).card := by
   have himg : varPos (blockTwoSubst T) v = (varPos T v).image (finSumInlProd d 1) := by
-    ext p
-    rw [mem_varPos_iff, Finset.mem_image]
-    constructor
-    · intro hp
-      simp only [blockTwoSubst] at hp
-      cases h1 : finSumFinEquiv.symm p.1 with
-      | inl r =>
-        cases h2 : finSumFinEquiv.symm p.2 with
-        | inl c =>
-          rw [h1, h2] at hp
-          refine ⟨(r, c), (mem_varPos_iff T v (r, c)).2 hp, Prod.ext ?_ ?_⟩
-          · dsimp only [finSumInlProd]
-            rw [← h1, finSumFinEquiv.apply_symm_apply]
-          · dsimp only [finSumInlProd]
-            rw [← h2, finSumFinEquiv.apply_symm_apply]
-        | inr c =>
-          rw [h1, h2] at hp
-          cases hp
-      | inr r =>
-        cases h2 : finSumFinEquiv.symm p.2 with
-        | inl c =>
-          rw [h1, h2] at hp
-          cases hp
-        | inr c =>
-          rw [h1, h2] at hp
-          cases hp
-    · rintro ⟨q, hq, rfl⟩
-      simp only [blockTwoSubst, finSumInlProd, Equiv.symm_apply_apply]
-      exact (mem_varPos_iff T v q).1 hq
+    ext ⟨p₁, p₂⟩
+    simp only [mem_varPos_iff, blockTwoSubst, Finset.mem_image, finSumInlProd, Prod.mk.injEq,
+      Prod.exists]
+    cases h1 : finSumFinEquiv.symm p₁ <;> cases h2 : finSumFinEquiv.symm p₂ <;>
+      simp only [finSumFinEquiv.symm_apply_eq.1 h1, finSumFinEquiv.symm_apply_eq.1 h2,
+        Equiv.apply_eq_iff_eq, Sum.inl.injEq, reduceCtorEq, false_and, and_false, exists_false,
+        exists_eq_right_right, exists_eq_right]
   rw [himg, Finset.card_image_of_injective _ (finSumInlProd_injective d 1)]
 
 omit [CommRing K] in
@@ -813,7 +640,7 @@ private lemma card_varPos_replaceLast {d k : ℕ} (S : Fin d → Fin d → Fin (
   congr 1
   ext p
   simp only [mem_varPos_iff]
-  cases h : S p.1 p.2 with
+  cases S p.1 p.2 with
   | inr a => simp [replaceLastEntry]
   | inl w =>
     induction w using Fin.lastCases with
@@ -828,18 +655,11 @@ private lemma elimLastVar_zero {d k : ℕ} (S : Fin d → Fin d → Fin (k + 1) 
       ∀ v : Fin k, (varPos T v).card = (varPos S v.castSucc).card := by
   let T : Fin d → Fin d → Fin k ⊕ K := fun i j => replaceLastEntry 0 (S i j)
   refine ⟨blockTwoSubst T, ?_, fun v => by rw [card_varPos_blockTwoSubst, card_varPos_replaceLast]⟩
-  rw [substMatrix_blockTwoSubst_permanent]
-  have hno : ∀ i j, S i j ≠ .inl (Fin.last k) := fun i j hij => by
-    have hmem : (i, j) ∈ varPos S (Fin.last k) := (mem_varPos_iff S _ _).2 hij
-    rw [Finset.card_eq_zero.1 h0] at hmem
-    exact Finset.notMem_empty _ hmem
-  have hf : evalLast false S = T := by
-    funext i j
-    simp [evalLast, T]
-  have ht : evalLast true S = T := by
-    funext i j
-    exact replaceLastEntry_eq_of_ne_last (hno i j) 1 0
-  rw [hf, ht, two_mul]
+  have hno (i j : Fin d) : S i j ≠ .inl (Fin.last k) := fun hij =>
+    Finset.notMem_empty (i, j) (Finset.card_eq_zero.1 h0 ▸ (mem_varPos_iff S _ _).2 hij)
+  have ht : evalLast true S = T := funext fun i => funext fun j =>
+    replaceLastEntry_eq_of_ne_last (hno i j) 1 0
+  rw [substMatrix_blockTwoSubst_permanent, ht, show evalLast false S = T from rfl, two_mul]
 
 private lemma elimLastVar_one {d k : ℕ} {half : K} (hhalf : 2 * half = 1)
     (S : Fin d → Fin d → Fin (k + 1) ⊕ K) (h1 : (varPos S (Fin.last k)).card = 1) :
@@ -849,42 +669,32 @@ private lemma elimLastVar_one {d k : ℕ} {half : K} (hhalf : 2 * half = 1)
       ∀ v : Fin k, (varPos T v).card = (varPos S v.castSucc).card := by
   obtain ⟨⟨i₀, j₀⟩, huniq⟩ := Finset.card_eq_one.1 h1
   let T : Fin d → Fin d → Fin k ⊕ K := fun i j => replaceLastEntry half (S i j)
-  have heq_iff : ∀ i j, S i j = .inl (Fin.last k) ↔ (i, j) = (i₀, j₀) := fun i j => by
+  have heq_iff (i j : Fin d) : S i j = .inl (Fin.last k) ↔ (i, j) = (i₀, j₀) := by
     rw [← mem_varPos_iff S (Fin.last k) (i, j), huniq, Finset.mem_singleton]
   refine ⟨blockTwoSubst T, ?_, fun v => by rw [card_varPos_blockTwoSubst, card_varPos_replaceLast]⟩
-  rw [substMatrix_blockTwoSubst_permanent]
   have hupd (b : K) :
       substMatrix (fun i j => replaceLastEntry b (S i j)) =
         (substMatrix T).updateRow i₀
           (Function.update (substMatrix T i₀) j₀ (MvPolynomial.C b)) := by
-    ext i j
-    by_cases hi : i = i₀
+    refine Matrix.ext fun i j => ?_
+    simp only [substMatrix, T, Matrix.of_apply, Matrix.updateRow_apply, Function.update_apply]
+    split_ifs with hi hj
+    · simp [(heq_iff i j).2 (Prod.ext hi hj), replaceLastEntry]
     · subst hi
-      by_cases hj : j = j₀
-      · subst hj
-        have hS : S i j = .inl (Fin.last k) := (heq_iff i j).2 rfl
-        simp [substMatrix, hS, replaceLastEntry]
-      · have hne : S i j ≠ .inl (Fin.last k) := fun h => hj (Prod.mk.inj ((heq_iff i j).1 h)).2
-        simp only [substMatrix, T, Matrix.of_apply, Matrix.updateRow_self,
-          Function.update_of_ne hj, replaceLastEntry_eq_of_ne_last hne b half]
-    · have hne : S i j ≠ .inl (Fin.last k) := fun h => hi (Prod.mk.inj ((heq_iff i j).1 h)).1
-      simp only [substMatrix, T, Matrix.of_apply, Matrix.updateRow_ne hi,
-        replaceLastEntry_eq_of_ne_last hne b half]
+      exact congrArg (Sum.elim MvPolynomial.X MvPolynomial.C)
+        (replaceLastEntry_eq_of_ne_last (fun h => hj (Prod.mk.inj ((heq_iff i j).1 h)).2) b half)
+    · exact congrArg (Sum.elim MvPolynomial.X MvPolynomial.C)
+        (replaceLastEntry_eq_of_ne_last (fun h => hi (Prod.mk.inj ((heq_iff i j).1 h)).1) b half)
   have hT_eq : (substMatrix T).updateRow i₀
-      (Function.update (substMatrix T i₀) j₀ (MvPolynomial.C half)) = substMatrix T := by
-    simpa [T] using (hupd half).symm
-  have hf : substMatrix (evalLast false S) =
-      (substMatrix T).updateRow i₀ (Function.update (substMatrix T i₀) j₀ 0) := by
-    have h0' := hupd 0
-    rw [map_zero] at h0'
-    exact h0'
-  have ht : substMatrix (evalLast true S) =
-      (substMatrix T).updateRow i₀ (Function.update (substMatrix T i₀) j₀ 1) := by
-    have h1' := hupd 1
-    rw [map_one] at h1'
-    exact h1'
-  rw [hf, ht, Matrix.permanent_updateRow_update_zero_add_one (substMatrix T) i₀ j₀
-    (MvPolynomial.C half) (by rw [← map_ofNat MvPolynomial.C 2, ← map_mul, hhalf, map_one]),
+      (Function.update (substMatrix T i₀) j₀ (MvPolynomial.C half)) = substMatrix T :=
+    (hupd half).symm
+  rw [substMatrix_blockTwoSubst_permanent]
+  change 2 * (substMatrix T).permanent =
+    (substMatrix (fun i j => replaceLastEntry 0 (S i j))).permanent +
+      (substMatrix (fun i j => replaceLastEntry 1 (S i j))).permanent
+  rw [hupd 0, hupd 1, map_zero, map_one,
+    Matrix.permanent_updateRow_update_zero_add_one (substMatrix T) i₀ j₀
+      (MvPolynomial.C half) (by rw [← map_ofNat MvPolynomial.C 2, ← map_mul, hhalf, map_one]),
     hT_eq]
 
 /-- Eliminate the last Boolean variable `Fin.last k` from specialization data `S`, increasing
@@ -897,13 +707,14 @@ private lemma elimLastVar {d k : ℕ} {half : K} (hhalf : 2 * half = 1)
       (substMatrix S').permanent = booleanSum 1 (substMatrix S).permanent ∧
       ∀ v : Fin k, (varPos S' v).card = (varPos S v.castSucc).card := by
   obtain ⟨d₁, S₁, hd₁, hle1, hperm₁, hother₁⟩ := reduceLastVar hhalf _ d S rfl
-  rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hle1 with h0 | h1
-  · obtain ⟨S', hperm', hvar'⟩ := elimLastVar_zero S₁ h0
-    refine ⟨d₁ + 1, S', by omega, ?_, fun v => (hvar' v).trans (hother₁ v)⟩
-    rw [hperm', hperm₁ false, hperm₁ true, ← booleanSum_one_substMatrix]
-  · obtain ⟨S', hperm', hvar'⟩ := elimLastVar_one hhalf S₁ h1
-    refine ⟨d₁ + 1, S', by omega, ?_, fun v => (hvar' v).trans (hother₁ v)⟩
-    rw [hperm', hperm₁ false, hperm₁ true, ← booleanSum_one_substMatrix]
+  have ⟨S', hperm', hvar'⟩ : ∃ T : Fin (d₁ + 1) → Fin (d₁ + 1) → Fin k ⊕ K,
+      (substMatrix T).permanent =
+        (substMatrix (evalLast false S₁)).permanent + (substMatrix (evalLast true S₁)).permanent ∧
+      ∀ v : Fin k, (varPos T v).card = (varPos S₁ v.castSucc).card :=
+    (Nat.le_one_iff_eq_zero_or_eq_one.1 hle1).elim (elimLastVar_zero S₁) (elimLastVar_one hhalf S₁)
+  exact ⟨d₁ + 1, S', by omega,
+    by rw [hperm', hperm₁ false, hperm₁ true, ← booleanSum_one_substMatrix],
+    fun v => (hvar' v).trans (hother₁ v)⟩
 
 /-- Inductively eliminate all `m` Boolean selector variables using the non-increasing potential
 `d + 4 * (∑ r : Fin m, (varPos S (Fin.natAdd n r)).card) + m`. -/
@@ -914,27 +725,21 @@ private lemma elimAllSelectors {n : ℕ} {half : K} (hhalf : 2 * half = 1) :
         (substMatrix S').permanent = booleanSum m (substMatrix S).permanent := by
   intro m
   induction m with
-  | zero =>
-    intro d S
-    exact ⟨d, S, by simp, (booleanSum_zero _).symm⟩
+  | zero => exact fun d S => ⟨d, S, by simp, (booleanSum_zero _).symm⟩
   | succ m ih =>
     intro d S
     obtain ⟨d₁, S₁, hd₁, hperm₁, hother₁⟩ := elimLastVar (k := n + m) hhalf S
     obtain ⟨d₂, S₂, hd₂, hperm₂⟩ := ih d₁ S₁
-    refine ⟨d₂, S₂, ?_, ?_⟩
-    · have hsum : ∑ r : Fin (m + 1), (varPos S (Fin.natAdd n r)).card =
-          (∑ r : Fin m, (varPos S₁ (Fin.natAdd n r)).card) +
-            (varPos S (Fin.last (n + m))).card := by
-        rw [Fin.sum_univ_castSucc]
-        congr 1
-        refine Finset.sum_congr rfl fun r _ => ?_
-        rw [hother₁ (Fin.natAdd n r)]
-        have hcast : (Fin.natAdd n r).castSucc = Fin.natAdd n r.castSucc := by
-          ext
-          simp
-        rw [hcast]
-      omega
-    · rw [hperm₂, hperm₁, ← booleanSum_succ]
+    refine ⟨d₂, S₂, ?_, by rw [hperm₂, hperm₁, ← booleanSum_succ]⟩
+    have hsum : ∑ r : Fin (m + 1), (varPos S (Fin.natAdd n r)).card =
+        (∑ r : Fin m, (varPos S₁ (Fin.natAdd n r)).card) +
+          (varPos S (Fin.last (n + m))).card := by
+      rw [Fin.sum_univ_castSucc]
+      congr 1
+      refine Finset.sum_congr rfl fun r _ => ?_
+      rw [hother₁ (Fin.natAdd n r), show (Fin.natAdd n r).castSucc = Fin.natAdd n r.castSucc from
+        Fin.ext (by simp)]
+    omega
 
 /-- **Repeated-selector elimination for the permanent:**
 over any commutative ring `K` with `2 * half = 1`, summing out `m` Boolean variables from any
@@ -946,29 +751,19 @@ theorem isProjection_booleanSum_permanent {half : K} (hhalf : 2 * half = 1) {n m
     IsProjection (booleanSum m P) (genericMatrix K (4 * d ^ 2 + d + m)).permanent := by
   obtain ⟨M, hM, rfl⟩ := isProjection_permanent_iff_exists_isSubstMatrix.mp hP
   choose S hS using hM
-  have hMS : M = substMatrix S := Matrix.ext fun i j => (hS i j).symm
-  rw [hMS]
+  rw [show M = substMatrix S from Matrix.ext fun i j => (hS i j).symm]
   obtain ⟨d', S', hd', hperm'⟩ := elimAllSelectors hhalf m d S
   have hdisj : Set.PairwiseDisjoint (↑(Finset.univ : Finset (Fin m)))
-      (fun r => varPos S (Fin.natAdd n r)) := by
-    intro r₁ _ r₂ _ hne
-    change Disjoint _ _
-    rw [Finset.disjoint_left]
-    intro p hp₁ hp₂
-    have h1 := (mem_varPos_iff S _ p).1 hp₁
-    have h2 := (mem_varPos_iff S _ p).1 hp₂
-    have heq := Sum.inl.inj (h1.symm.trans h2)
-    exact hne (Fin.ext (Nat.add_left_cancel (congrArg Fin.val heq)))
+      (fun r => varPos S (Fin.natAdd n r)) := fun r₁ _ r₂ _ hne =>
+    Finset.disjoint_left.2 fun p hp₁ hp₂ => hne <| Fin.ext <| Nat.add_left_cancel <|
+      congrArg Fin.val <| Sum.inl.inj <|
+        ((mem_varPos_iff S _ p).1 hp₁).symm.trans ((mem_varPos_iff S _ p).1 hp₂)
   have hsum_le : ∑ r : Fin m, (varPos S (Fin.natAdd n r)).card ≤ d ^ 2 := by
     rw [← Finset.card_biUnion hdisj]
-    calc (Finset.univ.biUnion fun r : Fin m => varPos S (Fin.natAdd n r)).card
-        ≤ (Finset.univ : Finset (Fin d × Fin d)).card := Finset.card_le_univ _
-      _ = d ^ 2 := by simp [sq]
-  have hproj : IsProjection (substMatrix S').permanent (genericMatrix K d').permanent := by
-    have h := (isSubstMatrix_substMatrix S').isProjection_permanent
-    rwa [Fintype.card_fin] at h
-  rw [← hperm']
-  exact isProjection_permanent_mono (by omega) hproj
+    exact (Finset.card_le_univ _).trans_eq (by simp [sq])
+  have hproj := (isSubstMatrix_substMatrix S').isProjection_permanent
+  rw [Fintype.card_fin] at hproj
+  exact hperm' ▸ isProjection_permanent_mono (by omega) hproj
 
 end BooleanSumElimination
 

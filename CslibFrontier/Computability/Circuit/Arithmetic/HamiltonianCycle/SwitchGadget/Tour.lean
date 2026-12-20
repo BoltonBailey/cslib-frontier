@@ -82,51 +82,32 @@ private theorem formPerm_rel_of_isChain {V : Type*} [DecidableEq V] {R : V → V
   | [], _, _, hne, _, _ => absurd rfl hne
   | a :: tl, hnd, hmem, _, hc, x => by
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 (hmem x)
-    have hstep := hc.getElem i (by
-      simp only [List.length_append, List.length_singleton]
-      omega)
+    have hstep := hc.getElem i (by simp only [List.length_append, List.length_singleton]; omega)
     rw [List.getElem_append_left hi] at hstep
     by_cases hlt : i + 1 < (a :: tl).length
     · rw [List.formPerm_apply_lt_getElem (a :: tl) hnd i hlt]
       rwa [List.getElem_append_left hlt] at hstep
-    · have hil : i = tl.length := by
-        simp only [List.length_cons] at hi hlt
-        omega
-      subst hil
+    · obtain rfl : i = tl.length := by simp only [List.length_cons] at hi hlt; omega
       rw [List.formPerm_apply_getElem_length]
-      rw [List.getElem_append_right (by
-        simp only [List.length_cons]
-        omega)] at hstep
-      simpa only [List.length_cons, Nat.sub_self, List.getElem_singleton, List.head_cons] using
-        hstep
+      rw [List.getElem_append_right (by simp only [List.length_cons]; omega)] at hstep
+      simpa only [List.length_cons, Nat.sub_self, List.getElem_singleton,
+        List.head_cons] using hstep
 
 private theorem listEdgeProd_eq_prod_fin {V R : Type*} [CommSemiring R] (w : V → V → R) :
     ∀ (L : List V) (a : V),
       listEdgeProd w (L ++ [a]) =
         ∏ i : Fin L.length, w L[i.val] (if h : i.val + 1 < L.length then L[i.val + 1] else a)
-  | [], a => by
-    simp only [List.nil_append, listEdgeProd, List.length_nil, Finset.univ_eq_empty,
-      Finset.prod_empty]
-  | b :: rest, a => by
-    rw [List.cons_append]
-    cases rest with
-    | nil =>
-      simp only [List.nil_append, listEdgeProd, mul_one, List.length_singleton,
-        Fin.prod_univ_one]
-      rfl
-    | cons c tl =>
-      change w b c * listEdgeProd w ((c :: tl) ++ [a]) = _
-      rw [listEdgeProd_eq_prod_fin w (c :: tl) a]
-      symm
-      let f : Fin ((c :: tl).length + 1) → R := fun i =>
-        w (b :: c :: tl)[i.val]
-          (if h : i.val + 1 < (b :: c :: tl).length then (b :: c :: tl)[i.val + 1] else a)
-      change (∏ i : Fin ((c :: tl).length + 1), f i) = _
-      rw [Fin.prod_univ_succ]
-      refine congrArg (w b c * ·) (Finset.prod_congr rfl fun i _ => ?_)
-      dsimp only [f]
-      simp only [Fin.val_succ, List.getElem_cons_succ, List.length_cons,
-        Nat.add_lt_add_iff_right]
+  | [], _ => by simp [listEdgeProd]
+  | [b], a => by simp [listEdgeProd]
+  | b :: c :: tl, a => by
+    change w b c * listEdgeProd w ((c :: tl) ++ [a]) = _
+    rw [listEdgeProd_eq_prod_fin w (c :: tl) a]
+    exact ((Fin.prod_univ_succ (n := (c :: tl).length) fun i =>
+      w (b :: c :: tl)[i.val]
+        (if h : i.val + 1 < (b :: c :: tl).length then (b :: c :: tl)[i.val + 1] else a)).trans
+      (congrArg (w b c * ·) (Finset.prod_congr rfl fun i _ => by
+        simp only [Fin.val_succ, List.getElem_cons_succ, List.length_cons,
+          Nat.add_lt_add_iff_right]))).symm
 
 private theorem formPerm_prod_eq_listEdgeProd {V R : Type*} [DecidableEq V] [Fintype V]
     [CommSemiring R] (M : Matrix V V R) :
@@ -142,10 +123,9 @@ private theorem formPerm_prod_eq_listEdgeProd {V R : Type*} [DecidableEq V] [Fin
     by_cases hlt : i.val + 1 < (a :: tl).length
     · rw [dite_eq_left hlt, List.formPerm_apply_lt_getElem (a :: tl) hnd i.val hlt]
     · rw [dite_eq_right hlt, List.head_cons]
-      have hil : i.val = tl.length := by
-        have := i.isLt
-        simp only [List.length_cons] at this hlt
-        omega
+      have hil : i.val = tl.length :=
+        Nat.le_antisymm (Nat.lt_succ_iff.1 i.isLt)
+          (Nat.le_of_not_lt fun h => hlt (Nat.succ_lt_succ h))
       simp only [hil, List.formPerm_apply_getElem_length]
 
 private theorem listEdgeProd_eq_one_of_isChain {V R : Type*} [CommSemiring R] {w : V → V → R} :
@@ -154,22 +134,19 @@ private theorem listEdgeProd_eq_one_of_isChain {V R : Type*} [CommSemiring R] {w
   | [_], _ => rfl
   | a :: b :: rest, hc => by
     rw [List.isChain_cons_cons] at hc
-    dsimp only [listEdgeProd]
-    rw [hc.1, one_mul]
+    rw [listEdgeProd, hc.1, one_mul]
     exact listEdgeProd_eq_one_of_isChain hc.2
 
 private theorem formPerm_apply_of_pair {V : Type*} [DecidableEq V] (L : List V) (hnd : L.Nodup)
     {pre suf : List V} {a b : V} (hL : L = pre ++ a :: b :: suf) :
     L.formPerm a = b := by
-  have hi1 : pre.length + 1 < L.length := hL ▸ by
-    simp only [List.length_append, List.length_cons]
-    omega
+  have hi1 : pre.length + 1 < L.length :=
+    hL ▸ by simp only [List.length_append, List.length_cons]; omega
   have ha : L[pre.length] = a := by
     simp only [hL, List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero]
   have hb : L[pre.length + 1] = b := by
-    have hsub : pre.length + 1 - pre.length = 1 := by omega
-    simp only [hL, List.getElem_append_right (Nat.le_succ _), hsub,
-      List.getElem_cons_succ, List.getElem_cons_zero]
+    simp only [hL, List.getElem_append_right (Nat.le_succ _),
+      show pre.length + 1 - pre.length = 1 by omega, List.getElem_cons_succ, List.getElem_cons_zero]
   rw [← ha, List.formPerm_apply_lt_getElem L hnd pre.length hi1, hb]
 
 private theorem isChain_finRange_flatMap {V : Type*} {R : V → V → Prop} :
@@ -182,76 +159,48 @@ private theorem isChain_finRange_flatMap {V : Type*} {R : V → V → Prop} :
   | N + 1, block, headV, endV, hhd, hch => by
     rw [List.finRange_succ, List.flatMap_cons, List.flatMap_map, List.append_assoc]
     cases N with
-    | zero =>
-      have h0 := hch 0
-      rw [dite_eq_right (by simp)] at h0
-      simpa only [List.finRange_zero, List.flatMap_nil, List.nil_append] using h0
+    | zero => simpa using hch 0
     | succ m' =>
       have hrec := isChain_finRange_flatMap (m' + 1) (fun j => block j.succ)
-        (fun j => headV j.succ) endV
-        (fun j => hhd j.succ) (fun j => by
-          have hj := hch j.succ
-          by_cases hlt : j.val + 1 < m' + 1
-          · have hlt' : j.succ.val + 1 < m' + 1 + 1 := by
-              simp only [Fin.val_succ]
-              omega
-            rw [dite_eq_left hlt'] at hj
-            rw [dite_eq_left hlt]
-            exact hj
-          · have hlt' : ¬ j.succ.val + 1 < m' + 1 + 1 := by
-              simp only [Fin.val_succ]
-              omega
-            rw [dite_eq_right hlt'] at hj
-            rw [dite_eq_right hlt]
-            exact hj)
+        (fun j => headV j.succ) endV (fun j => hhd j.succ) fun j => by
+          simpa only [Fin.val_succ, Nat.add_lt_add_iff_right, Fin.succ_mk] using hch j.succ
       obtain ⟨rest1, h1⟩ := hhd ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ m')⟩
-      have hsucc0 : Fin.succ (0 : Fin (m' + 1)) = ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ m')⟩ := rfl
-      have htail_hd : ∃ tl,
-          (List.finRange (m' + 1)).flatMap (fun a => block a.succ) ++ [endV] =
-            headV ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ m')⟩ :: tl := by
-        rw [List.finRange_succ, List.flatMap_cons, List.append_assoc, hsucc0, h1, List.cons_append]
-        exact ⟨_, rfl⟩
-      obtain ⟨tl, htl⟩ := htail_hd
-      rw [htl] at hrec ⊢
-      have h0 := hch 0
-      have h01 : (0 : Fin (m' + 1 + 1)).val + 1 < m' + 1 + 1 := Nat.one_lt_succ_succ m'
-      rw [dite_eq_left h01] at h0
-      exact List.isChain_split.2 ⟨h0, hrec⟩
+      have htail : (List.finRange (m' + 1)).flatMap (fun a => block a.succ) ++ [endV] =
+          headV ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ m')⟩ ::
+            (rest1 ++ (List.finRange (m' + 1)).tail.flatMap (fun a => block a.succ) ++ [endV]) := by
+        rw [List.finRange_succ, List.flatMap_cons, List.tail_cons, List.append_assoc,
+          show Fin.succ (0 : Fin (m' + 1)) = ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ m')⟩ from rfl,
+          h1, List.cons_append, List.append_assoc]
+      rw [htail] at hrec ⊢
+      exact List.isChain_split.2 ⟨by simpa only [Fin.val_zero, Nat.zero_add,
+        Nat.one_lt_succ_succ, ↓reduceDIte] using hch 0, hrec⟩
 
 private theorem nodup_of_complete_length {V : Type*} [Fintype V]
     (L : List V) (hmem : ∀ x : V, x ∈ L) (hlen : L.length = Fintype.card V) :
     L.Nodup := by
   classical
-  have huniv : L.toFinset = Finset.univ := Finset.eq_univ_iff_forall.2 fun x =>
-    List.mem_toFinset.2 (hmem x)
   have hdedup_len : L.dedup.length = L.length := by
-    rw [← List.card_toFinset, huniv, Finset.card_univ, hlen]
-  have heq : L.dedup = L := (List.dedup_sublist L).eq_of_length hdedup_len
-  rw [← heq]
-  exact List.nodup_dedup L
+    rw [← List.card_toFinset, Finset.eq_univ_iff_forall.2 fun x => List.mem_toFinset.2 (hmem x),
+      Finset.card_univ, hlen]
+  exact ((List.dedup_sublist L).eq_of_length hdedup_len) ▸ List.nodup_dedup L
 
 private theorem finRange_eq_cons_of_pos (N : ℕ) (hN : 0 < N) :
     List.finRange N = ⟨0, hN⟩ :: (List.finRange N).tail := by
   cases N with
   | zero => omega
-  | succ m' =>
-    rw [List.finRange_succ]
+  | succ _ =>
+    rw [List.finRange_succ, List.tail_cons]
     rfl
 
 private theorem sum_map_ite_const {β : Type*} (L : List β) (p : β → Bool) (c₁ c₂ : ℕ) :
     (L.map fun x => if p x then c₁ else c₂).sum + c₂ * (L.filter p).length =
       c₁ * (L.filter p).length + c₂ * L.length := by
   induction L with
-  | nil => simp only [List.map_nil, List.sum_nil, List.filter_nil, List.length_nil, mul_zero]
+  | nil => simp
   | cons a tl ih =>
     simp only [List.map_cons, List.sum_cons, List.filter_cons, List.length_cons]
-    cases p a with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Nat.mul_succ]
-      omega
-    | true =>
-      simp only [↓reduceIte, List.length_cons, Nat.mul_succ]
-      omega
+    cases p a <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons, Nat.mul_succ] <;> omega
 
 end ListHelpers
 
@@ -302,30 +251,30 @@ private def dagEdgeBody (u v : Fin (k + 2)) : List (HCVertex k m (segCount G)) :
 private def dagTour (S : Finset (Fin k)) : List (HCVertex k m (segCount G)) :=
   .src :: (((G.chainNodes S).zip (G.chainNodes S).tail).flatMap fun p => dagEdgeBody G p.1 p.2)
 
-/-- One segment of variable diamond `r` when `α r = true` (L→R). -/
+/-- One segment of variable diamond `r` when `α r = true` (L→R), ending at `spineRight l`. -/
 private def varSegTrue (S : Finset (Fin k)) (r : Fin m) (l : Fin (segCount G r)) :
     List (HCVertex k m (segCount G)) :=
-  (if isUsedEdge G S (gatedEdge G r l) then []
-   else [.varSw r l 2, .varSw r l 1, .varSw r l 0]) ++
-  [.varSpine r (spineRight l)]
+  (if isUsedEdge G S (gatedEdge G r l) then [] else [.varSw r l 2, .varSw r l 1, .varSw r l 0]) ++
+    [.varSpine r (spineRight l)]
 
-/-- One segment of variable diamond `r` when `α r = false` (R→L). -/
-private def varSegFalse (r : Fin m) (l : Fin (segCount G r)) :
+/-- One segment of variable diamond `r` when `α r = false` (R→L), ending at `spineLeft l`. -/
+private def varSegFalse (r : Fin m) (i : Fin (segCount G r)) :
     List (HCVertex k m (segCount G)) :=
+  let l : Fin (segCount G r) := ⟨segCount G r - 1 - i.val, by omega⟩
   [.varSw r l 2, .varSw r l 1, .varSw r l 0, .varSpine r (spineLeft l)]
 
 /-- Tour block through variable diamond `r`. -/
 private def varBlock (α : Fin m → Bool) (S : Finset (Fin k)) (r : Fin m) :
     List (HCVertex k m (segCount G)) :=
   .varTop r ::
-  if segCount G r = 0 then
-    if α r then [.varSpine r 0, .varSpine r (spineLast r)]
-    else [.varSpine r (spineLast r), .varSpine r 0]
-  else if α r then
-    .varSpine r 0 :: ((List.finRange (segCount G r)).flatMap (varSegTrue G S r))
+  if α r then
+    .varSpine r 0 ::
+      if segCount G r = 0 then [.varSpine r (spineLast r)]
+      else (List.finRange (segCount G r)).flatMap (varSegTrue G S r)
   else
     .varSpine r (spineLast r) ::
-      (((List.finRange (segCount G r)).reverse).flatMap (varSegFalse G r))
+      if segCount G r = 0 then [.varSpine r 0]
+      else (List.finRange (segCount G r)).flatMap (varSegFalse G r)
 
 /-- Variable-diamond portion of the Hamiltonian tour. -/
 private def varTour (α : Fin m → Bool) (S : Finset (Fin k)) :
@@ -377,116 +326,89 @@ private theorem mem_tourList_of_masterBlock (α : Fin m → Bool) (S : Finset (F
 private theorem mem_tourList (α : Fin m → Bool) (S : Finset (Fin k))
     (x : HCVertex k m (segCount G)) :
     x ∈ tourList G α S := by
-  -- Internal DAG pairs `(dagIn i, dagOut i)` appear in `dagTour` if `i ∈ S`, else in `masterTour`.
   have hdag_io (i : Fin k) :
       HCVertex.dagIn i ∈ tourList G α S ∧ HCVertex.dagOut i ∈ tourList G α S := by
     by_cases hi : i ∈ S
-    · obtain ⟨idx, hidx, hget⟩ := List.mem_iff_getElem.1
+    · obtain ⟨u, hp⟩ := List.exists_mem_consecutivePairs_snd_eq
         ((mem_chainNodes_iff G S _).2 (Or.inr (Or.inl ⟨i, hi, rfl⟩)))
-      have hpos : 0 < idx := Nat.pos_of_ne_zero fun h0 => by
-        subst h0
-        have hval := congrArg Fin.val ((chainNodes_getElem_zero G S).symm.trans hget)
-        change 0 = i.val + 1 at hval
-        omega
-      have hp : ((G.chainNodes S)[idx - 1], G.internal i) ∈
-          (G.chainNodes S).zip (G.chainNodes S).tail :=
-        List.mem_consecutivePairs_iff_exists_getElem.2 ⟨idx - 1, by omega, rfl,
-          by simpa only [Nat.sub_add_cancel hpos] using hget⟩
+        (fun h => by simp [chainNodes, src, internal] at h)
       have hmem {v} (hv : v ∈ ([.dagIn i, .dagOut i] : List _)) : v ∈ tourList G α S :=
         mem_tourList_of_dagEdge G α S hp
           (List.mem_append_right _ ((dagTargetSeg_internal G i).symm ▸ hv))
       exact ⟨hmem List.mem_cons_self, hmem (List.mem_cons_of_mem _ List.mem_cons_self)⟩
     · refine ⟨mem_tourList_of_masterBlock G α S i ?_, mem_tourList_of_masterBlock G α S i ?_⟩ <;>
         simp [masterBlock, hi]
-  -- Dispatch on each vertex family of `HCVertex`.
   cases x with
   | src => exact List.mem_append_left _ (List.mem_append_left _ List.mem_cons_self)
   | snk =>
-    have hlen := chainNodes_length_ge_two G S
-    set t := (G.chainNodes S).length - 2
-    have hv : (G.chainNodes S)[t + 1]'(by omega) = G.snk := by
-      simpa only [show t + 1 = (G.chainNodes S).length - 1 from by omega] using
-        chainNodes_getElem_last G S
-    refine mem_tourList_of_dagEdge G α S
-      (List.mem_consecutivePairs_iff_exists_getElem.2 ⟨t, by omega, rfl, hv⟩)
-      (List.mem_append_right _ ?_)
-    rw [dagTargetSeg_snk]
-    exact List.mem_singleton_self _
+    obtain ⟨u, hp⟩ := List.exists_mem_consecutivePairs_snd_eq
+      ((mem_chainNodes_iff G S _).2 (Or.inr (Or.inr rfl)))
+      (fun h => by simp [chainNodes, src, snk] at h)
+    exact mem_tourList_of_dagEdge G α S hp
+      (List.mem_append_right _ ((dagTargetSeg_snk G).symm ▸ List.mem_singleton_self _))
   | dagIn i => exact (hdag_io i).1
   | dagOut i => exact (hdag_io i).2
-  | master i =>
+  | master i | eqSw1 i p | eqSw2 i p =>
     refine mem_tourList_of_masterBlock G α S i ?_
     dsimp only [masterBlock]
-    split_ifs <;> exact List.mem_cons_self
-  | eqSw1 i p | eqSw2 i p =>
-    refine mem_tourList_of_masterBlock G α S i ?_
-    dsimp only [masterBlock]
-    split_ifs <;> fin_cases p <;> simp
+    split_ifs <;> first | exact List.mem_cons_self | (fin_cases p <;> simp)
   | varTop r => exact mem_tourList_of_varBlock G α S r List.mem_cons_self
   | varSpine r j =>
-    -- Spine vertices appear inside `varBlock G α S r` in both orientations.
     refine mem_tourList_of_varBlock G α S r (List.mem_cons_of_mem _ ?_)
     by_cases h0 : segCount G r = 0
-    · rw [ite_eq_left h0]
-      rcases spine_eq_zero_or_last G h0 j with rfl | rfl <;> cases α r <;> simp
-    · rw [ite_eq_right h0]
-      cases α r with
+    · rcases spine_eq_zero_or_last G h0 j with rfl | rfl <;> cases α r <;> simp [h0]
+    · cases α r with
       | true =>
         rw [ite_eq_left rfl]
         by_cases hj0 : j.val = 0
-        · exact (Fin.ext hj0 : j = 0).symm ▸ List.mem_cons_self
-        · refine List.mem_cons_of_mem _ (List.mem_flatMap.2
-            ⟨⟨j.val - 1, by omega⟩, List.mem_finRange _, List.mem_append_right _ ?_⟩)
+        · exact (Fin.ext hj0 : j = 0) ▸ List.mem_cons_self
+        · refine List.mem_cons_of_mem _ ?_
+          rw [ite_eq_right h0]
+          refine List.mem_flatMap.2 ⟨⟨j.val - 1, by omega⟩, List.mem_finRange _,
+            List.mem_append_right _ ?_⟩
           have hj : spineRight (⟨j.val - 1, by omega⟩ : Fin (segCount G r)) = j :=
-            Fin.ext (Nat.sub_add_cancel (Nat.pos_of_ne_zero hj0))
+            Fin.ext (by dsimp only; omega)
           rw [hj]
           exact List.mem_singleton_self _
       | false =>
         rw [ite_eq_right (by decide)]
-        by_cases hjlast : j.val = segCount G r
-        · have hjL : j = spineLast r := Fin.ext (by
-            rw [Fin.val_last]
-            omega)
-          exact hjL.symm ▸ List.mem_cons_self
-        · refine List.mem_cons_of_mem _ (List.mem_flatMap.2
-            ⟨⟨j.val, by omega⟩, List.mem_reverse.2 (List.mem_finRange _), ?_⟩)
-          simp [varSegFalse]
+        by_cases hjL : j = spineLast r
+        · exact hjL ▸ List.mem_cons_self
+        · refine List.mem_cons_of_mem _ ?_
+          rw [ite_eq_right h0]
+          have hlt : j.val < segCount G r := by
+            have hne : j.val ≠ max 1 (segCount G r) := fun h =>
+              hjL (Fin.ext (by simp only [Fin.val_last]; omega))
+            omega
+          refine List.mem_flatMap.2 ⟨⟨segCount G r - 1 - j.val, by omega⟩, List.mem_finRange _, ?_⟩
+          simp [varSegFalse, show spineLeft (⟨segCount G r - 1 - (segCount G r - 1 - j.val),
+            by omega⟩ : Fin (segCount G r)) = j from Fin.ext (by dsimp only; omega)]
   | varSw r l p =>
-    -- Used gated switches appear in `dagTour`; unused ones appear in `varBlock G α S r`.
     by_cases hused : isUsedEdge G S (gatedEdge G r l) = true
     · refine mem_tourList_of_dagEdge G α S (of_decide_eq_true hused) (List.mem_append_left _ ?_)
       obtain ⟨wt, he⟩ := gatedEdge_spec G r l
-      have hf := findGatedIdx_gatedEdge G r l
-      rw [he]
-      dsimp only
-      rw [hf]
+      simp only [he, findGatedIdx_gatedEdge G r l]
       fin_cases p <;> simp
     · refine mem_tourList_of_varBlock G α S r (List.mem_cons_of_mem _ ?_)
-      rw [ite_eq_right (Nat.ne_of_gt (Nat.zero_lt_of_lt l.isLt))]
-      cases α r with
-      | true =>
-        rw [ite_eq_left rfl]
-        refine List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨l, List.mem_finRange l, ?_⟩)
+      have hne0 : segCount G r ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt l.isLt)
+      cases α r <;> simp only [Bool.false_eq_true, ↓reduceIte, hne0, List.mem_cons,
+        List.mem_flatMap, List.mem_finRange, true_and]
+      · refine Or.inr ⟨⟨segCount G r - 1 - l.val, by omega⟩, ?_⟩
+        simp only [varSegFalse, show (⟨segCount G r - 1 - (segCount G r - 1 - l.val), by omega⟩ :
+          Fin (segCount G r)) = l from Fin.ext (by dsimp only; omega)]
+        fin_cases p <;> simp
+      · refine Or.inr ⟨l, ?_⟩
         fin_cases p <;> simp [varSegTrue, hused]
-      | false =>
-        rw [ite_eq_right (by decide)]
-        refine List.mem_cons_of_mem _ (List.mem_flatMap.2
-          ⟨l, List.mem_reverse.2 (List.mem_finRange l), ?_⟩)
-        fin_cases p <;> simp [varSegFalse]
 
 private theorem isUsedEdge_eq_false_of_assign_false {α : Fin m → Bool} {S : Finset (Fin k)}
     (hact : G.IsActivePath α S) {r : Fin m} (hα : α r = false) (l : Fin (segCount G r)) :
     isUsedEdge G S (gatedEdge G r l) = false := by
   rw [isUsedEdge, decide_eq_false_iff_not]
   intro hused
-  change ((gatedEdge G r l).1, (gatedEdge G r l).2) ∈ (G.chainNodes S).consecutivePairs at hused
-  obtain ⟨t, ht, h1, h2⟩ := List.mem_consecutivePairs_iff_exists_getElem.1 hused
-  obtain ⟨wt, g, hedge, hact_e⟩ := List.isChain_iff_getElem.1 hact t ht
-  obtain ⟨wt', he'⟩ := gatedEdge_spec G r l
-  rw [← h1, ← h2, hedge] at he'
-  have htrue := hact_e r (Prod.mk.inj (Option.some.inj he')).2
-  rw [hα] at htrue
-  cases htrue
+  obtain ⟨_, _, hedge, hact_e⟩ := List.isChain_iff_forall_mem_consecutivePairs.1 hact _ hused
+  obtain ⟨_, he'⟩ := gatedEdge_spec G r l
+  rw [hedge] at he'
+  cases hα.symm.trans (hact_e r (Prod.mk.inj (Option.some.inj he')).2)
 
 private theorem toFinset_filter_finRange_mem (S : Finset (Fin k)) :
     ((List.finRange k).filter fun i => decide (i ∈ S)).toFinset = S :=
@@ -503,7 +425,6 @@ private theorem length_dagTour (S : Finset (Fin k)) :
   let pairs := (G.chainNodes S).zip (G.chainNodes S).tail
   dsimp only [dagTour, gUsedCount]
   rw [List.length_cons, List.length_flatMap]
-  -- Split each edge body's length into its gated-switch part (`3` or `0`) and target-vertex part.
   have hbody : ∀ p ∈ pairs,
       (dagEdgeBody G p.1 p.2).length =
         (if ((G.edge p.1 p.2).bind Prod.snd).isSome then 3 else 0) +
@@ -514,55 +435,40 @@ private theorem length_dagTour (S : Finset (Fin k)) :
     rcases he : G.edge p.1 p.2 with _ | ⟨wt, _ | r⟩
     · rfl
     · rfl
-    · obtain ⟨l, hf, _⟩ := findGatedIdx_of_edge G he
+    · obtain ⟨_, hf, _⟩ := findGatedIdx_of_edge G he
       dsimp only
       rw [hf]
       rfl
   rw [List.map_congr_left hbody, List.sum_map_add]
-  have hsum_g : (pairs.map fun p => if ((G.edge p.1 p.2).bind Prod.snd).isSome then 3 else 0).sum =
-      3 * (pairs.filter fun p => ((G.edge p.1 p.2).bind Prod.snd).isSome).length := by
-    have h := sum_map_ite_const pairs (fun p => ((G.edge p.1 p.2).bind Prod.snd).isSome) 3 0
-    omega
-  -- Sum target-segment lengths over `(G.chainNodes S).tail`: `2` per active node + `1` for `snk`.
+  have hsum_g := sum_map_ite_const pairs (fun p => ((G.edge p.1 p.2).bind Prod.snd).isSome) 3 0
   have hsum_v : (pairs.map fun p => (dagTargetSeg (sc := segCount G) p.2).length).sum =
       2 * S.card + 1 := by
-    have hmap_snd :
-        (pairs.map fun p => (dagTargetSeg (sc := segCount G) p.2).length) =
-          (pairs.map Prod.snd).map (fun v => (dagTargetSeg (sc := segCount G) v).length) := by
-      rw [List.map_map]
-      rfl
-    rw [hmap_snd, List.map_snd_consecutivePairs]
-    dsimp only [chainNodes]
-    rw [List.cons_append, List.tail_cons, List.map_append, List.sum_append, List.map_singleton,
-      List.sum_singleton, List.map_map]
-    have hsnk_len : (dagTargetSeg (sc := segCount G) G.snk).length = 1 := by
-      rw [dagTargetSeg_snk]
-      rfl
-    have hint_len : ∀ i ∈ (List.finRange k).filter (fun i => decide (i ∈ S)),
-        ((fun v => (dagTargetSeg (sc := segCount G) v).length) ∘ G.internal) i = 2 := fun i _ => by
-      simp only [Function.comp_apply, dagTargetSeg_internal, List.length_cons, List.length_nil]
-    rw [hsnk_len, List.map_congr_left hint_len, List.map_const', List.sum_replicate, smul_eq_mul,
+    change (pairs.map ((fun v => (dagTargetSeg (sc := segCount G) v).length) ∘ Prod.snd)).sum = _
+    rw [← List.map_map, List.map_snd_consecutivePairs]
+    simp only [chainNodes, List.cons_append, List.tail_cons, List.map_append, List.sum_append,
+      List.map_singleton, List.sum_singleton, dagTargetSeg_snk, List.length_cons, List.length_nil,
+      List.map_map]
+    rw [List.map_congr_left (g := fun _ => 2) (fun i _ => by
+      simp only [Function.comp_apply, dagTargetSeg_internal, List.length_cons, List.length_nil]),
+      List.map_const', List.sum_replicate, smul_eq_mul,
       ← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _),
-      toFinset_filter_finRange_mem, mul_comm]
+      toFinset_filter_finRange_mem]
+    omega
   change (pairs.map _).sum + (pairs.map _).sum + 1 = _
-  rw [hsum_g, hsum_v]
-  dsimp only [pairs]
+  rw [hsum_v]
+  dsimp only [pairs] at hsum_g ⊢
   omega
 
 private theorem length_masterTour (S : Finset (Fin k)) :
     (masterTour G S).length + 2 * S.card = 9 * k := by
-  have hlen_block (i : Fin k) :
-      (masterBlock G S i).length = if decide (i ∈ S) then 7 else 9 := by
-    dsimp only [masterBlock]
-    by_cases hi : i ∈ S <;>
-      simp only [hi, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] <;> rfl
   dsimp only [masterTour]
-  rw [List.length_flatMap, List.map_congr_left fun i _ => hlen_block i]
+  rw [List.length_flatMap, List.map_congr_left (g := fun i => if decide (i ∈ S) then 7 else 9)
+    fun i _ => by
+      dsimp only [masterBlock]
+      by_cases hi : i ∈ S <;> simp [hi]]
   have h1 := sum_map_ite_const (List.finRange k) (fun i => decide (i ∈ S)) 7 9
-  have hflt : ((List.finRange k).filter fun i => decide (i ∈ S)).length = S.card := by
-    rw [← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _),
-      toFinset_filter_finRange_mem]
-  rw [List.length_finRange, hflt] at h1
+  rw [List.length_finRange, ← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _),
+    toFinset_filter_finRange_mem] at h1
   omega
 
 private theorem length_varTour (α : Fin m → Bool) (S : Finset (Fin k))
@@ -571,46 +477,34 @@ private theorem length_varTour (α : Fin m → Bool) (S : Finset (Fin k))
       m + (∑ r : Fin m, (max 1 (segCount G r) + 1)) + ∑ r : Fin m, segCount G r * 3 := by
   let gUsedR (r : Fin m) : ℕ :=
     ((List.finRange (segCount G r)).filter fun l => isUsedEdge G S (gatedEdge G r l)).length
-  -- Compute each variable-diamond block's length plus `3` per used `r`-gated switch.
   have hblock : ∀ r : Fin m,
       (varBlock G α S r).length + 3 * gUsedR r =
         1 + (max 1 (segCount G r) + 1) + segCount G r * 3 := fun r => by
     dsimp only [varBlock, gUsedR]
     by_cases h0 : segCount G r = 0
-    · rw [ite_eq_left h0]
-      have hlen0 := (List.length_filter_le (fun l => isUsedEdge G S (gatedEdge G r l))
+    · have hlen0 := (List.length_filter_le (fun l => isUsedEdge G S (gatedEdge G r l))
         (List.finRange (segCount G r))).trans_eq List.length_finRange
-      cases α r <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons,
+      cases α r <;> simp only [h0, Bool.false_eq_true, ↓reduceIte, List.length_cons,
         List.length_nil] <;> omega
-    · rw [ite_eq_right h0]
-      cases hα : α r with
+    · cases hα : α r with
       | true =>
-        have hlen_seg (l : Fin (segCount G r)) :
-            (varSegTrue G S r l).length =
-              if isUsedEdge G S (gatedEdge G r l) then 1 else 4 := by
-          dsimp only [varSegTrue]
-          split_ifs <;> rfl
-        rw [ite_eq_left rfl, List.length_cons, List.length_cons, List.length_flatMap,
-          List.map_congr_left fun l _ => hlen_seg l]
+        rw [ite_eq_left rfl, ite_eq_right h0, List.length_cons, List.length_cons,
+          List.length_flatMap, List.map_congr_left
+            (g := fun l => if isUsedEdge G S (gatedEdge G r l) then 1 else 4)
+            fun l _ => by
+              dsimp only [varSegTrue]
+              split_ifs <;> rfl]
         have h1 := sum_map_ite_const (List.finRange (segCount G r))
           (fun l => isUsedEdge G S (gatedEdge G r l)) 1 4
         rw [List.length_finRange] at h1
         omega
       | false =>
-        rw [ite_eq_right (by decide), List.length_cons, List.length_cons, List.length_flatMap,
-          List.map_congr_left (f := fun a => (varSegFalse G r a).length) (g := fun _ => 4)
-            (fun _ _ => rfl),
-          List.map_const', List.sum_replicate, smul_eq_mul,
-          List.length_reverse, List.length_finRange]
-        have hnone_used : ((List.finRange (segCount G r)).filter
-            fun l => isUsedEdge G S (gatedEdge G r l)).length = 0 := by
-          rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
-          intro l _ hused
-          rw [isUsedEdge_eq_false_of_assign_false G hact hα l] at hused
-          cases hused
-        rw [hnone_used]
+        rw [List.filter_eq_nil_iff.2 fun l _ => by
+          simp [isUsedEdge_eq_false_of_assign_false G hact hα l]]
+        simp only [h0, Bool.false_eq_true, ↓reduceIte, List.length_cons, List.length_flatMap,
+          varSegFalse, List.length_nil, List.map_const', List.sum_replicate, smul_eq_mul,
+          List.length_finRange]
         omega
-  -- Partition the traversed gated edges across the variables `r : Fin m`.
   have hsum_gUsedR : ∑ r : Fin m, gUsedR r = gUsedCount G S := by
     let grFin (r : Fin m) : Finset (Fin (k + 2) × Fin (k + 2)) :=
       (Finset.univ.filter fun l : Fin (segCount G r) => isUsedEdge G S (gatedEdge G r l)).image
@@ -619,9 +513,7 @@ private theorem length_varTour (α : Fin m → Bool) (S : Finset (Fin k))
       dsimp only [gUsedR, grFin]
       rw [Finset.card_image_of_injective _ (fun _ _ h => gatedEdge_inj_same G r h),
         ← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _)]
-      exact congrArg Finset.card (Finset.ext fun l => by
-        simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
-          Finset.mem_filter, Finset.mem_univ])
+      exact congrArg Finset.card (Finset.ext fun l => by simp)
     simp_rw [hcard_r]
     rw [← Finset.card_biUnion]
     · dsimp only [gUsedCount]
@@ -629,28 +521,22 @@ private theorem length_varTour (α : Fin m → Bool) (S : Finset (Fin k))
         ((List.Nodup.consecutivePairs ((pairwise_lt_chainNodes G S).imp ne_of_lt)).filter _)]
       refine congrArg Finset.card (Finset.ext fun p => ?_)
       simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, grFin, Finset.mem_image,
-        Finset.mem_filter]
-      simp only [List.mem_toFinset, List.mem_filter, isUsedEdge, decide_eq_true_eq]
+        Finset.mem_filter, List.mem_toFinset, List.mem_filter, isUsedEdge, decide_eq_true_eq]
       constructor
       · rintro ⟨r, l, hp_in, rfl⟩
-        obtain ⟨wt, he⟩ := gatedEdge_spec G r l
-        exact ⟨hp_in, by
-          rw [he]
-          rfl⟩
+        obtain ⟨_, he⟩ := gatedEdge_spec G r l
+        exact ⟨hp_in, he ▸ rfl⟩
       · rintro ⟨hp_in, hsome⟩
-        rcases he : G.edge p.1 p.2 with _ | ⟨wt, _ | r⟩
+        rcases he : G.edge p.1 p.2 with _ | ⟨_, _ | r⟩
         · exact Bool.noConfusion (he ▸ hsome)
         · exact Bool.noConfusion (he ▸ hsome)
         · obtain ⟨l, _, hl⟩ := findGatedIdx_of_edge G he
           exact ⟨r, l, hl.symm ▸ hp_in, hl⟩
     · intro r₁ _ r₂ _ hne
-      change Disjoint _ _
-      rw [Finset.disjoint_left]
-      intro p hp1 hp2
+      refine Finset.disjoint_left.2 fun p hp1 hp2 => ?_
       obtain ⟨l₁, _, rfl⟩ := Finset.mem_image.1 hp1
       obtain ⟨l₂, _, heq⟩ := Finset.mem_image.1 hp2
       exact hne (gatedEdge_gate_eq G heq.symm)
-  -- Sum the block identities over `r : Fin m`.
   dsimp only [varTour]
   rw [List.length_flatMap, ← List.sum_toFinset _ (List.nodup_finRange m), List.toFinset_finRange,
     ← hsum_gUsedR, Finset.mul_sum, ← Finset.sum_add_distrib]
@@ -679,6 +565,10 @@ section ChainAndWeight
 
 variable [CommSemiring K]
 
+private theorem hcAllow_of_label {x y : HCVertex k m (segCount G)} {w : Fin n ⊕ K}
+    (h : hcEdgeLabel G x y = some w) : hcAllow G x y :=
+  show (hcEdgeLabel G x y).isSome = true from h ▸ rfl
+
 private theorem hcMatrix_eq_one_of_label_one
     {x y : HCVertex k m (segCount G)} (h : hcEdgeLabel G x y = some (.inr 1)) :
     hcMatrix G x y = 1 := by
@@ -690,11 +580,7 @@ private theorem isChain_masterBlock (S : Finset (Fin k)) (i : Fin k) :
     List.IsChain (fun a b => hcEdgeLabel G a b = some (.inr 1))
       (masterBlock G S i ++ [nextMaster i]) := by
   dsimp only [masterBlock]
-  by_cases hi : i ∈ S
-  · rw [ite_eq_left hi]
-    simp [hcEdgeLabel]
-  · rw [ite_eq_right hi]
-    simp [hcEdgeLabel]
+  split_ifs <;> simp [hcEdgeLabel]
 
 /-- Every edge of `masterTour G S ++ [.src]` has label `some (.inr 1)`. -/
 private theorem isChain_masterTour (S : Finset (Fin k)) :
@@ -716,126 +602,101 @@ private theorem masterTour_cons (S : Finset (Fin k)) :
 
 /-- Reverse 4-edge switch traversal `varSpine r j₁ → varSw r l 2 → 1 → 0 → varSpine r j₂`. -/
 private theorem isChain_varSw_rev {r : Fin m} {l : Fin (segCount G r)}
-    {j₁ j₂ : Fin (max 1 (segCount G r) + 1)} {rest : List (HCVertex k m (segCount G))}
-    (h0 : segCount G r ≠ 0)
+    {j₁ j₂ : Fin (max 1 (segCount G r) + 1)} (h0 : segCount G r ≠ 0)
     (hj₁ : l.val = j₁.val ∨ l.val + 1 = j₁.val)
-    (hj₂ : j₂ = spineLeft l ∨ j₂ = spineRight l)
-    (hrest : List.IsChain (fun a b => hcEdgeLabel G a b = some (.inr 1)) (.varSpine r j₂ :: rest)) :
+    (hj₂ : j₂ = spineLeft l ∨ j₂ = spineRight l) :
     List.IsChain (fun a b => hcEdgeLabel G a b = some (.inr 1))
-      (.varSpine r j₁ :: .varSw r l 2 :: .varSw r l 1 :: .varSw r l 0 ::
-        .varSpine r j₂ :: rest) := by
-  simp only [List.isChain_cons_cons]
-  refine ⟨?_, ?_, ?_, ?_, hrest⟩
-  · dsimp only [hcEdgeLabel]
-    rw [ite_eq_right (fun h => varBot_ne_varSw G r r l 2 h.1.symm), ite_eq_right h0]
-    exact ite_eq_left ⟨rfl, rfl, hj₁⟩
-  · exact ite_eq_left (Or.inl rfl)
-  · exact ite_eq_left (Or.inl rfl)
-  · exact ite_eq_left (Or.inr (hj₂.imp (congrArg (HCVertex.varSpine r))
-      (congrArg (HCVertex.varSpine r))))
+      [.varSpine r j₁, .varSw r l 2, .varSw r l 1, .varSw r l 0, .varSpine r j₂] := by
+  simp only [List.isChain_cons_cons, List.isChain_singleton, and_true]
+  refine ⟨?_, ite_eq_left (Or.inl rfl), ite_eq_left (Or.inl rfl),
+    ite_eq_left (Or.inr (hj₂.imp (congrArg (HCVertex.varSpine r))
+      (congrArg (HCVertex.varSpine r))))⟩
+  dsimp only [hcEdgeLabel]
+  rw [ite_eq_right (fun h => varBot_ne_varSw G r r l 2 h.1.symm), ite_eq_right h0]
+  exact ite_eq_left ⟨rfl, rfl, hj₁⟩
 
 /-- Every edge of `varBlock G α S r ++ [varBot G.pos r]` has label `some (.inr 1)`. -/
 private theorem isChain_varBlock (α : Fin m → Bool) (S : Finset (Fin k)) (r : Fin m) :
     List.IsChain (fun a b => hcEdgeLabel G a b = some (.inr 1))
       (varBlock G α S r ++ [varBot G.pos r]) := by
+  let R (a b : HCVertex k m (segCount G)) : Prop := hcEdgeLabel G a b = some (.inr 1)
+  change List.IsChain R (varBlock G α S r ++ [varBot G.pos r])
+  have htop {y} (hy : y = .varSpine r 0 ∨ y = .varSpine r (spineLast r)) : R (.varTop r) y := by
+    dsimp only [R, hcEdgeLabel]
+    exact ite_eq_left hy
+  have hbot {j} (hj : j = 0 ∨ j = spineLast r) : R (.varSpine r j) (varBot G.pos r) := by
+    dsimp only [R, hcEdgeLabel]
+    exact ite_eq_left ⟨rfl, hj⟩
+  have hsegs : ∀ (N : ℕ) (node : Fin (N + 1) → HCVertex k m (segCount G))
+      (seg : Fin N → List (HCVertex k m (segCount G))),
+      (∀ i : Fin N, ∃ mid, seg i = mid ++ [node i.succ] ∧
+        List.IsChain R (node i.castSucc :: mid ++ [node i.succ])) →
+      R (node (Fin.last N)) (varBot G.pos r) →
+      List.IsChain R (node 0 :: (List.finRange N).flatMap seg ++ [varBot G.pos r]) := by
+    intro N
+    induction N with
+    | zero =>
+      intro node _ _ hend
+      exact List.isChain_cons_cons.2 ⟨hend, List.isChain_singleton _⟩
+    | succ N ih =>
+      intro node seg hstep hend
+      obtain ⟨mid, hseg0, hch0⟩ := hstep 0
+      rw [show node 0 :: (List.finRange (N + 1)).flatMap seg ++ [varBot G.pos r] =
+          (node 0 :: mid) ++ node (Fin.succ 0) ::
+            ((List.finRange N).flatMap (seg ∘ Fin.succ) ++ [varBot G.pos r]) by
+        simp only [List.finRange_succ, List.flatMap_cons, List.flatMap_map, hseg0,
+          List.cons_append, List.append_assoc, List.nil_append, Function.comp_def]]
+      exact List.isChain_split.2 ⟨hch0, ih (node ∘ Fin.succ) (seg ∘ Fin.succ)
+        (fun i => hstep i.succ) hend⟩
   dsimp only [varBlock]
   rw [List.cons_append]
-  have htop_step {y} (hy : y = .varSpine r 0 ∨ y = .varSpine r (spineLast r)) :
-      hcEdgeLabel G (.varTop r) y = some (.inr 1) := by
-    dsimp only [hcEdgeLabel]
-    exact ite_eq_left hy
-  have hbot_step {j} (hj : j = 0 ∨ j = spineLast r) :
-      hcEdgeLabel G (.varSpine r j) (varBot G.pos r) = some (.inr 1) := by
-    dsimp only [hcEdgeLabel]
-    exact ite_eq_left ⟨rfl, hj⟩
   by_cases h0 : segCount G r = 0
-  · -- Empty diamond (`segCount G r = 0`): direct bridge between `0` and `spineLast r`.
-    rw [ite_eq_left h0]
-    cases α r with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append]
-      simp only [List.isChain_cons_cons, List.isChain_singleton, and_true]
-      exact ⟨htop_step (Or.inr rfl), by
-        dsimp only [hcEdgeLabel]
-        rw [ite_eq_right (fun h => varBot_ne_varSpine G r r 0 h.1.symm), ite_eq_left h0]
-        exact ite_eq_left (Or.inr ⟨rfl, rfl⟩), hbot_step (Or.inl rfl)⟩
+  · cases α r <;> simp only [h0, Bool.false_eq_true, ↓reduceIte, List.cons_append,
+      List.nil_append, List.isChain_cons_cons, List.isChain_singleton, and_true]
+    · refine ⟨htop (Or.inr rfl), ?_, hbot (Or.inl rfl)⟩
+      dsimp only [R, hcEdgeLabel]
+      rw [ite_eq_right (fun h => varBot_ne_varSpine G r r 0 h.1.symm), ite_eq_left h0]
+      exact ite_eq_left (Or.inr ⟨rfl, rfl⟩)
+    · refine ⟨htop (Or.inl rfl), ?_, hbot (Or.inr rfl)⟩
+      dsimp only [R, hcEdgeLabel]
+      rw [ite_eq_right (fun h => varBot_ne_varSpine G r r (spineLast r) h.1.symm), ite_eq_left h0]
+      exact ite_eq_left (Or.inl ⟨rfl, rfl⟩)
+  · cases α r with
     | true =>
-      simp only [↓reduceIte, List.cons_append, List.nil_append]
-      simp only [List.isChain_cons_cons, List.isChain_singleton, and_true]
-      exact ⟨htop_step (Or.inl rfl), by
-        dsimp only [hcEdgeLabel]
-        rw [ite_eq_right (fun h => varBot_ne_varSpine G r r (spineLast r) h.1.symm), ite_eq_left h0]
-        exact ite_eq_left (Or.inl ⟨rfl, rfl⟩), hbot_step (Or.inr rfl)⟩
-  · rw [ite_eq_right h0]
-    cases α r with
-    | true =>
-      -- `α r = true`: induct over remaining suffix length `d` along L→R traversal.
-      rw [ite_eq_left rfl, List.cons_append, List.isChain_cons_cons]
-      refine ⟨htop_step (Or.inl rfl), ?_⟩
-      have hsuf : ∀ (d : ℕ) (hd : d ≤ segCount G r),
-          List.IsChain (fun a b => hcEdgeLabel G a b = some (.inr 1))
-            (.varSpine r ⟨segCount G r - d, by omega⟩ ::
-              (((List.finRange (segCount G r)).drop (segCount G r - d)).flatMap
-                (varSegTrue G S r) ++ [varBot G.pos r])) := fun d => by
-        induction d with
-        | zero =>
-          intro _
-          have hdrop : (List.finRange (segCount G r)).drop (segCount G r - 0) = [] := by
-            rw [Nat.sub_zero, List.drop_eq_nil_iff, List.length_finRange]
-          rw [hdrop, List.flatMap_nil, List.nil_append, List.isChain_cons_cons]
-          have hlast_eq : (⟨segCount G r - 0, by omega⟩ : Fin (max 1 (segCount G r) + 1)) =
-              spineLast r := Fin.ext (by
-            simp only [Fin.val_last]
-            omega)
-          exact ⟨hbot_step (Or.inr hlast_eq), List.isChain_singleton _⟩
-        | succ d ih =>
-          intro hd
-          let l : Fin (segCount G r) := ⟨segCount G r - (d + 1), by omega⟩
-          have hidx : segCount G r - (d + 1) + 1 = segCount G r - d := by omega
-          rw [List.drop_eq_getElem_cons (List.length_finRange.symm ▸ by omega),
-            List.getElem_finRange, Fin.cast_mk, hidx, List.flatMap_cons, List.append_assoc]
-          have hsp : spineRight l = ⟨segCount G r - d, by omega⟩ := Fin.ext hidx
-          dsimp only [varSegTrue]
-          rw [hsp, List.append_assoc, List.singleton_append]
+      rw [ite_eq_left rfl, ite_eq_right h0, List.cons_append]
+      have hbody := hsegs (segCount G r) (fun j => .varSpine r ⟨j.val, by omega⟩) (varSegTrue G S r)
+        (fun l => by
+          refine ⟨_, rfl, ?_⟩
           by_cases hu : isUsedEdge G S (gatedEdge G r l) = true
-          · rw [ite_eq_left hu, List.nil_append, List.isChain_cons_cons]
-            refine ⟨?_, ih (by omega)⟩
-            dsimp only [hcEdgeLabel]
+          · rw [ite_eq_left hu, List.singleton_append, List.isChain_cons_cons]
+            refine ⟨?_, List.isChain_singleton _⟩
+            dsimp only [R, hcEdgeLabel]
             rw [ite_eq_right (fun h => varBot_ne_varSpine G r r _ h.1.symm), ite_eq_right h0]
-            exact ite_eq_left ⟨rfl, by omega⟩
-          · rw [ite_eq_right hu, List.cons_append, List.cons_append, List.cons_append,
-              List.nil_append]
-            exact isChain_varSw_rev G h0 (Or.inl rfl) (Or.inr hsp.symm) (ih (by omega))
-      simpa only [Fin.mk_zero, Nat.sub_self, List.drop_zero] using hsuf (segCount G r) le_rfl
+            exact ite_eq_left ⟨rfl, rfl⟩
+          · rw [ite_eq_right hu]
+            exact isChain_varSw_rev G h0 (Or.inl rfl) (Or.inr rfl))
+        (hbot (Or.inr (Fin.ext (by simp only [Fin.val_last]; omega))))
+      exact List.isChain_cons_cons.2 ⟨htop (Or.inl rfl), hbody⟩
     | false =>
-      -- `α r = false`: induct over prefix length `t` along reversed R→L traversal.
-      rw [ite_eq_right (by decide), List.cons_append, List.isChain_cons_cons]
-      refine ⟨htop_step (Or.inr rfl), ?_⟩
-      have hpre : ∀ (t : ℕ) (ht : t ≤ segCount G r),
-          List.IsChain (fun a b => hcEdgeLabel G a b = some (.inr 1))
-            (.varSpine r ⟨t, by omega⟩ ::
-              ((((List.finRange (segCount G r)).take t).reverse).flatMap (varSegFalse G r) ++
-                [varBot G.pos r])) := fun t => by
-        induction t with
-        | zero =>
-          intro _
-          simp [hbot_step (Or.inl rfl)]
-        | succ t ih =>
-          intro ht
-          rw [List.take_add_one, List.getElem?_eq_getElem (List.length_finRange.symm ▸ by omega),
-            Option.toList_some, List.getElem_finRange, List.reverse_append, List.reverse_singleton,
-            List.singleton_append, List.flatMap_cons, List.append_assoc]
-          dsimp only [varSegFalse]
-          simp only [List.cons_append, List.nil_append]
-          exact isChain_varSw_rev G h0 (Or.inr rfl) (Or.inl rfl) (ih (by omega))
-      have htake : (List.finRange (segCount G r)).take (segCount G r) =
-          List.finRange (segCount G r) :=
-        List.take_of_length_le (by rw [List.length_finRange])
-      have hlast_eq : (⟨segCount G r, by omega⟩ : Fin (max 1 (segCount G r) + 1)) =
-          spineLast r := Fin.ext (by
-        simp only [Fin.val_last]
-        omega)
-      simpa only [htake, hlast_eq] using hpre (segCount G r) le_rfl
+      rw [ite_eq_right (by decide), ite_eq_right h0, List.cons_append]
+      have hbody := hsegs (segCount G r) (fun j => .varSpine r ⟨segCount G r - j.val, by omega⟩)
+        (varSegFalse G r) (fun i => by
+          let l : Fin (segCount G r) := ⟨segCount G r - 1 - i.val, by omega⟩
+          have hleft : spineLeft l = ⟨segCount G r - i.succ.val, by omega⟩ :=
+            Fin.ext (by simp only [Fin.val_succ, l]; omega)
+          have hright : spineRight l = ⟨segCount G r - i.castSucc.val, by omega⟩ :=
+            Fin.ext (by simp only [Fin.val_castSucc, l]; omega)
+          exact ⟨[.varSw r l 2, .varSw r l 1, .varSw r l 0],
+            by simp only [varSegFalse, l, hleft, List.cons_append, List.nil_append],
+            by simpa only [List.cons_append, List.nil_append, hleft, hright] using
+              isChain_varSw_rev G (l := l) (j₁ := spineRight l) (j₂ := spineLeft l) h0
+                (Or.inr rfl) (Or.inl rfl)⟩)
+        (hbot (Or.inl (Fin.ext (by simp only [Fin.val_last, Nat.sub_self, Fin.val_zero]))))
+      have hnode0 : (⟨segCount G r - (0 : Fin (segCount G r + 1)).val, by omega⟩ :
+          Fin (max 1 (segCount G r) + 1)) = spineLast r :=
+        Fin.ext (by simp only [Fin.val_last, Fin.val_zero, Nat.sub_zero]; omega)
+      rw [hnode0] at hbody
+      exact List.isChain_cons_cons.2 ⟨htop (Or.inr rfl), hbody⟩
 
 /-- Every edge of `varTour G α S ++ [.master ⟨0, G.pos⟩]` has label `some (.inr 1)`. -/
 private theorem isChain_varTour (α : Fin m → Bool) (S : Finset (Fin k)) :
@@ -848,25 +709,13 @@ private theorem isChain_varTour (α : Fin m → Bool) (S : Finset (Fin k)) :
 omit [CommSemiring K] in
 private theorem varTour_append_master_cons (α : Fin m → Bool) (S : Finset (Fin k)) :
     ∃ rest, varTour G α S ++ masterTour G S = afterSnk G.pos :: rest := by
+  dsimp only [afterSnk, varTour]
   by_cases hm : 0 < m
-  · dsimp only [varTour]
-    rw [finRange_eq_cons_of_pos m hm, List.flatMap_cons, List.append_assoc]
-    have ha : afterSnk (sc := segCount G) G.pos = .varTop ⟨0, hm⟩ := by
-      dsimp only [afterSnk]
-      rw [dite_eq_left hm]
-    rw [ha]
+  · rw [dite_eq_left hm, finRange_eq_cons_of_pos m hm, List.flatMap_cons, List.append_assoc]
     exact ⟨_, rfl⟩
-  · have hm0 : m = 0 := by omega
-    have hnil : varTour G α S = [] := by
-      dsimp only [varTour]
-      have : List.finRange m = [] := by
-        rw [List.eq_nil_iff_length_eq_zero, List.length_finRange, hm0]
-      rw [this, List.flatMap_nil]
-    rw [hnil, List.nil_append]
-    have ha : afterSnk (sc := segCount G) G.pos = .master ⟨0, G.pos⟩ := by
-      dsimp only [afterSnk]
-      rw [dite_eq_right hm]
-    rw [ha]
+  · have hnil : List.finRange m = [] :=
+      List.eq_nil_iff_length_eq_zero.2 (List.length_finRange ▸ Nat.eq_zero_of_not_pos hm)
+    rw [dite_eq_right hm, hnil, List.flatMap_nil, List.nil_append]
     exact masterTour_cons G S
 
 /-- Single-edge chain validity and weight product for `dagEdgeBody G u v`. -/
@@ -884,14 +733,7 @@ private theorem dagEdgeBody_chain_and_prod (α : Fin m → Bool) {u v : Fin (k +
   have hv_cases : (∃ j : Fin k, v = G.internal j) ∨ v = G.snk :=
     if hle : v.val ≤ k then
       Or.inl ⟨⟨v.val - 1, by omega⟩, Fin.ext (Nat.sub_add_cancel (by omega)).symm⟩
-    else Or.inr (Fin.ext (by
-      have := v.isLt
-      dsimp only [snk, Fin.last]
-      omega))
-  have hallow {a b : HCVertex k m (segCount G)} {w : Fin n ⊕ K}
-      (h : hcEdgeLabel G a b = some w) : hcAllow G a b :=
-    show (hcEdgeLabel G a b).isSome = true from h ▸ rfl
-  -- Handle the target segment `dagTargetSeg v` entering from any predecessor `x` with weight `w`.
+    else Or.inr (Fin.ext (by dsimp only [snk, Fin.last]; omega))
   have hd_chain (w : Fin n ⊕ K) (x : HCVertex k m (segCount G))
       (hx : hcEdgeLabel G x (dagDstV v) = some w) :
       ∃ pre',
@@ -902,47 +744,34 @@ private theorem dagEdgeBody_chain_and_prod (α : Fin m → Bool) {u v : Fin (k +
     rcases hv_cases with ⟨j, rfl⟩ | rfl
     · rw [dagTargetSeg_internal, dagSrcV_internal]
       rw [dagDstV_internal] at hx
-      refine ⟨[.dagIn j], rfl, ?_, ?_⟩
-      · simp only [List.cons_append, List.nil_append, List.isChain_cons_cons,
-          List.isChain_singleton, and_true]
-        exact ⟨hallow hx, hallow (ite_eq_left rfl)⟩
-      · simp only [List.cons_append, List.nil_append, listEdgeProd, mul_one]
-        have hio : hcEdgeLabel G (.dagIn j) (.dagOut j) = some (.inr 1) := ite_eq_left rfl
-        rw [hcMatrix_eq_of_label G hx, hcMatrix_eq_one_of_label_one G hio, mul_one]
+      have hio : hcEdgeLabel G (.dagIn j) (.dagOut j) = some (.inr 1) := ite_eq_left rfl
+      refine ⟨[.dagIn j], rfl,
+        by simpa only [List.cons_append, List.nil_append, List.isChain_cons_cons,
+          List.isChain_singleton, and_true] using ⟨hcAllow_of_label G hx, hcAllow_of_label G hio⟩,
+        by simp only [List.cons_append, List.nil_append, listEdgeProd, mul_one,
+          hcMatrix_eq_of_label G hx, hcMatrix_eq_one_of_label_one G hio]⟩
     · rw [dagTargetSeg_snk, dagSrcV_snk]
       rw [dagDstV_snk] at hx
-      refine ⟨[], rfl, ?_, ?_⟩
-      · simp only [List.cons_append, List.nil_append, List.isChain_cons_cons,
-          List.isChain_singleton, and_true]
-        exact hallow hx
-      · simp only [List.cons_append, List.nil_append, listEdgeProd, mul_one]
-        exact hcMatrix_eq_of_label G hx
-  -- Dispatch on whether the DAG edge `(u, v)` is ungated or gated by variable `r`.
+      exact ⟨[], rfl, List.isChain_cons_cons.2 ⟨hcAllow_of_label G hx, List.isChain_singleton _⟩, by
+        simp only [List.cons_append, List.nil_append, listEdgeProd, mul_one,
+          hcMatrix_eq_of_label G hx]⟩
   cases g with
   | none =>
     have hlab : hcEdgeLabel G (dagSrcV u) (dagDstV v) = some wt := by
       rcases hu_cases with rfl | ⟨i, rfl⟩ <;> rcases hv_cases with ⟨j, rfl⟩ | rfl
       · simp only [dagSrcV_src, dagDstV_internal, hcEdgeLabel, hedge]
-      · dsimp only [src, snk] at hedge
-        rw [G.no_st] at hedge
-        cases hedge
+      · exact nomatch G.no_st.symm.trans hedge
       · simp only [dagSrcV_internal, dagDstV_internal, hcEdgeLabel, hedge]
       · simp only [dagSrcV_internal, dagDstV_snk, hcEdgeLabel, hedge]
     obtain ⟨pre', hpre', hch', hpr'⟩ := hd_chain wt (dagSrcV u) hlab
-    refine ⟨pre', by
-      dsimp only [dagEdgeBody]
-      rw [hedge, List.nil_append, hpre'], hch',
-      hpr'.trans (by
-        dsimp only [edgeWeight]
-        rw [hedge])⟩
+    exact ⟨pre', by simp only [dagEdgeBody, hedge, List.nil_append, hpre'], hch',
+      hpr'.trans (by simp only [edgeWeight, hedge])⟩
   | some r =>
-    have hαr : α r = true := hact_g r rfl
     obtain ⟨l, hf, hl⟩ := findGatedIdx_of_edge G (p := (u, v)) hedge
     have hwt_eq : gatedEdgeWeight G r l = wt := gatedEdgeWeight_eq G hl hedge
     have hlab0 : hcEdgeLabel G (dagSrcV u) (.varSw r l 0) = some wt := by
-      rcases hu_cases with rfl | ⟨i, rfl⟩
-      · rw [dagSrcV_src, hcEdgeLabel, ite_eq_left ⟨rfl, congrArg Prod.fst hl⟩, hwt_eq]
-      · rw [dagSrcV_internal, hcEdgeLabel, ite_eq_left ⟨rfl, congrArg Prod.fst hl⟩, hwt_eq]
+      rcases hu_cases with rfl | ⟨i, rfl⟩ <;>
+        simp only [dagSrcV_src, dagSrcV_internal, hcEdgeLabel, hl, hwt_eq, and_self, ↓reduceIte]
     have hlab01 : hcEdgeLabel G (.varSw r l 0) (.varSw r l 1) = some (.inr 1) :=
       ite_eq_left (Or.inl rfl)
     have hlab12 : hcEdgeLabel G (.varSw r l 1) (.varSw r l 2) = some (.inr 1) :=
@@ -950,18 +779,17 @@ private theorem dagEdgeBody_chain_and_prod (α : Fin m → Bool) {u v : Fin (k +
     have hlab2 : hcEdgeLabel G (.varSw r l 2) (dagDstV v) = some (.inr 1) :=
       ite_eq_left (Or.inr (congrArg dagDstV (congrArg Prod.snd hl).symm))
     obtain ⟨pre', hpre', hch', hpr'⟩ := hd_chain (.inr 1) (.varSw r l 2) hlab2
-    refine ⟨[.varSw r l 0, .varSw r l 1, .varSw r l 2] ++ pre', ?_, ?_, ?_⟩
-    · dsimp only [dagEdgeBody]
-      rw [hedge]
-      dsimp only
-      rw [hf, hpre', List.append_assoc]
-    · simp only [List.cons_append, List.nil_append, List.isChain_cons_cons] at hch' ⊢
-      exact ⟨hallow hlab0, hallow hlab01, hallow hlab12, hch'⟩
-    · simp only [List.cons_append, List.nil_append, listEdgeProd] at hpr' ⊢
-      rw [hcMatrix_eq_of_label G hlab0, hcMatrix_eq_one_of_label_one G hlab01,
-        hcMatrix_eq_one_of_label_one G hlab12, hpr']
-      simp only [Sum.elim_inr, map_one, mul_one, edgeWeight, hedge]
-      exact (ite_eq_left hαr).symm
+    refine ⟨[.varSw r l 0, .varSw r l 1, .varSw r l 2] ++ pre',
+      by simp only [dagEdgeBody, hedge, hf, hpre', List.append_assoc],
+      by
+        simp only [List.cons_append, List.nil_append, List.isChain_cons_cons] at hch' ⊢
+        exact ⟨hcAllow_of_label G hlab0, hcAllow_of_label G hlab01,
+          hcAllow_of_label G hlab12, hch'⟩,
+      by
+        simp only [List.cons_append, List.nil_append, listEdgeProd] at hpr' ⊢
+        simp only [hcMatrix_eq_of_label G hlab0, hcMatrix_eq_one_of_label_one G hlab01,
+          hcMatrix_eq_one_of_label_one G hlab12, hpr', Sum.elim_inr, map_one, mul_one,
+          edgeWeight, hedge, ite_eq_left (hact_g r rfl)]⟩
 
 /-- Chain validity and exact weight-product identity on the DAG tour segment. -/
 private theorem dagTour_chain_and_prod (α : Fin m → Bool) (S : Finset (Fin k))
@@ -969,7 +797,6 @@ private theorem dagTour_chain_and_prod (α : Fin m → Bool) (S : Finset (Fin k)
     List.IsChain (hcAllow G) (dagTour G S ++ [afterSnk G.pos]) ∧
     listEdgeProd (fun a b => hcMatrix G a b) (dagTour G S ++ [afterSnk G.pos]) =
       G.pathWeight α S := by
-  -- Prove the chain and product identity by induction on any strictly increasing active tail `L`.
   have haux : ∀ (L : List (Fin (k + 2))) (hne : L ≠ []),
       L.Pairwise (· < ·) → List.IsChain (G.IsActiveEdge α) L → L.getLast hne = G.snk →
       let tour := dagSrcV (sc := segCount G) (L.head hne) ::
@@ -983,18 +810,17 @@ private theorem dagTour_chain_and_prod (α : Fin m → Bool) (S : Finset (Fin k)
       intro hne hpw hch hlast
       cases rest with
       | nil =>
-        have husnk : u = G.snk := hlast
-        subst husnk
-        simp only [List.head_cons, List.tail_cons, List.zip_nil_right, List.flatMap_nil,
-          List.singleton_append, dagSrcV_snk]
-        simp only [List.isChain_cons_cons, List.isChain_singleton, and_true, listEdgeProd, mul_one]
+        subst hlast
         have hlab : hcEdgeLabel G .snk (afterSnk G.pos) = some (.inr 1) := ite_eq_left rfl
-        exact ⟨show (hcEdgeLabel G .snk (afterSnk G.pos)).isSome = true from hlab ▸ rfl,
-          hcMatrix_eq_one_of_label_one G hlab⟩
+        simpa only [List.head_cons, List.tail_cons, List.zip_nil_right, List.flatMap_nil,
+          List.singleton_append, dagSrcV_snk, List.isChain_cons_cons, List.isChain_singleton,
+          and_true, listEdgeProd, mul_one] using
+          ⟨hcAllow_of_label G hlab, hcMatrix_eq_one_of_label_one G hlab⟩
       | cons v tl =>
         rw [List.isChain_cons_cons] at hch
         obtain ⟨ih_ch, ih_prod⟩ := ih (List.cons_ne_nil v tl) (List.pairwise_cons.1 hpw).2 hch.2
           (by simpa only [List.getLast_cons (List.cons_ne_nil v tl)] using hlast)
+        dsimp only [List.head_cons] at ih_ch ih_prod
         obtain ⟨pre, hpre, hch_pre, hpr_pre⟩ := dagEdgeBody_chain_and_prod G α
           ((List.pairwise_cons.1 hpw).1 v List.mem_cons_self) hch.1
         have hstep_list :
@@ -1009,18 +835,14 @@ private theorem dagTour_chain_and_prod (α : Fin m → Bool) (S : Finset (Fin k)
             List.cons_append, List.append_assoc]
           rfl
         dsimp only [List.head_cons, listEdgeProd]
-        rw [hstep_list]
-        refine ⟨List.isChain_split.2 ⟨hch_pre, ih_ch⟩, ?_⟩
-        rw [listEdgeProd_append_mid, hpr_pre]
-        exact congrArg (G.edgeWeight α u v * ·) ih_prod
+        rw [hstep_list, listEdgeProd_append_mid, hpr_pre]
+        exact ⟨List.isChain_split.2 ⟨hch_pre, ih_ch⟩, congrArg (G.edgeWeight α u v * ·) ih_prod⟩
   have hne : G.chainNodes S ≠ [] :=
-    List.ne_nil_of_length_pos (by
-      have := chainNodes_length_ge_two G S
-      omega)
-  have hlast : (G.chainNodes S).getLast hne = G.snk :=
-    (List.getLast_eq_getElem hne).trans (chainNodes_getElem_last G S)
+    List.ne_nil_of_length_pos
+      (Nat.lt_of_lt_of_le (by decide : 0 < 2) (chainNodes_length_ge_two G S))
   simpa only [show (G.chainNodes S).head hne = G.src from rfl, dagSrcV_src, dagTour,
-    pathWeight] using haux (G.chainNodes S) hne (pairwise_lt_chainNodes G S) hact hlast
+    pathWeight] using haux (G.chainNodes S) hne (pairwise_lt_chainNodes G S) hact
+      ((List.getLast_eq_getElem hne).trans (chainNodes_getElem_last G S))
 
 /-- Full cyclic tour `tourList G α S ++ [.src]` uses only allowed edges and has edge-weight
 product equal to `G.pathWeight α S`. -/
@@ -1029,34 +851,26 @@ private theorem tourList_chain_and_prod (α : Fin m → Bool) (S : Finset (Fin k
     List.IsChain (hcAllow G) (tourList G α S ++ [.src]) ∧
     listEdgeProd (fun a b => hcMatrix G a b) (tourList G α S ++ [.src]) = G.pathWeight α S := by
   have ⟨hdag_ch, hdag_pr⟩ := dagTour_chain_and_prod G α S hact
-  have hvar_ch := isChain_varTour G α S
-  have hmas_ch := isChain_masterTour G S
   obtain ⟨restM, hmas_hd⟩ := masterTour_cons G S
-  -- Concatenate the unit-weight variable-diamond and master-chain segments.
   have hvm_lab : List.IsChain (fun a b => hcEdgeLabel G a b = some (.inr 1))
       (varTour G α S ++ masterTour G S ++ [.src]) := by
-    rw [List.append_assoc, hmas_hd, List.cons_append]
+    have hmas_ch := isChain_masterTour G S
     rw [hmas_hd, List.cons_append] at hmas_ch
-    exact List.isChain_split.2 ⟨hvar_ch, hmas_ch⟩
+    rw [List.append_assoc, hmas_hd, List.cons_append]
+    exact List.isChain_split.2 ⟨isChain_varTour G α S, hmas_ch⟩
   have hvm_allow : List.IsChain (hcAllow G) (varTour G α S ++ masterTour G S ++ [.src]) :=
-    hvm_lab.imp fun _ _ h => by
-      dsimp only [hcAllow]
-      rw [h]
-      rfl
+    hvm_lab.imp fun _ _ h => hcAllow_of_label G h
   have hvm_prod : listEdgeProd (fun a b => hcMatrix G a b)
       (varTour G α S ++ masterTour G S ++ [.src]) = 1 :=
     listEdgeProd_eq_one_of_isChain (hvm_lab.imp fun _ _ h => hcMatrix_eq_one_of_label_one G h)
-  -- Join the DAG tour segment to `varTour ++ masterTour ++ [.src]` at `afterSnk G.pos`.
   obtain ⟨restVM, hvm_hd⟩ := varTour_append_master_cons G α S
-  have hsplit :
-      tourList G α S ++ [.src] = dagTour G S ++ (afterSnk G.pos :: (restVM ++ [.src])) := by
+  rw [hvm_hd, List.cons_append] at hvm_allow hvm_prod
+  rw [show tourList G α S ++ [.src] = dagTour G S ++ (afterSnk G.pos :: (restVM ++ [.src])) by
     dsimp only [tourList]
     rw [List.append_assoc, List.append_assoc, ← List.append_assoc (varTour G α S), hvm_hd,
-      List.cons_append]
-  rw [hvm_hd, List.cons_append] at hvm_allow hvm_prod
-  rw [hsplit]
-  refine ⟨List.isChain_split.2 ⟨hdag_ch, hvm_allow⟩, ?_⟩
-  rw [listEdgeProd_append_mid, hdag_pr, hvm_prod, mul_one]
+      List.cons_append],
+    listEdgeProd_append_mid, hdag_pr, hvm_prod, mul_one]
+  exact ⟨List.isChain_split.2 ⟨hdag_ch, hvm_allow⟩, rfl⟩
 
 /-- Permutation built from `(α, S)` via `List.formPerm`. -/
 def buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k)) :
@@ -1065,12 +879,11 @@ def buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k)) :
 
 /-- `buildTourPerm G α S` is a valid Hamiltonian cycle whenever `G.IsActivePath α S`. -/
 theorem buildTourPerm_valid (α : Fin m → Bool) (S : Finset (Fin k))
-    (hact : G.IsActivePath α S) : ValidCycle G (buildTourPerm G α S) := by
-  have hset : {a | a ∈ tourList G α S} = Set.univ :=
-    Set.eq_univ_iff_forall.2 (mem_tourList G α S)
-  refine ⟨hset ▸ (tourList_nodup G α S hact).isCycleOn_formPerm, fun x => ?_⟩
-  exact formPerm_rel_of_isChain (tourList G α S) (tourList_nodup G α S hact)
-    (mem_tourList G α S) (tourList_ne_nil G α S) (tourList_chain_and_prod G α S hact).1 x
+    (hact : G.IsActivePath α S) : ValidCycle G (buildTourPerm G α S) :=
+  ⟨(Set.eq_univ_iff_forall (s := {a | a ∈ tourList G α S}).2 (mem_tourList G α S)) ▸
+      (tourList_nodup G α S hact).isCycleOn_formPerm,
+    formPerm_rel_of_isChain (tourList G α S) (tourList_nodup G α S hact)
+      (mem_tourList G α S) (tourList_ne_nil G α S) (tourList_chain_and_prod G α S hact).1⟩
 
 omit [CommSemiring K] in
 /-- Extracting the Boolean assignment from `buildTourPerm G α S` recovers `α`. -/
@@ -1079,32 +892,26 @@ theorem extractAssign_buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))
     extractAssign G (buildTourPerm G α S) = α := by
   funext r
   obtain ⟨l₁, l₂, hl⟩ := List.append_of_mem (List.mem_finRange r)
-  have hblock_split : ∃ suf,
-      varBlock G α S r =
-        .varTop r :: (if α r then .varSpine r 0 else .varSpine r (spineLast r)) :: suf := by
-    dsimp only [varBlock]
-    by_cases h0 : segCount G r = 0
-    · rw [ite_eq_left h0]
-      cases α r <;> exact ⟨_, rfl⟩
-    · rw [ite_eq_right h0]
-      cases α r <;> exact ⟨_, rfl⟩
-  obtain ⟨suf, hsuf⟩ := hblock_split
-  have hL : tourList G α S =
-      (dagTour G S ++ l₁.flatMap (varBlock G α S)) ++
-        .varTop r :: (if α r then .varSpine r 0 else .varSpine r (spineLast r)) ::
-          (suf ++ l₂.flatMap (varBlock G α S) ++ masterTour G S) := by
-    dsimp only [tourList, varTour]
-    rw [hl, List.flatMap_append, List.flatMap_cons, hsuf]
-    simp only [List.append_assoc, List.cons_append]
-  have hstep := formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact) hL
-  dsimp only [extractAssign, buildTourPerm]
-  rw [hstep]
-  cases α r with
-  | true => simp only [↓reduceIte, decide_true]
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not]
-    intro h
-    exact (zero_ne_spineLast G r) (eq_of_heq (HCVertex.varSpine.inj h).2).symm
+  have hpair (v : HCVertex k m (segCount G))
+      (hb : ∃ suf, varBlock G α S r = .varTop r :: v :: suf) :
+      buildTourPerm G α S (.varTop r) = v := by
+    obtain ⟨suf, hb⟩ := hb
+    exact formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact)
+      (pre := dagTour G S ++ l₁.flatMap (varBlock G α S))
+      (suf := suf ++ l₂.flatMap (varBlock G α S) ++ masterTour G S) (by
+        simp only [tourList, varTour, hl, List.flatMap_append, List.flatMap_cons, hb,
+          List.append_assoc, List.cons_append])
+  dsimp only [extractAssign]
+  cases hα : α r
+  · rw [hpair (.varSpine r (spineLast r)) (by
+      simp only [varBlock, hα, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨_, rfl⟩)]
+    exact decide_eq_false fun h =>
+      zero_ne_spineLast G r (eq_of_heq (HCVertex.varSpine.inj h).2).symm
+  · rw [hpair (.varSpine r 0) (by
+      simp only [varBlock, hα, ↓reduceIte]
+      exact ⟨_, rfl⟩)]
+    exact decide_eq_true rfl
 
 omit [CommSemiring K] in
 /-- Extracting the active internal-vertex set from `buildTourPerm G α S` recovers `S`. -/
@@ -1114,36 +921,22 @@ theorem extractActive_buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))
   ext i
   simp only [extractActive, Finset.mem_filter, Finset.mem_univ, true_and]
   obtain ⟨l₁, l₂, hl⟩ := List.append_of_mem (List.mem_finRange i)
+  have hpair {pre suf a b} (hb : masterBlock G S i = pre ++ a :: b :: suf) :
+      buildTourPerm G α S a = b :=
+    formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact)
+      (pre := dagTour G S ++ varTour G α S ++ l₁.flatMap (masterBlock G S) ++ pre)
+      (suf := suf ++ l₂.flatMap (masterBlock G S)) (by
+        simp only [tourList, masterTour, hl, List.flatMap_append, List.flatMap_cons, hb,
+          List.append_assoc, List.cons_append])
   by_cases hi : i ∈ S
-  · have hL : tourList G α S =
-        (dagTour G S ++ varTour G α S ++ l₁.flatMap (masterBlock G S) ++
-          [.master i, .eqSw1 i 2]) ++
-          .eqSw1 i 1 :: .eqSw1 i 0 ::
-            ([.eqSw2 i 2, .eqSw2 i 1, .eqSw2 i 0] ++ l₂.flatMap (masterBlock G S)) := by
-      dsimp only [tourList, masterTour]
-      rw [hl, List.flatMap_append, List.flatMap_cons]
-      dsimp only [masterBlock]
-      rw [ite_eq_left hi]
-      simp only [List.append_assoc, List.cons_append, List.nil_append]
-    have hstep := formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact) hL
-    exact ⟨fun _ => hi, fun _ => hstep⟩
-  · have hL : tourList G α S =
-        (dagTour G S ++ varTour G α S ++ l₁.flatMap (masterBlock G S) ++
-          [.master i, .eqSw1 i 0]) ++
-          .eqSw1 i 1 :: .eqSw1 i 2 ::
-            ([.dagIn i, .dagOut i, .eqSw2 i 0, .eqSw2 i 1, .eqSw2 i 2] ++
-              l₂.flatMap (masterBlock G S)) := by
-      dsimp only [tourList, masterTour]
-      rw [hl, List.flatMap_append, List.flatMap_cons]
-      dsimp only [masterBlock]
-      rw [ite_eq_right hi]
-      simp only [List.append_assoc, List.cons_append, List.nil_append]
-    have hstep := formPerm_apply_of_pair (tourList G α S) (tourList_nodup G α S hact) hL
-    refine ⟨fun h => ?_, fun h => absurd h hi⟩
-    change buildTourPerm G α S (.eqSw1 i 1) = .eqSw1 i 0 at h
-    dsimp only [buildTourPerm] at h
-    rw [hstep] at h
-    cases h
+  · have h1 := hpair (pre := [.master i, .eqSw1 i 2]) (a := .eqSw1 i 1) (b := .eqSw1 i 0)
+      (suf := [.eqSw2 i 2, .eqSw2 i 1, .eqSw2 i 0])
+      (by simp only [masterBlock, hi, ↓reduceIte, List.cons_append, List.nil_append])
+    exact ⟨fun _ => hi, fun _ => h1⟩
+  · have h1 := hpair (pre := [.master i, .eqSw1 i 0]) (a := .eqSw1 i 1) (b := .eqSw1 i 2)
+      (suf := [.dagIn i, .dagOut i, .eqSw2 i 0, .eqSw2 i 1, .eqSw2 i 2])
+      (by simp only [masterBlock, hi, ↓reduceIte, List.cons_append, List.nil_append])
+    exact ⟨(fun h => nomatch h1.symm.trans h), fun h => absurd h hi⟩
 
 /-- The matrix weight product along `buildTourPerm G α S` equals `G.pathWeight α S`. -/
 theorem prod_hcMatrix_buildTourPerm (α : Fin m → Bool) (S : Finset (Fin k))

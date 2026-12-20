@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.SwitchGadget.Graph
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.List.Chain
 
 /-!
 # Structural Analysis of Valid Hamiltonian Cycles in the Switch-Gadget Graph
@@ -77,8 +75,8 @@ private theorem exists_enter_of_isCycleOn [Finite V] {σ : Perm V}
     ∃ x ∉ T, σ x ∈ T := by
   classical
   have : Fintype V := Fintype.ofFinite V
-  have hc : σ.IsCycleOn ((univ : Finset V) : Set V) := (Finset.coe_univ (α := V)).symm ▸ hσ
-  obtain ⟨t₀, _, ht₀⟩ := hc.exists_pow_eq (mem_univ b) (mem_univ a)
+  obtain ⟨t₀, _, ht₀⟩ :=
+    ((Finset.coe_univ (α := V)).symm ▸ hσ).exists_pow_eq (mem_univ b) (mem_univ a)
   have hex : ∃ t : ℕ, (σ ^ t) b ∈ T := ⟨t₀, ht₀.symm ▸ ha⟩
   set t := Nat.find hex
   have ht_mem : (σ ^ t) b ∈ T := Nat.find_spec hex
@@ -90,10 +88,8 @@ private theorem exists_enter_of_isCycleOn [Finite V] {σ : Perm V}
 
 private theorem pow_ne_self_of_isCycleOn [Fintype V] {σ : Perm V}
     (hσ : σ.IsCycleOn Set.univ) {d : ℕ} (hd0 : 0 < d) (hd : d < Fintype.card V) (x : V) :
-    (σ ^ d) x ≠ x := by
-  intro hfix
-  have hc : σ.IsCycleOn ((univ : Finset V) : Set V) := (Finset.coe_univ (α := V)).symm ▸ hσ
-  have hdvd := (hc.pow_apply_eq (mem_univ x) (n := d)).1 hfix
+    (σ ^ d) x ≠ x := fun hfix => by
+  have hdvd := (((Finset.coe_univ (α := V)).symm ▸ hσ).pow_apply_eq (mem_univ x) (n := d)).1 hfix
   have hle := Nat.le_of_dvd hd0 hdvd
   rw [Finset.card_univ] at hle
   omega
@@ -105,28 +101,16 @@ private theorem xorSwitch3 [Fintype V] {σ : Perm V}
     (hin : ∀ x, σ x = b → x = a ∨ x = c) :
     (σ b = c ∧ σ a = b ∧ σ c ≠ b ∧ ∀ x, σ x = a → x ≠ b) ∨
     (σ b = a ∧ σ c = b ∧ σ a ≠ b ∧ ∀ x, σ x = c → x ≠ b) := by
-  have hno2 : (σ ^ 2) b ≠ b := pow_ne_self_of_isCycleOn hσ (by omega) (by omega) b
-  have hinv_apply : σ (σ⁻¹ b) = b := σ.apply_symm_apply b
-  have hpre : σ⁻¹ b = a ∨ σ⁻¹ b = c := hin (σ⁻¹ b) hinv_apply
-  rcases hout with hba | hbc'
-  · right
-    have hinv_ne : σ⁻¹ b ≠ a := fun h => hno2 (by
-      rw [sq, Perm.mul_apply, hba, ← h, hinv_apply])
-    have hinv_c : σ⁻¹ b = c := hpre.resolve_left hinv_ne
-    have hcb : σ c = b := by
-      rw [← hinv_c, hinv_apply]
-    refine ⟨hba, hcb, fun h => hac (σ.injective (h.trans hcb.symm)), fun x hx hb => ?_⟩
-    subst hb
-    exact hac (hba.symm.trans hx)
-  · left
-    have hinv_ne : σ⁻¹ b ≠ c := fun h => hno2 (by
-      rw [sq, Perm.mul_apply, hbc', ← h, hinv_apply])
-    have hinv_a : σ⁻¹ b = a := hpre.resolve_right hinv_ne
-    have hab' : σ a = b := by
-      rw [← hinv_a, hinv_apply]
-    refine ⟨hbc', hab', fun h => hac (σ.injective (hab'.trans h.symm)), fun x hx hb => ?_⟩
-    subst hb
-    exact hac (hx.symm.trans hbc')
+  have hhalf : ∀ {u w : V}, u ≠ w → σ b = w → (∀ x, σ x = b → x = u ∨ x = w) →
+      σ b = w ∧ σ u = b ∧ σ w ≠ b ∧ ∀ x, σ x = u → x ≠ b := fun {u w} huw hbw hin' => by
+    have hno2 : (σ ^ 2) b ≠ b := pow_ne_self_of_isCycleOn hσ (by omega) (by omega) b
+    have hinv : σ.symm b = u := (hin' (σ.symm b) (σ.apply_symm_apply b)).resolve_right fun h =>
+      hno2 (by rw [sq, Perm.mul_apply, hbw, ← h, σ.apply_symm_apply])
+    have hub : σ u = b := (σ.symm_apply_eq.1 hinv).symm
+    exact ⟨hbw, hub, fun h => huw (σ.injective (hub.trans h.symm)),
+      fun x hx hb => huw (by rw [← hx, hb, hbw])⟩
+  exact hout.elim (fun h => Or.inr (hhalf hac.symm h fun x hx => (hin x hx).symm))
+    (fun h => Or.inl (hhalf hac h hin))
 
 end CyclePrimitives
 
@@ -156,16 +140,12 @@ private theorem eleven_le_card_hcVertex :
 private theorem dagSrcV_inj_of_le {u₁ u₂ : Fin (k + 2)} (hu₁ : u₁.val ≤ k) (hu₂ : u₂.val ≤ k)
     (h : dagSrcV (sc := segCount G) u₁ = dagSrcV (sc := segCount G) u₂) : u₁ = u₂ := by
   dsimp only [dagSrcV] at h
-  by_cases h1 : u₁.val = 0 <;> by_cases h2 : u₂.val = 0
-  · exact Fin.ext (h1.trans h2.symm)
-  · rw [dite_eq_left h1, dite_eq_right h2, dite_eq_left hu₂] at h
-    cases h
-  · rw [dite_eq_right h1, dite_eq_left hu₁, dite_eq_left h2] at h
-    cases h
-  · rw [dite_eq_right h1, dite_eq_left hu₁, dite_eq_right h2, dite_eq_left hu₂] at h
-    have hv := congrArg Fin.val (HCVertex.dagOut.inj h)
-    dsimp only at hv
-    exact Fin.ext (by omega)
+  split_ifs at h <;> first
+    | exact Fin.ext (by omega)
+    | cases h
+    | (have hv := congrArg Fin.val (HCVertex.dagOut.inj h)
+       dsimp only at hv
+       exact Fin.ext (by omega))
 
 private theorem dagSrcV_ne_varSw (u : Fin (k + 2)) (r : Fin m) (l : Fin (segCount G r))
     (p : Fin 3) : dagSrcV (sc := segCount G) u ≠ .varSw r l p := by
@@ -177,6 +157,10 @@ private theorem dagDstV_ne_varSw (v : Fin (k + 2)) (r : Fin m) (l : Fin (segCoun
   dsimp only [dagDstV]
   split_ifs <;> intro h <;> cases h
 
+private theorem varSpine_inj {r : Fin m} {j₁ j₂ : Fin (max 1 (segCount G r) + 1)}
+    (h : (HCVertex.varSpine r j₁ : HCVertex k m (segCount G)) = .varSpine r j₂) : j₁ = j₂ :=
+  eq_of_heq (HCVertex.varSpine.inj h).2
+
 variable [Zero K] [One K]
 
 private theorem hcAllow_snk {y} (h : hcAllow G .snk y) : y = afterSnk G.pos :=
@@ -185,50 +169,8 @@ private theorem hcAllow_snk {y} (h : hcAllow G .snk y) : y = afterSnk G.pos :=
 private theorem hcAllow_dagIn {i y} (h : hcAllow G (.dagIn i) y) : y = .dagOut i :=
   isSome_ite_none.1 h
 
-private theorem hcAllow_master {i y} (h : hcAllow G (.master i) y) :
-    y = .eqSw1 i 0 ∨ y = .eqSw1 i 2 :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_eqSw1_0 {i y} (h : hcAllow G (.eqSw1 i 0) y) :
-    y = .eqSw1 i 1 ∨ y = .eqSw2 i 2 :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_eqSw1_1 {i y} (h : hcAllow G (.eqSw1 i 1) y) :
-    y = .eqSw1 i 0 ∨ y = .eqSw1 i 2 :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_eqSw1_2 {i y} (h : hcAllow G (.eqSw1 i 2) y) :
-    y = .eqSw1 i 1 ∨ y = .dagIn i :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_eqSw2_0 {i y} (h : hcAllow G (.eqSw2 i 0) y) :
-    y = .eqSw2 i 1 ∨ y = nextMaster i :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_eqSw2_1 {i y} (h : hcAllow G (.eqSw2 i 1) y) :
-    y = .eqSw2 i 0 ∨ y = .eqSw2 i 2 :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_eqSw2_2 {i y} (h : hcAllow G (.eqSw2 i 2) y) :
-    y = .eqSw2 i 1 ∨ y = nextMaster i :=
-  isSome_ite_none.1 h
-
 private theorem hcAllow_varTop {r y} (h : hcAllow G (.varTop r) y) :
     y = .varSpine r 0 ∨ y = .varSpine r (spineLast r) :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_varSw_0 {r l y} (h : hcAllow G (.varSw r l 0) y) :
-    y = .varSw r l 1 ∨
-      y = .varSpine r (spineLeft l) ∨
-      y = .varSpine r (spineRight l) :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_varSw_1 {r l y} (h : hcAllow G (.varSw r l 1) y) :
-    y = .varSw r l 0 ∨ y = .varSw r l 2 :=
-  isSome_ite_none.1 h
-
-private theorem hcAllow_varSw_2 {r l y} (h : hcAllow G (.varSw r l 2) y) :
-    y = .varSw r l 1 ∨ y = dagDstV (gatedEdge G r l).2 :=
   isSome_ite_none.1 h
 
 omit [Zero K] [One K] in
@@ -260,7 +202,6 @@ private theorem hcInSpec_nextMaster (x : HCVertex k m (segCount G)) (j : Fin k) 
 
 private theorem hcAllow_hcInSpec {x y : HCVertex k m (segCount G)} (h : hcAllow G x y) :
     hcInSpec G x y := by
-  -- Dispatch on the source vertex `x` and verify every allowed outgoing target `y`.
   cases x with
   | src =>
     cases y with
@@ -273,9 +214,7 @@ private theorem hcAllow_hcInSpec {x y : HCVertex k m (segCount G)} (h : hcAllow 
     rw [hcAllow_snk G h]
     dsimp only [afterSnk]
     split_ifs <;> trivial
-  | dagIn j =>
-    rw [hcAllow_dagIn G h]
-    trivial
+  | dagIn j => exact hcAllow_dagIn G h ▸ trivial
   | dagOut j =>
     cases y with
     | eqSw2 i p =>
@@ -287,97 +226,54 @@ private theorem hcAllow_hcInSpec {x y : HCVertex k m (segCount G)} (h : hcAllow 
       exact Or.inl (by rw [hint, dagSrcV_internal])
     | _ => cases h
   | master j =>
-    rcases hcAllow_master G h with rfl | rfl
-    · exact Or.inl rfl
-    · exact Or.inl rfl
+    rcases isSome_ite_none.1 h with rfl | rfl <;> exact Or.inl rfl
   | eqSw1 j q =>
-    -- Equality coupler switch 1 outgoing edges.
-    fin_cases q
-    · rcases hcAllow_eqSw1_0 G h with rfl | rfl <;> exact Or.inl rfl
-    · rcases hcAllow_eqSw1_1 G h with rfl | rfl <;> exact Or.inr rfl
-    · rcases hcAllow_eqSw1_2 G h with rfl | rfl
-      · exact Or.inr rfl
-      · trivial
+    fin_cases q <;> rcases isSome_ite_none.1 h with rfl | rfl <;>
+      first | exact Or.inl rfl | exact Or.inr rfl | trivial
   | eqSw2 j q =>
-    -- Equality coupler switch 2 outgoing edges.
-    fin_cases q
-    · exact (hcAllow_eqSw2_0 G h).elim (fun h' => h' ▸ Or.inl rfl)
-        (fun h' => h' ▸ hcInSpec_nextMaster G _ j)
-    · exact (hcAllow_eqSw2_1 G h).elim (fun h' => h' ▸ Or.inr rfl) (fun h' => h' ▸ Or.inr rfl)
-    · exact (hcAllow_eqSw2_2 G h).elim (fun h' => h' ▸ Or.inr rfl)
-        (fun h' => h' ▸ hcInSpec_nextMaster G _ j)
+    fin_cases q <;> rcases isSome_ite_none.1 h with rfl | rfl <;>
+      first | exact Or.inl rfl | exact Or.inr rfl | exact hcInSpec_nextMaster G _ j
   | varTop r =>
-    rcases hcAllow_varTop G h with rfl | rfl
-    · exact Or.inl ⟨rfl, Or.inl rfl⟩
-    · exact Or.inl ⟨rfl, Or.inr rfl⟩
+    rcases hcAllow_varTop G h with rfl | rfl <;> simp [hcInSpec]
   | varSpine r' j' =>
-    -- Variable diamond spine edges: exit to `varBot`, empty-diamond bridge, or segment steps.
     dsimp only [hcAllow, hcEdgeLabel] at h
-    by_cases h1 : y = varBot G.pos r' ∧ (j' = 0 ∨ j' = spineLast r')
+    split_ifs at h with h1 h2 h3
     · rw [h1.1]
       dsimp only [varBot]
       split_ifs <;> trivial
-    · rw [ite_eq_right h1] at h
-      by_cases h2 : segCount G r' = 0
-      · rw [ite_eq_left h2] at h
-        rcases isSome_ite_none.1 h with ⟨hj0, rfl⟩ | ⟨rfl, rfl⟩
-        · exact Or.inr (Or.inl ⟨h2, Or.inl ⟨rfl, congrArg (HCVertex.varSpine r') (Fin.ext hj0)⟩⟩)
-        · exact Or.inr (Or.inl ⟨h2, Or.inr ⟨rfl, rfl⟩⟩)
-      · rw [ite_eq_right h2] at h
-        cases y with
-        | varSpine r j =>
-          rcases isSome_ite_none.1 h with ⟨rfl, hsucc⟩
-          exact Or.inr (Or.inr ⟨Nat.pos_of_ne_zero h2, Or.inl ⟨j', rfl, hsucc⟩⟩)
-        | varSw r l p =>
-          rcases isSome_ite_none.1 h with ⟨rfl, rfl, hj | hj⟩
-          · exact Or.inr (Or.inl (congrArg (HCVertex.varSpine r) (Fin.ext hj.symm)))
-          · exact Or.inr (Or.inr (congrArg (HCVertex.varSpine r) (Fin.ext hj.symm)))
-        | _ => cases h
+    · rcases h3 with ⟨hj0, rfl⟩ | ⟨rfl, rfl⟩
+      · exact Or.inr (Or.inl ⟨h2, Or.inl ⟨rfl, congrArg (HCVertex.varSpine r') (Fin.ext hj0)⟩⟩)
+      · exact Or.inr (Or.inl ⟨h2, Or.inr ⟨rfl, rfl⟩⟩)
+    · cases h
+    · cases y with
+      | varSpine r j =>
+        rcases isSome_ite_none.1 h with ⟨rfl, hsucc⟩
+        exact Or.inr (Or.inr ⟨Nat.pos_of_ne_zero h2, Or.inl ⟨j', rfl, hsucc⟩⟩)
+      | varSw r l p =>
+        rcases isSome_ite_none.1 h with ⟨rfl, rfl, hj | hj⟩
+        · exact Or.inr (Or.inl (congrArg (HCVertex.varSpine r) (Fin.ext hj.symm)))
+        · exact Or.inr (Or.inr (congrArg (HCVertex.varSpine r) (Fin.ext hj.symm)))
+      | _ => cases h
   | varSw r' l' q =>
-    -- Gated-edge switch outgoing edges.
     fin_cases q
-    · rcases hcAllow_varSw_0 G h with rfl | rfl | rfl
+    · rcases isSome_ite_none.1 h with rfl | rfl | rfl
       · exact Or.inl rfl
       · exact Or.inr (Or.inr ⟨Nat.zero_lt_of_lt l'.isLt, Or.inr ⟨l', rfl, Or.inl rfl⟩⟩)
       · exact Or.inr (Or.inr ⟨Nat.zero_lt_of_lt l'.isLt, Or.inr ⟨l', rfl, Or.inr rfl⟩⟩)
-    · rcases hcAllow_varSw_1 G h with rfl | rfl
-      · exact Or.inr rfl
-      · exact Or.inl rfl
-    · rcases hcAllow_varSw_2 G h with rfl | rfl
+    · rcases isSome_ite_none.1 h with rfl | rfl <;> first | exact Or.inl rfl | exact Or.inr rfl
+    · rcases isSome_ite_none.1 h with rfl | rfl
       · exact Or.inr rfl
       · dsimp only [dagDstV]
         split_ifs <;> trivial
 
-private theorem hcAllow_in_eqSw1_0 {x} {i : Fin k} (h : hcAllow G x (.eqSw1 i 0)) :
-    x = .master i ∨ x = .eqSw1 i 1 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_eqSw1_1 {x} {i : Fin k} (h : hcAllow G x (.eqSw1 i 1)) :
-    x = .eqSw1 i 0 ∨ x = .eqSw1 i 2 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_eqSw1_2 {x} {i : Fin k} (h : hcAllow G x (.eqSw1 i 2)) :
-    x = .master i ∨ x = .eqSw1 i 1 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_eqSw2_0 {x} {i : Fin k} (h : hcAllow G x (.eqSw2 i 0)) :
-    x = .dagOut i ∨ x = .eqSw2 i 1 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_eqSw2_1 {x} {i : Fin k} (h : hcAllow G x (.eqSw2 i 1)) :
-    x = .eqSw2 i 0 ∨ x = .eqSw2 i 2 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_eqSw2_2 {x} {i : Fin k} (h : hcAllow G x (.eqSw2 i 2)) :
-    x = .eqSw1 i 0 ∨ x = .eqSw2 i 1 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_varSw_0 {x} {r : Fin m} {l : Fin (segCount G r)}
-    (h : hcAllow G x (.varSw r l 0)) :
-    x = dagSrcV (gatedEdge G r l).1 ∨ x = .varSw r l 1 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_varSw_1 {x} {r : Fin m} {l : Fin (segCount G r)}
-    (h : hcAllow G x (.varSw r l 1)) :
-    x = .varSw r l 0 ∨ x = .varSw r l 2 := hcAllow_hcInSpec G h
-
-private theorem hcAllow_in_varSw_2 {x} {r : Fin m} {l : Fin (segCount G r)}
-    (h : hcAllow G x (.varSw r l 2)) :
-    x = .varSw r l 1 ∨ x = .varSpine r (spineLeft l) ∨ x = .varSpine r (spineRight l) :=
-  hcAllow_hcInSpec G h
+private theorem validCycle_pre_of_inSpec {σ : Perm (HCVertex k m (segCount G))}
+    (hv : ValidCycle G σ) {u v w : HCVertex k m (segCount G)}
+    (h : hcInSpec G (σ.symm v) v → σ.symm v = u ∨ σ.symm v = w)
+    (hne : ∀ x, σ x = v → x ≠ w) : σ u = v := by
+  have hallow := hv.allow (σ.symm v)
+  rw [σ.apply_symm_apply] at hallow
+  exact (σ.symm_apply_eq.1 ((h (hcAllow_hcInSpec G hallow)).resolve_right
+    (hne _ (σ.apply_symm_apply _)))).symm
 
 private theorem hcAllow_in_varSpine {x} {r : Fin m} {j : Fin (max 1 (segCount G r) + 1)}
     (h : hcAllow G x (.varSpine r j)) :
@@ -427,60 +323,28 @@ private theorem eqCoupler_cases {σ : Perm (HCVertex k m (segCount G))} (hv : Va
   have hcard : 3 ≤ Fintype.card (HCVertex k m (segCount G)) :=
     (by omega : 3 ≤ 11).trans (eleven_le_card_hcVertex G)
   have hdagIn : σ (.dagIn i) = .dagOut i := hcAllow_dagIn G (hv.allow (.dagIn i))
-  have hpre_of_or : ∀ {u v w : HCVertex k m (segCount G)},
-      (∀ x, hcAllow G x v → x = u ∨ x = w) → (∀ x, σ x = v → x ≠ w) → σ u = v :=
-    fun {u v w} hall hne => by
-      have hallow := hv.allow (σ.symm v)
-      rw [σ.apply_symm_apply] at hallow
-      rcases hall (σ.symm v) hallow with hu | hw
-      · rw [← hu, σ.apply_symm_apply]
-      · exact absurd hw (hne _ (σ.apply_symm_apply _))
-  -- Apply the 3-vertex XOR switch lemma to both switches and couple their orientations.
   have hsw1 := xorSwitch3 hv.isCycle hcard (a := .eqSw1 i 0) (b := .eqSw1 i 1) (c := .eqSw1 i 2)
-    (fun h => by cases h) (hcAllow_eqSw1_1 G (hv.allow (.eqSw1 i 1)))
-    (fun x hx => hcAllow_in_eqSw1_1 G (hx ▸ hv.allow x))
+    (fun h => by cases h) (isSome_ite_none.1 (hv.allow (.eqSw1 i 1)))
+    (fun x hx => hcAllow_hcInSpec G (y := .eqSw1 i 1) (hx ▸ hv.allow x))
   have hsw2 := xorSwitch3 hv.isCycle hcard (a := .eqSw2 i 0) (b := .eqSw2 i 1) (c := .eqSw2 i 2)
-    (fun h => by cases h) (hcAllow_eqSw2_1 G (hv.allow (.eqSw2 i 1)))
-    (fun x hx => hcAllow_in_eqSw2_1 G (hx ▸ hv.allow x))
+    (fun h => by cases h) (isSome_ite_none.1 (hv.allow (.eqSw2 i 1)))
+    (fun x hx => hcAllow_hcInSpec G (y := .eqSw2 i 1) (hx ▸ hv.allow x))
   rcases hsw1 with ⟨h1b, h1a, h1c_ne, h1a_in⟩ | ⟨h1b, h1c, h1a_ne, h1c_in⟩
   · right
-    have h1c_dag := (hcAllow_eqSw1_2 G (hv.allow (.eqSw1 i 2))).resolve_left h1c_ne
-    have h1a_pre := hpre_of_or (fun _ => hcAllow_in_eqSw1_0 G) h1a_in
     rcases hsw2 with ⟨h2b, h2a, h2c_ne, h2a_in⟩ | ⟨_, _, _, h2c_in⟩
-    · exact
-        { eqSw1_mid := h1b
-          master_eq := h1a_pre
-          eqSw1_zero := h1a
-          eqSw1_two := h1c_dag
-          dagIn_eq := hdagIn
-          dagOut_eq := hpre_of_or (fun _ => hcAllow_in_eqSw2_0 G) h2a_in
-          eqSw2_zero := h2a
-          eqSw2_mid := h2b
-          eqSw2_two := (hcAllow_eqSw2_2 G (hv.allow (.eqSw2 i 2))).resolve_left h2c_ne }
-    · have heq := hpre_of_or (fun _ => hcAllow_in_eqSw2_2 G) h2c_in
-      rw [h1a] at heq
-      cases heq
+    · exact ⟨h1b, validCycle_pre_of_inSpec G hv id h1a_in, h1a,
+        (isSome_ite_none.1 (hv.allow (.eqSw1 i 2))).resolve_left h1c_ne, hdagIn,
+        validCycle_pre_of_inSpec G hv id h2a_in, h2a, h2b,
+        (isSome_ite_none.1 (hv.allow (.eqSw2 i 2))).resolve_left h2c_ne⟩
+    · exact nomatch h1a.symm.trans (validCycle_pre_of_inSpec G hv id h2c_in)
   · left
-    have h1a_sw2 := (hcAllow_eqSw1_0 G (hv.allow (.eqSw1 i 0))).resolve_left h1a_ne
-    have h1c_pre := hpre_of_or (fun _ => hcAllow_in_eqSw1_2 G) h1c_in
+    have h1a_sw2 := (isSome_ite_none.1 (hv.allow (.eqSw1 i 0))).resolve_left h1a_ne
     rcases hsw2 with ⟨h2b, _, _, _⟩ | ⟨h2b, h2c, h2a_ne, _⟩
-    · exact absurd (σ.injective (h1a_sw2.trans h2b.symm)) (fun h => by cases h)
-    · exact
-        { eqSw1_mid := h1b
-          master_eq := h1c_pre
-          eqSw1_two := h1c
-          eqSw1_zero := h1a_sw2
-          eqSw2_two := h2c
-          eqSw2_mid := h2b
-          eqSw2_zero := (hcAllow_eqSw2_0 G (hv.allow (.eqSw2 i 0))).resolve_left h2a_ne
-          dagIn_eq := hdagIn
-          dagOut_ne_eqSw2 := fun hd => by
-            have h := σ.injective (hd.trans h2b.symm)
-            cases h
-          pre_dagIn_ne := fun x hx hx2 => by
-            subst hx2
-            rw [h1c] at hx
-            cases hx }
+    · exact nomatch σ.injective (h1a_sw2.trans h2b.symm)
+    · exact ⟨h1b, validCycle_pre_of_inSpec G hv id h1c_in, h1c, h1a_sw2, h2c, h2b,
+        (isSome_ite_none.1 (hv.allow (.eqSw2 i 0))).resolve_left h2a_ne, hdagIn,
+        (fun hd => nomatch σ.injective (hd.trans h2b.symm)),
+        (fun _ hx hx2 => nomatch (hx2 ▸ hx).symm.trans h1c)⟩
 
 private theorem eqCoupler_of_mem_extractActive {σ : Perm (HCVertex k m (segCount G))}
     (hv : ValidCycle G σ) {i : Fin k} (hi : i ∈ extractActive G σ) :
@@ -534,41 +398,42 @@ private theorem varSw_cases {σ : Perm (HCVertex k m (segCount G))} (hv : ValidC
   have hcard11 := eleven_le_card_hcVertex G
   have hsw := xorSwitch3 hv.isCycle (by omega)
     (a := .varSw r l 0) (b := .varSw r l 1) (c := .varSw r l 2)
-    (fun h => by cases h) (hcAllow_varSw_1 G (hv.allow (.varSw r l 1)))
-    (fun x hx => hcAllow_in_varSw_1 G (hx ▸ hv.allow x))
+    (fun h => by cases h) (isSome_ite_none.1 (hv.allow (.varSw r l 1)))
+    (fun x hx => hcAllow_hcInSpec G (y := .varSw r l 1) (hx ▸ hv.allow x))
   rcases hsw with ⟨hb, ha, hc_ne, ha_in⟩ | ⟨hb, hc, ha_ne, hc_in⟩
-  · -- Forward mode: `0 → 1 → 2` traverses the gated DAG edge.
-    left
-    have hc_dst : σ (.varSw r l 2) = dagDstV (gatedEdge G r l).2 :=
-      (hcAllow_varSw_2 G (hv.allow (.varSw r l 2))).resolve_left hc_ne
-    have ha_src : σ (dagSrcV (gatedEdge G r l).1) = .varSw r l 0 := by
-      rcases hcAllow_in_varSw_0 G (σ.apply_symm_apply (.varSw r l 0) ▸ hv.allow _) with hsrc | h1
-      · rw [← hsrc, σ.apply_symm_apply]
-      · exact absurd h1 (ha_in _ (σ.apply_symm_apply _))
-    exact ⟨hb, ha_src, ha, hc_dst⟩
-  · -- Reverse mode: `2 → 1 → 0` connects distinct spine endpoints (4-cycles forbidden).
-    have ha_out : σ (.varSw r l 0) = .varSpine r (spineLeft l) ∨
-        σ (.varSw r l 0) = .varSpine r (spineRight l) :=
-      (hcAllow_varSw_0 G (hv.allow (.varSw r l 0))).resolve_left ha_ne
+  · exact Or.inl ⟨hb, validCycle_pre_of_inSpec G hv id ha_in, ha,
+      (isSome_ite_none.1 (hv.allow (.varSw r l 2))).resolve_left hc_ne⟩
+  · have ha_out := (isSome_ite_none.1 (hv.allow (.varSw r l 0))).resolve_left ha_ne
     have hc_pre : σ (.varSpine r (spineLeft l)) = .varSw r l 2 ∨
-        σ (.varSpine r (spineRight l)) = .varSw r l 2 := by
-      rcases hcAllow_in_varSw_2 G (σ.apply_symm_apply (.varSw r l 2) ▸ hv.allow _) with
-        h1 | hs0 | hs1
-      · exact absurd h1 (hc_in _ (σ.apply_symm_apply _))
-      · exact Or.inl (by rw [← hs0, σ.apply_symm_apply])
-      · exact Or.inr (by rw [← hs1, σ.apply_symm_apply])
-    have hno4 := pow_ne_self_of_isCycleOn hv.isCycle (d := 4) (by omega) (by omega) (.varSw r l 2)
-    rcases hc_pre with h0 | h1
-    · rcases ha_out with ho0 | ho1
-      · exfalso
-        apply hno4
-        simp only [pow_succ', pow_zero, mul_one, Perm.mul_apply, hc, hb, ho0, h0]
-      · exact Or.inr (Or.inl ⟨hb, hc, h0, ho1⟩)
-    · rcases ha_out with ho0 | ho1
-      · exact Or.inr (Or.inr ⟨hb, hc, h1, ho0⟩)
-      · exfalso
-        apply hno4
-        simp only [pow_succ', pow_zero, mul_one, Perm.mul_apply, hc, hb, ho1, h1]
+        σ (.varSpine r (spineRight l)) = .varSw r l 2 :=
+      ((hcAllow_hcInSpec G (σ.apply_symm_apply (.varSw r l 2) ▸ hv.allow _)).resolve_left
+        (hc_in _ (σ.apply_symm_apply _))).imp
+        (fun h => (σ.symm_apply_eq.1 h).symm) (fun h => (σ.symm_apply_eq.1 h).symm)
+    have hno4 {v} (h1 : σ v = .varSw r l 2) (h2 : σ (.varSw r l 0) = v) : False :=
+      pow_ne_self_of_isCycleOn hv.isCycle (d := 4) (by omega) (by omega) (.varSw r l 2)
+        (by simp only [pow_succ', pow_zero, mul_one, Perm.mul_apply, hc, hb, h2, h1])
+    rcases hc_pre with h0 | h1 <;> rcases ha_out with ho0 | ho1
+    · exact absurd h0 (fun h => hno4 h ho0)
+    · exact Or.inr (Or.inl ⟨hb, hc, h0, ho1⟩)
+    · exact Or.inr (Or.inr ⟨hb, hc, h1, ho0⟩)
+    · exact absurd h1 (fun h => hno4 h ho1)
+
+private theorem varSw_forward_of_mid {σ : Perm (HCVertex k m (segCount G))} (hv : ValidCycle G σ)
+    {r : Fin m} {l : Fin (segCount G r)} (h : σ (.varSw r l 1) = .varSw r l 2) :
+    VarSwForward G σ r l :=
+  (varSw_cases G hv r l).resolve_right fun
+    | Or.inl hlr => nomatch h.symm.trans hlr.mid_eq
+    | Or.inr hrl => nomatch h.symm.trans hrl.mid_eq
+
+private theorem not_direct_of_varSwRevRL {σ : Perm (HCVertex k m (segCount G))}
+    (hv : ValidCycle G σ) {r : Fin m} {l : Fin (segCount G r)}
+    (hrl : VarSwRevRL G σ r l)
+    (hdir : σ (.varSpine r (spineLeft l)) = .varSpine r (spineRight l)) : False :=
+  pow_ne_self_of_isCycleOn hv.isCycle (d := 5) (by decide)
+    (Nat.lt_of_lt_of_le (by decide : 5 < 11) (eleven_le_card_hcVertex G))
+    (.varSpine r (spineLeft l)) (by
+      simp only [pow_succ', pow_zero, mul_one, Perm.mul_apply, hdir, hrl.spine_enter,
+        hrl.two_eq, hrl.mid_eq, hrl.zero_exit])
 
 /-! ### 4. Variable-Diamond Orientation Forcing -/
 
@@ -583,81 +448,79 @@ private theorem varDiamond_zero_spec {σ : Perm (HCVertex k m (segCount G))} (hv
       σ (.varSpine r (spineLast r)) = .varSpine r 0 ∧
       σ (.varSpine r 0) = varBot G.pos r) := by
   have hne := zero_ne_spineLast G r
-  -- Both `true` (`0 → last`) and `false` (`last → 0`) branches force `a → b → varBot`.
   have hdir : ∀ {a b : Fin (max 1 (segCount G r) + 1)},
       (a = 0 ∧ b = spineLast r) ∨ (a = spineLast r ∧ b = 0) →
       σ (.varTop r) = .varSpine r a →
-      σ (.varSpine r a) = .varSpine r b ∧ σ (.varSpine r b) = varBot G.pos r := by
-    intro a b hpair hta
+      σ (.varSpine r a) = .varSpine r b ∧ σ (.varSpine r b) = varBot G.pos r :=
+      fun {a b} hpair hta => by
     have hab : a ≠ b :=
       hpair.elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ hne) (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ hne.symm)
-    have hpre := hcAllow_in_varSpine G (σ.apply_symm_apply (.varSpine r b) ▸ hv.allow _)
     have hstep : σ (.varSpine r a) = .varSpine r b := by
-      rcases hpre with ⟨ht, _⟩ | ⟨_, ⟨hb1, hs0⟩ | ⟨hb0, hs1⟩⟩ | ⟨hpos, _⟩
-      · exfalso
-        have htop : σ (.varTop r) = .varSpine r b := by
-          rw [← ht, σ.apply_symm_apply]
-        rw [hta] at htop
-        exact hab (eq_of_heq (HCVertex.varSpine.inj htop).2)
+      rcases hcAllow_in_varSpine G (σ.apply_symm_apply (.varSpine r b) ▸ hv.allow _) with
+        ⟨ht, _⟩ | ⟨_, ⟨hb1, hs0⟩ | ⟨hb0, hs1⟩⟩ | ⟨hpos, _⟩
+      · exact absurd (varSpine_inj G (hta.symm.trans (σ.symm_apply_eq.1 ht).symm)) hab
       · rcases hpair with ⟨rfl, _⟩ | ⟨_, rfl⟩
-        · rw [← hs0, σ.apply_symm_apply]
+        · exact (σ.symm_apply_eq.1 hs0).symm
         · exact absurd hb1 hne
       · rcases hpair with ⟨_, rfl⟩ | ⟨rfl, _⟩
         · exact absurd hb0.symm hne
-        · rw [← hs1, σ.apply_symm_apply]
+        · exact (σ.symm_apply_eq.1 hs1).symm
       · omega
-    refine ⟨hstep, ?_⟩
-    by_contra hb
+    refine ⟨hstep, Classical.byContradiction fun hb => ?_⟩
     have hout := hv.allow (.varSpine r b)
     dsimp only [hcAllow, hcEdgeLabel] at hout
     rw [ite_eq_right (fun h => hb h.1), ite_eq_left h0] at hout
-    split_ifs at hout with hbridge
-    · rcases hbridge with ⟨hb0, hto1⟩ | ⟨hb1, hto0⟩
-      · rcases hpair with ⟨_, rfl⟩ | ⟨rfl, _⟩
-        · exact hne (Fin.ext hb0.symm)
-        · exact absurd (σ.injective (hta.trans hto1.symm)) (fun h => by cases h)
-      · rcases hpair with ⟨rfl, _⟩ | ⟨_, rfl⟩
-        · exact absurd (σ.injective (hta.trans hto0.symm)) (fun h => by cases h)
-        · exact hne hb1
-    · cases hout
+    rcases isSome_ite_none.1 hout with ⟨hb0, hto1⟩ | ⟨hb1, hto0⟩ <;>
+      rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact hne (Fin.ext hb0.symm)
+    · exact nomatch σ.injective (hta.trans hto1.symm)
+    · exact nomatch σ.injective (hta.trans hto0.symm)
+    · exact hne hb1
   rcases hcAllow_varTop G (hv.allow (.varTop r)) with ht0 | ht1
   · obtain ⟨h01, h1bot⟩ := hdir (Or.inl ⟨rfl, rfl⟩) ht0
     exact Or.inl ⟨decide_eq_true ht0, ht0, h01, h1bot⟩
   · obtain ⟨h10, h0bot⟩ := hdir (Or.inr ⟨rfl, rfl⟩) ht1
-    have hfalse : extractAssign G σ r = false := by
-      dsimp only [extractAssign]
-      rw [decide_eq_false_iff_not, ht1]
-      intro h
-      exact hne (eq_of_heq (HCVertex.varSpine.inj h).2).symm
-    exact Or.inr ⟨hfalse, ht1, h10, h0bot⟩
+    exact Or.inr ⟨decide_eq_false fun h => hne (varSpine_inj G (ht1.symm.trans h)).symm,
+      ht1, h10, h0bot⟩
 
 private theorem varSw_rev_of_to_spine {σ : Perm (HCVertex k m (segCount G))}
     (hv : ValidCycle G σ) {r : Fin m} {l : Fin (segCount G r)}
     {u : Fin (max 1 (segCount G r) + 1)} (h : σ (.varSw r l 0) = .varSpine r u) :
-    σ (.varSw r l 1) = .varSw r l 0 := by
-  rcases varSw_cases G hv r l with hfwd | hlr | hrl
-  · rw [hfwd.zero_eq] at h
-    cases h
-  · exact hlr.mid_eq
-  · exact hrl.mid_eq
+    σ (.varSw r l 1) = .varSw r l 0 :=
+  (varSw_cases G hv r l).elim (fun hfwd => nomatch hfwd.zero_eq.symm.trans h)
+    fun h' => h'.elim VarSwRevLR.mid_eq VarSwRevRL.mid_eq
 
-private theorem preimage_varSw_of_rev {σ : Perm (HCVertex k m (segCount G))}
-    (hv : ValidCycle G σ) {r : Fin m} {l : Fin (segCount G r)} {p : Fin 3}
-    {x : HCVertex k m (segCount G)} (hrev : σ (.varSw r l 1) = .varSw r l 0)
-    (hσx : σ x = .varSw r l p) :
-    (∃ q : Fin 3, x = .varSw r l q) ∨
-    x = .varSpine r (spineLeft l) ∨
-    x = .varSpine r (spineRight l) := by
-  fin_cases p
-  · exact Or.inl ⟨1, σ.injective (hσx.trans hrev.symm)⟩
-  · rcases varSw_cases G hv r l with hfwd | hlr | hrl
-    · cases hrev.symm.trans hfwd.mid_eq
-    · exact Or.inl ⟨2, σ.injective (hσx.trans hlr.two_eq.symm)⟩
-    · exact Or.inl ⟨2, σ.injective (hσx.trans hrl.two_eq.symm)⟩
-  · rcases varSw_cases G hv r l with hfwd | hlr | hrl
-    · cases hrev.symm.trans hfwd.mid_eq
-    · exact Or.inr (Or.inl (σ.injective (hσx.trans hlr.spine_enter.symm)))
-    · exact Or.inr (Or.inr (σ.injective (hσx.trans hrl.spine_enter.symm)))
+/-- Any spine cut `P` paired with reverse-mode switch indices `Q` satisfying `Q n → P n ∧ P (n+1)`
+must be entered by `σ` from outside the cut directly into a spine vertex `varSpine r u` with
+`P u.val` (never into a reverse-mode switch). -/
+private theorem exists_enter_varSpine_cut {σ : Perm (HCVertex k m (segCount G))}
+    (hv : ValidCycle G σ) (r : Fin m) (P Q : ℕ → Prop)
+    (hQP : ∀ n, Q n → P n ∧ P (n + 1)) {a : Fin (max 1 (segCount G r) + 1)} (ha : P a.val) :
+    ∃ (x : HCVertex k m (segCount G)) (u : Fin (max 1 (segCount G r) + 1)),
+      (∀ v : Fin (max 1 (segCount G r) + 1), P v.val → x ≠ .varSpine r v) ∧
+      (∀ (l' : Fin (segCount G r)) (p : Fin 3),
+        Q l'.val → σ (.varSw r l' 1) = .varSw r l' 0 → x ≠ .varSw r l' p) ∧
+      P u.val ∧ σ x = .varSpine r u := by
+  let T : Set (HCVertex k m (segCount G)) :=
+    { x | (∃ u : Fin (max 1 (segCount G r) + 1), P u.val ∧ x = .varSpine r u) ∨
+          (∃ (l' : Fin (segCount G r)) (p : Fin 3),
+            Q l'.val ∧ x = .varSw r l' p ∧ σ (.varSw r l' 1) = .varSw r l' 0) }
+  obtain ⟨x, hxnot, ⟨u, hu, hσx⟩ | ⟨l', p, hl', hσx, hrev⟩⟩ := exists_enter_of_isCycleOn
+    hv.isCycle (T := T) (a := .varSpine r a) (b := .varTop r) (Or.inl ⟨a, ha, rfl⟩)
+    (fun | Or.inl ⟨_, _, h⟩ | Or.inr ⟨_, _, _, h, _⟩ => by cases h)
+  · exact ⟨x, u, fun v hv h => hxnot (Or.inl ⟨v, hv, h⟩),
+      fun l' p hl' hr h => hxnot (Or.inr ⟨l', p, hl', h, hr⟩), hu, hσx⟩
+  · exfalso
+    rcases varSw_cases G hv r l' with hfwd | hlr | hrl
+    · exact nomatch hrev.symm.trans hfwd.mid_eq
+    · fin_cases p
+      · exact hxnot (Or.inr ⟨l', 1, hl', σ.injective (hσx.trans hrev.symm), hrev⟩)
+      · exact hxnot (Or.inr ⟨l', 2, hl', σ.injective (hσx.trans hlr.two_eq.symm), hrev⟩)
+      · exact hxnot (Or.inl ⟨_, (hQP _ hl').1, σ.injective (hσx.trans hlr.spine_enter.symm)⟩)
+    · fin_cases p
+      · exact hxnot (Or.inr ⟨l', 1, hl', σ.injective (hσx.trans hrev.symm), hrev⟩)
+      · exact hxnot (Or.inr ⟨l', 2, hl', σ.injective (hσx.trans hrl.two_eq.symm), hrev⟩)
+      · exact hxnot (Or.inl ⟨_, (hQP _ hl').2, σ.injective (hσx.trans hrl.spine_enter.symm)⟩)
 
 private theorem hcAllow_varSpine_out_of_pos {r : Fin m}
     {j : Fin (max 1 (segCount G r) + 1)} {y : HCVertex k m (segCount G)}
@@ -704,77 +567,43 @@ private theorem varDiamond_pos_true {σ : Perm (HCVertex k m (segCount G))} (hv 
     (r : Fin m) (hpos : 0 < segCount G r) (htrue : extractAssign G σ r = true) :
     VarDiamondTrue G σ r := by
   have ht0 : σ (.varTop r) = .varSpine r 0 := of_decide_eq_true htrue
-  have hcard11 := eleven_le_card_hcVertex G
-  have hne0last := zero_ne_spineLast G r
-  -- Cut argument at every segment boundary `l | l + 1`: `σ` must cross from left to right.
   have hseg : ∀ l : Fin (segCount G r),
       (σ (.varSw r l 1) = .varSw r l 2 ∧
         σ (.varSpine r (spineLeft l)) = .varSpine r (spineRight l)) ∨
-      VarSwRevLR G σ r l := by
-    intro l
-    let T : Set (HCVertex k m (segCount G)) :=
-      { x | (∃ u : Fin (max 1 (segCount G r) + 1), l.val + 1 ≤ u.val ∧ x = .varSpine r u) ∨
-            (∃ (l' : Fin (segCount G r)) (p : Fin 3),
-              l.val + 1 ≤ l'.val ∧ x = .varSw r l' p ∧ σ (.varSw r l' 1) = .varSw r l' 0) }
-    have ha : HCVertex.varSpine r (spineLast r) ∈ T :=
-      Or.inl ⟨spineLast r, by
-        simp only [Fin.val_last]
-        omega, rfl⟩
-    have hb : HCVertex.varTop r ∉ T :=
-      fun | Or.inl ⟨_, _, h⟩ | Or.inr ⟨_, _, _, h, _⟩ => by cases h
-    obtain ⟨x, hxnot, hxin⟩ := exists_enter_of_isCycleOn hv.isCycle ha hb
-    -- Any edge entering the right half `T` from outside must cross at segment `l`.
+      VarSwRevLR G σ r l := fun l => by
+    obtain ⟨x, u, hxSp, hxSw, hu_ge, hσx⟩ := exists_enter_varSpine_cut G hv r
+      (fun n => l.val + 1 ≤ n) (fun n => l.val + 1 ≤ n)
+      (fun _ h => ⟨h, Nat.le_succ_of_le h⟩) (a := spineLast r) (by simp only [Fin.val_last]; omega)
     have hboundary :
         (x = .varSpine r (spineLeft l) ∧ σ x = .varSpine r (spineRight l)) ∨
         (x = .varSw r l 0 ∧ σ x = .varSpine r (spineRight l)) := by
-      rcases hxin with ⟨u, hu_ge, hσx⟩ | ⟨l', p, hl'_ge, hσx, hrev⟩
-      · rcases hcAllow_in_varSpine G (hσx ▸ hv.allow x) with
-          ⟨rfl, hu0 | hulast⟩ | ⟨hz, _⟩ | ⟨_, ⟨j', rfl, hj'⟩ | ⟨l', rfl, hl' | hl'⟩⟩
-        · rw [hu0] at hu_ge
-          simp only [Fin.val_zero] at hu_ge
-          omega
-        · rw [ht0] at hσx
-          exact absurd ((eq_of_heq (HCVertex.varSpine.inj hσx).2).trans hulast) hne0last
-        · omega
-        · by_cases hj_eq : j'.val = l.val
-          · have hu_eq : u = spineRight l := Fin.ext (hj'.symm.trans (congrArg Nat.succ hj_eq))
-            exact Or.inl ⟨congrArg (HCVertex.varSpine r) (Fin.ext hj_eq),
-              hσx.trans (congrArg (HCVertex.varSpine r) hu_eq)⟩
-          · exact absurd (Or.inl ⟨j', by omega, rfl⟩) hxnot
-        · exact absurd (Or.inr ⟨l', 0, by omega, rfl, varSw_rev_of_to_spine G hv hσx⟩) hxnot
-        · by_cases hl'_eq : l'.val = l.val
-          · cases Fin.ext hl'_eq
-            have hu_eq : u = spineRight l := Fin.ext hl'.symm
-            exact Or.inr ⟨rfl, hσx.trans (congrArg (HCVertex.varSpine r) hu_eq)⟩
-          · exact absurd (Or.inr ⟨l', 0, by omega, rfl, varSw_rev_of_to_spine G hv hσx⟩) hxnot
-      · exfalso
-        rcases preimage_varSw_of_rev G hv hrev hσx with ⟨q, rfl⟩ | rfl | rfl
-        · exact hxnot (Or.inr ⟨l', q, hl'_ge, rfl, hrev⟩)
-        · exact hxnot (Or.inl ⟨_, hl'_ge, rfl⟩)
-        · exact hxnot (Or.inl ⟨_, Nat.le_succ_of_le hl'_ge, rfl⟩)
-    -- Match the boundary edge against the 3-way switch dichotomy at `varSw r l`.
+      rcases hcAllow_in_varSpine G (hσx ▸ hv.allow x) with
+        ⟨rfl, rfl | rfl⟩ | ⟨hz, _⟩ | ⟨_, ⟨j', rfl, hj'⟩ | ⟨l', rfl, hl' | hl'⟩⟩
+      · simp only [Fin.val_zero] at hu_ge
+        omega
+      · exact absurd (varSpine_inj G (ht0.symm.trans hσx)) (zero_ne_spineLast G r)
+      · omega
+      · by_cases hj_eq : j'.val = l.val
+        · exact Or.inl ⟨congrArg (HCVertex.varSpine r) (Fin.ext hj_eq),
+            hσx.trans (congrArg (HCVertex.varSpine r)
+              (Fin.ext (hj'.symm.trans (congrArg Nat.succ hj_eq))))⟩
+        · exact absurd rfl (hxSp j' (by omega))
+      · exact absurd rfl (hxSw l' 0 (by omega) (varSw_rev_of_to_spine G hv hσx))
+      · by_cases hl'_eq : l'.val = l.val
+        · cases Fin.ext hl'_eq
+          exact Or.inr ⟨rfl, hσx.trans (congrArg (HCVertex.varSpine r) (Fin.ext hl'.symm))⟩
+        · exact absurd rfl (hxSw l' 0 (by omega) (varSw_rev_of_to_spine G hv hσx))
     rcases hboundary with ⟨rfl, hdirect⟩ | ⟨rfl, hsw_exit⟩
     · rcases varSw_cases G hv r l with hfwd | hlr | hrl
       · exact Or.inl ⟨hfwd.mid_eq, hdirect⟩
-      · have hs0 := hlr.spine_enter
-        rw [hdirect] at hs0
-        cases hs0
-      · exfalso
-        refine pow_ne_self_of_isCycleOn hv.isCycle (d := 5) (by omega) (by omega)
-          (.varSpine r (spineLeft l)) ?_
-        simp only [pow_succ', pow_zero, mul_one, Perm.mul_apply, hdirect, hrl.spine_enter,
-          hrl.two_eq, hrl.mid_eq, hrl.zero_exit]
+      · exact nomatch hdirect.symm.trans hlr.spine_enter
+      · exact absurd hdirect (not_direct_of_varSwRevRL G hv hrl)
     · rcases varSw_cases G hv r l with hfwd | hlr | hrl
-      · have ha' := hfwd.zero_eq
-        rw [ha'] at hsw_exit
-        cases hsw_exit
+      · exact nomatch hfwd.zero_eq.symm.trans hsw_exit
       · exact Or.inr hlr
-      · exfalso
-        have hval := congrArg Fin.val
-          (eq_of_heq (HCVertex.varSpine.inj (hrl.zero_exit.symm.trans hsw_exit)).2)
+      · have hval := congrArg Fin.val (varSpine_inj G (hrl.zero_exit.symm.trans hsw_exit))
         dsimp only at hval
         omega
-  -- Conclude that the rightmost spine vertex must exit to `varBot`.
   refine ⟨ht0, ?_, hseg⟩
   rcases hcAllow_varSpine_out_of_pos G hpos (hv.allow (.varSpine r (spineLast r))) with
     hb | ⟨j', _, hj'⟩ | ⟨l', hval, h1 | h2⟩
@@ -784,9 +613,8 @@ private theorem varDiamond_pos_true {σ : Perm (HCVertex k m (segCount G))} (hv 
   · simp only [Fin.val_last] at h1
     omega
   · rcases hseg l' with ⟨hfwd, _⟩ | hlr
-    · cases σ.injective (hval.trans hfwd.symm)
-    · have hv' := congrArg Fin.val (eq_of_heq (HCVertex.varSpine.inj
-        (σ.injective (hval.trans hlr.spine_enter.symm))).2)
+    · exact nomatch σ.injective (hval.trans hfwd.symm)
+    · have hv' := congrArg Fin.val (varSpine_inj G (σ.injective (hval.trans hlr.spine_enter.symm)))
       simp only [Fin.val_last] at hv' h2
       omega
 
@@ -798,69 +626,39 @@ private theorem varDiamond_pos_false {σ : Perm (HCVertex k m (segCount G))} (hv
   have hnot0 : σ (.varTop r) ≠ .varSpine r 0 := of_decide_eq_false hfalse
   have htlast : σ (.varTop r) = .varSpine r (spineLast r) :=
     (hcAllow_varTop G (hv.allow (.varTop r))).resolve_left hnot0
-  have hcard11 := eleven_le_card_hcVertex G
-  -- Cut argument at every segment boundary `l | l + 1`: `σ` enters the left half via `varSw r l 0`.
   have hseg (l : Fin (segCount G r)) : VarSwRevRL G σ r l := by
-    let H : Set (HCVertex k m (segCount G)) :=
-      { x | (∃ u : Fin (max 1 (segCount G r) + 1), u.val ≤ l.val ∧ x = .varSpine r u) ∨
-            (∃ (l' : Fin (segCount G r)) (p : Fin 3),
-              l'.val < l.val ∧ x = .varSw r l' p ∧ σ (.varSw r l' 1) = .varSw r l' 0) }
-    have ha : HCVertex.varSpine r 0 ∈ H := Or.inl ⟨0, Nat.zero_le _, rfl⟩
-    have hb : HCVertex.varTop r ∉ H :=
-      fun | Or.inl ⟨_, _, h⟩ | Or.inr ⟨_, _, _, h, _⟩ => by cases h
-    obtain ⟨x, hxnot, hxin⟩ := exists_enter_of_isCycleOn hv.isCycle ha hb
+    obtain ⟨x, u, hxSp, hxSw, hu_le, hσx⟩ := exists_enter_varSpine_cut G hv r
+      (fun n => n ≤ l.val) (fun n => n < l.val)
+      (fun _ h => ⟨Nat.le_of_lt h, Nat.succ_le_of_lt h⟩) (a := 0) (Nat.zero_le _)
     have hsw_enter : x = .varSw r l 0 ∧ σ x = .varSpine r (spineLeft l) := by
-      rcases hxin with ⟨u, hu_le, hσx⟩ | ⟨l', p, hl'_lt, hσx, hrev⟩
-      · rcases hcAllow_in_varSpine G (hσx ▸ hv.allow x) with
-          ⟨rfl, hu0 | hulast⟩ | ⟨hz, _⟩ | ⟨_, ⟨j', rfl, hj'⟩ | ⟨l', rfl, hl' | hl'⟩⟩
-        · exact absurd (hσx.trans (congrArg (HCVertex.varSpine r) hu0)) hnot0
-        · rw [hulast] at hu_le
-          simp only [Fin.val_last] at hu_le
-          omega
-        · omega
-        · exact absurd (Or.inl ⟨j', by omega, rfl⟩) hxnot
-        · by_cases hl'_eq : l'.val = l.val
-          · have hle : l' = l := Fin.ext hl'_eq
-            subst hle
-            exact ⟨rfl, hσx.trans (congrArg (HCVertex.varSpine r) (Fin.ext hl'.symm))⟩
-          · exact absurd (Or.inr ⟨l', 0, by omega, rfl, varSw_rev_of_to_spine G hv hσx⟩) hxnot
-        · exact absurd (Or.inr ⟨l', 0, by omega, rfl, varSw_rev_of_to_spine G hv hσx⟩) hxnot
-      · exfalso
-        rcases preimage_varSw_of_rev G hv hrev hσx with ⟨q, rfl⟩ | rfl | rfl
-        · exact hxnot (Or.inr ⟨l', q, hl'_lt, rfl, hrev⟩)
-        · exact hxnot (Or.inl ⟨spineLeft l', Nat.le_of_lt hl'_lt, rfl⟩)
-        · exact hxnot (Or.inl ⟨spineRight l', Nat.succ_le_of_lt hl'_lt, rfl⟩)
+      rcases hcAllow_in_varSpine G (hσx ▸ hv.allow x) with
+        ⟨rfl, rfl | rfl⟩ | ⟨hz, _⟩ | ⟨_, ⟨j', rfl, hj'⟩ | ⟨l', rfl, hl' | hl'⟩⟩
+      · exact absurd hσx hnot0
+      · simp only [Fin.val_last] at hu_le
+        omega
+      · omega
+      · exact absurd rfl (hxSp j' (by omega))
+      · by_cases hl'_eq : l'.val = l.val
+        · cases Fin.ext hl'_eq
+          exact ⟨rfl, hσx.trans (congrArg (HCVertex.varSpine r) (Fin.ext hl'.symm))⟩
+        · exact absurd rfl (hxSw l' 0 (by omega) (varSw_rev_of_to_spine G hv hσx))
+      · exact absurd rfl (hxSw l' 0 (by omega) (varSw_rev_of_to_spine G hv hσx))
     rcases hsw_enter with ⟨rfl, h0s0⟩
     rcases varSw_cases G hv r l with hfwd | hlr | hrl
-    · have ha' := hfwd.zero_eq
-      rw [ha'] at h0s0
-      cases h0s0
-    · exfalso
-      have hval := congrArg Fin.val
-        (eq_of_heq (HCVertex.varSpine.inj (hlr.zero_exit.symm.trans h0s0)).2)
+    · exact nomatch hfwd.zero_eq.symm.trans h0s0
+    · have hval := congrArg Fin.val (varSpine_inj G (hlr.zero_exit.symm.trans h0s0))
       dsimp only at hval
       omega
     · exact hrl
-  -- Conclude that the leftmost spine vertex `varSpine r 0` exits to `varBot`.
   refine ⟨htlast, ?_, hseg⟩
   rcases hcAllow_varSpine_out_of_pos G hpos (hv.allow (.varSpine r 0)) with
     hb | ⟨j', hval, hj'⟩ | ⟨l', hval, h1 | h2⟩
   · exact hb
-  · exfalso
-    have hrl := hseg ⟨0, hpos⟩
-    have h1eq : (⟨1, by omega⟩ : Fin (max 1 (segCount G r) + 1)) = j' :=
-      Fin.ext (by
-        simp only [Fin.val_zero, zero_add] at hj'
-        exact hj')
-    refine pow_ne_self_of_isCycleOn hv.isCycle (d := 5) (by omega) (by omega) (.varSpine r 0) ?_
-    have hval' : σ (.varSpine r 0) = .varSpine r (spineRight (⟨0, hpos⟩ : Fin (segCount G r))) :=
-      hval.trans (by rw [← h1eq])
-    simp only [pow_succ', pow_zero, mul_one, Perm.mul_apply, hval', hrl.spine_enter,
-      hrl.two_eq, hrl.mid_eq]
-    exact hrl.zero_exit
-  · exfalso
-    have hv' := congrArg Fin.val (eq_of_heq (HCVertex.varSpine.inj
-      (σ.injective (hval.trans (hseg l').spine_enter.symm))).2)
+  · exact absurd (hval.trans (congrArg _ (Fin.ext hj'.symm :
+      j' = spineRight (⟨0, hpos⟩ : Fin (segCount G r)))))
+      (not_direct_of_varSwRevRL G hv (hseg ⟨0, hpos⟩))
+  · have hv' := congrArg Fin.val
+      (varSpine_inj G (σ.injective (hval.trans (hseg l').spine_enter.symm)))
     simp only [Fin.val_zero] at hv'
     omega
   · simp only [Fin.val_zero] at h2
@@ -892,21 +690,13 @@ private theorem hcAllow_dagSrcV {u : Fin (k + 2)} {y : HCVertex k m (segCount G)
     (∃ v : Fin (k + 2), ∃ wt, (v = G.snk ∨ ∃ j : Fin k, v = G.internal j) ∧
       G.edge u v = some (wt, none) ∧ y = dagDstV v) ∨
     (∃ (r : Fin m) (l : Fin (segCount G r)), (gatedEdge G r l).1 = u ∧ y = .varSw r l 0) := by
-  have hunpack : ∀ (v : Fin (k + 2)),
-      (match G.edge u v with | some (wt, none) => some wt | _ => none).isSome = true →
-      ∃ wt, G.edge u v = some (wt, none) := fun v hm => by
-    cases he : G.edge u v with
-    | none =>
-      rw [he] at hm
-      cases hm
-    | some q =>
-      rcases q with ⟨wt, _ | r⟩
-      · exact ⟨wt, rfl⟩
-      · rw [he] at hm
-        cases hm
-  rcases hu with rfl | ⟨i, rfl⟩
-  · rw [dagSrcV_src] at h
-    dsimp only [hcAllow, hcEdgeLabel] at h
+  have hunpack (v : Fin (k + 2))
+      (hm : (match G.edge u v with | some (wt, none) => some wt | _ => none).isSome = true) :
+      ∃ wt, G.edge u v = some (wt, none) := by
+    rcases he : G.edge u v with _ | ⟨wt, _ | _⟩ <;>
+      first | exact ⟨wt, rfl⟩ | exact nomatch he ▸ hm
+  rcases hu with rfl | ⟨i, rfl⟩ <;>
+    [rw [dagSrcV_src] at h; rw [dagSrcV_internal] at h] <;>
     cases y with
     | dagIn j =>
       obtain ⟨wt, he⟩ := hunpack (G.internal j) h
@@ -914,22 +704,16 @@ private theorem hcAllow_dagSrcV {u : Fin (k + 2)} {y : HCVertex k m (segCount G)
     | varSw r l p =>
       rcases isSome_ite_none.1 h with ⟨rfl, h1⟩
       exact Or.inr ⟨r, l, h1, rfl⟩
-    | _ => cases h
-  · rw [dagSrcV_internal] at h
-    dsimp only [hcAllow, hcEdgeLabel] at h
-    cases y with
-    | eqSw2 i' p =>
-      rcases isSome_ite_none.1 h with ⟨rfl, rfl⟩
-      exact absurd rfl (hne i' rfl)
-    | dagIn j =>
-      obtain ⟨wt, he⟩ := hunpack (G.internal j) h
-      exact Or.inl ⟨G.internal j, wt, Or.inr ⟨j, rfl⟩, he, (dagDstV_internal G j).symm⟩
     | snk =>
-      obtain ⟨wt, he⟩ := hunpack G.snk h
-      exact Or.inl ⟨G.snk, wt, Or.inl rfl, he, (dagDstV_snk G).symm⟩
-    | varSw r l p =>
-      rcases isSome_ite_none.1 h with ⟨rfl, h1⟩
-      exact Or.inr ⟨r, l, h1, rfl⟩
+      first
+      | cases h
+      | (obtain ⟨wt, he⟩ := hunpack G.snk h
+         exact Or.inl ⟨G.snk, wt, Or.inl rfl, he, (dagDstV_snk G).symm⟩)
+    | eqSw2 i' p =>
+      first
+      | cases h
+      | (rcases isSome_ite_none.1 h with ⟨rfl, rfl⟩
+         exact absurd rfl (hne i' rfl))
     | _ => cases h
 
 /-- Every active DAG source vertex (`src` or `internal i` with `i ∈ extractActive G σ`) takes a
@@ -941,42 +725,31 @@ private theorem dagStep_of_validCycle {σ : Perm (HCVertex k m (segCount G))} (h
   have hdagIn_active : ∀ j : Fin k, ∀ x : HCVertex k m (segCount G),
       σ x = .dagIn j → x ≠ .eqSw1 j 2 → j ∈ extractActive G σ := fun j x hx hne => by
     simp only [extractActive, Finset.mem_filter, Finset.mem_univ, true_and]
-    rcases eqCoupler_cases G hv j with hA | hB
-    · exact hA.eqSw1_mid
-    · exact absurd (σ.injective (hx.trans hB.eqSw1_two.symm)) hne
+    exact (eqCoupler_cases G hv j).elim (fun hA => hA.eqSw1_mid)
+      fun hB => absurd (σ.injective (hx.trans hB.eqSw1_two.symm)) hne
   have hne_sw2 : ∀ i : Fin k, u = G.internal i → σ (dagSrcV u) ≠ .eqSw2 i 0 := fun i hui => by
     rcases hu with rfl | ⟨i', hi', hEq⟩
     · exact absurd (congrArg Fin.val hui) (Nat.succ_ne_zero _).symm
-    · have hii' : i = i' := Fin.ext (by
-        have hval := congrArg Fin.val (hui.symm.trans hEq)
-        dsimp only [internal] at hval
-        omega)
-      subst hii'
-      rw [hui, dagSrcV_internal]
-      exact (eqCoupler_of_mem_extractActive G hv hi').dagOut_ne_eqSw2
+    · obtain rfl : i = i' := Fin.ext (Nat.succ.inj (congrArg Fin.val (hui.symm.trans hEq)))
+      exact hui ▸ dagSrcV_internal G i ▸ (eqCoupler_of_mem_extractActive G hv hi').dagOut_ne_eqSw2
   rcases hcAllow_dagSrcV G (hu.imp id fun ⟨i, _, h⟩ => ⟨i, h⟩) hne_sw2 (hv.allow (dagSrcV u)) with
     ⟨v, wt, hv_kind, hedge, hσu⟩ | ⟨r, l, h1, hσu⟩
-  · -- Direct ungated DAG edge `u → v`.
-    have hv_mem : v = G.snk ∨ ∃ j ∈ extractActive G σ, v = G.internal j :=
+  · have hv_mem : v = G.snk ∨ ∃ j ∈ extractActive G σ, v = G.internal j :=
       hv_kind.imp id fun ⟨j, hvj⟩ =>
-        ⟨j, hdagIn_active j (dagSrcV u) (hσu.trans (hvj ▸ dagDstV_internal G j)) (fun h => by
-          rcases hu with rfl | ⟨i, _, rfl⟩
-          · exact nomatch (dagSrcV_src G).symm.trans h
-          · exact nomatch (dagSrcV_internal G i).symm.trans h), hvj⟩
+        ⟨j, hdagIn_active j (dagSrcV u) (hσu.trans (hvj ▸ dagDstV_internal G j)) (fun h =>
+          hu.elim (fun h0 => nomatch (h0 ▸ dagSrcV_src G).symm.trans h)
+            fun ⟨i, _, hi⟩ => nomatch (hi ▸ dagSrcV_internal G i).symm.trans h), hvj⟩
     exact ⟨v, ⟨wt, none, hedge, fun _ hr => by cases hr⟩, G.acyclic _ _ (hedge ▸ rfl), hv_mem,
       Or.inl ⟨⟨wt, hedge⟩, hσu⟩⟩
-  · -- Gated DAG edge via Forward-mode `varSw r l`.
-    have hfwd : VarSwForward G σ r l := (varSw_cases G hv r l).resolve_right (by
-      rintro (hlr | hrl)
-      · exact absurd (σ.injective (hσu.trans hlr.mid_eq.symm)) (dagSrcV_ne_varSw G u r l 1)
-      · exact absurd (σ.injective (hσu.trans hrl.mid_eq.symm)) (dagSrcV_ne_varSw G u r l 1))
+  · have hfwd : VarSwForward G σ r l := (varSw_cases G hv r l).resolve_right fun
+      | Or.inl hlr => absurd (σ.injective (hσu.trans hlr.mid_eq.symm)) (dagSrcV_ne_varSw G u r l 1)
+      | Or.inr hrl => absurd (σ.injective (hσu.trans hrl.mid_eq.symm)) (dagSrcV_ne_varSw G u r l 1)
     have hα : extractAssign G σ r = true := by
       cases hval : extractAssign G σ r with
       | true => rfl
       | false =>
-        have hrev := ((varDiamond_pos_false G hv r (Nat.zero_lt_of_lt l.isLt) hval).seg l).mid_eq
-        rw [hfwd.mid_eq] at hrev
-        cases hrev
+        exact nomatch hfwd.mid_eq.symm.trans
+          ((varDiamond_pos_false G hv r (Nat.zero_lt_of_lt l.isLt) hval).seg l).mid_eq
     set v := (gatedEdge G r l).2
     have huv : gatedEdge G r l = (u, v) := Prod.ext h1 rfl
     obtain ⟨wt, hedge⟩ := gatedEdge_spec G r l
@@ -1006,22 +779,17 @@ private theorem validCycle_dag_spec {σ : Perm (HCVertex k m (segCount G))} (hv 
   set L := G.chainNodes S
   have hlen2 : 2 ≤ L.length := chainNodes_length_ge_two G S
   have hpw : L.Pairwise (· < ·) := pairwise_lt_chainNodes G S
-  have hnd : L.Nodup := hpw.imp ne_of_lt
-  have hlt_idx : ∀ {a b : ℕ} (ha : a < L.length) (hb : b < L.length),
-      a < b → L[a] < L[b] := fun ha hb hab => List.pairwise_iff_getElem.1 hpw _ _ ha hb hab
-  -- Every non-final entry of `L` is an active DAG source vertex, so it takes an active step `f t`.
   have hsrc_mem : ∀ (t : Fin (L.length - 1)),
       L[t.val]'(by omega) = G.src ∨ ∃ i ∈ S, L[t.val]'(by omega) = G.internal i := fun t => by
-    have ht_lt : t.val < L.length := by omega
-    rcases (mem_chainNodes_iff G S L[t.val]).1 (List.getElem_mem ht_lt) with h0 | hi | hsnk
-    · exact Or.inl h0
-    · exact Or.inr hi
-    · have hlt := hlt_idx (a := t.val) (b := L.length - 1) (by omega) (by omega) (by omega)
-      rw [hsnk, chainNodes_getElem_last G S] at hlt
-      exact absurd hlt (lt_irrefl _)
+    have ht : t.val < L.length := by omega
+    refine ((mem_chainNodes_iff G S L[t.val]).1 (List.getElem_mem ht)).imp id fun h =>
+      h.resolve_right fun hsnk => ?_
+    have hlt := List.pairwise_iff_getElem.1 hpw _ _ ht (by omega)
+      (show t.val < L.length - 1 by omega)
+    rw [hsnk, chainNodes_getElem_last G S] at hlt
+    exact lt_irrefl _ hlt
   choose f hf_act hf_lt hf_mem hf_step using fun t : Fin (L.length - 1) =>
     dagStep_of_validCycle G hv (hsrc_mem t)
-  -- Map each successor `f t` to its index `g t + 1` in the tail of `L`.
   have hf_in_tail : ∀ t : Fin (L.length - 1),
       ∃ j : Fin (L.length - 1), L[j.val + 1]'(by omega) = f t := fun t => by
     have hmem : f t ∈ L := (mem_chainNodes_iff G S _).2
@@ -1029,61 +797,42 @@ private theorem validCycle_dag_spec {σ : Perm (HCVertex k m (segCount G))} (hv 
     obtain ⟨idx, hidx, hget⟩ := List.mem_iff_getElem.1 hmem
     have hpos : 0 < idx := Nat.pos_of_ne_zero fun hi0 => by
       subst hi0
-      have h := hf_lt t
-      rw [← hget, chainNodes_getElem_zero G S] at h
-      exact Nat.not_lt_zero _ h
+      exact Nat.not_lt_zero _ (chainNodes_getElem_zero G S ▸ hget.symm ▸ hf_lt t)
     exact ⟨⟨idx - 1, by omega⟩, by simpa only [Nat.sub_add_cancel hpos] using hget⟩
   choose g hg using hf_in_tail
-  -- Since `g` is injective and inflationary (`t ≤ g t`) on a finite type, `g = id`.
   have hg_inj : Function.Injective g := fun t₁ t₂ hgeq => by
     have hfeq : f t₁ = f t₂ := (hg t₁).symm.trans (by rw [hgeq, hg t₂])
-    have hle1 : (L[t₁.val]'(by omega)).val ≤ k :=
-      Nat.le_of_lt_succ ((hf_lt t₁).trans_le (Nat.le_of_lt_succ (f t₁).isLt))
-    have hle2 : (L[t₂.val]'(by omega)).val ≤ k :=
-      Nat.le_of_lt_succ ((hf_lt t₂).trans_le (Nat.le_of_lt_succ (f t₂).isLt))
+    have hle : ∀ t : Fin (L.length - 1), (L[t.val]'(by omega)).val ≤ k := fun t =>
+      Nat.le_of_lt_succ ((hf_lt t).trans_le (Nat.le_of_lt_succ (f t).isLt))
     have hu_eq : L[t₁.val]'(by omega) = L[t₂.val]'(by omega) := by
-      rcases hf_step t₁ with ⟨_, h1⟩ | ⟨r₁, l₁, he1, _, hfwd1⟩
-      · rcases hf_step t₂ with ⟨_, h2⟩ | ⟨r₂, l₂, he2, _, hfwd2⟩
-        · exact dagSrcV_inj_of_le G hle1 hle2 (σ.injective (h1.trans (hfeq ▸ h2.symm)))
-        · have h2 : σ (.varSw r₂ l₂ 2) = dagDstV (f t₂) := by
-            simpa only [he2] using hfwd2.two_eq
-          exact absurd (σ.injective (h1.trans (hfeq ▸ h2.symm))) (dagSrcV_ne_varSw G _ _ _ _)
-      · have h1 : σ (.varSw r₁ l₁ 2) = dagDstV (f t₁) := by
-          simpa only [he1] using hfwd1.two_eq
+      rcases hf_step t₁ with ⟨_, h1⟩ | ⟨r₁, l₁, he1, _, hfwd1⟩ <;>
         rcases hf_step t₂ with ⟨_, h2⟩ | ⟨r₂, l₂, he2, _, hfwd2⟩
-        · exact absurd (σ.injective (h2.trans (hfeq.symm ▸ h1.symm))) (dagSrcV_ne_varSw G _ _ _ _)
-        · have h2 : σ (.varSw r₂ l₂ 2) = dagDstV (f t₂) := by
-            simpa only [he2] using hfwd2.two_eq
-          have hsw := σ.injective (h1.trans (hfeq ▸ h2.symm))
-          obtain ⟨rfl, hl, _⟩ := HCVertex.varSw.inj hsw
-          obtain rfl : l₁ = l₂ := eq_of_heq hl
-          exact (Prod.mk.inj (he1.symm.trans he2)).1
-    exact Fin.ext ((List.Nodup.getElem_inj_iff hnd).1 hu_eq)
+      · exact dagSrcV_inj_of_le G (hle t₁) (hle t₂) (σ.injective (h1.trans (hfeq ▸ h2.symm)))
+      · exact absurd (σ.injective (h1.trans (hfeq ▸ (he2 ▸ hfwd2.two_eq).symm)))
+          (dagSrcV_ne_varSw G _ _ _ _)
+      · exact absurd (σ.injective (h2.trans (hfeq.symm ▸ (he1 ▸ hfwd1.two_eq).symm)))
+          (dagSrcV_ne_varSw G _ _ _ _)
+      · obtain ⟨rfl, hl, _⟩ := HCVertex.varSw.inj
+          (σ.injective ((he1 ▸ hfwd1.two_eq).trans (hfeq ▸ (he2 ▸ hfwd2.two_eq).symm)))
+        obtain rfl : l₁ = l₂ := eq_of_heq hl
+        exact (Prod.mk.inj (he1.symm.trans he2)).1
+    exact Fin.ext ((List.Nodup.getElem_inj_iff (hpw.imp ne_of_lt)).1 hu_eq)
   have hg_le : ∀ t : Fin (L.length - 1), t.val ≤ (g t).val := fun t => by
     by_contra hlt'
-    have hle_t : (g t).val + 1 ≤ t.val := by omega
     have hmono : L[(g t).val + 1]'(by omega) ≤ L[t.val]'(by omega) :=
-      (eq_or_lt_of_le hle_t).elim
+      (eq_or_lt_of_le (show (g t).val + 1 ≤ t.val by omega)).elim
         (fun heq => le_of_eq (by congr 1))
-        (fun hlt => le_of_lt (hlt_idx (by omega) (by omega) hlt))
-    rw [hg t] at hmono
-    have hlt := hf_lt t
-    change (f t).val ≤ _ at hmono
-    omega
-  have hg_id : ∀ t : Fin (L.length - 1), g t = t := by
+        (fun hlt => le_of_lt (List.pairwise_iff_getElem.1 hpw _ _ (by omega) (by omega) hlt))
+    exact absurd (hf_lt t) (not_lt.2 (hg t ▸ hmono))
+  have hg_id : ∀ t : Fin (L.length - 1), g t = t := fun t => by
     let e := Equiv.ofBijective g (Finite.injective_iff_bijective.1 hg_inj)
-    have hpt := (Finset.sum_eq_sum_iff_of_le (fun t _ => hg_le t)).1
-      (Equiv.sum_comp e Fin.val).symm
-    exact fun t => Fin.ext (hpt t (Finset.mem_univ t)).symm
+    exact Fin.ext ((Finset.sum_eq_sum_iff_of_le (fun s _ => hg_le s)).1
+      (Equiv.sum_comp e Fin.val).symm t (Finset.mem_univ t)).symm
   have hf_succ (t : ℕ) (ht : t + 1 < L.length) : f ⟨t, by omega⟩ = L[t + 1] :=
     (hg ⟨t, by omega⟩).symm.trans (by rw [hg_id ⟨t, by omega⟩])
-  refine ⟨List.isChain_iff_getElem.2 fun t ht => ?_, fun t ht => ?_⟩
-  · have htL : t + 1 < L.length := ht
-    change G.IsActiveEdge (extractAssign G σ) L[t] L[t + 1]
-    rw [← hf_succ t htL]
-    exact hf_act ⟨t, by omega⟩
-  · have htL : t + 1 < L.length := ht
-    simpa only [hf_succ t htL] using hf_step ⟨t, by omega⟩
+  exact ⟨List.isChain_iff_getElem.2 fun t (ht : t + 1 < L.length) =>
+      hf_succ t ht ▸ hf_act ⟨t, by omega⟩,
+    fun t (ht : t + 1 < L.length) => hf_succ t ht ▸ hf_step ⟨t, by omega⟩⟩
 
 omit [Zero K] [One K] in
 /-- Any non-sink entry of `G.chainNodes S` has index strictly before the final position. -/
@@ -1104,12 +853,12 @@ private theorem validCycle_varSw_fwd_iff {σ : Perm (HCVertex k m (segCount G))}
       gatedEdge G r l ∈
         (G.chainNodes (extractActive G σ)).zip (G.chainNodes (extractActive G σ)).tail := by
   have hspec := (validCycle_dag_spec G hv).2
+  change _ ↔ ((gatedEdge G r l).1, (gatedEdge G r l).2) ∈
+    (G.chainNodes (extractActive G σ)).consecutivePairs
+  rw [List.mem_consecutivePairs_iff_exists_getElem]
   constructor
   · intro hfwd
-    have hsw : VarSwForward G σ r l := (varSw_cases G hv r l).resolve_right (by
-      rintro (hlr | hrl)
-      · cases hfwd.symm.trans hlr.mid_eq
-      · cases hfwd.symm.trans hrl.mid_eq)
+    have hsw := varSw_forward_of_mid G hv hfwd
     set u := (gatedEdge G r l).1
     have hu_le : u.val ≤ k :=
       Nat.le_of_lt_succ ((gatedEdge_lt G r l).trans_le (Nat.le_of_lt_succ (gatedEdge G r l).2.isLt))
@@ -1118,39 +867,22 @@ private theorem validCycle_varSw_fwd_iff {σ : Perm (HCVertex k m (segCount G))}
       · exact Or.inl (Fin.ext hu0)
       · let i : Fin k := ⟨u.val - 1, by omega⟩
         have hui : u = G.internal i := Fin.ext (Nat.sub_add_cancel (Nat.pos_of_ne_zero hu0)).symm
-        have hiS : i ∈ extractActive G σ := Classical.byContradiction fun hni => by
-          have hsrc : σ (dagSrcV u) = .varSw r l 0 := hsw.src_eq
-          have hout := (eqCoupler_of_not_mem_extractActive G hv hni).dagOut_eq
-          rw [hui, dagSrcV_internal, hout] at hsrc
-          cases hsrc
-        exact Or.inr ⟨i, hiS, hui⟩
-    have hu_in_L : u ∈ G.chainNodes (extractActive G σ) :=
-      (mem_chainNodes_iff G _ u).2 (hu_mem.imp id Or.inl)
-    obtain ⟨t, ht, hget⟩ := List.mem_iff_getElem.1 hu_in_L
-    have ht1 : t + 1 < (G.chainNodes (extractActive G σ)).length :=
-      chainNodes_idx_lt_pred G _ ht hget hu_le
-    change ((gatedEdge G r l).1, (gatedEdge G r l).2) ∈
-      (G.chainNodes (extractActive G σ)).consecutivePairs
-    rw [List.mem_consecutivePairs_iff_exists_getElem]
+        refine Or.inr ⟨i, (Classical.byContradiction fun hni => nomatch
+          (hui ▸ dagSrcV_internal G i ▸
+            (eqCoupler_of_not_mem_extractActive G hv hni).dagOut_eq).symm.trans hsw.src_eq), hui⟩
+    obtain ⟨t, ht, hget⟩ := List.mem_iff_getElem.1
+      ((mem_chainNodes_iff G _ u).2 (hu_mem.imp id Or.inl))
+    have ht1 := chainNodes_idx_lt_pred G _ ht hget hu_le
     refine ⟨t, ht1, hget, ?_⟩
     rcases hspec t ht1 with ⟨_, hdir⟩ | ⟨r', l', he', _, hfwd'⟩
-    · rw [hget] at hdir
-      exact absurd (hsw.src_eq.symm.trans hdir).symm (dagDstV_ne_varSw G _ r l 0)
-    · have h0' : σ (dagSrcV u) = .varSw r' l' 0 := by
-        simpa only [he', hget] using hfwd'.src_eq
-      have hsw' := hsw.src_eq.symm.trans h0'
-      obtain ⟨rfl, hl, _⟩ := HCVertex.varSw.inj hsw'
-      obtain rfl : l = l' := eq_of_heq hl
-      exact (Prod.mk.inj he').2.symm
-  · intro hmem
-    change ((gatedEdge G r l).1, (gatedEdge G r l).2) ∈
-      (G.chainNodes (extractActive G σ)).consecutivePairs at hmem
-    rw [List.mem_consecutivePairs_iff_exists_getElem] at hmem
-    obtain ⟨t, ht1, h1, h2⟩ := hmem
-    rcases hspec t ht1 with ⟨⟨wt, hnone⟩, _⟩ | ⟨r', l', he', _, hfwd'⟩
-    · obtain ⟨wt', hsome⟩ := gatedEdge_spec G r l
-      rw [← h1, ← h2, hnone] at hsome
-      cases hsome
+    · exact absurd (hsw.src_eq.symm.trans (hget ▸ hdir)).symm (dagDstV_ne_varSw G _ r l 0)
+    · obtain ⟨rfl, hl, _⟩ := HCVertex.varSw.inj
+        (hsw.src_eq.symm.trans (by simpa only [he', hget] using hfwd'.src_eq))
+      exact eq_of_heq hl ▸ (Prod.mk.inj he').2.symm
+  · rintro ⟨t, ht1, h1, h2⟩
+    rcases hspec t ht1 with ⟨⟨_, hnone⟩, _⟩ | ⟨r', l', he', _, hfwd'⟩
+    · obtain ⟨_, hsome⟩ := gatedEdge_spec G r l
+      exact nomatch (h1 ▸ h2 ▸ hnone).symm.trans hsome
     · have heq : gatedEdge G r' l' = gatedEdge G r l := he'.trans (Prod.ext h1 h2)
       obtain rfl : r' = r := gatedEdge_gate_eq G heq
       obtain rfl : l' = l := gatedEdge_inj_same G r' heq
@@ -1215,22 +947,18 @@ private theorem validCycle_apply_dagSrcV {σ : Perm (HCVertex k m (segCount G))}
     σ (dagSrcV u) = nextDagV G (extractActive G σ) u := by
   set S := extractActive G σ
   set L := G.chainNodes S
-  have hu_in : u ∈ L := (mem_chainNodes_iff G S u).2 (hu.imp id Or.inl)
-  have ht : L.idxOf u < L.length := List.idxOf_lt_length_of_mem hu_in
+  have ht : L.idxOf u < L.length :=
+    List.idxOf_lt_length_of_mem ((mem_chainNodes_iff G S u).2 (hu.imp id Or.inl))
   have hget : L[L.idxOf u] = u := List.getElem_idxOf ht
-  have hu_le : u.val ≤ k :=
-    hu.elim (fun h => h ▸ Nat.zero_le k) fun ⟨i, _, h⟩ => h ▸ i.isLt
-  have ht1 : L.idxOf u + 1 < L.length := chainNodes_idx_lt_pred G S ht hget hu_le
-  have hgetD : L.getD (L.idxOf u + 1) G.snk = L[L.idxOf u + 1] := by
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht1, Option.getD_some]
-  have hs := (validCycle_dag_spec G hv).2 (L.idxOf u) ht1
+  have ht1 := chainNodes_idx_lt_pred G S ht hget
+    (hu.elim (fun h => h ▸ Nat.zero_le k) fun ⟨i, _, h⟩ => h ▸ i.isLt)
+  have hs := hget ▸ (validCycle_dag_spec G hv).2 (L.idxOf u) ht1
   dsimp only [nextDagV]
-  rw [hgetD]
-  rw [hget] at hs
-  rcases hs with ⟨⟨wt, he⟩, hdir⟩ | ⟨r, l, he, _, hfwd⟩
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht1, Option.getD_some]
+  rcases hs with ⟨⟨_, he⟩, hdir⟩ | ⟨r, l, he, _, hfwd⟩
   · rw [he]
     exact hdir
-  · obtain ⟨wt, hedge⟩ := gatedEdge_spec G r l
+  · obtain ⟨_, hedge⟩ := gatedEdge_spec G r l
     have hf := findGatedIdx_gatedEdge G r l
     rw [he] at hedge hf
     rw [hedge]
@@ -1252,7 +980,6 @@ private theorem validCycle_apply_eq_nextV {σ : Perm (HCVertex k m (segCount G))
   | snk => exact hcAllow_snk G (hv.allow .snk)
   | dagIn i => exact hcAllow_dagIn G (hv.allow (.dagIn i))
   | dagOut i =>
-    -- Active internal vertices follow the DAG path; inactive ones return to `eqSw2 i 0`.
     dsimp only [nextV]
     by_cases hi : i ∈ extractActive G σ
     · rw [ite_eq_left hi]
@@ -1260,19 +987,20 @@ private theorem validCycle_apply_eq_nextV {σ : Perm (HCVertex k m (segCount G))
     · rw [ite_eq_right hi]
       exact (eqCoupler_of_not_mem_extractActive G hv hi).dagOut_eq
   | master i | eqSw1 i p | eqSw2 i p =>
-    -- Master chain and equality-coupler vertices are determined by `i ∈ extractActive G σ`.
     dsimp only [nextV]
     by_cases hi : i ∈ extractActive G σ
     · have hA := eqCoupler_of_mem_extractActive G hv hi
+      simp only [ite_eq_left hi]
       first
-      | exact (ite_eq_left hi).symm ▸ hA.master_eq
-      | (fin_cases p <;> simp only [ite_eq_left hi] <;>
+      | exact hA.master_eq
+      | (fin_cases p <;>
           first | exact hA.eqSw1_zero | exact hA.eqSw1_mid | exact hA.eqSw1_two
                 | exact hA.eqSw2_zero | exact hA.eqSw2_mid | exact hA.eqSw2_two)
     · have hB := eqCoupler_of_not_mem_extractActive G hv hi
+      simp only [ite_eq_right hi]
       first
-      | exact (ite_eq_right hi).symm ▸ hB.master_eq
-      | (fin_cases p <;> simp only [ite_eq_right hi] <;>
+      | exact hB.master_eq
+      | (fin_cases p <;>
           first | exact hB.eqSw1_zero | exact hB.eqSw1_mid | exact hB.eqSw1_two
                 | exact hB.eqSw2_zero | exact hB.eqSw2_mid | exact hB.eqSw2_two)
   | varTop r =>
@@ -1283,18 +1011,14 @@ private theorem validCycle_apply_eq_nextV {σ : Perm (HCVertex k m (segCount G))
       exact (ite_eq_right (by decide : false ≠ true)).symm ▸
         (hcAllow_varTop G (hv.allow (.varTop r))).resolve_left (of_decide_eq_false hv1)
   | varSpine r j =>
-    -- Variable diamond spine vertices: empty diamond vs positive-count `true`/`false` orientations.
     dsimp only [nextV]
     by_cases h0 : segCount G r = 0
     · rw [dite_eq_left h0]
       have h0ne := zero_ne_spineLast G r
       rcases varDiamond_zero_spec G hv r h0 with ⟨ha, _, h0s, hLs⟩ | ⟨ha, _, hLs, h0s⟩ <;>
-        rcases spine_eq_zero_or_last G h0 j with rfl | rfl
-      · simpa only [ha, ↓reduceIte] using h0s
-      · simpa only [ha, ↓reduceIte, h0ne.symm] using hLs
-      · simpa only [ha, Bool.false_eq_true, ↓reduceIte, h0ne] using h0s
-      · simpa only [ha, Bool.false_eq_true, ↓reduceIte] using hLs
-    · have hpos : 0 < segCount G r := Nat.pos_of_ne_zero h0
+        rcases spine_eq_zero_or_last G h0 j with rfl | rfl <;>
+        simp only [ha, Bool.false_eq_true, ↓reduceIte, h0ne, h0ne.symm] <;> assumption
+    · have hpos := Nat.pos_of_ne_zero h0
       rw [dite_eq_right h0]
       cases hv1 : extractAssign G σ r with
       | true =>
@@ -1304,46 +1028,34 @@ private theorem validCycle_apply_eq_nextV {σ : Perm (HCVertex k m (segCount G))
         · rw [dite_eq_left hlt]
           rcases hD.seg ⟨j.val, hlt⟩ with ⟨hf, hs⟩ | hlr
           · exact (ite_eq_left ((hfwd_eq r ⟨j.val, hlt⟩).1 hf)).symm ▸ hs
-          · exact (ite_eq_right (fun hu => by
-              cases hlr.mid_eq.symm.trans ((hfwd_eq r ⟨j.val, hlt⟩).2 hu))).symm ▸ hlr.spine_enter
-        · have hjL : j = spineLast r := Fin.ext (by
-            rw [Fin.val_last]
-            omega)
-          exact (dite_eq_right hlt).symm ▸ hjL.symm ▸ hD.exit_eq
+          · exact (ite_eq_right fun hu =>
+              nomatch hlr.mid_eq.symm.trans ((hfwd_eq r ⟨j.val, hlt⟩).2 hu)).symm ▸ hlr.spine_enter
+        · exact (dite_eq_right hlt).symm ▸
+            (Fin.ext (by simp only [Fin.val_last]; omega) : j = spineLast r).symm ▸ hD.exit_eq
       | false =>
         rw [ite_eq_right (by decide)]
         have hD := varDiamond_pos_false G hv r hpos hv1
         by_cases hj0 : j.val = 0
-        · rw [dite_eq_left hj0]
-          obtain rfl : j = 0 := Fin.ext hj0
-          exact hD.exit_eq
+        · exact (dite_eq_left hj0).symm ▸ (Fin.ext hj0 : j = 0).symm ▸ hD.exit_eq
         · rw [dite_eq_right hj0]
-          have hlt' : j.val - 1 < segCount G r := by omega
-          have hj_eq : j = spineRight (⟨j.val - 1, hlt'⟩ : Fin (segCount G r)) :=
-            Fin.ext (Nat.sub_add_cancel (by omega)).symm
-          have hstep := (hD.seg ⟨j.val - 1, hlt'⟩).spine_enter
-          rw [← hj_eq] at hstep
-          exact hstep
+          simpa only [show spineRight (⟨j.val - 1, by omega⟩ : Fin (segCount G r)) = j from
+            Fin.ext (Nat.sub_add_cancel (by omega))] using
+              (hD.seg ⟨j.val - 1, by omega⟩).spine_enter
   | varSw r l p =>
-    -- Gated-edge switch vertices: Forward mode if used, else Reverse L→R or Reverse R→L.
     dsimp only [nextV]
-    have hpos : 0 < segCount G r := Nat.zero_lt_of_lt l.isLt
+    have hpos := Nat.zero_lt_of_lt l.isLt
     by_cases hu : isUsedEdge G (extractActive G σ) (gatedEdge G r l) = true
-    · have hfwd := (hfwd_eq r l).2 hu
-      have hsw : VarSwForward G σ r l := (varSw_cases G hv r l).resolve_right
-        (fun | Or.inl hlr => by cases hfwd.symm.trans hlr.mid_eq
-             | Or.inr hrl => by cases hfwd.symm.trans hrl.mid_eq)
+    · have hsw := varSw_forward_of_mid G hv ((hfwd_eq r l).2 hu)
       fin_cases p <;> simp only [ite_eq_left hu] <;>
         first | exact hsw.zero_eq | exact hsw.mid_eq | exact hsw.two_eq
-    · have hnf : σ (.varSw r l 1) ≠ .varSw r l 2 := fun h => hu ((hfwd_eq r l).1 h)
-      cases hv1 : extractAssign G σ r with
+    · cases hv1 : extractAssign G σ r with
       | true =>
-        have hlr : VarSwRevLR G σ r l :=
-          ((varDiamond_pos_true G hv r hpos hv1).seg l).resolve_left fun h => hnf h.1
+        have hlr := ((varDiamond_pos_true G hv r hpos hv1).seg l).resolve_left fun h =>
+          hu ((hfwd_eq r l).1 h.1)
         fin_cases p <;> simp only [ite_eq_right hu] <;>
           first | exact hlr.zero_exit | exact hlr.mid_eq | exact hlr.two_eq
       | false =>
-        have hrl : VarSwRevRL G σ r l := (varDiamond_pos_false G hv r hpos hv1).seg l
+        have hrl := (varDiamond_pos_false G hv r hpos hv1).seg l
         fin_cases p <;> simp only [ite_eq_right hu, ite_eq_right (by decide : false ≠ true)] <;>
           first | exact hrl.zero_exit | exact hrl.mid_eq | exact hrl.two_eq
 

@@ -11,11 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Nilpotent
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Logic.Equiv.Fin.Rotate
 import Mathlib.RingTheory.MvPolynomial.IrreducibleQuadratic
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.Tactic.LinearCombination
@@ -127,8 +125,8 @@ theorem one_le_totalDegree_of_not_isUnit {K : Type*} [Field K] {n : Nat}
     1 ≤ p.totalDegree := by
   by_contra h
   have hC := MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp (by omega : p.totalDegree = 0)
-  have hc0 : p.coeff 0 ≠ 0 := fun h0 => hp (by simpa [h0] using hC)
-  exact hnu ((isUnit_iff_exists_C_ne_zero p).mpr ⟨p.coeff 0, hc0, hC⟩)
+  exact hnu ((isUnit_iff_exists_C_ne_zero p).mpr
+    ⟨p.coeff 0, fun h0 => hp (by simpa [h0] using hC), hC⟩)
 
 /-- Every degree-1 polynomial in `MvPolynomial (Fin n) K` is irreducible. -/
 theorem irreducible_of_totalDegree_eq_one {K : Type*} [Field K] {n : Nat}
@@ -136,7 +134,7 @@ theorem irreducible_of_totalDegree_eq_one {K : Type*} [Field K] {n : Nat}
     Irreducible L :=
   MvPolynomial.irreducible_of_totalDegree_eq_one hdeg fun x hx =>
     isUnit_iff_ne_zero.mpr fun hx0 =>
-      (by rintro rfl; simp at hdeg : L ≠ 0)
+      (fun h : L = 0 => by simp [h] at hdeg)
         (MvPolynomial.ext _ _ fun m => by simpa [hx0] using hx m)
 
 /-- If `L` has degree `1`, `f` has degree `≤ 1`, and `L ∣ f`, then `f = C β * L`. -/
@@ -147,8 +145,7 @@ theorem exists_C_mul_of_dvd_deg_le_one {K : Type*} [Field K] {n : Nat}
   obtain ⟨q, rfl⟩ := hdvd
   rcases eq_or_ne q 0 with rfl | hq
   · exact ⟨0, by simp⟩
-  · have hL0 : L ≠ 0 := by rintro rfl; simp at hL
-    have hsum := MvPolynomial.totalDegree_mul_of_isDomain hL0 hq
+  · have hsum := MvPolynomial.totalDegree_mul_of_isDomain (fun h : L = 0 => by simp [h] at hL) hq
     exact ⟨q.coeff 0, by
       rw [mul_comm, ← MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp (by omega)]⟩
 
@@ -163,20 +160,15 @@ For every `f : MvPolynomial (Fin n) K`, `(X a - A) ∣ (f - aeval (Function.upda
 private theorem sub_aeval_update_dvd {K : Type*} [Field K] {n : Nat}
     (a : Fin n) (A f : MvPolynomial (Fin n) K) :
     (X a - A) ∣ (f - aeval (Function.update (X : Fin n → MvPolynomial (Fin n) K) a A) f) := by
-  induction f using MvPolynomial.induction_on with
-  | C _ => simp
-  | add _ _ hp hq =>
-    rw [map_add, add_sub_add_comm]
-    exact dvd_add hp hq
-  | mul_X p j hp =>
-    rw [map_mul, aeval_X]
-    rcases eq_or_ne j a with rfl | hja
-    · rw [Function.update_self, show p * X j - aeval (Function.update X j A) p * A =
-        (p - aeval (Function.update X j A) p) * X j +
-          aeval (Function.update X j A) p * (X j - A) by ring]
-      exact dvd_add (hp.mul_right _) (dvd_mul_left _ _)
-    · rw [Function.update_of_ne hja, ← sub_mul]
-      exact hp.mul_right _
+  rw [← Ideal.mem_span_singleton, ← Ideal.Quotient.eq_zero_iff_mem, map_sub, sub_eq_zero]
+  refine RingHom.congr_fun (MvPolynomial.ringHom_ext
+    (f := Ideal.Quotient.mk (Ideal.span {X a - A}))
+    (g := (Ideal.Quotient.mk (Ideal.span {X a - A})).comp
+      (aeval (Function.update (X : Fin n → MvPolynomial (Fin n) K) a A)).toRingHom)
+    (fun _ => by simp) fun j => ?_) f
+  rcases eq_or_ne j a with rfl | hja
+  · simp [← sub_eq_zero, ← map_sub]
+  · simp [hja]
 
 /-- Any degree-1 polynomial `L` admits a linear-pivot substitution `φ` with kernel `(L)` that
 reduces polynomials modulo `L`, never increases `totalDegree`, and preserves degree-1 homogeneity
@@ -188,26 +180,24 @@ private theorem exists_linear_pivot_hom {K : Type*} [Field K] {n : Nat}
       (∀ f, L ∣ f - φ f) ∧
       (∀ f, (φ f).totalDegree ≤ f.totalDegree) ∧
       (L.IsHomogeneous 1 → ∀ f, f.IsHomogeneous 1 → (φ f).IsHomogeneous 1) := by
-  have hL0 : L ≠ 0 := by rintro rfl; simp at hdeg
-  obtain ⟨m, hm, hmdeg⟩ :=
-    Finset.exists_mem_eq_sup L.support (MvPolynomial.support_nonempty.mpr hL0) Finsupp.degree
+  obtain ⟨m, hm, hmdeg⟩ := Finset.exists_mem_eq_sup L.support
+    (MvPolynomial.support_nonempty.mpr fun h => by simp [h] at hdeg) Finsupp.degree
   obtain ⟨a, rfl⟩ : ∃ a : Fin n, Finsupp.single a 1 = m :=
-    (Set.ext_iff.mp Finsupp.range_single_one m).mpr (show m.degree = 1 by rw [← hmdeg, ← hdeg]; rfl)
+    (Set.ext_iff.mp Finsupp.range_single_one m).mpr (hmdeg.symm.trans hdeg)
   let c : K := L.coeff (Finsupp.single a 1)
   have hc : c ≠ 0 := MvPolynomial.mem_support_iff.mp hm
   let R : MvPolynomial (Fin n) K := L - C c * X a
-  have hR_no : a ∉ R.vars := by
-    rw [MvPolynomial.mem_vars_iff_mem_support]
-    rintro ⟨u, hu, hua⟩
-    have hu_ne : u ≠ Finsupp.single a 1 := fun h =>
-      MvPolynomial.mem_support_iff.mp hu (by simp [h, R, c, MvPolynomial.C_mul_X_eq_monomial])
+  have hR_no : a ∉ R.vars := fun h => by
+    obtain ⟨u, hu, hua⟩ := (MvPolynomial.mem_vars_iff_mem_support a).mp h
+    have hu_ne : u ≠ Finsupp.single a 1 := fun h0 =>
+      MvPolynomial.mem_support_iff.mp hu (by simp [h0, R, c, MvPolynomial.C_mul_X_eq_monomial])
     have huL : u ∈ L.support := MvPolynomial.mem_support_iff.mpr fun h0 =>
-      MvPolynomial.mem_support_iff.mp hu
-        (by simp [R, h0, MvPolynomial.C_mul_X_eq_monomial, hu_ne])
-    have hdu : u.degree = 1 := le_antisymm (hdeg ▸ MvPolynomial.le_totalDegree huL)
-      ((Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hua)).trans (Finsupp.le_degree a u))
+      MvPolynomial.mem_support_iff.mp hu (by simp [R, h0, MvPolynomial.C_mul_X_eq_monomial, hu_ne])
     obtain ⟨b, rfl⟩ : ∃ b : Fin n, Finsupp.single b 1 = u :=
-      (Set.ext_iff.mp Finsupp.range_single_one u).mpr hdu
+      (Set.ext_iff.mp Finsupp.range_single_one u).mpr <| le_antisymm
+        (hdeg ▸ MvPolynomial.le_totalDegree huL)
+        ((Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hua)).trans
+          (Finsupp.le_degree a u))
     exact hu_ne (congrArg (Finsupp.single · 1)
       (by simpa [Finsupp.mem_support_iff] using hua : a = b).symm)
   let A : MvPolynomial (Fin n) K := -(C c⁻¹ * R)
@@ -218,16 +208,17 @@ private theorem exists_linear_pivot_hom {K : Type*} [Field K] {n : Nat}
       map_one, one_mul, add_sub_cancel]
   have hdiff : ∀ f, L ∣ f - φ f := fun f =>
     hLfac ▸ ((isUnit_iff_ne_zero.mpr hc).map C).mul_left_dvd.mpr (sub_aeval_update_dvd a A f)
-  have hφR : φ R = R := MvPolynomial.hom_congr_vars (f₁ := φ.toRingHom) (f₂ := RingHom.id _)
-    (by ext; simp [φ]) (fun j hj _ => by simp [φ, ne_of_mem_of_not_mem hj hR_no]) rfl
   have hφL : φ L = 0 := by
+    have hφR : φ R = R := MvPolynomial.hom_congr_vars (f₁ := φ.toRingHom) (f₂ := RingHom.id _)
+      (RingHom.ext fun _ => by simp [φ])
+      (fun j hj _ => by simp [φ, ne_of_mem_of_not_mem hj hR_no]) rfl
     rw [hLfac, map_mul, map_sub, aeval_X, Function.update_self,
       show φ A = A by simp [A, hφR], sub_self, mul_zero]
   refine ⟨φ, fun f => ⟨fun h0 => by simpa [h0] using hdiff f, fun ⟨q, hq⟩ => by
     rw [hq, map_mul, hφL, zero_mul]⟩, hdiff, fun f => ?_, fun hLhom f hf => ?_⟩
-  · have hA_deg : A.totalDegree ≤ 1 := by total_degree
-    simpa [φ] using Cslib.Tactic.TotalDegree.totalDegree_aeval_le_mul (k := 1)
-      (g := Function.update X a A) (fun j => by by_cases hj : j = a <;> simp [hj, hA_deg]) f
+  · simpa [φ] using Cslib.Tactic.TotalDegree.totalDegree_aeval_le_mul (k := 1)
+      (g := Function.update X a A)
+      (fun j => by by_cases hj : j = a <;> simp [hj, show A.totalDegree ≤ 1 by total_degree]) f
   · have hA_hom : A.IsHomogeneous 1 :=
       ((hLhom.sub ((MvPolynomial.isHomogeneous_X K a).C_mul c)).C_mul c⁻¹).neg
     simpa only [mul_one, φ] using hf.aeval _ fun j => by
@@ -266,21 +257,18 @@ theorem bilinear_det_irreducible {K : Type*} [Field K] {n : Nat}
   have hirr : Irreducible ((X a * X d + C s * (X b * X c)) : MvPolynomial (Fin n) K) := by
     rw [mul_comm (X a) (X d)]
     refine MvPolynomial.irreducible_mul_X_add (X d) (C s * (X b * X c)) a (MvPolynomial.X_ne_zero d)
-      (by simp [had]) ?_ ?_
-    · intro ha
-      have hsub := MvPolynomial.vars_mul (C s : MvPolynomial (Fin n) K) (X b * X c) ha
-      rw [MvPolynomial.vars_C, Finset.empty_union] at hsub
-      have hbc_mem := MvPolynomial.vars_mul (X b : MvPolynomial (Fin n) K) (X c) hsub
-      simp [MvPolynomial.vars_X, hab, hac] at hbc_mem
+      (by simp [had]) (fun ha => ?_) ?_
+    · have hbc := MvPolynomial.vars_mul (X b : MvPolynomial (Fin n) K) (X c)
+        (by simpa [MvPolynomial.vars_C] using MvPolynomial.vars_mul (C s) (X b * X c) ha)
+      simp [MvPolynomial.vars_X, hab, hac] at hbc
     · refine (irreducible_of_totalDegree_eq_one
         (MvPolynomial.totalDegree_X d)).isRelPrime_iff_not_dvd.mpr ?_
       rintro ⟨q, hq⟩
       have hev := congrArg (MvPolynomial.eval (fun k : Fin n => if k = d then (0 : K) else 1)) hq
       simp [hbd, hcd, hs] at hev
-  have hhom : ((X a * X d + C s * (X b * X c)) : MvPolynomial (Fin n) K).IsHomogeneous 2 :=
-    ((MvPolynomial.isHomogeneous_X K a).mul (MvPolynomial.isHomogeneous_X K d)).add
-      (((MvPolynomial.isHomogeneous_X K b).mul (MvPolynomial.isHomogeneous_X K c)).C_mul s)
-  exact ⟨hirr, hhom.totalDegree hirr.ne_zero⟩
+  exact ⟨hirr, (((MvPolynomial.isHomogeneous_X K a).mul (MvPolynomial.isHomogeneous_X K d)).add
+    (((MvPolynomial.isHomogeneous_X K b).mul
+      (MvPolynomial.isHomogeneous_X K c)).C_mul s)).totalDegree hirr.ne_zero⟩
 
 /-! ## §2. Faithful `QuadraticDepth4Id K n k`, Simplicity, Minimality, & Factor-Span Rank -/
 
@@ -308,9 +296,9 @@ structure QuadProductTerm (K : Type*) [Field K] (n : Nat) where
 
 /-- Every `QuadProductTerm` evaluates to a nonzero polynomial in `MvPolynomial (Fin n) K`. -/
 theorem QuadProductTerm.evalTerm_ne_zero {K : Type*} [Field K] {n : Nat}
-    (T : QuadProductTerm K n) : T.evalTerm ≠ 0 := by
-  refine mul_ne_zero (by simp [T.coeff_ne_zero]) ?_
-  exact List.prod_ne_zero fun h0 => (T.factors_quad 0 h0).1.ne_zero rfl
+    (T : QuadProductTerm K n) : T.evalTerm ≠ 0 :=
+  mul_ne_zero (by simp [T.coeff_ne_zero])
+    (List.prod_ne_zero fun h0 => (T.factors_quad 0 h0).1.ne_zero rfl)
 
 /-- Every factor `P ∈ T.factors` divides `T.evalTerm`. -/
 theorem QuadProductTerm.dvd_evalTerm {K : Type*} [Field K] {n : Nat}
@@ -338,8 +326,7 @@ private theorem exists_mem_dvd_of_prime_dvd_map_prod {K : Type*} [Field K] {n : 
     (φ : MvPolynomial (Fin n) K →ₐ[K] MvPolynomial (Fin n) K)
     {l : List (MvPolynomial (Fin n) K)} (hdvd : P ∣ (l.map φ).prod) :
     ∃ Q ∈ l, P ∣ φ Q := by
-  rw [← Multiset.prod_coe] at hdvd
-  obtain ⟨R, hR, hPR⟩ := hP.exists_mem_multiset_dvd hdvd
+  obtain ⟨R, hR, hPR⟩ := hP.exists_mem_multiset_dvd (s := ↑(l.map φ)) (by simpa using hdvd)
   obtain ⟨Q, hQ, rfl⟩ := List.mem_map.mp (Multiset.mem_coe.mp hR)
   exact ⟨Q, hQ, hPR⟩
 
@@ -401,16 +388,14 @@ theorem QuadraticDepth4Id.coe_allFactorsFinset {K : Type*} [Field K] {n k : Nat}
 /-- `I.factorSpan` is finite-dimensional over `K`. -/
 private instance QuadraticDepth4Id.finite_factorSpan {K : Type*} [Field K] {n k : Nat}
     (I : QuadraticDepth4Id K n k) : Module.Finite K I.factorSpan := by
-  unfold QuadraticDepth4Id.factorSpan
-  rw [← I.coe_allFactorsFinset]
-  exact Module.Finite.span_of_finite K (Finset.finite_toSet _)
+  rw [factorSpan, ← I.coe_allFactorsFinset]
+  exact Module.Finite.span_of_finite K I.allFactorsFinset.finite_toSet
 
 /-- `I.factorSpan` is finite-dimensional over `K`, with `I.factorRank ≤ I.allFactorsFinset.card`. -/
 theorem QuadraticDepth4Id.factorRank_le_card {K : Type*} [Field K] {n k : Nat}
     (I : QuadraticDepth4Id K n k) :
     I.factorRank ≤ I.allFactorsFinset.card := by
-  unfold factorRank factorSpan
-  rw [← I.coe_allFactorsFinset]
+  rw [factorRank, factorSpan, ← I.coe_allFactorsFinset]
   simpa using finrank_span_le_card (R := K) (I.allFactorsFinset : Set (MvPolynomial (Fin n) K))
 
 /-- If every factor of `I` lies in `Submodule.span K S`, then `I.factorRank ≤ S.card`. -/
@@ -443,16 +428,13 @@ private theorem factorSpan_eq_of_evalTerm_eq {K : Type*} [Field K] {n k : Nat}
     (I J : QuadraticDepth4Id K n k)
     (heq : ∀ i : Fin k, (I.terms i).evalTerm = (J.terms i).evalTerm) :
     I.factorSpan = J.factorSpan := by
-  have hsub : ∀ (A B : QuadraticDepth4Id K n k),
-      (∀ i : Fin k, (A.terms i).evalTerm = (B.terms i).evalTerm) →
-      A.factorSpan ≤ B.factorSpan := by
-    intro A B hAB
-    rw [QuadraticDepth4Id.factorSpan, Submodule.span_le]
-    rintro P ⟨i, hPi⟩
+  have hsub (A B : QuadraticDepth4Id K n k)
+      (hAB : ∀ i, (A.terms i).evalTerm = (B.terms i).evalTerm) :
+      A.factorSpan ≤ B.factorSpan := Submodule.span_le.mpr fun P ⟨i, hPi⟩ => by
     obtain ⟨Q, hQi, c, hc, hQP⟩ := exists_mem_associated_of_dvd_evalTerm
       ((A.terms i).factors_quad P hPi).1 (hAB i ▸ (A.terms i).dvd_evalTerm hPi)
-    have hPQ : P = c⁻¹ • Q := by rw [hQP, MvPolynomial.C_mul', inv_smul_smul₀ hc]
-    exact hPQ ▸ Submodule.smul_mem _ c⁻¹ (Submodule.subset_span ⟨i, hQi⟩)
+    rw [show P = c⁻¹ • Q by rw [hQP, MvPolynomial.C_mul', inv_smul_smul₀ hc]]
+    exact Submodule.smul_mem _ c⁻¹ (Submodule.subset_span ⟨i, hQi⟩)
   exact le_antisymm (hsub I J heq) (hsub J I fun i => (heq i).symm)
 
 /-- **UFD Well-Definedness of Factor-Rank:**
@@ -461,9 +443,9 @@ Over any field `K`, `factorRank` depends only on the tuple of term polynomials
 theorem factorRank_well_defined {K : Type*} [Field K] {n k : Nat}
     (I J : QuadraticDepth4Id K n k)
     (heq : ∀ i : Fin k, (I.terms i).evalTerm = (J.terms i).evalTerm) :
-    I.factorRank = J.factorRank := by
-  unfold QuadraticDepth4Id.factorRank
-  rw [factorSpan_eq_of_evalTerm_eq I J heq]
+    I.factorRank = J.factorRank :=
+  congrArg (fun S : Submodule K (MvPolynomial (Fin n) K) => Module.finrank K S)
+    (factorSpan_eq_of_evalTerm_eq I J heq)
 
 /-- Transport a `QuadraticDepth4Id K n k` along any degree-preserving `K`-algebra
 automorphism `φ : MvPolynomial (Fin n) K ≃ₐ[K] MvPolynomial (Fin n) K`
@@ -503,19 +485,16 @@ theorem factorRank_algEquiv_invariant {K : Type*} [Field K] {n k : Nat}
     fun i => (map_evalTerm φ.toAlgHom (I.terms i)).symm
   have hspan : (I.mapAlgEquiv φ hdeg).factorSpan =
       Submodule.map φ.toLinearEquiv.toLinearMap I.factorSpan := by
-    unfold QuadraticDepth4Id.factorSpan
-    rw [Submodule.map_span]
+    rw [QuadraticDepth4Id.factorSpan, QuadraticDepth4Id.factorSpan, Submodule.map_span]
     congr 1
     ext Q
     simp only [Set.mem_image, QuadraticDepth4Id.factorSet, Set.mem_ofPred_eq,
       QuadraticDepth4Id.mapAlgEquiv, List.mem_map]
     exact ⟨fun ⟨i, P, hPi, h⟩ => ⟨P, ⟨i, hPi⟩, h⟩, fun ⟨P, ⟨i, hPi⟩, h⟩ => ⟨i, P, hPi, h⟩⟩
-  refine ⟨?_, ?_, ?_⟩
-  · unfold QuadraticDepth4Id.factorRank
-    rw [hspan]
-    exact LinearEquiv.finrank_map_eq φ.toLinearEquiv I.factorSpan
+  refine ⟨(congrArg (fun S : Submodule K (MvPolynomial (Fin n) K) =>
+      Module.finrank K S) hspan).trans (LinearEquiv.finrank_map_eq _ _), ?_, ?_⟩
   · simp only [QuadraticDepth4Id.IsSimple, heval]
-    refine ⟨fun hS P hPir hAll =>
+    exact ⟨fun hS P hPir hAll =>
         hS (φ P) ((MulEquiv.irreducible_iff φ.toMulEquiv).mpr hPir)
           (fun i => (map_dvd_iff φ).mpr (hAll i)),
       fun hS Q hQir hAll =>
@@ -542,9 +521,8 @@ theorem linear_factorRank_le_n_add_one {K : Type*} [Field K] {n k : Nat}
   rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hdl with rfl | rfl
   · rw [MvPolynomial.homogeneousComponent_zero, ← mul_one (C (P.coeff 0)), MvPolynomial.C_mul']
     exact Submodule.smul_mem _ _ (Submodule.subset_span (Finset.mem_insert_self _ _))
-  · have hsub : Set.range (X : Fin n → MvPolynomial (Fin n) K) ⊆ basisSet := fun _ ⟨a, ha⟩ =>
-      ha ▸ Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ a))
-    exact Submodule.span_mono hsub
+  · exact Submodule.span_mono (Set.range_subset_iff.mpr fun a =>
+      Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ a)))
       (MvPolynomial.homogeneousSubmodule_one_eq_span_X (σ := Fin n) (R := K) ▸
         MvPolynomial.homogeneousComponent_mem 1 P)
 
@@ -557,38 +535,31 @@ theorem quad_factorRank_le_ambient_deg2 {K : Type*} [Field K] {n k : Nat}
     (I : QuadraticDepth4Id K n k) :
     I.factorRank ≤ 1 + n + n * n := by
   classical
-  let deg1 : Finset (MvPolynomial (Fin n) K) := Finset.univ.image X
-  let deg2 : Finset (MvPolynomial (Fin n) K) :=
-    (Finset.univ : Finset (Fin n × Fin n)).image fun p => X p.1 * X p.2
-  let basisSet : Finset (MvPolynomial (Fin n) K) := insert 1 (deg1 ∪ deg2)
-  refine (factorRank_le_card_of_span_le (S := basisSet) ?_).trans ?_
-  · rintro P ⟨idx, hPidx⟩
-    rw [← MvPolynomial.sum_homogeneousComponent P]
-    refine Submodule.sum_mem _ fun d hd => ?_
-    have hdl : d ≤ 2 := Nat.le_of_lt_succ ((Finset.mem_range.mp hd).trans_le
-      (Nat.add_le_add_right ((I.terms idx).factors_quad P hPidx).2.2 1))
-    match d with
-    | 0 =>
-      rw [MvPolynomial.homogeneousComponent_zero, ← mul_one (C (P.coeff 0)), MvPolynomial.C_mul']
-      exact Submodule.smul_mem _ _ (Submodule.subset_span (Finset.mem_insert_self _ _))
-    | 1 =>
-      have hsub : Set.range (X : Fin n → MvPolynomial (Fin n) K) ⊆ basisSet := fun _ ⟨a, ha⟩ =>
-        ha ▸ Finset.mem_insert_of_mem
-          (Finset.mem_union_left deg2 (Finset.mem_image_of_mem _ (Finset.mem_univ a)))
-      exact Submodule.span_mono hsub
-        (MvPolynomial.homogeneousSubmodule_one_eq_span_X (σ := Fin n) (R := K) ▸
-          MvPolynomial.homogeneousComponent_mem 1 P)
-    | 2 =>
-      have hmem := MvPolynomial.homogeneousComponent_mem 2 P
-      rw [← MvPolynomial.homogeneousSubmodule_one_pow (σ := Fin n) K 2, sq,
-        MvPolynomial.homogeneousSubmodule_one_eq_span_X, Submodule.span_mul_span] at hmem
-      refine Submodule.span_mono ?_ hmem
-      rintro _ ⟨_, ⟨a, rfl⟩, _, ⟨b, rfl⟩, rfl⟩
-      exact Finset.mem_insert_of_mem
-        (Finset.mem_union_right deg1 (Finset.mem_image.mpr ⟨(a, b), Finset.mem_univ _, rfl⟩))
-  · have h2 : deg2.card ≤ n * n := Finset.card_image_le.trans_eq
-      (by rw [Finset.card_univ, Fintype.card_prod, Fintype.card_fin])
-    finset_card
+  let g : (Unit ⊕ Fin n) ⊕ (Fin n × Fin n) → MvPolynomial (Fin n) K :=
+    Sum.elim (Sum.elim (fun _ => 1) X) fun p => X p.1 * X p.2
+  refine (factorRank_le_card_of_span_le (S := Finset.univ.image g) fun P ⟨idx, hPidx⟩ => ?_).trans
+    (Finset.card_image_le.trans (by simp [Fintype.card_sum, Fintype.card_prod]))
+  rw [← MvPolynomial.sum_homogeneousComponent P]
+  refine Submodule.sum_mem _ fun d hd => ?_
+  have hdl : d ≤ 2 := Nat.le_of_lt_succ ((Finset.mem_range.mp hd).trans_le
+    (Nat.add_le_add_right ((I.terms idx).factors_quad P hPidx).2.2 1))
+  match d with
+  | 0 =>
+    rw [MvPolynomial.homogeneousComponent_zero, ← mul_one (C (P.coeff 0)), MvPolynomial.C_mul']
+    exact Submodule.smul_mem _ _
+      (Submodule.subset_span (Finset.mem_image.mpr ⟨.inl (.inl ()), Finset.mem_univ _, rfl⟩))
+  | 1 =>
+    exact Submodule.span_mono (Set.range_subset_iff.mpr fun a =>
+      Finset.mem_image.mpr ⟨.inl (.inr a), Finset.mem_univ _, rfl⟩)
+      (MvPolynomial.homogeneousSubmodule_one_eq_span_X (σ := Fin n) (R := K) ▸
+        MvPolynomial.homogeneousComponent_mem 1 P)
+  | 2 =>
+    have hmem := MvPolynomial.homogeneousComponent_mem 2 P
+    rw [← MvPolynomial.homogeneousSubmodule_one_pow (σ := Fin n) K 2, sq,
+      MvPolynomial.homogeneousSubmodule_one_eq_span_X, Submodule.span_mul_span] at hmem
+    refine Submodule.span_mono ?_ hmem
+    rintro _ ⟨_, ⟨a, rfl⟩, _, ⟨b, rfl⟩, rfl⟩
+    exact Finset.mem_image.mpr ⟨.inr (a, b), Finset.mem_univ _, rfl⟩
 
 /-! ## §3. Small Fan-In Classification (`k = 1, 2, 3`), Single-Factor Bound, & `k`-Cycle Family -/
 
@@ -601,13 +572,8 @@ theorem no_depth4_id_k1 (K : Type*) [Field K] (n : Nat) :
 private theorem sum3_perm {M : Type*} [AddCommMonoid M] (f : Fin 3 → M)
     (h : ∑ t : Fin 3, f t = 0) {i j r : Fin 3} (hij : i ≠ j) (hir : i ≠ r) (hjr : j ≠ r) :
     f i + f j + f r = 0 := by
-  have huniv : ({i, j, r} : Finset (Fin 3)) = Finset.univ := by
-    refine Finset.eq_univ_of_card _ ?_
-    rw [Finset.card_insert_of_notMem (by simp [hij, hir]),
-      Finset.card_insert_of_notMem (by simp [hjr]), Finset.card_singleton, Fintype.card_fin]
-  rw [← huniv, Finset.sum_insert (by simp [hij, hir]),
-    Finset.sum_insert (by simp [hjr]), Finset.sum_singleton] at h
-  rwa [add_assoc]
+  rw [Fin.sum_univ_three] at h
+  fin_cases i <;> fin_cases j <;> fin_cases r <;> first | contradiction | grind
 
 /-- **Exact `k = 2` Rank Theorem:**
 Every simple quadratic depth-4 identity of top fan-in `2` over any field `K` and any `n`
@@ -615,24 +581,18 @@ has exact factor-span rank `0`. -/
 theorem simple_k2_rank_zero {K : Type*} [Field K] {n : Nat}
     (I : QuadraticDepth4Id K n 2) (hS : I.IsSimple) :
     I.factorRank = 0 := by
-  have hempty : I.factorSet = ∅ := by
-    ext P
-    simp only [QuadraticDepth4Id.factorSet, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false,
-      not_exists]
-    intro i hP
-    apply hS P ((I.terms i).factors_quad P hP).1
-    have hdi : P ∣ (I.terms i).evalTerm := (I.terms i).dvd_evalTerm hP
-    intro j
-    by_cases hji : j = i
-    · exact hji ▸ hdi
-    · have huniv : ({i, j} : Finset (Fin 2)) = Finset.univ :=
-        Finset.eq_univ_of_card _ (by rw [Finset.card_pair (Ne.symm hji), Fintype.card_fin])
-      have hsum : (I.terms i).evalTerm + (I.terms j).evalTerm = 0 := by
-        simpa [← huniv, Finset.sum_pair (Ne.symm hji)] using I.sum_eq_zero
-      rw [eq_neg_of_add_eq_zero_right hsum]
-      exact dvd_neg.mpr hdi
-  unfold QuadraticDepth4Id.factorRank QuadraticDepth4Id.factorSpan
-  rw [hempty, Submodule.span_empty, finrank_bot]
+  have hempty : I.factorSet = ∅ := Set.eq_empty_iff_forall_notMem.mpr fun P ⟨i, hP⟩ =>
+    hS P ((I.terms i).factors_quad P hP).1 fun j => by
+      have hdi := (I.terms i).dvd_evalTerm hP
+      have hsum := I.sum_eq_zero
+      rw [Fin.sum_univ_two] at hsum
+      fin_cases i <;> fin_cases j <;> simp only [Fin.zero_eta, Fin.mk_one] at hdi ⊢
+      · exact hdi
+      · exact eq_neg_of_add_eq_zero_right hsum ▸ dvd_neg.mpr hdi
+      · exact eq_neg_of_add_eq_zero_left hsum ▸ dvd_neg.mpr hdi
+      · exact hdi
+  rw [QuadraticDepth4Id.factorRank, QuadraticDepth4Id.factorSpan, hempty,
+    Submodule.span_empty, finrank_bot]
 
 /-- In every simple quadratic depth-4 identity of top fan-in `3`, no irreducible polynomial
 divides two distinct terms `T_i` and `T_j`. -/
@@ -641,15 +601,12 @@ private theorem simple_k3_pairwise_coprime {K : Type*} [Field K] {n : Nat}
     {i j : Fin 3} (hij : i ≠ j) {P : MvPolynomial (Fin n) K} (hPir : Irreducible P) :
     ¬ (P ∣ (I.terms i).evalTerm ∧ P ∣ (I.terms j).evalTerm) := by
   rintro ⟨hdi, hdj⟩
-  apply hS P hPir
-  intro r
+  refine hS P hPir fun r => ?_
   by_cases hri : r = i
   · exact hri ▸ hdi
   · by_cases hrj : r = j
     · exact hrj ▸ hdj
-    · have h3 := sum3_perm (fun t => (I.terms t).evalTerm) I.sum_eq_zero
-        hij (Ne.symm hri) (Ne.symm hrj)
-      rw [eq_neg_of_add_eq_zero_right h3]
+    · rw [eq_neg_of_add_eq_zero_right (sum3_perm _ I.sum_eq_zero hij (Ne.symm hri) (Ne.symm hrj))]
       exact dvd_neg.mpr (dvd_add hdi hdj)
 
 /-- **Exact Sharp Rank Bound for Single-Factor Identities (`m_i = 1` ⇒ `factorRank ≤ k - 1`):**
@@ -661,30 +618,19 @@ theorem single_factor_rank_le_k_sub_one {K : Type*} [Field K] {n k : Nat}
     (hsingle : ∀ i : Fin k, (I.terms i).factors.length = 1) :
     I.factorRank ≤ k - 1 := by
   classical
-  let f : Fin k → MvPolynomial (Fin n) K := fun i =>
-    (I.terms i).factors.head (fun h => by have := hsingle i; simp [h] at this)
-  have hf_eq : ∀ i : Fin k, (I.terms i).factors = [f i] := fun i => by
-    obtain ⟨a, ha⟩ := List.length_eq_one_iff.mp (hsingle i)
-    simp [f, ha]
-  have heval : ∀ i : Fin k, (I.terms i).evalTerm = (I.terms i).coeff • f i := fun i => by
-    simp [QuadProductTerm.evalTerm, hf_eq i, MvPolynomial.C_mul']
+  choose f hf_eq using fun i : Fin k => List.length_eq_one_iff.mp (hsingle i)
   let i0 : Fin k := ⟨0, hk⟩
-  let S : Finset (MvPolynomial (Fin n) K) := (Finset.univ.erase i0).image f
-  refine (factorRank_le_card_of_span_le (S := S) ?_).trans
-    (Finset.card_image_le.trans (by simp [Finset.card_erase_of_mem]))
-  rintro P ⟨i, hPi⟩
-  rw [hf_eq i, List.mem_singleton] at hPi
-  subst hPi
-  by_cases hi : i = i0
-  · subst hi
-    have hsum := I.sum_eq_zero
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i0)] at hsum
-    simp_rw [heval] at hsum
-    have hfi0 : f i0 = -((I.terms i0).coeff⁻¹ •
-        ∑ j ∈ Finset.univ.erase i0, (I.terms j).coeff • f j) := by
-      rw [← smul_neg, ← eq_neg_of_add_eq_zero_left hsum,
-        inv_smul_smul₀ (I.terms i0).coeff_ne_zero]
-    rw [hfi0]
+  refine (factorRank_le_card_of_span_le (S := (Finset.univ.erase i0).image f)
+    fun P ⟨i, hPi⟩ => ?_).trans
+      (Finset.card_image_le.trans (by simp [Finset.card_erase_of_mem]))
+  obtain rfl : P = f i := List.mem_singleton.mp (hf_eq i ▸ hPi)
+  rcases eq_or_ne i i0 with rfl | hi
+  · have hsum : (I.terms i0).coeff • f i0 = -∑ j ∈ Finset.univ.erase i0, (I.terms j).coeff • f j :=
+      eq_neg_of_add_eq_zero_left (by
+        simpa only [QuadProductTerm.evalTerm, hf_eq, List.prod_singleton, MvPolynomial.C_mul'] using
+          (Finset.add_sum_erase _ (fun j => (I.terms j).evalTerm) (Finset.mem_univ i0)).trans
+            I.sum_eq_zero)
+    rw [← inv_smul_smul₀ (I.terms i0).coeff_ne_zero (f i0), hsum, smul_neg]
     exact Submodule.neg_mem _ (Submodule.smul_mem _ _ (Submodule.sum_mem _ fun j hj =>
       Submodule.smul_mem _ _ (Submodule.subset_span (Finset.mem_image_of_mem f hj))))
   · exact Submodule.subset_span
@@ -733,27 +679,21 @@ theorem homog_linear_k3_sylvester_gallai {K : Type*} [Field K] {n : Nat}
     {P Q : MvPolynomial (Fin n) K}
     (hP : P ∈ (I.terms i).factors) (hQ : Q ∈ (I.terms j).factors) :
     ∃ R ∈ (I.terms r).factors, ∃ α β : K, α ≠ 0 ∧ Q = C α * R + C β * P := by
-  have hP_deg : P.totalDegree = 1 :=
-    (hhom i P hP).totalDegree ((I.terms i).factors_quad P hP).1.ne_zero
-  obtain ⟨φ, hker, _, _, hφ_hom⟩ := exists_linear_pivot_hom hP_deg
-  have hφQ_ne0 : φ Q ≠ 0 := k3_substLinear_ne_zero hS hij hP hQ hker
-  have hφQ_deg : (φ Q).totalDegree = 1 :=
-    (hφ_hom (hhom i P hP) Q (hhom j Q hQ)).totalDegree hφQ_ne0
+  have hdeg {idx F} (hF : F ∈ (I.terms idx).factors) : F.totalDegree = 1 :=
+    (hhom idx F hF).totalDegree ((I.terms idx).factors_quad F hF).1.ne_zero
+  obtain ⟨φ, hker, _, _, hφ_hom⟩ := exists_linear_pivot_hom (hdeg hP)
+  have hφ_deg {idx F} (hit : i ≠ idx) (hF : F ∈ (I.terms idx).factors) : (φ F).totalDegree = 1 :=
+    (hφ_hom (hhom i P hP) F (hhom idx F hF)).totalDegree (k3_substLinear_ne_zero hS hit hP hF hker)
   obtain ⟨R, hR_mem, hφQ_dvd_φR⟩ := exists_mem_dvd_of_prime_dvd_map_prod
-    (prime_of_totalDegree_eq_one hφQ_deg) φ (k3_substLinear_dvd_prod hij hir hjr hP hQ hker)
-  have hφR_ne0 : φ R ≠ 0 := k3_substLinear_ne_zero hS hir hP hR_mem hker
-  have hφR_deg : (φ R).totalDegree = 1 :=
-    (hφ_hom (hhom i P hP) R (hhom r R hR_mem)).totalDegree hφR_ne0
-  obtain ⟨γ, hγ⟩ := exists_C_mul_of_dvd_deg_le_one hφQ_deg (by omega) hφQ_dvd_φR
-  have hγ_ne0 : γ ≠ 0 := fun h0 => hφR_ne0 (by simpa [h0] using hγ)
+    (prime_of_totalDegree_eq_one (hφ_deg hij hQ)) φ (k3_substLinear_dvd_prod hij hir hjr hP hQ hker)
+  obtain ⟨γ, hγ⟩ := exists_C_mul_of_dvd_deg_le_one (hφ_deg hij hQ) (hφ_deg hir hR_mem).le hφQ_dvd_φR
+  have hγ_ne0 : γ ≠ 0 :=
+    fun h0 => k3_substLinear_ne_zero hS hir hP hR_mem hker (by simpa [h0] using hγ)
   have hφ_diff : φ (Q - C γ⁻¹ * R) = 0 := by
     rw [map_sub, map_mul, algHom_C, algebraMap_eq, hγ, ← mul_assoc, ← map_mul,
       inv_mul_cancel₀ hγ_ne0, map_one, one_mul, sub_self]
-  have hdiff_deg : (Q - C γ⁻¹ * R).totalDegree ≤ 1 := by
-    total_degree [
-      (hhom j Q hQ).totalDegree ((I.terms j).factors_quad Q hQ).1.ne_zero,
-      (hhom r R hR_mem).totalDegree ((I.terms r).factors_quad R hR_mem).1.ne_zero]
-  obtain ⟨β, hβ⟩ := exists_C_mul_of_dvd_deg_le_one hP_deg hdiff_deg ((hker _).mp hφ_diff)
+  obtain ⟨β, hβ⟩ := exists_C_mul_of_dvd_deg_le_one (hdeg hP)
+    (by total_degree [hdeg hQ, hdeg hR_mem]) ((hker _).mp hφ_diff)
   exact ⟨R, hR_mem, γ⁻¹, β, inv_ne_zero hγ_ne0, by linear_combination hβ⟩
 
 /-- **Sharp `ΣΠΣ(3)` Rank Bound (`factorRank ≤ |T_r| + 1`):**
@@ -800,12 +740,12 @@ theorem homog_linear_k3_rank_le_len_succ {K : Type*} [Field K] {n : Nat}
         have h0 : constantCoeff (I.terms t).evalTerm + constantCoeff (I.terms u).evalTerm = 0 := by
           simpa only [map_add, map_zero, hev0 hF, add_zero] using congrArg constantCoeff h3
         have hu : (I.terms u).factors = [] := List.eq_nil_iff_forall_not_mem.mpr fun G hG => by
-          rw [hev0 hG, add_zero, QuadProductTerm.evalTerm, ht, List.prod_nil, mul_one] at h0
-          exact (I.terms t).coeff_ne_zero (by simpa only [constantCoeff_C] using h0)
-        rw [QuadProductTerm.evalTerm, ht, QuadProductTerm.evalTerm, hu] at h3 h0
-        simp only [List.prod_nil, mul_one, constantCoeff_C] at h0
-        simp only [List.prod_nil, mul_one, ← map_add, h0, map_zero, zero_add] at h3
-        exact False.elim ((I.terms idx).evalTerm_ne_zero h3)
+          rw [hev0 hG, add_zero, QuadProductTerm.evalTerm, ht] at h0
+          exact (I.terms t).coeff_ne_zero (by simpa using h0)
+        simp only [QuadProductTerm.evalTerm, ht, hu, List.prod_nil, mul_one, constantCoeff_C] at h0
+        have htu0 : (I.terms t).evalTerm + (I.terms u).evalTerm = 0 := by
+          simp [QuadProductTerm.evalTerm, ht, hu, ← map_add, h0]
+        exact False.elim ((I.terms idx).evalTerm_ne_zero (by simpa [htu0] using h3))
     · obtain ⟨P, hP, hAll⟩ := (not_forall.mp hS).imp fun _ h => (not_imp.mp h).imp_right of_not_not
       choose Q hQ α hα hQP using fun idx => exists_mem_associated_of_dvd_evalTerm hP (hAll idx)
       let J' : QuadraticDepth4Id K n 3 := ⟨fun idx => ⟨(I.terms idx).coeff * α idx,
@@ -814,9 +754,10 @@ theorem homog_linear_k3_rank_le_len_succ {K : Type*} [Field K] {n : Nat}
         (mul_eq_zero.mp ((Finset.sum_mul ..).trans ((Finset.sum_congr rfl fun idx _ => by
           simp only [QuadProductTerm.evalTerm, map_mul, ← List.prod_erase (hQ idx), hQP idx]
           ring).trans I.sum_eq_zero))).resolve_right hP.ne_zero⟩
-      have hpos : 0 < m := hm ▸ List.length_pos_of_mem (hQ r)
-      have hih := ih _ (Nat.sub_lt hpos Nat.one_pos) J' (fun idx F hF =>
-        hhom idx F (List.mem_of_mem_erase hF)) (hm ▸ List.length_erase_of_mem (hQ r))
+      have hmpos : 0 < m := hm ▸ List.length_pos_of_mem (hQ r)
+      have hih := ih _ (Nat.sub_lt hmpos Nat.one_pos) J'
+        (fun idx F hF => hhom idx F (List.mem_of_mem_erase hF))
+        (hm ▸ List.length_erase_of_mem (hQ r))
       have hle : I.factorSpan ≤ J'.factorSpan ⊔ (K ∙ P) := Submodule.span_le.mpr fun F ⟨idx, hF⟩ =>
         if hFQ : F = Q idx then Submodule.mem_sup_right (Submodule.mem_span_singleton.mpr
           ⟨α idx, by rw [← MvPolynomial.C_mul', ← hQP idx, hFQ]⟩)
@@ -834,14 +775,14 @@ private theorem homog_deg_ideal_span_eq_linear_span {K : Type*} [Field K] {n d :
     (hmem : R ∈ Ideal.span ({P, Q} : Set (MvPolynomial (Fin n) K))) :
     ∃ α β : K, R = C α * P + C β * Q := by
   obtain ⟨A, B, hAB⟩ := Ideal.mem_span_pair.mp hmem
+  rw [mul_comm A P, mul_comm B Q] at hAB
   refine ⟨A.coeff 0, B.coeff 0, ?_⟩
-  have h := congrArg (MvPolynomial.homogeneousComponent d) hAB.symm
-  rw [MvPolynomial.homogeneousComponent_eq_self hR, map_add, mul_comm A P, mul_comm B Q,
+  simpa only [MvPolynomial.homogeneousComponent_eq_self hR, map_add,
     MvPolynomial.homogeneousComponent_mul_of_isHomogeneous_ge hP le_rfl,
     MvPolynomial.homogeneousComponent_mul_of_isHomogeneous_ge hQ le_rfl,
-    Nat.sub_self, MvPolynomial.homogeneousComponent_zero, MvPolynomial.homogeneousComponent_zero,
-    mul_comm P, mul_comm Q] at h
-  exact h
+    Nat.sub_self, MvPolynomial.homogeneousComponent_zero,
+    mul_comm (C (A.coeff 0)), mul_comm (C (B.coeff 0))] using
+      congrArg (MvPolynomial.homogeneousComponent d) hAB.symm
 
 /-- In any `QuadraticDepth4Id K n 3`, for any factor `P ∈ T_i` and `Q ∈ T_j` (`i ≠ j`),
 the product of factors of the third term `T_r` lies in `Ideal.span {P, Q}`. -/
@@ -851,19 +792,17 @@ private theorem quad_k3_third_prod_mem_ideal {K : Type*} [Field K] {n : Nat}
     {P Q : MvPolynomial (Fin n) K}
     (hP : P ∈ (I.terms i).factors) (hQ : Q ∈ (I.terms j).factors) :
     (I.terms r).factors.prod ∈ Ideal.span ({P, Q} : Set (MvPolynomial (Fin n) K)) := by
-  have hsum3 := sum3_perm (fun t => (I.terms t).evalTerm) I.sum_eq_zero hij hir hjr
   obtain ⟨u, hu⟩ := (I.terms i).dvd_evalTerm hP
   obtain ⟨v, hv⟩ := (I.terms j).dvd_evalTerm hQ
-  have hTi_mem : (I.terms i).evalTerm ∈ Ideal.span ({P, Q} : Set (MvPolynomial (Fin n) K)) :=
-    hu ▸ Ideal.mul_mem_right u _ (Ideal.subset_span (Set.mem_insert P _))
-  have hTj_mem : (I.terms j).evalTerm ∈ Ideal.span ({P, Q} : Set (MvPolynomial (Fin n) K)) :=
-    hv ▸ Ideal.mul_mem_right v _ (Ideal.subset_span (Set.mem_insert_of_mem P (Set.mem_singleton Q)))
   have hTr_mem : (I.terms r).evalTerm ∈ Ideal.span ({P, Q} : Set (MvPolynomial (Fin n) K)) :=
-    eq_neg_of_add_eq_zero_right hsum3 ▸ Submodule.neg_mem _ (Submodule.add_mem _ hTi_mem hTj_mem)
-  have hprod_eq : (I.terms r).factors.prod = C (I.terms r).coeff⁻¹ * (I.terms r).evalTerm := by
+    eq_neg_of_add_eq_zero_right (sum3_perm _ I.sum_eq_zero hij hir hjr) ▸ Submodule.neg_mem _
+      (Submodule.add_mem _ (hu ▸ Ideal.mul_mem_right u _ (Ideal.subset_span (Set.mem_insert P _)))
+        (hv ▸ Ideal.mul_mem_right v _
+          (Ideal.subset_span (Set.mem_insert_of_mem P (Set.mem_singleton Q)))))
+  rw [show (I.terms r).factors.prod = C (I.terms r).coeff⁻¹ * (I.terms r).evalTerm by
     simp [QuadProductTerm.evalTerm, ← mul_assoc, ← map_mul,
-      inv_mul_cancel₀ (I.terms r).coeff_ne_zero]
-  exact hprod_eq ▸ Ideal.mul_mem_left _ _ hTr_mem
+      inv_mul_cancel₀ (I.terms r).coeff_ne_zero]]
+  exact Ideal.mul_mem_left _ _ hTr_mem
 
 /-- **Prime-Pair Quadratic Sylvester–Gallai Theorem for Homogeneous `k = 3`:**
 In any homogeneous degree-2 `QuadraticDepth4Id K n 3`, whenever `P ∈ (I.terms i).factors`
@@ -878,14 +817,12 @@ theorem quad_k3_prime_pair_sg_triple {K : Type*} [Field K] {n : Nat}
     (hP : P ∈ (I.terms i).factors) (hQ : Q ∈ (I.terms j).factors)
     (hprime : (Ideal.span ({P, Q} : Set (MvPolynomial (Fin n) K))).IsPrime) :
     ∃ R ∈ (I.terms r).factors, ∃ α β : K, R = C α * P + C β * Q := by
-  have hprod := quad_k3_third_prod_mem_ideal I hij hir hjr hP hQ
   obtain ⟨R, hR, hRmem⟩ : ∃ R ∈ (I.terms r).factors,
       R ∈ Ideal.span ({P, Q} : Set (MvPolynomial (Fin n) K)) := by
     simpa using (hprime.multiset_prod_mem_iff_exists_mem ((I.terms r).factors : Multiset _)).mp
-      (by simpa using hprod)
-  obtain ⟨α, β, hEq⟩ := homog_deg_ideal_span_eq_linear_span
-    (hhom2 i P hP) (hhom2 j Q hQ) (hhom2 r R hR) hRmem
-  exact ⟨R, hR, α, β, hEq⟩
+      (by simpa using quad_k3_third_prod_mem_ideal I hij hir hjr hP hQ)
+  exact ⟨R, hR, homog_deg_ideal_span_eq_linear_span
+    (hhom2 i P hP) (hhom2 j Q hQ) (hhom2 r R hR) hRmem⟩
 
 /-- **Peleg–Shpilka Linear-Pivot Structure Theorem for Mixed Quadratic `k = 3` Identities**
 ([Peleg and Shpilka][PelegShpilka2021]):
@@ -917,104 +854,95 @@ theorem quad_k3_linear_pivot_dichotomy {K : Type*} [Field K] {n : Nat}
       L ∣ (Q - F1 * F2) ∧
       (∃ M1, F1 ∣ (R1 + L * M1)) ∧ (∃ M2, F2 ∣ (R2 + L * M2))) := by
   obtain ⟨φ, hker, hdiff_L, hφ_deg, _⟩ := exists_linear_pivot_hom hLdeg
+  obtain ⟨MQ, hMQ⟩ := hdiff_L Q
   have hφQ_ne0 : φ Q ≠ 0 := k3_substLinear_ne_zero hS hij hL hQ hker
-  have hφQ_deg_le : (φ Q).totalDegree ≤ 2 :=
-    (hφ_deg Q).trans ((I.terms j).factors_quad Q hQ).2.2
+  have hφQ_deg_le : (φ Q).totalDegree ≤ 2 := (hφ_deg Q).trans ((I.terms j).factors_quad Q hQ).2.2
   have hφQ_dvd_prod := k3_substLinear_dvd_prod hij hir hjr hL hQ hker
   by_cases h0 : (φ Q).totalDegree = 0
-  · left
-    obtain ⟨M, hM⟩ := hdiff_L Q
-    refine ⟨(φ Q).coeff 0, M, ?_⟩
-    rw [← MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp h0]
-    linear_combination hM
+  · exact Or.inl ⟨(φ Q).coeff 0, MQ, by
+      rw [← MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp h0]
+      linear_combination hMQ⟩
   · by_cases hirr : Irreducible (φ Q)
     · obtain ⟨R, hR_mem, u, hu⟩ := exists_mem_dvd_of_prime_dvd_map_prod
         (UniqueFactorizationMonoid.irreducible_iff_prime.mp hirr) φ hφQ_dvd_prod
       have hφR_ne0 : φ R ≠ 0 := k3_substLinear_ne_zero hS hir hL hR_mem hker
-      have hφR_deg_le : (φ R).totalDegree ≤ 2 :=
-        (hφ_deg R).trans ((I.terms r).factors_quad R hR_mem).2.2
+      have := (hφ_deg R).trans ((I.terms r).factors_quad R hR_mem).2.2
       have hu_ne0 : u ≠ 0 := fun h => hφR_ne0 (by simpa [h] using hu)
-      have hsum_deg := hu ▸ MvPolynomial.totalDegree_mul_of_isDomain hφQ_ne0 hu_ne0
+      have := hu ▸ MvPolynomial.totalDegree_mul_of_isDomain hφQ_ne0 hu_ne0
       by_cases hu0 : u.totalDegree = 0
-      · right; left
-        let α : K := u.coeff 0
-        have hCu : u = C α := MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hu0
-        have hc0 : α ≠ 0 := fun h => hu_ne0 (by simpa [h] using hCu)
-        have hφ_sub : φ (Q - C α⁻¹ * R) = 0 := by
+      · let c := u.coeff 0
+        have hCu : u = C c := MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hu0
+        have hc0 : c ≠ 0 := fun h => hu_ne0 (by simpa [h] using hCu)
+        obtain ⟨M, hM⟩ := (hker (Q - C c⁻¹ * R)).mp <| by
           rw [map_sub, map_mul, algHom_C, algebraMap_eq, hu, hCu, mul_left_comm, ← map_mul,
             inv_mul_cancel₀ hc0, map_one, mul_one, sub_self]
-        obtain ⟨M, hM⟩ := (hker _).mp hφ_sub
-        exact ⟨R, hR_mem, α⁻¹, M, inv_ne_zero hc0, by linear_combination hM⟩
-      · right; right; left
-        obtain ⟨MQ, hMQ⟩ := hdiff_L Q
-        obtain ⟨MR, hMR⟩ := hdiff_L R
-        exact ⟨R, hR_mem, u, MR - MQ * u, by omega, by linear_combination hMR + hu - hMQ * u⟩
-    · right; right; right
-      have hnu : ¬ IsUnit (φ Q) := fun hu => by
-        obtain ⟨k, _, hk⟩ := (isUnit_iff_exists_C_ne_zero _).mp hu
-        exact h0 (hk ▸ MvPolynomial.totalDegree_C k)
+        exact Or.inr (Or.inl ⟨R, hR_mem, c⁻¹, M, inv_ne_zero hc0, by linear_combination hM⟩)
+      · obtain ⟨MR, hMR⟩ := hdiff_L R
+        exact Or.inr (Or.inr (Or.inl
+          ⟨R, hR_mem, u, MR - MQ * u, by omega, by linear_combination hMR + hu - hMQ * u⟩))
+    · have hnu : ¬ IsUnit (φ Q) := fun hu =>
+        let ⟨k, _, hk⟩ := (isUnit_iff_exists_C_ne_zero _).mp hu
+        h0 (hk ▸ MvPolynomial.totalDegree_C k)
       have hdeg2 : (φ Q).totalDegree = 2 := by
-        have hge1 := one_le_totalDegree_of_not_isUnit hφQ_ne0 hnu
-        have hne1 : (φ Q).totalDegree ≠ 1 := fun h1 => hirr (irreducible_of_totalDegree_eq_one h1)
+        have := one_le_totalDegree_of_not_isUnit hφQ_ne0 hnu
+        have : (φ Q).totalDegree ≠ 1 := fun h1 => hirr (irreducible_of_totalDegree_eq_one h1)
         omega
+      rw [irreducible_iff, not_and_or] at hirr
       obtain ⟨F1, F2, hF12, hF1u, hF2u⟩ : ∃ F1 F2, φ Q = F1 * F2 ∧ ¬ IsUnit F1 ∧ ¬ IsUnit F2 := by
-        by_contra h; push Not at h
-        exact hirr ⟨hnu, fun a b hab => by_cases Or.inl fun ha => Or.inr (h a b hab ha)⟩
+        simpa [not_or] using hirr.resolve_left (not_not.mpr hnu)
       have ⟨hF1_ne0, hF2_ne0⟩ := mul_ne_zero_iff.mp (hF12 ▸ hφQ_ne0)
-      have hF1_ge1 := one_le_totalDegree_of_not_isUnit hF1_ne0 hF1u
-      have hF2_ge1 := one_le_totalDegree_of_not_isUnit hF2_ne0 hF2u
-      have hFsum := hF12 ▸ MvPolynomial.totalDegree_mul_of_isDomain hF1_ne0 hF2_ne0
-      have hF1_deg : F1.totalDegree = 1 := by omega
-      have hF2_deg : F2.totalDegree = 1 := by omega
-      have hfac : ∀ {F : MvPolynomial (Fin n) K}, F.totalDegree = 1 → F ∣ φ Q →
-          ∃ R ∈ (I.terms r).factors, ∃ M, F ∣ (R + L * M) := fun hFdeg hFdvd => by
+      have := one_le_totalDegree_of_not_isUnit hF1_ne0 hF1u
+      have := one_le_totalDegree_of_not_isUnit hF2_ne0 hF2u
+      have := hF12 ▸ MvPolynomial.totalDegree_mul_of_isDomain hF1_ne0 hF2_ne0
+      have hfac (F : MvPolynomial (Fin n) K) (hFdeg : F.totalDegree = 1) (hFdvd : F ∣ φ Q) :
+          ∃ R ∈ (I.terms r).factors, ∃ M, F ∣ (R + L * M) := by
         obtain ⟨R, hR, hFR⟩ := exists_mem_dvd_of_prime_dvd_map_prod
           (prime_of_totalDegree_eq_one hFdeg) φ (hFdvd.trans hφQ_dvd_prod)
         obtain ⟨M, hM⟩ := hdiff_L R
         exact ⟨R, hR, -M, by rwa [show R + L * -M = φ R by linear_combination hM]⟩
-      obtain ⟨R1, hR1_m, hF1R1⟩ := hfac hF1_deg ⟨F2, hF12⟩
-      obtain ⟨R2, hR2_m, hF2R2⟩ := hfac hF2_deg ⟨F1, by rw [mul_comm, hF12]⟩
-      obtain ⟨MQ, hMQ⟩ := hdiff_L Q
-      exact ⟨F1, F2, R1, R2, hR1_m, hR2_m, hF1_deg, hF2_deg, ⟨MQ, hF12 ▸ hMQ⟩, hF1R1, hF2R2⟩
+      obtain ⟨R1, hR1_m, hF1R1⟩ := hfac F1 (by omega) ⟨F2, hF12⟩
+      obtain ⟨R2, hR2_m, hF2R2⟩ := hfac F2 (by omega) ⟨F1, by rw [mul_comm, hF12]⟩
+      exact Or.inr (Or.inr (Or.inr
+        ⟨F1, F2, R1, R2, hR1_m, hR2_m, by omega, by omega, ⟨MQ, hF12 ▸ hMQ⟩, hF1R1, hF2R2⟩))
 
 /-- `totalDegree (X i - X j) = 1` for `i ≠ j`. -/
 theorem totalDegree_X_sub_X {K : Type*} [Field K] {n : Nat} {i j : Fin n} (hij : i ≠ j) :
-    ((X i - X j : MvPolynomial (Fin n) K)).totalDegree = 1 := by
-  have hne : (X i - X j : MvPolynomial (Fin n) K) ≠ 0 := fun h0 => by
+    ((X i - X j : MvPolynomial (Fin n) K)).totalDegree = 1 :=
+  ((MvPolynomial.isHomogeneous_X K i).sub
+    (MvPolynomial.isHomogeneous_X K j)).totalDegree fun h0 => by
     have hc := congrArg (·.coeff (Finsupp.single i 1)) h0
     simp [MvPolynomial.coeff_X, Finsupp.single_eq_single_iff, hij] at hc
-  exact ((MvPolynomial.isHomogeneous_X K i).sub (MvPolynomial.isHomogeneous_X K j)).totalDegree hne
 
 /-- `IsQuadraticFactor (X i)`. -/
 theorem isQuadraticFactor_X {K : Type*} [Field K] {n : Nat} (i : Fin n) :
-    IsQuadraticFactor (X i : MvPolynomial (Fin n) K) := by
-  have hd : (X i : MvPolynomial (Fin n) K).totalDegree = 1 := MvPolynomial.totalDegree_X i
-  exact ⟨irreducible_of_totalDegree_eq_one hd, by omega, by omega⟩
+    IsQuadraticFactor (X i : MvPolynomial (Fin n) K) :=
+  let hd := MvPolynomial.totalDegree_X (R := K) i
+  ⟨irreducible_of_totalDegree_eq_one hd, by omega, by omega⟩
 
 /-- `IsQuadraticFactor (X i - X j)` for `i ≠ j`. -/
 theorem isQuadraticFactor_X_sub_X {K : Type*} [Field K] {n : Nat}
     {i j : Fin n} (hij : i ≠ j) :
-    IsQuadraticFactor (X i - X j : MvPolynomial (Fin n) K) := by
-  have hd := totalDegree_X_sub_X (K := K) hij
-  exact ⟨irreducible_of_totalDegree_eq_one hd, by omega, by omega⟩
+    IsQuadraticFactor (X i - X j : MvPolynomial (Fin n) K) :=
+  let hd := totalDegree_X_sub_X (K := K) hij
+  ⟨irreducible_of_totalDegree_eq_one hd, by omega, by omega⟩
 
 /-- Minimality for any `k = 3` identity is automatic: since every term is nonzero and
 `T_0 + T_1 + T_2 = 0`, any 1-term sum is `T_i ≠ 0` and any 2-term sum is `-T_r ≠ 0`. -/
 theorem isMinimal_of_k3 {K : Type*} [Field K] {n : Nat}
     (I : QuadraticDepth4Id K n 3) : I.IsMinimal := by
   intro S hSne hSuniv hsum
-  have hcard_lt : S.card < 3 := by
+  have hlt : S.card < 3 := by
     simpa using Finset.card_lt_card
       (Finset.ssubset_iff_subset_ne.mpr ⟨Finset.subset_univ S, hSuniv⟩)
-  have hcard_pos : 0 < S.card := Finset.Nonempty.card_pos hSne
-  by_cases hc1 : S.card = 1
+  have hpos := hSne.card_pos
+  have hcompl : S.card + Sᶜ.card = 3 := by simp
+  rcases (by omega : S.card = 1 ∨ Sᶜ.card = 1) with hc1 | hc2
   · obtain ⟨i, rfl⟩ := Finset.card_eq_one.mp hc1
     exact (I.terms i).evalTerm_ne_zero (by simpa using hsum)
-  · have hccard : Sᶜ.card = 1 := by have := Finset.card_compl S; simp at this; omega
-    obtain ⟨r, hr⟩ := Finset.card_eq_one.mp hccard
-    have htot := I.sum_eq_zero
-    rw [← Finset.sum_add_sum_compl S, hr, Finset.sum_singleton, hsum, zero_add] at htot
-    exact (I.terms r).evalTerm_ne_zero htot
+  · obtain ⟨r, hr⟩ := Finset.card_eq_one.mp hc2
+    exact (I.terms r).evalTerm_ne_zero (by
+      simpa [hr, hsum] using
+        (Finset.sum_add_sum_compl S fun i => (I.terms i).evalTerm).trans I.sum_eq_zero)
 
 /-- Pair monomial exponent `single (2r) 1 + single (2r + 1) 1` on `Fin (2 * k)`. -/
 private noncomputable def cyclePairMono (k : Nat) (r : Fin k) : Fin (2 * k) →₀ Nat :=
@@ -1046,12 +974,11 @@ private theorem cycleQuadPoly_isQuadraticFactor (K : Type*) [Field K] (k : Nat) 
     IsQuadraticFactor (cycleQuadPoly K k i) := by
   have hne : (finRotate k i).val ≠ i.val := Fin.val_ne_of_ne (finRotate_ne_self hk i)
   have hbd : Irreducible (cycleQuadPoly K k i) ∧ (cycleQuadPoly K k i).totalDegree = 2 := by
-    unfold cycleQuadPoly cyclePairVar
     refine bilinear_det_irreducible (K := K) (n := 2 * k)
       (a := ⟨2 * i.val, by omega⟩) (b := ⟨2 * (finRotate k i).val, by omega⟩)
       (c := ⟨2 * (finRotate k i).val + 1, by omega⟩) (d := ⟨2 * i.val + 1, by omega⟩)
-      ?_ ?_ ?_ ?_ ?_ (neg_ne_zero.mpr one_ne_zero)
-    all_goals exact Fin.ne_of_val_ne (by dsimp; omega)
+      ?_ ?_ ?_ ?_ ?_ (neg_ne_zero.mpr one_ne_zero) <;>
+    exact mt Fin.mk.inj (by omega)
   exact ⟨hbd.1, by omega, by omega⟩
 
 /-- The `k`-cycle quadratic depth-4 identity `∑_{i=0}^{k-1} cycleQuadPoly K k i = 0`. -/
@@ -1077,15 +1004,14 @@ noncomputable def cycleQuadId (K : Type*) [Field K] (k : Nat) (hk : 3 ≤ k) :
 private theorem coeff_pair_cycleQuadPoly (K : Type*) [Field K] (k : Nat) (i r : Fin k) :
     (cycleQuadPoly K k i).coeff (cyclePairMono k r) =
       (if i = r then (1 : K) else 0) - (if finRotate k i = r then (1 : K) else 0) := by
-  have hinj : ∀ a b : Fin k,
+  have hinj (a b : Fin k) :
       (Finsupp.single (⟨2 * a.val, by omega⟩ : Fin (2 * k)) 1 +
         Finsupp.single ⟨2 * a.val + 1, by omega⟩ 1 =
       Finsupp.single ⟨2 * b.val, by omega⟩ 1 +
-        Finsupp.single ⟨2 * b.val + 1, by omega⟩ 1) ↔ a = b := fun a b => by
+        Finsupp.single ⟨2 * b.val + 1, by omega⟩ 1) ↔ a = b := by
     rw [single_add_single_eq_iff]
-    constructor
-    · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> simp [Fin.ext_iff] at h ⊢ <;> omega
-    · rintro rfl; exact Or.inl ⟨rfl, rfl⟩
+    refine ⟨?_, fun h => h ▸ Or.inl ⟨rfl, rfl⟩⟩
+    rintro (⟨h, _⟩ | ⟨h, _⟩) <;> simp [Fin.ext_iff] at h ⊢ <;> omega
   simp only [cycleQuadPoly, cyclePairVar, cyclePairMono, AddMonoidAlgebra.coeff_add,
     add_apply, MvPolynomial.coeff_C_mul, coeff_pair_X_mul_X]
   rw [if_congr (hinj i r) rfl rfl, if_congr (hinj (finRotate k i) r) rfl rfl]
@@ -1098,34 +1024,26 @@ quadratic depth-4 identity of top fan-in `k` with exact `factorRank = k - 1`
 theorem cycle_quadratic_rank_k_sub_one (K : Type*) [Field K] (k : Nat) (hk : 3 ≤ k) :
     (cycleQuadId K k hk).IsSimpleMinimal ∧ (cycleQuadId K k hk).factorRank = k - 1 := by
   have : NeZero k := ⟨by omega⟩
-  have hS : (cycleQuadId K k hk).IsSimple := by
-    intro P hPir hAll
-    have hd : ∀ i : Fin k, Associated P (cycleQuadPoly K k i) := fun i =>
-      hPir.associated_of_dvd (cycleQuadPoly_isQuadraticFactor K k hk i).1
-        (by simpa [cycleQuadId, QuadProductTerm.evalTerm] using hAll i)
+  have hS : (cycleQuadId K k hk).IsSimple := fun P hPir hAll => by
+    have hd (i : Fin k) := hPir.associated_of_dvd (cycleQuadPoly_isQuadraticFactor K k hk i).1
+      (by simpa [cycleQuadId, QuadProductTerm.evalTerm] using hAll i)
     obtain ⟨c, hc, hEq⟩ := associated_iff_exists_C_ne_zero.mp ((hd 0).symm.trans (hd 1))
     have hcoeff := congrArg (·.coeff (cyclePairMono k 0)) hEq
-    have h10 : (1 : Fin k) ≠ 0 :=
-      Fin.ne_of_val_ne (by rw [Fin.val_one', Fin.val_zero, Nat.mod_eq_of_lt (by omega)]; omega)
-    have h20 : (1 + 1 : Fin k) ≠ 0 := Fin.ne_of_val_ne (by
-      rw [Fin.val_add, Fin.val_one', Fin.val_zero, Nat.mod_eq_of_lt (by omega : 1 < k),
-        Nat.mod_eq_of_lt (by omega : 2 < k)]
-      omega)
-    rw [MvPolynomial.coeff_C_mul, coeff_pair_cycleQuadPoly, coeff_pair_cycleQuadPoly,
-      finRotate_apply, finRotate_apply, zero_add] at hcoeff
-    simp only [h10, h20, ↓reduceIte, sub_zero, mul_one] at hcoeff
+    have h10 : (1 : Fin k) ≠ 0 := by simpa [finRotate_apply] using finRotate_ne_self hk 0
+    have h20 : (1 + 1 : Fin k) ≠ 0 := Fin.ne_of_val_ne <| by
+      simp [Fin.val_add, Nat.mod_eq_of_lt (by omega : 1 < k), Nat.mod_eq_of_lt (by omega : 2 < k)]
+    simp only [MvPolynomial.coeff_C_mul, coeff_pair_cycleQuadPoly, finRotate_apply, zero_add,
+      h10, h20, ↓reduceIte, sub_zero, mul_one] at hcoeff
     exact hc hcoeff.symm
-  have hM : (cycleQuadId K k hk).IsMinimal := by
-    intro S hSne hSuniv hsum
-    have hex_edge : ∃ i ∈ S, finRotate k i ∉ S := by
+  have hM : (cycleQuadId K k hk).IsMinimal := fun S hSne hSuniv hsum => by
+    obtain ⟨i, hiS, hnextNotS⟩ : ∃ i ∈ S, finRotate k i ∉ S := by
       by_contra hall
       push Not at hall
       obtain ⟨i0, hi0⟩ := hSne
-      have hreach : ∀ t : ℕ, (finRotate k)^[t] i0 ∈ S :=
-        Nat.rec hi0 fun _ ih => by simpa [Function.iterate_succ_apply'] using hall _ ih
       exact hSuniv (Finset.eq_univ_of_forall fun x => by
-        simpa [← finCycle_eq_finRotate_iterate] using hreach (x - i0).val)
-    obtain ⟨i, hiS, hnextNotS⟩ := hex_edge
+        simpa [← finCycle_eq_finRotate_iterate] using
+          Nat.rec (motive := fun t => (finRotate k)^[t] i0 ∈ S) hi0
+            (fun _ ih => by simpa [Function.iterate_succ_apply'] using hall _ ih) (x - i0).val)
     have hc := congrArg (·.coeff (cyclePairMono k (finRotate k i))) hsum
     simp only [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_sum,
       cycleQuadId, QuadProductTerm.evalTerm, List.prod_singleton, map_one, one_mul,
@@ -1134,41 +1052,35 @@ theorem cycle_quadratic_rank_k_sub_one (K : Type*) [Field K] (k : Nat) (hk : 3 �
     exact one_ne_zero hc
   let v : Fin (k - 1) → MvPolynomial (Fin (2 * k)) K :=
     fun j => cycleQuadPoly K k ⟨j.val, by omega⟩
-  have hv_lin : LinearIndependent K v := by
-    rw [Fintype.linearIndependent_iff]
-    intro g hg
-    have hind : ∀ t : Nat, (ht : t < k - 1) → g ⟨t, ht⟩ = 0 := fun t =>
-      Nat.strong_induction_on t fun t ih ht => by
-        let r : Fin k := ⟨t, by omega⟩
-        have hc := congrArg (·.coeff (cyclePairMono k r)) hg
-        rw [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_sum,
-          Finset.sum_eq_single (⟨t, ht⟩ : Fin (k - 1))] at hc
-        · rw [AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul, coeff_pair_cycleQuadPoly] at hc
-          have hne := finRotate_ne_self hk r
-          simp only [r, hne, ↓reduceIte, sub_zero, mul_one] at hc
-          exact hc
-        · intro j _ hjt
-          rw [AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul, coeff_pair_cycleQuadPoly]
-          have hj_ne : (⟨j.val, by omega⟩ : Fin k) ≠ r :=
-            fun h => hjt (Fin.ext (by simpa [r] using congrArg Fin.val h))
-          by_cases hnext : finRotate k ⟨j.val, by omega⟩ = r
-          · have hlt : j.val < t := by
-              have hv := congrArg Fin.val hnext
-              rw [finRotate_apply] at hv
-              simp only [Fin.val_add, Fin.val_one', Nat.mod_eq_of_lt (by omega : 1 < k),
-                Nat.mod_eq_of_lt (by omega : j.val + 1 < k), r] at hv
-              omega
-            rw [ih j.val hlt j.isLt, zero_mul]
-          · simp only [hj_ne, hnext, ↓reduceIte, sub_self, mul_zero]
-        · exact fun hnot => (hnot (Finset.mem_univ _)).elim
+  have hv_lin : LinearIndependent K v := Fintype.linearIndependent_iff.mpr fun g hg => by
+    have hind : ∀ t : Nat, (ht : t < k - 1) → g ⟨t, ht⟩ = 0 := fun t => by
+      induction t using Nat.strong_induction_on with
+      | ind t ih =>
+        intro ht
+        have hterm (j : Fin (k - 1)) :
+            g j * (if finRotate k ⟨j.val, by omega⟩ = ⟨t, by omega⟩ then (1 : K) else 0) = 0 := by
+          split_ifs with h
+          · have hv := congrArg Fin.val h
+            simp only [finRotate_apply, Fin.val_add, Fin.val_one',
+              Nat.mod_eq_of_lt (by omega : 1 < k),
+              Nat.mod_eq_of_lt (by omega : j.val + 1 < k)] at hv
+            simpa using ih j.val (by omega) j.isLt
+          · exact mul_zero _
+        have hc := congrArg (·.coeff (cyclePairMono k ⟨t, by omega⟩)) hg
+        have heq (j : Fin (k - 1)) :
+            ((⟨j.val, by omega⟩ : Fin k) = ⟨t, by omega⟩) ↔ j = ⟨t, ht⟩ := by
+          simp [Fin.ext_iff]
+        simp only [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_sum,
+          AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul, v, coeff_pair_cycleQuadPoly, mul_sub,
+          hterm, sub_zero, heq, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
+          ↓reduceIte] at hc
+        exact hc
     exact fun j => hind j.val j.isLt
-  have hle := single_factor_rank_le_k_sub_one (by omega) (cycleQuadId K k hk) (fun _ => rfl)
-  have hge : k - 1 ≤ (cycleQuadId K k hk).factorRank := by
-    have hsub : Submodule.span K (Set.range v) ≤ (cycleQuadId K k hk).factorSpan :=
-      Submodule.span_le.mpr fun _ ⟨j, hj⟩ =>
-        hj ▸ Submodule.subset_span ⟨⟨j.val, by omega⟩, List.mem_singleton_self _⟩
-    have h1 := Submodule.finrank_mono hsub
-    rwa [finrank_span_eq_card hv_lin, Fintype.card_fin] at h1
-  exact ⟨⟨hS, hM⟩, le_antisymm hle hge⟩
+  have hge : k - 1 ≤ (cycleQuadId K k hk).factorRank :=
+    (Fintype.card_fin (k - 1) ▸ finrank_span_eq_card hv_lin).symm.trans_le <|
+      Submodule.finrank_mono (Submodule.span_le.mpr fun _ ⟨j, hj⟩ =>
+        hj ▸ Submodule.subset_span ⟨⟨j.val, by omega⟩, List.mem_singleton_self _⟩)
+  exact ⟨⟨hS, hM⟩, le_antisymm
+    (single_factor_rank_le_k_sub_one (by omega) (cycleQuadId K k hk) (fun _ => rfl)) hge⟩
 
 end Cslib.Circuits.Arithmetic.DepthFour

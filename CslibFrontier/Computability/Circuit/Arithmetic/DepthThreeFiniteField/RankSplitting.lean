@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
 # Unrestricted depth-3 circuits, `SPCircuit` collapse, and finite-field rank splitting
@@ -114,36 +115,13 @@ private def smul [CommRing K] (a : K) (T : DepthThreeTerm K σ) : DepthThreeTerm
 
 @[simp] private theorem polynomial_smul [CommRing K] [Fintype σ] (a : K) (T : DepthThreeTerm K σ) :
     (T.smul a).polynomial = C a * T.polynomial := by
-  rcases T with ⟨d, t⟩
-  cases d with
-  | zero =>
-    rw [smul, polynomial_ofAffine, polynomial, Cslib.Circuits.DepthThree.Term.polynomial]
+  rcases T with ⟨_ | d, t⟩
+  · rw [smul, polynomial_ofAffine, polynomial, Cslib.Circuits.DepthThree.Term.polynomial]
     simp
-  | succ d =>
-    rw [smul, polynomial, Cslib.Circuits.DepthThree.Term.polynomial, Fin.prod_univ_succ]
-    change ((∑ v : σ, (if (0 : Fin (d + 1)) = 0 then fun i => a * t.coefficients 0 i
-        else t.coefficients 0) v • X v) +
-        C (if (0 : Fin (d + 1)) = 0 then a * t.constants 0 else t.constants 0)) *
-      ∏ i : Fin d, ((∑ v : σ, (if i.succ = 0 then fun k => a * t.coefficients 0 k
-        else t.coefficients i.succ) v • X v) +
-        C (if i.succ = 0 then a * t.constants 0 else t.constants i.succ)) =
-      C a * (DepthThree.Term.mk t.coefficients t.constants).polynomial
-    rw [Cslib.Circuits.DepthThree.Term.polynomial, Fin.prod_univ_succ]
-    -- Factor `C a` out of the `0`-th affine form; remaining factors are unchanged.
-    have h0 :
-        ((∑ v : σ, (if (0 : Fin (d + 1)) = 0 then fun i => a * t.coefficients 0 i
-          else t.coefficients 0) v • X v) +
-          C (if (0 : Fin (d + 1)) = 0 then a * t.constants 0 else t.constants 0)) =
-        C a * ((∑ v : σ, t.coefficients 0 v • X v) + C (t.constants 0)) := by
-      simp only [↓reduceIte, smul_eq_C_mul, mul_add, Finset.mul_sum, map_mul, mul_assoc]
-    have hrest :
-        ∏ i : Fin d, ((∑ v : σ, (if i.succ = 0 then fun k => a * t.coefficients 0 k
-          else t.coefficients i.succ) v • X v) +
-          C (if i.succ = 0 then a * t.constants 0 else t.constants i.succ)) =
-        ∏ i : Fin d, ((∑ v : σ, t.coefficients i.succ v • X v) + C (t.constants i.succ)) := by
-      refine Finset.prod_congr rfl fun i _ => ?_
-      simp [Fin.succ_ne_zero]
-    rw [h0, hrest, mul_assoc]
+  · rw [smul]
+    simp only [polynomial, Cslib.Circuits.DepthThree.Term.polynomial, Fin.prod_univ_succ,
+      ↓reduceIte, Fin.succ_ne_zero, smul_eq_C_mul, map_mul, mul_assoc]
+    rw [← Finset.mul_sum, ← mul_add, mul_assoc]
 
 /-- Substitute an affine map `σ → MvPolynomial τ K` (given explicitly by linear parts `A` and
 constant parts `b`) into a `DepthThreeTerm`, preserving product fan-in. -/
@@ -236,18 +214,10 @@ theorem eval_restrictLast [CommRing K] {m : ℕ} (z₀ : K)
         eval y ((∑ k : Fin m, C (Fin.snoc (α := fun _ => Fin m → K)
           (fun a b => if a = b then (1 : K) else 0) (fun _ => 0) i k) * X k) +
           C (Fin.snoc (α := fun _ => K) (fun _ => 0) z₀ i))) =
-      Fin.snoc y z₀ := by
-    ext i
-    refine Fin.lastCases ?_ (fun j => ?_) i
-    · simp [Fin.snoc_last]
-    · simp only [Fin.snoc_castSucc, map_add, map_sum, map_mul, eval_C, eval_X, ite_mul, one_mul,
-        zero_mul, add_zero]
-      simp [Finset.sum_ite_eq]
-  rw [harg]
-  have hcomp : RingHom.comp (eval y) (algebraMap K (MvPolynomial (Fin m) K)) = RingHom.id K := by
-    ext x
-    simp [algebraMap_eq]
-  rw [hcomp]
+      Fin.snoc y z₀ :=
+    funext <| Fin.lastCases (by simp) fun j => by simp [Finset.sum_ite_eq]
+  rw [harg, show RingHom.comp (eval y) (algebraMap K (MvPolynomial (Fin m) K)) = RingHom.id K from
+    RingHom.ext fun _ => by simp]
   rfl
 
 end DepthThreeCircuit
@@ -327,16 +297,8 @@ private theorem mem_support_linComb_mul_exists
     (m0 : ℕ) (args0 : Fin m0 → SPFormula K N)
     (heq0 : H = Formula.gate (SigmaPiOp.mul m0) args0) :
     ∃ k : Fin circ.size, ∃ (m : ℕ) (args : Fin m → SPFormula K N),
-      (circ.program.lines k).op = SigmaPiOp.mul m ∧
       H = SPFormula.mul (fun j => SPFormula.flatten (args j)) ∧
       circ.program.gateFormula k = Formula.gate (SigmaPiOp.mul m) args := by
-  -- Every child of a wire formula in `circ` is again a wire formula of `circ`.
-  have hS : ∀ op args, Formula.gate op args ∈ Finset.univ.image circ.program.wireFormula →
-      ∀ j, args j ∈ Finset.univ.image circ.program.wireFormula := by
-    intro op args h j
-    obtain ⟨w, -, hw⟩ := Finset.mem_image.mp h
-    obtain ⟨w', hw'⟩ := circ.program.exists_wireFormula_eq_of_eq_gate hw j
-    exact Finset.mem_image.mpr ⟨w', Finset.mem_univ _, hw'⟩
   induction G with
   | input _ =>
     rw [SPFormula.linComb_input] at hH
@@ -347,22 +309,20 @@ private theorem mem_support_linComb_mul_exists
     | add _ _ =>
       rw [SPFormula.linComb_add] at hH
       obtain ⟨j, -, hj⟩ := Finset.mem_biUnion.mp (Finsupp.support_finsetSum hH)
-      exact ih j (hS _ _ hG j) (Finsupp.support_smul hj)
+      obtain ⟨w, -, hw⟩ := Finset.mem_image.mp hG
+      obtain ⟨w', hw'⟩ := circ.program.exists_wireFormula_eq_of_eq_gate hw j
+      exact ih j (Finset.mem_image.mpr ⟨w', Finset.mem_univ _, hw'⟩) (Finsupp.support_smul hj)
     | const a =>
       rw [eq_const_of_mem_support_linComb_const hH] at heq0
       cases (Formula.gate.inj heq0).1
     | mul m =>
       rw [SPFormula.linComb_mul] at hH
-      have hH_eq := Finset.mem_singleton.mp (Finsupp.support_single_subset hH)
       obtain ⟨w, -, hw⟩ := Finset.mem_image.mp hG
       cases w with
       | input _ => cases hw
       | gate k =>
-        rw [circ.program.wireFormula_gate, circ.program.gateFormula_eq_gate] at hw
-        have hop : (circ.program.lines k).op = SigmaPiOp.mul m := (Formula.gate.inj hw).1
-        refine ⟨k, m, args, hop, hH_eq, ?_⟩
-        rw [circ.program.gateFormula_eq_gate]
-        exact hw
+        rw [circ.program.wireFormula_gate] at hw
+        exact ⟨k, m, args, Finset.mem_singleton.mp (Finsupp.support_single_subset hH), hw⟩
 
 omit [CommRing K] in
 private theorem productDepth_args_eq_zero_of_mul_le_one {m : ℕ}
@@ -422,51 +382,24 @@ private theorem mulSupport_card_le_size
     (circ : SPCircuit K N) (F : SPFormula K N)
     (hF_mem : F ∈ Finset.univ.image circ.program.wireFormula) :
     ((SPFormula.linComb F).support.filter (fun H => isMulFormula H)).card ≤ circ.size := by
-  set mulSupport := (SPFormula.linComb F).support.filter (fun H => isMulFormula H)
-  -- Each multiplicative summand comes from some multiplication gate of `circ`.
-  have hmul_witness : ∀ H ∈ mulSupport,
-      ∃ k : Fin circ.size, ∃ (m : ℕ) (args : Fin m → SPFormula K N),
-        H = SPFormula.mul (fun j => SPFormula.flatten (args j)) ∧
-        circ.program.gateFormula k = Formula.gate (SigmaPiOp.mul m) args := by
+  let gateToMul (k : Fin circ.size) : SPFormula K N :=
+    match circ.program.gateFormula k with
+    | .gate (.mul _) args => SPFormula.mul (fun j => SPFormula.flatten (args j))
+    | _ => SPFormula.const 0
+  have hsub : (SPFormula.linComb F).support.filter (fun H => isMulFormula H) ⊆
+      Finset.univ.image gateToMul := by
     intro H hH
     obtain ⟨hmem, his⟩ := Finset.mem_filter.mp hH
     cases hHeq : H with
-    | input _ =>
-      rw [hHeq] at his
-      simp [isMulFormula] at his
+    | input _ => simp [hHeq, isMulFormula] at his
     | gate op args =>
       cases op with
-      | add _ _ | const _ =>
-        rw [hHeq] at his
-        simp [isMulFormula] at his
+      | add _ _ | const _ => simp [hHeq, isMulFormula] at his
       | mul m =>
-        obtain ⟨k, m', args', -, h1, h2⟩ :=
+        obtain ⟨k, m', args', h1, h2⟩ :=
           mem_support_linComb_mul_exists circ F hF_mem hmem m args hHeq
-        exact ⟨k, m', args', hHeq.symm.trans h1, h2⟩
-  -- Inject `mulSupport` into `Fin circ.size` via the witnessing gate index.
-  by_cases hne : mulSupport.Nonempty
-  · obtain ⟨H₀, hH₀⟩ := hne
-    let k₀ := Classical.choose (hmul_witness H₀ hH₀)
-    let g : SPFormula K N → Fin circ.size := fun H =>
-      if h : H ∈ mulSupport then Classical.choose (hmul_witness H h) else k₀
-    calc mulSupport.card
-        ≤ (Finset.univ : Finset (Fin circ.size)).card := by
-          refine Finset.card_le_card_of_injOn g (fun _ _ => Finset.mem_univ _) ?_
-          intro H₁ h₁ H₂ h₂ hkeq
-          have hweq : Classical.choose (hmul_witness H₁ h₁) =
-              Classical.choose (hmul_witness H₂ h₂) := by
-            have h1' : H₁ ∈ mulSupport := Finset.mem_coe.mp h₁
-            have h2' : H₂ ∈ mulSupport := Finset.mem_coe.mp h₂
-            simpa only [g, h1', h2', ↓reduceDIte] using hkeq
-          obtain ⟨m₁, args₁, hH₁, hg₁⟩ := Classical.choose_spec (hmul_witness H₁ h₁)
-          obtain ⟨m₂, args₂, hH₂, hg₂⟩ := Classical.choose_spec (hmul_witness H₂ h₂)
-          rw [hweq] at hg₁
-          have heq := hg₁.symm.trans hg₂
-          obtain rfl : m₁ = m₂ := SigmaPiOp.mul.inj (Formula.gate.inj heq).1
-          rw [hH₁, hH₂, eq_of_heq (Formula.gate.inj heq).2]
-      _ = circ.size := Finset.card_fin circ.size
-  · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty]
-    exact Nat.zero_le _
+        exact Finset.mem_image.mpr ⟨k, Finset.mem_univ _, by simp [gateToMul, h2, ← h1, hHeq]⟩
+  exact ((Finset.card_le_card hsub).trans Finset.card_image_le).trans_eq (Finset.card_fin circ.size)
 
 private theorem exists_ofAffine_eq_linSupport_sum
     (f : SPFormula K N →₀ K) (linSupport : Finset (SPFormula K N))
@@ -479,18 +412,16 @@ private theorem exists_ofAffine_eq_linSupport_sum
       let hex := exists_affine_of_productDepth_eq_zero H (hlin_zero H h)
       (Classical.choose hex, Classical.choose (Classical.choose_spec hex))
     else (0, 0)
-  have hhcoeff : ∀ H ∈ linSupport,
-      H.polynomial = (∑ i : Fin N, C ((hcoeff H).1 i) * X i) + C ((hcoeff H).2) := by
-    intro H hH
-    simp only [hcoeff, hH, ↓reduceDIte]
-    exact Classical.choose_spec
-      (Classical.choose_spec (exists_affine_of_productDepth_eq_zero H (hlin_zero H hH)))
   refine ⟨DepthThreeTerm.ofAffine (fun i => ∑ H ∈ linSupport, f H * (hcoeff H).1 i)
     (∑ H ∈ linSupport, f H * (hcoeff H).2), ?_⟩
   rw [DepthThreeTerm.polynomial_ofAffine]
   have hrhs : ∑ H ∈ linSupport, f H • H.polynomial =
       ∑ H ∈ linSupport, C (f H) * ((∑ i : Fin N, C ((hcoeff H).1 i) * X i) + C ((hcoeff H).2)) :=
-    Finset.sum_congr rfl fun H hH => by rw [smul_eq_C_mul, hhcoeff H hH]
+    Finset.sum_congr rfl fun H hH => by
+      simp only [hcoeff, hH, ↓reduceDIte, smul_eq_C_mul]
+      congr 1
+      exact Classical.choose_spec
+        (Classical.choose_spec (exists_affine_of_productDepth_eq_zero H (hlin_zero H hH)))
   rw [hrhs]
   sum_ring [map_sum, map_mul]
 
@@ -501,20 +432,16 @@ theorem SPCircuit.exists_depthThreeCircuit_of_productDepth_le_one
     ∃ D : DepthThreeCircuit K (Fin N),
       D.topFanIn ≤ circ.size + 1 ∧ D.polynomial = circ.polynomial := by
   classical
-  -- Flatten the top addition DAG into a linear combination of non-addition subformulas.
   let F : SPFormula K N := circ.toFormula 0
-  have hFΔ : F.productDepth ≤ 1 :=
-    (circ.depthWith_toFormula_le 0 SigmaPiOp.mulCost).trans hC
   let f : SPFormula K N →₀ K := SPFormula.linComb F
   have hFdep : ∀ H ∈ f.support, H.productDepth ≤ 1 := fun H hH =>
-    (SPFormula.productDepth_le_of_mem_support_linComb F H hH).trans hFΔ
+    (SPFormula.productDepth_le_of_mem_support_linComb F H hH).trans
+      ((circ.depthWith_toFormula_le 0 SigmaPiOp.mulCost).trans hC)
   let mulSupport := f.support.filter (fun H => isMulFormula H)
   let linSupport := f.support.filter (fun H => !isMulFormula H)
-  -- Collapse all product-depth-0 summands into a single affine term.
-  obtain ⟨linTerm, hlin_poly⟩ := exists_ofAffine_eq_linSupport_sum f linSupport fun H hH => by
-    obtain ⟨hmem, hnot⟩ := Finset.mem_filter.mp hH
-    exact productDepth_eq_zero_of_not_isMulFormula hmem hnot
-  -- Convert each distinct multiplicative summand into one `DepthThreeTerm`.
+  obtain ⟨linTerm, hlin_poly⟩ := exists_ofAffine_eq_linSupport_sum f linSupport fun H hH =>
+    let ⟨hmem, hnot⟩ := Finset.mem_filter.mp hH
+    productDepth_eq_zero_of_not_isMulFormula hmem hnot
   let pickTerm (H : SPFormula K N) : DepthThreeTerm K (Fin N) :=
     if h : H ∈ f.support then mulToDepthThreeTerm f H (hFdep H h)
     else DepthThreeTerm.ofAffine 0 0
@@ -531,25 +458,21 @@ theorem SPCircuit.exists_depthThreeCircuit_of_productDepth_le_one
       | mul m => exact polynomial_mulToDepthThreeTerm f args (hFdep _ hmem)
   have hmul_card : mulSupport.card ≤ circ.size :=
     mulSupport_card_le_size circ F (Finset.mem_image_of_mem _ (Finset.mem_univ _))
-  -- Assemble the depth-3 circuit and verify top fan-in and formal polynomial identity.
-  refine ⟨⟨linTerm :: mulSupport.toList.map pickTerm⟩, ?_, ?_⟩
-  · simp only [DepthThreeCircuit.topFanIn, List.length_cons, List.length_map, Finset.length_toList]
-    omega
-  · simp only [DepthThreeCircuit.polynomial, List.map_cons, List.sum_cons, List.map_map,
-      Function.comp_def]
-    have hlist : (mulSupport.toList.map fun x => (pickTerm x).polynomial).sum =
-        ∑ H ∈ mulSupport, (pickTerm H).polynomial := by
-      rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
-      rfl
-    rw [hlist, hlin_poly, hmul_poly, add_comm, ← circ.polynomial_toFormula]
-    calc (∑ H ∈ mulSupport, f H • H.polynomial) + (∑ H ∈ linSupport, f H • H.polynomial)
-        = (∑ H ∈ f.support with isMulFormula H = true, f H • H.polynomial) +
-            ∑ H ∈ f.support with ¬isMulFormula H = true, f H • H.polynomial := by
-          simp [mulSupport, linSupport]
-      _ = ∑ H ∈ f.support, f H • H.polynomial :=
-          Finset.sum_filter_add_sum_filter_not f.support (fun H => isMulFormula H = true) _
-      _ = F.polynomial := by
-          rw [← SPFormula.linearCombination_linComb F, Finsupp.linearCombination_apply, Finsupp.sum]
+  refine ⟨⟨linTerm :: mulSupport.toList.map pickTerm⟩,
+    by simpa [DepthThreeCircuit.topFanIn] using Nat.add_le_add_right hmul_card 1, ?_⟩
+  simp only [DepthThreeCircuit.polynomial, List.map_cons, List.sum_cons, List.map_map,
+    Function.comp_def]
+  have hlist : (mulSupport.toList.map fun x => (pickTerm x).polynomial).sum =
+      ∑ H ∈ mulSupport, (pickTerm H).polynomial := by
+    rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
+    rfl
+  rw [hlist, hlin_poly, hmul_poly, add_comm, ← circ.polynomial_toFormula]
+  have hpart : (∑ H ∈ mulSupport, f H • H.polynomial) + (∑ H ∈ linSupport, f H • H.polynomial) =
+      ∑ H ∈ f.support, f H • H.polynomial := by
+    simpa [mulSupport, linSupport] using
+      Finset.sum_filter_add_sum_filter_not f.support (fun H => isMulFormula H = true)
+        (fun H => f H • H.polynomial)
+  rw [hpart, ← SPFormula.linearCombination_linComb F, Finsupp.linearCombination_apply, Finsupp.sum]
 
 end SPCircuitCollapse
 
@@ -578,38 +501,15 @@ private theorem exists_basis_coeffs_mem_range (T : DepthThreeTerm K σ) :
     ∃ b : Module.Basis (Fin T.linRank) K T.linSpace,
       ∀ a : Fin T.linRank, ((b a : T.linSpace) : σ → K) ∈ Set.range T.term.coefficients := by
   classical
-  let V := T.linSpace
-  let S : Set V := {u : V | (u : σ → K) ∈ Set.range T.term.coefficients}
-  -- Show the generators `S` span all of `T.linSpace`.
-  have hspan : ⊤ ≤ Submodule.span K S := by
-    intro u _
-    have hu : (u : σ → K) ∈ Submodule.span K (Set.range T.term.coefficients) := u.property
-    have hsub : Submodule.span K (Set.range T.term.coefficients) ≤
-        Submodule.map V.subtype (Submodule.span K S) := by
-      refine Submodule.span_le.mpr ?_
-      rintro _ ⟨j, rfl⟩
-      refine Submodule.mem_map.mpr
-        ⟨⟨T.term.coefficients j, Submodule.subset_span ⟨j, rfl⟩⟩, ?_, rfl⟩
-      exact Submodule.subset_span ⟨j, rfl⟩
-    obtain ⟨w, hw, hweq⟩ := Submodule.mem_map.mp (hsub hu)
-    rwa [Subtype.coe_inj.mp hweq] at hw
-  have hSfin : S.Finite :=
-    (Set.finite_range T.term.coefficients).preimage Subtype.coe_injective.injOn
-  -- Extract a basis from `S` and reindex it by `Fin T.linRank`.
-  have mkRes : ∀ {ι₀ : Type (max u v)} (b : Module.Basis ι₀ K V), Set.range b ⊆ S →
-      ∃ b' : Module.Basis (Fin T.linRank) K V,
-        ∀ a : Fin T.linRank, ((b' a : T.linSpace) : σ → K) ∈ Set.range T.term.coefficients := by
-    intro ι₀ b₀ hsub₀
-    have : Finite ↑(Set.range b₀) := (hSfin.subset hsub₀).to_subtype
-    have : Finite ι₀ := Finite.of_injective (fun a => (⟨b₀ a, ⟨a, rfl⟩⟩ : Set.range b₀))
-      fun _ _ h => b₀.injective (Subtype.mk.inj h)
-    let _ : Fintype ι₀ := Fintype.ofFinite ι₀
-    have hcard : Fintype.card ι₀ = T.linRank := (Module.finrank_eq_card_basis b₀).symm
-    let e : ι₀ ≃ Fin T.linRank := (Fintype.equivFin ι₀).trans (finCongr hcard)
-    refine ⟨b₀.reindex e, fun a => ?_⟩
-    rw [Module.Basis.reindex_apply]
-    exact hsub₀ ⟨e.symm a, rfl⟩
-  exact mkRes (Module.Basis.ofSpan hspan) (Module.Basis.ofSpan_subset hspan)
+  obtain ⟨s, hs_sub, hs_span, hs_li⟩ := exists_linearIndependent K (Set.range T.term.coefficients)
+  have : Finite s := ((Set.finite_range T.term.coefficients).subset hs_sub).to_subtype
+  let _ := Fintype.ofFinite s
+  let b₀ : Module.Basis s K T.linSpace :=
+    (Module.Basis.span hs_li).map
+      (LinearEquiv.ofEq _ _ (by simpa [Subtype.range_coe_subtype, linSpace] using hs_span))
+  let e : s ≃ Fin T.linRank :=
+    (Fintype.equivFin s).trans (finCongr (Module.finrank_eq_card_basis b₀).symm)
+  exact ⟨b₀.reindex e, fun a => by simpa [b₀] using hs_sub (e.symm a).property⟩
 
 private def dotLinMap [Fintype σ] {t : ℕ}
     (w : Fin t → σ → K) : (σ → K) →ₗ[K] (Fin t → K) where
@@ -622,46 +522,18 @@ private theorem surjective_dotLin_of_linearIndependent
     [Fintype σ] {t : ℕ} {w : Fin t → σ → K} (hw : LinearIndependent K w) :
     Function.Surjective (dotLinMap w) := by
   classical
-  let A := dotLinMap w
-  change Function.Surjective A
-  rw [← LinearMap.range_eq_top]
-  by_contra hne
-  -- Produce a nonzero linear functional `φ` vanishing on `range A`.
-  let U := LinearMap.range A
-  have : Nontrivial ((Fin t → K) ⧸ U) := Submodule.Quotient.nontrivial_iff.mpr hne
-  let b := Module.Basis.ofVectorSpace K ((Fin t → K) ⧸ U)
-  obtain ⟨y, hy⟩ := exists_ne (0 : (Fin t → K) ⧸ U)
-  have hrep : b.repr y ≠ 0 := fun h => hy (b.repr.injective (h.trans (map_zero _).symm))
-  obtain ⟨i₀, hi₀⟩ := Finsupp.support_nonempty_iff.mpr hrep
-  have hcoord_ne : b.coord i₀ y ≠ 0 := Finsupp.mem_support_iff.mp hi₀
-  let φ : (Fin t → K) →ₗ[K] K := (b.coord i₀).comp U.mkQ
-  obtain ⟨y₀, rfl⟩ := Submodule.Quotient.mk_surjective U y
-  have hφ_ne : φ y₀ ≠ 0 := hcoord_ne
-  have hφ_A : ∀ x : σ → K, φ (A x) = 0 := fun x => by
-    change (b.coord i₀) (Submodule.Quotient.mk (A x)) = 0
-    rw [(Submodule.Quotient.mk_eq_zero U).mpr (LinearMap.mem_range_self A x), map_zero]
-  -- Evaluate `φ ∘ A` on standard basis vectors to obtain a linear dependence among `w`.
-  have hlin_zero : (∑ a : Fin t, φ (Pi.single a 1) • w a) = 0 := by
-    ext i
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
-    have hAi := hφ_A (Pi.single i 1)
-    have hA_eq : A (Pi.single i 1) = ∑ a : Fin t, w a i • Pi.single a (1 : K) := by
-      ext a
-      simp [A, dotLinMap, Pi.single_apply]
-    rw [hA_eq, map_sum] at hAi
-    simp only [map_smul, smul_eq_mul] at hAi
-    calc (∑ a : Fin t, φ (Pi.single a 1) * w a i)
-        = ∑ a : Fin t, w a i * φ (Pi.single a 1) :=
-          Finset.sum_congr rfl fun a _ => mul_comm _ _
-      _ = 0 := hAi
-  -- Linear independence forces `φ = 0` on all basis vectors, contradicting `φ y₀ ≠ 0`.
-  have hcoeffs_zero := Fintype.linearIndependent_iff.mp hw (fun a => φ (Pi.single a 1)) hlin_zero
-  apply hφ_ne
-  have hy₀_eq : y₀ = ∑ a : Fin t, y₀ a • Pi.single a (1 : K) := by
-    ext a
-    simp [Pi.single_apply]
-  conv_lhs => rw [hy₀_eq, map_sum]
-  simp [map_smul, hcoeffs_zero]
+  let M : Matrix (Fin t) σ K := Matrix.of w
+  have hinj : Function.Injective M.transpose.mulVecLin := by
+    rw [injective_iff_map_eq_zero]
+    intro c hc
+    exact funext <| Fintype.linearIndependent_iff.mp hw c <| funext fun i => by
+      simpa [M, Matrix.mulVec, dotProduct, mul_comm] using congrFun hc i
+  have hrk : Module.finrank K (LinearMap.range (dotLinMap w)) = Module.finrank K (Fin t → K) := by
+    have hker := LinearMap.finrank_range_add_finrank_ker M.transpose.mulVecLin
+    rw [LinearMap.ker_eq_bot.mpr hinj, finrank_bot, add_zero, M.transpose.finrank_range_mulVecLin,
+      Matrix.rank_transpose, ← M.finrank_range_mulVecLin] at hker
+    exact hker
+  exact LinearMap.range_eq_top.mp (Submodule.eq_top_of_finrank_eq hrk)
 
 open Classical in
 private theorem card_filter_affine_ne_zero [Fintype K]
@@ -672,7 +544,6 @@ private theorem card_filter_affine_ne_zero [Fintype K]
       (Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ) := by
   let sec : (Fin t → K) → σ → K := Function.surjInv hsurj
   have hsec (y : Fin t → K) : A (sec y) = y := Function.surjInv_eq hsurj y
-  -- Decompose `σ → K` as `(Fin t → K) × ker A` via a section of `A`.
   let equivProd : (σ → K) ≃ (Fin t → K) × LinearMap.ker A :=
     { toFun := fun x => (A x, ⟨x - sec (A x), by
         simp only [LinearMap.mem_ker, map_sub, hsec, sub_self]⟩)
@@ -684,30 +555,26 @@ private theorem card_filter_affine_ne_zero [Fintype K]
   have hcard_total : (Fintype.card K) ^ (Fintype.card σ) =
       (Fintype.card K) ^ t * Fintype.card (LinearMap.ker A) := by
     simpa [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin] using Fintype.card_congr equivProd
-  -- Restrict the decomposition to points where every shifted coordinate `A x a + c a` is a unit.
-  let goodLinear : Finset (σ → K) := Finset.univ.filter fun x => ∀ a : Fin t, A x a + c a ≠ 0
-  let equivGood : {x : σ → K // x ∈ goodLinear} ≃
-      (Fin t → Kˣ) × LinearMap.ker A :=
-    { toFun := fun x =>
-        (fun a => Units.mk0 (A x.val a + c a) ((Finset.mem_filter.mp x.property).2 a),
-          ⟨x.val - sec (A x.val), by simp only [LinearMap.mem_ker, map_sub, hsec, sub_self]⟩)
-      invFun := fun p =>
-        ⟨sec (fun a => (p.1 a : K) - c a) + (p.2 : σ → K), by
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun a => ?_⟩
-          simp only [map_add, hsec, LinearMap.mem_ker.mp p.2.property, add_zero, sub_add_cancel]
-          exact (p.1 a).ne_zero⟩
-      left_inv := fun x => Subtype.ext (by simp [add_sub_cancel])
-      right_inv := fun p => by
-        refine Prod.ext (funext fun a => Units.ext ?_) (Subtype.ext ?_)
-        · simp only [map_add, hsec, LinearMap.mem_ker.mp p.2.property, add_zero, sub_add_cancel,
-            Units.val_mk0]
-        · ext i
-          simp only [map_add, hsec, LinearMap.mem_ker.mp p.2.property, add_zero,
-            add_sub_cancel_left] }
   have hgood_card :
-      goodLinear.card = (Fintype.card K - 1) ^ t * Fintype.card (LinearMap.ker A) := by
-    rw [← Fintype.card_coe goodLinear, Fintype.card_congr equivGood]
-    simp [Fintype.card_prod, Fintype.card_fin, Fintype.card_units]
+      (Finset.univ.filter fun x : σ → K => ∀ a : Fin t, A x a + c a ≠ 0).card =
+        (Fintype.card K - 1) ^ t * Fintype.card (LinearMap.ker A) := by
+    have hbij : (Finset.univ.filter fun x : σ → K => ∀ a : Fin t, A x a + c a ≠ 0).card =
+        ((Fintype.piFinset fun a : Fin t => Finset.univ.erase (-c a)) ×ˢ
+          (Finset.univ : Finset (LinearMap.ker A))).card :=
+      Finset.card_bij (fun x _ => equivProd x)
+        (fun x hx => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
+          simp only [equivProd, Equiv.coe_fn_mk, Finset.mem_product, Fintype.mem_piFinset,
+            Finset.mem_erase, Finset.mem_univ, and_true]
+          exact fun a => mt add_eq_zero_iff_eq_neg.mpr (hx a))
+        (fun _ _ _ _ h => equivProd.injective h)
+        (fun p hp => ⟨equivProd.symm p, by
+          simp only [Finset.mem_product, Fintype.mem_piFinset, Finset.mem_erase, Finset.mem_univ,
+            and_true] at hp
+          simp only [equivProd, Equiv.coe_fn_symm_mk, Finset.mem_filter, Finset.mem_univ, true_and,
+            map_add, hsec, LinearMap.mem_ker.mp p.2.property, add_zero]
+          exact fun a => mt add_eq_zero_iff_eq_neg.mp (hp a), equivProd.apply_symm_apply p⟩)
+    simpa [Finset.card_product, Fintype.card_piFinset, Finset.card_erase_of_mem] using hbij
   rw [hgood_card, hcard_total]
   ring
 
@@ -726,22 +593,21 @@ private theorem card_filter_eval_term_ne_zero_le [Fintype K]
   have hpick (a : Fin t) : T.term.coefficients (pick a) = ((b (e a) : T.linSpace) : σ → K) :=
     Classical.choose_spec (hmem (e a))
   let w : Fin t → σ → K := fun a => T.term.coefficients (pick a)
-  let c : Fin t → K := fun a => T.term.constants (pick a)
   have hw_indep : LinearIndependent K w := by
     have hb_indep : LinearIndependent K (fun a : Fin t => ((b (e a) : T.linSpace) : σ → K)) :=
       (b.linearIndependent.comp e e.injective).map' T.linSpace.subtype (Submodule.ker_subtype _)
     simpa [w, hpick] using hb_indep
-  -- If `T` is nonzero at `x`, all `t` linearly independent affine factors are nonzero at `x`.
   have hsub : Finset.univ.filter (fun x : σ → K => MvPolynomial.eval x T.polynomial ≠ 0) ⊆
-      Finset.univ.filter (fun x => ∀ a : Fin t, dotLinMap w x a + c a ≠ 0) := by
+      Finset.univ.filter
+        (fun x => ∀ a : Fin t, dotLinMap w x a + T.term.constants (pick a) ≠ 0) := by
     intro x hx
-    have hx_ne : MvPolynomial.eval x T.polynomial ≠ 0 := (Finset.mem_filter.mp hx).2
     refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun a => ?_⟩
+    have hx_ne := (Finset.mem_filter.mp hx).2
     rw [DepthThreeTerm.polynomial, Cslib.Circuits.DepthThree.Term.polynomial] at hx_ne
     simp only [smul_eq_C_mul, map_prod, map_add, map_sum, map_mul, eval_C, eval_X] at hx_ne
     exact Finset.prod_ne_zero_iff.mp hx_ne (pick a) (Finset.mem_univ _)
   exact (Nat.mul_le_mul_right _ (Finset.card_le_card hsub)).trans_eq
-    (card_filter_affine_ne_zero (surjective_dotLin_of_linearIndependent hw_indep) c)
+    (card_filter_affine_ne_zero (surjective_dotLin_of_linearIndependent hw_indep) _)
 
 private theorem exists_aeval_linBasis_eq_polynomial
     [Fintype σ] (T : DepthThreeTerm K σ) :
@@ -750,29 +616,24 @@ private theorem exists_aeval_linBasis_eq_polynomial
   classical
   obtain ⟨b, _⟩ := T.exists_basis_coeffs_mem_range
   let r := T.linRank
-  let Y : Fin r → MvPolynomial σ K := fun a =>
-    ∑ i : σ, C (((b a : T.linSpace) : σ → K) i) * X i
+  let Y : Fin r → MvPolynomial σ K := fun a => ∑ i : σ, C (((b a : T.linSpace) : σ → K) i) * X i
   let c (j : Fin T.fanIn) : Fin r → K := fun a =>
     (b.repr ⟨T.term.coefficients j, Submodule.subset_span ⟨j, rfl⟩⟩) a
   let P : MvPolynomial (Fin r) K :=
     ∏ j : Fin T.fanIn, ((∑ a : Fin r, C (c j a) * X a) + C (T.term.constants j))
   refine ⟨Y, P, fun a => by total_degree, ?_⟩
   rw [DepthThreeTerm.polynomial, Cslib.Circuits.DepthThree.Term.polynomial]
-  simp only [P, smul_eq_C_mul, map_prod, map_add, map_sum, map_mul, aeval_C, aeval_X,
-    algebraMap_eq]
+  simp only [P, smul_eq_C_mul, map_prod, map_add, map_sum, map_mul, aeval_C, aeval_X, algebraMap_eq]
   refine Finset.prod_congr rfl fun j _ => ?_
-  have hj_vec : T.term.coefficients j =
-      ∑ a : Fin r, c j a • ((b a : T.linSpace) : σ → K) := by
+  have hci (i : σ) : T.term.coefficients j i =
+      ∑ a : Fin r, c j a * ((b a : T.linSpace) : σ → K) i := by
     have hcoe := congrArg T.linSpace.subtype
       (b.sum_repr ⟨T.term.coefficients j, Submodule.subset_span ⟨j, rfl⟩⟩)
     rw [map_sum] at hcoe
-    simpa [c, map_smul] using hcoe.symm
-  have hlin : (∑ a : Fin r, C (c j a) * Y a) = ∑ i : σ, C (T.term.coefficients j i) * X i := by
-    have hci (i : σ) : T.term.coefficients j i =
-        ∑ a : Fin r, c j a * ((b a : T.linSpace) : σ → K) i := by
-      simpa [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using congrFun hj_vec i
-    sum_ring [Y, hci, map_sum, map_mul]
-  rw [hlin]
+    simpa only [c, map_smul, Submodule.coe_subtype, Finset.sum_apply, Pi.smul_apply,
+      smul_eq_mul] using (congrFun hcoe i).symm
+  congr 1
+  sum_ring [Y, hci, map_sum, map_mul]
 
 /-- **Low-rank degree reduction**: a `DepthThreeTerm` of linear rank strictly less than `t` agrees
 pointwise on `K ^ σ` with a polynomial of total degree at most `(t - 1) * (q - 1)`. -/
@@ -784,35 +645,25 @@ private theorem exists_mvPolynomial_totalDegree_le_of_linRank_lt [Fintype K]
   classical
   have hq : 1 < Fintype.card K := Fintype.one_lt_card
   obtain ⟨Y, P, hY_deg, hTP⟩ := T.exists_aeval_linBasis_eq_polynomial
-  -- Reduce exponents of `P` modulo `|K| - 1` and substitute back the linear basis forms `Y`.
   let Pred : MvPolynomial (Fin T.linRank) K := reducePolyExponents (Fintype.card K) P
-  let Q : MvPolynomial σ K := MvPolynomial.aeval Y Pred
-  have hQ_deg : Q.totalDegree ≤ (t - 1) * (Fintype.card K - 1) := by
-    simp only [Q, Pred, reducePolyExponents, map_sum, aeval_monomial, algebraMap_eq]
+  refine ⟨MvPolynomial.aeval Y Pred, ?_, fun x => ?_⟩
+  · simp only [Pred, reducePolyExponents, map_sum, aeval_monomial, algebraMap_eq]
     total_degree
     rw [Finsupp.prod_fintype _ _ (fun _ => pow_zero _)]
     total_degree
     exact (Finset.sum_le_card_nsmul _ _ _ fun a _ => redExp_le hq).trans
       (by simpa only [Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
         Nat.mul_le_mul_right _ (by omega))
-  refine ⟨Q, hQ_deg, fun x => ?_⟩
-  -- Pull `eval x` through `aeval Y` to apply `eval_reducePolyExponents`.
-  have hcomp : RingHom.comp (MvPolynomial.eval x) MvPolynomial.C = RingHom.id K := by
-    ext a
-    simp
-  have haeval_eval (R : MvPolynomial (Fin T.linRank) K) :
-      MvPolynomial.eval x (MvPolynomial.aeval Y R) =
-        MvPolynomial.eval (fun a => MvPolynomial.eval x (Y a)) R := by
-    rw [MvPolynomial.aeval_def]
-    change (MvPolynomial.eval x) (MvPolynomial.eval₂ MvPolynomial.C Y R) = _
-    rw [MvPolynomial.hom_eval₂, hcomp]
-    rfl
-  calc MvPolynomial.eval x Q
-      = MvPolynomial.eval (fun a => MvPolynomial.eval x (Y a)) Pred := haeval_eval Pred
-    _ = MvPolynomial.eval (fun a => MvPolynomial.eval x (Y a)) P :=
-        eval_reducePolyExponents (RingHom.id K) P _
-    _ = MvPolynomial.eval x (MvPolynomial.aeval Y P) := (haeval_eval P).symm
-    _ = MvPolynomial.eval x T.polynomial := by rw [hTP]
+  · have haeval (R : MvPolynomial (Fin T.linRank) K) :
+        MvPolynomial.eval x (MvPolynomial.aeval Y R) =
+          MvPolynomial.eval (fun a => MvPolynomial.eval x (Y a)) R := by
+      rw [MvPolynomial.aeval_def, MvPolynomial.eval_eval₂,
+        show RingHom.comp (MvPolynomial.eval x) (algebraMap K (MvPolynomial σ K)) = RingHom.id K
+          from RingHom.ext fun _ => by simp]
+      rfl
+    rw [haeval Pred, show MvPolynomial.eval (fun a => MvPolynomial.eval x (Y a)) Pred =
+      MvPolynomial.eval (fun a => MvPolynomial.eval x (Y a)) P from
+        eval_reducePolyExponents (RingHom.id K) P _, ← haeval P, hTP]
 
 end DepthThreeTerm
 
@@ -828,40 +679,31 @@ private theorem card_highRank_badSet_le [Fintype K]
         MvPolynomial.eval x T.polynomial ≠ 0).card * (Fintype.card K) ^ t ≤
       D.topFanIn * (Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ) := by
   let highTerms := D.terms.filter (fun T => decide (t ≤ T.linRank))
-  let E : Finset (σ → K) :=
-    Finset.univ.filter fun x => ∃ T ∈ highTerms, MvPolynomial.eval x T.polynomial ≠ 0
-  let termCard (T : DepthThreeTerm K σ) : ℕ :=
-    (Finset.univ.filter fun x : σ → K => MvPolynomial.eval x T.polynomial ≠ 0).card
-  have hsub : E ⊆ highTerms.toFinset.biUnion
-      (fun T => Finset.univ.filter fun x => MvPolynomial.eval x T.polynomial ≠ 0) := by
-    intro x hx
-    obtain ⟨T, hT, hne⟩ := (Finset.mem_filter.mp hx).2
+  refine (Nat.mul_le_mul_right _ ((Finset.card_le_card (?_ : _ ⊆ highTerms.toFinset.biUnion
+    (fun T => Finset.univ.filter fun x => MvPolynomial.eval x T.polynomial ≠ 0))).trans
+      Finset.card_biUnion_le)).trans ?_
+  · intro x hx
+    simp only [Finset.mem_filter] at hx
+    obtain ⟨T, hT, hne⟩ := hx.2
     exact Finset.mem_biUnion.mpr
       ⟨T, List.mem_toFinset.mpr hT, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩⟩
-  have hle3 : ∑ T ∈ highTerms.toFinset, (termCard T * (Fintype.card K) ^ t) ≤
-      highTerms.toFinset.card *
-        ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) := by
-    calc ∑ T ∈ highTerms.toFinset, (termCard T * (Fintype.card K) ^ t)
-        ≤ ∑ _T ∈ highTerms.toFinset,
-            ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) :=
-          Finset.sum_le_sum fun T hT => T.card_filter_eval_term_ne_zero_le
-            (of_decide_eq_true (List.mem_filter.mp (List.mem_toFinset.mp hT)).2)
-      _ = highTerms.toFinset.card *
-            ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) := by
-          rw [Finset.sum_const, smul_eq_mul]
-  have hres : E.card * (Fintype.card K) ^ t ≤
-      D.topFanIn * (Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ) :=
-    calc E.card * (Fintype.card K) ^ t
-        ≤ (∑ T ∈ highTerms.toFinset, termCard T) * (Fintype.card K) ^ t :=
-          Nat.mul_le_mul_right _ ((Finset.card_le_card hsub).trans Finset.card_biUnion_le)
-      _ = ∑ T ∈ highTerms.toFinset, (termCard T * (Fintype.card K) ^ t) := Finset.sum_mul _ _ _
-      _ ≤ highTerms.toFinset.card *
-            ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) := hle3
-      _ ≤ D.topFanIn * ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) :=
-          Nat.mul_le_mul_right _
-            ((List.toFinset_card_le highTerms).trans (List.length_filter_le _ _))
-      _ = D.topFanIn * (Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ) := by ring
-  simpa [E, highTerms] using hres
+  calc (∑ T ∈ highTerms.toFinset,
+          (Finset.univ.filter fun x : σ → K => MvPolynomial.eval x T.polynomial ≠ 0).card) *
+          (Fintype.card K) ^ t
+      = ∑ T ∈ highTerms.toFinset,
+          ((Finset.univ.filter fun x : σ → K => MvPolynomial.eval x T.polynomial ≠ 0).card *
+            (Fintype.card K) ^ t) := Finset.sum_mul _ _ _
+    _ ≤ ∑ _T ∈ highTerms.toFinset,
+          ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) :=
+        Finset.sum_le_sum fun T hT => T.card_filter_eval_term_ne_zero_le
+          (of_decide_eq_true (List.mem_filter.mp (List.mem_toFinset.mp hT)).2)
+    _ = highTerms.toFinset.card *
+          ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) := by
+        rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ D.topFanIn * ((Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ)) :=
+        Nat.mul_le_mul_right _
+          ((List.toFinset_card_le highTerms).trans (List.length_filter_le _ _))
+    _ = D.topFanIn * (Fintype.card K - 1) ^ t * (Fintype.card K) ^ (Fintype.card σ) := by ring
 
 open Classical in
 private theorem list_sum_split_by_rank
@@ -877,14 +719,12 @@ private theorem list_sum_split_by_rank
   induction L with
   | nil => simp
   | cons T rest ih =>
-    simp only [List.filter_cons]
     by_cases hlt : T.linRank < t
-    · have hle : ¬(t ≤ T.linRank) := by omega
-      simp only [List.map_cons, List.sum_cons, decide_eq_true_eq, hlt, hle, ↓reduceIte, ih,
-        hpick T hlt]
+    · simp only [List.filter_cons, List.map_cons, List.sum_cons, decide_eq_true_eq, hlt,
+        show ¬(t ≤ T.linRank) by omega, ↓reduceIte, ih, hpick T hlt]
       abel
-    · have hle : t ≤ T.linRank := by omega
-      simp only [List.map_cons, List.sum_cons, decide_eq_true_eq, hlt, hle, ↓reduceIte, ih]
+    · simp only [List.filter_cons, List.map_cons, List.sum_cons, decide_eq_true_eq, hlt,
+        show t ≤ T.linRank by omega, ↓reduceIte, ih]
       abel
 
 /-- **Finite-field rank-splitting lemma**: for every `DepthThreeCircuit` `D` over `F_q` and any rank
@@ -899,42 +739,34 @@ theorem exists_lowDegree_approx [Fintype K]
       Q.totalDegree ≤ (t - 1) * (Fintype.card K - 1) ∧
       ∀ x : σ → K, x ∉ E → MvPolynomial.eval x Q = MvPolynomial.eval x D.polynomial := by
   classical
-  -- Partition `D.terms` by linear rank `< t` vs `≥ t`, and collect the bad set `E` of high-rank
-  -- non-vanishing points.
   let highTerms := D.terms.filter (fun T => decide (t ≤ T.linRank))
   let lowTerms := D.terms.filter (fun T => decide (T.linRank < t))
   let E : Finset (σ → K) :=
     Finset.univ.filter fun x => ∃ T ∈ highTerms, MvPolynomial.eval x T.polynomial ≠ 0
-  -- Replace each low-rank term by its reduced-degree equivalent and sum them into `Q`.
   let pickLow (T : DepthThreeTerm K σ) : MvPolynomial σ K :=
     if h : T.linRank < t then
       Classical.choose (T.exists_mvPolynomial_totalDegree_le_of_linRank_lt h)
     else 0
-  have hpick_deg (T : DepthThreeTerm K σ) :
-      (pickLow T).totalDegree ≤ (t - 1) * (Fintype.card K - 1) := by
-    total_degree
-    exact (Classical.choose_spec (T.exists_mvPolynomial_totalDegree_le_of_linRank_lt ‹_›)).1
-  let Q : MvPolynomial σ K := (lowTerms.map pickLow).sum
-  have hQ_deg : Q.totalDegree ≤ (t - 1) * (Fintype.card K - 1) := by
-    change (lowTerms.map pickLow).sum.totalDegree ≤ _
+  have hQ_deg : (lowTerms.map pickLow).sum.totalDegree ≤ (t - 1) * (Fintype.card K - 1) := by
     induction lowTerms with
     | nil => simp
     | cons T rest ih =>
       simp only [List.map_cons, List.sum_cons]
-      exact (totalDegree_add _ _).trans (max_le (hpick_deg T) ih)
-  -- Outside `E`, all high-rank terms vanish, so `Q` agrees pointwise with `D.polynomial`.
-  refine ⟨E, Q, by convert D.card_highRank_badSet_le t, hQ_deg, fun x hx => ?_⟩
+      refine (totalDegree_add _ _).trans (max_le ?_ ih)
+      total_degree
+      exact (Classical.choose_spec (T.exists_mvPolynomial_totalDegree_le_of_linRank_lt ‹_›)).1
+  refine ⟨E, (lowTerms.map pickLow).sum, by convert D.card_highRank_badSet_le t, hQ_deg,
+    fun x hx => ?_⟩
   have hhigh_zero : (highTerms.map fun T => MvPolynomial.eval x T.polynomial).sum = 0 :=
     List.sum_eq_zero fun y hy => by
       obtain ⟨T, hT, rfl⟩ := List.mem_map.mp hy
       by_contra hne
       exact hx (Finset.mem_filter.mpr ⟨Finset.mem_univ _, T, hT, hne⟩)
-  have hpick_eval (T : DepthThreeTerm K σ) (hlt : T.linRank < t) :
-      MvPolynomial.eval x (pickLow T) = MvPolynomial.eval x T.polynomial := by
+  have hsplit := list_sum_split_by_rank t pickLow x (fun T hlt => by
     simp only [pickLow, hlt, ↓reduceDIte]
-    exact (Classical.choose_spec (T.exists_mvPolynomial_totalDegree_le_of_linRank_lt hlt)).2 x
-  have hsplit := list_sum_split_by_rank t pickLow x hpick_eval D.terms
-  simp only [Q, DepthThreeCircuit.polynomial, map_list_sum, List.map_map, Function.comp_def]
+    exact (Classical.choose_spec (T.exists_mvPolynomial_totalDegree_le_of_linRank_lt hlt)).2 x)
+    D.terms
+  simp only [DepthThreeCircuit.polynomial, map_list_sum, List.map_map, Function.comp_def]
   rw [hsplit]
   change _ = _ + (highTerms.map fun T => MvPolynomial.eval x T.polynomial).sum
   rw [hhigh_zero, add_zero]

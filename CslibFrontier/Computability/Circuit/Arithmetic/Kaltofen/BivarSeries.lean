@@ -75,29 +75,19 @@ noncomputable def truncPoly {A : Type*} [Semiring A] (N : ℕ) (p : Polynomial A
 theorem coeff_truncPoly {A : Type*} [Semiring A] (N : ℕ) (p : Polynomial A) (k : ℕ) :
     (truncPoly N p).coeff k = if k < N then p.coeff k else 0 := by
   classical
-  simp only [truncPoly, Polynomial.finsetSum_coeff, Polynomial.coeff_monomial]
-  by_cases hk : k < N
-  · rw [Finset.sum_eq_single k]
-    · simp [hk]
-    · intro b _ hbk; simp [hbk]
-    · intro hnot; exact absurd (Finset.mem_range.mpr hk) hnot
-  · simp only [hk, ↓reduceIte]
-    exact Finset.sum_eq_zero fun b hb ↦ by
-      have := Finset.mem_range.mp hb; simp [show b ≠ k by omega]
+  simp only [truncPoly, Polynomial.finsetSum_coeff, Polynomial.coeff_monomial, Finsupp.single_apply,
+    Finset.sum_ite_eq, Finset.mem_range]
 
 theorem truncPoly_mul_truncPoly {A : Type*} [Semiring A] (N : ℕ) (p q : Polynomial A) :
     truncPoly N (truncPoly N p * truncPoly N q) = truncPoly N (p * q) := by
   ext k
-  by_cases hk : k < N
-  · simp only [coeff_truncPoly, hk, ↓reduceIte, Polynomial.coeff_mul]
+  simp only [coeff_truncPoly]
+  split_ifs with hk
+  · simp only [Polynomial.coeff_mul]
     refine Finset.sum_congr rfl fun ij hij ↦ ?_
-    have hs := Finset.mem_antidiagonal.mp hij
+    have := Finset.mem_antidiagonal.mp hij
     simp [show ij.1 < N by omega, show ij.2 < N by omega]
-  · simp [hk]
-
-private lemma bivar_ext {A : Type*} [Semiring A] {P Q : Polynomial (Polynomial A)}
-    (h : ∀ j i, (P.coeff j).coeff i = (Q.coeff j).coeff i) : P = Q :=
-  AddMonoidAlgebra.ext (Finsupp.ext fun j ↦ AddMonoidAlgebra.ext (Finsupp.ext fun i ↦ h j i))
+  · rfl
 
 /-- Truncation of a bivariate polynomial `P : Polynomial (Polynomial A)` to `t`-degree `< M` and
 `Y`-degree `< D`. -/
@@ -110,68 +100,60 @@ theorem coeff_truncBivar {A : Type*} [Semiring A] (M D : ℕ)
     (P : Polynomial (Polynomial A)) (j : ℕ) :
     (truncBivar M D P).coeff j = if j < D then truncPoly M (P.coeff j) else 0 := by
   classical
-  simp only [truncBivar, Polynomial.finsetSum_coeff, Polynomial.coeff_monomial]
-  by_cases hj : j < D
-  · rw [Finset.sum_eq_single j]
-    · simp [hj]
-    · intro b _ hbj; simp [hbj]
-    · intro hnot; exact absurd (Finset.mem_range.mpr hj) hnot
-  · simp only [hj, ↓reduceIte]
-    exact Finset.sum_eq_zero fun b hb ↦ by
-      have := Finset.mem_range.mp hb; simp [show b ≠ j by omega]
+  simp only [truncBivar, Polynomial.finsetSum_coeff, Polynomial.coeff_monomial,
+    Finsupp.single_apply, Finset.sum_ite_eq, Finset.mem_range]
 
 theorem truncBivar_eq_of_coeff_eq {A : Type*} [Semiring A] {M D : ℕ}
     {P Q : Polynomial (Polynomial A)}
     (h : ∀ j < D, ∀ i < M, (P.coeff j).coeff i = (Q.coeff j).coeff i) :
     truncBivar M D P = truncBivar M D Q := by
   ext j i
-  by_cases hj : j < D
-  · by_cases hi : i < M
-    · simp [hj, hi, h j hj i hi]
-    · simp [hj, hi]
-  · simp [hj]
+  by_cases hj : j < D <;> by_cases hi : i < M <;> simp [*]
 
 theorem truncBivar_add {A : Type*} [Semiring A] (M D : ℕ)
     (P Q : Polynomial (Polynomial A)) :
     truncBivar M D (P + Q) = truncBivar M D P + truncBivar M D Q := by
-  ext j i; by_cases hj : j < D <;> by_cases hi : i < M <;> simp [hj, hi]
+  ext j i
+  by_cases hj : j < D <;> by_cases hi : i < M <;> simp [hj, hi]
 
 theorem truncBivar_sub {A : Type*} [Ring A] (M D : ℕ)
     (P Q : Polynomial (Polynomial A)) :
     truncBivar M D (P - Q) = truncBivar M D P - truncBivar M D Q := by
-  ext j i; by_cases hj : j < D <;> by_cases hi : i < M <;> simp [hj, hi]
+  ext j i
+  by_cases hj : j < D <;> by_cases hi : i < M <;> simp [hj, hi]
 
 theorem truncBivar_mul_truncBivar {A : Type*} [Semiring A] (M D : ℕ)
     (P Q : Polynomial (Polynomial A)) :
     truncBivar M D (truncBivar M D P * truncBivar M D Q) = truncBivar M D (P * Q) := by
-  refine bivar_ext fun j i ↦ ?_
-  by_cases hj : j < D
-  · by_cases hi : i < M
-    · simp only [coeff_truncBivar, hj, ↓reduceIte, coeff_truncPoly, hi, Polynomial.coeff_mul,
-        Polynomial.finsetSum_coeff]
-      refine Finset.sum_congr rfl fun pq hpq ↦ ?_
-      have hspq := Finset.mem_antidiagonal.mp hpq
-      simp only [show pq.1 < D by omega, show pq.2 < D by omega, ↓reduceIte]
-      refine Finset.sum_congr rfl fun ab hab ↦ ?_
-      have hsab := Finset.mem_antidiagonal.mp hab
-      simp [show ab.1 < M by omega, show ab.2 < M by omega]
-    · simp [hj, hi]
-  · simp [hj]
+  ext j i
+  by_cases hj : j < D <;> by_cases hi : i < M <;> simp only [coeff_truncBivar, hj, ↓reduceIte,
+    coeff_truncPoly, hi, Polynomial.coeff_zero, Polynomial.coeff_mul, Polynomial.finsetSum_coeff]
+  refine Finset.sum_congr rfl fun pq hpq ↦ ?_
+  have := Finset.mem_antidiagonal.mp hpq
+  simp only [show pq.1 < D by omega, show pq.2 < D by omega, ↓reduceIte]
+  refine Finset.sum_congr rfl fun ab hab ↦ ?_
+  have := Finset.mem_antidiagonal.mp hab
+  simp [show ab.1 < M by omega, show ab.2 < M by omega]
+
+private lemma truncBivar_mul_congr {A : Type*} [Semiring A] {M D : ℕ}
+    {P₁ P₂ Q₁ Q₂ : Polynomial (Polynomial A)}
+    (hP : truncBivar M D P₁ = truncBivar M D P₂)
+    (hQ : truncBivar M D Q₁ = truncBivar M D Q₂) :
+    truncBivar M D (P₁ * Q₁) = truncBivar M D (P₂ * Q₂) := by
+  rw [← truncBivar_mul_truncBivar, hP, hQ, truncBivar_mul_truncBivar]
 
 /-- Truncating twice at the same precision `(M, D)` is idempotent. -/
 theorem truncBivar_idem {A : Type*} [Semiring A] (M D : ℕ)
     (P : Polynomial (Polynomial A)) :
     truncBivar M D (truncBivar M D P) = truncBivar M D P := by
-  refine bivar_ext fun j i ↦ ?_
+  ext j i
   by_cases hj : j < D <;> by_cases hi : i < M <;> simp [hj, hi]
 
 private lemma truncBivar_truncBivar_of_le {A : Type*} [Semiring A] {M D₁ D₂ : ℕ} (h : D₁ ≤ D₂)
     (P : Polynomial (Polynomial A)) :
     truncBivar M D₁ (truncBivar M D₂ P) = truncBivar M D₁ P := by
-  refine bivar_ext fun j i ↦ ?_
-  by_cases hj : j < D₁
-  · by_cases hi : i < M <;> simp [hj, hi, show j < D₂ by omega]
-  · simp [hj]
+  ext j i
+  by_cases hj : j < D₁ <;> by_cases hi : i < M <;> simp [hj, hi, show j < D₁ → j < D₂ by omega]
 
 /-- All coefficients `((P.coeff j).coeff i)` for `j < D`, `i < M` appear in the SLP `L`. -/
 @[expose] def BivarInSLP {F : Type*} [CommSemiring F] {σ : Type*} (M D : ℕ)
@@ -206,35 +188,29 @@ private lemma bivarPointwise_inSLP {F : Type*} [CommSemiring F] {σ : Type*} {n 
         (R.coeff j).coeff i ∈ Lb) :
     ∃ L', IsArithSLPFrom n x L' ∧ L <+: L' ∧ L'.length ≤ L.length + c * (M * D) ∧
       BivarInSLP M D L' R := by
-  have hrow : ∀ (j : ℕ) (hj : j < D) (La : List (MvPolynomial σ F)),
-      IsArithSLPFrom n x La → L <+: La →
-      ∀ r ≤ M, ∃ Lb, IsArithSLPFrom n x Lb ∧ La <+: Lb ∧ Lb.length ≤ La.length + c * r ∧
-        ∀ i < r, (R.coeff j).coeff i ∈ Lb := by
-    intro j hj La hLa hpa r
-    induction r with
-    | zero => intro _; exact ⟨La, hLa, List.prefix_refl La, by simp, fun _ h ↦ by omega⟩
-    | succ r ih =>
-      intro hr
-      obtain ⟨L₁, hL₁, hp₁, hl₁, hm₁⟩ := ih (by omega)
-      obtain ⟨L₂, hL₂, hp₂, hl₂, hr'⟩ := hstep j hj r (by omega) L₁ hL₁ (hpa.trans hp₁)
-      refine ⟨L₂, hL₂, hp₁.trans hp₂, by rw [Nat.mul_succ]; omega, fun i hi ↦ ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
-      · exact hp₂.subset (hm₁ i hlt)
-      · exact hr'
-  have hcol : ∀ d ≤ D, ∃ L', IsArithSLPFrom n x L' ∧ L <+: L' ∧
-      L'.length ≤ L.length + c * (M * d) ∧ BivarInSLP M d L' R := by
-    intro d
-    induction d with
-    | zero => intro _; exact ⟨L, hL, List.prefix_refl L, by simp, fun _ h ↦ by omega⟩
-    | succ d ih =>
-      intro hd
-      obtain ⟨L₁, hL₁, hp₁, hl₁, hm₁⟩ := ih (by omega)
-      obtain ⟨L₂, hL₂, hp₂, hl₂, hm₂⟩ := hrow d (by omega) L₁ hL₁ hp₁ M le_rfl
-      refine ⟨L₂, hL₂, hp₁.trans hp₂, by rw [Nat.mul_succ, Nat.mul_add]; omega, fun j hj i hi ↦ ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
-      · exact hp₂.subset (hm₁ j hlt i hi)
-      · exact hm₂ i hi
-  exact hcol D le_rfl
+  classical
+  have hfin : ∀ s : Finset (ℕ × ℕ), s ⊆ Finset.range D ×ˢ Finset.range M →
+      ∃ L', IsArithSLPFrom n x L' ∧ L <+: L' ∧ L'.length ≤ L.length + c * s.card ∧
+        ∀ p ∈ s, (R.coeff p.1).coeff p.2 ∈ L' := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty => exact fun _ ↦ ⟨L, hL, List.prefix_refl L, by simp, fun _ h ↦ absurd h (by simp)⟩
+    | @insert p s hp ih =>
+      intro hs
+      obtain ⟨L₁, hL₁, hp₁, hl₁, hm₁⟩ := ih ((Finset.subset_insert p s).trans hs)
+      have hp' := Finset.mem_product.mp (hs (Finset.mem_insert_self p s))
+      obtain ⟨L₂, hL₂, hp₂, hl₂, hmp⟩ :=
+        hstep p.1 (Finset.mem_range.mp hp'.1) p.2 (Finset.mem_range.mp hp'.2) L₁ hL₁ hp₁
+      refine ⟨L₂, hL₂, hp₁.trans hp₂, ?_, fun q hq ↦ ?_⟩
+      · rw [Finset.card_insert_of_notMem hp, Nat.mul_succ]
+        omega
+      · rcases Finset.mem_insert.mp hq with rfl | hqs
+        · exact hmp
+        · exact hp₂.subset (hm₁ q hqs)
+  obtain ⟨L', hL', hp', hl', hm'⟩ := hfin (Finset.range D ×ˢ Finset.range M) Finset.Subset.rfl
+  refine ⟨L', hL', hp', ?_, fun j hj i hi ↦
+    hm' (j, i) (Finset.mem_product.mpr ⟨Finset.mem_range.mpr hj, Finset.mem_range.mpr hi⟩)⟩
+  simpa [Finset.card_product, mul_comm] using hl'
 
 /-- Every constant bivariate polynomial `P` (whose `(t, Y)` coefficients all lie in `F`) can be
 materialized into `L` in at most `M * D` constant gates. -/
@@ -293,23 +269,24 @@ theorem bivarSub_inSLP {F : Type*} [CommRing F] {σ : Type*} {n M D : ℕ}
   rw [map_neg, map_one, Polynomial.C_neg, Polynomial.C_1, Polynomial.C_neg, Polynomial.C_1]
   ring
 
-private lemma sum_monomial_fin_eq {A : Type*} [Semiring A] {N : ℕ}
-    (f : Fin (N + 1) → A) (g : ℕ → A)
-    (hf : ∀ k : Fin (N + 1), f k = if k.val < N then g k.val else 0) :
-    (∑ k : Fin (N + 1), Polynomial.monomial k.val (f k)) =
-      ∑ k ∈ Finset.range N, Polynomial.monomial k (g k) := by
-  ext d
-  rw [coeff_sum_monomial_fin, Polynomial.finsetSum_coeff]
-  by_cases hd : d < N
-  · rw [dite_eq_left (by omega), hf, ite_eq_left hd, Finset.sum_eq_single d]
-    · simp
-    · exact fun b _ hbd ↦ by simp [Polynomial.coeff_monomial, hbd]
-    · exact fun h ↦ (h (Finset.mem_range.mpr hd)).elim
-  · rw [Finset.sum_eq_zero fun b hb ↦ by
-      simp [Polynomial.coeff_monomial, show b ≠ d by have := Finset.mem_range.mp hb; omega]]
-    split_ifs with h1
-    · rw [hf, ite_eq_right hd]
-    · rfl
+private lemma polyMulTarget_truncPoly_inp {A : Type*} [CommSemiring A] (N : ℕ)
+    (p q : Polynomial A) (k : Fin (2 * N + 1)) :
+    polyMulTarget A N
+      (fun j : Fin (2 * (N + 1)) ↦
+        if j.val < N then p.coeff j.val
+        else if N + 1 ≤ j.val ∧ j.val < N + 1 + N then q.coeff (j.val - (N + 1))
+        else 0) k =
+      (truncPoly N p * truncPoly N q).coeff k.val := by
+  rw [polyMulTarget_eq_coeff_mul]
+  refine congrArg (fun r : Polynomial A ↦ r.coeff k.val) (congrArg₂ (· * ·) ?_ ?_)
+  · ext d
+    rw [coeff_sum_monomial_fin, coeff_truncPoly]
+    dsimp only
+    split_ifs <;> first | rfl | omega
+  · ext d
+    rw [coeff_sum_monomial_fin, coeff_truncPoly]
+    dsimp only
+    split_ifs <;> first | rfl | omega | exact congrArg q.coeff (by omega)
 
 /-- Truncated univariate polynomial multiplication in `R[t]/(t^M)` (where `R = MvPolynomial σ F`):
 appends at most `1 + polyMulComplexity F M` entries to `L`. -/
@@ -323,8 +300,8 @@ theorem polyTruncMul_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {�
   obtain ⟨L₀, hL₀, hp₀, hl₀, h0⟩ := hL.extend_const (0 : F)
   obtain ⟨ct, hct_sz, hct_alg⟩ := exists_circuit_polyMulTarget_algebra F M
   let ab : Fin (2 * (M + 1)) → MvPolynomial σ F := fun i ↦
-    if h1 : i.val < M then p.coeff i.val
-    else if h2 : M + 1 ≤ i.val ∧ i.val < M + 1 + M then q.coeff (i.val - (M + 1))
+    if i.val < M then p.coeff i.val
+    else if M + 1 ≤ i.val ∧ i.val < M + 1 + M then q.coeff (i.val - (M + 1))
     else 0
   have hab : ∀ i, ab i ∈ L₀ := fun i ↦ by
     dsimp only [ab]
@@ -335,27 +312,14 @@ theorem polyTruncMul_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {�
   obtain ⟨L₁, hL₁, hp₁, hl₁, hm₁⟩ := hL₀.extend_circuit ct ab hab
   refine ⟨L₁, hL₁, hp₀.trans hp₁, by omega, fun i hi ↦ ?_⟩
   have hev := hm₁ ⟨i, by omega⟩
-  have hct_R := hct_alg (A := MvPolynomial σ F) ab
-  rw [show algebraMap F (MvPolynomial σ F) = MvPolynomial.C from rfl] at hct_R
-  rw [congrFun hct_R ⟨i, by omega⟩] at hev
-  suffices h : polyMulTarget (MvPolynomial σ F) M ab ⟨i, by omega⟩ = (p * q).coeff i by
-    rwa [← h]
-  rw [polyMulTarget_eq_coeff_mul,
-    sum_monomial_fin_eq (fun j ↦ ab ⟨j.val, by omega⟩) (fun k ↦ p.coeff k) fun k ↦ by
-      dsimp only [ab]
-      by_cases hk : k.val < M
-      · simp [hk]
-      · simp [hk, show ¬ M + 1 ≤ k.val by omega],
-    sum_monomial_fin_eq (fun j ↦ ab ⟨M + 1 + j.val, by omega⟩) (fun k ↦ q.coeff k) fun k ↦ by
-      dsimp only [ab]
-      by_cases hk : k.val < M
-      · simp [hk, show ¬ M + 1 + k.val < M by omega,
-          show M + 1 ≤ M + 1 + k.val ∧ M + 1 + k.val < M + 1 + M by omega]
-      · simp [hk, show ¬ M + 1 + k.val < M by omega]]
-  change (truncPoly M p * truncPoly M q).coeff i = (p * q).coeff i
+  rw [show ct.eval (arithInterpretationWith F MvPolynomial.C) ab ⟨i, by omega⟩ =
+      polyMulTarget (MvPolynomial σ F) M ab ⟨i, by omega⟩ from
+        congrFun (hct_alg (A := MvPolynomial σ F) ab) ⟨i, by omega⟩,
+    polyMulTarget_truncPoly_inp M p q ⟨i, by omega⟩] at hev
   have htr := congrArg (fun r : Polynomial (MvPolynomial σ F) ↦ r.coeff i)
     (truncPoly_mul_truncPoly M p q)
-  simpa [hi] using htr
+  simp only [coeff_truncPoly, hi, ↓reduceIte] at htr
+  exact htr ▸ hev
 
 /-- Truncated bivariate multiplication in `(R[t]/(t^M))[Y]`: given `P` and `Q` of `Y`-degree `< D`
 present in `L`, computes `truncBivar M (2 * D) (P * Q)` (in fact all `Y`-coefficients `< 2 * D + 1`
@@ -371,21 +335,19 @@ theorem bivarMul_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : 
   classical
   obtain ⟨L₀, hL₀, hp₀, hl₀, h0⟩ := hL.extend_const (0 : F)
   obtain ⟨cY, hcY_sz, hcY_alg⟩ := exists_circuit_polyMulTarget_algebra F D
-  let R := MvPolynomial σ F
-  let RT := Polynomial R
+  let RT := Polynomial (MvPolynomial σ F)
   let inp : Fin (2 * (D + 1)) → RT := fun j ↦
-    if h1 : j.val < D then truncPoly M (P.coeff j.val)
-    else if h2 : D + 1 ≤ j.val ∧ j.val < D + 1 + D then truncPoly M (Q.coeff (j.val - (D + 1)))
+    if j.val < D then (truncBivar M D P).coeff j.val
+    else if D + 1 ≤ j.val ∧ j.val < D + 1 + D then
+      (truncBivar M D Q).coeff (j.val - (D + 1))
     else 0
   have hinp_mem : ∀ j (i : ℕ), i < M → (inp j).coeff i ∈ L₀ := fun j i hi ↦ by
     dsimp only [inp]
     split_ifs with h1 h2
-    · simp only [coeff_truncPoly, hi, ↓reduceIte]
-      exact hp₀.subset (hP j.val h1 i hi)
-    · simp only [coeff_truncPoly, hi, ↓reduceIte]
-      exact hp₀.subset (hQ (j.val - (D + 1)) (by omega) i hi)
+    · simpa [h1, hi] using hp₀.subset (hP j.val h1 i hi)
+    · simpa [show j.val - (D + 1) < D by omega, hi] using
+        hp₀.subset (hQ (j.val - (D + 1)) (by omega) i hi)
     · simpa using h0
-  -- Simulate `cY.program` gate-by-gate over `RT` modulo `t^M`.
   have hsim : ∀ {g : ℕ} (prog : Program (arithSignature F) (2 * (D + 1)) g),
       ∃ L', IsArithSLPFrom n x L' ∧ L₀ <+: L' ∧
         L'.length ≤ L₀.length + g * (1 + polyMulComplexity F M) ∧
@@ -394,17 +356,13 @@ theorem bivarMul_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : 
     intro g prog
     induction prog with
     | empty =>
-      refine ⟨L₀, hL₀, List.prefix_refl L₀, by simp, fun w i hi ↦ ?_⟩
-      cases w with
-      | input j => simpa using hinp_mem j i hi
-      | gate j => exact j.elim0
+      exact ⟨L₀, hL₀, List.prefix_refl L₀, by simp, fun
+        | .input j, i, hi => by simpa using hinp_mem j i hi
+        | .gate j, _, _ => j.elim0⟩
     | @gate g prog line ih =>
       obtain ⟨L₁, hL₁, hp₁, hl₁, htr₁⟩ := ih
       rcases line with ⟨op, wires⟩
-      have hM_le : M ≤ polyMulComplexity F M := by
-        have := two_mul_add_one_le_polyMulComplexity F M
-        omega
-      have hstep : ∃ L₂, IsArithSLPFrom n x L₂ ∧ L₁ <+: L₂ ∧
+      obtain ⟨L₂, hL₂, hp₂, hl₂, hlast⟩ : ∃ L₂, IsArithSLPFrom n x L₂ ∧ L₁ <+: L₂ ∧
           L₂.length ≤ L₁.length + (1 + polyMulComplexity F M) ∧
           ∀ i < M, ((Program.gate prog ⟨op, wires⟩).trace
             (arithInterpretationWith F (algebraMap F RT)) inp
@@ -424,18 +382,17 @@ theorem bivarMul_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : 
             (fun i : Fin M ↦ (tr (wires 0)).coeff i.val)
             (fun i : Fin M ↦ (tr (wires 1)).coeff i.val)
             (fun i ↦ htr₁ (wires 0) i.val i.isLt) (fun i ↦ htr₁ (wires 1) i.val i.isLt)
+          have := two_mul_add_one_le_polyMulComplexity F M
           refine ⟨L₂, hL₂, hp₂, by omega, fun i hi ↦ ?_⟩
           rw [Program.trace_gate_last]
-          change (tr (wires 0) + tr (wires 1)).coeff i ∈ L₂
-          rw [Polynomial.coeff_add]
-          exact hm₂ ⟨i, hi⟩
+          simpa [Line.eval, Program.trace, arithInterpretationWith, tr, RT, Polynomial.coeff_add]
+            using hm₂ ⟨i, hi⟩
         | mul =>
           obtain ⟨L₂, hL₂, hp₂, hl₂, hm₂⟩ :=
             polyTruncMul_inSLP hL₁ (htr₁ (wires 0)) (htr₁ (wires 1))
           refine ⟨L₂, hL₂, hp₂, by omega, fun i hi ↦ ?_⟩
           rw [Program.trace_gate_last]
           exact hm₂ i hi
-      obtain ⟨L₂, hL₂, hp₂, hl₂, hlast⟩ := hstep
       refine ⟨L₂, hL₂, hp₁.trans hp₂, ?_, fun w i hi ↦ ?_⟩
       · rw [Nat.succ_mul]
         omega
@@ -445,27 +402,17 @@ theorem bivarMul_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : 
           exact hp₂.subset (htr₁ w' i hi)
         | last => exact hlast i hi
   obtain ⟨L', hL', hp', hl', htr'⟩ := hsim cY.program
-  refine ⟨L', hL', hp₀.trans hp', by rw [hcY_sz] at hl'; omega, fun j hj i hi ↦ ?_⟩
-  have hev := htr' (cY.outputs ⟨j, hj⟩) i hi
-  change (cY.eval (arithInterpretationWith F (algebraMap F RT)) inp ⟨j, hj⟩).coeff i ∈ L' at hev
-  rw [hcY_alg] at hev
-  suffices h : polyMulTarget RT D inp ⟨j, hj⟩ =
-      (truncBivar M D P * truncBivar M D Q).coeff j by
-    rwa [← h]
-  rw [polyMulTarget_eq_coeff_mul,
-    sum_monomial_fin_eq (fun k ↦ inp ⟨k.val, by omega⟩) (fun k ↦ truncPoly M (P.coeff k)) fun k ↦ by
-      dsimp only [inp]
-      by_cases hk : k.val < D
-      · simp [hk]
-      · simp [hk, show ¬ D + 1 ≤ k.val by omega],
-    sum_monomial_fin_eq (fun k ↦ inp ⟨D + 1 + k.val, by omega⟩)
-      (fun k ↦ truncPoly M (Q.coeff k)) fun k ↦ by
-      dsimp only [inp]
-      by_cases hk : k.val < D
-      · simp [hk, show ¬ D + 1 + k.val < D by omega,
-          show D + 1 ≤ D + 1 + k.val ∧ D + 1 + k.val < D + 1 + D by omega]
-      · simp [hk, show ¬ D + 1 + k.val < D by omega]]
-  rfl
+  have htr_id (Z : Polynomial RT) : truncPoly D (truncBivar M D Z) = truncBivar M D Z := by
+    ext j
+    simp only [coeff_truncPoly, coeff_truncBivar]
+    split_ifs <;> rfl
+  refine ⟨L', hL', hp₀.trans hp', ?_, fun j hj i hi ↦ ?_⟩
+  · rw [hcY_sz] at hl'
+    omega
+  · have hev := htr' (cY.outputs ⟨j, hj⟩) i hi
+    change (cY.eval (arithInterpretationWith F (algebraMap F RT)) inp ⟨j, hj⟩).coeff i ∈ L' at hev
+    rw [hcY_alg, polyMulTarget_truncPoly_inp, htr_id P, htr_id Q] at hev
+    exact hev
 
 /-! ### Polynomial reflection, Newton reciprocals, Barrett division, and binary powering -/
 
@@ -484,13 +431,14 @@ private lemma bivarInSLP_pad_zero {F : Type*} [CommSemiring F] {σ : Type*} {M D
     (hP_deg : ∀ j ≥ D₁, P.coeff j = 0) : BivarInSLP M D₂ L P := fun j _ i hi ↦ by
   by_cases hj : j < D₁
   · exact hP j hj i hi
-  · rw [hP_deg j (by omega), Polynomial.coeff_zero]; simpa using h0
+  · rw [hP_deg j (by omega), Polynomial.coeff_zero]
+    simpa using h0
 
 private lemma truncBivar_eq_of_coeff_zero {A : Type*} [Semiring A] {M D₀ D₁ D₂ : ℕ}
     (h₁ : D₀ ≤ D₁) (h₂ : D₀ ≤ D₂) {P : Polynomial (Polynomial A)}
     (hP_deg : ∀ j ≥ D₀, P.coeff j = 0) :
     truncBivar M D₁ P = truncBivar M D₂ P := by
-  refine bivar_ext fun j i ↦ ?_
+  ext j i
   by_cases hj : j < D₀
   · by_cases hi : i < M <;> simp [hi, show j < D₁ by omega, show j < D₂ by omega]
   · by_cases h1 : j < D₁ <;> by_cases h2 : j < D₂ <;> simp [h1, h2, hP_deg j (by omega)]
@@ -505,39 +453,36 @@ theorem truncBivar_newton_step {A : Type*} [CommRing A] {M r K : ℕ}
     truncBivar M (min (2 * r) K)
       (truncBivar M K (W * (2 - truncBivar M K W * truncBivar M K U)) * U) =
       truncBivar M (min (2 * r) K) 1 := by
-  let W' := truncBivar M K (W * (2 - truncBivar M K W * truncBivar M K U))
-  have hmin_le : min (2 * r) K ≤ K := min_le_right _ _
-  have hinner : truncBivar M (min (2 * r) K) W' =
+  have hmin : min (2 * r) K ≤ K := min_le_right _ _
+  have hinner : truncBivar M (min (2 * r) K)
+      (truncBivar M K (W * (2 - truncBivar M K W * truncBivar M K U))) =
       truncBivar M (min (2 * r) K) (W * (2 - W * U)) := by
-    rw [truncBivar_truncBivar_of_le hmin_le,
-      ← truncBivar_mul_truncBivar M (min (2 * r) K) W (2 - _), truncBivar_sub,
-      ← truncBivar_mul_truncBivar M (min (2 * r) K) (truncBivar M K W) (truncBivar M K U),
-      truncBivar_truncBivar_of_le hmin_le, truncBivar_truncBivar_of_le hmin_le,
-      truncBivar_mul_truncBivar, ← truncBivar_sub, truncBivar_mul_truncBivar]
-  rw [← truncBivar_mul_truncBivar M (min (2 * r) K) W' U, hinner, truncBivar_mul_truncBivar]
-  have hid : 1 - W * (2 - W * U) * U = (1 - W * U) * (1 - W * U) := by ring
+    rw [truncBivar_truncBivar_of_le hmin]
+    refine truncBivar_mul_congr rfl ?_
+    rw [truncBivar_sub, truncBivar_sub]
+    congr 1
+    exact truncBivar_mul_congr (truncBivar_truncBivar_of_le hmin W)
+      (truncBivar_truncBivar_of_le hmin U)
+  rw [truncBivar_mul_congr hinner rfl]
   suffices hzero : truncBivar M (min (2 * r) K) (1 - W * (2 - W * U) * U) = 0 by
     rw [truncBivar_sub] at hzero
     exact (sub_eq_zero.mp hzero).symm
-  rw [hid]
-  refine bivar_ext fun j i ↦ ?_
-  by_cases hj : j < min (2 * r) K
-  · by_cases hi : i < M
-    · simp only [coeff_truncBivar, hj, ↓reduceIte, coeff_truncPoly, hi, Polynomial.coeff_zero,
-        Polynomial.coeff_mul, Polynomial.finsetSum_coeff]
-      refine Finset.sum_eq_zero fun pq hpq ↦ Finset.sum_eq_zero fun ab hab ↦ ?_
-      have hspq := Finset.mem_antidiagonal.mp hpq
-      have hsab := Finset.mem_antidiagonal.mp hab
-      have hlow (d : ℕ) (hd : d < min r K) (c : ℕ) (hc : c < M) :
-          ((1 - W * U).coeff d).coeff c = 0 := by
-        have hEq := congrArg (fun Z ↦ (Z.coeff d).coeff c) hinv
-        simp only [coeff_truncBivar, hd, ↓reduceIte, coeff_truncPoly, hc] at hEq
-        rw [Polynomial.coeff_sub, Polynomial.coeff_sub, hEq, sub_self]
-      by_cases h1 : pq.1 < min r K
-      · rw [hlow pq.1 h1 ab.1 (by omega), zero_mul]
-      · rw [hlow pq.2 (by omega) ab.2 (by omega), mul_zero]
-    · simp [hj, hi]
-  · simp [hj]
+  rw [show 1 - W * (2 - W * U) * U = (1 - W * U) * (1 - W * U) by ring]
+  ext j i
+  by_cases hj : j < min (2 * r) K <;> by_cases hi : i < M <;>
+    simp only [coeff_truncBivar, hj, ↓reduceIte, coeff_truncPoly, hi, Polynomial.coeff_zero,
+      Polynomial.coeff_mul, Polynomial.finsetSum_coeff]
+  refine Finset.sum_eq_zero fun pq hpq ↦ Finset.sum_eq_zero fun ab hab ↦ ?_
+  have := Finset.mem_antidiagonal.mp hpq
+  have := Finset.mem_antidiagonal.mp hab
+  have hlow (d : ℕ) (hd : d < min r K) (c : ℕ) (hc : c < M) :
+      ((1 - W * U).coeff d).coeff c = 0 := by
+    have hEq := congrArg (fun Z ↦ (Z.coeff d).coeff c) hinv
+    simp only [coeff_truncBivar, hd, ↓reduceIte, coeff_truncPoly, hc] at hEq
+    rw [Polynomial.coeff_sub, Polynomial.coeff_sub, hEq, sub_self]
+  by_cases h1 : pq.1 < min r K
+  · rw [hlow pq.1 h1 ab.1 (by omega), zero_mul]
+  · rw [hlow pq.2 (by omega) ab.2 (by omega), mul_zero]
 
 /-- Quadratic Newton reciprocal in `(R[t]/(t^M))[Y]`: given `U` with `U.coeff 0 ≡ 1 (mod t^M)`
 and `BivarInSLP M K L U`, computes `W` (`Y`-degree `< K`) with
@@ -567,33 +512,26 @@ theorem newtonInv_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ :
         truncBivar M (min (2 * r) K) (W' * U) = truncBivar M (min (2 * r) K) 1 := by
     intro r W La hLa hpa hW hWinv
     obtain ⟨L₁, hL₁, hp₁, hl₁, hWU⟩ := bivarMul_inSLP hLa hW (hU.mono_list hpa)
-    obtain ⟨L₂, hL₂, hp₂, hl₂, htwo⟩ := bivarConst_inSLP hL₁ (Polynomial.C (Polynomial.C (2 : F)))
-    have hWU_K : BivarInSLP M K L₂ (truncBivar M K W * truncBivar M K U) :=
-      (hWU.mono_list hp₂).mono_deg le_rfl (by omega)
-    obtain ⟨L₃, hL₃, hp₃, hl₃, hdiff⟩ := bivarSub_inSLP hL₂ htwo hWU_K
-    obtain ⟨L₄, hL₄, hp₄, hl₄, hW'⟩ := bivarMul_inSLP hL₃
-      (hW.mono_list (hp₁.trans (hp₂.trans hp₃))) hdiff
-    have htwo_eq :
-        ((Polynomial.C (Polynomial.C (2 : F))).map (Polynomial.mapRingHom MvPolynomial.C) :
-          Polynomial RT) = 2 := by
-      rw [Polynomial.map_C, Polynomial.coe_mapRingHom, Polynomial.map_C, map_ofNat,
-        Polynomial.C_ofNat, Polynomial.C_ofNat]
-    let W' := truncBivar M K (W * (2 - truncBivar M K W * truncBivar M K U))
-    refine ⟨W', L₄, hL₄, hp₁.trans (hp₂.trans (hp₃.trans hp₄)),
-      by dsimp only [stepCost]; rw [two_mul, add_mul]; omega,
+    obtain ⟨L₂, hL₂, hp₂, hl₂, htwo⟩ :=
+      bivarConst_inSLP (D := K) hL₁ (2 : Polynomial (Polynomial F))
+    obtain ⟨L₃, hL₃, hp₃, hl₃, hdiff⟩ :=
+      bivarSub_inSLP hL₂ htwo ((hWU.mono_list hp₂).mono_deg le_rfl (by omega))
+    obtain ⟨L₄, hL₄, hp₄, hl₄, hW'⟩ :=
+      bivarMul_inSLP hL₃ (hW.mono_list (hp₁.trans (hp₂.trans hp₃))) hdiff
+    refine ⟨truncBivar M K (W * (2 - truncBivar M K W * truncBivar M K U)), L₄, hL₄,
+      hp₁.trans (hp₂.trans (hp₃.trans hp₄)), ?_,
       (hW'.mono_deg le_rfl (by omega)).of_truncBivar_eq (by
-        rw [htwo_eq, truncBivar_mul_truncBivar, truncBivar_idem]),
+        rw [Polynomial.map_ofNat, truncBivar_mul_truncBivar, truncBivar_idem]),
       truncBivar_idem M K _, truncBivar_newton_step hWinv⟩
+    dsimp only [stepCost]
+    rw [two_mul, add_mul]
+    omega
   obtain ⟨L₀, hL₀, hp₀, hl₀, hW₀⟩ := bivarConst_inSLP hL (1 : Polynomial (Polynomial F))
   let W₀ : Polynomial RT := truncBivar M K 1
-  have hW₀_mem : BivarInSLP M K L₀ W₀ :=
-    hW₀.of_truncBivar_eq (by rw [Polynomial.map_one, truncBivar_idem])
   have hW₀_inv : truncBivar M (min 1 K) (W₀ * U) = truncBivar M (min 1 K) 1 := by
-    rw [← truncBivar_mul_truncBivar M (min 1 K) W₀ U,
-      truncBivar_truncBivar_of_le (min_le_right 1 K), truncBivar_mul_truncBivar, one_mul]
+    rw [truncBivar_mul_congr (truncBivar_truncBivar_of_le (min_le_right 1 K) 1) rfl, one_mul]
     refine truncBivar_eq_of_coeff_eq fun j hj i hi ↦ ?_
-    have hj0 : j = 0 := by omega
-    subst hj0
+    obtain rfl : j = 0 := by omega
     rw [hU0 i hi, AddMonoidAlgebra.coeff_one_zero, Polynomial.coeff_one]
   have hiter : ∀ s : ℕ, ∃ (W : Polynomial RT) (L' : List R),
       IsArithSLPFrom n x L' ∧ L₀ <+: L' ∧ L'.length ≤ L₀.length + s * stepCost ∧
@@ -601,18 +539,20 @@ theorem newtonInv_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ :
       truncBivar M (min (2 ^ s) K) (W * U) = truncBivar M (min (2 ^ s) K) 1 := by
     intro s
     induction s with
-    | zero => exact ⟨W₀, L₀, hL₀, List.prefix_refl L₀, by simp, hW₀_mem, truncBivar_idem M K 1,
-        hW₀_inv⟩
+    | zero =>
+      exact ⟨W₀, L₀, hL₀, List.prefix_refl L₀, by simp,
+        hW₀.of_truncBivar_eq (by rw [Polynomial.map_one, truncBivar_idem]),
+        truncBivar_idem M K 1, hW₀_inv⟩
     | succ s ih =>
       obtain ⟨W, La, hLa, hpa, hla, hWm, _, hWi⟩ := ih
       obtain ⟨W', Lb, hLb, hpb, hlb, hW'm, hW'tr, hW'i⟩ :=
         hstep (2 ^ s) W La hLa (hp₀.trans hpa) hWm hWi
-      refine ⟨W', Lb, hLb, hpa.trans hpb, ?_, hW'm, hW'tr, by simpa [pow_succ'] using hW'i⟩
+      refine ⟨W', Lb, hLb, hpa.trans hpb, ?_,
+        hW'm, hW'tr, by simpa [pow_succ'] using hW'i⟩
       rw [Nat.succ_mul]
       omega
   obtain ⟨W, L', hL', hp', hl', hWm, hWtr, hWi⟩ := hiter (Nat.log 2 K + 1)
-  have hpow : K ≤ 2 ^ (Nat.log 2 K + 1) := (Nat.lt_pow_succ_log_self (by decide) K).le
-  rw [min_eq_right hpow] at hWi
+  rw [min_eq_right (Nat.lt_pow_succ_log_self (by decide) K).le] at hWi
   refine ⟨W, L', hL', hp₀.trans hp', ?_, hWm, hWtr, hWi⟩
   rw [show Nat.log 2 K + 2 = Nat.log 2 K + 1 + 1 by omega, add_mul, one_mul]
   dsimp only [stepCost] at hl' ⊢
@@ -630,39 +570,29 @@ theorem truncBivar_barrett_divRem {A : Type*} [CommRing A] {M D K : ℕ} (hK : 1
     let Rem := truncBivar M D (P - Q * B)
     truncBivar M (D + K) (Q * B + Rem) = truncBivar M (D + K) P := by
   intro Q Rem
-  let Qrev := truncBivar M K (Polynomial.reflect (D + K - 1) P * W)
   have hQ_deg : Q.natDegree ≤ K - 1 := Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun j hj ↦ by
     rw [Polynomial.coeff_reflect, Polynomial.revAt_eq_self_of_lt (by omega : K - 1 < j)]
     simp [show ¬ j < K by omega]
-  have hB_natDeg : B.natDegree ≤ D := Polynomial.natDegree_le_iff_coeff_eq_zero.mpr hB_deg
-  have hrev_sub : Polynomial.reflect (D + K - 1) (P - Q * B) =
-      Polynomial.reflect (D + K - 1) P - Polynomial.reflect (K - 1) Q * Polynomial.reflect D B := by
-    rw [Polynomial.reflect_sub, show D + K - 1 = (K - 1) + D by omega,
-      Polynomial.reflect_mul Q B hQ_deg hB_natDeg]
-  have hrevQ : Polynomial.reflect (K - 1) Q = Qrev := Polynomial.reflect_reflect
   have hrev_zero : truncBivar M K (Polynomial.reflect (D + K - 1) (P - Q * B)) = 0 := by
-    rw [hrev_sub, hrevQ, truncBivar_sub,
-      ← truncBivar_mul_truncBivar M K Qrev (Polynomial.reflect D B),
-      truncBivar_idem, truncBivar_mul_truncBivar, mul_assoc,
-      ← truncBivar_mul_truncBivar M K (Polynomial.reflect (D + K - 1) P)
-        (W * Polynomial.reflect D B),
-      hW_inv, truncBivar_mul_truncBivar, mul_one, sub_self]
-  refine bivar_ext fun j i ↦ ?_
-  by_cases hj : j < D + K
-  · by_cases hi : i < M
-    · simp only [coeff_truncBivar, hj, ↓reduceIte, coeff_truncPoly, hi, Polynomial.coeff_add]
-      by_cases hjD : j < D
-      · simp [Rem, hjD, hi]
-      · let r := D + K - 1 - j
-        have hr : r < K := by omega
-        have hEq := congrArg (fun Z ↦ (Z.coeff r).coeff i) hrev_zero
-        simp only [coeff_truncBivar, hr, ↓reduceIte, coeff_truncPoly, hi, Polynomial.coeff_reflect,
-          Polynomial.revAt_le (by omega : r ≤ D + K - 1), Polynomial.coeff_zero,
-          show D + K - 1 - r = j by omega] at hEq
-        simp only [Polynomial.coeff_sub, sub_eq_zero] at hEq
-        simp [Rem, hjD, hEq]
-    · simp [hj, hi]
-  · simp [hj]
+    have hmul : Polynomial.reflect (D + K - 1) (Q * B) =
+        Polynomial.reflect (K - 1) Q * Polynomial.reflect D B := by
+      rw [show D + K - 1 = (K - 1) + D by omega]
+      exact Polynomial.reflect_mul Q B hQ_deg (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr hB_deg)
+    rw [Polynomial.reflect_sub, hmul, Polynomial.reflect_reflect, truncBivar_sub,
+      truncBivar_mul_congr (truncBivar_idem M K _) rfl, mul_assoc,
+      truncBivar_mul_congr rfl hW_inv, mul_one, sub_self]
+  ext j i
+  by_cases hj : j < D + K <;> by_cases hi : i < M <;>
+    simp only [coeff_truncBivar, hj, ↓reduceIte, coeff_truncPoly, hi, Polynomial.coeff_zero,
+      Polynomial.coeff_add]
+  by_cases hjD : j < D
+  · simp [Rem, hjD, hi]
+  · have hEq := congrArg (fun Z ↦ (Z.coeff (D + K - 1 - j)).coeff i) hrev_zero
+    simp only [coeff_truncBivar, show D + K - 1 - j < K by omega, ↓reduceIte, coeff_truncPoly, hi,
+      Polynomial.coeff_reflect, Polynomial.revAt_le (by omega : D + K - 1 - j ≤ D + K - 1),
+      Polynomial.coeff_zero, show D + K - 1 - (D + K - 1 - j) = j by omega,
+      Polynomial.coeff_sub, sub_eq_zero] at hEq
+    simp [Rem, hjD, hEq]
 
 /-- Barrett Euclidean division and remainder in `(R[t]/(t^M))[Y]`: given `B` of `Y`-deg `≤ D`,
 a precomputed reciprocal `W` of `Polynomial.reflect D B` modulo `(t^M, Y^K)`, and `P`,
@@ -685,64 +615,59 @@ theorem barrettDivRem_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {
       truncBivar M (D + K) (Q * B + Rem) = truncBivar M (D + K) P := by
   classical
   rcases Nat.eq_zero_or_pos K with rfl | hK
-  · refine ⟨0, truncBivar M D P, L, hL, List.prefix_refl _, by omega,
-      fun j hj _ _ ↦ absurd hj (Nat.not_lt_zero _),
-      hP.of_truncBivar_eq (truncBivar_idem M D P).symm,
-      bivar_ext fun j i ↦ by simp, truncBivar_idem M D P, ?_⟩
-    rw [Nat.add_zero, zero_mul, zero_add, truncBivar_idem]
-  let R := MvPolynomial σ F
-  let RT := Polynomial R
+  · exact ⟨0, truncBivar M D P, L, hL, List.prefix_refl _, by omega,
+      fun _ hj _ _ ↦ absurd hj (Nat.not_lt_zero _),
+      hP.of_truncBivar_eq (truncBivar_idem M D P).symm, by simp [truncBivar],
+      truncBivar_idem M D P, by simp [truncBivar_idem]⟩
+  let RT := Polynomial (MvPolynomial σ F)
   let S := max (D + 1) K
   have hrevP : BivarInSLP M K L (Polynomial.reflect (D + K - 1) P) :=
     bivarInSLP_reflect (by omega) (by simpa [show D + K - 1 + 1 = D + K by omega] using hP)
   obtain ⟨L₀, hL₀, hp₀, hl₀, h0⟩ := hL.extend_const (0 : F)
-  have h0' : (0 : R) ∈ L₀ := by simpa using h0
+  have h0' : (0 : MvPolynomial σ F) ∈ L₀ := by simpa using h0
   have hpad_S (Z : Polynomial RT) (hZ : BivarInSLP M K L Z) :
       BivarInSLP M S L₀ (truncBivar M K Z) :=
-    bivarInSLP_pad_zero h0'
-      ((hZ.mono_list hp₀).of_truncBivar_eq (truncBivar_idem M K Z).symm)
-      (fun j hj ↦ by simp [show ¬ j < K by omega])
+    bivarInSLP_pad_zero h0' ((hZ.mono_list hp₀).of_truncBivar_eq (truncBivar_idem M K Z).symm)
+      fun j hj ↦ by simp [show ¬ j < K by omega]
   obtain ⟨L₁, hL₁, hp₁, hl₁, hQW_mem⟩ :=
     bivarMul_inSLP (D := S) hL₀ (hpad_S _ hrevP) (hpad_S _ hW)
   let Qrev : Polynomial RT := truncBivar M K (Polynomial.reflect (D + K - 1) P * W)
   let Q : Polynomial RT := Polynomial.reflect (K - 1) Qrev
   have hQ_deg : ∀ j ≥ K, Q.coeff j = 0 := fun j hj ↦ by
     rw [Polynomial.coeff_reflect, Polynomial.revAt_eq_self_of_lt (by omega : K - 1 < j)]
-    dsimp only [Qrev, RT]
-    simp [show ¬ j < K by omega]
+    simp [Qrev, RT, show ¬ j < K by omega]
   have hQ_tr : truncBivar M K Q = Q := by
-    refine bivar_ext fun j i ↦ ?_
+    ext j i
     by_cases hj : j < K
     · by_cases hi : i < M <;>
         simp [Q, Qrev, hj, hi, Polynomial.coeff_reflect, Polynomial.revAt_le (by omega : j ≤ K - 1),
           show K - 1 - j < K by omega]
     · simp [hj, hQ_deg j (by omega)]
-  have hQ_mem : BivarInSLP M K L₁ Q := by
-    have h2 : BivarInSLP M K L₁ Qrev :=
-      (hQW_mem.mono_deg le_rfl (by omega)).of_truncBivar_eq (by
-        rw [← truncBivar_mul_truncBivar M K, truncBivar_truncBivar_of_le (by omega : K ≤ S),
-          truncBivar_truncBivar_of_le (by omega : K ≤ S), truncBivar_idem, truncBivar_idem,
-          truncBivar_mul_truncBivar, truncBivar_idem])
-    exact bivarInSLP_reflect (by omega) (by simpa [show K - 1 + 1 = K by omega] using h2)
-  have hQ_S : BivarInSLP M S L₁ Q := bivarInSLP_pad_zero (hp₁.subset h0') hQ_mem hQ_deg
-  have hB_S : BivarInSLP M S L₁ B :=
-    bivarInSLP_pad_zero (hp₁.subset h0') (hB.mono_list (hp₀.trans hp₁))
-      (fun j hj ↦ hB_deg j (by omega))
-  obtain ⟨L₂, hL₂, hp₂, hl₂, hQB_mem⟩ := bivarMul_inSLP (D := S) hL₁ hQ_S hB_S
+  have hQ_mem : BivarInSLP M K L₁ Q :=
+    bivarInSLP_reflect (by omega) <| by
+      simpa [show K - 1 + 1 = K by omega] using
+        (hQW_mem.mono_deg le_rfl (by omega)).of_truncBivar_eq
+          (by rw [truncBivar_mul_congr
+                (truncBivar_truncBivar_of_le (by omega : K ≤ S) _ |>.trans (truncBivar_idem M K _))
+                (truncBivar_truncBivar_of_le (by omega : K ≤ S) _ |>.trans (truncBivar_idem M K _)),
+              truncBivar_idem])
+  obtain ⟨L₂, hL₂, hp₂, hl₂, hQB_mem⟩ := bivarMul_inSLP (D := S) hL₁
+    (bivarInSLP_pad_zero (hp₁.subset h0') hQ_mem hQ_deg)
+    (bivarInSLP_pad_zero (hp₁.subset h0') (hB.mono_list (hp₀.trans hp₁))
+      fun j hj ↦ hB_deg j (by omega))
   have hQB_DK : BivarInSLP M (D + K) L₂ (Q * B) :=
     (hQB_mem.mono_deg le_rfl (by omega)).of_truncBivar_eq (by
-      rw [truncBivar_eq_of_coeff_zero (D₀ := K) (D₁ := S) (D₂ := D + K) (by omega) (by omega)
-          hQ_deg,
+      rw [truncBivar_eq_of_coeff_zero (D₀ := K) (D₁ := S) (D₂ := D + K)
+            (by omega) (by omega) hQ_deg,
         truncBivar_eq_of_coeff_zero (D₀ := D + 1) (D₁ := S) (D₂ := D + K) (by omega) (by omega)
           (fun j hj ↦ hB_deg j (by omega)),
         truncBivar_mul_truncBivar])
   obtain ⟨L₃, hL₃, hp₃, hl₃, hRem_DK⟩ :=
     bivarSub_inSLP (D := D + K) hL₂ (hP.mono_list (hp₀.trans (hp₁.trans hp₂))) hQB_DK
-  let Rem : Polynomial RT := truncBivar M D (P - Q * B)
-  refine ⟨Q, Rem, L₃, hL₃, hp₀.trans (hp₁.trans (hp₂.trans hp₃)), ?_,
+  refine ⟨Q, truncBivar M D (P - Q * B), L₃, hL₃, hp₀.trans (hp₁.trans (hp₂.trans hp₃)), ?_,
     hQ_mem.mono_list (hp₂.trans hp₃),
     (hRem_DK.mono_deg (M₁ := M) (D₁ := D) le_rfl (by omega)).of_truncBivar_eq
-      (truncBivar_idem M D (P - Q * B)).symm,
+      (truncBivar_idem M D _).symm,
     hQ_tr, truncBivar_idem M D _, truncBivar_barrett_divRem hK hB_deg hW_inv⟩
   dsimp only [S] at hl₁ hl₂
   rw [two_mul, add_mul]
@@ -764,50 +689,46 @@ theorem bivarPow_inSLP {F : Type*} [CommRing F] [IsDomain F] [Infinite F] {σ : 
   obtain ⟨L₀, hL₀, hp₀, hl₀, h0⟩ := hL.extend_const (0 : F)
   have hP_D : BivarInSLP M D L₀ P :=
     bivarInSLP_pad_zero (by simpa using h0) (hP.mono_list hp₀) (fun j hj ↦ hP_deg j (by omega))
-  have hmul_pow : ∀ (a b : ℕ), ∀ (La : List (MvPolynomial σ F)),
-      IsArithSLPFrom n x La → BivarInSLP M D La (P ^ a) → BivarInSLP M D La (P ^ b) →
-      ∃ Lb, IsArithSLPFrom n x Lb ∧ La <+: Lb ∧
-        Lb.length ≤ La.length + 1 + polyMulComplexity F D * (1 + polyMulComplexity F M) ∧
-        BivarInSLP M D Lb (P ^ (a + b)) := by
-    intro a b La hLa hPa hPb
-    obtain ⟨Lb, hLb, hpb, hlb, hm⟩ := bivarMul_inSLP (D := D) hLa hPa hPb
-    exact ⟨Lb, hLb, hpb, hlb, (hm.mono_deg le_rfl (by omega)).of_truncBivar_eq
-      (by rw [pow_add, truncBivar_mul_truncBivar])⟩
   let mulCost := 1 + polyMulComplexity F D * (1 + polyMulComplexity F M)
+  have hmul_pow (a b : ℕ) (La : List (MvPolynomial σ F))
+      (hLa : IsArithSLPFrom n x La) (hPa : BivarInSLP M D La (P ^ a))
+      (hPb : BivarInSLP M D La (P ^ b)) :
+      ∃ Lb, IsArithSLPFrom n x Lb ∧ La <+: Lb ∧ Lb.length ≤ La.length + mulCost ∧
+        BivarInSLP M D Lb (P ^ (a + b)) := by
+    obtain ⟨Lb, hLb, hpb, hlb, hm⟩ := bivarMul_inSLP (D := D) hLa hPa hPb
+    refine ⟨Lb, hLb, hpb, ?_,
+      (hm.mono_deg le_rfl (by omega)).of_truncBivar_eq (by rw [pow_add, truncBivar_mul_truncBivar])⟩
+    dsimp only [mulCost]
+    omega
   have hrec : ∀ k : ℕ, 1 ≤ k →
       ∃ L', IsArithSLPFrom n x L' ∧ L₀ <+: L' ∧
         L'.length ≤ L₀.length + (2 * Nat.log 2 k) * mulCost ∧
         BivarInSLP M D L' (P ^ k) := by
     intro k
     induction k using Nat.binaryRecFromOne with
-    | zero => intro h; omega
-    | one => intro _; exact ⟨L₀, hL₀, List.prefix_refl L₀, by simp, by simpa using hP_D⟩
+    | zero => exact fun h ↦ by omega
+    | one => exact fun _ ↦ ⟨L₀, hL₀, List.prefix_refl L₀, by simp, by simpa using hP_D⟩
     | bit b k hk ih =>
       intro _
       obtain ⟨L₁, hL₁, hp₁, hl₁, hm₁⟩ := ih (Nat.pos_of_ne_zero hk)
       obtain ⟨L₂, hL₂, hp₂, hl₂, hsq⟩ := hmul_pow k k L₁ hL₁ hm₁ hm₁
-      have hlog : Nat.log 2 (Nat.bit b k) = Nat.log 2 k + 1 := Nat.log_two_bit hk
+      have hcost : (2 * Nat.log 2 k) * mulCost + mulCost + mulCost =
+          (2 * Nat.log 2 (Nat.bit b k)) * mulCost := by
+        rw [Nat.log_two_bit hk]
+        ring
       cases b with
       | false =>
-        have hbit : Nat.bit false k = k + k := by
-          simp [Nat.bit]
-          omega
-        refine ⟨L₂, hL₂, hp₁.trans hp₂, ?_, hbit ▸ hsq⟩
-        rw [hlog, show 2 * (Nat.log 2 k + 1) = 2 * Nat.log 2 k + 2 by omega, Nat.add_mul]
-        dsimp only [mulCost] at hl₁ hl₂ ⊢
-        omega
+        exact ⟨L₂, hL₂, hp₁.trans hp₂, by omega,
+          (show Nat.bit false k = k + k by simp [Nat.bit_val, two_mul]) ▸ hsq⟩
       | true =>
-        have hbit : Nat.bit true k = (k + k) + 1 := by
-          simp [Nat.bit]
-          omega
         obtain ⟨L₃, hL₃, hp₃, hl₃, hm₃⟩ := hmul_pow (k + k) 1 L₂ hL₂ hsq
           (by simpa using hP_D.mono_list (hp₁.trans hp₂))
-        refine ⟨L₃, hL₃, hp₁.trans (hp₂.trans hp₃), ?_, hbit ▸ hm₃⟩
-        rw [hlog, show 2 * (Nat.log 2 k + 1) = 2 * Nat.log 2 k + 2 by omega, Nat.add_mul]
-        dsimp only [mulCost] at hl₁ hl₂ hl₃ ⊢
-        omega
+        exact ⟨L₃, hL₃, hp₁.trans (hp₂.trans hp₃), by omega,
+          (show Nat.bit true k = (k + k) + 1 by simp [Nat.bit_val, two_mul]) ▸ hm₃⟩
   obtain ⟨L', hL', hp', hl', hm'⟩ := hrec e he
-  exact ⟨L', hL', hp₀.trans hp', by dsimp only [mulCost, D] at hl' ⊢; omega, hm'⟩
+  refine ⟨L', hL', hp₀.trans hp', ?_, hm'⟩
+  dsimp only [mulCost, D] at hl' ⊢
+  omega
 
 /-- Non-vacuity check over the non-field infinite integral domain `ℤ`: quadratic Newton inversion on
 the non-constant, `t`-dependent unit `U = 1 + (1 + t) * Y` modulo `(t^2, Y^2)` produces a
@@ -831,7 +752,9 @@ private example :
     1 - Polynomial.C (1 + Polynomial.X) * Polynomial.X
   have hUV : truncBivar 2 2 (U * V) = truncBivar 2 2 1 := by
     rw [show U * V = 1 - Polynomial.C ((1 + Polynomial.X) ^ 2) * Polynomial.X ^ 2 by
-      dsimp only [U, V]; rw [map_pow]; ring]
+      dsimp only [U, V]
+      rw [map_pow]
+      ring]
     refine truncBivar_eq_of_coeff_eq fun j hj i _ ↦ ?_
     rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> simp [Polynomial.coeff_mul_X_pow']
   have hW_eq : truncBivar 2 2 W = truncBivar 2 2 V := by
