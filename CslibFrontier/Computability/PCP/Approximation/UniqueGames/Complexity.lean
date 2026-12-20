@@ -11,15 +11,7 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
-import CslibFrontier.Computability.PCP.Encoded.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -110,17 +102,14 @@ private lemma optBound_spec (L : ℕ) (o : Option (Fin L → Fin L)) :
   cases o with
   | none => simp [encSilentOption_none]
   | some f =>
-    have hpi : (encUGFn L f).length ≤ Fintype.card (Fin L) * (2 * L + 1) :=
-      length_encPi_le (encFinEnum (Fin L)) f fun i =>
-        (length_encFinEnum_lt (f i)).le.trans (by simp)
-    enc_len [Fintype.card_fin, optBound] at hpi ⊢
+    have hpi := length_encPi_le (encFinEnum (Fin L)) f (bound := L) fun i =>
+      (length_encFinEnum_lt (f i)).le.trans (by simp)
+    enc_len [Fintype.card_fin, optBound, encUGFn] at hpi ⊢
 
 private lemma candBound_spec (L : ℕ) (c : Fin L → Bool) :
     (encUGCand L c).length ≤ 3 * L := by
-  have hpi : (encUGCand L c).length ≤ Fintype.card (Fin L) * (2 * 1 + 1) :=
-    length_encPi_le encBool c fun i => by simp [encBool_apply]
-  simp only [Fintype.card_fin, encUGCand] at hpi ⊢
-  omega
+  have hpi := length_encPi_le encBool c (bound := 1) fun _ => by simp [encBool_apply]
+  simpa [encUGCand, Nat.mul_comm] using hpi
 
 private lemma length_encUGState_eq (L : ℕ) (S : State (Fin L)) :
     (encUGState L S).length =
@@ -134,37 +123,10 @@ private lemma length_encUGTable_le_mul (L : ℕ) (t : List (Option (Fin L → Fi
 
 @[local fun_prop]
 private theorem poly_slots (L : ℕ) :
-    ComputableInPolyTime (slots (C := Fin L → Fin L)) (encUGGraph L) encUnary := by
-  unfold slots
-  refine foldlWith_of_bounded_growth
-    (encP := encBool) (encB := encUnary) (encA := encUGEdge L)
-    (par := fun _ => true) (list := fun g => g.edges) (init := fun g => g.vertices)
-    (step := fun _ n e => max n (max e.src e.dst + 1))
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    (growth := fun g => (encUGGraph L g).length) .self fun g n e he => ?_
-  have hmem := SizedListEncoding.length_elem_le (encA := encUGEdge L)
-    (encL := encList (encUGEdge L)) g.edges e he
-  have hle : (encList (encUGEdge L) g.edges).length ≤ (encUGGraph L g).length := by
-    change _ ≤ (encProd encUnary (encList (encUGEdge L)) (g.vertices, g.edges)).length
-    enc_len
-  have hend : e.src + 1 ≤ (encUGEdge L e).length ∧ e.dst + 1 ≤ (encUGEdge L e).length := by
-    rw [show (encUGEdge L e).length =
-        (encProd encUnary (encProd encUnary (encUGFn L)) (e.src, e.dst, e.constraint)).length
-      from rfl]
-    enc_len
-  simp only [encUnary_apply, List.length_replicate]
-  exact max_le (Nat.le_add_right _ _) (by omega)
-
-@[local fun_prop]
-private theorem poly_init (L : ℕ) :
-    ComputableInPolyTime (init (α := Fin L)) (encUGGraph L) (encUGState L) := by
-  polytime [init]
-
-@[local fun_prop]
-private theorem poly_start (L : ℕ) :
-    ComputableInPolyTime (fun p : State (Fin L) × ℕ => start p.1 p.2)
-      (encProd (encUGState L) encUnary) (encUGState L) := by
-  polytime [start]
+    ComputableInPolyTime (slots (C := Fin L → Fin L)) (encUGGraph L) encUnary :=
+  ((unary_foldl_max 0).comp (by polytime : ComputableInPolyTime
+    (fun g : Graph (Fin L → Fin L) => g.vertices :: g.edges.map fun e => max e.src e.dst + 1)
+    (encUGGraph L) (encList encUnary))).of_enc_eq fun g => by simp [slots, List.foldl_map]
 
 @[local fun_prop]
 private theorem poly_push {L : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
@@ -182,14 +144,6 @@ private theorem poly_get {L : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     (hv : ComputableInPolyTime v encIn encUnary) :
     ComputableInPolyTime (fun x => (s x).get (v x)) encIn (encSilentOption (encUGFn L)) := by
   polytime [State.get]
-
-private theorem scan_eq_elim {α : Type} [DecidableEq α] (labels : List α)
-    (g : Graph (α → α)) (S : State α) :
-    scan labels g S =
-      S.stack.head?.elim S fun u =>
-        (adj g u).foldl (visit labels)
-          (State.mk S.table S.cand (S.stack.drop 1) (u :: S.comp)) := by
-  unfold scan; cases S.stack <;> rfl
 
 @[local fun_prop]
 private theorem poly_extend (L : ℕ) :
@@ -213,31 +167,15 @@ private theorem poly_prune (L : ℕ) :
       (encProd (encUGState L) (encUGEdge L)) (encUGState L) := by
   unfold prune
   option_match_to_elim
-  have hcandFin : ComputableInPolyTime
-      (fun r : ((Fin L → Bool) × (Fin L → Fin L)) × ((Fin L → Fin L) × (Fin L → Fin L)) =>
-        fun a => r.1.1 a && decide (r.2.1 (r.1.2 a) = r.2.2 a))
-      (encProd (encProd (encUGCand L) (encUGFn L)) (encProd (encUGFn L) (encUGFn L)))
-      (encUGCand L) := of_finite _
   refine optionElimWithInput (by polytime) (by polytime)
     (optionElimWithInput (by polytime) (by polytime)
       (encUGState_mk_polyTime L (by polytime) ?_ (by polytime) (by polytime)))
-  exact hcandFin.comp (by polytime : ComputableInPolyTime
-    (fun p : ((State (Fin L) × Edge (Fin L → Fin L)) × (Fin L → Fin L)) × (Fin L → Fin L) =>
-      ((p.1.1.1.cand, p.1.2), (p.1.1.2.constraint, p.2)))
-    (encProd (encProd (encProd (encUGState L) (encUGEdge L)) (encUGFn L)) (encUGFn L)) _)
-
-@[local fun_prop]
-private theorem poly_visit (L : ℕ) :
-    ComputableInPolyTime
-      (fun p : State (Fin L) × Edge (Fin L → Fin L) => visit (List.finRange L) p.1 p.2)
-      (encProd (encUGState L) (encUGEdge L)) (encUGState L) := by
-  polytime [visit]
-
-@[local fun_prop]
-private theorem poly_adj (L : ℕ) :
-    ComputableInPolyTime (fun p : Graph (Fin L → Fin L) × ℕ => adj p.1 p.2)
-      (encProd (encUGGraph L) encUnary) (encList (encUGEdge L)) := by
-  polytime [adj, incident]
+  exact (of_finite (encIn := encProd (encProd (encUGCand L) (encUGFn L))
+      (encProd (encUGFn L) (encUGFn L))) (encOut := encUGCand L)
+    fun r a => r.1.1 a && decide (r.2.1 (r.1.2 a) = r.2.2 a)).comp
+    (by fun_prop : ComputableInPolyTime
+      (fun p : ((State (Fin L) × Edge (Fin L → Fin L)) × (Fin L → Fin L)) × (Fin L → Fin L) =>
+        ((p.1.1.1.cand, p.1.2), (p.1.1.2.constraint, p.2))) _ _)
 
 private def visitGrowth (L : ℕ) (n : ℕ) : ℕ :=
   4 * optCellBound L + 2 * (2 * n + 1) + 6 * L
@@ -246,129 +184,57 @@ private lemma length_encUGState_push_le (L : ℕ) (S : State (Fin L)) (w : ℕ) 
     (encUGState L (push S w f)).length ≤
       (encUGState L S).length + 4 * optCellBound L + 2 * (2 * w + 1) := by
   have htab := length_encList_set_le (encSilentOption (encUGFn L)) S.table w (some f)
-  change (encUGTable L (S.table.set w (some f))).length ≤
-    (encUGTable L S.table).length + 2 * (encSilentOption (encUGFn L) (some f)).length + 1 at htab
   have hopt := optBound_spec L (some f)
-  have hst : (encUGVerts (w :: S.stack)).length = 2 * w + 1 + (encUGVerts S.stack).length := by
-    simp [encUGVerts, encList_cons, length_delimit, encUnary_apply]
-  rw [length_encUGState_eq, length_encUGState_eq]
-  simp only [push, optCellBound]; omega
+  enc_len [length_encUGState_eq, push, optCellBound, encUGVerts, encUGTable]
 
 private lemma length_encUGState_prune_le (L : ℕ) (S : State (Fin L)) (e : Edge (Fin L → Fin L)) :
     (encUGState L (prune S e)).length ≤ (encUGState L S).length + 6 * L := by
-  unfold prune
-  split
-  · rename_i f h _ _
-    have hcand := candBound_spec L (fun a => S.cand a && decide (e.constraint (f a) = h a))
-    rw [length_encUGState_eq, length_encUGState_eq]; dsimp only; omega
-  · exact Nat.le_add_right _ _
+  obtain ⟨p, hp⟩ := prune_eq S e
+  have hcand := candBound_spec L (fun a => S.cand a && p a)
+  enc_len [hp, length_encUGState_eq]
 
 private lemma length_encUGState_visit_le (L : ℕ) (labels : List (Fin L)) (S : State (Fin L))
     (e : Edge (Fin L → Fin L)) (n : ℕ) (hsrc : e.src < n) (hdst : e.dst < n) :
     (encUGState L (visit labels S e)).length ≤
       (encUGState L S).length + visitGrowth L n := by
-  unfold visit visitGrowth
-  have hp := length_encUGState_prune_le L (extend labels S e) e
-  have he : (encUGState L (extend labels S e)).length ≤
-      (encUGState L S).length + 4 * optCellBound L + 2 * (2 * n + 1) := by
-    unfold extend
-    rcases hs : S.get e.src with _ | f <;> rcases hd : S.get e.dst with _ | h <;> dsimp only
-    · omega
-    · have := length_encUGState_push_le L S e.src (preimage labels e.constraint ∘ h); omega
-    · have := length_encUGState_push_le L S e.dst (e.constraint ∘ f); omega
-    · omega
-  omega
-
-@[local fun_prop]
-private theorem poly_visitGrowth_comp {γ : Type} {encIn : γ ↪ List Bool} (L : ℕ)
-    {n : γ → ℕ} (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun x => visitGrowth L (n x)) encIn encUnary := by
-  polytime [visitGrowth]
-
-/-- Input to one `scan` adjacency fold: the graph, propagation state, and popped vertex. -/
-private structure UGScanIn (L : ℕ) where
-  graph : Graph (Fin L → Fin L)
-  state : State (Fin L)
-  vertex : ℕ
-
-noncomputable section
-
-private enc_structure encUGScanIn (L : ℕ) : UGScanIn L where
-  graph : (encUGGraph L),
-  state : (encUGState L),
-  vertex : encUnary
-
-end
-
-attribute [local fun_prop] encUGScanIn_graph_polyTime encUGScanIn_state_polyTime
-  encUGScanIn_vertex_polyTime encUGScanIn_mk_polyTime
+  refine (length_encUGState_prune_le L (extend labels S e) e).trans ?_
+  unfold extend visitGrowth
+  split
+  · exact (Nat.add_le_add_right (length_encUGState_push_le L S e.dst _) _).trans (by omega)
+  · exact (Nat.add_le_add_right (length_encUGState_push_le L S e.src _) _).trans (by omega)
+  · omega
 
 @[local fun_prop]
 private theorem poly_scan (L : ℕ) :
     ComputableInPolyTime
       (fun p : Graph (Fin L → Fin L) × State (Fin L) => scan (List.finRange L) p.1 p.2)
       (encProd (encUGGraph L) (encUGState L)) (encUGState L) := by
-  simp_rw [scan_eq_elim]
-  refine optionElimWithInput (by fun_prop) (by fun_prop) ?_
-  have hfold : ComputableInPolyTime
-      (fun q : UGScanIn L =>
-        (adj q.graph q.vertex).foldl (visit (List.finRange L))
-          (State.mk q.state.table q.state.cand (q.state.stack.drop 1) (q.vertex :: q.state.comp)))
-      (encUGScanIn L) (encUGState L) :=
-    foldlWith_of_bounded_growth
-      (encP := encBool) (encB := encUGState L) (encA := encUGEdge L)
-      (encL := encList (encUGEdge L)) (encIn := encUGScanIn L)
-      (par := fun _ => true)
-      (list := fun q => adj q.graph q.vertex)
-      (init := fun q =>
-        State.mk q.state.table q.state.cand (q.state.stack.drop 1) (q.vertex :: q.state.comp))
-      (step := fun (_ : Bool) => visit (List.finRange L))
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (growth := fun q => visitGrowth L (slots q.graph))
-      (poly_visitGrowth_comp L (by polytime)).polyBounded
-      fun q acc e he => length_encUGState_visit_le L (List.finRange L) acc e (slots q.graph)
-        (src_lt_slots (List.mem_filter.mp he).1) (dst_lt_slots (List.mem_filter.mp he).1)
-  exact hfold.comp (encIn := encProd (encProd (encUGGraph L) (encUGState L)) encUnary)
-    (g := fun q : (Graph (Fin L → Fin L) × State (Fin L)) × ℕ => ⟨q.1.1, q.1.2, q.2⟩)
-    (by polytime)
+  simp_rw [show ∀ g (S : State (Fin L)), scan (List.finRange L) g S =
+      S.stack.head?.elim S fun u =>
+        (adj g u).foldl (visit (List.finRange L)) ⟨S.table, S.cand, S.stack.drop 1, u :: S.comp⟩
+    from fun _ S => by cases h : S.stack <;> simp [scan, h]]
+  exact optionElimWithInput (by fun_prop) (by fun_prop) <|
+    foldlWithInput_of_bounded_growth (encA := encUGEdge L) (by fun_prop)
+      ⟨by polytime [adj, incident], by polytime [visit], inferInstance, inferInstance⟩
+      ⟨by growth_poly [poly_slots L], fun q acc e he =>
+        length_encUGState_visit_le L _ acc e (slots q.1.1)
+          (src_lt_slots (List.mem_filter.mp he).1) (dst_lt_slots (List.mem_filter.mp he).1)⟩
 
-@[local fun_prop]
 private theorem poly_settle (L : ℕ) [NeZero L] :
     ComputableInPolyTime (settle (List.finRange L)) (encUGState L) (encUGState L) := by
-  unfold settle
   have hcandPick : ComputableInPolyTime
-      (fun S : State (Fin L) => ((List.finRange L).find? S.cand).getD default)
-      (encUGState L) (encFinEnum (Fin L)) :=
-    (of_finite (fun c : Fin L → Bool => ((List.finRange L).find? c).getD default)).comp
-      (by fun_prop)
-  have hfreeze : ComputableInPolyTime
-      (fun p : Fin L × Option (Fin L → Fin L) => freeze p.1 p.2)
+      (fun c : Fin L → Bool => ((List.finRange L).find? c).getD default)
+      (encUGCand L) (encFinEnum (Fin L)) := of_finite _
+  have hfreeze : ComputableInPolyTime (fun p : Fin L × Option (Fin L → Fin L) => freeze p.1 p.2)
       (encProd (encFinEnum (Fin L)) (encSilentOption (encUGFn L))) (encSilentOption (encUGFn L)) :=
     of_finite _
-  have htable : ComputableInPolyTime
-      (fun S : State (Fin L) => S.comp.foldl
-        (fun t v =>
-          t.set v (freeze (((List.finRange L).find? S.cand).getD default) (t.getD v none)))
-        S.table)
-      (encUGState L) (encUGTable L) := by
-    refine foldlWith_of_bounded_growth
-      (encP := encFinEnum (Fin L)) (encB := encUGTable L) (encA := encUnary)
-      (par := fun S : State (Fin L) => ((List.finRange L).find? S.cand).getD default)
-      (list := fun S : State (Fin L) => S.comp) (init := fun S : State (Fin L) => S.table)
-      (step := fun c t v => t.set v (freeze c (t.getD v none)))
-      hcandPick (by fun_prop) (by fun_prop) ?_
-      (growth := fun _ => optCellBound L)
-      (PolyBounded.const _) fun S t v _ => ?_
-    · polytime
-    · have hle := length_encList_set_le (encSilentOption (encUGFn L)) t v
-        (freeze (((List.finRange L).find? S.cand).getD default) (t.getD v none))
-      have hopt := optBound_spec L
-        (freeze (((List.finRange L).find? S.cand).getD default) (t.getD v none))
-      change (encList (encSilentOption (encUGFn L)) _).length ≤
-        (encList (encSilentOption (encUGFn L)) t).length + optCellBound L
-      dsimp only [optCellBound]
-      omega
-  polytime
+  unfold settle
+  refine encUGState_mk_polyTime L (foldlWithInput_of_bounded_growth (encA := encUnary)
+    (by fun_prop) ⟨by fun_prop, by polytime, inferInstance, inferInstance⟩
+    ⟨.const (optCellBound L), fun S t v _ => ?_⟩) (by fun_prop) (by fun_prop) (by fun_prop)
+  refine (length_encList_set_le (encSilentOption (encUGFn L)) t v _).trans ?_
+  have := optBound_spec L (freeze (((List.finRange L).find? S.cand).getD default) (t.getD v none))
+  enc_len [encUGTable, optCellBound]
 
 private lemma length_encUGState_scan_le (L : ℕ) (labels : List (Fin L))
     (g : Graph (Fin L → Fin L)) (S : State (Fin L)) :
@@ -378,26 +244,20 @@ private lemma length_encUGState_scan_le (L : ℕ) (labels : List (Fin L))
   cases hs : S.stack with
   | nil => exact Nat.le_add_right _ _
   | cons u rest =>
-    dsimp only
-    let S₀ : State (Fin L) :=
-      { table := S.table, cand := S.cand, stack := rest, comp := u :: S.comp }
-    have hS₀ : (encUGState L S₀).length ≤ (encUGState L S).length := by
-      enc_len [S₀, length_encUGState_eq, hs, encUGVerts]
-    have hfold : ∀ (l : List (Edge (Fin L → Fin L))) (acc : State (Fin L)),
-        (∀ e ∈ l, e ∈ g.edges) →
+    have hS₀ : (encUGState L { S with stack := rest, comp := u :: S.comp }).length ≤
+        (encUGState L S).length := by enc_len [length_encUGState_eq, hs, encUGVerts]
+    let rec go : ∀ (l : List (Edge (Fin L → Fin L))) (acc : State (Fin L)), (∀ e ∈ l, e ∈ g.edges) →
         (encUGState L (l.foldl (visit labels) acc)).length ≤
-          (encUGState L acc).length + l.length * visitGrowth L (slots g) := by
-      intro l acc hl
-      induction l generalizing acc with
-      | nil => simp
-      | cons e l ih =>
-        have he := hl e (List.mem_cons_self ..)
-        have hv := length_encUGState_visit_le L labels acc e (slots g)
+          (encUGState L acc).length + l.length * visitGrowth L (slots g)
+      | [], _, _ => by simp
+      | e :: l, acc, hl => by
+        have he := hl e List.mem_cons_self
+        have := length_encUGState_visit_le L labels acc e (slots g)
           (src_lt_slots he) (dst_lt_slots he)
-        have hih := ih (visit labels acc e) fun e' he' => hl e' (List.mem_cons_of_mem _ he')
-        simp only [List.foldl_cons, List.length_cons, Nat.succ_mul] at hih hv ⊢
+        have := go l (visit labels acc e) fun _ h => hl _ (List.mem_cons_of_mem _ h)
+        simp only [List.foldl_cons, List.length_cons, Nat.succ_mul] at this ⊢
         omega
-    exact (hfold (adj g u) S₀ fun e he => (List.mem_filter.mp he).1).trans
+    exact (go (adj g u) _ fun e he => (List.mem_filter.mp he).1).trans
       (Nat.add_le_add hS₀ (Nat.mul_le_mul_right _ (List.length_filter_le _ _)))
 
 private lemma length_encUGState_iterate_scan_le (L : ℕ) (labels : List (Fin L))
@@ -407,9 +267,8 @@ private lemma length_encUGState_iterate_scan_le (L : ℕ) (labels : List (Fin L)
   induction k with
   | zero => simp
   | succ k ih =>
-    rw [Function.iterate_succ_apply']
-    have h := length_encUGState_scan_le L labels g ((scan labels g)^[k] S)
-    rw [Nat.succ_mul]
+    have := length_encUGState_scan_le L labels g ((scan labels g)^[k] S)
+    rw [Function.iterate_succ_apply', Nat.succ_mul]
     omega
 
 private lemma length_encUGState_settle_le (L : ℕ) [NeZero L] (labels : List (Fin L))
@@ -417,60 +276,21 @@ private lemma length_encUGState_settle_le (L : ℕ) [NeZero L] (labels : List (F
     (encUGState L (settle labels S)).length ≤
       4 * (S.table.length * optCellBound L) + 2 * (3 * L) +
         2 * (encUGVerts S.stack).length + 4 := by
-  have htab := (length_encUGTable_le_mul L (settle labels S).table).trans
-    (by rw [settle_length])
+  have htab := (length_encUGTable_le_mul L (settle labels S).table).trans (by rw [settle_length])
   have hcand := candBound_spec L (settle labels S).cand
-  have hcomp : (settle labels S).comp = [] := rfl
-  have hstack : (settle labels S).stack = S.stack := rfl
-  enc_len [length_encUGState_eq, hstack, hcomp, encUGVerts]
-
-/-- Input to one `step` edge update: the graph, propagation state, and edge. -/
-private structure UGStepIn (L : ℕ) where
-  graph : Graph (Fin L → Fin L)
-  state : State (Fin L)
-  edge : Edge (Fin L → Fin L)
-
-noncomputable section
-
-private enc_structure encUGStepIn (L : ℕ) : UGStepIn L where
-  graph : (encUGGraph L),
-  state : (encUGState L),
-  edge : (encUGEdge L)
-
-end
-
-attribute [local fun_prop] encUGStepIn_graph_polyTime encUGStepIn_state_polyTime
-  encUGStepIn_edge_polyTime encUGStepIn_mk_polyTime
+  enc_len [length_encUGState_eq, settle, encUGVerts] at htab hcand ⊢
 
 private theorem poly_step (L : ℕ) [NeZero L] :
     ComputableInPolyTime
       (fun p : (Graph (Fin L → Fin L) × State (Fin L)) × Edge (Fin L → Fin L) =>
         step (List.finRange L) p.1.1 p.1.2 p.2)
       (encProd (encProd (encUGGraph L) (encUGState L)) (encUGEdge L)) (encUGState L) := by
-  have hstruct : ComputableInPolyTime
-      (fun p : UGStepIn L => step (List.finRange L) p.graph p.state p.edge)
-      (encUGStepIn L) (encUGState L) := by
-    unfold step
-    option_match_to_elim
-    have hiter : ComputableInPolyTime
-        (fun p : UGStepIn L =>
-          (scan (List.finRange L) p.graph)^[slots p.graph] (start p.state p.edge.src))
-        (encUGStepIn L) (encUGState L) :=
-      iterateWith_of_bounded_growth
-        (encIn := encUGStepIn L) (encPar := encUGGraph L) (encState := encUGState L)
-        (par := fun p => p.graph) (count := fun p => slots p.graph)
-        (init := fun p => start p.state p.edge.src) (step := scan (List.finRange L))
-        (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-        (growth := fun p => p.graph.edges.length * visitGrowth L (slots p.graph))
-        (by fun_prop : ComputableInPolyTime
-          (fun p : UGStepIn L => p.graph.edges.length * visitGrowth L (slots p.graph))
-          (encUGStepIn L) encUnary).polyBounded
-        fun p acc => length_encUGState_scan_le L (List.finRange L) p.graph acc
-    exact optionElimWithInput (by fun_prop) ((poly_settle L).comp hiter) (by fun_prop)
-  exact hstruct.comp (encIn := encProd (encProd (encUGGraph L) (encUGState L)) (encUGEdge L))
-    (g := fun p : (Graph (Fin L → Fin L) × State (Fin L)) × Edge (Fin L → Fin L) =>
-      ⟨p.1.1, p.1.2, p.2⟩)
-    (by polytime)
+  unfold step
+  option_match_to_elim
+  exact optionElimWithInput (by fun_prop)
+    ((poly_settle L).comp (iterateWithInput_of_bounded_growth (by fun_prop) (by polytime [start])
+      (by polytime) ⟨by growth_poly [poly_slots L],
+        fun p acc => length_encUGState_scan_le L _ p.1.1 acc⟩)) (by fun_prop)
 
 private def runBound (L : ℕ) (g : Graph (Fin L → Fin L)) : ℕ :=
   4 * (slots g * optCellBound L) + 2 * (3 * L) +
@@ -484,90 +304,34 @@ private lemma length_encUGState_step_le (L : ℕ) [NeZero L]
     (encUGState L (step (List.finRange L) g acc e)).length ≤ runBound L g := by
   unfold step
   rcases acc.get e.src with _ | _
-  · dsimp only
-    have hsrc : e.src < slots g := src_lt_slots he
-    have hstartLen : (start acc e.src).table.length = slots g := by
-      simpa [start, List.length_set] using hlen
-    have hS₀ : (encUGState L (start acc e.src)).length ≤
-        4 * (slots g * optCellBound L) + 2 * (3 * L) +
-          2 * (2 * slots g + 1) + 4 := by
-      have htab := length_encUGTable_le_mul L (start acc e.src).table
-      rw [hstartLen] at htab
-      have hcand := candBound_spec L (fun _ : Fin L => true)
-      dsimp only [start] at htab ⊢
-      enc_len [length_encUGState_eq, encUGVerts]
-    have hiter := length_encUGState_iterate_scan_le L (List.finRange L) g
-      (start acc e.src) (slots g)
-    have hstack : (encUGVerts ((scan (List.finRange L) g)^[slots g]
-        (start acc e.src)).stack).length ≤
-        (encUGState L ((scan (List.finRange L) g)^[slots g] (start acc e.src))).length := by
-      rw [length_encUGState_eq]; omega
+  · have hsrc := src_lt_slots he
+    have hstartLen : (start acc e.src).table.length = slots g := by simpa [start] using hlen
+    have htab := (length_encUGTable_le_mul L (start acc e.src).table).trans (by rw [hstartLen])
+    have hcand := candBound_spec L (fun _ : Fin L => true)
+    have hS₀ := length_encUGState_eq L (start acc e.src)
+    have hiter :=
+      length_encUGState_iterate_scan_le L (List.finRange L) g (start acc e.src) (slots g)
     have hset := length_encUGState_settle_le L (List.finRange L)
       ((scan (List.finRange L) g)^[slots g] (start acc e.src))
+    have hstack := length_encUGState_eq L ((scan (List.finRange L) g)^[slots g] (start acc e.src))
     rw [length_iterate_scan, hstartLen] at hset
-    unfold runBound; omega
+    enc_len [start, encUGVerts, runBound] at hS₀ htab hiter hset hstack ⊢
   · exact hbound
 
 private theorem poly_run (L : ℕ) [NeZero L] :
     ComputableInPolyTime (run (List.finRange L)) (encUGGraph L) (encUGState L) := by
   unfold run
-  have hedges : ComputableInPolyTime (fun g : Graph (Fin L → Fin L) => g.edges)
-      (encUGGraph L) (encList (encUGEdge L)) := by polytime
-  have hboundPoly : PolyBounded (fun g => (encUGGraph L g).length) (runBound L) := by
-    growth_poly [poly_slots L, poly_visitGrowth_comp L (poly_slots L), hedges]
-  refine foldlWith
-    (encP := encUGGraph L) (encB := encUGState L) (encA := encUGEdge L)
-    (par := id) (list := fun g => g.edges) (init := init) (step := step (List.finRange L))
-    (by fun_prop) (by fun_prop) (by fun_prop) (poly_step L) (B := runBound L) hboundPoly
-    fun g i hi => ?_
-  suffices ∀ j ≤ g.edges.length,
-      (List.foldl (step (List.finRange L) g) (init g) (g.edges.take j)).table.length = slots g ∧
-      (encUGState L (List.foldl (step (List.finRange L) g) (init g) (g.edges.take j))).length ≤
-        runBound L g from (this i hi).2
-  intro j hj
-  induction j with
-  | zero =>
-    simp only [List.take_zero, List.foldl_nil, init, List.length_replicate, true_and]
-    have htab : (encUGTable L (List.replicate (slots g) none)).length = slots g := by
-      simp [encUGTable, length_encList]
-    have hcand := candBound_spec L (fun _ : Fin L => true)
-    enc_len [length_encUGState_eq, htab, encUGVerts, runBound]
-  | succ j ih =>
-    obtain ⟨hlen, hbound⟩ := ih (Nat.le_of_succ_le hj)
-    have htake : g.edges.take (j + 1) = g.edges.take j ++ [g.edges[j]] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem hj, Option.toList_some]
-    rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    set acc := List.foldl (step (List.finRange L) g) (init g) (g.edges.take j)
-    exact ⟨(length_step _ g acc g.edges[j]).trans hlen,
-      length_encUGState_step_le L g acc g.edges[j] (List.getElem_mem hj) hlen hbound⟩
-
-private def checkTable {α : Type} [DecidableEq α] [Inhabited α]
-    (table : List (Option (α → α))) (g : Graph (α → α)) : Bool :=
-  g.edges.all fun e =>
-    let l : ℕ → α := fun v => (table.getD v none).elim default fun f => f default
-    decide (e.constraint (l e.src) = l e.dst)
-
-private theorem checkTable_run_eq_isSome_solve {α : Type} [DecidableEq α] [Inhabited α]
-    (labels : List α) (g : Graph (α → α)) :
-    checkTable (run labels g).table g = (solve labels g).isSome := by
-  have hcheck : checkTable (run labels g).table g = check g (labelling labels g) := rfl
-  rw [hcheck]
-  unfold solve
-  split_ifs with h <;> simp [h]
-
-private theorem poly_checkTable (L : ℕ) [NeZero L] :
-    ComputableInPolyTime
-      (fun p : List (Option (Fin L → Fin L)) × Graph (Fin L → Fin L) =>
-        checkTable p.1 p.2)
-      (encProd (encUGTable L) (encUGGraph L)) encBool := by
-  have hval : ComputableInPolyTime
-      (fun o : Option (Fin L → Fin L) => o.elim default fun f => f default)
-      (encSilentOption (encUGFn L)) (encFinEnum (Fin L)) := of_finite _
-  have hchk : ComputableInPolyTime
-      (fun r : (Fin L → Fin L) × (Fin L × Fin L) => decide (r.1 r.2.1 = r.2.2))
-      (encProd (encUGFn L) (encProd (encFinEnum (Fin L)) (encFinEnum (Fin L)))) encBool :=
-    of_finite _
-  polytime [checkTable]
+  refine (foldlWith_spec id' (by fun_prop) (by polytime [init]) (poly_step L)
+    (fun g _ acc => acc.table.length = slots g ∧ (encUGState L acc).length ≤ runBound L g)
+    (fun g => ?_) (fun g _ acc e hpre ⟨hlen, hbound⟩ =>
+      ⟨(length_step _ g acc e).trans hlen,
+        length_encUGState_step_le L g acc e (hpre.subset (by simp)) hlen hbound⟩)
+    (by growth_poly [poly_slots L]) (fun _ _ _ _ h => h.2)).1
+  have htab : (encUGTable L (List.replicate (slots g) none)).length = slots g := by
+    simp [encUGTable, length_encList]
+  have hcand := candBound_spec L (fun _ : Fin L => true)
+  refine ⟨List.length_replicate, ?_⟩
+  enc_len [init, length_encUGState_eq, htab, encUGVerts, runBound]
 
 end PolyTime
 
@@ -576,11 +340,18 @@ Turing machine model under the `UniqueGamesConjecture` graph encoding. -/
 theorem computableInPolyTime_isSome_solve (L : ℕ) [NeZero L] :
     ComputableInPolyTime (fun g : Graph (Fin L → Fin L) => (solve (List.finRange L) g).isSome)
       (Graph.encoding (encPi (encFinEnum (Fin L)))) encBool := by
-  have := poly_checkTable L
+  have hval : ComputableInPolyTime
+      (fun o : Option (Fin L → Fin L) => o.elim default fun f => f default)
+      (encSilentOption (encUGFn L)) (encFinEnum (Fin L)) := .of_finite _
+  have hchk : ComputableInPolyTime
+      (fun r : (Fin L → Fin L) × (Fin L × Fin L) => decide (r.1 r.2.1 = r.2.2))
+      (encProd (encUGFn L) (encProd (encFinEnum (Fin L)) (encFinEnum (Fin L)))) encBool :=
+    .of_finite _
   have := encUGState_table_polyTime L (poly_run L)
-  change ComputableInPolyTime _ (encUGGraph L) encBool
-  simp only [← checkTable_run_eq_isSome_solve]
-  polytime
+  exact (by polytime [check, labelling, State.get] : ComputableInPolyTime
+    (fun g : Graph (Fin L → Fin L) => check g (labelling (List.finRange L) g))
+    (encUGGraph L) encBool).of_enc_eq fun g => congrArg encBool <| by
+      cases h : check g (labelling (List.finRange L) g) <;> simp [solve, h]
 
 end Cslib.Complexity.UniqueGames.Propagation
 
@@ -591,27 +362,22 @@ open Cslib.Complexity.UniqueGames.Propagation Cslib.PCP Cslib.PCP.Encoded Turing
 /-- For `0 < L`, `GapUniqueGames (Fin L) 1 s` is in `PromiseP` under the encoding of
 `UniqueGamesConjecture`, via label propagation over `List.finRange L`. -/
 theorem gapUniqueGames_one_mem_PromiseP_of_pos {L : ℕ} (hL : 0 < L) (s : ℝ) :
-    GapUniqueGames (Fin L) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin L)))) := by
+    GapUniqueGames (Fin L) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin L)))) :=
   have : NeZero L := ⟨hL.ne'⟩
-  exact mem_PromiseP_iff.2 ⟨_, computableInPolyTime_isSome_solve L,
+  mem_PromiseP_iff.2 ⟨_, computableInPolyTime_isSome_solve L,
     solvedBy_gapUniqueGames_one (fun a => List.mem_finRange a) s⟩
 
 /-- Over `Fin 0`, no labelling `ℕ → Fin 0` exists, so no graph is satisfiable. -/
 theorem not_satisfiable_fin_zero (g : Graph (Fin 0 → Fin 0)) :
-    ¬ (g.toGraph permutationEval).Satisfiable := by
-  rintro ⟨σ, _⟩
-  exact Fin.elim0 (σ 0)
+    ¬ (g.toGraph permutationEval).Satisfiable :=
+  fun ⟨σ, _⟩ => Fin.elim0 (σ 0)
 
 /-- Over `Fin 0`, no labelling `ℕ → Fin 0` exists, so every graph has `unsatVal = 1`
 (satisfaction value `0`) and `GapUniqueGames (Fin 0) 1 s` has no yes-instances. -/
 theorem gapUniqueGames_zero_yes (s : ℝ) :
     (GapUniqueGames (Fin 0) 1 s).yes = ∅ := by
   ext g
-  simp only [GapUniqueGames, PromiseProblem.yes_restrict, PromiseProblem.mem_yes_gapMax,
-    ConstraintGraph.unsatVal_eq_one_of_isEmpty, sub_self, Set.mem_inter_iff,
-    Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and]
-  intro h
-  linarith
+  simp [GapUniqueGames, ConstraintGraph.unsatVal_eq_one_of_isEmpty]
 
 /-- Over `Fin 0`, every graph has satisfaction value `0` and every edge table `Fin 0 → Fin 0` is
 bijective, so `GapUniqueGames (Fin 0) 1 s` has every graph as a no-instance when `0 ≤ s < 1` and
@@ -619,27 +385,23 @@ no no-instances otherwise. -/
 theorem gapUniqueGames_zero_no (s : ℝ) :
     (GapUniqueGames (Fin 0) 1 s).no = if 0 ≤ s ∧ s < 1 then Set.univ else ∅ := by
   ext g
-  have hu : IsUniqueGame g := fun d _ => ⟨fun a => Fin.elim0 a, fun b => Fin.elim0 b⟩
-  simp only [GapUniqueGames, PromiseProblem.no_restrict, PromiseProblem.mem_no_gapMax,
-    ConstraintGraph.unsatVal_eq_one_of_isEmpty, sub_self, Set.mem_inter_iff,
-    Set.mem_ofPred_eq, hu, and_true]
-  split_ifs with h <;> simp [h]
+  have hu : IsUniqueGame g := fun _ _ => ⟨fun a => Fin.elim0 a, fun b => Fin.elim0 b⟩
+  split_ifs with h <;>
+    simp [GapUniqueGames, ConstraintGraph.unsatVal_eq_one_of_isEmpty, hu, h]
 
 /-- `GapUniqueGames (Fin 0) 1 s ∈ PromiseP`: there are no yes-instances, so the constant-`false`
 decider solves the promise problem. -/
 theorem gapUniqueGames_zero_mem_PromiseP (s : ℝ) :
-    GapUniqueGames (Fin 0) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin 0)))) := by
-  refine mem_PromiseP_iff.2 ⟨fun _ => false, .const false, fun g hg => ?_, fun _ _ => rfl⟩
-  rw [gapUniqueGames_zero_yes] at hg
-  exact hg.elim
+    GapUniqueGames (Fin 0) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin 0)))) :=
+  mem_PromiseP_iff.2 ⟨fun _ => false, .const false,
+    fun _ hg => (gapUniqueGames_zero_yes s ▸ hg).elim, fun _ _ => rfl⟩
 
 /-- For every alphabet size `L : ℕ` and soundness threshold `s : ℝ`, `GapUniqueGames (Fin L) 1 s`
 belongs to `PromiseP` under the encoding used by `UniqueGamesConjecture`. -/
 theorem gapUniqueGames_one_mem_PromiseP (L : ℕ) (s : ℝ) :
-    GapUniqueGames (Fin L) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin L)))) := by
-  rcases Nat.eq_zero_or_pos L with rfl | hL
-  · exact gapUniqueGames_zero_mem_PromiseP s
-  · exact gapUniqueGames_one_mem_PromiseP_of_pos hL s
+    GapUniqueGames (Fin L) 1 s ∈ PromiseP (Graph.encoding (encPi (encFinEnum (Fin L)))) :=
+  Nat.eq_zero_or_pos L |>.elim (fun h => h ▸ gapUniqueGames_zero_mem_PromiseP s)
+    (fun h => gapUniqueGames_one_mem_PromiseP_of_pos h s)
 
 private def isUniqueGameBool (L : ℕ) (g : Graph (Fin L → Fin L)) : Bool :=
   g.edges.all fun e => decide (Function.Bijective e.constraint)
@@ -667,19 +429,14 @@ theorem satisfiable_uniqueGame_mem_P (L : ℕ) :
     {g : Graph (Fin L → Fin L) | IsUniqueGame g ∧ (g.toGraph permutationEval).Satisfiable} ∈
       P (Graph.encoding (encPi (encFinEnum (Fin L)))) := by
   rcases Nat.eq_zero_or_pos L with rfl | hL
-  · suffices {g : Graph (Fin 0 → Fin 0) | IsUniqueGame g ∧ (g.toGraph permutationEval).Satisfiable}
-        = ∅ by
-      rw [this]
-      exact empty_mem_P
-    ext g
-    simp [not_satisfiable_fin_zero g]
+  · exact (show {g : Graph (Fin 0 → Fin 0) |
+        IsUniqueGame g ∧ (g.toGraph permutationEval).Satisfiable} = ∅ from
+      Set.eq_empty_of_forall_notMem fun g h => not_satisfiable_fin_zero g h.2) ▸ empty_mem_P
   · have : NeZero L := ⟨hL.ne'⟩
-    refine ⟨fun g => isUniqueGameBool L g && (solve (List.finRange L) g).isSome, ?_, fun g => ?_⟩
-    · exact ComputableInPolyTime.bool_and.comp
-        ((computableInPolyTime_isUniqueGameBool L).prod (computableInPolyTime_isSome_solve L))
-    · simp only [Set.mem_ofPred_eq, Bool.and_eq_true, isUniqueGameBool_eq_true,
-        and_congr_right_iff]
-      intro hg
-      exact (solve_isSome_iff (fun a => List.mem_finRange a) hg).symm
+    have := computableInPolyTime_isUniqueGameBool L
+    have := computableInPolyTime_isSome_solve L
+    exact ⟨fun g => isUniqueGameBool L g && (solve (List.finRange L) g).isSome, by polytime,
+      fun g => by simp +contextual [isUniqueGameBool_eq_true, and_congr_right_iff,
+        solve_isSome_iff (fun a => List.mem_finRange a)]⟩
 
 end Cslib.Complexity

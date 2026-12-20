@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmallSoun
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.PartitionGadget
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import Mathlib.Data.List.GetD
 
 /-!
 # Combinatorial bipartite Set Cover model for Lund–Yannakakis / Feige reductions
@@ -67,17 +66,36 @@ open Cslib.PCP Cslib.PCP.Encoded
 
 section LabelExtraction
 
-private theorem card_pi_update_eq {U : Type*} [Fintype U] [DecidableEq U]
-    {T : U → Type*} [∀ u, Fintype (T u)] [∀ u, DecidableEq (T u)] (u₀ : U) (y₀ : T u₀) :
-    Fintype.card {f : ∀ u, T u // f u₀ = y₀} * Fintype.card (T u₀) =
-      Fintype.card (∀ u, T u) := by
+private theorem exists_choice_sum_ge {α : Type} [DecidableEq α] [Nonempty α] {m : ℕ}
+    (E : Finset (Fin m)) (vtx : Fin m → ℕ) (S : ℕ → Finset α) (tgt : Fin m → α)
+    (htgt : ∀ i ∈ E, tgt i ∈ S (vtx i)) (w : Fin m → ℝ) :
+    ∃ f : ℕ → α,
+      ∑ i ∈ E, w i / (S (vtx i)).card ≤ ∑ i ∈ E.filter fun i => tgt i = f (vtx i), w i := by
   classical
-  let φ : {f : ∀ u, T u // f u₀ = y₀} × T u₀ ≃ ∀ u, T u :=
-    { toFun := fun p => Function.update p.1.val u₀ p.2
-      invFun := fun g => (⟨Function.update g u₀ y₀, Function.update_self ..⟩, g u₀)
-      left_inv := fun ⟨⟨f, hf⟩, _⟩ => by simp [Function.update_idem, ← hf]
-      right_inv := fun g => by simp [Function.update_idem] }
-  rw [← Fintype.card_prod, Fintype.card_congr φ]
+  have hpick (u : ℕ) (hu : (S u).Nonempty) : ∃ a ∈ S u,
+      ∑ i ∈ E.filter (vtx · = u), w i / (S (vtx i)).card ≤
+        ∑ i ∈ (E.filter (vtx · = u)).filter (tgt · = a), w i :=
+    Finset.exists_le_of_sum_le hu <| le_of_eq <| by
+      rw [Finset.sum_const, nsmul_eq_mul,
+        Finset.sum_congr rfl fun i hi => by rw [(Finset.mem_filter.1 hi).2],
+        ← Finset.sum_div, mul_comm, div_mul_cancel₀ _ (by exact_mod_cast hu.card_pos.ne')]
+      exact (Finset.sum_fiberwise_of_maps_to (s := E.filter (vtx · = u)) (t := S u) (g := tgt)
+        (f := w) fun i hi => (Finset.mem_filter.1 hi).2 ▸ htgt i (Finset.mem_filter.1 hi).1).symm
+  let f (u : ℕ) : α := if hu : (S u).Nonempty then (hpick u hu).choose else Classical.arbitrary α
+  refine ⟨f, ?_⟩
+  rw [← Finset.sum_fiberwise_of_maps_to (t := E.image vtx) (g := vtx)
+      fun _ => Finset.mem_image_of_mem _,
+    ← Finset.sum_fiberwise_of_maps_to (t := E.image vtx) (g := vtx) fun i hi =>
+      Finset.mem_image_of_mem _ (Finset.mem_filter.1 hi).1]
+  refine Finset.sum_le_sum fun u hu => ?_
+  obtain ⟨i₀, hi₀, rfl⟩ := Finset.mem_image.1 hu
+  have hne : (S (vtx i₀)).Nonempty := ⟨tgt i₀, htgt i₀ hi₀⟩
+  have hfu : f (vtx i₀) = (hpick _ hne).choose := dite_eq_left hne
+  refine (hpick _ hne).choose_spec.2.trans_eq (Finset.sum_congr ?_ fun _ _ => rfl)
+  ext i
+  simp only [Finset.mem_filter]
+  exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨⟨h1, by rw [h2, hfu, h3]⟩, h2⟩,
+    fun ⟨⟨h1, h3⟩, h2⟩ => ⟨⟨h1, h2⟩, by rwa [h2, hfu] at h3⟩⟩
 
 /-- **Core Lund–Yannakakis label-extraction lemma**: given candidate label sets `L u : Finset β`
 and `R v : Finset γ` such that every edge `(u, v)` with `|L u| + |R v| ≤ t` has a matching pair
@@ -95,97 +113,63 @@ theorem exists_labelling_of_list_sets {β γ : Type} [DecidableEq γ] [Nonempty 
     (1 - 2 * ρ / t) * (4 / (t : ℝ) ^ 2) ≤ 1 - (g.toGraph projectionEval).unsatVal := by
   classical
   let m := g.edges.length
-  let a₀ := Classical.arbitrary β
-  let b₀ := Classical.arbitrary γ
-  have ht0 : (0 : ℝ) < t := by exact_mod_cast ht
-  have hm0 : (0 : ℝ) < m := by exact_mod_cast hm
+  have ht0 : (0 : ℝ) < t := by positivity
+  have hm0 : (0 : ℝ) < m := by positivity
   let goodPred (i : Fin m) := (L g.edges[i].src).card + (R g.edges[i].dst).card ≤ t
   let goodEdges := Finset.univ.filter goodPred
-  let badEdges := Finset.univ.filter fun i => ¬goodPred i
   have hgood_card : (1 - 2 * ρ / t) * m ≤ goodEdges.card := by
-    have hsplit_nat : goodEdges.card + badEdges.card = m :=
+    have hsplit : goodEdges.card + (Finset.univ.filter fun i => ¬goodPred i).card = m :=
       (Finset.card_filter_add_card_filter_not goodPred).trans (by simp [m])
-    have hbad_bound : (badEdges.card : ℝ) * t ≤ ρ * (2 * m) := by
+    have hbad : ((Finset.univ.filter fun i => ¬goodPred i).card : ℝ) * t ≤ ρ * (2 * m) := by
       rw [← nsmul_eq_mul, ← Finset.sum_const]
       exact (Finset.sum_le_sum fun i hi => by
-          exact_mod_cast Nat.le_of_lt (Nat.lt_of_not_le (Finset.mem_filter.1 hi).2)).trans
-        ((Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _).trans hsum)
-    have hdiv : (badEdges.card : ℝ) ≤ (2 * ρ / t) * m :=
-      calc (badEdges.card : ℝ) ≤ ρ * (2 * m) / t := (le_div_iff₀ ht0).2 hbad_bound
-        _ = (2 * ρ / t) * m := by ring
+          exact_mod_cast (Nat.lt_of_not_le (Finset.mem_filter.1 hi).2).le).trans
+        ((Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity).trans hsum)
+    have hdiv : ((Finset.univ.filter fun i => ¬goodPred i).card : ℝ) ≤ (2 * ρ / t) * m :=
+      (le_div_iff₀ ht0).2 hbad |>.trans_eq (by ring)
     cast_linarith
-  let VL := (g.edges.map Edge.src).toFinset
-  let VR := (g.edges.map Edge.dst).toFinset
-  let L' (u : ℕ) : Finset β := if (L u).Nonempty then L u else {a₀}
-  let R' (v : ℕ) : Finset γ := if (R v).Nonempty then R v else {b₀}
-  let Choice := (∀ u : VL, L' u.val) × (∀ v : VR, R' v.val)
-  have hne {α : Type} (s : Finset α) (x : α) : (if s.Nonempty then s else {x}).Nonempty :=
-    (Classical.em s.Nonempty).elim (fun h => by simp [h]) (fun h => by simp [h])
-  have : Nonempty Choice :=
-    ⟨fun u => ⟨_, (hne _ a₀).choose_spec⟩, fun v => ⟨_, (hne _ b₀).choose_spec⟩⟩
-  let σ_of (c : Choice) (x : ℕ) : β × γ :=
-    (if hx : x ∈ VL then (c.1 ⟨x, hx⟩).val else a₀,
-     if hy : x ∈ VR then (c.2 ⟨x, hy⟩).val else b₀)
-  let sat (c : Choice) (i : Fin m) : Prop := (g.toGraph projectionEval).Satisfies (σ_of c) i
-  let hitSet (i : Fin m) := Finset.univ.filter fun c : Choice => sat c i
-  have hhit_edge : ∀ i ∈ goodEdges,
-      (4 / (t : ℝ) ^ 2) * Fintype.card Choice ≤ (hitSet i).card := by
-    intro i hi
-    have hle := (Finset.mem_filter.1 hi).2
-    obtain ⟨a_star, haL, b_star, hbR, heq⟩ := hmatch i hle
-    have hLeq : L' g.edges[i.val].src = L g.edges[i.val].src := ite_eq_left ⟨a_star, haL⟩
-    have hReq : R' g.edges[i.val].dst = R g.edges[i.val].dst := ite_eq_left ⟨b_star, hbR⟩
-    have hu₀ : g.edges[i.val].src ∈ VL :=
-      List.mem_toFinset.2 (List.mem_map.2 ⟨_, List.getElem_mem i.isLt, rfl⟩)
-    have hv₀ : g.edges[i.val].dst ∈ VR :=
-      List.mem_toFinset.2 (List.mem_map.2 ⟨_, List.getElem_mem i.isLt, rfl⟩)
-    let hitPair := {fL : ∀ u : VL, L' u.val // fL ⟨_, hu₀⟩ = ⟨a_star, hLeq ▸ haL⟩} ×
-      {fR : ∀ v : VR, R' v.val // fR ⟨_, hv₀⟩ = ⟨b_star, hReq ▸ hbR⟩}
-    have hcard_mul : Fintype.card hitPair *
-        ((L' g.edges[i.val].src).card * (R' g.edges[i.val].dst).card) = Fintype.card Choice := by
-      simp only [hitPair, Choice, Fintype.card_prod]
-      rw [← card_pi_update_eq ⟨_, hu₀⟩ _, ← card_pi_update_eq ⟨_, hv₀⟩ _,
-        Fintype.card_coe, Fintype.card_coe]
-      ring
-    have hsub_hit : Fintype.card hitPair ≤ (hitSet i).card := by
-      rw [← Fintype.card_coe (hitSet i)]
-      refine Fintype.card_le_of_injective (fun p : hitPair => (⟨(p.1.val, p.2.val), ?_⟩ : hitSet i))
-        fun _ _ h => Prod.ext (Subtype.ext (congrArg (fun x => x.val.1) h))
-          (Subtype.ext (congrArg (fun x => x.val.2) h))
-      refine Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩
-      change (g.toGraph projectionEval).Satisfies (σ_of (p.1.val, p.2.val)) i
-      rw [satisfies_toGraph_projectionEval_iff, List.get_eq_getElem]
-      simpa only [σ_of, hu₀, hv₀, ↓reduceDIte, Fin.getElem_fin,
-        congrArg Subtype.val p.1.property, congrArg Subtype.val p.2.property] using heq
-    have hnat : 4 * Fintype.card Choice ≤ (hitSet i).card * t ^ 2 := by
-      rw [← hcard_mul, mul_left_comm]
-      refine Nat.mul_le_mul hsub_hit ?_
-      rw [hLeq, hReq, ← mul_assoc]
-      exact (_root_.four_mul_le_sq_add _ _).trans (Nat.pow_le_pow_left hle 2)
-    rw [div_mul_eq_mul_div, div_le_iff₀ (sq_pos_of_pos ht0)]
-    exact_mod_cast hnat
-  have hsum_sat : ∑ _c : Choice, (goodEdges.card : ℝ) * (4 / (t : ℝ) ^ 2) ≤
-      ∑ c : Choice, ((Finset.univ.filter fun i : Fin m => sat c i).card : ℝ) := by
-    calc ∑ _c : Choice, (goodEdges.card : ℝ) * (4 / (t : ℝ) ^ 2)
-        = ∑ _i ∈ goodEdges, (4 / (t : ℝ) ^ 2) * Fintype.card Choice := by
-          simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-          ring
-      _ ≤ ∑ i : Fin m, ((hitSet i).card : ℝ) :=
-          (Finset.sum_le_sum hhit_edge).trans
-            (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _)
-      _ = _ := by exact_mod_cast
-          (by simpa only [hitSet, Finset.card_filter] using Finset.sum_comm :
-            ∑ i : Fin m, (hitSet i).card = _)
-  obtain ⟨c_star, -, hc_star⟩ := Finset.exists_le_of_sum_le Finset.univ_nonempty hsum_sat
-  have hcompl : ((g.toGraph projectionEval).unsatEdges (σ_of c_star)).card +
-      (Finset.univ.filter fun i : Fin m => sat c_star i).card = m :=
+  let aStar (i : Fin m) : β :=
+    if hi : i ∈ goodEdges then (hmatch i (Finset.mem_filter.1 hi).2).choose
+    else Classical.arbitrary β
+  have hspec (i : Fin m) (hi : i ∈ goodEdges) :
+      aStar i ∈ L g.edges[i].src ∧ g.edges[i].constraint (aStar i) ∈ R g.edges[i].dst :=
+    let ⟨ha, _, hb, hab⟩ := (hmatch i (Finset.mem_filter.1 hi).2).choose_spec
+    ⟨by simpa only [aStar, hi, ↓reduceDIte] using ha,
+      by simpa only [aStar, hi, ↓reduceDIte, hab] using hb⟩
+  obtain ⟨ℓ, hℓ⟩ := exists_choice_sum_ge goodEdges (fun i => g.edges[i].src) L aStar
+    (fun i hi => (hspec i hi).1) (fun i => (1 : ℝ) / (R g.edges[i].dst).card)
+  obtain ⟨r, hr⟩ := exists_choice_sum_ge (goodEdges.filter fun i => aStar i = ℓ g.edges[i].src)
+    (fun i => g.edges[i].dst) R (fun i => g.edges[i].constraint (aStar i))
+    (fun i hi => (hspec i (Finset.mem_filter.1 hi).1).2) (fun _ => 1)
+  let σ (x : ℕ) : β × γ := (ℓ x, r x)
+  have hsub : ((goodEdges.filter fun i => aStar i = ℓ g.edges[i].src).filter
+      fun i => g.edges[i].constraint (aStar i) = r g.edges[i].dst) ⊆
+      Finset.univ.filter fun i : Fin m => (g.toGraph projectionEval).Satisfies σ i := fun i hi =>
+    Finset.mem_filter.2 ⟨Finset.mem_univ _, (satisfies_toGraph_projectionEval_iff ..).2 <| by
+      simp only [Finset.mem_filter, Fin.getElem_fin] at hi
+      simpa only [σ, List.get_eq_getElem, ← hi.1.2] using hi.2⟩
+  have hsat : (goodEdges.card : ℝ) * (4 / (t : ℝ) ^ 2) ≤
+      (Finset.univ.filter fun i : Fin m => (g.toGraph projectionEval).Satisfies σ i).card := by
+    refine le_trans ?_ ((hℓ.trans hr).trans (by
+      simpa only [Finset.sum_const, nsmul_eq_mul, mul_one] using
+        Nat.cast_le (α := ℝ).2 (Finset.card_le_card hsub)))
+    rw [← nsmul_eq_mul, ← Finset.sum_const]
+    refine Finset.sum_le_sum fun i hi => ?_
+    have hL : 0 < (L g.edges[i].src).card := Finset.card_pos.2 ⟨_, (hspec i hi).1⟩
+    have hR : 0 < (R g.edges[i].dst).card := Finset.card_pos.2 ⟨_, (hspec i hi).2⟩
+    rw [div_div, div_le_div_iff₀ (by positivity) (by positivity), one_mul,
+      mul_comm ((R _).card : ℝ), ← mul_assoc]
+    exact_mod_cast (_root_.four_mul_le_sq_add _ _).trans
+      (Nat.pow_le_pow_left (Finset.mem_filter.1 hi).2 2)
+  have hcompl : ((g.toGraph projectionEval).unsatEdges σ).card +
+      (Finset.univ.filter fun i : Fin m => (g.toGraph projectionEval).Satisfies σ i).card = m :=
     (add_comm _ _).trans ((Finset.card_filter_add_card_filter_not _).trans (by simp [m]))
-  have h1 := ConstraintGraph.unsatVal_le (g.toGraph projectionEval) (σ_of c_star)
-  rw [ConstraintGraph.unsatFrac, Fintype.card_fin] at h1
-  have h1' : (g.toGraph projectionEval).unsatVal * m ≤ _ := (le_div_iff₀ hm0).1 h1
-  refine le_of_mul_le_mul_right ?_ hm0
-  have h3 := mul_le_mul_of_nonneg_right hgood_card (by positivity : (0 : ℝ) ≤ 4 / (t : ℝ) ^ 2)
-  cast_linarith
+  have h1' : (g.toGraph projectionEval).unsatVal * m ≤ _ := (le_div_iff₀ hm0).1 (by
+    simpa [ConstraintGraph.unsatFrac, m] using
+      ConstraintGraph.unsatVal_le (g.toGraph projectionEval) σ)
+  exact le_of_mul_le_mul_right (by
+    have := mul_le_mul_of_nonneg_right hgood_card (by positivity : (0 : ℝ) ≤ 4 / (t : ℝ) ^ 2)
+    cast_linarith) hm0
 
 end LabelExtraction
 
@@ -226,8 +210,7 @@ theorem mem_rightVertices {g : Graph (β → γ)} {v : ℕ} :
 private theorem deg_pos_of_mem {g : Graph (β → γ)} {proj : Edge (β → γ) → ℕ} {u : ℕ}
     (hu : ∃ d ∈ g.edges, proj d = u) :
     0 < g.edges.countP (fun d => decide (proj d = u)) :=
-  let ⟨d, hd, hdu⟩ := hu
-  List.countP_pos_iff.2 ⟨d, hd, decide_eq_true hdu⟩
+  List.countP_pos_iff.2 (hu.imp fun _ ⟨hd, hdu⟩ => ⟨hd, decide_eq_true hdu⟩)
 
 /-- Every vertex in `leftVertices g` has positive left degree. -/
 theorem degL_pos_of_mem {g : Graph (β → γ)} {u : ℕ} (hu : u ∈ leftVertices g) :
@@ -246,44 +229,21 @@ private theorem sum_map_eq_sum_countP_mul {α : Type*} (l : List α) (proj : α 
   induction l with
   | nil => simp
   | cons x xs ih =>
-    simp only [List.map_cons, List.sum_cons, List.countP_cons, add_mul, Finset.sum_add_distrib,
-      ih fun y hy => hS y (List.mem_cons_of_mem x hy)]
-    have : ∑ u ∈ S, (if decide (proj x = u) = true then 1 else 0) * f u = f (proj x) := by
-      simp [hS x List.mem_cons_self]
-    omega
+    simp [List.countP_cons, add_mul, Finset.sum_add_distrib, hS x List.mem_cons_self,
+      ih fun y hy => hS y (List.mem_cons_of_mem x hy), add_comm]
 
 private theorem sum_over_edges_deg (g : Graph (β → γ)) (proj : Edge (β → γ) → ℕ)
     (V : Finset ℕ) (hV : ∀ d ∈ g.edges, proj d ∈ V) (f : ℕ → ℕ) :
     ∑ i : Fin g.edges.length, f (proj g.edges[i]) =
       ∑ u ∈ V, g.edges.countP (fun d => decide (proj d = u)) * f u := by
-  rw [← sum_map_eq_sum_countP_mul g.edges proj V hV f,
-    ← List.sum_ofFn (f := fun i : Fin g.edges.length => f (proj g.edges[i]))]
-  congr 1
-  ext1 i
-  by_cases hi : i < g.edges.length <;> simp [hi]
+  rw [← sum_map_eq_sum_countP_mul g.edges proj V hV f, ← List.sum_ofFn]
+  conv_rhs => rw [← List.ofFn_getElem (xs := g.edges), List.map_ofFn]
+  rfl
 
 private theorem sum_deg_eq_length (g : Graph (β → γ)) (proj : Edge (β → γ) → ℕ)
     (V : Finset ℕ) (hV : ∀ d ∈ g.edges, proj d ∈ V) :
     ∑ u ∈ V, g.edges.countP (fun d => decide (proj d = u)) = g.edges.length := by
   simpa using (sum_over_edges_deg g proj V hV (fun _ => 1)).symm
-
-private theorem sum_cand_card_le_of_deg_bounds
-    (g : Graph (β → γ)) (L : ℕ → Finset β) (R : ℕ → Finset γ) {totL totR tot : ℕ} {ρ : ℝ}
-    (hsumL : ∑ u ∈ (leftVertices g).toFinset, degL g u * (L u).card ≤ totL)
-    (hsumR : ∑ v ∈ (rightVertices g).toFinset, degR g v * (R v).card ≤ totR)
-    (hpart : totL + totR = tot) (htot : (tot : ℝ) ≤ ρ * (2 * g.edges.length)) :
-    ∑ i : Fin g.edges.length,
-      (((L g.edges[i].src).card + (R g.edges[i].dst).card : ℕ) : ℝ) ≤
-        ρ * (2 * g.edges.length) := by
-  have hsum_nat : ∑ i : Fin g.edges.length, ((L g.edges[i].src).card + (R g.edges[i].dst).card) ≤
-      tot := by
-    have hL := sum_over_edges_deg g Edge.src (leftVertices g).toFinset
-      (fun d hd => List.mem_toFinset.2 (mem_leftVertices.2 ⟨d, hd, rfl⟩)) (fun u => (L u).card)
-    have hR := sum_over_edges_deg g Edge.dst (rightVertices g).toFinset
-      (fun d hd => List.mem_toFinset.2 (mem_rightVertices.2 ⟨d, hd, rfl⟩)) (fun v => (R v).card)
-    rw [Finset.sum_add_distrib, hL, hR]
-    exact (Nat.add_le_add hsumL hsumR).trans hpart.le
-  exact le_trans (by exact_mod_cast hsum_nat) htot
 
 /-- Membership characterization for flat-maps filtering `g.edges` by an endpoint projection. -/
 theorem mem_edgeFilter_flatMap (g : Graph (β → γ)) (fallback : γ)
@@ -294,13 +254,12 @@ theorem mem_edgeFilter_flatMap (g : Graph (β → γ)) (fallback : γ)
       ∃ (e : ℕ) (he : e < g.edges.length), proj (g.edges[e]'he) = u ∧
         z ∈ body e (g.edges[e]'he) := by
   simp only [List.mem_flatMap, List.mem_range]
-  refine ⟨fun ⟨e, he, hz⟩ => ?_, fun ⟨e, he, h, hz⟩ => ⟨e, he, by
-    rw [List.getD_eq_getElem _ _ he]
-    simp [h, hz]⟩⟩
-  rw [List.getD_eq_getElem _ _ he] at hz
-  split_ifs at hz with h
-  · exact ⟨e, he, h, hz⟩
-  · cases hz
+  refine ⟨fun ⟨e, he, hz⟩ => ?_, fun ⟨e, he, h, hz⟩ => ⟨e, he, ?_⟩⟩
+  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem he, Option.getD_some] at hz
+    split_ifs at hz with h
+    · exact ⟨e, he, h, hz⟩
+    · cases hz
+  · simp [he, h, hz]
 
 /-- Abstract single-side representation of vertices, copy counts, set weights, and indexed
 candidate items for bipartite Set Cover reductions. -/
@@ -337,70 +296,48 @@ private theorem SideInfo.chooseCover {α : Type} (S : SideInfo α) (hAll : S.Has
     ∃ C : Finset (Fin S.n),
       (∀ v ∈ S.V, ∀ r < S.copies v,
         ∃ k ∈ C, S.vertex k = v ∧ S.copy k = r ∧ S.label k = lab v) ∧
-      ∑ k ∈ C, S.wt (S.vertex k) = ∑ v ∈ S.V, S.deg v := by
+      ∑ k ∈ C, S.wt (S.vertex k) ≤ ∑ v ∈ S.V, S.deg v := by
   classical
   let pick (p : Σ v : ↥S.V, Fin (S.copies v.val)) : Fin S.n :=
     (hAll p.1.val p.1.property p.2.val p.2.isLt (lab p.1.val)).choose
   have hspec (p : Σ v : ↥S.V, Fin (S.copies v.val)) :
       S.vertex (pick p) = p.1.val ∧ S.copy (pick p) = p.2.val ∧ S.label (pick p) = lab p.1.val :=
     (hAll p.1.val p.1.property p.2.val p.2.isLt (lab p.1.val)).choose_spec
-  have hinj : Function.Injective pick := by
-    rintro ⟨⟨v₁, hv₁⟩, ⟨r₁, hr₁⟩⟩ ⟨⟨v₂, hv₂⟩, ⟨r₂, hr₂⟩⟩ h
-    obtain ⟨hv₁', hr₁', -⟩ := hspec ⟨⟨v₁, hv₁⟩, ⟨r₁, hr₁⟩⟩
-    obtain ⟨hv₂', hr₂', -⟩ := hspec ⟨⟨v₂, hv₂⟩, ⟨r₂, hr₂⟩⟩
-    have hv : v₁ = v₂ := hv₁'.symm.trans ((congrArg S.vertex h).trans hv₂')
-    have hr : r₁ = r₂ := hr₁'.symm.trans ((congrArg S.copy h).trans hr₂')
-    subst hv
-    exact Sigma.ext rfl (heq_of_eq (Fin.ext hr))
   refine ⟨Finset.univ.image pick, fun v hv r hr =>
-    ⟨pick ⟨⟨v, hv⟩, ⟨r, hr⟩⟩, Finset.mem_image_of_mem _ (Finset.mem_univ _), hspec _⟩, ?_⟩
-  rw [Finset.sum_image (fun _ _ _ _ h => hinj h), Fintype.sum_sigma]
-  refine (Finset.sum_congr rfl fun v _ => ?_).trans (Finset.sum_coe_sort S.V S.deg)
-  simp only [(hspec _).1, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  exact S.copies_mul_wt v.val v.property
+    ⟨pick ⟨⟨v, hv⟩, ⟨r, hr⟩⟩, Finset.mem_image_of_mem _ (Finset.mem_univ _), hspec _⟩,
+    (Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans_eq ?_⟩
+  rw [Fintype.sum_sigma]
+  exact (Finset.sum_congr rfl fun v _ => by
+    simpa [(hspec _).1] using S.copies_mul_wt v.val v.property).trans
+    (Finset.sum_coe_sort S.V S.deg)
 
 private theorem SideInfo.exists_candOfCover {α : Type} (S : SideInfo α) (Sub : Finset (Fin S.n)) :
     ∃ (cand : ℕ → Finset α) (rStar : ℕ → ℕ),
       (∀ v ∈ S.V, rStar v < S.copies v) ∧
-      (∀ k ∈ Sub, ∀ v r, S.vertex k = v → S.copy k = r → r = rStar v → S.label k ∈ cand v) ∧
+      (∀ k ∈ Sub, S.copy k = rStar (S.vertex k) → S.label k ∈ cand (S.vertex k)) ∧
       ∑ v ∈ S.V, S.deg v * (cand v).card ≤ ∑ k ∈ Sub, S.wt (S.vertex k) := by
   classical
   let rep (v r : ℕ) : Finset α :=
-    (Sub.filter fun k => S.vertex k = v ∧ S.copy k = r).image S.label
+    ((Sub.filter fun k => S.vertex k = v).filter fun k => S.copy k = r).image S.label
   have hmin (v : ℕ) (hv : v ∈ S.V) := Finset.exists_min_image (Finset.range (S.copies v))
     (fun r => (rep v r).card) ⟨0, Finset.mem_range.2 (S.copies_pos v hv)⟩
   let rStar (v : ℕ) : ℕ := if hv : v ∈ S.V then (hmin v hv).choose else 0
-  let cand (v : ℕ) : Finset α := rep v (rStar v)
-  refine ⟨cand, rStar,
+  refine ⟨fun v => rep v (rStar v), rStar,
     fun v hv => by simpa only [rStar, hv, ↓reduceDIte] using
       Finset.mem_range.1 (hmin v hv).choose_spec.1,
-    fun k hk v _ hv hr heq => by
-      subst heq
-      exact Finset.mem_image.2 ⟨k, Finset.mem_filter.2 ⟨hk, hv, hr⟩, rfl⟩,
-    ?_⟩
+    fun k hk hr => Finset.mem_image.2 ⟨k, Finset.mem_filter.2
+      ⟨Finset.mem_filter.2 ⟨hk, rfl⟩, hr⟩, rfl⟩, ?_⟩
   rw [← Finset.sum_fiberwise_of_maps_to (s := Sub) (t := S.V) (fun k _ => (S.item_mem k).1)]
-  refine Finset.sum_le_sum fun v hv => ?_
-  calc S.deg v * (cand v).card
-      = S.wt v * (S.copies v * (cand v).card) := by
-        rw [← S.copies_mul_wt v hv]
-        ring
-    _ = S.wt v * ∑ _r ∈ Finset.range (S.copies v), (cand v).card := by simp
-    _ ≤ S.wt v * ∑ r ∈ Finset.range (S.copies v), (rep v r).card :=
-        Nat.mul_le_mul_left _ (Finset.sum_le_sum fun r hr => by
-          simpa only [cand, rStar, hv, ↓reduceDIte] using (hmin v hv).choose_spec.2 r hr)
-    _ ≤ S.wt v * ∑ r ∈ Finset.range (S.copies v),
-          ((Sub.filter fun k => S.vertex k = v).filter fun k => S.copy k = r).card :=
-        Nat.mul_le_mul_left _ (Finset.sum_le_sum fun r _ =>
-          Finset.card_image_le.trans_eq (congrArg Finset.card (by
-            ext k
-            simp [Finset.mem_filter, and_assoc])))
-    _ = S.wt v * (Sub.filter fun k => S.vertex k = v).card := by
-        rw [Finset.sum_card_fiberwise_eq_card_filter, Finset.filter_eq_self.2]
-        intro k hk
-        exact Finset.mem_range.2 ((Finset.mem_filter.1 hk).2 ▸ (S.item_mem k).2)
-    _ = ∑ k ∈ Sub.filter (fun k => S.vertex k = v), S.wt (S.vertex k) := by
-        rw [Finset.card_eq_sum_ones, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun k hk => by rw [mul_one, (Finset.mem_filter.1 hk).2]
+  refine Finset.sum_le_sum fun v hv =>
+    (show S.deg v * (rep v (rStar v)).card = S.wt v * ∑ _r ∈ Finset.range (S.copies v),
+      (rep v (rStar v)).card by simp [← S.copies_mul_wt v hv, mul_assoc, mul_left_comm]).trans_le
+      ((Nat.mul_le_mul_left _ (Finset.sum_le_sum fun r hr => le_trans (by
+        simpa only [rStar, hv, ↓reduceDIte] using (hmin v hv).choose_spec.2 r hr)
+        Finset.card_image_le)).trans_eq ?_)
+  rw [Finset.sum_card_fiberwise_eq_card_filter, Finset.filter_eq_self.2 fun k hk =>
+      Finset.mem_range.2 ((Finset.mem_filter.1 hk).2 ▸ (S.item_mem k).2),
+    mul_comm, ← smul_eq_mul, ← Finset.sum_const]
+  exact Finset.sum_congr rfl fun k hk => by rw [(Finset.mem_filter.1 hk).2]
 
 /-- Abstract bipartite Set Cover model capturing both the weighted and unweighted Lund–Yannakakis /
 Feige reductions over Label Cover graph `g` and partition gadget `G`. -/
@@ -498,12 +435,10 @@ theorem BipartiteCoverModel.coverable [Nonempty β]
     ∃ C : Finset (Fin M.numSets), ∀ z ∈ M.ground, ∃ i ∈ C, M.mem z i := by
   refine ⟨Finset.univ, fun z hz => ?_⟩
   obtain ⟨e, x, _, r₁, hr₁, r₂, hr₂, hcovL, hcovR⟩ := M.ground_elim z hz
-  let a₀ : β := Classical.arbitrary β
-  let b := g.edges[e].constraint a₀
-  cases hbit : G.mem x b
-  · obtain ⟨k, hk1, hk2, hk3⟩ := hL _ (M.src_mem_leftV e) r₁ hr₁ a₀
+  cases hbit : G.mem x (g.edges[e].constraint (Classical.arbitrary β))
+  · obtain ⟨k, hk1, hk2, hk3⟩ := hL _ (M.src_mem_leftV e) r₁ hr₁ (Classical.arbitrary β)
     exact ⟨M.idxL k, Finset.mem_univ _, hcovL k hk1 hk2 (hk3.symm ▸ hbit)⟩
-  · obtain ⟨k, hk1, hk2, hk3⟩ := hR _ (M.dst_mem_rightV e) r₂ hr₂ b
+  · obtain ⟨k, hk1, hk2, hk3⟩ := hR _ (M.dst_mem_rightV e) r₂ hr₂ _
     exact ⟨M.idxR k, Finset.mem_univ _, hcovR k hk1 hk2 (hk3.symm ▸ hbit)⟩
 
 /-- Completeness of a bipartite Set Cover model: a satisfiable Label Cover instance admits a
@@ -515,44 +450,32 @@ theorem BipartiteCoverModel.complete [DecidableEq γ]
     ∃ C : Finset (Fin M.numSets),
       (∀ z ∈ M.ground, ∃ i ∈ C, M.mem z i) ∧ ∑ i ∈ C, M.weight i ≤ 2 * g.edges.length := by
   classical
-  have hSat : (g.toGraph projectionEval).Satisfiable :=
-    (ConstraintGraph.unsatVal_eq_zero_iff _).1
-      (le_antisymm (by linarith) (ConstraintGraph.unsatVal_nonneg _))
-  obtain ⟨ℓ, r, hsat_edge⟩ := (satisfiable_toGraph_projectionEval_iff g).1 hSat
+  obtain ⟨ℓ, r, hsat_edge⟩ := (satisfiable_toGraph_projectionEval_iff g).1
+    ((ConstraintGraph.unsatVal_eq_zero_iff _).1
+      (le_antisymm (by linarith) (ConstraintGraph.unsatVal_nonneg _)))
   obtain ⟨CL, hCL_cov, hCL_wt⟩ := M.left.chooseCover hL ℓ
   obtain ⟨CR, hCR_cov, hCR_wt⟩ := M.right.chooseCover hR r
   refine ⟨CL.image M.idxL ∪ CR.image M.idxR, fun z hz => ?_, ?_⟩
   · obtain ⟨e, x, _, r₁, hr₁, r₂, hr₂, hcovL, hcovR⟩ := M.ground_elim z hz
-    have hcon := hsat_edge g.edges[e] (List.getElem_mem e.isLt)
     cases hbit : G.mem x (g.edges[e].constraint (ℓ g.edges[e].src))
     · obtain ⟨k, hkCL, hk1, hk2, hk3⟩ := hCL_cov _ (M.src_mem_leftV e) r₁ hr₁
       exact ⟨M.idxL k, Finset.mem_union_left _ (Finset.mem_image_of_mem _ hkCL),
         hcovL k hk1 hk2 (hk3.symm ▸ hbit)⟩
     · obtain ⟨k, hkCR, hk1, hk2, hk3⟩ := hCR_cov _ (M.dst_mem_rightV e) r₂ hr₂
       exact ⟨M.idxR k, Finset.mem_union_right _ (Finset.mem_image_of_mem _ hkCR),
-        hcovR k hk1 hk2 (hk3.symm ▸ hcon ▸ hbit)⟩
-  · have hside {α : Type} (S : SideInfo α) (C : Finset (Fin S.n))
-        (idx : Fin S.n → Fin M.numSets) (hinj : Function.Injective idx)
-        (hwt : ∀ k, M.weight (idx k) = S.wt (S.vertex k))
-        (hCwt : ∑ k ∈ C, S.wt (S.vertex k) = ∑ v ∈ S.V, S.deg v)
-        (proj : Edge (β → γ) → ℕ)
-        (hdeg : ∀ v, S.deg v = g.edges.countP fun d => decide (proj d = v))
-        (hV : ∀ d ∈ g.edges, proj d ∈ S.V) :
-        ∑ i ∈ C.image idx, M.weight i = g.edges.length := by
-      rw [Finset.sum_image (fun _ _ _ _ h => hinj h)]
-      exact (Finset.sum_congr rfl fun k _ => hwt k).trans <| hCwt.trans <| by
-        simp only [hdeg]
-        exact sum_deg_eq_length g proj S.V hV
-    have hwtL := hside M.left CL M.idxL
-      (fun _ _ hk => Sum.inl_injective
-        (M.idxEquiv.injective (by simpa only [M.idxEquiv_inl] using hk)))
-      M.weight_left hCL_wt Edge.src (fun _ => congrFun M.hdegL _) fun d hd =>
-        M.hVL ▸ List.mem_toFinset.2 (mem_leftVertices.2 ⟨d, hd, rfl⟩)
-    have hwtR := hside M.right CR M.idxR
-      (fun _ _ hk => Sum.inr_injective
-        (M.idxEquiv.injective (by simpa only [M.idxEquiv_inr] using hk)))
-      M.weight_right hCR_wt Edge.dst (fun _ => congrFun M.hdegR _) fun d hd =>
-        M.hVR ▸ List.mem_toFinset.2 (mem_rightVertices.2 ⟨d, hd, rfl⟩)
+        hcovR k hk1 hk2 (hk3.symm ▸ hsat_edge g.edges[e] (List.getElem_mem e.isLt) ▸ hbit)⟩
+  · have hwtL : ∑ i ∈ CL.image M.idxL, M.weight i ≤ g.edges.length :=
+      (Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans <| by
+        simpa only [idxL, M.weight_left, M.hVL, M.hdegL, degL,
+          sum_deg_eq_length g Edge.src _ fun d hd =>
+            List.mem_toFinset.2 (mem_leftVertices.2 ⟨d, hd, rfl⟩)]
+          using hCL_wt
+    have hwtR : ∑ i ∈ CR.image M.idxR, M.weight i ≤ g.edges.length :=
+      (Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans <| by
+        simpa only [idxR, M.weight_right, M.hVR, M.hdegR, degR,
+          sum_deg_eq_length g Edge.dst _ fun d hd =>
+            List.mem_toFinset.2 (mem_rightVertices.2 ⟨d, hd, rfl⟩)]
+          using hCR_wt
     have := Finset.sum_union_inter (s₁ := CL.image M.idxL) (s₂ := CR.image M.idxR) (f := M.weight)
     omega
 
@@ -572,40 +495,33 @@ theorem BipartiteCoverModel.sound_of_isCover [DecidableEq γ] [Nonempty β] [Non
   obtain ⟨R, r₂Star, hr₂Star, hR_mem, hsumR⟩ := M.right.exists_candOfCover SubR
   have hpart : (∑ k ∈ SubL, M.left.wt (M.left.vertex k)) +
       (∑ k ∈ SubR, M.right.wt (M.right.vertex k)) = ∑ i ∈ C, M.weight i := by
-    have hL : ∑ k ∈ SubL, M.left.wt (M.left.vertex k) = ∑ k ∈ SubL, M.weight (M.idxL k) :=
-      Finset.sum_congr rfl fun k _ => (M.weight_left k).symm
-    have hR : ∑ k ∈ SubR, M.right.wt (M.right.vertex k) = ∑ k ∈ SubR, M.weight (M.idxR k) :=
-      Finset.sum_congr rfl fun k _ => (M.weight_right k).symm
-    rw [hL, hR, Finset.sum_filter, Finset.sum_filter]
-    conv_rhs =>
-      rw [← Finset.univ_inter C, ← Finset.filter_mem_eq_inter, Finset.sum_filter,
-        ← Fintype.sum_equiv M.idxEquiv
-          (fun s => if M.idxEquiv s ∈ C then M.weight (M.idxEquiv s) else 0)
-          (fun i => if i ∈ C then M.weight i else 0) (fun _ => rfl),
-        Fintype.sum_sum_type]
-    simp only [M.idxEquiv_inl, M.idxEquiv_inr]
+    rw [← Finset.univ_inter C, ← Finset.sum_ite_mem Finset.univ C M.weight,
+      ← Fintype.sum_equiv M.idxEquiv
+        (fun s => if M.idxEquiv s ∈ C then M.weight (M.idxEquiv s) else 0) _ (fun _ => rfl),
+      Fintype.sum_sum_type, Finset.sum_filter, Finset.sum_filter]
+    simp only [M.idxEquiv_inl, M.idxEquiv_inr, ← M.weight_left, ← M.weight_right, idxL, idxR]
+  have hsum_nat : ∑ i : Fin g.edges.length, ((L g.edges[i].src).card + (R g.edges[i].dst).card) ≤
+      ∑ i ∈ C, M.weight i := by
+    rw [Finset.sum_add_distrib,
+      sum_over_edges_deg g Edge.src _
+        (fun d hd => List.mem_toFinset.2 (mem_leftVertices.2 ⟨d, hd, rfl⟩)) (fun u => (L u).card),
+      sum_over_edges_deg g Edge.dst _
+        (fun d hd => List.mem_toFinset.2 (mem_rightVertices.2 ⟨d, hd, rfl⟩)) (fun v => (R v).card)]
+    exact (Nat.add_le_add (by simpa only [M.hVL, M.hdegL, degL] using hsumL)
+      (by simpa only [M.hVR, M.hdegR, degR] using hsumR)).trans hpart.le
   refine exists_labelling_of_list_sets g L R ht hm (fun i hle => ?_)
-    (sum_cand_card_le_of_deg_bounds g L R (by rwa [← M.hVL, ← M.hdegL])
-      (by rwa [← M.hVR, ← M.hdegR]) hpart hwt)
+    (le_trans (by exact_mod_cast hsum_nat) hwt)
   refine G.exists_eq_of_covers hsep g.edges[i].constraint _ _ hle fun x hx => ?_
   obtain ⟨z, hz, hbackL, hbackR⟩ := M.ground_intro i x hx
     (r₁Star _) (hr₁Star _ (M.src_mem_leftV i)) (r₂Star _) (hr₂Star _ (M.dst_mem_rightV i))
   obtain ⟨j, hjC, hjz⟩ := hC z hz
-  rcases hsum : M.idxEquiv.symm j with k | k
-  · have hidx : M.idxL k = j := by
-      rw [← M.idxEquiv_inl, ← hsum, M.idxEquiv.apply_symm_apply]
-    have hkSub : k ∈ SubL := Finset.mem_filter.2 ⟨Finset.mem_univ _, hidx ▸ hjC⟩
-    dsimp only [idxL] at hidx
-    left
-    obtain ⟨hsrc, hr1, hmem⟩ := hbackL k (hidx ▸ hjz)
-    exact ⟨M.left.label k, hL_mem k hkSub _ _ hsrc hr1 rfl, hmem⟩
-  · have hidx : M.idxR k = j := by
-      rw [← M.idxEquiv_inr, ← hsum, M.idxEquiv.apply_symm_apply]
-    have hkSub : k ∈ SubR := Finset.mem_filter.2 ⟨Finset.mem_univ _, hidx ▸ hjC⟩
-    dsimp only [idxR] at hidx
-    right
-    obtain ⟨hdst, hr2, hmem⟩ := hbackR k (hidx ▸ hjz)
-    exact ⟨M.right.label k, hR_mem k hkSub _ _ hdst hr2 rfl, hmem⟩
+  obtain ⟨k | k, rfl⟩ := M.idxEquiv.surjective j
+  · obtain ⟨hsrc, hr1, hmem⟩ := hbackL k hjz
+    exact .inl ⟨M.left.label k,
+      hsrc ▸ hL_mem k (Finset.mem_filter.2 ⟨Finset.mem_univ _, hjC⟩) (hsrc.symm ▸ hr1), hmem⟩
+  · obtain ⟨hdst, hr2, hmem⟩ := hbackR k hjz
+    exact .inr ⟨M.right.label k,
+      hdst ▸ hR_mem k (Finset.mem_filter.2 ⟨Finset.mem_univ _, hjC⟩) (hdst.symm ▸ hr2), hmem⟩
 
 end Combinatorial
 

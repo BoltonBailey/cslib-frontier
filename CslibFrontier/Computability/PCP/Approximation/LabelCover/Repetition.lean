@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover
 public import CslibFrontier.Computability.PCP.Encoded.ParallelEdges
 public import CslibFrontier.Computability.PCP.ParallelRepetition
-import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.PCP.Encoded.Count
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Parallel repetition of Label Cover instances
@@ -107,24 +105,21 @@ theorem tupleCode_injective (k : ℕ) : Function.Injective (tupleCode k) :=
 theorem tupleCode_mono : ∀ (k : ℕ) {s t : Fin k → ℕ}, (∀ i, s i ≤ t i) →
     tupleCode k s ≤ tupleCode k t
   | 0, _, _, _ => le_rfl
-  | k + 1, s, t, h => by
-    have hl : StrictMono fun a => Nat.pair a (tupleCode k (Fin.tail s)) :=
-      fun _ _ hab => Nat.pair_lt_pair_left _ hab
-    have hr : StrictMono fun b => Nat.pair (t 0) b := fun _ _ hab => Nat.pair_lt_pair_right _ hab
-    exact (hl.monotone (h 0)).trans (hr.monotone (tupleCode_mono k fun i => h i.succ))
+  | k + 1, _, _, h =>
+    (StrictMono.monotone (fun _ _ => Nat.pair_lt_pair_left _) (h 0)).trans
+      (StrictMono.monotone (fun _ _ => Nat.pair_lt_pair_right _)
+        (tupleCode_mono k fun i => h i.succ))
 
 /-- The number of a `k`-tuple of entries below `n` is below `n ^ (2 ^ k)`. -/
 theorem tupleCode_lt_pow : ∀ (k : ℕ) {n : ℕ} {t : Fin k → ℕ}, 0 < n → (∀ i, t i < n) →
     tupleCode k t < n ^ (2 ^ k)
-  | 0, n, _, hn, _ => by simpa [tupleCode] using hn
-  | k + 1, n, t, hn, h => by
-    have ht : t 0 < n ^ (2 ^ k) :=
-      (h 0).trans_le (Nat.le_self_pow (Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos k)) n)
-    have hc := tupleCode_lt_pow k hn fun i => h i.succ
-    calc tupleCode (k + 1) t < (max (t 0) (tupleCode k (Fin.tail t)) + 1) ^ 2 :=
-          Nat.pair_lt_max_add_one_sq _ _
-      _ ≤ (n ^ (2 ^ k)) ^ 2 := Nat.pow_le_pow_left (Nat.succ_le_of_lt (max_lt ht hc)) 2
-      _ = n ^ (2 ^ (k + 1)) := by rw [← pow_mul, pow_succ]
+  | 0, _, _, hn, _ => by simpa [tupleCode] using hn
+  | k + 1, n, t, hn, h =>
+    (Nat.pair_lt_max_add_one_sq _ _).trans_le <| (Nat.pow_le_pow_left
+      (Nat.succ_le_of_lt (max_lt
+        ((h 0).trans_le (Nat.le_self_pow (Nat.two_pow_pos k).ne' n))
+        (tupleCode_lt_pow k (t := Fin.tail t) hn fun i => h i.succ))) 2).trans_eq
+      (by rw [← pow_mul, pow_succ])
 
 /-- The `k`-tuples of entries of a list, in lexicographic order. -/
 def tuples {α : Type*} : (k : ℕ) → List α → List (Fin k → α)
@@ -144,22 +139,19 @@ theorem countP_tuples {α : Type*} (l : List α) :
     ∀ (k : ℕ) (p : (Fin k → α) → Bool),
       (tuples k l).countP p = #{t : Fin k → Fin l.length | p (fun i => l.get (t i)) = true}
   | 0, p => by
-    have h (t : Fin 0 → Fin l.length) : p (fun i => l.get (t i)) = p Fin.elim0 :=
-      congrArg p (Subsingleton.elim _ _)
-    rw [filter_congr (q := fun _ => p Fin.elim0 = true) fun t _ => by rw [h t]]
-    by_cases hp : p Fin.elim0 = true <;> simp [tuples, hp]
+    simp only [tuples, List.countP_cons, List.countP_nil, zero_add, Finset.univ_unique,
+      Finset.filter_singleton,
+      Subsingleton.elim (fun i : Fin 0 => l.get ((default : Fin 0 → Fin l.length) i)) Fin.elim0]
+    split_ifs <;> simp
   | k + 1, p => by
     rw [tuples, List.countP_flatMap, ← Fin.sum_univ_fun_getElem]
-    simp only [Function.comp_apply, List.countP_map, countP_tuples l k]
-    rw [card_eq_sum_ones, sum_filter, ← (Fin.consEquiv fun _ => Fin l.length).sum_comp,
-      Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [card_eq_sum_ones, sum_filter]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    have hcons : (fun i => l.get ((Fin.consEquiv fun _ => Fin l.length) (a, t) i)) =
-        Fin.cons l[a.val] fun i => l.get (t i) :=
-      funext fun i => Fin.cases (by simp) (fun _ => by simp) i
-    rw [hcons]
+    simp only [Function.comp_apply, List.countP_map, countP_tuples l k, card_eq_sum_ones,
+      sum_filter]
+    rw [← (Fin.consEquiv fun _ => Fin l.length).sum_comp, Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun t _ => ?_
+    rw [show (fun i => l.get ((Fin.consEquiv fun _ => Fin l.length) (a, t) i)) =
+        Fin.cons l[a.val] fun i => l.get (t i) from
+      funext fun i => Fin.cases (by simp) (fun _ => by simp) i]
 
 /-- The tuples of a list are exactly the tuples of its entries. -/
 theorem mem_tuples {α : Type*} {l : List α} :
@@ -227,9 +219,8 @@ vertices are below its vertex count. -/
 theorem wellFormed_pow (k : ℕ) {g : Graph (β → γ)} (hg : g.WellFormed) : (pow k g).WellFormed := by
   intro d hd
   obtain ⟨e, he, rfl⟩ := List.mem_map.mp hd
-  have hmem := mem_tuples.mp he
-  exact ⟨Nat.lt_succ_of_le (tupleCode_mono k fun i => (hg _ (hmem i)).1.le),
-    Nat.lt_succ_of_le (tupleCode_mono k fun i => (hg _ (hmem i)).2.le)⟩
+  exact ⟨Nat.lt_succ_of_le (tupleCode_mono k fun i => (hg _ (mem_tuples.mp he i)).1.le),
+    Nat.lt_succ_of_le (tupleCode_mono k fun i => (hg _ (mem_tuples.mp he i)).2.le)⟩
 
 variable [DecidableEq γ]
 
@@ -267,86 +258,58 @@ noncomputable def game (g : Graph (β → γ)) (hg : g.edges ≠ []) (N : ℕ)
         ⟨(g.edges.get i).dst, (hN _ (List.get_mem _ _)).2⟩)
     accepts := fun x y a b => ∀ d ∈ g.edges, d.src = x → d.dst = y → d.constraint a = b }
 
-omit [DecidableEq γ] in
-/-- The proportion of edges that a labelling satisfies, as a number of edge indices. -/
-private theorem one_sub_unsatFrac_eq {C α : Type} (g : Graph C) (hg : g.edges ≠ [])
-    {eval : C → α → α → Bool} (σ : ℕ → α) [DecidablePred ((g.toGraph eval).Satisfies σ)] :
-    1 - (g.toGraph eval).unsatFrac σ =
-      #{i | (g.toGraph eval).Satisfies σ i} / g.edges.length := by
-  have hlen : (g.edges.length : ℝ) ≠ 0 := mod_cast (List.length_pos_iff.mpr hg).ne'
-  have hcard : (#{i | (g.toGraph eval).Satisfies σ i} : ℝ) +
-      #{i | ¬(g.toGraph eval).Satisfies σ i} = g.edges.length := by
-    exact_mod_cast (card_filter_add_card_filter_not ((g.toGraph eval).Satisfies σ)
-      (s := (univ : Finset (Fin g.edges.length)))).trans (by simp)
-  have hunsat : #((g.toGraph eval).unsatEdges σ) = #{i | ¬(g.toGraph eval).Satisfies σ i} :=
-    congrArg card (Finset.ext fun _ => by simp)
-  rw [ConstraintGraph.unsatFrac, hunsat, Fintype.card_fin]
-  field_simp; linarith
-
-omit [DecidableEq γ] in
-/-- The proportion of edges that a labelling satisfies, as a count along the edge list. -/
-private theorem one_sub_unsatFrac_toGraph {C α : Type} (g : Graph C) (hg : g.edges ≠ [])
-    (eval : C → α → α → Bool) (σ : ℕ → α) :
-    1 - (g.toGraph eval).unsatFrac σ =
-      (g.edges.countP fun d => eval d.constraint (σ d.src) (σ d.dst)) / g.edges.length := by
-  have hlen : (g.edges.length : ℝ) ≠ 0 := mod_cast (List.length_pos_iff.mpr hg).ne'
-  have h := List.length_eq_countP_add_countP
-    (fun d : Edge C => eval d.constraint (σ d.src) (σ d.dst)) (l := g.edges)
-  have hneg : (fun d : Edge C => decide ¬eval d.constraint (σ d.src) (σ d.dst) = true) =
-      (fun d => !eval d.constraint (σ d.src) (σ d.dst)) := funext fun _ => by simp
-  rw [hneg] at h
-  rw [Graph.unsatFrac_toGraph]
-  field_simp
-  cast_linarith [h]
-
 /-- **The game is no easier than the instance**: its value is at most the largest proportion of
 the edges that a labelling satisfies. -/
-theorem value_game_le [Nonempty β] [Nonempty γ] (g : Graph (β → γ))
+theorem value_game_le (g : Graph (β → γ))
     (hg : g.edges ≠ []) (N : ℕ) (hN : ∀ d ∈ g.edges, d.src < N ∧ d.dst < N) :
     (game g hg N hN).value ≤ 1 - (g.toGraph projectionEval).unsatVal := by
   classical
-  refine ciSup_le fun ha => ciSup_le fun hb => ?_
-  let σ : ℕ → β × γ := fun v =>
-    if h : v < N then (ha ⟨v, h⟩, hb ⟨v, h⟩) else (Classical.arbitrary β, Classical.arbitrary γ)
-  have : Nonempty (Fin g.edges.length) := ⟨⟨0, List.length_pos_iff.mpr hg⟩⟩
-  refine le_trans ?_ (sub_le_sub_left ((g.toGraph projectionEval).unsatVal_le σ) 1)
-  rw [one_sub_unsatFrac_eq _ hg, TwoProverGame.winProb, game, PMF.toOuterMeasure_map_apply,
-    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fin]
-  refine div_le_div_of_nonneg_right (Nat.cast_le.mpr (card_le_card fun i hi => ?_))
-    (Nat.cast_nonneg _)
+  have hpos : 0 < g.edges.length := List.length_pos_iff.mpr hg
+  have hN0 : 0 < N := (Nat.zero_le _).trans_lt (hN _ (List.get_mem _ ⟨0, hpos⟩)).1
+  have : Nonempty (Fin g.edges.length) := ⟨⟨0, hpos⟩⟩
+  refine Real.iSup_le (fun ha => Real.iSup_le (fun hb => ?_)
+    (sub_nonneg.2 (ConstraintGraph.unsatVal_le_one _)))
+    (sub_nonneg.2 (ConstraintGraph.unsatVal_le_one _))
+  rw [TwoProverGame.winProb, game, PMF.toOuterMeasure_map_apply,
+    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fin,
+    div_le_iff₀ (Nat.cast_pos.2 hpos), mul_comm]
+  refine (Nat.cast_le.2 (card_le_card fun i hi => ?_)).trans
+    (card_filter_satisfies_le_mul_one_sub_unsatVal g
+      (fun v => if h : v < N then ha ⟨v, h⟩ else ha ⟨0, hN0⟩)
+      (fun v => if h : v < N then hb ⟨v, h⟩ else hb ⟨0, hN0⟩))
   simp only [mem_filter, mem_univ, true_and, Set.mem_preimage, Set.mem_ofPred_eq] at hi ⊢
   obtain ⟨hs, hd⟩ := hN _ (List.get_mem g.edges i)
-  simpa only [ConstraintGraph.Satisfies, Graph.toGraph, projectionEval, decide_eq_true_eq, σ,
-    dite_eq_left hs, dite_eq_left hd] using hi _ (List.get_mem _ _) rfl rfl
+  simpa only [dite_eq_left hs, dite_eq_left hd] using hi _ (List.get_mem _ _) rfl rfl
 
 /-- **Without parallel edges, the repeated game is no harder than the repeated instance.** A
 labelling of the tuples of vertices gives strategies that answer each tuple of questions by the
 labels of its number; they win on every tuple of edges that the labelling satisfies. -/
-theorem one_sub_unsatVal_pow_le_value_pow [Finite β] [Finite γ] [Nonempty β] [Nonempty γ]
+theorem one_sub_unsatVal_pow_le_value_pow [Finite β] [Finite γ]
     {g : Graph (β → γ)} (hpar : g.NoParallelEdges) (hg : g.edges ≠ []) (N : ℕ)
     (hN : ∀ d ∈ g.edges, d.src < N ∧ d.dst < N) (k : ℕ) :
     1 - ((pow k g).toGraph projectionEval).unsatVal ≤ ((game g hg N hN).pow k).value := by
   classical
+  rcases isEmpty_or_nonempty (ℕ → (Fin k → β) × (Fin k → γ)) with _ | _
+  · rw [ConstraintGraph.unsatVal_eq_one_of_isEmpty, sub_self]
+    exact Real.iSup_nonneg fun _ => Real.iSup_nonneg fun _ => TwoProverGame.winProb_nonneg ..
   obtain ⟨τ, hτ⟩ := ((pow k g).toGraph projectionEval).exists_unsatFrac_eq_unsatVal
   have : Nonempty (Fin g.edges.length) := ⟨⟨0, List.length_pos_iff.mpr hg⟩⟩
-  have hpow : (pow k g).edges ≠ [] := by grind [length_edges_pow]
-  rw [← hτ]
-  refine le_trans ?_ (((game g hg N hN).pow k).winProb_le_value
+  refine hτ ▸ le_trans ?_ (((game g hg N hN).pow k).winProb_le_value
     (fun x => (τ (tupleCode k fun i => x i)).1) (fun y => (τ (tupleCode k fun i => y i)).2))
-  have hq : ((game g hg N hN).pow k).questions =
-      (Probability.PMF.uniformOfFintype (Fin k → Fin g.edges.length)).map fun t =>
-        (fun i => (⟨(g.edges.get (t i)).src, (hN _ (List.get_mem _ _)).1⟩ : Fin N),
-          fun i => (⟨(g.edges.get (t i)).dst, (hN _ (List.get_mem _ _)).2⟩ : Fin N)) := by
-    simp only [TwoProverGame.pow, game]
-    rw [Probability.PMF.pi_map, Probability.PMF.pi_uniformOfFintype, PMF.map_comp]; rfl
-  rw [one_sub_unsatFrac_toGraph _ hpow, length_edges_pow, edges_pow, List.countP_map,
-    countP_tuples, TwoProverGame.winProb, hq, PMF.toOuterMeasure_map_apply,
+  rw [TwoProverGame.winProb, TwoProverGame.pow, game, Probability.PMF.pi_map,
+    Probability.PMF.pi_uniformOfFintype, PMF.map_comp, PMF.toOuterMeasure_map_apply,
     Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_fin]
-  push_cast
-  refine div_le_div_of_nonneg_right (Nat.cast_le.mpr (card_le_card fun t ht => ?_)) (by positivity)
+    Fintype.card_fin, Graph.unsatFrac_toGraph, length_edges_pow, Nat.cast_pow,
+    sub_le_iff_le_add, ← add_div,
+    one_le_div (pow_pos (Nat.cast_pos.2 (List.length_pos_iff.mpr hg)) k)]
+  norm_cast
+  rw [← length_edges_pow k g,
+    List.length_eq_countP_add_countP fun d => projectionEval d.constraint (τ d.src) (τ d.dst)]
+  refine Nat.add_le_add ?_ (le_of_eq (List.countP_congr fun _ _ => by simp))
+  rw [edges_pow, List.countP_map, countP_tuples]
+  refine card_le_card fun t ht => ?_
   simp only [mem_filter, mem_univ, true_and, Set.mem_preimage, Set.mem_ofPred_eq,
-    TwoProverGame.pow, game] at ht ⊢
+    Function.comp_apply] at ht ⊢
   intro i d hd hsrc hdst
   obtain ⟨j, rfl⟩ := List.get_of_mem hd
   exact hpar.eq_of_src_eq_of_dst_eq hsrc hdst ▸ congrFun (of_decide_eq_true ht) i
@@ -364,17 +327,17 @@ theorem one_sub_unsatVal_pow_le [Fintype β] [Fintype γ] {g : Graph (β → γ)
       (1 - ε ^ 3 / 6000) ^ ((k : ℝ) / Real.logb 2 (Fintype.card β * Fintype.card γ)) := by
   have : Nonempty β := Fintype.card_pos_iff.mp (Nat.pos_of_ne_zero fun h => by simp_all)
   have : Nonempty γ := Fintype.card_pos_iff.mp (Nat.pos_of_ne_zero fun h => by simp_all)
-  have ht : 0 ≤ (k : ℝ) / Real.logb 2 (Fintype.card β * Fintype.card γ) :=
-    div_nonneg k.cast_nonneg (Real.logb_nonneg one_lt_two (by exact_mod_cast (by omega : 1 ≤ _)))
   rcases eq_or_ne g.edges [] with hg | hg
   · have : IsEmpty (Fin g.edges.length) := ⟨fun i => by simpa [hg] using i.isLt⟩
-    have h0 := (g.toGraph projectionEval).unsatVal_of_isEmpty
-    have hε0 : ε ^ 3 ≤ 0 := Odd.pow_nonpos (by decide) (hε.trans h0.le)
-    refine le_trans ?_ (Real.one_le_rpow (by linarith) ht)
+    have hε0 : ε ^ 3 ≤ 0 := Odd.pow_nonpos (by decide)
+      (hε.trans (g.toGraph projectionEval).unsatVal_of_isEmpty.le)
+    have := Real.one_le_rpow (x := 1 - ε ^ 3 / 6000) (by linarith) (div_nonneg k.cast_nonneg
+      (Real.logb_nonneg one_lt_two (by
+        exact_mod_cast Nat.le_of_succ_le hβγ : (1 : ℝ) ≤ (Fintype.card β : ℝ) * Fintype.card γ)))
     linarith [((pow k g).toGraph projectionEval).unsatVal_nonneg]
   obtain ⟨N, hN⟩ := g.exists_endpoint_bound
-  have hv : (game g hg N hN).value ≤ 1 - ε := (value_game_le g hg N hN).trans (by linarith)
   exact (one_sub_unsatVal_pow_le_value_pow hpar hg N hN k).trans
-    ((game g hg N hN).value_pow_le_of_value_le hβγ hv k)
+    ((game g hg N hN).value_pow_le_of_value_le hβγ
+      ((value_game_le g hg N hN).trans (by linarith)) k)
 
 end Cslib.PCP.Encoded.LabelCoverRepetition

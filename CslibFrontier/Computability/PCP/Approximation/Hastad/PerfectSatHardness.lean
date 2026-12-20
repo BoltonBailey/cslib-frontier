@@ -17,9 +17,6 @@ import CslibFrontier.Computability.PCP.Approximation.LabelCover.SmoothHardness
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Håstad's optimal perfect-completeness MAX-E3SAT hardness (Theorem 6.5)
@@ -101,8 +98,8 @@ three distinct variables per clause (`CNF.IsExactThreeDistinct ∧ CNF.Satisfiab
 theorem mem_yes_GapMaxExactThreeSAT_one {s : ℝ} {φ : CNF ℕ} :
     φ ∈ (GapMaxExactThreeSAT 1 s).yes ↔ φ.IsExactThreeDistinct ∧ φ.Satisfiable := by
   rw [mem_yes_GapMaxExactThreeSAT, ← CNF.unsatVal_eq_zero_iff]
-  have h0 := φ.unsatVal_nonneg
-  exact ⟨fun ⟨hd, h⟩ => ⟨hd, by linarith⟩, fun ⟨hd, h⟩ => ⟨hd, by linarith⟩⟩
+  exact and_congr_right fun _ =>
+    ⟨fun h => le_antisymm (by linarith) φ.unsatVal_nonneg, fun h => by linarith⟩
 
 /-- **Håstad's Theorem 6.5 (perfect-completeness MAX-E3SAT hardness, gap form)** `[Hastad2001]`
 (Section 6, Theorem 6.5, author PDF pp. 42–49): for every `0 < ε < 1 / 8`, distinguishing
@@ -115,57 +112,47 @@ theorem GapMaxExactThreeSAT_one_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1 
     gapSmoothLabelCover_sat_dichotomy (by linarith : (0 : ℝ) < ε / 4)
   obtain ⟨k, hk⟩ :=
     exists_pow_lt_of_lt_one (by linarith : (0 : ℝ) < ε / 2) (by norm_num : (1 / 2 : ℝ) < 1)
-  let minImg : ℕ := k + 1
-  have hmin : 0 < minImg := Nat.succ_pos k
-  set w : ℝ := (1 / 2 : ℝ) ^ minImg
-  have hw0 : 0 ≤ w := by positivity
-  have hw_lt : w < ε / 2 :=
+  have hw_lt : (1 / 2 : ℝ) ^ (k + 1) < ε / 2 :=
     (pow_le_pow_of_le_one (by norm_num) (by norm_num) (Nat.le_succ k)).trans_lt hk
-  have h1w : 0 < 1 - w := by linarith
   obtain ⟨β, γ, _, _, _, _, _, _, encG, hLC⟩ :=
-    exists_GapSmoothLabelCover_npHard hη0 hη1 hζ minImg
-  let rightPivot : γ := Classical.arbitrary γ
+    exists_GapSmoothLabelCover_npHard hη0 hη1 hζ (k + 1)
   let leftPivot : β := Classical.arbitrary β
-  let T : Reduction.Tables β γ q := Reduction.Tables.ofFintype q rightPivot
-  have hT : T.Valid := Reduction.Tables.valid_ofFintype q rightPivot
+  let T := Reduction.Tables.ofFintype (β := β) q (Classical.arbitrary γ)
+  have hT : T.Valid := Reduction.Tables.valid_ofFintype q _
   refine hLC.trans ⟨reduceSat T leftPivot scales, isPolyTime_reduceSat T leftPivot scales encG,
-    fun g hg => ?_, fun g hg => ?_⟩
-  · obtain ⟨hsat, _, _⟩ := mem_yes_GapSmoothLabelCover.1 hg
-    obtain ⟨ℓ, r, hℓr⟩ := (satisfiable_toGraph_projectionEval_iff g).1 hsat
-    exact mem_yes_GapMaxExactThreeSAT_one.2
-      ⟨isExactThreeDistinct_reduceSat hT leftPivot scales g,
-        satisfiable_reduceSat_of_satisfies hT leftPivot scales hℓr⟩
-  · obtain ⟨hval, hsmooth, himg⟩ := (mem_no_GapSmoothLabelCover hη1).1 hg
-    have hedge : g.edges ≠ [] := fun hnil => by
-      have hsat : (g.toGraph projectionEval).Satisfiable :=
-        (satisfiable_toGraph_projectionEval_iff g).2
-          ⟨fun _ => leftPivot, fun _ => rightPivot,
-            fun d hd => absurd (hnil ▸ hd) List.not_mem_nil⟩
-      rw [(ConstraintGraph.unsatVal_eq_zero_iff _).2 hsat] at hval
-      linarith
-    have ha_le : ∀ a ∈ scales, a ≤ q := fun a ha' => by
-      have := ha a ha'
-      omega
-    have hnoLC : g ∈ (GapLabelCover β γ 1 η).no :=
-      (PromiseProblem.mem_no_gapMax_of_lt (c := fun _ => (1 : ℝ)) (s := fun _ => η) hη1).2 hval
-    refine (mem_no_GapMaxExactThreeSAT (by linarith)).2
-      ⟨isExactThreeDistinct_reduceSat hT leftPivot scales g, ?_⟩
-    exact (one_sub_unsatVal_reduceSat_le hq hT leftPivot hscales ha_le hedge hmin himg
-      (hdich.2 hsmooth hnoLC)).trans ((div_le_iff₀ h1w).2 (by nlinarith))
+    fun g hg => by
+      obtain ⟨ℓ, r, hℓr⟩ := (satisfiable_toGraph_projectionEval_iff g).1
+        (mem_yes_GapSmoothLabelCover.1 hg).1
+      exact mem_yes_GapMaxExactThreeSAT_one.2 ⟨isExactThreeDistinct_reduceSat hT leftPivot scales g,
+        satisfiable_reduceSat_of_satisfies hT leftPivot scales hℓr⟩,
+    fun g hg => ?_⟩
+  obtain ⟨hval, hsmooth, himg⟩ := (mem_no_GapSmoothLabelCover hη1).1 hg
+  have hedge : g.edges ≠ [] := fun hnil => by
+    rw [(ConstraintGraph.unsatVal_eq_zero_iff _).2 ((satisfiable_toGraph_projectionEval_iff g).2
+      ⟨fun _ => leftPivot, fun _ => T.pivot, fun _ hd => absurd (hnil ▸ hd) List.not_mem_nil⟩)]
+      at hval
+    linarith
+  exact (mem_no_GapMaxExactThreeSAT (by linarith)).2
+    ⟨isExactThreeDistinct_reduceSat hT leftPivot scales g,
+      (one_sub_unsatVal_reduceSat_le hq hT leftPivot hscales
+        (fun a ha' => (Nat.le_mul_of_pos_left a two_pos).trans (ha a ha')) hedge
+        (by omega : 0 < k + 1) himg (hdich.2 hsmooth
+          ((PromiseProblem.mem_no_gapMax_of_lt (c := fun _ => (1 : ℝ)) (s := fun _ => η) hη1).2
+            hval))).trans
+        ((div_le_iff₀ (by linarith)).2
+          (by nlinarith [show (0 : ℝ) ≤ (1 / 2) ^ (k + 1) by positivity]))⟩
 
 /-- **Håstad's Theorem 6.5 on `GapExactThreeSAT`**: for every `0 < ε < 1 / 8`, distinguishing
 satisfiable exact 3-CNF formulas (with repeated literals permitted) from those in which every
 assignment satisfies at most `7 / 8 + ε` of the clauses is NP-hard, improving the fixed-constant
 PCP bound `Cslib.Complexity.GapExactThreeSAT_npHard`. -/
 theorem GapExactThreeSAT_seven_div_eight_add_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1 / 8) :
-    PromiseProblem.NPHard encCNF (GapExactThreeSAT (7 / 8 + ε)) := by
-  refine (GapMaxExactThreeSAT_one_npHard hε hε1).mono (fun φ hφ => ?_) (fun φ hφ => ?_)
-  · obtain ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
-    rw [yes_GapExactThreeSAT]
-    exact ⟨fun c hc => (hdist c hc).length_eq, hsat⟩
-  · obtain ⟨hdist, hval⟩ := (mem_no_GapMaxExactThreeSAT (by linarith)).1 hφ
-    exact (mem_no_GapExactThreeSAT (by linarith)).2
-      ⟨fun c hc => (hdist c hc).length_eq, by linarith⟩
+    PromiseProblem.NPHard encCNF (GapExactThreeSAT (7 / 8 + ε)) :=
+  (GapMaxExactThreeSAT_one_npHard hε hε1).mono
+    (fun _ hφ => let ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
+      yes_GapExactThreeSAT ▸ ⟨fun c hc => (hdist c hc).length_eq, hsat⟩)
+    (fun _ hφ => let ⟨hdist, hval⟩ := (mem_no_GapMaxExactThreeSAT (by linarith)).1 hφ
+      (mem_no_GapExactThreeSAT (by linarith)).2 ⟨fun c hc => (hdist c hc).length_eq, by linarith⟩)
 
 /-- **Corollary of Håstad's Theorem 6.5 (assignment-returning approximation form)**: whereas
 `[Hastad2001]`'s formulation for satisfiable instances is the gap itself (Definition 2.17) and
@@ -180,36 +167,25 @@ theorem P_eq_NP_of_satisfiable_maxExactThreeSAT_approx {A : CNF ℕ → List ℕ
     (happrox : ∀ φ : CNF ℕ, φ.IsExactThreeDistinct → φ.Satisfiable →
       ρ * φ.length ≤ φ.length - φ.countUnsat (fun v => decide (v ∈ A φ)))
     {β : Type} (enc : β ↪ List Bool) : P enc = NP enc := by
-  let ε : ℝ := (min ρ 1 - 7 / 8) / 2
-  have hε0 : 0 < ε := by
-    have := lt_min hρ (by norm_num : (7 / 8 : ℝ) < 1)
-    dsimp only [ε]
-    linarith
-  have hε1 : ε < 1 / 8 := by
-    dsimp only [ε]
-    linarith [min_le_right ρ 1]
-  have hsρ : 7 / 8 + ε < ρ := by
-    dsimp only [ε]
-    linarith [min_le_left ρ 1]
-  obtain ⟨a, b, hb, hsa, haρ⟩ := exists_nat_div_nat_btwn (by linarith : (0 : ℝ) < ρ) hsρ
-  have hiff (φ : CNF ℕ) :
-      a * φ.length + b * φ.countUnsat (fun v => decide (v ∈ A φ)) ≤ b * φ.length ↔
-        (a : ℝ) / b * φ.length ≤ (φ.length : ℝ) - φ.countUnsat (fun v => decide (v ∈ A φ)) :=
-    Nat.mul_add_mul_le_mul_iff_div_mul_le_sub hb
+  set ε : ℝ := (min ρ 1 - 7 / 8) / 2 with hε_def
+  have hε0 : 0 < ε := by linarith [lt_min hρ (by norm_num : (7 / 8 : ℝ) < 1)]
+  have hε1 : ε < 1 / 8 := by linarith [min_le_right ρ 1]
+  obtain ⟨a, b, hb, hsa, haρ⟩ := exists_nat_div_nat_btwn (by linarith : (0 : ℝ) < ρ)
+    (by linarith [min_le_left ρ 1] : 7 / 8 + ε < ρ)
   have hu : ComputableInPolyTime (fun φ : CNF ℕ => φ.countUnsat fun v => decide (v ∈ A φ))
-      encCNF encNat :=
-    unary_to_binary.comp (by polytime)
+      encCNF encNat := unary_to_binary.comp (by polytime)
   refine (GapMaxExactThreeSAT_one_npHard hε0 hε1).P_eq_NP_of_mem_PromiseP (mem_PromiseP_iff.2
     ⟨fun φ => decide (a * φ.length + b * φ.countUnsat (fun v => decide (v ∈ A φ)) ≤ b * φ.length),
-      by polytime, fun φ hφ => ?_, fun φ hφ => ?_⟩) enc
-  · obtain ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
-    exact decide_eq_true ((hiff φ).2 <|
-      (mul_le_mul_of_nonneg_right haρ.le (Nat.cast_nonneg _)).trans (happrox φ hdist hsat))
-  · obtain ⟨_, hval⟩ := (mem_no_GapMaxExactThreeSAT (by linarith)).1 hφ
-    refine decide_eq_false fun h => ?_
-    have hpos : (0 : ℝ) < φ.length := Nat.cast_pos.2 (CNF.length_pos_of_unsatVal_pos (by linarith))
-    have hle := (le_div_iff₀ hpos).1 (CNF.unsatVal_le φ (fun v => decide (v ∈ A φ)))
-    nlinarith [(hiff φ).1 h]
+      by polytime,
+      fun φ hφ => let ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
+        decide_eq_true ((Nat.mul_add_mul_le_mul_iff_div_mul_le_sub hb).2 <|
+          (mul_le_mul_of_nonneg_right haρ.le (Nat.cast_nonneg _)).trans (happrox φ hdist hsat)),
+      fun φ hφ => decide_eq_false fun h => by
+        obtain ⟨_, hval⟩ := (mem_no_GapMaxExactThreeSAT (by linarith)).1 hφ
+        have hpos : (0 : ℝ) < φ.length :=
+          Nat.cast_pos.2 (CNF.length_pos_of_unsatVal_pos (by linarith))
+        have hle := (le_div_iff₀ hpos).1 (CNF.unsatVal_le φ (fun v => decide (v ∈ A φ)))
+        nlinarith [(Nat.mul_add_mul_le_mul_iff_div_mul_le_sub (K := ℝ) hb).1 h]⟩) enc
 
 /-! ### Non-vacuity and boundary witnesses -/
 
@@ -237,10 +213,10 @@ private example :
     · simpa [hcount, all8] using all8.unsatVal_le (fun _ => false)
     · simp [hcount, all8]
   refine ⟨mem_yes_GapMaxExactThreeSAT_one.2 ⟨by decide, ⟨fun _ => true, by decide⟩⟩,
-    (mem_no_GapMaxExactThreeSAT (by norm_num)).2 ⟨by decide, by rw [hval]; norm_num⟩,
-    fun h => ?_, ?_⟩
-  · have h0 := (CNF.unsatVal_eq_zero_iff all8).2 (mem_yes_GapMaxExactThreeSAT_one.1 h).2
-    linarith
+    (mem_no_GapMaxExactThreeSAT (by norm_num)).2 ⟨by decide, by linarith⟩,
+    fun h => by
+      linarith [(CNF.unsatVal_eq_zero_iff all8).2 (mem_yes_GapMaxExactThreeSAT_one.1 h).2],
+    ?_⟩
   · ext φ
     simp only [GapMaxExactThreeSAT, PromiseProblem.no_restrict, Set.mem_inter_iff,
       PromiseProblem.mem_no_gapMax, Set.mem_empty_iff_false, iff_false, not_and]

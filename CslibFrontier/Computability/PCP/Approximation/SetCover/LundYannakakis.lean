@@ -99,8 +99,7 @@ theorem four_le_logGapThreshold (c : ℝ) (p m cardGamma : ℕ) :
 
 private theorem le_mul_of_ceil_succ_le {x a : ℝ} {t : ℕ} (ha : 0 < a)
     (ht : Nat.ceil (max x 0 / a) + 1 ≤ t) : x ≤ a * t := by
-  have hdiv : max x 0 / a ≤ t :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_trans (Nat.le_add_right _ 1) ht)
+  have hdiv : max x 0 / a ≤ t := (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_of_succ_le ht)
   exact (le_max_left x 0).trans ((div_le_iff₀ ha).1 hdiv |>.trans_eq (mul_comm _ _))
 
 private theorem logGapThreshold_spec {c : ℝ} {p m cardGamma t : ℕ}
@@ -111,98 +110,82 @@ private theorem logGapThreshold_spec {c : ℝ} {p m cardGamma t : ℕ}
         Real.log ((Nat.clog 2 (2 * cardGamma + 1) + 1 : ℕ) : ℝ)) +
         Real.log ((t : ℝ) + 1) + t * Real.log 2) ≤ (t : ℝ) / 4 := by
   have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hgap : 0 < 1 - 4 * Real.log 2 * c := by
-    have := (lt_div_iff₀ (by positivity)).1 hc
-    linarith
-  let δ : ℝ := (1 - 4 * Real.log 2 * c) / (8 * c)
-  have hδ : 0 < δ := by positivity
-  have hα : 0 < δ / 2 := by positivity
-  have htT0 : Nat.ceil (max (δ / 2 - 1 - Real.log (δ / 2)) 0 / (δ / 2)) + 1 ≤ t :=
-    (le_max_right 4 _).trans ((le_max_left _ _).trans ht)
-  have htT1 : Nat.ceil (1 / (c * Real.log 2)) + 1 ≤ t :=
-    (le_max_left _ _).trans ((le_max_right _ _).trans ht)
-  have htT2 : Nat.ceil (max ((p : ℝ) * Real.log m +
-      Real.log ((Nat.clog 2 (2 * cardGamma + 1) + 1 : ℕ) : ℝ)) 0 / δ) + 1 ≤ t :=
-    (le_max_right _ _).trans ((le_max_right _ _).trans ht)
-  refine ⟨(four_le_logGapThreshold c p m cardGamma).trans ht, ?_, ?_⟩
+  have hgap : 0 < 1 - 4 * Real.log 2 * c := by nlinarith [(lt_div_iff₀ (by positivity)).1 hc]
+  obtain ⟨⟨ht4, htT0⟩, htT1, htT2⟩ := by simpa only [logGapThreshold, max_le_iff] using ht
+  set δ : ℝ := (1 - 4 * Real.log 2 * c) / (8 * c)
+  refine ⟨ht4, ?_, ?_⟩
   · have ht1 : 1 / (c * Real.log 2) < t :=
       (Nat.le_ceil _).trans_lt (by exact_mod_cast Nat.lt_of_succ_le htT1)
-    linarith [(div_lt_iff₀ (mul_pos hc0 hlog2)).1 ht1]
-  · have h1 := Real.log_le_sub_one_of_pos (mul_pos hα (by positivity : (0 : ℝ) < t + 1))
-    rw [Real.log_mul hα.ne' (by positivity)] at h1
-    have hlogt : Real.log ((t : ℝ) + 1) ≤ δ * t := by
-      have := le_mul_of_ceil_succ_le hα htT0
-      linarith
-    have hBt := le_mul_of_ceil_succ_le hδ htT2
-    calc c * (_ + Real.log ((t : ℝ) + 1) + t * Real.log 2)
-        ≤ c * (2 * δ * t + t * Real.log 2) := mul_le_mul_of_nonneg_left (by linarith) hc0.le
-      _ = (t : ℝ) / 4 := by
-        dsimp only [δ]
-        field_simp [hc0.ne']
-        ring
-
-private theorem log_gap_ratio_bounds {c : ℝ} (hc0 : 0 < c) {t m len p A₀ : ℕ}
-    (hm : 0 < m) (hlow_len : 2 ^ t ≤ len) (hup_len : len ≤ m ^ p * (2 ^ t * (t * A₀ + 1)))
-    (hlog_low : 1 < c * (t * Real.log 2))
-    (hlog_high : c * ((p : ℝ) * Real.log m + Real.log ((A₀ + 1 : ℕ) : ℝ) +
-      Real.log ((t : ℝ) + 1) + t * Real.log 2) ≤ (t : ℝ) / 4) :
-    1 < c * Real.log len ∧ c * Real.log len ≤ (t : ℝ) / 4 := by
-  have hlow_real : (2 : ℝ) ^ t ≤ len := by exact_mod_cast hlow_len
-  have hlen_pos : (0 : ℝ) < len := lt_of_lt_of_le (by positivity) hlow_real
-  have hlog_ge : t * Real.log 2 ≤ Real.log len := by real_log [hlow_real]
-  have hup_nat : len ≤ m ^ p * (2 ^ t * ((t + 1) * (A₀ + 1))) :=
-    hup_len.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by
-      rw [add_mul, mul_add, one_mul, mul_one]
-      omega)))
-  have hup_real : (len : ℝ) ≤ (m : ℝ) ^ p * ((2 : ℝ) ^ t * (((t : ℝ) + 1) * ((A₀ + 1 : ℕ) : ℝ))) :=
-    by exact_mod_cast hup_nat
-  have hm_pos : (0 : ℝ) < m := by exact_mod_cast hm
-  have hA_pos : (0 : ℝ) < ((A₀ + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos A₀
-  have hlog_le : Real.log len ≤ ((p : ℝ) * Real.log m + Real.log ((A₀ + 1 : ℕ) : ℝ)) +
-      Real.log ((t : ℝ) + 1) + t * Real.log 2 := by real_log [hup_real]
-  exact ⟨hlog_low.trans_le (mul_le_mul_of_nonneg_left hlog_ge hc0.le),
-    (mul_le_mul_of_nonneg_left hlog_le hc0.le).trans (by simpa only [add_assoc] using hlog_high)⟩
+    linarith [(div_lt_iff₀ (by positivity : 0 < c * Real.log 2)).1 ht1]
+  · have h1 := Real.log_le_sub_one_of_pos (by positivity : 0 < δ / 2 * ((t : ℝ) + 1))
+    rw [Real.log_mul (by positivity) (by positivity)] at h1
+    have hlogt := le_mul_of_ceil_succ_le (by positivity) htT0
+    have hBt := le_mul_of_ceil_succ_le (by positivity) htT2
+    have hδeq : δ * (8 * c) = 1 - 4 * Real.log 2 * c := div_mul_cancel₀ _ (by positivity)
+    nlinarith
 
 private theorem exists_log_gap_aux {β γ : Type}
-    [Fintype γ] [DecidableEq γ]
-    {Sys : Type} (groundLen optCost : Sys → ℕ)
-    (Coverable : Sys → Prop) (memYes memNo : Sys → ℕ → (Sys → ℝ) → Prop)
-    (hYes_iff : ∀ X k r, memYes X k r ↔ Coverable X ∧ optCost X ≤ k)
-    (hNo_iff : ∀ X k r, memNo X k r ↔ Coverable X ∧ r X * k ≤ optCost X ∧ (k : ℝ) < r X * k)
+    [Fintype β] [Fintype γ] [DecidableEq γ]
+    {Sys Inst : Type} (groundLen optCost : Sys → ℕ)
+    (Coverable : Sys → Prop) (mkInst : Sys → ℕ → Inst)
+    (GapFn : (Sys → ℝ) → PromiseProblem Inst)
+    (hYes_iff : ∀ X k r, mkInst X k ∈ (GapFn r).yes ↔ Coverable X ∧ optCost X ≤ k)
+    (hNo_iff : ∀ X k r,
+      mkInst X k ∈ (GapFn r).no ↔ Coverable X ∧ r X * k ≤ optCost X ∧ (k : ℝ) < r X * k)
     {c : ℝ} (hc0 : 0 < c) (hc : c < 1 / (4 * Real.log 2))
     (g : Graph (β → γ)) (hm : 0 < List.length g.edges) (p : ℕ)
-    (sys : PartitionGadget γ → Sys)
-    (hcov : ∀ G, Coverable (sys G))
-    (hlow : ∀ G, G.size ≤ groundLen (sys G))
-    (hup : ∀ G, groundLen (sys G) ≤ List.length g.edges ^ p * G.size)
-    (hcomplete : ∀ G, 1 ≤ 1 - ConstraintGraph.unsatVal (g.toGraph projectionEval) →
-      optCost (sys G) ≤ 2 * List.length g.edges)
-    (hsound : ∀ (G : PartitionGadget γ) {t : ℕ}, 0 < t → G.Separates t →
-      ∀ {ρ : ℝ}, (optCost (sys G) : ℝ) ≤ ρ * (2 * List.length g.edges) →
+    (mkSys : List β → List γ → PartitionGadget γ → Sys)
+    (hcov : ∀ {bs gs} (G : PartitionGadget γ),
+      (∀ a, a ∈ bs) → (∀ b, b ∈ gs) → Coverable (mkSys bs gs G))
+    (hlow : ∀ {bs gs} (G : PartitionGadget γ), G.size ≤ groundLen (mkSys bs gs G))
+    (hup : ∀ {bs gs} (G : PartitionGadget γ),
+      groundLen (mkSys bs gs G) ≤ List.length g.edges ^ p * G.size)
+    (hcomplete : ∀ {bs gs} (G : PartitionGadget γ), (∀ a, a ∈ bs) → (∀ b, b ∈ gs) →
+      1 ≤ 1 - ConstraintGraph.unsatVal (g.toGraph projectionEval) →
+      optCost (mkSys bs gs G) ≤ 2 * List.length g.edges)
+    (hsound : ∀ {bs gs} (G : PartitionGadget γ) {t : ℕ},
+      (∀ a, a ∈ bs) → (∀ b, b ∈ gs) → 0 < t → G.Separates t →
+      ∀ {ρ : ℝ}, (optCost (mkSys bs gs G) : ℝ) ≤ ρ * (2 * List.length g.edges) →
         (1 - 2 * ρ / t) * (4 / (t : ℝ) ^ 2) ≤
           1 - ConstraintGraph.unsatVal (g.toGraph projectionEval))
     {t : ℕ} (ht : logGapThreshold c p g.edges.length (Fintype.card γ) ≤ t) :
     4 ≤ t ∧ ∃ G : PartitionGadget γ, G.Separates t ∧
       G.size = 2 ^ t * (t * Nat.clog 2 (2 * Fintype.card γ + 1) + 1) ∧
-      Coverable (sys G) ∧
+      let bs : List β := Finset.univ.toList
+      let gs : List γ := Finset.univ.toList
+      let S := mkSys bs gs G
+      let k := 2 * List.length g.edges
+      Coverable S ∧
       (1 ≤ 1 - ConstraintGraph.unsatVal (g.toGraph projectionEval) →
-        memYes (sys G) (2 * List.length g.edges) (fun Y => c * Real.log (groundLen Y))) ∧
+        mkInst S k ∈ (GapFn fun Y => c * Real.log (groundLen Y)).yes) ∧
       (1 - ConstraintGraph.unsatVal (g.toGraph projectionEval) ≤ 1 / (t : ℝ) ^ 2 →
-        memNo (sys G) (2 * List.length g.edges) (fun Y => c * Real.log (groundLen Y))) := by
+        mkInst S k ∈ (GapFn fun Y => c * Real.log (groundLen Y)).no) := by
+  let bs : List β := Finset.univ.toList
+  let gs : List γ := Finset.univ.toList
+  have hbs (a : β) : a ∈ bs := Finset.mem_toList.2 (Finset.mem_univ a)
+  have hgs (b : γ) : b ∈ gs := Finset.mem_toList.2 (Finset.mem_univ b)
   obtain ⟨ht4, hlog_low, hlog_high⟩ := logGapThreshold_spec hc0 hc ht
   obtain ⟨G, hsep, hGsize⟩ := exists_small_partitionGadget γ t
-  refine ⟨ht4, G, hsep, hGsize, hcov G,
-    fun hyes => (hYes_iff ..).2 ⟨hcov G, hcomplete G hyes⟩, fun hno => ?_⟩
-  obtain ⟨hratio_gt, hratio_le⟩ := log_gap_ratio_bounds hc0 hm
-    ((hGsize ▸ Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans (hlow G))
-    (hGsize ▸ hup G) hlog_low (by simpa only [add_assoc] using hlog_high)
-  refine (hNo_iff ..).2 ⟨hcov G, ?_,
-    lt_mul_of_one_lt_left (by exact_mod_cast (by omega : 0 < 2 * g.edges.length)) hratio_gt⟩
-  by_contra hlt
-  push Not at hlt
-  push_cast at hlt
-  have hsound' := hsound G (by omega) hsep (ρ := c * Real.log (groundLen (sys G))) hlt.le
-  exact absurd (hsound'.trans hno) (not_le_of_gt (one_div_sq_lt_gap (by omega) (by linarith)))
+  let S := mkSys bs gs G
+  let A₀ := Nat.clog 2 (2 * Fintype.card γ + 1)
+  refine ⟨ht4, G, hsep, hGsize, hcov G hbs hgs,
+    fun hyes => (hYes_iff ..).2 ⟨hcov G hbs hgs, hcomplete G hbs hgs hyes⟩, fun hno => ?_⟩
+  have hlow_real : (2 : ℝ) ^ t ≤ groundLen S := by
+    exact_mod_cast (hGsize ▸ Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans (hlow G)
+  have hlen_pos : (0 : ℝ) < groundLen S := lt_of_lt_of_le (by positivity) hlow_real
+  have hlog_ge : t * Real.log 2 ≤ Real.log (groundLen S) := by real_log [hlow_real]
+  have hup_real : (groundLen S : ℝ) ≤
+      (g.edges.length : ℝ) ^ p * ((2 : ℝ) ^ t * (((t : ℝ) + 1) * ((A₀ + 1 : ℕ) : ℝ))) := by
+    exact_mod_cast (hGsize ▸ hup G).trans
+      (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by nlinarith)))
+  have hlog_le : Real.log (groundLen S) ≤
+      ((p : ℝ) * Real.log g.edges.length + Real.log ((A₀ + 1 : ℕ) : ℝ)) +
+      Real.log ((t : ℝ) + 1) + t * Real.log 2 := by real_log [hup_real]
+  refine (hNo_iff ..).2 ⟨hcov G hbs hgs, ?_, lt_mul_of_one_lt_left (by positivity) (by nlinarith)⟩
+  by_contra! hlt
+  exact absurd ((hsound G hbs hgs (by omega) hsep
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hlt.le)).trans hno)
+    (not_le_of_gt (one_div_sq_lt_gap (by omega) (by nlinarith)))
 
 /-- **Per-instance logarithmic gap for weighted Set Cover (`c * ln n`)** for any `0 < c < 1 /
 (4 * log 2)` and any separation parameter `t ≥ logGapThreshold c 1 g.edges.length |γ|` (using the
@@ -229,24 +212,16 @@ theorem exists_weightedSetCover_log_gap {β γ : Type} [Fintype β] [Nonempty β
       (1 - ConstraintGraph.unsatVal (g.toGraph projectionEval) ≤ 1 / (t : ℝ) ^ 2 →
         (⟨W, k⟩ : WeightedSetCoverInstance) ∈
           (GapWeightedSetCoverFn fun X => c * Real.log (List.length X.ground)).no) := by
-  let bs : List β := Finset.univ.toList
-  let gs : List γ := Finset.univ.toList
-  have hbs (a : β) : a ∈ bs := Finset.mem_toList.2 (Finset.mem_univ a)
-  have hgs (b : γ) : b ∈ gs := Finset.mem_toList.2 (Finset.mem_univ b)
   obtain ⟨ht4, G, hsep, hGsize, hcov, hyes, hno⟩ := exists_log_gap_aux
     (fun X => X.ground.length) WeightedSetSystem.optCoverWeight
-    WeightedSetSystem.Coverable
-    (fun X k r => (⟨X, k⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCoverFn r).yes)
-    (fun X k r => (⟨X, k⟩ : WeightedSetCoverInstance) ∈ (GapWeightedSetCoverFn r).no)
+    WeightedSetSystem.Coverable WeightedSetCoverInstance.mk GapWeightedSetCoverFn
     (fun _ _ _ => mem_yes_GapWeightedSetCoverFn) (fun _ _ _ => mem_no_GapWeightedSetCoverFn)
-    hc0 hc g hm 1 (fun G => weightedSetSystemOf bs gs (Classical.arbitrary γ) G g)
-    (fun G => weightedSetSystemOf_coverable hbs hgs G g)
-    (fun G => by
-      rw [weightedSetSystemOf_ground_length]
-      exact Nat.le_mul_of_pos_left _ hm)
-    (fun G => by rw [pow_one, weightedSetSystemOf_ground_length])
-    (fun G h => weightedSetSystemOf_complete hbs hgs G g h)
-    (fun G _ ht hs _ hwt => weightedSetSystemOf_sound hbs hgs ht hs hm hwt) ht
+    hc0 hc g hm 1 (fun bs gs G => weightedSetSystemOf bs gs (Classical.arbitrary γ) G g)
+    (fun _ hbs hgs => weightedSetSystemOf_coverable hbs hgs _ _)
+    (fun _ => weightedSetSystemOf_ground_length.symm ▸ Nat.le_mul_of_pos_left _ hm)
+    (fun _ => by rw [pow_one, weightedSetSystemOf_ground_length])
+    (fun _ hbs hgs => weightedSetSystemOf_complete hbs hgs _ _)
+    (fun _ _ hbs hgs ht hs _ => weightedSetSystemOf_sound hbs hgs ht hs hm) ht
   exact ⟨ht4, G, hsep, hGsize, hcov, hyes, hno⟩
 
 /-- **Per-instance logarithmic gap for unweighted Set Cover (`c * ln n`)** for any `0 < c < 1 /
@@ -273,20 +248,15 @@ theorem exists_setCover_log_gap {β γ : Type} [Fintype β] [Nonempty β]
       (1 - ConstraintGraph.unsatVal (g.toGraph projectionEval) ≤ 1 / (t : ℝ) ^ 2 →
         (⟨S, k⟩ : SetCoverInstance) ∈
           (GapSetCoverFn fun X => c * Real.log (List.length X.ground)).no) := by
-  let bs : List β := Finset.univ.toList
-  let gs : List γ := Finset.univ.toList
-  have hbs (a : β) : a ∈ bs := Finset.mem_toList.2 (Finset.mem_univ a)
-  have hgs (b : γ) : b ∈ gs := Finset.mem_toList.2 (Finset.mem_univ b)
   obtain ⟨ht4, G, hsep, hGsize, hcov, hyes, hno⟩ := exists_log_gap_aux
     (fun X => X.ground.length) SetSystem.optCoverSize SetSystem.Coverable
-    (fun X k r => (⟨X, k⟩ : SetCoverInstance) ∈ (GapSetCoverFn r).yes)
-    (fun X k r => (⟨X, k⟩ : SetCoverInstance) ∈ (GapSetCoverFn r).no)
+    SetCoverInstance.mk GapSetCoverFn
     (fun _ _ _ => mem_yes_GapSetCoverFn) (fun _ _ _ => mem_no_GapSetCoverFn)
-    hc0 hc g hm 3 (fun G => setSystemOf bs gs (Classical.arbitrary γ) G g)
-    (fun G => setSystemOf_coverable hbs hgs G g)
+    hc0 hc g hm 3 (fun bs gs G => setSystemOf bs gs (Classical.arbitrary γ) G g)
+    (fun _ hbs hgs => setSystemOf_coverable hbs hgs _ _)
     (fun _ => setSystemOf_ground_length_ge hm) (fun _ => setSystemOf_ground_length_le)
-    (fun G h => setSystemOf_complete hbs hgs G g h)
-    (fun G _ ht hs _ hcard => setSystemOf_sound hbs hgs ht hs hm hcard) ht
+    (fun _ hbs hgs => setSystemOf_complete hbs hgs _ _)
+    (fun _ _ hbs hgs ht hs _ => setSystemOf_sound hbs hgs ht hs hm) ht
   exact ⟨ht4, G, hsep, hGsize, hcov, hyes, hno⟩
 
 end LogGap

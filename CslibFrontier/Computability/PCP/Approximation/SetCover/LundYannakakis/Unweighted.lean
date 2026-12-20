@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis.Model
-import Mathlib.Data.List.GetD
 
 /-!
 # Unweighted Set Cover reduction from Label Cover
@@ -74,11 +73,10 @@ private theorem unweightedSideInfo_hasAll {α : Type} {verts : List ℕ} {labels
     (hlabels : ∀ a, a ∈ labels) (deg : ℕ → ℕ) (hdeg_pos : ∀ v ∈ verts, 0 < deg v) :
     (unweightedSideInfo verts labels deg hdeg_pos).HasAll := by
   intro v hv r hr a
-  have hmem : (v, r, a) ∈ verts.flatMap fun v =>
-      (List.range (deg v)).flatMap fun r => labels.map fun a => (v, r, a) :=
+  obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.1 (show (v, r, a) ∈ verts.flatMap fun v =>
+      (List.range (deg v)).flatMap fun r => labels.map fun a => (v, r, a) from
     List.mem_flatMap.2 ⟨v, List.mem_toFinset.1 hv,
-      List.mem_flatMap.2 ⟨r, List.mem_range.2 hr, List.mem_map.2 ⟨a, hlabels a, rfl⟩⟩⟩
-  obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.1 hmem
+      List.mem_flatMap.2 ⟨r, List.mem_range.2 hr, List.mem_map.2 ⟨a, hlabels a, rfl⟩⟩⟩)
   exact ⟨⟨k, hk⟩, by simp [unweightedSideInfo, hget]⟩
 
 /-- Ground elements for the unweighted Set Cover reduction: quadruples `(e, x, r₁, r₂)` encoded as
@@ -157,15 +155,13 @@ private theorem mem_unweightedLeftSet {fallback : γ} {G : PartitionGadget γ} {
     Nat.pair (Nat.pair e x) (Nat.pair r₁ r₂) ∈ unweightedLeftSet fallback G g u r₁' a ↔
       g.edges[e].src = u ∧ r₁ = r₁' ∧ G.mem x (g.edges[e].constraint a) = false := by
   dsimp only [unweightedLeftSet]
-  refine (mem_edgeFilter_flatMap g fallback Edge.src u
-    (fun e d => ((List.range G.size).filter fun x => !G.mem x (d.constraint a)).flatMap fun x =>
-      (List.range (degR g d.dst)).map fun r₂ => Nat.pair (Nat.pair e x) (Nat.pair r₁' r₂))
-    (Nat.pair (Nat.pair e x) (Nat.pair r₁ r₂))).trans ?_
-  simp only [List.mem_flatMap, List.mem_filter, List.mem_range, Bool.not_eq_true', List.mem_map]
-  refine ⟨fun ⟨_, _, hsrc, _, ⟨_, hx'⟩, _, _, hp⟩ => ?_,
-    fun ⟨hsrc, h, hmem⟩ => h ▸ ⟨e, he, hsrc, x, ⟨hx, hmem⟩, r₂, hr₂, rfl⟩⟩
-  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := by simpa only [Nat.pair_eq_pair] using hp
-  exact ⟨hsrc, rfl, hx'⟩
+  rw [mem_edgeFilter_flatMap g fallback Edge.src u (fun e d =>
+    ((List.range G.size).filter fun x => !G.mem x (d.constraint a)).flatMap fun x =>
+      (List.range (degR g d.dst)).map fun r₂ => Nat.pair (Nat.pair e x) (Nat.pair r₁' r₂))]
+  simp only [List.mem_flatMap, List.mem_filter, List.mem_range, Bool.not_eq_true', List.mem_map,
+    Nat.pair_eq_pair]
+  exact ⟨fun ⟨_, _, hsrc, _, ⟨_, hx'⟩, _, _, ⟨rfl, rfl⟩, hr, rfl⟩ => ⟨hsrc, hr.symm, hx'⟩,
+    fun ⟨hsrc, h, hmem⟩ => ⟨e, he, hsrc, x, ⟨hx, hmem⟩, r₂, hr₂, ⟨rfl, rfl⟩, h.symm, rfl⟩⟩
 
 private theorem mem_unweightedRightSet {fallback : γ} {G : PartitionGadget γ} {g : Graph (β → γ)}
     {v r₂' : ℕ} {b : γ} {e x r₁ r₂ : ℕ} (he : e < g.edges.length) (hx : x < G.size)
@@ -173,15 +169,12 @@ private theorem mem_unweightedRightSet {fallback : γ} {G : PartitionGadget γ} 
     Nat.pair (Nat.pair e x) (Nat.pair r₁ r₂) ∈ unweightedRightSet fallback G g v r₂' b ↔
       g.edges[e].dst = v ∧ r₂ = r₂' ∧ G.mem x b = true := by
   dsimp only [unweightedRightSet]
-  refine (mem_edgeFilter_flatMap g fallback Edge.dst v
-    (fun e d => ((List.range G.size).filter fun x => G.mem x b).flatMap fun x =>
-      (List.range (degL g d.src)).map fun r₁ => Nat.pair (Nat.pair e x) (Nat.pair r₁ r₂'))
-    (Nat.pair (Nat.pair e x) (Nat.pair r₁ r₂))).trans ?_
-  simp only [List.mem_flatMap, List.mem_filter, List.mem_range, List.mem_map]
-  refine ⟨fun ⟨_, _, hdst, _, ⟨_, hx'⟩, _, _, hp⟩ => ?_,
-    fun ⟨hdst, h, hmem⟩ => h ▸ ⟨e, he, hdst, x, ⟨hx, hmem⟩, r₁, hr₁, rfl⟩⟩
-  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := by simpa only [Nat.pair_eq_pair] using hp
-  exact ⟨hdst, rfl, hx'⟩
+  rw [mem_edgeFilter_flatMap g fallback Edge.dst v (fun e d =>
+    ((List.range G.size).filter fun x => G.mem x b).flatMap fun x =>
+      (List.range (degL g d.src)).map fun r₁ => Nat.pair (Nat.pair e x) (Nat.pair r₁ r₂'))]
+  simp only [List.mem_flatMap, List.mem_filter, List.mem_range, List.mem_map, Nat.pair_eq_pair]
+  exact ⟨fun ⟨_, _, hdst, _, ⟨_, hx'⟩, _, _, ⟨rfl, rfl⟩, rfl, hr⟩ => ⟨hdst, hr.symm, hx'⟩,
+    fun ⟨hdst, h, hmem⟩ => ⟨e, he, hdst, x, ⟨hx, hmem⟩, r₁, hr₁, ⟨rfl, rfl⟩, rfl, h.symm⟩⟩
 
 /-- Upper bound on the ground universe length of `setSystemOf`. -/
 theorem setSystemOf_ground_length_le {bs : List β} {gs : List γ} {fallback : γ}
@@ -189,31 +182,24 @@ theorem setSystemOf_ground_length_le {bs : List β} {gs : List γ} {fallback : �
     (setSystemOf bs gs fallback G g).ground.length ≤ g.edges.length ^ 3 * G.size := by
   simp only [setSystemOf, unweightedGround, List.length_flatMap, List.length_map,
     List.length_range, List.map_const', List.sum_replicate, smul_eq_mul]
-  refine (List.sum_le_sum fun e _ => (Nat.mul_le_mul_left G.size (Nat.mul_le_mul
-    List.countP_le_length List.countP_le_length))).trans_eq ?_
-  simp only [List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
-  ring
+  exact (List.sum_le_sum fun _ _ => Nat.mul_le_mul_left _ (Nat.mul_le_mul
+    List.countP_le_length List.countP_le_length)).trans_eq (by
+      simp only [List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
+      ring)
 
 /-- Lower bound on the ground universe length of `setSystemOf` when `g` has at least one edge. -/
 theorem setSystemOf_ground_length_ge {bs : List β} {gs : List γ} {fallback : γ}
     {G : PartitionGadget γ} {g : Graph (β → γ)} (hm : 0 < g.edges.length) :
     G.size ≤ (setSystemOf bs gs fallback G g).ground.length := by
-  have hr₁ : 0 < degL g g.edges[0].src :=
-    degL_pos_of_mem (mem_leftVertices.2 ⟨g.edges[0], List.getElem_mem hm, rfl⟩)
-  have hr₂ : 0 < degR g g.edges[0].dst :=
-    degR_pos_of_mem (mem_rightVertices.2 ⟨g.edges[0], List.getElem_mem hm, rfl⟩)
-  let f (x : Fin G.size) : ℕ := Nat.pair (Nat.pair 0 x.val) (Nat.pair 0 0)
-  have hinj : Function.Injective f := fun _ _ h =>
-    Fin.ext (Nat.pair_eq_pair.1 (Nat.pair_eq_pair.1 h).1).2
-  calc G.size = (Finset.univ.image f).card := by
-        rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
-    _ ≤ (setSystemOf bs gs fallback G g).ground.toFinset.card := Finset.card_le_card fun z hz => by
-        obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hz
-        refine List.mem_toFinset.2
-          (mem_unweightedGround.2 ⟨0, hm, x.val, x.isLt, 0, ?_, 0, ?_, rfl⟩)
-        · rwa [List.getD_eq_getElem _ _ hm]
-        · rwa [List.getD_eq_getElem _ _ hm]
-    _ ≤ (setSystemOf bs gs fallback G g).ground.length := List.toFinset_card_le _
+  simp only [setSystemOf, unweightedGround, List.length_flatMap, List.length_map,
+    List.length_range, List.map_const', List.sum_replicate, smul_eq_mul]
+  have hr₁ := degL_pos_of_mem (mem_leftVertices.2 ⟨g.edges[0], List.getElem_mem hm, rfl⟩)
+  have hr₂ := degR_pos_of_mem (mem_rightVertices.2 ⟨g.edges[0], List.getElem_mem hm, rfl⟩)
+  have hmem := List.le_sum_of_mem (List.mem_map_of_mem (f := fun e =>
+    G.size * (degL g (g.edges.getD e ⟨0, 0, fun _ => fallback⟩).src *
+      degR g (g.edges.getD e ⟨0, 0, fun _ => fallback⟩).dst)) (List.mem_range.2 hm))
+  exact (Nat.le_mul_of_pos_right G.size (by positivity : 0 < degL g _ * degR g _)).trans
+    (by simpa [hm] using hmem)
 
 /-- Positivity of the ground universe length of `setSystemOf` for nonempty graphs and gadgets. -/
 theorem setSystemOf_ground_length_pos {bs : List β} {gs : List γ} {fallback : γ}
@@ -230,9 +216,7 @@ private theorem unweightedSets_getElem_left (bs : List β) (gs : List γ) (fallb
       unweightedLeftSet fallback G g (unweightedLeftItems bs g)[k].1
         (unweightedLeftItems bs g)[k].2.1 (unweightedLeftItems bs g)[k].2.2 := by
   rw [Fin.getElem_fin]
-  simp only [hi, setSystemOf]
-  rw [List.getElem_append_left (by simp [k.isLt]), List.getElem_map]
-  rfl
+  simp [hi, setSystemOf, k.isLt]
 
 private theorem unweightedSets_getElem_right (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) (g : Graph (β → γ))
@@ -243,10 +227,7 @@ private theorem unweightedSets_getElem_right (bs : List β) (gs : List γ) (fall
       unweightedRightSet fallback G g (unweightedRightItems gs g)[k].1
         (unweightedRightItems gs g)[k].2.1 (unweightedRightItems gs g)[k].2.2 := by
   rw [Fin.getElem_fin]
-  simp only [hi, setSystemOf]
-  rw [List.getElem_append_right (by simp), List.getElem_map]
-  simp only [List.length_map, Nat.add_sub_cancel_left]
-  rfl
+  simp [hi, setSystemOf]
 
 private abbrev unweightedModel (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) (g : Graph (β → γ)) : BipartiteCoverModel g G where
@@ -266,7 +247,7 @@ private abbrev unweightedModel (bs : List β) (gs : List γ) (fallback : γ)
   weight_right _ := rfl
   ground_elim z hz := by
     obtain ⟨e, he, x, hx, r₁, hr₁, r₂, hr₂, rfl⟩ := mem_unweightedGround.1 hz
-    rw [List.getD_eq_getElem _ _ he] at hr₁ hr₂
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem he, Option.getD_some] at hr₁ hr₂
     refine ⟨⟨e, he⟩, x, hx, r₁, hr₁, r₂, hr₂, fun k hsrc hr₁' hmem => ?_,
       fun k hdst hr₂' hmem => ?_⟩
     · rw [unweightedSets_getElem_left bs gs fallback G g k rfl]
@@ -275,8 +256,8 @@ private abbrev unweightedModel (bs : List β) (gs : List γ) (fallback : γ)
       exact (mem_unweightedRightSet he hx hr₁).2 ⟨hdst.symm, hr₂'.symm, hmem⟩
   ground_intro e x hx r₁ hr₁ r₂ hr₂ := by
     refine ⟨Nat.pair (Nat.pair e.val x) (Nat.pair r₁ r₂), mem_unweightedGround.2
-      ⟨e.val, e.isLt, x, hx, r₁, by rwa [List.getD_eq_getElem _ _ e.isLt],
-        r₂, by rwa [List.getD_eq_getElem _ _ e.isLt], rfl⟩,
+      ⟨e.val, e.isLt, x, hx, r₁, by simpa [e.isLt, unweightedSideInfo] using hr₁,
+        r₂, by simpa [e.isLt, unweightedSideInfo] using hr₂, rfl⟩,
       fun k hmem => ?_, fun k hmem => ?_⟩
     · rw [unweightedSets_getElem_left bs gs fallback G g k rfl] at hmem
       obtain ⟨h, r, b⟩ := (mem_unweightedLeftSet e.isLt hx hr₂).1 hmem
@@ -304,12 +285,9 @@ theorem setSystemOf_complete [DecidableEq γ]
     (hsat : 1 ≤ 1 - (g.toGraph projectionEval).unsatVal) :
     (setSystemOf bs gs fallback G g).optCoverSize ≤ 2 * g.edges.length := by
   obtain ⟨C, hC, hcard⟩ := (unweightedModel bs gs fallback G g).complete
-    (unweightedSideInfo_hasAll hbs_all (degL g) (fun _ => degL_pos_of_mem))
-    (unweightedSideInfo_hasAll hgs_all (degR g) (fun _ => degR_pos_of_mem)) hsat
-  dsimp only [unweightedModel] at hC hcard
-  refine (SetSystem.optCoverSize_le hC).trans ?_
-  rw [Finset.card_eq_sum_ones]
-  exact hcard
+    (unweightedSideInfo_hasAll hbs_all _ fun _ => degL_pos_of_mem)
+    (unweightedSideInfo_hasAll hgs_all _ fun _ => degR_pos_of_mem) hsat
+  exact (SetSystem.optCoverSize_le hC).trans (by simpa [unweightedModel] using hcard)
 
 /-- Soundness for an explicit cover `C` of `setSystemOf`. -/
 theorem setSystemOf_sound_of_isCover [DecidableEq γ] [Nonempty β] [Nonempty γ]
@@ -318,10 +296,9 @@ theorem setSystemOf_sound_of_isCover [DecidableEq γ] [Nonempty β] [Nonempty γ
     {C : Finset (Fin (setSystemOf bs gs fallback G g).sets.length)}
     (hC : (setSystemOf bs gs fallback G g).IsCover C)
     (hcard : (C.card : ℝ) ≤ ρ * (2 * g.edges.length)) :
-    (1 - 2 * ρ / t) * (4 / (t : ℝ) ^ 2) ≤ 1 - (g.toGraph projectionEval).unsatVal := by
-  refine (unweightedModel bs gs fallback G g).sound_of_isCover ht hsep hm hC ?_
-  dsimp only [unweightedModel]
-  rwa [← Finset.card_eq_sum_ones]
+    (1 - 2 * ρ / t) * (4 / (t : ℝ) ^ 2) ≤ 1 - (g.toGraph projectionEval).unsatVal :=
+  (unweightedModel bs gs fallback G g).sound_of_isCover ht hsep hm hC
+    (by simpa [unweightedModel] using hcard)
 
 /-- Soundness for the optimal cover size of `setSystemOf`. -/
 theorem setSystemOf_sound [DecidableEq γ] [Nonempty β] [Nonempty γ]
@@ -332,8 +309,7 @@ theorem setSystemOf_sound [DecidableEq γ] [Nonempty β] [Nonempty γ]
     (1 - 2 * ρ / t) * (4 / (t : ℝ) ^ 2) ≤ 1 - (g.toGraph projectionEval).unsatVal := by
   obtain ⟨C, hC, hCcard⟩ := SetSystem.exists_isCover_optCoverSize
     (setSystemOf_coverable hbs_all hgs_all G g)
-  rw [← hCcard] at hcard
-  exact setSystemOf_sound_of_isCover ht hsep hm hC hcard
+  exact setSystemOf_sound_of_isCover ht hsep hm hC (hCcard.symm ▸ hcard)
 
 end Combinatorial
 

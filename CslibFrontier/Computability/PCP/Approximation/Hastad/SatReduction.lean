@@ -16,11 +16,6 @@ import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Håstad's two-sided folded Long Code reduction from Label Cover to E3-CNF
@@ -149,18 +144,13 @@ def reduceSat {β γ : Type} [Fintype β] {q : ℕ}
 
 /-! ### Structural properties: nonemptiness and distinct variables -/
 
-private theorem foldArg_apply {α : Type} (x₀ : α) (g : α → Bool) (x : α) :
-    foldArg x₀ g x = g x + g x₀ := by
-  simp only [foldArg]
-  cases g x₀ <;> simp [Bool.add_eq_xor]
-
 private theorem foldArg_ne_add {β : Type} (x₀ : β) (g₁ h : β → Bool)
     (h0 : h ≠ 0) (h1 : h ≠ fun _ => true) :
     foldArg x₀ g₁ ≠ foldArg x₀ (g₁ + h) := by
   intro heq
   have hconst (x : β) : h x = h x₀ := by
     have hx := congrFun heq x
-    simp only [foldArg_apply, Pi.add_apply] at hx
+    simp only [foldArg, Pi.add_apply] at hx
     cases h1 : g₁ x <;> cases h2 : g₁ x₀ <;> cases h3 : h x <;> cases h4 : h x₀ <;>
       simp_all [Bool.add_eq_xor]
   cases hx₀ : h x₀
@@ -171,15 +161,13 @@ private theorem isExactThreeDistinct_emitClause {β γ : Type} [Fintype β] {q :
     {T : Tables β γ q} (hT : T.Valid) {leftPivot : β} {d : Edge (β → γ)} {a : ℕ}
     {f : γ → Bool} {r : β → Fin q} {g₁ : β → Bool} {c : Clause ℕ}
     (hc : emitClause T leftPivot d a f r g₁ = some c) : c.IsExactThreeDistinct := by
-  by_cases hdeg : satMask d.constraint f (maskOfDigit a r) = 0 ∨
-      satMask d.constraint f (maskOfDigit a r) = (fun _ => true)
-  · simp [emitClause, hdeg] at hc
-  · simp only [emitClause, hdeg, ↓reduceIte, Option.some.injEq] at hc
-    subst hc
-    rw [Clause.isExactThreeDistinct_iff]
-    refine ⟨_, _, _, rfl, rightVar_ne_leftVar _ _ _ _, rightVar_ne_leftVar _ _ _ _, fun heq => ?_⟩
-    exact foldArg_ne_add leftPivot g₁ _ (not_or.1 hdeg).1 (not_or.1 hdeg).2
-      (hT.leftIdx_injective (leftVar_inj heq).2)
+  simp only [emitClause] at hc
+  split_ifs at hc with hdeg
+  obtain rfl := Option.some.inj hc
+  rw [Clause.isExactThreeDistinct_iff]
+  exact ⟨_, _, _, rfl, rightVar_ne_leftVar _ _ _ _, rightVar_ne_leftVar _ _ _ _, fun heq =>
+    foldArg_ne_add leftPivot g₁ _ (not_or.1 hdeg).1 (not_or.1 hdeg).2
+      (hT.leftIdx_injective (leftVar_inj heq).2)⟩
 
 /-- Every clause emitted by `reduceSat` has three pairwise distinct variables. -/
 theorem isExactThreeDistinct_reduceSat {β γ : Type} [Fintype β] {q : ℕ}
@@ -188,13 +176,9 @@ theorem isExactThreeDistinct_reduceSat {β γ : Type} [Fintype β] {q : ℕ}
   intro c hc
   simp only [reduceSat] at hc
   split_ifs at hc
-  · rw [List.mem_singleton.1 hc]
-    decide
-  · obtain ⟨d, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨a, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨f, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨r, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨g₁, _, hemit⟩ := List.mem_filterMap.1 hc
+  · exact List.mem_singleton.1 hc ▸ by decide
+  · simp only [edgeClauses, scaleClauses, List.mem_flatMap, List.mem_filterMap] at hc
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, hemit⟩ := hc
     exact isExactThreeDistinct_emitClause hT hemit
 
 /-- The formula produced by `reduceSat` is always nonempty. -/
@@ -212,7 +196,7 @@ private theorem eval_foldLit {α : Type} (x₀ : α) (idx : (α → Bool) → �
     (σ : ℕ → Bool) (f : α → Bool) :
     Literal.eval σ (idx (foldArg x₀ f), !f x₀) = foldTable x₀ (fun f' => σ (idx f')) f := by
   simp only [Literal.eval, foldArg, foldTable]
-  cases hf : f x₀ <;> simp
+  cases f x₀ <;> simp
 
 private theorem eval_emitClause_eq {β γ : Type} [Fintype β] {q : ℕ}
     (T : Tables β γ q) (leftPivot : β) (σ : ℕ → Bool) {d : Edge (β → γ)} {a : ℕ}
@@ -220,16 +204,14 @@ private theorem eval_emitClause_eq {β γ : Type} [Fintype β] {q : ℕ}
     (hc : emitClause T leftPivot d a f r g₁ = some c) :
     c.eval σ = (decodeRight T σ d.dst f || decodeLeft T leftPivot σ d.src g₁ ||
       decodeLeft T leftPivot σ d.src (g₁ + satMask d.constraint f (maskOfDigit a r))) := by
-  by_cases hdeg : satMask d.constraint f (maskOfDigit a r) = 0 ∨
-      satMask d.constraint f (maskOfDigit a r) = (fun _ => true)
-  · simp [emitClause, hdeg] at hc
-  · simp only [emitClause, hdeg, ↓reduceIte, Option.some.injEq] at hc
-    subst hc
-    simp only [Clause.eval_cons, Clause.eval_nil, Bool.or_false,
-      eval_foldLit T.pivot (fun f' => rightVar d.dst (T.rightIdx f')),
-      eval_foldLit leftPivot (fun g' => leftVar d.src (T.leftIdx g')),
-      decodeRight, decodeLeft, Bool.or_assoc]
-    rfl
+  simp only [emitClause] at hc
+  split_ifs at hc
+  obtain rfl := Option.some.inj hc
+  simp only [Clause.eval_cons, Clause.eval_nil, Bool.or_false,
+    eval_foldLit T.pivot (fun f' => rightVar d.dst (T.rightIdx f')),
+    eval_foldLit leftPivot (fun g' => leftVar d.src (T.leftIdx g')),
+    decodeRight, decodeLeft, Bool.or_assoc]
+  rfl
 
 /-- **Perfect completeness of `reduceSat`**: if a Label Cover labelling `(ℓ, r)` satisfies every
 edge of `g`, then `reduceSat T leftPivot scales g` is satisfiable (hence has `unsatVal = 0`). -/
@@ -240,19 +222,13 @@ theorem satisfiable_reduceSat_of_satisfies {β γ : Type} [Fintype β] {q : ℕ}
   simp only [reduceSat]
   split_ifs
   · exact ⟨fun _ => true, by decide⟩
-  · let σ := encodeTables T (fun w => longCode (r w)) (fun u => longCode (ℓ u))
-    have hR (w : ℕ) : decodeRight T σ w = longCode (r w) :=
-      decodeRight_encodeTables hT (fun w => isOdd_longCode (r w)) _ w
-    have hL (u : ℕ) : decodeLeft T leftPivot σ u = longCode (ℓ u) := by
-      rw [decodeLeft, decodeLeft_encodeTables hT _ _ u]
-      exact (isOdd_longCode (ℓ u)).foldTable_eq leftPivot
-    refine ⟨σ, (CNF.eval_eq_true_iff σ _).2 fun c hc => ?_⟩
-    obtain ⟨d, hd, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨a, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨f, _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨r', _, hc⟩ := List.mem_flatMap.1 hc
-    obtain ⟨g₁, _, hemit⟩ := List.mem_filterMap.1 hc
-    rw [eval_emitClause_eq T leftPivot σ hemit, hR d.dst, hL d.src, ← hℓr d hd]
+  · refine ⟨encodeTables T (fun w => longCode (r w)) (fun u => longCode (ℓ u)),
+      (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_⟩
+    simp only [edgeClauses, scaleClauses, List.mem_flatMap, List.mem_filterMap] at hc
+    obtain ⟨d, hd, a, _, f, _, r', _, g₁, _, hemit⟩ := hc
+    rw [eval_emitClause_eq T leftPivot _ hemit,
+      decodeRight_encodeTables hT (fun w => isOdd_longCode (r w)), decodeLeft,
+      decodeLeft_encodeTables hT, (isOdd_longCode (ℓ d.src)).foldTable_eq leftPivot, ← hℓr d hd]
     exact satEval_longCode d.constraint f g₁ (maskOfDigit a r') (ℓ d.src)
 
 /-! ### Unweighted counting and soundness transfer -/
@@ -305,82 +281,52 @@ private theorem length_scaleClauses_add_drops [Nonempty β] {q : ℕ} {T : Table
     (hT : T.Valid) (leftPivot : β) (d : Edge (β → γ)) (a : ℕ) :
     (scaleClauses T leftPivot d a).length + scaleDropOne q d a + scaleDropZero q d a =
       triplesPerScale β γ q := by
-  have hleft : T.leftQueries.length = Fintype.card (β → Bool) :=
-    hT.leftQueries_nodup.length_eq_card_of_forall_mem hT.mem_leftQueries
-  have hlen : (scaleClauses T leftPivot d a).length =
-      (∑ f : γ → Bool, ∑ r : β → Fin q,
-        if satMask d.constraint f (maskOfDigit a r) = 0 ∨
-            satMask d.constraint f (maskOfDigit a r) = (fun _ => true) then 0 else 1) *
-        Fintype.card (β → Bool) := by
-    simp only [scaleClauses, List.length_flatMap, Finset.sum_mul]
-    rw [hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff (s := Finset.univ)
-      fun _ => by simp [hT.mem_rightQueries]]
-    refine Finset.sum_congr rfl fun f _ => ?_
-    rw [hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff (s := Finset.univ)
-      fun _ => by simp [hT.mem_noiseDigits]]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [filterMap_emitClause_eq]
-    split_ifs <;> simp [hleft]
+  have hleft := hT.leftQueries_nodup.length_eq_card_of_forall_mem hT.mem_leftQueries
   have hne01 : (0 : β → Bool) ≠ fun _ => true := fun h => by
-    have := congrFun h (Classical.arbitrary β)
-    simp at this
-  have h1 (f : γ → Bool) (r : β → Fin q) :
-      (if satMask d.constraint f (maskOfDigit a r) = 0 ∨
-          satMask d.constraint f (maskOfDigit a r) = (fun _ => true) then 0 else 1) +
-      (if satMask d.constraint f (maskOfDigit a r) = (fun _ => true) then 1 else 0) +
-      (if satMask d.constraint f (maskOfDigit a r) = 0 then 1 else 0) = 1 := by
-    by_cases h0 : satMask d.constraint f (maskOfDigit a r) = 0
-    · simp [h0, hne01]
-    · by_cases h1' : satMask d.constraint f (maskOfDigit a r) = fun _ => true
-      · simp [h1', hne01.symm]
-      · simp [h0, h1']
-  rw [hlen, scaleDropOne, scaleDropZero, ← Nat.add_mul, ← Nat.add_mul]
-  simp only [← Finset.sum_add_distrib, h1, Finset.sum_const, Finset.card_univ, smul_eq_mul,
-    mul_one, triplesPerScale, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    simpa using congrFun h (Classical.arbitrary β)
+  simp only [scaleClauses, scaleDropOne, scaleDropZero, List.length_flatMap,
+    hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_rightQueries x) (mem_univ x),
+    hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_noiseDigits x) (mem_univ x),
+    filterMap_emitClause_eq, Finset.sum_mul, ← sum_add_distrib]
+  calc _ = ∑ _f : γ → Bool, ∑ _r : β → Fin q, Fintype.card (β → Bool) :=
+        sum_congr rfl fun f _ => sum_congr rfl fun r _ => by split_ifs <;> simp_all [hne01.symm]
+    _ = triplesPerScale β γ q := by
+        simp only [sum_const, card_univ, smul_eq_mul, triplesPerScale, Fintype.card_fun,
+          Fintype.card_bool, Fintype.card_fin, mul_assoc]
 
 private theorem scaleDropZero_le {q a : ℕ} (hq : 0 < q) (ha : a ≤ q) (d : Edge (β → γ))
     {minImg : ℕ} (himg : minImg ≤ (Finset.univ.image d.constraint).card) :
     (scaleDropZero q d a : ℝ) ≤ (1 / 2 : ℝ) ^ minImg * (triplesPerScale β γ q : ℝ) := by
   have : Nonempty (Fin q) := ⟨⟨0, hq⟩⟩
-  have hcard_pos : (0 : ℝ) < (Fintype.card (γ → Bool) : ℝ) * Fintype.card (β → Fin q) := by
-    positivity
-  have hexp :
-      (∑ f : γ → Bool, ∑ r : β → Fin q,
-        if satMask d.constraint f (maskOfDigit a r) = 0 then (1 : ℝ) else 0) /
-        ((Fintype.card (γ → Bool) : ℝ) * Fintype.card (β → Fin q)) =
-      𝔼 f : γ → Bool, bernoulliAverage ((a : ℝ) / q) fun μ =>
-        if satMask d.constraint f μ = 0 then (1 : ℝ) else 0 := by
-    simp_rw [← expect_fin_lt_eq_bernoulliAverage hq ha,
-      Fintype.expect_eq_sum_div_card, ← Finset.sum_div, div_div, mul_comm]
-    rfl
-  have hδ1 : (a : ℝ) / q ≤ 1 := div_le_one_of_le₀ (by exact_mod_cast ha) (by positivity)
-  have hprob := (prob_satMask_eq_zero_le d.constraint (by positivity) hδ1).trans
+  have hprob := (prob_satMask_eq_zero_le d.constraint (by positivity)
+    (div_le_one_of_le₀ (Nat.cast_le.2 ha) (by positivity))).trans
     (pow_le_pow_of_le_one (by norm_num) (by norm_num) himg)
-  rw [← hexp, div_le_iff₀ hcard_pos] at hprob
+  simp_rw [← expect_fin_lt_eq_bernoulliAverage hq ha, Fintype.expect_eq_sum_div_card,
+    ← sum_div, div_div, mul_comm (Fintype.card (β → Fin q) : ℝ)] at hprob
+  rw [div_le_iff₀ (mul_pos (Nat.cast_pos.2 Fintype.card_pos) (Nat.cast_pos.2 Fintype.card_pos))]
+    at hprob
   have hmul := mul_le_mul_of_nonneg_right hprob (Nat.cast_nonneg (Fintype.card (β → Bool)))
-  simp only [scaleDropZero, triplesPerScale, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum, Nat.cast_ite, Nat.cast_one,
-    Nat.cast_zero] at hmul ⊢
+  simp only [scaleDropZero, triplesPerScale, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum, Nat.cast_ite,
+    Nat.cast_one, Nat.cast_zero] at hmul ⊢
   exact hmul.trans_eq (by ring)
 
 private theorem scaleAllSat_eq_mul_satProb {q a : ℕ} (hq : 0 < q) (ha : a ≤ q)
     (d : Edge (β → γ)) (B : (γ → Bool) → Bool) (A : (β → Bool) → Bool) :
     (scaleAllSat q d a B A : ℝ) =
       (triplesPerScale β γ q : ℝ) * satProb d.constraint ((a : ℝ) / q) B A := by
-  have hstep : satProb d.constraint ((a : ℝ) / q) B A =
+  rw [show satProb d.constraint ((a : ℝ) / q) B A =
       𝔼 f : γ → Bool, 𝔼 r : β → Fin q, 𝔼 g₁ : β → Bool,
         if B f || A g₁ || A (g₁ + satMask d.constraint f (maskOfDigit a r)) then (1 : ℝ)
-        else 0 := by
-    refine Finset.expect_congr rfl fun f _ => ?_
-    simp_rw [← expect_fin_lt_eq_bernoulliAverage hq ha]
-    exact Finset.expect_comm (s := (Finset.univ : Finset (β → Bool)))
-      (t := (Finset.univ : Finset (β → Fin q)))
-      (f := fun g₁ r =>
-        if B f || A g₁ || A (g₁ + satMask d.constraint f (maskOfDigit a r)) then (1 : ℝ) else 0)
-  rw [hstep]
-  simp only [Fintype.expect_eq_sum_div_card, ← Finset.sum_div, div_div, scaleAllSat,
-    triplesPerScale, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_sum,
-    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+        else 0 from expect_congr rfl fun f _ => by
+          simp_rw [← expect_fin_lt_eq_bernoulliAverage hq ha]
+          rw [expect_comm]
+          rfl]
+  simp only [Fintype.expect_eq_sum_div_card, ← sum_div, div_div, scaleAllSat, triplesPerScale,
+    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_sum, Nat.cast_mul,
+    Nat.cast_pow, Nat.cast_ofNat, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
   field_simp
 
 private theorem countSat_scaleClauses_add_dropOne_le {q : ℕ} {T : Tables β γ q} (hT : T.Valid)
@@ -388,13 +334,13 @@ private theorem countSat_scaleClauses_add_dropOne_le {q : ℕ} {T : Tables β γ
     (scaleClauses T leftPivot d a).countP (Clause.eval σ) + scaleDropOne q d a ≤
       scaleAllSat q d a (decodeRight T σ d.dst) (decodeLeft T leftPivot σ d.src) := by
   simp only [scaleClauses, scaleDropOne, scaleAllSat, List.countP_flatMap, Function.comp_def,
-    Finset.sum_mul]
-  rw [hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff (s := Finset.univ)
-    fun _ => by simp [hT.mem_rightQueries], ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun f _ => ?_
-  rw [hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff (s := Finset.univ)
-    fun _ => by simp [hT.mem_noiseDigits], ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun r _ => ?_
+    sum_mul,
+    hT.rightQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_rightQueries x) (mem_univ x),
+    hT.noiseDigits_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+      iff_of_true (hT.mem_noiseDigits x) (mem_univ x),
+    ← sum_add_distrib]
+  refine sum_le_sum fun f _ => sum_le_sum fun r _ => ?_
   rw [filterMap_emitClause_eq]
   by_cases h1 : satMask d.constraint f (maskOfDigit a r) = (fun _ => true)
   · have hodd (g₁ : β → Bool) :
@@ -404,60 +350,23 @@ private theorem countSat_scaleClauses_add_dropOne_le {q : ℕ} {T : Tables β γ
       cases decodeRight T σ d.dst f <;> cases decodeLeft T leftPivot σ d.src g₁ <;> rfl
     simp [h1, hodd]
   · by_cases h0 : satMask d.constraint f (maskOfDigit a r) = 0
-    · have h01 : (0 : β → Bool) ≠ fun _ => true := h0 ▸ h1
-      simp [h0, h01]
+    · simp [h0, (h0 ▸ h1 : (0 : β → Bool) ≠ fun _ => true)]
     · simp only [h0, h1, or_self, ↓reduceIte, zero_mul, add_zero,
-        ← List.sum_map_eq_countP (fun _ _ => rfl), List.map_map]
-      rw [hT.leftQueries_nodup.sum_map_eq_sum_of_mem_iff (s := Finset.univ)
-        fun _ => by simp [hT.mem_leftQueries]]
-      refine Finset.sum_le_sum fun g₁ _ => ?_
-      have hemit : emitClause T leftPivot d a f r g₁ = some
-          [(rightVar d.dst (T.rightIdx (foldArg T.pivot f)), !f T.pivot),
-            (leftVar d.src (T.leftIdx (foldArg leftPivot g₁)), !g₁ leftPivot),
-            (leftVar d.src (T.leftIdx (foldArg leftPivot
-              (g₁ + satMask d.constraint f (maskOfDigit a r)))),
-              !(g₁ + satMask d.constraint f (maskOfDigit a r)) leftPivot)] := by
-        simp [emitClause, h0, h1]
-      simp only [Function.comp_apply, eval_emitClause_eq T leftPivot σ hemit]
+        ← List.sum_map_eq_countP (fun _ _ => rfl), List.map_map,
+        hT.leftQueries_nodup.sum_map_eq_sum_of_mem_iff fun x =>
+          iff_of_true (hT.mem_leftQueries x) (mem_univ x),
+        Function.comp_apply, Clause.eval_cons, Clause.eval_nil, Bool.or_false,
+        eval_foldLit T.pivot (fun f' => rightVar d.dst (T.rightIdx f')),
+        eval_foldLit leftPivot (fun g' => leftVar d.src (T.leftIdx g')),
+        decodeRight, decodeLeft, Bool.or_assoc]
       exact le_rfl
-
-private theorem sum_fin_list_map_comm {α : Type*} {n : ℕ} (l : List α) (F : α → Fin n → ℝ) :
-    ∑ i : Fin n, (l.map fun a => F a i).sum = (l.map fun a => ∑ i : Fin n, F a i).sum := by
-  induction l with
-  | nil => simp
-  | cons a ls ih => simp [Finset.sum_add_distrib, ih]
-
-private theorem length_scaleClauses_add_dropOne_ge [Nonempty β] {q a : ℕ} (hq : 0 < q)
-    (ha : a ≤ q) {T : Tables β γ q} (hT : T.Valid) (leftPivot : β) (d : Edge (β → γ))
-    {minImg : ℕ} (himg : minImg ≤ (Finset.univ.image d.constraint).card) :
-    (1 - (1 / 2 : ℝ) ^ minImg) * (triplesPerScale β γ q : ℝ) ≤
-      ((scaleClauses T leftPivot d a).length : ℝ) + (scaleDropOne q d a : ℝ) := by
-  have hsum : ((scaleClauses T leftPivot d a).length : ℝ) + (scaleDropOne q d a : ℝ) +
-      (scaleDropZero q d a : ℝ) = (triplesPerScale β γ q : ℝ) := by
-    exact_mod_cast length_scaleClauses_add_drops hT leftPivot d a
-  linarith [scaleDropZero_le hq ha d himg]
-
-private theorem countSat_scaleClauses_add_dropOne_le_mul_satProb {q a : ℕ} (hq : 0 < q)
-    (ha : a ≤ q) {T : Tables β γ q} (hT : T.Valid) (leftPivot : β) (σ : ℕ → Bool)
-    (d : Edge (β → γ)) :
-    ((scaleClauses T leftPivot d a).countP (Clause.eval σ) : ℝ) + (scaleDropOne q d a : ℝ) ≤
-      (triplesPerScale β γ q : ℝ) *
-        satProb d.constraint ((a : ℝ) / q)
-          (decodeRight T σ d.dst) (decodeLeft T leftPivot σ d.src) := by
-  have hnat : ((scaleClauses T leftPivot d a).countP (Clause.eval σ) : ℝ) +
-      (scaleDropOne q d a : ℝ) ≤
-      (scaleAllSat q d a (decodeRight T σ d.dst) (decodeLeft T leftPivot σ d.src) : ℝ) := by
-    exact_mod_cast countSat_scaleClauses_add_dropOne_le hT leftPivot σ d a
-  exact hnat.trans_eq (scaleAllSat_eq_mul_satProb hq ha d _ _)
 
 private theorem countSat_div_add_countUnsat_div {φ : CNF ℕ} (hφ : 0 < φ.length) (σ : ℕ → Bool) :
     (φ.countP (Clause.eval σ) : ℝ) / φ.length + (φ.countUnsat σ : ℝ) / φ.length = 1 := by
-  have hcongr : (fun c : Clause ℕ => decide (¬c.eval σ = true)) = fun c => !c.eval σ :=
-    funext fun c => by cases c.eval σ <;> rfl
-  have hnat : φ.countP (Clause.eval σ) + φ.countUnsat σ = φ.length := by
-    simpa only [CNF.countUnsat, hcongr] using
-      (List.length_eq_countP_add_countP (Clause.eval σ) (l := φ)).symm
-  rw [← add_div, ← Nat.cast_add, hnat, div_self (Nat.cast_pos.2 hφ).ne']
+  rw [← add_div, ← Nat.cast_add,
+    show φ.countP (Clause.eval σ) + φ.countUnsat σ = φ.length from
+      (List.length_eq_countP_add_countP (Clause.eval σ)).symm,
+    div_self (Nat.cast_pos.2 hφ).ne']
 
 /-- **Soundness transfer of Håstad's two-sided folded SAT reduction (per assignment)**: on a
 nonempty Label Cover instance `g` whose edge projections all have image size at least
@@ -481,17 +390,16 @@ theorem one_sub_countUnsat_reduceSat_div_length_le {q : ℕ} (hq : 0 < q)
   have : Nonempty β := by
     obtain ⟨d, hd⟩ := List.exists_mem_of_ne_nil g.edges hg
     obtain ⟨_, hx⟩ := Finset.card_pos.1 (hmin.trans_le (himg d hd))
-    obtain ⟨x, _, _⟩ := Finset.mem_image.1 hx
-    exact ⟨x⟩
+    exact ⟨(Finset.mem_image.1 hx).choose⟩
   let clauses : CNF ℕ := g.edges.flatMap (edgeClauses T leftPivot scales)
   let D₁ : ℕ := (g.edges.map fun d => (scales.map (scaleDropOne q d)).sum).sum
   let w : ℝ := (1 / 2 : ℝ) ^ minImg
   let M : ℝ := triplesPerScale β γ q
   let N : ℝ := (g.edges.length : ℝ) * (scales.length : ℝ) * M
-  let s (a : ℕ) (i : Fin g.edges.length) : ℝ :=
+  let P : ℝ := (scales.map fun a : ℕ => 𝔼 i : Fin g.edges.length,
     satProb g.edges[i].constraint ((a : ℝ) / q)
-      (decodeRight T σ g.edges[i].dst) (decodeLeft T leftPivot σ g.edges[i].src)
-  let P : ℝ := (scales.map fun a : ℕ => 𝔼 i : Fin g.edges.length, s a i).sum / scales.length
+      (decodeRight T σ g.edges[i].dst)
+      (decodeLeft T leftPivot σ g.edges[i].src)).sum / scales.length
   have h1w : 0 < 1 - w := sub_pos.2 (pow_lt_one₀ (by norm_num) (by norm_num) hmin.ne')
   have hge_pos : (0 : ℝ) < g.edges.length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hg)
   have hsc_pos : (0 : ℝ) < scales.length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hscales)
@@ -499,42 +407,48 @@ theorem one_sub_countUnsat_reduceSat_div_length_le {q : ℕ} (hq : 0 < q)
     simp only [N, M, triplesPerScale, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
     positivity
   have hlen_ge : (1 - w) * N ≤ (clauses.length : ℝ) + (D₁ : ℝ) := by
-    calc (1 - w) * N
-        = (g.edges.map fun _ => (scales.map fun _ => (1 - w) * M).sum).sum := by
-          simp only [N, List.map_const', List.sum_replicate, nsmul_eq_mul]
-          ring
-      _ ≤ (clauses.length : ℝ) + (D₁ : ℝ) := by
-          simp only [clauses, D₁, List.length_flatMap, edgeClauses, Nat.cast_list_sum,
-            List.map_map, Function.comp_def, ← List.sum_map_add]
-          exact List.sum_le_sum fun d hd => List.sum_le_sum fun a ha' =>
-            length_scaleClauses_add_dropOne_ge hq (ha a ha') hT leftPivot d (himg d hd)
+    rw [show (1 - w) * N = (g.edges.map fun _ => (scales.map fun _ => (1 - w) * M).sum).sum by
+      simp only [N, List.map_const', List.sum_replicate, nsmul_eq_mul]
+      ring]
+    simp only [clauses, D₁, List.length_flatMap, edgeClauses, Nat.cast_list_sum,
+      List.map_map, Function.comp_def, ← List.sum_map_add]
+    refine List.sum_le_sum fun d hd => List.sum_le_sum fun a ha' => ?_
+    have hsum : ((scaleClauses T leftPivot d a).length : ℝ) + (scaleDropOne q d a : ℝ) +
+        (scaleDropZero q d a : ℝ) = M := by
+      dsimp only [M]
+      exact_mod_cast length_scaleClauses_add_drops hT leftPivot d a
+    linarith [scaleDropZero_le hq (ha a ha') d (himg d hd)]
   have hsat_le : (clauses.countP (Clause.eval σ) : ℝ) + (D₁ : ℝ) ≤ N * P := by
-    refine (?_ : _ ≤ ∑ i : Fin g.edges.length, (scales.map fun a => M * s a i).sum).trans_eq
-      ((sum_fin_list_map_comm scales _).trans ?_)
-    · simp only [clauses, D₁, List.countP_flatMap, edgeClauses, Nat.cast_list_sum, List.map_map,
-        Function.comp_def, ← List.sum_map_add]
-      conv_lhs => rw [← List.ofFn_getElem (xs := g.edges), List.map_ofFn, List.sum_ofFn]
-      exact Finset.sum_le_sum fun i _ => List.sum_le_sum fun a ha' =>
-        countSat_scaleClauses_add_dropOne_le_mul_satProb hq (ha a ha') hT leftPivot σ g.edges[i]
+    simp only [clauses, D₁, List.countP_flatMap, edgeClauses, Nat.cast_list_sum, List.map_map,
+      Function.comp_def, ← List.sum_map_add]
+    conv_lhs => rw [← List.ofFn_getElem (xs := g.edges), List.map_ofFn, List.sum_ofFn]
+    dsimp only [Function.comp_apply]
+    refine (Finset.sum_le_sum (g := fun i : Fin g.edges.length => (scales.map fun a : ℕ => M *
+        satProb g.edges[i].constraint ((a : ℝ) / q) (decodeRight T σ g.edges[i].dst)
+          (decodeLeft T leftPivot σ g.edges[i].src)).sum) fun i _ =>
+        List.sum_le_sum fun a ha' => ?_).trans_eq ?_
+    · rw [← Nat.cast_add]
+      exact (Nat.cast_le.2
+        (countSat_scaleClauses_add_dropOne_le hT leftPivot σ g.edges[i] a)).trans_eq
+        (scaleAllSat_eq_mul_satProb hq (ha a ha') g.edges[i] _ _)
     · dsimp only [N, P]
-      simp only [← Finset.mul_sum, Fintype.expect_eq_sum_div_card, Fintype.card_fin,
-        div_eq_inv_mul, List.sum_map_mul_left]
+      rw [← List.ofFn_getElem (xs := scales)]
+      simp only [List.map_ofFn, List.sum_ofFn, List.length_ofFn, Function.comp_apply,
+        Fintype.expect_eq_sum_div_card, Fintype.card_fin, ← Finset.sum_div, ← Finset.mul_sum]
+      rw [Finset.sum_comm]
       field_simp
   by_cases hcl : clauses.isEmpty = true
-  · have hnil : clauses = [] := List.isEmpty_iff.1 hcl
-    simp only [hnil, List.length_nil, List.countP_nil, Nat.cast_zero, zero_add] at hlen_ge hsat_le
+  · simp only [List.isEmpty_iff.1 hcl, List.length_nil, List.countP_nil, Nat.cast_zero,
+      zero_add] at hlen_ge hsat_le
     exact (sub_le_self (1 : ℝ) (by positivity)).trans ((le_div_iff₀ h1w).2 (by nlinarith))
   · have hcl_pos : 0 < clauses.length :=
       List.length_pos_of_ne_nil (List.isEmpty_eq_false_iff.1 (Bool.eq_false_iff.2 hcl))
-    have hred : reduceSat T leftPivot scales g = clauses := by simp [reduceSat, hcl, clauses]
-    have hdiv : (clauses.countP (Clause.eval σ) : ℝ) / clauses.length ≤ P / (1 - w) := by
-      rw [div_le_div_iff₀ (Nat.cast_pos.2 hcl_pos) h1w]
-      have hcount_le : (clauses.countP (Clause.eval σ) : ℝ) ≤ clauses.length :=
-        Nat.cast_le.2 List.countP_le_length
-      exact le_of_mul_le_mul_left (by
-        nlinarith [Nat.cast_nonneg (α := ℝ) (clauses.countP (Clause.eval σ)),
-          Nat.cast_nonneg (α := ℝ) clauses.length, Nat.cast_nonneg (α := ℝ) D₁]) hN_pos
-    rw [hred]
+    have hdiv : (clauses.countP (Clause.eval σ) : ℝ) / clauses.length ≤ P / (1 - w) :=
+      (div_le_div_iff₀ (Nat.cast_pos.2 hcl_pos) h1w).2 <| le_of_mul_le_mul_left
+        (by nlinarith [Nat.cast_nonneg (α := ℝ) D₁,
+          Nat.cast_le (α := ℝ).2 (List.countP_le_length (l := clauses) (p := Clause.eval σ))])
+        hN_pos
+    rw [show reduceSat T leftPivot scales g = clauses by simp [reduceSat, hcl, clauses]]
     linarith [countSat_div_add_countUnsat_div hcl_pos σ]
 
 /-- **Soundness transfer of Håstad's two-sided folded SAT reduction (`unsatVal` form)**: if every
@@ -627,8 +541,7 @@ theorem isPolyTime_reduceSat {β γ : Type} [Fintype β] [Finite γ] {q : ℕ}
       (Graph.encoding (encPi encG)) encCNF := by
   unfold encCNF
   have htpl : ComputableInPolyTime (edgeTemplates T leftPivot scales) (encPi encG)
-      (encList encClauseTemplate) :=
-    .of_finite _
+      (encList encClauseTemplate) := .of_finite _
   have hedge : ComputableInPolyTime (edgeClauses T leftPivot scales)
       (Edge.encoding (encPi encG)) (encList (encList (encProd encNat encBool))) := by
     rw [show edgeClauses T leftPivot scales = fun d =>
@@ -637,13 +550,9 @@ theorem isPolyTime_reduceSat {β γ : Type} [Fintype β] [Finite γ] {q : ℕ}
     polytime [instantiateTemplate]
   have hclauses : ComputableInPolyTime
       (fun g : Graph (β → γ) => g.edges.flatMap (edgeClauses T leftPivot scales))
-      (Graph.encoding (encPi encG)) (encList (encList (encProd encNat encBool))) := by
-    polytime
-  have hempty : ComputableInPolyTime
-      (fun g : Graph (β → γ) => (g.edges.flatMap (edgeClauses T leftPivot scales)).isEmpty)
-      (Graph.encoding (encPi encG)) encBool :=
-    (ComputableInPolyTime.listIsEmpty' _).comp hclauses
-  exact ComputableInPolyTime.ite hempty (.const [trivialClause]) hclauses
+      (Graph.encoding (encPi encG)) (encList (encList (encProd encNat encBool))) := by polytime
+  exact ComputableInPolyTime.ite ((ComputableInPolyTime.listIsEmpty' _).comp hclauses)
+    (.const [trivialClause]) hclauses
 
 end PolyTime
 

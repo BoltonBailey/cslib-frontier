@@ -67,11 +67,10 @@ private theorem weightedSideInfo_hasAll {α : Type} {verts : List ℕ} {labels :
     (hlabels : ∀ a, a ∈ labels) (deg : ℕ → ℕ) :
     (weightedSideInfo verts labels deg).HasAll := by
   intro v hv r hr a
-  obtain rfl : r = 0 := Nat.lt_one_iff.1 hr
-  have hmem : (v, a) ∈ verts.flatMap fun v => labels.map fun a => (v, a) :=
-    List.mem_flatMap.2 ⟨v, List.mem_toFinset.1 hv, List.mem_map.2 ⟨a, hlabels a, rfl⟩⟩
-  obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.1 hmem
-  exact ⟨⟨k, hk⟩, by simp [weightedSideInfo, hget]⟩
+  obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.1 (show (v, a) ∈ verts.flatMap fun v =>
+      labels.map fun a => (v, a) from
+    List.mem_flatMap.2 ⟨v, List.mem_toFinset.1 hv, List.mem_map.2 ⟨a, hlabels a, rfl⟩⟩)
+  exact ⟨⟨k, hk⟩, by simp [weightedSideInfo, hget, Nat.lt_one_iff.1 hr]⟩
 
 /-- Ground elements for the weighted Set Cover reduction: pairs `Nat.pair e x` for edge index
 `e < g.edges.length` and gadget element `x < G.size`. -/
@@ -137,28 +136,22 @@ private theorem mem_weightedLeftSet {fallback : γ} {G : PartitionGadget γ} {g 
     Nat.pair e x ∈ (weightedLeftSet fallback G g u a).elements ↔
       g.edges[e].src = u ∧ G.mem x (g.edges[e].constraint a) = false := by
   dsimp only [weightedLeftSet]
-  refine (mem_edgeFilter_flatMap g fallback Edge.src u
-    (fun e d => ((List.range G.size).filter fun x => !G.mem x (d.constraint a)).map (Nat.pair e))
-    (Nat.pair e x)).trans ?_
-  simp only [List.mem_map, List.mem_filter, List.mem_range, Bool.not_eq_true']
-  exact ⟨fun ⟨_, _, hsrc, _, ⟨_, hx'⟩, hp⟩ => by
-      obtain ⟨rfl, rfl⟩ := Nat.pair_eq_pair.1 hp
-      exact ⟨hsrc, hx'⟩,
-    fun ⟨hsrc, hmem⟩ => ⟨e, he, hsrc, x, ⟨hx, hmem⟩, rfl⟩⟩
+  rw [mem_edgeFilter_flatMap g fallback Edge.src u
+    (fun e d => ((List.range G.size).filter fun x => !G.mem x (d.constraint a)).map (Nat.pair e))]
+  simp only [List.mem_map, List.mem_filter, List.mem_range, Bool.not_eq_true', Nat.pair_eq_pair]
+  exact ⟨fun ⟨_, _, hsrc, _, ⟨_, hx'⟩, rfl, rfl⟩ => ⟨hsrc, hx'⟩,
+    fun ⟨hsrc, hmem⟩ => ⟨e, he, hsrc, x, ⟨hx, hmem⟩, rfl, rfl⟩⟩
 
 private theorem mem_weightedRightSet {fallback : γ} {G : PartitionGadget γ} {g : Graph (β → γ)}
     {v : ℕ} {b : γ} {e x : ℕ} (he : e < g.edges.length) (hx : x < G.size) :
     Nat.pair e x ∈ (weightedRightSet fallback G g v b).elements ↔
       g.edges[e].dst = v ∧ G.mem x b = true := by
   dsimp only [weightedRightSet]
-  refine (mem_edgeFilter_flatMap g fallback Edge.dst v
-    (fun e _ => ((List.range G.size).filter fun x => G.mem x b).map (Nat.pair e))
-    (Nat.pair e x)).trans ?_
-  simp only [List.mem_map, List.mem_filter, List.mem_range]
-  exact ⟨fun ⟨_, _, hdst, _, ⟨_, hx'⟩, hp⟩ => by
-      obtain ⟨rfl, rfl⟩ := Nat.pair_eq_pair.1 hp
-      exact ⟨hdst, hx'⟩,
-    fun ⟨hdst, hmem⟩ => ⟨e, he, hdst, x, ⟨hx, hmem⟩, rfl⟩⟩
+  rw [mem_edgeFilter_flatMap g fallback Edge.dst v
+    (fun e _ => ((List.range G.size).filter fun x => G.mem x b).map (Nat.pair e))]
+  simp only [List.mem_map, List.mem_filter, List.mem_range, Nat.pair_eq_pair]
+  exact ⟨fun ⟨_, _, hdst, _, ⟨_, hx'⟩, rfl, rfl⟩ => ⟨hdst, hx'⟩,
+    fun ⟨hdst, hmem⟩ => ⟨e, he, hdst, x, ⟨hx, hmem⟩, rfl, rfl⟩⟩
 
 private theorem weightedSets_getElem_left (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) (g : Graph (β → γ))
@@ -168,9 +161,7 @@ private theorem weightedSets_getElem_left (bs : List β) (gs : List γ) (fallbac
       weightedLeftSet fallback G g
         (weightedLeftItems bs g)[k].1 (weightedLeftItems bs g)[k].2 := by
   rw [Fin.getElem_fin]
-  simp only [hi, weightedSetSystemOf]
-  rw [List.getElem_append_left (by simp [k.isLt]), List.getElem_map]
-  rfl
+  simp [hi, weightedSetSystemOf, k.isLt]
 
 private theorem weightedSets_getElem_right (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) (g : Graph (β → γ))
@@ -181,10 +172,7 @@ private theorem weightedSets_getElem_right (bs : List β) (gs : List γ) (fallba
       weightedRightSet fallback G g
         (weightedRightItems gs g)[k].1 (weightedRightItems gs g)[k].2 := by
   rw [Fin.getElem_fin]
-  simp only [hi, weightedSetSystemOf]
-  rw [List.getElem_append_right (by simp), List.getElem_map]
-  simp only [List.length_map, Nat.add_sub_cancel_left]
-  rfl
+  simp [hi, weightedSetSystemOf]
 
 private abbrev weightedModel (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) (g : Graph (β → γ)) : BipartiteCoverModel g G where
@@ -268,8 +256,7 @@ theorem weightedSetSystemOf_sound [DecidableEq γ] [Nonempty β] [Nonempty γ]
     (1 - 2 * ρ / t) * (4 / (t : ℝ) ^ 2) ≤ 1 - (g.toGraph projectionEval).unsatVal := by
   obtain ⟨C, hC, hCwt⟩ := WeightedSetSystem.exists_isCover_optCoverWeight
     (weightedSetSystemOf_coverable hbs_all hgs_all G g)
-  rw [← hCwt] at hwt
-  exact weightedSetSystemOf_sound_of_isCover ht hsep hm hC hwt
+  exact weightedSetSystemOf_sound_of_isCover ht hsep hm hC (hCwt.symm ▸ hwt)
 
 end Combinatorial
 

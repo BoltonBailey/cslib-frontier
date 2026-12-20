@@ -136,40 +136,23 @@ theorem length_srcs {C : Type} (G : Graph C) : (srcs G).length = G.edges.length 
 theorem length_dsts {C : Type} (G : Graph C) : (dsts G).length = G.edges.length :=
   List.length_map _
 
-private theorem mul_add_lt {i k n a : ℕ} (hi : i < k) (ha : a < n) : i * n + a < k * n :=
-  calc i * n + a < i * n + n := by omega
-    _ = (i + 1) * n := by ring
-    _ ≤ k * n := Nat.mul_le_mul_right n hi
-
 /-- The weight of the variable of the label `a` of the `k`-th vertex is that vertex's degree. -/
 theorem getD_blockWeights {L : List ℕ} {n k a : ℕ} (hk : k < L.length) (ha : a < n) :
     (blockWeights L n).getD (k * n + a) 0 = L.count L[k] := by
-  have hlt := mul_add_lt hk ha
-  rw [List.getD_eq_getElem _ _ (by simpa [length_blockWeights] using hlt)]
+  rw [List.getD_eq_getElem _ _ (by nlinarith [length_blockWeights L n])]
   simp only [blockWeights, List.getElem_map, List.getElem_range, Nat.mul_add_div_of_lt _ ha,
     List.getD_eq_getElem _ _ hk]
 
 theorem pos_of_mem_blockWeights {L : List ℕ} {n w : ℕ} (hw : w ∈ blockWeights L n) : 0 < w := by
   obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hw
-  have hk' : k / n < L.length := Nat.div_lt_of_lt_mul (by
-    simpa [Nat.mul_comm] using List.mem_range.1 hk)
-  rw [List.getD_eq_getElem _ _ hk']
+  rw [List.getD_eq_getElem _ _
+    (Nat.div_lt_of_lt_mul (by simpa [Nat.mul_comm] using List.mem_range.1 hk))]
   exact List.count_pos_iff.2 (List.getElem_mem _)
 
 theorem blockVar_lt {L : List ℕ} {off n u a : ℕ} (hu : u ∈ L) (ha : a < n) :
     blockVar L off n u a < off + L.length * n := by
-  have := mul_add_lt (List.idxOf_lt_length_of_mem hu) ha
   unfold blockVar
-  omega
-
-private theorem blockVar_inj {L : List ℕ} {off n u v a b : ℕ} (hu : u ∈ L)
-    (ha : a < n) (hb : b < n) (h : blockVar L off n u a = blockVar L off n v b) :
-    u = v ∧ a = b := by
-  unfold blockVar at h
-  have h' : L.idxOf u * n + a = L.idxOf v * n + b := by omega
-  have hidx : L.idxOf u = L.idxOf v := by
-    rw [← Nat.mul_add_div_of_lt (L.idxOf u) ha, ← Nat.mul_add_div_of_lt (L.idxOf v) hb, h']
-  exact ⟨(List.idxOf_inj hu).1 hidx, by rw [hidx] at h'; omega⟩
+  nlinarith [List.idxOf_lt_length_of_mem hu]
 
 theorem mem_srcs {C : Type} {G : Graph C} {d : Edge C} (hd : d ∈ G.edges) : d.src ∈ srcs G :=
   List.mem_map_of_mem hd
@@ -180,18 +163,19 @@ theorem mem_dsts {C : Type} {G : Graph C} {d : Edge C} (hd : d ∈ G.edges) : d.
 /-- A left variable weighs the degree of its vertex. -/
 theorem getD_weights_left {G : Graph (β → γ)} {u a : ℕ} (hu : u ∈ srcs G) (ha : a < nβ) :
     (minRep eβ eγ G).weights.getD (blockVar (srcs G) 0 nβ u a) 0 = (srcs G).count u := by
-  have hlt := blockVar_lt (off := 0) hu ha
-  rw [minRep, List.getD_append _ _ _ _ (by rw [length_blockWeights]; omega)]
-  simp only [blockVar, zero_add]
-  rw [getD_blockWeights (List.idxOf_lt_length_of_mem hu) ha, List.getElem_idxOf]
+  rw [minRep, List.getD_append _ _ _ _
+    (by simpa [length_blockWeights] using blockVar_lt (off := 0) hu ha)]
+  simpa only [blockVar, zero_add, List.getElem_idxOf] using
+    getD_blockWeights (List.idxOf_lt_length_of_mem hu) ha
 
 /-- A right variable weighs the degree of its vertex. -/
 theorem getD_weights_right {G : Graph (β → γ)} {v b : ℕ} (hv : v ∈ dsts G) (hb : b < nγ) :
     (minRep eβ eγ G).weights.getD (blockVar (dsts G) ((srcs G).length * nβ) nγ v b) 0 =
       (dsts G).count v := by
-  rw [minRep, List.getD_append_right _ _ _ _ (by rw [length_blockWeights]; unfold blockVar; omega)]
-  simp only [length_blockWeights, blockVar, add_assoc, Nat.add_sub_cancel_left]
-  rw [getD_blockWeights (List.idxOf_lt_length_of_mem hv) hb, List.getElem_idxOf]
+  rw [minRep, List.getD_append_right _ _ _ _
+    (length_blockWeights .. ▸ Nat.le_add_right_of_le (Nat.le_add_right ..))]
+  simpa only [length_blockWeights, blockVar, add_assoc, Nat.add_sub_cancel_left,
+    List.getElem_idxOf] using getD_blockWeights (List.idxOf_lt_length_of_mem hv) hb
 
 /-- The formula of an edge holds exactly when some label of its left end and its projection at its
 right end are both selected. -/
@@ -210,35 +194,23 @@ theorem length_flatten_formula (G : Graph (β → γ)) (d : Edge (β → γ)) :
 /-- **The output is well formed**, with `2 nβ` literal occurrences per formula. -/
 theorem wellFormed_minRep [Nonempty β] (G : Graph (β → γ)) :
     (minRep eβ eγ G).WellFormed (2 * nβ) where
-  weight_pos w hw := by
-    rcases List.mem_append.1 hw with hw | hw <;> exact pos_of_mem_blockWeights hw
-  threshold_pos := by simp only [minRep]; omega
-  formula_ne_nil φ hφ := by
-    obtain ⟨d, -, rfl⟩ := List.mem_map.1 hφ
-    have : 0 < nβ := Fin.pos_iff_nonempty.2 ⟨eβ (Classical.arbitrary β)⟩
-    simp only [formula, ne_eq, List.map_eq_nil_iff, List.finRange_eq_nil_iff]
-    omega
-  term_ne_nil φ hφ t ht := by
-    obtain ⟨d, -, rfl⟩ := List.mem_map.1 hφ
-    obtain ⟨a, -, rfl⟩ := List.mem_map.1 ht
-    simp
-  monotone φ hφ t ht l hl := by
-    obtain ⟨d, -, rfl⟩ := List.mem_map.1 hφ
-    obtain ⟨a, -, rfl⟩ := List.mem_map.1 ht
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | rfl <;> rfl
-  var_lt φ hφ t ht l hl := by
+  weight_pos _ hw := (List.mem_append.1 hw).elim pos_of_mem_blockWeights pos_of_mem_blockWeights
+  threshold_pos := lt_max_of_lt_right Nat.zero_lt_one
+  formula_ne_nil := by
+    simp [minRep, formula, (Fin.pos_iff_nonempty.2 ⟨eβ (Classical.arbitrary β)⟩).ne']
+  term_ne_nil := by simp [minRep, formula]
+  monotone := by simp [minRep, formula]
+  var_lt _ hφ _ ht _ hl := by
     obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hφ
     obtain ⟨a, -, rfl⟩ := List.mem_map.1 ht
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-    have hl₁ := blockVar_lt (off := 0) (mem_srcs hd) a.isLt
-    have hl₂ := blockVar_lt (off := (srcs G).length * nβ) (mem_dsts hd)
-      (eγ (d.constraint (eβ.symm a))).isLt
-    simp only [minRep, List.length_append, length_blockWeights]
-    rcases hl with rfl | rfl <;> dsimp only <;> omega
-  length_flatten_le φ hφ := by
-    obtain ⟨d, -, rfl⟩ := List.mem_map.1 hφ
-    rw [length_flatten_formula]
+    simp only [minRep, List.length_append, length_blockWeights, List.mem_cons, List.not_mem_nil,
+      or_false] at hl ⊢
+    rcases hl with rfl | rfl
+    · exact (blockVar_lt (off := 0) (mem_srcs hd) a.isLt).trans_le (by omega)
+    · exact blockVar_lt (mem_dsts hd) (eγ (d.constraint (eβ.symm a))).isLt
+  length_flatten_le _ hφ :=
+    let ⟨_, _, h⟩ := List.mem_map.1 hφ
+    h ▸ (length_flatten_formula ..).le
 
 /-- **Completeness.** A satisfiable Label Cover instance gives a yes-instance: selecting the
 variable of the label of every end of an edge costs `2m`. -/
@@ -251,32 +223,26 @@ theorem minRep_mem_yes [Nonempty β] [DecidableEq γ] {G : Graph (β → γ)} {�
     blockVar (dsts G) ((srcs G).length * nβ) nγ v (eγ (r v))
   refine mem_yes_GapCMMSA.2 ⟨(wellFormed_minRep eβ eγ G).mono hΔ, left ∪ right, ?_, ?_, ?_⟩
   · intro x hx
-    simp only [minRep, Finset.mem_range, List.length_append, length_blockWeights]
-    rcases Finset.mem_union.1 hx with hx | hx <;> obtain ⟨u, hu, rfl⟩ := Finset.mem_image.1 hx
-    · have := blockVar_lt (off := 0) (List.mem_toFinset.1 hu) (eβ (ℓ u)).isLt
-      omega
-    · exact blockVar_lt (List.mem_toFinset.1 hu) (eγ (r u)).isLt
-  · have hleft : ∑ x ∈ left, (minRep eβ eγ G).weights.getD x 0 ≤ G.edges.length := by
-      refine (Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans_eq ?_
-      rw [Finset.sum_congr rfl fun u hu => getD_weights_left eβ eγ (List.mem_toFinset.1 hu)
-        (eβ (ℓ u)).isLt, List.sum_toFinset_count_eq_length, length_srcs]
-    have hright : ∑ x ∈ right, (minRep eβ eγ G).weights.getD x 0 ≤ G.edges.length := by
-      refine (Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans_eq ?_
-      rw [Finset.sum_congr rfl fun v hv => getD_weights_right eβ eγ (List.mem_toFinset.1 hv)
-        (eγ (r v)).isLt, List.sum_toFinset_count_eq_length, length_dsts]
-    have hunion := Finset.sum_union_inter (s₁ := left) (s₂ := right)
-      (f := fun x => (minRep eβ eγ G).weights.getD x 0)
-    simp only [CMMSAInstance.weight]
-    have hth : (minRep eβ eγ G).threshold = max (2 * G.edges.length) 1 := rfl
-    rw [hth]
-    omega
-  · intro φ hφ
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hφ
-    rw [eval_formula]
-    refine ⟨eβ (ℓ d.src), Finset.mem_union_left _ (Finset.mem_image.2
-      ⟨d.src, List.mem_toFinset.2 (mem_srcs hd), rfl⟩), Finset.mem_union_right _
-        (Finset.mem_image.2 ⟨d.dst, List.mem_toFinset.2 (mem_dsts hd), ?_⟩)⟩
-    rw [Equiv.symm_apply_apply, h d hd]
+    simp only [minRep, Finset.mem_range, List.length_append, length_blockWeights, left, right,
+      Finset.mem_union, Finset.mem_image, List.mem_toFinset] at hx ⊢
+    rcases hx with ⟨u, hu, rfl⟩ | ⟨v, hv, rfl⟩
+    · exact (blockVar_lt (off := 0) hu (eβ (ℓ u)).isLt).trans_le (by omega)
+    · exact blockVar_lt hv (eγ (r v)).isLt
+  · refine ((Nat.le_add_right _ _).trans_eq (Finset.sum_union_inter ..)).trans
+      (le_max_of_le_left (two_mul G.edges.length ▸ Nat.add_le_add
+        ((Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans_eq <| by
+          rw [Finset.sum_congr rfl fun u hu => getD_weights_left eβ eγ (List.mem_toFinset.1 hu)
+            (eβ (ℓ u)).isLt, List.sum_toFinset_count_eq_length, length_srcs])
+        ((Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _).trans_eq <| by
+          rw [Finset.sum_congr rfl fun v hv => getD_weights_right eβ eγ (List.mem_toFinset.1 hv)
+            (eγ (r v)).isLt, List.sum_toFinset_count_eq_length, length_dsts])))
+  · simp only [minRep, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂,
+      eval_formula]
+    exact fun d hd => ⟨eβ (ℓ d.src),
+      Finset.mem_union_left _ (Finset.mem_image_of_mem _ (List.mem_toFinset.2 (mem_srcs hd))),
+      Finset.mem_union_right _ (by
+        rw [Equiv.symm_apply_apply, h d hd]
+        exact Finset.mem_image_of_mem _ (List.mem_toFinset.2 (mem_dsts hd)))⟩
 
 /-! ### Soundness -/
 
@@ -290,43 +256,34 @@ private theorem sum_count_mul_card_labels_le (T : Finset ℕ) (L : List ℕ) (of
     (w : ℕ → ℕ) (hw : ∀ u ∈ L, ∀ a < n, w (blockVar L off n u a) = L.count u) :
     ∑ u ∈ L.toFinset, L.count u * #(labels T L off n u) ≤
       ∑ x ∈ T.filter fun x => off ≤ x ∧ x < off + L.length * n, w x := by
-  have hinj : Set.InjOn (fun p : ℕ × Fin n => blockVar L off n p.1 p.2)
-      ((L.toFinset ×ˢ (Finset.univ : Finset (Fin n)) : Finset (ℕ × Fin n)) : Set (ℕ × Fin n)) := by
-    rintro ⟨u, a⟩ hua ⟨v, b⟩ - h
-    simp only [Finset.mem_coe, Finset.mem_product, List.mem_toFinset, Finset.mem_univ,
-      and_true] at hua
-    obtain ⟨rfl, hab⟩ := blockVar_inj hua a.isLt b.isLt h
-    exact Prod.ext rfl (Fin.ext hab)
-  let P := (L.toFinset ×ˢ (Finset.univ : Finset (Fin n))).filter fun p =>
-    blockVar L off n p.1 p.2 ∈ T
+  let S := L.toFinset.sigma (labels T L off n)
   calc ∑ u ∈ L.toFinset, L.count u * #(labels T L off n u)
-      = ∑ p ∈ P, w (blockVar L off n p.1 p.2) := by
-        rw [Finset.sum_filter, Finset.sum_product]
-        refine Finset.sum_congr rfl fun u hu => ?_
-        rw [labels, Finset.card_filter, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        dsimp only
-        rw [hw u (List.mem_toFinset.1 hu) a a.isLt]
-        split_ifs <;> simp
-    _ = ∑ x ∈ P.image fun p => blockVar L off n p.1 p.2, w x :=
-        (Finset.sum_image (hinj.mono (Finset.filter_subset _ _))).symm
-    _ ≤ ∑ x ∈ T.filter fun x => off ≤ x ∧ x < off + L.length * n, w x := by
-        refine Finset.sum_le_sum_of_subset fun x hx => ?_
+      = ∑ u ∈ L.toFinset, ∑ a ∈ labels T L off n u, w (blockVar L off n u a) :=
+        Finset.sum_congr rfl fun u hu => by
+          rw [Finset.sum_congr rfl fun (a : Fin n) _ => hw u (List.mem_toFinset.1 hu) a a.isLt,
+            Finset.sum_const, smul_eq_mul, mul_comm]
+    _ = ∑ p ∈ S, w (blockVar L off n p.1 p.2) :=
+        (Finset.sum_sigma L.toFinset (labels T L off n) fun p => w (blockVar L off n p.1 p.2)).symm
+    _ = ∑ x ∈ S.image fun p => blockVar L off n p.1 p.2, w x :=
+        (Finset.sum_image fun ⟨u, a⟩ hua ⟨v, b⟩ _ h => by
+          obtain ⟨hidx, hab⟩ := Nat.mul_add_inj_right (a₁ := L.idxOf u) (a₂ := L.idxOf v)
+            a.isLt b.isLt (Nat.add_left_cancel (by simpa only [blockVar, Nat.add_assoc] using h))
+          exact Sigma.ext ((List.idxOf_inj (List.mem_toFinset.1 (Finset.mem_sigma.1 hua).1)).1 hidx)
+            (heq_of_eq (Fin.ext hab))).symm
+    _ ≤ _ := Finset.sum_le_sum_of_subset fun x hx => by
         obtain ⟨⟨u, a⟩, hp, rfl⟩ := Finset.mem_image.1 hx
-        simp only [P, Finset.mem_filter, Finset.mem_product, List.mem_toFinset] at hp
-        refine Finset.mem_filter.2 ⟨hp.2, ?_, blockVar_lt hp.1.1 a.isLt⟩
-        unfold blockVar
-        omega
+        simp only [S, Finset.mem_sigma, List.mem_toFinset, labels, Finset.mem_filter,
+          Finset.mem_univ, true_and] at hp
+        exact Finset.mem_filter.2 ⟨hp.2, Nat.le_add_right_of_le (Nat.le_add_right ..),
+          blockVar_lt hp.1 a.isLt⟩
 
 /-- A sum over the edges of a function of their left ends, grouped by vertex. -/
 private theorem sum_edges_eq {C : Type} (G : Graph C) (p : Edge C → ℕ) (F : ℕ → ℕ) :
     ∑ i : Fin G.edges.length, F (p (G.edges.get i)) =
-      ∑ u ∈ (G.edges.map p).toFinset, (G.edges.map p).count u * F u := by
-  have h1 := Fin.sum_univ_fun_getElem G.edges fun d => F (p d)
-  have h2 := Finset.sum_list_map_count (G.edges.map p) F
-  rw [List.map_map] at h2
-  simp only [smul_eq_mul] at h2
-  exact h1.trans h2
+      ∑ u ∈ (G.edges.map p).toFinset, (G.edges.map p).count u * F u :=
+  (Fin.sum_univ_fun_getElem G.edges fun d => F (p d)).trans
+    (by simpa only [List.map_map, Function.comp_def, smul_eq_mul] using
+      Finset.sum_list_map_count (G.edges.map p) F)
 
 /-- **The degree weights pay for the selected labels**: the selected labels at the two ends of
 the edges, summed over the edges, weigh at most the assignment. -/
@@ -334,93 +291,52 @@ private theorem sum_card_labels_le (G : Graph (β → γ)) (T : Finset ℕ) :
     ∑ i : Fin G.edges.length, (#(labels T (srcs G) 0 nβ (G.edges.get i).src) +
       #(labels T (dsts G) ((srcs G).length * nβ) nγ (G.edges.get i).dst)) ≤
         (minRep eβ eγ G).weight T := by
-  have hleft := sum_count_mul_card_labels_le T (srcs G) 0 nβ
-    (fun x => (minRep eβ eγ G).weights.getD x 0) fun u hu a ha => getD_weights_left eβ eγ hu ha
-  have hright := sum_count_mul_card_labels_le T (dsts G) ((srcs G).length * nβ) nγ
-    (fun x => (minRep eβ eγ G).weights.getD x 0) fun v hv b hb => getD_weights_right eβ eγ hv hb
-  rw [Finset.sum_add_distrib]
+  let w x := (minRep eβ eγ G).weights.getD x 0
+  rw [Finset.sum_add_distrib, sum_edges_eq G Edge.src (fun u => #(labels T (srcs G) 0 nβ u)),
+    sum_edges_eq G Edge.dst (fun v => #(labels T (dsts G) ((srcs G).length * nβ) nγ v))]
   refine (add_le_add
-    ((sum_edges_eq G Edge.src fun u => #(labels T (srcs G) 0 nβ u)).trans_le hleft)
-    ((sum_edges_eq G Edge.dst fun v => #(labels T (dsts G) ((srcs G).length * nβ) nγ v)).trans_le
-      hright)).trans ?_
-  unfold CMMSAInstance.weight
-  rw [← Finset.sum_filter_add_sum_filter_not T fun x => 0 ≤ x ∧ x < 0 + (srcs G).length * nβ]
-  refine add_le_add le_rfl (Finset.sum_le_sum_of_subset fun x hx => ?_)
-  simp only [Finset.mem_filter] at hx ⊢
-  exact ⟨hx.1, by omega⟩
+    (sum_count_mul_card_labels_le T (srcs G) 0 nβ w fun _ hu _ ha => getD_weights_left eβ eγ hu ha)
+    (sum_count_mul_card_labels_le T (dsts G) ((srcs G).length * nβ) nγ w
+      fun _ hv _ hb => getD_weights_right eβ eγ hv hb)).trans ?_
+  rw [CMMSAInstance.weight,
+    ← Finset.sum_filter_add_sum_filter_not T fun x => 0 ≤ x ∧ x < 0 + (srcs G).length * nβ]
+  exact add_le_add le_rfl (Finset.sum_le_sum_of_subset
+    (Finset.monotone_filter_right T fun _ _ => by omega))
 
 /-- **Averaging over random labellings.** If every index `i` has a pair of labels in `A (s i)`
-and `B (t i)` satisfying `P i`, some choice of a label in `A v` for every `v` and in `B w` for
-every `w` satisfies at least `∑ 1 / (|A (s i)| |B (t i)|)` of the indices. -/
-private theorem exists_labelling_ge {ι V W α α' : Type} [Fintype ι]
-    (s : ι → V) (t : ι → W)
-    (A : V → Finset α) (B : W → Finset α') (hA : ∀ v, (A v).Nonempty) (hB : ∀ w, (B w).Nonempty)
+and `B (t i)` satisfying `P i`, some choice of labels satisfies at least
+`∑ 1 / (|A (s i)| |B (t i)|)` of the indices. -/
+private theorem exists_labelling_ge {ι V W α α' : Type} [Fintype ι] [Finite α] [Nonempty α]
+    [Finite α'] [Nonempty α'] (s : ι → V) (t : ι → W)
+    (A : V → Finset α) (B : W → Finset α')
     (P : ι → α → α' → Prop) [∀ i a b, Decidable (P i a b)]
     (hP : ∀ i, ∃ a ∈ A (s i), ∃ b ∈ B (t i), P i a b) :
     ∃ (f : V → α) (h : W → α'), ∑ i, (1 / (#(A (s i)) * #(B (t i))) : ℝ) ≤
       #(Finset.univ.filter fun i => P i (f (s i)) (h (t i))) := by
   classical
-  rcases isEmpty_or_nonempty ι with _ | hι
-  · exact ⟨fun v => (hA v).choose, fun w => (hB w).choose, by simp⟩
-  let i₀ : ι := Classical.choice hι
-  let U : Finset α := Finset.univ.biUnion fun i : ι => A (s i)
-  let W' : Finset α' := Finset.univ.biUnion fun i : ι => B (t i)
-  obtain ⟨a₀, ha₀U⟩ := hA (s i₀)
-  obtain ⟨b₀, hb₀W'⟩ := hB (t i₀)
-  let _ : Nonempty U := ⟨⟨a₀, Finset.mem_biUnion.2 ⟨i₀, Finset.mem_univ _, ha₀U⟩⟩⟩
-  let _ : Nonempty W' := ⟨⟨b₀, Finset.mem_biUnion.2 ⟨i₀, Finset.mem_univ _, hb₀W'⟩⟩⟩
-  let p (v : V) (a : U) : ℝ := if a.val ∈ A v then 1 / (#(A v) : ℝ) else 0
-  let q (w : W) (b : W') : ℝ := if b.val ∈ B w then 1 / (#(B w) : ℝ) else 0
-  have hp0 (v : V) (a : U) : 0 ≤ p v a := by dsimp only [p]; split_ifs <;> positivity
-  have hq0 (w : W) (b : W') : 0 ≤ q w b := by dsimp only [q]; split_ifs <;> positivity
-  have hsub_card {X : Type} {S : Finset X} {T : Finset X} (hT : T.Nonempty) :
-      ∑ x : S, (if x.val ∈ T then (1 / (#T : ℝ)) else 0) ≤ 1 := by
-    have hle : (Finset.univ.filter fun x : S => x.val ∈ T).card ≤ #T :=
-      Finset.card_le_card_of_injOn Subtype.val
-        (fun x hx => (Finset.mem_filter.1 hx).2) Subtype.val_injective.injOn
-    have hpos : (0 : ℝ) < #T := Nat.cast_pos.2 hT.card_pos
-    calc ∑ x : S, (if x.val ∈ T then (1 / (#T : ℝ)) else 0)
-        = ((Finset.univ.filter fun x : S => x.val ∈ T).card : ℝ) * (1 / #T) := by
-          simp [Finset.sum_ite]
-      _ ≤ (#T : ℝ) * (1 / #T) := by gcongr
-      _ = 1 := mul_one_div_cancel hpos.ne'
-  let W₁ (i : ι) (a : U) : ℝ := ∑ b : W', q (t i) b * if P i a.val b.val then (1 : ℝ) else 0
-  have hW₁ (i : ι) (a : U) : 0 ≤ W₁ i a :=
-    Finset.sum_nonneg fun b _ => mul_nonneg (hq0 _ _) (by split_ifs <;> positivity)
-  obtain ⟨f, hf⟩ := Finset.exists_choice_sum_le s W₁ hW₁ p hp0 fun v => hsub_card (hA v)
-  obtain ⟨h, hh⟩ := Finset.exists_choice_sum_le t
-    (fun i (b : W') => if P i (f (s i)).val b.val then (1 : ℝ) else 0)
-    (fun _ _ => by split_ifs <;> positivity) q hq0 fun w => hsub_card (hB w)
-  refine ⟨fun v => (f v).val, fun w => (h w).val, (Finset.sum_le_sum fun i _ => ?_).trans
-    (hf.trans hh) |>.trans_eq ?_⟩
-  · obtain ⟨a, ha, b, hb, hPab⟩ := hP i
-    let aU : U := ⟨a, Finset.mem_biUnion.2 ⟨i, Finset.mem_univ _, ha⟩⟩
-    let bW : W' := ⟨b, Finset.mem_biUnion.2 ⟨i, Finset.mem_univ _, hb⟩⟩
-    have hb_le : q (t i) bW * (if P i aU.val bW.val then (1 : ℝ) else 0) ≤ W₁ i aU :=
-      Finset.single_le_sum (f := fun b' => q (t i) b' * if P i aU.val b'.val then (1 : ℝ) else 0)
-        (fun b' _ => mul_nonneg (hq0 _ _) (by split_ifs <;> positivity)) (Finset.mem_univ bW)
-    have ha_le : p (s i) aU * W₁ i aU ≤ ∑ a' : U, p (s i) a' * W₁ i a' :=
-      Finset.single_le_sum (f := fun a' => p (s i) a' * W₁ i a')
-        (fun a' _ => mul_nonneg (hp0 _ _) (hW₁ i a')) (Finset.mem_univ aU)
-    calc (1 / (#(A (s i)) * #(B (t i))) : ℝ)
-        = p (s i) aU * (q (t i) bW * if P i aU.val bW.val then (1 : ℝ) else 0) := by
-          simp [p, q, aU, bW, ha, hb, hPab]; ring
-      _ ≤ p (s i) aU * W₁ i aU := mul_le_mul_of_nonneg_left hb_le (hp0 _ _)
-      _ ≤ ∑ a' : U, p (s i) a' * W₁ i a' := ha_le
-  · simp only [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
-
-/-- The tangent line of `t ↦ 4 / t²` at `t = 2g`, below `1 / (ab) ≥ 4 / (a + b)²`. -/
-private theorem three_div_sub_le_one_div_mul {a b g : ℝ} (ha : 0 < a) (hb : 0 < b) (hg : 0 < g) :
-    3 / g ^ 2 - (a + b) / g ^ 3 ≤ 1 / (a * b) := by
-  have ht : 0 < a + b := by positivity
-  have h1 : 4 / (a + b) ^ 2 ≤ 1 / (a * b) := by
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith [sq_nonneg (a - b)]
-  have h2 : 3 / g ^ 2 - (a + b) / g ^ 3 ≤ 4 / (a + b) ^ 2 := by
-    have : 3 / g ^ 2 - (a + b) / g ^ 3 = (3 * g - (a + b)) / g ^ 3 := by field_simp
-    rw [this, div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith [mul_nonneg (sq_nonneg (a + b - 2 * g)) (le_of_lt (add_pos ht hg))]
-  linarith
+  let := Fintype.ofFinite α
+  let := Fintype.ofFinite α'
+  let unif {X : Type} (S : Finset X) (x : X) : ℝ := if x ∈ S then 1 / (#S : ℝ) else 0
+  have hsum {X : Type} [Fintype X] (S : Finset X) : ∑ x : X, unif S x ≤ 1 := by
+    simpa [unif, Finset.sum_ite_mem, div_eq_mul_inv] using
+      div_le_one_of_le₀ (le_refl (#S : ℝ)) (Nat.cast_nonneg _)
+  let W₁ (i : ι) (a : α) : ℝ := ∑ b : α', unif (B (t i)) b * if P i a b then 1 else 0
+  obtain ⟨f, hf⟩ := Finset.exists_choice_sum_le s W₁ (fun _ _ => by positivity)
+    (fun v => unif (A v)) (fun _ _ => by positivity) fun _ => hsum _
+  obtain ⟨h, hh⟩ := Finset.exists_choice_sum_le t (fun i b => if P i (f (s i)) b then 1 else 0)
+    (fun _ _ => by positivity) (fun w => unif (B w)) (fun _ _ => by positivity) fun _ => hsum _
+  refine ⟨f, h, (Finset.sum_le_sum fun i _ => ?_).trans (hf.trans hh) |>.trans_eq (by
+    simp only [Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero])⟩
+  obtain ⟨a, ha, b, hb, hPab⟩ := hP i
+  calc (1 / (#(A (s i)) * #(B (t i))) : ℝ)
+      = unif (A (s i)) a * (unif (B (t i)) b * if P i a b then 1 else 0) := by
+        simp [unif, ha, hb, hPab, mul_comm]
+    _ ≤ unif (A (s i)) a * W₁ i a := mul_le_mul_of_nonneg_left
+        (Finset.single_le_sum (f := fun b' => unif (B (t i)) b' * if P i a b' then 1 else 0)
+          (fun _ _ => by positivity) (Finset.mem_univ b)) (by positivity)
+    _ ≤ ∑ a' : α, unif (A (s i)) a' * W₁ i a' :=
+        Finset.single_le_sum (f := fun a' => unif (A (s i)) a' * W₁ i a')
+          (fun _ _ => by positivity) (Finset.mem_univ a)
 
 /-- **Jensen's inequality for `1 / (ab)`, through its tangent line**: positive pairs whose sums
 add up to at most `2gm` have `∑ 1 / (a_i b_i) ≥ m / g²`. -/
@@ -428,25 +344,16 @@ private theorem card_div_le_sum_one_div {ι : Type} [Fintype ι] {a b : ι → �
     (ha : ∀ i, 0 < a i) (hb : ∀ i, 0 < b i) (hg : 0 < g)
     (hsum : ∑ i, (a i + b i) ≤ g * (2 * Fintype.card ι)) :
     Fintype.card ι / g ^ 2 ≤ ∑ i, 1 / (a i * b i) := by
-  have hle := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
-    three_div_sub_le_one_div_mul (ha i) (hb i) hg
-  rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-    ← Finset.sum_div] at hle
-  have hdiv : (∑ i, (a i + b i)) / g ^ 3 ≤ g * (2 * Fintype.card ι) / g ^ 3 := by gcongr
-  have hcalc : g * (2 * Fintype.card ι) / g ^ 3 = 2 * (Fintype.card ι / g ^ 2) := by
-    field_simp
-  have hcalc' : (Fintype.card ι : ℝ) * (3 / g ^ 2) = 3 * (Fintype.card ι / g ^ 2) := by ring
-  linarith
-
-/-- An edge whose formula holds has a selected label at its left end whose projection is selected
-at its right end. -/
-private theorem exists_mem_labels {G : Graph (β → γ)} {T : Finset ℕ} {d : Edge (β → γ)}
-    (hd : (formula eβ eγ G d).eval (fun i => decide (i ∈ T)) = true) :
-    ∃ a ∈ labels T (srcs G) 0 nβ d.src,
-      eγ (d.constraint (eβ.symm a)) ∈ labels T (dsts G) ((srcs G).length * nβ) nγ d.dst := by
-  obtain ⟨a, ha, hb⟩ := (eval_formula eβ eγ G d T).1 hd
-  exact ⟨a, Finset.mem_filter.2 ⟨Finset.mem_univ _, ha⟩,
-    Finset.mem_filter.2 ⟨Finset.mem_univ _, hb⟩⟩
+  refine le_trans (b := ∑ i, (3 * g - (a i + b i)) / g ^ 3) ?_ (Finset.sum_le_sum fun i _ => ?_)
+  · rw [← Finset.sum_div, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
+      nsmul_eq_mul, div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith [pow_pos hg 2]
+  · rw [div_le_div_iff₀ (by positivity) (mul_pos (ha i) (hb i))]
+    rcases le_or_gt (a i + b i) (3 * g) with h | h
+    · nlinarith [mul_nonneg (sq_nonneg (a i + b i - 2 * g))
+          (by linarith [ha i, hb i] : (0 : ℝ) ≤ a i + b i + g),
+        mul_nonneg (sq_nonneg (a i - b i)) (sub_nonneg.2 h)]
+    · nlinarith [mul_pos (ha i) (hb i), pow_pos hg 3]
 
 /-- **Soundness.** A Label Cover instance of value at most `δ < 1 / g²` gives a no-instance with
 gap `g` and proportion `1`: every assignment of weight at most `2gm` falsifies some formula. -/
@@ -458,79 +365,37 @@ theorem minRep_mem_no [Nonempty β] [Nonempty γ] [DecidableEq γ] {G : Graph (�
   refine mem_no_GapCMMSA_one.2 ⟨(wellFormed_minRep eβ eγ G).mono hΔ, hg, fun T _ hT => ?_⟩
   by_contra hall
   simp only [not_exists, not_and, Bool.not_eq_false] at hall
-  have hsat (d : Edge (β → γ)) (hd : d ∈ G.edges) :
-      (formula eβ eγ G d).eval (fun i => decide (i ∈ T)) = true :=
-    hall _ (List.mem_map_of_mem hd)
-  have hg0 : 0 < g := by linarith
-  have hg1 : 1 / g ^ 2 ≤ 1 := by
-    rw [div_le_one (by positivity)]
-    nlinarith
+  let A := labels T (srcs G) 0 nβ
+  let B := labels T (dsts G) ((srcs G).length * nβ) nγ
+  have hsat (i : Fin G.edges.length) : ∃ a ∈ A (G.edges.get i).src, ∃ b ∈ B (G.edges.get i).dst,
+      (G.edges.get i).constraint (eβ.symm a) = eγ.symm b :=
+    let ⟨a, ha, hb⟩ := (eval_formula eβ eγ G _ T).1
+      (hall _ (List.mem_map_of_mem (List.get_mem G.edges i)))
+    ⟨a, Finset.mem_filter.2 ⟨Finset.mem_univ _, ha⟩, _,
+      Finset.mem_filter.2 ⟨Finset.mem_univ _, hb⟩, (eγ.symm_apply_apply _).symm⟩
   rcases Nat.eq_zero_or_pos G.edges.length with hm | hm
-  · have : IsEmpty (Fin G.edges.length) := by rw [hm]; infer_instance
+  · have : IsEmpty (Fin G.edges.length) := ⟨fun i => (Nat.not_lt_zero i.val (hm ▸ i.isLt)).elim⟩
     rw [ConstraintGraph.unsatVal_of_isEmpty (G.toGraph projectionEval)] at hG
-    linarith
-  -- The weight bound.
+    linarith [div_le_one_of_le₀ (one_le_pow₀ hg) (by positivity : (0 : ℝ) ≤ g ^ 2)]
+  have : Nonempty (Fin nβ) := ⟨eβ (Classical.arbitrary β)⟩
+  have : Nonempty (Fin nγ) := ⟨eγ (Classical.arbitrary γ)⟩
+  obtain ⟨f, h, hfh⟩ := exists_labelling_ge (fun i : Fin G.edges.length => (G.edges.get i).src)
+    (fun i => (G.edges.get i).dst) A B
+    (fun i a b => (G.edges.get i).constraint (eβ.symm a) = eγ.symm b) hsat
+  have hsat_le := (card_filter_satisfies_le_mul_one_sub_unsatVal G
+      (fun x => eβ.symm (f x)) (fun x => eγ.symm (h x))).trans
+    (mul_le_mul_of_nonneg_left hG (Nat.cast_nonneg _))
   have hweight : ((minRep eβ eγ G).weight T : ℝ) ≤ g * (2 * G.edges.length) := by
-    rw [show (minRep eβ eγ G).threshold = 2 * G.edges.length by simp only [minRep]; omega] at hT
-    exact_mod_cast hT
-  have hcard := sum_card_labels_le eβ eγ G T
-  -- The selected labels at every end of an edge.
-  have hA : ∀ u : (srcs G).toFinset, (labels T (srcs G) 0 nβ u).Nonempty := by
-    rintro ⟨u, hu⟩
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hu)
-    obtain ⟨a, ha, -⟩ := exists_mem_labels eβ eγ (hsat d hd)
-    exact ⟨a, ha⟩
-  have hB : ∀ v : (dsts G).toFinset,
-      (labels T (dsts G) ((srcs G).length * nβ) nγ v).Nonempty := by
-    rintro ⟨v, hv⟩
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hv)
-    obtain ⟨a, -, hb⟩ := exists_mem_labels eβ eγ (hsat d hd)
-    exact ⟨_, hb⟩
-  let s : Fin G.edges.length → (srcs G).toFinset := fun i =>
-    ⟨(G.edges.get i).src, List.mem_toFinset.2 (mem_srcs (List.get_mem _ _))⟩
-  let t : Fin G.edges.length → (dsts G).toFinset := fun i =>
-    ⟨(G.edges.get i).dst, List.mem_toFinset.2 (mem_dsts (List.get_mem _ _))⟩
-  obtain ⟨f, h, hfh⟩ := exists_labelling_ge s t
-    (fun u => labels T (srcs G) 0 nβ u)
-    (fun v => labels T (dsts G) ((srcs G).length * nβ) nγ v) hA hB
-    (fun i a b => eγ ((G.edges.get i).constraint (eβ.symm a)) = b)
-    fun i => by
-      obtain ⟨a, ha, hb⟩ := exists_mem_labels eβ eγ (hsat _ (List.get_mem G.edges i))
-      exact ⟨a, ha, _, hb, rfl⟩
-  -- The labelling `f`, `h` satisfies the edges it is counted on.
-  let ℓ : ℕ → β := fun x =>
-    if hx : x ∈ (srcs G).toFinset then eβ.symm (f ⟨x, hx⟩) else Classical.arbitrary β
-  let r : ℕ → γ := fun x =>
-    if hx : x ∈ (dsts G).toFinset then eγ.symm (h ⟨x, hx⟩) else Classical.arbitrary γ
-  have hsub :
-      (Finset.univ.filter fun i : Fin G.edges.length =>
-          eγ ((G.edges.get i).constraint (eβ.symm (f (s i)))) = h (t i)) ⊆
-        Finset.univ.filter fun i : Fin G.edges.length =>
-          (G.edges.get i).constraint (ℓ (G.edges.get i).src) = r (G.edges.get i).dst := by
-    intro i hi
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-    simp only [ℓ, r]
-    rw [dite_eq_left_of_eq_true (eq_true (s i).property),
-      dite_eq_left_of_eq_true (eq_true (t i).property)]
-    exact (Equiv.eq_symm_apply eγ).2 hi
-  have hsat_le :
-      (#(Finset.univ.filter fun i : Fin G.edges.length =>
-          eγ ((G.edges.get i).constraint (eβ.symm (f (s i)))) = h (t i)) : ℝ) ≤
-        G.edges.length * δ :=
-    (Nat.cast_le.2 (Finset.card_le_card hsub)).trans
-      ((card_filter_satisfies_le_mul_one_sub_unsatVal G ℓ r).trans
-        (mul_le_mul_of_nonneg_left hG (Nat.cast_nonneg _)))
-  -- Jensen.
-  have hjensen := card_div_le_sum_one_div (ι := Fin G.edges.length)
-    (a := fun i => (#(labels T (srcs G) 0 nβ (G.edges.get i).src) : ℝ))
-    (b := fun i => (#(labels T (dsts G) ((srcs G).length * nβ) nγ (G.edges.get i).dst) : ℝ))
-    (fun i => by exact_mod_cast (hA (s i)).card_pos)
-    (fun i => by exact_mod_cast (hB (t i)).card_pos) hg0
-    (by rw [Fintype.card_fin]; refine le_trans ?_ hweight; exact_mod_cast hcard)
-  rw [Fintype.card_fin] at hjensen
-  have hδm := mul_lt_mul_of_pos_left hδ (by exact_mod_cast hm : (0 : ℝ) < G.edges.length)
-  rw [mul_one_div] at hδm
-  nlinarith
+    simpa [minRep, max_eq_left (by omega : 1 ≤ 2 * G.edges.length)] using hT
+  have hjensen := card_div_le_sum_one_div (ι := Fin G.edges.length) (g := g)
+    (a := fun i => (#(A (G.edges.get i).src) : ℝ)) (b := fun i => (#(B (G.edges.get i).dst) : ℝ))
+    (fun i => match hsat i with | ⟨a, ha, _⟩ => Nat.cast_pos.2 (Finset.card_pos.2 ⟨a, ha⟩))
+    (fun i => match hsat i with | ⟨_, _, b, hb, _⟩ => Nat.cast_pos.2 (Finset.card_pos.2 ⟨b, hb⟩))
+    (by linarith)
+    (Fintype.card_fin _ ▸ le_trans (by exact_mod_cast sum_card_labels_le eβ eγ G T) hweight)
+  exact (mul_one_div (G.edges.length : ℝ) (g ^ 2) ▸
+      mul_lt_mul_of_pos_left hδ (Nat.cast_pos.2 hm)).not_ge
+    ((Fintype.card_fin _ ▸ hjensen).trans (hfh.trans hsat_le))
 
 /-! ### Running time -/
 
@@ -544,35 +409,23 @@ weights and threshold. -/
 @[fun_prop]
 theorem isPolyTime_minRep :
     ComputableInPolyTime (minRep eβ eγ) (Graph.encoding encC) CMMSAInstance.encoding := by
-  have hbw {L : Graph (β → γ) → List ℕ}
+  have hbw (L : Graph (β → γ) → List ℕ)
       (hL : ComputableInPolyTime L (Graph.encoding encC) (encList encUnary)) (n : ℕ) :
       ComputableInPolyTime (fun G => blockWeights (L G) n) (Graph.encoding encC)
         (encList encUnary) := by
     simp only [blockWeights, List.count_eq_countP]
     polytime
-  have hsrcs : ComputableInPolyTime (srcs (C := β → γ)) (Graph.encoding encC) (encList encUnary) :=
-    by polytime [srcs]
-  have hdsts : ComputableInPolyTime (dsts (C := β → γ)) (Graph.encoding encC) (encList encUnary) :=
-    by polytime [dsts]
-  have hformula : ComputableInPolyTime
-      (fun p : Graph (β → γ) × Edge (β → γ) => formula eβ eγ p.1 p.2)
-      (encProd (Graph.encoding encC) (Edge.encoding encC)) (encDNFOver encNat) := by
-    unfold formula
-    refine ComputableInPolyTime.mapConst _ fun a _ => ?_
-    have hlabel : ComputableInPolyTime
-        (fun p : Graph (β → γ) × Edge (β → γ) => (eγ (p.2.constraint (eβ.symm a)) : ℕ))
-        (encProd (Graph.encoding encC) (Edge.encoding encC)) encUnary :=
-      (ComputableInPolyTime.of_finite (fun π : β → γ => (eγ (π (eβ.symm a)) : ℕ))).comp
-        (by polytime)
-    have hlit {v : Graph (β → γ) × Edge (β → γ) → ℕ}
-        (hv : ComputableInPolyTime v (encProd (Graph.encoding encC) (Edge.encoding encC))
-          encUnary) :
-        ComputableInPolyTime (fun p => ((v p, true) : Literal ℕ))
-          (encProd (Graph.encoding encC) (Edge.encoding encC)) (encProd encNat encBool) :=
-      (ComputableInPolyTime.unary_to_binary.comp hv).prod (.const true)
-    exact (hlit (by polytime [blockVar])).cons' ((hlit (by polytime [blockVar])).cons' (.const []))
-  have := hbw hsrcs nβ
-  have := hbw hdsts nγ
+  have hformula :
+      ComputableInPolyTime (fun p : Graph (β → γ) × Edge (β → γ) => formula eβ eγ p.1 p.2)
+      (encProd (Graph.encoding encC) (Edge.encoding encC)) (encDNFOver encNat) :=
+    ComputableInPolyTime.mapConst _ fun a _ => by
+      have := (ComputableInPolyTime.of_finite (encIn := encC) (encOut := encUnary)
+        fun π : β → γ => (eγ (π (eβ.symm a)) : ℕ)).comp
+        (by polytime : ComputableInPolyTime (fun p : Graph (β → γ) × Edge (β → γ) => p.2.constraint)
+          (encProd (Graph.encoding encC) (Edge.encoding encC)) encC)
+      polytime [blockVar, srcs, dsts]
+  have := hbw (srcs (C := β → γ)) (by polytime [srcs]) nβ
+  have := hbw (dsts (C := β → γ)) (by polytime [dsts]) nγ
   polytime [minRep]
 
 end Runtime
@@ -594,16 +447,13 @@ theorem polyTimeReducible_GapLabelCover_GapCMMSA {β γ : Type} [Fintype β] [Fi
       (GapLabelCover β γ 1 δ) (GapCMMSA (2 * Fintype.card β) g 1) := by
   let eβ := Fintype.equivFin β
   let eγ := Finite.equivFin γ
-  refine ⟨LabelCoverMinRep.minRep eβ eγ, LabelCoverMinRep.isPolyTime_minRep eβ eγ, ?_, ?_⟩
-  · intro G hG
-    rw [GapLabelCover, PromiseProblem.mem_yes_gapMax] at hG
-    have h0 : (G.toGraph projectionEval).unsatVal = 0 :=
-      le_antisymm (by linarith) (ConstraintGraph.unsatVal_nonneg _)
-    exact LabelCoverMinRep.minRep_mem_yes eβ eγ
-      ((ConstraintGraph.unsatVal_eq_zero_iff _).1 h0) le_rfl
-  · intro G hG
-    rw [GapLabelCover, PromiseProblem.mem_no_gapMax] at hG
-    exact LabelCoverMinRep.minRep_mem_no eβ eγ le_rfl hg hδ hG.1
+  refine ⟨LabelCoverMinRep.minRep eβ eγ, LabelCoverMinRep.isPolyTime_minRep eβ eγ,
+    fun G hG => LabelCoverMinRep.minRep_mem_yes eβ eγ
+      ((ConstraintGraph.unsatVal_eq_zero_iff _).1 (le_antisymm
+        (by linarith [PromiseProblem.mem_yes_gapMax.mp hG]) (ConstraintGraph.unsatVal_nonneg _)))
+      le_rfl,
+    fun G hG => LabelCoverMinRep.minRep_mem_no eβ eγ le_rfl hg hδ
+      (PromiseProblem.mem_no_gapMax.mp hG).1⟩
 
 /-- **CMMSA is NP-hard for every constant gap**: for every `g ≥ 1` there is a bound `Δ` on the
 literals of each formula for which `GapCMMSA Δ g 1` is NP-hard, by weighted Min-Rep from
@@ -612,8 +462,8 @@ theorem exists_GapCMMSA_npHard {g : ℝ} (hg : 1 ≤ g) :
     ∃ Δ : ℕ, PromiseProblem.NPHard CMMSAInstance.encoding (GapCMMSA Δ g 1) := by
   have hg2 : 1 ≤ g ^ 2 := one_le_pow₀ hg
   obtain ⟨k, -, hk⟩ := exists_GapLabelCover_npHard (δ := 1 / (2 * g ^ 2)) (by positivity)
-    (by rw [div_lt_one (by positivity)]; linarith)
+    ((div_lt_one (by positivity)).2 (by linarith))
   exact ⟨_, hk.trans (polyTimeReducible_GapLabelCover_GapCMMSA _ hg
-    (by rw [div_lt_div_iff₀ (by positivity) (by positivity)]; nlinarith))⟩
+    ((div_lt_div_iff₀ (by positivity) (by positivity)).2 (by nlinarith)))⟩
 
 end Cslib.Complexity

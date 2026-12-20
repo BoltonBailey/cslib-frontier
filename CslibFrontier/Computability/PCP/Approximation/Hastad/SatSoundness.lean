@@ -13,9 +13,6 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Smooth
 import CslibFrontier.Computability.PCP.Approximation.Hastad
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.OfFn
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Multi-scale soundness of Håstad's 3-bit SAT test on smooth Label Cover
@@ -137,8 +134,8 @@ theorem graphSatProb_longCode_of_satisfies {g : Graph (β → γ)} (hg : g.edges
     univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hg⟩⟩
   have hterm (i : Fin g.edges.length) :
       satProb g.edges[i].constraint δ (longCode (r g.edges[i].dst))
-        (longCode (ℓ g.edges[i].src)) = 1 := by
-    rw [← hℓr g.edges[i] (List.getElem_mem i.isLt), satProb_longCode]
+        (longCode (ℓ g.edges[i].src)) = 1 :=
+    hℓr g.edges[i] (List.getElem_mem i.isLt) ▸ satProb_longCode _ _ _
   simp only [graphSatProb, hterm, expect_const hne]
 
 /-- **Multi-scale perfect completeness of `3S_δ`**: if `(ℓ, r)` satisfies every edge of a nonempty
@@ -176,39 +173,25 @@ private theorem sum_smallImage_fiber_le {β γ : Type} [DecidableEq γ]
         ∑ p ∈ T'.offDiag,
           if g.edges[i].constraint p.1 = g.edges[i].constraint p.2 then (1 : ℝ) else 0 := by
     split_ifs with hlt
-    · have hnotinj : ¬ Set.InjOn g.edges[i].constraint T' := fun hinj => by
-        have := (card_image_of_injOn hinj).symm.trans_le (card_le_card (image_subset_image hT'sub))
-        omega
-      rw [Set.InjOn] at hnotinj
-      push Not at hnotinj
-      obtain ⟨x₁, hx₁, x₂, hx₂, heq, hne⟩ := hnotinj
-      have hmem : (x₁, x₂) ∈ T'.offDiag := mem_offDiag.2 ⟨hx₁, hx₂, hne⟩
-      simpa only [heq, ↓reduceIte] using single_le_sum
+    · have hnotinj : ¬ Set.InjOn g.edges[i].constraint T' := fun hinj =>
+        not_lt.2 ((card_image_of_injOn hinj).symm.trans_le
+          (card_le_card (image_subset_image hT'sub))) (hT'card.symm ▸ hlt)
+      obtain ⟨x₁, hx₁, x₂, hx₂, heq, hne⟩ := by simpa [Set.InjOn] using hnotinj
+      simpa [heq] using single_le_sum
         (f := fun p : β × β =>
           if g.edges[i].constraint p.1 = g.edges[i].constraint p.2 then (1 : ℝ) else 0)
-        (fun _ _ => by split_ifs <;> norm_num) hmem
-    · exact sum_nonneg fun _ _ => by split_ifs <;> norm_num
-  have hdeg : Eu.card = g.edges.countP (fun d => decide (d.src = u)) := by
-    rw [List.countP_eq_card_filter_getElem]
-    refine congrArg Finset.card (Finset.ext fun i => ?_)
-    simp [Eu]
-  have hpair (p : β × β) (hp : p ∈ T'.offDiag) :
-      (∑ i ∈ Eu, if g.edges[i].constraint p.1 = g.edges[i].constraint p.2 then (1 : ℝ) else 0) ≤
-        ζ * (Eu.card : ℝ) := by
-    rw [sum_boole, hdeg]
-    obtain ⟨_, _, hne⟩ := mem_offDiag.1 hp
-    refine (le_of_eq ?_).trans (hg u p.1 p.2 hne)
-    congr 1
-    rw [List.countP_eq_card_filter_getElem]
-    refine congrArg Finset.card (Finset.ext fun i => ?_)
-    simp [Eu]
-  have hoff : (T'.offDiag.card : ℝ) ≤ (b : ℝ) ^ 2 := by
-    exact_mod_cast (T'.offDiag_card.trans_le (Nat.sub_le _ _)).trans_eq (by rw [hT'card, sq])
-  have hle : (T'.offDiag.card : ℝ) * (ζ * (Eu.card : ℝ)) ≤ (b : ℝ) ^ 2 * ζ * (Eu.card : ℝ) := by
-    rw [mul_assoc]
-    exact mul_le_mul_of_nonneg_right hoff (mul_nonneg hζ (Nat.cast_nonneg _))
-  exact ((sum_le_sum fun i _ => hpt i).trans_eq sum_comm).trans
-    (((sum_le_sum hpair).trans_eq (by simp only [sum_const, nsmul_eq_mul])).trans hle)
+        (fun _ _ => by positivity)
+        (show (x₁, x₂) ∈ T'.offDiag from mem_offDiag.2 ⟨hx₁, hx₂, hne⟩)
+    · positivity
+  refine (((sum_le_sum fun i _ => hpt i).trans_eq sum_comm).trans <|
+    (sum_le_sum fun p hp => by
+      have h := hg u p.1 p.2 (mem_offDiag.1 hp).2.2
+      simp only [List.countP_eq_card_filter_getElem, decide_eq_true_eq] at h
+      simpa only [sum_boole, Eu, filter_filter] using h).trans_eq
+        (by simp [Eu] : _ = (T'.offDiag.card : ℝ) * (ζ * (Eu.card : ℝ)))).trans ?_
+  rw [mul_assoc]
+  gcongr
+  exact_mod_cast (T'.offDiag_card.trans_le (Nat.sub_le _ _)).trans_eq (by rw [hT'card, sq])
 
 /-- **Smooth high-degree image-collapse bound** (without regularity): on any `ζ`-smooth Label Cover
 instance (`0 ≤ ζ`), any nonnegative per-vertex weight distribution `w u` summing to at most `1`
@@ -225,42 +208,27 @@ theorem expect_highDegree_smallImage_le {β γ : Type} [Fintype β] [DecidableEq
   · have : IsEmpty (Fin g.edges.length) := by simp [hnil]
     rw [univ_eq_empty, expect_empty]
     positivity
-  have hm_pos : (0 : ℝ) < g.edges.length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hne)
-  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin, div_le_iff₀ hm_pos]
+  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin,
+    div_le_iff₀ (Nat.cast_pos.2 (List.length_pos_of_ne_nil hne))]
   set U : Finset ℕ := univ.image fun i : Fin g.edges.length => g.edges[i].src
-  have hfiber (u : ℕ) :
-      (∑ i ∈ univ.filter (fun i : Fin g.edges.length => g.edges[i].src = u),
-        ∑ T ∈ univ.filter (fun T : Finset β => b ≤ T.card),
-          w g.edges[i].src T *
-            (if (T.image g.edges[i].constraint).card < b then (1 : ℝ) else 0)) ≤
-      (b : ℝ) ^ 2 * ζ * ((univ.filter (fun i : Fin g.edges.length => g.edges[i].src = u)).card :
-        ℝ) := by
-    rw [sum_comm]
-    set Eu := univ.filter (fun i : Fin g.edges.length => g.edges[i].src = u)
-    set H := univ.filter (fun T : Finset β => b ≤ T.card)
-    calc (∑ T ∈ H, ∑ i ∈ Eu, w g.edges[i].src T *
-            (if (T.image g.edges[i].constraint).card < b then (1 : ℝ) else 0))
-        = ∑ T ∈ H, w u T * ∑ i ∈ Eu,
-            if (T.image g.edges[i].constraint).card < b then (1 : ℝ) else 0 :=
-          sum_congr rfl fun T _ => by
-            rw [mul_sum]
-            exact sum_congr rfl fun i hi => by rw [(mem_filter.1 hi).2]
-      _ ≤ (∑ T ∈ H, w u T) * ((b : ℝ) ^ 2 * ζ * (Eu.card : ℝ)) := by
-          rw [sum_mul]
-          exact sum_le_sum fun T hT => mul_le_mul_of_nonneg_left
-            (sum_smallImage_fiber_le g hζ hg u b (mem_filter.1 hT).2) (hw0 u T)
-      _ ≤ _ := mul_le_of_le_one_left (by positivity)
-          ((sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun T _ _ => hw0 u T).trans (hw1 u))
-  have hcard :
-      (∑ u ∈ U, ((univ.filter (fun i : Fin g.edges.length => g.edges[i].src = u)).card : ℝ)) =
-        g.edges.length := by
+  rw [← sum_fiberwise_of_maps_to (t := U) (g := fun i : Fin g.edges.length => g.edges[i].src)
+    (fun i _ => mem_image_of_mem _ (mem_univ i))]
+  refine (sum_le_sum (g := fun u => (b : ℝ) ^ 2 * ζ *
+      ((univ.filter fun i : Fin g.edges.length => g.edges[i].src = u).card : ℝ))
+      fun u _ => ?_).trans_eq ?_
+  · rw [sum_comm]
+    refine (sum_le_sum fun T hT => ?_).trans <| (by rw [← sum_mul] : _ = _).trans_le <|
+      mul_le_of_le_one_left (by positivity)
+        ((sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun T _ _ => hw0 u T).trans (hw1 u))
+    rw [sum_congr rfl fun i hi => by rw [(mem_filter.1 hi).2], ← mul_sum]
+    exact mul_le_mul_of_nonneg_left
+      (sum_smallImage_fiber_le g hζ hg u b (mem_filter.1 hT).2) (hw0 u T)
+  · rw [← mul_sum]
+    congr 1
     exact_mod_cast (sum_card_fiberwise_eq_card_filter (s := univ) (t := U)
       (g := fun i : Fin g.edges.length => g.edges[i].src)).trans (by
         rw [filter_true_of_mem fun i _ => mem_image_of_mem _ (mem_univ i), card_univ,
           Fintype.card_fin])
-  rw [← sum_fiberwise_of_maps_to (t := U) (g := fun i : Fin g.edges.length => g.edges[i].src)
-    (fun i _ => mem_image_of_mem _ (mem_univ i))]
-  exact (sum_le_sum fun u _ => hfiber u).trans_eq (by rw [← mul_sum, hcard])
 
 end SmoothInjection
 
@@ -289,53 +257,46 @@ theorem abs_graphPairCorr_le (g : Graph (β → γ)) {ζ δ : ℝ} (hζ : 0 ≤ 
     positivity
   have hneU : (univ : Finset (Fin g.edges.length)).Nonempty :=
     univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hne⟩⟩
-  have hδ1' : δ ≤ 1 := by linarith
-  have hedge (i : Fin g.edges.length) :
-      |pairCorr g.edges[i].constraint δ (A g.edges[i].src)| ≤
-        (kLow : ℝ) * δ + (1 - δ) ^ kHigh +
-          (∑ T with kHigh ≤ T.card,
-            fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2 *
-              (if (T.image g.edges[i].constraint).card < kHigh then (1 : ℝ) else 0)) +
-          ∑ T with kLow < T.card ∧ T.card < kHigh,
-            fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2 := by
+  have havg := (abs_expect_le univ fun i : Fin g.edges.length =>
+      pairCorr g.edges[i].constraint δ (A g.edges[i].src)).trans <|
+    expect_le_expect (g := fun i : Fin g.edges.length =>
+      (kLow : ℝ) * δ + (1 - δ) ^ kHigh +
+        (∑ T with kHigh ≤ T.card,
+          fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2 *
+            (if (T.image g.edges[i].constraint).card < kHigh then (1 : ℝ) else 0)) +
+        ∑ T with kLow < T.card ∧ T.card < kHigh,
+          fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2) fun i _ => by
     set π := g.edges[i].constraint
-    set u := g.edges[i].src
-    set F := fourierCoeff (fun f => signVal (A u f))
+    set F := fourierCoeff (fun f => signVal (A g.edges[i].src f))
     rw [pairCorr_eq_sum]
-    have hterm (T : Finset β) :
-        |F T ^ 2 * ∏ y ∈ T.image π, pairFactor δ (T.filter (fun x => π x = y)).card| ≤
-          F T ^ 2 * ((kLow : ℝ) * δ + (1 - δ) ^ kHigh +
-            (if kHigh ≤ T.card then (if (T.image π).card < kHigh then (1 : ℝ) else 0) else 0) +
-            (if kLow < T.card ∧ T.card < kHigh then (1 : ℝ) else 0)) := by
-      rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
+    refine (abs_sum_le_sum_abs _ _).trans ((sum_le_sum (g := fun T =>
+        F T ^ 2 * ((kLow : ℝ) * δ + (1 - δ) ^ kHigh +
+          (if kHigh ≤ T.card then (if (T.image π).card < kHigh then (1 : ℝ) else 0) else 0) +
+          (if kLow < T.card ∧ T.card < kHigh then (1 : ℝ) else 0))) fun T _ => ?_).trans_eq ?_)
+    · rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
       have hprod1 : |∏ y ∈ T.image π, pairFactor δ (T.filter (fun x => π x = y)).card| ≤ 1 :=
-        (Finset.abs_prod ..).trans_le
-          (prod_le_one₀ (fun _ _ => abs_nonneg _) fun _ _ => abs_pairFactor_le_one hδ0 hδ1' _)
-      have hnn3 : 0 ≤ if kHigh ≤ T.card then
-          (if (T.image π).card < kHigh then (1 : ℝ) else 0) else 0 := by split_ifs <;> norm_num
-      have hnn4 : 0 ≤ if kLow < T.card ∧ T.card < kHigh then (1 : ℝ) else 0 := by
-        split_ifs <;> norm_num
+        (Finset.abs_prod ..).trans_le (prod_le_one₀ (fun _ _ => abs_nonneg _)
+          fun _ _ => abs_pairFactor_le_one hδ0 (by linarith) _)
+      have hnn : 0 ≤ (kLow : ℝ) * δ ∧ 0 ≤ (1 - δ) ^ kHigh ∧
+          0 ≤ (if kHigh ≤ T.card then (if (T.image π).card < kHigh then (1 : ℝ) else 0) else 0) ∧
+          0 ≤ (if kLow < T.card ∧ T.card < kHigh then (1 : ℝ) else 0) :=
+        ⟨by positivity, by positivity, by positivity, by positivity⟩
       by_cases hlow : T.card ≤ kLow
       · rcases Nat.even_or_odd T.card with heven | hodd
-        · simp only [show F T = 0 from (hA u).fourierCoeff_of_even heven, zero_pow two_ne_zero,
-            zero_mul, le_refl]
-        · refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
-          linarith [(abs_prod_pairFactor_le_mul_of_odd π hδ0 hδ1' hodd).trans
-            (mul_le_mul_of_nonneg_right (Nat.cast_le.2 hlow) hδ0), pow_nonneg h1δ kHigh]
-      · refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
+        · simp [(hA _).fourierCoeff_of_even heven, F]
+        · gcongr
+          linarith [(abs_prod_pairFactor_le_mul_of_odd π hδ0 (by linarith) hodd).trans
+            (mul_le_mul_of_nonneg_right (Nat.cast_le.2 hlow) hδ0)]
+      · gcongr
         by_cases hhigh : kHigh ≤ T.card
         · by_cases himg : (T.image π).card < kHigh
           · simp only [hhigh, himg, ↓reduceIte]
-            linarith [mul_nonneg (Nat.cast_nonneg kLow) hδ0, pow_nonneg h1δ kHigh]
-          · linarith [abs_prod_pairFactor_le_pow π hδ0 hδ1 T (Nat.le_of_not_lt himg),
-              mul_nonneg (Nat.cast_nonneg kLow) hδ0]
-        · have hmid : kLow < T.card ∧ T.card < kHigh := by omega
-          simp only [hmid, and_self, ↓reduceIte]
-          linarith [mul_nonneg (Nat.cast_nonneg kLow) hδ0, pow_nonneg h1δ kHigh]
-    refine (abs_sum_le_sum_abs _ _).trans ((sum_le_sum fun T _ => hterm T).trans_eq ?_)
-    simp only [mul_add, mul_ite, mul_one, mul_zero, sum_add_distrib, ← sum_mul, ← sum_filter]
-    simp only [F, sum_fourierCoeff_sq_signVal (A u), one_mul]
-  have havg := (abs_expect_le univ _).trans (expect_le_expect fun i _ => hedge i)
+            linarith
+          · linarith [abs_prod_pairFactor_le_pow π hδ0 hδ1 T (Nat.le_of_not_lt himg)]
+        · simp only [show kLow < T.card ∧ T.card < kHigh by omega, and_self, ↓reduceIte]
+          linarith
+    · simp only [mul_add, mul_ite, mul_one, mul_zero, sum_add_distrib, ← sum_mul, ← sum_filter,
+        F, sum_fourierCoeff_sq_signVal (A g.edges[i].src), one_mul]
   simp only [expect_add_distrib, expect_const hneU] at havg
   rw [graphPairCorr]
   linarith [expect_highDegree_smallImage_le g hζ hg kHigh
@@ -357,60 +318,48 @@ theorem abs_graphTripleCorr_le (g : Graph (β → γ)) {ζ δ : ℝ} (hζ : 0 �
     positivity
   have hneU : (univ : Finset (Fin g.edges.length)).Nonempty :=
     univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hne⟩⟩
-  have hδ1' : δ ≤ 1 := by linarith
   let term (i : Fin g.edges.length) (T : Finset β) : ℝ :=
     fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2 *
       ∑ S ∈ (T.image g.edges[i].constraint).powerset,
         fourierCoeff (fun f => signVal (B g.edges[i].dst f)) S *
           tripleWeight g.edges[i].constraint δ T S
-  let lowPart (i : Fin g.edges.length) : ℝ := ∑ T with T.card < b, term i T
-  let largePart (i : Fin g.edges.length) : ℝ :=
-    ∑ T with b ≤ T.card ∧ b ≤ (T.image g.edges[i].constraint).card, term i T
-  let smallPart (i : Fin g.edges.length) : ℝ :=
-    ∑ T with b ≤ T.card ∧ (T.image g.edges[i].constraint).card < b, term i T
   have hsplit (i : Fin g.edges.length) :
       tripleCorr g.edges[i].constraint δ (B g.edges[i].dst) (A g.edges[i].src) =
-        lowPart i + largePart i + smallPart i := by
-    rw [tripleCorr_eq_sum]
-    have h1 := (sum_filter_add_sum_filter_not univ (fun T : Finset β => T.card < b) (term i)).symm
-    have h2 := (sum_filter_add_sum_filter_not (univ.filter (fun T : Finset β => ¬ T.card < b))
-      (fun T : Finset β => b ≤ (T.image g.edges[i].constraint).card) (term i)).symm
-    simp only [filter_filter, not_lt, not_le] at h1 h2
-    linarith
-  have hlow : |𝔼 i : Fin g.edges.length, lowPart i| ≤
-      Real.sqrt ((b : ℝ) * (1 - (g.toGraph projectionEval).unsatVal)) := by
-    refine Real.le_sqrt_of_sq_le ?_
-    rw [sq_abs]
-    refine ((sq_expect_le_expect_sq univ _).trans ((expect_le_expect fun i _ =>
-      lowDegree_tripleCorr_sq_le g.edges[i].constraint hδ0 hδ1' b (hB _) (A _)).trans_eq
-      (mul_expect ..).symm)).trans (mul_le_mul_of_nonneg_left
-      (expect_spectralWeight_le_one_sub_unsatVal g b B A) (Nat.cast_nonneg b))
-  have hlarge : |𝔼 i : Fin g.edges.length, largePart i| ≤ Real.sqrt ((1 - δ) ^ b) := by
-    refine (abs_expect_le _ _).trans ((expect_le_expect fun i _ =>
+        (∑ T with T.card < b, term i T) +
+        (∑ T with b ≤ T.card ∧ b ≤ (T.image g.edges[i].constraint).card, term i T) +
+        (∑ T with b ≤ T.card ∧ (T.image g.edges[i].constraint).card < b, term i T) := by
+    rw [tripleCorr_eq_sum, ← sum_filter_add_sum_filter_not univ (fun T : Finset β => T.card < b),
+      ← sum_filter_add_sum_filter_not (univ.filter fun T : Finset β => ¬ T.card < b)
+        (fun T : Finset β => b ≤ (T.image g.edges[i].constraint).card), ← add_assoc]
+    simp only [filter_filter, not_lt, not_le]
+    rfl
+  rw [graphTripleCorr]
+  simp only [hsplit, expect_add_distrib]
+  refine (abs_add_le _ _).trans (add_le_add ((abs_add_le _ _).trans (add_le_add ?_ ?_)) ?_)
+  · exact Real.le_sqrt_of_sq_le <| (sq_abs _).trans_le <|
+      ((sq_expect_le_expect_sq univ _).trans ((expect_le_expect fun i _ =>
+        lowDegree_tripleCorr_sq_le g.edges[i].constraint hδ0 (by linarith) b (hB _) (A _)).trans_eq
+        (mul_expect ..).symm)).trans <| mul_le_mul_of_nonneg_left
+          (expect_spectralWeight_le_one_sub_unsatVal g b B A) (Nat.cast_nonneg b)
+  · refine (abs_expect_le _ _).trans ((expect_le_expect fun i _ =>
       (abs_sum_le_sum_abs _ _).trans ?_).trans_eq (expect_const hneU _))
     refine (sum_le_sum (g := fun T : Finset β =>
         fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2 * Real.sqrt ((1 - δ) ^ b))
-        fun T hT => ?_).trans
+        fun T hT => by
+          rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
+          gcongr
+          exact abs_sum_fourierCoeff_mul_tripleWeight_le _ hδ0 hδ1 _ T (mem_filter.1 hT).2.2).trans
       ((sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity).trans_eq
         (by rw [← sum_mul, sum_fourierCoeff_sq_signVal, one_mul]))
-    rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
-    obtain ⟨_, _, himg⟩ := mem_filter.1 hT
-    exact mul_le_mul_of_nonneg_left
-      (abs_sum_fourierCoeff_mul_tripleWeight_le _ hδ0 hδ1 _ T himg) (sq_nonneg _)
-  have hsmall : |𝔼 i : Fin g.edges.length, smallPart i| ≤ (b : ℝ) ^ 2 * ζ := by
-    refine (abs_expect_le _ _).trans ((expect_le_expect fun i _ =>
+  · refine (abs_expect_le _ _).trans ((expect_le_expect fun i _ =>
       (abs_sum_le_sum_abs _ _).trans ?_).trans (expect_highDegree_smallImage_le g hζ hg b
         (w := fun u T => fourierCoeff (fun f => signVal (A u f)) T ^ 2)
         (fun _ _ => sq_nonneg _) (fun u => (sum_fourierCoeff_sq_signVal (A u)).le)))
     simp only [mul_ite, mul_one, mul_zero, ← sum_filter, filter_filter]
-    refine sum_le_sum fun T _ => ?_
-    rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
-    exact mul_le_of_le_one_right (sq_nonneg _)
-      (abs_sum_fourierCoeff_mul_tripleWeight_le_one _ hδ0 hδ1' _ T)
-  rw [graphTripleCorr]
-  simp only [hsplit, expect_add_distrib]
-  linarith [abs_add_le ((𝔼 i, lowPart i) + 𝔼 i, largePart i) (𝔼 i, smallPart i),
-    abs_add_le (𝔼 i, lowPart i) (𝔼 i, largePart i)]
+    exact sum_le_sum fun T _ => by
+      rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
+      exact mul_le_of_le_one_right (sq_nonneg _)
+        (abs_sum_fourierCoeff_mul_tripleWeight_le_one _ hδ0 (by linarith) _ T)
 
 end PerScaleBounds
 
@@ -418,97 +367,62 @@ end PerScaleBounds
 
 section MultiScaleDichotomy
 
-/-- One step of the dyadic schedule: given lower cutoff `L` and previous exponent `ePrev`, pick an
-exponent `e ≥ max 1 ePrev` and upper cutoff `H ≥ L` so `L * (1 / 2) ^ e ≤ ε` and
-`(1 - (1 / 2) ^ e) ^ H ≤ ε ^ 2`. -/
-private theorem exists_dyadic_step {ε : ℝ} (hε : 0 < ε) (L ePrev : ℕ) :
-    ∃ e H : ℕ, max 1 ePrev ≤ e ∧ L ≤ H ∧
-      (L : ℝ) * (1 / 2 : ℝ) ^ e ≤ ε ∧
-      (1 - (1 / 2 : ℝ) ^ e) ^ H ≤ ε ^ 2 := by
-  obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one (by positivity : 0 < ε / ((L : ℝ) + 1))
-    (by norm_num : (1 / 2 : ℝ) < 1)
-  set e := max (max 1 ePrev) n
-  have hL_bound : (L : ℝ) * (1 / 2 : ℝ) ^ e ≤ ε := by
-    have hpow : (1 / 2 : ℝ) ^ e ≤ ε / ((L : ℝ) + 1) :=
-      (pow_le_pow_of_le_one (by norm_num) (by norm_num) (le_max_right _ _)).trans hn.le
-    have hmul := mul_le_mul (by linarith : (L : ℝ) ≤ (L : ℝ) + 1) hpow (by positivity)
-      (by positivity)
-    rwa [mul_div_cancel₀ _ (by positivity : ((L : ℝ) + 1) ≠ 0)] at hmul
-  have hδpos : (0 : ℝ) < (1 / 2 : ℝ) ^ e := by positivity
-  have hδhalf : (1 / 2 : ℝ) ^ e ≤ 1 / 2 := by
-    simpa only [pow_one] using pow_le_pow_of_le_one (by norm_num) (by norm_num)
-      ((le_max_left 1 ePrev).trans (le_max_left _ n))
-  obtain ⟨m, hm⟩ := exists_pow_lt_of_lt_one (by positivity : 0 < ε ^ 2)
-    (by linarith : 1 - (1 / 2 : ℝ) ^ e < 1)
-  exact ⟨e, max L m, le_max_left _ _, le_max_left _ _, hL_bound,
-    (pow_le_pow_of_le_one (by linarith) (by linarith) (le_max_right L m)).trans hm.le⟩
-
-/-- Inductive construction of a length-`(n + 1)` dyadic rational scale schedule with monotone
-exponents `e ≥ 1` and pairwise disjoint middle bands `(kLow i, kHigh i)`. -/
+/-- Recursive construction of a dyadic rational scale schedule on `ℕ` with monotone exponents
+`e ≥ 1`, monotone cutoffs `kLow ≤ kHigh`, and `kHigh i ≤ kLow j` for `i < j`. -/
 private theorem exists_dyadic_schedule {ε : ℝ} (hε : 0 < ε) :
-    ∀ n : ℕ, ∃ (kLow e kHigh : Fin (n + 1) → ℕ),
-      (∀ i : Fin (n + 1), 1 ≤ e i) ∧
+    ∃ (kLow e kHigh : ℕ → ℕ),
+      (∀ i, 1 ≤ e i) ∧
       Monotone e ∧
-      (∀ i : Fin (n + 1), kLow i ≤ kHigh i) ∧
-      (∀ i j : Fin (n + 1), i < j → kHigh i ≤ kLow j) ∧
-      (∀ i : Fin (n + 1), (kLow i : ℝ) * (1 / 2 : ℝ) ^ e i ≤ ε) ∧
-      (∀ i : Fin (n + 1), (1 - (1 / 2 : ℝ) ^ e i) ^ kHigh i ≤ ε ^ 2)
-  | 0 => by
-    obtain ⟨e₀, H₀, he₀, _, hL₀, hH₀⟩ := exists_dyadic_step hε 0 1
-    exact ⟨fun _ => 0, fun _ => e₀, fun _ => H₀, fun _ => (le_max_left 1 1).trans he₀,
-      fun _ _ _ => le_rfl, fun _ => Nat.zero_le _, fun i j hij => by omega, fun _ => hL₀,
-      fun _ => hH₀⟩
-  | n + 1 => by
-    obtain ⟨kLow, e, kHigh, he1, heMono, hLH, hdisj, hLowB, hHighB⟩ := exists_dyadic_schedule hε n
-    let last : Fin (n + 1) := Fin.last n
-    obtain ⟨e', H', he', hH', hL', hHigh'⟩ := exists_dyadic_step hε (kHigh last) (e last)
-    refine ⟨Fin.snoc kLow (kHigh last), Fin.snoc e e', Fin.snoc kHigh H', ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · refine Fin.lastCases (by simpa only [Fin.snoc_last] using (le_max_left 1 _).trans he')
-        fun i => by simpa only [Fin.snoc_castSucc] using he1 i
-    · intro i j
-      revert i
-      refine Fin.lastCases ?_ (fun j₀ => ?_) j
-      · refine Fin.lastCases (fun _ => le_rfl) fun i₀ _ => ?_
-        simpa only [Fin.snoc_castSucc, Fin.snoc_last] using
-          (heMono (Fin.le_last i₀)).trans ((le_max_right 1 _).trans he')
-      · refine Fin.lastCases (fun h => absurd h (not_le.2 (Fin.castSucc_lt_last j₀))) fun i₀ h => ?_
-        simpa only [Fin.snoc_castSucc] using heMono (Fin.castSucc_le_castSucc_iff.1 h)
-    · refine Fin.lastCases (by simpa only [Fin.snoc_last] using hH')
-        fun i => by simpa only [Fin.snoc_castSucc] using hLH i
-    · intro i j
-      revert i
-      refine Fin.lastCases ?_ (fun j₀ => ?_) j
-      · refine Fin.lastCases (fun h => absurd h (lt_irrefl _)) fun i₀ _ => ?_
-        simp only [Fin.snoc_castSucc, Fin.snoc_last]
-        exact (eq_or_lt_of_le (Fin.le_last i₀)).elim (fun h => h ▸ le_rfl)
-          fun hlt => (hdisj i₀ last hlt).trans (hLH last)
-      · refine Fin.lastCases (fun h => absurd h (not_lt.2 (Fin.le_last j₀.castSucc))) fun i₀ h => ?_
-        simpa only [Fin.snoc_castSucc] using hdisj i₀ j₀ (Fin.castSucc_lt_castSucc_iff.1 h)
-    · refine Fin.lastCases (by simpa only [Fin.snoc_last] using hL')
-        fun i => by simpa only [Fin.snoc_castSucc] using hLowB i
-    · refine Fin.lastCases (by simpa only [Fin.snoc_last] using hHigh')
-        fun i => by simpa only [Fin.snoc_castSucc] using hHighB i
+      Monotone kHigh ∧
+      (∀ i j, i < j → kHigh i ≤ kLow j) ∧
+      (∀ i, (kLow i : ℝ) * (1 / 2 : ℝ) ^ e i ≤ ε) ∧
+      (∀ i, (1 - (1 / 2 : ℝ) ^ e i) ^ kHigh i ≤ ε ^ 2) := by
+  have hstep (L ePrev : ℕ) : ∃ e H : ℕ, max 1 ePrev ≤ e ∧ L ≤ H ∧
+      (L : ℝ) * (1 / 2 : ℝ) ^ e ≤ ε ∧ (1 - (1 / 2 : ℝ) ^ e) ^ H ≤ ε ^ 2 := by
+    obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one (by positivity : 0 < ε / ((L : ℝ) + 1))
+      (by norm_num : (1 / 2 : ℝ) < 1)
+    set e := max (max 1 ePrev) n
+    have hδhalf : (1 / 2 : ℝ) ^ e ≤ 1 / 2 := by
+      simpa only [pow_one] using pow_le_pow_of_le_one (by norm_num) (by norm_num)
+        ((le_max_left 1 ePrev).trans (le_max_left _ n))
+    obtain ⟨m, hm⟩ := exists_pow_lt_of_lt_one (by positivity : 0 < ε ^ 2)
+      (sub_lt_self 1 (by positivity : (0 : ℝ) < (1 / 2) ^ e))
+    exact ⟨e, max L m, le_max_left _ _, le_max_left _ _,
+      (mul_le_mul (by linarith : (L : ℝ) ≤ L + 1)
+        ((pow_le_pow_of_le_one (by norm_num) (by norm_num) (le_max_right _ _)).trans hn.le)
+        (by positivity) (by positivity)).trans_eq (mul_div_cancel₀ _ (by positivity)),
+      (pow_le_pow_of_le_one (by linarith) (sub_le_self 1 (by positivity)) (le_max_right L m)).trans
+        hm.le⟩
+  choose eStep hStep hStepSpec using hstep
+  let seq : ℕ → ℕ × ℕ × ℕ := Nat.rec (0, eStep 0 1, hStep 0 1) fun _ p =>
+    (p.2.2, eStep p.2.2 p.2.1, hStep p.2.2 p.2.1)
+  have hspec (i : ℕ) : max 1 (if i = 0 then 1 else (seq (i - 1)).2.1) ≤ (seq i).2.1 ∧
+      (seq i).1 ≤ (seq i).2.2 ∧ ((seq i).1 : ℝ) * (1 / 2 : ℝ) ^ (seq i).2.1 ≤ ε ∧
+      (1 - (1 / 2 : ℝ) ^ (seq i).2.1) ^ (seq i).2.2 ≤ ε ^ 2 := by
+    cases i with
+    | zero => exact hStepSpec 0 1
+    | succ n => exact hStepSpec (seq n).2.2 (seq n).2.1
+  exact ⟨fun i => (seq i).1, fun i => (seq i).2.1, fun i => (seq i).2.2,
+    fun i => (le_max_left 1 _).trans (hspec i).1,
+    monotone_nat_of_le_succ fun n => by
+      simpa only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel] using
+        (le_max_right 1 _).trans (hspec (n + 1)).1,
+    monotone_nat_of_le_succ fun n => (hspec (n + 1)).2.1,
+    fun _ _ hij => monotone_nat_of_le_succ (fun n => (hspec n).2.1) hij,
+    fun i => (hspec i).2.2.1, fun i => (hspec i).2.2.2⟩
 
 /-- Summing a Boolean table's Fourier weight over pairwise disjoint open degree bands
 `(kLow j, kHigh j)` is at most `1` by Parseval's identity. -/
 private theorem sum_disjoint_bands_le_one {β : Type} [Fintype β] [DecidableEq β] {t : ℕ}
-    {kLow kHigh : Fin t → ℕ} (hdisj : ∀ i j : Fin t, i < j → kHigh i ≤ kLow j)
+    {kLow kHigh : ℕ → ℕ} (hdisj : ∀ i j, i < j → kHigh i ≤ kLow j)
     (A : (β → Bool) → Bool) :
     (∑ j : Fin t,
       ∑ T ∈ univ.filter (fun T : Finset β => kLow j < T.card ∧ T.card < kHigh j),
         fourierCoeff (fun f => signVal (A f)) T ^ 2) ≤ 1 := by
-  have hpw : Set.PairwiseDisjoint (↑(univ : Finset (Fin t)))
-      (fun j => univ.filter (fun T : Finset β => kLow j < T.card ∧ T.card < kHigh j)) := by
-    intro i _ j _ hij
-    dsimp only [Function.onFun]
-    rw [Finset.disjoint_left]
-    intro T hTi hTj
-    have hi := (mem_filter.1 hTi).2
-    have hj := (mem_filter.1 hTj).2
-    rcases lt_or_gt_of_ne hij with hlt | hgt
-    · exact absurd hi.2 (not_lt.2 ((hdisj i j hlt).trans hj.1.le))
-    · exact absurd hj.2 (not_lt.2 ((hdisj j i hgt).trans hi.1.le))
-  rw [← sum_biUnion hpw]
+  rw [← sum_biUnion fun i _ j _ hij => Finset.disjoint_left.2 fun T hTi hTj => by
+    obtain ⟨_, hi1, hi2⟩ := mem_filter.1 hTi
+    obtain ⟨_, hj1, hj2⟩ := mem_filter.1 hTj
+    rcases lt_or_gt_of_ne hij with hlt | hgt <;> have := hdisj _ _ ‹_› <;> omega]
   exact sum_fourierCoeff_sq_signVal_le_one A _
 
 /-- **Completeness and multi-scale soundness dichotomy of `3S_δ` on smooth Label Cover**:
@@ -538,29 +452,25 @@ theorem gapSmoothLabelCover_sat_dichotomy {τ : ℝ} (hτ : 0 < τ) :
               multiScaleSatProb g q scales B A ≤ 7 / 8 + τ) := by
   set ε : ℝ := min τ 1
   have hε0 : 0 < ε := lt_min hτ zero_lt_one
-  have hε1 : ε ≤ 1 := min_le_right τ 1
-  have hετ : ε ≤ τ := min_le_left τ 1
   obtain ⟨t₀, ht₀⟩ := exists_nat_one_div_lt hε0
-  obtain ⟨kLow, e, kHigh, he1, heMono, hLH, hdisj, hLowB, hHighB⟩ :=
-    exists_dyadic_schedule hε0 t₀
-  set last : Fin (t₀ + 1) := Fin.last t₀
-  let q : ℕ := 2 ^ e last
-  let scales : List ℕ := (List.finRange (t₀ + 1)).map fun j => 2 ^ (e last - e j)
-  let Bmax : ℝ := (kHigh last : ℝ) + 2
+  obtain ⟨kLow, e, kHigh, he1, heMono, hHMono, hdisj, hLowB, hHighB⟩ :=
+    exists_dyadic_schedule hε0
+  let q : ℕ := 2 ^ e t₀
+  let scales : List ℕ := (List.finRange (t₀ + 1)).map fun j : Fin (t₀ + 1) => 2 ^ (e t₀ - e j.val)
+  let Bmax : ℝ := (kHigh t₀ : ℝ) + 2
   let ζ : ℝ := ε / Bmax ^ 2
   let η : ℝ := ε ^ 2 / Bmax
   have hscales_ne : scales ≠ [] := by simp [scales]
-  have hη_lt : η < 1 :=
+  refine ⟨q, scales, ζ, η, Nat.two_pow_pos _, hscales_ne, ?_, by positivity, by positivity,
     (div_lt_one (by positivity : 0 < Bmax)).2
-      (by nlinarith [Nat.cast_nonneg (α := ℝ) (kHigh last)])
-  refine ⟨q, scales, ζ, η, Nat.two_pow_pos _, hscales_ne, ?_, by positivity, by positivity, hη_lt,
+      (by nlinarith [min_le_right τ 1, Nat.cast_nonneg (α := ℝ) (kHigh t₀)]),
     fun {β γ} _ _ _ _ {g} => ⟨fun hg hyes => ?_, fun hsmooth hno B A hB hA => ?_⟩⟩
   · intro a ha
     obtain ⟨j, _, rfl⟩ := List.mem_map.1 ha
-    have hle : e j ≤ e last := heMono (Fin.le_last j)
-    have h1 : 1 ≤ e j := he1 j
-    calc 2 * 2 ^ (e last - e j) = 2 ^ (e last - e j + 1) := by rw [pow_succ, mul_comm]
-      _ ≤ 2 ^ e last := Nat.pow_le_pow_right (by norm_num) (by omega)
+    have hle := heMono (Nat.le_of_lt_succ j.isLt)
+    have h1 := he1 j.val
+    rw [← pow_succ']
+    exact Nat.pow_le_pow_right (by norm_num) (by omega)
   · simp only [GapLabelCover, PromiseProblem.mem_yes_gapMax] at hyes
     obtain ⟨ℓ, r, hℓr⟩ := (satisfiable_toGraph_projectionEval_iff g).1
       ((g.toGraph projectionEval).unsatVal_eq_zero_iff.1
@@ -571,68 +481,51 @@ theorem gapSmoothLabelCover_sat_dichotomy {τ : ℝ} (hτ : 0 < τ) :
   · simp only [GapLabelCover, PromiseProblem.mem_no_gapMax] at hno
     rcases eq_or_ne g.edges [] with hnil | hg
     · have : IsEmpty (Fin g.edges.length) := by simp [hnil]
-      have h0 : multiScaleSatProb g q scales B A = 0 := by
-        simp only [multiScaleSatProb, graphSatProb, univ_eq_empty, expect_empty, List.map_const',
-          List.sum_replicate, nsmul_eq_mul, mul_zero, zero_div]
-      linarith
-    have hscale_div (j : Fin (t₀ + 1)) :
-        ((2 ^ (e last - e j) : ℕ) : ℝ) / (q : ℝ) = (1 / 2 : ℝ) ^ e j := by
-      have hmul : 2 ^ (e last - e j) * 2 ^ e j = 2 ^ e last := by
-        rw [← pow_add, Nat.sub_add_cancel (heMono (Fin.le_last j))]
-      rw [one_div, inv_pow, ← one_div, div_eq_div_iff (by positivity) (by positivity), one_mul]
-      exact_mod_cast hmul
+      linarith [show multiScaleSatProb g q scales B A = 0 by simp [multiScaleSatProb, graphSatProb]]
     have hmulti : multiScaleSatProb g q scales B A =
         𝔼 j : Fin (t₀ + 1), graphSatProb g ((1 / 2 : ℝ) ^ e j) B A := by
       rw [multiScaleSatProb, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
       simp only [scales, List.map_map, List.length_map, List.length_finRange, Fin.sum_univ_def]
       congr 2
-      exact List.map_congr_left fun j _ => by simp only [Function.comp_apply, hscale_div]
-    have hH_le (j : Fin (t₀ + 1)) : (kHigh j : ℝ) ≤ Bmax := by
-      have hnat : kHigh j ≤ kHigh last := (eq_or_lt_of_le (Fin.le_last j)).elim
-        (fun h => h ▸ le_rfl) fun hlt => (hdisj j last hlt).trans (hLH last)
-      linarith [Nat.cast_le (α := ℝ).2 hnat]
+      refine List.map_congr_left fun j _ => congrArg (graphSatProb g · B A) ?_
+      rw [one_div, inv_pow, ← one_div, div_eq_div_iff (by positivity) (by positivity), one_mul]
+      exact_mod_cast (pow_add 2 (e t₀ - e j.val) (e j.val)).symm.trans
+        (congrArg (2 ^ ·) (Nat.sub_add_cancel (heMono (Nat.le_of_lt_succ j.isLt))))
     have hstep (j : Fin (t₀ + 1)) :
         graphSatProb g ((1 / 2 : ℝ) ^ e j) B A ≤ 7 / 8 + (6 * ε +
           𝔼 i : Fin g.edges.length, ∑ T with kLow j < T.card ∧ T.card < kHigh j,
             fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2) / 8 := by
+      have hH_le : (kHigh j : ℝ) ≤ Bmax := by
+        linarith [Nat.cast_le (α := ℝ).2 (hHMono (Nat.le_of_lt_succ j.isLt))]
       have hδ1 : (1 / 2 : ℝ) ^ e j ≤ 1 / 2 := by
         simpa only [pow_one] using pow_le_pow_of_le_one (by norm_num) (by norm_num) (he1 j)
-      have hsm : (kHigh j : ℝ) ^ 2 * ζ ≤ ε := by
-        have h1 : (kHigh j : ℝ) ^ 2 * ζ ≤ Bmax ^ 2 * (ε / Bmax ^ 2) :=
-          mul_le_mul_of_nonneg_right
-            (pow_le_pow_left₀ (Nat.cast_nonneg _) (hH_le j) 2) (by positivity)
-        rwa [mul_div_cancel₀ _ (by positivity : Bmax ^ 2 ≠ 0)] at h1
-      have hηj : Real.sqrt ((kHigh j : ℝ) * (1 - (g.toGraph projectionEval).unsatVal)) ≤ ε := by
-        refine Real.sqrt_le_iff.2 ⟨hε0.le, ?_⟩
-        have h1 : (kHigh j : ℝ) * (1 - (g.toGraph projectionEval).unsatVal) ≤
-            Bmax * (ε ^ 2 / Bmax) :=
-          (mul_le_mul_of_nonneg_left hno.1 (Nat.cast_nonneg _)).trans
-            (mul_le_mul_of_nonneg_right (hH_le j) (by positivity))
-        rwa [mul_div_cancel₀ _ (by positivity : Bmax ≠ 0)] at h1
-      have hp := abs_graphPairCorr_le g (by positivity) hsmooth (by positivity) hδ1
-        (kLow j) (kHigh j) hA
-      have ht := abs_graphTripleCorr_le g (by positivity) hsmooth (by positivity) hδ1 (kHigh j) hB A
-      have hpow : (1 - (1 / 2 : ℝ) ^ e j) ^ kHigh j ≤ ε := (hHighB j).trans (by nlinarith)
-      have hsqrt : Real.sqrt ((1 - (1 / 2 : ℝ) ^ e j) ^ kHigh j) ≤ ε :=
-        Real.sqrt_le_iff.2 ⟨hε0.le, hHighB j⟩
+      have hsm : (kHigh j : ℝ) ^ 2 * ζ ≤ ε :=
+        (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (Nat.cast_nonneg _) hH_le 2)
+          (by positivity)).trans_eq (mul_div_cancel₀ _ (by positivity))
+      have hηj : Real.sqrt ((kHigh j : ℝ) * (1 - (g.toGraph projectionEval).unsatVal)) ≤ ε :=
+        Real.sqrt_le_iff.2 ⟨hε0.le, (mul_le_mul_of_nonneg_left hno.1 (Nat.cast_nonneg _)).trans <|
+          (mul_le_mul_of_nonneg_right hH_le (by positivity)).trans_eq
+            (mul_div_cancel₀ _ (by positivity))⟩
       rw [graphSatProb_eq_of_isOdd hg _ hB hA]
-      linarith [hLowB j, neg_le_abs (graphPairCorr g ((1 / 2 : ℝ) ^ e j) A),
+      linarith [abs_graphPairCorr_le g (by positivity) hsmooth (by positivity) hδ1
+          (kLow j) (kHigh j) hA,
+        abs_graphTripleCorr_le g (by positivity) hsmooth (by positivity) hδ1 (kHigh j) hB A,
+        hLowB j, (hHighB j).trans (by nlinarith [min_le_right τ 1] : ε ^ 2 ≤ ε),
+        Real.sqrt_le_iff.2 ⟨hε0.le, hHighB j⟩,
+        neg_le_abs (graphPairCorr g ((1 / 2 : ℝ) ^ e j) A),
         neg_le_abs (graphTripleCorr g ((1 / 2 : ℝ) ^ e j) B A)]
-    have hband :
-        (𝔼 j : Fin (t₀ + 1), 𝔼 i : Fin g.edges.length,
+    have hband : (𝔼 j : Fin (t₀ + 1), 𝔼 i : Fin g.edges.length,
           ∑ T with kLow j < T.card ∧ T.card < kHigh j,
             fourierCoeff (fun f => signVal (A g.edges[i].src f)) T ^ 2) ≤ ε := by
       rw [expect_comm]
-      have hneE : (univ : Finset (Fin g.edges.length)).Nonempty :=
-        univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hg⟩⟩
-      refine (expect_le_expect fun i _ => ?_).trans_eq (expect_const hneE _)
+      refine (expect_le_expect fun i _ => ?_).trans_eq
+        (expect_const (univ_nonempty_iff.2 ⟨⟨0, List.length_pos_of_ne_nil hg⟩⟩) _)
       rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin]
-      exact (div_le_div_of_nonneg_right (sum_disjoint_bands_le_one hdisj (A g.edges[i].src))
-        (by positivity)).trans (by simpa only [Nat.cast_add, Nat.cast_one] using ht₀.le)
+      exact (div_le_div_of_nonneg_right (sum_disjoint_bands_le_one hdisj _) (by positivity)).trans
+        (by simpa only [Nat.cast_add, Nat.cast_one] using ht₀.le)
     have havg := expect_le_expect (s := (univ : Finset (Fin (t₀ + 1)))) fun j _ => hstep j
     simp only [expect_add_distrib, ← expect_div, Fintype.expect_const] at havg
-    rw [hmulti]
-    linarith
+    linarith [min_le_left τ 1]
 
 end MultiScaleDichotomy
 

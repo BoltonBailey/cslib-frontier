@@ -7,11 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.Convolution
 public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -108,9 +106,8 @@ theorem linearCorr_longCode (π : β → γ) (δ : ℝ) (x : β) :
   have hsign (f : γ → Bool) (g μ : β → Bool) :
       signVal (longCode (π x) f) * signVal (longCode x g) *
         signVal (longCode x ((f ∘ π) + g + μ)) = chi ℝ {x} μ := by
-    rw [chi_singleton]
-    change signVal (f (π x)) * signVal (g x) * signVal (f (π x) + g x + μ x) = signVal (μ x)
-    cases f (π x) <;> cases g x <;> cases μ x <;> simp [signVal, Bool.add_eq_xor]
+    simp only [chi_singleton, longCode_apply, Function.comp_apply, Pi.add_apply]
+    cases f (π x) <;> cases g x <;> cases μ x <;> norm_num [signVal, Bool.add_eq_xor]
   simp only [linearCorr, hsign, bernoulliAverage_chi, card_singleton, pow_one,
     Fintype.expect_const]
 
@@ -131,42 +128,20 @@ theorem linearCorr_eq_sum (π : β → γ) (δ : ℝ) (B : (γ → Bool) → Boo
       ∑ T : Finset β,
         (1 - 2 * δ) ^ #T * fourierCoeff (fun g => signVal (A g)) T ^ 2 *
           fourierCoeff (fun f => signVal (B f)) (projectSet π T) := by
-  have hδ : (1 - (1 - 2 * δ)) / 2 = δ := by ring
-  have hinner (f : γ → Bool) (g : β → Bool) :
-      (bernoulliAverage δ fun μ =>
-          signVal (B f) * signVal (A g) * signVal (A ((f ∘ π) + g + μ))) =
-        signVal (B f) *
-          (signVal (A g) * noiseOp (1 - 2 * δ) (fun h => signVal (A h)) ((f ∘ π) + g)) := by
-    simp only [mul_assoc, bernoulliAverage_const_mul, noiseOp, hδ]
   have hconv (f : γ → Bool) :
-      (𝔼 g : β → Bool,
-          signVal (B f) *
-            (signVal (A g) * noiseOp (1 - 2 * δ) (fun h => signVal (A h)) ((f ∘ π) + g))) =
-        signVal (B f) * ∑ T : Finset β,
-          (1 - 2 * δ) ^ #T * fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-            chi ℝ (projectSet π T) f := by
-    rw [← mul_expect]
-    congr 1
-    change convolution (fun g => signVal (A g))
-      (noiseOp (1 - 2 * δ) (fun h => signVal (A h))) (f ∘ π) = _
-    rw [← sum_fourierCoeff_mul_chi
-      (convolution (fun g => signVal (A g)) (noiseOp (1 - 2 * δ) (fun h => signVal (A h))))
-      (f ∘ π)]
-    refine sum_congr rfl fun T _ => ?_
-    rw [fourierCoeff_convolution, fourierCoeff_noiseOp, chi_comp_eq_chi_projectSet]
-    ring
-  simp only [linearCorr, hinner, hconv, mul_sum]
-  rw [expect_sum_comm]
-  refine sum_congr rfl fun T _ => ?_
-  have hterm (f : γ → Bool) :
-      signVal (B f) *
-          ((1 - 2 * δ) ^ #T * fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-            chi ℝ (projectSet π T) f) =
-        ((1 - 2 * δ) ^ #T * fourierCoeff (fun g => signVal (A g)) T ^ 2) *
+      (𝔼 g : β → Bool, bernoulliAverage δ fun μ =>
+          signVal (B f) * signVal (A g) * signVal (A ((f ∘ π) + g + μ))) =
+        ∑ T : Finset β, (1 - 2 * δ) ^ #T * fourierCoeff (fun g => signVal (A g)) T ^ 2 *
           (signVal (B f) * chi ℝ (projectSet π T) f) := by
-    ring
-  simp only [hterm, ← mul_expect]
-  rfl
+    simp only [mul_assoc, bernoulliAverage_const_mul, ← mul_expect, add_comm (f ∘ π)]
+    rw [show δ = (1 - (1 - 2 * δ)) / 2 by ring]
+    change signVal (B f) * 𝔼 g : β → Bool,
+        signVal (A g) * noiseOp (1 - 2 * δ) (fun h => signVal (A h)) (g + (f ∘ π)) = _
+    rw [expect_mul_eq_sum_fourierCoeff_mul, mul_sum]
+    exact sum_congr rfl fun T _ => by
+      rw [fourierCoeff_comp_add, fourierCoeff_noiseOp, chi_comp_eq_chi_projectSet]
+      ring
+  simp only [linearCorr, hconv, expect_sum_comm, ← mul_expect, fourierCoeff]
 
 end LinearTest
 
@@ -195,125 +170,11 @@ theorem sum_spectralWeight_le_one (k : ℕ) (A : (α → Bool) → Bool) :
   rw [sum_comm, ← sum_fourierCoeff_sq_signVal A]
   refine sum_le_sum fun T _ => ?_
   by_cases hTk : #T < k
-  · by_cases hT0 : T = ∅
-    · subst hT0
-      simp only [notMem_empty, and_false, ↓reduceIte, sum_const_zero]
-      exact sq_nonneg _
-    · have hpos : (0 : ℝ) < #T := by
-        exact_mod_cast card_pos.2 (ne_empty_iff_nonempty.1 hT0)
-      have hsum :
-          (∑ x : α, if #T < k ∧ x ∈ T then
-            fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T else 0) =
-          ∑ x ∈ T, fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T := by
-        rw [← sum_filter]
-        refine sum_congr ?_ fun _ _ => rfl
-        ext x
-        simp [hTk]
-      rw [hsum, sum_const, nsmul_eq_mul, mul_div_cancel₀ _ hpos.ne']
-  · simp only [hTk, false_and, ↓reduceIte, sum_const_zero]
-    exact sq_nonneg _
-
-/-- For a character `S` of size `< k` containing `y`, its squared Fourier coefficient is at most
-`k * spectralWeight k B y`. -/
-private theorem fourierCoeff_sq_le_mul_spectralWeight {k : ℕ} (B : (α → Bool) → Bool)
-    {S : Finset α} (hSk : #S < k) {y : α} (hy : y ∈ S) :
-    fourierCoeff (fun f => signVal (B f)) S ^ 2 ≤ (k : ℝ) * spectralWeight k B y := by
-  have hpos : (0 : ℝ) < #S := by exact_mod_cast card_pos.2 ⟨y, hy⟩
-  have hle : (#S : ℝ) ≤ k := by exact_mod_cast hSk.le
-  have hsingle : fourierCoeff (fun f => signVal (B f)) S ^ 2 / #S ≤ spectralWeight k B y := by
-    rw [spectralWeight]
-    exact single_le_sum
-      (f := fun S : Finset α => fourierCoeff (fun f => signVal (B f)) S ^ 2 / #S)
-      (fun _ _ => div_nonneg (sq_nonneg _) (Nat.cast_nonneg _))
-      (mem_filter.2 ⟨mem_univ S, hSk, hy⟩)
-  calc fourierCoeff (fun f => signVal (B f)) S ^ 2
-    _ = #S * (fourierCoeff (fun f => signVal (B f)) S ^ 2 / #S) :=
-        (mul_div_cancel₀ _ hpos.ne').symm
-    _ ≤ (k : ℝ) * spectralWeight k B y :=
-        mul_le_mul hle hsingle (div_nonneg (sq_nonneg _) (Nat.cast_nonneg _)) (Nat.cast_nonneg k)
-
-/-- Each low-degree character `T` with `#T < k` and `projectSet π T ≠ ∅` contributes at most
-`k ^ 2` times the sum over `x ∈ T` of `(fourierCoeff F_A T ^ 2 / #T) * spectralWeight k B (π x)`. -/
-private theorem ite_fourierCoeff_sq_mul_le (π : β → γ) (k : ℕ)
-    (B : (γ → Bool) → Bool) (A : (β → Bool) → Bool) (T : Finset β) :
-    (if #T < k ∧ projectSet π T ≠ ∅ then
-      fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-        fourierCoeff (fun f => signVal (B f)) (projectSet π T) ^ 2
-    else 0) ≤
-      (k : ℝ) ^ 2 * ∑ x : β,
-        (if #T < k ∧ x ∈ T then fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T else 0) *
-          spectralWeight k B (π x) := by
-  have hnn (x : β) : 0 ≤ (if #T < k ∧ x ∈ T then
-      fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T else 0) * spectralWeight k B (π x) := by
-    split_ifs
-    · exact mul_nonneg (div_nonneg (sq_nonneg _) (Nat.cast_nonneg _))
-        (spectralWeight_nonneg k B (π x))
-    · simp
-  split_ifs with hT
-  · obtain ⟨hTk, hne⟩ := hT
-    obtain ⟨_, hy⟩ := ne_empty_iff_nonempty.1 hne
-    obtain ⟨x₀, hx₀T, rfl⟩ := exists_mem_of_mem_projectSet hy
-    have hpos : (0 : ℝ) < #T := by exact_mod_cast card_pos.2 ⟨x₀, hx₀T⟩
-    have hA : fourierCoeff (fun g => signVal (A g)) T ^ 2 ≤
-        (k : ℝ) * (fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T) := by
-      rw [mul_div_assoc', le_div_iff₀' hpos]
-      exact mul_le_mul_of_nonneg_right (by exact_mod_cast hTk.le : (#T : ℝ) ≤ k) (sq_nonneg _)
-    have hB := fourierCoeff_sq_le_mul_spectralWeight B ((card_projectSet_le π T).trans_lt hTk) hy
-    have hsingle : (fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T) *
-        spectralWeight k B (π x₀) ≤ ∑ x : β,
-          (if #T < k ∧ x ∈ T then fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T else 0) *
-            spectralWeight k B (π x) := by
-      simpa [hTk, hx₀T] using single_le_sum (fun x _ => hnn x) (mem_univ x₀)
-    nlinarith [mul_le_mul hA hB (sq_nonneg _) (by positivity), sq_nonneg (k : ℝ)]
-  · exact mul_nonneg (sq_nonneg _) (sum_nonneg fun x _ => hnn x)
-
-/-- Low-degree terms in the Cauchy–Schwarz bound are controlled by the collision probability of the
-spectral decoding distributions along `π`. -/
-private theorem sum_lowDegree_fourierCoeff_sq_le (π : β → γ) (k : ℕ)
-    (B : (γ → Bool) → Bool) (A : (β → Bool) → Bool) :
-    (∑ T ∈ univ.filter (fun T : Finset β => #T < k ∧ projectSet π T ≠ ∅),
-      fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-        fourierCoeff (fun f => signVal (B f)) (projectSet π T) ^ 2) ≤
-      (k : ℝ) ^ 2 * ∑ x : β, spectralWeight k A x * spectralWeight k B (π x) := by
-  rw [sum_filter]
-  calc (∑ T : Finset β,
-        if #T < k ∧ projectSet π T ≠ ∅ then
-          fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-            fourierCoeff (fun f => signVal (B f)) (projectSet π T) ^ 2
-        else 0)
-    _ ≤ ∑ T : Finset β, (k : ℝ) ^ 2 * ∑ x : β,
-          (if #T < k ∧ x ∈ T then fourierCoeff (fun g => signVal (A g)) T ^ 2 / #T else 0) *
-            spectralWeight k B (π x) := sum_le_sum fun T _ => ite_fourierCoeff_sq_mul_le π k B A T
-    _ = (k : ℝ) ^ 2 * ∑ x : β, spectralWeight k A x * spectralWeight k B (π x) := by
-      rw [← mul_sum, sum_comm]
-      congr 1
-      refine sum_congr rfl fun x _ => ?_
-      rw [← sum_mul]
-      congr 1
-      rw [spectralWeight, sum_filter]
-
-/-- By Cauchy–Schwarz and Parseval's identity on `A`, `linearCorr π δ B A ^ 2` is at most the
-`fourierCoeff F_A T ^ 2`-weighted sum of the squared attenuated coefficients of `B`. -/
-private theorem linearCorr_sq_le_sum_fourierCoeff_sq (π : β → γ) (δ : ℝ)
-    (B : (γ → Bool) → Bool) (A : (β → Bool) → Bool) :
-    linearCorr π δ B A ^ 2 ≤
-      ∑ T : Finset β,
-        fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-          ((1 - 2 * δ) ^ #T * fourierCoeff (fun f => signVal (B f)) (projectSet π T)) ^ 2 := by
-  rw [linearCorr_eq_sum, show (∑ T : Finset β,
-      (1 - 2 * δ) ^ #T * fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-        fourierCoeff (fun f => signVal (B f)) (projectSet π T)) =
-    ∑ T : Finset β, fourierCoeff (fun g => signVal (A g)) T *
-      (fourierCoeff (fun g => signVal (A g)) T *
-        ((1 - 2 * δ) ^ #T * fourierCoeff (fun f => signVal (B f)) (projectSet π T))) from
-    sum_congr rfl fun _ _ => by ring]
-  have h1 := sum_mul_sq_le_sq_mul_sq univ
-    (fun T : Finset β => fourierCoeff (fun g => signVal (A g)) T)
-    (fun T : Finset β =>
-      fourierCoeff (fun g => signVal (A g)) T *
-        ((1 - 2 * δ) ^ #T * fourierCoeff (fun f => signVal (B f)) (projectSet π T)))
-  rw [sum_fourierCoeff_sq_signVal, one_mul] at h1
-  exact h1.trans_eq (sum_congr rfl fun _ _ => by ring)
+  · simp only [hTk, true_and, sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul]
+    by_cases h0 : (#T : ℝ) = 0
+    · simp [h0, sq_nonneg]
+    · rw [mul_div_cancel₀ _ h0]
+  · simp [hTk, sq_nonneg]
 
 /-- **Cauchy–Schwarz and Parseval soundness bound for Håstad's 3-bit linear test**
 [Håstad, Lemma 5.2][Hastad2001]: for any folded (odd) table `B`, any table `A`, noise rate
@@ -324,41 +185,65 @@ theorem linearCorr_sq_le (π : β → γ) {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : �
     linearCorr π δ B A ^ 2 ≤
       (1 - 2 * δ) ^ (2 * k) +
         (k : ℝ) ^ 2 * ∑ x : β, spectralWeight k A x * spectralWeight k B (π x) := by
+  set F_A := fourierCoeff (fun g => signVal (A g))
+  set F_B := fourierCoeff (fun f => signVal (B f))
+  set g : Finset β → β → ℝ := fun T x =>
+    (if #T < k ∧ x ∈ T then F_A T ^ 2 / #T else 0) * spectralWeight k B (π x)
   have hρ0 : 0 ≤ 1 - 2 * δ := by linarith
   have hρ1 : 1 - 2 * δ ≤ 1 := by linarith
-  have hsplit :
-      (∑ T : Finset β,
-        fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-          ((1 - 2 * δ) ^ #T * fourierCoeff (fun f => signVal (B f)) (projectSet π T)) ^ 2) ≤
-      (1 - 2 * δ) ^ (2 * k) * (∑ T : Finset β, fourierCoeff (fun g => signVal (A g)) T ^ 2) +
-        ∑ T ∈ univ.filter (fun T : Finset β => #T < k ∧ projectSet π T ≠ ∅),
-          fourierCoeff (fun g => signVal (A g)) T ^ 2 *
-            fourierCoeff (fun f => signVal (B f)) (projectSet π T) ^ 2 := by
-    rw [mul_sum, sum_filter, ← sum_add_distrib]
-    refine sum_le_sum fun T _ => ?_
-    have hnn : 0 ≤ (1 - 2 * δ) ^ (2 * k) * fourierCoeff (fun g => signVal (A g)) T ^ 2 :=
-      mul_nonneg (pow_nonneg hρ0 _) (sq_nonneg _)
+  have hnn (T : Finset β) (x : β) : 0 ≤ g T x :=
+    mul_nonneg (by split_ifs <;> positivity) (spectralWeight_nonneg k B (π x))
+  have hcs : linearCorr π δ B A ^ 2 ≤
+      ∑ T : Finset β, F_A T ^ 2 * ((1 - 2 * δ) ^ #T * F_B (projectSet π T)) ^ 2 := by
+    rw [linearCorr_eq_sum,
+      show ∑ T : Finset β, (1 - 2 * δ) ^ #T * F_A T ^ 2 * F_B (projectSet π T) =
+        ∑ T : Finset β, F_A T * (F_A T * ((1 - 2 * δ) ^ #T * F_B (projectSet π T))) from
+          sum_congr rfl fun _ _ => by ring]
+    refine (sum_mul_sq_le_sq_mul_sq univ F_A _).trans_eq ?_
+    rw [sum_fourierCoeff_sq_signVal, one_mul]
+    exact sum_congr rfl fun _ _ => by ring
+  have hterm (T : Finset β) :
+      F_A T ^ 2 * ((1 - 2 * δ) ^ #T * F_B (projectSet π T)) ^ 2 ≤
+        (1 - 2 * δ) ^ (2 * k) * F_A T ^ 2 + (k : ℝ) ^ 2 * ∑ x : β, g T x := by
+    have hnnS : 0 ≤ (k : ℝ) ^ 2 * ∑ x : β, g T x :=
+      mul_nonneg (sq_nonneg _) (sum_nonneg fun x _ => hnn T x)
     by_cases hTk : #T < k
-    · by_cases hne : projectSet π T ≠ ∅
-      · simp only [hTk, hne, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-        have hpow : ((1 - 2 * δ) ^ #T) ^ 2 ≤ 1 :=
-          pow_le_one₀ (pow_nonneg hρ0 _) (pow_le_one₀ hρ0 hρ1)
-        nlinarith [mul_le_mul_of_nonneg_left hpow
-          (mul_nonneg (sq_nonneg (fourierCoeff (fun g => signVal (A g)) T))
-            (sq_nonneg (fourierCoeff (fun f => signVal (B f)) (projectSet π T))))]
-      · push Not at hne
-        simpa only [hTk, hne, ne_eq, not_true_eq_false, and_false, ↓reduceIte, add_zero,
-          hB.fourierCoeff_empty, mul_zero, sq (0 : ℝ)] using hnn
-    · simp only [hTk, false_and, ↓reduceIte, add_zero]
-      have hpow : ((1 - 2 * δ) ^ #T) ^ 2 ≤ (1 - 2 * δ) ^ (2 * k) := by
-        rw [← pow_mul]
-        exact pow_le_pow_of_le_one hρ0 hρ1 (by omega)
-      have hFB := Cslib.BitString.fourierCoeff_sq_signVal_le_one B (projectSet π T)
-      nlinarith [mul_le_mul hpow hFB (sq_nonneg _) (pow_nonneg hρ0 _),
-        sq_nonneg (fourierCoeff (fun g => signVal (A g)) T)]
-  rw [sum_fourierCoeff_sq_signVal, mul_one] at hsplit
-  linarith [linearCorr_sq_le_sum_fourierCoeff_sq π δ B A, hsplit,
-    sum_lowDegree_fourierCoeff_sq_le π k B A]
+    · rcases (projectSet π T).eq_empty_or_nonempty with hemp | ⟨_, hy⟩
+      · simp only [hemp, F_B, hB.fourierCoeff_empty, mul_zero, zero_pow two_ne_zero]
+        positivity
+      · obtain ⟨x₀, hx₀, rfl⟩ := exists_mem_of_mem_projectSet hy
+        have hSk : #(projectSet π T) < k := (card_projectSet_le π T).trans_lt hTk
+        have hT0 : 0 < #T := card_pos.2 ⟨x₀, hx₀⟩
+        have hS0 : 0 < #(projectSet π T) := card_pos.2 ⟨_, hy⟩
+        refine le_add_of_nonneg_of_le (by positivity) ?_
+        calc F_A T ^ 2 * ((1 - 2 * δ) ^ #T * F_B (projectSet π T)) ^ 2
+            ≤ F_A T ^ 2 * F_B (projectSet π T) ^ 2 := by
+              rw [mul_pow]
+              gcongr
+              exact mul_le_of_le_one_left (sq_nonneg _)
+                (pow_le_one₀ (pow_nonneg hρ0 _) (pow_le_one₀ hρ0 hρ1))
+          _ = ((#T : ℝ) * #(projectSet π T)) *
+                ((F_A T ^ 2 / #T) * (F_B (projectSet π T) ^ 2 / #(projectSet π T))) := by
+              field_simp
+          _ ≤ (k : ℝ) ^ 2 * ∑ x : β, g T x := by
+              rw [sq (k : ℝ)]
+              gcongr
+              refine (mul_le_mul_of_nonneg_left (single_le_sum
+                (s := univ.filter fun S : Finset γ => #S < k ∧ π x₀ ∈ S)
+                (f := fun S : Finset γ => F_B S ^ 2 / #S)
+                (fun _ _ => by positivity) (mem_filter.2 ⟨mem_univ _, hSk, hy⟩))
+                (by positivity)).trans ?_
+              simpa [g, hTk, hx₀, spectralWeight] using
+                single_le_sum (fun x _ => hnn T x) (mem_univ x₀)
+    · have h1 : ((1 - 2 * δ) ^ #T * F_B (projectSet π T)) ^ 2 ≤ (1 - 2 * δ) ^ (2 * k) := by
+        rw [mul_pow, ← pow_mul]
+        exact (mul_le_of_le_one_right (by positivity) (fourierCoeff_sq_signVal_le_one B _)).trans
+          (pow_le_pow_of_le_one hρ0 hρ1 (by omega))
+      linarith [mul_le_mul_of_nonneg_left h1 (sq_nonneg (F_A T))]
+  refine hcs.trans ((sum_le_sum fun T _ => hterm T).trans_eq ?_)
+  rw [sum_add_distrib, ← mul_sum, sum_fourierCoeff_sq_signVal, mul_one, ← mul_sum, sum_comm]
+  exact congrArg (_ + (k : ℝ) ^ 2 * ·) (sum_congr rfl fun x _ => by
+    rw [← sum_mul, ← sum_filter, ← spectralWeight])
 
 end Soundness
 
@@ -396,45 +281,24 @@ theorem two_mul_sub_le_sum_lowDegree_cube_mul {ρ ε δ : ℝ} (hρ0 : 0 < ρ) (
     2 * δ - ε ≤ ∑ T ∈ univ.filter (fun T : Finset β => #T ≤ k),
       fourierCoeff (fun g => signVal (A g)) T ^ 3 * (1 - 2 * ρ) ^ #T := by
   set F := fourierCoeff (fun g => signVal (A g))
-  set w := 1 - 2 * ρ with hw
+  set w := 1 - 2 * ρ
   have hw0 : 0 ≤ w := by linarith
-  have hw1 : w ≤ 1 := by linarith
-  -- The tail weight: `w ^ k ≤ ε`.
   have hwk : w ^ k ≤ ε := by
-    have hexp : w ≤ Real.exp (-(2 * ρ)) := by linarith [Real.add_one_le_exp (-(2 * ρ))]
-    have hlog : Real.log (1 / ε) ≤ 2 * ρ * k := (div_le_iff₀' (by positivity)).1 hk
-    rw [one_div, Real.log_inv] at hlog
-    calc w ^ k ≤ Real.exp (-(2 * ρ)) ^ k := pow_le_pow_left₀ hw0 hexp k
-      _ = Real.exp (-(2 * ρ * k)) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ Real.exp (Real.log ε) := Real.exp_le_exp.2 (by linarith)
-      _ = ε := Real.exp_log hε
-  -- Each high-degree term is at most `F̂(T) ^ 2 * w ^ k`.
-  have hterm (T : Finset β) (hT : ¬ #T ≤ k) : F T ^ 3 * w ^ #T ≤ F T ^ 2 * w ^ k := by
-    have hF := abs_fourierCoeff_signVal_le_one (fun g => A g) T
-    have hpow : w ^ #T ≤ w ^ k := pow_le_pow_of_le_one hw0 hw1 (by omega)
-    calc F T ^ 3 * w ^ #T ≤ |F T ^ 3| * w ^ #T :=
-          mul_le_mul_of_nonneg_right (le_abs_self _) (pow_nonneg hw0 _)
-      _ ≤ F T ^ 2 * w ^ k := by
-        rw [abs_pow]
-        have : |F T| ^ 3 ≤ F T ^ 2 := by
-          rw [← sq_abs (F T), show |F T| ^ 3 = |F T| ^ 2 * |F T| by ring]
-          exact mul_le_of_le_one_right (sq_nonneg _) hF
-        exact mul_le_mul this hpow (pow_nonneg hw0 _) (sq_nonneg _)
-  have hhigh : ∑ T ∈ univ.filter (fun T : Finset β => ¬ #T ≤ k), F T ^ 3 * w ^ #T ≤ ε := by
-    calc ∑ T ∈ univ.filter (fun T : Finset β => ¬ #T ≤ k), F T ^ 3 * w ^ #T
-        ≤ ∑ T ∈ univ.filter (fun T : Finset β => ¬ #T ≤ k), F T ^ 2 * w ^ k :=
-          sum_le_sum fun T hT => hterm T (mem_filter.1 hT).2
-      _ ≤ ∑ T : Finset β, F T ^ 2 * w ^ k :=
-          sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
-            mul_nonneg (sq_nonneg _) (pow_nonneg hw0 _)
-      _ = w ^ k := by rw [← sum_mul, sum_fourierCoeff_sq_signVal, one_mul]
-      _ ≤ ε := hwk
-  have htotal : 2 * δ ≤ ∑ T : Finset β, F T ^ 3 * w ^ #T := by
-    rw [linearProb_eq_add_linearCorr, linearCorr_id_eq_sum] at hA
-    have : ∑ T : Finset β, F T ^ 3 * w ^ #T = ∑ T : Finset β, w ^ #T * F T ^ 3 :=
-      sum_congr rfl fun _ _ => mul_comm _ _
-    linarith
-  rw [← sum_filter_add_sum_filter_not univ (fun T : Finset β => #T ≤ k)] at htotal
+    rw [one_div, Real.log_inv, div_le_iff₀ (by positivity)] at hk
+    exact (pow_le_pow_left₀ hw0 (by linarith [Real.add_one_le_exp (-(2 * ρ))]) k).trans <|
+      (by rw [← Real.exp_natCast_mul, mul_neg] :
+        Real.exp (-(2 * ρ)) ^ k = Real.exp (-(k * (2 * ρ)))).trans_le
+        ((Real.exp_le_exp.2 (by linarith)).trans_eq (Real.exp_log hε))
+  have hhigh : ∑ T with ¬ #T ≤ k, F T ^ 3 * w ^ #T ≤ ε :=
+    (sum_le_sum (g := fun T => F T ^ 2 * w ^ k) fun T hT => mul_le_mul
+      (by nlinarith [(abs_le.1 (abs_fourierCoeff_signVal_le_one A T)).2, sq_nonneg (F T)])
+      (pow_le_pow_of_le_one hw0 (by linarith) (Nat.le_of_not_le (mem_filter.1 hT).2))
+      (by positivity) (by positivity)).trans <|
+    (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity).trans <|
+      (by rw [← sum_mul, sum_fourierCoeff_sq_signVal, one_mul] : _ = w ^ k).trans_le hwk
+  rw [linearProb_eq_add_linearCorr, linearCorr_id_eq_sum] at hA
+  have htot := (sum_congr rfl fun _ _ => mul_comm (w ^ _) (F _ ^ 3)).trans
+    (sum_filter_add_sum_filter_not univ (fun T : Finset β => #T ≤ k) fun T => F T ^ 3 * w ^ #T).symm
   linarith
 
 /-- **Corollary 19.13 of Arora and Barak, corrected: the low-degree absolute cubic sum.** Under the
@@ -447,13 +311,9 @@ theorem two_mul_sub_le_sum_lowDegree_abs_cube {ρ ε δ : ℝ} (hρ0 : 0 < ρ) (
       |fourierCoeff (fun g => signVal (A g)) T| ^ 3 := by
   refine (two_mul_sub_le_sum_lowDegree_cube_mul hρ0 hρ1 hε hk A hA).trans
     (sum_le_sum fun T _ => ?_)
-  have hw0 : 0 ≤ 1 - 2 * ρ := by linarith
-  calc fourierCoeff (fun g => signVal (A g)) T ^ 3 * (1 - 2 * ρ) ^ #T
-      ≤ |fourierCoeff (fun g => signVal (A g)) T ^ 3 * (1 - 2 * ρ) ^ #T| := le_abs_self _
-    _ = |fourierCoeff (fun g => signVal (A g)) T| ^ 3 * (1 - 2 * ρ) ^ #T := by
-        rw [abs_mul, abs_pow, abs_of_nonneg (pow_nonneg hw0 _)]
-    _ ≤ |fourierCoeff (fun g => signVal (A g)) T| ^ 3 :=
-        mul_le_of_le_one_right (by positivity) (pow_le_one₀ hw0 (by linarith))
+  exact (mul_le_mul_of_nonneg_right ((le_abs_self _).trans_eq (abs_pow _ _))
+    (pow_nonneg (by linarith) _)).trans
+      (mul_le_of_le_one_right (by positivity) (pow_le_one₀ (by linarith) (by linarith)))
 
 end LowDegree
 
