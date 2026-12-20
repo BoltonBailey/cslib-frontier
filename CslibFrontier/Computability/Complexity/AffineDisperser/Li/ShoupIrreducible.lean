@@ -21,14 +21,13 @@ public import Mathlib.RingTheory.Polynomial.Cyclotomic.Basic
 import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.Data.Nat.ModEq
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.FieldTheory.IntermediateField.Adjoin.Basic
 import Mathlib.FieldTheory.Minpoly.Field
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.RingTheory.AdjoinRoot
@@ -860,46 +859,11 @@ private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
     exact one_ne_zero (hLHS.symm.trans (heq ▸ hRHS))
   have hβ_int := IsIntegral.of_finite (ZMod 2) βL
   refine ⟨hβ_notin, ?_⟩
-  let E := IntermediateField.adjoin (ZMod 2) ({βL} : Set L)
   set d := (minpoly (ZMod 2) βL).natDegree
-  have : Module.Finite (ZMod 2) E :=
-    FiniteDimensional.of_finrank_pos (IntermediateField.adjoin.finrank hβ_int ▸
-      minpoly.natDegree_pos hβ_int)
-  have : Finite E := Module.finite_of_finite (ZMod 2)
-  classical
-  let : Fintype E := Fintype.ofFinite E
-  let S_if : IntermediateField (ZMod 2) L :=
-    { carrier := {x : L | x ^ (2 ^ q) = x}
-      mul_mem' := fun hx hy => by
-        dsimp at hx hy ⊢
-        rw [mul_pow, hx, hy]
-      one_mem' := one_pow _
-      add_mem' := fun hx hy => by
-        dsimp at hx hy ⊢
-        rw [add_pow_char_pow, hx, hy]
-      zero_mem' := zero_pow (by positivity)
-      algebraMap_mem' := fun c => by
-        dsimp
-        rw [← map_pow]
-        congr 1
-        fin_cases c <;> [exact zero_pow (by positivity); exact one_pow _]
-      inv_mem' := fun {x} hx => by
-        dsimp at hx ⊢
-        rw [inv_pow, hx] }
-  have hE_le : E ≤ S_if :=
-    IntermediateField.adjoin_le_iff.mpr (Set.singleton_subset_iff.mpr hβ_frob)
-  obtain ⟨w, hw⟩ := IsCyclic.exists_generator (α := Eˣ)
-  have hw_ord : orderOf w = 2 ^ d - 1 := by
-    rw [orderOf_eq_card_of_forall_mem_zpowers hw, Nat.card_eq_fintype_card, Fintype.card_units,
-      Module.card_eq_pow_finrank (K := ZMod 2) (V := E), ZMod.card,
-      IntermediateField.adjoin.finrank hβ_int]
-  have hw_pow : w ^ (2 ^ q - 1) = 1 := by
-    rw [← mul_left_inj w, ← pow_succ, Nat.sub_add_cancel Nat.one_le_two_pow, one_mul]
-    exact Units.ext (Subtype.ext (by
-      simpa only [Units.val_pow_eq_pow_val, IntermediateField.coe_pow] using
-        show ((w : E) : L) ^ (2 ^ q) = ((w : E) : L) from hE_le (w : E).property))
-  rcases hq.eq_one_or_self_of_dvd d ((Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mp
-      (hw_ord ▸ orderOf_dvd_iff_pow_eq_one.mpr hw_pow)) with h1 | hq_eq
+  have hd_dvd : d ∣ q :=
+    (Cslib.pow_card_pow_eq_self_iff (minpoly.irreducible hβ_int) (minpoly.aeval (ZMod 2) βL)).mp
+      (by rwa [ZMod.card])
+  rcases hq.eq_one_or_self_of_dvd d hd_dvd with h1 | hq_eq
   · obtain ⟨c, hc⟩ := minpoly.natDegree_eq_one_iff.mp h1; exact absurd hc.symm (hβ_notin c)
   · exact hq_eq
 

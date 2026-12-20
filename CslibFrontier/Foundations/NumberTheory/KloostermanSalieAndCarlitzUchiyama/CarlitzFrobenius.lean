@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomial
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.TraceAndGaussSums
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.PoleBlowupAndNewton
 
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
 import CslibFrontier.Tactic.NatDegree
 
 /-!
@@ -24,7 +25,8 @@ This module develops the finite-field `L`-function recurrence of Carlitz (1969) 
   (`monicDegSum`) of monic polynomials.
 * Frobenius fixed-point embeddings (`galoisFieldLift`, `galoisField_ext_embed_props`) for
   extension towers `GaloisField p (r * m) →ₐ[ZMod p] AlgebraicClosure (GaloisField p r)`.
-* Frobenius orbit polynomial descent and multiplicity divisibility (`frobenius_orbit_poly_props`).
+* The minimal polynomial as a Frobenius orbit polynomial, and multiplicity divisibility
+  (`frobenius_orbit_poly_props`).
 * The multiplicative-to-additive Carlitz–Frobenius recurrence (`carlitz_frobenius_recurrence`),
   connecting degree-`n` sums `M_seq n = ∑ g ∈ monicDegFinset F₀ n, Φ g` to extension-field trace
   sums `S_seq m`.
@@ -43,7 +45,7 @@ This module develops the finite-field `L`-function recurrence of Carlitz (1969) 
 
 Defining `galoisFieldLift` and `monicDegSum` eliminates local `let` declarations from theorem
 statements and lets both the Kloosterman Weil bound and the Carlitz–Uchiyama bound invoke the exact
-same Frobenius recurrence interface. Minimal Frobenius-orbit polynomial descent
+same Frobenius recurrence interface. The Frobenius-orbit form of the minimal polynomial
 (`frobenius_orbit_poly_props`) is kept `private` inside this module because it is consumed solely
 by `carlitz_frobenius_recurrence`.
 
@@ -201,8 +203,7 @@ private theorem sum_range_mul_add {M : Type*} [AddCommMonoid M] (r m : ℕ) (f :
 
 private theorem frobenius_orbit_poly_props {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
     {z : AlgebraicClosure (GaloisField p r)}
-    [DecidableEq (AlgebraicClosure (GaloisField p r))]
-    (hex_per : ∃ s : ℕ, 1 ≤ s ∧ z ^ ((p ^ r) ^ s) = z) :
+    [DecidableEq (AlgebraicClosure (GaloisField p r))] :
     ∃ (d_z : ℕ) (P_z : (GaloisField p r)[X]),
       1 ≤ d_z ∧
       (∀ m : ℕ, 1 ≤ m → (z ^ ((p ^ r) ^ m) = z ↔ d_z ∣ m)) ∧
@@ -214,146 +215,44 @@ private theorem frobenius_orbit_poly_props {p r : ℕ} [Fact p.Prime] (hr : 1 �
         (P_z ^ k ∣ g ↔
           k ≤ ((g.map (algebraMap (GaloisField p r)
             (AlgebraicClosure (GaloisField p r)))).roots).count z)) := by
-  -- Phase 1: determine the minimal positive Frobenius period `d_z` and orbit injectivity.
+  -- Phase 1: `P_z` is the minimal polynomial of `z`; its degree `d_z` is the Frobenius period.
   let F₀ := GaloisField p r
   let K_alg := AlgebraicClosure F₀
   let ι₀ : F₀ →+* K_alg := algebraMap F₀ K_alg
   let instFinF₀ : Fintype F₀ := Fintype.ofFinite F₀
   have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
   obtain ⟨q, hq_def⟩ : ∃ q : ℕ, q = p ^ r := ⟨_, rfl⟩
-  have hq_pos : 0 < q := hq_def ▸ pow_pos (Fact.out : p.Prime).pos r
   have hcard_F₀ : Fintype.card F₀ = q := hq_def ▸ card_galoisField hr
   let frobHom : K_alg →+* K_alg := iterateFrobenius K_alg p r
   have hfrob_apply : ∀ w : K_alg, frobHom w = w ^ q := fun w => hq_def ▸ iterateFrobenius_def p r w
-  have hfrob_bij : Function.Bijective frobHom :=
-    ⟨frobHom.injective, fun w => by
-      obtain ⟨u, hu⟩ := IsAlgClosed.exists_pow_nat_eq w hq_pos
-      exact ⟨u, (hfrob_apply u).trans hu⟩⟩
-  let frobEquiv : K_alg ≃+* K_alg := RingEquiv.ofBijective frobHom hfrob_bij
-  have hfrob_iter : ∀ (s : ℕ) (w : K_alg), (frobEquiv^[s]) w = w ^ (q ^ s) := by
-    intro s
-    induction s with
-    | zero =>
-      intro w
-      simp
-    | succ s ih =>
-      intro w
-      rw [Function.iterate_succ_apply']
-      change frobHom ((frobEquiv^[s]) w) = w ^ (q ^ (s + 1))
-      rw [hfrob_apply, ih w, ← pow_mul, pow_succ]
-  have hex_q : ∃ s : ℕ, 1 ≤ s ∧ z ^ (q ^ s) = z := hq_def ▸ hex_per
-  let d_z : ℕ := Nat.find hex_q
-  obtain ⟨hd_pos, hd_pow⟩ := Nat.find_spec hex_q
-  have hd_min : ∀ s : ℕ, s < d_z → 1 ≤ s → z ^ (q ^ s) ≠ z :=
-    fun s hlt hs1 hpow => Nat.find_min hex_q hlt ⟨hs1, hpow⟩
-  have hiter_mul : ∀ t : ℕ, z ^ (q ^ (d_z * t)) = z := fun t => by
-    rw [pow_mul]
-    exact pow_pow_eq_self hd_pow t
-  have hd_iff : ∀ m : ℕ, 1 ≤ m → (z ^ ((p ^ r) ^ m) = z ↔ d_z ∣ m) := by
-    intro m _
-    rw [← hq_def]
-    refine ⟨fun hzm => ?_, fun ⟨t, ht⟩ => ht ▸ hiter_mul t⟩
-    have hdiv_mod : d_z * (m / d_z) + m % d_z = m := Nat.div_add_mod m d_z
-    have hrem_pow : z ^ (q ^ (m % d_z)) = z := by
-      have h1 : z ^ (q ^ m) = (z ^ (q ^ (d_z * (m / d_z)))) ^ (q ^ (m % d_z)) := by
-        rw [← pow_mul, ← pow_add, hdiv_mod]
-      rw [hzm, hiter_mul] at h1
-      exact h1.symm
-    have hmod_lt : m % d_z < d_z := Nat.mod_lt m hd_pos
-    by_cases hmod0 : m % d_z = 0
-    · exact Nat.dvd_of_mod_eq_zero hmod0
-    · exact absurd hrem_pow (hd_min (m % d_z) hmod_lt (by omega))
-  have horb_inj : ∀ i < d_z, ∀ j < d_z, z ^ (q ^ i) = z ^ (q ^ j) → i = j := by
-    intro i hi j hj heq
-    by_contra hij
-    wlog hlt : i < j generalizing i j
-    · exact this j hj i hi heq.symm (Ne.symm hij) (by omega)
-    have hsub : j = i + (j - i) := by omega
-    have hinj_i : Function.Injective (frobEquiv^[i]) := hfrob_bij.iterate i |>.injective
-    have heq2 : (frobEquiv^[i]) z = (frobEquiv^[i]) (z ^ (q ^ (j - i))) := by
-      rw [hfrob_iter, hfrob_iter, ← pow_mul, ← pow_add, add_comm (j - i) i, ← hsub]
-      exact heq
-    exact hd_min (j - i) (by omega) (by omega) (hinj_i heq2).symm
-  -- Phase 2: descend the Frobenius-invariant orbit polynomial `Q_z` to `P_z : F₀[X]`.
+  have hz_int : IsIntegral F₀ z := Algebra.IsIntegral.isIntegral z
+  let P_z : F₀[X] := minpoly F₀ z
+  let d_z : ℕ := P_z.natDegree
+  have hPz_irr : Irreducible P_z := minpoly.irreducible hz_int
+  have hz_root : aeval z P_z = 0 := minpoly.aeval F₀ z
+  have hPz_mon : P_z.Monic := minpoly.monic hz_int
+  have hPz_deg : P_z.natDegree = d_z := rfl
+  have hd_pos : 1 ≤ d_z := hPz_irr.natDegree_pos
+  have hd_iff : ∀ m : ℕ, 1 ≤ m → (z ^ ((p ^ r) ^ m) = z ↔ d_z ∣ m) := fun m _ => by
+    rw [← hq_def, ← hcard_F₀]
+    exact pow_card_pow_eq_self_iff hPz_irr hz_root
+  -- Phase 2: over the closure `P_z` is the orbit polynomial `Q_z`.
   let Q_z : K_alg[X] := ∏ j ∈ range d_z, (X - C (z ^ (q ^ j)))
-  have hQz_frob : Q_z.map frobHom = Q_z := by
-    dsimp only [Q_z]
-    rw [Polynomial.map_prod]
-    have hstep : ∀ j : ℕ, (X - C (z ^ (q ^ j))).map frobHom = X - C (z ^ (q ^ (j + 1))) := by
-      intro j
-      simp only [Polynomial.map_sub, map_X, map_C, hfrob_apply, ← pow_mul, pow_succ]
-    simp_rw [hstep]
-    refine prod_bij (fun j _ => (j + 1) % d_z) ?_ ?_ ?_ ?_
-    · intro j _
-      exact mem_range.mpr (Nat.mod_lt _ hd_pos)
-    · intro j₁ hj₁ j₂ hj₂ hm
-      rw [mem_range] at hj₁ hj₂
-      by_cases h1 : j₁ + 1 = d_z
-      · by_cases h2 : j₂ + 1 = d_z
-        · omega
-        · rw [h1, Nat.mod_self, Nat.mod_eq_of_lt (by omega)] at hm
-          omega
-      · by_cases h2 : j₂ + 1 = d_z
-        · rw [h2, Nat.mod_self, Nat.mod_eq_of_lt (by omega)] at hm
-          omega
-        · rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hm
-          omega
-    · intro k hk
-      rw [mem_range] at hk
-      by_cases hk0 : k = 0
-      · subst hk0
-        exact ⟨d_z - 1, mem_range.mpr (by omega),
-          by rw [Nat.sub_add_cancel hd_pos, Nat.mod_self]⟩
-      · exact ⟨k - 1, mem_range.mpr (by omega),
-          by rw [Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt hk]⟩
-    · intro j hj
-      rw [mem_range] at hj
-      by_cases htop : j + 1 = d_z
-      · rw [htop, Nat.mod_self, pow_zero, pow_one, hd_pow]
-      · rw [Nat.mod_eq_of_lt (by omega)]
-  have hfixed_F₀ := (fixed_pow_eq_image_of_card ι₀ hcard_F₀).2
-  have hcoeff_mem : ∀ i : ℕ, Q_z.coeff i ∈ Set.range ι₀ := by
-    intro i
-    rw [← hfixed_F₀, ← hfrob_apply]
-    have hc := congrArg (fun P : K_alg[X] => P.coeff i) hQz_frob
-    rwa [coeff_map] at hc
-  let P_z : F₀[X] := ∑ i ∈ Q_z.support, C (hcoeff_mem i).choose * X ^ i
+  have hroots : (P_z.map ι₀).roots = (Multiset.range d_z).map fun j => z ^ q ^ j := by
+    rw [← hcard_F₀]
+    exact aroots_eq_map_pow_card_pow hPz_irr hz_root
   have hPz_map : P_z.map ι₀ = Q_z := by
-    dsimp only [P_z]
-    rw [Polynomial.map_sum]
-    have hcongr : ∀ i ∈ Q_z.support,
-        (C (hcoeff_mem i).choose * X ^ i).map ι₀ = C (Q_z.coeff i) * X ^ i := fun i _ => by
-      rw [Polynomial.map_mul, map_C, Polynomial.map_pow, map_X, (hcoeff_mem i).choose_spec]
-    rw [sum_congr rfl hcongr, ← Q_z.as_sum_support_C_mul_X_pow]
-  have hQz_mon : Q_z.Monic := monic_prod_of_monic _ _ fun j _ => monic_X_sub_C _
-  have hQz_deg : Q_z.natDegree = d_z := by
-    rw [natDegree_prod_of_monic _ _ fun j _ => monic_X_sub_C _]
-    simp_rw [natDegree_X_sub_C]
-    simp
-  have hPz_deg : P_z.natDegree = d_z := by
-    rw [← hQz_deg, ← hPz_map, natDegree_map_eq_of_injective ι₀.injective]
-  have hPz_mon : P_z.Monic := by
-    rw [Monic, leadingCoeff, hPz_deg]
-    apply ι₀.injective
-    rw [← coeff_map, hPz_map, ← hQz_deg, hQz_mon.coeff_natDegree, map_one]
-  have hPz_c0 : P_z.coeff 0 = 0 ↔ z = 0 := by
-    have hmap0 : ι₀ (P_z.coeff 0) = Q_z.coeff 0 := by rw [← coeff_map, hPz_map]
-    have hQ0 : Q_z.coeff 0 = 0 ↔ z = 0 := by
-      rw [coeff_zero_eq_eval_zero]
-      dsimp only [Q_z]
-      rw [eval_prod, prod_eq_zero_iff]
-      simp only [mem_range, eval_sub, eval_X, eval_C, zero_sub, neg_eq_zero]
-      exact ⟨fun ⟨j, _, hj0⟩ => eq_zero_of_pow_eq_zero hj0,
-        fun hz0 => ⟨0, hd_pos, by rw [hz0, pow_zero, pow_one]⟩⟩
-    rw [← map_eq_zero_iff ι₀ ι₀.injective, hmap0, hQ0]
+    rw [(IsAlgClosed.splits (P_z.map ι₀)).eq_prod_roots_of_monic (hPz_mon.map ι₀), hroots,
+      Multiset.map_map]
+    rfl
+  have hQz_mon : Q_z.Monic := hPz_map ▸ hPz_mon.map ι₀
+  have hPz_c0 : P_z.coeff 0 = 0 ↔ z = 0 := minpoly.coeff_zero_eq_zero hz_int
   have hQz_roots : Q_z.roots = (range d_z).val.map (fun j => z ^ (q ^ j)) := by
-    dsimp only [Q_z]
-    rw [roots_prod _ _ hQz_mon.ne_zero]
-    simp only [roots_X_sub_C, Multiset.bind_singleton]
+    rw [← hPz_map, hroots]
+    rfl
   have hQz_nodup : Q_z.roots.Nodup := by
-    rw [hQz_roots, Multiset.nodup_map_iff_inj_on (range d_z).nodup]
-    intro i hi j hj heq
-    exact horb_inj i (mem_range.mp hi) j (mem_range.mp hj) heq
+    rw [← hPz_map]
+    exact nodup_roots (show P_z.Separable from Algebra.IsSeparable.isSeparable F₀ z).map
   have hPz_map_pr : P_z.map ι₀ = (∏ j ∈ range d_z, (X - C (z ^ ((p ^ r) ^ j)))) :=
     hq_def ▸ hPz_map
   -- Phase 3: characterize `P_z ^ k ∣ g` by the root multiplicity of `z` in `g.map ι₀`.
@@ -549,8 +448,8 @@ theorem carlitz_frobenius_recurrence {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
     rw [Multiset.mem_toFinset, mem_roots hp_ne, IsRoot.def, eval_sub, eval_X_pow, eval_X,
       sub_eq_zero]
   let z_val (m : ℕ) (z : K_alg) : ℂ :=
-    if h : 1 ≤ m ∧ z ^ ((p ^ r) ^ m) = z then
-      let pr := frobenius_orbit_poly_props hr ⟨m, h.1, h.2⟩
+    if 1 ≤ m ∧ z ^ ((p ^ r) ^ m) = z then
+      let pr := frobenius_orbit_poly_props hr (z := z)
       Φ (pr.choose_spec.choose ^ (m / pr.choose))
     else 0
   let S_seq (m : ℕ) : ℂ := ∑ z ∈ U_set m, z_val m z
@@ -577,8 +476,8 @@ theorem carlitz_frobenius_recurrence {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
     have hzm : (σ_m x) ^ ((p ^ r) ^ m) = σ_m x := by
       rw [← map_pow, ← hcard_Em, FiniteField.pow_card]
     dsimp only [z_val]
-    rw [dite_eq_left ⟨hm1, hzm⟩]
-    set pr := frobenius_orbit_poly_props hr ⟨m, hm1, hzm⟩
+    rw [ite_eq_left ⟨hm1, hzm⟩]
+    set pr := frobenius_orbit_poly_props hr (z := σ_m x)
     set d_z := pr.choose
     set P_z := pr.choose_spec.choose
     obtain ⟨hd_pos, hd_iff, hPz_mon, _, hPz_c0, hPz_map, _⟩ := pr.choose_spec.choose_spec
@@ -731,11 +630,8 @@ theorem carlitz_frobenius_recurrence {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
       (∑ k ∈ Ico 1 (n + 1),
           ∑ g ∈ (monicDegFinset F₀ n).filter (fun g => k ≤ ((g.map ι₀).roots).count z), Φ g) =
         ∑ m ∈ Ico 1 (n + 1), if z ∈ U_set m then z_val m z * monicDegSum Φ (n - m) else 0 := by
-    intro z hz
-    have hex_z : ∃ s : ℕ, 1 ≤ s ∧ z ^ ((p ^ r) ^ s) = z := by
-      obtain ⟨m₀, hm₀, hzm₀⟩ := mem_biUnion.mp hz
-      exact ⟨m₀, (mem_Ico.mp hm₀).1, (hmem_Uset (mem_Ico.mp hm₀).1 z).mp hzm₀⟩
-    set pr := frobenius_orbit_poly_props hr hex_z
+    intro z _
+    set pr := frobenius_orbit_poly_props hr (z := z)
     set d_z := pr.choose
     set P_z := pr.choose_spec.choose
     obtain ⟨hd_pos, hd_iff, hPz_mon, hPz_deg, _, _, hPz_dvd⟩ := pr.choose_spec.choose_spec
@@ -754,7 +650,7 @@ theorem carlitz_frobenius_recurrence {p r : ℕ} [Fact p.Prime] (hr : 1 ≤ r)
           rw [ite_eq_left ⟨hz_in_m, rfl⟩]
           have hzval_eq : z_val (k * d_z) z = Φ (P_z ^ k) := by
             dsimp only [z_val]
-            rw [dite_eq_left ⟨hm_pos, hzm_p⟩]
+            rw [ite_eq_left ⟨hm_pos, hzm_p⟩]
             change Φ (P_z ^ (k * d_z / d_z)) = Φ (P_z ^ k)
             rw [Nat.mul_div_cancel k hd_pos]
           rw [hzval_eq]

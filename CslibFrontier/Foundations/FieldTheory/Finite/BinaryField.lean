@@ -15,6 +15,7 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.FieldTheory.Finite.RootOrderDegree
 import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -220,10 +221,8 @@ theorem exists_primitive_binary_modulus {s : ℕ} (hs : s ≠ 0) :
     exact u.ne_zero (hroot.symm.trans (by rw [h, map_zero]))
   let g := Units.mk0 (AdjoinRoot.root p) hne
   have hclock : orderOf g + 1 = 2 ^ s := by
-    rw [← orderOf_units, Units.val_mk0,
-      ← orderOf_injective f.toMonoidHom f.injective (AdjoinRoot.root p)]
-    change orderOf (f (AdjoinRoot.root p)) + 1 = _
-    rw [hroot, show x = ↑u from rfl, orderOf_units, hu,
+    rw [← orderOf_units, Units.val_mk0, ← orderOf_eq_orderOf_root hi (minpoly.aeval _ x),
+      show x = ↑u from rfl, orderOf_units, hu,
       ← Nat.card_eq_card_units_add_one, GaloisField.card 2 s hs]
   have : Finite (AdjoinRoot p) := Finite.of_injective f f.injective
   have hcard : Nat.card (AdjoinRoot p) = 2 ^ p.natDegree := by

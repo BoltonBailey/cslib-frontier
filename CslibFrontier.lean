@@ -12277,6 +12277,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.KEMConcrete
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Model
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
 public import CslibFrontier.Computability.Complexity.Reduction.Equiv
+public import CslibFrontier.Foundations.FieldTheory.Finite.RootOrderDegree
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.AndOr
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.QuantumSingleton
 public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Resources
@@ -15695,6 +15696,7 @@ public import CslibFrontier.Probability.SmallBias.Random
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoHierarchy.DlEq
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Basic
 public import CslibFrontier.Logics.SecondOrder.Basic
+public import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.HypersurfaceImage
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Sup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
@@ -18111,6 +18113,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchi
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Register
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB
+public import CslibFrontier.Foundations.FieldTheory.Finite.CyclotomicCosets
 public import CslibFrontier.Logics.Propositional.CliqueColoring
 public import CslibFrontier.Foundations.FieldTheory.Finite.AxKatzAndMorenoMoreno.Divisibility
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size

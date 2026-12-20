@@ -16,9 +16,11 @@ public import Mathlib.Algebra.Squarefree.Basic
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
 import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.FieldTheory.Finite.Extension
+import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.MvPolynomial.Symmetric.FundamentalTheorem
 import Mathlib.RingTheory.Polynomial.Vieta
@@ -170,7 +172,7 @@ private theorem irred_frobenius_roots_in_algClosure {g : Polynomial F}
   set q := Fintype.card F
   set d := g.natDegree
   have hd_pos : 1 ≤ d := hg_irr.natDegree_pos
-  -- Step 1: pick a root `α ∈ AlgebraicClosure F` of `g`; its minimal polynomial over `F` is `g`.
+  -- Step 1: pick a root `α ∈ AlgebraicClosure F` of `g`.
   have hdeg_ne : (g.map (algebraMap F K)).degree ≠ 0 := by
     rw [Polynomial.degree_eq_natDegree (hg_mon.map (algebraMap F K)).ne_zero,
       hg_mon.natDegree_map (algebraMap F K)]
@@ -180,45 +182,14 @@ private theorem irred_frobenius_roots_in_algClosure {g : Polynomial F}
   have haeval : Polynomial.aeval α g = 0 := by
     rw [Polynomial.aeval_def, ← Polynomial.eval_map]
     exact hα
-  have hmin : minpoly F α = g :=
-    (minpoly.eq_of_irreducible_of_monic hg_irr haeval hg_mon).symm
   -- Step 2: every Frobenius conjugate `β i` is a root of `g` and `α ^ (q ^ d) = α`.
   have hroot_all : ∀ i : Fin d, (g.map (algebraMap F K)).eval (β i) = 0 := fun i => by
     rw [Polynomial.eval_map]
     exact eval₂_pow_card_pow_eq_zero _ (Polynomial.aeval_def α g ▸ haeval) i.val
-  have hα_cyc : α ^ (q ^ d) = α := by
-    have hdvd : g ∣ ((Polynomial.X : Polynomial F) ^ (q ^ d) - Polynomial.X) := by
-      have h := hg_irr.natDegree_dvd_iff_dvd_X_pow_card_pow_sub_X.mp (dvd_refl d)
-      rwa [Nat.card_eq_fintype_card] at h
-    obtain ⟨h, hh⟩ := hdvd
-    have hev := congrArg (Polynomial.aeval α) hh
-    rw [map_sub, map_pow, Polynomial.aeval_X, map_mul, haeval, zero_mul] at hev
-    exact sub_eq_zero.mp hev
+  have hα_cyc : α ^ (q ^ d) = α := (pow_card_pow_eq_self_iff hg_irr haeval).mpr dvd_rfl
   -- Step 3: minimality of `d = deg g` forces the `d` conjugates to be pairwise distinct.
-  have hinj : Function.Injective β := by
-    have hlt_ne : ∀ i j : Fin d, i.val < j.val → β i ≠ β j := fun i j hlt hij => by
-      have hpow_diff : α ^ (q ^ (j.val - i.val)) = α := by
-        have h1 : (α ^ (q ^ (j.val - i.val))) ^ (q ^ i.val) = α ^ (q ^ i.val) := by
-          rw [← pow_mul, ← pow_add, Nat.sub_add_cancel hlt.le]
-          exact hij.symm
-        have hsub : (α ^ (q ^ (j.val - i.val)) - α) ^ (q ^ i.val) = 0 := by
-          rw [frobPow_sub F, h1, sub_self]
-        exact sub_eq_zero.mp (eq_zero_of_pow_eq_zero hsub)
-      have hdvd_g : g ∣ ((Polynomial.X : Polynomial F) ^ (q ^ (j.val - i.val)) - Polynomial.X) := by
-        rw [← hmin]
-        refine minpoly.dvd F α ?_
-        rw [map_sub, map_pow, Polynomial.aeval_X, hpow_diff, sub_self]
-      have hd_dvd : d ∣ (j.val - i.val) :=
-        hg_irr.natDegree_dvd_iff_dvd_X_pow_card_pow_sub_X.mpr
-          (by rwa [Nat.card_eq_fintype_card])
-      have hle := Nat.le_of_dvd (by omega) hd_dvd
-      have hjlt := j.isLt
-      omega
-    intro i j hij
-    rcases lt_trichotomy i.val j.val with h | h | h
-    · exact absurd hij (hlt_ne i j h)
-    · exact Fin.ext h
-    · exact absurd hij.symm (hlt_ne j i h)
+  have hinj : Function.Injective β := fun i j hij =>
+    Fin.ext (injOn_pow_card_pow hg_irr haeval i.isLt j.isLt hij)
   -- Step 4: deduce the full linear factorization and cyclic Frobenius action `finRotate d`.
   have hfac : g.map (algebraMap F K) = ∏ i : Fin d, (Polynomial.X - Polynomial.C (β i)) := by
     have hgK_mon := hg_mon.map (algebraMap F K)
