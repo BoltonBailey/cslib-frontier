@@ -20,8 +20,8 @@ register_result "state-complexity-unary" where
       locator := "Vol. 1, Ch. 2, §5.1, p. 97" }
   ]
   theorems := [
-    Language.exists_stateComplexity_mul_eq_mul_of_coprime,
-    Language.exists_stateComplexity_kstar_eq_of_unary
+    Cslib.ForMathlib.Language.exists_stateComplexity_mul_eq_mul_of_coprime,
+    Cslib.ForMathlib.Language.exists_stateComplexity_kstar_eq_of_unary
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by rev-ext-16617-c64730 at commit \

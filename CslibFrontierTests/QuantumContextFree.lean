@@ -24,6 +24,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.QuantumContextFree
 
 open Cslib.Language
+open Cslib.ForMathlib.ContextFreeRule (rewriteLeftmost)
 
 private abbrev splitLeft : ContextFreeRule Bool (Fin 3) := ⟨0, [.nonterminal 1]⟩
 private abbrev splitRight : ContextFreeRule Bool (Fin 3) := ⟨0, [.nonterminal 2]⟩
@@ -64,14 +65,14 @@ private theorem replay_eq_some_iff (steps : List grammar.grammar.rules) (w : Lis
   · simp only [Finset.mem_insert, Finset.mem_singleton] at h₁
     rcases h₁ with rfl | rfl | rfl | rfl | rfl <;>
       rcases w with _ | ⟨b, rest⟩ <;>
-      simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost]
+      simp [QuantumContextFreeGrammar.replay, rewriteLeftmost]
   · simp only [Finset.mem_insert, Finset.mem_singleton] at h₁ h₂
     rcases h₁ with rfl | rfl | rfl | rfl | rfl <;> rcases h₂ with rfl | rfl | rfl | rfl | rfl <;>
-      simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost,
+      simp [QuantumContextFreeGrammar.replay, rewriteLeftmost,
         terminal_eq_map_iff]
   · simp only [Finset.mem_insert, Finset.mem_singleton] at h₁ h₂
     rcases h₁ with rfl | rfl | rfl | rfl | rfl <;> rcases h₂ with rfl | rfl | rfl | rfl | rfl <;>
-      simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost]
+      simp [QuantumContextFreeGrammar.replay, rewriteLeftmost]
 
 private theorem contribution_eq_zero_of_not_mem (w : List Bool)
     {steps : List grammar.grammar.rules}
@@ -86,7 +87,7 @@ private theorem contribution_eq_zero_of_not_mem (w : List Bool)
 private theorem contribution_left (w : List Bool) :
     grammar.contribution 0 w leftTrace = if w = [true] then 1 else 0 := by
   have hreplay : grammar.replay leftTrace = some [.terminal true] := by
-    simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost]
+    simp [QuantumContextFreeGrammar.replay, rewriteLeftmost]
   have hsplit : splitLeft ≠ splitRight := by decide
   have hfinish : finishLeft ≠ splitRight := by decide
   simp [QuantumContextFreeGrammar.contribution, hreplay, terminal_eq_map_iff, hsplit, hfinish]
@@ -94,14 +95,14 @@ private theorem contribution_left (w : List Bool) :
 private theorem contribution_right (w : List Bool) :
     grammar.contribution 0 w rightTrace = if w = [true] then -1 else 0 := by
   have hreplay : grammar.replay rightTrace = some [.terminal true] := by
-    simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost]
+    simp [QuantumContextFreeGrammar.replay, rewriteLeftmost]
   have hfinish : finishRight ≠ splitRight := by decide
   simp [QuantumContextFreeGrammar.contribution, hreplay, terminal_eq_map_iff, hfinish]
 
 private theorem contribution_false (w : List Bool) :
     grammar.contribution 0 w falseTrace = if w = [false] then -1 else 0 := by
   have hreplay : grammar.replay falseTrace = some [.terminal false] := by
-    simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost]
+    simp [QuantumContextFreeGrammar.replay, rewriteLeftmost]
   have hfinish : finishFalse ≠ splitRight := by decide
   simp [QuantumContextFreeGrammar.contribution, hreplay, terminal_eq_map_iff, hfinish]
 
@@ -177,10 +178,10 @@ example : cyclic.checkedScore [true] = none := by
   have hreplay (n : ℕ) :
       cyclic.replay (loopTrace n) = some ([true].map Symbol.terminal) := by
     induction n with
-    | zero => simp [loopTrace, QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost]
+    | zero => simp [loopTrace, QuantumContextFreeGrammar.replay, rewriteLeftmost]
     | succ n ih =>
       simpa [loopTrace, List.replicate_succ, QuantumContextFreeGrammar.replay,
-        ContextFreeRule.rewriteLeftmost] using ih
+        rewriteLeftmost] using ih
   have hprod (s : List cyclic.grammar.rules) : (s.map (cyclic.weight 0)).prod = 1 := by
     induction s with
     | nil => rfl
@@ -200,9 +201,9 @@ example : cyclic.checkedScore [true] = none := by
 
 /-- Leftmost rewriting skips leading terminals and inspects only the first nonterminal. -/
 example :
-    finishLeft.rewriteLeftmost [.terminal false, .nonterminal 1, .nonterminal 2] =
+    rewriteLeftmost finishLeft [.terminal false, .nonterminal 1, .nonterminal 2] =
       some [.terminal false, .terminal true, .nonterminal 2] ∧
-    finishRight.rewriteLeftmost [.terminal false, .nonterminal 1, .nonterminal 2] = none := by
+    rewriteLeftmost finishRight [.terminal false, .nonterminal 1, .nonterminal 2] = none := by
   decide
 
 end CslibFrontierTests.QuantumContextFree

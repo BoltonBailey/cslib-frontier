@@ -20,11 +20,11 @@ register_result "brzozowski-minimization" where
       locator := "Vol. 1, Ch. 2, §4.3, pp. 94–95" }
   ]
   theorems := [
-    DFA.stateComplexity_reverse_eq_encard_range
+    Cslib.ForMathlib.DFA.stateComplexity_reverse_eq_encard_range
   ]
   corollaries := [
-    DFA.toNFA_reverse_toDFA_accepts,
-    DFA.eval_toNFA_reverse_toDFA
+    Cslib.ForMathlib.DFA.toNFA_reverse_toDFA_accepts,
+    Cslib.ForMathlib.DFA.eval_toNFA_reverse_toDFA
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by rev-ext-16569-9571b8 at commit \
@@ -38,6 +38,7 @@ register_result "brzozowski-minimization" where
     all of whose states are reachable, τ(γ(A)) accepts L(A)ᴿ, and its number of reachable states \
     equals the state complexity of L(A)ᴿ, which by Language.stateComplexity_eq_iInf is the \
     minimum number of states of a complete DFA for L(A)ᴿ. This is Yu's 'minimum-state' claim \
-    stated as a count; the proof identifies the reachable subsets with DFA.revStates and uses \
+    stated as a count; the proof identifies the reachable subsets with \
+    Cslib.ForMathlib.DFA.revStates and uses \
     Yu's argument that reachability of every state separates them. The double-reversal \
     minimization algorithm is not stated separately."

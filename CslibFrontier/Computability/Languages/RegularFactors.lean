@@ -20,19 +20,20 @@ all prefixes, all suffixes and all infixes (factors) of their words.
 
 ## Main definitions
 
-* `Language.prefixes L`, `Language.suffixes L`, `Language.infixes L`.
+* `Cslib.ForMathlib.Language.prefixes L`, `Cslib.ForMathlib.Language.suffixes L`,
+  `Cslib.ForMathlib.Language.infixes L`.
 
 ## Main results
 
-* `Language.IsRegular.prefixes`, `Language.IsRegular.suffixes`, `Language.IsRegular.infixes`
-  [Yu1997, §4.2, Theorem 4.3 (1)–(3)].
+* `Cslib.ForMathlib.Language.IsRegular.prefixes`, `Cslib.ForMathlib.Language.IsRegular.suffixes`,
+  `Cslib.ForMathlib.Language.IsRegular.infixes` [Yu1997, §4.2, Theorem 4.3 (1)–(3)].
 
 ## Implementation notes
 
 Yu realizes each operation by a finite transducer. Here the prefixes are defined as the right
-quotient `Language.rightQuotientBy` of `L` by all words and the suffixes as its left quotient
-`Language.leftQuotientBy`, so regularity is the quotient closure in `RegularLanguage.lean`; the
-infixes are the suffixes of the prefixes.
+quotient `Cslib.ForMathlib.Language.rightQuotientBy` of `L` by all words and the suffixes as its
+left quotient `Cslib.ForMathlib.Language.leftQuotientBy`, so regularity is the quotient closure in
+`RegularLanguage.lean`; the infixes are the suffixes of the prefixes.
 
 ## References
 
@@ -41,43 +42,43 @@ infixes are the suffixes of the prefixes.
 
 @[expose] public section
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 variable {α : Type*} {L : Language α}
 
 /-- The prefixes of the words of `L`: its right quotient by all words. -/
 def prefixes (L : Language α) : Language α :=
-  L.rightQuotientBy ⊤
+  rightQuotientBy L ⊤
 
 /-- The suffixes of the words of `L`: its left quotient by all words. -/
 def suffixes (L : Language α) : Language α :=
-  L.leftQuotientBy ⊤
+  leftQuotientBy L ⊤
 
 /-- The infixes (factors) of the words of `L`: the suffixes of its prefixes. -/
 def infixes (L : Language α) : Language α :=
-  L.prefixes.suffixes
+  suffixes (prefixes L)
 
-@[simp] theorem mem_prefixes {x : List α} : x ∈ L.prefixes ↔ ∃ y, x ++ y ∈ L :=
+@[simp] theorem mem_prefixes {x : List α} : x ∈ prefixes L ↔ ∃ y, x ++ y ∈ L :=
   ⟨fun ⟨y, _, hy⟩ => ⟨y, hy⟩, fun ⟨y, hy⟩ => ⟨y, trivial, hy⟩⟩
 
-@[simp] theorem mem_suffixes {y : List α} : y ∈ L.suffixes ↔ ∃ x, x ++ y ∈ L :=
+@[simp] theorem mem_suffixes {y : List α} : y ∈ suffixes L ↔ ∃ x, x ++ y ∈ L :=
   ⟨fun ⟨x, _, hx⟩ => ⟨x, hx⟩, fun ⟨x, hx⟩ => ⟨x, trivial, hx⟩⟩
 
-@[simp] theorem mem_infixes {y : List α} : y ∈ L.infixes ↔ ∃ x z, x ++ y ++ z ∈ L := by
+@[simp] theorem mem_infixes {y : List α} : y ∈ infixes L ↔ ∃ x z, x ++ y ++ z ∈ L := by
   simp only [infixes, mem_suffixes, mem_prefixes]
 
 /-- **Prefix closure** [Yu1997, §4.2, Theorem 4.3 (1)]. -/
-theorem IsRegular.prefixes (h : L.IsRegular) : L.prefixes.IsRegular :=
+theorem IsRegular.prefixes (h : L.IsRegular) : (prefixes L).IsRegular :=
   Cslib.Language.IsRegular.rightQuotient ⊤ h
 
 /-- **Suffix closure** [Yu1997, §4.2, Theorem 4.3 (2)]. -/
-theorem IsRegular.suffixes (h : L.IsRegular) : L.suffixes.IsRegular :=
+theorem IsRegular.suffixes (h : L.IsRegular) : (suffixes L).IsRegular :=
   Cslib.Language.IsRegular.leftQuotient ⊤ h
 
 /-- **Infix closure** [Yu1997, §4.2, Theorem 4.3 (3)]. -/
-theorem IsRegular.infixes (h : L.IsRegular) : L.infixes.IsRegular :=
-  h.prefixes.suffixes
+theorem IsRegular.infixes (h : L.IsRegular) : (infixes L).IsRegular :=
+  IsRegular.suffixes (IsRegular.prefixes h)
 
-end Language
+end Cslib.ForMathlib.Language
 
 end

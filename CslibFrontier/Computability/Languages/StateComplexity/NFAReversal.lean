@@ -29,14 +29,15 @@ NFA from the state complexity of its language and of the reversal [Yu1997, §4.3
 
 ## Main results
 
-* `NFA.stateComplexity_reverse_accepts_le` [Yu1997, §4.3, Theorem 4.11, for `Lᴿ`].
-* `Language.exists_nfa_four_le_stateComplexity_reverse`: the counterexample to [Yu1997, §4.3,
-  Corollary 4.2].
+* `Cslib.ForMathlib.NFA.stateComplexity_reverse_accepts_le`
+  [Yu1997, §4.3, Theorem 4.11, for `Lᴿ`].
+* `Cslib.ForMathlib.Language.exists_nfa_four_le_stateComplexity_reverse`: the counterexample to
+  [Yu1997, §4.3, Corollary 4.2].
 -/
 
 public section
 
-namespace NFA
+namespace Cslib.ForMathlib.NFA
 
 variable {α : Type*} {σ : Type*}
 
@@ -46,13 +47,13 @@ theorem stateComplexity_reverse_accepts_le [Fintype σ] (N : NFA α σ) :
     N.accepts.reverse.stateComplexity ≤ 2 ^ Fintype.card σ := by
   classical
   have := Language.stateComplexity_accepts_le_card N.reverse.toDFA
-  rwa [NFA.toDFA_correct, ENat.card_eq_coe_fintype_card, Fintype.card_set,
-    show N.reverse.accepts = N.accepts.reverse from Set.ext fun _ => NFA.mem_accepts_reverse]
+  rwa [_root_.NFA.toDFA_correct, ENat.card_eq_coe_fintype_card, Fintype.card_set,
+    show N.reverse.accepts = N.accepts.reverse from Set.ext fun _ => _root_.NFA.mem_accepts_reverse]
     at this
 
-end NFA
+end Cslib.ForMathlib.NFA
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 variable {α : Type*}
 
@@ -85,7 +86,7 @@ theorem exists_nfa_four_le_stateComplexity_reverse {a b : α} (hab : a ≠ b) :
   have s1b : N.stepSet {1} b = ∅ := by
     ext q; fin_cases q <;> simp [N, altNFA, NFA.stepSet, Ne.symm hab]
   have mem : ∀ w, w ∈ N.accepts.reverse ↔ (N.evalFrom {0} w.reverse).Nonempty := fun w => by
-    rw [mem_reverse, NFA.mem_accepts]
+    rw [_root_.Language.mem_reverse, NFA.mem_accepts]
     exact ⟨fun ⟨q, _, hq⟩ => ⟨q, hq⟩, fun ⟨q, hq⟩ => ⟨q, trivial, hq⟩⟩
   have m0 : [] ∈ N.accepts.reverse := (mem _).mpr ⟨0, rfl⟩
   have m1 : [a] ∉ N.accepts.reverse := by
@@ -101,7 +102,7 @@ theorem exists_nfa_four_le_stateComplexity_reverse {a b : α} (hab : a ≠ b) :
   have m6 : [a, a, b] ∉ N.accepts.reverse := by
     simp [mem, NFA.evalFrom_cons, s0b, s1a, s0a, hempty]
   let f : Fin 4 → List α := ![[], [a], [b], [a, a]]
-  have := le_stateComplexity_of_injective (L := N.accepts.reverse) f fun i j h => by
+  have := _root_.Language.le_stateComplexity_of_injective (L := N.accepts.reverse) f fun i j h => by
     have h0 : f i ++ [] ∈ N.accepts.reverse ↔ f j ++ [] ∈ N.accepts.reverse :=
       Set.ext_iff.mp h []
     have h1 : f i ++ [b] ∈ N.accepts.reverse ↔ f j ++ [b] ∈ N.accepts.reverse :=
@@ -109,6 +110,6 @@ theorem exists_nfa_four_le_stateComplexity_reverse {a b : α} (hab : a ≠ b) :
     fin_cases i <;> fin_cases j <;> simp [f, m0, m1, m2, m3, m4, m5, m6] at h0 h1 ⊢
   simpa using this
 
-end Language
+end Cslib.ForMathlib.Language
 
 end

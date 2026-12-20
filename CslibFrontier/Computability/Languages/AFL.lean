@@ -706,18 +706,19 @@ theorem regular_isFullAFL : IsFullAFL regular where
 /-- The family of phrase-structure (type 0 / recursively enumerable) languages over finite
 alphabets. -/
 @[expose] def type0 : LanguageFamily :=
-  fun _ _ L => L.IsType0
+  fun _ _ L => Cslib.ForMathlib.Language.IsType0 L
 
+open Cslib.ForMathlib.Language in
 /-- The family `ℒ₀` of phrase-structure (type 0 / recursively enumerable) languages is a full AFL
 [MateescuSalomaa1997]. -/
 theorem type0_isFullAFL : IsFullAFL type0 :=
   { hasNonempty := ⟨Unit, inferInstance, 1,
-      Language.IsRegular.isType0 (T := Unit) Cslib.Language.IsRegular.one, ⟨[], rfl⟩⟩
-    hom := fun f _ => Language.IsType0.image f
-    preimage := fun f _ => Language.IsType0.preimage f
-    interReg := Language.IsType0.inter_regular
-    add := Language.IsType0.add
-    kstar := Language.IsType0.kstar }
+      IsRegular.isType0 (T := Unit) Cslib.Language.IsRegular.one, ⟨[], rfl⟩⟩
+    hom := fun f _ => IsType0.image f
+    preimage := fun f _ => IsType0.preimage f
+    interReg := IsType0.inter_regular
+    add := IsType0.add
+    kstar := IsType0.kstar }
 
 end LanguageFamily
 

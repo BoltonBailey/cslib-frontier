@@ -20,12 +20,12 @@ register_result "dollar-pad-example-fails" where
       locator := "Vol. 1, Ch. 2, §4.1, p. 85" }
   ]
   theorems := [
-    Language.not_pumping_in_context_dollarPad_nonPrimeLength,
-    Language.not_isRegular_nonPrimeLength,
-    Language.IsRegular.of_dollarPad
+    Cslib.ForMathlib.Language.not_pumping_in_context_dollarPad_nonPrimeLength,
+    Cslib.ForMathlib.Language.not_isRegular_nonPrimeLength,
+    Cslib.ForMathlib.Language.IsRegular.of_dollarPad
   ]
   corollaries := [
-    Language.mem_dollarPad_dollarSep_iff
+    Cslib.ForMathlib.Language.mem_dollarPad_dollarSep_iff
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by t5-rev-16690 at commit f6858ab606 \

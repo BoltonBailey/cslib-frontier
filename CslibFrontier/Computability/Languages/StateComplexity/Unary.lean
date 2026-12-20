@@ -21,12 +21,12 @@ Yu [Yu1997, §5.1, p. 97] lists that over a unary alphabet the catenation of an 
 
 ## Main results
 
-* `Language.exists_stateComplexity_mul_eq_mul_of_coprime`: for coprime `m, n ≥ 1` there are
-  languages of state complexities `m` and `n` whose catenation has state complexity `mn`. They
-  only constrain word lengths, so the witnesses work over every nonempty alphabet, in particular
-  a unary one.
-* `Language.exists_stateComplexity_kstar_eq_of_unary`: for `n ≥ 1` there is a language of state
-  complexity `n` whose star has state complexity `(n - 1)^2 + 1`.
+* `Cslib.ForMathlib.Language.exists_stateComplexity_mul_eq_mul_of_coprime`: for coprime
+  `m, n ≥ 1` there are languages of state complexities `m` and `n` whose catenation has state
+  complexity `mn`. They only constrain word lengths, so the witnesses work over every nonempty
+  alphabet, in particular a unary one.
+* `Cslib.ForMathlib.Language.exists_stateComplexity_kstar_eq_of_unary`: for `n ≥ 1` there is a
+  language of state complexity `n` whose star has state complexity `(n - 1)^2 + 1`.
 
 ## Implementation notes
 
@@ -47,8 +47,11 @@ in #14852.
 
 public section
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
+open _root_.Language (mem_leftQuotient mem_mul stateComplexity_le_of_forall_exists
+  le_stateComplexity_of_injective one_le_stateComplexity mem_kstar nil_mem_kstar
+  append_mem_mul stateComplexity_compl)
 open scoped Computability
 
 variable {α : Type*}
@@ -336,6 +339,6 @@ theorem exists_stateComplexity_kstar_eq_of_unary (a : α) {n : ℕ} (hn : 0 < n)
     rfl
   exact ⟨_, stateComplexity_lengthIn_mod a (by omega), stateComplexity_kstar_lengthIn_mod a hn⟩
 
-end Language
+end Cslib.ForMathlib.Language
 
 end

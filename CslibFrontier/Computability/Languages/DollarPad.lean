@@ -24,30 +24,31 @@ L$ = {$⁺a₁$⁺a₂$⁺ ⋯ $⁺aₘ$⁺ | a₁a₂ ⋯ aₘ ∈ L, aᵢ ∈ 
 and claims that for every nonregular `L` the language `L$` is nonregular and satisfies the
 pumping-in-context condition of Lemma 4.2 with constant `3`.
 
-The nonregularity is correct (`Language.IsRegular.of_dollarPad`), but the pumping claim is not.
-Lemma 4.2 asks that `u x yᵗ z v ∈ L$ ↔ u w v ∈ L$` for all `t`, and Yu only argues the direction
-from `u w v ∈ L$`. For the nonregular unary language `L₀` of words of nonprime length
-(`Language.nonPrimeLength`), `L₀$` violates Lemma 4.2 for every constant
-(`Language.not_pumping_in_context_dollarPad_nonPrimeLength`): in the word `$a$a ⋯ $a$` with a
-prime number `p` of letters, which is not in `L₀$`, every nonempty factor `y` either creates two
-equal adjacent symbols when pumped (a factor of length `0` or `≥ 2` between dollars, so the word
-lies in `L₀$`), or has even length with `c ≥ 1` letters, and then pumping it `p + 1` times gives
-`p (1 + c)` letters, a composite number.
+The nonregularity is correct (`Cslib.ForMathlib.Language.IsRegular.of_dollarPad`), but the pumping
+claim is not. Lemma 4.2 asks that `u x yᵗ z v ∈ L$ ↔ u w v ∈ L$` for all `t`, and Yu only argues
+the direction from `u w v ∈ L$`. For the nonregular unary language `L₀` of words of nonprime length
+(`Cslib.ForMathlib.Language.nonPrimeLength`), `L₀$` violates Lemma 4.2 for every constant
+(`Cslib.ForMathlib.Language.not_pumping_in_context_dollarPad_nonPrimeLength`): in the word
+`$a$a ⋯ $a$` with a prime number `p` of letters, which is not in `L₀$`, every nonempty factor `y`
+either creates two equal adjacent symbols when pumped (a factor of length `0` or `≥ 2` between
+dollars, so the word lies in `L₀$`), or has even length with `c ≥ 1` letters, and then pumping it
+`p + 1` times gives `p (1 + c)` letters, a composite number.
 
 ## Main definitions
 
-* `Language.dollarBlocks ns xs k`: the word `$^{n₁+1} x₁ ⋯ $^{nₘ+1} xₘ $^{k+1}`.
-* `Language.dollarSep xs`: the word `$x₁$x₂ ⋯ $xₙ$` with single dollars.
-* `Language.dollarPad L`: Yu's `L$`, over `Option α` with `none` as `$`.
-* `Language.nonPrimeLength`: the unary words whose length is not prime.
+* `Cslib.ForMathlib.Language.dollarBlocks ns xs k`: the word `$^{n₁+1} x₁ ⋯ $^{nₘ+1} xₘ $^{k+1}`.
+* `Cslib.ForMathlib.Language.dollarSep xs`: the word `$x₁$x₂ ⋯ $xₙ$` with single dollars.
+* `Cslib.ForMathlib.Language.dollarPad L`: Yu's `L$`, over `Option α` with `none` as `$`.
+* `Cslib.ForMathlib.Language.nonPrimeLength`: the unary words whose length is not prime.
 
 ## Main results
 
-* `Language.mem_dollarPad_dollarSep_iff`: membership of `$x₁$ ⋯ $xₙ$` in `L$`.
-* `Language.IsRegular.of_dollarPad` [Yu1997, §4.1, Example 4.3]: if `L$` is regular, so is `L`.
-* `Language.not_isRegular_nonPrimeLength`: `L₀` is not regular.
-* `Language.not_pumping_in_context_dollarPad_nonPrimeLength`: `L₀$` violates the condition of
-  [Yu1997, §4.1, Lemma 4.2] for every constant, contradicting Example 4.3.
+* `Cslib.ForMathlib.Language.mem_dollarPad_dollarSep_iff`: membership of `$x₁$ ⋯ $xₙ$` in `L$`.
+* `Cslib.ForMathlib.Language.IsRegular.of_dollarPad` [Yu1997, §4.1, Example 4.3]: if `L$` is
+  regular, so is `L`.
+* `Cslib.ForMathlib.Language.not_isRegular_nonPrimeLength`: `L₀` is not regular.
+* `Cslib.ForMathlib.Language.not_pumping_in_context_dollarPad_nonPrimeLength`: `L₀$` violates the
+  condition of [Yu1997, §4.1, Lemma 4.2] for every constant, contradicting Example 4.3.
 
 ## References
 
@@ -56,7 +57,7 @@ lies in `L₀$`), or has even length with `c ≥ 1` letters, and then pumping it
 
 @[expose] public section
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 variable {α : Type*}
 
@@ -82,13 +83,13 @@ def dollarSep (xs : List (List α)) : List (Option α) :=
 def nonPrimeLength : Language Unit :=
   {s | ¬ s.length.Prime}
 
-end Language
+end Cslib.ForMathlib.Language
 
 end
 
 public section
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 variable {α : Type*}
 
@@ -380,4 +381,4 @@ theorem not_pumping_in_context_dollarPad_nonPrimeLength :
     rw [this]
     exact Nat.not_prime_mul hp.one_lt.ne' (by omega)
 
-end Language
+end Cslib.ForMathlib.Language

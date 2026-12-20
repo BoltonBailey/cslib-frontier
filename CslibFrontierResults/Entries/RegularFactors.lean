@@ -20,9 +20,9 @@ register_result "regular-closure-prefix-suffix-infix" where
       locator := "Vol. 1, Ch. 2, §4.2, pp. 89–90" }
   ]
   theorems := [
-    Language.IsRegular.prefixes,
-    Language.IsRegular.suffixes,
-    Language.IsRegular.infixes
+    Cslib.ForMathlib.Language.IsRegular.prefixes,
+    Cslib.ForMathlib.Language.IsRegular.suffixes,
+    Cslib.ForMathlib.Language.IsRegular.infixes
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by t5-rev-16622 at commit 4780b6f132 \
@@ -30,8 +30,9 @@ register_result "regular-closure-prefix-suffix-infix" where
     https://github.com/cslib-community/cslib-frontier/pull/16622#issuecomment-7674728668; agent \
     review is not human review."
   scope := "prefix(L), suffix(L) and infix(L) as in the chapter (all prefixes, suffixes and \
-    factors of words of L, the empty word included when L is nonempty) are Language.prefixes, \
-    Language.suffixes and Language.infixes, over an arbitrary alphabet type. Yu realizes each \
+    factors of words of L, the empty word included when L is nonempty) are \
+    Cslib.ForMathlib.Language.prefixes, Cslib.ForMathlib.Language.suffixes and \
+    Cslib.ForMathlib.Language.infixes, over an arbitrary alphabet type. Yu realizes each \
     operation by a finite transducer (Fig. 13); the Lean proofs instead use the right and left \
     quotient by all words (Frontier's Cslib.Language.IsRegular.rightQuotient and leftQuotient), \
     and infix(L) = suffix(prefix(L))."

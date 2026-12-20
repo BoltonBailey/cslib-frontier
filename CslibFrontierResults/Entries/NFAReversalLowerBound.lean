@@ -20,8 +20,8 @@ register_result "nfa-size-reversal-lower-bound" where
       locator := "Vol. 1, Ch. 2, §4.3, p. 95" }
   ]
   theorems := [
-    NFA.stateComplexity_reverse_accepts_le,
-    Language.exists_nfa_four_le_stateComplexity_reverse
+    Cslib.ForMathlib.NFA.stateComplexity_reverse_accepts_le,
+    Cslib.ForMathlib.Language.exists_nfa_four_le_stateComplexity_reverse
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by fidelity-rev-16616 at commit \

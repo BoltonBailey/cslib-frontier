@@ -38,8 +38,8 @@ construction ([Rosenkrantz][Rosenkrantz1967]; sketched in
    occurrence of `B` in a derivation from `A`). Its language is `G.toCFG.language \ {[]}`, hence
    equals `G.toCFG.language` whenever `G.nilRule = false`.
 2. Combining `ContextFreeGrammar.exists_cnf_of_isProper` with `toQuadraticGreibach` yields
-   **Theorem 3.2** (`ContextFreeGrammar.exists_quadraticGreibach_of_isProper`): every proper
-   context-free grammar admits an equivalent grammar in quadratic Greibach normal form.
+   **Theorem 3.2** (`Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_of_isProper`):
+   every proper context-free grammar admits an equivalent grammar in quadratic Greibach normal form.
 3. For arbitrary context-free grammars (possibly containing `ε`-rules or unit rules), composing
    `ContextFreeGrammar.exists_proper_sdiff_nil` with Theorem 3.2 gives an equivalent quadratic
    Greibach grammar for `g.language \ {[]}` (and for `g.language` when `[] ∉ g.language`).
@@ -53,8 +53,8 @@ Double Greibach normal form (Theorems 3.3–3.4 of [AutebertBerstelBoasson1997])
 
 * `Cslib.QuadraticGreibachRule`: a rule `A → a`, `A → a B`, or `A → a B C`.
 * `Cslib.QuadraticGreibachGrammar`: a grammar in quadratic Greibach normal form, with `toCFG`.
-* `ContextFreeGrammar.IsQuadraticGreibach`: predicate that every rule of a `ContextFreeGrammar` is
-  in quadratic Greibach normal form.
+* `Cslib.ForMathlib.ContextFreeGrammar.IsQuadraticGreibach`: predicate that every rule of a
+  `ContextFreeGrammar` is in quadratic Greibach normal form.
 * `Cslib.GreibachNT`: original and Rosenkrantz auxiliary nonterminals for `toQuadraticGreibach`.
 * `Cslib.ChomskyNormalFormGrammar.toQuadraticGreibach`: effective Rosenkrantz conversion from
   Chomsky normal form to quadratic Greibach normal form.
@@ -67,11 +67,12 @@ Double Greibach normal form (Theorems 3.3–3.4 of [AutebertBerstelBoasson1997])
   quadratic Greibach normal form.
 * `Cslib.ChomskyNormalFormGrammar.language_toQuadraticGreibach`: `G.toQuadraticGreibach` generates
   `G.toCFG.language \ {[]}` (and `G.toCFG.language` when `G.nilRule = false`).
-* `ContextFreeGrammar.exists_quadraticGreibach_of_isProper`: Theorem 3.2 of
+* `Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_of_isProper`: Theorem 3.2 of
   [Autebert, Berstel and Boasson, Section 3.2][AutebertBerstelBoasson1997].
-* `ContextFreeGrammar.exists_quadraticGreibach_sdiff_nil`,
-  `ContextFreeGrammar.exists_quadraticGreibach_of_nil_notMem`,
-  `ContextFreeGrammar.exists_quadraticGreibach_withNil`: arbitrary CFGs and separate `ε` handling.
+* `Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_sdiff_nil`,
+  `Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_of_nil_notMem`,
+  `Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_withNil`: arbitrary CFGs and
+  separate `ε` handling.
 
 ## References
 
@@ -138,7 +139,7 @@ structure QuadraticGreibachGrammar (T : Type*) where
 
 end Cslib
 
-namespace ContextFreeGrammar
+namespace Cslib.ForMathlib.ContextFreeGrammar
 
 variable {T : Type*}
 
@@ -149,7 +150,7 @@ variable {T : Type*}
 
 /-- Explicit rule-shape characterization of quadratic Greibach normal form. -/
 theorem isQuadraticGreibach_iff {g : ContextFreeGrammar T} :
-    g.IsQuadraticGreibach ↔
+    IsQuadraticGreibach g ↔
       ∀ r ∈ g.rules,
         (∃ a, r.output = [.terminal a]) ∨
         (∃ a B, r.output = [.terminal a, .nonterminal B]) ∨
@@ -177,13 +178,13 @@ theorem isQuadraticGreibach_iff {g : ContextFreeGrammar T} :
           Cslib.QuadraticGreibachRule.input, Cslib.QuadraticGreibachRule.output] using hBC.symm⟩
 
 /-- Every grammar in quadratic Greibach normal form is proper. -/
-theorem IsQuadraticGreibach.isProper {g : ContextFreeGrammar T} (h : g.IsQuadraticGreibach) :
+theorem IsQuadraticGreibach.isProper {g : ContextFreeGrammar T} (h : IsQuadraticGreibach g) :
     g.IsProper := fun r hr => by
   obtain ⟨r', rfl⟩ := h r hr
   cases r' <;> simp [Cslib.QuadraticGreibachRule.toContextFreeRule,
     Cslib.QuadraticGreibachRule.output]
 
-end ContextFreeGrammar
+end Cslib.ForMathlib.ContextFreeGrammar
 
 namespace Cslib
 
@@ -207,7 +208,8 @@ theorem mem_toCFG_rules {r : ContextFreeRule T G.NT} :
   simp [toCFG]
 
 /-- `G.toCFG` is in quadratic Greibach normal form. -/
-theorem isQuadraticGreibach_toCFG : G.toCFG.IsQuadraticGreibach := fun _ hr => by
+theorem isQuadraticGreibach_toCFG :
+    Cslib.ForMathlib.ContextFreeGrammar.IsQuadraticGreibach G.toCFG := fun _ hr => by
   obtain ⟨r', _, rfl⟩ := G.mem_toCFG_rules.mp hr
   exact ⟨r', rfl⟩
 
@@ -916,7 +918,7 @@ end QuadraticGreibachGrammar
 
 end Cslib
 
-namespace ContextFreeGrammar
+namespace Cslib.ForMathlib.ContextFreeGrammar
 
 variable {T : Type*}
 
@@ -934,14 +936,14 @@ theorem exists_quadraticGreibach_of_isProper (g : ContextFreeGrammar T) (hg : g.
 theorem exists_quadraticGreibach_sdiff_nil (g : ContextFreeGrammar T) :
     ∃ Q : Cslib.QuadraticGreibachGrammar T, Q.toCFG.language = g.language \ {[]} := by
   obtain ⟨g', hprop, hlang⟩ := g.exists_proper_sdiff_nil
-  obtain ⟨Q, hQ⟩ := g'.exists_quadraticGreibach_of_isProper hprop
+  obtain ⟨Q, hQ⟩ := exists_quadraticGreibach_of_isProper g' hprop
   exact ⟨Q, hQ.trans hlang⟩
 
 /-- Every context-free grammar whose language excludes `ε` admits an equivalent grammar in
 quadratic Greibach normal form. -/
 theorem exists_quadraticGreibach_of_nil_notMem (g : ContextFreeGrammar T) (h : [] ∉ g.language) :
     ∃ Q : Cslib.QuadraticGreibachGrammar T, Q.toCFG.language = g.language := by
-  obtain ⟨Q, hQ⟩ := g.exists_quadraticGreibach_sdiff_nil
+  obtain ⟨Q, hQ⟩ := exists_quadraticGreibach_sdiff_nil g
   refine ⟨Q, ?_⟩
   rw [hQ]
   ext w
@@ -952,7 +954,7 @@ theorem exists_quadraticGreibach_of_nil_notMem (g : ContextFreeGrammar T) (h : [
 `g.language \ {[]}` with the single `initial → ε` rule recovers `g.language` exactly. -/
 theorem exists_quadraticGreibach_withNil (g : ContextFreeGrammar T) (h : [] ∈ g.language) :
     ∃ Q : Cslib.QuadraticGreibachGrammar T, Q.withNil.language = g.language := by
-  obtain ⟨Q, hQ⟩ := g.exists_quadraticGreibach_sdiff_nil
+  obtain ⟨Q, hQ⟩ := exists_quadraticGreibach_sdiff_nil g
   refine ⟨Q, ?_⟩
   rw [Q.language_withNil, hQ]
   ext w
@@ -962,7 +964,7 @@ theorem exists_quadraticGreibach_withNil (g : ContextFreeGrammar T) (h : [] ∈ 
     simp [h]
   · simp [hw]
 
-end ContextFreeGrammar
+end Cslib.ForMathlib.ContextFreeGrammar
 
 /-! ### Non-vacuity and boundary witnesses -/
 
@@ -979,7 +981,7 @@ private example :
         nilRule := false
         initial_notMem_output := fun h => by cases h }
     G.toCFG.IsProper ∧
-    G.toQuadraticGreibach.toCFG.IsQuadraticGreibach ∧
+    Cslib.ForMathlib.ContextFreeGrammar.IsQuadraticGreibach G.toQuadraticGreibach.toCFG ∧
     [] ∉ G.toQuadraticGreibach.toCFG.language ∧
     [false, true] ∈ G.toQuadraticGreibach.toCFG.language ∧
     G.toQuadraticGreibach.toCFG.language = G.toCFG.language := by
@@ -1032,7 +1034,7 @@ private example :
       ContextFreeGrammar.Produces.single <|
         ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨⟨true, []⟩, by simp [g], rfl, rfl⟩
     simpa using hε.append_left [.terminal ()]
-  obtain ⟨Q, hQ⟩ := g.exists_quadraticGreibach_sdiff_nil
+  obtain ⟨Q, hQ⟩ := Cslib.ForMathlib.ContextFreeGrammar.exists_quadraticGreibach_sdiff_nil g
   have hwithNil : Q.withNil.language = g.language := by
     rw [Q.language_withNil, hQ]
     ext w

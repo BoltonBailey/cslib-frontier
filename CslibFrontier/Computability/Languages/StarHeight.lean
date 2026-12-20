@@ -23,7 +23,7 @@ language as `a + aaaa*`.
 
 ## Main definitions
 
-* `RegularExpression.starHeight`: the maximum nesting depth of Kleene stars.
+* `Cslib.ForMathlib.RegularExpression.starHeight`: the maximum nesting depth of Kleene stars.
 * `Cslib.Language.IsRegular.starHeight`: the least such depth for a regular language.
 
 ## Main results
@@ -37,51 +37,53 @@ public section
 
 open scoped Computability
 
-namespace RegularExpression
+namespace Cslib.ForMathlib.RegularExpression
 
 variable {α : Type*}
 
 /-- The maximum number of nested Kleene stars in a regular expression. -/
 @[expose] def starHeight : RegularExpression α → ℕ
   | .zero | .epsilon | .char _ => 0
-  | .plus r s | .comp r s => max r.starHeight s.starHeight
-  | .star r => r.starHeight + 1
+  | .plus r s | .comp r s => max (starHeight r) (starHeight s)
+  | .star r => starHeight r + 1
 
 /-- A regular expression of star height zero denotes a finite language. -/
 theorem finite_matches'_of_starHeight_eq_zero (r : RegularExpression α)
-    (h : r.starHeight = 0) : (r.matches' : Set (List α)).Finite := by
+    (h : starHeight r = 0) : (r.matches' : Set (List α)).Finite := by
   induction r with
   | zero => exact Set.finite_empty
   | epsilon => exact Set.finite_singleton _
   | char a => exact Set.finite_singleton _
   | plus r s hr hs =>
-    change max r.starHeight s.starHeight = 0 at h
-    have hl : r.starHeight = 0 := by omega
-    have hh : s.starHeight = 0 := by omega
+    change max (starHeight r) (starHeight s) = 0 at h
+    have hl : starHeight r = 0 := by omega
+    have hh : starHeight s = 0 := by omega
     exact (hr hl).union (hs hh)
   | comp r s hr hs =>
-    change max r.starHeight s.starHeight = 0 at h
-    have hl : r.starHeight = 0 := by omega
-    have hh : s.starHeight = 0 := by omega
+    change max (starHeight r) (starHeight s) = 0 at h
+    have hl : starHeight r = 0 := by omega
+    have hh : starHeight s = 0 := by omega
     exact (hr hl).image2 _ (hs hh)
   | star r =>
-    change r.starHeight + 1 = 0 at h
+    change starHeight r + 1 = 0 at h
     omega
 
-end RegularExpression
+end Cslib.ForMathlib.RegularExpression
 
 namespace Cslib.Language
+
+open Cslib.ForMathlib.RegularExpression (starHeight finite_matches'_of_starHeight_eq_zero)
 
 variable {α : Type*}
 
 private theorem exists_starHeight_zero_singleton (w : List α) :
-    ∃ r : RegularExpression α, r.starHeight = 0 ∧ r.matches' = {w} := by
+    ∃ r : RegularExpression α, starHeight r = 0 ∧ r.matches' = {w} := by
   induction w with
   | nil => exact ⟨.epsilon, rfl, rfl⟩
   | cons a w ih =>
     obtain ⟨r, hr, hm⟩ := ih
     refine ⟨.comp (.char a) r, ?_, ?_⟩
-    · change max 0 r.starHeight = 0
+    · change max 0 (starHeight r) = 0
       simp only [hr, max_self]
     · change ({[a]} : Language α) * r.matches' = {a :: w}
       rw [hm, _root_.Language.mul_def]
@@ -90,14 +92,14 @@ private theorem exists_starHeight_zero_singleton (w : List α) :
 
 /-- Every finite language has a regular expression of star height zero. -/
 theorem exists_starHeight_zero_of_finite {L : Language α} (h : (L : Set (List α)).Finite) :
-    ∃ r : RegularExpression α, r.starHeight = 0 ∧ r.matches' = L := by
+    ∃ r : RegularExpression α, starHeight r = 0 ∧ r.matches' = L := by
   induction L, h using Set.Finite.induction_on with
   | empty => exact ⟨.zero, rfl, rfl⟩
   | @insert w L _ _ ih =>
     obtain ⟨r, hr, hm⟩ := ih
     obtain ⟨s, hs, hn⟩ := exists_starHeight_zero_singleton w
     refine ⟨.plus s r, ?_, ?_⟩
-    · change max s.starHeight r.starHeight = 0
+    · change max (starHeight s) (starHeight r) = 0
       simp only [hs, hr, max_self]
     · change s.matches' + r.matches' = insert w L
       rw [hn, hm]
@@ -105,9 +107,9 @@ theorem exists_starHeight_zero_of_finite {L : Language α} (h : (L : Set (List �
 
 private theorem IsRegular.exists_starHeight [Finite α] {L : Language α}
     (h : _root_.Language.IsRegular L) :
-    ∃ n, ∃ r : RegularExpression α, r.matches' = L ∧ r.starHeight = n := by
+    ∃ n, ∃ r : RegularExpression α, r.matches' = L ∧ starHeight r = n := by
   obtain ⟨r, hr⟩ := (Cslib.Language.IsRegular.iff_regex (l := L)).mp h
-  exact ⟨r.starHeight, r, hr.symm, rfl⟩
+  exact ⟨starHeight r, r, hr.symm, rfl⟩
 
 /-- The least star height of an expression denoting a regular language over a finite alphabet. -/
 noncomputable def IsRegular.starHeight [Finite α] {L : Language α}
@@ -118,9 +120,11 @@ noncomputable def IsRegular.starHeight [Finite α] {L : Language α}
 /-- A bound on the language's star height is witnessed by an expression within that bound. -/
 theorem IsRegular.starHeight_le_iff [Finite α] {L : Language α}
     (h : _root_.Language.IsRegular L) (k : ℕ) :
-    IsRegular.starHeight h ≤ k ↔ ∃ r : RegularExpression α, r.matches' = L ∧ r.starHeight ≤ k := by
+    IsRegular.starHeight h ≤ k ↔
+      ∃ r : RegularExpression α, r.matches' = L ∧
+        Cslib.ForMathlib.RegularExpression.starHeight r ≤ k := by
   classical
-  unfold starHeight
+  unfold IsRegular.starHeight
   constructor
   · intro hk
     obtain ⟨r, hr, hh⟩ := Nat.find_spec (IsRegular.exists_starHeight h)
@@ -135,7 +139,7 @@ theorem IsRegular.starHeight_eq_zero_iff [Finite α] {L : Language α}
   rw [← Nat.le_zero, IsRegular.starHeight_le_iff h]
   constructor
   · rintro ⟨r, rfl, hr⟩
-    exact r.finite_matches'_of_starHeight_eq_zero (Nat.le_zero.mp hr)
+    exact finite_matches'_of_starHeight_eq_zero r (Nat.le_zero.mp hr)
   · intro hfin
     obtain ⟨r, hr, hm⟩ := exists_starHeight_zero_of_finite hfin
     exact ⟨r, hm, Nat.le_zero.mpr hr⟩
@@ -146,19 +150,19 @@ private example (a b c : α) :
     let b := RegularExpression.char b
     let c := RegularExpression.char c
     let r := (c * a.star + c).star
-    ((a * b * (c * b * c).star * r).star + b * r).starHeight = 3 :=
+    starHeight ((a * b * (c * b * c).star * r).star + b * r) = 3 :=
   rfl
 
 -- Yu [Yu1997, §3.4, Example 3.5, p. 77], second expression.
 private example [Finite α] (a : α) :
     let r := RegularExpression.char a
     let e := r * (r * r * r.star).star
-    e.starHeight = 2 ∧ IsRegular.starHeight (IsRegular.regex e) = 1 := by
+    starHeight e = 2 ∧ IsRegular.starHeight (IsRegular.regex e) = 1 := by
   dsimp only
   let r := RegularExpression.char a
   let e := r * (r * r * r.star).star
   let h := IsRegular.regex e
-  change e.starHeight = 2 ∧ IsRegular.starHeight h = 1
+  change starHeight e = 2 ∧ IsRegular.starHeight h = 1
   let A := r.matches'
   let B := A * A * A∗
   have hB : B ≤ A∗ := by

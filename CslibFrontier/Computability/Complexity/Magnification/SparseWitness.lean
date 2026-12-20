@@ -77,6 +77,7 @@ public section
 namespace Cslib.Magnification
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Encoding Filter Language
+open Cslib.ForMathlib.Language (sliceFinset mem_sliceFinset IsQSparse)
 
 /-- `⌊2^{n^γ}⌋` for `n ≥ 1`, and `1` at `n = 0`. -/
 @[expose] noncomputable def sparseBound (γ : ℝ) (n : ℕ) : ℕ :=
@@ -246,7 +247,7 @@ private lemma sort_pairwise_lt {n : ℕ} (s : Finset (BitString n)) :
 
 private lemma bitTrue_of_padding {γ : ℝ} {n : ℕ} {Q : Language Bool} {j : ℕ} {i : Fin (n + 1)}
     (hj : j < 2 ^ fieldWidth γ n) :
-    let s := Q.sliceFinset n
+    let s := sliceFinset Q n
     paddingEntry s ((BitString.equivFin _).symm ⟨j, hj⟩) i = true →
       BitTrue Q n s.card j i.val := by
   intro s hbit
@@ -374,24 +375,24 @@ private lemma eq_sort_of_pairwise {n : ℕ} {s : Finset (BitString n)} {xs : Lis
 
 /-- `BitTrue` at the true cardinality is the padded-table bit. -/
 private lemma padding_of_bitTrue {γ : ℝ} {n : ℕ} {Q : Language Bool} {j : ℕ} {i : Fin (n + 1)}
-    (hj : j < 2 ^ fieldWidth γ n) (hbit : BitTrue Q n (Q.sliceFinset n).card j i.val) :
-    paddingEntry (Q.sliceFinset n) ((BitString.equivFin _).symm ⟨j, hj⟩) i = true := by
+    (hj : j < 2 ^ fieldWidth γ n) (hbit : BitTrue Q n (sliceFinset Q n).card j i.val) :
+    paddingEntry (sliceFinset Q n) ((BitString.equivFin _).symm ⟨j, hj⟩) i = true := by
   rcases hbit with hge | ⟨xs, hjxs, hlen, hpw, hmem, haug⟩
   · rw [paddingEntry_of_ge (by simpa using hge)]
-  · have hxs : xs = (Q.sliceFinset n).sort lexLE :=
+  · have hxs : xs = (sliceFinset Q n).sort lexLE :=
       eq_sort_of_pairwise hlen hpw fun x hx => by
         simpa [mem_sliceFinset, slice_eq_true_iff] using hmem x hx
     subst hxs
-    have hlt : j < (Q.sliceFinset n).card := by
-      rwa [Finset.length_sort (s := Q.sliceFinset n) (r := lexLE)] at hjxs
+    have hlt : j < (sliceFinset Q n).card := by
+      rwa [Finset.length_sort (s := sliceFinset Q n) (r := lexLE)] at hjxs
     have hbitlt : (BitString.equivFin _ ((BitString.equivFin _).symm ⟨j, hj⟩) : ℕ) <
-        (Q.sliceFinset n).card := by
+        (sliceFinset Q n).card := by
       simpa using hlt
     rw [paddingEntry_of_lt hbitlt]
     have hidx :
         (⟨BitString.equivFin _ ((BitString.equivFin _).symm ⟨j, hj⟩),
             by rw [Finset.length_sort]; exact hbitlt⟩ :
-          Fin ((Q.sliceFinset n).sort lexLE).length) = ⟨j, hjxs⟩ :=
+          Fin ((sliceFinset Q n).sort lexLE).length) = ⟨j, hjxs⟩ :=
       Fin.ext (by simp)
     rw [hidx, ← augBit_augment]
     exact haug
@@ -399,11 +400,11 @@ private lemma padding_of_bitTrue {γ : ℝ} {n : ℕ} {Q : Language Bool} {j : �
 /-- At the true cardinality, the wired row is the padded sorted row. -/
 private lemma entryOf_eq_paddingEntry {γ : ℝ} {Q : Language Bool} {rows : ℕ → Language Bool} {n : ℕ}
     (hrows : ∀ x : BitString n, List.ofFn x ∈ rows (fieldWidth γ n) ↔ List.ofFn x ∈ Q)
-    (hcard : (Q.sliceFinset n).card < 2 ^ fieldWidth γ n) :
-    entryOf γ rows n (Q.sliceFinset n).card = paddingEntry (Q.sliceFinset n) := by
+    (hcard : (sliceFinset Q n).card < 2 ^ fieldWidth γ n) :
+    entryOf γ rows n (sliceFinset Q n).card = paddingEntry (sliceFinset Q n) := by
   funext idx i
-  have hbit : (entryOf γ rows n (Q.sliceFinset n).card idx i = true) ↔
-      paddingEntry (Q.sliceFinset n) idx i = true := by
+  have hbit : (entryOf γ rows n (sliceFinset Q n).card idx i = true) ↔
+      paddingEntry (sliceFinset Q n) idx i = true := by
     have hidx : (BitString.equivFin _).symm
         ⟨BitString.equivFin _ idx, (BitString.equivFin _ idx).isLt⟩ = idx := by
       simp
@@ -425,15 +426,15 @@ private lemma entryOf_eq_paddingEntry {γ : ℝ} {Q : Language Bool} {rows : ℕ
 private lemma sortedMem_augment_eq_slice {γ : ℝ} {Q : Language Bool} {rows : ℕ → Language Bool}
     {n : ℕ}
     (hrows : ∀ x : BitString n, List.ofFn x ∈ rows (fieldWidth γ n) ↔ List.ofFn x ∈ Q)
-    (hcard : (Q.sliceFinset n).card < 2 ^ fieldWidth γ n) (x : BitString n) :
-    sortedMem (entryOf γ rows n (Q.sliceFinset n).card) (augment x) = Q.slice n x := by
+    (hcard : (sliceFinset Q n).card < 2 ^ fieldWidth γ n) (x : BitString n) :
+    sortedMem (entryOf γ rows n (sliceFinset Q n).card) (augment x) = Q.slice n x := by
   have hent := entryOf_eq_paddingEntry (γ := γ) (Q := Q) (n := n) hrows hcard
-  have hmono : lexMono (entryOf γ rows n (Q.sliceFinset n).card) := by
-    simpa [hent] using paddingEntry_mono (Q.sliceFinset n)
+  have hmono : lexMono (entryOf γ rows n (sliceFinset Q n).card) := by
+    simpa [hent] using paddingEntry_mono (sliceFinset Q n)
   have hmem := sortedMem_iff hmono (augment x)
   rw [hent] at hmem
   have hpad := paddingEntry_mem_iff (b := fieldWidth γ n) (le_of_lt hcard) x
-  have hiff : sortedMem (entryOf γ rows n (Q.sliceFinset n).card) (augment x) = true ↔
+  have hiff : sortedMem (entryOf γ rows n (sliceFinset Q n).card) (augment x) = true ↔
       Q.slice n x = true := by
     rw [hent, hmem, hpad, mem_sliceFinset]
   exact Bool.eq_iff_iff.mpr hiff
@@ -444,14 +445,14 @@ lemma complexity_slice_le_witnessCost {γ : ℝ} {Q : Language Bool} {rows : ℕ
     (hs : complexity interpretation (single ((witnessLanguage rows).slice (queryLen γ n))) ≤
       (queryLen γ n) ^ c)
     (hrows : ∀ x : BitString n, List.ofFn x ∈ rows (fieldWidth γ n) ↔ List.ofFn x ∈ Q)
-    (hcard : (Q.sliceFinset n).card < 2 ^ fieldWidth γ n) :
+    (hcard : (sliceFinset Q n).card < 2 ^ fieldWidth γ n) :
     complexity interpretation (single (Q.slice n)) ≤ witnessCost γ c n := by
   have heq : single (Q.slice n) = single fun x : BitString n =>
-      sortedMem (entryOf γ rows n (Q.sliceFinset n).card) (augment x) := by
+      sortedMem (entryOf γ rows n (sliceFinset Q n).card) (augment x) := by
     funext x _
     simp [single, sortedMem_augment_eq_slice hrows hcard x]
   rw [heq]
-  exact complexity_augmentedMem_le (t := (Q.sliceFinset n).card) hs
+  exact complexity_augmentedMem_le (t := (sliceFinset Q n).card) hs
 
 private lemma queryLen_le (γ : ℝ) {n : ℕ} (hn : 0 < n) :
     queryLen γ n ≤ 5 * n.size + 3 * ⌊(n : ℝ) ^ γ⌋₊ + 10 := by

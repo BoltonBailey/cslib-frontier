@@ -20,13 +20,13 @@ which bounds the number of words of length at most `n` by a polynomial.
 
 ## Main definitions
 
-* `Language.sliceFinset`: the words of one length.
-* `Language.IsQSparse`: the exact-length sparsity bound.
+* `Cslib.ForMathlib.Language.sliceFinset`: the words of one length.
+* `Cslib.ForMathlib.Language.IsQSparse`: the exact-length sparsity bound.
 
 ## Main results
 
-* `Language.isQSparse_mono`, `Language.isQSparse_of_le`: monotonicity in the bound and the
-  language.
+* `Cslib.ForMathlib.Language.isQSparse_mono`, `Cslib.ForMathlib.Language.isQSparse_of_le`:
+  monotonicity in the bound and the language.
 
 ## References
 
@@ -38,7 +38,7 @@ public section
 
 open Cslib Finset
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 variable {L M : Language Bool}
 
@@ -47,19 +47,19 @@ noncomputable def sliceFinset (L : Language Bool) (n : ℕ) : Finset (BitString 
   univ.filter fun x => L.slice n x = true
 
 @[simp] theorem mem_sliceFinset {n : ℕ} {x : BitString n} :
-    x ∈ L.sliceFinset n ↔ L.slice n x = true := by
-  simp [sliceFinset, slice_eq_true_iff]
+    x ∈ sliceFinset L n ↔ L.slice n x = true := by
+  simp [sliceFinset, _root_.Language.slice_eq_true_iff]
 
 /-- `L` is `q`-sparse when it has at most `q n` words of each length `n`
 [Atserias and Müller, Section 1.1][AtseriasMuller2025]. -/
 def IsQSparse (q : ℕ → ℕ) (L : Language Bool) : Prop :=
-  ∀ n, (L.sliceFinset n).card ≤ q n
+  ∀ n, (sliceFinset L n).card ≤ q n
 
-theorem isQSparse_iff {q : ℕ → ℕ} : IsQSparse q L ↔ ∀ n, (L.sliceFinset n).card ≤ q n :=
+theorem isQSparse_iff {q : ℕ → ℕ} : IsQSparse q L ↔ ∀ n, (sliceFinset L n).card ≤ q n :=
   Iff.rfl
 
 theorem IsQSparse.card_le {q : ℕ → ℕ} (h : IsQSparse q L) (n : ℕ) :
-    (L.sliceFinset n).card ≤ q n := h n
+    (sliceFinset L n).card ≤ q n := h n
 
 theorem isQSparse_mono {q r : ℕ → ℕ} (h : ∀ n, q n ≤ r n) (hL : IsQSparse q L) :
     IsQSparse r L :=
@@ -68,7 +68,7 @@ theorem isQSparse_mono {q r : ℕ → ℕ} (h : ∀ n, q n ≤ r n) (hL : IsQSpa
 theorem isQSparse_of_le {q : ℕ → ℕ} (hLM : L ≤ M) (hM : IsQSparse q M) : IsQSparse q L := by
   intro n
   refine (card_le_card fun x hx => ?_).trans (hM n)
-  rw [mem_sliceFinset, slice_eq_true_iff] at hx ⊢
+  rw [mem_sliceFinset, _root_.Language.slice_eq_true_iff] at hx ⊢
   exact hLM hx
 
-end Language
+end Cslib.ForMathlib.Language

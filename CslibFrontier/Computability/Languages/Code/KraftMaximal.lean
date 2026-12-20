@@ -65,9 +65,9 @@ general $D$-ary variable-length code theory of [JurgensenKonstantinidis1997], [B
 
 ## Main results
 
-* `InformationTheory.IsUniquelyDecodable.summable_one_div_card_pow_length`,
-  `InformationTheory.IsUniquelyDecodable.tsum_one_div_card_pow_length_le_one`: Kraft–McMillan
-  inequality for arbitrary uniquely decodable codes.
+* `Cslib.ForMathlib.InformationTheory.IsUniquelyDecodable.summable_one_div_card_pow_length`,
+  `Cslib.ForMathlib.InformationTheory.IsUniquelyDecodable.tsum_one_div_card_pow_length_le_one`:
+  Kraft–McMillan inequality for arbitrary uniquely decodable codes.
 * `Cslib.Language.exists_isPrefixFree_iff_kraft_le_one`,
   `Cslib.Language.exists_isUniquelyDecodable_iff_kraft_le_one`: general $D$-ary Kraft and
   Kraft–McMillan characterizations.
@@ -104,7 +104,9 @@ public section
 
 open scoped BigOperators
 
-namespace InformationTheory
+namespace Cslib.ForMathlib.InformationTheory
+
+open _root_.InformationTheory
 
 variable {α : Type*} [Fintype α] [Nonempty α]
 
@@ -128,17 +130,17 @@ summable. -/
 theorem IsUniquelyDecodable.summable_one_div_card_pow_length
     {S : Set (List α)} (hS : IsUniquelyDecodable S) :
     Summable fun w : S => (1 / (Fintype.card α : ℝ)) ^ w.val.length :=
-  summable_of_sum_le (fun _ => by positivity) hS.finsetSum_one_div_card_pow_length_of_subtype
+  summable_of_sum_le (fun _ => by positivity) (finsetSum_one_div_card_pow_length_of_subtype hS)
 
 /-- **Kraft–McMillan inequality for arbitrary codes**: the Kraft sum of any (possibly infinite)
 uniquely decodable code over a finite nonempty alphabet is at most `1`. -/
 theorem IsUniquelyDecodable.tsum_one_div_card_pow_length_le_one
     {S : Set (List α)} (hS : IsUniquelyDecodable S) :
     ∑' w : S, (1 / (Fintype.card α : ℝ)) ^ w.val.length ≤ 1 :=
-  hS.summable_one_div_card_pow_length.tsum_le_of_sum_le
-    hS.finsetSum_one_div_card_pow_length_of_subtype
+  (summable_one_div_card_pow_length hS).tsum_le_of_sum_le
+    (finsetSum_one_div_card_pow_length_of_subtype hS)
 
-end InformationTheory
+end Cslib.ForMathlib.InformationTheory
 
 namespace Cslib.Language
 

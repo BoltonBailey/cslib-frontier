@@ -22,8 +22,8 @@ register_result "state-complexity-nfa-determinization" where
       locator := "Vol. 1, Ch. 2, §2.2, p. 50 and §5.1.2, p. 102" }
   ]
   theorems := [
-    NFA.stateComplexity_accepts_le,
-    Language.exists_nfa_stateComplexity_eq
+    Cslib.ForMathlib.NFA.stateComplexity_accepts_le,
+    Cslib.ForMathlib.Language.exists_nfa_stateComplexity_eq
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by fidelity-rev-16602-r3 at commit \

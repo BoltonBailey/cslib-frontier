@@ -29,13 +29,15 @@ already implies regularity.
 
 ## Main results
 
-- `Language.HasBlockPumping L k`, `Language.HasBlockCancellation L k`: the two properties.
-- `Language.IsRegular.hasBlockPumping`: every regular language has the block pumping property,
-  over any alphabet. The constant is the number of states of a DFA plus one.
-- `Language.HasBlockCancellation.isRegular`: over a finite alphabet, the block cancellation
-  property implies regularity.
-- `Language.isRegular_iff_hasBlockPumping`, `Language.isRegular_iff_hasBlockCancellation`:
-  Lemma 4.4 and its cancellation form.
+- `Cslib.ForMathlib.Language.HasBlockPumping L k`,
+  `Cslib.ForMathlib.Language.HasBlockCancellation L k`: the two properties.
+- `Cslib.ForMathlib.Language.IsRegular.hasBlockPumping`: every regular language has the block
+  pumping property, over any alphabet. The constant is the number of states of a DFA plus one.
+- `Cslib.ForMathlib.Language.HasBlockCancellation.isRegular`: over a finite alphabet, the block
+  cancellation property implies regularity.
+- `Cslib.ForMathlib.Language.isRegular_iff_hasBlockPumping`,
+  `Cslib.ForMathlib.Language.isRegular_iff_hasBlockCancellation`: Lemma 4.4 and its cancellation
+  form.
 
 ## Implementation notes
 
@@ -51,7 +53,9 @@ left quotients, one for each subset of the words of length less than `N`.
 
 @[expose] public section
 
-namespace Language
+namespace Cslib.ForMathlib.Language
+
+open _root_.Language (mem_leftQuotient isRegular_iff_finite_range_leftQuotient)
 
 variable {α : Type*} {L L' : Language α} {k : ℕ}
 
@@ -74,15 +78,15 @@ def HasBlockCancellation (L : Language α) (k : ℕ) : Prop :=
     ∃ m n, 1 ≤ m ∧ m < n ∧ n ≤ k ∧
       (u ++ ws.flatten ++ v ∈ L ↔ u ++ (ws.take m).flatten ++ (ws.drop n).flatten ++ v ∈ L)
 
-theorem HasBlockPumping.hasBlockCancellation (h : L.HasBlockPumping k) :
-    L.HasBlockCancellation k := by
+theorem HasBlockPumping.hasBlockCancellation (h : HasBlockPumping L k) :
+    HasBlockCancellation L k := by
   intro u v ws hws
   obtain ⟨m, n, h1, h2, h3, h4⟩ := h u v ws hws
   exact ⟨m, n, h1, h2, h3, by simpa using h4 0⟩
 
 /-- **Block pumping is necessary** [Yu1997, §4.1, Lemma 4.4, "only if"]: every regular language
 has the block pumping property, over any alphabet. -/
-theorem IsRegular.hasBlockPumping (h : L.IsRegular) : ∃ k, 0 < k ∧ L.HasBlockPumping k := by
+theorem IsRegular.hasBlockPumping (h : L.IsRegular) : ∃ k, 0 < k ∧ HasBlockPumping L k := by
   obtain ⟨σ, _, M, rfl⟩ := h
   refine ⟨Fintype.card σ + 1, by omega, fun u v ws hws => ?_⟩
   let state (j : ℕ) : σ := M.evalFrom (M.eval u) (ws.take j).flatten
@@ -119,8 +123,8 @@ theorem IsRegular.hasBlockPumping (h : L.IsRegular) : ∃ k, 0 < k ∧ L.HasBloc
     simp only [state, DFA.eval, List.append_assoc, DFA.evalFrom_of_append]
   rw [DFA.mem_accepts, DFA.mem_accepts, e1, e2, hyi, he]
 
-theorem HasBlockCancellation.leftQuotient (h : L.HasBlockCancellation k) (x : List α) :
-    (L.leftQuotient x).HasBlockCancellation k := by
+theorem HasBlockCancellation.leftQuotient (h : HasBlockCancellation L k) (x : List α) :
+    HasBlockCancellation (L.leftQuotient x) k := by
   intro u v ws hws
   obtain ⟨m, n, h1, h2, h3, h4⟩ := h (x ++ u) v ws hws
   exact ⟨m, n, h1, h2, h3, by simpa [mem_leftQuotient, List.append_assoc] using h4⟩
@@ -154,7 +158,7 @@ private theorem flatten_drop_blocks {w : List α} {p : ℕ → ℕ} (hp : Monoto
 
 /-- Two languages with the block cancellation property for `k` that agree on all words of length
 less than `C(2k, k)` are equal. -/
-theorem HasBlockCancellation.eq (hL : L.HasBlockCancellation k) (hL' : L'.HasBlockCancellation k)
+theorem HasBlockCancellation.eq (hL : HasBlockCancellation L k) (hL' : HasBlockCancellation L' k)
     (h : ∀ w : List α, w.length < (k + k).choose k → (w ∈ L ↔ w ∈ L')) : L = L' := by
   set N := (k + k).choose k
   suffices ∀ ℓ (w : List α), w.length = ℓ → (w ∈ L ↔ w ∈ L') from
@@ -212,7 +216,7 @@ theorem HasBlockCancellation.eq (hL : L.HasBlockCancellation k) (hL' : L'.HasBlo
 /-- **Block cancellation is sufficient** [Yu1997, §4.1, Lemma 4.4, "if", with the remark after
 Example 4.5]: over a finite alphabet, a language with the block cancellation property is regular.
 -/
-theorem HasBlockCancellation.isRegular [Finite α] (h : L.HasBlockCancellation k) :
+theorem HasBlockCancellation.isRegular [Finite α] (h : HasBlockCancellation L k) :
     L.IsRegular := by
   set S := {w : List α | w.length < (k + k).choose k}
   refine isRegular_iff_finite_range_leftQuotient.mpr
@@ -228,16 +232,16 @@ theorem HasBlockCancellation.isRegular [Finite α] (h : L.HasBlockCancellation k
 /-- **Block pumping lemma** [Yu1997, §4.1, Lemma 4.4]: over a finite alphabet, a language is
 regular if and only if it has the block pumping property for some constant `k > 0`. -/
 theorem isRegular_iff_hasBlockPumping [Finite α] :
-    L.IsRegular ↔ ∃ k, 0 < k ∧ L.HasBlockPumping k :=
+    L.IsRegular ↔ ∃ k, 0 < k ∧ HasBlockPumping L k :=
   ⟨IsRegular.hasBlockPumping, fun ⟨_, _, h⟩ => h.hasBlockCancellation.isRegular⟩
 
 /-- **Block cancellation lemma** [Yu1997, §4.1, remark after Example 4.5]: over a finite alphabet,
 a language is regular if and only if it has the block cancellation property for some `k > 0`. -/
 theorem isRegular_iff_hasBlockCancellation [Finite α] :
-    L.IsRegular ↔ ∃ k, 0 < k ∧ L.HasBlockCancellation k :=
-  ⟨fun h => h.hasBlockPumping.imp fun _ ⟨hk, h⟩ => ⟨hk, h.hasBlockCancellation⟩,
+    L.IsRegular ↔ ∃ k, 0 < k ∧ HasBlockCancellation L k :=
+  ⟨fun h => (IsRegular.hasBlockPumping h).imp fun _ ⟨hk, h⟩ => ⟨hk, h.hasBlockCancellation⟩,
     fun ⟨_, _, h⟩ => h.isRegular⟩
 
-end Language
+end Cslib.ForMathlib.Language
 
 end

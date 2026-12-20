@@ -20,15 +20,15 @@ register_result "regular-closure-min-max-fractional" where
       locator := "Vol. 1, Ch. 2, §4.2, pp. 91–92" }
   ]
   theorems := [
-    Language.IsRegular.prefixMinimal,
-    Language.IsRegular.prefixMaximal,
-    Language.IsRegular.fractionalPart
+    Cslib.ForMathlib.Language.IsRegular.prefixMinimal,
+    Cslib.ForMathlib.Language.IsRegular.prefixMaximal,
+    Cslib.ForMathlib.Language.IsRegular.fractionalPart
   ]
   corollaries := [
-    Language.leftQuotient_prefixMaximal,
-    Language.leftQuotient_prefixMinimal_of_forall,
-    Language.leftQuotient_prefixMinimal_of_exists,
-    DFA.leftQuotient_fractionalPart_accepts
+    Cslib.ForMathlib.Language.leftQuotient_prefixMaximal,
+    Cslib.ForMathlib.Language.leftQuotient_prefixMinimal_of_forall,
+    Cslib.ForMathlib.Language.leftQuotient_prefixMinimal_of_exists,
+    Cslib.ForMathlib.DFA.leftQuotient_fractionalPart_accepts
   ]
   review := .externalAgentReviewed
   reviewNote := "Outside-authoring-fleet agent source check by rev-ext-16599-63fe69 at cd66e033, \
@@ -39,9 +39,11 @@ register_result "regular-closure-min-max-fractional" where
     https://github.com/cslib-community/cslib-frontier/pull/16599#issuecomment-7672830204. The \
     later head only drops the hypothesis 0 < m from IsRegular.fractionalPart and weakens the \
     hypothesis of leftQuotient_prefixMinimal_of_forall, as that review requested."
-  scope := "Defines Yu's min(L) (words of L with no proper prefix in L, Language.prefixMinimal), \
-    max(L) (words of L that are no proper prefix of a word of L, Language.prefixMaximal) and \
-    (m/n)(L) (Language.fractionalPart m n L: words w with |w| = m·ℓ such that w x ∈ L for some x \
+  scope := "Defines Yu's min(L) (words of L with no proper prefix in L, \
+    Cslib.ForMathlib.Language.prefixMinimal), max(L) (words of L that are no proper prefix of a \
+    word of L, Cslib.ForMathlib.Language.prefixMaximal) and (m/n)(L) \
+    (Cslib.ForMathlib.Language.fractionalPart m n L: words w with |w| = m·ℓ such that w x ∈ L \
+    for some x \
     with |x| = (n - m)·ℓ, i.e. w = w₁⋯wₘ and x = wₘ₊₁⋯wₙ with all blocks of length ℓ, as in the \
     chapter's definition). Regularity is preserved by min and max for every alphabet, and by \
     (m/n) for all m and n; for m = 0 the language is contained in {ε}, and for n ≤ m the \

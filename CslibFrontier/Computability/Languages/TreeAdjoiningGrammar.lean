@@ -44,7 +44,8 @@ introducing a parallel tree or yield API:
   `TreeAdjoiningGrammar.ofCFG` embeds every Mathlib `ContextFreeGrammar T` into a substitution-only
   TAG (`isEmpty_auxId_ofCFG`) whose derived tree language is the linear relabeling image of
   `Cslib.Automata.Tree.derivationTrees`, proving `isRegular_treeLanguage_ofCFG`,
-  `stringLanguage_ofCFG`, and `Language.IsContextFree.isTreeAdjoining` (`CFL ⊆ TAL`).
+  `stringLanguage_ofCFG`, and `Cslib.ForMathlib.Language.IsContextFree.isTreeAdjoining`
+  (`CFL ⊆ TAL`).
 
 Strict generative-capacity separations (`CFL ⊊ TAL`, `TAGTree ⊈ RegTree`, and weak vs. strong
 equivalence) live in `CslibFrontier.Computability.Languages.TreeAdjoiningSeparation`.
@@ -68,7 +69,8 @@ equivalence) live in `CslibFrontier.Computability.Languages.TreeAdjoiningSeparat
   regular tree language has a context-free string language.
 * `Cslib.TreeAdjoiningGrammar.isEmpty_auxId_ofCFG`,
   `Cslib.TreeAdjoiningGrammar.isRegular_treeLanguage_ofCFG`,
-  `Cslib.TreeAdjoiningGrammar.stringLanguage_ofCFG`, `Language.IsContextFree.isTreeAdjoining`:
+  `Cslib.TreeAdjoiningGrammar.stringLanguage_ofCFG`,
+  `Cslib.ForMathlib.Language.IsContextFree.isTreeAdjoining`:
   every CFG embeds into a substitution-only TAG with regular parse-tree language (`CFL ⊆ TAL`).
 
 ## References
@@ -799,7 +801,7 @@ theorem TreeAdjoiningGrammar.stringLanguage_ofCFG {T : Type u} (g : ContextFreeG
 
 /-- **Inclusion `CFL ⊆ TAL`** [JoshiSchabes1997]: every Mathlib context-free language
 is a tree-adjoining language (generated using substitution alone, with no auxiliary trees). -/
-theorem _root_.Language.IsContextFree.isTreeAdjoining {T : Type u} {L : _root_.Language T}
+theorem ForMathlib.Language.IsContextFree.isTreeAdjoining {T : Type u} {L : _root_.Language T}
     (hL : L.IsContextFree) : Cslib.Language.IsTreeAdjoining L := by
   rcases hL with ⟨g, rfl⟩
   exact ⟨TreeAdjoiningGrammar.ofCFG g, TreeAdjoiningGrammar.stringLanguage_ofCFG g⟩

@@ -20,11 +20,11 @@ register_result "regular-closure-substitution" where
       locator := "Vol. 1, Ch. 2, §4.2, pp. 88–90" }
   ]
   theorems := [
-    Language.IsRegular.subst,
-    Language.IsRegular.substPreimage
+    Cslib.ForMathlib.Language.IsRegular.subst,
+    Cslib.ForMathlib.Language.IsRegular.substPreimage
   ]
   corollaries := [
-    Language.IsRegular.subst_of_finite
+    Cslib.ForMathlib.Language.IsRegular.subst_of_finite
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by rev-ext-16614-a146c0 at commit \
@@ -35,7 +35,8 @@ register_result "regular-closure-substitution" where
   scope := "Substitutions τ : α → Language β act on languages by Frontier's Language.subst (the \
     union over u ∈ L of τ(u₁)⋯τ(uₙ)). Image: over a finite alphabet α, if L and every τ a are \
     regular then subst τ L is regular, and in particular for finite τ a (Theorem 4.3 (5)). \
-    Inverse image: Language.substPreimage τ L = {u | some word of τ(u) lies in L} is regular \
+    Inverse image: Cslib.ForMathlib.Language.substPreimage τ L = {u | some word of τ(u) lies in L} \
+    is regular \
     for every regular L and every substitution τ, regular or not, over any alphabet; this covers \
     inverse regular substitution (Theorem 4.4) and inverse finite substitution (Theorem 4.3 \
     (7)). Yu derives these from closure under finite transductions (Theorem 4.2); the Lean \

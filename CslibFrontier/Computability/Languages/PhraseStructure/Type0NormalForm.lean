@@ -18,7 +18,8 @@ import CslibFrontier.Computability.Languages.PhraseStructure.NormalForm
 Formalizes two fundamental connections between phrase-structure (type-0) and context-sensitive
 (type-1) grammars [MateescuSalomaa1997]:
 
-* **Homomorphic representation** (`Language.IsType0.exists_contextSensitive_image_reduceOption`):
+* **Homomorphic representation**
+  (`Cslib.ForMathlib.Language.IsType0.exists_contextSensitive_image_reduceOption`):
   every type-0 language `L` over `T` is the image of a context-sensitive language `L'` over
   `Option T` under the weak identity `Language.Hom.reduceOption` (erasing the single padding symbol
   `none`).
@@ -36,8 +37,8 @@ bring active nonterminals into spurious adjacency.
 
 ## Main results
 
-* `Language.IsType0.exists_contextSensitive_image_reduceOption`: every type-0 language is the
-  `Language.Hom.reduceOption` image of a context-sensitive language over `Option T`.
+* `Cslib.ForMathlib.Language.IsType0.exists_contextSensitive_image_reduceOption`: every type-0
+  language is the `Language.Hom.reduceOption` image of a context-sensitive language over `Option T`.
 * `Cslib.Language.PhraseStructureGrammar.exists_contextSensitive_plus_single_erase`: every
   phrase-structure grammar has an equivalent grammar of context-sensitive rules plus a single
   erasing rule `E → []`.
@@ -262,7 +263,7 @@ private theorem paddedGrammar_image_reduceOption (G : PhraseStructureGrammar T) 
 
 end Cslib.Language.PhraseStructureGrammar
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 open Cslib.Language
 
@@ -271,9 +272,9 @@ variable {T : Type*}
 /-- **Homomorphic representation of type-0 languages** [MateescuSalomaa1997]: every type-0 language
 `L` over `T` is the image of a context-sensitive language `L'` over `Option T` under the weak
 identity `Language.Hom.reduceOption`. -/
-theorem IsType0.exists_contextSensitive_image_reduceOption {L : Language T} (h : L.IsType0) :
+theorem IsType0.exists_contextSensitive_image_reduceOption {L : Language T} (h : IsType0 L) :
     ∃ L' : Language (Option T), Cslib.Language.IsContextSensitive L' ∧
-      L'.image Language.Hom.reduceOption = L := by
+      L'.image _root_.Language.Hom.reduceOption = L := by
   obtain ⟨G, rfl⟩ := h
   refine ⟨G.paddedGrammar.language, ?_, G.paddedGrammar_image_reduceOption⟩
   rw [← Cslib.Language.isNoncontracting_iff_isContextSensitive]
@@ -282,7 +283,7 @@ theorem IsType0.exists_contextSensitive_image_reduceOption {L : Language T} (h :
       have := G.paddedGrammar_length_le d hd
       simp [htop, hbot] at this⟩, rfl⟩
 
-end Language
+end Cslib.ForMathlib.Language
 
 /-! ### Context-sensitive rules plus a single erasing rule `E → []` -/
 

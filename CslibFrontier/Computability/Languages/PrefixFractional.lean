@@ -38,14 +38,15 @@ theorem by showing that the languages have finitely many left quotients:
 
 ## Main definitions
 
-* `Language.prefixMinimal`, `Language.prefixMaximal`: Yu's `min(L)` and `max(L)`.
-* `Language.fractionalPart m n L`: Yu's `(m/n)(L)`.
+* `Cslib.ForMathlib.Language.prefixMinimal`, `Cslib.ForMathlib.Language.prefixMaximal`: Yu's
+  `min(L)` and `max(L)`.
+* `Cslib.ForMathlib.Language.fractionalPart m n L`: Yu's `(m/n)(L)`.
 
 ## Main results
 
-* `Language.IsRegular.prefixMinimal`, `Language.IsRegular.prefixMaximal`
-  [Yu1997, §4.2, Theorem 4.5 (3), (4)].
-* `Language.IsRegular.fractionalPart`: `(m/n)(L)` is regular for regular `L`
+* `Cslib.ForMathlib.Language.IsRegular.prefixMinimal`,
+  `Cslib.ForMathlib.Language.IsRegular.prefixMaximal` [Yu1997, §4.2, Theorem 4.5 (3), (4)].
+* `Cslib.ForMathlib.Language.IsRegular.fractionalPart`: `(m/n)(L)` is regular for regular `L`
   [Yu1997, §4.2, Theorem 4.6].
 
 ## References
@@ -57,7 +58,9 @@ public section
 
 universe u
 
-namespace Language
+namespace Cslib.ForMathlib.Language
+
+open _root_.Language (mem_leftQuotient isRegular_iff_finite_range_leftQuotient)
 
 variable {α : Type u} {L : Language α}
 
@@ -72,15 +75,15 @@ def prefixMaximal (L : Language α) : Language α :=
   {w | w ∈ L ∧ ∀ v, v ≠ [] → w ++ v ∉ L}
 
 theorem mem_prefixMinimal {w : List α} :
-    w ∈ L.prefixMinimal ↔ w ∈ L ∧ ∀ u v, w = u ++ v → v ≠ [] → u ∉ L :=
+    w ∈ prefixMinimal L ↔ w ∈ L ∧ ∀ u v, w = u ++ v → v ≠ [] → u ∉ L :=
   Iff.rfl
 
 theorem mem_prefixMaximal {w : List α} :
-    w ∈ L.prefixMaximal ↔ w ∈ L ∧ ∀ v, v ≠ [] → w ++ v ∉ L :=
+    w ∈ prefixMaximal L ↔ w ∈ L ∧ ∀ v, v ≠ [] → w ++ v ∉ L :=
   Iff.rfl
 
 theorem leftQuotient_prefixMaximal (w : List α) :
-    L.prefixMaximal.leftQuotient w = (L.leftQuotient w).prefixMaximal := by
+    (prefixMaximal L).leftQuotient w = prefixMaximal (L.leftQuotient w) := by
   ext y
   simp only [mem_leftQuotient, mem_prefixMaximal, List.append_assoc]
 
@@ -88,7 +91,7 @@ theorem leftQuotient_prefixMaximal (w : List α) :
 left quotient of `L` at `w`. -/
 theorem leftQuotient_prefixMinimal_of_forall {w : List α}
     (h : ∀ u v, w = u ++ v → v ≠ [] → u ∉ L) :
-    L.prefixMinimal.leftQuotient w = (L.leftQuotient w).prefixMinimal := by
+    (prefixMinimal L).leftQuotient w = prefixMinimal (L.leftQuotient w) := by
   ext y
   simp only [mem_leftQuotient, mem_prefixMinimal]
   refine and_congr_right fun _ => ⟨fun hy u v huv hv => ?_, fun hy u v huv hv => ?_⟩
@@ -101,16 +104,16 @@ theorem leftQuotient_prefixMinimal_of_forall {w : List α}
 
 /-- If a proper prefix of `w` lies in `L`, the left quotient of `min(L)` at `w` is empty. -/
 theorem leftQuotient_prefixMinimal_of_exists {w : List α}
-    (h : ∃ u v, w = u ++ v ∧ v ≠ [] ∧ u ∈ L) : L.prefixMinimal.leftQuotient w = 0 := by
+    (h : ∃ u v, w = u ++ v ∧ v ≠ [] ∧ u ∈ L) : (prefixMinimal L).leftQuotient w = 0 := by
   obtain ⟨u, v, rfl, hv, hu⟩ := h
   ext y
   refine ⟨fun hy => hy.2 u (v ++ y) (by simp) (by simp [hv]) hu, fun h => h.elim⟩
 
 /-- **`min` preserves regularity** [Yu1997, §4.2, Theorem 4.5 (3)]. -/
-theorem IsRegular.prefixMinimal (h : L.IsRegular) : L.prefixMinimal.IsRegular := by
+theorem IsRegular.prefixMinimal (h : L.IsRegular) : (prefixMinimal L).IsRegular := by
   refine isRegular_iff_finite_range_leftQuotient.mpr
-    ((((isRegular_iff_finite_range_leftQuotient.mp h).image Language.prefixMinimal).insert 0).subset
-      ?_)
+    ((((isRegular_iff_finite_range_leftQuotient.mp h).image Language.prefixMinimal).insert
+      0).subset ?_)
   rintro _ ⟨w, rfl⟩
   by_cases hw : ∃ u v, w = u ++ v ∧ v ≠ [] ∧ u ∈ L
   · exact Or.inl (leftQuotient_prefixMinimal_of_exists hw)
@@ -118,7 +121,7 @@ theorem IsRegular.prefixMinimal (h : L.IsRegular) : L.prefixMinimal.IsRegular :=
     exact Or.inr ⟨_, ⟨w, rfl⟩, (leftQuotient_prefixMinimal_of_forall hw).symm⟩
 
 /-- **`max` preserves regularity** [Yu1997, §4.2, Theorem 4.5 (4)]. -/
-theorem IsRegular.prefixMaximal (h : L.IsRegular) : L.prefixMaximal.IsRegular := by
+theorem IsRegular.prefixMaximal (h : L.IsRegular) : (prefixMaximal L).IsRegular := by
   refine isRegular_iff_finite_range_leftQuotient.mpr
     (((isRegular_iff_finite_range_leftQuotient.mp h).image Language.prefixMaximal).subset ?_)
   rintro _ ⟨w, rfl⟩
@@ -133,13 +136,16 @@ def fractionalPart (m n : ℕ) (L : Language α) : Language α :=
   {w | ∃ ℓ, w.length = m * ℓ ∧ ∃ x : List α, x.length = (n - m) * ℓ ∧ w ++ x ∈ L}
 
 theorem mem_fractionalPart {m n : ℕ} {w : List α} :
-    w ∈ L.fractionalPart m n ↔
+    w ∈ fractionalPart m n L ↔
       ∃ ℓ, w.length = m * ℓ ∧ ∃ x : List α, x.length = (n - m) * ℓ ∧ w ++ x ∈ L :=
   Iff.rfl
 
-end Language
+end Cslib.ForMathlib.Language
 
-namespace DFA
+namespace Cslib.ForMathlib.DFA
+
+open _root_.DFA (evalFrom_of_append mem_accepts eval)
+open Cslib.ForMathlib.Language (fractionalPart mem_fractionalPart)
 
 variable {α : Type u} {σ : Type*} (M : DFA α σ)
 
@@ -148,11 +154,11 @@ def preLength (d : ℕ) (S : Set σ) : Set σ :=
   {p | ∃ y : List α, y.length = d ∧ M.evalFrom p y ∈ S}
 
 theorem mem_preLength {d : ℕ} {S : Set σ} {p : σ} :
-    p ∈ M.preLength d S ↔ ∃ y : List α, y.length = d ∧ M.evalFrom p y ∈ S :=
+    p ∈ preLength M d S ↔ ∃ y : List α, y.length = d ∧ M.evalFrom p y ∈ S :=
   Iff.rfl
 
 theorem mem_iterate_preLength {d : ℕ} (ℓ : ℕ) (S : Set σ) (q : σ) :
-    q ∈ (M.preLength d)^[ℓ] S ↔ ∃ x : List α, x.length = d * ℓ ∧ M.evalFrom q x ∈ S := by
+    q ∈ (preLength M d)^[ℓ] S ↔ ∃ x : List α, x.length = d * ℓ ∧ M.evalFrom q x ∈ S := by
   induction ℓ generalizing S with
   | zero => simp [List.length_eq_zero_iff]
   | succ ℓ ih =>
@@ -169,19 +175,18 @@ theorem mem_iterate_preLength {d : ℕ} (ℓ : ℕ) (S : Set σ) (q : σ) :
 /-- Membership in `(m/n)(L(M))`: the length is a multiple `m·ℓ` and `M.eval w` lies in the
 `ℓ`-th iterate of `preLength (n - m)` applied to the accepting states. -/
 private theorem mem_fractionalPart_accepts_iff {m n : ℕ} (w : List α) :
-    w ∈ M.accepts.fractionalPart m n ↔
-      ∃ ℓ, w.length = m * ℓ ∧ M.eval w ∈ (M.preLength (n - m))^[ℓ] M.accept := by
-  simp only [Language.mem_fractionalPart, mem_iterate_preLength, mem_accepts, eval,
-    evalFrom_of_append]
+    w ∈ fractionalPart m n M.accepts ↔
+      ∃ ℓ, w.length = m * ℓ ∧ M.eval w ∈ (preLength M (n - m))^[ℓ] M.accept := by
+  simp only [mem_fractionalPart, mem_iterate_preLength, mem_accepts, eval, evalFrom_of_append]
 
 /-- The left quotient of `(m/n)(L(M))` at `w`, in terms of `M.eval w`, `|w| mod m` and the
 `⌊|w|/m⌋`-th iterate of `preLength (n - m)` on the accepting states. -/
 theorem leftQuotient_fractionalPart_accepts {m n : ℕ} (hm : 0 < m) (w : List α) :
-    (M.accepts.fractionalPart m n).leftQuotient w =
+    (fractionalPart m n M.accepts).leftQuotient w =
       {y | ∃ t, w.length % m + y.length = m * t ∧ M.evalFrom (M.eval w) y ∈
-        (M.preLength (n - m))^[t] ((M.preLength (n - m))^[w.length / m] M.accept)} := by
+        (preLength M (n - m))^[t] ((preLength M (n - m))^[w.length / m] M.accept)} := by
   ext y
-  rw [Language.mem_leftQuotient, mem_fractionalPart_accepts_iff]
+  rw [_root_.Language.mem_leftQuotient, mem_fractionalPart_accepts_iff]
   have hw := Nat.div_add_mod w.length m
   simp only [List.length_append, eval, evalFrom_of_append, ← Function.iterate_add_apply]
   constructor
@@ -196,9 +201,12 @@ theorem leftQuotient_fractionalPart_accepts {m n : ℕ} (hm : 0 < m) (w : List �
     rw [Nat.mul_add]
     omega
 
-end DFA
+end Cslib.ForMathlib.DFA
 
-namespace Language
+namespace Cslib.ForMathlib.Language
+
+open _root_.Language (isRegular_iff_finite_range_leftQuotient)
+open Cslib.ForMathlib.DFA (preLength leftQuotient_fractionalPart_accepts)
 
 variable {α : Type u} {L : Language α}
 
@@ -206,12 +214,12 @@ variable {α : Type u} {L : Language α}
 language `L`, the language `(m/n)(L)` is regular. For `m = 1`, `n = 2` this is the language of
 first halves of words of `L`; for `m = 0` it is contained in `{ε}`. -/
 theorem IsRegular.fractionalPart (h : L.IsRegular) (m n : ℕ) :
-    (L.fractionalPart m n).IsRegular := by
+    (fractionalPart m n L).IsRegular := by
   classical
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · -- `(0/n)(L) ⊆ {ε}`: its left quotients are itself (at `ε`) and `∅`.
     refine isRegular_iff_finite_range_leftQuotient.mpr
-      (((Set.finite_singleton (L.fractionalPart 0 n)).insert 0).subset ?_)
+      (((Set.finite_singleton (Language.fractionalPart 0 n L)).insert 0).subset ?_)
     rintro _ ⟨w, rfl⟩
     rcases eq_or_ne w [] with rfl | hw
     · exact Or.inr rfl
@@ -219,11 +227,11 @@ theorem IsRegular.fractionalPart (h : L.IsRegular) (m n : ℕ) :
       simpa using congrArg (· - y.length) hℓ
   obtain ⟨σ, _, M, rfl⟩ := h
   let Φ : σ × Fin m × Set σ → Language α := fun ⟨q, r, S⟩ =>
-    {y | ∃ t, r.val + y.length = m * t ∧ M.evalFrom q y ∈ (M.preLength (n - m))^[t] S}
+    {y | ∃ t, r.val + y.length = m * t ∧ M.evalFrom q y ∈ (preLength M (n - m))^[t] S}
   refine isRegular_iff_finite_range_leftQuotient.mpr ((Set.finite_range Φ).subset ?_)
   rintro _ ⟨w, rfl⟩
   exact ⟨(M.eval w, ⟨w.length % m, Nat.mod_lt _ hm⟩,
-    (M.preLength (n - m))^[w.length / m] M.accept),
-    (M.leftQuotient_fractionalPart_accepts hm w).symm⟩
+    (preLength M (n - m))^[w.length / m] M.accept),
+    (leftQuotient_fractionalPart_accepts M hm w).symm⟩
 
-end Language
+end Cslib.ForMathlib.Language

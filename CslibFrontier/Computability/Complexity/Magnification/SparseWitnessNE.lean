@@ -368,7 +368,7 @@ theorem exists_witnessLanguage_mem_NE {γ : ℝ} {Q : Language Bool}
 eventual circuits of size `m ^ c`. -/
 theorem sizeAtTop_of_NE_subset {γ δ : ℝ} {c : ℕ} {Q : Language Bool}
     (hδ : 0 < δ) (hgap : γ * ((c : ℝ) + 1) < δ)
-    (hsparse : Language.IsQSparse (sparseBound γ) Q)
+    (hsparse : Cslib.ForMathlib.Language.IsQSparse (sparseBound γ) Q)
     (hQ : Q ∈ NTIME encBits (fun n => 2 ^ ⌊(n : ℝ) ^ γ⌋₊))
     (hall : NE encBits ⊆ SizeAtTop (fun m => m ^ c)) :
     Q ∈ SizeAtTop (fun n => ⌊(n : ℝ) ^ (1 + δ)⌋₊) := by

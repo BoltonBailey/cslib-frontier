@@ -1165,7 +1165,7 @@ abbrev rightLinearForm : ContextFreeGrammar Unit where
 
 private theorem isRightLinear_of_generalInterpretation_rightLinearForm {T : Type*}
     {G : ContextFreeGrammar T} (μ : GeneralInterpretation G rightLinearForm) :
-    G.IsRightLinear := by
+    Cslib.ForMathlib.ContextFreeGrammar.IsRightLinear G := by
   intro r hr
   obtain ⟨r₀, hr₀, -, ⟨parts, hparts, hflat⟩⟩ := μ.rules_mem r hr
   simp only [rightLinearForm, Finset.mem_insert, Finset.mem_singleton] at hr₀
@@ -1181,6 +1181,7 @@ private theorem isRightLinear_of_generalInterpretation_rightLinearForm {T : Type
   · cases hparts
     exact Or.inl ⟨[], by simpa using hflat⟩
 
+open Cslib.ForMathlib.ContextFreeGrammar (ofDFA mem_ofDFA_rules ofDFA_language) in
 /-- Over any alphabet `T`, the strict grammatical family of `S → a S | ε` consists precisely of
 the regular languages supported on a finite subset of `T`. -/
 theorem mem_strictLanguageFamily_rightLinearForm_iff {T : Type*} {L : Language T} :
@@ -1193,7 +1194,7 @@ theorem mem_strictLanguageFamily_rightLinearForm_iff {T : Type*} {L : Language T
       G.exists_finset_terminal⟩
   · rintro ⟨hreg, S, hS⟩
     obtain ⟨State, _, M, rfl⟩ := hreg
-    let G := ContextFreeGrammar.ofDFA M S
+    let G := ofDFA M S
     have hrl1 : ⟨(), [.terminal (), .nonterminal ()]⟩ ∈ rightLinearForm.rules := by
       simp [rightLinearForm]
     have hrl2 : ⟨(), []⟩ ∈ rightLinearForm.rules := by
@@ -1202,12 +1203,12 @@ theorem mem_strictLanguageFamily_rightLinearForm_iff {T : Type*} {L : Language T
       classical
       refine ⟨fun _ => Finset.univ, fun _ => S,
         fun _ _ h => (h rfl).elim, fun _ _ h => (h rfl).elim, Finset.mem_univ _, fun r hr => ?_⟩
-      rcases (ContextFreeGrammar.mem_ofDFA_rules M S).mp hr with ⟨q, a, ha, rfl⟩ | ⟨q, _, rfl⟩
+      rcases (mem_ofDFA_rules M S).mp hr with ⟨q, a, ha, rfl⟩ | ⟨q, _, rfl⟩
       · exact ⟨⟨(), [.terminal (), .nonterminal ()]⟩, hrl1, Finset.mem_univ _,
           .cons ha (.cons (Finset.mem_univ _) .nil)⟩
       · exact ⟨⟨(), []⟩, hrl2, Finset.mem_univ _, .nil⟩
     refine ⟨G, ⟨hμ⟩, Language.ext fun w => ?_⟩
-    rw [ContextFreeGrammar.ofDFA_language]
+    rw [ofDFA_language]
     exact ⟨And.right, fun hw => ⟨hS w hw, hw⟩⟩
 
 /-- Over any alphabet `T`, the general grammatical family of `S → a S | ε` coincides with the

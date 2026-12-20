@@ -21,14 +21,14 @@ register_result "state-complexity-quotients" where
       locator := "Vol. 1, Ch. 2, §5.1, p. 97" }
   ]
   theorems := [
-    DFA.stateComplexity_leftQuotientBy_accepts_le,
-    Language.stateComplexity_leftQuotientBy_le,
-    Language.exists_stateComplexity_leftQuotientBy_eq,
-    Language.stateComplexity_rightQuotientBy_le
+    Cslib.ForMathlib.DFA.stateComplexity_leftQuotientBy_accepts_le,
+    Cslib.ForMathlib.Language.stateComplexity_leftQuotientBy_le,
+    Cslib.ForMathlib.Language.exists_stateComplexity_leftQuotientBy_eq,
+    Cslib.ForMathlib.Language.stateComplexity_rightQuotientBy_le
   ]
   corollaries := [
-    DFA.leftQuotient_leftQuotientBy_accepts,
-    Language.rightQuotientBy_one
+    Cslib.ForMathlib.DFA.leftQuotient_leftQuotientBy_accepts,
+    Cslib.ForMathlib.Language.rightQuotientBy_one
   ]
   review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by rev-ext-16569-9571b8 at commit \
@@ -37,10 +37,11 @@ register_result "state-complexity-quotients" where
     https://github.com/cslib-community/cslib-frontier/pull/16569#issuecomment-7673695096; agent \
     review is not human review."
   scope := "Defines the quotients by a language L \\ M = {y | ∃ x ∈ L, x ++ y ∈ M} \
-    (Language.leftQuotientBy M L) and M / L = {y | ∃ x ∈ L, y ++ x ∈ M} (Language.rightQuotientBy \
-    M L). Left quotient: for M accepted by a Mathlib DFA with n states, or of state complexity at \
-    most n, and arbitrary L, L \\ M has state complexity at most 2^n - 1 (via the nonempty sets \
-    DFA.quotStates; for L = ∅ the quotient is empty). Tightness for every n ≥ 1 over three \
+    (Cslib.ForMathlib.Language.leftQuotientBy M L) and M / L = {y | ∃ x ∈ L, y ++ x ∈ M} \
+    (Cslib.ForMathlib.Language.rightQuotientBy M L). Left quotient: for M accepted by a Mathlib \
+    DFA with n states, or of state complexity at most n, and arbitrary L, L \\ M has state \
+    complexity at most 2^n - 1 (via the nonempty sets Cslib.ForMathlib.DFA.quotStates; for L = ∅ \
+    the quotient is empty). Tightness for every n ≥ 1 over three \
     distinct letters uses L = ⊤; for n ≥ 2 the witness is the one of the reversal entry \
     (rotation, swap of 0 and 1, and n - 1 ↦ 0) and is ours, as the chapter gives no witness, and \
     for n = 1 it is M = ⊤. Right quotient: M / L has state complexity at most that of M, for \

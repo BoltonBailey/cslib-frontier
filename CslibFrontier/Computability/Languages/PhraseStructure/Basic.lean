@@ -22,20 +22,20 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
 
 * **Kuroda normal form** (`IsKurodaRule`, `IsKurodaNormalForm`): rules of the forms `A → a`,
   `A → B C`, and `A B → C D`.
-* **Type-0 language family** (`Language.IsType0`) and embeddings from `ContextFree`,
-  `Cslib.Language.IsNoncontracting`, and `Cslib.Language.IsContextSensitive`.
+* **Type-0 language family** (`Cslib.ForMathlib.Language.IsType0`) and embeddings from
+  `ContextFree`, `Cslib.Language.IsNoncontracting`, and `Cslib.Language.IsContextSensitive`.
 * **Grammar transformations** (`withoutNil`, `addNilRule`, `terminalSeparated`,
   `reverse`, `union`) and finite-nonterminal restriction (`exists_finiteNT_equiv`).
 
 ## Main definitions
 
-* `Symbol.equivSum`: equivalence between `Symbol T N` and `T ⊕ N`.
+* `Cslib.ForMathlib.Symbol.equivSum`: equivalence between `Symbol T N` and `T ⊕ N`.
 * `Cslib.Language.PhraseStructureGrammar.IsKurodaRule`,
   `Cslib.Language.PhraseStructureGrammar.IsKurodaNormalForm`: Kuroda normal-form predicates.
 * `Cslib.Language.PhraseStructureGrammar.usedTerminals`,
   `Cslib.Language.PhraseStructureGrammar.usedNonterminals`: finite sets of terminals and
   nonterminals occurring in a grammar.
-* `Language.IsType0`: the family of phrase-structure (type-0) languages.
+* `Cslib.ForMathlib.Language.IsType0`: the family of phrase-structure (type-0) languages.
 * `Cslib.Language.PhraseStructureGrammar.withoutNil`,
   `Cslib.Language.PhraseStructureGrammar.addNilRule`,
   `Cslib.Language.PhraseStructureGrammar.terminalSeparated`,
@@ -45,13 +45,13 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
 
 ## Main results
 
-* `Language.IsContextFree.isType0`, `Cslib.Language.IsNoncontracting.isType0`,
+* `Cslib.ForMathlib.Language.IsContextFree.isType0`, `Cslib.Language.IsNoncontracting.isType0`,
   `Cslib.Language.IsContextSensitive.isType0`: Chomsky hierarchy inclusions into `IsType0`.
 * `Cslib.Language.PhraseStructureGrammar.language_terminalSeparated`,
   `Cslib.Language.PhraseStructureGrammar.language_reverse`,
   `Cslib.Language.PhraseStructureGrammar.language_union`: language preservation for terminal
   separation, reversal, and disjoint union.
-* `Language.IsType0.reverse`, `Language.IsType0.add`,
+* `Cslib.ForMathlib.Language.IsType0.reverse`, `Cslib.ForMathlib.Language.IsType0.add`,
   `Cslib.Language.IsNoncontracting.reverse`, `Cslib.Language.IsContextSensitive.reverse`,
   `Cslib.Language.IsContextSensitive.add`: closure under reversal and union.
 
@@ -64,7 +64,7 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
 public section
 
 /-- Equivalence between `Symbol T N` and `T ⊕ N`. -/
-@[expose] def Symbol.equivSum {T N : Type*} : Symbol T N ≃ T ⊕ N where
+@[expose] def Cslib.ForMathlib.Symbol.equivSum {T N : Type*} : Symbol T N ≃ T ⊕ N where
   toFun
     | .terminal a => .inl a
     | .nonterminal n => .inr n
@@ -805,7 +805,7 @@ end Cslib.Language.PhraseStructureGrammar
 
 /-! ### Language classes and Chomsky hierarchy embeddings -/
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 open Cslib.Language
 
@@ -816,32 +816,34 @@ variable {T : Type*}
 @[expose] def IsType0 (L : Language T) : Prop :=
   ∃ G : PhraseStructureGrammar T, G.language = L
 
-theorem IsType0.reverse {L : Language T} (h : L.IsType0) : L.reverse.IsType0 :=
+theorem IsType0.reverse {L : Language T} (h : IsType0 L) : IsType0 L.reverse :=
   let ⟨G, hL⟩ := h
   ⟨G.reverse, hL ▸ G.language_reverse⟩
 
-theorem IsType0.add {L₁ L₂ : Language T} (h₁ : L₁.IsType0) (h₂ : L₂.IsType0) :
-    (L₁ + L₂).IsType0 := by
+theorem IsType0.add {L₁ L₂ : Language T} (h₁ : IsType0 L₁) (h₂ : IsType0 L₂) :
+    IsType0 (L₁ + L₂) := by
   obtain ⟨G₁, rfl⟩ := h₁
   obtain ⟨G₂, rfl⟩ := h₂
   exact ⟨G₁.union G₂, G₁.language_union G₂⟩
 
 /-- Every context-free language is type 0 (phrase-structure) [MateescuSalomaa1997]. -/
-theorem IsContextFree.isType0 {L : Language T} (h : L.IsContextFree) : L.IsType0 :=
+theorem IsContextFree.isType0 {L : Language T} (h : L.IsContextFree) : IsType0 L :=
   let ⟨g, hg⟩ := h
   ⟨g.toPhraseStructureGrammar, hg ▸ g.toPhraseStructureGrammar_language⟩
 
-end Language
+end Cslib.ForMathlib.Language
 
 namespace Cslib.Language
 
 variable {T : Type*}
 
-theorem IsNoncontracting.isType0 {L : _root_.Language T} (h : IsNoncontracting L) : L.IsType0 :=
+theorem IsNoncontracting.isType0 {L : _root_.Language T} (h : IsNoncontracting L) :
+    Cslib.ForMathlib.Language.IsType0 L :=
   let ⟨G, _, hL⟩ := h
   ⟨G, hL⟩
 
-theorem IsContextSensitive.isType0 {L : _root_.Language T} (h : IsContextSensitive L) : L.IsType0 :=
+theorem IsContextSensitive.isType0 {L : _root_.Language T} (h : IsContextSensitive L) :
+    Cslib.ForMathlib.Language.IsType0 L :=
   h.isNoncontracting.isType0
 
 theorem IsNoncontracting.reverse {L : _root_.Language T} (h : IsNoncontracting L) :

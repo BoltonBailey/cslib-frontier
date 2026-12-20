@@ -22,30 +22,33 @@ and a language accepted by an `n`-state complete DFA, `n ≥ 2`, is accepted by 
 sufficient and necessary when `n = 1` (Theorem 5.3).
 
 Yu's construction pairs a state of the first automaton with a set of states of the second. Here
-the same pairs appear as the state `A.eval x` together with the set `DFA.catStates A B x` of states
-that `B` reaches on the suffixes `v` of `x = u v` with `u ∈ L(A)`. The left quotient of
-`L(A) L(B)` at `x` is determined by this pair (`DFA.leftQuotient_mul_eq`), and the set contains
-the start state of `B` whenever `A.eval x` is accepting. Counting such pairs gives the bound.
+the same pairs appear as the state `A.eval x` together with the set
+`Cslib.ForMathlib.DFA.catStates A B x` of states that `B` reaches on the suffixes `v` of
+`x = u v` with `u ∈ L(A)`. The left quotient of `L(A) L(B)` at `x` is determined by this pair
+(`Cslib.ForMathlib.DFA.leftQuotient_mul_eq`), and the set contains the start state of `B` whenever
+`A.eval x` is accepting. Counting such pairs gives the bound.
 
 ## Main definitions
 
-* `DFA.catStates`: the states of the second automaton in Yu's catenation automaton, specified by
-  `DFA.mem_catStates` and `DFA.mem_catStates_nil`.
+* `Cslib.ForMathlib.DFA.catStates`: the states of the second automaton in Yu's catenation
+  automaton, specified by `Cslib.ForMathlib.DFA.mem_catStates` and
+  `Cslib.ForMathlib.DFA.mem_catStates_nil`.
 
 ## Main results
 
-* `DFA.leftQuotient_mul_eq`, `DFA.mem_catStates_append_singleton`,
-  `DFA.mem_mul_iff_catStates`: the left quotients of a catenation, the one-letter step of the
-  catenation automaton, and its acceptance condition.
-* `DFA.stateComplexity_accepts_mul_le_sub`: if the first DFA has `m` states, `k` of them
-  accepting, and the second has `n` states, then the catenation has state complexity at most
-  `m·2^n − k·2^(n-1)` [Yu1997, §5.1.1, Theorem 5.2]; `DFA.stateComplexity_accepts_mul_le` is the
-  bound `m·2^n − 2^(n-1)`.
-* `Language.exists_stateComplexity_mul_eq`: over three distinct letters, the bound
+* `Cslib.ForMathlib.DFA.leftQuotient_mul_eq`,
+  `Cslib.ForMathlib.DFA.mem_catStates_append_singleton`,
+  `Cslib.ForMathlib.DFA.mem_mul_iff_catStates`: the left quotients of a catenation, the one-letter
+  step of the catenation automaton, and its acceptance condition.
+* `Cslib.ForMathlib.DFA.stateComplexity_accepts_mul_le_sub`: if the first DFA has `m` states, `k`
+  of them accepting, and the second has `n` states, then the catenation has state complexity at
+  most `m·2^n − k·2^(n-1)` [Yu1997, §5.1.1, Theorem 5.2];
+  `Cslib.ForMathlib.DFA.stateComplexity_accepts_mul_le` is the bound `m·2^n − 2^(n-1)`.
+* `Cslib.ForMathlib.Language.exists_stateComplexity_mul_eq`: over three distinct letters, the bound
   `m·2^n − 2^(n-1)` is attained for all `m ≥ 1` and `n ≥ 2` [Yu1997, §5.1.1, Theorem 5.1].
-* `DFA.stateComplexity_accepts_mul_le_of_card_eq_one`,
-  `Language.exists_stateComplexity_mul_top_eq`: if the second DFA has one state, the bound is
-  `m`, and it is attained [Yu1997, §5.1.1, Theorem 5.3].
+* `Cslib.ForMathlib.DFA.stateComplexity_accepts_mul_le_of_card_eq_one`,
+  `Cslib.ForMathlib.Language.exists_stateComplexity_mul_top_eq`: if the second DFA has one state,
+  the bound is `m`, and it is attained [Yu1997, §5.1.1, Theorem 5.3].
 
 ## References
 
@@ -55,9 +58,10 @@ public section
 
 universe u v w
 
-namespace DFA
+namespace Cslib.ForMathlib.DFA
 
-open Language
+open _root_.Language
+open _root_.DFA (evalFrom_of_append eval_append_singleton mem_acceptsFrom)
 
 variable {α : Type u} {σ : Type v} {τ : Type w} (A : DFA α σ) (B : DFA α τ)
 
@@ -69,12 +73,12 @@ def catStates (x : List α) : Set τ :=
 variable {A B}
 
 theorem mem_catStates {x : List α} {p : τ} :
-    p ∈ A.catStates B x ↔ ∃ u v, u ++ v = x ∧ u ∈ A.accepts ∧ B.eval v = p :=
+    p ∈ catStates A B x ↔ ∃ u v, u ++ v = x ∧ u ∈ A.accepts ∧ B.eval v = p :=
   Iff.rfl
 
 theorem mem_catStates_nil {p : τ} :
-    p ∈ A.catStates B [] ↔ A.start ∈ A.accept ∧ p = B.start := by
-  simp only [mem_catStates, List.append_eq_nil_iff, DFA.mem_accepts, DFA.eval]
+    p ∈ catStates A B [] ↔ A.start ∈ A.accept ∧ p = B.start := by
+  simp only [mem_catStates, List.append_eq_nil_iff, _root_.DFA.mem_accepts, _root_.DFA.eval]
   constructor
   · rintro ⟨u, v, ⟨rfl, rfl⟩, hu, rfl⟩
     exact ⟨hu, rfl⟩
@@ -89,14 +93,14 @@ private theorem mem_biSup_iff {C : Set τ} {f : τ → Language α} {x : List α
   simp only [mem_iSup, exists_prop]
 
 theorem start_mem_catStates {x : List α} (hx : A.eval x ∈ A.accept) :
-    B.start ∈ A.catStates B x :=
+    B.start ∈ catStates A B x :=
   ⟨x, [], List.append_nil x, hx, rfl⟩
 
 /-- The left quotient of a catenation at `x` is determined by `A.eval x` and the catenation
 states of `x`. -/
 theorem leftQuotient_mul_eq (x : List α) :
     (A.accepts * B.accepts).leftQuotient x =
-      A.acceptsFrom (A.eval x) * B.accepts ⊔ ⨆ p ∈ A.catStates B x, B.acceptsFrom p := by
+      A.acceptsFrom (A.eval x) * B.accepts ⊔ ⨆ p ∈ catStates A B x, B.acceptsFrom p := by
   ext y
   simp only [mem_leftQuotient, mem_mul, mem_sup_iff, mem_biSup_iff]
   constructor
@@ -123,8 +127,8 @@ theorem leftQuotient_mul_eq (x : List α) :
 /-- One step of Yu's catenation automaton [Yu1997, §5.1.1, proof of Theorem 5.2]: move every
 state of `B`, and add the start state of `B` when `A` reaches an accepting state. -/
 theorem mem_catStates_append_singleton {x : List α} {c : α} {p : τ} :
-    p ∈ A.catStates B (x ++ [c]) ↔
-      (∃ p' ∈ A.catStates B x, B.step p' c = p) ∨
+    p ∈ catStates A B (x ++ [c]) ↔
+      (∃ p' ∈ catStates A B x, B.step p' c = p) ∨
         (p = B.start ∧ A.eval (x ++ [c]) ∈ A.accept) := by
   constructor
   · rintro ⟨u, v, h, hu, rfl⟩
@@ -142,19 +146,20 @@ theorem mem_catStates_append_singleton {x : List α} {c : α} {p : τ} :
 
 /-- A word lies in a catenation exactly when some catenation state is accepting. -/
 theorem mem_mul_iff_catStates {x : List α} :
-    x ∈ A.accepts * B.accepts ↔ ∃ p ∈ A.catStates B x, p ∈ B.accept := by
-  rw [Language.mem_mul]
+    x ∈ A.accepts * B.accepts ↔ ∃ p ∈ catStates A B x, p ∈ B.accept := by
+  rw [_root_.Language.mem_mul]
   constructor
   · rintro ⟨u, hu, v, hv, rfl⟩
     exact ⟨B.eval v, ⟨u, v, rfl, hu, rfl⟩, hv⟩
   · rintro ⟨_, ⟨u, v, rfl, hu, rfl⟩, hv⟩
     exact ⟨u, hu, v, hv, rfl⟩
 
-end DFA
+end Cslib.ForMathlib.DFA
 
-namespace DFA
+namespace Cslib.ForMathlib.DFA
 
-open Language
+open _root_.Language
+open _root_.DFA (mem_acceptsFrom)
 
 variable {α : Type u} {σ : Type v} {τ : Type w} {A : DFA α σ} {B : DFA α τ}
 
@@ -192,7 +197,7 @@ theorem stateComplexity_accepts_mul_le_sub [Fintype σ] [Fintype τ] :
     | .inr (q, T) => Φ q (insert B.start (Subtype.val '' T))
   refine (stateComplexity_le_of_forall_exists g fun x => ?_).trans ?_
   · by_cases hx : A.eval x ∈ A.accept
-    · refine ⟨.inr (⟨_, hx⟩, Subtype.val ⁻¹' A.catStates B x), ?_⟩
+    · refine ⟨.inr (⟨_, hx⟩, Subtype.val ⁻¹' catStates A B x), ?_⟩
       rw [leftQuotient_mul_eq]
       simp only [g, Φ]
       congr 2
@@ -201,7 +206,7 @@ theorem stateComplexity_accepts_mul_le_sub [Fintype σ] [Fintype τ] :
       · subst hp
         simp [start_mem_catStates hx]
       · simp [hp]
-    · exact ⟨.inl (⟨_, hx⟩, A.catStates B x), leftQuotient_mul_eq x⟩
+    · exact ⟨.inl (⟨_, hx⟩, catStates A B x), leftQuotient_mul_eq x⟩
   · rw [card_index]
     norm_cast
 
@@ -253,7 +258,7 @@ theorem stateComplexity_accepts_mul_le_of_card_eq_one [Fintype σ] [Fintype τ]
     let g : σ → Language α := fun q => if q ∈ A.accept then ⊤ else A.acceptsFrom q * B.accepts
     have := stateComplexity_le_of_forall_exists (L := A.accepts * B.accepts) g fun x => by
       rw [leftQuotient_mul_eq]
-      by_cases hC : (A.catStates B x).Nonempty
+      by_cases hC : (catStates A B x).Nonempty
       · obtain ⟨p, u, v, rfl, hu, rfl⟩ := hC
         refine ⟨A.eval u, ?_⟩
         simp only [g, show A.eval u ∈ A.accept from hu, ↓reduceIte]
@@ -271,11 +276,13 @@ theorem stateComplexity_accepts_mul_le_of_card_eq_one [Fintype σ] [Fintype τ]
     rw [h0, mul_zero]
     exact stateComplexity_zero.le.trans (by exact_mod_cast Fintype.card_pos_iff.mpr ⟨A.start⟩)
 
-end DFA
+end Cslib.ForMathlib.DFA
 
 namespace DFA.CatWitness
 
 open Language
+open Cslib.ForMathlib.DFA (catStates mem_catStates_append_singleton mem_mul_iff_catStates
+  card_index stateComplexity_accepts_mul_le stateComplexity_accepts_mul_le_of_card_eq_one)
 
 variable {α : Type u}
 
@@ -428,7 +435,7 @@ private theorem startB : (dfaB a b hn).start = zeroB hn := rfl
 variable (a b hm hn) in
 /-- After reading `x`, Yu's catenation automaton is in the pair `(j, S)`. -/
 private def Realizes (x : List α) (j : ℕ) (S : Set (Fin n)) : Prop :=
-  ((dfaA a b hm).eval x).val = j ∧ (dfaA a b hm).catStates (dfaB a b hn) x = S
+  ((dfaA a b hm).eval x).val = j ∧ catStates (dfaA a b hm) (dfaB a b hn) x = S
 
 private theorem Realizes.congr {x : List α} {j : ℕ} {S T : Set (Fin n)}
     (h : Realizes a b hm hn x j S) (hST : S = T) : Realizes a b hm hn x j T :=
@@ -839,7 +846,7 @@ variable (a hn) in
 /-- The second components that occur in the catenation `⊤ · L(dfaC)`: the start state, and the
 states `r + 1` for `r ∈ S`. -/
 private def RealizesC (x : List α) (S : Set (Fin (n - 1))) : Prop :=
-  ∀ p : Fin n, p ∈ (univDFA : DFA α Unit).catStates (dfaC a hn) x ↔
+  ∀ p : Fin n, p ∈ catStates (univDFA : DFA α Unit) (dfaC a hn) x ↔
     p.val = 0 ∨ ∃ r ∈ S, p.val = r.val + 1
 
 private theorem RealizesC.congr' {x : List α} {S T : Set (Fin (n - 1))}
@@ -967,7 +974,7 @@ private theorem stateComplexity_top_mul_dfaC (hba : b ≠ a) :
 
 end DFA.CatWitness
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 open DFA.CatWitness in
 /-- **Tightness of the catenation bound** [Yu1997, §5.1.1, Theorem 5.1]: over an alphabet with
@@ -983,7 +990,7 @@ theorem exists_stateComplexity_mul_eq {α : Type u} {a b c : α} (hab : a ≠ b)
   · obtain rfl : m = 1 := by omega
     refine ⟨(univDFA : DFA α Unit).accepts, (dfaC a hn).accepts, ?_,
       stateComplexity_dfaC hab.symm, ?_⟩
-    · rw [accepts_univDFA, stateComplexity_top, Nat.cast_one]
+    · rw [accepts_univDFA, _root_.Language.stateComplexity_top, Nat.cast_one]
     · rw [stateComplexity_top_mul_dfaC hab.symm]
       exact_mod_cast (show (1 * 2 ^ n - 2 ^ (n - 1) : ℕ) = 2 ^ (n - 1) by
         rw [one_mul, two_pow_sub_two_pow_pred (by omega)]).symm
@@ -1002,4 +1009,4 @@ theorem exists_stateComplexity_mul_top_eq {α : Type u} (a : α) {m : ℕ} (hm :
   refine ⟨(counter a hm).accepts, ?_, stateComplexity_counter_mul_top⟩
   exact stateComplexity_counter hm _ (d := a) (fun q => by simp [counter]) rfl fun _ => Iff.rfl
 
-end Language
+end Cslib.ForMathlib.Language

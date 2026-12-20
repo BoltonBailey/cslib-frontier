@@ -19,7 +19,7 @@ The left quotient `L \ M = {y | ∃ x ∈ L, x ++ y ∈ M}` and the right quotie
 
 ## Main definitions
 
-* `Language.leftQuotientBy`, `Language.rightQuotientBy`.
+* `Cslib.ForMathlib.Language.leftQuotientBy`, `Cslib.ForMathlib.Language.rightQuotientBy`.
 
 ## References
 
@@ -30,7 +30,7 @@ The left quotient `L \ M = {y | ∃ x ∈ L, x ++ y ∈ M}` and the right quotie
 
 universe u
 
-namespace Language
+namespace Cslib.ForMathlib.Language
 
 variable {α : Type u}
 
@@ -45,18 +45,20 @@ def rightQuotientBy (M L : Language α) : Language α :=
 variable {L M : Language α}
 
 @[simp]
-theorem mem_leftQuotientBy {y : List α} : y ∈ M.leftQuotientBy L ↔ ∃ x ∈ L, x ++ y ∈ M :=
+theorem mem_leftQuotientBy {y : List α} :
+    y ∈ leftQuotientBy M L ↔ ∃ x ∈ L, x ++ y ∈ M :=
   Iff.rfl
 
 @[simp]
-theorem mem_rightQuotientBy {y : List α} : y ∈ M.rightQuotientBy L ↔ ∃ x ∈ L, y ++ x ∈ M :=
+theorem mem_rightQuotientBy {y : List α} :
+    y ∈ rightQuotientBy M L ↔ ∃ x ∈ L, y ++ x ∈ M :=
   Iff.rfl
 
 @[simp]
-theorem rightQuotientBy_one : M.rightQuotientBy 1 = M := by
+theorem rightQuotientBy_one : rightQuotientBy M 1 = M := by
   ext y
-  simp [Language.mem_one]
+  simp [_root_.Language.mem_one]
 
-end Language
+end Cslib.ForMathlib.Language
 
 end

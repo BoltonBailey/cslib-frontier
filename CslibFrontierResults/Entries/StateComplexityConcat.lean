@@ -20,18 +20,18 @@ register_result "state-complexity-catenation" where
       locator := "Vol. 1, Ch. 2, §5.1.1, pp. 97–100" }
   ]
   theorems := [
-    DFA.stateComplexity_accepts_mul_le_sub,
-    DFA.stateComplexity_accepts_mul_le,
-    Language.exists_stateComplexity_mul_eq,
-    DFA.stateComplexity_accepts_mul_le_of_card_eq_one,
-    Language.exists_stateComplexity_mul_top_eq
+    Cslib.ForMathlib.DFA.stateComplexity_accepts_mul_le_sub,
+    Cslib.ForMathlib.DFA.stateComplexity_accepts_mul_le,
+    Cslib.ForMathlib.Language.exists_stateComplexity_mul_eq,
+    Cslib.ForMathlib.DFA.stateComplexity_accepts_mul_le_of_card_eq_one,
+    Cslib.ForMathlib.Language.exists_stateComplexity_mul_top_eq
   ]
   corollaries := [
-    DFA.leftQuotient_mul_eq,
-    DFA.mem_catStates,
-    DFA.mem_catStates_nil,
-    DFA.mem_catStates_append_singleton,
-    DFA.mem_mul_iff_catStates
+    Cslib.ForMathlib.DFA.leftQuotient_mul_eq,
+    Cslib.ForMathlib.DFA.mem_catStates,
+    Cslib.ForMathlib.DFA.mem_catStates_nil,
+    Cslib.ForMathlib.DFA.mem_catStates_append_singleton,
+    Cslib.ForMathlib.DFA.mem_mul_iff_catStates
   ]
   review := .externalAgentReviewed
   reviewNote := "Outside-authoring-fleet agent source check by rev-cold-16564-aa2927 at a9fde475, \
@@ -45,7 +45,8 @@ register_result "state-complexity-catenation" where
     automaton's states accepting, the catenation of their languages has at most m·2^n − k·2^(n-1) \
     left quotients, hence at most m·2^n − 2^(n-1). The theorem holds for all k, including Yu's \
     excluded k = 0 (then the catenation is empty) and k = m (in particular m = 1, k = 1). Instead \
-    of Yu's pair automaton it uses the equivalent pairs (A.eval x, DFA.catStates A B x) and \
+    of Yu's pair automaton it uses the equivalent pairs \
+    (A.eval x, Cslib.ForMathlib.DFA.catStates A B x) and \
     counts the admissible ones. Tightness (Theorem 5.1) is proved for all m ≥ 1 and n ≥ 2 over \
     any alphabet with three distinct letters a, b, c, using Yu's witnesses. For m ≥ 2 these are \
     Figs. 15 and 16 (other letters act like c). Reachability builds the second component by \

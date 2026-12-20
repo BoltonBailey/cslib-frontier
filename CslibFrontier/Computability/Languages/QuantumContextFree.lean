@@ -41,7 +41,7 @@ and CFLs").
 
 ## Main definitions
 
-* `ContextFreeRule.rewriteLeftmost`: apply a rule at the first nonterminal.
+* `Cslib.ForMathlib.ContextFreeRule.rewriteLeftmost`: apply a rule at the first nonterminal.
 * `Cslib.Language.QuantumContextFreeGrammar`: a context-free grammar with complex amplitudes.
 * `Cslib.Language.QuantumContextFreeGrammar.score`: the function a grammar generates.
 * `Cslib.Language.QuantumContextFreeGrammar.checkedScore`: a score only for convergent channels.
@@ -65,7 +65,7 @@ scope here.
 
 public section
 
-namespace ContextFreeRule
+namespace Cslib.ForMathlib.ContextFreeRule
 
 variable {T N : Type*} [DecidableEq N]
 
@@ -73,19 +73,19 @@ variable {T N : Type*} [DecidableEq N]
 @[expose] def rewriteLeftmost (r : ContextFreeRule T N) :
     List (Symbol T N) → Option (List (Symbol T N))
   | [] => none
-  | .terminal a :: rest => (r.rewriteLeftmost rest).map (.terminal a :: ·)
+  | .terminal a :: rest => (rewriteLeftmost r rest).map (.terminal a :: ·)
   | .nonterminal n :: rest => if n = r.input then some (r.output ++ rest) else none
 
 /-- Leftmost rewriting fails on a string of terminals. -/
 @[simp] theorem rewriteLeftmost_map_terminal (r : ContextFreeRule T N) (w : List T) :
-    r.rewriteLeftmost (w.map Symbol.terminal) = none := by
+    rewriteLeftmost r (w.map Symbol.terminal) = none := by
   induction w with
   | nil => rfl
   | cons a w ih => simp [rewriteLeftmost, ih]
 
 /-- Leftmost rewriting is a valid application in the ordinary context-free grammar. -/
 theorem rewrites_of_rewriteLeftmost_eq_some {r : ContextFreeRule T N}
-    {u v : List (Symbol T N)} (h : r.rewriteLeftmost u = some v) : r.Rewrites u v := by
+    {u v : List (Symbol T N)} (h : rewriteLeftmost r u = some v) : r.Rewrites u v := by
   induction u generalizing v with
   | nil => simp [rewriteLeftmost] at h
   | cons head tail ih =>
@@ -102,9 +102,11 @@ theorem rewrites_of_rewriteLeftmost_eq_some {r : ContextFreeRule T N}
         exact Option.some.inj h ▸ .head tail
       · contradiction
 
-end ContextFreeRule
+end Cslib.ForMathlib.ContextFreeRule
 
 namespace Cslib.Language
+
+open Cslib.ForMathlib.ContextFreeRule (rewriteLeftmost rewrites_of_rewriteLeftmost_eq_some)
 
 /-- A quantum context-free grammar [MooreCrutchfield2000, §3.2]: a context-free grammar with a
 finite vector of complex amplitudes for each production. -/
@@ -130,7 +132,7 @@ nonterminal at each step. The result is `none` when some production does not app
 @[expose] noncomputable def replay (steps : List G.grammar.rules) :
     Option (List (Symbol T G.grammar.NT)) :=
   letI := Classical.decEq G.grammar.NT
-  steps.foldlM (fun current r => r.val.rewriteLeftmost current)
+  steps.foldlM (fun current r => Cslib.ForMathlib.ContextFreeRule.rewriteLeftmost r.val current)
     [.nonterminal G.grammar.initial]
 
 open Classical in
@@ -177,7 +179,7 @@ theorem derives_of_replay_eq_some {steps : List G.grammar.rules}
     rw [List.foldlM_cons] at h
     obtain ⟨next, hr, hnext⟩ := Option.bind_eq_some_iff.mp h
     exact ContextFreeGrammar.Produces.trans_derives
-      ⟨r, r.property, ContextFreeRule.rewrites_of_rewriteLeftmost_eq_some hr⟩ (ih next hnext)
+      ⟨r, r.property, rewrites_of_rewriteLeftmost_eq_some hr⟩ (ih next hnext)
 
 /-- The score of any word is nonnegative. -/
 theorem score_nonneg (w : List T) : 0 ≤ G.score w :=
@@ -236,7 +238,7 @@ theorem IsQuantumContextFree.of_finite {T : Type*} [Finite T] {L : Language T}
       cases rest with
       | nil =>
         have hval : G.replay [r] = some (v.map Symbol.terminal) := by
-          simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost, ← hr, ruleOf, G]
+          simp [QuantumContextFreeGrammar.replay, rewriteLeftmost, ← hr, ruleOf, G]
         rw [hval, Option.some.injEq]
         constructor
         · intro hvw
@@ -250,7 +252,7 @@ theorem IsQuantumContextFree.of_finite {T : Type*} [Finite T] {L : Language T}
           exact congrArg ContextFreeRule.output hrw
       | cons r' rest' =>
         have hnone : G.replay (r :: r' :: rest') = none := by
-          simp [QuantumContextFreeGrammar.replay, ContextFreeRule.rewriteLeftmost, ← hr, ruleOf, G]
+          simp [QuantumContextFreeGrammar.replay, rewriteLeftmost, ← hr, ruleOf, G]
         simp [hnone]
   have hmem (w : List T) : ruleOf w ∈ G.grammar.rules ↔ w ∈ L := by
     change ruleOf w ∈ s.image ruleOf ↔ w ∈ (L : Set (List T))
