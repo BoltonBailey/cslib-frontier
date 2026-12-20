@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.MPC.Yao
 import CslibFrontier.Crypto.Protocols.MPC.Yao.BatchOTComposition
+import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 
@@ -289,5 +290,60 @@ example :
       (fun _ => garblerOnlyParams) (.const garblerOnlyParams) zeroBatchOT
       (fun _ _ => noOracleWorld) (fun _ => PMF.pure ()) encUnit unitPartyEncoding unitPartyEncoding
       zeroBatchOT_semiHonestSecure_garbler⟩
+
+-- External-module uniform strict-PPT certificates for `evaluatorDistinguisherToPrvSim`,
+-- `oneSidedTransferDistinguisher`, `transferDistinguisher`, `yaoEvaluatorDistinguisher`, and
+-- `yaoBothEvaluatorDistinguisher` on `PointPermute.scheme constPRF`.
+example
+    (S₂ : (n : ℕ) → (d : Unit) → (_ : Unit) → (J : Finset (Fin 2)) →
+      CoalitionSimulator [] ((batchOTSpec andParamsConst.evaluatorLen (List Bool)).Query ())
+        (fun _ => Unit) ((batchOTSpec andParamsConst.evaluatorLen (List Bool)).Answer ()) J)
+    (Zboth : Environment (Yao.family (PointPermute.scheme constPRF)) {1})
+    (hZboth : Zboth.IsPPT (Yao.encoding (PointPermute.scheme constPRF) encValidCircuit))
+    (Zone : Environment (Yao.oneSidedFamily (PointPermute.scheme constPRF)) {1})
+    (hZone : Zone.IsPPT (Yao.oneSidedEncoding (PointPermute.scheme constPRF) encValidCircuit))
+    (ZcompOne : Environment (Yao.composedOneSidedFamily (PointPermute.scheme constPRF)
+      (fun _ => andParamsConst) trivialBatchOT) {0})
+    (hZcompOne : ZcompOne.IsPPT (Yao.composedOneSidedEncoding (PointPermute.scheme constPRF)
+      (fun _ => andParamsConst) (OT := trivialBatchOT) encUnit unitPartyEncoding unitPartyEncoding))
+    (Zcomp : Environment (Yao.composedFamily (PointPermute.scheme constPRF)
+      (fun _ => andParamsConst) trivialBatchOT) {0})
+    (hZcomp : Zcomp.IsPPT (Yao.composedEncoding (PointPermute.scheme constPRF)
+      (fun _ => andParamsConst) (OT := trivialBatchOT) encUnit unitPartyEncoding
+      unitPartyEncoding)) :
+    TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
+        encBool encUnit (fun n => Yao.evaluatorDistinguisherToPrvSim andParamsConst
+          (inputsConst true false) (Zboth.guess n andParamsConst [true])) ∧
+      IsPPTOn (Yao.encPointPermuteYaoViewInput constPRF) encBool
+        (fun x => yaoEvaluatorDistinguisher (Yao.pointPermuteSplitCircuit (x.params constPRF))
+          x.evaluatorInput x.output
+          (Yao.pointPermuteOneSidedTypedDistinguisher x.secParam (x.params constPRF) x.envState
+            Zone) x.view) ∧
+      IsPPTOn (Yao.encPointPermuteYaoViewInput constPRF) encBool
+        (fun x => yaoBothEvaluatorDistinguisher (Yao.pointPermuteSplitCircuit (x.params constPRF))
+          x.evaluatorInput x.output
+          (Yao.pointPermuteBothTypedDistinguisher x.secParam (x.params constPRF) x.envState Zboth)
+          x.view) ∧
+      IsPPTOn (Yao.encTransferDistInput (spec₂ := fun _ _ => noOracleSpec) (sc₂ := fun _ _ => [])
+          (fun _ => andParamsConst) encUnit unitPartyEncoding unitPartyEncoding {0}) encBool
+        (fun x => Yao.oneSidedTransferDistinguisher x.secParam andParamsConst
+          (S₂ x.secParam x.desc) {0} x.inputs x.coins (ZcompOne.guess x.secParam x.desc x.envState)
+          (x.otViews, x.otOutputs)) ∧
+      IsPPTOn (Yao.encTransferDistInput (spec₂ := fun _ _ => noOracleSpec) (sc₂ := fun _ _ => [])
+          (fun _ => andParamsConst) encUnit unitPartyEncoding unitPartyEncoding {0}) encBool
+        (fun x => Yao.transferDistinguisher x.secParam andParamsConst (S₂ x.secParam x.desc) {0}
+          x.inputs x.coins (Zcomp.guess x.secParam x.desc x.envState)
+          (x.otViews, x.otOutputs)) := by
+  have hpeff :=
+    PointPermute.scheme_isEfficient (family := constPRF) (ComputableInPolyTime.const [])
+  exact ⟨Yao.isPPT_evaluatorDistinguisherToPrvSim hpeff.inLen hpeff.ev (.const andParamsConst)
+      (.const (List.ofFn (inputsConst true false 0)))
+      (.const (List.ofFn (inputsConst true false 1)))
+      (.const [true]) hZboth,
+    Yao.isPPTOn_yaoEvaluatorDistinguisher hZone,
+    Yao.isPPTOn_yaoBothEvaluatorDistinguisher hZboth,
+    Yao.isPPTOn_oneSidedTransferDistinguisher trivialBatchOT S₂ hpeff (.const andParamsConst)
+      hZcompOne,
+    Yao.isPPTOn_transferDistinguisher trivialBatchOT S₂ hpeff (.const andParamsConst) hZcomp⟩
 
 end CslibFrontierTests.Crypto.Yao

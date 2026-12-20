@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Protocols.MPC.GMW.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDHBridge
 import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
@@ -495,5 +496,49 @@ example :
   not_ddhControlWithin_pure PrimeFieldGroups.primeFields ⟨5, by decide⟩ fun _ _ => ⟨0, by
     change (1 / 10 : ℝ≥0) < (5 : ℝ≥0)⁻¹
     norm_num⟩
+
+/-- External-module uniform strict-PPT certificates for `ddhOTReduction`,
+`roundEnvToFixedDDHDistinguisher`, `fixedDDHOTRoundEnvProg`, and
+`fixedDDHOTHybridDistinguisher` (behind a dyadic draw) on `twoPartyAndCircuit`. -/
+example (F : PrimeOrderGroupFamily) (Z : Environment F.ddhOTProbFamily {1})
+    (hZ : Z.IsPPT F.ddhOTEncoding) (E : F.DDHOTReceiverRoundEnv) (hE : E.IsPPT) : True := by
+  have _ := F.isPPT_ddhOTReduction hZ
+  have _ := isPPT_roundEnvToFixedDDHDistinguisher F hE
+  let x : (nSec : ℕ) → F.Desc → (i : Fin 2) → BitString 1 := fun _ _ _ _ => false
+  have hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (encProd encUnary F.encDesc) (encDPi fun _ : Fin 2 => encBitString 1) :=
+    .const fun _ _ => false
+  let D : DDHOTComposedDist F
+      (fun d => seqOT1Schedule (F.Carrier d) (gmwOT12Schedule 2 1 1 twoPartyAndCircuit))
+      (fun _ _ => BitString 1)
+      (fun _ => Schedule.ComposedCoins (fun _ _ => Unit)
+        (GMWOT12CoinsWith 2 1 1 twoPartyAndCircuit (GMWOT14Coins 2 1 1 twoPartyAndCircuit))
+        (gmwOT12Schedule 2 1 1 twoPartyAndCircuit))
+      (fun _ _ => BitString 1) {1} := fun _ d r =>
+    let vw := ddhOTComposedViewWords F (fun _ => encBitString 1)
+      (encUnitComposedCoins (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit))
+      (Schedule.OuterMessageEncodings.compose
+        (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) _
+        (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit))
+      1 (r.1 ⟨1, by decide⟩)
+    pure (xor (xor (r.2 0 0) (r.2 1 0)) (vw.coins.headD false))
+  have hD : IsPPTOn (encBitOTDDHOTGuessInput F (fun _ => encBitString 1)
+      (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit) (fun _ => encBitString 1)
+      (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit) {1}) encBool
+      fun y => D y.secParam y.desc (y.views, y.outputs) :=
+    isPPTOn_xorOutputViewBit (F := F) (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit)
+      (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit) (bitOfView := fun w => w.coins.headD false)
+      (by realize_ppt)
+  have _ := isPPT_fixedDDHOTRoundEnvProg F (gmwOT12Protocol 2 1 1 twoPartyAndCircuit)
+    (fun _ => encBitString 1) (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit)
+    (fun _ => encBitString 1) (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit)
+    (isPPTOn_gmwOT12SampleCoins 2 1 1 twoPartyAndCircuit)
+    (otBoolStepsPolyTime_gmwOT12 2 1 1 twoPartyAndCircuit) {1} hx hD 0
+  have _ := isPPT_fixedDDHOTHybridDistinguisher_dyadic F (gmwOT12Protocol 2 1 1 twoPartyAndCircuit)
+    (fun _ => encBitString 1) (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit)
+    (fun _ => encBitString 1) (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit)
+    (isPPTOn_gmwOT12SampleCoins 2 1 1 twoPartyAndCircuit)
+    (otBoolStepsPolyTime_gmwOT12 2 1 1 twoPartyAndCircuit) {1} hx hD
+  trivial
 
 end

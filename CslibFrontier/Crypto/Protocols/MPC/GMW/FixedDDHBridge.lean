@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 
 import CslibFrontier.Crypto.Game.DyadicHybrid
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -46,14 +47,17 @@ and `fixedDDHOTHybridDistinguisher`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.eval_roundEnvToDDHDistinguisher_eq_fixed`: pointwise PMF equality
-  between `F.roundEnvToDDHDistinguisher` and `roundEnvToFixedDDHDistinguisher`.
-* `Cslib.Crypto.Protocols.MPC.eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed`:
-  pointwise PMF equality between `F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg …)` and
-  `roundEnvToFixedDDHDistinguisher (fixedDDHOTRoundEnvProg …)`.
-* `Cslib.Crypto.Protocols.MPC.eval_ddhOTProbHybridDistinguisher_true_eq_fixed`: exact
-  dyadic-index scaling identity on acceptance probability at `true` between
-  `ddhOTProbHybridDistinguisher` and `fixedDDHOTHybridDistinguisher`.
+* `Cslib.Crypto.Protocols.MPC.eval_roundEnvToDDHDistinguisher_eq_fixed`,
+  `Cslib.Crypto.Protocols.MPC.isPPT_roundEnvToFixedDDHDistinguisher`: pointwise PMF equality and
+  direct uniform strict-PPT certificate for `roundEnvToFixedDDHDistinguisher`.
+* `Cslib.Crypto.Protocols.MPC.eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed`,
+  `Cslib.Crypto.Protocols.MPC.isPPT_fixedDDHOTRoundEnvProg`: pointwise PMF equality and direct
+  uniform strict-PPT certificate for `fixedDDHOTRoundEnvProg`.
+* `Cslib.Crypto.Protocols.MPC.eval_ddhOTProbHybridDistinguisher_eq_dyadic_fixed`,
+  `Cslib.Crypto.Protocols.MPC.eval_ddhOTProbHybridDistinguisher_true_eq_fixed`,
+  `Cslib.Crypto.Protocols.MPC.isPPT_fixedDDHOTHybridDistinguisher_dyadic`: exact PMF equality,
+  dyadic-index scaling identity, and direct uniform strict-PPT certificate for
+  `fixedDDHOTHybridDistinguisher` behind a dyadic acceptance draw.
 -/
 
 public section
@@ -523,6 +527,19 @@ theorem eval_roundEnvToDDHDistinguisher_eq_fixed (F : PrimeOrderGroupFamily)
       exact (eval_ddhOTReduction_liftDDHOTJoint F n d query guess u v w).symm
     · simp only [hJ, ↓reduceDIte]
 
+/-- Direct uniform strict-PPT certificate for `roundEnvToFixedDDHDistinguisher` on the lifted
+round environment `toFixedDDHOTRoundEnv F n d (E.toRoundEnv n d)` with exponent law
+`Nat.cast <$> F.sampleExp n d`. -/
+theorem isPPT_roundEnvToFixedDDHDistinguisher (F : PrimeOrderGroupFamily)
+    {E : F.DDHOTReceiverRoundEnv} (hE : E.IsPPT) :
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (F := F) fun n d u v w =>
+      roundEnvToFixedDDHDistinguisher (F.generator d) (F.order d)
+        (toFixedDDHOTRoundEnv F n d (E.toRoundEnv n d))
+        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w :=
+  (F.isPPT_roundEnvToDDHDistinguisher hE).congr fun x =>
+    eval_roundEnvToDDHDistinguisher_eq_fixed F E.toRoundEnv x.secParam x.groupParameters
+      x.leftPublic x.rightPublic x.candidateShared
+
 /-! ### Exact kernel and round-environment propagation across `Steps` -/
 
 private theorem eval_kernelProg_ideal_pullback (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
@@ -713,6 +730,119 @@ theorem eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed
   | inl b => rfl
   | inr c => by_cases h : c.coalition = {1} <;> simp [h]
 
+/-- Direct uniform strict-PPT certificate for `fixedDDHOTRoundEnvProg` wrapped in
+`roundEnvToFixedDDHDistinguisher` on a fixed-schedule `otSpec Bool`-hybrid protocol `Q` composed
+with `bitOTOfGroupOT (F.generator d)`. -/
+theorem isPPT_fixedDDHOTRoundEnvProg (F : PrimeOrderGroupFamily) {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (encIn : (i : Fin m) → In i ↪ List Bool)
+    (encCoins₀ : (i : Fin m) → Coins₀ i ↪ List Bool)
+    (encOut : (i : Fin m) → Out i ↪ List Bool) (encMsg : sc₀.OuterMessageEncodings)
+    (hcoins : ∀ i, IsPPTOn Turing.MultiTapeTM.encUnit (encCoins₀ i)
+      (fun _ : Unit => Q.sampleCoins i))
+    (hsteps : OTBoolStepsPolyTime (fun i => Turing.MultiTapeTM.encProd (encIn i) (encCoins₀ i))
+      encOut encMsg Q.steps)
+    (I : Finset (Fin m)) {x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i}
+    (hx : Turing.MultiTapeTM.ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary F.encDesc)
+      (Turing.MultiTapeTM.encDPi encIn))
+    {D : DDHOTComposedDist F (fun d => seqOT1Schedule (F.Carrier d) sc₀) (fun _ => In)
+      (fun _ => Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀) (fun _ => Out) I}
+    (hD : IsPPTOn (encBitOTDDHOTGuessInput F encIn encCoins₀ encOut encMsg I)
+      Turing.MultiTapeTM.encBool fun y => D y.secParam y.desc (y.views, y.outputs)) (j : ℕ) :
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (F := F) fun n d u v w =>
+      roundEnvToFixedDDHDistinguisher (F.generator d) (F.order d)
+        (fixedDDHOTRoundEnvProg (F.generator d) (F.order d)
+          (Q.compose fun _ => bitOTOfGroupOT (F.generator d)) I (x n d)
+          (liftDDHOTComposedDistinguisher F n d (seqOT1Schedule (F.Carrier d) sc₀) I (D n d)) j
+          ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))
+        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w :=
+  (isPPT_ddhOTProbRoundEnvProg F Q encIn encCoins₀ encOut encMsg hcoins hsteps I hx hD j).congr
+    fun a => eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed F
+      (fun d => Q.compose fun _ => bitOTOfGroupOT (F.generator d)) I x D j a.secParam
+      a.groupParameters a.leftPublic a.rightPublic a.candidateShared
+
+/-- Exact pointwise PMF equality equating `ddhOTProbHybridDistinguisher` with running
+`fixedDDHOTHybridDistinguisher` behind a dyadic acceptance draw `ProbComp.sampleDyadicIndex` at
+every DDH triple `(u, v, w)` (including `(sc₁ d).oracleRounds = 0`). -/
+theorem eval_ddhOTProbHybridDistinguisher_eq_dyadic_fixed
+    (F : PrimeOrderGroupFamily) {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
+    {In Coins₁ Out : F.Desc → Fin m → Type}
+    (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
+    (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In d i)
+    (D : (n : ℕ) → (d : F.Desc) →
+      ((i : I) → PartyView (In d)
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
+          (Coins₁ d) (sc₁ d))
+        (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
+      ((i : Fin m) → Out d i) → ProbComp Bool)
+    (n : ℕ) (d : F.Desc) (u v w : F.Carrier d) :
+    ProbComp.eval (ddhOTProbHybridDistinguisher F (sc₁ d).oracleRounds P I x D n d u v w) =
+      ProbComp.eval (do
+        let j ← ProbComp.sampleDyadicIndex (sc₁ d).oracleRounds
+        if j < (sc₁ d).oracleRounds then
+          fixedDDHOTHybridDistinguisher (F.generator d) (F.order d) (P d) I (x n d)
+            (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d))
+            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w
+        else pure false) := by
+  set R := (sc₁ d).oracleRounds with hRdef
+  set M := dyadicSize R
+  let step (j : ℕ) : PMF Bool := ProbComp.eval
+    (roundEnvToFixedDDHDistinguisher (F.generator d) (F.order d)
+      (fixedDDHOTRoundEnvProg (F.generator d) (F.order d) (P d) I (x n d)
+        (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d)) j
+        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))
+      ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w)
+  ext b
+  simp only [ddhOTProbHybridDistinguisher, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex,
+    PMF.bind_map, PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_fin,
+    Function.comp_def, ← Finset.mul_sum]
+  congr 1
+  by_cases hR : 0 < R
+  · have hRpos : 0 < (sc₁ d).oracleRounds := hRdef ▸ hR
+    have : NeZero (sc₁ d).oracleRounds := ⟨Nat.ne_of_gt hRpos⟩
+    have hRne : (R : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hR)
+    have hfixed :
+        ProbComp.eval (fixedDDHOTHybridDistinguisher (F.generator d) (F.order d) (P d) I (x n d)
+          (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d))
+          ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w) b =
+        (R : ENNReal)⁻¹ * ∑ j : Fin R, step j.val b := by
+      simp only [fixedDDHOTHybridDistinguisher, hRpos, ↓reduceDIte, ProbComp.eval_bind,
+        ProbComp.eval_uniform, PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype,
+        Fintype.card_fin, ← Finset.mul_sum, step]
+      rfl
+    have hL : (∑ k : Fin M,
+        ProbComp.eval (if (k : ℕ) < R then
+          F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D k) n d u v w
+        else pure false) b) =
+        (∑ j : Fin R, step j.val b) + ((M - R : ℕ) : ENNReal) * PMF.pure false b := by
+      rw [← sum_fin_dyadic_split (lt_dyadicSize R).le (fun j => step j.val b) (PMF.pure false b)]
+      refine Finset.sum_congr rfl fun k _ => ?_
+      split_ifs with h
+      · rw [eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed]
+      · simp [ProbComp.eval_pure]
+    have hRHS : (∑ k : Fin M,
+        ProbComp.eval (if (k : ℕ) < R then
+          fixedDDHOTHybridDistinguisher (F.generator d) (F.order d) (P d) I (x n d)
+            (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d))
+            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w
+        else pure false) b) =
+        (∑ j : Fin R, step j.val b) + ((M - R : ℕ) : ENNReal) * PMF.pure false b := by
+      trans ∑ k : Fin M,
+        if _ : (k : ℕ) < R then (R : ENNReal)⁻¹ * ∑ j : Fin R, step j.val b
+        else PMF.pure false b
+      · refine Finset.sum_congr rfl fun k _ => ?_
+        split_ifs with h
+        · exact hfixed
+        · simp [ProbComp.eval_pure]
+      · rw [sum_fin_dyadic_split (lt_dyadicSize R).le
+            (fun _ : Fin R => (R : ENNReal)⁻¹ * ∑ j : Fin R, step j.val b) (PMF.pure false b),
+          Finset.sum_const, Finset.card_fin, nsmul_eq_mul, ← mul_assoc,
+          ENNReal.mul_inv_cancel hRne (ENNReal.natCast_ne_top R), one_mul]
+    rw [hL, hRHS]
+  · simp [Nat.eq_zero_of_not_pos hR]
+
 /-- Exact dyadic-index scaling identity equating the acceptance probability at `true` of the
 certified single-distinguisher hybrid reduction `ddhOTProbHybridDistinguisher` with that of
 `fixedDDHOTHybridDistinguisher` on the lifted distinguisher `liftDDHOTComposedDistinguisher` and
@@ -738,35 +868,49 @@ theorem eval_ddhOTProbHybridDistinguisher_true_eq_fixed
           (fixedDDHOTHybridDistinguisher (F.generator d) (F.order d) (P d) I (x n d)
             (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d))
             ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w) true).toReal := by
-  simp only [← Game.coe_succProbability]
-  let R := (sc₁ d).oracleRounds
-  have hLHS :
-      (dyadicSize R : ℝ) *
-          (Game.succProbability (ProbComp.eval
-            (ddhOTProbHybridDistinguisher F R P I x D n d u v w)) : ℝ) =
-        ∑ j ∈ Finset.range R,
-          (Game.succProbability (ProbComp.eval
-            (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w)) : ℝ) := by
-    simpa only [ddhOTProbHybridDistinguisher, ProbComp.eval_bind, apply_ite ProbComp.eval,
-      ProbComp.eval_pure] using
-      Game.succProbability_bind_sampleDyadicIndex_ite_lt R fun j =>
-        ProbComp.eval
-          (F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg F P I x D j) n d u v w)
-  rw [hLHS]
-  by_cases hR : 0 < (sc₁ d).oracleRounds
-  · have hRne : ((sc₁ d).oracleRounds : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hR)
-    have : NeZero (sc₁ d).oracleRounds := ⟨Nat.ne_of_gt hR⟩
-    simp only [fixedDDHOTHybridDistinguisher, hR, ↓reduceDIte, ProbComp.eval_bind,
-      ProbComp.eval_uniform, Game.succProbability_uniform, NNReal.coe_div, NNReal.coe_sum,
-      NNReal.coe_natCast, Fintype.card_fin, mul_div_cancel₀ _ hRne]
-    rw [Fin.sum_univ_eq_sum_range (fun j => (Game.succProbability (ProbComp.eval
-      (roundEnvToFixedDDHDistinguisher (F.generator d) (F.order d)
-        (fixedDDHOTRoundEnvProg (F.generator d) (F.order d) (P d) I (x n d)
-          (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d)) j
-          ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))
-        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w)) : ℝ))]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed F P I x D j n d u v w]
-  · simp [R, Nat.eq_zero_of_not_pos hR]
+  rw [eval_ddhOTProbHybridDistinguisher_eq_dyadic_fixed]
+  simp only [← Game.coe_succProbability, ProbComp.eval_bind, apply_ite ProbComp.eval,
+    ProbComp.eval_pure]
+  rw [Game.succProbability_bind_sampleDyadicIndex_ite_lt (sc₁ d).oracleRounds]
+  simp [Finset.sum_const, nsmul_eq_mul]
+
+/-- Direct uniform strict-PPT certificate for `fixedDDHOTHybridDistinguisher` behind a dyadic
+acceptance draw `ProbComp.sampleDyadicIndex sc₀.oracleRounds`, for every fixed-schedule
+`otSpec Bool`-hybrid protocol `Q` composed with `bitOTOfGroupOT (F.generator d)`. -/
+theorem isPPT_fixedDDHOTHybridDistinguisher_dyadic (F : PrimeOrderGroupFamily) {m : ℕ}
+    {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
+    (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
+    (encIn : (i : Fin m) → In i ↪ List Bool)
+    (encCoins₀ : (i : Fin m) → Coins₀ i ↪ List Bool)
+    (encOut : (i : Fin m) → Out i ↪ List Bool) (encMsg : sc₀.OuterMessageEncodings)
+    (hcoins : ∀ i, IsPPTOn Turing.MultiTapeTM.encUnit (encCoins₀ i)
+      (fun _ : Unit => Q.sampleCoins i))
+    (hsteps : OTBoolStepsPolyTime (fun i => Turing.MultiTapeTM.encProd (encIn i) (encCoins₀ i))
+      encOut encMsg Q.steps)
+    (I : Finset (Fin m)) {x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i}
+    (hx : Turing.MultiTapeTM.ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary F.encDesc)
+      (Turing.MultiTapeTM.encDPi encIn))
+    {D : DDHOTComposedDist F (fun d => seqOT1Schedule (F.Carrier d) sc₀) (fun _ => In)
+      (fun _ => Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀) (fun _ => Out) I}
+    (hD : IsPPTOn (encBitOTDDHOTGuessInput F encIn encCoins₀ encOut encMsg I)
+      Turing.MultiTapeTM.encBool fun y => D y.secParam y.desc (y.views, y.outputs)) :
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (F := F) (fun n d u v w => do
+      let j ← ProbComp.sampleDyadicIndex sc₀.oracleRounds
+      if j < sc₀.oracleRounds then
+        fixedDDHOTHybridDistinguisher (F.generator d) (F.order d)
+          (Q.compose fun _ => bitOTOfGroupOT (F.generator d)) I (x n d)
+          (liftDDHOTComposedDistinguisher F n d (seqOT1Schedule (F.Carrier d) sc₀) I (D n d))
+          ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w
+      else pure false) :=
+  (isPPT_ddhOTProbHybridDistinguisher F sc₀.oracleRounds Q encIn encCoins₀ encOut encMsg hcoins
+    hsteps I hx hD).congr fun a => by
+    have hR :
+        (seqOT1Schedule (F.Carrier a.groupParameters) sc₀).oracleRounds = sc₀.oracleRounds := by
+      simpa only [one_mul] using Schedule.oracleRounds_compose_const sc₀ _ 1
+        fun _ => oracleRounds_seqBatchOTSchedule 1 (F.Carrier a.groupParameters)
+    simpa only [hR] using eval_ddhOTProbHybridDistinguisher_eq_dyadic_fixed F
+      (fun d => Q.compose fun _ => bitOTOfGroupOT (F.generator d)) I x D a.secParam
+      a.groupParameters a.leftPublic a.rightPublic a.candidateShared
 
 end Cslib.Crypto.Protocols.MPC

@@ -52,12 +52,16 @@ batched-OT protocol family `OT`, this module defines:
   `Cslib.Crypto.Protocols.MPC.Yao.composedOneSidedEncoding`,
   `Cslib.Crypto.Protocols.MPC.Yao.composedEncoding`
 * `Cslib.Crypto.Protocols.MPC.Yao.oneSidedTransferEnv`,
-  `Cslib.Crypto.Protocols.MPC.Yao.transferEnv`
+  `Cslib.Crypto.Protocols.MPC.Yao.transferEnv`,
+  `Cslib.Crypto.Protocols.MPC.Yao.TransferDistInput`,
+  `Cslib.Crypto.Protocols.MPC.Yao.encTransferDistInput`
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.Yao.isPPT_oneSidedTransferEnv`,
-  `Cslib.Crypto.Protocols.MPC.Yao.isPPT_transferEnv`
+  `Cslib.Crypto.Protocols.MPC.Yao.isPPT_transferEnv`,
+  `Cslib.Crypto.Protocols.MPC.Yao.isPPTOn_oneSidedTransferDistinguisher`,
+  `Cslib.Crypto.Protocols.MPC.Yao.isPPTOn_transferDistinguisher`
 * `Cslib.Crypto.Protocols.MPC.Yao.eval_batchOTGame_oneSidedTransferEnv`,
   `Cslib.Crypto.Protocols.MPC.Yao.eval_batchOTGame_transferEnv`
 * `Cslib.Crypto.Protocols.MPC.Yao.composedOneSidedFamily_semiHonestSecure_garbler`,
@@ -1165,6 +1169,227 @@ theorem eval_batchOTGame_transferEnv (c : ℕ → Params G)
       simp only [transferEnv, transferDistinguisher, roundDistinguisher, kernelProg,
         transferEnvStateDecoder.decode_enc, inputOfState_ofFn, pure_bind]
       exact congrArg (Z.guess n d st) (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl))
+
+/-! ### Direct uniform PPT certificates for transfer distinguishers -/
+
+/-- Bundled input to `oneSidedTransferDistinguisher` and `transferDistinguisher` at security
+parameter `secParam`, setup description `desc`, outer Yao inputs `inputs` and coins `coins`,
+environment state `envState`, and batched-OT views/outputs `(otViews, otOutputs)`. -/
+structure TransferDistInput (c : ℕ → Params G) (sc₂ : (n : ℕ) → (d : Desc) → Schedule 2 (spec₂ n d))
+    (Coins₂ : (n : ℕ) → (d : Desc) → Fin 2 → Type) (I : Finset (Fin 2)) where
+  /-- The security parameter. -/
+  secParam : ℕ
+  /-- The public setup description of the batched-OT family. -/
+  desc : Desc
+  /-- The garbler and evaluator inputs. -/
+  inputs : (i : Fin 2) → Input (c secParam) i
+  /-- The outer Yao protocol coins (the garbler's coins and unit for the evaluator). -/
+  coins : (i : Fin 2) → Coins i
+  /-- The environment's saved state. -/
+  envState : List Bool
+  /-- The corrupted coalition's views of the batched-OT subprotocol. -/
+  otViews : (s : subCoalition (Function.Embedding.refl (Fin 2)) I) →
+    PartyView ((batchOTSpec (c secParam).evaluatorLen (List Bool)).Query ())
+      (Coins₂ secParam desc) (sc₂ secParam desc) s
+  /-- Both parties' outputs from the batched-OT subprotocol. -/
+  otOutputs : (s : Fin 2) → (batchOTSpec (c secParam).evaluatorLen (List Bool)).Answer () s
+
+/-- Underlying product encoding of `TransferDistInput`'s serialized fields. -/
+private noncomputable abbrev encTransferDistFields (encDesc : Desc ↪ List Bool) :
+    (ℕ × Desc × ((i : Fin 2) → (inputEncoding G).Rep i) × List Bool × List Bool × List Bool ×
+      List Bool) ↪ List Bool :=
+  encProd encUnary (encProd encDesc (encProd (encDPi (inputEncoding G).enc)
+    (encProd encBits (encProd encBits (encProd encBits encBits)))))
+
+/-- Machine encoding of `TransferDistInput`: the security parameter, setup description, Yao inputs,
+garbler coins, environment state, and batched-OT views and outputs. -/
+noncomputable def encTransferDistInput (c : ℕ → Params G) (encDesc : Desc ↪ List Bool)
+    (coinsOT : PartyEncoding Desc 2 Coins₂)
+    (recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i) (I : Finset (Fin 2)) :
+    TransferDistInput c sc₂ Coins₂ I ↪ List Bool where
+  toFun x := encTransferDistFields (G := G) encDesc
+    (x.secParam, x.desc, fun i => (inputEncoding G).rep x.secParam (c x.secParam) i (x.inputs i),
+      x.coins 0, x.envState,
+      (batchOTViewEncoding c coinsOT recvOT).encCoalition x.secParam x.desc I
+        (fun s => x.otViews ⟨s.val, (subCoalition_refl I).symm ▸ s.property⟩),
+      (batchOTOutputEncoding c).encAll x.secParam x.desc x.otOutputs)
+  inj' := by
+    rintro ⟨n₁, d₁, x₁, r₁, st₁, v₁, o₁⟩ ⟨n₂, d₂, x₂, r₂, st₂, v₂, o₂⟩ h
+    have h' := (encTransferDistFields (G := G) encDesc).injective h
+    obtain ⟨hn, h₁⟩ := Prod.mk.inj h'
+    subst hn
+    obtain ⟨hd, h₂⟩ := Prod.mk.inj h₁
+    subst hd
+    obtain ⟨hx, h₃⟩ := Prod.mk.inj h₂
+    obtain ⟨hr0, h₄⟩ := Prod.mk.inj h₃
+    obtain ⟨hst, h₅⟩ := Prod.mk.inj h₄
+    obtain ⟨hv, ho⟩ := Prod.mk.inj h₅
+    subst hst
+    have hxin : x₁ = x₂ := funext fun i =>
+      ((inputEncoding G).rep n₁ (c n₁) i).injective (congrFun hx i)
+    have hr : r₁ = r₂ := funext fun i => by
+      fin_cases i
+      · exact hr0
+      · change (r₁ 1 : Unit) = (r₂ 1 : Unit)
+        rfl
+    have hviews : v₁ = v₂ := by
+      have hv' := ((batchOTViewEncoding c coinsOT recvOT).encCoalition n₁ d₁ I).injective hv
+      funext s
+      exact congrFun hv' ⟨s.val, mem_subCoalition.1 s.property⟩
+    have houts : o₁ = o₂ := ((batchOTOutputEncoding c).encAll n₁ d₁).injective ho
+    subst hxin hr hviews houts
+    rfl
+
+private def guessInputOfTransferDist (c : ℕ → Params G)
+    (OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
+    (I : Finset (Fin 2)) (x : TransferDistInput c sc₂ Coins₂ I) :
+    GuessInput (batchOTFamily c OT) I :=
+  let msg := garblerMessage G x.secParam (c x.secParam) (x.inputs 0) (x.coins 0)
+  ⟨x.secParam, x.desc,
+    encTransferEnvState ⟨x.envState, List.ofFn (x.inputs 0), List.ofFn (x.inputs 1),
+      x.coins 0, msg.fn, msg.labels, msg.decInfo⟩,
+    fun s => x.otViews ⟨s.val, (subCoalition_refl I).symm ▸ s.property⟩,
+    x.otOutputs⟩
+
+private theorem guessInputOfTransferDist_polyTime {encFn : Fn ↪ List Bool} {c : ℕ → Params G}
+    (OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
+    {encDesc : Desc ↪ List Bool} {coinsOT : PartyEncoding Desc 2 Coins₂}
+    {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i} (I : Finset (Fin 2))
+    (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn)) :
+    ComputableInPolyTime (guessInputOfTransferDist c OT I)
+      (encTransferDistInput c encDesc coinsOT recvOT I)
+      (encGuessInput (batchOTEncoding (OT := OT) c encDesc coinsOT recvOT)) := by
+  let E_in := encTransferDistInput c encDesc coinsOT recvOT I
+  let E_ot := batchOTEncoding (OT := OT) c encDesc coinsOT recvOT
+  have hfields : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I =>
+      (x.secParam, x.desc, fun i => (inputEncoding G).rep x.secParam (c x.secParam) i (x.inputs i),
+        x.coins 0, x.envState,
+        (batchOTViewEncoding c coinsOT recvOT).encCoalition x.secParam x.desc I
+          (fun s => x.otViews ⟨s.val, (subCoalition_refl I).symm ▸ s.property⟩),
+        (batchOTOutputEncoding c).encAll x.secParam x.desc x.otOutputs))
+      E_in (encTransferDistFields (G := G) encDesc) :=
+    .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I => x.secParam)
+      E_in encUnary := hfields.fst'
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I => x.desc)
+      E_in encDesc := hfields.snd'.fst'
+  have hin : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I =>
+      fun i => (inputEncoding G).rep x.secParam (c x.secParam) i (x.inputs i))
+      E_in (encDPi (inputEncoding G).enc) := hfields.snd'.snd'.fst'
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I => List.ofFn (x.inputs 0))
+      E_in encBits := (ComputableInPolyTime.dpi_apply (inputEncoding G).enc 0).comp hin
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I => List.ofFn (x.inputs 1))
+      E_in encBits := (ComputableInPolyTime.dpi_apply (inputEncoding G).enc 1).comp hin
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I => x.coins 0)
+      E_in encBits := hfields.snd'.snd'.snd'.fst'
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I => x.envState)
+      E_in encBits := hfields.snd'.snd'.snd'.snd'.fst'
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I =>
+      (batchOTViewEncoding c coinsOT recvOT).encCoalition x.secParam x.desc I
+        (fun s => x.otViews ⟨s.val, (subCoalition_refl I).symm ▸ s.property⟩))
+      E_in encBits := hfields.snd'.snd'.snd'.snd'.snd'.fst'
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I =>
+      (batchOTOutputEncoding c).encAll x.secParam x.desc x.otOutputs)
+      E_in encBits := hfields.snd'.snd'.snd'.snd'.snd'.snd'
+  have := heff.gb
+  have := heff.inLen
+  have _ : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I =>
+      (c x.secParam).evaluatorLen) E_in encUnary :=
+    encParams_evaluatorLen_polyTime (by polytime) heff.inLen
+  have hprep : ComputableInPolyTime (fun x : TransferDistInput c sc₂ Coins₂ I =>
+      (x.secParam, x.desc,
+        encTransferEnvState ⟨x.envState, List.ofFn (x.inputs 0), List.ofFn (x.inputs 1),
+          x.coins 0, (G.gb x.secParam (c x.secParam).fn (x.coins 0)).fn,
+          (garblerMsgAndOffers (G.gb x.secParam (c x.secParam).fn (x.coins 0))
+            (G.inLen (c x.secParam).fn) (c x.secParam).garblerLen (c x.secParam).evaluatorLen
+            (List.ofFn (x.inputs 0))).1,
+          (G.gb x.secParam (c x.secParam).fn (x.coins 0)).decInfo⟩,
+        (batchOTViewEncoding c coinsOT recvOT).encCoalition x.secParam x.desc I
+          (fun s => x.otViews ⟨s.val, (subCoalition_refl I).symm ▸ s.property⟩),
+        (batchOTOutputEncoding c).encAll x.secParam x.desc x.otOutputs))
+      E_in (encGuessInputFields E_ot) := by polytime
+  refine hprep.of_enc_eq fun x => ?_
+  rw [encGuessInput_apply E_ot]
+  refine congrArg (encGuessInputFields E_ot)
+    (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ (Prod.ext rfl rfl))))
+  have hlbl := congrArg Prod.fst
+    (garblerMsgAndOffers_ofFn x.secParam (c x.secParam) (x.inputs 0) (x.coins 0))
+  dsimp only [guessInputOfTransferDist]
+  rw [hlbl]
+  rfl
+
+private theorem coinTuple_eq (r : (i : Fin 2) → Coins i) : coinTuple (r 0) = r := by
+  funext i
+  fin_cases i
+  · rfl
+  · change (() : Unit) = r 1
+    rfl
+
+private theorem inputOfState_transferDist (c : ℕ → Params G) (I : Finset (Fin 2))
+    (x : TransferDistInput c sc₂ Coins₂ I) :
+    inputOfState (c x.secParam) ⟨x.envState, List.ofFn (x.inputs 0), List.ofFn (x.inputs 1),
+      x.coins 0, (garblerMessage G x.secParam (c x.secParam) (x.inputs 0) (x.coins 0)).fn,
+      (garblerMessage G x.secParam (c x.secParam) (x.inputs 0) (x.coins 0)).labels,
+      (garblerMessage G x.secParam (c x.secParam) (x.inputs 0) (x.coins 0)).decInfo⟩ = x.inputs :=
+  inputOfState_ofFn (c x.secParam) _ _ _ _ _ x.inputs
+
+/-- **Direct uniform strict-PPT certificate for `oneSidedTransferDistinguisher`**: holds for every
+coalition `I : Finset (Fin 2)` and every placeholder simulator family `S₂` whenever
+`G.IsEfficient encFn`, `c` is polynomial time, and `Z` is PPT for `composedOneSidedEncoding`. -/
+theorem isPPTOn_oneSidedTransferDistinguisher {encFn : Fn ↪ List Bool} {c : ℕ → Params G}
+    (OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
+    (S₂ : (n : ℕ) → (d : Desc) → (_ : Unit) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (sc₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ())
+        (Coins₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()) J)
+    {I : Finset (Fin 2)} {encDesc : Desc ↪ List Bool}
+    {coinsOT : PartyEncoding Desc 2 Coins₂}
+    {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i}
+    {Z : Environment (composedOneSidedFamily G c OT) I}
+    (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hZ : Z.IsPPT (composedOneSidedEncoding G c encDesc coinsOT recvOT)) :
+    IsPPTOn (encTransferDistInput c encDesc coinsOT recvOT I) encBool
+      fun x => oneSidedTransferDistinguisher x.secParam (c x.secParam) (S₂ x.secParam x.desc) I
+        x.inputs x.coins (Z.guess x.secParam x.desc x.envState) (x.otViews, x.otOutputs) :=
+  ((isPPT_oneSidedTransferEnv heff hc hZ).guess.preprocess
+    (guessInputOfTransferDist_polyTime OT I heff hc)).congr fun x => by
+    simp only [guessInputOfTransferDist, oneSidedTransferEnv, oneSidedTransferDistinguisher,
+      roundDistinguisher, kernelProg, transferEnvStateDecoder.decode_enc,
+      inputOfState_transferDist, coinTuple_eq, pure_bind]
+    exact congrArg ProbComp.eval (congrArg (Z.guess x.secParam x.desc x.envState)
+      (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl)))
+
+/-- **Direct uniform strict-PPT certificate for `transferDistinguisher`**: holds for every
+coalition `I : Finset (Fin 2)` and every placeholder simulator family `S₂` whenever
+`G.IsEfficient encFn`, `c` is polynomial time, and `Z` is PPT for `composedEncoding`. -/
+theorem isPPTOn_transferDistinguisher {encFn : Fn ↪ List Bool} {c : ℕ → Params G}
+    (OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
+      ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
+    (S₂ : (n : ℕ) → (d : Desc) → (_ : Unit) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (sc₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ())
+        (Coins₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()) J)
+    {I : Finset (Fin 2)} {encDesc : Desc ↪ List Bool}
+    {coinsOT : PartyEncoding Desc 2 Coins₂}
+    {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i}
+    {Z : Environment (composedFamily G c OT) I}
+    (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hZ : Z.IsPPT (composedEncoding G c encDesc coinsOT recvOT)) :
+    IsPPTOn (encTransferDistInput c encDesc coinsOT recvOT I) encBool
+      fun x => transferDistinguisher x.secParam (c x.secParam) (S₂ x.secParam x.desc) I
+        x.inputs x.coins (Z.guess x.secParam x.desc x.envState) (x.otViews, x.otOutputs) :=
+  ((isPPT_transferEnv heff hc hZ).guess.preprocess
+    (guessInputOfTransferDist_polyTime OT I heff hc)).congr fun x => by
+    simp only [guessInputOfTransferDist, transferEnv, transferDistinguisher, roundDistinguisher,
+      kernelProg, transferEnvStateDecoder.decode_enc, inputOfState_transferDist, coinTuple_eq,
+      pure_bind]
+    exact congrArg ProbComp.eval (congrArg (Z.guess x.secParam x.desc x.envState)
+      (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl)))
 
 end TransferReductions
 

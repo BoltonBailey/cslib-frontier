@@ -105,6 +105,9 @@ world, giving `advantage_ddhOTReceiverGame_le` (`≤ ddhAdv + 9 / 2 ^ n`).
   most the DDH advantage of `ddhOTReceiverToDDHDistinguisher Z` plus `9 / 2 ^ n`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_ddhOTReceiverToDDHDistinguisher`: the reduction is
   uniform strict PPT.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_ddhOTReduction`: direct uniform strict-PPT certificate
+  for `ddhOTReduction` at exponent law `Nat.cast <$> F.sampleExp n d` with
+  `F.ddhOTCondReceiverDistinguisher`.
 
 ## References
 
@@ -853,5 +856,19 @@ theorem eval_ddhOTReceiverToDDHDistinguisher_eq_ddhOTReduction
   simp only [ddhOTReceiverToDDHDistinguisher, ProbComp.eval_bind]
   refine congrArg (PMF.bind _) (funext fun c => ?_)
   exact (F.eval_ddhOTReduction_condReceiver_eq n d c.inputs (Z.guess n d c.state) u v w).symm
+
+/-- Direct uniform strict-PPT certificate for `ddhOTReduction` composed with `Z.choose`,
+`F.ddhOTCondReceiverDistinguisher`, and the exponent law `Nat.cast <$> F.sampleExp n d`. -/
+theorem isPPT_ddhOTReduction {Z : Environment F.ddhOTProbFamily {1}}
+    (hZ : Z.IsPPT F.ddhOTEncoding) :
+    DDHDistinguisher.IsPPT (F := F) (fun n d u v w => do
+      let c ← Z.choose n d
+      ddhOTReduction (F.generator d) (F.order d) c.inputs
+        (F.ddhOTCondReceiverDistinguisher n d (Z.guess n d c.state))
+        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w) :=
+  (F.isPPT_ddhOTReceiverToDDHDistinguisher hZ).congr fun x => by
+    simpa only [ProbComp.eval_bind] using
+      F.eval_ddhOTReceiverToDDHDistinguisher_eq_ddhOTReduction Z x.secParam x.groupParameters
+        x.leftPublic x.rightPublic x.candidateShared
 
 end Cslib.Crypto.PrimeOrderGroupFamily

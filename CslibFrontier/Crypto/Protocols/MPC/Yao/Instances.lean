@@ -45,6 +45,13 @@ this library's variant of `Garble1` of [BellareHoangRogaway2012], and half-gates
 scheme of [ZahurRosulekEvans2015] with the differences that
 `CircularCorrelationRobust.prvSim_halfGates` lists.
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.Yao.PointPermuteYaoViewInput`,
+  `Cslib.Crypto.Protocols.MPC.Yao.encPointPermuteYaoViewInput`: bundled typed garbled-circuit
+  view input and machine encoding for `MPC.yaoEvaluatorDistinguisher` and
+  `MPC.yaoBothEvaluatorDistinguisher` over `PointPermute.scheme`.
+
 ## Main results
 
 * `Cslib.Crypto.PseudorandomFunction.yaoOneSidedHybridSemiHonestSecure_pointPermute`
@@ -57,6 +64,10 @@ scheme of [ZahurRosulekEvans2015] with the differences that
   `Yao.oneSidedEvaluatorToPrvSim` and `Yao.evaluatorToPrvSim` over `PointPermute.scheme` to the
   typed per-instance distinguishers `MPC.yaoEvaluatorDistinguisher` and
   `MPC.yaoBothEvaluatorDistinguisher`.
+* `Cslib.Crypto.Protocols.MPC.Yao.isPPTOn_yaoEvaluatorDistinguisher`,
+  `Cslib.Crypto.Protocols.MPC.Yao.isPPTOn_yaoBothEvaluatorDistinguisher`: direct uniform
+  strict-PPT certificates for `MPC.yaoEvaluatorDistinguisher` and
+  `MPC.yaoBothEvaluatorDistinguisher` on `PointPermuteYaoViewInput`.
 
 ## References
 
@@ -462,6 +473,220 @@ theorem eval_prvSimExperiment_evaluatorToPrvSim_pointPermute
         (congrArg (viewOfPrvView c (ch.inputs 1))
           (congrArg (PointPermute.viewWord k _) (congrArg _ (garblingView_mk_append V))))) rfl)) b
   cases b <;> simpa only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind] using hbody
+
+/-! ### Direct uniform PPT certificates for typed Yao evaluator distinguishers -/
+
+private theorem pointPermute_viewWord_injective (k : ℕ) (f : ValidCircuit) :
+    Function.Injective (PointPermute.viewWord k (ConventionalCircuit.toCircuit f).topology) := by
+  let τ := (ConventionalCircuit.toCircuit f).topology
+  have hlabel {a b : BitString (k + 1) × Bool} (hab : labelBits a = labelBits b) : a = b := by
+    simp only [labelBits_apply] at hab
+    obtain ⟨h1, h2⟩ := List.append_inj hab (by simp)
+    exact Prod.ext (List.ofFn_injective h1) (by simpa using h2)
+  intro V₁ V₂ h
+  obtain ⟨hfn, hin, hdec⟩ := PrvView.mk.inj h
+  have hdec' : V₁.decoding = V₂.decoding := List.ofFn_injective hdec
+  have hin' : V₁.input = V₂.input := funext fun i => by
+    have hi := congrArg (BitString.listRow (k + 2) i) hin
+    rw [BitString.listRow_flatten_ofFn _ (fun _ => length_labelBits _) i,
+      BitString.listRow_flatten_ofFn _ (fun _ => length_labelBits _) i] at hi
+    exact hlabel hi
+  have hbody : PointPermute.encodeBody k τ V₁.table = PointPermute.encodeBody k τ V₂.table :=
+    (Prod.mk.inj (PointPermute.encFn.injective hfn)).2
+  let w := PointPermute.wireWidth f.val.n (ConventionalCircuit.toCircuit f).size
+  have htable : V₁.table = V₂.table := funext fun ⟨g, ρ⟩ => by
+    have hgateLen (V : Garbling.View τ (BitString (k + 1)))
+        (g' : Fin (ConventionalCircuit.toCircuit f).size) :
+        ((List.ofFn fun a => BitString.lowBits w ((τ.wires g' a).toNat + 1)).flatten ++
+          (List.ofFn fun i : Fin (2 ^ τ.arity g') =>
+            labelBits (V.table (PointPermute.rowOf τ g' i))).flatten).length =
+          2 * w + 4 * (k + 2) := by
+      have har : τ.arity g' = 2 := ConventionalCircuit.arity_topology_toCircuit f g'
+      simp only [List.length_append, List.length_flatten, List.map_ofFn, Function.comp_def,
+        BitString.length_lowBits, length_labelBits, List.sum_ofFn, Finset.sum_const,
+        Finset.card_fin, smul_eq_mul, har]
+      norm_num
+    have hg := congrArg (BitString.listRow (2 * w + 4 * (k + 2)) g) hbody
+    dsimp only [PointPermute.encodeBody] at hg
+    rw [BitString.listRow_flatten_ofFn _ (hgateLen V₁) g,
+      BitString.listRow_flatten_ofFn _ (hgateLen V₂) g] at hg
+    have hhar : τ.arity g = 2 := ConventionalCircuit.arity_topology_toCircuit f g
+    have hrows := (List.append_inj hg rfl).2
+    have hidx : PointPermute.rowIndex ρ < 2 ^ τ.arity g :=
+      (PointPermute.rowIndex_lt_four hhar ρ).trans_eq (by rw [hhar]; norm_num)
+    let i₀ : Fin (2 ^ τ.arity g) := ⟨PointPermute.rowIndex ρ, hidx⟩
+    have hr := congrArg (BitString.listRow (k + 2) i₀) hrows
+    rw [BitString.listRow_flatten_ofFn _ (fun _ => length_labelBits _) i₀,
+      BitString.listRow_flatten_ofFn _ (fun _ => length_labelBits _) i₀] at hr
+    have heq := hlabel hr
+    have hrowEq : PointPermute.rowOf τ g i₀ = ⟨g, ρ⟩ :=
+      Sigma.ext rfl (heq_of_eq (PointPermute.testBit_rowIndex_of_eq_two hhar ρ))
+    simpa only [hrowEq] using heq
+  cases V₁
+  cases V₂
+  cases htable
+  cases hin'
+  cases hdec'
+  rfl
+
+private def castPointPermuteView {prf : List Bool → List Bool → List Bool}
+    (c : Params (PointPermute.scheme prf)) (k : ℕ)
+    (V : Garbling.View (pointPermuteSplitCircuit c).topology (BitString (k + 1))) :
+    Garbling.View (ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)) :=
+  Eq.rec (motive := fun m (hm : c.fn.val.n = m) =>
+      Garbling.View (hm ▸ ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)) →
+      Garbling.View (ConventionalCircuit.toCircuit c.fn).topology (BitString (k + 1)))
+    id (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n).symm V
+
+private theorem castPointPermuteView_injective {prf : List Bool → List Bool → List Bool}
+    (c : Params (PointPermute.scheme prf)) (k : ℕ) :
+    Function.Injective (castPointPermuteView c k) := by
+  have haux : ∀ {N M m : ℕ} (h : N = M)
+      (C : Circuits.Circuit (Circuits.fullSignature 2 Bool) N m),
+      Function.Injective (Eq.rec (motive := fun n (hn : N = n) =>
+        Garbling.View (hn ▸ C).topology (BitString (k + 1)) →
+        Garbling.View C.topology (BitString (k + 1))) id h) := by
+    intro N M m h C
+    subst h
+    exact Function.injective_id
+  exact haux
+    (Nat.add_sub_of_le c.garblerLen_le : c.garblerLen + c.evaluatorLen = c.fn.val.n).symm
+    (ConventionalCircuit.toCircuit c.fn)
+
+/-- Bundled typed view input for `MPC.yaoEvaluatorDistinguisher` and
+`MPC.yaoBothEvaluatorDistinguisher` over `PointPermute.scheme`. -/
+structure PointPermuteYaoViewInput where
+  /-- The security parameter `k`. -/
+  secParam : ℕ
+  /-- The valid conventional circuit being garbled. -/
+  fn : ValidCircuit
+  /-- The number of garbler input wires. -/
+  garblerLen : ℕ
+  /-- Proof that `garblerLen` does not exceed the circuit's input width. -/
+  garblerLen_le : garblerLen ≤ fn.val.n
+  /-- The word-level environment's saved state. -/
+  envState : List Bool
+  /-- The evaluator's input bits. -/
+  evaluatorInput : BitString (fn.val.n - garblerLen)
+  /-- The evaluated circuit output bits. -/
+  output : BitString fn.val.m
+  /-- The typed garbled-circuit view of `pointPermuteSplitCircuit`. -/
+  view : Garbling.View
+    ((Nat.add_sub_of_le garblerLen_le :
+        garblerLen + (fn.val.n - garblerLen) = fn.val.n).symm ▸
+      ConventionalCircuit.toCircuit fn).topology
+    (BitString (secParam + 1))
+
+/-- View a `PointPermuteYaoViewInput`'s circuit parameters as `Params (PointPermute.scheme prf)`. -/
+@[expose] def PointPermuteYaoViewInput.params (x : PointPermuteYaoViewInput)
+    (prf : List Bool → List Bool → List Bool) : Params (PointPermute.scheme prf) :=
+  ⟨x.fn, x.garblerLen, x.garblerLen_le⟩
+
+/-- Machine encoding of `PointPermuteYaoViewInput`: aligns directly with the guessing-stage input
+encoding of `Yao.oneSidedEvaluatorToPrvSim` and `Yao.evaluatorToPrvSim` via
+`PointPermute.viewWord`. -/
+noncomputable def encPointPermuteYaoViewInput (prf : List Bool → List Bool → List Bool) :
+    PointPermuteYaoViewInput ↪ List Bool where
+  toFun x := encProd encUnary (encProd
+      (encReductionState (G := PointPermute.scheme prf) encValidCircuit)
+      (encSilentOption encPrvView))
+    (x.secParam, ⟨x.params prf, x.envState, List.ofFn x.evaluatorInput, List.ofFn x.output⟩,
+      some (PointPermute.viewWord x.secParam (ConventionalCircuit.toCircuit x.fn).topology
+        (castPointPermuteView (x.params prf) x.secParam x.view)))
+  inj' := by
+    rintro ⟨k₁, f₁, g₁, hg₁, st₁, x₁, y₁, V₁⟩ ⟨k₂, f₂, g₂, hg₂, st₂, x₂, y₂, V₂⟩ h
+    have h' := (encProd encUnary (encProd
+      (encReductionState (G := PointPermute.scheme prf) encValidCircuit)
+      (encSilentOption encPrvView))).injective h
+    obtain ⟨hk, hrest⟩ := Prod.mk.inj h'
+    subst hk
+    obtain ⟨hst, hV⟩ := Prod.mk.inj hrest
+    obtain ⟨hc, rfl, hx, hy⟩ := ReductionState.mk.inj hst
+    have hf : f₁ = f₂ := congrArg Params.fn hc
+    have hg : g₁ = g₂ := congrArg Params.garblerLen hc
+    subst hf hg
+    obtain rfl : x₁ = x₂ := List.ofFn_injective hx
+    obtain rfl : y₁ = y₂ := List.ofFn_injective hy
+    have hV' := castPointPermuteView_injective (prf := prf) ⟨f₁, g₁, hg₁⟩ k₁
+      (pointPermute_viewWord_injective k₁ f₁ (Option.some.inj hV))
+    subst hV'
+    rfl
+
+private def defaultPointPermuteParams (prf : List Bool → List Bool → List Bool) :
+    Params (PointPermute.scheme prf) :=
+  ⟨⟨⟨2, 1, 1, fun _ => 1, fun _ => 2, fun _ _ _ => false⟩, by decide⟩, 1, show 1 ≤ 2 by decide⟩
+
+private noncomputable def pointPermuteYaoViewToGuess (prf : List Bool → List Bool → List Bool)
+    (x : PointPermuteYaoViewInput) :
+    ℕ × ReductionState (PointPermute.scheme prf) × Option PrvView :=
+  (x.secParam, ⟨x.params prf, x.envState, List.ofFn x.evaluatorInput, List.ofFn x.output⟩,
+    some (PointPermute.viewWord x.secParam (ConventionalCircuit.toCircuit x.fn).topology
+      (castPointPermuteView (x.params prf) x.secParam x.view)))
+
+private theorem isPPTOn_pointPermuteYaoView_of_adv {prf : List Bool → List Bool → List Bool}
+    {A : ℕ → PrvSimAdversary ValidCircuit (ReductionState (PointPermute.scheme prf))}
+    (hA : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit)
+      (encSilentOption encPrvView) encBool
+      (encReductionState (G := PointPermute.scheme prf) encValidCircuit) A)
+    {f : PointPermuteYaoViewInput → ProbComp Bool}
+    (heq : ∀ x, let p := pointPermuteYaoViewToGuess prf x
+      ProbComp.eval (A p.1 |>.guess p.2.1 p.2.2) = ProbComp.eval (f x)) :
+    IsPPTOn (encPointPermuteYaoViewInput prf) encBool f :=
+  (hA.guess.preprocess (ComputableInPolyTime.of_eq (f := pointPermuteYaoViewToGuess prf)
+    (encIn := encPointPermuteYaoViewInput prf) fun _ => rfl)).congr heq
+
+private theorem ofList_ofFn_evaluatorInput (prf : List Bool → List Bool → List Bool)
+    (x : PointPermuteYaoViewInput) :
+    BitString.ofList (x.params prf).evaluatorLen (List.ofFn x.evaluatorInput) = x.evaluatorInput :=
+  BitString.ofList_ofFn x.evaluatorInput
+
+/-- **Direct uniform strict-PPT certificate for `MPC.yaoEvaluatorDistinguisher`**: over
+`PointPermute.scheme prf`, the typed one-sided Yao evaluator distinguisher induced by any PPT
+word-level environment `Z` is uniform strict PPT on `encPointPermuteYaoViewInput prf`. -/
+theorem isPPTOn_yaoEvaluatorDistinguisher {prf : List Bool → List Bool → List Bool}
+    {Z : Environment (oneSidedFamily (PointPermute.scheme prf)) {1}}
+    (hZ : Z.IsPPT (oneSidedEncoding (PointPermute.scheme prf) encValidCircuit)) :
+    IsPPTOn (encPointPermuteYaoViewInput prf) encBool
+      fun x => yaoEvaluatorDistinguisher (pointPermuteSplitCircuit (x.params prf)) x.evaluatorInput
+        x.output (pointPermuteOneSidedTypedDistinguisher x.secParam (x.params prf) x.envState Z)
+        x.view :=
+  isPPTOn_pointPermuteYaoView_of_adv
+    (isPPT_oneSidedEvaluatorToPrvSim (G := PointPermute.scheme prf) (encFn := encValidCircuit)
+      (samp := fun _ => pure (defaultPointPermuteParams prf))
+      circuitData_polyTime.fst' evalCirc_polyTime
+      (ComputableInPolyTime.const (defaultPointPermuteParams prf)).isPPTOn hZ) fun x => by
+    simp only [pointPermuteYaoViewToGuess, oneSidedEvaluatorToPrvSim, yaoEvaluatorDistinguisher,
+      pointPermuteOneSidedTypedDistinguisher, singletonView, MPC.evaluatorView, yaoOutputs,
+      Option.getD_some, ofList_ofFn_evaluatorInput, castPointPermuteView]
+    exact congrArg ProbComp.eval (congrArg (Z.guess x.secParam (x.params prf) x.envState)
+      (Prod.ext (congrArg singletonView
+        (congrArg (oneSidedViewOfPrvView (x.params prf) x.evaluatorInput)
+          (congrArg (PointPermute.viewWord x.secParam _)
+            (congrArg _ (garblingView_mk_append x.view).symm)))) rfl))
+
+/-- **Direct uniform strict-PPT certificate for `MPC.yaoBothEvaluatorDistinguisher`**: over
+`PointPermute.scheme prf`, the typed two-output Yao evaluator distinguisher induced by any PPT
+word-level environment `Z` is uniform strict PPT on `encPointPermuteYaoViewInput prf`. -/
+theorem isPPTOn_yaoBothEvaluatorDistinguisher {prf : List Bool → List Bool → List Bool}
+    {Z : Environment (Yao.family (PointPermute.scheme prf)) {1}}
+    (hZ : Z.IsPPT (Yao.encoding (PointPermute.scheme prf) encValidCircuit)) :
+    IsPPTOn (encPointPermuteYaoViewInput prf) encBool
+      fun x => yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit (x.params prf))
+        x.evaluatorInput x.output
+        (pointPermuteBothTypedDistinguisher x.secParam (x.params prf) x.envState Z) x.view :=
+  isPPTOn_pointPermuteYaoView_of_adv
+    (isPPT_evaluatorToPrvSim (G := PointPermute.scheme prf) (encFn := encValidCircuit)
+      (samp := fun _ => pure (defaultPointPermuteParams prf))
+      circuitData_polyTime.fst' evalCirc_polyTime
+      (ComputableInPolyTime.const (defaultPointPermuteParams prf)).isPPTOn hZ) fun x => by
+    simp only [pointPermuteYaoViewToGuess, evaluatorToPrvSim, yaoBothEvaluatorDistinguisher,
+      pointPermuteBothTypedDistinguisher, singletonView, evaluatorBothView,
+      Schedule.Received.split_append, MPC.evaluatorView, Option.getD_some,
+      ofList_ofFn_evaluatorInput, castPointPermuteView]
+    exact congrArg ProbComp.eval (congrArg (Z.guess x.secParam (x.params prf) x.envState)
+      (Prod.ext (congrArg singletonView (congrArg (viewOfPrvView (x.params prf) x.evaluatorInput)
+        (congrArg (PointPermute.viewWord x.secParam _)
+          (congrArg _ (garblingView_mk_append x.view).symm)))) rfl))
 
 end Protocols.MPC.Yao
 
