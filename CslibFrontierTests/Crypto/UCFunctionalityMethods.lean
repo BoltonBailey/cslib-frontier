@@ -14,8 +14,9 @@ import Mathlib.Tactic.FinCases
 /-!
 # Tests for ideal functionality method notation
 
-The commitment client wires six typed methods to the native UC ports and checks complete
-agreement with `fcomVal`. The remaining tests check ordinary Lean expansions and role resolution.
+The commitment example generates handlers for existing ports and proves equality with `fcomVal`.
+The `Generated` tests also derive the message types. The `Roles` tests check ordinary Lean
+expansions and role resolution.
 -/
 
 set_option linter.privateModule false
@@ -30,42 +31,28 @@ namespace Commitment
 private def receiver (committer : Fin 2) : Fin 2 :=
   if committer = 0 then 1 else 0
 
-section
-
-variable {Value : Type} (committer : Fin 2)
-
-functionality Box where
+functionality Box (committer : Fin 2) (Value : Type) where
   parties indexed by 2
   state ValComState Value
+  party (ValComInput Value) → Option (ValComOutput Value)
+  backdoor CommitmentBackdoor → (Option (ValComOutput Value))
   initial := fun _ _ => pure .idle
   | commit (value : Value) from (committer) : Unit := do
     if let .idle := ← get then set (ValComState.committed value false)
-  | openCommitment from (committer) : Unit :=
+  | openCommitment as .openCom from (committer) : Unit :=
     modify ValComState.applyOpen
-  | poll from (receiver committer) : Option (ValComOutput Value) := do
+  | poll as .query from (receiver committer) : Option (ValComOutput Value) := do
     return (← get).receiverView
-  | status from adversary : Option (ValComOutput Value) := do
+  | query from adversary : Option (ValComOutput Value) := do
     return (← get).backdoorView
-  | releaseReceipt from adversary : Unit :=
+  | deliverCommit from adversary : Option (ValComOutput Value) := do
     modify ValComState.applyDeliverCommit
-  | releaseOpening from adversary : Unit := do
+    return none
+  | deliverOpen from adversary : Option (ValComOutput Value) := do
     if let some opened := (← get).applyDeliverOpen then set opened
+    return none
 
-end
-
-private def ideal (committer : Fin 2) (Value : Type) :
-    IdealFunctionality 2 (ValComInput Value) (ValComOutput Value)
-      CommitmentBackdoor (Option (ValComOutput Value)) where
-  State := ValComState Value
-  init := Box.init
-  onInput caller
-    | .commit value => (Box.commit committer value).invoke caller (fun _ => none)
-    | .openCom => (Box.openCommitment committer).invoke caller (fun _ => none)
-    | .query => (Box.poll committer).invoke caller id
-  onBackdoor
-    | .query => Box.status
-    | .deliverCommit => (fun _ => none) <$> Box.releaseReceipt
-    | .deliverOpen => (fun _ => none) <$> Box.releaseOpening
+open Box (ideal)
 
 /-- The full ideal functionality agrees with `fcomVal` for every initial configuration and
 state, including unauthorized party inputs and premature backdoor deliveries. -/
@@ -79,10 +66,10 @@ private theorem ideal_eq_fcomVal (committer : Fin 2) (Value : Type) :
     cases request with
     | query | deliverCommit => rfl
     | deliverOpen =>
-      change ((fun _ => none) <$> Box.releaseOpening).run state =
+      change (Box.deliverOpen committer Value).run state =
         pure (state.stepBackdoor .deliverOpen)
       cases h : state.applyDeliverOpen <;>
-        simp [Box.releaseOpening, ValComState.stepBackdoor, h]
+        simp [Box.deliverOpen, ValComState.stepBackdoor, h]
 
 -- A corrupted receiver can reach its own party port but cannot commit as the sender.
 private example (value : Nat) :
@@ -94,6 +81,64 @@ private example (value : Nat) :
   ⟨ideal_eq_fcomVal 0 Nat, rfl⟩
 
 end Commitment
+
+namespace Generated
+
+functionality Mailbox (M : Type) where
+  parties [Sender, Receiver]
+  state Option M
+  generate ports
+  initial := fun _ _ => pure none
+  | send (callerIndex : M) (replace : Bool) from Sender : Unit := do
+    if replace || (← get).isNone then set (some callerIndex)
+  | poll from Receiver : Option M := get
+  | ready from party caller : Bool := do
+    return caller = Receiver && (← get).isSome
+  | occupied from adversary : Bool := do return (← get).isSome
+  | reset from adversary : Unit := set (none : Option M)
+
+-- Even a payload called callerIndex cannot supply the caller. A pending poll gives no output.
+private example {M : Type} (x : M) :
+    let F := Mailbox.ideal M
+    (do
+      let _ ← F.onInput Mailbox.Receiver (.send x true)
+      let before ← F.onInput Mailbox.Receiver .poll
+      let _ ← F.onInput Mailbox.Sender (.send x false)
+      let after ← F.onInput Mailbox.Receiver .poll
+      let ready ← F.onInput Mailbox.Receiver .ready
+      let occupied ← F.onBackdoor .occupied
+      let ack ← F.onBackdoor .reset
+      pure (before, after, ready, occupied, ack)).run none =
+    pure ((none, some (.poll x), some (.ready true), .occupied true, .reset), none) := rfl
+
+functionality Sink where
+  parties [Writer]
+  state Nat
+  generate ports
+  initial := fun _ _ => pure 0
+  | write (x : Nat) from Writer : Unit := set x
+
+private example (x : Nat) :
+    (Sink.ideal.onInput Sink.Writer (.write x)).run (0 : Nat) = pure (none, x) := rfl
+
+/-- error: dispatch requires an initializer without extra arguments -/
+#guard_msgs in
+functionality MissingInit where
+  parties [Reader]
+  state Nat
+  generate ports
+  | read from Reader : Nat := get
+
+/-- error: expected one named payload per binder, e.g. (x : Bool) -/
+#guard_msgs in
+functionality Grouped where
+  parties [Writer]
+  state Nat
+  generate ports
+  initial := fun _ _ => pure 0
+  | write (x y : Nat) from Writer : Unit := set (x + y)
+
+end Generated
 
 namespace Roles
 
@@ -160,6 +205,14 @@ functionality ReservedRole where
   parties [Alice, adversary]
   state Nat
   | readState from Alice : Nat := get
+
+-- The count can depend on configuration even without an initializer or a party method.
+functionality Counter (n : ℕ) where
+  parties indexed by n
+  state Nat
+  | remaining from adversary : Nat := do return n - (← get)
+
+private example : (Counter.remaining 3).run 1 = pure (2, 1) := rfl
 
 /-- error: Type mismatch
   true

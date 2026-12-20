@@ -35,15 +35,17 @@ open scoped Cslib.Crypto.Protocols.UC.MethodSyntax
 functionality Gate where
   parties [Sender, Receiver]
   state SFEState 2 Bool
+  party (SFEInput Bool) → Option (SFEOutput Bool)
+  backdoor OTBackdoor → OTBackdoorReply
   initial := fun _ _ => pure {}
   /-- Record the caller's first input using the AND gate's write-once input rule. -/
-  | submit (bit : Bool) from party caller : Option (SFEOutput Bool) :=
+  | submit (bit : Bool) as .input from party caller : Option (SFEOutput Bool) :=
     (fsfe (fun x _ => x Sender && x Receiver)).onInput caller (.input bit)
   /-- Only the receiver learns the output or observes an abort. -/
-  | poll from Receiver : Option (SFEOutput Bool) :=
+  | poll as .query from Receiver : Option (SFEOutput Bool) :=
     (fsfe (fun x _ => x Sender && x Receiver)).onInput Receiver .query
   /-- Reveal input availability, delivery and abort flags to the scheduler. -/
-  | status from adversary : OTBackdoorReply := do
+  | status as .query from adversary : OTBackdoorReply := do
     let s ← get
     return .status ⟨(s.inputs Sender).isSome, (s.inputs Receiver).isSome,
       s.delivered Receiver, s.aborted⟩
@@ -62,16 +64,8 @@ end
 /-- One receiver-output AND gate with write-once inputs and adversarial delivery. Only party 1
 polls an output or observes abort. An abort after delivery cannot retract the answer. -/
 def functionality :
-    IdealFunctionality 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply where
-  State := SFEState 2 Bool
-  init := Gate.init
-  onInput caller
-    | .input bit => Gate.submit bit caller
-    | .query => Gate.poll.invoke caller id
-  onBackdoor
-    | .query => Gate.status
-    | .deliver => Gate.deliver
-    | .abort => Gate.abort
+    IdealFunctionality 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply :=
+  Gate.ideal
 
 end
 

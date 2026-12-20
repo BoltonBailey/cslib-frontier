@@ -244,7 +244,7 @@ private theorem receiverFalseInv_idealNet_step
       obtain rfl : i = 0 := Finset.mem_singleton.mp hi
       cases x with
       | input a =>
-        dsimp only [functionality, Gate.submit, fsfe, SFEState.input, StateT.run] at hy'
+        dsimp only [functionality, Gate.ideal, Gate.submit, fsfe, SFEState.input, StateT.run] at hy'
         split_ifs at hy' <;> refine hpure hy' ?_
         · simpa only [receiverFalseInv, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
         · exact hinv
@@ -256,13 +256,14 @@ private theorem receiverFalseInv_idealNet_step
     cases bq with
     | query => exact hpure hy' hinv
     | deliver =>
-      dsimp only [functionality, Gate.deliver, fsfe, SFEState.backdoor, StateT.run] at hy'
+      dsimp only [functionality, Gate.ideal, Gate.deliver, fsfe, SFEState.backdoor,
+        StateT.run] at hy'
       simp only [bind_pure_comp, map_pure] at hy'
       split_ifs at hy' with hdel <;> refine hpure hy' ?_
       · exact hinv.elim Or.inl fun ⟨h1, _⟩ => absurd hdel (by simp [SFEState.allSubmitted, h1])
       · exact hinv
     | abort =>
-      dsimp only [functionality, Gate.abort, fsfe, SFEState.backdoor, StateT.run] at hy'
+      dsimp only [functionality, Gate.ideal, Gate.abort, fsfe, SFEState.backdoor, StateT.run] at hy'
       split_ifs at hy' <;> (try simp only [bind_pure_comp, map_pure] at hy') <;>
         exact hpure hy' hinv
 
@@ -271,7 +272,7 @@ private theorem receiverFalseInv_party1_false (s : SFEState 2 Bool) (hinv : rece
       s'.inputs 1 = some false) ∧
     (∃ r, (functionality.onInput 1 .query).run s = pure (r, s) ∧ r ≠ some (.output true)) := by
   refine ⟨?_, _, rfl, ?_⟩
-  · dsimp only [functionality, Gate.submit, fsfe, SFEState.input, StateT.run]
+  · dsimp only [functionality, Gate.ideal, Gate.submit, fsfe, SFEState.input, StateT.run]
     split_ifs <;> refine ⟨_, rfl, ?_⟩
     · simp
     · rcases hinv with h1 | ⟨h1, _⟩ <;> simp_all
