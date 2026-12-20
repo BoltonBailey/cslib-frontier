@@ -288,56 +288,7 @@ theorem ham7_cyclic_dual_and_idempotents :
   have hfin : Module.finrank (ZMod 2) (cyclicCodeOfGen 7 ham7GenPoly) = 4 := by
     rw [finrank_cyclicCodeOfGen 7 ham7GenPoly hmon.ne_zero, hdeg]
   have hcyc : IsCyclicSubmodule (cyclicCodeOfGen 7 ham7GenPoly) :=
-    (isCyclicSubmodule_iff_existsUnique_monic_gen (by decide) _).mpr
-      ⟨ham7GenPoly, ⟨hmon, hdvd, rfl⟩, fun g' ⟨hg'm, hg'd, heq⟩ => by
-        have hfin' : Module.finrank (ZMod 2) (cyclicCodeOfGen 7 g') = 7 - g'.natDegree :=
-          finrank_cyclicCodeOfGen 7 g' hg'm.ne_zero
-        have hdeg_le : g'.natDegree ≤ 7 := by
-          have h1 := Polynomial.natDegree_le_of_dvd hg'd
-            (Polynomial.monic_X_pow_sub_C (1 : ZMod 2) (by decide)).ne_zero
-          have h2' : ((Polynomial.X : Polynomial (ZMod 2)) ^ 7 - 1).natDegree = 7 := by
-            simpa using Polynomial.natDegree_X_pow_sub_C (n := 7) (1 : ZMod 2)
-          rwa [h2'] at h1
-        have hdeg' : g'.natDegree = 3 := by
-          rw [← heq, hfin] at hfin'
-          omega
-        let c : Fin 7 → ZMod 2 := fun i => ham7GenPoly.coeff i.val
-        have hword : wordToPolyF c = ham7GenPoly := by
-          ext k
-          unfold wordToPolyF
-          rw [Polynomial.finsetSum_coeff]
-          by_cases hk : k < 7
-          · rw [Finset.sum_eq_single ⟨k, hk⟩]
-            · rw [Polynomial.coeff_monomial, Finsupp.single_eq_same]
-            · intro i _ hne
-              have hval : i.val ≠ k := fun h => hne (Fin.ext h)
-              rw [Polynomial.coeff_monomial, Finsupp.single_eq_of_ne hval.symm]
-            · intro hnot; exact absurd (Finset.mem_univ _) hnot
-          · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega : ham7GenPoly.natDegree < k)]
-            refine Finset.sum_eq_zero fun i _ => ?_
-            have hval : i.val ≠ k := fun h => hk (h ▸ i.isLt)
-            rw [Polynomial.coeff_monomial, Finsupp.single_eq_of_ne hval.symm]
-        have hc_mem : c ∈ cyclicCodeOfGen 7 g' := by
-          rw [← heq, mem_cyclicCodeOfGen_iff, hword]
-        rw [mem_cyclicCodeOfGen_iff, hword] at hc_mem
-        rcases hc_mem with ⟨q, hq⟩
-        have hq_ne : q ≠ 0 := fun h0 => by
-          rw [h0, mul_zero] at hq
-          exact hmon.ne_zero hq
-        have hq_deg : q.natDegree = 0 := by
-          have hm := Polynomial.natDegree_mul hg'm.ne_zero hq_ne
-          rw [← hq, hdeg, hdeg'] at hm
-          omega
-        have hq_lc : q.leadingCoeff = 1 := by
-          have hlc := Polynomial.leadingCoeff_mul g' q
-          rw [← hq, hmon.leadingCoeff, hg'm.leadingCoeff, one_mul] at hlc
-          exact hlc.symm
-        have hq1 : q = 1 := by
-          rw [Polynomial.eq_C_of_natDegree_eq_zero hq_deg]
-          have : q.coeff 0 = 1 := by
-            rw [← hq_deg]; exact hq_lc
-          rw [this, map_one]
-        rw [hq, hq1, mul_one]⟩
+    isCyclicSubmodule_cyclicCodeOfGen hdvd
   have hdual :
       Module.finrank (ZMod 2) (cyclicDualSubmodule (cyclicCodeOfGen 7 ham7GenPoly)) = 3 := by
     obtain ⟨hrm, _, hrdeg, hreq⟩ :=
