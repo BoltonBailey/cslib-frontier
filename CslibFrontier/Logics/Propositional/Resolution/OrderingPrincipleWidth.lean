@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonholeTi
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Width, clause space, and tree-like resolution lower bounds for `EGT_n`
@@ -104,19 +105,12 @@ private def protectedElements {n : ℕ} (pred : Fin n → Fin n) : OrdExtVar n �
   | .inl (i, j) => {i, j}
   | .inr (j, _) => {j, pred j}
 
-private theorem card_protectedElements_le {n : ℕ} (pred : Fin n → Fin n) (x : OrdExtVar n) :
-    #(protectedElements pred x) ≤ 2 := by
-  cases x with
-  | inl p => exact Finset.card_le_two
-  | inr p => exact Finset.card_le_two
-
 private theorem card_biUnion_protectedElements_le {n : ℕ} (pred : Fin n → Fin n)
     (d : Finset (OrdExtVar n)) :
-    #(d.biUnion (protectedElements pred)) ≤ 2 * #d := by
-  calc #(d.biUnion (protectedElements pred))
-      ≤ ∑ x ∈ d, #(protectedElements pred x) := Finset.card_biUnion_le
-    _ ≤ ∑ _x ∈ d, 2 := Finset.sum_le_sum fun x _ => card_protectedElements_le pred x
-    _ = 2 * #d := by simp [Nat.mul_comm]
+    #(d.biUnion (protectedElements pred)) ≤ 2 * #d :=
+  Finset.card_biUnion_le.trans <|
+    (Finset.sum_le_sum (g := fun _ => 2) fun x _ => by
+      cases x <;> exact Finset.card_le_two).trans_eq (by simp [Nat.mul_comm])
 
 /-- A rank-and-predecessor assignment `ordExtAssign r pred` with `r (pred j) < r j` on every
 element `j` having a pebbled extension variable in `d` falsifies no clause of `orderingExt n` on
@@ -128,42 +122,31 @@ private theorem not_falsifies_ordExtAssign {n : ℕ} {r : Fin n → ℕ} {pred :
   intro h
   rcases mem_orderingExt.1 hc with
     ⟨j, rfl⟩ | ⟨j, rfl⟩ | ⟨j, k, rfl⟩ | ⟨i, j, -, rfl⟩ | ⟨i, j, k, -, -, -, rfl⟩
+  · have := (h _ List.mem_cons_self).2
+    simp [ordExtAssign] at this
   · have h₁ := (h _ List.mem_cons_self).2
-    simp [ordExtAssign] at h₁
-  · have h₁ := (h _ List.mem_cons_self).2
-    have hlt := (pred j).isLt
-    simp only [ordExtAssign, Fin.val_last, ne_eq, Bool.not_eq_false, decide_eq_true_eq] at h₁
-    omega
+    have := (pred j).isLt
+    grind [ordExtAssign]
   · unfold ordExtStepClause at h
     split_ifs at h with hkj
     · have h₁ := h (.inr (j, k.castSucc), false) (by simp)
       have h₂ := (h (.inr (j, k.succ), true) (by simp)).2
-      have hpred := hr j k.castSucc h₁.1
-      have hne : pred j ≠ j := fun heq => by rw [heq] at hpred; exact Nat.lt_irrefl _ hpred
-      have h₁' := h₁.2
-      simp only [ordExtAssign, Fin.val_castSucc, Fin.val_succ, ne_eq, decide_eq_true_eq,
-        decide_eq_false_iff_not] at h₁' h₂
-      have heq : pred j = j := Fin.ext (by subst hkj; omega)
-      exact hne heq
+      have := hr j k.castSucc h₁.1
+      have := h₁.2
+      grind [ordExtAssign, Fin.ext_iff]
     · have h₁ := h (.inr (j, k.castSucc), false) (by simp)
       have h₂ := (h (.inl (k, j), true) (by simp)).2
       have h₃ := (h (.inr (j, k.succ), true) (by simp)).2
-      have hpred := hr j k.castSucc h₁.1
-      have h₁' := h₁.2
-      simp only [ordExtAssign, Fin.val_castSucc, Fin.val_succ, ne_eq, decide_eq_true_eq,
-        decide_eq_false_iff_not] at h₁' h₂ h₃
-      have hkeq : k = pred j := Fin.ext (by omega)
-      rw [hkeq] at h₂
-      exact h₂ hpred
-  · have h₁ := (h (.inl (i, j), false) (by simp [ordExtAsymClause])).2
-    have h₂ := (h (.inl (j, i), false) (by simp [ordExtAsymClause])).2
-    simp only [ordExtAssign, ne_eq, Bool.not_eq_false, decide_eq_true_eq] at h₁ h₂
-    omega
-  · have h₁ := (h (.inl (i, j), false) (by simp [ordExtTransClause])).2
-    have h₂ := (h (.inl (j, k), false) (by simp [ordExtTransClause])).2
-    have h₃ := (h (.inl (i, k), true) (by simp [ordExtTransClause])).2
-    simp only [ordExtAssign, ne_eq, decide_eq_true_eq, decide_eq_false_iff_not] at h₁ h₂ h₃
-    omega
+      have := hr j k.castSucc h₁.1
+      have := h₁.2
+      grind [ordExtAssign, Fin.ext_iff]
+  · have := (h (.inl (i, j), false) (by simp [ordExtAsymClause])).2
+    have := (h (.inl (j, i), false) (by simp [ordExtAsymClause])).2
+    grind [ordExtAssign]
+  · have := (h (.inl (i, j), false) (by simp [ordExtTransClause])).2
+    have := (h (.inl (j, k), false) (by simp [ordExtTransClause])).2
+    have := (h (.inl (i, k), true) (by simp [ordExtTransClause])).2
+    grind [ordExtAssign]
 
 /-- Positions of Duplicator's `⌊n / 2⌋`-pebble strategy on `orderingExt n`. -/
 private def OrdExtPos (n : ℕ) (σ : OrdExtVar n → Bool) (d : Finset (OrdExtVar n)) : Prop :=
@@ -177,59 +160,41 @@ private theorem orderingExtStrategy_extend (n : ℕ) {σ : OrdExtVar n → Bool}
     ∃ τ : OrdExtVar n → Bool, (∀ x ∈ d, τ x = σ x) ∧ OrdExtPos n τ (insert v d) := by
   obtain ⟨-, r, pred, hr, hσ⟩ := h
   have hcard' : #(insert v d) ≤ n / 2 := (Finset.card_insert_le v d).trans hd
-  rcases v with ⟨i, j⟩ | ⟨j, k⟩
+  by_cases hreuse : ∀ j k, v = .inr (j, k) → ∃ k', .inr (j, k') ∈ d
   · refine ⟨ordExtAssign r pred, fun x hx => (hσ x hx).symm, hcard', r, pred, ?_, fun _ _ => rfl⟩
     intro j' k' hmem
     rcases Finset.mem_insert.1 hmem with h | h
-    · cases h
+    · obtain ⟨k'', hk''⟩ := hreuse j' k' h.symm
+      exact hr j' k'' hk''
     · exact hr j' k' h
-  · by_cases hj : ∃ k', .inr (j, k') ∈ d
-    · obtain ⟨k', hk'⟩ := hj
-      refine ⟨ordExtAssign r pred, fun x hx => (hσ x hx).symm, hcard', r, pred, ?_,
-        fun _ _ => rfl⟩
-      intro j' k'' hmem
+  · push Not at hreuse
+    obtain ⟨j, k, rfl, hj⟩ := hreuse
+    let P : Finset (Fin n) := d.biUnion (protectedElements pred)
+    have hPcard : #P ≤ 2 * #d := card_biUnion_protectedElements_le pred d
+    obtain ⟨u, hu⟩ : ∃ u : Fin n, u ∉ insert j P := by finset_card
+    have hnotu {x : Fin n} (hx : x ∈ P) : x ≠ u := fun h =>
+      hu (Finset.mem_insert_of_mem (h ▸ hx))
+    have hmemP {x : OrdExtVar n} {a : Fin n} (hx : x ∈ d) (ha : a ∈ protectedElements pred x) :
+        a ≠ u := hnotu (Finset.mem_biUnion.2 ⟨x, hx, ha⟩)
+    let r' : Fin n → ℕ := fun x => if x = u then 0 else r x + 1
+    let pred' : Fin n → Fin n := Function.update pred j u
+    refine ⟨ordExtAssign r' pred', fun x hx => ?_, hcard', r', pred', ?_, fun _ _ => rfl⟩
+    · rw [hσ x hx]
+      rcases x with ⟨a, b⟩ | ⟨a, b⟩
+      · have ha : a ≠ u := hmemP hx (by simp [protectedElements])
+        have hb : b ≠ u := hmemP hx (by simp [protectedElements])
+        simp [ordExtAssign, r', ha, hb]
+      · have ha : a ≠ j := fun h => hj b (h ▸ hx)
+        simp [ordExtAssign, pred', Function.update_of_ne ha]
+    · intro j' k' hmem
       rcases Finset.mem_insert.1 hmem with h | h
       · rcases Sum.inr.inj h with ⟨rfl, rfl⟩
-        exact hr j k' hk'
-      · exact hr j' k'' h
-    · let P : Finset (Fin n) := d.biUnion (protectedElements pred)
-      have hPcard : #(insert j P) < n := by
-        have h1 : #(insert j P) ≤ #P + 1 := Finset.card_insert_le j P
-        have h2 : #P ≤ 2 * #d := card_biUnion_protectedElements_le pred d
-        omega
-      obtain ⟨u, hu⟩ : ∃ u : Fin n, u ∉ insert j P := by
-        by_contra! hall
-        have hle : Fintype.card (Fin n) ≤ #(insert j P) := by
-          rw [← Finset.card_univ]
-          exact Finset.card_le_card fun u _ => hall u
-        rw [Fintype.card_fin] at hle
-        omega
-      have huj : u ≠ j := fun heq => hu (heq ▸ Finset.mem_insert_self j P)
-      have huP : u ∉ P := fun hmem => hu (Finset.mem_insert_of_mem hmem)
-      let r' : Fin n → ℕ := fun x => if x = u then 0 else r x + 1
-      let pred' : Fin n → Fin n := Function.update pred j u
-      refine ⟨ordExtAssign r' pred', fun x hx => ?_, hcard', r', pred', ?_, fun _ _ => rfl⟩
-      · rw [hσ x hx]
-        rcases x with ⟨a, b⟩ | ⟨a, b⟩
-        · have ha : a ≠ u := fun heq => huP <|
-            Finset.mem_biUnion.2 ⟨.inl (a, b), hx, by simp [protectedElements, heq]⟩
-          have hb : b ≠ u := fun heq => huP <|
-            Finset.mem_biUnion.2 ⟨.inl (a, b), hx, by simp [protectedElements, heq]⟩
-          simp [ordExtAssign, r', ha, hb]
-        · have ha : a ≠ j := fun heq => hj ⟨b, heq ▸ hx⟩
-          simp [ordExtAssign, pred', Function.update_of_ne ha]
-      · intro j' k' hmem
-        rcases Finset.mem_insert.1 hmem with h | h
-        · rcases Sum.inr.inj h with ⟨rfl, rfl⟩
-          have hj_ne : j ≠ u := huj.symm
-          simp [r', pred', hj_ne]
-        · have hj'_ne_j : j' ≠ j := fun heq => hj ⟨k', heq ▸ h⟩
-          have hj'_ne_u : j' ≠ u := fun heq => huP <|
-            Finset.mem_biUnion.2 ⟨.inr (j', k'), h, by simp [protectedElements, heq]⟩
-          have hp_ne_u : pred j' ≠ u := fun heq => huP <|
-            Finset.mem_biUnion.2 ⟨.inr (j', k'), h, by simp [protectedElements, heq]⟩
-          have hlt := hr j' k' h
-          simpa [r', pred', Function.update_of_ne hj'_ne_j, hj'_ne_u, hp_ne_u] using hlt
+        have hju : j ≠ u := fun h => hu (h ▸ Finset.mem_insert_self j P)
+        simp [r', pred', hju]
+      · have hj'_j : j' ≠ j := fun heq => hj k' (heq ▸ h)
+        have hj'_u : j' ≠ u := hmemP h (by simp [protectedElements])
+        have hp_u : pred j' ≠ u := hmemP h (by simp [protectedElements])
+        simpa [r', pred', Function.update_of_ne hj'_j, hj'_u, hp_u] using hr j' k' h
 
 /-- **Bonet–Galesi `⌊n / 2⌋`-pebble Duplicator strategy on `EGT_n`** [BonetGalesi2001]
 [AtseriasDalmau2008]: partial assignments on at most `n / 2` variables agreeing with some rank
@@ -253,12 +218,9 @@ def orderingExtStrategy (n : ℕ) : DuplicatorStrategy (orderingExt n) (n / 2) w
 theorem le_of_refutableInWidth_orderingExt {n w : ℕ}
     (h : (orderingExt n).RefutableInWidth w) : n / 2 ≤ w := by
   by_contra hlt
-  have hpos : 0 < n / 2 := by omega
-  have hmono : (orderingExt n).RefutableInWidth (n / 2 - 1) := h.mono (by omega)
-  have hS : DuplicatorStrategy (orderingExt n) ((n / 2 - 1) + 1) := by
-    rw [Nat.sub_add_cancel hpos]
-    exact orderingExtStrategy n
-  exact hS.not_refutableInWidth hmono
+  have hS : DuplicatorStrategy (orderingExt n) ((n / 2 - 1) + 1) :=
+    Nat.sub_add_cancel (by omega : 1 ≤ n / 2) ▸ orderingExtStrategy n
+  exact hS.not_refutableInWidth (h.mono (by omega))
 
 /-- **Clause-space lower bound for `EGT_n`** [BonetGalesi2001] [AtseriasDalmau2008]
 [FilmusLauriaMiksaNordstromVinyals2014]: every resolution refutation of `orderingExt n` needs
@@ -286,12 +248,12 @@ since `orderingExt 0` is satisfiable). -/
 theorem two_pow_le_minTreeSize_add_one_orderingExt {n : ℕ} :
     (2 : ℕ∞) ^ (n / 2 - 1) ≤ minTreeSize (orderingExt n) + 1 := by
   have hmin : ((2 ^ (n / 2 - 1) - 1 : ℕ) : ℕ∞) ≤ minTreeSize (orderingExt n) :=
-    le_minTreeSize_of_forall fun d =>
-      ENat.natCast_le_natCast.2 (by have h := two_pow_le_size_add_one_orderingExt d; omega)
-  have hpos : 1 ≤ 2 ^ (n / 2 - 1) := Nat.one_le_two_pow
-  calc (2 : ℕ∞) ^ (n / 2 - 1)
-      = ((2 ^ (n / 2 - 1) - 1 : ℕ) : ℕ∞) + 1 := by exact_mod_cast (Nat.sub_add_cancel hpos).symm
-    _ ≤ minTreeSize (orderingExt n) + 1 := add_le_add_left hmin 1
+    le_minTreeSize_of_forall fun d => ENat.natCast_le_natCast.2 <| by
+      have := two_pow_le_size_add_one_orderingExt d
+      omega
+  have heq : (2 : ℕ∞) ^ (n / 2 - 1) = ((2 ^ (n / 2 - 1) - 1 : ℕ) : ℕ∞) + 1 := by
+    exact_mod_cast (Nat.sub_add_cancel Nat.one_le_two_pow).symm
+  exact heq ▸ add_le_add_left hmin 1
 
 /-! ### Optimality of the size–width tradeoff and DAG-vs-tree-like separation -/
 

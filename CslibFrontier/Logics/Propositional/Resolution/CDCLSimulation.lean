@@ -118,41 +118,27 @@ private theorem UnitDerives.mono {F F' : CNF ℕ} {A A' : List (Literal ℕ)} {l
   | propagate hr hl _ ih => exact .propagate (hF hr) hl ih
 
 private theorem UnitRefutes.mono {F F' : CNF ℕ} {A A' : List (Literal ℕ)} (h : UnitRefutes F A)
-    (hF : F ⊆ F') (hA : A ⊆ A') : UnitRefutes F' A' := by
-  rcases h with ⟨r, hr, h⟩ | ⟨l, h, h'⟩
-  · exact .inl ⟨r, hF hr, fun x hx => (h x hx).mono hF hA⟩
-  · exact .inr ⟨l, h.mono hF hA, h'.mono hF hA⟩
+    (hF : F ⊆ F') (hA : A ⊆ A') : UnitRefutes F' A' :=
+  h.imp (fun ⟨r, hr, h⟩ => ⟨r, hF hr, fun x hx => (h x hx).mono hF hA⟩)
+    (fun ⟨l, h, h'⟩ => ⟨l, h.mono hF hA, h'.mono hF hA⟩)
 
 private theorem AbsorbsAt.mono {F F' : CNF ℕ} {C : Clause ℕ} {l : Literal ℕ} (h : AbsorbsAt F C l)
     (hF : F ⊆ F') : AbsorbsAt F' C l :=
   h.imp (·.mono hF (List.Subset.refl _)) (·.mono hF (List.Subset.refl _))
 
-private theorem Absorbs.mono {F F' : CNF ℕ} {C : Clause ℕ} (h : Absorbs F C) (hF : F ⊆ F') :
-    Absorbs F' C := fun l hl => (h l hl).mono hF
-
 private theorem OneProvable.mono {F F' : CNF ℕ} {C : Clause ℕ} (h : OneProvable F C) (hF : F ⊆ F') :
     OneProvable F' C := UnitRefutes.mono h hF (List.Subset.refl _)
-
-/-- The clauses of `F` are absorbed. -/
-private theorem absorbs_of_mem {F : CNF ℕ} {C : Clause ℕ} (h : C ∈ F) : Absorbs F C := fun _ hl =>
-  .inr (.propagate h hl fun x hx hne => .assume (mem_negationsExcept.2 ⟨x, hx, hne, rfl⟩))
-
-/-- The clauses of `F` are 1-provable. -/
-private theorem oneProvable_of_mem {F : CNF ℕ} {C : Clause ℕ} (h : C ∈ F) : OneProvable F C :=
-  .inl ⟨C, h, fun _ hx => .assume (List.mem_map_of_mem hx)⟩
 
 /-- The resolvent of two absorbed clauses is 1-provable. -/
 theorem oneProvable_resolvent {F : CNF ℕ} {c₁ c₂ : Clause ℕ} {v : ℕ} (h₁ : Absorbs F c₁)
     (h₂ : Absorbs F c₂) (hv₁ : (v, true) ∈ c₁) (hv₂ : (v, false) ∈ c₂) :
     OneProvable F (c₁.resolvent c₂ v) := by
-  have hsub₁ : negationsExcept c₁ (v, true) ⊆
-      (c₁.resolvent c₂ v).map Std.Sat.Literal.negate := fun x hx => by
+  have hsub (c : Clause ℕ) (l : Literal ℕ) (h : ∀ y ∈ c, y ≠ l → y ∈ c₁.resolvent c₂ v) :
+      negationsExcept c l ⊆ (c₁.resolvent c₂ v).map Std.Sat.Literal.negate := fun x hx => by
     obtain ⟨y, hy, hne, rfl⟩ := mem_negationsExcept.1 hx
-    exact List.mem_map_of_mem (Clause.mem_resolvent.2 (.inl ⟨hy, hne⟩))
-  have hsub₂ : negationsExcept c₂ (v, false) ⊆
-      (c₁.resolvent c₂ v).map Std.Sat.Literal.negate := fun x hx => by
-    obtain ⟨y, hy, hne, rfl⟩ := mem_negationsExcept.1 hx
-    exact List.mem_map_of_mem (Clause.mem_resolvent.2 (.inr ⟨hy, hne⟩))
+    exact List.mem_map_of_mem (h y hy hne)
+  have hsub₁ := hsub c₁ (v, true) fun _ hy hne => Clause.mem_resolvent.2 (.inl ⟨hy, hne⟩)
+  have hsub₂ := hsub c₂ (v, false) fun _ hy hne => Clause.mem_resolvent.2 (.inr ⟨hy, hne⟩)
   rcases h₁ _ hv₁ with h | h
   · exact h.mono (List.Subset.refl _) hsub₁
   rcases h₂ _ hv₂ with h' | h'
@@ -169,15 +155,11 @@ private theorem EagerTrail.unitDerives {F : CNF ℕ} {M : Trail} (h : EagerTrail
   | nil => simp [Trail.lits]
   | implied _ hr hreason _ ih =>
     have ih := ih fun l hl => hA l (List.mem_cons_of_mem _ hl)
-    intro l hl
-    rcases List.mem_cons.1 hl with rfl | hl
-    · exact .propagate hr hreason.1 fun x hx hne => ih _ (hreason.2 x hx hne)
-    · exact ih l hl
+    exact fun _ hl => (List.mem_cons.1 hl).elim
+      (· ▸ .propagate hr hreason.1 fun _ hx hne => ih _ (hreason.2 _ hx hne)) (ih _)
   | decision _ _ _ _ _ ih =>
-    intro l hl
-    rcases List.mem_cons.1 hl with rfl | hl
-    · exact .assume (hA _ List.mem_cons_self)
-    · exact ih (fun l hl => hA l (List.mem_cons_of_mem _ hl)) l hl
+    exact fun _ hl => (List.mem_cons.1 hl).elim (· ▸ .assume (hA _ List.mem_cons_self))
+      (ih (fun _ hl => hA _ (List.mem_cons_of_mem _ hl)) _)
 
 /-- A trail without conflict on which no unit propagation applies contains everything that unit
 propagation derives from literals on it. -/
@@ -189,9 +171,7 @@ private theorem mem_lits_of_unitDerives {F : CNF ℕ} {M : Trail} (hconf : NoCon
   | @propagate r l hr hl _ ih =>
     refine (Trail.mem_lits_or_negate_mem (hprop r hr l ⟨hl, ih⟩)).resolve_right fun hneg =>
       hconf r hr fun x hx => ?_
-    by_cases hxl : x = l
-    · exact hxl ▸ hneg
-    · exact ih x hx hxl
+    exact if hxl : x = l then hxl ▸ hneg else ih x hx hxl
 
 /-- Unit propagation from literals on such a trail does not refute `F`. -/
 private theorem not_unitRefutes_of_propagated {F : CNF ℕ} {M : Trail} (hconf : NoConflict F M)
@@ -216,24 +196,18 @@ private theorem exists_propagate {F : CNF ℕ} {V : Finset ℕ} (hV : ∀ x ∈ 
   | _ m ih =>
     by_cases hstop : NoConflict F M → Propagated F M
     · exact ⟨[], .refl _, h, by simp, hstop⟩
-    obtain ⟨hconf, hprop⟩ := Classical.not_imp.1 hstop
-    obtain ⟨r, hr, l, hreason, hundef⟩ :
-        ∃ r ∈ F, ∃ l, Trail.IsReason M r l ∧ l.1 ∉ Trail.vars M := by
-      by_contra hcon
-      exact hprop fun r hr l hreason => by_contra fun hundef => hcon ⟨r, hr, l, hreason, hundef⟩
+    simp only [Propagated, not_imp, not_forall] at hstop
+    obtain ⟨hconf, r, hr, l, hreason, hundef⟩ := hstop
     have h' : EagerTrail F (⟨l, false⟩ :: M) := .implied h hr hreason hundef
     have hlen := h'.length_le hV
-    simp only [List.length_cons] at hlen
     obtain ⟨K, hrun, hK, hdec, hdone⟩ :=
-      ih _ (by simp only [List.length_cons]; omega) h' rfl
+      ih _ (by simp only [List.length_cons] at hlen ⊢; omega) h' rfl
     have happ : K ++ ⟨l, false⟩ :: M = (K ++ [⟨l, false⟩]) ++ M := by simp
     rw [happ] at hrun hK hdone
-    refine ⟨K ++ [⟨l, false⟩], ?_, hK, fun e he => ?_, hdone⟩
-    · rw [List.length_append]
-      exact .head _ _ _ _ (.unitPropagate hconf hr hreason hundef) hrun
-    · rcases List.mem_append.1 he with he | he
-      · exact hdec e he
-      · rw [List.mem_singleton.1 he]
+    refine ⟨K ++ [⟨l, false⟩], ?_, hK, fun e he => (List.mem_append.1 he).elim (hdec e)
+      (fun h => by simp [List.mem_singleton.1 h]), hdone⟩
+    rw [List.length_append]
+    exact .head _ _ _ _ (.unitPropagate hconf hr hreason hundef) hrun
 
 /-- Literals that unit propagation from `A` does not refute can be decided one after another,
 propagating after each. -/
@@ -249,8 +223,8 @@ private theorem exists_assume {F : CNF ℕ} {V : Finset ℕ} (hV : ∀ x ∈ F.v
   | nil => exact ⟨[], .refl _, h, hconf, hprop, hdec, List.nil_subset _⟩
   | cons t T ih =>
     obtain ⟨K, hrun, hK, hKconf, hKprop, hKdec, hKT⟩ :=
-      ih (fun x hx => hT (List.mem_cons_of_mem _ hx)) fun x hx =>
-        hTvars x (List.mem_cons_of_mem _ hx)
+      ih (fun _ hx => hT (List.mem_cons_of_mem _ hx))
+        (fun _ hx => hTvars _ (List.mem_cons_of_mem _ hx))
     by_cases ht : t ∈ Trail.lits (K ++ M)
     · exact ⟨K, hrun, hK, hKconf, hKprop, hKdec, List.cons_subset.2 ⟨ht, hKT⟩⟩
     have htA : t ∈ A := hT List.mem_cons_self
@@ -264,24 +238,18 @@ private theorem exists_assume {F : CNF ℕ} {V : Finset ℕ} (hV : ∀ x ∈ F.v
     have hdec' : ∀ l, (⟨l, true⟩ : Entry) ∈ K' ++ ⟨t, true⟩ :: (K ++ M) → l ∈ A := fun l hl => by
       rcases List.mem_append.1 hl with hl | hl
       · exact absurd (hK'dec _ hl) (by simp)
-      rcases List.mem_cons.1 hl with heq | hl
-      · have : l = t := congrArg Entry.lit heq
-        exact this ▸ htA
-      · exact hKdec l hl
+      · exact (List.mem_cons.1 hl).elim (fun h => (Entry.mk.inj h).1 ▸ htA) (hKdec l)
     have hconf' : NoConflict F (K' ++ ⟨t, true⟩ :: (K ++ M)) := fun r hr hfalse =>
       hA (.inl ⟨r, hr, fun x hx => hK'.unitDerives hdec' _ (hfalse x hx)⟩)
     have hsub : t :: T ⊆ Trail.lits (K' ++ ⟨t, true⟩ :: (K ++ M)) := by
       rw [lits_append]
       exact List.cons_subset.2 ⟨List.mem_append_right _ List.mem_cons_self,
-        fun x hx => List.mem_append_right _ (List.mem_cons_of_mem _ (hKT hx))⟩
-    have hall := hrun.trans (.head _ _ _ _
-      (.decide hKconf hKprop hundef htF) hrun')
+        fun _ hx => List.mem_append_right _ (List.mem_cons_of_mem _ (hKT hx))⟩
+    have hall := hrun.trans (.head _ _ _ _ (.decide hKconf hKprop hundef htF) hrun')
     rw [happ] at hall hK' hconf' hdone hdec' hsub
     refine ⟨K' ++ ⟨t, true⟩ :: K, ?_, hK', hconf', hdone hconf', hdec', hsub⟩
-    have hlen : (K' ++ ⟨t, true⟩ :: K).length = K.length + (K'.length + 1) := by
-      simp only [List.length_append, List.length_cons]
-      omega
-    rwa [hlen]
+    exact (by simp only [List.length_append, List.length_cons]; omega :
+      K.length + (K'.length + 1) = (K' ++ ⟨t, true⟩ :: K).length) ▸ hall
 
 /-- One conflict: for a 1-provable clause not absorbed at `l`, either the run fails, or it learns a
 clause after which unit propagation from the other negations derives a new literal. -/
@@ -303,32 +271,28 @@ private theorem exists_round (hP : IsLearningScheme P) {F : CNF ℕ} {V : Finset
   · obtain ⟨c, hc, hfalse⟩ : ∃ c ∈ F, Trail.Falsifies Ka c := by simpa [NoConflict] using hconfa
     have hlen := hKa.length_le hV
     exact .inl ⟨_, by omega, hstart.tail _ _ _ _ (.fail hc hfalse hKadec)⟩
-  have hnotref : ¬ UnitRefutes F (negationsExcept C l) := fun h => habs (.inl h)
-  have hAvars : ∀ t ∈ negationsExcept C l, t.1 ∈ F.vars := fun t ht => by
+  have hAvars : ∀ t ∈ negationsExcept C l, t.1 ∈ F.vars := fun _ ht => by
     obtain ⟨y, hy, _, rfl⟩ := mem_negationsExcept.1 ht
     exact hCvars y hy
-  obtain ⟨Kb, hrunb, hB, hBconf, hBprop, hBdec, hBA⟩ := exists_assume (P := P) hV hnotref hKa
-    hconfa (hdonea hconfa) (fun l hl => absurd (hKadec _ hl) (by simp)) _ (List.Subset.refl _)
-    hAvars
+  obtain ⟨Kb, hrunb, hB, hBconf, hBprop, hBdec, hBA⟩ := exists_assume (P := P) hV
+    (fun h => habs (.inl h)) hKa hconfa (hdonea hconfa)
+    (fun _ hl => absurd (hKadec _ hl) (by simp)) _ (List.Subset.refl _) hAvars
   generalize hBdef : Kb ++ Ka = B at hrunb hB hBconf hBprop hBdec hBA
   have hCsub : ∀ T : Trail, Trail.lits B ⊆ Trail.lits T → l.negate ∈ Trail.lits T →
-      C.map Std.Sat.Literal.negate ⊆ Trail.lits T := fun T hsub hneg x hx => by
+      C.map Std.Sat.Literal.negate ⊆ Trail.lits T := fun T hsub hneg _ hx => by
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    by_cases hyl : y = l
-    · exact hyl ▸ hneg
-    · exact hsub (hBA (mem_negationsExcept.2 ⟨y, hy, hyl, rfl⟩))
-  have hundef : l.1 ∉ Trail.vars B := fun hvar => by
-    rcases Trail.mem_lits_or_negate_mem hvar with h | h
-    · exact habs (.inr (hB.unitDerives hBdec _ h))
-    · exact not_unitRefutes_of_propagated hBconf hBprop hB.nodup
-        (hCsub B (List.Subset.refl _) h) hC
+    exact if hyl : y = l then hyl ▸ hneg else hsub (hBA (mem_negationsExcept.2 ⟨y, hy, hyl, rfl⟩))
+  have hundef : l.1 ∉ Trail.vars B := fun hvar =>
+    (Trail.mem_lits_or_negate_mem hvar).elim (fun h => habs (.inr (hB.unitDerives hBdec _ h)))
+      (fun h => not_unitRefutes_of_propagated hBconf hBprop hB.nodup
+        (hCsub B (List.Subset.refl _) h) hC)
   have hd : EagerTrail F (⟨l.negate, true⟩ :: B) := .decision hB hBconf hBprop hundef (hCvars l hl)
   obtain ⟨Kc, hrunc, hT, hKcdec, hdonec⟩ := exists_propagate (P := P) hV hd
-  have hBT : Trail.lits B ⊆ Trail.lits (Kc ++ ⟨l.negate, true⟩ :: B) :=
-    (((List.suffix_cons _ _).trans (List.suffix_append _ _)).map _).subset
+  have hBT : Trail.lits B ⊆ Trail.lits (Kc ++ ⟨l.negate, true⟩ :: B) := fun _ hx =>
+    lits_append Kc _ ▸ List.mem_append_right _ (List.mem_cons_of_mem _ hx)
   have hconfc : ¬ NoConflict F (Kc ++ ⟨l.negate, true⟩ :: B) := fun hconf =>
     not_unitRefutes_of_propagated hconf (hdonec hconf) hT.nodup
-      (hCsub _ hBT (List.mem_map_of_mem (List.mem_append_right _ List.mem_cons_self))) hC
+      (hCsub _ hBT (lits_append Kc _ ▸ List.mem_append_right _ List.mem_cons_self)) hC
   obtain ⟨C', hPC, hC'⟩ := hP F _ hT ⟨⟨l.negate, true⟩, by simp, rfl⟩ hconfc
   obtain ⟨u, hu, _, hrest, M₀, hlearn, hnc⟩ := exists_eagerStep_learn hT hconfc hPC hC'
   rw [Trail.beforeDecision_append hKcdec] at hrest
@@ -336,16 +300,14 @@ private theorem exists_round (hP : IsLearningScheme P) {F : CNF ℕ} {V : Finset
     ((RelatesInSteps.head _ _ _ _ (.decide hBconf hBprop hundef (hCvars l hl)) hrunc).tail
       _ _ _ _ hlearn)
   have hTlen := hT.length_le hV
-  have hBlen : B.length = Kb.length + Ka.length := by rw [← hBdef, List.length_append]
-  simp only [List.length_append, List.length_cons] at hTlen
-  refine .inr ⟨_, C', u, ⟨_, by omega, hall⟩, hnc, fun x hx => ?_, hu, fun hder => ?_, ?_⟩
-  · refine hT.mem_vars ?_
-    simpa [Std.Sat.Literal.negate] using Trail.mem_vars_of_mem_lits (hC'.falsifies x hx)
-  · exact Trail.negate_not_mem hT.nodup
-      (hBT (mem_lits_of_unitDerives hBconf hBprop hBA hder)) (hC'.falsifies u hu)
-  · exact .propagate List.mem_cons_self hu fun x hx hne =>
+  simp only [← hBdef, List.length_append, List.length_cons] at hTlen
+  refine .inr ⟨_, C', u, ⟨_, by omega, hall⟩, hnc,
+    fun x hx => hT.mem_vars (Trail.mem_vars_of_mem_lits (l := x.negate) (hC'.falsifies x hx)),
+    hu, fun hder => Trail.negate_not_mem hT.nodup
+      (hBT (mem_lits_of_unitDerives hBconf hBprop hBA hder)) (hC'.falsifies u hu),
+    .propagate List.mem_cons_self hu fun x hx hne =>
       (hB.unitDerives hBdec _ (hrest x hx hne)).mono (List.subset_cons_self _ _)
-        (List.Subset.refl _)
+        (List.Subset.refl _)⟩
 
 /-! ### The simulation -/
 
@@ -375,9 +337,8 @@ private theorem Reaches.bind {φ : CNF ℕ} {M : Trail} {F : CNF ℕ} {k k' : �
     Reaches P φ M F (k + k') R := by
   rcases h with h | ⟨M', F', h, hb, hsub, hQ⟩
   · exact .inl (RelatesWithinSteps.mono (Nat.le_add_right _ _) h)
-  rcases hnext M' F' hb hsub hQ with h' | ⟨M'', F'', h', hb', hsub', hR⟩
-  · exact .inl (h.trans h')
-  · exact .inr ⟨M'', F'', h.trans h', hb', fun x hx => hsub' (hsub hx), hR⟩
+  exact (hnext M' F' hb hsub hQ).imp (h.trans ·)
+    fun ⟨M'', F'', h', hb', hsub', hR⟩ => ⟨M'', F'', h.trans h', hb', hsub.trans hsub', hR⟩
 
 private theorem Reaches.weaken {φ : CNF ℕ} {M : Trail} {F : CNF ℕ} {k : ℕ} {Q R : CNF ℕ → Prop}
     (h : Reaches P φ M F k Q) (hQR : ∀ F', F ⊆ F' → Q F' → R F') : Reaches P φ M F k R :=
@@ -409,37 +370,31 @@ private theorem reaches_absorbsAt (hP : IsLearningScheme P) {φ : CNF ℕ} {C : 
       Finset.mem_product.2 ⟨List.mem_toFinset.2 (hCvars l hl), Finset.mem_univ _⟩
     have hlt : (derived F).card < 2 * n := hbox ▸ Finset.card_lt_card
       ⟨Finset.filter_subset _ _, fun h => habs (.inr (Finset.mem_filter.1 (h hlbox)).2)⟩
-    have hFvars : ∀ x ∈ φ.vars, x ∈ F.vars := fun x hx => by
-      obtain ⟨c, hc, b, hb'⟩ := CNF.mem_vars.1 hx
-      exact CNF.mem_vars.2 ⟨c, hb.subset hc, b, hb'⟩
-    have hstep : n + 2 ≤ m * (n + 2) := Nat.le_mul_of_pos_left _ (by omega)
+    have hFvars : ∀ x ∈ φ.vars, x ∈ F.vars := fun _ hx =>
+      let ⟨c, hc, b, hb'⟩ := CNF.mem_vars.1 hx
+      CNF.mem_vars.2 ⟨c, hb.subset hc, b, hb'⟩
     rcases exists_round hP (V := φ.vars.toFinset)
-        (fun x hx => List.mem_toFinset.2 (hb.vars x hx)) hC (fun x hx => hFvars _ (hCvars x hx))
+        (fun _ hx => List.mem_toFinset.2 (hb.vars _ hx)) hC (fun _ hx => hFvars _ (hCvars _ hx))
         hl habs hb.noConflict with h | ⟨M', C', u, hrun, hnc, hC'vars, hu, hnot, hder⟩
-    · exact .inl (RelatesWithinSteps.mono hstep h)
+    · exact .inl (RelatesWithinSteps.mono (Nat.le_mul_of_pos_left _ (by omega)) h)
     have hsub : F ⊆ C' :: F := List.subset_cons_self _ _
-    have hb' : Between φ M' (C' :: F) := by
-      refine ⟨hnc, fun x hx => hsub (hb.subset hx), fun x hx => ?_⟩
-      rcases CNF.mem_vars_cons.1 hx with ⟨b, hxc⟩ | hx
-      · exact hb.vars x (hC'vars _ hxc)
-      · exact hb.vars x hx
-    have hgrow : (derived F).card < (derived (C' :: F)).card := by
-      refine Finset.card_lt_card ⟨fun x hx => ?_, fun h => hnot ?_⟩
-      · obtain ⟨hx, hd⟩ := Finset.mem_filter.1 hx
-        exact Finset.mem_filter.2 ⟨hx, hd.mono hsub (List.Subset.refl _)⟩
-      have hubox : u ∈ box := Finset.mem_product.2
-        ⟨List.mem_toFinset.2 (hb.vars _ (hC'vars u hu)), Finset.mem_univ _⟩
-      exact (Finset.mem_filter.1 (h (Finset.mem_filter.2 ⟨hubox, hder⟩))).2
+    have hb' : Between φ M' (C' :: F) :=
+      ⟨hnc, hb.subset.trans hsub, fun x hx =>
+        (CNF.mem_vars_cons.1 hx).elim (fun ⟨_, hxc⟩ => hb.vars x (hC'vars _ hxc)) (hb.vars x)⟩
+    have hgrow : (derived F).card < (derived (C' :: F)).card :=
+      Finset.card_lt_card
+        ⟨Finset.monotone_filter_right box fun _ _ hd => hd.mono hsub (List.Subset.refl _),
+        fun h => hnot (Finset.mem_filter.1 (h (Finset.mem_filter.2
+          ⟨Finset.mem_product.2 ⟨List.mem_toFinset.2 (hb.vars _ (hC'vars u hu)), Finset.mem_univ _⟩,
+            hder⟩))).2⟩
     have hmono := hle (C' :: F)
     have hcost : n + 2 + (2 * n - (derived (C' :: F)).card) * (n + 2) ≤ m * (n + 2) := by
-      calc n + 2 + (2 * n - (derived (C' :: F)).card) * (n + 2)
-          = (2 * n - (derived (C' :: F)).card + 1) * (n + 2) := by ring
-        _ ≤ m * (n + 2) := Nat.mul_le_mul_right _ (by omega)
-    rcases ih (2 * n - (derived (C' :: F)).card) (by omega) M' (C' :: F) hb' (hC.mono hsub) rfl
-      with h | ⟨M'', F'', hrun', hb'', hsub', habs'⟩
-    · exact .inl (RelatesWithinSteps.mono hcost (hrun.trans h))
-    · exact .inr ⟨M'', F'', RelatesWithinSteps.mono hcost (hrun.trans hrun'), hb'',
-        fun x hx => hsub' (hsub hx), habs'⟩
+      rw [Nat.add_comm (n + 2), ← Nat.succ_mul]
+      exact Nat.mul_le_mul_right _ (by omega)
+    exact (ih (2 * n - (derived (C' :: F)).card) (by omega) M' (C' :: F) hb' (hC.mono hsub) rfl).imp
+      (fun h => RelatesWithinSteps.mono hcost (hrun.trans h))
+      fun ⟨M'', F'', hrun', hb'', hsub', habs'⟩ =>
+        ⟨M'', F'', RelatesWithinSteps.mono hcost (hrun.trans hrun'), hb'', hsub.trans hsub', habs'⟩
 
 /-- Repeating conflicts until the whole clause is absorbed. -/
 private theorem reaches_absorbs (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Clause ℕ}
@@ -452,8 +407,8 @@ private theorem reaches_absorbs (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Cl
   generalize hn : φ.vars.toFinset.card = n at hlen ⊢
   suffices ∀ ls : List (Literal ℕ), (∀ x ∈ ls, x ∈ C) → ∀ M F, Between φ M F → OneProvable F C →
       Reaches P φ M F (ls.length * (2 * n * (n + 2))) fun F' => ∀ x ∈ ls, AbsorbsAt F' C x by
-    refine ((this C.dedup (fun x hx => List.mem_dedup.1 hx) M F hb hC).mono ?_).weaken
-      fun F' _ h x hx => h x (List.mem_dedup.2 hx)
+    refine ((this C.dedup (fun _ hx => List.mem_dedup.1 hx) M F hb hC).mono ?_).weaken
+      fun _ _ h x hx => h x (List.mem_dedup.2 hx)
     calc C.dedup.length * (2 * n * (n + 2)) ≤ 2 * n * (2 * n * (n + 2)) :=
           Nat.mul_le_mul_right _ hlen
       _ = 4 * n ^ 2 * (n + 2) := by ring
@@ -464,14 +419,12 @@ private theorem reaches_absorbs (hP : IsLearningScheme P) {φ : CNF ℕ} {C : Cl
       List.Subset.refl _, by simp⟩
   | cons x ls ih =>
     intro hls M F hb hC
-    refine ((ih (fun y hy => hls y (List.mem_cons_of_mem _ hy)) M F hb hC).bind
+    refine ((ih (fun _ hy => hls _ (List.mem_cons_of_mem _ hy)) M F hb hC).bind
       (k' := 2 * n * (n + 2)) (R := fun F' => ∀ y ∈ x :: ls, AbsorbsAt F' C y)
-      fun M' F' hb' hsub habs => ?_).mono (le_of_eq (by rw [List.length_cons]; ring))
-    have hx := reaches_absorbsAt hP hCvars (hls x List.mem_cons_self) hb' (hC.mono hsub)
-    rw [hn] at hx
-    refine hx.weaken fun F'' hsub' hx y hy => ?_
-    rcases List.mem_cons.1 hy with rfl | hy
-    exacts [hx, (habs y hy).mono hsub']
+      fun M' F' hb' hsub habs => ?_).mono (Nat.succ_mul ls.length _).ge
+    have hx := hn ▸ reaches_absorbsAt hP hCvars (hls x List.mem_cons_self) hb' (hC.mono hsub)
+    exact hx.weaken fun _ hsub' hx y hy =>
+      (List.mem_cons.1 hy).elim (· ▸ hx) fun hy => (habs y hy).mono hsub'
 
 /-- All lines of a resolution proof can be made absorbed and 1-provable, one after another. -/
 private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : List (Clause ℕ)}
@@ -484,24 +437,22 @@ private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : Lis
     exact .inr ⟨M, F, RelatesWithinSteps.mono (Nat.zero_le _) (.refl _), hb, List.Subset.refl _,
       by simp⟩
   | mem _ hc ih =>
-    refine (ih.weaken fun F' hsub h c' hc' => ?_).mono (Nat.mul_le_mul_right _ (by simp))
-    rcases List.mem_cons.1 hc' with rfl | hc'
-    · exact ⟨absorbs_of_mem (hsub (hb.subset hc)), oneProvable_of_mem (hsub (hb.subset hc))⟩
-    · exact h c' hc'
+    exact (ih.weaken fun _ hsub h c' hc' =>
+      (List.mem_cons.1 hc').elim
+        (· ▸ ⟨fun _ hl => .inr (.propagate (hsub (hb.subset hc)) hl fun x hx hne =>
+            .assume (mem_negationsExcept.2 ⟨x, hx, hne, rfl⟩)),
+          .inl ⟨_, hsub (hb.subset hc), fun _ hx => .assume (List.mem_map_of_mem hx)⟩⟩)
+        (h c')).mono (Nat.mul_le_mul_right _ (by simp))
   | @resolvent ls c₁ c₂ v hls h₁ h₂ hv₁ hv₂ ih =>
     refine (ih.bind (k' := 4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2))
       (R := fun F' => ∀ c ∈ c₁.resolvent c₂ v :: ls, Absorbs F' c ∧ OneProvable F' c)
-      fun M' F' hb' _ h => ?_).mono (le_of_eq (by rw [List.length_cons]; ring))
-    have hprov : OneProvable F' (c₁.resolvent c₂ v) :=
-      oneProvable_resolvent (h c₁ h₁).1 (h c₂ h₂).1 hv₁ hv₂
+      fun M' F' hb' _ h => ?_).mono (Nat.succ_mul ls.length _).ge
+    have hprov := oneProvable_resolvent (h c₁ h₁).1 (h c₂ h₂).1 hv₁ hv₂
     have hres := hls.resolvent v h₁ h₂ hv₁ hv₂
-    have hvars : ∀ x ∈ c₁.resolvent c₂ v, x.1 ∈ φ.vars := fun x hx =>
-      hres.fst_mem_vars List.mem_cons_self hx
-    refine (reaches_absorbs hP hvars (hres.width_le List.mem_cons_self) hb' hprov).weaken
-      fun F'' hsub habs c hc => ?_
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact ⟨habs, hprov.mono hsub⟩
-    · exact ⟨(h c hc).1.mono hsub, (h c hc).2.mono hsub⟩
+    exact (reaches_absorbs hP (fun _ hx => hres.fst_mem_vars List.mem_cons_self hx)
+      (hres.width_le List.mem_cons_self) hb' hprov).weaken fun _ hsub habs c hc =>
+      (List.mem_cons.1 hc).elim (· ▸ ⟨habs, hprov.mono hsub⟩)
+        fun hc => ⟨fun _ hl => ((h c hc).1 _ hl).mono hsub, (h c hc).2.mono hsub⟩
 
 /-- **CDCL polynomially simulates resolution** [PipatsrisawatDarwiche2011, Theorem 1]: if
 `φ` has `n` variables and a resolution refutation with at most `s` lines, then for every `P` that
@@ -518,18 +469,16 @@ theorem relatesWithinSteps_fail_of_refutableInSize (hP : IsLearningScheme P) {φ
   by_cases hφ : [] ∈ φ
   · exact RelatesWithinSteps.mono (by omega)
       (.single (.fail hφ (by simp [Trail.Falsifies]) (by simp)))
-  have hb : Between φ [] φ := ⟨fun c hc hfalse => hφ (by
-    have : c = [] := List.eq_nil_iff_forall_not_mem.2 fun x hx => by
-      simpa [Trail.lits] using hfalse x hx
-    exact this ▸ hc), List.Subset.refl _, fun _ h => h⟩
+  have hb : Between φ [] φ :=
+    ⟨fun c hc hfalse => hφ ((List.eq_nil_iff_forall_not_mem.2 fun x hx => by
+      simpa [Trail.lits] using hfalse x hx) ▸ hc), List.Subset.refl _, fun _ h => h⟩
   have hbound : ls.length * (4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2)) ≤
-      4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2) * s := by
-    rw [Nat.mul_comm]
-    exact Nat.mul_le_mul_left _ hlen
+      4 * φ.vars.toFinset.card ^ 2 * (φ.vars.toFinset.card + 2) * s :=
+    Nat.mul_comm _ _ ▸ Nat.mul_le_mul_left _ hlen
   rcases reaches_lines hP hls hb with h | ⟨M', F', hrun, hb', _, hlines⟩
   · exact RelatesWithinSteps.mono (hbound.trans (Nat.le_add_right _ _)) h
   refine RelatesWithinSteps.mono (Nat.add_le_add_right hbound _) (hrun.trans ?_)
-  have hV : ∀ x ∈ F'.vars, x ∈ φ.vars.toFinset := fun x hx => List.mem_toFinset.2 (hb'.vars x hx)
+  have hV : ∀ x ∈ F'.vars, x ∈ φ.vars.toFinset := fun _ hx => List.mem_toFinset.2 (hb'.vars _ hx)
   obtain ⟨K, hrunK, hK, hKdec, hdone⟩ := exists_propagate (P := P) hV (F := F') .nil
   rw [List.append_nil] at hrunK hK hdone
   have hconf : ¬ NoConflict F' K := fun hconf => not_unitRefutes_of_propagated hconf (hdone hconf)

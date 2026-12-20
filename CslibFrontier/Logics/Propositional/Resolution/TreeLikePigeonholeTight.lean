@@ -157,40 +157,31 @@ private theorem dpllLeaves_le_mul_arrCount (n : ℕ) :
   | 0, _ => by simp [dpllLeaves, arrCount]
   | r + 1, hr => by
     have ih := dpllLeaves_le_mul_arrCount n r (by omega)
-    simp only [dpllLeaves, arrCount, mul_add, mul_one]
-    have hmul : (r + 1) * dpllLeaves n r ≤ (r + 1) * ((n + 1) * arrCount r) :=
-      Nat.mul_le_mul_left _ ih
-    have hcomm : (r + 1) * ((n + 1) * arrCount r) = (n + 1) * ((r + 1) * arrCount r) := by ring
-    omega
+    have hnr : n - r ≤ n + 1 := by omega
+    simp only [dpllLeaves, arrCount]
+    nlinarith
 
 private theorem arrCount_add_one_le_three_mul_factorial :
     ∀ r : ℕ, arrCount r + 1 ≤ 3 * r.factorial
-  | 0 => by decide
-  | 1 => by decide
+  | 0 | 1 => by decide
   | r + 2 => by
     have ih := arrCount_add_one_le_three_mul_factorial (r + 1)
     rw [arrCount, Nat.factorial_succ]
-    calc 1 + (r + 1 + 1) * arrCount (r + 1) + 1
-        ≤ (r + 2) * (arrCount (r + 1) + 1) := by nlinarith
-      _ ≤ (r + 2) * (3 * (r + 1).factorial) := Nat.mul_le_mul_left _ ih
-      _ = 3 * ((r + 1 + 1) * (r + 1).factorial) := by ring
+    nlinarith
 
 private theorem dpllLeaves_self_le_three_mul_factorial (n : ℕ) :
     dpllLeaves n n ≤ 3 * (n + 1).factorial := by
-  have h1 := dpllLeaves_le_mul_arrCount n n le_rfl
-  have h2 := arrCount_add_one_le_three_mul_factorial n
-  have h3 : (n + 1) * arrCount n ≤ (n + 1) * (3 * n.factorial) :=
-    Nat.mul_le_mul_left _ (by omega)
-  have h4 : (n + 1) * (3 * n.factorial) = 3 * (n + 1).factorial := by
-    rw [Nat.factorial_succ]; ring
-  omega
+  have := dpllLeaves_le_mul_arrCount n n le_rfl
+  have := arrCount_add_one_le_three_mul_factorial n
+  rw [Nat.factorial_succ]
+  nlinarith
 
 private theorem factorial_succ_le_pow (n : ℕ) : (n + 1).factorial ≤ (n + 1) ^ n := by
   induction n with
   | zero => simp
   | succ n ih =>
     rw [Nat.factorial_succ, pow_succ']
-    refine Nat.mul_le_mul_left (n + 2) (ih.trans (Nat.pow_le_pow_left (by omega) n))
+    exact Nat.mul_le_mul_left _ (ih.trans (Nat.pow_le_pow_left (by omega) n))
 
 private theorem leafCount_placePigeon (hnm : n < m) (k : ℕ) (hk : k ≤ n)
     (occ : List (Fin m × Fin n))
@@ -206,19 +197,15 @@ private theorem leafCount_placePigeon (hnm : n < m) (k : ℕ) (hk : k ≤ n)
     unfold placePigeon
     cases hfind : occ.find? (fun p => p.2 == j) with
     | some p =>
-      have hjmem : j ∈ occ.map Prod.snd := by
-        have hp := List.mem_of_find?_eq_some hfind
-        have hpeq : p.2 = j := by simpa using List.find?_some hfind
-        exact List.mem_map.2 ⟨p, hp, hpeq⟩
+      have hjmem : j ∈ occ.map Prod.snd :=
+        List.mem_map.2 ⟨p, List.mem_of_find?_eq_some hfind, by simpa using List.find?_some hfind⟩
       simp only [DecisionTree.leafCount, ih, List.countP_cons, hjmem, decide_true,
         not_true_eq_false, decide_false, Bool.false_eq_true, ite_true, ite_false, add_zero]
       omega
     | none =>
-      have hjnot : j ∉ occ.map Prod.snd := by
-        intro hmem
+      have hjnot : j ∉ occ.map Prod.snd := fun hmem => by
         obtain ⟨p, hp, hpeq⟩ := List.mem_map.1 hmem
-        have hnone := List.find?_eq_none.1 hfind p hp
-        simp [hpeq] at hnone
+        simpa [hpeq] using List.find?_eq_none.1 hfind p hp
       simp only [DecisionTree.leafCount, ih, hsub j hjnot, List.countP_cons, hjnot, decide_false,
         not_false_eq_true, decide_true, Bool.false_eq_true, ite_true, ite_false, add_zero]
       ring
@@ -226,27 +213,16 @@ private theorem leafCount_placePigeon (hnm : n < m) (k : ℕ) (hk : k ≤ n)
 private theorem countP_finRange_mem_of_nodup {n : ℕ} {l : List (Fin n)} (hnodup : l.Nodup) :
     (List.finRange n).countP (fun j => decide (j ∈ l)) = l.length ∧
     (List.finRange n).countP (fun j => decide (j ∉ l)) = n - l.length := by
-  have hsum :
-      (List.finRange n).countP (fun j => decide (j ∈ l)) +
-      (List.finRange n).countP (fun j => decide (j ∉ l)) = n := by
-    have h1 := List.length_eq_countP_add_countP (p := fun j : Fin n => decide (j ∈ l))
-      (l := List.finRange n)
-    have h2 :
-        (fun a : Fin n => decide (¬decide (a ∈ l) = true)) = (fun j : Fin n => decide (j ∉ l)) := by
-      funext j; simp
-    rw [h2, List.length_finRange] at h1
-    omega
+  have hsum := List.length_eq_countP_add_countP (p := fun j : Fin n => decide (j ∈ l))
+    (l := List.finRange n)
   have hmem : (List.finRange n).countP (fun j => decide (j ∈ l)) = l.length := by
-    rw [List.countP_eq_length_filter]
-    have hfnodup : ((List.finRange n).filter fun j => decide (j ∈ l)).Nodup :=
-      (List.nodup_finRange n).filter _
-    have hcard :
-        ((List.finRange n).filter fun j => decide (j ∈ l)).toFinset = l.toFinset := by
-      ext j
-      simp
-    have hlen1 := List.toFinset_card_of_nodup hfnodup
-    have hlen2 := List.toFinset_card_of_nodup hnodup
-    rw [← hlen1, hcard, hlen2]
+    rw [List.countP_eq_length_filter,
+      ← List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _),
+      ← List.toFinset_card_of_nodup hnodup]
+    refine congrArg Finset.card ?_
+    ext
+    simp
+  simp only [List.length_finRange, decide_eq_true_eq] at hsum
   exact ⟨hmem, by omega⟩
 
 private theorem leafCount_dpllPigeonholeAux (hnm : n < m) :
@@ -256,24 +232,22 @@ private theorem leafCount_dpllPigeonholeAux (hnm : n < m) :
   | 0, hrem, occ, hlen, hnodup => by
     unfold dpllPigeonholeAux
     have hcnt := countP_finRange_mem_of_nodup hnodup
-    have hmaplen : (occ.map Prod.snd).length = n := by simp [hlen]
-    rw [leafCount_placePigeon hnm n le_rfl occ _ 1 (fun _ _ => rfl), hcnt.1, hcnt.2, hmaplen]
-    simp only [dpllLeaves, Nat.sub_self, zero_mul, add_zero]
+    rw [leafCount_placePigeon hnm n le_rfl occ _ 1 (fun _ _ => rfl), hcnt.1, hcnt.2]
+    simp only [dpllLeaves, List.length_map, hlen, Nat.sub_zero, Nat.sub_self, zero_mul, add_zero]
     omega
   | rem + 1, hrem, occ, hlen, hnodup => by
     unfold dpllPigeonholeAux
     have hsub : ∀ j : Fin n, j ∉ occ.map Prod.snd →
         (dpllPigeonholeAux hnm rem (by omega) ((⟨n - (rem + 1), by omega⟩, j) :: occ)).leafCount =
           dpllLeaves n rem := fun j hj =>
-      leafCount_dpllPigeonholeAux hnm rem (by omega) _ (by simp [hlen]; omega)
+      leafCount_dpllPigeonholeAux hnm rem (by omega) _ (by
+        simp only [List.length_cons, hlen]
+        omega)
         (by simp [List.nodup_cons, hj, hnodup])
     have hcnt := countP_finRange_mem_of_nodup hnodup
-    have hmaplen : (occ.map Prod.snd).length = n - (rem + 1) := by simp [hlen]
-    rw [leafCount_placePigeon hnm _ _ occ _ (dpllLeaves n rem) hsub, hcnt.1, hcnt.2, hmaplen]
-    simp only [dpllLeaves]
-    have h1 : 1 + (n - (rem + 1)) = n - rem := by omega
-    have h2 : n - (n - (rem + 1)) = rem + 1 := by omega
-    rw [h1, h2]
+    rw [leafCount_placePigeon hnm _ _ occ _ (dpllLeaves n rem) hsub, hcnt.1, hcnt.2]
+    simp only [dpllLeaves, List.length_map, hlen]
+    rw [show 1 + (n - (rem + 1)) = n - rem by omega, show n - (n - (rem + 1)) = rem + 1 by omega]
 
 private theorem eval_placePigeon_spec (hnm : n < m) (k : ℕ) (hk : k ≤ n)
     (occ : List (Fin m × Fin n))
@@ -286,48 +260,32 @@ private theorem eval_placePigeon_spec (hnm : n < m) (k : ℕ) (hk : k ≤ n)
       (∀ j : Fin n, j ∉ js → σ (⟨k, by omega⟩, j) = false) →
       (placePigeon hnm k hk occ sub js).eval σ ∈ pigeonhole m n ∧
         ((placePigeon hnm k hk occ sub js).eval σ).eval σ = false
-  | [], hfalse => by
-    refine ⟨mem_pigeonhole.2 (Or.inl ⟨⟨k, by omega⟩, rfl⟩), ?_⟩
-    rw [Bool.eq_false_iff]
-    intro htrue
-    obtain ⟨j, hj⟩ := (eval_pigeonClause σ ⟨k, by omega⟩).1 htrue
-    have h0 := hfalse j List.not_mem_nil
-    rw [hj] at h0
-    exact Bool.noConfusion h0
+  | [], hfalse =>
+    ⟨mem_pigeonhole.2 (Or.inl ⟨⟨k, by omega⟩, rfl⟩),
+      Bool.eq_false_iff.2 fun h => by
+        obtain ⟨j, hj⟩ := (eval_pigeonClause σ ⟨k, by omega⟩).1 h
+        exact Bool.noConfusion (hj.symm.trans (hfalse j List.not_mem_nil))⟩
   | j :: js, hfalse => by
     unfold placePigeon
-    have hfalse_next : σ (⟨k, by omega⟩, j) = false →
-        ∀ j' : Fin n, j' ∉ js → σ (⟨k, by omega⟩, j') = false := by
-      intro hj0 j' hj'
-      by_cases hjj' : j' = j
-      · exact hjj' ▸ hj0
-      · exact hfalse j' (by simp [hjj', hj'])
-    cases hfind : occ.find? (fun p => p.2 == j) with
-    | some p =>
-      simp only [DecisionTree.eval_node]
-      cases hval : σ (⟨k, by omega⟩, j) with
-      | false =>
-        exact eval_placePigeon_spec hnm k hk occ hocc_lt sub σ hσ hsub js (hfalse_next hval)
-      | true =>
+    cases hval : σ (⟨k, by omega⟩, j) with
+    | false =>
+      have hrec := eval_placePigeon_spec hnm k hk occ hocc_lt sub σ hσ hsub js
+        fun j' hj' => by grind
+      cases occ.find? (fun p => p.2 == j) <;> simpa [DecisionTree.eval_node, hval] using hrec
+    | true =>
+      cases hfind : occ.find? (fun p => p.2 == j) with
+      | some p =>
         have hp_mem : p ∈ occ := List.mem_of_find?_eq_some hfind
         have hp_snd : p.2 = j := by simpa using List.find?_some hfind
-        have hp_lt : p.1 < ⟨k, by omega⟩ := hocc_lt p hp_mem
-        refine ⟨mem_pigeonhole.2 (Or.inr ⟨p.1, ⟨k, by omega⟩, j, hp_lt, rfl⟩), ?_⟩
-        simp only [Bool.cond_true, DecisionTree.eval_leaf, Bool.eq_false_iff]
         have hp_true : σ (p.1, j) = true := hp_snd ▸ hσ p hp_mem
-        simp [hp_true, hval]
-    | none =>
-      simp only [DecisionTree.eval_node]
-      cases hval : σ (⟨k, by omega⟩, j) with
-      | false =>
-        exact eval_placePigeon_spec hnm k hk occ hocc_lt sub σ hσ hsub js (hfalse_next hval)
-      | true =>
-        have hjnot : j ∉ occ.map Prod.snd := by
-          intro hmem
+        simp only [DecisionTree.eval_node, hval, Bool.cond_true, DecisionTree.eval_leaf]
+        exact ⟨mem_pigeonhole.2 (Or.inr ⟨p.1, ⟨k, by omega⟩, j, hocc_lt p hp_mem, rfl⟩),
+          by simp [Bool.eq_false_iff, hp_true, hval]⟩
+      | none =>
+        have hjnot : j ∉ occ.map Prod.snd := fun hmem => by
           obtain ⟨p, hp, hpeq⟩ := List.mem_map.1 hmem
-          have hnone := List.find?_eq_none.1 hfind p hp
-          simp [hpeq] at hnone
-        exact hsub j hjnot hval
+          simpa [hpeq] using List.find?_eq_none.1 hfind p hp
+        simpa [DecisionTree.eval_node, hval] using hsub j hjnot hval
 
 private theorem eval_dpllPigeonholeAux_spec (hnm : n < m) :
     ∀ (rem : ℕ) (hrem : rem ≤ n) (occ : List (Fin m × Fin n)),
@@ -340,27 +298,20 @@ private theorem eval_dpllPigeonholeAux_spec (hnm : n < m) :
     unfold dpllPigeonholeAux
     refine eval_placePigeon_spec hnm n le_rfl occ hlt _ σ hσ (fun j hjnot _ => ?_)
       (List.finRange n) (fun j hj => absurd (List.mem_finRange j) hj)
-    have hcard : (occ.map Prod.snd).toFinset.card = Fintype.card (Fin n) := by
-      rw [List.toFinset_card_of_nodup hnodup, List.length_map, hlen, Nat.sub_zero,
-        Fintype.card_fin]
-    have huniv : (occ.map Prod.snd).toFinset = Finset.univ := Finset.eq_univ_of_card _ hcard
-    have hjmem : j ∈ occ.map Prod.snd := by
-      rw [← List.mem_toFinset, huniv]
-      exact Finset.mem_univ j
-    exact absurd hjmem hjnot
+    have huniv : (occ.map Prod.snd).toFinset = Finset.univ := Finset.eq_univ_of_card _ (by
+      rw [List.toFinset_card_of_nodup hnodup]
+      simp [hlen])
+    exact absurd (List.mem_toFinset.1 (huniv ▸ Finset.mem_univ j)) hjnot
   | rem + 1, hrem, occ, hlen, hnodup, hlt, σ, hσ => by
     unfold dpllPigeonholeAux
     refine eval_placePigeon_spec hnm (n - (rem + 1)) (by omega) occ hlt _ σ hσ
       (fun j hjnot hjtrue => ?_) (List.finRange n) (fun j hj => absurd (List.mem_finRange j) hj)
-    refine eval_dpllPigeonholeAux_spec hnm rem (by omega) ((⟨n - (rem + 1), by omega⟩, j) :: occ)
-      (by simp [hlen]; omega) (by simp [List.nodup_cons, hjnot, hnodup]) (fun p hp => ?_) σ
-      (fun p hp => ?_)
-    · rcases List.mem_cons.1 hp with rfl | hp
-      · dsimp only; omega
-      · have := hlt p hp; omega
-    · rcases List.mem_cons.1 hp with rfl | hp
-      · exact hjtrue
-      · exact hσ p hp
+    exact eval_dpllPigeonholeAux_spec hnm rem (by omega) ((⟨n - (rem + 1), by omega⟩, j) :: occ)
+      (by
+        simp only [List.length_cons, hlen]
+        omega)
+      (by simp [List.nodup_cons, hjnot, hnodup])
+      (fun p hp => by grind) σ (fun p hp => by grind)
 
 /-- **DPLL search-tree upper bound for `PHP^m_n`** [DantchevRiis2001]: for every `m > n`, there is
 a DPLL search tree finding a falsified clause of `PHP^m_n` with at most `3 * (n + 1)!` leaves,
@@ -397,8 +348,8 @@ is a tree-like resolution refutation of `PHP^m_n` with at most `6 * (n + 1) ^ n`
 theorem Derivation.exists_size_le_pow_pigeonhole (hnm : n < m) :
     ∃ d : (pigeonhole m n).Derivation [], d.size ≤ 6 * (n + 1) ^ n := by
   obtain ⟨d, hd, -⟩ := Derivation.exists_size_le_factorial_pigeonhole hnm
-  have hfac := factorial_succ_le_pow n
-  exact ⟨d, by have := Nat.mul_le_mul_left 6 hfac; omega⟩
+  have := Nat.mul_le_mul_left 6 (factorial_succ_le_pow n)
+  exact ⟨d, by omega⟩
 
 /-- **Explicit `2 ^ O(n log n)` tree-like resolution upper bound for `PHP^m_n`**
 [DantchevRiis2001]: for every `m > n`, `PHP^m_n` admits a tree-like resolution refutation with at
@@ -408,13 +359,12 @@ theorem Derivation.exists_size_le_two_pow_pigeonhole (hnm : n < m) :
   obtain ⟨d, hd⟩ := Derivation.exists_size_le_pow_pigeonhole hnm
   refine ⟨d, hd.trans ?_⟩
   have hclog : n + 1 ≤ 2 ^ Nat.clog 2 (n + 1) := Nat.le_pow_clog (by decide) (n + 1)
-  have hpow : (n + 1) ^ n ≤ 2 ^ (n * Nat.clog 2 (n + 1)) := by
-    calc (n + 1) ^ n ≤ (2 ^ Nat.clog 2 (n + 1)) ^ n := Nat.pow_le_pow_left hclog n
-      _ = 2 ^ (Nat.clog 2 (n + 1) * n) := (pow_mul 2 _ _).symm
-      _ = 2 ^ (n * Nat.clog 2 (n + 1)) := by rw [Nat.mul_comm]
-  calc 6 * (n + 1) ^ n ≤ 8 * (n + 1) ^ n := Nat.mul_le_mul_right _ (by decide)
-    _ ≤ 8 * 2 ^ (n * Nat.clog 2 (n + 1)) := Nat.mul_le_mul_left 8 hpow
-    _ = 2 ^ (n * Nat.clog 2 (n + 1) + 3) := by rw [pow_add]; ring
+  calc 6 * (n + 1) ^ n ≤ 8 * (2 ^ Nat.clog 2 (n + 1)) ^ n := by
+        gcongr
+        decide
+    _ = 2 ^ (n * Nat.clog 2 (n + 1) + 3) := by
+        rw [← pow_mul, Nat.mul_comm, pow_add]
+        ring
 
 end UpperBound
 
@@ -487,45 +437,25 @@ private theorem eval_pruneFunc_spec :
         obtain ⟨matched', hmono, hfaith, heval⟩ := eval_pruneFunc_spec t₁ matched σ hσ
         refine ⟨matched', hmono, hfaith, fun σ' hle hmatch => ?_⟩
         have hσ' : σ' (i, j) = true := by simpa using hmatch i j (hmono i j hmi) j
-        simp only [ite_true, DecisionTree.eval_node, hσ', Bool.cond_true]
-        exact heval σ' hle hmatch
+        simpa [DecisionTree.eval_node, hσ'] using heval σ' hle hmatch
       · obtain ⟨matched', hmono, hfaith, heval⟩ := eval_pruneFunc_spec t₀ matched σ hσ
         refine ⟨matched', hmono, hfaith, fun σ' hle hmatch => ?_⟩
         have hσ' : σ' (i, j) = false := by simp [hmatch i j₀ (hmono i j₀ hmi) j, hjj₀]
-        simp only [ite_eq_right hjj₀, DecisionTree.eval_node, hσ', Bool.cond_false]
-        exact heval σ' hle hmatch
+        simpa [DecisionTree.eval_node, hjj₀, hσ'] using heval σ' hle hmatch
     | none =>
       cases hval : σ (i, j) with
       | false =>
         obtain ⟨matched', hmono, hfaith, heval⟩ := eval_pruneFunc_spec t₀ matched σ hσ
         refine ⟨matched', hmono, hfaith, fun σ' hle hmatch => ?_⟩
-        have hσ' : σ' (i, j) = false := by
-          cases h : σ' (i, j)
-          · rfl
-          · exact absurd (hle i j h) (by simp [hval])
-        simp only [DecisionTree.eval_node, hval, hσ', Bool.cond_false]
-        exact heval σ' hle hmatch
+        have hσ' : σ' (i, j) = false := by grind
+        simpa [DecisionTree.eval_node, hval, hσ'] using heval σ' hle hmatch
       | true =>
-        have hσ'upd : ∀ a b, Function.update matched i (some j) a = some b → σ (a, b) = true := by
-          intro a b hab
-          by_cases hai : a = i
-          · subst hai
-            simp only [Function.update_self, Option.some.injEq] at hab
-            exact hab ▸ hval
-          · rw [Function.update_of_ne hai] at hab
-            exact hσ a b hab
-        obtain ⟨matched', hmono, hfaith, heval⟩ :=
-          eval_pruneFunc_spec t₁ (Function.update matched i (some j)) σ hσ'upd
-        have hmono' : ∀ a b, matched a = some b → matched' a = some b := by
-          intro a b hab
-          by_cases hai : a = i
-          · subst hai; rw [hmi] at hab; cases hab
-          · exact hmono a b (by rwa [Function.update_of_ne hai])
+        obtain ⟨matched', hmono, hfaith, heval⟩ := eval_pruneFunc_spec t₁
+          (Function.update matched i (some j)) σ (by grind [Function.update_apply])
+        refine ⟨matched', by grind [Function.update_apply], hfaith, fun σ' hle hmatch => ?_⟩
         have hmi' : matched' i = some j := hmono i j (Function.update_self i (some j) matched)
-        refine ⟨matched', hmono', hfaith, fun σ' hle hmatch => ?_⟩
         have hσ' : σ' (i, j) = true := by simpa using hmatch i j hmi' j
-        simp only [DecisionTree.eval_node, hval, hσ', Bool.cond_true]
-        exact heval σ' hle hmatch
+        simpa [DecisionTree.eval_node, hval, hσ'] using heval σ' hle hmatch
 
 /-- **Exact leaf-preserving DPLL reduction from `FPHP^m_n` to `PHP^m_n`**: any DPLL search tree
 finding a falsified clause of `FPHP^m_n` converts into one for `PHP^m_n` with no more leaves. -/
@@ -538,78 +468,45 @@ theorem exists_findsFalsifiedClause_pigeonhole_of_functional
   obtain ⟨matched', -, hfaith, heval⟩ :=
     eval_pruneFunc_spec T (fun _ => none) σ (fun _ _ h => by cases h)
   classical
-  let σ' : Fin m × Fin n → Bool := fun p =>
-    match matched' p.1 with
-    | some j₀ => decide (p.2 = j₀)
-    | none =>
-        if h : ∃ j₁, σ (p.1, j₁) = true then decide (p.2 = Classical.choose h) else false
-  have hle : ∀ i j, σ' (i, j) = true → σ (i, j) = true := by
-    intro i j h
-    dsimp only [σ'] at h
+  let pick : Fin m → Option (Fin n) := fun i =>
+    (matched' i).orElse fun _ =>
+      if h : ∃ j₁, σ (i, j₁) = true then some (Classical.choose h) else none
+  let σ' : Fin m × Fin n → Bool := fun p => decide (some p.2 = pick p.1)
+  have hle : ∀ i j, σ' (i, j) = true → σ (i, j) = true := fun i j h => by
+    have hp : pick i = some j := (of_decide_eq_true h).symm
+    dsimp only [pick] at hp
     cases hm : matched' i with
     | some j₀ =>
-      rw [hm, decide_eq_true_iff] at h
-      exact h ▸ hfaith i j₀ hm
+      simp only [hm, Option.orElse_some, Option.some.injEq] at hp
+      exact hp ▸ hfaith i j₀ hm
     | none =>
-      rw [hm] at h
-      split_ifs at h with hex
-      rw [decide_eq_true_iff] at h
-      exact h ▸ Classical.choose_spec hex
-  have hmatch : ∀ i j₀, matched' i = some j₀ → ∀ j, σ' (i, j) = decide (j = j₀) := by
-    intro i j₀ hm j
-    dsimp only [σ']
-    rw [hm]
-  have hfunc : ∀ i j j', σ' (i, j) = true → σ' (i, j') = true → j = j' := by
-    intro i j j' hj hj'
-    dsimp only [σ'] at hj hj'
+      simp only [hm, Option.orElse_none] at hp
+      split_ifs at hp with hex
+      exact Option.some.inj hp ▸ Classical.choose_spec hex
+  have hmatch : ∀ i j₀, matched' i = some j₀ → ∀ j, σ' (i, j) = decide (j = j₀) :=
+    fun i j₀ hm j => by simp [σ', pick, hm]
+  have hfunc : ∀ i j j', σ' (i, j) = true → σ' (i, j') = true → j = j' := fun i j j' hj hj' =>
+    Option.some.inj ((of_decide_eq_true hj).trans (of_decide_eq_true hj').symm)
+  have hfalse : ∀ i, (∀ j, σ' (i, j) = false) → ∀ j, σ (i, j) = false := fun i h0 j => by
+    by_contra h
     cases hm : matched' i with
-    | some j₀ =>
-      rw [hm, decide_eq_true_iff] at hj hj'
-      exact hj.trans hj'.symm
+    | some j₀ => simpa [σ', pick, hm] using h0 j₀
     | none =>
-      rw [hm] at hj hj'
-      split_ifs at hj hj' with hex
-      rw [decide_eq_true_iff] at hj hj'
-      exact hj.trans hj'.symm
-  have hfalse : ∀ i, (∀ j, σ' (i, j) = false) → ∀ j, σ (i, j) = false := by
-    intro i h0 j
-    cases hσij : σ (i, j)
-    · rfl
-    · exfalso
-      cases hm : matched' i with
-      | some j₀ =>
-        have h1 := h0 j₀
-        rw [hmatch i j₀ hm j₀] at h1
-        simp at h1
-      | none =>
-        have hex : ∃ j₁, σ (i, j₁) = true := ⟨j, hσij⟩
-        have h1 := h0 (Classical.choose hex)
-        dsimp only [σ'] at h1
-        rw [hm, dite_eq_left hex] at h1
-        simp at h1
-  have hEq : T.eval σ' = (pruneFunc (fun _ => none) T).eval σ := heval σ' hle hmatch
+      have hex : ∃ j₁, σ (i, j₁) = true := ⟨j, Bool.eq_true_of_not_eq_false h⟩
+      simpa [σ', pick, hm, hex] using h0 (Classical.choose hex)
   obtain ⟨hmem, hev⟩ := hT σ'
-  rw [hEq] at hmem hev
+  rw [heval σ' hle hmatch] at hmem hev
   rcases mem_functionalPigeonhole.1 hmem with ⟨i, hc⟩ | ⟨i, j, j', hjj', hc⟩ |
       ⟨i, i', j, hii', hc⟩
   · refine ⟨hc ▸ mem_pigeonhole.2 (Or.inl ⟨i, rfl⟩), ?_⟩
     simp only [hc, Bool.eq_false_iff, ne_eq, eval_pigeonClause, not_exists] at hev ⊢
-    intro j
-    have h0 : ∀ j', σ' (i, j') = false := fun j' => by
-      cases h : σ' (i, j')
-      · rfl
-      · exact absurd h (hev j')
-    simp [hfalse i h0 j]
+    exact fun j => by simp [hfalse i (fun j' => Bool.eq_false_iff.2 (hev j')) j]
   · change _ = funcClause i j j' at hc
-    simp only [hc, Bool.eq_false_iff, ne_eq, eval_funcClause, not_or] at hev
-    have hj : σ' (i, j) = true := by cases h : σ' (i, j) <;> simp_all
-    have hj' : σ' (i, j') = true := by cases h : σ' (i, j') <;> simp_all
-    exact absurd (hfunc i j j' hj hj') hjj'.ne
+    simp only [hc, Bool.eq_false_iff, ne_eq, eval_funcClause, not_or, not_not] at hev
+    exact absurd (hfunc i j j' hev.1 hev.2) hjj'.ne
   · refine ⟨hc ▸ mem_pigeonhole.2 (Or.inr ⟨i, i', j, hii', rfl⟩), ?_⟩
-    simp only [hc, Bool.eq_false_iff, ne_eq, eval_holeClause, not_or] at hev ⊢
-    have hi : σ' (i, j) = true := by cases h : σ' (i, j) <;> simp_all
-    have hi' : σ' (i', j) = true := by cases h : σ' (i', j) <;> simp_all
-    exact ⟨by simp [hle i j hi], by simp [hle i' j hi']⟩
+    simp only [hc, Bool.eq_false_iff, ne_eq, eval_holeClause, not_or, not_not] at hev ⊢
+    exact ⟨hle i j hev.1, hle i' j hev.2⟩
 
 /-- **Exact size-preserving tree-like resolution reduction from `FPHP^m_n` to `PHP^m_n`**:
 eliminating functionality clauses never increases tree-like resolution size or leaf count. -/
@@ -774,11 +671,8 @@ theorem minTreeSize_functionalPigeonhole_eq (m n : ℕ) :
 
 private theorem two_pow_half_mul_log_le_pow_half (n : ℕ) :
     2 ^ ((n / 2) * Nat.log 2 (n / 2 + 1)) ≤ (n / 2 + 1) ^ (n / 2) := by
-  have hlog : 2 ^ Nat.log 2 (n / 2 + 1) ≤ n / 2 + 1 := Nat.pow_log_le_self 2 (by omega)
-  calc 2 ^ ((n / 2) * Nat.log 2 (n / 2 + 1))
-      = 2 ^ (Nat.log 2 (n / 2 + 1) * (n / 2)) := by rw [Nat.mul_comm]
-    _ = (2 ^ Nat.log 2 (n / 2 + 1)) ^ (n / 2) := pow_mul 2 _ _
-    _ ≤ (n / 2 + 1) ^ (n / 2) := Nat.pow_le_pow_left hlog (n / 2)
+  rw [Nat.mul_comm, pow_mul]
+  exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (by omega)) _
 
 /-- **Two-sided `2 ^ Θ(n log n)` tree-like resolution bounds for `PHP^m_n`** [DantchevRiis2001]
 [BeyersdorffGalesiLauria2010]: for every `m > n`, every tree-like refutation has at least
@@ -813,84 +707,52 @@ private theorem eventually_logb_lower_aux {ε : ℝ} (hε : 0 < ε) :
   have hε'_pos : 0 < ε' := lt_min hε zero_lt_one
   have hε'_le_one : ε' ≤ 1 := min_le_right ε 1
   have hε'_le : ε' ≤ ε := min_le_left ε 1
-  obtain ⟨K, hKlt⟩ := exists_nat_one_div_lt (by linarith : (0 : ℝ) < ε' / 2)
+  obtain ⟨K, hKlt⟩ := exists_nat_one_div_lt (by positivity : (0 : ℝ) < ε' / 2)
   let K' : ℕ := K + 1
-  have hK'_pos : 0 < K' := Nat.succ_pos K
-  have hK'_real_pos : (0 : ℝ) < (K' : ℝ) := Nat.cast_pos.2 hK'_pos
-  have hinv : (1 : ℝ) / (K' : ℝ) < ε' / 2 := by
-    simpa [K', Nat.cast_add, Nat.cast_one] using hKlt
-  have hM := eventually_logb_two_gt (max 1 (Real.logb 2 (K' : ℝ) / (ε' / 2)))
-  filter_upwards [hM, Filter.eventually_ge_atTop (max K' 2)] with n hlogn hn
-  have hnK : K' ≤ n := le_trans (le_max_left _ _) hn
-  have hn2 : 2 ≤ n := le_trans (le_max_right _ _) hn
+  have hK'_real_pos : (0 : ℝ) < (K' : ℝ) := by positivity
+  have hinv : (1 : ℝ) / (K' : ℝ) < ε' / 2 := by simpa [K'] using hKlt
+  filter_upwards [eventually_logb_two_gt (max 1 (Real.logb 2 (K' : ℝ) / (ε' / 2))),
+    Filter.eventually_ge_atTop 2] with n hlogn hn
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
   have hlogn_pos : 0 < Real.logb 2 (n : ℝ) :=
     lt_trans zero_lt_one (lt_of_le_of_lt (le_max_left _ _) hlogn)
-  have hlogK_le : Real.logb 2 (K' : ℝ) ≤ (ε' / 2) * Real.logb 2 (n : ℝ) := by
-    have hgt : Real.logb 2 (K' : ℝ) / (ε' / 2) < Real.logb 2 (n : ℝ) :=
-      lt_of_le_of_lt (le_max_right _ _) hlogn
-    have hlt := (div_lt_iff₀ (by positivity : (0 : ℝ) < ε' / 2)).1 hgt
-    linarith
+  have hlogK_le : Real.logb 2 (K' : ℝ) ≤ (ε' / 2) * Real.logb 2 (n : ℝ) :=
+    ((div_lt_iff₀' (by positivity : (0 : ℝ) < ε' / 2)).1
+      (lt_of_le_of_lt (le_max_right _ _) hlogn)).le
   set q : ℕ := n / K'
   set h : ℕ := n - q
   have hqn : q ≤ n := Nat.div_le_self n K'
   refine ⟨h, Nat.sub_le n q, ?_⟩
-  have hbase_nat : n + 1 - h = q + 1 := by
-    change n + 1 - (n - q) = q + 1
-    rw [Nat.sub_add_comm (Nat.sub_le n q), Nat.sub_sub_self hqn]
-  have hdiv_lt : n < (q + 1) * K' := by
-    have hmod : K' * q + n % K' = n := Nat.div_add_mod n K'
-    have hlt : n % K' < K' := Nat.mod_lt n hK'_pos
-    have : K' * q + K' = (q + 1) * K' := by ring
-    omega
   have hbase_real : (n : ℝ) / (K' : ℝ) ≤ ((n + 1 - h : ℕ) : ℝ) := by
-    rw [hbase_nat, div_le_iff₀ hK'_real_pos]
-    exact_mod_cast hdiv_lt.le
-  have hq_real : (q : ℝ) ≤ (n : ℝ) / (K' : ℝ) := by
-    rw [le_div_iff₀ hK'_real_pos]
-    exact_mod_cast Nat.div_mul_le_self n K'
+    rw [Nat.sub_add_comm (Nat.sub_le n q), Nat.sub_sub_self hqn, div_le_iff₀ hK'_real_pos]
+    exact_mod_cast (Nat.mul_comm K' (q + 1) ▸ Nat.lt_mul_div_succ n (Nat.succ_pos K)).le
   have hh_real : (1 - ε' / 2) * (n : ℝ) ≤ (h : ℝ) := by
-    have hcast : (h : ℝ) = (n : ℝ) - (q : ℝ) := Nat.cast_sub hqn
-    rw [hcast]
+    have hq_real : (q : ℝ) ≤ (n : ℝ) / (K' : ℝ) :=
+      (le_div_iff₀ hK'_real_pos).2 (by exact_mod_cast Nat.div_mul_le_self n K')
     have hmul : (n : ℝ) / (K' : ℝ) ≤ (ε' / 2) * (n : ℝ) := by
-      have : (n : ℝ) / (K' : ℝ) = (1 / (K' : ℝ)) * (n : ℝ) := by ring
-      rw [this]
+      rw [div_eq_mul_inv, mul_comm, ← one_div]
       exact mul_le_mul_of_nonneg_right hinv.le hn_pos.le
+    rw [Nat.cast_sub hqn]
     linarith
   have hlog_base : (1 - ε' / 2) * Real.logb 2 (n : ℝ) ≤ Real.logb 2 ((n + 1 - h : ℕ) : ℝ) := by
-    have hpos : (0 : ℝ) < ((n + 1 - h : ℕ) : ℝ) :=
-      (div_pos hn_pos hK'_real_pos).trans_le hbase_real
+    have hpos : (0 : ℝ) < ((n + 1 - h : ℕ) : ℝ) := (div_pos hn_pos hK'_real_pos).trans_le hbase_real
     real_log [Real.logb, hlogK_le, hbase_real]
-  have hpow_log : Real.logb 2 (((n + 1 - h) ^ h : ℕ) : ℝ) =
-      (h : ℝ) * Real.logb 2 ((n + 1 - h : ℕ) : ℝ) := by
-    rw [Nat.cast_pow, Real.logb_pow]
-  rw [hpow_log]
-  have hfac_nonneg : 0 ≤ (1 - ε' / 2) * (n : ℝ) := by nlinarith
-  have hlog_nonneg : 0 ≤ (1 - ε' / 2) * Real.logb 2 (n : ℝ) := by nlinarith
-  have hprod :
-      ((1 - ε' / 2) * (n : ℝ)) * ((1 - ε' / 2) * Real.logb 2 (n : ℝ)) ≤
-        (h : ℝ) * Real.logb 2 ((n + 1 - h : ℕ) : ℝ) :=
-    mul_le_mul hh_real hlog_base hlog_nonneg (hfac_nonneg.trans hh_real)
-  have hsq : (1 - ε) * ((n : ℝ) * Real.logb 2 (n : ℝ)) ≤
-      ((1 - ε' / 2) * (n : ℝ)) * ((1 - ε' / 2) * Real.logb 2 (n : ℝ)) := by
-    have h1 : 1 - ε ≤ (1 - ε' / 2) * (1 - ε' / 2) := by nlinarith
-    have hnlog_nonneg : 0 ≤ (n : ℝ) * Real.logb 2 (n : ℝ) := mul_nonneg hn_pos.le hlogn_pos.le
-    calc (1 - ε) * ((n : ℝ) * Real.logb 2 (n : ℝ))
-        ≤ ((1 - ε' / 2) * (1 - ε' / 2)) * ((n : ℝ) * Real.logb 2 (n : ℝ)) :=
-          mul_le_mul_of_nonneg_right h1 hnlog_nonneg
-      _ = ((1 - ε' / 2) * (n : ℝ)) * ((1 - ε' / 2) * Real.logb 2 (n : ℝ)) := by ring
-  exact hsq.trans hprod
+  rw [Nat.cast_pow, Real.logb_pow]
+  calc (1 - ε) * ((n : ℝ) * Real.logb 2 (n : ℝ))
+      ≤ ((1 - ε' / 2) * (1 - ε' / 2)) * ((n : ℝ) * Real.logb 2 (n : ℝ)) :=
+        mul_le_mul_of_nonneg_right (by nlinarith) (by positivity)
+    _ = ((1 - ε' / 2) * (n : ℝ)) * ((1 - ε' / 2) * Real.logb 2 (n : ℝ)) := by ring
+    _ ≤ (h : ℝ) * Real.logb 2 ((n + 1 - h : ℕ) : ℝ) := by
+        gcongr
+        nlinarith
 
 private theorem eventually_logb_upper_aux {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in Filter.atTop,
       Real.logb 2 ((6 * (n + 1) ^ n : ℕ) : ℝ) ≤ (1 + ε) * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by
-  have hM := eventually_logb_two_gt (max 1 (4 / ε))
-  filter_upwards [hM, Filter.eventually_ge_atTop 2] with n hlogn hn
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-  have h4_le : 4 ≤ ε * Real.logb 2 (n : ℝ) := by
-    have hgt : 4 / ε < Real.logb 2 (n : ℝ) := lt_of_le_of_lt (le_max_right _ _) hlogn
-    have hlt := (div_lt_iff₀ hε).1 hgt
-    linarith
+  filter_upwards
+      [eventually_logb_two_gt (max 1 (4 / ε)), Filter.eventually_ge_atTop 2] with n hlogn hn
+  have h4_le : 4 ≤ ε * Real.logb 2 (n : ℝ) :=
+    ((div_lt_iff₀' hε).1 (lt_of_le_of_lt (le_max_right _ _) hlogn)).le
   have hn1_le : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by cast_linarith
   have hupper : Real.logb 2 ((6 * (n + 1) ^ n : ℕ) : ℝ) ≤
       3 + (n : ℝ) + (n : ℝ) * Real.logb 2 (n : ℝ) := by
@@ -898,7 +760,7 @@ private theorem eventually_logb_upper_aux {ε : ℝ} (hε : 0 < ε) :
     push_cast
     real_log [Real.logb, h6, hn1_le]
   have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by cast_linarith
-  nlinarith [mul_le_mul_of_nonneg_right h4_le hn_pos.le]
+  nlinarith [mul_le_mul_of_nonneg_right h4_le (Nat.cast_nonneg n)]
 
 /-- **Sharp `2 ^ ((1 - ε) n log₂ n)` lower bound for `PHP^m_n`** (uniformly in `m > n`): for
 every `ε > 0`, eventually in `n`, every tree-like resolution refutation of `PHP^m_n` (`m > n`)
@@ -908,12 +770,9 @@ theorem eventually_logb_size_ge_pigeonhole {ε : ℝ} (hε : 0 < ε) :
       ∀ m : ℕ, n < m → ∀ d : (pigeonhole m n).Derivation [],
         (1 - ε) * ((n : ℝ) * Real.logb 2 (n : ℝ)) ≤ Real.logb 2 (d.size : ℝ) := by
   filter_upwards [eventually_logb_lower_aux hε] with n ⟨h, hhn, hlb⟩ m hnm d
-  have hbase_pos : 0 < (n + 1 - h) ^ h := Nat.pos_of_ne_zero (by
-    have : 0 < n + 1 - h := by omega
-    exact pow_ne_zero h this.ne')
-  have hsz : ((n + 1 - h) ^ h : ℕ) ≤ d.size := d.pow_le_size_pigeonhole h hnm
+  have hbase_pos : 0 < (n + 1 - h) ^ h := Nat.pow_pos (by omega)
   exact hlb.trans (Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.2 hbase_pos)
-    (Nat.cast_le.2 hsz))
+    (Nat.cast_le.2 (d.pow_le_size_pigeonhole h hnm)))
 
 /-- **Sharp `2 ^ ((1 - ε) n log₂ n)` lower bound for `FPHP^m_n`** (uniformly in `m > n`). -/
 theorem eventually_logb_size_ge_functionalPigeonhole {ε : ℝ} (hε : 0 < ε) :
@@ -932,9 +791,8 @@ theorem eventually_exists_logb_size_le_pigeonhole {ε : ℝ} (hε : 0 < ε) :
         Real.logb 2 (d.size : ℝ) ≤ (1 + ε) * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by
   filter_upwards [eventually_logb_upper_aux hε] with n hub m hnm
   obtain ⟨d, hd⟩ := Derivation.exists_size_le_pow_pigeonhole hnm
-  refine ⟨d, ?_⟩
-  exact (Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.2 d.size_pos)
-    (Nat.cast_le.2 hd)).trans hub
+  exact ⟨d, (Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.2 d.size_pos)
+    (Nat.cast_le.2 hd)).trans hub⟩
 
 /-- **Sharp `2 ^ ((1 + ε) n log₂ n)` upper bound for `FPHP^m_n`** (uniformly in `m > n`). -/
 theorem eventually_exists_logb_size_le_functionalPigeonhole {ε : ℝ} (hε : 0 < ε) :
@@ -956,21 +814,15 @@ private theorem tendsto_logb_minTreeSize_div_aux {f : ℕ → ℕ}
       Filter.atTop (nhds 1) := by
   rw [Metric.tendsto_atTop]
   intro ε hε
-  have hε2 : 0 < ε / 2 := half_pos hε
-  have hev : ∀ᶠ n : ℕ in Filter.atTop,
-      dist (Real.logb 2 (f n : ℝ) / ((n : ℝ) * Real.logb 2 (n : ℝ))) 1 < ε := by
-    filter_upwards [hlb (ε / 2) hε2, hub (ε / 2) hε2, Filter.eventually_ge_atTop 2] with n h1 h2 hn
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-    have hlogn_pos : 0 < Real.logb 2 (n : ℝ) :=
-      Real.logb_pos (by norm_num) (by exact_mod_cast (by omega : 1 < n))
-    have hden_pos : 0 < (n : ℝ) * Real.logb 2 (n : ℝ) := mul_pos hn_pos hlogn_pos
-    have hge : 1 - ε / 2 ≤ Real.logb 2 (f n : ℝ) / ((n : ℝ) * Real.logb 2 (n : ℝ)) :=
-      (le_div_iff₀ hden_pos).2 h1
-    have hle : Real.logb 2 (f n : ℝ) / ((n : ℝ) * Real.logb 2 (n : ℝ)) ≤ 1 + ε / 2 :=
-      (div_le_iff₀ hden_pos).2 h2
-    rw [Real.dist_eq, abs_lt]
-    constructor <;> linarith
-  exact Filter.eventually_atTop.1 hev
+  refine Filter.eventually_atTop.1 ?_
+  filter_upwards [hlb (ε / 2) (half_pos hε), hub (ε / 2) (half_pos hε),
+    Filter.eventually_ge_atTop 2] with n h1 h2 hn
+  have hden_pos : 0 < (n : ℝ) * Real.logb 2 (n : ℝ) :=
+    mul_pos (by positivity) (Real.logb_pos (by norm_num) (by exact_mod_cast (by omega : 1 < n)))
+  have hge := (le_div_iff₀ hden_pos).2 h1
+  have hle := (div_le_iff₀ hden_pos).2 h2
+  rw [Real.dist_eq, abs_lt]
+  constructor <;> linarith
 
 /-- **Exact `2 ^ ((1 + o(1)) n log₂ n)` asymptotic tree-like resolution size of `PHP^m_n`**
 [DantchevRiis2001][BeyersdorffGalesiLauria2010]: for any pigeon-count family `m : ℕ → ℕ` with

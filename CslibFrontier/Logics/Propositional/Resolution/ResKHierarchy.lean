@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.OrderingPrinciple
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
-public import CslibFrontier.Logics.Propositional.Resolution.ResK
 public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.BlockRestriction
 public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.XorLift
 public import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound.SwitchingLemma
@@ -22,7 +21,6 @@ import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.Internal.Swit
 import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.Internal.UpperBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Strict infinite exponential hierarchy `Res(k) ⊊ Res(k + 1)` for `k`-DNF Resolution
@@ -118,10 +116,7 @@ theorem width_le_of_mem_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k w :
     {c' : Clause (V × Fin (k + 1))} (hc' : c' ∈ (xorLiftCNF k φ).restrictBy (blockRestrict ω)) :
     c'.width ≤ w := by
   obtain ⟨c, hc, rfl⟩ := mem_restrictBy_xorLiftCNF ω hc'
-  calc Clause.width (c.map (projectedLiteral ω))
-      = (c.toFinset.image (projectedLiteral ω)).card := by simp [Clause.width, List.toFinset_map]
-    _ ≤ c.width := Finset.card_image_le
-    _ ≤ w := hw c hc
+  simpa [Clause.width, List.toFinset_map] using Finset.card_image_le.trans (hw c hc)
 
 /-- Resolution width lower bound for every block-projecting restriction of `xorLiftCNF k φ`. -/
 theorem le_of_refutableInWidth_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k W w : ℕ}
@@ -165,38 +160,29 @@ theorem blockSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] (k : ℕ)
       positivity
     · rcases SBI.exists_disjoint_or_cover_by (fun l => l.1.1) (fun t ht => (hF'spec t ht).2) hnil
           (xorCover k (j + 1) b) with ⟨ts, hts_sub, hts_pw, hts_len⟩ | ⟨B, hBcard, hBcov⟩
-      · have hm : b * (2 * (k + 1)) ^ (j + 1) ≤ ts.length := by
-          simp only [xorCover] at hts_len
-          exact Nat.le_of_mul_le_mul_left (by linarith) (Nat.succ_pos j)
-        calc blockProb (fun ω => ¬ SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b))
-            ≤ blockProb (fun ω => ∀ t ∈ ts, ¬ SBI.termSatisfiedBy (blockRestrict ω) t) :=
-              blockProb_mono fun ω hbad t ht hsat =>
-                hbad (SBI.hasShallowTree_of_termSatisfiedBy (hts_sub t ht) hsat)
-          _ ≤ (1 - (1 / (2 * (k + 1) : ℝ)) ^ (j + 1)) ^ ts.length :=
-              blockProb_forall_not_termSatBy_le hj ts
-                (fun t ht => hF'spec t (hts_sub t ht)) hts_pw
-          _ ≤ (1 / 2 : ℝ) ^ b :=
-              SBI.one_sub_inv_pow_le_half_pow
-                (by exact_mod_cast (by omega : 1 ≤ 2 * (k + 1))) (by exact_mod_cast hm)
+      · have hm : b * (2 * (k + 1)) ^ (j + 1) ≤ ts.length :=
+          Nat.le_of_mul_le_mul_left (by simpa [xorCover, mul_assoc] using hts_len) (Nat.succ_pos j)
+        exact ((blockProb_mono fun ω hbad t ht hsat =>
+            hbad (SBI.hasShallowTree_of_termSatisfiedBy (hts_sub t ht) hsat)).trans
+          (blockProb_forall_not_termSatBy_le hj ts
+            (fun t ht => hF'spec t (hts_sub t ht)) hts_pw)).trans
+          (SBI.one_sub_inv_pow_le_half_pow
+            (by exact_mod_cast (by omega : 1 ≤ 2 * (k + 1))) (by exact_mod_cast hm))
       · let b' := b + (k + 1) * xorCover k (j + 1) b
         calc blockProb (fun ω => ¬ SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b))
-            ≤ blockProb (fun ω => ∃ α : B → Fin (k + 1) → Bool,
+            ≤ ∑ α : B → Fin (k + 1) → Bool, blockProb (fun ω =>
                 ¬ SBI.HasShallowTree (substBlocks F' B α) (blockRestrict ω) (xorHeight k j b')) :=
-              blockProb_mono fun ω hbad => by
-                by_contra hall
-                push Not at hall
-                exact hbad (hasShallowTree_of_blockCover hBcard hall)
-          _ ≤ ∑ α : B → Fin (k + 1) → Bool, blockProb (fun ω =>
-                ¬ SBI.HasShallowTree (substBlocks F' B α) (blockRestrict ω) (xorHeight k j b')) :=
-              blockProb_exists_le _
-          _ ≤ ∑ _α : B → Fin (k + 1) → Bool, (1 / 2 : ℝ) ^ b' :=
-              Finset.sum_le_sum fun α _ =>
-                blockSwitching_prob_le k j (by omega) b' (substBlocks F' B α)
-                  (substBlocks_termWidth_le (fun t ht => (hF'spec t ht).2) hBcov α)
+              (blockProb_mono fun ω hbad =>
+                not_forall.mp fun hall => hbad (hasShallowTree_of_blockCover hBcard hall)).trans
+                (blockProb_exists_le _)
+          _ ≤ (Fintype.card (B → Fin (k + 1) → Bool) : ℝ) * (1 / 2 : ℝ) ^ b' := by
+              simpa only [Finset.card_univ, nsmul_eq_mul] using
+                Finset.sum_le_card_nsmul Finset.univ _ ((1 / 2 : ℝ) ^ b') fun α _ =>
+                  blockSwitching_prob_le k j (by omega) b' (substBlocks F' B α)
+                    (substBlocks_termWidth_le (fun t ht => (hF'spec t ht).2) hBcov α)
           _ ≤ (1 / 2 : ℝ) ^ b := by
-              rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fun,
-                Fintype.card_bool, Fintype.card_fin, Fintype.card_coe, nsmul_eq_mul, ← pow_mul]
-              exact SBI.two_pow_mul_half_pow_add_le (Nat.mul_le_mul_left (k + 1) hBcard)
+              simpa [Fintype.card_fun, ← pow_mul] using
+                SBI.two_pow_mul_half_pow_add_le (Nat.mul_le_mul_left (k + 1) hBcard)
 
 /-- **Parametric DAG-like `Res(k)` lower bound on `xorLiftCNF k φ`**: if `φ` is a `w`-CNF
 admitting a `W`-pebble `DuplicatorStrategy` with `max w (3 * xorHeight k k b) < W`, then every
@@ -211,8 +197,6 @@ theorem resK_size_lower_bound_xorLiftCNF {V : Type*} [Finite V] [DecidableEq V]
   have : Fintype V := Fintype.ofFinite V
   obtain ⟨ls, hpf, hbot, hlen⟩ := href
   by_contra hlt
-  have hlsR : (ls.length : ℝ) < ((2 ^ b : ℕ) : ℝ) := by
-    exact_mod_cast (by omega : ls.length < 2 ^ b)
   have hunion :
       blockProb (fun ω : V → BlockSample k =>
           ∃ idx : Fin ls.length, ¬ SBI.HasShallowTree ls[idx] (blockRestrict ω) (xorHeight k k b)) <
@@ -221,15 +205,14 @@ theorem resK_size_lower_bound_xorLiftCNF {V : Type*} [Finite V] [DecidableEq V]
         ≤ ∑ idx : Fin ls.length, blockProb (fun ω : V → BlockSample k =>
             ¬ SBI.HasShallowTree ls[idx] (blockRestrict ω) (xorHeight k k b)) :=
           blockProb_exists_le _
-      _ ≤ ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b :=
-          Finset.sum_le_sum fun idx _ =>
-            blockSwitching_prob_le k k le_rfl b ls[idx]
-              (hpf.termWidth_le ls[idx] (List.getElem_mem idx.isLt))
-      _ = (ls.length : ℝ) * (1 / 2 : ℝ) ^ b := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      _ ≤ (ls.length : ℝ) * (1 / 2 : ℝ) ^ b := by
+          simpa only [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
+            Finset.sum_le_card_nsmul (Finset.univ : Finset (Fin ls.length)) _ ((1 / 2 : ℝ) ^ b)
+              fun idx _ => blockSwitching_prob_le k k le_rfl b ls[idx]
+                (hpf.termWidth_le ls[idx] (List.getElem_mem idx.isLt))
       _ < 1 := by
           rw [one_div, inv_pow, ← div_eq_mul_inv, div_lt_one (by positivity)]
-          simpa using hlsR
+          exact_mod_cast (by omega : ls.length < 2 ^ b)
   obtain ⟨ω, hω⟩ := exists_not_of_blockProb_lt_one hunion
   push Not at hω
   have hwid := ResK.exists_refutableInWidth_restrictBy_of_decisionTree hpf hbot
@@ -262,11 +245,10 @@ theorem length_resKHierarchyCNF_le (k n : ℕ) :
 
 /-- `resKHierarchyCNF k n` mentions at most `2 * (k + 1) * n ^ 2` distinct variables. -/
 theorem card_vars_resKHierarchyCNF_le (k n : ℕ) :
-    (resKHierarchyCNF k n).vars.toFinset.card ≤ 2 * (k + 1) * n ^ 2 := by
-  calc (resKHierarchyCNF k n).vars.toFinset.card
-      ≤ (k + 1) * (CNF.orderingExt n).vars.toFinset.card := card_vars_xorLiftCNF_le k _
-    _ ≤ (k + 1) * (2 * n ^ 2) := Nat.mul_le_mul_left _ (CNF.card_vars_orderingExt_le n)
-    _ = 2 * (k + 1) * n ^ 2 := by ring
+    (resKHierarchyCNF k n).vars.toFinset.card ≤ 2 * (k + 1) * n ^ 2 :=
+  ((card_vars_xorLiftCNF_le k _).trans
+    (Nat.mul_le_mul_left _ (CNF.card_vars_orderingExt_le n))).trans_eq
+    ((mul_left_comm (k + 1) 2 (n ^ 2)).trans (mul_assoc _ _ _).symm)
 
 /-- **`O_k(n³)` `Res(k + 1)` upper bound** on `resKHierarchyCNF k n`. -/
 theorem refutableInSize_resKHierarchyCNF {k n : ℕ} (hn : 1 ≤ n) :
@@ -283,9 +265,9 @@ theorem resKHierarchyCNF_resK_size_ge {k n s : ℕ}
   let b := (n / 2 - 1) / (3 * xorHeightConst k)
   by_cases hn : 8 ≤ n
   · have h3h : 3 * xorHeight k k b < n / 2 := by
-      have h1 := xorHeight_le k b
-      have h2 : 3 * xorHeight k k b ≤ b * (3 * xorHeightConst k) := by nlinarith
-      have h3 : b * (3 * xorHeightConst k) ≤ n / 2 - 1 := Nat.div_mul_le_self _ _
+      have := xorHeight_le k b
+      have : b * (3 * xorHeightConst k) ≤ n / 2 - 1 := Nat.div_mul_le_self _ _
+      have : 3 * xorHeight k k b ≤ b * (3 * xorHeightConst k) := by nlinarith
       omega
     exact resK_size_lower_bound_xorLiftCNF
       (fun _ hc => CNF.width_le_three_of_mem_orderingExt hc)
@@ -295,8 +277,7 @@ theorem resKHierarchyCNF_resK_size_ge {k n s : ℕ}
       positivity
     have hb : b = 0 := Nat.div_eq_of_lt (by omega)
     obtain ⟨ls, _, hbot, hlen⟩ := href
-    have hls : 1 ≤ ls.length := List.length_pos_of_mem hbot
-    simpa [b, hb] using hls.trans hlen
+    simpa [b, hb] using Nat.succ_le_of_lt ((List.length_pos_of_mem hbot).trans_le hlen)
 
 /-- **Finite quantitative `Res(k)` versus `Res(k + 1)` bounds**: for every `n ≥ 1`,
 `resKHierarchyCNF k n` is an explicit unsatisfiable `(3 * (k + 1))`-CNF that admits
@@ -344,11 +325,9 @@ theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (_hk : 1 ≤ k) (d : ℕ
       ResK.RefutableInSize (k + 1) (resKHierarchyCNF k n) (resKUpperConst k * n ^ 3) ∧
       ¬ ResK.RefutableInSize k (resKHierarchyCNF k n) (n ^ d) := by
   let D := 3 * xorHeightConst k
-  have hDpos : 1 ≤ D := by
-    have : 0 < D := by
-      simp only [D, xorHeightConst]
-      positivity
-    omega
+  have hDpos : 0 < D := by
+    simp only [D, xorHeightConst]
+    positivity
   obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.mp
     (eventually_mul_add_one_pow_lt_pow (((2 * D + 4 : ℕ) : ℝ) ^ d) d (by norm_num : (1 : ℝ) < 2))
   refine ⟨max 8 (2 * (D * m₀ + 2)), fun n hn => ?_⟩
@@ -356,21 +335,15 @@ theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (_hk : 1 ≤ k) (d : ℕ
     resK_strict_hierarchy_exponential (k := k) (n := n) (by omega)
   refine ⟨hunsat, hwidth, hupper, fun href => ?_⟩
   let m := (n / 2 - 1) / D
-  have hm0 : m₀ ≤ m := by
-    have h1 : 2 * (D * m₀ + 2) ≤ n := (le_max_right _ _).trans hn
-    refine (Nat.le_div_iff_mul_le hDpos).2 ?_
-    rw [mul_comm]
-    omega
-  have hn_ub : n ≤ (2 * D + 4) * (m + 1) := by
-    have hdiv : n / 2 - 1 < D * (m + 1) := by
-      have := Nat.lt_div_mul_add (a := n / 2 - 1) (b := D) hDpos
-      have hmul : (n / 2 - 1) / D * D + D = D * (m + 1) := by
-        simp only [m]
-        ring
+  have hm0 : m₀ ≤ m :=
+    (Nat.le_div_iff_mul_le hDpos).2 <| by
+      have : 2 * (D * m₀ + 2) ≤ n := (le_max_right _ _).trans hn
+      rw [mul_comm]
       omega
-    have h2n : n ≤ 2 * (n / 2) + 1 := by omega
-    have hdiv' : n / 2 ≤ D * (m + 1) := by omega
-    nlinarith [Nat.succ_pos m]
+  have hn_ub : n ≤ (2 * D + 4) * (m + 1) := by
+    have hdiv : n / 2 - 1 < m * D + D := Nat.lt_div_mul_add hDpos
+    have : n ≤ 2 * (m * D + D + 1) := by omega
+    nlinarith
   have hm_lt : ((2 * D + 4) * (m + 1)) ^ d < 2 ^ m := by
     have hR := hm₀ m hm0
     rw [← mul_pow] at hR

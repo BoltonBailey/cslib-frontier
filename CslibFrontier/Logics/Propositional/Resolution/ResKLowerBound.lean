@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Resolution.ResK
 public import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound.ExpandingWCNF
 public import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound.SwitchingLemma
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -130,67 +129,50 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
     (hdepth : max w (3 * sbiHeight M k b) ≤ r / 2)
     (href : ResK.RefutableInSize k (toCNF Φ) s) :
     2 ^ (b - 1) ≤ s := by
-  have hr : 2 ≤ r := by
-    have := (le_max_left w _).trans hdepth
-    omega
+  have hr : 1 ≤ r := by omega
   by_contra hlt_s
-  push Not at hlt_s
   obtain ⟨ls, hpf, hbot, hlen⟩ := href
-  -- Event 1: some clause of `Φ` loses more than `w / 4` variables under `decodeRestrict M ω`.
   let P₁ : (Fin n → Fin (2 * M)) → Prop := fun ω =>
     ∃ i : Fin m, w / 4 < ((clauseVars (Φ i).toClause).filter
       fun v => decodeCoord M (ω v) ≠ none).card
   have hP₁ : restrictProb M P₁ < 1 / 2 :=
     ((restrictProb_mono fun _ ⟨i, hi⟩ => ⟨i, hi.le⟩).trans
       (restrictProb_clause_damaged_le hM Φ)).trans_lt hdmg
-  -- Event 2: some line of the `Res(k)` refutation fails to simplify to a shallow decision tree.
   let P₂ : (Fin n → Fin (2 * M)) → Prop := fun ω =>
     ∃ idx : Fin ls.length, ¬ HasShallowTree (ls[idx]) (decodeRestrict M ω) (sbiHeight M k b)
   have hP₂ : restrictProb M P₂ < 1 / 2 := by
-    have h2 : ∑ idx : Fin ls.length,
-        restrictProb M (fun ω =>
-          ¬ HasShallowTree (ls[idx]) (decodeRestrict M ω) (sbiHeight M k b)) ≤
-        ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b :=
-      Finset.sum_le_sum fun idx _ =>
-        sbiSwitching_prob_le hM k b ls[idx] (hpf.termWidth_le ls[idx] (List.getElem_mem idx.isLt))
     have h2s : 2 * ls.length < 2 ^ b := by
-      have hpow : 2 ^ b = 2 * 2 ^ (b - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hb, pow_succ']
+      have : 2 ^ b = 2 * 2 ^ (b - 1) := by rw [← pow_succ', Nat.sub_add_cancel hb]
       omega
     calc restrictProb M P₂
         ≤ ∑ idx : Fin ls.length, restrictProb M (fun ω =>
             ¬ HasShallowTree (ls[idx]) (decodeRestrict M ω) (sbiHeight M k b)) :=
           restrictProb_exists_le _
-      _ ≤ ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b := h2
+      _ ≤ (ls.length : ℝ) * (1 / 2 : ℝ) ^ b := by
+          simpa only [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
+            Finset.sum_le_card_nsmul (Finset.univ : Finset (Fin ls.length)) _ ((1 / 2 : ℝ) ^ b)
+              fun idx _ => sbiSwitching_prob_le hM k b ls[idx]
+                (hpf.termWidth_le ls[idx] (List.getElem_mem idx.isLt))
       _ < 1 / 2 := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-            one_div, inv_pow, ← div_eq_mul_inv, div_lt_iff₀ (by positivity)]
+          rw [one_div, inv_pow, ← div_eq_mul_inv, div_lt_iff₀ (by positivity)]
           cast_linarith [h2s]
-  -- Pick a surviving restriction `ρ` avoiding both bad events and contradict the width lower bound.
-  have hPor : restrictProb M (fun ω => P₁ ω ∨ P₂ ω) < 1 :=
-    (restrictProb_or_le P₁ P₂).trans_lt (by linarith)
-  obtain ⟨ω, hω⟩ := exists_not_of_restrictProb_lt_one hM hPor
-  obtain ⟨hnot₁, hnot₂⟩ := not_or.mp hω
+  obtain ⟨ω, hω⟩ := exists_not_of_restrictProb_lt_one hM
+    ((restrictProb_or_le P₁ P₂).trans_lt (by linarith))
+  simp only [P₁, P₂] at hω
+  push Not at hω
+  obtain ⟨hgood, hnot₂⟩ := hω
   let ρ := decodeRestrict M ω
-  have hgood : ∀ i : Fin m,
-      ((clauseVars (Φ i).toClause).filter fun v => ρ v ≠ none).card ≤ w / 4 := fun i =>
-    le_of_not_gt fun hgt => hnot₁ ⟨i, hgt⟩
   have hdt : ∀ F ∈ ls, ∃ T : DecisionTree (Fin n) Bool,
-      T.depth ≤ sbiHeight M k b ∧ T.Computes (fun x => F.eval (ρ.fill x)) := by
-    intro F hF
+      T.depth ≤ sbiHeight M k b ∧ T.Computes (fun x => F.eval (ρ.fill x)) := fun F hF => by
     obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hF
-    exact Classical.byContradiction fun hbad => hnot₂ ⟨⟨idx, hidx⟩, hbad⟩
-  have hcw : ∀ c ∈ (toCNF Φ).restrictBy ρ, c.width ≤ w := by
-    intro c hc
-    have hlen_c : c.length ≤ w := CNF.length_le_of_mem_restrictBy (fun d hd => by
+    exact hnot₂ ⟨idx, hidx⟩
+  have hcw : ∀ c ∈ (toCNF Φ).restrictBy ρ, c.width ≤ w := fun c hc =>
+    (List.toFinset_card_le c).trans <| CNF.length_le_of_mem_restrictBy (fun d hd => by
       simp only [toCNF, List.mem_map, List.mem_finRange, true_and] at hd
       obtain ⟨i, rfl⟩ := hd
       exact (WClause.length_toClause _).le) c hc
-    exact (List.toFinset_card_le c).trans hlen_c
-  have hwidth_ref : ((toCNF Φ).restrictBy ρ).RefutableInWidth (max w (3 * sbiHeight M k b)) :=
-    ResK.exists_refutableInWidth_restrictBy_of_decisionTree hpf hbot hcw hdt
   exact not_refutableInWidth_restrictBy_of_goodRestrict hw hr Φ hexp ρ hgood
-    (hwidth_ref.mono hdepth)
+    ((ResK.exists_refutableInWidth_restrictBy_of_decisionTree hpf hbot hcw hdt).mono hdepth)
 
 /-! ### Parameter tuning and asymptotic `Res(k)` lower bounds -/
 
@@ -198,64 +180,49 @@ section RootFloor
 
 private lemma rpow_inv_pow {n E : ℕ} (hE : 0 < E) :
     ((n : ℝ) ^ (1 / (E : ℝ))) ^ E = (n : ℝ) := by
-  have hE_posR : (0 : ℝ) < (E : ℝ) := by exact_mod_cast hE
-  rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg n), one_div_mul_cancel hE_posR.ne',
-    Real.rpow_one]
+  rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg n),
+    one_div_mul_cancel (Nat.cast_ne_zero.mpr hE.ne'), Real.rpow_one]
 
 private lemma floor_rpow_pow_le {n E : ℕ} (hE : 0 < E) :
-    (Nat.floor ((n : ℝ) ^ (1 / (E : ℝ)))) ^ E ≤ n := by
-  have hR : (((Nat.floor ((n : ℝ) ^ (1 / (E : ℝ)))) ^ E : ℕ) : ℝ) ≤ (n : ℝ) := by
+    (Nat.floor ((n : ℝ) ^ (1 / (E : ℝ)))) ^ E ≤ n :=
+  Nat.cast_le (α := ℝ).mp <| by
     rw [Nat.cast_pow]
-    exact (pow_le_pow_left₀ (Nat.cast_nonneg _)
-      (Nat.floor_le (Real.rpow_nonneg (Nat.cast_nonneg n) _)) E).trans_eq (rpow_inv_pow hE)
-  exact_mod_cast hR
+    exact (pow_le_pow_left₀ (by positivity) (Nat.floor_le (by positivity)) E).trans_eq
+      (rpow_inv_pow hE)
 
 private lemma lt_floor_rpow_add_one_pow {n E : ℕ} (hE : 0 < E) :
-    n < (Nat.floor ((n : ℝ) ^ (1 / (E : ℝ))) + 1) ^ E := by
-  have hR : (n : ℝ) < (((Nat.floor ((n : ℝ) ^ (1 / (E : ℝ))) + 1) ^ E : ℕ) : ℝ) := by
+    n < (Nat.floor ((n : ℝ) ^ (1 / (E : ℝ))) + 1) ^ E :=
+  Nat.cast_lt (α := ℝ).mp <| by
     rw [Nat.cast_pow, Nat.cast_add, Nat.cast_one]
     exact (rpow_inv_pow hE).symm.trans_lt
-      (pow_lt_pow_left₀ (Nat.lt_floor_add_one _) (Real.rpow_nonneg (Nat.cast_nonneg n) _) hE.ne')
-  exact_mod_cast hR
+      (pow_lt_pow_left₀ (Nat.lt_floor_add_one _) (by positivity) hE.ne')
 
 private lemma le_floor_rpow_of_pow_le {n E t₀ : ℕ} (hE : 0 < E) (h : t₀ ^ E ≤ n) :
     t₀ ≤ Nat.floor ((n : ℝ) ^ (1 / (E : ℝ))) := by
   by_contra hlt
-  push Not at hlt
-  have h1 : (Nat.floor ((n : ℝ) ^ (1 / (E : ℝ))) + 1) ^ E ≤ t₀ ^ E :=
-    Nat.pow_le_pow_left (by omega) E
-  have h2 := lt_floor_rpow_add_one_pow (n := n) hE
+  have := (Nat.pow_le_pow_left
+    (show Nat.floor ((n : ℝ) ^ (1 / (E : ℝ))) + 1 ≤ t₀ by omega) E).trans h
+  have := lt_floor_rpow_add_one_pow (n := n) hE
   omega
 
 end RootFloor
 
 private lemma sbi_damage_bound_lt_half {w E n t : ℕ} (hE : 1 ≤ E) (hw4 : w / 4 = E)
-    (ht1 : 1 ≤ t) (ht_dmg : 2 * 4 ^ w * 2 ^ E + 1 ≤ t) (hn_lt : n < (t + 1) ^ E) :
+    (ht_dmg : 2 * 4 ^ w * 2 ^ E + 1 ≤ t) (hn_lt : n < (t + 1) ^ E) :
     ((2 ^ w * n : ℕ) : ℝ) * (2 : ℝ) ^ w / ((t ^ 2 : ℕ) : ℝ) ^ (w / 4) < 1 / 2 := by
-  rw [hw4]
   have ht_pos : 0 < t := by omega
-  have hM_pos : (0 : ℝ) < ((t ^ 2 : ℕ) : ℝ) ^ E := by positivity
-  rw [div_lt_div_iff₀ hM_pos (by norm_num : (0 : ℝ) < 2)]
-  have hnat : 2 * (2 ^ w * n) * 2 ^ w < (t ^ 2) ^ E := by
-    have h2w : 2 * (2 ^ w * n) * 2 ^ w = (2 * 4 ^ w) * n := by
-      have : 2 ^ w * 2 ^ w = 4 ^ w := by
-        rw [← mul_pow]
-        norm_num
-      nlinarith
-    have hME : (t ^ 2) ^ E = t ^ E * t ^ E := by
-      rw [← pow_mul, two_mul, pow_add]
-    rw [h2w, hME]
-    have hn_ub : n < 2 ^ E * t ^ E := by
-      calc n < (t + 1) ^ E := hn_lt
-        _ ≤ (2 * t) ^ E := Nat.pow_le_pow_left (by omega) E
-        _ = 2 ^ E * t ^ E := mul_pow 2 t E
-    have hleft : (2 * 4 ^ w) * n < (2 * 4 ^ w * 2 ^ E) * t ^ E := by
-      calc (2 * 4 ^ w) * n
-          < (2 * 4 ^ w) * (2 ^ E * t ^ E) := Nat.mul_lt_mul_of_pos_left hn_ub (by positivity)
-        _ = (2 * 4 ^ w * 2 ^ E) * t ^ E := by ring
-    have hcoef : 2 * 4 ^ w * 2 ^ E ≤ t ^ E :=
-      (by omega : 2 * 4 ^ w * 2 ^ E ≤ t).trans (Nat.le_self_pow (by omega : E ≠ 0) t)
-    exact hleft.trans_le (Nat.mul_le_mul_right _ hcoef)
+  rw [hw4, div_lt_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 2)]
+  have hn_ub : n < 2 ^ E * t ^ E :=
+    (hn_lt.trans_le (Nat.pow_le_pow_left (by omega) E)).trans_eq (mul_pow 2 t E)
+  have hnat : 2 * (2 ^ w * n) * 2 ^ w < (t ^ 2) ^ E := calc
+    2 * (2 ^ w * n) * 2 ^ w = (2 * (2 * 2) ^ w) * n := by
+      rw [mul_pow]
+      ring
+    _ < (2 * 4 ^ w) * (2 ^ E * t ^ E) := Nat.mul_lt_mul_of_pos_left hn_ub (by positivity)
+    _ = (2 * 4 ^ w * 2 ^ E) * t ^ E := by ring
+    _ ≤ t ^ E * t ^ E := Nat.mul_le_mul_right _
+        ((by omega : 2 * 4 ^ w * 2 ^ E ≤ t).trans (Nat.le_self_pow (by omega) t))
+    _ = (t ^ 2) ^ E := by rw [← pow_add, ← two_mul, pow_mul]
   cast_linarith [hnat]
 
 private lemma sbi_depth_bound_le {k w E n t : ℕ} (hk : 1 ≤ k) (hw : 1 ≤ w)
@@ -265,55 +232,31 @@ private lemma sbi_depth_bound_le {k w E n t : ℕ} (hk : 1 ≤ k) (hw : 1 ≤ w)
   let A := k * (k + 1)
   let D := expandDenom w
   let Ch := (k + 1) ^ k * 2 ^ (A / 2)
-  have hD_pos : 1 ≤ D := by
-    have hpos : 0 < D := by
-      simp only [D, expandDenom]
-      positivity
-    omega
+  have hD_pos : 0 < D := by
+    simp only [D, expandDenom]
+    positivity
+  have hheight : sbiHeight (t ^ 2) k t ≤ Ch * t ^ (A + 1) := by
+    have h1 := sbiHeight_le (t ^ 2) k t
+    rw [mul_pow, ← pow_mul, Nat.mul_div_cancel' (Nat.even_mul_succ_self k).two_dvd] at h1
+    simpa [Ch, pow_succ', mul_assoc, mul_left_comm, mul_comm] using h1
+  have hmax_le : max w (3 * sbiHeight (t ^ 2) k t) + 2 ≤ (w + 3 * Ch + 2) * t ^ (A + 1) := by
+    have hpow : 1 ≤ t ^ (A + 1) := Nat.one_le_pow _ _ (by omega)
+    have hmax : max w (3 * sbiHeight (t ^ 2) k t) ≤ w * t ^ (A + 1) + 3 * Ch * t ^ (A + 1) :=
+      max_le (by nlinarith) (by nlinarith)
+    nlinarith
   have hA_ge : 2 ≤ A := by
     simp only [A]
     nlinarith
-  -- Upper-bound `sbiHeight (t ^ 2) k t` by `Ch * t ^ (A + 1)`.
-  have hheight : sbiHeight (t ^ 2) k t ≤ Ch * t ^ (A + 1) := by
-    have h1 := sbiHeight_le (by nlinarith : 1 ≤ t ^ 2) k t
-    have h2div : 2 * (A / 2) = A := Nat.mul_div_cancel' (Nat.even_mul_succ_self k).two_dvd
-    have hMpow : (2 * t ^ 2) ^ (A / 2) = 2 ^ (A / 2) * t ^ A := by
-      rw [mul_pow, ← pow_mul, h2div]
-    rw [hMpow] at h1
-    calc sbiHeight (t ^ 2) k t
-        ≤ t * (k + 1) ^ k * (2 ^ (A / 2) * t ^ A) := h1
-      _ = Ch * t ^ (A + 1) := by
-          simp only [Ch, pow_succ']
-          ring
-  -- Show `2 * D * (max w (3 * sbiHeight (t ^ 2) k t) + 2) ≤ t ^ E ≤ n`.
-  have hdep_nat : 2 * D * (max w (3 * sbiHeight (t ^ 2) k t) + 2) ≤ n := by
-    have hA_pow_pos : 1 ≤ t ^ (A + 1) := Nat.one_le_pow _ _ (by omega)
-    have hmax_le : max w (3 * sbiHeight (t ^ 2) k t) + 2 ≤ (w + 3 * Ch + 2) * t ^ (A + 1) := by
-      have h1 : w ≤ w * t ^ (A + 1) := Nat.le_mul_of_pos_right w hA_pow_pos
-      have h2 : 3 * sbiHeight (t ^ 2) k t ≤ (3 * Ch) * t ^ (A + 1) := by
-        simpa [mul_assoc] using Nat.mul_le_mul_left 3 hheight
-      have h3 : 2 ≤ 2 * t ^ (A + 1) := Nat.le_mul_of_pos_right 2 hA_pow_pos
-      have hmax : max w (3 * sbiHeight (t ^ 2) k t) ≤
-          w * t ^ (A + 1) + (3 * Ch) * t ^ (A + 1) :=
-        max_le (h1.trans (Nat.le_add_right _ _)) (h2.trans (Nat.le_add_left _ _))
-      calc max w (3 * sbiHeight (t ^ 2) k t) + 2
-          ≤ w * t ^ (A + 1) + (3 * Ch) * t ^ (A + 1) + 2 * t ^ (A + 1) :=
-            Nat.add_le_add hmax h3
-        _ = (w + 3 * Ch + 2) * t ^ (A + 1) := by ring
-    have hexp_split : E = (3 * A - 1) + (A + 1) := by omega
-    have ht_le_t3A : t ≤ t ^ (3 * A - 1) := Nat.le_self_pow (by omega) t
-    calc 2 * D * (max w (3 * sbiHeight (t ^ 2) k t) + 2)
-        ≤ 2 * D * ((w + 3 * Ch + 2) * t ^ (A + 1)) := Nat.mul_le_mul_left _ hmax_le
-      _ = (2 * D * (w + 3 * Ch + 2)) * t ^ (A + 1) := by ring
-      _ ≤ t * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_dep
-      _ ≤ t ^ (3 * A - 1) * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_le_t3A
-      _ = t ^ E := by rw [← pow_add, ← hexp_split]
-      _ ≤ n := htE_le_n
-  -- Convert the product bound into the `Nat.div` inequality.
-  have h1 : 2 * max w (3 * sbiHeight (t ^ 2) k t) ≤ n / D := by
-    rw [Nat.le_div_iff_mul_le hD_pos]
-    nlinarith
-  exact (Nat.le_div_iff_mul_le (by omega : 0 < 2)).mpr (by linarith)
+  have hdep_nat : 2 * D * (max w (3 * sbiHeight (t ^ 2) k t) + 2) ≤ n := calc
+    2 * D * (max w (3 * sbiHeight (t ^ 2) k t) + 2)
+      ≤ 2 * D * ((w + 3 * Ch + 2) * t ^ (A + 1)) := Nat.mul_le_mul_left _ hmax_le
+    _ = (2 * D * (w + 3 * Ch + 2)) * t ^ (A + 1) := by ring
+    _ ≤ t * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_dep
+    _ ≤ t ^ (3 * A - 1) * t ^ (A + 1) := Nat.mul_le_mul_right _ (Nat.le_self_pow (by omega) t)
+    _ = t ^ E := by rw [← pow_add, show 3 * A - 1 + (A + 1) = E by omega]
+    _ ≤ n := htE_le_n
+  rw [Nat.le_div_iff_mul_le (by omega), Nat.le_div_iff_mul_le hD_pos]
+  nlinarith
 
 section AsymptoticBounds
 
@@ -335,23 +278,15 @@ theorem exists_unsat_wcnf_resK_size_ge (hk : 1 ≤ k) :
           (2 : ℝ) ^ ((n : ℝ) ^ (1 / ((4 * k * (k + 1) : ℕ) : ℝ)) / 2) ≤ (s : ℝ) := by
   let w := 16 * k * (k + 1)
   let E := 4 * k * (k + 1)
-  have hA_ge : 2 ≤ k * (k + 1) := by nlinarith
-  have hE_eq : E = 4 * (k * (k + 1)) := by
-    simp only [E]
-    ring
+  have hE_eq : E = 4 * (k * (k + 1)) := mul_assoc 4 k (k + 1)
   have hw_eq : w = 4 * E := by
     simp only [w, E]
     ring
-  have hE_ge : 8 ≤ E := by omega
-  have hw_ge : 32 ≤ w := by omega
-  have hw4 : w / 4 = E := by rw [hw_eq, Nat.mul_div_cancel_left _ (by omega)]
+  have hE_ge : 8 ≤ E := by nlinarith
   let D := expandDenom w
-  have hD_pos : 1 ≤ D := by
-    have hpos : 0 < D := by
-      simp only [D, expandDenom]
-      positivity
-    omega
-  -- Choose `t₀` large enough for both the clause-damage and switching-depth bounds (`n₀ = t₀ ^ E`).
+  have hD_pos : 0 < D := by
+    simp only [D, expandDenom]
+    positivity
   let Ch := (k + 1) ^ k * 2 ^ (k * (k + 1) / 2)
   let t₀ := max 3 (max (2 * 4 ^ w * 2 ^ E + 1) (2 * D * (w + 3 * Ch + 2)))
   refine ⟨t₀ ^ E, fun n hn => ?_⟩
@@ -361,29 +296,22 @@ theorem exists_unsat_wcnf_resK_size_ge (hk : 1 ≤ k) :
   have htE_le_n : t ^ E ≤ n := floor_rpow_pow_le (by omega)
   have hn_lt_t1E : n < (t + 1) ^ E := lt_floor_rpow_add_one_pow (by omega)
   have ht0_le_t : t₀ ≤ t := le_floor_rpow_of_pow_le (by omega) hn
-  have ht3 : 3 ≤ t := (le_max_left _ _).trans ht0_le_t
-  have ht_dmg : 2 * 4 ^ w * 2 ^ E + 1 ≤ t :=
-    ((le_max_left _ _).trans (le_max_right _ _)).trans ht0_le_t
-  have ht_dep : 2 * D * (w + 3 * Ch + 2) ≤ t :=
-    ((le_max_right _ _).trans (le_max_right _ _)).trans ht0_le_t
-  -- Construct an unsatisfiable expanding `w`-CNF on `Fin n` and apply the parametric lower bound.
   have hwn : w ≤ n := by
-    have ht_le_tE : t ≤ t ^ E := Nat.le_self_pow (by omega : E ≠ 0) t
-    have : w ≤ 2 * D * (w + 3 * Ch + 2) := by nlinarith
-    omega
+    have : t ≤ t ^ E := Nat.le_self_pow (by omega) t
+    have : 2 * D * (w + 3 * Ch + 2) ≤ t := by omega
+    nlinarith
   obtain ⟨Φ, hunsat, hexp⟩ := exists_unsat_expanding_wcnf (by omega : 3 ≤ w) hwn
   refine ⟨toCNF Φ, hunsat, by simp [toCNF, w], fun c hc => ?_, fun s href => ?_⟩
-  · simp only [toCNF, List.mem_map, List.mem_finRange, true_and] at hc
-    obtain ⟨i, rfl⟩ := hc
+  · obtain ⟨i, -, rfl⟩ := List.mem_map.1 hc
     exact (List.toFinset_card_le _).trans (WClause.length_toClause _).le
-  · have hdmg := sbi_damage_bound_lt_half (by omega) hw4 (by omega) ht_dmg hn_lt_t1E
-    have hdepth := sbi_depth_bound_le hk (by omega) hE_eq ht3 htE_le_n ht_dep
+  · have ht3 : 3 ≤ t := by omega
     have hs_nat : 2 ^ (t - 1) ≤ s :=
-      sbi_resK_size_lower_bound_of_expanding (by omega) (by nlinarith : 1 ≤ t ^ 2)
-        (by omega) Φ hexp hdmg hdepth href
+      sbi_resK_size_lower_bound_of_expanding (by omega) (by nlinarith : 1 ≤ t ^ 2) (by omega) Φ
+        hexp (sbi_damage_bound_lt_half (by omega) (by omega) (by omega) hn_lt_t1E)
+        (sbi_depth_bound_le hk (by omega : 1 ≤ w) hE_eq ht3 htE_le_n
+          (((le_max_right _ _).trans (le_max_right _ _)).trans ht0_le_t)) href
     have hexp_le : x / 2 ≤ ((t - 1 : ℕ) : ℝ) := by
-      have hnat : t + 1 ≤ 2 * (t - 1) := by omega
-      cast_linarith [hnat]
+      cast_linarith [show t + 1 ≤ 2 * (t - 1) by omega]
     calc (2 : ℝ) ^ (x / 2)
         ≤ (2 : ℝ) ^ ((t - 1 : ℕ) : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le
       _ = ((2 ^ (t - 1) : ℕ) : ℝ) := by rw [Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat]
@@ -403,37 +331,25 @@ theorem exists_unsat_wcnf_resK_superpolynomial (hk : 1 ≤ k) (d : ℕ) :
   let E := 4 * k * (k + 1)
   obtain ⟨n₁, hn₁⟩ := exists_unsat_wcnf_resK_size_ge hk
   have hE_pos : 0 < E := by positivity
-  -- Choose `t₁` so `(t + 1) ^ (E * d) < 2 ^ (t / 2)` for all `t ≥ t₁`.
-  have hbase : (1 : ℝ) < (2 : ℝ) ^ (1 / 2 : ℝ) := by
-    rw [← Real.rpow_zero (2 : ℝ)]
-    exact Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by norm_num)
   obtain ⟨t₁, ht₁⟩ := Filter.eventually_atTop.mp
-    (eventually_mul_add_one_pow_lt_pow 1 (E * d) hbase)
+    (eventually_mul_add_one_pow_lt_pow 1 (E * d)
+      (Real.one_lt_rpow (by norm_num : (1 : ℝ) < 2) (by norm_num : (0 : ℝ) < 1 / 2)))
   refine ⟨max n₁ (t₁ ^ E), fun n hn => ?_⟩
   obtain ⟨φ, hunsat, hlen, hcw, hlb⟩ := hn₁ n ((le_max_left _ _).trans hn)
   refine ⟨φ, hunsat, hlen, hcw, fun href => ?_⟩
-  -- Compare `n ^ d ≤ (t + 1) ^ (E * d) < 2 ^ (t / 2) ≤ 2 ^ (x / 2) ≤ n ^ d` for a contradiction.
   have hbound := hlb (n ^ d) href
   set x : ℝ := (n : ℝ) ^ (1 / (E : ℝ))
-  have hx_nn : 0 ≤ x := Real.rpow_nonneg (Nat.cast_nonneg n) _
   set t : ℕ := Nat.floor x
-  have htx : (t : ℝ) ≤ x := Nat.floor_le hx_nn
-  have hx_lt : x < (t + 1 : ℝ) := Nat.lt_floor_add_one x
-  have hxE : x ^ E = (n : ℝ) := rpow_inv_pow hE_pos
-  have ht1_le : t₁ ≤ t := le_floor_rpow_of_pow_le hE_pos ((le_max_right _ _).trans hn)
   have hlt1 : ((t : ℝ) + 1) ^ (E * d) < (2 : ℝ) ^ ((t : ℝ) / 2) := by
-    have h := ht₁ t ht1_le
-    rw [one_mul] at h
-    have hrhs : ((2 : ℝ) ^ (1 / 2 : ℝ)) ^ t = (2 : ℝ) ^ ((t : ℝ) / 2) := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      congr 1
-      ring
-    rwa [hrhs] at h
+    have h := ht₁ t (le_floor_rpow_of_pow_le hE_pos ((le_max_right _ _).trans hn))
+    rw [one_mul, ← Real.rpow_natCast ((2 : ℝ) ^ (1 / 2 : ℝ)), ← Real.rpow_mul (by norm_num)] at h
+    simpa [div_eq_mul_inv, mul_comm] using h
   have hnd_le : ((n ^ d : ℕ) : ℝ) ≤ (t + 1 : ℝ) ^ (E * d) := by
-    rw [Nat.cast_pow, ← hxE, ← pow_mul]
-    exact pow_le_pow_left₀ hx_nn hx_lt.le (E * d)
+    rw [Nat.cast_pow, ← rpow_inv_pow hE_pos, ← pow_mul]
+    exact pow_le_pow_left₀ (by positivity) (Nat.lt_floor_add_one x).le (E * d)
   have h2t_le : (2 : ℝ) ^ ((t : ℝ) / 2) ≤ (2 : ℝ) ^ (x / 2) :=
-    Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+    Real.rpow_le_rpow_of_exponent_le (by norm_num)
+      (div_le_div_of_nonneg_right (Nat.floor_le (by positivity)) (by norm_num))
   linarith
 
 end AsymptoticBounds

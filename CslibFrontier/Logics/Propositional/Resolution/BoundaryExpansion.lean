@@ -11,10 +11,8 @@ public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
-import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -108,25 +106,15 @@ namespace CNF
 /-- A variable `v` belongs to `clauseVars c` iff some literal of `c` has variable `v`. -/
 theorem mem_clauseVars {c : Clause V} {v : V} :
     v ∈ clauseVars c ↔ ∃ b : Bool, (v, b) ∈ c := by
-  simp only [clauseVars, Finset.mem_image, List.mem_toFinset, Prod.exists]
-  constructor
-  · rintro ⟨w, b, hmem, rfl⟩
-    exact ⟨b, hmem⟩
-  · rintro ⟨b, hmem⟩
-    exact ⟨v, b, hmem, rfl⟩
+  simp [clauseVars]
 
 /-- Updating an assignment at a variable not occurring in `c` does not change `c.eval`. -/
 private theorem eval_update_of_not_mem_clauseVars {c : Clause V} {σ : V → Bool} {v : V}
     {b : Bool} (hv : v ∉ clauseVars c) : c.eval (Function.update σ v b) = c.eval σ := by
-  induction c with
-  | nil => rfl
-  | cons l c ih =>
-    have hlv : l.1 ≠ v := fun h =>
-      hv (mem_clauseVars.2 ⟨l.2, by rw [← h]; exact List.mem_cons_self⟩)
-    have hcv : v ∉ clauseVars c := fun h => by
-      obtain ⟨b', hb'⟩ := mem_clauseVars.1 h
-      exact hv (mem_clauseVars.2 ⟨b', List.mem_cons_of_mem _ hb'⟩)
-    simp only [Clause.eval_cons, Literal.eval, Function.update_of_ne hlv, ih hcv]
+  rw [Bool.eq_iff_iff, Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
+  refine exists_congr fun ⟨w, p⟩ => and_congr_right fun hmem => ?_
+  have hw : w ≠ v := fun h => hv (mem_clauseVars.2 ⟨p, h ▸ hmem⟩)
+  simp [hw]
 
 /-- Setting a variable `v` to the polarity `b` of a literal `(v, b) ∈ c` satisfies `c`. -/
 private theorem eval_update_eq_true {c : Clause V} {σ : V → Bool} {v : V} {b : Bool}
@@ -153,12 +141,8 @@ theorem uniqueBoundary_subset_configVars (S : Finset (Clause V)) :
 theorem mem_uniqueBoundary {S : Finset (Clause V)} {v : V} :
     v ∈ uniqueBoundary S ↔ ∃! c, c ∈ S ∧ v ∈ clauseVars c := by
   simp only [uniqueBoundary, Finset.mem_filter, Finset.card_eq_one,
-    Finset.eq_singleton_iff_unique_mem]
-  constructor
-  · rintro ⟨-, c, hc, huniq⟩
-    exact ⟨c, hc, huniq⟩
-  · rintro ⟨c, ⟨hcS, hvc⟩, huniq⟩
-    exact ⟨mem_configVars.2 ⟨c, hcS, hvc⟩, c, ⟨hcS, hvc⟩, huniq⟩
+    Finset.eq_singleton_iff_unique_mem, mem_configVars]
+  exact ⟨fun ⟨_, c, hc, huniq⟩ => ⟨c, hc, huniq⟩, fun ⟨c, hc, huniq⟩ => ⟨⟨c, hc⟩, c, hc, huniq⟩⟩
 
 /-- A CNF formula `φ` is an **`(r, c / d)`-boundary expander** if every subset `S ⊆ φ.toFinset` of
 at most `r` clauses satisfies `c * #S ≤ d * #(uniqueBoundary S)`. -/
@@ -172,55 +156,33 @@ at most `r` clauses satisfies `c * #S ≤ d * #(uniqueBoundary S)`. -/
 theorem two_mul_card_configVars_le {S : Finset (Clause V)} {k : ℕ}
     (hk : ∀ c ∈ S, (clauseVars c).card ≤ k) :
     2 * (configVars S).card ≤ k * S.card + (uniqueBoundary S).card := by
-  have hsum_le : ∑ c ∈ S, (clauseVars c).card ≤ k * S.card := by
-    calc ∑ c ∈ S, (clauseVars c).card
-        ≤ ∑ _c ∈ S, k := Finset.sum_le_sum fun c hc => hk c hc
-      _ = k * S.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-  have hdouble :
-      ∑ c ∈ S, (clauseVars c).card =
-        ∑ v ∈ configVars S, (S.filter fun c => v ∈ clauseVars c).card := by
-    have h1 : ∀ c ∈ S, (clauseVars c).card =
-        ∑ v ∈ configVars S, if v ∈ clauseVars c then 1 else 0 := fun c hc => by
+  have hsum_le : ∑ c ∈ S, (clauseVars c).card ≤ k * S.card :=
+    (Finset.sum_le_sum hk).trans_eq (by simp [mul_comm])
+  have hdouble : ∑ c ∈ S, (clauseVars c).card =
+      ∑ v ∈ configVars S, (S.filter fun c => v ∈ clauseVars c).card := by
+    have h1 (c : Clause V) (hc : c ∈ S) :
+        (clauseVars c).card = ∑ v ∈ configVars S, if v ∈ clauseVars c then 1 else 0 := by
       rw [Finset.sum_boole, Nat.cast_id]
       congr 1
       ext v
-      simp only [Finset.mem_filter]
-      exact ⟨fun hv => ⟨mem_configVars.2 ⟨c, hc, hv⟩, hv⟩, fun h => h.2⟩
+      grind [mem_configVars]
     rw [Finset.sum_congr rfl h1, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [Finset.sum_boole, Nat.cast_id]
+    simp [Finset.sum_boole]
   have hdeg : ∀ v ∈ configVars S,
-      (if v ∈ uniqueBoundary S then 1 else 2) ≤ (S.filter fun c => v ∈ clauseVars c).card := by
+      2 ≤ (S.filter fun c => v ∈ clauseVars c).card + if v ∈ uniqueBoundary S then 1 else 0 := by
     intro v hv
     obtain ⟨c, hcS, hvc⟩ := mem_configVars.1 hv
-    have hpos : 1 ≤ (S.filter fun c => v ∈ clauseVars c).card :=
+    have hpos : 0 < (S.filter fun c => v ∈ clauseVars c).card :=
       Finset.card_pos.2 ⟨c, Finset.mem_filter.2 ⟨hcS, hvc⟩⟩
     split_ifs with hb
-    · exact hpos
-    · have hne : (S.filter fun c => v ∈ clauseVars c).card ≠ 1 := fun h1 =>
+    · omega
+    · have : (S.filter fun c => v ∈ clauseVars c).card ≠ 1 := fun h1 =>
         hb (Finset.mem_filter.2 ⟨hv, h1⟩)
       omega
-  have hlow :
-      2 * (configVars S).card - (uniqueBoundary S).card ≤
-        ∑ v ∈ configVars S, (S.filter fun c => v ∈ clauseVars c).card := by
-    have hsplit :
-        ∑ v ∈ configVars S, (if v ∈ uniqueBoundary S then 1 else 2) =
-          (uniqueBoundary S).card + 2 * (configVars S \ uniqueBoundary S).card := by
-      rw [← Finset.sum_sdiff (uniqueBoundary_subset_configVars S)]
-      have hL : ∑ v ∈ configVars S \ uniqueBoundary S,
-          (if v ∈ uniqueBoundary S then 1 else 2) =
-          2 * (configVars S \ uniqueBoundary S).card := by
-        rw [Finset.sum_congr rfl (g := fun _ => 2)
-          (fun v hv => by simp [(Finset.mem_sdiff.1 hv).2]),
-          Finset.sum_const, smul_eq_mul, mul_comm]
-      have hR : ∑ v ∈ uniqueBoundary S, (if v ∈ uniqueBoundary S then 1 else 2) =
-          (uniqueBoundary S).card := by
-        rw [Finset.sum_congr rfl (g := fun _ => 1) (fun v hv => by simp [hv]),
-          Finset.sum_const, smul_eq_mul, mul_one]
-      rw [hL, hR, add_comm]
-    have hle_sum := Finset.sum_le_sum hdeg
-    rw [hsplit] at hle_sum
-    finset_card [uniqueBoundary_subset_configVars S]
+  have hlow := Finset.sum_le_sum hdeg
+  rw [Finset.sum_const, smul_eq_mul, mul_comm, Finset.sum_add_distrib, ← hdouble,
+    Finset.sum_boole, Nat.cast_id, Finset.filter_mem_eq_inter,
+    Finset.inter_eq_right.2 (uniqueBoundary_subset_configVars S)] at hlow
   omega
 
 /-- **Vertex expansion implies boundary expansion** for every `k`-CNF: if every clause of `φ` has
@@ -231,17 +193,10 @@ theorem isBoundaryExpander_of_vertexExpansion {φ : CNF V} {k r c d : ℕ}
     (hvert : ∀ S ⊆ φ.toFinset, S.card ≤ r → (d * k + c) * S.card ≤ 2 * d * (configVars S).card) :
     φ.IsBoundaryExpander r c d := by
   intro S hS hcard
-  have hkS : ∀ A ∈ S, (clauseVars A).card ≤ k := fun A hA =>
+  have h1 := two_mul_card_configVars_le (S := S) fun A hA =>
     (card_clauseVars_le_width A).trans (hk A (List.mem_toFinset.1 (hS hA)))
-  have h1 := two_mul_card_configVars_le hkS
   have h2 := hvert S hS hcard
-  have h3 : 2 * d * (configVars S).card ≤ d * k * S.card + d * (uniqueBoundary S).card := by
-    calc 2 * d * (configVars S).card
-        = d * (2 * (configVars S).card) := by ring
-      _ ≤ d * (k * S.card + (uniqueBoundary S).card) := Nat.mul_le_mul_left d h1
-      _ = d * k * S.card + d * (uniqueBoundary S).card := by ring
-  have h4 : (d * k + c) * S.card = d * k * S.card + c * S.card := Nat.add_mul _ _ _
-  omega
+  nlinarith
 
 /-! ### Greedy peeling satisfiability for small subsets -/
 
@@ -255,30 +210,20 @@ theorem satisfiable_of_subset_of_isBoundaryExpander {φ : CNF V} {r c d : ℕ}
   | _ m ih =>
     rcases S.eq_empty_or_nonempty with rfl | hne
     · exact ⟨fun _ => false, by simp⟩
-    · have hpos : 0 < (uniqueBoundary S).card := by
-        have h1 := hexp S hS (hn ▸ hcard)
-        have hSpos : 0 < S.card := Finset.card_pos.2 hne
-        have : 0 < c * S.card := Nat.mul_pos hc hSpos
-        by_contra h0
-        simp only [Nat.not_lt, Nat.le_zero] at h0
-        rw [h0, mul_zero] at h1
-        omega
-      obtain ⟨v, hv⟩ := Finset.card_pos.1 hpos
-      obtain ⟨A, ⟨hAS, hvA⟩, huniq⟩ := mem_uniqueBoundary.1 hv
-      have hcard_erase : (S.erase A).card < m := by
-        rw [← hn]
-        exact Finset.card_erase_lt_of_mem hAS
-      obtain ⟨σ, hσ⟩ := ih _ hcard_erase (S.erase A) ((Finset.erase_subset A S).trans hS)
-        (le_trans (Finset.card_erase_le) (hn ▸ hcard)) rfl
-      obtain ⟨b, hvb⟩ := mem_clauseVars.1 hvA
-      refine ⟨Function.update σ v b, fun B hBS => ?_⟩
-      by_cases hBA : B = A
-      · subst hBA
-        exact eval_update_eq_true hvb
-      · have hBer : B ∈ S.erase A := Finset.mem_erase.2 ⟨hBA, hBS⟩
-        have hvB : v ∉ clauseVars B := fun hvB => hBA (huniq B ⟨hBS, hvB⟩)
-        rw [eval_update_of_not_mem_clauseVars hvB]
-        exact hσ B hBer
+    have hpos : 0 < (uniqueBoundary S).card := by
+      have := hexp S hS (hn ▸ hcard)
+      have := Finset.card_pos.2 hne
+      nlinarith
+    obtain ⟨v, hv⟩ := Finset.card_pos.1 hpos
+    obtain ⟨A, ⟨hAS, hvA⟩, huniq⟩ := mem_uniqueBoundary.1 hv
+    obtain ⟨σ, hσ⟩ := ih _ (hn ▸ Finset.card_erase_lt_of_mem hAS) (S.erase A)
+      ((Finset.erase_subset A S).trans hS) (Finset.card_erase_le.trans (hn ▸ hcard)) rfl
+    obtain ⟨b, hvb⟩ := mem_clauseVars.1 hvA
+    refine ⟨Function.update σ v b, fun B hBS => ?_⟩
+    by_cases hBA : B = A
+    · exact hBA ▸ eval_update_eq_true hvb
+    · rw [eval_update_of_not_mem_clauseVars fun hvB => hBA (huniq B ⟨hBS, hvB⟩)]
+      exact hσ B (Finset.mem_erase.2 ⟨hBA, hBS⟩)
 
 /-! ### Subadditive complexity measure and Ben-Sasson–Wigderson width lower bound -/
 
@@ -294,13 +239,11 @@ private theorem clauseSetImplies_of_isProof {φ : CNF V} {ls : List (Clause V)}
   | mem _ hA ih =>
     intro C hC
     rcases List.mem_cons.1 hC with rfl | hC
-    · exact fun σ hσ => hσ C (List.mem_toFinset.2 hA)
-    · exact ih C hC
+    exacts [fun σ hσ => hσ _ (List.mem_toFinset.2 hA), ih C hC]
   | resolvent v _ h₁ h₂ _ _ ih =>
     intro C hC
     rcases List.mem_cons.1 hC with rfl | hC
-    · exact fun σ hσ => Clause.eval_resolvent v (ih _ h₁ σ hσ) (ih _ h₂ σ hσ)
-    · exact ih C hC
+    exacts [fun σ hσ => Clause.eval_resolvent v (ih _ h₁ σ hσ) (ih _ h₂ σ hσ), ih C hC]
 
 /-- Minimum cardinality of a subset `S ⊆ φ.toFinset` semantically implying `C` (or `0` if none
 exists). -/
@@ -316,25 +259,21 @@ private theorem clauseComplexity_le_card {φ : CNF V} {S : Finset (Clause V)} {C
   classical
   have hex : ∃ m, ∃ S' ⊆ φ.toFinset, S'.card = m ∧ ClauseSetImplies S' C :=
     ⟨S.card, S, hS, rfl, himp⟩
-  simp only [clauseComplexity, hex, ↓reduceDIte]
-  exact Nat.find_min' hex ⟨S, hS, rfl, himp⟩
+  simpa only [clauseComplexity, hex, ↓reduceDIte] using Nat.find_min' hex ⟨S, hS, rfl, himp⟩
 
 private theorem exists_subset_clauseComplexity {φ : CNF V} {C : Clause V}
     (hex : ∃ S ⊆ φ.toFinset, ClauseSetImplies S C) :
     ∃ S ⊆ φ.toFinset, S.card = clauseComplexity φ C ∧ ClauseSetImplies S C := by
   classical
+  obtain ⟨S, hS, himp⟩ := hex
   have hex' : ∃ m, ∃ S ⊆ φ.toFinset, S.card = m ∧ ClauseSetImplies S C :=
-    let ⟨S, hS, himp⟩ := hex; ⟨S.card, S, hS, rfl, himp⟩
-  simp only [clauseComplexity, hex', ↓reduceDIte]
-  exact Nat.find_spec hex'
+    ⟨S.card, S, hS, rfl, himp⟩
+  simpa only [clauseComplexity, hex', ↓reduceDIte] using Nat.find_spec hex'
 
 private theorem clauseComplexity_le_one_of_mem {φ : CNF V} {A : Clause V} (hA : A ∈ φ) :
     clauseComplexity φ A ≤ 1 := by
-  have hsub : ({A} : Finset (Clause V)) ⊆ φ.toFinset :=
-    Finset.singleton_subset_iff.2 (List.mem_toFinset.2 hA)
-  have himp : ClauseSetImplies ({A} : Finset (Clause V)) A :=
-    fun σ hσ => hσ A (Finset.mem_singleton_self A)
-  simpa using clauseComplexity_le_card hsub himp
+  simpa using clauseComplexity_le_card (Finset.singleton_subset_iff.2 (List.mem_toFinset.2 hA))
+    fun _ hσ => hσ A (Finset.mem_singleton_self A)
 
 private theorem clauseComplexity_resolvent_le {φ : CNF V} {c₁ c₂ : Clause V} (v : V)
     (h₁ : ∃ S ⊆ φ.toFinset, ClauseSetImplies S c₁)
@@ -342,15 +281,11 @@ private theorem clauseComplexity_resolvent_le {φ : CNF V} {c₁ c₂ : Clause V
     clauseComplexity φ (c₁.resolvent c₂ v) ≤ clauseComplexity φ c₁ + clauseComplexity φ c₂ := by
   obtain ⟨S₁, hS₁, hcard₁, himp₁⟩ := exists_subset_clauseComplexity h₁
   obtain ⟨S₂, hS₂, hcard₂, himp₂⟩ := exists_subset_clauseComplexity h₂
-  have hsub : S₁ ∪ S₂ ⊆ φ.toFinset := Finset.union_subset hS₁ hS₂
   have himp : ClauseSetImplies (S₁ ∪ S₂) (c₁.resolvent c₂ v) := fun σ hσ =>
-    Clause.eval_resolvent v
-      (himp₁ σ fun A hA => hσ A (Finset.mem_union_left S₂ hA))
-      (himp₂ σ fun A hA => hσ A (Finset.mem_union_right S₁ hA))
-  calc clauseComplexity φ (c₁.resolvent c₂ v)
-      ≤ (S₁ ∪ S₂).card := clauseComplexity_le_card hsub himp
-    _ ≤ S₁.card + S₂.card := Finset.card_union_le S₁ S₂
-    _ = clauseComplexity φ c₁ + clauseComplexity φ c₂ := by rw [hcard₁, hcard₂]
+    Clause.eval_resolvent v (himp₁ σ fun _ hA => hσ _ (Finset.mem_union_left S₂ hA))
+      (himp₂ σ fun _ hA => hσ _ (Finset.mem_union_right S₁ hA))
+  exact (clauseComplexity_le_card (Finset.union_subset hS₁ hS₂) himp).trans
+    (hcard₁ ▸ hcard₂ ▸ Finset.card_union_le S₁ S₂)
 
 /-- Every proof from `φ` containing a line of complexity `> r` (with `1 ≤ r`) contains a line of
 intermediate complexity in `(r / 2, r]`. -/
@@ -360,30 +295,26 @@ private theorem exists_intermediate_clause {φ : CNF V} {r : ℕ} (hr : 1 ≤ r)
       ∃ D ∈ ls, r / 2 < clauseComplexity φ D ∧ clauseComplexity φ D ≤ r := by
   induction hp with
   | nil => simp
-  | mem h hA ih =>
+  | mem _ hA ih =>
     intro C hC hgt
     rcases List.mem_cons.1 hC with rfl | hC
-    · have hle := clauseComplexity_le_one_of_mem hA
+    · have := clauseComplexity_le_one_of_mem hA
       omega
-    · obtain ⟨D, hD, hlo, hhi⟩ := ih C hC hgt
-      exact ⟨D, List.mem_cons_of_mem _ hD, hlo, hhi⟩
+    · exact (ih C hC hgt).imp fun _ ⟨hD, h⟩ => ⟨List.mem_cons_of_mem _ hD, h⟩
   | @resolvent ls c₁ c₂ v h h₁ h₂ _ _ ih =>
     intro C hC hgt
     rcases List.mem_cons.1 hC with rfl | hC
     · by_cases hgt₁ : r < clauseComplexity φ c₁
-      · obtain ⟨D, hD, hlo, hhi⟩ := ih c₁ h₁ hgt₁
-        exact ⟨D, List.mem_cons_of_mem _ hD, hlo, hhi⟩
-      · by_cases hgt₂ : r < clauseComplexity φ c₂
-        · obtain ⟨D, hD, hlo, hhi⟩ := ih c₂ h₂ hgt₂
-          exact ⟨D, List.mem_cons_of_mem _ hD, hlo, hhi⟩
-        · have hsubadd := clauseComplexity_resolvent_le v
-            ⟨φ.toFinset, Finset.Subset.refl _, clauseSetImplies_of_isProof h c₁ h₁⟩
-            ⟨φ.toFinset, Finset.Subset.refl _, clauseSetImplies_of_isProof h c₂ h₂⟩
-          by_cases hmid₁ : r / 2 < clauseComplexity φ c₁
-          · exact ⟨c₁, List.mem_cons_of_mem _ h₁, hmid₁, by omega⟩
-          · exact ⟨c₂, List.mem_cons_of_mem _ h₂, by omega, by omega⟩
-    · obtain ⟨D, hD, hlo, hhi⟩ := ih C hC hgt
-      exact ⟨D, List.mem_cons_of_mem _ hD, hlo, hhi⟩
+      · exact (ih c₁ h₁ hgt₁).imp fun _ ⟨hD, h⟩ => ⟨List.mem_cons_of_mem _ hD, h⟩
+      by_cases hgt₂ : r < clauseComplexity φ c₂
+      · exact (ih c₂ h₂ hgt₂).imp fun _ ⟨hD, h⟩ => ⟨List.mem_cons_of_mem _ hD, h⟩
+      have := clauseComplexity_resolvent_le v
+        ⟨φ.toFinset, Finset.Subset.refl _, clauseSetImplies_of_isProof h c₁ h₁⟩
+        ⟨φ.toFinset, Finset.Subset.refl _, clauseSetImplies_of_isProof h c₂ h₂⟩
+      by_cases hmid₁ : r / 2 < clauseComplexity φ c₁
+      · exact ⟨c₁, List.mem_cons_of_mem _ h₁, hmid₁, by omega⟩
+      · exact ⟨c₂, List.mem_cons_of_mem _ h₂, by omega, by omega⟩
+    · exact (ih C hC hgt).imp fun _ ⟨hD, h⟩ => ⟨List.mem_cons_of_mem _ hD, h⟩
 
 /-- Every unique-boundary variable of a minimal implying subset `S` for `D` must occur in `D`. -/
 private theorem uniqueBoundary_subset_clauseVars_of_minimal {φ : CNF V} {S : Finset (Clause V)}
@@ -392,127 +323,115 @@ private theorem uniqueBoundary_subset_clauseVars_of_minimal {φ : CNF V} {S : Fi
   intro v hv
   obtain ⟨A, ⟨hAS, hvA⟩, huniq⟩ := mem_uniqueBoundary.1 hv
   by_contra hvD
-  have hnotimp : ¬ ClauseSetImplies (S.erase A) D := by
-    intro himp'
-    have hle := clauseComplexity_le_card ((Finset.erase_subset A S).trans hS) himp'
-    have hlt := Finset.card_erase_lt_of_mem hAS
+  have hnotimp : ¬ ClauseSetImplies (S.erase A) D := fun himp' => by
+    have := clauseComplexity_le_card ((Finset.erase_subset A S).trans hS) himp'
+    have := Finset.card_erase_lt_of_mem hAS
     omega
-  unfold ClauseSetImplies at hnotimp
-  push Not at hnotimp
+  simp only [ClauseSetImplies, not_forall] at hnotimp
   obtain ⟨σ, hσ, hDfalse⟩ := hnotimp
   obtain ⟨b, hvb⟩ := mem_clauseVars.1 hvA
-  have hsat : ∀ B ∈ S, B.eval (Function.update σ v b) = true := fun B hBS => by
+  have hDtrue := himp (Function.update σ v b) fun B hBS => by
     by_cases hBA : B = A
-    · subst hBA
-      exact eval_update_eq_true hvb
-    · have hvB : v ∉ clauseVars B := fun hvB => hBA (huniq B ⟨hBS, hvB⟩)
-      rw [eval_update_of_not_mem_clauseVars hvB]
+    · exact hBA ▸ eval_update_eq_true hvb
+    · rw [eval_update_of_not_mem_clauseVars fun hvB => hBA (huniq B ⟨hBS, hvB⟩)]
       exact hσ B (Finset.mem_erase.2 ⟨hBA, hBS⟩)
-  have hDtrue := himp (Function.update σ v b) hsat
   rw [eval_update_of_not_mem_clauseVars hvD] at hDtrue
   exact hDfalse hDtrue
 
 /-- **Ben-Sasson and Wigderson's boundary-expansion width lower bound**
 [Ben-Sasson and Wigderson, Section 5][BenSassonWigderson2001]: if `φ`
-is an `(r, c / d)`-boundary expander with `1 ≤ r` and `0 < c`, then every resolution refutation of
+is an `(r, c / d)`-boundary expander with `1 ≤ r`, then every resolution refutation of
 `φ` of width `w` satisfies `c * (r / 2 + 1) ≤ d * w`. -/
 theorem width_lower_of_isBoundaryExpander {φ : CNF V} {r c d w : ℕ}
-    (hr : 1 ≤ r) (hc : 0 < c) (hexp : φ.IsBoundaryExpander r c d)
+    (hr : 1 ≤ r) (hexp : φ.IsBoundaryExpander r c d)
     (hw : φ.RefutableInWidth w) : c * (r / 2 + 1) ≤ d * w := by
+  rcases Nat.eq_zero_or_pos c with rfl | hc
+  · simp
   obtain ⟨ls, hp, hnil, hwidth⟩ := hw
-  have hnil_imp : ∃ S ⊆ φ.toFinset, ClauseSetImplies S [] :=
-    ⟨φ.toFinset, Finset.Subset.refl _, clauseSetImplies_of_isProof hp [] hnil⟩
   have hgt : r < clauseComplexity φ [] := by
     by_contra hle
-    obtain ⟨S, hS, hcard, himp⟩ := exists_subset_clauseComplexity hnil_imp
+    obtain ⟨S, hS, hcard, himp⟩ := exists_subset_clauseComplexity
+      ⟨φ.toFinset, Finset.Subset.refl _, clauseSetImplies_of_isProof hp [] hnil⟩
     obtain ⟨σ, hσ⟩ := satisfiable_of_subset_of_isBoundaryExpander hc hexp S hS (by omega)
-    have hcontra := himp σ hσ
-    simp at hcontra
+    simpa using himp σ hσ
   obtain ⟨D, hD_mem, hlo, hhi⟩ := exists_intermediate_clause hr hp [] hnil hgt
   obtain ⟨S, hS, hcard, himp⟩ := exists_subset_clauseComplexity
     ⟨φ.toFinset, Finset.Subset.refl _, clauseSetImplies_of_isProof hp D hD_mem⟩
-  have hsub := uniqueBoundary_subset_clauseVars_of_minimal hS hcard himp
   have hbd : (uniqueBoundary S).card ≤ w :=
-    (Finset.card_le_card hsub).trans ((card_clauseVars_le_width D).trans (hwidth D hD_mem))
+    (Finset.card_le_card (uniqueBoundary_subset_clauseVars_of_minimal hS hcard himp)).trans
+      ((card_clauseVars_le_width D).trans (hwidth D hD_mem))
   have hexpS := hexp S hS (by omega)
-  calc c * (r / 2 + 1)
-      ≤ c * S.card := Nat.mul_le_mul_left c (by omega)
-    _ ≤ d * (uniqueBoundary S).card := hexpS
-    _ ≤ d * w := Nat.mul_le_mul_left d hbd
+  nlinarith
 
 /-! ### Exponential size, clause space, variable space, total space, and tree-like size -/
 
 /-- **Exponential DAG resolution size lower bound from boundary expansion**
 [Ben-Sasson and Wigderson, Corollary 3.6 and Section 5][BenSassonWigderson2001]:
 for a `k`-CNF `φ` on at most `N` variables that is an `(r, c / d)`-boundary expander (`1 ≤ r`,
-`0 < c`, `0 < d`), every DAG resolution refutation of size `s` satisfies
+`0 < d`), every DAG resolution refutation of size `s` satisfies
 `exp ((W - k - 2)² / (8 N)) ≤ s` for every integer `W ≥ k + 2` with `d * W ≤ c * (r / 2 + 1)`. -/
 theorem exp_le_of_refutableInSize_of_isBoundaryExpander {φ : CNF V} {k N r c d W s : ℕ}
-    (hr : 1 ≤ r) (hc : 0 < c) (hd : 0 < d)
+    (hr : 1 ≤ r) (hd : 0 < d)
     (hk : ∀ A ∈ φ, A.width ≤ k) (hN : φ.vars.toFinset.card ≤ N)
     (hexp : φ.IsBoundaryExpander r c d)
     (hW : d * W ≤ c * (r / 2 + 1)) (hkW : k + 2 ≤ W)
     (hs : φ.RefutableInSize s) :
-    Real.exp (((W : ℝ) - k - 2) ^ 2 / (8 * N)) ≤ s := by
-  refine exp_le_of_refutableInSize hk hN (fun w hw => ?_) hkW hs
-  have h1 := width_lower_of_isBoundaryExpander hr hc hexp hw
-  have h2 : d * W ≤ d * w := hW.trans h1
-  exact Nat.le_of_mul_le_mul_left h2 hd
+    Real.exp (((W : ℝ) - k - 2) ^ 2 / (8 * N)) ≤ s :=
+  exp_le_of_refutableInSize hk hN
+    (fun _ hw =>
+      Nat.le_of_mul_le_mul_left (hW.trans (width_lower_of_isBoundaryExpander hr hexp hw)) hd)
+    hkW hs
 
 /-- **Clause-space lower bound from boundary expansion**
 [Ben-Sasson and Galesi][BenSassonGalesi2003] [Atserias and Dalmau, Theorem 3][AtseriasDalmau2008]
 [Filmus, Lauria, Mikša, Nordström and Vinyals, Theorem 1][FilmusLauriaMiksaNordstromVinyals2014]:
 every clause-space-`s` resolution refutation of a `k`-CNF `(r, c / d)`-boundary expander
-(`1 ≤ r`, `0 < c`) satisfies `c * (r / 2 + 1) ≤ d * (s + k - 3)`. -/
+(`1 ≤ r`) satisfies `c * (r / 2 + 1) ≤ d * (s + k - 3)`. -/
 theorem clauseSpace_lower_of_isBoundaryExpander {φ : CNF V} {k r c d s : ℕ}
-    (hr : 1 ≤ r) (hc : 0 < c) (hk : ∀ A ∈ φ, A.width ≤ k)
+    (hr : 1 ≤ r) (hk : ∀ A ∈ φ, A.width ≤ k)
     (hexp : φ.IsBoundaryExpander r c d) (hs : φ.RefutableInSpace s) :
     c * (r / 2 + 1) ≤ d * (s + k - 3) :=
-  width_lower_of_isBoundaryExpander hr hc hexp (hs.refutableInWidth hk)
+  width_lower_of_isBoundaryExpander hr hexp (hs.refutableInWidth hk)
 
 /-- **Variable-space lower bound from boundary expansion**: every variable-space-`s` resolution
-refutation of a `k`-CNF `(r, c / d)`-boundary expander (`1 ≤ r`, `0 < c`) satisfies
+refutation of a `k`-CNF `(r, c / d)`-boundary expander (`1 ≤ r`) satisfies
 `c * (r / 2 + 1) ≤ d * max (s - 1) k`. -/
 theorem varSpace_lower_of_isBoundaryExpander {φ : CNF V} {k r c d s : ℕ}
-    (hr : 1 ≤ r) (hc : 0 < c) (hk : ∀ A ∈ φ, A.width ≤ k)
+    (hr : 1 ≤ r) (hk : ∀ A ∈ φ, A.width ≤ k)
     (hexp : φ.IsBoundaryExpander r c d) (hs : φ.RefutableInVarSpace s) :
     c * (r / 2 + 1) ≤ d * max (s - 1) k :=
-  width_lower_of_isBoundaryExpander hr hc hexp (hs.refutableInWidth hk)
+  width_lower_of_isBoundaryExpander hr hexp (hs.refutableInWidth hk)
 
 /-- **Quadratic total-space lower bound from boundary expansion** [Bonacina][Bonacina2016]
 [Galesi, Kołodziejczyk and Thapen, Corollary 3.5][GalesiKolodziejczykThapen2025]: for a `k`-CNF
-`(r, c / d)`-boundary expander (`1 ≤ r`, `0 < c`, `0 < d`) and any `W` with
+`(r, c / d)`-boundary expander (`1 ≤ r`, `0 < d`) and any `W` with
 `d * W ≤ c * (r / 2 + 1)` and `4 * k ≤ W`, every total-space-`t` resolution refutation satisfies
 `W ^ 2 ≤ 8 * t`. -/
 theorem totalSpace_lower_of_isBoundaryExpander {φ : CNF V} {k r c d W t : ℕ}
-    (hr : 1 ≤ r) (hc : 0 < c) (hd : 0 < d) (hk : ∀ A ∈ φ, A.width ≤ k)
+    (hr : 1 ≤ r) (hd : 0 < d) (hk : ∀ A ∈ φ, A.width ≤ k)
     (hexp : φ.IsBoundaryExpander r c d) (hW : d * W ≤ c * (r / 2 + 1)) (hWk : 4 * k ≤ W)
     (ht : φ.RefutableInTotalSpace t) : W ^ 2 ≤ 8 * t := by
   rcases Nat.eq_zero_or_pos W with rfl | hWpos
   · simp
-  · have hlt : d * (W - 1) < c * (r / 2 + 1) := by
-      have h1 : d * (W - 1) < d * W := Nat.mul_lt_mul_of_pos_left (by omega) hd
-      exact lt_of_lt_of_le h1 hW
-    have hnotw : ¬ φ.RefutableInWidth (W - 1) := fun hw => by
-      linarith [width_lower_of_isBoundaryExpander hr hc hexp hw]
-    have hsq := ht.sq_le_eight_mul_of_not_refutableInWidth hk (by omega) hnotw
-    rwa [Nat.sub_add_cancel hWpos] at hsq
+  have hnotw : ¬ φ.RefutableInWidth (W - 1) := fun hw => by
+    have := width_lower_of_isBoundaryExpander hr hexp hw
+    nlinarith [Nat.sub_add_cancel hWpos]
+  simpa [Nat.sub_add_cancel hWpos] using
+    ht.sq_le_eight_mul_of_not_refutableInWidth hk (by omega) hnotw
 
 /-- **Exponential tree-like resolution size lower bound from boundary expansion**
 [Esteban and Torán][EstebanToran2001]: for a `k`-CNF `(r, c / d)`-boundary expander (`1 ≤ r`,
-`0 < c`, `0 < d`) and any `W ≥ max 1 k` with `d * W ≤ c * (r / 2 + 1)`, every tree-like resolution
+`0 < d`) and any `W ≥ max 1 k` with `d * W ≤ c * (r / 2 + 1)`, every tree-like resolution
 refutation `T` satisfies `2 ^ (W + 2 - k) ≤ T.size + 1`. -/
 theorem treeLikeSize_lower_of_isBoundaryExpander {φ : CNF V} {k r c d W : ℕ}
-    (hr : 1 ≤ r) (hc : 0 < c) (hd : 0 < d) (hk : ∀ A ∈ φ, A.width ≤ k)
+    (hr : 1 ≤ r) (hd : 0 < d) (hk : ∀ A ∈ φ, A.width ≤ k)
     (hexp : φ.IsBoundaryExpander r c d) (hW : d * W ≤ c * (r / 2 + 1))
     (hW1 : 1 ≤ W) (hWk : k ≤ W) (T : φ.Derivation []) :
     2 ^ (W + 2 - k) ≤ T.size + 1 := by
   refine T.two_pow_le_size_add_one fun hs => ?_
-  have h1 := clauseSpace_lower_of_isBoundaryExpander hr hc hk hexp hs
-  have hsub : W + 2 - k + k - 3 = W - 1 := by omega
-  rw [hsub] at h1
-  have hlt : d * (W - 1) < d * W := Nat.mul_lt_mul_of_pos_left (by omega) hd
-  omega
+  have h1 := clauseSpace_lower_of_isBoundaryExpander hr hk hexp hs
+  rw [show W + 2 - k + k - 3 = W - 1 by omega] at h1
+  nlinarith [Nat.sub_add_cancel hW1]
 
 end CNF
 

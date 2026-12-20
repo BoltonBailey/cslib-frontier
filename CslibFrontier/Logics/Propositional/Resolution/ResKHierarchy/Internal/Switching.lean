@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
-public import CslibFrontier.Logics.Propositional.Resolution.ResK
 public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.BlockRestriction
 public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.XorLift
 public import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound.SwitchingLemma
@@ -21,7 +20,6 @@ import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Internal block-projection, pebble-lifting, and switching-lemma primitives
@@ -72,24 +70,14 @@ private theorem filter_forbidBlock_eq {V : Type*} {k : ℕ} (ω : V → BlockSam
     revert hsp
     cases a (ω v).freeCoord <;> cases blockParity ω v <;> cases pol <;> decide
   have hfilt : ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord)) =
-      [(ω v).freeCoord] := by
-    have hnd := (List.nodup_finRange (k + 1)).filter (fun r => decide (r = (ω v).freeCoord))
-    have hlen :
-        ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord)).length = 1 := by
-      rw [← List.toFinset_card_of_nodup hnd]
-      convert Finset.card_singleton (ω v).freeCoord
-      ext r
-      simp
-    obtain ⟨x, hx⟩ := List.length_eq_one_iff.1 hlen
-    have hmem : (ω v).freeCoord ∈ [x] := hx ▸ List.mem_filter.2 ⟨List.mem_finRange _, by simp⟩
-    rw [hx, List.mem_singleton.1 hmem]
-  have hmap : (forbidBlock v a).filter (fun l => decide (blockRestrict ω l.1 = none)) =
-      ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord)).map
-        (fun r => ((v, r), !a r)) := by
-    rw [forbidBlock, List.filter_map]
-    exact congrArg (List.map _) (List.filter_congr fun r _ => by
-      by_cases hr : r = (ω v).freeCoord <;> simp [blockRestrict, hr])
-  rw [hmap, hfilt, List.map_singleton, hbit]
+      [(ω v).freeCoord] :=
+    List.perm_singleton.1 <|
+      (List.perm_ext_iff_of_nodup ((List.nodup_finRange (k + 1)).filter _)
+        (List.nodup_singleton _)).2 (by simp)
+  rw [forbidBlock, List.filter_map,
+    List.filter_congr (q := fun r => decide (r = (ω v).freeCoord)) fun r _ => by
+      by_cases hr : r = (ω v).freeCoord <;> simp [blockRestrict, hr],
+    hfilt, List.map_singleton, hbit]
   rfl
 
 private theorem filter_xorLiftClause_eq {V : Type*} {k : ℕ} (ω : V → BlockSample k) :
@@ -171,16 +159,14 @@ variable {V : Type*} [Fintype V] [DecidableEq V] {k : ℕ}
 
 /-- Pointwise-equivalent events have equal `blockProb`. -/
 lemma blockProb_eq_of_iff {P Q : (V → BlockSample k) → Prop} (hPQ : ∀ ω, P ω ↔ Q ω) :
-    blockProb P = blockProb Q := by
-  congr 1
-  funext ω
-  exact propext (hPQ ω)
+    blockProb P = blockProb Q :=
+  congrArg blockProb (funext fun ω => propext (hPQ ω))
 
 /-- Monotonicity of `blockProb` under pointwise implication. -/
 lemma blockProb_mono {P Q : (V → BlockSample k) → Prop} (hPQ : ∀ ω, P ω → Q ω) :
     blockProb P ≤ blockProb Q :=
   ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono fun ω hω => hPQ ω hω)
+    (MeasureTheory.measure_mono hPQ)
 
 private lemma blockProb_eq_one_of_forall {P : (V → BlockSample k) → Prop} (h : ∀ ω, P ω) :
     blockProb P = 1 := by
@@ -190,21 +176,12 @@ private lemma blockProb_eq_one_of_forall {P : (V → BlockSample k) → Prop} (h
 /-- An impossible event has `blockProb = 0`. -/
 lemma blockProb_eq_zero_of_not {P : (V → BlockSample k) → Prop} (h : ∀ ω, ¬ P ω) :
     blockProb P = 0 := by
-  rw [blockProb, Set.eq_empty_iff_forall_notMem.mpr h]
-  simp
+  simp [blockProb, Set.eq_empty_iff_forall_notMem.mpr h]
 
 private lemma blockProb_not (P : (V → BlockSample k) → Prop) :
     blockProb (fun ω => ¬ P ω) = 1 - blockProb P :=
   Probability.PMF.toOuterMeasure_toReal_compl
     (Probability.PMF.uniformOfFintype (V → BlockSample k)) {ω | P ω}
-
-private lemma blockProb_single (v : V) (P : BlockSample k → Prop) [DecidablePred P] :
-    blockProb (fun ω : V → BlockSample k => P (ω v)) =
-      ((Finset.univ.filter P).card : ℝ) / (Fintype.card (BlockSample k) : ℝ) := by
-  rw [blockProb, show {ω : V → BlockSample k | P (ω v)} = (· v) ⁻¹' {s | P s} from rfl,
-    ← PMF.toOuterMeasure_map_apply, Probability.PMF.uniformOfFintype_pi_map_eval,
-    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  congr 2
 
 private lemma blockProb_and_of_disjoint {S T : Finset V} (hST : Disjoint S T)
     {P Q : (V → BlockSample k) → Prop}
@@ -212,7 +189,7 @@ private lemma blockProb_and_of_disjoint {S T : Finset V} (hST : Disjoint S T)
     (hQ : ∀ ω₁ ω₂, (∀ v ∈ T, ω₁ v = ω₂ v) → (Q ω₁ ↔ Q ω₂)) :
     blockProb (fun ω => P ω ∧ Q ω) = blockProb P * blockProb Q := by
   simp only [blockProb, ← Probability.PMF.pi_uniformOfFintype]
-  rw [show {ω | P ω ∧ Q ω} = {ω | P ω} ∩ {ω | Q ω} from rfl,
+  rw [Set.ofPred_and,
     Probability.PMF.toOuterMeasure_pi_inter_eq_mul _ (Finset.disjoint_coe.mpr hST)
       (fun _ _ h => propext (hP _ _ h)) (fun _ _ h => propext (hQ _ _ h)),
     ENNReal.toReal_mul]
@@ -258,31 +235,23 @@ private lemma card_goodBlockSample {k : ℕ} (coords : Finset (Fin (k + 1)))
       (k + 1 - coords.card) * 2 ^ (k + 1 - coords.card) := by
   classical
   let R0 : Finset (Fin (k + 1)) := Finset.univ \ coords
-  have hbij : (@Finset.filter (BlockSample k)
-      (fun s => s.freeCoord ∉ coords ∧ ∀ r ∈ coords, s.bits r = reqBit r) d Finset.univ).card =
-      (R0 ×ˢ (Finset.univ : Finset (R0 → Bool))).card := by
-    refine Finset.card_bij (fun s _ => (s.freeCoord, fun r : R0 => s.bits r.val))
-      (fun s hs => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hs
-        exact Finset.mem_product.2
-          ⟨Finset.mem_sdiff.2 ⟨Finset.mem_univ _, hs.1⟩, Finset.mem_univ _⟩)
-      (fun s₁ hs₁ s₂ hs₂ h => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hs₁ hs₂
-        obtain ⟨hf, hb⟩ := Prod.mk.inj h
-        refine BlockSample.ext hf (funext fun r => ?_)
-        by_cases hrc : r ∈ coords
-        · rw [hs₁.2 r hrc, hs₂.2 r hrc]
-        · exact congrFun hb ⟨r, Finset.mem_sdiff.2 ⟨Finset.mem_univ r, hrc⟩⟩)
-      (fun p hp =>
-        ⟨⟨p.1, fun r => if h : r ∈ coords then reqBit r else
-          p.2 ⟨r, Finset.mem_sdiff.2 ⟨Finset.mem_univ r, h⟩⟩⟩,
-          by
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-            exact ⟨(Finset.mem_sdiff.1 (Finset.mem_product.1 hp).1).2, fun r hr => by simp [hr]⟩,
-          Prod.ext rfl (funext fun r => by simp [(Finset.mem_sdiff.1 r.property).2])⟩)
-  rw [hbij, Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_coe]
-  simp [R0, Finset.card_sdiff, Finset.card_univ]
+  rw [← Fintype.card_subtype]
+  have e : {s : BlockSample k // s.freeCoord ∉ coords ∧ ∀ r ∈ coords, s.bits r = reqBit r} ≃
+      R0 × (R0 → Bool) :=
+    { toFun := fun ⟨s, hs⟩ =>
+        (⟨s.freeCoord, Finset.mem_sdiff.2 ⟨Finset.mem_univ _, hs.1⟩⟩, fun r => s.bits r.val)
+      invFun := fun ⟨f, b⟩ =>
+        ⟨⟨f.val, fun r => if h : r ∈ coords then reqBit r else
+          b ⟨r, Finset.mem_sdiff.2 ⟨Finset.mem_univ r, h⟩⟩⟩,
+          (Finset.mem_sdiff.1 f.property).2, fun r hr => by simp [hr]⟩
+      left_inv := fun ⟨s, hs⟩ => Subtype.ext (BlockSample.ext rfl (funext fun r => by
+        dsimp only
+        split_ifs with h
+        · exact (hs.2 r h).symm
+        · rfl))
+      right_inv := fun ⟨f, b⟩ => Prod.ext (Subtype.ext rfl) (funext fun r => by
+        simp [(Finset.mem_sdiff.1 r.property).2]) }
+  simp [Fintype.card_congr e, R0]
 
 private lemma singleBlock_ratio_ge {k m : ℕ} (hm : m ≤ k) :
     (1 / (2 * (k + 1) : ℝ)) ^ m ≤
@@ -294,117 +263,77 @@ private lemma singleBlock_ratio_ge {k m : ℕ} (hm : m ≤ k) :
   · rw [one_div, inv_pow, le_div_iff₀ (by positivity), ← div_eq_inv_mul,
       div_le_iff₀ (by positivity)]
     have hnat : (k + 1) * 2 ^ (k + 1) ≤ (k + 1 - m) * 2 ^ (k + 1 - m) * (2 * (k + 1)) ^ m := by
-      have h2_split : 2 ^ (k + 1) = 2 ^ (k + 1 - m) * 2 ^ m := by
-        rw [← pow_add, Nat.sub_add_cancel (by omega)]
-      rw [h2_split, mul_pow]
-      calc (k + 1) * (2 ^ (k + 1 - m) * 2 ^ m)
-          ≤ (k + 1) ^ m * (2 ^ (k + 1 - m) * 2 ^ m) :=
-            Nat.mul_le_mul_right _ (Nat.le_self_pow h0 (k + 1))
-        _ = 1 * 2 ^ (k + 1 - m) * (2 ^ m * (k + 1) ^ m) := by ring
-        _ ≤ (k + 1 - m) * 2 ^ (k + 1 - m) * (2 ^ m * (k + 1) ^ m) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
+      rw [show 2 ^ (k + 1) = 2 ^ (k + 1 - m) * 2 ^ m by
+        rw [← pow_add, Nat.sub_add_cancel (by omega)], mul_pow]
+      have h1 := Nat.mul_le_mul (by omega : 1 ≤ k + 1 - m) (Nat.le_self_pow h0 (k + 1))
+      have h2 := Nat.mul_le_mul_right (2 ^ (k + 1 - m) * 2 ^ m) h1
+      linarith
     have hR : ((k + 1 : ℕ) : ℝ) * ((2 ^ (k + 1) : ℕ) : ℝ) ≤
         ((k + 1 - m : ℕ) : ℝ) * ((2 ^ (k + 1 - m) : ℕ) : ℝ) *
-          ((2 * (k + 1) : ℕ) : ℝ) ^ m := by
-      exact_mod_cast hnat
+          ((2 * (k + 1) : ℕ) : ℝ) ^ m := by exact_mod_cast hnat
     simpa [Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hR
-
-private lemma blockProb_singleBlock_termSatBy_ge {V : Type*} [Fintype V] [DecidableEq V] {k : ℕ}
-    (v : V) (t : Term (V × Fin (k + 1)))
-    (hblk : ∀ l ∈ t, l.1.1 = v) (hnd : (t.map Prod.fst).Nodup) (hlen : t.length ≤ k) :
-    (1 / (2 * (k + 1) : ℝ)) ^ t.length ≤ blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict
-      ω) t) := by
-  classical
-  let coords : Finset (Fin (k + 1)) := (t.map fun l => l.1.2).toFinset
-  have hnd_coords : (t.map fun l => l.1.2).Nodup := by
-    have hmap_eq : t.map Prod.fst = (t.map fun l => l.1.2).map (fun r => (v, r)) := by
-      rw [List.map_map]
-      exact List.map_congr_left fun l hl => Prod.ext (hblk l hl) rfl
-    exact List.Nodup.of_map _ (hmap_eq ▸ hnd)
-  have hcoords_card : coords.card = t.length := by
-    rw [List.toFinset_card_of_nodup hnd_coords, List.length_map]
-  have hinj : ∀ l₁ ∈ t, ∀ l₂ ∈ t, l₁.1 = l₂.1 → l₁ = l₂ :=
-    (List.nodup_map_iff_inj_on (List.Nodup.of_map _ hnd)).1 hnd
-  let reqBit (r : Fin (k + 1)) : Bool :=
-    if h : ∃ l ∈ t, l.1.2 = r then h.choose.2 else false
-  have hreq : ∀ l ∈ t, reqBit l.1.2 = l.2 := fun l hl => by
-    have hex : ∃ l' ∈ t, l'.1.2 = l.1.2 := ⟨l, hl, rfl⟩
-    simp only [reqBit, hex, ↓reduceDIte]
-    exact congrArg Prod.snd (hinj _ hex.choose_spec.1 l hl
-      (Prod.ext ((hblk _ hex.choose_spec.1).trans (hblk l hl).symm) hex.choose_spec.2))
-  let GoodS (s : BlockSample k) : Prop :=
-    s.freeCoord ∉ coords ∧ ∀ r ∈ coords, s.bits r = reqBit r
-  have hiff_single (ω : V → BlockSample k) :
-      SBI.termSatisfiedBy (blockRestrict ω) t ↔ GoodS (ω v) := by
-    constructor
-    · intro hsat
-      refine ⟨fun hmem => ?_, fun r hr => ?_⟩
-      · obtain ⟨l, hl, hr⟩ := List.mem_map.1 (List.mem_toFinset.1 hmem)
-        simpa [blockRestrict, hblk l hl, hr] using hsat l hl
-      · obtain ⟨l, hl, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hr)
-        have h1 := hsat l hl
-        simp only [blockRestrict, hblk l hl] at h1
-        split_ifs at h1
-        rw [hreq l hl]
-        exact Option.some.inj h1
-    · rintro ⟨hr0, hbits⟩ l hl
-      have hr_mem : l.1.2 ∈ coords := List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, rfl⟩)
-      have hne : l.1.2 ≠ (ω v).freeCoord := fun h => hr0 (h ▸ hr_mem)
-      simp [blockRestrict, hblk l hl, hne, hbits l.1.2 hr_mem, hreq l hl]
-  rw [blockProb_eq_of_iff hiff_single, blockProb_single v GoodS, card_goodBlockSample coords reqBit,
-    hcoords_card, card_blockSample, Nat.cast_mul, Nat.cast_mul]
-  exact singleBlock_ratio_ge hlen
 
 private lemma blockProb_termSatBy_ge {V : Type*} [Fintype V] [DecidableEq V] {k : ℕ}
     (t : Term (V × Fin (k + 1))) (hnd : (t.map Prod.fst).Nodup) (hlen : t.length ≤ k) :
     (1 / (2 * (k + 1) : ℝ)) ^ t.length ≤ blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict
       ω) t) := by
   classical
-  induction hm : (termBlocks t).card generalizing t with
-  | zero =>
-    rcases t with _ | ⟨l, rest⟩
-    · rw [blockProb_eq_one_of_forall
-        (P := fun ω : V → BlockSample k => SBI.termSatisfiedBy (blockRestrict ω) [])
-        fun _ _ hl => absurd hl List.not_mem_nil]
-      simp
-    · have hmem : l.1.1 ∈ termBlocks (l :: rest) :=
-        List.mem_toFinset.2 (List.mem_map.2 ⟨l, List.mem_cons_self, rfl⟩)
-      rw [Finset.card_eq_zero.1 hm] at hmem
-      exact absurd hmem (Finset.notMem_empty _)
-  | succ m ih =>
-    obtain ⟨v, hv⟩ := Finset.card_pos.1 (by omega : 0 < (termBlocks t).card)
-    let t₁ := t.filter fun l => decide (l.1.1 = v)
-    let t₂ := t.filter fun l => !decide (l.1.1 = v)
-    have hlen_split : t₁.length + t₂.length = t.length :=
-      (List.length_eq_length_filter_add (l := t) (fun l => decide (l.1.1 = v))).symm
-    have hblocks₂ : termBlocks t₂ = (termBlocks t).erase v := by
-      ext u
-      simp only [termBlocks, SBI.termKeys, t₂, List.mem_toFinset, List.mem_map, List.mem_filter,
-        Bool.not_eq_true', decide_eq_false_iff_not, Finset.mem_erase]
-      grind
-    have hdisj : Disjoint (termBlocks t₁) (termBlocks t₂) := by
-      rw [Finset.disjoint_left]
-      simp only [termBlocks, SBI.termKeys, t₁, t₂, List.mem_toFinset, List.mem_map, List.mem_filter,
-        decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
-      grind
-    have hiff (ω : V → BlockSample k) :
-        SBI.termSatisfiedBy (blockRestrict ω) t ↔
-          SBI.termSatisfiedBy (blockRestrict ω) t₁ ∧ SBI.termSatisfiedBy (blockRestrict ω) t₂ := by
-      simp only [SBI.termSatisfiedBy, t₁, t₂, List.mem_filter, decide_eq_true_eq,
-        Bool.not_eq_true', decide_eq_false_iff_not]
-      grind
-    rw [blockProb_eq_of_iff hiff,
-      blockProb_and_of_disjoint hdisj (fun _ _ h => termSatBy_congr_blocks h)
-        (fun _ _ h => termSatBy_congr_blocks h)]
-    have h1 := blockProb_singleBlock_termSatBy_ge v t₁
-      (fun l hl => of_decide_eq_true (List.mem_filter.1 hl).2)
-      (hnd.sublist (List.filter_sublist.map Prod.fst)) (by omega)
-    have hcard₂ : (termBlocks t₂).card = m := by
-      rw [hblocks₂, Finset.card_erase_of_mem hv, hm]
-      omega
-    have h2 := ih t₂ (hnd.sublist (List.filter_sublist.map Prod.fst)) (by omega) hcard₂
-    rw [← hlen_split, pow_add]
-    exact mul_le_mul h1 h2 (by positivity) (le_trans (by positivity) h1)
+  let tf (v : V) : Finset (Literal (V × Fin (k + 1))) := t.toFinset.filter fun l => l.1.1 = v
+  let coords (v : V) : Finset (Fin (k + 1)) := (tf v).image fun l => l.1.2
+  let reqBit (v : V) (r : Fin (k + 1)) : Bool :=
+    if h : ∃ l ∈ tf v, l.1.2 = r then h.choose.2 else false
+  let E (v : V) : Set (BlockSample k) :=
+    {s | s.freeCoord ∉ coords v ∧ ∀ r ∈ coords v, s.bits r = reqBit v r}
+  have hinj : ∀ l₁ ∈ t, ∀ l₂ ∈ t, l₁.1 = l₂.1 → l₁ = l₂ :=
+    (List.nodup_map_iff_inj_on (List.Nodup.of_map _ hnd)).1 hnd
+  have hreq : ∀ l ∈ t, reqBit l.1.1 l.1.2 = l.2 := fun l hl => by
+    have hltf : l ∈ tf l.1.1 := Finset.mem_filter.2 ⟨List.mem_toFinset.2 hl, rfl⟩
+    have hex : ∃ l' ∈ tf l.1.1, l'.1.2 = l.1.2 := ⟨l, hltf, rfl⟩
+    simp only [reqBit, hex, ↓reduceDIte]
+    have h1 := Finset.mem_filter.1 hex.choose_spec.1
+    exact congrArg Prod.snd (hinj _ (List.mem_toFinset.1 h1.1) l hl
+      (Prod.ext h1.2 hex.choose_spec.2))
+  have hsat_iff (ω : V → BlockSample k) :
+      SBI.termSatisfiedBy (blockRestrict ω) t ↔
+        ∀ l ∈ t, l.1.2 ≠ (ω l.1.1).freeCoord ∧ (ω l.1.1).bits l.1.2 = l.2 :=
+    forall₂_congr fun l _ => by
+      simp only [blockRestrict]
+      split_ifs <;> simp_all
+  have hset : {ω : V → BlockSample k | SBI.termSatisfiedBy (blockRestrict ω) t} =
+      {ω | ∀ v, ω v ∈ E v} := by
+    ext ω
+    simp only [Set.mem_ofPred_eq, hsat_iff, E, coords, tf, Finset.mem_image, Finset.mem_filter,
+      List.mem_toFinset]
+    constructor
+    · intro hsat v
+      refine ⟨fun ⟨l, ⟨hl, hlv⟩, hr⟩ => (hsat l hl).1 (hlv ▸ hr), ?_⟩
+      rintro r ⟨l, ⟨hl, rfl⟩, rfl⟩
+      rw [hreq l hl]
+      exact (hsat l hl).2
+    · intro hE l hl
+      refine ⟨fun h => (hE l.1.1).1 ⟨l, ⟨hl, rfl⟩, h⟩, ?_⟩
+      rw [← hreq l hl]
+      exact (hE l.1.1).2 l.1.2 ⟨l, ⟨hl, rfl⟩, rfl⟩
+  have hcard_eq (v : V) : (coords v).card = (tf v).card :=
+    Finset.card_image_of_injOn fun l₁ h₁ l₂ h₂ heq => by
+      simp only [Finset.mem_coe, tf, Finset.mem_filter, List.mem_toFinset] at h₁ h₂
+      exact hinj l₁ h₁.1 l₂ h₂.1 (Prod.ext (h₁.2.trans h₂.2.symm) heq)
+  have hsum : ∑ v : V, (coords v).card = t.length := by
+    simp only [hcard_eq, tf]
+    rw [Finset.sum_card_fiberwise_eq_card_filter,
+      Finset.filter_true_of_mem fun _ _ => Finset.mem_univ _,
+      List.toFinset_card_of_nodup (List.Nodup.of_map _ hnd)]
+  rw [blockProb, hset, ← Probability.PMF.pi_uniformOfFintype,
+    Probability.PMF.toOuterMeasure_pi_forall, ENNReal.toReal_prod, ← hsum,
+    ← Finset.prod_pow_eq_pow_sum]
+  gcongr with v _
+  rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+  simp only [E, Set.mem_ofPred_eq]
+  rw [card_goodBlockSample, card_blockSample, Nat.cast_mul, Nat.cast_mul]
+  have hle : (coords v).card ≤ k :=
+    ((Finset.single_le_sum (f := fun u => (coords u).card) (fun _ _ => Nat.zero_le _)
+      (Finset.mem_univ v)).trans_eq hsum).trans hlen
+  exact singleBlock_ratio_ge hle
 
 /-- For pairwise block-disjoint terms `ts`, each of length `≤ j ≤ k`, the probability that none is
 satisfied is at most `(1 - (1 / (2 * (k + 1))) ^ j) ^ ts.length`. -/
@@ -425,20 +354,14 @@ lemma blockProb_forall_not_termSatBy_le {V : Type*} [Fintype V] [DecidableEq V] 
     rw [List.pairwise_cons] at hpw
     have hdisj : Disjoint (termBlocks t) (rest.toFinset.biUnion termBlocks) :=
       (Finset.disjoint_biUnion_right _ _ _).2 fun u hu => hpw.1 u (List.mem_toFinset.1 hu)
-    have hiff (ω : V → BlockSample k) :
-        (∀ u ∈ t :: rest, ¬ SBI.termSatisfiedBy (blockRestrict ω) u) ↔
-          (¬ SBI.termSatisfiedBy (blockRestrict ω) t) ∧
-            (∀ u ∈ rest, ¬ SBI.termSatisfiedBy (blockRestrict ω) u) := by
-      simp
-    rw [blockProb_eq_of_iff hiff,
+    rw [blockProb_eq_of_iff (fun _ => List.forall_mem_cons),
       blockProb_and_of_disjoint hdisj
         (fun _ _ h => not_congr (termSatBy_congr_blocks h))
         (fun _ _ hω => forall₂_congr fun u hu => not_congr (termSatBy_congr_blocks fun v hv =>
           hω v (Finset.mem_biUnion.2 ⟨u, List.mem_toFinset.2 hu, hv⟩))),
-      blockProb_not]
-    have hq_le1 : (1 / (2 * (k + 1) : ℝ)) ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      exact_mod_cast (by omega : 1 ≤ 2 * (k + 1))
+      blockProb_not, List.length_cons, pow_succ']
+    have hq_le1 : (1 / (2 * (k + 1) : ℝ)) ≤ 1 :=
+      (div_le_one (by positivity)).2 (by exact_mod_cast (by omega : 1 ≤ 2 * (k + 1)))
     have hts := htspec t List.mem_cons_self
     have hsat_ge : (1 / (2 * (k + 1) : ℝ)) ^ j ≤
         blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict ω) t) :=
@@ -446,7 +369,6 @@ lemma blockProb_forall_not_termSatBy_le {V : Type*} [Fintype V] [DecidableEq V] 
         (blockProb_termSatBy_ge t hts.1 (hts.2.trans hj))
     have h2 := ih (fun u hu => htspec u (List.mem_cons_of_mem t hu)) hpw.2
     have hle1 : (1 / (2 * (k + 1) : ℝ)) ^ j ≤ 1 := pow_le_one₀ (by positivity) hq_le1
-    simp only [List.length_cons, pow_succ']
     exact mul_le_mul (by linarith) h2 ENNReal.toReal_nonneg (by linarith)
 
 /-! ### Block-cover substitution and decision-tree query lifting -/
@@ -550,11 +472,7 @@ private lemma eval_queryBlocks {V : Type*} [DecidableEq V] {k : ℕ} (ω : V →
       · exact hαL u hu r
     · rw [hαout u fun h => hu (List.mem_cons_of_mem v h),
         Function.update_of_ne fun h : u = v => hu (h ▸ List.mem_cons_self)]
-    · cases hx : x (v, r₀)
-      · rw [hx] at hev
-        exact hev
-      · rw [hx] at hev
-        exact hev
+    · cases hx : x (v, r₀) <;> simpa only [hx, Bool.cond_false, Bool.cond_true] using hev
 
 /-- Lifting shallow decision trees across every assignment to a hitting block set `B` of size
 `≤ c` adds at most `c` queries. -/

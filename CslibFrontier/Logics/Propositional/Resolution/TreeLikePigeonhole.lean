@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.ProverDelayer
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
@@ -133,10 +134,6 @@ private theorem μ_of_isMatching {h : ℕ} {ρ : Fin m × Fin n → Option Bool}
     μ h ρ = potential h ρ := by
   simp [μ, hρ]
 
-private theorem μ_of_not_isMatching {h : ℕ} {ρ : Fin m × Fin n → Option Bool}
-    (hρ : ¬ IsMatching ρ) : μ h ρ = 0 := by
-  simp [μ, hρ]
-
 private theorem potential_le {h : ℕ} {ρ : Fin m × Fin n → Option Bool} {U : Finset (Fin m)}
     (hU : U ⊆ (matched ρ)ᶜ) (hcard : #U = h - #(matched ρ)) :
     potential h ρ ≤ ∏ i ∈ U, weight h ρ i :=
@@ -171,12 +168,10 @@ private theorem isMatching_none : IsMatching (fun _ : Fin m × Fin n => none) :=
 private theorem potential_none {h : ℕ} (hh : h ≤ m) :
     potential h (fun _ : Fin m × Fin n => none) = (n + 1 - h) ^ h := by
   have hm : matched (fun _ : Fin m × Fin n => none) = ∅ := by
-    ext i
-    simp [mem_matched]
-  have hw : ∀ i, weight h (fun _ : Fin m × Fin n => none) i = n + 1 - h := fun i => by
-    simp [weight, excluded]
+    ext
+    simp [matched]
   obtain ⟨U, -, hcard, heq⟩ := exists_potential_eq (n := n) (h := h) (fun _ => none) hh
-  rw [heq, prod_congr rfl fun i _ => hw i, prod_const, hcard, hm, card_empty, Nat.sub_zero]
+  simpa [weight, excluded, hm, hcard] using heq
 
 /-! ### Falsified clauses -/
 
@@ -193,33 +188,26 @@ private theorem μ_le_one {h : ℕ} (hhn : h ≤ n) (hnm : n < m) (ρ : Fin m ×
     μ h ρ ≤ 1 := by
   by_cases hρ : IsMatching ρ
   swap
-  · exact (μ_of_not_isMatching hρ).trans_le (Nat.zero_le _)
+  · simp [μ, hρ]
   rw [μ_of_isMatching hρ]
   rcases mem_pigeonhole.1 hc with ⟨i, rfl⟩ | ⟨i, i', j, hii', rfl⟩
-  · -- every hole is excluded for pigeon `i` or occupied
-    have hfalse : ∀ j, ρ (i, j) = some false := fun j =>
-      hρc ((i, j), true) (List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩)
-    have hi : i ∉ matched ρ := by
-      simp [mem_matched, hfalse]
+  · have hfalse : ∀ j, ρ (i, j) = some false := fun j =>
+      hρc ((i, j), true) (by simp [pigeonClause])
+    have hi : i ∉ matched ρ := by simp [mem_matched, hfalse]
     have hex : excluded ρ i = (occupied ρ)ᶜ := by
-      ext j
+      ext
       simp [mem_excluded, hfalse]
     have hocc := card_occupied_le hρ
     by_cases hk : h ≤ #(matched ρ)
     · exact (potential_le (empty_subset _) (by simp [Nat.sub_eq_zero_of_le hk])).trans_eq prod_empty
     · obtain ⟨U, hiU, hU, hcard⟩ := exists_subsuperset_card_eq
         (s := {i}) (t := (matched ρ)ᶜ) (n := h - #(matched ρ))
-        (singleton_subset_iff.2 (mem_compl.2 hi)) (by rw [card_singleton]; omega)
-        (by rw [card_compl, Fintype.card_fin]; omega)
-      have hzero : weight h ρ i = 0 := by
-        rw [weight, hex, card_compl, Fintype.card_fin]
-        omega
-      exact Nat.le_trans ((potential_le hU hcard).trans_eq
-        (prod_eq_zero (singleton_subset_iff.1 hiU) hzero)) (Nat.zero_le _)
-  · -- a matching falsifies no hole clause
-    have h₁ : ρ (i, j) = some true := hρc ((i, j), false) (by simp [holeClause])
-    have h₂ : ρ (i', j) = some true := hρc ((i', j), false) (by simp [holeClause])
-    exact absurd (hρ.2 i i' j h₁ h₂) (ne_of_lt hii')
+        (singleton_subset_iff.2 (mem_compl.2 hi)) (by finset_card) (by finset_card)
+      have hzero : weight h ρ i = 0 := by finset_card [weight, hex]
+      exact ((potential_le hU hcard).trans_eq
+        (prod_eq_zero (singleton_subset_iff.1 hiU) hzero)).trans (Nat.zero_le _)
+  · exact absurd (hρ.2 i i' j (hρc ((i, j), false) (by simp [holeClause]))
+      (hρc ((i', j), false) (by simp [holeClause]))) hii'.ne
 
 /-! ### Setting one variable -/
 
@@ -229,84 +217,46 @@ section Update
 
 variable {ρ : Fin m × Fin n → Option Bool} {i : Fin m} {j : Fin n}
 
-private theorem update_eq_some_true_iff (hv : ρ (i, j) = none) (b : Bool) (a : Fin m)
-    (c : Fin n) :
-    update ρ (i, j) (some b) (a, c) = some true ↔
-      ((a, c) = (i, j) ∧ b = true) ∨ ρ (a, c) = some true := by
-  grind [update_self]
-
-private theorem isMatching_update_false (hρ : IsMatching ρ) (hv : ρ (i, j) = none) :
+private theorem isMatching_update_false (hρ : IsMatching ρ) :
     IsMatching (update ρ (i, j) (some false)) := by
-  constructor <;> intro _ _ _ h₁ h₂ <;>
-    simp only [update_eq_some_true_iff hv, Bool.false_eq_true, and_false, false_or] at h₁ h₂
-  exacts [hρ.1 _ _ _ h₁ h₂, hρ.2 _ _ _ h₁ h₂]
+  grind [IsMatching, update_apply]
 
 private theorem matched_update_false (hv : ρ (i, j) = none) :
     matched (update ρ (i, j) (some false)) = matched ρ := by
-  ext a
-  simp only [mem_matched, update_eq_some_true_iff hv, Bool.false_eq_true, and_false, false_or]
+  ext
+  grind [mem_matched, update_apply]
 
 private theorem occupied_update_false (hv : ρ (i, j) = none) :
     occupied (update ρ (i, j) (some false)) = occupied ρ := by
-  ext c
-  simp only [mem_occupied, update_eq_some_true_iff hv, Bool.false_eq_true, and_false, false_or]
+  ext
+  grind [mem_occupied, update_apply]
 
 private theorem excluded_update_false_of_ne (hv : ρ (i, j) = none) {a : Fin m} (ha : a ≠ i) :
     excluded (update ρ (i, j) (some false)) a = excluded ρ a := by
-  ext c
-  have hne : (a, c) ≠ (i, j) := fun he => ha (Prod.ext_iff.1 he).1
-  rw [mem_excluded, mem_excluded, occupied_update_false hv, update_of_ne hne]
+  ext
+  grind [mem_excluded, occupied_update_false, update_apply]
 
 private theorem excluded_update_false_self (hv : ρ (i, j) = none) :
     excluded (update ρ (i, j) (some false)) i =
       if j ∈ occupied ρ then excluded ρ i else insert j (excluded ρ i) := by
-  ext c
-  rw [mem_excluded, occupied_update_false hv]
-  by_cases hc : c = j
-  · subst hc
-    split_ifs with hj <;> simp [mem_excluded, hv, hj]
-  · have hne : (i, c) ≠ (i, j) := fun he => hc (Prod.ext_iff.1 he).2
-    rw [update_of_ne hne]
-    split_ifs <;> simp [mem_excluded, hc]
+  ext
+  grind [mem_excluded, occupied_update_false, update_apply]
 
-private theorem isMatching_update_true (hρ : IsMatching ρ) (hv : ρ (i, j) = none)
+private theorem isMatching_update_true (hρ : IsMatching ρ)
     (hi : i ∉ matched ρ) (hj : j ∉ occupied ρ) : IsMatching (update ρ (i, j) (some true)) := by
-  constructor <;> intro _ _ _ h₁ h₂ <;>
-    simp only [update_eq_some_true_iff hv, and_true] at h₁ h₂ <;>
-    rcases h₁ with h₁ | h₁ <;> rcases h₂ with h₂ | h₂
-  · exact (Prod.ext_iff.1 h₁).2.trans (Prod.ext_iff.1 h₂).2.symm
-  · exact absurd (mem_matched.2 ⟨_, (Prod.mk.inj h₁).1 ▸ h₂⟩) hi
-  · exact absurd (mem_matched.2 ⟨_, (Prod.mk.inj h₂).1 ▸ h₁⟩) hi
-  · exact hρ.1 _ _ _ h₁ h₂
-  · exact (Prod.ext_iff.1 h₁).1.trans (Prod.ext_iff.1 h₂).1.symm
-  · exact absurd (mem_occupied.2 ⟨_, (Prod.mk.inj h₁).2 ▸ h₂⟩) hj
-  · exact absurd (mem_occupied.2 ⟨_, (Prod.mk.inj h₂).2 ▸ h₁⟩) hj
-  · exact hρ.2 _ _ _ h₁ h₂
+  grind [IsMatching, mem_matched, mem_occupied, update_apply]
 
-private theorem matched_update_true (hv : ρ (i, j) = none) :
+private theorem matched_update_true :
     matched (update ρ (i, j) (some true)) = insert i (matched ρ) := by
-  ext a
-  simp only [mem_matched, update_eq_some_true_iff hv, and_true, mem_insert, Prod.ext_iff]
-  constructor
-  · rintro ⟨c, ⟨rfl, -⟩ | hc⟩
-    exacts [Or.inl rfl, Or.inr ⟨c, hc⟩]
-  · rintro (rfl | ⟨c, hc⟩)
-    exacts [⟨j, Or.inl ⟨rfl, rfl⟩⟩, ⟨c, Or.inr hc⟩]
+  ext
+  grind [mem_matched, update_apply]
 
-private theorem occupied_subset_update_true (hv : ρ (i, j) = none) :
-    occupied ρ ⊆ occupied (update ρ (i, j) (some true)) := fun c hc => by
-  obtain ⟨a, ha⟩ := mem_occupied.1 hc
-  exact mem_occupied.2 ⟨a, (update_eq_some_true_iff hv true a c).2 (Or.inr ha)⟩
-
-private theorem weight_le_update_true {h : ℕ} (hv : ρ (i, j) = none) {a : Fin m} (ha : a ≠ i) :
+private theorem weight_le_update_true {h : ℕ} {a : Fin m} (ha : a ≠ i) :
     weight h ρ a ≤ weight h (update ρ (i, j) (some true)) a := by
-  have hsub : excluded (update ρ (i, j) (some true)) a ⊆ excluded ρ a := fun c hc => by
-    have hne : (a, c) ≠ (i, j) := fun he => ha (Prod.ext_iff.1 he).1
-    rw [mem_excluded, update_of_ne hne] at hc
-    exact mem_excluded.2 ⟨hc.1, fun hco => hc.2 (occupied_subset_update_true hv hco)⟩
-  have := card_le_card hsub
-  unfold weight
-  omega
+  have hsub : excluded (update ρ (i, j) (some true)) a ⊆ excluded ρ a := by
+    intro c hc
+    grind [mem_excluded, mem_occupied, update_apply]
+  finset_card [weight]
 
 end Update
 
@@ -319,48 +269,35 @@ private theorem potential_split {h : ℕ} (hhm : h ≤ m) {ρ : Fin m × Fin n �
     potential h ρ ≤ potential h (update ρ (i, j) (some false)) +
       potential h (update ρ (i, j) (some true)) := by
   have hw₀i : weight h (update ρ (i, j) (some false)) i = weight h ρ i - 1 := by
-    have hjex : j ∉ excluded ρ i := by
-      simp [mem_excluded, hv]
-    rw [weight, weight, excluded_update_false_self hv, ite_eq_right hj, card_insert_of_notMem hjex]
-    omega
+    have hjex : j ∉ excluded ρ i := by simp [mem_excluded, hv]
+    rw [weight, weight, excluded_update_false_self hv, ite_eq_right hj]
+    finset_card
   have hw₀ : ∀ a, a ≠ i → weight h (update ρ (i, j) (some false)) a = weight h ρ a :=
     fun a ha => by rw [weight, weight, excluded_update_false_of_ne hv ha]
   obtain ⟨U₀, hU₀, hcard₀, heq₀⟩ := exists_potential_eq (update ρ (i, j) (some false)) hhm
   rw [matched_update_false hv] at hU₀ hcard₀
   by_cases hiU : i ∈ U₀
   swap
-  · -- the weights on `U₀` are those of `ρ`
-    refine le_add_right ((potential_le hU₀ hcard₀).trans_eq ?_)
+  · refine le_add_right ((potential_le hU₀ hcard₀).trans_eq ?_)
     rw [heq₀]
     exact prod_congr rfl fun a ha => (hw₀ a fun he => hiU (he ▸ ha)).symm
-  have hk : 1 ≤ h - #(matched ρ) := by
-    have := card_pos.2 ⟨i, hiU⟩
-    omega
-  set P := ∏ a ∈ U₀.erase i, weight h ρ a with hP
-  set D := weight h ρ i with hD
-  -- `potential ρ ≤ D * P`
-  have hle₁ : potential h ρ ≤ D * P := by
-    refine (potential_le hU₀ hcard₀).trans_eq ?_
-    rw [← mul_prod_erase U₀ _ hiU]
-  -- `potential ρ₀ = (D - 1) * P`
+  set P := ∏ a ∈ U₀.erase i, weight h ρ a
+  set D := weight h ρ i
+  have hle₁ : potential h ρ ≤ D * P :=
+    (potential_le hU₀ hcard₀).trans_eq (mul_prod_erase U₀ _ hiU).symm
   have heq₀' : potential h (update ρ (i, j) (some false)) = (D - 1) * P := by
     rw [heq₀, ← mul_prod_erase U₀ _ hiU, hw₀i]
-    congr 1
-    exact prod_congr rfl fun a ha => hw₀ a (ne_of_mem_erase ha)
-  -- `potential ρ ≤ D * potential ρ₁`
+    exact congrArg _ (prod_congr rfl fun a ha => hw₀ a (ne_of_mem_erase ha))
   have hle₂ : potential h ρ ≤ D * potential h (update ρ (i, j) (some true)) := by
     obtain ⟨W, hW, hcardW, heqW⟩ := exists_potential_eq (update ρ (i, j) (some true)) hhm
-    rw [matched_update_true hv] at hW hcardW
+    rw [matched_update_true] at hW hcardW
     have hiW : i ∉ W := fun hiW => mem_compl.1 (hW hiW) (mem_insert_self i _)
     have hW' : insert i W ⊆ (matched ρ)ᶜ := insert_subset (mem_compl.2 hi) fun a ha =>
       mem_compl.2 fun hm => mem_compl.1 (hW ha) (mem_insert_of_mem hm)
-    have hcardW' : #(insert i W) = h - #(matched ρ) := by
-      rw [card_insert_of_notMem hiW, hcardW, card_insert_of_notMem hi]
-      omega
-    refine (potential_le hW' hcardW').trans ?_
+    refine (potential_le hW' (by finset_card)).trans ?_
     rw [prod_insert hiW, heqW]
     exact Nat.mul_le_mul_left _ (prod_le_prod fun a ha =>
-      weight_le_update_true hv fun he => hiW (he ▸ ha))
+      weight_le_update_true fun he => hiW (he ▸ ha))
   have hmul (x : ℕ) : D * x ≤ (D - 1) * x + x := by
     rw [← Nat.add_one_mul]
     exact Nat.mul_le_mul_right x le_tsub_add
@@ -375,18 +312,17 @@ private theorem μ_split {h : ℕ} (hhm : h ≤ m) (ρ : Fin m × Fin n → Opti
     μ h ρ ≤ μ h (update ρ v (some false)) + μ h (update ρ v (some true)) := by
   by_cases hρ : IsMatching ρ
   swap
-  · exact (μ_of_not_isMatching hρ).trans_le (Nat.zero_le _)
+  · simp [μ, hρ]
   obtain ⟨i, j⟩ := v
-  rw [μ_of_isMatching hρ, μ_of_isMatching (isMatching_update_false hρ hv)]
+  rw [μ_of_isMatching hρ, μ_of_isMatching (isMatching_update_false hρ)]
   by_cases hfree : i ∈ matched ρ ∨ j ∈ occupied ρ
-  · -- nothing changes
-    refine le_add_right (le_of_eq (potential_congr (matched_update_false hv) fun a ha => ?_).symm)
+  · refine le_add_right (le_of_eq (potential_congr (matched_update_false hv) fun a ha => ?_).symm)
     by_cases hai : a = i
     · subst hai
       rw [weight, weight, excluded_update_false_self hv, ite_eq_left (hfree.resolve_left ha)]
     · rw [weight, weight, excluded_update_false_of_ne hv hai]
   · simp only [not_or] at hfree
-    rw [μ_of_isMatching (isMatching_update_true hρ hv hfree.1 hfree.2)]
+    rw [μ_of_isMatching (isMatching_update_true hρ hfree.1 hfree.2)]
     exact potential_split hhm hv hfree.1 hfree.2
 
 /-! ### The lower bound -/
