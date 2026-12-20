@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevAverage
-public import CslibFrontier.Foundations.Combinatorics.TailSum
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Foundations.Combinatorics.TailSum
 
 /-!
 # Odd errors are orthogonal: truncating the subcube vote for Andreev's function
@@ -105,19 +103,14 @@ open BitString Finset Real
 
 /-! ### Table symmetries -/
 
-private theorem add_add_cancel_right_bitString {b : ℕ} (c u : BitString b) : c + u + u = c := by
-  funext j
-  simp [Bool.add_eq_xor]
-
 theorem andreevTranslateTableFun_involutive (b m : ℕ) (u : BitString b) (β : Bool) :
-    Function.Involutive (andreevTranslateTableFun b m u β) := fun w => by
-  funext i
-  refine Fin.addCases (fun idx => ?_) (fun i => by simp [andreevTranslateTableFun]) i
-  change andreevTranslateTableFun b m u β (andreevTranslateTableFun b m u β w)
-    (andreevTableIndex b m idx) = w (andreevTableIndex b m idx)
-  rw [andreevTranslateTableFun_tableIndex, andreevTranslateTableFun_tableIndex,
-    Equiv.symm_apply_apply, add_add_cancel_right_bitString, Equiv.apply_symm_apply,
-    Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+    Function.Involutive (andreevTranslateTableFun b m u β) := fun w => funext <|
+  Fin.addCases (fun idx => by
+    rw [← andreevTableIndex, andreevTranslateTableFun_tableIndex,
+      andreevTranslateTableFun_tableIndex, Equiv.symm_apply_apply,
+      Cslib.BitString.add_cancel_right, Equiv.apply_symm_apply, Bool.xor_assoc, Bool.xor_self,
+      Bool.xor_false])
+    (fun _ => by simp only [andreevTranslateTableFun, Fin.addCases_right])
 
 /-- The measure-preserving involution of the inputs that translates the truth table by `u`
 (the bit at index `c` becomes the bit at `c + u`) and flips it when `β = true`, leaving the
@@ -136,12 +129,13 @@ theorem andreevTableScore_translateTable (b m : ℕ) (S : Finset (Fin b)) (u : B
     (β : Bool) (w : BitString (2 ^ b + b * m)) :
     andreevTableScore b m S (andreevTranslateTable b m u β w) =
       (-1) ^ β.toNat * chi ℤ S u * andreevTableScore b m S w := by
-  have hxor (v : Bool) :
-      (1 - 2 * ((xor v β).toNat : ℤ)) = (-1) ^ β.toNat * (1 - 2 * (v.toNat : ℤ)) := by
-    cases v <;> cases β <;> rfl
-  rw [andreevTableScore, andreevTableScore, ← Equiv.sum_comp (Equiv.addRight u)]
-  sum_ring [andreevTranslateTable_apply, andreevTable_translateTableFun, hxor,
-    Equiv.coe_addRight, add_add_cancel_right_bitString, chi_add]
+  rw [andreevTableScore, andreevTableScore, ← Equiv.sum_comp (Equiv.addRight u), mul_sum]
+  refine sum_congr rfl fun c _ => ?_
+  simp only [andreevTranslateTable_apply, andreevTable_translateTableFun, Equiv.coe_addRight,
+    Cslib.BitString.add_cancel_right, chi_add]
+  cases andreevTable b m w c <;> cases β <;>
+    simp only [Bool.false_xor, Bool.true_xor, Bool.not_false, Bool.not_true, Bool.toNat_false,
+      Bool.toNat_true, Nat.cast_zero, Nat.cast_one] <;> ring
 
 /-- The address bits of an Andreev input, as a `b × m` array. -/
 def andreevAddress (b m : ℕ) (w : BitString (2 ^ b + b * m)) : Fin b → Fin m → Bool :=
@@ -149,9 +143,8 @@ def andreevAddress (b m : ℕ) (w : BitString (2 ^ b + b * m)) : Fin b → Fin m
 
 theorem andreevAddress_translateTable (b m : ℕ) (u : BitString b) (β : Bool)
     (w : BitString (2 ^ b + b * m)) :
-    andreevAddress b m (andreevTranslateTable b m u β w) = andreevAddress b m w := by
-  funext j t
-  simp [andreevAddress]
+    andreevAddress b m (andreevTranslateTable b m u β w) = andreevAddress b m w :=
+  funext fun _ => funext fun _ => andreevTranslateTableFun_blockVar ..
 
 /-! ### Lemma 6: odd errors are orthogonal -/
 
@@ -164,32 +157,15 @@ theorem sum_mul_andreevTableScore_eq_zero {b m : ℕ} {S T : Finset (Fin b)} (hS
     ∑ w : BitString (2 ^ b + b * m),
       g (andreevTableScore b m S w) (andreevAddress b m w) *
         h (andreevTableScore b m T w) (andreevAddress b m w) = 0 := by
-  -- A coordinate `i` in exactly one of `S` and `T`, and the translation `u = e_i`.
-  obtain ⟨i, hi⟩ : (symmDiff S T).Nonempty := by
-    rw [← ne_empty_iff_nonempty, Ne, ← bot_eq_empty, symmDiff_eq_bot]
-    exact hST
-  set u : BitString b := Function.update 0 i true
-  have hu : chi ℤ S u * chi ℤ T u = -1 := by
-    rw [chi_mul_chi, chi_update_of_mem hi, chi_zero]
-    rfl
-  -- Flip by the parity of `T` at `u`, so that `(-1) ^ β = χ_T(u)`.
-  set β := parityOn T u
-  have hβ : ((-1 : ℤ) ^ β.toNat) = chi ℤ T u := (chi_eq_neg_one_pow_parityOn T u).symm
-  have hT1 : chi ℤ T u * chi ℤ T u = 1 := chi_mul_self T u
-  set σ := andreevTranslateTable b m u β
-  have hS (w) : andreevTableScore b m S (σ w) = -andreevTableScore b m S w := by
-    rw [andreevTableScore_translateTable, hβ]
-    linear_combination (andreevTableScore b m S w) * hu
-  have hT (w) : andreevTableScore b m T (σ w) = andreevTableScore b m T w := by
-    rw [andreevTableScore_translateTable, hβ, hT1, one_mul]
-  set F : BitString (2 ^ b + b * m) → ℝ := fun w =>
-    g (andreevTableScore b m S w) (andreevAddress b m w) *
-      h (andreevTableScore b m T w) (andreevAddress b m w)
-  have hF : ∑ w, F w = -∑ w, F w := by
-    conv_lhs => rw [← Equiv.sum_comp σ]
-    sum_ring [F, hS, hT, σ, andreevAddress_translateTable, hg]
-  change ∑ w, F w = 0
-  linarith
+  obtain ⟨i, hi⟩ : (symmDiff S T).Nonempty :=
+    ne_empty_iff_nonempty.mp fun h => hST (symmDiff_eq_bot.mp h)
+  let u : BitString b := Function.update 0 i true
+  exact self_eq_neg.mp <|
+    (Equiv.sum_comp (andreevTranslateTable b m u (parityOn T u)) _).symm.trans <| by
+    simp only [andreevTableScore_translateTable, ← chi_eq_neg_one_pow_parityOn, chi_mul_self,
+      one_mul, mul_comm (chi ℤ T u) (chi ℤ S u), chi_mul_chi, u, chi_update_of_mem hi, chi_zero,
+      mul_one, Bool.toNat_true, pow_one, andreevAddress_translateTable, hg,
+      neg_mul, sum_neg_distrib]
 
 /-- **Odd errors are orthogonal** (preprint Lemma 6). For a uniformly random input, distinct sets
 `S ≠ T`, and functions `g h` on the integers with `g` odd, `𝔼[g(X_S) h(X_T)] = 0`. -/
@@ -215,12 +191,9 @@ def andreevReflectedForm (b m : ℕ) (S : Finset (Fin b)) (τ : Bool)
 def andreevReflectionSign {b : ℕ} (m : ℕ) (S : Finset (Fin b)) : ℤ :=
   (andreevWindowCenter m S).negOnePow
 
-private theorem altLinear_reflect {X D η c : ℤ} (hX : (X.negOnePow : ℤ) = 1)
-    (hD : (D.negOnePow : ℤ) = η * c) (hη : η * η = 1) :
-    η * (altLinear (X + D) + altLinear (X - D)) = 2 * X * c := by
-  simp only [altLinear, Int.negOnePow_add,
-    Int.negOnePow_sub, Units.val_mul, hX, hD]
-  linear_combination (2 * X * c) * hη
+private theorem andreevReflectionSign_sq {b : ℕ} (m : ℕ) (S : Finset (Fin b)) :
+    andreevReflectionSign m S ^ 2 = 1 := by
+  rw [andreevReflectionSign, ← Units.val_pow_eq_pow_val, Int.units_sq, Units.val_one]
 
 /-- **Reflection identity** (preprint, proof of Thm. 7). For a nonempty set `S`,
 `η_S (φ(X_S + D_S) + φ(X_S - D_S)) = 2 X_S (-1) ^ t_S`. -/
@@ -230,20 +203,13 @@ theorem andreevReflectionSign_mul_altLinear_add {b m : ℕ} {S : Finset (Fin b)}
         (altLinear (andreevReflectedForm b m S true w) +
           altLinear (andreevReflectedForm b m S false w)) =
       2 * andreevTableScore b m S w * chi ℤ S (andreevParities b m w) := by
-  -- `X_S` is even, because `N = 2 ^ b` is even.
-  have hb : b ≠ 0 := by
-    rintro rfl
-    exact hS.ne_empty (Subsingleton.elim _ _)
-  have hX : ((andreevTableScore b m S w).negOnePow : ℤ) = 1 := by
-    rw [negOnePow_andreevTableScore, (Nat.even_pow.mpr ⟨even_two, hb⟩).neg_one_pow]
-  have hD : ((andreevCentredBlockSum b m S w).negOnePow : ℤ) =
-      andreevReflectionSign m S * chi ℤ S (andreevParities b m w) := by
-    rw [andreevReflectionSign, ← negOnePow_andreevBlockSum, andreevCentredBlockSum,
-      Int.negOnePow_sub, Units.val_mul, mul_comm]
-  have hη : andreevReflectionSign m S * andreevReflectionSign m S = 1 := by
-    rw [andreevReflectionSign, ← Units.val_mul, Int.units_mul_self, Units.val_one]
-  simp only [andreevReflectedForm, ↓reduceIte, Bool.false_eq_true]
-  exact altLinear_reflect hX hD hη
+  simp only [andreevReflectedForm, ↓reduceIte, Bool.false_eq_true, altLinear, Int.negOnePow_add,
+    Int.negOnePow_sub, Units.val_mul, negOnePow_andreevTableScore,
+    (Nat.even_pow.mpr ⟨even_two, hS.choose.pos.ne'⟩).neg_one_pow, andreevCentredBlockSum,
+    negOnePow_andreevBlockSum, andreevReflectionSign]
+  linear_combination (2 * andreevTableScore b m S w * chi ℤ S (andreevParities b m w)) *
+    (by simpa only [andreevReflectionSign] using andreevReflectionSign_sq m S :
+      ((andreevWindowCenter m S).negOnePow : ℤ) ^ 2 = 1)
 
 /-- The prefix subsets other than `∅`. -/
 def andreevPrefixSubsetsNonempty (b r : ℕ) : Finset (Finset (Fin b)) :=
@@ -267,10 +233,9 @@ theorem two_mul_andreevSubcubeScore_eq (b m r : ℕ) (w : BitString (2 ^ b + b *
             altLinear (andreevReflectedForm b m S false w)) := by
   rw [andreevSubcubeScore, mul_sum, andreevPrefixSubsetsNonempty,
     ← add_sum_erase _ _ (show ∅ ∈ andreevPrefixSubsets b r by simp), chi_empty, mul_one]
-  congr 1
-  refine sum_congr rfl fun S hS => ?_
-  rw [andreevReflectionSign_mul_altLinear_add (ne_empty_iff_nonempty.mp (mem_erase.mp hS).1)]
-  ring
+  exact congrArg _ <| sum_congr rfl fun S hS => by
+    rw [andreevReflectionSign_mul_altLinear_add (nonempty_of_mem_andreevPrefixSubsetsNonempty hS),
+      mul_assoc]
 
 /-- The truncated score `P_R`: `P_*` in reflected form with every `φ` replaced by `f_R`; the
 affine term `2 X_∅` stays. -/
@@ -295,46 +260,28 @@ theorem andreevTruncatedVote_eq_subcubeEval {b m r R : ℕ} (hr : r ≤ b)
     {w : BitString (2 ^ b + b * m)}
     (hw : |andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w| < 2 * 2 ^ r) :
     andreevTruncatedVote b m r R w = andreevSubcubeEval b m r w := by
-  -- `P_* = 2 q s` with `s = L - 2 k`, where `L = 2 ^ (b - r)` and `0 ≤ k ≤ L`.
-  set p := andreevParities b m w
-  set k : ℤ := ∑ c ∈ andreevSubcube b r p, ((andreevTable b m w c).toNat : ℤ)
-  have hk : 0 ≤ k ∧ k ≤ 2 ^ (b - r) := by
-    refine ⟨sum_nonneg fun c _ => by positivity, ?_⟩
-    calc k ≤ ∑ _c ∈ andreevSubcube b r p, (1 : ℤ) :=
-          sum_le_sum fun c _ => by
-            cases andreevTable b m w c <;> simp
-      _ = 2 ^ (b - r) := by simp [card_andreevSubcube hr]
-  have hscore : andreevSubcubeScore b m r w = 2 ^ r * (2 ^ (b - r) - 2 * k) := by
+  set s : ℤ := 2 ^ (b - r) -
+    2 * ∑ c ∈ andreevSubcube b r (andreevParities b m w), ((andreevTable b m w c).toNat : ℤ)
+  have hscore : andreevSubcubeScore b m r w = 2 ^ r * s := by
     rw [andreevSubcubeScore_eq_two_pow_mul_sum, card_andreevPrefixCoords hr, sum_sub_distrib,
-      ← mul_sum, sum_const, card_andreevSubcube hr]
-    simp [k, p]
-  have hq : (0 : ℤ) < 2 ^ r := by positivity
-  rw [andreevTruncatedVote, andreevSubcubeEval, hscore, andreevVoteThreshold]
+      ← mul_sum, sum_const, card_andreevSubcube hr, nsmul_eq_mul, mul_one, Nat.cast_pow,
+      Nat.cast_ofNat]
+  have hq : (0 : ℤ) < 2 ^ r := pow_pos zero_lt_two r
+  let t : ℤ := if r < b then 2 else 0
+  have hsep : (s ≤ 0 → 2 * s + 2 ≤ t) ∧ (0 < s → t + 2 ≤ 2 * s) := by
+    rcases hr.lt_or_eq with hrb | rfl
+    · have : (2 : ℤ) ^ (b - r) = 2 * 2 ^ (b - r - 1) := by
+        rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ b - r)]
+      grind
+    · grind
+  rw [andreevTruncatedVote, andreevSubcubeEval, hscore,
+    show andreevVoteThreshold b r = 2 ^ r * t by grind [andreevVoteThreshold], decide_eq_decide,
+    show 2 ^ r * s ≤ 0 ↔ s ≤ 0 by
+      simpa only [mul_zero] using mul_le_mul_iff_of_pos_left hq (b := s) (c := 0)]
   rw [hscore, abs_lt] at hw
-  set s : ℤ := 2 ^ (b - r) - 2 * k with hsdef
-  rcases hr.lt_or_eq with hrb | rfl
-  · -- `L` is even, so `s` is even.
-    have hL : (2 : ℤ) ^ (b - r) = 2 * 2 ^ (b - r - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ b - r)]
-    simp only [hrb, ↓reduceIte]
-    by_cases hs : s ≤ 0
-    · have h1 := mul_nonpos_of_nonneg_of_nonpos hq.le hs
-      simp only [h1, decide_true, decide_eq_true_eq]
-      linarith
-    · have : 2 * 2 ^ r ≤ 2 ^ r * s := by nlinarith [show 2 ≤ s by omega]
-      simp only [show ¬ 2 ^ r * s ≤ 0 by linarith, decide_false, decide_eq_false_iff_not, not_lt]
-      linarith
-  · -- `L = 1`, so `s = ±1`.
-    have hs : s = 1 ∨ s = -1 := by
-      simp only [Nat.sub_self, pow_zero] at hsdef hk
-      omega
-    simp only [lt_irrefl, ↓reduceIte]
-    rcases hs with h | h <;> rw [h] at hw ⊢
-    · simp only [show ¬ (2 : ℤ) ^ r * 1 ≤ 0 by linarith, decide_false, decide_eq_false_iff_not,
-        not_lt]
-      linarith
-    · simp only [show (2 : ℤ) ^ r * -1 ≤ 0 by linarith, decide_true, decide_eq_true_eq]
-      linarith
+  rcases le_or_gt s 0 with hs | hs
+  · exact iff_of_true (by linarith [mul_le_mul_of_nonneg_left (hsep.1 hs) hq.le]) hs
+  · exact iff_of_false (by linarith [mul_le_mul_of_nonneg_left (hsep.2 hs) hq.le]) (not_le.mpr hs)
 
 /-! ### The truncation errors are orthogonal -/
 
@@ -348,8 +295,11 @@ def andreevTruncationError (b m R : ℕ) (S : Finset (Fin b)) (w : BitString (2 
 theorem andreevTruncatedScore_sub_eq_sum (b m r R : ℕ) (w : BitString (2 ^ b + b * m)) :
     andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w =
       ∑ S ∈ andreevPrefixSubsetsNonempty b r, andreevTruncationError b m R S w := by
-  sum_ring [two_mul_andreevSubcubeScore_eq, andreevTruncatedScore, andreevTruncationError,
-    altLinearTruncErrorPair, andreevReflectedForm, ↓reduceIte, Bool.false_eq_true]
+  rw [andreevTruncatedScore, two_mul_andreevSubcubeScore_eq, add_sub_add_left_eq_sub,
+    ← sum_sub_distrib]
+  exact sum_congr rfl fun _ _ => by
+    simp only [andreevTruncationError, altLinearTruncErrorPair, andreevReflectedForm, ↓reduceIte,
+      Bool.false_eq_true, ← mul_sub, add_sub_add_comm]
 
 /-- **The truncation errors are orthogonal**: for distinct sets `S ≠ T`,
 `∑_w e_S(w) e_T(w) = 0`. For a fixed address, `e_S` is an odd function of `X_S`, so this is
@@ -358,16 +308,11 @@ theorem sum_andreevTruncationError_mul_eq_zero {b m R : ℕ} {S T : Finset (Fin 
     (hST : S ≠ T) :
     ∑ w : BitString (2 ^ b + b * m),
       (andreevTruncationError b m R S w : ℝ) * andreevTruncationError b m R T w = 0 := by
-  -- `D_U` is a function of the address bits.
-  let D (U : Finset (Fin b)) (a : Fin b → Fin m → Bool) : ℤ :=
-    (∑ j ∈ U, ∑ t : Fin m, ((a j t).toNat : ℤ)) - andreevWindowCenter m U
   let g (U : Finset (Fin b)) (x : ℤ) (a : Fin b → Fin m → Bool) : ℝ :=
-    ((andreevReflectionSign m U * altLinearTruncErrorPair R x (D U a) : ℤ) : ℝ)
-  have hg (x : ℤ) (a : Fin b → Fin m → Bool) : g S (-x) a = -g S x a := by
-    simp only [g, altLinearTruncErrorPair_neg]
-    push_cast
-    ring
-  exact sum_mul_andreevTableScore_eq_zero hST (g S) (g T) hg
+    ((andreevReflectionSign m U * altLinearTruncErrorPair R x
+      ((∑ j ∈ U, ∑ t : Fin m, ((a j t).toNat : ℤ)) - andreevWindowCenter m U) : ℤ) : ℝ)
+  exact sum_mul_andreevTableScore_eq_zero hST (g S) (g T) fun x a => by
+    simp only [g, altLinearTruncErrorPair_neg, mul_neg, Int.cast_neg]
 
 /-- **Cancellation of cross terms**: `∑_w (P_R - P_*)² = ∑_{∅ ≠ S ⊆ [r]} ∑_w e_S²`. -/
 theorem sum_sq_andreevTruncatedScore_sub_eq (b m r R : ℕ) :
@@ -387,11 +332,8 @@ theorem sum_sq_andreevTruncatedScore_sub_eq (b m r R : ℕ) :
 noncomputable def andreevVarianceProxy (b m : ℕ) : ℝ :=
   2 ^ b + b * m / 4
 
-theorem one_le_andreevVarianceProxy (b m : ℕ) : 1 ≤ andreevVarianceProxy b m := by
-  unfold andreevVarianceProxy
-  have : (1 : ℝ) ≤ 2 ^ b := one_le_pow₀ (by norm_num)
-  have : (0 : ℝ) ≤ b * m / 4 := by positivity
-  linarith
+theorem one_le_andreevVarianceProxy (b m : ℕ) : 1 ≤ andreevVarianceProxy b m :=
+  (one_le_pow₀ one_le_two).trans (le_add_of_nonneg_right (by positivity))
 
 /-- The real weights of the reflected form `X_S ± D_S` as a centred sum of the input bits:
 `-2 χ_S(c)` on table bit `c`, and `±1` on the address bits of the blocks in `S`. -/
@@ -407,62 +349,35 @@ theorem cast_andreevReflectedForm_eq (b m : ℕ) (S : Finset (Fin b)) (τ : Bool
     (andreevReflectedForm b m S τ w : ℝ) =
       ∑ i, andreevReflectedWeight b m S τ i * (((w i).toNat : ℝ) - 1 / 2) +
         (if τ then 1 else -1) * ((#S * m : ℝ) / 2 - andreevWindowCenter m S) := by
-  have hX : (andreevTableScore b m S w : ℝ) = ∑ idx : Fin (2 ^ b),
-      -2 * chi ℝ S ((BitString.equivFin b).symm idx) *
-        (((w (Fin.castAdd (b * m) idx)).toNat : ℝ) - 1 / 2) := by
-    rw [andreevTableScore, Int.cast_sum, ← (BitString.equivFin b).sum_comp]
-    refine sum_congr rfl fun c _ => ?_
-    simp only [Equiv.symm_apply_apply, andreevTable, andreevTableIndex, Int.cast_mul,
-      Int.cast_sub, Int.cast_one, Int.cast_ofNat, Int.cast_natCast]
-    rw [show ((chi ℤ S c : ℤ) : ℝ) = chi ℝ S c by simp [chi]]
-    ring
-  have ht : (andreevBlockSum b m S w : ℝ) - #S * m / 2 = ∑ i : Fin (b * m),
-      (if (finProdFinEquiv.symm i).1 ∈ S then 1 else 0) *
-        (((w (Fin.natAdd (2 ^ b) i)).toNat : ℝ) - 1 / 2) := by
-    rw [← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
-    simp only [Equiv.symm_apply_apply, ite_mul, one_mul, zero_mul]
-    simp only [sum_ite_irrel, sum_const_zero]
-    rw [sum_ite_mem, univ_inter]
-    simp only [sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-      andreevBlockSum, Int.cast_sum, Int.cast_natCast, andreevBlockVar]
-    ring
-  rw [andreevReflectedForm, Fin.sum_univ_add]
-  simp only [andreevReflectedWeight, Fin.addCases_left, Fin.addCases_right, ← hX]
-  have hblock : ∑ i : Fin (b * m), (if (finProdFinEquiv.symm i).1 ∈ S then
-      (if τ then 1 else -1 : ℝ) else 0) * (((w (Fin.natAdd (2 ^ b) i)).toNat : ℝ) - 1 / 2) =
-      (if τ then 1 else -1) * ((andreevBlockSum b m S w : ℝ) - #S * m / 2) := by
-    rw [ht, mul_sum]
-    refine sum_congr rfl fun i _ => ?_
-    split_ifs <;> ring
-  rw [hblock, andreevCentredBlockSum]
-  cases τ <;> simp <;> ring
+  rw [andreevReflectedForm, andreevCentredBlockSum, Fin.sum_univ_add]
+  simp only [andreevReflectedWeight, Fin.addCases_left, Fin.addCases_right]
+  rw [← (BitString.equivFin b).sum_comp, ← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
+  simp only [Equiv.symm_apply_apply, ite_mul, zero_mul, sum_ite_irrel, sum_const_zero,
+    sum_ite_mem, univ_inter, ← mul_sum, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin,
+    nsmul_eq_mul]
+  rw [show ∑ c, -2 * chi ℝ S c *
+      (((w (Fin.castAdd (b * m) (BitString.equivFin b c))).toNat : ℝ) - 1 / 2) =
+      andreevTableScore b m S w from by
+    rw [andreevTableScore, Int.cast_sum]
+    exact sum_congr rfl fun c _ => by
+      simp only [andreevTable, andreevTableIndex, Int.cast_mul, Int.cast_sub, Int.cast_one,
+        Int.cast_ofNat, Int.cast_natCast, show ((chi ℤ S c : ℤ) : ℝ) = chi ℝ S c by simp [chi]]
+      ring]
+  cases τ <;> simp only [↓reduceIte, Bool.false_eq_true, Int.cast_add, Int.cast_sub,
+    andreevBlockSum, andreevBlockVar, Int.cast_sum, Int.cast_natCast] <;> ring
 
 /-- The squared weights of a reflected form sum to between `4 N` and `4 v = 4 N + k m`. -/
 theorem sum_andreevReflectedWeight_sq_mem (b m : ℕ) (S : Finset (Fin b)) (τ : Bool) :
     4 * 2 ^ b ≤ ∑ i, andreevReflectedWeight b m S τ i ^ 2 ∧
       ∑ i, andreevReflectedWeight b m S τ i ^ 2 ≤ 4 * andreevVarianceProxy b m := by
-  have htable : ∑ idx : Fin (2 ^ b), (-2 * chi ℝ S ((BitString.equivFin b).symm idx)) ^ 2 =
-      4 * 2 ^ b := by
-    have h4 (x : BitString b) : (-2 * chi ℝ S x) ^ 2 = 4 := by
-      rw [mul_pow, sq (chi ℝ S x), chi_mul_self]
-      norm_num
-    simp only [h4, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    push_cast
-    ring
-  have hblock (i : Fin (b * m)) :
-      0 ≤ (if (finProdFinEquiv.symm i).1 ∈ S then (if τ then 1 else -1 : ℝ) else 0) ^ 2 ∧
-        (if (finProdFinEquiv.symm i).1 ∈ S then (if τ then 1 else -1 : ℝ) else 0) ^ 2 ≤ 1 := by
-    constructor
-    · positivity
-    · split_ifs <;> norm_num
   rw [Fin.sum_univ_add]
-  simp only [andreevReflectedWeight, Fin.addCases_left, Fin.addCases_right, htable]
-  constructor
-  · linarith [sum_nonneg fun i (_ : i ∈ univ) => (hblock i).1]
-  · have := sum_le_sum fun i (_ : i ∈ univ) => (hblock i).2
-    simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] at this
-    unfold andreevVarianceProxy
-    cast_linarith
+  simp only [andreevReflectedWeight, Fin.addCases_left, Fin.addCases_right, mul_pow,
+    sq (chi ℝ S _), chi_mul_self, mul_one, sum_const, card_univ, Fintype.card_fin,
+    nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, andreevVarianceProxy]
+  rw [show (2 : ℝ) ^ b * (-2) ^ 2 = 4 * 2 ^ b by ring, mul_add, mul_div_cancel₀ _ four_ne_zero]
+  exact ⟨le_add_of_nonneg_right (sum_nonneg fun _ _ => sq_nonneg _),
+    add_le_add le_rfl ((sum_le_sum (g := fun _ => (1 : ℝ)) fun _ _ => by
+      split_ifs <;> norm_num).trans_eq (by simp))⟩
 
 /-- **Gaussian tails of a reflected form**: for every `j ≥ 1`, at most a
 `2 exp (-j² / (8 v))` fraction of the inputs have `|X_S ± D_S| ≥ j`. -/
@@ -472,39 +387,25 @@ theorem card_le_natAbs_andreevReflectedForm_le (b m : ℕ) (S : Finset (Fin b)) 
       2 * 2 ^ (2 ^ b + b * m) * exp (-((j : ℝ) ^ 2 / (8 * andreevVarianceProxy b m))) := by
   set a := andreevReflectedWeight b m S τ
   set μ : ℝ := (if τ then 1 else -1) * ((#S * m : ℝ) / 2 - andreevWindowCenter m S)
+  obtain ⟨hμ0, hμ1⟩ := sub_andreevWindowCenter_mem_Icc m S
   have hμ : |μ| ≤ 1 / 2 := by
-    have h := sub_andreevWindowCenter_mem_Icc m S
-    rw [abs_le]
-    cases τ <;> simp only [μ, Bool.false_eq_true, ↓reduceIte] <;> constructor <;> linarith
+    simpa only [μ, abs_mul, show |(if τ then (1 : ℝ) else -1)| = 1 by cases τ <;> norm_num,
+      one_mul, abs_of_nonneg hμ0] using hμ1
   have hσ := sum_andreevReflectedWeight_sq_mem b m S τ
-  have hpos : (0 : ℝ) < ∑ i, a i ^ 2 := lt_of_lt_of_le (by positivity) hσ.1
-  have hsub : ({w : BitString (2 ^ b + b * m) | j ≤ (andreevReflectedForm b m S τ w).natAbs} :
-      Finset _) ⊆
-      ({w : BitString (2 ^ b + b * m) | (j : ℝ) / 2 ≤ |∑ i, a i * (((w i).toNat : ℝ) - 1 / 2)|} :
-        Finset _) := by
-    intro w hw
-    simp only [mem_filter, mem_univ, true_and] at hw ⊢
-    have hU : (j : ℝ) ≤ |(andreevReflectedForm b m S τ w : ℝ)| := by
-      rw [← Int.cast_abs, ← Nat.cast_natAbs]
-      exact_mod_cast hw
-    rw [cast_andreevReflectedForm_eq] at hU
-    change (j : ℝ) ≤ |∑ i, a i * (((w i).toNat : ℝ) - 1 / 2) + μ| at hU
-    have := abs_add_le (∑ i, a i * (((w i).toNat : ℝ) - 1 / 2)) μ
-    cast_linarith [hj]
-  calc (#{w : BitString (2 ^ b + b * m) | j ≤ (andreevReflectedForm b m S τ w).natAbs} : ℝ)
-      ≤ #{w : BitString (2 ^ b + b * m) |
-          (j : ℝ) / 2 ≤ |∑ i, a i * (((w i).toNat : ℝ) - 1 / 2)|} := by
-        exact_mod_cast card_le_card hsub
-    _ ≤ 2 * 2 ^ Fintype.card (Fin (2 ^ b + b * m)) *
-          exp (-(2 * ((j : ℝ) / 2) ^ 2 / ∑ i, a i ^ 2)) :=
-        BitString.card_filter_le_abs_sum_mul_sub_half_le a hpos (by positivity)
-    _ ≤ 2 * 2 ^ (2 ^ b + b * m) * exp (-((j : ℝ) ^ 2 / (8 * andreevVarianceProxy b m))) := by
-        rw [Fintype.card_fin]
-        refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-        rw [exp_le_exp, neg_le_neg_iff,
-          show 2 * ((j : ℝ) / 2) ^ 2 / ∑ i, a i ^ 2 = (j : ℝ) ^ 2 / (2 * ∑ i, a i ^ 2) by
-            field_simp]
-        exact div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith [hσ.2])
+  have hσpos : 0 < ∑ i, a i ^ 2 := lt_of_lt_of_le (by positivity) hσ.1
+  refine ((mod_cast card_le_card fun w hw => mem_filter.mpr ⟨mem_univ _, by
+      have : (j : ℝ) ≤ |∑ i, a i * (((w i).toNat : ℝ) - 1 / 2) + μ| := by
+        simpa only [Nat.cast_natAbs, Int.cast_abs, cast_andreevReflectedForm_eq] using
+          (Nat.cast_le (α := ℝ)).mpr (mem_filter.mp hw).2
+      linarith [abs_add_le (∑ i, a i * (((w i).toNat : ℝ) - 1 / 2)) μ,
+        (Nat.one_le_cast (α := ℝ)).mpr hj]⟩) :
+    (_ : ℝ) ≤ #{w : BitString (2 ^ b + b * m) |
+      (j : ℝ) / 2 ≤ |∑ i, a i * (((w i).toNat : ℝ) - 1 / 2)|}).trans <|
+    (BitString.card_filter_le_abs_sum_mul_sub_half_le a hσpos (by positivity)).trans ?_
+  rw [Fintype.card_fin,
+    show 2 * ((j : ℝ) / 2) ^ 2 / ∑ i, a i ^ 2 = (j : ℝ) ^ 2 / (2 * ∑ i, a i ^ 2) by ring]
+  exact mul_le_mul_of_nonneg_left (exp_le_exp.mpr <| neg_le_neg <|
+    div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith [hσ.2])) (by positivity)
 
 /-- **Truncated second moment of a reflected form** (preprint, proof of Thm. 7, "diagonal
 terms"): `∑_w U² [|U| > R] ≤ 2 · 2 ^ n ((R + 1)² + 8 v) exp (-(R + 1)² / (8 v))` for
@@ -516,11 +417,10 @@ theorem sum_sq_andreevReflectedForm_le (b m R : ℕ) (S : Finset (Fin b)) (τ : 
       2 * 2 ^ (2 ^ b + b * m) * (((R : ℝ) + 1) ^ 2 + 8 * andreevVarianceProxy b m) *
         exp (-(((R : ℝ) + 1) ^ 2 / (8 * andreevVarianceProxy b m))) := by
   have hv := one_le_andreevVarianceProxy b m
-  have h := sum_sq_ite_lt_le_of_tail (fun w => (andreevReflectedForm b m S τ w).natAbs) R
-    (M := 2 * 2 ^ (2 ^ b + b * m)) (by positivity) fun j hj =>
-      card_le_natAbs_andreevReflectedForm_le b m S τ (by omega)
-  refine le_of_eq_of_le (sum_congr rfl fun w _ => ?_) h
-  rw [Nat.cast_natAbs, Int.cast_abs, sq_abs]
+  refine le_of_eq_of_le (sum_congr rfl fun w _ => by rw [Nat.cast_natAbs, Int.cast_abs, sq_abs]) <|
+    sum_sq_ite_lt_le_of_tail (fun w => (andreevReflectedForm b m S τ w).natAbs) R
+      (M := 2 * 2 ^ (2 ^ b + b * m)) (by positivity) fun j hj =>
+        card_le_natAbs_andreevReflectedForm_le b m S τ (by omega)
 
 /-! ### The disagreement bound -/
 
@@ -529,23 +429,18 @@ theorem sum_sq_andreevTruncationError_le (b m R : ℕ) (S : Finset (Fin b)) :
     ∑ w : BitString (2 ^ b + b * m), (andreevTruncationError b m R S w : ℝ) ^ 2 ≤
       8 * 2 ^ (2 ^ b + b * m) * (((R : ℝ) + 1) ^ 2 + 8 * andreevVarianceProxy b m) *
         exp (-(((R : ℝ) + 1) ^ 2 / (8 * andreevVarianceProxy b m))) := by
-  have hη : ((andreevReflectionSign m S : ℤ) : ℝ) ^ 2 = 1 := by
-    rw [← Int.cast_pow, andreevReflectionSign, ← Units.val_pow_eq_pow_val, Int.units_sq,
-      Units.val_one, Int.cast_one]
-  have hterm (w : BitString (2 ^ b + b * m)) : (andreevTruncationError b m R S w : ℝ) ^ 2 ≤
-      2 * (if R < (andreevReflectedForm b m S true w).natAbs then
-        (andreevReflectedForm b m S true w : ℝ) ^ 2 else 0) +
-      2 * (if R < (andreevReflectedForm b m S false w).natAbs then
-        (andreevReflectedForm b m S false w : ℝ) ^ 2 else 0) := by
+  let f τ w := if R < (andreevReflectedForm b m S τ w).natAbs then
+    (andreevReflectedForm b m S τ w : ℝ) ^ 2 else 0
+  refine (sum_le_sum (g := fun w => 2 * f true w + 2 * f false w) fun w _ => by
+    dsimp only [f]
     rw [← sq_altLinearTrunc_sub_altLinear, ← sq_altLinearTrunc_sub_altLinear]
     simp only [andreevTruncationError, altLinearTruncErrorPair, andreevReflectedForm, ↓reduceIte,
-      Bool.false_eq_true, Int.cast_mul, mul_pow, hη, one_mul, Int.cast_add]
-    nlinarith [sq_nonneg (((altLinearTrunc R (andreevTableScore b m S w +
-        andreevCentredBlockSum b m S w) - altLinear (andreevTableScore b m S w +
-        andreevCentredBlockSum b m S w) : ℤ) : ℝ) - ((altLinearTrunc R
-        (andreevTableScore b m S w - andreevCentredBlockSum b m S w) -
-        altLinear (andreevTableScore b m S w - andreevCentredBlockSum b m S w) : ℤ) : ℝ))]
-  refine (sum_le_sum fun w _ => hterm w).trans ?_
+      Bool.false_eq_true, Int.cast_mul, mul_pow,
+      show ((andreevReflectionSign m S : ℤ) : ℝ) ^ 2 = 1 by
+        exact_mod_cast andreevReflectionSign_sq m S,
+      one_mul, Int.cast_add]
+    exact (fun x y : ℝ => by linarith [sq_nonneg (x - y)] :
+      ∀ x y : ℝ, (x + y) ^ 2 ≤ 2 * x ^ 2 + 2 * y ^ 2) _ _).trans ?_
   rw [sum_add_distrib, ← mul_sum, ← mul_sum]
   linarith [sum_sq_andreevReflectedForm_le b m R S true,
     sum_sq_andreevReflectedForm_le b m R S false]
@@ -561,7 +456,7 @@ theorem sum_sq_andreevTruncatedScore_sub_le {b r : ℕ} (hr : r ≤ b) (m R : �
   rw [sum_sq_andreevTruncatedScore_sub_eq]
   refine (sum_le_sum fun S _ => sum_sq_andreevTruncationError_le b m R S).trans_eq ?_
   rw [sum_const, card_andreevPrefixSubsetsNonempty hr, nsmul_eq_mul,
-    Nat.cast_sub (Nat.one_le_two_pow), Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+    Nat.cast_sub Nat.one_le_two_pow, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
   ring
 
 /-- **The truncated vote differs from the subcube vote on few inputs** (sharp form): on at most
@@ -573,41 +468,26 @@ theorem card_andreevTruncatedVote_ne_subcubeEval_le {b r : ℕ} (hr : r ≤ b) (
       2 ^ (2 ^ b + b * m) * (2 * ((2 : ℝ) ^ r - 1) / ((2 : ℝ) ^ r) ^ 2 *
         (((R : ℝ) + 1) ^ 2 + 8 * andreevVarianceProxy b m) *
           exp (-(((R : ℝ) + 1) ^ 2 / (8 * andreevVarianceProxy b m)))) := by
-  set d : BitString (2 ^ b + b * m) → ℝ := fun w =>
-    ((andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w : ℤ) : ℝ)
-  set bad := ({w : BitString (2 ^ b + b * m) |
-    andreevTruncatedVote b m r R w ≠ andreevSubcubeEval b m r w} : Finset _)
-  have hbad (w) (hw : w ∈ bad) : (2 * (2 : ℝ) ^ r) ^ 2 ≤ d w ^ 2 := by
-    simp only [bad, mem_filter, mem_univ, true_and] at hw
-    have h : 2 * (2 : ℤ) ^ r ≤ |andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w|
-      := not_lt.mp fun h => hw (andreevTruncatedVote_eq_subcubeEval hr h)
-    have h' : 2 * (2 : ℝ) ^ r ≤ |d w| := by
-      simp only [d]
+  refine ((le_div_iff₀ (by positivity : (0 : ℝ) < (2 * (2 : ℝ) ^ r) ^ 2)).mpr ?_).trans <|
+    (div_le_iff₀ (by positivity)).mpr ((sum_sq_andreevTruncatedScore_sub_le hr m R).trans_eq ?_)
+  · rw [← nsmul_eq_mul, ← sum_const]
+    refine (sum_le_sum fun w hw => ?_).trans
+      (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => sq_nonneg _)
+    rw [← sq_abs (((andreevTruncatedScore b m r R w - 2 * andreevSubcubeScore b m r w : ℤ) : ℝ))]
+    exact pow_le_pow_left₀ (by positivity) (by
       rw [← Int.cast_abs]
-      exact_mod_cast h
-    rw [← sq_abs (d w)]
-    exact pow_le_pow_left₀ (by positivity) h' 2
-  have hmarkov : (#bad : ℝ) * (2 * (2 : ℝ) ^ r) ^ 2 ≤ ∑ w, d w ^ 2 := by
-    rw [← nsmul_eq_mul, ← sum_const]
-    exact (sum_le_sum hbad).trans
-      (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun w _ _ => sq_nonneg _)
-  have htotal := sum_sq_andreevTruncatedScore_sub_le hr m R
-  have hq : (0 : ℝ) < (2 : ℝ) ^ r := by positivity
-  rw [← le_div_iff₀ (by positivity)] at hmarkov
-  refine hmarkov.trans ?_
-  rw [div_le_iff₀ (by positivity)]
-  refine htotal.trans_eq ?_
-  field_simp
-  ring
+      exact_mod_cast not_lt.mp fun h =>
+        (mem_filter.mp hw).2 (andreevTruncatedVote_eq_subcubeEval hr h)) 2
+  · have : (2 : ℝ) ^ r ≠ 0 := by positivity
+    grind
 
 /-- `(2 z + 1) exp (-2 z) ≤ exp (-z)` for `z ≥ 2`. -/
 private theorem two_mul_add_one_mul_exp_neg_le {z : ℝ} (hz : 2 ≤ z) :
-    (2 * z + 1) * exp (-(2 * z)) ≤ exp (-z) := by
-  have h := quadratic_le_exp_of_nonneg (by linarith : (0 : ℝ) ≤ z)
-  have h2 : 2 * z + 1 ≤ exp z := by nlinarith
-  calc (2 * z + 1) * exp (-(2 * z)) ≤ exp z * exp (-(2 * z)) :=
-        mul_le_mul_of_nonneg_right h2 (exp_pos _).le
-    _ = exp (-z) := by rw [← exp_add]; ring_nf
+    (2 * z + 1) * exp (-(2 * z)) ≤ exp (-z) :=
+  (mul_le_mul_of_nonneg_right (show 2 * z + 1 ≤ exp z by
+    have := mul_le_mul_of_nonneg_right hz (by linarith : (0 : ℝ) ≤ z)
+    linarith [quadratic_le_exp_of_nonneg (by linarith : (0 : ℝ) ≤ z), sq z])
+    (exp_pos _).le).trans_eq (by rw [← exp_add, show z + -(2 * z) = -z by ring])
 
 /-- **The truncated vote differs from the subcube vote on few inputs** (preprint, proof of
 Thm. 7): on at most a `(16 v / q) exp (-R² / (16 v))` fraction of the inputs, for `q = 2 ^ r` and
@@ -620,59 +500,34 @@ theorem card_andreevTruncatedVote_ne_subcubeEval_le_exp {b r : ℕ} (hr : r ≤ 
   set v := andreevVarianceProxy b m
   have hv : 1 ≤ v := one_le_andreevVarianceProxy b m
   have hq : (0 : ℝ) < 2 ^ r := by positivity
-  have hqv : (2 : ℝ) ^ r ≤ v :=
-    (pow_le_pow_right₀ (by norm_num) hr).trans (le_add_of_nonneg_right (by positivity))
-  have hn : (0 : ℝ) < 2 ^ (2 ^ b + b * m) := by positivity
+  have hRsq : (R : ℝ) ^ 2 ≤ ((R : ℝ) + 1) ^ 2 :=
+    pow_le_pow_left₀ (Nat.cast_nonneg R) (by linarith) 2
   by_cases hR : 32 * v ≤ ((R : ℝ) + 1) ^ 2
-  · -- Large radius: the sharp form, with `z = (R + 1)² / (16 v) ≥ 2`.
-    set z := ((R : ℝ) + 1) ^ 2 / (16 * v)
-    have hz : 2 ≤ z := by
-      rw [le_div_iff₀ (by positivity)]
-      linarith
-    have hzR : (R : ℝ) ^ 2 / (16 * v) ≤ z :=
-      div_le_div_of_nonneg_right (by nlinarith [(Nat.cast_nonneg R : (0 : ℝ) ≤ R)])
-        (by positivity)
+  · set z := ((R : ℝ) + 1) ^ 2 / (16 * v)
     refine (card_andreevTruncatedVote_ne_subcubeEval_le hr m R).trans
-      (mul_le_mul_of_nonneg_left ?_ hn.le)
-    rw [show ((R : ℝ) + 1) ^ 2 + 8 * v = 8 * v * (2 * z + 1) by simp only [z]; field_simp; ring,
-      show ((R : ℝ) + 1) ^ 2 / (8 * v) = 2 * z by simp only [z]; field_simp; ring]
-    have h1 := two_mul_add_one_mul_exp_neg_le hz
-    have h2 : exp (-z) ≤ exp (-((R : ℝ) ^ 2 / (16 * v))) := exp_le_exp.mpr (by linarith)
-    have h3 : 2 * ((2 : ℝ) ^ r - 1) / ((2 : ℝ) ^ r) ^ 2 ≤ 2 / 2 ^ r := by
-      rw [div_le_div_iff₀ (by positivity) hq]
-      nlinarith
-    calc 2 * ((2 : ℝ) ^ r - 1) / ((2 : ℝ) ^ r) ^ 2 * (8 * v * (2 * z + 1)) * exp (-(2 * z))
-        = 2 * ((2 : ℝ) ^ r - 1) / ((2 : ℝ) ^ r) ^ 2 * (8 * v) *
-            ((2 * z + 1) * exp (-(2 * z))) := by ring
-      _ ≤ 2 / 2 ^ r * (8 * v) * exp (-((R : ℝ) ^ 2 / (16 * v))) :=
-          mul_le_mul (mul_le_mul_of_nonneg_right h3 (by positivity)) (h1.trans h2)
-            (mul_nonneg (by linarith) (exp_pos _).le) (by positivity)
-      _ = 16 * v / 2 ^ r * exp (-((R : ℝ) ^ 2 / (16 * v))) := by ring
-  · -- Small radius: the bound is at least `16 e⁻² 2 ^ n ≥ 2 ^ n`.
-    have hall : (#{w : BitString (2 ^ b + b * m) |
-        andreevTruncatedVote b m r R w ≠ andreevSubcubeEval b m r w} : ℝ) ≤
-        2 ^ (2 ^ b + b * m) := by
-      exact_mod_cast (card_filter_le _ _).trans_eq (by simp)
-    refine hall.trans (le_mul_of_one_le_right hn.le ?_)
-    have hR2 : (R : ℝ) ^ 2 / (16 * v) ≤ 2 := by
-      rw [div_le_iff₀ (by positivity)]
-      nlinarith [(Nat.cast_nonneg R : (0 : ℝ) ≤ R)]
-    -- `exp (-2) = exp (-1 / 2) ^ 4 ≥ (1 / 2) ^ 4`.
-    have he2 : 1 ≤ 16 * exp (-2) := by
-      have h := add_one_le_exp (-1 / 2 : ℝ)
-      have h4 : exp (-2) = exp (-1 / 2) ^ 4 := by
-        rw [← exp_natCast_mul]
-        norm_num
-      rw [h4]
-      have : (1 / 2 : ℝ) ^ 4 ≤ exp (-1 / 2) ^ 4 := pow_le_pow_left₀ (by norm_num) (by linarith) 4
-      linarith
-    have h16 : 16 ≤ 16 * v / 2 ^ r := by
-      rw [le_div_iff₀ hq]
-      linarith
-    have hexp : exp (-2) ≤ exp (-((R : ℝ) ^ 2 / (16 * v))) := exp_le_exp.mpr (by linarith)
-    calc (1 : ℝ) ≤ 16 * exp (-2) := he2
-      _ ≤ 16 * v / 2 ^ r * exp (-((R : ℝ) ^ 2 / (16 * v))) := by
-          gcongr
+      (mul_le_mul_of_nonneg_left ?_ (by positivity))
+    rw [show ((R : ℝ) + 1) ^ 2 + 8 * v = 8 * v * (2 * z + 1) by grind,
+      show ((R : ℝ) + 1) ^ 2 / (8 * v) = 2 * z by grind,
+      ← mul_assoc _ (8 * v), mul_assoc (_ * (8 * v))]
+    have hcoeff : 2 * ((2 : ℝ) ^ r - 1) / ((2 : ℝ) ^ r) ^ 2 ≤ 2 / 2 ^ r :=
+      (div_le_div_iff₀ (by positivity) hq).mpr (by linarith [sq ((2 : ℝ) ^ r)])
+    exact (mul_le_mul (mul_le_mul_of_nonneg_right hcoeff (by positivity))
+      ((two_mul_add_one_mul_exp_neg_le ((le_div_iff₀ (by positivity)).mpr (by linarith))).trans <|
+        exp_le_exp.mpr <| neg_le_neg <| div_le_div_of_nonneg_right hRsq (by positivity))
+      (mul_nonneg (by positivity) (exp_pos _).le) (by positivity)).trans_eq (by ring)
+  · refine (le_trans (mod_cast (card_filter_le _ _).trans_eq (by simp))
+      (le_mul_of_one_le_right (by positivity) ?_))
+    have he2 : (1 : ℝ) / 16 ≤ exp (-2) := by
+      simpa only [← exp_natCast_mul, show (1 / 2 : ℝ) ^ 4 = 1 / 16 by norm_num,
+        show ((4 : ℕ) : ℝ) * (-1 / 2) = -2 by norm_num] using
+        pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤ 1 / 2)
+          (show (1 : ℝ) / 2 ≤ exp (-1 / 2) by linarith [add_one_le_exp (-1 / 2 : ℝ)]) 4
+    have hqv : (2 : ℝ) ^ r ≤ v :=
+      (pow_le_pow_right₀ one_le_two hr).trans (le_add_of_nonneg_right (by positivity))
+    exact (by norm_num : (1 : ℝ) = 16 * (1 / 16)).trans_le <|
+      mul_le_mul ((le_div_iff₀ hq).mpr (by linarith))
+        (he2.trans <| exp_le_exp.mpr <| neg_le_neg <|
+          (div_le_iff₀ (by positivity)).mpr (by linarith)) (by norm_num) (by positivity)
 
 /-! ### Agreement with Andreev's function -/
 
@@ -694,17 +549,17 @@ theorem two_pow_mul_sub_le_card_andreevTruncatedVote_eq_andreev {b r : ℕ} (hr 
         16 * andreevVarianceProxy b m / 2 ^ r *
           exp (-((R : ℝ) ^ 2 / (16 * andreevVarianceProxy b m)))) ≤
       (#{w : BitString (2 ^ b + b * m) | andreevTruncatedVote b m r R w = andreev b m w} : ℝ) := by
-  have hvote := two_pow_mul_le_card_andreevSubcubeEval_eq_andreev hr m
-  have hne := card_andreevTruncatedVote_ne_subcubeEval_le_exp hr.le m R
   have hsplit : (#{w : BitString (2 ^ b + b * m) |
       andreevSubcubeEval b m r w = andreev b m w} : ℝ) ≤
       #{w : BitString (2 ^ b + b * m) | andreevTruncatedVote b m r R w = andreev b m w} +
         #{w : BitString (2 ^ b + b * m) |
-          andreevTruncatedVote b m r R w ≠ andreevSubcubeEval b m r w} := by
-    refine mod_cast (card_le_card fun w hw => ?_).trans (card_union_le _ _)
-    simp only [mem_filter, mem_univ, true_and, mem_union] at hw ⊢
-    exact (em _).imp (·.trans hw) id
-  nlinarith
+          andreevTruncatedVote b m r R w ≠ andreevSubcubeEval b m r w} :=
+    mod_cast (card_le_card fun w hw => mem_union.mpr <|
+      (em _).imp (fun h => mem_filter.mpr ⟨mem_univ _, h.trans (mem_filter.mp hw).2⟩)
+        (fun h => mem_filter.mpr ⟨mem_univ _, h⟩)).trans (card_union_le _ _)
+  rw [mul_sub]
+  linarith [two_pow_mul_le_card_andreevSubcubeEval_eq_andreev hr m,
+    card_andreevTruncatedVote_ne_subcubeEval_le_exp hr.le m R]
 
 /-! ### Choosing the radius -/
 
@@ -721,35 +576,17 @@ theorem andreevTruncationRadius_spec (b m r : ℕ) {δ : ℝ} (hδ : 0 < δ) :
         exp (-((andreevTruncationRadius b m r δ : ℝ) ^ 2 / (16 * andreevVarianceProxy b m))) ≤
       δ := by
   set v := andreevVarianceProxy b m
-  set R := andreevTruncationRadius b m r δ
-  have hv : 0 < v := lt_of_lt_of_le one_pos (one_le_andreevVarianceProxy b m)
-  have hq : (0 : ℝ) < 2 ^ r := by positivity
-  set L := Real.log (16 * v / (2 ^ r * δ))
-  have hratio : 0 < 16 * v / (2 ^ r * δ) := by positivity
-  rcases le_or_gt L 0 with hL | hL
-  · -- `16 v / (q δ) ≤ 1`.
-    have h1 : 16 * v / (2 ^ r * δ) ≤ 1 := by
-      have := Real.exp_le_exp.mpr hL
-      rwa [Real.exp_log hratio, exp_zero] at this
-    have h2 : 16 * v / 2 ^ r ≤ δ := by
-      rw [div_le_one (by positivity)] at h1
-      rw [div_le_iff₀ hq]
-      linarith
-    have h3 : exp (-((R : ℝ) ^ 2 / (16 * v))) ≤ 1 := by
-      rw [exp_le_one_iff, neg_nonpos]
-      positivity
-    calc 16 * v / 2 ^ r * exp (-((R : ℝ) ^ 2 / (16 * v))) ≤ 16 * v / 2 ^ r * 1 := by gcongr
-      _ ≤ δ := by linarith
-  · -- `R² ≥ 16 v L`.
-    have hR : 4 * Real.sqrt (v * L) ≤ R := Nat.le_ceil _
-    have hR2 : 16 * (v * L) ≤ (R : ℝ) ^ 2 := by
-      have h0 : 0 ≤ 4 * Real.sqrt (v * L) := by positivity
-      have := pow_le_pow_left₀ h0 hR 2
-      rw [mul_pow, Real.sq_sqrt (by positivity)] at this
-      linarith
-    rw [show (R : ℝ) ^ 2 / (16 * v) = (1 / (16 * v)) * (R : ℝ) ^ 2 by ring]
-    exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ
-      (by rw [div_div, div_div_eq_mul_div, div_one]; linarith)
+  have hv : 0 < v := one_pos.trans_le (one_le_andreevVarianceProxy b m)
+  rw [show (andreevTruncationRadius b m r δ : ℝ) ^ 2 / (16 * v) =
+      (1 / (16 * v)) * (andreevTruncationRadius b m r δ : ℝ) ^ 2 by ring]
+  refine Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ ?_
+  rw [div_div, div_div_eq_mul_div, div_one]
+  rcases le_or_gt (Real.log (16 * v / (2 ^ r * δ))) 0 with hL | hL
+  · exact (mul_nonpos_of_nonpos_of_nonneg hL (by positivity)).trans (sq_nonneg _)
+  · simpa only [andreevTruncationRadius, mul_pow, Real.sq_sqrt (mul_nonneg hv.le hL.le),
+      show (4 : ℝ) ^ 2 = 16 by norm_num, mul_assoc, mul_comm (Real.log _)] using
+      pow_le_pow_left₀ (by positivity)
+        (Nat.le_ceil (4 * Real.sqrt (v * Real.log (16 * v / (2 ^ r * δ))))) 2
 
 /-- **Part 1 of Thm. 7 at the level of the vote**: with the radius
 `R = andreevTruncationRadius b m b δ`, the truncated vote at `r = k` differs from `andreev b m` on
@@ -757,10 +594,10 @@ at most a `δ` fraction of the inputs. -/
 theorem card_andreevTruncatedVote_ne_andreev_le_of_radius (b m : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     (#{w : BitString (2 ^ b + b * m) |
         andreevTruncatedVote b m b (andreevTruncationRadius b m b δ) w ≠ andreev b m w} : ℝ) ≤
-      δ * 2 ^ (2 ^ b + b * m) := by
-  refine (card_andreevTruncatedVote_ne_andreev_le b m _).trans ?_
-  rw [mul_comm δ]
-  exact mul_le_mul_of_nonneg_left (andreevTruncationRadius_spec b m b hδ) (by positivity)
+      δ * 2 ^ (2 ^ b + b * m) :=
+  (card_andreevTruncatedVote_ne_andreev_le b m _).trans <| by
+    rw [mul_comm δ]
+    exact mul_le_mul_of_nonneg_left (andreevTruncationRadius_spec b m b hδ) (by positivity)
 
 /-- **Part 2 of Thm. 7 at the level of the vote**: if `32 ε² N ≤ q = 2 ^ r < N` and `ε > 0`, then
 with the radius `R = andreevTruncationRadius b m r ε` the truncated vote agrees with `andreev b m`
@@ -772,25 +609,16 @@ theorem half_add_mul_le_card_andreevTruncatedVote_eq_andreev {b r : ℕ} (hr : r
       (#{w : BitString (2 ^ b + b * m) |
         andreevTruncatedVote b m r (andreevTruncationRadius b m r ε) w = andreev b m w} : ℝ) := by
   refine le_trans ?_ (two_pow_mul_sub_le_card_andreevTruncatedVote_eq_andreev hr m _)
-  have hloss := andreevTruncationRadius_spec b m r hε
-  -- The vote's advantage `1 / (2 √(2 L))` is at least `2 ε`.
-  set t := Real.sqrt (2 * 2 ^ (b - r))
-  have ht : 0 < t := Real.sqrt_pos.mpr (by positivity)
-  have hpow : (2 : ℝ) ^ (b - r) * 2 ^ r = 2 ^ b := by
-    rw [← pow_add, Nat.sub_add_cancel hr.le]
-  have ht2 : t ^ 2 = 2 * 2 ^ (b - r) := Real.sq_sqrt (by positivity)
-  have h4 : 4 * ε * t ≤ 1 := by
-    have h16 : (4 * ε * t) ^ 2 ≤ 1 := by
-      have hr0 : (0 : ℝ) < 2 ^ r := by positivity
-      rw [mul_pow, ht2]
-      have : 16 * ε ^ 2 * (2 * 2 ^ (b - r)) * 2 ^ r ≤ 1 * 2 ^ r := by nlinarith
-      nlinarith
-    nlinarith [mul_pos (mul_pos (by norm_num : (0 : ℝ) < 4) hε) ht]
-  have hadv : 2 * ε ≤ 1 / (2 * t) := by
-    rw [le_div_iff₀ (by positivity)]
-    linarith
-  have hn : (0 : ℝ) < 2 ^ (2 ^ b + b * m) := by positivity
+  have ht : 0 < Real.sqrt (2 * 2 ^ (b - r)) := Real.sqrt_pos.mpr (by positivity)
+  have h4 : 4 * ε * Real.sqrt (2 * 2 ^ (b - r)) ≤ 1 := le_of_sq_le_sq (by
+    rw [one_pow, mul_pow, Real.sq_sqrt (by positivity)]
+    refine le_of_mul_le_mul_right ?_ (by positivity : (0 : ℝ) < 2 ^ r)
+    rw [show (4 * ε) ^ 2 * (2 * (2 : ℝ) ^ (b - r)) * 2 ^ r =
+        32 * ε ^ 2 * ((2 : ℝ) ^ (b - r) * 2 ^ r) by ring, ← pow_add, Nat.sub_add_cancel hr.le]
+    linarith) zero_le_one
   rw [mul_comm]
-  exact mul_le_mul_of_nonneg_left (by linarith) hn.le
+  exact mul_le_mul_of_nonneg_left ((show 1 / 2 + ε = 1 / 2 + 2 * ε - ε by ring).trans_le <|
+    sub_le_sub (add_le_add le_rfl ((le_div_iff₀ (by positivity)).mpr (by linarith)))
+      (andreevTruncationRadius_spec b m r hε)) (by positivity)
 
 end Cslib.Circuits.Boolean.WeightedThreshold

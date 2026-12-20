@@ -103,24 +103,19 @@ theorem forcedToAtMostOne_iff_const_or_literal {ι : Type*} [DecidableEq ι]
         ∃ i₀ ∈ B,
           (∀ u : ι → Bool, f (restrictUpdate B w u) = u i₀) ∨
             (∀ u : ι → Bool, f (restrictUpdate B w u) = !(u i₀)) := by
-  constructor
-  · rintro (hconst | ⟨i₀, hi₀, hdep⟩)
-    · exact Or.inl hconst
-    · have hval (u : ι → Bool) :
-          f (restrictUpdate B w u) =
-            cond (u i₀) (f (restrictUpdate B w fun _ => true))
-              (f (restrictUpdate B w fun _ => false)) := by
-        cases hu : u i₀ <;> exact hdep u _ hu
-      cases hb₀ : f (restrictUpdate B w fun _ => false) <;>
-        cases hb₁ : f (restrictUpdate B w fun _ => true)
-      · exact Or.inl ⟨false, fun u => by simp [hval u, hb₀, hb₁]⟩
-      · exact Or.inr ⟨i₀, hi₀, Or.inl fun u => by simp [hval u, hb₀, hb₁]⟩
-      · exact Or.inr ⟨i₀, hi₀, Or.inr fun u => by simp [hval u, hb₀, hb₁]⟩
-      · exact Or.inl ⟨true, fun u => by simp [hval u, hb₀, hb₁]⟩
-  · rintro (hconst | ⟨i₀, hi₀, hlit | hneg⟩)
-    · exact Or.inl hconst
-    · exact Or.inr ⟨i₀, hi₀, fun u₁ u₂ hu => by rw [hlit u₁, hlit u₂, hu]⟩
-    · exact Or.inr ⟨i₀, hi₀, fun u₁ u₂ hu => by rw [hneg u₁, hneg u₂, hu]⟩
+  refine ⟨fun h => h.elim Or.inl fun ⟨i₀, hi₀, hdep⟩ => ?_,
+    fun h => h.imp_right fun ⟨i₀, hi₀, hlit⟩ =>
+      ⟨i₀, hi₀, fun u₁ u₂ hu => by rcases hlit with h | h <;> rw [h, h, hu]⟩⟩
+  cases hb₀ : f (restrictUpdate B w fun _ => false) <;>
+    cases hb₁ : f (restrictUpdate B w fun _ => true)
+  · exact Or.inl ⟨false, fun u => by
+      cases hu : u i₀ <;> simpa [hb₀, hb₁] using hdep u (fun _ => _) hu⟩
+  · exact Or.inr ⟨i₀, hi₀, Or.inl fun u => by
+      cases hu : u i₀ <;> simpa [hb₀, hb₁] using hdep u (fun _ => _) hu⟩
+  · exact Or.inr ⟨i₀, hi₀, Or.inr fun u => by
+      cases hu : u i₀ <;> simpa [hb₀, hb₁] using hdep u (fun _ => _) hu⟩
+  · exact Or.inl ⟨true, fun u => by
+      cases hu : u i₀ <;> simpa [hb₀, hb₁] using hdep u (fun _ => _) hu⟩
 
 /-! ### Extremal completions and forcing characterizations for linear threshold functions -/
 
@@ -143,14 +138,12 @@ theorem sum_ltfMinAssign_le_and_le_sum_ltfMaxAssign {ι : Type*} [Fintype ι] [D
     (∑ i : ι, a i * (restrictUpdate B w u i).toNat) ≤
       (∑ i : ι, a i * (ltfMaxAssign a B w i).toNat) := by
   refine ⟨sum_le_sum fun i _ => ?_, sum_le_sum fun i _ => ?_⟩
-  · by_cases hi : i ∈ B
-    · simp only [ltfMinAssign, restrictUpdate, hi, ↓reduceIte]
-      by_cases ha : a i < 0 <;> cases u i <;> simp [ha, not_lt.mp, le_of_lt]
-    · simp [ltfMinAssign, restrictUpdate, hi]
-  · by_cases hi : i ∈ B
-    · simp only [ltfMaxAssign, restrictUpdate, hi, ↓reduceIte]
-      by_cases ha : 0 ≤ a i <;> cases u i <;> simp [ha, le_of_lt, not_le.mp]
-    · simp [ltfMaxAssign, restrictUpdate, hi]
+  · by_cases hi : i ∈ B <;>
+      simp only [ltfMinAssign, restrictUpdate, hi, ite_true, ite_false, le_refl]
+    by_cases ha : a i < 0 <;> cases u i <;> simp [ha, not_lt.mp, le_of_lt]
+  · by_cases hi : i ∈ B <;>
+      simp only [ltfMaxAssign, restrictUpdate, hi, ite_true, ite_false, le_refl]
+    by_cases ha : 0 ≤ a i <;> cases u i <;> simp [ha, le_of_lt, not_le.mp]
 
 /-- The maximum completion sum minus the minimum completion sum on `B` equals
 `∑ i ∈ B ∩ ltfSupport a, |a i|`. -/
@@ -158,18 +151,11 @@ theorem sum_ltfMaxAssign_eq_sum_ltfMinAssign_add {ι : Type*} [Fintype ι] [Deci
     (a : ι → ℝ) (B : Finset ι) (w : ι → Bool) :
     (∑ i : ι, a i * (ltfMaxAssign a B w i).toNat) =
       (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) + ∑ i ∈ B ∩ ltfSupport a, |a i| := by
-  have hsupp : (∑ i ∈ B ∩ ltfSupport a, |a i|) = ∑ i : ι, if i ∈ B then |a i| else 0 := by
-    rw [← sum_filter, filter_mem_eq_inter, univ_inter]
-    refine sum_subset inter_subset_left fun i hiB hi => ?_
-    simp only [mem_inter, mem_ltfSupport, not_and, not_ne_iff] at hi; simp [hi hiB]
-  rw [hsupp, ← sum_add_distrib]
+  rw [← univ_inter (B ∩ ltfSupport a), ← sum_ite_mem, ← sum_add_distrib]
   refine sum_congr rfl fun i _ => ?_
-  by_cases hi : i ∈ B
-  · by_cases ha : 0 ≤ a i
-    · simp [ltfMaxAssign, ltfMinAssign, restrictUpdate, hi, ha, not_lt.mpr ha, abs_of_nonneg ha]
-    · simp [ltfMaxAssign, ltfMinAssign, restrictUpdate, hi, ha, not_le.mp ha,
-        abs_of_neg (not_le.mp ha)]
-  · simp [ltfMaxAssign, ltfMinAssign, restrictUpdate, hi]
+  rcases lt_trichotomy (a i) 0 with ha | ha | ha <;> by_cases hi : i ∈ B <;>
+    simp [ltfMaxAssign, ltfMinAssign, restrictUpdate, mem_ltfSupport, hi, ha, ne_of_lt, ne_of_gt,
+      le_of_lt, not_lt.mpr, not_le.mpr, abs_of_pos, abs_of_neg]
 
 /-- `ltfEval a θ` is not forced to a constant outside `B` at `w` if and only if its minimum
 completion sum on `B` lies in the half-open interval `[θ - ∑ i ∈ B ∩ ltfSupport a, |a i|, θ)`. -/
@@ -178,18 +164,15 @@ theorem not_forcedToConst_ltfEval_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
     ¬ ForcedToConst (ltfEval a θ) B w ↔
       θ - (∑ i ∈ B ∩ ltfSupport a, |a i|) ≤ ∑ i : ι, a i * (ltfMinAssign a B w i).toNat ∧
         (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) < θ := by
-  have hmax_eq := sum_ltfMaxAssign_eq_sum_ltfMinAssign_add a B w
-  constructor
-  · intro hnot
-    have hlt : (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) < θ := by_contra fun hge =>
-      hnot ⟨true, fun u => decide_eq_true ((not_lt.mp hge).trans
-        (sum_ltfMinAssign_le_and_le_sum_ltfMaxAssign a B w u).1)⟩
+  have hmax := sum_ltfMaxAssign_eq_sum_ltfMinAssign_add a B w
+  have hbd := sum_ltfMinAssign_le_and_le_sum_ltfMaxAssign a B w
+  refine ⟨fun hnot => ?_, fun ⟨hlow, hhigh⟩ ⟨_, hc⟩ => ?_⟩
+  · have hlt : (∑ i : ι, a i * (ltfMinAssign a B w i).toNat) < θ := by_contra fun hge =>
+      hnot ⟨true, fun u => decide_eq_true ((not_lt.mp hge).trans (hbd u).1)⟩
     have hge : θ ≤ ∑ i : ι, a i * (ltfMaxAssign a B w i).toNat := by_contra fun hlt' =>
-      hnot ⟨false, fun u => decide_eq_false (not_le.mpr
-        ((sum_ltfMinAssign_le_and_le_sum_ltfMaxAssign a B w u).2.trans_lt (not_le.mp hlt')))⟩
+      hnot ⟨false, fun u => decide_eq_false (not_le.mpr ((hbd u).2.trans_lt (not_le.mp hlt')))⟩
     exact ⟨by linarith, hlt⟩
-  · rintro ⟨hlow, hhigh⟩ ⟨_, hc⟩
-    have h12 : ltfEval a θ (ltfMinAssign a B w) = ltfEval a θ (ltfMaxAssign a B w) :=
+  · have h12 : ltfEval a θ (ltfMinAssign a B w) = ltfEval a θ (ltfMaxAssign a B w) :=
       (hc _).trans (hc _).symm
     simp only [ltfEval, decide_eq_decide] at h12
     exact not_le.mpr hhigh (h12.mpr (by linarith))
@@ -200,22 +183,15 @@ theorem forcedToAtMostOne_ltfEval_of_card_inter_le_one {ι : Type*} [Fintype ι]
     (a : ι → ℝ) (θ : ℝ) (B : Finset ι) (hcard : #(B ∩ ltfSupport a) ≤ 1) (w : ι → Bool) :
     ForcedToAtMostOne (ltfEval a θ) B w := by
   rcases (B ∩ ltfSupport a).eq_empty_or_nonempty with hempty | ⟨i₀, hi₀⟩
-  · refine Or.inl ⟨ltfEval a θ w, fun u => ?_⟩
-    simp only [ltfEval]; congr 2; refine sum_congr rfl fun i _ => ?_
-    by_cases hiB : i ∈ B
-    · have hi0 : a i = 0 := by_contra fun hne =>
-        notMem_empty i (hempty ▸ mem_inter.mpr ⟨hiB, (mem_ltfSupport a i).mpr hne⟩)
-      simp [hi0]
-    · simp [restrictUpdate, hiB]
-  · refine Or.inr ⟨i₀, (mem_inter.mp hi₀).1, fun u₁ u₂ hu => ?_⟩
-    simp only [ltfEval]; congr 2; refine sum_congr rfl fun i _ => ?_
-    by_cases hiB : i ∈ B
-    · by_cases hii₀ : i = i₀
-      · subst hii₀; simp [restrictUpdate, hiB, hu]
-      · have hi0 : a i = 0 := by_contra fun hne => (not_lt.mpr hcard)
-          (one_lt_card.mpr ⟨i, mem_inter.mpr ⟨hiB, (mem_ltfSupport a i).mpr hne⟩, i₀, hi₀, hii₀⟩)
-        simp [hi0]
-    · simp [restrictUpdate, hiB]
+  · exact Or.inl ⟨ltfEval a θ w, fun u => congrArg (fun s => decide (θ ≤ s))
+      (sum_congr rfl fun i _ =>
+        by grind [restrictUpdate, Finset.eq_empty_iff_forall_notMem.mp hempty i, mem_ltfSupport])⟩
+  · exact Or.inr ⟨i₀, (mem_inter.mp hi₀).1, fun u₁ u₂ hu => congrArg (fun s => decide (θ ≤ s))
+      (sum_congr rfl fun i _ => by
+        by_cases h : i ∈ B ∩ ltfSupport a
+        · rw [card_le_one.mp hcard i h i₀ hi₀]
+          simp [restrictUpdate, hu]
+        · grind [restrictUpdate, mem_ltfSupport])⟩
 
 /-- If `ltfEval a θ` is not forced to a function of at most one input outside `B` at `w`, then
 `2 ≤ #(B ∩ ltfSupport a)` and `ltfEval a θ` is not forced to a constant outside `B` at `w`. -/
@@ -245,70 +221,51 @@ theorem card_not_forcedToConst_ltfEval_le {ι : Type*} [Fintype ι] [DecidableEq
   let minSum (w : ι → Bool) : ℝ := ∑ j : ι, a j * (ltfMinAssign a B w j).toNat
   have hk_split (i : ι) : ltfWeightRank a i = kB i + k' i := by
     rw [ltfWeightRank, ← card_filter_add_card_filter_not (· ∈ B)]
-    exact congrArg₂ (· + ·) (congrArg card (ext fun _ => by simp [S, and_left_comm, and_comm]))
-      (congrArg card (ext fun _ => by simp [S, and_left_comm, and_comm]))
+    refine congrArg₂ (· + ·) ?_ ?_ <;>
+      exact congrArg card (ext fun _ => by simp [S, and_comm, and_left_comm])
   by_cases hcase : ∀ i ∈ B ∩ S, ltfWeightRank a i ≤ 2 * (k' i + 1)
-  · let aOut : ι → ℝ := fun j => if j ∈ B then 0 else a j
+  · let aOut (j : ι) : ℝ := if j ∈ B then 0 else a j
     let cB : ℝ := ∑ j : ι, if j ∈ B then a j * (decide (a j < 0)).toNat else 0
     have hmin_decomp (w : ι → Bool) : minSum w = cB + ∑ j : ι, aOut j * (w j).toNat := by
-      dsimp only [minSum, cB, aOut, ltfMinAssign, restrictUpdate]
-      rw [← sum_add_distrib]; refine sum_congr rfl fun j _ => ?_
-      by_cases hj : j ∈ B <;> simp [hj]
-    have hLO (i : ι) (_hi : i ∈ B ∩ S) (c : ℝ) :
-        (#{w : ι → Bool | c ≤ minSum w ∧ minSum w < c + |a i|} : ℝ) ≤
-          (2 : ℝ) ^ Fintype.card ι / Real.sqrt (k' i + 1) := by
-      have hrewrite := filter_congr (s := univ) fun w _ =>
-        show (c ≤ minSum w ∧ minSum w < c + |a i|) ↔
-          c - cB ≤ ∑ j : ι, aOut j * (w j).toNat ∧
-            (∑ j : ι, aOut j * (w j).toNat) < (c - cB) + |a i| by
-          simp only [hmin_decomp]
-          constructor <;> intro h <;> constructor <;> linarith
-      rw [hrewrite]
-      refine card_filter_sum_bool_Ico_le_two_pow_div_sqrt aOut
-        ({j ∈ S \ B | |a i| ≤ |a j|}) (c - cB) fun j hj => ?_
-      simp only [mem_filter, mem_sdiff] at hj; dsimp only [aOut]; simpa [hj.1.2] using hj.2
-    have hunion :
-        (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) B w} : ℝ) ≤
-          ∑ i ∈ B ∩ S, (2 : ℝ) ^ Fintype.card ι / Real.sqrt (k' i + 1) := by
-      rw [filter_congr fun w _ => not_forcedToConst_ltfEval_iff a θ B w]
-      exact card_filter_Ico_sum_le minSum (B ∩ S) (fun i => |a i|) _ hLO θ
-    refine hunion.trans ?_
-    rw [mul_sum, mul_sum]; refine sum_le_sum fun i hi => ?_
-    have hki_pos : (0 : ℝ) < (ltfWeightRank a i : ℝ) :=
-      Nat.cast_pos.mpr (one_le_ltfWeightRank (mem_inter.mp hi).2)
-    have hsqrt_le : Real.sqrt (ltfWeightRank a i) ≤ 2 * Real.sqrt (k' i + 1) := by
-      have hle : (ltfWeightRank a i : ℝ) ≤ (2 : ℝ) ^ 2 * ((k' i : ℝ) + 1) := by
-        cast_linarith [hcase i hi]
-      simpa [Real.sqrt_mul] using Real.sqrt_le_sqrt hle
-    rw [div_eq_mul_one_div]; refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    rwa [div_le_iff₀ (by positivity), mul_assoc, one_div_mul_eq_div, ← mul_div_assoc,
-      le_div_iff₀ (Real.sqrt_pos.mpr hki_pos), one_mul]
+      rw [← sum_add_distrib]
+      exact sum_congr rfl fun j _ => by
+        by_cases hj : j ∈ B <;> simp [aOut, ltfMinAssign, restrictUpdate, hj]
+    refine ((filter_congr fun w _ => not_forcedToConst_ltfEval_iff a θ B w) ▸
+      card_filter_Ico_sum_le minSum (B ∩ S) (fun i => |a i|)
+        (fun i => (2 : ℝ) ^ Fintype.card ι / Real.sqrt (k' i + 1)) (fun i _ c => by
+          simp_rw [hmin_decomp, ← sub_le_iff_le_add', ← lt_sub_iff_add_lt', ← sub_add_eq_add_sub]
+          exact card_filter_sum_bool_Ico_le_two_pow_div_sqrt aOut _ (c - cB) fun j hj => by
+            simpa [aOut, (mem_sdiff.mp (mem_filter.mp hj).1).2] using (mem_filter.mp hj).2)
+        θ).trans ?_
+    rw [mul_sum, mul_sum]
+    refine sum_le_sum fun i hi => ?_
+    rw [div_eq_mul_one_div]
+    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+    rw [mul_one_div, div_le_div_iff₀ (by positivity)
+      (Real.sqrt_pos.mpr (Nat.cast_pos.mpr (one_le_ltfWeightRank (mem_inter.mp hi).2))), one_mul]
+    simpa [Real.sqrt_mul] using Real.sqrt_le_sqrt
+      (show (ltfWeightRank a i : ℝ) ≤ 2 ^ 2 * ((k' i : ℝ) + 1) by cast_linarith [hcase i hi])
   · push Not at hcase
-    rcases hcase with ⟨i₀, hi₀, hgt⟩
+    obtain ⟨i₀, hi₀, hgt⟩ := hcase
     have hki₀_pos : 1 ≤ ltfWeightRank a i₀ := one_le_ltfWeightRank (mem_inter.mp hi₀).2
-    have hkB_ge : ltfWeightRank a i₀ ≤ 2 * kB i₀ := by have := hk_split i₀; omega
-    have hsum_ge : 1 ≤ 2 * ∑ j ∈ B ∩ S, (1 : ℝ) / Real.sqrt (ltfWeightRank a j) := by
-      let T₀ := (B ∩ S).filter fun j => |a i₀| ≤ |a j|
-      have hterm_ge : (kB i₀ : ℝ) / Real.sqrt (ltfWeightRank a i₀) ≤
-          ∑ j ∈ B ∩ S, (1 : ℝ) / Real.sqrt (ltfWeightRank a j) := calc
-        _ = ∑ _j ∈ T₀, (1 : ℝ) / Real.sqrt (ltfWeightRank a i₀) := by
-          rw [sum_const, nsmul_eq_mul, div_eq_mul_one_div]
-        _ ≤ ∑ j ∈ T₀, (1 : ℝ) / Real.sqrt (ltfWeightRank a j) := sum_le_sum fun j hj =>
-          one_div_le_one_div_of_le (Real.sqrt_pos.mpr (Nat.cast_pos.mpr
-            (one_le_ltfWeightRank (mem_inter.mp (mem_filter.mp hj).1).2)))
+    have hsplit := hk_split i₀
+    refine (show (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) B w} : ℝ) ≤
+        (2 : ℝ) ^ Fintype.card ι from mod_cast (card_filter_le univ _).trans_eq (by simp)).trans
+      (le_mul_of_one_le_right (by positivity) ?_)
+    calc (1 : ℝ) ≤ Real.sqrt (ltfWeightRank a i₀) :=
+          Real.one_le_sqrt.2 (Nat.one_le_cast.mpr hki₀_pos)
+      _ ≤ 2 * ((kB i₀ : ℝ) / Real.sqrt (ltfWeightRank a i₀)) := by
+          rw [← mul_div_assoc, le_div_iff₀ (by positivity), Real.mul_self_sqrt (by positivity)]
+          exact_mod_cast show ltfWeightRank a i₀ ≤ 2 * kB i₀ by omega
+      _ ≤ 2 * ∑ j ∈ B ∩ S, (1 : ℝ) / Real.sqrt (ltfWeightRank a j) := by
+          refine mul_le_mul_of_nonneg_left ?_ zero_le_two
+          rw [div_eq_mul_one_div, ← nsmul_eq_mul, ← sum_const]
+          exact (sum_le_sum fun j hj => one_div_le_one_div_of_le
+            (Real.sqrt_pos.mpr (Nat.cast_pos.mpr
+              (one_le_ltfWeightRank (mem_inter.mp (mem_filter.mp hj).1).2)))
             (Real.sqrt_le_sqrt
-              (Nat.cast_le.mpr (ltfWeightRank_le_of_abs_le a (mem_filter.mp hj).2)))
-        _ ≤ _ := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
-      have h1 : (1 : ℝ) ≤ Real.sqrt (ltfWeightRank a i₀) :=
-        Real.one_le_sqrt.2 (by exact_mod_cast hki₀_pos)
-      have h2 : Real.sqrt (ltfWeightRank a i₀) ≤
-          2 * ((kB i₀ : ℝ) / Real.sqrt (ltfWeightRank a i₀)) := by
-        rw [← mul_div_assoc, le_div_iff₀ (by positivity), Real.mul_self_sqrt (by positivity)]
-        exact_mod_cast hkB_ge
-      linarith
-    have htriv : (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) B w} : ℝ) ≤
-        (2 : ℝ) ^ Fintype.card ι := mod_cast (card_filter_le univ _).trans_eq (by simp)
-    exact htriv.trans (le_mul_of_one_le_right (by positivity) hsum_ge)
+              (Nat.cast_le.mpr (ltfWeightRank_le_of_abs_le a (mem_filter.mp hj).2)))).trans
+            (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity)
 
 /-- **Fixed-`B` LTF single-input non-forcing bound**: if `#(B ∩ ltfSupport a) < 2`, no input fails
 `ForcedToAtMostOne (ltfEval a θ) B`; otherwise the non-forcing count satisfies the same bound as
@@ -325,9 +282,9 @@ theorem card_not_forcedToAtMostOne_ltfEval_le {ι : Type*} [Fintype ι] [Decidab
   · exact (Nat.cast_le.mpr (card_le_card fun _ hw => mem_filter.mpr
       ⟨mem_univ _, (not_forcedToAtMostOne_ltfEval_imp (mem_filter.mp hw).2).2⟩)).trans
       (card_not_forcedToConst_ltfEval_le a θ B)
-  · rw [filter_false_of_mem (fun w _ =>
-      not_not.mpr (forcedToAtMostOne_ltfEval_of_card_inter_le_one a θ B (by omega) w)),
-      card_empty, Nat.cast_zero]
+  · simp only [filter_false_of_mem fun w _ => not_not.mpr
+      (forcedToAtMostOne_ltfEval_of_card_inter_le_one a θ B (by omega) w),
+      card_empty, Nat.cast_zero, le_refl]
 
 /-! ### Kane–Williams Gate and Wire Random Restriction Lemmas (Lemma 1.1 and Lemma 3.1) -/
 
@@ -341,24 +298,15 @@ private theorem sum_le_of_card_filter_le {Ω ι : Type*} [Fintype Ω] [Fintype �
       ∑ i ∈ ltfSupport a, if P ω i then (1 : ℝ) / Real.sqrt (ltfWeightRank a i) else 0)
     (hF : ∀ i ∈ ltfSupport a, (#{ω : Ω | P ω i} : ℝ) ≤ F) :
     ∑ ω, N ω ≤ (2 : ℝ) ^ Fintype.card ι * 2 * (F * (2 * Real.sqrt #(ltfSupport a))) := by
-  have hfreq : (∑ i ∈ ltfSupport a, (#{ω : Ω | P ω i} : ℝ) *
-      ((1 : ℝ) / Real.sqrt (ltfWeightRank a i))) ≤ F * (2 * Real.sqrt #(ltfSupport a)) := by
-    rcases (ltfSupport a).eq_empty_or_nonempty with hempty | ⟨i₀, hi₀⟩
-    · simp [hempty]
-    refine (sum_le_sum fun i hi => mul_le_mul_of_nonneg_right (hF i hi) (by positivity)).trans ?_
-    rw [← mul_sum]
-    exact mul_le_mul_of_nonneg_left (sum_one_div_sqrt_card_ge_le _ a)
-      ((Nat.cast_nonneg _).trans (hF i₀ hi₀))
-  calc ∑ ω, N ω
-      ≤ (2 : ℝ) ^ Fintype.card ι * 2 * ∑ ω : Ω, ∑ i ∈ ltfSupport a,
-          if P ω i then (1 : ℝ) / Real.sqrt (ltfWeightRank a i) else 0 := by
-        rw [mul_sum]; exact sum_le_sum fun ω _ => hN ω
-    _ = (2 : ℝ) ^ Fintype.card ι * 2 * ∑ i ∈ ltfSupport a,
-          (#{ω : Ω | P ω i} : ℝ) * ((1 : ℝ) / Real.sqrt (ltfWeightRank a i)) := by
-        rw [sum_comm]; congr 1
-        refine sum_congr rfl fun i _ => ?_
-        rw [← sum_filter, sum_const, nsmul_eq_mul]
-    _ ≤ _ := mul_le_mul_of_nonneg_left hfreq (by positivity)
+  refine ((sum_le_sum fun ω _ => hN ω).trans_eq (mul_sum _ _ _).symm).trans ?_
+  rw [sum_comm]
+  simp only [← sum_filter, sum_const, nsmul_eq_mul]
+  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+  rcases (ltfSupport a).eq_empty_or_nonempty with hempty | ⟨i₀, hi₀⟩
+  · simp [hempty]
+  · exact ((sum_le_sum fun i hi => mul_le_mul_of_nonneg_right (hF i hi) (by positivity)).trans_eq
+      (mul_sum _ _ _).symm).trans (mul_le_mul_of_nonneg_left (sum_one_div_sqrt_card_ge_le _ a)
+        ((Nat.cast_nonneg _).trans (hF i₀ hi₀)))
 
 /-- **Gate Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 1.1):
 for any family of live sets `B : Ω → Finset ι` such that every active coordinate
@@ -398,39 +346,28 @@ theorem sum_card_not_forcedToAtMostOne_ltfEval_le {Ω ι : Type*} [Fintype Ω] [
     have hb1 : (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ≤ p * (Fintype.card Ω : ℝ) :=
       (Nat.cast_le.mpr (card_le_card fun _ h =>
         mem_filter.mpr ⟨mem_univ _, (mem_filter.mp h).2.1⟩)).trans (hp1 i hi)
-    have hb2 :
-        (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ≤
-          (#S : ℝ) * p ^ 2 * (Fintype.card Ω : ℝ) := by
-      have hsub :
-          (univ.filter fun ω : Ω => i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)) ⊆
-            (S.erase i).biUnion fun j => univ.filter fun ω : Ω => i ∈ B ω ∧ j ∈ B ω := by
-        intro ω hω
-        simp only [mem_filter, mem_univ, true_and, mem_biUnion] at hω ⊢
-        obtain ⟨j, hj⟩ := card_pos.mp
-          (by rw [card_erase_of_mem (mem_inter.mpr ⟨hω.1, hi⟩)]; omega)
-        rw [mem_erase, mem_inter] at hj
-        exact ⟨j, mem_erase.mpr ⟨hj.1, hj.2.2⟩, hω.1, hj.2.1⟩
-      refine ((Nat.cast_le.mpr ((card_le_card hsub).trans card_biUnion_le)).trans_eq
-        (Nat.cast_sum _ _)).trans ((sum_le_sum fun j hj => hp2 i hi j hj).trans ?_)
-      rw [sum_const, nsmul_eq_mul, mul_assoc]
+    have hb2 : (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ≤
+        (#S : ℝ) * p ^ 2 * (Fintype.card Ω : ℝ) := by
+      refine (((Nat.cast_le.mpr ((card_le_card fun ω hω => by
+          obtain ⟨hiB, h2⟩ := (mem_filter.mp hω).2
+          obtain ⟨j, hj, hji⟩ := exists_mem_ne h2 i
+          exact mem_biUnion.mpr ⟨j, mem_erase.mpr ⟨hji, (mem_inter.mp hj).2⟩,
+            mem_filter.mpr ⟨mem_univ _, hiB, (mem_inter.mp hj).1⟩⟩).trans card_biUnion_le)).trans_eq
+        (Nat.cast_sum _ _)).trans (sum_le_sum fun j hj => hp2 i hi j hj)).trans ?_
+      simp only [sum_const, nsmul_eq_mul, mul_assoc]
       exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr card_erase_le) (by positivity)
     refine le_of_sq_le_sq ?_ (by positivity)
-    calc (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ^ 2
-        ≤ (p * (Fintype.card Ω : ℝ)) * ((#S : ℝ) * p ^ 2 * (Fintype.card Ω : ℝ)) := by
-          rw [sq]
-          gcongr
-      _ = (Real.sqrt #S * p * Real.sqrt p * (Fintype.card Ω : ℝ)) ^ 2 := by
-          rw [mul_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt hp0]
-          ring
+    rw [sq]
+    exact (mul_le_mul hb1 hb2 (by positivity) (by positivity)).trans_eq
+      (by simp only [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), Real.sq_sqrt hp0]; ring)
   refine (sum_le_of_card_filter_le a _ (fun ω i => i ∈ B ω ∧ 2 ≤ #(B ω ∩ ltfSupport a))
-    (fun ω => ?_) hpair_bound).trans_eq ?_
-  · refine (card_not_forcedToAtMostOne_ltfEval_le a θ (B ω)).trans_eq ?_
-    by_cases h2 : 2 ≤ #(B ω ∩ ltfSupport a)
-    · simp only [h2, and_true, ↓reduceIte]
-      rw [mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
+    (fun ω => (card_not_forcedToAtMostOne_ltfEval_le a θ (B ω)).trans_eq ?_)
+    hpair_bound).trans_eq ?_
+  · by_cases h2 : 2 ≤ #(B ω ∩ ltfSupport a)
+    · simp only [h2, and_true, ite_true, mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
     · simp [h2]
-  · have hS := Real.mul_self_sqrt (Nat.cast_nonneg (α := ℝ) #(ltfSupport a))
-    linear_combination (4 * (2 : ℝ) ^ Fintype.card ι * p * Real.sqrt p * (Fintype.card Ω : ℝ)) * hS
+  · linear_combination (4 * (2 : ℝ) ^ Fintype.card ι * p * Real.sqrt p * (Fintype.card Ω : ℝ)) *
+      Real.mul_self_sqrt (Nat.cast_nonneg (α := ℝ) #(ltfSupport a))
 
 /-! ### Block-partition random restriction corollaries -/
 

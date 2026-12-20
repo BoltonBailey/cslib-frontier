@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSharpScore
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Depth-two threshold circuits for Andreev's function with `(5/16 + o(1)) n ^ 2` gates
@@ -92,22 +89,20 @@ def andreevBlockCount (b m : ℕ) (w : BitString (2 ^ b + b * m)) (j : Fin b) : 
 
 /-- The block parities of an Andreev input are the parities of its block counts. -/
 theorem andreevParities_eq_blockParities (w : BitString (2 ^ b + b * m)) :
-    andreevParities b m w = blockParities b (andreevBlockCount b m w) := by
-  funext j
-  have h : #{t ∈ univ | w (andreevBlockVar b m j t) = true} = andreevBlockCount b m w j := by
-    rw [card_filter, andreevBlockCount]
-    exact sum_congr rfl fun t _ => by cases w (andreevBlockVar b m j t) <;> rfl
-  simp only [andreevParities, parity, parityOn, blockParities, h]
+    andreevParities b m w = blockParities b (andreevBlockCount b m w) := funext fun j => by
+  simp only [andreevParities, parity, parityOn, blockParities, card_filter, andreevBlockCount]
+  exact congrArg (fun n => decide (n % 2 = 1)) <| sum_congr rfl fun t _ => by cases w _ <;> rfl
 
 /-- Andreev's function reads the table at the parities of the block counts. -/
 theorem andreev_eq_andreevTable (w : BitString (2 ^ b + b * m)) :
-    andreev b m w = andreevTable b m w (blockParities b (andreevBlockCount b m w)) := by
-  rw [andreev_eq_table_parities, andreevParities_eq_blockParities]
+    andreev b m w = andreevTable b m w (blockParities b (andreevBlockCount b m w)) :=
+  (andreev_eq_table_parities b m w).trans (congrArg _ (andreevParities_eq_blockParities w))
 
 /-- Every block count is at most `m`. -/
 theorem andreevBlockCount_le (w : BitString (2 ^ b + b * m)) (j : Fin b) :
     andreevBlockCount b m w j ≤ m :=
-  (sum_le_sum (g := fun _ => 1) fun t _ => Bool.toNat_le _).trans (by simp)
+  (sum_le_sum (g := fun _ => 1) fun t _ => Bool.toNat_le _).trans_eq
+    (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one])
 
 /-- The integer weight vector on Andreev inputs with coefficient `a c` on table bit `c` and
 coefficient `β j` on every bit of block `j`. -/
@@ -129,11 +124,9 @@ theorem sum_andreevFormWeight_mul (a : BitString b → ℤ) (β : Fin b → ℤ)
       ∑ c, a c * (andreevTable b m w c).toNat + ∑ j, β j * andreevBlockCount b m w j := by
   rw [Fin.sum_univ_add, ← (BitString.equivFin b).sum_comp, ← finProdFinEquiv.sum_comp,
     Fintype.sum_prod_type]
-  congr 1
-  · simp [andreevFormWeight, andreevTable, andreevTableIndex]
-  · simp only [andreevFormWeight, Fin.addCases_right, Equiv.symm_apply_apply,
-      andreevBlockCount, Nat.cast_sum, mul_sum]
-    rfl
+  simp only [andreevFormWeight, andreevTable, andreevTableIndex, Fin.addCases_left,
+    Fin.addCases_right, Equiv.symm_apply_apply, andreevBlockCount, Nat.cast_sum, mul_sum]
+  rfl
 
 /-- `andreevFormWeight` is sign-coherent for Andreev's blocks when every block coefficient is
 `0` or `1`. -/
@@ -150,35 +143,32 @@ theorem interpretation_andreevFormWeight (a : BitString b → ℤ) (β : Fin b �
         (fun i => w (id i)) =
       decide (θ ≤ ∑ c, a c * (andreevTable b m w c).toNat +
         ∑ j, β j * andreevBlockCount b m w j) := by
-  unfold interpretation
-  rw [← sum_andreevFormWeight_mul (a := a) (β := β) w]
-  exact decide_eq_decide.mpr (by rw [← @Int.cast_le ℝ]; push_cast; rfl)
+  rw [interpretation, ← sum_andreevFormWeight_mul (a := a) (β := β) w]
+  dsimp only
+  exact decide_eq_decide.mpr (by norm_cast)
 
 /-! ### Staircases -/
 
 /-- Unit staircase: `∑_{j < L} [j + 1 ≤ q] = q` for `q ≤ L`. -/
 theorem sum_decide_succ_le {q L : ℕ} (h : q ≤ L) :
     ∑ j : Fin L, ((decide ((j : ℤ) + 1 ≤ q)).toNat : ℤ) = q := by
-  simpa using sum_sub_mul_decide_le (fun v : ℤ => v) (ℓ := 0) (u := q) (L := L) (by positivity)
-    (by simpa using h)
+  simpa only [zero_add, add_sub_cancel_left, one_mul, sub_zero] using
+    sum_sub_mul_decide_le (fun v : ℤ => v) (ℓ := 0) (u := q) (L := L) (Nat.cast_nonneg q)
+      (le_add_of_nonneg_of_le le_rfl (Nat.cast_le.mpr h))
 
 /-- Unit staircase with natural-number guards. -/
 theorem sum_decide_succ_le_nat {q L : ℕ} (h : q ≤ L) :
     ∑ j : Fin L, (decide (j.val + 1 ≤ q)).toNat = q := by
-  exact_mod_cast (show (∑ j : Fin L, ((decide (j.val + 1 ≤ q)).toNat : ℤ)) =
-      ∑ j : Fin L, ((decide ((j : ℤ) + 1 ≤ q)).toNat : ℤ) from
-    sum_congr rfl fun j _ => by
-      rw [decide_eq_decide.mpr (by omega : j.val + 1 ≤ q ↔ (j : ℤ) + 1 ≤ q)]).trans
-    (sum_decide_succ_le h)
+  exact_mod_cast (sum_congr rfl fun (j : Fin L) _ => congrArg (fun b : Bool => (b.toNat : ℤ)) <|
+    decide_eq_decide.mpr (by omega : j.val + 1 ≤ q ↔ (j : ℤ) + 1 ≤ q)).trans (sum_decide_succ_le h)
 
 /-- Square staircase: `∑_{j < L} (2 j + 1) [j + 1 ≤ u] = u ^ 2` for `u ≤ L`. -/
 theorem sum_square_steps {u L : ℕ} (h : u ≤ L) :
     ∑ j : Fin L, (2 * (j : ℤ) + 1) * (decide ((j : ℤ) + 1 ≤ u)).toNat = (u : ℤ) ^ 2 := by
-  have h0 := sum_sub_mul_decide_le (fun v : ℤ => v ^ 2) (ℓ := 0) (u := u) (L := L)
-    (by positivity) (by simpa using h)
-  rw [← show ∑ j : Fin L, (((j : ℤ) + 1) ^ 2 - (j : ℤ) ^ 2) * (decide ((j : ℤ) + 1 ≤ u)).toNat =
-      (u : ℤ) ^ 2 by simpa using h0]
-  exact sum_congr rfl fun _ _ => by ring
+  have h0 := sum_sub_mul_decide_le (fun v : ℤ => v ^ 2) (Nat.cast_nonneg u)
+    (le_add_of_nonneg_of_le le_rfl (Nat.cast_le.mpr h))
+  simp only [zero_add, zero_pow two_ne_zero] at h0
+  exact (sum_congr rfl fun _ _ => by ring).trans h0
 
 /-- **Odd-threshold ridge staircase** (preprint, Appendix A): if `⌈u / 2⌉ ≤ L`, then
 `r_κ(u) = ∑_{j < L} (κ - 8 (2 j + 1)) [2 j + 1 ≤ u]`; the ridge only changes at odd
@@ -188,12 +178,10 @@ theorem sum_ridge_steps (κ : ℤ) {u L : ℕ} (h : (u + 1) / 2 ≤ L) :
       (decide (2 * (j : ℤ) + 1 ≤ u)).toNat = andreevRidge κ u := by
   have h1 := sum_sub_mul_decide_le (fun v : ℤ => -8 * v ^ 2 + κ * v)
     (by omega : (0 : ℤ) ≤ ((u : ℤ) + 1) / 2) (by omega : ((u : ℤ) + 1) / 2 ≤ 0 + (L : ℤ))
-  simp only [zero_add, mul_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-    add_zero] at h1
-  rw [andreevRidge, ← h1]
-  refine sum_congr rfl fun j _ => ?_
-  rw [decide_eq_decide.mpr (by omega : (j : ℤ) + 1 ≤ ((u : ℤ) + 1) / 2 ↔ 2 * (j : ℤ) + 1 ≤ u)]
-  ring
+  simp only [zero_add, zero_pow two_ne_zero, mul_zero, add_zero] at h1
+  exact (sum_congr rfl fun j _ => by
+    rw [decide_eq_decide.mpr (by omega : 2 * (j : ℤ) + 1 ≤ u ↔ (j : ℤ) + 1 ≤ ((u : ℤ) + 1) / 2)]
+    ring).trans h1
 
 /-- **Gated staircase count.** Let `t < B` and `q ≤ L`, and let the levels `lev j ≥ 1` satisfy
 `lev j ≤ t ↔ j + 1 ≤ q`. Then the gates `[B + lev j ≤ t + B x]`, `j < L`, count `x · q`: they are
@@ -203,10 +191,10 @@ theorem sum_decide_big_le_add_mul {B t : ℤ} (x : Bool) {q L : ℕ} (lev : ℕ 
     ∑ j : Fin L, ((decide (B + lev j ≤ t + B * x.toNat)).toNat : ℝ) = x.toNat * q := by
   cases x
   · simp [show ∀ j : Fin L, ¬ B + lev j ≤ t from fun j => by linarith [hlev j]]
-  · simp only [Bool.toNat_true, Nat.cast_one, mul_one, one_mul]
-    exact_mod_cast (sum_congr rfl fun j _ =>
-      congrArg Bool.toNat (decide_eq_decide.mpr (by have := hiff j; omega))).trans
-      (sum_decide_succ_le_nat hq)
+  · simpa only [Bool.toNat_true, Nat.cast_one, mul_one, one_mul, add_comm t B,
+      add_le_add_iff_left, hiff] using
+      (mod_cast sum_decide_succ_le_nat hq :
+        ∑ j : Fin L, ((decide (j.val + 1 ≤ q)).toNat : ℝ) = q)
 
 /-! ### The bottom gates -/
 
@@ -307,45 +295,41 @@ section Forms
 
 variable {b m : ℕ} (x : BitString b → Bool) (s : Fin b → ℕ)
 
-private theorem sum_ite_mem_mul (S : Finset (Fin b)) :
-    ∑ j, (if j ∈ S then (1 : ℤ) else 0) * s j = ∑ j ∈ S, (s j : ℤ) := by
-  simp [sum_ite_mem]
-
 theorem andreevSharpForm_ridge (S : Finset (Fin b)) (j : Fin (andreevSharpRidgeLen b m S)) :
     andreevSharpForm (.inl ⟨S, j⟩) x s =
       ((2 * andreevSharpW b m x S + ∑ i ∈ S, s i : ℕ) : ℤ) := by
-  sum_ring [andreevSharpForm, andreevSharpTable, andreevSharpBlock, sum_ite_mem_mul,
-    andreevSharpW, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum]
+  simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, ite_mul, one_mul, zero_mul,
+    sum_ite_mem, univ_inter, andreevSharpW, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
+    Nat.cast_sum, mul_sum, mul_assoc, mul_comm ((parityOn S _).toNat : ℤ)]
 
 theorem andreevSharpForm_load (θ : Fin (andreevSharpRange b m)) :
     andreevSharpForm (m := m) (.inr (.inl θ)) x s = andreevSharpLoad b m x s := by
-  sum_ring [andreevSharpForm, andreevSharpTable, andreevSharpBlock, andreevSharpLoad,
-    Pi.one_apply, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum]
+  simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, andreevSharpLoad,
+    Pi.one_apply, one_mul, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum, mul_sum,
+    mul_assoc]
 
 theorem andreevSharpForm_square (i : Fin b) (ℓ : Fin m) :
     andreevSharpForm (.inr (.inr (.inl (i, ℓ)))) x s = s i := by
-  simp [andreevSharpForm, andreevSharpTable, andreevSharpBlock]
+  simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, Pi.zero_apply, zero_mul,
+    sum_const_zero, zero_add, ite_mul, one_mul, sum_ite_eq', mem_univ, ↓reduceIte]
 
 theorem andreevSharpForm_product (i : Fin b) (ℓ : Fin m) :
     andreevSharpForm (.inr (.inr (.inr (.inl (i, ℓ))))) x s =
       s i + andreevSharpBig b m * (x (Pi.single i true)).toNat := by
   simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, ite_mul,
-    zero_mul, one_mul, sum_ite_eq', mem_univ, ite_true]
-  ring
+    zero_mul, one_mul, sum_ite_eq', mem_univ, ↓reduceIte, add_comm]
 
 theorem andreevSharpForm_zero (j : Fin ((b * m + 1) / 2)) :
     andreevSharpForm (.inr (.inr (.inr (.inr (.inl j))))) x s =
       ∑ i, (s i : ℤ) + andreevSharpBig b m * (x 0).toNat := by
   simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, Pi.one_apply, one_mul,
-    ite_mul, zero_mul, sum_ite_eq', mem_univ, ite_true]
-  ring
+    ite_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte, add_comm]
 
 theorem andreevSharpForm_half (S : Finset (Fin b)) (j : Fin (#S * m / 2)) :
     andreevSharpForm (.inr (.inr (.inr (.inr (.inr ⟨S, j⟩))))) x s =
       ∑ i ∈ S, (s i : ℤ) + andreevSharpBig b m * (x 0).toNat := by
   simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, ite_mul,
-    zero_mul, one_mul, sum_ite_eq', mem_univ, ite_true, sum_ite_mem, univ_inter]
-  ring
+    zero_mul, one_mul, sum_ite_eq', mem_univ, ↓reduceIte, sum_ite_mem, univ_inter, add_comm]
 
 end Forms
 
@@ -355,24 +339,33 @@ section TopSum
 
 variable {b m : ℕ}
 
+private theorem card_mul_le (S : Finset (Fin b)) (m : ℕ) : #S * m ≤ b * m :=
+  Nat.mul_le_mul_right m ((card_le_univ S).trans_eq (Fintype.card_fin b))
+
+private theorem sum_le_card_mul (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) (S : Finset (Fin b)) :
+    ∑ i ∈ S, s i ≤ #S * m :=
+  (sum_le_sum fun i _ => hs i).trans_eq (by rw [sum_const, smul_eq_mul])
+
 /-- For nonempty `S`, `2 W_S ≤ N + 2 α |S|`: half of the nonzero addresses have `S · c` odd. -/
 theorem two_mul_andreevSharpW_le (x : BitString b → Bool) {S : Finset (Fin b)} (hS : S ≠ ∅) :
     2 * andreevSharpW b m x S ≤ 2 ^ b + 2 * andreevSharpAmp m * #S := by
   have hpar : 2 * ∑ c : BitString b, ((parityOn S c).toNat : ℝ) = 2 ^ b := by
-    simp [mul_sum, two_mul_toNat_parityOn, sum_sub_distrib, sum_chi, hS]
-  have h1 : andreevSharpW b m x S ≤ ∑ c, andreevSharpMult b m c * (parityOn S c).toNat :=
-    sum_le_sum fun c _ => by cases x c <;> simp
-  have h0 : ∑ c : BitString b, (if c = 0 then (0 : ℝ) else (parityOn S c).toNat) =
-      ∑ c : BitString b, ((parityOn S c).toNat : ℝ) :=
-    sum_congr rfl fun c _ => by split_ifs with hc <;> simp [hc, parityOn]
-  have h2 : ∑ c, (andreevSharpMult b m c : ℝ) * (parityOn S c).toNat =
-      ∑ c : BitString b, ((parityOn S c).toNat : ℝ) + andreevSharpAmp m * #S := by
-    have hε := oddForm_onSingles (1 : Fin b → ℝ) S
-    simp only [oddForm, Pi.one_apply, sum_const, nsmul_eq_mul, mul_one] at hε
-    simp only [cast_andreevSharpMult, add_mul, sum_add_distrib, ite_mul, zero_mul, one_mul,
-      mul_assoc, ← mul_sum, h0, hε]
+    simp only [mul_sum, two_mul_toNat_parityOn, sum_sub_distrib, sum_const, card_univ, BitString,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, mul_one, sum_chi, hS,
+      ↓reduceIte, sub_zero, Nat.cast_pow, Nat.cast_ofNat]
+  have h1 : (andreevSharpW b m x S : ℝ) ≤
+      ∑ c : BitString b, ((parityOn S c).toNat : ℝ) + andreevSharpAmp m * #S :=
+    (mod_cast sum_le_sum fun c _ => by cases x c <;> simp :
+      (andreevSharpW b m x S : ℝ) ≤
+        ∑ c, (andreevSharpMult b m c : ℝ) * (parityOn S c).toNat).trans_eq <| by
+      simpa only [cast_andreevSharpMult, add_mul, sum_add_distrib, ite_mul, zero_mul, one_mul,
+        mul_assoc, ← mul_sum, oddForm, Pi.one_apply, sum_const, nsmul_eq_mul, mul_one,
+        show ∀ c : BitString b, (if c = 0 then (0 : ℝ) else (parityOn S c).toNat) =
+          (parityOn S c).toNat from fun c => by split_ifs with hc <;> simp [hc, parityOn]] using
+        congrArg (∑ c : BitString b, ((parityOn S c).toNat : ℝ) + andreevSharpAmp m * ·)
+          (oddForm_onSingles (1 : Fin b → ℝ) S)
   exact_mod_cast
-    (by cast_linarith [h1] : (2 * andreevSharpW b m x S : ℝ) ≤ 2 ^ b + 2 * andreevSharpAmp m * #S)
+    (by linarith : (2 * (andreevSharpW b m x S : ℝ)) ≤ 2 ^ b + 2 * andreevSharpAmp m * #S)
 
 /-- The ridge family sums to `-∑_S r_S(2 W_S + t_S)`. -/
 theorem sum_topWeight_ridge (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
@@ -382,28 +375,25 @@ theorem sum_topWeight_ridge (x : BitString b → Bool) (s : Fin b → ℕ) (hs :
         (2 * andreevSharpW b m x S + ∑ i ∈ S, s i) : ℝ) := by
   rw [← sum_neg_distrib]
   refine sum_congr rfl fun S _ => ?_
-  set u := 2 * andreevSharpW b m x S + ∑ i ∈ S, s i
-  have hlen : (u + 1) / 2 ≤ andreevSharpRidgeLen b m S := by
-    rw [andreevSharpRidgeLen]
-    split_ifs with hS
-    · subst hS
-      simp [u, andreevSharpW, parityOn]
-    · have := two_mul_andreevSharpW_le (m := m) x hS
-      have : ∑ i ∈ S, s i ≤ #S * m := (sum_le_sum fun i _ => hs i).trans (by simp)
-      have : (2 * andreevSharpAmp m + m) * #S = 2 * andreevSharpAmp m * #S + #S * m := by ring
+  have hlen : (2 * andreevSharpW b m x S + ∑ i ∈ S, s i + 1) / 2 ≤ andreevSharpRidgeLen b m S :=
+    if hS : S = ∅ then by simp [hS, andreevSharpRidgeLen, andreevSharpW, parityOn]
+    else by
+      simp only [andreevSharpRidgeLen, hS, ↓reduceIte, add_mul, mul_comm m]
+      have := two_mul_andreevSharpW_le (m := m) x hS
+      have := sum_le_card_mul s hs S
       omega
-  rw [show ((2 * andreevSharpW b m x S : ℤ) + ((∑ i ∈ S, s i : ℕ) : ℤ)) = (u : ℤ) from by
-      push_cast [u]; ring, ← sum_ridge_steps (andreevSharpKappa b m S) hlen]
-  simp only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold, andreevSharpForm_ridge]
-  push_cast [u]
-  sum_ring
+  simpa only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold,
+    andreevSharpForm_ridge, ← sum_neg_distrib, Int.cast_sum, Int.cast_sub, Int.cast_mul,
+    Int.cast_add, Int.cast_ofNat, Int.cast_natCast, Int.cast_one, Nat.cast_add, Nat.cast_mul,
+    Nat.cast_ofNat, ← neg_mul, neg_sub] using
+    congrArg (fun z : ℤ => -(z : ℝ)) (sum_ridge_steps (andreevSharpKappa b m S) hlen)
 
 private theorem sum_neg_pow_square {b u L : ℕ} (h : u ≤ L) :
     ∑ j : Fin L, ((-(2 ^ (b - 1) * (2 * (j : ℤ) + 1)) : ℤ) : ℝ) *
       (decide ((j : ℤ) + 1 ≤ u)).toNat = -(2 ^ (b - 1) * (u : ℝ) ^ 2) := by
-  rw [← show (∑ j : Fin L, ((2 * (j : ℤ) + 1) * (decide ((j : ℤ) + 1 ≤ u)).toNat : ℝ)) =
-      (u : ℝ) ^ 2 by exact_mod_cast sum_square_steps h, mul_sum, ← sum_neg_distrib]
-  exact sum_congr rfl fun _ _ => by push_cast; ring
+  simpa only [Int.cast_sum, Int.cast_neg, Int.cast_mul, Int.cast_pow, Int.cast_ofNat,
+    Int.cast_natCast, mul_sum, ← sum_neg_distrib, neg_mul, mul_assoc] using
+    congrArg (fun z : ℤ => -(2 ^ (b - 1) * (z : ℝ))) (sum_square_steps h)
 
 /-- The load family sums to `-2 ^ (b - 1) w ^ 2`. -/
 theorem sum_topWeight_load (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
@@ -411,8 +401,8 @@ theorem sum_topWeight_load (x : BitString b → Bool) (s : Fin b → ℕ) (hs : 
       (andreevSharpTopWeight b m (.inr (.inl θ)) : ℝ) *
         (andreevSharpGate (.inr (.inl θ)) x s).toNat =
       -(2 ^ (b - 1) * (andreevSharpLoad b m x s : ℝ) ^ 2) := by
-  simpa [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold, andreevSharpForm_load]
-    using sum_neg_pow_square (b := b) (andreevSharpLoad_le x s hs)
+  simpa only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold,
+    andreevSharpForm_load] using sum_neg_pow_square (b := b) (andreevSharpLoad_le x s hs)
 
 /-- The square family sums to `-2 ^ (b - 1) ∑_i s_i ^ 2`. -/
 theorem sum_topWeight_square (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
@@ -421,26 +411,20 @@ theorem sum_topWeight_square (x : BitString b → Bool) (s : Fin b → ℕ) (hs 
         (andreevSharpGate (.inr (.inr (.inl p))) x s).toNat =
       -(2 ^ (b - 1) * ∑ i, (s i : ℝ) ^ 2) := by
   rw [Fintype.sum_prod_type, mul_sum, ← sum_neg_distrib]
-  refine sum_congr rfl fun i _ => ?_
-  simpa [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold, andreevSharpForm_square]
-    using sum_neg_pow_square (b := b) (hs i)
+  exact sum_congr rfl fun i _ => by
+    simpa only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold,
+      andreevSharpForm_square] using sum_neg_pow_square (b := b) (hs i)
 
-private theorem big_gt (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) (S : Finset (Fin b)) :
-    ∑ i ∈ S, (s i : ℤ) < andreevSharpBig b m := by
-  have h : ∑ i ∈ S, s i ≤ b * m :=
-    (sum_le_sum_of_subset (subset_univ S)).trans ((sum_le_sum fun i _ => hs i).trans (by simp))
-  have : (0 : ℤ) < 2 ^ b := by positivity
-  rw [andreevSharpBig, ← Nat.cast_sum]
-  linarith [show ((∑ i ∈ S, s i : ℕ) : ℤ) ≤ b * m by exact_mod_cast h]
-
-private theorem sum_const_mul_gated {L : ℕ} (w : ℝ) (gate : Fin L → Bool) (B t : ℤ)
+private theorem sum_const_mul_gated {L : ℕ} (w : ℤ) {t : ℕ} (ht : t ≤ b * m)
     (x : Bool) (q : ℕ) (lev : ℕ → ℤ)
-    (hgate : ∀ j : Fin L, gate j = decide (B + lev j ≤ t + B * x.toNat))
-    (hlev : ∀ j, 1 ≤ lev j) (htB : t < B) (hq : q ≤ L)
-    (hiff : ∀ j, lev j ≤ t ↔ j + 1 ≤ q) :
-    ∑ j : Fin L, w * (gate j).toNat = w * (x.toNat * q) := by
-  rw [← mul_sum, show (∑ j : Fin L, ((gate j).toNat : ℝ)) = x.toNat * q from by
-    simp_rw [hgate]; exact sum_decide_big_le_add_mul x lev hlev htB hq hiff]
+    (hlev : ∀ j, 1 ≤ lev j) (hq : q ≤ L) (hiff : ∀ j, lev j ≤ t ↔ j + 1 ≤ q) :
+    ∑ j : Fin L, (w : ℝ) *
+      (decide (andreevSharpBig b m + lev j ≤ (t : ℤ) + andreevSharpBig b m * x.toNat)).toNat =
+      (w : ℝ) * x.toNat * q := by
+  have htB : (t : ℤ) < andreevSharpBig b m := by
+    rw [andreevSharpBig]
+    exact_mod_cast (ht.trans (Nat.le_add_left _ (2 ^ b))).trans_lt (Nat.lt_add_of_pos_right two_pos)
+  rw [← mul_sum, mul_assoc, sum_decide_big_le_add_mul x lev hlev htB hq hiff]
 
 /-- The product family sums to `-2 N (1 + α) ∑_i x_{e_i} s_i`. -/
 theorem sum_topWeight_product (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
@@ -451,14 +435,12 @@ theorem sum_topWeight_product (x : BitString b → Bool) (s : Fin b → ℕ) (hs
         ∑ i, ((x (Pi.single i true)).toNat : ℝ) * s i) := by
   rw [Fintype.sum_prod_type, mul_sum, ← sum_neg_distrib]
   refine sum_congr rfl fun i _ => ?_
-  simpa only [andreevSharpTopWeight, Int.cast_neg, Int.cast_mul, Int.cast_ofNat, Int.cast_pow,
-    Int.cast_add, Int.cast_one, Int.cast_natCast, neg_mul] using
-    (sum_const_mul_gated (-(2 * 2 ^ b * (1 + (andreevSharpAmp m : ℝ))))
-      (fun ℓ : Fin m => andreevSharpGate (.inr (.inr (.inr (.inl (i, ℓ))))) x s)
-      (andreevSharpBig b m) (s i) (x (Pi.single i true)) (s i) (fun j => (j : ℤ) + 1)
-      (fun _ => by simp only [andreevSharpGate, andreevSharpThreshold, andreevSharpForm_product,
-        add_assoc])
-      (fun _ => by omega) (by simpa using big_gt s hs {i}) (hs i) fun _ => by omega).trans (by ring)
+  simp only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold,
+    andreevSharpForm_product, add_assoc]
+  rw [sum_const_mul_gated (b := b) (m := m) _ ((hs i).trans (Nat.le_mul_of_pos_left m i.pos))
+    _ _ (fun j => (j : ℤ) + 1) (fun _ => by omega) (hs i) fun _ => by omega]
+  push_cast
+  ring
 
 /-- The odd zero-address family sums to `-(R + 4) N x_0 ⌈σ / 2⌉`. -/
 theorem sum_topWeight_zero (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
@@ -467,18 +449,14 @@ theorem sum_topWeight_zero (x : BitString b → Bool) (s : Fin b → ℕ) (hs : 
         (andreevSharpGate (.inr (.inr (.inr (.inr (.inl j))))) x s).toNat =
       -((andreevSharpRange b m + 4) * 2 ^ b * ((x 0).toNat : ℝ) *
         (((∑ i, s i) + 1) / 2 : ℕ)) := by
-  have hσ : ∑ i, s i ≤ b * m := (sum_le_sum fun i _ => hs i).trans (by simp)
-  simpa only [andreevSharpTopWeight, Int.cast_neg, Int.cast_mul, Int.cast_add, Int.cast_natCast,
-    Int.cast_ofNat, Int.cast_pow, neg_mul] using
-    (sum_const_mul_gated (-(((andreevSharpRange b m : ℝ) + 4) * 2 ^ b))
-      (fun j : Fin ((b * m + 1) / 2) =>
-        andreevSharpGate (.inr (.inr (.inr (.inr (.inl j))))) x s)
-      (andreevSharpBig b m) ((∑ i, s i : ℕ) : ℤ) (x 0) (((∑ i, s i) + 1) / 2)
-      (fun j => 2 * (j : ℤ) + 1)
-      (fun _ => by simp only [andreevSharpGate, andreevSharpThreshold, andreevSharpForm_zero,
-        add_assoc, Nat.cast_sum])
-      (fun _ => by omega) (by simpa using big_gt s hs univ)
-      (Nat.div_le_div_right (by omega)) fun _ => by omega).trans (by ring)
+  have hσ := (sum_le_card_mul s hs univ).trans_eq (by rw [card_univ, Fintype.card_fin])
+  simp only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold, andreevSharpForm_zero,
+    add_assoc, ← Nat.cast_sum]
+  rw [sum_const_mul_gated (b := b) (m := m) _ hσ (x 0) (((∑ i, s i) + 1) / 2)
+    (fun j => 2 * (j : ℤ) + 1) (fun _ => by omega) (Nat.div_le_div_right (by omega))
+    fun _ => by omega]
+  push_cast
+  ring
 
 /-- The half family sums to `∑_S (4 (R + 4) - [S = univ] (R + 4) N) x_0 ⌊t_S / 2⌋`. -/
 theorem sum_topWeight_half (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
@@ -487,23 +465,15 @@ theorem sum_topWeight_half (x : BitString b → Bool) (s : Fin b → ℕ) (hs : 
         (andreevSharpGate (.inr (.inr (.inr (.inr (.inr ⟨S, j⟩))))) x s).toNat =
       ∑ S, (4 * ((andreevSharpRange b m : ℝ) + 4) -
         if S = univ then ((andreevSharpRange b m : ℝ) + 4) * 2 ^ b else 0) *
-          ((x 0).toNat : ℝ) * ((∑ i ∈ S, s i) / 2 : ℕ) := by
-  refine sum_congr rfl fun S _ => ?_
-  have ht : ∑ i ∈ S, s i ≤ #S * m := (sum_le_sum fun i _ => hs i).trans (by simp)
-  simpa only [andreevSharpTopWeight, Int.cast_sub, Int.cast_mul, Int.cast_add, Int.cast_natCast,
-    Int.cast_ofNat, mul_assoc] using
-    (sum_const_mul_gated
-      (4 * ((andreevSharpRange b m : ℝ) + 4) -
-        ((if S = univ then (andreevSharpRange b m + 4) * 2 ^ b else 0 : ℕ) : ℝ))
-      (fun j : Fin (#S * m / 2) =>
-        andreevSharpGate (.inr (.inr (.inr (.inr (.inr ⟨S, j⟩))))) x s)
-      (andreevSharpBig b m) ((∑ i ∈ S, s i : ℕ) : ℤ) (x 0) ((∑ i ∈ S, s i) / 2)
-      (fun j => 2 * ((j : ℤ) + 1))
-      (fun _ => by simp only [andreevSharpGate, andreevSharpThreshold, andreevSharpForm_half,
-        Nat.cast_sum])
-      (fun _ => by omega) (by simpa using big_gt s hs S) (Nat.div_le_div_right ht)
-      (fun _ => by omega)).trans
-      (by by_cases hS : S = univ <;> simp [hS])
+          ((x 0).toNat : ℝ) * ((∑ i ∈ S, s i) / 2 : ℕ) :=
+  sum_congr rfl fun S _ => by
+    simp only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold,
+      andreevSharpForm_half, ← Nat.cast_sum]
+    rw [sum_const_mul_gated (b := b) (m := m) _ ((sum_le_card_mul s hs S).trans (card_mul_le S m))
+      (x 0) ((∑ i ∈ S, s i) / 2) (fun j => 2 * ((j : ℤ) + 1)) (fun _ => by omega)
+      (Nat.div_le_div_right (sum_le_card_mul s hs S)) fun _ => by omega]
+    push_cast
+    rfl
 
 /-- **Half counts**: `4 ∑_S ⌊t_S / 2⌋ = N σ - N [p ≠ 0]`, the identity behind
 `x_0 [p = 0] = x_0 - x_0 σ + (4 / N) ∑_S x_0 ⌊t_S / 2⌋` (preprint, Appendix A). -/
@@ -513,20 +483,15 @@ theorem four_mul_sum_half (s : Fin b → ℕ) :
   have hdiv (S : Finset (Fin b)) : 2 * (((∑ i ∈ S, s i) / 2 : ℕ) : ℝ) =
       oddForm (onSingles fun i => (s i : ℝ)) S -
         oddForm (fun c => if c = blockParities b s then 1 else 0) S := by
-    rw [oddForm_onSingles, show oddForm (fun c => if c = blockParities b s then (1 : ℝ) else 0) S =
-        (parityOn S (blockParities b s)).toNat by simp [oddForm],
+    rw [oddForm_onSingles]
+    simp only [oddForm, ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte,
       ← sum_mod_two_eq_toNat_parityOn, ← Nat.cast_sum]
-    linarith [show 2 * (((∑ i ∈ S, s i) / 2 : ℕ) : ℝ) + (((∑ i ∈ S, s i) % 2 : ℕ) : ℝ) =
-      ((∑ i ∈ S, s i : ℕ) : ℝ) by exact_mod_cast Nat.div_add_mod (∑ i ∈ S, s i) 2]
-  have h4 : 4 * ∑ S : Finset (Fin b), (((∑ i ∈ S, s i) / 2 : ℕ) : ℝ) =
-      2 * ∑ S, oddForm (onSingles fun i => (s i : ℝ)) S -
-        2 * ∑ S, oddForm (fun c => if c = blockParities b s then 1 else 0) S := by
-    rw [← mul_sub, ← sum_sub_distrib, show (4 : ℝ) = 2 * 2 by norm_num, mul_assoc, mul_sum]
-    simp_rw [hdiv]
-  rw [h4, two_mul_sum_oddForm, two_mul_sum_oddForm, Fintype.card_fin, onSingles_zero,
-    show ∑ c, onSingles (fun i => (s i : ℝ)) c = ∑ i, (s i : ℝ) from by
-      simpa using sum_onSingles_mul (fun i => (s i : ℝ)) fun _ => 1]
-  simp [eq_comm (a := (0 : BitString b))]
+    exact eq_sub_of_add_eq (mod_cast Nat.div_add_mod (∑ i ∈ S, s i) 2)
+  rw [show (4 : ℝ) = 2 * 2 by norm_num, mul_assoc, mul_sum, sum_congr rfl fun S _ => hdiv S,
+    sum_sub_distrib, mul_sub, two_mul_sum_oddForm, two_mul_sum_oddForm, Fintype.card_fin,
+    onSingles_zero, sub_zero, show ∑ c, onSingles (fun i => (s i : ℝ)) c = ∑ i, (s i : ℝ) from by
+      simpa only [mul_one] using sum_onSingles_mul (fun i => (s i : ℝ)) fun _ => 1]
+  simp only [sum_ite_eq', mem_univ, ↓reduceIte, eq_comm (a := (0 : BitString b))]
 
 /-- The affine part of the top sum. -/
 theorem cast_andreevSharpTopAffine (x : BitString b → Bool) (s : Fin b → ℕ) :
@@ -536,63 +501,44 @@ theorem cast_andreevSharpTopAffine (x : BitString b → Bool) (s : Fin b → ℕ
         4 * 2 ^ b * (∑ c, if c = 0 then 0 else tableVal x c) +
         2 * 2 ^ b * ((andreevSharpAmp m : ℝ) ^ 2 + 1) * (∑ i, tableVal x (Pi.single i true)) +
         2 * andreevSharpAmp m * 2 ^ b * ∑ i, (s i : ℝ) := by
-  have hE : ∑ c, (if IsSingle c then (1 : ℝ) else 0) * tableVal x c =
-      ∑ i, tableVal x (Pi.single i true) := by
-    simp_rw [ite_isSingle_eq_onSingles]
-    simp [sum_onSingles_mul]
-  have htab (c : BitString b) : (andreevSharpTopTable b m c : ℝ) * (x c).toNat =
-      ((if c = 0 then ((andreevSharpRange b m : ℝ) + 4) * 2 ^ b * tableVal x c else 0) -
-        4 * 2 ^ b * (if c = 0 then 0 else tableVal x c)) +
-        2 * 2 ^ b * ((andreevSharpAmp m : ℝ) ^ 2 + 1) *
-          ((if IsSingle c then (1 : ℝ) else 0) * tableVal x c) := by
-    simp only [andreevSharpTopTable, Int.cast_add, Int.cast_ite, Int.cast_mul, Int.cast_natCast,
-      Int.cast_ofNat, Int.cast_pow, Int.cast_neg, Int.cast_one]
-    by_cases h0 : c = 0
-    · simp [h0, not_isSingle_zero, tableVal]
-    · by_cases hu : IsSingle c
-      · simp [h0, hu, tableVal]; ring
-      · simp [h0, hu, tableVal]
-  push_cast
-  simp only [htab, sum_add_distrib, sum_sub_distrib, ← mul_sum, hE, sum_ite_eq', mem_univ,
-    ite_true, andreevSharpTopBlock]
-  push_cast; ring
+  have h1 : ∑ i, tableVal x (Pi.single i true) =
+      ∑ c, (if IsSingle c then (1 : ℝ) else 0) * tableVal x c := by
+    simpa only [Pi.one_apply, one_mul, ite_isSingle_eq_onSingles] using
+      (sum_onSingles_mul (1 : Fin b → ℝ) (tableVal x)).symm
+  push_cast [andreevSharpTopTable, andreevSharpTopBlock]
+  rw [h1, show ((andreevSharpRange b m : ℝ) + 4) * 2 ^ b * tableVal x 0 =
+      ∑ c : BitString b,
+        if c = 0 then ((andreevSharpRange b m : ℝ) + 4) * 2 ^ b * tableVal x c else 0 by
+      simp only [sum_ite_eq', mem_univ, ↓reduceIte],
+    mul_sum, mul_sum, ← sum_sub_distrib, ← sum_add_distrib, ← mul_sum]
+  refine congrArg (· + _) (sum_congr rfl fun c _ => ?_)
+  simp only [tableVal]
+  split_ifs <;> ring
 
 /-- **The top sum is `2 N - P`**: on block counts at most `m`, the weighted sum read by the top
 gate equals `2 · 2 ^ b` minus the sharper score. -/
 theorem andreevSharpTopSum_eq (x : BitString b → Bool) (s : Fin b → ℕ) (hs : ∀ i, s i ≤ m) :
     andreevSharpTopSum b m x s = 2 * 2 ^ b - andreevSharpScore b m x s := by
-  rw [andreevSharpTopSum, Fintype.sum_sum_type, Fintype.sum_sigma, Fintype.sum_sum_type,
-    Fintype.sum_sum_type, Fintype.sum_sum_type, Fintype.sum_sum_type, Fintype.sum_sigma,
-    sum_topWeight_ridge x s hs, sum_topWeight_load x s hs, sum_topWeight_square x s hs,
-    sum_topWeight_product x s hs, sum_topWeight_zero x s hs, sum_topWeight_half x s hs,
-    cast_andreevSharpTopAffine]
-  have hsplit : ∑ S : Finset (Fin b), (4 * ((andreevSharpRange b m : ℝ) + 4) -
-      if S = univ then ((andreevSharpRange b m : ℝ) + 4) * 2 ^ b else 0) *
-        ((x 0).toNat : ℝ) * (((∑ i ∈ S, s i) / 2 : ℕ) : ℝ) =
-      ((andreevSharpRange b m : ℝ) + 4) * ((x 0).toNat : ℝ) *
-          (4 * ∑ S : Finset (Fin b), (((∑ i ∈ S, s i) / 2 : ℕ) : ℝ)) -
-        ((andreevSharpRange b m : ℝ) + 4) * 2 ^ b * ((x 0).toNat : ℝ) *
-          (((∑ i, s i) / 2 : ℕ) : ℝ) := by
-    sum_ring [sub_mul, ite_mul, zero_mul, sum_ite_eq', mem_univ, ite_true]
-  have hpow (X : ℝ) (h0 : b = 0 → X = 0) : (2 : ℝ) ^ (b - 1) * X = 2 ^ b / 2 * X := by
+  rw [andreevSharpTopSum, cast_andreevSharpTopAffine]
+  simp only [Fintype.sum_sum_type, Fintype.sum_sigma, sum_topWeight_ridge x s hs,
+    sum_topWeight_load x s hs, sum_topWeight_square x s hs, sum_topWeight_product x s hs,
+    sum_topWeight_zero x s hs, sum_topWeight_half x s hs, sub_mul, ite_mul, zero_mul,
+    sum_sub_distrib, sum_ite_eq', mem_univ, ↓reduceIte, ← mul_sum]
+  have hpow : (2 : ℝ) ^ (b - 1) * (andreevSharpLoad b m x s : ℝ) ^ 2 =
+      2 ^ b / 2 * ((andreevSharpLoad b m x s : ℝ) ^ 2 + ∑ i, (s i : ℝ) ^ 2) -
+        (2 : ℝ) ^ (b - 1) * ∑ i, (s i : ℝ) ^ 2 := eq_sub_of_add_eq <| by
+    rw [← mul_add]
     rcases Nat.eq_zero_or_pos b with rfl | hb
-    · simp [h0 rfl]
-    · have h2 : (2 : ℝ) ^ (b - 1) = 2 ^ b / 2 := by
-        rw [eq_div_iff two_ne_zero, ← pow_succ, Nat.sub_add_cancel hb]
-      rw [h2]
-  have hp1 := hpow ((andreevSharpLoad b m x s : ℝ) ^ 2) fun hb => by
-    subst hb
-    have : andreevSharpLoad 0 m x s = 0 := by
-      simpa [andreevSharpRange] using andreevSharpLoad_le x s hs
-    simp [this]
-  have hp2 := hpow (∑ i, (s i : ℝ) ^ 2) fun hb => by
-    subst hb
-    simp
-  rw [hsplit, hp1, hp2, four_mul_sum_half s, andreevSharpScore]
+    · simp [Nat.eq_zero_of_le_zero (by simpa [andreevSharpRange] using andreevSharpLoad_le x s hs)]
+    · rw [show (2 : ℝ) ^ (b - 1) = 2 ^ b / 2 from
+        (eq_div_iff two_ne_zero).mpr (by rw [← pow_succ, Nat.sub_add_cancel hb])]
+  have hσ : ((((∑ i, s i) + 1) / 2 : ℕ) : ℝ) =
+      (∑ i, (s i : ℝ)) - (((∑ i, s i) / 2 : ℕ) : ℝ) :=
+    eq_sub_of_add_eq (mod_cast (by omega : ((∑ i, s i) + 1) / 2 + (∑ i, s i) / 2 = ∑ i, s i))
+  rw [mul_assoc (4 : ℝ), mul_assoc (4 : ℝ), mul_left_comm (4 : ℝ), four_mul_sum_half s,
+    andreevSharpScore, hσ, hpow]
   simp only [tableVal]
-  linear_combination -((andreevSharpRange b m : ℝ) + 4) * 2 ^ b * ((x 0).toNat : ℝ) *
-    (by exact_mod_cast (by omega : ((∑ i, s i) + 1) / 2 + (∑ i, s i) / 2 = ∑ i, s i) :
-      ((((∑ i, s i) + 1) / 2 : ℕ) : ℝ) + (((∑ i, s i) / 2 : ℕ) : ℝ) = ∑ i, (s i : ℝ))
+  ring
 
 end TopSum
 
@@ -637,27 +583,22 @@ theorem eval_andreevSharpCircuit (w : BitString (2 ^ b + b * m)) (o : Fin 1) :
       decide (2 * 2 ^ b ≤
         andreevSharpTopSum b m (andreevTable b m w) (andreevBlockCount b m w)) := by
   rw [andreevSharpCircuit, eval_depthTwoInputs]
-  simp only [interpretation_andreevSharpBottomOp]
-  refine congrArg (decide <| 2 * 2 ^ b ≤ ·) ?_
-  rw [andreevSharpTopSum, ← (Fintype.equivFin (AndreevSharpIndex b m)).symm.sum_comp]
-  refine congrArg (_ + ·) ?_
-  unfold andreevSharpTopInput
-  exact_mod_cast sum_andreevFormWeight_mul (andreevSharpTopTable b m)
-    (fun _ => andreevSharpTopBlock b m) w
+  simp only [interpretation_andreevSharpBottomOp, andreevSharpTopSum,
+    ← (Fintype.equivFin (AndreevSharpIndex b m)).symm.sum_comp, andreevSharpTopInput]
+  exact congrArg (decide <| 2 * 2 ^ b ≤ _ + ·) <|
+    mod_cast sum_andreevFormWeight_mul _ _ w
 
 /-- **`andreevSharpCircuit b m` computes Andreev's function** on every input (preprint,
 Theorem 5). -/
 theorem computes_andreevSharpCircuit (b m : ℕ) :
-    (andreevSharpCircuit b m).Computes interpretation (single (andreev b m)) := by
-  intro w; funext o
-  rw [eval_andreevSharpCircuit, single_apply, andreevSharpTopSum_eq _ _ (andreevBlockCount_le w),
-    andreev_eq_andreevTable]
-  have hm := andreevSharpScore_margin (andreevTable b m w) (andreevBlockCount b m w)
-    (andreevBlockCount_le w)
-  have : (0 : ℝ) < 2 ^ b := by positivity
-  cases hx : andreevTable b m w (blockParities b (andreevBlockCount b m w))
-  · simp; linarith [hm.1 hx]
-  · simp; linarith [hm.2 hx]
+    (andreevSharpCircuit b m).Computes interpretation (single (andreev b m)) :=
+  fun w => funext fun _ => by
+    rw [eval_andreevSharpCircuit, single_apply, andreevSharpTopSum_eq _ _ (andreevBlockCount_le w),
+      andreev_eq_andreevTable]
+    have hm := andreevSharpScore_margin (andreevTable b m w) _ (andreevBlockCount_le w)
+    cases hx : andreevTable b m w (blockParities b (andreevBlockCount b m w))
+    · exact decide_eq_false (not_le.mpr (by linarith [hm.1 hx, (by positivity : (0 : ℝ) < 2 ^ b)]))
+    · exact decide_eq_true (by linarith [hm.2 hx, (pow_nonneg zero_le_two b : (0 : ℝ) ≤ 2 ^ b)])
 
 /-- The circuit has depth at most `2`. -/
 theorem depth_andreevSharpCircuit_le (b m : ℕ) : (andreevSharpCircuit b m).depth ≤ 2 :=
@@ -677,22 +618,19 @@ section Count
 private theorem two_mul_ridgeLen_add_half (b m : ℕ) (S : Finset (Fin b)) :
     2 * (andreevSharpRidgeLen b m S + #S * m / 2) =
       (if S = ∅ then 0 else 2 ^ b) + 2 * (andreevSharpAmp m + m) * #S := by
-  rw [andreevSharpRidgeLen]
-  split_ifs with hS
-  · subst hS; simp
+  by_cases hS : S = ∅
+  · simp [hS, andreevSharpRidgeLen]
   · obtain ⟨i, -⟩ := ne_empty_iff_nonempty.mp hS
-    rw [show 2 ^ b = 2 * 2 ^ (b - 1) by rw [← pow_succ', Nat.sub_add_cancel i.pos],
-      show (2 * andreevSharpAmp m + m) * #S = 2 * (andreevSharpAmp m * #S) + #S * m by ring,
-      show 2 * (andreevSharpAmp m + m) * #S = 2 * (andreevSharpAmp m * #S) + 2 * (#S * m) by ring]
+    have : 2 ^ b = 2 * 2 ^ (b - 1) := by rw [← pow_succ', Nat.sub_add_cancel i.pos]
+    simp only [andreevSharpRidgeLen, hS, ↓reduceIte, add_mul, mul_add, mul_assoc, mul_comm m #S]
     omega
 
 /-- The two halved terms of the gate count are even. -/
 private theorem andreevSharp_count_even (b m : ℕ) :
     2 ^ b * (2 ^ b - 1) % 2 = 0 ∧ b * 2 ^ b * (m + andreevSharpAmp m) % 2 = 0 :=
-  ⟨Nat.even_iff.mp (Nat.even_mul_pred_self _), by
-    rcases Nat.eq_zero_or_pos b with rfl | hb
-    · simp
-    · exact Nat.even_iff.mp (((Nat.even_pow.mpr ⟨even_two, hb.ne'⟩).mul_left b).mul_right _)⟩
+  ⟨Nat.even_iff.mp (Nat.even_mul_pred_self _),
+    b.eq_zero_or_pos.elim (fun hb => by simp [hb]) fun hb =>
+      Nat.even_iff.mp (((Nat.even_pow.mpr ⟨even_two, hb.ne'⟩).mul_left b).mul_right _)⟩
 
 /-- **Exact gate count** (preprint, Theorem 5, equation `eq:bestcount`): with `N = 2 ^ b` and
 `α = ⌊(m - 1) / 2⌋`, the circuit has
@@ -702,16 +640,16 @@ theorem card_andreevSharpIndex (b m : ℕ) :
       2 ^ b * (2 ^ b - 1) / 2 + b * 2 ^ b * (m + andreevSharpAmp m) / 2 + 2 * (2 ^ b - 1) +
         2 * andreevSharpAmp m * b + 3 * (b * m) + (b * m + 1) / 2 := by
   simp only [Fintype.card_sum, Fintype.card_sigma, Fintype.card_fin, Fintype.card_prod]
-  have hsum : 2 * ∑ S : Finset (Fin b), (andreevSharpRidgeLen b m S + #S * m / 2) =
+  have hsum : 2 * (∑ S : Finset (Fin b), andreevSharpRidgeLen b m S +
+      ∑ S : Finset (Fin b), #S * m / 2) =
       2 ^ b * (2 ^ b - 1) + b * 2 ^ b * (m + andreevSharpAmp m) := by
-    rw [mul_sum, sum_congr rfl fun S _ => two_mul_ridgeLen_add_half b m S, sum_add_distrib,
-      sum_ite, sum_const_zero, zero_add, sum_const, smul_eq_mul, filter_ne',
+    rw [← sum_add_distrib, mul_sum, sum_congr rfl fun S _ => two_mul_ridgeLen_add_half b m S,
+      sum_add_distrib, sum_ite, sum_const_zero, zero_add, sum_const, smul_eq_mul, filter_ne',
       card_erase_of_mem (mem_univ _), card_univ, Fintype.card_finset, Fintype.card_fin,
       ← mul_sum, mul_right_comm 2 (andreevSharpAmp m + m), two_mul_sum_card_finset]
     ring
   have := @Nat.one_le_two_pow b
-  obtain ⟨heven1, heven2⟩ := andreevSharp_count_even b m
-  rw [sum_add_distrib] at hsum
+  have := andreevSharp_count_even b m
   rw [andreevSharpRange]
   omega
 
@@ -720,8 +658,8 @@ gate. -/
 theorem size_andreevSharpCircuit (b m : ℕ) :
     (andreevSharpCircuit b m).size =
       2 ^ b * (2 ^ b - 1) / 2 + b * 2 ^ b * (m + andreevSharpAmp m) / 2 + 2 * (2 ^ b - 1) +
-        2 * andreevSharpAmp m * b + 3 * (b * m) + (b * m + 1) / 2 + 1 := by
-  rw [size_andreevSharpCircuit_eq_card, card_andreevSharpIndex]
+        2 * andreevSharpAmp m * b + 3 * (b * m) + (b * m + 1) / 2 + 1 :=
+  (size_andreevSharpCircuit_eq_card b m).trans (congrArg (· + 1) (card_andreevSharpIndex b m))
 
 end Count
 
@@ -748,9 +686,8 @@ theorem weight_andreevSharpBottomOp_blockVar (idx : AndreevSharpIndex b m) (j : 
 
 /-- **Every bottom gate is sign-coherent** for Andreev's blocks. -/
 theorem isSignCoherent_andreevSharpBottomOp (idx : AndreevSharpIndex b m) :
-    IsSignCoherent (andreevBlockVar b m) (argWeight (andreevSharpBottomOp b m idx) id) := by
-  rw [argWeight_id]
-  exact isSignCoherent_andreevFormWeight _ _ (andreevSharpBlock_eq_zero_or_one idx)
+    IsSignCoherent (andreevBlockVar b m) (argWeight (andreevSharpBottomOp b m idx) id) :=
+  argWeight_id _ _ ▸ isSignCoherent_andreevFormWeight _ _ (andreevSharpBlock_eq_zero_or_one idx)
 
 /-- **The bottom gates of the circuit are sign-coherent**, in the form consumed by lower bounds
 over the gates read by the output gate: every such gate of `andreevSharpCircuit b m` has
@@ -789,153 +726,138 @@ theorem two_mul_andreevSharpAmp_le (m : ℕ) : 2 * andreevSharpAmp m ≤ m := by
 /-- The load range is at most `2 n - 2`: `R + 2 ≤ 2 n` with `n = 2 ^ b + b m`. -/
 theorem andreevSharpRange_add_two_le (b m : ℕ) :
     andreevSharpRange b m + 2 ≤ 2 * (2 ^ b + b * m) := by
-  have h1 : 1 ≤ 2 ^ b := Nat.one_le_two_pow
-  have h2 : 2 * andreevSharpAmp m * b ≤ b * m :=
-    (Nat.mul_le_mul_right b (two_mul_andreevSharpAmp_le m)).trans_eq (mul_comm m b)
-  rw [andreevSharpRange]; omega
+  have := Nat.one_le_two_pow (n := b)
+  have := (Nat.mul_le_mul_right b (two_mul_andreevSharpAmp_le m)).trans_eq (mul_comm m b)
+  rw [andreevSharpRange]
+  omega
 
 /-- A nonzero address exists only for `b ≥ 1`. -/
-private theorem one_le_of_ne_zero {c : BitString b} (h : c ≠ 0) : 1 ≤ b := by
-  rcases Nat.eq_zero_or_pos b with rfl | hb
-  · exact absurd (Subsingleton.elim c 0) h
-  · exact hb
+private theorem one_le_of_ne_zero {c : BitString b} (h : c ≠ 0) : 1 ≤ b :=
+  Nat.pos_of_ne_zero fun hb => h (by subst hb; exact Subsingleton.elim c 0)
+
+private theorem two_le_pow_and_le_mul {b : ℕ} (hb : 1 ≤ b) (m : ℕ) :
+    (2 : ℤ) ≤ 2 ^ b ∧ (m : ℤ) ≤ b * m :=
+  ⟨mod_cast Nat.one_lt_two_pow (by omega : b ≠ 0), mod_cast Nat.le_mul_of_pos_left m hb⟩
+
+private theorem one_le_of_fin {k : ℕ} (b : ℕ) (j : Fin k) (h : b = 0 → k = 0) : 1 ≤ b :=
+  Nat.pos_of_ne_zero fun hb => Nat.not_lt_zero _ (j.isLt.trans_eq (h hb))
+
+private theorem one_le_two_pow_int (b : ℕ) : (1 : ℤ) ≤ 2 ^ b :=
+  mod_cast Nat.one_le_two_pow (n := b)
+
+private theorem two_mul_amp_int_le (m : ℕ) : 2 * (andreevSharpAmp m : ℤ) ≤ m :=
+  mod_cast two_mul_andreevSharpAmp_le m
 
 /-- Twice a table multiplier is at most `n`: `2 μ_c ≤ 2 ^ b + b m`. -/
 theorem two_mul_andreevSharpMult_le (c : BitString b) :
     2 * andreevSharpMult b m c ≤ 2 ^ b + b * m := by
-  unfold andreevSharpMult
-  split_ifs with h0 hs
-  · simp
+  by_cases h0 : c = 0
+  · simp [h0, andreevSharpMult]
   · have hb := one_le_of_ne_zero h0
-    have := Nat.one_lt_two_pow (n := b) (by omega)
-    have := (two_mul_andreevSharpAmp_le m).trans (Nat.le_mul_of_pos_left m hb)
-    omega
-  · have := Nat.one_lt_two_pow (n := b) (by have := one_le_of_ne_zero h0; omega)
-    omega
+    have := Nat.one_lt_two_pow (by omega : b ≠ 0)
+    have := Nat.le_mul_of_pos_left m hb
+    have := two_mul_andreevSharpAmp_le m
+    simp only [andreevSharpMult, h0, ↓reduceIte]
+    split_ifs <;> omega
 
 /-- Every table coefficient of a bottom gate has absolute value at most `2 n`, with
 `n = 2 ^ b + b m`. -/
 theorem abs_andreevSharpTable_le (idx : AndreevSharpIndex b m) (c : BitString b) :
     |andreevSharpTable b m idx c| ≤ 2 * (2 ^ b + b * m : ℤ) := by
-  have hμ : 2 * (andreevSharpMult b m c : ℤ) ≤ 2 ^ b + b * m := by
-    exact_mod_cast two_mul_andreevSharpMult_le c
-  have hB_ite {P : Prop} [Decidable P] (hP : P → 1 ≤ b) :
-      |(if P then andreevSharpBig b m else 0)| ≤ 2 * (2 ^ b + b * m : ℤ) := by
-    split_ifs with h
-    · have : (2 : ℤ) ≤ 2 ^ b := mod_cast Nat.one_lt_two_pow (by have := hP h; omega)
-      have : (0 : ℤ) ≤ b * m := by positivity
-      rw [andreevSharpBig, abs_of_nonneg (by positivity)]; linarith
-    · rw [abs_zero]; positivity
-  have hn : (0 : ℤ) ≤ 2 ^ b + b * m := by positivity
-  rcases idx with ⟨S, j⟩ | θ | ⟨i, ℓ⟩ | ⟨i, ℓ⟩ | j | ⟨S, j⟩
-  · simp only [andreevSharpTable]
-    rw [abs_of_nonneg (by positivity)]
-    exact (mul_le_of_le_one_right (by positivity)
-      (by exact_mod_cast Bool.toNat_le _)).trans (by linarith)
-  · simp only [andreevSharpTable]
-    rw [abs_of_nonneg (by positivity)]
-    linarith
-  · simp only [andreevSharpTable, Pi.zero_apply, abs_zero]; positivity
-  · exact hB_ite fun _ => Fin.pos i
-  · exact hB_ite fun _ => Nat.pos_of_ne_zero fun hb => by
-      have := j.isLt
-      simp [hb] at this
-  · exact hB_ite fun _ => Nat.pos_of_ne_zero fun hb => by
-      subst hb; have := j.isLt; simp [Finset.eq_empty_of_isEmpty S] at this
+  have hμ : (2 * andreevSharpMult b m c : ℤ) ≤ 2 ^ b + b * m :=
+    mod_cast two_mul_andreevSharpMult_le c
+  have hbm0 : (0 : ℤ) ≤ b * m := by positivity
+  have hB {p : Prop} [Decidable p] (hb : 1 ≤ b) :
+      (if p then (2 : ℤ) ^ b + b * m + 2 else 0) ≤ 2 * (2 ^ b + b * m : ℤ) := by
+    have := (two_le_pow_and_le_mul hb m).1
+    split_ifs <;> omega
+  rcases idx with ⟨S, _⟩ | _ | _ | ⟨i, _⟩ | j | ⟨S, j⟩ <;>
+    simp only [andreevSharpTable, andreevSharpBig, Pi.zero_apply] <;>
+    rw [abs_of_nonneg (by (try split_ifs) <;> positivity)]
+  · have : (2 * andreevSharpMult b m c * (parityOn S c).toNat : ℤ) ≤ 2 * andreevSharpMult b m c :=
+      mod_cast (Nat.mul_le_mul_left _ (Bool.toNat_le _)).trans_eq (mul_one _)
+    omega
+  · omega
+  · positivity
+  · exact hB i.pos
+  · exact hB (one_le_of_fin b j fun hb => by simp [hb])
+  · exact hB (one_le_of_fin b j fun hb => by subst hb; simp [Finset.eq_empty_of_isEmpty S])
 
 /-- Every bottom threshold has absolute value at most `2 n`, with `n = 2 ^ b + b m`. -/
 theorem abs_andreevSharpThreshold_le (idx : AndreevSharpIndex b m) :
     |andreevSharpThreshold b m idx| ≤ 2 * (2 ^ b + b * m : ℤ) := by
-  have hN : 1 ≤ 2 ^ b := Nat.one_le_two_pow
-  have hα := two_mul_andreevSharpAmp_le m
-  have hR := andreevSharpRange_add_two_le b m
-  have hpos (hb : 1 ≤ b) : m ≤ b * m ∧ 2 ≤ 2 ^ b :=
-    ⟨Nat.le_mul_of_pos_left m hb, Nat.one_lt_two_pow (n := b) (by omega)⟩
-  suffices h : 0 ≤ andreevSharpThreshold b m idx ∧
-      andreevSharpThreshold b m idx ≤ ((2 * (2 ^ b + b * m) : ℕ) : ℤ) by
-    rw [abs_of_nonneg h.1]; exact_mod_cast h.2
+  have hR : (andreevSharpRange b m : ℤ) + 2 ≤ 2 * (2 ^ b + b * m) :=
+    mod_cast andreevSharpRange_add_two_le b m
+  have hN := one_le_two_pow_int b
   rcases idx with ⟨S, j⟩ | θ | ⟨i, ℓ⟩ | ⟨i, ℓ⟩ | j | ⟨S, j⟩ <;>
-    simp only [andreevSharpThreshold, andreevSharpBig] <;> refine ⟨by positivity, ?_⟩ <;> norm_cast
-  · have hj := j.isLt
-    unfold andreevSharpRidgeLen at hj
-    have hS : #S ≤ b := (card_le_univ S).trans_eq (Fintype.card_fin b)
-    have hamp : 2 * andreevSharpAmp m + m ≤ 2 * m := by omega
-    have : (2 * andreevSharpAmp m + m) * #S ≤ 2 * (b * m) :=
-      (Nat.mul_le_mul hamp hS).trans_eq (by ring)
-    split_ifs at hj <;> omega
-  · have := θ.isLt; omega
-  · have := hpos (Fin.pos i); have := ℓ.isLt; omega
-  · have := hpos (Fin.pos i); have := ℓ.isLt; omega
-  · have hj := j.isLt
-    have := hpos (Nat.pos_of_ne_zero fun hb => by simp [hb] at hj)
+    simp only [andreevSharpThreshold, andreevSharpBig] <;>
+    rw [abs_of_nonneg (by positivity)]
+  · exact_mod_cast (show 2 * j.val + 1 ≤ 2 * (2 ^ b + b * m) by
+      have hj := j.isLt
+      have := Nat.one_le_two_pow (n := b)
+      have := two_mul_andreevSharpAmp_le m
+      have hS : (2 * andreevSharpAmp m + m) * #S ≤ 2 * (b * m) :=
+        (Nat.mul_le_mul_right _ (by omega : 2 * andreevSharpAmp m + m ≤ 2 * m)).trans <|
+          (mul_assoc 2 m #S).symm ▸ (mul_comm #S m).symm ▸ Nat.mul_le_mul_left 2 (card_mul_le S m)
+      by_cases h0 : S = ∅ <;> simp only [andreevSharpRidgeLen, h0, ↓reduceIte] at hj <;> omega)
+  · omega
+  · have := (two_le_pow_and_le_mul i.pos m).2
     omega
-  · have hj := j.isLt
-    have : #S * m ≤ b * m := Nat.mul_le_mul_right m ((card_le_univ S).trans_eq (Fintype.card_fin b))
-    have := hpos (Nat.pos_of_ne_zero fun hb => by
+  · have := two_le_pow_and_le_mul i.pos m
+    omega
+  · have := (two_le_pow_and_le_mul (one_le_of_fin b j fun hb => by simp [hb]) m).1
+    omega
+  · have := (two_le_pow_and_le_mul (one_le_of_fin b j fun hb => by
       subst hb
-      simp [Finset.eq_empty_of_isEmpty S] at hj)
+      simp [Finset.eq_empty_of_isEmpty S]) m).1
+    have : (#S * m : ℤ) ≤ b * m := mod_cast card_mul_le S m
     omega
 
 /-- A bound on the table and block coefficients bounds every weight of `andreevFormWeight`. -/
 theorem abs_andreevFormWeight_le {a : BitString b → ℤ} {β : Fin b → ℤ} {W : ℤ}
     (ha : ∀ c, |a c| ≤ W) (hβ : ∀ j, |β j| ≤ W) (i : Fin (2 ^ b + b * m)) :
-    |andreevFormWeight b m a β i| ≤ W := by
-  refine Fin.addCases (fun _ => ?_) (fun _ => ?_) i <;>
-    simp only [andreevFormWeight, Fin.addCases_left, Fin.addCases_right]
-  exacts [ha _, hβ _]
+    |andreevFormWeight b m a β i| ≤ W :=
+  Fin.addCases (fun _ => by simpa only [andreevFormWeight, Fin.addCases_left] using ha _)
+    (fun _ => by simpa only [andreevFormWeight, Fin.addCases_right] using hβ _) i
 
 /-- **Bottom weights are `O(n)`** (preprint, end of Appendix A): every input weight of every bottom
 gate of `andreevSharpCircuit b m` has absolute value at most `2 n`, with `n = 2 ^ b + b m`. -/
 theorem abs_weight_andreevSharpBottomOp_le (idx : AndreevSharpIndex b m)
     (i : Fin (2 ^ b + b * m)) :
     |(andreevSharpBottomOp b m idx).weight i| ≤ 2 * (2 ^ b + b * m : ℝ) := by
-  have hn1 : (1 : ℤ) ≤ 2 * (2 ^ b + b * m) := by
-    linarith [one_le_pow₀ (n := b) (by norm_num : (1 : ℤ) ≤ 2),
-      show (0 : ℤ) ≤ b * m from by positivity]
-  unfold andreevSharpBottomOp; dsimp only
-  exact_mod_cast abs_andreevFormWeight_le (abs_andreevSharpTable_le idx)
-    (fun j => by rcases andreevSharpBlock_eq_zero_or_one idx j with h | h <;>
-      rw [h] <;> norm_num <;> linarith) i
+  dsimp only [andreevSharpBottomOp]
+  exact_mod_cast abs_andreevFormWeight_le (abs_andreevSharpTable_le idx) (fun j => by
+    have := one_le_two_pow_int b
+    have : (0 : ℤ) ≤ b * m := by positivity
+    rcases andreevSharpBlock_eq_zero_or_one idx j with h | h <;>
+      simp only [h, abs_zero, abs_one] <;> omega) i
 
 /-- **Bottom thresholds are `O(n)`** (preprint, end of Appendix A): every bottom threshold of
 `andreevSharpCircuit b m` has absolute value at most `2 n`, with `n = 2 ^ b + b m`. -/
 theorem abs_threshold_andreevSharpBottomOp_le (idx : AndreevSharpIndex b m) :
     |(andreevSharpBottomOp b m idx).threshold| ≤ 2 * (2 ^ b + b * m : ℝ) := by
-  unfold andreevSharpBottomOp; dsimp only
+  dsimp only [andreevSharpBottomOp]
   exact_mod_cast abs_andreevSharpThreshold_le idx
 
 private theorem andreevSharpRange_add_four_le (b m : ℕ) :
     (andreevSharpRange b m : ℤ) + 4 ≤ 2 * ((2 ^ b + b * m : ℤ) + 1) := by
-  linarith [show (andreevSharpRange b m : ℤ) + 2 ≤ 2 * (2 ^ b + b * m) by
-    exact_mod_cast andreevSharpRange_add_two_le b m]
-
-private theorem le_n_of_one_le {b : ℕ} (hb : 1 ≤ b) (m : ℕ) : (m : ℤ) ≤ 2 ^ b + b * m :=
-  (le_mul_of_one_le_left (by positivity) (by exact_mod_cast hb : (1 : ℤ) ≤ b)).trans
-    (le_add_of_nonneg_left (by positivity))
+  have : (andreevSharpRange b m : ℤ) + 2 ≤ 2 * (2 ^ b + b * m) :=
+    mod_cast andreevSharpRange_add_two_le b m
+  omega
 
 private theorem abs_andreevSharpTopWeight_ridge_le (S : Finset (Fin b))
     (j : Fin (andreevSharpRidgeLen b m S)) :
     |andreevSharpTopWeight b m (.inl ⟨S, j⟩)| ≤ 16 * (2 ^ b + b * m : ℤ) := by
   have hj := j.isLt
-  unfold andreevSharpRidgeLen at hj
-  split_ifs at hj
-  · omega
-  have hJ : 2 * (j : ℤ) + 1 ≤ 2 ^ b + (2 * andreevSharpAmp m + m) * #S := by
-    exact_mod_cast (by omega : 2 * j.val + 1 ≤ 2 ^ b + (2 * andreevSharpAmp m + m) * #S)
-  have hbN : (b : ℤ) ≤ 2 ^ b := by exact_mod_cast Nat.lt_two_pow_self.le
-  have hS : (#S : ℤ) ≤ b := by exact_mod_cast (card_le_univ S).trans_eq (Fintype.card_fin b)
-  have hα : 2 * (andreevSharpAmp m : ℤ) ≤ m := by exact_mod_cast two_mul_andreevSharpAmp_le m
-  have hbm1 : (m - 1 : ℤ) * #S ≤ b * m :=
-    (mul_le_mul (by omega) hS (by positivity) (by positivity)).trans_eq (mul_comm _ _)
-  have hαb : 2 * (andreevSharpAmp m : ℤ) * b ≤ b * m :=
-    (mul_le_mul_of_nonneg_right hα (by positivity)).trans_eq (mul_comm (m : ℤ) b)
-  have h2α : 2 * (andreevSharpAmp m : ℤ) + 1 ≤ m + 1 := by omega
-  have hαS : (2 * (andreevSharpAmp m : ℤ) + 1) * #S ≤ b * m + b :=
-    (mul_le_mul h2α hS (by positivity) (by positivity)).trans_eq (by ring)
-  simp only [andreevSharpTopWeight, andreevSharpKappa]
-  have : (0 : ℤ) ≤ j ∧ (0 : ℤ) ≤ b * m ∧ (0 : ℤ) ≤ (2 * (andreevSharpAmp m : ℤ) + 1) * b :=
-    ⟨by positivity, by positivity, by positivity⟩
-  exact abs_le.mpr ⟨by linarith, by linarith⟩
+  have hα := two_mul_andreevSharpAmp_le m
+  have h1 : (2 * andreevSharpAmp m + 1) * #S ≤ (2 * andreevSharpAmp m + 1) * b :=
+    Nat.mul_le_mul_left _ ((card_le_univ S).trans_eq (Fintype.card_fin b))
+  have h2 : (2 * andreevSharpAmp m + 1) * b ≤ b * m + 2 ^ b :=
+    (Nat.mul_le_mul_right b (by omega : 2 * andreevSharpAmp m + 1 ≤ m + 1)).trans <| by
+      rw [add_mul, one_mul, mul_comm m b]
+      exact Nat.add_le_add_left Nat.lt_two_pow_self.le _
+  have h4 := card_mul_le S m
+  grind [andreevSharpTopWeight, andreevSharpKappa, andreevSharpRidgeLen, abs_le]
 
 /-- **Top weights on the bottom gates are `O(n ^ 2)`**: each has absolute value at most
 `2 (n + 1) (n + 4)`, with `n = 2 ^ b + b m`. The largest, such as `(R + 4) N` on the zero-address
@@ -944,51 +866,35 @@ theorem abs_andreevSharpTopWeight_le (idx : AndreevSharpIndex b m) :
     |andreevSharpTopWeight b m idx| ≤
       2 * ((2 ^ b + b * m : ℤ) + 1) * ((2 ^ b + b * m : ℤ) + 4) := by
   set n : ℤ := 2 ^ b + b * m
-  have hN : (2 ^ b : ℤ) ≤ n := by linarith [show (0 : ℤ) ≤ b * m from by positivity]
+  have hbm0 : (0 : ℤ) ≤ b * m := by positivity
+  have hN1 := one_le_two_pow_int b
   have hR4 := andreevSharpRange_add_four_le b m
-  have hhalf {hb : 1 ≤ b} (k : ℤ) : (2 : ℤ) ^ (b - 1) * (2 * k) = 2 ^ b * k := by
-    rw [← mul_assoc, mul_comm ((2 : ℤ) ^ (b - 1)), ← pow_succ']; congr 2; omega
+  have hmul {x y : ℤ} (hx0 : 0 ≤ x) (hx : x ≤ 2 * (n + 1)) (hy : |y| ≤ n + 4) :
+      |x * y| ≤ 2 * (n + 1) * (n + 4) :=
+    (abs_mul x y).trans_le <| (abs_of_nonneg hx0).symm ▸ mul_le_mul hx hy (abs_nonneg y) (by omega)
+  have hsq {K : ℕ} (hb : 1 ≤ b) (j : Fin K) (hK : (K : ℤ) ≤ 2 * (n + 1)) :
+      |-(2 ^ (b - 1) * (2 * (j : ℤ) + 1))| ≤ 2 * (n + 1) * (n + 4) := by
+    rw [abs_neg, abs_of_nonneg (by positivity)]
+    exact ((mul_le_mul_of_nonneg_left (by omega : 2 * (j : ℤ) + 1 ≤ 2 * K) (by positivity)).trans_eq
+      (by rw [← mul_assoc, mul_comm ((2 : ℤ) ^ (b - 1)), ← pow_succ',
+        Nat.sub_add_cancel hb])).trans <|
+      (mul_le_mul (by omega : (2 : ℤ) ^ b ≤ n + 4) hK (by positivity) (by omega)).trans_eq
+        (mul_comm _ _)
   rcases idx with ⟨S, j⟩ | θ | ⟨i, ℓ⟩ | ⟨i, ℓ⟩ | j | ⟨S, j⟩
-  · exact (abs_andreevSharpTopWeight_ridge_le S j).trans (by linarith [sq_nonneg (2 * n - 3)])
-  · have hb : 1 ≤ b := Nat.pos_of_ne_zero fun hb0 => by
-      have := θ.isLt; simp [hb0, andreevSharpRange] at this
-    have := θ.isLt
-    simp only [andreevSharpTopWeight, abs_neg, abs_of_nonneg (by positivity :
-      (0 : ℤ) ≤ 2 ^ (b - 1) * (2 * θ + 1))]
-    exact ((mul_le_mul_of_nonneg_left (show 2 * (θ : ℤ) + 1 ≤ 2 * andreevSharpRange b m by omega)
-      (by positivity)).trans_eq (hhalf (hb := hb) _)).trans
-      ((mul_le_mul (show (2 : ℤ) ^ b ≤ n + 4 by linarith)
-        (show (andreevSharpRange b m : ℤ) ≤ 2 * (n + 1) by linarith)
-        (by positivity) (by positivity)).trans_eq (by ring))
-  · have := ℓ.isLt
-    simp only [andreevSharpTopWeight, abs_neg, abs_of_nonneg (by positivity :
-      (0 : ℤ) ≤ 2 ^ (b - 1) * (2 * ℓ + 1))]
-    exact ((mul_le_mul_of_nonneg_left (show 2 * (ℓ : ℤ) + 1 ≤ 2 * m by omega)
-      (by positivity)).trans_eq (hhalf (hb := Fin.pos i) _)).trans
-      ((mul_le_mul (show (2 : ℤ) ^ b ≤ n + 4 by linarith)
-        (show (m : ℤ) ≤ 2 * (n + 1) by linarith [le_n_of_one_le (Fin.pos i) m])
-        (by positivity) (by positivity)).trans_eq (by ring))
-  · have : 2 * (andreevSharpAmp m : ℤ) ≤ m := by exact_mod_cast two_mul_andreevSharpAmp_le m
-    simp only [andreevSharpTopWeight, abs_neg, abs_of_nonneg (by positivity :
-      (0 : ℤ) ≤ 2 * 2 ^ b * (1 + andreevSharpAmp m))]
-    exact mul_le_mul (by linarith) (by linarith [le_n_of_one_le (Fin.pos i) m])
-      (by positivity) (by positivity)
-  · simp only [andreevSharpTopWeight, abs_neg, abs_of_nonneg (by positivity :
-      (0 : ℤ) ≤ (andreevSharpRange b m + 4) * 2 ^ b)]
-    exact mul_le_mul hR4 (by linarith) (by positivity) (by positivity)
-  · have hfac : andreevSharpTopWeight b m (.inr (.inr (.inr (.inr (.inr ⟨S, j⟩))))) =
-        ((andreevSharpRange b m : ℤ) + 4) * (4 - if S = univ then 2 ^ b else 0) := by
-      by_cases hS : S = univ <;> simp [andreevSharpTopWeight, hS] <;> ring
-    have hle : |(4 : ℤ) - if S = univ then 2 ^ b else 0| ≤ n + 4 := by
-      have : (1 : ℤ) ≤ 2 ^ b := one_le_pow₀ (by norm_num)
-      split_ifs <;> [exact abs_le.mpr ⟨by linarith, by linarith⟩; (simp; linarith)]
-    rw [hfac, abs_mul, abs_of_nonneg (by positivity : (0 : ℤ) ≤ andreevSharpRange b m + 4)]
-    exact mul_le_mul hR4 hle (abs_nonneg _) (by positivity)
-
-/-- `27 N x ^ 2 ≤ 4 (N + x) ^ 3`, from `4 (N + x) ^ 3 - 27 N x ^ 2 = (x - 2 N) ^ 2 (N + 4 x)`. -/
-private theorem twentyseven_mul_sq_le {N x : ℤ} (hN : 0 ≤ N) (hx : 0 ≤ x) :
-    27 * N * x ^ 2 ≤ 4 * (N + x) ^ 3 := by
-  linarith [mul_nonneg (sq_nonneg (x - 2 * N)) (by positivity : 0 ≤ N + 4 * x)]
+  · exact (abs_andreevSharpTopWeight_ridge_le S j).trans (by linarith [sq_nonneg (n - 2)])
+  · exact hsq (one_le_of_fin b θ fun hb => by simp [hb, andreevSharpRange]) θ (by omega)
+  · exact hsq i.pos ℓ ((two_le_pow_and_le_mul i.pos m).2.trans (by omega))
+  · have := two_mul_amp_int_le m
+    have := (two_le_pow_and_le_mul i.pos m).2
+    simpa only [andreevSharpTopWeight, abs_neg] using
+      hmul (by omega) (by omega) (abs_le.mpr ⟨by omega, by omega⟩)
+  · simpa only [andreevSharpTopWeight, abs_neg] using
+      hmul (by omega) hR4 (abs_le.mpr ⟨by omega, by omega⟩)
+  · rw [andreevSharpTopWeight, show 4 * ((andreevSharpRange b m : ℤ) + 4) -
+        ↑(if S = univ then (andreevSharpRange b m + 4) * 2 ^ b else 0) =
+        ((andreevSharpRange b m : ℤ) + 4) * (4 - if S = univ then (2 : ℤ) ^ b else 0) by
+      split_ifs <;> push_cast <;> ring]
+    exact hmul (by positivity) hR4 (abs_le.mpr (by split_ifs <;> omega))
 
 /-- A top input weight is either at most `2 n (n + 1)`, or it sits on a weight-one address
 (so `b ≥ 1`) and is at most `2 N α ^ 2 + 2 N`. -/
@@ -997,57 +903,38 @@ private theorem abs_andreevSharpTopInput_cases (i : Fin (2 ^ b + b * m)) :
       1 ≤ b ∧ |andreevSharpTopInput b m i| ≤
         2 * 2 ^ b * (andreevSharpAmp m : ℤ) ^ 2 + 2 * 2 ^ b := by
   set n : ℤ := 2 ^ b + b * m
-  have hN : (2 ^ b : ℤ) ≤ n := by linarith [show (0 : ℤ) ≤ b * m from by positivity]
-  refine Fin.addCases (fun k => ?_) (fun k => ?_) i <;>
+  have hbm0 : (0 : ℤ) ≤ b * m := by positivity
+  have hN1 := one_le_two_pow_int b
+  have hmul {x : ℤ} (hx0 : 0 ≤ x) (hx : x ≤ 2 * (n + 1)) : |x * 2 ^ b| ≤ 2 * n * (n + 1) :=
+    (abs_of_nonneg (mul_nonneg hx0 (by positivity))).trans_le <|
+      (mul_le_mul hx (by omega : (2 : ℤ) ^ b ≤ n) (by positivity) (by omega)).trans_eq
+        (mul_right_comm 2 (n + 1) n)
+  refine Fin.addCases (fun k => ?_) (fun k => .inl ?_) i <;>
     simp only [andreevSharpTopInput, andreevFormWeight, Fin.addCases_left, Fin.addCases_right]
   · set c := (BitString.equivFin b).symm k
-    simp only [andreevSharpTopTable]
     by_cases h0 : c = 0
-    · left
-      simp only [h0, ↓reduceIte, not_isSingle_zero, add_zero,
-        abs_of_nonneg (by positivity : (0 : ℤ) ≤ (andreevSharpRange b m + 4) * 2 ^ b)]
-      exact (mul_le_mul (andreevSharpRange_add_four_le b m) hN (by positivity)
-        (by positivity)).trans_eq (by ring)
+    · simpa only [andreevSharpTopTable, h0, ↓reduceIte, not_isSingle_zero, add_zero] using
+        Or.inl (hmul (by positivity) (andreevSharpRange_add_four_le b m))
     by_cases hu : IsSingle c
     · refine .inr ⟨one_le_of_ne_zero h0, ?_⟩
-      simp only [h0, hu, ↓reduceIte, abs_le]
-      have : (0 : ℤ) ≤ 2 ^ b * (andreevSharpAmp m : ℤ) ^ 2 := by positivity
-      have : (1 : ℤ) ≤ 2 ^ b := one_le_pow₀ (by norm_num)
-      exact ⟨by linarith, by linarith⟩
-    · left
-      simp only [h0, hu, ↓reduceIte, add_zero, abs_neg,
-        abs_of_nonneg (by positivity : (0 : ℤ) ≤ 4 * 2 ^ b)]
-      have : (1 : ℤ) ≤ 2 ^ b := one_le_pow₀ (by norm_num)
-      exact (mul_le_mul_of_nonneg_left (by linarith : (2 : ℤ) ≤ n + 1)
-        (by positivity : (0 : ℤ) ≤ 2 * n)).trans' (by linarith)
-  · left
-    have hb : 1 ≤ b := Nat.pos_of_ne_zero fun hb => by
-      have hk := k.isLt
-      simp [hb] at hk
-    have : 2 * (andreevSharpAmp m : ℤ) ≤ m := by exact_mod_cast two_mul_andreevSharpAmp_le m
-    simp only [andreevSharpTopBlock, abs_of_nonneg (by positivity :
-      (0 : ℤ) ≤ 2 * andreevSharpAmp m * 2 ^ b)]
-    exact (mul_le_mul (by linarith [le_n_of_one_le hb m] : (2 : ℤ) * andreevSharpAmp m ≤ 2 * n)
-      (by linarith : (2 : ℤ) ^ b ≤ n + 1) (by positivity) (by positivity)).trans_eq (by ring)
+      have : (0 : ℤ) ≤ 2 * 2 ^ b * (andreevSharpAmp m : ℤ) ^ 2 := by positivity
+      simp only [andreevSharpTopTable, h0, hu, ↓reduceIte, mul_add, mul_one, abs_le]
+      constructor <;> omega
+    · simpa only [andreevSharpTopTable, h0, hu, ↓reduceIte, add_zero, abs_neg] using
+        Or.inl (hmul (by omega) (by omega))
+  · have := (two_le_pow_and_le_mul (one_le_of_fin b k fun hb => by simp [hb]) m).2
+    have := two_mul_amp_int_le m
+    simpa only [andreevSharpTopBlock] using hmul (by omega) (by omega)
 
 /-- The weight-one top input weights: `27 b ^ 2 (2 N α ^ 2) ≤ 2 n ^ 3`, since `4 α ^ 2 ≤ m ^ 2`
 and `27 N (b m) ^ 2 ≤ 4 (N + b m) ^ 3`. -/
 private theorem sq_mul_amp_sq_le (b m : ℕ) :
     27 * b ^ 2 * (2 * 2 ^ b * (andreevSharpAmp m : ℤ) ^ 2) ≤ 2 * (2 ^ b + b * m : ℤ) ^ 3 := by
-  have hα : 2 * (andreevSharpAmp m : ℤ) ≤ m := by exact_mod_cast two_mul_andreevSharpAmp_le m
-  have hsq : 4 * (andreevSharpAmp m : ℤ) ^ 2 ≤ m ^ 2 :=
-    (mul_le_mul hα hα (by positivity) (by positivity)).trans_eq' (by ring) |>.trans_eq (sq _).symm
-  have hcube := twentyseven_mul_sq_le (N := 2 ^ b) (x := b * m) (by positivity) (by positivity)
-  have := mul_le_mul_of_nonneg_left hsq (by positivity : (0 : ℤ) ≤ 27 * b ^ 2 * 2 ^ b)
-  linarith
-
-/-- `N ≤ n (n + 1)`. -/
-private theorem two_pow_le_mul_succ (b m : ℕ) :
-    (2 : ℤ) ^ b ≤ (2 ^ b + b * m) * ((2 ^ b + b * m) + 1) := by
-  have hbm : (0 : ℤ) ≤ b * m := by positivity
-  have : (1 : ℤ) ≤ 2 ^ b + b * m := by linarith [one_le_pow₀ (n := b) (by norm_num : (1 : ℤ) ≤ 2)]
-  exact (mul_le_mul_of_nonneg_left (by linarith : (1 : ℤ) ≤ 2 ^ b + b * m + 1)
-    (by positivity)).trans' (by linarith)
+  have hsq : (2 * (andreevSharpAmp m : ℤ)) ^ 2 ≤ m ^ 2 :=
+    mod_cast Nat.pow_le_pow_left (two_mul_andreevSharpAmp_le m) 2
+  have hcube : (0 : ℤ) ≤ ((b : ℤ) * m - 2 * 2 ^ b) ^ 2 * (2 ^ b + 4 * (b * m)) := by positivity
+  have := mul_le_mul_of_nonneg_left hsq (by positivity : (0 : ℤ) ≤ 27 * (b : ℤ) ^ 2 * 2 ^ b)
+  grind
 
 /-- **Top input weights, sharp form**: `27 b ^ 2 |v_i| ≤ 2 n ^ 3 + 54 b ^ 2 n (n + 1)`, with
 `n = 2 ^ b + b m`. Only the weights `2 N (α ^ 2 - 1)` on the weight-one table addresses exceed
@@ -1056,46 +943,41 @@ theorem sq_mul_abs_andreevSharpTopInput_le (i : Fin (2 ^ b + b * m)) :
     27 * b ^ 2 * |andreevSharpTopInput b m i| ≤
       2 * (2 ^ b + b * m : ℤ) ^ 3 +
         54 * b ^ 2 * ((2 ^ b + b * m : ℤ) * ((2 ^ b + b * m : ℤ) + 1)) := by
+  set n : ℤ := 2 ^ b + b * m
   have hb2 : (0 : ℤ) ≤ 27 * b ^ 2 := by positivity
-  have hcube : (0 : ℤ) ≤ (2 ^ b + b * m : ℤ) ^ 3 := by positivity
   rcases abs_andreevSharpTopInput_cases i with h | ⟨-, h⟩
-  · linarith [mul_le_mul_of_nonneg_left h hb2]
-  · linarith [mul_le_mul_of_nonneg_left h hb2, sq_mul_amp_sq_le b m,
-      mul_le_mul_of_nonneg_left (two_pow_le_mul_succ b m) hb2]
+  · exact ((mul_le_mul_of_nonneg_left h hb2).trans_eq (by ring)).trans
+      (le_add_of_nonneg_left (by positivity))
+  · have hN : (2 : ℤ) ^ b ≤ n * (n + 1) :=
+      (le_add_of_nonneg_right (by positivity)).trans
+        (le_mul_of_one_le_right (by positivity) (le_add_of_nonneg_left (by positivity)))
+    linarith [mul_le_mul_of_nonneg_left h hb2,
+      mul_le_mul_of_nonneg_left hN hb2, sq_mul_amp_sq_le b m]
 
 /-- **Top input weights are `O(n ^ 3)`** (preprint, end of Appendix A):
 `27 |v_i| ≤ 2 n ^ 3 + 54 n (n + 1)`, with `n = 2 ^ b + b m`. -/
 theorem abs_andreevSharpTopInput_le (i : Fin (2 ^ b + b * m)) :
     27 * |andreevSharpTopInput b m i| ≤
       2 * (2 ^ b + b * m : ℤ) ^ 3 + 54 * ((2 ^ b + b * m : ℤ) * ((2 ^ b + b * m : ℤ) + 1)) := by
-  have : (0 : ℤ) ≤ (2 ^ b + b * m : ℤ) ^ 3 := by positivity
-  rcases abs_andreevSharpTopInput_cases i with h | ⟨hb, h⟩
-  · linarith
-  have hamp := mul_le_mul_of_nonneg_right
-    (by exact_mod_cast Nat.one_le_pow _ _ hb : (1 : ℤ) ≤ b ^ 2)
-    (by positivity : (0 : ℤ) ≤ 27 * (2 * 2 ^ b * (andreevSharpAmp m : ℤ) ^ 2))
-  linarith [sq_mul_amp_sq_le b m, two_pow_le_mul_succ b m]
+  set n : ℤ := 2 ^ b + b * m
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · rcases abs_andreevSharpTopInput_cases i with h | ⟨h0, _⟩
+    · linarith [pow_nonneg (by positivity : (0 : ℤ) ≤ n) 3]
+    · omega
+  exact le_of_mul_le_mul_left (a := (b : ℤ) ^ 2) (by
+    linarith [sq_mul_abs_andreevSharpTopInput_le i,
+      le_mul_of_one_le_left (by positivity : (0 : ℤ) ≤ 2 * n ^ 3)
+        (mod_cast Nat.one_le_pow 2 b hb : (1 : ℤ) ≤ (b : ℤ) ^ 2)]) (by positivity)
 
 /-- The circuit-wide polynomial: `(2 n ^ 3 + 54 (n + 1) (n + 4)) / 27`. -/
-private theorem andreevSharp_bounds_le (b m : ℕ) :
-    2 * (2 ^ b + b * m : ℝ) ≤ (2 * (2 ^ b + b * m : ℝ) ^ 3 +
-      54 * (((2 ^ b + b * m : ℝ) + 1) * ((2 ^ b + b * m : ℝ) + 4))) / 27 ∧
-    2 * ((2 ^ b + b * m : ℝ) + 1) * ((2 ^ b + b * m : ℝ) + 4) ≤ (2 * (2 ^ b + b * m : ℝ) ^ 3 +
-      54 * (((2 ^ b + b * m : ℝ) + 1) * ((2 ^ b + b * m : ℝ) + 4))) / 27 ∧
-    (2 * (2 ^ b + b * m : ℝ) ^ 3 + 54 * ((2 ^ b + b * m : ℝ) * ((2 ^ b + b * m : ℝ) + 1))) / 27 ≤
-      (2 * (2 ^ b + b * m : ℝ) ^ 3 +
-        54 * (((2 ^ b + b * m : ℝ) + 1) * ((2 ^ b + b * m : ℝ) + 4))) / 27 := by
-  set n : ℝ := 2 ^ b + b * m
-  have : 1 ≤ n := by
-    have : (1 : ℝ) ≤ 2 ^ b := one_le_pow₀ (n := b) (by norm_num)
-    have : (0 : ℝ) ≤ b * m := by positivity
-    linarith
-  have := mul_le_mul_of_nonneg_left (show 1 ≤ n + 4 by linarith)
-    (show 0 ≤ 2 * (n + 1) by positivity)
-  have := mul_le_mul_of_nonneg_left (show n ≤ n + 4 by linarith)
-    (show 0 ≤ n + 1 by positivity)
-  have : 0 ≤ n ^ 3 := by positivity
-  exact ⟨by linarith, by linarith, by linarith⟩
+private theorem andreevSharp_bounds_le {n : ℝ} (hn : 0 ≤ n) :
+    2 * n ≤ (2 * n ^ 3 + 54 * ((n + 1) * (n + 4))) / 27 ∧
+    2 * (n + 1) * (n + 4) ≤ (2 * n ^ 3 + 54 * ((n + 1) * (n + 4))) / 27 ∧
+    (2 * n ^ 3 + 54 * (n * (n + 1))) / 27 ≤ (2 * n ^ 3 + 54 * ((n + 1) * (n + 4))) / 27 :=
+  have hM := (le_div_iff₀ (by norm_num : (0 : ℝ) < 27)).mpr
+    (by linarith [pow_nonneg hn 3] : 2 * (n + 1) * (n + 4) * 27 ≤ _)
+  ⟨(by linarith [sq_nonneg n] : 2 * n ≤ _).trans hM, hM,
+    div_le_div_of_nonneg_right (by linarith) (by norm_num)⟩
 
 /-- **All weights of the circuit are polynomial in `n`** (preprint, Theorem 5): every weight of
 every gate of `andreevSharpCircuit b m` satisfies `27 |w| ≤ 2 n ^ 3 + 54 (n + 1) (n + 4)`, with
@@ -1105,16 +987,16 @@ theorem abs_weight_andreevSharpCircuit_le (k : Fin (andreevSharpCircuit b m).siz
     27 * |((andreevSharpCircuit b m).program.lines k).op.weight a| ≤
       2 * (2 ^ b + b * m : ℝ) ^ 3 +
         54 * (((2 ^ b + b * m : ℝ) + 1) * ((2 ^ b + b * m : ℝ) + 4)) := by
-  obtain ⟨h1, h2, h3⟩ := andreevSharp_bounds_le b m
+  obtain ⟨h1, h2, h3⟩ := andreevSharp_bounds_le (n := (2 ^ b + b * m : ℝ)) (by positivity)
   rw [mul_comm, ← le_div_iff₀ (by norm_num)]
-  refine abs_weight_lines_depthTwoInputs_le _ _ _ _ _
+  dsimp only [andreevSharpCircuit] at k a ⊢
+  exact abs_weight_lines_depthTwoInputs_le _ _ _ _ _
     (fun _ i => (abs_weight_andreevSharpBottomOp_le _ i).trans h1)
-    (fun _ => ?_) (fun i => ?_) k a
-  · refine le_trans ?_ h2
-    exact_mod_cast abs_andreevSharpTopWeight_le _
-  · refine le_trans ?_ h3
-    rw [le_div_iff₀ (by norm_num), mul_comm]
-    exact_mod_cast abs_andreevSharpTopInput_le i
+    (fun _ => (show |(andreevSharpTopWeight b m _ : ℝ)| ≤
+      2 * ((2 ^ b + b * m : ℝ) + 1) * ((2 ^ b + b * m : ℝ) + 4) from
+        mod_cast abs_andreevSharpTopWeight_le _).trans h2)
+    (fun i => ((le_div_iff₀ (by norm_num)).mpr <|
+      (mul_comm _ 27).trans_le (mod_cast abs_andreevSharpTopInput_le i)).trans h3) k a
 
 /-- **All thresholds of the circuit are polynomial in `n`**: every threshold of
 `andreevSharpCircuit b m` satisfies `27 |θ| ≤ 2 n ^ 3 + 54 (n + 1) (n + 4)`, with
@@ -1123,21 +1005,21 @@ theorem abs_threshold_andreevSharpCircuit_le (k : Fin (andreevSharpCircuit b m).
     27 * |((andreevSharpCircuit b m).program.lines k).op.threshold| ≤
       2 * (2 ^ b + b * m : ℝ) ^ 3 +
         54 * (((2 ^ b + b * m : ℝ) + 1) * ((2 ^ b + b * m : ℝ) + 4)) := by
-  obtain ⟨h1, -, -⟩ := andreevSharp_bounds_le b m
+  obtain ⟨h1, -, -⟩ := andreevSharp_bounds_le (n := (2 ^ b + b * m : ℝ)) (by positivity)
   rw [mul_comm, ← le_div_iff₀ (by norm_num)]
-  refine abs_threshold_lines_depthTwoInputs_le _ _ _ _ _
-    (fun _ => (abs_threshold_andreevSharpBottomOp_le _).trans h1) (le_trans ?_ h1) k
-  have : (0 : ℝ) ≤ b * m := by positivity
-  rw [abs_of_nonneg (by positivity)]
-  linarith
+  dsimp only [andreevSharpCircuit] at k ⊢
+  exact abs_threshold_lines_depthTwoInputs_le _ _ _ _ _
+    (fun _ => (abs_threshold_andreevSharpBottomOp_le _).trans h1)
+    (((abs_of_nonneg (by positivity)).trans_le
+      (mul_le_mul_of_nonneg_left (le_add_of_nonneg_right (by positivity)) zero_le_two)).trans h1) k
 
 /-- **Bottom gates of the circuit have `O(n)` input weights**, in the program's `inputWeight`
 form: every gate other than the output gate has input weights of absolute value at most `2 n`. -/
 theorem abs_inputWeight_andreevSharpCircuit_le {k : Fin (andreevSharpCircuit b m).size}
     (hk : (andreevSharpCircuit b m).outputs 0 ≠ .gate k) (i : Fin (2 ^ b + b * m)) :
     |inputWeight (andreevSharpCircuit b m).program k i| ≤ 2 * (2 ^ b + b * m : ℝ) := by
+  dsimp only [andreevSharpCircuit] at k hk ⊢
   obtain ⟨j, hj⟩ := inputWeight_depthTwoInputs_of_ne _ _ _ _ _ hk
-  unfold andreevSharpCircuit
   rw [congrFun hj i, argWeight_id]
   exact abs_weight_andreevSharpBottomOp_le _ i
 
@@ -1152,8 +1034,9 @@ theorem two_mul_size_andreevSharpCircuit (b m : ℕ) :
     2 * (andreevSharpCircuit b m).size =
       2 ^ b * (2 ^ b - 1) + b * 2 ^ b * (m + andreevSharpAmp m) + 4 * (2 ^ b - 1) +
         4 * andreevSharpAmp m * b + 6 * (b * m) + 2 * ((b * m + 1) / 2) + 2 := by
-  obtain ⟨heven1, heven2⟩ := andreevSharp_count_even b m
-  rw [size_andreevSharpCircuit, mul_assoc 2, mul_assoc 4]; omega
+  have := andreevSharp_count_even b m
+  rw [size_andreevSharpCircuit, mul_assoc 4, mul_assoc 2]
+  omega
 
 /-- **Exact size at balance** (preprint, Theorem 5): if `2 ^ b = b m` and `n = 2 ^ b + b m`, then
 `16 · size = 5 n² - 4 n b + 48 n - 32 b - 16`, that is,
@@ -1163,25 +1046,21 @@ theorem size_andreevSharpCircuit_of_balanced {b m : ℕ} (h : 2 ^ b = b * m) :
       5 * ((2 ^ b + b * m : ℕ) : ℤ) ^ 2 - 4 * ((2 ^ b + b * m : ℕ) : ℤ) * b +
         48 * ((2 ^ b + b * m : ℕ) : ℤ) - 32 * b - 16 := by
   obtain ⟨j, _, rfl⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp ⟨m, h⟩
-  set B := 2 ^ j
-  have hjlt : j < B := Nat.lt_two_pow_self
-  have hm : m = 2 ^ (B - j) :=
-    Nat.eq_of_mul_eq_mul_left (by positivity) (h.symm.trans (by rw [← pow_add]; congr 1; omega))
-  obtain ⟨k, rfl⟩ : ∃ k, m = 2 * k :=
-    ⟨2 ^ (B - j - 1), by rw [hm, ← pow_succ']; congr 1; omega⟩
-  have hkpos : 1 ≤ k := Nat.pos_of_ne_zero fun hk0 => by
-    have : 0 < 2 * k := hm ▸ by positivity
-    omega
-  have hN : 2 ^ B = 2 * (B * k) := by rw [h]; ring
-  have h2 := two_mul_size_andreevSharpCircuit B (2 * k)
-  generalize (andreevSharpCircuit B (2 * k)).size = S at h2 ⊢
-  rw [show andreevSharpAmp (2 * k) = k - 1 by rw [andreevSharpAmp]; omega, hN,
-    show (B * (2 * k) + 1) / 2 = B * k by omega] at h2
-  have hBk : 1 ≤ B * k := Nat.mul_pos Nat.one_le_two_pow hkpos
-  zify [hBk, show 1 ≤ 2 * (B * k) by omega, hkpos, show 1 ≤ B from Nat.one_le_two_pow] at h2
-  rw [hN]
+  have hm : m = 2 ^ (2 ^ j - j) := Nat.eq_of_mul_eq_mul_left (by positivity)
+    (h.symm.trans (by rw [← pow_add, Nat.add_sub_of_le Nat.lt_two_pow_self.le]))
+  obtain ⟨k, rfl⟩ : 2 ∣ m := hm ▸ dvd_pow_self 2 (Nat.sub_ne_zero_of_lt Nat.lt_two_pow_self)
+  have hk : 1 ≤ k := Nat.pos_of_ne_zero fun hk0 =>
+    (pow_ne_zero (2 ^ j - j) two_ne_zero) (by simpa [hk0] using hm.symm)
+  have h2 := two_mul_size_andreevSharpCircuit (2 ^ j) (2 * k)
+  rw [andreevSharpAmp, show (2 * k - 1) / 2 = k - 1 by omega,
+    show (2 ^ j * (2 * k) + 1) / 2 = 2 ^ j * k from
+      (Nat.mul_left_comm _ 2 k).symm ▸ (by omega : (2 * (2 ^ j * k) + 1) / 2 = 2 ^ j * k)] at h2
+  zify [Nat.one_le_two_pow (n := 2 ^ j), hk] at h2
+  have h' : (2 : ℤ) ^ 2 ^ j = 2 ^ j * (2 * k) := mod_cast h
   push_cast
-  linear_combination 8 * h2
+  rw [show 16 * ((andreevSharpCircuit (2 ^ j) (2 * k)).size : ℤ) =
+      8 * (2 * ((andreevSharpCircuit (2 ^ j) (2 * k)).size : ℤ)) by ring, h2, h']
+  ring
 
 /-- **Size for `m = ⌊2 ^ b / b⌋`** (preprint, Theorem 5): with `n = 2 ^ b + b m`,
 `16 · size ≤ 5 (n + b)² + 52 (n + b) + 24`, so `size ≤ (5/16) n² + O(n log n)` since
@@ -1192,22 +1071,13 @@ theorem size_andreevSharpCircuit_le_of_le {b m : ℕ} (hle : b * m ≤ 2 ^ b)
     16 * (andreevSharpCircuit b m).size ≤
       5 * (2 ^ b + b * m + b) ^ 2 + 52 * (2 ^ b + b * m + b) + 24 := by
   have h2 := two_mul_size_andreevSharpCircuit b m
-  have hα := two_mul_andreevSharpAmp_le m
-  set N := 2 ^ b with hN
-  simp only [← hN] at h2 ⊢
-  have : 1 ≤ N := Nat.one_le_two_pow
-  have : 2 * (andreevSharpAmp m * b) ≤ b * m := by
-    rw [← mul_assoc]; exact (Nat.mul_le_mul_right b hα).trans_eq (mul_comm m b)
-  have : 2 * (b * N * (m + andreevSharpAmp m)) ≤ 3 * (N * N) :=
-    ((Nat.mul_le_mul_left N (by rw [mul_add, mul_add, mul_comm b (andreevSharpAmp m)]; omega :
-      2 * (b * (m + andreevSharpAmp m)) ≤ 3 * N)).trans_eq' (by ring)).trans_eq (by ring)
-  have : 4 * (N * N) ≤ (N + b * m + b) ^ 2 := by
-    have hn : 2 * N ≤ N + b * m + b := by rw [Nat.mul_add, mul_one] at hlt; omega
-    exact ((Nat.mul_le_mul hn hn).trans_eq (sq _).symm).trans' (by ring_nf; rfl)
-  have := Nat.mul_le_mul_left N (Nat.sub_le N 1)
-  have := Nat.sub_le N 1
+  have hα := (Nat.mul_le_mul_right b (two_mul_andreevSharpAmp_le m)).trans_eq (mul_comm m b)
+  have hmid := Nat.mul_le_mul_left (2 ^ b)
+    (by linarith : 2 * (b * (m + andreevSharpAmp m)) ≤ 3 * 2 ^ b)
+  have hsq := Nat.pow_le_pow_left (by linarith : 2 * 2 ^ b ≤ 2 ^ b + b * m + b) 2
+  have := Nat.mul_le_mul_left (2 ^ b) (Nat.sub_le (2 ^ b) 1)
   have := Nat.mul_div_le (b * m + 1) 2
-  rw [mul_assoc 4 (andreevSharpAmp m) b] at h2; omega
+  grind
 
 /-- The block count `b` is at most `log₂ n` for `n = 2 ^ b + b m`. -/
 theorem le_log_two_andreev_length (b m : ℕ) : b ≤ Nat.log 2 (2 ^ b + b * m) :=
@@ -1218,9 +1088,7 @@ theorem le_log_two_andreev_length (b m : ℕ) : b ≤ Nat.log 2 (2 ^ b + b * m) 
 theorem size_andreevSharpCircuit_floor_le {b : ℕ} (hb : 1 ≤ b) :
     16 * (andreevSharpCircuit b (2 ^ b / b)).size ≤
       5 * (2 ^ b + b * (2 ^ b / b) + b) ^ 2 + 52 * (2 ^ b + b * (2 ^ b / b) + b) + 24 :=
-  size_andreevSharpCircuit_le_of_le (Nat.mul_div_le _ _) (by
-    have := Nat.lt_mul_div_succ (2 ^ b) (show 0 < b by omega)
-    linarith)
+  size_andreevSharpCircuit_le_of_le (Nat.mul_div_le _ _) (Nat.lt_mul_div_succ (2 ^ b) hb)
 
 end Corollaries
 

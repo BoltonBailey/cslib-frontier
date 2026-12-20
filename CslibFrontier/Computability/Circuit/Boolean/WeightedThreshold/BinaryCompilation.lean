@@ -19,8 +19,6 @@ import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Binary Full-Basis Compilation of Threshold, Symmetric, and Modular Gates
@@ -172,6 +170,32 @@ which uses `c j * (v j).toNat`); kept in `if`-sum form to match `evalLTF`/`evalM
 def evalETHR {f : ℕ} (w : Fin f → ℤ) (θ : ℤ) (y : BitString f) : Bool :=
   decide ((∑ i : Fin f, if y i then w i else 0) = θ)
 
+@[local simp] private theorem b2n_false : b2n false = 0 := rfl
+
+@[local simp] private theorem b2n_true : b2n true = 1 := rfl
+
+private theorem b2n_eq_toNat (b : Bool) : b2n b = b.toNat := by cases b <;> rfl
+
+private theorem listSet_nil {n : ℕ} : listSet (n := n) [] = ∅ :=
+  Set.eq_empty_iff_forall_notMem.mpr fun _ => List.not_mem_nil
+
+private theorem listSet_cons {n : ℕ} (a : BFun n) (l : List (BFun n)) :
+    listSet (a :: l) = {a} ∪ listSet l :=
+  Set.ext fun _ => List.mem_cons
+
+attribute [local simp] bitsListVal
+
+private theorem synthesis_congr {n : ℕ} {s : Set (BFun n)} {f g : BFun n} {a b : ℕ}
+    (h : Synthesis B2 s {f} a) (heq : ∀ x, g x = f x) (hab : a ≤ b := by exact le_rfl) :
+    Synthesis B2 s {g} b :=
+  (funext heq : g = f) ▸ h.mono Set.Subset.rfl Set.Subset.rfl hab
+
+private theorem complexity_of_const {f m : ℕ} {g : BitString f → Bool} (b : Bool)
+    (h : ∀ x, g x = b) (hm : 1 ≤ m := by exact le_rfl) :
+    complexity B2 (single g) ≤ m :=
+  (funext h : g = fun _ => b) ▸
+    (Synthesis.full_const (k := 2) (s := inputs f) b).complexity_le.trans hm
+
 private theorem ha_spec (a b : Bool) :
     b2n (xor a b) + 2 * b2n (a && b) = b2n a + b2n b := by
   cases a <;> cases b <;> decide
@@ -182,20 +206,16 @@ private theorem full_unary {n : ℕ} {s : Set (BFun n)} {f : BFun n} (hf : f ∈
   full_bin_mem hf hf (fun a _ => op a)
 
 private theorem complexity_zero_arity_le (g : BitString 0 → Bool) :
-    complexity B2 (single g) ≤ 1 := by
-  have heq : g = fun _ : BitString 0 => g Fin.elim0 := by
-    funext x
-    exact congrArg g (Subsingleton.elim x Fin.elim0)
-  rw [heq]
-  exact (Synthesis.full_const (k := 2) (s := inputs 0) (g Fin.elim0)).complexity_le
+    complexity B2 (single g) ≤ 1 :=
+  complexity_of_const (g Fin.elim0) fun x => congrArg g (Subsingleton.elim x Fin.elim0)
 
 private theorem program_cost_linear {σ : Signature} {n g : ℕ} (p : Program σ n g) (a : ℕ) :
     p.cost (fun op => a * σ.Arity op + 1) = a * p.cost σ.Arity + g := by
   induction p with
-  | empty => simp only [Program.cost_empty, mul_zero, add_zero]
-  | gate q line ih =>
-    simp only [Program.cost_gate, ih]
-    ring
+  | empty => simp
+  | gate _ _ ih =>
+    simp only [Program.cost_gate, ih, Nat.mul_add]
+    omega
 
 private theorem synthesis_cmpGeAux {n : ℕ} :
     ∀ (bits : List (BFun n)) (t : ℕ) (carry : BFun n) {s : Set (BFun n)},
@@ -203,65 +223,32 @@ private theorem synthesis_cmpGeAux {n : ℕ} :
       Synthesis B2 s
         {fun x => decide (2 * t + 1 ≤ 2 * bitsListVal bits x + b2n (carry x))}
         bits.length
-  | [], t, carry, s, hcarry, _, ht => by
-    obtain rfl : t = 0 := by
-      simp only [List.length_nil, pow_zero] at ht
-      omega
-    refine (Synthesis.of_mem hcarry).mono Set.Subset.rfl ?_ le_rfl
-    rintro _ rfl
-    have heq :
-        (fun x => decide (2 * 0 + 1 ≤ 2 * bitsListVal [] x + b2n (carry x))) = carry := by
-      funext x
-      simp only [bitsListVal, b2n]
-      cases carry x <;> rfl
-    rw [heq]
-    exact Set.mem_singleton _
+  | [], t, carry, _, hcarry, _, ht => by
+    obtain rfl := Nat.lt_one_iff.mp (by simpa only [List.length_nil, pow_zero] using ht)
+    exact synthesis_congr (Synthesis.of_mem hcarry) fun x => by cases carry x <;> rfl
   | b :: rest, t, carry, s, hcarry, hbits, ht => by
-    have hb : b ∈ s := hbits (List.mem_cons_self ..)
-    have hrest : listSet rest ⊆ s := fun f hf => hbits (List.mem_cons_of_mem b hf)
-    have ht' : t / 2 < 2 ^ rest.length := by
-      simp only [List.length_cons, pow_succ] at ht
-      omega
-    let op : Bool → Bool → Bool := if t % 2 = 0 then or else and
-    let carry' : BFun n := fun x => op (b x) (carry x)
-    have hstep : Synthesis B2 s {carry'} 1 := full_bin_mem hb hcarry op
+    simp only [listSet_cons, Set.union_subset_iff, Set.singleton_subset_iff] at hbits
+    let carry' : BFun n := fun x => (if t % 2 = 0 then or else and) (b x) (carry x)
     have hrec := synthesis_cmpGeAux rest (t / 2) carry' (s := s ∪ {carry'})
-      (Set.mem_union_right _ rfl) (fun f hf => Set.mem_union_left _ (hrest hf)) ht'
-    refine (hstep.trans hrec).mono Set.Subset.rfl ?_ (by simp only [List.length_cons]; omega)
-    rintro _ rfl
-    have heq :
-        (fun x => decide (2 * t + 1 ≤ 2 * bitsListVal (b :: rest) x + b2n (carry x))) =
-        (fun x => decide (2 * (t / 2) + 1 ≤ 2 * bitsListVal rest x + b2n (carry' x))) := by
-      funext x
-      simp only [bitsListVal, carry', op]
-      rcases (by omega : t % 2 = 0 ∨ t % 2 = 1) with h0 | h1
-      · simp only [h0, ↓reduceIte]
-        rcases Bool.eq_false_or_eq_true (b x) with hbx | hbx <;>
-          rcases Bool.eq_false_or_eq_true (carry x) with hcx | hcx <;>
-          simp only [hbx, hcx, b2n, ↓reduceIte, Bool.false_eq_true, Bool.true_or, Bool.false_or,
-            decide_eq_decide] <;> omega
-      · simp only [h1, one_ne_zero, ↓reduceIte]
-        rcases Bool.eq_false_or_eq_true (b x) with hbx | hbx <;>
-          rcases Bool.eq_false_or_eq_true (carry x) with hcx | hcx <;>
-          simp only [hbx, hcx, b2n, ↓reduceIte, Bool.false_eq_true, Bool.true_and, Bool.false_and,
-            decide_eq_decide] <;> omega
-    rw [heq]
-    exact Set.mem_singleton _
+      (Set.mem_union_right _ rfl) (hbits.2.trans Set.subset_union_left)
+      (by simp only [List.length_cons, pow_succ] at ht; omega)
+    refine synthesis_congr ((full_bin_mem hbits.1 hcarry _).trans hrec) (fun x => ?_)
+      (by simp only [List.length_cons]; omega)
+    rw [decide_eq_decide]
+    simp only [bitsListVal, carry']
+    rcases Nat.mod_two_eq_zero_or_one t with h | h <;>
+      cases b x <;> cases carry x <;>
+      simp only [h, b2n_false, b2n_true, ↓reduceIte, one_ne_zero, Bool.false_or, Bool.true_or,
+        Bool.false_and, Bool.true_and] <;> omega
 
 /-- One-gate-per-bit little-endian `≥` comparator against a compile-time constant `t`. -/
 private theorem synthesis_cmpGe {n : ℕ} (bits : List (BFun n)) (t : ℕ)
     {s : Set (BFun n)} (hT : (fun _ => true) ∈ s) (hbits : listSet bits ⊆ s)
     (ht : t < 2 ^ bits.length) :
     Synthesis B2 s {fun x => decide (t ≤ bitsListVal bits x)} bits.length := by
-  refine (synthesis_cmpGeAux bits t (fun _ => true) hT hbits ht).mono Set.Subset.rfl ?_ le_rfl
-  rintro _ rfl
-  have heq : (fun x => decide (t ≤ bitsListVal bits x)) =
-      (fun x => decide (2 * t + 1 ≤ 2 * bitsListVal bits x + b2n true)) := by
-    funext x
-    simp only [b2n, ↓reduceIte, decide_eq_decide]
-    omega
-  rw [heq]
-  exact Set.mem_singleton _
+  refine synthesis_congr (synthesis_cmpGeAux bits t (fun _ => true) hT hbits ht) fun x => ?_
+  rw [decide_eq_decide, b2n_true]
+  omega
 
 /-! ### Classical Wallace/Dadda column compression and Shannon multiplexer tree -/
 
@@ -278,6 +265,26 @@ private def colsSet {n : ℕ} (cols : List (List (BFun n))) : Set (BFun n) :=
 private def totalBits {n : ℕ} (cols : List (List (BFun n))) : ℕ :=
   (cols.map List.length).sum
 
+private theorem colSum_nil {n : ℕ} (x : Fin n → Bool) : colSum [] x = 0 := rfl
+
+private theorem colSum_cons {n : ℕ} (a : BFun n) (l : List (BFun n))
+    (x : Fin n → Bool) : colSum (a :: l) x = b2n (a x) + colSum l x := rfl
+
+private theorem colsSet_nil {n : ℕ} : colsSet (n := n) [] = ∅ :=
+  Set.ext fun _ => by
+    simp only [colsSet, Set.mem_ofPred_eq, List.not_mem_nil, false_and, exists_false,
+      Set.mem_empty_iff_false]
+
+private theorem colsSet_cons {n : ℕ} (c : List (BFun n))
+    (rest : List (List (BFun n))) : colsSet (c :: rest) = listSet c ∪ colsSet rest :=
+  Set.ext fun _ => by
+    simp only [colsSet, listSet, Set.mem_ofPred_eq, List.mem_cons, exists_eq_or_imp, Set.mem_union]
+
+private theorem totalBits_nil {n : ℕ} : totalBits (n := n) [] = 0 := rfl
+
+private theorem totalBits_cons {n : ℕ} (c : List (BFun n))
+    (rest : List (List (BFun n))) : totalBits (c :: rest) = c.length + totalBits rest := rfl
+
 private theorem colSum_append {n : ℕ} (a b : List (BFun n)) (x : Fin n → Bool) :
     colSum (a ++ b) x = colSum a x + colSum b x := by
   simp only [colSum, List.map_append, List.sum_append]
@@ -290,119 +297,76 @@ private theorem synthesis_reduceCol_aux {n : ℕ} :
         cost + 5 * carries.length + (if col = [] then 0 else 3) ≤ 5 * col.length ∧
         Synthesis B2 s ({out} ∪ listSet carries) cost
   | _, [], _, _, hF, _ =>
-    ⟨fun _ => false, [], 0,
-      fun _ => by simp only [b2n, Bool.false_eq_true, ↓reduceIte, colSum, List.map_nil,
-        List.sum_nil, mul_zero, add_zero],
+    ⟨fun _ => false, [], 0, fun _ => by simp only [b2n_false, colSum_nil, mul_zero, add_zero],
       by simp only [List.length_nil, ↓reduceIte, mul_zero, add_zero, le_rfl],
-      (Synthesis.of_mem hF).mono Set.Subset.rfl
-        (Set.union_subset Set.Subset.rfl
-          (by simp only [listSet, List.not_mem_nil, Set.ofPred_false, Set.empty_subset])) le_rfl⟩
+      by simpa only [listSet_nil, Set.union_empty] using Synthesis.of_mem hF⟩
   | _, [a], _, _, _, hcol =>
-    ⟨a, [], 0,
-      fun x => by simp only [colSum, List.map_nil, List.sum_nil, mul_zero, add_zero,
-        List.map_cons, List.sum_cons],
-      by simp only [List.length_nil, List.cons_ne_nil, ↓reduceIte, List.length_singleton]; omega,
-      (Synthesis.of_mem (hcol (List.mem_cons_self ..))).mono Set.Subset.rfl
-        (Set.union_subset Set.Subset.rfl
-          (by simp only [listSet, List.not_mem_nil, Set.ofPred_false, Set.empty_subset])) le_rfl⟩
+    ⟨a, [], 0, fun _ => by simp only [colSum_cons, colSum_nil, mul_zero, add_zero],
+      by simp only [List.length_nil, List.length_singleton, List.cons_ne_nil, ↓reduceIte]; omega,
+      by simpa only [listSet_nil, Set.union_empty] using
+        Synthesis.of_mem (hcol (List.mem_cons_self ..))⟩
   | _, [a, b], _, _, _, hcol => by
-    have ha : a ∈ _ := hcol (List.mem_cons_self ..)
-    have hb : b ∈ _ := hcol (List.mem_cons_of_mem a (List.mem_cons_self ..))
-    refine ⟨fun x => xor (a x) (b x), [fun x => a x && b x], 2, fun x => ?_,
-      by simp only [List.length_cons, List.length_nil, List.cons_ne_nil, ↓reduceIte]; omega, ?_⟩
-    · simp only [colSum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-      exact ha_spec (a x) (b x)
-    · refine ((full_bin_mem ha hb xor).union (full_bin_mem ha hb and)).mono Set.Subset.rfl ?_
-        le_rfl
-      rintro g (rfl | hmem)
-      · exact Set.mem_union_left _ rfl
-      · simp only [listSet, List.mem_singleton, Set.mem_ofPred_eq] at hmem
-        exact Set.mem_union_right _ hmem
+    simp only [listSet_cons, listSet_nil, Set.union_empty, Set.union_subset_iff,
+      Set.singleton_subset_iff] at hcol
+    exact ⟨fun x => xor (a x) (b x), [fun x => a x && b x], 2,
+      fun x => by simpa only [colSum_cons, colSum_nil, add_zero] using ha_spec (a x) (b x),
+      by simp only [List.length_cons, List.length_nil, List.cons_ne_nil, ↓reduceIte]; omega,
+      by simpa only [listSet_cons, listSet_nil, Set.union_empty] using
+        (full_bin_mem hcol.1 hcol.2 xor).union (full_bin_mem hcol.1 hcol.2 and)⟩
   | m + 1, a :: b :: c :: rest, s, hlen, hF, hcol => by
-    have hfa := synthesis_fullAdder (hcol (List.mem_cons_self ..))
-      (hcol (List.mem_cons_of_mem a (List.mem_cons_self ..)))
-      (hcol (List.mem_cons_of_mem a (List.mem_cons_of_mem b (List.mem_cons_self ..))))
+    simp only [listSet_cons, Set.union_subset_iff, Set.singleton_subset_iff] at hcol
     let sm : BFun n := fun x => faSum (a x) (b x) (c x)
     let cy : BFun n := fun x => faCarry (a x) (b x) (c x)
-    have hcol' : listSet (sm :: rest) ⊆ s ∪ ({sm} ∪ {cy}) := by
-      rintro g hg
-      rcases List.mem_cons.mp hg with rfl | hmem
-      · exact Set.mem_union_right _ (Set.mem_union_left _ rfl)
-      · exact Set.mem_union_left _
-          (hcol (List.mem_cons_of_mem a (List.mem_cons_of_mem b (List.mem_cons_of_mem c hmem))))
     obtain ⟨out, carries', cost', hval', hcost', hsyn'⟩ :=
-      synthesis_reduceCol_aux m (sm :: rest) (by simp only [List.length_cons] at hlen ⊢; omega)
-        (Set.mem_union_left _ hF) hcol'
-    refine ⟨out, cy :: carries', 5 + cost', fun x => ?_,
-      by simp only [List.cons_ne_nil, ↓reduceIte, List.length_cons] at hcost' ⊢; omega, ?_⟩
-    · have hv := hval' x
-      have hfa_eq := fa_spec (a x) (b x) (c x)
-      simp only [colSum, List.map_cons, List.sum_cons] at hv ⊢
-      change b2n (sm x) + 2 * b2n (cy x) = b2n (a x) + b2n (b x) + b2n (c x) at hfa_eq
-      linarith
-    · refine (hfa.comp hsyn').mono Set.Subset.rfl ?_ le_rfl
-      rintro g (rfl | hmem)
-      · exact Set.mem_union_right _ (Set.mem_union_left _ rfl)
-      · rcases List.mem_cons.mp hmem with rfl | hrest'
-        · exact Set.mem_union_left _ (Set.mem_union_right _ rfl)
-        · exact Set.mem_union_right _ (Set.mem_union_right _ hrest')
+      synthesis_reduceCol_aux m (sm :: rest) (s := s ∪ ({sm} ∪ {cy}))
+        (by simp only [List.length_cons] at hlen ⊢; omega) (Set.mem_union_left _ hF)
+        (listSet_cons sm rest ▸ Set.union_subset
+          (Set.singleton_subset_iff.mpr (Set.mem_union_right _ (Set.mem_union_left _ rfl)))
+          (hcol.2.2.2.trans Set.subset_union_left))
+    exact ⟨out, cy :: carries', 5 + cost', fun x => by
+        have := hval' x
+        have := fa_spec (a x) (b x) (c x)
+        simp only [colSum_cons, sm, cy] at *
+        omega,
+      by simp only [List.cons_ne_nil, ↓reduceIte, List.length_cons] at hcost' ⊢; omega,
+      ((synthesis_fullAdder hcol.1 hcol.2.1 hcol.2.2.1).comp hsyn').mono Set.Subset.rfl
+        (by rw [listSet_cons]; grind) le_rfl⟩
 
-private def addCarries {n : ℕ} (carries : List (BFun n)) :
-    List (List (BFun n)) → List (List (BFun n))
-  | [] => if carries = [] then [] else [carries]
-  | c :: rest => (carries ++ c) :: rest
+private def addCarries {n : ℕ} : List (BFun n) → List (List (BFun n)) → List (List (BFun n))
+  | [], [] => []
+  | a :: as, [] => [a :: as]
+  | carries, c :: rest => (carries ++ c) :: rest
 
-private theorem totalBits_addCarries {n : ℕ} (carries : List (BFun n))
-    (rest : List (List (BFun n))) :
-    totalBits (addCarries carries rest) = carries.length + totalBits rest := by
-  cases rest with
-  | nil =>
-    simp only [addCarries, totalBits, List.map_nil, List.sum_nil, add_zero]
-    split_ifs with h
-    · subst h
-      rfl
-    · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-  | cons c rs =>
-    simp only [addCarries, totalBits, List.map_cons, List.sum_cons, List.length_append, add_assoc]
+private theorem totalBits_addCarries {n : ℕ} :
+    ∀ (carries : List (BFun n)) (rest : List (List (BFun n))),
+      totalBits (addCarries carries rest) = carries.length + totalBits rest
+  | [], [] => rfl
+  | _ :: _, [] => by simp only [addCarries, totalBits_cons, totalBits_nil, add_zero]
+  | _, _ :: _ => by simp only [addCarries, totalBits_cons, List.length_append, add_assoc]
 
-private theorem colsVal_addCarries {n : ℕ} (carries : List (BFun n))
-    (rest : List (List (BFun n))) (x : Fin n → Bool) :
-    colsVal (addCarries carries rest) x = colSum carries x + colsVal rest x := by
-  cases rest with
-  | nil =>
-    simp only [addCarries, colsVal, add_zero]
-    split_ifs with h
-    · subst h
-      simp only [colSum, List.map_nil, List.sum_nil, colsVal]
-    · simp only [colsVal, mul_zero, add_zero]
-  | cons c rs =>
-    simp only [addCarries, colsVal, colSum_append, add_assoc]
+private theorem colsVal_addCarries {n : ℕ} :
+    ∀ (carries : List (BFun n)) (rest : List (List (BFun n))) (x : Fin n → Bool),
+      colsVal (addCarries carries rest) x = colSum carries x + colsVal rest x
+  | [], [], _ => rfl
+  | _ :: _, [], _ => by simp only [addCarries, colsVal, mul_zero, add_zero]
+  | _, _ :: _, _ => by simp only [addCarries, colsVal, colSum_append, add_assoc]
 
-private theorem colsSet_addCarries_subset {n : ℕ} (carries : List (BFun n))
-    (rest : List (List (BFun n))) :
-    colsSet (addCarries carries rest) ⊆ listSet carries ∪ colsSet rest := by
-  rintro g ⟨col, hcol, hgm⟩
-  cases rest with
-  | nil =>
-    simp only [addCarries] at hcol
-    split_ifs at hcol
-    · cases hcol
-    · exact Set.mem_union_left _ (List.mem_singleton.mp hcol ▸ hgm)
-  | cons c rs =>
-    rcases List.mem_cons.mp hcol with rfl | hrs
-    · exact (List.mem_append.mp hgm).imp id fun h2 => ⟨c, List.mem_cons_self .., h2⟩
-    · exact Set.mem_union_right _ ⟨col, List.mem_cons_of_mem c hrs, hgm⟩
+private theorem colsSet_addCarries_subset {n : ℕ} :
+    ∀ (carries : List (BFun n)) (rest : List (List (BFun n))),
+      colsSet (addCarries carries rest) ⊆ listSet carries ∪ colsSet rest
+  | [], [] => by simp only [addCarries, colsSet_nil, Set.empty_subset]
+  | _ :: _, [] => by simp only [addCarries, colsSet_cons, colsSet_nil, Set.union_empty, le_rfl]
+  | _, _ :: _ => fun _ hg => by
+      simp only [addCarries, colsSet_cons, listSet, Set.mem_union, Set.mem_ofPred_eq,
+        List.mem_append] at hg ⊢
+      grind
 
-private theorem length_addCarries_le {n : ℕ} (carries : List (BFun n))
-    (rest : List (List (BFun n))) :
-    (addCarries carries rest).length ≤ rest.length + 1 := by
-  cases rest with
-  | nil =>
-    simp only [addCarries, List.length_nil, zero_add]
-    split_ifs <;> simp only [List.length_nil, List.length_singleton, zero_le, le_rfl]
-  | cons c rs =>
-    simp only [addCarries, List.length_cons]
-    omega
+private theorem length_addCarries_le {n : ℕ} :
+    ∀ (carries : List (BFun n)) (rest : List (List (BFun n))),
+      (addCarries carries rest).length ≤ rest.length + 1
+  | [], [] => Nat.zero_le _
+  | _ :: _, [] => le_rfl
+  | carries, _ :: _ => by cases carries <;> exact Nat.le_succ _
 
 private theorem synthesis_compressAll_aux {n : ℕ} :
     ∀ (N : ℕ) (cols : List (List (BFun n))) {s : Set (BFun n)},
@@ -413,109 +377,79 @@ private theorem synthesis_compressAll_aux {n : ℕ} :
         cost + (if totalBits cols = 0 then 0 else 3) ≤ 5 * totalBits cols ∧
         Synthesis B2 s (listSet bits) cost
   | _, [], _, _, _, _ =>
-    ⟨[], 0, fun _ => rfl, by simp only [totalBits, List.map_nil, List.sum_nil, ↓reduceIte,
-      mul_zero, add_zero, le_rfl],
-      Synthesis.of_subset (by simp only [listSet, List.not_mem_nil, Set.ofPred_false,
-        Set.empty_subset])⟩
+    ⟨[], 0, fun _ => rfl, by simp only [totalBits_nil, ↓reduceIte, mul_zero, add_zero, le_rfl],
+      Synthesis.of_subset (by simp only [listSet_nil, Set.empty_subset])⟩
   | N + 1, c :: rest, s, hN, hF, hcols => by
-    have hrest_sub : colsSet rest ⊆ s := fun g ⟨col, hcol, hg⟩ =>
-      hcols ⟨col, List.mem_cons_of_mem c hcol, hg⟩
+    rw [colsSet_cons, Set.union_subset_iff] at hcols
     by_cases hc_nil : c = []
     · subst hc_nil
-      have htb : totalBits ([] :: rest) = totalBits rest := by
-        simp only [totalBits, List.map_cons, List.length_nil, List.sum_cons, zero_add]
       obtain ⟨bits', cost', hval', hcost', hsyn'⟩ :=
         synthesis_compressAll_aux N rest
-          (by
-            rw [htb, List.length_cons] at hN
-            omega) hF hrest_sub
-      refine ⟨(fun _ => false) :: bits', cost', fun x => ?_, by rwa [htb], ?_⟩
-      · simp only [bitsListVal, b2n, Bool.false_eq_true, ↓reduceIte, zero_add, hval' x, colsVal,
-          colSum, List.map_nil, List.sum_nil]
-      · refine ((Synthesis.of_mem hF).union hsyn').mono Set.Subset.rfl ?_ (by omega)
-        intro g hg
-        rcases List.mem_cons.mp hg with rfl | hmem
-        · exact Set.mem_union_left _ rfl
-        · exact Set.mem_union_right _ hmem
+          (by simp only [totalBits_cons, List.length_nil, zero_add, List.length_cons] at hN; omega)
+          hF hcols.2
+      exact ⟨(fun _ => false) :: bits', cost',
+        fun x => by simp only [bitsListVal, b2n_false, zero_add, hval' x, colsVal, colSum_nil],
+        by simpa only [totalBits_cons, List.length_nil, zero_add] using hcost',
+        by simpa only [listSet_cons, zero_add] using (Synthesis.of_mem hF).union hsyn'⟩
     · obtain ⟨out, carries, cost₁, hval₁, hcost₁, hsyn₁⟩ :=
-        synthesis_reduceCol_aux c.length c le_rfl hF
-          (fun g hg => hcols ⟨c, List.mem_cons_self .., hg⟩)
+        synthesis_reduceCol_aux c.length c le_rfl hF hcols.1
       simp only [hc_nil, ↓reduceIte] at hcost₁
-      have hc_pos : 1 ≤ c.length := List.length_pos_of_ne_nil hc_nil
-      let cols' := addCarries carries rest
-      have htb_c : totalBits (c :: rest) = c.length + totalBits rest := by
-        simp only [totalBits, List.map_cons, List.sum_cons]
-      have htb' : totalBits cols' = carries.length + totalBits rest :=
-        totalBits_addCarries carries rest
-      have hlen' : cols'.length ≤ rest.length + 1 := length_addCarries_le carries rest
-      have hcols'_sub : colsSet cols' ⊆ s ∪ ({out} ∪ listSet carries) := fun g hg =>
-        (colsSet_addCarries_subset carries rest hg).elim
-          (fun h1 => Set.mem_union_right _ (Set.mem_union_right _ h1))
-          (fun h2 => Set.mem_union_left _ (hrest_sub h2))
+      have := List.length_pos_of_ne_nil hc_nil
+      have := totalBits_addCarries carries rest
+      have := length_addCarries_le carries rest
       obtain ⟨bits', cost₂, hval₂, hcost₂, hsyn₂⟩ :=
-        synthesis_compressAll_aux N cols'
-          (by
-            rw [htb_c, List.length_cons] at hN
-            omega) (Set.mem_union_left _ hF) hcols'_sub
-      refine ⟨out :: bits', cost₁ + cost₂, fun x => ?_, ?_, ?_⟩
-      · simp only [bitsListVal, hval₂ x, cols', colsVal_addCarries, colsVal]
-        linarith [hval₁ x]
-      · simp only [show totalBits (c :: rest) ≠ 0 by omega, ↓reduceIte]
-        split_ifs at hcost₂ <;> omega
-      · refine (hsyn₁.comp hsyn₂).mono Set.Subset.rfl ?_ le_rfl
-        intro g hg
-        rcases List.mem_cons.mp hg with rfl | hmem
-        · exact Set.mem_union_left _ (Set.mem_union_left _ rfl)
-        · exact Set.mem_union_right _ hmem
+        synthesis_compressAll_aux N (addCarries carries rest)
+          (by simp only [totalBits_cons, List.length_cons] at hN; omega) (Set.mem_union_left _ hF)
+          ((colsSet_addCarries_subset carries rest).trans (Set.union_subset
+            (Set.subset_union_right.trans Set.subset_union_right)
+            (hcols.2.trans Set.subset_union_left)))
+      exact ⟨out :: bits', cost₁ + cost₂, fun x => by
+          have := hval₁ x
+          simp only [bitsListVal, hval₂ x, colsVal_addCarries, colsVal]
+          omega,
+        by
+          simp only [totalBits_cons, show c.length + totalBits rest ≠ 0 by omega, ↓reduceIte]
+          split_ifs at hcost₂ <;> omega,
+        (hsyn₁.comp hsyn₂).mono Set.Subset.rfl (listSet_cons out bits' ▸ Set.union_subset
+          (Set.subset_union_left.trans Set.subset_union_left) Set.subset_union_right) le_rfl⟩
 
 private theorem bitsListVal_append_replicate_false {n : ℕ} (bits : List (BFun n)) (m : ℕ)
     (x : Fin n → Bool) :
     bitsListVal (bits ++ List.replicate m (fun _ => false)) x = bitsListVal bits x := by
   induction bits with
   | nil =>
-    induction m with
-    | zero => rfl
-    | succ m ih =>
-      simp only [List.nil_append, List.replicate_succ, bitsListVal, b2n, Bool.false_eq_true,
-        ↓reduceIte, zero_add] at ih ⊢
-      omega
-  | cons b rest ih =>
-    simp only [List.cons_append, bitsListVal, ih]
+    simp only [List.nil_append]
+    induction m <;> simp [List.replicate_succ, *]
+  | cons _ _ ih => simp [ih]
 
 private theorem bitsListVal_take_of_lt {n : ℕ} :
     ∀ (L : ℕ) (bits : List (BFun n)) (x : Fin n → Bool),
       bitsListVal bits x < 2 ^ L → bitsListVal (bits.take L) x = bitsListVal bits x
-  | 0, bits, x, hlt => by
-    simp only [pow_zero] at hlt
-    simp only [List.take_zero, bitsListVal]
-    omega
-  | L + 1, [], _, _ => rfl
-  | L + 1, b :: rest, x, hlt => by
+  | 0, _, _, hlt => (Nat.lt_one_iff.mp (by simpa only [pow_zero] using hlt)).symm
+  | _ + 1, [], _, _ => rfl
+  | L + 1, _ :: rest, x, hlt => by
     simp only [bitsListVal, pow_succ] at hlt
-    have hrest : bitsListVal rest x < 2 ^ L := by omega
-    simp only [List.take_succ_cons, bitsListVal, bitsListVal_take_of_lt L rest x hrest]
+    simp [bitsListVal_take_of_lt L rest x (by omega)]
 
-private def padTake {n : ℕ} (L : ℕ) (bits : List (BFun n)) : List (BFun n) :=
-  bits.take L ++ List.replicate (L - bits.length) (fun _ => false)
-
-private theorem padTake_length {n : ℕ} (L : ℕ) (bits : List (BFun n)) :
-    (padTake L bits).length = L := by
-  simp only [padTake, List.length_append, List.length_take, List.length_replicate]
-  omega
-
-private theorem padTake_subset {n : ℕ} {s : Set (BFun n)} (L : ℕ) (bits : List (BFun n))
-    (hF : (fun _ => false) ∈ s) (hbits : listSet bits ⊆ s) :
-    listSet (padTake L bits) ⊆ s := by
-  intro g hg
-  simp only [padTake, listSet, Set.mem_ofPred_eq, List.mem_append, List.mem_replicate] at hg
-  rcases hg with htake | ⟨_, rfl⟩
-  · exact hbits (List.mem_of_mem_take htake)
-  · exact hF
-
-private theorem bitsListVal_padTake {n : ℕ} (L : ℕ) (bits : List (BFun n)) (x : Fin n → Bool)
-    (hlt : bitsListVal bits x < 2 ^ L) :
-    bitsListVal (padTake L bits) x = bitsListVal bits x := by
-  rw [padTake, bitsListVal_append_replicate_false, bitsListVal_take_of_lt L bits x hlt]
+/-- Compress non-empty bit columns bounded below `2 ^ L` into an exact `L`-bit representation. -/
+private theorem synthesis_compressPad {n : ℕ} (cols : List (List (BFun n))) (L : ℕ)
+    {s : Set (BFun n)} (hF : (fun _ => false) ∈ s) (hcols : colsSet cols ⊆ s)
+    (htb : totalBits cols ≠ 0) (hlt : ∀ x, colsVal cols x < 2 ^ L) :
+    ∃ (bits : List (BFun n)) (cost : ℕ),
+      bits.length = L ∧
+      (∀ x, bitsListVal bits x = colsVal cols x) ∧
+      cost + 3 ≤ 5 * totalBits cols ∧
+      Synthesis B2 s (listSet bits) cost := by
+  obtain ⟨raw, cost, hval, hcost, hsyn⟩ :=
+    synthesis_compressAll_aux (2 * totalBits cols + cols.length) cols le_rfl hF hcols
+  exact ⟨raw.take L ++ List.replicate (L - raw.length) (fun _ => false), cost,
+    by simp only [List.length_append, List.length_take, List.length_replicate]; omega,
+    fun x => by rw [bitsListVal_append_replicate_false,
+      bitsListVal_take_of_lt L raw x (hval x ▸ hlt x), hval x],
+    by simpa only [htb, ↓reduceIte] using hcost,
+    ((Synthesis.of_mem hF).union hsyn).mono Set.Subset.rfl (fun _ hg =>
+      (List.mem_append.mp hg).elim (fun h => Set.mem_union_right _ (List.mem_of_mem_take h))
+        fun h => (List.mem_replicate.mp h).2 ▸ Set.mem_union_left _ rfl) (by omega)⟩
 
 /-- Shannon multiplexer tree over `sel` with 1-bit leaf functions from `{false, true, s₀, !s₀}`. -/
 private theorem synthesis_muxTree {n : ℕ} :
@@ -524,58 +458,34 @@ private theorem synthesis_muxTree {n : ℕ} :
       listSet sel ⊆ s →
       Synthesis B2 s {fun x => tbl (s₀ x) (bitsListVal sel x)} (3 * (2 ^ sel.length - 1))
   | [], s₀, tbl, s, hF, hT, hs₀, hns₀, _ => by
-    have hmem : (fun x => tbl (s₀ x) (bitsListVal [] x)) ∈ s := by
-      cases h0 : tbl false 0 <;> cases h1 : tbl true 0
-      · convert hF using 1
-        funext x
-        cases s₀ x <;> simp only [bitsListVal, h0, h1]
-      · convert hs₀ using 1
-        funext x
-        cases s₀ x <;> simp only [bitsListVal, h0, h1]
-      · convert hns₀ using 1
-        funext x
+    let leaf (f : BFun n) (hf : f ∈ s) (heq : ∀ x, tbl (s₀ x) (bitsListVal [] x) = f x) :=
+      synthesis_congr (Synthesis.of_mem hf) heq (le_rfl : 0 ≤ 0)
+    cases h0 : tbl false 0 <;> cases h1 : tbl true 0
+    · exact leaf _ hF fun x => by cases s₀ x <;> simp only [bitsListVal, h0, h1]
+    · exact leaf _ hs₀ fun x => by cases s₀ x <;> simp only [bitsListVal, h0, h1]
+    · exact leaf _ hns₀ fun x => by
         cases s₀ x <;> simp only [bitsListVal, h0, h1, Bool.not_false, Bool.not_true]
-      · convert hT using 1
-        funext x
-        cases s₀ x <;> simp only [bitsListVal, h0, h1]
-    exact (Synthesis.of_mem hmem).mono Set.Subset.rfl Set.Subset.rfl (by simp only [List.length_nil,
-      pow_zero, Nat.sub_self, mul_zero, le_rfl])
+    · exact leaf _ hT fun x => by cases s₀ x <;> simp only [bitsListVal, h0, h1]
   | b :: rest, s₀, tbl, s, hF, hT, hs₀, hns₀, hsel => by
-    have hb : b ∈ s := hsel (List.mem_cons_self ..)
-    have hrest : listSet rest ⊆ s := fun g hg => hsel (List.mem_cons_of_mem b hg)
-    let lo : BFun n := fun x => tbl (s₀ x) (2 * bitsListVal rest x)
-    let hi : BFun n := fun x => tbl (s₀ x) (1 + 2 * bitsListVal rest x)
-    have hlo : Synthesis B2 s {lo} (3 * (2 ^ rest.length - 1)) :=
-      synthesis_muxTree rest s₀ (fun a m => tbl a (2 * m)) hF hT hs₀ hns₀ hrest
-    have hhi : Synthesis B2 s {hi} (3 * (2 ^ rest.length - 1)) :=
-      synthesis_muxTree rest s₀ (fun a m => tbl a (1 + 2 * m)) hF hT hs₀ hns₀ hrest
-    have hmux : Synthesis B2 (s ∪ ({lo} ∪ {hi}))
-        {fun x => if b x then hi x else lo x} 3 :=
-      synthesis_mux (Set.mem_union_left _ hb)
-        (Set.mem_union_right _ (Set.mem_union_left _ rfl))
-        (Set.mem_union_right _ (Set.mem_union_right _ rfl))
-    refine ((hlo.union hhi).trans hmux).mono Set.Subset.rfl ?_ ?_
-    · rintro _ rfl
-      have heq : (fun x => tbl (s₀ x) (bitsListVal (b :: rest) x)) =
-          (fun x => if b x then hi x else lo x) := by
-        funext x
-        simp only [bitsListVal, b2n, hi, lo]
-        cases b x <;> simp only [↓reduceIte, Bool.false_eq_true, zero_add]
-      rw [heq]
-      exact Set.mem_singleton _
-    · have hpow : 1 ≤ 2 ^ rest.length := Nat.one_le_two_pow
-      simp only [List.length_cons, pow_succ]
-      omega
+    simp only [listSet_cons, Set.union_subset_iff, Set.singleton_subset_iff] at hsel
+    refine synthesis_congr
+      (((synthesis_muxTree rest s₀ (fun a m => tbl a (2 * m)) hF hT hs₀ hns₀ hsel.2).union
+        (synthesis_muxTree rest s₀ (fun a m => tbl a (1 + 2 * m)) hF hT hs₀ hns₀ hsel.2)).trans
+        (synthesis_mux (Set.mem_union_left _ hsel.1)
+          (Set.mem_union_right _ (Set.mem_union_left _ rfl))
+          (Set.mem_union_right _ (Set.mem_union_right _ rfl))))
+      (fun x => by simp only [bitsListVal]; cases b x <;>
+        simp only [b2n_false, b2n_true, Bool.false_eq_true, ↓reduceIte, zero_add]) ?_
+    have := Nat.one_le_two_pow (n := rest.length)
+    simp only [List.length_cons, pow_succ]
+    omega
 
 private theorem exists_b2_of_pos_bound {f a B : ℕ} {g : BitString f → Bool}
     (hpos : 1 ≤ f → complexity B2 (single g) ≤ a) (haB : a ≤ B) :
-    ∃ c : Circuit (fullSignature 2 Bool) f 1, c.Computes B2 (single g) ∧ c.size ≤ B + 1 := by
-  have hcomp : complexity B2 (single g) ≤ max 1 a := by
-    rcases Nat.eq_zero_or_pos f with rfl | hf
-    · exact (complexity_zero_arity_le g).trans (le_max_left _ _)
-    · exact (hpos hf).trans (le_max_right _ _)
-  obtain ⟨c, hc, hs⟩ := complexity_le_iff.mp hcomp
-  exact ⟨c, hc, hs.trans (by omega)⟩
+    ∃ c : Circuit (fullSignature 2 Bool) f 1, c.Computes B2 (single g) ∧ c.size ≤ B + 1 :=
+  complexity_le_iff.mp <| match f, g, hpos with
+    | 0, g, _ => (complexity_zero_arity_le g).trans (by omega)
+    | _ + 1, _, hpos => (hpos (Nat.succ_pos _)).trans (by omega)
 
 /-- **Sharp `B₂` compilation of an arbitrary symmetric Boolean gate (`1 ≤ k`).**
 Every `k`-input (`1 ≤ k`) symmetric Boolean function `evalSym h` compiles to strictly fewer than
@@ -584,79 +494,53 @@ theorem complexity_evalSym_lt {k : ℕ} (hk : 1 ≤ k) (h : Fin (k + 1) → Bool
     complexity (fullInterpretation (k := 2)) (single (evalSym h)) < 8 * k := by
   by_cases hk1 : k = 1
   · subst hk1
-    let g1 : Bool → Bool := fun b => h ⟨b2n b, by cases b <;> decide⟩
-    have heq : evalSym h = fun y : BitString 1 => g1 (y 0) := funext fun y => by
-      simp only [evalSym, g1, BitString.weight_eq_sum_toNat, Fin.sum_univ_one]
-      rcases Bool.eq_false_or_eq_true (y 0) with hy | hy <;>
-        simp only [hy, Bool.toNat_false, Bool.toNat_true, b2n, Bool.false_eq_true, ↓reduceIte]
-    exact heq ▸ ((full_unary (n := 1) (s := inputs 1)
-      (show (fun y : BitString 1 => y 0) ∈ inputs 1 from ⟨0, rfl⟩) g1).complexity_le).trans_lt
-      (by omega)
+    exact (synthesis_congr (g := evalSym h)
+      (full_unary (n := 1) (s := inputs 1) ⟨0, rfl⟩ fun b => h ⟨b2n b, by cases b <;> decide⟩)
+      fun y => by simp only [evalSym, BitString.weight_eq_sum_toNat, Fin.sum_univ_one,
+        b2n_eq_toNat]).complexity_le.trans_lt (by omega)
   · set L := Nat.clog 2 (k + 1)
-    have hL2 : 2 ≤ L :=
-      Nat.succ_le_of_lt ((Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega))
+    have hL2 : 2 ≤ L := Nat.succ_le_of_lt ((Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega))
     have hpow_le_k : 2 ^ (L - 1) ≤ k :=
       Nat.le_of_lt_succ ((Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega : L - 1 < L))
-    let cF : BFun k := fun _ => false
-    let cT : BFun k := fun _ => true
     let col0 : List (BFun k) := (List.finRange k).map fun i y => y i
     have htb : totalBits [col0] = k := by
-      simp only [totalBits, col0, List.map_cons, List.map_nil, List.length_map,
-        List.length_finRange, List.sum_cons, List.sum_nil, add_zero]
-    obtain ⟨rawBits, cost₁, hval₁, hcost₁, hsyn₁⟩ :=
-      synthesis_compressAll_aux (2 * totalBits [col0] + 1) [col0]
-        (s := inputs k ∪ ({cF} ∪ {cT})) le_rfl
-        (Set.mem_union_right _ (Set.mem_union_left _ rfl)) (by
-          rintro g ⟨col, hcol, hg⟩
-          obtain ⟨i, _, rfl⟩ := List.mem_map.mp (List.mem_singleton.mp hcol ▸ hg)
-          exact Set.mem_union_left _ ⟨i, rfl⟩)
-    have hbits_val (y : BitString k) : bitsListVal (padTake L rawBits) y = BitString.weight y := by
-      have hcol : colsVal [col0] y = BitString.weight y := by
-        rw [colsVal, colsVal, mul_zero, add_zero, BitString.weight_eq_sum_toNat, Fin.sum_univ_def,
-          colSum, List.map_map]
-        exact congrArg List.sum (List.map_congr_left fun i _ => by
-          dsimp only [Function.comp_apply]
-          cases y i <;> rfl)
-      have hlt : bitsListVal rawBits y < 2 ^ L := by
-        rw [hval₁ y, hcol]
-        exact (Nat.lt_succ_of_le (BitString.weight_le_length y)).trans_le
-          (Nat.le_pow_clog one_lt_two (k + 1))
-      rw [bitsListVal_padTake L rawBits y hlt, hval₁ y, hcol]
-    have hbits_len : (padTake L rawBits).length = L := padTake_length L rawBits
-    cases hbits_eq : padTake L rawBits with
-    | nil =>
-      rw [hbits_eq, List.length_nil] at hbits_len
-      omega
-    | cons s₀ rest =>
-      let s₁ := inputs k ∪ (({cF} ∪ {cT}) ∪ listSet rawBits)
-      have hF₁ : cF ∈ s₁ := Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_left _ rfl))
-      have hbits_sub₁ : listSet (padTake L rawBits) ⊆ s₁ :=
-        padTake_subset L rawBits hF₁ (fun g hg => Set.mem_union_right _ (Set.mem_union_right _ hg))
-      have hs₀_mem : s₀ ∈ s₁ := hbits_sub₁ (hbits_eq ▸ List.mem_cons_self ..)
-      let tbl : Bool → ℕ → Bool := fun a m =>
-        if hlt : b2n a + 2 * m < k + 1 then h ⟨b2n a + 2 * m, hlt⟩ else false
-      have hmux := synthesis_muxTree rest s₀ tbl (s := s₁ ∪ {fun x => !(s₀ x)})
-        (Set.mem_union_left _ hF₁)
-        (Set.mem_union_left _ (Set.mem_union_right _ (Set.mem_union_left _
-          (Set.mem_union_right _ rfl))))
-        (Set.mem_union_left _ hs₀_mem) (Set.mem_union_right _ rfl)
-        (fun g hg => Set.mem_union_left _ (hbits_sub₁ (hbits_eq ▸ List.mem_cons_of_mem s₀ hg)))
-      have htot : Synthesis B2 (inputs k) {evalSym h}
-          (2 + cost₁ + (1 + 3 * (2 ^ rest.length - 1))) := by
-        refine ((((Synthesis.full_const false).union (Synthesis.full_const true)).comp hsyn₁).trans
-          ((full_unary hs₀_mem not).trans hmux)).mono Set.Subset.rfl ?_ le_rfl
-        rintro _ rfl
-        have heq : evalSym h = fun x => tbl (s₀ x) (bitsListVal rest x) := funext fun x => by
-          have hwt : b2n (s₀ x) + 2 * bitsListVal rest x = BitString.weight x := by
-            simpa only [hbits_eq, bitsListVal] using hbits_val x
+      simp only [totalBits_cons, totalBits_nil, col0, List.length_map, List.length_finRange,
+        add_zero]
+    have hcol (y : BitString k) : colsVal [col0] y = BitString.weight y := by
+      simp only [colsVal, colSum, col0, List.map_map, Function.comp_def, b2n_eq_toNat,
+        BitString.weight_eq_sum_toNat, Fin.sum_univ_def, mul_zero, add_zero]
+    obtain ⟨bits, cost₁, hbits_len, hbits_val, hcost₁, hsyn₁⟩ :=
+      synthesis_compressPad [col0] L (s := inputs k ∪ ({fun _ => false} ∪ {fun _ => true}))
+        (Set.mem_union_right _ (Set.mem_union_left _ rfl))
+        (by
+          rw [colsSet_cons, colsSet_nil, Set.union_empty]
+          exact fun _ hg =>
+            let ⟨i, _, hi⟩ := List.mem_map.mp hg
+            hi ▸ Set.mem_union_left _ ⟨i, rfl⟩)
+        (by omega) (fun y => (hcol y ▸ Nat.lt_succ_of_le (BitString.weight_le_length y)).trans_le
+          (Nat.le_pow_clog one_lt_two (k + 1)))
+    obtain ⟨s₀, rest, rfl⟩ := List.exists_cons_of_ne_nil (l := bits) fun h =>
+      absurd (h ▸ hbits_len) (by simp only [List.length_nil]; omega)
+    let s₁ := inputs k ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ listSet (s₀ :: rest))
+    have hs₀ : s₀ ∈ s₁ := Set.mem_union_right _ (Set.mem_union_right _ (List.mem_cons_self ..))
+    let tbl : Bool → ℕ → Bool := fun a m =>
+      if hlt : b2n a + 2 * m < k + 1 then h ⟨b2n a + 2 * m, hlt⟩ else false
+    have hmux := synthesis_muxTree rest s₀ tbl (s := s₁ ∪ {fun x => !(s₀ x)})
+      (by simp only [s₁, Set.mem_union, Set.mem_singleton_iff, true_or, or_true])
+      (by simp only [s₁, Set.mem_union, Set.mem_singleton_iff, true_or, or_true])
+      (Set.mem_union_left _ hs₀) (Set.mem_union_right _ rfl)
+      (fun _ hg => Set.mem_union_left _ (Set.mem_union_right _ (Set.mem_union_right _
+        (List.mem_cons_of_mem s₀ hg))))
+    have hrest : rest.length = L - 1 := by simp only [List.length_cons] at hbits_len; omega
+    refine (synthesis_congr (g := evalSym h)
+      ((((Synthesis.full_const false).union (Synthesis.full_const true)).comp hsyn₁).trans
+        ((full_unary hs₀ not).trans hmux)) fun x => by
+          have hwt : b2n (s₀ x) + 2 * bitsListVal rest x = BitString.weight x :=
+            (hbits_val x).trans (hcol x)
           simp only [tbl, hwt, Nat.lt_succ_of_le (BitString.weight_le_length x), ↓reduceDIte,
-            evalSym]
-        exact heq ▸ Set.mem_singleton _
-      rw [htb, ite_eq_right (by omega : k ≠ 0)] at hcost₁
-      rw [hbits_eq, List.length_cons] at hbits_len
-      refine htot.complexity_le.trans_lt ?_
-      rw [show rest.length = L - 1 by omega]
-      omega
+            evalSym]).complexity_le.trans_lt ?_
+    rw [hrest]
+    omega
 
 /-! ### Integer-weight `LTF` and `ETHR` compilation -/
 
@@ -670,19 +554,15 @@ private theorem colsVal_buildCols {f : ℕ} (u : Fin f → ℕ) (z : Fin f → B
         ∑ i : Fin f, ((u i).testBit k).toNat * b2n (z i x) := by
     rw [colSum, List.map_map, ← List.sum_toFinset _ ((List.nodup_finRange f).filter _),
       List.toFinset_filter, List.toFinset_finRange, Finset.sum_filter]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    cases (u i).testBit k <;> simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false,
-      Bool.toNat_true, zero_mul, one_mul, Function.comp_apply]
+    exact Finset.sum_congr rfl fun i _ => by cases (u i).testBit k <;> simp
   have haux (B : ℕ) : ∀ (offset : ℕ) (x : BitString f),
       colsVal ((List.range' offset B).map fun b =>
-        ((List.finRange f).filter fun i => (u i).testBit b).map fun i => z i) x =
+        ((List.finRange f).filter fun i => (u i).testBit b).map z) x =
       ∑ i : Fin f,
         (∑ b ∈ Finset.range B, 2 ^ b * ((u i).testBit (offset + b)).toNat) * b2n (z i x) := by
     induction B with
-    | zero =>
-      intro offset x
-      simp only [List.range'_zero, List.map_nil, colsVal, Finset.range_zero, Finset.sum_empty,
-        zero_mul, Finset.sum_const_zero]
+    | zero => intro _ _; simp only [List.range'_zero, List.map_nil, colsVal, Finset.range_zero,
+        Finset.sum_empty, zero_mul, Finset.sum_const_zero]
     | succ B ih =>
       intro offset x
       rw [List.range'_succ, List.map_cons, colsVal, hcol, ih (offset + 1) x, Finset.mul_sum,
@@ -690,12 +570,12 @@ private theorem colsVal_buildCols {f : ℕ} (u : Fin f → ℕ) (z : Fin f → B
       refine Finset.sum_congr rfl fun i _ => ?_
       rw [Finset.sum_range_succ', add_zero, pow_zero, one_mul, add_mul, add_comm, ← mul_assoc,
         Finset.mul_sum]
-      refine congrArg (· + _) (congrArg (· * b2n (z i x)) (Finset.sum_congr rfl fun b _ => ?_))
-      rw [show offset + 1 + b = offset + (b + 1) by omega, pow_succ', mul_assoc]
+      exact congrArg (· + _) (congrArg (· * _) (Finset.sum_congr rfl fun b _ => by
+        rw [Nat.add_right_comm, Nat.add_assoc, pow_succ', mul_assoc]))
   intro B x hu
   rw [List.range_eq_range', haux B 0 x]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  simp only [zero_add, ← Fin.sum_univ_eq_sum_range, Nat.sum_two_pow_mul_testBit (hu i)]
+  exact Finset.sum_congr rfl fun i _ => by
+    simp only [zero_add, ← Fin.sum_univ_eq_sum_range, Nat.sum_two_pow_mul_testBit (hu i)]
 
 private theorem bitIndices_length_pos {m : ℕ} (hm : m ≠ 0) : 0 < m.bitIndices.length :=
   List.length_pos_of_ne_nil fun hnil => hm
@@ -703,15 +583,13 @@ private theorem bitIndices_length_pos {m : ℕ} (hm : m ≠ 0) : 0 < m.bitIndice
 
 private theorem synthesis_literals {f : ℕ} (w : Fin f → ℤ) :
     Synthesis B2 (inputs f) (Set.range fun i y => if w i < 0 then !(y i) else y i)
-      (∑ i : Fin f, (w i).natAbs.bitIndices.length) := by
-  refine Synthesis.family _ _ fun i => ?_
-  have hi : (fun y : BitString f => y i) ∈ inputs f := ⟨i, rfl⟩
-  by_cases h : w i < 0
-  · simp only [h, ↓reduceIte]
-    exact (full_unary hi not).mono Set.Subset.rfl Set.Subset.rfl
-      (bitIndices_length_pos (Int.natAbs_ne_zero.mpr h.ne))
-  · simp only [h, ↓reduceIte]
-    exact (Synthesis.of_mem hi).mono Set.Subset.rfl Set.Subset.rfl (Nat.zero_le _)
+      (∑ i : Fin f, (w i).natAbs.bitIndices.length) :=
+  Synthesis.family _ _ fun i => by
+    have hi : (fun y : BitString f => y i) ∈ inputs f := ⟨i, rfl⟩
+    split_ifs with h
+    · exact (full_unary hi not).mono Set.Subset.rfl Set.Subset.rfl
+        (bitIndices_length_pos (Int.natAbs_ne_zero.mpr h.ne))
+    · exact (Synthesis.of_mem hi).mono Set.Subset.rfl Set.Subset.rfl (Nat.zero_le _)
 
 private theorem shifted_sum_eq {f : ℕ} (w : Fin f → ℤ) (y : BitString f) :
     (∑ i : Fin f, if y i then w i else 0) +
@@ -721,21 +599,17 @@ private theorem shifted_sum_eq {f : ℕ} (w : Fin f → ℤ) (y : BitString f) :
   rw [← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hwi : w i < 0
-  · have habs : |w i| = -w i := abs_of_neg hwi
-    cases y i <;>
-      simp only [hwi, ↓reduceIte, Bool.false_eq_true, Bool.not_true, Bool.not_false, b2n,
-        Nat.cast_zero, Nat.cast_one, mul_zero, mul_one, habs] <;> ring
-  · have habs : |w i| = w i := abs_of_nonneg (not_lt.mp hwi)
-    cases y i <;>
-      simp only [hwi, ↓reduceIte, Bool.false_eq_true, b2n, Nat.cast_zero, Nat.cast_one,
-        mul_zero, mul_one, habs, add_zero]
+  · cases y i <;> simp [hwi, abs_of_neg hwi]
+  · cases y i <;> simp [hwi, abs_of_nonneg (not_lt.mp hwi)]
 
 private theorem weightedSum_lt_two_pow {f : ℕ} (w : Fin f → ℤ) (y : BitString f) :
     (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) <
-      2 ^ (Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1) := by
-  refine lt_of_le_of_lt (Finset.sum_le_sum fun i _ => ?_)
+      2 ^ (Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1) :=
+  lt_of_le_of_lt
+    (Finset.sum_le_sum fun i _ =>
+      (Nat.mul_le_mul_left _ (by cases if w i < 0 then !(y i) else y i <;> decide)).trans_eq
+        (mul_one _))
     (Nat.lt_pow_succ_log_self one_lt_two _)
-  exact (Nat.mul_le_mul_left _ (by unfold b2n; split_ifs <;> omega)).trans_eq (mul_one _)
 
 private theorem synthesis_weightedSumBits {f : ℕ} (w : Fin f → ℤ) (hnonzero : ∃ i, w i ≠ 0) :
     let M := Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1
@@ -748,51 +622,43 @@ private theorem synthesis_weightedSumBits {f : ℕ} (w : Fin f → ℤ) (hnonzer
       Synthesis B2 (inputs f) (({fun _ => false} ∪ {fun _ => true}) ∪ listSet bits) cost := by
   intro M S
   have hu_lt (i : Fin f) : (w i).natAbs < 2 ^ M :=
-    lt_of_le_of_lt
-      (Finset.single_le_sum (f := fun j : Fin f => (w j).natAbs) (fun _ _ => Nat.zero_le _)
-        (Finset.mem_univ i))
-      (Nat.lt_pow_succ_log_self one_lt_two _)
+    (Finset.single_le_sum (f := fun j : Fin f => (w j).natAbs) (fun _ _ => Nat.zero_le _)
+      (Finset.mem_univ i)).trans_lt (Nat.lt_pow_succ_log_self one_lt_two _)
   let z : Fin f → BFun f := fun i y => if w i < 0 then !(y i) else y i
   let cols : List (List (BFun f)) := (List.range M).map fun b =>
     ((List.finRange f).filter fun i => ((w i).natAbs).testBit b).map fun i => z i
   have htb : totalBits cols = ∑ i : Fin f, (w i).natAbs.bitIndices.length := by
-    dsimp only [totalBits, cols]
-    rw [List.map_map, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
-    have hcol (b : ℕ) :
-        (((List.finRange f).filter fun i => (w i).natAbs.testBit b).map z).length =
-          ∑ i : Fin f, ((w i).natAbs.testBit b).toNat := by
-      rw [List.length_map, ← List.toFinset_card_of_nodup ((List.nodup_finRange f).filter _),
-        List.toFinset_filter, List.toFinset_finRange, Finset.card_filter]
-      exact Finset.sum_congr rfl fun i _ => by cases (w i).natAbs.testBit b <;> rfl
-    simp only [Function.comp_apply, hcol]
-    rw [Finset.sum_comm]
+    simp only [totalBits, cols, List.map_map]
+    rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range,
+      Finset.sum_congr rfl fun b _ =>
+        show (List.length ∘ fun b => (((List.finRange f).filter fun i =>
+            (w i).natAbs.testBit b).map z)) b = ∑ i : Fin f, ((w i).natAbs.testBit b).toNat by
+          simp only [Function.comp_apply, List.length_map]
+          rw [← List.toFinset_card_of_nodup ((List.nodup_finRange f).filter _),
+            List.toFinset_filter, List.toFinset_finRange, Finset.card_filter]
+          exact Finset.sum_congr rfl fun i _ => by cases (w i).natAbs.testBit b <;> rfl,
+      Finset.sum_comm]
     exact Finset.sum_congr rfl fun i _ => Nat.sum_testBit_eq_length_bitIndices (hu_lt i)
-  have htb_pos : 0 < totalBits cols := by
-    obtain ⟨i, hi⟩ := hnonzero
-    rw [htb]
-    exact Finset.sum_pos' (fun _ _ => Nat.zero_le _)
-      ⟨i, Finset.mem_univ _, bitIndices_length_pos (Int.natAbs_ne_zero.mpr hi)⟩
-  obtain ⟨rawBits, cost₁, hval₁, hcost₁, hsyn₁⟩ :=
-    synthesis_compressAll_aux (2 * totalBits cols + cols.length) cols
-      (s := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ Set.range z)) le_rfl
-      (Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_left _ rfl))) (by
-        rintro g ⟨col, hcol, hg⟩
-        obtain ⟨b, _, rfl⟩ := List.mem_map.mp hcol
-        obtain ⟨i, _, rfl⟩ := List.mem_map.mp hg
-        exact Set.mem_union_right _ (Set.mem_union_right _ ⟨i, rfl⟩))
-  refine ⟨padTake M rawBits, 2 + (∑ i : Fin f, (w i).natAbs.bitIndices.length) + cost₁,
-    padTake_length M rawBits, fun y => ?_, ?_,
+  obtain ⟨bits, cost₁, hlen, hval₁, hcost₁, hsyn₁⟩ :=
+    synthesis_compressPad cols M
+      (s := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ Set.range z))
+      (Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_left _ rfl)))
+      (fun _ ⟨_, hc, hg⟩ =>
+        let ⟨_, _, hc⟩ := List.mem_map.mp hc
+        let ⟨i, _, hi⟩ := List.mem_map.mp (hc ▸ hg)
+        hi ▸ Set.mem_union_right _ (Set.mem_union_right _ ⟨i, rfl⟩))
+      (let ⟨i, hi⟩ := hnonzero
+       (htb ▸ Finset.sum_pos' (fun _ _ => Nat.zero_le _)
+         ⟨i, Finset.mem_univ _, bitIndices_length_pos (Int.natAbs_ne_zero.mpr hi)⟩).ne')
+      (fun y => colsVal_buildCols (fun i => (w i).natAbs) z M y hu_lt ▸
+        weightedSum_lt_two_pow w y)
+  exact ⟨bits, 2 + (∑ i : Fin f, (w i).natAbs.bitIndices.length) + cost₁, hlen,
+    fun y => (hval₁ y).trans (colsVal_buildCols (fun i => (w i).natAbs) z M y hu_lt),
+    by omega,
     ((((Synthesis.full_const false).union (Synthesis.full_const true)).union
       (synthesis_literals w)).comp hsyn₁).mono Set.Subset.rfl
       (Set.union_subset (Set.subset_union_left.trans Set.subset_union_left)
-        (padTake_subset M rawBits
-          (Set.mem_union_left _ (Set.mem_union_left _ (Set.mem_union_left _ rfl)))
-          Set.subset_union_right)) le_rfl⟩
-  · have hraw : bitsListVal rawBits y = S y :=
-      (hval₁ y).trans (colsVal_buildCols (fun i => (w i).natAbs) z M y hu_lt)
-    rw [bitsListVal_padTake M rawBits y (hraw ▸ weightedSum_lt_two_pow w y), hraw]
-  · rw [ite_eq_right htb_pos.ne', htb] at hcost₁
-    omega
+        Set.subset_union_right) le_rfl⟩
 
 private theorem complexity_weightedCmp_le {f : ℕ} (w : Fin f → ℤ) (pred : ℕ → Bool)
     (hpred : ∀ (bits : List (BFun f)) {s : Set (BFun f)},
@@ -805,22 +671,14 @@ private theorem complexity_weightedCmp_le {f : ℕ} (w : Fin f → ℤ) (pred : 
       6 * (∑ i : Fin f, (w i).natAbs.bitIndices.length) +
         Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1 := by
   by_cases hall : ∀ i, w i = 0
-  · have hconst :
-        (fun y : BitString f =>
-          pred (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i))) =
-        fun _ => pred 0 := funext fun y =>
-      congrArg pred (Finset.sum_eq_zero fun i _ => by simp only [hall i, Int.natAbs_zero, zero_mul])
-    exact hconst ▸
-      (Synthesis.full_const (k := 2) (s := inputs f) (pred 0)).complexity_le.trans (by omega)
+  · exact complexity_of_const (pred 0)
+      (fun y => congrArg pred (Finset.sum_eq_zero fun i _ => by simp [hall i])) (by omega)
   · push Not at hall
     obtain ⟨bits, cost₁, hlen, hval, hcost₁, hsyn₁⟩ := synthesis_weightedSumBits w hall
-    refine ((hsyn₁.trans (hpred bits
-      (s := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ listSet bits)) hlen
+    exact (synthesis_congr (hsyn₁.trans (hpred bits hlen
       (Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_right _ rfl)))
-      (fun g hg => Set.mem_union_right _ (Set.mem_union_right _ hg)))).mono
-      Set.Subset.rfl ?_ le_rfl).complexity_le.trans (by omega)
-    rintro _ rfl
-    exact (funext fun y => congrArg pred (hval y).symm : _ = _) ▸ Set.mem_singleton _
+      (Set.subset_union_right.trans Set.subset_union_right)))
+      (fun y => congrArg pred (hval y).symm)).complexity_le.trans (by omega)
 
 /-- Shifted-sum overflow/range bridge for `w : Fin f → ℤ`:
 either every input has `θ < ∑ i, if y i then w i else 0`, or every input has
@@ -837,24 +695,16 @@ private theorem shifted_threshold_trichotomy {f : ℕ} (w : Fin f → ℤ) (θ :
   set M := Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1
   set T : ℤ := θ + ((∑ i : Fin f, if w i < 0 then (w i).natAbs else 0 : ℕ) : ℤ)
   by_cases hneg : T < 0
-  · exact Or.inl fun y => by
-      have hsh := shifted_sum_eq w y
-      have hnn : (0 : ℤ) ≤ ((∑ i : Fin f,
-          (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) := Nat.cast_nonneg _
-      linarith
+  · exact Or.inl fun y => by have := shifted_sum_eq w y; omega
   · by_cases hbig : ((2 ^ M : ℕ) : ℤ) ≤ T
-    · exact Or.inr (Or.inl fun y => by
-        have hsh := shifted_sum_eq w y
-        have hltZ : ((∑ i : Fin f,
-            (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) <
-            ((2 ^ M : ℕ) : ℤ) := by
-          exact_mod_cast weightedSum_lt_two_pow w y
-        linarith)
-    · have hTcast : ((T.toNat : ℕ) : ℤ) = T := Int.toNat_of_nonneg (by omega)
-      refine Or.inr (Or.inr ⟨T.toNat,
-        by exact_mod_cast hTcast.trans_lt (not_le.mp hbig), fun y => ?_⟩)
-      have hsh := shifted_sum_eq w y
-      linarith
+    · exact Or.inr <| Or.inl fun y => by
+        have := shifted_sum_eq w y
+        have : ((∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i) : ℕ) : ℤ) <
+            (2 ^ M : ℕ) := by exact_mod_cast weightedSum_lt_two_pow w y
+        omega
+    · exact Or.inr <| Or.inr ⟨T.toNat, by omega, fun y => by
+        have := shifted_sum_eq w y
+        omega⟩
 
 /-- Original sparse `B₂` compilation bound for an arbitrary integer-weight linear threshold gate.
 Complementing each negative literal costs one gate covered by a set bit of its magnitude, column
@@ -865,16 +715,11 @@ theorem complexity_evalLTF_le_popcount {f : ℕ} (w : Fin f → ℤ) (θ : ℤ) 
       6 * (∑ i : Fin f, (w i).natAbs.bitIndices.length) +
         Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1 := by
   rcases shifted_threshold_trichotomy w θ with hgt | hlt | ⟨t, ht, hdiff⟩
-  · exact (funext fun y => decide_eq_true (hgt y).le : evalLTF w θ = fun _ => true) ▸
-      (Synthesis.full_const (k := 2) (s := inputs f) true).complexity_le.trans (by omega)
-  · exact (funext fun y => decide_eq_false (not_le.mpr (hlt y)) : evalLTF w θ = fun _ => false) ▸
-      (Synthesis.full_const (k := 2) (s := inputs f) false).complexity_le.trans (by omega)
-  · have heq : evalLTF w θ = fun y => decide (t ≤
-        ∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) := funext fun y => by
-      simp only [evalLTF, decide_eq_decide]
-      have hd := hdiff y
-      omega
-    rw [heq]
+  · exact complexity_of_const true (fun y => decide_eq_true (hgt y).le) (by omega)
+  · exact complexity_of_const false (fun y => decide_eq_false (not_le.mpr (hlt y))) (by omega)
+  · rw [show evalLTF w θ = fun y => decide (t ≤
+        ∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) from funext fun y => by
+      have := hdiff y; simp only [evalLTF, decide_eq_decide]; omega]
     exact complexity_weightedCmp_le w (fun m => decide (t ≤ m))
       (fun bits {_} hlen hT hbits => synthesis_cmpGe bits t hT hbits (hlen ▸ ht))
 
@@ -887,17 +732,11 @@ theorem complexity_evalETHR_le_popcount {f : ℕ} (w : Fin f → ℤ) (θ : ℤ)
       6 * (∑ i : Fin f, (w i).natAbs.bitIndices.length) +
         Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1 := by
   rcases shifted_threshold_trichotomy w θ with hgt | hlt | ⟨t, ht, hdiff⟩
-  · exact (funext fun y => decide_eq_false (hgt y).ne' : evalETHR w θ = fun _ => false) ▸
-      (Synthesis.full_const (k := 2) (s := inputs f) false).complexity_le.trans (by omega)
-  · exact (funext fun y => decide_eq_false (hlt y).ne : evalETHR w θ = fun _ => false) ▸
-      (Synthesis.full_const (k := 2) (s := inputs f) false).complexity_le.trans (by omega)
-  · have heq : evalETHR w θ = fun y => decide (
-        (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) = t) :=
-      funext fun y => by
-        have hd := hdiff y
-        simp only [evalETHR, decide_eq_decide]
-        omega
-    rw [heq]
+  · exact complexity_of_const false (fun y => decide_eq_false (hgt y).ne') (by omega)
+  · exact complexity_of_const false (fun y => decide_eq_false (hlt y).ne) (by omega)
+  · rw [show evalETHR w θ = fun y => decide (
+        (∑ i : Fin f, (w i).natAbs * b2n (if w i < 0 then !(y i) else y i)) = t) from
+      funext fun y => by have := hdiff y; simp only [evalETHR, decide_eq_decide]; omega]
     exact complexity_weightedCmp_le w (fun m => decide (m = t))
       (fun bits {_} hlen hT hbits => synthesis_cmpEq bits t hT hbits (hlen ▸ ht))
 
@@ -906,35 +745,28 @@ private theorem popcount_cost_lt {f W : ℕ} (hf : 1 ≤ f) {w : Fin f → ℤ}
     6 * (∑ i : Fin f, (w i).natAbs.bitIndices.length) +
       Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1 < 8 * f * (Nat.log 2 W + 1) := by
   set B := Nat.log 2 W + 1
-  have hB : 1 ≤ B := Nat.succ_pos _
   have hu_lt (i : Fin f) : (w i).natAbs < 2 ^ B :=
-    lt_of_le_of_lt (hw i) (Nat.lt_pow_succ_log_self one_lt_two W)
+    (hw i).trans_lt (Nat.lt_pow_succ_log_self one_lt_two W)
   have hp : (∑ i : Fin f, (w i).natAbs.bitIndices.length) ≤ f * B := by
-    calc _ ≤ ∑ _i : Fin f, B := Finset.sum_le_sum fun i _ => by
-            rw [← Nat.sum_testBit_eq_length_bitIndices (hu_lt i)]
-            exact (Finset.sum_le_sum fun b _ => Bool.toNat_le _).trans_eq
-              (by simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one])
-      _ = f * B := by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  have hlog : Nat.log 2 (∑ i : Fin f, (w i).natAbs) + 1 < 2 * f * B := by
-    by_cases hS : (∑ i : Fin f, (w i).natAbs) = 0
-    · rw [hS, Nat.log_zero_right]
-      nlinarith
-    · have hsum_lt : (∑ i : Fin f, (w i).natAbs) < 2 ^ (f - 1 + B) := by
-        have hsum_le : (∑ i : Fin f, (w i).natAbs) ≤ f * (2 ^ B - 1) :=
-          (Finset.sum_le_sum fun i _ => Nat.le_sub_one_of_lt (hu_lt i)).trans_eq
-            (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul])
-        have hlt1 : f * (2 ^ B - 1) < f * 2 ^ B :=
-          Nat.mul_lt_mul_of_pos_left (Nat.sub_lt (Nat.two_pow_pos B) one_pos) (by omega)
-        have hfpow : f ≤ 2 ^ (f - 1) := by
-          have := Nat.lt_two_pow_self (n := f - 1)
-          omega
-        calc (∑ i : Fin f, (w i).natAbs) < f * 2 ^ B := lt_of_le_of_lt hsum_le hlt1
-          _ ≤ 2 ^ (f - 1) * 2 ^ B := Nat.mul_le_mul_right _ hfpow
-          _ = 2 ^ (f - 1 + B) := (pow_add 2 _ _).symm
-      have hlt_log := Nat.log_lt_of_lt_pow hS hsum_lt
-      have hfsub : f - 1 + 1 = f := Nat.sub_add_cancel hf
-      nlinarith
-  nlinarith
+    simpa using Finset.sum_le_card_nsmul Finset.univ
+      (fun i : Fin f => (w i).natAbs.bitIndices.length) B fun i _ => by
+        rw [← Nat.sum_testBit_eq_length_bitIndices (hu_lt i)]
+        simpa using Finset.sum_le_card_nsmul (Finset.range B)
+          (fun b => ((w i).natAbs.testBit b).toNat) 1 fun b _ => Bool.toNat_le _
+  have hfB : f ≤ f * B := Nat.le_mul_of_pos_right f (Nat.succ_pos _)
+  have hBfB : B ≤ f * B := Nat.le_mul_of_pos_left B hf
+  rw [mul_assoc]
+  by_cases hS : (∑ i : Fin f, (w i).natAbs) = 0
+  · simp only [hS, Nat.log_zero_right]; omega
+  · have hsum_le : (∑ i : Fin f, (w i).natAbs) ≤ f * (2 ^ B - 1) := by
+      simpa using Finset.sum_le_card_nsmul Finset.univ (fun i : Fin f => (w i).natAbs)
+        (2 ^ B - 1) fun i _ => Nat.le_sub_one_of_lt (hu_lt i)
+    have := Nat.log_lt_of_lt_pow hS (x := f - 1 + B) <| by
+      rw [pow_add]
+      exact (hsum_le.trans_lt (Nat.mul_lt_mul_of_pos_left
+        (Nat.sub_lt (Nat.two_pow_pos B) one_pos) hf)).trans_le
+        (Nat.mul_le_mul_right _ (by have := Nat.lt_two_pow_self (n := f - 1); omega))
+    omega
 
 /-- **Sharp `B₂` compilation of a bounded-weight integer `LTF` gate (`1 ≤ f`).**
 Every `f`-input (`1 ≤ f`) integer-weight linear threshold function `evalLTF w θ` with
@@ -968,14 +800,10 @@ theorem complexity_ltfEval_lt {f : ℕ} (hf : 1 ≤ f) (w : Fin f → ℝ) (θ :
   obtain ⟨w_int, θ_int, heq, _, _, hw, _, _⟩ := exists_intLtfEval_eq_ltfEval w θ
   have hfn : ltfEval w θ = evalLTF w_int θ_int := funext fun x => by
     rw [← heq x, intLtfEval, evalLTF, decide_eq_decide]
-    have hsumZ : (∑ i : Fin f, w_int i * (x i).toNat) = ∑ i : Fin f, if x i then w_int i else 0 :=
-      Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-    rw [hsumZ]
-  have hw_pow : ∀ i : Fin f, (w_int i).natAbs ≤ 2 ^ ltfBitWidth f :=
-    fun i => (hw i).trans (factorial_succ_le_two_pow f)
-  rw [hfn]
-  have hlt := complexity_evalLTF_lt hf w_int hw_pow θ_int
-  rwa [Nat.log_pow one_lt_two (ltfBitWidth f)] at hlt
+    rw [Finset.sum_congr rfl fun i _ =>
+      show w_int i * (x i).toNat = if x i then w_int i else 0 by cases x i <;> simp]
+  rw [hfn, ← Nat.log_pow one_lt_two (ltfBitWidth f)]
+  exact complexity_evalLTF_lt hf w_int (fun i => (hw i).trans (factorial_succ_le_two_pow f)) θ_int
 
 /-- **Uniform full-basis `B₂` compilation of an arbitrary real-weight `LTF` gate (`∀ f : ℕ`).**
 For every `f : ℕ`, `w : Fin f → ℝ`, and `θ : ℝ`, `ltfEval w θ` is computed by a binary full-basis
@@ -987,11 +815,8 @@ theorem complexity_ltfEval_le {f : ℕ} (w : Fin f → ℝ) (θ : ℝ) :
   · exact (complexity_zero_arity_le _).trans (le_max_left _ _)
   · exact (complexity_ltfEval_lt hf w θ).le.trans (le_max_right _ _)
 
-private theorem ltfBitWidth_mono : Monotone ltfBitWidth := by
-  intro a b hab
-  rw [ltfBitWidth, ltfBitWidth]
-  exact Nat.mul_le_mul hab
-    (Nat.add_le_add_right (Nat.log_mono_right (Nat.add_le_add_right hab 1)) 1)
+private theorem ltfBitWidth_mono : Monotone ltfBitWidth := fun _ _ hab =>
+  Nat.mul_le_mul hab (Nat.add_le_add_right (Nat.log_mono_right (Nat.add_le_add_right hab 1)) 1)
 
 /-- Per-gate `B₂` simulation budget for an arbitrary real-weight threshold operation
 `op : WeightedThreshold.Op`. -/
@@ -1002,40 +827,24 @@ def realLtfGateCost (op : Op) : ℕ :=
 /-- `fullInterpretation (k := 2)` simulates every arbitrary real-weight threshold operation of
 `WeightedThreshold.interpretation` within `realLtfGateCost op` binary gates. -/
 theorem fullInterpretation_simulatesWithCost_weightedThreshold :
-    (fullInterpretation (k := 2)).SimulatesWithCost interpretation realLtfGateCost := by
-  intro op
-  have hinterp : interpretation op = ltfEval op.weight op.threshold :=
-    funext (interpretation_eq_ltfEval op)
-  rw [hinterp]
-  obtain ⟨c, hc, hs⟩ := complexity_le_iff.mp (complexity_ltfEval_le op.weight op.threshold)
-  refine ⟨c, hc, hs.trans ?_⟩
-  rw [realLtfGateCost]
-  omega
+    (fullInterpretation (k := 2)).SimulatesWithCost interpretation realLtfGateCost := fun op => by
+  rw [show interpretation op = ltfEval op.weight op.threshold from
+    funext (interpretation_eq_ltfEval op)]
+  exact complexity_le_iff.mp ((complexity_ltfEval_le op.weight op.threshold).trans (by
+    rw [realLtfGateCost]; omega))
 
 private theorem program_cost_realLtf_le_of_fanInAtMost {n g F : ℕ}
     (p : Program signature n g) (hF : p.FanInAtMost F) :
     p.cost realLtfGateCost ≤ 8 * (ltfBitWidth F + 1) * p.cost signature.Arity + g := by
   induction p with
-  | empty =>
-    simp only [Program.cost_empty, mul_zero, add_zero, le_rfl]
+  | empty => simp
   | gate q line ih =>
-    obtain ⟨hq, hline⟩ := hF
-    have hq_le := ih hq
-    have hbw : ltfBitWidth line.op.arity ≤ ltfBitWidth F := ltfBitWidth_mono hline
-    have hgate :
-        realLtfGateCost line.op ≤ 8 * (ltfBitWidth F + 1) * signature.Arity line.op + 1 := by
-      simp only [realLtfGateCost, signature]
-      calc 8 * line.op.arity * (ltfBitWidth line.op.arity + 1) + 1
-          ≤ 8 * line.op.arity * (ltfBitWidth F + 1) + 1 :=
-            Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.add_le_add_right hbw 1)) 1
-        _ = 8 * (ltfBitWidth F + 1) * line.op.arity + 1 := by ring
-    simp only [Program.cost_gate]
-    calc q.cost realLtfGateCost + realLtfGateCost line.op
-        ≤ (8 * (ltfBitWidth F + 1) * q.cost signature.Arity + _) +
-            (8 * (ltfBitWidth F + 1) * signature.Arity line.op + 1) :=
-          Nat.add_le_add hq_le hgate
-      _ = 8 * (ltfBitWidth F + 1) * (q.cost signature.Arity + signature.Arity line.op) +
-            (_ + 1) := by ring
+    have hq := ih hF.1
+    have hgate : realLtfGateCost line.op ≤ 8 * (ltfBitWidth F + 1) * line.op.arity + 1 :=
+      mul_right_comm 8 _ _ ▸ Nat.add_le_add_right
+        (Nat.mul_le_mul_left _ (Nat.add_le_add_right (ltfBitWidth_mono hF.2) 1)) 1
+    rw [Program.cost_gate, Program.cost_gate, Nat.mul_add]
+    exact (Nat.add_le_add hq hgate).trans_eq (by dsimp only [signature]; omega)
 
 /-- **Unbounded-depth arbitrary real-weight `LTF` circuit compilation.**
 Every unbounded-depth real-weight threshold circuit `c : Circuit WeightedThreshold.signature n m`
@@ -1050,9 +859,8 @@ theorem complexity_le_weightedThreshold_totalFanIn {F n m : ℕ}
       8 * (ltfBitWidth F + 1) * c.totalFanIn + c.size := by
   obtain ⟨d, hdeval, hdsize⟩ := c.exists_simulationWithCost realLtfGateCost
     fullInterpretation_simulatesWithCost_weightedThreshold
-  have hcomp : d.Computes B2 f := fun x => (congrFun hdeval x).trans (hc x)
-  have hcost := program_cost_realLtf_le_of_fanInAtMost c.program hF
-  exact (complexity_le_of_computes d hcomp).trans (hdsize.trans hcost)
+  exact (complexity_le_of_computes d fun x => (congrFun hdeval x).trans (hc x)).trans
+    (hdsize.trans (program_cost_realLtf_le_of_fanInAtMost c.program hF))
 
 /-! ### Part 2: Unbounded-weight modular threshold (`MOD_{q, ∞}`) and modular range compilation -/
 
@@ -1072,44 +880,21 @@ def evalModRange {f : ℕ} (q : ℕ) (w : Fin f → ℤ) (θ : ℤ) (lo hi : ℕ
 
 /-- For every `q ≥ 1`, `evalMod q w θ` coincides with `evalModRange q w θ 0 1`. -/
 theorem evalMod_eq_evalModRange {f : ℕ} {q : ℕ} (hq : 1 ≤ q) (w : Fin f → ℤ) (θ : ℤ) :
-    evalMod q w θ = evalModRange q w θ 0 1 := by
-  funext x
-  have hqZ : (0 : ℤ) < (q : ℤ) := by exact_mod_cast hq
-  rw [evalMod, evalModRange, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-  set S : ℤ := ∑ i : Fin f, if x i then w i else 0
-  have hnn : 0 ≤ (S - θ) % (q : ℤ) := Int.emod_nonneg _ hqZ.ne'
-  constructor
-  · intro hmod
-    have hdvd : (q : ℤ) ∣ S - θ := by
-      obtain ⟨c, hc⟩ := hmod.symm.dvd
-      exact ⟨c, hc⟩
-    have hrem : (S - θ) % (q : ℤ) = 0 := Int.emod_eq_zero_of_dvd hdvd
-    rw [hrem]
-    simp only [Int.toNat_zero, zero_le, zero_lt_one, and_self]
-  · intro ⟨_, hlt⟩
-    have h0 : ((S - θ) % (q : ℤ)).toNat = 0 := by omega
-    have hrem : (S - θ) % (q : ℤ) = 0 := by
-      have hcast := Int.toNat_of_nonneg hnn
-      rw [h0] at hcast
-      exact hcast.symm
-    exact Int.modEq_iff_dvd.mpr ⟨-((S - θ) / (q : ℤ)), by
-      have hdiv := Int.mul_ediv_add_emod (S - θ) (q : ℤ)
-      linarith⟩
+    evalMod q w θ = evalModRange q w θ 0 1 := funext fun x => by
+  simp only [evalMod, evalModRange, decide_eq_decide]
+  rw [Int.modEq_comm, Int.modEq_iff_dvd, Int.dvd_iff_emod_eq_zero]
+  have := Int.emod_nonneg ((∑ i : Fin f, if x i then w i else 0) - θ) (by omega : (q : ℤ) ≠ 0)
+  omega
 
 private theorem toNat_emod_lt {q : ℕ} (hq : 0 < q) (z : ℤ) :
     (z % (q : ℤ)).toNat < q := by
-  have hqZ : (0 : ℤ) < (q : ℤ) := by exact_mod_cast hq
-  have hnn : 0 ≤ z % (q : ℤ) := Int.emod_nonneg z hqZ.ne'
-  have hlt : z % (q : ℤ) < (q : ℤ) := Int.emod_lt_of_pos z hqZ
-  have hZ : (((z % (q : ℤ)).toNat : ℕ) : ℤ) = z % (q : ℤ) := Int.toNat_of_nonneg hnn
-  exact_mod_cast hZ.trans_lt hlt
+  have := Int.emod_lt_of_pos z (by omega : (0 : ℤ) < q)
+  omega
 
 /-! #### Carry-safe modular residue synthesis over `fullInterpretation (k := 2)` -/
 
-private theorem const_ha_spec (a kb c : Bool) :
-    b2n (xor (xor a kb) c) + 2 * b2n ((a && kb) || (xor a kb && c)) =
-      b2n a + b2n kb + b2n c := by
-  cases a <;> cases kb <;> cases c <;> decide
+private theorem b2n_decide_mod_two (k : ℕ) : b2n (decide (k % 2 = 1)) = k % 2 := by
+  rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h]
 
 private def constBits {n : ℕ} : ℕ → ℕ → List (BFun n)
   | 0, _ => []
@@ -1123,148 +908,73 @@ private theorem constBits_length {n : ℕ} :
 private theorem constBits_subset {n : ℕ} {s : Set (BFun n)}
     (hF : (fun _ => false) ∈ s) (hT : (fun _ => true) ∈ s) :
     ∀ (B c : ℕ), listSet (constBits B c) ⊆ s
-  | 0, _ => by simp only [constBits, listSet, List.not_mem_nil, Set.ofPred_false, Set.empty_subset]
+  | 0, _ => by simp only [constBits, listSet_nil, Set.empty_subset]
   | B + 1, c => by
-    intro g hg
-    simp only [constBits, listSet, List.mem_cons, Set.mem_ofPred_eq] at hg
-    rcases hg with rfl | hrest
-    · cases decide (c % 2 = 1)
-      · exact hF
-      · exact hT
-    · exact constBits_subset hF hT B (c / 2) hrest
+    rw [constBits, listSet_cons]
+    exact Set.union_subset (by cases decide (c % 2 = 1) <;> simpa)
+      (constBits_subset hF hT B (c / 2))
 
 private theorem bitsListVal_constBits {n : ℕ} :
     ∀ (B c : ℕ) (x : Fin n → Bool), c < 2 ^ B → bitsListVal (constBits B c) x = c
-  | 0, c, _, hc => by
-    simp only [pow_zero] at hc
-    simp only [constBits, bitsListVal]
-    omega
+  | 0, _, _, hc => (Nat.lt_one_iff.mp (by simpa only [pow_zero] using hc)).symm
   | B + 1, c, x, hc => by
-    have hdiv : c / 2 < 2 ^ B := by
-      rw [pow_succ] at hc
-      omega
-    simp only [constBits, bitsListVal, bitsListVal_constBits B (c / 2) x hdiv]
-    rcases (by omega : c % 2 = 0 ∨ c % 2 = 1) with h0 | h1
-    · simp only [h0, zero_ne_one, decide_false, b2n, Bool.false_eq_true, ↓reduceIte]
-      omega
-    · simp only [h1, decide_true, b2n, ↓reduceIte]
-      omega
+    simp only [pow_succ] at hc
+    simp only [constBits, bitsListVal, b2n_decide_mod_two,
+      bitsListVal_constBits B (c / 2) x (by omega)]
+    omega
 
-private theorem step_out_subset {n : ℕ} (sm cy cout : BFun n) (out' : List (BFun n)) :
-    {cout} ∪ listSet (sm :: out') ⊆ ({sm} ∪ {cy}) ∪ ({cout} ∪ listSet out') := by
-  intro g hg
-  rcases hg with rfl | hmem
-  · exact Set.mem_union_right _ (Set.mem_union_left _ rfl)
-  · simp only [listSet, List.mem_cons, Set.mem_ofPred_eq] at hmem
-    rcases hmem with rfl | hout'
-    · exact Set.mem_union_left _ (Set.mem_union_left _ rfl)
-    · exact Set.mem_union_right _ (Set.mem_union_right _ hout')
-
-/-- Add `(if u x then c else 0) + b2n (cin x)` to `acc` (`c < 2 ^ acc.length`) in at most
-`5 * acc.length` binary gates, producing `out` (`out.length = acc.length`) and carry `cout`. -/
-private theorem synthesis_addGatedConst {n : ℕ} :
-    ∀ (acc : List (BFun n)) (c : ℕ) (u cin : BFun n) {s : Set (BFun n)},
-      listSet acc ⊆ s → u ∈ s → cin ∈ s → c < 2 ^ acc.length →
+/-- Ripple-carry addition of `c` (if `u = none`, `2` gates/bit) or `if g x then c else 0`
+(if `u = some g`, `5` gates/bit) plus `cin` to `acc`. -/
+private theorem synthesis_rippleAdd {n : ℕ} (u : Option (BFun n)) :
+    ∀ (acc : List (BFun n)) (c : ℕ) (cin : BFun n) {s : Set (BFun n)},
+      (∀ g ∈ u, g ∈ s) → listSet acc ⊆ s → cin ∈ s → c < 2 ^ acc.length →
       ∃ (out : List (BFun n)) (cout : BFun n),
         out.length = acc.length ∧
         (∀ x, bitsListVal out x + 2 ^ acc.length * b2n (cout x) =
-          bitsListVal acc x + (if u x then c else 0) + b2n (cin x)) ∧
-        Synthesis B2 s ({cout} ∪ listSet out) (5 * acc.length)
-  | [], c, u, cin, s, _, _, hcin, hc => by
-    obtain rfl : c = 0 := by
-      simp only [List.length_nil, pow_zero] at hc
-      omega
-    refine ⟨[], cin, rfl, fun x => ?_, ?_⟩
-    · simp only [bitsListVal, List.length_nil, pow_zero, one_mul, zero_add, ite_self, add_zero]
-    · refine (Synthesis.of_mem hcin).mono Set.Subset.rfl ?_ (by omega)
-      rintro _ (rfl | hnil)
-      · exact Set.mem_singleton _
-      · cases hnil
-  | a :: rest, c, u, cin, s, hacc, hu, hcin, hc => by
-    have ha : a ∈ s := hacc (List.mem_cons_self ..)
-    have hrest : listSet rest ⊆ s := fun g hg => hacc (List.mem_cons_of_mem a hg)
-    have hdiv : c / 2 < 2 ^ rest.length := by
-      simp only [List.length_cons, pow_succ] at hc
-      omega
-    obtain ⟨sm, cy, hbit, hstep⟩ : ∃ (sm cy : BFun n),
+          bitsListVal acc x + u.elim c (fun g => if g x then c else 0) + b2n (cin x)) ∧
+        Synthesis B2 s ({cout} ∪ listSet out) (u.elim 2 (fun _ => 5) * acc.length)
+  | [], _, cin, _, _, _, hcin, hc => by
+    obtain rfl := Nat.lt_one_iff.mp (by simpa only [List.length_nil, pow_zero] using hc)
+    exact ⟨[], cin, rfl, fun _ => by cases u <;> simp only [Option.elim, bitsListVal,
+      List.length_nil, pow_zero, one_mul, zero_add, ite_self, add_zero],
+      by
+        simpa only [listSet_nil, Set.union_empty, List.length_nil, mul_zero] using
+          Synthesis.of_mem hcin⟩
+  | a :: rest, c, cin, s, hu, hacc, hcin, hc => by
+    simp only [listSet_cons, Set.union_subset_iff, Set.singleton_subset_iff] at hacc
+    obtain ⟨sm, cy, hval₁, hstep⟩ : ∃ sm cy : BFun n,
         (∀ x, b2n (sm x) + 2 * b2n (cy x) =
-          b2n (a x) + (if u x then c % 2 else 0) + b2n (cin x)) ∧
-        Synthesis B2 s ({sm} ∪ {cy}) 5 := by
-      rcases (by omega : c % 2 = 0 ∨ c % 2 = 1) with h0 | h1
-      · refine ⟨fun x => xor (a x) (cin x), fun x => a x && cin x, fun x => ?_,
-          ((full_bin_mem ha hcin xor).union (full_bin_mem ha hcin and)).mono
-            Set.Subset.rfl Set.Subset.rfl (by omega)⟩
-        simpa only [h0, ite_self, add_zero] using ha_spec (a x) (cin x)
-      · refine ⟨fun x => faSum (a x) (u x) (cin x), fun x => faCarry (a x) (u x) (cin x),
-          fun x => ?_, synthesis_fullAdder ha hu hcin⟩
-        rw [h1]
-        exact fa_spec (a x) (u x) (cin x)
+          b2n (a x) + u.elim (c % 2) (fun g => if g x then c % 2 else 0) + b2n (cin x)) ∧
+        Synthesis B2 s ({sm} ∪ {cy}) (u.elim 2 fun _ => 5) := match u, hu with
+      | none, _ =>
+        let kb := decide (c % 2 = 1)
+        ⟨fun x => faSum (a x) kb (cin x), fun x => faCarry (a x) kb (cin x),
+          fun x => by
+            simpa only [Option.elim, kb, b2n_decide_mod_two] using fa_spec (a x) kb (cin x),
+          (full_bin_mem hacc.1 hcin (faSum · kb ·)).union
+            (full_bin_mem hacc.1 hcin (faCarry · kb ·))⟩
+      | some g, hu => match Nat.mod_two_eq_zero_or_one c with
+        | Or.inl h => ⟨fun x => xor (a x) (cin x), fun x => a x && cin x,
+            fun x => by simpa only [Option.elim, h, ite_self, add_zero] using ha_spec (a x) (cin x),
+            ((full_bin_mem hacc.1 hcin xor).union (full_bin_mem hacc.1 hcin and)).mono
+              Set.Subset.rfl Set.Subset.rfl (by dsimp only [Option.elim]; omega)⟩
+        | Or.inr h => ⟨fun x => faSum (a x) (g x) (cin x), fun x => faCarry (a x) (g x) (cin x),
+            fun x => by simpa only [Option.elim, h, b2n] using fa_spec (a x) (g x) (cin x),
+            synthesis_fullAdder hacc.1 (hu g rfl) hcin⟩
     obtain ⟨out', cout, hlen', hval', hsyn'⟩ :=
-      synthesis_addGatedConst rest (c / 2) u cy (s := s ∪ ({sm} ∪ {cy}))
-        (fun g hg => Set.mem_union_left _ (hrest hg))
-        (Set.mem_union_left _ hu)
-        (Set.mem_union_right _ (Set.mem_union_right _ rfl)) hdiv
+      synthesis_rippleAdd u rest (c / 2) cy (s := s ∪ ({sm} ∪ {cy}))
+        (fun g hg => Set.mem_union_left _ (hu g hg)) (hacc.2.trans Set.subset_union_left)
+        (Set.mem_union_right _ (Set.mem_union_right _ rfl))
+        (by simp only [List.length_cons, pow_succ] at hc; omega)
     refine ⟨sm :: out', cout, by simp only [List.length_cons, hlen'], fun x => ?_,
-      (hstep.comp hsyn').mono Set.Subset.rfl (step_out_subset sm cy cout out')
-        (by simp only [List.length_cons]; omega)⟩
-    have hc_split : (if u x then c else 0) =
-        (if u x then c % 2 else 0) + 2 * (if u x then c / 2 else 0) := by
-      cases u x <;> simp only [Bool.false_eq_true, ↓reduceIte]
-      omega
-    simp only [bitsListVal, List.length_cons, pow_succ]
-    linarith [hbit x, hval' x]
-
-/-- Add a fixed constant `k < 2 ^ L.length` plus `b2n (cin x)` to `L` in `2 * L.length` binary
-gates, producing `out` (`out.length = L.length`) and carry `cout`. -/
-private theorem synthesis_addConst {n : ℕ} :
-    ∀ (L : List (BFun n)) (k : ℕ) (cin : BFun n) {s : Set (BFun n)},
-      listSet L ⊆ s → cin ∈ s → k < 2 ^ L.length →
-      ∃ (out : List (BFun n)) (cout : BFun n),
-        out.length = L.length ∧
-        (∀ x, bitsListVal out x + 2 ^ L.length * b2n (cout x) =
-          bitsListVal L x + k + b2n (cin x)) ∧
-        Synthesis B2 s ({cout} ∪ listSet out) (2 * L.length)
-  | [], k, cin, s, _, hcin, hk => by
-    obtain rfl : k = 0 := by
-      simp only [List.length_nil, pow_zero] at hk
-      omega
-    refine ⟨[], cin, rfl, fun x => ?_, ?_⟩
-    · simp only [bitsListVal, List.length_nil, pow_zero, one_mul, zero_add, add_zero]
-    · refine (Synthesis.of_mem hcin).mono Set.Subset.rfl ?_ (by omega)
-      rintro _ (rfl | hnil)
-      · exact Set.mem_singleton _
-      · cases hnil
-  | a :: rest, k, cin, s, hL, hcin, hk => by
-    have ha : a ∈ s := hL (List.mem_cons_self ..)
-    have hrest : listSet rest ⊆ s := fun g hg => hL (List.mem_cons_of_mem a hg)
-    have hdiv : k / 2 < 2 ^ rest.length := by
-      simp only [List.length_cons, pow_succ] at hk
-      omega
-    let kb : Bool := decide (k % 2 = 1)
-    let sm : BFun n := fun x => xor (xor (a x) kb) (cin x)
-    let cy : BFun n := fun x => (a x && kb) || (xor (a x) kb && cin x)
-    have hstep : Synthesis B2 s ({sm} ∪ {cy}) 2 :=
-      (full_bin_mem ha hcin (fun av cv => xor (xor av kb) cv)).union
-        (full_bin_mem ha hcin (fun av cv => (av && kb) || (xor av kb && cv)))
-    obtain ⟨out', cout, hlen', hval', hsyn'⟩ :=
-      synthesis_addConst rest (k / 2) cy (s := s ∪ ({sm} ∪ {cy}))
-        (fun g hg => Set.mem_union_left _ (hrest hg))
-        (Set.mem_union_right _ (Set.mem_union_right _ rfl)) hdiv
-    refine ⟨sm :: out', cout, by simp only [List.length_cons, hlen'], fun x => ?_, ?_⟩
-    · have hcha := const_ha_spec (a x) kb (cin x)
-      have hv := hval' x
-      have hk_split : k = b2n kb + 2 * (k / 2) := by
-        dsimp only [kb]
-        rcases (by omega : k % 2 = 0 ∨ k % 2 = 1) with h0 | h1
-        · simp only [h0, zero_ne_one, decide_false, b2n, Bool.false_eq_true, ↓reduceIte]
-          omega
-        · simp only [h1, decide_true, b2n, ↓reduceIte]
-          omega
-      simp only [bitsListVal, List.length_cons, pow_succ]
-      change b2n (sm x) + 2 * b2n (cy x) = b2n (a x) + b2n kb + b2n (cin x) at hcha
-      linarith
-    · refine (hstep.comp hsyn').mono Set.Subset.rfl (step_out_subset sm cy cout out')
-        (by simp only [List.length_cons]; omega)
+      (hstep.comp hsyn').mono Set.Subset.rfl (by rw [listSet_cons]; grind)
+        (by simp only [List.length_cons, Nat.mul_succ]; omega)⟩
+    have hv₁ := hval₁ x
+    have hv' := hval' x
+    simp only [bitsListVal, List.length_cons, pow_succ', mul_assoc]
+    cases u <;> dsimp only [Option.elim] at hv₁ hv' ⊢
+    · omega
+    · split_ifs at hv₁ hv' ⊢ <;> omega
 
 /-- Bitwise `2`-to-`1` multiplexer across two equal-length bit lists in `3 * lo.length` gates. -/
 private theorem synthesis_muxList {n : ℕ} :
@@ -1275,37 +985,18 @@ private theorem synthesis_muxList {n : ℕ} :
         (∀ x, bitsListVal out x = if sel x then bitsListVal hi x else bitsListVal lo x) ∧
         Synthesis B2 s (listSet out) (3 * lo.length)
   | [], [], _, _, _, _, _, _ =>
-    ⟨[], rfl, fun x => by simp only [bitsListVal, ite_self],
-      Synthesis.of_subset (by simp only [listSet, List.not_mem_nil, Set.ofPred_false,
-        Set.empty_subset])⟩
-  | [], _ :: _, _, _, hlen, _, _, _ => by
-    simp only [List.length_nil, List.length_cons] at hlen
-    omega
-  | _ :: _, [], _, _, hlen, _, _, _ => by
-    simp only [List.length_cons, List.length_nil] at hlen
-    omega
+    ⟨[], rfl, fun _ => by simp only [bitsListVal, ite_self],
+      Synthesis.of_subset (by simp only [listSet_nil, Set.empty_subset])⟩
+  | [], _ :: _, _, _, h, _, _, _ | _ :: _, [], _, _, h, _, _, _ => by simp at h
   | a :: lo', b :: hi', sel, s, hlen, hsel, hlo, hhi => by
-    have hlen' : lo'.length = hi'.length := by
-      simp only [List.length_cons] at hlen
-      omega
-    have ha : a ∈ s := hlo (List.mem_cons_self ..)
-    have hb : b ∈ s := hhi (List.mem_cons_self ..)
-    have hlo' : listSet lo' ⊆ s := fun g hg => hlo (List.mem_cons_of_mem a hg)
-    have hhi' : listSet hi' ⊆ s := fun g hg => hhi (List.mem_cons_of_mem b hg)
-    let m0 : BFun n := fun x => if sel x then b x else a x
-    have hm0 : Synthesis B2 s {m0} 3 := synthesis_mux hsel ha hb
+    simp only [listSet_cons, Set.union_subset_iff, Set.singleton_subset_iff] at hlo hhi
     obtain ⟨out', hout_len, hout_val, hout_syn⟩ :=
-      synthesis_muxList lo' hi' sel hlen' hsel hlo' hhi'
-    refine ⟨m0 :: out', by simp only [List.length_cons, hout_len], fun x => ?_, ?_⟩
-    · simp only [bitsListVal, hout_val x, m0]
-      cases sel x <;> simp only [↓reduceIte, Bool.false_eq_true]
-    · refine (hm0.union hout_syn).mono Set.Subset.rfl ?_
-        (by simp only [List.length_cons]; omega)
-      intro g hg
-      simp only [listSet, List.mem_cons, Set.mem_ofPred_eq] at hg
-      rcases hg with rfl | hout'
-      · exact Set.mem_union_left _ rfl
-      · exact Set.mem_union_right _ hout'
+      synthesis_muxList lo' hi' sel (Nat.succ.inj hlen) hsel hlo.2 hhi.2
+    exact ⟨(fun x => if sel x then b x else a x) :: out', by simp only [List.length_cons, hout_len],
+      fun x => by simp only [bitsListVal, hout_val x]; cases sel x <;>
+        simp only [Bool.false_eq_true, ↓reduceIte],
+      ((synthesis_mux hsel hlo.1 hhi.1).union hout_syn).mono Set.Subset.rfl
+        (by rw [listSet_cons]) (by simp only [List.length_cons, Nat.mul_succ]; omega)⟩
 
 /-- Single modular accumulation step: given `q ≥ 2`, `B = Nat.clog 2 q`, `acc` of length `B` with
 `bitsListVal acc x < q`, and `c < q`, synthesizes `acc'` of length `B` with
@@ -1320,62 +1011,49 @@ private theorem synthesis_modAddStep {n q c : ℕ} (hq : 2 ≤ q) (hc : c < q)
       (∀ x, bitsListVal acc' x = (bitsListVal acc x + if u x then c else 0) % q) ∧
       Synthesis B2 s (listSet acc') (11 * Nat.clog 2 q) := by
   set B := Nat.clog 2 q
-  have hB_pos : 1 ≤ B :=
-    Nat.succ_le_of_lt ((Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega))
+  have hB_pos : 1 ≤ B := Nat.clog_pos one_lt_two hq
   have hq_le : q ≤ 2 ^ B := Nat.le_pow_clog one_lt_two q
-  obtain ⟨L, sB, hL_len, hL_val, hL_syn⟩ := synthesis_addGatedConst acc c u (fun _ => false)
-    hacc_sub hu hF (hacc_len.symm ▸ lt_of_lt_of_le hc hq_le)
+  obtain ⟨L, sB, hL_len, hL_val, hL_syn⟩ :=
+    synthesis_rippleAdd (some u) acc c (fun _ => false) (fun _ h => Option.some.inj h ▸ hu)
+      hacc_sub hF (hacc_len.symm ▸ hc.trans_le hq_le)
   rw [hacc_len] at hL_len hL_val hL_syn
-  by_cases hq_eq : q = 2 ^ B
-  · refine ⟨L, hL_len, fun x => ?_, hL_syn.mono Set.Subset.rfl Set.subset_union_right (by omega)⟩
-    have hv := hL_val x
-    simp only [b2n, Bool.false_eq_true, ↓reduceIte, add_zero] at hv
-    rw [← hv, hq_eq, Nat.add_mul_mod_self_left,
-      Nat.mod_eq_of_lt (hL_len ▸ bitsListVal_lt_two_pow L x)]
-  · have hq_lt : q < 2 ^ B := lt_of_le_of_ne hq_le hq_eq
-    obtain ⟨D, cB, hD_len, hD_val, hD_syn⟩ :=
-      synthesis_addConst L (2 ^ B - q) (fun _ => false) (s := s ∪ ({sB} ∪ listSet L))
-        (fun g hg => Set.mem_union_right _ (Set.mem_union_right _ hg))
-        (Set.mem_union_left _ hF) (hL_len.symm ▸ by omega)
-    rw [hL_len] at hD_len hD_val hD_syn
-    let ge_q : BFun n := fun x => sB x || cB x
-    have hge_syn : Synthesis B2 ((s ∪ ({sB} ∪ listSet L)) ∪ ({cB} ∪ listSet D)) {ge_q} 1 :=
-      full_bin_mem (Set.mem_union_left _ (Set.mem_union_right _ (Set.mem_union_left _ rfl)))
-        (Set.mem_union_right _ (Set.mem_union_left _ rfl)) or
-    obtain ⟨acc', hacc'_len, hacc'_val, hacc'_syn⟩ :=
-      synthesis_muxList L D ge_q (s := ((s ∪ ({sB} ∪ listSet L)) ∪ ({cB} ∪ listSet D)) ∪ {ge_q})
-        (hL_len.trans hD_len.symm) (Set.mem_union_right _ rfl)
-        (fun g hg => Set.mem_union_left _ (Set.mem_union_left _
-          (Set.mem_union_right _ (Set.mem_union_right _ hg))))
-        (fun g hg => Set.mem_union_left _ (Set.mem_union_right _ (Set.mem_union_right _ hg)))
-    rw [hL_len] at hacc'_len hacc'_syn
-    have hcomb := ((hL_syn.comp hD_syn).comp
-      (hge_syn.mono (by simp only [Set.union_assoc]; exact Set.Subset.rfl)
-        Set.Subset.rfl le_rfl)).trans
-      (hacc'_syn.mono (by simp only [Set.union_assoc]; exact Set.Subset.rfl)
-        Set.Subset.rfl le_rfl)
-    refine ⟨acc', hacc'_len, fun x => ?_, hcomb.mono Set.Subset.rfl Set.Subset.rfl (by omega)⟩
-    have hvL := hL_val x
-    have hvD := hD_val x
-    simp only [b2n, Bool.false_eq_true, ↓reduceIte, add_zero] at hvL hvD
-    have hL_bound : bitsListVal L x < 2 ^ B := hL_len ▸ bitsListVal_lt_two_pow L x
-    have hD_bound : bitsListVal D x < 2 ^ B := hD_len ▸ bitsListVal_lt_two_pow D x
-    have hS_bound : bitsListVal acc x + (if u x then c else 0) < 2 * q := by
-      have h1 := hacc_lt x
-      cases u x <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
-    set S := bitsListVal acc x + if u x then c else 0
-    have hsub (h1 : q ≤ S) (h2 : bitsListVal D x = S - q) : bitsListVal D x = S % q := by
-      rw [h2, Nat.mod_eq_sub_mod h1, Nat.mod_eq_of_lt (by omega)]
-    rw [hacc'_val x]
-    dsimp only [ge_q]
-    rcases Bool.eq_false_or_eq_true (sB x) with hsB | hsB <;>
-      rcases Bool.eq_false_or_eq_true (cB x) with hcB | hcB <;>
-      simp only [hsB, hcB, Bool.false_or, Bool.true_or, Bool.false_eq_true, ↓reduceIte,
-        mul_zero, mul_one, add_zero] at hvL hvD ⊢
-    · omega
-    · exact hsub (by omega) (by omega)
-    · exact hsub (by omega) (by omega)
-    · rw [hvL, Nat.mod_eq_of_lt (by omega)]
+  dsimp only [Option.elim] at hL_val hL_syn
+  obtain ⟨D, cB, hD_len, hD_val, hD_syn⟩ :=
+    synthesis_rippleAdd none L (2 ^ B - q) (fun _ => false) (s := s ∪ ({sB} ∪ listSet L))
+      (fun _ h => nomatch h) (Set.subset_union_right.trans Set.subset_union_right)
+      (Set.mem_union_left _ hF) (hL_len.symm ▸ by omega)
+  rw [hL_len] at hD_len hD_val hD_syn
+  dsimp only [Option.elim] at hD_val hD_syn
+  let ge_q : BFun n := fun x => sB x || cB x
+  obtain ⟨acc', hacc'_len, hacc'_val, hacc'_syn⟩ :=
+    synthesis_muxList L D ge_q
+      (s := s ∪ ((({sB} ∪ listSet L) ∪ ({cB} ∪ listSet D)) ∪ {ge_q}))
+      (hL_len.trans hD_len.symm) (Set.mem_union_right _ (Set.mem_union_right _ rfl))
+      (fun _ h => by simp only [Set.mem_union, h, true_or, or_true])
+      (fun _ h => by simp only [Set.mem_union, h, true_or, or_true])
+  rw [hL_len] at hacc'_len hacc'_syn
+  refine ⟨acc', hacc'_len, fun x => ?_,
+    (((hL_syn.comp hD_syn).comp (full_bin_mem
+      (by simp only [Set.mem_union, Set.mem_singleton_iff, true_or, or_true])
+      (by simp only [Set.mem_union, Set.mem_singleton_iff, true_or, or_true]) or)).trans
+      hacc'_syn).mono Set.Subset.rfl Set.Subset.rfl (by omega)⟩
+  have hvL := hL_val x
+  have hvD := hD_val x
+  simp only [b2n_false, add_zero] at hvL hvD
+  have := hD_len ▸ bitsListVal_lt_two_pow D x
+  have hS_bound : bitsListVal acc x + (if u x then c else 0) < 2 * q :=
+    two_mul q ▸ Nat.add_lt_add (hacc_lt x) (show (if u x then c else 0) < q by split_ifs <;> omega)
+  rw [hacc'_val x]
+  rcases Bool.eq_false_or_eq_true (sB x) with hsB | hsB <;>
+    rcases Bool.eq_false_or_eq_true (cB x) with hcB | hcB <;>
+    simp only [ge_q, hsB, hcB, b2n_false, b2n_true, Bool.false_or, Bool.true_or, ↓reduceIte,
+      Bool.false_eq_true, mul_zero, mul_one, add_zero] at hvL hvD ⊢
+  · omega
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [hvL, Nat.mod_eq_of_lt (by omega)]
 
 private def linSum {n : ℕ} : List (ℤ × BFun n) → (Fin n → Bool) → ℤ
   | [], _ => 0
@@ -1393,59 +1071,35 @@ private theorem synthesis_modAccumList {n q : ℕ} (hq : 2 ≤ q) :
         acc'.length = Nat.clog 2 q ∧
         (∀ x, bitsListVal acc' x = ((base x + linSum ws x) % (q : ℤ)).toNat) ∧
         Synthesis B2 s (listSet acc') (ws.length * (11 * Nat.clog 2 q))
-  | [], acc, base, s, _, _, hlen, hval, hsub =>
-    ⟨acc, hlen, fun x => by simp only [linSum, add_zero, hval x],
-      (Synthesis.of_subset hsub).mono Set.Subset.rfl Set.Subset.rfl (by omega)⟩
+  | [], acc, _, _, _, _, hlen, hval, hsub =>
+    ⟨acc, hlen, fun x => by simp [linSum, hval x],
+      (Synthesis.of_subset hsub).mono Set.Subset.rfl Set.Subset.rfl (Nat.zero_le _)⟩
   | (wt, u) :: rest, acc, base, s, hF, hws, hlen, hval, hsub => by
-    have hqZ : (0 : ℤ) < (q : ℤ) := by omega
-    have hu : u ∈ s := hws (wt, u) (List.mem_cons_self ..)
-    have hrest : ∀ p ∈ rest, p.2 ∈ s := fun p hp => hws p (List.mem_cons_of_mem _ hp)
-    let c : ℕ := (wt % (q : ℤ)).toNat
-    have hc_lt : c < q := toNat_emod_lt (by omega) wt
-    have hacc_lt (x : Fin n → Bool) : bitsListVal acc x < q := by
-      rw [hval x]
-      exact toNat_emod_lt (by omega) (base x)
     obtain ⟨acc₁, hlen₁, hval₁, hsyn₁⟩ :=
-      synthesis_modAddStep hq hc_lt acc u hF hlen hacc_lt hsub hu
+      synthesis_modAddStep hq (toNat_emod_lt (by omega) wt) acc u hF hlen
+        (fun x => hval x ▸ toNat_emod_lt (by omega) (base x)) hsub (hws _ (List.mem_cons_self ..))
     have hval₁_mod (x : Fin n → Bool) :
         bitsListVal acc₁ x = ((base x + if u x then wt else 0) % (q : ℤ)).toNat := by
       rw [hval₁ x, hval x]
-      have hbase_nn : 0 ≤ base x % (q : ℤ) := Int.emod_nonneg _ hqZ.ne'
-      have hwt_nn : 0 ≤ wt % (q : ℤ) := Int.emod_nonneg _ hqZ.ne'
-      have hcast_lhs :
-          ((((base x % (q : ℤ)).toNat + if u x then c else 0) % q : ℕ) : ℤ) =
-            (base x + if u x then wt else 0) % (q : ℤ) := by
-        set A : ℕ := (base x % (q : ℤ)).toNat + if u x then c else 0
-        rw [Int.natCast_emod A q]
-        simp only [A, Nat.cast_add, Int.toNat_of_nonneg hbase_nn]
-        cases u x
-        · simp only [Bool.false_eq_true, ↓reduceIte, Nat.cast_zero, add_zero, Int.emod_emod]
-        · simp only [↓reduceIte, c, Int.toNat_of_nonneg hwt_nn, Int.add_emod_emod,
-            Int.emod_add_emod]
-      simpa only [Int.toNat_natCast] using congrArg Int.toNat hcast_lhs
+      apply Int.natCast_inj.mp
+      rw [Int.toNat_of_nonneg (Int.emod_nonneg _ (by omega : (q : ℤ) ≠ 0)), Int.natCast_emod]
+      cases u x <;> simp [Int.toNat_of_nonneg (Int.emod_nonneg _ (by omega : (q : ℤ) ≠ 0))]
     obtain ⟨acc₂, hlen₂, hval₂, hsyn₂⟩ :=
       synthesis_modAccumList hq rest acc₁ (fun x => base x + if u x then wt else 0)
-        (s := s ∪ listSet acc₁)
         (Set.mem_union_left _ hF)
-        (fun p hp => Set.mem_union_left _ (hrest p hp))
+        (fun p hp => Set.mem_union_left _ (hws p (List.mem_cons_of_mem _ hp)))
         hlen₁ hval₁_mod Set.subset_union_right
-    refine ⟨acc₂, hlen₂, fun x => ?_, ?_⟩
-    · rw [hval₂ x, linSum, add_assoc]
-    · refine (hsyn₁.trans hsyn₂).mono Set.Subset.rfl Set.Subset.rfl ?_
-      simp only [List.length_cons, Nat.succ_mul]
-      omega
+    exact ⟨acc₂, hlen₂, fun x => by rw [hval₂ x, linSum, add_assoc],
+      (hsyn₁.trans hsyn₂).mono Set.Subset.rfl Set.Subset.rfl
+        (by simp only [List.length_cons, Nat.succ_mul]; omega)⟩
 
 private theorem linSum_finRange {f : ℕ} (w : Fin f → ℤ) (x : Fin f → Bool) :
     linSum ((List.finRange f).map fun i => (w i, fun y : Fin f → Bool => y i)) x =
       ∑ i : Fin f, if x i then w i else 0 := by
-  have haux : ∀ l : List (Fin f),
-      linSum (l.map fun i => (w i, fun y : Fin f → Bool => y i)) x =
-        (l.map fun i => if x i then w i else 0).sum := by
-    intro l
-    induction l with
-    | nil => simp only [List.map_nil, linSum, List.sum_nil]
-    | cons i ls ih => simp only [List.map_cons, linSum, ih, List.sum_cons]
-  rw [haux, ← Fin.sum_univ_def]
+  rw [Fin.sum_univ_def]
+  induction List.finRange f with
+  | nil => rfl
+  | cons _ _ ih => simp [linSum, ih]
 
 /-- Synthesize the canonical `⌈log₂ q⌉`-bit modular residue
 `(((∑ i, if x i then w i else 0) - θ) % q).toNat` together with `{false, true}` in
@@ -1459,38 +1113,23 @@ private theorem synthesis_modResidue {f q : ℕ} (hq : 2 ≤ q) (w : Fin f → �
       Synthesis B2 (inputs f) (({fun _ => false} ∪ {fun _ => true}) ∪ listSet acc)
         (2 + 11 * f * B) := by
   intro B
-  have hq_le : q ≤ 2 ^ B := Nat.le_pow_clog one_lt_two q
-  let cF : BFun f := fun _ => false
-  let cT : BFun f := fun _ => true
-  have hconsts : Synthesis B2 (inputs f) ({cF} ∪ {cT}) 2 :=
-    (Synthesis.full_const false).union (Synthesis.full_const true)
   let r₀ : ℕ := ((-θ) % (q : ℤ)).toNat
-  have hr₀_lt : r₀ < 2 ^ B := lt_of_lt_of_le (toNat_emod_lt (by omega) (-θ)) hq_le
-  let acc₀ : List (BFun f) := constBits B r₀
-  let s₀ : Set (BFun f) := inputs f ∪ ({cF} ∪ {cT})
-  have hacc₀_sub : listSet acc₀ ⊆ s₀ :=
-    constBits_subset (Set.mem_union_right _ (Set.mem_union_left _ rfl))
-      (Set.mem_union_right _ (Set.mem_union_right _ rfl)) B r₀
-  let ws : List (ℤ × BFun f) := (List.finRange f).map fun i => (w i, fun y => y i)
-  have hws_len : ws.length = f := by simp only [ws, List.length_map, List.length_finRange]
-  have hws_in : ∀ p ∈ ws, p.2 ∈ s₀ := by
-    intro p hp
-    simp only [ws, List.mem_map] at hp
-    obtain ⟨i, _, rfl⟩ := hp
-    exact Set.mem_union_left _ ⟨i, rfl⟩
   obtain ⟨acc, hlen, hval, hsyn⟩ :=
-    synthesis_modAccumList hq ws acc₀ (fun _ => -θ) (s := s₀)
+    synthesis_modAccumList hq ((List.finRange f).map fun i => (w i, fun y => y i))
+      (constBits B r₀) (fun _ => -θ) (s := inputs f ∪ ({fun _ => false} ∪ {fun _ => true}))
       (Set.mem_union_right _ (Set.mem_union_left _ rfl))
-      hws_in (constBits_length B r₀)
-      (fun x => bitsListVal_constBits B r₀ x hr₀_lt) hacc₀_sub
-  refine ⟨acc, hlen, fun x => ?_, ?_⟩
-  · rw [hval x, linSum_finRange]
-    congr 2
-    ring
-  · refine (hconsts.comp hsyn).mono Set.Subset.rfl Set.Subset.rfl ?_
-    rw [hws_len]
-    ring_nf
-    exact le_rfl
+      (fun _ hp => let ⟨i, _, hi⟩ := List.mem_map.mp hp; hi ▸ Set.mem_union_left _ ⟨i, rfl⟩)
+      (constBits_length B r₀)
+      (fun x => bitsListVal_constBits B r₀ x
+        ((toNat_emod_lt (by omega) (-θ)).trans_le (Nat.le_pow_clog one_lt_two q)))
+      (constBits_subset (Set.mem_union_right _ (Set.mem_union_left _ rfl))
+        (Set.mem_union_right _ (Set.mem_union_right _ rfl)) B r₀)
+  exact ⟨acc, hlen, fun x => by rw [hval x, linSum_finRange, sub_eq_neg_add],
+    (((Synthesis.full_const false).union (Synthesis.full_const true)).comp hsyn).mono
+      Set.Subset.rfl Set.Subset.rfl
+      (by
+        simp only [List.length_map, List.length_finRange, ← mul_assoc, mul_comm f 11]
+        exact le_rfl)⟩
 
 /-- **Sharp `B₂` compilation of the unbounded-weight modular threshold gate `MOD_{q, ∞}`
 (`1 ≤ f`, `2 ≤ q`).**
@@ -1500,31 +1139,17 @@ completely independent of the magnitudes of `w` and `θ`. -/
 theorem complexity_mod_le {f q : ℕ} (hf : 1 ≤ f) (hq : 2 ≤ q) (w : Fin f → ℤ) (θ : ℤ) :
     complexity (fullInterpretation (k := 2)) (single (evalMod q w θ)) ≤
       14 * f * Nat.clog 2 q := by
-  set B := Nat.clog 2 q
-  have hB_pos : 1 ≤ B := by
-    have h0 : 0 < B := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
-    omega
+  have := Nat.mul_pos hf (Nat.clog_pos one_lt_two hq)
+  have : Nat.clog 2 q ≤ f * Nat.clog 2 q := Nat.le_mul_of_pos_left _ hf
   obtain ⟨acc, hlen, hval, hsyn⟩ := synthesis_modResidue hq w θ
-  let s₁ := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ listSet acc)
-  have hzero : Synthesis B2 s₁ {fun x => decide (bitsListVal acc x = 0)} acc.length :=
-    synthesis_cmpEq acc 0
-      (Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_right _ rfl)))
-      (fun g hg => Set.mem_union_right _ (Set.mem_union_right _ hg))
-      (pow_pos (by decide : 0 < 2) acc.length)
-  have htot : Synthesis B2 (inputs f) {evalMod q w θ} (2 + 11 * f * B + acc.length) := by
-    refine (hsyn.trans hzero).mono Set.Subset.rfl ?_ le_rfl
-    rintro _ rfl
-    have heq : evalMod q w θ = fun x => decide (bitsListVal acc x = 0) := by
-      rw [evalMod_eq_evalModRange (by omega : 1 ≤ q)]
-      funext x
-      simp only [evalModRange, hval x, decide_eq_decide]
-      omega
-    rw [heq]
-    exact Set.mem_singleton _
-  refine htot.complexity_le.trans ?_
-  rw [hlen]
-  have hfB : 1 ≤ f * B := Nat.mul_pos hf hB_pos
-  nlinarith
+  have hzero := synthesis_cmpEq acc 0
+    (s := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ listSet acc))
+    (Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_right _ rfl)))
+    (Set.subset_union_right.trans Set.subset_union_right) (Nat.two_pow_pos _)
+  exact (synthesis_congr (g := evalMod q w θ) (hsyn.trans hzero) fun x => by
+    rw [evalMod_eq_evalModRange (by omega)]
+    simp only [evalModRange, hval x, decide_eq_decide]
+    omega).complexity_le.trans (by rw [hlen, mul_assoc 11, mul_assoc 14]; omega)
 
 /-- **Sharp `B₂` compilation of the unbounded-weight modular range gate (`1 ≤ f`, `2 ≤ q`).**
 For arbitrary integer weights `w : Fin f → ℤ`, threshold `θ : ℤ`, and bounds `lo, hi : ℕ`,
@@ -1533,64 +1158,31 @@ theorem complexity_modRange_le {f q : ℕ} (hf : 1 ≤ f) (hq : 2 ≤ q) (w : Fi
     (lo hi : ℕ) :
     complexity (fullInterpretation (k := 2)) (single (evalModRange q w θ lo hi)) ≤
       16 * f * Nat.clog 2 q := by
-  set B := Nat.clog 2 q
-  have hB_pos : 1 ≤ B := by
-    have h0 : 0 < B := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega)
-    omega
-  have hfB : 1 ≤ f * B := Nat.mul_pos hf hB_pos
-  have hq_le : q ≤ 2 ^ B := Nat.le_pow_clog one_lt_two q
+  have hfB : 1 ≤ f * Nat.clog 2 q := Nat.mul_pos hf (Nat.clog_pos one_lt_two hq)
+  have hBfB : Nat.clog 2 q ≤ f * Nat.clog 2 q := Nat.le_mul_of_pos_left _ hf
   by_cases hempty : hi ≤ lo ∨ q ≤ lo
-  · have hfalse : evalModRange q w θ lo hi = fun _ => false := by
-      funext x
+  · exact complexity_of_const false (fun x => by
+      have := toNat_emod_lt (by omega : 0 < q) ((∑ i : Fin f, if x i then w i else 0) - θ)
       simp only [evalModRange, decide_eq_false_iff_not]
-      have hr_lt : (((∑ i : Fin f, if x i then w i else 0) - θ) % (q : ℤ)).toNat < q :=
-        toNat_emod_lt (by omega) _
-      rcases hempty with h1 | h2 <;> omega
-    rw [hfalse]
-    exact (Synthesis.full_const (k := 2) (s := inputs f) false).complexity_le.trans (by nlinarith)
-  · have hlo_lt_q : lo < q := by omega
-    obtain ⟨acc, hlen, hval, hsyn⟩ := synthesis_modResidue hq w θ
-    let s₁ := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ listSet acc)
-    have hT_mem : (fun _ => true) ∈ s₁ :=
-      Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_right _ rfl))
-    have hacc_sub : listSet acc ⊆ s₁ :=
-      fun g hg => Set.mem_union_right _ (Set.mem_union_right _ hg)
-    have hlo_pow : lo < 2 ^ acc.length := by
-      rw [hlen]
-      exact lt_of_lt_of_le hlo_lt_q hq_le
-    have hcmp_lo := synthesis_cmpGe acc lo hT_mem hacc_sub hlo_pow
+      omega) (by rw [mul_assoc]; omega)
+  · obtain ⟨acc, hlen, hval, hsyn⟩ := synthesis_modResidue hq w θ
+    have hcmp (k : ℕ) (hk : k < q) := synthesis_cmpGe acc k
+      (s := inputs f ∪ (({fun _ => false} ∪ {fun _ => true}) ∪ listSet acc))
+      (Set.mem_union_right _ (Set.mem_union_left _ (Set.mem_union_right _ rfl)))
+      (Set.subset_union_right.trans Set.subset_union_right)
+      (hlen ▸ hk.trans_le (Nat.le_pow_clog one_lt_two q))
     by_cases hhi_ge : q ≤ hi
-    · have htot : Synthesis B2 (inputs f) {evalModRange q w θ lo hi}
-          (2 + 11 * f * B + acc.length) := by
-        refine (hsyn.trans hcmp_lo).mono Set.Subset.rfl ?_ le_rfl
-        rintro _ rfl
-        have heq : evalModRange q w θ lo hi = fun x => decide (lo ≤ bitsListVal acc x) := by
-          funext x
-          have hr_lt_q : bitsListVal acc x < q := hval x ▸ toNat_emod_lt (by omega) _
+    · exact (synthesis_congr (g := evalModRange q w θ lo hi) (hsyn.trans (hcmp lo (by omega)))
+        fun x => by
+          have := hval x ▸ toNat_emod_lt (by omega : 0 < q)
+            ((∑ i : Fin f, if x i then w i else 0) - θ)
           simp only [evalModRange, ← hval x, decide_eq_decide]
-          omega
-        exact heq ▸ Set.mem_singleton _
-      refine htot.complexity_le.trans ?_
-      rw [hlen]
-      nlinarith
-    · have hhi_pow : hi < 2 ^ acc.length := by
-        rw [hlen]
-        exact lt_of_lt_of_le (not_le.mp hhi_ge) hq_le
-      have hcmp_hi := synthesis_cmpGe acc hi hT_mem hacc_sub hhi_pow
-      have hrange : Synthesis B2 s₁ {evalModRange q w θ lo hi}
-          (acc.length + acc.length + 1) := by
-        refine (hcmp_lo.full_binary hcmp_hi (fun a b => a && !b)).mono Set.Subset.rfl ?_ le_rfl
-        rintro _ rfl
-        have heq : evalModRange q w θ lo hi =
-            fun x => decide (lo ≤ bitsListVal acc x) && !decide (hi ≤ bitsListVal acc x) := by
-          funext x
+          omega).complexity_le.trans (by rw [hlen, mul_assoc 11, mul_assoc 16]; omega)
+    · exact (hsyn.trans (synthesis_congr (g := evalModRange q w θ lo hi)
+        ((hcmp lo (by omega)).full_binary (hcmp hi (by omega)) fun a b => a && !b) fun x => by
           rw [evalModRange, ← hval x, Bool.eq_iff_iff, Bool.and_eq_true, Bool.not_eq_true',
             decide_eq_true_iff, decide_eq_true_iff, decide_eq_false_iff_not]
-          omega
-        exact heq ▸ Set.mem_singleton _
-      refine (hsyn.trans hrange).complexity_le.trans ?_
-      rw [hlen]
-      nlinarith
+          omega)).complexity_le.trans (by rw [hlen, mul_assoc 11, mul_assoc 16]; omega)
 
 /-! ### Part 3: Unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` circuits -/
 
@@ -1644,33 +1236,29 @@ within `thresholdModGateCost W Q op` binary gates. -/
 theorem fullInterpretation_simulatesWithCost_thresholdMod (W Q : ℕ) :
     (fullInterpretation (k := 2)).SimulatesWithCost
       (thresholdModInterpretation W Q) (thresholdModGateCost W Q)
-  | .con b => by
-    obtain ⟨c, hc, hs⟩ := complexity_le_iff.mp
-      (Synthesis.full_const (k := 2) (s := inputs 0) b).complexity_le
-    exact ⟨c, hc, hs.trans (by simp only [thresholdModGateCost, thresholdModSignature]; omega)⟩
-  | .bin fn => by
-    obtain ⟨c, hc, hs⟩ := complexity_le_iff.mp
-      (Synthesis.full_gate (k := 2) (s := inputs 2) le_rfl fn (fun j x => x j)
-        (fun j => ⟨j, rfl⟩)).complexity_le
-    exact ⟨c, hc, hs.trans (by simp only [thresholdModGateCost, thresholdModSignature]; omega)⟩
+  | .con b =>
+    complexity_le_iff.mp ((Synthesis.full_const (k := 2) (s := inputs 0) b).complexity_le.trans
+      (by simp only [thresholdModGateCost, thresholdModSignature]; omega))
+  | .bin fn =>
+    complexity_le_iff.mp ((Synthesis.full_gate (k := 2) (s := inputs 2) le_rfl fn (fun j x => x j)
+      fun j => ⟨j, rfl⟩).complexity_le.trans
+      (by simp only [thresholdModGateCost, thresholdModSignature]; omega))
   | .sym k h =>
-    exists_b2_of_pos_bound (fun hk => (complexity_evalSym_lt hk h).le) (by
-      have hscale : 1 ≤ thresholdModScale W Q :=
-        Nat.succ_le_of_lt (lt_of_lt_of_le (Nat.succ_pos _) (le_max_left _ _))
-      nlinarith)
+    exists_b2_of_pos_bound (fun hk => (complexity_evalSym_lt hk h).le)
+      (Nat.mul_le_mul_right k
+        (by have : 1 ≤ thresholdModScale W Q := (Nat.succ_pos _).trans_le (le_max_left _ _); omega))
   | .ltf f w hw θ =>
-    exists_b2_of_pos_bound (fun hf => (complexity_evalLTF_lt hf w hw θ).le) (by
-      have hW : Nat.log 2 W + 1 ≤ thresholdModScale W Q := le_max_left _ _
-      nlinarith)
+    exists_b2_of_pos_bound (fun hf => (complexity_evalLTF_lt hf w hw θ).le)
+      (mul_right_comm 8 f _ ▸
+        Nat.mul_le_mul_right f (Nat.mul_le_mul (by decide : 8 ≤ 14) (le_max_left _ _)))
   | .ethr f w hw θ =>
-    exists_b2_of_pos_bound (fun hf => (complexity_evalETHR_lt hf w hw θ).le) (by
-      have hW : Nat.log 2 W + 1 ≤ thresholdModScale W Q := le_max_left _ _
-      nlinarith)
+    exists_b2_of_pos_bound (fun hf => (complexity_evalETHR_lt hf w hw θ).le)
+      (mul_right_comm 8 f _ ▸
+        Nat.mul_le_mul_right f (Nat.mul_le_mul (by decide : 8 ≤ 14) (le_max_left _ _)))
   | .mod f q hq2 hqQ w θ =>
-    exists_b2_of_pos_bound (fun hf => complexity_mod_le hf hq2 w θ) (by
-      have hclog : Nat.clog 2 q ≤ thresholdModScale W Q :=
-        (Nat.clog_mono_right 2 hqQ).trans (le_max_right _ _)
-      nlinarith)
+    exists_b2_of_pos_bound (fun hf => complexity_mod_le hf hq2 w θ)
+      (mul_right_comm 14 (thresholdModScale W Q) f ▸
+        Nat.mul_le_mul_left (14 * f) ((Nat.clog_mono_right 2 hqQ).trans (le_max_right _ _)))
 
 /-- **Unbounded-depth `B₂ ∪ SYM ∪ LTF_W ∪ ETHR_W ∪ ⋃_{2 ≤ q ≤ Q} MOD_{q, ∞}` circuit
 compilation.**
@@ -1684,11 +1272,8 @@ theorem complexity_le_thresholdMod_totalFanIn {W Q n m : ℕ}
       14 * thresholdModScale W Q * c.totalFanIn + c.size := by
   obtain ⟨d, hdeval, hdsize⟩ := c.exists_simulationWithCost (thresholdModGateCost W Q)
     (fullInterpretation_simulatesWithCost_thresholdMod W Q)
-  have hcomp : d.Computes B2 f := fun x => (congrFun hdeval x).trans (hc x)
-  have hcost : c.program.cost (thresholdModGateCost W Q) =
-      14 * thresholdModScale W Q * c.totalFanIn + c.size :=
-    program_cost_linear c.program (14 * thresholdModScale W Q)
-  exact (complexity_le_of_computes d hcomp).trans (hcost ▸ hdsize)
+  exact (complexity_le_of_computes d fun x => (congrFun hdeval x).trans (hc x)).trans
+    (program_cost_linear c.program (14 * thresholdModScale W Q) ▸ hdsize)
 
 /-! ### Boundary evaluation witnesses -/
 

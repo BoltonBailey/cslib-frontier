@@ -13,10 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofm
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Algebra.BigOperators.ModEq
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -117,29 +113,22 @@ private theorem nodup_hofPrimePool (k t : ℕ) : (hofPrimePool k t).Nodup :=
 
 /-- `hofPrimePool k t` has exact length `t`. -/
 theorem length_hofPrimePool (k t : ℕ) : (hofPrimePool k t).length = t := by
-  unfold hofPrimePool
   set F := hofPrimeFloor k
   set U := Nat.chebyshevPrimeBound (F + t)
-  set L := (List.range (U + 1)).filter fun p => decide (F < p) && decide p.Prime
-  rw [List.length_take]
+  rw [hofPrimePool, List.length_take]
   refine Nat.min_eq_left ?_
-  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  have hfin : L.toFinset = Nat.primesLE U \ Nat.primesLE F := by
-    ext p
-    simp only [L, List.mem_toFinset, List.mem_filter, List.mem_range, Bool.and_eq_true,
-      decide_eq_true_eq, Finset.mem_sdiff, Nat.mem_primesLE]
-    exact ⟨fun ⟨h1, h2, h3⟩ => ⟨⟨by omega, h3⟩, fun h => by omega⟩,
-      fun ⟨⟨h1, h2⟩, h3⟩ => ⟨by omega, by by_contra hle; exact h3 ⟨by omega, h2⟩, h2⟩⟩
-  have hFU : F ≤ U := by
-    have h2 : F + t + 1 ≤ (F + t + 1) * (2 * Nat.log 2 (F + t + 1) + 4) :=
-      Nat.le_mul_of_pos_right _ (by omega)
-    dsimp only [U, Nat.chebyshevPrimeBound]
-    omega
-  have hsub : Nat.primesLE F ⊆ Nat.primesLE U := fun p hp => by
-    rw [Nat.mem_primesLE] at hp ⊢; exact ⟨hp.1.trans hFU, hp.2⟩
-  rw [hfin, Finset.card_sdiff_of_subset hsub]
-  have hge : F + t ≤ #(Nat.primesLE U) := Nat.le_card_primesLE_mul_log (F + t)
-  have hle : #(Nat.primesLE F) ≤ F := Nat.card_primesLE_le F
+  rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _),
+    show ((List.range (U + 1)).filter fun p => decide (F < p) && decide p.Prime).toFinset =
+        Nat.primesLE U \ Nat.primesLE F by
+      ext p
+      simp only [List.mem_toFinset, List.mem_filter, List.mem_range, Bool.and_eq_true,
+        decide_eq_true_eq, Finset.mem_sdiff, Nat.mem_primesLE]; grind,
+    Finset.card_sdiff_of_subset fun p hp => Nat.mem_primesLE.mpr
+      ⟨(Nat.mem_primesLE.mp hp).1.trans
+        ((Nat.le_add_right F (t + 1)).trans (Nat.le_mul_of_pos_right _ (by omega)) : F ≤ U),
+       (Nat.mem_primesLE.mp hp).2⟩]
+  have : F + t ≤ #(Nat.primesLE U) := Nat.le_card_primesLE_mul_log (F + t)
+  have : #(Nat.primesLE F) ≤ F := Nat.card_primesLE_le F
   omega
 
 /-- Every `p ∈ hofPrimePool k t` is a prime in
@@ -153,19 +142,14 @@ theorem mem_hofPrimePool_spec {k t p : ℕ} (hp : p ∈ hofPrimePool k t) :
 /-- `hofCollisionBound k B ≤ hofCollisionCap K B` whenever `k ≤ K`. -/
 theorem hofCollisionBound_le_cap {k K B : ℕ} (hk : k ≤ K) :
     hofCollisionBound k B ≤ hofCollisionCap K B := by
-  dsimp only [hofCollisionBound, hofCollisionCap, hofLogBound, hofShiftCount]
   have hlog1 : Nat.log 2 (3 * k + 6) ≤ 3 * K + 6 := (Nat.log_le_self 2 _).trans (by omega)
-  have hlog2 : Nat.log 2 ((k + 3) ^ 2) ≤ 2 * (K + 3) := by
-    have h1 : k + 3 < 2 ^ (K + 3) := lt_of_le_of_lt (by omega) (Nat.lt_two_pow_self (n := K + 3))
-    have hpow : (k + 3) ^ 2 < 2 ^ (2 * (K + 3)) :=
-      (Nat.pow_lt_pow_left h1 (by decide)).trans_eq (by rw [← pow_mul, mul_comm])
-    have := Nat.log_lt_of_lt_pow (by positivity) hpow
-    omega
-  have hsh : B + Nat.log 2 (3 * k + 6) + 1 ≤ B + 3 * K + 7 := by omega
-  have hdiv : (B + Nat.log 2 (3 * k + 6) + 1 + Nat.log 2 ((k + 3) ^ 2) + 1) /
-      max 1 (Nat.log 2 (hofPrimeFloor k + 1)) ≤ B + 5 * K + 14 :=
-    (Nat.div_le_self _ _).trans (by omega)
-  gcongr
+  have hlog2 : Nat.log 2 ((k + 3) ^ 2) < 2 * (K + 3) :=
+    Nat.log_lt_of_lt_pow (b := 2) (pow_ne_zero 2 (by omega)) <|
+      (Nat.pow_lt_pow_left (lt_of_le_of_lt (by omega : k + 3 ≤ K + 3) Nat.lt_two_pow_self)
+        (by decide)).trans_eq (by rw [← pow_mul, mul_comm])
+  exact Nat.mul_le_mul (Nat.mul_le_mul (by dsimp only [hofShiftCount]; omega)
+    (Nat.mul_le_mul (by omega) (by omega)))
+    ((Nat.div_le_self _ _).trans (by dsimp only [hofLogBound, hofShiftCount]; omega))
 
 /-- Scaled constant term `c_0 = -(k + 2) * (2 * bias + 1)`. -/
 @[expose] def hofCoeff0 (k : ℕ) (bias : ℤ) : ℤ :=
@@ -234,25 +218,21 @@ with bit-width bound `B` and precision `t`. -/
 /-! ### 2. Single-prime symmetric-truncation arithmetic and bundle sandwich -/
 
 private theorem hofTrunc2_zero (z : ℤ) : hofTrunc2 z 0 = z := by
-  unfold hofTrunc2
-  simp only [pow_zero, Nat.div_one]
-  split_ifs with h
-  · exact Int.natAbs_of_nonneg h
-  · have := Int.ofNat_natAbs_of_nonpos (le_of_not_ge h); omega
+  simp only [hofTrunc2, pow_zero, Nat.div_one]; grind
 
 private theorem hofTrunc2_eq_zero_of_lt {z : ℤ} {j : ℕ} (h : z.natAbs < 2 ^ j) :
     hofTrunc2 z j = 0 := by
-  unfold hofTrunc2; rw [Nat.div_eq_of_lt h]; simp only [Nat.cast_zero, neg_zero, ite_self]
+  simp only [hofTrunc2, Nat.div_eq_of_lt h, Nat.cast_zero, neg_zero, ite_self]
 
 private theorem hofTrunc2_natAbs (z : ℤ) (j : ℕ) : (hofTrunc2 z j).natAbs = z.natAbs / 2 ^ j := by
-  unfold hofTrunc2; split_ifs <;> simp only [Int.natAbs_neg, Int.natAbs_natCast]
+  unfold hofTrunc2
+  split_ifs <;> simp only [Int.natAbs_neg, Int.natAbs_natCast]
 
 private theorem hofTrunc2_step_natAbs_le (z : ℤ) (j : ℕ) :
     (hofTrunc2 z j - 2 * hofTrunc2 z (j + 1)).natAbs ≤ 1 := by
   unfold hofTrunc2
-  have hdiv : z.natAbs / 2 ^ (j + 1) = (z.natAbs / 2 ^ j) / 2 := by
-    rw [pow_succ, ← Nat.div_div_eq_div_mul]
-  split_ifs <;> (rw [hdiv]; omega)
+  rw [pow_succ, ← Nat.div_div_eq_div_mul]
+  split_ifs <;> omega
 
 private def hofA (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity) : ℤ :=
   hofTrunc2 (hofCoeff0 op.arity op.bias) j +
@@ -264,192 +244,124 @@ private def hofDelta (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity) :
 private def hofM (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity) : ℤ :=
   hofA op j x + (2 * (op.arity : ℤ) + 1) * hofA op (j + 1) x
 
+private theorem hofA_lincomb (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity) (α : ℤ) :
+    hofA op j x + α * hofA op (j + 1) x =
+      (hofTrunc2 (hofCoeff0 op.arity op.bias) j +
+        α * hofTrunc2 (hofCoeff0 op.arity op.bias) (j + 1)) +
+        ∑ i : Fin op.arity,
+          (hofTrunc2 (hofCoeffW op.arity (op.weight i)) j +
+            α * hofTrunc2 (hofCoeffW op.arity (op.weight i)) (j + 1)) * ((x i).toNat : ℤ) := by
+  simp only [hofA, mul_add, Finset.mul_sum, add_mul, Finset.sum_add_distrib, mul_assoc]; ring
+
+private theorem natAbs_add_sum_bit_le {k B : ℕ} {f0 : ℤ} {f : Fin k → ℤ} {x : BitString k}
+    (h0 : f0.natAbs ≤ B) (hf : ∀ i, (f i).natAbs ≤ B) :
+    (f0 + ∑ i : Fin k, f i * ((x i).toNat : ℤ)).natAbs ≤ (k + 1) * B :=
+  (Int.natAbs_add_le _ _).trans <| (Nat.add_le_add h0 <| ((Int.natAbs_sum_le _ _).trans <|
+    (Finset.sum_le_sum (g := fun _ => B) fun i _ => by cases x i <;> simp [hf i]).trans_eq
+      (by simp) : _ ≤ k * B)).trans_eq (by ring)
+
 private theorem hofA_zero_eq (op : IntThreshold.Op) (x : BitString op.arity) :
     hofA op 0 x = ((op.arity + 2 : ℕ) : ℤ) *
       (2 * (∑ i : Fin op.arity, op.weight i * ((x i).toNat : ℤ)) - (2 * op.bias + 1)) := by
-  unfold hofA hofCoeff0 hofCoeffW
-  simp only [hofTrunc2_zero]
-  rw [show (∑ i : Fin op.arity, 2 * ((op.arity + 2 : ℕ) : ℤ) * op.weight i * ((x i).toNat : ℤ)) =
-      2 * ((op.arity + 2 : ℕ) : ℤ) * (∑ i : Fin op.arity, op.weight i * ((x i).toNat : ℤ)) by
-    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => by ring]
-  ring
+  simp only [hofA, hofCoeff0, hofCoeffW, hofTrunc2_zero, mul_assoc, ← Finset.mul_sum]; ring
 
 private theorem hofA_zero_ge_of_true (op : IntThreshold.Op) (x : BitString op.arity)
     (hx : IntThreshold.interpretation op x = true) :
     ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op 0 x := by
-  rw [hofA_zero_eq]
-  have hlt : op.bias < ∑ i : Fin op.arity, op.weight i * ((x i).toNat : ℤ) :=
-    of_decide_eq_true (by simpa only [IntThreshold.interpretation] using hx)
-  nlinarith only [hlt]
+  have := of_decide_eq_true hx
+  exact hofA_zero_eq op x ▸ le_mul_of_one_le_right (Nat.cast_nonneg _) (by omega)
 
 private theorem hofA_zero_le_of_false (op : IntThreshold.Op) (x : BitString op.arity)
     (hx : IntThreshold.interpretation op x = false) :
     hofA op 0 x ≤ -((op.arity + 2 : ℕ) : ℤ) := by
-  rw [hofA_zero_eq]
-  have hnot : ¬ op.bias < ∑ i : Fin op.arity, op.weight i * ((x i).toNat : ℤ) :=
-    of_decide_eq_false (by simpa only [IntThreshold.interpretation] using hx)
-  nlinarith only [hnot]
+  have := of_decide_eq_false hx
+  exact hofA_zero_eq op x ▸
+    (mul_le_mul_of_nonneg_left (by omega : _ ≤ (-1 : ℤ)) (Nat.cast_nonneg _)).trans_eq (by ring)
 
 private theorem hofCoeff_mul_lt {arity B c : ℕ} (hc : c < 2 * 2 ^ B) :
     (arity + 2) * c < 2 ^ hofShiftCount arity B := by
-  have hlog := Nat.lt_pow_succ_log_self one_lt_two (3 * arity + 6)
   rw [hofShiftCount, Nat.add_assoc, pow_add]
-  calc (arity + 2) * c
-      < (arity + 2) * (2 * 2 ^ B) := Nat.mul_lt_mul_of_pos_left hc (by omega)
-    _ = 2 ^ B * (2 * arity + 4) := by ring
-    _ < 2 ^ B * 2 ^ (Nat.log 2 (3 * arity + 6) + 1) :=
-        Nat.mul_lt_mul_of_pos_left (lt_trans (by omega) hlog) (by positivity)
+  exact ((Nat.mul_lt_mul_of_pos_left hc (by omega)).trans_eq (by ring)).trans <|
+    Nat.mul_lt_mul_of_pos_left
+      ((by omega : 2 * arity + 4 < 3 * arity + 6).trans (Nat.lt_pow_succ_log_self one_lt_two _))
+      (Nat.two_pow_pos B)
 
 private theorem hofCoeff0_natAbs_lt (op : IntThreshold.Op) {B : ℕ}
     (hB : intThresholdBitWidth op ≤ B) :
     (hofCoeff0 op.arity op.bias).natAbs < 2 ^ hofShiftCount op.arity B := by
   have hb : op.bias.natAbs < 2 ^ B :=
-    (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by norm_num) ((le_max_left _ _).trans hB))
+    (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by decide) ((le_max_left _ _).trans hB))
   rw [hofCoeff0, Int.natAbs_mul, Int.natAbs_neg, Int.natAbs_natCast]
   exact hofCoeff_mul_lt (by omega)
 
 private theorem hofCoeffW_natAbs_lt (op : IntThreshold.Op) {B : ℕ}
     (hB : intThresholdBitWidth op ≤ B) (i : Fin op.arity) :
     (hofCoeffW op.arity (op.weight i)).natAbs < 2 ^ hofShiftCount op.arity B := by
-  have hw1 : (op.weight i).natAbs.size ≤ B :=
-    (List.mem_le_foldl_max (List.mem_ofFn.mpr ⟨i, rfl⟩)).trans ((le_max_right _ _).trans hB)
-  have hw : (op.weight i).natAbs < 2 ^ B :=
-    (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by norm_num) hw1)
-  rw [hofCoeffW, Int.natAbs_mul, Int.natAbs_mul, Int.natAbs_natCast,
-    show (2 : ℤ).natAbs = 2 from rfl,
-    show 2 * (op.arity + 2) * (op.weight i).natAbs = (op.arity + 2) * (2 * (op.weight i).natAbs) by
-      ring]
-  exact hofCoeff_mul_lt (by omega)
+  have hw : (op.weight i).natAbs < 2 ^ B := (Nat.lt_size_self _).trans_le <|
+    Nat.pow_le_pow_right (by decide) <|
+      (List.mem_le_foldl_max (List.mem_ofFn.mpr ⟨i, rfl⟩)).trans ((le_max_right _ _).trans hB)
+  rw [hofCoeffW, Int.natAbs_mul, Int.natAbs_mul, Int.natAbs_natCast]
+  simpa only [show (2 : ℤ).natAbs = 2 from rfl, mul_left_comm, mul_assoc] using
+    hofCoeff_mul_lt (arity := op.arity) (B := B) (c := 2 * (op.weight i).natAbs) (by omega)
 
 private theorem hofA_shiftCount_eq_zero (op : IntThreshold.Op) {B : ℕ}
     (hB : intThresholdBitWidth op ≤ B) (x : BitString op.arity) :
     hofA op (hofShiftCount op.arity B) x = 0 := by
-  unfold hofA
-  rw [hofTrunc2_eq_zero_of_lt (hofCoeff0_natAbs_lt op hB), zero_add]
-  exact Finset.sum_eq_zero fun i _ => by
-    rw [hofTrunc2_eq_zero_of_lt (hofCoeffW_natAbs_lt op hB i), zero_mul]
+  simp [hofA, hofTrunc2_eq_zero_of_lt (hofCoeff0_natAbs_lt op hB),
+    fun i => hofTrunc2_eq_zero_of_lt (hofCoeffW_natAbs_lt op hB i)]
 
 private theorem hofDelta_natAbs_le (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity) :
     (hofDelta op j x).natAbs ≤ op.arity + 1 := by
-  have hrew : hofDelta op j x =
-      (hofTrunc2 (hofCoeff0 op.arity op.bias) j -
-        2 * hofTrunc2 (hofCoeff0 op.arity op.bias) (j + 1)) +
-        ∑ i : Fin op.arity,
-          (hofTrunc2 (hofCoeffW op.arity (op.weight i)) j -
-            2 * hofTrunc2 (hofCoeffW op.arity (op.weight i)) (j + 1)) * ((x i).toNat : ℤ) := by
-    unfold hofDelta hofA
-    rw [mul_add, Finset.mul_sum,
-      show (∑ i : Fin op.arity,
-          (hofTrunc2 (hofCoeffW op.arity (op.weight i)) j -
-            2 * hofTrunc2 (hofCoeffW op.arity (op.weight i)) (j + 1)) * ((x i).toNat : ℤ)) =
-        (∑ i : Fin op.arity, hofTrunc2 (hofCoeffW op.arity (op.weight i)) j * ((x i).toNat : ℤ)) -
-          ∑ i : Fin op.arity,
-            2 * (hofTrunc2 (hofCoeffW op.arity (op.weight i)) (j + 1) * ((x i).toNat : ℤ)) by
-        rw [← Finset.sum_sub_distrib]; exact Finset.sum_congr rfl fun _ _ => by ring]
-    ring
-  rw [hrew]
-  have h0 := hofTrunc2_step_natAbs_le (hofCoeff0 op.arity op.bias) j
-  have hsum : (∑ i : Fin op.arity,
-      (hofTrunc2 (hofCoeffW op.arity (op.weight i)) j -
-        2 * hofTrunc2 (hofCoeffW op.arity (op.weight i)) (j + 1)) * ((x i).toNat : ℤ)).natAbs ≤
-      op.arity := by
-    refine (Int.natAbs_sum_le _ _).trans
-      ((Finset.sum_le_sum (g := fun _ => 1) fun i _ => ?_).trans (by simp))
-    rw [Int.natAbs_mul, Int.natAbs_natCast]
-    have hi := hofTrunc2_step_natAbs_le (hofCoeffW op.arity (op.weight i)) j
-    cases x i
-    · simp
-    · simpa using hi
-  exact (Int.natAbs_add_le _ _).trans
-    ((Nat.add_le_add h0 hsum).trans_eq (Nat.add_comm _ _))
+  rw [show hofDelta op j x = hofA op j x + (-2) * hofA op (j + 1) x by simp only [hofDelta]; ring,
+    hofA_lincomb]
+  simpa only [mul_one, neg_mul, ← sub_eq_add_neg] using
+    natAbs_add_sum_bit_le (B := 1) (hofTrunc2_step_natAbs_le _ j)
+      fun i => hofTrunc2_step_natAbs_le _ j
 
 private theorem hofA_downward (op : IntThreshold.Op) {r j : ℕ} (hrj : r ≤ j)
     (x : BitString op.arity) (h : ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op j x) :
     ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op r x := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hrj
-  induction m with
-  | zero => simpa using h
-  | succ m ih =>
-    have hd := hofDelta_natAbs_le op (r + m) x
-    have hdef : hofA op (r + m) x = 2 * hofA op (r + m + 1) x + hofDelta op (r + m) x := by
-      unfold hofDelta; ring
-    exact ih (Nat.le_add_right r m) (by rw [show r + (m + 1) = r + m + 1 by omega] at h; omega)
-
-private theorem hofM_eq_linear (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity) :
-    hofM op j x =
-      hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j +
-        ∑ i : Fin op.arity,
-          hofMixedCoeff op.arity (hofCoeffW op.arity (op.weight i)) j * ((x i).toNat : ℤ) := by
-  unfold hofM hofA hofMixedCoeff
-  rw [mul_add, Finset.mul_sum,
-    show (∑ i : Fin op.arity,
-        (hofTrunc2 (hofCoeffW op.arity (op.weight i)) j +
-          (2 * (op.arity : ℤ) + 1) * hofTrunc2 (hofCoeffW op.arity (op.weight i)) (j + 1)) *
-          ((x i).toNat : ℤ)) =
-      (∑ i : Fin op.arity, hofTrunc2 (hofCoeffW op.arity (op.weight i)) j * ((x i).toNat : ℤ)) +
-        ∑ i : Fin op.arity, (2 * (op.arity : ℤ) + 1) *
-          (hofTrunc2 (hofCoeffW op.arity (op.weight i)) (j + 1) * ((x i).toNat : ℤ)) by
-      rw [← Finset.sum_add_distrib]; exact Finset.sum_congr rfl fun _ _ => by ring]
-  ring
+  induction j, hrj using Nat.le_induction with
+  | base => exact h
+  | succ m _ ih =>
+    have : (hofA op m x - 2 * hofA op (m + 1) x).natAbs ≤ op.arity + 1 := hofDelta_natAbs_le op m x
+    exact ih (by omega)
 
 private theorem hofM_eq_packed (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity) :
     hofM op j x = (2 * (op.arity : ℤ) + 3) * hofA op (j + 1) x + hofDelta op j x := by
-  unfold hofM hofDelta; ring
+  simp only [hofM, hofDelta]; ring
 
-private theorem hofInterval_param_iff (k v t : ℕ) :
-    (hofIntervalLo k v ≤ t ∧ t ≤ hofIntervalHi k v) ↔
-      ∃ d : ℤ, ((k + 2 : ℤ) - 2 * (v : ℤ) ≤ d ∧ d ≤ (k + 1 : ℤ)) ∧
-        (t : ℤ) = (2 * (k : ℤ) + 3) * (v : ℤ) + d := by
-  unfold hofIntervalLo hofIntervalHi
-  constructor
-  · rintro ⟨hlo, hhi⟩
-    have hloZ : ((2 * k + 1) * v + k + 2 : ℤ) ≤ (t : ℤ) := by exact_mod_cast hlo
-    have hhiZ : (t : ℤ) ≤ ((2 * k + 3) * v + k + 1 : ℤ) := by exact_mod_cast hhi
-    exact ⟨(t : ℤ) - (2 * (k : ℤ) + 3) * (v : ℤ),
-      ⟨by nlinarith only [hloZ], by nlinarith only [hhiZ]⟩, by ring⟩
-  · rintro ⟨d, ⟨hd1, hd2⟩, ht⟩
-    exact ⟨by exact_mod_cast
-        (by nlinarith only [hd1, ht] : ((2 * k + 1) * v + k + 2 : ℤ) ≤ (t : ℤ)),
-      by exact_mod_cast
-        (by nlinarith only [hd2, ht] : (t : ℤ) ≤ ((2 * k + 3) * v + k + 1 : ℤ))⟩
+private theorem hofIntervalHi_add_one (k v : ℕ) :
+    hofIntervalHi k v + 1 = hofIntervalLo k v + 2 * v := by
+  simp only [hofIntervalLo, hofIntervalHi]; ring
 
-private theorem hofM_eq_interval_target_iff (op : IntThreshold.Op) (j : ℕ)
-    (x : BitString op.arity) {v t : ℕ} (hv2 : v ≤ op.arity + 1)
-    (ht1 : hofIntervalLo op.arity v ≤ t) (ht2 : t ≤ hofIntervalHi op.arity v) :
-    hofM op j x = (t : ℤ) ↔
-      hofA op (j + 1) x = (v : ℤ) ∧
-        hofDelta op j x = (t : ℤ) - (2 * (op.arity : ℤ) + 3) * (v : ℤ) := by
-  have hd_abs := hofDelta_natAbs_le op j x
-  obtain ⟨d, ⟨hd1, hd2⟩, ht_eq⟩ := (hofInterval_param_iff op.arity v t).mp ⟨ht1, ht2⟩
-  rw [hofM_eq_packed, ht_eq]
-  constructor
-  · intro heq
-    have hmul : (2 * (op.arity : ℤ) + 3) * (hofA op (j + 1) x - (v : ℤ)) =
-        d - hofDelta op j x := by linarith
-    have hzero : hofA op (j + 1) x - (v : ℤ) = 0 := by
-      by_contra hne
-      have h2 : 2 * op.arity + 3 ≤
-          ((2 * (op.arity : ℤ) + 3) * (hofA op (j + 1) x - (v : ℤ))).natAbs := by
-        rw [Int.natAbs_mul, show (2 * (op.arity : ℤ) + 3).natAbs = 2 * op.arity + 3 by omega]
-        exact Nat.le_mul_of_pos_right _ (Int.natAbs_pos.mpr hne)
-      rw [hmul] at h2
-      omega
-    exact ⟨by omega, by nlinarith only [hmul, hzero]⟩
-  · rintro ⟨hA, hD⟩
-    nlinarith only [hA, hD]
+private theorem hofIntervalHi_le_primeFloor {k v : ℕ} (hv : v ≤ k + 1) :
+    hofIntervalHi k v ≤ hofPrimeFloor k :=
+  (Nat.add_le_add_right (Nat.add_le_add_right (Nat.mul_le_mul_left _ hv) k) 1).trans <|
+    (Nat.le_add_right _ (k + 1)).trans_eq (by dsimp only [hofPrimeFloor]; ring)
 
-private theorem hofM_eq_interval_implies_transition (op : IntThreshold.Op) (j : ℕ)
-    (x : BitString op.arity) {v t : ℕ} (hv2 : v ≤ op.arity + 1)
+private theorem hofM_eq_interval_spec (op : IntThreshold.Op) (j : ℕ) (x : BitString op.arity)
+    {v t : ℕ} (hv2 : v ≤ op.arity + 1)
     (ht1 : hofIntervalLo op.arity v ≤ t) (ht2 : t ≤ hofIntervalHi op.arity v)
     (hM : hofM op j x = (t : ℤ)) :
-    ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op j x ∧ hofA op (j + 1) x ≤ ((op.arity + 1 : ℕ) : ℤ) := by
-  obtain ⟨hA, hD⟩ := (hofM_eq_interval_target_iff op j x hv2 ht1 ht2).mp hM
-  have ht1Z : ((2 * (op.arity : ℤ) + 1) * (v : ℤ) + (op.arity : ℤ) + 2) ≤ (t : ℤ) := by
-    exact_mod_cast ht1
-  have hdef : hofA op j x = 2 * hofA op (j + 1) x + hofDelta op j x := by
-    unfold hofDelta
-    ring
-  exact ⟨by push_cast; nlinarith only [hA, hD, ht1Z, hdef], by omega⟩
+    hofA op (j + 1) x = (v : ℤ) ∧ ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op j x := by
+  have hd := hofDelta_natAbs_le op j x
+  have hlo : (2 * (op.arity : ℤ) + 1) * v + op.arity + 2 ≤ t := by exact_mod_cast ht1
+  have hhi : (t : ℤ) ≤ (2 * op.arity + 3) * v + op.arity + 1 := by exact_mod_cast ht2
+  have hpack := hM ▸ hofM_eq_packed op j x
+  have h1 := lt_of_mul_lt_mul_left (a := 2 * (op.arity : ℤ) + 3) (b := v - 1)
+    (c := hofA op (j + 1) x)
+    (by rw [show (2 * (op.arity : ℤ) + 3) * (v - 1) =
+          (2 * op.arity + 1) * v + 2 * v - 2 * op.arity - 3 by ring]
+        omega) (by omega)
+  have h2 := lt_of_mul_lt_mul_left (a := 2 * (op.arity : ℤ) + 3) (b := hofA op (j + 1) x)
+    (c := v + 1)
+    (by rw [show (2 * (op.arity : ℤ) + 3) * (v + 1) =
+          (2 * op.arity + 3) * v + 2 * op.arity + 3 by ring]
+        omega) (by omega)
+  have hA : hofA op (j + 1) x = v := by omega
+  rw [hofM, hA] at hM
+  exact ⟨hA, by omega⟩
 
 private theorem hofTransition_exists_of_true (op : IntThreshold.Op) {B : ℕ}
     (hB : intThresholdBitWidth op ≤ B) (x : BitString op.arity)
@@ -458,50 +370,26 @@ private theorem hofTransition_exists_of_true (op : IntThreshold.Op) {B : ℕ}
       ∃ v, 1 ≤ v ∧ v ≤ op.arity + 1 ∧
         ∃ t, hofIntervalLo op.arity v ≤ t ∧ t ≤ hofIntervalHi op.arity v ∧
           hofM op j x = (t : ℤ) := by
-  set J := hofShiftCount op.arity B
-  have hJ : ¬ ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op J x := by
-    rw [hofA_shiftCount_eq_zero op hB x]; omega
-  have hex : ∃ j < J, ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op j x ∧
-      hofA op (j + 1) x ≤ ((op.arity + 1 : ℕ) : ℤ) := by
-    suffices ∀ m ≤ J, ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op (J - m) x →
-        ∃ j < J, ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op j x ∧
-          hofA op (j + 1) x ≤ ((op.arity + 1 : ℕ) : ℤ) from
-      this J le_rfl (by simpa using hofA_zero_ge_of_true op x hx)
-    intro m; induction m with
-    | zero => intro _ hm; exact absurd (by simpa using hm) hJ
-    | succ m ih =>
-      intro hm hcur
-      by_cases hnext : ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op (J - m) x
-      · exact ih (by omega) hnext
-      · exact ⟨J - (m + 1), by omega, hcur, by rw [show J - (m + 1) + 1 = J - m by omega]; omega⟩
-  obtain ⟨j, hj, hAj, hAj1⟩ := hex
-  have hd_abs := hofDelta_natAbs_le op j x
-  have hdef : hofA op j x = 2 * hofA op (j + 1) x + hofDelta op j x := by unfold hofDelta; ring
-  set v : ℕ := (hofA op (j + 1) x).toNat
-  have hv_eq : (v : ℤ) = hofA op (j + 1) x := Int.toNat_of_nonneg (by omega)
-  have hM_nn : 0 ≤ hofM op j x := by
-    rw [hofM_eq_packed]
-    have hd_rng : -((op.arity : ℤ) + 1) ≤ hofDelta op j x := by omega
-    have hv1 : (1 : ℤ) ≤ hofA op (j + 1) x := by omega
-    have hk0 : (0 : ℤ) ≤ (op.arity : ℤ) := Nat.cast_nonneg _
-    nlinarith only [hv1, hd_rng, hk0]
-  set t : ℕ := (hofM op j x).toNat
-  have ht_eq : (t : ℤ) = hofM op j x := Int.toNat_of_nonneg hM_nn
-  refine ⟨j, hj, v, by omega, by omega, t, ?_, ?_, ht_eq.symm⟩
-  · rw [hofM_eq_packed] at ht_eq
-    have hAj' : (op.arity : ℤ) + 2 ≤ hofA op j x := by exact_mod_cast hAj
-    exact_mod_cast (by
-      unfold hofIntervalLo
-      push_cast
-      nlinarith only [ht_eq, hv_eq, hdef, hAj'] :
-      ((hofIntervalLo op.arity v : ℕ) : ℤ) ≤ (t : ℤ))
-  · rw [hofM_eq_packed] at ht_eq
-    have hd_rng : hofDelta op j x ≤ (op.arity : ℤ) + 1 := by omega
-    exact_mod_cast (by
-      unfold hofIntervalHi
-      push_cast
-      nlinarith only [ht_eq, hv_eq, hd_rng] :
-      (t : ℤ) ≤ ((hofIntervalHi op.arity v : ℕ) : ℤ))
+  obtain ⟨j, hj, hAj, hAj1⟩ : ∃ j < hofShiftCount op.arity B,
+      ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op j x ∧ hofA op (j + 1) x ≤ ((op.arity + 1 : ℕ) : ℤ) := by
+    by_contra hall
+    push Not at hall
+    have hind : ∀ j ≤ hofShiftCount op.arity B, ((op.arity + 2 : ℕ) : ℤ) ≤ hofA op j x :=
+      Nat.rec (fun _ => hofA_zero_ge_of_true op x hx) fun m ih hm =>
+        Nat.cast_succ (R := ℤ) _ ▸ Int.add_one_le_of_lt (hall m (by omega) (ih (by omega)))
+    have := hofA_shiftCount_eq_zero op hB x ▸ hind _ le_rfl
+    omega
+  have hd : (hofA op j x - 2 * hofA op (j + 1) x).natAbs ≤ op.arity + 1 := hofDelta_natAbs_le op j x
+  obtain ⟨v, hv⟩ := Int.eq_ofNat_of_zero_le (by omega : 0 ≤ hofA op (j + 1) x)
+  have hlo : (hofIntervalLo op.arity v : ℤ) ≤ hofM op j x := by
+    simp only [hofM, hv, hofIntervalLo, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+    omega
+  have hhi : hofM op j x ≤ (hofIntervalHi op.arity v : ℤ) := by
+    simp only [hofM_eq_packed, hofDelta, hv, hofIntervalHi, Nat.cast_add, Nat.cast_mul,
+      Nat.cast_ofNat, Nat.cast_one]; omega
+  obtain ⟨t, ht⟩ := Int.eq_ofNat_of_zero_le ((Nat.cast_nonneg _).trans hlo)
+  exact ⟨j, hj, v, by omega, by omega, t, Int.ofNat_le.mp (ht ▸ hlo),
+    Int.ofNat_le.mp (ht ▸ hhi), ht⟩
 
 private theorem hofTransition_unique (op : IntThreshold.Op) (x : BitString op.arity)
     {j₁ j₂ v₁ v₂ t₁ t₂ : ℕ}
@@ -510,69 +398,69 @@ private theorem hofTransition_unique (op : IntThreshold.Op) (x : BitString op.ar
     (ht₂ : hofIntervalLo op.arity v₂ ≤ t₂ ∧ t₂ ≤ hofIntervalHi op.arity v₂)
     (hM₁ : hofM op j₁ x = (t₁ : ℤ)) (hM₂ : hofM op j₂ x = (t₂ : ℤ)) :
     j₁ = j₂ ∧ v₁ = v₂ ∧ t₁ = t₂ := by
-  obtain ⟨h1a, h1b⟩ := hofM_eq_interval_implies_transition op j₁ x hv₁.2 ht₁.1 ht₁.2 hM₁
-  obtain ⟨h2a, h2b⟩ := hofM_eq_interval_implies_transition op j₂ x hv₂.2 ht₂.1 ht₂.2 hM₂
-  have hj : j₁ = j₂ := by
-    rcases lt_trichotomy j₁ j₂ with hlt | heq | hgt
-    · have := hofA_downward op (show j₁ + 1 ≤ j₂ by omega) x h2a; omega
-    · exact heq
-    · have := hofA_downward op (show j₂ + 1 ≤ j₁ by omega) x h1a; omega
-  subst hj
-  obtain ⟨hAv1, _⟩ := (hofM_eq_interval_target_iff op j₁ x hv₁.2 ht₁.1 ht₁.2).mp hM₁
-  obtain ⟨hAv2, _⟩ := (hofM_eq_interval_target_iff op j₁ x hv₂.2 ht₂.1 ht₂.2).mp hM₂
-  exact ⟨rfl, by omega, by omega⟩
+  obtain ⟨hA1, h1a⟩ := hofM_eq_interval_spec op j₁ x hv₁.2 ht₁.1 ht₁.2 hM₁
+  obtain ⟨hA2, h2a⟩ := hofM_eq_interval_spec op j₂ x hv₂.2 ht₂.1 ht₂.2 hM₂
+  rcases lt_trichotomy j₁ j₂ with hlt | rfl | hgt
+  · exact absurd (hofA_downward op (show j₁ + 1 ≤ j₂ by omega) x h2a) (by omega)
+  · exact ⟨rfl, by omega, by omega⟩
+  · exact absurd (hofA_downward op (show j₂ + 1 ≤ j₁ by omega) x h1a) (by omega)
 
 private theorem hofDiff_natAbs_lt (op : IntThreshold.Op) {B : ℕ}
     (hB : intThresholdBitWidth op ≤ B) (j : ℕ) (x : BitString op.arity)
     {v t : ℕ} (hv2 : v ≤ op.arity + 1) (ht2 : t ≤ hofIntervalHi op.arity v) :
     (hofM op j x - (t : ℤ)).natAbs < 2 ^ hofLogBound op.arity B := by
-  let J := hofShiftCount op.arity B
-  have hA_le (r : ℕ) : (hofA op r x).natAbs ≤ (op.arity + 1) * (2 ^ J / 2 ^ r) := by
-    have h0 : (hofTrunc2 (hofCoeff0 op.arity op.bias) r).natAbs ≤ 2 ^ J / 2 ^ r := by
-      rw [hofTrunc2_natAbs]; exact Nat.div_le_div_right (hofCoeff0_natAbs_lt op hB).le
-    have hs : (∑ i : Fin op.arity,
-        hofTrunc2 (hofCoeffW op.arity (op.weight i)) r * ((x i).toNat : ℤ)).natAbs ≤
-        op.arity * (2 ^ J / 2 ^ r) :=
-      (Int.natAbs_sum_le _ _).trans
-        ((Finset.sum_le_sum (g := fun _ => 2 ^ J / 2 ^ r) fun i _ => by
-          rw [Int.natAbs_mul, hofTrunc2_natAbs, Int.natAbs_natCast]
-          cases x i
-          · simp
-          · simpa using Nat.div_le_div_right (hofCoeffW_natAbs_lt op hB i).le).trans (by simp))
-    have htri := Int.natAbs_add_le (hofTrunc2 (hofCoeff0 op.arity op.bias) r)
-      (∑ i : Fin op.arity, hofTrunc2 (hofCoeffW op.arity (op.weight i)) r * ((x i).toNat : ℤ))
-    unfold hofA; linarith
-  have hAj : (hofA op j x).natAbs ≤ (op.arity + 1) * 2 ^ J :=
-    (hA_le j).trans (Nat.mul_le_mul_left _ (Nat.div_le_self _ _))
-  have hAj1_mul2 : 2 * (hofA op (j + 1) x).natAbs ≤ (op.arity + 1) * 2 ^ J := by
-    have hdiv : 2 * (2 ^ J / 2 ^ (j + 1)) ≤ 2 ^ J := by
-      have : 2 ^ J / 2 ^ (j + 1) ≤ 2 ^ J / 2 := by
-        rw [pow_succ, ← Nat.div_div_eq_div_mul]; exact Nat.div_le_div_right (Nat.div_le_self _ _)
-      omega
-    have := hA_le (j + 1); nlinarith
-  have hM2 : 2 * (hofM op j x).natAbs ≤ (2 * op.arity + 3) * (op.arity + 1) * 2 ^ J := by
-    have h1 := Int.natAbs_add_le (hofA op j x) ((2 * (op.arity : ℤ) + 1) * hofA op (j + 1) x)
-    rw [Int.natAbs_mul, show (2 * (op.arity : ℤ) + 1).natAbs = 2 * op.arity + 1 by omega] at h1
-    unfold hofM; nlinarith only [hAj, hAj1_mul2, h1]
-  have hJ_gt : 3 * op.arity + 6 < 2 ^ J :=
-    (Nat.lt_pow_succ_log_self one_lt_two _).trans_le
-      (Nat.pow_le_pow_right (by norm_num) (by dsimp only [J, hofShiftCount]; omega))
-  have ht_le : t ≤ (2 * op.arity + 4) * (op.arity + 1) := by
-    unfold hofIntervalHi at ht2; nlinarith only [hv2, ht2]
-  have hsub : (hofM op j x - (t : ℤ)).natAbs ≤ (hofM op j x).natAbs + t := by
-    simpa using Int.natAbs_sub_le (hofM op j x) (t : ℤ)
-  have hdiff_lt : (hofM op j x - (t : ℤ)).natAbs < (op.arity + 3) ^ 2 * 2 ^ J := by
-    nlinarith only [hM2, ht_le, hJ_gt, hsub]
-  calc (hofM op j x - (t : ℤ)).natAbs
-      < (op.arity + 3) ^ 2 * 2 ^ J := hdiff_lt
-    _ < 2 ^ (Nat.log 2 ((op.arity + 3) ^ 2) + 1) * 2 ^ J :=
-        Nat.mul_lt_mul_of_pos_right (Nat.lt_pow_succ_log_self one_lt_two _) (by positivity)
-    _ = 2 ^ hofLogBound op.arity B := by
-        dsimp only [hofLogBound, J]; rw [mul_comm, ← pow_add, Nat.add_assoc]
+  let k := op.arity
+  have h2J : 2 ^ hofShiftCount k B = 2 * 2 ^ (B + Nat.log 2 (3 * k + 6)) :=
+    (pow_succ ..).trans (mul_comm ..)
+  have hH_gt : k + 1 < 2 ^ (B + Nat.log 2 (3 * k + 6)) := by
+    have := h2J ▸ (Nat.lt_pow_succ_log_self one_lt_two (3 * k + 6)).trans_le
+      (Nat.pow_le_pow_right (by decide) (by dsimp only [hofShiftCount]; omega))
+    omega
+  have hdiff_lt : (hofM op j x - (t : ℤ)).natAbs < (k + 3) ^ 2 * 2 ^ hofShiftCount k B := by
+    generalize 2 ^ (B + Nat.log 2 (3 * k + 6)) = H at h2J hH_gt
+    have hA_le (r : ℕ) : (hofA op r x).natAbs ≤ (k + 1) * (2 ^ hofShiftCount k B / 2 ^ r) :=
+      natAbs_add_sum_bit_le
+        ((hofTrunc2_natAbs _ r).trans_le (Nat.div_le_div_right (hofCoeff0_natAbs_lt op hB).le))
+        fun i => (hofTrunc2_natAbs _ r).trans_le
+          (Nat.div_le_div_right (hofCoeffW_natAbs_lt op hB i).le)
+    have hAj : (hofA op j x).natAbs ≤ (k + 1) * (2 * H) :=
+      (hA_le j).trans <|
+        (Nat.mul_le_mul_left _ (Nat.div_le_self _ _)).trans_eq (congrArg ((k + 1) * ·) h2J)
+    have hAj1 : (hofA op (j + 1) x).natAbs ≤ (k + 1) * H :=
+      (hA_le (j + 1)).trans (Nat.mul_le_mul_left _ <| by
+        rw [h2J, pow_succ', ← Nat.div_div_eq_div_mul, Nat.mul_div_right _ (by decide)]
+        exact Nat.div_le_self _ _)
+    have hM : (hofM op j x).natAbs ≤ (2 * k + 3) * (k + 1) * H :=
+      (Int.natAbs_add_le _ _).trans <| (Nat.add_le_add hAj <|
+        ((Int.natAbs_mul ..).trans <|
+          congrArg (· * _) (by omega : (2 * (k : ℤ) + 1).natAbs = 2 * k + 1)).trans_le
+          (Nat.mul_le_mul_left _ hAj1)).trans_eq (by ring)
+    rw [h2J]
+    exact ((Int.natAbs_sub_le (hofM op j x) (t : ℤ)).trans_eq (by simp)).trans_lt <|
+      (Nat.add_lt_add_of_le_of_lt hM ((ht2.trans (hofIntervalHi_le_primeFloor hv2)).trans_lt
+        (Nat.mul_lt_mul_of_pos_left hH_gt (by omega)))).trans_le <| (add_mul _ _ _).symm.trans_le <|
+        (Nat.mul_le_mul_right H ((Nat.le_add_right _ (5 * k + 10)).trans_eq (by ring) :
+          _ ≤ 2 * (k + 3) ^ 2)).trans_eq (by ring)
+  exact (hdiff_lt.trans (Nat.mul_lt_mul_of_pos_right
+    (Nat.lt_pow_succ_log_self one_lt_two _) (Nat.two_pow_pos _))).trans_eq
+    ((pow_add ..).symm.trans (congrArg (2 ^ ·) (by dsimp only [hofLogBound, k]; omega)))
 
 private abbrev hofHit (op : IntThreshold.Op) (p j idx : ℕ) (x : BitString op.arity) : ℕ :=
   (decide (hofIntervalLo op.arity (idx + 1) ≤ (hofM op j x % (p : ℤ)).toNat ∧
     (hofM op j x % (p : ℤ)).toNat ≤ hofIntervalHi op.arity (idx + 1))).toNat
+
+private theorem card_hofPrimePool_toFinset (k t : ℕ) : (hofPrimePool k t).toFinset.card = t :=
+  (List.toFinset_card_of_nodup (nodup_hofPrimePool k t)).trans (length_hofPrimePool k t)
+
+private theorem sum_map_flatMap_toFinset {α β : Type*} [DecidableEq α] {l : List α}
+    (hl : l.Nodup) (f : α → List β) (g : β → ℕ) :
+    ((l.flatMap f).map g).sum = ∑ a ∈ l.toFinset, ((f a).map g).sum := by
+  rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map, ← List.sum_toFinset _ hl]
+  rfl
+
+private theorem sum_map_flatMap_range {β : Type*} (N : ℕ) (f : ℕ → List β) (g : β → ℕ) :
+    (((List.range N).flatMap f).map g).sum = ∑ i ∈ Finset.range N, ((f i).map g).sum := by
+  rw [sum_map_flatMap_toFinset List.nodup_range, List.toFinset_range]
 
 private theorem hofBlockGates_sum_eq (op : IntThreshold.Op) {p j v : ℕ}
     (hp : hofPrimeFloor op.arity < p) (hv1 : 1 ≤ v) (hv2 : v ≤ op.arity + 1)
@@ -581,132 +469,93 @@ private theorem hofBlockGates_sum_eq (op : IntThreshold.Op) {p j v : ℕ}
       (op.arity + 1) +
         (decide (hofIntervalLo op.arity v ≤ (hofM op j x % (p : ℤ)).toNat ∧
           (hofM op j x % (p : ℤ)).toNat ≤ hofIntervalHi op.arity v)).toNat := by
-  have hp_pos : 0 < p := by
-    unfold hofPrimeFloor at hp
-    omega
-  have hpZ_pos : (0 : ℤ) < (p : ℤ) := by exact_mod_cast hp_pos
+  have hp_pos : 0 < p := (Nat.mul_pos (by omega) (by omega)).trans hp
   have hmod_lt (z : ℤ) : (z % (p : ℤ)).toNat < p :=
-    (Int.toNat_lt (Int.emod_nonneg z hpZ_pos.ne')).mpr (Int.emod_lt_of_pos z hpZ_pos)
+    (Int.toNat_lt (Int.emod_nonneg z (Nat.cast_pos.mpr hp_pos).ne')).mpr
+      (Int.emod_lt_of_pos z (Nat.cast_pos.mpr hp_pos))
   have hmod_eq (z : ℤ) : ((z % (p : ℤ)).toNat : ℤ) ≡ z [ZMOD (p : ℤ)] :=
-    (Int.toNat_of_nonneg (Int.emod_nonneg z hpZ_pos.ne')).symm ▸ Int.mod_modEq z (p : ℤ)
+    (Int.toNat_of_nonneg (Int.emod_nonneg z (Nat.cast_pos.mpr hp_pos).ne')).symm ▸
+      Int.mod_modEq z (p : ℤ)
   let r0 : ℕ := (hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j % (p : ℤ)).toNat
   let rw : Fin op.arity → ℕ := fun i =>
     (hofMixedCoeff op.arity (hofCoeffW op.arity (op.weight i)) j % (p : ℤ)).toNat
   let R : ℕ := r0 + ∑ i : Fin op.arity, rw i * (x i).toNat
   have hR_lt : R < (op.arity + 1) * p :=
-    calc R < p + ∑ _i : Fin op.arity, p :=
-          Nat.add_lt_add_of_lt_of_le (hmod_lt _) (Finset.sum_le_sum fun i _ => by
-            cases x i <;> simp [rw, (hmod_lt _).le])
-      _ = (op.arity + 1) * p := by simp [add_mul, add_comm]
+    (Nat.add_lt_add_of_lt_of_le (hmod_lt _) ((Finset.sum_le_sum (g := fun _ => p) fun i _ => by
+      cases x i <;> simp [rw, (hmod_lt _).le]).trans_eq (by simp) : _ ≤ op.arity * p)).trans_eq
+      (by ring)
   have hR_mod : R % p = (hofM op j x % (p : ℤ)).toNat := by
     have hcong : (R : ℤ) ≡ hofM op j x [ZMOD (p : ℤ)] := by
-      dsimp only [R]
-      rw [Nat.cast_add, hofM_eq_linear, Nat.cast_sum]
-      exact (hmod_eq _).add (Int.ModEq.sum fun i _ => by
-        simpa only [Nat.cast_mul] using (hmod_eq _).mul_right _)
-    rw [← show (R : ℤ) % (p : ℤ) = hofM op j x % (p : ℤ) from hcong,
-      ← Int.natCast_emod, Int.toNat_natCast]
+      rw [Nat.cast_add, hofM, hofA_lincomb, Nat.cast_sum]
+      exact Int.ModEq.add
+        (by simpa only [r0, hofMixedCoeff] using
+              hmod_eq (hofMixedCoeff op.arity (hofCoeff0 op.arity op.bias) j))
+        (Int.ModEq.sum fun i _ => by
+          simpa only [rw, Nat.cast_mul, hofMixedCoeff] using
+            (hmod_eq (hofMixedCoeff op.arity (hofCoeffW op.arity (op.weight i)) j)).mul_right _)
+    rw [← show (R : ℤ) % p = hofM op j x % p from hcong, ← Int.natCast_emod, Int.toNat_natCast]
   let lo := hofIntervalLo op.arity v
   let hi := hofIntervalHi op.arity v
-  have hlo_le_hi : lo ≤ hi := by
-    dsimp only [lo, hi, hofIntervalLo, hofIntervalHi]
-    nlinarith only [hv1]
-  have hhi_lt_p : hi < p := by
-    dsimp only [hi, hofIntervalHi]
-    unfold hofPrimeFloor at hp
-    nlinarith only [hp, hv2]
-  have hterm (q : ℕ) :
-      (HofAtomicGate.eval ⟨fun i => (rw i : ℤ), Int.ofNat (q * p + lo) - Int.ofNat r0⟩ x).toNat +
-      (HofAtomicGate.eval ⟨fun i => -((rw i : ℤ)), Int.ofNat r0 - Int.ofNat (q * p + hi)⟩ x).toNat =
-        1 + (decide (q * p + lo ≤ R ∧ R ≤ q * p + hi)).toNat := by
-    simp only [HofAtomicGate.eval, neg_mul, Finset.sum_neg_distrib, ← Nat.cast_mul, ← Nat.cast_sum]
-    rw [show decide (Int.ofNat (q * p + lo) - Int.ofNat r0 ≤
-          ((∑ i : Fin op.arity, rw i * (x i).toNat : ℕ) : ℤ)) = decide (q * p + lo ≤ R) from
-        decide_eq_decide.mpr (by
-          simp only [Int.ofNat_eq_natCast, R]
-          omega),
-      show decide (Int.ofNat r0 - Int.ofNat (q * p + hi) ≤
-          -((∑ i : Fin op.arity, rw i * (x i).toNat : ℕ) : ℤ)) = decide (R ≤ q * p + hi) from
-        decide_eq_decide.mpr (by
-          simp only [Int.ofNat_eq_natCast, R]
-          omega)]
+  have hlo_le_hi : lo ≤ hi := Nat.lt_succ_iff.mp <|
+    (Nat.lt_add_of_pos_right (by omega : 0 < 2 * v)).trans_eq
+      (hofIntervalHi_add_one op.arity v).symm
+  have hhi_lt_p : hi < p := (hofIntervalHi_le_primeFloor hv2).trans_lt hp
+  rw [hofBlockGates, sum_map_flatMap_range]
+  trans ∑ q ∈ Finset.range (op.arity + 1), (1 + (decide (q * p + lo ≤ R ∧ R ≤ q * p + hi)).toNat)
+  · refine Finset.sum_congr rfl fun q _ => ?_
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
+      HofAtomicGate.eval, neg_mul, Finset.sum_neg_distrib, ← Nat.cast_mul, ← Nat.cast_sum,
+      Int.ofNat_eq_natCast]
+    rw [show decide (((q * p + lo : ℕ) : ℤ) - (r0 : ℤ) ≤ ((∑ i, rw i * (x i).toNat : ℕ) : ℤ)) =
+        decide (q * p + lo ≤ R) from decide_eq_decide.mpr (by dsimp only [R]; omega),
+      show decide ((r0 : ℤ) - ((q * p + hi : ℕ) : ℤ) ≤ -((∑ i, rw i * (x i).toNat : ℕ) : ℤ)) =
+        decide (R ≤ q * p + hi) from decide_eq_decide.mpr (by dsimp only [R]; omega)]
     by_cases ha : q * p + lo ≤ R <;> by_cases hb : R ≤ q * p + hi <;> simp [ha, hb]
     omega
-  unfold hofBlockGates
-  rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map,
-    ← List.sum_toFinset _ List.nodup_range, List.toFinset_range,
-    Finset.sum_congr rfl fun q _ => by
-      simp only [Function.comp_apply, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-        add_zero]
-      exact hterm q,
-    Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one, ← hR_mod]
-  congr 1
-  have hiff (q : ℕ) :
-      (q * p + lo ≤ R ∧ R ≤ q * p + hi) ↔ (q = R / p ∧ lo ≤ R % p ∧ R % p ≤ hi) := by
-    have hdm : R / p * p + R % p = R := by
-      rw [mul_comm]
-      exact Nat.div_add_mod R p
-    refine ⟨fun ⟨h1, h2⟩ => ?_, fun ⟨hq, h1, h2⟩ =>
-      ⟨by nlinarith only [hq, h1, hdm], by nlinarith only [hq, h2, hdm]⟩⟩
-    have hq : q = R / p :=
-      (Nat.div_eq_of_lt_le (by omega) (by
-        rw [Nat.succ_mul]
-        omega)).symm
-    subst hq
-    exact ⟨rfl, by omega, by omega⟩
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one, ← hR_mod]
+  have hdm : R / p * p + R % p = R := mul_comm p (R / p) ▸ Nat.div_add_mod R p
   rw [Finset.sum_eq_single_of_mem (R / p)
-    (Finset.mem_range.mpr ((Nat.div_lt_iff_lt_mul hp_pos).mpr hR_lt))]
-  · simp only [hiff, true_and]
-    rfl
-  · exact fun q _ hne => by
-      rw [decide_eq_false (by
-        rw [hiff]
-        rintro ⟨rfl, _⟩
-        exact hne rfl)]
-      rfl
+      (Finset.mem_range.mpr ((Nat.div_lt_iff_lt_mul hp_pos).mpr hR_lt)) fun q _ hne => by
+        simp only [decide_eq_false (p := q * p + lo ≤ R ∧ R ≤ q * p + hi) fun ⟨h1, h2⟩ =>
+          hne (Nat.div_eq_of_lt_le (by omega) ((Nat.succ_mul q p).symm ▸ by omega)).symm,
+          Bool.toNat_false],
+    show decide (R / p * p + lo ≤ R ∧ R ≤ R / p * p + hi) = decide (lo ≤ R % p ∧ R % p ≤ hi) from
+      decide_eq_decide.mpr (by omega)]
 
 private theorem hofModInterval_iff_exists_dvd {k v p : ℕ} {M : ℤ}
     (hp : hofPrimeFloor k < p) (hv2 : v ≤ k + 1) :
     (hofIntervalLo k v ≤ (M % (p : ℤ)).toNat ∧ (M % (p : ℤ)).toNat ≤ hofIntervalHi k v) ↔
       ∃ t ∈ Finset.Icc (hofIntervalLo k v) (hofIntervalHi k v), (p : ℤ) ∣ M - (t : ℤ) := by
-  have hp_pos : (0 : ℤ) < (p : ℤ) := by unfold hofPrimeFloor at hp; omega
-  have hhi_lt : hofIntervalHi k v < p := by
-    unfold hofIntervalHi hofPrimeFloor at *; nlinarith only [hp, hv2]
-  have hmod_nn := Int.emod_nonneg M hp_pos.ne'
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨(M % (p : ℤ)).toNat, Finset.mem_Icc.mpr ⟨h1, h2⟩, ?_⟩
-    rw [Int.toNat_of_nonneg hmod_nn]
-    exact ⟨M / (p : ℤ), by have := Int.emod_add_mul_ediv M (p : ℤ); linarith⟩
-  · rintro ⟨t, ht, hdvd⟩
-    obtain ⟨h1, h2⟩ := Finset.mem_Icc.mp ht
-    have hcong : M % (p : ℤ) = (t : ℤ) % (p : ℤ) :=
-      (Int.modEq_iff_dvd.mpr (by simpa [dvd_sub_comm] using hdvd)).symm
-    rw [hcong, Int.emod_eq_of_lt (by omega) (by omega), Int.toNat_natCast]
-    exact ⟨h1, h2⟩
+  have hp_pos : (0 : ℤ) < p := by dsimp only [hofPrimeFloor] at hp; omega
+  have hhi_lt : hofIntervalHi k v < p := (hofIntervalHi_le_primeFloor hv2).trans_lt hp
+  refine ⟨fun h => ⟨(M % (p : ℤ)).toNat, Finset.mem_Icc.mpr h, ⟨M / p, by
+        rw [Int.toNat_of_nonneg (Int.emod_nonneg M hp_pos.ne')]
+        have := Int.emod_add_mul_ediv M p
+        omega⟩⟩,
+    fun ⟨t, ht, hdvd⟩ => by
+      obtain ⟨h1, h2⟩ := Finset.mem_Icc.mp ht
+      rw [(Int.modEq_iff_dvd.mpr (by simpa [dvd_sub_comm] using hdvd)).symm,
+        Int.emod_eq_of_lt (by omega) (by omega), Int.toNat_natCast]
+      exact ⟨h1, h2⟩⟩
 
 private theorem card_hofPrimePool_dvd_le {k t L : ℕ} {z : ℤ} (hz : z ≠ 0) (hlt : z.natAbs < 2 ^ L) :
     ((hofPrimePool k t).toFinset.filter fun p : ℕ => (p : ℤ) ∣ z).card ≤
       L / max 1 (Nat.log 2 (hofPrimeFloor k + 1)) := by
   set S := (hofPrimePool k t).toFinset.filter fun p : ℕ => (p : ℤ) ∣ z
   have hlogPos : 1 ≤ Nat.log 2 (hofPrimeFloor k + 1) :=
-    Nat.log_pos one_lt_two (by unfold hofPrimeFloor; nlinarith only)
+    Nat.log_pos one_lt_two <| Nat.succ_le_succ <|
+      (by omega : 1 ≤ 2 * k + 5).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos k))
   have hprod : (2 ^ Nat.log 2 (hofPrimeFloor k + 1)) ^ S.card ≤ z.natAbs :=
-    (by
-      rw [← Finset.prod_const]
-      exact Finset.prod_le_prod fun p hp =>
-        (Nat.pow_log_le_self 2 (Nat.succ_ne_zero _)).trans
-          (mem_hofPrimePool_spec (List.mem_toFinset.mp (Finset.mem_filter.mp hp).1)).2.1
-      : (2 ^ Nat.log 2 (hofPrimeFloor k + 1)) ^ S.card ≤ ∏ p ∈ S, p).trans
-      (Nat.le_of_dvd (Int.natAbs_pos.mpr hz)
-        (Finset.prod_primes_dvd _ (fun p hp =>
+    (Finset.prod_const _).symm.trans_le <| (Finset.prod_le_prod fun p hp =>
+      (Nat.pow_log_le_self 2 (Nat.succ_ne_zero _)).trans
+        (mem_hofPrimePool_spec (List.mem_toFinset.mp (Finset.mem_filter.mp hp).1)).2.1).trans
+      (Nat.le_of_dvd (Int.natAbs_pos.mpr hz) (Finset.prod_primes_dvd (s := S) _
+        (fun p hp =>
           (mem_hofPrimePool_spec (List.mem_toFinset.mp (Finset.mem_filter.mp hp).1)).1.prime)
-          fun p hp => Int.natCast_dvd.mp (Finset.mem_filter.mp hp).2))
-  have hpow : 2 ^ (Nat.log 2 (hofPrimeFloor k + 1) * S.card) < 2 ^ L := by
-    rw [pow_mul]; exact lt_of_le_of_lt hprod hlt
-  have hmul := (Nat.pow_lt_pow_iff_right one_lt_two).mp hpow
+        fun p hp => Int.natCast_dvd.mp (Finset.mem_filter.mp hp).2))
   rw [max_eq_right hlogPos]
-  exact (Nat.le_div_iff_mul_le (by omega)).mpr (by linarith)
+  exact (Nat.le_div_iff_mul_le (by omega)).mpr <| Nat.le_of_lt <|
+    (Nat.pow_lt_pow_iff_right one_lt_two).mp ((pow_mul' ..).trans_lt (hprod.trans_lt hlt))
 
 private theorem hofAtomicBundle_rawSum_eq (op : IntThreshold.Op) (B t : ℕ)
     (x : BitString op.arity) :
@@ -715,34 +564,17 @@ private theorem hofAtomicBundle_rawSum_eq (op : IntThreshold.Op) (B t : ℕ)
         ∑ p ∈ (hofPrimePool op.arity t).toFinset,
           ∑ j ∈ Finset.range (hofShiftCount op.arity B),
             ∑ idx ∈ Finset.range (op.arity + 1), hofHit op p j idx x := by
-  have hP_card : (hofPrimePool op.arity t).toFinset.card = t :=
-    (List.toFinset_card_of_nodup (nodup_hofPrimePool op.arity t)).trans
-      (length_hofPrimePool op.arity t)
-  dsimp only [hofAtomicBundle]
-  rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map,
-    ← List.sum_toFinset _ (nodup_hofPrimePool op.arity t)]
+  rw [hofAtomicBundle, sum_map_flatMap_toFinset (nodup_hofPrimePool op.arity t)]
+  simp_rw [sum_map_flatMap_range]
   trans ∑ p ∈ (hofPrimePool op.arity t).toFinset,
-      (hofShiftCount op.arity B * (op.arity + 1) ^ 2 +
-        ∑ j ∈ Finset.range (hofShiftCount op.arity B),
-          ∑ idx ∈ Finset.range (op.arity + 1), hofHit op p j idx x)
-  · refine Finset.sum_congr rfl fun p hp => ?_
-    have hp_gt := (mem_hofPrimePool_spec (List.mem_toFinset.mp hp)).2.1
-    have hinner (j : ℕ) : (((List.range (op.arity + 1)).flatMap fun idx =>
-          hofBlockGates op p j (idx + 1)).map fun g => (g.eval x).toNat).sum =
-        (op.arity + 1) ^ 2 + ∑ idx ∈ Finset.range (op.arity + 1), hofHit op p j idx x := by
-      rw [List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map]
-      simp only [Function.comp_def]
-      rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range,
-        Finset.sum_congr rfl fun idx hidx =>
-          hofBlockGates_sum_eq op hp_gt (Nat.succ_pos _)
-            (Nat.succ_le_succ (Nat.lt_succ_iff.mp (Finset.mem_range.mp hidx))) x,
-        Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, ← sq]
-    rw [Function.comp_apply, List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map]
-    simp only [Function.comp_def]
-    rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range,
-      Finset.sum_congr rfl fun j _ => hinner j]
-    simp [Finset.sum_add_distrib]
-  · simp [Finset.sum_add_distrib, hP_card, mul_assoc]
+      ∑ j ∈ Finset.range (hofShiftCount op.arity B),
+        ∑ idx ∈ Finset.range (op.arity + 1), ((op.arity + 1) + hofHit op p j idx x)
+  · exact Finset.sum_congr rfl fun p hp => Finset.sum_congr rfl fun j _ =>
+      Finset.sum_congr rfl fun idx hidx => hofBlockGates_sum_eq op
+        (mem_hofPrimePool_spec (List.mem_toFinset.mp hp)).2.1 (Nat.succ_pos _)
+        (Finset.mem_range.mp hidx) x
+  · simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
+      card_hofPrimePool_toFinset, sq, mul_assoc]; ring
 
 private theorem hofAtomicBundle_hitSum_ge (op : IntThreshold.Op) {B : ℕ}
     (hB : intThresholdBitWidth op ≤ B) (t : ℕ) (x : BitString op.arity) :
@@ -750,28 +582,23 @@ private theorem hofAtomicBundle_hitSum_ge (op : IntThreshold.Op) {B : ℕ}
       ∑ p ∈ (hofPrimePool op.arity t).toFinset,
         ∑ j ∈ Finset.range (hofShiftCount op.arity B),
           ∑ idx ∈ Finset.range (op.arity + 1), hofHit op p j idx x := by
-  set Pfin := (hofPrimePool op.arity t).toFinset
   cases hx : IntThreshold.interpretation op x with
   | false => exact Nat.zero_le _
   | true =>
-    obtain ⟨j0, hj0, v0, hv01, hv02, t0, ht01, ht02, hM0⟩ :=
-      hofTransition_exists_of_true op hB x hx
-    have hP_card : Pfin.card = t :=
-      (List.toFinset_card_of_nodup (nodup_hofPrimePool op.arity t)).trans
-        (length_hofPrimePool op.arity t)
-    rw [Bool.toNat_true, mul_one, ← hP_card, show Pfin.card = ∑ _p ∈ Pfin, 1 by simp]
-    refine Finset.sum_le_sum fun p hp => ?_
-    have hp_gt := (mem_hofPrimePool_spec (List.mem_toFinset.mp hp)).2.1
-    have ht0_lt : t0 < p := by
-      unfold hofIntervalHi hofPrimeFloor at *; nlinarith only [hp_gt, hv02, ht02]
-    have h1 : 1 = hofHit op p j0 (v0 - 1) x := by
-      dsimp only [hofHit]
-      rw [Nat.sub_add_cancel hv01, hM0, Int.emod_eq_of_lt (by omega) (by omega),
-        Int.toNat_natCast, decide_eq_true ⟨ht01, ht02⟩]; rfl
-    exact h1.le.trans ((Finset.single_le_sum (f := fun idx => hofHit op p j0 idx x)
-      (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (by omega))).trans
-      (Finset.single_le_sum (f := fun j => ∑ idx ∈ Finset.range (op.arity + 1), hofHit op p j idx x)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hj0)))
+    obtain ⟨j0, hj0, v0, hv01, hv02, t0, ht01, ht02, hM0⟩ := hofTransition_exists_of_true op hB x hx
+    rw [Bool.toNat_true]
+    refine (show t * 1 = ∑ _ ∈ (hofPrimePool op.arity t).toFinset, 1 by
+      simp [card_hofPrimePool_toFinset]).trans_le (Finset.sum_le_sum fun p hp => ?_)
+    exact (show 1 = hofHit op p j0 (v0 - 1) x by
+      simp only [hofHit, Nat.sub_add_cancel hv01, hM0,
+        Int.emod_eq_of_lt (Nat.cast_nonneg t0) (Nat.cast_lt.mpr <|
+          (ht02.trans (hofIntervalHi_le_primeFloor hv02)).trans_lt
+            (mem_hofPrimePool_spec (List.mem_toFinset.mp hp)).2.1),
+        Int.toNat_natCast, decide_eq_true (And.intro ht01 ht02), Bool.toNat_true]).le.trans <|
+      (Finset.single_le_sum (f := fun idx => hofHit op p j0 idx x)
+        (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (by omega))).trans <|
+      Finset.single_le_sum (f := fun j => ∑ idx ∈ Finset.range (op.arity + 1), hofHit op p j idx x)
+        (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hj0)
 
 private theorem hofAtomicBundle_hitSum_le (op : IntThreshold.Op) {B : ℕ}
     (hB : intThresholdBitWidth op ≤ B) (t : ℕ) (x : BitString op.arity) :
@@ -784,92 +611,63 @@ private theorem hofAtomicBundle_hitSum_le (op : IntThreshold.Op) {B : ℕ}
   let Pfin := (hofPrimePool k t).toFinset
   let I (idx : ℕ) : Finset ℕ := Finset.Icc (hofIntervalLo k (idx + 1)) (hofIntervalHi k (idx + 1))
   set perWrong := hofLogBound k B / max 1 (Nat.log 2 (hofPrimeFloor k + 1))
-  have hP_card : Pfin.card = t :=
-    (List.toFinset_card_of_nodup (nodup_hofPrimePool k t)).trans (length_hofPrimePool k t)
-  have hswap :
-      (∑ p ∈ Pfin, ∑ j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), hofHit op p j idx x) ≤
-      (∑ j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ tv ∈ I idx,
-          if hofM op j x = (tv : ℤ) then t else 0) +
-        ∑ _j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ _tv ∈ I idx, perWrong := by
-    simp only [← Finset.sum_add_distrib]
-    calc _ ≤ ∑ p ∈ Pfin, ∑ j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ tv ∈ I idx,
-            (decide ((p : ℤ) ∣ hofM op j x - (tv : ℤ))).toNat :=
-          Finset.sum_le_sum fun p hp => Finset.sum_le_sum fun j _ =>
-            Finset.sum_le_sum fun idx hidx => by
-              have hp_gt := (mem_hofPrimePool_spec (List.mem_toFinset.mp hp)).2.1
-              have hidx_lt := Finset.mem_range.mp hidx
-              dsimp only [hofHit]
-              by_cases hh : hofIntervalLo k (idx + 1) ≤ (hofM op j x % (p : ℤ)).toNat ∧
-                  (hofM op j x % (p : ℤ)).toNat ≤ hofIntervalHi k (idx + 1)
-              · obtain ⟨tv, htv, hdvd⟩ := (hofModInterval_iff_exists_dvd hp_gt (by omega)).mp hh
-                simpa [hh, hdvd, k] using Finset.single_le_sum
-                  (f := fun tv : ℕ => (decide ((p : ℤ) ∣ hofM op j x - (tv : ℤ))).toNat)
-                  (fun _ _ => Nat.zero_le _) htv
-              · rw [decide_eq_false hh]; exact Nat.zero_le _
-      _ = ∑ j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ tv ∈ I idx,
-            ∑ p ∈ Pfin, (decide ((p : ℤ) ∣ hofM op j x - (tv : ℤ))).toNat := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun _ _ => by
-            rw [Finset.sum_comm]; exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ ≤ _ := Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun idx hidx =>
-          Finset.sum_le_sum fun tv htv => by
-            rw [show (∑ p ∈ Pfin, (decide ((p : ℤ) ∣ hofM op j x - (tv : ℤ))).toNat) =
-                (Pfin.filter fun p : ℕ => (p : ℤ) ∣ hofM op j x - (tv : ℤ)).card by
-              rw [Finset.card_filter]
-              exact Finset.sum_congr rfl fun p _ => by
-                by_cases h : (p : ℤ) ∣ hofM op j x - (tv : ℤ) <;> simp [h]]
-            split_ifs with heq
-            · exact ((Finset.card_le_card (Finset.filter_subset _ _)).trans_eq hP_card).trans
-                (Nat.le_add_right _ _)
-            · rw [zero_add]
-              exact card_hofPrimePool_dvd_le (sub_ne_zero.mpr heq)
-                (hofDiff_natAbs_lt op hB j x (v := idx + 1)
-                  (by have := Finset.mem_range.mp hidx; dsimp only [k] at this; omega)
-                  (Finset.mem_Icc.mp htv).2)
-  have hcard_inner : (∑ idx ∈ Finset.range (k + 1), (I idx).card) = (k + 1) * (k + 2) := by
-    have htwo (N : ℕ) : (∑ idx ∈ Finset.range N, 2 * (idx + 1)) = N * (N + 1) := by
-      induction N with | zero => rfl | succ m ih => rw [Finset.sum_range_succ, ih]; ring
-    refine (Finset.sum_congr rfl fun idx _ => ?_).trans (htwo (k + 1))
-    rw [Nat.card_Icc]
-    have : hofIntervalHi k (idx + 1) + 1 = hofIntervalLo k (idx + 1) + 2 * (idx + 1) := by
-      unfold hofIntervalLo hofIntervalHi; ring
-    omega
-  have hcol_eq : (∑ _j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ _tv ∈ I idx, perWrong) =
-      hofCollisionBound k B := by
-    simp [hofCollisionBound, ← Finset.sum_mul, hcard_inner, mul_assoc, J, perWrong]
-  have hfirst : (∑ j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ tv ∈ I idx,
-      if hofM op j x = (tv : ℤ) then t else 0) ≤ t * (IntThreshold.interpretation op x).toNat := by
-    cases hx : IntThreshold.interpretation op x with
-    | false =>
-      refine (Finset.sum_eq_zero fun j _ => Finset.sum_eq_zero fun idx hidx =>
-        Finset.sum_eq_zero fun tv htv => ite_eq_right fun hEq => ?_).le
-      have := hofA_downward op (Nat.zero_le j) x (hofM_eq_interval_implies_transition op j x
-        (by have := Finset.mem_range.mp hidx; omega)
-        (Finset.mem_Icc.mp htv).1 (Finset.mem_Icc.mp htv).2 hEq).1
-      have := hofA_zero_le_of_false op x hx
-      omega
-    | true =>
+  trans ∑ p ∈ Pfin, ∑ j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1),
+      ∑ tv ∈ I idx, if (p : ℤ) ∣ hofM op j x - (tv : ℤ) then 1 else 0
+  · refine Finset.sum_le_sum fun p hp => Finset.sum_le_sum fun j _ =>
+      Finset.sum_le_sum fun idx hidx => if hh : hofIntervalLo op.arity (idx + 1) ≤
+          (hofM op j x % (p : ℤ)).toNat ∧
+          (hofM op j x % (p : ℤ)).toNat ≤ hofIntervalHi op.arity (idx + 1) then
+        let ⟨tv, htv, hdvd⟩ := (hofModInterval_iff_exists_dvd
+          (mem_hofPrimePool_spec (List.mem_toFinset.mp hp)).2.1 (Finset.mem_range.mp hidx)).mp hh
+        (by simpa [hofHit, hh, hdvd] using Finset.single_le_sum
+              (f := fun tv : ℕ => if (p : ℤ) ∣ hofM op j x - (tv : ℤ) then 1 else 0)
+              (fun _ _ => Nat.zero_le _) htv)
+      else by simpa only [hofHit, decide_eq_false hh, Bool.toNat_false] using Nat.zero_le _
+  trans (∑ j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ tv ∈ I idx,
+        if hofM op j x = (tv : ℤ) then t else 0) +
+      ∑ _j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ _tv ∈ I idx, perWrong
+  · rw [Finset.sum_comm]
+    simp_rw [Finset.sum_comm (s := Pfin), ← Finset.card_filter, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun idx hidx =>
+      Finset.sum_le_sum fun tv htv => ?_
+    split_ifs with heq
+    · exact ((Finset.card_le_card (Finset.filter_subset _ _)).trans_eq
+        (card_hofPrimePool_toFinset k t)).trans (Nat.le_add_right _ _)
+    · exact (card_hofPrimePool_dvd_le (sub_ne_zero.mpr heq)
+        (hofDiff_natAbs_lt op hB j x (v := idx + 1) (Finset.mem_range.mp hidx)
+          (Finset.mem_Icc.mp htv).2)).trans_eq (Nat.zero_add _).symm
+  rw [show (∑ _j ∈ Finset.range J, ∑ idx ∈ Finset.range (k + 1), ∑ _tv ∈ I idx, perWrong) =
+      hofCollisionBound k B by
+    have hsum : ∀ n, ∑ idx ∈ Finset.range (n + 1), 2 * (idx + 1) = (n + 1) * (n + 2) :=
+      Nat.rec rfl fun m ih =>
+        (Finset.sum_range_succ ..).trans (by rw [ih, Nat.succ_eq_add_one]; ring)
+    simp only [Finset.sum_const, smul_eq_mul, ← Finset.sum_mul, Finset.card_range, I, Nat.card_Icc,
+      hofIntervalHi_add_one, Nat.add_sub_cancel_left, hsum]
+    simp only [hofCollisionBound, J, perWrong, mul_assoc]]
+  refine Nat.add_le_add_right (match hx : IntThreshold.interpretation op x with
+    | false => (Finset.sum_eq_zero fun j _ => Finset.sum_eq_zero fun idx hidx =>
+        Finset.sum_eq_zero fun tv htv => ite_eq_right fun hEq => by
+          have := hofA_downward op (Nat.zero_le j) x (hofM_eq_interval_spec op j x
+            (Finset.mem_range.mp hidx) (Finset.mem_Icc.mp htv).1 (Finset.mem_Icc.mp htv).2 hEq).2
+          have := hofA_zero_le_of_false op x hx
+          omega).trans_le (Nat.zero_le _)
+    | true => by
       obtain ⟨j0, hj0, v0, hv01, hv02, t0, ht01, ht02, hM0⟩ :=
         hofTransition_exists_of_true op hB x hx
-      have huniq {j idx tv : ℕ} (hidx : idx ∈ Finset.range (k + 1)) (htv : tv ∈ I idx)
-          (hEq : hofM op j x = (tv : ℤ)) : j = j0 ∧ idx = v0 - 1 ∧ tv = t0 := by
-        obtain ⟨rj, rv, rt⟩ := hofTransition_unique op x
-          ⟨by omega, by have := Finset.mem_range.mp hidx; omega⟩ ⟨hv01, hv02⟩
-          (Finset.mem_Icc.mp htv) ⟨ht01, ht02⟩ hEq hM0
-        exact ⟨rj, by omega, rt⟩
-      rw [Finset.sum_eq_single_of_mem j0 (Finset.mem_range.mpr hj0),
-        Finset.sum_eq_single_of_mem (v0 - 1) (Finset.mem_range.mpr (by omega)),
-        Finset.sum_eq_single_of_mem t0 (by
-          simpa only [I, Nat.sub_add_cancel hv01] using Finset.mem_Icc.mpr ⟨ht01, ht02⟩)]
-      · simp [hM0]
-      · exact fun tv htv hne => ite_eq_right fun hEq =>
-          hne (huniq (Finset.mem_range.mpr (by omega)) htv hEq).2.2
-      · exact fun idx hidx hne => Finset.sum_eq_zero fun tv htv =>
-          ite_eq_right fun hEq => hne (huniq hidx htv hEq).2.1
-      · exact fun j _ hne => Finset.sum_eq_zero fun idx hidx => Finset.sum_eq_zero fun tv htv =>
-          ite_eq_right fun hEq => hne (huniq hidx htv hEq).1
-  rw [hcol_eq] at hswap
-  exact hswap.trans (Nat.add_le_add_right hfirst _)
+      have hzero {j idx tv : ℕ} (hi : idx ∈ Finset.range (k + 1)) (ht : tv ∈ I idx)
+          (hne : j ≠ j0 ∨ idx ≠ v0 - 1 ∨ tv ≠ t0) : (if hofM op j x = (tv : ℤ) then t else 0) = 0 :=
+        ite_eq_right fun hEq => by
+          obtain ⟨_, _, _⟩ := hofTransition_unique op x ⟨Nat.succ_pos _, Finset.mem_range.mp hi⟩
+            ⟨hv01, hv02⟩ (Finset.mem_Icc.mp ht) ⟨ht01, ht02⟩ hEq hM0
+          omega
+      rw [Finset.sum_eq_single_of_mem j0 (Finset.mem_range.mpr hj0) (fun _ _ h =>
+            Finset.sum_eq_zero fun _ hi => Finset.sum_eq_zero fun _ ht => hzero hi ht (Or.inl h)),
+        Finset.sum_eq_single_of_mem (v0 - 1) (Finset.mem_range.mpr (by omega)) (fun _ hi h =>
+            Finset.sum_eq_zero fun _ ht => hzero hi ht (Or.inr (Or.inl h))),
+        Finset.sum_eq_single_of_mem t0
+            (by simpa only [I, Nat.sub_add_cancel hv01] using Finset.mem_Icc.mpr ⟨ht01, ht02⟩)
+            (fun _ ht h => hzero (Finset.mem_range.mpr (by omega)) ht (Or.inr (Or.inr h)))]
+      simp [hM0, hx]) _
 
 /-- Single-prime Hofmeister bundle sandwich: when `intThresholdBitWidth op ≤ B`, the raw sum of
 active bundle gates satisfies
@@ -908,33 +706,25 @@ theorem signed_perturbation_threshold_iff {k t W E : ℕ} {α : Fin k → ℤ} {
       (t : ℤ) * (∑ i : Fin k, α i * ((y i).toNat : ℤ)) + ∑ i : Fin k, α i * e i := by
     rw [Finset.mul_sum, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun _ _ => by dsimp only [e]; ring
-  have hitem (i : Fin k) :
-      -(((if perturbed i then (α i).natAbs else 0 : ℕ) : ℤ) * (E : ℤ)) ≤ α i * e i ∧
-        α i * e i ≤ (((if perturbed i then (α i).natAbs else 0 : ℕ) : ℤ) * (E : ℤ)) := by
-    have hzi := hz i
-    by_cases hp : perturbed i = true
-    · simp only [hp, ↓reduceIte] at hzi ⊢
-      have : -((α i).natAbs : ℤ) ≤ α i ∧ α i ≤ ((α i).natAbs : ℤ) := by omega
-      constructor <;> dsimp only [e] <;> nlinarith only [this, hzi]
-    · simp only [hp, Bool.false_eq_true, ↓reduceIte, Nat.cast_zero, zero_mul, neg_zero] at hzi ⊢
-      have he0 : e i = 0 := by dsimp only [e]; omega
-      rw [he0, mul_zero]
-      exact ⟨le_rfl, le_rfl⟩
-  have hWZ : ((∑ i : Fin k, if perturbed i then (α i).natAbs else 0 : ℕ) : ℤ) ≤ (W : ℤ) := by
-    exact_mod_cast hW
-  have hEnn : (0 : ℤ) ≤ (E : ℤ) := Nat.cast_nonneg E
-  have herr1 : -((W : ℤ) * (E : ℤ)) ≤ ∑ i : Fin k, α i * e i :=
-    (show -((W : ℤ) * (E : ℤ)) ≤
-        ∑ i : Fin k, -(((if perturbed i then (α i).natAbs else 0 : ℕ) : ℤ) * (E : ℤ)) by
-      rw [Finset.sum_neg_distrib, ← Finset.sum_mul, ← Nat.cast_sum]
-      nlinarith only [hWZ, hEnn]).trans
-      (Finset.sum_le_sum fun i _ => (hitem i).1)
-  have herr2 : (∑ i : Fin k, α i * e i) ≤ (W : ℤ) * (E : ℤ) :=
-    (Finset.sum_le_sum fun i _ => (hitem i).2).trans
-      (by rw [← Finset.sum_mul, ← Nat.cast_sum]; nlinarith only [hWZ, hEnn])
-  have htZ : 2 * (W : ℤ) * (E : ℤ) + 1 ≤ (t : ℤ) := by exact_mod_cast ht
+  have herr : (∑ i : Fin k, α i * e i).natAbs ≤ W * E :=
+    (Int.natAbs_sum_le _ _).trans <|
+      (Finset.sum_le_sum (g := fun i => (if perturbed i then (α i).natAbs else 0) * E) fun i _ => by
+        have hzi := hz i
+        cases hp : perturbed i <;> simp only [hp, ↓reduceIte, Bool.false_eq_true] at hzi ⊢
+        · simp [e, hzi]
+        · exact (Int.natAbs_mul ..).trans_le <|
+            Nat.mul_le_mul_left _ (by dsimp only [e]; omega)).trans <|
+        (Finset.sum_mul ..).symm.trans_le (Nat.mul_le_mul_right E hW)
+  have htZ : 2 * ((W : ℤ) * (E : ℤ)) + 1 ≤ (t : ℤ) := by
+    exact_mod_cast (mul_assoc 2 W E ▸ ht : 2 * (W * E) + 1 ≤ t)
   rw [hsum]
-  constructor <;> intro h <;> nlinarith only [h, herr1, herr2, htZ]
+  set S := ∑ i : Fin k, α i * ((y i).toNat : ℤ)
+  refine ⟨fun h => by_contra fun hnot => ?_, fun h => ?_⟩
+  · have := (mul_add_one (t : ℤ) S).symm.trans_le
+      (mul_le_mul_of_nonneg_left (show S + 1 ≤ θ by omega) (Nat.cast_nonneg t))
+    omega
+  · have := mul_le_mul_of_nonneg_left h (Nat.cast_nonneg t)
+    omega
 
 /-- Top-down layer precision schedule `t_{d - r}` indexed by distance `r` from the top layer `d`:
 each step multiplies by a single quasilinear factor `O(K * E * log(...))`, giving linear `O(d)`
@@ -953,12 +743,11 @@ degree in `(K, B)` rather than `Θ(2 ^ d)`. -/
 /-- `hofLayerPrecision K E r` is monotone in the collision bound `E`. -/
 theorem hofLayerPrecision_mono_E {K E₁ E₂ : ℕ} (hE : E₁ ≤ E₂) :
     ∀ r, hofLayerPrecision K E₁ r ≤ hofLayerPrecision K E₂ r
-  | 0 => by dsimp only [hofLayerPrecision]; omega
-  | r + 1 => by
-    dsimp only [hofLayerPrecision]
-    have hcheb := Nat.chebyshevPrimeBound_mono
-      (Nat.add_le_add_left (hofLayerPrecision_mono_E (K := K) hE r) (hofPrimeFloor K))
-    exact max_le_max (by omega) (by gcongr)
+  | 0 => Nat.add_le_add_right hE 1
+  | r + 1 => max_le_max (Nat.add_le_add_right hE 1) <| Nat.add_le_add_right
+      (Nat.mul_le_mul (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left K
+        (Nat.chebyshevPrimeBound_mono
+          (Nat.add_le_add_left (hofLayerPrecision_mono_E hE r) _)))) hE) 1
 
 /-- Explicit `O(d)`-degree DAG gate-count upper bound for `compileIntThrDepth d` in terms of
 the five circuit parameters `(d, n, s, K, B)`. -/
@@ -977,208 +766,145 @@ the five circuit parameters `(d, n, s, K, B)`. -/
   n + (2 * tMax * J * (K + 1) ^ 2) +
     s * (4 * tMax * J * (K + 1) ^ 2 * (1 + gateFanIn))
 
+private theorem mul_pow_le {a b c₁ c₂ M e₁ e₂ e : ℕ}
+    (h₁ : a ≤ c₁ * M ^ e₁) (h₂ : b ≤ c₂ * M ^ e₂) (hM : 0 < M) (he : e₁ + e₂ ≤ e) :
+    a * b ≤ (c₁ * c₂) * M ^ e :=
+  (Nat.mul_le_mul h₁ h₂).trans <|
+    (by rw [mul_mul_mul_comm, ← pow_add] : _ = (c₁ * c₂) * M ^ (e₁ + e₂)).le.trans <|
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM he)
+
+private theorem scale_pow_le {c a c₂ M e₂ e : ℕ}
+    (h : a ≤ c₂ * M ^ e₂) (hM : 0 < M) (he : e₂ ≤ e) : c * a ≤ (c * c₂) * M ^ e :=
+  (Nat.mul_le_mul_left c h).trans <|
+    (mul_assoc c c₂ _).symm.trans_le (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM he))
+
+private theorem add_pow_le {a b c₁ c₂ M e : ℕ}
+    (h₁ : a ≤ c₁ * M ^ e) (h₂ : b ≤ c₂ * M ^ e) : a + b ≤ (c₁ + c₂) * M ^ e :=
+  (Nat.add_le_add h₁ h₂).trans_eq (add_mul ..).symm
+
+private theorem le_pow_of_le {a M e : ℕ} (ha : a ≤ M) (he : e ≠ 0) : a ≤ 1 * M ^ e :=
+  (one_mul (M ^ e)).symm ▸ ha.trans (Nat.le_self_pow he M)
+
 private theorem hofChebyshevBound_step_le {K M C e t : ℕ} (hKM : K + 2 ≤ M)
     (ht : t ≤ C * M ^ e) (he : 2 ≤ e) :
     Nat.chebyshevPrimeBound (hofPrimeFloor K + t) ≤
       (C + 4) * (2 * C + 2 * e + 14) * M ^ (e + 1) := by
   have hM_pos : 0 < M := by omega
-  have hMpow_ge : M ^ 2 ≤ M ^ e := Nat.pow_le_pow_right hM_pos he
-  have hF : hofPrimeFloor K ≤ 3 * M ^ 2 := by
-    dsimp only [hofPrimeFloor]
-    nlinarith only [hKM]
-  have hm_le : hofPrimeFloor K + t + 1 ≤ (C + 4) * M ^ e := by
-    have h1le : 1 ≤ M ^ e := Nat.one_le_pow _ _ hM_pos
-    nlinarith only [hF, ht, hMpow_ge, h1le]
-  have hlog_le : 2 * Nat.log 2 (hofPrimeFloor K + t + 1) + 4 ≤ (2 * C + 2 * e + 14) * M := by
-    have hlog_mul : Nat.log 2 ((C + 4) * M ^ e) ≤ Nat.log 2 (C + 4) + Nat.log 2 (M ^ e) + 1 := by
-      have h1 := Nat.lt_pow_succ_log_self one_lt_two (C + 4)
-      have h2 := Nat.lt_pow_succ_log_self one_lt_two (M ^ e)
-      have hlt : (C + 4) * M ^ e < 2 ^ (Nat.log 2 (C + 4) + Nat.log 2 (M ^ e) + 2) :=
-        (Nat.mul_lt_mul'' h1 h2).trans_eq (by rw [← pow_add]; congr 1; omega)
-      have := Nat.log_lt_of_lt_pow (by positivity) hlt
-      omega
-    have hlog_pow : Nat.log 2 (M ^ e) ≤ e * (Nat.log 2 M + 1) := by
-      have hlt : M ^ e < 2 ^ (e * (Nat.log 2 M + 1) + 1) :=
-        (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two M).le e).trans_lt <|
-          (by rw [← pow_mul, mul_comm] :
-              (2 ^ (Nat.log 2 M + 1)) ^ e = 2 ^ (e * (Nat.log 2 M + 1))) ▸
-            Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _)
-      have := Nat.log_lt_of_lt_pow (by positivity) hlt
-      omega
-    have hlm := Nat.log_mono_right (b := 2) hm_le
-    have hlC : Nat.log 2 (C + 4) ≤ C + 4 := Nat.log_le_self 2 _
-    have hlM : Nat.log 2 M + 1 ≤ M := by
-      have := Nat.log_lt_self 2 (by omega : M ≠ 0)
-      omega
-    have hterm : e * (Nat.log 2 M + 1) ≤ e * M := Nat.mul_le_mul_left _ hlM
-    have hconst : 2 * (C + 4) + 6 ≤ (2 * C + 14) * M := by nlinarith only [hKM]
-    calc 2 * Nat.log 2 (hofPrimeFloor K + t + 1) + 4
-        ≤ 2 * (C + 4 + e * M + 1) + 4 := by omega
-      _ = (2 * (C + 4) + 6) + (2 * e) * M := by ring
-      _ ≤ (2 * C + 14) * M + (2 * e) * M := by omega
-      _ = (2 * C + 2 * e + 14) * M := by ring
-  dsimp only [Nat.chebyshevPrimeBound]
-  calc (hofPrimeFloor K + t + 1) * (2 * Nat.log 2 (hofPrimeFloor K + t + 1) + 4)
-      ≤ ((C + 4) * M ^ e) * ((2 * C + 2 * e + 14) * M) := Nat.mul_le_mul hm_le hlog_le
-    _ = (C + 4) * (2 * C + 2 * e + 14) * M ^ (e + 1) := by rw [pow_succ]; ring
+  have hF : hofPrimeFloor K ≤ 3 * M ^ e :=
+    (mul_pow_le (by rw [pow_one]; omega : 2 * K + 5 ≤ 3 * M ^ 1)
+      (le_pow_of_le (e := 1) (by omega) (by decide)) hM_pos (by omega)).trans_eq (by rw [mul_one])
+  have hm_le : hofPrimeFloor K + t + 1 ≤ (C + 4) * M ^ e :=
+    (add_pow_le (add_pow_le hF ht) (le_pow_of_le (by omega) (by omega))).trans_eq
+      (congrArg (· * M ^ e) (by omega))
+  have hlog_lt : Nat.log 2 (hofPrimeFloor K + t + 1) < C + 4 + e * M :=
+    Nat.log_lt_of_lt_pow (by omega) <| hm_le.trans_lt <|
+      (Nat.mul_lt_mul_of_pos_right Nat.lt_two_pow_self (pow_pos hM_pos e)).trans_le <|
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left Nat.lt_two_pow_self.le e)).trans_eq <| by
+          rw [← pow_mul, mul_comm M e, ← pow_add]
+  refine mul_pow_le hm_le ?_ hM_pos le_rfl
+  have := (by omega : 2 * C + 10 ≤ 2 * C + 14).trans (Nat.le_mul_of_pos_right _ hM_pos)
+  rw [pow_one, show (2 * C + 2 * e + 14) * M = (2 * C + 14) * M + 2 * (e * M) by ring]
+  omega
 
-private theorem hofLayerPrecision_le_linear_deg (r : ℕ) :
-    ∃ C : ℕ, 1 ≤ C ∧ ∀ K E : ℕ, hofLayerPrecision K E r ≤ C * (K + E + 2) ^ (3 * r + 2) := by
-  induction r with
-  | zero =>
-    refine ⟨1, le_rfl, fun K E => ?_⟩
-    dsimp only [hofLayerPrecision]
-    have : E + 1 ≤ (K + E + 2) ^ 2 := by
-      rw [sq]
-      nlinarith only
-    simpa using this
-  | succ r ih =>
-    obtain ⟨C, _, hC⟩ := ih
-    refine ⟨2 * (C + 4) * (2 * C + 6 * r + 18) + 1, by omega, fun K E => ?_⟩
+private theorem hofLayerPrecision_le_linear_deg :
+    ∀ r : ℕ, ∃ C : ℕ, ∀ K E : ℕ, hofLayerPrecision K E r ≤ C * (K + E + 2) ^ (3 * r + 2)
+  | 0 => ⟨1, fun _ _ => le_pow_of_le (by dsimp only [hofLayerPrecision]; omega) (by decide)⟩
+  | r + 1 => by
+    obtain ⟨C, hC⟩ := hofLayerPrecision_le_linear_deg r
+    refine ⟨2 * ((C + 4) * (2 * C + 2 * (3 * r + 2) + 14)) + 1, fun K E => ?_⟩
     set M := K + E + 2
-    have hcheb : Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r) ≤
-        (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * r + 3) := by
-      have h := hofChebyshevBound_step_le (K := K) (M := M) (C := C) (e := 3 * r + 2)
-        (t := hofLayerPrecision K E r) (by omega) (hC K E) (by omega)
-      simpa only [show 2 * C + 2 * (3 * r + 2) + 14 = 2 * C + 6 * r + 18 by omega,
-        show (3 * r + 2) + 1 = 3 * r + 3 by omega] using h
-    have h1pow : 1 ≤ M ^ (3 * (r + 1) + 2) := Nat.one_le_pow _ _ (by omega)
-    have hMle : E + 1 ≤ M ^ (3 * (r + 1) + 2) :=
-      (by omega : E + 1 ≤ M).trans (Nat.le_self_pow (by omega) M)
-    have hKE : 2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E ≤
-        2 * (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * (r + 1) + 2) := by
-      have hK : K ≤ M := by omega
-      have hE : E ≤ M := by omega
-      calc 2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E
-          ≤ 2 * (M * ((C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * r + 3))) * M := by gcongr
-        _ = 2 * (C + 4) * (2 * C + 6 * r + 18) * (M ^ (3 * r + 3) * M ^ 2) := by ring
-        _ = 2 * (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * (r + 1) + 2) := by
-            rw [← pow_add, show 3 * r + 3 + 2 = 3 * (r + 1) + 2 by omega]
-    dsimp only [hofLayerPrecision]
-    refine max_le (hMle.trans (Nat.le_mul_of_pos_left _ (by omega))) ?_
-    calc 2 * (K * Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K E r)) * E + 1
-        ≤ 2 * (C + 4) * (2 * C + 6 * r + 18) * M ^ (3 * (r + 1) + 2) + M ^ (3 * (r + 1) + 2) :=
-          Nat.add_le_add hKE h1pow
-      _ = (2 * (C + 4) * (2 * C + 6 * r + 18) + 1) * M ^ (3 * (r + 1) + 2) := by ring
+    have hM_pos : 0 < M := by omega
+    exact max_le
+      ((le_pow_of_le (by omega : E + 1 ≤ M) (by omega)).trans (Nat.mul_le_mul_right _ (by omega)))
+      (add_pow_le ((mul_pow_le (e := 3 * (r + 1) + 2)
+          (scale_pow_le (mul_pow_le (le_pow_of_le (e := 1) (by omega) (by decide))
+            (hofChebyshevBound_step_le (K := K) (M := M) (C := C) (e := 3 * r + 2)
+              (by omega) (hC K E) (by omega)) hM_pos le_rfl) hM_pos le_rfl)
+          (le_pow_of_le (e := 1) (by omega) (by decide)) hM_pos (by omega)).trans_eq
+          (by simp only [one_mul, mul_one]))
+        (le_pow_of_le (by omega) (by omega)))
 
 private theorem hofCollisionCap_le_pow {n s K B : ℕ} :
     K + hofCollisionCap K B + 2 ≤ 29 * (n + s + K + B + 2) ^ 4 := by
-  let M := n + s + K + B + 2
-  have h1 : B + 3 * K + 7 ≤ 4 * M := by omega
-  have h2 : K + 1 ≤ M := by omega
-  have h3 : K + 2 ≤ M := by omega
-  have h4 : B + 5 * K + 14 ≤ 7 * M := by omega
-  have hcap : hofCollisionCap K B ≤ 28 * M ^ 4 :=
-    calc (B + 3 * K + 7) * ((K + 1) * (K + 2)) * (B + 5 * K + 14)
-        ≤ (4 * M) * (M * M) * (7 * M) :=
-          Nat.mul_le_mul (Nat.mul_le_mul h1 (Nat.mul_le_mul h2 h3)) h4
-      _ = 28 * M ^ 4 := by ring
-  have hM4 : K + 2 ≤ M ^ 4 := h3.trans (Nat.le_self_pow (by decide) M)
-  calc K + hofCollisionCap K B + 2
-      = (K + 2) + hofCollisionCap K B := by omega
-    _ ≤ M ^ 4 + 28 * M ^ 4 := Nat.add_le_add hM4 hcap
-    _ = 29 * M ^ 4 := by ring
+  set M := n + s + K + B + 2
+  have hM : 0 < M := by omega
+  exact (show K + hofCollisionCap K B + 2 = (K + 2) + hofCollisionCap K B by omega).trans_le <|
+    add_pow_le (le_pow_of_le (by omega) (by decide)) <|
+      mul_pow_le (mul_pow_le (by rw [pow_one]; omega : B + 3 * K + 7 ≤ 4 * M ^ 1)
+          (mul_pow_le (le_pow_of_le (e := 1) (by omega) (by decide))
+            (le_pow_of_le (e := 1) (by omega) (by decide)) hM le_rfl) hM le_rfl)
+        (by rw [pow_one]; omega : B + 5 * K + 14 ≤ 7 * M ^ 1) hM le_rfl
+
+private theorem hofPrecisionCap_le (d : ℕ) :
+    ∃ A P : ℕ, ∀ n s K B : ℕ,
+      let M := n + s + K + B + 2
+      let t := hofLayerPrecision K (hofCollisionCap K B) d
+      t ≤ A * M ^ (12 * d + 8) ∧
+      Nat.chebyshevPrimeBound (hofPrimeFloor K + t) ≤ P * M ^ (12 * d + 12) := by
+  obtain ⟨Ct, hCt⟩ := hofLayerPrecision_le_linear_deg d
+  let Cp := (Ct + 4) * (2 * Ct + 2 * (3 * d + 2) + 14)
+  refine ⟨Ct * 29 ^ (3 * d + 2), Cp * 29 ^ (3 * d + 3), fun n s K B => ?_⟩
+  have hpow {x c e e' : ℕ} (hx : x ≤ c * (K + hofCollisionCap K B + 2) ^ e) (he : 4 * e = e') :
+      x ≤ (c * 29 ^ e) * (n + s + K + B + 2) ^ e' :=
+    hx.trans <| (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hofCollisionCap_le_pow e)).trans_eq
+      (by rw [mul_pow, ← pow_mul, ← mul_assoc, he])
+  exact ⟨hpow (hCt K _) (by omega), hpow (hofChebyshevBound_step_le (K := K)
+    (M := K + hofCollisionCap K B + 2) (C := Ct) (e := 3 * d + 2) (by omega) (hCt K _) (by omega))
+    (by omega)⟩
+
+private theorem hofBaseTerm_le {d n s K B A : ℕ}
+    (ht : hofLayerPrecision K (hofCollisionCap K B) d ≤ A * (n + s + K + B + 2) ^ (12 * d + 8)) :
+    hofLayerPrecision K (hofCollisionCap K B) d * hofShiftCount K B * (K + 1) ^ 2 ≤
+      4 * A * (n + s + K + B + 2) ^ (12 * d + 11) := by
+  set M := n + s + K + B + 2
+  have hJ : hofShiftCount K B ≤ 4 * M ^ 1 := by
+    have := Nat.log_le_self 2 (3 * K + 6)
+    simp only [hofShiftCount, pow_one]; omega
+  have hK1 : (K + 1) ^ 2 ≤ 1 * M ^ 2 :=
+    (Nat.pow_le_pow_left (by omega) 2).trans_eq (one_mul (M ^ 2)).symm
+  simpa only [mul_one, mul_comm A 4] using
+    mul_pow_le (mul_pow_le ht hJ (by omega) le_rfl) hK1 (by omega) (by omega)
 
 /-- Explicit `O(d)`-degree polynomial upper bound on `hofDagSizeBound d n s K B`. -/
 theorem hofDagSizeBound_le_linear_deg (d : ℕ) :
     ∃ C : ℕ, ∀ n s K B : ℕ,
       hofDagSizeBound d n s K B ≤ C * (n + s + K + B + 2) ^ (12 * d + 12) := by
-  obtain ⟨Ct, _, hCt⟩ := hofLayerPrecision_le_linear_deg d
-  let A := Ct * 29 ^ (3 * d + 2)
-  refine ⟨16 * A + 4, fun n s K B => ?_⟩
-  let M := n + s + K + B + 2
-  have ht : hofLayerPrecision K (hofCollisionCap K B) d ≤ A * M ^ (12 * d + 8) :=
-    (hCt K _).trans <| (Nat.mul_le_mul_left Ct
-      (Nat.pow_le_pow_left (hofCollisionCap_le_pow (n := n) (s := s)) _)).trans_eq <| by
-        rw [mul_pow, ← pow_mul, ← mul_assoc, show 4 * (3 * d + 2) = 12 * d + 8 by omega]
-  have hJ : hofShiftCount K B ≤ 4 * M := by
-    dsimp only [hofShiftCount]
-    have := Nat.log_le_self 2 (3 * K + 6)
-    omega
-  have hterm : s * (4 * hofLayerPrecision K (hofCollisionCap K B) d *
-      hofShiftCount K B * (K + 1) ^ 2) ≤ 16 * A * M ^ (12 * d + 12) := by
-    have hs : s ≤ M := by omega
-    have hK1sq : (K + 1) ^ 2 ≤ M ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    calc _ ≤ M * (4 * (A * M ^ (12 * d + 8)) * (4 * M) * M ^ 2) :=
-          Nat.mul_le_mul hs (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 4 ht) hJ) hK1sq)
-      _ = 16 * A * (M ^ (12 * d + 8) * M ^ 4) := by generalize M ^ (12 * d + 8) = X; ring
-      _ = 16 * A * M ^ (12 * d + 12) := by rw [← pow_add]
-  have hlin : n + 1 + 2 * s ≤ 4 * M ^ (12 * d + 12) :=
-    (by omega : n + 1 + 2 * s ≤ 4 * M).trans
-      (Nat.mul_le_mul_left 4 (Nat.le_self_pow (by omega) M))
-  dsimp only [hofDagSizeBound]
-  calc n + 1 + s * (2 + 4 * hofLayerPrecision K (hofCollisionCap K B) d *
-        hofShiftCount K B * (K + 1) ^ 2)
-      = (n + 1 + 2 * s) + s * (4 * hofLayerPrecision K (hofCollisionCap K B) d *
-          hofShiftCount K B * (K + 1) ^ 2) := by ring
-    _ ≤ 4 * M ^ (12 * d + 12) + 16 * A * M ^ (12 * d + 12) := Nat.add_le_add hlin hterm
-    _ = (16 * A + 4) * M ^ (12 * d + 12) := by rw [← add_mul, add_comm]
-
-private theorem hofDagWireBound_step {n s K M t p J A P d : ℕ} (hM_pos : 0 < M)
-    (ht : t ≤ A * M ^ (12 * d + 8)) (hp : p ≤ P * M ^ (12 * d + 12))
-    (hJ : J ≤ 4 * M) (hK : K ≤ M) (hK1 : K + 1 ≤ M) (hs : s ≤ M) (hn : n ≤ M) :
-    n + 2 * t * J * (K + 1) ^ 2 +
-      s * (4 * t * J * (K + 1) ^ 2 * (1 + max 1 (2 * K * p * t * J * (K + 1) ^ 2))) ≤
-      (1 + 8 * A + 16 * A * (2 + 8 * P * A)) * M ^ (36 * d + 36) := by
-  have h1g : 1 + max 1 (2 * K * p * t * J * (K + 1) ^ 2) ≤ (2 + 8 * P * A) * M ^ (24 * d + 24) := by
-    have hgate : max 1 (2 * K * p * t * J * (K + 1) ^ 2) ≤ (1 + 8 * P * A) * M ^ (24 * d + 24) := by
-      refine max_le (Nat.mul_le_mul (Nat.le_add_right 1 _) (Nat.one_le_pow _ _ hM_pos)) ?_
-      calc 2 * K * p * t * J * (K + 1) ^ 2
-          ≤ 2 * M * (P * M ^ (12 * d + 12)) * (A * M ^ (12 * d + 8)) * (4 * M) * M ^ 2 := by gcongr
-        _ = 8 * P * A * (M ^ (12 * d + 12) * M ^ (12 * d + 8) * M ^ 4) := by ring
-        _ = 8 * P * A * M ^ (24 * d + 24) := by
-            rw [← pow_add, ← pow_add, show 12 * d + 12 + (12 * d + 8) + 4 = 24 * d + 24 by omega]
-        _ ≤ (1 + 8 * P * A) * M ^ (24 * d + 24) := Nat.mul_le_mul_right _ (Nat.le_add_left _ 1)
-    have h1pow : 1 ≤ M ^ (24 * d + 24) := Nat.one_le_pow _ _ hM_pos
-    calc 1 + max 1 (2 * K * p * t * J * (K + 1) ^ 2)
-        ≤ M ^ (24 * d + 24) + (1 + 8 * P * A) * M ^ (24 * d + 24) := Nat.add_le_add h1pow hgate
-      _ = (2 + 8 * P * A) * M ^ (24 * d + 24) := by ring
-  have hmid : 2 * t * J * (K + 1) ^ 2 ≤ 8 * A * M ^ (36 * d + 36) :=
-    calc 2 * t * J * (K + 1) ^ 2
-        ≤ 2 * (A * M ^ (12 * d + 8)) * (4 * M) * M ^ 2 := by gcongr
-      _ = 8 * A * (M ^ (12 * d + 8) * M ^ 3) := by ring
-      _ ≤ 8 * A * M ^ (36 * d + 36) := by
-          rw [← pow_add]; exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hM_pos (by omega))
-  have hbig : s * (4 * t * J * (K + 1) ^ 2 * (1 + max 1 (2 * K * p * t * J * (K + 1) ^ 2))) ≤
-      16 * A * (2 + 8 * P * A) * M ^ (36 * d + 36) :=
-    calc _ ≤ M * (4 * (A * M ^ (12 * d + 8)) * (4 * M) * M ^ 2 *
-          ((2 + 8 * P * A) * M ^ (24 * d + 24))) := by gcongr
-      _ = 16 * A * (2 + 8 * P * A) * (M ^ (12 * d + 8) * M ^ (24 * d + 24) * M ^ 4) := by ring
-      _ = 16 * A * (2 + 8 * P * A) * M ^ (36 * d + 36) := by
-          rw [← pow_add, ← pow_add, show 12 * d + 8 + (24 * d + 24) + 4 = 36 * d + 36 by omega]
-  have hn' : n ≤ 1 * M ^ (36 * d + 36) := by
-    rw [one_mul]; exact hn.trans (Nat.le_self_pow (by omega) M)
-  calc n + 2 * t * J * (K + 1) ^ 2 +
-        s * (4 * t * J * (K + 1) ^ 2 * (1 + max 1 (2 * K * p * t * J * (K + 1) ^ 2)))
-      ≤ 1 * M ^ (36 * d + 36) + 8 * A * M ^ (36 * d + 36) +
-          16 * A * (2 + 8 * P * A) * M ^ (36 * d + 36) := by gcongr
-    _ = (1 + 8 * A + 16 * A * (2 + 8 * P * A)) * M ^ (36 * d + 36) := by rw [← add_mul, ← add_mul]
+  obtain ⟨A, _, hAP⟩ := hofPrecisionCap_le d
+  refine ⟨4 + 4 * (4 * A), fun n s K B => ?_⟩
+  set M := n + s + K + B + 2
+  set B0 := hofLayerPrecision K (hofCollisionCap K B) d * hofShiftCount K B * (K + 1) ^ 2
+  rw [show hofDagSizeBound d n s K B = (n + 1 + 2 * s) + s * (4 * B0) by
+    simp only [hofDagSizeBound, B0]; ring]
+  exact add_pow_le
+    ((by omega : n + 1 + 2 * s ≤ 4 * M).trans <|
+      Nat.mul_le_mul_left 4 (Nat.le_self_pow (by omega) M))
+    (by simpa only [one_mul] using mul_pow_le
+          (le_pow_of_le (a := s) (e := 1) (by omega) (by decide))
+          (scale_pow_le (hofBaseTerm_le (hAP n s K B).1) (by omega) le_rfl) (by omega) (by omega))
 
 /-- Explicit `O(d)`-degree polynomial upper bound on `hofDagWireBound d n s K B`. -/
 theorem hofDagWireBound_le_linear_deg (d : ℕ) :
     ∃ C : ℕ, ∀ n s K B : ℕ,
       hofDagWireBound d n s K B ≤ C * (n + s + K + B + 2) ^ (36 * d + 36) := by
-  obtain ⟨Ct, _, hCt⟩ := hofLayerPrecision_le_linear_deg d
-  let Cp := (Ct + 4) * (2 * Ct + 2 * (3 * d + 2) + 14)
-  let A := Ct * 29 ^ (3 * d + 2)
-  let P := Cp * 29 ^ (3 * d + 3)
-  refine ⟨1 + 8 * A + 16 * A * (2 + 8 * P * A), fun n s K B => ?_⟩
-  have hcap := hofCollisionCap_le_pow (n := n) (s := s) (K := K) (B := B)
-  have ht : hofLayerPrecision K (hofCollisionCap K B) d ≤ A * (n + s + K + B + 2) ^ (12 * d + 8) :=
-    (hCt K _).trans <| (Nat.mul_le_mul_left Ct (Nat.pow_le_pow_left hcap _)).trans_eq <| by
-      rw [mul_pow, ← pow_mul, ← mul_assoc, show 4 * (3 * d + 2) = 12 * d + 8 by omega]
-  have hp :
-      Nat.chebyshevPrimeBound (hofPrimeFloor K + hofLayerPrecision K (hofCollisionCap K B) d) ≤
-      P * (n + s + K + B + 2) ^ (12 * d + 12) :=
-    (hofChebyshevBound_step_le (K := K) (M := K + hofCollisionCap K B + 2) (C := Ct)
-      (e := 3 * d + 2) (t := hofLayerPrecision K (hofCollisionCap K B) d)
-      (by omega) (hCt K _) (by omega)).trans <|
-      (Nat.mul_le_mul_left Cp (Nat.pow_le_pow_left hcap _)).trans_eq <| by
-        rw [mul_pow, ← pow_mul, ← mul_assoc, show 4 * (3 * d + 2 + 1) = 12 * d + 12 by omega]
-  have hJ : hofShiftCount K B ≤ 4 * (n + s + K + B + 2) := by
-    dsimp only [hofShiftCount]
-    have := Nat.log_le_self 2 (3 * K + 6)
-    omega
-  exact hofDagWireBound_step (by omega) ht hp hJ (by omega) (by omega) (by omega) (by omega)
+  obtain ⟨A, P, hAP⟩ := hofPrecisionCap_le d
+  refine ⟨1 + 2 * (4 * A) + 4 * (4 * A) * (1 + (1 + 2 * P * (4 * A))), fun n s K B => ?_⟩
+  set M := n + s + K + B + 2
+  set B0 := hofLayerPrecision K (hofCollisionCap K B) d * hofShiftCount K B * (K + 1) ^ 2
+  have hB0 := hofBaseTerm_le (hAP n s K B).1
+  have hM : 0 < M := by omega
+  rw [show hofDagWireBound d n s K B = n + 2 * B0 + s * (4 * B0 * (1 +
+      max 1 (2 * K * Nat.chebyshevPrimeBound (hofPrimeFloor K +
+        hofLayerPrecision K (hofCollisionCap K B) d) * B0))) by
+    simp only [hofDagWireBound, B0, mul_assoc]]
+  exact add_pow_le (add_pow_le (le_pow_of_le (by omega) (by omega))
+      (scale_pow_le hB0 hM (by omega))) <| by
+    simpa only [one_mul] using mul_pow_le (le_pow_of_le (a := s) (e := 1) (by omega) (by decide))
+      (mul_pow_le (scale_pow_le hB0 hM le_rfl)
+        (add_pow_le (e := 24 * d + 24) (le_pow_of_le (by omega) (by omega))
+          (max_le (Nat.mul_le_mul (Nat.le_add_right 1 _) (Nat.one_le_pow _ _ hM))
+            ((mul_pow_le (mul_pow_le (by rw [pow_one]; omega : 2 * K ≤ 2 * M ^ 1)
+                (hAP n s K B).2 hM le_rfl)
+              hB0 hM (by omega)).trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ 1)))))
+        hM le_rfl) hM (by omega)
 
 end Cslib.Circuits.Boolean.WeightedThreshold
