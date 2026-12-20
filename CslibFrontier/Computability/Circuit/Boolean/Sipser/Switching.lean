@@ -10,10 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad
 public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Option
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -137,9 +133,8 @@ blocks carry weight `1` and non-alive blocks carry weight `Q`. -/
 theorem IsBlockValid.extends {r m : ℕ} {b₀ : Bool}
     {σ θ : PartialAssignment (Fin r × Fin m)}
     (hσ : IsBlockValid b₀ σ) (hext : θ.Extends σ) :
-    IsBlockValid b₀ θ := fun i => by
-  obtain ⟨k, hk⟩ := hσ i
-  exact ⟨k, fun j hj => hext (i, j) b₀ (hk j hj)⟩
+    IsBlockValid b₀ θ := fun i =>
+  (hσ i).imp fun _ hk j hj => hext (i, j) b₀ (hk j hj)
 
 /-- A block-valid partial assignment has at most one free coordinate per block. -/
 theorem IsBlockValid.unique_free {r m : ℕ} {b₀ : Bool}
@@ -147,38 +142,34 @@ theorem IsBlockValid.unique_free {r m : ℕ} {b₀ : Bool}
     {i : Fin r} {j₁ j₂ : Fin m} (h₁ : σ (i, j₁) = none) (h₂ : σ (i, j₂) = none) :
     j₁ = j₂ := by
   obtain ⟨k, hk⟩ := hσ i
-  have hj₁ : j₁ = k := by
-    by_contra hne
-    have hcontra := hk j₁ hne
-    rw [h₁] at hcontra
-    cases hcontra
-  have hj₂ : j₂ = k := by
-    by_contra hne
-    have hcontra := hk j₂ hne
-    rw [h₂] at hcontra
-    cases hcontra
-  exact hj₁.trans hj₂.symm
+  have h1k : j₁ = k := by
+    by_cases h : j₁ = k
+    · exact h
+    · cases (hk j₁ h).symm.trans h₁
+  have h2k : j₂ = k := by
+    by_cases h : j₂ = k
+    · exact h
+    · cases (hk j₂ h).symm.trans h₂
+  exact h1k.trans h2k.symm
 
 /-- The number of free coordinates of a block-valid partial assignment equals the number of alive
 blocks. -/
 private theorem IsBlockValid.card_free_eq_card_alive {r m : ℕ} {b₀ : Bool}
     {σ : PartialAssignment (Fin r × Fin m)} (hσ : IsBlockValid b₀ σ) :
-    #σ.free = #(univ.filter (IsAliveBlock σ)) := by
-  refine card_bij (fun p _ => p.1) (fun p hp => ?_) (fun p₁ hp₁ p₂ hp₂ hfst => ?_)
-    (fun i hi => ?_)
-  · exact mem_filter.2 ⟨mem_univ p.1, p.2, PartialAssignment.mem_free.1 hp⟩
-  · have h₁ : σ (p₁.1, p₁.2) = none := PartialAssignment.mem_free.1 hp₁
-    have h₂ : σ (p₁.1, p₂.2) = none := hfst ▸ PartialAssignment.mem_free.1 hp₂
-    exact Prod.ext hfst (hσ.unique_free h₁ h₂)
-  · obtain ⟨j, hj⟩ := (mem_filter.1 hi).2
-    exact ⟨(i, j), PartialAssignment.mem_free.2 hj, rfl⟩
+    #σ.free = #(univ.filter (IsAliveBlock σ)) :=
+  card_bij (fun p _ => p.1)
+    (fun p hp => mem_filter.2 ⟨mem_univ _, p.2, PartialAssignment.mem_free.1 hp⟩)
+    (fun _ hp₁ _ hp₂ h => Prod.ext h (hσ.unique_free (PartialAssignment.mem_free.1 hp₁)
+      (h ▸ PartialAssignment.mem_free.1 hp₂)))
+    fun i hi =>
+      let ⟨j, hj⟩ := (mem_filter.1 hi).2
+      ⟨(i, j), PartialAssignment.mem_free.2 hj, rfl⟩
 
 /-- A block-valid partial assignment leaves at most `r` coordinates free. -/
 theorem IsBlockValid.card_free_le {r m : ℕ} {b₀ : Bool}
     {σ : PartialAssignment (Fin r × Fin m)} (hσ : IsBlockValid b₀ σ) :
-    #σ.free ≤ r := by
-  rw [hσ.card_free_eq_card_alive]
-  exact (card_filter_le _ _).trans (by simp only [card_univ, Fintype.card_fin, le_refl])
+    #σ.free ≤ r :=
+  hσ.card_free_eq_card_alive ▸ (card_filter_le _ _).trans_eq (by simp)
 
 /-- An alive block of a block-valid partial assignment has a unique free coordinate, with every
 other coordinate fixed to `b₀`. -/
@@ -188,12 +179,10 @@ theorem IsBlockValid.exists_unique_free_of_alive {r m : ℕ} {b₀ : Bool}
     ∃ k : Fin m, σ (i, k) = none ∧ ∀ j : Fin m, j ≠ k → σ (i, j) = some b₀ := by
   obtain ⟨k, hk⟩ := hσ i
   obtain ⟨j₀, hj₀⟩ := halive
-  have hjk : j₀ = k := by
-    by_contra hne
-    have hcontra := hk j₀ hne
-    rw [hj₀] at hcontra
-    cases hcontra
-  exact ⟨k, hjk ▸ hj₀, hk⟩
+  refine ⟨k, ?_, hk⟩
+  by_cases h : j₀ = k
+  · exact h ▸ hj₀
+  · cases (hk j₀ h).symm.trans hj₀
 
 /-- A block of a block-valid partial assignment that is neither all-neutral nor alive has a unique
 coordinate fixed to `!b₀`, with every other coordinate fixed to `b₀`. -/
@@ -206,421 +195,150 @@ theorem IsBlockValid.eq_some_not_of_not_allNeutral_not_alive {r m : ℕ} {b₀ :
   cases hval : σ (i, k) with
   | none => exact absurd ⟨k, hval⟩ halive
   | some c =>
-    by_cases hc : c = b₀
-    · subst hc
-      exfalso
+    cases b₀ <;> cases c
+    · exfalso
       apply hneut
       intro j
-      by_cases hjk : j = k
-      · exact hjk ▸ hval
-      · exact hk j hjk
-    · have hcb : c = !b₀ := by cases b₀ <;> cases c <;> first | rfl | exact absurd rfl hc
-      rw [hcb]
+      by_cases hj : j = k
+      · exact hj ▸ hval
+      · exact hk j hj
+    · rfl
+    · rfl
+    · exfalso
+      apply hneut
+      intro j
+      by_cases hj : j = k
+      · exact hj ▸ hval
+      · exact hk j hj
 
 /-! ### Single-block decomposition and product weight sums -/
 
-/-- Single-block validity: at most one coordinate differs from `some b₀`. -/
-private def SingleValid {m : ℕ} (b₀ : Bool) (τ : PartialAssignment (Fin m)) : Prop :=
-  ∃ k : Fin m, ∀ j : Fin m, j ≠ k → τ j = some b₀
+private def singleBlock {m : ℕ} (b₀ : Bool) : Option (Fin m × Bool) → PartialAssignment (Fin m)
+  | none => fun _ => some b₀
+  | some (k, a) => Function.update (fun _ => some b₀) k (if a then none else some (!b₀))
 
-private instance {m : ℕ} (b₀ : Bool) (τ : PartialAssignment (Fin m)) :
-    Decidable (SingleValid b₀ τ) :=
-  inferInstanceAs (Decidable (∃ k : Fin m, ∀ j : Fin m, j ≠ k → τ j = some b₀))
+private def ofCode {r m : ℕ} (b₀ : Bool) (f : Fin r → Option (Fin m × Bool)) :
+    PartialAssignment (Fin r × Fin m) :=
+  fun p => singleBlock b₀ (f p.1) p.2
 
-private def singleValidFinset (b₀ : Bool) (m : ℕ) : Finset (PartialAssignment (Fin m)) :=
-  univ.filter (SingleValid b₀)
+private def codeWeight {m : ℕ} (Q : ℕ) : Option (Fin m × Bool) → ℕ
+  | some (_, true) => 1
+  | _ => Q
 
-private def singleWeight {m : ℕ} (Q : ℕ) (τ : PartialAssignment (Fin m)) : ℕ :=
-  if ∃ j : Fin m, τ j = none then 1 else Q
+private theorem singleBlock_injective {m : ℕ} (b₀ : Bool) :
+    Function.Injective (singleBlock (m := m) b₀) := by
+  rintro (_ | ⟨k₁, a₁⟩) (_ | ⟨k₂, a₂⟩) h
+  · rfl
+  · exact absurd (congrFun h k₂) (by cases a₂ <;> cases b₀ <;> simp [singleBlock])
+  · exact absurd (congrFun h k₁) (by cases a₁ <;> cases b₀ <;> simp [singleBlock])
+  · have h1 := congrFun h k₁
+    by_cases hk : k₁ = k₂
+    · subst hk
+      cases a₁ <;> cases a₂ <;> cases b₀ <;> simp [singleBlock] at h1 ⊢
+    · cases a₁ <;> cases b₀ <;> simp [singleBlock, Function.update_of_ne hk] at h1
 
-private def singleNeutral {m : ℕ} (b₀ : Bool) : PartialAssignment (Fin m) :=
-  fun _ => some b₀
+private theorem isAliveBlock_ofCode {r m : ℕ} {b₀ : Bool}
+    (f : Fin r → Option (Fin m × Bool)) (i : Fin r) :
+    IsAliveBlock (ofCode b₀ f) i ↔ (f i).any Prod.snd = true := by
+  simp only [IsAliveBlock, ofCode]
+  rcases f i with _ | ⟨k, _ | _⟩
+  · simp [singleBlock]
+  · simp only [singleBlock, Bool.false_eq_true, ↓reduceIte, Function.update_apply,
+      Option.any_some, iff_false, not_exists]
+    exact fun x => by split_ifs <;> simp
+  · simp [singleBlock, Function.update_apply]
 
-private def singleDead {m : ℕ} (b₀ : Bool) (k : Fin m) : PartialAssignment (Fin m) :=
-  Function.update (singleNeutral b₀) k (some (!b₀))
+private theorem isAllNeutral_ofCode {r m : ℕ} {b₀ : Bool}
+    (f : Fin r → Option (Fin m × Bool)) (i : Fin r) :
+    IsAllNeutral b₀ (ofCode b₀ f) i ↔ f i = none := by
+  simp only [IsAllNeutral, ofCode]
+  rcases f i with _ | ⟨k, _ | _⟩
+  · simp [singleBlock]
+  · simp only [singleBlock, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, iff_false, not_forall]
+    exact ⟨k, by cases b₀ <;> simp⟩
+  · simp only [singleBlock, ↓reduceIte, reduceCtorEq, iff_false, not_forall]
+    exact ⟨k, by simp⟩
 
-private def singleAlive {m : ℕ} (b₀ : Bool) (k : Fin m) : PartialAssignment (Fin m) :=
-  Function.update (singleNeutral b₀) k none
-
-private theorem singleDead_injective {m : ℕ} (b₀ : Bool) :
-    Function.Injective (singleDead (m := m) b₀) := by
-  intro k₁ k₂ h
-  by_contra hne
-  have hcontra := congrFun h k₁
-  simp only [singleDead, singleNeutral, Function.update_self, Function.update_of_ne hne] at hcontra
-  cases b₀ <;> cases hcontra
-
-private theorem singleAlive_injective {m : ℕ} (b₀ : Bool) :
-    Function.Injective (singleAlive (m := m) b₀) := by
-  intro k₁ k₂ h
-  by_contra hne
-  have hcontra := congrFun h k₁
-  simp only [singleAlive, singleNeutral, Function.update_self, Function.update_of_ne hne] at hcontra
-  cases hcontra
-
-private theorem singleValidFinset_not_alive_eq {m : ℕ} (b₀ : Bool) (hm : 1 ≤ m) :
-    (singleValidFinset b₀ m).filter (fun τ => ¬ ∃ j : Fin m, τ j = none) =
-      insert (singleNeutral b₀) (univ.image (singleDead b₀)) := by
-  ext τ
-  simp only [singleValidFinset, mem_filter, mem_univ, true_and, mem_insert, mem_image]
-  constructor
-  · rintro ⟨⟨k, hk⟩, hno⟩
-    cases hτk : τ k with
-    | none => exact absurd ⟨k, hτk⟩ hno
-    | some c =>
-      by_cases hc : c = b₀
-      · left
-        funext j
-        by_cases hjk : j = k
-        · exact hjk ▸ hτk.trans (congrArg some hc)
-        · exact hk j hjk
-      · right
-        refine ⟨k, ?_⟩
-        funext j
-        by_cases hjk : j = k
-        · subst hjk
-          simp only [singleDead, Function.update_self, hτk]
-          have hcb : (!b₀) = c := by cases b₀ <;> cases c <;> first | rfl | exact absurd rfl hc
-          exact congrArg some hcb
-        · simp only [singleDead, singleNeutral, Function.update_of_ne hjk, hk j hjk]
-  · rintro (rfl | ⟨k, rfl⟩)
-    · refine ⟨⟨⟨0, hm⟩, fun _ _ => rfl⟩, fun ⟨j, hj⟩ => ?_⟩
-      cases hj
-    · refine ⟨⟨k, fun j hj => by simp only [singleDead, singleNeutral, Function.update_of_ne hj]⟩,
-        fun ⟨j, hj⟩ => ?_⟩
-      by_cases hjk : j = k
-      · subst hjk
-        simp only [singleDead, Function.update_self] at hj
-        cases hj
-      · simp only [singleDead, singleNeutral, Function.update_of_ne hjk] at hj
-        cases hj
-
-private theorem singleValidFinset_alive_eq {m : ℕ} (b₀ : Bool) :
-    (singleValidFinset b₀ m).filter (fun τ => ∃ j : Fin m, τ j = none) =
-      univ.image (singleAlive b₀) := by
-  ext τ
-  simp only [singleValidFinset, mem_filter, mem_univ, true_and, mem_image]
-  constructor
-  · rintro ⟨⟨k, hk⟩, ⟨j₀, hj₀⟩⟩
-    have hjk : j₀ = k := by
-      by_contra hne
-      have hcontra := hk j₀ hne
-      rw [hj₀] at hcontra
-      cases hcontra
-    refine ⟨k, ?_⟩
-    funext j
-    by_cases h : j = k
-    · subst h
-      simp only [singleAlive, Function.update_self, ← hjk, hj₀]
-    · simp only [singleAlive, singleNeutral, Function.update_of_ne h, hk j h]
-  · rintro ⟨k, rfl⟩
-    exact ⟨⟨k, fun j hj => by simp only [singleAlive, singleNeutral, Function.update_of_ne hj]⟩,
-      ⟨k, by simp only [singleAlive, Function.update_self]⟩⟩
-
-private theorem sum_singleWeight_not_alive {m Q : ℕ} (b₀ : Bool) (hm : 1 ≤ m) :
-    ∑ τ ∈ (singleValidFinset b₀ m).filter (fun τ => ¬ ∃ j : Fin m, τ j = none),
-        singleWeight Q τ = (m + 1) * Q := by
-  have hsum : ∑ τ ∈ (singleValidFinset b₀ m).filter (fun τ => ¬ ∃ j : Fin m, τ j = none),
-      singleWeight Q τ =
-      ∑ _τ ∈ (singleValidFinset b₀ m).filter (fun τ => ¬ ∃ j : Fin m, τ j = none), Q := by
-    refine sum_congr rfl fun τ hτ => ?_
-    simp only [singleWeight, (mem_filter.1 hτ).2, ↓reduceIte]
-  rw [hsum, sum_const, smul_eq_mul, singleValidFinset_not_alive_eq b₀ hm]
-  have hnotmem : singleNeutral b₀ ∉ univ.image (singleDead (m := m) b₀) := by
-    simp only [mem_image, mem_univ, true_and, not_exists]
-    intro k hk
-    have hcontra := congrFun hk k
-    simp only [singleDead, singleNeutral, Function.update_self] at hcontra
-    cases b₀ <;> cases hcontra
-  rw [card_insert_of_notMem hnotmem, card_image_of_injective _ (singleDead_injective b₀),
-    card_univ, Fintype.card_fin]
-
-private theorem sum_singleWeight_alive {m Q : ℕ} (b₀ : Bool) :
-    ∑ τ ∈ (singleValidFinset b₀ m).filter (fun τ => ∃ j : Fin m, τ j = none),
-        singleWeight Q τ = m := by
-  have hsum : ∑ τ ∈ (singleValidFinset b₀ m).filter (fun τ => ∃ j : Fin m, τ j = none),
-      singleWeight Q τ =
-      ∑ _τ ∈ (singleValidFinset b₀ m).filter (fun τ => ∃ j : Fin m, τ j = none), 1 := by
-    refine sum_congr rfl fun τ hτ => ?_
-    simp only [singleWeight, (mem_filter.1 hτ).2, ↓reduceIte]
-  rw [hsum, sum_const, smul_eq_mul, mul_one, singleValidFinset_alive_eq b₀,
-    card_image_of_injective _ (singleAlive_injective b₀), card_univ, Fintype.card_fin]
-
-private theorem sum_singleWeight {m Q : ℕ} (b₀ : Bool) (hm : 1 ≤ m) :
-    ∑ τ ∈ singleValidFinset b₀ m, singleWeight Q τ = m + m * Q + Q := by
-  rw [← sum_filter_add_sum_filter_not (singleValidFinset b₀ m) (fun τ => ∃ j : Fin m, τ j = none),
-    sum_singleWeight_alive b₀, sum_singleWeight_not_alive b₀ hm]
+private theorem sum_codeWeight {m Q : ℕ} :
+    ∑ c : Option (Fin m × Bool), codeWeight Q c = m + m * Q + Q := by
+  simp only [Fintype.sum_option, Fintype.sum_prod_type, Fintype.sum_bool, codeWeight, sum_const,
+    card_univ, Fintype.card_fin, smul_eq_mul]
   ring
 
-private theorem blockWeight_eq_prod_singleWeight {r m Q : ℕ} {b₀ : Bool}
-    {σ : PartialAssignment (Fin r × Fin m)} (hσ : IsBlockValid b₀ σ) :
-    blockWeight Q σ = ∏ i : Fin r, singleWeight Q (fun j => σ (i, j)) := by
-  rw [blockWeight, hσ.card_free_eq_card_alive]
-  set A : Finset (Fin r) := univ.filter (IsAliveBlock σ)
-  have hprod : ∏ i : Fin r, singleWeight Q (fun j => σ (i, j)) =
-      ∏ i : Fin r, if i ∈ A then 1 else Q := by
-    refine prod_congr rfl fun i _ => ?_
-    simp only [singleWeight, A, mem_filter, mem_univ, true_and, IsAliveBlock]
-  rw [hprod, prod_ite, prod_const_one, one_mul, prod_const]
-  congr 1
-  have hcard : #{i ∈ (univ : Finset (Fin r)) | i ∉ A} + #A = r := by
-    have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin r))) (· ∈ A)
-    have hA : {i ∈ (univ : Finset (Fin r)) | i ∈ A} = A := by
-      ext i
-      simp only [mem_filter, mem_univ, true_and]
-    rw [hA, card_univ, Fintype.card_fin] at h
-    omega
-  omega
-
-/-- Subadditivity of `ℕ`-valued finset sums over unions. -/
-private theorem sum_union_le_add {α : Type*} [DecidableEq α] (s t : Finset α) (f : α → ℕ) :
-    ∑ x ∈ s ∪ t, f x ≤ ∑ x ∈ s, f x + ∑ x ∈ t, f x := by
-  have h := sum_union_inter (s₁ := s) (s₂ := t) (f := f)
-  omega
-
-/-- Subadditivity of `ℕ`-valued finset sums over `biUnion`. -/
-private theorem sum_biUnion_le_sum {α β : Type*} [DecidableEq β]
-    (s : Finset α) (t : α → Finset β) (f : β → ℕ) :
-    ∑ x ∈ s.biUnion t, f x ≤ ∑ a ∈ s, ∑ x ∈ t a, f x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp only [biUnion_empty, sum_empty, le_refl]
-  | insert a s ha ih =>
-    rw [biUnion_insert, sum_insert ha]
-    exact (sum_union_le_add _ _ _).trans (Nat.add_le_add_left ih _)
-
-/-- Uniform union-bound wrapper for scaled `ℕ`-valued finset sums over an existential filter. -/
-private theorem mul_sum_filter_exists_le {α ι : Type*} [Fintype ι]
-    (s : Finset α) (P : ι → α → Prop) [DecidablePred fun x => ∃ a, P a x]
-    [∀ a, DecidablePred (P a)] (w : α → ℕ) (C B : ℕ)
-    (hper : ∀ a : ι, C * ∑ x ∈ s.filter (P a), w x ≤ B) :
-    C * ∑ x ∈ s.filter (fun x => ∃ a, P a x), w x ≤ Fintype.card ι * B := by
-  classical
-  have hsub : s.filter (fun x => ∃ a, P a x) ⊆ univ.biUnion (fun a => s.filter (P a)) := by
-    intro x hx
-    obtain ⟨hxs, a, ha⟩ := mem_filter.1 hx
-    exact mem_biUnion.2 ⟨a, mem_univ a, mem_filter.2 ⟨hxs, ha⟩⟩
-  calc C * ∑ x ∈ s.filter (fun x => ∃ a, P a x), w x
-      ≤ C * ∑ x ∈ univ.biUnion (fun a => s.filter (P a)), w x :=
-        Nat.mul_le_mul_left _ (sum_le_sum_of_subset hsub)
-    _ ≤ C * ∑ a : ι, ∑ x ∈ s.filter (P a), w x :=
-        Nat.mul_le_mul_left _ (sum_biUnion_le_sum _ _ _)
-    _ = ∑ a : ι, C * ∑ x ∈ s.filter (P a), w x := mul_sum _ _ _
-    _ ≤ ∑ _a : ι, B := sum_le_sum fun a _ => hper a
-    _ = Fintype.card ι * B := by rw [sum_const, card_univ, smul_eq_mul]
-
-/-- Product-sum identity for `blockWeight` over coordinatewise block subsets `P i`. -/
-private theorem sum_blockWeight_pi {r m Q : ℕ} {b₀ : Bool}
-    (P : Fin r → Finset (PartialAssignment (Fin m)))
-    (hP : ∀ i, P i ⊆ singleValidFinset b₀ m) :
-    ∑ σ ∈ (blockValidFinset b₀ r m).filter (fun σ => ∀ i, (fun j => σ (i, j)) ∈ P i),
-        blockWeight Q σ =
-      ∏ i : Fin r, ∑ τ ∈ P i, singleWeight Q τ := by
-  have hcoe : ∏ i : Fin r, ∑ τ ∈ P i, singleWeight Q τ =
-      ∏ i : Fin r, ∑ τ : P i, singleWeight Q τ.val :=
-    prod_congr rfl fun i _ => (sum_coe_sort (P i) (singleWeight Q)).symm
-  rw [hcoe, Fintype.prod_sum]
-  refine sum_bij (fun σ hσ => fun i => ⟨fun j => σ (i, j), (mem_filter.1 hσ).2 i⟩)
-    (fun _ _ => mem_univ _) ?_ ?_ ?_
-  · intro σ₁ _ σ₂ _ heq
-    funext ⟨i, j⟩
-    exact congrFun (congrArg Subtype.val (congrFun heq i)) j
-  · intro f _
-    refine ⟨fun p => (f p.1).val p.2, mem_filter.2 ⟨mem_blockValidFinset.2 fun i => ?_,
-        fun i => ?_⟩,
-      ?_⟩
-    · exact (mem_filter.1 (hP i (f i).property)).2
-    · exact (f i).property
-    · funext i
-      rfl
-  · intro σ hσ
-    exact blockWeight_eq_prod_singleWeight (mem_blockValidFinset.1 (mem_filter.1 hσ).1)
+private theorem sum_blockWeight_subset_eq {r m Q : ℕ} (b₀ : Bool) (hm : 1 ≤ m)
+    (S : Finset (Fin r))
+    (P : PartialAssignment (Fin r × Fin m) → Prop) [DecidablePred P]
+    (q : Option (Fin m × Bool) → Prop) [DecidablePred q]
+    (hPq : ∀ f, P (ofCode b₀ f) ↔ ∀ i ∈ S, q (f i)) :
+    (m + m * Q + Q) ^ #S * ∑ σ ∈ (blockValidFinset b₀ r m).filter P, blockWeight Q σ =
+      (∑ c : Option (Fin m × Bool), if q c then codeWeight Q c else 0) ^ #S *
+        (m + m * Q + Q) ^ r := by
+  have hmem (f : Fin r → Option (Fin m × Bool)) : ofCode b₀ f ∈ blockValidFinset b₀ r m :=
+    mem_blockValidFinset.2 fun i => by
+      rcases h : f i with _ | ⟨k, a⟩
+      · exact ⟨⟨0, hm⟩, fun _ _ => by simp [ofCode, singleBlock, h]⟩
+      · exact ⟨k, fun j hj => by simp [ofCode, singleBlock, h, Function.update_of_ne hj]⟩
+  have hsurj (σ : PartialAssignment (Fin r × Fin m)) (hσ : σ ∈ blockValidFinset b₀ r m) :
+      ∃ f, ∃ (_ : f ∈ (univ : Finset (Fin r → Option (Fin m × Bool)))), ofCode b₀ f = σ := by
+    have hrow (i : Fin r) : ∃ c, ∀ j : Fin m, singleBlock b₀ c j = σ (i, j) := by
+      obtain ⟨k, hk⟩ := mem_blockValidFinset.1 hσ i
+      cases hval : σ (i, k) with
+      | none => exact ⟨some (k, true), fun j => by
+          by_cases hj : j = k <;> simp [singleBlock, hj, hval, hk]⟩
+      | some c =>
+        by_cases hc : c = b₀
+        · exact ⟨none, fun j => by grind [singleBlock]⟩
+        · exact ⟨some (k, false), fun j => by
+            by_cases hj : j = k
+            · subst hj
+              cases b₀ <;> cases c <;> simp [singleBlock, hval] at hc ⊢
+            · simp [singleBlock, Function.update_of_ne hj, hk j hj]⟩
+    exact ⟨fun i => (hrow i).choose, mem_univ _, funext fun p => (hrow p.1).choose_spec p.2⟩
+  have hw (f : Fin r → Option (Fin m × Bool)) :
+      blockWeight Q (ofCode b₀ f) = ∏ i : Fin r, codeWeight Q (f i) := by
+    rw [blockWeight, (mem_blockValidFinset.1 (hmem f)).card_free_eq_card_alive,
+      show (∏ i : Fin r, codeWeight Q (f i)) = ∏ i : Fin r, if (f i).any Prod.snd then 1 else Q from
+        prod_congr rfl fun i _ => by rcases f i with _ | ⟨_, _ | _⟩ <;> rfl,
+      prod_ite, prod_const_one, one_mul, prod_const,
+      filter_congr fun i _ => isAliveBlock_ofCode f i]
+    have hc := card_filter_add_card_filter_not (s := (univ : Finset (Fin r)))
+      (fun i => (f i).any Prod.snd = true)
+    simp only [card_univ, Fintype.card_fin] at hc
+    exact congrArg (Q ^ ·) (by omega)
+  have hsum : ∑ σ ∈ (blockValidFinset b₀ r m).filter P, blockWeight Q σ =
+      ∏ i : Fin r, if i ∈ S then ∑ c, if q c then codeWeight Q c else 0 else m + m * Q + Q := by
+    rw [sum_filter]
+    trans ∑ f : Fin r → Option (Fin m × Bool),
+        if ∀ i ∈ S, q (f i) then ∏ i, codeWeight Q (f i) else 0
+    · refine (sum_bij (s := (univ : Finset (Fin r → Option (Fin m × Bool))))
+        (fun f _ => ofCode b₀ f) (fun f _ => hmem f)
+        (fun _ _ _ _ h => funext fun i =>
+          singleBlock_injective b₀ (funext fun j => congrFun h (i, j)))
+        hsurj fun f _ => by simp only [hPq f, hw f]).symm
+    · trans ∏ i : Fin r, ∑ c : Option (Fin m × Bool),
+          if i ∈ S → q c then codeWeight Q c else 0
+      · rw [Fintype.prod_sum]
+        refine sum_congr rfl fun f _ => ?_
+        split_ifs with h
+        · exact (prod_congr rfl fun i _ => by simp only [eq_true (h i), ↓reduceIte]).symm
+        · push Not at h
+          obtain ⟨i, hiS, hqi⟩ := h
+          exact (prod_eq_zero (mem_univ i) (by simp only [hiS, true_implies, hqi, ↓reduceIte])).symm
+      · exact prod_congr rfl fun i _ => by
+          by_cases hi : i ∈ S <;>
+            simp only [hi, true_implies, false_implies, ↓reduceIte, sum_codeWeight]
+  rw [hsum, prod_ite, prod_const, prod_const]
+  have hcardS : #{i ∈ (univ : Finset (Fin r)) | i ∈ S} = #S := by simp
+  rw [hcardS, mul_left_comm, ← pow_add, ← hcardS, card_filter_add_card_filter_not, card_univ,
+    Fintype.card_fin]
 
 /-- **Partition function of the block-projection distribution**: the total weight of all
 block-valid partial assignments on `Fin r × Fin m` is `(m + m * Q + Q) ^ r`. -/
 theorem sum_blockWeight_blockValidFinset {r m Q : ℕ} (b₀ : Bool) (hm : 1 ≤ m) :
     ∑ σ ∈ blockValidFinset b₀ r m, blockWeight Q σ = (m + m * Q + Q) ^ r := by
-  have hfilt : (blockValidFinset b₀ r m).filter
-      (fun σ => ∀ i : Fin r, (fun j => σ (i, j)) ∈ singleValidFinset b₀ m) =
-      blockValidFinset b₀ r m := by
-    ext σ
-    simp only [mem_filter, mem_blockValidFinset, singleValidFinset, mem_univ, true_and,
-      IsBlockValid, SingleValid, and_self]
-  rw [← hfilt, sum_blockWeight_pi _ (fun _ => Subset.rfl)]
-  simp only [sum_singleWeight b₀ hm, prod_const, card_univ, Fintype.card_fin]
-
-/-- Exact weight of the event that a fixed block `i₀` is all-neutral. -/
-private theorem sum_blockWeight_allNeutral_eq {r m Q : ℕ} (b₀ : Bool) (hm : 1 ≤ m) (i₀ : Fin r) :
-    (m + m * Q + Q) *
-        ∑ σ ∈ (blockValidFinset b₀ r m).filter (fun σ => IsAllNeutral b₀ σ i₀),
-          blockWeight Q σ =
-      Q * (m + m * Q + Q) ^ r := by
-  let P : Fin r → Finset (PartialAssignment (Fin m)) :=
-    fun i => if i = i₀ then {singleNeutral b₀} else singleValidFinset b₀ m
-  have hPsub : ∀ i, P i ⊆ singleValidFinset b₀ m := fun i => by
-    dsimp only [P]
-    split_ifs
-    · intro τ hτ
-      rw [mem_singleton.1 hτ]
-      exact mem_filter.2 ⟨mem_univ _, ⟨0, hm⟩, fun _ _ => rfl⟩
-    · exact Subset.rfl
-  have hBeq : (blockValidFinset b₀ r m).filter (fun σ => IsAllNeutral b₀ σ i₀) =
-      (blockValidFinset b₀ r m).filter (fun σ => ∀ i, (fun j => σ (i, j)) ∈ P i) := by
-    ext σ
-    simp only [mem_filter, mem_blockValidFinset]
-    refine and_congr_right fun hval => ⟨fun hneut i => ?_, fun hall j => ?_⟩
-    · dsimp only [P]
-      split_ifs with hi
-      · subst hi
-        exact mem_singleton.2 (funext hneut)
-      · exact mem_filter.2 ⟨mem_univ _, hval i⟩
-    · have hi₀ := hall i₀
-      simp only [P, ↓reduceIte, mem_singleton] at hi₀
-      exact congrFun hi₀ j
-  rw [hBeq, sum_blockWeight_pi P hPsub, ← mul_prod_erase univ _ (mem_univ i₀)]
-  have hi₀_term : ∑ τ ∈ P i₀, singleWeight Q τ = Q := by
-    simp only [P, ↓reduceIte, sum_singleton, singleWeight, singleNeutral,
-      Option.some_ne_none, exists_false, ↓reduceIte]
-  have herase : ∏ i ∈ univ.erase i₀, ∑ τ ∈ P i, singleWeight Q τ =
-      (m + m * Q + Q) ^ (r - 1) := by
-    have hcongr : ∏ i ∈ univ.erase i₀, ∑ τ ∈ P i, singleWeight Q τ =
-        ∏ _i ∈ univ.erase i₀, (m + m * Q + Q) := by
-      refine prod_congr rfl fun i hi => ?_
-      have hne : i ≠ i₀ := (mem_erase.1 hi).1
-      simp only [P, hne, ↓reduceIte, sum_singleWeight b₀ hm]
-    rw [hcongr, prod_const, card_erase_of_mem (mem_univ i₀), card_univ, Fintype.card_fin]
-  rw [hi₀_term, herase]
-  have hr1 : 1 ≤ r := Nat.pos_of_ne_zero (Fin.pos i₀).ne'
-  have hpow : (m + m * Q + Q) * (m + m * Q + Q) ^ (r - 1) = (m + m * Q + Q) ^ r := by
-    rw [← pow_succ', Nat.sub_add_cancel hr1]
-  calc (m + m * Q + Q) * (Q * (m + m * Q + Q) ^ (r - 1))
-      = Q * ((m + m * Q + Q) * (m + m * Q + Q) ^ (r - 1)) := by ring
-    _ = Q * (m + m * Q + Q) ^ r := by rw [hpow]
-
-/-- Weight bound for the bad event that some block is all-neutral. -/
-private theorem sum_blockWeight_exists_allNeutral_le {r m Q : ℕ} (b₀ : Bool) (hm : 1 ≤ m) :
-    (m + m * Q + Q) *
-        ∑ σ ∈ (blockValidFinset b₀ r m).filter (fun σ => ∃ i : Fin r, IsAllNeutral b₀ σ i),
-          blockWeight Q σ ≤
-      r * Q * (m + m * Q + Q) ^ r := by
-  have h := mul_sum_filter_exists_le (blockValidFinset b₀ r m)
-    (fun i σ => IsAllNeutral b₀ σ i) (blockWeight Q) (m + m * Q + Q)
-    (Q * (m + m * Q + Q) ^ r) fun i => (sum_blockWeight_allNeutral_eq b₀ hm i).le
-  simpa only [Fintype.card_fin, mul_assoc] using h
-
-/-- Exact weight of the event that a fixed group `S` of `g` blocks has no alive block. -/
-private theorem sum_blockWeight_dead_group_eq {r m Q g : ℕ} (b₀ : Bool) (hm : 1 ≤ m)
-    {S : Finset (Fin r)} (hS : #S = g) :
-    (m + m * Q + Q) ^ g *
-        ∑ σ ∈ (blockValidFinset b₀ r m).filter (fun σ => ∀ i ∈ S, ¬ IsAliveBlock σ i),
-          blockWeight Q σ =
-      ((m + 1) * Q) ^ g * (m + m * Q + Q) ^ r := by
-  let P : Fin r → Finset (PartialAssignment (Fin m)) := fun i =>
-    if i ∈ S then (singleValidFinset b₀ m).filter (fun τ => ¬ ∃ j : Fin m, τ j = none)
-    else singleValidFinset b₀ m
-  have hPsub : ∀ i, P i ⊆ singleValidFinset b₀ m := fun i => by
-    dsimp only [P]
-    split_ifs
-    · exact filter_subset _ _
-    · exact Subset.rfl
-  have hBeq : (blockValidFinset b₀ r m).filter (fun σ => ∀ i ∈ S, ¬ IsAliveBlock σ i) =
-      (blockValidFinset b₀ r m).filter (fun σ => ∀ i, (fun j => σ (i, j)) ∈ P i) := by
-    ext σ
-    simp only [mem_filter, mem_blockValidFinset]
-    refine and_congr_right fun hval => ⟨fun hdead i => ?_, fun hall i hi => ?_⟩
-    · dsimp only [P]
-      split_ifs with hi
-      · exact mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, hval i⟩, hdead i hi⟩
-      · exact mem_filter.2 ⟨mem_univ _, hval i⟩
-    · have hmem := hall i
-      simp only [P, hi, ↓reduceIte, mem_filter] at hmem
-      exact hmem.2
-  rw [hBeq, sum_blockWeight_pi P hPsub]
-  have hcongr : ∏ i : Fin r, ∑ τ ∈ P i, singleWeight Q τ =
-      ∏ i : Fin r, if i ∈ S then (m + 1) * Q else (m + m * Q + Q) := by
-    refine prod_congr rfl fun i _ => ?_
-    dsimp only [P]
-    split_ifs
-    · exact sum_singleWeight_not_alive b₀ hm
-    · exact sum_singleWeight b₀ hm
-  rw [hcongr, prod_ite, prod_const, prod_const]
-  have hcard1 : #{i ∈ (univ : Finset (Fin r)) | i ∈ S} = g := by
-    have h : {i ∈ (univ : Finset (Fin r)) | i ∈ S} = S := by
-      ext i
-      simp only [mem_filter, mem_univ, true_and]
-    rw [h, hS]
-  have hcard2 : #{i ∈ (univ : Finset (Fin r)) | i ∉ S} = r - g := by
-    have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin r))) (· ∈ S)
-    rw [hcard1, card_univ, Fintype.card_fin] at h
-    omega
-  rw [hcard1, hcard2]
-  have hgr : g ≤ r := by
-    rw [← hS]
-    exact (card_le_univ S).trans (by simp only [Fintype.card_fin, le_refl])
-  have hpow : (m + m * Q + Q) ^ g * (m + m * Q + Q) ^ (r - g) = (m + m * Q + Q) ^ r := by
-    rw [← pow_add, Nat.add_sub_of_le hgr]
-  calc (m + m * Q + Q) ^ g * (((m + 1) * Q) ^ g * (m + m * Q + Q) ^ (r - g))
-      = ((m + 1) * Q) ^ g * ((m + m * Q + Q) ^ g * (m + m * Q + Q) ^ (r - g)) := by ring
-    _ = ((m + 1) * Q) ^ g * (m + m * Q + Q) ^ r := by rw [hpow]
-
-/-- Weight bound for the bad event that some group `G a` of size `g` has no alive block. -/
-private theorem sum_blockWeight_exists_dead_group_le {r m Q R g : ℕ} (b₀ : Bool) (hm : 1 ≤ m)
-    {G : Fin R → Finset (Fin r)} (hG : ∀ a, #(G a) = g) :
-    (m + m * Q + Q) ^ g *
-        ∑ σ ∈ (blockValidFinset b₀ r m).filter
-            (fun σ => ∃ a : Fin R, ∀ i ∈ G a, ¬ IsAliveBlock σ i),
-          blockWeight Q σ ≤
-      R * ((m + 1) * Q) ^ g * (m + m * Q + Q) ^ r := by
-  have h := mul_sum_filter_exists_le (blockValidFinset b₀ r m)
-    (fun a σ => ∀ i ∈ G a, ¬ IsAliveBlock σ i) (blockWeight Q) ((m + m * Q + Q) ^ g)
-    (((m + 1) * Q) ^ g * (m + m * Q + Q) ^ r)
-    fun a => (sum_blockWeight_dead_group_eq b₀ hm (hG a)).le
-  simpa only [Fintype.card_fin, mul_assoc] using h
-
-/-- Elementary binomial inequality: for `1 ≤ m` and `1 ≤ Q`, raising `(m + 1) * Q` divided by
-`m + m * Q + Q` to the `2 * Q * b`-th power decays by at least `2 ^ (-b)`. -/
-private theorem two_pow_mul_pow_le_pow {m Q : ℕ} (hm : 1 ≤ m) (hQ : 1 ≤ Q) (b : ℕ) :
-    2 ^ b * ((m + 1) * Q) ^ (2 * Q * b) ≤ (m + m * Q + Q) ^ (2 * Q * b) := by
-  have hbase : 2 * ((m + 1) * Q) ^ (2 * Q) ≤ (m + m * Q + Q) ^ (2 * Q) := by
-    set A := (m + 1) * Q
-    set B := m
-    set N := 2 * Q
-    have hAB : m + m * Q + Q = A + B := by
-      dsimp only [A, B]
-      ring
-    rw [hAB, add_pow]
-    have hN : 1 ≤ N := by omega
-    have hmem1 : N - 1 ∈ range (N + 1) := mem_range.2 (by omega)
-    have hmem2 : N ∈ range (N + 1) := mem_range.2 (by omega)
-    have hne : N - 1 ≠ N := by omega
-    have hsum := add_le_sum (f := fun i => A ^ i * B ^ (N - i) * N.choose i)
-      (fun _ _ => Nat.zero_le _) hmem1 hmem2 hne
-    have hsub : N - (N - 1) = 1 := by omega
-    have hchoose : N.choose (N - 1) = N := by
-      have := Nat.choose_symm (n := N) (k := 1) hN
-      rw [Nat.choose_one_right] at this
-      exact this
-    have hterm1 : A ^ N ≤ A ^ (N - 1) * B ^ (N - (N - 1)) * N.choose (N - 1) := by
-      rw [hsub, pow_one, hchoose]
-      have hA_le : A ≤ B * N := by
-        dsimp only [A, B, N]
-        have : m + 1 ≤ 2 * m := by omega
-        calc (m + 1) * Q ≤ (2 * m) * Q := Nat.mul_le_mul_right Q this
-          _ = m * (2 * Q) := by ring
-      calc A ^ N = A ^ (N - 1) * A := by rw [← pow_succ, Nat.sub_add_cancel hN]
-        _ ≤ A ^ (N - 1) * (B * N) := Nat.mul_le_mul_left _ hA_le
-        _ = A ^ (N - 1) * B * N := by ring
-    have hterm2 : A ^ N = A ^ N * B ^ (N - N) * N.choose N := by
-      simp only [Nat.sub_self, pow_zero, mul_one, Nat.choose_self]
-    calc 2 * A ^ N = A ^ N + A ^ N := by ring
-      _ ≤ A ^ (N - 1) * B ^ (N - (N - 1)) * N.choose (N - 1) +
-            A ^ N * B ^ (N - N) * N.choose N := Nat.add_le_add hterm1 hterm2.le
-      _ ≤ ∑ i ∈ range (N + 1), A ^ i * B ^ (N - i) * N.choose i := hsum
-  calc 2 ^ b * ((m + 1) * Q) ^ (2 * Q * b)
-      = 2 ^ b * (((m + 1) * Q) ^ (2 * Q)) ^ b := by rw [pow_mul]
-    _ = (2 * ((m + 1) * Q) ^ (2 * Q)) ^ b := (mul_pow _ _ _).symm
-    _ ≤ ((m + m * Q + Q) ^ (2 * Q)) ^ b := Nat.pow_le_pow_left hbase b
-    _ = (m + m * Q + Q) ^ (2 * Q * b) := by rw [← pow_mul]
+  simpa only [card_empty, pow_zero, one_mul, filter_true] using
+    sum_blockWeight_subset_eq (Q := Q) b₀ hm (∅ : Finset (Fin r)) (fun _ => True) (fun _ => True)
+      fun _ => by simp
 
 /-! ### Lifting block restrictions along an embedding -/
 
@@ -649,13 +367,11 @@ theorem liftBlock_apply_notMem {n r m : ℕ} (ρ : PartialAssignment (Fin n))
 theorem extends_liftBlock {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
     {emb : Fin r × Fin m ↪ Fin n} (hsub : ∀ ij, emb ij ∈ ρ.free)
     (σ : PartialAssignment (Fin r × Fin m)) :
-    (liftBlock ρ emb σ).Extends ρ := by
-  intro i b hi
+    (liftBlock ρ emb σ).Extends ρ := fun i b hi => by
   by_cases h : ∃ ij, emb ij = i
   · obtain ⟨ij, rfl⟩ := h
-    have hfree := PartialAssignment.mem_free.1 (hsub ij)
-    rw [hfree] at hi
-    cases hi
+    have := PartialAssignment.mem_free.1 (hsub ij)
+    grind
   · rw [liftBlock_apply_notMem ρ emb σ (not_exists.1 h), hi]
 
 /-- When `emb` surjects onto `ρ.free`, the free coordinates of `liftBlock ρ emb σ` are exactly the
@@ -666,18 +382,13 @@ theorem free_liftBlock {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
     (liftBlock ρ emb σ).free = σ.free.image emb := by
   ext i
   simp only [PartialAssignment.mem_free, mem_image]
-  constructor
-  · intro hi
-    by_cases h : ∃ ij, emb ij = i
-    · obtain ⟨ij, rfl⟩ := h
-      rw [liftBlock_apply_emb] at hi
-      exact ⟨ij, hi, rfl⟩
-    · rw [liftBlock_apply_notMem ρ emb σ (not_exists.1 h)] at hi
-      have himem : i ∈ univ.image emb := hfree ▸ PartialAssignment.mem_free.2 hi
-      obtain ⟨ij, -, hij⟩ := mem_image.1 himem
-      exact absurd ⟨ij, hij⟩ h
-  · rintro ⟨ij, hij, rfl⟩
-    rw [liftBlock_apply_emb, hij]
+  by_cases h : ∃ ij, emb ij = i
+  · obtain ⟨ij, rfl⟩ := h
+    simp [emb.injective.eq_iff]
+  · rw [liftBlock_apply_notMem ρ emb σ (not_exists.1 h)]
+    refine ⟨fun hi => ?_, fun ⟨ij, _, hij⟩ => absurd ⟨ij, hij⟩ h⟩
+    have ⟨ij, _, hij⟩ := mem_image.1 (hfree ▸ PartialAssignment.mem_free.2 hi)
+    exact absurd ⟨ij, hij⟩ h
 
 /-- Filling `liftBlock ρ emb σ` with `y` agrees at `emb ij` with filling `σ` with `y ∘ emb`. -/
 theorem fill_liftBlock_apply_emb {n r m : ℕ} (ρ : PartialAssignment (Fin n))
@@ -695,20 +406,13 @@ private noncomputable def pullbackLit {n r m : ℕ} (emb : Fin r × Fin m ↪ Fi
 private theorem pullbackLit_eq_some_iff {n r m : ℕ} {emb : Fin r × Fin m ↪ Fin n}
     {l : Fin n × Bool} {l' : (Fin r × Fin m) × Bool} :
     pullbackLit emb l = some l' ↔ emb l'.1 = l.1 ∧ l'.2 = l.2 := by
-  constructor
-  · intro h
-    by_cases hex : ∃ ij, emb ij = l.1
-    · obtain ⟨ij, hij⟩ := hex
-      have hval : pullbackLit emb l = some (ij, l.2) := by
-        rw [pullbackLit, ← hij, emb.injective.extend_apply]
-      rw [hval] at h
-      injection h with hl
-      rw [← hl]
-      exact ⟨hij, rfl⟩
-    · rw [pullbackLit, Function.extend_apply' _ _ _ hex] at h
-      cases h
-  · rintro ⟨hfst, hsnd⟩
-    rw [pullbackLit, ← hfst, emb.injective.extend_apply, ← hsnd]
+  by_cases hex : ∃ ij, emb ij = l.1
+  · obtain ⟨ij, hij⟩ := hex
+    rw [pullbackLit, ← hij, emb.injective.extend_apply]
+    simp only [Option.some.injEq, Prod.ext_iff, emb.injective.eq_iff]
+    grind
+  · rw [pullbackLit, Function.extend_apply' _ _ _ hex]
+    grind
 
 /-- Pull back a term on `Fin n` to `Fin r × Fin m` under `ρ` and `emb`, dropping terms already
 falsified by `ρ` and erasing literals already satisfied by `ρ`. -/
@@ -721,42 +425,6 @@ private noncomputable def pullbackDNF {n r m : ℕ} (ρ : PartialAssignment (Fin
     (emb : Fin r × Fin m ↪ Fin n) (D : DNF (Fin n)) : DNF (Fin r × Fin m) :=
   D.filterMap (pullbackTerm ρ emb)
 
-private theorem pullbackTerm_length_le {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
-    {emb : Fin r × Fin m ↪ Fin n} {t : Term (Fin n)} {t' : Term (Fin r × Fin m)}
-    (ht' : pullbackTerm ρ emb t = some t') : t'.length ≤ t.length := by
-  unfold pullbackTerm at ht'
-  split_ifs at ht'
-  injection ht' with h
-  rw [← h]
-  exact List.length_filterMap_le _ _
-
-private theorem pullbackTerm_nodup {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
-    {emb : Fin r × Fin m ↪ Fin n} {t : Term (Fin n)} {t' : Term (Fin r × Fin m)}
-    (hnd : (t.map Prod.fst).Nodup) (ht' : pullbackTerm ρ emb t = some t') :
-    (t'.map Prod.fst).Nodup := by
-  unfold pullbackTerm at ht'
-  split_ifs at ht' with hfals
-  clear hfals
-  injection ht' with h
-  subst h
-  induction t with
-  | nil => simp only [List.filterMap_nil, List.map_nil, List.nodup_nil]
-  | cons l ts ih =>
-    obtain ⟨hl_notmem, hts_nd⟩ := List.nodup_cons.1 hnd
-    cases hlit : pullbackLit emb l with
-    | none =>
-      simp only [List.filterMap_cons, hlit]
-      exact ih hts_nd
-    | some l₁ =>
-      simp only [List.filterMap_cons, hlit, List.map_cons, List.nodup_cons]
-      refine ⟨?_, ih hts_nd⟩
-      intro hmem
-      obtain ⟨l', hl', hl'fst⟩ := List.mem_map.1 hmem
-      obtain ⟨l₀, hl₀, hl₀map⟩ := List.mem_filterMap.1 hl'
-      have h1 := (pullbackLit_eq_some_iff.1 hlit).1
-      have h0 := (pullbackLit_eq_some_iff.1 hl₀map).1
-      exact hl_notmem (List.mem_map.2 ⟨l₀, hl₀, by rw [← h0, hl'fst, h1]⟩)
-
 private theorem eval_pullbackTerm_iff {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
     {emb : Fin r × Fin m ↪ Fin n} (hfree : ρ.free = univ.image emb)
     {t : Term (Fin n)} {t' : Term (Fin r × Fin m)} (ht' : pullbackTerm ρ emb t = some t')
@@ -766,147 +434,30 @@ private theorem eval_pullbackTerm_iff {n r m : ℕ} {ρ : PartialAssignment (Fin
     extends_liftBlock (fun ij => hfree ▸ mem_image_of_mem emb (mem_univ ij)) σ
   unfold pullbackTerm at ht'
   split_ifs at ht' with hfals
-  injection ht' with ht'eq
-  rw [Term.eval_eq_true_iff, Term.eval_eq_true_iff]
-  constructor
-  · intro ht'eval l hl
-    by_cases h : ∃ ij, emb ij = l.1
-    · obtain ⟨ij, hij⟩ := h
-      have hl' : (ij, l.2) ∈ t' :=
-        ht'eq ▸ List.mem_filterMap.2 ⟨l, hl, pullbackLit_eq_some_iff.2 ⟨hij, rfl⟩⟩
-      rw [← hij, fill_liftBlock_apply_emb]
-      exact ht'eval (ij, l.2) hl'
-    · have hnotfree : l.1 ∉ ρ.free := by
-        rw [hfree]
-        intro hmem
-        obtain ⟨ij, -, hij⟩ := mem_image.1 hmem
-        exact h ⟨ij, hij⟩
-      cases hρ : ρ l.1 with
-      | none => exact absurd (PartialAssignment.mem_free.2 hρ) hnotfree
-      | some c =>
-        rw [PartialAssignment.fill_of_eq_some (hext l.1 c hρ)]
-        by_contra hne
-        have hcn : c = !l.2 := by
-          revert hne
-          cases c <;> cases l.2 <;> decide
-        exact hfals ⟨l, hl, hcn ▸ hρ⟩
-  · intro hteval l' hl'
-    obtain ⟨l, hl, hlmap⟩ := List.mem_filterMap.1 (ht'eq ▸ hl')
-    obtain ⟨hfst, hsnd⟩ := pullbackLit_eq_some_iff.1 hlmap
-    rw [hsnd, ← fill_liftBlock_apply_emb, hfst]
-    exact hteval l hl
-
-private theorem eval_pullbackDNF {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
-    {emb : Fin r × Fin m ↪ Fin n} (hfree : ρ.free = univ.image emb)
-    (D : DNF (Fin n)) (σ : PartialAssignment (Fin r × Fin m)) (y : BitString n) :
-    DNF.eval (σ.fill (y ∘ emb)) (pullbackDNF ρ emb D) =
-      DNF.eval ((liftBlock ρ emb σ).fill y) D := by
-  have hext : (liftBlock ρ emb σ).Extends ρ :=
-    extends_liftBlock (fun ij => hfree ▸ mem_image_of_mem emb (mem_univ ij)) σ
-  rw [Bool.eq_iff_iff, DNF.eval_eq_true_iff, DNF.eval_eq_true_iff]
-  constructor
-  · rintro ⟨t', ht', ht'eval⟩
-    obtain ⟨t, ht, htmap⟩ := List.mem_filterMap.1 ht'
-    exact ⟨t, ht, (eval_pullbackTerm_iff hfree htmap σ y).1 ht'eval⟩
-  · rintro ⟨t, ht, hteval⟩
-    have hnotfals : ¬ t.FalsifiedBy ρ := fun hfals => by
-      have hfalse := Term.eval_fill_of_falsifiedBy (hfals.mono hext) y
-      rw [hteval] at hfalse
-      exact Bool.noConfusion hfalse
-    have htmap : pullbackTerm ρ emb t = some (t.filterMap (pullbackLit emb)) := by
-      simp only [pullbackTerm, hnotfals, ↓reduceIte]
-    exact ⟨t.filterMap (pullbackLit emb), List.mem_filterMap.2 ⟨t, ht, htmap⟩,
-      (eval_pullbackTerm_iff hfree htmap σ y).2 hteval⟩
-
-private theorem complexity_liftBlock_le {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
-    {emb : Fin r × Fin m ↪ Fin n} (hfree : ρ.free = univ.image emb)
-    (D : DNF (Fin n)) (σ : PartialAssignment (Fin r × Fin m)) :
-    DecisionTree.complexity (fun y => DNF.eval ((liftBlock ρ emb σ).fill y) D) ≤
-      DecisionTree.complexity (fun z => DNF.eval (σ.fill z) (pullbackDNF ρ emb D)) := by
-  obtain ⟨t, ht, hd⟩ :=
-    exists_computes_depth_eq_complexity (fun z => DNF.eval (σ.fill z) (pullbackDNF ρ emb D))
-  refine (complexity_le_depth (t := t.mapQueries emb) fun y => ?_).trans
-    ((depth_mapQueries emb t).symm ▸ hd.le)
-  rw [eval_mapQueries, ht (y ∘ emb)]
-  exact eval_pullbackDNF hfree D σ y
+  obtain rfl := Option.some.inj ht'
+  simp only [Term.eval_eq_true_iff, List.mem_filterMap, pullbackLit_eq_some_iff]
+  refine ⟨fun ht'eval l hl => ?_, fun hteval ⟨ij, b⟩ ⟨l, hl, hfst, hsnd⟩ =>
+    hsnd ▸ (fill_liftBlock_apply_emb ρ emb σ y ij).symm ▸ hfst ▸ hteval l hl⟩
+  by_cases h : ∃ ij, emb ij = l.1
+  · obtain ⟨ij, hij⟩ := h
+    exact (hij ▸ fill_liftBlock_apply_emb ρ emb σ y ij).symm ▸ ht'eval (ij, l.2) ⟨l, hl, hij, rfl⟩
+  · cases hρ : ρ l.1 with
+    | none =>
+      obtain ⟨ij, _, hij⟩ := mem_image.1 (hfree ▸ PartialAssignment.mem_free.2 hρ)
+      exact absurd ⟨ij, hij⟩ h
+    | some c =>
+      rw [PartialAssignment.fill_of_eq_some (hext l.1 c hρ)]
+      by_contra hne
+      have hcn : c = !l.2 := by
+        revert hne
+        cases c <;> cases l.2 <;> decide
+      exact hfals ⟨l, hl, hcn ▸ hρ⟩
 
 /-! ### Properties of Razborov's encoding and the block-projection switching lemma -/
 
 /-- The finite set of Razborov path codes of length `s` over term width `k`. -/
 private def codeFinset (k s : ℕ) : Finset (List (ℕ × Bool × Bool)) :=
   (Fintype.piFinset fun _ : Fin s => range k ×ˢ (univ : Finset (Bool × Bool))).image List.ofFn
-
-private theorem card_codeFinset_le (k s : ℕ) : #(codeFinset k s) ≤ (4 * k) ^ s :=
-  card_image_le.trans (by
-    simp only [Fintype.card_piFinset, card_product, card_range, card_univ, Fintype.card_prod,
-      Fintype.card_bool, prod_const, Fintype.card_fin]
-    have h4k : k * (2 * 2) = 4 * k := by ring
-    rw [h4k])
-
-private theorem mem_codeFinset_of_length_eq {k s : ℕ} {c : List (ℕ × Bool × Bool)}
-    (hc : c.length = s) (hk : ∀ e ∈ c, e.1 < k) : c ∈ codeFinset k s := by
-  subst hc
-  refine mem_image.2 ⟨fun i => c[i], Fintype.mem_piFinset.2 fun i => ?_, List.ofFn_getElem⟩
-  exact mem_product.2 ⟨mem_range.2 (hk _ (List.getElem_mem _)), mem_univ _⟩
-
-/-- Weighted sum bound via decoding: if every `a ∈ s` has a preimage `b ∈ t` under `dec` carrying
-the same weight, then `∑ a ∈ s, w₁ a ≤ ∑ b ∈ t, w₂ b`. -/
-private theorem sum_le_sum_of_exists_decode {α β : Type*} {s : Finset α} {t : Finset β}
-    (dec : β → α) (w₁ : α → ℕ) (w₂ : β → ℕ)
-    (h : ∀ a ∈ s, ∃ b ∈ t, dec b = a ∧ w₁ a = w₂ b) :
-    ∑ a ∈ s, w₁ a ≤ ∑ b ∈ t, w₂ b := by
-  classical
-  induction s using Finset.induction_on generalizing t with
-  | empty => simp only [sum_empty, Nat.zero_le]
-  | insert a s ha ih =>
-    obtain ⟨b, hbt, hdec, hw⟩ := h a (mem_insert_self a s)
-    rw [sum_insert ha, hw, ← add_sum_erase t w₂ hbt]
-    refine Nat.add_le_add_left (ih fun a' ha' => ?_) _
-    obtain ⟨b', hb't, hb'dec, hb'w⟩ := h a' (mem_insert_of_mem ha')
-    refine ⟨b', mem_erase.2 ⟨?_, hb't⟩, hb'dec, hb'w⟩
-    intro heq
-    exact ha (by
-      rw [← hdec, ← heq, hb'dec]
-      exact ha')
-
-/-- Degenerate `m = 0` case of `pow_mul_sum_blockWeight_dnf_le`. -/
-private theorem pow_mul_sum_blockWeight_dnf_le_zero {r k s Q : ℕ} (b₀ : Bool)
-    (F : DNF (Fin r × Fin 0)) :
-    Q ^ s * ∑ σ ∈ (blockValidFinset b₀ r 0).filter
-        (fun σ => s ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F),
-          blockWeight Q σ ≤
-      (4 * k) ^ s * (0 + 0 * Q + Q) ^ r := by
-  cases r with
-  | zero =>
-    cases s with
-    | zero =>
-      simp only [pow_zero, one_mul, mul_one]
-      have hsub : (blockValidFinset b₀ 0 0).filter
-          (fun σ => 0 ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F) ⊆ univ :=
-        subset_univ _
-      refine (sum_le_sum_of_subset hsub).trans ?_
-      have hcard : #(univ : Finset (PartialAssignment (Fin 0 × Fin 0))) = 1 := by
-        rw [card_univ, Fintype.card_eq_one_iff]
-        exact ⟨fun p => p.1.elim0, fun f => funext fun p => p.1.elim0⟩
-      simp only [blockWeight, Nat.zero_sub, pow_zero, sum_const, hcard, smul_eq_mul, mul_one,
-        le_refl]
-    | succ s =>
-      have hempty : (blockValidFinset b₀ 0 0).filter
-          (fun σ => s + 1 ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F) = ∅ := by
-        refine filter_eq_empty_iff.2 fun σ _ hle => ?_
-        have hcomp : DecisionTree.complexity (fun x => DNF.eval (σ.fill x) F) = 0 :=
-          Nat.le_zero.1 <| complexity_le_depth (t := .leaf (DNF.eval (σ.fill fun p => p.1.elim0) F))
-            fun x => congrArg (fun z => DNF.eval (σ.fill z) F) (funext fun p => p.1.elim0)
-        omega
-      rw [hempty, sum_empty, mul_zero]
-      exact Nat.zero_le _
-  | succ r =>
-    have hempty : blockValidFinset b₀ (r + 1) 0 = ∅ := by
-      refine filter_eq_empty_iff.2 fun _ _ h => ?_
-      obtain ⟨k, _⟩ := h 0
-      exact k.elim0
-    rw [hempty, filter_empty, sum_empty, mul_zero]
-    exact Nat.zero_le _
 
 /-- **Block-projection switching lemma** (weighted counting version). If every term of a DNF `F`
 on `Fin r × Fin m` has at most `k` literals and reads each variable once, then the weighted sum of
@@ -921,44 +472,71 @@ theorem pow_mul_sum_blockWeight_dnf_le {r m k s Q : ℕ} (b₀ : Bool)
           blockWeight Q σ ≤
       (4 * k) ^ s * (m + m * Q + Q) ^ r := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · exact pow_mul_sum_blockWeight_dnf_le_zero b₀ F
-  rw [mul_sum]
-  have hdec : ∑ σ ∈ (blockValidFinset b₀ r m).filter
-        (fun σ => s ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F),
-          Q ^ s * blockWeight Q σ ≤
-      ∑ p ∈ Finset.product (blockValidFinset b₀ r m) (codeFinset k s), blockWeight Q p.1 := by
-    refine sum_le_sum_of_exists_decode
-      (s := (blockValidFinset b₀ r m).filter
-        (fun σ => s ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F))
-      (t := Finset.product (blockValidFinset b₀ r m) (codeFinset k s))
-      (fun p : PartialAssignment (Fin r × Fin m) × List (ℕ × Bool × Bool) => F.decode p.1 p.2)
-      (fun σ => Q ^ s * blockWeight Q σ) (fun p => blockWeight Q p.1) fun σ hσ => ?_
-    obtain ⟨hval, hdt⟩ := mem_filter.1 hσ
-    have hvalid := mem_blockValidFinset.1 hval
-    have hex : ∃ x, s ≤ F.pathLength σ x := by
-      by_contra! hlt
-      exact hdt.not_gt (DNF.complexity_lt_of_forall_pathLength_lt hlt)
-    obtain ⟨x, hpath⟩ := hex
-    refine ⟨F.encode s σ x, mem_product.2 ⟨?_, ?_⟩, DNF.decode_encode hnd hpath, ?_⟩
-    · exact mem_blockValidFinset.2 (hvalid.extends (DNF.encode_extends s σ x))
-    · exact mem_codeFinset_of_length_eq (DNF.length_encode hpath)
-        fun e he => DNF.fst_lt_of_mem_encode hk s σ x he
-    · have hfree_le : #σ.free ≤ r := hvalid.card_free_le
-      have hs_le_free : s ≤ #σ.free := hpath.trans (DNF.pathLength_le_card_free hnd σ x)
-      simp only [blockWeight, DNF.card_free_encode hnd hpath]
-      rw [← pow_add]
-      congr 1
-      omega
-  calc ∑ σ ∈ (blockValidFinset b₀ r m).filter
-          (fun σ => s ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F),
-            Q ^ s * blockWeight Q σ
-      ≤ ∑ p ∈ Finset.product (blockValidFinset b₀ r m) (codeFinset k s), blockWeight Q p.1 := hdec
-    _ = #(codeFinset k s) * ∑ θ ∈ blockValidFinset b₀ r m, blockWeight Q θ := by
-        change ∑ p ∈ blockValidFinset b₀ r m ×ˢ codeFinset k s, blockWeight Q p.1 = _
-        rw [sum_product]
-        simp only [sum_const, smul_eq_mul, ← mul_sum]
-    _ = #(codeFinset k s) * (m + m * Q + Q) ^ r := by rw [sum_blockWeight_blockValidFinset b₀ hm]
-    _ ≤ (4 * k) ^ s * (m + m * Q + Q) ^ r := Nat.mul_le_mul_right _ (card_codeFinset_le k s)
+  · by_cases hrs : r = 0 ∧ s = 0
+    · obtain ⟨rfl, rfl⟩ := hrs
+      simp only [pow_zero, one_mul, mul_one, blockWeight, Nat.zero_sub, sum_const, smul_eq_mul]
+      exact (card_le_univ _).trans_eq <| card_univ.trans <|
+        Fintype.card_eq_one_iff.2 ⟨fun p => p.1.elim0, fun f => funext fun p => p.1.elim0⟩
+    · have hemp : (blockValidFinset b₀ r 0).filter
+          (fun σ => s ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F) = ∅ :=
+        filter_eq_empty_iff.2 fun σ hσ hle => by
+          rcases Nat.eq_zero_or_pos r with rfl | hr
+          · have := complexity_le_depth (f := fun x => DNF.eval (σ.fill x) F)
+              (t := .leaf (DNF.eval (σ.fill fun p => p.1.elim0) F))
+              fun x => congrArg (fun z => DNF.eval (σ.fill z) F) (funext fun p => p.1.elim0)
+            simp only [DecisionTree.depth_leaf] at this
+            omega
+          · exact ((mem_blockValidFinset.1 hσ) ⟨0, hr⟩).choose.elim0
+      rw [hemp, sum_empty, mul_zero]
+      exact Nat.zero_le _
+  set bad := (blockValidFinset b₀ r m).filter
+    fun σ => s ≤ DecisionTree.complexity fun x => DNF.eval (σ.fill x) F
+  have hsum_decode : ∀ (A : Finset (PartialAssignment (Fin r × Fin m)))
+      (B : Finset (PartialAssignment (Fin r × Fin m) × List (ℕ × Bool × Bool))),
+      (∀ σ ∈ A, ∃ p ∈ B, F.decode p.1 p.2 = σ ∧ Q ^ s * blockWeight Q σ = blockWeight Q p.1) →
+      ∑ σ ∈ A, Q ^ s * blockWeight Q σ ≤ ∑ p ∈ B, blockWeight Q p.1 := by
+    classical
+    intro A
+    induction A using Finset.induction_on with
+    | empty => exact fun _ _ => sum_empty.trans_le (Nat.zero_le _)
+    | insert σ A hσA ih =>
+      intro B hB
+      obtain ⟨p, hpB, hdec, hwt⟩ := hB σ (mem_insert_self _ _)
+      rw [sum_insert hσA, hwt, ← add_sum_erase _ _ hpB]
+      exact Nat.add_le_add_left (ih (B.erase p) fun σ' hσ' =>
+        let ⟨p', hp'B, hdec', hwt'⟩ := hB σ' (mem_insert_of_mem hσ')
+        ⟨p', mem_erase.2 ⟨fun heq => hσA ((hdec.symm.trans (heq ▸ hdec')) ▸ hσ'), hp'B⟩,
+          hdec', hwt'⟩) _
+  calc Q ^ s * ∑ σ ∈ bad, blockWeight Q σ
+      = ∑ σ ∈ bad, Q ^ s * blockWeight Q σ := mul_sum ..
+    _ ≤ ∑ p ∈ blockValidFinset b₀ r m ×ˢ codeFinset k s, blockWeight Q p.1 := by
+          refine hsum_decode _ _ fun σ hσ => ?_
+          obtain ⟨x, hx⟩ : ∃ x, s ≤ F.pathLength σ x := by
+            by_contra! hlt
+            exact (mem_filter.1 hσ).2.not_gt (DNF.complexity_lt_of_forall_pathLength_lt hlt)
+          set p := F.encode s σ x
+          have hlen : p.2.length = s := DNF.length_encode hx
+          have hfr := (mem_blockValidFinset.1 (mem_filter.1 hσ).1).card_free_le
+          have hsfr := hx.trans (DNF.pathLength_le_card_free hnd σ x)
+          refine ⟨p, mem_product.2 ⟨mem_blockValidFinset.2
+              ((mem_blockValidFinset.1 (mem_filter.1 hσ).1).extends (DNF.encode_extends s σ x)),
+            mem_image.2 ⟨fun i => p.2[i.val]'(hlen.symm ▸ i.isLt), Fintype.mem_piFinset.2 fun i =>
+              mem_product.2 ⟨mem_range.2 (DNF.fst_lt_of_mem_encode hk s σ x (List.getElem_mem _)),
+                mem_univ _⟩, List.ext_getElem (by simp [hlen]) fun _ _ _ => by simp⟩⟩,
+            DNF.decode_encode hnd hx, ?_⟩
+          simp only [blockWeight, p, DNF.card_free_encode hnd hx, ← pow_add]
+          congr 1
+          omega
+    _ = #(codeFinset k s) * (m + m * Q + Q) ^ r := by
+          rw [sum_product]
+          simp only [sum_const, smul_eq_mul, ← mul_sum, sum_blockWeight_blockValidFinset b₀ hm]
+    _ ≤ (4 * k) ^ s * (m + m * Q + Q) ^ r := Nat.mul_le_mul_right _ <|
+          card_image_le.trans_eq <| by
+            simp only [Fintype.card_piFinset, card_product, card_range, card_univ,
+              Fintype.card_prod,
+              Fintype.card_bool, prod_const, Fintype.card_fin]
+            congr 1
+            ring
 
 /-! ### Single-stage switching for unbounded fan-in programs -/
 
@@ -976,35 +554,52 @@ private theorem pow_mul_sum_blockWeight_not_shallow_le {n r m k s Q : ℕ}
       (4 * k) ^ s * (m + m * Q + Q) ^ r := by
   obtain ⟨D, b, hD, heval⟩ := Unbounded.exists_dnf_of_shallow hop hargs
   set D' := pullbackDNF ρ emb D
-  have hD'len : ∀ t' ∈ D', t'.length ≤ k := fun t' ht' => by
-    obtain ⟨t, ht, hmap⟩ := List.mem_filterMap.1 ht'
-    exact (pullbackTerm_length_le hmap).trans (Nat.lt_succ_iff.1 (hD t ht).1)
+  have hD'mem : ∀ t' ∈ D', ∃ t ∈ D, ¬ t.FalsifiedBy ρ ∧ t' = t.filterMap (pullbackLit emb) :=
+    fun t' ht' => by
+      obtain ⟨t, ht, hmap⟩ := List.mem_filterMap.1 ht'
+      unfold pullbackTerm at hmap
+      split_ifs at hmap with h
+      exact ⟨t, ht, h, (Option.some.inj hmap).symm⟩
+  have hD'len : ∀ t' ∈ D', t'.length ≤ k := fun t' ht' =>
+    let ⟨t, ht, _, heq⟩ := hD'mem t' ht'
+    (heq ▸ List.length_filterMap_le _ _).trans (Nat.lt_succ_iff.1 (hD t ht).1)
   have hD'nd : ∀ t' ∈ D', (t'.map Prod.fst).Nodup := fun t' ht' => by
-    obtain ⟨t, ht, hmap⟩ := List.mem_filterMap.1 ht'
-    exact pullbackTerm_nodup (hD t ht).2 hmap
+    obtain ⟨t, ht, _, rfl⟩ := hD'mem t' ht'
+    have hsub_map : ∀ ts : Term (Fin n),
+        List.Sublist (((ts.filterMap (pullbackLit emb)).map Prod.fst).map emb) (ts.map Prod.fst) :=
+      fun ts => by
+        induction ts with
+        | nil => exact .slnil
+        | cons l ts ih =>
+          cases h : pullbackLit emb l with
+          | none => simpa [h] using ih.cons l.1
+          | some l' => simpa [h, (pullbackLit_eq_some_iff.1 h).1] using ih.cons_cons l.1
+    exact ((hD t ht).2.sublist (hsub_map t)).of_map emb
   have hext (σ : PartialAssignment (Fin r × Fin m)) : (liftBlock ρ emb σ).Extends ρ :=
     extends_liftBlock (fun ij => hfree ▸ mem_image_of_mem emb (mem_univ ij)) σ
-  have hsub : (blockValidFinset b₀ r m).filter
-        (fun σ => ¬ Shallow s (liftBlock ρ emb σ) fun x =>
-          Unbounded.interpretation op fun a => args a x) ⊆
-      (blockValidFinset b₀ r m).filter
-        (fun σ => s ≤ DecisionTree.complexity fun z => DNF.eval (σ.fill z) D') := by
-    intro σ hσ
-    obtain ⟨hval, hdeep⟩ := mem_filter.1 hσ
-    refine mem_filter.2 ⟨hval, ?_⟩
-    have hDNF : (fun y => DNF.eval ((liftBlock ρ emb σ).fill y) D) =
-        (· != b) ∘ fun y => Unbounded.interpretation op
-          (fun a => args a ((liftBlock ρ emb σ).fill y)) := by
-      funext y
-      rw [heval ((liftBlock ρ emb σ).fill y), Function.comp_apply]
-      simp only [PartialAssignment.fill_fill_of_extends (hext σ)]
-    have hcomp_eq : DecisionTree.complexity (fun y => DNF.eval ((liftBlock ρ emb σ).fill y) D) =
-        DecisionTree.complexity (fun y => Unbounded.interpretation op
-          (fun a => args a ((liftBlock ρ emb σ).fill y))) := by
-      rw [hDNF, complexity_comp_of_injective (by cases b <;> decide)]
-    exact (not_lt.1 hdeep).trans (hcomp_eq.symm.trans_le (complexity_liftBlock_le hfree D σ))
-  exact (Nat.mul_le_mul_left _ (sum_le_sum_of_subset hsub)).trans
+  refine (Nat.mul_le_mul_left _ (sum_le_sum_of_subset fun σ hσ => ?_)).trans
     (pow_mul_sum_blockWeight_dnf_le b₀ hD'len hD'nd)
+  obtain ⟨hval, hdeep⟩ := mem_filter.1 hσ
+  refine mem_filter.2 ⟨hval, (not_lt.1 hdeep).trans ?_⟩
+  obtain ⟨dt, hdt, hd⟩ := exists_computes_depth_eq_complexity (fun z => DNF.eval (σ.fill z) D')
+  have hcomp_eq : DecisionTree.complexity (fun y => DNF.eval ((liftBlock ρ emb σ).fill y) D) =
+      DecisionTree.complexity (fun y => Unbounded.interpretation op
+        (fun a => args a ((liftBlock ρ emb σ).fill y))) := by
+    rw [show (fun y => DNF.eval ((liftBlock ρ emb σ).fill y) D) = (· != b) ∘ fun y =>
+          Unbounded.interpretation op (fun a => args a ((liftBlock ρ emb σ).fill y)) from
+        funext fun y => by rw [heval _, Function.comp_apply,
+          PartialAssignment.fill_fill_of_extends (hext σ)],
+      complexity_comp_of_injective (by cases b <;> decide)]
+  refine hcomp_eq.symm.trans_le ((complexity_le_depth (t := dt.mapQueries emb) fun y => ?_).trans
+    ((depth_mapQueries emb dt).symm ▸ hd.le))
+  rw [eval_mapQueries, hdt (y ∘ emb), Bool.eq_iff_iff, DNF.eval_eq_true_iff, DNF.eval_eq_true_iff]
+  refine ⟨fun ⟨t', ht', he⟩ => let ⟨t, ht, hm⟩ := List.mem_filterMap.1 ht'
+      ⟨t, ht, (eval_pullbackTerm_iff hfree hm σ y).1 he⟩, fun ⟨t, ht, he⟩ => ?_⟩
+  have hnf : ¬ t.FalsifiedBy ρ := fun hf =>
+    Bool.false_ne_true ((Term.eval_fill_of_falsifiedBy (hf.mono (hext σ)) y).symm.trans he)
+  have hm : pullbackTerm ρ emb t = some (t.filterMap (pullbackLit emb)) := by
+    simp only [pullbackTerm, hnf, ↓reduceIte]
+  exact ⟨_, List.mem_filterMap.2 ⟨t, ht, hm⟩, (eval_pullbackTerm_iff hfree hm σ y).2 he⟩
 
 /-- Weight bound for the circuit-collapse bad event at depth `j + 1`. -/
 private theorem sum_blockWeight_not_shallow_stage_le {n g r m k s j Q : ℕ}
@@ -1021,109 +616,56 @@ private theorem sum_blockWeight_not_shallow_stage_le {n g r m k s j Q : ℕ}
           ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
           blockWeight Q σ ≤
       (m + m * Q + Q) ^ r := by
-  set Ω := blockValidFinset b₀ r m
-  set Z := (m + m * Q + Q) ^ r
   set T : Finset (Fin g) :=
     {idx | (p.lines idx).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost idx = j + 1}
-  set E := Ω.filter fun σ => ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
+  set E := (blockValidFinset b₀ r m).filter fun σ =>
+    ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
     ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx
-  set E_idx := fun idx => Ω.filter fun σ =>
+  set E_idx := fun idx => (blockValidFinset b₀ r m).filter fun σ =>
     ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx
   have hs : 2 ≤ s := by omega
-  have hsub : E ⊆ T.biUnion E_idx := by
-    intro σ hσ
-    obtain ⟨hval, idx₀, hidx₀, hdeep⟩ := mem_filter.1 hσ
-    have hext : (liftBlock ρ emb σ).Extends ρ :=
-      extends_liftBlock (fun ij => hfree ▸ mem_image_of_mem emb (mem_univ ij)) σ
-    by_contra hnot
-    refine hdeep (Unbounded.shallow_trace_of_forall_ne_not hs (j := j + 1)
-      (fun idx hop hidx => ?_) (.gate idx₀) hidx₀)
-    by_cases hle : p.depthsWith Unbounded.andOrCost idx ≤ j
-    · exact ((hgood idx hle).of_le hks).mono hext
-    · by_contra hdeep'
-      exact hnot (mem_biUnion.2 ⟨idx, mem_filter.2 ⟨mem_univ _, hop, by omega⟩,
-        mem_filter.2 ⟨hval, hdeep'⟩⟩)
-  have hQpow : Q ^ s * ∑ σ ∈ E, blockWeight Q σ ≤ #T * (4 * k) ^ s * Z := by
-    calc _ ≤ Q ^ s * ∑ σ ∈ T.biUnion E_idx, blockWeight Q σ :=
-          Nat.mul_le_mul_left _ (sum_le_sum_of_subset hsub)
-      _ ≤ Q ^ s * ∑ idx ∈ T, ∑ σ ∈ E_idx idx, blockWeight Q σ :=
-          Nat.mul_le_mul_left _ (sum_biUnion_le_sum _ _ _)
-      _ = ∑ idx ∈ T, Q ^ s * ∑ σ ∈ E_idx idx, blockWeight Q σ := mul_sum _ _ _
-      _ ≤ ∑ _idx ∈ T, (4 * k) ^ s * Z := sum_le_sum fun idx hidx => by
-          obtain ⟨hop, hdk⟩ := (mem_filter.1 hidx).2
-          dsimp only [E_idx]
-          simp_rw [← p.lines_eval Unbounded.interpretation _ idx]
-          refine pow_mul_sum_blockWeight_not_shallow_le hfree b₀ hop fun a =>
-            Unbounded.shallow_trace_of_forall_ne_not (by omega)
-              (fun idx' _ hle => hgood idx' hle) _ ?_
-          have hlt := p.wireDepthsWith_lines_add_le Unbounded.andOrCost idx a
-          rw [Unbounded.andOrCost_eq_one_of_ne_not hop] at hlt
-          omega
-      _ = #T * (4 * k) ^ s * Z := by rw [sum_const, smul_eq_mul, mul_assoc]
-  have h4T : 4 * (#T * (4 * k) ^ s) ≤ Q ^ s := by
-    have h2s : 4 ≤ 2 ^ s :=
-      (show 4 = 2 ^ 2 by norm_num) ▸ Nat.pow_le_pow_right (by norm_num) hs
-    calc 4 * (#T * (4 * k) ^ s)
-        ≤ 2 ^ s * (2 ^ s * (4 * k) ^ s) :=
-          Nat.mul_le_mul h2s (Nat.mul_le_mul_right _ hsize)
-      _ = (16 * k) ^ s := by
-          rw [← mul_assoc, ← mul_pow, ← mul_pow]
-          congr 1
-          ring
-      _ ≤ Q ^ s := Nat.pow_le_pow_left hQ s
-  refine Nat.le_of_mul_le_mul_left ?_ (pow_pos (by omega : 0 < Q) s)
-  calc Q ^ s * (4 * ∑ σ ∈ E, blockWeight Q σ)
-      = 4 * (Q ^ s * ∑ σ ∈ E, blockWeight Q σ) := by ring
-    _ ≤ 4 * (#T * (4 * k) ^ s * Z) := Nat.mul_le_mul_left 4 hQpow
-    _ = 4 * (#T * (4 * k) ^ s) * Z := by ring
-    _ ≤ Q ^ s * Z := Nat.mul_le_mul_right Z h4T
-
-/-- Degenerate `r = 0` case of `exists_blockValid_stage`. -/
-private theorem exists_blockValid_stage_zero {n g m k s j Q R b : ℕ}
-    {p : Program Unbounded.signature n g} {ρ : PartialAssignment (Fin n)}
-    {emb : Fin 0 × Fin m ↪ Fin n} (hfree : ρ.free = univ.image emb)
-    (b₀ : Bool) (hk : 1 ≤ k) (hks : k + 1 ≤ s)
-    {G : Fin R → Finset (Fin 0)} (hG : ∀ a, #(G a) = 2 * Q * b)
-    (hQ : 16 * k ≤ Q) (hb : 4 * R < 2 ^ b) :
-    ∃ σ : PartialAssignment (Fin 0 × Fin m),
-      IsBlockValid b₀ σ ∧
-      (∀ i : Fin 0, ¬ IsAllNeutral b₀ σ i) ∧
-      (∀ a : Fin R, ∃ i ∈ G a, IsAliveBlock σ i) ∧
-      (∀ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 →
-        Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx) := by
-  have hQ1 : 1 ≤ Q := by omega
-  let σ₀ : PartialAssignment (Fin 0 × Fin m) := fun p => p.1.elim0
-  refine ⟨σ₀, fun i => i.elim0, fun i => i.elim0, fun a => ?_, fun idx _ => ?_⟩
-  · exfalso
-    have hR : 1 ≤ R := Nat.pos_of_ne_zero (Fin.pos a).ne'
-    have hb1 : 1 ≤ b := by
-      by_contra hb0
-      have hb' : b = 0 := by omega
-      subst hb'
-      norm_num at hb
-      omega
-    have hle : #(G a) ≤ 0 := (card_le_univ _).trans (by simp only [Fintype.card_fin, le_refl])
-    have hpos : 0 < 2 * Q * b := by positivity
-    have := hG a
-    omega
-  · have hconst : ∀ x, (liftBlock ρ emb σ₀).fill x =
-        (liftBlock ρ emb σ₀).fill (fun _ => false) := fun x => funext fun i => by
-      cases hval : liftBlock ρ emb σ₀ i with
-      | some c =>
-        rw [PartialAssignment.fill_of_eq_some hval, PartialAssignment.fill_of_eq_some hval]
-      | none =>
-        have hi : i ∈ (liftBlock ρ emb σ₀).free := PartialAssignment.mem_free.2 hval
-        rw [free_liftBlock hfree] at hi
-        obtain ⟨ij, -, -⟩ := mem_image.1 hi
-        exact ij.1.elim0
-    refine (complexity_le_depth (t := .leaf (p.eval Unbounded.interpretation
-      ((liftBlock ρ emb σ₀).fill fun _ => false) idx))
-      fun x => by
-        change p.eval Unbounded.interpretation ((liftBlock ρ emb σ₀).fill fun _ => false) idx =
-          p.eval Unbounded.interpretation ((liftBlock ρ emb σ₀).fill x) idx
-        rw [hconst x]).trans_lt (by
-      simp only [DecisionTree.depth_leaf]
-      omega)
+  have hle : ∑ σ ∈ E, blockWeight Q σ ≤ ∑ idx ∈ T, ∑ σ ∈ E_idx idx, blockWeight Q σ := by
+    simp only [E, E_idx, sum_filter]
+    rw [sum_comm]
+    refine sum_le_sum fun σ _ => ?_
+    split_ifs with h
+    · obtain ⟨idx₀, hidx₀, hdeep⟩ := h
+      have hext := extends_liftBlock (fun ij => hfree ▸ mem_image_of_mem emb (mem_univ ij)) σ
+      have ⟨idx, hidxT, hdeep'⟩ : ∃ idx ∈ T, ¬ Shallow s (liftBlock ρ emb σ)
+          (fun x => p.eval Unbounded.interpretation x idx) := by
+        by_contra! hall
+        exact hdeep (Unbounded.shallow_trace_of_forall_ne_not hs (j := j + 1)
+          (fun idx hop hidx => if hle' : p.depthsWith Unbounded.andOrCost idx ≤ j then
+            ((hgood idx hle').of_le hks).mono hext
+          else hall idx (mem_filter.2 ⟨mem_univ _, hop, by omega⟩)) (.gate idx₀) hidx₀)
+      exact le_trans (by simp only [hdeep', not_false_eq_true, ↓reduceIte, le_refl])
+        (single_le_sum (fun _ _ => Nat.zero_le _) hidxT)
+    · exact Nat.zero_le _
+  have hQpow : Q ^ s * ∑ σ ∈ E, blockWeight Q σ ≤ #T * (4 * k) ^ s * (m + m * Q + Q) ^ r :=
+    (Nat.mul_le_mul_left _ hle).trans <| (mul_sum ..).trans_le <|
+      (sum_le_sum fun idx hidx => by
+        obtain ⟨hop, hdk⟩ := (mem_filter.1 hidx).2
+        simp_rw [E_idx, ← p.lines_eval Unbounded.interpretation _ idx]
+        refine pow_mul_sum_blockWeight_not_shallow_le hfree b₀ hop fun a =>
+          Unbounded.shallow_trace_of_forall_ne_not (by omega) (fun idx' _ => hgood idx') _ ?_
+        have hlt := p.wireDepthsWith_lines_add_le Unbounded.andOrCost idx a
+        rw [Unbounded.andOrCost_eq_one_of_ne_not hop] at hlt
+        omega).trans_eq (by rw [sum_const, smul_eq_mul, mul_assoc])
+  have h4T : 4 * (#T * (4 * k) ^ s) ≤ Q ^ s :=
+    (Nat.mul_le_mul ((show 4 = 2 ^ 2 by norm_num) ▸ Nat.pow_le_pow_right (by norm_num) hs)
+      (Nat.mul_le_mul_right _ hsize)).trans <|
+      (show 2 ^ s * (2 ^ s * (4 * k) ^ s) = (16 * k) ^ s by
+        rw [← mul_assoc, ← mul_pow, ← mul_pow]
+        congr 1
+        ring).trans_le (Nat.pow_le_pow_left hQ s)
+  exact Nat.le_of_mul_le_mul_left
+    ((show Q ^ s * (4 * ∑ σ ∈ E, blockWeight Q σ) =
+        4 * (Q ^ s * ∑ σ ∈ E, blockWeight Q σ) by ring) ▸
+      (Nat.mul_le_mul_left 4 hQpow).trans
+        ((show 4 * (#T * (4 * k) ^ s * (m + m * Q + Q) ^ r) =
+            4 * (#T * (4 * k) ^ s) * (m + m * Q + Q) ^ r by ring) ▸
+          Nat.mul_le_mul_right _ h4T))
+    (pow_pos (by omega : 0 < Q) s)
 
 /-- **All-in-one single-stage block-projection lemma** for unbounded fan-in programs.
 Given a restriction `ρ` whose free coordinates are indexed by `emb : Fin r × Fin m ↪ Fin n` such
@@ -1154,62 +696,108 @@ theorem exists_blockValid_stage {n g r m k s j Q R b : ℕ}
         Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx) := by
   have hQ1 : 1 ≤ Q := by omega
   rcases Nat.eq_zero_or_pos r with rfl | hr
-  · exact exists_blockValid_stage_zero hfree b₀ hk hks hG hQ hb
+  · refine ⟨fun p => p.1.elim0, fun i => i.elim0, fun i => i.elim0, fun a => ?_, fun idx _ => ?_⟩
+    · have := Fin.pos a
+      have h0 : 2 * Q * b = 0 := (hG a).symm.trans (by simp [eq_empty_of_isEmpty (G a)])
+      rw [show b = 0 by nlinarith only [h0, hQ1]] at hb
+      omega
+    · refine (complexity_le_depth (t := .leaf (p.eval Unbounded.interpretation
+        ((liftBlock ρ emb fun p => p.1.elim0).fill fun _ => false) idx)) fun x =>
+        congrArg (fun z => p.eval Unbounded.interpretation z idx) <| funext fun i => by
+          cases hval : liftBlock ρ emb (fun p => p.1.elim0) i with
+          | some c => simp [PartialAssignment.fill_of_eq_some hval]
+          | none => exact (mem_image.1
+              (free_liftBlock hfree _ ▸ PartialAssignment.mem_free.2 hval)).choose.1.elim0).trans_lt
+        ((DecisionTree.depth_leaf _).symm ▸ (by omega : 0 < s))
   have hm1 : 1 ≤ m := by omega
-  set Ω := blockValidFinset b₀ r m
   set Z := (m + m * Q + Q) ^ r
   have hZpos : 0 < Z := pow_pos (by omega) r
-  set E_circ := Ω.filter fun σ =>
-    ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
-      ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx
-  set E_all := Ω.filter fun σ => ∃ i : Fin r, IsAllNeutral b₀ σ i
-  set E_surv := Ω.filter fun σ => ∃ a : Fin R, ∀ i ∈ G a, ¬ IsAliveBlock σ i
-  have hW_circ : 4 * ∑ σ ∈ E_circ, blockWeight Q σ ≤ Z :=
+  have hunion_bd {ι : Type} [Fintype ι] (P : ι → PartialAssignment (Fin r × Fin m) → Prop)
+      [∀ a, DecidablePred (P a)] [DecidablePred fun σ => ∃ a, P a σ] (C B : ℕ)
+      (hP : ∀ a, C * ∑ σ ∈ (blockValidFinset b₀ r m).filter (P a), blockWeight Q σ = B) :
+      C * ∑ σ ∈ (blockValidFinset b₀ r m).filter (fun σ => ∃ a, P a σ), blockWeight Q σ ≤
+        Fintype.card ι * B := by
+    refine (Nat.mul_le_mul_left C
+      (?_ : _ ≤ ∑ a, ∑ σ ∈ (blockValidFinset b₀ r m).filter (P a), blockWeight Q σ)).trans_eq ?_
+    · simp only [sum_filter]
+      rw [sum_comm]
+      refine sum_le_sum fun σ _ => ?_
+      split_ifs with h
+      · obtain ⟨a, ha⟩ := h
+        simpa only [ha, ↓reduceIte] using single_le_sum
+          (f := fun a => if P a σ then blockWeight Q σ else 0) (fun _ _ => Nat.zero_le _)
+          (mem_univ a)
+      · exact Nat.zero_le _
+    · rw [mul_sum]
+      simp [hP]
+  set S_circ := ∑ σ ∈ (blockValidFinset b₀ r m).filter (fun σ =>
+      ∃ idx, p.depthsWith Unbounded.andOrCost idx ≤ j + 1 ∧
+        ¬ Shallow s (liftBlock ρ emb σ) fun x => p.eval Unbounded.interpretation x idx),
+      blockWeight Q σ
+  set S_all := ∑ σ ∈ (blockValidFinset b₀ r m).filter (fun σ => ∃ i : Fin r, IsAllNeutral b₀ σ i),
+      blockWeight Q σ
+  set S_surv := ∑ σ ∈ (blockValidFinset b₀ r m).filter
+      (fun σ => ∃ a : Fin R, ∀ i ∈ G a, ¬ IsAliveBlock σ i), blockWeight Q σ
+  have hW_circ : 4 * S_circ ≤ Z :=
     sum_blockWeight_not_shallow_stage_le hfree b₀ hk hks hgood hQ hsize
-  have hW_all : 4 * ∑ σ ∈ E_all, blockWeight Q σ < Z := by
-    have hlt_coeff : 4 * (r * Q) < m + m * Q + Q := by
-      have : 4 * (r * Q) ≤ m * Q :=
-        (show 4 * (r * Q) = 4 * r * Q by ring) ▸ Nat.mul_le_mul_right Q hm
-      omega
-    refine Nat.lt_of_mul_lt_mul_left (a := m + m * Q + Q) ?_
-    calc (m + m * Q + Q) * (4 * ∑ σ ∈ E_all, blockWeight Q σ)
-        = 4 * ((m + m * Q + Q) * ∑ σ ∈ E_all, blockWeight Q σ) := by ring
-      _ ≤ 4 * (r * Q * Z) :=
-          Nat.mul_le_mul_left 4 (sum_blockWeight_exists_allNeutral_le (r := r) (Q := Q) b₀ hm1)
-      _ = 4 * (r * Q) * Z := by ring
-      _ < (m + m * Q + Q) * Z := Nat.mul_lt_mul_of_pos_right hlt_coeff hZpos
-  have hW_surv : 4 * ∑ σ ∈ E_surv, blockWeight Q σ < Z := by
+  have hW_all : 4 * S_all < Z := by
+    have hsum : (m + m * Q + Q) * S_all ≤ r * (Q * Z) := by
+      simpa only [Fintype.card_fin] using hunion_bd (ι := Fin r) (fun i σ => IsAllNeutral b₀ σ i)
+        (m + m * Q + Q) (Q * Z) fun i => by
+          simpa only [card_singleton, pow_one, show (∑ c : Option (Fin m × Bool),
+              if c = none then codeWeight Q c else 0) = Q by simp [codeWeight]] using
+            sum_blockWeight_subset_eq (Q := Q) b₀ hm1 {i} (fun σ => IsAllNeutral b₀ σ i) (· = none)
+              fun f => by simp only [mem_singleton, forall_eq, isAllNeutral_ofCode]
+    have hcoeff : 4 * (r * Q) < m + m * Q + Q := by nlinarith only [hm, hm1, hQ1]
+    exact Nat.lt_of_mul_lt_mul_left (a := m + m * Q + Q) (by nlinarith only [hsum, hcoeff, hZpos])
+  have hW_surv : 4 * S_surv < Z := by
     set gSize := 2 * Q * b
-    have hlt_coeff : 4 * R * ((m + 1) * Q) ^ gSize < (m + m * Q + Q) ^ gSize :=
-      (Nat.mul_lt_mul_of_pos_right hb (pow_pos (by positivity) gSize)).trans_le
-        (two_pow_mul_pow_le_pow hm1 hQ1 b)
-    refine Nat.lt_of_mul_lt_mul_left (a := (m + m * Q + Q) ^ gSize) ?_
-    calc (m + m * Q + Q) ^ gSize * (4 * ∑ σ ∈ E_surv, blockWeight Q σ)
-        = 4 * ((m + m * Q + Q) ^ gSize * ∑ σ ∈ E_surv, blockWeight Q σ) := by ring
-      _ ≤ 4 * (R * ((m + 1) * Q) ^ gSize * Z) :=
-          Nat.mul_le_mul_left 4 (sum_blockWeight_exists_dead_group_le (Q := Q) b₀ hm1 hG)
-      _ = 4 * R * ((m + 1) * Q) ^ gSize * Z := by ring
-      _ < (m + m * Q + Q) ^ gSize * Z := Nat.mul_lt_mul_of_pos_right hlt_coeff hZpos
-  set BadAll := E_circ ∪ E_all ∪ E_surv
-  have hBad_lt : ∑ σ ∈ BadAll, blockWeight Q σ < ∑ σ ∈ Ω, blockWeight Q σ := by
-    rw [sum_blockWeight_blockValidFinset b₀ hm1]
-    have hunion : ∑ σ ∈ BadAll, blockWeight Q σ ≤
-        ∑ σ ∈ E_circ, blockWeight Q σ + ∑ σ ∈ E_all, blockWeight Q σ +
-          ∑ σ ∈ E_surv, blockWeight Q σ :=
-      (sum_union_le_add _ _ _).trans (Nat.add_le_add_right (sum_union_le_add _ _ _) _)
-    omega
-  have hnonempty : (Ω \ BadAll).Nonempty := by
-    by_contra hempty
-    rw [not_nonempty_iff_eq_empty, sdiff_eq_empty_iff_subset] at hempty
-    exact hBad_lt.not_ge (sum_le_sum_of_subset hempty)
-  obtain ⟨σ, hσ⟩ := hnonempty
-  obtain ⟨hσΩ, hσnotBad⟩ := mem_sdiff.1 hσ
-  refine ⟨σ, mem_blockValidFinset.1 hσΩ, fun i hi => ?_, fun a => ?_, fun idx hidx => ?_⟩
-  · exact hσnotBad (mem_union_left _ (mem_union_right _ (mem_filter.2 ⟨hσΩ, i, hi⟩)))
-  · by_contra hnone
-    push Not at hnone
-    exact hσnotBad (mem_union_right _ (mem_filter.2 ⟨hσΩ, a, hnone⟩))
-  · by_contra hdeep
-    exact hσnotBad (mem_union_left _ (mem_union_left _ (mem_filter.2 ⟨hσΩ, idx, hidx, hdeep⟩)))
+    have hdead :
+        (∑ c : Option (Fin m × Bool), if ¬ c.any Prod.snd = true then codeWeight Q c else 0) =
+        (m + 1) * Q := by
+      simp only [Fintype.sum_option, Fintype.sum_prod_type, Fintype.sum_bool, Option.any_none,
+        Option.any_some, Bool.false_eq_true, not_false_eq_true, not_true_eq_false, ↓reduceIte,
+        codeWeight, sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+      ring
+    have hsum : (m + m * Q + Q) ^ gSize * S_surv ≤ R * (((m + 1) * Q) ^ gSize * Z) := by
+      simpa only [Fintype.card_fin] using hunion_bd (ι := Fin R)
+        (fun a σ => ∀ i ∈ G a, ¬ IsAliveBlock σ i)
+        ((m + m * Q + Q) ^ gSize) (((m + 1) * Q) ^ gSize * Z) fun a => by
+          simpa only [hG a, hdead] using
+            sum_blockWeight_subset_eq (Q := Q) b₀ hm1 (G a) (fun σ => ∀ i ∈ G a, ¬ IsAliveBlock σ i)
+              (fun c => ¬ c.any Prod.snd = true) fun f => by simp only [isAliveBlock_ofCode]
+    have hbern : ∀ n, ((m + 1) * Q) ^ n * ((m + 1) * Q + (n + 1) * m) ≤
+        (m + m * Q + Q) ^ (n + 1) := fun n => by
+      set A := (m + 1) * Q
+      rw [show m + m * Q + Q = A + m by ring]
+      induction n with
+      | zero => simp only [pow_zero, one_mul, zero_add, pow_one, le_refl]
+      | succ n ih =>
+        rw [pow_succ (A + m), mul_add ((A + m) ^ (n + 1)), pow_succ A]
+        exact (show A ^ n * A * (A + (n + 1 + 1) * m) =
+            A ^ n * (A + (n + 1) * m) * A + A ^ n * A * m by ring).trans_le
+          (Nat.add_le_add (Nat.mul_le_mul_right A ih)
+            (Nat.mul_le_mul_right m
+              (pow_succ A n ▸ Nat.pow_le_pow_left (Nat.le_add_right A m) (n + 1))))
+    have hbase : 2 * ((m + 1) * Q) ^ (2 * Q) ≤ (m + m * Q + Q) ^ (2 * Q) := by
+      have hN : 2 * Q - 1 + 1 = 2 * Q := by omega
+      rw [← hN, pow_succ ((m + 1) * Q), mul_left_comm]
+      exact (Nat.mul_le_mul_left _ (by nlinarith only [hm1, hQ1, hN])).trans (hbern (2 * Q - 1))
+    have hcoeff : 4 * R * ((m + 1) * Q) ^ gSize < (m + m * Q + Q) ^ gSize :=
+      (Nat.mul_lt_mul_of_pos_right hb (pow_pos (by positivity) gSize)).trans_le <| by
+        rw [show gSize = 2 * Q * b from rfl, pow_mul ((m + 1) * Q),
+          pow_mul (m + m * Q + Q), ← mul_pow]
+        exact Nat.pow_le_pow_left hbase b
+    exact Nat.lt_of_mul_lt_mul_left (a := (m + m * Q + Q) ^ gSize)
+      (by nlinarith only [hsum, hcoeff, hZpos])
+  by_contra! hall
+  have hle : Z ≤ S_circ + S_all + S_surv := by
+    dsimp only [Z, S_circ, S_all, S_surv]
+    rw [← sum_blockWeight_blockValidFinset (Q := Q) b₀ hm1]
+    simp only [sum_filter, ← sum_add_distrib]
+    refine sum_le_sum fun σ hσ => ?_
+    have := hall σ (mem_blockValidFinset.1 hσ)
+    split_ifs <;> grind
+  omega
 
 end Cslib.Circuits.Boolean.Sipser

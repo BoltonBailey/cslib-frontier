@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.Invariants
 public import CslibFrontier.Computability.Circuit.Depth
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Circuit.CriticalPath
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -48,15 +47,14 @@ in `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim`:
 
 ## Implementation notes
 
-* `stripNot` chases zero-cost `.not` chains to polarized literals or `.and`/`.or` gates. Polarized
-  gate invariants are packaged into `Prop`-valued structures (`StripNotGateProps`,
-  `PolarizedGateProp`, `IsExpandableEffOr`, `IsDepthBoundedNode`, `IsDepthOneEffOrLeaf`) and
-  coordinate separation into `IsSplitInput`, avoiding positional conjunction projections.
-* `expandEffOrAux` and `expandEffAndAux` perform fuel-indexed top-down expansion by topological
-  rank `strippedRank`, collapsing all depth-`≤ 1` effective-`OR` leaves into one co-biclique term
-  and converting each depth-`≤ 2` effective-`AND` gate into a conjunction of at most `C.size + 2`
-  co-bicliques.
-* All internal `.not`-chasing and expansion definitions stay `private`, exposing only
+* Compositional `Program.wire_induction` lemmas decompose wires by `andOrCost`-depth: depth-`0`
+  wires reduce to single co-bicliques, depth-`≤ 1` wires admit a conjunction decomposition
+  `(X, Y, G)` over depth-`≤ 1` effective-`OR` gates, and depth-`≤ 2` wires admit a disjunction
+  decomposition `(cl, H)` over depth-`≤ 2` effective-`AND` gates.
+* Coordinate separation is packaged into `IsSplitInput`; chasing leading `.not` gates from the
+  self-dual output flips the selector bit `sel` so the top non-`.not` gate acts as an effective
+  `OR` of depth-`≤ 2` children, yielding a two-level star cover of cost at most `(C.size + 2) ^ 2`.
+* All internal decomposition helpers stay `private`, exposing only
   `starCoverCost_le_sq_of_depthThree_selfDual` and the self-dual input helpers.
 
 ## References
@@ -93,20 +91,12 @@ theorem eval_altClauseToCoBiclique_iff {m₁ m₂ : ℕ} (c : AltFormula (m₁ +
     altClauseToCoBiclique, Set.mem_ofPred_eq]
   constructor
   · rintro ⟨⟨k, pol⟩, hlit, hev⟩
-    induction k using Fin.addCases with
-    | left i₁ =>
-      rw [Fin.append_left] at hev
-      exact Or.inl ⟨(Fin.castAdd m₂ i₁, pol), hlit, i₁, rfl, hev⟩
-    | right i₂ =>
-      rw [Fin.append_right] at hev
-      exact Or.inr ⟨(Fin.natAdd m₁ i₂, pol), hlit, i₂, rfl, hev⟩
+    cases k using Fin.addCases with
+    | left i₁ => exact Or.inl ⟨(_, pol), hlit, i₁, rfl, by simpa using hev⟩
+    | right i₂ => exact Or.inr ⟨(_, pol), hlit, i₂, rfl, by simpa using hev⟩
   · rintro (⟨lit, hlit, i₁, hi₁, hu⟩ | ⟨lit, hlit, i₂, hi₂, hv⟩)
-    · refine ⟨lit, hlit, ?_⟩
-      rw [hi₁, Fin.append_left]
-      exact hu
-    · refine ⟨lit, hlit, ?_⟩
-      rw [hi₂, Fin.append_right]
-      exact hv
+    · exact ⟨lit, hlit, by simpa [hi₁] using hu⟩
+    · exact ⟨lit, hlit, by simpa [hi₂] using hv⟩
 
 end AltFormulaStarCover
 
@@ -123,634 +113,216 @@ structure IsSplitInput {n m : ℕ} (inp : BitString m → BitString m → BitStr
   /-- Right coordinates depend only on `v`. -/
   right_indep : ∀ i u₁ u₂ v, isLeftCoord i = false → inp u₁ v i = inp u₂ v i
 
-/-- Chase zero-cost `.not` chains in `p : Program Unbounded.signature n g` down to a literal
-`Sum.inl (i, pol)` or an `.and`/`.or` gate `Sum.inr (j, pol)`. -/
-private def stripNot {n g : ℕ} (p : Program Unbounded.signature n g)
-    (w : Wire n g) (pol : Bool) : (Fin n × Bool) ⊕ (Fin g × Bool) :=
-  match w with
-  | .input i => Sum.inl (i, pol)
-  | .gate j =>
-    match h : (p.lines j).op with
-    | .not =>
-      stripNot p ((p.lines j).wires ⟨0, by simp [h]⟩) (!pol)
-    | .and _ => Sum.inr (j, pol)
-    | .or _ => Sum.inr (j, pol)
-termination_by w.rank
-decreasing_by exact p.rank_lt_of_lines_eq j rfl ⟨0, by simp [h]⟩
-
-/-- Evaluate a stripped node (literal or polarized non-`.not` gate) on input `x`. -/
-private def evalStripped {n g : ℕ} (p : Program Unbounded.signature n g) (x : BitString n) :
-    (Fin n × Bool) ⊕ (Fin g × Bool) → Bool
-  | Sum.inl (i, b) => x i == b
-  | Sum.inr (j, b) => p.eval Unbounded.interpretation x j == b
-
-/-- Whether polarized non-`.not` gate `(j, b)` acts as an effective disjunction. -/
-private def isEffOrOp : Unbounded.Op → Bool → Bool
-  | .not, _ => false
-  | .and _, b => !b
-  | .or _, b => b
-
-private def childPolOp : Unbounded.Op → Bool → Bool
-  | .not, b => !b
-  | .and _, b => b
-  | .or _, b => b
-
 /-- Unique polarity making a non-`.not` gate act as an effective `OR` (negated for `AND`). -/
 private def effOrPol : Unbounded.Op → Bool
   | .not => true
   | .and _ => false
   | .or _ => true
 
-private theorem eq_effOrPol_of_isEffOr {op : Unbounded.Op} {b : Bool} (hne : op ≠ .not)
-    (h : isEffOrOp op b = true) : b = effOrPol op := by
-  cases op <;> cases b <;> simp_all [isEffOrOp, effOrPol]
-
-private theorem eq_not_effOrPol_of_isEffAnd {op : Unbounded.Op} {b : Bool} (hne : op ≠ .not)
-    (h : isEffOrOp op b = false) : b = !effOrPol op := by
-  cases op <;> cases b <;> simp_all [isEffOrOp, effOrPol]
-
 section ProgramProps
 
 variable {n g : ℕ} (p : Program Unbounded.signature n g)
 
-/-- Structural properties of a gate reached by chasing `.not` chains from wire `w`. -/
-private structure StripNotGateProps (w : Wire n g) (j : Fin g) : Prop where
-  op_ne_not : (p.lines j).op ≠ .not
-  depth_le : p.depthsWith Unbounded.andOrCost j ≤ p.wireDepthsWith Unbounded.andOrCost w
-  val_lt_rank : j.val < w.rank
-
-/-- A polarized non-`.not` gate `(j, b)` of effective polarity `effOr` and `andOrCost`-depth
-`≤ D`. -/
-private structure PolarizedGateProp (j : Fin g) (b effOr : Bool) (D : ℕ) : Prop where
-  op_ne_not : (p.lines j).op ≠ .not
-  isEffOr : isEffOrOp (p.lines j).op b = effOr
-  depth_le : p.depthsWith Unbounded.andOrCost j ≤ D
-
-/-- Condition under which `expandEffOrAux` expands a polarized gate `(j, b)`: it is an effective
-`OR` gate of `andOrCost`-depth at least `2`. -/
-private structure IsExpandableEffOr (j : Fin g) (b : Bool) : Prop where
-  op_ne_not : (p.lines j).op ≠ .not
-  isEffOr : isEffOrOp (p.lines j).op b = true
-  two_le_depth : 2 ≤ p.depthsWith Unbounded.andOrCost j
-
-/-- Depth-bounded invariant for top-down gate expansion: every gate node has depth `≤ D`, and at
-`D = topDepth` it has effective polarity `topEffOr`. -/
-private structure IsDepthBoundedNode (nd : (Fin n × Bool) ⊕ (Fin g × Bool))
-    (D topDepth : ℕ) (topEffOr : Bool) : Prop where
-  of_inr : ∀ j b, nd = Sum.inr (j, b) →
-    (p.lines j).op ≠ .not ∧
-    p.depthsWith Unbounded.andOrCost j ≤ D ∧
-    (D = topDepth → isEffOrOp (p.lines j).op b = topEffOr)
-
-/-- A stripped node is a depth-`≤ 1` effective-`OR` leaf (either an input literal or a depth-`≤ 1`
-effective-`OR` gate). -/
-private structure IsDepthOneEffOrLeaf (item : (Fin n × Bool) ⊕ (Fin g × Bool)) : Prop where
-  of_inr : ∀ j b, item = Sum.inr (j, b) → PolarizedGateProp p j b true 1
-
-private theorem eval_stripNot (x : BitString n) (w : Wire n g) (pol : Bool) :
-    evalStripped p x (stripNot p w pol) = (p.trace Unbounded.interpretation x w == pol) := by
-  refine p.wire_induction
-    (P := fun w => ∀ b : Bool,
-      evalStripped p x (stripNot p w b) = (p.trace Unbounded.interpretation x w == b))
-    (fun i b => by simp [stripNot, evalStripped, Program.trace]) (fun j ih b => ?_) w pol
-  unfold stripNot
-  split
-  · rename_i hnot
-    rw [ih ⟨0, by simp [hnot]⟩ (!b), p.trace_gate,
-      Unbounded.interpretation_of_op_eq_not hnot]
-    cases p.trace Unbounded.interpretation x ((p.lines j).wires ⟨0, by simp [hnot]⟩) <;>
-      cases b <;> rfl
-  · rfl
-  · rfl
-
-private theorem stripNot_gate_props (w : Wire n g) (pol : Bool) {j : Fin g} {b : Bool}
-    (h : stripNot p w pol = Sum.inr (j, b)) : StripNotGateProps p w j := by
-  refine p.wire_induction
-    (P := fun w => ∀ (pol : Bool) {j : Fin g} {b : Bool},
-      stripNot p w pol = Sum.inr (j, b) → StripNotGateProps p w j)
-    (fun i pol _ _ hc => by simp [stripNot] at hc)
-    (fun k ih pol j' b' hc => ?_) w pol h
-  unfold stripNot at hc
-  split at hc
-  · rename_i hnot
-    have hch := ih ⟨0, by simp [hnot]⟩ (!pol) hc
-    have hle := p.wireDepthsWith_lines_add_le Unbounded.andOrCost k ⟨0, by simp [hnot]⟩
-    have hcost0 : Unbounded.andOrCost (p.lines k).op = 0 := by
-      rw [hnot]
-      rfl
-    rw [hcost0, add_zero] at hle
-    exact ⟨hch.op_ne_not, hch.depth_le.trans hle,
-      hch.val_lt_rank.trans (p.rank_lt_of_lines_eq k rfl ⟨0, by simp [hnot]⟩)⟩
-  · rename_i m hand
-    simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
-    rcases hc with ⟨rfl, rfl⟩
-    exact ⟨by simp [hand], le_rfl, Nat.lt_succ_self _⟩
-  · rename_i m hor
-    simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
-    rcases hc with ⟨rfl, rfl⟩
-    exact ⟨by simp [hor], le_rfl, Nat.lt_succ_self _⟩
-
-private theorem eval_effOr (x : BitString n) (j : Fin g) (b : Bool)
-    (hne : (p.lines j).op ≠ .not) (hor : isEffOrOp (p.lines j).op b = true) :
-    (p.eval Unbounded.interpretation x j == b) = true ↔
+private theorem eval_effOr_iff (x : BitString n) (j : Fin g) (hne : (p.lines j).op ≠ .not) :
+    (p.eval Unbounded.interpretation x j == effOrPol (p.lines j).op) = true ↔
       ∃ a : Fin (p.lines j).op.arity,
-        evalStripped p x (stripNot p ((p.lines j).wires a) (childPolOp (p.lines j).op b)) = true :=
-  by
-  simp only [eval_stripNot]
+        (p.trace Unbounded.interpretation x ((p.lines j).wires a) ==
+          effOrPol (p.lines j).op) = true := by
   rw [← p.lines_eval]
-  rcases hl : p.lines j with ⟨op, wires⟩
-  rw [hl] at hne hor
-  cases op with
-  | not => exact absurd rfl hne
-  | and m =>
-    cases b
-    · simp [Line.eval, Unbounded.interpretation_and, childPolOp, Program.trace]
-    · cases hor
-  | or m =>
-    cases b
-    · cases hor
-    · simp [Line.eval, Unbounded.interpretation_or, childPolOp, Program.trace]
+  rcases hl : p.lines j with ⟨_ | m | m, wires⟩
+  · exact absurd (hl ▸ rfl) hne
+  · simp [Line.eval, Unbounded.interpretation_and, effOrPol, Program.trace]
+  · simp [Line.eval, Unbounded.interpretation_or, effOrPol, Program.trace]
 
-private theorem eval_effAnd (x : BitString n) (j : Fin g) (b : Bool)
-    (hne : (p.lines j).op ≠ .not) (hand : isEffOrOp (p.lines j).op b = false) :
-    (p.eval Unbounded.interpretation x j == b) = true ↔
+private theorem eval_effAnd_iff (x : BitString n) (j : Fin g) (hne : (p.lines j).op ≠ .not) :
+    (p.eval Unbounded.interpretation x j == !effOrPol (p.lines j).op) = true ↔
       ∀ a : Fin (p.lines j).op.arity,
-        evalStripped p x (stripNot p ((p.lines j).wires a) (childPolOp (p.lines j).op b)) = true :=
-  by
-  simp only [eval_stripNot]
+        (p.trace Unbounded.interpretation x ((p.lines j).wires a) ==
+          !effOrPol (p.lines j).op) = true := by
   rw [← p.lines_eval]
-  rcases hl : p.lines j with ⟨op, wires⟩
-  rw [hl] at hne hand
-  cases op with
-  | not => exact absurd rfl hne
-  | and m =>
-    cases b
-    · cases hand
-    · simp [Line.eval, Unbounded.interpretation_and, childPolOp, Program.trace]
-  | or m =>
-    cases b
-    · simp [Line.eval, Unbounded.interpretation_or, childPolOp, Program.trace]
-    · cases hand
+  rcases hl : p.lines j with ⟨_ | m | m, wires⟩
+  · exact absurd (hl ▸ rfl) hne
+  · simp [Line.eval, Unbounded.interpretation_and, effOrPol, Program.trace]
+  · simp [Line.eval, Unbounded.interpretation_or, effOrPol, Program.trace]
 
-private def strippedRank : (Fin n × Bool) ⊕ (Fin g × Bool) → ℕ
-  | Sum.inl _ => 0
-  | Sum.inr (j, _) => j.val + 1
-
-private theorem strippedRank_stripNot_le (j : Fin g) (a : Fin (p.lines j).op.arity) (pol : Bool) :
-    strippedRank (stripNot p ((p.lines j).wires a) pol) ≤ j.val := by
-  cases hsn : stripNot p ((p.lines j).wires a) pol with
-  | inl _ => exact Nat.zero_le _
-  | inr _ =>
-    have hprops := stripNot_gate_props p _ _ hsn
-    have hw := p.rank_lt_of_lines_eq j rfl a
-    simp only [Wire.rank_gate] at hw
-    have hrk := hprops.val_lt_rank
-    dsimp only [strippedRank]
-    omega
-
-/-- A stripped child of a non-`.not` gate of depth `≤ D` has depth `≤ D - 1`. -/
-private theorem child_stripNot_props {j : Fin g} {D : ℕ} (hne : (p.lines j).op ≠ .not)
-    (hjD : p.depthsWith Unbounded.andOrCost j ≤ D) (a : Fin (p.lines j).op.arity) (pol : Bool)
-    {k : Fin g} {c : Bool} (hkc : stripNot p ((p.lines j).wires a) pol = Sum.inr (k, c)) :
-    (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ D - 1 := by
-  have hprops := stripNot_gate_props p _ _ hkc
-  have hcost : Unbounded.andOrCost (p.lines j).op = 1 := Unbounded.andOrCost_eq_one_of_ne_not hne
-  have hadd := p.wireDepthsWith_lines_add_le Unbounded.andOrCost j a
-  have hkd := hprops.depth_le
-  exact ⟨hprops.op_ne_not, by omega⟩
-
-private def isExpandableEffOrBool (j : Fin g) (b : Bool) : Bool :=
-  decide ((p.lines j).op ≠ .not) && isEffOrOp (p.lines j).op b &&
-    decide (2 ≤ p.depthsWith Unbounded.andOrCost j)
-
-private theorem isExpandableEffOrBool_eq_true_iff (j : Fin g) (b : Bool) :
-    isExpandableEffOrBool p j b = true ↔ IsExpandableEffOr p j b := by
-  simp only [isExpandableEffOrBool, Bool.and_eq_true, decide_eq_true_eq]
-  exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
-
-/-- Fuel-indexed recursive expansion of effective `OR` gates of `andOrCost`-depth `≥ 2`. -/
-private def expandEffOrAux :
-    ℕ → (Fin n × Bool) ⊕ (Fin g × Bool) → List ((Fin n × Bool) ⊕ (Fin g × Bool))
-  | 0, nd => [nd]
-  | _ + 1, Sum.inl lit => [Sum.inl lit]
-  | fuel + 1, Sum.inr (j, b) =>
-    if isExpandableEffOrBool p j b then
-      (List.finRange (p.lines j).op.arity).flatMap fun a =>
-        expandEffOrAux fuel (stripNot p ((p.lines j).wires a) (childPolOp (p.lines j).op b))
-    else
-      [Sum.inr (j, b)]
-
-private theorem evalStripped_iff_mem_expandEffOrAux (x : BitString n) :
-    ∀ (fuel : ℕ) (nd : (Fin n × Bool) ⊕ (Fin g × Bool)),
-      evalStripped p x nd = true ↔
-        ∃ item ∈ expandEffOrAux p fuel nd, evalStripped p x item = true
-  | 0, nd => by simp [expandEffOrAux]
-  | _ + 1, Sum.inl lit => by
-    simp only [expandEffOrAux, List.mem_singleton, exists_eq_left]
-  | fuel + 1, Sum.inr (j, b) => by
-    dsimp only [expandEffOrAux]
-    cases hbool : isExpandableEffOrBool p j b
-    · simp only [Bool.false_eq_true, ↓reduceIte, List.mem_singleton, exists_eq_left]
-    · have hcond : IsExpandableEffOr p j b :=
-        (isExpandableEffOrBool_eq_true_iff p j b).mp hbool
-      simp only [↓reduceIte, List.mem_flatMap, List.mem_finRange, true_and]
-      change (p.eval Unbounded.interpretation x j == b) = true ↔ _
-      rw [eval_effOr p x j b hcond.op_ne_not hcond.isEffOr]
-      refine ⟨fun ⟨a, ha⟩ => ?_, fun ⟨item, ⟨a, hmem⟩, hev⟩ => ?_⟩
-      · obtain ⟨item, hmem, hev⟩ :=
-          (evalStripped_iff_mem_expandEffOrAux x fuel _).mp ha
-        exact ⟨item, ⟨a, hmem⟩, hev⟩
-      · exact ⟨a, (evalStripped_iff_mem_expandEffOrAux x fuel _).mpr ⟨item, hmem, hev⟩⟩
-
-private theorem mem_expandEffOrAux_props :
-    ∀ (fuel : ℕ) {nd item : (Fin n × Bool) ⊕ (Fin g × Bool)} {D : ℕ},
-      strippedRank nd ≤ fuel →
-      IsDepthBoundedNode p nd D 3 true →
-      D ≤ 3 →
-      item ∈ expandEffOrAux p fuel nd →
-      ∀ j' b', item = Sum.inr (j', b') →
-        PolarizedGateProp p j' b' true 1 ∨ PolarizedGateProp p j' b' false 2
-  | 0, Sum.inl _, _, _, _, _, _, hmem, _, _, hitem => by
-    subst hitem
-    simp [expandEffOrAux] at hmem
-  | 0, Sum.inr _, _, _, hfuel, _, _, _, _, _, _ => by simp [strippedRank] at hfuel
-  | _ + 1, Sum.inl _, _, _, _, _, _, hmem, _, _, hitem => by
-    subst hitem
-    simp [expandEffOrAux] at hmem
-  | fuel + 1, Sum.inr (j, b), item, D, hfuel, hnd, hD, hmem, j', b', hitem => by
-    subst hitem
-    obtain ⟨hne, hjD, hD3⟩ := hnd.of_inr j b rfl
-    dsimp only [expandEffOrAux] at hmem
-    cases hbool : isExpandableEffOrBool p j b
-    · simp only [hbool, Bool.false_eq_true, ↓reduceIte, List.mem_singleton, Sum.inr.injEq,
-        Prod.mk.injEq] at hmem
-      rcases hmem with ⟨rfl, rfl⟩
-      cases hor : isEffOrOp (p.lines j').op b'
-      · refine Or.inr ⟨hne, hor, ?_⟩
-        by_cases h3 : D = 3
-        · rw [hD3 h3] at hor
-          cases hor
-        · omega
-      · refine Or.inl ⟨hne, hor, ?_⟩
-        by_contra hgt1
-        have hexp : IsExpandableEffOr p j' b' := ⟨hne, hor, by omega⟩
-        have ht := (isExpandableEffOrBool_eq_true_iff p j' b').mpr hexp
-        rw [hbool] at ht
-        cases ht
-    · simp only [hbool, ↓reduceIte, List.mem_flatMap, List.mem_finRange, true_and] at hmem
-      obtain ⟨a, hmem_a⟩ := hmem
-      refine mem_expandEffOrAux_props fuel
-        ((strippedRank_stripNot_le p j a _).trans (Nat.le_of_succ_le_succ hfuel)) (D := 2)
-        ⟨fun k c hkc => ?_⟩ (by decide) hmem_a j' b' rfl
-      obtain ⟨hkne, hkd⟩ := child_stripNot_props p hne (hjD.trans hD) a _ hkc
-      exact ⟨hkne, hkd, fun h23 => by omega⟩
-
-/-- Dual fuel-indexed expansion of an effective `AND` gate of `andOrCost`-depth `≤ 2`. -/
-private def expandEffAndAux :
-    ℕ → (Fin n × Bool) ⊕ (Fin g × Bool) → List ((Fin n × Bool) ⊕ (Fin g × Bool))
-  | 0, nd => [nd]
-  | _ + 1, Sum.inl lit => [Sum.inl lit]
-  | fuel + 1, Sum.inr (j, b) =>
-    if (p.lines j).op ≠ .not ∧ isEffOrOp (p.lines j).op b = false then
-      (List.finRange (p.lines j).op.arity).flatMap fun a =>
-        expandEffAndAux fuel (stripNot p ((p.lines j).wires a) (childPolOp (p.lines j).op b))
-    else
-      [Sum.inr (j, b)]
-
-private theorem evalStripped_iff_forall_expandEffAndAux (x : BitString n) :
-    ∀ (fuel : ℕ) (nd : (Fin n × Bool) ⊕ (Fin g × Bool)),
-      evalStripped p x nd = true ↔
-        ∀ sub ∈ expandEffAndAux p fuel nd, evalStripped p x sub = true
-  | 0, nd => by simp [expandEffAndAux]
-  | _ + 1, Sum.inl lit => by
-    simp only [expandEffAndAux, List.mem_singleton, forall_eq]
-  | fuel + 1, Sum.inr (j, b) => by
-    dsimp only [expandEffAndAux]
-    by_cases hcond : (p.lines j).op ≠ .not ∧ isEffOrOp (p.lines j).op b = false
-    · rw [ite_eq_left hcond]
-      simp only [List.mem_flatMap, List.mem_finRange, true_and]
-      change (p.eval Unbounded.interpretation x j == b) = true ↔ _
-      rw [eval_effAnd p x j b hcond.1 hcond.2]
-      refine ⟨fun hall sub ⟨a, hmem⟩ => ?_, fun hall a => ?_⟩
-      · exact (evalStripped_iff_forall_expandEffAndAux x fuel _).mp (hall a) sub hmem
-      · exact (evalStripped_iff_forall_expandEffAndAux x fuel _).mpr
-          fun sub hmem => hall sub ⟨a, hmem⟩
-    · rw [ite_eq_right hcond]
-      simp only [List.mem_singleton, forall_eq]
-
-private theorem mem_expandEffAndAux_props :
-    ∀ (fuel : ℕ) {nd sub : (Fin n × Bool) ⊕ (Fin g × Bool)} {D : ℕ},
-      strippedRank nd ≤ fuel →
-      IsDepthBoundedNode p nd D 2 false →
-      D ≤ 2 →
-      sub ∈ expandEffAndAux p fuel nd →
-      IsDepthOneEffOrLeaf p sub
-  | 0, Sum.inl _, _, _, _, _, _, hmem => ⟨fun _ _ hsub => by
-      subst hsub
-      simp [expandEffAndAux] at hmem⟩
-  | 0, Sum.inr _, _, _, hfuel, _, _, _ => by simp [strippedRank] at hfuel
-  | _ + 1, Sum.inl _, _, _, _, _, _, hmem => ⟨fun _ _ hsub => by
-      subst hsub
-      simp [expandEffAndAux] at hmem⟩
-  | fuel + 1, Sum.inr (j, b), sub, D, hfuel, hnd, hD, hmem => by
-    obtain ⟨hne, hjD, hD2⟩ := hnd.of_inr j b rfl
-    dsimp only [expandEffAndAux] at hmem
-    by_cases hcond : (p.lines j).op ≠ .not ∧ isEffOrOp (p.lines j).op b = false
-    · rw [ite_eq_left hcond] at hmem
-      simp only [List.mem_flatMap, List.mem_finRange, true_and] at hmem
-      obtain ⟨a, hmem_a⟩ := hmem
-      refine mem_expandEffAndAux_props fuel
-        ((strippedRank_stripNot_le p j a _).trans (Nat.le_of_succ_le_succ hfuel)) (D := 1)
-        ⟨fun k c hkc => ?_⟩ (by decide) hmem_a
-      obtain ⟨hkne, hkd⟩ := child_stripNot_props p hne (hjD.trans hD) a _ hkc
-      exact ⟨hkne, hkd, fun h12 => by omega⟩
-    · rw [ite_eq_right hcond] at hmem
-      simp only [List.mem_singleton] at hmem
-      subst hmem
-      refine ⟨fun j' b' hsub => ?_⟩
-      simp only [Sum.inr.injEq, Prod.mk.injEq] at hsub
-      rcases hsub with ⟨rfl, rfl⟩
-      have hor : isEffOrOp (p.lines j).op b = true := by
-        cases h' : isEffOrOp (p.lines j).op b
-        · exact False.elim (hcond ⟨hne, h'⟩)
-        · rfl
-      have hd1 : p.depthsWith Unbounded.andOrCost j ≤ 1 := by
-        by_cases h2 : D = 2
-        · rw [hD2 h2] at hor
-          cases hor
-        · omega
-      exact ⟨hne, hor, hd1⟩
-
-/-- Every single input literal is a co-biclique clause under a split input map. -/
-private theorem exists_coBiclique_of_literal {m : ℕ}
+private theorem exists_coBiclique_of_depthZero {m : ℕ}
     {inp : BitString m → BitString m → BitString n} {isLeftCoord : Fin n → Bool}
-    (hsplit : IsSplitInput inp isLeftCoord) (lit : Fin n × Bool) :
+    (hsplit : IsSplitInput inp isLeftCoord) (w : Wire n g)
+    (hw : p.wireDepthsWith Unbounded.andOrCost w = 0) (pol : Bool) :
     ∃ cl : Cslib.CoBicliqueClause (BitString m) (BitString m),
       ∀ u v : BitString m,
-        evalStripped p (inp u v) (Sum.inl lit) = true ↔ u ∈ cl.rowSet ∨ v ∈ cl.colSet := by
-  rcases lit with ⟨i, b⟩
-  by_cases hl : isLeftCoord i = true
-  · refine ⟨⟨{u | inp u (fun _ => false) i = b}, ∅⟩, fun u v => ?_⟩
-    simp only [evalStripped, beq_iff_eq, Set.mem_ofPred_eq, Set.mem_empty_iff_false, or_false]
-    rw [hsplit.left_indep i u v (fun _ => false) hl]
-  · have hr : isLeftCoord i = false := Bool.eq_false_iff.mpr hl
-    refine ⟨⟨∅, {v | inp (fun _ => false) v i = b}⟩, fun u v => ?_⟩
-    simp only [evalStripped, beq_iff_eq, Set.mem_empty_iff_false, Set.mem_ofPred_eq, false_or]
-    rw [hsplit.right_indep i u (fun _ => false) v hr]
+        (p.trace Unbounded.interpretation (inp u v) w == pol) = true ↔
+          u ∈ cl.rowSet ∨ v ∈ cl.colSet := by
+  revert hw pol
+  induction w using p.wire_induction with
+  | input i =>
+    intro _ pol
+    cases hl : isLeftCoord i
+    · exact ⟨⟨∅, {v | inp (fun _ => false) v i = pol}⟩, fun u v => by
+        simp [Program.trace, hsplit.right_indep i u (fun _ => false) v hl]⟩
+    · exact ⟨⟨{u | inp u (fun _ => false) i = pol}, ∅⟩, fun u v => by
+        simp [Program.trace, hsplit.left_indep i u v (fun _ => false) hl]⟩
+  | gate j ih =>
+    intro hj0 pol
+    by_cases hnot : (p.lines j).op = .not
+    · obtain ⟨cl, hcl⟩ := ih ⟨0, by simp [hnot]⟩
+        (Nat.eq_zero_of_le_zero ((Nat.le_add_right _ _).trans
+          ((p.wireDepthsWith_lines_add_le Unbounded.andOrCost j
+            ⟨0, by simp [hnot]⟩).trans hj0.le))) (!pol)
+      refine ⟨cl, fun u v => ?_⟩
+      rw [← hcl u v, p.trace_gate, Unbounded.interpretation_of_op_eq_not hnot]
+      cases pol <;> simp
+    · have := p.cost_le_depthsWith Unbounded.andOrCost j
+      have := Unbounded.andOrCost_eq_one_of_ne_not hnot
+      change p.depthsWith Unbounded.andOrCost j = 0 at hj0
+      omega
 
-/-- Every depth-`≤ 1` effective `OR` gate or literal is a single co-biclique on `U × V` whenever
-each coordinate of `inp u v` depends solely on `u` or solely on `v`. -/
 private theorem exists_coBiclique_of_depthOne_effOr {m : ℕ}
     {inp : BitString m → BitString m → BitString n} {isLeftCoord : Fin n → Bool}
     (hsplit : IsSplitInput inp isLeftCoord)
-    (item : (Fin n × Bool) ⊕ (Fin g × Bool)) (hitem : IsDepthOneEffOrLeaf p item) :
+    (j : Fin g) (hne : (p.lines j).op ≠ .not) (hj1 : p.depthsWith Unbounded.andOrCost j ≤ 1) :
     ∃ cl : Cslib.CoBicliqueClause (BitString m) (BitString m),
       ∀ u v : BitString m,
-        evalStripped p (inp u v) item = true ↔ u ∈ cl.rowSet ∨ v ∈ cl.colSet := by
-  cases item with
-  | inl lit => exact exists_coBiclique_of_literal p hsplit lit
-  | inr jb =>
-    rcases jb with ⟨j, b⟩
-    have hj := hitem.of_inr j b rfl
-    have hch_lit : ∀ a : Fin (p.lines j).op.arity,
-        ∃ lit : Fin n × Bool,
-          stripNot p ((p.lines j).wires a) (childPolOp (p.lines j).op b) = Sum.inl lit := by
-      intro a
-      cases hsn : stripNot p ((p.lines j).wires a) (childPolOp (p.lines j).op b) with
-      | inl lit => exact ⟨lit, rfl⟩
-      | inr kc =>
-        have hprops := stripNot_gate_props p _ _ hsn
-        have hcost := Unbounded.andOrCost_eq_one_of_ne_not hj.op_ne_not
-        have hadd := p.wireDepthsWith_lines_add_le Unbounded.andOrCost j a
-        have hkcost := p.cost_le_depthsWith Unbounded.andOrCost kc.1
-        have hkc1 := Unbounded.andOrCost_eq_one_of_ne_not hprops.op_ne_not
-        have hj1 := hj.depth_le
-        have hkd := hprops.depth_le
-        omega
-    choose chLit hchLit using hch_lit
-    choose clCh hclCh using fun a => exists_coBiclique_of_literal p hsplit (chLit a)
-    refine ⟨⟨{u | ∃ a, u ∈ (clCh a).rowSet}, {v | ∃ a, v ∈ (clCh a).colSet}⟩, fun u v => ?_⟩
-    change (p.eval Unbounded.interpretation (inp u v) j == b) = true ↔ _
-    rw [eval_effOr p (inp u v) j b hj.op_ne_not hj.isEffOr]
-    simp only [Set.mem_ofPred_eq]
-    constructor
-    · rintro ⟨a, ha⟩
-      rw [hchLit a, hclCh a u v] at ha
-      rcases ha with hl | hr
-      · exact Or.inl ⟨a, hl⟩
-      · exact Or.inr ⟨a, hr⟩
-    · rintro (⟨a, hl⟩ | ⟨a, hr⟩)
-      · refine ⟨a, ?_⟩
-        rw [hchLit a, hclCh a u v]
-        exact Or.inl hl
-      · refine ⟨a, ?_⟩
-        rw [hchLit a, hclCh a u v]
-        exact Or.inr hr
+        (p.eval Unbounded.interpretation (inp u v) j == effOrPol (p.lines j).op) = true ↔
+          u ∈ cl.rowSet ∨ v ∈ cl.colSet := by
+  have hcost := Unbounded.andOrCost_eq_one_of_ne_not hne
+  have hchild := p.wireDepthsWith_lines_add_le Unbounded.andOrCost j
+  choose cl hcl using fun a : Fin (p.lines j).op.arity =>
+    exists_coBiclique_of_depthZero p hsplit ((p.lines j).wires a) (by linarith [hchild a])
+      (effOrPol (p.lines j).op)
+  refine ⟨⟨{u | ∃ a, u ∈ (cl a).rowSet}, {v | ∃ a, v ∈ (cl a).colSet}⟩, fun u v => ?_⟩
+  rw [eval_effOr_iff p (inp u v) j hne]
+  simp only [hcl, Set.mem_ofPred_eq, exists_or]
 
-/-- Any depth-`≤ 2` effective `AND` gate in an `S`-gate unbounded circuit evaluates equivalently to
-a conjunction of at most `S + 2` co-biclique clauses on `(u, v)`. -/
+private theorem exists_conjDecomp_of_depthLeOne {m : ℕ}
+    {inp : BitString m → BitString m → BitString n} {isLeftCoord : Fin n → Bool}
+    (hsplit : IsSplitInput inp isLeftCoord) (w : Wire n g)
+    (hw : p.wireDepthsWith Unbounded.andOrCost w ≤ 1) (pol : Bool) :
+    ∃ (X Y : Set (BitString m)) (G : Finset (Fin g)),
+      (∀ k ∈ G, (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ 1) ∧
+      ∀ u v : BitString m,
+        (p.trace Unbounded.interpretation (inp u v) w == pol) = true ↔
+          u ∈ X ∧ v ∈ Y ∧ ∀ k ∈ G,
+            (p.eval Unbounded.interpretation (inp u v) k == effOrPol (p.lines k).op) = true := by
+  classical
+  revert hw pol
+  induction w using p.wire_induction with
+  | input i =>
+    intro _ pol
+    cases hl : isLeftCoord i
+    · exact ⟨Set.univ, {v | inp (fun _ => false) v i = pol}, ∅, by simp, fun u v => by
+        simp [Program.trace, hsplit.right_indep i u (fun _ => false) v hl]⟩
+    · exact ⟨{u | inp u (fun _ => false) i = pol}, Set.univ, ∅, by simp, fun u v => by
+        simp [Program.trace, hsplit.left_indep i u v (fun _ => false) hl]⟩
+  | gate j ih =>
+    intro hj1 pol
+    change p.depthsWith Unbounded.andOrCost j ≤ 1 at hj1
+    by_cases hnot : (p.lines j).op = .not
+    · have hle := p.wireDepthsWith_lines_add_le Unbounded.andOrCost j ⟨0, by simp [hnot]⟩
+      obtain ⟨X, Y, G, hG, hiff⟩ := ih ⟨0, by simp [hnot]⟩ (by linarith) (!pol)
+      refine ⟨X, Y, G, hG, fun u v => ?_⟩
+      rw [← hiff u v, p.trace_gate, Unbounded.interpretation_of_op_eq_not hnot]
+      cases pol <;> simp
+    · by_cases hpol : pol = effOrPol (p.lines j).op
+      · subst hpol
+        exact ⟨Set.univ, Set.univ, {j}, by simpa using And.intro hnot hj1,
+          fun u v => by simp [Program.trace]⟩
+      · obtain rfl : pol = !effOrPol (p.lines j).op := by
+          cases pol <;> cases h : effOrPol (p.lines j).op <;> simp_all
+        choose X Y G hG hiff using fun a : Fin (p.lines j).op.arity =>
+          ih a (by linarith [p.wireDepthsWith_lines_add_le Unbounded.andOrCost j a])
+            (!effOrPol (p.lines j).op)
+        refine ⟨{u | ∀ a, u ∈ X a}, {v | ∀ a, v ∈ Y a}, Finset.univ.biUnion G,
+          fun k hk => (Finset.mem_biUnion.mp hk).elim fun a ha => hG a k ha.2, fun u v => ?_⟩
+        change (p.eval Unbounded.interpretation (inp u v) j == !effOrPol (p.lines j).op) = true ↔ _
+        rw [eval_effAnd_iff p (inp u v) j hnot]
+        simp only [hiff, Set.mem_ofPred_eq, Finset.mem_biUnion, Finset.mem_univ, true_and]
+        exact ⟨fun h => ⟨fun a => (h a).1, fun a => (h a).2.1, fun k ⟨a, hk⟩ => (h a).2.2 k hk⟩,
+          fun ⟨hX, hY, hG'⟩ a => ⟨hX a, hY a, fun k hk => hG' k ⟨a, hk⟩⟩⟩
+
 private theorem exists_starTerm_of_depthTwo_effAnd {m : ℕ}
     {inp : BitString m → BitString m → BitString n} {isLeftCoord : Fin n → Bool}
     (hsplit : IsSplitInput inp isLeftCoord)
-    (j : Fin g) (hne : (p.lines j).op ≠ .not) (hj2 : p.depthsWith Unbounded.andOrCost j ≤ 2) :
+    (k : Fin g) (hne : (p.lines k).op ≠ .not) (hk2 : p.depthsWith Unbounded.andOrCost k ≤ 2) :
     ∃ t : List (Cslib.CoBicliqueClause (BitString m) (BitString m)),
       t.length ≤ g + 2 ∧
-      ∀ u v, evalStripped p (inp u v) (Sum.inr (j, !effOrPol (p.lines j).op)) = true ↔
-        ∀ c ∈ t, u ∈ c.rowSet ∨ v ∈ c.colSet := by
+      ∀ u v, (p.eval Unbounded.interpretation (inp u v) k ==
+          !effOrPol (p.lines k).op) = true ↔ ∀ c ∈ t, u ∈ c.rowSet ∨ v ∈ c.colSet := by
   classical
-  -- Step 1: Expand all nested effective-`AND` gates down to literals and depth-`≤ 1` `OR` gates.
-  have hand : isEffOrOp (p.lines j).op (!effOrPol (p.lines j).op) = false := by
-    cases hop : (p.lines j).op <;> simp_all [isEffOrOp, effOrPol]
-  let ndB : (Fin n × Bool) ⊕ (Fin g × Bool) := Sum.inr (j, !effOrPol (p.lines j).op)
-  let subs := expandEffAndAux p (strippedRank ndB) ndB
-  have hsubs_prop : ∀ sub ∈ subs, IsDepthOneEffOrLeaf p sub := fun sub hsub =>
-    mem_expandEffAndAux_props p (strippedRank ndB) le_rfl (D := 2)
-      ⟨fun k c hkc => by
-        simp only [ndB, Sum.inr.injEq, Prod.mk.injEq] at hkc
-        rcases hkc with ⟨rfl, rfl⟩
-        exact ⟨hne, hj2, fun _ => hand⟩⟩ le_rfl hsub
-  -- Step 2: Collapse all left/right literals into two clauses and deduplicate gate clauses.
-  let litX : Set (BitString m) :=
-    {u | ∀ i b, Sum.inl (i, b) ∈ subs → isLeftCoord i = true → inp u (fun _ => false) i = b}
-  let litY : Set (BitString m) :=
-    {v | ∀ i b, Sum.inl (i, b) ∈ subs → isLeftCoord i = false → inp (fun _ => false) v i = b}
-  let subGates : List (Fin g) :=
-    (List.finRange g).filter fun j' => decide (Sum.inr (j', effOrPol (p.lines j').op) ∈ subs)
-  have hgate_cl : ∀ j' : Fin g, Sum.inr (j', effOrPol (p.lines j').op) ∈ subs →
-      ∃ cl : Cslib.CoBicliqueClause (BitString m) (BitString m),
-        ∀ u v, evalStripped p (inp u v) (Sum.inr (j', effOrPol (p.lines j').op)) = true ↔
-          u ∈ cl.rowSet ∨ v ∈ cl.colSet := fun j' hmem =>
-    exists_coBiclique_of_depthOne_effOr p hsplit _ (hsubs_prop _ hmem)
-  let clOfGate (j' : Fin g) : Cslib.CoBicliqueClause (BitString m) (BitString m) :=
-    if h : Sum.inr (j', effOrPol (p.lines j').op) ∈ subs then Classical.choose (hgate_cl j' h)
+  have hcost := Unbounded.andOrCost_eq_one_of_ne_not hne
+  have hchild := p.wireDepthsWith_lines_add_le Unbounded.andOrCost k
+  choose X Y G hG hiff using fun a : Fin (p.lines k).op.arity =>
+    exists_conjDecomp_of_depthLeOne p hsplit ((p.lines k).wires a) (by linarith [hchild a])
+      (!effOrPol (p.lines k).op)
+  let Gtot : Finset (Fin g) := Finset.univ.biUnion G
+  let clG (j : Fin g) : Cslib.CoBicliqueClause (BitString m) (BitString m) :=
+    if h : (p.lines j).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost j ≤ 1 then
+      Classical.choose (exists_coBiclique_of_depthOne_effOr p hsplit j h.1 h.2)
     else ⟨Set.univ, Set.univ⟩
-  let t : List (Cslib.CoBicliqueClause (BitString m) (BitString m)) :=
-    ⟨litX, ∅⟩ :: ⟨∅, litY⟩ :: subGates.map clOfGate
-  refine ⟨t, ?_, fun u v => ?_⟩
-  · simp only [t, List.length_cons, List.length_map]
-    have hlen : subGates.length ≤ g :=
-      (List.length_filter_le _ _).trans_eq List.length_finRange
-    omega
-  · -- Step 3: Verify equivalence between `ndB` and the conjunction over `t`.
-    rw [evalStripped_iff_forall_expandEffAndAux p (inp u v) (strippedRank ndB) ndB]
-    simp only [t, List.mem_cons, List.mem_map, forall_eq_or_imp, Set.mem_empty_iff_false,
-      or_false, false_or]
-    constructor
-    · intro hall
-      refine ⟨fun i b hmem hl => ?_, fun i b hmem hr => ?_, fun cl ⟨j', hj'mem, hcl_eq⟩ => ?_⟩
-      · have hev := hall (Sum.inl (i, b)) hmem
-        simp only [evalStripped, beq_iff_eq] at hev
-        rwa [hsplit.left_indep i u (fun _ => false) v hl]
-      · have hev := hall (Sum.inl (i, b)) hmem
-        simp only [evalStripped, beq_iff_eq] at hev
-        rwa [hsplit.right_indep i (fun _ => false) u v hr]
-      · rw [← hcl_eq]
-        simp only [subGates, List.mem_filter, List.mem_finRange, true_and,
-          decide_eq_true_eq] at hj'mem
-        dsimp only [clOfGate]
-        rw [dite_eq_left hj'mem]
-        exact (Classical.choose_spec (hgate_cl j' hj'mem) u v).mp (hall _ hj'mem)
-    · rintro ⟨hX, hY, hG⟩ sub hsub
-      cases sub with
-      | inl lit =>
-        rcases lit with ⟨i, b⟩
-        simp only [evalStripped, beq_iff_eq]
-        cases hl : isLeftCoord i
-        · rw [hsplit.right_indep i u (fun _ => false) v hl]
-          exact hY i b hsub hl
-        · rw [hsplit.left_indep i u v (fun _ => false) hl]
-          exact hX i b hsub hl
-      | inr jb' =>
-        rcases jb' with ⟨j', b'⟩
-        have hj' := (hsubs_prop _ hsub).of_inr j' b' rfl
-        have hb'_eq : b' = effOrPol (p.lines j').op :=
-          eq_effOrPol_of_isEffOr hj'.op_ne_not hj'.isEffOr
-        subst hb'_eq
-        have hj'mem : j' ∈ subGates := by
-          simp only [subGates, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq]
-          exact hsub
-        have hcl := hG (clOfGate j') ⟨j', hj'mem, rfl⟩
-        dsimp only [clOfGate] at hcl
-        rw [dite_eq_left hsub] at hcl
-        exact (Classical.choose_spec (hgate_cl j' hsub) u v).mpr hcl
+  refine ⟨⟨{u | ∀ a, u ∈ X a}, ∅⟩ :: ⟨∅, {v | ∀ a, v ∈ Y a}⟩ :: Gtot.toList.map clG,
+    by simpa [← Nat.add_assoc, Nat.add_comm] using
+      Nat.add_le_add_right ((Finset.card_le_univ Gtot).trans_eq (Fintype.card_fin g)) 2,
+    fun u v => ?_⟩
+  rw [eval_effAnd_iff p (inp u v) k hne]
+  simp only [hiff, List.mem_cons, List.mem_map, Finset.mem_toList, forall_eq_or_imp,
+    Set.mem_empty_iff_false, or_false, false_or, Set.mem_ofPred_eq, Gtot, Finset.mem_biUnion,
+    Finset.mem_univ, true_and, forall_exists_index, and_imp]
+  have hclG (j : Fin g) (a : _) (hja : j ∈ G a) :
+      (p.eval Unbounded.interpretation (inp u v) j == effOrPol (p.lines j).op) = true ↔
+        u ∈ (clG j).rowSet ∨ v ∈ (clG j).colSet := by
+    simpa [clG, hG a j hja] using
+      Classical.choose_spec
+        (exists_coBiclique_of_depthOne_effOr p hsplit j (hG a j hja).1 (hG a j hja).2) u v
+  exact ⟨fun hall => ⟨fun a => (hall a).1, fun a => (hall a).2.1,
+      fun _ j a hja hc => hc ▸ (hclG j a hja).mp ((hall a).2.2 j hja)⟩,
+    fun ⟨hX, hY, hG'⟩ a => ⟨hX a, hY a, fun j hja => (hclG j a hja).mpr (hG' _ j a hja rfl)⟩⟩
 
-/-- Combine all depth-`≤ 1` effective-OR leaves in `leaves` into at most one single-clause star
-term whose union equals the disjunction of those leaves. -/
-private theorem exists_starTerm_of_depthOne_effOr_leaves {m : ℕ}
+private theorem exists_disjDecomp_of_depthLeTwo {m : ℕ}
     {inp : BitString m → BitString m → BitString n} {isLeftCoord : Fin n → Bool}
-    (hsplit : IsSplitInput inp isLeftCoord)
-    (leaves : List ((Fin n × Bool) ⊕ (Fin g × Bool))) :
-    ∃ termA : List (List (Cslib.CoBicliqueClause (BitString m) (BitString m))),
-      (termA.map fun t => 1 + t.length).sum ≤ 2 ∧
-      ∀ u v, (∃ t ∈ termA, ∀ c ∈ t, u ∈ c.rowSet ∨ v ∈ c.colSet) ↔
-        ∃ item ∈ leaves, IsDepthOneEffOrLeaf p item ∧ evalStripped p (inp u v) item = true := by
+    (hsplit : IsSplitInput inp isLeftCoord) (w : Wire n g)
+    (hw : p.wireDepthsWith Unbounded.andOrCost w ≤ 2) (pol : Bool) :
+    ∃ (cl : Cslib.CoBicliqueClause (BitString m) (BitString m)) (H : Finset (Fin g)),
+      (∀ k ∈ H, (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ 2) ∧
+      ∀ u v : BitString m,
+        (p.trace Unbounded.interpretation (inp u v) w == pol) = true ↔
+          (u ∈ cl.rowSet ∨ v ∈ cl.colSet) ∨ ∃ k ∈ H,
+            (p.eval Unbounded.interpretation (inp u v) k == !effOrPol (p.lines k).op) = true := by
   classical
-  have hcl : ∀ item : {it // it ∈ leaves ∧ IsDepthOneEffOrLeaf p it},
-      ∃ cl : Cslib.CoBicliqueClause (BitString m) (BitString m),
-        ∀ u v, evalStripped p (inp u v) item.val = true ↔ u ∈ cl.rowSet ∨ v ∈ cl.colSet :=
-    fun item => exists_coBiclique_of_depthOne_effOr p hsplit item.val item.property.2
-  choose clA hclA using hcl
-  let singleA : List (Cslib.CoBicliqueClause (BitString m) (BitString m)) :=
-    [{ rowSet := {u | ∃ it : {it // it ∈ leaves ∧ IsDepthOneEffOrLeaf p it}, u ∈ (clA it).rowSet}
-       colSet := {v | ∃ it : {it // it ∈ leaves ∧ IsDepthOneEffOrLeaf p it}, v ∈ (clA it).colSet} }]
-  refine ⟨if Nonempty {it // it ∈ leaves ∧ IsDepthOneEffOrLeaf p it} then [singleA] else [],
-    ?_, fun u v => ?_⟩
-  · split_ifs
-    · simp [singleA]
-    · simp
-  · constructor
-    · rintro ⟨t, ht, hall⟩
-      by_cases hne : Nonempty {it // it ∈ leaves ∧ IsDepthOneEffOrLeaf p it}
-      · simp only [hne, ↓reduceIte, List.mem_singleton] at ht
-        subst ht
-        rcases hall _ (List.mem_singleton_self _) with ⟨it, hl⟩ | ⟨it, hr⟩
-        · exact ⟨it.val, it.property.1, it.property.2, (hclA it u v).mpr (Or.inl hl)⟩
-        · exact ⟨it.val, it.property.1, it.property.2, (hclA it u v).mpr (Or.inr hr)⟩
-      · simp only [hne, ↓reduceIte] at ht
-        nomatch ht
-    · rintro ⟨item, hmem, hA, hev⟩
-      have hne : Nonempty {it // it ∈ leaves ∧ IsDepthOneEffOrLeaf p it} := ⟨⟨item, hmem, hA⟩⟩
-      refine ⟨singleA, by simp only [hne, ↓reduceIte, List.mem_singleton], fun c hc => ?_⟩
-      simp only [singleA, List.mem_singleton] at hc
-      subst hc
-      rcases (hclA ⟨item, hmem, hA⟩ u v).mp hev with hl | hr
-      · exact Or.inl ⟨⟨item, hmem, hA⟩, hl⟩
-      · exact Or.inr ⟨⟨item, hmem, hA⟩, hr⟩
+  revert hw pol
+  induction w using p.wire_induction with
+  | input i =>
+    intro _ pol
+    obtain ⟨cl, hcl⟩ := exists_coBiclique_of_depthZero p hsplit (.input i) rfl pol
+    exact ⟨cl, ∅, by simp, fun u v => by simpa using hcl u v⟩
+  | gate j ih =>
+    intro hj2 pol
+    by_cases hnot : (p.lines j).op = .not
+    · obtain ⟨cl, H, hH, hiff⟩ := ih ⟨0, by simp [hnot]⟩
+        ((Nat.le_add_right _ _).trans
+          ((p.wireDepthsWith_lines_add_le Unbounded.andOrCost j
+            ⟨0, by simp [hnot]⟩).trans hj2)) (!pol)
+      refine ⟨cl, H, hH, fun u v => ?_⟩
+      rw [← hiff u v, p.trace_gate, Unbounded.interpretation_of_op_eq_not hnot]
+      cases pol <;> simp
+    · by_cases hpol : pol = effOrPol (p.lines j).op
+      · subst hpol
+        choose cl H hH hiff using fun a : Fin (p.lines j).op.arity =>
+          ih a ((Nat.le_add_right _ _).trans
+            ((p.wireDepthsWith_lines_add_le Unbounded.andOrCost j a).trans hj2))
+            (effOrPol (p.lines j).op)
+        refine ⟨⟨{u | ∃ a, u ∈ (cl a).rowSet}, {v | ∃ a, v ∈ (cl a).colSet}⟩, Finset.univ.biUnion H,
+          fun k hk => (Finset.mem_biUnion.mp hk).elim fun a ha => hH a k ha.2, fun u v => ?_⟩
+        change (p.eval Unbounded.interpretation (inp u v) j == effOrPol (p.lines j).op) = true ↔ _
+        rw [eval_effOr_iff p (inp u v) j hnot]
+        simp only [hiff, Set.mem_ofPred_eq, Finset.mem_biUnion, Finset.mem_univ, true_and,
+          exists_or]
+        exact or_congr_right ⟨fun ⟨a, k, hka, hk⟩ => ⟨k, ⟨a, hka⟩, hk⟩,
+          fun ⟨k, ⟨a, hka⟩, hk⟩ => ⟨a, k, hka, hk⟩⟩
+      · obtain rfl : pol = !effOrPol (p.lines j).op := by
+          cases pol <;> cases h : effOrPol (p.lines j).op <;> simp_all
+        exact ⟨⟨∅, ∅⟩, {j}, by simpa using And.intro hnot hj2, fun u v => by simp [Program.trace]⟩
 
 end ProgramProps
-
-/-- Choose the selector bit `sel` so the stripped output of a self-dual depth-`≤ 3` circuit
-computing `sel != A u v` is a literal or an effective `OR` gate of `andOrCost`-depth `≤ 3`. -/
-private theorem exists_selfDual_effOrRoot {n m : ℕ}
-    (A : Matrix (BitString m) (BitString m) Bool)
-    (inp : Bool → BitString m → BitString m → BitString n)
-    (C : Circuit Unbounded.signature n 1)
-    (hdepth : C.depthWith Unbounded.andOrCost ≤ 3)
-    (hcomp : ∀ sel u v, C.eval Unbounded.interpretation (inp sel u v) 0 = (sel != A u v)) :
-    ∃ (sel : Bool) (root : (Fin n × Bool) ⊕ (Fin C.size × Bool)),
-      (∀ u v, evalStripped C.program (inp sel u v) root = A u v) ∧
-      (∀ j b, root = Sum.inr (j, b) → PolarizedGateProp C.program j b true 3) := by
-  have houtD : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ 3 :=
-    (C.wireDepthsWith_outputs_le_depthWith Unbounded.andOrCost 0).trans hdepth
-  have hev_false {r} (hr : stripNot C.program (C.outputs 0) true = r) :
-      ∀ u v, evalStripped C.program (inp false u v) r = A u v := fun u v => by
-    have hev := hr ▸ eval_stripNot C.program (inp false u v) (C.outputs 0) true
-    have htr :
-        C.program.trace Unbounded.interpretation (inp false u v) (C.outputs 0) = A u v := by
-      simpa only [Circuit.eval, Function.comp_apply, Bool.false_bne] using hcomp false u v
-    simpa only [htr, beq_true] using hev
-  cases hsn : stripNot C.program (C.outputs 0) true with
-  | inl lit => exact ⟨false, Sum.inl lit, hev_false hsn, fun _ _ hc => nomatch hc⟩
-  | inr jb =>
-    rcases jb with ⟨j₀, b₀⟩
-    have hprops := stripNot_gate_props C.program _ _ hsn
-    have hprop_inr (b' : Bool) (hor : isEffOrOp (C.program.lines j₀).op b' = true) :
-        ∀ j b, (Sum.inr (j₀, b') : (Fin n × Bool) ⊕ (Fin C.size × Bool)) = Sum.inr (j, b) →
-          PolarizedGateProp C.program j b true 3 := fun j b hc => by
-      simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
-      rcases hc with ⟨rfl, rfl⟩
-      exact ⟨hprops.op_ne_not, hor, hprops.depth_le.trans houtD⟩
-    by_cases hor₀ : isEffOrOp (C.program.lines j₀).op b₀ = true
-    · exact ⟨false, Sum.inr (j₀, b₀), hev_false hsn, hprop_inr b₀ hor₀⟩
-    · have hne₀ := hprops.op_ne_not
-      have hor_flip : isEffOrOp (C.program.lines j₀).op (!b₀) = true := by
-        cases hop : (C.program.lines j₀).op <;> simp_all [isEffOrOp]
-      have hev_true :
-          ∀ u v, evalStripped C.program (inp true u v) (Sum.inr (j₀, !b₀)) = A u v := fun u v => by
-        have hev := hsn ▸ eval_stripNot C.program (inp true u v) (C.outputs 0) true
-        have htr :
-            C.program.trace Unbounded.interpretation (inp true u v) (C.outputs 0) = !A u v := by
-          simpa only [Circuit.eval, Function.comp_apply, Bool.true_bne] using hcomp true u v
-        simp only [evalStripped, htr, beq_true] at hev ⊢
-        revert hev
-        cases C.program.eval Unbounded.interpretation (inp true u v) j₀ <;>
-          cases b₀ <;> cases A u v <;> decide
-      exact ⟨true, Sum.inr (j₀, !b₀), hev_true, hprop_inr (!b₀) hor_flip⟩
-
-private theorem starCover_append_cost_le {U V : Type*} {S : ℕ}
-    (termA : List (List (Cslib.CoBicliqueClause U V)))
-    (kindBGates : List (Fin S))
-    (termOfGateB : Fin S → List (Cslib.CoBicliqueClause U V))
-    (hcostA : (termA.map fun t => 1 + t.length).sum ≤ 2)
-    (hB_len : kindBGates.length ≤ S)
-    (htermB : ∀ j : Fin S, 1 + (termOfGateB j).length ≤ S + 3) :
-    ((termA ++ kindBGates.map termOfGateB).map fun t => 1 + t.length).sum ≤ (S + 2) ^ 2 := by
-  have hcostB : ∀ l : List (Fin S),
-      ((l.map termOfGateB).map fun t => 1 + t.length).sum ≤ l.length * (S + 3) := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons j js ih =>
-      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, one_mul]
-      have := htermB j
-      omega
-  calc ((termA ++ kindBGates.map termOfGateB).map fun t => 1 + t.length).sum
-      = (termA.map fun t => 1 + t.length).sum +
-          ((kindBGates.map termOfGateB).map fun t => 1 + t.length).sum := by
-        simp only [List.map_append, List.sum_append]
-    _ ≤ 2 + kindBGates.length * (S + 3) := Nat.add_le_add hcostA (hcostB kindBGates)
-    _ ≤ 2 + S * (S + 3) := Nat.add_le_add_left (Nat.mul_le_mul_right _ hB_len) 2
-    _ ≤ (S + 2) ^ 2 := by nlinarith
 
 /-- Key DAG bound: if `C : Circuit Unbounded.signature n 1` (`C.depthWith andOrCost ≤ 3`) computes
 a selector-switched wrapper around `A`, then `bipartiteStarCoverCost A ≤ (C.size + 2) ^ 2`. -/
@@ -766,85 +338,84 @@ theorem starCoverCost_le_sq_of_depthThree_selfDual {n m : ℕ}
   classical
   let p := C.program
   let S := C.size
-  -- Step 1: Fix `sel` so the stripped output is an effective `OR` root, then expand top `OR`s.
-  obtain ⟨sel, root, hroot_eval, hroot_props⟩ :=
-    exists_selfDual_effOrRoot A inp C hdepth hcomp
-  let leaves := expandEffOrAux p (strippedRank root) root
-  -- Step 2: Collapse all depth-`≤ 1` `OR` leaves into `termA`, and convert depth-`≤ 2` `AND`s.
-  obtain ⟨termA, hcostA, htermA_iff⟩ :=
-    exists_starTerm_of_depthOne_effOr_leaves p (hsplit sel) leaves
-  let kindBGates : List (Fin S) :=
-    (List.finRange S).filter fun j =>
-      decide (Sum.inr (j, !effOrPol (p.lines j).op) ∈ leaves ∧
-        (p.lines j).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost j ≤ 2)
-  let htermB_build (j : Fin S) (hne : (p.lines j).op ≠ .not)
-      (hj2 : p.depthsWith Unbounded.andOrCost j ≤ 2) :=
-    exists_starTerm_of_depthTwo_effAnd p (hsplit sel) j hne hj2
-  let termOfGateB (j : Fin S) : List (Cslib.CoBicliqueClause (BitString m) (BitString m)) :=
-    if h : (p.lines j).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost j ≤ 2 then
-      Classical.choose (htermB_build j h.1 h.2)
-    else [⟨∅, ∅⟩]
-  let terms := termA ++ kindBGates.map termOfGateB
-  -- Step 3: Verify `terms` is a two-level star cover of `A` and bound its total cost.
-  have hcov : Cslib.IsBipartiteStarCover A terms := by
+  -- Step 1: Chase leading `.not`s from `C.outputs 0`, flipping `sel`, to decompose `A`.
+  have hroot : ∀ (w : Wire n S) (flip : Bool),
+      p.wireDepthsWith Unbounded.andOrCost w ≤ 3 →
+      (∀ sel u v, p.trace Unbounded.interpretation (inp sel u v) w = ((sel != flip) != A u v)) →
+      ∃ (sel : Bool) (cl : Cslib.CoBicliqueClause (BitString m) (BitString m)) (H : Finset (Fin S)),
+        (∀ k ∈ H, (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ 2) ∧
+        ∀ u v, A u v = true ↔ (u ∈ cl.rowSet ∨ v ∈ cl.colSet) ∨ ∃ k ∈ H,
+          (p.eval Unbounded.interpretation (inp sel u v) k == !effOrPol (p.lines k).op) = true := by
+    intro w
+    induction w using p.wire_induction with
+    | input i =>
+      intro flip _ htr
+      obtain ⟨cl, H, hH, hiff⟩ :=
+        exists_disjDecomp_of_depthLeTwo p (hsplit flip) (.input i) (Nat.zero_le 2) true
+      exact ⟨flip, cl, H, hH, fun u v => by simpa [htr flip u v] using hiff u v⟩
+    | gate j ih =>
+      intro flip hj3 htr
+      by_cases hnot : (p.lines j).op = .not
+      · refine ih ⟨0, by simp [hnot]⟩ (!flip)
+          ((Nat.le_add_right _ _).trans
+            ((p.wireDepthsWith_lines_add_le Unbounded.andOrCost j ⟨0, by simp [hnot]⟩).trans hj3))
+          fun sel u v => ?_
+        have h := htr sel u v
+        rw [p.trace_gate, Unbounded.interpretation_of_op_eq_not hnot] at h
+        have h' := congrArg (!·) h
+        cases hA : A u v <;> cases sel <;> cases flip <;> simpa [hA] using h'
+      · let sel : Bool := flip != !effOrPol (p.lines j).op
+        have hcost := Unbounded.andOrCost_eq_one_of_ne_not hnot
+        have hchild := p.wireDepthsWith_lines_add_le Unbounded.andOrCost j
+        change p.depthsWith Unbounded.andOrCost j ≤ 3 at hj3
+        choose cl H hH hiff using fun a : Fin (p.lines j).op.arity =>
+          exists_disjDecomp_of_depthLeTwo p (hsplit sel) ((p.lines j).wires a)
+            (by linarith [hchild a]) (effOrPol (p.lines j).op)
+        refine ⟨sel, ⟨{u | ∃ a, u ∈ (cl a).rowSet}, {v | ∃ a, v ∈ (cl a).colSet}⟩,
+          Finset.univ.biUnion H,
+          fun k hk => (Finset.mem_biUnion.mp hk).elim fun a ha => hH a k ha.2, fun u v => ?_⟩
+        have hev : (p.eval Unbounded.interpretation (inp sel u v) j ==
+            effOrPol (p.lines j).op) = A u v := by
+          have h : p.eval Unbounded.interpretation (inp sel u v) j = _ := htr sel u v
+          rw [h]
+          dsimp only [sel]
+          cases flip <;> cases effOrPol (p.lines j).op <;> cases A u v <;> rfl
+        rw [← hev, eval_effOr_iff p (inp sel u v) j hnot]
+        simp only [hiff, Set.mem_ofPred_eq, Finset.mem_biUnion, Finset.mem_univ, true_and,
+          exists_or]
+        exact or_congr_right ⟨fun ⟨a, k, hka, hk⟩ => ⟨k, ⟨a, hka⟩, hk⟩,
+          fun ⟨k, ⟨a, hka⟩, hk⟩ => ⟨a, k, hka, hk⟩⟩
+  obtain ⟨sel, cl, H, hH, hA_iff⟩ := hroot (C.outputs 0) false
+    ((C.wireDepthsWith_outputs_le_depthWith Unbounded.andOrCost 0).trans hdepth)
+    (fun sel u v => by simpa [Circuit.eval, p] using hcomp sel u v)
+  let termOf (k : Fin S) : List (Cslib.CoBicliqueClause (BitString m) (BitString m)) :=
+    if h : (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ 2 then
+      Classical.choose (exists_starTerm_of_depthTwo_effAnd p (hsplit sel) k h.1 h.2)
+    else []
+  have hcov : Cslib.IsBipartiteStarCover A ([cl] :: H.toList.map termOf) := by
     intro u v
-    rw [← hroot_eval u v,
-      evalStripped_iff_mem_expandEffOrAux p (inp sel u v) (strippedRank root) root]
-    simp only [terms, List.mem_append, List.mem_map]
-    constructor
-    · rintro ⟨item, hmem, hev⟩
-      cases item with
-      | inl lit =>
-        have hleaf : IsDepthOneEffOrLeaf p (Sum.inl lit) := ⟨fun _ _ hc => nomatch hc⟩
-        obtain ⟨t, ht, hall⟩ := (htermA_iff u v).mpr ⟨Sum.inl lit, hmem, hleaf, hev⟩
-        exact ⟨t, Or.inl ht, hall⟩
-      | inr jb =>
-        rcases jb with ⟨j, b⟩
-        have hroot_bdd : IsDepthBoundedNode p root 3 3 true :=
-          ⟨fun j₀ b₀ h0 =>
-            let hg := hroot_props j₀ b₀ h0
-            ⟨hg.op_ne_not, hg.depth_le, fun _ => hg.isEffOr⟩⟩
-        rcases mem_expandEffOrAux_props p (strippedRank root) le_rfl hroot_bdd le_rfl
-            hmem j b rfl with hOr1 | hAnd2
-        · have hleaf : IsDepthOneEffOrLeaf p (Sum.inr (j, b)) := ⟨fun j' b' hc => by
-            simp only [Sum.inr.injEq, Prod.mk.injEq] at hc
-            rcases hc with ⟨rfl, rfl⟩
-            exact hOr1⟩
-          obtain ⟨t, ht, hall⟩ := (htermA_iff u v).mpr ⟨Sum.inr (j, b), hmem, hleaf, hev⟩
-          exact ⟨t, Or.inl ht, hall⟩
-        · have hb_eq : b = !effOrPol (p.lines j).op :=
-            eq_not_effOrPol_of_isEffAnd hAnd2.op_ne_not hAnd2.isEffOr
-          subst hb_eq
-          have hjB : j ∈ kindBGates := by
-            simp only [kindBGates, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq]
-            exact ⟨hmem, hAnd2.op_ne_not, hAnd2.depth_le⟩
-          refine ⟨termOfGateB j, Or.inr ⟨j, hjB, rfl⟩, ?_⟩
-          have hcond : (p.lines j).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost j ≤ 2 :=
-            ⟨hAnd2.op_ne_not, hAnd2.depth_le⟩
-          dsimp only [termOfGateB]
-          rw [dite_eq_left hcond]
-          exact ((Classical.choose_spec (htermB_build j hAnd2.op_ne_not hAnd2.depth_le)).2 u v).mp
-            hev
-    · rintro ⟨t, htA | ⟨j, hjB, rfl⟩, hall⟩
-      · obtain ⟨item, hmem, _, hev⟩ := (htermA_iff u v).mp ⟨t, htA, hall⟩
-        exact ⟨item, hmem, hev⟩
-      · simp only [kindBGates, List.mem_filter, List.mem_finRange, true_and,
-          decide_eq_true_eq] at hjB
-        obtain ⟨hmem, hne, hd2⟩ := hjB
-        have hcond : (p.lines j).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost j ≤ 2 := ⟨hne, hd2⟩
-        dsimp only [termOfGateB] at hall
-        rw [dite_eq_left hcond] at hall
-        exact ⟨_, hmem, ((Classical.choose_spec (htermB_build j hne hd2)).2 u v).mpr hall⟩
-  refine (Cslib.bipartiteStarCoverCost_le_of_isBipartiteStarCover hcov).trans
-    (starCover_append_cost_le termA kindBGates termOfGateB hcostA
-      ((List.length_filter_le _ _).trans_eq List.length_finRange)
-      fun j => by
-        dsimp only [termOfGateB]
-        split_ifs with h
-        · have := (Classical.choose_spec (htermB_build j h.1 h.2)).1
-          omega
-        · simp only [List.length_singleton]
-          omega)
+    rw [hA_iff u v]
+    simp only [List.mem_cons, List.mem_map, Finset.mem_toList, exists_eq_or_imp,
+      List.not_mem_nil, or_false, forall_eq, exists_exists_and_eq_and]
+    refine or_congr_right (exists_congr fun k => and_congr_right fun hk => ?_)
+    have h := hH k hk
+    simpa [termOf, h] using
+      (Classical.choose_spec (exists_starTerm_of_depthTwo_effAnd p (hsplit sel) k h.1 h.2)).2 u v
+  refine (Cslib.bipartiteStarCoverCost_le_of_isBipartiteStarCover hcov).trans ?_
+  simp only [List.map_cons, List.sum_cons, List.length_singleton, List.map_map]
+  rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
+  have hsum : ∑ k ∈ H, (1 + (termOf k).length) ≤ H.card * (S + 3) := by
+    refine Finset.sum_le_card_nsmul H _ (S + 3) fun k _ => ?_
+    dsimp only [termOf]
+    split_ifs with h
+    · have :=
+        (Classical.choose_spec (exists_starTerm_of_depthTwo_effAnd p (hsplit sel) k h.1 h.2)).1
+      omega
+    · simp
+  have hHcard : H.card ≤ S := (Finset.card_le_univ H).trans_eq (Fintype.card_fin S)
+  have hmul := Nat.mul_le_mul_right (S + 3) hHcard
+  change 1 + 1 + ∑ k ∈ H, (1 + (termOf k).length) ≤ (S + 2) ^ 2
+  nlinarith only [hsum, hmul]
 
 end DepthThreeDAGToStarCover
 
@@ -860,20 +431,6 @@ section SelfDualPacking
     else if h2 : idx.val - 1 - (n - 1) / 2 < (n - 1) / 2 then v ⟨idx.val - 1 - (n - 1) / 2, h2⟩
     else false
 
-private theorem headD_ofFn_selfDualInp {n : ℕ} (hn : 0 < n) (sel : Bool)
-    (u v : BitString ((n - 1) / 2)) :
-    (List.ofFn (selfDualInp (n := n) sel u v)).headD false = sel := by
-  cases hlist : List.ofFn (selfDualInp (n := n) sel u v) with
-  | nil =>
-    have hlen := congrArg List.length hlist
-    simp only [List.length_ofFn, List.length_nil] at hlen
-    omega
-  | cons b bs =>
-    have hget : (List.ofFn (selfDualInp (n := n) sel u v))[0]'(List.length_ofFn ▸ hn) = b := by
-      simp [hlist]
-    rw [List.getElem_ofFn] at hget
-    simpa only [List.headD_cons, selfDualInp, ↓reduceIte] using hget.symm
-
 /-- Evaluating the self-dualized language slice at `selfDualInp sel u v` yields `sel != G m u v`
 for every `0 < n`. -/
 theorem selfDualInp_slice_eq
@@ -884,44 +441,28 @@ theorem selfDualInp_slice_eq
     Language.slice ({w : List Bool | (w.headD false != fG (w.drop 1)) = true} : Language Bool) n
         (selfDualInp sel u v) = (sel != G ((n - 1) / 2) u v) := by
   let m := (n - 1) / 2
-  have hhead_eq : (List.ofFn (selfDualInp (n := n) sel u v)).headD false = sel :=
-    headD_ofFn_selfDualInp hn sel u v
-  -- Dropping the leading selector bit recovers `(u, v)` in the slice of `L_G`.
+  have hhead_eq : (List.ofFn (selfDualInp (n := n) sel u v)).headD false = sel := by
+    rcases hl : List.ofFn (selfDualInp (n := n) sel u v) with _ | ⟨b, bs⟩
+    · exact absurd (by simpa using congrArg List.length hl) hn.ne'
+    · have h0 := congrArg (·[0]?) hl
+      simp only [List.getElem?_ofFn, hn, ↓reduceDIte, List.getElem?_cons_zero, Option.some.injEq,
+        selfDualInp, ↓reduceIte] at h0
+      simpa using h0.symm
   have hfG_eq : fG ((List.ofFn (selfDualInp (n := n) sel u v)).drop 1) = G m u v := by
     rw [Bool.eq_iff_iff, ← hfG_iff, languageOfBipartiteFamily, Language.mem_ofSlices]
     have hdiv_eq : ((List.ofFn (selfDualInp (n := n) sel u v)).drop 1).length / 2 = m := by
       rw [List.length_drop, List.length_ofFn]
     rw [bipartiteFamily_congr G hdiv_eq (u := u) (v := v)]
     · intro i
-      dsimp only [Fin.val_cast]
-      rw [Fin.getElem_fin, List.getElem_drop, List.getElem_ofFn]
-      dsimp only [selfDualInp]
-      have h0 : 1 + i.val ≠ 0 := by omega
-      have h1 : (1 + i.val) - 1 < m := by omega
-      rw [ite_eq_right h0, dite_eq_left h1]
-      congr 1
-      ext
-      dsimp only
-      omega
+      simp only [Fin.getElem_fin, List.getElem_drop, List.getElem_ofFn, Fin.val_cast, selfDualInp]
+      rw [ite_eq_right (by omega), dite_eq_left (by omega)]
+      exact congrArg u (Fin.ext (Nat.add_sub_cancel_left 1 i.val))
     · intro j
-      dsimp only [Fin.val_cast]
-      rw [Fin.getElem_fin, List.getElem_drop, List.getElem_ofFn]
-      have hidx_eq :
-          (⟨1 + (((List.ofFn (selfDualInp (n := n) sel u v)).drop 1).length / 2 + j.val),
-            by omega⟩ : Fin n) = ⟨1 + (m + j.val), by omega⟩ := by
-        ext
-        dsimp only
-        rw [hdiv_eq]
-      rw [hidx_eq]
-      dsimp only [selfDualInp]
-      have h0 : 1 + (m + j.val) ≠ 0 := by omega
-      have hnot1 : ¬ ((1 + (m + j.val)) - 1 < m) := by omega
-      have h2 : (1 + (m + j.val)) - 1 - m < m := by omega
-      rw [ite_eq_right h0, dite_eq_right hnot1, dite_eq_left h2]
-      congr 1
-      ext
-      dsimp only
-      omega
+      simp only [Fin.getElem_fin, List.getElem_drop, List.getElem_ofFn, Fin.val_cast, hdiv_eq,
+        selfDualInp]
+      rw [ite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega)]
+      exact congrArg v (Fin.ext ((congrArg (· - m) (Nat.add_sub_cancel_left 1 (m + j.val))).trans
+        (Nat.add_sub_cancel_left m j.val)))
   rw [Bool.eq_iff_iff,
     Language.slice_eq_true_iff (L := ({w : List Bool | (w.headD false != fG (w.drop 1)) = true} :
       Language Bool))]
@@ -937,49 +478,31 @@ theorem starCoverCost_exp_to_circuitSize_gt {c : ℝ} {n s : ℕ} (hc : 0 < c)
     (2 : ℝ) ^ ((c / 8) * (n : ℝ)) < (s : ℝ) := by
   by_contra hle
   push Not at hle
-  -- Bound `(s + 2) ^ 2 ≤ 9 * 2 ^ ((c / 4) * n)`.
   have h1_le_pow : (1 : ℝ) ≤ (2 : ℝ) ^ ((c / 8) * (n : ℝ)) :=
     Real.one_le_rpow (by norm_num) (by positivity)
   have hsz2 : ((s + 2 : ℕ) : ℝ) ≤ 3 * (2 : ℝ) ^ ((c / 8) * (n : ℝ)) := by cast_linarith
-  have hpow_sq : ((2 : ℝ) ^ ((c / 8) * (n : ℝ))) ^ 2 = (2 : ℝ) ^ ((c / 4) * (n : ℝ)) := by
-    rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by norm_num)]
-    congr 1
-    push_cast
-    ring
-  have hsq_le : ((s + 2 : ℕ) : ℝ) ^ 2 ≤ 9 * (2 : ℝ) ^ ((c / 4) * (n : ℝ)) :=
-    calc ((s + 2 : ℕ) : ℝ) ^ 2
-        ≤ (3 * (2 : ℝ) ^ ((c / 8) * (n : ℝ))) ^ 2 := pow_le_pow_left₀ (by positivity) hsz2 2
-      _ = 9 * ((2 : ℝ) ^ ((c / 8) * (n : ℝ))) ^ 2 := by ring
-      _ = 9 * (2 : ℝ) ^ ((c / 4) * (n : ℝ)) := by rw [hpow_sq]
-  -- Absorb the factor `9 < 2 ^ ((c / 12) * n)` using `⌈48 / c⌉₊ ≤ n` and `n ≤ 3 * ((n - 1) / 2)`.
-  have h48_le : (48 : ℝ) / c ≤ (n : ℝ) := (Nat.le_ceil _).trans (by exact_mod_cast hn_ceil)
-  have h4_le : (4 : ℝ) ≤ (c / 12) * (n : ℝ) := by
-    have hcn : (48 : ℝ) ≤ (n : ℝ) * c := (div_le_iff₀ hc).mp h48_le
-    linarith
   have h9_lt : (9 : ℝ) < (2 : ℝ) ^ ((c / 12) * (n : ℝ)) := by
-    have h16 : (16 : ℝ) = (2 : ℝ) ^ (4 : ℝ) := by norm_num
-    have hle16 : (16 : ℝ) ≤ (2 : ℝ) ^ ((c / 12) * (n : ℝ)) :=
-      h16 ▸ Real.rpow_le_rpow_of_exponent_le (by norm_num) h4_le
-    linarith
+    have h48 : (48 : ℝ) / c ≤ (n : ℝ) := (Nat.le_ceil _).trans (by exact_mod_cast hn_ceil)
+    exact (by norm_num : (9 : ℝ) < (2 : ℝ) ^ (4 : ℝ)).trans_le
+      (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith [(div_le_iff₀ hc).mp h48]))
   have h3m_ge_n : (n : ℝ) ≤ 3 * (((n - 1) / 2 : ℕ) : ℝ) := by
     exact_mod_cast (by omega : n ≤ 3 * ((n - 1) / 2))
-  have hcm_ge : (c / 3) * (n : ℝ) ≤ c * (((n - 1) / 2 : ℕ) : ℝ) := by
-    have := mul_le_mul_of_nonneg_left h3m_ge_n hc.le
-    linarith
-  have hpow_lt : 9 * (2 : ℝ) ^ ((c / 4) * (n : ℝ)) <
-      (2 : ℝ) ^ (c * (((n - 1) / 2 : ℕ) : ℝ)) := by
-    have hpos : (0 : ℝ) < (2 : ℝ) ^ ((c / 4) * (n : ℝ)) :=
-      Real.rpow_pos_of_pos (by norm_num) _
-    calc 9 * (2 : ℝ) ^ ((c / 4) * (n : ℝ))
-        < (2 : ℝ) ^ ((c / 12) * (n : ℝ)) * (2 : ℝ) ^ ((c / 4) * (n : ℝ)) :=
-          mul_lt_mul_of_pos_right h9_lt hpos
-      _ = (2 : ℝ) ^ ((c / 3) * (n : ℝ)) := by
-          rw [← Real.rpow_add (by norm_num)]
-          congr 1
-          ring
-      _ ≤ (2 : ℝ) ^ (c * (((n - 1) / 2 : ℕ) : ℝ)) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) hcm_ge
-  linarith
+  refine hsc_gt.asymm ?_
+  calc ((s + 2 : ℕ) : ℝ) ^ 2
+      ≤ (3 * (2 : ℝ) ^ ((c / 8) * (n : ℝ))) ^ 2 := pow_le_pow_left₀ (by positivity) hsz2 2
+    _ = 9 * (2 : ℝ) ^ ((c / 4) * (n : ℝ)) := by
+        rw [mul_pow, ← Real.rpow_natCast ((2 : ℝ) ^ _) 2, ← Real.rpow_mul (by norm_num),
+          show (3 : ℝ) ^ 2 = 9 by norm_num,
+          show (c / 8) * (n : ℝ) * ((2 : ℕ) : ℝ) = (c / 4) * (n : ℝ) by
+            push_cast
+            ring]
+    _ < (2 : ℝ) ^ ((c / 12) * (n : ℝ)) * (2 : ℝ) ^ ((c / 4) * (n : ℝ)) :=
+        mul_lt_mul_of_pos_right h9_lt (by positivity)
+    _ = (2 : ℝ) ^ ((c / 3) * (n : ℝ)) := by
+        rw [← Real.rpow_add (by norm_num),
+          show (c / 12) * (n : ℝ) + (c / 4) * (n : ℝ) = (c / 3) * (n : ℝ) by ring]
+    _ ≤ (2 : ℝ) ^ (c * (((n - 1) / 2 : ℕ) : ℝ)) :=
+        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)
 
 end SelfDualPacking
 
