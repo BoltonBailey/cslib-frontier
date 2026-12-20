@@ -25,7 +25,8 @@ by two copies of the port labels needs a loopless vertex.
 ## Main definitions
 
 `PortArcs` indexes the incident darts. `readPortSelectors` decodes the local data and
-`portMap` evaluates a base table when the decoded selectors agree.
+`packedPortEntries` slices the payload for each selected term. `portMap` evaluates the
+resulting entries when the selectors agree.
 
 ## Main results
 
@@ -153,6 +154,23 @@ private theorem valid_of_reads (conn : G.toSimpleGraph.Connected) (i₀ : D)
   exact (common_header G conn i₀ (fun e => (x e).header) (fun v => (hl v).1) e (root, i₀)).trans
     (encode_of_decodeSelectors hN hs).symm
 
+/-- The selected term and its supply bits on the arcs incident to a port. -/
+structure PortSlice (w : Fin N → V × D → ℕ) (v : V) where
+  /-- The term selected for this copy. -/
+  term : Fin N
+  /-- Each arc supplies the number of bits prescribed by the selected term. -/
+  supply : (e : G.PortArcs v) → BitString (w term e.val)
+
+/-- Decode the packed words once per port and slice their payloads in copy order.
+A failed header or width check rejects the entire port. -/
+@[expose] def packedPortEntries (i₀ : D) (w : Fin N → V × D → ℕ) (p : V × D → ℕ)
+    (v : V) (z : (e : G.PortArcs v) → BitString (u * s + p e.val)) :
+    Option (Fin u → G.PortSlice w v) :=
+  let x (e : G.PortArcs v) := (SelectorField.equivBits u s (p e.val)).symm (z e)
+  (G.readPortSelectors i₀ w p v x).map fun seq i =>
+    ⟨seq.val i, fun e => sliceAtWidth (fun j => w (seq.val j) e.val)
+      (congrFun seq.property e.val) (x e).bits i⟩
+
 variable {R : Type*}
 
 /-- A port's grouped coefficient. The fixed demand coordinates of each slice may be included
@@ -160,11 +178,9 @@ in `L`. On success it multiplies exactly one scalar per selected base copy. -/
 @[expose] def portMap [CommMonoid R] [Zero R] (i₀ : D) (w : Fin N → V × D → ℕ) (p : V × D → ℕ)
     (L : (i : Fin u) → (k : Fin N) → (v : V) → ((e : G.PortArcs v) → BitString (w k e.val)) → R)
     (v : V) (z : (e : G.PortArcs v) → BitString (u * s + p e.val)) : R :=
-  let x (e : G.PortArcs v) := (SelectorField.equivBits u s (p e.val)).symm (z e)
-  match G.readPortSelectors i₀ w p v x with
+  match G.packedPortEntries i₀ w p v z with
   | none => 0
-  | some seq => ∏ i, L i (seq.val i) v (fun e =>
-      sliceAtWidth (fun j => w (seq.val j) e.val) (congrFun seq.property e.val) (x e).bits i)
+  | some entries => ∏ i, L i (entries i).term v (entries i).supply
 
 /-- Contracting the physical port maps sums exactly once over each selector sequence of the
 announced width and its array of shared per-edge strings. -/
@@ -193,11 +209,11 @@ theorem contract_portMap [CommSemiring R] (conn : G.toSimpleGraph.Connected) (i�
           hy ⟨pack.symm ⟨y, h⟩, congrArg Subtype.val (pack.apply_symm_apply _)⟩
         obtain ⟨v, h⟩ := not_forall.mp (mt (valid_of_reads G conn i₀ w p hN y) hn)
         apply prod_eq_zero (mem_univ v)
-        simp [portMap, Option.not_isSome_iff_eq_none.mp h]
+        simp [portMap, packedPortEntries, Option.not_isSome_iff_eq_none.mp h]
       · change _ = weight (packSequence w p hN x)
         refine prod_congr rfl fun v _ => ?_
-        simp only [portMap, Equiv.symm_apply_apply]
+        simp only [portMap, packedPortEntries, Equiv.symm_apply_apply]
         rw [read_packed]
-        simp only [packSequence, Equiv.apply_symm_apply]
+        simp only [Option.map_some, packSequence, Equiv.apply_symm_apply]
 
 end Cslib.RotationMap

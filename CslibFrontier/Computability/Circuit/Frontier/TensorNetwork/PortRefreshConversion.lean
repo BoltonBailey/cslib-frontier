@@ -22,6 +22,8 @@ uses only rational arithmetic on the announced supply widths, including the head
 ## Main definitions
 
 * `RefreshTable` stores the widths and local maps for one direction.
+* `RefreshTable.portParameterLabels` lists the indices, of type `RefreshTable.PortParameter`,
+  of the base-table entries that a port map multiplies.
 * `admitsRefresh` tests the normalized energy budget using rational arithmetic.
 
 ## Main results
@@ -139,6 +141,53 @@ private theorem grouped_admitted (S : RefreshTable G base K) (hS : S.Represents)
   apply sum_eq_zero
   intro y _
   exact (hout (mem_filter.mpr ⟨hp, by simpa only [y.1.property] using hcost y.1.val⟩)).elim
+
+omit [DecidableEq D] [CommSemiring K] in
+/-- The index of one base-table entry: a term, the port where it is evaluated, and the demand
+and supply arguments at that port. -/
+structure PortParameter (S : RefreshTable G base K) where
+  /-- The selected base term. -/
+  term : Fin S.count
+  /-- The port at which the table is evaluated. -/
+  port : V
+  /-- The demand bits at the port. -/
+  demand : WireEnds tieSrc tieDst base port
+  /-- The supply bits on the incident arcs. -/
+  supply : (e : G.PortArcs port) → BitString (S.width term e.val)
+
+section Labels
+
+variable (S : RefreshTable G base K) (i₀ : D) {u s : ℕ} (old : RefreshTie V → ℕ)
+  (payload : V × D → ℕ) (y : (v : V) → WireEnds tieSrc tieDst old v) (v : V)
+  (bits : (e : G.PortArcs v) → BitString (u * s + payload e.val))
+
+omit [DecidableEq D] [CommSemiring K] in
+/-- The base-table entries that the port map at `v` multiplies, in copy order, or `none` when
+its selector checks fail. Copy `i` reads the `i`-th demand slice of `y` and the `i`-th supply
+slice of each incident word. -/
+def portParameterLabels : Option (Fin u → S.PortParameter) :=
+  (G.packedPortEntries i₀ S.width payload v bits).map fun entries i =>
+    ⟨(entries i).term, v, demandSlice (u := u) tieSrc tieDst old base y i v, (entries i).supply⟩
+
+omit [DecidableEq D] [CommSemiring K] in
+/-- `portParameterLabels` for the demand family that is `exterior` at `v` and all-`false`
+elsewhere. The decoder at `v` reads only the word at `v`. -/
+def portParameterLabelsAt (exterior : WireEnds tieSrc tieDst old v) :
+    Option (Fin u → S.PortParameter) :=
+  S.portParameterLabels i₀ old payload (Function.update (fun _ _ _ _ => false) v exterior) v bits
+
+omit [DecidableEq D] [CommSemiring K] in
+/-- The port map is the product of the base-table entries at its decoded labels, and zero when
+the selector checks fail. -/
+theorem portMap_eq_evalEntry [CommMonoid K] [Zero K] :
+    G.portMap (u := u) (s := s) i₀ S.width payload
+        (fun i k j z => S.entry k j (demandSlice (u := u) tieSrc tieDst old base y i j) z) v bits =
+      evalEntry (fun a => S.entry a.term a.port a.demand a.supply)
+        (S.portParameterLabels i₀ old payload y v bits) := by
+  unfold portParameterLabels portMap
+  cases G.packedPortEntries i₀ S.width payload v bits <;> rfl
+
+end Labels
 
 end RefreshTable
 

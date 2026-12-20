@@ -19,6 +19,11 @@ as in the wire-tensor expansion. Sum each old tensor and all its incident half-w
 inside its packed vertex. Both the wire identity and the vertex expansion use
 `targetSlicesAt` and `packedLocalEntry` to read the same labels at each party.
 
+## Main definitions
+
+* `ShrinkGrid.partyEntryLabels` lists the indices, of type `ShrinkGrid.PartyParameters`,
+  of the base-table entries that one party map multiplies.
+
 ## Main results
 
 * `Expands.network` uses one choice of directions for every assignment of old tensors.
@@ -33,11 +38,16 @@ open SixPartyLayout Geometry Finset
 
 variable {K : Type*} (S : ShrinkGrid K)
 
+/-- The indices of the base-table entries in the grid direction `z`: a selected term, a party,
+its supply slices and its demand slice. -/
+abbrev PartyParameters (z : Demand → Fin (S.resolution + 1)) :=
+  EntryIndex (S.shape z).width (fun e => S.power * (z e).val)
+
 /-- Entry indices of the copies read by one actual party map, in selector order. -/
 def partyEntryLabels {u : ℕ} (old : Demand → ℕ) (z : Demand → Fin (S.resolution + 1))
     (v : PayloadVector u (S.shape z).bound) (p : Party) (x : BitString (targetWidth old p))
     (input : SourceFields (fun e => u * S.power + (v e).val) p) :
-    Option (Fin u → EntryIndex (S.shape z).width (fun e => S.power * (z e).val)) :=
+    Option (Fin u → S.PartyParameters z) :=
   let base e := S.power * (z e).val
   packedLocalEntry (s := S.power) (S.shape z).width base (fun e => (v e).val) p
     (targetSlicesAt (u := u) old base p x) input
