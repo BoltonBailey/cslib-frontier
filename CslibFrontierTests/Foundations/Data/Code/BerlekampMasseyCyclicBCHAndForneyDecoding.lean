@@ -24,6 +24,7 @@ Strict `module` client tests verifying:
   `massey_length_lower_bound`, `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, both
   directions of `berlekampMasseyLFSR_unique_iff`, and `seqHankelMatrix_rank_eq_bmLen`;
 * fixed-width synthesis at capacity, with spare space, on overflow and at zero capacity;
+* a selection with a repeated error location and an omitted error over `ZMod 7`;
 * the coefficient order and zero padding of the length-three generator matrix over ℕ;
 * public `polyToWordF_wordToPolyF` / `wordToPolyF_polyToWordF` round-trip identities, Prange's
   cyclic `[7, 4, 3]_2` Hamming code, reciprocal `[7, 3, 4]_2` simplex dual, separable generating
@@ -696,6 +697,19 @@ theorem bmForneyDecode_zmod7_direct_eval :
     (∀ i : Fin 6, bmForneyDecode locF7 1 2 (cwF7 + errF7) i = cwF7 i) ∧
       (∀ i : Fin 6, bmForneyDecode locF7 1 2 cwF7 i = cwF7 i) ∧
       (∀ i : Fin 6, bmForneyDecode locF7 1 0 cwF7 i = cwF7 i) := by
+  decide +kernel
+
+-- Position four is searched three times. Position zero still counts toward the weight.
+example :
+    let syn := fun j => ∑ i, (cwF7 + errF7) i * locF7 i ^ (1 + j)
+    (boundedBerlekampMassey 2 syn 4).map
+      (fun r => (r.len, chienSearch (fun i : Fin 5 => (locF7 (![4, 2, 4, 1, 4] i))⁻¹) r.conn)) =
+      some (2, {0, 2, 4}) := by
+  dsimp only
+  rw [boundedBerlekampMassey_chienSearch (loc := locF7) (b := 1) (c := cwF7)
+    (by decide +kernel) (by decide +kernel) ![4, 2, 4, 1, 4]
+    zmod7_two_error_decode_witness.1
+    (by decide +kernel) (fun _ _ => rfl)]
   decide +kernel
 
 /-- Direct kernel evaluation of `bmForneyDecode` over `ZMod 2`. -/

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndFor
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.SeparationWitnesses
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ChienSearch
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureDecoding
@@ -36,6 +37,8 @@ dependencies.
   and `seqHankelMatrix_rank_eq_bmLen`.
 * `BoundedBerlekampMassey`: `boundedBerlekampMassey_eq` identifies the fixed-width result and
   `boundedBerlekampMassey_eq_none_iff` characterizes when no register fits.
+* `ChienSearch`: `chienSearch_ofFn_coeff` and `boundedBerlekampMassey_chienSearch` recover
+  the selected roots and locate errors from a syndrome prefix.
 * `CyclicCodes`: `wordToPolyF`, `polyToWordF`, `cyclicCodeOfGen`, `cyclicDualSubmodule`,
   `monicReciprocalPoly`, `IsCyclicGenIdempotent`,
   `isCyclicSubmodule_iff_existsUnique_monic_gen`, `finrank_cyclicCodeOfGen`,
