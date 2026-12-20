@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.PIR.Cube
 public import CslibFrontier.Crypto.Protocols.PIR.Shamir
+public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Probability.Product
 
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
@@ -124,7 +125,7 @@ one-round information-theoretic multi-server SPIR on top of `Cslib.Crypto.Protoc
 public section
 
 open Cslib Cslib.Crypto.Protocols
-open scoped ENNReal
+open scoped Cslib.Probability
 
 namespace Cslib.Crypto.Protocols.PIR.Symmetric.GIKM
 
@@ -452,10 +453,8 @@ theorem isCorrect_ofPIR {P : PIR.Scheme ι S R Q A} (h : P.IsCorrect) : (ofPIR P
 /-- A `t`-private PIR scheme gives a `t`-private SPIR scheme with deterministic servers. -/
 theorem isTPrivate_ofPIR {P : PIR.Scheme ι S R Q A} {t : ℕ} (h : P.IsTPrivate t) :
     (ofPIR P).IsTPrivate t := fun T hT i₀ i₁ => by
-  have h' := h.eval_coalitionQuery_eq T hT i₀ i₁
-  rw [PIR.IndexedScheme.eval_coalitionQuery, PIR.IndexedScheme.eval_coalitionQuery] at h'
-  rw [eval_coalitionQuery, eval_coalitionQuery]
-  exact h'
+  simpa only [eval_coalitionQuery, queryDist, ofPIR, PIR.IndexedScheme.eval_coalitionQuery] using
+    h.eval_coalitionQuery_eq T hT i₀ i₁
 
 /-- **Every correct and private PIR scheme leaks data to the honest user**
 (after [GertnerIshaiKushilevitzMalkin2000]): with at least two entries, the answers of a correct,
@@ -508,11 +507,13 @@ theorem sum_eq_of_mem_support_fixSumDist {s₀ : S} {c : G} {m : S → G}
   exact sum_fixSum _ _ _
 
 /-- **Exact uniformity on the fiber.** `fixSumDist s₀ c` gives every tuple with sum `c` the same
-mass `|G| / |G| ^ |S|` (that is, `1 / |G| ^ (|S| - 1)`), and every other tuple mass `0`. -/
+probability `|G| / |G| ^ |S|` (that is, `1 / |G| ^ (|S| - 1)`), and every other tuple
+probability `0`. -/
 theorem fixSumDist_apply [DecidableEq G] (s₀ : S) (c : G) (m : S → G) :
-    fixSumDist s₀ c m =
-      if ∑ s, m s = c then (Fintype.card G : ℝ≥0∞) / Fintype.card (S → G) else 0 := by
-  rw [fixSumDist, Probability.PMF.uniformOfFintype_map_apply]
+    Pr[fixSumDist s₀ c, {m}] =
+      if ∑ s, m s = c then (Fintype.card G : ℝ) / Fintype.card (S → G) else 0 := by
+  rw [PMF.toOuterMeasure_apply_singleton, fixSumDist, Probability.PMF.uniformOfFintype_map_apply,
+    ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
   split_ifs with hm
   · congr 1
     rw [Nat.card_eq_fintype_card, ← Fintype.card_congr (α := G) ?_]
@@ -537,8 +538,7 @@ theorem fixSumDist_apply [DecidableEq G] (s₀ : S) (c : G) (m : S → G) :
           · simp [fixSum, Function.update_of_ne hs, Pi.single_eq_of_ne hs] }
   · have h0 : Nat.card {a // fixSum s₀ c a = m} = 0 :=
       Nat.card_eq_zero.mpr (Or.inl ⟨fun ⟨m', hm'⟩ => hm (hm' ▸ sum_fixSum _ _ _)⟩)
-    rw [h0]
-    simp
+    rw [h0, Nat.cast_zero, zero_div]
 
 /-- Shifting a zero-sum mask by `v` gives the uniform law on the tuples summing to `∑ v`. -/
 theorem map_add_zeroSumMaskDist (s₀ : S) (v : S → G) :
@@ -596,12 +596,9 @@ theorem isCorrect_linearPIRToSPIR (hP : P.IsCorrect) : (linearPIRToSPIR P L s₀
 
 /-- **The zero-sum masking compiler preserves `t`-privacy**: the queries are unchanged. -/
 theorem isTPrivate_linearPIRToSPIR {t : ℕ} (hP : P.IsTPrivate t) :
-    (linearPIRToSPIR P L s₀).IsTPrivate t :=
-  fun T hT i₀ i₁ => by
-    have h := hP.eval_coalitionQuery_eq T hT i₀ i₁
-    rw [PIR.IndexedScheme.eval_coalitionQuery, PIR.IndexedScheme.eval_coalitionQuery] at h
-    rw [SPIRScheme.eval_coalitionQuery, SPIRScheme.eval_coalitionQuery]
-    exact h
+    (linearPIRToSPIR P L s₀).IsTPrivate t := fun T hT i₀ i₁ => by
+  simpa only [SPIRScheme.eval_coalitionQuery, SPIRScheme.queryDist, linearPIRToSPIR,
+    PIR.IndexedScheme.eval_coalitionQuery] using hP.eval_coalitionQuery_eq T hT i₀ i₁
 
 /-- The answer law of the compiled scheme is the image of the uniform law on the tuples whose sum
 is the weighted sum of the honest answers. -/

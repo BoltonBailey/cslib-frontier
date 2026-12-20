@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 public import Mathlib.Data.Fintype.Perm
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Logic.Equiv.Fintype
 
@@ -101,7 +101,6 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing
 
 open Cslib.Probability
-open scoped ENNReal
 
 /-- Client preprocessing state for the random-permutation toy SPIR scheme. -/
 structure ToyState (n : ℕ) where
@@ -128,9 +127,9 @@ theorem card_toyState (n : ℕ) : Fintype.card (ToyState n) = 2 ^ n * n.factoria
 [Hoover, Persiano and Yeo, Section 6.3, pp. 54–55][HooverPersianoYeo2026]. -/
 @[expose] noncomputable def toyScheme (n k : ℕ) :
     Scheme n k (Fin n → Bool) (ToyState n) Unit (Fin k → Fin n) (Fin k → Bool) where
-  rLaw := ProbComp.uniform (Fin n → Bool)
+  rLaw := $ᵗ (Fin n → Bool)
   setup D r := do
-    let π ← ProbComp.uniform (Equiv.Perm (Fin n))
+    let π ← $ᵗ (Equiv.Perm (Fin n))
     pure (⟨fun i => xor (D i) (r (π i)), π⟩, ())
   query st Q := st.perm ∘ Q
   answer _D r τu := r ∘ τu
@@ -138,17 +137,10 @@ theorem card_toyState (n : ℕ) : Fintype.card (ToyState n) = 2 ^ n * n.factoria
 
 /-! ### Correctness -/
 
-private theorem xor_cancel_query {n k : ℕ} (D : Fin n → Bool) (Q : Fin k → Fin n)
-    (r : Fin n → Bool) (π : Equiv.Perm (Fin n)) :
-    (fun j => xor (xor (D (Q j)) (r (π (Q j)))) (r (π (Q j)))) = D ∘ Q := by
-  funext j
-  simp
-
 /-- `toyScheme n k` is perfectly correct (`IsCorrect`). -/
-theorem toyScheme_isCorrect (n k : ℕ) : (toyScheme n k).IsCorrect := by
-  intro D Q
-  simp only [Scheme.run, Scheme.runAt, toyScheme, bind_assoc, pure_bind, Function.comp_def,
-    xor_cancel_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+theorem toyScheme_isCorrect (n k : ℕ) : (toyScheme n k).IsCorrect := fun D Q => by
+  simp only [Scheme.run, Scheme.runAt, toyScheme, pmf_norm, Function.comp_def, Bool.xor_assoc,
+    Bool.xor_self, Bool.xor_false, PMF.bind_const]
 
 /-- `toyScheme n k` is `1`-correct (`IsCorrectWith 1`). -/
 theorem toyScheme_isCorrectWith_one (n k : ℕ) : (toyScheme n k).IsCorrectWith 1 :=
@@ -156,22 +148,18 @@ theorem toyScheme_isCorrectWith_one (n k : ℕ) : (toyScheme n k).IsCorrectWith 
 
 /-! ### Perfect data privacy -/
 
+private theorem xor_mask_cancel (a b c : Bool) : xor b (xor c (xor a b)) = xor a c := by
+  cases a <;> cases b <;> cases c <;> rfl
+
 /-- `toyScheme n k` is perfectly data private (`IsPerfectlyDataPrivate`). -/
 theorem toyScheme_isPerfectlyDataPrivate (n k : ℕ) : (toyScheme n k).IsPerfectlyDataPrivate := by
   intro D₀ D₁ Q hD
-  simp only [Scheme.clientView, Scheme.clientViewAt, toyScheme, bind_assoc, pure_bind,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  simp only [Scheme.clientView, Scheme.clientViewAt, toyScheme, pmf_norm, ProbComp.eval_uniform]
   pmf_hoist (PMF.uniformOfFintype (Equiv.Perm (Fin n)))
   congr 1 with π : 1
   relabel_uniform (fun r m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) with r
   have hDj (j) : D₀ (Q j) = D₁ (Q j) := congrFun hD j
-  have hq : ((fun m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) ∘ (π ∘ Q)) =
-      r ∘ (π ∘ Q) := funext fun j => by simp [Function.comp_apply, hDj j]
-  rw [hq]
-  congr 1; congr 1; congr 1
-  funext i
-  simp only [Equiv.symm_apply_apply]
-  cases D₀ i <;> cases D₁ i <;> cases r (π i) <;> rfl
+  simp only [Equiv.symm_apply_apply, hDj, Bool.xor_self, Bool.xor_false, xor_mask_cancel]
 
 /-! ### Server privacy on injective query tuples and repeated-query counterexample -/
 
@@ -182,12 +170,10 @@ theorem toyScheme_isPerfectlyPrivateOn_injective (n k : ℕ) :
   intro D Q₀ hQ₀ Q₁ hQ₁
   obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair Q₀ Q₁ hQ₀ hQ₁
   obtain rfl : σ ∘ Q₀ = Q₁ := funext hσ
-  simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  congr 1
-  funext r
+  simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, pmf_norm, ProbComp.eval_uniform]
+  congr 1 with r : 1
   relabel_uniform (Equiv.mulRight σ⁻¹) with π
-  simp [Function.comp_def, Equiv.mulRight]
+  simp [Equiv.mulRight]
 
 /-- When `k ≤ 1`, every query tuple `Q : Fin k → Fin n` is injective, so `toyScheme n k` is
 unconditionally perfectly private (`IsPerfectlyPrivate`). -/
@@ -213,11 +199,7 @@ theorem toyScheme_not_isPerfectlyPrivate {n k : ℕ} (hn : 2 ≤ n) (hk : 2 ≤ 
   have hmap (Q : Fin k → Fin n) (b : Bool)
       (hb : ∀ π : Equiv.Perm (Fin n), decide (π (Q j₀) = π (Q j₁)) = b) :
       (ProbComp.eval ((toyScheme n k).serverView (fun _ => false) Q)).map obs = PMF.pure b := by
-    rw [Cslib.Probability.PMF.map_eq_pure_iff]
-    intro v hv
-    supp_cases hv [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind] with
-      ⟨_, π, rfl⟩
-    exact hb π
+    simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, obs, pmf_norm, hb, PMF.bind_const]
   have hj : j₁ ≠ j₀ := by fin_index [j₀, j₁]
   have hi : i₀ ≠ i₁ := by omega
   exact Cslib.Probability.PMF.ne_of_map_eq_pure
@@ -263,45 +245,31 @@ for every `n` and `k`. -/
 @[expose] noncomputable def parallelToyScheme (n k : ℕ) :
     Scheme n k (Fin k → Fin n → Bool) (ParallelToyState n k) Unit (Fin k → Fin n)
       (Fin k → Bool) where
-  rLaw := ProbComp.uniform (Fin k → Fin n → Bool)
+  rLaw := $ᵗ (Fin k → Fin n → Bool)
   setup D r := do
-    let π ← ProbComp.uniform (Fin k → Equiv.Perm (Fin n))
+    let π ← $ᵗ (Fin k → Equiv.Perm (Fin n))
     pure (⟨fun j i => xor (D i) (r j (π j i)), π⟩, ())
   query st Q := fun j => st.perms j (Q j)
   answer _D r τu := fun j => r j (τu j)
   reconstruct st Q τd := fun j => xor (st.maskedDBs j (Q j)) (τd j)
 
-private theorem parallel_xor_cancel_query {n k : ℕ} (D : Fin n → Bool) (Q : Fin k → Fin n)
-    (r : Fin k → Fin n → Bool) (π : Fin k → Equiv.Perm (Fin n)) :
-    (fun j => xor (xor (D (Q j)) (r j (π j (Q j)))) (r j (π j (Q j)))) = D ∘ Q := by
-  funext j
-  simp
-
 /-- `parallelToyScheme n k` is perfectly correct (`IsCorrect`). -/
-theorem parallelToyScheme_isCorrect (n k : ℕ) : (parallelToyScheme n k).IsCorrect := by
-  intro D Q
-  simp only [Scheme.run, Scheme.runAt, parallelToyScheme, bind_assoc, pure_bind,
-    parallel_xor_cancel_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+theorem parallelToyScheme_isCorrect (n k : ℕ) : (parallelToyScheme n k).IsCorrect := fun D Q => by
+  simp only [Scheme.run, Scheme.runAt, parallelToyScheme, pmf_norm, Bool.xor_assoc,
+    Bool.xor_self, Bool.xor_false, PMF.bind_const]
 
 /-- `parallelToyScheme n k` is perfectly data private (`IsPerfectlyDataPrivate`). -/
 theorem parallelToyScheme_isPerfectlyDataPrivate (n k : ℕ) :
     (parallelToyScheme n k).IsPerfectlyDataPrivate := by
   intro D₀ D₁ Q hD
-  simp only [Scheme.clientView, Scheme.clientViewAt, parallelToyScheme, bind_assoc, pure_bind,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  simp only [Scheme.clientView, Scheme.clientViewAt, parallelToyScheme, pmf_norm,
+    ProbComp.eval_uniform]
   pmf_hoist (PMF.uniformOfFintype (Fin k → Equiv.Perm (Fin n)))
   congr 1 with π : 1
   relabel_uniform (fun (r : Fin k → Fin n → Bool) j m =>
     xor (r j m) (xor (D₀ ((π j).symm m)) (D₁ ((π j).symm m)))) with r
   have hDj (j) : D₀ (Q j) = D₁ (Q j) := congrFun hD j
-  have hq : (fun j => xor (r j (π j (Q j)))
-      (xor (D₀ ((π j).symm (π j (Q j)))) (D₁ ((π j).symm (π j (Q j)))))) =
-      fun j => r j (π j (Q j)) := funext fun j => by simp [hDj j]
-  simp only [hq]
-  congr 1; congr 1; congr 1
-  funext j i
-  simp only [Equiv.symm_apply_apply]
-  cases D₀ i <;> cases D₁ i <;> cases r j (π j i) <;> rfl
+  simp only [Equiv.symm_apply_apply, hDj, Bool.xor_self, Bool.xor_false, xor_mask_cancel]
 
 /-- `parallelToyScheme n k` is perfectly private (`IsPerfectlyPrivate`) for every pair of batch
 tuples, repeated indices included: composing each `π j` with the transposition of `Q₀ j` and
@@ -309,10 +277,9 @@ tuples, repeated indices included: composing each `π j` with the transposition 
 theorem parallelToyScheme_isPerfectlyPrivate (n k : ℕ) :
     (parallelToyScheme n k).IsPerfectlyPrivate := by
   intro D Q₀ Q₁
-  simp only [Scheme.serverView, Scheme.serverViewAt, parallelToyScheme, bind_assoc, pure_bind,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  congr 1
-  funext r
+  simp only [Scheme.serverView, Scheme.serverViewAt, parallelToyScheme, pmf_norm,
+    ProbComp.eval_uniform]
+  congr 1 with r : 1
   relabel_uniform (Equiv.piCongrRight fun j => Equiv.mulRight (Equiv.swap (Q₀ j) (Q₁ j))) with π
   simp
 

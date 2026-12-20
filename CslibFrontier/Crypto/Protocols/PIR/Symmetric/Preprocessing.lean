@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Experiment
+public import CslibFrontier.Crypto.Game.Notation
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.HockeyStick
 import CslibFrontier.Probability.PMF.Support
@@ -48,10 +50,10 @@ against the server [Hoover, Persiano and Yeo, Definition 6.1, pp. 50–51][Hoove
 * `Scheme.IsCorrectWith ε` (`Scheme.IsCorrect` for `ε = 1`): for every database `D` and batch
   tuple `Q`, `Scheme.run D Q` outputs `D ∘ Q` with probability at least `ε`. As in Definition 6.1,
   `ε` is a success probability.
-* `Scheme.IsPerfectlyPrivate` (`Scheme.IsPrivateWith δ`, `Scheme.privacyAdvantage`): for every
+* `Scheme.IsPerfectlyPrivate` (`Scheme.IsPrivateWith δ`): for every
   database `D` and query tuples `Q₀, Q₁`, the server's view `(r, τoff, τu, τd)` has the same
   distribution (`Scheme.serverView`).
-* `Scheme.IsPerfectlyDataPrivate` (`Scheme.IsDataPrivateWith γ`, `Scheme.dataPrivacyAdvantage`):
+* `Scheme.IsPerfectlyDataPrivate` (`Scheme.IsDataPrivateWith γ`):
   for every query tuple `Q` and databases `D₀, D₁` agreeing on `Q` (`D₀ ∘ Q = D₁ ∘ Q`), the
   client's view `(st, τoff, τu, τd)` has the same distribution (`Scheme.clientView`).
 
@@ -118,10 +120,8 @@ The distinguishing games `Scheme.privacyGame` and `Scheme.dataPrivacyGame` are b
   `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.IsPerfectlyDataPrivate`:
   correctness, privacy, and data privacy predicates.
 * `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.privacyGame`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.dataPrivacyGame`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.privacyAdvantage`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.dataPrivacyAdvantage`:
-  distinguishing games and advantages.
+  `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.dataPrivacyGame`:
+  distinguishing games (whose advantages are written with canonical `Adv[…]`).
 * `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.RandomizedScheme`,
   `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.RandomizedScheme.coinPosterior`,
   `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.RandomizedScheme.posteriorKernel`:
@@ -130,8 +130,8 @@ The distinguishing games `Scheme.privacyGame` and `Scheme.dataPrivacyGame` are b
 
 ## Main results
 
-* `Scheme.IsPerfectlyPrivate.privacyAdvantage_eq_zero`,
-  `Scheme.IsPerfectlyDataPrivate.dataPrivacyAdvantage_eq_zero`:
+* `Scheme.IsPerfectlyPrivate.advantage_privacyGame_eq_zero`,
+  `Scheme.IsPerfectlyDataPrivate.advantage_dataPrivacyGame_eq_zero`:
   perfect privacy and perfect data privacy imply zero distinguishing advantage.
 * `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.Scheme.eval_onlineTranscript_eq`:
   when `2 ≤ n`, perfect privacy and perfect data privacy make the online transcript distribution
@@ -161,7 +161,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing
 
 open Cslib.Probability
-open scoped ENNReal NNReal
+open scoped Cslib.Crypto ENNReal NNReal
 
 /-- Extend a `k`-bit string `y : Fin k → Bool` to an `n`-bit database, padding coordinates
 `i ≥ k` with `false`. -/
@@ -372,17 +372,11 @@ theorem privacyExperiment_eq_serverView_bind (D : Fin n → Bool) (Q : Fin k →
     P.privacyExperiment D Q adv = (P.serverView D Q >>= adv) :=
   (bind_assoc P.rLaw (P.serverViewAt D Q) adv).symm
 
-/-- The distinguishing advantage of a server adversary `adv` between query tuples `Q₀` and `Q₁`
-on database `D` [Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
-@[expose] noncomputable def privacyAdvantage (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n)
-    (adv : (R × Toff × Tu × Td) → Experiment) : ℝ≥0 :=
-  Game.advantage (P.privacyGame D Q₀ adv) (P.privacyGame D Q₁ adv)
-
-theorem privacyAdvantage_eq_distAdvantage (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n)
+theorem advantage_privacyGame_eq_distAdvantage (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n)
     (adv : (R × Toff × Tu × Td) → Experiment) :
-    P.privacyAdvantage D Q₀ Q₁ adv =
+    Adv[P.privacyGame D Q₀ adv, P.privacyGame D Q₁ adv] =
       distAdvantage (P.serverView D Q₀) (P.serverView D Q₁) adv := by
-  simp only [privacyAdvantage, ← eval_privacyExperiment_eq_privacyGame,
+  simp only [← eval_privacyExperiment_eq_privacyGame,
     privacyExperiment_eq_serverView_bind, distAdvantage, Experiment.advantage]
 
 /-- **Novel to this library:** concrete bounded-advantage `δ`-privacy against every server
@@ -400,28 +394,28 @@ Plausibility: implied with `δ = 0` by `IsPerfectlyPrivate`
 query-dependent leakage exceeds `δ`. -/
 @[expose] def IsPrivateWith (δ : ℝ≥0) : Prop :=
   ∀ (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n) (adv : (R × Toff × Tu × Td) → Experiment),
-    P.privacyAdvantage D Q₀ Q₁ adv ≤ δ
+    Adv[P.privacyGame D Q₀ adv, P.privacyGame D Q₁ adv] ≤ δ
 
 /-- Perfect privacy implies zero privacy distinguishing advantage for every distinguisher `adv`. -/
-theorem IsPerfectlyPrivate.privacyAdvantage_eq_zero {P : Scheme n k R St Toff Tu Td}
+theorem IsPerfectlyPrivate.advantage_privacyGame_eq_zero {P : Scheme n k R St Toff Tu Td}
     (h : P.IsPerfectlyPrivate) (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n)
     (adv : (R × Toff × Tu × Td) → Experiment) :
-    P.privacyAdvantage D Q₀ Q₁ adv = 0 := by
-  rw [privacyAdvantage_eq_distAdvantage]
+    Adv[P.privacyGame D Q₀ adv, P.privacyGame D Q₁ adv] = 0 := by
+  rw [advantage_privacyGame_eq_distAdvantage]
   exact distAdvantage_eq_zero_of_eval_eq (h D Q₀ Q₁) adv
 
 /-- Perfect privacy on `S` implies zero privacy distinguishing advantage for every `Q₀, Q₁ ∈ S`. -/
-theorem IsPerfectlyPrivateOn.privacyAdvantage_eq_zero {P : Scheme n k R St Toff Tu Td}
+theorem IsPerfectlyPrivateOn.advantage_privacyGame_eq_zero {P : Scheme n k R St Toff Tu Td}
     {S : Set (Fin k → Fin n)} (h : P.IsPerfectlyPrivateOn S) (D : Fin n → Bool)
     {Q₀ Q₁ : Fin k → Fin n} (hQ₀ : Q₀ ∈ S) (hQ₁ : Q₁ ∈ S)
     (adv : (R × Toff × Tu × Td) → Experiment) :
-    P.privacyAdvantage D Q₀ Q₁ adv = 0 := by
-  rw [privacyAdvantage_eq_distAdvantage]
+    Adv[P.privacyGame D Q₀ adv, P.privacyGame D Q₁ adv] = 0 := by
+  rw [advantage_privacyGame_eq_distAdvantage]
   exact distAdvantage_eq_zero_of_eval_eq (h D Q₀ hQ₀ Q₁ hQ₁) adv
 
 theorem IsPerfectlyPrivate.isPrivateWith_zero {P : Scheme n k R St Toff Tu Td}
     (h : P.IsPerfectlyPrivate) : P.IsPrivateWith 0 :=
-  fun D Q₀ Q₁ adv => le_of_eq (h.privacyAdvantage_eq_zero D Q₀ Q₁ adv)
+  fun D Q₀ Q₁ adv => le_of_eq (h.advantage_privacyGame_eq_zero D Q₀ Q₁ adv)
 
 /-- The client data-privacy distinguishing experiment for fixed server randomness `r : R`. -/
 def dataPrivacyExperimentAt (D : Fin n → Bool) (Q : Fin k → Fin n)
@@ -450,17 +444,11 @@ theorem dataPrivacyExperiment_eq_clientView_bind (D : Fin n → Bool) (Q : Fin k
     P.dataPrivacyExperiment D Q adv = (P.clientView D Q >>= adv) :=
   (bind_assoc P.rLaw (P.clientViewAt D Q) adv).symm
 
-/-- The distinguishing advantage of a client adversary `adv` between databases `D₀` and `D₁`
-on query tuple `Q` [Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
-@[expose] noncomputable def dataPrivacyAdvantage (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n)
-    (adv : (St × Toff × Tu × Td) → Experiment) : ℝ≥0 :=
-  Game.advantage (P.dataPrivacyGame D₀ Q adv) (P.dataPrivacyGame D₁ Q adv)
-
-theorem dataPrivacyAdvantage_eq_distAdvantage (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n)
+theorem advantage_dataPrivacyGame_eq_distAdvantage (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n)
     (adv : (St × Toff × Tu × Td) → Experiment) :
-    P.dataPrivacyAdvantage D₀ D₁ Q adv =
+    Adv[P.dataPrivacyGame D₀ Q adv, P.dataPrivacyGame D₁ Q adv] =
       distAdvantage (P.clientView D₀ Q) (P.clientView D₁ Q) adv := by
-  simp only [dataPrivacyAdvantage, ← eval_dataPrivacyExperiment_eq_dataPrivacyGame,
+  simp only [← eval_dataPrivacyExperiment_eq_dataPrivacyGame,
     dataPrivacyExperiment_eq_clientView_bind, distAdvantage, Experiment.advantage]
 
 /-- **Novel to this library:** concrete bounded-advantage `γ`-data privacy against every client
@@ -480,20 +468,20 @@ database entries. -/
   ∀ (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n),
     D₀ ∘ Q = D₁ ∘ Q →
       ∀ (adv : (St × Toff × Tu × Td) → Experiment),
-        P.dataPrivacyAdvantage D₀ D₁ Q adv ≤ γ
+        Adv[P.dataPrivacyGame D₀ Q adv, P.dataPrivacyGame D₁ Q adv] ≤ γ
 
 /-- Perfect data privacy implies zero data-privacy distinguishing advantage for every
 distinguisher `adv` whenever `D₀ ∘ Q = D₁ ∘ Q`. -/
-theorem IsPerfectlyDataPrivate.dataPrivacyAdvantage_eq_zero {P : Scheme n k R St Toff Tu Td}
+theorem IsPerfectlyDataPrivate.advantage_dataPrivacyGame_eq_zero {P : Scheme n k R St Toff Tu Td}
     (h : P.IsPerfectlyDataPrivate) {D₀ D₁ : Fin n → Bool} {Q : Fin k → Fin n}
     (hD : D₀ ∘ Q = D₁ ∘ Q) (adv : (St × Toff × Tu × Td) → Experiment) :
-    P.dataPrivacyAdvantage D₀ D₁ Q adv = 0 := by
-  rw [dataPrivacyAdvantage_eq_distAdvantage]
+    Adv[P.dataPrivacyGame D₀ Q adv, P.dataPrivacyGame D₁ Q adv] = 0 := by
+  rw [advantage_dataPrivacyGame_eq_distAdvantage]
   exact distAdvantage_eq_zero_of_eval_eq (h D₀ D₁ Q hD) adv
 
 theorem IsPerfectlyDataPrivate.isDataPrivateWith_zero {P : Scheme n k R St Toff Tu Td}
     (h : P.IsPerfectlyDataPrivate) : P.IsDataPrivateWith 0 :=
-  fun _ _ _ hD adv => le_of_eq (h.dataPrivacyAdvantage_eq_zero hD adv)
+  fun _ _ _ hD adv => le_of_eq (h.advantage_dataPrivacyGame_eq_zero hD adv)
 
 /-! ### Transcript independence (Section 6.2, first paragraph of Proof of Theorem 6.2) -/
 
@@ -570,44 +558,24 @@ private def stateAndDownload (D : Fin n → Bool) (Q : Fin k → Fin n) : ProbCo
   let τd := P.answer D r τu
   pure (st, τd)
 
-private theorem run_eq_map_stateAndDownload (D : Fin n → Bool) (Q : Fin k → Fin n) :
-    P.run D Q = (fun (st, τd) => P.reconstruct st Q τd) <$> P.stateAndDownload D Q := by
-  simp only [run, runAt, stateAndDownload, map_bind, map_pure]
-
-private theorem onlineDownload_eq_map_stateAndDownload (D : Fin n → Bool) (Q : Fin k → Fin n) :
-    P.onlineDownload D Q = Prod.snd <$> P.stateAndDownload D Q := by
-  simp only [onlineDownload, onlineTranscript, onlineTranscriptAt, stateAndDownload,
-    map_bind, map_pure]
-
-private theorem eval_run_eq_map_stateAndDownload (D : Fin n → Bool) (Q : Fin k → Fin n) :
-    ProbComp.eval (P.run D Q) =
-      (ProbComp.eval (P.stateAndDownload D Q)).map (fun (st, τd) => P.reconstruct st Q τd) := by
-  rw [P.run_eq_map_stateAndDownload D Q, ProbComp.eval_map]
-
-private theorem eval_onlineDownload_eq_map_stateAndDownload
-    (D : Fin n → Bool) (Q : Fin k → Fin n) :
-    ProbComp.eval (P.onlineDownload D Q) =
-      (ProbComp.eval (P.stateAndDownload D Q)).map Prod.snd := by
-  rw [P.onlineDownload_eq_map_stateAndDownload D Q, ProbComp.eval_map]
-
 /-- The finite set of all `k`-bit strings that `reconstruct` can produce on query tuple `Q` and
 download message `τd` as `st` ranges over `St`. -/
 private def candidateOutputs [Fintype St] (Q : Fin k → Fin n) (τd : Td) :
     Finset (Fin k → Bool) :=
   Finset.univ.image (fun st : St => P.reconstruct st Q τd)
 
-private theorem card_candidateOutputs_le [Fintype St] (Q : Fin k → Fin n) (τd : Td) :
-    (P.candidateOutputs Q τd).card ≤ Fintype.card St := by
-  simpa only [candidateOutputs, Finset.card_univ] using Finset.card_image_le (s := Finset.univ)
-
 private theorem eval_run_le_onlineDownload_candidateOutputs [Fintype St]
     (D : Fin n → Bool) (Q : Fin k → Fin n) (y : Fin k → Bool) :
     ProbComp.eval (P.run D Q) y ≤
       (ProbComp.eval (P.onlineDownload D Q)).map
         (fun τd => decide (y ∈ P.candidateOutputs Q τd)) true := by
-  rw [P.eval_run_eq_map_stateAndDownload D Q,
-    P.eval_onlineDownload_eq_map_stateAndDownload D Q, PMF.map_comp,
-    PMF.map_apply, PMF.map_apply]
+  have hrun : ProbComp.eval (P.run D Q) =
+      (ProbComp.eval (P.stateAndDownload D Q)).map (fun (st, τd) => P.reconstruct st Q τd) := by
+    simp only [run, runAt, stateAndDownload, pmf_norm]
+  have hdl : ProbComp.eval (P.onlineDownload D Q) =
+      (ProbComp.eval (P.stateAndDownload D Q)).map Prod.snd := by
+    simp only [onlineDownload, onlineTranscript, onlineTranscriptAt, stateAndDownload, pmf_norm]
+  rw [hrun, hdl, PMF.map_comp, PMF.map_apply, PMF.map_apply]
   refine tsum_le_tsum fun ⟨st, τd⟩ => ?_
   by_cases hy : y = P.reconstruct st Q τd <;> simp [hy, candidateOutputs]
 
@@ -621,37 +589,33 @@ private theorem correct_le_card_div_two_pow_of_onlineDownload_eq [Fintype St] {�
     (hcorr : P.IsCorrectWith ε) :
     ε ≤ (Fintype.card St : ℝ) / 2 ^ k := by
   let Q : Fin k → Fin n := Fin.castLE hkn
-  let D₀ : Fin n → Bool := fun _ => false
-  let τLaw : PMF Td := ProbComp.eval (P.onlineDownload D₀ Q)
+  let τLaw : PMF Td := ProbComp.eval (P.onlineDownload (fun _ => false) Q)
   have hsum_ennreal :
       (∑ y : Fin k → Bool, ProbComp.eval (P.run (padDB y) Q) y) ≤ (Fintype.card St : ℝ≥0∞) := by
     calc (∑ y : Fin k → Bool, ProbComp.eval (P.run (padDB y) Q) y)
         ≤ ∑ y : Fin k → Bool, τLaw.map (fun τd => decide (y ∈ P.candidateOutputs Q τd)) true :=
           Finset.sum_le_sum fun y _ => by
-            simpa only [τLaw, Q, hdl (padDB y) D₀] using
+            simpa only [τLaw, Q, hdl (padDB y) (fun _ => false)] using
               P.eval_run_le_onlineDownload_candidateOutputs (padDB y) Q y
       _ = ∑' τd : Td, ∑ y : Fin k → Bool,
             if true = decide (y ∈ P.candidateOutputs Q τd) then τLaw τd else 0 := by
-          simp only [PMF.map_apply]
-          rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-          exact tsum_congr fun _ => Finset.sum_congr rfl fun _ _ => by congr
+          simp only [PMF.map_apply,
+            ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+          congr!
       _ ≤ ∑' τd : Td, (Fintype.card St : ℝ≥0∞) * τLaw τd :=
           tsum_le_tsum fun τd => by
             simp only [true_eq_decide_iff, ← Finset.sum_filter, Finset.filter_univ_mem,
               Finset.sum_const, nsmul_eq_mul]
-            exact mul_le_mul_of_nonneg_right
-              (Nat.cast_le.mpr (P.card_candidateOutputs_le Q τd)) zero_le
+            exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr
+              (Finset.card_image_le.trans_eq Finset.card_univ)) zero_le
       _ = (Fintype.card St : ℝ≥0∞) := by rw [ENNReal.tsum_mul_left, τLaw.tsum_coe, mul_one]
-  have hsum_real :
-      (∑ y : Fin k → Bool, (ProbComp.eval (P.run (padDB y) Q) y).toReal) ≤
-        (Fintype.card St : ℝ) := by ennreal_to_real using hsum_ennreal
-  have hpos : (0 : ℝ) < 2 ^ k := by positivity
-  rw [le_div_iff₀ hpos, mul_comm]
-  calc (2 : ℝ) ^ k * ε = ∑ _y : Fin k → Bool, ε := by simp [Finset.sum_const, Fintype.card_bool]
+  ennreal_to_real at hsum_ennreal
+  rw [le_div_iff₀ (by positivity : (0 : ℝ) < 2 ^ k), mul_comm]
+  calc (2 : ℝ) ^ k * ε = ∑ _y : Fin k → Bool, ε := by simp [Finset.sum_const]
     _ ≤ ∑ y : Fin k → Bool, (ProbComp.eval (P.run (padDB y) Q) y).toReal :=
         Finset.sum_le_sum fun y _ => by
           simpa only [Q, padDB_comp_castLE hkn y] using hcorr (padDB y) Q
-    _ ≤ (Fintype.card St : ℝ) := hsum_real
+    _ ≤ (Fintype.card St : ℝ) := hsum_ennreal
 
 /-- **Restricted-model batch storage bound.** This is not Theorem 6.2 of
 [Hoover, Persiano and Yeo][HooverPersianoYeo2026], which is stated in the random oracle model and
@@ -704,13 +668,9 @@ theorem batchSPIR_limitation [Fintype St] {s : ℕ} {ε : ℝ} (hn : 2 ≤ n) (h
     (hε : 1 - (2 : ℝ) ^ ((s : ℤ) - (k : ℤ)) < ε) (hpriv : P.IsPerfectlyPrivate)
     (hdpriv : P.IsPerfectlyDataPrivate) : ¬ P.IsCorrectWith ε := by
   intro hcorr
-  have hle := P.correct_le_two_pow_sub hn hkn hst hpriv hdpriv hcorr
-  have hexp_le : (s : ℤ) - k ≤ -1 := by omega
-  have hpow : (2 : ℝ) ^ ((s : ℤ) - (k : ℤ)) ≤ 1 / 2 :=
-    calc (2 : ℝ) ^ ((s : ℤ) - (k : ℤ)) ≤ (2 : ℝ) ^ (-1 : ℤ) :=
-          zpow_le_zpow_right₀ (by norm_num) hexp_le
-      _ = 1 / 2 := by norm_num
-  linarith
+  have hpow : (2 : ℝ) ^ ((s : ℤ) - (k : ℤ)) ≤ 1 / 2 := by
+    simpa using zpow_le_zpow_right₀ (by norm_num : (1 : ℝ) ≤ 2) (by omega : (s : ℤ) - k ≤ -1)
+  linarith [P.correct_le_two_pow_sub hn hkn hst hpriv hdpriv hcorr]
 
 end Scheme
 
@@ -841,7 +801,7 @@ theorem posteriorKernel_indep_off (Q : Fin k → Fin n) (s : St) (τoff₀ τoff
 `posteriorKernel` applied to its view. -/
 theorem eval_run_eq_bind_posteriorKernel (D : Fin n → Bool) (Q : Fin k → Fin n) :
     ProbComp.eval (P.run D Q) = (ProbComp.eval (P.clientView D Q)).bind (P.posteriorKernel Q) := by
-  simp only [run, clientView, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [run, clientView, pmf_norm]
   refine congrArg _ (funext fun r => congrArg _ (funext fun x => ?_))
   simpa [posteriorKernel, coinPosterior, Function.comp_def] using
     PMF.bind_pure_eq_bind_conditionalSnd_map (ProbComp.eval P.ωLaw)
@@ -851,15 +811,13 @@ theorem eval_run_eq_bind_posteriorKernel (D : Fin n → Bool) (Q : Fin k → Fin
 theorem eval_onlineTranscript_eq_map_serverView (D : Fin n → Bool) (Q : Fin k → Fin n) :
     ProbComp.eval (P.onlineTranscript D Q) =
       (ProbComp.eval (P.serverView D Q)).map (fun (_, _, τu, τd) => (τu, τd)) := by
-  simp only [onlineTranscript, serverView, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    PMF.pure_map]
+  simp only [onlineTranscript, serverView, pmf_norm]
 
 /-- Marginal projection from `clientView` to `onlineTranscript`. -/
 theorem eval_onlineTranscript_eq_map_clientView (D : Fin n → Bool) (Q : Fin k → Fin n) :
     ProbComp.eval (P.onlineTranscript D Q) =
       (ProbComp.eval (P.clientView D Q)).map (fun (_, _, τu, τd) => (τu, τd)) := by
-  simp only [onlineTranscript, clientView, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    PMF.pure_map]
+  simp only [onlineTranscript, clientView, pmf_norm]
 
 variable {P} in
 /-- Perfect privacy makes the online transcript distribution independent of the query tuple `Q`. -/
@@ -902,20 +860,14 @@ private theorem eval_run_apply_le [Fintype St] (D : Fin n → Bool) (Q : Fin k �
     (y : Fin k → Bool) :
     ProbComp.eval (P.run D Q) y ≤
       ∑' τ, ProbComp.eval (P.onlineTranscript D Q) τ * P.postMass Q y τ := by
-  have hM : ProbComp.eval (P.run D Q) =
-      ((ProbComp.eval (P.clientView D Q)).map fun (s, _, τu, τd) => ((τu, τd), s)).bind
-        fun p => P.coinPosterior Q p.2 p.1 := by
-    rw [P.eval_run_eq_bind_posteriorKernel, PMF.bind_map]
+  let M : PMF ((Tu × Td) × St) :=
+    (ProbComp.eval (P.clientView D Q)).map fun (s, _, τu, τd) => ((τu, τd), s)
+  have hM : ProbComp.eval (P.run D Q) = M.bind fun p => P.coinPosterior Q p.2 p.1 := by
+    simp only [M, P.eval_run_eq_bind_posteriorKernel, pmf_norm]
     rfl
-  have hT : ProbComp.eval (P.onlineTranscript D Q) =
-      ((ProbComp.eval (P.clientView D Q)).map fun (s, _, τu, τd) => ((τu, τd), s)).map
-        Prod.fst := by
-    rw [eval_onlineTranscript_eq_map_clientView, PMF.map_comp]
-    rfl
-  rw [hT, hM]
-  generalize (ProbComp.eval (P.clientView D Q)).map
-    (fun (s, _, τu, τd) => ((τu, τd), s)) = M
-  rw [PMF.bind_apply, tsum_prod']
+  have hT : ProbComp.eval (P.onlineTranscript D Q) = M.map Prod.fst := by
+    simp only [M, eval_onlineTranscript_eq_map_clientView, pmf_norm]
+  rw [hT, hM, PMF.bind_apply, tsum_prod']
   refine tsum_le_tsum fun τ => ?_
   rw [tsum_fintype, Cslib.Probability.PMF.map_fst_apply, tsum_fintype]
   unfold postMass
@@ -923,20 +875,18 @@ private theorem eval_run_apply_le [Fintype St] (D : Fin n → Bool) (Q : Fin k �
   · rw [min_eq_left h, mul_one]
     exact Finset.sum_le_sum fun s _ => mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
   · rw [min_eq_right h, Finset.sum_mul]
-    refine Finset.sum_le_sum fun s _ => ?_
-    gcongr
-    exact Finset.single_le_sum (f := fun s'' => P.coinPosterior Q s'' τ y) (fun _ _ => zero_le)
-      (Finset.mem_univ s)
+    exact Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
+      (Finset.single_le_sum (f := fun s => P.coinPosterior Q s τ y)
+        (fun _ _ => zero_le) (Finset.mem_univ s)) zero_le
 
 private theorem sum_postMass_le [Fintype St] (Q : Fin k → Fin n) (τ : Tu × Td) :
     ∑ y, P.postMass Q y τ ≤ Fintype.card St := by
   calc ∑ y, P.postMass Q y τ ≤ ∑ y, ∑ s : St, P.coinPosterior Q s τ y :=
         Finset.sum_le_sum fun y _ => min_le_right _ _
     _ = ∑ s : St, ∑ y, P.coinPosterior Q s τ y := Finset.sum_comm
-    _ = ∑ _s : St, (1 : ℝ≥0∞) :=
-        Finset.sum_congr rfl fun s _ => by
-          simpa [tsum_fintype] using (P.coinPosterior Q s τ).tsum_coe
-    _ = Fintype.card St := by simp
+    _ = Fintype.card St := by
+        simp [show ∀ s, ∑ y, P.coinPosterior Q s τ y = 1 from fun s => by
+          simpa [tsum_fintype] using (P.coinPosterior Q s τ).tsum_coe]
 
 /-- **Reference-law bound** (original plain-model extension, not Theorem 6.2). If every database
 `D y` (with `D y ∘ Q = y`; this hypothesis entails `Function.Injective Q` and hence `k ≤ n`) has
@@ -946,17 +896,15 @@ theorem correct_le_of_reference [Fintype St] {ε : ℝ} (Q : Fin k → Fin n)
     (hT : ∀ y, CloseTo (ProbComp.eval (P.onlineTranscript (D y) Q)) μ η)
     (hcorr : P.IsCorrectWith ε) :
     ε ≤ (Fintype.card St : ℝ) / 2 ^ k + η := by
-  have hy : ∀ y, ProbComp.eval (P.run (D y) Q) y ≤ ∑' τ, μ τ * P.postMass Q y τ + η := fun y =>
-    (P.eval_run_apply_le (D y) Q y).trans
-      (PMF.tsum_mul_le_add_of_closeTo (hT y) fun τ => min_le_left _ _)
   have hsum : ∑ y, ProbComp.eval (P.run (D y) Q) y ≤ (Fintype.card St : ℝ≥0∞) + 2 ^ k * η := by
     calc ∑ y, ProbComp.eval (P.run (D y) Q) y
-        ≤ ∑ y, (∑' τ, μ τ * P.postMass Q y τ + η) := Finset.sum_le_sum fun y _ => hy y
+        ≤ ∑ y, (∑' τ, μ τ * P.postMass Q y τ + η) := Finset.sum_le_sum fun y _ =>
+          (P.eval_run_apply_le (D y) Q y).trans
+            (PMF.tsum_mul_le_add_of_closeTo (hT y) fun τ => min_le_left _ _)
       _ = ∑' τ, μ τ * ∑ y, P.postMass Q y τ + 2 ^ k * η := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
+          simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
             Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
-            ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-          simp only [Finset.mul_sum]
+            ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), Finset.mul_sum]
       _ ≤ ∑' τ, μ τ * (Fintype.card St : ℝ≥0∞) + 2 ^ k * η := by
           gcongr with τ
           exact P.sum_postMass_le Q τ
@@ -964,9 +912,7 @@ theorem correct_le_of_reference [Fintype St] {ε : ℝ} (Q : Fin k → Fin n)
           rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   ennreal_to_real at hsum
   have hε : (2 : ℝ) ^ k * ε ≤ ∑ y : Fin k → Bool, (ProbComp.eval (P.run (D y) Q) y).toReal := by
-    calc (2 : ℝ) ^ k * ε = ∑ _y : Fin k → Bool, ε := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-            Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
+    calc (2 : ℝ) ^ k * ε = ∑ _y : Fin k → Bool, ε := by simp [Finset.sum_const]
       _ ≤ ∑ y : Fin k → Bool, (ProbComp.eval (P.run (D y) Q) y).toReal :=
           Finset.sum_le_sum fun y _ => by simpa only [hD y] using hcorr (D y) Q
   have hpos : (0 : ℝ) < 2 ^ k := by positivity
@@ -1005,29 +951,25 @@ theorem sum_correct_le_expMaxLeakage (Q : Fin k → Fin n) (D : (Fin k → Bool)
     (ProbComp.eval (P.clientView (D y) Q)).map fun (s, _, τu, τd) => (s, (τu, τd))
   set S : St × (Tu × Td) → ℝ≥0∞ := fun v =>
     Finset.univ.sup' Finset.univ_nonempty fun y => view y v
-  have hle : ∀ v y, view y v ≤ S v := fun v y =>
-    Finset.le_sup' (fun y => view y v) (Finset.mem_univ y)
   have hSle : ∀ v, S v ≤ ∑ y, view y v := fun v =>
     Finset.sup'_le _ _ fun y _ => Finset.single_le_sum (f := fun y => view y v)
       (fun _ _ => zero_le) (Finset.mem_univ y)
   have hSv : ∀ v, S v ≠ ∞ := fun v => ne_top_of_le_ne_top
     (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _) (hSle v)
-  have htot : ∑' v, S v ≠ ∞ := by
-    refine ne_top_of_le_ne_top (b := ∑ y : Fin k → Bool, (1 : ℝ≥0∞)) (by simp) ?_
-    calc ∑' v, S v ≤ ∑' v, ∑ y, view y v := tsum_le_tsum hSle
-      _ = ∑ y, ∑' v, view y v := Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)
-      _ = ∑ y : Fin k → Bool, (1 : ℝ≥0∞) := by simp only [PMF.tsum_coe]
+  have htot : ∑' v, S v ≠ ∞ := ne_top_of_le_ne_top (b := ∑ _y : Fin k → Bool, (1 : ℝ≥0∞)) (by simp)
+    ((tsum_le_tsum hSle).trans_eq <| by
+      rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+      simp only [PMF.tsum_coe])
   have hmain : ∑ y, ProbComp.eval (P.run (D y) Q) y ≤ ∑' v, S v := by
     calc ∑ y, ProbComp.eval (P.run (D y) Q) y
         = ∑ y, ∑' v, view y v * (P.coinPosterior Q v.1 v.2) y := by
           simp only [view, P.eval_run_eq_bind_coinPosterior, PMF.bind_apply]
       _ ≤ ∑ y, ∑' v, S v * (P.coinPosterior Q v.1 v.2) y :=
-          Finset.sum_le_sum fun y _ => tsum_le_tsum fun v => by
-            gcongr
-            exact hle v y
+          Finset.sum_le_sum fun y _ => tsum_le_tsum fun v =>
+            mul_le_mul_of_nonneg_right (Finset.le_sup' (view · v) (Finset.mem_univ y)) zero_le
       _ = ∑' v, S v * ∑ y, (P.coinPosterior Q v.1 v.2) y := by
-          rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-          simp only [Finset.mul_sum]
+          simp only [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable),
+            Finset.mul_sum]
       _ = ∑' v, S v := tsum_congr fun v => by
           simpa [tsum_fintype] using congrArg (S v * ·) (P.coinPosterior Q v.1 v.2).tsum_coe
   ennreal_to_real using hmain
@@ -1040,10 +982,8 @@ checking `correct_le_card_div_two_pow` (`1 / 2 ≤ |Unit| / 2 ^ 1`) and `sum_cor
 with both sides evaluated explicitly (`LHS = 1`, `RHS = 1`). -/
 private example :
     let P : RandomizedScheme 2 1 Bool Unit ℕ Unit Bool Bool :=
-      { rLaw := ProbComp.uniform Bool
-        ωLaw := do
-          let b ← ProbComp.uniform Bool
-          pure (if b then 0 else 1)
+      { rLaw := $ᵗ Bool
+        ωLaw := (fun b => if b then 0 else 1) <$> $ᵗ Bool
         setup := fun _ _ => pure ((), ())
         query := fun _ ω _ => decide (ω = 0)
         answer := fun _ r τu => xor r τu
@@ -1056,55 +996,40 @@ private example :
           ((ProbComp.eval (P.clientView (fun _ => y 0) 0)).map
             fun (s, _, τu, τd) => (s, (τu, τd))) v).toReal) = 1) := by
   intro P
-  have hpriv : P.IsPerfectlyPrivate := fun _ _ _ => rfl
-  have hdpriv : P.IsPerfectlyDataPrivate := fun _ _ _ _ => rfl
   have hev : ∀ D Q, ProbComp.eval (P.run D Q) = (PMF.uniformOfFintype Bool).map fun r _ => r := by
     intro D Q
-    simp only [P, RandomizedScheme.run, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform]
-    have hx : ∀ r b : Bool, xor (xor r b) b = r := by decide
-    simp only [PMF.bind_const, hx]
+    simp only [P, RandomizedScheme.run, pmf_norm, ProbComp.eval_uniform,
+      show ∀ r b : Bool, xor (xor r b) b = r by decide, PMF.bind_const]
     exact (PMF.bind_pure_comp _ _).symm
   have h12 : ∀ D Q, (ProbComp.eval (P.run D Q) (D ∘ Q)).toReal = 1 / 2 := fun D Q => by
     rw [hev D Q, PMF.map_apply, tsum_eq_single (D (Q 0))]
-    · have heq : D ∘ Q = fun _ => D (Q 0) := funext fun i => congrArg (D ∘ Q) (Fin.eq_zero i)
-      simp [heq, PMF.uniformOfFintype_apply]
+    · simp [funext fun i => congrArg (D ∘ Q) (Fin.eq_zero i), PMF.uniformOfFintype_apply]
     · intro b hb
-      have hne : D ∘ Q ≠ fun _ => b := fun h => hb (congrFun h 0).symm
-      simp [hne]
+      simp [show D ∘ Q ≠ fun _ => b from fun h => hb (congrFun h 0).symm]
   have hcorr : P.IsCorrectWith (1 / 2 : ℝ) := fun D Q => le_of_eq (h12 D Q).symm
   have hcview : ∀ y : Fin 1 → Bool,
       ((ProbComp.eval (P.clientView (fun _ => y 0) 0)).map
           fun (s, _, τu, τd) => (s, (τu, τd))) =
         (PMF.uniformOfFintype Bool).bind fun r =>
-          (PMF.uniformOfFintype Bool).map fun b => ((), (b, xor r b)) := by
-    intro y
-    have hω : ∀ b : Bool, decide ((if b then (0 : ℕ) else 1) = 0) = b := fun b => by cases b <;> rfl
-    simp only [P, RandomizedScheme.clientView, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.map_bind, PMF.pure_bind, PMF.pure_map, PMF.bind_bind, hω]
-    refine congrArg _ (funext fun r => ?_)
-    exact (PMF.bind_pure_comp _ _).symm
+          (PMF.uniformOfFintype Bool).map fun b => ((), (b, xor r b)) := fun y => by
+    simp only [P, RandomizedScheme.clientView, pmf_norm, ProbComp.eval_uniform,
+      show ∀ b : Bool, decide ((if b then (0 : ℕ) else 1) = 0) = b by decide]
+    rfl
   have hlhs : ∑ y : Fin 1 → Bool, (ProbComp.eval (P.run (fun _ => y 0) 0) y).toReal = 1 := by
-    have hpt : ∀ y : Fin 1 → Bool, (ProbComp.eval (P.run (fun _ => y 0) 0) y).toReal = 1 / 2 :=
-      fun y => by
-        have hfx : (fun _ : Fin 2 => y 0) ∘ (0 : Fin 1 → Fin 2) = y :=
-          funext fun i => congrArg y (Fin.eq_zero i).symm
-        simpa [hfx] using h12 (fun _ => y 0) (0 : Fin 1 → Fin 2)
+    have hpt (y : Fin 1 → Bool) : (ProbComp.eval (P.run (fun _ => y 0) 0) y).toReal = 1 / 2 := by
+      have hfx : (fun _ : Fin 2 => y 0) ∘ (0 : Fin 1 → Fin 2) = y :=
+        funext fun i => congrArg y (Fin.eq_zero i).symm
+      simpa only [hfx] using h12 (fun _ => y 0) (0 : Fin 1 → Fin 2)
     simp [hpt]
   have hrhs : (∑' v : Unit × (Bool × Bool),
       (Finset.univ.sup' Finset.univ_nonempty fun y : Fin 1 → Bool =>
         ((ProbComp.eval (P.clientView (fun _ => y 0) 0)).map
           fun (s, _, τu, τd) => (s, (τu, τd))) v).toReal) = 1 := by
-    simp only [hcview, Finset.sup'_const, tsum_fintype, Fintype.sum_prod_type]
-    have hpt : ∀ b c : Bool,
-        (((PMF.uniformOfFintype Bool).bind fun r' =>
-          (PMF.uniformOfFintype Bool).map fun b' => ((), (b', xor r' b')))
-            ((), (b, c))).toReal = 1 / 4 := fun b c => by
-      simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_bool]
-      cases b <;> cases c <;> norm_num
-    simp only [hpt]
+    simp [hcview, tsum_fintype, Fintype.sum_prod_type, PMF.bind_apply, PMF.map_apply,
+      PMF.uniformOfFintype_apply]
     norm_num
-  exact ⟨hpriv, hdpriv, hcorr,
-    P.correct_le_card_div_two_pow (by decide) (by decide) hpriv hdpriv hcorr, hlhs, hrhs⟩
+  exact ⟨fun _ _ _ => rfl, fun _ _ _ _ => rfl, hcorr,
+    P.correct_le_card_div_two_pow (by decide) (by decide) (fun _ _ _ => rfl) (fun _ _ _ _ => rfl)
+      hcorr, hlhs, hrhs⟩
 
 end Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing

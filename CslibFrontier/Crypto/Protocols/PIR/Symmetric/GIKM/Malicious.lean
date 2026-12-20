@@ -94,7 +94,6 @@ that an honest user could have sent. This module formalizes that compiler on top
 public section
 
 open Cslib Cslib.Crypto.Protocols Cslib.Crypto.Protocols.MPC
-open scoped ENNReal
 
 namespace Cslib.Crypto.Protocols.PIR.Symmetric.GIKM
 
@@ -228,13 +227,10 @@ theorem isCorrect_pirCDSCompiler (hcds : cds.IsCorrect (HonestQuery P)) (hP : P.
 
 /-- **The PIR + CDS compiler preserves `t`-privacy**: the queries are unchanged. -/
 theorem isTPrivate_pirCDSCompiler {t : ℕ} (hP : P.IsTPrivate t) :
-    (pirCDSCompiler P L cds).IsTPrivate t :=
-  fun T hT i₀ i₁ => by
-    have h := hP.eval_coalitionQuery_eq T hT i₀ i₁
-    rw [PIR.IndexedScheme.eval_coalitionQuery, PIR.IndexedScheme.eval_coalitionQuery] at h
-    rw [SPIRScheme.eval_coalitionQuery, SPIRScheme.eval_coalitionQuery, queryDist_pirCDSCompiler,
-      queryDist_pirCDSCompiler, PMF.map_comp, PMF.map_comp]
-    exact h
+    (pirCDSCompiler P L cds).IsTPrivate t := fun T hT i₀ i₁ => by
+  simpa only [SPIRScheme.eval_coalitionQuery, queryDist_pirCDSCompiler, PMF.map_comp,
+    Function.comp_def, PIR.IndexedScheme.eval_coalitionQuery] using
+      hP.eval_coalitionQuery_eq T hT i₀ i₁
 
 /-- The answer law of the compiled scheme depends on the database only through the weighted sum
 of the honest PIR answers. -/

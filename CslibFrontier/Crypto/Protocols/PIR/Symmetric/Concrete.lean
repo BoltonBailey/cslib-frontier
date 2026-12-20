@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Toy
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Concrete privacy bounds and batch attacks for symmetric PIR with preprocessing
@@ -42,8 +41,8 @@ and `2 ≤ k`.
 * `Preprocessing.indistinguishableWithin_dataPrivacyGame_of_isDataPrivateWith`,
   `Preprocessing.indistinguishableWithin_dataPrivacyGame_of_isPerfectlyDataPrivate`:
   general `Scheme`-level `Game.IndistinguishableWithin` data-privacy transfers.
-* `Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing.privacyAdvantage_toyEqualityAttack_eq_one`:
-  exact `Scheme.privacyAdvantage` `1` for `toyEqualityAttack` against `toyScheme (n κ) (k κ)`
+* `Preprocessing.advantage_privacyGame_toyEqualityAttack_eq_one`:
+  exact `Adv[…] = 1` for `toyEqualityAttack` against `toyScheme (n κ) (k κ)`
   whenever `2 ≤ n κ` and `2 ≤ k κ`.
 -/
 
@@ -52,7 +51,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing
 
 open Cslib Cslib.Probability
-open scoped ENNReal NNReal
+open scoped Cslib.Crypto NNReal
 
 /-- A parameter-indexed server query-privacy adversary against a `k κ`-batch SPIR family on
 `n κ`-bit databases: at each parameter `κ`, it chooses a database `db κ`, two batch query tuples
@@ -127,7 +126,7 @@ theorem indistinguishableWithin_privacyGame_of_isPerfectlyPrivateOn
       (fun adv κ => (P κ).privacyGame (adv.db κ) (adv.q₁ κ) (adv.distinguish κ))
       Within (fun _ _ => 0) := by
   intro κ r adv hW
-  exact le_of_eq ((h κ).privacyAdvantage_eq_zero (adv.db κ) (hmem κ r adv hW).1
+  exact le_of_eq ((h κ).advantage_privacyGame_eq_zero (adv.db κ) (hmem κ r adv hW).1
     (hmem κ r adv hW).2 (adv.distinguish κ))
 
 /-- Every `γ`-data-private SPIR family satisfies `Game.IndistinguishableWithin` on
@@ -194,38 +193,24 @@ private theorem privacyGame_toyEqualityAttack_eq_pure
         ((toyEqualityAttack n k).db κ) Q ((toyEqualityAttack n k).distinguish κ) =
       PMF.pure b := by
   rw [← Scheme.eval_privacyExperiment_eq_privacyGame,
-    Scheme.privacyExperiment_eq_serverView_bind, ProbComp.eval_bind,
-    ← PMF.map_id ((ProbComp.eval ((toyScheme (n κ) (k κ)).serverView _ Q)).bind _),
-    Cslib.Probability.PMF.map_eq_pure_iff]
-  intro v hv
-  supp_cases hv with ⟨_, hsupp, hv⟩
-  supp_cases hsupp [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind] with
-    ⟨_, π, rfl⟩
-  supp_cases hv [toyEqualityAttack, hk]
-  exact hb π
+    Scheme.privacyExperiment_eq_serverView_bind]
+  simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, toyEqualityAttack, hk,
+    ↓reduceDIte, pmf_norm, hb, PMF.bind_const]
 
-/-- Exact `Scheme.privacyAdvantage` `1` for `toyEqualityAttack` against `toyScheme (n κ) (k κ)`
+/-- Exact distinguishing advantage `1` for `toyEqualityAttack` against `toyScheme (n κ) (k κ)`
 whenever `2 ≤ n κ` and `2 ≤ k κ`. Combine with `Game.IndistinguishableWithin.not_of_lt` to refute
 concrete privacy below `1`. -/
-theorem privacyAdvantage_toyEqualityAttack_eq_one
+theorem advantage_privacyGame_toyEqualityAttack_eq_one
     {n k : ℕ → ℕ} [∀ κ, NeZero (n κ)] {κ : ℕ} (hn : 2 ≤ n κ) (hk : 2 ≤ k κ) :
-    (toyScheme (n κ) (k κ)).privacyAdvantage
-      ((toyEqualityAttack n k).db κ) ((toyEqualityAttack n k).q₀ κ)
-      ((toyEqualityAttack n k).q₁ κ) ((toyEqualityAttack n k).distinguish κ) = 1 := by
-  have hq₀ : (toyScheme (n κ) (k κ)).privacyGame ((toyEqualityAttack n k).db κ)
-      ((toyEqualityAttack n k).q₀ κ) ((toyEqualityAttack n k).distinguish κ) = PMF.pure true :=
-    privacyGame_toyEqualityAttack_eq_pure hk ((toyEqualityAttack n k).q₀ κ) true fun _ => by
-      simp [toyEqualityAttack]
-  have hq₁ : (toyScheme (n κ) (k κ)).privacyGame ((toyEqualityAttack n k).db κ)
-      ((toyEqualityAttack n k).q₁ κ) ((toyEqualityAttack n k).distinguish κ) = PMF.pure false := by
-    refine privacyGame_toyEqualityAttack_eq_pure hk ((toyEqualityAttack n k).q₁ κ) false
-      fun π => ?_
-    have h1mod : (⟨1 % n κ, Nat.mod_lt _ (NeZero.pos (n κ))⟩ : Fin (n κ)) ≠ 0 := by
-      intro h
-      have hval := congrArg Fin.val h
-      simp [Nat.mod_eq_of_lt (by omega : 1 < n κ)] at hval
-    simp [toyEqualityAttack, π.injective.eq_iff, h1mod.symm]
-  rw [Scheme.privacyAdvantage, hq₀, hq₁, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
+    Adv[(toyScheme (n κ) (k κ)).privacyGame ((toyEqualityAttack n k).db κ)
+          ((toyEqualityAttack n k).q₀ κ) ((toyEqualityAttack n k).distinguish κ),
+        (toyScheme (n κ) (k κ)).privacyGame ((toyEqualityAttack n k).db κ)
+          ((toyEqualityAttack n k).q₁ κ) ((toyEqualityAttack n k).distinguish κ)] = 1 := by
+  rw [privacyGame_toyEqualityAttack_eq_pure hk _ true fun _ => by simp [toyEqualityAttack],
+    privacyGame_toyEqualityAttack_eq_pure hk _ false fun π => by
+      simp [toyEqualityAttack, π.injective.eq_iff, Fin.ext_iff,
+        Nat.mod_eq_of_lt (by omega : 1 < n κ)],
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end EqualityAttack
 

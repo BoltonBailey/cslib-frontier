@@ -36,7 +36,7 @@ namespace CslibFrontierTests.Crypto.ConcreteReusableFeSymPir
 open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 open Cslib.Crypto.FuzzyExtractor
 open Cslib.Crypto.Protocols.PIR.Symmetric.Preprocessing
-open scoped _root_.Matrix ENNReal NNReal
+open scoped _root_.Matrix Cslib.Crypto ENNReal NNReal
 
 private noncomputable def dummyDecode (m n q : ℕ) :
     _root_.Matrix (Fin m) (Fin n) (ZMod q) → (Fin m → ZMod q) →
@@ -214,15 +214,8 @@ private theorem not_toyScheme_privacy_concrete_2_2 :
   Game.IndistinguishableWithin.not_of_lt 0 true
     (toyEqualityAttack (fun _ => 2) (fun _ => 2)) rfl
     (by
-      have h1 := privacyAdvantage_toyEqualityAttack_eq_one
-        (n := fun _ => 2) (k := fun _ => 2) (κ := 0) (le_refl 2) (le_refl 2)
-      change ((fun _ (_ : Bool) => (1 / 2 : ℝ≥0)) 0 true) <
-        (toyScheme 2 2).privacyAdvantage
-          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).db 0)
-          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₀ 0)
-          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₁ 0)
-          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).distinguish 0)
-      rw [h1]
+      rw [advantage_privacyGame_toyEqualityAttack_eq_one
+        (n := fun _ => 2) (k := fun _ => 2) (κ := 0) (le_refl 2) (le_refl 2)]
       norm_num)
 
 private theorem toyScheme_not_isPrivateWith : ¬ (toyScheme 2 2).IsPrivateWith (1 / 2) := by
@@ -231,9 +224,8 @@ private theorem toyScheme_not_isPrivateWith : ¬ (toyScheme 2 2).IsPrivateWith (
     ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₀ 0)
     ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₁ 0)
     ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).distinguish 0)
-  have h1 := privacyAdvantage_toyEqualityAttack_eq_one
-    (n := fun _ => 2) (k := fun _ => 2) (κ := 0) (le_refl 2) (le_refl 2)
-  rw [h1] at hle
+  rw [advantage_privacyGame_toyEqualityAttack_eq_one
+    (n := fun _ => 2) (k := fun _ => 2) (κ := 0) (le_refl 2) (le_refl 2)] at hle
   exact absurd (NNReal.coe_le_coe.mpr hle) (by norm_num)
 
 private noncomputable def leakDBScheme : Scheme 2 1 Unit Unit Unit Unit Bool where
@@ -260,21 +252,22 @@ private theorem leakDBScheme_not_isDataPrivateWith :
     rw [← Scheme.eval_dataPrivacyExperiment_eq_dataPrivacyGame,
       Scheme.dataPrivacyExperiment_eq_clientView_bind]
     simp [Scheme.clientView, Scheme.clientViewAt, leakDBScheme, adv, D₁]
-  have hadv : leakDBScheme.dataPrivacyAdvantage D₀ D₁ Q adv = 1 := by
-    unfold Scheme.dataPrivacyAdvantage
-    rw [hq₀, hq₁, Game.advantage_pure_false]
-    simp [Game.succProbability]
-  rw [hadv] at hle
+  rw [hq₀, hq₁, Game.advantage_pure_false] at hle
+  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hle
   exact absurd (NNReal.coe_le_coe.mpr hle) (by norm_num)
 
 private theorem toyScheme_toRandomized_not_isPrivateWith :
     ¬ (toyScheme 2 2).toRandomized.IsPrivateWith (1 / 2) := fun h =>
   toyScheme_not_isPrivateWith fun D Q₀ Q₁ adv => by
-    simpa using h D Q₀ Q₁ adv
+    rw [Scheme.advantage_privacyGame_eq_distAdvantage]
+    have h' := h D Q₀ Q₁ adv
+    rwa [Scheme.serverView_toRandomized, Scheme.serverView_toRandomized] at h'
 
 private theorem leakDBScheme_toRandomized_not_isDataPrivateWith :
     ¬ leakDBScheme.toRandomized.IsDataPrivateWith (1 / 2) := fun h =>
   leakDBScheme_not_isDataPrivateWith fun D₀ D₁ Q hD adv => by
-    simpa using h D₀ D₁ Q hD adv
+    rw [Scheme.advantage_dataPrivacyGame_eq_distAdvantage]
+    have h' := h D₀ D₁ Q hD adv
+    rwa [Scheme.clientView_toRandomized, Scheme.clientView_toRandomized] at h'
 
 end CslibFrontierTests.Crypto.ConcreteReusableFeSymPir
