@@ -868,6 +868,7 @@ jobs:
           python3 -B -m unittest scripts/test_lint_style.py
           python3 -B -m unittest scripts/test_lean_outputs.py
           TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py
+          python3 -B -m unittest scripts/test_check_sig_unchanged.py
       # The source-only job skips live tests without binaries. Require all five before unittest.
       - name: Test command-line tools
         if: needs.select-checks.outputs.tooling == 'true'
