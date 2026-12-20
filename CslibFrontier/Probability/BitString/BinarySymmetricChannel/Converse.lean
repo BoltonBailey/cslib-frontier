@@ -12,11 +12,9 @@ public import CslibFrontier.Probability.Entropy.Fano
 public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.Entropy.Pi
-import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.AdditiveChannel
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Order.Filter.AtTopBot.Basic
 
 /-!
 # Shannon's coding theorem for the binary symmetric channel: the weak converse
@@ -99,7 +97,7 @@ theorem entropy_bscNoise (p : I) :
 /-- Whatever is sent, the output of `BSC_p` on `n` bits has entropy `n h₂(p)`. -/
 theorem entropy_bsc (p : I) (x : ι → Bool) :
     entropy (bsc p x) = Fintype.card ι * (Real.binEntropy p / Real.log 2) := by
-  rw [bsc_eq_map, entropy_map_of_injective _ (add_right_injective x), entropy_bscNoise]
+  rw [bsc_eq_map, ← additiveChannel, entropy_additiveChannel, entropy_bscNoise]
 
 /-! ### Mutual information across the channel -/
 
@@ -110,27 +108,11 @@ theorem mutualInfo_bind_bsc_le {Ω : Type*} [Finite Ω] (p : I) (ν : PMF Ω) (E
     mutualInfo (ν.bind fun m => (bsc p (E m)).map (m, ·)) ≤
       Fintype.card ι * (1 - Real.binEntropy p / Real.log 2) := by
   classical
-  let := Fintype.ofFinite Ω
-  have hcond := conditionalEntropy_bind_pair ν (fun m => bsc p (E m))
-  simp only [entropy_bsc, ← Finset.sum_mul, sum_toReal, one_mul] at hcond
-  have hY := entropy_le_log_card ((ν.bind fun m => (bsc p (E m)).map (m, ·)).map Prod.snd)
-  rw [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_two, Real.logb_two_pow] at hY
-  rw [mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, mul_sub, mul_one]
-  linarith
-
-/-- The output of `BSC_p` on a uniformly random input is uniform. -/
-private theorem map_snd_uniformOfFintype_bind_bsc [DecidableEq ι] (p : I) :
-    ((Probability.PMF.uniformOfFintype (ι → Bool)).bind fun x => (bsc p x).map (x, ·)).map
-      Prod.snd = Probability.PMF.uniformOfFintype (ι → Bool) := by
-  classical
-  have hmap (x : ι → Bool) : ((bsc p x).map (x, ·)).map Prod.snd = bsc p x :=
-    (PMF.map_comp ..).trans (PMF.map_id _)
-  simp only [PMF.map_bind, hmap]
-  ext y
-  simp only [Probability.PMF.uniformOfFintype_bind_apply, Probability.PMF.uniformOfFintype_apply,
-    bsc_apply]
-  rw [Fintype.sum_equiv (Equiv.addRight y) (fun x => bscNoise p (x + y)) (bscNoise p) fun _ => rfl,
-    show ∑ x, bscNoise p x = 1 from (tsum_fintype _).symm.trans (bscNoise p).tsum_coe, mul_one]
+  have h := mutualInfo_channelJoint_le_of_const_entropy ν
+    (W := fun m => bsc p (E m)) (fun m => entropy_bsc p (E m))
+  rw [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_two, Real.logb_two_pow] at h
+  rw [mul_sub, mul_one]
+  exact h
 
 /-- On a uniformly random input, `n` uses of `BSC_p` carry exactly `n (1 - h₂(p))` bits, so the
 bound `Cslib.BitString.mutualInfo_bind_bsc_le` is attained: `1 - h₂(p)` is the capacity of `BSC_p`
@@ -139,13 +121,11 @@ theorem mutualInfo_uniformOfFintype_bind_bsc [DecidableEq ι] (p : I) :
     mutualInfo
         ((Probability.PMF.uniformOfFintype (ι → Bool)).bind fun x => (bsc p x).map (x, ·)) =
       Fintype.card ι * (1 - Real.binEntropy p / Real.log 2) := by
-  classical
-  have hcond := conditionalEntropy_bind_pair (Probability.PMF.uniformOfFintype (ι → Bool))
-    fun x => bsc p x
-  simp only [entropy_bsc, ← Finset.sum_mul, sum_toReal, one_mul] at hcond
-  rw [mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, map_snd_uniformOfFintype_bind_bsc,
-    entropy_uniform, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_two,
-    Real.logb_two_pow, hcond, mul_sub, mul_one]
+  change mutualInfo (channelJoint _ (bsc p)) = _
+  rw [show bsc (ι := ι) p = additiveChannel (bscNoise p) from funext (bsc_eq_map p),
+    (isWeaklySymmetric_additiveChannel _).mutualInfo_uniform, bscNoise_eq_pi,
+    infoCapacity_additiveChannel_pi, entropy_coin, Fintype.card_bool, Nat.cast_two,
+    Real.logb_self_eq_one one_lt_two]
 
 /-! ### The converse -/
 

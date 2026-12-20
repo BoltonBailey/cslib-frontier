@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -25,6 +26,8 @@ General finite mutual-information and conditional mutual-information identities 
 * `Cslib.Probability.PMF.mutualInfo_map_swap`,
   `Cslib.Probability.PMF.mutualInfo_le_entropy_map_fst`:
   symmetry of mutual information and the first-marginal entropy upper bound.
+* `Cslib.Probability.PMF.conditionalEntropy_bind_fst_ge`,
+  `Cslib.Probability.PMF.mutualInfo_bind_fst_le`: stochastic data processing.
 * `Cslib.Probability.PMF.condMutualInfo_map_congr_cond`,
   `Cslib.Probability.PMF.condMutualInfo_map_pair_self`: invariance under injective re-encoding of
   the conditioning variable and appending the conditioning variable to both foreground variables.
@@ -70,6 +73,45 @@ theorem mutualInfo_le_entropy_map_fst [Finite α] [Finite β] (p : PMF (α × β
   rw [← mutualInfo_map_swap]
   simpa only [PMF.map_comp, Function.comp_def, Prod.snd_swap] using
     mutualInfo_le_entropy_map_snd (p.map Prod.swap)
+
+/-- Sampling the second component conditionally after the channel gives the same joint
+law as retaining it while applying the channel to the first component. -/
+theorem bind_conditionalSnd_after_channel (p : PMF (α × β)) (channel : α → PMF γ) :
+    ((p.map Prod.fst).bind fun a => (channel a).map (a, ·)).bind
+      (fun z => (conditionalSnd p z.1).map (z.2, ·)) =
+      p.bind fun z => (channel z.1).map (·, z.2) := by
+  conv_rhs => rw [← bind_conditionalSnd p]
+  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  exact congrArg p.bind (funext fun z =>
+    PMF.bind_comm (channel z.1) (conditionalSnd p z.1) fun c b => PMF.pure (c, b))
+
+/-- Passing the observation through a random channel cannot decrease the remaining
+uncertainty about the second component. -/
+theorem conditionalEntropy_bind_fst_ge [Finite α] [Finite β] [Finite γ]
+    (p : PMF (α × β)) (channel : α → PMF γ) :
+    conditionalEntropy p ≤
+      conditionalEntropy (p.bind fun z => (channel z.1).map (·, z.2)) := by
+  let := Fintype.ofFinite α
+  let := Fintype.ofFinite γ
+  let q := (p.map Prod.fst).bind fun a => (channel a).map (a, ·)
+  have havg := sum_map_mul q Prod.fst (fun a => entropy (conditionalSnd p a))
+  rw [show q.map Prod.fst = p.map Prod.fst from map_fst_bind_pair _ channel] at havg
+  rw [conditionalEntropy_eq_sum, havg, ← bind_conditionalSnd_after_channel p channel]
+  exact conditionalEntropy_observe_ge q (fun z => conditionalSnd p z.1) Prod.snd
+
+/-- Applying a channel to the observation leaves the hidden marginal unchanged. -/
+theorem map_snd_bind_fst (p : PMF (α × β)) (channel : α → PMF γ) :
+    (p.bind fun z => (channel z.1).map (·, z.2)).map Prod.snd = p.map Prod.snd := by
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  exact bind_map_const p (fun z => channel z.1) Prod.snd
+
+/-- Data processing for a stochastic channel applied to the first coordinate. -/
+theorem mutualInfo_bind_fst_le [Finite α] [Finite β] [Finite γ]
+    (p : PMF (α × β)) (channel : α → PMF γ) :
+    mutualInfo (p.bind fun z => (channel z.1).map (·, z.2)) ≤ mutualInfo p := by
+  rw [mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
+    mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, map_snd_bind_fst]
+  exact sub_le_sub le_rfl (conditionalEntropy_bind_fst_ge p channel)
 
 /-- Injective re-encoding of the conditioning variable on the support does not change conditional
 mutual information: `I(A; B | e(C)) = I(A; B | C)`. -/

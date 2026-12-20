@@ -5784,6 +5784,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.Check
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Protocol
 public import CslibFrontier.Crypto.Computational.WatersIBE.Partition
+public import CslibFrontier.Probability.AdditiveChannel
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.Scrypt.ROMix
 public import CslibFrontier.Computability.PCP.Encoded.SelectedComposition
