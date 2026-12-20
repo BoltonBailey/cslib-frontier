@@ -1346,6 +1346,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.
 public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.DirichletSmallModuli
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small
 public import CslibFrontier.Computability.MCSP.XorLocality
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshAdmissionLoop
 public import CslibFrontier.GameTheory.Network.IMM.Delay
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
 public import CslibFrontier.Crypto.Computational.GPVIBE.IBEEager
