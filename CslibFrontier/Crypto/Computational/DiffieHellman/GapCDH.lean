@@ -220,6 +220,92 @@ def extractDH (challenge : F.Carrier d) :
     if ← ProbOracleComp.query (challenge, z) then return z else extractDH challenge rest
   | (.inr _, _) :: rest => extractDH challenge rest
 
+private theorem findEntry_eq_findSomeM? {L : Type}
+    (test : L → ProbOracleComp (F.DDHSpec d) Bool) (table : List (L × K)) :
+    F.findEntry d test table =
+      table.findSomeM? fun e => (fun b => if b then some e.2 else none) <$> test e.1 := by
+  induction table with
+  | nil => simp [findEntry, List.findSomeM?_nil]
+  | cons e rest ih =>
+    simp only [findEntry, List.findSomeM?_cons, bind_map_left]
+    refine congrArg (Bind.bind (test e.1)) (funext fun b => ?_)
+    cases b <;> simp [ih]
+
+/-- Program-level unfolding of `simHandler` on `.hash z` in terms of `List.findSomeM?`. -/
+theorem simHandler_hash_eq (sampleKey : ProbComp K) (challenge z : F.Carrier d)
+    (table : F.SimTable d K) :
+    (F.simHandler d sampleKey challenge (.hash z)).run table = do
+      match ← table.findSomeM? fun e =>
+        Sum.elim (fun z' => pure (if z' = z then some e.2 else none))
+          (fun c => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (c, z))
+          e.1 with
+      | some key => return (key, table)
+      | none =>
+        let key ← ProbOracleComp.sample sampleKey
+        return (key, (.inl z, key) :: table) := by
+  simp only [simHandler, simLookup, StateT.run, F.findEntry_eq_findSomeM?]
+  have hfind : (table.findSomeM? fun e => (fun b => if b then some e.2 else none) <$>
+        F.hashTest d z e.1) =
+      table.findSomeM? fun e =>
+        Sum.elim (fun z' => pure (if z' = z then some e.2 else none))
+          (fun c => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (c, z))
+          e.1 := by
+    congr 1
+    funext e
+    cases e.1 with
+    | inl z' => simp [hashTest]
+    | inr c => rfl
+  rw [hfind]
+  congr 1
+  funext r
+  cases r <;> rfl
+
+/-- Program-level unfolding of `simHandler` on `.decaps c` in terms of `List.findSomeM?`. -/
+theorem simHandler_decaps_eq (sampleKey : ProbComp K) (challenge c : F.Carrier d)
+    (table : F.SimTable d K) :
+    (F.simHandler d sampleKey challenge (.decaps c)).run table =
+      if c = challenge then pure (none, table)
+      else do
+        match ← table.findSomeM? fun e =>
+          Sum.elim
+            (fun z => (fun b => if b then some e.2 else none) <$> ProbOracleComp.query (c, z))
+            (fun c' => pure (if c' = c then some e.2 else none)) e.1 with
+        | some key => return (some key, table)
+        | none =>
+          let key ← ProbOracleComp.sample sampleKey
+          return (some key, (.inr c, key) :: table) := by
+  by_cases hc : c = challenge
+  · simp [simHandler, hc]
+  · simp only [simHandler, hc, ↓reduceIte, StateT.run, Functor.map, StateT.map, simLookup,
+      F.findEntry_eq_findSomeM?, bind_assoc]
+    congr 1
+    · congr 1
+      funext e
+      cases e.1 with
+      | inl z => rfl
+      | inr c' => simp [decapsTest]
+    · funext r
+      cases r <;> simp
+
+/-- Program-level unfolding of `extractDH` in terms of `List.findSomeM?`. -/
+theorem extractDH_eq_findSomeM? (challenge : F.Carrier d) (table : F.SimTable d K) :
+    F.extractDH d challenge table =
+      (fun r => r.getD 0) <$> table.findSomeM? fun e =>
+        Sum.elim
+          (fun z => (fun b => if b then some z else none) <$> ProbOracleComp.query (challenge, z))
+          (fun _ => pure none) e.1 := by
+  induction table with
+  | nil => simp [extractDH, List.findSomeM?_nil]
+  | cons e rest ih =>
+    obtain ⟨l, k⟩ := e
+    cases l with
+    | inl z =>
+      simp only [extractDH, List.findSomeM?_cons, Sum.elim_inl, map_bind, bind_map_left]
+      refine congrArg (Bind.bind (ProbOracleComp.query (challenge, z))) (funext fun b => ?_)
+      cases b <;> simp [ih]
+    | inr c =>
+      simpa [extractDH, List.findSomeM?_cons] using ih
+
 /-- The gap-CDH adversary of the concrete per-group step of [KatzLindell2020], Theorem 12.22: on
 `(c⋆, h)` it runs the KEM adversary on public key `h`, challenge ciphertext `c⋆` and a fresh key,
 answers its queries with `simHandler`, and outputs the hash point `x • c⋆` if the adversary asked

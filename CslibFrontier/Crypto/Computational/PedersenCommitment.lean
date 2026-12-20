@@ -12,10 +12,8 @@ public import CslibFrontier.Crypto.Computational.Commitment.Basic
 public import CslibFrontier.Crypto.Computational.Commitment.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
@@ -774,23 +772,24 @@ theorem pedersenBindingGame_eq (setup : ℕ → PMF F.Desc)
 
 /-- Turn a `pedersenScheme` binding adversary into a discrete-logarithm adversary
 ([BonehShoup2023], Section 10.6.1, Theorem 10.4, pp. 414–415). It gives the adversary the
-encoded Pedersen key `encProd F.encDesc encBits input`. When the reply `(c, (m₀, o₀), (m₁, o₁))`
-is a binding collision, checked with `encodePedersenVerify` on the encoded key, it outputs `α` in
-binary, computed with `extractNat` from the two openings; otherwise it outputs `[]`, the binary
-word of `0`. On every key it is the typed reduction `pedersenToDL` run on the adversary read
-through `pedersenCollisionOf` (`pedersenToDLAdversary_encode`). -/
+encoded Pedersen key `encProd F.encDesc encBits input`, checks the reply `(c, (m₀, o₀), (m₁, o₁))`
+with `encodePedersenVerify` on the encoded key, runs the typed reduction `pedersenToDL` on the
+decoded openings (defaulting to `0` on non-collisions), and outputs the resulting exponent in
+canonical binary (`extractNatOrZero` computes the same word in polynomial time). On every key this
+matches `pedersenToDL` on `pedersenCollisionOf` (`pedersenToDLAdversary_encode`). -/
 def pedersenToDLAdversary
     (adversary : ℕ → List Bool →
       ProbComp (List Bool × (List Bool × List Bool) × (List Bool × List Bool)))
-    (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
-  let ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩ ← adversary n (encProd F.encDesc encBits input)
-  let ⟨d, _⟩ := input
-  return if decide (m₀ ≠ m₁) && F.encodePedersenVerify (input, m₀, c, o₀) &&
-      F.encodePedersenVerify (input, m₁, c, o₁) then
-    (extractNat (F.order d)
-      (ofBits o₁) (ofBits m₀)
-      (ofBits o₀) (ofBits m₁)).bits
-  else []
+    (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) :=
+  (fun α : ZMod (F.order input.1) => α.val.bits) <$>
+    F.pedersenToDL (d := input.1) (fun _ =>
+      (fun ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩ =>
+        if decide (m₀ ≠ m₁) && F.encodePedersenVerify (input, m₀, c, o₀) &&
+            F.encodePedersenVerify (input, m₁, c, o₁) then
+          ⟨0, ofBits m₀, ofBits o₀, ofBits m₁, ofBits o₁⟩
+        else
+          ⟨0, 0, 0, 0, 0⟩) <$>
+        adversary n (encProd F.encDesc encBits input)) 0
 
 /-- **The word reduction is the typed one**: on the encoded key of any `h`,
 `pedersenToDLAdversary` runs the typed reduction `pedersenToDL` on the binding adversary read
@@ -804,20 +803,14 @@ theorem pedersenToDLAdversary_encode
       (fun α : ZMod (F.order d) => α.val.bits) <$>
         F.pedersenToDL (fun h => F.pedersenCollisionOf d h <$>
           adversary n (F.pedersenScheme.encodeKey ⟨d, h⟩)) h := by
-  simp only [pedersenToDLAdversary, pedersenToDL, pedersenScheme_encodeKey, map_bind,
-    bind_map_left, map_pure]
+  simp only [pedersenToDLAdversary, pedersenToDL, pedersenCollisionOf,
+    CommitmentScheme.isBindingCollision, pedersenScheme, encodePedersenVerify_encode,
+    map_bind, bind_map_left, map_pure]
   congr 1 with ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩
-  obtain ⟨α, rfl⟩ := F.smul_generator_surjective d h
-  simp only [encodePedersenVerify_encode]
-  cases hb : F.pedersenScheme.isBindingCollision ⟨d, α • F.generator d⟩ (c, (m₀, o₀), (m₁, o₁)) <;>
-    have hb' := hb <;> dsimp only [CommitmentScheme.isBindingCollision, pedersenScheme] at hb' <;>
-    rw [hb']
-  · simp [pedersenCollisionOf, hb]
-  · have hlt : extractNat (F.order d) (ofBits o₁) (ofBits m₀) (ofBits o₀) (ofBits m₁) <
-        F.order d := Nat.mod_lt _ (F.prime_order d).pos
-    simp only [↓reduceIte, F.inv_mul_eq_of_isBindingCollision_pedersen
-      ((F.isBindingCollision_pedersenCollisionOf d _ _).trans hb)]
-    rw [← F.extractNat_eq_of_isBindingCollision_pedersenScheme d α hb, ZMod.val_cast_of_lt hlt]
+  dsimp only
+  by_cases hb : (decide (m₀ ≠ m₁) && F.pedersenVerify d h m₀ c o₀ &&
+      F.pedersenVerify d h m₁ c o₁) = true <;>
+    simp only [hb, Bool.false_eq_true, ↓reduceIte]
 
 /-- **Exact binding-to-discrete-logarithm reduction** ([BonehShoup2023], Section 10.6.1,
 Theorem 10.4, pp. 414–415; [Pedersen1991], Section 3, Theorem 3.1): for every security parameter
@@ -853,6 +846,18 @@ theorem isPPTOn_pedersenToDLAdversary
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => F.pedersenToDLAdversary adversary input.1 input.2) := by
   have _ := F.computableInPolyTime_encodePedersenVerify
-  realize_ppt [pedersenToDLAdversary]
+  refine IsPPTOn.congr (program := fun input => do
+      let ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩ ← adversary input.1 (encProd F.encDesc encBits input.2)
+      return if decide (m₀ ≠ m₁) && F.encodePedersenVerify (input.2, m₀, c, o₀) &&
+          F.encodePedersenVerify (input.2, m₁, c, o₁) then
+        (extractNatOrZero (F.order input.2.1)
+          (ofBits o₁) (ofBits m₀) (ofBits o₀) (ofBits m₁)).bits
+      else []) (by realize_ppt) fun ⟨n, d, h⟩ => congrArg ProbComp.eval ?_
+  simp only [pedersenToDLAdversary, pedersenToDL, map_bind, bind_map_left, map_pure]
+  congr 1 with ⟨c, ⟨m₀, o₀⟩, ⟨m₁, o₁⟩⟩
+  dsimp only
+  split_ifs
+  · rw [extractNatOrZero_eq_val]
+  · simp
 
 end Cslib.Crypto.PrimeOrderGroupFamily

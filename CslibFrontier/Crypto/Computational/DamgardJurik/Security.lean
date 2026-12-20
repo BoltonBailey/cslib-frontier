@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DamgardJurik
 public import CslibFrontier.Crypto.Computational.Paillier
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
@@ -239,19 +240,73 @@ draw `d ← setup n`, sample a uniform unit `r : (ZMod (d.modulus ^ (s n + 1)))�
       let y ← ProbComp.uniform (ZMod (d.modulus ^ (s n + 1)))ˣ
       distinguisher n (d.modulus, (y : ZMod (d.modulus ^ (s n + 1))).val)
 
+/-- The word adversary at parameter `n` viewed as a fixed-modulus `DjCpaAdversary` at modulus `N`
+and expansion schedule `s`, running `adversary.restrict (validMessages s)` so inadmissible message
+pairs return `false`. -/
+private noncomputable def typedAdversary (s : ℕ → ℕ) (adversary : AdversaryOf ℕ) (n N : ℕ) :
+    DjCpaAdversary (fun _ => N) s (List Bool) where
+  choose k := (fun choice : ChoiceOut ℕ =>
+      ⟨((choice.msg₀ : ℕ) : ZMod (N ^ s k)),
+       ((choice.msg₁ : ℕ) : ZMod (N ^ s k)),
+       choice.state⟩) <$>
+    (adversary.restrict (validMessages s)).choose n (encNat N)
+  guess _ state c := (adversary.restrict (validMessages s)).guess n state (encNat c.val)
+
 /-- Explicit uniform strict-PPT `s`-DCR distinguisher built from a Damgård–Jurik IND-CPA adversary
-and a challenge bit `bit`: on `(N, y)`, runs the adversary on `encNat N` and, for an admissible
-message pair below `N ^ s n`, answers with `(1 + N) ^ m_b * y mod N ^ (s n + 1)`. -/
-@[expose] noncomputable def sdcrDistinguisher (s : ℕ → ℕ) (adversary : AdversaryOf ℕ)
-    (bit : Bool) (n : ℕ) (input : ℕ × ℕ) : ProbComp Bool := do
-  let choice ← adversary.choose n (encNat input.1)
-  if validMessages s n (encNat input.1) choice.msg₀ choice.msg₁ then
-    let m := if bit then choice.msg₁ else choice.msg₀
-    let M := input.1 ^ (s n + 1)
-    adversary.guess n choice.state
-      (encNat (powMod M (1 + input.1) m * input.2 % M))
+and a challenge bit `bit`: on a valid modulus `N ≠ 0` and coprime challenge `y`, runs the typed
+reduction `djCpaToSDcr` on `typedAdversary`, which runs the adversary on `encNat N` and, for an
+admissible message pair below `N ^ s n`, answers with `(1 + N) ^ m_b * y mod N ^ (s n + 1)`. -/
+noncomputable def sdcrDistinguisher (s : ℕ → ℕ) (adversary : AdversaryOf ℕ)
+    (bit : Bool) (n : ℕ) (input : ℕ × ℕ) : ProbComp Bool :=
+  if h : input.1 ≠ 0 ∧ input.2.Coprime input.1 then
+    letI : NeZero input.1 := ⟨h.1⟩
+    djCpaToSDcr (fun _ => input.1) s bit (typedAdversary s adversary n input.1) n
+      (ZMod.unitOfCoprime input.2 (h.2.pow_right (s n + 1)))
   else
     return false
+
+private theorem powMod_mul_eq_val (N s : ℕ) [NeZero N] (m y : ℕ) (hy : y.Coprime N) :
+    powMod (N ^ (s + 1)) (1 + N) m * y % N ^ (s + 1) =
+      ((oneAddPowHom N s (.ofAdd (m : ZMod (N ^ s))) *
+          ZMod.unitOfCoprime y (hy.pow_right (s + 1)) :
+        (ZMod (N ^ (s + 1)))ˣ) : ZMod (N ^ (s + 1))).val := by
+  have : NeZero (N ^ s) := ⟨pow_ne_zero _ (NeZero.ne N)⟩
+  have : NeZero (N ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne N)⟩
+  rw [← ZMod.val_natCast]
+  congr 1
+  simp only [powMod_of_ne_zero (NeZero.ne (N ^ (s + 1))), ZMod.natCast_mod, Nat.cast_mul,
+    Nat.cast_pow, Nat.cast_add, Nat.cast_one, Units.val_mul, coe_oneAddPowHom,
+    toAdd_ofAdd, ZMod.val_natCast, ZMod.coe_unitOfCoprime]
+  congr 1
+  exact pow_eq_pow_mod m (one_add_pow_pow_eq_one N s)
+
+private theorem sdcrDistinguisher_eq_word (s : ℕ → ℕ) (adversary : AdversaryOf ℕ)
+    (bit : Bool) (n : ℕ) (input : ℕ × ℕ) :
+    sdcrDistinguisher s adversary bit n input =
+      if input.1 ≠ 0 ∧ Nat.gcd input.2 input.1 = 1 then do
+        let choice ← adversary.choose n (encNat input.1)
+        if validMessages s n (encNat input.1) choice.msg₀ choice.msg₁ then
+          let m := if bit then choice.msg₁ else choice.msg₀
+          let M := input.1 ^ (s n + 1)
+          adversary.guess n choice.state (encNat (powMod M (1 + input.1) m * input.2 % M))
+        else
+          return false
+      else
+        return false := by
+  unfold sdcrDistinguisher
+  by_cases h : input.1 ≠ 0 ∧ input.2.Coprime input.1
+  · have hg : input.1 ≠ 0 ∧ Nat.gcd input.2 input.1 = 1 := h
+    rw [dite_eq_left h, ite_eq_left hg]
+    have : NeZero input.1 := ⟨h.1⟩
+    simp only [djCpaToSDcr, typedAdversary, AdversaryOf.restrict, map_bind, map_pure, bind_assoc,
+      pure_bind, List.headD_cons, List.tail_cons]
+    refine congrArg _ (funext fun choice => ?_)
+    by_cases hv : validMessages s n (encNat input.1) choice.msg₀ choice.msg₁
+    · cases bit <;> simp only [hv, ↓reduceIte, Bool.false_eq_true, Bool.cond_false, Bool.cond_true,
+        powMod_mul_eq_val input.1 (s n) _ input.2 h.2]
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  · have hg : ¬ (input.1 ≠ 0 ∧ Nat.gcd input.2 input.1 = 1) := h
+    rw [dite_eq_right h, ite_eq_right hg]
 
 /-- `sdcrDistinguisher s adversary bit` is uniformly strict PPT whenever `s` is computable in
 polynomial time in unary and `adversary` is uniformly strict PPT over `encNat`. -/
@@ -260,7 +315,18 @@ theorem isPPTOn_sdcrDistinguisher {s : ℕ → ℕ} (hs : ComputableInPolyTime s
     IsPPTOn encModulusChallengeInput encBool
       (fun input => sdcrDistinguisher s adversary bit input.1 input.2) := by
   have _ := hs
-  realize_ppt [sdcrDistinguisher, validMessages]
+  refine IsPPTOn.congr (program := fun input =>
+      if input.2.1 ≠ 0 ∧ Nat.gcd input.2.2 input.2.1 = 1 then do
+        let choice ← adversary.choose input.1 (encNat input.2.1)
+        if validMessages s input.1 (encNat input.2.1) choice.msg₀ choice.msg₁ then
+          let m := if bit then choice.msg₁ else choice.msg₀
+          let M := input.2.1 ^ (s input.1 + 1)
+          adversary.guess input.1 choice.state (encNat (powMod M (1 + input.2.1) m * input.2.2 % M))
+        else
+          return false
+      else
+        return false) (by realize_ppt [validMessages]) fun x =>
+    congrArg ProbComp.eval (sdcrDistinguisher_eq_word s adversary bit x.1 x.2).symm
 
 /-- Explicit uniform strict-PPT hybrid reduction from generalized `s`-DCR to standard `DCR`
 (`s = 1`, after Damgård and Jurik, PKC 2001): draws a hybrid index
@@ -965,20 +1031,6 @@ end SDcrToDcr
 
 /-! ### Link to the typed fixed-modulus reduction `djCpaToSDcr` -/
 
-private theorem powMod_mul_val_eq (N s : ℕ) [NeZero N] (m : ℕ) (r : (ZMod (N ^ (s + 1)))ˣ) :
-    powMod (N ^ (s + 1)) (1 + N) m * (r : ZMod (N ^ (s + 1))).val % N ^ (s + 1) =
-      ((oneAddPowHom N s (.ofAdd (m : ZMod (N ^ s))) * r :
-        (ZMod (N ^ (s + 1)))ˣ) : ZMod (N ^ (s + 1))).val := by
-  have : NeZero (N ^ s) := ⟨pow_ne_zero _ (NeZero.ne N)⟩
-  have : NeZero (N ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne N)⟩
-  rw [← ZMod.val_natCast]
-  congr 1
-  simp only [powMod_of_ne_zero (NeZero.ne (N ^ (s + 1))), ZMod.natCast_mod, Nat.cast_mul,
-    Nat.cast_pow, Nat.cast_add, Nat.cast_one, ZMod.natCast_zmod_val, Units.val_mul,
-    coe_oneAddPowHom, toAdd_ofAdd, ZMod.val_natCast]
-  congr 1
-  exact pow_eq_pow_mod m (one_add_pow_pow_eq_one N s)
-
 private theorem powMod_mul_val_pow_eq_ciphertext (N s : ℕ) [NeZero N] (m : ℕ)
     (u : (ZMod (N ^ (s + 1)))ˣ) :
     powMod (N ^ (s + 1)) (1 + N) m *
@@ -997,18 +1049,6 @@ private theorem powMod_mul_val_pow_eq_ciphertext (N s : ℕ) [NeZero N] (m : ℕ
   · unfold ciphertext
     exact Nat.mod_lt _ (Nat.pos_of_ne_zero hM)
 
-/-- The word adversary at parameter `n` viewed as a fixed-modulus `DjCpaAdversary` at modulus `N`
-and expansion schedule `s`, running `adversary.restrict (validMessages s)` so inadmissible message
-pairs return `false`. -/
-private noncomputable def typedAdversary (s : ℕ → ℕ) (adversary : AdversaryOf ℕ) (n N : ℕ) :
-    DjCpaAdversary (fun _ => N) s (List Bool) where
-  choose k := (fun choice : ChoiceOut ℕ =>
-      ⟨((choice.msg₀ : ℕ) : ZMod (N ^ s k)),
-       ((choice.msg₁ : ℕ) : ZMod (N ^ s k)),
-       choice.state⟩) <$>
-    (adversary.restrict (validMessages s)).choose n (encNat N)
-  guess _ state c := (adversary.restrict (validMessages s)).guess n state (encNat c.val)
-
 /-- **The certified distinguisher runs the typed reduction.** On every positive modulus `N` and
 least representative of any unit `y : (ZMod (N ^ (s n + 1)))ˣ`, the word distinguisher
 `sdcrDistinguisher s adversary bit n` is, as a program, `djCpaToSDcr (fun _ => N) s bit` on
@@ -1017,13 +1057,11 @@ private theorem sdcrDistinguisher_eq_djCpaToSDcr (s : ℕ → ℕ) (adversary : 
     (bit : Bool) (n N : ℕ) [NeZero N] (y : (ZMod (N ^ (s n + 1)))ˣ) :
     sdcrDistinguisher s adversary bit n (N, (y : ZMod (N ^ (s n + 1))).val) =
       djCpaToSDcr (fun _ => N) s bit (typedAdversary s adversary n N) n y := by
-  simp only [sdcrDistinguisher, djCpaToSDcr, typedAdversary, AdversaryOf.restrict,
-    map_bind, map_pure, bind_assoc, pure_bind, List.headD_cons, List.tail_cons]
-  refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : validMessages s n (encNat N) choice.msg₀ choice.msg₁
-  · cases bit <;> simp only [hv, ↓reduceIte, Bool.false_eq_true, Bool.cond_false, Bool.cond_true,
-      powMod_mul_val_eq]
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  have hy : (y : ZMod (N ^ (s n + 1))).val.Coprime N :=
+    (ZMod.val_coe_unit_coprime y).coprime_dvd_right (dvd_pow_self N (Nat.succ_ne_zero _))
+  rw [sdcrDistinguisher, dite_eq_left ⟨NeZero.ne N, hy⟩]
+  congr 1
+  exact Units.ext (by simp)
 
 /-! ### IND-CPA hops and asymptotic security under `DCR` -/
 
@@ -1069,13 +1107,22 @@ private theorem advantage_publicKeyGameOn_sDcrWordRealGame_le {setup : ℕ → P
       (publicKeyGameOn (validMessages s) ((setup n).map fun d => encNat d.modulus)
         (encrypt s) adversary bit n)
       (sDcrWordRealGame setup s (sdcrDistinguisher s adversary bit) n) ≤ 5 / 2 ^ n := by
-  simp only [publicKeyGameOn, encrypt, sDcrWordRealGame, Game.withSetup, sdcrDistinguisher,
-    ProbComp.eval_uniform, pmf_norm, apply_ite ProbComp.eval, ofBits_encNat]
-  peel_binds d choice
+  simp only [publicKeyGameOn, encrypt, sDcrWordRealGame, Game.withSetup, sdcrDistinguisher_eq_word,
+    ProbComp.eval_uniform, pmf_norm, ofBits_encNat]
+  peel_binds d
+  have hd_valid (u : (ZMod (d.modulus ^ (s n + 1)))ˣ) :
+      d.modulus ≠ 0 ∧
+        Nat.gcd ((u ^ d.modulus ^ s n : (ZMod (d.modulus ^ (s n + 1)))ˣ) :
+          ZMod (d.modulus ^ (s n + 1))).val d.modulus = 1 :=
+    ⟨NeZero.ne _,
+      (ZMod.val_coe_unit_coprime _).coprime_dvd_right (dvd_pow_self _ (Nat.succ_ne_zero _))⟩
+  simp only [ite_eq_left (hd_valid _), ProbComp.eval_bind, apply_ite ProbComp.eval]
+  peel_binds choice
   by_cases hv : validMessages s n (encNat d.modulus) choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte]
     exact advantage_encrypt_sDcrReal_le d (s n) n (hsize d d_mem) adversary choice.state _
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self, zero_le]
 
 /-- Concrete CPA-to-`s`-DCR transfer for any key generator whose public-key marginal is within `ε`
 statistical distance (`CloseTo`) of `(setup n).map (fun d => encNat d.modulus)`, where all

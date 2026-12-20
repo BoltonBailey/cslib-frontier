@@ -9,21 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Paillier
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.Paillier.Finite
-import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -117,15 +107,16 @@ theorem isPPTOn_dcrDistinguisher {adversary : AdversaryOf ℕ} (hA : adversary.I
 
 /-! ### Algebra of the reduction -/
 
-/-- Multiplying the challenge `y = r` by `(1 + N) ^ m` is multiplication by a unit. -/
-private theorem powMod_mul_val_eq (N : ℕ) [NeZero N] (m : ℕ) (r : (ZMod (N ^ 2))ˣ) :
-    powMod (N ^ 2) (1 + N) m * (r : ZMod (N ^ 2)).val % N ^ 2 =
-      ((oneAddUnit N ^ m * r : (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)).val := by
+/-- Multiplying the challenge `y` by `(1 + N) ^ m` is multiplication by a unit. -/
+private theorem powMod_mul_eq_val (N : ℕ) [NeZero N] (m y : ℕ) (hy : y.Coprime N) :
+    powMod (N ^ 2) (1 + N) m * y % N ^ 2 =
+      ((oneAddUnit N ^ m * ZMod.unitOfCoprime y (hy.pow_right 2) :
+        (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)).val := by
   rw [← ZMod.val_natCast]
   congr 1
   simp only [powMod_of_ne_zero (pow_ne_zero 2 (NeZero.ne N)), ZMod.natCast_mod, Nat.cast_mul,
-    Nat.cast_pow, Nat.cast_add, Nat.cast_one, ZMod.natCast_zmod_val, Units.val_mul,
-    Units.val_pow_eq_pow_val, coe_oneAddUnit]
+    Nat.cast_pow, Nat.cast_add, Nat.cast_one, Units.val_mul, Units.val_pow_eq_pow_val,
+    coe_oneAddUnit, ZMod.coe_unitOfCoprime]
 
 /-- With `y = s ^ N`, the distinguisher's challenge is the Paillier ciphertext of `m` with
 randomness `s mod N`. -/
@@ -161,25 +152,69 @@ private noncomputable def typedAdversary (adversary : AdversaryOf ℕ) (n N : �
     (adversary.restrict validMessages).choose n (encNat pk)
   guess state c := (adversary.restrict validMessages).guess n state (encNat (c : ZMod (N ^ 2)).val)
 
-/-- **The certified distinguisher runs the typed reduction.** On the modulus `N` and the least
-representative of any unit `y` modulo `N ^ 2`, the word distinguisher `dcrDistinguisher adversary
-bit n` is, as a program, the experiment `paillierToDCR N A bit y` of the typed reduction, where
-`A` is the word adversary at parameter `n` read at modulus `N` (`typedAdversary`). The typed
-reduction admits every pair of `ZMod N`; an inadmissible word pair (`m₀ ≥ N` or `m₁ ≥ N`) makes the
-typed guess `false`, which is the word distinguisher's answer. Both DCR games run the word
-distinguisher only on such inputs. -/
-private theorem dcrDistinguisher_eq_paillierToDCR (adversary : AdversaryOf ℕ) (bit : Bool)
+/-- Certified word-level DCR distinguisher invoking the typed reduction `paillierToDCR` on every
+valid modulus and coprime challenge. -/
+private noncomputable def paillierToDCRWord (adversary : AdversaryOf ℕ) (bit : Bool) (n : ℕ)
+    (input : ℕ × ℕ) : ProbComp Bool :=
+  if h : input.1 ≠ 0 ∧ input.2.Coprime input.1 then
+    letI : NeZero input.1 := ⟨h.1⟩
+    paillierToDCR input.1 (typedAdversary adversary n input.1) bit
+      (ZMod.unitOfCoprime input.2 (h.2.pow_right 2))
+  else
+    return false
+
+private theorem paillierToDCRWord_eq_ite_dcrDistinguisher (adversary : AdversaryOf ℕ) (bit : Bool)
+    (n : ℕ) (input : ℕ × ℕ) :
+    paillierToDCRWord adversary bit n input =
+      if input.1 ≠ 0 ∧ Nat.gcd input.2 input.1 = 1 then
+        dcrDistinguisher adversary bit n input
+      else
+        return false := by
+  unfold paillierToDCRWord
+  by_cases h : input.1 ≠ 0 ∧ input.2.Coprime input.1
+  · have hg : input.1 ≠ 0 ∧ Nat.gcd input.2 input.1 = 1 := h
+    rw [dite_eq_left h, ite_eq_left hg]
+    have : NeZero input.1 := ⟨h.1⟩
+    simp only [dcrDistinguisher, paillierToDCR, lrExperiment, typedAdversary, AdversaryOf.restrict,
+      map_bind, map_pure, bind_assoc, pure_bind, ↓reduceIte, List.headD_cons, List.tail_cons]
+    refine congrArg _ (funext fun choice => ?_)
+    by_cases hv : validMessages n (encNat input.1) choice.msg₀ choice.msg₁
+    · cases bit <;> simp only [hv, ↓reduceIte, Bool.false_eq_true, MessagePair.select_false,
+        MessagePair.select_true, oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast,
+        ← oneAddUnit_pow_mod, powMod_mul_eq_val input.1 _ input.2 h.2]
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  · have hg : ¬ (input.1 ≠ 0 ∧ Nat.gcd input.2 input.1 = 1) := h
+    rw [dite_eq_right h, ite_eq_right hg]
+
+private theorem isPPTOn_paillierToDCRWord {adversary : AdversaryOf ℕ} (hA : adversary.IsPPT encNat)
+    (bit : Bool) :
+    IsPPTOn (encProd encUnary (encProd encNat encNat)) encBool
+      (fun input => paillierToDCRWord adversary bit input.1 input.2) := by
+  have _ := isPPTOn_dcrDistinguisher hA bit
+  refine IsPPTOn.congr (program := fun input =>
+      if input.2.1 ≠ 0 ∧ Nat.gcd input.2.2 input.2.1 = 1 then
+        dcrDistinguisher adversary bit input.1 input.2
+      else
+        return false) (by realize_ppt) fun x =>
+    congrArg ProbComp.eval (paillierToDCRWord_eq_ite_dcrDistinguisher adversary bit x.1 x.2).symm
+
+private theorem paillierToDCRWord_eq_paillierToDCR (adversary : AdversaryOf ℕ) (bit : Bool)
     (n N : ℕ) [NeZero N] (y : (ZMod (N ^ 2))ˣ) :
-    dcrDistinguisher adversary bit n (N, (y : ZMod (N ^ 2)).val) =
+    paillierToDCRWord adversary bit n (N, (y : ZMod (N ^ 2)).val) =
       paillierToDCR N (typedAdversary adversary n N) bit y := by
-  simp only [dcrDistinguisher, paillierToDCR, lrExperiment, typedAdversary, AdversaryOf.restrict,
-    map_bind, map_pure, bind_assoc, pure_bind, ↓reduceIte, List.headD_cons, List.tail_cons]
-  refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : validMessages n (encNat N) choice.msg₀ choice.msg₁
-  · cases bit <;> simp only [hv, ↓reduceIte, Bool.false_eq_true, MessagePair.select_false,
-      MessagePair.select_true, oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast,
-      ← oneAddUnit_pow_mod, powMod_mul_val_eq]
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  have hy : (y : ZMod (N ^ 2)).val.Coprime N :=
+    (ZMod.val_coe_unit_coprime y).coprime_dvd_right (dvd_pow_self N two_ne_zero)
+  rw [paillierToDCRWord, dite_eq_left ⟨NeZero.ne N, hy⟩]
+  congr 1
+  exact Units.ext (by simp)
+
+private theorem paillierToDCRWord_eq_dcrDistinguisher_of_unit (adversary : AdversaryOf ℕ)
+    (bit : Bool) (n N : ℕ) [NeZero N] (y : (ZMod (N ^ 2))ˣ) :
+    paillierToDCRWord adversary bit n (N, (y : ZMod (N ^ 2)).val) =
+      dcrDistinguisher adversary bit n (N, (y : ZMod (N ^ 2)).val) := by
+  have hy : N ≠ 0 ∧ Nat.gcd (y : ZMod (N ^ 2)).val N = 1 :=
+    ⟨NeZero.ne N, (ZMod.val_coe_unit_coprime y).coprime_dvd_right (dvd_pow_self N two_ne_zero)⟩
+  rw [paillierToDCRWord_eq_ite_dcrDistinguisher, ite_eq_left hy]
 
 /-! ### The hops -/
 
@@ -218,7 +253,8 @@ private theorem dcrRandomGame_dcrDistinguisher_false_eq_true (setup : ℕ → PM
     (adversary : AdversaryOf ℕ) (n : ℕ) :
     dcrRandomGame setup (dcrDistinguisher adversary false) n =
       dcrRandomGame setup (dcrDistinguisher adversary true) n := by
-  simp only [dcrRandomGame, Game.withSetup, dcrDistinguisher_eq_paillierToDCR]
+  simp only [dcrRandomGame, Game.withSetup, ← paillierToDCRWord_eq_dcrDistinguisher_of_unit,
+    paillierToDCRWord_eq_paillierToDCR]
   exact congrArg _ (funext fun d => eval_dcrRandomExperiment_paillierToDCR _ false true)
 
 /-- For any balanced-modulus law `setup : ℕ → PMF Desc` whose primes at parameter `n` have at
@@ -285,7 +321,18 @@ theorem DCR.indcpaOn_of_closeTo
     (hDCR : DCR setup) :
     INDCPAOn validMessages encNat keyGen encrypt := by
   intro adversary hA
-  have hD (bit : Bool) := hDCR (dcrDistinguisher adversary bit) (isPPTOn_dcrDistinguisher hA bit)
+  have hD (bit : Bool) : Negligible fun n =>
+      Game.advantage (dcrRealGame setup (dcrDistinguisher adversary bit) n)
+        (dcrRandomGame setup (dcrDistinguisher adversary bit) n) := by
+    have hreal (n : ℕ) : dcrRealGame setup (paillierToDCRWord adversary bit) n =
+        dcrRealGame setup (dcrDistinguisher adversary bit) n := by
+      simp only [dcrRealGame, Game.withSetup, dcrRealExperiment,
+        paillierToDCRWord_eq_dcrDistinguisher_of_unit]
+    have hrand (n : ℕ) : dcrRandomGame setup (paillierToDCRWord adversary bit) n =
+        dcrRandomGame setup (dcrDistinguisher adversary bit) n := by
+      simp only [dcrRandomGame, Game.withSetup, paillierToDCRWord_eq_dcrDistinguisher_of_unit]
+    simpa only [hreal, hrand] using
+      hDCR (paillierToDCRWord adversary bit) (isPPTOn_paillierToDCRWord hA bit)
   negligible using fun n => advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
 
 /-- Step toward Paillier IND-CPA security under DCR (after [KatzLindell2020], Theorem 15.13,
