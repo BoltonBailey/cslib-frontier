@@ -69,6 +69,9 @@ syntactic transformation monoids.
 * `DFA.finsetClosure_eq_iterate`, `DFA.mem_finsetClosure_step_iff`, `DFA.mem_reachFinset_iff`,
   `DFA.mem_distFinset_iff`, `DFA.mem_nerodeClass_iff`: correctness of the early-terminating
   fixed-point closures and Moore's `< |Q|`-round partition-refinement distinguishability table.
+* `Cslib.ForMathlib.DFA.exists_mem_accepts_iff_reachFinset`,
+  `Cslib.ForMathlib.DFA.instDecidableExistsMemAccepts`: reachability characterization and
+  computable decidability of DFA language nonemptiness.
 * `DFA.accepts_minimize`, `DFA.isReachable_minimize`, `DFA.isReduced_minimize`,
   `DFA.one_le_card_minState`, `DFA.card_minState_le`: language preservation, reachability,
   reducedness, and state-count bounds for `D.minimize` ([Hopcroft2006, Section 4.4]).
@@ -279,6 +282,31 @@ theorem mem_reachFinset_iff {α : Type u} {Q : Type v}
     q ∈ D.reachFinset ↔ ∃ w : List α, D.eval w = q :=
   mem_finsetClosure_step_iff D.step D.start (Fintype.card Q)
     (fun S _ => Finset.card_le_univ S) q
+
+end DFA
+
+namespace Cslib.ForMathlib.DFA
+
+/-- A finite DFA accepts a word iff an accepting state is reachable. -/
+theorem exists_mem_accepts_iff_reachFinset {α : Type u} {Q : Type v}
+    [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q) :
+    (∃ w, w ∈ D.accepts) ↔ ∃ q ∈ D.reachFinset, q ∈ D.accept := by
+  constructor
+  · rintro ⟨w, hw⟩
+    exact ⟨D.eval w, (D.mem_reachFinset_iff _).mpr ⟨w, rfl⟩, hw⟩
+  · rintro ⟨q, hq, hacc⟩
+    obtain ⟨w, rfl⟩ := (D.mem_reachFinset_iff q).mp hq
+    exact ⟨w, hacc⟩
+
+/-- Decide DFA language nonemptiness by testing the reachable states for acceptance. -/
+instance instDecidableExistsMemAccepts {α : Type u} {Q : Type v}
+    [Fintype α] [Fintype Q] [DecidableEq Q] (D : DFA α Q)
+    [DecidablePred (· ∈ D.accept)] : Decidable (∃ w, w ∈ D.accepts) :=
+  decidable_of_iff _ (exists_mem_accepts_iff_reachFinset D).symm
+
+end Cslib.ForMathlib.DFA
+
+namespace DFA
 
 /-- Computable tabulated Moore distinguishability relation on `Q × Q`: pairs of states separated by
 some suffix word, computed by early-terminating fixed-point partition refinement
