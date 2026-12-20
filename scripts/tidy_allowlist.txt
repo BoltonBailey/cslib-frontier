@@ -2,16 +2,12 @@
 # tape routing, blank-work-tape restoration, exact-time TM/PTM composition. One path per line.
 # Source: #608 (https://github.com/cslib-community/cslib-frontier/issues/608#issuecomment-6376743596),
 # checked at main cded1fc9. Exact paths only; mixed modules need declaration-level handling.
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Append.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Comp.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Ite.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/IterateWhile.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/MultiPass.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/StepMachine.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/StreamFold.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/TidyNormalForm.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/TidyZeroSpace.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Transducer.lean
 # Bare fixed-machine combinators and supplied-machine conditional assembly, #862:
 # https://github.com/cslib-community/cslib-frontier/issues/862#issuecomment-6408000749
 CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/ConditionalMachine.lean

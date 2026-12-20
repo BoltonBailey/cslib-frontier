@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
@@ -87,27 +87,6 @@ theorem exists_pow_length_encNat_le (d : ℕ) :
 
 /-! ### Conversions between unary and binary, in linear time -/
 
-/-- The transducer halving a unary number: it keeps every second bit. -/
-private def halveT : Transducer Bool Bool where
-  q₀ := false
-  step q _ := (!q, if q then [true] else [])
-  final _ := []
-  length_step_le q _ := by cases q <;> simp
-  length_final_le _ := by simp
-
-private lemma run_halveT (q : Bool) (k : ℕ) :
-    halveT.run q (List.replicate k true) = List.replicate ((k + q.toNat) / 2) true := by
-  induction k generalizing q with
-  | zero => cases q <;> rfl
-  | succ k ih =>
-    rw [List.replicate_succ, Transducer.run_cons, ih]
-    cases q
-    · simp only [halveT, Bool.not_false, Bool.false_eq_true, ↓reduceIte, List.nil_append,
-        Bool.toNat_true, Bool.toNat_false]
-    · have e : (k + 1 + Bool.toNat true) / 2 = (k + Bool.toNat false) / 2 + 1 := by grind
-      rw [e, List.replicate_succ]
-      rfl
-
 /-- The transducer emitting `Nat.halfBit` of a unary number: its parity, if it is positive. The
 state records whether a bit was read and the parity so far. -/
 private def halfBitT : Transducer Bool (Bool × Bool) where
@@ -128,19 +107,11 @@ private lemma run_halfBitT (p : Bool) (k : ℕ) :
     rcases Nat.mod_two_eq_zero_or_one k with h | h <;> cases p <;>
       simp [Nat.succ_mod_two_eq_one_iff, h]
 
-/-- Halving a unary number, by a finite-state transducer, in linear time and zero work space. -/
-private theorem computableTidilyInTimeAndSpace_div_two :
-    ComputableTidilyInTimeAndSpace (· / 2) encUnary encUnary
-      (fun k => 4 * (encUnary k).length + 8) fun _ => 0 :=
-  halveT.computableTidilyInTimeAndSpace fun k => by
-    rw [encUnary_apply, encUnary_apply, run_halveT]
-    rfl
-
 /-- Emitting `Nat.halfBit` of a unary number, in linear time and zero work space. -/
-private theorem computableTidilyInTimeAndSpace_halfBit :
-    ComputableTidilyInTimeAndSpace Nat.halfBit encUnary encBits
+private theorem computableInTimeAndSpace_halfBit :
+    ComputableInTimeAndSpace Nat.halfBit encUnary encBits
       (fun k => 4 * (encUnary k).length + 8) fun _ => 0 :=
-  halfBitT.computableTidilyInTimeAndSpace fun k => by
+  halfBitT.computableInTimeAndSpace fun k => by
     rw [encUnary_apply, encBits_apply]
     rcases k with _ | k
     · rfl
@@ -166,8 +137,7 @@ theorem unary_halvings {emit finish : ℕ → List Bool}
   obtain ⟨cE, hE, -⟩ := hemit
   obtain ⟨cF, hF, -⟩ := hfinish
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace
-      computableTidilyInTimeAndSpace_div_two) hE hF
+    (computableInTimeAndSpace_unary_div_const (k := 2) (by decide)) hE hF
     (R := fun x i => (cE + 9) * (x.1 / 2 ^ i + 1)) (Q := fun x => cE * (x.1 + 1))
     (B := fun x => x.1)
     (fun x i _ => by
@@ -213,8 +183,7 @@ theorem unaryToNat : ComputableInOWithOutput (fun n : ℕ => n) encUnary encNat 
     n := by
   have hlen (n : ℕ) : (encUnary n).length = n := by simp [encUnary_apply]
   have hbit : ComputableInOWithOutput Nat.halfBit encUnary encBits (fun v => v) fun v => v :=
-    of_bounds (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace
-      computableTidilyInTimeAndSpace_halfBit) 12
+    of_bounds computableInTimeAndSpace_halfBit 12
       (fun n => by rw [hlen]; omega) (fun _ => Nat.zero_le _) fun n => by
         unfold Nat.halfBit
         split_ifs <;> enc_len

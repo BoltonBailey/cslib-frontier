@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Append
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -20,7 +20,7 @@ Their machine clocks are linear and use no work tapes. The proofs do not invoke 
 computability calculus.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 

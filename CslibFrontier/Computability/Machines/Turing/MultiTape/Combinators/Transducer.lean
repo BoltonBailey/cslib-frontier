@@ -11,7 +11,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 public import Mathlib.Basic.Finite.Prod
 public import Mathlib.Data.Fintype.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
 import Mathlib.Tactic.TypeStar
 
 /-!
@@ -22,20 +21,21 @@ A finite-state transducer reads its input once from left to right. In state `q`,
 input it emits `τ.final q`. Every emitted word has length at most two.
 
 `τ.toTM` runs a transducer as a Turing machine without work tapes, so every function computed by a
-transducer is tidily computable in linear time and zero space.
+transducer is computable in linear time and zero space.
 
 ## Main definitions
 
 * `Turing.MultiTapeTM.Transducer`: finite-state transducers.
 * `Turing.MultiTapeTM.Transducer.run`: the word a transducer emits on a word.
 * `Turing.MultiTapeTM.Transducer.toTM`: the transducer as a machine without work tapes.
+* `Turing.MultiTapeTM.Transducer.dropPrefix`: skip a fixed number of initial symbols.
 
 ## Main results
 
 * `Turing.MultiTapeTM.Transducer.computesInTimeAndSpace_toTM`: `τ.toTM` emits `τ.run τ.q₀ w` on
   `w` within `2 * w.length + 3` steps and zero space.
-* `Turing.MultiTapeTM.Transducer.computableTidilyInTimeAndSpace`: a function computed by a
-  transducer with finitely many states is tidily computable in linear time and zero space.
+* `Turing.MultiTapeTM.Transducer.computableInTimeAndSpace`: a function computed by a transducer
+  with finitely many states is computable in linear time and zero space.
 -/
 
 namespace Turing.MultiTapeTM
@@ -82,16 +82,6 @@ public theorem computableInTimeAndSpace {Q : Type} [Finite Q] (τ : Transducer B
       (fun _ => 0) :=
   ⟨0, _, inferInstance, τ.toTM.seq (rewindInput Bool), fun a =>
     hf a ▸ τ.computesInTimeAndSpace_rewound (encIn a)⟩
-
-/-- A function computed by a transducer with finitely many states is tidily computable in linear
-time and zero space. -/
-public theorem computableTidilyInTimeAndSpace {Q : Type} [Finite Q] (τ : Transducer Bool Q)
-    {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {f : α → β}
-    (hf : ∀ a, encOut (f a) = τ.run τ.q₀ (encIn a)) :
-    ComputableTidilyInTimeAndSpace f encIn encOut (fun a => 4 * (encIn a).length + 8)
-      (fun _ => 0) :=
-  ⟨0, _, inferInstance, τ.toTM.seq (rewindInput Bool), fun a =>
-    hf a ▸ τ.computesTidily (encIn a)⟩
 
 end Transducer
 

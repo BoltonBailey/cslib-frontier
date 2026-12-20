@@ -21,6 +21,9 @@ emitting one symbol for every `k` it reads.
 
 ## Main results
 
+* `Turing.MultiTapeTM.computableInTimeAndSpace_unary_div_const`: exact finite-state transducer
+  certificate (`4 * (encUnary m).length + 8` steps, `0` work space) for integer division
+  `m ↦ m / k` by any positive constant `k ≥ 1` on unary naturals.
 * `Turing.MultiTapeTM.computableInO_unary_div_const`: integer division `m ↦ m / k` by any positive
   constant `k ≥ 1` is computable in linear time and space on unary naturals.
 -/
@@ -64,13 +67,20 @@ private lemma divConstUnaryT_run (k : ℕ) (hk : 1 ≤ k) :
       have hreq : m + 1 + r = m + k := by omega
       rw [hreq, Nat.add_div_right m hk]
 
+/-- Integer division by any positive constant `k ≥ 1` on unary-encoded natural numbers, by a
+finite-state transducer, in `4 * (encUnary m).length + 8` steps and zero work space. -/
+theorem computableInTimeAndSpace_unary_div_const {k : ℕ} (hk : 1 ≤ k) :
+    ComputableInTimeAndSpace (fun m : ℕ => m / k) encUnary encUnary
+      (fun m => 4 * (encUnary m).length + 8) (fun _ => 0) :=
+  (divConstUnaryT k hk).computableInTimeAndSpace fun m => by
+    have h := (divConstUnaryT_run k hk m 0 hk).symm
+    simpa only [add_zero, encUnary_apply, divConstUnaryT] using h
+
 /-- Integer division by any positive constant `k ≥ 1` is computable in linear time and space on
 unary-encoded natural numbers. -/
 theorem computableInO_unary_div_const {k : ℕ} (hk : 1 ≤ k) :
     ComputableInOWithOutput (fun m : ℕ => m / k) encUnary encUnary (fun m => m) (fun m => m) :=
-  .of_bounds ((divConstUnaryT k hk).computableInTimeAndSpace fun m => by
-      have h := (divConstUnaryT_run k hk m 0 hk).symm
-      simpa only [add_zero, encUnary_apply, divConstUnaryT] using h) 8
+  .of_bounds (computableInTimeAndSpace_unary_div_const hk) 8
     (fun m => by enc_len)
     (fun _ => Nat.zero_le _)
     (fun m => (by enc_len : (encUnary (m / k)).length ≤ m / k).trans

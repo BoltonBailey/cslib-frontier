@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import Mathlib.Tactic.Linarith
 

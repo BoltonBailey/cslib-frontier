@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
@@ -29,7 +28,7 @@ the plain polynomial-space calculus is in
 * `Turing.MultiTapeTM.ComputableInDegree.increment`: the binary counter in linear time.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 

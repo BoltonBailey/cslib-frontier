@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
@@ -234,26 +234,22 @@ composition takes linear time and workspace in the guessed word. -/
 public theorem encodeReadWord_computable :
     ∃ c, ComputableInTimeAndSpace encodeReadWord encBits encBits
       (fun bits => 20 * bits.length + 41) (fun bits => 10 * bits.length + c) := by
-  have h₁ := unaryTags.computableTidilyInTimeAndSpace (encIn := encBits) (encOut := encBits)
-    (f := unaryTags.run unaryTags.q₀) (fun _ => rfl)
-  have h₂ := delimitTags.computableTidilyInTimeAndSpace (encIn := encBits) (encOut := encBits)
-    (f := delimitTags.run delimitTags.q₀) (fun _ => rfl)
-  obtain ⟨c, h⟩ := h₂.comp h₁
-  refine ⟨c + 10, h.computableInTimeAndSpace.mono ?_ ?_⟩
-  all_goals
-    intro bits
-    have hlen (q : Bool × Option Bool) :
-        (unaryTags.run q bits).length ≤ 2 * bits.length + 2 := by
-      induction bits generalizing q with
-      | nil => exact unaryTags.length_final_le q
-      | cons a rest ih =>
-        rw [Transducer.run_cons, List.length_append, List.length_cons]
-        have hstep := unaryTags.length_step_le q a
-        have hrest := ih (unaryTags.step q a).1
-        omega
-    have H := hlen unaryTags.q₀
-    simp only [encBits_apply] at *
-    omega
+  let tm₁ := unaryTags.toTM.seq (rewindInput Bool)
+  let tm₂ := delimitTags.toTM.seq (rewindInput Bool)
+  refine ⟨30, 2, _, inferInstance, tm₂.comp tm₁ true, fun bits => ?_⟩
+  have hlen (q : Bool × Option Bool) :
+      (unaryTags.run q bits).length ≤ 2 * bits.length + 2 := by
+    induction bits generalizing q with
+    | nil => exact unaryTags.length_final_le q
+    | cons a rest ih =>
+      rw [Transducer.run_cons, List.length_append, List.length_cons]
+      have hstep := unaryTags.length_step_le q a
+      have hrest := ih (unaryTags.step q a).1
+      omega
+  have H := hlen unaryTags.q₀
+  exact (((unaryTags.computesTidily bits).comp
+    (delimitTags.computesTidily (unaryTags.run unaryTags.q₀ bits)) true).mono
+    (by dsimp only; omega) (by dsimp only; omega)).computesInTimeAndSpace
 
 /-- A fixed native encoder reads the guessed word from selected work registers. Its output
 is the optional-unary payload followed by the canonicality bit. -/

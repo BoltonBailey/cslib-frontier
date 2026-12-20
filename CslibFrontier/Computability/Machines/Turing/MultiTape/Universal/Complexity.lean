@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Encoding
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen

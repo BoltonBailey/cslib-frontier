@@ -14,20 +14,17 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.Space.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Ite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Append
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.SpaceDiagonalBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigOLe
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.AffineBound
@@ -138,13 +135,6 @@ words. -/
 private def universalInput (G : ℕ → ℕ) (x : List Bool) : Desc × List ℕ × ℕ × ℕ :=
   (decodeDesc (Diagonal.tinyCut x), x.map eBit, 2 ^ G x.length, G x.length)
 
-private theorem exists_space_of_bigOLe {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} {t s V : α → ℕ}
-    (h : ComputableInTimeAndSpace f encIn encOut t s) (hs : s ≼ V) :
-    ∃ c, ComputableInTimeAndSpace f encIn encOut t fun a => c * (V a + 1) :=
-  let ⟨c, hc⟩ := hs
-  ⟨c, h.mono (fun _ => le_rfl) hc⟩
-
 open Diagonal in
 /-- **The diagonal within space `G` is computable within space `O(G n + log n)`**, for a
 space-constructible `G`. The tiny description, decoded, and the symbols of the input are computed
@@ -166,7 +156,6 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
   obtain ⟨tAB, cAB, hAB⟩ : ComputableInLogSpace
       (fun x => delimit (eDesc (decodeDesc (tinyCut x))) ++ delimit (encList encUnary (x.map eBit)))
       encBits encBits := by fun_prop
-  obtain ⟨dAB, hAB⟩ := hAB.exists_computableTidilyInTimeAndSpace
   -- the clock and the budget, within space `O(G n)`
   obtain ⟨TG, hGb⟩ := hG.computableInO
   have hGu := ComputableInOWithOutput.natToUnary.comp hGb
@@ -177,25 +166,15 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
     (T' := fun x => TG x + (G x.length + 1) ^ 2 + (TG x + (G x.length + 1) ^ 2)) 4
     (fun x => by have := Nat.le_self_pow two_ne_zero (G x.length + 1); omega)
     (fun x => by omega)
-  obtain ⟨cC, hCt, -⟩ := Internal.NormalForm.inO hC
   -- the input of the budgeted universal machine, recomputed and never charged
-  obtain ⟨kF, hF⟩ := ComputableTidilyInTimeAndSpace.append hAB hCt
-    (encOut := eInS) (g := universalInput G) fun x => by
-    simp only [universalInput, eInS, encProd_apply, encBits_apply, List.append_assoc]; rfl
+  obtain ⟨cF, hF⟩ := (ComputableInO.of_bounds hAB (.refl tAB)
+      ⟨cAB, fun _ => le_rfl⟩).append hC.computableInO (encOut := eInS) (g := universalInput G)
+      fun x => by
+        simp only [universalInput, eInS, encProd_apply, encBits_apply, List.append_assoc,
+          Function.comp_apply]
   -- the budgeted universal run and the verdict
   obtain ⟨cV, hV, -⟩ := computableInO_verdict.comp computableInO_budgetedUniversal
-  obtain ⟨cU, hU⟩ := hF.computableInTimeAndSpace.comp_space hV
-  obtain ⟨dU, hU⟩ := hU.exists_computableTidilyInTimeAndSpace
-  -- the test and the case distinction
-  obtain ⟨tc, cc, hc⟩ := computableInLogSpace_tinyDesc
-  obtain ⟨dc, hc⟩ := hc.exists_computableTidilyInTimeAndSpace
-  obtain ⟨tg, cg, hg⟩ := ComputableInLogSpace.const (encIn := encBits) (encMid := encBool) false
-  obtain ⟨dg, hg⟩ := hg.exists_computableTidilyInTimeAndSpace
-  obtain ⟨k, h⟩ := hc.ite (hU.restrict _) (hg.restrict _)
-  have e : (fun x => if tinyDesc x then ((Diagonal.verdict ∘ budgetedUniversal) ∘
-      universalInput G) x else false) = spaceDiagonal G := funext fun x => by
-    by_cases hx : tinyDesc x <;> simp [spaceDiagonal, universalInput, hx, tinyCut_of_tinyDesc]
-  rw [e] at h
+  obtain ⟨cU, hU⟩ := hF.comp_space hV
   -- the sizes of the pieces, up to constants, in `G n + log₂ n`
   obtain ⟨cD, hcD⟩ := exists_length_eDesc_decodeDesc_tinyCut_le
   have hl : (fun x : List Bool => Nat.log2 x.length) ≼
@@ -235,11 +214,20 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
     nlinarith [hcD x, length_encNat_le_self (2 * (eDesc (decodeDesc (tinyCut x))).length +
       3 * G x.length + 12), length_encNat_le_log2_add_two (j := x.length + 1) le_rfl,
       Nat.zero_le (cD * G x.length)]
-  obtain ⟨K, hK⟩ := exists_space_of_bigOLe h.computableInTimeAndSpace
-    (V := fun x : List Bool => G x.length + Nat.log2 x.length) (by
-      simp only [encBits_apply]
-      bigO)
-  exact ⟨K, _, hK⟩
+  -- the test and the case distinction
+  have hc := computableInLogSpace_tinyDesc.inSpace_of_length_log ⟨1, fun _ => by simp⟩
+  have hU' := (ComputableInSpace.of_bounds hU (S := fun x => G x.length + Nat.log2 x.length) (by
+    simp only [encBits_apply]
+    bigO)).with_output_bound ⟨1, fun _ => by simp⟩
+  obtain ⟨t, c, h, -⟩ : ComputableInSpaceWithOutput (spaceDiagonal G) encBits encBool
+      (fun x => G x.length + Nat.log2 x.length) :=
+    ((hc.ite hU' (.constZero false)).of_enc_eq fun x => by
+        by_cases hx : tinyDesc x <;>
+          simp [spaceDiagonal, universalInput, hx, tinyCut_of_tinyDesc]).weaken
+      (.of_le_linear 2 0 fun x => by
+        simp only [encBits_apply]
+        split_ifs <;> omega)
+  exact ⟨c, t, h⟩
 
 /-- **The diagonal within space `G` decides a problem in `DSPACE G`**, for a space-constructible
 `G` with `log₂ n ≤ G n`. -/

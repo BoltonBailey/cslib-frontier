@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.GenericRAM.SparseMemory.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 
 /-!
 # Sparse memory examples and native machine certificates

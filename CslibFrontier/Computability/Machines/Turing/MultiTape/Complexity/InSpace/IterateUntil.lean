@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -83,20 +83,10 @@ private theorem untilStep_inSpace {step : β → β} {done : β → Bool} {Ss Sd
 
 end Round
 
-/-- A tidy computation within the space `s`, whose values have length at most `L`, is a
-computation within space `O(s + L)`. -/
-private theorem of_tidy_space {γ δ : Type} {encC : γ ↪ List Bool} {encD : δ ↪ List Bool} {g : γ → δ}
-    {t s : γ → ℕ} (h : ComputableTidilyInTimeAndSpace g encC encD t s) (L : γ → ℕ)
-    (hl : ∀ a, (encD (g a)).length ≤ L a) : ComputableInSpaceWithOutput g encC encD fun a =>
-      s a + L a :=
-  ⟨t, 1, (h.mono (fun _ => le_rfl) fun _ => by dsimp only; omega).computableInTimeAndSpace,
-    fun a => (hl a).trans (by dsimp only; omega)⟩
-
 /-- **Iterating a round on options until it returns `none`**, within the space of the start, of
 the rounds and of the states. The number of rounds `r x` need not be computable. -/
 theorem iterateWhileSome {f : Option β → Option β} {Sf : Option β → ℕ}
     (hf : ComputableInSpaceWithOutput f (encSilentOption encB) (encSilentOption encB) Sf)
-    (hnone : f none = none)
     {start : α → Option β} {Si : α → ℕ}
     (hstart : ComputableInSpaceWithOutput start encIn (encSilentOption encB) Si) {r Q B : α → ℕ}
     (hr : ∀ x, f^[r x + 1] (start x) = none) (hlt : ∀ x, ∀ j ≤ r x, f^[j] (start x) ≠ none)
@@ -104,67 +94,53 @@ theorem iterateWhileSome {f : Option β → Option β} {Sf : Option β → ℕ}
     (hstate : ∀ x, ∀ j ≤ r x, (encSilentOption encB (f^[j] (start x))).length ≤ B x) :
     ComputableInSpaceWithOutput (fun x => f^[r x] (start x)) encIn (encSilentOption encB)
       fun x => Si x + Q x + B x := by
-  classical
   obtain ⟨T, c, ⟨k, St, hSt, tm, htm⟩, -⟩ := Internal.NormalForm.space hf
-  let P : Option β → Prop := fun o => ∃ m, f^[m] o = none
-  have hP {o : Option β} (h : P o) : P (f o) := by
-    obtain ⟨m, hm⟩ := h
-    refine ⟨m, ?_⟩
-    rw [← Function.iterate_succ_apply, Function.iterate_succ_apply', hm, hnone]
-  let encP : {o // P o} ↪ List Bool := (Function.Embedding.subtype P).trans (encSilentOption encB)
-  let F : {o // P o} → {o // P o} := fun d => ⟨f d.val, hP d.property⟩
-  have hF : ComputableTidilyInTimeAndSpace F encP encP (fun d => c * (T d.val + 1))
-      fun d => c * (Sf d.val + 1) := ⟨k, St, hSt, tm, fun d => htm d.val⟩
-  have hFit (m : ℕ) (d : {o // P o}) : (F^[m] d).val = f^[m] d.val := by
-    induction m generalizing d with
-    | zero => rfl
-    | succ m ih => rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
-  have hex (d : {o // P o}) : ∃ n, f^[n + 1] d.val = none := by
-    obtain ⟨m, hm⟩ := d.property
-    refine ⟨m, ?_⟩
-    rw [Function.iterate_succ_apply', hm, hnone]
-  let rd : {o // P o} → ℕ := fun d => Nat.find (hex d)
-  have hrd (d : {o // P o}) : IsLeast {n | encP (F^[n + 1] d) = []} (rd d) := by
-    refine ⟨?_, fun n hn => Nat.find_min' (hex d) ?_⟩
-    · change encSilentOption encB (F^[rd d + 1] d).val = []
-      rw [hFit, Nat.find_spec (hex d)]
-      rfl
-    · change encSilentOption encB (F^[n + 1] d).val = [] at hn
-      rw [hFit] at hn
-      exact (encSilentOption encB).injective (hn.trans rfl)
-  obtain ⟨d₀, hW⟩ := ComputableTidilyInTimeAndSpace.iterateWhile hF hrd
-  have hloop := of_tidy_space hW (fun d => (Finset.Iic (rd d)).sup fun n => (encP (F^[n] d)).length)
-    fun d => Finset.le_sup (f := fun n => (encP (F^[n] d)).length) (Finset.mem_Iic.mpr le_rfl)
-  have hPs (x : α) : P (start x) := ⟨r x + 1, hr x⟩
-  have hstart' :
-    ComputableInSpaceWithOutput (fun x => (⟨start x, hPs x⟩ : {o // P o})) encIn encP Si :=
-    hstart.of_enc_eq fun _ => rfl
-  have hrx (x : α) : rd ⟨start x, hPs x⟩ = r x := by
-    refine le_antisymm (Nat.find_min' _ (hr x)) ?_
-    by_contra hlt'
-    exact hlt x (rd ⟨start x, hPs x⟩ + 1) (by omega) (Nat.find_spec (hex ⟨start x, hPs x⟩))
-  refine ((hloop.comp hstart').of_enc_eq (encC := encSilentOption encB)
-    (g := fun x => f^[r x] (start x)) fun x => ?_).weaken ?_
-  · change _ = encSilentOption encB (F^[_] _).val
-    rw [hFit, hrx]
-  refine ⟨d₀ * (c + 1) + 1, fun x => ?_⟩
-  dsimp only
-  rw [hrx]
-  have h₁ : ((Finset.Iic (r x)).sup fun n => c * (Sf (F^[n] ⟨start x, hPs x⟩).val + 1)) ≤
-      c * (Q x + 1) :=
-    Finset.sup_le fun n hn => by
-      rw [hFit]
-      exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hspace x n (Finset.mem_Iic.mp hn)) 1)
-  have h₂ : ((Finset.Iic (r x)).sup fun n => (encP (F^[n] ⟨start x, hPs x⟩)).length) ≤ B x :=
-    Finset.sup_le fun n hn => by
-      change (encSilentOption encB (F^[n] ⟨start x, hPs x⟩).val).length ≤ B x
-      rw [hFit]
-      exact hstate x n (Finset.mem_Iic.mp hn)
-  have h₃ : d₀ * (c * (Q x + 1) + B x + 1) ≤ d₀ * (c + 1) * (Si x + Q x + B x + 1) := by
-    rw [Nat.mul_assoc]
-    exact Nat.mul_le_mul_left d₀ (by nlinarith)
-  have h₄ := Nat.mul_le_mul_left d₀ (Nat.add_le_add_right (Nat.add_le_add h₁ h₂) 1)
-  nlinarith
+  obtain ⟨Ti, ci, ⟨ki, Sti, hSti, tmi, htmi⟩, -⟩ := Internal.NormalForm.space hstart
+  let : Finite St := hSt
+  let : Finite Sti := hSti
+  let tmax (x : α) := (Finset.Iic (r x)).sup fun n => c * (T (f^[n] (start x)) + 1)
+  let C := ci + 2 * (k + 3) * (c + 6 * k + 54) + 10 * k + 6 * max ki (k + 1 + 2) + 60
+  refine ⟨fun x => ci * (Ti x + 1) + ((r x + 1) * (tmax x + 10 * B x + 24) + 8 * B x + 17) +
+      4 * (encSilentOption encB (start x)).length + 9,
+    C, ⟨_, _, inferInstance, (tm.iterateWhile true).comp tmi true, fun x => ?_⟩,
+    fun x => (hstate x (r x) le_rfl).trans
+      ((by omega : B x ≤ 1 * (Si x + Q x + B x + 1)).trans
+        (Nat.mul_le_mul_right _ (by dsimp only [C]; omega)))⟩
+  have hloop := computesTidily_iterateWhile (tm := tm)
+    (w := fun n => encSilentOption encB (f^[n] (start x))) (r := r x)
+    (t := tmax x) (s := c * (Q x + 1)) (l := B x)
+    (fun n hn => by
+      simpa only [Function.iterate_succ_apply'] using TransformsTapes.mono
+        (htm (f^[n] (start x)))
+        (Finset.le_sup (f := fun n => c * (T (f^[n] (start x)) + 1)) (Finset.mem_Iic.mpr hn))
+        (Nat.mul_le_mul_left c (Nat.add_le_add_right (hspace x n hn) 1)))
+    (hstate x)
+    (fun n hn hnil => hlt x (n + 1) (by omega) ((encSilentOption encB).injective hnil))
+    (by rw [hr x]; rfl) true
+  have h0 := hstate x 0 (Nat.zero_le _)
+  simp only [Function.iterate_zero, id_eq] at h0
+  refine (((htmi x).comp hloop true).mono le_rfl ?_).computesInTimeAndSpace
+  set S := Si x + Q x + B x + 1
+  change _ ≤ C * S
+  have hci : ci * (Si x + 1) ≤ ci * S := Nat.mul_le_mul_left ci (by omega)
+  have hc : c * (Q x + 1) ≤ c * S := Nat.mul_le_mul_left c (by omega)
+  have h1 : c * (Q x + 1) + 10 * B x + 6 * k + 44 ≤ (c + 6 * k + 54) * S := by
+    have hk : 6 * k * 1 ≤ 6 * k * S := Nat.mul_le_mul_left _ (by omega)
+    simp only [Nat.add_mul, Nat.mul_one] at hk ⊢
+    omega
+  have h2 := (Nat.mul_le_mul_left (2 * (k + 3)) h1).trans_eq (Nat.mul_assoc ..).symm
+  have h3 : 5 * B x + 4 * k + 26 + 5 * (encSilentOption encB (start x)).length +
+      (6 * max ki (k + 1 + 2) + 20) ≤ (10 * k + 6 * max ki (k + 1 + 2) + 60) * S := by
+    have hm : (10 * k + 6 * max ki (k + 1 + 2) + 50) * 1 ≤
+        (10 * k + 6 * max ki (k + 1 + 2) + 50) * S := Nat.mul_le_mul_left _ (by omega)
+    simp only [Nat.add_mul, Nat.mul_one] at hm ⊢
+    omega
+  have hC : C * S = ci * S + 2 * (k + 3) * (c + 6 * k + 54) * S +
+      (10 * k + 6 * max ki (k + 1 + 2) + 60) * S := by
+    dsimp only [C]
+    simp only [Nat.add_mul]
+    omega
+  omega
 
 /-- **Iterating a step until a test holds**, within the space of the start, of the rounds and of
 the states. The number of steps `n x`, the first at which the test holds, need not be
@@ -187,7 +163,7 @@ theorem iterateUntil {init : α → β} {step : β → β} {done : β → Bool} 
   have hit (x : α) {j : ℕ} (hj : j ≤ n x) :
       (untilStep step done)^[j] (some (init x)) = some (step^[j] (init x)) :=
     iterate_untilStep step done _ fun i hi => hlt x i (by omega)
-  have h := iterateWhileSome (untilStep_inSpace hstep hdone) rfl
+  have h := iterateWhileSome (untilStep_inSpace hstep hdone)
     (budget_optionSome hinit) (r := n) (Q := fun x => Q x + B x + 1) (B := fun x => B x + 1)
     (fun x => by rw [Function.iterate_succ_apply', hit x le_rfl, untilStep_some, hn]; rfl)
     (fun x j hj => by rw [hit x hj]; exact Option.some_ne_none _)
