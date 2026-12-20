@@ -30,7 +30,8 @@ Their number is the determinant of the reduced Laplacian of the *arc-count matri
 `(u, w)` is the number of arcs from `u` to `w` (`Cslib.Multidigraph.arcMatrix`). This is the
 directed matrix-tree theorem [Tutte1948] for multidigraphs
 (`Cslib.Multidigraph.det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence`), derived from
-the parent-function form `Digraph.det_laplacian_submatrix_eq_finsum_reachable` by sorting the
+the parent-function form `Cslib.ForMathlib.Digraph.det_laplacian_submatrix_eq_finsum_reachable` by
+sorting the
 arborescences by the vertices `tgt (f v)` that their arcs reach.
 
 ## Main definitions
@@ -60,6 +61,7 @@ arborescences by the vertices `tgt (f v)` that their arcs reach.
 public section
 
 open Matrix
+open Cslib.ForMathlib.Digraph (det_laplacian_submatrix_eq_finsum_reachable)
 
 namespace Cslib.Multidigraph
 
@@ -147,7 +149,7 @@ theorem det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence (R : Type*
         Subtype.val).det =
       Nat.card {f : {v // v ≠ r} → E // IsInArborescence src tgt r f} := by
   classical
-  rw [Digraph.det_laplacian_submatrix_eq_finsum_reachable]
+  rw [det_laplacian_submatrix_eq_finsum_reachable]
   let P : ({v // v ≠ r} → V) → Prop := fun g =>
     ∀ v, Relation.ReflTransGen (fun v w => ∃ h : v ≠ r, g ⟨v, h⟩ = w) v r
   let Arb := {f : {v // v ≠ r} → E // IsInArborescence src tgt r f}

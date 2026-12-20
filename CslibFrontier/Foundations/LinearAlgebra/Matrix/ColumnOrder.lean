@@ -19,7 +19,7 @@ A family `v` of `m` column vectors indexed by a finite type `O` gives a determin
 are listed, by an enumeration `e : Fin m ≃ O`. Listing them by `e₂` instead of `e₁` multiplies the
 determinant by `-1` for every pair of columns that the two enumerations list in opposite orders
 (`Cslib.ForMathlib.Matrix.det_of_cols_reorder`). This is `Matrix.det_permute'` with the sign of
-the permutation counted by its inversions (`Equiv.Perm.sign_eq_prod_inversions`).
+the permutation counted by its inversions (`Cslib.ForMathlib.Equiv.Perm.sign_eq_prod_inversions`).
 
 The elements of a finset are listed in increasing order of an injective key by
 `Cslib.ForMathlib.Finset.enumBy`.
@@ -95,7 +95,7 @@ theorem det_of_cols_reorder (v : O → Fin m → R) (e₁ e₂ : Fin m ≃ O) :
       ?_ ?_ (fun _ _ => by simp) (fun _ _ => by simp) <;>
       intro p hp <;> simp only [inversionsBetween, coe_filter, Set.mem_ofPred_eq] at hp ⊢ <;>
       simpa [σ] using hp
-  have hs := Perm.sign_eq_prod_inversions σ
+  have hs := Cslib.ForMathlib.Equiv.Perm.sign_eq_prod_inversions σ
   rw [prod_ite, prod_const_one, mul_one, prod_const, hcard] at hs
   rw [hsub, det_permute', hs]
   push_cast

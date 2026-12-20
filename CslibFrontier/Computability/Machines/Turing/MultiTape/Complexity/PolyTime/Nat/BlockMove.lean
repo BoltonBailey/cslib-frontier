@@ -22,6 +22,8 @@ public section
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
+open Cslib.ForMathlib.Nat (blockMove)
+
 /-- Move computed binary blocks with the exact total raw-index fallback. No operand is
 converted into a unary iteration count. -/
 theorem natBlockMove' {α : Type} {input : α ↪ List Bool}
@@ -30,9 +32,9 @@ theorem natBlockMove' {α : Type} {input : α ↪ List Bool}
     (hm : ComputableInPolyTime moved input encNat)
     (ha : ComputableInPolyTime after input encNat)
     (hi : ComputableInPolyTime index input encNat) :
-    ComputableInPolyTime (fun x => Nat.blockMove (before x) (moved x) (after x) (index x))
+    ComputableInPolyTime (fun x => blockMove (before x) (moved x) (after x) (index x))
       input encNat := by
-  unfold Nat.blockMove
+  unfold blockMove
   fun_prop
 
 end Turing.MultiTapeTM.ComputableInPolyTime

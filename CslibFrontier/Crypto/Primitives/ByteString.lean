@@ -51,6 +51,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.BitString
+open Cslib.ForMathlib.List (append_lt_append_of_lt_of_length_eq)
 
 /-- One byte, represented by its unsigned integer value. -/
 abbrev Byte := Fin (2 ^ 8)
@@ -132,7 +133,7 @@ theorem bytesToBitsBE_lt_iff_lt {X Y : List Byte} (hlength : X.length = Y.length
     have hlen (z : Byte) : (byteBitsBE z).length = 8 := length_binaryWord z.isLt
     have happ {a b : Byte} (h : a < b) (A B : List Bool) :
         byteBitsBE a ++ A < byteBitsBE b ++ B :=
-      List.append_lt_append_of_lt_of_length_eq ((byteBitsBE_lt_iff_lt a b).2 h)
+      append_lt_append_of_lt_of_length_eq ((byteBitsBE_lt_iff_lt a b).2 h)
         ((hlen a).trans (hlen b).symm) A B
     rcases lt_trichotomy x y with hlt | rfl | hgt
     · exact iff_of_true (happ hlt _ _) (List.Lex.rel hlt)

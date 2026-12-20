@@ -30,6 +30,7 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Finset Matrix IntegerPower
+open Cslib.ForMathlib.LinearMap (half_sq_le_norm_apply_sq)
 open scoped RealInnerProductSpace
 
 variable {n : ℕ}
@@ -57,7 +58,7 @@ theorem approximateSet_overlap (M : Matrix (Fin n) (Fin n) ℤ) (S : Finset (Fin
       (mul_le_mul_of_nonneg_right hnoise (norm_nonneg y))
   have hsignal : ‖T u - (S.card : ℝ) • u‖ ≤ (S.card : ℝ) / 16 := by
     simpa only [real_inner_self_eq_norm_sq, hu, one_pow, mul_one] using hresidual u
-  have hgain := LinearMap.half_sq_le_norm_apply_sq (T := T.toLinearMap) hu hk hsignal
+  have hgain := half_sq_le_norm_apply_sq (T := T.toLinearMap) hu hk hsignal
   obtain ⟨s, hs, hclose⟩ := recoveredVector_alignment M hS.card_pos hM hu hgain hresidual
   have hratio : (S.card : ℝ) / 16 / (S.card : ℝ) = 1 / 16 := by
     field_simp [hk.ne']

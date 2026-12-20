@@ -31,6 +31,8 @@ public section
 namespace Cslib.CombinatorialNullstellensatz.Internal
 
 open Cslib.Combinatorics.Kakeya Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (interpolateLast specializeLast_interpolateLast
+  degreeOf_last_interpolateLast_le eq_of_specializeLast_eq)
 open scoped BigOperators
 
 /-! ### 1. Hasse vanishing order via shifted homogeneous components -/
@@ -194,7 +196,7 @@ private theorem vanishesToOrder_interpolateLast {m t : ℕ} {K : Type*} [Field K
     (P : MvPolynomial (Fin (m + 1)) K) {Z : Finset K} (S' : Fin m → Finset K)
     (hvan : ∀ x' ∈ Fintype.piFinset S', ∀ b ∈ Z, VanishesToOrder P (Fin.snoc x' b) t)
     {x' : Fin m → K} (hx' : x' ∈ Fintype.piFinset S') (y : K) :
-    VanishesToOrder (MvPolynomial.interpolateLast Z id (fun b => MvPolynomial.specializeLast b P))
+    VanishesToOrder (interpolateLast Z id (fun b => MvPolynomial.specializeLast b P))
       (Fin.snoc x' y) t := by
   intro α hα
   rw [← coeff_shift_eq_eval_mvHasseDeriv]
@@ -334,11 +336,11 @@ theorem exists_divByMonic_prodLastSub_vanishes {m t : ℕ} {K : Type*} [Field K]
     totalDegree_add_card_le_of_prodLastSub_mul_add hdiv hRem_deg hRem_lt⟩
   by_cases hZ : Z.Nonempty
   · have hRem_eq :
-        Rem = MvPolynomial.interpolateLast Z id (fun b => MvPolynomial.specializeLast b P) := by
-      refine MvPolynomial.eq_of_specializeLast_eq (Set.injOn_id _) (hRem_lt hZ)
-        (lt_of_le_of_lt (MvPolynomial.degreeOf_last_interpolateLast_le (Set.injOn_id _) _)
+        Rem = interpolateLast Z id (fun b => MvPolynomial.specializeLast b P) := by
+      refine eq_of_specializeLast_eq (Set.injOn_id _) (hRem_lt hZ)
+        (lt_of_le_of_lt (degreeOf_last_interpolateLast_le (Set.injOn_id _) _)
           (Nat.sub_lt (Finset.card_pos.mpr hZ) Nat.one_pos)) fun b hb => ?_
-      rw [MvPolynomial.specializeLast_interpolateLast (Set.injOn_id _) _ hb]
+      rw [specializeLast_interpolateLast (Set.injOn_id _) _ hb]
       have hspec := congrArg (MvPolynomial.specializeLast b) hdiv
       have hg0 : MvPolynomial.specializeLast b (prodLastSub (m := m) Z) = 0 := by
         rw [MvPolynomial.specializeLast_apply, show e (prodLastSub Z) = gp from rfl, hgp_eq,

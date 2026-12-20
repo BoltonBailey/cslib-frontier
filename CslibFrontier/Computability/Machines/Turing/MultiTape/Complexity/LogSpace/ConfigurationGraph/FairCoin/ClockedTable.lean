@@ -45,6 +45,7 @@ public section
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
 open MultiTapeNTM.ConfigurationGraph CounterProgram Expr MultiTapeTM
+open Cslib.ForMathlib.List (twoBitTable length_twoBitTable getD_twoBitTable count_twoBitTable)
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -54,7 +55,7 @@ noncomputable def clockedCoinTable (machine : MultiTapePTM k Bool State)
     (D d : ℕ) (w : List Bool) : List Bool :=
   let B := radix D w.length
   let N := vertexBound (k := k) B
-  List.twoBitTable (clockedVertexBound (k := k) D d w.length) fun u v =>
+  twoBitTable (clockedVertexBound (k := k) D d w.length) fun u v =>
     clockedCoinCountWithSymbol machine B w.length u v w[queryIndex (k := k) B (u % N)]?
 
 variable (machine : MultiTapePTM k Bool State) (D d : ℕ) (w : List Bool)
@@ -63,7 +64,7 @@ variable (machine : MultiTapePTM k Bool State) (D d : ℕ) (w : List Bool)
 @[simp] theorem length_clockedCoinTable :
     (clockedCoinTable machine D d w).length =
       2 * clockedVertexBound (k := k) D d w.length ^ 2 := by
-  simp only [clockedCoinTable, List.length_twoBitTable]
+  simp only [clockedCoinTable, length_twoBitTable]
 
 /-- Each bit at its row-major address is the corresponding exact clocked-count threshold. -/
 theorem getD_clockedCoinTable (u v : Fin (clockedVertexBound (k := k) D d w.length))
@@ -73,7 +74,7 @@ theorem getD_clockedCoinTable (u v : Fin (clockedVertexBound (k := k) D d w.leng
       decide (b.val < clockedCoinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length)
           (u.val % vertexBound (k := k) (radix D w.length))]?) := by
-  simpa only [clockedCoinTable] using List.getD_twoBitTable
+  simpa only [clockedCoinTable] using getD_twoBitTable
     (clockedVertexBound (k := k) D d w.length)
     (fun u v => clockedCoinCountWithSymbol machine (radix D w.length) w.length u v
       w[queryIndex (k := k) (radix D w.length)
@@ -88,7 +89,7 @@ theorem clockedCoinTable_count (u v : Fin (clockedVertexBound (k := k) D d w.len
       clockedCoinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length)
           (u.val % vertexBound (k := k) (radix D w.length))]? := by
-  simpa only [clockedCoinTable] using List.count_twoBitTable
+  simpa only [clockedCoinTable] using count_twoBitTable
     (clockedVertexBound (k := k) D d w.length)
     (fun u v => clockedCoinCountWithSymbol machine (radix D w.length) w.length u v
       w[queryIndex (k := k) (radix D w.length)

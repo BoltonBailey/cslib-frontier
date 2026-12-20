@@ -294,6 +294,7 @@ private theorem plMatPowInstance_mem_iff (c d : ℕ) {w : List Bool}
 section PLWriter
 
 open CounterProgram Instr Expr
+open Cslib.ForMathlib.List (twoBitTable twoBitTable_eq_flatMap)
 
 private def polyClockExpr (d : ℕ) (n : Expr) : Expr :=
   mul (const 2) (pow (mul (const 2) (add n (const 1))) d)
@@ -530,7 +531,7 @@ private theorem reachesOut_plMatrix {D d B : ℕ} (w : List Bool)
     (h2 : 2 ≤ B) (hP : plSteps d w.length ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ B) :
     ∃ regs, (plWriter M D d).ReachesOut (delimit w) ((plWriter M D d).Active B)
       ⟨30, [w.length, i₀, 0, 0, plSteps d w.length]⟩ ⟨50, regs⟩
-      (List.twoBitTable (vertexBound (k := k) (radix D w.length) + 1) (sinkCoinCount M D w)) ∧
+      (twoBitTable (vertexBound (k := k) (radix D w.length) + 1) (sinkCoinCount M D w)) ∧
       ∀ r ∈ regs, r ≤ B := by
   have hcode : (plWriter M D d).CodeAt 30 (forCode 30 1 (plNumVerticesExpr k D) 33 50) :=
     codeAt_of_prefix ⟨_, rfl⟩
@@ -552,7 +553,7 @@ private theorem reachesOut_plMatrix {D d B : ℕ} (w : List Bool)
     [w.length, i₀, 0, 0, plSteps d w.length]
     (bounded_regs5 hL hi₀ (Nat.zero_le _) (Nat.zero_le _) hP)
     ⟨0, 0, by simp, by omega, by omega, by omega⟩
-  exact ⟨_, hreach.of_eq (List.twoBitTable_eq_flatMap _ _).symm,
+  exact ⟨_, hreach.of_eq (twoBitTable_eq_flatMap _ _).symm,
     bounded_regs5 hL (by omega) (by omega) (by omega) hP⟩
 
 private theorem plSteps_le_bound (E d : ℕ) (w : List Bool) :
@@ -648,9 +649,9 @@ private theorem computableInLogSpace_plMatPowInstance (c d : ℕ) :
               (hreg _ (by omega)) hmat)))))))))))
   refine ⟨⟨50, regs⟩, _, [], hchain, rfl, ?_, hregs⟩
   have htable_eq : (plMatPowInstance M c d w).matrixBits =
-      List.twoBitTable (VB + 1) (sinkCoinCount M D w) := by
+      twoBitTable (VB + 1) (sinkCoinCount M D w) := by
     simp only [MatPowThresholdInstance.matrixBits, MatPowThresholdInstance.entryNat,
-      plMatPowInstance, List.twoBitTable_eq_flatMap, VB, D]
+      plMatPowInstance, twoBitTable_eq_flatMap, VB, D]
     refine List.flatMap_congr fun u hu => List.flatMap_congr fun v hv => ?_
     have hu' : u < vertexBound (k := k) (radix (radixExponent State c) w.length) + 1 :=
       List.mem_range.mp hu

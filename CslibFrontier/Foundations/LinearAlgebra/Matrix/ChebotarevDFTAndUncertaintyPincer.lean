@@ -47,7 +47,8 @@ descent, and the finite-abelian-group Fourier uncertainty principles of Tao and 
   inductive step, prime-step minimizers, and divisor peeling across product orders.
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.MeshulamUncertainty`:
   Meshulam's finite-abelian-group uncertainty lower bound, exact attainment for all `1 ≤ k ≤ n`,
-  and the cyclic specialization `Matrix.zmodDFT_meshulam_pincer` (`Matrix.ZModDFTMeshulamPincer`).
+  and the cyclic specialization `Cslib.ForMathlib.Matrix.zmodDFT_meshulam_pincer`
+  (`Cslib.ForMathlib.Matrix.ZModDFTMeshulamPincer`).
 
 ## Implementation notes
 

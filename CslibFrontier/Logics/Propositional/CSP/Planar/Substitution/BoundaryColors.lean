@@ -29,7 +29,7 @@ public section
 namespace Cslib.Complexity.CSP.GadgetRotation
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP OrderedBoundary Graph
-open Cslib.ForMathlib.List (isChain_colorPairs_cycle_formPerm)
+open Cslib.ForMathlib.List (isChain_colorPairs_cycle_formPerm sum_sub_eq_of_isChain_colorPairs)
 
 variable {Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
   {n : ℕ} {R : Set (Fin n → Bool)}
@@ -90,7 +90,7 @@ theorem sum_freeBoundaryBlock_colors (g : PPGadget arity sem R) (w : GadgetWitne
       Dart.colorAtIndex P (2 * j) ^^ Dart.colorAtIndex P (2 * j + 1)).sum =
       (P (incidenceDart (gadgetProbeOccurrence g i) false) ^^
         P (incidenceDart (gadgetProbeOccurrence g i) false).reverse) := by
-  have h := List.sum_sub_eq_of_isChain_colorPairs (isChain_freeBoundaryBlock_colors g w i P hP)
+  have h := sum_sub_eq_of_isChain_colorPairs (isChain_freeBoundaryBlock_colors g w i P hP)
   simpa only [List.map_map, Function.comp_def, BooleanRing.sub_eq_add, Bool.add_eq_xor,
     Bool.xor_comm] using h
 

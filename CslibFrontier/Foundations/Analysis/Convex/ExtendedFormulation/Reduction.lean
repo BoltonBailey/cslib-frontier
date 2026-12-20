@@ -24,17 +24,24 @@ characterizations used in reductions from the correlation polytope
 
 ## Main results
 
-* `IsExtendedFormulation.inter_mulVec_eq`, `extensionComplexity_inter_mulVec_eq_le`:
-  intersecting a set with linear equations `C *ᵥ x = d` adds no inequalities.
-* `extensionComplexity_inter_dotProduct_eq_le`: the single-equation (exposed-face) case.
-* `IsExtendedFormulation.affineImage`, `extensionComplexity_image_affine_le`,
-  `extensionComplexity_image_mulVec_le`, `extensionComplexity_image_linearMap_le`:
-  affine and linear images do not increase extension complexity.
-* `extensionComplexity_eq_of_linearMaps`: mutual linear projections preserve extension complexity.
-* `convexHull_inter_mulVec_eq`, `convexHull_inter_dotProduct_eq`:
-  a valid inequality family `C *ᵥ V j ≤ d` cuts out the convex hull of the tight vertices.
-* `image_affine_convexHull`: affine matrix maps commute with `convexHull`.
-* `nontrivial_convexHull_range_iff`: a finite convex hull is nontrivial iff two generators differ.
+* `Cslib.ForMathlib.IsExtendedFormulation.inter_mulVec_eq`,
+  `Cslib.ForMathlib.extensionComplexity_inter_mulVec_eq_le`: intersecting a set with linear
+  equations `C *ᵥ x = d` adds no inequalities.
+* `Cslib.ForMathlib.extensionComplexity_inter_dotProduct_eq_le`: the single-equation
+  (exposed-face) case.
+* `Cslib.ForMathlib.IsExtendedFormulation.affineImage`,
+  `Cslib.ForMathlib.extensionComplexity_image_affine_le`,
+  `Cslib.ForMathlib.extensionComplexity_image_mulVec_le`,
+  `Cslib.ForMathlib.extensionComplexity_image_linearMap_le`: affine and linear images do not
+  increase extension complexity.
+* `Cslib.ForMathlib.extensionComplexity_eq_of_linearMaps`: mutual linear projections preserve
+  extension complexity.
+* `Cslib.ForMathlib.convexHull_inter_mulVec_eq`,
+  `Cslib.ForMathlib.convexHull_inter_dotProduct_eq`: a valid inequality family `C *ᵥ V j ≤ d` cuts
+  out the convex hull of the tight vertices.
+* `Cslib.ForMathlib.image_affine_convexHull`: affine matrix maps commute with `convexHull`.
+* `Cslib.ForMathlib.nontrivial_convexHull_range_iff`: a finite convex hull is nontrivial iff two
+  generators differ.
 
 ## References
 
@@ -44,6 +51,8 @@ characterizations used in reductions from the correlation polytope
 public section
 
 open Matrix
+
+namespace Cslib.ForMathlib
 
 section Inter
 
@@ -68,12 +77,13 @@ theorem IsExtendedFormulation.inter_mulVec_eq {Q : Set (ι → K)}
   exact ⟨fun ⟨⟨y, hy, hy'⟩, hCx⟩ => ⟨y, hy, hy', hCx⟩,
     fun ⟨y, hy, hy', hCx⟩ => ⟨⟨y, hy, hy'⟩, hCx⟩⟩
 
+open _root_.Cslib.ForMathlib.IsExtendedFormulation (inter_mulVec_eq) in
 /-- Intersecting with linear equations `C *ᵥ x = d` does not increase extension complexity. -/
 theorem extensionComplexity_inter_mulVec_eq_le [Finite ρ] (Q : Set (ι → K))
     (C : Matrix ρ ι K) (d : ρ → K) :
     extensionComplexity (Q ∩ {x | C *ᵥ x = d}) ≤ extensionComplexity Q :=
   le_extensionComplexity_iff.2 fun r ⟨_, _, _, _, _, _, _, _, hEF⟩ => by
-    simpa only [Fintype.card_fin] using (hEF.inter_mulVec_eq C d).extensionComplexity_le
+    simpa only [Fintype.card_fin] using (inter_mulVec_eq hEF C d).extensionComplexity_le
 
 /-- Intersecting with a single hyperplane `c ⬝ᵥ x = δ` does not increase extension complexity;
 for valid inequalities `c ⬝ᵥ x ≤ δ` this is [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 9 (ii)]. -/
@@ -125,13 +135,14 @@ theorem IsExtendedFormulation.affineImage [DecidableEq ι] {Q : Set (ν → K)}
     refine ⟨w ∘ Sum.inl, (hEF _).2 ⟨w ∘ Sum.inr, hw, hw'.2⟩, ?_⟩
     rw [neg_add_eq_iff_eq_add.1 hw'.1, neg_add_cancel_right]
 
+open _root_.Cslib.ForMathlib.IsExtendedFormulation (affineImage) in
 /-- An affine image does not increase extension complexity
 [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 9 (i)]. -/
 theorem extensionComplexity_image_affine_le (Q : Set (ν → K)) (T : Matrix ι ν K) (t : ι → K) :
     extensionComplexity ((fun z => T *ᵥ z + t) '' Q) ≤ extensionComplexity Q := by
   classical
   exact le_extensionComplexity_iff.2 fun r ⟨_, _, _, _, _, _, _, _, hEF⟩ => by
-    simpa only [Fintype.card_fin] using (hEF.affineImage T t).extensionComplexity_le
+    simpa only [Fintype.card_fin] using (affineImage hEF T t).extensionComplexity_le
 
 /-- A linear matrix image does not increase extension complexity. -/
 theorem extensionComplexity_image_mulVec_le (Q : Set (ν → K)) (T : Matrix ι ν K) :
@@ -279,3 +290,5 @@ theorem HasExtendedFormulation.three_div_two_pow_le_of_mul_le
   exact_mod_cast hnat
 
 end ExponentialHelpers
+
+end Cslib.ForMathlib

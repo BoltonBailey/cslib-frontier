@@ -51,6 +51,7 @@ Summing over the four paths of every type word with `sum_quad_le` gives the mome
 @[expose] public section
 
 open Finsupp
+open Cslib.ForMathlib.Finset (sum_finsuppAntidiag_prod_linear_mul_linear_le)
 open scoped Matrix
 
 namespace Cslib.Circuits.DepthFive
@@ -80,7 +81,7 @@ private theorem sum_prod_two_le (q : Fin p.n → Prop) [DecidablePred q]
   subst hSq
   have hG : (0 : ℝ) < (t : ℝ) / (Finset.univ.filter fun x : Fin p.n × Fin p.n × Fin p.n =>
       q x.1).card := div_pos (by exact_mod_cast ht) (by exact_mod_cast hS.card_pos)
-  have key := Finset.sum_finsuppAntidiag_prod_linear_mul_linear_le hS t
+  have key := sum_finsuppAntidiag_prod_linear_mul_linear_le hS t
     (fun c => if c = c₁ c.1 then 1 else 0) (fun c => if c = c₁ c.1 then e₁ c.1 else 1)
     (fun c => if c = c₂ c.1 then 1 else 0) (fun c => if c = c₂ c.1 then e₂ c.1 else 1)
   set G : ℝ := (t : ℝ) / (Finset.univ.filter fun x : Fin p.n × Fin p.n × Fin p.n => q x.1).card

@@ -25,6 +25,7 @@ namespace CslibFrontierTests.Vandermonde
 section CutsAndDictionary
 
 open Matrix Cslib Cslib.Circuits
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_neg_one_pow_mul_prod)
 
 -- Minor tables vanish off the middle layer and equal the selected minor on it.
 example : (!![(1 : ℚ), 2]).minorTable (fun _ => false) = 0 :=
@@ -59,7 +60,7 @@ example :
     PartyTensor.RowIndex.unrank [0, 2] 0 1 = [true, false] := by decide
 
 example {K : Type*} [Field K] {k n : ℕ} (C : Matrix (Fin k) (Fin n) K)
-    (x : Fin n → Fin 1 → Bool) : C.exteriorForm 1 x = C.minorTable fun l => x l 0 := by
+    (x : Fin n → Fin 1 → Bool) : exteriorForm C 1 x = C.minorTable fun l => x l 0 := by
   have : (copyInversions x).card = 0 := Finset.card_eq_zero.mpr <|
     Finset.filter_eq_empty_iff.mpr fun ⟨P, Q⟩ _ hPQ => (Subsingleton.elim P.2 Q.2 ▸ hPQ.2.2.1).false
   rw [exteriorForm_eq_neg_one_pow_mul_prod, this, Fin.prod_univ_one, pow_zero, one_mul]

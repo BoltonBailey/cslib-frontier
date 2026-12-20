@@ -30,7 +30,8 @@ distinct comparable elements (`a < b ∨ b < a`). Its cliques are the chains of 
 antichains (`SimpleGraph.colorable_comparabilityGraph_iff`), and the `k`-colorings of its
 complement are coverings by `k` chains (`SimpleGraph.colorable_compl_comparabilityGraph_iff`).
 
-By Mirsky's theorem (`exists_antichain_coloring_iff`), every comparability graph is perfect
+By Mirsky's theorem (`Cslib.ForMathlib.exists_antichain_coloring_iff`), every comparability graph
+is perfect
 (`SimpleGraph.isPerfect_comparabilityGraph`). The complementary theorem—that every cocomparability
 graph `(comparabilityGraph α)ᶜ` is perfect, via Dilworth's theorem—lives in
 `CslibFrontier.Algorithms.Lean.MaxFlow.GreeneKleitman`
@@ -147,6 +148,7 @@ end Cslib.ForMathlib.SimpleGraph
 namespace SimpleGraph
 
 open Cslib.ForMathlib.SimpleGraph
+open Cslib.ForMathlib (exists_antichain_coloring_iff)
 
 section Perfect
 

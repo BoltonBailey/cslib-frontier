@@ -82,6 +82,8 @@ Whether a word with index below `n` belongs to the language depends only on the 
 namespace Cslib.Complexity.Ladner
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal
+open Cslib.ForMathlib.List (courseOfValues courseOfValues_eq length_courseOfValues
+  getD_courseOfValues)
 
 /-! ### Words by index -/
 
@@ -292,7 +294,7 @@ noncomputable def Hstep (T : List ℕ) : ℕ :=
 
 /-- The table of the first `n` values of the exponent function. -/
 noncomputable def Htable : ℕ → List ℕ :=
-  List.courseOfValues Hstep
+  courseOfValues Hstep
 
 /-- **The exponent function of Ladner's language.** -/
 noncomputable def H (n : ℕ) : ℕ := Hstep (Htable n)
@@ -302,15 +304,15 @@ noncomputable def SATH : Set (List Bool) := padSAT H
 
 /-- **The tables hold the values of `H`.** -/
 theorem Htable_eq (n : ℕ) : Htable n = (List.range n).map H :=
-  List.courseOfValues_eq Hstep n
+  courseOfValues_eq Hstep n
 
 @[simp]
 theorem length_Htable (n : ℕ) : (Htable n).length = n :=
-  List.length_courseOfValues Hstep n
+  length_courseOfValues Hstep n
 
 theorem agrees_Htable_iff {n i j : ℕ} (hj : j < n) :
     Agrees (fun m => (Htable n).getD m 0) n i j ↔ Agrees H n i j :=
-  agrees_congr fun _ hm => List.getD_courseOfValues Hstep 0 (hm.trans hj)
+  agrees_congr fun _ hm => getD_courseOfValues Hstep 0 (hm.trans hj)
 
 theorem H_eq (n : ℕ) :
     H n = sInf {i | i = Nat.log 2 (Nat.log 2 n) ∨ ∀ j < n, Agrees H n i j} := by

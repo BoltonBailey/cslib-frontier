@@ -44,6 +44,7 @@ is the corresponding moment of independent geometric variables
 @[expose] public section
 
 open MvPolynomial Finsupp
+open Cslib.ForMathlib.Finset (le_sum_finsuppAntidiag_prod_linear)
 open scoped Matrix
 
 namespace Cslib.Circuits.DepthFive
@@ -104,7 +105,7 @@ private theorem le_sum_prod_edge (P : Path p.n) (q : Fin p.n → Prop) [Decidabl
     rw [Finset.card_filter, Finset.card_eq_sum_ones,
       ← sum_ite_section q P.edge (fun _ => rfl) fun _ _ => 1]
     exact Finset.sum_congr rfl fun c _ => by split_ifs <;> first | rfl | omega
-  have key := Finset.le_sum_finsuppAntidiag_prod_linear hS t
+  have key := le_sum_finsuppAntidiag_prod_linear hS t
     (fun c => if c = P.edge c.1 then 1 else 0) (fun c => if c = P.edge c.1 then ε else 1)
     (by rw [hcard]; exact h)
   rw [hcard] at key

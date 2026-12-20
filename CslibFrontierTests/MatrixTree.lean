@@ -236,7 +236,7 @@ example :
         (Finset.univ.filter fun u => bal4.Adj u v).card := by
     intro v
     fin_cases v <;> decide
-  refine ⟨_root_.Digraph.natCard_isInArborescence_eq_of_balanced bal4 hbal 0 1, ?_⟩
+  refine ⟨natCard_isInArborescence_eq_of_balanced bal4 hbal 0 1, ?_⟩
   have h := det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence ℤ bal4 0
   have hdet : ((adjMatrix ℤ bal4).laplacian.submatrix
       (Subtype.val : {v : Fin 4 // v ≠ 0} → Fin 4) Subtype.val).det = 2 := by
@@ -259,7 +259,7 @@ example :
       ∏ᶠ (p : Fin 3 × Fin 3) (_ : T.Adj p.1 p.2), balWeight p.1 p.2) =
     (∑ᶠ (T : _root_.Digraph (Fin 3)) (_ : T.IsInArborescence 1),
       ∏ᶠ (p : Fin 3 × Fin 3) (_ : T.Adj p.1 p.2), balWeight p.1 p.2) :=
-  _root_.Digraph.finsum_isInArborescence_eq_of_balanced balWeight balWeight_balanced 0 1
+  finsum_isInArborescence_eq_of_balanced balWeight balWeight_balanced 0 1
 
 -- Counterexample showing balance is required: `path3` (`2 → 1 → 0`) has `1` arborescence at `0`
 -- and `0` at `1`.

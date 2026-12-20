@@ -44,6 +44,8 @@ public section
 namespace Cslib.PCP.LowIndividualDegree
 
 open Finset MvPolynomial Cslib.Quantum
+open Cslib.ForMathlib.MvPolynomial (interpolateLast specializeLast_interpolateLast
+  degreeOf_last_interpolateLast_le degreeOf_castSucc_interpolateLast_le eq_of_specializeLast_eq)
 
 variable {F ι : Type*} {m d : ℕ} [Field F]
 

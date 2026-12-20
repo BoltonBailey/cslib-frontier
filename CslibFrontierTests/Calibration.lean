@@ -17,7 +17,8 @@ import Mathlib.Tactic.NormNum
 
 Clients of `CslibFrontier.Foundations.GroupTheory.Calibration.Affine`, with exact rational data,
 and witnesses that the converses of `Affine.fixingSubgroup_range_eq_bot_iff` and
-`OnePoint.fixingSubgroup_range_eq_bot_iff` need their hypothesis that the field has an element
+`Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot_iff` need their hypothesis that the field
+has an element
 other than `0` and `1`.
 
 ## The data
@@ -141,8 +142,9 @@ theorem affine_zmod_two_exists_isSolver :
 open scoped OnePoint MatrixGroups in
 /-- Over `ZMod 2`, **two points identify a Möbius map**: the extended line is `{∞, 0, 1}`, and a
 Möbius map fixing `∞` and `0` also fixes `1`, so it is the identity by
-`OnePoint.fixingSubgroup_range_eq_bot`. Three standards with values `∞, 0, 0` thus identify,
-and the converse of `OnePoint.fixingSubgroup_range_eq_bot_iff` needs a field with an element
+`Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot`. Three standards with values `∞, 0, 0` thus
+identify, and the converse of `Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot_iff` needs a
+field with an element
 other than `0` and `1`. -/
 theorem mobius_zmod_two_fixingSubgroup :
     fixingSubgroup PGL(2, ZMod 2)
@@ -174,7 +176,8 @@ theorem mobius_zmod_two_fixingSubgroup :
       clear hneInf
       revert y
       decide
-  refine (Subgroup.eq_bot_iff_forall _).1 (OnePoint.fixingSubgroup_range_eq_bot hp) g
+  refine (Subgroup.eq_bot_iff_forall _).1 (Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot hp)
+    g
     ((mem_fixingSubgroup_iff _).2 ?_)
   rintro _ ⟨i, rfl⟩
   fin_cases i

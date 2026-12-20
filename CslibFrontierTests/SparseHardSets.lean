@@ -272,7 +272,7 @@ example : {n : ℕ | 2 ≤ n} ∈ P encUnary := by
       cases n with
       | zero => simp at hw
       | succ n =>
-        rw [List.replicate_succ, List.cons_le_cons_iff']
+        rw [List.replicate_succ, Cslib.ForMathlib.List.cons_le_cons_iff']
         cases b
         · exact .inl rfl
         · exact .inr ⟨rfl, ih n (by simpa using hw)⟩

@@ -56,6 +56,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.List (isPrefix_le append_lt_append_of_lt_of_length_eq)
 
 /-- The *left cut* of an infinite binary sequence `r`: the bit strings that are lexicographically
 at most the prefix of `r` of the same length. -/
@@ -78,11 +79,11 @@ theorem mem_leftCut_iff_exists : x ∈ leftCut r ↔ ∃ n, x ≤ (List.range n)
   refine ⟨fun h => ⟨_, h⟩, fun ⟨n, h⟩ => ?_⟩
   rw [mem_leftCut]
   rcases le_total n x.length with hn | hn
-  · exact h.trans (List.isPrefix_le (map_range_prefix r hn))
+  · exact h.trans (isPrefix_le (map_range_prefix r hn))
   · by_contra hlt
     rw [not_le] at hlt
     have hlen : ((List.range x.length).map r).length = x.length := by simp
-    have h' := List.append_lt_append_of_lt_of_length_eq hlt hlen
+    have h' := append_lt_append_of_lt_of_length_eq hlt hlen
       (((List.range n).map r).drop x.length) []
     have htake : (List.range x.length).map r = ((List.range n).map r).take x.length :=
       List.prefix_iff_eq_take.1 (map_range_prefix r hn) |>.trans (by rw [hlen])

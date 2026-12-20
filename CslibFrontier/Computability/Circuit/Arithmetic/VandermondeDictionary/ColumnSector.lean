@@ -47,6 +47,8 @@ public section
 namespace Cslib.Circuits
 
 open Finset Module Cslib.PartyTensor SubspaceExpr.AdditiveSupplierValue
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_det_of_strictMono
+  exteriorForm_eq_zero_of_degree)
 
 variable {K : Type} [Field K] {k n h : ℕ}
 
@@ -92,7 +94,7 @@ private theorem exteriorSector_equiv_columnMap [Nonempty (Fin n)] (C : Matrix (F
   obtain ⟨a, ha, hdet⟩ := exists_columnSector_scalar C h vol
   have hentry (S : ∀ i, Set.powersetCard (Fin h) (p i)) : exteriorSectorForm M p vol
       (fun i => (Pi.basisFun K (Fin h)).exteriorPower (p i) (S i)) =
-      a * C.exteriorForm h (fun i => supportWord (S i)) := hdet p S
+      a * exteriorForm C h (fun i => supportWord (S i)) := hdet p S
   let F := exteriorSectorForm M p vol
   let B (i : Fin n) := (Pi.basisFun K (Fin h)).exteriorPower (p i)
   let W := multilinearTensor F (fun i => wordVector K (p i))
@@ -101,7 +103,7 @@ private theorem exteriorSector_equiv_columnMap [Nonempty (Fin n)] (C : Matrix (F
     have he : W.entry = fun x => a * T.entry x := by
       funext x
       change F (fun i => wordVector K (p i) (x i)) = a *
-        (if ∀ i, (wordSupport (x i)).card = p i then C.exteriorForm h x else 0)
+        (if ∀ i, (wordSupport (x i)).card = p i then exteriorForm C h x else 0)
       split_ifs with hx
       · let S (i : Fin n) : Set.powersetCard (Fin h) (p i) := ⟨_, hx i⟩
         have hchar (i : Fin n) : supportWord (S i) = x i := by
@@ -134,9 +136,9 @@ theorem supplierSector_equiv_exteriorSector (C : Matrix (Fin k) (Fin n) K) (h : 
     simp only [exteriorSector, IsEmpty.forall_iff, ↓reduceIte, Module.finrank_fin_fun]
     split_ifs with hz
     · have : IsEmpty (Fin (h * k)) := hz ▸ inferInstance
-      rw [C.exteriorForm_eq_det_of_strictMono _ (by simpa using hz.symm) isEmptyElim isEmptyElim
+      rw [exteriorForm_eq_det_of_strictMono C _ (by simpa using hz.symm) isEmptyElim isEmptyElim
         isEmptyElim, Matrix.det_isEmpty]
-    · exact (C.exteriorForm_eq_zero_of_degree _ (by simpa using Ne.symm hz)).symm
+    · exact (exteriorForm_eq_zero_of_degree C _ (by simpa using Ne.symm hz)).symm
   · have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (Nat.pos_of_ne_zero hn)
     exact (supplierSector_equiv_columnMap C p _).trans (exteriorSector_equiv_columnMap C p _)
 

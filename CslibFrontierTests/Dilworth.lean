@@ -49,7 +49,9 @@ namespace CslibFrontierTests.Dilworth
 open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.WordRAM
 open Cslib.Algorithms.WordRAM.ChainCover
-open Cslib.ForMathlib (exists_monotoneOn_or_strictAntiOn_of_mul_lt
+open Cslib.ForMathlib.IsAntichain (card_le_of_isChain_fibre)
+open Cslib.ForMathlib (exists_antichain_coloring_iff
+  exists_monotoneOn_or_strictAntiOn_of_mul_lt
   exists_strictMonoOn_or_strictAntiOn_of_mul_lt)
 
 /-- Antichain check through explicit quantifiers over a `Finset`. -/
@@ -137,7 +139,7 @@ example (A : Finset (DivPos 12)) (f : DivPos 12 → Fin A.card)
     (hA : IsAntichain (· ≤ ·) (A : Set (DivPos 12))) (hf : ∀ i, IsChain (· ≤ ·) (f ⁻¹' {i})) :
     A.card = 6 :=
   le_antisymm (div12_card_antichain_le A hA) (by
-    have h := div12Antichain_isAntichain.card_le_of_isChain_fibre hf
+    have h := card_le_of_isChain_fibre div12Antichain_isAntichain hf
     rwa [Fintype.card_fin, show div12Antichain.card = 6 by decide] at h)
 
 example : ∃ (A : Finset (DivPos 12)) (f : DivPos 12 → Fin A.card),

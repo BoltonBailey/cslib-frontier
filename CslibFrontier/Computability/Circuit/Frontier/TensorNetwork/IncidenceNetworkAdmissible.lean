@@ -73,7 +73,7 @@ theorem exists_truncEntryAdmissible (c : ℕ) : ∃ C n₀ : ℕ, ∀ n ≥ n₀
         dsimp [C]
         gcongr <;> omega
   have hexp : descInc v.2 ≤ C * ceilNineTenths s := by
-    have hJ := Nat.ceilQuarter_pos (n := n) (by omega)
+    have hJ := Cslib.ForMathlib.Nat.ceilQuarter_pos (n := n) (by omega)
     have hvinc := descInc_le hJ hS v hv
     refine hvinc.trans ((Nat.mul_le_mul_right _ (Nat.add_le_add_right
       (Nat.div_le_div_right (hsys.trans ?_)) 1)).trans ((hgroup n (by omega)).trans ?_))

@@ -22,7 +22,7 @@ and its directed specializations over `Matrix.laplacian`
 
 For single-root `W = U = {r}` on general vertex types, see
 `CslibFrontier.Foundations.Combinatorics.Digraph.MatrixTree`
-(`Digraph.det_laplacian_submatrix_eq_finsum_isInArborescence`).
+(`Cslib.ForMathlib.Digraph.det_laplacian_submatrix_eq_finsum_isInArborescence`).
 
 ## Main definitions
 
@@ -70,6 +70,7 @@ public section
 namespace Cslib.Combinatorics.ChaikenAndPrufer
 
 open scoped BigOperators
+open Cslib.ForMathlib.Equiv.Perm (sign_eq_prod_inversions)
 
 universe u
 
@@ -342,7 +343,7 @@ private theorem perm_sign_eq_pow_inversions {k : ℕ} (σ : Equiv.Perm (Fin k)) 
       (-1 : ℤ) ^
         ((Finset.univ ×ˢ Finset.univ).filter fun p : Fin k × Fin k =>
           p.fst < p.snd ∧ σ p.snd < σ p.fst).card := by
-  rw [Equiv.Perm.sign_eq_prod_inversions, Finset.prod_ite, Finset.prod_const_one, mul_one,
+  rw [sign_eq_prod_inversions, Finset.prod_ite, Finset.prod_const_one, mul_one,
     Finset.prod_const, Finset.filter_filter, Finset.univ_product_univ]
 
 private theorem card_filter_prod_orderEmbOfFin {n k : ℕ} (S : Finset (Fin n)) (hk : S.card = k)

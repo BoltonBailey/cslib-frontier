@@ -27,9 +27,9 @@ Adapted from `LeanCanny.CountingHierarchy.NewtonMassBounds` and
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Polynomial
+open _root_.Matrix Polynomial
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -80,7 +80,7 @@ theorem weight_charpoly_coeff_le_of_trace_pow {S : Type*} [CommRing S] {w : S �
     (ht : ∀ j, 1 ≤ j → j ≤ Fintype.card ι → w ((M ^ j).trace) ≤ A ^ j)
     (k : ℕ) : w (M.charpoly.coeff k) ≤ A ^ (Fintype.card ι - k) := by
   by_cases hk : k ≤ Fintype.card ι
-  · rw [← Cslib.ForMathlib.Matrix.coeff_charpolyRev_card_sub M k hk]
+  · rw [← coeff_charpolyRev_card_sub M k hk]
     exact weight_charpolyRev_coeff_le hzero hone hadd hmul hneg hnsmul M A ht _ (Nat.sub_le _ k)
   · rw [coeff_eq_zero_of_natDegree_lt ((charpoly_natDegree_le_card M).trans_lt (by omega)),
       hzero]
@@ -120,4 +120,4 @@ theorem bivariateCoeffNorm1_charpoly_le_of_trace_pow (M : Matrix ι ι (Polynomi
   sum_charpoly_coeff_le_of_trace_pow coeffNorm1_zero coeffNorm1_one.le coeffNorm1_add_le
     coeffNorm1_mul_le coeffNorm1_neg coeffNorm1_nsmul M hA ht
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -99,6 +99,7 @@ public section
 namespace Cslib.Logic.PL.VeriPB.LongestPath
 
 open Relation PBConstr
+open Cslib.ForMathlib.Relation.Acyclic (exists_maximal_mem)
 
 variable {m n : ℕ} {src dst : Fin n → Fin m}
 
@@ -206,7 +207,7 @@ private theorem sum_unitFlow_of_isWalk {u v : Fin m} {l : List (Fin n)}
 private theorem eq_empty_of_circulation (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v)
     {S : Finset (Fin n)} (hS : ∀ w, ∑ e ∈ S, unitFlow (src e) (dst e) w = 0) : S = ∅ := by
   by_contra hne
-  obtain ⟨a, ha, hmax⟩ := hG.exists_maximal_mem (s := S.image dst) (by simpa using hne)
+  obtain ⟨a, ha, hmax⟩ := exists_maximal_mem hG (s := S.image dst) (by simpa using hne)
   obtain ⟨e, he, rfl⟩ := Finset.mem_image.1 ha
   have hloop : src e ≠ dst e := fun h => hG.irrefl (dst e) (.single ⟨e, h, rfl⟩)
   have hfe : unitFlow (src e) (dst e) (dst e) = -1 := by simp [unitFlow, hloop]

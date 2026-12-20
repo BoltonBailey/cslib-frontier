@@ -30,7 +30,8 @@ are discharged by each client, including the requirement that the count be at mo
 ## Main results
 
 * `Turing.MultiTapeNTM.ConfigurationGraph.reachesOut_inputCountTableProgram`: bounded initialized
-  execution emits exactly the shared row-major `List.twoBitTable` representation.
+  execution emits exactly the shared row-major `Cslib.ForMathlib.List.twoBitTable`
+  representation.
 -/
 
 public section
@@ -38,6 +39,7 @@ public section
 namespace Turing.MultiTapeNTM.ConfigurationGraph
 
 open CounterProgram Instr Expr MultiTapeTM
+open Cslib.ForMathlib.List (twoBitTable twoBitTable_eq_flatMap)
 
 /-- The header occupies labels zero to three, loops start at four and seven, the input read at
 ten, and count assignment at fifteen. Labels sixteen through twenty-one emit its two bits;
@@ -135,7 +137,7 @@ include hbound hvalue hcount in
 private theorem reachesOut_table (hL : w.length ≤ S) (hN : N ≤ S) (h2 : 2 ≤ S) :
     ∃ regs, (inputCountTableProgram bound query value).ReachesOut (delimit w)
       ((inputCountTableProgram bound query value).Active S)
-      ⟨4, [w.length, 0, 0, 0]⟩ ⟨22, regs⟩ (List.twoBitTable N count) ∧
+      ⟨4, [w.length, 0, 0, 0]⟩ ⟨22, regs⟩ (twoBitTable N count) ∧
       ∀ r ∈ regs, r ≤ S := by
   have hcode : (inputCountTableProgram bound query value).CodeAt 4
       (forCode 4 1 bound 7 22) := codeAt_of_prefix ⟨_, rfl⟩
@@ -153,7 +155,7 @@ private theorem reachesOut_table (hL : w.length ≤ S) (hN : N ≤ S) (h2 : 2 �
         _, y', by simp, by omega, le_rfl, hy'⟩)
     [w.length, 0, 0, 0] (forall_mem_four_le hL (by omega) (by omega) (by omega))
     ⟨0, 0, by simp, by omega, by omega, by omega⟩
-  exact ⟨_, hreach.of_eq (List.twoBitTable_eq_flatMap N count).symm,
+  exact ⟨_, hreach.of_eq (twoBitTable_eq_flatMap N count).symm,
     forall_mem_four_le hL (by omega) (by omega) (by omega)⟩
 
 include hbound hvalue hcount in
@@ -166,7 +168,7 @@ theorem reachesOut_inputCountTableProgram
     ∃ regs, (inputCountTableProgram bound query value).ReachesOut (delimit w)
       ((inputCountTableProgram bound query value).Active S)
       (inputCountTableProgram bound query value).init
-      ⟨22, regs⟩ (List.twoBitTable N count) ∧ ∀ r ∈ regs, r ≤ S := by
+      ⟨22, regs⟩ (twoBitTable N count) ∧ ∀ r ∈ regs, r ≤ S := by
   have hcode : (inputCountTableProgram bound query value).CodeAt 0 Words.headerCode :=
     codeAt_of_prefix ⟨_, rfl⟩
   have hh := Words.reachesOut_header (w := w) (k := 0) hcode (by

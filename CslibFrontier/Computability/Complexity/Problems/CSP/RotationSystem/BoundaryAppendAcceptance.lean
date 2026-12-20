@@ -54,6 +54,7 @@ public section
 namespace Cslib.Complexity.CSP
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Graph Graph.RotationSystem
+open Cslib.ForMathlib.Nat (blockMove blockMove_inverse blockMove_zero_moved blockMove_zero_after)
 
 variable {Rel V : Type} [DecidableEq V]
 
@@ -193,7 +194,7 @@ private theorem scopeJoin_dart_index (F H : CSP Rel V) (r : Rel) {m n : ℕ}
     (d : Dart (incidenceGraph ((F ++ [Constraint.mk r (List.ofFn x)]) ++
       (H ++ [Constraint.mk r (List.ofFn y)])))) :
     (occurrenceDartEquiv (scopeJoinOccurrenceEquiv F H r x y) d).index =
-      Nat.blockMove (2 * F.occurrences.length) (2 * m)
+      blockMove (2 * F.occurrences.length) (2 * m)
         (2 * (H.occurrences.length + n)) d.index := by
   obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv _).surjective d
   rw [incidenceDartEquiv_apply, occurrenceDartEquiv_apply]
@@ -201,7 +202,7 @@ private theorem scopeJoin_dart_index (F H : CSP Rel V) (r : Rel) {m n : ℕ}
   simp only [scopeJoinOccurrenceEquiv, Equiv.trans_apply, Equiv.symm_apply_apply,
     Dart.index, incidenceDart, scopeJoin_source_index, scopeJoin_target_index]
   have hside := Bool.toNat_le side
-  simp only [Nat.blockMove]
+  simp only [blockMove]
   rcases a with (o | i) | (o | i) <;> dsimp only
   · have ho : incidenceEdgeIndex o < F.occurrences.length := by
       simpa only [incidenceGraph_edges, List.length_map] using incidenceEdgeIndex_lt o
@@ -278,7 +279,7 @@ theorem appendRawCertificate_eq_scopeJoin (F H : CSP Rel V) (r : Rel) {m n : ℕ
   · exact scopeJoin_dart_index F H r x y
   · intro d
     rw [scopeJoin_dart_index]
-    exact Nat.blockMove_inverse _ _ _ _
+    exact blockMove_inverse _ _ _ _
 
 /-- The actual nonempty append program passes the full target checker. Only the two
 source checker results and disjoint source supports are premises; target acceptance and
@@ -304,7 +305,7 @@ private theorem appendRawCertificate_zero_left (M N Q : ℕ)
     appendRawCertificate M 0 N Q c d =
       ⟨c.successor ++ d.successor.map (2 * M + ·)⟩ := by
   simp only [appendRawCertificate, Nat.add_zero, Nat.mul_zero, true_or, ite_true,
-    RotationCertificate.reindex, Nat.blockMove_zero_moved, Nat.blockMove_zero_after]
+    RotationCertificate.reindex, blockMove_zero_moved, blockMove_zero_after]
   apply congrArg RotationCertificate.mk
   have hlen : (c.successor ++ d.successor.map (2 * M + ·)).length =
       2 * (M + N + Q) := by
@@ -422,7 +423,7 @@ private theorem verify_appendRawCertificate_nil_right_ofFn (F H : CSP Rel V) (r 
     simp only [source, ofRotation_appendRotation, rho, tau, RotationCertificate.ofRotation_decode,
       appended_scope_length]
   have hidx (a) : (occurrenceDartEquiv e a).index =
-      Nat.blockMove (2 * F.occurrences.length) (2 * m) (2 * H.occurrences.length) a.index := by
+      blockMove (2 * F.occurrences.length) (2 * m) (2 * H.occurrences.length) a.index := by
     simpa only [Nat.add_zero] using scopeJoin_dart_index F H r x y a
   have heq : appendRawCertificate F.occurrences.length m H.occurrences.length 0 c d =
       RotationCertificate.ofRotation target := by
@@ -433,7 +434,7 @@ private theorem verify_appendRawCertificate_nil_right_ofFn (F H : CSP Rel V) (r 
     apply RotationCertificate.reindex_eq_ofRotation_transport
     · exact fun a => ht ▸ RotationCertificate.getD_ofRotation source a
     · exact hidx
-    · intro a; rw [hidx]; exact Nat.blockMove_inverse _ _ _ _
+    · intro a; rw [hidx]; exact blockMove_inverse _ _ _ _
   rw [heq]
   apply verifyRotationCertificate_ofRotation
   · exact numericalGenusZero_occurrenceTransport source e hv hfib

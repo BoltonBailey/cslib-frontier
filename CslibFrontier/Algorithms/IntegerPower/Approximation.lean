@@ -28,6 +28,7 @@ public section
 namespace Cslib.Algorithms.IntegerPower
 
 open Matrix NormedSpace
+open Cslib.ForMathlib (exists_sign_normalize_sub_sq_le_of_growth)
 open scoped RealInnerProductSpace
 
 /-- A successful large-direction search with rank-one residual `r` returns a vector whose

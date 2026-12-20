@@ -17,7 +17,8 @@ import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 
 Let `A` be a square matrix over a commutative ring with `Aᵀ = -A`. In the Leibniz expansion
 `det A = ∑ σ, sign σ • ∏ i, A (σ i) i`, the permutations with a cycle of odd length cancel in
-pairs: reversing the odd cycle through a chosen point (`Equiv.Perm.reverseCycle`) keeps the sign,
+pairs: reversing the odd cycle through a chosen point (`Cslib.ForMathlib.Equiv.Perm.reverseCycle`)
+keeps the sign,
 negates the product (the cycle has an odd number of entries, each replaced by its negative), and
 is an involution on these permutations. So the determinant is the sum over the permutations all of
 whose cycles have even length (`Matrix.det_eq_sum_even_cycleType_of_transpose_eq_neg`). This is the
@@ -42,6 +43,9 @@ assumption matters only in characteristic `2`, where `Aᵀ = -A` says that `A` i
 public section
 
 open Equiv Equiv.Perm Finset
+open Cslib.ForMathlib.Equiv.Perm (reverseCycle reverseCycle_apply sign_reverseCycle
+  support_cycleOf_reverseCycle reverseCycle_reverseCycle apply_ne_of_odd_card_support_cycleOf
+  reverseCycle_ne forall_even_cycleType_iff)
 
 namespace Matrix
 

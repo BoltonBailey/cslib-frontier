@@ -64,6 +64,7 @@ public section
 namespace Cslib.Algorithms.Lean.MaxFlow
 
 open Cslib.Algorithms.Lean
+open Cslib.ForMathlib.IsAntichain (injOn_of_isChain_fibre card_le_of_isChain_fibre)
 
 variable {α : Type*} {n : ℕ}
 
@@ -284,7 +285,7 @@ theorem minChainCover_correct (e : Fin n ≃ α) :
         Finset.card_le_card_of_injOn lab (fun x _ => Finset.mem_coe.mpr
           (Finset.mem_image_of_mem lab (Finset.mem_univ x)))
           (by simpa only [Finset.coe_map, Equiv.coe_toEmbedding] using
-            hanti.injOn_of_isChain_fibre hchain)
+            injOn_of_isChain_fibre hanti hchain)
   rw [hrange] at hnum hge
   refine ⟨hchain, hanti, ?_, ?_⟩ <;> simp only [ChainCoverOutput.numChains] <;> omega
 
@@ -296,7 +297,7 @@ theorem card_le_card_antichain_of_isAntichain {A : Finset α}
   obtain ⟨hchain, -, hnum, -⟩ := minChainCover_correct e
   rw [← hnum]
   calc A.card = (A.image ((minChainCover e).label e)).card :=
-        (Finset.card_image_of_injOn (hA.injOn_of_isChain_fibre hchain)).symm
+        (Finset.card_image_of_injOn (injOn_of_isChain_fibre hA hchain)).symm
     _ ≤ (minChainCover e).numChains := Finset.card_le_card fun c hc => by
         obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hc
         exact Finset.mem_image_of_mem _ (Finset.mem_univ _)
@@ -306,7 +307,7 @@ has `k` at least the number of its labels. -/
 theorem card_antichain_le_of_isChain_fibre {k : ℕ} {f : α → Fin k}
     (hf : ∀ i, IsChain (· ≤ ·) (f ⁻¹' {i})) : (minChainCover e).antichain.card ≤ k := by
   obtain ⟨-, hanti, -, -⟩ := minChainCover_correct e
-  simpa only [Finset.card_map, Fintype.card_fin] using IsAntichain.card_le_of_isChain_fibre
+  simpa only [Finset.card_map, Fintype.card_fin] using card_le_of_isChain_fibre
     (t := (minChainCover e).antichain.map e.toEmbedding)
     (by simpa only [Finset.coe_map, Equiv.coe_toEmbedding] using hanti) hf
 

@@ -61,6 +61,7 @@ public section
 namespace Cslib.Electrical.Reflectometer
 
 open TwoPort
+open Cslib.ForMathlib.OnePoint (pgl_mk_smul fixingSubgroup_range_eq_bot_iff)
 
 open scoped MatrixGroups OnePoint
 
@@ -154,7 +155,7 @@ def toPGL (e : OnePortError K) (hR : e.R ≠ 0) : PGL(2, K) :=
 theorem toPGL_smul_coe {e : OnePortError K} (hR : e.R ≠ 0) {Γ : K} (hΓ : 1 - e.S * Γ ≠ 0) :
     e.toPGL hR • (Γ : OnePoint K) = (e.measure Γ : OnePoint K) := by
   have hΓ' : -e.S * Γ + 1 ≠ 0 := by grind
-  simp only [toPGL, OnePoint.pgl_mk_smul, OnePoint.smul_some_eq_ite,
+  simp only [toPGL, pgl_mk_smul, OnePoint.smul_some_eq_ite,
     Matrix.GeneralLinearGroup.val_mkOfDetNeZero, Matrix.of_apply, Matrix.cons_val',
     Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val', Matrix.cons_val_fin_one,
     ite_eq_right hΓ', measure_eq]
@@ -367,7 +368,7 @@ theorem oslMobius_smul_coe (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
     have hdet := det_oslMatrix_ne_zero hc hm
     simp only [oslMatrix, Matrix.det_fin_two_of] at hdet
     grind
-  rw [oslMobius, dite_eq_left (det_oslMatrix_ne_zero hc hm), OnePoint.pgl_mk_smul,
+  rw [oslMobius, dite_eq_left (det_oslMatrix_ne_zero hc hm), pgl_mk_smul,
     OnePoint.smul_some_eq_ite]
   simp only [Matrix.GeneralLinearGroup.val_mkOfDetNeZero, oslMatrix, Matrix.of_apply,
     Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.empty_val',
@@ -386,6 +387,6 @@ theorem oslDenom_ne_zero_iff_fixingSubgroup [DecidableEq K] (hK : ∃ a : K, a �
     (hm : ∀ i, m i = e.measure (c i)) :
     oslDenom c m ≠ 0 ↔
       fixingSubgroup PGL(2, K) (Set.range fun i => (c i : OnePoint K)) = ⊥ := by
-  rw [oslDenom_ne_zero_iff hR hS hm, OnePoint.fixingSubgroup_range_eq_bot_iff hK, coe_injective_iff]
+  rw [oslDenom_ne_zero_iff hR hS hm, fixingSubgroup_range_eq_bot_iff hK, coe_injective_iff]
 
 end Cslib.Electrical.Reflectometer

@@ -236,7 +236,7 @@ private theorem complete_four_expansion (S : Finset (Fin 4)) (hS : S.card ≤ 2)
 example (S : Finset (Fin 4)) (hS : S.card ≤ 2) :
     (1 - (1 / 2 : ℝ)) * 2 * S.card ≤
       ((S.biUnion (fun v ↦ fourCycle.neighborFinset v)).card : ℝ) := by
-  have h := SimpleGraph.lossless_bound_of_le_of_isRegularOfDegree
+  have h := Cslib.ForMathlib.SimpleGraph.lossless_bound_of_le_of_isRegularOfDegree
     (G := (⊤ : SimpleGraph (Fin 4))) (H := fourCycle) (K := 2) (ε := (1 / 3 : ℝ))
     le_top complete_four_regular fourCycle_regular (by decide) complete_four_expansion S hS
   norm_num at h ⊢

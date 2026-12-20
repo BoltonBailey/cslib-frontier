@@ -72,6 +72,8 @@ public section
 
 namespace Cslib.Pebbling
 
+open Cslib.ForMathlib.Relation.Acyclic (exists_topological_list)
+
 /-! ## The explicit all-`m` pebble budget -/
 
 /-- The Hopcroft–Paul–Valiant universal edge-count pebble budget `B_c(m)`:
@@ -586,7 +588,7 @@ private lemma exists_topological_order {V : Type*} [Fintype V] {G : Digraph V}
     ∃ ord : V ≃ Fin (Fintype.card V), ∀ {u v}, G.Adj u v → (ord u).val < (ord v).val := by
   classical
   obtain ⟨l, hl_nd, hl_mem, hl_pw⟩ :=
-    Relation.Acyclic.exists_topological_list hG.transGen.irrefl Finset.univ
+    exists_topological_list hG.transGen.irrefl Finset.univ
   have hlen : l.length = Fintype.card V := by
     rw [← List.toFinset_card_of_nodup hl_nd]
     congr 1

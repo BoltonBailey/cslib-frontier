@@ -33,11 +33,12 @@ one product of falling factorials and without probability theory.
 
 ## Main results
 
-* `Finset.sum_finsuppAntidiag_prod_choose`: the sum of `∏ i ∈ S, (M i).choose (d i)`.
-* `Finset.sum_finsuppAntidiag_prod_descFactorial`: the sum of
+* `Cslib.ForMathlib.Finset.sum_finsuppAntidiag_prod_choose`: the sum of
+  `∏ i ∈ S, (M i).choose (d i)`.
+* `Cslib.ForMathlib.Finset.sum_finsuppAntidiag_prod_descFactorial`: the sum of
   `∏ i ∈ S, (M i).descFactorial (d i)`.
-* `Finset.sum_finsuppAntidiag_prod_descFactorial_le`: the upper comparison.
-* `Finset.le_sum_finsuppAntidiag_prod_descFactorial`: the lower comparison.
+* `Cslib.ForMathlib.Finset.sum_finsuppAntidiag_prod_descFactorial_le`: the upper comparison.
+* `Cslib.ForMathlib.Finset.le_sum_finsuppAntidiag_prod_descFactorial`: the lower comparison.
 
 ## References
 
@@ -49,7 +50,9 @@ public section
 
 open PowerSeries Nat
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 variable {ι : Type*} [DecidableEq ι] {S : Finset ι}
 
@@ -194,4 +197,4 @@ theorem le_sum_finsuppAntidiag_prod_descFactorial (hS : S.Nonempty) (t : ℕ) (d
   gcongr
   exact le_choose hS.card_pos _ h
 
-end Finset
+end Cslib.ForMathlib.Finset

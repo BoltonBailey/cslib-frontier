@@ -22,7 +22,7 @@ right body and probe, without choosing an abstract dart inverse at runtime.
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- Exchange the blocks of lengths `moved` and `after`, fixing the prefix and every raw
 index past the three blocks. Zero-length blocks require no special input convention. -/
@@ -82,13 +82,13 @@ theorem blockMove_lt {before moved after i : ℕ} (hi : i < before + moved + aft
     omega
 
 /-- Moving an empty block fixes every raw index. -/
-theorem blockMove_zero_moved (a b i : ℕ) : Nat.blockMove a 0 b i = i := by
-  simp only [Nat.blockMove]
+theorem blockMove_zero_moved (a b i : ℕ) : blockMove a 0 b i = i := by
+  simp only [blockMove]
   split_ifs <;> omega
 
 /-- Moving a block past an empty block fixes every raw index. -/
-theorem blockMove_zero_after (a b i : ℕ) : Nat.blockMove a b 0 i = i := by
-  simp only [Nat.blockMove]
+theorem blockMove_zero_after (a b i : ℕ) : blockMove a b 0 i = i := by
+  simp only [blockMove]
   split_ifs <;> omega
 
-end Nat
+end Cslib.ForMathlib.Nat

@@ -41,6 +41,8 @@ namespace Cslib.Algorithms.Lean.TreeDecomposition.FeedbackMorse
 
 namespace MorseDigraph
 
+open Cslib.ForMathlib.Relation.Acyclic (of_trans_irrefl exists_strictTotalOrder)
+
 universe u
 variable {V : Type u}
 
@@ -210,7 +212,7 @@ private theorem isAcyclic_reverseArcs_backwardArcs {D : _root_.Digraph V} (hD : 
     (lt : V → V → Prop) [IsStrictTotalOrder V lt] :
     Relation.Acyclic (reverseArcs D (backwardArcs D lt)).Adj :=
   Relation.acyclic_le (fun _ _ h => reverseArcs_backwardArcs_lt hD h)
-    Relation.Acyclic.of_trans_irrefl
+    of_trans_irrefl
 
 /-- Every feedback Morse order on a loopless digraph induces a feedback Morse matching via its
 backward arcs. -/
@@ -240,7 +242,7 @@ order `lt` on `V`. -/
 theorem IsFeedbackMorseMatching.exists_isFeedbackMorseOrder {D M : _root_.Digraph V}
     (h : IsFeedbackMorseMatching D M) :
     ∃ lt : V → V → Prop, IsFeedbackMorseOrder D lt ∧ backwardArcs D lt = M := by
-  obtain ⟨lt, hsto, hstep⟩ := h.isAcyclic_reverseArcs.exists_strictTotalOrder
+  obtain ⟨lt, hsto, hstep⟩ := exists_strictTotalOrder h.isAcyclic_reverseArcs
   have := hsto
   have heq : backwardArcs D lt = M := backwardArcs_eq_of_reverseArcs_lt hstep h.isArcMatching.le
   refine ⟨lt, ⟨hsto, ?_⟩, heq⟩

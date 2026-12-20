@@ -676,7 +676,7 @@ private lemma extensionComplexity_le_of_irredundant_hrep {κ : Type*} [Fintype �
       linarith
   rw [hQ'eq, ← Fintype.card_coe Lmin]
   simpa only [s, Fintype.card_fin] using
-    ((isExtendedFormulation_setOf_mulVec_le E g).inter_mulVec_eq
+    (IsExtendedFormulation.inter_mulVec_eq (isExtendedFormulation_setOf_mulVec_le E g)
       (LinearMap.toMatrix' πW) (πW z₀)).extensionComplexity_le
 
 /-- Intermediate step (not the registered Theorem 3 endpoint; a step after

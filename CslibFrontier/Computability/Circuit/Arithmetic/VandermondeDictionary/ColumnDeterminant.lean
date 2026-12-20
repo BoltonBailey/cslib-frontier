@@ -25,6 +25,8 @@ public section
 namespace Cslib.Circuits
 
 open Finset Module Cslib.PartyTensor
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_det_of_strictMono
+  exteriorForm_eq_zero_of_degree)
 
 variable {K : Type*} [Field K] {n k h : ℕ}
 
@@ -76,7 +78,7 @@ theorem exists_columnSector_scalar (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
     ∃ a : K, a ≠ 0 ∧ ∀ (p : Fin n → ℕ) (T : ∀ i, Set.powersetCard (Fin h) (p i)),
       exteriorSectorForm (copiedColumn C h) p vol
         (fun i => (Pi.basisFun K (Fin h)).exteriorPower (p i) (T i)) =
-          a * C.exteriorForm h (fun i e => decide (e ∈ (T i).val)) := by
+          a * exteriorForm C h (fun i e => decide (e ∈ (T i).val)) := by
   classical
   let b : Basis (Fin (h * k)) K (Fin h → Fin k → K) :=
     Basis.ofEquivFun ((LinearEquiv.curry K K (Fin h) (Fin k)).symm.trans
@@ -102,8 +104,8 @@ theorem exists_columnSector_scalar (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
         copiedColumn C h i (v i j)).flatten := by
       rw [← List.map_ofFn, hfL]
       simp only [L, columnPositions, List.map_flatten, List.map_ofFn, Function.comp_def, g, v]
-    have hdet : b.det (g ∘ f) = C.exteriorForm h x := by
-      rw [C.exteriorForm_eq_det_of_strictMono x (by simpa [hx] using hd) f hf hmono]
+    have hdet : b.det (g ∘ f) = exteriorForm C h x := by
+      rw [exteriorForm_eq_det_of_strictMono C x (by simpa [hx] using hd) f hf hmono]
       change (b.toMatrix (g ∘ f)).det = _
       congr 1
       ext r j
@@ -115,6 +117,6 @@ theorem exists_columnSector_scalar (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
       using exteriorSectorForm_ιMulti_eq_det (copiedColumn C h) p vol b v (g ∘ f) hc
   · have hr : finrank K (Fin h → Fin k → K) = h * k := by simp [Module.finrank_pi_fintype]
     rw [exteriorSectorForm_eq_zero _ _ _ (by rwa [hr]), zero_apply,
-      C.exteriorForm_eq_zero_of_degree x (by simpa [hx] using hd), mul_zero]
+      exteriorForm_eq_zero_of_degree C x (by simpa [hx] using hd), mul_zero]
 
 end Cslib.Circuits

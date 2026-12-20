@@ -30,14 +30,14 @@ of a biregular bipartite graph without introducing another bipartite graph type.
 
 ## Main results
 
-* `Finset.card_biUnion_le_card_biUnion_add_sum_card_sdiff`: the loss in a union is bounded by
-  the sum of the losses in its constituent sets.
-* `SimpleGraph.card_neighborBiUnion_add_sum_degree_le`: deleting edges does not increase
-  the number of incidences minus the number of distinct neighbors.
-* `SimpleGraph.neighborBiUnion_loss_bound_of_le`: the resulting expansion bound on one set,
-  with degree assumptions restricted to that set.
-* `SimpleGraph.lossless_bound_of_le_of_isRegularOfDegree`: the loss `ε * D / a` for a regular
-  spanning subgraph, on the same range of set sizes as the original graph.
+* `Cslib.ForMathlib.Finset.card_biUnion_le_card_biUnion_add_sum_card_sdiff`: the loss in a union
+  is bounded by the sum of the losses in its constituent sets.
+* `Cslib.ForMathlib.SimpleGraph.card_neighborBiUnion_add_sum_degree_le`: deleting edges does not
+  increase the number of incidences minus the number of distinct neighbors.
+* `Cslib.ForMathlib.SimpleGraph.neighborBiUnion_loss_bound_of_le`: the resulting expansion bound
+  on one set, with degree assumptions restricted to that set.
+* `Cslib.ForMathlib.SimpleGraph.lossless_bound_of_le_of_isRegularOfDegree`: the loss `ε * D / a`
+  for a regular spanning subgraph, on the same range of set sizes as the original graph.
 
 These are direct counting lemmas. They do not construct a regular subgraph or certify the rank
 of an adjacency matrix.
@@ -48,7 +48,9 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- Replacing each member of a finite family loses at most the sum of the individual set losses
 from its union. No containment assumption on the replacement sets is needed. -/
@@ -61,9 +63,12 @@ theorem card_biUnion_le_card_biUnion_add_sum_card_sdiff
   · exact Or.inl (mem_biUnion.mpr ⟨i, hi, hb⟩)
   · exact Or.inr (mem_biUnion.mpr ⟨i, hi, mem_sdiff.mpr ⟨hx, hb⟩⟩)
 
-end Finset
+end Cslib.ForMathlib.Finset
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+open Cslib.ForMathlib.Finset (card_biUnion_le_card_biUnion_add_sum_card_sdiff)
 
 variable {V : Type*} [DecidableEq V] {G H : SimpleGraph V}
 variable [G.LocallyFinite] [H.LocallyFinite]
@@ -137,4 +142,4 @@ theorem lossless_bound_of_le_of_isRegularOfDegree (hHG : H ≤ G) {D a K : ℕ} 
   exact neighborBiUnion_loss_bound_of_le hHG (fun v _ ↦ hG v) (fun v _ ↦ hH v)
     (hexpand S hS)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

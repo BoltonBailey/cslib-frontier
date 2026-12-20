@@ -130,7 +130,7 @@ theorem tspPolytope_inter_subgraph_eq
   have hdot (F : Finset ↥(⊤ : SimpleGraph V).edgeSet) :
       c ⬝ᵥ tspVertex K F = -((F.filter fun e => e.val ∉ G.edgeSet).card : K) := by
     simp [dotProduct, c, tspVertex, Finset.sum_ite]
-  rw [tspPolytope, convexHull_inter_dotProduct_eq fun F => by simp [hdot]]
+  rw [tspPolytope, Cslib.ForMathlib.convexHull_inter_dotProduct_eq fun F => by simp [hdot]]
   congr 1
   ext x
   simp only [Set.mem_image, Set.mem_ofPred_eq, Set.mem_range, Subtype.exists, hdot, neg_eq_zero,

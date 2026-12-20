@@ -23,7 +23,8 @@ import CslibFrontier.Tactic.LinarithCast
 
 The *single-cycle predicate* `B_m` accepts the Boolean `m × m` matrices that are the permutation
 matrix of one cycle through all `m` vertices (`Cslib.Circuits.IncidenceCNF.cycleFn`), with the
-permutation matrix read in row-major order (`Equiv.Perm.matrixBits`). This module proves the
+permutation matrix read in row-major order (`Cslib.ForMathlib.Equiv.Perm.matrixBits`). This module
+proves the
 Section 11 transfer step behind Corollary 6 of the manuscript of #8623
 [Anonymous, Corollary 6][Anonymous2026MonotoneCNF], conditional on the two results that supply
 its missing steps: the projection of `HC_m` onto the 2-CNF's representative `P_n` that the
@@ -82,6 +83,8 @@ public section
 namespace Cslib.Circuits.IncidenceCNF
 
 open MvPolynomial Equiv Finset BitString
+open Cslib.ForMathlib.Equiv.Perm (matrixBits matrixBits_finProdFinEquiv matrixBits_injective
+  card_matrixBits)
 
 /-! ### The single-cycle predicate and its homogeneous component -/
 
@@ -89,16 +92,16 @@ open Classical in
 /-- The *single-cycle predicate* `B_m`: the Boolean `m × m` matrix, read in row-major order, is the
 permutation matrix of one cycle through all of `Fin m`. -/
 @[expose] noncomputable def cycleFn (m : ℕ) (z : Fin (m * m) → Bool) : Bool :=
-  decide (∃ σ : Perm (Fin m), σ.IsCycleOn Set.univ ∧ σ.matrixBits = z)
+  decide (∃ σ : Perm (Fin m), σ.IsCycleOn Set.univ ∧ matrixBits σ = z)
 
 /-- The monomial of the permutation matrix of `σ` is the product of its entries of the generic
 matrix. -/
 private theorem prod_matrixBits {F : Type*} [CommRing F] {m : ℕ} (σ : Perm (Fin m)) :
-    (∏ z, if σ.matrixBits z then X z else 1 : MvPolynomial (Fin (m * m)) F) =
+    (∏ z, if matrixBits σ z then X z else 1 : MvPolynomial (Fin (m * m)) F) =
       ∏ i, Arithmetic.genericMatrix F m i (σ i) := by
   rw [← finProdFinEquiv.prod_comp, Fintype.prod_prod_type]
   refine Finset.prod_congr rfl fun i _ => ?_
-  simp only [Perm.matrixBits_finProdFinEquiv, decide_eq_true_eq]
+  simp only [matrixBits_finProdFinEquiv, decide_eq_true_eq]
   rw [Finset.prod_ite_eq]
   simp [Arithmetic.genericMatrix]
 
@@ -112,15 +115,15 @@ theorem homogeneousComponent_cycleFn (F : Type*) [CommRing F] (m : ℕ) :
   rw [multilinearExtension, map_sum]
   simp_rw [homogeneousComponent_C_mul]
   have hb (z : Fin (m * m) → Bool) : bitVal F (cycleFn m z) =
-      if z ∈ (univ.filter fun σ : Perm (Fin m) => σ.IsCycleOn Set.univ).image Perm.matrixBits then 1
+      if z ∈ (univ.filter fun σ : Perm (Fin m) => σ.IsCycleOn Set.univ).image matrixBits then 1
         else 0 := by
     simp [cycleFn, bitVal]
   simp_rw [hb, apply_ite C, C_1, C_0, ite_mul, one_mul, zero_mul]
   rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_image fun σ _ τ _ h =>
-    Perm.matrixBits_injective h, Matrix.hamiltonianCycleSum]
+    matrixBits_injective h, Matrix.hamiltonianCycleSum]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  have h := homogeneousComponent_indicatorPoly (R := F) σ.matrixBits
-  rw [Perm.card_matrixBits] at h
+  have h := homogeneousComponent_indicatorPoly (R := F) (matrixBits σ)
+  rw [card_matrixBits] at h
   rw [h, prod_matrixBits]
 
 /-! ### Projections of `HC_m` with one arc per variable -/

@@ -52,6 +52,7 @@ namespace Cslib.Distributed.ConcurrentObjects
 
 open Relation
 open Cslib.ForMathlib.List (filter_getElem_count_take map_eq_of_strictMono_surj)
+open Cslib.ForMathlib.Relation.Acyclic (exists_topological_list)
 
 /-- Appending response events does not alter `<_H` on operations completed in `H ++ R`. -/
 theorem History.prec_append_resp_iff {P Obj : Type*} {Op Resp : Obj → Type*} [DecidableEq P]
@@ -417,7 +418,7 @@ theorem History.exists_sequential_of_acyclic {P Obj : Type*} {Op Resp : Obj → 
     hpCalls_proc a.val.proc (callOf a) (List.getElem_mem _)
   have : Finite α := History.finite_isCompletedOp H'
   have : Fintype α := Fintype.ofFinite α
-  obtain ⟨order, hnd, hmem, hpw_tg⟩ := hacyc.exists_topological_list Finset.univ
+  obtain ⟨order, hnd, hmem, hpw_tg⟩ := exists_topological_list hacyc Finset.univ
   have hord_mem (a : α) : a ∈ order := (hmem a).mpr (Finset.mem_univ a)
   have hpw : order.Pairwise fun a b => a ≠ b ∧ ¬ rel b a :=
     (hnd.and hpw_tg).imp fun ⟨hne, h⟩ => ⟨hne, fun hba => h (.single hba)⟩

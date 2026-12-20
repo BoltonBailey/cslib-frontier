@@ -20,6 +20,7 @@ graphs.
 namespace CslibFrontierTests.FunctionalGraph
 
 open Cslib Cslib.FunctionalGraph Function
+open Cslib.ForMathlib.List (isPrefix_le IsPrefix.of_le_of_le)
 
 /-! ### Concrete functional graph: `toZero` on `Fin 2` -/
 
@@ -78,8 +79,8 @@ example (c : List ℕ) (h1 : [1, 2] ≤ c) (h2 : c ≤ [1, 2, 3]) :
     ([1, 2] : List ℕ) ≤ [1, 2, 3] :=
   ⟨sampleForestEdgeTable.card_le,
     exists_forest_intervals toZero,
-    List.IsPrefix.of_le_of_le ⟨[3], rfl⟩ h1 h2,
-    List.isPrefix_le ⟨[3], rfl⟩⟩
+    IsPrefix.of_le_of_le ⟨[3], rfl⟩ h1 h2,
+    isPrefix_le ⟨[3], rfl⟩⟩
 
 /-! ### Nontrivial compressed edge, navigation, and off-hull key collision on `Fin 5`
 

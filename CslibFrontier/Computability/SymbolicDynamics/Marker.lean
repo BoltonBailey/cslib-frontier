@@ -57,7 +57,7 @@ public section
 namespace Cslib.SymbolicDynamics
 
 open Cslib.Combinatorics.Words (IsPrimitive)
-open Cslib.ForMathlib.List (hasPeriod_iff_getElem)
+open Cslib.ForMathlib.List (hasPeriod_iff_getElem append_lt_append_of_lt_of_length_eq)
 
 section WindowPredicates
 
@@ -407,7 +407,7 @@ private theorem exists_unbordered_rotation_of_linearOrder [LinearOrder V] {w : L
   have hyz : y < z := lex_of_append_left h1
   have hlen_yz : y.length = z.length := by
     simp [y, z]
-  have h2 : y ++ x < z ++ x := List.append_lt_append_of_lt_of_length_eq hyz hlen_yz x x
+  have h2 : y ++ x < z ++ x := append_lt_append_of_lt_of_length_eq hyz hlen_yz x x
   have h3 : z ++ x < y ++ x := by
     change List.Lex (· < ·) (z ++ x) (y ++ x)
     rw [hzx, ← hrot_s]

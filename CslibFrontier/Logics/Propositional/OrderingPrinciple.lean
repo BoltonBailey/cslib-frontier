@@ -87,6 +87,8 @@ namespace Cslib.Logic.PL
 
 namespace CNF
 
+open Cslib.ForMathlib.Relation.Acyclic (of_trans_irrefl exists_minimal_mem)
+
 variable {n : ℕ}
 
 /-! ### The wide ordering principle `GT_n` -/
@@ -195,7 +197,7 @@ theorem not_satisfiable_ordering (hn : 1 ≤ n) : ¬ (ordering n).Satisfiable :=
       exact Bool.noConfusion (hjk.2.symm.trans (hasym i j hij.1 hij.2))
     exact ⟨hik, htrans i j k hij.1 hjk.1 hik hij.2 hjk.2⟩⟩
   have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, Finset.mem_univ _⟩
-  obtain ⟨m, -, hm⟩ := (Relation.Acyclic.of_trans_irrefl (r := r)).exists_minimal_mem hne
+  obtain ⟨m, -, hm⟩ := exists_minimal_mem (of_trans_irrefl (r := r)) hne
   obtain ⟨i, him, hi⟩ := hmin m
   exact hm i (Finset.mem_univ i) (.single ⟨him, hi⟩)
 

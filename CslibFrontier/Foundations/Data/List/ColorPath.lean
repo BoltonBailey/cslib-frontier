@@ -20,7 +20,9 @@ For additive colors, the differences along an exact path telescope to its endpoi
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 variable {β : Type*}
 
@@ -86,4 +88,4 @@ theorem sum_sub_eq_of_isChain_colorPairs [AddCommGroup β] {word : List (β × �
     rw [map_cons, sum_cons, ih (by simpa only [cons_append, isChain_cons] using h.2), h.1]
     exact sub_add_sub_cancel' _ _ _
 
-end List
+end Cslib.ForMathlib.List

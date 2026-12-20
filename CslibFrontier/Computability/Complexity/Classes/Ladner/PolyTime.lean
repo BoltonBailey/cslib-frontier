@@ -76,6 +76,8 @@ namespace Cslib.Complexity.Ladner
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal ComputableInPolyTime
 open Cslib.Logic.PL
+open Cslib.ForMathlib.List (courseOfValues)
+open Cslib.ForMathlib.List renaming courseOfValuesVal → covVal
 
 /-! ### Decoding formulas -/
 
@@ -332,10 +334,10 @@ private theorem computableInPolyTime_hstepB :
 theorem computableInPolyTime_Htable :
     ComputableInPolyTime Htable encUnary (encList encUnary) := by
   have hstep : hstepB = Hstep := funext hstepB_eq
-  change ComputableInPolyTime (List.courseOfValues Hstep) encUnary (encList encUnary)
+  change ComputableInPolyTime (courseOfValues Hstep) encUnary (encList encUnary)
   rw [← hstep]
   exact .courseOfValues computableInPolyTime_hstepB .id fun n i hi => by
-    simpa only [encUnary_apply, List.length_replicate, List.courseOfValuesVal, hstep, H, Htable]
+    simpa only [encUnary_apply, List.length_replicate, covVal, hstep, H, Htable]
       using (H_le_self i).trans hi.le
 
 /-- **`H` is polynomial-time** on unary numbers. -/

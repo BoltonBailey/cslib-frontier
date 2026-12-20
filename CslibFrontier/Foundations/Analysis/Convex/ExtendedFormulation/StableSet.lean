@@ -51,6 +51,10 @@ isolated vertices to any `m ≥ 2` using `p = ⌊√(m / 2)⌋` produces a graph
 
 public section
 
+open Cslib.ForMathlib (convexHull_inter_dotProduct_eq extensionComplexity_image_linearMap_le
+  extensionComplexity_inter_dotProduct_eq_le)
+open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
+
 section Defs
 
 variable (K : Type*) [Semiring K] [PartialOrder K]
@@ -371,6 +375,6 @@ theorem HasExtendedFormulation.three_div_two_pow_le_of_stabPolytope
     [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     {m r : ℕ} (hm : 2 ≤ m) (hr : HasExtendedFormulation (stabPolytope K (stabHardGraph m)) r) :
     (3 / 2 : F) ^ Nat.sqrt (m / 2) ≤ r :=
-  hr.three_div_two_pow_le_of_mul_le (three_pow_le_two_pow_mul_extensionComplexity_stabPolytope m hm)
+  three_div_two_pow_le_of_mul_le (three_pow_le_two_pow_mul_extensionComplexity_stabPolytope m hm) hr
 
 end LowerBound

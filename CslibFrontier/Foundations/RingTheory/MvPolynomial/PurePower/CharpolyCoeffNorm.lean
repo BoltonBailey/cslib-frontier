@@ -42,6 +42,8 @@ public section
 
 namespace MvPolynomial.PurePower
 
+open Cslib.ForMathlib.Matrix (sum_charpoly_coeff_le_of_trace_pow)
+
 section ResidueCoeffNorm
 
 open scoped BigOperators
@@ -244,7 +246,7 @@ private theorem sum_multiplicationMatrix_charpoly_le {S : Type*} [CommRing S] {w
   rw [show (D + 1) * (C * V) ^ D =
     (Fintype.card (NormalIndex n (d + 1)) + 1) * (C * V) ^
       Fintype.card (NormalIndex n (d + 1)) by rw [hcard]]
-  refine Matrix.sum_charpoly_coeff_le_of_trace_pow hzero hone hadd hmul hneg hnsmul _
+  refine sum_charpoly_coeff_le_of_trace_pow hzero hone hadd hmul hneg hnsmul _
     (by simpa only [one_mul] using hA) ?_
   intro k hk hkD
   rw [hcard] at hkD

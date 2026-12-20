@@ -47,6 +47,8 @@ namespace Turing.MultiTapePTM.ConfigurationGraph
 
 open MultiTapeNTM.ConfigurationGraph CounterProgram Instr Expr MultiTapeTM
 open Cslib.Turing
+open Cslib.ForMathlib.List (twoBitTable twoBitTable_eq_flatMap length_twoBitTable
+  getD_twoBitTable count_twoBitTable)
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -56,7 +58,7 @@ noncomputable def coinTable (machine : MultiTapePTM k Bool State) (D : ℕ) (w :
     List Bool :=
   let B := radix D w.length
   let N := vertexBound (k := k) B
-  List.twoBitTable N fun u v =>
+  twoBitTable N fun u v =>
     coinCountWithSymbol machine B w.length u v w[queryIndex (k := k) B u]?
 
 variable (machine : MultiTapePTM k Bool State) (D : ℕ) (w : List Bool)
@@ -69,7 +71,7 @@ theorem coinTable_eq_flatMap :
           let c := coinCountWithSymbol machine (radix D w.length) w.length u v
             w[queryIndex (k := k) (radix D w.length) u]?
           [decide (0 < c), decide (1 < c)] := by
-  simpa only [coinTable] using List.twoBitTable_eq_flatMap
+  simpa only [coinTable] using twoBitTable_eq_flatMap
     (vertexBound (k := k) (radix D w.length))
     (fun u v => coinCountWithSymbol machine (radix D w.length) w.length u v
       w[queryIndex (k := k) (radix D w.length) u]?)
@@ -78,7 +80,7 @@ theorem coinTable_eq_flatMap :
 @[simp] theorem length_coinTable :
     (coinTable machine D w).length =
       2 * vertexBound (k := k) (radix D w.length) ^ 2 := by
-  simp only [coinTable, List.length_twoBitTable]
+  simp only [coinTable, length_twoBitTable]
 
 /-- Reading either bit at its ordinary row-major address returns the corresponding threshold. -/
 theorem getD_coinTable
@@ -87,7 +89,7 @@ theorem getD_coinTable
         (2 * (u.val * vertexBound (k := k) (radix D w.length) + v.val) + b.val) false =
       decide (b.val < coinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length) u]?) := by
-  simpa only [coinTable] using List.getD_twoBitTable
+  simpa only [coinTable] using getD_twoBitTable
     (vertexBound (k := k) (radix D w.length))
     (fun u v => coinCountWithSymbol machine (radix D w.length) w.length u v
       w[queryIndex (k := k) (radix D w.length) u]?) u v b
@@ -100,7 +102,7 @@ theorem coinTable_count (u v : Fin (vertexBound (k := k) (radix D w.length))) :
         (2 * (u.val * vertexBound (k := k) (radix D w.length) + v.val) + 1) false).toNat =
       coinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length) u]? := by
-  simpa only [coinTable] using List.count_twoBitTable
+  simpa only [coinTable] using count_twoBitTable
     (vertexBound (k := k) (radix D w.length))
     (fun u v => coinCountWithSymbol machine (radix D w.length) w.length u v
       w[queryIndex (k := k) (radix D w.length) u]?) u v (coinCountWithSymbol_le_two ..)

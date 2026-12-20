@@ -31,6 +31,8 @@ public section
 
 namespace Cslib.Complexity.CSP.OrderedBoundary
 
+open Cslib.ForMathlib.Nat (blockMove blockMove_eq_finAddFlip)
+
 /-- Map a dart index inside the boundary probe window using `shift`, preserving its side bit.
 Body-prefix and out-of-window indices remain fixed. -/
 @[expose] def boundaryIndexMap (M N : ℕ) (shift : ℕ → ℕ) (i : ℕ) : ℕ :=
@@ -61,10 +63,10 @@ or entry-bound premise is used. Short boundaries retain the exact original certi
 
 private theorem blockMove_up_slot (M N : ℕ) (hN : 1 < N) (j : Fin N)
     (bit : ℕ) (hbit : bit < 2) :
-    Nat.blockMove (2 * M) (2 * (N - 1)) 2 (2 * (M + j.val) + bit) =
+    blockMove (2 * M) (2 * (N - 1)) 2 (2 * (M + j.val) + bit) =
       2 * (M + ((j.val + 1) % N)) + bit := by
   let k : Fin (2 * (N - 1) + 2) := ⟨2 * j.val + bit, by have := j.isLt; omega⟩
-  rw [show 2 * (M + j.val) + bit = 2 * M + k.val by dsimp [k]; omega, Nat.blockMove_eq_finAddFlip]
+  rw [show 2 * (M + j.val) + bit = 2 * M + k.val by dsimp [k]; omega, blockMove_eq_finAddFlip]
   by_cases hj : j.val + 1 = N
   · rw [finAddFlip_apply_mk_right (by dsimp [k]; omega) k.isLt, hj, Nat.mod_self]
     change 2 * M + (k.val - 2 * (N - 1)) = _
@@ -79,10 +81,10 @@ private theorem blockMove_up_slot (M N : ℕ) (hN : 1 < N) (j : Fin N)
 
 private theorem blockMove_down_slot (M N : ℕ) (hN : 1 < N) (j : Fin N)
     (bit : ℕ) (hbit : bit < 2) :
-    Nat.blockMove (2 * M) 2 (2 * (N - 1)) (2 * (M + j.val) + bit) =
+    blockMove (2 * M) 2 (2 * (N - 1)) (2 * (M + j.val) + bit) =
       2 * (M + ((j.val + N - 1) % N)) + bit := by
   let k : Fin (2 + 2 * (N - 1)) := ⟨2 * j.val + bit, by have := j.isLt; omega⟩
-  rw [show 2 * (M + j.val) + bit = 2 * M + k.val by dsimp [k]; omega, Nat.blockMove_eq_finAddFlip]
+  rw [show 2 * (M + j.val) + bit = 2 * M + k.val by dsimp [k]; omega, blockMove_eq_finAddFlip]
   by_cases hj : j.val = 0
   · have hcut : k.val < 2 := by dsimp [k]; omega
     rw [finAddFlip_apply_mk_left hcut, hj, Nat.zero_add,
@@ -97,9 +99,9 @@ private theorem blockMove_down_slot (M N : ℕ) (hN : 1 < N) (j : Fin N)
     dsimp [k]; omega
 
 private theorem blockMove_window (M N : ℕ) (hN : 1 < N) (i : ℕ) :
-    Nat.blockMove (2 * M) (2 * (N - 1)) 2 i =
+    blockMove (2 * M) (2 * (N - 1)) 2 i =
       boundaryIndexMap M N (fun j => (j + 1) % N) i ∧
-    Nat.blockMove (2 * M) 2 (2 * (N - 1)) i =
+    blockMove (2 * M) 2 (2 * (N - 1)) i =
       boundaryIndexMap M N (fun j => (j + N - 1) % N) i := by
   by_cases hw : 2 * M ≤ i ∧ i < 2 * (M + N)
   · let j : Fin N := ⟨i / 2 - M, by omega⟩
@@ -112,15 +114,15 @@ private theorem blockMove_window (M N : ℕ) (hN : 1 < N) (i : ℕ) :
     simp only [boundaryIndexMap, ite_eq_left hw]
     constructor
     · calc
-        _ = Nat.blockMove (2 * M) (2 * (N - 1)) 2
+        _ = blockMove (2 * M) (2 * (N - 1)) 2
             (2 * (M + j.val) + bit) := congrArg _ he.symm
         _ = _ := blockMove_up_slot M N hN j bit hb
     · calc
-        _ = Nat.blockMove (2 * M) 2 (2 * (N - 1))
+        _ = blockMove (2 * M) 2 (2 * (N - 1))
             (2 * (M + j.val) + bit) := congrArg _ he.symm
         _ = _ := blockMove_down_slot M N hN j bit hb
   · simp only [boundaryIndexMap, ite_eq_right hw]
-    constructor <;> unfold Nat.blockMove <;> split_ifs <;> omega
+    constructor <;> unfold blockMove <;> split_ifs <;> omega
 
 /-- Execute one RIGHT boundary-word rotation by exchanging the first two-dart probe
 block with the rest. The reciprocal block move supplies lookup. Short boundaries retain
@@ -129,8 +131,8 @@ all original data; missing lookups use the forward image of zero, not an assumed
     Graph.RotationCertificate :=
   if N ≤ 1 then c else
     Graph.RotationCertificate.reindex c (2 * (M + N))
-      (Nat.blockMove (2 * M) 2 (2 * (N - 1)))
-      (Nat.blockMove (2 * M) (2 * (N - 1)) 2)
+      (blockMove (2 * M) 2 (2 * (N - 1)))
+      (blockMove (2 * M) (2 * (N - 1)) 2)
 
 /-- The complete RIGHT program uses the same probe-window function as LEFT, with the
 predecessor and successor interchanged. This equality holds for arbitrary raw tables. -/

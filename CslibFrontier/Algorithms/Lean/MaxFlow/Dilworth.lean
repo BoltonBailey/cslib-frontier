@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.FinsetCard
 
 *Dilworth's decomposition theorem* ([Dilworth1950]; [Schrijver2017], Theorem 7.6): in a finite
 poset, the maximum size of an antichain equals the minimum number of chains covering it. The dual
-statement, Mirsky's theorem, is `exists_isChain_and_antichain_coloring`.
+statement, Mirsky's theorem, is `Cslib.ForMathlib.exists_isChain_and_antichain_coloring`.
 
 This file follows the bipartite-matching proof usually credited to Fulkerson ([Fulkerson1956]).
 Join a left copy of `x` to a right copy of `y` whenever `x < y` (`ltGraph`, a graph on `α × α` in
@@ -35,7 +35,7 @@ the sense of `IsMatching`). Then:
 
 König's theorem (`exists_maxMatching_eq_minVertexCover`) supplies `M` and `C` with `|M| = |C|`,
 which gives an antichain `A` and a covering by `|A|` chains. Weak duality
-(`IsAntichain.card_le_of_isChain_fibre`) makes both optimal.
+(`Cslib.ForMathlib.IsAntichain.card_le_of_isChain_fibre`) makes both optimal.
 
 Chains and antichains are Mathlib's `IsChain (· ≤ ·)` and `IsAntichain (· ≤ ·)`. A covering by `k`
 chains is a colouring `α → Fin k` whose fibres are chains. The results are for finite posets only.
@@ -69,6 +69,8 @@ The executable version, through Hopcroft–Karp, is `Cslib.Algorithms.Lean.MaxFl
 public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
+
+open Cslib.ForMathlib.IsAntichain (card_le_of_isChain_fibre)
 
 variable {α γ : Type*}
 
@@ -265,7 +267,7 @@ theorem exists_chain_coloring_iff {k : ℕ} :
       ∀ A : Finset α, IsAntichain (· ≤ ·) (A : Set α) → A.card ≤ k := by
   constructor
   · rintro ⟨f, hf⟩ A hA
-    simpa using hA.card_le_of_isChain_fibre hf
+    simpa using card_le_of_isChain_fibre hA hf
   · intro hk
     obtain ⟨A, f, hA, hf⟩ := exists_isAntichain_and_chain_coloring (α := α)
     exact ⟨fun x => Fin.castLE (hk A hA) (f x),

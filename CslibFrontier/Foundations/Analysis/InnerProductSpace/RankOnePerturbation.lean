@@ -25,10 +25,12 @@ on that line. Together these statements support integer matrix-power recovery al
 
 ## Main results
 
-* `LinearMap.IsSymmetric.exists_power_growth`: a finite search finds a nonzero growing iterate.
-* `exists_sign_norm_sub_sq_le`: unit-vector approximation from approximation by a scalar multiple.
-* `exists_sign_normalize_sub_sq_le_of_growth`: a growing vector with a small rank-one residual
-  approximates the planted direction, up to sign.
+* `Cslib.ForMathlib.LinearMap.IsSymmetric.exists_power_growth`: a finite search finds a nonzero
+  growing iterate.
+* `Cslib.ForMathlib.exists_sign_norm_sub_sq_le`: unit-vector approximation from approximation by a
+  scalar multiple.
+* `Cslib.ForMathlib.exists_sign_normalize_sub_sq_le_of_growth`: a growing vector with a small
+  rank-one residual approximates the planted direction, up to sign.
 
 These are elementary auxiliary estimates for integer matrix-power recovery algorithms.
 -/
@@ -38,7 +40,11 @@ public section
 open Finset Module
 open scoped RealInnerProductSpace
 
+namespace Cslib.ForMathlib
+
 namespace LinearMap
+
+open _root_.LinearMap
 
 variable {E ι : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [Fintype ι]
@@ -91,7 +97,7 @@ theorem IsSymmetric.exists_power_growth [FiniteDimensional ℝ E]
     exact hgain
   have hlower := hpositive.pow_le_re_trace_pow hv (by positivity : 0 ≤ 2 * c)
     hquadratic (Fintype.card ι + 1)
-  simp only [RCLike.re_to_real, hT.trace_sq_pow_eq_sum_norm_sq b] at hlower
+  simp only [RCLike.re_to_real, IsSymmetric.trace_sq_pow_eq_sum_norm_sq hT b] at hlower
   have hupper : (∑ i, ‖(T ^ (Fintype.card ι + 1)) (b i)‖ ^ 2) ≤
       (Fintype.card ι : ℝ) * c ^ (Fintype.card ι + 1) := by
     calc (∑ i, ‖(T ^ (Fintype.card ι + 1)) (b i)‖ ^ 2)
@@ -183,6 +189,8 @@ theorem exists_sign_normalize_sub_sq_le_of_growth {y z v : E}
 
 namespace LinearMap
 
+open _root_.LinearMap
+
 /-- A perturbation of size at most `k / 16` of a unit rank-one signal has enough growth in the
 signal direction for `IsSymmetric.exists_power_growth` with threshold `k² / 4`. -/
 theorem half_sq_le_norm_apply_sq {T : E →ₗ[ℝ] E} {v : E} (hv : ‖v‖ = 1)
@@ -207,8 +215,10 @@ theorem IsSymmetric.exists_power_growth_of_sub_smul_le [FiniteDimensional ℝ E]
     ∃ i : ι, ∃ s < Fintype.card ι + 1,
       (T ^ (s + 1)) (b i) ≠ 0 ∧
         k ^ 2 * ‖(T ^ s) (b i)‖ ^ 2 ≤ 4 * ‖(T ^ (s + 1)) (b i)‖ ^ 2 := by
-  obtain ⟨i, s, hs, hz, hgrowth⟩ := hT.exists_power_growth b hv
+  obtain ⟨i, s, hs, hz, hgrowth⟩ := IsSymmetric.exists_power_growth hT b hv
     (by positivity : 0 < k ^ 2 / 4) (half_sq_le_norm_apply_sq hv hk herror)
   exact ⟨i, s, hs, hz, by nlinarith [hgrowth]⟩
 
 end LinearMap
+
+end Cslib.ForMathlib

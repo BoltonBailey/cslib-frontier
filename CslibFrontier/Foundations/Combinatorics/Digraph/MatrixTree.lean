@@ -19,19 +19,20 @@ weighted digraph on a finite vertex type `V`, and let `r : V`. The *reduced Lapl
 submatrix of the out-degree Laplacian `Matrix.laplacian A = diagonal (fun u => ∑ v, A u v) - A` on
 the rows and columns of the vertices other than `r`. Its determinant is the sum, over the spanning
 in-arborescences `T` rooted at `r`, of the product of the weights `A v w` of the arcs `v → w` of
-`T` (`Digraph.det_laplacian_submatrix_eq_finsum_isInArborescence`). This is Tutte's directed
-matrix-tree theorem [Tutte1948]. A spanning in-arborescence rooted at `r` is a digraph on all of
-`V` in which `r` has no outgoing arc, every other vertex has exactly one outgoing arc, and every
-vertex reaches `r` along arcs (`Digraph.IsInArborescence`, defined with its parent-function
-description in `CslibFrontier.Foundations.Combinatorics.Digraph.Arborescence`). Its arcs point
-towards the root.
+`T` (`Cslib.ForMathlib.Digraph.det_laplacian_submatrix_eq_finsum_isInArborescence`). This is
+Tutte's directed matrix-tree theorem [Tutte1948]. A spanning in-arborescence rooted at `r` is a
+digraph on all of `V` in which `r` has no outgoing arc, every other vertex has exactly one outgoing
+arc, and every vertex reaches `r` along arcs (`Digraph.IsInArborescence`, defined with its
+parent-function description in `CslibFrontier.Foundations.Combinatorics.Digraph.Arborescence`). Its
+arcs point towards the root.
 
 For a digraph `G` with adjacency matrix `Cslib.ForMathlib.Digraph.adjMatrix R G`, the reduced
 Laplacian is the out-degree matrix minus the adjacency matrix with the row and column of `r`
 deleted, and its determinant is the number of spanning in-arborescences `T ≤ G` rooted at `r`
-(`Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`). Out-arborescences,
-whose arcs point away from the root, are counted by applying these results to the transposed
-weight matrix `Aᵀ`, which reverses every arc. The diagonal of `A` (loops) never contributes.
+(`Cslib.ForMathlib.Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`).
+Out-arborescences, whose arcs point away from the root, are counted by applying these results to
+the transposed weight matrix `Aᵀ`, which reverses every arc. The diagonal of `A` (loops) never
+contributes.
 
 The proof expands the determinant multilinearly along its rows. Row `v` of the reduced Laplacian
 is `∑ u, A v u • (e_v - e_u)`, where `e_r` is read as `0`. The determinant is therefore the sum,
@@ -48,15 +49,15 @@ functions that reach `r` correspond to the in-arborescences rooted at `r`, by `T
 
 ## Main results
 
-* `Digraph.det_laplacian_submatrix_eq_finsum_isInArborescence`: **the directed matrix-tree
-  theorem**, weighted form.
-* `Digraph.det_laplacian_submatrix_eq_finsum_reachable`: the same, as a sum over parent
-  functions.
-* `Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`: the directed
-  matrix-tree theorem, counting form.
-* `Digraph.finsum_isInArborescence_eq_of_balanced`,
-  `Digraph.natCard_isInArborescence_eq_of_balanced`: root independence of the arborescence weight
-  sum and count on balanced digraphs.
+* `Cslib.ForMathlib.Digraph.det_laplacian_submatrix_eq_finsum_isInArborescence`: **the directed
+  matrix-tree theorem**, weighted form.
+* `Cslib.ForMathlib.Digraph.det_laplacian_submatrix_eq_finsum_reachable`: the same, as a sum over
+  parent functions.
+* `Cslib.ForMathlib.Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`: the
+  directed matrix-tree theorem, counting form.
+* `Cslib.ForMathlib.Digraph.finsum_isInArborescence_eq_of_balanced`,
+  `Cslib.ForMathlib.Digraph.natCard_isInArborescence_eq_of_balanced`: root independence of the
+  arborescence weight sum and count on balanced digraphs.
 
 ## References
 
@@ -73,6 +74,8 @@ open Matrix
 
 namespace Cslib.ForMathlib.Digraph
 
+open _root_.Digraph
+
 variable {V : Type*}
 
 variable (R : Type*) [Zero R] [One R] in
@@ -86,14 +89,6 @@ def adjMatrix (G : Digraph V) [DecidableRel G.Adj] : Matrix V V R :=
 theorem adjMatrix_apply {R : Type*} [Zero R] [One R] (G : Digraph V) [DecidableRel G.Adj]
     (v w : V) : adjMatrix R G v w = if G.Adj v w then 1 else 0 := by
   rw [adjMatrix, Matrix.of_apply]
-
-end Cslib.ForMathlib.Digraph
-
-namespace Digraph
-
-open Cslib.ForMathlib.Digraph
-
-variable {V : Type*}
 
 /-! ### Parent functions -/
 
@@ -371,4 +366,4 @@ theorem natCard_isInArborescence_eq_of_balanced (G : Digraph V) [DecidableRel G.
 
 end Det
 
-end Digraph
+end Cslib.ForMathlib.Digraph

@@ -51,6 +51,9 @@ to base `3 / 2`).
 
 public section
 
+open Cslib.ForMathlib (extensionComplexity_eq_of_linearMaps)
+open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
+
 section Defs
 
 variable (K : Type*) [Semiring K] [PartialOrder K]
@@ -282,6 +285,6 @@ theorem HasExtendedFormulation.three_div_two_pow_le_of_cutPolytope
     {F : Type*} [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     {r : ℕ} (hr : HasExtendedFormulation (cutPolytope K V) r) :
     (3 / 2 : F) ^ (Fintype.card V - 1) ≤ r :=
-  hr.three_div_two_pow_le_of_mul_le (three_pow_le_two_pow_mul_extensionComplexity_cutPolytope V hV)
+  three_div_two_pow_le_of_mul_le (three_pow_le_two_pow_mul_extensionComplexity_cutPolytope V hV) hr
 
 end LowerBound

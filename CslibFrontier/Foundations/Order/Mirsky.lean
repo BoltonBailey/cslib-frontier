@@ -19,7 +19,8 @@ import Mathlib.Data.Fintype.Lattice
 A *colouring* `f : α → ι` with antichain fibres (each `f ⁻¹' {i}` is an antichain) is a covering of
 `α` by antichains indexed by `ι`; one with chain fibres is a covering by chains. A chain meets each
 antichain at most once and vice versa, which gives weak duality in both directions
-(`IsChain.card_le_of_isAntichain_fibre`, `IsAntichain.card_le_of_isChain_fibre`).
+(`Cslib.ForMathlib.IsChain.card_le_of_isAntichain_fibre`,
+`Cslib.ForMathlib.IsAntichain.card_le_of_isChain_fibre`).
 
 *Mirsky's theorem* ([Mirsky1971]; [Schrijver2017], Theorem 7.5) is the strong duality for chains:
 in a finite poset, the maximum size of a chain equals the minimum number of antichains covering it.
@@ -34,14 +35,16 @@ are `Finset`s. Mirsky's theorem is stated for every finite partial order, includ
 
 ## Main results
 
-* `IsChain.injOn_of_isAntichain_fibre`, `IsAntichain.injOn_of_isChain_fibre`: a colouring is
-  injective on a chain if its fibres are antichains, and on an antichain if its fibres are chains.
-* `IsChain.card_le_of_isAntichain_fibre`, `IsAntichain.card_le_of_isChain_fibre`: weak duality.
-* `Order.height_lt_top_of_finite`: in a finite preorder every height is finite.
-* `exists_isChain_and_antichain_coloring`: **Mirsky's theorem**, a chain `C` and a covering by
-  `|C|` antichains.
-* `exists_antichain_coloring_iff`: **Mirsky's theorem**, min–max form: `α` is covered by `k`
-  antichains if and only if every chain has at most `k` elements.
+* `Cslib.ForMathlib.IsChain.injOn_of_isAntichain_fibre`,
+  `Cslib.ForMathlib.IsAntichain.injOn_of_isChain_fibre`: a colouring is injective on a chain if
+  its fibres are antichains, and on an antichain if its fibres are chains.
+* `Cslib.ForMathlib.IsChain.card_le_of_isAntichain_fibre`,
+  `Cslib.ForMathlib.IsAntichain.card_le_of_isChain_fibre`: weak duality.
+* `Cslib.ForMathlib.Order.height_lt_top_of_finite`: in a finite preorder every height is finite.
+* `Cslib.ForMathlib.exists_isChain_and_antichain_coloring`: **Mirsky's theorem**, a chain `C` and
+  a covering by `|C|` antichains.
+* `Cslib.ForMathlib.exists_antichain_coloring_iff`: **Mirsky's theorem**, min–max form: `α` is
+  covered by `k` antichains if and only if every chain has at most `k` elements.
 
 ## References
 
@@ -50,6 +53,8 @@ are `Finset`s. Mirsky's theorem is stated for every finite partial order, includ
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 variable {α ι : Type*}
 
@@ -74,7 +79,7 @@ theorem IsChain.card_le_of_isAntichain_fibre [Fintype ι] {t : Finset α}
     t.card ≤ Fintype.card ι := by
   classical
   exact Finset.card_le_card_of_injOn f (fun _ _ => Finset.mem_coe.mpr (Finset.mem_univ _))
-    (ht.injOn_of_isAntichain_fibre hf)
+    (IsChain.injOn_of_isAntichain_fibre ht hf)
 
 /-- **Weak duality for antichains** ([Schrijver2017], display (17)): a finite antichain has at
 most as many elements as there are colours in any colouring with chain fibres. -/
@@ -83,16 +88,16 @@ theorem IsAntichain.card_le_of_isChain_fibre [Fintype ι] {t : Finset α}
     t.card ≤ Fintype.card ι := by
   classical
   exact Finset.card_le_card_of_injOn f (fun _ _ => Finset.mem_coe.mpr (Finset.mem_univ _))
-    (ht.injOn_of_isChain_fibre hf)
+    (IsAntichain.injOn_of_isChain_fibre ht hf)
 
 end WeakDuality
 
 /-- In a finite preorder every element has finite height: a strictly increasing series has fewer
 than `Fintype.card β` steps. -/
 theorem Order.height_lt_top_of_finite {β : Type*} [Preorder β] [Finite β] (a : β) :
-    Order.height a < ⊤ := by
+    _root_.Order.height a < ⊤ := by
   cases nonempty_fintype β
-  exact lt_of_le_of_lt (Order.height_le fun p _ => (by exact_mod_cast p.length_lt_card.le))
+  exact lt_of_le_of_lt (_root_.Order.height_le fun p _ => (by exact_mod_cast p.length_lt_card.le))
     (ENat.natCast_lt_top (Fintype.card β))
 
 section Mirsky
@@ -108,17 +113,17 @@ theorem exists_isChain_and_antichain_coloring :
       IsChain (· ≤ ·) (C : Set α) ∧ ∀ i, IsAntichain (· ≤ ·) (f ⁻¹' {i}) := by
   classical
   cases nonempty_fintype α
-  let h : α → ℕ := fun a => (Order.height a).toNat
-  have hh : ∀ a, (h a : ℕ∞) = Order.height a := fun a =>
+  let h : α → ℕ := fun a => (_root_.Order.height a).toNat
+  have hh : ∀ a, (h a : ℕ∞) = _root_.Order.height a := fun a =>
     ENat.natCast_toNat (Order.height_lt_top_of_finite a).ne
   have hmono : ∀ {a b : α}, a < b → h a < h b := fun {a b} hab => by
-    have := Order.height_strictMono hab (Order.height_lt_top_of_finite a)
+    have := _root_.Order.height_strictMono hab (Order.height_lt_top_of_finite a)
     rw [← hh a, ← hh b] at this
     exact_mod_cast this
   rcases isEmpty_or_nonempty α with _ | hne
   · exact ⟨∅, isEmptyElim, by simp only [Finset.coe_empty, IsChain.empty], fun _ => isEmptyElim⟩
   · obtain ⟨a, ha⟩ := Finite.exists_max h
-    obtain ⟨p, -, hp⟩ := Order.exists_series_of_height_eq_coe a (hh a).symm
+    obtain ⟨p, -, hp⟩ := _root_.Order.exists_series_of_height_eq_coe a (hh a).symm
     let C : Finset α := Finset.univ.image p
     have hC : C.card = h a + 1 := by
       rw [Finset.card_image_of_injective _ p.strictMono.injective, Finset.card_univ,
@@ -137,9 +142,11 @@ theorem exists_antichain_coloring_iff {k : ℕ} :
     (∃ f : α → Fin k, ∀ i, IsAntichain (· ≤ ·) (f ⁻¹' {i})) ↔
       ∀ C : Finset α, IsChain (· ≤ ·) (C : Set α) → C.card ≤ k := by
   refine ⟨fun ⟨f, hf⟩ C hC => by
-      simpa only [Fintype.card_fin] using hC.card_le_of_isAntichain_fibre hf, fun hk => ?_⟩
+      simpa only [Fintype.card_fin] using IsChain.card_le_of_isAntichain_fibre hC hf, fun hk => ?_⟩
   obtain ⟨C, f, hC, hf⟩ := exists_isChain_and_antichain_coloring (α := α)
   exact ⟨fun x => Fin.castLE (hk C hC) (f x), fun _ _ hx _ hy =>
     hf _ rfl (Fin.castLE_injective _ (hy.trans hx.symm))⟩
 
 end Mirsky
+
+end Cslib.ForMathlib

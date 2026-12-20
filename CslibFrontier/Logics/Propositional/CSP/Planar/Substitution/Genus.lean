@@ -288,7 +288,7 @@ private theorem isChain_variableBlock_colors
   refine ⟨Ps (incidenceDart q false), ?_⟩
   unfold variableBlock
   rw [CSP.map_occurrences, ← hstart, List.map_flatMap]
-  apply List.isChain_colorPairs_flatMap
+  apply Cslib.ForMathlib.List.isChain_colorPairs_flatMap
     (RotationCertificate.cycleWord c (incidenceDart q false).index)
     (fun j => (incidenceBlock (fun r => (gadgets r).template)
       (fun r => freeBoundaryBlocks (gadgets r) (witnesses r)) F j).map

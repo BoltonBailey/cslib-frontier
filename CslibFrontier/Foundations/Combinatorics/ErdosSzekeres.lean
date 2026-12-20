@@ -23,7 +23,8 @@ increasing.
 The proof is the standard reduction to Mirsky's theorem: order the positions by
 `i ≤ j ∧ f i ≤ f j`. Its chains are monotone subsequences and its antichains are strictly
 decreasing subsequences. If every chain has at most `r` elements, Mirsky's theorem
-(`exists_antichain_coloring_iff`) covers the `n > r * s` positions by `r` antichains, and the
+(`Cslib.ForMathlib.exists_antichain_coloring_iff`) covers the `n > r * s` positions by `r`
+antichains, and the
 pigeonhole principle puts more than `s` of them in one antichain.
 
 Subsequences are `Finset (Fin n)`s of positions. Mathlib's archive has the injective case as

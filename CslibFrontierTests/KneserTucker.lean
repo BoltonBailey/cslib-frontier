@@ -11,19 +11,21 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib.SimpleGraph (kneserGraph kneserGraph_adj kneserGraph_colorable)
+
 /-! ### Kneser adjacency / irreflexivity boundaries and octahedral Tucker / Ky Fan witnesses -/
 
 -- Concrete edge in Petersen graph `KG(5, 2)` and `k = 0` irreflexivity boundary `∅ ∉ Adj ∅`.
 example :
-    (SimpleGraph.kneserGraph 5 2).Adj
+    (kneserGraph 5 2).Adj
       ⟨{(0 : Fin 5), 1}, by decide⟩ ⟨{(2 : Fin 5), 3}, by decide⟩ ∧
-    ¬ (SimpleGraph.kneserGraph 3 0).Adj ⟨∅, rfl⟩ ⟨∅, rfl⟩ := by
-  rw [SimpleGraph.kneserGraph_adj, SimpleGraph.kneserGraph_adj]
+    ¬ (kneserGraph 3 0).Adj ⟨∅, rfl⟩ ⟨∅, rfl⟩ := by
+  rw [kneserGraph_adj, kneserGraph_adj]
   exact ⟨by decide, by simp⟩
 
 -- Concrete `k = 0` boundary witness: `KG(0, 0)` is `2`-colorable via `kneserGraph_colorable`.
-example : (SimpleGraph.kneserGraph 0 0).Colorable 2 :=
-  SimpleGraph.kneserGraph_colorable (by decide)
+example : (kneserGraph 0 0).Colorable 2 :=
+  kneserGraph_colorable (by decide)
 
 -- Concrete `n = 2, s = 1` octahedral Tucker non-vacuity witness.
 example :

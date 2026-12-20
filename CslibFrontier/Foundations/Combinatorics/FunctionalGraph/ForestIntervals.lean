@@ -22,7 +22,8 @@ is reached from `x` before cycle entry (`∃ t ≤ transientDepth f x, f^[t] x =
 `forestPath f y` is a prefix of `forestPath f x` (`forestPath_prefix`).
 
 Under the lexicographic order on root-to-vertex paths, the extensions of any prefix form an
-order-convex interval (`List.IsPrefix.of_le_of_le`). Ranking the `|α|` root paths (`forestRank`) and
+order-convex interval (`Cslib.ForMathlib.List.IsPrefix.of_le_of_le`). Ranking the `|α|` root paths
+(`forestRank`) and
 taking the maximum descendant rank (`forestUpper`) therefore assigns two labels in
 `Fin (Nat.card α)` to every state such that ancestry before cycle entry is equivalent to interval
 containment (`forest_interval_spec`, `exists_forest_intervals`).
@@ -142,6 +143,8 @@ end
 
 section Labels
 
+open Cslib.ForMathlib.List (isPrefix_le IsPrefix.of_le_of_le)
+
 variable [Fintype α] [LinearOrder α]
 
 /-- The rank of the root path in the lexicographic order of all root paths. -/
@@ -189,9 +192,9 @@ theorem forest_interval_spec (x y : α) :
       ((forestDescendantRanks f y).max'_mem (forestDescendantRanks_nonempty f y))
     change forestRank f z = forestUpper f y at he
     rw [← he] at hhi
-    exact hz.of_le_of_le ((forestRank_le f y x).mp hlo) ((forestRank_le f x z).mp hhi)
+    exact IsPrefix.of_le_of_le hz ((forestRank_le f y x).mp hlo) ((forestRank_le f x z).mp hhi)
   · intro hp
-    refine ⟨(forestRank_le f y x).mpr (List.isPrefix_le hp), ?_⟩
+    refine ⟨(forestRank_le f y x).mpr (isPrefix_le hp), ?_⟩
     exact (forestDescendantRanks f y).le_max' _
       ((mem_forestDescendantRanks f y _).mpr ⟨x, hp, rfl⟩)
 

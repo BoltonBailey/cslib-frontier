@@ -21,17 +21,17 @@ inputs in the order of the columns, takes the component of top degree, and appli
 on `K^k ⊗ K^h`. In the basis of wedge monomials `⋀_{e : x_{le} = 1} (c_l ⊗ e_e)`, indexed by words
 `x_{l ·} ∈ {0, 1}^h`, it is the determinant of the vectors `c_l ⊗ e_e` over the occupied positions
 `(l, e)`, listed in the order of the columns and, within a column, of the copies, and `0` unless
-there are `h k` of them. `Matrix.exteriorForm` is this coordinate formula, with the determinant in
-the basis of `K^k ⊗ K^h` listed copy by copy as the volume form; any other volume form is a nonzero
-multiple of it. It is not built from Mathlib's `ExteriorAlgebra`. For `h = 1` it is the minor
-table (`Matrix.minorTable`).
+there are `h k` of them. `Cslib.ForMathlib.Matrix.exteriorForm` is this coordinate formula, with
+the determinant in the basis of `K^k ⊗ K^h` listed copy by copy as the volume form; any other
+volume form is a nonzero multiple of it. It is not built from Mathlib's `ExteriorAlgebra`. For
+`h = 1` it is the minor table (`Matrix.minorTable`).
 
 **Regrouping by copies.** Listing the occupied positions copy by copy makes the matrix block
 diagonal, with the minors of `C` on the columns of each copy as blocks. Listing them back in column
 order costs `-1` for each pair of positions listed the other way round: a position of an earlier
 column and a later copy before one of a later column and an earlier copy
-(`Matrix.exteriorForm_eq_neg_one_pow_mul_prod`). So the exterior form is a sign times the product
-of the `h` minor tables of the copies.
+(`Cslib.ForMathlib.Matrix.exteriorForm_eq_neg_one_pow_mul_prod`). So the exterior form is a sign
+times the product of the `h` minor tables of the copies.
 
 **The sign, site by site.** When the `d * a` columns are `d` sites of `a` slots each, the slot
 `j` of the site `i` being the column `finProdFinEquiv (i, j) = j + a i`, the pairs listed the other
@@ -41,7 +41,7 @@ way round are those within a site, and those across two sites, which count
 sign for each site, from its own word, times a sign of the parities of the blocks: `-1` for each
 inversion of the `d × h` table of parities, the same `Cslib.Circuits.copyInversions` applied to
 `Cslib.Circuits.siteParity x` (`Cslib.Circuits.neg_one_pow_copyInversions`,
-`Matrix.exteriorForm_eq_sites`).
+`Cslib.ForMathlib.Matrix.exteriorForm_eq_sites`).
 
 This is the algebraic identity in the proof of the parity correction
 [Anonymous, Lemma 15][Anonymous2026MonotoneCNF]. The price inequality of Lemma 15 is not
@@ -49,7 +49,7 @@ formalized here; it remains open in #8623.
 
 ## Main definitions
 
-* `Matrix.exteriorForm`: the exterior form `Ω_h(C)` on the wedge monomials.
+* `Cslib.ForMathlib.Matrix.exteriorForm`: the exterior form `Ω_h(C)` on the wedge monomials.
 * `Cslib.Circuits.copyInversions`: the pairs of occupied positions listed in opposite orders by
   the columns and by the copies.
 * `Cslib.Circuits.siteWord`, `Cslib.Circuits.blockCount`, `Cslib.Circuits.siteParity`: the word,
@@ -57,11 +57,11 @@ formalized here; it remains open in #8623.
 
 ## Main results
 
-* `Matrix.exteriorForm_eq_neg_one_pow_mul_prod`: the exterior form is `±` the product of the minor
-  tables of the copies.
+* `Cslib.ForMathlib.Matrix.exteriorForm_eq_neg_one_pow_mul_prod`: the exterior form is `±` the
+  product of the minor tables of the copies.
 * `Cslib.Circuits.card_copyInversions_eq`: the inversions, within sites and across sites.
-* `Cslib.Circuits.neg_one_pow_copyInversions`, `Matrix.exteriorForm_eq_sites`: the sign is a sign
-  for each site times a sign of the parities.
+* `Cslib.Circuits.neg_one_pow_copyInversions`, `Cslib.ForMathlib.Matrix.exteriorForm_eq_sites`:
+  the sign is a sign for each site times a sign of the parities.
 
 ## References
 
@@ -99,9 +99,9 @@ earlier column and a later copy. -/
 
 end Cslib.Circuits
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Cslib.Circuits Cslib.ForMathlib.Finset Cslib.ForMathlib.Matrix
+open Cslib.Circuits Cslib.ForMathlib.Finset _root_.Matrix
 
 variable {K : Type*} [Field K] {k n h : ℕ}
 
@@ -131,7 +131,7 @@ the copies, with the coordinates listed copy by copy, and `0` unless there are `
 noncomputable def exteriorForm (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
     (x : Fin n → Fin h → Bool) : K :=
   if hx : (occupied x).card = h * k then
-    (Matrix.of fun i j =>
+    (of fun i j =>
       tensorCol C (Cslib.ForMathlib.Finset.enumBy slotKey (occupied x) hx j : Fin n × Fin h) i).det
   else 0
 
@@ -142,7 +142,7 @@ private theorem card_occupied_by_column (x : Fin n → Fin h → Bool) :
 /-- Outside top degree the exterior form vanishes. -/
 theorem exteriorForm_eq_zero_of_degree (C : Matrix (Fin k) (Fin n) K)
     (x : Fin n → Fin h → Bool) (hd : ∑ i, (univ.filter fun e => x i e).card ≠ h * k) :
-    C.exteriorForm h x = 0 := by
+    exteriorForm C h x = 0 := by
   rw [exteriorForm, dite_eq_right (by rwa [card_occupied_by_column])]
 
 /-- In top degree, any column-major, strictly increasing enumeration of the occupied positions
@@ -151,7 +151,7 @@ theorem exteriorForm_eq_det_of_strictMono (C : Matrix (Fin k) (Fin n) K)
     (x : Fin n → Fin h → Bool) (hd : ∑ i, (univ.filter fun e => x i e).card = h * k)
     (f : Fin (h * k) → Fin n × Fin h) (hf : ∀ i, x (f i).1 (f i).2 = true)
     (hmono : ∀ i j, i < j → (f i).1 < (f j).1 ∨ (f i).1 = (f j).1 ∧ (f i).2 < (f j).2) :
-    C.exteriorForm h x = (Matrix.of fun r j =>
+    exteriorForm C h x = (of fun r j =>
       if (f j).2 = (finProdFinEquiv.symm r).1 then C (finProdFinEquiv.symm r).2 (f j).1
       else 0).det := by
   have hc := (card_occupied_by_column x).trans hd
@@ -161,7 +161,7 @@ theorem exteriorForm_eq_det_of_strictMono (C : Matrix (Fin k) (Fin n) K)
   have he := Cslib.ForMathlib.Finset.enumBy_eq_of_strictMono slotKey (occupied x) hc f
     (fun i => mem_filter.mpr ⟨mem_univ _, hf i⟩)
     (fun i j hij => (finProdFinEquiv_lt_iff _ _).2 (hmono i j hij)) j
-  simp only [Matrix.of_apply, he, tensorCol]
+  simp only [of_apply, he, tensorCol]
 
 /-! ### Regrouping by copies -/
 
@@ -211,7 +211,7 @@ private theorem copyCols_mem (x : Fin n → Fin h → Bool) (e : Fin h)
 the copies is the product of the minor tables of the copies. -/
 private theorem det_copy_eq_prod (C : Matrix (Fin k) (Fin n) K) (x : Fin n → Fin h → Bool)
     (hx : (occupied x).card = h * k) (hI : ∀ e, (univ.filter fun l => x l e).card = k) :
-    (Matrix.of fun i j => tensorCol C (enumBy copyKey (occupied x) hx j : Fin n × Fin h) i).det =
+    (of fun i j => tensorCol C (enumBy copyKey (occupied x) hx j : Fin n × Fin h) i).det =
       ∏ e, C.minorTable fun l => x l e := by
   -- The enumeration in the order of the copies, by copy `e` and rank `s` within the copy.
   set F : Fin h × Fin k → Fin n × Fin h := fun es => (copyCols x es.1 (hI es.1) es.2, es.1)
@@ -231,7 +231,7 @@ private theorem det_copy_eq_prod (C : Matrix (Fin k) (Fin n) K) (x : Fin n → F
   -- The block diagonal matrix of the minors.
   set M : Fin h → Matrix (Fin k) (Fin k) K := fun e => C.submatrix id (copyCols x e (hI e))
   set E : Fin (h * k) ≃ Fin k × Fin h := finProdFinEquiv.symm.trans (Equiv.prodComm _ _)
-  have hmat : (Matrix.of fun i j => tensorCol C (F (finProdFinEquiv.symm j)) i) =
+  have hmat : (of fun i j => tensorCol C (F (finProdFinEquiv.symm j)) i) =
       (blockDiagonal M).submatrix E E := by
     ext i j
     obtain ⟨⟨f, r⟩, rfl⟩ := finProdFinEquiv.surjective i
@@ -250,7 +250,7 @@ private theorem det_copy_eq_prod (C : Matrix (Fin k) (Fin n) K) (x : Fin n → F
 dimension `k`, so more than `k` of them make every determinant of the occupied positions vanish. -/
 private theorem det_eq_zero_of_lt_card (C : Matrix (Fin k) (Fin n) K) (x : Fin n → Fin h → Bool)
     (enum : Fin (h * k) ≃ occupied x) {e : Fin h} (he : k < (univ.filter fun l => x l e).card) :
-    (Matrix.of fun i j => tensorCol C (enum j : Fin n × Fin h) i).det = 0 := by
+    (of fun i j => tensorCol C (enum j : Fin n × Fin h) i).det = 0 := by
   by_contra hdet
   -- The columns of the copy `e` are the vectors `c_l` placed in its block by a linear map `ψ`.
   let J := {j : Fin (h * k) // (enum j : Fin n × Fin h).2 = e}
@@ -283,7 +283,7 @@ the product of the minor tables of the `h` copies, times `-1` for each pair of o
 with the earlier copy in the later column (`Cslib.Circuits.copyInversions`). -/
 theorem exteriorForm_eq_neg_one_pow_mul_prod (C : Matrix (Fin k) (Fin n) K)
     (x : Fin n → Fin h → Bool) :
-    C.exteriorForm h x = (-1) ^ (copyInversions x).card * ∏ e, C.minorTable fun l => x l e := by
+    exteriorForm C h x = (-1) ^ (copyInversions x).card * ∏ e, C.minorTable fun l => x l e := by
   unfold exteriorForm
   split_ifs with hx
   · rw [det_of_cols_reorder (fun (p : occupied x) i => tensorCol C (p : Fin n × Fin h) i)
@@ -303,7 +303,7 @@ theorem exteriorForm_eq_neg_one_pow_mul_prod (C : Matrix (Fin k) (Fin n) K)
       exact hx (by simp [card_occupied, hall, mul_comm])
     rw [prod_eq_zero (mem_univ e) (minorTable_of_card_ne _ he), mul_zero]
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 /-! ### The sign, site by site -/
 
@@ -407,9 +407,9 @@ theorem neg_one_pow_copyInversions (x : Fin (d * a) → Fin h → Bool) :
 
 end Cslib.Circuits
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Cslib.Circuits
+open Cslib.Circuits _root_.Matrix
 
 variable {K : Type*} [Field K] {k d a h : ℕ}
 
@@ -419,7 +419,7 @@ the blocks, times the product of the minor tables of the copies. This is the ide
 of Lemma 15, not its price inequality. -/
 theorem exteriorForm_eq_sites (C : Matrix (Fin k) (Fin (d * a)) K)
     (x : Fin (d * a) → Fin h → Bool) :
-    C.exteriorForm h x =
+    exteriorForm C h x =
       ((∏ i, (-1 : K) ^ (copyInversions (siteWord x i)).card) *
         (-1) ^ (copyInversions (siteParity x)).card) *
         ∏ e, C.minorTable fun l => x l e := by
@@ -427,4 +427,4 @@ theorem exteriorForm_eq_sites (C : Matrix (Fin k) (Fin (d * a)) K)
   congr 1
   exact_mod_cast congrArg (Int.cast : ℤ → K) (neg_one_pow_copyInversions x)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

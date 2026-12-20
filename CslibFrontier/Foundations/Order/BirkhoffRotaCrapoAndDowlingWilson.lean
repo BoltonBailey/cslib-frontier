@@ -137,6 +137,7 @@ assert_not_exists Complex
 namespace Cslib.Order.LatticeCombinatorics
 
 open Finset
+open Cslib.ForMathlib.Order (height_lt_top_of_finite)
 open scoped BigOperators
 
 universe u v
@@ -755,7 +756,7 @@ theorem covBy_iff_height_eq_add_one {L : Type u} [Lattice L] [Finite L]
   · obtain ⟨s, hs1, hs2⟩ := exists_compositionSeries_dual hxy
     have hadd := height_add_compositionSeries_dual s hs1 hs2
     rw [hr] at hadd
-    have hfin := Order.height_lt_top_of_finite x
+    have hfin := height_lt_top_of_finite x
     obtain ⟨n, hn⟩ := ENat.ne_top_iff_exists.mp hfin.ne
     rw [← hn] at hadd
     have hslen : s.length = 1 := by
@@ -914,7 +915,7 @@ private theorem mu_subtype {P : Type u} [PartialOrder P] [LocallyFiniteOrder P]
 
 private theorem height_natCast_toNat {L : Type u} [Preorder L] [Finite L] (x : L) :
     ((Order.height x).toNat : ℕ∞) = Order.height x :=
-  ENat.natCast_toNat (Order.height_lt_top_of_finite x).ne
+  ENat.natCast_toNat (height_lt_top_of_finite x).ne
 
 private theorem height_toNat_mono {L : Type u} [Preorder L] [Finite L] {x y : L} (h : x ≤ y) :
     (Order.height x).toNat ≤ (Order.height y).toNat :=
@@ -924,7 +925,7 @@ private theorem height_toNat_strictMono {L : Type u} [Preorder L] [Finite L] {x 
     (Order.height x).toNat < (Order.height y).toNat :=
   Nat.cast_lt.mp (by
     rw [height_natCast_toNat, height_natCast_toNat]
-    exact Order.height_strictMono h (Order.height_lt_top_of_finite x))
+    exact Order.height_strictMono h (height_lt_top_of_finite x))
 
 /-- Rota's strict Möbius sign-alternation theorem for locally finite atomistic upper semimodular
 lattices with `⊥`. -/
@@ -1218,7 +1219,7 @@ private theorem whitneySnd_zero_and_top {L : Type u} [PartialOrder L] [BoundedOr
   have heq_top {x : L} (hx : Order.height x = (Order.height (⊤ : L)).toNat) : x = ⊤ :=
     le_top.eq_of_not_lt fun hlt =>
       lt_irrefl _ (hx ▸ height_natCast_toNat (⊤ : L) ▸
-        Order.height_strictMono hlt (Order.height_lt_top_of_finite x))
+        Order.height_strictMono hlt (height_lt_top_of_finite x))
   exact ⟨Nat.card_eq_one_iff_unique.mpr ⟨⟨fun ⟨_, hx⟩ ⟨_, hy⟩ => Subtype.ext
       ((Order.height_eq_zero.mp hx).eq_bot.trans (Order.height_eq_zero.mp hy).eq_bot.symm)⟩,
       ⟨⟨⊥, Order.height_bot L⟩⟩⟩,
@@ -1314,14 +1315,14 @@ private theorem truncGeom_covBy_iff {L : Type u} [Lattice L] [BoundedOrder L] [F
     · right
       refine ⟨heq_k, by_contra fun hv_ne => ?_⟩
       have hlt_r := Order.height_strictMono ((hlt_iff u v).mp hcov.lt)
-        (Order.height_lt_top_of_finite u.val)
+        (height_lt_top_of_finite u.val)
       exact (heq_k ▸ hlt_r).not_ge ((hprop_iff v).mp hv_ne)
   · rcases h with ⟨_, hcov_L⟩ | ⟨heq_k, rfl⟩
     · exact ⟨(hlt_iff u v).mpr hcov_L.lt, fun z h1 h2 =>
         hcov_L.2 ((hlt_iff u z).mp h1) ((hlt_iff z v).mp h2)⟩
     · refine ⟨lt_of_le_of_ne le_top ((hprop_iff u).mpr (le_of_eq heq_k)), fun z h1 h2 => ?_⟩
       have hlt_r := Order.height_strictMono ((hlt_iff u z).mp h1)
-        (Order.height_lt_top_of_finite u.val)
+        (height_lt_top_of_finite u.val)
       exact (heq_k ▸ hlt_r).not_ge ((hprop_iff z).mp h2.ne)
 
 private theorem truncGeom_isGeometric {L : Type u} [Lattice L] [BoundedOrder L]
@@ -1394,7 +1395,7 @@ private theorem truncGeom_isGeometric_and_whitney {L : Type u} [Lattice L] [Boun
         step := fun i => by
           have hstep := (s.step i).ofDual
           refine ((hcov _ _).mpr (Or.inl ⟨?_, hstep⟩)).toDual
-          exact lt_of_lt_of_le (Order.height_strictMono hstep.lt (Order.height_lt_top_of_finite _))
+          exact lt_of_lt_of_le (Order.height_strictMono hstep.lt (height_lt_top_of_finite _))
             (hsi_le i.castSucc) }
     rw [height_eq_length_of_compositionSeries_dual sT
       (congrArg OrderDual.toDual (TruncGeom.ext_val (congrArg OrderDual.ofDual hs1)))
@@ -1403,7 +1404,7 @@ private theorem truncGeom_isGeometric_and_whitney {L : Type u} [Lattice L] [Boun
   have hrank_topT : Order.height (⊤ : TruncGeom L k) = k + 1 := by
     have hk_lt : (k : ℕ∞) < Order.height (⊤ : L) :=
       height_natCast_toNat (⊤ : L) ▸ Nat.cast_lt.mpr hkr
-    obtain ⟨w, _, hwk⟩ := (Order.coe_lt_height_iff (Order.height_lt_top_of_finite (⊤ : L))).mp hk_lt
+    obtain ⟨w, _, hwk⟩ := (Order.coe_lt_height_iff (height_lt_top_of_finite (⊤ : L))).mp hk_lt
     let wT : TruncGeom L k := ⟨w, Or.inl (le_of_eq hwk)⟩
     have hcov_wT : wT ⋖ (⊤ : TruncGeom L k) := (hcov wT ⊤).mpr (Or.inr ⟨hwk, rfl⟩)
     rw [(covBy_iff_height_eq_add_one.mp hcov_wT).2, hrank_le_k wT (le_of_eq hwk), hwk]

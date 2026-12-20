@@ -33,6 +33,7 @@ public section
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.Nat (ceilQuarter)
 open scoped BigOperators
 
 /-- Read one degree for each ordered pair of groups, with pair `(g, h)` at digit `g * J + h`. -/
@@ -66,7 +67,7 @@ theorem arrayOfIndex_polyTime :
 
 /-- The number of loop indices for the degree cap `K` on `n` variables. -/
 @[expose] def arrayCount (K n : ℕ) : ℕ :=
-  (K + 1) ^ (Nat.ceilQuarter n * Nat.ceilQuarter n)
+  (K + 1) ^ (ceilQuarter n * ceilQuarter n)
 
 open ComputableInPolyTime in
 /-- The binary loop bound can be computed in polynomial time from unary `K` and `n`. -/
@@ -79,7 +80,7 @@ theorem arrayCount_polyTime :
 /-- The input to the truncated contraction in one iteration of the degree-array loop. -/
 @[expose] def indexedNetwork (K n : ℕ) (sys : List (List (List ℕ))) (i : ℕ) :
     ℕ × ℕ × ℕ × DescribedNetwork Desc :=
-  (n + 1, n + 1, lemmaNetwork K n sys (arrayOfIndex (Nat.ceilQuarter n) K i))
+  (n + 1, n + 1, lemmaNetwork K n sys (arrayOfIndex (ceilQuarter n) K i))
 
 /-- A network for an array exceeding the degree budget contributes zero in every coefficient. -/
 theorem polyContraction_network_of_not_live {P ℓ J K s n : ℕ} {sys : List (List (List ℕ))}
@@ -124,7 +125,7 @@ theorem polyContraction_network_of_lt_degree {P ℓ J K s n g h : ℕ}
 /-- The polynomial summed by the indexed loop is the sum over precisely the degree assignments
 satisfying both the total cap and the capacity of each pair of groups. -/
 theorem sum_polyContraction_indexedNetwork (K n : ℕ) (sys : List (List (List ℕ))) :
-    let J := Nat.ceilQuarter n
+    let J := ceilQuarter n
     (∑ i ∈ Finset.range (arrayCount K n),
       let (_, _, _, G) := indexedNetwork K n sys i
       G.polyContraction incEntry) =

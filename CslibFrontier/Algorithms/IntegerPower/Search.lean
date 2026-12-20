@@ -27,6 +27,7 @@ public section
 namespace Cslib.Algorithms.IntegerPower
 
 open Finset Matrix
+open Cslib.ForMathlib.LinearMap.IsSymmetric (exists_power_growth)
 
 variable {n : ℕ}
 
@@ -63,7 +64,7 @@ theorem growingColumn?_isSome_of_large_direction (M : Matrix (Fin n) (Fin n) ℤ
       (Matrix.toEuclideanCLM (𝕜 := ℝ) (M.map (Int.castRingHom ℝ))).toLinearMap.IsSymmetric :=
     Matrix.isSymmetric_toEuclideanLin_iff.mpr hM
   have hk' : (0 : ℝ) < k := by exact_mod_cast hk
-  obtain ⟨i, s, hs, hnonzero, hgrowth⟩ := hsymm.exists_power_growth
+  obtain ⟨i, s, hs, hnonzero, hgrowth⟩ := exists_power_growth hsymm
     (EuclideanSpace.basisFun (Fin n) ℝ) hu (by positivity : 0 < (k : ℝ) ^ 2 / 4) hgain
   apply growingColumn?_isSome
   refine ⟨⟨s, i⟩, by simpa only [Fintype.card_fin] using hs, ?_⟩

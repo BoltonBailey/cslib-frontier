@@ -60,6 +60,7 @@ namespace Cslib.Circuits
 
 open Finset BipartiteMatching
 open Cslib.Circuits.Monotone (signature)
+open Cslib.ForMathlib.Equiv.Perm (matrixBits)
 open scoped Nat
 
 namespace BipartiteMatching.Razborov
@@ -93,7 +94,7 @@ circuit accepting the perfect matchings of permutations and rejecting the graphs
 without a perfect matching has more than `2 ^ (⌊⌊log₂ n⌋ / 16⌋ ^ 2)` gates. -/
 theorem two_pow_sq_lt_size_of_separates_matrixBits_ofColoring {n : ℕ} (hn : 320 ≤ Nat.log 2 n)
     {C : Circuit signature (n * n) 1}
-    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
+    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (matrixBits σ) 0 = true)
     (hC₂ : ∀ c : Coloring n, bipartitePerfectMatching n (ofColoring c) = false →
       C.eval Monotone.interpretation (ofColoring c) 0 = false) :
     2 ^ ((Nat.log 2 n / 16) ^ 2) < C.size := by

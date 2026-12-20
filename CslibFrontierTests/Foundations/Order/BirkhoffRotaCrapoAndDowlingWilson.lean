@@ -37,6 +37,7 @@ namespace CslibFrontierTests.Foundations.Order.BirkhoffRotaCrapoAndDowlingWilson
 
 open Cslib.Order.LatticeCombinatorics
 open Finset
+open Cslib.ForMathlib.Order (height_lt_top_of_finite)
 
 /-! ### 1. Interface & `@[expose]` Transparency Checks -/
 
@@ -503,7 +504,7 @@ example :
       absurd (Eq.symm (Setoid.eq_top_iff.mp h (0 : Fin 4) 1)) (by decide)
     have hpos := Order.height_pos_of_bot_lt hlt
     have hfin : (Order.height (⊤ : Setoid (Fin 4))).toNat ≠ 0 := fun h0 => by
-      have hcoe := ENat.natCast_toNat (Order.height_lt_top_of_finite (⊤ : Setoid (Fin 4))).ne
+      have hcoe := ENat.natCast_toNat (height_lt_top_of_finite (⊤ : Setoid (Fin 4))).ne
       rw [h0, Nat.cast_zero] at hcoe
       exact hpos.ne' hcoe.symm
     omega

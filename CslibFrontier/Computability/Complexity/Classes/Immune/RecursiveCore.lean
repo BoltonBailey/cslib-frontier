@@ -108,6 +108,8 @@ public section
 namespace Cslib.Complexity.RecursiveCore
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Ladner
+open Cslib.ForMathlib.List (courseOfValues courseOfValues_succ courseOfValues_eq
+  length_courseOfValues)
 
 /-! ### The requirements -/
 
@@ -171,7 +173,7 @@ def stageBit (T : List Bool) : Bool :=
     refuted d e T.length || !memReq e T.length (word T.length)
 
 /-- The table of the decisions of the first `n` stages. -/
-def table (n : ℕ) : List Bool := List.courseOfValues (stageBit d) n
+def table (n : ℕ) : List Bool := courseOfValues (stageBit d) n
 
 /-- Stage `n` selects the `n`-th word. -/
 def selects (n : ℕ) : Bool := stageBit d (table d n)
@@ -214,14 +216,14 @@ private theorem computableInPolyTime_stageBit :
   fun_prop [stageBit]
 
 theorem table_succ (n : ℕ) : table d (n + 1) = table d n ++ [selects d n] := by
-  rw [table, List.courseOfValues_succ]; rfl
+  rw [table, courseOfValues_succ]; rfl
 
 theorem table_eq (n : ℕ) : table d n = (List.range n).map (selects d) :=
-  List.courseOfValues_eq (stageBit d) n
+  courseOfValues_eq (stageBit d) n
 
 @[simp]
 theorem length_table (n : ℕ) : (table d n).length = n :=
-  List.length_courseOfValues (stageBit d) n
+  length_courseOfValues (stageBit d) n
 
 /-- **The stage tables are polynomial-time** in their length, in unary. -/
 theorem computableInPolyTime_table : ComputableInPolyTime (table d) encUnary encBits :=

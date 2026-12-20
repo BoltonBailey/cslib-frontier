@@ -97,6 +97,9 @@ public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
 
+open Cslib.ForMathlib (exists_antichain_coloring_iff)
+open Cslib.ForMathlib.IsAntichain (card_le_of_isChain_fibre)
+
 variable {α : Type*}
 
 /-! ### `k`-antichain families, `k`-chain families, and partitions -/
@@ -695,7 +698,7 @@ theorem exists_chain_coloring_iff_forall_isAntichain_card_le [PartialOrder α] {
   classical
   constructor
   · rintro ⟨f, hf⟩ A hA
-    simpa only [Fintype.card_fin] using hA.card_le_of_isChain_fibre hf
+    simpa only [Fintype.card_fin] using card_le_of_isChain_fibre hA hf
   · intro hw
     rcases Nat.eq_zero_or_pos w with rfl | hwpos
     · have : IsEmpty α := ⟨fun x => by

@@ -33,7 +33,8 @@ Each exterior sector `Ω_{h,p}(C)` is, site by site, a restriction of the produc
 sign tensor `Σ` (one leg of the parity words at each site) and the sector `[T_C^{⊗h}]_w` with
 `w l = θ l p l`: project each slot onto the words of degree `p l`, match the parity word, and
 multiply by the sign of the site's own word. This is the identity
-`Matrix.exteriorForm_eq_sites`. The tensor `Σ` costs at most `d h log 2`: it costs nothing with
+`Cslib.ForMathlib.Matrix.exteriorForm_eq_sites`. The tensor `Σ` costs at most `d h log 2`: it
+costs nothing with
 all legs at `o`, and moving each leg by at most one costs `log 2^h`.
 
 **A step, not Lemma 15.** The prices are those of any `Cslib.PartyTensor.PricedSpace`: a spectral
@@ -70,6 +71,8 @@ public section
 namespace Cslib.Circuits
 
 open Finset Cslib.PartyTensor Matrix
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_neg_one_pow_mul_prod
+  exteriorForm_eq_sites)
 
 variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] {k n d a : ℕ}
 
@@ -89,7 +92,7 @@ letters `1` in the word of the column `l`. -/
 @[expose] noncomputable def exteriorSector (C : Matrix (Fin k) (Fin n) K) (h : ℕ)
     (p : Fin n → ℕ) : PartyTensor K (Fin n) where
   Index _ := Fin h → Bool
-  entry x := if ∀ l, (univ.filter fun e => x l e).card = p l then C.exteriorForm h x else 0
+  entry x := if ∀ l, (univ.filter fun e => x l e).card = p l then exteriorForm C h x else 0
 
 /-- The *exterior value* `λ_ext(C; y, θ)` [OpenAI2026HamiltonianPermanent, Equation (8.1)]: the
 supremum over `h ≥ 1` and the degrees `p` of `(H(Ω_{h,p}(C); y) + ∑ l, θ l p l) / h`, over the

@@ -35,6 +35,7 @@ public section
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
 open Cslib.BitString Cslib.Complexity Cslib.GenericRAM.HeavyBranchFold Finset Polynomial
+open Cslib.ForMathlib.Nat (ceilQuarter_pos)
 
 /-- The indexed contractions represent the degree-capped incidence expansion of the input
 system in the truncated ring. -/
@@ -48,7 +49,7 @@ theorem truncNatHom_sum_indexedNetwork_eq_incidenceSum (K n : ℕ) (hn : 1 ≤ n
       (fun i => equationScope (toFinsetEquation n (sys.get i)))
       (fun i => parityCoeff (n + 1) (toFinsetEquation n (sys.get i))) K) :=
   (truncNatHom_sum_indexedNetwork_eq_sum_subsets K n sys hcan).trans
-    ((sum_blockChoiceWeight_eq_sum_equationWeight (Nat.ceilQuarter_pos hn) ..).trans
+    ((sum_blockChoiceWeight_eq_sum_equationWeight (ceilQuarter_pos hn) ..).trans
       (sum_equationWeight_eq_incidenceSum _ _ _ _ sys hvars))
 
 /-- With the degree cap from Lemma D.2, the modular loop counts the common zeros of the

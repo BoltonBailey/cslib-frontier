@@ -20,6 +20,7 @@ section
 namespace Cslib.Logic.PL.Tests.KneserColoring
 
 open Cslib.Logic.PL CNF
+open Cslib.ForMathlib.SimpleGraph (kneserGraph kneserGraph_adj)
 
 /-! ## Small exact clause-count and threshold checks -/
 
@@ -39,11 +40,11 @@ example : (kneserColoringCNF 0 0 2).length = 1 := by
   classical
   let _ := kSubsetLinearOrder 0 0
   rw [kneserColoringCNF_eq_graphColoringCNF, graphColoringCNF_length]
-  have hempty : (SimpleGraph.kneserGraph 0 0).edgeFinset = ∅ := by
+  have hempty : (kneserGraph 0 0).edgeFinset = ∅ := by
     ext e
     induction e using Sym2.ind with
     | _ S T =>
-      simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, SimpleGraph.kneserGraph_adj,
+      simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, kneserGraph_adj,
         Finset.notMem_empty, iff_false, not_and]
       intro hne
       exact absurd (Subtype.ext (by rw [Finset.card_eq_zero.1 S.property,
@@ -92,9 +93,9 @@ example {V : Type*} [Fintype V] [LinearOrder V] (G : SimpleGraph V) [DecidableRe
 example (n k c : ℕ) :
     kneserColoringCNF n k c =
       (letI := kSubsetLinearOrder n k
-       letI : DecidableRel (SimpleGraph.kneserGraph n k).Adj := fun S T =>
-         decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (SimpleGraph.kneserGraph_adj S T).symm
-       graphColoringCNF (SimpleGraph.kneserGraph n k) c) := rfl
+       letI : DecidableRel (kneserGraph n k).Adj := fun S T =>
+         decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (kneserGraph_adj S T).symm
+       graphColoringCNF (kneserGraph n k) c) := rfl
 
 example : ∀ cl ∈ kneserColoringCNF 5 2 3, cl.length ≤ 3 := fun _ h =>
   (length_le_of_mem_kneserColoringCNF h).trans (by decide)

@@ -63,14 +63,16 @@ bag contains `A`, by strong induction on `|U|`:
 
 ## Main results
 
-* `SimpleGraph.treePartitionWidth_le_of_treeDecomposition`: general bound
+All main results live in `Cslib.ForMathlib.SimpleGraph`:
+
+* `treePartitionWidth_le_of_treeDecomposition`: general bound
   `G.treePartitionWidth ≤ 8 * Δ * (D.width + 1)` from any finite tree decomposition `D` and degree
   bound `Δ ≥ 1`.
-* `SimpleGraph.treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one`:
+* `treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one`:
   `G.treePartitionWidth ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1))`.
-* `SimpleGraph.treePartitionWidth_le_eight_mul_maxDegree_mul_treewidth_add_one`:
+* `treePartitionWidth_le_eight_mul_maxDegree_mul_treewidth_add_one`:
   `G.treePartitionWidth ≤ 8 * G.maxDegree * (G.treewidth + 1)` when `1 ≤ G.maxDegree`.
-* `SimpleGraph.treePartitionWidth_le_sixteen_mul_maxDegree_mul_treewidth`:
+* `treePartitionWidth_le_sixteen_mul_maxDegree_mul_treewidth`:
   `G.treePartitionWidth ≤ 16 * G.maxDegree * G.treewidth` when `1 ≤ G.maxDegree`.
 
 ## References
@@ -82,7 +84,9 @@ bag contains `A`, by strong induction on `|U|`:
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 variable {V : Type*}
 
@@ -1090,7 +1094,7 @@ theorem treePartitionWidth_le_eight_mul_maxDegree_mul_treewidth_add_one [Fintype
     G.treePartitionWidth ≤ 8 * G.maxDegree * (G.treewidth + 1) := by
   have h1 : 1 ≤ 8 * G.maxDegree * (G.treewidth + 1) := by nlinarith
   simpa only [max_eq_right h1] using
-    G.treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one
+    treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one G
 
 /-- For every finite simple graph `G` with `1 ≤ G.maxDegree`,
 `G.treePartitionWidth ≤ 16 * G.maxDegree * G.treewidth` (strictly refining the `24 * tw * Δ` bound
@@ -1110,6 +1114,6 @@ theorem treePartitionWidth_le_sixteen_mul_maxDegree_mul_treewidth [Fintype V]
   have hpair : 2 ≤ (D.bag t).card := (Finset.card_pair hadj.ne) ▸
     Finset.card_le_card (Finset.insert_subset hut (Finset.singleton_subset_iff.mpr hvt))
   have htw : 1 ≤ G.treewidth := by have := hpair.trans (D.card_bag_le t); omega
-  exact (G.treePartitionWidth_le_eight_mul_maxDegree_mul_treewidth_add_one hΔ).trans (by nlinarith)
+  exact (treePartitionWidth_le_eight_mul_maxDegree_mul_treewidth_add_one G hΔ).trans (by nlinarith)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

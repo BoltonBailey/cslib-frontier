@@ -134,6 +134,8 @@ structure MatPowThresholdInstance where
 
 namespace MatPowThresholdInstance
 
+open Cslib.ForMathlib.List (twoBitTable length_twoBitTable getD_twoBitTable count_twoBitTable)
+
 variable (I : MatPowThresholdInstance)
 
 /-- Every instance has positive matrix dimension `0 < I.n`. -/
@@ -158,7 +160,7 @@ and the bit length of every entry of `I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)`
 
 /-- Row-major two-bit encoding of the matrix body of `I`. -/
 @[expose] def matrixBits : List Bool :=
-  List.twoBitTable I.n I.entryNat
+  twoBitTable I.n I.entryNat
 
 /-- Unary header `1^n 0 1^s 0 1^t 0 1^steps 0 1^thr 0` followed by `I.matrixBits`. -/
 @[expose] def encode : List Bool :=
@@ -168,7 +170,7 @@ and the bit length of every entry of `I.toMatrix ℕ ^ (2 ^ Nat.clog 2 I.steps)`
 /-- Total length of `I.encode`: unary header length plus `2 * I.n ^ 2` matrix bits. -/
 theorem length_encode : I.encode.length = I.headerLen + 2 * I.n ^ 2 := by
   simp only [encode, headerLen, matrixBits, List.unaryCode, List.length_append,
-    List.length_replicate, List.length_singleton, List.length_twoBitTable]
+    List.length_replicate, List.length_singleton, length_twoBitTable]
   omega
 
 /-- Injectivity of `MatPowThresholdInstance.encode`. -/
@@ -190,11 +192,11 @@ theorem encode_injective : Function.Injective MatPowThresholdInstance.encode := 
   have hf (e : Fin n₁ → Fin n₁ → Fin 3) : f e u v ≤ 2 := by
     simp only [f, u.isLt, v.isLt, and_self, ↓reduceDIte]
     omega
-  have h1' := List.count_twoBitTable n₁ (f e₁) u v (hf e₁)
-  rw [show List.twoBitTable n₁ (f e₁) = List.twoBitTable n₁ (f e₂) from hmat] at h1'
+  have h1' := count_twoBitTable n₁ (f e₁) u v (hf e₁)
+  rw [show twoBitTable n₁ (f e₁) = twoBitTable n₁ (f e₂) from hmat] at h1'
   exact Fin.ext (by
     simpa [f, u.isLt, v.isLt] using
-      h1'.symm.trans (List.count_twoBitTable n₁ (f e₂) u v (hf e₂)))
+      h1'.symm.trans (count_twoBitTable n₁ (f e₂) u v (hf e₂)))
 
 /-- Indexing `I.encode` at row-major entry `(u, v)` and bit `b : Fin 2` yields the threshold bit
 `decide (b.val < (I.entry u v).val)`. -/
@@ -206,11 +208,11 @@ theorem getElem?_encode_entry (u v : Fin I.n) (b : Fin 2) :
     simp only [headerLen, List.length_append, List.length_unaryCode]
     omega
   rw [encode, ← hhdr, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
-  have hlt : 2 * (u.val * I.n + v.val) + b.val < (List.twoBitTable I.n I.entryNat).length := by
-    rw [List.length_twoBitTable]
+  have hlt : 2 * (u.val * I.n + v.val) + b.val < (twoBitTable I.n I.entryNat).length := by
+    rw [length_twoBitTable]
     have : u.val * I.n + v.val < I.n * I.n := by nlinarith [u.isLt, v.isLt]
     nlinarith [b.isLt]
-  have hget := List.getD_twoBitTable I.n I.entryNat u v b
+  have hget := getD_twoBitTable I.n I.entryNat u v b
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt] at hget
   dsimp only [matrixBits]
   rw [List.getElem?_eq_getElem hlt]

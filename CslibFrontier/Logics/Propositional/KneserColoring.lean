@@ -24,7 +24,8 @@ over variables `V × Fin c`, mirroring `CNF.pigeonhole`:
 * `CNF.graphEdgeClause u v j`: adjacent vertices `u` and `v` do not both receive color `j`
   (width `2`).
 
-Specializing `graphColoringCNF` to `SimpleGraph.kneserGraph n k` under the canonical `subsetMask`
+Specializing `graphColoringCNF` to `Cslib.ForMathlib.SimpleGraph.kneserGraph n k` under the
+canonical `subsetMask`
 linear order `CNF.kSubsetLinearOrder n k` yields `Cslib.Logic.PL.CNF.kneserColoringCNF n k c` over
 variables `{S : Finset (Fin n) // S.card = k} × Fin c`.
 
@@ -33,7 +34,8 @@ variables `{S : Finset (Fin n) // S.card = k} × Fin c`.
 * `Cslib.Logic.PL.CNF.satisfiable_graphColoringCNF_iff_colorable`:
   `graphColoringCNF G c` is satisfiable iff `G.Colorable c`.
 * `Cslib.Logic.PL.CNF.satisfiable_kneserColoringCNF_iff_colorable`:
-  `kneserColoringCNF n k c` is satisfiable iff `(SimpleGraph.kneserGraph n k).Colorable c`.
+  `kneserColoringCNF n k c` is satisfiable iff
+  `(Cslib.ForMathlib.SimpleGraph.kneserGraph n k).Colorable c`.
 * `Cslib.Logic.PL.CNF.satisfiable_kneserColoringCNF_iff`: for `1 ≤ k` and `2 * k ≤ n`,
   `kneserColoringCNF n k c` is satisfiable iff `n - 2 * k + 2 ≤ c`
   ([Lovasz1978]; [Matousek2004]).
@@ -69,6 +71,9 @@ public section
 namespace Cslib.Logic.PL
 
 namespace CNF
+
+open Cslib.ForMathlib.SimpleGraph (kneserGraph kneserGraph_adj kneserGraph_colorable
+  not_kneserGraph_colorable)
 
 /-! ### Generic finite simple-graph coloring CNF formulas -/
 
@@ -439,21 +444,21 @@ private lemma kSubsetList_one (n : ℕ) :
 
 /-! ### Kneser graph coloring CNF formula -/
 
-/-- The **Kneser coloring formula** encoding `c`-colorability of `SimpleGraph.kneserGraph n k`,
+/-- The **Kneser coloring formula** encoding `c`-colorability of `kneserGraph n k`,
 defined as the specialization of `graphColoringCNF` under `kSubsetLinearOrder n k`. -/
 @[expose] def kneserColoringCNF (n k c : ℕ) :
     CNF ({S : Finset (Fin n) // S.card = k} × Fin c) :=
   letI := kSubsetLinearOrder n k
-  letI : DecidableRel (SimpleGraph.kneserGraph n k).Adj := fun S T =>
-    decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (SimpleGraph.kneserGraph_adj S T).symm
-  graphColoringCNF (SimpleGraph.kneserGraph n k) c
+  letI : DecidableRel (kneserGraph n k).Adj := fun S T =>
+    decidable_of_iff (S ≠ T ∧ Disjoint S.val T.val) (kneserGraph_adj S T).symm
+  graphColoringCNF (kneserGraph n k) c
 
-/-- `kneserColoringCNF n k c` coincides with `graphColoringCNF (SimpleGraph.kneserGraph n k) c`
+/-- `kneserColoringCNF n k c` coincides with `graphColoringCNF (kneserGraph n k) c`
 under `kSubsetLinearOrder n k` for any `DecidableRel` instance on Kneser adjacency. -/
 theorem kneserColoringCNF_eq_graphColoringCNF (n k c : ℕ)
-    [DecidableRel (SimpleGraph.kneserGraph n k).Adj] :
+    [DecidableRel (kneserGraph n k).Adj] :
     kneserColoringCNF n k c =
-      @graphColoringCNF _ _ (kSubsetLinearOrder n k) (SimpleGraph.kneserGraph n k) _ c := by
+      @graphColoringCNF _ _ (kSubsetLinearOrder n k) (kneserGraph n k) _ c := by
   unfold kneserColoringCNF
   congr 1
 
@@ -477,7 +482,7 @@ theorem kneserColoringCNF_eq_list (n k c : ℕ) :
   funext S
   congr 1
   refine List.filter_congr fun T _ => ?_
-  simp only [decide_eq_decide, SimpleGraph.kneserGraph_adj]
+  simp only [decide_eq_decide, kneserGraph_adj]
   change (subsetMask S.val < subsetMask T.val ∧ S ≠ T ∧ Disjoint S.val T.val) ↔
     subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val
   constructor
@@ -499,11 +504,11 @@ theorem mem_kneserColoringCNF {n k c : ℕ}
   constructor
   · rintro (⟨S, rfl⟩ | ⟨S, T, j, hlt, hadj, rfl⟩)
     · exact Or.inl ⟨S, rfl⟩
-    · exact Or.inr ⟨S, T, j, hlt, (SimpleGraph.kneserGraph_adj S T).1 hadj |>.2, rfl⟩
+    · exact Or.inr ⟨S, T, j, hlt, (kneserGraph_adj S T).1 hadj |>.2, rfl⟩
   · rintro (⟨S, rfl⟩ | ⟨S, T, j, hlt, hdisj, rfl⟩)
     · exact Or.inl ⟨S, rfl⟩
     · have hne : S ≠ T := fun h => Nat.lt_irrefl _ (h ▸ hlt)
-      exact Or.inr ⟨S, T, j, hlt, (SimpleGraph.kneserGraph_adj S T).2 ⟨hne, hdisj⟩, rfl⟩
+      exact Or.inr ⟨S, T, j, hlt, (kneserGraph_adj S T).2 ⟨hne, hdisj⟩, rfl⟩
 
 /-- **Semantics of `kneserColoringCNF`**: `σ` satisfies the formula iff it assigns every `k`-subset
 at least one color and never assigns the same color to two disjoint `k`-subsets. -/
@@ -518,21 +523,21 @@ theorem eval_kneserColoringCNF_eq_true_iff {n k c : ℕ}
   constructor
   · rintro ⟨hv, he⟩
     refine ⟨hv, fun S T j hdisj hS hT => by_contra fun hne => ?_⟩
-    exact he S T j ((SimpleGraph.kneserGraph_adj S T).2 ⟨hne, hdisj⟩) hS hT
+    exact he S T j ((kneserGraph_adj S T).2 ⟨hne, hdisj⟩) hS hT
   · rintro ⟨hv, he⟩
     refine ⟨hv, fun S T j hadj hS hT => ?_⟩
-    obtain ⟨hne, hdisj⟩ := (SimpleGraph.kneserGraph_adj S T).1 hadj
+    obtain ⟨hne, hdisj⟩ := (kneserGraph_adj S T).1 hadj
     exact hne (he S T j hdisj hS hT)
 
-/-! ### Equivalence with `SimpleGraph.kneserGraph.Colorable` and Lovász–Kneser threshold -/
+/-! ### Equivalence with `kneserGraph.Colorable` and Lovász–Kneser threshold -/
 
-/-- `kneserColoringCNF n k c` is satisfiable iff `SimpleGraph.kneserGraph n k` is `c`-colorable. -/
+/-- `kneserColoringCNF n k c` is satisfiable iff `kneserGraph n k` is `c`-colorable. -/
 theorem satisfiable_kneserColoringCNF_iff_colorable (n k c : ℕ) :
-    (kneserColoringCNF n k c).Satisfiable ↔ (SimpleGraph.kneserGraph n k).Colorable c := by
+    (kneserColoringCNF n k c).Satisfiable ↔ (kneserGraph n k).Colorable c := by
   classical
   let _ := kSubsetLinearOrder n k
   rw [kneserColoringCNF_eq_graphColoringCNF]
-  exact satisfiable_graphColoringCNF_iff_colorable (SimpleGraph.kneserGraph n k) c
+  exact satisfiable_graphColoringCNF_iff_colorable (kneserGraph n k) c
 
 /-- **Lovász–Kneser CNF threshold** ([Lovasz1978]; [Matousek2004]):
 for `1 ≤ k` and `2 * k ≤ n`, `kneserColoringCNF n k c` is satisfiable iff `n - 2 * k + 2 ≤ c`. -/
@@ -543,9 +548,9 @@ theorem satisfiable_kneserColoringCNF_iff {n k c : ℕ} (hk : 1 ≤ k) (hn : 2 *
   · intro hc
     by_contra! hlt
     have hle : c ≤ n - 2 * k + 1 := by omega
-    exact SimpleGraph.not_kneserGraph_colorable hk hn (hc.mono hle)
+    exact not_kneserGraph_colorable hk hn (hc.mono hle)
   · intro hle
-    exact (SimpleGraph.kneserGraph_colorable hn).mono hle
+    exact (kneserGraph_colorable hn).mono hle
 
 /-- At the critical color count `n - 2 * k + 1`, `kneserColoringCNF` is unsatisfiable. -/
 theorem not_satisfiable_kneserColoringCNF {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) :
@@ -579,13 +584,13 @@ theorem kneserColoringCNF_length (n k c : ℕ) (hk : 1 ≤ k) :
   have hcardV : Fintype.card {S : Finset (Fin n) // S.card = k} = Nat.choose n k := by
     rw [Fintype.card_finset_len, Fintype.card_fin]
   have hdeg (S : {S : Finset (Fin n) // S.card = k}) :
-      (SimpleGraph.kneserGraph n k).degree S = Nat.choose (n - k) k := by
+      (kneserGraph n k).degree S = Nat.choose (n - k) k := by
     rw [SimpleGraph.degree]
     trans (Finset.powersetCard k (Finset.univ \ S.val)).card
     · refine Finset.card_bij (fun T _ => T.val)
         (fun T hT => Finset.mem_powersetCard.2 ⟨Finset.subset_sdiff.2
           ⟨Finset.subset_univ _,
-            ((SimpleGraph.kneserGraph_adj S T).1
+            ((kneserGraph_adj S T).1
               ((SimpleGraph.mem_neighborFinset ..).1 hT)).2.symm⟩,
           T.property⟩)
         (fun _ _ _ _ h => Subtype.ext h)
@@ -597,16 +602,16 @@ theorem kneserColoringCNF_length (n k c : ℕ) (hk : 1 ≤ k) :
         obtain ⟨x, hx⟩ := Finset.card_pos.1 (S.property.symm ▸ hk)
         exact Finset.disjoint_left.1 hdisj hx (hval ▸ hx)
       exact ⟨⟨A, (Finset.mem_powersetCard.1 hA).2⟩,
-        (SimpleGraph.mem_neighborFinset ..).2 ((SimpleGraph.kneserGraph_adj _ _).2 ⟨hne, hdisj⟩),
+        (SimpleGraph.mem_neighborFinset ..).2 ((kneserGraph_adj _ _).2 ⟨hne, hdisj⟩),
         rfl⟩
     · rw [Finset.card_powersetCard, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
         Fintype.card_fin, S.property]
   have htwice :
-      2 * (SimpleGraph.kneserGraph n k).edgeFinset.card =
+      2 * (kneserGraph n k).edgeFinset.card =
         Nat.choose n k * Nat.choose (n - k) k := by
     rw [← SimpleGraph.sum_degrees_eq_twice_card_edges]
     simp only [hdeg, Finset.sum_const, Finset.card_univ, smul_eq_mul, hcardV]
-  have hcardE : (SimpleGraph.kneserGraph n k).edgeFinset.card =
+  have hcardE : (kneserGraph n k).edgeFinset.card =
       Nat.choose n k * Nat.choose (n - k) k / 2 := by
     omega
   rw [hcardV, hcardE]

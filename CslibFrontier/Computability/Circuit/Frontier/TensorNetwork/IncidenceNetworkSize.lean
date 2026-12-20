@@ -18,7 +18,8 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 Lemma D.2 of [OpenAI2026ETH] applies Theorem D.1 to the incidence network
 (`Cslib.Circuits.Frontier.IncidenceNetwork.network`) with `J = ⌈n ^ (1/4)⌉` groups
-(`Nat.ceilQuarter`), size parameter `s = n ν` and precision and truncation order `n + 1`, where
+(`Cslib.ForMathlib.Nat.ceilQuarter`), size parameter `s = n ν` and precision and truncation order
+`n + 1`, where
 `λ = ⌈log₂ n⌉` and `ν = ⌈log₂ λ⌉` (p. 56). This file fixes these parameters
 (`IncidenceNetwork.lemmaNetwork`) and proves the shape hypotheses of Theorem D.1 for all
 sufficiently large `n` (`IncidenceNetwork.exists_size`): at least `s` and at most `C s` edges, at
@@ -56,6 +57,8 @@ public section
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
 open Cslib.Complexity
+open Cslib.ForMathlib.Nat (ceilQuarter le_ceilQuarter_pow ceilQuarter_pos ceilQuarter_le_self
+  ceilQuarter_mul_self_le)
 
 /-! ### Parameters -/
 
@@ -66,7 +69,7 @@ open Cslib.Complexity
 `K`: `⌈n ^ (1/4)⌉` groups, size `n ν`, precision and truncation order `n + 1` (p. 56). -/
 @[expose] def lemmaNetwork (K n : ℕ) (sys : List (List (List ℕ))) (d : List ℕ) :
     ℕ × DescribedNetwork Desc :=
-  network (n + 1) (n + 1) (Nat.ceilQuarter n) K (sizeParam n) n sys d
+  network (n + 1) (n + 1) (ceilQuarter n) K (sizeParam n) n sys d
 
 /-! ### Ports of all vertices -/
 
@@ -119,7 +122,7 @@ theorem div_pow_four_le {c n J : ℕ} (hJ : 0 < J) (hn : n ≤ J ^ 4) :
 /-- For sufficiently large variable counts, even the total incidence bound on one residue
 group fits the entry-evaluation exponent of the contraction theorem. -/
 theorem exists_groupInc_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀,
-    ((c + 1) * n / Nat.ceilQuarter n + 1) * Nat.clog 2 n ^ c ≤
+    ((c + 1) * n / ceilQuarter n + 1) * Nat.clog 2 n ^ c ≤
       ceilNineTenths (sizeParam n) := by
   set c' := c + 1
   set B := (16 * (c' ^ 4 + 1)) ^ 10
@@ -128,10 +131,10 @@ theorem exists_groupInc_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀,
   refine ⟨2 ^ (L₀ + 2) + 5, fun n hn => ?_⟩
   set lam := Nat.clog 2 n with hlam
   set nu := Nat.clog 2 lam with hnu
-  set J := Nat.ceilQuarter n with hJdef
+  set J := ceilQuarter n with hJdef
   have hn5 : 5 ≤ n := (Nat.le_add_left 5 _).trans hn
   have hn1 : 1 ≤ n := by omega
-  have hJ : 0 < J := Nat.ceilQuarter_pos hn1
+  have hJ : 0 < J := ceilQuarter_pos hn1
   -- `λ ≥ L₀ + 2 ≥ 2` and `ν ≥ 1`.
   have hlamL : L₀ + 2 ≤ lam := by
     have := Nat.clog_mono_right 2 ((Nat.le_add_right (2 ^ (L₀ + 2)) 5).trans hn)
@@ -143,7 +146,7 @@ theorem exists_groupInc_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀,
   set a := c' * n / J with ha
   refine le_ceilNineTenths_of_pow_le hs1
     ((Nat.pow_le_pow_iff_left (n := 4) (by norm_num)).mp ?_)
-  have ha4 : a ^ 4 ≤ c' ^ 4 * n ^ 3 := div_pow_four_le hJ (Nat.le_ceilQuarter_pow n)
+  have ha4 : a ^ 4 ≤ c' ^ 4 * n ^ 3 := div_pow_four_le hJ (le_ceilQuarter_pow n)
   have ha1 : (a + 1) ^ 4 ≤ 16 * (c' ^ 4 + 1) * n ^ 3 := by
     have := add_pow_le (Nat.zero_le a) zero_le_one 4
     norm_num at this
@@ -181,10 +184,10 @@ theorem exists_size (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n → ∀ (K :
   refine ⟨5 + c * (A + c), max 5 n₁, fun n hn K sys d hsys hnK hKn hS hvars hD => ?_⟩
   set lam := Nat.clog 2 n with hlam
   set nu := Nat.clog 2 lam with hnu
-  set J := Nat.ceilQuarter n with hJdef
+  set J := ceilQuarter n with hJdef
   have hn5 : 5 ≤ n := (le_max_left _ _).trans hn
   have hn1 : 1 ≤ n := by omega
-  have hJ : 0 < J := Nat.ceilQuarter_pos hn1
+  have hJ : 0 < J := ceilQuarter_pos hn1
   have hlamL : 2 ≤ lam :=
     (show 2 ≤ Nat.clog 2 5 by decide).trans (Nat.clog_mono_right 2 hn5)
   have hnu1 : 1 ≤ nu := Nat.clog_pos one_lt_two (by omega)
@@ -209,7 +212,7 @@ theorem exists_size (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n → ∀ (K :
           _ = 2 ^ (A + nu * c) := by rw [← pow_mul, ← pow_add]
           _ ≤ 2 ^ ((A + c) * nu) := Nat.pow_le_pow_right (by norm_num)
             (by linarith [Nat.le_mul_of_pos_right A (by omega : 0 < nu)])
-      have hJJ := Nat.ceilQuarter_mul_self_le hn1
+      have hJJ := ceilQuarter_mul_self_le hn1
       calc numWires J sys d ≤ J * J + K * Nat.clog 2 (3 * (c * lam ^ c + 1)) := hW
         _ ≤ 4 * n + c * n * ((A + c) * nu) := Nat.add_le_add hJJ (Nat.mul_le_mul hKn hlog)
         _ ≤ (4 + c * (A + c)) * (n * nu) := by
@@ -225,7 +228,7 @@ theorem exists_size (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n → ∀ (K :
       (s := sizeParam n) (n := n) (sys := sys) (d := d)
     change (network (n + 1) (n + 1) J K (sizeParam n) n sys d).2.vertices.length ≤ _
     rw [hV]
-    have hJn : J ≤ n := Nat.ceilQuarter_le_self n
+    have hJn : J ≤ n := ceilQuarter_le_self n
     have : (if live J K d = true then 2 * J else 1) ≤ 2 * n := by split_ifs <;> omega
     have h5 : 5 * sizeParam n ≤ (5 + c * (A + c)) * sizeParam n :=
       Nat.mul_le_mul_right _ (by omega)

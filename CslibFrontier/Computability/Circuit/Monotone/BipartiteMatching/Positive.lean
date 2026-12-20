@@ -18,7 +18,7 @@ import Mathlib.Data.Fintype.Perm
 # Positive errors of matching approximators
 
 The positive test inputs are the `n!` perfect matchings `{(i, σ i)}` of permutations `σ`
-(`Equiv.Perm.matrixBits`). At most `(n - #E)!` of them contain a set `E` of edges
+(`Cslib.ForMathlib.Equiv.Perm.matrixBits`). At most `(n - #E)!` of them contain a set `E` of edges
 (`Cslib.Circuits.BipartiteMatching.card_filter_contains_matrixBits_le`): those containing it are a
 coset of the permutations fixing its left endpoints.
 
@@ -59,6 +59,7 @@ on at most `(r - 1) ^ (2 s) (n - s - 1)!` of them
 namespace Cslib.Circuits.BipartiteMatching
 
 open Finset
+open Cslib.ForMathlib.Equiv.Perm (matrixBits)
 open scoped Nat
 
 variable {n : ℕ}
@@ -67,22 +68,22 @@ variable {n : ℕ}
 
 /-- The edges of the perfect matching of `σ` are the pairs `(i, σ i)`. -/
 @[simp] theorem graph_matrixBits (σ : Equiv.Perm (Fin n)) (e : Fin n × Fin n) :
-    graph σ.matrixBits e = decide (σ e.1 = e.2) := by
-  simp only [graph, Equiv.Perm.matrixBits, Equiv.symm_apply_apply]
+    graph (matrixBits σ) e = decide (σ e.1 = e.2) := by
+  simp only [graph, matrixBits, Equiv.symm_apply_apply]
 
 /-- The perfect matching of `σ` contains `E` when `σ e.1 = e.2` for every edge `e` of `E`. -/
 theorem contains_matrixBits_iff {σ : Equiv.Perm (Fin n)} {E : Finset (Fin n × Fin n)} :
-    Contains σ.matrixBits E ↔ ∀ e ∈ E, σ e.1 = e.2 := by
+    Contains (matrixBits σ) E ↔ ∀ e ∈ E, σ e.1 = e.2 := by
   simp [Contains]
 
 /-- The perfect matching of a permutation has a perfect matching. -/
 theorem bipartitePerfectMatching_matrixBits (σ : Equiv.Perm (Fin n)) :
-    bipartitePerfectMatching n σ.matrixBits = true :=
+    bipartitePerfectMatching n (matrixBits σ) = true :=
   bipartitePerfectMatching_eq_true_iff.2 ⟨σ, fun v => by simp⟩
 
 /-- A set of edges inside a perfect matching is a matching. -/
 theorem isMatching_of_contains_matrixBits {σ : Equiv.Perm (Fin n)} {E : Finset (Fin n × Fin n)}
-    (h : Contains σ.matrixBits E) : IsMatching E := by
+    (h : Contains (matrixBits σ) E) : IsMatching E := by
   intro e he e' he' h'
   have h1 := contains_matrixBits_iff.1 h e he
   have h2 := contains_matrixBits_iff.1 h e' he'
@@ -93,8 +94,8 @@ theorem isMatching_of_contains_matrixBits {σ : Equiv.Perm (Fin n)} {E : Finset 
 `σ e.1 = e.2` for every edge `e` of `E`: if `σ₀` is one, the others are `σ₀ τ` for the permutations
 `τ` fixing the left endpoints of `E`. -/
 theorem card_filter_contains_matrixBits_le (E : Finset (Fin n × Fin n)) :
-    #{σ : Equiv.Perm (Fin n) | Contains σ.matrixBits E} ≤ (n - E.card)! := by
-  rcases (univ.filter fun σ : Equiv.Perm (Fin n) => Contains σ.matrixBits E).eq_empty_or_nonempty
+    #{σ : Equiv.Perm (Fin n) | Contains (matrixBits σ) E} ≤ (n - E.card)! := by
+  rcases (univ.filter fun σ : Equiv.Perm (Fin n) => Contains (matrixBits σ) E).eq_empty_or_nonempty
     with h | ⟨σ₀, hσ₀⟩
   · rw [h, card_empty]
     exact Nat.zero_le _
@@ -123,7 +124,7 @@ variable {r s : ℕ}
 one of `G` with more than `s` edges together. -/
 def largeUnions (s : ℕ) (F G : Finset (Finset (Fin n × Fin n))) : Finset (Equiv.Perm (Fin n)) :=
   ((minimals F ×ˢ minimals G).filter fun p => s < (p.1 ∪ p.2).card).biUnion fun p =>
-    univ.filter fun σ => Contains σ.matrixBits (p.1 ∪ p.2)
+    univ.filter fun σ => Contains (matrixBits σ) (p.1 ∪ p.2)
 
 /-- The number of positive errors charged to a conjunction. -/
 def errorCap (n r s : ℕ) : ℕ :=
@@ -135,7 +136,7 @@ theorem card_largeUnions_le (hr : 2 ≤ r) (A B : Approximator n r s) :
     (largeUnions s A.terms B.terms).card ≤ errorCap n r s := by
   set M := (minimals A.terms ×ˢ minimals B.terms).filter fun p => s < (p.1 ∪ p.2).card
   calc (largeUnions s A.terms B.terms).card
-      ≤ ∑ p ∈ M, #{σ : Equiv.Perm (Fin n) | Contains σ.matrixBits (p.1 ∪ p.2)} := card_biUnion_le
+      ≤ ∑ p ∈ M, #{σ : Equiv.Perm (Fin n) | Contains (matrixBits σ) (p.1 ∪ p.2)} := card_biUnion_le
     _ ≤ ∑ _p ∈ M, (n - (s + 1))! := sum_le_sum fun p hp =>
         (card_filter_contains_matrixBits_le _).trans
           (Nat.factorial_le (Nat.sub_le_sub_left (mem_filter.1 hp).2 n))
@@ -175,16 +176,16 @@ theorem card_exceptions_le (hr : 2 ≤ r) (op : Op)
 /-- Away from its exceptions, a gate is positively correct on perfect matchings. -/
 theorem gate_correct (op : Op) (A : Fin (signature.Arity op) → Approximator n r s)
     (σ : Equiv.Perm (Fin n)) (hσ : σ ∉ exceptions op A) :
-    Monotone.interpretation op (fun i => (A i).decode (Contains σ.matrixBits)) ≤
-      (ClosedApproximator.interpretation op A).decode (Contains σ.matrixBits) := by
+    Monotone.interpretation op (fun i => (A i).decode (Contains (matrixBits σ))) ≤
+      (ClosedApproximator.interpretation op A).decode (Contains (matrixBits σ)) := by
   cases op with
   | const b =>
-    rw [Monotone.interpretation_const, decode_interpretation_const (p := Contains σ.matrixBits)
+    rw [Monotone.interpretation_const, decode_interpretation_const (p := Contains (matrixBits σ))
       empty_mem_matchings (fun _ h => absurd h (notMem_empty _))]
   | or => exact le_decode_interpretation_or A _
   | and =>
     have hunion : ∀ {U V : Finset (Fin n × Fin n)},
-        Contains σ.matrixBits U → Contains σ.matrixBits V → Contains σ.matrixBits (U ∪ V) :=
+        Contains (matrixBits σ) U → Contains (matrixBits σ) V → Contains (matrixBits σ) (U ∪ V) :=
       fun hU hV e he => (mem_union.1 he).elim (hU e) (hV e)
     refine le_decode_interpretation_and (fun hUV hV => hV.mono hUV) hunion A
       fun X hX Y hY hσX hσY => ?_
@@ -201,8 +202,8 @@ approximate value is at least the exact one away from the exceptions of the conj
 def scheme (hs : 1 ≤ s) :
     Approximation.Scheme Monotone.interpretation
       (ClosedApproximator.interpretation (r := r) (P := matchings n s))
-      (fun (A : Approximator n r s) (σ : Equiv.Perm (Fin n)) => A.decode (Contains σ.matrixBits))
-      Equiv.Perm.matrixBits Approximator.input where
+      (fun (A : Approximator n r s) (σ : Equiv.Perm (Fin n)) => A.decode (Contains (matrixBits σ)))
+      matrixBits Approximator.input where
   relation := (· ≤ ·)
   relation_trans := le_trans
   map_relation op _ _ h := interpretation_mono op h

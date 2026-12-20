@@ -42,6 +42,7 @@ public section
 namespace Cslib.Circuits
 
 open Finset Matrix Cslib.PartyTensor
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_neg_one_pow_mul_prod)
 
 variable {d q b ℓ k n h : ℕ}
 
@@ -84,8 +85,8 @@ private theorem neg_one_pow_batchParity (x : Fin n → Fin (ℓ * b) → Bool) :
 parity of the number of occupied copies in each slot of each batch. -/
 private theorem exteriorForm_eq_batch_product (C : Matrix (Fin k) (Fin n) K)
     (x : Fin n → Fin (ℓ * b) → Bool) :
-    C.exteriorForm (ℓ * b) x = (-1 : K) ^ (copyInversions (batchParity x)).card *
-      ∏ a, C.exteriorForm b (batchWord x a) := by
+    exteriorForm C (ℓ * b) x = (-1 : K) ^ (copyInversions (batchParity x)).card *
+      ∏ a, exteriorForm C b (batchWord x a) := by
   have hs := congrArg (Int.cast : ℤ → K) (neg_one_pow_batchParity x)
   push_cast at hs
   simp only [exteriorForm_eq_neg_one_pow_mul_prod, Finset.prod_mul_distrib, hs]
@@ -100,10 +101,10 @@ private theorem exteriorForm_eq_batch_product (C : Matrix (Fin k) (Fin n) K)
 batch parity words. -/
 private theorem exteriorForm_eq_batches (C : Matrix (Fin k) (Fin (d * q)) K)
     (x : Fin (d * q) → Fin (ℓ * b) → Bool) :
-    C.exteriorForm (ℓ * b) x =
+    exteriorForm C (ℓ * b) x =
       (∏ i, (-1 : K) ^ (copyInversions (siteWord (batchParity x) i)).card) *
         ((-1) ^ (copyInversions (siteParity (batchParity x))).card *
-          ∏ a, C.exteriorForm b (batchWord x a)) := by
+          ∏ a, exteriorForm C b (batchWord x a)) := by
   have h := congrArg (Int.cast : ℤ → K) (neg_one_pow_copyInversions (batchParity x))
   push_cast at h
   rw [exteriorForm_eq_batch_product, h, mul_assoc]
@@ -112,7 +113,7 @@ private theorem exteriorForm_eq_batches (C : Matrix (Fin k) (Fin (d * q)) K)
 @[expose] noncomputable def packedExterior (C : Matrix (Fin k) (Fin (d * q)) K) (b : ℕ) :
     PartyTensor K (Fin d) where
   Index _ := Fin q → Fin b → Bool
-  entry y := C.exteriorForm b fun j =>
+  entry y := exteriorForm C b fun j =>
     y (finProdFinEquiv.symm j).1 (finProdFinEquiv.symm j).2
 
 end Batches
@@ -184,8 +185,8 @@ private theorem push_exteriorSector_le_batch (C : Matrix (Fin k) (Fin (d * q)) K
       rfl
     have hw (a : Fin ℓ) :
         (packedExterior C b).entry (fun i => siteWord (batchWord x a) i) =
-          C.exteriorForm b (batchWord x a) := by
-      apply congrArg (C.exteriorForm b)
+          exteriorForm C b (batchWord x a) := by
+      apply congrArg (exteriorForm C b)
       funext j
       exact congrArg (batchWord x a) (finProdFinEquiv.apply_symm_apply j)
     simp only [exteriorSector, hp, implies_true, ↓reduceIte, hf, hpar, hbatch, sector,

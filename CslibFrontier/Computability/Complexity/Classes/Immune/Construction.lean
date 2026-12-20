@@ -102,6 +102,8 @@ public section
 namespace Cslib.Complexity.BiImmune
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Ladner
+open Cslib.ForMathlib.List (courseOfValues courseOfValuesVal courseOfValues_succ
+  courseOfValues_eq length_courseOfValues)
 
 /-! ### The construction -/
 
@@ -117,7 +119,7 @@ def actStep (T : List ℕ) : ℕ :=
     0 (· + 1)
 
 /-- The table of the actions at the first `n` stages. -/
-def table (n : ℕ) : List ℕ := List.courseOfValues actStep n
+def table (n : ℕ) : List ℕ := courseOfValues actStep n
 
 /-- The action at stage `n`: `e + 1` if requirement `e` acts, `0` if none does. -/
 def act (n : ℕ) : ℕ := actStep (table n)
@@ -131,15 +133,15 @@ theorem word_mem_language_iff {n : ℕ} : word n ∈ language ↔ act n % 2 = 1 
   rw [mem_language_iff, index_word]
 
 theorem table_succ (n : ℕ) : table (n + 1) = table n ++ [act n] := by
-  rw [table, List.courseOfValues_succ]
+  rw [table, courseOfValues_succ]
   rfl
 
 theorem table_eq (n : ℕ) : table n = (List.range n).map act :=
-  List.courseOfValues_eq actStep n
+  courseOfValues_eq actStep n
 
 @[simp]
 theorem length_table (n : ℕ) : (table n).length = n :=
-  List.length_courseOfValues actStep n
+  length_courseOfValues actStep n
 
 theorem actStep_le (T : List ℕ) : actStep T ≤ T.length := by
   unfold actStep
@@ -250,7 +252,7 @@ private theorem computableInPolyTime_actStep :
 /-- **The tables of actions are polynomial-time** in their length, in unary. -/
 theorem computableInPolyTime_table : ComputableInPolyTime table encUnary (encList encUnary) :=
   .courseOfValues computableInPolyTime_actStep .id fun n i hi => by
-    have hact : List.courseOfValuesVal actStep i = act i := rfl
+    have hact : courseOfValuesVal actStep i = act i := rfl
     simpa only [encUnary_apply, List.length_replicate, hact] using (act_le i).trans hi.le
 
 /-- **The actions are polynomial-time** in the stage, in unary. -/

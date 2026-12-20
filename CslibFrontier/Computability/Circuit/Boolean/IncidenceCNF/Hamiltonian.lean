@@ -28,8 +28,9 @@ restrict the sum to the solutions of the equations (`Cslib.Circuits.IncidenceCNF
 which are the encodings of a permutation `σ` without fixed points and a `σ`-invariant set `B`
 avoiding the root (`Cslib.Circuits.IncidenceCNF.CycleCover.isSolution_iff`). The weight of such an
 encoding is `∏ i, X_{i, σ i}` times `(-1) ^ |B|` times the sign of `σ` on `B`, by the inversions
-of the blue arcs (`Equiv.Perm.sign_eq_prod_inversions`). Summing over `B` keeps exactly the
-permutations that are one cycle (`Equiv.Perm.sum_invariantWeight`), which gives `HC_n`
+of the blue arcs (`Cslib.ForMathlib.Equiv.Perm.sign_eq_prod_inversions`). Summing over `B` keeps
+exactly the permutations that are one cycle (`Cslib.ForMathlib.Equiv.Perm.sum_invariantWeight`),
+which gives `HC_n`
 (`Cslib.Circuits.IncidenceCNF.HC.hcSpinSum_eq`).
 
 ## Main definitions
@@ -52,6 +53,8 @@ public section
 namespace Cslib.Circuits.IncidenceCNF
 
 open MvPolynomial Finset CycleCover
+open Cslib.ForMathlib.Equiv.Perm (sign_eq_prod_inversions invariantWeight sign_restrictTo
+  sum_invariantWeight)
 
 namespace HC
 
@@ -187,7 +190,7 @@ theorem prod_pair_enc (σ : Equiv.Perm (Fin n)) (hσ : ∀ i, σ i ≠ i) (B : F
     · intro h
       exact ⟨by simpa [enc] using h _ (.inl rfl), by simpa [enc] using h _ (.inr rfl)⟩
     · rintro ⟨h1, h2⟩ c (rfl | rfl) <;> simp [enc, h1, h2]
-  rw [Equiv.Perm.sign_eq_prod_inversions, Int.cast_prod, map_prod]
+  rw [sign_eq_prod_inversions, Int.cast_prod, map_prod]
   rw [show (∏ p, if Inside (enc σ B) (pairEdge p) then
       (C (pairWeight K p) : MvPolynomial (Fin (n * n)) K) else 1) =
       ∏ p : Pair n, if (σ p.val.1.val.1 = p.val.1.val.2 ∧ p.val.1.val.1 ∈ B) ∧
@@ -242,11 +245,11 @@ theorem hcSpinSum_eq (hn : 2 ≤ n) (r : Fin n) (γ : K) {ρ : K} (hρ : ρ ≠ 
     (fun p _ => rfl)]
   -- The weight of a colored cycle cover.
   have hG : ∀ p ∈ adm, G (enc p.1 p.2) =
-      (∏ i, X (finProdFinEquiv (i, p.1 i))) * C ((Equiv.Perm.invariantWeight p.1 p.2 : ℤ) : K) := by
+      (∏ i, X (finProdFinEquiv (i, p.1 i))) * C ((invariantWeight p.1 p.2 : ℤ) : K) := by
     rintro ⟨σ, B⟩ hp
     obtain ⟨-, hσ, hB, -⟩ := mem_filter.mp hp
-    simp only [G, prod_bit_enc σ hσ B, prod_pair_enc σ hσ B hB, Equiv.Perm.invariantWeight,
-      dite_eq_left hB, Equiv.Perm.sign_restrictTo]
+    simp only [G, prod_bit_enc σ hσ B, prod_pair_enc σ hσ B hB, invariantWeight,
+      dite_eq_left hB, sign_restrictTo]
     push_cast
     simp only [map_mul, map_pow, map_neg, map_one]
     ring
@@ -254,17 +257,17 @@ theorem hcSpinSum_eq (hn : 2 ≤ n) (r : Fin n) (γ : K) {ρ : K} (hρ : ρ ≠ 
   -- Sum over the invariant sets.
   have hB (σ : Equiv.Perm (Fin n)) : (∑ B : Finset (Fin n), if (∀ i, σ i ≠ i) ∧
       (∀ a, σ a ∈ B ↔ a ∈ B) ∧ r ∉ B then (∏ i, X (finProdFinEquiv (i, σ i))) *
-        C ((Equiv.Perm.invariantWeight σ B : ℤ) : K) else 0) =
+        C ((invariantWeight σ B : ℤ) : K) else 0) =
       if σ.IsCycleOn Set.univ then ∏ i, X (finProdFinEquiv (i, σ i)) else 0 := by
     by_cases hσ : ∀ i, σ i ≠ i
     · have hw : ∀ B : Finset (Fin n), (if (∀ i, σ i ≠ i) ∧ (∀ a, σ a ∈ B ↔ a ∈ B) ∧ r ∉ B then
-          (∏ i, X (finProdFinEquiv (i, σ i))) * C ((Equiv.Perm.invariantWeight σ B : ℤ) : K)
+          (∏ i, X (finProdFinEquiv (i, σ i))) * C ((invariantWeight σ B : ℤ) : K)
           else 0) = (∏ i, X (finProdFinEquiv (i, σ i))) *
-            C (((if r ∉ B then Equiv.Perm.invariantWeight σ B else 0 : ℤ)) : K) := fun B => by
+            C (((if r ∉ B then invariantWeight σ B else 0 : ℤ)) : K) := fun B => by
         by_cases hinv : ∀ a, σ a ∈ B ↔ a ∈ B <;> by_cases hr : r ∉ B <;>
-          simp [hσ, hinv, hr, Equiv.Perm.invariantWeight]
+          simp [hσ, hinv, hr, invariantWeight]
       simp_rw [hw, ← mul_sum, ← map_sum, ← Int.cast_sum, ← sum_filter,
-        Equiv.Perm.sum_invariantWeight σ hσ r]
+        sum_invariantWeight σ hσ r]
       split_ifs <;> simp
     · have hcyc : ¬σ.IsCycleOn Set.univ := fun h => hσ fun i =>
         h.apply_ne (Set.nontrivial_univ_iff.mpr (Fin.nontrivial_iff_two_le.mpr hn)) (Set.mem_univ i)

@@ -46,6 +46,7 @@ public section
 namespace Cslib.Electrical.Reflectometer
 
 open scoped MatrixGroups OnePoint
+open Cslib.ForMathlib.OnePoint (fixingSubgroup_range_eq_bot)
 
 variable {K : Type*} [Field K]
 
@@ -182,7 +183,7 @@ theorem correct_oslSolve_eq_smul [DecidableEq K] {e : OnePortError K} {x c' : Fi
   have hPS : ∀ i, 1 - P.S * c' i ≠ 0 := oslSolve_S_ne hd hc' hm
   rw [← OnePortError.toPGL_inv_smul_coe hPR hPw, ← OnePortError.toPGL_smul_coe hR hz]
   exact Cslib.Calibration.inv_smul_smul_eq_smul
-    (OnePoint.fixingSubgroup_range_eq_bot (coe_injective_iff.2 hc'))
+    (fixingSubgroup_range_eq_bot (coe_injective_iff.2 hc'))
     (fun i => oslMobius_smul_coe hc' hx i) (fun i => by
       rw [OnePortError.toPGL_smul_coe hPR (hPS i), OnePortError.toPGL_smul_coe hR (hS i),
         measure_oslSolve hd (hPS i)]) _

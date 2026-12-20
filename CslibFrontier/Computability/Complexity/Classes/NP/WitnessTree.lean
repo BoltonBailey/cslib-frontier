@@ -82,6 +82,8 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.List (cons_le_cons_iff' append_lt_append_of_lt_of_length_eq
+  replicate_false_le)
 
 /-- A **binary witness tree** for a problem `A : Set α` encoded by `enc`: each instance `x` has
 binary witnesses of polynomial-time unary length `len x`, checked by a polynomial-time verifier
@@ -107,11 +109,11 @@ when it is at most the prefix of `v` of its own length. -/
 theorem append_replicate_false_le_iff :
     ∀ {y v : List Bool}, y.length ≤ v.length →
       (y ++ List.replicate (v.length - y.length) false ≤ v ↔ y ≤ v.take y.length)
-  | [], v, _ => by simpa using List.replicate_false_le (w := v)
+  | [], v, _ => by simpa using replicate_false_le (w := v)
   | _ :: _, [], h => by simp at h
   | b :: y, c :: v, h => by
     simp only [List.length_cons, Nat.add_sub_add_right, List.cons_append, List.take_succ_cons,
-      List.cons_le_cons_iff']
+      cons_le_cons_iff']
     rw [append_replicate_false_le_iff (by simpa using h)]
 
 /-! ### Construction from a witness set -/
@@ -221,7 +223,7 @@ private theorem exists_isLargestPrefix_child (T : WitnessTree enc A) {x : α} {c
     have hu'pref : u' <+: w := (List.prefix_append u' [d]).trans hpref
     have hu' : (x, u') ∈ T.prefixSet := ⟨hu'len ▸ hc.1.1, w, hw, hV, hu'pref⟩
     rcases lt_or_eq_of_le (hc.2 u' hu'len hu') with hlt' | rfl
-    · exact .inl fun y => List.append_lt_append_of_lt_of_length_eq hlt' hu'len [d] [y]
+    · exact .inl fun y => append_lt_append_of_lt_of_length_eq hlt' hu'len [d] [y]
     · exact .inr ⟨d, rfl⟩
   have hle_true : ∀ y : Bool, c ++ [y] ≤ c ++ [true]
     | false => le_of_lt (List.Lex.append_left _ (List.Lex.rel (by decide)) _)
@@ -266,7 +268,7 @@ private theorem pairwise_expand {k : ℕ} {nodes : List (List Bool)}
     have heq : b.length = a.length := (hlen b hb).trans (hlen a ha).symm
     intro x hx y hy
     rcases List.mem_pair.1 hx with rfl | rfl <;> rcases List.mem_pair.1 hy with rfl | rfl <;>
-      exact List.append_lt_append_of_lt_of_length_eq hlt heq _ _
+      exact append_lt_append_of_lt_of_length_eq hlt heq _ _
 
 private theorem length_of_mem_expand {k : ℕ} {nodes : List (List Bool)}
     (hlen : ∀ u ∈ nodes, u.length = k) {u : List Bool} (hu : u ∈ expand nodes) :

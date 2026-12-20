@@ -142,7 +142,7 @@ theorem exists_sign_normalize_pow_column_sub_sq_le (b : OrthonormalBasis ι ℝ 
           ((Fintype.card κ : ℝ) / (μ j ^ t) ^ 2) * (β ^ t) ^ 2 :=
         mul_le_mul hinv herror (sq_nonneg _) (by positivity)
       _ = _ := by rw [div_pow, pow_mul, mul_comm 2 t]; ring
-  obtain ⟨s, hs, hdist⟩ := exists_sign_norm_sub_sq_le
+  obtain ⟨s, hs, hdist⟩ := Cslib.ForMathlib.exists_sign_norm_sub_sq_le
     (norm_smul_inv_norm (𝕜 := ℝ) hz) (b.norm_eq_one j) (‖z‖⁻¹ * b.repr z j)
   refine ⟨hz, s, hs, hdist.trans ?_⟩
   exact (mul_le_mul_of_nonneg_left hrelative (by norm_num)).trans_eq (by ring)

@@ -26,11 +26,12 @@ The two cases used for the trace moments of iterated matrix multiplication are a
 
 ## Main results
 
-* `Finset.sum_finsuppAntidiag_prod_sum_descFactorial_le`: the upper comparison.
-* `Finset.le_sum_finsuppAntidiag_prod_sum_descFactorial`: the lower comparison.
-* `Finset.le_sum_finsuppAntidiag_prod_linear`: the lower comparison for linear forms.
-* `Finset.sum_finsuppAntidiag_prod_linear_mul_linear_le`: the upper comparison for products of
-  two linear forms.
+* `Cslib.ForMathlib.Finset.sum_finsuppAntidiag_prod_sum_descFactorial_le`: the upper comparison.
+* `Cslib.ForMathlib.Finset.le_sum_finsuppAntidiag_prod_sum_descFactorial`: the lower comparison.
+* `Cslib.ForMathlib.Finset.le_sum_finsuppAntidiag_prod_linear`: the lower comparison for linear
+  forms.
+* `Cslib.ForMathlib.Finset.sum_finsuppAntidiag_prod_linear_mul_linear_le`: the upper comparison
+  for products of two linear forms.
 
 ## References
 
@@ -42,7 +43,9 @@ public section
 
 open Nat
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 variable {ι : Type*} [DecidableEq ι] {S : Finset ι}
 
@@ -153,4 +156,4 @@ theorem sum_finsuppAntidiag_prod_linear_mul_linear_le (hS : S.Nonempty) (t : ℕ
   simp [sum_range_succ]
   ring
 
-end Finset
+end Cslib.ForMathlib.Finset

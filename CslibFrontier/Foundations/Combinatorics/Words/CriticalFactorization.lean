@@ -319,7 +319,7 @@ variable {α : Type u} [LinearOrder α]
 
 private theorem lt_of_isPrefix_of_length_lt {a b : List α} (hp : a <+: b)
     (hlen : a.length < b.length) : a < b :=
-  lt_of_le_of_ne (List.isPrefix_le hp) fun heq => by simp [heq] at hlen
+  lt_of_le_of_ne (isPrefix_le hp) fun heq => by simp [heq] at hlen
 
 private theorem map_toDual_lt_of_le_of_not_isPrefix {a b : List α} (hle : a ≤ b)
     (hnp : ¬ (a <+: b)) :
@@ -330,7 +330,7 @@ private theorem map_toDual_lt_of_le_of_not_isPrefix {a b : List α} (hle : a ≤
     cases b with
     | nil => exact absurd hle (not_le_of_gt (show ([] : List α) < x :: xs from List.Lex.nil))
     | cons y ys =>
-      rcases List.cons_le_cons_iff'.mp hle with hxy | ⟨rfl, hxs⟩
+      rcases cons_le_cons_iff'.mp hle with hxy | ⟨rfl, hxs⟩
       · exact List.Lex.rel (OrderDual.toDual_lt_toDual.mpr hxy)
       · exact List.Lex.cons (ih hxs fun h => hnp (List.cons_prefix_cons.mpr ⟨rfl, h⟩))
 
@@ -377,7 +377,7 @@ theorem drop_le_drop_maxSuffixPos (w : List α) (i : ℕ) :
   · by_cases hi : i < w.length
     · exact (maxSuffixPos_foldl_spec w w.length le_rfl (List.length_pos_iff.mpr hw)).2 i hi
     · rw [List.drop_eq_nil_of_le (not_lt.mp hi)]
-      exact List.isPrefix_le List.nil_prefix
+      exact isPrefix_le List.nil_prefix
 
 /-- Every suffix of `w` is lexicographically at most `w.drop (maxSuffixPos w)`. -/
 theorem suffix_le_drop_maxSuffixPos {w s : List α} (hs : s <:+ w) :
@@ -411,7 +411,7 @@ private theorem map_lt_map_iff_of_strictMono {β : Type v} [LinearOrder β] {f :
   | [], [] => by simp
   | [], _ :: _ => by simp [show ([] : List α) < _ from List.Lex.nil,
       show ([] : List β) < _ from List.Lex.nil]
-  | _ :: _, [] => by simp [not_lt_of_ge (List.isPrefix_le List.nil_prefix)]
+  | _ :: _, [] => by simp [not_lt_of_ge (isPrefix_le List.nil_prefix)]
   | x :: xs, y :: ys => by
     change List.Lex (· < ·) (f x :: xs.map f) (f y :: ys.map f) ↔
       List.Lex (· < ·) (x :: xs) (y :: ys)
@@ -613,7 +613,7 @@ theorem criticalSplitPos_pos_of_one_lt_minPeriod {w : List α} (h : 1 < minPerio
     omega
   have head_le : ∀ {β : Type u} [LinearOrder β] {a b : β} {as bs : List β},
       a :: as ≤ b :: bs → a ≤ b := fun hh =>
-    (List.cons_le_cons_iff'.mp hh).elim le_of_lt (fun p => p.1.le)
+    (cons_le_cons_iff'.mp hh).elim le_of_lt (fun p => p.1.le)
   have hconst : ∀ (i : ℕ) (hi : i < w.length), w[i]'hi = w[0]'(List.length_pos_iff.mpr hw) := by
     intro i hi
     have hdrop1 := drop_le_drop_maxSuffixPos w i

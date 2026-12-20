@@ -21,18 +21,19 @@ Mathlib lets `GL(2, K)` act on the extended line `OnePoint K` of a field by Möb
 projectivization `Projectivization K (Fin 2 → K)`. It proves that the linear automorphisms, `GL`
 and `SL` act 2-transitively on a projectivization, but has no multiple-transitivity instance for
 `PGL(2, K)`, no 3-transitivity and no triviality of stabilizers.
-Here `PGL(2, K)` acts on `OnePoint K` (`OnePoint.instPGLAction`), by transferring its action on
-the projectivization along `OnePoint.equivProjectivization` as Mathlib does for `GL(2, K)`; the
-class of `g` acts as `g` (`OnePoint.pgl_mk_smul`). The action is **sharply 3-transitive**:
+Here `PGL(2, K)` acts on `OnePoint K` (`Cslib.ForMathlib.OnePoint.instPGLAction`), by transferring
+its action on the projectivization along `OnePoint.equivProjectivization` as Mathlib does for
+`GL(2, K)`; the class of `g` acts as `g` (`Cslib.ForMathlib.OnePoint.pgl_mk_smul`). The action is
+**sharply 3-transitive**:
 
 * the instance `IsMultiplyPretransitive PGL(2, K) (OnePoint K) 3`: any three distinct points are
   the image of `∞, 0, 1`;
-* `OnePoint.fixingSubgroup_range_eq_bot`: a Möbius map fixing three distinct points is the
-  identity;
-* `OnePoint.fixingSubgroup_range_eq_bot_iff`: when `K` has an element other than `0` and `1`,
-  three points have a trivial joint stabilizer **iff they are distinct**. Over the field with
-  two elements, the extended line has three points and two of them already have a trivial
-  joint stabilizer.
+* `Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot`: a Möbius map fixing three distinct
+  points is the identity;
+* `Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot_iff`: when `K` has an element other than
+  `0` and `1`, three points have a trivial joint stabilizer **iff they are distinct**. Over the
+  field with two elements, the extended line has three points and two of them already have a
+  trivial joint stabilizer.
 
 In the language of `CslibFrontier.Foundations.GroupTheory.Calibration.Basic`, three distinct
 standards identify a Möbius instrument: this is the three-standard calibration of a
@@ -51,7 +52,9 @@ open Matrix Matrix.ProjGenLinGroup MulAction Projectivization
 
 open scoped MatrixGroups LinearAlgebra.Projectivization Pointwise
 
-namespace OnePoint
+namespace Cslib.ForMathlib.OnePoint
+
+open _root_.OnePoint
 
 variable {K : Type*} [Field K]
 
@@ -254,4 +257,4 @@ theorem fixingSubgroup_range_eq_bot_iff (hK : ∃ a : K, a ≠ 0 ∧ a ≠ 1) {p
   rintro _ ⟨i, rfl⟩
   rcases hqq' i with h | h <;> rw [h] <;> assumption
 
-end OnePoint
+end Cslib.ForMathlib.OnePoint

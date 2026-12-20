@@ -52,6 +52,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial Finset
+open Cslib.ForMathlib.Equiv.Perm (matrixBits matrixBits_injective)
 
 universe u
 
@@ -123,13 +124,13 @@ private theorem projection_entry (e : Fin (n * n) → Bool) (u v : Fin n) :
   simp only [booleanAssignment, Fin.append_left, Sum.elim_inl, genericMatrix, Matrix.of_apply]
 
 private theorem projection_pos_matrixBits (π : Equiv.Perm (Fin n)) (i u : Fin n) :
-    projection (booleanAssignment (π.matrixBits)) (pos (K := K) n i u) =
+    projection (booleanAssignment (matrixBits π)) (pos (K := K) n i u) =
       if π i = u then 1 else 0 := by
   rw [projection_pos]
-  by_cases h : π i = u <;> simp [Equiv.Perm.matrixBits, h]
+  by_cases h : π i = u <;> simp [matrixBits, h]
 
 private theorem projection_orderTest_matrixBits (π : Equiv.Perm (Fin n)) :
-    projection (booleanAssignment (π.matrixBits)) (orderTest (K := K) n) = 1 := by
+    projection (booleanAssignment (matrixBits π)) (orderTest (K := K) n) = 1 := by
   simp only [orderTest, map_mul, map_prod, map_sub, map_one, map_sum, projection_pos_matrixBits]
   rw [Finset.prod_eq_one, Finset.prod_eq_one, one_mul]
   · simp
@@ -144,7 +145,7 @@ private theorem projection_orderTest_matrixBits (π : Equiv.Perm (Fin n)) :
 vertices. -/
 private theorem exists_matrixBits_of_ne_zero (e : Fin (n * n) → Bool)
     (h : projection (booleanAssignment e) (orderTest (K := K) n) ≠ 0) :
-    ∃ π : Equiv.Perm (Fin n), π.matrixBits = e := by
+    ∃ π : Equiv.Perm (Fin n), matrixBits π = e := by
   simp only [orderTest, map_mul, map_prod, map_sub, map_one, map_sum, projection_pos] at h
   have h1 (p) (hp : p ∈ clash n) : ¬ (e (finProdFinEquiv p.1) ∧ e (finProdFinEquiv p.2)) :=
     fun ⟨a, b⟩ => h (mul_eq_zero_of_left (Finset.prod_eq_zero hp (by simp [a, b])) _)
@@ -159,14 +160,14 @@ private theorem exists_matrixBits_of_ne_zero (e : Fin (n * n) → Bool)
   refine ⟨Equiv.ofBijective f (Finite.injective_iff_bijective.1 hinj), funext fun q => ?_⟩
   obtain ⟨⟨i, u⟩, rfl⟩ := finProdFinEquiv.surjective q
   rw [Bool.eq_iff_iff]
-  simp only [Equiv.Perm.matrixBits, Equiv.symm_apply_apply, decide_eq_true_iff,
+  simp only [matrixBits, Equiv.symm_apply_apply, decide_eq_true_iff,
     Equiv.ofBijective_apply]
   exact ⟨fun hu => hu ▸ hf i, fun hu => by_contra fun hne =>
     h1 ((i, f i), (i, u))
       (mem_filter.2 ⟨mem_univ _, fun q => hne (Prod.mk.inj q).2, .inl rfl⟩) ⟨hf i, hu⟩⟩
 
 private theorem projection_orderEdges_matrixBits (π : Equiv.Perm (Fin n)) :
-    projection (booleanAssignment (π.matrixBits)) (orderEdges (K := K) n) =
+    projection (booleanAssignment (matrixBits π)) (orderEdges (K := K) n) =
       ∏ i, genericMatrix K n (π i) (π (finRotate n i)) := by
   simp only [orderEdges, map_prod, map_sum, map_mul, projection_pos_matrixBits, projection_entry]
   refine Finset.prod_congr rfl fun i _ => ?_
@@ -188,9 +189,9 @@ private theorem booleanSum_hcWitness :
     simp
   have hsum (g : W K (k + 1)) :
       ∑ e, projection (booleanAssignment e) (orderTest (K := K) (k + 1) * g) =
-        ∑ π : Equiv.Perm (Fin (k + 1)), projection (booleanAssignment π.matrixBits) g := by
-    rw [← Finset.sum_subset (subset_univ (univ.image (Equiv.Perm.matrixBits (n := k + 1)))),
-      Finset.sum_image (Equiv.Perm.matrixBits_injective (n := k + 1)).injOn]
+        ∑ π : Equiv.Perm (Fin (k + 1)), projection (booleanAssignment (matrixBits π)) g := by
+    rw [← Finset.sum_subset (subset_univ (univ.image (matrixBits (n := k + 1)))),
+      Finset.sum_image (matrixBits_injective (n := k + 1)).injOn]
     · exact Finset.sum_congr rfl fun π _ => by
         rw [map_mul, projection_orderTest_matrixBits, one_mul]
     · refine fun e _ he => by_contra fun h => ?_

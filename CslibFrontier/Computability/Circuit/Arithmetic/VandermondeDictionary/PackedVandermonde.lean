@@ -38,6 +38,7 @@ public section
 namespace Cslib.Circuits
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (exteriorForm exteriorForm_eq_neg_one_pow_mul_prod)
 
 variable {n b : ℕ}
 
@@ -73,7 +74,7 @@ noncomputable def packedVandermondePolynomial (x : Fin n → Fin b → Bool) :
 private theorem eval_packedVandermondePolynomial {K : Type*} [Field K] (ξ : Fin n → K)
     (x : Fin n → Fin b → Bool) :
     MvPolynomial.eval ξ ((packedVandermondePolynomial x).map (Int.castRingHom K)) =
-      (rectVandermonde ξ 1 (n / 2)).transpose.exteriorForm b x := by
+      exteriorForm (rectVandermonde ξ 1 (n / 2)).transpose b x := by
   rw [exteriorForm_eq_neg_one_pow_mul_prod]
   simp only [packedVandermondePolynomial, map_mul, map_prod, MvPolynomial.map_C,
     MvPolynomial.eval_C, Int.coe_castRingHom]

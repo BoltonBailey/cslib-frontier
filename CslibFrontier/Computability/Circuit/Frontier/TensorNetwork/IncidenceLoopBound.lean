@@ -33,6 +33,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
+open Cslib.ForMathlib.Nat (ceilQuarter ceilQuarter_pow_four_le)
+
 /-- The loop over all degree arrays with a linear cap fits into the exponential factor of
 the contraction algorithm. -/
 theorem exists_arrayCount_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀, ∀ K ≤ c * n,
@@ -41,7 +43,7 @@ theorem exists_arrayCount_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀, ∀ K �
     (Nat.eventually_mul_add_one_pow_le_pow 1 3 one_lt_two))
   refine ⟨max 2 n₀, fun n hn K hK => ?_⟩
   let t := Nat.log 2 n
-  let J := Nat.ceilQuarter n
+  let J := ceilQuarter n
   have hn₂ : 2 ≤ n := by omega
   have hcube : (t + 1) ^ 3 ≤ n := (by simpa [t] using ht n (by omega) :
       (t + 1) ^ 3 ≤ 2 ^ t).trans (Nat.pow_log_le_self 2 (by omega))
@@ -50,7 +52,7 @@ theorem exists_arrayCount_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n ≥ n₀, ∀ K �
       _ = J ^ 4 * ((t + 1) ^ 2 * t.sqrt ^ 2) := by ring
       _ ≤ (16 * n) * ((t + 1) ^ 2 * (t + 1)) := by
         gcongr
-        · exact Nat.ceilQuarter_pow_four_le (by omega)
+        · exact ceilQuarter_pow_four_le (by omega)
         · exact (Nat.sqrt_le' _).trans (Nat.le_succ _)
       _ = (16 * n) * (t + 1) ^ 3 := by ring
       _ ≤ 16 * n * n := Nat.mul_le_mul_left _ hcube

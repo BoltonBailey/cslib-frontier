@@ -68,6 +68,7 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime
 open Cslib.BitString (padWord length_padWord word_eq_of_padWord_eq)
+open Cslib.ForMathlib.List (replicate_false_le le_replicate_true)
 
 variable {α : Type} {A : Set (List Bool)}
 
@@ -89,11 +90,11 @@ private theorem le_of_lt_append {r : ℕ} :
     have hzr : z.length = r := by omega
     simp only [List.nil_append] at h ⊢
     cases h with
-    | cons h => exact absurd (List.le_replicate_true (w := z)) (hzr ▸ not_le.2 h)
+    | cons h => exact absurd (le_replicate_true (w := z)) (hzr ▸ not_le.2 h)
     | rel h =>
       cases b
       · exact absurd h (by decide)
-      · exact List.cons_le_cons _ (hzr ▸ List.replicate_false_le)
+      · exact List.cons_le_cons _ (hzr ▸ replicate_false_le)
   | a :: π, b :: z, hz, h => by
     simp only [List.length_cons] at hz
     simp only [List.cons_append] at h ⊢
@@ -154,8 +155,8 @@ private theorem PropositionQ'.exists_between (hQ : PropositionQ' A)
     | zero =>
       obtain ⟨v, hv⟩ := htot x
       refine ⟨rfl, ⟨v, hv, ?_⟩, ⟨v, hv, ?_⟩⟩
-      · simpa [hlen x v hv] using List.replicate_false_le (w := padWord (p.eval x.length) v)
-      · simpa [hlen x v hv] using List.le_replicate_true (w := padWord (p.eval x.length) v)
+      · simpa [hlen x v hv] using replicate_false_le (w := padWord (p.eval x.length) v)
+      · simpa [hlen x v hv] using le_replicate_true (w := padWord (p.eval x.length) v)
     | succ i ih =>
       obtain ⟨hπlen, ⟨v, hv, hlo⟩, ⟨v', hv', hhi⟩⟩ := ih (by omega)
       set π := (round x)^[i] [] with hπ

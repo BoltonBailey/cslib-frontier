@@ -59,6 +59,11 @@ every extended formulation of `tspPolytope K V` with `r` inequalities when `|V| 
 
 public section
 
+open Cslib.ForMathlib (extensionComplexity_eq_of_linearMaps extensionComplexity_image_linearMap_le
+  extensionComplexity_inter_dotProduct_eq_le
+  ceil_three_div_two_pow_le_of_mul_le_extensionComplexity)
+open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
+
 section Congruence
 
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
@@ -362,7 +367,7 @@ theorem HasExtendedFormulation.three_div_two_pow_le_of_tspPolytope
     {V : Type*} [Fintype V] [DecidableEq V] (hV : 69 ≤ Fintype.card V)
     {r : ℕ} (hr : HasExtendedFormulation (tspPolytope K V) r) :
     (3 / 2 : F) ^ Nat.sqrt (Fintype.card V / 69) ≤ r :=
-  hr.three_div_two_pow_le_of_mul_le (three_pow_le_two_pow_mul_extensionComplexity_tspPolytope V hV)
+  three_div_two_pow_le_of_mul_le (three_pow_le_two_pow_mul_extensionComplexity_tspPolytope V hV) hr
 
 /-- Specialization of `three_pow_le_two_pow_mul_extensionComplexity_tspPolytope` to `Fin m`
 (`m ≥ 69`), routed through `tspHardGraph m`. -/
@@ -383,7 +388,7 @@ theorem HasExtendedFormulation.three_div_two_pow_le_of_tspPolytope_fin
     [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     {m r : ℕ} (hm : 69 ≤ m) (hr : HasExtendedFormulation (tspPolytope K (Fin m)) r) :
     (3 / 2 : F) ^ Nat.sqrt (m / 69) ≤ r :=
-  hr.three_div_two_pow_le_of_mul_le
-    (three_pow_le_two_pow_mul_extensionComplexity_tspPolytope_fin m hm)
+  three_div_two_pow_le_of_mul_le
+    (three_pow_le_two_pow_mul_extensionComplexity_tspPolytope_fin m hm) hr
 
 end LowerBound

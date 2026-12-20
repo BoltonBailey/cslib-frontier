@@ -29,6 +29,8 @@ public section
 
 namespace Turing.MultiTapeTM
 
+open Cslib.ForMathlib.List (isPrefix_le cons_le_cons_iff')
+
 /-- Lexicographic comparison: at the first position where `x` and `y` differ, `x ≤ y` when `x`
 has `false`; if they agree up to the shorter length, `x ≤ y` when `x` is no longer. -/
 private def lexLe (x y : List Bool) : Bool :=
@@ -36,12 +38,12 @@ private def lexLe (x y : List Bool) : Bool :=
 
 private theorem lexLe_eq_decide (x y : List Bool) : lexLe x y = decide (x ≤ y) := by
   induction x generalizing y with
-  | nil => simp [lexLe, List.isPrefix_le List.nil_prefix]
+  | nil => simp [lexLe, isPrefix_le List.nil_prefix]
   | cons a x ih =>
     cases y with
     | nil => simp [lexLe, not_le.mpr (show [] < a :: x from List.Lex.nil)]
     | cons b y =>
-      rw [Bool.eq_iff_iff, decide_eq_true_iff, List.cons_le_cons_iff',
+      rw [Bool.eq_iff_iff, decide_eq_true_iff, cons_le_cons_iff',
         ← decide_eq_true_iff (p := x ≤ y), ← ih y]
       simp only [lexLe, List.zip_cons_cons, List.find?_cons, List.length_cons,
         Nat.add_le_add_iff_right]

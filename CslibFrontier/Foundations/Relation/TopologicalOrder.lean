@@ -21,31 +21,37 @@ import Mathlib.Order.Extension.Linear
 Complements `CslibFrontier.Foundations.Relation.Acyclic` (cycles and `ℕ`-valued topological ranks)
 with order-theoretic consequences of acyclicity (`Relation.Acyclic r := Std.Irrefl (TransGen r)`):
 
-* Transitive irreflexive relations (`Relation.Acyclic.of_trans_irrefl`) are acyclic (well-founded
-  relations are directly acyclic via `WellFounded.transGen` and `WellFounded.irrefl`).
-* Every nonempty finite set has `TransGen`-minimal (`Relation.Acyclic.exists_minimal_mem`) and
-  `TransGen`-maximal (`Relation.Acyclic.exists_maximal_mem`) elements under any acyclic relation,
+* Transitive irreflexive relations (`Cslib.ForMathlib.Relation.Acyclic.of_trans_irrefl`) are
+  acyclic (well-founded relations are directly acyclic via `WellFounded.transGen` and
+  `WellFounded.irrefl`).
+* Every nonempty finite set has `TransGen`-minimal
+  (`Cslib.ForMathlib.Relation.Acyclic.exists_minimal_mem`) and `TransGen`-maximal
+  (`Cslib.ForMathlib.Relation.Acyclic.exists_maximal_mem`) elements under any acyclic relation,
   with no finiteness or decidability assumptions on the ambient type.
 * Every finite set admits a duplicate-free topological enumeration along which no `TransGen` path
-  points backwards (`Relation.Acyclic.exists_topological_list`).
+  points backwards (`Cslib.ForMathlib.Relation.Acyclic.exists_topological_list`).
 * Every acyclic relation on an arbitrary type extends to a strict total order by the Szpilrajn
-  extension theorem (`Relation.Acyclic.exists_strictTotalOrder`).
+  extension theorem (`Cslib.ForMathlib.Relation.Acyclic.exists_strictTotalOrder`).
 
 ## Main results
 
-* `Relation.Acyclic.of_trans_irrefl`: every transitive irreflexive relation is acyclic.
-* `Relation.Acyclic.exists_minimal_mem`: minimal element of a nonempty `Finset` under an acyclic
-  relation.
-* `Relation.Acyclic.exists_maximal_mem`: maximal element of a nonempty `Finset` under an acyclic
-  relation.
-* `Relation.Acyclic.exists_topological_list`: duplicate-free topological enumeration of a `Finset`.
-* `Relation.Acyclic.exists_strictTotalOrder`: Szpilrajn strict total order extension of an acyclic
-  relation.
+* `Cslib.ForMathlib.Relation.Acyclic.of_trans_irrefl`: every transitive irreflexive relation is
+  acyclic.
+* `Cslib.ForMathlib.Relation.Acyclic.exists_minimal_mem`: minimal element of a nonempty `Finset`
+  under an acyclic relation.
+* `Cslib.ForMathlib.Relation.Acyclic.exists_maximal_mem`: maximal element of a nonempty `Finset`
+  under an acyclic relation.
+* `Cslib.ForMathlib.Relation.Acyclic.exists_topological_list`: duplicate-free topological
+  enumeration of a `Finset`.
+* `Cslib.ForMathlib.Relation.Acyclic.exists_strictTotalOrder`: Szpilrajn strict total order
+  extension of an acyclic relation.
 -/
 
 public section
 
-namespace Relation
+namespace Cslib.ForMathlib.Relation
+
+open _root_.Relation
 
 variable {α : Type*} {r : α → α → Prop}
 
@@ -68,7 +74,7 @@ theorem Acyclic.exists_minimal_mem (hr : Acyclic r) {s : Finset α} (hs : s.None
 theorem Acyclic.exists_maximal_mem (hr : Acyclic r) {s : Finset α} (hs : s.Nonempty) :
     ∃ m ∈ s, ∀ x ∈ s, ¬ TransGen r m x := by
   have hflip : Acyclic (flip r) := ⟨fun a h => hr.irrefl a (transGen_swap.mp h)⟩
-  obtain ⟨m, hm, hmin⟩ := hflip.exists_minimal_mem hs
+  obtain ⟨m, hm, hmin⟩ := Acyclic.exists_minimal_mem hflip hs
   exact ⟨m, hm, fun x hx hmx => hmin x hx (transGen_swap.mpr hmx)⟩
 
 /-- Every finite set admits a duplicate-free topological enumeration along which no `TransGen`
@@ -80,7 +86,7 @@ theorem Acyclic.exists_topological_list (hr : Acyclic r) (s : Finset α) :
   | H s ih =>
     rcases s.eq_empty_or_nonempty with rfl | hs
     · exact ⟨[], List.nodup_nil, by simp, List.Pairwise.nil⟩
-    obtain ⟨m, hm, hmin⟩ := hr.exists_minimal_mem hs
+    obtain ⟨m, hm, hmin⟩ := Acyclic.exists_minimal_mem hr hs
     obtain ⟨l, hnd, hmem, hpw⟩ := ih (s.erase m) (Finset.erase_ssubset hm)
     refine ⟨m :: l,
       List.nodup_cons.mpr ⟨fun h => (Finset.mem_erase.mp ((hmem m).mp h)).1 rfl, hnd⟩,
@@ -116,4 +122,4 @@ theorem Acyclic.exists_strictTotalOrder (hr : Acyclic r) :
         · exact hba ⟨h, Ne.symm hne⟩ },
     fun a b hab => ⟨hrs a b (.single hab), by rintro rfl; exact hr.irrefl a (.single hab)⟩⟩
 
-end Relation
+end Cslib.ForMathlib.Relation

@@ -55,6 +55,9 @@ public section
 
 open Matrix
 open Cslib.Communication.Nondeterministic
+open Cslib.ForMathlib (nontrivial_convexHull_range_iff
+  ceil_three_div_two_pow_le_of_mul_le_extensionComplexity)
+open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
 
 section Defs
 
@@ -199,6 +202,6 @@ theorem HasExtendedFormulation.three_div_two_pow_le_of_corrPolytope [Nonempty α
     {F : Type*} [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     {r : ℕ} (hr : HasExtendedFormulation (corrPolytope K α) r) :
     (3 / 2 : F) ^ Fintype.card α ≤ r :=
-  hr.three_div_two_pow_le_of_mul_le three_pow_le_two_pow_mul_extensionComplexity_corrPolytope
+  three_div_two_pow_le_of_mul_le three_pow_le_two_pow_mul_extensionComplexity_corrPolytope hr
 
 end LowerBound

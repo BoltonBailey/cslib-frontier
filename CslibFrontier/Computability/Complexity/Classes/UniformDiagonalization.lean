@@ -93,6 +93,8 @@ open scoped symmDiff
 namespace UniformDiagonalization
 
 open Ladner (word index word_index index_word length_word_lt index_add_two_le)
+open Cslib.ForMathlib.List (courseOfValues courseOfValuesVal courseOfValues_eq
+  length_courseOfValues getD_courseOfValues)
 
 /-! ### The construction -/
 
@@ -133,20 +135,20 @@ def stageStep (T : List ℕ) : ℕ :=
 
 /-- The table of the first `n` stages. -/
 def table : ℕ → List ℕ :=
-  List.courseOfValues (stageStep dA dF)
+  courseOfValues (stageStep dA dF)
 
 /-- The stage at length `n`. -/
 def stage (n : ℕ) : ℕ := stageStep dA dF (table dA dF n)
 
 theorem table_eq (n : ℕ) : table dA dF n = (List.range n).map (stage dA dF) :=
-  List.courseOfValues_eq (stageStep dA dF) n
+  courseOfValues_eq (stageStep dA dF) n
 
 @[simp]
 theorem length_table (n : ℕ) : (table dA dF n).length = n :=
-  List.length_courseOfValues (stageStep dA dF) n
+  length_courseOfValues (stageStep dA dF) n
 
 theorem getD_table {n m : ℕ} (h : m < n) : (table dA dF n).getD m 0 = stage dA dF m :=
-  List.getD_courseOfValues (stageStep dA dF) 0 h
+  getD_courseOfValues (stageStep dA dF) 0 h
 
 theorem stage_zero : stage dA dF 0 = 0 := by
   simp [stage, stageStep, table, witness]
@@ -300,7 +302,7 @@ private theorem computableInPolyTime_stageStep :
 theorem computableInPolyTime_table :
     ComputableInPolyTime (table dA dF) encUnary (encList encUnary) :=
   .courseOfValues (computableInPolyTime_stageStep dA dF) .id fun n i hi => by
-    have hstage : List.courseOfValuesVal (stageStep dA dF) i = stage dA dF i := rfl
+    have hstage : courseOfValuesVal (stageStep dA dF) i = stage dA dF i := rfl
     simpa only [encUnary_apply, List.length_replicate, hstage] using
       (stage_le_self dA dF i).trans hi.le
 

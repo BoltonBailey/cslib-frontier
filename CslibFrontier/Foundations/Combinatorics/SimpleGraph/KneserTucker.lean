@@ -31,8 +31,9 @@ pairing all non-equatorial ridges while bijecting equatorial ridges onto `m`-dim
 yields **Ky Fan's parity theorem** (`Cslib.Combinatorics.kyFan_odd_alternating_flags`), immediately
 implying the **octahedral Tucker lemma** (`Cslib.Combinatorics.octahedral_tucker`). Matoušek's
 antipodal labeling of sign vectors then rules out `(n - 2k + 1)`-colorings of `KG(n, k)`
-(`SimpleGraph.not_kneserGraph_colorable`), matching Kneser's explicit `(n - 2k + 2)`-coloring
-(`SimpleGraph.kneserGraph_colorable`) to give `SimpleGraph.kneserGraph_chromaticNumber`.
+(`Cslib.ForMathlib.SimpleGraph.not_kneserGraph_colorable`), matching Kneser's explicit
+`(n - 2k + 2)`-coloring (`Cslib.ForMathlib.SimpleGraph.kneserGraph_colorable`) to give
+`Cslib.ForMathlib.SimpleGraph.kneserGraph_chromaticNumber`.
 
 ## Main definitions
 
@@ -40,8 +41,9 @@ antipodal labeling of sign vectors then rules out `(n - 2k + 1)`-colorings of `K
   `(π, s)` (`Cslib.Combinatorics.flagVec_apply`).
 * `Cslib.Combinatorics.IsAltSeq`: strict sign-alternation predicate on integer sequences
   (`Cslib.Combinatorics.isAltSeq_iff`).
-* `SimpleGraph.kneserGraph`: the Kneser graph `KG(n, k)` on `k`-element subsets of `Fin n`, with
-  `S` and `T` adjacent iff `S ≠ T ∧ Disjoint S.1 T.1` (`SimpleGraph.kneserGraph_adj`).
+* `Cslib.ForMathlib.SimpleGraph.kneserGraph`: the Kneser graph `KG(n, k)` on `k`-element subsets of
+  `Fin n`, with `S` and `T` adjacent iff `S ≠ T ∧ Disjoint S.1 T.1`
+  (`Cslib.ForMathlib.SimpleGraph.kneserGraph_adj`).
 
 ## Main results
 
@@ -51,10 +53,11 @@ antipodal labeling of sign vectors then rules out `(n - 2k + 1)`-colorings of `K
 * `Cslib.Combinatorics.octahedral_tucker`: octahedral Tucker's lemma ([FreundTodd1981],
   [Matousek2004, Lemma 1]): if `s < n`, every antipodal labeling of `{-1, 0, +1}ⁿ \ {0}` with
   `|lam x| ≤ s` has nonzero `x ≼ y` with `lam x + lam y = 0`.
-* `SimpleGraph.kneserGraph_colorable`: Kneser's explicit `(n - 2k + 2)`-coloring of `KG(n, k)`.
-* `SimpleGraph.not_kneserGraph_colorable`: Matoušek's combinatorial lower bound ruling out
-  `(n - 2k + 1)`-colorings of `KG(n, k)` [Matousek2004, Section 2].
-* `SimpleGraph.kneserGraph_chromaticNumber`: the Lovász–Kneser theorem
+* `Cslib.ForMathlib.SimpleGraph.kneserGraph_colorable`: Kneser's explicit `(n - 2k + 2)`-coloring
+  of `KG(n, k)`.
+* `Cslib.ForMathlib.SimpleGraph.not_kneserGraph_colorable`: Matoušek's combinatorial lower bound
+  ruling out `(n - 2k + 1)`-colorings of `KG(n, k)` [Matousek2004, Section 2].
+* `Cslib.ForMathlib.SimpleGraph.kneserGraph_chromaticNumber`: the Lovász–Kneser theorem
   `(kneserGraph n k).chromaticNumber = ((n - 2 * k + 2 : ℕ) : ℕ∞)` [Lovasz1978].
 
 ## Scope
@@ -451,7 +454,9 @@ end Cslib.Combinatorics
 
 /-! ### The Kneser graph and Lovász–Kneser theorem -/
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 /-- The **Kneser graph** `KG(n, k)` on `k`-element subsets of `Fin n`, where two distinct
 `k`-subsets are adjacent iff they are disjoint (`S ≠ T ∧ Disjoint S.1 T.1`, irreflexive even at
@@ -473,12 +478,12 @@ theorem kneserGraph_adj {n k : ℕ} (S T : {S : Finset (Fin n) // S.card = k}) :
 theorem kneserGraph_colorable {n k : ℕ} (hn : 2 * k ≤ n) :
     (kneserGraph n k).Colorable (n - 2 * k + 2) := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · refine ⟨SimpleGraph.Coloring.mk (fun _ => ⟨0, by omega⟩) fun {S T} hAdj _ => hAdj.1 <|
+  · refine ⟨Coloring.mk (fun _ => ⟨0, by omega⟩) fun {S T} hAdj _ => hAdj.1 <|
       Subtype.ext ((Finset.card_eq_zero.mp S.property).trans
         (Finset.card_eq_zero.mp T.property).symm)⟩
   have hne (U : {S : Finset (Fin n) // S.card = k}) : U.val.Nonempty :=
     Finset.card_pos.mp (by rw [U.property]; omega)
-  refine ⟨SimpleGraph.Coloring.mk (fun S =>
+  refine ⟨Coloring.mk (fun S =>
     ⟨min (S.val.min' (hne S)).val (n - 2 * k + 1), by omega⟩) fun {S T} hAdj heq => ?_⟩
   have hmin : min (S.val.min' (hne S)).val (n - 2 * k + 1) =
       min (T.val.min' (hne T)).val (n - 2 * k + 1) := congrArg Fin.val heq
@@ -602,7 +607,7 @@ theorem kneserGraph_chromaticNumber {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n
     (kneserGraph n k).chromaticNumber = ((n - 2 * k + 2 : ℕ) : ℕ∞) := by
   have heq : ((n - 2 * k + 2 : ℕ) : ℕ∞) = ((n - 2 * k + 1 : ℕ) : ℕ∞) + 1 := by
     exact_mod_cast (show n - 2 * k + 2 = (n - 2 * k + 1) + 1 by omega)
-  rw [heq, SimpleGraph.chromaticNumber_eq_iff_colorable_not_colorable]
+  rw [heq, chromaticNumber_eq_iff_colorable_not_colorable]
   exact ⟨kneserGraph_colorable hn, not_kneserGraph_colorable hk hn⟩
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

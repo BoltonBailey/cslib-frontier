@@ -77,6 +77,7 @@ public section
 namespace Cslib.Algorithms.Lean.BurrowsWheeler
 
 open List
+open Cslib.ForMathlib.List (cons_le_cons_iff' append_lt_append_of_lt_of_length_eq)
 
 variable {α : Type*}
 
@@ -210,7 +211,7 @@ private theorem headKey_mono {u v : List α} (h : u ≤ v) : headKey u ≤ headK
   | _ :: _, [], h => exact absurd h (not_le.mpr (List.nil_lt_cons _ _))
   | a :: u, b :: v, h =>
     change (a : WithBot α) ≤ b
-    exact WithBot.coe_le_coe.mpr (List.cons_le_cons_iff'.mp h |>.elim le_of_lt (·.1.le))
+    exact WithBot.coe_le_coe.mpr (cons_le_cons_iff'.mp h |>.elim le_of_lt (·.1.le))
 
 /-- The rows starting with `c`, each rotated left by one place, are exactly the rows ending in
 `c`, in the same order. -/
@@ -227,8 +228,8 @@ theorem filter_head_map_rotate_one (w : List α) (c : α) :
       have hlen : u'.length = v'.length := by
         simpa using (length_of_mem_bwtMatrix hu.1).trans (length_of_mem_bwtMatrix hv.1).symm
       simp only [List.rotate_cons_succ, List.rotate_zero]
-      exact ((List.cons_le_cons_iff'.mp huv).resolve_left (lt_irrefl _)).2.lt_or_eq.elim
-        (fun h => (List.append_lt_append_of_lt_of_length_eq h hlen _ _).le) (· ▸ le_rfl)
+      exact ((cons_le_cons_iff'.mp huv).resolve_left (lt_irrefl _)).2.lt_or_eq.elim
+        (fun h => (append_lt_append_of_lt_of_length_eq h hlen _ _).le) (· ▸ le_rfl)
   · exact (pairwise_bwtMatrix w).filter _
   · simpa [List.filter_map, Function.comp_def, getLast?_rotate_one] using
       (map_rotate_one_bwtMatrix_perm w).filter (·.getLast? = some c)

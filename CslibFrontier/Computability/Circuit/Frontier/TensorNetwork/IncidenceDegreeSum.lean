@@ -39,7 +39,7 @@ subsets whose total cardinality is within the incidence cap. The degree-array in
 disappeared: the cardinalities of the chosen sets determine it. -/
 theorem truncNatHom_sum_indexedNetwork_eq_sum_subsets (K n : ℕ) (sys : List (List (List ℕ)))
     (hcan : ∀ eq ∈ sys, Cslib.Complexity.IsCanonicalEquation eq) :
-    let J := Nat.ceilQuarter n
+    let J := Cslib.ForMathlib.Nat.ceilQuarter n
     truncNatHom (n + 1) (n + 1) (∑ i ∈ range (arrayCount K n),
       let (_, _, _, G) := indexedNetwork K n sys i
       G.polyContraction incEntry) =

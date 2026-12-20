@@ -26,31 +26,33 @@ Purely algebraic formalization (without `Real` or `Complex`) of Meshulam's exact
 uncertainty principle on arbitrary finite abelian product groups `∀ t : Fin r, ZMod (ns t)` of
 order `n = ∏ t, ns t` over characteristic-zero fields `K`:
 
-1. **Lower bound (`Matrix.abelianDFT_support_ge_meshulamBound`):** Every nonzero `f` with
-   `|supp(f)| ≤ k` satisfies `meshulamBound n k ≤ |supp(abelianDFT ζ f)|`, proved by strong
-   induction on `n` via Cooley–Tukey prime-subgroup factorization, Tao's prime uncertainty
+1. **Lower bound (`Cslib.ForMathlib.Matrix.abelianDFT_support_ge_meshulamBound`):** Every nonzero
+   `f` with `|supp(f)| ≤ k` satisfies `meshulamBound n k ≤ |supp(abelianDFT ζ f)|`, proved by
+   strong induction on `n` via Cooley–Tukey prime-subgroup factorization, Tao's prime uncertainty
    principle, and `Matrix.meshulamBound_step_le`.
-2. **Exact attainment (`Matrix.exists_abelianDFT_support_eq_meshulamBound`):** For every
-   `1 ≤ k ≤ n`, there exists a nonzero `f` with `|supp(f)| ≤ k` and exact equality
+2. **Exact attainment (`Cslib.ForMathlib.Matrix.exists_abelianDFT_support_eq_meshulamBound`):** For
+   every `1 ≤ k ≤ n`, there exists a nonzero `f` with `|supp(f)| ≤ k` and exact equality
    `|supp(abelianDFT ζ f)| = meshulamBound n k`, constructed by peeling a prime-step minimizer
    across coordinates and tensoring subgroup indicators with a Tao exact-support witness.
-3. **Cyclic specialization (`Matrix.zmodDFT_meshulam_pincer`):** Packages the lower bound, exact
-   attainment for all `1 ≤ k ≤ n`, and subgroup-coset attainment `(d, n / d)` for every `d ∣ n`
-   on `ZMod n` as the `Prop`-valued structure `Matrix.ZModDFTMeshulamPincer`.
+3. **Cyclic specialization (`Cslib.ForMathlib.Matrix.zmodDFT_meshulam_pincer`):** Packages the
+   lower bound, exact attainment for all `1 ≤ k ≤ n`, and subgroup-coset attainment `(d, n / d)`
+   for every `d ∣ n` on `ZMod n` as the `Prop`-valued structure
+   `Cslib.ForMathlib.Matrix.ZModDFTMeshulamPincer`.
 
 ## Main definitions
 
-* `Matrix.ZModDFTMeshulamPincer`: `Prop`-valued structure packaging Meshulam's lower bound, exact
-  attainment across `1 ≤ k ≤ n`, and divisor-pair attainment `(d, n / d)` on `ZMod n`.
+* `Cslib.ForMathlib.Matrix.ZModDFTMeshulamPincer`: `Prop`-valued structure packaging Meshulam's
+  lower bound, exact attainment across `1 ≤ k ≤ n`, and divisor-pair attainment `(d, n / d)` on
+  `ZMod n`.
 
 ## Main results
 
-* `Matrix.abelianDFT_support_ge_meshulamBound`: Meshulam's uncertainty lower bound on every finite
-  abelian product `∀ t : Fin r, ZMod (ns t)`.
-* `Matrix.exists_abelianDFT_support_eq_meshulamBound`: exact attainment of `meshulamBound n k` for
-  every `1 ≤ k ≤ n`.
-* `Matrix.zmodDFT_meshulam_pincer`: cyclic specialization of Meshulam's uncertainty pincer on
-  `ZMod n`.
+* `Cslib.ForMathlib.Matrix.abelianDFT_support_ge_meshulamBound`: Meshulam's uncertainty lower bound
+  on every finite abelian product `∀ t : Fin r, ZMod (ns t)`.
+* `Cslib.ForMathlib.Matrix.exists_abelianDFT_support_eq_meshulamBound`: exact attainment of
+  `meshulamBound n k` for every `1 ≤ k ≤ n`.
+* `Cslib.ForMathlib.Matrix.zmodDFT_meshulam_pincer`: cyclic specialization of Meshulam's
+  uncertainty pincer on `ZMod n`.
 
 ## Implementation notes
 
@@ -70,8 +72,9 @@ assert_not_exists Real
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
+open _root_.Matrix
 open scoped BigOperators
 
 section GroupTransformHelpers
@@ -762,4 +765,4 @@ theorem zmodDFT_meshulam_pincer {n : ℕ} [NeZero n] {ζ : K} (hζ : IsPrimitive
 
 end MeshulamUncertainty
 
-end Matrix
+end Cslib.ForMathlib.Matrix

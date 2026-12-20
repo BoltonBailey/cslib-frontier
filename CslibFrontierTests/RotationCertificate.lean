@@ -88,6 +88,7 @@ section RestrictionAndPrograms
 
 open Cslib.Logic.PL Cslib.Complexity Cslib.Complexity.CSP Cslib.Complexity.Graph
 open OrderedBoundary
+open Cslib.ForMathlib.Nat (blockMove)
 
 example : (restrictPrefix 2 ⟨[0, 3, 2, 1]⟩).successor = [0, 1] := by decide +kernel
 
@@ -101,11 +102,11 @@ private def body : CSP Unit ℕ := [⟨(), [0]⟩, ⟨(), [1]⟩]
 example : (RotationCertificate.reindex ⟨[]⟩ 2 (· + 7) (fun _ => 2 ^ 250)).successor =
     [7, 7] := by decide +kernel
 
-example : (List.range 9).map (Nat.blockMove 2 3 4) = [0, 1, 6, 7, 8, 2, 3, 4, 5] := by
+example : (List.range 9).map (blockMove 2 3 4) = [0, 1, 6, 7, 8, 2, 3, 4, 5] := by
   decide +kernel
 
 example : (RotationCertificate.reindex ⟨List.range 9⟩ 9
-    (Nat.blockMove 2 3 4) (Nat.blockMove 2 4 3)).successor = List.range 9 := by
+    (blockMove 2 3 4) (blockMove 2 4 3)).successor = List.range 9 := by
   decide +kernel
 
 example : (appendRawCertificate 1 1 1 1 singlePort singlePort).successor =

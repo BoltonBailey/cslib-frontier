@@ -63,6 +63,7 @@ namespace Cslib.Circuits
 
 open Finset BipartiteMatching
 open Cslib.Circuits.Monotone (ClosedApproximator signature Op)
+open Cslib.ForMathlib.Equiv.Perm (matrixBits)
 open scoped Nat
 
 variable {n r s q : ℕ}
@@ -96,7 +97,7 @@ noncomputable def outputApproximator (C : Circuit signature (n * n) 1) : Approxi
 of its output is right on one of them, and so is nonempty. -/
 theorem nonempty_outputApproximator [Fact (2 ≤ r)] (hs : 1 ≤ s)
     {C : Circuit signature (n * n) 1}
-    (hC : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
+    (hC : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (matrixBits σ) 0 = true)
     (hC' : Positive.errorCap n r s * C.size < n !) :
     (outputApproximator C : Approximator n r s).terms.Nonempty := by
   have hcard : (univ : Finset (Equiv.Perm (Fin n))).card = n ! := by
@@ -130,7 +131,7 @@ rejecting the graphs of colourings without a perfect matching, such as one compu
 matching, exhausts the positive or the negative error budget of the matching approximators. -/
 theorem factorial_le_or_four_pow_le_mul_size [Fact (2 ≤ r)] (hs : 1 ≤ s) (hq : (q * s) ^ 2 < r)
     (hn : 4 ^ (s + 1) ≤ 2 * n + 1) {C : Circuit signature (n * n) 1}
-    (hpos : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
+    (hpos : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (matrixBits σ) 0 = true)
     (hneg : ∀ c : Coloring n, bipartitePerfectMatching n (ofColoring c) = false →
       C.eval Monotone.interpretation (ofColoring c) 0 = false) :
     n ! ≤ Positive.errorCap n r s * C.size ∨
@@ -184,7 +185,7 @@ more than `t` gates, for every `t` below both error budgets of the matching appr
 theorem lt_size_of_separates_matrixBits_ofColoring (hr : 2 ≤ r) (hs : 1 ≤ s) (hq : (q * s) ^ 2 < r)
     (hn : 4 ^ (s + 1) ≤ 2 * n + 1) {t : ℕ} (hpos : Positive.errorCap n r s * t < n !)
     (hneg : 2 ^ (s + 1) * Negative.errorCap n s q * t < 4 ^ n) {C : Circuit signature (n * n) 1}
-    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
+    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (matrixBits σ) 0 = true)
     (hC₂ : ∀ c : Coloring n, bipartitePerfectMatching n (ofColoring c) = false →
       C.eval Monotone.interpretation (ofColoring c) 0 = false) :
     t < C.size :=

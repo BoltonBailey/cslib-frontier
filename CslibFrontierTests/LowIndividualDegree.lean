@@ -607,7 +607,8 @@ private theorem inconsistentSlices_fail : pasteOutcome nodes inconsistentSlices 
     exfalso
     have hf := (pasteOutcome_eq_some_iff _ _ _).mp h
     have hzero : p.val = 0 := by
-      apply eq_of_specializeLast_eq (s := ({0, 1} : Finset (Fin 3))) nodes.injective.injOn
+      apply Cslib.ForMathlib.MvPolynomial.eq_of_specializeLast_eq (s := ({0, 1} : Finset (Fin 3)))
+        nodes.injective.injOn
       · exact (p.prop (Fin.last 1)).trans_lt (by decide)
       · simp
       · intro j hj

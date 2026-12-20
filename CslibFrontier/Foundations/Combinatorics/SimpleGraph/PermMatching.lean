@@ -40,6 +40,7 @@ along `σ`, and each vertex is matched to `σ y` or to `σ⁻¹ y` according to 
 public section
 
 open Equiv Equiv.Perm Finset
+open Cslib.ForMathlib.Equiv.Perm (forall_even_cycleType_iff)
 
 namespace SimpleGraph
 

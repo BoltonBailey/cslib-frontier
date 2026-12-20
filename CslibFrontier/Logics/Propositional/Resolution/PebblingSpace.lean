@@ -162,6 +162,7 @@ end Cslib.Pebbling
 namespace Cslib.Logic.PL.CNF.PebblingSpace
 
 open Cslib.Pebbling Cslib.Logic.PL
+open Cslib.ForMathlib.Relation.Acyclic (exists_maximal_mem)
 
 /-! ### 1. XOR-pebbling contradictions `Peb_G[⊕_2]` -/
 
@@ -574,7 +575,7 @@ private theorem build_xor_pairs_closed [Fintype V] {G : Digraph V} [DecidableRel
     exact ⟨[], .nil, by simp, by simp, by simp⟩
   | n + 1, S, hSc, hcl => by
     have hSne : S.Nonempty := Finset.card_pos.1 (by omega)
-    obtain ⟨v, hvS, hvmax⟩ := Relation.Acyclic.exists_maximal_mem hwf.transGen.irrefl hSne
+    obtain ⟨v, hvS, hvmax⟩ := exists_maximal_mem hwf.transGen.irrefl hSne
     have hcl' : ∀ u w, G.Adj u w → w ∈ S.erase v → u ∈ S.erase v := fun u w huw hw => by
       obtain ⟨hwv, hwS⟩ := Finset.mem_erase.1 hw
       exact Finset.mem_erase.2 ⟨fun huv => hvmax w hwS (.single (huv ▸ huw)), hcl u w huw hwS⟩

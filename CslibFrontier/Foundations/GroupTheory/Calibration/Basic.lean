@@ -36,8 +36,9 @@ identifies `g` from the readings `g • s`, and corrects a reading by `g⁻¹`.
 * **Sharply transitive actions.** If `G` is `n`-transitive and one `n`-tuple of distinct points
   identifies, every one does: move the first tuple onto the second and conjugate the joint
   stabilizer (Mathlib's `SubMulAction.fixingSubgroup_smul_eq_fixingSubgroup_map_conj`; for the
-  Möbius instance, `OnePoint.fixingSubgroup_range_eq_bot`). For such an action, any `n` distinct
-  standards identify, and any distinct true and assumed standards are related by some `k`.
+  Möbius instance, `Cslib.ForMathlib.OnePoint.fixingSubgroup_range_eq_bot`). For such an action,
+  any `n` distinct standards identify, and any distinct true and assumed standards are related by
+  some `k`.
 
 The Möbius instance (`PGL(2, K)` on `OnePoint K`, three standards) is
 `CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine`; it is used by the

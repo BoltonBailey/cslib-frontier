@@ -36,7 +36,8 @@ Polynomial-time evaluation of spanning in-arborescence counts for both simple di
 ## Main results
 
 * `Cslib.Complexity.Graph.digraphInArborescenceCount_eq_natCard`: exact count equality for
-  `G.toDigraph` (`Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`).
+  `G.toDigraph`
+  (`Cslib.ForMathlib.Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence`).
 * `Cslib.Complexity.Graph.computableInPolyTime_digraphInArborescenceCount`,
   `Cslib.Complexity.Graph.computableInPolyTime_natCard_digraphIsInArborescence`: polynomial-time
   computability on `encProd encGraph encNat`.
@@ -54,6 +55,7 @@ public section
 namespace Cslib.Complexity.Graph
 
 open Turing MultiTapeTM
+open Cslib.ForMathlib.Digraph (det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence)
 
 private theorem ite_any_distinctVertices_eq_dite {α : Type*} (G : Graph) (r : ℕ)
     (t : α) (f : r ∈ G.vertices → α) (z : α)
@@ -144,7 +146,7 @@ theorem digraphInArborescenceCount_eq_natCard (G : Graph) (r : ℕ) :
       (Cslib.ForMathlib.Digraph.adjMatrix ℤ G.toDigraph).laplacian G.digraphLaplacianEntry
       fun u v _ _ => G.digraphLaplacianEntry_eq ⟨u.val, Graph.mem_distinctVertices.1 u.property⟩
         ⟨v.val, Graph.mem_distinctVertices.1 v.property⟩,
-    Digraph.det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence]
+    det_laplacian_adjMatrix_submatrix_eq_natCard_isInArborescence]
   exact Int.toNat_natCast _
 
 /-! ### Multidigraph spanning in-arborescences -/

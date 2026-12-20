@@ -206,10 +206,10 @@ theorem prefers_iff_of_isBottom {s : Ranking A} {b x y : A} (hr : r.IsBottom b)
   r.reverse.prefers_iff_of_isTop (s := s.reverse) hr hs hxy.symm
 
 /-- Every type carries a ranking, by the Szpilrajn extension theorem
-(`Relation.Acyclic.exists_strictTotalOrder`). -/
+(`Cslib.ForMathlib.Relation.Acyclic.exists_strictTotalOrder`). -/
 theorem nonempty (A : Type*) : Nonempty (Ranking A) := by
   obtain ⟨lt, hsto, -⟩ :=
-    Relation.Acyclic.exists_strictTotalOrder (r := fun _ _ : A => False)
+    Cslib.ForMathlib.Relation.Acyclic.exists_strictTotalOrder (r := fun _ _ : A => False)
       ⟨fun _ h => by rcases h with h | ⟨_, h⟩ <;> exact h⟩
   exact ⟨⟨lt, hsto.irrefl, fun _ _ _ => hsto.trans _ _ _, fun a b hab =>
     or_iff_not_imp_left.2 fun h => not_not.1 fun h' => hab (hsto.trichotomous a b h h')⟩⟩

@@ -63,6 +63,8 @@ public section
 namespace Cslib.Distributed.CRDT
 
 open Cslib Cslib.ωSequence Cslib.Distributed.CausalBroadcast
+open Cslib.ForMathlib.Relation.Acyclic (of_trans_irrefl exists_topological_list
+  exists_minimal_mem)
 
 /-! ### Operation-based Commutative Replicated Data Types (`CmRDT`) -/
 
@@ -370,7 +372,7 @@ theorem exists_causalLinearization {Ev : Type*} [DecidableEq Ev]
     (prec : Ev → Ev → Prop) [IsStrictOrder Ev prec] (H : Finset Ev) :
     ∃ l : List Ev, IsCausalLinearization prec H l := by
   obtain ⟨l, hnd, hmem, hpw⟩ :=
-    (Relation.Acyclic.of_trans_irrefl (r := prec)).exists_topological_list H
+    exists_topological_list (of_trans_irrefl (r := prec)) H
   exact ⟨l, hnd, hmem, idxOf_lt_of_pairwise_not_prec (hpw.imp fun h hba => h (.single hba))⟩
 
 /-- Evaluate `C : CmRDT S Op Eff Q` on a finite event set `H : Finset Ev` ordered by strict
@@ -507,7 +509,7 @@ theorem deliverableEvents_eq_self_of_closed {Ev : Type*} [DecidableEq Ev]
       have hnot_D : ¬ M ⊆ D := fun hsub =>
         hnot_sub (Finset.Subset.trans hsub (deliverableIter_mono_nat deps M (Nat.le_of_succ_le hk)))
       obtain ⟨m, hm_sdiff, hm_min⟩ :=
-        (Relation.Acyclic.of_trans_irrefl (r := prec)).exists_minimal_mem
+        exists_minimal_mem (of_trans_irrefl (r := prec))
           (Finset.sdiff_nonempty.mpr hnot_D)
       obtain ⟨hmM, hmNotD⟩ := Finset.mem_sdiff.mp hm_sdiff
       have hm_in_next : m ∈ deliverableIter deps M (k + 1) :=

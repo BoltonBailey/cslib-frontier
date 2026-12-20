@@ -21,6 +21,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.IncidenceCNF
 
 open Cslib Cslib.Circuits Cslib.Circuits.IncidenceCNF BitString MvPolynomial
+open Cslib.ForMathlib.Equiv.Perm (sign_eq_prod_inversions matrixBits)
 
 /-! ### `H` and `P` on small graphs -/
 
@@ -48,14 +49,14 @@ example : MvPolynomial.eval (Sum.elim ![(1 : ℚ), 0] fun _ => 5) (P (Fin 2) ℚ
 /-! ### Hamiltonian cycle covers and vertex splitting -/
 
 example : (Equiv.Perm.sign (Equiv.swap (0 : Fin 2) 1) : ℤ) = -1 := by
-  rw [Equiv.Perm.sign_eq_prod_inversions]
+  rw [sign_eq_prod_inversions]
   decide
 
 example : CycleCover.IsSolution (0 : Fin 3) (CycleCover.enc (finRotate 3) ∅) :=
   (CycleCover.isSolution_iff 0 _).mpr ⟨finRotate 3, ∅, by decide, by simp, by simp, rfl⟩
 
 example :
-    (finRotate 3).matrixBits = ![false, true, false, false, false, true, true, false, false] := by
+    matrixBits (finRotate 3) = ![false, true, false, false, false, true, true, false, false] := by
   decide
 
 example :

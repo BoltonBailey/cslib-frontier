@@ -23,18 +23,21 @@ share this output specification and its indexing lemmas.
 
 ## Main definitions
 
-* `List.twoBitTable`: the row-major two-threshold representation.
+* `Cslib.ForMathlib.List.twoBitTable`: the row-major two-threshold representation.
 
 ## Main results
 
-* `List.length_twoBitTable`, `List.getD_twoBitTable`: exact length and addressing.
-* `List.count_twoBitTable`: recover a count that is at most two.
-* `List.twoBitTable_eq_flatMap`: agreement with natural-counter enumeration.
+* `Cslib.ForMathlib.List.length_twoBitTable`, `Cslib.ForMathlib.List.getD_twoBitTable`: exact
+  length and addressing.
+* `Cslib.ForMathlib.List.count_twoBitTable`: recover a count that is at most two.
+* `Cslib.ForMathlib.List.twoBitTable_eq_flatMap`: agreement with natural-counter enumeration.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 /-- Two consecutive threshold bits for each entry, enumerated in row-major order. -/
 @[expose] def twoBitTable (N : ℕ) (count : ℕ → ℕ → ℕ) : List Bool :=
@@ -48,7 +51,7 @@ theorem twoBitTable_eq_flatMap :
     twoBitTable N count = (range N).flatMap fun u => (range N).flatMap fun v =>
       [decide (0 < count u v), decide (1 < count u v)] := by
   have hval (n : ℕ) : (finRange n).map Fin.val = range n := by
-    apply List.ext_getElem <;> simp
+    apply ext_getElem <;> simp
   simp only [twoBitTable, ← hval, flatMap_map]
   exact flatMap_congr fun _ _ => flatMap_congr fun _ _ => by simp [ofFn_succ]
 
@@ -68,7 +71,7 @@ theorem getD_twoBitTable (u v : Fin N) (b : Fin 2) :
   rw [hp]
   dsimp only [twoBitTable]
   simp_rw [flatMap_ofFn_prod]
-  rw [getD_eq_getElem _ _ (by simp), List.getElem_ofFn]
+  rw [getD_eq_getElem _ _ (by simp), _root_.List.getElem_ofFn]
   simp only [Fin.eta, p, Equiv.symm_apply_apply]
 
 /-- The sum of an entry's two stored bits recovers any count at most two. -/
@@ -81,4 +84,4 @@ theorem count_twoBitTable (u v : Fin N) (hcount : count u v ≤ 2) :
   rw [h0, h1]
   interval_cases count u v <;> rfl
 
-end List
+end Cslib.ForMathlib.List

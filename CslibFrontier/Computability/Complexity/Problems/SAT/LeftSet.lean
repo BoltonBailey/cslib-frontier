@@ -90,6 +90,7 @@ public section
 namespace Cslib.Complexity
 
 open Cslib.Logic.PL Turing.MultiTapeTM
+open Cslib.ForMathlib.List (cons_le_cons_iff' replicate_false_le)
 
 namespace SAT
 
@@ -126,7 +127,7 @@ theorem eval_atLeast (σ : ℕ → Bool) (a : List (Literal ℕ)) :
   | nil => simp
   | cons l a ih =>
     obtain ⟨v, b⟩ := l
-    simp only [List.map_cons, List.cons_le_cons_iff']
+    simp only [List.map_cons, cons_le_cons_iff']
     cases b
     · rw [atLeast_cons_false, CNF.eval_eq_true_iff]
       simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂,
@@ -253,7 +254,7 @@ theorem SAT_polyTimeReducible_LeftSAT :
   refine ⟨fun φ => ⟨φ, List.replicate φ.vars.length false⟩, by fun_prop, fun φ => ?_⟩
   rw [mem_LeftSAT]
   refine ⟨fun ⟨σ, hσ⟩ => ⟨List.length_replicate .., σ, hσ, ?_⟩, fun ⟨_, σ, hσ, _⟩ => ⟨σ, hσ⟩⟩
-  simpa using List.replicate_false_le (w := φ.vars.map σ)
+  simpa using replicate_false_le (w := φ.vars.map σ)
 
 /-! ### The witness tree of `SAT` -/
 

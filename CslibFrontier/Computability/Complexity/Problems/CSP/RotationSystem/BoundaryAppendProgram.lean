@@ -30,6 +30,7 @@ public section
 namespace Cslib.Complexity.CSP.OrderedBoundary
 
 open Graph
+open Cslib.ForMathlib.Nat (blockMove blockMove_lt)
 
 /-- Execute the append splice and positional reindexing. Counts come from actual body
 occurrence and boundary lists in the caller; raw source entries are only binary lookup data. -/
@@ -41,8 +42,8 @@ occurrence and boundary lists in the caller; raw source entries are only binary 
   let joined := if leftPorts = 0 ∨ rightPorts = 0 then disjoint else
     disjoint.swapSuccessors (offset - 1) (offset + 2 * (rightBody + rightPorts) - 1)
   RotationCertificate.reindex joined (2 * (leftBody + leftPorts + rightBody + rightPorts))
-    (Nat.blockMove (2 * leftBody) (2 * leftPorts) (2 * (rightBody + rightPorts)))
-    (Nat.blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts))
+    (blockMove (2 * leftBody) (2 * leftPorts) (2 * (rightBody + rightPorts)))
+    (blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts))
 
 /-- The emitted table has exactly the total number of original indexed edge ends. -/
 @[simp] theorem length_appendRawCertificate (leftBody leftPorts rightBody rightPorts : ℕ)
@@ -67,8 +68,8 @@ theorem entries_appendRawCertificate_lt (leftBody leftPorts rightBody rightPorts
   let joined := if leftPorts = 0 ∨ rightPorts = 0 then disjoint else
     disjoint.swapSuccessors (offset - 1) (offset + 2 * (rightBody + rightPorts) - 1)
   change value ∈ (RotationCertificate.reindex joined total
-    (Nat.blockMove (2 * leftBody) (2 * leftPorts) (2 * (rightBody + rightPorts)))
-    (Nat.blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts))).successor at hv
+    (blockMove (2 * leftBody) (2 * leftPorts) (2 * (rightBody + rightPorts)))
+    (blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts))).successor at hv
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hv
   have hi' : i < total := List.mem_range.mp hi
   have hpos : 0 < total := by omega
@@ -91,12 +92,12 @@ theorem entries_appendRawCertificate_lt (leftBody leftPorts rightBody rightPorts
       obtain ⟨j, _, rfl⟩ := List.mem_map.mp ha
       exact read_lt disjoint.successor hdisjoint _
   have hb := read_lt joined.successor hjoined
-    (Nat.blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts) i)
+    (blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts) i)
   have hb' : joined.successor.getD
-      (Nat.blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts) i) 0 <
+      (blockMove (2 * leftBody) (2 * (rightBody + rightPorts)) (2 * leftPorts) i) 0 <
       2 * leftBody + 2 * leftPorts + 2 * (rightBody + rightPorts) := by
     dsimp only [total] at hb; omega
-  have hbound := Nat.blockMove_lt (before := 2 * leftBody) (moved := 2 * leftPorts)
+  have hbound := blockMove_lt (before := 2 * leftBody) (moved := 2 * leftPorts)
     (after := 2 * (rightBody + rightPorts)) hb'
   omega
 

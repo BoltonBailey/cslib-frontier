@@ -41,6 +41,8 @@ public section
 namespace Cslib.PCP
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (interpolateLast specializeLast_interpolateLast
+  degreeOf_last_interpolateLast_le degreeOf_castSucc_interpolateLast_le)
 
 variable {F A V : Type*} [Field F] [Fintype A] [Fintype V] {k : ℕ}
 
