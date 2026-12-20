@@ -7391,6 +7391,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 public import CslibFrontier.Algorithms.WordRAM.DFS.Programs
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.FourierMotzkin
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifFrame
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.PromiseLazyDiagonal
 public import CslibFrontier.Computability.Circuit.Complexity.Composition
 public import CslibFrontier.Computability.Complexity.Classes.Advice.Hierarchy
@@ -8486,6 +8487,7 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
 public import CslibFrontier.Computability.Communication.TopDown.Adversary
 public import CslibFrontier.Logics.Propositional.Resolution.PebblingSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZeroWords
 public import CslibFrontier.Foundations.Data.List.BalancedFold
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Pieces.Program
 public import CslibFrontier.GameTheory.UtilityGame.Basic
