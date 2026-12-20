@@ -137,27 +137,29 @@ end PauliRow
 It equals `false` iff `p` and `q` commute, and `true` iff they anticommute. -/
 @[expose] def sympInner (p q : PauliRow n) : Bool := p.x ⬝ᵥ q.z + p.z ⬝ᵥ q.x
 
-private theorem bool_mul_true (b : Bool) : b * true = b := mul_one b
-private theorem true_mul_bool (b : Bool) : true * b = b := one_mul b
-private theorem bool_mul_false (b : Bool) : b * false = 0 := mul_zero b
-private theorem false_mul_bool (b : Bool) : false * b = 0 := zero_mul b
+@[local simp] private theorem bool_sum_false {ι : Type*} (s : Finset ι) :
+    (∑ _ ∈ s, false) = false := Finset.sum_const_zero
+@[local simp] private theorem bool_add_false (b : Bool) : b + false = b := add_zero b
+@[local simp] private theorem bool_add_self (b : Bool) : b + b = false := BooleanRing.add_self b
+@[local simp] private theorem bool_mul_true (b : Bool) : b * true = b := mul_one b
+@[local simp] private theorem bool_mul_false (b : Bool) : b * false = false := mul_zero b
+@[local simp] private theorem false_mul_bool (b : Bool) : false * b = false := zero_mul b
 
-private theorem dotProduct_single (v : Fin n → Bool) (a : Fin n) :
-    v ⬝ᵥ (fun j => decide (j = a)) = v a := by
-  unfold dotProduct
+private theorem sum_mul_decide (v : Fin n → Bool) (a : Fin n) :
+    (∑ j : Fin n, v j * decide (j = a)) = v a := by
   rw [Finset.sum_eq_single a]
-  · simp only [decide_true, bool_mul_true]
-  · intro b _ hba; simp only [decide_eq_false hba, bool_mul_false]
+  · simp
+  · exact fun b _ hba => by simp [hba, Bool.zero_eq_false]
   · exact fun ha => absurd (Finset.mem_univ a) ha
 
 @[simp] theorem sympInner_self (p : PauliRow n) : sympInner p p = false := by
-  unfold sympInner; rw [dotProduct_comm p.z p.x]; exact BooleanRing.add_self _
+  simp [sympInner, dotProduct_comm p.z p.x]
 
 theorem sympInner_comm (p q : PauliRow n) : sympInner p q = sympInner q p := by
-  unfold sympInner; rw [dotProduct_comm p.x q.z, dotProduct_comm p.z q.x, add_comm]
+  simp only [sympInner, dotProduct_comm p.x q.z, dotProduct_comm p.z q.x, add_comm]
 
 @[simp] theorem sympInner_id_left (p : PauliRow n) : sympInner PauliRow.id p = false := by
-  simp only [sympInner, PauliRow.id_x, PauliRow.id_z, zero_dotProduct, add_zero]; rfl
+  simp [sympInner, Bool.zero_eq_false]
 
 @[simp] theorem sympInner_id_right (p : PauliRow n) : sympInner p PauliRow.id = false := by
   rw [sympInner_comm, sympInner_id_left]
@@ -168,18 +170,15 @@ theorem sympInner_comm (p q : PauliRow n) : sympInner p q = sympInner q p := by
 
 @[simp] theorem sympInner_singleZ (p : PauliRow n) (a : Fin n) :
     sympInner p (PauliRow.singleZ a) = p.x a := by
-  unfold sympInner; simp only [PauliRow.singleZ, dotProduct_zero, add_zero]
-  exact dotProduct_single p.x a
+  simpa [sympInner, PauliRow.singleZ, dotProduct] using sum_mul_decide p.x a
 
 @[simp] theorem sympInner_singleZSign (p : PauliRow n) (a : Fin n) (r : Bool) :
-    sympInner p (PauliRow.singleZSign a r) = p.x a := by
-  unfold sympInner; simp only [PauliRow.singleZSign, dotProduct_zero, add_zero]
-  exact dotProduct_single p.x a
+    sympInner p (PauliRow.singleZSign a r) = p.x a :=
+  sympInner_singleZ p a
 
 @[simp] theorem sympInner_singleX (p : PauliRow n) (a : Fin n) :
     sympInner p (PauliRow.singleX a) = p.z a := by
-  unfold sympInner; simp only [PauliRow.singleX, dotProduct_zero, zero_add]
-  exact dotProduct_single p.z a
+  simpa [sympInner, PauliRow.singleX, dotProduct, add_comm false] using sum_mul_decide p.z a
 
 /-! ### Exact modulo-4 Pauli phase `phaseG` and `rowsum` -/
 
@@ -225,27 +224,18 @@ private theorem boolToZMod4_add (a b : Bool) :
 
 private theorem boolToZMod4_sum {ι : Type*} (s : Finset ι) (f : ι → Bool) :
     boolToZMod4 (∑ i ∈ s, f i) = ∑ i ∈ s, boolToZMod4 (f i) := by
-  classical
-  induction s using Finset.induction_on with
+  induction s using Finset.cons_induction_on with
   | empty => rfl
-  | insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, boolToZMod4_add, ih]
+  | cons a s ha ih => rw [Finset.sum_cons, Finset.sum_cons, boolToZMod4_add, ih]
 
 private theorem two_mul_boolToZMod4 (b : Bool) : (2 : ZMod 4) * (if b then 2 else 0) = 0 := by
   cases b <;> decide
 
-private theorem two_mul_rowsumPhase (p q : PauliRow n) :
-    2 * rowsumPhase p q = if sympInner p q then 2 else 0 := by
-  unfold rowsumPhase
-  rw [mul_add, mul_add, two_mul_boolToZMod4, two_mul_boolToZMod4, zero_add, zero_add,
-    Finset.mul_sum]
-  have hterm :
-      (∑ j : Fin n, (2 : ZMod 4) * phaseG (p.x j) (p.z j) (q.x j) (q.z j)) =
-        ∑ j : Fin n, boolToZMod4 ((p.x j * q.z j) + (p.z j * q.x j)) :=
-    Finset.sum_congr rfl fun j _ => phaseG_mod_two (p.x j) (p.z j) (q.x j) (q.z j)
-  rw [hterm, ← boolToZMod4_sum]
-  change boolToZMod4 (∑ j : Fin n, (p.x j * q.z j + p.z j * q.x j)) = boolToZMod4 (sympInner p q)
-  rw [Finset.sum_add_distrib]
-  rfl
+private theorem two_mul_sum_phaseG (p q : PauliRow n) :
+    2 * ∑ j : Fin n, phaseG (p.x j) (p.z j) (q.x j) (q.z j) = boolToZMod4 (sympInner p q) := by
+  rw [Finset.mul_sum, show sympInner p q = ∑ j : Fin n, (p.x j * q.z j + p.z j * q.x j) from by
+    rw [sympInner, dotProduct, dotProduct, ← Finset.sum_add_distrib], boolToZMod4_sum]
+  exact Finset.sum_congr rfl fun j _ => phaseG_mod_two ..
 
 private theorem zmod4_eq_zero_or_two_of_two_mul :
     ∀ z : ZMod 4, 2 * z = 0 → z = 0 ∨ z = 2 := by
@@ -253,8 +243,10 @@ private theorem zmod4_eq_zero_or_two_of_two_mul :
 
 theorem rowsumPhase_even_of_commute {p q : PauliRow n} (h : sympInner p q = false) :
     rowsumPhase p q = 0 ∨ rowsumPhase p q = 2 := by
-  apply zmod4_eq_zero_or_two_of_two_mul
-  rw [two_mul_rowsumPhase, h]; rfl
+  refine zmod4_eq_zero_or_two_of_two_mul _ ?_
+  rw [rowsumPhase, mul_add, mul_add, two_mul_boolToZMod4, two_mul_boolToZMod4, zero_add, zero_add,
+    two_mul_sum_phaseG, h]
+  rfl
 
 /-- Product of two Pauli rows via exact Aaronson–Gottesman modulo-4 phase tracking.
 When `p` and `q` commute, `rowsum p q` represents the exact product `P · Q`. -/
@@ -272,63 +264,45 @@ private theorem phaseG_false_right (x z : Bool) : phaseG x z false false = 0 := 
   cases x <;> cases z <;> rfl
 
 theorem rowsum_id_left (p : PauliRow n) : rowsum PauliRow.id p = p := by
-  ext j
-  · simp only [rowsum_x, PauliRow.id_x, zero_add]
-  · simp only [rowsum_z, PauliRow.id_z, zero_add]
-  · have hsum : (∑ j : Fin n, phaseG false false (p.x j) (p.z j)) = 0 := by
-      simp only [phaseG_false_left, Finset.sum_const_zero]
-    change decide ((0 : ZMod 4) + (if p.r then 2 else 0) +
-      ∑ j : Fin n, phaseG false false (p.x j) (p.z j) = 2) = p.r
-    rw [hsum, zero_add, add_zero]; cases p.r <;> decide
+  ext j <;> cases hr : p.r <;>
+    simp [rowsum_r, rowsumPhase, Bool.zero_eq_false, phaseG_false_left, hr,
+      show (0 : ZMod 4) ≠ 2 by decide]
 
 theorem rowsum_id_right (p : PauliRow n) : rowsum p PauliRow.id = p := by
-  ext j
-  · simp only [rowsum_x, PauliRow.id_x, add_zero]
-  · simp only [rowsum_z, PauliRow.id_z, add_zero]
-  · have hsum : (∑ j : Fin n, phaseG (p.x j) (p.z j) false false) = 0 := by
-      simp only [phaseG_false_right, Finset.sum_const_zero]
-    change decide ((if p.r then 2 else 0) + (0 : ZMod 4) +
-      ∑ j : Fin n, phaseG (p.x j) (p.z j) false false = 2) = p.r
-    rw [hsum, add_zero, add_zero]; cases p.r <;> decide
+  ext j <;> cases hr : p.r <;>
+    simp [rowsum_r, rowsumPhase, Bool.zero_eq_false, phaseG_false_right, hr,
+      show (0 : ZMod 4) ≠ 2 by decide]
 
 theorem rowsum_self (p : PauliRow n) : rowsum p p = PauliRow.id := by
-  ext j
-  · simp only [rowsum_x, Cslib.BitString.add_self, PauliRow.id_x]
-  · simp only [rowsum_z, Cslib.BitString.add_self, PauliRow.id_z]
-  · simp only [rowsum_r, rowsumPhase, phaseG_self, Finset.sum_const_zero, add_zero, PauliRow.id_r]
-    cases p.r <;> decide
+  ext j <;> cases hr : p.r <;>
+    simp [rowsum_r, rowsumPhase, Bool.zero_eq_false, phaseG_self, hr,
+      show (0 : ZMod 4) ≠ 2 by decide, show (2 + 2 : ZMod 4) ≠ 2 by decide]
 
 theorem rowsum_comm_of_commute {p q : PauliRow n} (h : sympInner p q = false) :
     rowsum p q = rowsum q p := by
   have hphase : rowsumPhase p q = rowsumPhase q p := by
     apply sub_eq_zero.mp
-    have hdiff :
-        rowsumPhase p q - rowsumPhase q p =
-          2 * ∑ j : Fin n, phaseG (p.x j) (p.z j) (q.x j) (q.z j) := by
-      rw [Finset.mul_sum]
-      calc
-        rowsumPhase p q - rowsumPhase q p
-          = ∑ j : Fin n, (phaseG (p.x j) (p.z j) (q.x j) (q.z j) -
-              phaseG (q.x j) (q.z j) (p.x j) (p.z j)) := by
-            unfold rowsumPhase; rw [Finset.sum_sub_distrib]; abel
-        _ = ∑ j : Fin n, 2 * phaseG (p.x j) (p.z j) (q.x j) (q.z j) :=
-            Finset.sum_congr rfl fun j _ => by
-              rw [phaseG_anti (p.x j) (p.z j) (q.x j) (q.z j), sub_neg_eq_add, two_mul]
-    rw [hdiff]
-    have h2m := two_mul_rowsumPhase p q
-    rw [h] at h2m
-    unfold rowsumPhase at h2m
-    rwa [mul_add, mul_add, two_mul_boolToZMod4, two_mul_boolToZMod4, zero_add, zero_add] at h2m
-  ext j
-  · simp only [rowsum_x, Pi.add_apply, add_comm]
-  · simp only [rowsum_z, Pi.add_apply, add_comm]
-  · simp only [rowsum_r, hphase]
+    calc
+      rowsumPhase p q - rowsumPhase q p
+        = ∑ j : Fin n, (phaseG (p.x j) (p.z j) (q.x j) (q.z j) -
+            phaseG (q.x j) (q.z j) (p.x j) (p.z j)) := by
+          rw [rowsumPhase, rowsumPhase, Finset.sum_sub_distrib]
+          abel
+      _ = 2 * ∑ j : Fin n, phaseG (p.x j) (p.z j) (q.x j) (q.z j) := by
+          rw [Finset.mul_sum]
+          refine Finset.sum_congr rfl fun j _ => ?_
+          rw [phaseG_anti (p.x j) (p.z j) (q.x j) (q.z j), sub_neg_eq_add, two_mul]
+      _ = 0 := by
+          rw [two_mul_sum_phaseG, h]
+          rfl
+  ext j <;> simp [rowsum_r, hphase, add_comm]
 
 theorem sympInner_rowsum_left (p q r : PauliRow n) :
     sympInner (rowsum p q) r = (sympInner p r ^^ sympInner q r) := by
   change (p.x + q.x) ⬝ᵥ r.z + (p.z + q.z) ⬝ᵥ r.x =
     (p.x ⬝ᵥ r.z + p.z ⬝ᵥ r.x) + (q.x ⬝ᵥ r.z + q.z ⬝ᵥ r.x)
-  rw [add_dotProduct, add_dotProduct]; abel
+  rw [add_dotProduct, add_dotProduct]
+  abel
 
 theorem sympInner_rowsum_right (p q r : PauliRow n) :
     sympInner p (rowsum q r) = (sympInner p q ^^ sympInner p r) := by
@@ -341,32 +315,21 @@ private theorem if_decide_eq_two_of_even {z : ZMod 4} (hz : z = 0 ∨ z = 2) :
 theorem rowsum_assoc_of_commute {p q r : PauliRow n}
     (hpq : sympInner p q = false) (hqr : sympInner q r = false) :
     rowsum (rowsum p q) r = rowsum p (rowsum q r) := by
-  have hL : (if (rowsum p q).r then (2 : ZMod 4) else 0) = rowsumPhase p q :=
-    if_decide_eq_two_of_even (rowsumPhase_even_of_commute hpq)
-  have hR : (if (rowsum q r).r then (2 : ZMod 4) else 0) = rowsumPhase q r :=
-    if_decide_eq_two_of_even (rowsumPhase_even_of_commute hqr)
   have hphase : rowsumPhase (rowsum p q) r = rowsumPhase p (rowsum q r) := by
-    unfold rowsumPhase; rw [hL, hR]; unfold rowsumPhase
-    set g1 := ∑ j : Fin n, phaseG (p.x j) (p.z j) (q.x j) (q.z j)
-    set g2 := ∑ j : Fin n, phaseG ((rowsum p q).x j) ((rowsum p q).z j) (r.x j) (r.z j)
-    set g3 := ∑ j : Fin n, phaseG (q.x j) (q.z j) (r.x j) (r.z j)
-    set g4 := ∑ j : Fin n, phaseG (p.x j) (p.z j) ((rowsum q r).x j) ((rowsum q r).z j)
-    have hsum : g1 + g2 = g3 + g4 := by
-      simp only [g1, g2, g3, g4, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun j _ =>
-        phaseG_cocycle (p.x j) (p.z j) (q.x j) (q.z j) (r.x j) (r.z j)
-    calc
-      (if p.r then 2 else 0) + (if q.r then 2 else 0) + g1 + (if r.r then 2 else 0) + g2
-        = (if p.r then 2 else 0) + (if q.r then 2 else 0) + (if r.r then 2 else 0) + (g1 + g2) :=
-          by abel
-      _ = (if p.r then 2 else 0) + (if q.r then 2 else 0) + (if r.r then 2 else 0) + (g3 + g4) :=
-          by rw [hsum]
-      _ = (if p.r then 2 else 0) +
-            ((if q.r then 2 else 0) + (if r.r then 2 else 0) + g3) + g4 := by abel
-  ext j
-  · simp only [rowsum_x, Pi.add_apply, add_assoc]
-  · simp only [rowsum_z, Pi.add_apply, add_assoc]
-  · simp only [rowsum_r, hphase]
+    rw [rowsumPhase, rowsumPhase, rowsum_r, rowsum_r,
+      if_decide_eq_two_of_even (rowsumPhase_even_of_commute hpq),
+      if_decide_eq_two_of_even (rowsumPhase_even_of_commute hqr),
+      rowsumPhase, rowsumPhase]
+    have hsum :
+        (∑ j : Fin n, phaseG (p.x j) (p.z j) (q.x j) (q.z j)) +
+            (∑ j : Fin n, phaseG ((rowsum p q).x j) ((rowsum p q).z j) (r.x j) (r.z j)) =
+          (∑ j : Fin n, phaseG (q.x j) (q.z j) (r.x j) (r.z j)) +
+            (∑ j : Fin n, phaseG (p.x j) (p.z j) ((rowsum q r).x j) ((rowsum q r).z j)) := by
+      simp only [← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun j _ => phaseG_cocycle ..
+    rw [add_right_comm _ _ (if r.r then 2 else 0), add_assoc _ (∑ j, _), hsum]
+    abel
+  ext j <;> simp [rowsum_r, hphase, add_assoc]
 
 /-! ### Aaronson–Gottesman `2n × (2n + 1)` Tableau and `Sp(2n, 𝔽₂)` -/
 
@@ -415,16 +378,14 @@ structure IsValid (T : Tableau n) : Prop where
   destab_stab : ∀ i j, sympInner (T.destab i) (T.stab j) = decide (i = j)
 
 theorem init_isValid (n : ℕ) : (Tableau.init n).IsValid where
-  destab_comm i j := by simp only [init, sympInner_singleX, PauliRow.singleX_z, Pi.zero_apply]; rfl
-  stab_comm i j := by simp only [init, sympInner_singleZ, PauliRow.singleZ_x, Pi.zero_apply]; rfl
-  destab_stab i j := by simp only [init, sympInner_singleZ, PauliRow.singleX_x, eq_comm]
+  destab_comm i j := by simp [init, Bool.zero_eq_false]
+  stab_comm i j := by simp [init, Bool.zero_eq_false]
+  destab_stab i j := by simp [init, eq_comm]
 
 theorem initBasis_isValid (x : Fin n → Bool) : (Tableau.initBasis x).IsValid where
-  destab_comm i j := by
-    simp only [initBasis, sympInner_singleX, PauliRow.singleX_z, Pi.zero_apply]; rfl
-  stab_comm i j := by
-    simp only [initBasis, sympInner_singleZSign, PauliRow.singleZSign_x, Pi.zero_apply]; rfl
-  destab_stab i j := by simp only [initBasis, sympInner_singleZSign, PauliRow.singleX_x, eq_comm]
+  destab_comm i j := by simp [initBasis, Bool.zero_eq_false]
+  stab_comm i j := by simp [initBasis, Bool.zero_eq_false]
+  destab_stab i j := by simp [initBasis, eq_comm]
 
 /-- The `2n × 2n` binary symplectic check matrix of a tableau `T`, with destabilizers in the
 top `n` rows (`Sum.inl`) and stabilizers in the bottom `n` rows (`Sum.inr`). -/
@@ -442,23 +403,11 @@ top `n` rows (`Sum.inl`) and stabilizers in the bottom `n` rows (`Sum.inr`). -/
       | Sum.inr i, Sum.inr j => (T.stab i).z j := by
   cases r <;> cases c <;> rfl
 
-private theorem sum_decide_mul_decide (i j : Fin n) :
-    (∑ k : Fin n, decide (i = k) * decide (k = j)) = if i = j then 1 else 0 := by
-  rw [Finset.sum_eq_single i]
-  · simp only [decide_true, true_mul_bool]
-    split_ifs with h
-    · exact decide_eq_true h
-    · exact decide_eq_false h
-  · intro k _ hki; simp only [decide_eq_false hki.symm, false_mul_bool]
-  · exact fun hi => absurd (Finset.mem_univ i) hi
-
 private theorem sympForm_mul_sympForm (n : ℕ) : sympForm n * sympForm n = 1 := by
   ext r c
-  rw [Matrix.mul_apply, Fintype.sum_sum_type]
   cases r <;> cases c <;>
-    simp only [sympForm, Matrix.of_apply, false_mul_bool, bool_mul_false, Finset.sum_const_zero,
-      zero_add, add_zero, Matrix.one_apply, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, ite_false,
-      sum_decide_mul_decide]
+    simp [sympForm, Matrix.of_apply, Matrix.mul_apply, Fintype.sum_sum_type, sum_mul_decide,
+      Matrix.one_apply, Bool.zero_eq_false, Bool.one_eq_true]
 
 private def rowAt (T : Tableau n) : Fin n ⊕ Fin n → PauliRow n
   | Sum.inl i => T.destab i
@@ -469,39 +418,16 @@ private theorem toSympMatrix_mul_sympForm (T : Tableau n) (r c : Fin n ⊕ Fin n
       match c with
       | Sum.inl k => (rowAt T r).z k
       | Sum.inr k => (rowAt T r).x k := by
-  rw [Matrix.mul_apply, Fintype.sum_sum_type]
-  cases c with
-  | inl k =>
-    simp only [sympForm, Matrix.of_apply, bool_mul_false, Finset.sum_const_zero, zero_add]
-    rw [Finset.sum_eq_single k]
-    · simp only [decide_true, bool_mul_true, toSympMatrix, Matrix.of_apply, rowAt]
-    · intro j _ hjk; simp only [decide_eq_false hjk, bool_mul_false]
-    · exact fun hk => absurd (Finset.mem_univ k) hk
-  | inr k =>
-    simp only [sympForm, Matrix.of_apply, bool_mul_false, Finset.sum_const_zero, add_zero]
-    rw [Finset.sum_eq_single k]
-    · simp only [decide_true, bool_mul_true, toSympMatrix, Matrix.of_apply, rowAt]
-    · intro j _ hjk; simp only [decide_eq_false hjk, bool_mul_false]
-    · exact fun hk => absurd (Finset.mem_univ k) hk
+  cases r <;> cases c <;>
+    simp [Matrix.mul_apply, Fintype.sum_sum_type, sum_mul_decide, rowAt, Bool.zero_eq_false]
 
 private theorem toSympMatrix_mul_sympForm_mul_transpose (T : Tableau n)
     (r₁ r₂ : Fin n ⊕ Fin n) :
     (T.toSympMatrix * sympForm n * T.toSympMatrixᵀ) r₁ r₂ =
       sympInner (rowAt T r₁) (rowAt T r₂) := by
   rw [Matrix.mul_apply, Fintype.sum_sum_type]
-  have hL :
-      (∑ k : Fin n, (T.toSympMatrix * sympForm n) r₁ (Sum.inl k) *
-          T.toSympMatrixᵀ (Sum.inl k) r₂) = (rowAt T r₁).z ⬝ᵥ (rowAt T r₂).x :=
-    Finset.sum_congr rfl fun k _ => by
-      rw [toSympMatrix_mul_sympForm]
-      simp only [Matrix.transpose_apply, toSympMatrix, Matrix.of_apply, rowAt]
-  have hR :
-      (∑ k : Fin n, (T.toSympMatrix * sympForm n) r₁ (Sum.inr k) *
-          T.toSympMatrixᵀ (Sum.inr k) r₂) = (rowAt T r₁).x ⬝ᵥ (rowAt T r₂).z :=
-    Finset.sum_congr rfl fun k _ => by
-      rw [toSympMatrix_mul_sympForm]
-      simp only [Matrix.transpose_apply, toSympMatrix, Matrix.of_apply, rowAt]
-  rw [hL, hR, add_comm]; rfl
+  simp_rw [toSympMatrix_mul_sympForm, Matrix.transpose_apply]
+  cases r₂ <;> simp [sympInner, dotProduct, rowAt, add_comm]
 
 /-- A tableau `T` is valid iff its `2n × 2n` binary matrix lies in `Sp(2n, 𝔽₂)`. -/
 theorem isValid_iff_sympMatrix (T : Tableau n) :
@@ -510,43 +436,28 @@ theorem isValid_iff_sympMatrix (T : Tableau n) :
   · intro hT
     ext r₁ r₂
     rw [toSympMatrix_mul_sympForm_mul_transpose]
-    cases r₁ with
-    | inl i =>
-      cases r₂ with
-      | inl j => exact hT.destab_comm i j
-      | inr j => exact hT.destab_stab i j
-    | inr i =>
-      cases r₂ with
-      | inl j =>
-        simp only [rowAt, sympForm, Matrix.of_apply]
-        rw [sympInner_comm, hT.destab_stab j i]; simp only [eq_comm]
-      | inr j => exact hT.stab_comm i j
+    cases r₁ <;> cases r₂
+    · exact hT.destab_comm _ _
+    · exact hT.destab_stab _ _
+    · simp [rowAt, sympInner_comm, hT.destab_stab, eq_comm]
+    · exact hT.stab_comm _ _
   · intro hM
-    refine ⟨fun i j => ?_, fun i j => ?_, fun i j => ?_⟩
-    · have h := congrFun (congrFun hM (Sum.inl i)) (Sum.inl j)
-      rwa [toSympMatrix_mul_sympForm_mul_transpose] at h
-    · have h := congrFun (congrFun hM (Sum.inr i)) (Sum.inr j)
-      rwa [toSympMatrix_mul_sympForm_mul_transpose] at h
-    · have h := congrFun (congrFun hM (Sum.inl i)) (Sum.inr j)
-      rwa [toSympMatrix_mul_sympForm_mul_transpose] at h
+    have hAt (r₁ r₂) : sympInner (rowAt T r₁) (rowAt T r₂) = sympForm n r₁ r₂ := by
+      rw [← toSympMatrix_mul_sympForm_mul_transpose, hM]
+    exact ⟨fun i j => hAt (.inl i) (.inl j), fun i j => hAt (.inr i) (.inr j),
+      fun i j => hAt (.inl i) (.inr j)⟩
 
 /-- Transpose invariance of `Sp(2n, 𝔽₂)`: if `M Ω Mᵀ = Ω`, then `Mᵀ Ω M = Ω`. -/
 theorem IsValid.sympMatrix_transpose_mul {T : Tableau n} (hT : T.IsValid) :
     T.toSympMatrixᵀ * sympForm n * T.toSympMatrix = sympForm n := by
   have hM := (isValid_iff_sympMatrix T).mp hT
-  have hΩ := sympForm_mul_sympForm n
-  have hright : T.toSympMatrix * (sympForm n * T.toSympMatrixᵀ * sympForm n) = 1 := by
-    calc
-      T.toSympMatrix * (sympForm n * T.toSympMatrixᵀ * sympForm n)
-        = (T.toSympMatrix * sympForm n * T.toSympMatrixᵀ) * sympForm n := by
-          simp only [Matrix.mul_assoc]
-      _ = 1 := by rw [hM, hΩ]
-  have hleft := mul_eq_one_comm.mp hright
-  calc
-    T.toSympMatrixᵀ * sympForm n * T.toSympMatrix
-      = 1 * (T.toSympMatrixᵀ * sympForm n * T.toSympMatrix) := (Matrix.one_mul _).symm
-    _ = sympForm n * ((sympForm n * T.toSympMatrixᵀ * sympForm n) * T.toSympMatrix) := by
-        rw [← hΩ]; simp only [Matrix.mul_assoc]
+  have hleft : (sympForm n * T.toSympMatrixᵀ * sympForm n) * T.toSympMatrix = 1 :=
+    mul_eq_one_comm.mp <| by
+      simp only [← Matrix.mul_assoc]
+      rw [hM, sympForm_mul_sympForm]
+  calc T.toSympMatrixᵀ * sympForm n * T.toSympMatrix
+      = sympForm n * ((sympForm n * T.toSympMatrixᵀ * sympForm n) * T.toSympMatrix) := by
+        simp only [← Matrix.mul_assoc, sympForm_mul_sympForm, Matrix.one_mul]
     _ = sympForm n := by rw [hleft, Matrix.mul_one]
 
 /-- Symplectic non-degeneracy of a valid tableau: any Pauli row commuting with all `2n`
@@ -561,25 +472,14 @@ theorem IsValid.eq_zero_of_sympInner_all_false {T : Tableau n} (hT : T.IsValid)
     ext r
     rw [Matrix.mulVec, dotProduct, Fintype.sum_sum_type]
     simp_rw [toSympMatrix_mul_sympForm]
-    change (rowAt T r).z ⬝ᵥ v.x + (rowAt T r).x ⬝ᵥ v.z = false
-    rw [add_comm]
-    change sympInner (rowAt T r) v = false
     cases r with
-    | inl i => exact hd i
-    | inr i => exact hs i
+    | inl i => simpa [sympInner, dotProduct, rowAt, w, add_comm, Bool.zero_eq_false] using hd i
+    | inr i => simpa [sympInner, dotProduct, rowAt, w, add_comm, Bool.zero_eq_false] using hs i
   have hinv : (T.toSympMatrixᵀ * sympForm n) * (T.toSympMatrix * sympForm n) = 1 := by
-    calc
-      (T.toSympMatrixᵀ * sympForm n) * (T.toSympMatrix * sympForm n)
-        = (T.toSympMatrixᵀ * sympForm n * T.toSympMatrix) * sympForm n := by
-          simp only [Matrix.mul_assoc]
-      _ = 1 := by rw [hT.sympMatrix_transpose_mul, sympForm_mul_sympForm]
+    rw [← Matrix.mul_assoc, hT.sympMatrix_transpose_mul, sympForm_mul_sympForm]
   have hw : w = 0 := by
-    calc
-      w = (1 : Matrix (Fin n ⊕ Fin n) (Fin n ⊕ Fin n) Bool) *ᵥ w := (Matrix.one_mulVec w).symm
-      _ = (T.toSympMatrixᵀ * sympForm n) *ᵥ ((T.toSympMatrix * sympForm n) *ᵥ w) := by
-          rw [← hinv, Matrix.mulVec_mulVec]
-      _ = 0 := by rw [hMw, Matrix.mulVec_zero]
-  exact ⟨funext fun j => congrFun hw (Sum.inl j), funext fun j => congrFun hw (Sum.inr j)⟩
+    rw [← Matrix.one_mulVec w, ← hinv, ← Matrix.mulVec_mulVec, hMw, Matrix.mulVec_zero]
+  exact ⟨funext fun j => congrFun hw (.inl j), funext fun j => congrFun hw (.inr j)⟩
 
 end Tableau
 
@@ -654,7 +554,8 @@ private def sympTerm (p q : PauliRow n) (j : Fin n) : Bool :=
 
 private theorem sympInner_eq_sum (p q : PauliRow n) :
     sympInner p q = ∑ j : Fin n, sympTerm p q j := by
-  unfold sympInner sympTerm dotProduct; rw [Finset.sum_add_distrib]
+  rw [sympInner, dotProduct, dotProduct, ← Finset.sum_add_distrib]
+  rfl
 
 private theorem sum_eq_of_eq_outside_pair {a b : Fin n} (hab : a ≠ b)
     (f g : Fin n → Bool)
@@ -662,22 +563,13 @@ private theorem sum_eq_of_eq_outside_pair {a b : Fin n} (hab : a ≠ b)
     (hpair : f a + f b = g a + g b) :
     (∑ j : Fin n, f j) = ∑ j : Fin n, g j := by
   have split (h : Fin n → Bool) :
-      (∑ j : Fin n, h j) =
-        h a + h b + ∑ j ∈ (Finset.univ.erase a).erase b, h j := by
-    have ha : a ∈ (Finset.univ : Finset (Fin n)) := Finset.mem_univ a
-    have hb : b ∈ (Finset.univ : Finset (Fin n)).erase a :=
-      Finset.mem_erase.mpr ⟨hab.symm, Finset.mem_univ b⟩
-    rw [← Finset.add_sum_erase _ h ha, ← Finset.add_sum_erase _ h hb, add_assoc]
+      (∑ j : Fin n, h j) = h a + h b + ∑ j ∈ (Finset.univ.erase a).erase b, h j := by
+    rw [← Finset.add_sum_erase _ h (Finset.mem_univ a),
+      ← Finset.add_sum_erase _ h (Finset.mem_erase.mpr ⟨hab.symm, Finset.mem_univ b⟩), add_assoc]
   rw [split f, split g, hpair]
   congr 1
-  refine Finset.sum_congr rfl fun j hj => ?_
-  have hjb : j ≠ b := (Finset.mem_erase.mp hj).left
-  have hja : j ≠ a := (Finset.mem_erase.mp (Finset.mem_erase.mp hj).right).left
-  exact hrest j hja hjb
-
-private theorem sympInner_cancel_two (lhs rhs u v : Bool)
-    (h : lhs = rhs + (u + u) + (v + v)) : lhs = rhs := by
-  rw [h, BooleanRing.add_self, BooleanRing.add_self, add_zero, add_zero]
+  exact Finset.sum_congr rfl fun j hj =>
+    hrest j (Finset.mem_erase.mp (Finset.mem_erase.mp hj).2).1 (Finset.mem_erase.mp hj).1
 
 /-- Every elementary Clifford gate preserves the symplectic inner product on Pauli rows. -/
 theorem sympInner_applyOpRow (op : CliffordOp n) (p q : PauliRow n) :
@@ -685,51 +577,30 @@ theorem sympInner_applyOpRow (op : CliffordOp n) (p q : PauliRow n) :
   rw [sympInner_eq_sum, sympInner_eq_sum]
   cases op with
   | x _ | y _ | z _ => rfl
-  | h a =>
-    refine Finset.sum_congr rfl fun j _ => ?_
-    by_cases hja : j = a
-    · subst hja; simp only [sympTerm, applyOpRow, ite_true]; exact add_comm _ _
-    · simp only [sympTerm, applyOpRow, ite_eq_right hja]
-  | s a =>
+  | h a | s a =>
     refine Finset.sum_congr rfl fun j _ => ?_
     by_cases hja : j = a
     · subst hja
       simp only [sympTerm, applyOpRow, ite_true]
-      change p.x j * (q.z j + q.x j) + (p.z j + p.x j) * q.x j =
-        p.x j * q.z j + p.z j * q.x j
-      rw [mul_add, add_mul]
-      calc
-        _ = p.x j * q.z j + p.z j * q.x j + (p.x j * q.x j + p.x j * q.x j) := by abel
-        _ = _ := by rw [BooleanRing.add_self, add_zero]
-    · simp only [sympTerm, applyOpRow, ite_eq_right hja]
-  | cnot a b hab =>
+      generalize p.x j = px, p.z j = pz, q.x j = qx, q.z j = qz
+      revert px pz qx qz
+      decide
+    · simp [sympTerm, applyOpRow, hja]
+  | cnot a b hab | cz a b hab | swap a b hab =>
     refine sum_eq_of_eq_outside_pair hab _ _
-      (fun j hja hjb => by simp only [sympTerm, applyOpRow, ite_eq_right hja, ite_eq_right hjb]) ?_
+      (fun j hja hjb => by simp [sympTerm, applyOpRow, hja, hjb]) ?_
     simp only [sympTerm, applyOpRow, ite_true, ite_eq_right hab, ite_eq_right hab.symm]
-    exact sympInner_cancel_two _ _ (p.x a * q.z b) (p.z b * q.x a)
-      (by change p.x a * (q.z a + q.z b) + (p.z a + p.z b) * q.x a +
-            ((p.x b + p.x a) * q.z b + p.z b * (q.x b + q.x a)) = _
-          rw [mul_add, add_mul, add_mul, mul_add]; abel)
-  | cz a b hab =>
-    refine sum_eq_of_eq_outside_pair hab _ _
-      (fun j hja hjb => by simp only [sympTerm, applyOpRow, ite_eq_right hja, ite_eq_right hjb]) ?_
-    simp only [sympTerm, applyOpRow, ite_true, ite_eq_right hab, ite_eq_right hab.symm]
-    exact sympInner_cancel_two _ _ (p.x a * q.x b) (p.x b * q.x a)
-      (by change p.x a * (q.z a + q.x b) + (p.z a + p.x b) * q.x a +
-            (p.x b * (q.z b + q.x a) + (p.z b + p.x a) * q.x b) = _
-          rw [mul_add, add_mul, mul_add, add_mul]; abel)
-  | swap a b hab =>
-    refine sum_eq_of_eq_outside_pair hab _ _
-      (fun j hja hjb => by simp only [sympTerm, applyOpRow, ite_eq_right hja, ite_eq_right hjb]) ?_
-    simp only [sympTerm, applyOpRow, ite_true, ite_eq_right hab, ite_eq_right hab.symm]
-    exact add_comm _ _
+    generalize p.x a = pxa, p.z a = pza, p.x b = pxb, p.z b = pzb,
+      q.x a = qxa, q.z a = qza, q.x b = qxb, q.z b = qzb
+    revert pxa pza pxb pzb qxa qza qxb qzb
+    decide
 
 /-- Applying an elementary Clifford gate preserves tableau validity. -/
 theorem applyOp_isValid {T : Tableau n} (op : CliffordOp n) (hT : T.IsValid) :
     (applyOp op T).IsValid where
-  destab_comm i j := by simp only [applyOp, sympInner_applyOpRow]; exact hT.destab_comm i j
-  stab_comm i j := by simp only [applyOp, sympInner_applyOpRow]; exact hT.stab_comm i j
-  destab_stab i j := by simp only [applyOp, sympInner_applyOpRow]; exact hT.destab_stab i j
+  destab_comm i j := by simpa [applyOp, sympInner_applyOpRow] using hT.destab_comm i j
+  stab_comm i j := by simpa [applyOp, sympInner_applyOpRow] using hT.stab_comm i j
+  destab_stab i j := by simpa [applyOp, sympInner_applyOpRow] using hT.destab_stab i j
 
 /-- Applying any sequence of elementary Clifford gates preserves tableau validity. -/
 theorem applyOps_isValid {T : Tableau n} (ops : List (CliffordOp n)) (hT : T.IsValid) :
@@ -775,70 +646,44 @@ private theorem sympInner_stab_rowsumSubset {T : Tableau n} (hT : T.IsValid) (a 
   | 0, _, j => sympInner_id_right (T.stab j)
   | k + 1, hk, j => by
     simp only [rowsumSubset]
-    split_ifs
-    · rw [sympInner_rowsum_right, sympInner_stab_rowsumSubset hT a k _ j, hT.stab_comm]; rfl
-    · exact sympInner_stab_rowsumSubset hT a k _ j
+    split_ifs <;>
+      simp [sympInner_rowsum_right, sympInner_stab_rowsumSubset hT a k _ j, hT.stab_comm]
 
 private theorem sympInner_destab_rowsumSubset {T : Tableau n} (hT : T.IsValid) (a : Fin n) :
     ∀ (k : ℕ) (hk : k ≤ n) (j : Fin n),
       sympInner (T.destab j) (rowsumSubset T a k hk) =
         if j.val < k then (T.destab j).x a else false
-  | 0, _, j => by simp only [rowsumSubset, sympInner_id_right, Nat.not_lt_zero, ite_false]
+  | 0, _, j => by simp [rowsumSubset]
   | k + 1, hk, j => by
     simp only [rowsumSubset]
     have ih := sympInner_destab_rowsumSubset hT a k (Nat.le_of_succ_le hk) j
-    rcases Nat.lt_trichotomy j.val k with hjlt | hjeq | hjgt
-    · have hne : j ≠ ⟨k, hk⟩ := fun h => by subst h; exact Nat.lt_irrefl k hjlt
-      rw [ite_eq_left (Nat.lt_succ_of_lt hjlt)]
-      split_ifs
-      · rw [sympInner_rowsum_right, ih, hT.destab_stab]
-        simp only [ite_eq_left hjlt, decide_eq_false hne, Bool.xor_false]
-      · simp only [ih, ite_eq_left hjlt]
-    · have heq : j = ⟨k, hk⟩ := Fin.ext hjeq
-      subst heq
-      cases hcond : (T.destab ⟨k, hk⟩).x a <;>
-        simp only [Bool.false_eq_true, ite_false, ite_true, sympInner_rowsum_right, ih,
-          hT.destab_stab, Nat.lt_irrefl, Nat.lt_succ_self, decide_true, Bool.false_xor, hcond]
-    · have hne : j ≠ ⟨k, hk⟩ := fun h => by subst h; exact Nat.lt_irrefl k hjgt
-      have hnotlt : ¬ j.val < k := Nat.not_lt.mpr (Nat.le_of_lt hjgt)
-      rw [ite_eq_right (Nat.not_lt.mpr hjgt)]
-      split_ifs
-      · rw [sympInner_rowsum_right, ih, hT.destab_stab]
-        simp only [ite_eq_right hnotlt, decide_eq_false hne, Bool.xor_false]
-      · simp only [ih, ite_eq_right hnotlt]
+    by_cases hjk : j = ⟨k, hk⟩
+    · subst hjk
+      rw [ite_eq_left (Nat.lt_succ_self k)]
+      split_ifs <;> simp [sympInner_rowsum_right, hT.destab_stab, *]
+    · have hlt : j.val < k + 1 ↔ j.val < k := by
+        have : j.val ≠ k := fun h => hjk (Fin.ext h)
+        omega
+      simp only [hlt]
+      by_cases hcond : (T.destab ⟨k, hk⟩).x a = true <;>
+        simp [hcond, sympInner_rowsum_right, ih, hT.destab_stab, hjk]
 
 /-- In the deterministic measurement case (`∀ p, (T.stab p).x a = false`), the folded stabilizer
 product `deterministicAcc T a` equals `PauliRow.singleZSign a (deterministicSign T a)`. -/
 theorem deterministicAcc_eq_singleZSign {T : Tableau n} (hT : T.IsValid) (a : Fin n)
     (hdet : ∀ p : Fin n, (T.stab p).x a = false) :
     deterministicAcc T a = PauliRow.singleZSign a (deterministicSign T a) := by
-  let v := deterministicAcc T a
-  let w := rowsum v (PauliRow.singleZ a)
-  have hdw : ∀ i, sympInner (T.destab i) w = false := fun i => by
-    change sympInner (T.destab i) (rowsum v (PauliRow.singleZ a)) = false
-    rw [sympInner_rowsum_right, sympInner_singleZ]
-    have hv := sympInner_destab_rowsumSubset hT a n le_rfl i
-    simp only [i.isLt, ite_true] at hv
-    change (sympInner (T.destab i) (rowsumSubset T a n le_rfl) ^^ (T.destab i).x a) = false
-    rw [hv, Bool.xor_self]
-  have hsw : ∀ i, sympInner (T.stab i) w = false := fun i => by
-    change sympInner (T.stab i) (rowsum v (PauliRow.singleZ a)) = false
-    rw [sympInner_rowsum_right, sympInner_singleZ, hdet i]
-    have hv := sympInner_stab_rowsumSubset hT a n le_rfl i
-    change (sympInner (T.stab i) (rowsumSubset T a n le_rfl) ^^ false) = false
-    rw [hv]; rfl
-  obtain ⟨hwx, hwz⟩ := hT.eq_zero_of_sympInner_all_false hdw hsw
-  have hvx : v.x = 0 := by
-    have hx : v.x + 0 = 0 := hwx
-    rwa [add_zero] at hx
-  have hvz : v.z = (PauliRow.singleZ a).z := by
-    have hz : v.z + (PauliRow.singleZ a).z = 0 := hwz
-    calc
-      v.z = v.z + (PauliRow.singleZ a).z + (PauliRow.singleZ a).z :=
-        (Cslib.BitString.add_cancel_right _ _).symm
-      _ = (PauliRow.singleZ a).z := by rw [hz, zero_add]
+  obtain ⟨hwx, hwz⟩ := hT.eq_zero_of_sympInner_all_false
+    (v := rowsum (deterministicAcc T a) (PauliRow.singleZ a))
+    (fun i => by
+      simp [deterministicAcc, sympInner_rowsum_right, sympInner_destab_rowsumSubset hT, i.isLt])
+    (fun i => by
+      simp [deterministicAcc, sympInner_rowsum_right, sympInner_stab_rowsumSubset hT, hdet])
+  have hvz : (deterministicAcc T a).z = (PauliRow.singleZ a).z := by
+    have h := congrArg (· + (PauliRow.singleZ a).z) hwz
+    simpa only [rowsum_z, Cslib.BitString.add_cancel_right, zero_add] using h
   ext j
-  · exact congrFun hvx j
+  · simpa [rowsum_x] using congrFun hwx j
   · exact congrFun hvz j
   · rfl
 
@@ -854,37 +699,6 @@ theorem deterministicAcc_eq_singleZSign {T : Tableau n} (hT : T.IsValid) (a : Fi
     else if (T.stab i).x a then rowsum (T.stab i) (T.stab p)
     else T.stab i
 
-private theorem clearX_x_eq_false {q s : PauliRow n} {a : Fin n} (hs : s.x a = true) :
-    (if q.x a then rowsum q s else q).x a = false := by
-  cases hq : q.x a with
-  | false => simp only [Bool.false_eq_true, ite_false, hq]
-  | true =>
-    simp only [ite_true, rowsum_x, Pi.add_apply]
-    change (q.x a ^^ s.x a) = false
-    rw [hq, hs]; rfl
-
-private theorem sympInner_clear_left {q s r : PauliRow n} {a : Fin n}
-    (hsr : sympInner s r = false) :
-    sympInner (if q.x a then rowsum q s else q) r = sympInner q r := by
-  split_ifs
-  · rw [sympInner_rowsum_left, hsr, Bool.xor_false]
-  · rfl
-
-private theorem sympInner_clear_right {r q s : PauliRow n} {a : Fin n}
-    (hrs : sympInner r s = false) :
-    sympInner r (if q.x a then rowsum q s else q) = sympInner r q := by
-  split_ifs
-  · rw [sympInner_rowsum_right, hrs, Bool.xor_false]
-  · rfl
-
-private theorem sympInner_clear_both {q₁ q₂ s : PauliRow n} {a : Fin n}
-    (h₁ : sympInner q₁ s = false) (h₂ : sympInner q₂ s = false) :
-    sympInner (if q₁.x a then rowsum q₁ s else q₁) (if q₂.x a then rowsum q₂ s else q₂) =
-      sympInner q₁ q₂ := by
-  have hs : sympInner s (if q₂.x a then rowsum q₂ s else q₂) = false := by
-    rw [sympInner_clear_right (sympInner_self _), sympInner_comm, h₂]
-  rw [sympInner_clear_left hs, sympInner_clear_right h₁]
-
 /-- The random-branch measurement update preserves tableau validity whenever
 `(T.stab p).x a = true`. -/
 theorem measureUpdateRandom_isValid {T : Tableau n} {a p : Fin n} (outcome : Bool)
@@ -892,46 +706,18 @@ theorem measureUpdateRandom_isValid {T : Tableau n} {a p : Fin n} (outcome : Boo
     (measureUpdateRandom T a p outcome).IsValid where
   destab_comm i j := by
     simp only [measureUpdateRandom]
-    by_cases hip : i = p
-    · subst hip
-      by_cases hjp : j = i
-      · subst hjp; simp only [ite_true, sympInner_self]
-      · simp only [ite_true, ite_eq_right hjp]
-        rw [sympInner_clear_right (sympInner_self _), sympInner_comm, hT.destab_stab j i,
-          decide_eq_false hjp]
-    · by_cases hjp : j = p
-      · subst hjp; simp only [ite_eq_right hip, ite_true]
-        rw [sympInner_clear_left (sympInner_self _), hT.destab_stab i j, decide_eq_false hip]
-      · simp only [ite_eq_right hip, ite_eq_right hjp]
-        rw [sympInner_clear_both (by rw [hT.destab_stab i p, decide_eq_false hip])
-          (by rw [hT.destab_stab j p, decide_eq_false hjp]), hT.destab_comm]
+    split_ifs <;>
+      simp [sympInner_rowsum_left, sympInner_rowsum_right, sympInner_comm (T.stab p),
+        hT.destab_stab, hT.destab_comm, *]
   stab_comm i j := by
     simp only [measureUpdateRandom]
-    by_cases hip : i = p
-    · subst hip
-      by_cases hjp : j = i
-      · subst hjp; simp only [ite_true, sympInner_self]
-      · simp only [ite_true, ite_eq_right hjp]
-        rw [sympInner_comm, sympInner_singleZSign]; exact clearX_x_eq_false hp
-    · by_cases hjp : j = p
-      · subst hjp; simp only [ite_eq_right hip, ite_true, sympInner_singleZSign]
-        exact clearX_x_eq_false hp
-      · simp only [ite_eq_right hip, ite_eq_right hjp]
-        rw [sympInner_clear_both (hT.stab_comm i p) (hT.stab_comm j p), hT.stab_comm]
+    split_ifs <;>
+      simp [sympInner_rowsum_left, sympInner_rowsum_right,
+        sympInner_comm (PauliRow.singleZSign a outcome), hT.stab_comm, *]
   destab_stab i j := by
     simp only [measureUpdateRandom]
-    by_cases hip : i = p
-    · subst hip
-      by_cases hjp : j = i
-      · subst hjp; simp only [ite_true, sympInner_singleZSign, decide_true, hp]
-      · simp only [ite_true, ite_eq_right hjp, decide_eq_false (Ne.symm hjp)]
-        rw [sympInner_clear_right (sympInner_self _), hT.stab_comm]
-    · by_cases hjp : j = p
-      · subst hjp; simp only [ite_eq_right hip, ite_true, sympInner_singleZSign,
-          decide_eq_false hip]
-        exact clearX_x_eq_false hp
-      · simp only [ite_eq_right hip, ite_eq_right hjp]
-        rw [sympInner_clear_both (by rw [hT.destab_stab i p, decide_eq_false hip])
-          (hT.stab_comm j p), hT.destab_stab]
+    split_ifs <;>
+      simp [sympInner_rowsum_left, sympInner_rowsum_right, hT.destab_stab, hT.stab_comm,
+        eq_comm (a := p), *]
 
 end Cslib.Quantum.GottesmanKnill

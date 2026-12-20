@@ -12,15 +12,11 @@ public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
 public import CslibFrontier.Foundations.FieldTheory.FiniteOfFiniteType
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.NumberTheory.Real.Irrational
-import Mathlib.RingTheory.FiniteType
-import Mathlib.RingTheory.Localization.Away.Basic
-import Mathlib.RingTheory.Polynomial.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import CslibFrontier.Tactic.SumRing
 
 /-!
 # Finite-field specializations for exact quantum circuits
@@ -109,21 +105,17 @@ open scoped Finset
 
 private lemma star_mem_closure_of_generators {S : Set ℂ}
     (hS : ∀ x ∈ S, star x ∈ Subring.closure S) {z : ℂ} (hz : z ∈ Subring.closure S) :
-    star z ∈ Subring.closure S := by
-  refine Subring.closure_induction hS (by simp) (by simp) ?_ ?_ ?_ hz
-  · intro x y _ _ hx hy; rw [star_add]; exact add_mem hx hy
-  · intro x _ hx; rw [star_neg]; exact neg_mem hx
-  · intro x y _ _ hx hy; rw [star_mul]; exact mul_mem hy hx
+    star z ∈ Subring.closure S :=
+  Subring.closure_induction hS (by simp) (by simp)
+    (fun _ _ _ _ hx hy => by simpa using add_mem hx hy)
+    (fun _ _ hx => by simpa using neg_mem hx)
+    (fun _ _ _ _ hx hy => by simpa using mul_mem hx hy) hz
 
 private lemma rat_linear_indep_of_irrational {x : ℝ} (hx : Irrational x) {a b : ℚ}
     (h : (a : ℝ) + (b : ℝ) * x = 0) : a = 0 ∧ b = 0 := by
   by_cases hb : b = 0
-  · subst hb
-    simp only [Rat.cast_zero, zero_mul, add_zero, Rat.cast_eq_zero] at h
-    exact ⟨h, rfl⟩
-  · exfalso
-    apply hx
-    refine ⟨-a / b, ?_⟩
+  · exact ⟨by simpa [hb] using h, hb⟩
+  · refine absurd ⟨-a / b, ?_⟩ hx
     have hbR : (b : ℝ) ≠ 0 := Rat.cast_ne_zero.mpr hb
     push_cast
     field_simp [hbR]
@@ -131,6 +123,47 @@ private lemma rat_linear_indep_of_irrational {x : ℝ} (hx : Irrational x) {a b 
 
 private lemma irrational_sqrt_five : Irrational (Real.sqrt 5) := by
   simpa using (show Nat.Prime 5 by decide).irrational_sqrt
+
+private lemma rat_indep_half_sub_one {s : ℝ} (hs : Irrational s) {a b : ℚ}
+    (h : (a : ℝ) + (b : ℝ) * ((s - 1) / 2) = 0) : a = 0 ∧ b = 0 := by
+  obtain ⟨h1, h2⟩ := rat_linear_indep_of_irrational hs
+    (show ((a - b / 2 : ℚ) : ℝ) + ((b / 2 : ℚ) : ℝ) * s = 0 by
+      push_cast
+      linarith)
+  exact ⟨by linarith, by linarith⟩
+
+private abbrev evalFin4 {K : Type*} [Ring K] (a : Fin 4 → ℤ) (w : K) : K :=
+  ∑ c : Fin 4, (a c : K) * w ^ (c : ℕ)
+
+@[local simp] private lemma evalFin4_zero {K : Type*} [Ring K] (w : K) :
+    evalFin4 0 w = 0 := by
+  simp [evalFin4]
+
+@[local simp] private lemma evalFin4_single {K : Type*} [Ring K] (i : Fin 4) (w : K) :
+    evalFin4 (Pi.single i 1) w = w ^ (i : ℕ) := by
+  simp [evalFin4, Pi.single_apply]
+
+private lemma evalFin4_add {K : Type*} [Ring K] (a b : Fin 4 → ℤ) (w : K) :
+    evalFin4 (a + b) w = evalFin4 a w + evalFin4 b w := by
+  simp [evalFin4, add_mul, Finset.sum_add_distrib]
+
+private lemma evalFin4_neg {K : Type*} [Ring K] (a : Fin 4 → ℤ) (w : K) :
+    evalFin4 (-a) w = -evalFin4 a w := by
+  simp [evalFin4, Finset.sum_neg_distrib]
+
+private lemma evalFin4_smul_int {K : Type*} [CommRing K] (m : ℤ) (a : Fin 4 → ℤ) (w : K) :
+    evalFin4 (m • a) w = (m : K) * evalFin4 a w := by
+  simp [evalFin4, Finset.mul_sum, mul_assoc]
+
+private lemma int_fin4_eq_of_sub_rat {a b : Fin 4 → ℤ}
+    (h : (a 0 - b 0 : ℚ) = 0 ∧ (a 1 - b 1 : ℚ) = 0 ∧
+      (a 2 - b 2 : ℚ) = 0 ∧ (a 3 - b 3 : ℚ) = 0) : a = b := by
+  funext i
+  fin_cases i <;> first
+    | exact_mod_cast sub_eq_zero.mp h.1
+    | exact_mod_cast sub_eq_zero.mp h.2.1
+    | exact_mod_cast sub_eq_zero.mp h.2.2.1
+    | exact_mod_cast sub_eq_zero.mp h.2.2.2
 
 /-- Explicit expansion of a `Fin 4` power-basis sum `∑ c : Fin 4, f c * w ^ (c : ℕ)`. -/
 theorem sum_fin4_pow {K : Type*} [Semiring K] (f : Fin 4 → K) (w : K) :
@@ -150,56 +183,40 @@ theorem zeta8_def : zeta8 = Complex.exp (Complex.I * (Real.pi / 4)) := by rfl
 
 theorem zeta8_eq :
     zeta8 = ((Real.sqrt 2 / 2 : ℝ) : ℂ) + Complex.I * ((Real.sqrt 2 / 2 : ℝ) : ℂ) := by
-  rw [zeta8, mul_comm]
-  have h : ((Real.pi / 4 : ℝ) : ℂ) * Complex.I = (Real.pi : ℂ) / 4 * Complex.I := by
-    push_cast; rfl
-  rw [← h, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin,
+  rw [zeta8, show Complex.I * ((Real.pi : ℂ) / 4) = ((Real.pi / 4 : ℝ) : ℂ) * Complex.I by
+      push_cast
+      ring,
+    Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin,
     Real.cos_pi_div_four, Real.sin_pi_div_four]
   ring
 
 theorem zeta8_sq : zeta8 ^ 2 = Complex.I := by
   rw [zeta8_eq]
-  have h2 : ((Real.sqrt 2 : ℝ) : ℂ) ^ 2 = 2 := by
-    rw [← Complex.ofReal_pow, Real.sq_sqrt (by norm_num)]
-    norm_num
+  have h2 : ((Real.sqrt 2 : ℝ) : ℂ) ^ 2 = 2 := by exact_mod_cast Real.sq_sqrt (by norm_num)
   push_cast
-  calc
-    ((Real.sqrt 2 : ℂ) / 2 + Complex.I * ((Real.sqrt 2 : ℂ) / 2)) ^ 2
-        = ((Real.sqrt 2 : ℂ) ^ 2 / 4) * (1 + Complex.I ^ 2) +
-          ((Real.sqrt 2 : ℂ) ^ 2 / 2) * Complex.I := by ring
-    _ = Complex.I := by rw [h2, Complex.I_sq]; ring
+  linear_combination ((1 + Complex.I ^ 2) / 4 + Complex.I / 2) * h2 + (1 / 2 : ℂ) * Complex.I_sq
 
 theorem zeta8_pow_four : zeta8 ^ 4 = -1 := by
-  calc
-    zeta8 ^ 4 = (zeta8 ^ 2) ^ 2 := by ring
-    _ = Complex.I ^ 2 := by rw [zeta8_sq]
-    _ = -1 := Complex.I_sq
+  rw [show zeta8 ^ 4 = (zeta8 ^ 2) ^ 2 by ring, zeta8_sq, Complex.I_sq]
 
 theorem zeta8_pow_eight : zeta8 ^ 8 = 1 := by
-  calc
-    zeta8 ^ 8 = (zeta8 ^ 4) ^ 2 := by ring
-    _ = (-1) ^ 2 := by rw [zeta8_pow_four]
-    _ = 1 := by norm_num
+  rw [show zeta8 ^ 8 = (zeta8 ^ 4) ^ 2 by ring, zeta8_pow_four]
+  norm_num
 
 theorem star_zeta8 : star zeta8 = -zeta8 ^ 3 := by
-  have hcube : zeta8 ^ 3 = zeta8 ^ 2 * zeta8 := by ring
-  rw [hcube, zeta8_sq, zeta8_eq]
+  rw [show zeta8 ^ 3 = zeta8 ^ 2 * zeta8 by ring, zeta8_sq, zeta8_eq]
   simp only [star_add, star_mul, Complex.star_def, Complex.conj_ofReal, Complex.conj_I]
   linear_combination ((Real.sqrt 2 / 2 : ℝ) : ℂ) * Complex.I_sq
 
-theorem zeta8_inv : zeta8⁻¹ = star zeta8 := by
-  have hmul : zeta8 * star zeta8 = 1 := by
+theorem zeta8_inv : zeta8⁻¹ = star zeta8 :=
+  inv_eq_of_mul_eq_one_right <| by
     rw [star_zeta8]
-    calc
-      zeta8 * -zeta8 ^ 3 = -(zeta8 ^ 4) := by ring
-      _ = 1 := by rw [zeta8_pow_four]; norm_num
-  exact inv_eq_of_mul_eq_one_right hmul
+    linear_combination -zeta8_pow_four
 
 theorem norm_zeta8 : ‖zeta8‖ = 1 := by
-  rw [zeta8, mul_comm]
-  have h : ((Real.pi / 4 : ℝ) : ℂ) * Complex.I = (Real.pi : ℂ) / 4 * Complex.I := by
-    push_cast; rfl
-  rw [← h]
+  rw [zeta8, show Complex.I * ((Real.pi : ℂ) / 4) = ((Real.pi / 4 : ℝ) : ℂ) * Complex.I by
+    push_cast
+    ring]
   exact Complex.norm_exp_ofReal_mul_I (Real.pi / 4)
 
 theorem zeta8_add_inv : zeta8 + zeta8⁻¹ = (Real.sqrt 2 : ℂ) := by
@@ -210,45 +227,29 @@ theorem zeta8_add_inv : zeta8 + zeta8⁻¹ = (Real.sqrt 2 : ℂ) := by
 
 theorem half_mul_zeta8_add_inv :
     (2 : ℂ)⁻¹ * (zeta8 + zeta8⁻¹) = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-  rw [zeta8_add_inv]
-  have hne : (Real.sqrt 2 : ℂ) ≠ 0 := by
-    exact_mod_cast (Real.sqrt_pos.mpr (by norm_num : (0 : ℝ) < 2)).ne'
-  have hsq : (Real.sqrt 2 : ℂ) * (Real.sqrt 2 : ℂ) = 2 := by
-    rw [← Complex.ofReal_mul, Real.mul_self_sqrt (by norm_num)]
-    norm_num
-  push_cast
-  field_simp [hne]
-  linear_combination hsq
+  rw [zeta8_add_inv, ← Complex.ofReal_ofNat, ← Complex.ofReal_inv, ← Complex.ofReal_mul]
+  exact congrArg Complex.ofReal <| by
+    have hne : Real.sqrt 2 ≠ 0 := by positivity
+    field_simp [hne]
+    linarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
 
 /-- `{1, ζ₈, ζ₈², ζ₈³}` is `ℚ`-linearly independent in `ℂ`. -/
 theorem zeta8_rat_linear_indep {a b c d : ℚ}
     (h : (a : ℂ) + (b : ℂ) * zeta8 + (c : ℂ) * zeta8 ^ 2 + (d : ℂ) * zeta8 ^ 3 = 0) :
     a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0 := by
-  have hcube : zeta8 ^ 3 =
-      -((Real.sqrt 2 / 2 : ℝ) : ℂ) + Complex.I * ((Real.sqrt 2 / 2 : ℝ) : ℂ) := by
-    calc
-      zeta8 ^ 3 = zeta8 ^ 2 * zeta8 := by ring
-      _ = Complex.I * (((Real.sqrt 2 / 2 : ℝ) : ℂ) +
-            Complex.I * ((Real.sqrt 2 / 2 : ℝ) : ℂ)) := by rw [zeta8_sq, zeta8_eq]
-      _ = -((Real.sqrt 2 / 2 : ℝ) : ℂ) + Complex.I * ((Real.sqrt 2 / 2 : ℝ) : ℂ) := by
-            linear_combination ((Real.sqrt 2 / 2 : ℝ) : ℂ) * Complex.I_sq
-  rw [hcube, zeta8_sq, zeta8_eq] at h
-  have hre := congrArg Complex.re h
-  have him := congrArg Complex.im h
-  simp only [Complex.add_re, Complex.mul_re, Complex.neg_re, Complex.ofReal_re, Complex.ofReal_im,
-    Complex.I_re, Complex.I_im, Complex.zero_re, Complex.ratCast_re, Complex.ratCast_im,
-    mul_zero, sub_zero, zero_mul, add_zero] at hre
-  simp only [Complex.add_im, Complex.mul_im, Complex.neg_im, Complex.ofReal_re, Complex.ofReal_im,
-    Complex.I_re, Complex.I_im, Complex.zero_im, Complex.ratCast_re, Complex.ratCast_im,
-    mul_zero, zero_mul, add_zero, mul_one, one_mul, neg_zero] at him
-  have hre' : (a : ℝ) + (((b - d) / 2 : ℚ) : ℝ) * Real.sqrt 2 = 0 := by
-    push_cast
-    linarith
-  have him' : (c : ℝ) + (((b + d) / 2 : ℚ) : ℝ) * Real.sqrt 2 = 0 := by
-    push_cast
-    linarith
-  obtain ⟨ha, hbd1⟩ := rat_linear_indep_of_irrational irrational_sqrt_two hre'
-  obtain ⟨hc, hbd2⟩ := rat_linear_indep_of_irrational irrational_sqrt_two him'
+  rw [show zeta8 ^ 3 = -star zeta8 by linear_combination star_zeta8, zeta8_sq, zeta8_eq] at h
+  have hre0 : (a : ℝ) + (b : ℝ) * (Real.sqrt 2 / 2) + -(d : ℝ) * (Real.sqrt 2 / 2) = 0 := by
+    simpa using congrArg Complex.re h
+  have him0 : (b : ℝ) * (Real.sqrt 2 / 2) + (c : ℝ) + (d : ℝ) * (Real.sqrt 2 / 2) = 0 := by
+    simpa using congrArg Complex.im h
+  obtain ⟨ha, hbd1⟩ := rat_linear_indep_of_irrational irrational_sqrt_two
+    (show (a : ℝ) + (((b - d) / 2 : ℚ) : ℝ) * Real.sqrt 2 = 0 by
+      push_cast
+      linarith)
+  obtain ⟨hc, hbd2⟩ := rat_linear_indep_of_irrational irrational_sqrt_two
+    (show (c : ℝ) + (((b + d) / 2 : ℚ) : ℝ) * Real.sqrt 2 = 0 by
+      push_cast
+      linarith)
   exact ⟨ha, by linarith, hc, by linarith⟩
 
 /-- The eighth cyclotomic integer subring `ℤ[ζ₈] ⊆ ℂ`. -/
@@ -284,17 +285,14 @@ theorem I_mem_cliffordRing : Complex.I ∈ cliffordRing :=
 
 theorem star_mem_cyclotomic8Ring {z : ℂ} (hz : z ∈ cyclotomic8Ring) :
     star z ∈ cyclotomic8Ring :=
-  star_mem_closure_of_generators (fun x hx => by
-    simp only [Set.mem_singleton_iff] at hx
-    rw [hx, star_zeta8]
+  star_mem_closure_of_generators (fun _ hx => by
+    rw [Set.mem_singleton_iff.mp hx, star_zeta8]
     exact neg_mem (pow_mem zeta8_mem_cyclotomic8Ring 3)) hz
 
 theorem star_mem_cliffordRing {z : ℂ} (hz : z ∈ cliffordRing) : star z ∈ cliffordRing :=
-  star_mem_closure_of_generators (fun x hx => by
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hx
-    rcases hx with rfl | rfl
-    · have hhalf : star ((2 : ℂ)⁻¹) = (2 : ℂ)⁻¹ := by simp
-      rw [hhalf]
+  star_mem_closure_of_generators (by
+    rintro _ (rfl | rfl)
+    · rw [star_inv₀, star_ofNat]
       exact half_mem_cliffordRing
     · rw [star_zeta8]
       exact neg_mem (pow_mem zeta8_mem_cliffordRing 3)) hz
@@ -342,31 +340,18 @@ theorem cliffordRing_hom_ext {K : Type*} [Semiring K] {f g : cliffordRing →+* 
     f = g := by
   ext ⟨z, hzmem⟩
   refine Subring.closure_induction (p := fun x hx => f ⟨x, hx⟩ = g ⟨x, hx⟩)
-    ?_ ?_ ?_ ?_ ?_ ?_ hzmem
-  · intro x hx
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hx
-    rcases hx with rfl | rfl
-    · exact h2
-    · exact hz
-  · exact (map_zero f).trans (map_zero g).symm
-  · exact (map_one f).trans (map_one g).symm
-  · intro x y hx hy ihx ihy
-    change f (⟨x, hx⟩ + ⟨y, hy⟩) = g (⟨x, hx⟩ + ⟨y, hy⟩)
-    rw [map_add, map_add, ihx, ihy]
-  · intro x hx ihx
-    change f (-⟨x, hx⟩) = g (-⟨x, hx⟩)
-    have h1 : f (-⟨x, hx⟩) + f ⟨x, hx⟩ = 0 := by
-      rw [← map_add, neg_add_cancel, map_zero]
-    have h2' : g ⟨x, hx⟩ + g (-⟨x, hx⟩) = 0 := by
-      rw [← map_add, add_neg_cancel, map_zero]
-    calc
-      f (-⟨x, hx⟩) = f (-⟨x, hx⟩) + 0 := (add_zero _).symm
-      _ = f (-⟨x, hx⟩) + (g ⟨x, hx⟩ + g (-⟨x, hx⟩)) := by rw [h2']
-      _ = (f (-⟨x, hx⟩) + f ⟨x, hx⟩) + g (-⟨x, hx⟩) := by rw [← add_assoc, ihx]
-      _ = g (-⟨x, hx⟩) := by rw [h1, zero_add]
-  · intro x y hx hy ihx ihy
-    change f (⟨x, hx⟩ * ⟨y, hy⟩) = g (⟨x, hx⟩ * ⟨y, hy⟩)
-    rw [map_mul, map_mul, ihx, ihy]
+    (fun _ hx => hx.elim (· ▸ h2) (· ▸ hz))
+    ((map_zero f).trans (map_zero g).symm)
+    ((map_one f).trans (map_one g).symm)
+    (fun _ _ _ _ ihx ihy => ((map_add f ⟨_, _⟩ ⟨_, _⟩).trans
+      (congrArg₂ (· + ·) ihx ihy)).trans (map_add g _ _).symm)
+    (fun x hx ihx => by
+      change f (-⟨x, hx⟩) = g (-⟨x, hx⟩)
+      have h1 : f (-⟨x, hx⟩) + f ⟨x, hx⟩ = 0 := by rw [← map_add, neg_add_cancel, map_zero]
+      have h2' : g ⟨x, hx⟩ + g (-⟨x, hx⟩) = 0 := by rw [← map_add, add_neg_cancel, map_zero]
+      rw [← add_zero (f _), ← h2', ← add_assoc, ← ihx, h1, zero_add])
+    (fun _ _ _ _ ihx ihy => ((map_mul f ⟨_, _⟩ ⟨_, _⟩).trans
+      (congrArg₂ (· * ·) ihx ihy)).trans (map_mul g _ _).symm) hzmem
 
 private def mulCoords8 (a b : Fin 4 → ℤ) : Fin 4 → ℤ
   | ⟨0, _⟩ => a 0 * b 0 - a 1 * b 3 - a 2 * b 2 - a 3 * b 1
@@ -376,9 +361,8 @@ private def mulCoords8 (a b : Fin 4 → ℤ) : Fin 4 → ℤ
 
 private lemma sum_mulCoords8 {K : Type*} [CommRing K] {w : K} (hw : w ^ 4 + 1 = 0)
     (a b : Fin 4 → ℤ) :
-    (∑ c : Fin 4, (a c : K) * w ^ (c : ℕ)) * (∑ c : Fin 4, (b c : K) * w ^ (c : ℕ)) =
-      ∑ c : Fin 4, (mulCoords8 a b c : K) * w ^ (c : ℕ) := by
-  rw [sum_fin4_pow, sum_fin4_pow, sum_fin4_pow]
+    evalFin4 a w * evalFin4 b w = evalFin4 (mulCoords8 a b) w := by
+  rw [evalFin4, evalFin4, evalFin4, sum_fin4_pow, sum_fin4_pow, sum_fin4_pow]
   simp only [mulCoords8, Int.cast_add, Int.cast_sub, Int.cast_mul]
   linear_combination
     ((a 1 : K) * (b 3 : K) + (a 2 : K) * (b 2 : K) + (a 3 : K) * (b 1 : K) +
@@ -386,113 +370,67 @@ private lemma sum_mulCoords8 {K : Type*} [CommRing K] {w : K} (hw : w ^ 4 + 1 = 
       (a 3 : K) * (b 3 : K) * w ^ 2) * hw
 
 private lemma coords8_unique {a b : Fin 4 → ℤ}
-    (hab : (∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ)) =
-      ∑ c : Fin 4, (b c : ℂ) * zeta8 ^ (c : ℕ)) : a = b := by
-  rw [sum_fin4_pow, sum_fin4_pow] at hab
-  have hdiff : ((a 0 - b 0 : ℚ) : ℂ) + ((a 1 - b 1 : ℚ) : ℂ) * zeta8 +
-      ((a 2 - b 2 : ℚ) : ℂ) * zeta8 ^ 2 + ((a 3 - b 3 : ℚ) : ℂ) * zeta8 ^ 3 = 0 := by
+    (hab : evalFin4 a zeta8 = evalFin4 b zeta8) : a = b := by
+  rw [evalFin4, evalFin4, sum_fin4_pow, sum_fin4_pow] at hab
+  exact int_fin4_eq_of_sub_rat <| zeta8_rat_linear_indep <| by
     push_cast
     linear_combination hab
-  obtain ⟨h0, h1, h2, h3⟩ := zeta8_rat_linear_indep hdiff
-  funext i
-  fin_cases i
-  · exact_mod_cast sub_eq_zero.mp h0
-  · exact_mod_cast sub_eq_zero.mp h1
-  · exact_mod_cast sub_eq_zero.mp h2
-  · exact_mod_cast sub_eq_zero.mp h3
 
 /-- Every element of `cyclotomic8Ring` has a unique `ℤ`-basis representation in
 `{1, ζ₈, ζ₈², ζ₈³}`. -/
 theorem existsUnique_coords_cyclotomic8Ring (z : cyclotomic8Ring) :
     ∃! a : Fin 4 → ℤ, (z : ℂ) = ∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ) := by
-  suffices hex : ∃ a : Fin 4 → ℤ, (z : ℂ) = ∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ) by
-    obtain ⟨a, ha⟩ := hex
-    exact ⟨a, ha, fun b hb => coords8_unique (hb.symm.trans ha)⟩
-  rcases z with ⟨z, hz⟩
-  refine Subring.closure_induction
-    (p := fun x _ => ∃ a : Fin 4 → ℤ, x = ∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ))
-    ?_ ?_ ?_ ?_ ?_ ?_ hz
-  · intro x hx
-    simp only [Set.mem_singleton_iff] at hx
-    exact ⟨fun i => if i = 1 then 1 else 0, by simp [hx]⟩
-  · exact ⟨0, by simp⟩
-  · exact ⟨fun i => if i = 0 then 1 else 0, by simp⟩
-  · rintro _ _ _ _ ⟨a, rfl⟩ ⟨b, rfl⟩
-    exact ⟨a + b, by simp [add_mul, Finset.sum_add_distrib]⟩
-  · rintro _ _ ⟨a, rfl⟩
-    exact ⟨-a, by simp [Finset.sum_neg_distrib]⟩
-  · rintro _ _ _ _ ⟨a, rfl⟩ ⟨b, rfl⟩
-    exact ⟨mulCoords8 a b, sum_mulCoords8 (by rw [zeta8_pow_four]; norm_num) a b⟩
+  suffices ∃ a : Fin 4 → ℤ, (z : ℂ) = evalFin4 a zeta8 by
+    obtain ⟨a, ha⟩ := this
+    exact ⟨a, ha, fun _ hb => coords8_unique (hb.symm.trans ha)⟩
+  exact Subring.closure_induction (p := fun x _ => ∃ a : Fin 4 → ℤ, x = evalFin4 a zeta8)
+    (fun _ hx => ⟨Pi.single 1 1, by simp [Set.mem_singleton_iff.mp hx]⟩)
+    ⟨0, by simp⟩
+    ⟨Pi.single 0 1, by simp⟩
+    (fun _ _ _ _ ⟨a, ha⟩ ⟨b, hb⟩ => ⟨a + b, by rw [ha, hb, evalFin4_add]⟩)
+    (fun _ _ ⟨a, ha⟩ => ⟨-a, by rw [ha, evalFin4_neg]⟩)
+    (fun _ _ _ _ ⟨a, ha⟩ ⟨b, hb⟩ =>
+      ⟨mulCoords8 a b, by rw [ha, hb, sum_mulCoords8 (by linear_combination zeta8_pow_four)]⟩)
+    z.property
 
 private lemma exists_dyadic_coords_cliffordRing (z : cliffordRing) :
-    ∃ (k : ℕ) (a : Fin 4 → ℤ),
-      (2 : ℂ) ^ k * (z : ℂ) = ∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ) := by
-  rcases z with ⟨z, hz⟩
-  refine Subring.closure_induction
-    (p := fun x _ => ∃ (k : ℕ) (a : Fin 4 → ℤ),
-      (2 : ℂ) ^ k * x = ∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ))
-    ?_ ?_ ?_ ?_ ?_ ?_ hz
-  · intro x hx
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hx
-    rcases hx with rfl | rfl
-    · exact ⟨1, fun i => if i = 0 then 1 else 0, by simp⟩
-    · exact ⟨0, fun i => if i = 1 then 1 else 0, by simp⟩
-  · exact ⟨0, 0, by simp⟩
-  · exact ⟨0, fun i => if i = 0 then 1 else 0, by simp⟩
-  · rintro x y _ _ ⟨k₁, a₁, h₁⟩ ⟨k₂, a₂, h₂⟩
-    refine ⟨k₁ + k₂, fun c => (2 : ℤ) ^ k₂ * a₁ c + (2 : ℤ) ^ k₁ * a₂ c, ?_⟩
-    have hcalc : (2 : ℂ) ^ (k₁ + k₂) * (x + y) =
-        (2 : ℂ) ^ k₂ * ((2 : ℂ) ^ k₁ * x) + (2 : ℂ) ^ k₁ * ((2 : ℂ) ^ k₂ * y) := by
-      rw [pow_add]; ring
-    rw [hcalc, h₁, h₂]
-    sum_ring [Int.cast_add, Int.cast_mul, Int.cast_pow, Int.cast_ofNat]
-  · rintro x _ ⟨k, a, h⟩
-    refine ⟨k, -a, ?_⟩
-    rw [mul_neg, h, ← Finset.sum_neg_distrib]
-    refine Finset.sum_congr rfl fun c _ => by simp
-  · rintro x y _ _ ⟨k₁, a₁, h₁⟩ ⟨k₂, a₂, h₂⟩
-    refine ⟨k₁ + k₂, mulCoords8 a₁ a₂, ?_⟩
-    have hcalc : (2 : ℂ) ^ (k₁ + k₂) * (x * y) =
-        ((2 : ℂ) ^ k₁ * x) * ((2 : ℂ) ^ k₂ * y) := by
-      rw [pow_add]; ring
-    rw [hcalc, h₁, h₂]
-    exact sum_mulCoords8 (by rw [zeta8_pow_four]; norm_num) a₁ a₂
+    ∃ (k : ℕ) (a : Fin 4 → ℤ), (2 : ℂ) ^ k * (z : ℂ) = evalFin4 a zeta8 :=
+  Subring.closure_induction
+    (p := fun x _ => ∃ (k : ℕ) (a : Fin 4 → ℤ), (2 : ℂ) ^ k * x = evalFin4 a zeta8)
+    (by
+      rintro _ (rfl | rfl)
+      · exact ⟨1, Pi.single 0 1, by simp⟩
+      · exact ⟨0, Pi.single 1 1, by simp⟩)
+    ⟨0, 0, by simp⟩
+    ⟨0, Pi.single 0 1, by simp⟩
+    (fun _ _ _ _ ⟨k₁, a₁, h₁⟩ ⟨k₂, a₂, h₂⟩ =>
+      ⟨k₁ + k₂, (2 : ℤ) ^ k₂ • a₁ + (2 : ℤ) ^ k₁ • a₂, by
+        rw [evalFin4_add, evalFin4_smul_int, evalFin4_smul_int, ← h₁, ← h₂, pow_add]
+        push_cast
+        ring⟩)
+    (fun _ _ ⟨k, a, h⟩ => ⟨k, -a, by rw [mul_neg, h, evalFin4_neg]⟩)
+    (fun _ _ _ _ ⟨k₁, a₁, h₁⟩ ⟨k₂, a₂, h₂⟩ =>
+      ⟨k₁ + k₂, mulCoords8 a₁ a₂, by
+        rw [← sum_mulCoords8 (by linear_combination zeta8_pow_four), ← h₁, ← h₂, pow_add]
+        ring⟩)
+    z.property
 
 private lemma cliffordLift_well_defined {K : Type*} [CommRing K] (half w : K)
     (h2 : (2 : K) * half = 1) {z : ℂ} {k₁ k₂ : ℕ} {a₁ a₂ : Fin 4 → ℤ}
-    (h₁ : (2 : ℂ) ^ k₁ * z = ∑ c : Fin 4, (a₁ c : ℂ) * zeta8 ^ (c : ℕ))
-    (h₂ : (2 : ℂ) ^ k₂ * z = ∑ c : Fin 4, (a₂ c : ℂ) * zeta8 ^ (c : ℕ)) :
-    half ^ k₁ * (∑ c : Fin 4, (a₁ c : K) * w ^ (c : ℕ)) =
-      half ^ k₂ * (∑ c : Fin 4, (a₂ c : K) * w ^ (c : ℕ)) := by
-  have heq_sum : (∑ c : Fin 4, (((2 : ℤ) ^ k₂ * a₁ c : ℤ) : ℂ) * zeta8 ^ (c : ℕ)) =
-      ∑ c : Fin 4, (((2 : ℤ) ^ k₁ * a₂ c : ℤ) : ℂ) * zeta8 ^ (c : ℕ) := by
-    have hscale : ∀ (m n : ℕ) (a : Fin 4 → ℤ),
-        (2 : ℂ) ^ m * z = ∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ) →
-        (∑ c : Fin 4, (((2 : ℤ) ^ n * a c : ℤ) : ℂ) * zeta8 ^ (c : ℕ)) =
-          (2 : ℂ) ^ n * ((2 : ℂ) ^ m * z) := fun _ _ _ hm => by
-      rw [hm, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun c _ => by push_cast; ring
-    rw [hscale k₁ k₂ a₁ h₁, hscale k₂ k₁ a₂ h₂]
+    (h₁ : (2 : ℂ) ^ k₁ * z = evalFin4 a₁ zeta8) (h₂ : (2 : ℂ) ^ k₂ * z = evalFin4 a₂ zeta8) :
+    half ^ k₁ * evalFin4 a₁ w = half ^ k₂ * evalFin4 a₂ w := by
+  have hpow : ∀ n : ℕ, (2 : K) ^ n * half ^ n = 1 := fun n => by rw [← mul_pow, h2, one_pow]
+  have hcoord : (2 : ℤ) ^ k₂ • a₁ = (2 : ℤ) ^ k₁ • a₂ := coords8_unique <| by
+    rw [evalFin4_smul_int, evalFin4_smul_int, ← h₁, ← h₂]
+    push_cast
     ring
-  have hcoord : ∀ c : Fin 4, (2 : ℤ) ^ k₂ * a₁ c = (2 : ℤ) ^ k₁ * a₂ c :=
-    fun c => congrFun (coords8_unique heq_sum) c
-  have hpow : ∀ n : ℕ, (2 : K) ^ n * half ^ n = 1 := fun n => by
-    rw [← mul_pow, h2, one_pow]
-  rw [Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  have hcK : (2 : K) ^ k₂ * (a₁ c : K) = (2 : K) ^ k₁ * (a₂ c : K) := by
-    have h := congrArg (Int.cast (R := K)) (hcoord c)
+  have hK : (2 : K) ^ k₂ * evalFin4 a₁ w = (2 : K) ^ k₁ * evalFin4 a₂ w := by
+    have h := congrArg (fun a => evalFin4 a w) hcoord
+    rw [evalFin4_smul_int, evalFin4_smul_int] at h
     push_cast at h
     exact h
-  have hcoeff : half ^ k₁ * (a₁ c : K) = half ^ k₂ * (a₂ c : K) := by
-    calc
-      half ^ k₁ * (a₁ c : K)
-          = half ^ k₁ * (half ^ k₂ * ((2 : K) ^ k₂ * (a₁ c : K))) := by
-              linear_combination -(half ^ k₁ * (a₁ c : K)) * hpow k₂
-      _ = half ^ k₁ * (half ^ k₂ * ((2 : K) ^ k₁ * (a₂ c : K))) := by rw [hcK]
-      _ = half ^ k₂ * (a₂ c : K) := by
-            linear_combination (half ^ k₂ * (a₂ c : K)) * hpow k₁
-  rw [← mul_assoc, ← mul_assoc, hcoeff]
+  linear_combination half ^ k₁ * half ^ k₂ * hK - half ^ k₁ * evalFin4 a₁ w * hpow k₂ +
+    half ^ k₂ * evalFin4 a₂ w * hpow k₁
 
 /-- **Universal property of `cliffordRing = ℤ[1/2, ζ₈]`:** for any commutative ring `K`,
 `half w : K` satisfying `2 * half = 1` and `w ^ 4 + 1 = 0`, there is a unique unital ring
@@ -502,29 +440,23 @@ noncomputable def cliffordRingLift {K : Type*} [CommRing K] (half w : K)
   let toFun : cliffordRing → K := fun z =>
     let k := (exists_dyadic_coords_cliffordRing z).choose
     let a := (exists_dyadic_coords_cliffordRing z).choose_spec.choose
-    half ^ k * ∑ c : Fin 4, (a c : K) * w ^ (c : ℕ)
+    half ^ k * evalFin4 a w
   have hval : ∀ (z : cliffordRing) (k : ℕ) (a : Fin 4 → ℤ),
-      (2 : ℂ) ^ k * (z : ℂ) = ∑ c : Fin 4, (a c : ℂ) * zeta8 ^ (c : ℕ) →
-      toFun z = half ^ k * ∑ c : Fin 4, (a c : K) * w ^ (c : ℕ) := fun z k a h =>
-    cliffordLift_well_defined half w h2
+      (2 : ℂ) ^ k * (z : ℂ) = evalFin4 a zeta8 → toFun z = half ^ k * evalFin4 a w :=
+    fun z _ _ h => cliffordLift_well_defined half w h2
       (exists_dyadic_coords_cliffordRing z).choose_spec.choose_spec h
   { toFun := toFun
     map_one' := by
-      rw [hval 1 0 (fun i => if i = 0 then 1 else 0) (by simp)]
+      rw [hval 1 0 (Pi.single 0 1) (by simp)]
       simp
     map_mul' := fun x y => by
       obtain ⟨k₁, a₁, h₁⟩ := exists_dyadic_coords_cliffordRing x
       obtain ⟨k₂, a₂, h₂⟩ := exists_dyadic_coords_cliffordRing y
-      have hxy : (2 : ℂ) ^ (k₁ + k₂) * ((x * y : cliffordRing) : ℂ) =
-          ∑ c : Fin 4, (mulCoords8 a₁ a₂ c : ℂ) * zeta8 ^ (c : ℕ) := by
-        have hcalc : (2 : ℂ) ^ (k₁ + k₂) * ((x : ℂ) * (y : ℂ)) =
-            ((2 : ℂ) ^ k₁ * (x : ℂ)) * ((2 : ℂ) ^ k₂ * (y : ℂ)) := by
-          rw [pow_add]; ring
-        change (2 : ℂ) ^ (k₁ + k₂) * ((x : ℂ) * (y : ℂ)) = _
-        rw [hcalc, h₁, h₂]
-        exact sum_mulCoords8 (by rw [zeta8_pow_four]; norm_num) a₁ a₂
-      rw [hval (x * y) (k₁ + k₂) (mulCoords8 a₁ a₂) hxy, hval x k₁ a₁ h₁, hval y k₂ a₂ h₂,
-        ← sum_mulCoords8 hw a₁ a₂, pow_add]
+      rw [hval (x * y) (k₁ + k₂) (mulCoords8 a₁ a₂) (by
+          change (2 : ℂ) ^ (k₁ + k₂) * ((x : ℂ) * (y : ℂ)) = _
+          rw [← sum_mulCoords8 (by linear_combination zeta8_pow_four), ← h₁, ← h₂, pow_add]
+          ring),
+        hval x k₁ a₁ h₁, hval y k₂ a₂ h₂, ← sum_mulCoords8 hw a₁ a₂, pow_add]
       ring
     map_zero' := by
       rw [hval 0 0 0 (by simp)]
@@ -532,44 +464,35 @@ noncomputable def cliffordRingLift {K : Type*} [CommRing K] (half w : K)
     map_add' := fun x y => by
       obtain ⟨k₁, a₁, h₁⟩ := exists_dyadic_coords_cliffordRing x
       obtain ⟨k₂, a₂, h₂⟩ := exists_dyadic_coords_cliffordRing y
-      have hxy : (2 : ℂ) ^ (k₁ + k₂) * ((x + y : cliffordRing) : ℂ) =
-          ∑ c : Fin 4, (((2 : ℤ) ^ k₂ * a₁ c + (2 : ℤ) ^ k₁ * a₂ c : ℤ) : ℂ) *
-            zeta8 ^ (c : ℕ) := by
-        change (2 : ℂ) ^ (k₁ + k₂) * ((x : ℂ) + (y : ℂ)) = _
-        have hcalc : (2 : ℂ) ^ (k₁ + k₂) * ((x : ℂ) + (y : ℂ)) =
-            (2 : ℂ) ^ k₂ * ((2 : ℂ) ^ k₁ * (x : ℂ)) +
-              (2 : ℂ) ^ k₁ * ((2 : ℂ) ^ k₂ * (y : ℂ)) := by
-          rw [pow_add]; ring
-        rw [hcalc, h₁, h₂]
-        sum_ring [Int.cast_add, Int.cast_mul, Int.cast_pow, Int.cast_ofNat]
-      rw [hval (x + y) (k₁ + k₂) _ hxy, hval x k₁ a₁ h₁, hval y k₂ a₂ h₂]
-      have hpow : ∀ n : ℕ, (2 : K) ^ n * half ^ n = 1 := fun n => by
-        rw [← mul_pow, h2, one_pow]
-      rw [pow_add, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun c _ => ?_
+      have hpow : ∀ n : ℕ, (2 : K) ^ n * half ^ n = 1 := fun n => by rw [← mul_pow, h2, one_pow]
+      rw [hval (x + y) (k₁ + k₂) ((2 : ℤ) ^ k₂ • a₁ + (2 : ℤ) ^ k₁ • a₂) (by
+          change (2 : ℂ) ^ (k₁ + k₂) * ((x : ℂ) + (y : ℂ)) = _
+          rw [evalFin4_add, evalFin4_smul_int, evalFin4_smul_int, ← h₁, ← h₂, pow_add]
+          push_cast
+          ring),
+        hval x k₁ a₁ h₁, hval y k₂ a₂ h₂, pow_add, evalFin4_add, evalFin4_smul_int,
+        evalFin4_smul_int]
       push_cast
-      linear_combination (half ^ k₁ * (a₁ c : K) * w ^ (c : ℕ)) * hpow k₂ +
-        (half ^ k₂ * (a₂ c : K) * w ^ (c : ℕ)) * hpow k₁ }
+      linear_combination half ^ k₁ * evalFin4 a₁ w * hpow k₂ +
+        half ^ k₂ * evalFin4 a₂ w * hpow k₁ }
+
+private lemma cliffordRingLift_eq {K : Type*} [CommRing K] (half w : K)
+    (h2 : (2 : K) * half = 1) (hw : w ^ 4 + 1 = 0)
+    (z : cliffordRing) (k : ℕ) (a : Fin 4 → ℤ) (hz : (2 : ℂ) ^ k * (z : ℂ) = evalFin4 a zeta8) :
+    cliffordRingLift half w h2 hw z = half ^ k * evalFin4 a w :=
+  cliffordLift_well_defined half w h2
+    (exists_dyadic_coords_cliffordRing z).choose_spec.choose_spec hz
 
 @[simp] theorem cliffordRingLift_half {K : Type*} [CommRing K] (half w : K)
     (h2 : (2 : K) * half = 1) (hw : w ^ 4 + 1 = 0) :
     cliffordRingLift half w h2 hw ⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ = half := by
-  have hmul : (2 : cliffordRing) * ⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ = 1 := by
-    apply Subtype.ext
-    change (2 : ℂ) * (2 : ℂ)⁻¹ = 1
-    norm_num
-  have hmap := congrArg (cliffordRingLift half w h2 hw) hmul
-  rw [map_mul, map_ofNat, map_one] at hmap
-  linear_combination half * hmap -
-    cliffordRingLift half w h2 hw ⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ * h2
+  rw [cliffordRingLift_eq _ _ _ _ _ 1 (Pi.single 0 1) (by simp)]
+  simp
 
 @[simp] theorem cliffordRingLift_zeta8 {K : Type*} [CommRing K] (half w : K)
     (h2 : (2 : K) * half = 1) (hw : w ^ 4 + 1 = 0) :
     cliffordRingLift half w h2 hw ⟨zeta8, zeta8_mem_cliffordRing⟩ = w := by
-  change half ^ _ * _ = w
-  rw [cliffordLift_well_defined half w h2
-    (exists_dyadic_coords_cliffordRing ⟨zeta8, zeta8_mem_cliffordRing⟩).choose_spec.choose_spec
-    (k₂ := 0) (a₂ := fun i => if i = 1 then 1 else 0) (by simp)]
+  rw [cliffordRingLift_eq _ _ _ _ _ 0 (Pi.single 1 1) (by simp)]
   simp
 
 /-- The explicit unital ring homomorphism `π₁₇ : ℤ[1/2, ζ₈] →+* ZMod 17` sending
@@ -587,40 +510,38 @@ noncomputable def cliffordToF17 : cliffordRing →+* ZMod 17 :=
 
 theorem cliffordToF17_I :
     cliffordToF17 ⟨Complex.I, I_mem_cliffordRing⟩ = 13 := by
-  have h : (⟨Complex.I, I_mem_cliffordRing⟩ : cliffordRing) =
-      ⟨zeta8, zeta8_mem_cliffordRing⟩ ^ 2 := Subtype.ext zeta8_sq.symm
-  rw [h, map_pow, cliffordToF17_zeta8]
+  rw [show (⟨Complex.I, I_mem_cliffordRing⟩ : cliffordRing) =
+      ⟨zeta8, zeta8_mem_cliffordRing⟩ ^ 2 from Subtype.ext zeta8_sq.symm,
+    map_pow, cliffordToF17_zeta8]
   decide
 
 theorem cliffordToF17_star_zeta8 :
     cliffordToF17 (star (⟨zeta8, zeta8_mem_cliffordRing⟩ : cliffordRing)) = 2 := by
-  have h : star (⟨zeta8, zeta8_mem_cliffordRing⟩ : cliffordRing) =
-      -(⟨zeta8, zeta8_mem_cliffordRing⟩ ^ 3) := Subtype.ext star_zeta8
-  rw [h, map_neg, map_pow, cliffordToF17_zeta8]
+  rw [show star (⟨zeta8, zeta8_mem_cliffordRing⟩ : cliffordRing) =
+      -(⟨zeta8, zeta8_mem_cliffordRing⟩ ^ 3) from Subtype.ext star_zeta8,
+    map_neg, map_pow, cliffordToF17_zeta8]
   decide
 
 theorem cliffordToF17_zeta8_inv :
     cliffordToF17 ⟨zeta8⁻¹, zeta8_inv_mem_cliffordRing⟩ = 2 := by
-  have h : (⟨zeta8⁻¹, zeta8_inv_mem_cliffordRing⟩ : cliffordRing) =
-      star ⟨zeta8, zeta8_mem_cliffordRing⟩ := Subtype.ext zeta8_inv
-  rw [h, cliffordToF17_star_zeta8]
+  rw [show (⟨zeta8⁻¹, zeta8_inv_mem_cliffordRing⟩ : cliffordRing) =
+      star ⟨zeta8, zeta8_mem_cliffordRing⟩ from Subtype.ext zeta8_inv,
+    cliffordToF17_star_zeta8]
 
 theorem cliffordToF17_sqrtTwo :
     cliffordToF17 ⟨(Real.sqrt 2 : ℂ), sqrtTwo_mem_cliffordRing⟩ = 11 := by
-  have h : (⟨(Real.sqrt 2 : ℂ), sqrtTwo_mem_cliffordRing⟩ : cliffordRing) =
-      ⟨zeta8, zeta8_mem_cliffordRing⟩ + ⟨zeta8⁻¹, zeta8_inv_mem_cliffordRing⟩ :=
-    Subtype.ext zeta8_add_inv.symm
-  rw [h, map_add, cliffordToF17_zeta8, cliffordToF17_zeta8_inv]
+  rw [show (⟨(Real.sqrt 2 : ℂ), sqrtTwo_mem_cliffordRing⟩ : cliffordRing) =
+      ⟨zeta8, zeta8_mem_cliffordRing⟩ + ⟨zeta8⁻¹, zeta8_inv_mem_cliffordRing⟩ from
+      Subtype.ext zeta8_add_inv.symm,
+    map_add, cliffordToF17_zeta8, cliffordToF17_zeta8_inv]
   decide
 
 theorem cliffordToF17_invSqrtTwo :
     cliffordToF17 ⟨(((Real.sqrt 2)⁻¹ : ℝ) : ℂ), invSqrtTwo_mem_cliffordRing⟩ = 14 := by
-  have h : (⟨(((Real.sqrt 2)⁻¹ : ℝ) : ℂ), invSqrtTwo_mem_cliffordRing⟩ : cliffordRing) =
-      ⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ *
-        ⟨(Real.sqrt 2 : ℂ), sqrtTwo_mem_cliffordRing⟩ := by
-    apply Subtype.ext
-    simpa [zeta8_add_inv] using half_mul_zeta8_add_inv.symm
-  rw [h, map_mul, cliffordToF17_half, cliffordToF17_sqrtTwo]
+  rw [show (⟨(((Real.sqrt 2)⁻¹ : ℝ) : ℂ), invSqrtTwo_mem_cliffordRing⟩ : cliffordRing) =
+      ⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ * ⟨(Real.sqrt 2 : ℂ), sqrtTwo_mem_cliffordRing⟩ from
+      Subtype.ext (by simpa [zeta8_add_inv] using half_mul_zeta8_add_inv.symm),
+    map_mul, cliffordToF17_half, cliffordToF17_sqrtTwo]
   decide
 
 /-- Explicit conjugate specialization of `cliffordToF17`: sending `r ↦ cliffordToF17 (star r)`
@@ -629,14 +550,13 @@ theorem cliffordToF17_star (r : cliffordRing) :
     cliffordToF17 (star r) =
       cliffordRingLift (9 : ZMod 17) (2 : ZMod 17) (by decide) (by decide) r := by
   have heq : cliffordToF17.comp (starRingEnd cliffordRing) =
-      cliffordRingLift (9 : ZMod 17) (2 : ZMod 17) (by decide) (by decide) := by
-    apply cliffordRing_hom_ext
-    · simp only [RingHom.comp_apply, starRingEnd_apply, cliffordRingLift_half]
-      have h : star (⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ : cliffordRing) =
-          ⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ := Subtype.ext (by simp)
-      rw [h, cliffordToF17_half]
-    · simp only [RingHom.comp_apply, starRingEnd_apply, cliffordToF17_star_zeta8,
-        cliffordRingLift_zeta8]
+      cliffordRingLift (9 : ZMod 17) (2 : ZMod 17) (by decide) (by decide) :=
+    cliffordRing_hom_ext
+      (by
+        simp only [RingHom.comp_apply, starRingEnd_apply, cliffordRingLift_half]
+        rw [show star (⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ : cliffordRing) =
+          ⟨(2 : ℂ)⁻¹, half_mem_cliffordRing⟩ from Subtype.ext (by simp), cliffordToF17_half])
+      (by simp [starRingEnd_apply, cliffordToF17_star_zeta8])
   exact congrArg (fun f : cliffordRing →+* ZMod 17 => f r) heq
 
 /-! ### Entrywise ket–bra lifting of unitary matrices over a subring -/
@@ -649,8 +569,7 @@ theorem HasEntriesIn.one {ι : Type*} [DecidableEq ι] (R : Subring ℂ) :
     HasEntriesIn R (1 : Matrix ι ι ℂ) := fun i j => by
   rw [Matrix.one_apply]
   split_ifs
-  · exact one_mem R
-  · exact zero_mem R
+  exacts [one_mem R, zero_mem R]
 
 theorem HasEntriesIn.mul {ι : Type*} [Fintype ι] {R : Subring ℂ} {U V : Matrix ι ι ℂ}
     (hU : HasEntriesIn R U) (hV : HasEntriesIn R V) :
@@ -670,8 +589,7 @@ theorem HasEntriesIn.place {k n : ℕ} {R : Subring ℂ} (A : Fin k ↪ Fin n) (
     HasEntriesIn R (Quantum.place A U : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) := fun y x => by
   rw [Quantum.place_apply]
   split_ifs
-  · exact hU _ _
-  · exact zero_mem R
+  exacts [hU _ _, zero_mem R]
 
 theorem HasEntriesIn.circuitMatrix {n : ℕ} {R : Subring ℂ} {C : Circuit n}
     (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ)) :
@@ -708,21 +626,14 @@ private lemma mapUnitaryKet_mul_eq_one {ι K : Type*} [Fintype ι] [DecidableEq 
     (hU : HasEntriesIn R U) (hV : HasEntriesIn R V) (hUV : U * V = 1) :
     mapUnitaryKet π U hU * mapUnitaryKet π V hV = 1 := by
   ext i j
-  rw [Matrix.mul_apply, Matrix.one_apply]
-  have hij := congrFun (congrFun hUV i) j
-  rw [Matrix.mul_apply, Matrix.one_apply] at hij
   have hsum : (∑ k : ι, (⟨U i k, hU i k⟩ : R) * ⟨V k j, hV k j⟩) = if i = j then 1 else 0 := by
     apply Subtype.ext
     change R.subtype (∑ k : ι, _) = _
-    rw [map_sum]
-    have hL : (∑ k : ι, R.subtype ((⟨U i k, hU i k⟩ : R) * ⟨V k j, hV k j⟩)) =
-        if i = j then 1 else 0 := by
-      simpa only [map_mul, Subring.coe_subtype] using hij
-    rw [hL]
-    split_ifs <;> simp
-  have hmap := congrArg π hsum
-  rw [map_sum] at hmap
-  simpa only [map_mul, mapUnitaryKet_apply, apply_ite, map_one, map_zero] using hmap
+    simpa only [map_sum, map_mul, Subring.coe_subtype, apply_ite,
+      OneMemClass.coe_one, ZeroMemClass.coe_zero, Matrix.mul_apply, Matrix.one_apply] using
+      congrFun (congrFun hUV i) j
+  simpa only [Matrix.mul_apply, Matrix.one_apply, map_sum, map_mul, mapUnitaryKet_apply,
+    apply_ite, map_one, map_zero] using congrArg π hsum
 
 /-- **Ket–bra unitarity preservation (`U† U = I`):** for any unitary matrix `U` over a
 conjugate-closed subring `R ⊆ ℂ` and any ring homomorphism `π : R →+* K`,
@@ -799,14 +710,17 @@ private noncomputable def sqrtSwapEntry (y x : Fin 2 → Bool) : ℂ :=
   else
     (2 : ℂ)⁻¹ * (1 - Complex.I)
 
+private lemma fin2_bool_eq (y : Fin 2 → Bool) :
+    y = fun i => if i = 0 then y 0 else y 1 := by
+  ext i
+  fin_cases i <;> rfl
+
 private lemma sum_fin2_bool (f : (Fin 2 → Bool) → ℂ) :
     (∑ z : Fin 2 → Bool, f z) =
       ∑ b₀ : Bool, ∑ b₁ : Bool, f (fun i => if i = 0 then b₀ else b₁) :=
   (Fintype.sum_equiv (finTwoArrowEquiv Bool) f
-    (fun p => f (fun i => if i = 0 then p.1 else p.2)) fun z => by
-      congr 1
-      ext i
-      fin_cases i <;> rfl).trans (Fintype.sum_prod_type _)
+    (fun p => f (fun i => if i = 0 then p.1 else p.2)) fun z =>
+      congrArg f (fin2_bool_eq z)).trans (Fintype.sum_prod_type _)
 
 /-- The two-qubit `√SWAP` gate, satisfying `gateSqrtSWAP * gateSqrtSWAP = gateSWAP`. -/
 noncomputable def gateSqrtSWAP : Gate 2 :=
@@ -815,27 +729,10 @@ noncomputable def gateSqrtSWAP : Gate 2 :=
     ext y x
     rw [Matrix.mul_apply, Matrix.one_apply]
     simp only [Matrix.star_apply, Matrix.of_apply]
-    rw [sum_fin2_bool]
-    have hy : y = fun i => if i = 0 then y 0 else y 1 := by ext i; fin_cases i <;> rfl
-    have hx : x = fun i => if i = 0 then x 0 else x 1 := by ext i; fin_cases i <;> rfl
-    have h1 : ((2 : ℂ)⁻¹ * (1 + Complex.I)) * star ((2 : ℂ)⁻¹ * (1 + Complex.I)) +
-        ((2 : ℂ)⁻¹ * (1 - Complex.I)) * star ((2 : ℂ)⁻¹ * (1 - Complex.I)) = 1 := by
-      simp only [star_mul, star_add, star_sub, star_one, Complex.star_def, Complex.conj_I,
-        map_inv₀, map_ofNat]
-      linear_combination -(2 : ℂ)⁻¹ * Complex.I_sq
-    have h0 : ((2 : ℂ)⁻¹ * (1 + Complex.I)) * star ((2 : ℂ)⁻¹ * (1 - Complex.I)) +
-        ((2 : ℂ)⁻¹ * (1 - Complex.I)) * star ((2 : ℂ)⁻¹ * (1 + Complex.I)) = 0 := by
-      simp only [star_mul, star_add, star_sub, star_one, Complex.star_def, Complex.conj_I,
-        map_inv₀, map_ofNat]
-      linear_combination (2 : ℂ)⁻¹ * Complex.I_sq
-    rw [hy, hx]
-    cases y 0 <;> cases y 1 <;> cases x 0 <;> cases x 1
-    all_goals
-      simp only [Fintype.sum_bool, sqrtSwapEntry, Fin.isValue, ↓reduceIte, Bool.false_eq_true,
-        Bool.true_eq_false, one_ne_zero, funext_iff, Fin.forall_fin_two, and_self, and_false,
-        false_and, zero_mul, mul_zero, add_zero, zero_add, star_zero, star_one, mul_one]
-    all_goals first
-      | exact h1 | exact h0 | (rw [add_comm]; exact h1) | (rw [add_comm]; exact h0)⟩
+    rw [sum_fin2_bool, fin2_bool_eq y, fin2_bool_eq x]
+    cases y 0 <;> cases y 1 <;> cases x 0 <;> cases x 1 <;>
+      simp [sqrtSwapEntry, funext_iff, Fin.forall_fin_two, Complex.ext_iff] <;>
+      norm_num⟩
 
 theorem gateSqrtSWAP_apply (y x : Fin 2 → Bool) :
     (gateSqrtSWAP : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) y x =
@@ -851,55 +748,32 @@ theorem gateSqrtSWAP_apply (y x : Fin 2 → Bool) :
 /-- `gateSqrtSWAP` squares to `gateSWAP`. -/
 theorem gateSqrtSWAP_mul_self : gateSqrtSWAP * gateSqrtSWAP = gateSWAP := by
   apply Subtype.ext
-  change (gateSqrtSWAP : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) *
-      (gateSqrtSWAP : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) =
-    (gateSWAP : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ)
   ext y x
-  rw [Matrix.mul_apply, gateSWAP_apply]
-  change (∑ z : Fin 2 → Bool, sqrtSwapEntry y z * sqrtSwapEntry z x) = _
-  rw [sum_fin2_bool]
-  have hy : y = fun i => if i = 0 then y 0 else y 1 := by ext i; fin_cases i <;> rfl
-  have hx : x = fun i => if i = 0 then x 0 else x 1 := by ext i; fin_cases i <;> rfl
-  have h1 : ((2 : ℂ)⁻¹ * (1 + Complex.I)) * ((2 : ℂ)⁻¹ * (1 - Complex.I)) +
-      ((2 : ℂ)⁻¹ * (1 - Complex.I)) * ((2 : ℂ)⁻¹ * (1 + Complex.I)) = 1 := by
-    linear_combination -(2 : ℂ)⁻¹ * Complex.I_sq
-  have h0 : ((2 : ℂ)⁻¹ * (1 + Complex.I)) * ((2 : ℂ)⁻¹ * (1 + Complex.I)) +
-      ((2 : ℂ)⁻¹ * (1 - Complex.I)) * ((2 : ℂ)⁻¹ * (1 - Complex.I)) = 0 := by
-    linear_combination (2 : ℂ)⁻¹ * Complex.I_sq
-  rw [hy, hx]
-  cases y 0 <;> cases y 1 <;> cases x 0 <;> cases x 1
-  all_goals
-    simp only [Fintype.sum_bool, sqrtSwapEntry, Fin.isValue, ↓reduceIte, Bool.false_eq_true,
-      Bool.true_eq_false, one_ne_zero, funext_iff, Fin.forall_fin_two, and_self, and_false,
-      false_and, zero_mul, mul_zero, add_zero, zero_add, mul_one]
-  all_goals first
-    | exact h1 | exact h0 | (rw [add_comm]; exact h1) | (rw [add_comm]; exact h0)
+  change (∑ z : Fin 2 → Bool, sqrtSwapEntry y z * sqrtSwapEntry z x) =
+    (gateSWAP : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) y x
+  rw [gateSWAP_apply, sum_fin2_bool, fin2_bool_eq y, fin2_bool_eq x]
+  cases y 0 <;> cases y 1 <;> cases x 0 <;> cases x 1 <;>
+    simp [sqrtSwapEntry, funext_iff, Fin.forall_fin_two, Complex.ext_iff] <;>
+    norm_num
 
 theorem hasEntriesIn_ofPerm {k : ℕ} (R : Subring ℂ) (σ : Equiv.Perm (Fin k → Bool)) :
     HasEntriesIn R (Gate.ofPerm σ : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) := fun y x => by
   rw [Gate.ofPerm_apply]
   split_ifs
-  · exact one_mem R
-  · exact zero_mem R
+  exacts [one_mem R, zero_mem R]
 
 theorem hasEntriesIn_controlled {R : Subring ℂ} {V : Gate 1}
     (hV : HasEntriesIn R (V : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) :
     HasEntriesIn R (Gate.controlled V : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) := fun y x => by
   rw [Gate.controlled_apply]
   split_ifs
-  · exact hV _ _
-  · exact one_mem R
-  · exact zero_mem R
-  · exact zero_mem R
+  exacts [hV _ _, one_mem R, zero_mem R, zero_mem R]
 
 theorem hasEntriesIn_pauliZ (R : Subring ℂ) :
-    HasEntriesIn R (Gate.pauliZ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
-  intro y x
+    HasEntriesIn R (Gate.pauliZ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := fun y x => by
   rw [Gate.pauliZ_apply]
   split_ifs
-  · exact neg_mem (one_mem R)
-  · exact one_mem R
-  · exact zero_mem R
+  exacts [neg_mem (one_mem R), one_mem R, zero_mem R]
 
 theorem hasEntriesIn_cnot (R : Subring ℂ) :
     HasEntriesIn R (Gate.cnot : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) :=
@@ -918,39 +792,32 @@ theorem hasEntriesIn_toffoli (R : Subring ℂ) :
   hasEntriesIn_ofPerm R _
 
 theorem hasEntriesIn_gateCCZ (R : Subring ℂ) :
-    HasEntriesIn R (gateCCZ : Matrix (Fin 3 → Bool) (Fin 3 → Bool) ℂ) := by
-  intro y x
+    HasEntriesIn R (gateCCZ : Matrix (Fin 3 → Bool) (Fin 3 → Bool) ℂ) := fun y x => by
   rw [gateCCZ_apply]
   split_ifs
-  · exact neg_mem (one_mem R)
-  · exact one_mem R
-  · exact zero_mem R
+  exacts [neg_mem (one_mem R), one_mem R, zero_mem R]
 
 theorem hasEntriesIn_cyclotomic8Ring_phaseT :
-    HasEntriesIn cyclotomic8Ring (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
-  intro y x
-  rw [Gate.phaseT_apply]
-  split_ifs
-  · exact zeta8_mem_cyclotomic8Ring
-  · exact one_mem _
-  · exact zero_mem _
+    HasEntriesIn cyclotomic8Ring (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
+  fun y x => by
+    rw [Gate.phaseT_apply]
+    split_ifs
+    exacts [zeta8_mem_cyclotomic8Ring, one_mem _, zero_mem _]
 
 theorem hasEntriesIn_cyclotomic8Ring_phaseS :
-    HasEntriesIn cyclotomic8Ring (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
-  intro y x
-  rw [Gate.phaseS_apply]
-  split_ifs
-  · exact I_mem_cyclotomic8Ring
-  · exact one_mem _
-  · exact zero_mem _
+    HasEntriesIn cyclotomic8Ring (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
+  fun y x => by
+    rw [Gate.phaseS_apply]
+    split_ifs
+    exacts [I_mem_cyclotomic8Ring, one_mem _, zero_mem _]
 
 theorem hasEntriesIn_cliffordRing_hadamard :
-    HasEntriesIn cliffordRing (Gate.hadamard : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
-  intro y x
-  rw [Gate.hadamard_apply]
-  split_ifs
-  · exact mul_mem (neg_mem (one_mem _)) invSqrtTwo_mem_cliffordRing
-  · exact mul_mem (one_mem _) invSqrtTwo_mem_cliffordRing
+    HasEntriesIn cliffordRing (Gate.hadamard : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
+  fun y x => by
+    rw [Gate.hadamard_apply]
+    split_ifs
+    exacts [mul_mem (neg_mem (one_mem _)) invSqrtTwo_mem_cliffordRing,
+      mul_mem (one_mem _) invSqrtTwo_mem_cliffordRing]
 
 theorem hasEntriesIn_cliffordRing_phaseT :
     HasEntriesIn cliffordRing (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
@@ -965,15 +832,13 @@ theorem hasEntriesIn_cliffordRing_gateCS :
   hasEntriesIn_controlled hasEntriesIn_cliffordRing_phaseS
 
 theorem hasEntriesIn_cliffordRing_gateSqrtSWAP :
-    HasEntriesIn cliffordRing (gateSqrtSWAP : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) := by
-  intro y x
-  rw [gateSqrtSWAP_apply]
-  split_ifs
-  · exact one_mem _
-  · exact zero_mem _
-  · exact zero_mem _
-  · exact mul_mem half_mem_cliffordRing (add_mem (one_mem _) I_mem_cliffordRing)
-  · exact mul_mem half_mem_cliffordRing (sub_mem (one_mem _) I_mem_cliffordRing)
+    HasEntriesIn cliffordRing (gateSqrtSWAP : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ) :=
+  fun y x => by
+    rw [gateSqrtSWAP_apply]
+    split_ifs
+    exacts [one_mem _, zero_mem _, zero_mem _,
+      mul_mem half_mem_cliffordRing (add_mem (one_mem _) I_mem_cliffordRing),
+      mul_mem half_mem_cliffordRing (sub_mem (one_mem _) I_mem_cliffordRing)]
 
 /-! ### The Fibonacci anyon amplitude ring `ℤ[ζ₁₀, √τ]` and `𝔽₁₁` specialization -/
 
@@ -1001,10 +866,8 @@ theorem sqrtTau_def : sqrtTau = (Real.sqrt ((Real.sqrt 5 - 1) / 2) : ℂ) := by 
 private lemma tauReal_pos : 0 < tauReal := by
   rw [tauReal]
   have h1 : (1 : ℝ) < Real.sqrt 5 := by
-    have hsq : (1 : ℝ) ^ 2 < (Real.sqrt 5) ^ 2 := by
-      rw [Real.sq_sqrt (by norm_num)]
-      norm_num
-    nlinarith [Real.sqrt_nonneg 5]
+    rw [Real.lt_sqrt (by norm_num)]
+    norm_num
   linarith
 
 theorem sqrtTau_re_pos : 0 < sqrtTau.re := by
@@ -1012,12 +875,10 @@ theorem sqrtTau_re_pos : 0 < sqrtTau.re := by
   exact Real.sqrt_pos.mpr tauReal_pos
 
 theorem tau_sq_add_tau : tau ^ 2 + tau = 1 := by
-  have hreal : tauReal ^ 2 + tauReal = 1 := by
-    rw [tauReal]
-    have h5 : (Real.sqrt 5) ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-    nlinarith
   rw [tau]
-  exact_mod_cast hreal
+  exact_mod_cast (show tauReal ^ 2 + tauReal = 1 by
+    rw [tauReal]
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 5)])
 
 theorem sqrtTau_sq : sqrtTau ^ 2 = tau := by
   rw [sqrtTau, tau, ← Complex.ofReal_pow, Real.sq_sqrt tauReal_pos.le]
@@ -1029,17 +890,21 @@ theorem sqrtTau_sq : sqrtTau ^ 2 = tau := by
 private lemma zeta10_pow_eq_cos_sin (k : ℕ) :
     zeta10 ^ k =
       (Real.cos (k * (Real.pi / 5)) : ℂ) + Complex.I * (Real.sin (k * (Real.pi / 5)) : ℂ) := by
-  rw [zeta10, ← Complex.exp_natCast_mul]
-  have h : (k : ℂ) * (Complex.I * ((Real.pi : ℂ) / 5)) =
-      (((k : ℝ) * (Real.pi / 5) : ℝ) : ℂ) * Complex.I := by
-    push_cast; ring
-  rw [h, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin]
+  rw [zeta10, ← Complex.exp_natCast_mul,
+    show (k : ℂ) * (Complex.I * ((Real.pi : ℂ) / 5)) =
+      (((k : ℝ) * (Real.pi / 5) : ℝ) : ℂ) * Complex.I by
+      push_cast
+      ring,
+    Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin]
   ring
+
+private lemma zeta10_eq_cos_sin :
+    zeta10 = (Real.cos (Real.pi / 5) : ℂ) + Complex.I * (Real.sin (Real.pi / 5) : ℂ) := by
+  simpa using zeta10_pow_eq_cos_sin 1
 
 private lemma cos_two_pi_div_five : Real.cos (2 * (Real.pi / 5)) = (Real.sqrt 5 - 1) / 4 := by
   rw [Real.cos_two_mul, Real.cos_pi_div_five]
-  have h5 : (Real.sqrt 5) ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  nlinarith
+  nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 5)]
 
 private lemma sin_two_pi_div_five :
     Real.sin (2 * (Real.pi / 5)) = ((1 + Real.sqrt 5) / 2) * Real.sin (Real.pi / 5) := by
@@ -1048,46 +913,37 @@ private lemma sin_two_pi_div_five :
 
 private lemma cos_three_pi_div_five :
     Real.cos (3 * (Real.pi / 5)) = -((Real.sqrt 5 - 1) / 4) := by
-  have h : 3 * (Real.pi / 5) = Real.pi - 2 * (Real.pi / 5) := by ring
-  rw [h, Real.cos_pi_sub, cos_two_pi_div_five]
+  rw [show 3 * (Real.pi / 5) = Real.pi - 2 * (Real.pi / 5) by ring, Real.cos_pi_sub,
+    cos_two_pi_div_five]
 
 private lemma sin_three_pi_div_five :
     Real.sin (3 * (Real.pi / 5)) = ((1 + Real.sqrt 5) / 2) * Real.sin (Real.pi / 5) := by
-  have h : 3 * (Real.pi / 5) = Real.pi - 2 * (Real.pi / 5) := by ring
-  rw [h, Real.sin_pi_sub, sin_two_pi_div_five]
+  rw [show 3 * (Real.pi / 5) = Real.pi - 2 * (Real.pi / 5) by ring, Real.sin_pi_sub,
+    sin_two_pi_div_five]
 
 theorem zeta10_pow_five : zeta10 ^ 5 = -1 := by
-  rw [zeta10, ← Complex.exp_natCast_mul]
-  have h : ((5 : ℕ) : ℂ) * (Complex.I * ((Real.pi : ℂ) / 5)) = (Real.pi : ℂ) * Complex.I := by
-    push_cast; ring
-  rw [h, Complex.exp_pi_mul_I]
+  rw [zeta10, ← Complex.exp_natCast_mul,
+    show ((5 : ℕ) : ℂ) * (Complex.I * ((Real.pi : ℂ) / 5)) = (Real.pi : ℂ) * Complex.I by
+      push_cast
+      ring,
+    Complex.exp_pi_mul_I]
 
 theorem zeta10_minpoly_eq : zeta10 ^ 4 - zeta10 ^ 3 + zeta10 ^ 2 - zeta10 + 1 = 0 := by
   have hfac : (zeta10 + 1) * (zeta10 ^ 4 - zeta10 ^ 3 + zeta10 ^ 2 - zeta10 + 1) = 0 := by
-    calc
-      (zeta10 + 1) * (zeta10 ^ 4 - zeta10 ^ 3 + zeta10 ^ 2 - zeta10 + 1)
-          = zeta10 ^ 5 + 1 := by ring
-      _ = 0 := by rw [zeta10_pow_five]; norm_num
-  have hne : zeta10 + 1 ≠ 0 := by
-    intro h0
-    have him := congrArg Complex.im h0
-    have hz1 : zeta10 =
-        (Real.cos (Real.pi / 5) : ℂ) + Complex.I * (Real.sin (Real.pi / 5) : ℂ) := by
-      simpa using zeta10_pow_eq_cos_sin 1
-    rw [hz1] at him
-    simp only [Complex.add_im, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
-      Complex.I_im, Complex.one_im, Complex.zero_im, mul_zero, one_mul, add_zero, zero_add] at him
-    have hpos : 0 < Real.sin (Real.pi / 5) :=
-      Real.sin_pos_of_pos_of_lt_pi (by positivity) (by linarith [Real.pi_pos])
-    linarith
-  exact (mul_eq_zero.mp hfac).resolve_left hne
+    linear_combination zeta10_pow_five
+  refine (mul_eq_zero.mp hfac).resolve_left fun h0 => ?_
+  rw [zeta10_eq_cos_sin] at h0
+  have him : Real.sin (Real.pi / 5) = 0 := by
+    simpa [-Complex.ofReal_sin, -Complex.ofReal_cos] using congrArg Complex.im h0
+  exact (Real.sin_pos_of_pos_of_lt_pi (by positivity) (by linarith [Real.pi_pos])).ne' him
 
 theorem zeta10_sq_sub_cube : zeta10 ^ 2 - zeta10 ^ 3 = tau := by
-  have h2 := zeta10_pow_eq_cos_sin 2
-  have h3 := zeta10_pow_eq_cos_sin 3
-  simp only [Nat.cast_ofNat] at h2 h3
-  rw [h2, h3, cos_two_pi_div_five, sin_two_pi_div_five, cos_three_pi_div_five,
-    sin_three_pi_div_five, tau, tauReal]
+  rw [show zeta10 ^ 2 = (Real.cos (2 * (Real.pi / 5)) : ℂ) +
+        Complex.I * (Real.sin (2 * (Real.pi / 5)) : ℂ) by simpa using zeta10_pow_eq_cos_sin 2,
+    show zeta10 ^ 3 = (Real.cos (3 * (Real.pi / 5)) : ℂ) +
+        Complex.I * (Real.sin (3 * (Real.pi / 5)) : ℂ) by simpa using zeta10_pow_eq_cos_sin 3,
+    cos_two_pi_div_five, sin_two_pi_div_five, cos_three_pi_div_five, sin_three_pi_div_five,
+    tau, tauReal]
   push_cast
   ring
 
@@ -1097,97 +953,111 @@ theorem sqrtFive_eq_zeta10 : (Real.sqrt 5 : ℂ) = 2 * (zeta10 ^ 2 - zeta10 ^ 3)
   ring
 
 private lemma zeta10_mul_star : zeta10 * star zeta10 = 1 := by
-  have hz1 : zeta10 =
-      (Real.cos (Real.pi / 5) : ℂ) + Complex.I * (Real.sin (Real.pi / 5) : ℂ) := by
-    simpa using zeta10_pow_eq_cos_sin 1
-  rw [hz1]
+  rw [zeta10_eq_cos_sin]
   simp only [star_add, star_mul, Complex.star_def, Complex.conj_ofReal, Complex.conj_I]
-  have htrig : ((Real.cos (Real.pi / 5) : ℂ) ^ 2 + (Real.sin (Real.pi / 5) : ℂ) ^ 2) = 1 := by
+  have htrig : (Real.cos (Real.pi / 5) : ℂ) ^ 2 + (Real.sin (Real.pi / 5) : ℂ) ^ 2 = 1 := by
     exact_mod_cast Real.cos_sq_add_sin_sq (Real.pi / 5)
   linear_combination -((Real.sin (Real.pi / 5) : ℂ) ^ 2) * Complex.I_sq + htrig
 
-private lemma zeta10_ne_zero : zeta10 ≠ 0 := by
-  intro h0
-  have h := zeta10_mul_star
-  rw [h0, zero_mul] at h
-  exact zero_ne_one h
+private lemma zeta10_ne_zero : zeta10 ≠ 0 :=
+  fun h0 => zero_ne_one (α := ℂ) (by simpa [h0] using zeta10_mul_star)
 
-theorem star_zeta10 : star zeta10 = 1 - zeta10 + zeta10 ^ 2 - zeta10 ^ 3 := by
-  have hinv : zeta10 * (1 - zeta10 + zeta10 ^ 2 - zeta10 ^ 3) = 1 := by
-    linear_combination -zeta10_minpoly_eq
-  exact mul_left_cancel₀ zeta10_ne_zero (zeta10_mul_star.trans hinv.symm)
+theorem star_zeta10 : star zeta10 = 1 - zeta10 + zeta10 ^ 2 - zeta10 ^ 3 :=
+  mul_left_cancel₀ zeta10_ne_zero <|
+    zeta10_mul_star.trans (by linear_combination zeta10_minpoly_eq)
 
-private lemma star_zeta10_sq : star (zeta10 ^ 2) = -zeta10 ^ 3 := by
-  have h1 : zeta10 ^ 2 * star (zeta10 ^ 2) = 1 := by
+private lemma star_zeta10_sq : star (zeta10 ^ 2) = -zeta10 ^ 3 :=
+  mul_left_cancel₀ (pow_ne_zero 2 zeta10_ne_zero) <| by
     rw [star_pow, ← mul_pow, zeta10_mul_star, one_pow]
-  have h2 : zeta10 ^ 2 * (-zeta10 ^ 3) = 1 := by
-    calc
-      zeta10 ^ 2 * (-zeta10 ^ 3) = -(zeta10 ^ 5) := by ring
-      _ = 1 := by rw [zeta10_pow_five]; norm_num
-  exact mul_left_cancel₀ (pow_ne_zero 2 zeta10_ne_zero) (h1.trans h2.symm)
+    linear_combination zeta10_pow_five
 
 private lemma star_zeta10_cube : star (zeta10 ^ 3) = -zeta10 ^ 2 := by
-  have h := congrArg star star_zeta10_sq
-  rw [star_star, star_neg] at h
-  linear_combination h
+  simpa using (congrArg (-star ·) star_zeta10_sq).symm
 
 /-- `{1, ζ₁₀, ζ₁₀², ζ₁₀³}` is `ℚ`-linearly independent in `ℂ`. -/
 theorem zeta10_rat_linear_indep {a b c d : ℚ}
     (h : (a : ℂ) + (b : ℂ) * zeta10 + (c : ℂ) * zeta10 ^ 2 + (d : ℂ) * zeta10 ^ 3 = 0) :
     a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0 := by
-  have hz1 : zeta10 =
-      (Real.cos (Real.pi / 5) : ℂ) + Complex.I * (Real.sin (Real.pi / 5) : ℂ) := by
-    simpa using zeta10_pow_eq_cos_sin 1
-  have hz2 : zeta10 ^ 2 =
-      (Real.cos (2 * (Real.pi / 5)) : ℂ) + Complex.I * (Real.sin (2 * (Real.pi / 5)) : ℂ) := by
-    simpa using zeta10_pow_eq_cos_sin 2
-  have hz3 : zeta10 ^ 3 =
-      (Real.cos (3 * (Real.pi / 5)) : ℂ) + Complex.I * (Real.sin (3 * (Real.pi / 5)) : ℂ) := by
-    simpa using zeta10_pow_eq_cos_sin 3
-  rw [hz2, hz3, hz1, Real.cos_pi_div_five, cos_two_pi_div_five, sin_two_pi_div_five,
+  rw [show zeta10 ^ 2 = (Real.cos (2 * (Real.pi / 5)) : ℂ) +
+        Complex.I * (Real.sin (2 * (Real.pi / 5)) : ℂ) by simpa using zeta10_pow_eq_cos_sin 2,
+    show zeta10 ^ 3 = (Real.cos (3 * (Real.pi / 5)) : ℂ) +
+        Complex.I * (Real.sin (3 * (Real.pi / 5)) : ℂ) by simpa using zeta10_pow_eq_cos_sin 3,
+    zeta10_eq_cos_sin, Real.cos_pi_div_five, cos_two_pi_div_five, sin_two_pi_div_five,
     cos_three_pi_div_five, sin_three_pi_div_five] at h
-  have him := congrArg Complex.im h
-  simp only [Complex.add_im, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
-    Complex.I_im, Complex.zero_im, Complex.ratCast_re, Complex.ratCast_im,
-    mul_zero, zero_mul, add_zero, zero_add, one_mul] at him
-  have hsin_pos : 0 < Real.sin (Real.pi / 5) :=
+  have him_raw : (b : ℝ) * Real.sin (Real.pi / 5) +
+      (c : ℝ) * (((1 + Real.sqrt 5) / 2) * Real.sin (Real.pi / 5)) +
+      (d : ℝ) * (((1 + Real.sqrt 5) / 2) * Real.sin (Real.pi / 5)) = 0 := by
+    simpa [-Complex.ofReal_sin, -Complex.ofReal_cos] using congrArg Complex.im h
+  have hsin : 0 < Real.sin (Real.pi / 5) :=
     Real.sin_pos_of_pos_of_lt_pi (by positivity) (by linarith [Real.pi_pos])
-  have him_factor : Real.sin (Real.pi / 5) *
-      (((b + (c + d) / 2 : ℚ) : ℝ) + (((c + d) / 2 : ℚ) : ℝ) * Real.sqrt 5) = 0 := by
-    push_cast
-    linarith
-  have him' : (((b + (c + d) / 2 : ℚ) : ℝ) + (((c + d) / 2 : ℚ) : ℝ) * Real.sqrt 5) = 0 :=
-    (mul_eq_zero.mp him_factor).resolve_left hsin_pos.ne'
-  obtain ⟨hbcd, hcd⟩ := rat_linear_indep_of_irrational irrational_sqrt_five him'
+  obtain ⟨hbcd, hcd⟩ := rat_linear_indep_of_irrational irrational_sqrt_five <|
+    (mul_eq_zero.mp (show Real.sin (Real.pi / 5) *
+      (((b + (c + d) / 2 : ℚ) : ℝ) + (((c + d) / 2 : ℚ) : ℝ) * Real.sqrt 5) = 0 by
+      push_cast
+      linarith)).resolve_left hsin.ne'
   have hb : b = 0 := by linarith
   have hd : d = -c := by linarith
   subst hb hd
-  have hre := congrArg Complex.re h
-  simp only [Complex.add_re, Complex.mul_re, Complex.neg_re, Complex.neg_im, Complex.ofReal_re,
-    Complex.ofReal_im, Complex.I_re, Complex.I_im, Complex.zero_re, Complex.ratCast_re,
-    Complex.ratCast_im, Rat.cast_zero, Rat.cast_neg, mul_zero, zero_mul, add_zero, sub_zero,
-    neg_zero] at hre
-  have hre' : ((a - c / 2 : ℚ) : ℝ) + ((c / 2 : ℚ) : ℝ) * Real.sqrt 5 = 0 := by
-    push_cast
-    linarith
-  obtain ⟨hac, hc2⟩ := rat_linear_indep_of_irrational irrational_sqrt_five hre'
-  have hc : c = 0 := by linarith
-  have ha : a = 0 := by linarith
+  have hre_raw : (a : ℝ) + (c : ℝ) * ((Real.sqrt 5 - 1) / 4) +
+      (-c : ℝ) * -((Real.sqrt 5 - 1) / 4) = 0 := by
+    simpa [-Complex.ofReal_sin, -Complex.ofReal_cos] using congrArg Complex.re h
+  obtain ⟨ha, hc⟩ := rat_indep_half_sub_one irrational_sqrt_five (a := a) (b := c) (by linarith)
   exact ⟨ha, rfl, hc, by simp [hc]⟩
 
-private lemma real_in_cyclotomic10_eq_tau {a b c d : ℚ}
-    (hreal : star ((a : ℂ) + (b : ℂ) * zeta10 + (c : ℂ) * zeta10 ^ 2 + (d : ℂ) * zeta10 ^ 3) =
-      (a : ℂ) + (b : ℂ) * zeta10 + (c : ℂ) * zeta10 ^ 2 + (d : ℂ) * zeta10 ^ 3) :
-    b = 0 ∧ d = -c := by
-  have hrat_star : ∀ q : ℚ, star (q : ℂ) = (q : ℂ) := fun q => by simp
-  simp only [star_add, star_mul, hrat_star, star_zeta10, star_zeta10_sq,
-    star_zeta10_cube] at hreal
-  have hdiff : ((b : ℚ) : ℂ) + ((-2 * b : ℚ) : ℂ) * zeta10 +
-      ((b - c - d : ℚ) : ℂ) * zeta10 ^ 2 + ((-b - c - d : ℚ) : ℂ) * zeta10 ^ 3 = 0 := by
+private def mulCoords10 {R : Type*} [Ring R] (a b : Fin 4 → R) : Fin 4 → R
+  | ⟨0, _⟩ => a 0 * b 0 - (a 1 * b 3 + a 2 * b 2 + a 3 * b 1) - (a 2 * b 3 + a 3 * b 2)
+  | ⟨1, _⟩ => a 0 * b 1 + a 1 * b 0 + (a 1 * b 3 + a 2 * b 2 + a 3 * b 1) - a 3 * b 3
+  | ⟨2, _⟩ => a 0 * b 2 + a 1 * b 1 + a 2 * b 0 - (a 1 * b 3 + a 2 * b 2 + a 3 * b 1)
+  | ⟨3, _⟩ => a 0 * b 3 + a 1 * b 2 + a 2 * b 1 + a 3 * b 0 + (a 1 * b 3 + a 2 * b 2 + a 3 * b 1)
+
+private lemma sum_mulCoords10_ring {K : Type*} [CommRing K] {w : K}
+    (hw : w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0) (a b : Fin 4 → K) :
+    (∑ c : Fin 4, a c * w ^ (c : ℕ)) * (∑ c : Fin 4, b c * w ^ (c : ℕ)) =
+      ∑ c : Fin 4, mulCoords10 a b c * w ^ (c : ℕ) := by
+  have hw5 : w ^ 5 + 1 = 0 := by linear_combination (w + 1) * hw
+  rw [sum_fin4_pow, sum_fin4_pow, sum_fin4_pow]
+  simp only [mulCoords10]
+  linear_combination
+    (a 1 * b 3 + a 2 * b 2 + a 3 * b 1) * hw +
+    ((a 2 * b 3 + a 3 * b 2) + a 3 * b 3 * w) * hw5
+
+private lemma real_mul_star_eq_tau (x y : Fin 4 → ℚ)
+    (hreal : star ((∑ c : Fin 4, (x c : ℂ) * zeta10 ^ (c : ℕ)) *
+        star (∑ c : Fin 4, (y c : ℂ) * zeta10 ^ (c : ℕ))) =
+      (∑ c : Fin 4, (x c : ℂ) * zeta10 ^ (c : ℕ)) *
+        star (∑ c : Fin 4, (y c : ℂ) * zeta10 ^ (c : ℕ))) :
+    ∃ u v : ℚ,
+      (∑ c : Fin 4, (x c : ℂ) * zeta10 ^ (c : ℕ)) *
+        star (∑ c : Fin 4, (y c : ℂ) * zeta10 ^ (c : ℕ)) = (u : ℂ) + (v : ℂ) * tau := by
+  let yStar : Fin 4 → ℚ := ![y 0 + y 1, -y 1, y 1 - y 3, -y 1 - y 2]
+  have hyStar : star (∑ c : Fin 4, (y c : ℂ) * zeta10 ^ (c : ℕ)) =
+      ∑ c : Fin 4, (yStar c : ℂ) * zeta10 ^ (c : ℕ) := by
+    rw [sum_fin4_pow, sum_fin4_pow]
+    simp only [yStar, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
+      star_add, star_mul, Complex.star_def, map_ratCast, star_zeta10,
+      star_zeta10_sq, star_zeta10_cube]
     push_cast
-    linear_combination hreal
-  obtain ⟨hb, _, hcd, _⟩ := zeta10_rat_linear_indep hdiff
-  exact ⟨hb, by linarith⟩
+    ring
+  let z := mulCoords10 x yStar
+  have hprod : (∑ c : Fin 4, (x c : ℂ) * zeta10 ^ (c : ℕ)) *
+      star (∑ c : Fin 4, (y c : ℂ) * zeta10 ^ (c : ℕ)) =
+      ∑ c : Fin 4, (z c : ℂ) * zeta10 ^ (c : ℕ) := by
+    rw [hyStar, sum_mulCoords10_ring zeta10_minpoly_eq]
+    refine Finset.sum_congr rfl fun c _ => ?_
+    fin_cases c <;> simp [z, mulCoords10]
+  rw [hprod] at hreal ⊢
+  rw [sum_fin4_pow] at hreal ⊢
+  simp only [star_add, star_mul, Complex.star_def, map_ratCast, star_zeta10,
+    star_zeta10_sq, star_zeta10_cube] at hreal
+  obtain ⟨hz1, _, hz23, _⟩ := zeta10_rat_linear_indep
+    (show ((z 1 : ℚ) : ℂ) + ((-2 * z 1 : ℚ) : ℂ) * zeta10 +
+      ((z 1 - z 2 - z 3 : ℚ) : ℂ) * zeta10 ^ 2 + ((-z 1 - z 2 - z 3 : ℚ) : ℂ) * zeta10 ^ 3 = 0 by
+      push_cast
+      linear_combination hreal)
+  refine ⟨z 0, z 2, ?_⟩
+  rw [hz1, show z 3 = -z 2 by linarith, ← zeta10_sq_sub_cube]
+  push_cast
+  ring
 
 /-- `√τ` is not in `ℚ(ζ₁₀)`: no `ℚ`-linear combinations `r₀, r₁` of `1, ζ₁₀, ζ₁₀², ζ₁₀³`
 satisfy `r₀ + r₁ * √τ = 0` unless `r₀ = r₁ = 0`. -/
@@ -1196,116 +1066,57 @@ private lemma fibonacci_rat_linear_indep {a₀ b₀ c₀ d₀ a₁ b₁ c₁ d�
       ((a₁ : ℂ) + (b₁ : ℂ) * zeta10 + (c₁ : ℂ) * zeta10 ^ 2 + (d₁ : ℂ) * zeta10 ^ 3) *
         sqrtTau = 0) :
     (a₀ = 0 ∧ b₀ = 0 ∧ c₀ = 0 ∧ d₀ = 0) ∧ (a₁ = 0 ∧ b₁ = 0 ∧ c₁ = 0 ∧ d₁ = 0) := by
-  set r₀ : ℂ := (a₀ : ℂ) + (b₀ : ℂ) * zeta10 + (c₀ : ℂ) * zeta10 ^ 2 + (d₀ : ℂ) * zeta10 ^ 3
-  set r₁ : ℂ := (a₁ : ℂ) + (b₁ : ℂ) * zeta10 + (c₁ : ℂ) * zeta10 ^ 2 + (d₁ : ℂ) * zeta10 ^ 3
-  by_cases hr1 : r₁ = 0
-  · rw [hr1, zero_mul, add_zero] at h
-    exact ⟨zeta10_rat_linear_indep h, zeta10_rat_linear_indep hr1⟩
+  let x₀ : Fin 4 → ℚ := ![a₀, b₀, c₀, d₀]
+  let x₁ : Fin 4 → ℚ := ![a₁, b₁, c₁, d₁]
+  set r₀ : ℂ := ∑ c : Fin 4, (x₀ c : ℂ) * zeta10 ^ (c : ℕ)
+  set r₁ : ℂ := ∑ c : Fin 4, (x₁ c : ℂ) * zeta10 ^ (c : ℕ)
+  have hr₀ : r₀ = (a₀ : ℂ) + (b₀ : ℂ) * zeta10 + (c₀ : ℂ) * zeta10 ^ 2 + (d₀ : ℂ) * zeta10 ^ 3 :=
+    sum_fin4_pow _ _
+  have hr₁ : r₁ = (a₁ : ℂ) + (b₁ : ℂ) * zeta10 + (c₁ : ℂ) * zeta10 ^ 2 + (d₁ : ℂ) * zeta10 ^ 3 :=
+    sum_fin4_pow _ _
+  rw [← hr₀, ← hr₁] at h
+  by_cases h1 : r₁ = 0
+  · rw [h1, zero_mul, add_zero] at h
+    exact ⟨zeta10_rat_linear_indep (hr₀ ▸ h), zeta10_rat_linear_indep (hr₁ ▸ h1)⟩
   · exfalso
-    have hrat_star : ∀ q : ℚ, star (q : ℂ) = (q : ℂ) := fun q => by simp
-    have hmul_basis : ∀ x₀ x₁ x₂ x₃ y₀ y₁ y₂ y₃ : ℚ,
-        ∃ z₀ z₁ z₂ z₃ : ℚ,
-          ((x₀ : ℂ) + (x₁ : ℂ) * zeta10 + (x₂ : ℂ) * zeta10 ^ 2 + (x₃ : ℂ) * zeta10 ^ 3) *
-            ((y₀ : ℂ) + (y₁ : ℂ) * zeta10 + (y₂ : ℂ) * zeta10 ^ 2 + (y₃ : ℂ) * zeta10 ^ 3) =
-          (z₀ : ℂ) + (z₁ : ℂ) * zeta10 + (z₂ : ℂ) * zeta10 ^ 2 + (z₃ : ℂ) * zeta10 ^ 3 := by
-      intro x₀ x₁ x₂ x₃ y₀ y₁ y₂ y₃
-      refine ⟨x₀ * y₀ - (x₁ * y₃ + x₂ * y₂ + x₃ * y₁) - (x₂ * y₃ + x₃ * y₂),
-        x₀ * y₁ + x₁ * y₀ + (x₁ * y₃ + x₂ * y₂ + x₃ * y₁) - x₃ * y₃,
-        x₀ * y₂ + x₁ * y₁ + x₂ * y₀ - (x₁ * y₃ + x₂ * y₂ + x₃ * y₁),
-        x₀ * y₃ + x₁ * y₂ + x₂ * y₁ + x₃ * y₀ + (x₁ * y₃ + x₂ * y₂ + x₃ * y₁), ?_⟩
+    have hrel : r₀ * star r₁ + (r₁ * star r₁) * sqrtTau = 0 := by linear_combination star r₁ * h
+    obtain ⟨u₀, u₂, hu⟩ := real_mul_star_eq_tau x₁ x₁ (by rw [star_mul, star_star, mul_comm])
+    obtain ⟨p₀, p₂, hp⟩ := real_mul_star_eq_tau x₀ x₁ (by
+      rw [show r₀ * star r₁ = -(r₁ * star r₁ * sqrtTau) by linear_combination hrel,
+        star_neg, star_mul, star_sqrtTau, star_mul, star_star]
+      ring)
+    have hsq : ((p₀ : ℂ) + (p₂ : ℂ) * tau) ^ 2 = ((u₀ : ℂ) + (u₂ : ℂ) * tau) ^ 2 * tau := by
+      rw [← hp, ← hu, ← sqrtTau_sq]
+      linear_combination (r₀ * star r₁ - r₁ * star r₁ * sqrtTau) * hrel
+    let A : ℚ := p₀ ^ 2 + p₂ ^ 2 - (2 * u₀ * u₂ - u₂ ^ 2)
+    let B : ℚ := 2 * p₀ * p₂ - p₂ ^ 2 - (u₀ ^ 2 - 2 * u₀ * u₂ + 2 * u₂ ^ 2)
+    have hAB : (A : ℂ) + (B : ℂ) * tau = 0 := by
+      dsimp only [A, B]
       push_cast
-      linear_combination
-        ((x₁ : ℂ) * (y₃ : ℂ) + (x₂ : ℂ) * (y₂ : ℂ) + (x₃ : ℂ) * (y₁ : ℂ)) * zeta10_minpoly_eq +
-        (((x₂ : ℂ) * (y₃ : ℂ) + (x₃ : ℂ) * (y₂ : ℂ)) +
-          ((x₃ : ℂ) * (y₃ : ℂ)) * zeta10) * zeta10_pow_five
-    have hstar_r1 : star r₁ =
-        ((a₁ + b₁ : ℚ) : ℂ) + ((-b₁ : ℚ) : ℂ) * zeta10 +
-          ((b₁ - d₁ : ℚ) : ℂ) * zeta10 ^ 2 + ((-b₁ - c₁ : ℚ) : ℂ) * zeta10 ^ 3 := by
-      dsimp only [r₁]
-      simp only [star_add, star_mul, hrat_star, star_zeta10, star_zeta10_sq, star_zeta10_cube]
-      push_cast
-      ring
-    obtain ⟨u₀, u₁, u₂, u₃, hu⟩ :=
-      hmul_basis a₁ b₁ c₁ d₁ (a₁ + b₁) (-b₁) (b₁ - d₁) (-b₁ - c₁)
-    rw [← hstar_r1] at hu
-    have hu_real : star (r₁ * star r₁) = r₁ * star r₁ := by
-      rw [star_mul, star_star, mul_comm]
-    rw [hu] at hu_real
-    obtain ⟨hu1, hu3⟩ := real_in_cyclotomic10_eq_tau hu_real
-    have hu_tau : r₁ * star r₁ = (u₀ : ℂ) + (u₂ : ℂ) * tau := by
-      rw [hu, hu1, hu3, ← zeta10_sq_sub_cube]
-      push_cast
-      ring
-    obtain ⟨p₀, p₁, p₂, p₃, hp⟩ :=
-      hmul_basis a₀ b₀ c₀ d₀ (a₁ + b₁) (-b₁) (b₁ - d₁) (-b₁ - c₁)
-    rw [← hstar_r1] at hp
-    have hrel : r₀ * star r₁ + (r₁ * star r₁) * sqrtTau = 0 := by
-      linear_combination (star r₁) * h
-    have hp_real : star (r₀ * star r₁) = r₀ * star r₁ := by
-      have hst : star sqrtTau = sqrtTau := by simp [sqrtTau]
-      have heq : r₀ * star r₁ = -((r₁ * star r₁) * sqrtTau) := by linear_combination hrel
-      rw [heq, star_neg, star_mul, hst, star_mul, star_star]
-      ring
-    rw [hp] at hp_real
-    obtain ⟨hp1, hp3⟩ := real_in_cyclotomic10_eq_tau hp_real
-    have hp_tau : r₀ * star r₁ = (p₀ : ℂ) + (p₂ : ℂ) * tau := by
-      rw [hp, hp1, hp3, ← zeta10_sq_sub_cube]
-      push_cast
-      ring
-    have hu_ne : (u₀ : ℂ) + (u₂ : ℂ) * tau ≠ 0 := by
-      rw [← hu_tau]
-      exact mul_ne_zero hr1 (by intro h0; exact hr1 (by simpa using congrArg star h0))
-    have htau_indep : ∀ x y : ℚ, (x : ℂ) + (y : ℂ) * tau = 0 → x = 0 ∧ y = 0 := fun x y hxy => by
-      have h' : (x : ℂ) + ((0 : ℚ) : ℂ) * zeta10 + (y : ℂ) * zeta10 ^ 2 +
-          ((-y : ℚ) : ℂ) * zeta10 ^ 3 = 0 := by
-        rw [← zeta10_sq_sub_cube] at hxy
-        push_cast
-        linear_combination hxy
-      obtain ⟨hx, _, hy, _⟩ := zeta10_rat_linear_indep h'
-      exact ⟨hx, hy⟩
-    have hconj_ne : ((u₀ - u₂ : ℚ) : ℂ) + ((-u₂ : ℚ) : ℂ) * tau ≠ 0 := by
-      intro h0
-      obtain ⟨h1, h2⟩ := htau_indep _ _ h0
-      have hu20 : u₂ = 0 := by linarith
-      have hu00 : u₀ = 0 := by linarith
-      exact hu_ne (by simp [hu00, hu20])
-    have hnorm_eq :
-        ((u₀ : ℂ) + (u₂ : ℂ) * tau) * (((u₀ - u₂ : ℚ) : ℂ) + ((-u₂ : ℚ) : ℂ) * tau) =
-          ((u₀ ^ 2 - u₀ * u₂ - u₂ ^ 2 : ℚ) : ℂ) := by
-      push_cast
-      linear_combination -((u₂ : ℂ) ^ 2) * tau_sq_add_tau
-    let d : ℚ := u₀ ^ 2 - u₀ * u₂ - u₂ ^ 2
-    have hd_ne : (d : ℂ) ≠ 0 := by
-      rw [← hnorm_eq]
-      exact mul_ne_zero hu_ne hconj_ne
-    have hd_q : d ≠ 0 := fun h0 => hd_ne (by simp [h0])
-    let a : ℚ := -(p₀ * (u₀ - u₂) - p₂ * u₂) / d
-    let c : ℚ := -(p₂ * u₀ - p₀ * u₂) / d
-    have hsqrt_eq : sqrtTau = (a : ℂ) + (c : ℂ) * tau := by
-      rw [hp_tau, hu_tau] at hrel
-      have hmul : (d : ℂ) * sqrtTau =
-          -(((p₀ : ℂ) + (p₂ : ℂ) * tau) * (((u₀ - u₂ : ℚ) : ℂ) + ((-u₂ : ℚ) : ℂ) * tau)) := by
-        linear_combination ((((u₀ - u₂ : ℚ) : ℂ) + ((-u₂ : ℚ) : ℂ) * tau)) * hrel -
-          sqrtTau * hnorm_eq
-      have hda : (d : ℂ) * (a : ℂ) = -(((p₀ * (u₀ - u₂) - p₂ * u₂ : ℚ) : ℂ)) := by
-        dsimp only [a]
-        exact_mod_cast mul_div_cancel₀ _ hd_q
-      have hdc : (d : ℂ) * (c : ℂ) = -(((p₂ * u₀ - p₀ * u₂ : ℚ) : ℂ)) := by
-        dsimp only [c]
-        exact_mod_cast mul_div_cancel₀ _ hd_q
-      have hrhs : -(((p₀ : ℂ) + (p₂ : ℂ) * tau) *
-          (((u₀ - u₂ : ℚ) : ℂ) + ((-u₂ : ℚ) : ℂ) * tau)) =
-          (d : ℂ) * ((a : ℂ) + (c : ℂ) * tau) := by
-        push_cast at hda hdc ⊢
-        linear_combination -hda - tau * hdc + ((p₂ : ℂ) * (u₂ : ℂ)) * tau_sq_add_tau
-      exact mul_left_cancel₀ hd_ne (hmul.trans hrhs)
-    have hsq : ((a ^ 2 + c ^ 2 : ℚ) : ℂ) + ((2 * a * c - c ^ 2 - 1 : ℚ) : ℂ) * tau = 0 := by
-      have hsq' : ((a : ℂ) + (c : ℂ) * tau) ^ 2 = tau := by
-        rw [← hsqrt_eq, sqrtTau_sq]
-      push_cast
-      linear_combination hsq' - (c : ℂ) ^ 2 * tau_sq_add_tau
-    obtain ⟨hsum_sq, hlin⟩ := htau_indep _ _ hsq
-    nlinarith
+      linear_combination hsq -
+        ((p₂ : ℂ) ^ 2 - (u₂ : ℂ) ^ 2 * tau - (2 * (u₀ : ℂ) * (u₂ : ℂ) - (u₂ : ℂ) ^ 2)) *
+          tau_sq_add_tau
+    obtain ⟨hA0, hB0⟩ := rat_indep_half_sub_one irrational_sqrt_five
+      (by simpa [tau, tauReal] using congrArg Complex.re hAB)
+    let t' : ℝ := (-Real.sqrt 5 - 1) / 2
+    have ht'sq : t' ^ 2 + t' = 1 := by
+      dsimp only [t']
+      nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 5)]
+    have ht'neg : t' < 0 := by
+      dsimp only [t']
+      linarith [Real.sqrt_nonneg 5]
+    have hconj : ((p₀ : ℝ) + (p₂ : ℝ) * t') ^ 2 = ((u₀ : ℝ) + (u₂ : ℝ) * t') ^ 2 * t' := by
+      have hA : (A : ℝ) = 0 := by exact_mod_cast hA0
+      have hB : (B : ℝ) = 0 := by exact_mod_cast hB0
+      dsimp only [A, B] at hA hB
+      push_cast at hA hB
+      linear_combination hA + t' * hB +
+        ((p₂ : ℝ) ^ 2 - (u₂ : ℝ) ^ 2 * t' - (2 * (u₀ : ℝ) * (u₂ : ℝ) - (u₂ : ℝ) ^ 2)) * ht'sq
+    obtain ⟨hu0, hu2⟩ := rat_indep_half_sub_one irrational_sqrt_five.neg <|
+      sq_eq_zero_iff.mp (show ((u₀ : ℝ) + (u₂ : ℝ) * t') ^ 2 = 0 by
+        nlinarith [sq_nonneg ((p₀ : ℝ) + (p₂ : ℝ) * t'), sq_nonneg ((u₀ : ℝ) + (u₂ : ℝ) * t')])
+    simp only [hu0, hu2, Rat.cast_zero, zero_mul, add_zero] at hu
+    exact h1 ((mul_eq_zero.mp hu).elim id star_eq_zero.mp)
 
 /-- The Fibonacci anyon braiding amplitude subring `ℤ[ζ₁₀, √τ] ⊆ ℂ`. -/
 noncomputable def fibonacciRing : Subring ℂ :=
@@ -1328,9 +1139,8 @@ theorem sqrtFive_mem_fibonacciRing : (Real.sqrt 5 : ℂ) ∈ fibonacciRing := by
   exact add_mem (mul_mem (ofNat_mem fibonacciRing 2) tau_mem_fibonacciRing) (one_mem _)
 
 theorem star_mem_fibonacciRing {z : ℂ} (hz : z ∈ fibonacciRing) : star z ∈ fibonacciRing :=
-  star_mem_closure_of_generators (fun x hx => by
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hx
-    rcases hx with rfl | rfl
+  star_mem_closure_of_generators (by
+    rintro _ (rfl | rfl)
     · rw [star_zeta10]
       exact sub_mem (add_mem (sub_mem (one_mem _) zeta10_mem_fibonacciRing)
         (pow_mem zeta10_mem_fibonacciRing 2)) (pow_mem zeta10_mem_fibonacciRing 3)
@@ -1346,102 +1156,71 @@ instance instStarRingFibonacciRing : StarRing fibonacciRing where
 @[simp] theorem coe_star_fibonacciRing (z : fibonacciRing) :
     ((star z : fibonacciRing) : ℂ) = star (z : ℂ) := by rfl
 
-private def mulCoords10 (a b : Fin 4 → ℤ) : Fin 4 → ℤ
-  | ⟨0, _⟩ => a 0 * b 0 - (a 1 * b 3 + a 2 * b 2 + a 3 * b 1) - (a 2 * b 3 + a 3 * b 2)
-  | ⟨1, _⟩ => a 0 * b 1 + a 1 * b 0 + (a 1 * b 3 + a 2 * b 2 + a 3 * b 1) - a 3 * b 3
-  | ⟨2, _⟩ => a 0 * b 2 + a 1 * b 1 + a 2 * b 0 - (a 1 * b 3 + a 2 * b 2 + a 3 * b 1)
-  | ⟨3, _⟩ => a 0 * b 3 + a 1 * b 2 + a 2 * b 1 + a 3 * b 0 + (a 1 * b 3 + a 2 * b 2 + a 3 * b 1)
-
 private def tauCoords10 (i : Fin 4) : ℤ :=
   if i = 2 then 1 else if i = 3 then -1 else 0
 
 private lemma sum_mulCoords10 {K : Type*} [CommRing K] {w : K}
     (hw : w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0) (a b : Fin 4 → ℤ) :
-    (∑ c : Fin 4, (a c : K) * w ^ (c : ℕ)) * (∑ c : Fin 4, (b c : K) * w ^ (c : ℕ)) =
-      ∑ c : Fin 4, (mulCoords10 a b c : K) * w ^ (c : ℕ) := by
-  have hw5 : w ^ 5 + 1 = 0 := by linear_combination (w + 1) * hw
-  rw [sum_fin4_pow, sum_fin4_pow, sum_fin4_pow]
-  simp only [mulCoords10, Int.cast_add, Int.cast_sub, Int.cast_mul]
-  linear_combination
-    ((a 1 : K) * (b 3 : K) + (a 2 : K) * (b 2 : K) + (a 3 : K) * (b 1 : K)) * hw +
-    (((a 2 : K) * (b 3 : K) + (a 3 : K) * (b 2 : K)) + (a 3 : K) * (b 3 : K) * w) * hw5
+    evalFin4 a w * evalFin4 b w = evalFin4 (mulCoords10 a b) w := by
+  rw [evalFin4, evalFin4, evalFin4, sum_mulCoords10_ring hw]
+  refine Finset.sum_congr rfl fun c _ => ?_
+  fin_cases c <;> simp [mulCoords10]
 
 private lemma sum_tauCoords10 {K : Type*} [CommRing K] (w : K) :
-    (∑ c : Fin 4, (tauCoords10 c : K) * w ^ (c : ℕ)) = w ^ 2 - w ^ 3 := by
-  rw [sum_fin4_pow]
+    evalFin4 tauCoords10 w = w ^ 2 - w ^ 3 := by
+  rw [evalFin4, sum_fin4_pow]
   simp [tauCoords10, sub_eq_add_neg]
 
 private lemma sum_mulFibCoords10 {K : Type*} [CommRing K] {w s : K}
     (hw : w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0) (hs : s ^ 2 = w ^ 2 - w ^ 3)
     (a₀ b₀ a₁ b₁ : Fin 4 → ℤ) :
-    ((∑ c : Fin 4, (a₀ c : K) * w ^ (c : ℕ)) + (∑ c : Fin 4, (b₀ c : K) * w ^ (c : ℕ)) * s) *
-      ((∑ c : Fin 4, (a₁ c : K) * w ^ (c : ℕ)) + (∑ c : Fin 4, (b₁ c : K) * w ^ (c : ℕ)) * s) =
-    (∑ c : Fin 4, ((mulCoords10 a₀ a₁ + mulCoords10 (mulCoords10 b₀ b₁) tauCoords10) c : K) *
-        w ^ (c : ℕ)) +
-      (∑ c : Fin 4, ((mulCoords10 a₀ b₁ + mulCoords10 b₀ a₁) c : K) * w ^ (c : ℕ)) * s := by
-  have haa := sum_mulCoords10 hw a₀ a₁
-  have hbb := sum_mulCoords10 hw b₀ b₁
-  have hbbt := sum_mulCoords10 hw (mulCoords10 b₀ b₁) tauCoords10
-  have hab := sum_mulCoords10 hw a₀ b₁
-  have hba := sum_mulCoords10 hw b₀ a₁
-  have htau := sum_tauCoords10 w
-  simp only [Pi.add_apply, Int.cast_add, add_mul, Finset.sum_add_distrib, ← haa, ← hbbt,
-    ← hbb, ← hab, ← hba, htau]
-  linear_combination
-    ((∑ c : Fin 4, (b₀ c : K) * w ^ (c : ℕ)) *
-      (∑ c : Fin 4, (b₁ c : K) * w ^ (c : ℕ))) * hs
+    (evalFin4 a₀ w + evalFin4 b₀ w * s) * (evalFin4 a₁ w + evalFin4 b₁ w * s) =
+      evalFin4 (mulCoords10 a₀ a₁ + mulCoords10 (mulCoords10 b₀ b₁) tauCoords10) w +
+        evalFin4 (mulCoords10 a₀ b₁ + mulCoords10 b₀ a₁) w * s := by
+  simp only [evalFin4_add, ← sum_mulCoords10 hw, sum_tauCoords10]
+  linear_combination evalFin4 b₀ w * evalFin4 b₁ w * hs
 
 private lemma fibonacci_coords_unique {a₀ b₀ a₁ b₁ : Fin 4 → ℤ}
-    (h : (∑ c : Fin 4, (a₀ c : ℂ) * zeta10 ^ (c : ℕ)) +
-        (∑ c : Fin 4, (b₀ c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau =
-      (∑ c : Fin 4, (a₁ c : ℂ) * zeta10 ^ (c : ℕ)) +
-        (∑ c : Fin 4, (b₁ c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau) :
+    (h : evalFin4 a₀ zeta10 + evalFin4 b₀ zeta10 * sqrtTau =
+      evalFin4 a₁ zeta10 + evalFin4 b₁ zeta10 * sqrtTau) :
     a₀ = a₁ ∧ b₀ = b₁ := by
-  rw [sum_fin4_pow, sum_fin4_pow, sum_fin4_pow, sum_fin4_pow] at h
-  have hdiff :
-      (((a₀ 0 - a₁ 0 : ℚ) : ℂ) + ((a₀ 1 - a₁ 1 : ℚ) : ℂ) * zeta10 +
+  rw [evalFin4, evalFin4, evalFin4, evalFin4, sum_fin4_pow, sum_fin4_pow, sum_fin4_pow,
+    sum_fin4_pow] at h
+  obtain ⟨ha, hb⟩ := fibonacci_rat_linear_indep
+    (show (((a₀ 0 - a₁ 0 : ℚ) : ℂ) + ((a₀ 1 - a₁ 1 : ℚ) : ℂ) * zeta10 +
         ((a₀ 2 - a₁ 2 : ℚ) : ℂ) * zeta10 ^ 2 + ((a₀ 3 - a₁ 3 : ℚ) : ℂ) * zeta10 ^ 3) +
       (((b₀ 0 - b₁ 0 : ℚ) : ℂ) + ((b₀ 1 - b₁ 1 : ℚ) : ℂ) * zeta10 +
         ((b₀ 2 - b₁ 2 : ℚ) : ℂ) * zeta10 ^ 2 + ((b₀ 3 - b₁ 3 : ℚ) : ℂ) * zeta10 ^ 3) *
-        sqrtTau = 0 := by
-    push_cast
-    linear_combination h
-  obtain ⟨⟨ha0, ha1, ha2, ha3⟩, ⟨hb0, hb1, hb2, hb3⟩⟩ := fibonacci_rat_linear_indep hdiff
-  constructor <;> (funext i; fin_cases i)
-  · exact_mod_cast sub_eq_zero.mp ha0
-  · exact_mod_cast sub_eq_zero.mp ha1
-  · exact_mod_cast sub_eq_zero.mp ha2
-  · exact_mod_cast sub_eq_zero.mp ha3
-  · exact_mod_cast sub_eq_zero.mp hb0
-  · exact_mod_cast sub_eq_zero.mp hb1
-  · exact_mod_cast sub_eq_zero.mp hb2
-  · exact_mod_cast sub_eq_zero.mp hb3
+        sqrtTau = 0 by
+      push_cast
+      linear_combination h)
+  exact ⟨int_fin4_eq_of_sub_rat ha, int_fin4_eq_of_sub_rat hb⟩
 
 private lemma exists_coords_fibonacciRing (z : fibonacciRing) :
-    ∃ (a b : Fin 4 → ℤ),
-      (z : ℂ) = (∑ c : Fin 4, (a c : ℂ) * zeta10 ^ (c : ℕ)) +
-        (∑ c : Fin 4, (b c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau := by
-  rcases z with ⟨z, hz⟩
-  refine Subring.closure_induction
-    (p := fun x _ => ∃ (a b : Fin 4 → ℤ),
-      x = (∑ c : Fin 4, (a c : ℂ) * zeta10 ^ (c : ℕ)) +
-        (∑ c : Fin 4, (b c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau)
-    ?_ ?_ ?_ ?_ ?_ ?_ hz
-  · intro x hx
-    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hx
-    rcases hx with rfl | rfl
-    · exact ⟨fun i => if i = 1 then 1 else 0, 0, by simp⟩
-    · exact ⟨0, fun i => if i = 0 then 1 else 0, by simp⟩
-  · exact ⟨0, 0, by simp⟩
-  · exact ⟨fun i => if i = 0 then 1 else 0, 0, by simp⟩
-  · rintro _ _ _ _ ⟨a₀, b₀, rfl⟩ ⟨a₁, b₁, rfl⟩
-    exact ⟨a₀ + a₁, b₀ + b₁, by sum_ring [Pi.add_apply, Int.cast_add, add_mul]⟩
-  · rintro _ _ ⟨a, b, rfl⟩
-    exact ⟨-a, -b, by sum_ring [Pi.neg_apply, Int.cast_neg, neg_mul]⟩
-  · rintro _ _ _ _ ⟨a₀, b₀, rfl⟩ ⟨a₁, b₁, rfl⟩
-    exact ⟨mulCoords10 a₀ a₁ + mulCoords10 (mulCoords10 b₀ b₁) tauCoords10,
-      mulCoords10 a₀ b₁ + mulCoords10 b₀ a₁,
-      sum_mulFibCoords10 zeta10_minpoly_eq (sqrtTau_sq.trans zeta10_sq_sub_cube.symm) a₀ b₀ a₁ b₁⟩
+    ∃ (a b : Fin 4 → ℤ), (z : ℂ) = evalFin4 a zeta10 + evalFin4 b zeta10 * sqrtTau :=
+  Subring.closure_induction
+    (p := fun x _ => ∃ (a b : Fin 4 → ℤ), x = evalFin4 a zeta10 + evalFin4 b zeta10 * sqrtTau)
+    (by
+      rintro _ (rfl | rfl)
+      · exact ⟨Pi.single 1 1, 0, by simp⟩
+      · exact ⟨0, Pi.single 0 1, by simp⟩)
+    ⟨0, 0, by simp⟩
+    ⟨Pi.single 0 1, 0, by simp⟩
+    (fun _ _ _ _ ⟨a₀, b₀, h₀⟩ ⟨a₁, b₁, h₁⟩ =>
+      ⟨a₀ + a₁, b₀ + b₁, by
+        rw [h₀, h₁, evalFin4_add, evalFin4_add]
+        ring⟩)
+    (fun _ _ ⟨a, b, h⟩ =>
+      ⟨-a, -b, by
+        rw [h, evalFin4_neg, evalFin4_neg]
+        ring⟩)
+    (fun _ _ _ _ ⟨a₀, b₀, h₀⟩ ⟨a₁, b₁, h₁⟩ =>
+      ⟨mulCoords10 a₀ a₁ + mulCoords10 (mulCoords10 b₀ b₁) tauCoords10,
+        mulCoords10 a₀ b₁ + mulCoords10 b₀ a₁, by
+        rw [h₀, h₁]
+        exact sum_mulFibCoords10 zeta10_minpoly_eq
+          (sqrtTau_sq.trans zeta10_sq_sub_cube.symm) a₀ b₀ a₁ b₁⟩)
+    z.property
 
 /-- **Universal property of `fibonacciRing = ℤ[ζ₁₀, √τ]`:** for any commutative ring `K` and
 `w s : K` satisfying `w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0` and `s ^ 2 = w ^ 2 - w ^ 3`, there is a
@@ -1452,33 +1231,27 @@ noncomputable def fibonacciRingLift {K : Type*} [CommRing K] (w s : K)
   let toFun : fibonacciRing → K := fun z =>
     let a := (exists_coords_fibonacciRing z).choose
     let b := (exists_coords_fibonacciRing z).choose_spec.choose
-    (∑ c : Fin 4, (a c : K) * w ^ (c : ℕ)) + (∑ c : Fin 4, (b c : K) * w ^ (c : ℕ)) * s
+    evalFin4 a w + evalFin4 b w * s
   have hval : ∀ (z : fibonacciRing) (a b : Fin 4 → ℤ),
-      (z : ℂ) = (∑ c : Fin 4, (a c : ℂ) * zeta10 ^ (c : ℕ)) +
-        (∑ c : Fin 4, (b c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau →
-      toFun z = (∑ c : Fin 4, (a c : K) * w ^ (c : ℕ)) +
-        (∑ c : Fin 4, (b c : K) * w ^ (c : ℕ)) * s := fun z a b h => by
+      (z : ℂ) = evalFin4 a zeta10 + evalFin4 b zeta10 * sqrtTau →
+      toFun z = evalFin4 a w + evalFin4 b w * s := fun z a b h => by
     obtain ⟨ha, hb⟩ := fibonacci_coords_unique
       ((exists_coords_fibonacciRing z).choose_spec.choose_spec.symm.trans h)
     dsimp only [toFun]
     rw [hb, ha]
   { toFun := toFun
     map_one' := by
-      rw [hval 1 (fun i => if i = 0 then 1 else 0) 0 (by simp)]
+      rw [hval 1 (Pi.single 0 1) 0 (by simp)]
       simp
     map_mul' := fun x y => by
       obtain ⟨a₀, b₀, hx⟩ := exists_coords_fibonacciRing x
       obtain ⟨a₁, b₁, hy⟩ := exists_coords_fibonacciRing y
-      have hxy : ((x * y : fibonacciRing) : ℂ) =
-          (∑ c : Fin 4, ((mulCoords10 a₀ a₁ + mulCoords10 (mulCoords10 b₀ b₁) tauCoords10) c : ℂ) *
-            zeta10 ^ (c : ℕ)) +
-          (∑ c : Fin 4, ((mulCoords10 a₀ b₁ + mulCoords10 b₀ a₁) c : ℂ) *
-            zeta10 ^ (c : ℕ)) * sqrtTau := by
-        change (x : ℂ) * (y : ℂ) = _
-        rw [hx, hy]
-        exact sum_mulFibCoords10 zeta10_minpoly_eq (sqrtTau_sq.trans zeta10_sq_sub_cube.symm)
-          a₀ b₀ a₁ b₁
-      rw [hval (x * y) _ _ hxy, hval x a₀ b₀ hx, hval y a₁ b₁ hy]
+      rw [hval (x * y) _ _ (by
+          change (x : ℂ) * (y : ℂ) = _
+          rw [hx, hy]
+          exact sum_mulFibCoords10 zeta10_minpoly_eq (sqrtTau_sq.trans zeta10_sq_sub_cube.symm)
+            a₀ b₀ a₁ b₁),
+        hval x a₀ b₀ hx, hval y a₁ b₁ hy]
       exact (sum_mulFibCoords10 hw hs a₀ b₀ a₁ b₁).symm
     map_zero' := by
       rw [hval 0 0 0 (by simp)]
@@ -1486,39 +1259,33 @@ noncomputable def fibonacciRingLift {K : Type*} [CommRing K] (w s : K)
     map_add' := fun x y => by
       obtain ⟨a₀, b₀, hx⟩ := exists_coords_fibonacciRing x
       obtain ⟨a₁, b₁, hy⟩ := exists_coords_fibonacciRing y
-      have hxy : ((x + y : fibonacciRing) : ℂ) =
-          (∑ c : Fin 4, ((a₀ + a₁) c : ℂ) * zeta10 ^ (c : ℕ)) +
-          (∑ c : Fin 4, ((b₀ + b₁) c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau := by
-        change (x : ℂ) + (y : ℂ) = _
-        sum_ring [hx, hy, Pi.add_apply, Int.cast_add, add_mul]
-      rw [hval (x + y) _ _ hxy, hval x a₀ b₀ hx, hval y a₁ b₁ hy]
-      sum_ring [Pi.add_apply, Int.cast_add, add_mul] }
+      rw [hval (x + y) (a₀ + a₁) (b₀ + b₁) (by
+          change (x : ℂ) + (y : ℂ) = _
+          rw [hx, hy, evalFin4_add, evalFin4_add]
+          ring),
+        hval x a₀ b₀ hx, hval y a₁ b₁ hy, evalFin4_add, evalFin4_add]
+      ring }
+
+private lemma fibonacciRingLift_eq {K : Type*} [CommRing K] (w s : K)
+    (hw : w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0) (hs : s ^ 2 = w ^ 2 - w ^ 3)
+    (z : fibonacciRing) (a b : Fin 4 → ℤ)
+    (hz : (z : ℂ) = evalFin4 a zeta10 + evalFin4 b zeta10 * sqrtTau) :
+    fibonacciRingLift w s hw hs z = evalFin4 a w + evalFin4 b w * s := by
+  obtain ⟨ha, hb⟩ := fibonacci_coords_unique
+    ((exists_coords_fibonacciRing z).choose_spec.choose_spec.symm.trans hz)
+  change evalFin4 _ w + evalFin4 _ w * s = _
+  rw [hb, ha]
 
 @[simp] theorem fibonacciRingLift_zeta10 {K : Type*} [CommRing K] (w s : K)
     (hw : w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0) (hs : s ^ 2 = w ^ 2 - w ^ 3) :
     fibonacciRingLift w s hw hs ⟨zeta10, zeta10_mem_fibonacciRing⟩ = w := by
-  have hspec :=
-    (exists_coords_fibonacciRing ⟨zeta10, zeta10_mem_fibonacciRing⟩).choose_spec.choose_spec
-  have hstd : zeta10 =
-      (∑ c : Fin 4, ((if c = 1 then (1 : ℤ) else 0 : ℤ) : ℂ) * zeta10 ^ (c : ℕ)) +
-      (∑ c : Fin 4, ((0 : Fin 4 → ℤ) c : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau := by simp
-  obtain ⟨ha, hb⟩ := fibonacci_coords_unique (hspec.symm.trans hstd)
-  change (∑ c : Fin 4, _ * w ^ (c : ℕ)) + (∑ c : Fin 4, _ * w ^ (c : ℕ)) * s = w
-  rw [hb, ha]
+  rw [fibonacciRingLift_eq _ _ _ _ _ (Pi.single 1 1) 0 (by simp)]
   simp
 
 @[simp] theorem fibonacciRingLift_sqrtTau {K : Type*} [CommRing K] (w s : K)
     (hw : w ^ 4 - w ^ 3 + w ^ 2 - w + 1 = 0) (hs : s ^ 2 = w ^ 2 - w ^ 3) :
     fibonacciRingLift w s hw hs ⟨sqrtTau, sqrtTau_mem_fibonacciRing⟩ = s := by
-  have hspec :=
-    (exists_coords_fibonacciRing ⟨sqrtTau, sqrtTau_mem_fibonacciRing⟩).choose_spec.choose_spec
-  have hstd : sqrtTau =
-      (∑ c : Fin 4, ((0 : Fin 4 → ℤ) c : ℂ) * zeta10 ^ (c : ℕ)) +
-      (∑ c : Fin 4, ((if c = 0 then (1 : ℤ) else 0 : ℤ) : ℂ) * zeta10 ^ (c : ℕ)) * sqrtTau := by
-    simp
-  obtain ⟨ha, hb⟩ := fibonacci_coords_unique (hspec.symm.trans hstd)
-  change (∑ c : Fin 4, _ * w ^ (c : ℕ)) + (∑ c : Fin 4, _ * w ^ (c : ℕ)) * s = s
-  rw [hb, ha]
+  rw [fibonacciRingLift_eq _ _ _ _ _ 0 (Pi.single 0 1) (by simp)]
   simp
 
 /-- The explicit unital ring homomorphism `π₁₁ : ℤ[ζ₁₀, √τ] →+* ZMod 11` sending
@@ -1536,27 +1303,27 @@ noncomputable def fibonacciToF11 : fibonacciRing →+* ZMod 11 :=
 
 theorem fibonacciToF11_tau :
     fibonacciToF11 ⟨tau, tau_mem_fibonacciRing⟩ = 3 := by
-  have h : (⟨tau, tau_mem_fibonacciRing⟩ : fibonacciRing) =
-      ⟨sqrtTau, sqrtTau_mem_fibonacciRing⟩ ^ 2 := Subtype.ext sqrtTau_sq.symm
-  rw [h, map_pow, fibonacciToF11_sqrtTau]
+  rw [show (⟨tau, tau_mem_fibonacciRing⟩ : fibonacciRing) =
+      ⟨sqrtTau, sqrtTau_mem_fibonacciRing⟩ ^ 2 from Subtype.ext sqrtTau_sq.symm,
+    map_pow, fibonacciToF11_sqrtTau]
   decide
 
 theorem fibonacciToF11_sqrtFive :
     fibonacciToF11 ⟨(Real.sqrt 5 : ℂ), sqrtFive_mem_fibonacciRing⟩ = 7 := by
-  have h : (⟨(Real.sqrt 5 : ℂ), sqrtFive_mem_fibonacciRing⟩ : fibonacciRing) =
-      2 * ⟨tau, tau_mem_fibonacciRing⟩ + 1 := by
-    apply Subtype.ext
-    change (Real.sqrt 5 : ℂ) = 2 * tau + 1
-    rw [sqrtFive_eq_zeta10, zeta10_sq_sub_cube]
-  rw [h, map_add, map_mul, map_ofNat, map_one, fibonacciToF11_tau]
+  rw [show (⟨(Real.sqrt 5 : ℂ), sqrtFive_mem_fibonacciRing⟩ : fibonacciRing) =
+      2 * ⟨tau, tau_mem_fibonacciRing⟩ + 1 from
+      Subtype.ext (by
+        change (Real.sqrt 5 : ℂ) = 2 * tau + 1
+        rw [sqrtFive_eq_zeta10, zeta10_sq_sub_cube]),
+    map_add, map_mul, map_ofNat, map_one, fibonacciToF11_tau]
   decide
 
 theorem fibonacciToF11_star_zeta10 :
     fibonacciToF11 (star (⟨zeta10, zeta10_mem_fibonacciRing⟩ : fibonacciRing)) = 8 := by
-  have h : star (⟨zeta10, zeta10_mem_fibonacciRing⟩ : fibonacciRing) =
+  rw [show star (⟨zeta10, zeta10_mem_fibonacciRing⟩ : fibonacciRing) =
       1 - ⟨zeta10, zeta10_mem_fibonacciRing⟩ + ⟨zeta10, zeta10_mem_fibonacciRing⟩ ^ 2 -
-        ⟨zeta10, zeta10_mem_fibonacciRing⟩ ^ 3 := Subtype.ext star_zeta10
-  rw [h, map_sub, map_add, map_sub, map_one, map_pow, map_pow, fibonacciToF11_zeta10]
+        ⟨zeta10, zeta10_mem_fibonacciRing⟩ ^ 3 from Subtype.ext star_zeta10,
+    map_sub, map_add, map_sub, map_one, map_pow, map_pow, fibonacciToF11_zeta10]
   decide
 
 /-- The Fibonacci anyon fusion `F`-matrix `[[τ, √τ], [√τ, -τ]]` as a 1-qubit unitary gate. -/
@@ -1592,15 +1359,12 @@ noncomputable def fibonacciF : Gate 1 :=
 
 /-- The Fibonacci `F`-matrix is a self-inverse Hermitian gate. -/
 theorem fibonacciF_mul_self : fibonacciF * fibonacciF = 1 := by
+  apply Subtype.ext
   have hstar : star (fibonacciF : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
       (fibonacciF : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
     ext y x
-    simp only [Matrix.star_apply, fibonacciF_apply]
-    cases y 0 <;> cases x 0 <;> simp
-  apply Subtype.ext
-  have h := Matrix.mem_unitaryGroup_iff.mp fibonacciF.property
-  rw [hstar] at h
-  exact h
+    cases h1 : y 0 <;> cases h2 : x 0 <;> simp [Matrix.star_apply, h1, h2]
+  simpa [hstar] using Matrix.mem_unitaryGroup_iff.mp fibonacciF.property
 
 /-- The Fibonacci anyon braiding `R`-matrix `diag(e^{-4πi/5}, e^{3πi/5}) = diag(-ζ₁₀, ζ₁₀³)`. -/
 noncomputable def fibonacciR : Gate 1 :=
@@ -1634,22 +1398,18 @@ noncomputable def fibonacciR : Gate 1 :=
       if y 0 = x 0 then (if y 0 then zeta10 ^ 3 else -zeta10) else 0 := by rfl
 
 theorem hasEntriesIn_fibonacciRing_fibonacciF :
-    HasEntriesIn fibonacciRing (fibonacciF : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
-  intro y x
-  rw [fibonacciF_apply]
-  split_ifs
-  · exact neg_mem tau_mem_fibonacciRing
-  · exact tau_mem_fibonacciRing
-  · exact sqrtTau_mem_fibonacciRing
+    HasEntriesIn fibonacciRing (fibonacciF : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
+  fun y x => by
+    rw [fibonacciF_apply]
+    split_ifs
+    exacts [neg_mem tau_mem_fibonacciRing, tau_mem_fibonacciRing, sqrtTau_mem_fibonacciRing]
 
 theorem hasEntriesIn_fibonacciRing_fibonacciR :
-    HasEntriesIn fibonacciRing (fibonacciR : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
-  intro y x
-  rw [fibonacciR_apply]
-  split_ifs
-  · exact pow_mem zeta10_mem_fibonacciRing 3
-  · exact neg_mem zeta10_mem_fibonacciRing
-  · exact zero_mem _
+    HasEntriesIn fibonacciRing (fibonacciR : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
+  fun y x => by
+    rw [fibonacciR_apply]
+    split_ifs
+    exacts [pow_mem zeta10_mem_fibonacciRing 3, neg_mem zeta10_mem_fibonacciRing, zero_mem _]
 
 /-! ### Universal Zariski finite-field specialization for arbitrary finite gate sets -/
 
@@ -1661,33 +1421,31 @@ private noncomputable def gateEntriesFinset (𝒢 : Finset (Σ k, Gate k)) : Fin
     (Finset.univ : Finset ((Fin G.1 → Bool) × (Fin G.1 → Bool))).image
       (fun p => star ((G.2 : Matrix (Fin G.1 → Bool) (Fin G.1 → Bool) ℂ) p.1 p.2))
 
+private lemma mem_gateEntriesFinset {𝒢 : Finset (Σ k, Gate k)} {z : ℂ} :
+    z ∈ gateEntriesFinset 𝒢 ↔
+      ∃ G ∈ 𝒢, ∃ a b,
+        (G.2 : Matrix (Fin G.1 → Bool) (Fin G.1 → Bool) ℂ) a b = z ∨
+        star ((G.2 : Matrix (Fin G.1 → Bool) (Fin G.1 → Bool) ℂ) a b) = z := by
+  classical
+  simp only [gateEntriesFinset, Finset.mem_biUnion, Finset.mem_union, Finset.mem_image,
+    Finset.mem_univ, true_and, Prod.exists, exists_or]
+
 /-- The conjugate-closed amplitude subring `ℛ_𝒢 = ℤ[{g_{ab}, conj(g_{ab}) : G ∈ 𝒢}] ⊆ ℂ`
 generated by a finite quantum gate set `𝒢`. -/
 noncomputable def gateSetRing (𝒢 : Finset (Σ k, Gate k)) : Subring ℂ :=
   Subring.closure (gateEntriesFinset 𝒢 : Set ℂ)
 
 theorem hasEntriesIn_gateSetRing {𝒢 : Finset (Σ k, Gate k)} {G : Σ k, Gate k} (hG : G ∈ 𝒢) :
-    HasEntriesIn (gateSetRing 𝒢) (G.2 : Matrix (Fin G.1 → Bool) (Fin G.1 → Bool) ℂ) := by
-  intro a b
-  classical
-  apply Subring.subset_closure
-  simp only [Finset.mem_coe, gateEntriesFinset, Finset.mem_biUnion, Finset.mem_union,
-    Finset.mem_image, Finset.mem_univ, true_and, Prod.exists]
-  exact ⟨G, hG, Or.inl ⟨a, b, rfl⟩⟩
+    HasEntriesIn (gateSetRing 𝒢) (G.2 : Matrix (Fin G.1 → Bool) (Fin G.1 → Bool) ℂ) :=
+  fun a b => Subring.subset_closure <| mem_gateEntriesFinset.mpr ⟨G, hG, a, b, Or.inl rfl⟩
 
 theorem star_mem_gateSetRing {𝒢 : Finset (Σ k, Gate k)} {z : ℂ} (hz : z ∈ gateSetRing 𝒢) :
-    star z ∈ gateSetRing 𝒢 := by
-  classical
-  refine star_mem_closure_of_generators (fun x hx => ?_) hz
-  simp only [Finset.mem_coe, gateEntriesFinset, Finset.mem_biUnion, Finset.mem_union,
-    Finset.mem_image, Finset.mem_univ, true_and, Prod.exists] at hx
-  rcases hx with ⟨G, hG, ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩⟩
-  · apply Subring.subset_closure
-    simp only [Finset.mem_coe, gateEntriesFinset, Finset.mem_biUnion, Finset.mem_union,
-      Finset.mem_image, Finset.mem_univ, true_and, Prod.exists]
-    exact ⟨G, hG, Or.inr ⟨a, b, rfl⟩⟩
-  · rw [star_star]
-    exact hasEntriesIn_gateSetRing hG a b
+    star z ∈ gateSetRing 𝒢 :=
+  star_mem_closure_of_generators (fun _ hx => by
+    rcases mem_gateEntriesFinset.mp hx with ⟨G, hG, a, b, rfl | rfl⟩
+    · exact Subring.subset_closure <| mem_gateEntriesFinset.mpr ⟨G, hG, a, b, Or.inr rfl⟩
+    · rw [star_star]
+      exact hasEntriesIn_gateSetRing hG a b) hz
 
 /-- Universal minimality specification of `gateSetRing 𝒢`: it is the smallest subring of `ℂ`
 containing all entries and conjugate entries of gates in `𝒢`. -/
@@ -1696,89 +1454,46 @@ theorem gateSetRing_le_iff {𝒢 : Finset (Σ k, Gate k)} {R : Subring ℂ} :
       ∀ G ∈ 𝒢, ∀ a b,
         (G.2 : Matrix (Fin G.1 → Bool) (Fin G.1 → Bool) ℂ) a b ∈ R ∧
           star ((G.2 : Matrix (Fin G.1 → Bool) (Fin G.1 → Bool) ℂ) a b) ∈ R := by
-  classical
   rw [gateSetRing, Subring.closure_le]
-  constructor
-  · intro h G hG a b
-    refine ⟨h ?_, h ?_⟩
-    · simp only [Finset.mem_coe, gateEntriesFinset, Finset.mem_biUnion, Finset.mem_union,
-        Finset.mem_image, Finset.mem_univ, true_and, Prod.exists]
-      exact ⟨G, hG, Or.inl ⟨a, b, rfl⟩⟩
-    · simp only [Finset.mem_coe, gateEntriesFinset, Finset.mem_biUnion, Finset.mem_union,
-        Finset.mem_image, Finset.mem_univ, true_and, Prod.exists]
-      exact ⟨G, hG, Or.inr ⟨a, b, rfl⟩⟩
-  · intro h x hx
-    simp only [Finset.mem_coe, gateEntriesFinset, Finset.mem_biUnion, Finset.mem_union,
-      Finset.mem_image, Finset.mem_univ, true_and, Prod.exists] at hx
-    rcases hx with ⟨G, hG, ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩⟩
-    · exact (h G hG a b).1
-    · exact (h G hG a b).2
-
-private lemma finiteType_subring_closure_finset {R : Type*} [CommRing R] (S : Finset R) :
-    Algebra.FiniteType ℤ (Subring.closure (S : Set R)) := by
-  have h1 : Algebra.FiniteType ℤ (Algebra.adjoin ℤ (S : Set R)) :=
-    Algebra.FiniteType.adjoin_of_finite S.finite_toSet
-  have h2 : Algebra.adjoin ℤ (S : Set R) = subalgebraOfSubring (Subring.closure (S : Set R)) :=
-    Algebra.adjoin_int (S : Set R)
-  rw [h2] at h1
-  exact h1
-
-private lemma exists_finiteField_hom_subring_closure {R : Type} [CommRing R] [IsDomain R]
-    (S : Finset R) {α : Subring.closure (S : Set R)} (hα : α ≠ 0) :
-    ∃ (F : Type) (_ : Field F) (_ : Fintype F)
-      (π : Subring.closure (S : Set R) →+* F), π α ≠ 0 := by
-  let A := Subring.closure (S : Set R)
-  have hftA : Algebra.FiniteType ℤ A := finiteType_subring_closure_finset S
-  let L := Localization.Away α
-  have hinj : Function.Injective (algebraMap A L) := by
-    apply IsLocalization.injective (M := Submonoid.powers α) L
-    intro x hx
-    rcases hx with ⟨n, rfl⟩
-    exact pow_mem (mem_nonZeroDivisors_of_ne_zero hα) n
-  have : Nontrivial L := hinj.nontrivial
-  have hsurj :
-      Function.Surjective (Polynomial.aeval (R := A) (IsLocalization.Away.invSelf α : L)) := by
-    intro x
-    obtain ⟨⟨a, s, hs⟩, hxs⟩ := IsLocalization.surj (Submonoid.powers α) x
-    rcases hs with ⟨n, rfl⟩
-    refine ⟨Polynomial.C a * Polynomial.X ^ n, ?_⟩
-    simp only [map_mul, map_pow, Polynomial.aeval_C, Polynomial.aeval_X]
-    have hinv : (IsLocalization.Away.invSelf (S := L) α) * algebraMap A L α = 1 :=
-      (mul_comm _ _).trans (IsLocalization.Away.mul_invSelf α)
-    have hmul : (IsLocalization.Away.invSelf α : L) ^ n * (algebraMap A L (α ^ n)) = 1 := by
-      rw [map_pow, ← mul_pow, hinv, one_pow]
-    calc
-      (algebraMap A L) a * (IsLocalization.Away.invSelf α : L) ^ n
-        = (x * algebraMap A L (α ^ n)) * (IsLocalization.Away.invSelf α : L) ^ n := by
-            rw [← hxs]
-      _ = x * ((IsLocalization.Away.invSelf α : L) ^ n * algebraMap A L (α ^ n)) := by ring
-      _ = x := by rw [hmul, mul_one]
-  have hftL : Algebra.FiniteType A L := Algebra.FiniteType.of_surjective _ hsurj
-  have hftZL : Algebra.FiniteType ℤ L := Algebra.FiniteType.trans (S := A) hftA hftL
-  obtain ⟨I, hI⟩ := Ideal.exists_maximal L
-  let _ : Field (L ⧸ I) := Ideal.Quotient.field I
-  have hftQ : (Int.castRingHom (L ⧸ I)).FiniteType :=
-    Subsingleton.elim _ (Int.castRingHom (L ⧸ I)) ▸
-      RingHom.finiteType_algebraMap.mpr (@Algebra.FiniteType.quotient ℤ L _ _ _ I hftZL)
-  have _ : Finite (L ⧸ I) := Cslib.finite_of_finiteType_int (L ⧸ I) hftQ
-  let _ : Fintype (L ⧸ I) := Fintype.ofFinite _
-  refine ⟨L ⧸ I, inferInstance, inferInstance,
-    (Ideal.Quotient.mk I).comp (algebraMap A L), ?_⟩
-  have hu : IsUnit ((Ideal.Quotient.mk I).comp (algebraMap A L) α) :=
-    (IsLocalization.Away.algebraMap_isUnit α).map (Ideal.Quotient.mk I)
-  exact hu.ne_zero
+  refine ⟨fun h G hG a b => ⟨h <| mem_gateEntriesFinset.mpr ⟨G, hG, a, b, Or.inl rfl⟩,
+    h <| mem_gateEntriesFinset.mpr ⟨G, hG, a, b, Or.inr rfl⟩⟩, fun h _ hx => ?_⟩
+  rcases mem_gateEntriesFinset.mp hx with ⟨G, hG, a, b, rfl | rfl⟩
+  exacts [(h G hG a b).1, (h G hG a b).2]
 
 /-- The amplitude subring of any finite quantum gate set is finitely generated over `ℤ`. -/
 theorem finiteType_gateSetRing (𝒢 : Finset (Σ k, Gate k)) :
-    Algebra.FiniteType ℤ (gateSetRing 𝒢) :=
-  finiteType_subring_closure_finset (gateEntriesFinset 𝒢)
+    Algebra.FiniteType ℤ (gateSetRing 𝒢) := by
+  have h := Algebra.FiniteType.adjoin_of_finite (R := ℤ) (gateEntriesFinset 𝒢).finite_toSet
+  rwa [Algebra.adjoin_int] at h
 
 /-- **Universal Zariski specialization for any finite quantum gate set `𝒢`:** for every finite
 gate set `𝒢` (even with transcendental entries) and every nonzero `α ∈ ℛ_𝒢`, there exist a finite
 field `F` and a unital ring homomorphism `π : gateSetRing 𝒢 →+* F` with `π α ≠ 0`. -/
 theorem exists_finiteField_hom_gateSetRing (𝒢 : Finset (Σ k, Gate k))
     {α : gateSetRing 𝒢} (hα : α ≠ 0) :
-    ∃ (F : Type) (_ : Field F) (_ : Fintype F) (π : gateSetRing 𝒢 →+* F), π α ≠ 0 :=
-  exists_finiteField_hom_subring_closure (gateEntriesFinset 𝒢) hα
+    ∃ (F : Type) (_ : Field F) (_ : Fintype F) (π : gateSetRing 𝒢 →+* F), π α ≠ 0 := by
+  let L := Localization.Away α
+  have hftL : Algebra.FiniteType (gateSetRing 𝒢) L :=
+    ⟨⟨{IsLocalization.Away.invSelf α}, eq_top_iff.mpr fun x _ => by
+      obtain ⟨n, a, hxa⟩ := IsLocalization.Away.surj α x
+      have hx : x = algebraMap _ L a * (IsLocalization.Away.invSelf (S := L) α) ^ n := by
+        rw [← hxa, mul_assoc, ← mul_pow, IsLocalization.Away.invSelf.congr_simp (S := L) α α rfl,
+          IsLocalization.Away.mul_invSelf, one_pow, mul_one]
+      rw [hx]
+      exact mul_mem (Subalgebra.algebraMap_mem _ a) (pow_mem (Algebra.subset_adjoin (by simp)) n)⟩⟩
+  have hft : Algebra.FiniteType ℤ L :=
+    Algebra.FiniteType.trans (finiteType_gateSetRing 𝒢) hftL
+  have : Nontrivial L :=
+    (IsLocalization.injective (M := Submonoid.powers α) L fun _ ⟨n, hn⟩ =>
+      hn ▸ pow_mem (mem_nonZeroDivisors_of_ne_zero hα) n).nontrivial
+  obtain ⟨I, _⟩ := Ideal.exists_maximal L
+  let _ : Field (L ⧸ I) := Ideal.Quotient.field I
+  have _ : Finite (L ⧸ I) :=
+    Cslib.finite_of_finiteType_int (L ⧸ I) <|
+      Subsingleton.elim _ (Int.castRingHom (L ⧸ I)) ▸
+        RingHom.finiteType_algebraMap.mpr (@Algebra.FiniteType.quotient ℤ _ _ _ _ I hft)
+  exact ⟨L ⧸ I, inferInstance, Fintype.ofFinite _,
+    (Ideal.Quotient.mk I).comp (algebraMap _ L),
+    ((IsLocalization.Away.algebraMap_isUnit α).map (Ideal.Quotient.mk I)).ne_zero⟩
 
 end Cslib.Quantum.FiniteField

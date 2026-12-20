@@ -133,91 +133,59 @@ private theorem ofLp_eq_zero_of_stabilizes_singleZSign {a : Fin n} {r : Bool} {�
   have h2 : (2 : ℂ) * ψ.ofLp y = 0 := by linear_combination -hmul
   exact (mul_eq_zero.mp h2).resolve_left (by norm_num)
 
+private theorem measureProb_eq_one_of_support {ψ : Qubits n} {S : Finset (Fin n → Bool)}
+    (hψ : ‖ψ‖ = 1) (hout : ∀ y, y ∉ S → ψ.ofLp y = 0) :
+    measureProb ψ S = 1 := by
+  have hsub : measureProb ψ S = measureProb ψ Finset.univ :=
+    Finset.sum_subset (Finset.subset_univ _) fun y _ hy => by simp [hout y hy]
+  rw [hsub, measureProb_univ, hψ, one_pow]
+
 /-- Deterministic branch of single-qubit measurement: when every stabilizer commutes with `Z_a`,
 the outcome on qubit `a` equals `deterministicSign T a` with certainty. -/
 theorem measureProb_single_deterministic {T : Tableau n} {ψ : Qubits n}
     (hV : T.IsValid) (hS : TableauStabilizes T ψ) (hψ : ‖ψ‖ = 1)
     {a : Fin n} (hnone : firstAnticommutingStab T a = none) (b : Bool) :
     measureProb ψ (bitOutcome a b) = if b = deterministicSign T a then 1 else 0 := by
-  have hdet : ∀ p : Fin n, (T.stab p).x a = false :=
-    (firstAnticommutingStab_eq_none_iff T a).mp hnone
   have hZ : Stabilizes (PauliRow.singleZSign a (deterministicSign T a)) ψ := by
-    rw [← deterministicAcc_eq_singleZSign hV a hdet]
+    rw [← deterministicAcc_eq_singleZSign hV a ((firstAnticommutingStab_eq_none_iff T a).mp hnone)]
     exact stabilizes_deterministicAcc hV hS a
-  by_cases hb : b = deterministicSign T a
-  · rw [ite_eq_left hb]
-    have hsub : measureProb ψ (bitOutcome a b) = measureProb ψ Finset.univ := by
-      refine Finset.sum_subset (Finset.subset_univ _) fun y _ hy => ?_
-      have hne : y a ≠ deterministicSign T a := by
-        intro heq
-        apply hy
-        simp only [bitOutcome, Finset.mem_filter, Finset.mem_univ, true_and, hb, heq]
-      rw [ofLp_eq_zero_of_stabilizes_singleZSign hZ hne, norm_zero, zero_pow two_ne_zero]
-    rw [hsub, measureProb_univ, hψ, one_pow]
-  · rw [ite_eq_right hb]
-    refine Finset.sum_eq_zero fun y hy => ?_
-    have hya : y a = b := (Finset.mem_filter.mp hy).right
-    have hne : y a ≠ deterministicSign T a := by rw [hya]; exact hb
-    rw [ofLp_eq_zero_of_stabilizes_singleZSign hZ hne, norm_zero, zero_pow two_ne_zero]
+  split_ifs with hb
+  · exact measureProb_eq_one_of_support hψ fun y hy =>
+      ofLp_eq_zero_of_stabilizes_singleZSign hZ (by simpa [hb] using hy)
+  · exact Finset.sum_eq_zero fun y hy => by
+      have hne : y a ≠ deterministicSign T a := by simpa [(mem_bitOutcome ..).mp hy] using hb
+      simp [ofLp_eq_zero_of_stabilizes_singleZSign hZ hne]
 
 private theorem bitOutcome_disjoint (a : Fin n) :
-    Disjoint (bitOutcome a false) (bitOutcome a true) := by
-  rw [Finset.disjoint_left]
-  intro y hy0 hy1
-  have h0 : y a = false := (Finset.mem_filter.mp hy0).right
-  have h1 : y a = true := (Finset.mem_filter.mp hy1).right
-  rw [h0] at h1
-  exact Bool.false_ne_true h1
+    Disjoint (bitOutcome a false) (bitOutcome a true) :=
+  Finset.disjoint_left.mpr fun _ h0 h1 => by simp_all [mem_bitOutcome]
 
 private theorem bitOutcome_union (a : Fin n) :
     bitOutcome a false ∪ bitOutcome a true = Finset.univ := by
   ext y
-  simp only [bitOutcome, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-  cases y a <;> simp only [or_true, true_or]
+  cases h : y a <;> simp [h]
 
 private theorem measureProb_bitOutcome_add (ψ : Qubits n) (a : Fin n) :
     measureProb ψ (bitOutcome a false) + measureProb ψ (bitOutcome a true) = ‖ψ‖ ^ 2 := by
-  change (∑ y ∈ bitOutcome a false, ‖ψ.ofLp y‖ ^ 2) +
-      (∑ y ∈ bitOutcome a true, ‖ψ.ofLp y‖ ^ 2) = ‖ψ‖ ^ 2
-  rw [← Finset.sum_union (bitOutcome_disjoint a), bitOutcome_union a, ← measureProb,
-    measureProb_univ]
+  rw [measureProb, measureProb, ← Finset.sum_union (bitOutcome_disjoint a), bitOutcome_union,
+    ← measureProb, measureProb_univ]
 
 private theorem star_dotProduct_singleZ_mulVec (ψ : Qubits n) (a : Fin n) :
     star ψ.ofLp ⬝ᵥ ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) =
       ((measureProb ψ (bitOutcome a false) - measureProb ψ (bitOutcome a true) : ℝ) : ℂ) := by
   have hterm (y : Fin n → Bool) :
-      star (ψ.ofLp y) * ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y =
+      star ψ.ofLp y * ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y =
         (if y a = false then (1 : ℂ) else -1) * ((‖ψ.ofLp y‖ ^ 2 : ℝ) : ℂ) := by
-    have hmul := PauliRow.toMatrix_singleZSign_mulVec a false ψ.ofLp y
-    change ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y = _ at hmul
-    rw [hmul]
-    have hnorm : star (ψ.ofLp y) * ψ.ofLp y = ((‖ψ.ofLp y‖ ^ 2 : ℝ) : ℂ) := by
-      rw [Complex.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
-    rw [← hnorm]
+    rw [Pi.star_apply, show ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y = _ from
+      PauliRow.toMatrix_singleZSign_mulVec a false ψ.ofLp y,
+      ← Complex.normSq_eq_norm_sq, ← Complex.mul_conj, ← Complex.star_def]
     ring
-  rw [dotProduct, ← bitOutcome_union a, Finset.sum_union (bitOutcome_disjoint a)]
-  have h0 :
-      (∑ y ∈ bitOutcome a false,
-          star (ψ.ofLp y) * ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y) =
-        ((measureProb ψ (bitOutcome a false) : ℝ) : ℂ) := by
-    rw [measureProb, Complex.ofReal_sum]
-    refine Finset.sum_congr rfl fun y hy => ?_
-    have hya : y a = false := (Finset.mem_filter.mp hy).right
-    rw [hterm, ite_eq_left hya, one_mul]
-  have h1 :
-      (∑ y ∈ bitOutcome a true,
-          star (ψ.ofLp y) * ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y) =
-        -((measureProb ψ (bitOutcome a true) : ℝ) : ℂ) := by
-    rw [measureProb, Complex.ofReal_sum, ← Finset.sum_neg_distrib]
-    refine Finset.sum_congr rfl fun y hy => ?_
-    have hya : y a = true := (Finset.mem_filter.mp hy).right
-    have hne : y a ≠ false := by rw [hya]; decide
-    rw [hterm, ite_eq_right hne, neg_one_mul]
-  change (∑ y ∈ bitOutcome a false,
-      star (ψ.ofLp y) * ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y) +
-    (∑ y ∈ bitOutcome a true,
-      star (ψ.ofLp y) * ((PauliRow.singleZ a).toMatrix *ᵥ ψ.ofLp) y) = _
-  rw [h0, h1, Complex.ofReal_sub, sub_eq_add_neg]
+  rw [dotProduct, ← bitOutcome_union a, Finset.sum_union (bitOutcome_disjoint a),
+    Complex.ofReal_sub, sub_eq_add_neg, measureProb, measureProb,
+    Complex.ofReal_sum, Complex.ofReal_sum, ← Finset.sum_neg_distrib]
+  congr 1 <;> refine Finset.sum_congr rfl fun y hy => ?_ <;>
+    · rw [hterm]
+      simp [(mem_bitOutcome ..).mp hy]
 
 /-- Random branch of single-qubit measurement: when some stabilizer row `p` anticommutes with
 `Z_a`, measuring qubit `a` gives each outcome `b ∈ {false, true}` with probability `1 / 2`. -/
@@ -225,49 +193,39 @@ theorem measureProb_single_random {T : Tableau n} {ψ : Qubits n}
     (hS : TableauStabilizes T ψ) (hψ : ‖ψ‖ = 1)
     {a p : Fin n} (hsome : firstAnticommutingStab T a = some p) (b : Bool) :
     measureProb ψ (bitOutcome a b) = 1 / 2 := by
-  let P : Matrix (Fin n → Bool) (Fin n → Bool) ℂ := (T.stab p).toMatrix
-  let Z : Matrix (Fin n → Bool) (Fin n → Bool) ℂ := (PauliRow.singleZ a).toMatrix
-  have hPstab : P *ᵥ ψ.ofLp = ψ.ofLp := hS p
-  have hPherm : Pᴴ = P := (T.stab p).toMatrix_isHermitian.eq
+  let P := (T.stab p).toMatrix
+  let Z := (PauliRow.singleZ a).toMatrix
   have hanti : P * Z = -(Z * P) := by
-    have hcomm := PauliRow.toMatrix_comm_sign (T.stab p) (PauliRow.singleZ a)
-    rw [sympInner_singleZ, firstAnticommutingStab_eq_some_x hsome, ite_eq_left rfl, neg_one_smul]
-      at hcomm
-    exact hcomm
+    simpa [P, Z, firstAnticommutingStab_eq_some_x hsome] using
+      PauliRow.toMatrix_comm_sign (T.stab p) (PauliRow.singleZ a)
   have hexp_neg : star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp) = -(star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp)) := by
-    calc
-      star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp)
-        = star (P *ᵥ ψ.ofLp) ⬝ᵥ (Z *ᵥ ψ.ofLp) := by rw [hPstab]
-      _ = (star ψ.ofLp ᵥ* Pᴴ) ⬝ᵥ (Z *ᵥ ψ.ofLp) := by rw [Matrix.star_mulVec]
-      _ = star ψ.ofLp ⬝ᵥ (P *ᵥ (Z *ᵥ ψ.ofLp)) := by rw [hPherm, ← Matrix.dotProduct_mulVec]
-      _ = star ψ.ofLp ⬝ᵥ ((P * Z) *ᵥ ψ.ofLp) := by rw [Matrix.mulVec_mulVec]
-      _ = star ψ.ofLp ⬝ᵥ ((-(Z * P)) *ᵥ ψ.ofLp) := by rw [hanti]
-      _ = -(star ψ.ofLp ⬝ᵥ ((Z * P) *ᵥ ψ.ofLp)) := by rw [Matrix.neg_mulVec, dotProduct_neg]
-      _ = -(star ψ.ofLp ⬝ᵥ (Z *ᵥ (P *ᵥ ψ.ofLp))) := by rw [Matrix.mulVec_mulVec]
-      _ = -(star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp)) := by rw [hPstab]
-  have hexp_zero : star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp) = 0 := by
-    have h2 : (2 : ℂ) * (star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp)) = 0 := by linear_combination hexp_neg
-    exact (mul_eq_zero.mp h2).resolve_left (by norm_num)
-  have hdiff : measureProb ψ (bitOutcome a false) - measureProb ψ (bitOutcome a true) = 0 := by
-    apply Complex.ofReal_eq_zero.mp
-    rw [← star_dotProduct_singleZ_mulVec ψ a]
-    exact hexp_zero
+    calc star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp)
+        = star (P *ᵥ ψ.ofLp) ⬝ᵥ (Z *ᵥ ψ.ofLp) := by rw [hS p]
+      _ = star ψ.ofLp ⬝ᵥ ((P * Z) *ᵥ ψ.ofLp) := by
+          rw [Matrix.star_mulVec, (T.stab p).toMatrix_isHermitian.eq,
+            ← Matrix.dotProduct_mulVec, Matrix.mulVec_mulVec]
+      _ = -(star ψ.ofLp ⬝ᵥ (Z *ᵥ ψ.ofLp)) := by
+          rw [hanti, Matrix.neg_mulVec, dotProduct_neg, ← Matrix.mulVec_mulVec, hS p]
+  have hdiff : measureProb ψ (bitOutcome a false) - measureProb ψ (bitOutcome a true) = 0 :=
+    Complex.ofReal_eq_zero.mp <| by
+      rw [← star_dotProduct_singleZ_mulVec ψ a]
+      linear_combination (1 / 2 : ℂ) * hexp_neg
   have hsum : measureProb ψ (bitOutcome a false) + measureProb ψ (bitOutcome a true) = 1 := by
     rw [measureProb_bitOutcome_add, hψ, one_pow]
   cases b <;> linarith
 
+private theorem norm_sq_postMeasureStateRandom_apply (a : Fin n) (b : Bool)
+    (ψ : Qubits n) (y : Fin n → Bool) :
+    ‖(postMeasureStateRandom a b ψ).ofLp y‖ ^ 2 =
+      if y a = b then 2 * ‖ψ.ofLp y‖ ^ 2 else 0 := by
+  split_ifs with hy
+  · simp [postMeasureStateRandom_apply, hy, mul_pow]
+  · simp [postMeasureStateRandom_apply, hy]
+
 private theorem norm_sq_postMeasureStateRandom (a : Fin n) (b : Bool) (ψ : Qubits n) :
     ‖postMeasureStateRandom a b ψ‖ ^ 2 = 2 * measureProb ψ (bitOutcome a b) := by
-  rw [EuclideanSpace.norm_sq_eq, measureProb, Finset.mul_sum]
-  have hterm (y : Fin n → Bool) :
-      ‖(postMeasureStateRandom a b ψ).ofLp y‖ ^ 2 =
-        if y a = b then 2 * ‖ψ.ofLp y‖ ^ 2 else 0 := by
-    change ‖(if y a = b then ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp y else 0)‖ ^ 2 = _
-    by_cases hy : y a = b
-    · rw [ite_eq_left hy, ite_eq_left hy, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs,
-        sq_abs, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
-    · rw [ite_eq_right hy, ite_eq_right hy, norm_zero, zero_pow two_ne_zero]
-  simp only [hterm, bitOutcome, Finset.sum_filter]
+  simp only [EuclideanSpace.norm_sq_eq, norm_sq_postMeasureStateRandom_apply, measureProb,
+    Finset.mul_sum, bitOutcome, Finset.sum_filter, mul_ite, mul_zero]
 
 /-- The post-measurement state in a random measurement branch is a unit vector. -/
 theorem norm_postMeasureStateRandom {T : Tableau n} {ψ : Qubits n}
@@ -279,59 +237,26 @@ theorem norm_postMeasureStateRandom {T : Tableau n} {ψ : Qubits n}
     norm_num
   exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp hsq
 
-private theorem singlePauli_false_apply_ne (z : Bool) {b₁ b₂ : Bool} (h : b₁ ≠ b₂) :
-    singlePauli false z b₁ b₂ = 0 := by
-  cases z
-  · exact Matrix.one_apply_ne h
-  · simp only [singlePauli, pauliZ_apply, ite_eq_right h]
-
-private theorem toMatrix_apply_eq_zero_of_x_false {q : PauliRow n} {a : Fin n}
-    (hq : q.x a = false) {y x : Fin n → Bool} (hyx : y a ≠ x a) :
-    q.toMatrix y x = 0 := by
-  unfold PauliRow.toMatrix
-  have hzero : singlePauli (q.x a) (q.z a) (y a) (x a) = 0 := by
-    rw [hq]
-    exact singlePauli_false_apply_ne (q.z a) hyx
-  rw [Finset.prod_eq_zero (Finset.mem_univ a) hzero, mul_zero]
+private theorem postMeasureStateRandom_eq_proj (a : Fin n) (b : Bool) (ψ : Qubits n) :
+    (postMeasureStateRandom a b ψ).ofLp =
+      (((Real.sqrt 2 : ℝ) : ℂ) / 2) •
+        ((1 + (PauliRow.singleZSign a b).toMatrix) *ᵥ ψ.ofLp) := by
+  ext y
+  simp only [postMeasureStateRandom_apply, Pi.smul_apply, smul_eq_mul, Matrix.add_mulVec,
+    Matrix.one_mulVec, Pi.add_apply, PauliRow.toMatrix_singleZSign_mulVec]
+  split_ifs <;> ring
 
 private theorem stabilizes_postMeasureStateRandom_of_x_false {q : PauliRow n} {ψ : Qubits n}
     {a : Fin n} (b : Bool) (hq : q.x a = false) (hS : Stabilizes q ψ) :
     Stabilizes q (postMeasureStateRandom a b ψ) := by
-  ext y
-  rw [Matrix.mulVec, dotProduct]
-  by_cases hy : y a = b
-  · have hcongr :
-        (∑ x : Fin n → Bool, q.toMatrix y x * (postMeasureStateRandom a b ψ).ofLp x) =
-          ∑ x : Fin n → Bool, q.toMatrix y x * (((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp x) := by
-      refine Finset.sum_congr rfl fun x _ => ?_
-      change q.toMatrix y x *
-          (if x a = b then ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp x else 0) = _
-      by_cases hx : x a = b
-      · rw [ite_eq_left hx]
-      · have hne : y a ≠ x a := by rw [hy]; exact Ne.symm hx
-        rw [ite_eq_right hx, toMatrix_apply_eq_zero_of_x_false hq hne, zero_mul, zero_mul]
-    rw [hcongr]
-    have hfactor :
-        (∑ x : Fin n → Bool, q.toMatrix y x * (((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp x)) =
-          ((Real.sqrt 2 : ℝ) : ℂ) * (q.toMatrix *ᵥ ψ.ofLp) y := by
-      rw [Matrix.mulVec, dotProduct, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun x _ => by ring
-    rw [hfactor, hS]
-    change ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp y =
-      if y a = b then ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp y else 0
-    rw [ite_eq_left hy]
-  · have hzero :
-        (∑ x : Fin n → Bool, q.toMatrix y x * (postMeasureStateRandom a b ψ).ofLp x) = 0 := by
-      refine Finset.sum_eq_zero fun x _ => ?_
-      change q.toMatrix y x *
-          (if x a = b then ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp x else 0) = 0
-      by_cases hx : x a = b
-      · have hne : y a ≠ x a := by rw [hx]; exact hy
-        rw [toMatrix_apply_eq_zero_of_x_false hq hne, zero_mul]
-      · rw [ite_eq_right hx, mul_zero]
-    rw [hzero]
-    change (0 : ℂ) = if y a = b then ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp y else 0
-    rw [ite_eq_right hy]
+  have hcomm : q.toMatrix * (PauliRow.singleZSign a b).toMatrix =
+      (PauliRow.singleZSign a b).toMatrix * q.toMatrix := by
+    simpa [hq] using PauliRow.toMatrix_comm_sign q (PauliRow.singleZSign a b)
+  rw [Stabilizes, postMeasureStateRandom_eq_proj, Matrix.mulVec_smul, Matrix.mulVec_mulVec,
+    mul_add, mul_one, hcomm,
+    show q.toMatrix + (PauliRow.singleZSign a b).toMatrix * q.toMatrix =
+      (1 + (PauliRow.singleZSign a b).toMatrix) * q.toMatrix by rw [add_mul, one_mul],
+    ← Matrix.mulVec_mulVec, hS]
 
 /-- The random-branch tableau update `measureUpdateRandom` stabilizes the normalized
 post-measurement state `postMeasureStateRandom`. -/
@@ -341,38 +266,20 @@ theorem tableauStabilizes_measureUpdateRandom {T : Tableau n} {ψ : Qubits n}
     TableauStabilizes (measureUpdateRandom T a p b) (postMeasureStateRandom a b ψ) := by
   intro i
   simp only [measureUpdateRandom]
-  by_cases hip : i = p
-  · subst hip
-    rw [ite_eq_left rfl]
-    ext y
-    rw [PauliRow.toMatrix_singleZSign_mulVec]
-    change (if y a = b then (1 : ℂ) else -1) *
-        (if y a = b then ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp y else 0) =
-      if y a = b then ((Real.sqrt 2 : ℝ) : ℂ) * ψ.ofLp y else 0
-    by_cases hy : y a = b
-    · rw [ite_eq_left hy, ite_eq_left hy, one_mul]
-    · rw [ite_eq_right hy, ite_eq_right hy, mul_zero]
-  · rw [ite_eq_right hip]
-    by_cases hix : (T.stab i).x a = true
-    · rw [ite_eq_left hix]
-      have hxfalse : (rowsum (T.stab i) (T.stab p)).x a = false := by
-        simp only [rowsum_x, Pi.add_apply]
-        change ((T.stab i).x a ^^ (T.stab p).x a) = false
-        rw [hix, hp]
-        rfl
-      have hSq : Stabilizes (rowsum (T.stab i) (T.stab p)) ψ :=
-        stabilizes_rowsum_of_commute (hV.stab_comm i p) (hS i) (hS p)
-      exact stabilizes_postMeasureStateRandom_of_x_false b hxfalse hSq
-    · rw [ite_eq_right hix]
-      have hxfalse : (T.stab i).x a = false := Bool.eq_false_iff.mpr hix
-      exact stabilizes_postMeasureStateRandom_of_x_false b hxfalse (hS i)
+  split_ifs with hip hix
+  · rw [Stabilizes, postMeasureStateRandom_eq_proj, Matrix.mulVec_smul, Matrix.mulVec_mulVec,
+      mul_add, mul_one, PauliRow.toMatrix_mul_self, add_comm]
+  · exact stabilizes_postMeasureStateRandom_of_x_false b
+      (by simp [hix, hp, show (true + true : Bool) = false from rfl])
+      (stabilizes_rowsum_of_commute (hV.stab_comm i p) (hS i) (hS p))
+  · exact stabilizes_postMeasureStateRandom_of_x_false b (Bool.eq_false_iff.mpr hix) (hS i)
 
 /-- Single-qubit computational-basis measurement probabilities of any normalized stabilizer state
 match `singleMeasureProb` exactly. -/
 theorem measureProb_single_eq_singleMeasureProb {T : Tableau n} {ψ : Qubits n}
     (hV : T.IsValid) (hS : TableauStabilizes T ψ) (hψ : ‖ψ‖ = 1) (a : Fin n) (b : Bool) :
     measureProb ψ (bitOutcome a b) = singleMeasureProb T a b := by
-  unfold singleMeasureProb
+  rw [singleMeasureProb]
   cases h : firstAnticommutingStab T a with
   | none => exact measureProb_single_deterministic hV hS hψ h b
   | some p => exact measureProb_single_random hS hψ h b
@@ -382,14 +289,8 @@ theorem singleMeasureProb_mem_zero_half_one (T : Tableau n) (a : Fin n) (b : Boo
     singleMeasureProb T a b = 0 ∨
       singleMeasureProb T a b = 1 / 2 ∨
       singleMeasureProb T a b = 1 := by
-  unfold singleMeasureProb
-  cases firstAnticommutingStab T a with
-  | none =>
-    by_cases hb : b = deterministicSign T a
-    · rw [ite_eq_left hb]; exact Or.inr (Or.inr rfl)
-    · rw [ite_eq_right hb]; exact Or.inl rfl
-  | some _ =>
-    exact Or.inr (Or.inl rfl)
+  rw [singleMeasureProb]
+  cases firstAnticommutingStab T a <;> split_ifs <;> simp
 
 /-! ### Multi-qubit outcome probability algorithm and dyadic support theorem -/
 
@@ -422,32 +323,22 @@ private def prefixOutcome (k : ℕ) (y : Fin n → Bool) : Finset (Fin n → Boo
 private theorem mem_prefixOutcome_succ {k : ℕ} (hk : k + 1 ≤ n) (y z : Fin n → Bool) :
     z ∈ prefixOutcome (k + 1) y ↔ z ∈ prefixOutcome k y ∧ z ⟨k, hk⟩ = y ⟨k, hk⟩ := by
   simp only [prefixOutcome, Finset.mem_filter, Finset.mem_univ, true_and]
-  constructor
-  · intro h
-    exact ⟨fun j hj => h j (Nat.lt_succ_of_lt hj), h ⟨k, hk⟩ (Nat.lt_succ_self k)⟩
-  · rintro ⟨hprev, hlast⟩ j hj
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | heq
-    · exact hprev j hlt
-    · have hj_eq : j = ⟨k, hk⟩ := Fin.ext heq
-      rw [hj_eq]
-      exact hlast
+  refine ⟨fun h => ⟨fun j hj => h j (by omega), h ⟨k, hk⟩ (Nat.lt_succ_self k)⟩,
+    fun ⟨h1, h2⟩ j hj => ?_⟩
+  rcases j with ⟨jv, hjv⟩
+  rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
+  · exact h1 ⟨jv, hjv⟩ hlt
+  · exact h2
 
 private theorem prefixOutcome_succ_subset (k : ℕ) (y : Fin n → Bool) :
-    prefixOutcome (k + 1) y ⊆ prefixOutcome k y := by
-  intro z hz
+    prefixOutcome (k + 1) y ⊆ prefixOutcome k y := fun z hz => by
   simp only [prefixOutcome, Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
   exact fun j hj => hz j (Nat.lt_succ_of_lt hj)
 
 private theorem prefixOutcome_n_eq_singleton (y : Fin n → Bool) :
     prefixOutcome n y = {y} := by
   ext z
-  simp only [prefixOutcome, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-  constructor
-  · intro h
-    funext j
-    exact h j j.isLt
-  · intro h j _
-    rw [h]
+  simp [prefixOutcome, funext_iff]
 
 private theorem multiMeasureAux_count_le :
     ∀ (k : ℕ) (hk : k ≤ n) (T : Tableau n) (y : Fin n → Bool) (T' : Tableau n) (r : ℕ),
@@ -457,31 +348,15 @@ private theorem multiMeasureAux_count_le :
     omega
   | k + 1, hk, T, y, T', r, h => by
     simp only [multiMeasureAux] at h
-    cases hprev : multiMeasureAux k (Nat.le_of_succ_le hk) T y with
-    | none =>
-      rw [hprev] at h
-      dsimp only at h
-      cases h
-    | some p =>
-      rcases p with ⟨T₀, r₀⟩
-      rw [hprev] at h
-      dsimp only at h
-      have hr₀ : r₀ ≤ k :=
-        multiMeasureAux_count_le k (Nat.le_of_succ_le hk) T y T₀ r₀ hprev
-      cases hfa : firstAnticommutingStab T₀ ⟨k, hk⟩ with
-      | none =>
-        rw [hfa] at h
-        dsimp only at h
-        by_cases hy : y ⟨k, hk⟩ = deterministicSign T₀ ⟨k, hk⟩
-        · rw [ite_eq_left hy] at h
-          simp only [Option.some.injEq, Prod.mk.injEq] at h
-          omega
-        · rw [ite_eq_right hy] at h
-          cases h
-      | some pivot =>
-        rw [hfa] at h
-        dsimp only at h
+    split at h
+    · cases h
+    · rename_i T₀ r₀ hprev
+      have hr₀ := multiMeasureAux_count_le k (Nat.le_of_succ_le hk) T y T₀ r₀ hprev
+      split at h
+      · split_ifs at h
         simp only [Option.some.injEq, Prod.mk.injEq] at h
+        omega
+      · simp only [Option.some.injEq, Prod.mk.injEq] at h
         omega
 
 private theorem multiMeasureAux_invariant {T : Tableau n} {ψ : Qubits n}
@@ -496,88 +371,55 @@ private theorem multiMeasureAux_invariant {T : Tableau n} {ψ : Qubits n}
           TableauStabilizes T' φ ∧
           (∀ z ∈ prefixOutcome k y, ‖φ.ofLp z‖ ^ 2 = (2 : ℝ) ^ r * ‖ψ.ofLp z‖ ^ 2) ∧
           (∀ z, z ∉ prefixOutcome k y → φ.ofLp z = 0)
-  | 0, _ => by
-    refine ⟨hV, ψ, hψ, hS, ?_, ?_⟩
-    · intro z _
-      simp only [pow_zero, one_mul]
-    · intro z hz
-      exfalso
-      apply hz
-      simp only [prefixOutcome, Finset.mem_filter, Finset.mem_univ, true_and]
-      intro j hj
-      exact absurd hj (Nat.not_lt_zero j.val)
+  | 0, _ =>
+    ⟨hV, ψ, hψ, hS, fun _ _ => by simp, fun z hz => absurd (by simp [prefixOutcome]) hz⟩
   | k + 1, hk => by
     have ih := multiMeasureAux_invariant hV hS hψ y k (Nat.le_of_succ_le hk)
     simp only [multiMeasureAux]
     cases hprev : multiMeasureAux k (Nat.le_of_succ_le hk) T y with
     | none =>
       rw [hprev] at ih
-      dsimp only at ih ⊢
-      have hle := measureProb_mono ψ (prefixOutcome_succ_subset k y)
-      have hnn := measureProb_nonneg ψ (prefixOutcome (k + 1) y)
-      linarith
+      exact le_antisymm (le_trans (measureProb_mono ψ (prefixOutcome_succ_subset k y)) ih.le)
+        (measureProb_nonneg ψ _)
     | some prev =>
       rcases prev with ⟨T', r⟩
       rw [hprev] at ih
       dsimp only at ih ⊢
       obtain ⟨hV', φ, hφ, hS', hin, hout⟩ := ih
-      let a : Fin n := ⟨k, hk⟩
-      let b : Bool := y a
-      cases hfa : firstAnticommutingStab T' a with
+      cases hfa : firstAnticommutingStab T' ⟨k, hk⟩ with
       | none =>
         dsimp only
-        have hprob := measureProb_single_deterministic hV' hS' hφ hfa b
-        by_cases hb : b = deterministicSign T' a
+        have hprob := measureProb_single_deterministic hV' hS' hφ hfa (y ⟨k, hk⟩)
+        split_ifs with hb
         · rw [ite_eq_left hb] at hprob
-          have hb' : y ⟨k, hk⟩ = deterministicSign T' ⟨k, hk⟩ := hb
-          rw [ite_eq_left hb']
-          dsimp only
-          refine ⟨hV', φ, hφ, hS', ?_, ?_⟩
-          · intro z hz
-            exact hin z (prefixOutcome_succ_subset k y hz)
-          · intro z hz
-            by_cases hzprev : z ∈ prefixOutcome k y
-            · have hza : z a ≠ b := by
-                intro heq
-                exact hz ((mem_prefixOutcome_succ hk y z).mpr ⟨hzprev, heq⟩)
-              have hnotbit : z ∉ bitOutcome a b := by
-                simp only [bitOutcome, Finset.mem_filter, Finset.mem_univ, true_and]
-                exact hza
-              exact ofLp_eq_zero_of_measureProb_eq_one hφ hprob hnotbit
-            · exact hout z hzprev
+          refine ⟨hV', φ, hφ, hS', fun z hz => hin z (prefixOutcome_succ_subset k y hz),
+            fun z hz => ?_⟩
+          by_cases hzprev : z ∈ prefixOutcome k y
+          · exact ofLp_eq_zero_of_measureProb_eq_one hφ hprob fun hbit =>
+              hz ((mem_prefixOutcome_succ hk y z).mpr ⟨hzprev, (mem_bitOutcome ..).mp hbit⟩)
+          · exact hout z hzprev
         · rw [ite_eq_right hb] at hprob
-          have hb' : ¬ y ⟨k, hk⟩ = deterministicSign T' ⟨k, hk⟩ := hb
-          rw [ite_eq_right hb']
-          dsimp only
           refine Finset.sum_eq_zero fun z hz => ?_
           obtain ⟨hzprev, hza⟩ := (mem_prefixOutcome_succ hk y z).mp hz
-          have hzbit : z ∈ bitOutcome a b := by
-            simp only [bitOutcome, Finset.mem_filter, Finset.mem_univ, true_and]
-            exact hza
-          have hφz : φ.ofLp z = 0 := ofLp_eq_zero_of_measureProb_eq_zero hprob hzbit
+          have hφz := ofLp_eq_zero_of_measureProb_eq_zero hprob ((mem_bitOutcome ..).mpr hza)
           have heq := hin z hzprev
           rw [hφz, norm_zero, zero_pow two_ne_zero] at heq
-          have hpos : (0 : ℝ) < (2 : ℝ) ^ r := by positivity
-          exact (mul_eq_zero.mp heq.symm).resolve_left (ne_of_gt hpos)
+          exact (mul_eq_zero.mp heq.symm).resolve_left (by positivity)
       | some pivot =>
         dsimp only
-        have hpivot : (T'.stab pivot).x a = true := firstAnticommutingStab_eq_some_x hfa
-        refine ⟨measureUpdateRandom_isValid b hV' hpivot, postMeasureStateRandom a b φ,
-          norm_postMeasureStateRandom hS' hφ hfa b,
-          tableauStabilizes_measureUpdateRandom b hV' hS' hpivot, ?_, ?_⟩
-        · intro z hz
-          obtain ⟨hzprev, hza⟩ := (mem_prefixOutcome_succ hk y z).mp hz
-          change ‖(if z a = b then ((Real.sqrt 2 : ℝ) : ℂ) * φ.ofLp z else 0)‖ ^ 2 = _
-          rw [ite_eq_left hza, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs,
-            Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), hin z hzprev, pow_succ']
-          ring
-        · intro z hz
-          change (if z a = b then ((Real.sqrt 2 : ℝ) : ℂ) * φ.ofLp z else 0) = 0
-          by_cases hza : z a = b
-          · have hzprev : z ∉ prefixOutcome k y := fun hmem =>
-              hz ((mem_prefixOutcome_succ hk y z).mpr ⟨hmem, hza⟩)
-            rw [ite_eq_left hza, hout z hzprev, mul_zero]
-          · rw [ite_eq_right hza]
+        have hpivot := firstAnticommutingStab_eq_some_x hfa
+        refine ⟨measureUpdateRandom_isValid _ hV' hpivot,
+          postMeasureStateRandom ⟨k, hk⟩ (y ⟨k, hk⟩) φ,
+          norm_postMeasureStateRandom hS' hφ hfa _,
+          tableauStabilizes_measureUpdateRandom _ hV' hS' hpivot, fun z hz => ?_, fun z hz => ?_⟩
+        · obtain ⟨hzprev, hza⟩ := (mem_prefixOutcome_succ hk y z).mp hz
+          rw [norm_sq_postMeasureStateRandom_apply, ite_eq_left hza, hin z hzprev,
+            pow_succ' (2 : ℝ), mul_assoc]
+        · by_cases hza : z ⟨k, hk⟩ = y ⟨k, hk⟩
+          · have hzprev : z ∉ prefixOutcome k y :=
+              fun hmem => hz ((mem_prefixOutcome_succ hk y z).mpr ⟨hmem, hza⟩)
+            simp [hza, hout z hzprev]
+          · simp [hza]
 
 /-- Exact multi-qubit outcome probability theorem: for any normalized stabilizer state `ψ`
 stabilized by a valid tableau `T`, `measureProb ψ {y}` equals `tableauOutcomeProb T y`. -/
@@ -585,22 +427,16 @@ theorem measureProb_singleton_eq_tableauOutcomeProb {T : Tableau n} {ψ : Qubits
     (hV : T.IsValid) (hS : TableauStabilizes T ψ) (hψ : ‖ψ‖ = 1) (y : Fin n → Bool) :
     measureProb ψ {y} = tableauOutcomeProb T y := by
   have hinv := multiMeasureAux_invariant hV hS hψ y n le_rfl
-  unfold tableauOutcomeProb
+  rw [tableauOutcomeProb]
   cases h : multiMeasureAux n le_rfl T y with
-  | none =>
-    rw [h, prefixOutcome_n_eq_singleton] at hinv
-    exact hinv
+  | none => simpa [h, prefixOutcome_n_eq_singleton] using hinv
   | some res =>
     rcases res with ⟨T', r⟩
     rw [h, prefixOutcome_n_eq_singleton] at hinv
     dsimp only at hinv ⊢
     obtain ⟨_, φ, hφ, _, hin, hout⟩ := hinv
     have hφy : ‖φ.ofLp y‖ ^ 2 = 1 := by
-      have hsub : measureProb φ {y} = measureProb φ Finset.univ := by
-        refine Finset.sum_subset (Finset.subset_univ _) fun z _ hz => ?_
-        rw [hout z hz, norm_zero, zero_pow two_ne_zero]
-      rw [measureProb_univ, hφ, one_pow] at hsub
-      simpa only [measureProb, Finset.sum_singleton] using hsub
+      simpa [measureProb] using measureProb_eq_one_of_support hφ hout
     have heq := hin y (Finset.mem_singleton_self y)
     rw [hφy] at heq
     rw [measureProb, Finset.sum_singleton, inv_pow]
@@ -609,12 +445,10 @@ theorem measureProb_singleton_eq_tableauOutcomeProb {T : Tableau n} {ψ : Qubits
 /-- Every multi-qubit tableau outcome probability is either `0` or `2^{-r}` for some `r ≤ n`. -/
 theorem tableauOutcomeProb_dyadic (T : Tableau n) (y : Fin n → Bool) :
     tableauOutcomeProb T y = 0 ∨ ∃ r ≤ n, tableauOutcomeProb T y = ((2 : ℝ)⁻¹) ^ r := by
-  unfold tableauOutcomeProb
+  rw [tableauOutcomeProb]
   cases h : multiMeasureAux n le_rfl T y with
   | none => exact Or.inl rfl
-  | some res =>
-    rcases res with ⟨T', r⟩
-    exact Or.inr ⟨r, multiMeasureAux_count_le n le_rfl T y T' r h, rfl⟩
+  | some res => exact Or.inr ⟨res.2, multiMeasureAux_count_le n le_rfl T y res.1 res.2 h, rfl⟩
 
 /-- `tableauOutcomeProb` depends only on the random-branch count returned by `multiMeasureAux`. -/
 theorem tableauOutcomeProb_eq_of_map_snd (T : Tableau n) (y : Fin n → Bool) :
@@ -622,7 +456,7 @@ theorem tableauOutcomeProb_eq_of_map_snd (T : Tableau n) (y : Fin n → Bool) :
       match (multiMeasureAux n le_rfl T y).map Prod.snd with
       | none => 0
       | some r => ((2 : ℝ)⁻¹) ^ r := by
-  unfold tableauOutcomeProb
+  rw [tableauOutcomeProb]
   cases multiMeasureAux n le_rfl T y <;> rfl
 
 /-- Exact single-qubit measurement probability for a compiled Clifford gate list `ops`. -/
@@ -716,15 +550,10 @@ private theorem placedGate_wire1_fin1_matrix (U : Gate 1) (y x : Fin 1 → Bool)
     ((⟨1, U, wire1 (n := 1) 0⟩ : PlacedGate 1).matrix :
         Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y x =
       (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y x := by
-  rw [PlacedGate.matrix_apply]
-  have hvac : ∀ j : Fin 1, (¬∃ i : Fin 1, wire1 (0 : Fin 1) i = j) → y j = x j :=
-    fun j hj => absurd ⟨0, (Fin.eq_zero j).symm⟩ hj
-  rw [ite_eq_left hvac]
-  have hy : y ∘ wire1 (0 : Fin 1) = y :=
-    funext fun i => by simp only [Function.comp_apply, wire1_apply, Fin.eq_zero i]
-  have hx : x ∘ wire1 (0 : Fin 1) = x :=
-    funext fun i => by simp only [Function.comp_apply, wire1_apply, Fin.eq_zero i]
-  rw [hy, hx]
+  have hcomp (v : Fin 1 → Bool) : v ∘ wire1 (0 : Fin 1) = v :=
+    funext fun i => by simp [Fin.eq_zero i]
+  rw [PlacedGate.matrix_apply, ite_eq_left (fun j hj => absurd ⟨0, (Fin.eq_zero j).symm⟩ hj),
+    hcomp, hcomp]
 
 private theorem eval_wire1_fin1_apply (U : Gate 1) (ψ : Qubits 1) (y : Fin 1 → Bool) :
     ((⟨1, U, wire1 (n := 1) 0⟩ : PlacedGate 1).eval ψ).ofLp y =
@@ -733,71 +562,40 @@ private theorem eval_wire1_fin1_apply (U : Gate 1) (ψ : Qubits 1) (y : Fin 1 �
           ψ.ofLp (fun _ => false) := by
   change (((⟨1, U, wire1 (n := 1) 0⟩ : PlacedGate 1).matrix :
       Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *ᵥ ψ.ofLp) y = _
-  rw [Matrix.mulVec, dotProduct]
-  have hsum :
-      (∑ x : Fin 1 → Bool,
-          ((⟨1, U, wire1 (n := 1) 0⟩ : PlacedGate 1).matrix :
-              Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y x * ψ.ofLp x) =
-        ∑ b : Bool,
-          (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y (fun _ => b) * ψ.ofLp (fun _ => b) := by
-    refine Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _ _ fun x => ?_
-    have hx : (fun _ : Fin 1 => (Equiv.funUnique (Fin 1) Bool) x) = x :=
-      funext fun i => by rw [Equiv.funUnique_apply, Fin.eq_zero i]; rfl
-    rw [placedGate_wire1_fin1_matrix, hx]
-  rw [hsum, Fintype.sum_bool]
+  rw [Matrix.mulVec, dotProduct,
+    ← Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool).symm _ _ fun _ => rfl, Fintype.sum_bool]
+  simp [placedGate_wire1_fin1_matrix, show ∀ b : Bool, uniqueElim b = fun _ : Fin 1 => b from
+    fun _ => funext fun _ => rfl]
 
 /-- Running `tPlusCircuit` on `|0⟩` produces the magic state `(|0⟩ + e^{i π / 4} |1⟩) / √2`. -/
 private theorem tPlusCircuit_run_apply (y : Fin 1 → Bool) :
     (tPlusCircuit.run (fun _ => false)).ofLp y =
       (if y 0 then Complex.exp (Complex.I * (Real.pi / 4)) else 1) *
         (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-  let z0 : Fin 1 → Bool := fun _ => false
-  let gH : PlacedGate 1 := ⟨1, Gate.hadamard, wire1 0⟩
-  let gT : PlacedGate 1 := ⟨1, Gate.phaseT, wire1 0⟩
-  have hrun : tPlusCircuit.run z0 = gT.eval (gH.eval (ket z0)) := by
-    simp only [tPlusCircuit, Circuit.run, Circuit.eval_cons, Circuit.eval_nil]
-    rfl
-  have h1 : ∀ w : Fin 1 → Bool, (gH.eval (ket z0)).ofLp w = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-    intro w
-    rw [PlacedGate.eval_ket_apply, placedGate_wire1_fin1_matrix, Gate.hadamard_apply]
-    simp only [z0, Bool.and_false, Bool.false_eq_true, ite_false, one_mul]
-  rw [hrun, eval_wire1_fin1_apply, Gate.phaseT_apply, Gate.phaseT_apply, h1, h1]
-  cases hy : y 0 <;>
-    simp only [Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false,
-      zero_mul, zero_add, add_zero, one_mul]
+  have hH (w : Fin 1 → Bool) :
+      ((⟨1, Gate.hadamard, wire1 0⟩ : PlacedGate 1).eval (ket (fun _ => false))).ofLp w =
+        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
+    simp [PlacedGate.eval_ket_apply, placedGate_wire1_fin1_matrix, Gate.hadamard_apply]
+  simp only [tPlusCircuit, Circuit.run, Circuit.eval_cons, Circuit.eval_nil,
+    eval_wire1_fin1_apply, Gate.phaseT_apply, hH]
+  cases y 0 <;> simp
 
 /-- Measuring `H (T |+⟩)` in the computational basis yields `0` with probability `(2 + √2) / 4`. -/
 theorem measureProb_hadamard_tPlus_zero :
     measureProb ((tPlusCircuit ++ [PlacedGate.mk 1 Gate.hadamard (wire1 0)]).run (fun _ => false))
       {fun _ => false} = (2 + Real.sqrt 2) / 4 := by
-  let z0 : Fin 1 → Bool := fun _ => false
-  let gH : PlacedGate 1 := ⟨1, Gate.hadamard, wire1 0⟩
-  have h2_0 : (tPlusCircuit.run z0).ofLp z0 = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-    rw [tPlusCircuit_run_apply]
-    simp only [z0, Bool.false_eq_true, ite_false, one_mul]
-  have h2_1 :
-      (tPlusCircuit.run z0).ofLp (fun _ => true) =
-        Complex.exp (Complex.I * (Real.pi / 4)) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-    rw [tPlusCircuit_run_apply]
-    simp only [ite_true]
-  have hsqrt_inv_sq :
-      (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = 1 / 2 := by
-    rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
-    norm_num
-  have h3 :
-      ((tPlusCircuit ++ [gH]).run z0).ofLp z0 =
+  have hamp :
+      ((tPlusCircuit ++ [PlacedGate.mk 1 Gate.hadamard (wire1 0)]).run (fun _ => false)).ofLp
+          (fun _ => false) =
         (1 + Complex.exp (Complex.I * (Real.pi / 4))) / 2 := by
-    have hrun : (tPlusCircuit ++ [gH]).run z0 = gH.eval (tPlusCircuit.run z0) := by
-      simp only [Circuit.run, Circuit.eval_append, Circuit.eval_cons, Circuit.eval_nil]
-    rw [hrun, eval_wire1_fin1_apply, h2_0, h2_1, Gate.hadamard_apply, Gate.hadamard_apply]
-    simp only [z0, Bool.false_and, Bool.false_eq_true, ite_false, one_mul]
-    calc
-      (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
-            (Complex.exp (Complex.I * (Real.pi / 4)) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) +
-          (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
-        = (1 + Complex.exp (Complex.I * (Real.pi / 4))) *
-            ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)) := by ring
-      _ = (1 + Complex.exp (Complex.I * (Real.pi / 4))) / 2 := by rw [hsqrt_inv_sq]; ring
+    have hsq : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = 1 / 2 := by
+      rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
+      norm_num
+    rw [Circuit.run, Circuit.eval_append, Circuit.eval_cons, Circuit.eval_nil, ← Circuit.run,
+      eval_wire1_fin1_apply, tPlusCircuit_run_apply, tPlusCircuit_run_apply, Gate.hadamard_apply,
+      Gate.hadamard_apply]
+    simp only [Bool.false_and, Bool.false_eq_true, ite_true, ite_false, one_mul]
+    linear_combination (1 + Complex.exp (Complex.I * (Real.pi / 4))) * hsq
   have hexp :
       Complex.exp (Complex.I * (Real.pi / 4)) =
         ((Real.sqrt 2 / 2 : ℝ) : ℂ) + ((Real.sqrt 2 / 2 : ℝ) : ℂ) * Complex.I := by
@@ -806,26 +604,12 @@ theorem measureProb_hadamard_tPlus_zero :
       ring
     rw [hcomm, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin,
       Real.cos_pi_div_four, Real.sin_pi_div_four]
-  rw [measureProb, Finset.sum_singleton]
-  change ‖((tPlusCircuit ++ [gH]).run z0).ofLp z0‖ ^ 2 = _
-  rw [h3, hexp, ← Complex.normSq_eq_norm_sq]
-  have hre :
-      ((1 + (((Real.sqrt 2 / 2 : ℝ) : ℂ) + ((Real.sqrt 2 / 2 : ℝ) : ℂ) * Complex.I)) / 2).re =
-        (2 + Real.sqrt 2) / 4 := by
-    simp only [Complex.div_ofNat_re, Complex.add_re, Complex.one_re, Complex.ofReal_re,
-      Complex.mul_re, Complex.I_re, Complex.ofReal_im, Complex.I_im, mul_zero, zero_mul,
-      sub_zero, add_zero]
-    ring
-  have him :
-      ((1 + (((Real.sqrt 2 / 2 : ℝ) : ℂ) + ((Real.sqrt 2 / 2 : ℝ) : ℂ) * Complex.I)) / 2).im =
-        Real.sqrt 2 / 4 := by
-    simp only [Complex.div_ofNat_im, Complex.add_im, Complex.one_im, Complex.ofReal_im,
-      Complex.mul_im, Complex.ofReal_re, Complex.I_im, Complex.I_re, mul_one, mul_zero,
-      add_zero, zero_add]
-    ring
-  rw [Complex.normSq_apply, hre, him]
-  have hsq2 : Real.sqrt 2 * Real.sqrt 2 = 2 := Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2)
-  nlinarith [hsq2]
+  rw [measureProb, Finset.sum_singleton, hamp, hexp, ← Complex.normSq_eq_norm_sq,
+    Complex.normSq_apply]
+  simp only [Complex.div_ofNat_re, Complex.div_ofNat_im, Complex.add_re, Complex.add_im,
+    Complex.one_re, Complex.one_im, Complex.ofReal_re, Complex.ofReal_im,
+    Complex.mul_re, Complex.mul_im, Complex.I_re, Complex.I_im]
+  nlinarith [Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
 
 /-- `(2 + √2) / 4` is irrational. -/
 private theorem two_add_sqrt_two_div_four_irrational : Irrational ((2 + Real.sqrt 2) / 4) := by
@@ -836,21 +620,16 @@ private theorem two_add_sqrt_two_div_four_irrational : Irrational ((2 + Real.sqr
 
 /-- `(2 + √2) / 4` is never a negative power of `2`. -/
 private theorem two_add_sqrt_two_div_four_not_dyadic (r : ℕ) :
-    (2 + Real.sqrt 2) / 4 ≠ ((2 : ℝ)⁻¹) ^ r := by
-  intro h
-  refine two_add_sqrt_two_div_four_irrational ⟨((2 : ℚ)⁻¹) ^ r, ?_⟩
-  push_cast
-  exact h.symm
+    (2 + Real.sqrt 2) / 4 ≠ ((2 : ℝ)⁻¹) ^ r := fun h =>
+  two_add_sqrt_two_div_four_irrational ⟨((2 : ℚ)⁻¹) ^ r, by simpa using h.symm⟩
 
 private theorem isOver_append_hadamard {C : Circuit n} (hC : C.IsOver cliffordGateSet)
     (a : Fin n) :
-    (C ++ [PlacedGate.mk 1 Gate.hadamard (wire1 a)]).IsOver cliffordGateSet := by
-  intro g hg
+    (C ++ [PlacedGate.mk 1 Gate.hadamard (wire1 a)]).IsOver cliffordGateSet := fun g hg => by
   rcases List.mem_append.mp hg with hgC | hgH
   · exact hC g hgC
-  · have hEq := List.mem_singleton.mp hgH
-    subst hEq
-    simp only [cliffordGateSet, Set.mem_insert_iff, true_or]
+  · rw [List.mem_singleton.mp hgH]
+    simp [cliffordGateSet]
 
 /-- **Non-Clifford impossibility corollary:** no 1-qubit Clifford circuit started in any
 computational basis state can prepare `T |+⟩`, even up to an arbitrary scalar multiple / global
@@ -859,25 +638,19 @@ theorem tPlus_not_clifford_preparable {C : Circuit 1} (hC : C.IsOver cliffordGat
     (x : Fin 1 → Bool) (c : ℂ) :
     C.run x ≠ c • tPlusCircuit.run (fun _ => false) := by
   intro hprep
-  have hnorm : ‖C.run x‖ = ‖c • tPlusCircuit.run (fun _ => false)‖ := congrArg norm hprep
-  rw [Circuit.norm_run, norm_smul, Circuit.norm_run, mul_one] at hnorm
-  have hc : ‖c‖ = 1 := hnorm.symm
+  have hc : ‖c‖ = 1 := by
+    simpa [Circuit.norm_run, norm_smul] using (congrArg norm hprep).symm
   let gH : PlacedGate 1 := ⟨1, Gate.hadamard, wire1 0⟩
-  have hC' : (C ++ [gH]).IsOver cliffordGateSet := isOver_append_hadamard hC 0
-  have hstate :
-      (C ++ [gH]).run x = c • (tPlusCircuit ++ [gH]).run (fun _ => false) := by
+  have hstate : (C ++ [gH]).run x = c • (tPlusCircuit ++ [gH]).run (fun _ => false) := by
     simp only [Circuit.run, Circuit.eval_append, Circuit.eval_cons, Circuit.eval_nil]
-    change gH.eval (C.run x) = c • gH.eval (tPlusCircuit.run (fun _ => false))
-    rw [hprep, map_smul]
-  have hprob :
-      measureProb ((C ++ [gH]).run x) {fun _ => false} = (2 + Real.sqrt 2) / 4 := by
+    exact (congrArg gH.eval hprep).trans (map_smul ..)
+  have hprob : measureProb ((C ++ [gH]).run x) {fun _ => false} = (2 + Real.sqrt 2) / 4 := by
     rw [hstate, measureProb_smul, hc, one_pow, one_mul, measureProb_hadamard_tPlus_zero]
-  rcases gottesman_knill_outcome_prob_dyadic hC' x (fun _ => false) with h0 | ⟨r, _, hr⟩
-  · rw [hprob] at h0
-    have hpos : (0 : ℝ) < (2 + Real.sqrt 2) / 4 := by positivity
+  rcases gottesman_knill_outcome_prob_dyadic (isOver_append_hadamard hC 0) x (fun _ => false) with
+    h0 | ⟨r, _, hr⟩
+  · have hpos : (0 : ℝ) < (2 + Real.sqrt 2) / 4 := by positivity
     linarith
-  · rw [hprob] at hr
-    exact two_add_sqrt_two_div_four_not_dyadic r hr
+  · exact two_add_sqrt_two_div_four_not_dyadic r (hprob.symm.trans hr)
 
 /-- **Multi-qubit marginal impossibility corollary:** no wire `a` of an `n`-qubit Clifford circuit
 followed by a Hadamard gate can exhibit the `T |+⟩` `X`-basis measurement probability
@@ -887,9 +660,7 @@ theorem tPlus_marginal_not_clifford_preparable {C : Circuit n}
     measureProb ((C ++ [PlacedGate.mk 1 Gate.hadamard (wire1 a)]).run x) (bitOutcome a false) ≠
       (2 + Real.sqrt 2) / 4 := by
   intro hprob
-  have hC' : (C ++ [PlacedGate.mk 1 Gate.hadamard (wire1 a)]).IsOver cliffordGateSet :=
-    isOver_append_hadamard hC a
-  obtain ⟨ops, _, _, hsim⟩ := gottesman_knill_single_qubit_simulation hC'
+  obtain ⟨ops, _, _, hsim⟩ := gottesman_knill_single_qubit_simulation (isOver_append_hadamard hC a)
   have hsim' := hsim x a false
   rcases singleMeasureProb_mem_zero_half_one (applyOps ops (Tableau.initBasis x)) a false with
     h0 | hhalf | h1

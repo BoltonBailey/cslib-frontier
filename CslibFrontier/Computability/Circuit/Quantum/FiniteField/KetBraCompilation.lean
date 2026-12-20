@@ -14,10 +14,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.FiniteField.Specializa
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 public import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -163,13 +160,11 @@ theorem projProb_mem {N : ℕ} {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → s
     {Q : Circuit N}
     (hQ : ∀ g ∈ Q, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
     (x : Fin N → Bool) (O : Finset (Fin N)) (target : Fin N → Bool) :
-    projProb Q x O target ∈ R := by
-  have hM := HasEntriesIn.circuitMatrix hQ
-  rw [projProb]
-  refine sum_mem fun z _ => ?_
-  split_ifs
-  · exact mul_mem (hstar (hM z x)) (hM z x)
-  · exact zero_mem R
+    projProb Q x O target ∈ R :=
+  sum_mem fun z _ => by
+    split_ifs
+    exacts [mul_mem (hstar (HasEntriesIn.circuitMatrix hQ z x)) (HasEntriesIn.circuitMatrix hQ z x),
+      zero_mem R]
 
 /-- Global-phase invariance of `projProb`: if two circuit unitaries differ by a scalar multiple `z`
 (automatically `‖z‖ = 1` by unitarity), they yield identical `projProb` values. -/
@@ -178,19 +173,17 @@ theorem projProb_smul_unit {N : ℕ} {C₁ C₂ : Circuit N} {z : ℂ}
       z • (C₂.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ))
     (x : Fin N → Bool) (O : Finset (Fin N)) (target : Fin N → Bool) :
     projProb C₁ x O target = projProb C₂ x O target := by
-  have hrun : C₁.run x = z • C₂.run x := by
-    ext y
-    simp only [Circuit.run, Circuit.eval_ket_apply, WithLp.ofLp_smul, Pi.smul_apply, h,
-      Matrix.smul_apply, smul_eq_mul]
-  have hz : ‖z‖ = 1 := by
-    have hn := congrArg (‖·‖) hrun
-    rw [Circuit.norm_run, norm_smul, Circuit.norm_run, mul_one] at hn
-    exact hn.symm
-  rw [projProb_eq_sum_norm_sq, projProb_eq_sum_norm_sq]
-  congr 1
+  have hzz : star z * z = 1 := by
+    have h1 : (star (C₁.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ) * C₁.matrix) x x = 1 := by
+      rw [Matrix.mem_unitaryGroup_iff'.mp C₁.matrix.property, Matrix.one_apply_eq]
+    rw [h, star_smul, smul_mul_assoc, mul_smul_comm, smul_smul,
+      Matrix.mem_unitaryGroup_iff'.mp C₂.matrix.property] at h1
+    simpa using h1
+  simp only [projProb, h, Matrix.smul_apply, smul_eq_mul, star_mul]
   refine Finset.sum_congr rfl fun y _ => ?_
   split_ifs
-  · rw [hrun, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, norm_mul, hz, one_mul]
+  · linear_combination
+      (star ((C₂.matrix : Matrix _ _ ℂ) y x) * (C₂.matrix : Matrix _ _ ℂ) y x) * hzz
   · rfl
 
 /-- Padding an `n`-bit input `x` with `m` zero-initialized ancilla qubits `|x, 0^m⟩`. -/
@@ -216,6 +209,10 @@ theorem multiQubitCount_mapWires {p N : ℕ} (e : Fin p ↪ Fin N)
   rw [multiQubitCount_eq, multiQubitCount_eq, Circuit.mapWires, List.countP_map]
   rfl
 
+private lemma multiQubitCount_cons {N : ℕ} (g : PlacedGate N) (C : Circuit N) :
+    multiQubitCount (g :: C) = multiQubitCount C + if 2 ≤ g.arity then 1 else 0 := by
+  simp only [multiQubitCount, List.countP_cons, decide_eq_true_eq]
+
 /-- Set of all qubits touched by at least one multi-qubit (`arity ≥ 2`) gate. -/
 @[expose] def multiQubitWires {N : ℕ} : Circuit N → Finset (Fin N)
   | [] => ∅
@@ -228,46 +225,30 @@ theorem mem_multiQubitWires_iff {N : ℕ} {Q : Circuit N} {q : Fin N} :
   | nil => simp [multiQubitWires]
   | cons g C ih =>
     simp only [multiQubitWires, List.mem_cons]
-    by_cases h2 : 2 ≤ g.arity
-    · simp only [h2, ↓reduceIte, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and, ih]
-      constructor
-      · rintro (⟨i, hi⟩ | ⟨g', hg', h2', hi'⟩)
-        · exact ⟨g, Or.inl rfl, h2, i, hi⟩
-        · exact ⟨g', Or.inr hg', h2', hi'⟩
-      · rintro ⟨g', rfl | hg', h2', hi'⟩
-        · exact Or.inl hi'
-        · exact Or.inr ⟨g', hg', h2', hi'⟩
-    · simp only [h2, ↓reduceIte, ih]
-      constructor
-      · rintro ⟨g', hg', h2', hi'⟩
-        exact ⟨g', Or.inr hg', h2', hi'⟩
-      · rintro ⟨g', rfl | hg', h2', hi'⟩
-        · exact absurd h2' h2
-        · exact ⟨g', hg', h2', hi'⟩
+    split_ifs with h2
+    · simp only [Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and, ih]
+      exact ⟨fun h => h.elim (fun ⟨i, hi⟩ => ⟨g, Or.inl rfl, h2, i, hi⟩)
+          (fun ⟨g', hg', h'⟩ => ⟨g', Or.inr hg', h'⟩),
+        fun ⟨g', hg', h2', hi⟩ => hg'.elim (· ▸ Or.inl hi) (fun hc => Or.inr ⟨g', hc, h2', hi⟩)⟩
+    · simp only [ih]
+      exact ⟨fun ⟨g', hg', h'⟩ => ⟨g', Or.inr hg', h'⟩,
+        fun ⟨g', hg', h2', hi⟩ =>
+          hg'.elim (fun h => absurd (h ▸ h2') h2) (fun hc => ⟨g', hc, h2', hi⟩)⟩
 
 theorem card_multiQubitWires_le {N r : ℕ} {Q : Circuit N} (hr : ∀ g ∈ Q, g.arity ≤ r) :
     (multiQubitWires Q).card ≤ r * multiQubitCount Q := by
   induction Q with
   | nil => simp [multiQubitWires, multiQubitCount]
   | cons g C ih =>
-    have hC := ih fun g' hg' => hr g' (List.mem_cons_of_mem _ hg')
+    have hC := ih fun _ hg' => hr _ (List.mem_cons_of_mem _ hg')
     have hg : g.arity ≤ r := hr g (List.mem_cons_self ..)
-    by_cases h2 : 2 ≤ g.arity
-    · have hcnt : multiQubitCount (g :: C) = multiQubitCount C + 1 := by
-        simp [multiQubitCount, h2]
-      rw [multiQubitWires, ite_eq_left h2, hcnt]
-      have himg : (Finset.univ.image g.wires).card ≤ r := by
-        calc
-          (Finset.univ.image g.wires).card ≤ (Finset.univ : Finset (Fin g.arity)).card :=
-            Finset.card_image_le
-          _ = g.arity := by simp
-          _ ≤ r := hg
+    rw [multiQubitWires, multiQubitCount_cons]
+    split_ifs with h2
+    · have himg : (Finset.univ.image g.wires).card ≤ r :=
+        Finset.card_image_le.trans (by simpa using hg)
       have hunion := Finset.card_union_le (Finset.univ.image g.wires) (multiQubitWires C)
       linarith
-    · have hcnt : multiQubitCount (g :: C) = multiQubitCount C := by
-        simp [multiQubitCount, h2]
-      rw [multiQubitWires, ite_eq_right h2, hcnt]
-      exact hC
+    · simpa using hC
 
 /-- The active qubits of a circuit `Q` with measured/projected qubits `O`: all qubits touched by
 multi-qubit gates together with `O`. -/
@@ -294,28 +275,16 @@ theorem card_activeWires_le {N r : ℕ} {Q : Circuit N} (O : Finset (Fin N))
 theorem isActiveGate_eq {N : ℕ} (A : Finset (Fin N)) (g : PlacedGate N) :
     isActiveGate A g = decide (1 ≤ g.arity ∧ ∀ i, g.wires i ∈ A) := by rfl
 
-private lemma filter_active_inactive_disjoint {N : ℕ} {A : Finset (Fin N)} {Q : Circuit N}
-    (hmulti : multiQubitWires Q ⊆ A) {g₁ g₂ : PlacedGate N}
-    (hg₁ : g₁ ∈ Q.filter (isActiveGate A)) (hg₂ : g₂ ∈ Q.filter (fun g => !isActiveGate A g)) :
-    ∀ i j, g₁.wires i ≠ g₂.wires j := by
-  intro i j hij
-  rw [List.mem_filter] at hg₁ hg₂
-  have h1 : 1 ≤ g₁.arity ∧ ∀ i', g₁.wires i' ∈ A := by
-    simpa only [isActiveGate, decide_eq_true_eq] using hg₁.2
-  have h2 : ¬(1 ≤ g₂.arity ∧ ∀ j', g₂.wires j' ∈ A) := by
-    simpa only [isActiveGate, Bool.not_eq_true', decide_eq_false_iff_not] using hg₂.2
-  by_cases hge2 : 2 ≤ g₂.arity
-  · apply h2
-    refine ⟨by omega, fun j' => hmulti ?_⟩
-    exact mem_multiQubitWires_iff.mpr ⟨g₂, hg₂.1, hge2, j', rfl⟩
-  · have har : g₂.arity = 1 := by
-      have hpos : 0 < g₂.arity := Nat.pos_of_ne_zero (fun h0 => Fin.elim0 (h0 ▸ j))
-      omega
-    apply h2
-    refine ⟨by omega, fun j' => ?_⟩
-    have hjj : j' = j := Fin.ext (by omega)
-    rw [hjj, ← hij]
-    exact h1.2 i
+private lemma inactive_wire_notMem {N : ℕ} {A : Finset (Fin N)} {Q : Circuit N}
+    (hmulti : multiQubitWires Q ⊆ A) {g : PlacedGate N} (hg : g ∈ Q)
+    (hinact : isActiveGate A g = false) (i : Fin g.arity) : g.wires i ∉ A := by
+  intro hiA
+  have hnot : ¬(1 ≤ g.arity ∧ ∀ j, g.wires j ∈ A) := by
+    simpa only [isActiveGate, decide_eq_false_iff_not] using hinact
+  by_cases h2 : 2 ≤ g.arity
+  · exact hnot ⟨by omega, fun j => hmulti (mem_multiQubitWires_iff.mpr ⟨g, hg, h2, j, rfl⟩)⟩
+  · have hpos : 0 < g.arity := Nat.pos_of_ne_zero fun h0 => Fin.elim0 (h0 ▸ i)
+    exact hnot ⟨hpos, fun j => Fin.ext (show (j : ℕ) = i by omega) ▸ hiA⟩
 
 /-- Splitting `Circuit.matrix Q` into its inactive gates followed by its active gates when every
 multi-qubit gate wire lies inside `A`. -/
@@ -326,23 +295,18 @@ theorem circuit_matrix_split_active {N : ℕ} (A : Finset (Fin N)) (Q : Circuit 
   induction Q with
   | nil => simp
   | cons g C ih =>
-    have hmultiC : multiQubitWires C ⊆ A := fun q hq => hmulti <| by
-      rw [mem_multiQubitWires_iff] at hq ⊢
-      obtain ⟨g', hg', h2, hi⟩ := hq
-      exact ⟨g', List.mem_cons_of_mem _ hg', h2, hi⟩
+    have hmultiC : multiQubitWires C ⊆ A := fun _ hq => hmulti <|
+      let ⟨g', hg', h'⟩ := mem_multiQubitWires_iff.mp hq
+      mem_multiQubitWires_iff.mpr ⟨g', List.mem_cons_of_mem _ hg', h'⟩
     rw [Circuit.matrix_cons, ih hmultiC]
     cases ha : isActiveGate A g
     · simp only [List.filter_cons, ha, Bool.not_false, ↓reduceIte, Bool.false_eq_true,
         Circuit.matrix_cons]
       have hcomm : Circuit.matrix (C.filter (isActiveGate A)) * g.matrix =
-          g.matrix * Circuit.matrix (C.filter (isActiveGate A)) := by
-        simpa [Circuit.matrix_cons, Circuit.matrix_nil] using
-          Circuit.matrix_comm_of_disjoint (C₁ := C.filter (isActiveGate A)) (C₂ := [g])
-            fun g' hg' g₂ hg₂ => by
-              simp only [List.mem_singleton] at hg₂; subst hg₂
-              exact filter_active_inactive_disjoint hmulti
-                (by rw [List.mem_filter] at hg' ⊢; exact ⟨List.mem_cons_of_mem _ hg'.1, hg'.2⟩)
-                (by rw [List.mem_filter]; exact ⟨List.mem_cons_self .., by simp [ha]⟩)
+          g.matrix * Circuit.matrix (C.filter (isActiveGate A)) :=
+        Circuit.matrix_comm_gate_of_disjoint fun g' hg' i j hij =>
+          inactive_wire_notMem hmulti (List.mem_cons_self ..) ha j <|
+            hij ▸ (of_decide_eq_true (List.mem_filter.mp hg').2).2 i
       rw [mul_assoc, hcomm, ← mul_assoc]
     · simp only [List.filter_cons, ha, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
         Circuit.matrix_cons, mul_assoc]
@@ -430,13 +394,9 @@ theorem restrictCircuit_multiQubitCount {N : ℕ} (A : Finset (Fin N)) {Q : Circ
   rw [← multiQubitCount_mapWires (activeEmb A), mapWires_restrictCircuit,
     multiQubitCount, multiQubitCount, List.countP_filter]
   refine List.countP_congr fun g hg => ?_
-  simp only [Bool.and_eq_true, decide_eq_true_iff]
-  constructor
-  · exact fun h => h.1
-  · intro h2
-    refine ⟨h2, ?_⟩
-    rw [isActiveGate, decide_eq_true_iff]
-    exact ⟨by omega, fun i => hmulti (mem_multiQubitWires_iff.mpr ⟨g, hg, h2, i, rfl⟩)⟩
+  simp only [Bool.and_eq_true, decide_eq_true_iff, isActiveGate]
+  exact ⟨And.left, fun h2 => ⟨h2, by omega, fun i =>
+    hmulti (mem_multiQubitWires_iff.mpr ⟨g, hg, h2, i, rfl⟩)⟩⟩
 
 theorem restrictCircuit_hasEntriesIn {N : ℕ} {R : Subring ℂ} (A : Finset (Fin N)) {Q : Circuit N}
     (hQ : ∀ g ∈ Q, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ)) :
@@ -451,40 +411,26 @@ theorem projProb_filter_active {N : ℕ} (Q : Circuit N) (x : Fin N → Bool)
     projProb Q x O target = projProb (Q.filter (isActiveGate A)) x O target := by
   let Q_act : Circuit N := Q.filter (isActiveGate A)
   let Q_inact : Circuit N := Q.filter (fun g => !isActiveGate A g)
-  have hsplit : Circuit.matrix Q = Circuit.matrix Q_inact * Circuit.matrix Q_act :=
-    circuit_matrix_split_active A Q hmulti
-  have hinact_off : ∀ g ∈ Q_inact, ∀ q ∈ O, ∀ i, g.wires i ≠ q := by
-    intro g hg q hq i hi
-    rw [List.mem_filter] at hg
-    have hnot : ¬(1 ≤ g.arity ∧ ∀ i', g.wires i' ∈ A) := by
-      simpa only [isActiveGate, Bool.not_eq_true', decide_eq_false_iff_not] using hg.2
-    by_cases h2 : 2 ≤ g.arity
-    · exact hnot ⟨by omega, fun i' => hmulti (mem_multiQubitWires_iff.mpr ⟨g, hg.1, h2, i', rfl⟩)⟩
-    · have har : g.arity = 1 := by
-        have hpos : 0 < g.arity := Nat.pos_of_ne_zero (fun h0 => Fin.elim0 (h0 ▸ i))
-        omega
-      refine hnot ⟨by omega, fun i' => ?_⟩
-      have hii : i' = i := Fin.ext (by omega)
-      rw [hii, hi]
-      exact hOA hq
   have hinact_agree : ∀ z v : Fin N → Bool,
       (Circuit.matrix Q_inact : Matrix (Fin N → Bool) (Fin N → Bool) ℂ) z v ≠ 0 →
-      ((∀ q ∈ O, z q = target q) ↔ (∀ q ∈ O, v q = target q)) := by
-    intro z v hzv
+      ((∀ q ∈ O, z q = target q) ↔ (∀ q ∈ O, v q = target q)) := fun z v hzv => by
     have heq : ∀ q ∈ O, z q = v q := fun q hq => by
       by_contra hne
-      exact hzv (Circuit.matrix_eq_zero_of_ne (fun g hg i => hinact_off g hg q hq i) hne)
-    exact ⟨fun h q hq => (heq q hq) ▸ h q hq, fun h q hq => (heq q hq).symm ▸ h q hq⟩
-  have hproj_norm : ∀ (C : Circuit N),
+      exact hzv (Circuit.matrix_eq_zero_of_ne (fun g hg i hi =>
+        inactive_wire_notMem hmulti (List.mem_filter.mp hg).1
+          (by simpa using (List.mem_filter.mp hg).2) i (hi ▸ hOA hq)) hne)
+    exact ⟨fun h q hq => heq q hq ▸ h q hq, fun h q hq => (heq q hq).symm ▸ h q hq⟩
+  have hproj_norm (C : Circuit N) :
       projProb C x O target =
-        ((‖projOutcomes (fun z => ∀ q ∈ O, z q = target q) (C.run x)‖ ^ 2 : ℝ) : ℂ) := fun C => by
+        ((‖projOutcomes (fun z => ∀ q ∈ O, z q = target q) (C.run x)‖ ^ 2 : ℝ) : ℂ) := by
     rw [projProb_eq_sum_norm_sq, EuclideanSpace.norm_sq_eq]
     congr 1
     refine Finset.sum_congr rfl fun z _ => ?_
     simp only [projOutcomes_apply]
     split_ifs <;> simp
   have hrun : Q.run x = Q_inact.eval (Q_act.run x) := by
-    simp only [Circuit.run, Circuit.eval, hsplit, unitaryEquiv_mul]
+    simp only [Circuit.run, Circuit.eval, circuit_matrix_split_active A Q hmulti, unitaryEquiv_mul,
+      Q_inact, Q_act]
   rw [hproj_norm Q, hproj_norm Q_act, hrun, ← Circuit.eval_projOutcomes _ hinact_agree,
     Circuit.norm_eval]
 
@@ -498,47 +444,24 @@ theorem projProb_restrictCircuit {N : ℕ} (Q : Circuit N) (x : Fin N → Bool)
       projProb (restrictCircuit A Q) (x ∘ activeEmb A)
         (Finset.univ.filter fun i : Fin A.card => activeEmb A i ∈ O)
         (target ∘ activeEmb A) := by
-  rw [projProb_filter_active Q x O A target hOA hmulti, projProb, projProb]
-  rw [← mapWires_restrictCircuit A Q]
-  have hterm : ∀ z : Fin N → Bool,
-      (if ∀ q ∈ O, z q = target q then
-        star ((Circuit.matrix (Circuit.mapWires (activeEmb A) (restrictCircuit A Q)) :
-          Matrix (Fin N → Bool) (Fin N → Bool) ℂ) z x) *
-        (Circuit.matrix (Circuit.mapWires (activeEmb A) (restrictCircuit A Q)) :
-          Matrix (Fin N → Bool) (Fin N → Bool) ℂ) z x
-      else 0) =
-      if AgreeOff (activeEmb A) z x then
-        (if ∀ i ∈ Finset.univ.filter (fun i : Fin A.card => activeEmb A i ∈ O),
-            (z ∘ activeEmb A) i = (target ∘ activeEmb A) i then
-          star ((Circuit.matrix (restrictCircuit A Q) :
-            Matrix (Fin A.card → Bool) (Fin A.card → Bool) ℂ)
-              (z ∘ activeEmb A) (x ∘ activeEmb A)) *
-          (Circuit.matrix (restrictCircuit A Q) :
-            Matrix (Fin A.card → Bool) (Fin A.card → Bool) ℂ)
-              (z ∘ activeEmb A) (x ∘ activeEmb A)
-        else 0)
-      else 0 := fun z => by
-    rw [Circuit.matrix_mapWires]
-    have hOiff : (∀ q ∈ O, z q = target q) ↔
-        ∀ i ∈ Finset.univ.filter (fun i : Fin A.card => activeEmb A i ∈ O),
-          (z ∘ activeEmb A) i = (target ∘ activeEmb A) i := by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply]
-      constructor
-      · intro h i hi; exact h _ hi
-      · intro h q hq
-        obtain ⟨i, rfl⟩ := exists_activeEmb_eq A (hOA hq)
-        exact h i hq
-    rw [if_congr hOiff rfl rfl]
-    split_ifs <;> simp
-  simp_rw [hterm]
-  exact sum_agreeOff_comp (R := ℂ) (activeEmb A) x (fun z =>
-    if ∀ q ∈ Finset.univ.filter (fun i : Fin A.card => activeEmb A i ∈ O),
-        z q = (target ∘ activeEmb A) q then
-      star ((Circuit.matrix (restrictCircuit A Q) :
-        Matrix (Fin A.card → Bool) (Fin A.card → Bool) ℂ) z (x ∘ activeEmb A)) *
-      (Circuit.matrix (restrictCircuit A Q) :
-        Matrix (Fin A.card → Bool) (Fin A.card → Bool) ℂ) z (x ∘ activeEmb A)
-    else 0)
+  let O' : Finset (Fin A.card) := Finset.univ.filter fun i => activeEmb A i ∈ O
+  let f : (Fin A.card → Bool) → ℂ := fun z =>
+    if ∀ i ∈ O', z i = (target ∘ activeEmb A) i then
+      star ((Circuit.matrix (restrictCircuit A Q) : Matrix _ _ ℂ) z (x ∘ activeEmb A)) *
+        (Circuit.matrix (restrictCircuit A Q) : Matrix _ _ ℂ) z (x ∘ activeEmb A)
+    else 0
+  rw [projProb_filter_active Q x O A target hOA hmulti, projProb, projProb,
+    ← mapWires_restrictCircuit A Q]
+  refine (Finset.sum_congr rfl fun z _ => ?_).trans (sum_agreeOff_comp (R := ℂ) (activeEmb A) x f)
+  have hOiff :
+      (∀ q ∈ O, z q = target q) ↔ ∀ i ∈ O', (z ∘ activeEmb A) i = (target ∘ activeEmb A) i := by
+    simp only [O', Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply]
+    refine ⟨fun h i hi => h _ hi, fun h q hq => ?_⟩
+    obtain ⟨i, rfl⟩ := exists_activeEmb_eq A (hOA hq)
+    exact h i hq
+  rw [Circuit.matrix_mapWires, if_congr hOiff rfl rfl]
+  dsimp only [f]
+  split_ifs <;> simp
 
 /-! ### 1-qubit gate fusion -/
 
@@ -551,13 +474,11 @@ private lemma hasEntriesIn_singleLayer {d : ℕ} {R : Subring ℂ} {V : Fin d �
 private lemma placed_oneQubit_mul_singleLayer {k : ℕ} (q : Fin k) (U : Gate 1)
     (w : Fin 1 ↪ Fin k) (hw : w 0 = q) (buf : Fin k → Gate 1) :
     place w U * singleLayer buf = singleLayer (Function.update buf q (U * buf q)) := by
-  have hU : U = singleLayer (fun _ : Fin 1 => U) := by
-    apply Subtype.ext
+  have hU : U = singleLayer (fun _ : Fin 1 => U) := Subtype.ext <| by
     ext y x
-    rw [singleLayer_apply, Fin.prod_univ_one]
-    have hy : (fun _ : Fin 1 => y 0) = y := funext fun i => by rw [Fin.eq_zero i]
-    have hx : (fun _ : Fin 1 => x 0) = x := funext fun i => by rw [Fin.eq_zero i]
-    rw [hy, hx]
+    rw [singleLayer_apply, Fin.prod_univ_one,
+      show (fun _ : Fin 1 => y 0) = y from funext fun i => by rw [Fin.eq_zero i],
+      show (fun _ : Fin 1 => x 0) = x from funext fun i => by rw [Fin.eq_zero i]]
   conv_lhs => rw [hU]
   rw [place_singleLayer, singleLayer_mul]
   congr 1
@@ -581,8 +502,8 @@ private lemma placed_multiQubit_mul_singleLayer {k d : ℕ} (U : Gate d) (w : Fi
     funext q
     by_cases hq : ∃ i, w i = q
     · obtain ⟨i, rfl⟩ := hq
-      have hex : ∃ j, w j = w i := ⟨i, rfl⟩
-      simp only [buf_off, ite_eq_left hex, w.injective.extend_apply, one_mul]
+      simp only [buf_off, ite_eq_left (show ∃ j, w j = w i from ⟨i, rfl⟩),
+        w.injective.extend_apply, one_mul]
     · simp only [buf_off, ite_eq_right hq, Function.extend_apply' _ _ _ hq, mul_one]
   have hcomm : place w U * singleLayer buf_off = singleLayer buf_off * place w U := by
     let L : List (Fin k) := (List.finRange k).filter fun q => decide (¬∃ i, w i = q)
@@ -593,10 +514,9 @@ private lemma placed_multiQubit_mul_singleLayer {k d : ℕ} (U : Gate d) (w : Fi
       funext q
       by_cases hq : ∃ i, w i = q <;> simp [buf_off, L, hq]
     rw [hL]
-    exact (Circuit.matrix_comm_gate_of_disjoint (g := ⟨d, U, w⟩) fun g₁ hg₁ i j => by
+    exact (Circuit.matrix_comm_gate_of_disjoint (g := ⟨d, U, w⟩) fun g₁ hg₁ i j h => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hg₁
-      have hnq : ¬∃ a, w a = q := by simpa [L] using hq
-      exact fun h => hnq ⟨j, by simpa using h.symm⟩).symm
+      exact (by simpa [L] using hq : ¬∃ a, w a = q) ⟨j, by simpa using h.symm⟩).symm
   rw [hsplit, ← mul_assoc, hcomm, mul_assoc, ← map_mul]
 
 /-- Recursive buffer-carrying pass for `fuseOneQubit`. -/
@@ -620,22 +540,13 @@ theorem fuseOneQubit_nil (k : ℕ) :
 private lemma fuseLoop_multiQubitCount {k : ℕ} (buf : Fin k → Gate 1) (C : Circuit k) :
     multiQubitCount (fuseLoop buf C) = multiQubitCount C := by
   induction C generalizing buf with
-  | nil =>
-    rw [fuseLoop, multiQubitCount_eq, singleLayerCircuit_eq, List.countP_map,
-      multiQubitCount_eq, List.countP_nil, List.countP_eq_zero]
-    intro q _
-    simp
+  | nil => simp [fuseLoop, multiQubitCount, singleLayerCircuit_eq]
   | cons g tail ih =>
     rcases g with ⟨arity, U, w⟩
     match arity with
-    | 0 => simpa [fuseLoop, multiQubitCount_eq] using ih buf
-    | 1 =>
-      simpa [fuseLoop, multiQubitCount_eq] using
-        ih (Function.update buf (w 0) (U * buf (w 0)))
-    | d + 2 =>
-      have h2 : 2 ≤ d + 2 := by omega
-      simpa [fuseLoop, multiQubitCount_eq, h2] using
-        ih (fun q => if ∃ i, w i = q then 1 else buf q)
+    | 0 => simpa [fuseLoop, multiQubitCount_cons] using ih buf
+    | 1 => simpa [fuseLoop, multiQubitCount_cons] using ih _
+    | d + 2 => simpa [fuseLoop, multiQubitCount_cons] using ih _
 
 /-- 1-qubit gate fusion preserves `multiQubitCount` without requiring `1 ≤ g.arity`. -/
 theorem multiQubitCount_fuseOneQubit {k : ℕ} (C : Circuit k) :
@@ -645,18 +556,14 @@ theorem multiQubitCount_fuseOneQubit {k : ℕ} (C : Circuit k) :
 private lemma fuseLoop_matrix {k : ℕ} (buf : Fin k → Gate 1) (C : Circuit k) :
     (fuseLoop buf C).matrix = Circuit.matrix C * singleLayer buf := by
   induction C generalizing buf with
-  | nil =>
-    rw [fuseLoop, ← singleLayer_eq_matrix, Circuit.matrix_nil, one_mul]
+  | nil => rw [fuseLoop, ← singleLayer_eq_matrix, Circuit.matrix_nil, one_mul]
   | cons g tail ih =>
     rcases g with ⟨arity, U, w⟩
     match arity with
-    | 0 =>
-      simp only [fuseLoop, Circuit.matrix_cons, PlacedGate.matrix]
-      rw [ih, mul_assoc, ← placed_multiQubit_mul_singleLayer, ← mul_assoc]
     | 1 =>
       simp only [fuseLoop, Circuit.matrix_cons, PlacedGate.matrix]
       rw [ih, ← placed_oneQubit_mul_singleLayer (w 0) U w rfl, mul_assoc]
-    | d + 2 =>
+    | 0 | d + 2 =>
       simp only [fuseLoop, Circuit.matrix_cons, PlacedGate.matrix]
       rw [ih, mul_assoc, ← placed_multiQubit_mul_singleLayer, ← mul_assoc]
 
@@ -671,21 +578,17 @@ private lemma fuseLoop_length {k : ℕ} (buf : Fin k → Gate 1) {C : Circuit k}
   induction C generalizing buf with
   | nil => simp [fuseLoop, multiQubitCount]
   | cons g tail ih =>
-    have htail : ∀ g' ∈ tail, 1 ≤ g'.arity := fun g' hg' => hpos g' (List.mem_cons_of_mem _ hg')
+    have htail := fun g' hg' => hpos g' (List.mem_cons_of_mem _ hg')
     have hg : 1 ≤ g.arity := hpos g (List.mem_cons_self ..)
     rcases g with ⟨arity, U, w⟩
-    dsimp only at hg
     match arity with
-    | 0 => omega
+    | 0 => exact absurd hg (by simp)
     | 1 =>
-      have hcnt : multiQubitCount (⟨1, U, w⟩ :: tail) = multiQubitCount tail := by
-        simp [multiQubitCount]
-      rw [fuseLoop, hcnt, ih _ htail]
+      rw [fuseLoop, multiQubitCount_cons, ih _ htail]
+      rfl
     | d + 2 =>
-      have hcnt : multiQubitCount (⟨d + 2, U, w⟩ :: tail) = multiQubitCount tail + 1 := by
-        have h2 : 2 ≤ d + 2 := by omega
-        simp [multiQubitCount, h2]
-      simp only [fuseLoop, List.length_cons, hcnt, ih _ htail]
+      simp only [fuseLoop, List.length_cons, multiQubitCount_cons, ih _ htail,
+        show 2 ≤ d + 2 by omega, ↓reduceIte]
       omega
 
 /-- Fused circuit gate count is `s₂ + k`, completely independent of the number of 1-qubit gates. -/
@@ -693,68 +596,70 @@ theorem fuseOneQubit_length {k : ℕ} {C : Circuit k} (hpos : ∀ g ∈ C, 1 ≤
     (fuseOneQubit C).length = multiQubitCount C + k :=
   fuseLoop_length (fun _ => 1) hpos
 
-private lemma fuseLoop_arity_le {k r : ℕ} (hr1 : 1 ≤ r) (buf : Fin k → Gate 1) {C : Circuit k}
-    (hr : ∀ g ∈ C, g.arity ≤ r) :
-    ∀ g ∈ fuseLoop buf C, g.arity ≤ r := by
+private lemma fuseLoop_invariant {k : ℕ}
+    (P1 : Gate 1 → Prop) (P : PlacedGate k → Prop)
+    (h1 : P1 1)
+    (hmul1 : ∀ (U V : Gate 1) (w : Fin 1 ↪ Fin k), P ⟨1, U, w⟩ → P1 V → P1 (U * V))
+    (hsing : ∀ q (V : Gate 1), P1 V → P ⟨1, V, singleWireEmb q⟩)
+    (hfuse : ∀ {d} (U : Gate d) (w : Fin d ↪ Fin k) (W : Fin d → Gate 1),
+      P ⟨d, U, w⟩ → (∀ i, P1 (W i)) → P ⟨d, U * singleLayer W, w⟩)
+    (buf : Fin k → Gate 1) (hbuf : ∀ q, P1 (buf q))
+    {C : Circuit k} (hC : ∀ g ∈ C, P g) :
+    ∀ g ∈ fuseLoop buf C, P g := by
   induction C generalizing buf with
   | nil =>
     intro g hg
-    simp only [fuseLoop, singleLayerCircuit_eq, List.mem_map] at hg
-    obtain ⟨_, _, rfl⟩ := hg
-    exact hr1
+    simp only [fuseLoop, singleLayerCircuit_eq] at hg
+    obtain ⟨q, _, rfl⟩ := List.mem_map.mp hg
+    exact hsing q _ (hbuf q)
   | cons g tail ih =>
-    have htail := fun g' hg' => hr g' (List.mem_cons_of_mem _ hg')
-    have hg : g.arity ≤ r := hr g (List.mem_cons_self ..)
+    have htail := fun g' hg' => hC g' (List.mem_cons_of_mem _ hg')
+    have hg := hC g (List.mem_cons_self ..)
     rcases g with ⟨arity, U, w⟩
-    dsimp only at hg
     match arity with
-    | 0 =>
+    | 1 =>
+      refine ih _ (fun q => ?_) htail
+      by_cases hq : q = w 0
+      · subst hq
+        rw [Function.update_self]
+        exact hmul1 U (buf (w 0)) w hg (hbuf _)
+      · rw [Function.update_of_ne hq]
+        exact hbuf q
+    | 0 | d + 2 =>
       intro g' hg'
-      simp only [fuseLoop, List.mem_cons] at hg'
-      rcases hg' with rfl | hmem
-      · exact hg
-      · exact ih _ htail g' hmem
-    | 1 => exact ih _ htail
-    | d + 2 =>
-      intro g' hg'
-      simp only [fuseLoop, List.mem_cons] at hg'
-      rcases hg' with rfl | hmem
-      · exact hg
-      · exact ih _ htail g' hmem
+      rcases List.mem_cons.mp hg' with rfl | hmem
+      · exact hfuse U w _ hg fun i => hbuf (w i)
+      · refine ih _ (fun q => ?_) htail g' hmem
+        split_ifs
+        exacts [h1, hbuf q]
 
 theorem fuseOneQubit_arity_le {k r : ℕ} (hr1 : 1 ≤ r) {C : Circuit k}
     (hr : ∀ g ∈ C, g.arity ≤ r) :
     ∀ g ∈ fuseOneQubit C, g.arity ≤ r :=
-  fuseLoop_arity_le hr1 (fun _ => 1) hr
+  fuseLoop_invariant (fun _ => True) (fun g => g.arity ≤ r) trivial
+    (fun _ _ _ _ _ => trivial) (fun _ _ _ => hr1) (fun _ _ _ h _ => h)
+    (fun _ => 1) (fun _ => trivial) hr
 
 private lemma fuseLoop_sum_arity_le {k r : ℕ} (buf : Fin k → Gate 1) {C : Circuit k}
     (hr : ∀ g ∈ C, g.arity ≤ r) :
     ((fuseLoop buf C).map PlacedGate.arity).sum ≤ r * multiQubitCount C + k := by
   induction C generalizing buf with
-  | nil =>
-    simp [fuseLoop, singleLayerCircuit_eq, multiQubitCount, Function.comp_def]
+  | nil => simp [fuseLoop, singleLayerCircuit_eq, multiQubitCount, Function.comp_def]
   | cons g tail ih =>
-    have htail_r := fun g' hg' => hr g' (List.mem_cons_of_mem _ hg')
-    have hg_r : g.arity ≤ r := hr g (List.mem_cons_self ..)
+    have htail := fun g' hg' => hr g' (List.mem_cons_of_mem _ hg')
+    have hg : g.arity ≤ r := hr g (List.mem_cons_self ..)
     rcases g with ⟨arity, U, w⟩
-    dsimp only at hg_r
     match arity with
     | 0 =>
-      have hcnt : multiQubitCount (⟨0, U, w⟩ :: tail) = multiQubitCount tail := by
-        simp [multiQubitCount]
-      simp only [fuseLoop, hcnt, List.map_cons, List.sum_cons, zero_add]
-      exact ih _ htail_r
+      simp only [fuseLoop, multiQubitCount_cons, List.map_cons, List.sum_cons, zero_add]
+      simpa using ih _ htail
     | 1 =>
-      have hcnt : multiQubitCount (⟨1, U, w⟩ :: tail) = multiQubitCount tail := by
-        simp [multiQubitCount]
-      rw [fuseLoop, hcnt]
-      exact ih _ htail_r
+      simp only [fuseLoop, multiQubitCount_cons]
+      simpa using ih _ htail
     | d + 2 =>
-      have hcnt : multiQubitCount (⟨d + 2, U, w⟩ :: tail) = multiQubitCount tail + 1 := by
-        have h2 : 2 ≤ d + 2 := by omega
-        simp [multiQubitCount, h2]
-      simp only [fuseLoop, hcnt, List.map_cons, List.sum_cons]
-      have hih := ih (fun q => if ∃ i, w i = q then 1 else buf q) htail_r
+      simp only [fuseLoop, multiQubitCount_cons, List.map_cons, List.sum_cons,
+        show 2 ≤ d + 2 by omega, ↓reduceIte]
+      have hih := ih (fun q => if ∃ i, w i = q then 1 else buf q) htail
       linarith
 
 theorem fuseOneQubit_sum_arity_le {k r : ℕ} {C : Circuit k}
@@ -762,55 +667,16 @@ theorem fuseOneQubit_sum_arity_le {k r : ℕ} {C : Circuit k}
     ((fuseOneQubit C).map PlacedGate.arity).sum ≤ r * multiQubitCount C + k :=
   fuseLoop_sum_arity_le (fun _ => 1) hr
 
-private lemma fuseLoop_hasEntriesIn {k : ℕ} {R : Subring ℂ} (buf : Fin k → Gate 1)
-    (hbuf : ∀ q, HasEntriesIn R (buf q : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ))
-    {C : Circuit k}
-    (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ)) :
-    ∀ g ∈ fuseLoop buf C,
-      HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) := by
-  induction C generalizing buf with
-  | nil =>
-    intro g hg
-    simp only [fuseLoop, singleLayerCircuit_eq, List.mem_map] at hg
-    obtain ⟨q, _, rfl⟩ := hg
-    exact hbuf q
-  | cons g tail ih =>
-    have htail := fun g' hg' => hC g' (List.mem_cons_of_mem _ hg')
-    have hg := hC g (List.mem_cons_self ..)
-    rcases g with ⟨arity, U, w⟩
-    match arity with
-    | 0 =>
-      intro g' hg'
-      simp only [fuseLoop, List.mem_cons] at hg'
-      rcases hg' with rfl | hmem
-      · exact hg.mul (hasEntriesIn_singleLayer fun i => hbuf (w i))
-      · refine ih _ (fun q => ?_) htail g' hmem
-        split_ifs
-        · exact HasEntriesIn.one R
-        · exact hbuf q
-    | 1 =>
-      refine ih _ (fun q => ?_) htail
-      by_cases hq : q = w 0
-      · subst hq
-        rw [Function.update_self]
-        exact hg.mul (hbuf (w 0))
-      · rw [Function.update_of_ne hq]
-        exact hbuf q
-    | d + 2 =>
-      intro g' hg'
-      simp only [fuseLoop, List.mem_cons] at hg'
-      rcases hg' with rfl | hmem
-      · exact hg.mul (hasEntriesIn_singleLayer fun i => hbuf (w i))
-      · refine ih _ (fun q => ?_) htail g' hmem
-        split_ifs
-        · exact HasEntriesIn.one R
-        · exact hbuf q
-
 theorem fuseOneQubit_hasEntriesIn {k : ℕ} {R : Subring ℂ} {C : Circuit k}
     (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ)) :
     ∀ g ∈ fuseOneQubit C,
       HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) :=
-  fuseLoop_hasEntriesIn (fun _ => 1) (fun _ => HasEntriesIn.one R) hC
+  fuseLoop_invariant
+    (fun V => HasEntriesIn R (V : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ))
+    (fun g => HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    (HasEntriesIn.one R) (fun _ _ _ hU hV => hU.mul hV) (fun _ _ hV => hV)
+    (fun _ _ _ hU hW => hU.mul (hasEntriesIn_singleLayer hW))
+    (fun _ => 1) (fun _ => HasEntriesIn.one R) hC
 
 /-! ### Sparse doubled ket–bra Boolean tensor network -/
 
@@ -880,16 +746,10 @@ theorem card_ketBraEdge {k : ℕ} (C : Circuit k) :
 private lemma wirePort_eq_some_iff {k : ℕ} (g : PlacedGate k) (q : Fin k) (i : Fin g.arity) :
     wirePort g q = some i ↔ g.wires i = q := by
   unfold wirePort
-  constructor
-  · intro h
-    by_cases hex : ∃ j, g.wires j = q
-    · obtain ⟨j, rfl⟩ := hex
-      rw [g.wires.injective.extend_apply] at h
-      exact congrArg g.wires (Option.some.inj h).symm
-    · rw [Function.extend_apply' _ _ _ hex] at h
-      cases h
-  · rintro rfl
-    rw [g.wires.injective.extend_apply]
+  by_cases hex : ∃ j, g.wires j = q
+  · obtain ⟨j, rfl⟩ := hex
+    simp [g.wires.injective.extend_apply, g.wires.injective.eq_iff, eq_comm]
+  · simp [Function.extend_apply' _ _ _ hex, show g.wires i ≠ q from fun h => hex ⟨i, h⟩]
 
 /-- Most recent gate index `< bound` acting on qubit `q`, or `none` if none exists. -/
 @[expose] def prevGate {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) : Option (Fin C.length) :=
@@ -956,30 +816,22 @@ private lemma prevGate_nextGate_duality {k : ℕ} (C : Circuit k) (q : Fin k)
     prevGate C q t = some t' ↔
       (∃ i', (C.get t').wires i' = q) ∧ nextGate C q t' = some t := by
   rw [prevGate_eq_some_iff, nextGate_eq_some_iff]
-  constructor
-  · rintro ⟨hlt, ht'q, hmax⟩
-    refine ⟨ht'q, hlt, ht, fun v htv hv => ?_⟩
-    by_contra hltv
-    have hvt : (v : ℕ) < (t : ℕ) := Nat.lt_of_not_le hltv
-    exact not_le_of_gt htv (hmax v hvt hv)
-  · rintro ⟨ht'q, hlt, _, hmin⟩
-    refine ⟨hlt, ht'q, fun u hut hu => ?_⟩
-    by_contra hltu
-    have ht'u : t' < u := lt_of_not_ge hltu
-    exact not_le_of_gt (show u < t from hut) (hmin u ht'u hu)
+  refine ⟨fun ⟨hlt, ht'q, hmax⟩ => ⟨ht'q, hlt, ht, fun v htv hv => by
+      by_contra hltv
+      exact not_le_of_gt htv (hmax v (Nat.lt_of_not_le hltv) hv)⟩,
+    fun ⟨ht'q, hlt, _, hmin⟩ => ⟨hlt, ht'q, fun u hut hu => by
+      by_contra hltu
+      exact not_le_of_gt (show u < t from hut) (hmin u (lt_of_not_ge hltu) hu)⟩⟩
 
 private lemma lastGate_nextGate_none_duality {k : ℕ} (C : Circuit k) (q : Fin k)
     (t' : Fin C.length) :
     prevGate C q C.length = some t' ↔
       (∃ i', (C.get t').wires i' = q) ∧ nextGate C q t' = none := by
   rw [prevGate_eq_some_iff, nextGate_eq_none_iff]
-  constructor
-  · rintro ⟨_, ht'q, hmax⟩
-    exact ⟨ht'q, fun v htv i hi => not_le_of_gt htv (hmax v v.isLt ⟨i, hi⟩)⟩
-  · rintro ⟨ht'q, hnone⟩
-    refine ⟨t'.isLt, ht'q, fun u _ ⟨i, hi⟩ => ?_⟩
-    by_contra hlt
-    exact hnone u (lt_of_not_ge hlt) i hi
+  refine ⟨fun ⟨_, ht'q, hmax⟩ => ⟨ht'q, fun v htv i hi => not_le_of_gt htv (hmax v v.isLt ⟨i, hi⟩)⟩,
+    fun ⟨ht'q, hnone⟩ => ⟨t'.isLt, ht'q, fun u _ ⟨i, hi⟩ => by
+      by_contra hlt
+      exact hnone u (lt_of_not_ge hlt) i hi⟩⟩
 
 /-- Most recent wire-occurrence edge `(gate, port)` on qubit `q` strictly before `bound`. -/
 @[expose] noncomputable def prevOcc {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) :
@@ -997,23 +849,18 @@ private lemma prevOcc_eq_some_iff {k : ℕ} (C : Circuit k) (q : Fin k) (bound :
       prevGate C q bound = some e.1 ∧ (C.get e.1).wires e.2 = q := by
   rcases e with ⟨t', i'⟩
   unfold prevOcc
-  constructor
-  · intro h
-    cases hg : prevGate C q bound with
-    | none => rw [hg] at h; cases h
-    | some u =>
-      rw [hg] at h
-      dsimp only at h
-      cases hp : wirePort (C.get u) q with
-      | none => rw [hp] at h; cases h
-      | some j =>
-        rw [hp] at h
-        cases h
-        exact ⟨rfl, (wirePort_eq_some_iff _ _ _).mp hp⟩
-  · rintro ⟨hg, hw⟩
-    rw [hg]
+  cases hg : prevGate C q bound with
+  | none => simp
+  | some u =>
+    obtain ⟨j, hj⟩ := ((prevGate_eq_some_iff C q bound u).mp hg).2.1
     dsimp only
-    rw [(wirePort_eq_some_iff _ _ _).mpr hw]
+    rw [(wirePort_eq_some_iff _ _ _).mpr hj]
+    simp only [Option.some.injEq, Sigma.mk.inj_iff]
+    refine ⟨?_, ?_⟩
+    · rintro ⟨rfl, hji⟩
+      exact ⟨rfl, eq_of_heq hji ▸ hj⟩
+    · rintro ⟨rfl, hw⟩
+      exact ⟨rfl, heq_of_eq ((C.get u).wires.injective (hj.trans hw.symm))⟩
 
 private lemma prevOcc_eq_none_iff {k : ℕ} (C : Circuit k) (q : Fin k) (bound : ℕ) :
     prevOcc C q bound = none ↔ prevGate C q bound = none := by
@@ -1021,8 +868,7 @@ private lemma prevOcc_eq_none_iff {k : ℕ} (C : Circuit k) (q : Fin k) (bound :
   cases hg : prevGate C q bound with
   | none => simp
   | some u =>
-    have hu : ∃ i, (C.get u).wires i = q := ((prevGate_eq_some_iff C q bound u).mp hg).2.1
-    obtain ⟨i, hi⟩ := hu
+    obtain ⟨i, hi⟩ := ((prevGate_eq_some_iff C q bound u).mp hg).2.1
     dsimp only
     rw [(wirePort_eq_some_iff _ _ _).mpr hi]
     simp
@@ -1116,28 +962,35 @@ private lemma wires_cast {k : ℕ} {g₁ g₂ : PlacedGate k} (h : g₁ = g₂) 
     g₁.wires i = g₂.wires (Fin.cast (congrArg PlacedGate.arity h) i) := by
   subst h; rfl
 
+private lemma append_wires_iff {k : ℕ} (C : Circuit k) (g : PlacedGate k)
+    (u : Fin (C ++ [g]).length) (q : Fin k) :
+    (∃ i, ((C ++ [g]).get u).wires i = q) ↔
+      if h : (u : ℕ) < C.length then ∃ i, (C.get ⟨u, h⟩).wires i = q
+      else ∃ i, g.wires i = q := by
+  split_ifs with h
+  · rw [get_append_left C g u h]
+  · have hlen : (u : ℕ) = C.length := by
+      have hlt : (u : ℕ) < C.length + 1 := by simpa using u.isLt
+      omega
+    rw [get_append_last C g u hlen]
+
 private lemma readWire_append_le {k : ℕ} (C : Circuit k) (g : PlacedGate k)
     (x : Fin k → Bool) (w₀ : KetEdge C → Bool) (b : Fin g.arity → Bool)
     (q : Fin k) {bound : ℕ} (hbound : bound ≤ C.length) :
     readWire (C ++ [g]) x (Sum.elim w₀ b ∘ ketEdgeAppendEquiv C g) q bound =
       readWire C x w₀ q bound := by
-  let w : KetEdge (C ++ [g]) → Bool := Sum.elim w₀ b ∘ ketEdgeAppendEquiv C g
-  change readWire (C ++ [g]) x w q bound = readWire C x w₀ q bound
   unfold readWire
   cases hocc : prevOcc C q bound with
   | none =>
-    have hnone := (prevOcc_eq_none_iff C q bound).mp hocc
-    have hnone' : prevGate (C ++ [g]) q bound = none := by
-      rw [prevGate_eq_none_iff] at hnone ⊢
-      intro u hub i hi
+    have hnone := (prevGate_eq_none_iff C q bound).mp ((prevOcc_eq_none_iff C q bound).mp hocc)
+    rw [(prevOcc_eq_none_iff (C ++ [g]) q bound).mpr <|
+      (prevGate_eq_none_iff _ _ _).mpr fun u hub i hi => by
       have huC : (u : ℕ) < C.length := lt_of_lt_of_le hub hbound
-      have hget : (C ++ [g]).get u = C.get ⟨u, huC⟩ := get_append_left C g u huC
-      rw [wires_cast hget] at hi
-      exact hnone ⟨u, huC⟩ hub _ hi
-    rw [(prevOcc_eq_none_iff (C ++ [g]) q bound).mpr hnone']
+      obtain ⟨j, hj⟩ := (append_wires_iff C g u q).mp ⟨i, hi⟩ |> fun h => by simpa [huC] using h
+      exact hnone ⟨u, huC⟩ hub j hj]
   | some e =>
     obtain ⟨hg, hw⟩ := (prevOcc_eq_some_iff C q bound e).mp hocc
-    obtain ⟨hbt, htq, hmax⟩ := (prevGate_eq_some_iff C q bound e.1).mp hg
+    obtain ⟨hbt, _, hmax⟩ := (prevGate_eq_some_iff C q bound e.1).mp hg
     let e' : KetEdge (C ++ [g]) := (ketEdgeAppendEquiv C g).symm (.inl e)
     have hocc' : prevOcc (C ++ [g]) q bound = some e' := by
       rw [prevOcc_eq_some_iff, prevGate_eq_some_iff]
@@ -1146,21 +999,18 @@ private lemma readWire_append_le {k : ℕ} (C : Circuit k) (g : PlacedGate k)
         rw [wires_cast hget]
         convert hw using 2
         exact Fin.ext rfl
-      refine ⟨⟨hbt, ⟨e'.2, hwe'⟩, fun u hub ⟨i, hi⟩ => ?_⟩, hwe'⟩
+      refine ⟨⟨hbt, ⟨e'.2, hwe'⟩, fun u hub hu => ?_⟩, hwe'⟩
       have huC : (u : ℕ) < C.length := lt_of_lt_of_le hub hbound
-      have hgetu : (C ++ [g]).get u = C.get ⟨u, huC⟩ := get_append_left C g u huC
-      rw [wires_cast hgetu] at hi
-      exact hmax ⟨u, huC⟩ hub ⟨_, hi⟩
+      exact hmax ⟨u, huC⟩ hub (by simpa [huC] using (append_wires_iff C g u q).mp hu)
     rw [hocc']
-    simp [w, e']
+    simp [e']
 
 private lemma ketFinalBits_append {k : ℕ} (C : Circuit k) (g : PlacedGate k)
     (x : Fin k → Bool) (w₀ : KetEdge C → Bool) (b : Fin g.arity → Bool) :
     ketFinalBits (C ++ [g]) x (Sum.elim w₀ b ∘ ketEdgeAppendEquiv C g) =
       glue g.wires b (ketFinalBits C x w₀) := by
-  let w : KetEdge (C ++ [g]) → Bool := Sum.elim w₀ b ∘ ketEdgeAppendEquiv C g
   funext q
-  change readWire (C ++ [g]) x w q (C ++ [g]).length = _
+  change readWire (C ++ [g]) x (Sum.elim w₀ b ∘ ketEdgeAppendEquiv C g) q (C ++ [g]).length = _
   by_cases hq : ∃ i, g.wires i = q
   · obtain ⟨i, rfl⟩ := hq
     rw [glue_apply_emb]
@@ -1172,37 +1022,23 @@ private lemma ketFinalBits_append {k : ℕ} (C : Circuit k) (g : PlacedGate k)
         rw [wires_cast hget]
         congr 1
       refine ⟨⟨e'.1.isLt, ⟨e'.2, hwe'⟩, fun u _ _ => ?_⟩, hwe'⟩
-      have hlen : (u : ℕ) < C.length + 1 := by simpa using u.isLt
-      exact Nat.le_of_lt_succ hlen
+      exact Nat.le_of_lt_succ (by simpa using u.isLt : (u : ℕ) < C.length + 1)
     rw [readWire, hocc]
-    simp [w, e']
-  · rw [glue_of_not g.wires b _ (fun i hi => hq ⟨i, hi⟩)]
-    have hprev_eq : prevOcc (C ++ [g]) q (C ++ [g]).length = prevOcc (C ++ [g]) q C.length := by
-      have hgate : prevGate (C ++ [g]) q (C ++ [g]).length = prevGate (C ++ [g]) q C.length := by
-        unfold prevGate
-        have hset :
-            (Finset.univ.filter fun t : Fin (C ++ [g]).length =>
-              (t : ℕ) < (C ++ [g]).length ∧ ∃ i, ((C ++ [g]).get t).wires i = q) =
-            (Finset.univ.filter fun t : Fin (C ++ [g]).length =>
-              (t : ℕ) < C.length ∧ ∃ i, ((C ++ [g]).get t).wires i = q) := by
-          ext t
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          constructor
-          · rintro ⟨_, i, hi⟩
-            refine ⟨?_, i, hi⟩
-            by_contra hge
-            have hlen : (t : ℕ) = C.length := by
-              have hlt : (t : ℕ) < C.length + 1 := by simpa using t.isLt
-              omega
-            have hget : (C ++ [g]).get t = g := get_append_last C g t hlen
-            rw [wires_cast hget] at hi
-            exact hq ⟨_, hi⟩
-          · rintro ⟨_, hi⟩
-            exact ⟨t.isLt, hi⟩
-        simp only [hset]
-      unfold prevOcc
-      rw [hgate]
-    rw [readWire, hprev_eq]
+    simp [e']
+  · rw [glue_of_not g.wires b _ fun i hi => hq ⟨i, hi⟩]
+    have hset :
+        (Finset.univ.filter fun t : Fin (C ++ [g]).length =>
+          (t : ℕ) < (C ++ [g]).length ∧ ∃ i, ((C ++ [g]).get t).wires i = q) =
+        (Finset.univ.filter fun t : Fin (C ++ [g]).length =>
+          (t : ℕ) < C.length ∧ ∃ i, ((C ++ [g]).get t).wires i = q) := by
+      ext t
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, append_wires_iff]
+      split_ifs with ht
+      · exact ⟨fun ⟨_, h⟩ => ⟨ht, h⟩, fun ⟨_, h⟩ => ⟨t.isLt, h⟩⟩
+      · exact ⟨fun ⟨_, h⟩ => absurd h hq, fun ⟨h, _⟩ => absurd h ht⟩
+    have hgate : prevGate (C ++ [g]) q (C ++ [g]).length = prevGate (C ++ [g]) q C.length := by
+      simp only [prevGate, hset]
+    rw [readWire, prevOcc, hgate, ← prevOcc, ← readWire]
     exact readWire_append_le C g x w₀ b q le_rfl
 
 private lemma ketProd_append {k : ℕ} (C : Circuit k) (g : PlacedGate k)
@@ -1212,24 +1048,13 @@ private lemma ketProd_append {k : ℕ} (C : Circuit k) (g : PlacedGate k)
         b (ketFinalBits C x w₀ ∘ g.wires) *
       ketProd C x w₀ := by
   let w : KetEdge (C ++ [g]) → Bool := Sum.elim w₀ b ∘ ketEdgeAppendEquiv C g
-  change ketProd (C ++ [g]) x w = _
-  rw [ketProd, ketProd]
+  let F : Fin (C ++ [g]).length → ℂ := fun t =>
+    (((C ++ [g]).get t).gate : Matrix _ _ ℂ) (ketOutBits w t) (ketInBits (C ++ [g]) x w t)
   have hlen : (C ++ [g]).length = C.length + 1 := by simp
-  rw [Fintype.prod_equiv (finCongr hlen)
-    (fun t : Fin (C ++ [g]).length =>
-      (((C ++ [g]).get t).gate :
-        Matrix (Fin ((C ++ [g]).get t).arity → Bool) (Fin ((C ++ [g]).get t).arity → Bool) ℂ)
-        (ketOutBits w t) (ketInBits (C ++ [g]) x w t))
-    (fun t : Fin (C.length + 1) =>
-      let t' := (finCongr hlen).symm t
-      (((C ++ [g]).get t').gate :
-        Matrix (Fin ((C ++ [g]).get t').arity → Bool) (Fin ((C ++ [g]).get t').arity → Bool) ℂ)
-        (ketOutBits w t') (ketInBits (C ++ [g]) x w t'))
-    (fun t => by
-      generalize h : (finCongr hlen).symm (finCongr hlen t) = t'
-      rw [Equiv.symm_apply_apply] at h
-      subst h
-      rfl), Fin.prod_univ_castSucc, mul_comm]
+  change (∏ t, F t) = _
+  rw [ketProd, Fintype.prod_equiv (finCongr hlen) F (fun t => F ((finCongr hlen).symm t))
+      (fun t => congrArg F ((finCongr hlen).symm_apply_apply t).symm),
+    Fin.prod_univ_castSucc, mul_comm]
   congr 1
   · let tLast : Fin (C ++ [g]).length := (finCongr hlen).symm (Fin.last C.length)
     have htLast : (tLast : ℕ) = C.length := by simp [tLast]
@@ -1246,15 +1071,10 @@ private lemma ketProd_append {k : ℕ} (C : Circuit k) (g : PlacedGate k)
     have ht' : (t' : ℕ) = (t : ℕ) := by simp [t']
     have hget : (C ++ [g]).get t' = C.get t := get_append_left C g t' (ht' ▸ t.isLt)
     refine gate_eval_cast hget _ _ _ _ (fun i => ?_) (fun i => ?_)
-    · have hcast_heq : ∀ {m n p : ℕ} (h1 : m = n) (h2 : m = p) (j : Fin m),
-          HEq (Fin.cast h1 j) (Fin.cast h2 j) := fun h1 h2 _ => by
-        subst h1; subst h2; rfl
-      simp only [ketOutBits, w, Function.comp_apply, ketEdgeAppendEquiv, Equiv.coe_fn_mk, t',
+    · simp only [ketOutBits, w, Function.comp_apply, ketEdgeAppendEquiv, Equiv.coe_fn_mk, t',
         finCongr_symm, finCongr_apply, Fin.val_cast, Fin.val_castSucc, t.isLt, ↓reduceDIte,
         Sum.elim_inl]
-      exact congrArg w₀ (Sigma.ext (Fin.ext (by simp))
-        (hcast_heq (congrArg PlacedGate.arity (hget.trans (congrArg C.get (Fin.ext (by simp)))))
-          (congrArg PlacedGate.arity hget) i))
+      exact congrArg w₀ (Sigma.ext (Fin.ext rfl) ((Fin.heq_ext_iff rfl).mpr rfl))
     · simp only [ketInBits]
       rw [wires_cast hget, ht']
       exact readWire_append_le C g x w₀ b _ (le_of_lt t.isLt)
@@ -1265,64 +1085,49 @@ private lemma sum_ketProd_eq_matrix {k : ℕ} (C : Circuit k) (x z : Fin k → B
   induction C using List.reverseRecOn generalizing z with
   | nil =>
     let w0 : KetEdge ([] : Circuit k) → Bool := fun e => Fin.elim0 e.1
-    rw [Finset.sum_eq_single w0 (fun w _ hne =>
-      absurd (funext fun e => Fin.elim0 e.1) hne) (fun h => absurd (Finset.mem_univ _) h)]
-    have hfin : ketFinalBits ([] : Circuit k) x w0 = x := by
-      funext q
-      simp [ketFinalBits, readWire, prevOcc, prevGate]
-    have hprod : ketProd ([] : Circuit k) x w0 = 1 := by
-      simp [ketProd]
-    rw [hfin, hprod, Circuit.matrix_nil]
-    change (if x = z then 1 else 0) = (1 : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) z x
-    rw [Matrix.one_apply]
-    exact if_congr eq_comm rfl rfl
+    rw [Finset.sum_eq_single w0 (fun _ _ hne => absurd (funext fun e => Fin.elim0 e.1) hne)
+      (fun h => absurd (Finset.mem_univ _) h)]
+    have hfin : ketFinalBits ([] : Circuit k) x w0 = x :=
+      funext fun q => by simp [ketFinalBits, readWire, prevOcc, prevGate]
+    simp [hfin, ketProd, Matrix.one_apply, eq_comm]
   | append_singleton C g ih =>
     let eqv : (KetEdge (C ++ [g]) → Bool) ≃ (KetEdge C → Bool) × (Fin g.arity → Bool) :=
       (Equiv.arrowCongr (ketEdgeAppendEquiv C g) (Equiv.refl Bool)).trans
         (Equiv.sumArrowEquivProdArrow (KetEdge C) (Fin g.arity) Bool)
+    have hsymm (p : (KetEdge C → Bool) × (Fin g.arity → Bool)) :
+        eqv.symm p = Sum.elim p.1 p.2 ∘ ketEdgeAppendEquiv C g :=
+      (Equiv.symm_apply_eq eqv).mpr <|
+        Prod.ext (funext fun e => by simp [eqv]) (funext fun i => by simp [eqv])
     have hsum := Fintype.sum_equiv eqv.symm
-      (fun p : (KetEdge C → Bool) × (Fin g.arity → Bool) =>
-        if glue g.wires p.2 (ketFinalBits C x p.1) = z then
-          (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ)
-            p.2 (ketFinalBits C x p.1 ∘ g.wires) * ketProd C x p.1
-        else 0)
-      (fun w : KetEdge (C ++ [g]) → Bool =>
-        if ketFinalBits (C ++ [g]) x w = z then ketProd (C ++ [g]) x w else 0)
-      (fun p => by
-        have hsymm : eqv.symm p = Sum.elim p.1 p.2 ∘ ketEdgeAppendEquiv C g := by
-          rw [Equiv.symm_apply_eq]
-          exact Prod.ext (funext fun e => by simp [eqv]) (funext fun i => by simp [eqv])
-        rw [hsymm, ketFinalBits_append, ketProd_append])
-    have hgate : ∀ u : Fin k → Bool,
-        (∑ b : Fin g.arity → Bool,
-          if glue g.wires b u = z then
-            (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) b (u ∘ g.wires)
-          else 0) =
-        (g.matrix : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) z u := fun u => by
+      (fun p => if glue g.wires p.2 (ketFinalBits C x p.1) = z then
+          (g.gate : Matrix _ _ ℂ) p.2 (ketFinalBits C x p.1 ∘ g.wires) * ketProd C x p.1 else 0)
+      (fun w => if ketFinalBits (C ++ [g]) x w = z then ketProd (C ++ [g]) x w else 0)
+      fun p => by rw [hsymm, ketFinalBits_append, ketProd_append]
+    have hgate (u : Fin k → Bool) :
+        (∑ b : Fin g.arity → Bool, if glue g.wires b u = z then
+          (g.gate : Matrix _ _ ℂ) b (u ∘ g.wires) else 0) =
+        (g.matrix : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) z u := by
       rw [PlacedGate.matrix_apply]
-      have hiff : ∀ b : Fin g.arity → Bool,
-          glue g.wires b u = z ↔ AgreeOff g.wires z u ∧ b = z ∘ g.wires := fun b =>
+      have hiff (b : Fin g.arity → Bool) :
+          glue g.wires b u = z ↔ AgreeOff g.wires z u ∧ b = z ∘ g.wires :=
         ⟨fun h => ⟨h ▸ agreeOff_glue g.wires b u, (h ▸ glue_comp g.wires b u).symm⟩,
           fun ⟨ha, hb⟩ => hb ▸ glue_comp_of_agreeOff ha⟩
       simp_rw [hiff]
-      have hagree_iff : (∀ q, (¬∃ i, g.wires i = q) → z q = u q) ↔ AgreeOff g.wires z u := by
-        simp [AgreeOff]
-      rw [if_congr hagree_iff rfl rfl]
-      by_cases hagree : AgreeOff g.wires z u <;> simp [hagree]
+      rw [if_congr (by simp [AgreeOff] : (∀ q, (¬∃ i, g.wires i = q) → z q = u q) ↔
+        AgreeOff g.wires z u) rfl rfl]
+      by_cases ha : AgreeOff g.wires z u <;> simp [ha]
     rw [← hsum, Fintype.sum_prod_type, Circuit.matrix_append, Circuit.matrix_cons,
       Circuit.matrix_nil, one_mul, Submonoid.coe_mul, Matrix.mul_apply]
     simp_rw [← hgate, ← ih, Finset.mul_sum, Finset.sum_mul]
     symm
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun w₀ _ => ?_
-    rw [Finset.sum_eq_single (ketFinalBits C x w₀)]
-    · refine Finset.sum_congr rfl fun b _ => ?_
-      simp only [↓reduceIte]
-      split_ifs <;> simp
-    · intro u _ hne
-      exact Finset.sum_eq_zero fun b _ => by simp [Ne.symm hne]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
+    rw [Finset.sum_eq_single (ketFinalBits C x w₀)
+      (fun u _ hne => Finset.sum_eq_zero fun _ _ => by simp [Ne.symm hne])
+      (fun h => absurd (Finset.mem_univ _) h)]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    simp only [↓reduceIte]
+    split_ifs <;> simp
 
 /-! #### Doubled ket–bra `TensorNetwork` construction -/
 
@@ -1502,16 +1307,13 @@ theorem loopless_ketBraNetwork {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
     {K : Type*} [CommRing K] (π : R →+* K) :
     (ketBraNetwork C x O target hstar hC π).Loopless := by
-  intro e
-  rcases e with e | e <;>
+  rintro (e | e) <;>
   · simp only [ketBraNetwork, ketBraSrc, ketBraTgt]
     cases hn : nextGate C ((C.get e.1).wires e.2) e.1 with
     | none => simp
     | some u =>
-      have hlt : e.1 < u := ((nextGate_eq_some_iff _ _ _ _).mp hn).1
-      intro heq
-      cases heq
-      exact lt_irrefl _ hlt
+      rintro ⟨⟩
+      exact lt_irrefl _ ((nextGate_eq_some_iff _ _ _ _).mp hn).1
 
 private lemma ncard_le_card_of_subset_finset {α : Type*} {s : Set α} {T : Finset α}
     (hsub : s ⊆ (T : Set α)) : s.ncard ≤ T.card :=
@@ -1538,42 +1340,27 @@ private lemma card_incident_ketBra_gate_le {k r : ℕ} (C : Circuit k) (hr : ∀
     (htgt_char : ∀ e, ketBraTgt e = mkV t →
       ∃ e' : KetEdge C, e = mkE e' ∧ nextGate C ((C.get e'.1).wires e'.2) e'.1 = some t) :
     ({e : KetBraEdge C | ketBraSrc e = mkV t ∨ ketBraTgt e = mkV t}).ncard ≤ 2 * r := by
-  let outEdges : Finset (KetBraEdge C) := Finset.univ.image fun i : Fin (C.get t).arity =>
-    mkE ⟨t, i⟩
-  let inEdges : Finset (KetBraEdge C) :=
-    Finset.univ.biUnion fun i : Fin (C.get t).arity =>
-      match prevOcc C ((C.get t).wires i) t with
-      | none => ∅
-      | some e => {mkE e}
+  let outEdges : Finset (KetBraEdge C) := Finset.univ.image fun i => mkE ⟨t, i⟩
+  let inEdges : Finset (KetBraEdge C) := Finset.univ.biUnion fun i =>
+    match prevOcc C ((C.get t).wires i) t with | none => ∅ | some e => {mkE e}
   refine (ncard_le_card_of_subset_finset (T := outEdges ∪ inEdges) ?_).trans ?_
-  · intro e he
-    rw [Finset.coe_union, Set.mem_union]
-    rcases he with hsrc | htgt
-    · obtain ⟨⟨t', i'⟩, rfl, ht'⟩ := hsrc_char e hsrc
-      dsimp only at ht'
-      subst ht'
-      exact Or.inl (Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨i', Finset.mem_univ _, rfl⟩))
+  · rintro e (hsrc | htgt)
+    · obtain ⟨⟨t', i'⟩, rfl, rfl⟩ := hsrc_char e hsrc
+      exact Finset.mem_coe.mpr
+        (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (Finset.mem_univ i')))
     · obtain ⟨e', rfl, hn⟩ := htgt_char e htgt
       obtain ⟨_, ⟨i, hi⟩, _⟩ := (nextGate_eq_some_iff _ _ _ _).mp hn
-      have hpg : prevGate C ((C.get t).wires i) t = some e'.1 :=
-        (prevGate_nextGate_duality C ((C.get t).wires i) t e'.1 ⟨i, rfl⟩).mpr
-          ⟨⟨e'.2, hi.symm⟩, by rw [hi]; exact hn⟩
-      have hocc : prevOcc C ((C.get t).wires i) t = some e' :=
-        (prevOcc_eq_some_iff _ _ _ _).mpr ⟨hpg, hi.symm⟩
-      right
-      simp only [Finset.mem_coe, inEdges, Finset.mem_biUnion, Finset.mem_univ, true_and]
-      exact ⟨i, by rw [hocc]; simp⟩
+      have hpg := (prevGate_nextGate_duality C ((C.get t).wires i) t e'.1 ⟨i, rfl⟩).mpr
+        ⟨⟨e'.2, hi.symm⟩, hi ▸ hn⟩
+      have hocc := (prevOcc_eq_some_iff _ _ _ _).mpr ⟨hpg, hi.symm⟩
+      exact Finset.mem_coe.mpr (Finset.mem_union_right _
+        (Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ _, by
+          rw [hocc]
+          simp⟩))
   · have hout : outEdges.card ≤ (C.get t).arity := Finset.card_image_le.trans (by simp)
-    have hin : inEdges.card ≤ (C.get t).arity := by
-      calc
-        inEdges.card ≤ ∑ i : Fin (C.get t).arity,
-            (match prevOcc C ((C.get t).wires i) t with
-              | none => (∅ : Finset (KetBraEdge C))
-              | some e => {mkE e}).card := Finset.card_biUnion_le
-        _ ≤ ∑ _i : Fin (C.get t).arity, 1 := by
-            refine Finset.sum_le_sum fun i _ => ?_
-            cases prevOcc C ((C.get t).wires i) t <;> simp
-        _ = (C.get t).arity := by simp
+    have hin : inEdges.card ≤ (C.get t).arity :=
+      Finset.card_biUnion_le.trans <| (Finset.sum_le_sum (g := fun _ => 1) fun i _ => by
+        cases prevOcc C ((C.get t).wires i) t <;> simp).trans (by simp)
     have har : (C.get t).arity ≤ r := hr (C.get t) (List.get_mem C t)
     exact (Finset.card_union_le _ _).trans (by omega)
 
@@ -1586,28 +1373,17 @@ theorem maxDegreeLE_ketBraNetwork {k r : ℕ} (C : Circuit k)
     (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
     {K : Type*} [CommRing K] (π : R →+* K) :
     (ketBraNetwork C x O target hstar hC π).MaxDegreeLE (2 * r) := by
-  intro v
-  cases v with
-  | ket t =>
-    refine card_incident_ketBra_gate_le C hr .ket .inl t ?_ (fun _ => ketBraTgt_eq_gate_imp.1)
-    rintro (e | e) hsrc
-    · simp only [ketBraSrc, KetBraVertex.ket.injEq] at hsrc
-      exact ⟨e, rfl, hsrc⟩
-    · simp [ketBraSrc] at hsrc
-  | bra t =>
-    refine card_incident_ketBra_gate_le C hr .bra .inr t ?_ (fun _ => ketBraTgt_eq_gate_imp.2)
-    rintro (e | e) hsrc
-    · simp [ketBraSrc] at hsrc
-    · simp only [ketBraSrc, KetBraVertex.bra.injEq] at hsrc
-      exact ⟨e, rfl, hsrc⟩
-  | glue q =>
-    let glueEdges : Finset (KetBraEdge C) :=
-      match prevOcc C q C.length with
-      | none => ∅
-      | some e => {Sum.inl e, Sum.inr e}
+  rintro (t | t | q)
+  · exact card_incident_ketBra_gate_le C hr .ket .inl t
+      (fun e hsrc => by rcases e with e | e <;> simp_all [ketBraSrc])
+      (fun _ => ketBraTgt_eq_gate_imp.1)
+  · exact card_incident_ketBra_gate_le C hr .bra .inr t
+      (fun e hsrc => by rcases e with e | e <;> simp_all [ketBraSrc])
+      (fun _ => ketBraTgt_eq_gate_imp.2)
+  · let glueEdges : Finset (KetBraEdge C) :=
+      match prevOcc C q C.length with | none => ∅ | some e => {Sum.inl e, Sum.inr e}
     refine (ncard_le_card_of_subset_finset (T := glueEdges) ?_).trans ?_
-    · intro e he
-      rcases he with hsrc | htgt
+    · rintro e (hsrc | htgt)
       · rcases e with e | e <;> simp [ketBraNetwork, ketBraSrc] at hsrc
       · rcases e with e | e <;>
         · simp only [ketBraNetwork, ketBraTgt] at htgt
@@ -1618,22 +1394,23 @@ theorem maxDegreeLE_ketBraNetwork {k r : ℕ} (C : Circuit k)
           | none =>
             rw [hn] at htgt
             cases htgt
-            have hpg : prevGate C ((C.get e.1).wires e.2) C.length = some e.1 :=
-              (lastGate_nextGate_none_duality C _ e.1).mpr ⟨⟨e.2, rfl⟩, hn⟩
-            have hocc : prevOcc C ((C.get e.1).wires e.2) C.length = some e :=
-              (prevOcc_eq_some_iff _ _ _ _).mpr ⟨hpg, rfl⟩
-            simp only [Finset.mem_coe, glueEdges, hocc, Finset.mem_insert, Finset.mem_singleton]
-            tauto
+            have hocc := (prevOcc_eq_some_iff _ _ _ _).mpr
+              ⟨(lastGate_nextGate_none_duality C _ e.1).mpr ⟨⟨e.2, rfl⟩, hn⟩, rfl⟩
+            simp only [Finset.mem_coe, glueEdges]
+            rw [hocc]
+            simp
     · cases hocc : prevOcc C q C.length with
-      | none => simp [glueEdges, hocc]
+      | none =>
+        simp only [glueEdges]
+        rw [hocc]
+        simp
       | some e =>
-        have hr1 : 1 ≤ r := by
-          have := e.2.isLt
-          have := hr (C.get e.1) (List.get_mem C e.1)
-          omega
-        have hle2 : ({Sum.inl e, Sum.inr e} : Finset (KetBraEdge C)).card ≤ 2 :=
-          Finset.card_le_two
-        simp only [glueEdges, hocc]
+        have hlt := e.2.isLt
+        have har := hr (C.get e.1) (List.get_mem C e.1)
+        have hle2 : ({Sum.inl e, Sum.inr e} : Finset (KetBraEdge C)).card ≤ 2 := Finset.card_le_two
+        simp only [glueEdges]
+        rw [hocc]
+        dsimp only
         omega
 
 private lemma prod_tensor_ketBraNetwork_complex {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
@@ -1647,49 +1424,19 @@ private lemma prod_tensor_ketBraNetwork_complex {k : ℕ} (C : Circuit k) (x : F
         star (ketProd C x (fun e => w (.inr e))) * ketProd C x (fun e => w (.inl e))
       else 0 := by
   rw [Fintype.prod_equiv (ketBraVertexEquiv C.length k) _
-    (fun v => (ketBraNetwork C x O target hstar hC R.subtype).tensor
-      ((ketBraVertexEquiv C.length k).symm v) w)
-    (fun v => by simp)]
-  rw [Fintype.prod_sum_type, Fintype.prod_sum_type]
-  have hket : (∏ t : Fin C.length,
-      (ketBraNetwork C x O target hstar hC R.subtype).tensor (.ket t) w) =
-      ketProd C x (fun e => w (.inl e)) := rfl
-  have hbra : (∏ t : Fin C.length,
-      (ketBraNetwork C x O target hstar hC R.subtype).tensor (.bra t) w) =
-      star (ketProd C x (fun e => w (.inr e))) := by
-    rw [ketProd, star_prod]
-    rfl
-  have hglue : (∏ q : Fin k,
-      (ketBraNetwork C x O target hstar hC R.subtype).tensor (.glue q) w) =
-      if ketFinalBits C x (fun e => w (.inl e)) = ketFinalBits C x (fun e => w (.inr e)) ∧
-          ∀ q ∈ O, ketFinalBits C x (fun e => w (.inl e)) q = target q then 1 else 0 := by
-    by_cases hcond :
-        ketFinalBits C x (fun e => w (.inl e)) = ketFinalBits C x (fun e => w (.inr e)) ∧
-        ∀ q ∈ O, ketFinalBits C x (fun e => w (.inl e)) q = target q
-    · rw [ite_eq_left hcond]
-      refine Finset.prod_eq_one fun q _ => ?_
-      change (if _ then (1 : ℂ) else 0) = 1
-      exact ite_eq_left ⟨congrFun hcond.1 q, hcond.2 q⟩
-    · rw [ite_eq_right hcond]
-      have hbad : ∃ q : Fin k,
-          ¬(ketFinalBits C x (fun e => w (.inl e)) q =
-              ketFinalBits C x (fun e => w (.inr e)) q ∧
-            (q ∈ O → ketFinalBits C x (fun e => w (.inl e)) q = target q)) := by
-        by_contra hall
-        push Not at hall
-        exact hcond ⟨funext fun q => (hall q).1, fun q hq => (hall q).2 hq⟩
-      obtain ⟨q, hq⟩ := hbad
-      refine Finset.prod_eq_zero (Finset.mem_univ q) ?_
-      change (if _ then (1 : ℂ) else 0) = 0
-      exact ite_eq_right hq
-  change ((∏ t : Fin C.length,
-      (ketBraNetwork C x O target hstar hC R.subtype).tensor (.ket t) w) *
-    (∏ t : Fin C.length,
-      (ketBraNetwork C x O target hstar hC R.subtype).tensor (.bra t) w)) *
-    (∏ q : Fin k,
-      (ketBraNetwork C x O target hstar hC R.subtype).tensor (.glue q) w) = _
-  rw [hket, hbra, hglue]
-  split_ifs <;> ring
+      (fun v => (ketBraNetwork C x O target hstar hC R.subtype).tensor
+        ((ketBraVertexEquiv C.length k).symm v) w) (fun _ => by simp),
+    Fintype.prod_sum_type, Fintype.prod_sum_type]
+  dsimp only [ketBraVertexEquiv, Equiv.coe_fn_symm_mk]
+  simp only [ketBraNetwork_tensor_ket, ketBraNetwork_tensor_bra, ketBraNetwork_tensor_glue,
+    Subring.coe_subtype, Finset.prod_boole]
+  rw [← star_prod]
+  change (ketProd C x _ * star (ketProd C x _)) * _ = _
+  split_ifs with h1 h2 h3
+  · ring
+  · exact absurd (by simpa [funext_iff, forall_and] using h1) h2
+  · exact absurd (by simpa [funext_iff, forall_and] using h3) h1
+  · ring
 
 private lemma contraction_ketBraNetwork_complex {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     (O : Finset (Fin k)) (target : Fin k → Bool)
@@ -1699,51 +1446,37 @@ private lemma contraction_ketBraNetwork_complex {k : ℕ} (C : Circuit k) (x : F
   rw [TensorNetwork.contraction, projProb]
   simp_rw [prod_tensor_ketBraNetwork_complex]
   rw [Fintype.sum_equiv (Equiv.sumArrowEquivProdArrow (KetEdge C) (KetEdge C) Bool)
-    (fun w : KetBraEdge C → Bool =>
-      if ketFinalBits C x (fun e => w (.inl e)) = ketFinalBits C x (fun e => w (.inr e)) ∧
-          ∀ q ∈ O, ketFinalBits C x (fun e => w (.inl e)) q = target q then
-        star (ketProd C x (fun e => w (.inr e))) * ketProd C x (fun e => w (.inl e))
-      else 0)
-    (fun p : (KetEdge C → Bool) × (KetEdge C → Bool) =>
-      if ketFinalBits C x p.1 = ketFinalBits C x p.2 ∧
+      (fun w : KetBraEdge C → Bool =>
+        if ketFinalBits C x (fun e => w (.inl e)) = ketFinalBits C x (fun e => w (.inr e)) ∧
+            ∀ q ∈ O, ketFinalBits C x (fun e => w (.inl e)) q = target q then
+          star (ketProd C x (fun e => w (.inr e))) * ketProd C x (fun e => w (.inl e)) else 0)
+      (fun p => if ketFinalBits C x p.1 = ketFinalBits C x p.2 ∧
           ∀ q ∈ O, ketFinalBits C x p.1 q = target q then
-        star (ketProd C x p.2) * ketProd C x p.1
-      else 0)
-    (fun _ => rfl), Fintype.sum_prod_type]
+        star (ketProd C x p.2) * ketProd C x p.1 else 0) (fun _ => rfl),
+    Fintype.sum_prod_type]
   symm
-  have hrhs : ∀ z : Fin k → Bool,
-      (if ∀ q ∈ O, z q = target q then
-        star ((Circuit.matrix C : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) z x) *
-          (Circuit.matrix C : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) z x
-      else 0) =
+  refine (Finset.sum_congr rfl fun z _ => show _ =
       ∑ wK : KetEdge C → Bool, ∑ wB : KetEdge C → Bool,
         if ∀ q ∈ O, z q = target q then
           (if ketFinalBits C x wB = z then star (ketProd C x wB) else 0) *
           (if ketFinalBits C x wK = z then ketProd C x wK else 0)
-        else 0 := fun z => by
-    split_ifs with hz
-    · rw [← sum_ketProd_eq_matrix, star_sum, Finset.sum_mul]
-      simp_rw [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun wK _ => Finset.sum_congr rfl fun wB _ => ?_
-      split_ifs <;> simp
-    · simp
-  simp_rw [hrhs]
+        else 0 by
+      split_ifs with hz
+      · rw [← sum_ketProd_eq_matrix, star_sum, Finset.sum_mul]
+        simp_rw [Finset.mul_sum]
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => ?_
+        split_ifs <;> simp
+      · simp).trans ?_
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun wK _ => ?_
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun wB _ => ?_
-  rw [Finset.sum_eq_single (ketFinalBits C x wK)]
-  · by_cases hO : ∀ q ∈ O, ketFinalBits C x wK q = target q
-    · rw [ite_eq_left hO, ite_eq_left rfl]
-      by_cases heq : ketFinalBits C x wK = ketFinalBits C x wB
-      · rw [ite_eq_left heq.symm, ite_eq_left ⟨heq, hO⟩]
-      · rw [ite_eq_right (Ne.symm heq), ite_eq_right (fun h => heq h.1), zero_mul]
-    · rw [ite_eq_right hO, ite_eq_right (fun h => hO h.2)]
-  · intro z _ hne
-    rw [ite_eq_right (Ne.symm hne), mul_zero, ite_self]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+  rw [Finset.sum_eq_single (ketFinalBits C x wK)
+    (fun _ _ hne => by simp [Ne.symm hne]) (fun h => absurd (Finset.mem_univ _) h)]
+  by_cases hO : ∀ q ∈ O, ketFinalBits C x wK q = target q <;>
+    by_cases heq : ketFinalBits C x wK = ketFinalBits C x wB <;>
+    simp [hO, heq, Ne.symm]
 
 /-- Functoriality of `ketBraNetwork` under a ring homomorphism `π : R →+* K`: specializing over
 `K` agrees with mapping the `R`-valued network along `π`. -/
@@ -1754,19 +1487,14 @@ theorem ketBraNetwork_eq_map {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     {K : Type*} [CommRing K] (π : R →+* K) :
     ketBraNetwork C x O target hstar hC π =
       (ketBraNetwork C x O target hstar hC (RingHom.id R)).map π := by
-  have ht : ∀ v w, (ketBraNetwork C x O target hstar hC π).tensor v w =
-      π ((ketBraNetwork C x O target hstar hC (RingHom.id R)).tensor v w) := by
-    intro v w
-    cases v with
-    | ket t => rfl
-    | bra t => rfl
-    | glue q =>
-      change (if _ then (1 : K) else 0) = π (if _ then (1 : R) else 0)
-      split_ifs <;> simp
   unfold ketBraNetwork TensorNetwork.map
   congr 1
   funext v w
-  exact ht v w
+  cases v with
+  | ket t | bra t => rfl
+  | glue q =>
+    change (if _ then (1 : K) else 0) = π (if _ then (1 : R) else 0)
+    split_ifs <;> simp
 
 /-- **Exact contraction of `ketBraNetwork` over an arbitrary ring homomorphism `π : R →+* K`:**
 `(ketBraNetwork C x O target hstar hC π).contraction = π (projProb C x O target)`. -/
@@ -1873,10 +1601,9 @@ theorem card_compiledKetBraVertex_le {N r : ℕ} {Q : Circuit N} (O : Finset (Fi
     Fintype.card (KetBraVertex (activeFusedCircuit Q O).length (activeWires Q O).card) ≤
       (3 * r + 2) * multiQubitCount Q + 3 * O.card := by
   have hAcard := card_activeWires_le O hr
-  have hpos := restrictCircuit_arity_pos (activeWires Q O) Q
-  have hcnt := restrictCircuit_multiQubitCount (activeWires Q O)
-    (by rw [activeWires]; exact Finset.subset_union_left)
-  rw [card_ketBraVertex, activeFusedCircuit, fuseOneQubit_length hpos, hcnt]
+  rw [card_ketBraVertex, activeFusedCircuit,
+    fuseOneQubit_length (restrictCircuit_arity_pos (activeWires Q O) Q),
+    restrictCircuit_multiQubitCount (activeWires Q O) Finset.subset_union_left]
   linarith
 
 /-- Edge count bound for `compiledKetBraNetwork`:
@@ -1886,12 +1613,9 @@ theorem card_compiledKetBraEdge_le {N r : ℕ} {Q : Circuit N} (O : Finset (Fin 
     Fintype.card (KetBraEdge (activeFusedCircuit Q O)) ≤
       4 * r * multiQubitCount Q + 2 * O.card := by
   have hAcard := card_activeWires_le O hr
-  have hrar := restrictCircuit_arity_le (activeWires Q O) hr
-  have hcnt := restrictCircuit_multiQubitCount (activeWires Q O)
-    (by rw [activeWires]; exact Finset.subset_union_left)
+  have hsum := fuseOneQubit_sum_arity_le (restrictCircuit_arity_le (activeWires Q O) hr)
+  rw [restrictCircuit_multiQubitCount (activeWires Q O) Finset.subset_union_left] at hsum
   rw [card_ketBraEdge, activeFusedCircuit]
-  have hsum := fuseOneQubit_sum_arity_le hrar
-  rw [hcnt] at hsum
   linarith
 
 /-- Exact contraction of `compiledKetBraNetwork`: equals `π (projProb Q x O target)`. -/
@@ -1904,18 +1628,29 @@ theorem contraction_compiledKetBraNetwork {N : ℕ} (Q : Circuit N) (x : Fin N �
       π ⟨projProb Q x O target, projProb_mem hstar hQ x O target⟩ := by
   rw [compiledKetBraNetwork, contraction_ketBraNetwork]
   congr 1
-  apply Subtype.ext
+  refine Subtype.ext ?_
   change projProb (activeFusedCircuit Q O) _ _ _ = projProb Q x O target
-  have hfused : projProb (activeFusedCircuit Q O) (x ∘ activeEmb (activeWires Q O))
-      (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
-      (target ∘ activeEmb (activeWires Q O)) =
-      projProb (restrictCircuit (activeWires Q O) Q) (x ∘ activeEmb (activeWires Q O))
-      (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
-      (target ∘ activeEmb (activeWires Q O)) := by
-    simp only [projProb, activeFusedCircuit, fuseOneQubit_matrix]
-  rw [hfused]
-  exact (projProb_restrictCircuit Q x O (activeWires Q O) target
-    Finset.subset_union_right Finset.subset_union_left).symm
+  rw [projProb_restrictCircuit Q x O (activeWires Q O) target
+    Finset.subset_union_right Finset.subset_union_left]
+  simp only [projProb, activeFusedCircuit, fuseOneQubit_matrix]
+
+private lemma contraction_compiledKetBraNetwork_of_exact {N : ℕ} (Q : Circuit N)
+    (x : Fin N → Bool) (O : Finset (Fin N)) (target : Fin N → Bool)
+    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
+    (hQ : ∀ g ∈ Q, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
+    {K : Type*} [CommRing K] (π : R →+* K) (α : R) {P : Prop} [Decidable P]
+    (hexact : projProb Q x O target = (α : ℂ) * (if P then 1 else 0)) :
+    (compiledKetBraNetwork Q x O target hstar hQ π).contraction =
+      π α * (if P then 1 else 0) := by
+  rw [contraction_compiledKetBraNetwork]
+  have heq : (⟨projProb Q x O target, projProb_mem hstar hQ x O target⟩ : R) =
+      α * (if P then 1 else 0) :=
+    Subtype.ext <| by
+      change projProb Q x O target = _
+      rw [hexact]
+      split_ifs <;> simp
+  rw [heq, map_mul]
+  split_ifs <;> simp
 
 /-- **End-to-end exact and uniformly postselected quantum circuit doubled ket–bra compilation:**
 for any quantum circuit `Q` on `n + m` qubits with arbitrary ancillas `m`, arbitrary 1-qubit
@@ -1958,23 +1693,13 @@ theorem compileExactQuantumCircuit {n m ℓ p r : ℕ} (hr1 : 1 ≤ r)
       N.MaxDegreeLE (2 * r) ∧
       N.contraction = π α * (if y = f x then 1 else 0) := by
   intro O
-  have hOcard : O.card ≤ ℓ + p :=
-    Finset.card_image_le.trans (by simp)
-  refine ⟨(card_activeWires_le O hr).trans (by omega),
+  have hOcard : O.card ≤ ℓ + p := Finset.card_image_le.trans (by simp)
+  exact ⟨(card_activeWires_le O hr).trans (by omega),
     (card_compiledKetBraVertex_le O hr).trans (by omega),
-    (card_compiledKetBraEdge_le O hr).trans (by omega), fun x y => ?_⟩
-  intro target N
-  refine ⟨loopless_compiledKetBraNetwork _ _ _ _ hstar _ π,
-    maxDegreeLE_compiledKetBraNetwork hr1 _ hr _ _ _ hstar _ π, ?_⟩
-  rw [contraction_compiledKetBraNetwork]
-  have heq : (⟨projProb Q (padAncilla n m x) O target,
-      projProb_mem hstar hQ _ _ _⟩ : R) = α * (if y = f x then 1 else 0) := by
-    apply Subtype.ext
-    change projProb Q (padAncilla n m x) O target = _
-    rw [hexact x y]
-    split_ifs <;> simp
-  rw [heq, map_mul]
-  split_ifs <;> simp
+    (card_compiledKetBraEdge_le O hr).trans (by omega), fun x y =>
+      ⟨loopless_compiledKetBraNetwork _ _ _ _ hstar _ π,
+        maxDegreeLE_compiledKetBraNetwork hr1 _ hr _ _ _ hstar _ π,
+        contraction_compiledKetBraNetwork_of_exact Q _ O _ hstar hQ π α (hexact x y)⟩⟩
 
 /-- Normalized indicator corollary over a field `K` for uniformly postselected circuits when
 `π α ≠ 0`: `(π α)⁻¹ * N.contraction = if y = f x then 1 else 0` uniformly across all `(x, y)`. -/
@@ -1992,18 +1717,8 @@ theorem compileExactQuantumCircuit_normalized {n m ℓ p : ℕ}
     ∀ x y,
       (π α)⁻¹ * (compiledKetBraNetwork Q (padAncilla n m x) (Finset.univ.image measWires)
           (glue measWires (Sum.elim y postTarget) (fun _ => false)) hstar hQ π).contraction =
-        if y = f x then 1 else 0 := by
-  intro x y
-  rw [contraction_compiledKetBraNetwork]
-  have heq : (⟨projProb Q (padAncilla n m x) (Finset.univ.image measWires)
-        (glue measWires (Sum.elim y postTarget) (fun _ => false)),
-      projProb_mem hstar hQ _ _ _⟩ : R) = α * (if y = f x then 1 else 0) := by
-    apply Subtype.ext
-    change projProb Q (padAncilla n m x) (Finset.univ.image measWires)
-      (glue measWires (Sum.elim y postTarget) (fun _ => false)) = _
-    rw [hexact x y]
-    split_ifs <;> simp
-  rw [heq, map_mul, ← mul_assoc, inv_mul_cancel₀ hα, one_mul]
-  split_ifs <;> simp
+        if y = f x then 1 else 0 := fun x y => by
+  rw [contraction_compiledKetBraNetwork_of_exact Q _ _ _ hstar hQ π α (hexact x y),
+    ← mul_assoc, inv_mul_cancel₀ hα, one_mul]
 
 end Cslib.Quantum.FiniteField

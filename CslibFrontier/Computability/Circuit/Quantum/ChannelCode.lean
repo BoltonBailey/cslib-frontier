@@ -7,9 +7,7 @@ Authors: Johannes Bausch
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Tactic.SumRing
@@ -227,93 +225,66 @@ If `w ≤ t`, acts as `1` for `b = false` and `0` for `b = true` so `P₀ + P₁
     Matrix.of fun y x => if y = Function.update x ⟨t, h⟩ (!(x ⟨t, h⟩)) then 1 else 0
   else 1
 
+private def flipBit {w : ℕ} (i : Fin w) (x : Fin w → Bool) : Fin w → Bool :=
+  Function.update x i (!(x i))
+
 theorem projBitMat_conjTranspose (w t : ℕ) (b : Bool) :
     (projBitMat w t b)ᴴ = projBitMat w t b := by
-  ext y x
-  simp only [conjTranspose_apply, projBitMat, diagonal_apply]
-  by_cases hyx : y = x
-  · subst hyx
-    split_ifs <;> simp
-  · have hxy : x ≠ y := Ne.symm hyx
-    simp [hyx, hxy]
+  rw [projBitMat, diagonal_conjTranspose]
+  congr 1
+  funext x
+  by_cases ht : t < w <;> simp only [ht, ↓reduceDIte] <;> split_ifs <;> simp_all
 
 theorem projBitMat_mul_self (w t : ℕ) (b : Bool) :
     projBitMat w t b * projBitMat w t b = projBitMat w t b := by
-  ext y x
-  simp only [projBitMat, diagonal_mul_diagonal, diagonal_apply]
-  by_cases hyx : y = x
-  · subst hyx
-    split_ifs <;> simp
-  · simp [hyx]
+  rw [projBitMat, diagonal_mul_diagonal]
+  congr 1
+  funext x
+  split_ifs <;> simp
 
 theorem projBitMat_mul_ne (w t : ℕ) {b₁ b₂ : Bool} (h : b₁ ≠ b₂) :
     projBitMat w t b₁ * projBitMat w t b₂ = 0 := by
-  ext y x
-  simp only [projBitMat, diagonal_mul_diagonal, diagonal_apply]
-  by_cases hyx : y = x
-  · subst hyx
-    by_cases ht : t < w
-    · simp only [ht, ↓reduceDIte]
-      cases b₁ <;> cases b₂ <;> cases y ⟨t, ht⟩ <;> simp_all
-    · simp only [ht, ↓reduceDIte]
-      cases b₁ <;> cases b₂ <;> simp_all
-  · simp [hyx]
+  rw [projBitMat, projBitMat, diagonal_mul_diagonal, ← diagonal_zero]
+  congr 1
+  funext x
+  split_ifs <;> simp_all
 
 theorem projBitMat_false_add_true (w t : ℕ) :
     projBitMat w t false + projBitMat w t true = 1 := by
-  ext y x
-  simp only [projBitMat, Matrix.add_apply, Matrix.diagonal_apply, Matrix.one_apply]
-  by_cases hyx : y = x
-  · subst hyx
-    by_cases ht : t < w
-    · cases hyt : y ⟨t, ht⟩ <;> simp [ht, hyt]
-    · simp [ht]
-  · simp [hyx]
+  rw [projBitMat, projBitMat, diagonal_add, ← diagonal_one]
+  congr 1
+  funext x
+  by_cases ht : t < w
+  · cases h : x ⟨t, ht⟩ <;> simp [ht, h]
+  · simp [ht]
 
 theorem flipBitMat_conjTranspose (w t : ℕ) :
     (flipBitMat w t)ᴴ = flipBitMat w t := by
   by_cases ht : t < w
-  · ext y x
+  · have hinv : Function.Involutive (flipBit ⟨t, ht⟩) := fun x => by
+      funext j
+      by_cases hj : j = ⟨t, ht⟩ <;> simp [flipBit, hj]
+    ext y x
     simp only [flipBitMat, ht, ↓reduceDIte, conjTranspose_apply, of_apply]
-    have hiff : x = Function.update y ⟨t, ht⟩ (!(y ⟨t, ht⟩)) ↔
-        y = Function.update x ⟨t, ht⟩ (!(x ⟨t, ht⟩)) := by
-      constructor <;> intro heq <;> subst heq
-      · funext j
-        by_cases hj : j = ⟨t, ht⟩
-        · subst hj; simp
-        · simp [Function.update_of_ne hj]
-      · funext j
-        by_cases hj : j = ⟨t, ht⟩
-        · subst hj; simp
-        · simp [Function.update_of_ne hj]
-    by_cases h : y = Function.update x ⟨t, ht⟩ (!(x ⟨t, ht⟩))
-    · rw [ite_eq_left (hiff.mpr h), ite_eq_left h, star_one]
-    · rw [ite_eq_right (mt hiff.mp h), ite_eq_right h, star_zero]
+    change star (if x = flipBit ⟨t, ht⟩ y then (1 : ℂ) else 0) =
+      if y = flipBit ⟨t, ht⟩ x then 1 else 0
+    simp only [eq_comm (a := x), hinv.eq_iff]
+    split_ifs <;> simp
   · simp only [flipBitMat, ht, ↓reduceDIte, conjTranspose_one]
 
 theorem flipBitMat_mul_self (w t : ℕ) :
     flipBitMat w t * flipBitMat w t = 1 := by
   by_cases ht : t < w
-  · ext y x
-    simp only [flipBitMat, ht, ↓reduceDIte, Matrix.mul_apply, of_apply]
-    set x' := Function.update x ⟨t, ht⟩ (!(x ⟨t, ht⟩))
-    have hsum : ∑ z : Fin w → Bool,
-        (if y = Function.update z ⟨t, ht⟩ (!(z ⟨t, ht⟩)) then (1 : ℂ) else 0) *
-          (if z = x' then 1 else 0) =
-        if y = Function.update x' ⟨t, ht⟩ (!(x' ⟨t, ht⟩)) then 1 else 0 := by
-      rw [Finset.sum_eq_single x']
-      · simp
-      · intro z _ hz; simp [hz]
-      · intro h; exact absurd (Finset.mem_univ x') h
-    have hinv : Function.update x' ⟨t, ht⟩ (!(x' ⟨t, ht⟩)) = x := by
+  · have hinv : Function.Involutive (flipBit ⟨t, ht⟩) := fun x => by
       funext j
-      by_cases hj : j = ⟨t, ht⟩
-      · subst hj; simp [x']
-      · simp [x', Function.update_of_ne hj]
+      by_cases hj : j = ⟨t, ht⟩ <;> simp [flipBit, hj]
+    ext y x
+    simp only [flipBitMat, ht, ↓reduceDIte, Matrix.mul_apply, of_apply, Matrix.one_apply]
     change ∑ z : Fin w → Bool,
-        (if y = Function.update z ⟨t, ht⟩ (!(z ⟨t, ht⟩)) then (1 : ℂ) else 0) *
-          (if z = x' then 1 else 0) = (1 : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) y x
-    rw [hsum, hinv, Matrix.one_apply]
+        (if y = flipBit ⟨t, ht⟩ z then (1 : ℂ) else 0) *
+          (if z = flipBit ⟨t, ht⟩ x then 1 else 0) = _
+    simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+      hinv x]
   · simp only [flipBitMat, ht, ↓reduceDIte, Matrix.mul_one]
 
 /-! ### Commutation with projectors on untouched wires -/
@@ -333,22 +304,23 @@ private theorem commute_projBitMat_of_matrix_zero {w c : ℕ} (hc : c < w)
   by_cases h : y ⟨c, hc⟩ = x ⟨c, hc⟩
   · rw [h]
     split_ifs <;> simp
-  · rw [hzero y x h]
-    split_ifs <;> simp
+  · simp [hzero y x h]
+
+private theorem commute_projBitMat_ofCodes {q c : ℕ} {gs : List GateCode}
+    (hc : c < q) (hnot : ∀ g ∈ gs, c ∉ g.qubits) (b : Bool) :
+    projBitMat q c b * (Circuit.matrix (Circuit.ofCodes q gs) : Matrix _ _ ℂ) =
+      (Circuit.matrix (Circuit.ofCodes q gs) : Matrix _ _ ℂ) * projBitMat q c b := by
+  refine commute_projBitMat_of_matrix_zero hc _ (fun y x hne => ?_) b
+  refine Circuit.matrix_eq_zero_of_ne (C := Circuit.ofCodes q gs) (j := ⟨c, hc⟩)
+    (fun pg hpg i => ?_) hne
+  obtain ⟨g, hg, hp⟩ := List.mem_filterMap.mp hpg
+  exact gateCode_disjoint_wires hp hc (hnot g hg) i
 
 theorem commute_projBitMat_ofCodes_singleton {q c : ℕ} {g : GateCode}
     (hc : c < q) (hnot : c ∉ g.qubits) (b : Bool) :
     projBitMat q c b * (Circuit.matrix (Circuit.ofCodes q [g]) : Matrix _ _ ℂ) =
-      (Circuit.matrix (Circuit.ofCodes q [g]) : Matrix _ _ ℂ) * projBitMat q c b := by
-  refine commute_projBitMat_of_matrix_zero hc _ (fun y x hne => ?_) b
-  refine Circuit.matrix_eq_zero_of_ne (C := Circuit.ofCodes q [g]) (j := ⟨c, hc⟩)
-    (fun pg hpg i => ?_) hne
-  simp only [Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil] at hpg
-  rcases hp : GateCode.toPlacedGate? q g with _ | pg'
-  · simp [hp] at hpg
-  · simp only [hp, List.mem_singleton] at hpg
-    subst hpg
-    exact gateCode_disjoint_wires hp hc hnot i
+      (Circuit.matrix (Circuit.ofCodes q [g]) : Matrix _ _ ℂ) * projBitMat q c b :=
+  commute_projBitMat_ofCodes hc (by simpa using hnot) b
 
 theorem commute_projBitMat_ofPhaseCodes_singleton {w c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hnot : c ∉ g.qubits) (b : Bool) :
@@ -356,23 +328,17 @@ theorem commute_projBitMat_ofPhaseCodes_singleton {w c : ℕ} {g : PhaseGateCode
       (Circuit.matrix (Circuit.ofPhaseCodes w [g]) : Matrix _ _ ℂ) * projBitMat w c b := by
   rcases g with ⟨isP, gc⟩
   cases isP with
-  | false =>
-    exact commute_projBitMat_ofCodes_singleton hc hnot b
+  | false => exact commute_projBitMat_ofCodes_singleton hc hnot b
   | true =>
     refine commute_projBitMat_of_matrix_zero hc _ (fun y x hne => ?_) b
     have hyx : y ≠ x := fun h => hne (congrFun h ⟨c, hc⟩)
-    simp only [Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil]
-    rcases gc with ⟨inv, t, cs⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, cs'⟩⟩
-    · simp only [PhaseGateCode.toPlacedGate?]
-      split_ifs with ht
-      · simp [Circuit.matrix_cons, Circuit.matrix_nil, PlacedGate.ctrlPhase_matrix_apply, hyx]
-      · simp [hyx]
-    · simp only [PhaseGateCode.toPlacedGate?]
-      split_ifs with h
-      · simp [Circuit.matrix_cons, Circuit.matrix_nil, PlacedGate.ctrlPhase_matrix_apply, hyx]
-      · simp [hyx]
-    · simp [PhaseGateCode.toPlacedGate?, hyx]
+    rcases hpg : PhaseGateCode.toPlacedGate? w ⟨true, gc⟩ with _ | pg
+    · simp [Circuit.ofPhaseCodes, hpg, hyx]
+    · obtain ⟨k, e, hpe, _⟩ := PhaseGateCode.exists_toPlacedGate?_eq_ctrlPhase
+        (PhaseGateCode.isSome_toPlacedGate?_iff.mp (hpg ▸ Option.isSome_some))
+      rw [hpg, Option.some.injEq] at hpe
+      subst hpe
+      simp [Circuit.ofPhaseCodes, hpg, PlacedGate.ctrlPhase_matrix_apply, hyx]
 
 /-! ### Density-matrix semantics for `ChannelOpCode` and `RealChannelStep` -/
 
@@ -535,20 +501,13 @@ theorem ChannelOpCode.isDensityMatrix_applyDM {w : ℕ} {op : ChannelOpCode} (hw
     exact hρ.conj_unitary (Circuit.matrix (Circuit.ofPhaseCodes w [g])).property
   | measure t =>
     refine isDensityMatrix_twoKraus hρ ?_
-    rw [projBitMat_conjTranspose, projBitMat_conjTranspose,
-      projBitMat_mul_self, projBitMat_mul_self, projBitMat_false_add_true]
+    simp only [projBitMat_conjTranspose, projBitMat_mul_self, projBitMat_false_add_true]
   | reset t =>
     refine isDensityMatrix_twoKraus hρ ?_
-    rw [projBitMat_conjTranspose, projBitMat_mul_self, conjTranspose_mul,
-      flipBitMat_conjTranspose, projBitMat_conjTranspose]
-    calc projBitMat w t false +
-            projBitMat w t true * flipBitMat w t * (flipBitMat w t * projBitMat w t true)
-        = projBitMat w t false +
-            projBitMat w t true * (flipBitMat w t * flipBitMat w t) * projBitMat w t true := by
-          simp only [Matrix.mul_assoc]
-      _ = projBitMat w t false + projBitMat w t true := by
-          rw [flipBitMat_mul_self, Matrix.mul_one, projBitMat_mul_self]
-      _ = 1 := projBitMat_false_add_true w t
+    simp only [conjTranspose_mul, projBitMat_conjTranspose, flipBitMat_conjTranspose,
+      projBitMat_mul_self, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (flipBitMat w t), flipBitMat_mul_self, Matrix.one_mul,
+      projBitMat_mul_self, projBitMat_false_add_true]
   | condGate c g =>
     obtain ⟨hc, _, hnot⟩ := hwf
     refine isDensityMatrix_twoKraus hρ ?_
@@ -556,17 +515,10 @@ theorem ChannelOpCode.isDensityMatrix_applyDM {w : ℕ} {op : ChannelOpCode} (hw
     have hU : Uᴴ * U = 1 := by
       simpa only [U, star_eq_conjTranspose] using
         mem_unitaryGroup_iff'.mp (Circuit.matrix (Circuit.ofPhaseCodes w [g])).property
-    have hcomm : projBitMat w c true * U = U * projBitMat w c true :=
-      commute_projBitMat_ofPhaseCodes_singleton hc hnot true
-    rw [projBitMat_conjTranspose, projBitMat_mul_self, conjTranspose_mul, projBitMat_conjTranspose]
-    calc projBitMat w c false + Uᴴ * projBitMat w c true * (projBitMat w c true * U)
-        = projBitMat w c false + Uᴴ * (projBitMat w c true * projBitMat w c true) * U := by
-          simp only [Matrix.mul_assoc]
-      _ = projBitMat w c false + Uᴴ * (projBitMat w c true * U) := by
-          rw [projBitMat_mul_self, Matrix.mul_assoc]
-      _ = projBitMat w c false + (Uᴴ * U) * projBitMat w c true := by
-          rw [hcomm, Matrix.mul_assoc]
-      _ = 1 := by rw [hU, Matrix.one_mul, projBitMat_false_add_true]
+    simp only [conjTranspose_mul, projBitMat_conjTranspose, projBitMat_mul_self, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (projBitMat w c true), projBitMat_mul_self,
+      commute_projBitMat_ofPhaseCodes_singleton hc hnot true, ← Matrix.mul_assoc, hU,
+      Matrix.one_mul, projBitMat_false_add_true]
 
 /-- Running any well-formed list of `ChannelOpCode`s preserves `IsDensityMatrix`. -/
 theorem ChannelOpCode.isDensityMatrix_runDM {w : ℕ} {ops : List ChannelOpCode}
@@ -641,10 +593,8 @@ theorem ChannelOpCode.onesProbOn_le_one {w : ℕ} {ops : List ChannelOpCode}
 /-- Measurement probabilities of well-formed general channel circuits lie in `[0, 1]`. -/
 theorem ChannelOpCode.onesProb_nonneg {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) :
-    0 ≤ ChannelOpCode.onesProb w ops S := by
-  have hdm := isDensityMatrix_evalDM hwf
-  rw [onesProb, Complex.re_sum]
-  exact Finset.sum_nonneg fun y _ => diag_re_nonneg_of_posSemidef hdm.posSemidef y
+    0 ≤ ChannelOpCode.onesProb w ops S :=
+  (fun _ => onesProbOn_nonneg w ops S []) hwf
 
 theorem ChannelOpCode.onesProb_le_one {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) :
@@ -653,10 +603,9 @@ theorem ChannelOpCode.onesProb_le_one {w : ℕ} {ops : List ChannelOpCode}
 
 /-! ### Compatibility with purely unitary `PhaseGateCode` circuits -/
 
-private theorem pureState_eval_placed (w : ℕ) (U : unitaryGroup (Fin w → Bool) ℂ)
-    (ψ : Qubits w) :
-    pureState (WithLp.toLp 2 ((U : Matrix _ _ ℂ) *ᵥ ψ.ofLp)) =
-      (U : Matrix _ _ ℂ) * pureState ψ * (U : Matrix _ _ ℂ)ᴴ := by
+private theorem pureState_mulVec {α β : Type*} [Fintype β]
+    (A : Matrix α β ℂ) (ψ : EuclideanSpace ℂ β) :
+    pureState (WithLp.toLp 2 (A *ᵥ ψ.ofLp)) = A * pureState ψ * Aᴴ := by
   ext y x
   sum_ring [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
     conjTranspose_apply, star_sum, star_mul']
@@ -667,14 +616,11 @@ private theorem runDM_map_unitary (w : ℕ) (gs : List PhaseGateCode) (ψ : Qubi
   induction gs generalizing ψ with
   | nil => simp [ChannelOpCode.runDM, Circuit.ofPhaseCodes]
   | cons g gs ih =>
-    rw [List.map_cons, ChannelOpCode.runDM_cons, Circuit.ofPhaseCodes_cons, Circuit.eval_append]
-    have hstep :
-        (ChannelOpCode.unitary g).applyDM w (pureState ψ) =
-        pureState (Circuit.eval (Circuit.ofPhaseCodes w [g]) ψ) := by
-      dsimp only [ChannelOpCode.applyDM]
-      rw [← pureState_eval_placed w (Circuit.matrix (Circuit.ofPhaseCodes w [g])) ψ]
-      rfl
-    rw [hstep, ih]
+    rw [List.map_cons, ChannelOpCode.runDM_cons, Circuit.ofPhaseCodes_cons, Circuit.eval_append,
+      ← ih]
+    dsimp only [ChannelOpCode.applyDM]
+    rw [← pureState_mulVec (Circuit.matrix (Circuit.ofPhaseCodes w [g])).val ψ]
+    rfl
 
 /-- Purely unitary channel circuits started from `|x 0^{w - |x|}⟩` recover
 `PhaseGateCode.onesProb` identically. -/
@@ -719,16 +665,10 @@ theorem ChannelOpCode.acceptProb_map_unitary (w : ℕ) (gs : List PhaseGateCode)
 theorem ChannelOpCode.length_realSteps_le (r : ℕ) (op : ChannelOpCode) :
     (op.realSteps r).length ≤ 4 := by
   cases op with
-  | unitary g =>
-    simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
-  | measure _ => simp [realSteps]
-  | reset _ => simp [realSteps]
-  | condGate _ g =>
-    simp only [realSteps, List.length_map]
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
+  | unitary g | condGate _ g =>
+    rcases g with ⟨_ | _, ⟨_ | _, _, _⟩⟩ <;>
+      simp [realSteps, PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
+  | measure _ | reset _ => simp [realSteps]
 
 private theorem not_mem_wires_realCodes {w c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hnot : c ∉ g.qubits) :
@@ -736,50 +676,33 @@ private theorem not_mem_wires_realCodes {w c : ℕ} {g : PhaseGateCode}
   intro gc hgc
   rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
   cases isP with
-  | false =>
-    simp only [PhaseGateCode.realCodes, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hgc
-    subst hgc
-    exact hnot
+  | false => exact (List.mem_singleton.mp (by simpa [PhaseGateCode.realCodes] using hgc)) ▸ hnot
   | true =>
-    simp only [PhaseGateCode.realCodes, ↓reduceIte, PhaseGateCode.phaseCodes] at hgc
-    have hcw : c ≠ w := Nat.ne_of_lt hc
-    cases inv <;> simp only [↓reduceIte, Bool.false_eq_true, List.mem_cons,
-      List.not_mem_nil, or_false] at hgc <;>
+    simp only [PhaseGateCode.qubits, GateCode.qubits, List.mem_cons, not_or] at hnot
+    cases inv <;> simp only [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes, Bool.false_eq_true,
+      ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hgc <;>
       rcases hgc with rfl | rfl | rfl | rfl <;>
-      simp only [GateCode.qubits, PhaseGateCode.qubits, List.mem_cons, List.not_mem_nil,
-        or_false, not_or] at hnot ⊢
-    all_goals first | exact hcw | exact ⟨hcw, hnot⟩
+      simp only [GateCode.qubits, List.mem_cons, List.not_mem_nil, or_false, not_or]
+    all_goals first | exact Nat.ne_of_lt hc | exact ⟨Nat.ne_of_lt hc, hnot⟩
 
 /-- Well-formedness is preserved by the real-encoding lowering onto `w + 1` qubits. -/
 theorem ChannelOpCode.wellFormed_realSteps {w : ℕ} {op : ChannelOpCode} (hwf : op.WellFormed w) :
     ∀ s ∈ op.realSteps w, s.WellFormed (w + 1) := by
+  have hreal {g : PhaseGateCode} (hg : g.WellFormed w) {gc : GateCode}
+      (hgc : gc ∈ PhaseGateCode.realCodes w g) : gc.WellFormed (w + 1) :=
+    PhaseGateCode.wellFormed_toRealCodes (fun g' hg' => by rwa [List.mem_singleton.mp hg']) gc
+      (by simpa [PhaseGateCode.toRealCodes] using hgc)
   intro s hs
   cases op with
   | unitary g =>
-    simp only [realSteps, List.mem_map] at hs
-    obtain ⟨gc, hgc, rfl⟩ := hs
-    have hmem : gc ∈ PhaseGateCode.toRealCodes w [g] := by
-      simpa [PhaseGateCode.toRealCodes] using hgc
-    exact PhaseGateCode.wellFormed_toRealCodes
-      (fun g' hg' => by rwa [List.mem_singleton.mp hg']) gc hmem
-  | measure t =>
-    simp only [realSteps, List.mem_singleton] at hs
-    subst hs
-    exact Nat.lt_succ_of_lt hwf
-  | reset t =>
-    simp only [realSteps, List.mem_singleton] at hs
-    subst hs
+    obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hs
+    exact hreal hwf hgc
+  | measure t | reset t =>
+    rw [List.mem_singleton.mp hs]
     exact Nat.lt_succ_of_lt hwf
   | condGate c g =>
-    obtain ⟨hc, hg, hnot⟩ := hwf
-    simp only [realSteps, List.mem_map] at hs
-    obtain ⟨gc, hgc, rfl⟩ := hs
-    have hmem : gc ∈ PhaseGateCode.toRealCodes w [g] := by
-      simpa [PhaseGateCode.toRealCodes] using hgc
-    refine ⟨Nat.lt_succ_of_lt hc,
-      PhaseGateCode.wellFormed_toRealCodes
-        (fun g' hg' => by rwa [List.mem_singleton.mp hg']) gc hmem,
-      not_mem_wires_realCodes hc hnot gc hgc⟩
+    obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hs
+    exact ⟨Nat.lt_succ_of_lt hwf.1, hreal hwf.2.1 hgc, not_mem_wires_realCodes hwf.1 hwf.2.2 gc hgc⟩
 
 /-- Well-formedness of a list of `ChannelOpCode`s implies well-formedness of `toRealSteps`. -/
 theorem ChannelOpCode.wellFormed_toRealSteps {w : ℕ} {ops : List ChannelOpCode}
@@ -809,12 +732,8 @@ private theorem realToComplexMat_mulVec_apply (w : ℕ) (v : (Fin (w + 1) → Bo
     (realToComplexMat w *ᵥ v) x =
       v (Fin.snoc x false) + Complex.I * v (Fin.snoc x true) := by
   simp only [Matrix.mulVec, dotProduct, realToComplexMat, of_apply, sum_bitString_succ,
-    Fin.init_snoc, Fin.snoc_last]
-  rw [Finset.sum_eq_single x]
-  · simp
-  · intro y _ hy
-    simp [hy]
-  · intro h; exact absurd (Finset.mem_univ x) h
+    Fin.init_snoc, Fin.snoc_last, Bool.false_eq_true, ↓reduceIte, ite_mul, zero_mul, one_mul,
+    Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ]
 
 private theorem realToComplexMat_mulVec_realEncode (w : ℕ) (ψ : Qubits w) :
     realToComplexMat w *ᵥ (realEncode ψ).ofLp = ψ.ofLp := by
@@ -831,44 +750,33 @@ private theorem realToComplexMat_mul_of_realSimulates {w : ℕ}
       (realToComplexMat w * (C'.matrix : Matrix _ _ ℂ)) *ᵥ (realEncode ψ).ofLp =
         ((C.matrix : Matrix _ _ ℂ) * realToComplexMat w) *ᵥ (realEncode ψ).ofLp := by
     rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, realToComplexMat_mulVec_realEncode]
-    have heval : (C'.matrix : Matrix _ _ ℂ) *ᵥ (realEncode ψ).ofLp =
-        (C'.eval (realEncode ψ)).ofLp := by
-      funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-    have hevalC : (C.matrix : Matrix _ _ ℂ) *ᵥ ψ.ofLp = (C.eval ψ).ofLp := by
-      funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-    rw [heval, hevalC, hsim.eval_realEncode ψ, realToComplexMat_mulVec_realEncode]
-  have hvec (z : Fin (w + 1) → Bool) :
-      (realToComplexMat w * (C'.matrix : Matrix _ _ ℂ)) *ᵥ (ket z).ofLp =
-        ((C.matrix : Matrix _ _ ℂ) * realToComplexMat w) *ᵥ (ket z).ofLp := by
+    change realToComplexMat w *ᵥ (C'.eval (realEncode ψ)).ofLp = (C.eval ψ).ofLp
+    rw [hsim.eval_realEncode ψ, realToComplexMat_mulVec_realEncode]
+  ext x z
+  have hvec : (realToComplexMat w * (C'.matrix : Matrix _ _ ℂ)) *ᵥ (ket z).ofLp =
+      ((C.matrix : Matrix _ _ ℂ) * realToComplexMat w) *ᵥ (ket z).ofLp := by
     rw [← Fin.snoc_init_self z]
-    set x := Fin.init z
     cases z (Fin.last w) with
-    | false =>
-      rw [← realEncode_ket x]
-      exact hstep (ket x)
+    | false => exact realEncode_ket (Fin.init z) ▸ hstep (ket (Fin.init z))
     | true =>
-      have hket : ket (Fin.snoc x true) = realEncode (Complex.I • ket x) := by
+      have hket : ket (Fin.snoc (Fin.init z) true) = realEncode (Complex.I • ket (Fin.init z)) := by
         ext u
         rw [← Fin.snoc_init_self u, realEncode_apply_snoc]
         simp only [ket_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, eq_snoc_iff,
           Fin.init_snoc, Fin.snoc_last]
-        by_cases hu : Fin.init u = x <;> cases u (Fin.last w) <;> simp [hu]
-      rw [hket]
-      exact hstep (Complex.I • ket x)
-  ext x z
-  have h := congrFun (hvec z) x
+        by_cases hu : Fin.init u = Fin.init z <;> cases u (Fin.last w) <;> simp [hu]
+      exact hket ▸ hstep (Complex.I • ket (Fin.init z))
   simpa only [Matrix.mulVec, dotProduct, ket_apply, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using h
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using congrFun hvec x
 
 private theorem realToComplexMat_mul_projBitMat {w t : ℕ} (ht : t < w) (b : Bool) :
     realToComplexMat w * projBitMat (w + 1) t b = projBitMat w t b * realToComplexMat w := by
   ext x z
-  have ht' : t < w + 1 := Nat.lt_succ_of_lt ht
-  simp only [projBitMat, mul_diagonal, diagonal_mul, realToComplexMat, of_apply, ht, ht',
-    ↓reduceDIte]
+  simp only [projBitMat, mul_diagonal, diagonal_mul, realToComplexMat, of_apply,
+    ht, Nat.lt_succ_of_lt ht, ↓reduceDIte]
   by_cases hinit : Fin.init z = x
   · subst hinit
-    have hbit : z ⟨t, ht'⟩ = Fin.init z ⟨t, ht⟩ := rfl
+    have hbit : z ⟨t, Nat.lt_succ_of_lt ht⟩ = Fin.init z ⟨t, ht⟩ := rfl
     rw [hbit]
     split_ifs <;> simp
   · simp [hinit]
@@ -878,68 +786,31 @@ private theorem realToComplexMat_mul_flipBitMat {w t : ℕ} (ht : t < w) :
   ext x z
   have ht' : t < w + 1 := Nat.lt_succ_of_lt ht
   simp only [flipBitMat, ht, ht', ↓reduceDIte, Matrix.mul_apply, realToComplexMat, of_apply]
-  set z' := Function.update z ⟨t, ht'⟩ (!(z ⟨t, ht'⟩))
-  have hL : ∑ u : Fin (w + 1) → Bool,
+  change (∑ u : Fin (w + 1) → Bool,
       (if Fin.init u = x then if u (Fin.last w) then Complex.I else 1 else 0) *
-        (if u = z' then 1 else 0) =
-      if Fin.init z' = x then if z' (Fin.last w) then Complex.I else 1 else 0 := by
-    rw [Finset.sum_eq_single z']
-    · simp
-    · intro u _ hu; simp [hu]
-    · intro h; exact absurd (Finset.mem_univ z') h
-  have hR : ∑ y : Fin w → Bool,
-      (if x = Function.update y ⟨t, ht⟩ (!(y ⟨t, ht⟩)) then (1 : ℂ) else 0) *
-        (if Fin.init z = y then if z (Fin.last w) then Complex.I else 1 else 0) =
-      if x = Function.update (Fin.init z) ⟨t, ht⟩ (!(Fin.init z ⟨t, ht⟩)) then
-        if z (Fin.last w) then Complex.I else 1 else 0 := by
-    rw [Finset.sum_eq_single (Fin.init z)]
-    · by_cases h : x = Function.update (Fin.init z) ⟨t, ht⟩ (!(Fin.init z ⟨t, ht⟩)) <;>
-        cases z (Fin.last w) <;> simp [h]
-    · intro y _ hy; simp [Ne.symm hy]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  rw [hL, hR]
-  have hlast : z' (Fin.last w) = z (Fin.last w) := by
-    simp only [z', Function.update_of_ne (show Fin.last w ≠ ⟨t, ht'⟩ by
-      intro h; have := congrArg Fin.val h; simp at this; omega)]
-  have hinit : Fin.init z' = Function.update (Fin.init z) ⟨t, ht⟩ (!(Fin.init z ⟨t, ht⟩)) := by
+        (if u = flipBit ⟨t, ht'⟩ z then 1 else 0)) =
+    ∑ y : Fin w → Bool,
+      (if x = flipBit ⟨t, ht⟩ y then (1 : ℂ) else 0) *
+        (if Fin.init z = y then if z (Fin.last w) then Complex.I else 1 else 0)
+  simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.sum_ite_eq,
+    Finset.mem_univ, ↓reduceIte]
+  have hlast : flipBit ⟨t, ht'⟩ z (Fin.last w) = z (Fin.last w) :=
+    Function.update_of_ne (Fin.ne_of_val_ne (by simp; omega)) _ _
+  have hinit : Fin.init (flipBit ⟨t, ht'⟩ z) = flipBit ⟨t, ht⟩ (Fin.init z) := by
     funext j
-    simp only [Fin.init, z']
     by_cases hj : j = ⟨t, ht⟩
     · subst hj
-      have hcast : (⟨t, ht⟩ : Fin w).castSucc = (⟨t, ht'⟩ : Fin (w + 1)) := rfl
-      simp [hcast]
+      simp [Fin.init, flipBit, Fin.castSucc_mk]
     · have hj' : j.castSucc ≠ ⟨t, ht'⟩ := fun h =>
         hj (Fin.ext (by simpa [Fin.ext_iff] using h))
-      rw [Function.update_of_ne hj', Function.update_of_ne hj]
-      rfl
+      simp [Fin.init, flipBit, hj, hj']
   rw [hlast, hinit]
-  by_cases h : Function.update (Fin.init z) ⟨t, ht⟩ (!(Fin.init z ⟨t, ht⟩)) = x
-  · rw [ite_eq_left h, ite_eq_left h.symm]
-  · rw [ite_eq_right h, ite_eq_right (Ne.symm h)]
+  by_cases h : flipBit ⟨t, ht⟩ (Fin.init z) = x <;> cases z (Fin.last w) <;>
+    simp [h, eq_comm (a := x)]
 
 private theorem complexProjDM_pureState_ket_snoc_false (w : ℕ) (x : Fin w → Bool) :
     complexProjDM w (pureState (ket (Fin.snoc x false))) = pureState (ket x) := by
-  ext y₁ y₂
-  simp only [complexProjDM, Matrix.mul_apply, conjTranspose_apply, realToComplexMat, of_apply,
-    pureState_apply, ket_apply]
-  have h1 : ∀ z : Fin (w + 1) → Bool, (∑ u : Fin (w + 1) → Bool,
-      (if Fin.init u = y₁ then if u (Fin.last w) then Complex.I else 1 else 0) *
-        ((if u = Fin.snoc x false then 1 else 0) *
-          star (if z = Fin.snoc x false then 1 else 0))) =
-      (if x = y₁ then 1 else 0) * star (if z = Fin.snoc x false then 1 else 0) := fun z => by
-    rw [Finset.sum_eq_single (Fin.snoc x false)]
-    · simp
-    · intro u _ hu; simp [hu]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  simp_rw [h1]
-  rw [Finset.sum_eq_single (Fin.snoc x false)]
-  · by_cases h₁ : y₁ = x <;> by_cases h₂ : y₂ = x
-    · subst h₁; subst h₂; simp
-    · subst h₁; simp [h₂, Ne.symm h₂]
-    · subst h₂; simp [h₁, Ne.symm h₁]
-    · simp [h₁, h₂, Ne.symm h₁, Ne.symm h₂]
-  · intro z _ hz; simp [hz]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  rw [complexProjDM, ← pureState_mulVec, ← realEncode_ket x, realToComplexMat_mulVec_realEncode]
 
 private theorem ofCodes_cons_eq (q : ℕ) (g : GateCode) (gs : List GateCode) :
     Circuit.ofCodes q (g :: gs) = Circuit.ofCodes q [g] ++ Circuit.ofCodes q gs :=
@@ -955,8 +826,7 @@ private theorem runDM_map_gate {q : ℕ} (gs : List GateCode)
   | cons g gs ih =>
     rw [List.map_cons, RealChannelStep.runDM_cons, ih, ofCodes_cons_eq,
       Circuit.matrix_append, Submonoid.coe_mul, conjTranspose_mul]
-    dsimp only [RealChannelStep.applyDM]
-    simp only [Matrix.mul_assoc]
+    simp only [RealChannelStep.applyDM, Matrix.mul_assoc]
 
 private theorem runDM_map_condGate {q c : ℕ} (hc : c < q) (gs : List GateCode)
     (hgs : ∀ g ∈ gs, c ∉ g.qubits) (hcons : gs ≠ [])
@@ -969,12 +839,10 @@ private theorem runDM_map_condGate {q c : ℕ} (hc : c < q) (gs : List GateCode)
   | nil => exact absurd rfl hcons
   | cons g gs ih =>
     cases gs with
-    | nil =>
-      simp [RealChannelStep.runDM, RealChannelStep.applyDM]
+    | nil => simp [RealChannelStep.runDM, RealChannelStep.applyDM]
     | cons g₂ gs' =>
-      have hne : g₂ :: gs' ≠ [] := List.cons_ne_nil _ _
       rw [List.map_cons, RealChannelStep.runDM_cons,
-        ih (fun g' hg' => hgs g' (List.mem_cons_of_mem _ hg')) hne]
+        ih (fun g' hg' => hgs g' (List.mem_cons_of_mem _ hg')) (List.cons_ne_nil _ _)]
       dsimp only [RealChannelStep.applyDM]
       set P0 := projBitMat q c false
       set P1 := projBitMat q c true
@@ -982,128 +850,88 @@ private theorem runDM_map_condGate {q c : ℕ} (hc : c < q) (gs : List GateCode)
       set U2 := (Circuit.matrix (Circuit.ofCodes q (g₂ :: gs'))).val
       have hU12 : (Circuit.matrix (Circuit.ofCodes q (g :: g₂ :: gs'))).val = U2 * U1 := by
         rw [ofCodes_cons_eq, Circuit.matrix_append, Submonoid.coe_mul]
-      rw [hU12]
+      have hcomm2 : P1 * U2 = U2 * P1 :=
+        commute_projBitMat_ofCodes hc (fun g' hg' => hgs g' (List.mem_cons_of_mem _ hg')) true
       have hP0_h : P0ᴴ = P0 := projBitMat_conjTranspose q c false
-      have hP1_h : P1ᴴ = P1 := projBitMat_conjTranspose q c true
       have hP00 : P0 * P0 = P0 := projBitMat_mul_self q c false
       have hP11 : P1 * P1 = P1 := projBitMat_mul_self q c true
       have hP01 : P0 * P1 = 0 := projBitMat_mul_ne q c (by decide)
       have hP10 : P1 * P0 = 0 := projBitMat_mul_ne q c (by decide)
-      have hcomm2 : P1 * U2 = U2 * P1 := by
-        refine commute_projBitMat_of_matrix_zero hc _ (fun y x hne' => ?_) true
-        refine Circuit.matrix_eq_zero_of_ne (C := Circuit.ofCodes q (g₂ :: gs')) (j := ⟨c, hc⟩)
-          (fun pg hpg i => ?_) hne'
-        obtain ⟨g', hg', hpg'⟩ := List.mem_filterMap.mp hpg
-        exact gateCode_disjoint_wires hpg' hc (hgs g' (List.mem_cons_of_mem _ hg')) i
-      have hterm0 : P0 * (P0 * σ * P0ᴴ + P1 * U1 * σ * (P1 * U1)ᴴ) * P0ᴴ = P0 * σ * P0ᴴ := by
-        rw [hP0_h, Matrix.mul_add, Matrix.add_mul, conjTranspose_mul, hP1_h]
-        have h1 : P0 * (P0 * σ * P0) * P0 = P0 * σ * P0 := by
-          simp only [← Matrix.mul_assoc, hP00]; simp only [Matrix.mul_assoc, hP00]
-        have h2 : P0 * (P1 * U1 * σ * (U1ᴴ * P1)) * P0 = 0 := by
-          simp only [← Matrix.mul_assoc, hP01, Matrix.zero_mul]
-        rw [h1, h2, add_zero]
-      have hterm1 : (P1 * U2) * (P0 * σ * P0ᴴ + P1 * U1 * σ * (P1 * U1)ᴴ) * (P1 * U2)ᴴ =
-          (P1 * (U2 * U1)) * σ * (P1 * (U2 * U1))ᴴ := by
-        rw [hP0_h, Matrix.mul_add, Matrix.add_mul, conjTranspose_mul, conjTranspose_mul,
-          conjTranspose_mul, conjTranspose_mul, hP1_h]
-        have h1 : P1 * U2 * (P0 * σ * P0) * (U2ᴴ * P1) = 0 := by
-          calc P1 * U2 * (P0 * σ * P0) * (U2ᴴ * P1)
-              = U2 * (P1 * P0) * σ * P0 * U2ᴴ * P1 := by
-                rw [hcomm2]; simp only [Matrix.mul_assoc]
-            _ = 0 := by rw [hP10, Matrix.mul_zero, Matrix.zero_mul, Matrix.zero_mul,
-                Matrix.zero_mul, Matrix.zero_mul]
-        have h2 : P1 * U2 * (P1 * U1 * σ * (U1ᴴ * P1)) * (U2ᴴ * P1) =
-            P1 * (U2 * U1) * σ * ((U1ᴴ * U2ᴴ) * P1) := by
-          have hL : P1 * U2 * (P1 * U1) = P1 * (U2 * U1) := by
-            calc P1 * U2 * (P1 * U1) = (P1 * (U2 * P1)) * U1 := by simp only [Matrix.mul_assoc]
-              _ = ((P1 * P1) * U2) * U1 := by rw [← hcomm2]; simp only [Matrix.mul_assoc]
-              _ = P1 * (U2 * U1) := by rw [hP11]; simp only [Matrix.mul_assoc]
-          have hR : (U1ᴴ * P1) * (U2ᴴ * P1) = (U1ᴴ * U2ᴴ) * P1 := by
-            have hcomm2_h : P1 * U2ᴴ = U2ᴴ * P1 := by
-              have h := congrArg Matrix.conjTranspose hcomm2
-              simpa only [conjTranspose_mul, hP1_h] using h.symm
-            calc (U1ᴴ * P1) * (U2ᴴ * P1) = U1ᴴ * (P1 * U2ᴴ) * P1 := by
-                  simp only [Matrix.mul_assoc]
-              _ = U1ᴴ * U2ᴴ * (P1 * P1) := by rw [hcomm2_h]; simp only [Matrix.mul_assoc]
-              _ = (U1ᴴ * U2ᴴ) * P1 := by rw [hP11]
-          calc P1 * U2 * (P1 * U1 * σ * (U1ᴴ * P1)) * (U2ᴴ * P1)
-              = (P1 * U2 * (P1 * U1)) * σ * ((U1ᴴ * P1) * (U2ᴴ * P1)) := by
-                simp only [Matrix.mul_assoc]
-            _ = P1 * (U2 * U1) * σ * ((U1ᴴ * U2ᴴ) * P1) := by rw [hL, hR]
-        rw [h1, zero_add, h2]
-      rw [hterm0, hterm1]
+      have hL : P1 * U2 * (P1 * U1) = P1 * (U2 * U1) := by
+        rw [← Matrix.mul_assoc, Matrix.mul_assoc P1, ← hcomm2, ← Matrix.mul_assoc, hP11,
+          Matrix.mul_assoc]
+      rw [hU12, Matrix.mul_add, Matrix.add_mul, Matrix.mul_add, Matrix.add_mul]
+      have h01 : P0 * (P1 * U1 * σ * (P1 * U1)ᴴ) * P0ᴴ = 0 := by
+        simp only [← Matrix.mul_assoc, hP01, Matrix.zero_mul]
+      have h10 : P1 * U2 * (P0 * σ * P0ᴴ) * (P1 * U2)ᴴ = 0 := by
+        calc P1 * U2 * (P0 * σ * P0ᴴ) * (P1 * U2)ᴴ
+            = U2 * ((P1 * P0) * σ * P0ᴴ) * (P1 * U2)ᴴ := by
+              rw [hcomm2]
+              simp only [Matrix.mul_assoc]
+          _ = 0 := by
+              rw [hP10]
+              simp only [Matrix.zero_mul, Matrix.mul_zero]
+      have h00 : P0 * (P0 * σ * P0ᴴ) * P0ᴴ = P0 * σ * P0ᴴ := by
+        rw [hP0_h]
+        simp only [← Matrix.mul_assoc, hP00]
+        simp only [Matrix.mul_assoc, hP00]
+      have h11 : P1 * U2 * (P1 * U1 * σ * (P1 * U1)ᴴ) * (P1 * U2)ᴴ =
+          P1 * (U2 * U1) * σ * (P1 * (U2 * U1))ᴴ := by
+        calc P1 * U2 * (P1 * U1 * σ * (P1 * U1)ᴴ) * (P1 * U2)ᴴ
+            = (P1 * U2 * (P1 * U1)) * σ * ((P1 * U1)ᴴ * (P1 * U2)ᴴ) := by
+              simp only [Matrix.mul_assoc]
+          _ = (P1 * U2 * (P1 * U1)) * σ * (P1 * U2 * (P1 * U1))ᴴ := by rw [← conjTranspose_mul]
+          _ = P1 * (U2 * U1) * σ * (P1 * (U2 * U1))ᴴ := by rw [hL]
+      rw [h00, h01, h10, h11, add_zero, zero_add]
 
 private theorem complexProjDM_realSteps {w : ℕ} {op : ChannelOpCode} (hwf : op.WellFormed w)
     (σ : Matrix (Fin (w + 1) → Bool) (Fin (w + 1) → Bool) ℂ) :
     complexProjDM w (RealChannelStep.runDM (w + 1) (op.realSteps w) σ) =
       op.applyDM w (complexProjDM w σ) := by
   set L := realToComplexMat w
-  have hconj (K' : Matrix (Fin (w + 1) → Bool) (Fin (w + 1) → Bool) ℂ)
-      (K : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) (hLK : L * K' = K * L) :
+  have hconj {K' : Matrix (Fin (w + 1) → Bool) (Fin (w + 1) → Bool) ℂ}
+      {K : Matrix (Fin w → Bool) (Fin w → Bool) ℂ} (hLK : L * K' = K * L) :
       complexProjDM w (K' * σ * K'ᴴ) = K * complexProjDM w σ * Kᴴ := by
-    have hK'h : K'ᴴ * Lᴴ = Lᴴ * Kᴴ := by
-      have h := congrArg Matrix.conjTranspose hLK
-      simpa only [conjTranspose_mul] using h
-    dsimp only [complexProjDM]
-    calc L * (K' * σ * K'ᴴ) * Lᴴ
-        = (L * K') * σ * (K'ᴴ * Lᴴ) := by simp only [Matrix.mul_assoc]
-      _ = (K * L) * σ * (Lᴴ * Kᴴ) := by rw [hLK, hK'h]
-      _ = K * (L * σ * Lᴴ) * Kᴴ := by simp only [Matrix.mul_assoc]
-  have hadd (σ₁ σ₂ : Matrix (Fin (w + 1) → Bool) (Fin (w + 1) → Bool) ℂ) :
-      complexProjDM w (σ₁ + σ₂) = complexProjDM w σ₁ + complexProjDM w σ₂ := by
-    simp only [complexProjDM, Matrix.mul_add, Matrix.add_mul]
+    change L * (K' * σ * K'ᴴ) * Lᴴ = K * (L * σ * Lᴴ) * Kᴴ
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc L K', hLK, Matrix.mul_assoc, ← conjTranspose_mul, hLK, conjTranspose_mul]
+  have htwo {K0' K1' : Matrix (Fin (w + 1) → Bool) (Fin (w + 1) → Bool) ℂ}
+      {K0 K1 : Matrix (Fin w → Bool) (Fin w → Bool) ℂ}
+      (h0 : L * K0' = K0 * L) (h1 : L * K1' = K1 * L) :
+      complexProjDM w (K0' * σ * K0'ᴴ + K1' * σ * K1'ᴴ) =
+        K0 * complexProjDM w σ * K0ᴴ + K1 * complexProjDM w σ * K1ᴴ := by
+    rw [complexProjDM, Matrix.mul_add, Matrix.add_mul]
+    exact congrArg₂ (· + ·) (hconj h0) (hconj h1)
+  have hmul {A' B' : Matrix (Fin (w + 1) → Bool) (Fin (w + 1) → Bool) ℂ}
+      {A B : Matrix (Fin w → Bool) (Fin w → Bool) ℂ}
+      (hA : L * A' = A * L) (hB : L * B' = B * L) : L * (A' * B') = (A * B) * L := by
+    rw [← Matrix.mul_assoc, hA, Matrix.mul_assoc, hB, ← Matrix.mul_assoc]
+  have hrealSim {g : PhaseGateCode} (hg : g.WellFormed w) :
+      L * (Circuit.matrix (Circuit.ofCodes (w + 1) (PhaseGateCode.realCodes w g)) : Matrix _ _ ℂ) =
+        (Circuit.matrix (Circuit.ofPhaseCodes w [g]) : Matrix _ _ ℂ) * L :=
+    realToComplexMat_mul_of_realSimulates <| by
+      simpa only [PhaseGateCode.toRealCodes, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+        using PhaseGateCode.realSimulates_toRealCodes (gs := [g])
+          (fun g' hg' => by rwa [List.mem_singleton.mp hg'])
   cases op with
   | unitary g =>
     simp only [ChannelOpCode.realSteps, runDM_map_gate, ChannelOpCode.applyDM]
-    have hsim : (Circuit.ofCodes (w + 1) (PhaseGateCode.realCodes w g)).RealSimulates
-        (Circuit.ofPhaseCodes w [g]) := by
-      have h := PhaseGateCode.realSimulates_toRealCodes (gs := [g])
-        (fun g' hg' => by rwa [List.mem_singleton.mp hg'])
-      simpa only [PhaseGateCode.toRealCodes, List.flatMap_cons, List.flatMap_nil,
-        List.append_nil] using h
-    exact hconj _ _ (realToComplexMat_mul_of_realSimulates hsim)
+    exact hconj (hrealSim hwf)
   | measure t =>
-    simp only [ChannelOpCode.realSteps, RealChannelStep.runDM_cons, RealChannelStep.runDM_nil,
-      RealChannelStep.applyDM, ChannelOpCode.applyDM]
-    rw [hadd, hconj _ _ (realToComplexMat_mul_projBitMat hwf false),
-      hconj _ _ (realToComplexMat_mul_projBitMat hwf true)]
+    exact htwo (realToComplexMat_mul_projBitMat hwf false)
+      (realToComplexMat_mul_projBitMat hwf true)
   | reset t =>
-    simp only [ChannelOpCode.realSteps, RealChannelStep.runDM_cons, RealChannelStep.runDM_nil,
-      RealChannelStep.applyDM, ChannelOpCode.applyDM]
-    have hK1 : L * (flipBitMat (w + 1) t * projBitMat (w + 1) t true) =
-        (flipBitMat w t * projBitMat w t true) * L := by
-      calc L * (flipBitMat (w + 1) t * projBitMat (w + 1) t true)
-          = (L * flipBitMat (w + 1) t) * projBitMat (w + 1) t true := by
-            simp only [Matrix.mul_assoc]
-        _ = flipBitMat w t * (L * projBitMat (w + 1) t true) := by
-            rw [realToComplexMat_mul_flipBitMat hwf, Matrix.mul_assoc]
-        _ = (flipBitMat w t * projBitMat w t true) * L := by
-            rw [realToComplexMat_mul_projBitMat hwf true, Matrix.mul_assoc]
-    rw [hadd, hconj _ _ (realToComplexMat_mul_projBitMat hwf false), hconj _ _ hK1]
+    exact htwo (realToComplexMat_mul_projBitMat hwf false)
+      (hmul (realToComplexMat_mul_flipBitMat hwf) (realToComplexMat_mul_projBitMat hwf true))
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
     have hne : PhaseGateCode.realCodes w g ≠ [] := by
-      rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-      cases isP <;> cases inv <;> simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
-    simp only [ChannelOpCode.realSteps]
-    rw [runDM_map_condGate (Nat.lt_succ_of_lt hc) _ (not_mem_wires_realCodes hc hnot) hne,
-      ChannelOpCode.applyDM, hadd]
-    have hsim : (Circuit.ofCodes (w + 1) (PhaseGateCode.realCodes w g)).RealSimulates
-        (Circuit.ofPhaseCodes w [g]) := by
-      have h := PhaseGateCode.realSimulates_toRealCodes (gs := [g])
-        (fun g' hg' => by rwa [List.mem_singleton.mp hg'])
-      simpa only [PhaseGateCode.toRealCodes, List.flatMap_cons, List.flatMap_nil,
-        List.append_nil] using h
-    set U' := (Circuit.matrix (Circuit.ofCodes (w + 1) (PhaseGateCode.realCodes w g))).val
-    set U := (Circuit.matrix (Circuit.ofPhaseCodes w [g])).val
-    have hK1 : L * (projBitMat (w + 1) c true * U') = (projBitMat w c true * U) * L := by
-      calc L * (projBitMat (w + 1) c true * U')
-          = (L * projBitMat (w + 1) c true) * U' := by simp only [Matrix.mul_assoc]
-        _ = projBitMat w c true * (L * U') := by
-            rw [realToComplexMat_mul_projBitMat hc true, Matrix.mul_assoc]
-        _ = (projBitMat w c true * U) * L := by
-            rw [realToComplexMat_mul_of_realSimulates hsim, Matrix.mul_assoc]
-    rw [hconj _ _ (realToComplexMat_mul_projBitMat hc false), hconj _ _ hK1]
+      rcases g with ⟨_ | _, ⟨_ | _, _, _⟩⟩ <;>
+        simp [PhaseGateCode.realCodes, PhaseGateCode.phaseCodes]
+    rw [ChannelOpCode.realSteps,
+      runDM_map_condGate (Nat.lt_succ_of_lt hc) _ (not_mem_wires_realCodes hc hnot) hne]
+    exact htwo (realToComplexMat_mul_projBitMat hc false)
+      (hmul (realToComplexMat_mul_projBitMat hc true) (hrealSim hg))
 
 private theorem complexProjDM_runDM_toRealSteps {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w)
@@ -1113,9 +941,9 @@ private theorem complexProjDM_runDM_toRealSteps {w : ℕ} {ops : List ChannelOpC
   induction ops generalizing σ with
   | nil => simp [ChannelOpCode.toRealSteps]
   | cons op ops ih =>
-    have hflat : ChannelOpCode.toRealSteps w (op :: ops) =
-        op.realSteps w ++ ChannelOpCode.toRealSteps w ops := List.flatMap_cons
-    rw [hflat, RealChannelStep.runDM_append, ChannelOpCode.runDM_cons,
+    rw [show ChannelOpCode.toRealSteps w (op :: ops) =
+        op.realSteps w ++ ChannelOpCode.toRealSteps w ops from List.flatMap_cons,
+      RealChannelStep.runDM_append, ChannelOpCode.runDM_cons,
       ih (fun op' h => hwf op' (List.mem_cons_of_mem _ h)),
       complexProjDM_realSteps (hwf op List.mem_cons_self)]
 
@@ -1128,22 +956,21 @@ private theorem isRealSym_add {ι : Type*} {σ₁ σ₂ : Matrix ι ι ℂ}
     (h₁ : IsRealSym σ₁) (h₂ : IsRealSym σ₂) : IsRealSym (σ₁ + σ₂) :=
   ⟨fun i j => by simp [h₁.1 i j, h₂.1 i j], fun i j => by simp [h₁.2 i j, h₂.2 i j]⟩
 
+private theorem im_mul_of_im_zero {ι : Type*} [Fintype ι] {A B : Matrix ι ι ℂ}
+    (hA : ∀ i j, (A i j).im = 0) (hB : ∀ i j, (B i j).im = 0) (i j : ι) :
+    ((A * B) i j).im = 0 := by
+  simp only [Matrix.mul_apply, Complex.im_sum]
+  exact Finset.sum_eq_zero fun k _ => by simp [Complex.mul_im, hA i k, hB k j]
+
 private theorem isRealSym_conj {ι : Type*} [Fintype ι] {K σ : Matrix ι ι ℂ}
     (hK : ∀ i j, (K i j).im = 0) (hσ : IsRealSym σ) : IsRealSym (K * σ * Kᴴ) := by
-  have hre (z : ℂ) (hz : z.im = 0) : star z = z := by
-    rw [Complex.star_def, Complex.conj_eq_iff_im]; exact hz
-  constructor
-  · intro i j
-    simp only [Matrix.mul_apply, conjTranspose_apply, Complex.im_sum]
-    refine Finset.sum_eq_zero fun a _ => ?_
-    rw [Finset.sum_mul, Complex.im_sum]
-    refine Finset.sum_eq_zero fun b _ => ?_
-    rw [hre (K j a) (hK j a)]
-    simp [Complex.mul_im, hK i b, hσ.1 b a, hK j a]
-  · intro i j
-    have hKstar (r c : ι) : star (K r c) = K r c := hre (K r c) (hK r c)
-    conv_lhs => rw [show σ = σ.transpose from Matrix.ext hσ.2]
-    sum_ring [Matrix.mul_apply, conjTranspose_apply, Matrix.transpose_apply, hKstar]
+  refine ⟨im_mul_of_im_zero (im_mul_of_im_zero hK hσ.1) (fun i j => by simp [hK j i]),
+    fun i j => ?_⟩
+  have hKstar (r c : ι) : star (K r c) = K r c := by
+    rw [Complex.star_def, Complex.conj_eq_iff_im]
+    exact hK r c
+  conv_lhs => rw [show σ = σ.transpose from Matrix.ext hσ.2]
+  sum_ring [Matrix.mul_apply, conjTranspose_apply, Matrix.transpose_apply, hKstar]
 
 /-- Every single-gate `GateCode` circuit matrix has real entries (zero imaginary part). -/
 theorem im_ofCodes_singleton {q : ℕ} (g : GateCode) (y x : Fin q → Bool) :
@@ -1164,18 +991,8 @@ private theorem im_projBitMat (q t : ℕ) (b : Bool) (y x : Fin q → Bool) :
 
 private theorem im_flipBitMat (q t : ℕ) (y x : Fin q → Bool) :
     (flipBitMat q t y x).im = 0 := by
-  by_cases ht : t < q
-  · simp only [flipBitMat, ht, ↓reduceDIte, of_apply]
+  by_cases ht : t < q <;> simp only [flipBitMat, ht, ↓reduceDIte, of_apply, Matrix.one_apply] <;>
     split_ifs <;> simp
-  · simp only [flipBitMat, ht, ↓reduceDIte, Matrix.one_apply]
-    split_ifs <;> simp
-
-private theorem im_mul_of_im_zero {ι : Type*} [Fintype ι] {A B : Matrix ι ι ℂ}
-    (hA : ∀ i j, (A i j).im = 0) (hB : ∀ i j, (B i j).im = 0) (i j : ι) :
-    ((A * B) i j).im = 0 := by
-  simp only [Matrix.mul_apply, Complex.im_sum]
-  refine Finset.sum_eq_zero fun k _ => ?_
-  simp [Complex.mul_im, hA i k, hB k j]
 
 private theorem isRealSym_applyDM_realStep (q : ℕ) (s : RealChannelStep)
     {σ : Matrix (Fin q → Bool) (Fin q → Bool) ℂ} (hσ : IsRealSym σ) :
@@ -1194,15 +1011,15 @@ private theorem isRealSym_applyDM_realStep (q : ℕ) (s : RealChannelStep)
 
 private theorem isRealSym_evalDM_realStep (q : ℕ) (steps : List RealChannelStep) :
     IsRealSym (RealChannelStep.evalDM q steps) := by
-  have hinit : IsRealSym (pureState (ket (inputState q []))) := by
-    constructor
-    · intro i j; simp only [pureState_apply, ket_apply]; split_ifs <;> simp
-    · intro i j; simp only [pureState_apply, ket_apply]; split_ifs <;> simp
   have hrun : ∀ σ, IsRealSym σ → IsRealSym (RealChannelStep.runDM q steps σ) := by
     induction steps with
     | nil => exact fun _ h => h
     | cons s steps ih => exact fun σ hσ => ih _ (isRealSym_applyDM_realStep q s hσ)
-  exact hrun _ hinit
+  refine hrun _ ⟨fun _ _ => ?_, fun _ _ => ?_⟩
+  · simp only [pureState_apply, ket_apply]
+    split_ifs <;> simp
+  · simp only [pureState_apply, ket_apply]
+    split_ifs <;> simp
 
 private theorem complexProjDM_diag_of_isRealSym {w : ℕ}
     {σ : Matrix (Fin (w + 1) → Bool) (Fin (w + 1) → Bool) ℂ} (hσ : IsRealSym σ)
@@ -1210,25 +1027,11 @@ private theorem complexProjDM_diag_of_isRealSym {w : ℕ}
     complexProjDM w σ x x = σ (Fin.snoc x false) (Fin.snoc x false) +
       σ (Fin.snoc x true) (Fin.snoc x true) := by
   simp only [complexProjDM, Matrix.mul_apply, conjTranspose_apply, realToComplexMat, of_apply,
-    sum_bitString_succ, Fin.init_snoc, Fin.snoc_last]
-  rw [Finset.sum_eq_single x]
-  · simp only [↓reduceIte, Bool.false_eq_true]
-    have hinner (b : Bool) :
-        ∑ y : Fin w → Bool,
-          ((if y = x then (1 : ℂ) else 0) * σ (Fin.snoc y false) (Fin.snoc x b) +
-            (if y = x then Complex.I else 0) * σ (Fin.snoc y true) (Fin.snoc x b)) =
-          σ (Fin.snoc x false) (Fin.snoc x b) +
-            Complex.I * σ (Fin.snoc x true) (Fin.snoc x b) := by
-      rw [Finset.sum_eq_single x]
-      · simp
-      · intro y _ hy; simp [hy]
-      · intro h; exact absurd (Finset.mem_univ x) h
-    rw [hinner false, hinner true, hσ.2 (Fin.snoc x true) (Fin.snoc x false)]
-    simp only [star_one, Complex.star_def, Complex.conj_I]
-    linear_combination -σ (Fin.snoc x true) (Fin.snoc x true) * Complex.I_sq
-  · intro y _ hy
-    simp [hy]
-  · intro h; exact absurd (Finset.mem_univ x) h
+    sum_bitString_succ, Fin.init_snoc, Fin.snoc_last, Bool.false_eq_true, ↓reduceIte,
+    ite_mul, zero_mul, one_mul, apply_ite star, star_zero, star_one, mul_ite, mul_zero, mul_one,
+    Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, Complex.star_def, Complex.conj_I,
+    hσ.2 (Fin.snoc x true) (Fin.snoc x false)]
+  linear_combination -σ (Fin.snoc x true) (Fin.snoc x true) * Complex.I_sq
 
 /-- **Real-encoding probability preservation**: lowering a well-formed general channel circuit onto
 `w + 1` real qubits preserves all measurement probabilities on the original `w` qubits
@@ -1243,25 +1046,18 @@ theorem ChannelOpCode.onesProb_toRealSteps {w : ℕ} {ops : List ChannelOpCode}
       inputState_succ (by simp : ([] : List Bool).length ≤ w),
       complexProjDM_pureState_ket_snoc_false, ChannelOpCode.evalDM, ChannelOpCode.evalDMOn]
   have hsym := isRealSym_evalDM_realStep (w + 1) (ChannelOpCode.toRealSteps w ops)
+  have hfilt : onesAt w S = Finset.univ.filter (· ∈ onesAt w S) := by
+    ext x
+    simp
   rw [RealChannelStep.onesProb, ChannelOpCode.onesProb, ← heval, onesAt_succ hS,
     Finset.sum_filter, sum_bitString_succ]
+  conv_rhs => rw [hfilt, Finset.sum_filter]
   congr 1
+  refine Finset.sum_congr rfl fun x _ => ?_
   simp only [Fin.init_snoc]
-  have hrew : ∀ x : Fin w → Bool,
-      (if x ∈ onesAt w S then
-        RealChannelStep.evalDM (w + 1) (ChannelOpCode.toRealSteps w ops)
-          (Fin.snoc x false) (Fin.snoc x false) else 0) +
-      (if x ∈ onesAt w S then
-        RealChannelStep.evalDM (w + 1) (ChannelOpCode.toRealSteps w ops)
-          (Fin.snoc x true) (Fin.snoc x true) else 0) =
-      if x ∈ onesAt w S then
-        complexProjDM w (RealChannelStep.evalDM (w + 1) (ChannelOpCode.toRealSteps w ops)) x x
-      else 0 := fun x => by
-    split_ifs with hx
-    · exact (complexProjDM_diag_of_isRealSym hsym x).symm
-    · simp
-  simp_rw [hrew]
-  rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+  by_cases hx : x ∈ onesAt w S
+  · simp [hx, complexProjDM_diag_of_isRealSym hsym x]
+  · simp [hx]
 
 /-- **Real-encoding acceptance-probability preservation** for general channel circuits. -/
 theorem ChannelOpCode.acceptProb_toRealSteps {w : ℕ} {ops : List ChannelOpCode}

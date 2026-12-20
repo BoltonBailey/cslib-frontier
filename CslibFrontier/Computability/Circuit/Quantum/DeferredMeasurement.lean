@@ -7,12 +7,10 @@ Authors: Johannes Bausch
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.ChannelCode
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
-import Mathlib.Tactic.Ring
 
 /-!
 # Exact deferred measurement principle over `PhaseGateCode`
@@ -70,26 +68,9 @@ open Cslib.Quantum Matrix Finset
 private def cnotCode (t c : ℕ) : PhaseGateCode :=
   ⟨false, ⟨false, t, [c]⟩⟩
 
-/-- A Toffoli gate in `PhaseGateCode`: flips target `t` controlled on `c0` and `c1`. -/
-private def toffoliCode (t c0 c1 : ℕ) : PhaseGateCode :=
-  ⟨false, ⟨false, t, [c0, c1]⟩⟩
-
 /-- A 3-CNOT SWAP gadget exchanging wires `a` and `b`, reusing `GateCode.swapWireCodes`. -/
 private def swapCodes (a b : ℕ) : List PhaseGateCode :=
   (GateCode.swapWireCodes b a).map (⟨false, ·⟩)
-
-/-- A 3-gate controlled-SWAP (Fredkin) gadget exchanging `a` and `b` when control `c` is `1`,
-reusing `GateCode.fredkinCodes`. -/
-private def cswapCodes (c a b : ℕ) : List PhaseGateCode :=
-  (GateCode.fredkinCodes c a b).map (⟨false, ·⟩)
-
-/-- Replace the `1` to `3` wires of a `PhaseGateCode` with fresh ancillas `a0, a1, a2`, keeping
-the gate kind, phase-inversion flag, and arity unchanged. -/
-private def replaceWires : PhaseGateCode → ℕ → ℕ → ℕ → PhaseGateCode
-  | ⟨isP, ⟨inv, _, []⟩⟩, a0, _, _ => ⟨isP, ⟨inv, a0, []⟩⟩
-  | ⟨isP, ⟨inv, _, [_]⟩⟩, a0, a1, _ => ⟨isP, ⟨inv, a0, [a1]⟩⟩
-  | ⟨isP, ⟨inv, _, [_, _]⟩⟩, a0, a1, a2 => ⟨isP, ⟨inv, a0, [a1, a2]⟩⟩
-  | ⟨isP, ⟨inv, _, _ :: _ :: _ :: _⟩⟩, a0, a1, a2 => ⟨isP, ⟨inv, a0, [a1, a2]⟩⟩
 
 /-- Number of fresh ancilla qubits consumed by a single `ChannelOpCode` during deferral. -/
 @[expose] def deferOpAncillas : ChannelOpCode → ℕ
@@ -208,173 +189,193 @@ theorem deferAncillas_map_unitary (gs : List PhaseGateCode) :
 
 /-! ### Well-formedness of deferred circuits -/
 
-private theorem phaseGateCode_wellFormed_mono {m n : ℕ} {g : PhaseGateCode}
-    (hg : g.WellFormed m) (hmn : m ≤ n) : g.WellFormed n := by
-  rcases g with ⟨isP, gc⟩
+private def cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin n × Fin n)) : List GateCode :=
+  ps.flatMap fun p => GateCode.fredkinCodes c.val p.1.val p.2.val
+
+private def pairElems {n : ℕ} (ps : List (Fin n × Fin n)) : List (Fin n) :=
+  ps.flatMap fun p => [p.1, p.2]
+
+private theorem perm_pairElems {n : ℕ} (l : List (Fin n × Fin n)) :
+    List.Perm (pairElems l) (l.map Prod.fst ++ l.map Prod.snd) := by
+  induction l with
+  | nil => exact List.Perm.refl _
+  | cons p l ih =>
+    simp only [pairElems, List.flatMap_cons, List.cons_append, List.nil_append, List.map_cons]
+    exact (ih.cons p.2 |>.cons p.1).trans (List.perm_middle.symm.cons p.1)
+
+private theorem nodup_pairElems_reverse {n : ℕ} {c : Fin n} {ps : List (Fin n × Fin n)}
+    (hnd : (c :: pairElems ps).Nodup) : (c :: pairElems ps.reverse).Nodup := by
+  have hperm : List.Perm (pairElems ps.reverse) (pairElems ps) :=
+    (perm_pairElems ps.reverse).trans <|
+      ((List.map_reverse ▸ List.reverse_perm _).append
+        (List.map_reverse ▸ List.reverse_perm _)).trans (perm_pairElems ps).symm
+  exact (hperm.cons c).nodup_iff.mpr hnd
+
+private theorem isClassical_cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin n × Fin n))
+    (hnd : (c :: pairElems ps).Nodup) : GateCode.IsClassical n (cswapRawList c ps) := by
+  induction ps with
+  | nil =>
+    intro g hg
+    simp [cswapRawList] at hg
+  | cons p ps ih =>
+    simp only [pairElems, List.flatMap_cons, List.cons_append, List.nil_append, List.nodup_cons,
+      List.mem_cons, not_or] at hnd
+    exact List.forall_mem_append.mpr
+      ⟨GateCode.isClassical_fredkinCodes c.isLt p.1.isLt p.2.isLt
+          (Fin.val_ne_of_ne hnd.1.1) (Fin.val_ne_of_ne hnd.1.2.1) (Fin.val_ne_of_ne hnd.2.1.1),
+        ih (List.nodup_cons.mpr ⟨hnd.1.2.2, hnd.2.2.2⟩)⟩
+
+private theorem phaseGateCode_wellFormed_relabel {m n : ℕ} {g : PhaseGateCode} {ρ : ℕ → ℕ}
+    (hg : g.WellFormed m) (hlt : ∀ q ∈ g.qubits, ρ q < n)
+    (hinj : ∀ q₁ ∈ g.qubits, ∀ q₂ ∈ g.qubits, ρ q₁ = ρ q₂ → q₁ = q₂) :
+    (g.relabel ρ).WellFormed n := by
+  rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
+  have hmem : ∀ q ∈ ρ t :: cs.map ρ, q < n := fun q hq => by
+    rcases List.mem_cons.mp hq with rfl | hq
+    · exact hlt t List.mem_cons_self
+    · obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
+      exact hlt q' (List.mem_cons_of_mem _ hq')
+  have hinj' : ∀ q₁ ∈ t :: cs, ∀ q₂ ∈ t :: cs, ρ q₁ = ρ q₂ → q₁ = q₂ := hinj
   cases isP with
-  | false => exact hg.mono hmn
-  | true => exact ⟨hg.1, hg.2.1, fun i hi => lt_of_lt_of_le (hg.2.2 i hi) hmn⟩
+  | false =>
+    cases inv with
+    | true => exact ⟨hlt t List.mem_cons_self, by simp [hg.2]⟩
+    | false =>
+      exact ⟨by simpa [PhaseGateCode.relabel, GateCode.relabel] using hg.1,
+        by simpa [PhaseGateCode.relabel, GateCode.relabel, ← List.map_cons] using
+          hg.2.1.map_on hinj',
+        hmem⟩
+  | true =>
+    exact ⟨by simpa [PhaseGateCode.relabel, GateCode.relabel] using hg.1,
+      by simpa [PhaseGateCode.relabel, GateCode.relabel, ← List.map_cons] using hg.2.1.map_on hinj',
+      hmem⟩
 
 private theorem wellFormed_cnotCode {n t c : ℕ} (ht : t < n) (hc : c < n) (hne : t ≠ c) :
     (cnotCode t c).WellFormed n :=
   GateCode.wellFormed_cnot ht hc hne
 
-private theorem wellFormed_toffoliCode {n t c0 c1 : ℕ} (ht : t < n) (hc0 : c0 < n) (hc1 : c1 < n)
-    (ht0 : t ≠ c0) (ht1 : t ≠ c1) (h01 : c0 ≠ c1) :
-    (toffoliCode t c0 c1).WellFormed n :=
-  GateCode.wellFormed_toffoli ht hc0 hc1 ht0 ht1 h01
-
-private theorem wellFormed_swapCodes {n a b : ℕ} (ha : a < n) (hb : b < n) (hne : a ≠ b) :
-    ∀ g ∈ swapCodes a b, g.WellFormed n := by
-  intro g hg
-  simp only [swapCodes, GateCode.swapWireCodes, List.map_cons, List.map_nil, List.mem_cons,
-    List.not_mem_nil, or_false] at hg
-  rcases hg with rfl | rfl | rfl
-  · exact wellFormed_cnotCode hb ha hne.symm
-  · exact wellFormed_cnotCode ha hb hne
-  · exact wellFormed_cnotCode hb ha hne.symm
-
-private theorem wellFormed_cswapCodes {n c a b : ℕ} (hc : c < n) (ha : a < n) (hb : b < n)
-    (hca : c ≠ a) (hcb : c ≠ b) (hab : a ≠ b) :
-    ∀ g ∈ cswapCodes c a b, g.WellFormed n := by
-  intro g hg
-  obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
-  exact (GateCode.isClassical_fredkinCodes hc ha hb hca hcb hab g' hg').2
-
-private theorem wellFormed_replaceWires {w n a0 a1 a2 : ℕ} {g : PhaseGateCode}
-    (hg : g.WellFormed w) (h0 : a0 < n) (h1 : a1 < n) (h2 : a2 < n)
-    (h01 : a0 ≠ a1) (h02 : a0 ≠ a2) (h12 : a1 ≠ a2) :
-    (replaceWires g a0 a1 a2).WellFormed n := by
+private theorem deferCondGate_decomp {w a n c : ℕ} {g : PhaseGateCode}
+    (hc : c < w) (hg : g.WellFormed w) (hnot : c ∉ g.qubits)
+    (hwa : w ≤ a) (han : a + deferOpAncillas (.condGate c g) ≤ n) :
+    ∃ (ps : List (Fin n × Fin n)) (g' : PhaseGateCode),
+      a + 1 ≤ n ∧
+      (⟨c, by omega⟩ :: pairElems ps).Nodup ∧
+      g'.WellFormed n ∧
+      (∀ q ∈ g'.qubits, a + 1 ≤ q ∧ q < n) ∧
+      (∀ (ρ : ℕ → ℕ), (∀ p ∈ ps, ρ p.2.val = p.1.val) → g'.relabel ρ = g) ∧
+      deferOpGates a (.condGate c g) =
+        [cnotCode a c] ++ ((cswapRawList ⟨c, by omega⟩ ps).map (fun q => ⟨false, q⟩) ++ [g'] ++
+          (cswapRawList ⟨c, by omega⟩ ps.reverse).map (fun q => ⟨false, q⟩)) := by
   rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-  rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩
-  · cases isP with
+  let qs : List ℕ := t :: cs
+  have hmeta : qs.Nodup ∧ cs.length ≤ 2 := by
+    cases isP with
     | false =>
       cases inv with
-      | true => exact ⟨h0, rfl⟩
-      | false => exact ⟨by simp, by simp, fun i hi => by simp at hi; omega⟩
-    | true => exact ⟨by simp, by simp, fun i hi => by simp at hi; omega⟩
-  · cases isP with
+      | true => exact ⟨by simp [qs, hg.2], by simp [hg.2]⟩
+      | false => exact ⟨hg.2.1, hg.1⟩
+    | true => exact ⟨hg.2.1, Nat.le_trans hg.1 (by decide)⟩
+  have hlen : a + 1 + qs.length ≤ n := by
+    rcases cs with _ | ⟨_, _ | ⟨_, _ | _⟩⟩ <;> simp_all [deferOpAncillas, qs]
+  let mk (i : Fin qs.length) : Fin n × Fin n :=
+    (⟨qs[i], lt_trans (hg.qubits_lt _ (List.getElem_mem i.isLt)) (by omega)⟩,
+     ⟨a + 1 + i.val, by omega⟩)
+  let ps : List (Fin n × Fin n) := (List.finRange qs.length).map mk
+  let g' : PhaseGateCode := ⟨isP, ⟨inv, a + 1, (List.range cs.length).map (a + 2 + ·)⟩⟩
+  have hps_fst : (ps.map Prod.fst).map Fin.val = qs :=
+    List.ext_getElem (by simp [ps]) fun i _ _ => by simp [ps, mk]
+  have hps_snd : (ps.map Prod.snd).map Fin.val = (List.range qs.length).map (a + 1 + ·) :=
+    List.ext_getElem (by simp [ps]) fun i _ _ => by simp [ps, mk]
+  have hg'_qubits : (a + 1) :: (List.range cs.length).map (a + 2 + ·) =
+      (List.range qs.length).map (a + 1 + ·) := by
+    simp only [qs, List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map,
+      Nat.add_zero]
+    exact congrArg (_ :: ·)
+      (List.map_congr_left fun k _ => by dsimp only [Function.comp_apply]; omega)
+  have hnd_anc : ((List.range qs.length).map (a + 1 + ·)).Nodup :=
+    List.nodup_range.map fun _ _ h => by omega
+  have hnd : (⟨c, by omega⟩ :: pairElems ps).Nodup := by
+    have hmem_snd {x : Fin n} (hx : x ∈ ps.map Prod.snd) : a + 1 ≤ x.val := by
+      obtain ⟨_, hp, rfl⟩ := List.mem_map.mp hx
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hp
+      exact Nat.le_add_right _ _
+    refine ((perm_pairElems ps).cons _).nodup_iff.mpr (List.nodup_cons.mpr ⟨?_, ?_⟩)
+    · intro hm
+      rcases List.mem_append.mp hm with hm | hm
+      · exact hnot (show c ∈ qs from hps_fst ▸ List.mem_map.mpr ⟨⟨c, by omega⟩, hm, rfl⟩)
+      · have hcm := hmem_snd hm
+        dsimp only at hcm
+        omega
+    · refine List.nodup_append.mpr ⟨List.Nodup.of_map Fin.val (hps_fst.symm ▸ hmeta.1),
+        List.Nodup.of_map Fin.val (hps_snd.symm ▸ hnd_anc), fun x hx y hy hxy => ?_⟩
+      have hx' := hg.qubits_lt x.val (show x.val ∈ qs from hps_fst ▸ List.mem_map.mpr ⟨x, hx, rfl⟩)
+      have hy' := hmem_snd hy
+      have := congrArg Fin.val hxy
+      omega
+  have hq' : ∀ q ∈ g'.qubits, a + 1 ≤ q ∧ q < n := fun q hq => by
+    change q ∈ (a + 1) :: (List.range cs.length).map (a + 2 + ·) at hq
+    rw [hg'_qubits] at hq
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hq
+    have := List.mem_range.mp hk
+    omega
+  have hg' : g'.WellFormed n := by
+    cases isP with
     | false =>
       cases inv with
-      | false => exact wellFormed_cnotCode h0 h1 h01
-      | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-    | true =>
-      refine ⟨by simp, by simp [h01], fun i hi => ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-      rcases hi with rfl | rfl <;> assumption
-  · cases isP with
-    | false =>
-      cases inv with
-      | false => exact wellFormed_toffoliCode h0 h1 h2 h01 h02 h12
-      | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-    | true => have := hg.1; simp at this
-  · cases isP with
-    | false =>
-      cases inv with
-      | false => have := hg.1; simp at this
-      | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-    | true => have := hg.1; simp at this
+      | true =>
+        exact ⟨lt_of_lt_of_le
+          (Nat.lt_add_of_pos_right (List.length_pos_of_ne_nil (List.cons_ne_nil t cs))) hlen,
+          by simp [hg.2]⟩
+      | false =>
+        exact ⟨by simpa [g'] using hg.1, hg'_qubits.symm ▸ hnd_anc, fun q hq => (hq' q hq).2⟩
+    | true => exact ⟨by simpa [g'] using hg.1, hg'_qubits.symm ▸ hnd_anc, fun q hq => (hq' q hq).2⟩
+  refine ⟨ps, g', by omega, hnd, hg', hq', fun ρ hρ => ?_, ?_⟩
+  · have hstep (i : Fin qs.length) : ρ (a + 1 + i.val) = qs[i] :=
+      hρ (mk i) (List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩)
+    simp only [g', PhaseGateCode.relabel, GateCode.relabel, List.map_map, PhaseGateCode.mk.injEq,
+      GateCode.mk.injEq, true_and]
+    exact ⟨by simpa [qs] using hstep ⟨0, by simp [qs]⟩,
+      List.ext_getElem (by simp) fun i _ hi => by
+        simpa [qs, show a + 2 + i = a + 1 + (i + 1) by omega] using
+          hstep ⟨i + 1, Nat.succ_lt_succ hi⟩⟩
+  · rcases cs with _ | ⟨_, _ | ⟨_, _ | _⟩⟩ <;>
+      simp_all [deferOpGates, cnotCode, cswapRawList, ps, g', mk, qs, List.finRange,
+        List.range_succ, List.range_zero]
 
 private theorem wellFormed_deferOp {w a n : ℕ} {op : ChannelOpCode}
     (hwf : op.WellFormed w) (hwa : w ≤ a) (han : a + deferOpAncillas op ≤ n) :
     ∀ g ∈ deferOpGates a op, g.WellFormed n := by
   cases op with
   | unitary g =>
+    simp only [deferOpAncillas, Nat.add_zero] at han
     intro g' hg'
-    simp only [deferOpGates, List.mem_singleton] at hg'
-    subst hg'
-    exact phaseGateCode_wellFormed_mono hwf (by omega)
+    rw [List.mem_singleton.mp hg']
+    simpa only [PhaseGateCode.relabel_id] using phaseGateCode_wellFormed_relabel (ρ := id) hwf
+      (fun q hq => lt_of_lt_of_le (hwf.qubits_lt q hq) (le_trans hwa han)) (fun _ _ _ _ h => h)
   | measure t =>
     dsimp only [ChannelOpCode.WellFormed] at hwf
-    simp only [deferOpAncillas, deferOpGates] at han ⊢
     intro g' hg'
-    simp only [List.mem_singleton] at hg'
+    simp only [deferOpAncillas, deferOpGates, List.mem_singleton] at han hg'
     subst hg'
     exact wellFormed_cnotCode (by omega) (by omega) (by omega)
   | reset t =>
     dsimp only [ChannelOpCode.WellFormed] at hwf
-    simp only [deferOpAncillas, deferOpGates] at han ⊢
-    exact wellFormed_swapCodes (by omega) (by omega) (by omega)
+    intro g' hg'
+    simp only [deferOpAncillas, deferOpGates, List.mem_map] at han hg'
+    obtain ⟨gc, hgc, rfl⟩ := hg'
+    exact (GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega) gc hgc).2
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
-    have hlt := hg.qubits_lt
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩
-    · simp only [deferOpAncillas, deferOpGates, List.length_nil, beq_self_eq_true, ↓reduceIte]
-        at han ⊢
-      have ht : t < w := hlt t List.mem_cons_self
-      have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-      intro g' hg'
-      simp only [List.mem_append, List.mem_singleton] at hg'
-      rcases hg' with ((rfl | hcs) | rfl) | hcs
-      · exact wellFormed_cnotCode (by omega) (by omega) (by omega)
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hct (by omega) (by omega) _ hcs
-      · cases isP with
-        | false =>
-          cases inv with
-          | true => exact ⟨by omega, rfl⟩
-          | false => exact ⟨by simp, by simp, fun i hi => by simp at hi; omega⟩
-        | true => exact ⟨by simp, by simp, fun i hi => by simp at hi; omega⟩
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hct (by omega) (by omega) _ hcs
-    · simp only [deferOpAncillas, deferOpGates, List.length_cons, List.length_nil,
-        Nat.zero_add, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-        List.getD_cons_zero] at han ⊢
-      have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
-      have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
-      have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-      have hcc0 : c ≠ c0 := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-      intro g' hg'
-      simp only [List.mem_append, List.mem_singleton] at hg'
-      rcases hg' with ((((rfl | hcs) | hcs) | rfl) | hcs) | hcs
-      · exact wellFormed_cnotCode (by omega) (by omega) (by omega)
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hct (by omega) (by omega) _ hcs
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hcc0 (by omega) (by omega) _ hcs
-      · cases isP with
-        | false =>
-          cases inv with
-          | false => exact wellFormed_cnotCode (by omega) (by omega) (by omega)
-          | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-        | true =>
-          refine ⟨by simp, by simp, fun i hi => ?_⟩
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-          rcases hi with rfl | rfl <;> omega
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hcc0 (by omega) (by omega) _ hcs
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hct (by omega) (by omega) _ hcs
-    · simp only [deferOpAncillas, deferOpGates, List.length_cons, List.length_nil,
-        Nat.reduceAdd, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-        List.getD_cons_zero, List.getD_cons_succ] at han ⊢
-      have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
-      have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
-      have hc1 : c1 < w := hlt c1 (by simp [PhaseGateCode.qubits, GateCode.qubits])
-      have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-      have hcc0 : c ≠ c0 := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-      have hcc1 : c ≠ c1 := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-      intro g' hg'
-      simp only [List.mem_append, List.mem_singleton] at hg'
-      rcases hg' with ((((((rfl | hcs) | hcs) | hcs) | rfl) | hcs) | hcs) | hcs
-      · exact wellFormed_cnotCode (by omega) (by omega) (by omega)
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hct (by omega) (by omega) _ hcs
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hcc0 (by omega) (by omega) _ hcs
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hcc1 (by omega) (by omega) _ hcs
-      · exact wellFormed_replaceWires hg (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega)
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hcc1 (by omega) (by omega) _ hcs
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hcc0 (by omega) (by omega) _ hcs
-      · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
-          hct (by omega) (by omega) _ hcs
-    · intro g' hg'
-      simp [deferOpGates] at hg'
+    obtain ⟨ps, g', _, hnd, hg', _, _, hrew⟩ := deferCondGate_decomp hc hg hnot hwa han
+    rw [hrew]
+    intro g₀ hg₀
+    simp only [List.mem_append, List.mem_singleton, List.mem_map] at hg₀
+    rcases hg₀ with rfl | ((⟨gc, hgc, rfl⟩ | rfl) | ⟨gc, hgc, rfl⟩)
+    · exact wellFormed_cnotCode (by omega) (by omega) (by omega)
+    · exact (isClassical_cswapRawList ⟨c, by omega⟩ ps hnd gc hgc).2
+    · exact hg'
+    · exact (isClassical_cswapRawList ⟨c, by omega⟩ ps.reverse
+        (nodup_pairElems_reverse hnd) gc hgc).2
 
 private theorem wellFormed_deferOpsAux {w a n : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (hwa : w ≤ a) (han : a + deferAncillas ops ≤ n) :
@@ -493,26 +494,22 @@ private theorem runDM_map_unitary_eq_conjCircuit (n : ℕ) (gs : List PhaseGateC
 private theorem phaseMat_singleton_eq_zero_of_ne {n : ℕ} {g : PhaseGateCode} {j : Fin n}
     (hj : j.val ∉ g.qubits) {y x : Fin n → Bool} (hne : y j ≠ x j) :
     phaseMat n [g] y x = 0 := by
-  rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
+  rcases g with ⟨isP, gc⟩
   cases isP with
   | false =>
     refine Circuit.matrix_eq_zero_of_ne (j := j) (fun pg hpg i hi => ?_) hne
     obtain ⟨q, hq, hpg⟩ := List.mem_filterMap.mp hpg
-    simp only [List.mem_singleton] at hq; subst hq
+    rw [List.mem_singleton.mp hq] at hpg
     exact hj (hi ▸ GateCode.mem_qubits_toPlacedGate? hpg i)
   | true =>
     have hyx : y ≠ x := fun h => hne (congrFun h j)
-    simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil]
-    rcases cs with _ | ⟨c0, _ | _⟩
-    · simp only [PhaseGateCode.toPlacedGate?]
-      split_ifs
-      · simp [Circuit.matrix_cons, Circuit.matrix_nil, PlacedGate.ctrlPhase_matrix_apply, hyx]
-      · simp [hyx]
-    · simp only [PhaseGateCode.toPlacedGate?]
-      split_ifs
-      · simp [Circuit.matrix_cons, Circuit.matrix_nil, PlacedGate.ctrlPhase_matrix_apply, hyx]
-      · simp [hyx]
-    · simp [PhaseGateCode.toPlacedGate?, hyx]
+    rcases hpg : PhaseGateCode.toPlacedGate? n ⟨true, gc⟩ with _ | pg
+    · simp [phaseMat, Circuit.ofPhaseCodes, hpg, hyx]
+    · obtain ⟨k, e, hpe, _⟩ := PhaseGateCode.exists_toPlacedGate?_eq_ctrlPhase
+        (PhaseGateCode.isSome_toPlacedGate?_iff.mp (hpg ▸ Option.isSome_some))
+      rw [hpg, Option.some.injEq] at hpe
+      subst hpe
+      simp [phaseMat, Circuit.ofPhaseCodes, hpg, PlacedGate.ctrlPhase_matrix_apply, hyx]
 
 private theorem phaseMat_eq_zero_of_ne {n : ℕ} {gs : List PhaseGateCode} {j : Fin n}
     (hgs : ∀ g ∈ gs, j.val ∉ g.qubits) {y x : Fin n → Bool} (hne : y j ≠ x j) :
@@ -565,17 +562,25 @@ private theorem conjCircuit_classical_apply {n : ℕ} {gs : List GateCode}
       z = GateCode.classicalUnrun gs y :=
     ⟨fun h => by rw [h, GateCode.classicalUnrun_classicalRun hcl],
      fun h => by rw [h, GateCode.classicalRun_classicalUnrun hcl]⟩
-  simp only [conjCircuit, Matrix.mul_apply, conjTranspose_apply, phaseMat_classical hcl]
-  rw [Finset.sum_eq_single (GateCode.classicalUnrun gs y₂)]
-  · rw [Finset.sum_eq_single (GateCode.classicalUnrun gs y₁)]
-    · rw [ite_eq_left ((hiff y₁ _).mpr rfl), ite_eq_left ((hiff y₂ _).mpr rfl),
-        one_mul, star_one, mul_one]
-    · intro z₁ _ hz₁
-      rw [ite_eq_right (fun h => hz₁ ((hiff y₁ z₁).mp h)), zero_mul]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  · intro z₂ _ hz₂
-    rw [ite_eq_right (fun h => hz₂ ((hiff y₂ z₂).mp h)), star_zero, mul_zero]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  simp only [conjCircuit, Matrix.mul_apply, conjTranspose_apply, phaseMat_classical hcl, hiff,
+    ite_mul, one_mul, zero_mul, apply_ite star, star_one, star_zero, mul_ite, mul_one, mul_zero,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+
+private theorem conjCircuit_cnot_apply {n a c : ℕ} (ha : a < n) (hc : c < n) (hne : a ≠ c)
+    (σ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) (u₁ u₂ : Fin n → Bool) :
+    conjCircuit n [cnotCode a c] σ u₁ u₂ =
+      σ (Function.update u₁ ⟨a, ha⟩ (u₁ ⟨a, ha⟩ ^^ u₁ ⟨c, hc⟩))
+        (Function.update u₂ ⟨a, ha⟩ (u₂ ⟨a, ha⟩ ^^ u₂ ⟨c, hc⟩)) := by
+  have hcl : GateCode.IsClassical n [⟨false, a, [c]⟩] := fun g hg => by
+    rw [List.mem_singleton.mp hg]
+    exact ⟨rfl, wellFormed_cnotCode ha hc hne⟩
+  have hunrun (u : Fin n → Bool) :
+      GateCode.classicalUnrun [⟨false, a, [c]⟩] u =
+        Function.update u ⟨a, ha⟩ (u ⟨a, ha⟩ ^^ u ⟨c, hc⟩) := by
+    simp only [GateCode.classicalUnrun_cons, GateCode.classicalUnrun_nil, GateCode.classicalStep,
+      ha, ↓reduceDIte, List.all_cons, List.all_nil, Bool.and_true, readBit_of_lt u hc]
+  change conjCircuit n ([⟨false, a, [c]⟩].map (fun g => ⟨false, g⟩)) σ u₁ u₂ = _
+  rw [conjCircuit_classical_apply hcl, hunrun, hunrun]
 
 /-! ### Local unitaries on system wires or ancilla wires -/
 
@@ -583,54 +588,22 @@ private theorem phaseMat_sysUnitary_combine {w m : ℕ} {g : PhaseGateCode} (hg 
     (y x : Fin w → Bool) (anc_y anc_x : Fin m → Bool) :
     phaseMat (w + m) [g] (combine y anc_y) (combine x anc_x) =
       if anc_y = anc_x then phaseMat w [g] y x else 0 := by
-  have hrel : PhaseGateCode.toPlacedGate? (w + m) g =
-      (PhaseGateCode.toPlacedGate? w g).map (PlacedGate.mapWires (Fin.castAddEmb m)) := by
-    have hrid : g.relabel id = g := by
-      rcases g with ⟨_, ⟨_, _, _⟩⟩
-      simp [PhaseGateCode.relabel, GateCode.relabel]
-    simpa only [hrid] using
-      PhaseGateCode.toPlacedGate?_relabel (Fin.castAddEmb m) id (fun _ => rfl) hg
-  rcases hpg : PhaseGateCode.toPlacedGate? w g with _ | pg
-  · simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-      hrel, hpg, Option.map_none, Circuit.matrix_nil, Submonoid.coe_one, Matrix.one_apply,
-      combine_eq_iff]
-    by_cases hanc : anc_y = anc_x <;> simp [hanc]
-  · simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-      hrel, hpg, Option.map_some, Circuit.matrix_cons, Circuit.matrix_nil, one_mul,
-      PlacedGate.matrix_apply, PlacedGate.mapWires]
-    have hcomp (u : Fin w → Bool) (a : Fin m → Bool) :
-        combine u a ∘ pg.wires.trans (Fin.castAddEmb m) = u ∘ pg.wires := by
-      funext i; exact combine_lt u a (pg.wires i).isLt
-    have hoff : (∀ j : Fin (w + m), (¬∃ i, (pg.wires.trans (Fin.castAddEmb m)) i = j) →
-          combine y anc_y j = combine x anc_x j) ↔
-        (anc_y = anc_x ∧ ∀ j : Fin w, (¬∃ i, pg.wires i = j) → y j = x j) := by
-      constructor
-      · intro hall
-        refine ⟨funext fun k => ?_, fun j hj => ?_⟩
-        · have hnot : ¬∃ i, (pg.wires.trans (Fin.castAddEmb m)) i = ⟨w + k.val, by omega⟩ := by
-            rintro ⟨i, hi⟩; have hv := congrArg Fin.val hi; simp at hv; omega
-          have h := hall ⟨w + k.val, by omega⟩ hnot
-          rw [combine_ge y anc_y (by omega) (by omega),
-            combine_ge x anc_x (by omega) (by omega)] at h
-          have hk : (⟨w + k.val - w, by omega⟩ : Fin m) = k := Fin.ext (by dsimp only; omega)
-          rwa [hk] at h
-        · have hnot : ¬∃ i, (pg.wires.trans (Fin.castAddEmb m)) i = ⟨j.val, by omega⟩ := by
-            rintro ⟨i, hi⟩; exact hj ⟨i, Fin.ext (by simpa using congrArg Fin.val hi)⟩
-          have h := hall ⟨j.val, by omega⟩ hnot
-          rwa [combine_lt y anc_y j.isLt, combine_lt x anc_x j.isLt] at h
-      · rintro ⟨rfl, hsys⟩ j hj
-        by_cases hlt : j.val < w
-        · have hj' : ¬∃ i, pg.wires i = ⟨j.val, hlt⟩ := by
-            rintro ⟨i, hi⟩; exact hj ⟨i, Fin.ext (by simpa using congrArg Fin.val hi)⟩
-          have h := hsys ⟨j.val, hlt⟩ hj'
-          simpa only [combine, hlt, ↓reduceDIte] using h
-        · simp only [combine, hlt, ↓reduceDIte]
-    by_cases hanc : anc_y = anc_x
-    · rw [ite_eq_left hanc]
-      by_cases hsys : ∀ j : Fin w, (¬∃ i, pg.wires i = j) → y j = x j
-      · rw [ite_eq_left (hoff.mpr ⟨hanc, hsys⟩), ite_eq_left hsys, hcomp y anc_y, hcomp x anc_x]
-      · rw [ite_eq_right (fun h => hsys (hoff.mp h).2), ite_eq_right hsys]
-    · rw [ite_eq_right (fun h => hanc (hoff.mp h).1), ite_eq_right hanc]
+  have hrel := Circuit.ofPhaseCodes_map_relabel (Fin.castAddEmb m) id (fun _ => rfl)
+    (codes := [g]) (by simpa using hg)
+  simp only [List.map_cons, List.map_nil, PhaseGateCode.relabel_id] at hrel
+  have hcomp (u : Fin w → Bool) (a : Fin m → Bool) : combine u a ∘ Fin.castAddEmb m = u :=
+    funext fun i => combine_lt u a i.isLt
+  have hagree :
+      AgreeOff (Fin.castAddEmb m) (combine y anc_y) (combine x anc_x) ↔ anc_y = anc_x := by
+    refine ⟨fun h => funext fun k => ?_, fun h j hj => by
+      subst h
+      have hge : ¬ j.val < w := fun hlt => hj ⟨j.val, hlt⟩ (Fin.ext rfl)
+      simp only [combine, hge, ↓reduceDIte]⟩
+    have hk := h (Fin.natAdd w k) fun i hi => by have := congrArg Fin.val hi; simp at this; omega
+    simpa only [Fin.natAdd, Nat.add_sub_cancel_left] using
+      (combine_ge y anc_y (Nat.le_add_right w k.val) (by omega)).symm.trans
+        (hk.trans (combine_ge x anc_x (Nat.le_add_right w k.val) (by omega)))
+  simp only [phaseMat, hrel, Circuit.matrix_mapWires, hagree, hcomp]
 
 private theorem traceAnc_conj_sysUnitary {w m : ℕ} {g : PhaseGateCode} (hg : g.WellFormed w)
     (σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ) :
@@ -638,209 +611,84 @@ private theorem traceAnc_conj_sysUnitary {w m : ℕ} {g : PhaseGateCode} (hg : g
       phaseMat w [g] * traceAnc w m σ * (phaseMat w [g])ᴴ := by
   ext x₁ x₂
   simp only [traceAnc, conjCircuit, Matrix.mul_apply, conjTranspose_apply, sum_combine,
-    phaseMat_sysUnitary_combine hg]
-  have hinner (anc : Fin m → Bool) :
-      ∑ y₂ : Fin w → Bool, ∑ a₂ : Fin m → Bool,
-        (∑ y₁ : Fin w → Bool, ∑ a₁ : Fin m → Bool,
-          (if anc = a₁ then phaseMat w [g] x₁ y₁ else 0) * σ (combine y₁ a₁) (combine y₂ a₂)) *
-        star (if anc = a₂ then phaseMat w [g] x₂ y₂ else 0) =
-      ∑ y₂ : Fin w → Bool,
-        (∑ y₁ : Fin w → Bool, phaseMat w [g] x₁ y₁ * σ (combine y₁ anc) (combine y₂ anc)) *
-          star (phaseMat w [g] x₂ y₂) := by
-    refine Finset.sum_congr rfl fun y₂ _ => ?_
-    rw [Finset.sum_eq_single anc]
-    · simp only [↓reduceIte]
-      refine congrArg (· * _) (Finset.sum_congr rfl fun y₁ _ => ?_)
-      rw [Finset.sum_eq_single anc]
-      · simp only [↓reduceIte]
-      · intro a₁ _ ha₁; simp only [Ne.symm ha₁, ↓reduceIte, zero_mul]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    · intro a₂ _ ha₂; simp only [Ne.symm ha₂, ↓reduceIte, star_zero, mul_zero]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  simp_rw [hinner]
+    phaseMat_sysUnitary_combine hg, ite_mul, zero_mul, apply_ite star, star_zero, mul_ite, mul_zero,
+    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun y₂ _ => ?_
-  rw [← Finset.sum_mul]
-  refine congrArg (· * _) ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y₁ _ => ?_
-  rw [← Finset.mul_sum]
+  rw [← Finset.sum_mul, Finset.sum_comm]
+  exact congrArg (· * _) (Finset.sum_congr rfl fun y₁ _ => (Finset.mul_sum ..).symm)
 
 private theorem traceAnc_conj_ancUnitary {w m : ℕ} {g : PhaseGateCode}
     (hge : ∀ q ∈ g.qubits, w ≤ q)
     (σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ) :
     traceAnc w m (conjCircuit (w + m) [g] σ) = traceAnc w m σ := by
-  have hunit : (phaseMat (w + m) [g])ᴴ * phaseMat (w + m) [g] = 1 := by
-    simpa only [phaseMat, star_eq_conjTranspose] using
-      mem_unitaryGroup_iff'.mp (Circuit.matrix (Circuit.ofPhaseCodes (w + m) [g])).property
-  have hzero_sys (y x : Fin w → Bool) (a₁ a₂ : Fin m → Bool) (hyx : y ≠ x) :
-      phaseMat (w + m) [g] (combine y a₁) (combine x a₂) = 0 := by
-    have ⟨j, hj⟩ : ∃ j : Fin w, y j ≠ x j := by
-      by_contra hall; push Not at hall; exact hyx (funext hall)
-    exact phaseMat_singleton_eq_zero_of_ne (n := w + m) (j := ⟨j.val, by omega⟩)
-      (fun hm => absurd (hge _ hm) (not_le.mpr j.isLt))
-      (by simpa only [combine_lt y a₁ j.isLt, combine_lt x a₂ j.isLt] using hj)
-  have hindep (x₁ x₂ : Fin w → Bool) (a₁ a₂ : Fin m → Bool) :
-      phaseMat (w + m) [g] (combine x₁ a₁) (combine x₁ a₂) =
-        phaseMat (w + m) [g] (combine x₂ a₁) (combine x₂ a₂) := by
+  have hex : ∃ U₀ : unitaryGroup (Fin m → Bool) ℂ, ∀ y x a₁ a₂,
+      phaseMat (w + m) [g] (combine y a₁) (combine x a₂) =
+        if y = x then (U₀ : Matrix _ _ ℂ) a₁ a₂ else 0 := by
     by_cases hwf : g.WellFormed (w + m)
     · let g₀ := g.relabel (· - w)
-      have hsub_add : ∀ q ∈ g.qubits, w + (q - w) = q := fun q hq => by
-        have := hge q hq; omega
+      have hg₀ : g₀.WellFormed m := phaseGateCode_wellFormed_relabel hwf
+        (fun q hq => by have := hwf.qubits_lt q hq; have := hge q hq; omega)
+        (fun q₁ h₁ q₂ h₂ h => by have := hge q₁ h₁; have := hge q₂ h₂; omega)
       have hrelabel : g₀.relabel (w + ·) = g := by
         rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
         simp only [g₀, PhaseGateCode.relabel, GateCode.relabel, List.map_map,
           PhaseGateCode.mk.injEq, GateCode.mk.injEq, true_and]
-        refine ⟨hsub_add t (by simp [PhaseGateCode.qubits, GateCode.qubits]), ?_⟩
-        refine (List.map_congr_left fun c hc => ?_).trans (List.map_id cs)
-        exact hsub_add c (by simp [PhaseGateCode.qubits, GateCode.qubits, hc])
-      have hg₀ : g₀.WellFormed m := by
-        have hlt := hwf.qubits_lt
-        rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-        have hnd_map : ∀ {l : List ℕ}, l.Nodup → (∀ q ∈ l, w ≤ q) →
-            (l.map (· - w)).Nodup := by
-          intro l hnd hl
-          induction l with
-          | nil => exact List.nodup_nil
-          | cons u us ih =>
-            rw [List.nodup_cons] at hnd
-            rw [List.map_cons, List.nodup_cons]
-            refine ⟨fun hm => ?_, ih hnd.2 fun q hq => hl q (List.mem_cons_of_mem _ hq)⟩
-            obtain ⟨v, hv, huv⟩ := List.mem_map.mp hm
-            have hu := hl u List.mem_cons_self
-            have hv' := hl v (List.mem_cons_of_mem _ hv)
-            have : v = u := by omega
-            exact hnd.1 (this ▸ hv)
-        have hwf_of_noninv (h1 : isP = false → inv = false) :
-            g₀.WellFormed m := by
-          have hwf1 : (isP = false ∧ inv = false) ∨ isP = true := by
-            cases isP with
-            | false => exact Or.inl ⟨rfl, h1 rfl⟩
-            | true => exact Or.inr rfl
-          rcases hwf1 with ⟨rfl, rfl⟩ | rfl <;>
-          · refine ⟨by simpa [g₀, PhaseGateCode.relabel, GateCode.relabel] using hwf.1, ?_,
-              fun q hq => ?_⟩
-            · simpa [g₀, PhaseGateCode.relabel, GateCode.relabel] using hnd_map hwf.2.1 hge
-            · simp only [List.mem_cons, List.mem_map] at hq
-              rcases hq with rfl | ⟨c, hc, rfl⟩
-              · have := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
-                have := hge t (by simp [PhaseGateCode.qubits, GateCode.qubits]); omega
-              · have := hlt c (by simp [PhaseGateCode.qubits, GateCode.qubits, hc])
-                have := hge c (by simp [PhaseGateCode.qubits, GateCode.qubits, hc]); omega
-        cases isP with
-        | false =>
-          cases inv with
-          | true =>
-            rcases hwf with ⟨ht, rfl⟩
-            refine ⟨?_, rfl⟩
-            have := hge t (by simp [PhaseGateCode.qubits, GateCode.qubits])
-            dsimp only [g₀, PhaseGateCode.relabel, GateCode.relabel]
-            omega
-          | false => exact hwf_of_noninv fun _ => rfl
-        | true => exact hwf_of_noninv fun h => Bool.noConfusion h
-      have hrel : PhaseGateCode.toPlacedGate? (w + m) g =
-          (PhaseGateCode.toPlacedGate? m g₀).map (PlacedGate.mapWires (Fin.natAddEmb w)) := by
-        simpa only [hrelabel] using
-          PhaseGateCode.toPlacedGate?_relabel (Fin.natAddEmb w) (w + ·) (fun _ => rfl) hg₀
-      rcases hp : PhaseGateCode.toPlacedGate? m g₀ with _ | pg₀
-      · simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-          hrel, hp, Option.map_none, Circuit.matrix_nil, Submonoid.coe_one, Matrix.one_apply,
-          combine_eq_iff, true_and]
-      · simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-          hrel, hp, Option.map_some, Circuit.matrix_cons, Circuit.matrix_nil, one_mul,
-          PlacedGate.matrix_apply, PlacedGate.mapWires]
-        have hcomp (x : Fin w → Bool) (a : Fin m → Bool) :
-            combine x a ∘ pg₀.wires.trans (Fin.natAddEmb w) = a ∘ pg₀.wires := by
-          funext i
-          simpa only [Function.comp_apply, Function.Embedding.trans_apply, Fin.natAddEmb_apply,
-            Fin.natAdd, Nat.add_sub_cancel_left] using
-            combine_ge x a (Nat.le_add_right w (pg₀.wires i).val) (by omega)
-        have hoff (x : Fin w → Bool) :
-            (∀ j : Fin (w + m), (¬∃ i, (pg₀.wires.trans (Fin.natAddEmb w)) i = j) →
-              combine x a₁ j = combine x a₂ j) ↔
-            (∀ k : Fin m, (¬∃ i, pg₀.wires i = k) → a₁ k = a₂ k) := by
-          constructor
-          · intro hall k hk
-            have h := hall (Fin.natAdd w k) fun ⟨i, hi⟩ =>
-              hk ⟨i, Fin.ext (Nat.add_left_cancel (congrArg Fin.val hi))⟩
-            simpa only [Fin.natAdd, Nat.add_sub_cancel_left] using
-              (combine_ge x a₁ (Nat.le_add_right w k.val) (by omega)).symm.trans
-                (h.trans (combine_ge x a₂ (Nat.le_add_right w k.val) (by omega)))
-          · intro hall j hj
-            by_cases hlt : j.val < w
-            · simp only [combine, hlt, ↓reduceDIte]
-            · simp only [combine, hlt, ↓reduceDIte]
-              exact hall ⟨j.val - w, by omega⟩ fun ⟨i, hi⟩ =>
-                hj ⟨i, Fin.ext (by
-                  simp only [Function.Embedding.trans_apply, Fin.natAddEmb_apply, Fin.val_natAdd]
-                  have := congrArg Fin.val hi; dsimp only at this; omega)⟩
-        by_cases hcond : ∀ k : Fin m, (¬∃ i, pg₀.wires i = k) → a₁ k = a₂ k
-        · rw [ite_eq_left ((hoff x₁).mpr hcond), ite_eq_left ((hoff x₂).mpr hcond),
-            hcomp x₁ a₁, hcomp x₁ a₂, hcomp x₂ a₁, hcomp x₂ a₂]
-        · rw [ite_eq_right (fun h => hcond ((hoff x₁).mp h)),
-            ite_eq_right (fun h => hcond ((hoff x₂).mp h))]
-    · have hnone : PhaseGateCode.toPlacedGate? (w + m) g = none :=
+        exact ⟨by have := hge t List.mem_cons_self; omega,
+          (List.map_congr_left fun c hc => by
+            dsimp only [Function.comp_apply, id_eq]
+            have := hge c (List.mem_cons_of_mem _ hc)
+            omega).trans (List.map_id cs)⟩
+      have hrel := Circuit.ofPhaseCodes_map_relabel (Fin.natAddEmb w) (w + ·) (fun _ => rfl)
+        (codes := [g₀]) (by simpa using hg₀)
+      simp only [List.map_cons, List.map_nil, hrelabel] at hrel
+      refine ⟨Circuit.matrix (Circuit.ofPhaseCodes m [g₀]), fun y x a₁ a₂ => ?_⟩
+      have hcomp (u : Fin w → Bool) (a : Fin m → Bool) : combine u a ∘ Fin.natAddEmb w = a :=
+        funext fun j => by
+          simpa only [Function.comp_apply, Fin.natAddEmb_apply, Fin.natAdd,
+            Nat.add_sub_cancel_left] using combine_ge u a (Nat.le_add_right w j.val) (by omega)
+      have hagree : AgreeOff (Fin.natAddEmb w) (combine y a₁) (combine x a₂) ↔ y = x := by
+        refine ⟨fun h => funext fun i => ?_, fun h j hj => by
+          subst h
+          have hlt : j.val < w := by
+            by_contra hlt
+            exact hj ⟨j.val - w, by omega⟩ (Fin.ext (by simp; omega))
+          simp only [combine, hlt, ↓reduceDIte]⟩
+        have hi := h ⟨i.val, by omega⟩ fun k hk => by
+          have := congrArg Fin.val hk
+          simp only [Fin.natAddEmb_apply, Fin.val_natAdd] at this
+          omega
+        rwa [combine_lt y a₁ i.isLt, combine_lt x a₂ i.isLt] at hi
+      simp only [phaseMat, hrel, Circuit.matrix_mapWires, hagree, hcomp]
+    · refine ⟨1, fun y x a₁ a₂ => ?_⟩
+      have hnone : PhaseGateCode.toPlacedGate? (w + m) g = none :=
         Option.not_isSome_iff_eq_none.mp fun hs =>
           hwf (PhaseGateCode.isSome_toPlacedGate?_iff.mp hs)
       simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-        hnone, Circuit.matrix_nil, Submonoid.coe_one, Matrix.one_apply, combine_eq_iff, true_and]
+        hnone, Circuit.matrix_nil, Submonoid.coe_one, Matrix.one_apply, combine_eq_iff]
+      by_cases hyx : y = x <;> simp [hyx]
+  obtain ⟨U₀, hU⟩ := hex
+  have hunit : U₀.valᴴ * U₀.val = 1 := by
+    simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp U₀.property
   ext x₁ x₂
-  simp only [traceAnc, conjCircuit, Matrix.mul_apply, conjTranspose_apply, sum_combine]
-  have hstep (anc : Fin m → Bool) :
-      ∑ y₂ : Fin w → Bool, ∑ a₂ : Fin m → Bool,
-        (∑ y₁ : Fin w → Bool, ∑ a₁ : Fin m → Bool,
-          phaseMat (w + m) [g] (combine x₁ anc) (combine y₁ a₁) *
-            σ (combine y₁ a₁) (combine y₂ a₂)) *
-        star (phaseMat (w + m) [g] (combine x₂ anc) (combine y₂ a₂)) =
-      ∑ a₂ : Fin m → Bool, ∑ a₁ : Fin m → Bool,
-        (star (phaseMat (w + m) [g] (combine x₁ anc) (combine x₁ a₂)) *
-          phaseMat (w + m) [g] (combine x₁ anc) (combine x₁ a₁)) *
-          σ (combine x₁ a₁) (combine x₂ a₂) := by
-    rw [Finset.sum_eq_single x₂]
-    · refine Finset.sum_congr rfl fun a₂ _ => ?_
-      rw [Finset.sum_eq_single x₁]
-      · rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun a₁ _ => ?_
-        rw [hindep x₂ x₁ anc a₂]; ring
-      · intro y₁ _ hy₁
-        have h0 : ∑ a₁ : Fin m → Bool,
-            phaseMat (w + m) [g] (combine x₁ anc) (combine y₁ a₁) *
-              σ (combine y₁ a₁) (combine x₂ a₂) = 0 :=
-          Finset.sum_eq_zero fun a₁ _ => by rw [hzero_sys x₁ y₁ anc a₁ hy₁.symm, zero_mul]
-        simp [h0]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    · intro y₂ _ hy₂
-      exact Finset.sum_eq_zero fun a₂ _ => by
-        rw [hzero_sys x₂ y₂ anc a₂ hy₂.symm, star_zero, mul_zero]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  simp_rw [hstep]
-  rw [Finset.sum_comm]
-  have hsum_a2 (a₂ : Fin m → Bool) :
-      ∑ anc : Fin m → Bool, ∑ a₁ : Fin m → Bool,
-        (star (phaseMat (w + m) [g] (combine x₁ anc) (combine x₁ a₂)) *
-          phaseMat (w + m) [g] (combine x₁ anc) (combine x₁ a₁)) *
-          σ (combine x₁ a₁) (combine x₂ a₂) =
-      σ (combine x₁ a₂) (combine x₂ a₂) := by
+  let B : Matrix (Fin m → Bool) (Fin m → Bool) ℂ :=
+    Matrix.of fun a₁ a₂ => σ (combine x₁ a₁) (combine x₂ a₂)
+  have hentry (anc : Fin m → Bool) :
+      conjCircuit (w + m) [g] σ (combine x₁ anc) (combine x₂ anc) =
+        (U₀.val * B * U₀.valᴴ) anc anc := by
+    simp only [conjCircuit, Matrix.mul_apply, conjTranspose_apply, sum_combine, hU,
+      ite_mul, zero_mul, apply_ite star, star_zero, mul_ite, mul_zero, B, of_apply]
     rw [Finset.sum_comm]
-    have horth (a₁ : Fin m → Bool) :
-        ∑ anc : Fin m → Bool,
-          star (phaseMat (w + m) [g] (combine x₁ anc) (combine x₁ a₂)) *
-            phaseMat (w + m) [g] (combine x₁ anc) (combine x₁ a₁) =
-        if a₂ = a₁ then 1 else 0 := by
-      have h := congrFun (congrFun hunit (combine x₁ a₂)) (combine x₁ a₁)
-      simp only [Matrix.mul_apply, conjTranspose_apply, Matrix.one_apply, sum_combine,
-        combine_eq_iff, true_and] at h
-      rw [Finset.sum_eq_single x₁] at h
-      · exact h
-      · intro y _ hy
-        exact Finset.sum_eq_zero fun anc _ => by rw [hzero_sys y x₁ anc a₁ hy, mul_zero]
-      · intro hmem; exact absurd (Finset.mem_univ _) hmem
-    rw [Finset.sum_eq_single a₂]
-    · rw [← Finset.sum_mul, horth a₂, ite_eq_left rfl, one_mul]
-    · intro a₁ _ ha₁
-      rw [← Finset.sum_mul, horth a₁, ite_eq_right ha₁.symm, zero_mul]
-    · intro hmem; exact absurd (Finset.mem_univ _) hmem
-  simp_rw [hsum_a2]
+    refine Finset.sum_congr rfl fun a₂ _ => ?_
+    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+    congr 1
+    rw [Finset.sum_comm]
+    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  change ∑ anc : Fin m → Bool, conjCircuit (w + m) [g] σ (combine x₁ anc) (combine x₂ anc) =
+    Matrix.trace B
+  simp_rw [hentry]
+  change Matrix.trace (U₀.val * B * U₀.valᴴ) = Matrix.trace B
+  rw [trace_mul_cycle, hunit, Matrix.one_mul]
 
 /-! ### Single-operation exactness: measure and reset -/
 
@@ -848,53 +696,38 @@ private theorem measure_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : 
     {σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ} (hσ : ZeroAbove a σ) :
     traceAnc w m (conjCircuit (w + m) [cnotCode a t] σ) =
       (ChannelOpCode.measure t).applyDM w (traceAnc w m σ) := by
-  have hcl : GateCode.IsClassical (w + m) [⟨false, a, [t]⟩] := fun g hg => by
-    simp only [List.mem_singleton] at hg
-    subst hg
-    exact ⟨rfl, wellFormed_cnotCode (by omega) (by omega) (by omega)⟩
   set k : Fin m := ⟨a - w, by omega⟩
-  have hunrun (x : Fin w → Bool) (anc : Fin m → Bool) :
-      GateCode.classicalUnrun [⟨false, a, [t]⟩] (combine x anc) =
-        combine x (Function.update anc k (anc k ^^ x ⟨t, ht⟩)) := by
-    refine funext_readBit fun c => ?_
-    simp only [GateCode.classicalUnrun_cons, GateCode.classicalUnrun_nil,
-      GateCode.readBit_classicalStep, List.all_cons,
-      List.all_nil, Bool.and_true]
-    by_cases hca : c = a
-    · rw [hca, readBit_of_lt _ (by omega : a < w + m), readBit_of_lt _ (by omega : t < w + m),
-        readBit_of_lt _ (by omega : a < w + m), combine_ge x anc hwa (by omega),
-        combine_lt x anc ht, combine_ge x _ hwa (by omega)]
-      simp only [show a < w + m by omega, and_self, decide_true, Bool.true_and, k,
-        Function.update_self]
-    · by_cases hcm : c < w + m
-      · rw [readBit_of_lt _ hcm, readBit_of_lt _ hcm]
-        by_cases hcw : c < w
-        · simp [combine_lt x anc hcw, combine_lt x _ hcw, hca]
-        · rw [combine_ge x anc (by omega) hcm, combine_ge x _ (by omega) hcm]
-          have hne : (⟨c - w, by omega⟩ : Fin m) ≠ k := fun heq => by
-            have := congrArg Fin.val heq
-            dsimp only [k] at this
-            exact hca (by omega)
-          simp [hca, Function.update_of_ne hne]
-      · rw [readBit_of_le _ (not_lt.mp hcm), readBit_of_le _ (not_lt.mp hcm)]
-        simp [hca]
+  have hupd (x : Fin w → Bool) (anc : Fin m → Bool) :
+      Function.update (combine x anc) ⟨a, by omega⟩
+        (combine x anc ⟨a, by omega⟩ ^^ combine x anc ⟨t, by omega⟩) =
+      combine x (Function.update anc k (anc k ^^ x ⟨t, ht⟩)) := by
+    funext i
+    by_cases hia : i = ⟨a, by omega⟩
+    · subst hia
+      simp [combine_ge x anc hwa (by omega), combine_ge x _ hwa (by omega : a < w + m),
+        combine_lt x anc ht, k]
+    · by_cases hiw : i.val < w
+      · simp [Function.update_of_ne hia, combine, hiw]
+      · have hne : (⟨i.val - w, by omega⟩ : Fin m) ≠ k :=
+          Fin.ne_of_val_ne (by
+            have hia' : i.val ≠ a := fun h => hia (Fin.ext h)
+            dsimp only [k]
+            omega)
+        simp [Function.update_of_ne hia, Function.update_of_ne hne, combine, hiw]
   ext x₁ x₂
-  have hcnot_eq : [cnotCode a t] = [⟨false, a, [t]⟩].map (fun g => ⟨false, g⟩) := rfl
-  simp only [traceAnc, hcnot_eq, conjCircuit_classical_apply hcl, hunrun, ChannelOpCode.applyDM,
-    Matrix.add_apply, projBitMat_conjTranspose]
+  simp only [traceAnc, conjCircuit_cnot_apply (by omega : a < w + m) (by omega : t < w + m)
+    (by omega : a ≠ t), hupd, ChannelOpCode.applyDM, Matrix.add_apply, projBitMat_conjTranspose]
   simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte]
   by_cases hbit : x₁ ⟨t, ht⟩ = x₂ ⟨t, ht⟩
-  · have hbij : ∑ anc : Fin m → Bool,
-        σ (combine x₁ (Function.update anc k (anc k ^^ x₁ ⟨t, ht⟩)))
-          (combine x₂ (Function.update anc k (anc k ^^ x₂ ⟨t, ht⟩))) =
-        ∑ anc : Fin m → Bool, σ (combine x₁ anc) (combine x₂ anc) := by
-      rw [← hbit]
-      let f : (Fin m → Bool) → (Fin m → Bool) :=
-        fun anc => Function.update anc k (anc k ^^ x₁ ⟨t, ht⟩)
-      have hf_inv : Function.Involutive f := fun anc => funext fun j => by
-        by_cases hj : j = k <;> simp [f, hj]
-      exact Fintype.sum_equiv (hf_inv.toPerm f) _ _ fun _ => rfl
-    rw [hbij, ← hbit]
+  · rw [← hbit]
+    let f : (Fin m → Bool) → (Fin m → Bool) :=
+      fun anc => Function.update anc k (anc k ^^ x₁ ⟨t, ht⟩)
+    have hf_inv : Function.Involutive f := fun anc => funext fun j => by
+      by_cases hj : j = k <;> simp [f, hj]
+    have hbij : ∑ anc, σ (combine x₁ (f anc)) (combine x₂ (f anc)) =
+        ∑ anc, σ (combine x₁ anc) (combine x₂ anc) :=
+      Fintype.sum_equiv (hf_inv.toPerm f) _ _ fun _ => rfl
+    rw [hbij]
     cases x₁ ⟨t, ht⟩ <;> simp [traceAnc]
   · have hzero : ∑ anc : Fin m → Bool,
         σ (combine x₁ (Function.update anc k (anc k ^^ x₁ ⟨t, ht⟩)))
@@ -902,12 +735,9 @@ private theorem measure_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : 
       refine Finset.sum_eq_zero fun anc _ => hσ _ _ ⟨⟨a, by omega⟩, le_refl a, ?_⟩
       rw [combine_ge x₁ _ hwa (by omega), combine_ge x₂ _ hwa (by omega)]
       simp only [k, Function.update_self]
-      cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> cases anc k <;>
-        first | exact absurd (hx1.trans hx2.symm) hbit | exact Or.inl rfl | exact Or.inr rfl
+      cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> cases anc k <;> simp_all
     rw [hzero]
-    cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;>
-      first | exact absurd (hx1.trans hx2.symm) hbit |
-        simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, zero_mul, mul_zero, add_zero]
+    cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> simp_all
 
 private theorem reset_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : a + 1 ≤ w + m)
     {σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ} (hσ : ZeroAbove a σ) :
@@ -916,164 +746,106 @@ private theorem reset_step {w m a t : ℕ} (ht : t < w) (hwa : w ≤ a) (ha : a 
   have hcl : GateCode.IsClassical (w + m) (GateCode.swapWireCodes a t) :=
     GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega)
   set k : Fin m := ⟨a - w, by omega⟩
-  have hswap_eq : swapCodes t a = (GateCode.swapWireCodes a t).map (fun g => ⟨false, g⟩) := rfl
+  have hread (x : Fin w → Bool) (anc : Fin m → Bool) (c : ℕ) :
+      readBit (combine x anc) c = if c < w then readBit x c else readBit anc (c - w) := by
+    by_cases hcw : c < w
+    · rw [ite_eq_left hcw, readBit_of_lt _ (by omega), readBit_of_lt _ hcw, combine_lt x anc hcw]
+    · rw [ite_eq_right hcw]
+      by_cases hcm : c < w + m
+      · rw [readBit_of_lt _ hcm, readBit_of_lt _ (by omega), combine_ge x anc (by omega) hcm]
+      · rw [readBit_of_le _ (by omega), readBit_of_le _ (by omega)]
   have hunrun (x : Fin w → Bool) (anc : Fin m → Bool) :
       GateCode.classicalUnrun (GateCode.swapWireCodes a t) (combine x anc) =
         combine (Function.update x ⟨t, ht⟩ (anc k)) (Function.update anc k (x ⟨t, ht⟩)) := by
     refine funext_readBit fun c => ?_
     rw [GateCode.classicalUnrun_eq_classicalRun_reverse]
-    have hrev : (GateCode.swapWireCodes a t).reverse = GateCode.swapWireCodes a t := rfl
-    rw [hrev]
+    change readBit (GateCode.classicalRun (GateCode.swapWireCodes a t) (combine x anc)) c = _
     by_cases hca : c = a
     · rw [hca, GateCode.readBit_classicalRun_swapWireCodes (by omega) (by omega) (by omega),
-        readBit_of_lt _ (by omega : t < w + m), readBit_of_lt _ (by omega : a < w + m),
-        combine_lt x anc ht, combine_ge _ _ hwa (by omega)]
-      simp [k]
+        hread, hread, readBit_update, readBit_update]
+      simp [ht, show ¬ a < w by omega, k, readBit_of_lt _ ht]
     · by_cases hct : c = t
-      · rw [hct]
-        have hbit : readBit (GateCode.classicalRun (GateCode.swapWireCodes a t) (combine x anc)) t =
-            readBit (combine x anc) a := by
-          simp only [GateCode.swapWireCodes, GateCode.classicalRun_cons, GateCode.classicalRun_nil,
-            GateCode.readBit_classicalStep,
-            List.all_cons, List.all_nil, Bool.and_true,
-            show a < w + m by omega, show t < w + m by omega, show t ≠ a by omega,
-            decide_true, decide_false, and_self, false_and, Bool.false_and,
-            Bool.true_and, Bool.xor_false]
-          cases readBit (combine x anc) t <;> cases readBit (combine x anc) a <;> rfl
-        rw [hbit, readBit_of_lt _ (by omega : a < w + m), readBit_of_lt _ (by omega : t < w + m),
-          combine_ge x anc hwa (by omega), combine_lt _ _ ht]
-        simp [k]
-      · rw [GateCode.readBit_classicalRun_swapWireCodes_of_ne hca hct]
-        by_cases hcm : c < w + m
-        · rw [readBit_of_lt _ hcm, readBit_of_lt _ hcm]
-          by_cases hcw : c < w
-          · rw [combine_lt x anc hcw, combine_lt _ _ hcw]
-            have hne : (⟨c, hcw⟩ : Fin w) ≠ ⟨t, ht⟩ := fun h => hct (congrArg Fin.val h)
-            simp [Function.update_of_ne hne]
-          · rw [combine_ge x anc (by omega) hcm, combine_ge _ _ (by omega) hcm]
-            have hne : (⟨c - w, by omega⟩ : Fin m) ≠ k := fun h => by
-              apply hca; have := congrArg Fin.val h; dsimp only [k] at this; omega
-            simp [Function.update_of_ne hne]
-        · rw [readBit_of_le _ (not_lt.mp hcm), readBit_of_le _ (not_lt.mp hcm)]
-  have hK (x z : Fin w → Bool) :
-      (flipBitMat w t * projBitMat w t true) x z =
-        if x ⟨t, ht⟩ = false ∧ z = Function.update x ⟨t, ht⟩ true then 1 else 0 := by
-    simp only [flipBitMat, projBitMat, ht, ↓reduceDIte, mul_diagonal, of_apply]
-    by_cases hx : x ⟨t, ht⟩ = false
-    · by_cases hz : z ⟨t, ht⟩ = true
-      · have hiff : x = Function.update z ⟨t, ht⟩ (!(z ⟨t, ht⟩)) ↔
-            z = Function.update x ⟨t, ht⟩ true := by
-          constructor
-          · intro h; funext j; by_cases hj : j = ⟨t, ht⟩
-            · subst hj; simp [hz]
-            · have := congrFun h j
-              simp only [Function.update_of_ne hj] at this ⊢; exact this.symm
-          · intro h; funext j; by_cases hj : j = ⟨t, ht⟩
-            · subst hj; simp [hx, hz]
-            · have := congrFun h j
-              simp only [Function.update_of_ne hj] at this ⊢; exact this.symm
-        by_cases hxz : z = Function.update x ⟨t, ht⟩ true
-        · rw [ite_eq_left (hiff.mpr hxz), ite_eq_left hz, ite_eq_left ⟨hx, hxz⟩, mul_one]
-        · rw [ite_eq_right (mt hiff.mp hxz), ite_eq_left hz, ite_eq_right (fun h => hxz h.2),
-            zero_mul]
-      · have hne : z ≠ Function.update x ⟨t, ht⟩ true := fun h => by
-          rw [h, Function.update_self] at hz; exact hz rfl
-        rw [ite_eq_right hz, mul_zero, ite_eq_right (fun h => hne h.2)]
-    · have hxt : x ⟨t, ht⟩ = true := Bool.eq_true_of_not_eq_false hx
-      by_cases hz : z ⟨t, ht⟩ = true
-      · have hne : x ≠ Function.update z ⟨t, ht⟩ (!(z ⟨t, ht⟩)) := fun h => by
-          have := congrFun h ⟨t, ht⟩; simp [hxt, hz] at this
-        rw [ite_eq_right hne, ite_eq_left hz, zero_mul, ite_eq_right (fun h => hx h.1)]
-      · rw [ite_eq_right hz, mul_zero, ite_eq_right (fun h => hx h.1)]
+      · rw [hct, GateCode.readBit_classicalRun_swapWireCodes_right (by omega) (by omega) (by omega),
+          hread, hread, readBit_update]
+        simp [ht, show ¬ a < w by omega, k, readBit_of_lt _ (by omega : a - w < m)]
+      · rw [GateCode.readBit_classicalRun_swapWireCodes_of_ne hca hct, hread, hread,
+          readBit_update, readBit_update]
+        by_cases hcw : c < w
+        · simp [hcw, hct]
+        · simp [hcw, k, show c - w ≠ a - w by omega]
   ext x₁ x₂
-  simp only [traceAnc, hswap_eq, conjCircuit_classical_apply hcl, hunrun, ChannelOpCode.applyDM,
-    Matrix.add_apply]
-  have hP0 : (projBitMat w t false * traceAnc w m σ * (projBitMat w t false)ᴴ) x₁ x₂ =
-      if x₁ ⟨t, ht⟩ = false ∧ x₂ ⟨t, ht⟩ = false then traceAnc w m σ x₁ x₂ else 0 := by
-    rw [projBitMat_conjTranspose]
-    simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte]
-    cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> simp
   have hK1 : ((flipBitMat w t * projBitMat w t true) * traceAnc w m σ *
         (flipBitMat w t * projBitMat w t true)ᴴ) x₁ x₂ =
       if x₁ ⟨t, ht⟩ = false ∧ x₂ ⟨t, ht⟩ = false then
         traceAnc w m σ (Function.update x₁ ⟨t, ht⟩ true) (Function.update x₂ ⟨t, ht⟩ true)
       else 0 := by
-    simp only [Matrix.mul_apply, conjTranspose_apply, hK]
-    by_cases h12 : x₁ ⟨t, ht⟩ = false ∧ x₂ ⟨t, ht⟩ = false
-    · rcases h12 with ⟨h1, h2⟩
-      simp only [h1, h2, true_and, and_self, ↓reduceIte]
-      rw [Finset.sum_eq_single (Function.update x₂ ⟨t, ht⟩ true)]
-      · rw [Finset.sum_eq_single (Function.update x₁ ⟨t, ht⟩ true)]
-        · simp
-        · intro u₁ _ hu₁; simp [hu₁]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      · intro u₂ _ hu₂; simp [hu₂]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    · rw [ite_eq_right h12]
-      refine Finset.sum_eq_zero fun u₂ _ => ?_
-      rw [Finset.sum_mul]
-      refine Finset.sum_eq_zero fun u₁ _ => ?_
-      by_cases h1 : x₁ ⟨t, ht⟩ = false
-      · have h2 : x₂ ⟨t, ht⟩ ≠ false := fun h => h12 ⟨h1, h⟩
-        simp [h2]
-      · simp [h1]
-  rw [hP0, hK1]
+    have hflip_iff (z : Fin w → Bool) :
+        x₁ = Function.update z ⟨t, ht⟩ (!(z ⟨t, ht⟩)) ↔
+          z = Function.update x₁ ⟨t, ht⟩ (!(x₁ ⟨t, ht⟩)) := by
+      constructor <;> rintro rfl <;> funext j <;> by_cases hj : j = ⟨t, ht⟩ <;> simp [hj]
+    set M := projBitMat w t true * traceAnc w m σ * (projBitMat w t true)ᴴ
+    rw [conjTranspose_mul, flipBitMat_conjTranspose,
+      show flipBitMat w t * projBitMat w t true * traceAnc w m σ *
+          ((projBitMat w t true)ᴴ * flipBitMat w t) =
+        flipBitMat w t * (M * flipBitMat w t) by simp only [M, Matrix.mul_assoc]]
+    simp only [Matrix.mul_apply, flipBitMat, ht, ↓reduceDIte, of_apply,
+      mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    simp only [hflip_iff, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
+      ↓reduceIte, M, projBitMat_conjTranspose]
+    simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte, Function.update_self]
+    cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> simp
+  change (∑ anc : Fin m → Bool,
+      conjCircuit (w + m) ((GateCode.swapWireCodes a t).map (fun g => ⟨false, g⟩)) σ
+        (combine x₁ anc) (combine x₂ anc)) = _
+  simp only [conjCircuit_classical_apply hcl, hunrun, ChannelOpCode.applyDM, Matrix.add_apply,
+    projBitMat_conjTranspose, hK1]
+  simp only [projBitMat, diagonal_mul, mul_diagonal, ht, ↓reduceDIte]
   by_cases h12 : x₁ ⟨t, ht⟩ = false ∧ x₂ ⟨t, ht⟩ = false
   · rcases h12 with ⟨h1, h2⟩
-    simp only [h1, h2, and_self, ↓reduceIte, traceAnc]
+    simp only [h1, h2, ↓reduceIte, one_mul, mul_one, traceAnc]
     have hzero_true (y₁ y₂ : Fin w → Bool) :
         ∑ anc ∈ Finset.univ.filter (fun anc : Fin m → Bool => anc k = false),
           σ (combine y₁ anc) (combine y₂ anc) =
         ∑ anc : Fin m → Bool, σ (combine y₁ anc) (combine y₂ anc) := by
-      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ
-        (fun anc : Fin m → Bool => anc k = false)]
       have h0 : ∑ anc ∈ Finset.univ.filter (fun anc : Fin m → Bool => ¬anc k = false),
-          σ (combine y₁ anc) (combine y₂ anc) = 0 := by
-        refine Finset.sum_eq_zero fun anc hanc => hσ _ _ ⟨⟨a, by omega⟩, le_refl a, Or.inl ?_⟩
-        rw [combine_ge y₁ anc hwa (by omega)]
-        simpa [k] using (Finset.mem_filter.mp hanc).2
-      rw [h0, add_zero]
+          σ (combine y₁ anc) (combine y₂ anc) = 0 :=
+        Finset.sum_eq_zero fun anc hanc => hσ _ _ ⟨⟨a, by omega⟩, le_refl a, Or.inl <| by
+          rw [combine_ge y₁ anc hwa (by omega)]
+          simpa [k] using (Finset.mem_filter.mp hanc).2⟩
+      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ
+        (fun anc : Fin m → Bool => anc k = false),
+        h0, add_zero]
     rw [← Finset.sum_filter_add_sum_filter_not Finset.univ
       (fun anc : Fin m → Bool => anc k = false)]
     refine congrArg₂ (· + ·) ?_ ?_
     · rw [← hzero_true x₁ x₂]
       refine Finset.sum_congr rfl fun anc hanc => ?_
       have hk0 : anc k = false := (Finset.mem_filter.mp hanc).2
-      have hx1 : Function.update x₁ ⟨t, ht⟩ false = x₁ := Function.update_eq_self_iff.mpr h1.symm
-      have hx2 : Function.update x₂ ⟨t, ht⟩ false = x₂ := Function.update_eq_self_iff.mpr h2.symm
-      have ha0 : Function.update anc k false = anc := Function.update_eq_self_iff.mpr hk0.symm
-      rw [hk0, hx1, hx2, ha0]
+      congr 1 <;> congr 1 <;> simp [hk0, Function.update_eq_self_iff, h1, h2]
     · rw [← hzero_true]
       refine Finset.sum_nbij' (fun anc => Function.update anc k false)
-        (fun anc => Function.update anc k true)
-        (fun _ _ => by simp) (fun _ _ => by simp)
+        (fun anc => Function.update anc k true) (fun _ _ => by simp) (fun _ _ => by simp)
         (fun anc hanc => by
-          have hk1 : anc k = true := by simpa using (Finset.mem_filter.mp hanc).2
-          rw [Function.update_idem, Function.update_eq_self_iff.mpr hk1.symm])
+          rw [Function.update_idem, Function.update_eq_self_iff.mpr
+            (by simpa using (Finset.mem_filter.mp hanc).2 : true = anc k)])
         (fun anc hanc => by
-          have hk0 : anc k = false := (Finset.mem_filter.mp hanc).2
-          rw [Function.update_idem, Function.update_eq_self_iff.mpr hk0.symm])
-        (fun anc hanc => by
-          have hk1 : anc k = true := by simpa using (Finset.mem_filter.mp hanc).2
-          rw [hk1])
-  · rw [ite_eq_right h12, ite_eq_right h12, add_zero]
+          rw [Function.update_idem, Function.update_eq_self_iff.mpr
+            (Finset.mem_filter.mp hanc).2.symm])
+        (fun anc hanc => by rw [show anc k = true by simpa using (Finset.mem_filter.mp hanc).2])
+  · rw [ite_eq_right h12, add_zero]
+    rw [show (if x₁ ⟨t, ht⟩ = false then (1 : ℂ) else 0) * traceAnc w m σ x₁ x₂ *
+        (if x₂ ⟨t, ht⟩ = false then 1 else 0) = 0 by
+      cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> simp_all]
     refine Finset.sum_eq_zero fun anc _ => hσ _ _ ⟨⟨a, by omega⟩, le_refl a, ?_⟩
-    rw [combine_ge _ _ hwa (by omega), combine_ge _ _ hwa (by omega)]
+    rw [combine_ge _ _ hwa (by omega : a < w + m), combine_ge _ _ hwa (by omega : a < w + m)]
     simp only [k, Function.update_self]
-    cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;>
-      first | exact Or.inl rfl | exact Or.inr rfl | exact absurd ⟨hx1, hx2⟩ h12
+    cases hx1 : x₁ ⟨t, ht⟩ <;> cases hx2 : x₂ ⟨t, ht⟩ <;> simp_all
 
 /-! ### Disjoint Fredkin (CSWAP) layers and `condGate` step -/
-
-private def cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin n × Fin n)) : List GateCode :=
-  ps.flatMap fun p => GateCode.fredkinCodes c.val p.1.val p.2.val
 
 private def permOfPairs {n : ℕ} : List (Fin n × Fin n) → Equiv.Perm (Fin n)
   | [] => 1
   | p :: ps => Equiv.swap p.1 p.2 * permOfPairs ps
-
-private def pairElems {n : ℕ} (ps : List (Fin n × Fin n)) : List (Fin n) :=
-  ps.flatMap fun p => [p.1, p.2]
 
 private theorem permOfPairs_apply_of_not_mem {n : ℕ} {ps : List (Fin n × Fin n)} {q : Fin n}
     (hq : q ∉ pairElems ps) : permOfPairs ps q = q := by
@@ -1091,10 +863,12 @@ private theorem permOfPairs_comm_swap {n : ℕ} {ps : List (Fin n × Fin n)} {a 
   apply Equiv.Perm.Disjoint.commute
   intro q
   by_cases h1 : q = a
-  · subst h1; right; exact permOfPairs_apply_of_not_mem ha
+  · subst h1
+    exact Or.inr (permOfPairs_apply_of_not_mem ha)
   · by_cases h2 : q = b
-    · subst h2; right; exact permOfPairs_apply_of_not_mem hb
-    · left; exact Equiv.swap_apply_of_ne_of_ne h1 h2
+    · subst h2
+      exact Or.inr (permOfPairs_apply_of_not_mem hb)
+    · exact Or.inl (Equiv.swap_apply_of_ne_of_ne h1 h2)
 
 private theorem permOfPairs_mul_self {n : ℕ} {ps : List (Fin n × Fin n)}
     (hnd : (pairElems ps).Nodup) : permOfPairs ps * permOfPairs ps = 1 := by
@@ -1103,17 +877,9 @@ private theorem permOfPairs_mul_self {n : ℕ} {ps : List (Fin n × Fin n)}
   | cons p ps ih =>
     simp only [pairElems, List.flatMap_cons, List.cons_append, List.nil_append, List.nodup_cons,
       List.mem_cons, not_or] at hnd
-    have hcomm := permOfPairs_comm_swap hnd.1.2 hnd.2.1
-    have hih := ih hnd.2.2
     simp only [permOfPairs]
-    calc (Equiv.swap p.1 p.2 * permOfPairs ps) * (Equiv.swap p.1 p.2 * permOfPairs ps)
-        = Equiv.swap p.1 p.2 * (permOfPairs ps * Equiv.swap p.1 p.2) * permOfPairs ps := by
-          simp only [mul_assoc]
-      _ = Equiv.swap p.1 p.2 * (Equiv.swap p.1 p.2 * permOfPairs ps) * permOfPairs ps := by
-          rw [← hcomm]
-      _ = (Equiv.swap p.1 p.2 * Equiv.swap p.1 p.2) * (permOfPairs ps * permOfPairs ps) := by
-          simp only [mul_assoc]
-      _ = 1 := by rw [Equiv.swap_mul_self, hih, mul_one]
+    rw [mul_assoc, ← mul_assoc (permOfPairs ps), ← permOfPairs_comm_swap hnd.1.2 hnd.2.1,
+      ← mul_assoc, ← mul_assoc, Equiv.swap_mul_self, one_mul, ih hnd.2.2]
 
 private theorem permOfPairs_append {n : ℕ} (ps₁ ps₂ : List (Fin n × Fin n)) :
     permOfPairs (ps₁ ++ ps₂) = permOfPairs ps₁ * permOfPairs ps₂ := by
@@ -1149,29 +915,6 @@ private theorem permOfPairs_apply_snd {n : ℕ} {ps : List (Fin n × Fin n)}
       simp only [permOfPairs, Equiv.Perm.mul_apply, ih hnd.2.2 hp,
         Equiv.swap_apply_of_ne_of_ne hne1 hne2]
 
-private theorem isClassical_cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin n × Fin n))
-    (hnd : (c :: pairElems ps).Nodup) : GateCode.IsClassical n (cswapRawList c ps) := by
-  refine GateCode.IsClassical.flatMap fun p hp => ?_
-  have h1 : p.1 ∈ pairElems ps := List.mem_flatMap.mpr ⟨p, hp, by simp⟩
-  have h2 : p.2 ∈ pairElems ps := List.mem_flatMap.mpr ⟨p, hp, by simp⟩
-  have hcnot : c ∉ pairElems ps := (List.nodup_cons.mp hnd).1
-  have hca : c.val ≠ p.1.val := fun h => hcnot (Fin.ext h ▸ h1)
-  have hcb : c.val ≠ p.2.val := fun h => hcnot (Fin.ext h ▸ h2)
-  have hab : p.1.val ≠ p.2.val := by
-    have hndp := (List.nodup_cons.mp hnd).2
-    have hsub : ∀ {l : List (Fin n × Fin n)}, (pairElems l).Nodup → p ∈ l → p.1 ≠ p.2 := by
-      intro l hl hpl
-      induction l with
-      | nil => simp at hpl
-      | cons q l ih =>
-        simp only [pairElems, List.flatMap_cons, List.cons_append, List.nil_append, List.nodup_cons,
-          List.mem_cons, not_or] at hl
-        rcases List.mem_cons.mp hpl with rfl | hpl
-        · exact hl.1.1
-        · exact ih hl.2.2 hpl
-    exact fun h => hsub hndp hp (Fin.ext h)
-  exact GateCode.isClassical_fredkinCodes c.isLt p.1.isLt p.2.isLt hca hcb hab
-
 private theorem classicalRun_cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin n × Fin n))
     (hnd : (c :: pairElems ps).Nodup) (z : Fin n → Bool) :
     GateCode.classicalRun (cswapRawList c ps) z = if z c then z ∘ permOfPairs ps else z := by
@@ -1180,96 +923,31 @@ private theorem classicalRun_cswapRawList {n : ℕ} (c : Fin n) (ps : List (Fin 
   | cons p ps ih =>
     simp only [pairElems, List.flatMap_cons, List.cons_append, List.nil_append, List.nodup_cons,
       List.mem_cons, not_or] at hnd
-    have hca : c ≠ p.1 := hnd.1.1
-    have hcb : c ≠ p.2 := hnd.1.2.1
-    have hab : p.1 ≠ p.2 := hnd.2.1.1
-    have hnd' : (c :: pairElems ps).Nodup :=
-      List.nodup_cons.mpr ⟨hnd.1.2.2, hnd.2.2.2⟩
     rw [show cswapRawList c (p :: ps) =
         GateCode.fredkinCodes c.val p.1.val p.2.val ++ cswapRawList c ps from rfl,
-      GateCode.classicalRun_append, GateCode.classicalRun_fredkinCodes hcb hab, ih hnd']
+      GateCode.classicalRun_append, GateCode.classicalRun_fredkinCodes hnd.1.2.1 hnd.2.1.1,
+      ih (List.nodup_cons.mpr ⟨hnd.1.2.2, hnd.2.2.2⟩)]
     cases hzc : z c with
     | true =>
-      have hsc : Equiv.swap p.1 p.2 c = c := Equiv.swap_apply_of_ne_of_ne hca hcb
-      simp only [hzc, ↓reduceIte, Function.comp_apply, hsc]
+      simp only [hzc, ↓reduceIte, Function.comp_apply,
+        Equiv.swap_apply_of_ne_of_ne hnd.1.1 hnd.1.2.1]
       funext i
-      have hcomm := permOfPairs_comm_swap hnd.2.1.2 hnd.2.2.1
-      have hi := congrArg (fun π : Equiv.Perm (Fin n) => z (π i)) hcomm
-      simp only [permOfPairs, Equiv.Perm.mul_apply, Function.comp_apply] at hi ⊢
-    | false =>
-      simp only [hzc, Bool.false_eq_true, ↓reduceIte]
+      simp only [permOfPairs, Equiv.Perm.mul_apply, Function.comp_apply]
+    | false => simp only [hzc, Bool.false_eq_true, ↓reduceIte]
 
 private theorem phaseMat_singleton_comp_perm {n : ℕ} (π : Equiv.Perm (Fin n))
-    (hπ_inv : ∀ i, π (π i) = i) {g g' : PhaseGateCode}
-    {a0 a1 a2 : Fin n} (hg : g.WellFormed n)
-    (hg'_eq : g' = replaceWires g a0.val a1.val a2.val)
-    (h01 : a0 ≠ a1) (h02 : a0 ≠ a2) (h12 : a1 ≠ a2)
-    (hπ_wires : match g with
-      | ⟨_, ⟨_, t, []⟩⟩ => π a0 = ⟨t, hg.qubits_lt t List.mem_cons_self⟩
-      | ⟨_, ⟨_, t, [c0]⟩⟩ =>
-        π a0 = ⟨t, hg.qubits_lt t
-          (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩ ∧
-        π a1 = ⟨c0, hg.qubits_lt c0
-          (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩
-      | ⟨_, ⟨_, t, [c0, c1]⟩⟩ =>
-        π a0 = ⟨t, hg.qubits_lt t
-          (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩ ∧
-        π a1 = ⟨c0, hg.qubits_lt c0
-          (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩ ∧
-        π a2 = ⟨c1, hg.qubits_lt c1
-          (by simp [PhaseGateCode.qubits, GateCode.qubits])⟩
-      | ⟨_, ⟨_, _, _ :: _ :: _ :: _⟩⟩ => True)
+    {g g' : PhaseGateCode} (hg' : g'.WellFormed n)
+    (hrelabel : g'.relabel (fun k => if h : k < n then (π ⟨k, h⟩ : ℕ) else k) = g)
     (y x : Fin n → Bool) :
     phaseMat n [g'] (y ∘ π) (x ∘ π) = phaseMat n [g] y x := by
-  have hcomp_eq : (y ∘ π = x ∘ π) ↔ y = x :=
-    ⟨fun h => funext fun i => by simpa only [Function.comp_apply, hπ_inv] using congrFun h (π i),
-     fun h => h ▸ rfl⟩
-  let ρ (k : ℕ) : ℕ := if h : k < n then (π ⟨k, h⟩ : ℕ) else k
-  have hρ (i : Fin n) : ρ i = (π.toEmbedding i : ℕ) := by simp [ρ]
-  have hrelabel : g'.relabel ρ = g := by
-    subst hg'_eq
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩
-    · dsimp only at hπ_wires
-      simp only [replaceWires, PhaseGateCode.relabel, GateCode.relabel, List.map_nil, hρ a0,
-        Equiv.coe_toEmbedding, hπ_wires]
-    · dsimp only at hπ_wires
-      simp only [replaceWires, PhaseGateCode.relabel, GateCode.relabel, List.map_cons, List.map_nil,
-        hρ a0, hρ a1, Equiv.coe_toEmbedding, hπ_wires.1, hπ_wires.2]
-    · dsimp only at hπ_wires
-      simp only [replaceWires, PhaseGateCode.relabel, GateCode.relabel, List.map_cons, List.map_nil,
-        hρ a0, hρ a1, hρ a2, Equiv.coe_toEmbedding, hπ_wires.1, hπ_wires.2.1, hπ_wires.2.2]
-    · cases isP with
-      | false =>
-        cases inv with
-        | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-        | false => have := hg.1; simp at this
-      | true => have := hg.1; simp at this
-  have hg' : g'.WellFormed n := hg'_eq ▸ wellFormed_replaceWires hg a0.isLt a1.isLt a2.isLt
-    (Fin.val_ne_of_ne h01) (Fin.val_ne_of_ne h02) (Fin.val_ne_of_ne h12)
-  have hrel : PhaseGateCode.toPlacedGate? n g =
-      (PhaseGateCode.toPlacedGate? n g').map (PlacedGate.mapWires π.toEmbedding) := by
-    simpa only [hrelabel] using PhaseGateCode.toPlacedGate?_relabel π.toEmbedding ρ hρ hg'
-  rcases hpg' : PhaseGateCode.toPlacedGate? n g' with _ | pg'
-  · simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-      hrel, hpg', Option.map_none, Circuit.matrix_nil, Submonoid.coe_one, Matrix.one_apply,
-      hcomp_eq]
-  · simp only [phaseMat, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-      hrel, hpg', Option.map_some, Circuit.matrix_cons, Circuit.matrix_nil, one_mul,
-      PlacedGate.matrix_apply, PlacedGate.mapWires, Function.comp_apply]
-    have hcomp (u : Fin n → Bool) : (u ∘ π) ∘ pg'.wires = u ∘ pg'.wires.trans π.toEmbedding := rfl
-    have hoff : (∀ j : Fin n, (¬∃ i, pg'.wires i = j) → y (π j) = x (π j)) ↔
-        (∀ j : Fin n, (¬∃ i, (pg'.wires.trans π.toEmbedding) i = j) → y j = x j) := by
-      constructor
-      · intro h j hj
-        have hnot : ¬∃ i, pg'.wires i = π j := fun ⟨i, hi⟩ => hj ⟨i, by
-          simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding, hi, hπ_inv]⟩
-        simpa only [hπ_inv] using h (π j) hnot
-      · intro h j hj
-        exact h (π j) fun ⟨i, hi⟩ => hj ⟨i, π.injective (by simpa using hi)⟩
-    by_cases h : ∀ j : Fin n, (¬∃ i, (pg'.wires.trans π.toEmbedding) i = j) → y j = x j
-    · rw [ite_eq_left (hoff.mpr h), ite_eq_left h, hcomp y, hcomp x]
-    · rw [ite_eq_right (fun h' => h (hoff.mp h')), ite_eq_right h]
+  have hrel := Circuit.ofPhaseCodes_map_relabel π.toEmbedding
+    (fun k => if h : k < n then (π ⟨k, h⟩ : ℕ) else k) (fun i => by simp)
+    (codes := [g']) (by simpa using hg')
+  simp only [List.map_cons, List.map_nil, hrelabel] at hrel
+  have hagree : AgreeOff π.toEmbedding y x := fun j hj =>
+    absurd (π.apply_symm_apply j) (hj (π.symm j))
+  simp only [phaseMat, hrel, Circuit.matrix_mapWires, hagree, ↓reduceIte]
+  rfl
 
 private theorem phaseMat_cswap_conj {n : ℕ} (c : Fin n) (ps : List (Fin n × Fin n))
     (hnd : (c :: pairElems ps).Nodup) {g g' : PhaseGateCode}
@@ -1280,58 +958,37 @@ private theorem phaseMat_cswap_conj {n : ℕ} (c : Fin n) (ps : List (Fin n × F
         (cswapRawList c ps.reverse).map (fun q => ⟨false, q⟩)) =
       projBitMat n c.val false * phaseMat n [g'] + projBitMat n c.val true * phaseMat n [g] := by
   have hndp : (pairElems ps).Nodup := (List.nodup_cons.mp hnd).2
-  have hnd_rev : (c :: pairElems ps.reverse).Nodup := by
-    have hperm_all : ∀ l : List (Fin n × Fin n), List.Perm (pairElems l.reverse) (pairElems l) := by
-      intro l
-      induction l with
-      | nil => exact List.Perm.refl _
-      | cons p l ih =>
-        simp only [pairElems, List.reverse_cons, List.flatMap_append, List.flatMap_cons,
-          List.flatMap_nil, List.append_nil]
-        exact (List.perm_append_comm).trans (List.Perm.append_left _ ih)
-    have hperm := hperm_all ps
-    exact List.nodup_cons.mpr ⟨fun h => (List.nodup_cons.mp hnd).1 (hperm.subset h),
-      (hperm.nodup_iff).mpr hndp⟩
   set π := permOfPairs ps
   have hπ_inv : ∀ i, π (π i) = i := fun i => by
-    have h := congrArg (fun p : Equiv.Perm (Fin n) => p i) (permOfPairs_mul_self hndp)
-    simpa only [Equiv.Perm.mul_apply, Equiv.Perm.one_apply] using h
+    simpa only [Equiv.Perm.mul_apply, Equiv.Perm.one_apply] using
+      congrArg (fun p : Equiv.Perm (Fin n) => p i) (permOfPairs_mul_self hndp)
   have hπc : π c = c := permOfPairs_apply_of_not_mem (List.nodup_cons.mp hnd).1
   set f : (Fin n → Bool) → (Fin n → Bool) := fun z => if z c then z ∘ π else z
   have hf_inv : Function.Involutive f := fun z => by
-    dsimp only [f]
     cases hzc : z c with
     | true =>
-      simp only [hzc, ↓reduceIte, Function.comp_apply, hπc]
-      funext i; exact congrArg z (hπ_inv i)
-    | false =>
-      simp only [hzc, Bool.false_eq_true, ↓reduceIte]
-  have hS1 : phaseMat n ((cswapRawList c ps).map (fun q => ⟨false, q⟩)) =
-      Matrix.of fun y x => if y = f x then 1 else 0 := by
+      simp only [f, hzc, ↓reduceIte, Function.comp_apply, hπc]
+      exact funext fun i => congrArg z (hπ_inv i)
+    | false => simp only [f, hzc, Bool.false_eq_true, ↓reduceIte]
+  let P : Matrix (Fin n → Bool) (Fin n → Bool) ℂ :=
+    Matrix.of fun u v => if u = f v then 1 else 0
+  have hS1 : phaseMat n ((cswapRawList c ps).map (fun q => ⟨false, q⟩)) = P := by
     ext y x
     rw [phaseMat_classical (isClassical_cswapRawList c ps hnd), classicalRun_cswapRawList c ps hnd]
     rfl
-  have hS2 : phaseMat n ((cswapRawList c ps.reverse).map (fun q => ⟨false, q⟩)) =
-      Matrix.of fun y x => if y = f x then 1 else 0 := by
+  have hS2 : phaseMat n ((cswapRawList c ps.reverse).map (fun q => ⟨false, q⟩)) = P := by
     ext y x
-    rw [phaseMat_classical (isClassical_cswapRawList c ps.reverse hnd_rev),
-      classicalRun_cswapRawList c ps.reverse hnd_rev, permOfPairs_reverse hndp]
+    rw [phaseMat_classical (isClassical_cswapRawList c ps.reverse (nodup_pairElems_reverse hnd)),
+      classicalRun_cswapRawList c ps.reverse (nodup_pairElems_reverse hnd),
+      permOfPairs_reverse hndp]
     rfl
   rw [phaseMat_append, phaseMat_append, hS1, hS2]
   ext y x
-  let P : Matrix (Fin n → Bool) (Fin n → Bool) ℂ :=
-    Matrix.of fun u v => if u = f v then 1 else 0
   have hV : (P * (phaseMat n [g'] * P)) y x = phaseMat n [g'] (f y) (f x) := by
-    simp only [P, Matrix.mul_apply, of_apply]
-    rw [Finset.sum_eq_single (f y)]
-    · rw [ite_eq_left (hf_inv y).symm, one_mul, Finset.sum_eq_single (f x)]
-      · simp
-      · intro u _ hu; simp [hu]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    · intro u _ hu
-      rw [ite_eq_right (fun h => hu (by rw [h, hf_inv])), zero_mul]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  change (P * (phaseMat n [g'] * P)) y x = _
+    simp only [P, Matrix.mul_apply, of_apply, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    simp only [eq_comm (a := y), hf_inv.eq_iff, ite_mul, one_mul, zero_mul,
+      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   rw [hV]
   simp only [Matrix.add_apply, projBitMat, diagonal_mul, c.isLt, ↓reduceDIte]
   cases hyc : y c <;> cases hxc : x c
@@ -1358,88 +1015,60 @@ private theorem condGate_traceAnc_of_matrix {w m a c : ℕ} (hc : c < w) (hwa : 
   set σ₁ := conjCircuit (w + m) [cnotCode a c] σ
   have htr1 : traceAnc w m σ₁ = (ChannelOpCode.measure c).applyDM w (traceAnc w m σ) :=
     measure_step hc hwa ha hσ
-  have hcl_cnot : GateCode.IsClassical (w + m) [⟨false, a, [c]⟩] := fun q hq => by
-    simp only [List.mem_singleton] at hq; subst hq
-    exact ⟨rfl, wellFormed_cnotCode (by omega) (by omega) (by omega)⟩
   have hσ₁_zero (u₁ u₂ : Fin (w + m) → Bool)
       (hne : u₁ ⟨a, by omega⟩ ≠ u₁ ⟨c, by omega⟩ ∨ u₂ ⟨a, by omega⟩ ≠ u₂ ⟨c, by omega⟩) :
       σ₁ u₁ u₂ = 0 := by
-    rw [show σ₁ u₁ u₂ = conjCircuit (w + m) ([⟨false, a, [c]⟩].map (fun q => ⟨false, q⟩)) σ u₁ u₂
-      from rfl, conjCircuit_classical_apply hcl_cnot]
+    change conjCircuit (w + m) [cnotCode a c] σ u₁ u₂ = 0
+    rw [conjCircuit_cnot_apply (by omega : a < w + m) (by omega : c < w + m) (by omega : a ≠ c)]
     refine hσ _ _ ⟨⟨a, by omega⟩, le_refl a, ?_⟩
-    have hbit (u : Fin (w + m) → Bool) :
-        GateCode.classicalUnrun [⟨false, a, [c]⟩] u ⟨a, by omega⟩ =
-          (u ⟨a, by omega⟩ ^^ u ⟨c, by omega⟩) := by
-      have h := GateCode.readBit_classicalStep (m := w + m) ⟨false, a, [c]⟩ u a
-      simp only [GateCode.classicalUnrun_cons, GateCode.classicalUnrun_nil]
-      rw [← readBit_of_lt (GateCode.classicalStep ⟨false, a, [c]⟩ u) (by omega : a < w + m)]
-      simpa [readBit_of_lt _ (by omega : a < w + m),
-        readBit_of_lt _ (by omega : c < w + m), show a < w + m by omega] using h
-    rw [hbit u₁, hbit u₂]
-    have hxor {b₁ b₂ : Bool} (h : b₁ ≠ b₂) : (b₁ ^^ b₂) = true := by
-      cases b₁ <;> cases b₂ <;> first | rfl | exact absurd rfl h
-    exact hne.imp hxor hxor
+    simp only [Function.update_self, bne_iff_ne]
+    exact hne
   have hV_row (y x : Fin (w + m) → Bool) :
       phaseMat (w + m) Sgs y x =
         if y ⟨c, by omega⟩ then phaseMat (w + m) [g] y x else phaseMat (w + m) [g'] y x := by
     rw [congrFun (congrFun hV y) x]
     simp only [Matrix.add_apply, projBitMat, diagonal_mul, show c < w + m by omega, ↓reduceDIte]
     cases y ⟨c, by omega⟩ <;> simp
-  have hV_zero_c (y x : Fin (w + m) → Bool) (h : y ⟨c, by omega⟩ ≠ x ⟨c, by omega⟩) :
-      phaseMat (w + m) Sgs y x = 0 := by
+  have hV_zero {j : Fin (w + m)} (hj1 : j.val ∉ g.qubits) (hj2 : j.val ∉ g'.qubits)
+      {y x : Fin (w + m) → Bool} (h : y j ≠ x j) : phaseMat (w + m) Sgs y x = 0 := by
     rw [hV_row]
     split_ifs
-    · exact phaseMat_singleton_eq_zero_of_ne hnot h
-    · exact phaseMat_singleton_eq_zero_of_ne (fun hm => absurd (hg'_anc c hm) (not_le.mpr hc)) h
-  have hV_zero_a (y x : Fin (w + m) → Bool) (h : y ⟨a, by omega⟩ ≠ x ⟨a, by omega⟩) :
-      phaseMat (w + m) Sgs y x = 0 := by
-    rw [hV_row]
-    split_ifs
-    · exact phaseMat_singleton_eq_zero_of_ne
-        (fun hm => absurd (hg.qubits_lt a hm) (not_lt.mpr hwa)) h
-    · exact phaseMat_singleton_eq_zero_of_ne hga h
+    · exact phaseMat_singleton_eq_zero_of_ne hj1 h
+    · exact phaseMat_singleton_eq_zero_of_ne hj2 h
   ext x₁ x₂
+  have hcond_eq : (ChannelOpCode.condGate c g).applyDM w (traceAnc w m σ) x₁ x₂ =
+      (projBitMat w c false * traceAnc w m σ * (projBitMat w c false)ᴴ) x₁ x₂ +
+      (projBitMat w c true * (phaseMat w [g] * traceAnc w m σ * (phaseMat w [g])ᴴ) *
+        (projBitMat w c true)ᴴ) x₁ x₂ := by
+    simp only [ChannelOpCode.applyDM, phaseMat, Matrix.add_apply, conjTranspose_mul,
+      Matrix.mul_assoc]
   by_cases hneq : x₁ ⟨c, hc⟩ ≠ x₂ ⟨c, hc⟩
   · have hL : traceAnc w m (conjCircuit (w + m) Sgs σ₁) x₁ x₂ = 0 := by
       simp only [traceAnc, conjCircuit, Matrix.mul_apply, conjTranspose_apply]
       refine Finset.sum_eq_zero fun anc _ => Finset.sum_eq_zero fun u₂ _ => ?_
       rw [Finset.sum_mul]
       refine Finset.sum_eq_zero fun u₁ _ => ?_
-      by_cases h1c : (combine x₁ anc) ⟨c, by omega⟩ = u₁ ⟨c, by omega⟩
-      · by_cases h2c : (combine x₂ anc) ⟨c, by omega⟩ = u₂ ⟨c, by omega⟩
-        · by_cases h1a : (combine x₁ anc) ⟨a, by omega⟩ = u₁ ⟨a, by omega⟩
-          · by_cases h2a : (combine x₂ anc) ⟨a, by omega⟩ = u₂ ⟨a, by omega⟩
-            · have haeq : u₁ ⟨a, by omega⟩ = u₂ ⟨a, by omega⟩ := by
-                rw [← h1a, ← h2a, combine_ge x₁ anc hwa (by omega),
-                  combine_ge x₂ anc hwa (by omega)]
-              have hceq : u₁ ⟨c, by omega⟩ ≠ u₂ ⟨c, by omega⟩ := by
-                rw [← h1c, ← h2c, combine_lt x₁ anc hc, combine_lt x₂ anc hc]; exact hneq
-              have hne : u₁ ⟨a, by omega⟩ ≠ u₁ ⟨c, by omega⟩ ∨
-                  u₂ ⟨a, by omega⟩ ≠ u₂ ⟨c, by omega⟩ := by
-                by_cases h : u₁ ⟨a, by omega⟩ = u₁ ⟨c, by omega⟩
-                · exact Or.inr (by rw [← haeq, h]; exact hceq)
-                · exact Or.inl h
-              rw [hσ₁_zero u₁ u₂ hne, mul_zero, zero_mul]
-            · rw [hV_zero_a _ _ h2a, star_zero, mul_zero]
-          · rw [hV_zero_a _ _ h1a, zero_mul, zero_mul]
-        · rw [hV_zero_c _ _ h2c, star_zero, mul_zero]
-      · rw [hV_zero_c _ _ h1c, zero_mul, zero_mul]
-    rw [hL]
-    dsimp only [ChannelOpCode.applyDM]
-    simp only [Matrix.add_apply, conjTranspose_mul, projBitMat_conjTranspose]
-    have hdiag (b : Bool) (M : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) :
-        (projBitMat w c b * M * projBitMat w c b) x₁ x₂ =
-          (if x₁ ⟨c, hc⟩ = b then 1 else 0) * M x₁ x₂ * (if x₂ ⟨c, hc⟩ = b then 1 else 0) := by
-      simp only [projBitMat, mul_diagonal, diagonal_mul, hc, ↓reduceDIte]
-    rw [hdiag false, show projBitMat w c true * (Circuit.matrix (Circuit.ofPhaseCodes w [g]) :
-        Matrix _ _ ℂ) * traceAnc w m σ * ((Circuit.matrix (Circuit.ofPhaseCodes w [g]) :
-        Matrix _ _ ℂ)ᴴ * projBitMat w c true) =
-        projBitMat w c true * ((Circuit.matrix (Circuit.ofPhaseCodes w [g]) : Matrix _ _ ℂ) *
-          traceAnc w m σ * (Circuit.matrix (Circuit.ofPhaseCodes w [g]) : Matrix _ _ ℂ)ᴴ) *
-        projBitMat w c true by simp only [Matrix.mul_assoc], hdiag true]
-    cases hx1 : x₁ ⟨c, hc⟩ <;> cases hx2 : x₂ ⟨c, hc⟩ <;>
-      first | exact absurd (hx1.trans hx2.symm) hneq |
-        simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, zero_mul, mul_zero, add_zero]
+      have hc' : c ∉ g'.qubits := fun hm => absurd (hg'_anc c hm) (not_le.mpr hc)
+      have ha' : a ∉ g.qubits := fun hm => absurd (hg.qubits_lt a hm) (not_lt.mpr hwa)
+      by_cases h1c : (combine x₁ anc) ⟨c, by omega⟩ ≠ u₁ ⟨c, by omega⟩
+      · rw [hV_zero hnot hc' h1c, zero_mul, zero_mul]
+      by_cases h2c : (combine x₂ anc) ⟨c, by omega⟩ ≠ u₂ ⟨c, by omega⟩
+      · rw [hV_zero hnot hc' h2c, star_zero, mul_zero]
+      by_cases h1a : (combine x₁ anc) ⟨a, by omega⟩ ≠ u₁ ⟨a, by omega⟩
+      · rw [hV_zero ha' hga h1a, zero_mul, zero_mul]
+      by_cases h2a : (combine x₂ anc) ⟨a, by omega⟩ ≠ u₂ ⟨a, by omega⟩
+      · rw [hV_zero ha' hga h2a, star_zero, mul_zero]
+      rw [hσ₁_zero u₁ u₂ (by
+        simp only [ne_eq, not_not, combine_lt x₁ anc hc, combine_lt x₂ anc hc,
+          combine_ge x₁ anc hwa (by omega), combine_ge x₂ anc hwa (by omega)] at h1c h2c h1a h2a
+        rw [← h1c, ← h2c, ← h1a, ← h2a]
+        by_cases h : anc ⟨a - w, by omega⟩ = x₁ ⟨c, hc⟩
+        · exact Or.inr (h.symm ▸ hneq)
+        · exact Or.inl h), mul_zero, zero_mul]
+    rw [hL, hcond_eq]
+    simp only [projBitMat_conjTranspose]
+    simp only [projBitMat, diagonal_mul, mul_diagonal, hc, ↓reduceDIte]
+    cases hx1 : x₁ ⟨c, hc⟩ <;> cases hx2 : x₂ ⟨c, hc⟩ <;> simp_all
   · have hsame : x₁ ⟨c, hc⟩ = x₂ ⟨c, hc⟩ := not_ne_iff.mp hneq
     have hL (b : Bool) (hx1 : x₁ ⟨c, hc⟩ = b) (hx2 : x₂ ⟨c, hc⟩ = b) :
         traceAnc w m (conjCircuit (w + m) Sgs σ₁) x₁ x₂ =
@@ -1454,46 +1083,28 @@ private theorem condGate_traceAnc_of_matrix {w m a c : ℕ} (hc : c < w) (hwa : 
     cases hx1 : x₁ ⟨c, hc⟩ with
     | false =>
       have hx2 : x₂ ⟨c, hc⟩ = false := hsame.symm.trans hx1
-      rw [hL false hx1 hx2, ite_eq_right Bool.false_ne_true, traceAnc_conj_ancUnitary hg'_anc, htr1]
-      dsimp only [ChannelOpCode.applyDM]
-      simp only [Matrix.add_apply, conjTranspose_mul, projBitMat_conjTranspose, Matrix.mul_assoc]
+      rw [hL false hx1 hx2, ite_eq_right Bool.false_ne_true, traceAnc_conj_ancUnitary hg'_anc,
+        htr1, hcond_eq]
+      simp only [ChannelOpCode.applyDM, Matrix.add_apply, projBitMat_conjTranspose]
       simp only [projBitMat, diagonal_mul, mul_diagonal, hc, ↓reduceDIte, hx1, hx2,
-        Bool.false_eq_true, ↓reduceIte, one_mul, mul_one, zero_mul, mul_zero, add_zero]
+        Bool.false_eq_true, ↓reduceIte, one_mul, mul_one, zero_mul, add_zero]
     | true =>
       have hx2 : x₂ ⟨c, hc⟩ = true := hsame.symm.trans hx1
-      rw [hL true hx1 hx2, ite_eq_left rfl, traceAnc_conj_sysUnitary hg, htr1]
+      rw [hL true hx1 hx2, ite_eq_left rfl, traceAnc_conj_sysUnitary hg, htr1, hcond_eq]
       have hcomm (b : Bool) :
-          projBitMat w c b * phaseMat w [g] = phaseMat w [g] * projBitMat w c b :=
-        commute_projBitMat_ofPhaseCodes_singleton hc hnot b
-      have hcomm_h (b : Bool) :
-          (phaseMat w [g])ᴴ * projBitMat w c b = projBitMat w c b * (phaseMat w [g])ᴴ := by
-        have h := congrArg Matrix.conjTranspose (hcomm b)
-        simpa only [conjTranspose_mul, projBitMat_conjTranspose] using h
-      have hterm (b : Bool) :
-          phaseMat w [g] * (projBitMat w c b * traceAnc w m σ * projBitMat w c b) *
+          phaseMat w [g] * (projBitMat w c b * traceAnc w m σ * (projBitMat w c b)ᴴ) *
             (phaseMat w [g])ᴴ =
           projBitMat w c b * (phaseMat w [g] * traceAnc w m σ * (phaseMat w [g])ᴴ) *
-            projBitMat w c b := by
-        calc phaseMat w [g] * (projBitMat w c b * traceAnc w m σ * projBitMat w c b) *
-              (phaseMat w [g])ᴴ
-            = (phaseMat w [g] * projBitMat w c b) * traceAnc w m σ *
-              (projBitMat w c b * (phaseMat w [g])ᴴ) := by simp only [Matrix.mul_assoc]
-          _ = (projBitMat w c b * phaseMat w [g]) * traceAnc w m σ *
-              ((phaseMat w [g])ᴴ * projBitMat w c b) := by rw [← hcomm b, ← hcomm_h b]
-          _ = _ := by simp only [Matrix.mul_assoc]
-      have hrew : phaseMat w [g] * (ChannelOpCode.measure c).applyDM w (traceAnc w m σ) *
-            (phaseMat w [g])ᴴ =
-          projBitMat w c false * (phaseMat w [g] * traceAnc w m σ * (phaseMat w [g])ᴴ) *
-            projBitMat w c false +
-          projBitMat w c true * (phaseMat w [g] * traceAnc w m σ * (phaseMat w [g])ᴴ) *
-            projBitMat w c true := by
-        simp only [ChannelOpCode.applyDM, projBitMat_conjTranspose, Matrix.mul_add, Matrix.add_mul]
-        exact congrArg₂ (· + ·) (hterm false) (hterm true)
-      rw [hrew]
-      dsimp only [ChannelOpCode.applyDM, phaseMat]
-      simp only [Matrix.add_apply, conjTranspose_mul, projBitMat_conjTranspose, Matrix.mul_assoc]
+            (projBitMat w c b)ᴴ := by
+        have hc' : projBitMat w c b * phaseMat w [g] = phaseMat w [g] * projBitMat w c b :=
+          commute_projBitMat_ofPhaseCodes_singleton hc hnot b
+        simp only [Matrix.mul_assoc]
+        rw [← Matrix.mul_assoc (phaseMat w [g]), ← hc', Matrix.mul_assoc,
+          ← conjTranspose_mul, ← hc', conjTranspose_mul]
+      simp only [ChannelOpCode.applyDM, Matrix.mul_add, Matrix.add_mul, hcomm, Matrix.add_apply]
+      simp only [projBitMat_conjTranspose]
       simp only [projBitMat, diagonal_mul, mul_diagonal, hc, ↓reduceDIte, hx1, hx2,
-        Bool.true_eq_false, ↓reduceIte, one_mul, zero_mul, zero_add]
+        Bool.true_eq_false, ↓reduceIte, one_mul, mul_one, zero_mul, zero_add]
 
 private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hg : g.WellFormed w) (hnot : c ∉ g.qubits)
@@ -1501,147 +1112,17 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
     {σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ} (hσ : ZeroAbove a σ) :
     traceAnc w m (conjCircuit (w + m) (deferOpGates a (.condGate c g)) σ) =
       (ChannelOpCode.condGate c g).applyDM w (traceAnc w m σ) := by
-  have hwfN : g.WellFormed (w + m) := phaseGateCode_wellFormed_mono hg (by omega)
-  have hlt := hg.qubits_lt
-  rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-  let cf : Fin (w + m) := ⟨c, by omega⟩
-  have hπ_inv {ps : List (Fin (w + m) × Fin (w + m))} (hndp : (pairElems ps).Nodup) :
-      ∀ i, permOfPairs ps (permOfPairs ps i) = i := fun i => by
-    have h := congrArg (fun p : Equiv.Perm (Fin (w + m)) => p i) (permOfPairs_mul_self hndp)
-    simpa only [Equiv.Perm.mul_apply, Equiv.Perm.one_apply] using h
-  have hfinish (g' : PhaseGateCode) (ps : List (Fin (w + m) × Fin (w + m))) (ha' : a + 1 ≤ w + m)
-      (hnd : (cf :: pairElems ps).Nodup)
-      (hg' : ∀ q ∈ g'.qubits, a + 1 ≤ q ∧ q < w + m)
-      (hmap : ∀ y x, phaseMat (w + m) [g'] (y ∘ permOfPairs ps) (x ∘ permOfPairs ps) =
-        phaseMat (w + m) [⟨isP, ⟨inv, t, cs⟩⟩] y x)
-      (hrew : deferOpGates a (.condGate c ⟨isP, ⟨inv, t, cs⟩⟩) =
-        [cnotCode a c] ++ ((cswapRawList cf ps).map (fun q => ⟨false, q⟩) ++ [g'] ++
-          (cswapRawList cf ps.reverse).map (fun q => ⟨false, q⟩))) :
-      traceAnc w m (conjCircuit (w + m) (deferOpGates a (.condGate c ⟨isP, ⟨inv, t, cs⟩⟩)) σ) =
-        (ChannelOpCode.condGate c ⟨isP, ⟨inv, t, cs⟩⟩).applyDM w (traceAnc w m σ) := by
-    rw [hrew]
-    exact condGate_traceAnc_of_matrix hc hwa ha' hg hnot
-      (fun q hq => hwa.trans ((Nat.le_succ a).trans (hg' q hq).1))
-      (fun h => by have := (hg' a h).1; omega)
-      (phaseMat_cswap_conj cf ps hnd hnot (fun h => by have := (hg' c h).1; omega) hmap) hσ
-  rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩
-  · have ha : a + 2 ≤ w + m := by simpa [deferOpAncillas] using ha
-    have ht : t < w := hlt t List.mem_cons_self
-    have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-    let tf : Fin (w + m) := ⟨t, by omega⟩
-    let a0f : Fin (w + m) := ⟨a + 1, by omega⟩
-    let ps : List (Fin (w + m) × Fin (w + m)) := [(tf, a0f)]
-    have hnd : (cf :: pairElems ps).Nodup := by
-      simp [ps, pairElems, Fin.ext_iff, cf, tf, a0f, hct]; omega
-    have hndp := (List.nodup_cons.mp hnd).2
-    exact hfinish (replaceWires ⟨isP, ⟨inv, t, []⟩⟩ a0f.val tf.val cf.val) ps (by omega) hnd
-      (fun q hq => by
-        simp only [replaceWires, PhaseGateCode.qubits, GateCode.qubits, List.mem_singleton] at hq
-        dsimp only [a0f] at hq; omega)
-      (fun y x => phaseMat_singleton_comp_perm (permOfPairs ps) (hπ_inv hndp) (a0 := a0f) (a1 := tf)
-        (a2 := cf) hwfN rfl
-        (Fin.ne_of_val_ne (show a + 1 ≠ t by omega))
-        (Fin.ne_of_val_ne (show a + 1 ≠ c by omega))
-        (Fin.ne_of_val_ne (show t ≠ c by omega))
-        (permOfPairs_apply_snd (p := (tf, a0f)) hndp List.mem_cons_self) y x)
-      (by simp [deferOpGates, replaceWires, ps, cswapRawList, GateCode.fredkinCodes,
-        cnotCode, cf, tf, a0f])
-  · have ha : a + 3 ≤ w + m := by simpa [deferOpAncillas] using ha
-    have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
-    have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
-    have htc0 : t ≠ c0 := by
-      cases isP with
-      | false =>
-        cases inv with
-        | false => exact fun h => (List.nodup_cons.mp hg.2.1).1 (by simp [h])
-        | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-      | true => exact fun h => (List.nodup_cons.mp hg.2.1).1 (by simp [h])
-    have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-    have hcc0 : c ≠ c0 := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-    let tf : Fin (w + m) := ⟨t, by omega⟩
-    let c0f : Fin (w + m) := ⟨c0, by omega⟩
-    let a0f : Fin (w + m) := ⟨a + 1, by omega⟩
-    let a1f : Fin (w + m) := ⟨a + 2, by omega⟩
-    let ps : List (Fin (w + m) × Fin (w + m)) := [(tf, a0f), (c0f, a1f)]
-    have hnd : (cf :: pairElems ps).Nodup := by
-      simp only [ps, pairElems, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-        List.cons_append, List.nil_append, List.nodup_cons, List.mem_cons, List.not_mem_nil,
-        or_false, not_or, not_false_eq_true, List.nodup_nil, and_true, Fin.ext_iff, cf, tf, c0f,
-        a0f, a1f]
-      refine ⟨⟨hct, by omega, hcc0, by omega⟩, ⟨by omega, htc0, by omega⟩,
-        ⟨by omega, by omega⟩, by omega⟩
-    have hndp := (List.nodup_cons.mp hnd).2
-    exact hfinish (replaceWires ⟨isP, ⟨inv, t, [c0]⟩⟩ a0f.val a1f.val cf.val) ps (by omega) hnd
-      (fun q hq => by
-        simp only [replaceWires, PhaseGateCode.qubits, GateCode.qubits, List.mem_cons,
-          List.not_mem_nil, or_false] at hq
-        dsimp only [a0f, a1f] at hq
-        rcases hq with rfl | rfl <;> omega)
-      (fun y x => phaseMat_singleton_comp_perm (permOfPairs ps) (hπ_inv hndp)
-        (a0 := a0f) (a1 := a1f) (a2 := cf) hwfN rfl
-        (Fin.ne_of_val_ne (show a + 1 ≠ a + 2 by omega))
-        (Fin.ne_of_val_ne (show a + 1 ≠ c by omega))
-        (Fin.ne_of_val_ne (show a + 2 ≠ c by omega))
-        ⟨permOfPairs_apply_snd (p := (tf, a0f)) hndp List.mem_cons_self,
-         permOfPairs_apply_snd (p := (c0f, a1f)) hndp (List.mem_cons_of_mem _ List.mem_cons_self)⟩
-        y x)
-      (by simp [deferOpGates, replaceWires, ps, cswapRawList, GateCode.fredkinCodes,
-        cnotCode, cf, tf, c0f, a0f, a1f])
-  · have ha : a + 4 ≤ w + m := by simpa [deferOpAncillas] using ha
-    have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
-    have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
-    have hc1 : c1 < w := hlt c1 (by simp [PhaseGateCode.qubits, GateCode.qubits])
-    have hndg : ([t, c0, c1] : List ℕ).Nodup := by
-      cases isP with
-      | false =>
-        cases inv with
-        | false => exact hg.2.1
-        | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-      | true => have := hg.1; simp at this
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hndg
-    have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-    have hcc0 : c ≠ c0 := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-    have hcc1 : c ≠ c1 := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
-    let tf : Fin (w + m) := ⟨t, by omega⟩
-    let c0f : Fin (w + m) := ⟨c0, by omega⟩
-    let c1f : Fin (w + m) := ⟨c1, by omega⟩
-    let a0f : Fin (w + m) := ⟨a + 1, by omega⟩
-    let a1f : Fin (w + m) := ⟨a + 2, by omega⟩
-    let a2f : Fin (w + m) := ⟨a + 3, by omega⟩
-    let ps : List (Fin (w + m) × Fin (w + m)) := [(tf, a0f), (c0f, a1f), (c1f, a2f)]
-    have hnd : (cf :: pairElems ps).Nodup := by
-      simp only [ps, pairElems, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-        List.cons_append, List.nil_append, List.nodup_cons, List.mem_cons, List.not_mem_nil,
-        or_false, not_or, not_false_eq_true, List.nodup_nil, and_true, Fin.ext_iff, cf, tf, c0f,
-        c1f, a0f, a1f, a2f]
-      refine ⟨⟨hct, by omega, hcc0, by omega, hcc1, by omega⟩,
-        ⟨by omega, hndg.1.1, by omega, hndg.1.2, by omega⟩,
-        ⟨by omega, by omega, by omega, by omega⟩,
-        ⟨by omega, hndg.2.1, by omega⟩, ⟨by omega, by omega⟩, by omega⟩
-    have hndp := (List.nodup_cons.mp hnd).2
-    exact hfinish (replaceWires ⟨isP, ⟨inv, t, [c0, c1]⟩⟩ a0f.val a1f.val a2f.val) ps (by omega) hnd
-      (fun q hq => by
-        simp only [replaceWires, PhaseGateCode.qubits, GateCode.qubits, List.mem_cons,
-          List.not_mem_nil, or_false] at hq
-        dsimp only [a0f, a1f, a2f] at hq
-        rcases hq with rfl | rfl | rfl <;> omega)
-      (fun y x => phaseMat_singleton_comp_perm (permOfPairs ps) (hπ_inv hndp)
-        (a0 := a0f) (a1 := a1f) (a2 := a2f) hwfN rfl
-        (Fin.ne_of_val_ne (show a + 1 ≠ a + 2 by omega))
-        (Fin.ne_of_val_ne (show a + 1 ≠ a + 3 by omega))
-        (Fin.ne_of_val_ne (show a + 2 ≠ a + 3 by omega))
-        ⟨permOfPairs_apply_snd (p := (tf, a0f)) hndp List.mem_cons_self,
-         permOfPairs_apply_snd (p := (c0f, a1f)) hndp (List.mem_cons_of_mem _ List.mem_cons_self),
-         permOfPairs_apply_snd (p := (c1f, a2f)) hndp
-           (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))⟩ y x)
-      (by simp [deferOpGates, replaceWires, ps, cswapRawList, GateCode.fredkinCodes,
-        cnotCode, cf, tf, c0f, c1f, a0f, a1f, a2f])
-  · cases isP with
-    | false =>
-      cases inv with
-      | true => exact absurd hg.2 (List.cons_ne_nil _ _)
-      | false => have := hg.1; simp at this
-    | true => have := hg.1; simp at this
+  obtain ⟨ps, g', ha1, hnd, hg', hq', hrelabel, hrew⟩ := deferCondGate_decomp hc hg hnot hwa ha
+  have hndp := (List.nodup_cons.mp hnd).2
+  have hmap : ∀ y x, phaseMat (w + m) [g'] (y ∘ permOfPairs ps) (x ∘ permOfPairs ps) =
+      phaseMat (w + m) [g] y x :=
+    phaseMat_singleton_comp_perm (permOfPairs ps) hg'
+      (hrelabel _ fun p hp => by simp [permOfPairs_apply_snd hndp hp])
+  rw [hrew]
+  exact condGate_traceAnc_of_matrix hc hwa ha1 hg hnot
+    (fun q hq => hwa.trans ((Nat.le_succ a).trans (hq' q hq).1))
+    (fun h => by have := (hq' a h).1; omega)
+    (phaseMat_cswap_conj ⟨c, by omega⟩ ps hnd hnot (fun h => by have := (hq' c h).1; omega) hmap) hσ
 
 /-! ### Main invariant induction and exact probability theorems -/
 
@@ -1695,20 +1176,15 @@ private theorem zeroAbove_initial (w m : ℕ) {x : List Bool} (hx : x.length ≤
 private theorem traceAnc_initial (w m : ℕ) {x : List Bool} (hx : x.length ≤ w) :
     traceAnc w m (pureState (ket (inputState (w + m) x))) =
       pureState (ket (inputState w x)) := by
-  ext x₁ x₂
-  simp only [traceAnc, pureState_apply, ket_apply]
   have hinput : inputState (w + m) x = combine (inputState w x) (fun _ => false) := by
     funext i
     by_cases h : i.val < w
     · simp [combine, h, inputState]
     · simp only [combine, h, ↓reduceDIte, inputState, List.getD_eq_getElem?_getD,
         List.getElem?_eq_none (by omega : x.length ≤ i.val), Option.getD_none]
-  rw [hinput]
-  simp only [combine_eq_iff]
-  rw [Finset.sum_eq_single (fun _ : Fin m => false)]
-  · simp
-  · intro anc _ hanc; simp [hanc]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  ext x₁ x₂
+  by_cases h1 : x₁ = inputState w x <;> by_cases h2 : x₂ = inputState w x <;>
+    simp [traceAnc, pureState_apply, ket_apply, hinput, combine_eq_iff, h1, h2]
 
 /-- **Exact deferred measurement principle on arbitrary computational-basis inputs**: for any input
 word `x` fitting into `w` qubits, deferring all mid-circuit measurements, resets, and classically
@@ -1726,10 +1202,9 @@ theorem onesProb_deferOps_input {w : ℕ} {ops : List ChannelOpCode}
     have h := (conjCircuit_deferOpsAux (w := w) (m := m) (a := w) hwf (le_refl w) (le_refl _)
       (zeroAbove_initial w m hx)).2
     rwa [traceAnc_initial w m hx] at h
-  have heval : ChannelOpCode.evalDMOn (w + m) (gs.map ChannelOpCode.unitary) x = σ :=
-    runDM_map_unitary_eq_conjCircuit (w + m) gs _
   rw [← ChannelOpCode.onesProbOn_map_unitary, ChannelOpCode.onesProbOn, ChannelOpCode.onesProbOn,
-    heval, ← hinv]
+    show ChannelOpCode.evalDMOn (w + m) (gs.map ChannelOpCode.unitary) x = σ from
+      runDM_map_unitary_eq_conjCircuit (w + m) gs _, ← hinv]
   have hones_iff (u : Fin w → Bool) (anc : Fin m → Bool) :
       combine u anc ∈ onesAt (w + m) S ↔ u ∈ onesAt w S := by
     simp only [onesAt, Finset.mem_filter, Finset.mem_univ, true_and]
@@ -1737,18 +1212,12 @@ theorem onesProb_deferOps_input {w : ℕ} {ops : List ChannelOpCode}
     have hjw : j < w := hS j hj
     exact ⟨fun ⟨_, h⟩ => ⟨hjw, by simpa only [combine_lt u anc hjw] using h⟩,
       fun ⟨_, h⟩ => ⟨by omega, by simpa only [combine_lt u anc hjw] using h⟩⟩
-  have hfiltN : onesAt (w + m) S = Finset.univ.filter (fun y => y ∈ onesAt (w + m) S) := by
-    ext y; simp
-  have hfiltW : Finset.univ.filter (fun u : Fin w → Bool => u ∈ onesAt w S) = onesAt w S := by
-    ext u; simp
   congr 1
-  rw [hfiltN, Finset.sum_filter, sum_combine]
-  simp_rw [hones_iff]
-  rw [← hfiltW, Finset.sum_filter]
+  rw [← Finset.univ_inter (onesAt (w + m) S), ← Finset.filter_mem_eq_inter, Finset.sum_filter,
+    sum_combine, ← Finset.univ_inter (onesAt w S), ← Finset.filter_mem_eq_inter, Finset.sum_filter]
   refine Finset.sum_congr rfl fun u _ => ?_
-  by_cases hu : u ∈ onesAt w S
-  · simp [hu, traceAnc, σ]
-  · simp [hu]
+  simp only [hones_iff]
+  split_ifs <;> simp [traceAnc, σ]
 
 /-- **Exact deferred measurement principle**: deferring all mid-circuit measurements, resets, and
 classically controlled gates in a well-formed `ChannelOpCode` circuit preserves all measurement
