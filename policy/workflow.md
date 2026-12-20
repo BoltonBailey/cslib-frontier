@@ -157,20 +157,32 @@ preferring a sharper existing rule or check over adding an exception
 - **No unbounded hardening loops.** Never run unbounded or multi-round autonomous script- or
   tooling-hardening loops (including repeated regex, parser, or static-check hardening waves over
   `scripts/` or `tools/`).
-- **Maintainer sign-off for net-positive meta-directory changes.** Measure net diff
-  (`insertions - deletions`) across the combined path set
-  `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the lower
-  head for a stacked layer), independent of edits elsewhere in the repository. When that
-  meta-directory subtotal is net-positive, propose the change in an issue or draft PR and do not
-  queue or land it until a human maintainer records explicit authorization in the PR thread or its
-  linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited in the PR).
-- **Necessary-fix exception.** Strictly scoped repairs for broken CI, workflows, or tool bugs that
-  do not introduce a new check, advisory rule, or multi-file hardening pass are exempt from prior
-  maintainer sign-off (unless a maintainer posts a `HOLD`). Net-zero and net-negative cleanups,
-  simplifications, and reverts are also exempt.
-- **Required author and review gates remain.** Maintainer sign-off authorizes scope only; the
-  author's self-check/validation and independent non-author review (`**APPROVE**` under
-  [Review cycle](review.md#review-cycle)) are still required before queueing.
+- **Maintainer sign-off scope (#13224, narrowed).** Recorded human maintainer authorization in the
+  PR thread or its linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited
+  in the PR) is required before queueing for:
+  - **Always required (takes precedence over net-zero/net-negative exemptions and reverts):**
+    - weakening any CI gate or check;
+    - adding entries to a ratchet baseline or allowlist (e.g., `scripts/*_baseline.json`,
+      `*_allowlist.txt`, `scripts/nolints-style.txt`);
+    - modifying `.github/workflows/` or repository permissions (except strictly scoped repairs for
+      broken CI that do not weaken checks or alter permissions);
+    - relaxing a rule in `policy/` or `AGENTS.md`.
+  - **Non-exempt net-positive meta-directory changes:** Measure net diff (`insertions - deletions`)
+    across `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the
+    lower head for a stacked layer), independent of edits elsewhere in the repository. When that
+    subtotal is positive, recorded human maintainer authorization is required unless the change is
+    confined to the exemptions below.
+- **Exempt from prior maintainer sign-off** (unless a maintainer posts a `HOLD`, and never
+  overriding the four always-required triggers above):
+  - purely additive `tools/viz/` pages;
+  - `scripts/test_*.py` (or `scripts/tests/`) test additions;
+  - strictly stricter, non-weakening `scripts/` checks;
+  - strictly scoped repairs for broken CI or tool bugs that do not weaken checks or alter workflow
+    permissions;
+  - net-zero and net-negative cleanups, simplifications, and reverts.
+- **Required author and review gates remain.** Exempt and maintainer-signed changes still require
+  full CI, zero unbounded hardening loops, author self-check/validation, and independent non-author
+  cold review (`**APPROVE**` under [Review cycle](review.md#review-cycle)) before queueing.
 
 ### Completion and scope
 

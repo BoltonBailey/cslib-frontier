@@ -102,7 +102,11 @@ separate context and one verdict comment naming reviewer and revision. Never wai
    name, docs, title and inventory. Classify cited hypotheses as (i) verified source assumption,
    (ii) admitted class, (iii) source-given component property or (iv) other. Block vacuity, (iv),
    undisclosed deviations and stand-ins. Registration needs a separate
-   [source check](policy/statements.md#the-cited-result-is-the-unit-of-quality).
+   [source check](policy/statements.md#the-cited-result-is-the-unit-of-quality), which may run in
+   parallel with code review in a separate fresh non-author context (same-fleet/account allowed).
+   For refactors verified signature-unchanged on compiled `.olean`s via `scripts/check_sig_unchanged.py`
+   (#17900, strict mode from trusted `main`), skip redundant statement/faithfulness re-review while
+   still checking unchecked surfaces, long-proof/ROI rules, and the 5-field review record.
 2. [Identify removals](policy/taste.md) or say none. Check callers, planned uses, restatements
    and parallels. Zero references alone never justify dropping expected API. Automation must
    shrink the diff and serve multiple callers.
@@ -128,19 +132,25 @@ use the queue.** Never merge directly via API, connector or `gh pr merge --admin
 maintainer explicitly requests it on that PR. Watch batches and requeue ejected PRs.
 
 Approve without queueing only for an explicit hold and explain why. Respect maintainer holds,
-pending source or notice review, outstanding dependencies and migrations. Qualifying net-positive
-meta changes need [sign-off](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening).
-Ordinary human review requests do not block. Never run `queue_pr.py --wait` with notices pending.
+pending source or notice review, outstanding dependencies and migrations. CI gate weakening,
+baseline/allowlist additions, workflow/permission changes, `policy/` or `AGENTS.md` relaxations,
+and other non-exempt net-positive meta-directory changes need maintainer
+[sign-off](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening) (purely
+additive `tools/viz/` pages, `scripts/test_*.py` tests, and strictly stricter `scripts/` checks
+are exempt). Ordinary human review requests do not block. Never run `queue_pr.py --wait` with
+notices pending.
 
 ### Verdicts, claims and holds
 
 Use the [exact record formats](policy/review.md#verdicts-claims-and-holds) from write-access
 accounts only. Post `CLAIM` first (≤45 minutes, one renewal), yield to earlier claims and end
-with a verdict or `CLAIM-RELEASED`. CI holds use `owner=ci-wait:<id>` for ≤25 minutes.
-A non-author with write access may release a CI hold early after `ci-checks` passes and
-they inspect and record any pending advisory notices. Never queue during holds, active
-claims, failed checks or uncleared `**REQUEST_CHANGES**`. Overrides require a reason on a
-`Supersedes:` line.
+with a verdict or `CLAIM-RELEASED`. Non-maintainer `HOLD`s are capped at one non-renewable window
+(≤2h; `owner=ci-wait:<id>` ≤25m, tool-capped) and **must not impose stricter-than-policy gates**
+(such as demanding an outside-fleet primary-source check). Expiry never waives required reviews,
+maintainer sign-off, or dependencies. A non-author with write access may release a CI hold early
+after `ci-checks` passes and they inspect and record any pending advisory notices. Never queue
+during holds, active claims, failed checks or uncleared `**REQUEST_CHANGES**`. Overrides require a
+reason on a `Supersedes:` line.
 Coordinators sweep expired holds and heads without a verdict after 12 hours.
 
 ### Restacks

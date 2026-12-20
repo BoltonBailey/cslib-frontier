@@ -30,7 +30,20 @@ For substantive mathematics, explain briefly what is proved, its limiting hypoth
 conventions, and a checked instance or edge case.
 For a refactor or proof edit, check declaration preservation (inspecting public signatures in the
 diff and building affected clients), helper and import cleanup made necessary by the change
-([Review record](#review-record), *Removals*), and a client using the intended API; for a
+([Review record](#review-record), *Removals*), and a client using the intended API.
+**`SigSnapshot` fast-lane (#17900):** When a refactor PR's compiled declarations, signatures,
+exposed bodies, and standard-axiom dependencies are verified unchanged against the base by running
+`scripts/check_sig_unchanged.py` (`SigSnapshot`) from trusted `main` in strict mode (inspecting
+compiled `.olean` artifacts and `exportedAxiomsExt` without `--ignore-exposed-bodies`; any newly
+added declarations permitted under `--allow-added-*` still receive full review), reviewers may skip
+redundant statement and faithfulness re-review of unchanged declarations and focus on proof/API
+hygiene, removals, elaboration cost, diff cleanliness, and surfaces `SigSnapshot` intentionally
+does not check (unexposed `public def` runtime bodies, `private` `@[implemented_by]` /
+`partial def` `._unsafe_rec` / `initialize` bodies, attributes such as `@[simp]`/`@[grind]`/
+`@[fun_prop]`/notation, binder display names, and docstring, PR title, or inventory edits).
+`CslibFrontier/` refactors still require the 5-field [Review record](#review-record) enforced by
+`scripts/queue_pr.py` (citing the verified `check_sig_unchanged.py` run under `Strength:`), plus
+long-proof and refactor ROI checks. For a
 long-proof refactor ([Targeting long proofs](workflow.md#targeting-long-proofs)), also run
 `python3 -B scripts/proof_lengths.py --file-totals REF` (with `--ref REV` if checking from
 another checkout) to verify that total proof-body lines across touched and added files actually
@@ -167,7 +180,9 @@ and the affected points are checked again, as a delta, when the statement or a d
 changes in meaning. A headline for a cited result is registered after this check, or is presented
 as a step under [Faithful headlines](statements.md#faithful-headlines) rule 2. An agent's check says that it is an agent's and is never presented as a
 human one. The check is a step of its own, separate from the ordinary independent review, which
-is still required.
+is still required. **Parallel bundling:** Coordinators and reviewers are encouraged to launch a
+separate fresh-context non-author primary-source checker in parallel with code review so cited
+results clear both checks in one round rather than suffering a two-hop wait.
 
 Before approving library changes, read the **Parallel-definition**, **Duplicate-statement**,
 **Repeated-proof-block** and **Long-proof** notices in the CI job summary or step logs for the
@@ -405,19 +420,23 @@ maintainer's login, is released only by a line posted from the maintainer's own 
 - **Hold.** `HOLD owner=<id> until=<time> reason=<text>`, where `owner` is the agent or GitHub login
   that can release it and `maintainer` means the repository's human maintainer. Its owner releases
   it with a later line `HOLD-RELEASED by=<id> reason=<text>`, and it lapses when `until` passes.
-  Every hold, including one an approval names, is written this way, with a realistic `until` that
-  its owner may extend with a fresh line. Prefer reviewing PRs whose `lean-checks` run has already
-  succeeded so approval and queueing happen in one step with no hold. When a hold waits only on a
-  running CI check or its advisory notices, write `owner=ci-wait:<reviewer-id>` (or
+  Every hold, including one an approval names, is written this way. Non-maintainer holds are capped
+  at **one single non-renewable window of at most 2 hours (`≤2h`; no manual or silent renewal)**
+  (prefer reviewing PRs whose `lean-checks` run has already succeeded so approval and queueing
+  happen in one step with no hold). **Reviewers and bots must not use `HOLD` to impose
+  stricter-than-policy gates (such as demanding an "outside-authoring-fleet" primary-source
+  check)**: this policy already authorizes any separate-context non-author agent (including
+  same-fleet or same-account) to perform the 6-point primary-source check. When a hold waits only
+  on a running CI check or its advisory notices, write `owner=ci-wait:<reviewer-id>` (or
   `owner=ci-wait`) with `until` at most 25 minutes ahead—never multi-hour holds that leave an
-  approved PR stranded into merge conflicts after a reviewer exits. Tools cap `ci-wait` holds at
-  25 minutes after posting (matching the `CLAIM` lease model), and any write-access non-author may
-  release one early with `HOLD-RELEASED by=<id> reason=<text>` (with a non-empty reason) once
-  `ci-checks` passes and any pending advisory notices are inspected and recorded; a release line
-  that matches another open hold's exact owner releases only that hold. Holds written as free text
-  before this format took effect bind until a coordinator converts them. Expiry ends a hold, not
-  the review it waits for: a review this policy requires, such as pending source or advisory-notice
-  review, is still done and recorded before queueing.
+  approved PR stranded into merge conflicts after a reviewer exits. Tools currently auto-cap only
+  `ci-wait` holds at 25 minutes after posting (matching the `CLAIM` lease model), and any
+  write-access non-author may release one early with `HOLD-RELEASED by=<id> reason=<text>` (with a
+  non-empty reason) once `ci-checks` passes and any pending advisory notices are inspected and
+  recorded; a release line that matches another open hold's exact owner releases only that hold.
+  Holds written as free text before this format took effect bind until a coordinator converts them.
+  Expiry ends a hold, never a policy-required gate: pending source or advisory-notice review,
+  required human maintainer sign-off, and declared dependencies still bind before queueing.
 - **Release.** `RELEASED by=<id> reason=<text>`, posted from the PR author's GitHub account, hands
   the PR (draft or ready) to the coordinators: the author will not push to it or answer review. Any
   coordinator may then fix, restack, rescope, split, close or land it without asking the author, and
@@ -452,15 +471,15 @@ helper or an old copy. Invoke the trusted script by its path; from private scrat
 explicitly ([queue command](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval)).
 Keep the approved PR head; do not refresh its branch just to obtain the tool. The helper queues
 exactly that head once its required check passes; `--wait 30` waits up to 30 minutes for a running
-check. Write access is sufficient authority to queue a head approved under this cycle, except that a PR
-whose net diff (`insertions - deletions`) across `{scripts/, tools/, policy/, AGENTS.md, .agents/}`
-is positive requires recorded human maintainer authorization unless it falls under the
-necessary-fix exception
-([Closing the loop](workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)). Otherwise a
+check. Write access is sufficient authority to queue a head approved under this cycle, except when
+recorded human maintainer authorization is required under
+[Closing the loop](workflow.md#closing-the-loop-post-mortems-and-front-door-hardening) (CI gate
+weakening, baseline/allowlist additions, GitHub workflow or permission changes, `policy/` or
+`AGENTS.md` relaxations, or other non-exempt net-positive meta-directory changes). Otherwise a
 request for human review is not a hold, while a hold a maintainer posts on the PR is. Approve
 without queueing, and say why in the approval, when the approval names a hold, such as an unlanded
-lower PR, a migration, an upstream dependency, or missing maintainer sign-off on a net-positive
-meta-directory change; queue once the hold clears.
+lower PR, a migration, an upstream dependency, or missing maintainer sign-off on a qualifying
+change; queue once the hold clears.
 
 Pending source or advisory-notice review is also a hold. Inspect that material,
 record the hold's resolution and link the existing proof/API/caller assessment before queueing;
