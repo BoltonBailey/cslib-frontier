@@ -14,11 +14,8 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Exponential length lower bound for 2-query binary locally decodable codes
@@ -178,7 +175,7 @@ theorem norm_codewordState [Fintype P] [Nonempty P] (y : P → Bool) :
         Real.sq_sqrt hcard.le, hsv, mul_one]
     simp_rw [hterm, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       mul_inv_cancel₀ hcard.ne']
-  nlinarith [norm_nonneg (codewordState y)]
+  exact (sq_eq_one_iff.mp hsq).resolve_right (by linarith [norm_nonneg (codewordState y)])
 
 /-- The pure state `codewordDensity y` is a valid density matrix. -/
 theorem isDensityMatrix_codewordDensity [Fintype P] [Nonempty P] (y : P → Bool) :
@@ -205,7 +202,7 @@ private theorem edgeProj_add_neg [DecidableEq P] {u v : P} (huv : u ≠ v) {c : 
   let a (w : P) : ℝ := if w = u then 1 else 0
   let b (w : P) : ℝ := if w = v then 1 else 0
   have hcb (w : P) (r : ℝ) : (if w = v then r else 0) = r * b w := by
-    dsimp only [b]; split_ifs <;> ring
+    dsimp only [b]; split_ifs <;> simp
   have halg :
       (Real.sqrt 2)⁻¹ * ((if i = u then (1 : ℝ) else 0) + if i = v then c else 0) *
         ((Real.sqrt 2)⁻¹ * ((if j = u then (1 : ℝ) else 0) + if j = v then c else 0)) +
@@ -213,14 +210,10 @@ private theorem edgeProj_add_neg [DecidableEq P] {u v : P} (huv : u ≠ v) {c : 
         ((Real.sqrt 2)⁻¹ * ((if j = u then (1 : ℝ) else 0) + if j = v then -c else 0)) =
       a i * a j + b i * b j := by
     rw [hcb i c, hcb j c, hcb i (-c), hcb j (-c)]
-    change (Real.sqrt 2)⁻¹ * (a i + c * b i) * ((Real.sqrt 2)⁻¹ * (a j + c * b j)) +
-        (Real.sqrt 2)⁻¹ * (a i + -c * b i) * ((Real.sqrt 2)⁻¹ * (a j + -c * b j)) =
-      a i * a j + b i * b j
-    have hmul : (Real.sqrt 2)⁻¹ * (a i + c * b i) * ((Real.sqrt 2)⁻¹ * (a j + c * b j)) +
-        (Real.sqrt 2)⁻¹ * (a i + -c * b i) * ((Real.sqrt 2)⁻¹ * (a j + -c * b j)) =
-        2 * ((Real.sqrt 2)⁻¹ * (Real.sqrt 2)⁻¹) * (a i * a j + c ^ 2 * (b i * b j)) := by ring
-    rw [hmul, hrt, hc]
-    ring
+    calc (Real.sqrt 2)⁻¹ * (a i + c * b i) * ((Real.sqrt 2)⁻¹ * (a j + c * b j)) +
+          (Real.sqrt 2)⁻¹ * (a i + -c * b i) * ((Real.sqrt 2)⁻¹ * (a j + -c * b j))
+        = 2 * ((Real.sqrt 2)⁻¹ * (Real.sqrt 2)⁻¹) * (a i * a j + c ^ 2 * (b i * b j)) := by ring
+      _ = a i * a j + b i * b j := by rw [hrt, hc]; ring
   rw [halg]
   by_cases hij : i = j
   · subst hij
@@ -230,19 +223,11 @@ private theorem edgeProj_add_neg [DecidableEq P] {u v : P} (huv : u ≠ v) {c : 
       · subst hi'; simp [a, b, huv.symm]
       · simp [a, b, hi, hi']
   · simp only [hij, ↓reduceIte]
-    have ha0 : a i * a j = 0 := by
-      dsimp only [a]; split_ifs with h1 h2
-      · exact absurd (h1.trans h2.symm) hij
-      · ring
-      · ring
-      · ring
-    have hb0 : b i * b j = 0 := by
-      dsimp only [b]; split_ifs with h1 h2
-      · exact absurd (h1.trans h2.symm) hij
-      · ring
-      · ring
-      · ring
-    simp [ha0, hb0]
+    have hzero (w : P) : (if i = w then (1 : ℝ) else 0) * (if j = w then 1 else 0) = 0 := by
+      by_cases h1 : i = w
+      · rw [ite_eq_left h1, ite_eq_right (fun h2 => hij (h1.trans h2.symm)), mul_zero]
+      · rw [ite_eq_right h1, zero_mul]
+    simp [a, b, hzero u, hzero v]
 
 private theorem trace_edgeProj_mul_codewordDensity [Fintype P] [DecidableEq P] [Nonempty P]
     (u v : P) {c : ℝ} (hc : c ^ 2 = 1) (y : P → Bool) :
@@ -258,9 +243,14 @@ private theorem trace_edgeProj_mul_codewordDensity [Fintype P] [DecidableEq P] [
     let β (i : P) : ℝ := (Real.sqrt (Fintype.card P))⁻¹ * signVal (y i)
     have htr : (edgeProj u v c * codewordDensity y).trace =
         (∑ i : P, ((α i * β i : ℝ) : ℂ)) ^ 2 := by
-      sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, edgeProj, codewordDensity,
-        pureState_apply, codewordState, α, β, Complex.star_def, map_mul, map_add,
-        Complex.conj_ofReal, Complex.ofReal_mul, Complex.ofReal_add]
+      rw [sq, Finset.sum_mul_sum]
+      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, edgeProj, codewordDensity,
+        pureState_apply, codewordState, Complex.star_def, Complex.conj_ofReal,
+        ← Complex.ofReal_mul]
+      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
+      congr 1
+      change α i * α j * (β j * β i) = α i * β i * (α j * β j)
+      rw [mul_comm (β j) (β i), mul_mul_mul_comm]
     rw [htr, ← Complex.ofReal_sum, ← Complex.ofReal_pow]
     congr 1
     have hterm (i : P) : α i * β i =
@@ -277,14 +267,10 @@ private theorem trace_edgeProj_mul_codewordDensity [Fintype P] [DecidableEq P] [
       2 * (1 + c * signVal (y u) * signVal (y v)) := by
     have hsu : signVal (y u) ^ 2 = 1 := by rw [sq, signVal_mul_self]
     have hsv : signVal (y v) ^ 2 = 1 := by rw [sq, signVal_mul_self]
-    nlinarith [hc, hsu, hsv]
-  calc ((Real.sqrt 2)⁻¹ * (Real.sqrt (Fintype.card P))⁻¹ *
-          (signVal (y u) + c * signVal (y v))) ^ 2
-      = (Real.sqrt 2)⁻¹ ^ 2 * (Real.sqrt (Fintype.card P))⁻¹ ^ 2 *
-          (signVal (y u) + c * signVal (y v)) ^ 2 := by ring
-    _ = (2 : ℝ)⁻¹ * (Fintype.card P : ℝ)⁻¹ *
-          (2 * (1 + c * signVal (y u) * signVal (y v))) := by rw [h1, h2, h3]
-    _ = (Fintype.card P : ℝ)⁻¹ * (1 + c * signVal (y u) * signVal (y v)) := by ring
+    rw [add_sq, mul_pow, hc, hsu, hsv]
+    ring
+  rw [mul_pow, mul_pow, h1, h2, h3]
+  ring
 
 private theorem sum_edgeProj_pair [DecidableEq P]
     (E : Finset (Finset P)) (hdisj : (E : Set (Finset P)).PairwiseDisjoint id)
@@ -467,7 +453,7 @@ private theorem trace_unmatched_diag_mul_codewordDensity [Fintype P] [DecidableE
         have hrt : (Real.sqrt (Fintype.card P))⁻¹ * (Real.sqrt (Fintype.card P))⁻¹ =
             (Fintype.card P : ℝ)⁻¹ := by
           rw [← mul_inv, Real.mul_self_sqrt hcardP.le]
-        nlinarith
+        rw [mul_mul_mul_comm, hrt, hsv, mul_one]
     simp_rw [hterm]
     rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, nsmul_eq_mul]
     have hcompl : (Finset.univ.filter (fun w : P => w ∉ E.biUnion id)).card =
@@ -477,8 +463,8 @@ private theorem trace_unmatched_diag_mul_codewordDensity [Fintype P] [DecidableE
       congr 1; ext w; simp
     have hle : 2 * E.card ≤ Fintype.card P := hcard_union ▸ Finset.card_le_univ _
     rw [hcompl, Nat.cast_sub hle, Nat.cast_mul, Nat.cast_ofNat]
-  rw [htr]
-  field_simp [hcardP.ne']
+  rw [htr, sub_mul, mul_inv_cancel₀ hcardP.ne']
+  ring
 
 /-- Exact measurement probability of `matchingPOVM` on `codewordDensity y`:
 `1 / 2 + |P|⁻¹ · signVal b · ∑ e ∈ E, σ e · ∏ u ∈ e, signVal (y u)`. -/
@@ -504,6 +490,9 @@ section ExponentialBounds
 
 variable {ι P : Type}
 
+private theorem signVal_bounds (b : Bool) : -1 ≤ signVal b ∧ signVal b ≤ 1 := by
+  cases b <;> simp [signVal]
+
 /-- Exact Walsh–Fourier bound for any 1-bit Boolean predictor. -/
 private theorem abs_expect_signVal_one_bit_le [Fintype ι] [DecidableEq ι]
     (i : ι) (g : (ι → Bool) → Bool) (f : Bool → Bool) :
@@ -514,7 +503,10 @@ private theorem abs_expect_signVal_one_bit_le [Fintype ι] [DecidableEq ι]
   have hf (a : Bool) : signVal (f a) = c0 + c1 * signVal a := by
     cases a <;> simp only [c0, c1, signVal_false, signVal_true] <;> ring
   have hc1 : |c1| ≤ 1 := by
-    simp only [c1]; cases f false <;> cases f true <;> norm_num [signVal]
+    dsimp only [c1]
+    exact abs_le.mpr
+      ⟨by linarith [signVal_bounds (f false), signVal_bounds (f true)],
+       by linarith [signVal_bounds (f false), signVal_bounds (f true)]⟩
   have hzero : 𝔼 x : ι → Bool, signVal (x i) = 0 := by
     simpa [chi_singleton] using expect_chi (ι := ι) {i}
   have hlin : 𝔼 x : ι → Bool, signVal (x i) * signVal (f (g x)) =
@@ -537,22 +529,24 @@ private theorem abs_expect_signVal_two_bit_le [Fintype ι] [DecidableEq ι]
       |𝔼 x : ι → Bool, signVal (x i) * signVal (g₁ x)| +
       |𝔼 x : ι → Bool, signVal (x i) * signVal (g₂ x)| +
       |𝔼 x : ι → Bool, signVal (x i) * signVal (g₁ x) * signVal (g₂ x)| := by
-  let c0 : ℝ := (signVal (f false false) + signVal (f false true) +
+  set c0 : ℝ := (signVal (f false false) + signVal (f false true) +
     signVal (f true false) + signVal (f true true)) / 4
-  let c1 : ℝ := (signVal (f false false) + signVal (f false true) -
-    signVal (f true false) - signVal (f true true)) / 4
-  let c2 : ℝ := (signVal (f false false) - signVal (f false true) +
-    signVal (f true false) - signVal (f true true)) / 4
-  let c12 : ℝ := (signVal (f false false) - signVal (f false true) -
-    signVal (f true false) + signVal (f true true)) / 4
+  set c1 : ℝ := (signVal (f false false) + signVal (f false true) -
+    signVal (f true false) - signVal (f true true)) / 4 with hc1_def
+  set c2 : ℝ := (signVal (f false false) - signVal (f false true) +
+    signVal (f true false) - signVal (f true true)) / 4 with hc2_def
+  set c12 : ℝ := (signVal (f false false) - signVal (f false true) -
+    signVal (f true false) + signVal (f true true)) / 4 with hc12_def
   have hexp (a b : Bool) : signVal (f a b) =
       c0 + c1 * signVal a + c2 * signVal b + c12 * (signVal a * signVal b) := by
     cases a <;> cases b <;> simp only [c0, c1, c2, c12, signVal_false, signVal_true] <;> ring
-  have hc : |c1| ≤ 1 ∧ |c2| ≤ 1 ∧ |c12| ≤ 1 := by
-    simp only [c1, c2, c12]
-    cases f false false <;> cases f false true <;> cases f true false <;> cases f true true <;>
-      norm_num [signVal]
-  obtain ⟨hc1, hc2, hc12⟩ := hc
+  have h00 := signVal_bounds (f false false)
+  have h01 := signVal_bounds (f false true)
+  have h10 := signVal_bounds (f true false)
+  have h11 := signVal_bounds (f true true)
+  have hc1 : |c1| ≤ 1 := abs_le.mpr ⟨by linarith, by linarith⟩
+  have hc2 : |c2| ≤ 1 := abs_le.mpr ⟨by linarith, by linarith⟩
+  have hc12 : |c12| ≤ 1 := abs_le.mpr ⟨by linarith, by linarith⟩
   have hzero : 𝔼 x : ι → Bool, signVal (x i) = 0 := by
     simpa [chi_singleton] using expect_chi (ι := ι) {i}
   have hlin :
@@ -566,7 +560,9 @@ private theorem abs_expect_signVal_two_bit_le [Fintype ι] [DecidableEq ι]
           c1 * (signVal (x i) * signVal (g₁ x)) +
           c2 * (signVal (x i) * signVal (g₂ x)) +
           c12 * (signVal (x i) * signVal (g₁ x) * signVal (g₂ x)) := by
-      rw [hexp]; ring
+      rw [hexp, mul_add, mul_add, mul_add, mul_comm (signVal (x i)) c0,
+        mul_left_comm (signVal (x i)) c1, mul_left_comm (signVal (x i)) c2,
+        mul_left_comm (signVal (x i)) c12, mul_assoc (signVal (x i))]
     simp_rw [hterm]
     simp only [Finset.expect_add_distrib, ← Finset.mul_expect, hzero, mul_zero, zero_add]
   have hbound (c t : ℝ) (hc1 : |c| ≤ 1) : c * t ≤ |t| :=
@@ -679,7 +675,9 @@ private theorem qracProb_matchingPOVM_optSigns [Fintype ι] [DecidableEq ι]
   congr 2
   have hrearr (x : ι → Bool) :
       signVal (x i) * ∑ e ∈ E, σ e * ∏ u ∈ e, signVal (C x u) =
-        ∑ e ∈ E, σ e * (signVal (x i) * ∏ u ∈ e, signVal (C x u)) := by sum_ring
+        ∑ e ∈ E, σ e * (signVal (x i) * ∏ u ∈ e, signVal (C x u)) := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun e _ => mul_left_comm _ _ _
   simp_rw [hrearr]
   rw [Finset.expect_sum_comm]
   refine Finset.sum_congr rfl fun e _ => ?_
@@ -858,12 +856,13 @@ theorem DecodingMatching.exp_two_mul_le_card [Fintype ι] [DecidableEq ι]
     have h0 : (Fintype.card ι : ℝ) = 0 := le_antisymm h (Nat.cast_nonneg _)
     rw [h0, mul_zero] at hk
     linarith
+  have hηαk_nn : 0 ≤ η * α * Fintype.card ι := mul_nonneg (mul_nonneg hη.le hα.le) hk_pos.le
   have hsqrt_le : Real.sqrt (Fintype.card ι) ≤ η * α * Fintype.card ι := by
     have hsq : (Fintype.card ι : ℝ) ≤ (η * α * Fintype.card ι) ^ 2 := by
-      have : 1 * (Fintype.card ι : ℝ) ≤ ((η * α) ^ 2 * Fintype.card ι) * Fintype.card ι :=
-        mul_le_mul_of_nonneg_right hk hk_pos.le
-      nlinarith
-    exact Real.sqrt_le_iff.mpr ⟨by positivity, hsq⟩
+      have h1 := mul_le_mul_of_nonneg_right hk hk_pos.le
+      rw [one_mul, mul_assoc, ← sq, ← mul_pow] at h1
+      exact h1
+    exact Real.sqrt_le_iff.mpr ⟨hηαk_nn, hsq⟩
   have hcore := DecodingMatching.two_mul_sq_le_card_mul_log M hη.le hsize
   have hsub : η * α * Fintype.card ι ≤
       max 0 (2 * η * α * Fintype.card ι - Real.sqrt (Fintype.card ι)) :=
@@ -874,7 +873,7 @@ theorem DecodingMatching.exp_two_mul_le_card [Fintype ι] [DecidableEq ι]
       calc (Fintype.card ι : ℝ) * (2 * η ^ 2 * α ^ 2 * Fintype.card ι)
           = 2 * (η * α * Fintype.card ι) ^ 2 := by ring
         _ ≤ 2 * (max 0 (2 * η * α * Fintype.card ι - Real.sqrt (Fintype.card ι))) ^ 2 :=
-            mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hsub 2) (by norm_num)
+            mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hηαk_nn hsub 2) (by norm_num)
         _ ≤ (Fintype.card ι : ℝ) * Real.log (Fintype.card P) := hcore
     exact le_of_mul_le_mul_left h1 hk_pos
   have hPpos : (0 : ℝ) < Fintype.card P := Nat.cast_pos.mpr Fintype.card_pos
@@ -915,19 +914,20 @@ theorem IsSmoothDecoder.exp_le_card [Fintype ι] [Fintype P] [DecidableEq P]
   have hk_ne : Fintype.card ι ≠ 0 := by
     intro h0
     rw [h0, Nat.cast_zero, mul_zero] at hk
-    nlinarith [sq_pos_of_pos hc]
+    linarith [sq_pos_of_pos hc]
   have : Nonempty ι := Fintype.card_pos_iff.mp (Nat.pos_of_ne_zero hk_ne)
   have : Nonempty P := nonempty_pos_of_correct hε hA.correct
+  have h2c : 0 < 2 * c := mul_pos two_pos hc
   have hM (i : ι) : ∃ M : DecodingMatching C i 2 (ε / 2),
       (ε / (2 * c)) * Fintype.card P ≤ M.edges.card := by
     obtain ⟨M, hle⟩ := hA.exists_decodingMatching hε i
-    exact ⟨M, by rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]; linarith⟩
+    exact ⟨M, by rw [div_mul_eq_mul_div, div_le_iff₀ h2c]; linarith⟩
   choose M hMsize using hM
   have hcond : 1 ≤ ((ε / 2) * (ε / (2 * c))) ^ 2 * Fintype.card ι := by
     have h1 : ((ε / 2) * (ε / (2 * c))) ^ 2 = ε ^ 4 / (16 * c ^ 2) := by ring
-    rw [h1, div_mul_eq_mul_div, one_le_div (by positivity)]
+    rw [h1, div_mul_eq_mul_div, one_le_div (mul_pos (by norm_num) (sq_pos_of_pos hc))]
     exact hk
-  have hexp := DecodingMatching.exp_two_mul_le_card M (by positivity) (by positivity) hMsize hcond
+  have hexp := DecodingMatching.exp_two_mul_le_card M (half_pos hε) (div_pos hε h2c) hMsize hcond
   have hcoef : 2 * (ε / 2) ^ 2 * (ε / (2 * c)) ^ 2 * Fintype.card ι =
       ε ^ 4 / (8 * c ^ 2) * Fintype.card ι := by ring
   rwa [hcoef] at hexp
@@ -956,11 +956,11 @@ theorem IsLocalDecoder.exp_le_card_of_nonadaptivePlan [Fintype ι] [Fintype P]
     have h1 : 16 * ((2 : ℝ) / δ) ^ 2 = 64 / δ ^ 2 := by ring
     rw [h1, div_le_iff₀ (sq_pos_of_pos hδ)]
     linarith
-  have hexp := hsm.exp_le_card (by positivity) hε hcond
+  have hexp := hsm.exp_le_card (div_pos two_pos hδ) hε hcond
   simp only [Nat.cast_ofNat] at hexp
   have hcoef : ε ^ 4 / (8 * ((2 : ℝ) / δ) ^ 2) * Fintype.card ι =
       δ ^ 2 * ε ^ 4 / 32 * Fintype.card ι := by
-    field_simp [hδ.ne']
+    rw [div_pow, mul_div_assoc', div_div_eq_mul_div]
     ring
   rwa [hcoef] at hexp
 
@@ -979,7 +979,9 @@ theorem IsLocallyDecodable.exp_le_card [Fintype ι] [Fintype P]
   have hcond : 64 ≤ δ ^ 2 * (ε / (Fintype.card Bool : ℝ) ^ (2 - 1)) ^ 4 * Fintype.card ι := by
     simp only [Fintype.card_bool, Nat.cast_ofNat, Nat.reduceSub, pow_one]
     linarith
-  have hexp := hna.exp_le_card_of_nonadaptivePlan hδ (by positivity) hcond
+  have hε2 : 0 < ε / (Fintype.card Bool : ℝ) ^ (2 - 1) :=
+    div_pos hε (pow_pos (Nat.cast_pos.mpr Fintype.card_pos) _)
+  have hexp := hna.exp_le_card_of_nonadaptivePlan hδ hε2 hcond
   have hcoef : δ ^ 2 * (ε / (Fintype.card Bool : ℝ) ^ (2 - 1)) ^ 4 / 32 * Fintype.card ι =
       δ ^ 2 * ε ^ 4 / 512 * Fintype.card ι := by
     simp only [Fintype.card_bool, Nat.cast_ofNat, Nat.reduceSub, pow_one]
@@ -998,6 +1000,18 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 private noncomputable def hadamardMatchingEdges (i : ι) : Finset (Finset (ι → Bool)) :=
   (Finset.univ.filter fun u : ι → Bool => u i = false).image fun u => {u, u + Pi.single i true}
 
+omit [Fintype ι] in
+private theorem add_single_true_apply_self (i : ι) {u : ι → Bool} (huf : u i = false) :
+    (u + (Pi.single i true : ι → Bool)) i = true := by
+  simp only [Pi.add_apply, Pi.single_eq_same, huf]; decide
+
+omit [Fintype ι] in
+private theorem ne_add_single_true (i : ι) {u : ι → Bool} (huf : u i = false) :
+    u ≠ u + (Pi.single i true : ι → Bool) := fun h => by
+  have hi := congrFun h i
+  rw [huf, add_single_true_apply_self i huf] at hi
+  exact Bool.noConfusion hi
+
 private theorem hadamardMatchingEdges_disjoint (i : ι) :
     ((hadamardMatchingEdges i : Set (Finset (ι → Bool)))).PairwiseDisjoint id := by
   intro e₁ he₁ e₂ he₂ hne
@@ -1006,31 +1020,23 @@ private theorem hadamardMatchingEdges_disjoint (i : ι) :
   have hu₁f : u₁ i = false := (Finset.mem_filter.mp hu₁).2
   have hu₂f : u₂ i = false := (Finset.mem_filter.mp hu₂).2
   have hne_u : u₁ ≠ u₂ := fun h => hne (by rw [h])
-  change Disjoint ({u₁, u₁ + Pi.single i true} : Finset (ι → Bool))
-    ({u₂, u₂ + Pi.single i true} : Finset (ι → Bool))
+  dsimp only [Function.onFun, id]
   rw [Finset.disjoint_left]
   intro w hw₁ hw₂
   simp only [Finset.mem_insert, Finset.mem_singleton] at hw₁ hw₂
-  have hval (u : ι → Bool) (huf : u i = false) :
-      (u + (Pi.single i true : ι → Bool)) i = true := by
-    simp only [Pi.add_apply, Pi.single_eq_same, huf]; decide
   rcases hw₁ with rfl | rfl <;> rcases hw₂ with h | h
   · exact hne_u h
-  · have := congrFun h i; rw [hu₁f, hval u₂ hu₂f] at this; exact Bool.noConfusion this
-  · have := congrFun h i; rw [hval u₁ hu₁f, hu₂f] at this; exact Bool.noConfusion this
+  · have := congrFun h i; rw [hu₁f, add_single_true_apply_self i hu₂f] at this
+    exact Bool.noConfusion this
+  · have := congrFun h i; rw [add_single_true_apply_self i hu₁f, hu₂f] at this
+    exact Bool.noConfusion this
   · exact hne_u (add_right_cancel h)
 
 private theorem hadamardMatchingEdges_card (i : ι) :
     ∀ e ∈ hadamardMatchingEdges i, e.card = 2 := by
   intro e he
   obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp he
-  have hne : u ≠ u + (Pi.single i true : ι → Bool) := by
-    intro h
-    have hi := congrFun h i
-    have huf : u i = false := (Finset.mem_filter.mp hu).2
-    simp only [Pi.add_apply, Pi.single_eq_same, huf] at hi
-    exact Bool.noConfusion hi
-  exact Finset.card_pair hne
+  exact Finset.card_pair (ne_add_single_true i (Finset.mem_filter.mp hu).2)
 
 /-- One-query quantum POVM recovering bit `i` of `x` from `codewordDensity (hadamardCode x)` with
 probability `1`. -/
@@ -1065,14 +1071,8 @@ private theorem densityProb_hadamardPOVM_eq_one (i : ι) (x : ι → Bool) :
       (1 : ℝ) * ∏ u ∈ e, signVal (hadamardCode x u) = signVal (x i) := by
     intro e he
     obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp he
-    have hne : u ≠ u + (Pi.single i true : ι → Bool) := by
-      intro h
-      have hi := congrFun h i
-      have huf : u i = false := (Finset.mem_filter.mp hu).2
-      simp only [Pi.add_apply, Pi.single_eq_same, huf] at hi
-      exact Bool.noConfusion hi
-    rw [one_mul, Finset.prod_pair hne, ← signVal_xor, ← hadamardCode_add, ← add_assoc,
-      BitString.add_self, zero_add]
+    rw [one_mul, Finset.prod_pair (ne_add_single_true i (Finset.mem_filter.mp hu).2),
+      ← signVal_xor, ← hadamardCode_add, ← add_assoc, BitString.add_self, zero_add]
     have hlin : hadamardCode x (Pi.single i true) = x i := by
       simp only [hadamardCode, dotProduct]
       rw [Finset.sum_eq_single i]
@@ -1084,14 +1084,13 @@ private theorem densityProb_hadamardPOVM_eq_one (i : ι) (x : ι → Bool) :
   have hcard_pos : (0 : ℝ) < Fintype.card (ι → Bool) := Nat.cast_pos.mpr Fintype.card_pos
   have hcast : ((hadamardMatchingEdges i).card : ℝ) * 2 = Fintype.card (ι → Bool) := by
     exact_mod_cast card_hadamardMatchingEdges_mul_two i
-  have hsq : signVal (x i) ^ 2 = 1 := by rw [sq, signVal_mul_self]
-  have h1 : (Fintype.card (ι → Bool) : ℝ)⁻¹ * signVal (x i) *
-      (((hadamardMatchingEdges i).card : ℝ) * signVal (x i)) =
-      ((hadamardMatchingEdges i).card : ℝ) * (Fintype.card (ι → Bool) : ℝ)⁻¹ *
-        (signVal (x i) ^ 2) := by ring
-  rw [h1, hsq, mul_one]
-  field_simp [hcard_pos.ne']
-  linarith
+  have hhalf : ((hadamardMatchingEdges i).card : ℝ) * (Fintype.card (ι → Bool) : ℝ)⁻¹ = 1 / 2 :=
+    (mul_inv_eq_iff_eq_mul₀ hcard_pos.ne').mpr (by linarith)
+  calc 1 / 2 + (Fintype.card (ι → Bool) : ℝ)⁻¹ * signVal (x i) *
+        (((hadamardMatchingEdges i).card : ℝ) * signVal (x i))
+      = 1 / 2 + ((hadamardMatchingEdges i).card : ℝ) * (Fintype.card (ι → Bool) : ℝ)⁻¹ *
+          (signVal (x i) * signVal (x i)) := by ring
+    _ = 1 := by rw [signVal_mul_self, mul_one, hhalf]; norm_num
 
 /-- On the Hadamard code, `hadamardPOVM i` recovers every bit `x i` with exact probability `1`. -/
 theorem hadamard_qracProb_eq_one (i : ι) :

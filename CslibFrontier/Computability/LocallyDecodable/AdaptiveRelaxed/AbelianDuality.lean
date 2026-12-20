@@ -153,10 +153,8 @@ theorem card_extensions_addChar {G : Type*} [AddCommGroup G] [Finite G] (M : Add
   simp only [Nat.card_eq_fintype_card, AddChar.card_eq] at hker_mul
   have hlag := M.card_mul_index
   rw [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card] at hlag
-  have hMpos : 0 < Fintype.card M := Fintype.card_pos
-  have hcard : Nat.card res.ker = M.index := by
-    nlinarith [Nat.card_eq_fintype_card (α := res.ker)]
-  exact (Nat.card_congr e).trans hcard
+  exact (Nat.card_congr e).trans <| (Nat.card_eq_fintype_card (α := res.ker)).trans <|
+    Nat.eq_of_mul_eq_mul_left Fintype.card_pos (by rw [mul_comm, hker_mul, ← hlag])
 
 /-- If `E ≤ W` and `¬ E ≤ V` are subgroups of a finite abelian group `G`, there exists a character
 `χ₀ : AddChar W ℂ` vanishing on `V ⊓ W` and nontrivial on `E`. -/
@@ -168,15 +166,13 @@ theorem exists_addChar_ker_ge_of_not_le {G : Type*} [AddCommGroup G] [Finite G]
   obtain ⟨x, hxE, hxV⟩ := Set.not_subset.mp hnot
   have hxW : x ∈ W := hEW hxE
   let N : AddSubgroup W := V.comap W.subtype
-  have hne : (QuotientAddGroup.mk ⟨x, hxW⟩ : W ⧸ N) ≠ 0 := by
-    intro h0
-    rw [QuotientAddGroup.eq_zero_iff] at h0
-    exact hxV h0
+  have hne : (QuotientAddGroup.mk ⟨x, hxW⟩ : W ⧸ N) ≠ 0 :=
+    mt (QuotientAddGroup.eq_zero_iff (⟨x, hxW⟩ : W)).mp hxV
   obtain ⟨ψ, hψ⟩ := (AddChar.exists_apply_ne_zero (α := W ⧸ N)).mpr hne
   refine ⟨ψ.compAddMonoidHom (QuotientAddGroup.mk' N), ?_, x, hxE, hxW, hψ⟩
   intro y hyV hyW
-  have hyN : (⟨y, hyW⟩ : W) ∈ N := hyV
-  simp [(QuotientAddGroup.eq_zero_iff (⟨y, hyW⟩ : W)).mpr hyN]
+  rw [AddChar.compAddMonoidHom_apply, QuotientAddGroup.mk'_apply,
+    (QuotientAddGroup.eq_zero_iff (⟨y, hyW⟩ : W)).mpr hyV, AddChar.map_zero_eq_one]
 
 /-! ### Coordinate character subgroups and direct-sum cardinality -/
 
@@ -203,9 +199,8 @@ theorem card_coordCharSubgroup {ι A : Type*} [AddCommGroup A] [Fintype A] (i : 
     ⟨fun a b h => hinj (congrArg Subtype.val h), f.rangeRestrict_surjective⟩
   have hcard_range : Nat.card f.range = Nat.card (AddChar A ℂ) :=
     (Nat.card_congr (Equiv.ofBijective f.rangeRestrict hbij)).symm
-  have htop : coordCharSubgroup ι A i = f.range := by
-    rw [coordCharSubgroup, AddMonoidHom.range_eq_map]
-  rw [htop, hcard_range, Nat.card_eq_fintype_card, AddChar.card_eq]
+  rw [coordCharSubgroup, ← AddMonoidHom.range_eq_map, hcard_range, Nat.card_eq_fintype_card,
+    AddChar.card_eq]
 
 /-- The direct sum `⨆ i ∈ I, E_i` of coordinate character subgroups has cardinality `|A| ^ |I|`. -/
 theorem card_iSup_coordCharSubgroup {ι A : Type*} [AddCommGroup A] [Fintype A]
@@ -229,10 +224,8 @@ theorem card_iSup_coordCharSubgroup {ι A : Type*} [AddCommGroup A] [Fintype A]
       rw [Finset.prod_eq_single j]
       · simp
       · intro i _ hij
-        have hij' : i.val ≠ j.val := fun h => hij (Subtype.ext h)
-        simp [Pi.single_eq_of_ne hij']
-      · intro hjmem
-        exact absurd (Finset.mem_univ j) hjmem
+        rw [Pi.single_eq_of_ne (mt Subtype.ext hij), AddChar.map_zero_eq_one]
+      · exact fun h => absurd (Finset.mem_univ j) h
     rw [hprod] at hj
     simpa using hj
   have hrange : Φ.range = ⨆ i ∈ I, coordCharSubgroup ι A i := by
@@ -250,9 +243,8 @@ theorem card_iSup_coordCharSubgroup {ι A : Type*} [AddCommGroup A] [Fintype A]
       rw [Finset.sum_eq_single ⟨i, hi⟩]
       · simp only [Pi.single_eq_same]; rfl
       · intro j _ hj
-        simp [Pi.single_eq_of_ne hj]
-      · intro hmem
-        exact absurd (Finset.mem_univ _) hmem
+        rw [Pi.single_eq_of_ne hj, map_zero]
+      · exact fun h => absurd (Finset.mem_univ _) h
   have hbij : Function.Bijective Φ.rangeRestrict :=
     ⟨fun a b h => hinj (congrArg Subtype.val h), Φ.rangeRestrict_surjective⟩
   rw [← hrange, (Nat.card_congr (Equiv.ofBijective Φ.rangeRestrict hbij)).symm,

@@ -13,13 +13,8 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Dual.Defs
 
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Analysis.Fourier.FiniteAbelian.PontryaginDuality
-import Mathlib.Data.Fintype.Pi
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.Isomorphisms
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -188,17 +183,17 @@ theorem exists_linear_ker_ge_and_proj_eq_one {κ P F B : Type*} [Field F]
         f₀ ⟨x, hx⟩ = 0) ∧
       f₀ ⟨LinearMap.proj (R := F) (φ := fun _ : κ => F) j,
         Submodule.mem_sup_right (Submodule.subset_span (Set.mem_singleton _))⟩ = 1 := by
-  let W := linearDualSubmodule φ K ⊔
-    Submodule.span F {LinearMap.proj (R := F) (φ := fun _ : κ => F) j}
-  let e : W := ⟨LinearMap.proj (R := F) (φ := fun _ : κ => F) j,
-    Submodule.mem_sup_right (Submodule.subset_span (Set.mem_singleton _))⟩
-  let p : Submodule F W := (V ⊓ W).comap W.subtype
-  have he_not : e ∉ p := fun hmem => hnot (Submodule.mem_inf.mp hmem).1
-  obtain ⟨f₀, hf_ker, hf_one⟩ := LinearMap.exists_extend_of_notMem
-    (K := F) (V := ↥W) (V' := F) (p := p) (0 : p →ₗ[F] F) he_not (1 : F)
-  refine ⟨f₀, fun x hxV hxW => ?_, hf_one⟩
-  have hxp : (⟨x, hxW⟩ : W) ∈ p := Submodule.mem_inf.mpr ⟨hxV, hxW⟩
-  exact congrArg (fun f : p →ₗ[F] F => f ⟨⟨x, hxW⟩, hxp⟩) hf_ker
+  have hmain (E : Type _) [AddCommGroup E] [Module F E] (W V : Submodule F E) (e : W)
+      (he : e.val ∉ V) :
+      ∃ f₀ : Module.Dual F ↥W, (∀ x ∈ V, ∀ hx : x ∈ W, f₀ ⟨x, hx⟩ = 0) ∧ f₀ e = 1 := by
+    let p : Submodule F W := (V ⊓ W).comap W.subtype
+    have he_not : e ∉ p := fun hmem => he (Submodule.mem_inf.mp hmem).1
+    obtain ⟨f₀, hf_ker, hf_one⟩ :=
+      LinearMap.exists_extend_of_notMem (0 : p →ₗ[F] F) he_not (1 : F)
+    refine ⟨f₀, fun x hxV hxW => ?_, hf_one⟩
+    exact congrArg (fun f : p →ₗ[F] F => f ⟨⟨x, hxW⟩, Submodule.mem_inf.mpr ⟨hxV, hxW⟩⟩) hf_ker
+  exact hmain (Module.Dual F (κ → F)) _ V
+    ⟨_, Submodule.mem_sup_right (Submodule.subset_span (Set.mem_singleton _))⟩ hnot
 
 theorem card_extensions_linear_proj_eq_one {κ P F B : Type*} [Field F] [Finite F]
     [Finite κ] [AddCommGroup B] [Module F B] [Fintype B] (φ : (κ → F) →ₗ[F] (P → B))
@@ -338,7 +333,7 @@ private theorem tree_avoidance_slice_le {ι P B A : Type}
         intro hEq
         exact hzi (sub_eq_self.mp (Option.some.inj hEq).symm)
       · rw [T.eval_eq_of_forall_mem_queries hagree, hy.2.2]; simp
-    linarith
+    omega
   have hw_sub : goodPaths.biUnion (fun p => Finset.univ.filter fun x : ι → A =>
         T.path (wCorrupt x) = p ∧ T.eval (wCorrupt x) ≠ some (x i) ∧
           T.eval (wCorrupt x) ≠ none) ⊆
@@ -452,17 +447,15 @@ private theorem avoidance_prob_le_of_path_shifts {ι P B A : Type}
             (if T.eval (wCorrupt x) ≠ some (x i) ∧ T.eval (wCorrupt x) ≠ none then 1 else 0)) +
           (∑ y : ι → A, N⁻¹ * ∑ T, (μ i T).toReal *
             (if T.eval (C y) ≠ some (y i) then 1 else 0)) := by
-          simp_rw [mul_add]
-          rw [Finset.sum_add_distrib]
-          congr 1
-          · simp_rw [Finset.mul_sum]
+          have hrearr (P : QueryTree P B (Option A) q → (ι → A) → Prop) [∀ T x, Decidable (P T x)] :
+              (∑ T, (μ i T).toReal * ∑ x : ι → A, if P T x then N⁻¹ else 0) =
+                ∑ x : ι → A, N⁻¹ * ∑ T, (μ i T).toReal * if P T x then 1 else 0 := by
+            simp_rw [Finset.mul_sum]
             rw [Finset.sum_comm]
             exact Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun T _ => by
-              split_ifs <;> ring
-          · simp_rw [Finset.mul_sum]
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun T _ => by
-              split_ifs <;> ring
+              split_ifs <;> simp [mul_comm]
+          simp_rw [mul_add]
+          rw [Finset.sum_add_distrib, hrearr, hrearr]
   have hsnd_x (x : ι → A) :
       (∑ T, (μ i T).toReal *
         (if T.eval (wCorrupt x) ≠ some (x i) ∧ T.eval (wCorrupt x) ≠ none then 1 else 0)) ≤ s := by
@@ -490,18 +483,14 @@ private theorem avoidance_prob_le_of_path_shifts {ι P B A : Type}
     have hcompl : ({some (y i)} : Set (Option A))ᶜ = {o : Option A | o ≠ some (y i)} := rfl
     rw [hsing, hcompl] at hcomp_sum
     linarith [hμ.completeness y i]
-  have hS_bound : (∑ x : ι → A, N⁻¹ * ∑ T, (μ i T).toReal *
-        (if T.eval (wCorrupt x) ≠ some (x i) ∧ T.eval (wCorrupt x) ≠ none then 1 else 0)) ≤ s := by
-    calc _ ≤ ∑ _x : ι → A, N⁻¹ * s := Finset.sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_left (hsnd_x x) (inv_nonneg.mpr hN_pos.le)
-      _ = s := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-          mul_inv_cancel₀ hN_pos.ne', one_mul]
-  have hC_bound : (∑ y : ι → A, N⁻¹ * ∑ T, (μ i T).toReal *
-        (if T.eval (C y) ≠ some (y i) then 1 else 0)) ≤ ε_c := by
-    calc _ ≤ ∑ _y : ι → A, N⁻¹ * ε_c := Finset.sum_le_sum fun y _ =>
-          mul_le_mul_of_nonneg_left (hcomp_y y) (inv_nonneg.mpr hN_pos.le)
-      _ = ε_c := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-          mul_inv_cancel₀ hN_pos.ne', one_mul]
+  have havg_bound (f : (ι → A) → ℝ) (B0 : ℝ) (hf : ∀ x, f x ≤ B0) :
+      (∑ x : ι → A, N⁻¹ * f x) ≤ B0 :=
+    (Finset.sum_le_sum fun x _ =>
+      mul_le_mul_of_nonneg_left (hf x) (inv_nonneg.mpr hN_pos.le)).trans_eq
+      (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
+        mul_inv_cancel₀ hN_pos.ne', one_mul])
+  have hS_bound := havg_bound _ s hsnd_x
+  have hC_bound := havg_bound _ ε_c hcomp_y
   have hlhs : (∑ T, (μ i T).toReal * ∑ x : ι → A,
         if (T, x) ∈ {p : QueryTree P B (Option A) q × (ι → A) |
           badQ (p.1.queries (C p.2))} then N⁻¹ else 0) =
@@ -532,11 +521,8 @@ private theorem exists_extend_addChar_vanishing {G : Type*} [AddCommGroup G] [Fi
         have hx := AddSubgroup.mem_sup.mp (W ⊔ V).zero_mem
         obtain ⟨hxW, v, hv, heq⟩ := hx.choose_spec
         have h0 : hx.choose - 0 ∈ V := by
-          have hsub : hx.choose - 0 = -v := calc
-            hx.choose - 0 = (hx.choose + v) - v := by abel
-            _ = 0 - v := by rw [heq]
-            _ = -v := by abel
-          rw [hsub]; exact V.neg_mem hv
+          rw [sub_zero, eq_neg_of_add_eq_zero_left heq]
+          exact V.neg_mem hv
         rw [hwell hx.choose 0 hxW W.zero_mem h0]
         exact f.map_zero_eq_one
       map_add_eq_mul' := fun x y => by
@@ -547,13 +533,10 @@ private theorem exists_extend_addChar_vanishing {G : Type*} [AddCommGroup G] [Fi
         obtain ⟨hyW, vy, hvy, heqy⟩ := hy.choose_spec
         obtain ⟨hxyW, vxy, hvxy, heqxy⟩ := hxy.choose_spec
         have hsub : hxy.choose - (hx.choose + hy.choose) ∈ V := by
-          have heq : hxy.choose - (hx.choose + hy.choose) = vx + vy - vxy := calc
-            hxy.choose - (hx.choose + hy.choose)
-                = (hxy.choose + vxy) - (hx.choose + vx) - (hy.choose + vy) + vx + vy - vxy := by
-                  abel
-            _ = ((x : G) + (y : G)) - (x : G) - (y : G) + vx + vy - vxy := by
-                  rw [heqxy, heqx, heqy]
-            _ = vx + vy - vxy := by abel
+          have hadd : (x : G) + (y : G) = (hx.choose + hy.choose) + (vx + vy) :=
+            (congrArg₂ (· + ·) heqx.symm heqy.symm).trans (add_add_add_comm _ _ _ _)
+          have heq : hxy.choose - (hx.choose + hy.choose) = vx + vy - vxy := by
+            rw [eq_sub_of_add_eq heqxy, hadd, sub_right_comm, add_sub_cancel_left]
           rw [heq]
           exact V.sub_mem (V.add_mem hvx hvy) hvxy
         change f ⟨hxy.choose, hxyW⟩ = f ⟨hx.choose, hxW⟩ * f ⟨hy.choose, hyW⟩
@@ -567,13 +550,9 @@ private theorem exists_extend_addChar_vanishing {G : Type*} [AddCommGroup G] [Fi
     rw [hΛw]
     have hx := AddSubgroup.mem_sup.mp hwsup
     obtain ⟨hxW, v, hv, heq⟩ := hx.choose_spec
-    have hsub : hx.choose - w ∈ V := by
-      have heq' : hx.choose - w = -v := calc
-        hx.choose - w = (hx.choose + v) - v - w := by abel
-        _ = w - v - w := by rw [heq]
-        _ = -v := by abel
-      rw [heq']; exact V.neg_mem hv
-    change f ⟨hx.choose, hxW⟩ = f ⟨w, hw⟩
+    have hsub : hx.choose - w ∈ V :=
+      ((neg_sub w hx.choose).symm.trans (congrArg (-·) (eq_sub_of_add_eq' heq).symm)).symm ▸
+        V.neg_mem hv
     exact hwell hx.choose w hxW hw hsub
   · have hvsup : v ∈ W ⊔ V := AddSubgroup.mem_sup_right hv
     have hΛv : Λ v = Λ₀ ⟨v, hvsup⟩ :=
@@ -582,12 +561,10 @@ private theorem exists_extend_addChar_vanishing {G : Type*} [AddCommGroup G] [Fi
     have hx := AddSubgroup.mem_sup.mp hvsup
     obtain ⟨hxW, v', hv', heq⟩ := hx.choose_spec
     have hsub : hx.choose - 0 ∈ V := by
-      have heq' : hx.choose - 0 = v - v' := calc
-        hx.choose - 0 = (hx.choose + v') - v' := by abel
-        _ = v - v' := by rw [heq]
-      rw [heq']; exact V.sub_mem hv hv'
-    change f ⟨hx.choose, hxW⟩ = 1
-    rw [hwell hx.choose 0 hxW W.zero_mem hsub]
+      rw [sub_zero, eq_sub_of_add_eq heq]
+      exact V.sub_mem hv hv'
+    rw [show Λ₀ ⟨v, hvsup⟩ = f ⟨hx.choose, hxW⟩ from rfl,
+      hwell hx.choose 0 hxW W.zero_mem hsub]
     exact f.map_zero_eq_one
 
 /-- **Abelian-group codeword subspace-avoidance bound**: for an affine group homomorphism
@@ -666,8 +643,7 @@ theorem subspaceAvoidance_abelian {ι P A B : Type} [Fintype ι] [DecidableEq ι
             _ = Λ (dualPosMap φ u ψ) := hz_eval _
             _ = 1 := hΛ_out _ (AddSubgroup.mem_iSup_of_mem u
                 (AddSubgroup.mem_iSup_of_mem (Finset.mem_sdiff.mpr ⟨huQ, huK⟩) ⟨ψ, rfl⟩)))
-    rw [hphi_eq]
-    abel
+    rw [hphi_eq, add_right_comm]
 
 private theorem exists_extend_linear_vanishing {E F : Type*} [Field F] [AddCommGroup E]
     [Module F E] (V W : Submodule F E) (f₀ : Module.Dual F W)
@@ -775,7 +751,6 @@ theorem subspaceAvoidance_fieldLinear {κ P F B : Type} [Fintype κ] [DecidableE
           _ = Λ (linearDualPosMap φ u ψ) := hz_eval _
           _ = 0 := hΛ_out _ (Submodule.mem_iSup_of_mem u
               (Submodule.mem_iSup_of_mem (Finset.mem_sdiff.mpr ⟨huQ, huK⟩) ⟨ψ, rfl⟩))
-    rw [hphi_eq]
-    abel
+    rw [hphi_eq, add_right_comm]
 
 end Cslib.Code

@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
@@ -187,7 +186,7 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
         _ = (1 / 2 + η) + (1 / 2) * (planLaw.toOuterMeasure good).toReal := by
             simp only [mul_add, Finset.sum_add_distrib, Probability.PMF.sum_toReal_mul_const]
             rw [Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.mul_sum]
-            exact congrArg _ (Finset.sum_congr rfl fun plan _ => by ring)
+            exact congrArg _ (Finset.sum_congr rfl fun plan _ => mul_left_comm _ _ _)
     change 1 / 2 + ε ≤ ∑ plan, (planLaw plan).toReal * acc plan at hacc
     linarith
   -- Step 2: form the hypergraph `H` of query sets of good plans.
@@ -249,13 +248,11 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
         (fun j _ => hsmooth j)
     have hmul : 2 * (ε - η) * Fintype.card P ≤ (V.card : ℝ) * c := by
       have h := mul_le_mul_of_nonneg_right hbound hn.le
-      have hcancel : (V.card : ℝ) * (c / Fintype.card P) * Fintype.card P = (V.card : ℝ) * c := by
-        rw [mul_assoc, div_mul_cancel₀ _ hn.ne']
-      linarith
+      rwa [mul_assoc (V.card : ℝ), div_mul_cancel₀ _ hn.ne'] at h
     have hV_real : (V.card : ℝ) ≤ (q : ℝ) * M.card := by exact_mod_cast hV_card
     calc 2 * (ε - η) * Fintype.card P ≤ (V.card : ℝ) * c := hmul
       _ ≤ ((q : ℝ) * M.card) * c := mul_le_mul_of_nonneg_right hV_real hc_nonneg
-      _ = q * c * M.card := by ring
+      _ = q * c * M.card := mul_right_comm _ _ _
 
 /-- The probability that a non-adaptive plan queries position `j` is at most its expected number of
 reads of `j`. -/
@@ -353,9 +350,10 @@ theorem IsLocalDecoder.exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [
   obtain ⟨M, hM⟩ := (isSmoothDecoder_mask_nonadaptivePlan hA hδ
     (C fun _ => false)).exists_decodingMatching hε i
   refine ⟨M, ?_⟩
-  linarith [mul_le_mul_of_nonneg_left hM hδ.le,
-    show δ * ((q : ℝ) * ((q : ℝ) / δ) * M.edges.card) = (q : ℝ) ^ 2 * M.edges.card by
-      field_simp [hδ.ne']]
+  have h := mul_le_mul_of_nonneg_left hM hδ.le
+  rw [← mul_assoc δ ε, ← mul_assoc δ ((q : ℝ) * _), mul_left_comm δ (q : ℝ),
+    mul_div_cancel₀ _ hδ.ne', ← sq] at h
+  exact h
 
 /-- **Hypergraph matching extraction from an arbitrary (possibly adaptive) `(q, δ, ε)` local
 decoder**: reduces adaptivity with factor `|Γ| ^ -(q - 1)`, smooths heavy positions, and extracts
@@ -374,11 +372,11 @@ theorem IsLocalDecoder.exists_decodingMatching [Fintype ι] [DecidableEq ι] [Fi
     (C fun _ => false)).exists_decodingMatching (div_pos hε hΓ) i
   refine ⟨⟨M.edges, M.pairwiseDisjoint, M.nonempty_of_mem, M.card_le_of_mem, M.predict,
     fun e he => by simpa only [div_div, mul_comm _ (2 : ℝ)] using M.correct e he⟩, ?_⟩
-  linarith [mul_le_mul_of_nonneg_left hM (mul_pos hδ hΓ).le,
-    show δ * (Fintype.card Γ : ℝ) ^ (q - 1) *
-        (ε / (Fintype.card Γ : ℝ) ^ (q - 1) * Fintype.card P) = δ * ε * Fintype.card P by
-      field_simp [hΓ.ne'],
-    show δ * (Fintype.card Γ : ℝ) ^ (q - 1) * ((q : ℝ) * ((q : ℝ) / δ) * M.edges.card) =
-        (q : ℝ) ^ 2 * (Fintype.card Γ : ℝ) ^ (q - 1) * M.edges.card by field_simp [hδ.ne']]
+  have h := mul_le_mul_of_nonneg_left hM (mul_pos hδ hΓ).le
+  rw [← mul_assoc (δ * _), mul_assoc δ ((Fintype.card Γ : ℝ) ^ (q - 1)),
+    mul_div_cancel₀ _ hΓ.ne', ← mul_assoc (δ * _),
+    mul_right_comm δ ((Fintype.card Γ : ℝ) ^ (q - 1)),
+    mul_left_comm δ (q : ℝ), mul_div_cancel₀ _ hδ.ne', ← sq] at h
+  exact h
 
 end Cslib.Code

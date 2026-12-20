@@ -11,10 +11,7 @@ public import CslibFrontier.Computability.LocallyDecodable.Basic
 import CslibFrontier.Languages.Probabilistic.SampleEach
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Locally decodable codes are smooth
@@ -193,17 +190,11 @@ theorem decodeTraceLaw_mask (program : ProbOracleComp (fun _ : P => Γ) α) (y :
       change decodeTraceLaw (maskAnswer H z j >>= fun a => mask H z (cont a)) y = _
       rw [maskAnswer]
       by_cases hj : j ∈ H
-      · have hs : splice H z y j = z j := by simp [splice, hj]
-        simp only [hj, ↓reduceIte, pure_bind, hs, ih (z j)]
-        refine congrArg (PMF.map · (decodeTraceLaw (cont (z j)) (splice H z y)))
-          (funext fun p => ?_)
-        simp [hj]
-      · have hs : splice H z y j = y j := by simp [splice, hj]
-        simp only [hj, ↓reduceIte, decodeTraceLaw_bind, decodeTraceLaw_query, PMF.pure_bind,
-          List.singleton_append, hs, ih (y j), PMF.map_comp]
-        refine congrArg (PMF.map · (decodeTraceLaw (cont (y j)) (splice H z y)))
-          (funext fun p => ?_)
-        simp [hj]
+      · simp only [hj, ↓reduceIte, pure_bind, splice, ih (z j)]
+        exact congrArg (PMF.map · _) (funext fun p => by simp [hj])
+      · simp only [hj, ↓reduceIte, decodeTraceLaw_bind, decodeTraceLaw_query, PMF.pure_bind,
+          List.singleton_append, splice, ih (y j), PMF.map_comp]
+        exact congrArg (PMF.map · _) (funext fun p => by simp [hj])
 
 /-- The masked program reads no position of `H`, and reads every other position as often as the
 program run against the spliced word. -/
@@ -240,26 +231,26 @@ theorem card_heavyPositions_le {program : ProbOracleComp (fun _ : P => Γ) α} {
     (hq : program.IsQueryBounded q) (z : P → Γ) {δ : ℝ} (hδ : 0 < δ) :
     ((heavyPositions program z (q / δ)).card : ℝ) ≤ δ * Fintype.card P := by
   set H := heavyPositions program z (q / δ)
-  have hHn : (H.card : ℝ) ≤ Fintype.card P := by exact_mod_cast Finset.card_le_univ H
   set n : ℝ := (Fintype.card P : ℝ)
   set w : P → ℝ := fun j => (expectedReads program z j).toReal
   have hsum : ∑ j, w j ≤ q := by
-    -- `ennreal_to_real` finds the summands finite by `hfin`.
-    have hfin := expectedReads_ne_top hq z
-    ennreal_to_real using sum_expectedReads_le hq z
+    rw [← ENNReal.toReal_sum fun j _ => expectedReads_ne_top hq z j]
+    exact (ENNReal.toReal_mono (ENNReal.natCast_ne_top q) (sum_expectedReads_le hq z)).trans_eq
+      (ENNReal.toReal_natCast q)
   have hsumH : ∑ j ∈ H, w j ≤ q :=
     (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ H)
       fun _ _ _ => ENNReal.toReal_nonneg).trans hsum
-  by_contra! hcon
-  have hn : 0 < n := by nlinarith
-  have hne : H.Nonempty := Finset.card_pos.mp (mod_cast (mul_nonneg hδ.le hn.le).trans_lt hcon)
-  have hlt : H.card * (q / δ / n) < q := by
-    simpa using (Finset.sum_lt_sum_of_nonempty hne fun j hj => (Finset.mem_filter.mp hj).2).trans_le
-      hsumH
-  have hmul : (H.card : ℝ) * q < q * (δ * n) :=
-    (by field_simp : (H.card : ℝ) * q = H.card * (q / δ / n) * (δ * n)).trans_lt
-      (mul_lt_mul_of_pos_right hlt (mul_pos hδ hn))
-  nlinarith [Nat.cast_nonneg (α := ℝ) q]
+  rcases H.eq_empty_or_nonempty with hH | hne
+  · rw [hH, Finset.card_empty, Nat.cast_zero]
+    exact mul_nonneg hδ.le (Nat.cast_nonneg _)
+  · have hn : 0 < n := Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨hne.choose⟩)
+    have hlt : H.card * (q / δ / n) < q := by
+      simpa using (Finset.sum_lt_sum_of_nonempty hne
+        fun j hj => (Finset.mem_filter.mp hj).2).trans_le hsumH
+    have hmul : (H.card : ℝ) * q < (δ * n) * q := by
+      have h := mul_lt_mul_of_pos_right hlt (mul_pos hδ hn)
+      rwa [mul_assoc, div_div, div_mul_cancel₀ _ (mul_pos hδ hn).ne', mul_comm (q : ℝ)] at h
+    exact (lt_of_mul_lt_mul_right hmul (Nat.cast_nonneg q)).le
 
 end Heavy
 
@@ -381,7 +372,8 @@ theorem isSmoothDecoder_mask_heavyPositions {C : (ι → Bool) → P → Γ} {q 
   smooth x i j := by
     rw [expectedReads_mask]
     split_ifs with hj
-    · simp only [ENNReal.toReal_zero]; positivity
+    · rw [ENNReal.toReal_zero]
+      exact div_nonneg (div_nonneg (Nat.cast_nonneg _) hδ.le) (Nat.cast_nonneg _)
     · rw [((hna i).hasObliviousReads).expectedReads_eq _ z]
       simpa [heavyPositions] using hj
 
@@ -496,7 +488,8 @@ private theorem toReal_eval_attenuate [Fintype Γ] [Nonempty Γ] [DecidableEq Γ
   set γ₀ : Γ := Classical.arbitrary Γ
   set g₀ : Fin k → Γ := fun _ => γ₀
   have hcard : (Fintype.card (Fin k → Γ) : ℝ) = (Fintype.card Γ : ℝ) ^ k := by simp
-  have hpos : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ k := by positivity
+  have hpos : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ k :=
+    pow_pos (Nat.cast_pos.mpr Fintype.card_pos) k
   have heval : ProbComp.eval (attenuate (Γ := Γ) k b) =
       (PMF.uniformOfFintype (Fin k → Γ)).bind fun gs =>
         (PMF.uniformOfFintype Bool).map fun u => if ∀ t, gs t = γ₀ then b else u := by
@@ -514,9 +507,9 @@ private theorem toReal_eval_attenuate [Fintype Γ] [Nonempty Γ] [DecidableEq Γ
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ g₀), ite_eq_left rfl,
     Finset.sum_congr rfl fun gs hgs => ite_eq_right (Finset.ne_of_mem_erase hgs),
     Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ g₀), Finset.card_univ,
-    nsmul_eq_mul, Nat.cast_sub Fintype.card_pos, Nat.cast_one, hcard]
-  field_simp [hpos.ne']
-  ring
+    nsmul_eq_mul, Nat.cast_sub Fintype.card_pos, Nat.cast_one, hcard, sub_mul, one_mul,
+    ← add_sub_assoc, add_comm (if b = b' then (1 : ℝ) else 0), add_sub_assoc, add_div,
+    mul_div_cancel_left₀ _ hpos.ne']
 
 /-- Convert any `q`-query adaptive decoder program into a non-adaptive query-plan sampler by
 guessing the answers to the first `q - 1` queries uniformly at random, outputting a fair coin on
@@ -603,7 +596,9 @@ theorem toReal_decodeLaw_nonadaptivize [Fintype Γ] [Nonempty Γ] [DecidableEq �
             ((ProbComp.unifOracle k) c).toReal * (1 / 2) +
               (((ProbComp.unifOracle k) c).toReal * (decodeLaw (cont c) y b).toReal -
                 ((ProbComp.unifOracle k) c).toReal * (1 / 2)) / (Fintype.card Γ : ℝ) ^ m := by
-          ring
+          rw [mul_add]
+          congr 1
+          rw [← mul_div_assoc, mul_sub]
         simp_rw [hstep, hlin]
         rw [Finset.sum_add_distrib, ← Finset.sum_div, Finset.sum_sub_distrib, ← Finset.sum_mul,
           Probability.PMF.sum_toReal, one_mul]
@@ -611,8 +606,7 @@ theorem toReal_decodeLaw_nonadaptivize [Fintype Γ] [Nonempty Γ] [DecidableEq �
       · rw [nonadaptivize, decodeLaw_nonadaptivePlan, nonadaptivizePlan, ProbComp.eval_bind,
           PMF.map_bind]
         simp only [ProbComp.eval_pure, PMF.pure_map, NonadaptivePlan.eval, PMF.bind_pure,
-          eval_stripQueries _ hq y, Nat.zero_sub, pow_zero, div_one]
-        ring
+          eval_stripQueries _ hq y, Nat.zero_sub, pow_zero, div_one, add_sub_cancel]
       · refine hinl m hq ?_
         rcases m with _ | q <;>
           simp only [e, nonadaptivize, decodeLaw_nonadaptivePlan, nonadaptivizePlan,
@@ -630,8 +624,7 @@ theorem toReal_decodeLaw_nonadaptivize [Fintype Γ] [Nonempty Γ] [DecidableEq �
             ProbComp.eval_sampleEach, PMF.map_bind]
           simp only [ProbComp.eval_pure, PMF.pure_map, NonadaptivePlan.eval]
           exact (Probability.PMF.pi_map_eval _ (y j)).trans (eval_stripQueries (cont (y j)) _ y)
-        rw [hlaw, hinr_prog, Nat.sub_self, pow_zero, div_one]
-        ring
+        rw [hlaw, hinr_prog, Nat.sub_self, pow_zero, div_one, add_sub_cancel]
       · have hcont_yj := (IsCostBounded.liftBind_iff.mp hq).2 (y j)
         have hlaw : decodeLaw (nonadaptivize (q + 2) (.liftBind (.inr j) cont) hq) y =
             (PMF.uniformOfFintype Γ).bind fun guess =>
@@ -666,8 +659,8 @@ theorem toReal_decodeLaw_nonadaptivize [Fintype Γ] [Nonempty Γ] [DecidableEq �
           nsmul_eq_mul, Nat.cast_sub Fintype.card_pos, Nat.cast_one]
         have hΓ : (0 : ℝ) < Fintype.card Γ := mod_cast Fintype.card_pos
         simp only [Nat.add_sub_cancel, pow_succ]
-        field_simp [hΓ.ne']
-        ring
+        rw [sub_mul, one_mul, ← add_sub_assoc, add_assoc (1 / 2 : ℝ), add_sub_cancel_left,
+          add_div, div_div, mul_div_cancel_left₀ _ hΓ.ne', add_comm]
 
 /-- **Adaptive-to-non-adaptive reduction for local decoders** [Yekhanin2012]: every `(q, δ, ε)`
 local decoder (adaptive or not) yields a non-adaptive `(q, δ, ε / |Γ| ^ (q - 1))` local decoder. -/
@@ -701,7 +694,8 @@ theorem isSmoothDecoder_mask_nonadaptivePlan [Fintype P] [DecidableEq P] [Decida
   smooth x i j := by
     rw [expectedReads_nonadaptivePlan_mask]
     split_ifs with hj
-    · simp only [ENNReal.toReal_zero]; positivity
+    · rw [ENNReal.toReal_zero]
+      exact div_nonneg (div_nonneg (Nat.cast_nonneg _) hδ.le) (Nat.cast_nonneg _)
     · rw [(hasObliviousReads_nonadaptivePlan _).expectedReads_eq _ z]
       simpa [heavyPositions] using hj
 

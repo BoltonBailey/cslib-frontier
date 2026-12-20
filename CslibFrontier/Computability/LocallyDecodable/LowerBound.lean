@@ -15,18 +15,13 @@ import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.Entropy.Pi
-import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Shearer
-import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 /-!
 # The Katz–Trevisan lower bound for locally decodable codes
@@ -231,10 +226,10 @@ section MatchingRestriction
 /-- For `x ∈ [0, 1]` and `m : ℕ`, `m * x / (1 + m * x) ≤ 1 - (1 - x) ^ m`. -/
 private theorem mul_div_one_add_le_one_sub_pow {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) (m : ℕ) :
     (m : ℝ) * x / (1 + m * x) ≤ 1 - (1 - x) ^ m := by
-  have hpos : 0 < 1 + (m : ℝ) * x := by positivity
+  have hpos : 0 < 1 + (m : ℝ) * x :=
+    add_pos_of_pos_of_nonneg one_pos (mul_nonneg (Nat.cast_nonneg _) hx0)
   rw [div_le_iff₀ hpos]
-  have h := Real.one_sub_pow_mul_one_add_mul_le_one hx1 m
-  linarith
+  linarith [Real.one_sub_pow_mul_one_add_mul_le_one hx1 m]
 
 /-- Under independent `Bernoulli(p)` coordinate sampling on `P`, the probability that NO edge of a
 pairwise-disjoint hyperedge family `E` is fully selected equals `∏ e ∈ E, (1 - p ^ e.card)`. -/
@@ -312,16 +307,16 @@ private theorem bernoulli_miss_all_eq_prod [Fintype P] [DecidableEq P] (p : I)
           = (∑ u, w1 u) * ∑ v, w2 v * f2 v := by rw [hw1_sum, one_mul]
         _ = ∑ u, ∑ v, (w1 u * w2 v) * f2 v := by
             rw [Finset.sum_mul]
-            refine Finset.sum_congr rfl fun _ _ => ?_
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun _ _ => by ring
+            exact Finset.sum_congr rfl fun _ _ => by
+              rw [Finset.mul_sum]
+              exact Finset.sum_congr rfl fun _ _ => (mul_assoc _ _ _).symm
     rw [Finset.prod_insert he₀, ← hfactor1, ← hfactor2, ← Equiv.sum_comp equiv.symm,
       Fintype.sum_prod_type]
     simp_rw [Finset.prod_insert he₀, hw_mul, hf1_eq, hf2_eq]
     rw [Finset.sum_mul]
     exact Finset.sum_congr rfl fun _ _ => by
       rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
+      exact Finset.sum_congr rfl fun _ _ => mul_mul_mul_comm _ _ _ _
 
 /-- Under independent `Bernoulli(p)` coordinate sampling on `P`, the probability that at least one
 edge of a `q`-bounded decoding matching `M` is fully contained in the sampled set is at least
@@ -441,24 +436,25 @@ theorem DecodingMatching.pow_le_pow [Fintype ι] [DecidableEq ι] [Fintype P] [N
       α * (k * H) ^ q ≤ α * (n * L) ^ q := mul_le_mul_of_nonneg_left hpow hα.le
       _ = (α * n) * (L ^ q * n ^ (q - 1)) := by rw [mul_pow, hnq]; ring
       _ ≤ (2 : ℝ) ^ q * (L ^ q * n ^ (q - 1)) :=
-          mul_le_mul_of_nonneg_right (hsmall.le.trans hq1) (by positivity)
+          mul_le_mul_of_nonneg_right (hsmall.le.trans hq1)
+            (mul_nonneg (pow_nonneg hL0 q) (pow_nonneg hn.le _))
       _ = (2 * L) ^ q * n ^ (q - 1) := by rw [mul_pow]; ring
   · -- Main regime `1 ≤ α n`: sample each coordinate with probability `p = (α n) ^ (-1 / q)`.
-    have hqpos : (0 : ℝ) < q := by exact_mod_cast hq
+    have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
     let p : I := ⟨(α * n) ^ (-(1 / (q : ℝ))),
       ⟨Real.rpow_nonneg (by linarith) _,
-       Real.rpow_le_one_of_one_le_of_nonpos hlarge (neg_nonpos.mpr (by positivity))⟩⟩
+       Real.rpow_le_one_of_one_le_of_nonpos hlarge
+         (neg_nonpos.mpr (div_nonneg zero_le_one hqpos.le))⟩⟩
     have hpq : (p : ℝ) ^ q = (α * n)⁻¹ := by
       change ((α * n) ^ (-(1 / (q : ℝ)))) ^ q = _
       rw [← Real.rpow_natCast, ← Real.rpow_mul (by linarith : (0 : ℝ) ≤ α * n),
-        show -(1 / (q : ℝ)) * (q : ℝ) = -1 by field_simp [hqpos.ne'], Real.rpow_neg_one]
+        neg_mul, one_div_mul_cancel hqpos.ne', Real.rpow_neg_one]
     let μ := PMF.pi (fun _ : P => PMF.coin p)
     -- Average the fixed-subset bound over `s ~ μ`.
     have havg : (∑ s : P → Bool, (μ s).toReal *
         ((Finset.univ.filter fun i : ι => ∃ e ∈ (M i).edges,
           e ⊆ Finset.univ.filter fun j => s j = true).card : ℝ)) * H ≤ (p : ℝ) * n * L := by
-      calc
-        (∑ s : P → Bool, (μ s).toReal *
+      calc (∑ s : P → Bool, (μ s).toReal *
             ((Finset.univ.filter fun i : ι => ∃ e ∈ (M i).edges,
               e ⊆ Finset.univ.filter fun j => s j = true).card : ℝ)) * H
           = ∑ s : P → Bool, (μ s).toReal *
@@ -502,22 +498,18 @@ theorem DecodingMatching.pow_le_pow [Fintype ι] [DecidableEq ι] [Fintype P] [N
           simpa only [mul_inv_cancel₀ (by linarith : α * n ≠ 0)] using
             mul_le_mul_of_nonneg_right (hsize i) (inv_nonneg.mpr (by linarith : (0 : ℝ) ≤ α * n))
         rw [le_div_iff₀ (by linarith)]; linarith
-      calc
-        k * (1 / 2) = ∑ _i : ι, (1 / 2 : ℝ) := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+      calc k * (1 / 2) = ∑ _i : ι, (1 / 2 : ℝ) := by
+            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
         _ ≤ _ := Finset.sum_le_sum fun i _ => hbit i
     -- Combine `k * H ≤ 2 * L * p * n` and raise to power `q`.
     have hlin : k * H ≤ (2 * L) * ((p : ℝ) * n) := by
-      have := mul_le_mul_of_nonneg_right hrec_lower hH0
-      linarith
+      linarith [mul_le_mul_of_nonneg_right hrec_lower hH0]
     have hpow := pow_le_pow_left₀ (mul_nonneg (Nat.cast_nonneg _) hH0) hlin q
-    calc
-      α * (k * H) ^ q ≤ α * ((2 * L) * ((p : ℝ) * n)) ^ q :=
-        mul_le_mul_of_nonneg_left hpow hα.le
+    calc α * (k * H) ^ q ≤ α * ((2 * L) * ((p : ℝ) * n)) ^ q :=
+          mul_le_mul_of_nonneg_left hpow hα.le
       _ = (2 * L) ^ q * n ^ (q - 1) := by
-        simp only [mul_pow, hpq, hnq]
-        have hαn : α * n ≠ 0 := (mul_pos hα hn).ne'
-        field_simp [hαn]
+          rw [mul_pow (2 * L), mul_pow (p : ℝ), hpq, hnq, mul_inv, mul_assoc α⁻¹,
+            inv_mul_cancel_left₀ hn.ne', mul_left_comm ((2 * L) ^ q), mul_inv_cancel_left₀ hα.ne']
 
 end MatchingRestriction
 
@@ -553,10 +545,9 @@ private theorem two_mul_sq_le_one_sub_binEntropy {η : ℝ} (hη0 : 0 ≤ η) (h
     ring
   rw [hdist, hkl] at hpinsker
   have hlog_pos : 0 < Real.log 2 := Real.log_pos one_lt_two
-  rw [show 1 - Real.binEntropy (1 / 2 + η) / Real.log 2 =
-      (Real.log 2 - Real.binEntropy (1 / 2 + η)) / Real.log 2 by field_simp [hlog_pos.ne'],
-    le_div_iff₀ hlog_pos]
-  nlinarith [sq_nonneg η, Real.log_two_lt_d9]
+  rw [sub_div' hlog_pos.ne', one_mul, le_div_iff₀ hlog_pos]
+  exact (mul_le_of_le_one_right (mul_nonneg zero_le_two (sq_nonneg η))
+    (by linarith [Real.log_two_lt_d9])).trans hpinsker
 
 /-- Convert `A * k ^ q ≤ B * n ^ (q - 1)` into `(A / B) ^ (1 / (q - 1)) * k ^ (q / (q - 1)) ≤ n`
 for `2 ≤ q` and `0 < B`. -/
@@ -564,15 +555,14 @@ private theorem rpow_le_of_pow_le_pow {q : ℕ} (hq : 2 ≤ q) {A B k n : ℝ}
     (hA : 0 ≤ A) (hB : 0 < B) (hk : 0 ≤ k) (hn : 0 ≤ n)
     (h : A * k ^ q ≤ B * n ^ (q - 1)) :
     (A / B) ^ (1 / ((q : ℝ) - 1)) * k ^ ((q : ℝ) / ((q : ℝ) - 1)) ≤ n := by
-  have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by cast_linarith
+  have hq1 : (0 : ℝ) < (q : ℝ) - 1 := sub_pos.mpr (Nat.one_lt_cast.mpr (by omega))
   have hdiv : (A / B) * k ^ q ≤ n ^ (q - 1) := by rw [div_mul_eq_mul_div, div_le_iff₀ hB]; linarith
-  have hexp_nn : 0 ≤ 1 / ((q : ℝ) - 1) := by positivity
-  have hrpow := Real.rpow_le_rpow (by positivity) hdiv hexp_nn
+  have hexp_nn : 0 ≤ 1 / ((q : ℝ) - 1) := div_nonneg zero_le_one hq1.le
+  have hrpow := Real.rpow_le_rpow (mul_nonneg (div_nonneg hA hB.le) (pow_nonneg hk q)) hdiv hexp_nn
   rw [Real.mul_rpow (div_nonneg hA hB.le) (pow_nonneg hk q),
     ← Real.rpow_natCast k q, ← Real.rpow_mul hk,
     ← Real.rpow_natCast n (q - 1), ← Real.rpow_mul hn, Nat.cast_sub (by omega), Nat.cast_one,
-    show (q : ℝ) * (1 / ((q : ℝ) - 1)) = (q : ℝ) / ((q : ℝ) - 1) by ring,
-    show ((q : ℝ) - 1) * (1 / ((q : ℝ) - 1)) = 1 by field_simp [hq1.ne'], Real.rpow_one] at hrpow
+    mul_one_div, mul_one_div_cancel hq1.ne', Real.rpow_one] at hrpow
   exact hrpow
 
 /-- Over an empty position set `P`, no code with nonempty messages admits a decoder achieving
@@ -623,19 +613,16 @@ theorem IsSmoothDecoder.pow_le_pow [Fintype ι] [Fintype P] [DecidableEq P]
       exact ⟨M, by rw [div_mul_eq_mul_div, div_le_iff₀ hqc]; linarith⟩
     choose M hMsize using hM
     have hmul := mul_le_mul_of_nonneg_left
-      (DecodingMatching.pow_le_pow M hq (div_pos hε hqc) (by linarith) hMsize) hqc.le
-    have hlhs : (q : ℝ) * c * (ε / ((q : ℝ) * c) *
-        ((Fintype.card ι : ℝ) * (1 - Real.binEntropy (1 / 2 + ε / 2) / Real.log 2)) ^ q) =
-        ε * ((Fintype.card ι : ℝ) * (1 - Real.binEntropy (1 / 2 + ε / 2) / Real.log 2)) ^ q := by
-      field_simp [hqc.ne']
-    rw [hlhs] at hmul
-    linarith
+      (DecodingMatching.pow_le_pow M hq (div_pos hε hqc) (half_pos hε) hMsize) hqc.le
+    rw [← mul_assoc, mul_div_cancel₀ _ hqc.ne'] at hmul
+    simpa only [← mul_assoc] using hmul
   · have : IsEmpty P := not_nonempty_iff.mp hP
     have : IsEmpty ι := isEmpty_of_isEmpty_pos hε hA.correct
     simp only [Fintype.card_eq_zero, Nat.cast_zero, zero_mul, zero_pow (by omega : q ≠ 0), mul_zero]
     have hL : 0 ≤ Real.logb 2 (Fintype.card Γ) :=
       Real.logb_nonneg one_lt_two (by exact_mod_cast Fintype.card_pos (α := Γ))
-    positivity
+    exact mul_nonneg (mul_nonneg (mul_nonneg (Nat.cast_nonneg _) hc.le)
+      (pow_nonneg (mul_nonneg zero_le_two hL) q)) (pow_nonneg le_rfl _)
 
 /-- **Katz–Trevisan bound for smooth codes** [KatzTrevisan2000], [Yekhanin2012]:
 every `(q, c, ε)` smooth code (`1 ≤ q`, `0 < c`, `0 < ε`) satisfies
@@ -662,10 +649,11 @@ theorem IsSmoothCode.rpow_le_card [Fintype ι] [Fintype P] [DecidableEq P]
   obtain ⟨A, hA⟩ := isSmoothCode_iff.mp hC
   have hlog_pos : 0 < Real.logb 2 (Fintype.card Γ) :=
     Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < Fintype.card Γ))
-  have hqpos : (0 : ℝ) < q := by exact_mod_cast (by omega : 0 < q)
-  have hB : 0 < (q : ℝ) * c * (4 * Real.logb 2 (Fintype.card Γ)) ^ q := by positivity
+  have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr (by omega)
+  have hB : 0 < (q : ℝ) * c * (4 * Real.logb 2 (Fintype.card Γ)) ^ q :=
+    mul_pos (mul_pos hqpos hc) (pow_pos (mul_pos (by norm_num) hlog_pos) q)
   rcases Nat.eq_zero_or_pos (Fintype.card ι) with hk0 | hkpos
-  · have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by cast_linarith
+  · have hq1 : (0 : ℝ) < (q : ℝ) - 1 := sub_pos.mpr (Nat.one_lt_cast.mpr (by omega))
     rw [hk0, Nat.cast_zero, Real.zero_rpow (div_pos hqpos hq1).ne', mul_zero]
     exact Nat.cast_nonneg _
   · obtain ⟨i₀⟩ := Fintype.card_pos_iff.mp hkpos
@@ -677,28 +665,28 @@ theorem IsSmoothCode.rpow_le_card [Fintype ι] [Fintype P] [DecidableEq P]
       linarith [two_mul_sq_le_one_sub_binEntropy (η := ε / 2) (by linarith) (by linarith),
         show 2 * (ε / 2) ^ 2 = ε ^ 2 / 2 by ring]
     have h1 := (mul_le_mul_of_nonneg_left
-      (pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_left hpinsker (Nat.cast_nonneg _)) q)
+      (pow_le_pow_left₀ (mul_nonneg (Nat.cast_nonneg _) (div_nonneg (sq_nonneg ε) zero_le_two))
+        (mul_le_mul_of_nonneg_left hpinsker (Nat.cast_nonneg _)) q)
       hε.le).trans (hA.pow_le_pow (by omega) hc hε)
     have h2 := mul_le_mul_of_nonneg_left h1 (pow_nonneg zero_le_two q)
     have hpoly : ε ^ (2 * q + 1) * (Fintype.card ι : ℝ) ^ q ≤
         (q : ℝ) * c * (4 * Real.logb 2 (Fintype.card Γ)) ^ q * (Fintype.card P : ℝ) ^ (q - 1) := by
       have hlhs : (2 : ℝ) ^ q * (ε * ((Fintype.card ι : ℝ) * (ε ^ 2 / 2)) ^ q) =
           ε ^ (2 * q + 1) * (Fintype.card ι : ℝ) ^ q := by
-        rw [mul_pow, div_pow, ← pow_mul, pow_add, pow_one]
-        field_simp
+        rw [mul_pow, div_pow, ← pow_mul, pow_add, pow_one, mul_left_comm,
+          mul_left_comm ((2 : ℝ) ^ q), mul_div_cancel₀ _ (pow_ne_zero q (two_ne_zero (α := ℝ)))]
+        ring
       have h4 : (4 * Real.logb 2 (Fintype.card Γ)) ^ q =
           (2 : ℝ) ^ q * (2 * Real.logb 2 (Fintype.card Γ)) ^ q := by
-        rw [← mul_pow]
-        congr 1
-        ring
+        rw [← mul_pow, ← mul_assoc, show (2 : ℝ) * 2 = 4 by norm_num]
       have hrhs : (2 : ℝ) ^ q * ((q : ℝ) * c * (2 * Real.logb 2 (Fintype.card Γ)) ^ q *
           (Fintype.card P : ℝ) ^ (q - 1)) =
           (q : ℝ) * c * (4 * Real.logb 2 (Fintype.card Γ)) ^ q *
             (Fintype.card P : ℝ) ^ (q - 1) := by
-        rw [h4]
-        ring
+        rw [h4, ← mul_assoc ((2 : ℝ) ^ q), mul_left_comm ((2 : ℝ) ^ q)]
       rwa [hlhs, hrhs] at h2
-    exact rpow_le_of_pow_le_pow hq (by positivity) hB (Nat.cast_nonneg _) (Nat.cast_nonneg _) hpoly
+    exact rpow_le_of_pow_le_pow hq (pow_nonneg hε.le _) hB (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+      hpoly
 
 /-- **Katz–Trevisan bound for non-adaptive locally decodable codes** [KatzTrevisan2000],
 [Yekhanin2012]: every non-adaptive `(q, δ, ε)` local decoder (`1 ≤ q`, `0 < δ`, `0 < ε`) satisfies
@@ -713,13 +701,10 @@ theorem IsLocalDecoder.pow_le_pow_of_nonadaptivePlan [Fintype ι] [Fintype P]
   classical
   have hmul := mul_le_mul_of_nonneg_left
     ((isSmoothDecoder_mask_nonadaptivePlan hA hδ (C fun _ => false)).pow_le_pow
-      hq (div_pos (by exact_mod_cast hq) hδ) hε) hδ.le
-  have hrhs : δ * ((q : ℝ) * ((q : ℝ) / δ) * (2 * Real.logb 2 (Fintype.card Γ)) ^ q *
-      (Fintype.card P : ℝ) ^ (q - 1)) =
-      (q : ℝ) ^ 2 * (2 * Real.logb 2 (Fintype.card Γ)) ^ q * (Fintype.card P : ℝ) ^ (q - 1) := by
-    field_simp [hδ.ne']
-  rw [hrhs] at hmul
-  linarith
+      hq (div_pos (Nat.cast_pos.mpr hq) hδ) hε) hδ.le
+  have hq2 : δ * ((q : ℝ) * ((q : ℝ) / δ)) = (q : ℝ) ^ 2 := by
+    rw [← mul_div_assoc, mul_div_cancel₀ _ hδ.ne', sq]
+  simpa only [← mul_assoc, hq2] using hmul
 
 /-- **Katz–Trevisan `Ω(k ^ (q / (q - 1)))` bound for non-adaptive `q`-query LDCs**
 [KatzTrevisan2000], [Yekhanin2012]: for `2 ≤ q` and `2 ≤ |Γ|`, every non-adaptive `(q, δ, ε)`
@@ -735,11 +720,11 @@ theorem IsLocalDecoder.rpow_le_card_of_nonadaptivePlan [Fintype ι] [Fintype P]
       Fintype.card P := by
   classical
   have hsmooth := (isSmoothDecoder_mask_nonadaptivePlan hA hδ (C fun _ => false)).isSmoothCode
-  have hbound := hsmooth.rpow_le_card hq hΓ (div_pos (by exact_mod_cast (by omega : 0 < q)) hδ) hε
+  have hbound := hsmooth.rpow_le_card hq hΓ (div_pos (Nat.cast_pos.mpr (by omega)) hδ) hε
   have hfrac : ε ^ (2 * q + 1) /
         ((q : ℝ) * ((q : ℝ) / δ) * (4 * Real.logb 2 (Fintype.card Γ)) ^ q) =
       δ * ε ^ (2 * q + 1) / ((q : ℝ) ^ 2 * (4 * Real.logb 2 (Fintype.card Γ)) ^ q) := by
-    field_simp [hδ.ne']
+    rw [mul_div_assoc', div_mul_eq_mul_div, div_div_eq_mul_div, sq, mul_comm _ δ]
   simpa only [hfrac] using hbound
 
 /-- **Katz–Trevisan bound for arbitrary (possibly adaptive) locally decodable codes**
@@ -759,21 +744,13 @@ theorem IsLocallyDecodable.pow_le_pow [Fintype ι] [Fintype P] [Fintype Γ] [Non
         (2 * Real.logb 2 (Fintype.card Γ)) ^ q * (Fintype.card P : ℝ) ^ (q - 1) := by
   classical
   obtain ⟨A, hA⟩ := isLocallyDecodable_iff.mp hC
-  have hΓ : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ (q - 1) := by positivity
+  have hΓ : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ (q - 1) :=
+    pow_pos (Nat.cast_pos.mpr Fintype.card_pos) _
   have hbound := hA.nonadaptivize.pow_le_pow_of_nonadaptivePlan hq hδ (div_pos hε hΓ)
-  rw [show ε / (Fintype.card Γ : ℝ) ^ (q - 1) / 2 =
-      ε / (2 * (Fintype.card Γ : ℝ) ^ (q - 1)) by ring] at hbound
+  rw [div_div, mul_comm ((Fintype.card Γ : ℝ) ^ (q - 1)) 2] at hbound
   have hmul := mul_le_mul_of_nonneg_left hbound hΓ.le
-  have hlhs : (Fintype.card Γ : ℝ) ^ (q - 1) * (δ * (ε / (Fintype.card Γ : ℝ) ^ (q - 1)) *
-      ((Fintype.card ι : ℝ) *
-        (1 - Real.binEntropy (1 / 2 + ε / (2 * (Fintype.card Γ : ℝ) ^ (q - 1))) /
-          Real.log 2)) ^ q) =
-      δ * ε * ((Fintype.card ι : ℝ) *
-        (1 - Real.binEntropy (1 / 2 + ε / (2 * (Fintype.card Γ : ℝ) ^ (q - 1))) /
-          Real.log 2)) ^ q := by
-    field_simp [hΓ.ne']
-  rw [hlhs] at hmul
-  linarith
+  rw [← mul_assoc, mul_left_comm _ δ, mul_div_cancel₀ _ hΓ.ne'] at hmul
+  simpa only [mul_left_comm ((Fintype.card Γ : ℝ) ^ (q - 1)) ((q : ℝ) ^ 2), mul_assoc] using hmul
 
 /-- **Katz–Trevisan `Ω(k ^ (q / (q - 1)))` lower bound for arbitrary (possibly adaptive) `q`-query
 locally decodable codes** [KatzTrevisan2000], [Yekhanin2012]: for `2 ≤ q`, `2 ≤ |Γ|`, `0 < δ`, and
@@ -791,14 +768,14 @@ theorem IsLocallyDecodable.rpow_le_card [Fintype ι] [Fintype P] [Fintype Γ] [D
   classical
   have : Nonempty Γ := Fintype.card_pos_iff.mp (by omega)
   obtain ⟨A, hA⟩ := isLocallyDecodable_iff.mp hC
-  have hΓpos : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ (q - 1) := by positivity
+  have hΓpos : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ (q - 1) :=
+    pow_pos (Nat.cast_pos.mpr Fintype.card_pos) _
   have h := hA.nonadaptivize.rpow_le_card_of_nonadaptivePlan hq hΓ hδ (div_pos hε hΓpos)
   have hconst : δ * (ε / (Fintype.card Γ : ℝ) ^ (q - 1)) ^ (2 * q + 1) /
       ((q : ℝ) ^ 2 * (4 * Real.logb 2 (Fintype.card Γ)) ^ q) =
       δ * ε ^ (2 * q + 1) / ((q : ℝ) ^ 2 * (Fintype.card Γ : ℝ) ^ ((q - 1) * (2 * q + 1)) *
         (4 * Real.logb 2 (Fintype.card Γ)) ^ q) := by
-    rw [div_pow, ← pow_mul]
-    field_simp [hΓpos.ne']
+    rw [div_pow, ← pow_mul, mul_div_assoc', div_div, mul_left_comm _ ((q : ℝ) ^ 2), mul_assoc]
   rwa [hconst] at h
 
 end Bounds
