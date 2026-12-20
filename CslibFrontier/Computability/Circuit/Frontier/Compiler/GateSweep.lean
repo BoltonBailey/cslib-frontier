@@ -38,22 +38,22 @@ slice reductions on `Matrix.DisjointBlockRobust` polar matrices
 unconditional theorem families using zero Gaussian measure theory (the post-layout Steiner compiler
 and all five gate-sweep lower-bound families below are original to this library):
 
-1. **Bounded fan-in worst-case (`Ω(log r)`):** For every `r ≥ 2` and `k₀ : ℕ`, dense rectangle-free
+1. **Bounded fan-in worst-case (`Ω(log r)`):** For every `r ≥ 1` and `k₀ : ℕ`, dense rectangle-free
    sets require `c.innerSize > (gateSweepCoefficient r k₀ - ε) n`, where
    `gateSweepCoefficient r k₀ = (k₀ + 2) / (r + 2 ^ k₀ - k₀ - 1)`. Choosing
    `k₀ = ⌊log₂ (r / ⌊log₂ r⌋)⌋` gives `(r - 1) * c.innerSize > (log₂ r - log₂ log₂ r - 1 - ε) n`
-   (`eventually_log_sub_log_log_lt_mul_innerSize`), with concrete rational instances `28 / 9` at
-   `r = 8`, `78 / 17 ≈ 4.5882` at `r = 40`, and `126 / 25 = 5.04` at `r = 64`.
+   for `r ≥ 2` (`eventually_log_sub_log_log_lt_mul_innerSize`), with concrete rational instances
+   `28 / 9` at `r = 8`, `78 / 17 ≈ 4.5882` at `r = 40`, and `126 / 25 = 5.04` at `r = 64`.
 2. **Bounded fan-in average-case:** Below `(gateSweepCoefficient r k₀ - ε) n` inner gates,
-   `agreement (S n) {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b n + exp (-γ n)` for all `r ≥ 2` and
+   `agreement (S n) {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b n + exp (-γ n)` for all `r ≥ 1` and
    `k₀ : ℕ` (`exists_eventually_agreement_le_gateSweep`, `exists_eventually_agreement_le_log`).
 3. **Low-reuse circuits at fan-in two:** Grouping unit-fanout gate trees eliminates unsevered
    fan-out-one gate wires from strict cuts, giving
-   `(k₀ + 2 - ε) n < c.innerSize + (2 ^ k₀ - k₀) * Compiler.multiFanoutSize c` for all `k₀ ≥ 1`
+   `(k₀ + 2 - ε) n < c.innerSize + (2 ^ k₀ - k₀) * Compiler.multiFanoutSize c` for all `k₀ : ℕ`
    both in the worst case (`eventually_lt_innerSize_add_multiFanoutSize`, e.g. `s + 12 g_{≥2} > 6n`
    at `k₀ = 4`) and in the average case (`exists_eventually_agreement_le_multiFanoutSize`).
 4. **Nondeterministic bounded fan-in:** Hiding `k` witness inputs in `Compiler.steinerNetwork`
-   gives `(4 / (r + 1) - ε) n < c.innerSize` uniformly in `k : ℕ` for all `r ≥ 2`
+   gives `(4 / (r + 1) - ε) n < c.innerSize` uniformly in `k : ℕ` for all `r ≥ 1`
    (`eventually_four_div_lt_innerSize_of_nondeterministicDecides`).
 5. **Quadratic-form correlation**
    (`CslibFrontier/Computability/Circuit/Frontier/Compiler/GateSweep/QuadForm.lean`, re-exported
@@ -129,11 +129,7 @@ private theorem card_activeSignal_eq {σ : Signature.{v}} {n m : ℕ} (c : Circu
     [Fintype (Compiler.ActiveSignal c)] :
     Fintype.card (Compiler.ActiveSignal c) =
       {i : Fin n | Compiler.Reach c (.input i)}.ncard + Nat.card (Compiler.InnerGate c) := by
-  classical
-  have := Fintype.ofFinite {i : Fin n // Compiler.Reach c (.input i)}
-  have := Fintype.ofFinite (Compiler.InnerGate c)
-  rw [Fintype.card_congr (Compiler.ActiveSignal.equiv c), Fintype.card_sum,
-    ← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card]
+  rw [← Nat.card_eq_fintype_card, Nat.card_congr (Compiler.ActiveSignal.equiv c), Nat.card_sum]
   exact congrArg (· + Nat.card (Compiler.InnerGate c))
     (Nat.card_coe_set_eq {i : Fin n | Compiler.Reach c (.input i)})
 
@@ -146,16 +142,16 @@ private theorem sum_straddle_le_of_tangent_on {σ : Signature.{v}} {n m : ℕ} (
       (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * n + gs +
         ((k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard +
         (m : ℝ) / (2 : ℝ) ^ k₀ := by
-  have hpos2 : (0 : ℝ) < (2 : ℝ) ^ k₀ := by positivity
   have hcompl :
       ({i : Fin n | Compiler.Reach c (.input i)}.ncard : ℝ) +
         {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard = n := by
     exact_mod_cast (ncard_add_ncard_compl {i : Fin n | Compiler.Reach c (.input i)}).trans
-      (by rw [Nat.card_eq_fintype_card, Fintype.card_fin])
-  have hd_nn : (0 : ℝ) ≤ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard := Nat.cast_nonneg _
+      (Nat.card_fin n)
   have htan := Compiler.sum_straddle_le_tangent (c := c) k₀ S id
   simp only [id_eq] at htan
-  linear_combination htan + div_le_div_of_nonneg_right hsupp hpos2.le + hgs + hd_nn +
+  linear_combination htan +
+    div_le_div_of_nonneg_right hsupp (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ k₀) +
+    hgs + (Nat.cast_nonneg _ : (0 : ℝ) ≤ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard) +
     (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (hcard + hcompl)
 
 /-- Supporting-line bound on `∑_w (1 - 2^{1 - |support w|})` for any circuit of fan-in at most `r`
@@ -171,18 +167,18 @@ private theorem sum_straddle_le_of_tangent {σ : Signature.{v}} {n m r : ℕ} (h
   refine sum_straddle_le_of_tangent_on k₀ c Finset.univ
     (G := Nat.card (Compiler.InnerGate c))
     (B := (r + 1 : ℝ) * Nat.card (Compiler.InnerGate c))
-    (by rw [Finset.card_univ]; exact_mod_cast card_activeSignal_eq c)
+    (by exact_mod_cast Finset.card_univ.trans (card_activeSignal_eq c))
     (by exact_mod_cast Compiler.sum_ncard_support_le_card_innerGate hfan) ?_
-  have hG_le : (Nat.card (Compiler.InnerGate c) : ℝ) ≤ c.innerSize := by
-    exact_mod_cast Compiler.card_innerGate_le (c := c)
-  have hDr_nn : (0 : ℝ) ≤ ((r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1) / (2 : ℝ) ^ k₀ :=
-    div_nonneg (gateSweep_denom_pos hr k₀).le (by positivity)
-  calc (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * Nat.card (Compiler.InnerGate c) +
-          ((r + 1 : ℝ) * Nat.card (Compiler.InnerGate c)) / (2 : ℝ) ^ k₀
-      = (((r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1) / (2 : ℝ) ^ k₀) *
-          Nat.card (Compiler.InnerGate c) := by field_simp; ring
-    _ ≤ (((r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1) / (2 : ℝ) ^ k₀) * c.innerSize :=
-        mul_le_mul_of_nonneg_left hG_le hDr_nn
+  have hG_le : (Nat.card (Compiler.InnerGate c) : ℝ) ≤ c.innerSize :=
+    Nat.cast_le.mpr Compiler.card_innerGate_le
+  have hDr_pos := gateSweep_denom_pos hr k₀
+  have hid : (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * Nat.card (Compiler.InnerGate c) +
+      ((r + 1 : ℝ) * Nat.card (Compiler.InnerGate c)) / (2 : ℝ) ^ k₀ =
+      (((r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1) / (2 : ℝ) ^ k₀) * Nat.card (Compiler.InnerGate c) := by
+    field_simp
+    ring
+  rw [hid]
+  gcongr
 
 /-- Supporting-line bound on non-unit active signals at fan-in two. -/
 private theorem sum_nonUnit_straddle_le_of_tangent {σ : Signature.{v}} {n m : ℕ} (k₀ : ℕ)
@@ -194,40 +190,35 @@ private theorem sum_nonUnit_straddle_le_of_tangent {σ : Signature.{v}} {n m : �
       ((c.innerSize : ℝ) + ((2 : ℝ) ^ k₀ - k₀) * Compiler.multiFanoutSize c) / (2 : ℝ) ^ k₀ +
       ((k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard +
       (m : ℝ) / (2 : ℝ) ^ k₀ := by
-  have hcard_unit : (Finset.univ.filter (Compiler.IsUnitGateSignal c)).card =
-      {g : Compiler.InnerGate c | g ∉ Compiler.multiFanoutGates c}.ncard := by
-    let emb : Compiler.InnerGate c ↪ Compiler.ActiveSignal c :=
-      ⟨Compiler.ActiveSignal.gate, fun _ _ h => Compiler.ActiveSignal.gate.inj h⟩
-    have himg : emb '' {g : Compiler.InnerGate c | g ∉ Compiler.multiFanoutGates c} =
-        (Finset.univ.filter (Compiler.IsUnitGateSignal c) : Set (Compiler.ActiveSignal c)) := by
-      ext w
-      simp only [mem_image, mem_ofPred_eq, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ,
-        true_and, emb, Compiler.multiFanoutGates]
-      refine ⟨?_, fun hw => ?_⟩
-      · rintro ⟨g, hg, rfl⟩
-        have hp := Compiler.fanout_pos ((.gate g : Compiler.ActiveSignal c).toSignal)
-        change Compiler.fanout c ((.gate g : Compiler.ActiveSignal c).toSignal) = 1
-        omega
-      · cases w with
-        | input _ _ => exact absurd hw id
-        | gate g =>
-          change Compiler.fanout c ((.gate g : Compiler.ActiveSignal c).toSignal) = 1 at hw
-          exact ⟨g, by omega, rfl⟩
-    rw [← ncard_coe_finset, ← himg, ncard_image_of_injective _ emb.injective]
-  have hG_split : {g : Compiler.InnerGate c | g ∉ Compiler.multiFanoutGates c}.ncard +
-      Compiler.multiFanoutSize c = Nat.card (Compiler.InnerGate c) :=
-    (add_comm _ _).trans (ncard_add_ncard_compl (Compiler.multiFanoutGates c))
-  have htot := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-    (Compiler.IsUnitGateSignal c)
-  rw [Finset.card_univ, card_activeSignal_eq c, hcard_unit] at htot
+  have hcard_nonUnit : (Finset.univ.filter fun w => ¬ Compiler.IsUnitGateSignal c w).card =
+      {i : Fin n | Compiler.Reach c (.input i)}.ncard + Compiler.multiFanoutSize c := by
+    rw [← ncard_coe_finset, Compiler.multiFanoutSize, ← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq,
+      ← Nat.card_coe_set_eq, ← Nat.card_sum]
+    have hiff (g : Compiler.InnerGate c) :
+        ¬ Compiler.IsUnitGateSignal c (.gate g) ↔ g ∈ Compiler.multiFanoutGates c := by
+      have := Compiler.fanout_pos ((.gate g : Compiler.ActiveSignal c).toSignal)
+      change ¬ Compiler.fanout c _ = 1 ↔ 2 ≤ Compiler.fanout c _
+      omega
+    refine Nat.card_congr
+      { toFun
+          | ⟨.input i hi, _⟩ => .inl ⟨i, hi⟩
+          | ⟨.gate g, hg⟩ => .inr ⟨g, (hiff g).mp (Finset.mem_filter.mp (Finset.mem_coe.mp hg)).2⟩
+        invFun
+          | .inl ⟨i, hi⟩ => ⟨.input i hi, Finset.mem_coe.mpr (Finset.mem_filter.mpr
+              ⟨Finset.mem_univ _, not_false⟩)⟩
+          | .inr ⟨g, hg⟩ => ⟨.gate g, Finset.mem_coe.mpr (Finset.mem_filter.mpr
+              ⟨Finset.mem_univ _, (hiff g).mpr hg⟩)⟩
+        left_inv := by rintro ⟨_ | _, _⟩ <;> rfl
+        right_inv := by rintro (⟨_, _⟩ | ⟨_, _⟩) <;> rfl }
   refine sum_straddle_le_of_tangent_on k₀ c _
     (G := Compiler.multiFanoutSize c)
     (B := (c.innerSize : ℝ) + 2 * Compiler.multiFanoutSize c)
-    (by exact_mod_cast (show (Finset.univ.filter fun w => ¬ Compiler.IsUnitGateSignal c w).card =
-      {i : Fin n | Compiler.Reach c (.input i)}.ncard + Compiler.multiFanoutSize c by omega))
+    (by exact_mod_cast hcard_nonUnit)
     (by exact_mod_cast ((Compiler.sum_ncard_support_nonUnit_le hfan).trans
       (Nat.add_le_add_right (Nat.add_le_add_right (Compiler.card_innerGate_le (c := c)) _) m)))
-    (le_of_eq (by field_simp; ring))
+    (le_of_eq (by
+      field_simp
+      ring))
 
 /-! ### Single-circuit Steiner demand and agreement lemmas -/
 
@@ -254,16 +245,16 @@ private theorem logb_ncard_le_of_steinerGraph {U : Type u} [Finite U] [Nontrivia
   have hd : N.MaxDegreeLE (2 * (r + 1)) := hg ▸ Compiler.maxDegreeLE_steinerGraph hfan
   have hdem := N.logb_ncard_accepted_le (hacc ▸ hfree) (hacc ▸ hbig) π hw hd hm
   rw [hacc] at hdem
-  exact hdem.trans_eq (by push_cast; ring)
+  exact hdem.trans_eq (by cast_linarith)
 
 variable {U : Type u} [Finite U] [Nontrivial U] {σ : Signature.{v}} {n : ℕ}
   (I : Interpretation σ U) (Acc : Set U) (c : Circuit σ n 1)
 
-/-- **Steiner frontier demand.** For a circuit `c` of fan-in at most `r ≥ 2` deciding a large
+/-- **Steiner frontier demand.** For a circuit `c` of fan-in at most `r ≥ 1` deciding a large
 `K`-rectangle-free set `S ⊆ U^n`, every layout `π` of `Compiler.Node c` satisfies
 `log_q |S| ≤ signalWidth c π + (3 r + 2) + 3 log_q K + log_q (|Node c| + 1)`, while unread inputs
 satisfy `q ^ |unread| < K`. -/
-theorem logb_ncard_le_signalWidth {r K : ℕ} {S : Set (Fin n → U)} (hr : 2 ≤ r)
+theorem logb_ncard_le_signalWidth {r K : ℕ} {S : Set (Fin n → U)} (hr : 1 ≤ r)
     (hfan : c.FanInAtMost r) (hdec : c.Decides I Acc S) (hfree : RectangleFree S K)
     (hbig : Nat.card U * K ^ 2 ≤ S.ncard) (π : Layout (Compiler.Node c)) :
     Real.logb (Nat.card U) S.ncard ≤
@@ -275,7 +266,7 @@ theorem logb_ncard_le_signalWidth {r K : ℕ} {S : Set (Fin n → U)} (hr : 2 �
   have hunread := hfree.pow_ncard_compl_lt (hacc ▸ N.dependsOn_read) hbig
   rw [congrArg compl Compiler.read_steinerNetwork] at hunread
   exact ⟨logb_ncard_le_of_steinerGraph Compiler.steinerNetwork_toMultigraph hfan
-    (fun u => (Compiler.ncard_readAt_steinerNetwork_le hfan u).trans_eq (max_eq_left (by omega)))
+    (fun u => (Compiler.ncard_readAt_steinerNetwork_le hfan u).trans_eq (max_eq_left hr))
     hacc hfree hbig, hunread⟩
 
 /-- **Agreement when many inputs are unreachable.** -/
@@ -288,7 +279,7 @@ theorem agreement_le_of_not_reach {S : Set (Fin n → U)} {K : ℕ} {b : ℝ}
     ((congrArg compl (Compiler.read_network I fun _ => Acc)).symm ▸ hu)
 
 /-- **Agreement along a Steiner node layout.** -/
-theorem agreement_le_of_signalWidth {S : Set (Fin n → U)} {K r : ℕ} {b : ℝ} (hr : 2 ≤ r)
+theorem agreement_le_of_signalWidth {S : Set (Fin n → U)} {K r : ℕ} {b : ℝ} (hr : 1 ≤ r)
     (hS : RectangleBias S K b) (hb : 0 ≤ b) (hfan : c.FanInAtMost r)
     (hu : Nat.card U ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard < K)
     (π : Layout (Compiler.Node c)) :
@@ -305,33 +296,30 @@ theorem agreement_le_of_signalWidth {S : Set (Fin n → U)} {K r : ℕ} {b : ℝ
       (w := w) (d := 2 * (r + 1)) (m := r)
       (by rw [Compiler.steinerNetwork_toMultigraph, Compiler.width_steinerGraph_eq])
       (Compiler.steinerNetwork_toMultigraph ▸ Compiler.maxDegreeLE_steinerGraph hfan)
-      (fun u => (Compiler.ncard_readAt_steinerNetwork_le hfan u).trans_eq (max_eq_left (by omega)))
+      (fun u => (Compiler.ncard_readAt_steinerNetwork_le hfan u).trans_eq (max_eq_left hr))
   have hread (A : Set U) : (Compiler.steinerNetwork c I (fun _ => A) π).readᶜ =
       {i : Fin n | ¬ Compiler.Reach c (.input i)} :=
     congrArg compl Compiler.read_steinerNetwork
-  have hdeg_eq : w + 2 * (r + 1) + r = w + 3 * r + 2 := by omega
   have h₁ := bound Acc
   have h₂ := bound Accᶜ
-  rw [Compiler.accepted_steinerNetwork_single, hread, hdeg_eq] at h₁ h₂
+  rw [Compiler.accepted_steinerNetwork_single, hread, show w + 2 * (r + 1) + r = w + 3 * r + 2 by
+    omega] at h₁ h₂
   have h := agreement_le h₁ h₂
   have hres :
       (K - 1) ^ 2 * (V * q ^ (w + 3 * r + 2) +
           q ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard) ≤
         K ^ 3 * (V + 1) * q ^ (w + 3 * r + 2) := by
     have hq1 : 1 ≤ q ^ (w + 3 * r + 2) := Nat.one_le_pow _ _ Nat.card_pos
-    have hK_pos : 0 < K := lt_of_le_of_lt (Nat.zero_le _) hu
     calc _ ≤ K ^ 2 * (V * K * q ^ (w + 3 * r + 2) + K * q ^ (w + 3 * r + 2)) := by
           gcongr
-          · omega
-          · exact Nat.le_mul_of_pos_right _ hK_pos
+          · exact Nat.sub_le K 1
+          · exact Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt hu)
           · exact hu.le.trans (Nat.le_mul_of_pos_right _ hq1)
       _ = K ^ 3 * (V + 1) * q ^ (w + 3 * r + 2) := by ring
-  have hcard : (Nat.card (Fin n → U) : ℝ) = (q : ℝ) ^ n := by simp [q, Nat.card_fun]
-  rw [hcard] at h
+  rw [show (Nat.card (Fin n → U) : ℝ) = (q : ℝ) ^ n by simp [q, Nat.card_fun]] at h
   refine h.trans ?_
-  rw [← two_mul, mul_div_mul_left _ _ two_ne_zero]
-  linarith [div_le_div_of_nonneg_right ((Nat.cast_le (α := ℝ)).mpr hres)
-    (pow_nonneg (Nat.cast_nonneg q) n)]
+  rw [← two_mul, mul_div_mul_left _ _ two_ne_zero, add_div, mul_div_cancel_left₀ _ two_ne_zero]
+  gcongr
 
 end SingleCircuit
 
@@ -382,43 +370,44 @@ private theorem eventually_signalWidth_err_le {U : Type u} [Finite U] [Nontrivia
         ((r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)))) hη,
     eventually_ge_atTop 1, eventually_const_le_mul C_const hη] with n hnK hnlogV hn_sqrt hn1 hnC
   refine ⟨hn1, hnK, hnC, fun c hs_L₀ => ?_⟩
-  have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   let V := Nat.card (Compiler.Node c)
   have hnode_le : (V : ℝ) ≤ L₀ * n + 1 := by cast_linarith [Compiler.card_node_le c]
   have hnode_mul : (V : ℝ) ≤ (L₀ + 1) * n := by cast_linarith
   refine ⟨?_, ?_, ?_⟩
-  · rw [div_le_iff₀ (by positivity : (0 : ℝ) < M)]
-    nlinarith [mul_le_mul_of_nonneg_left hnode_mul (by positivity : (0 : ℝ) ≤ r + 1),
-      mul_le_mul_of_nonneg_right hM_lb hn0]
+  · rw [div_le_iff₀ (by positivity)]
+    cast_nlinarith
   · have hMRV : (M * R * V : ℝ) ≤ (((M * R : ℕ) : ℝ) * (L₀ + 1)) * n := by
-      cast_nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) M) (Nat.cast_nonneg (α := ℝ) R)]
+      have hMR : (0 : ℝ) ≤ (M : ℝ) * R := by positivity
+      cast_nlinarith
     calc (r + 1 : ℝ) * √((M * R * V : ℝ))
         ≤ (r + 1 : ℝ) * √((((M * R : ℕ) : ℝ) * (L₀ + 1)) * n) := by gcongr
       _ = (r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)) * √n := by
           rw [Real.sqrt_mul (by positivity), mul_assoc]
       _ ≤ η * n := hn_sqrt
   · calc Real.logb q (V + 1)
-        ≤ (4 + 1 / Real.log 2) * Real.log (V + 1) :=
-          logb_le_mul_log hq2 (by linarith [Nat.cast_nonneg (α := ℝ) V])
+        ≤ (4 + 1 / Real.log 2) * Real.log (V + 1) := logb_le_mul_log hq2 (by simp)
       _ ≤ (4 + 1 / Real.log 2) * Real.log (L₀ * n + 2) :=
           mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) (by linarith)) (by positivity)
       _ ≤ η * n := hnlogV
 
-private theorem supply_base_le {b n δ a p W C_deg L_K L_V S_str gs U_un E : ℝ}
+private theorem supply_base_le {b n δ a p W C_deg L_K L_V S_str gs U_un e₁ e₂ e₃ : ℝ}
     (hb : 1 < b)
-    (hπ : W ≤ S_str + E)
+    (hπ : W ≤ S_str + (e₁ + e₂ + e₃))
     (hstr : S_str ≤ (1 - a) * n + gs + a * U_un + p)
     (hgs : gs ≤ a * n - δ * n)
     (hd : a * U_un ≤ a * L_K)
-    (hE : E ≤ 3 * (((b - 1) / (6 * b) * δ) * n))
+    (he₁ : e₁ ≤ ((b - 1) / (6 * b) * δ) * n)
+    (he₂ : e₂ ≤ ((b - 1) / (6 * b) * δ) * n)
+    (he₃ : e₃ ≤ ((b - 1) / (6 * b) * δ) * n)
     (hK : (3 + a) * L_K ≤ ((b - 1) / (6 * b) * δ) * n)
     (hV : L_V ≤ ((b - 1) / (6 * b) * δ) * n)
     (hc : C_deg + p ≤ ((b - 1) / (6 * b) * δ) * n) :
     W + C_deg + 3 * L_K + L_V ≤ (1 - δ / b) * n := by
   have hb0 : b ≠ 0 := by linarith
-  have hid : ((1 - a) * n + (a * n - δ * n) + a * L_K + p + E) + C_deg + 3 * L_K + L_V =
+  have hid :
+      ((1 - a) * n + (a * n - δ * n) + a * L_K + p + (e₁ + e₂ + e₃)) + C_deg + 3 * L_K + L_V =
       (1 - δ / b) * n +
-        (E + (3 + a) * L_K + L_V + (C_deg + p) - 6 * (((b - 1) / (6 * b) * δ) * n)) := by
+        (e₁ + e₂ + e₃ + (3 + a) * L_K + L_V + (C_deg + p) - 6 * (((b - 1) / (6 * b) * δ) * n)) := by
     field_simp
     ring
   linarith
@@ -432,7 +421,7 @@ private theorem contra_of_logb_base {b n δ L_S B : ℝ} (hb : 1 < b) (hδn : 0 
   linarith
 
 private theorem eventually_not_decides_of_signalWidth_supply {U : Type u}
-    [Finite U] [Nontrivial U] {r : ℕ} (hr : 2 ≤ r) {b δ : ℝ} (hb : 1 < b) (hδ : 0 < δ)
+    [Finite U] [Nontrivial U] {r : ℕ} (hr : 1 ≤ r) {b δ : ℝ} (hb : 1 < b) (hδ : 0 < δ)
     {P : ∀ {n : ℕ} {σ : Signature.{v}}, Circuit σ n 1 → Prop}
     {S : ∀ n, Set (Fin n → U)} {K : ℕ → ℕ}
     (hSK : DenseRectangleFree S K)
@@ -463,7 +452,7 @@ private theorem eventually_not_decides_of_signalWidth_supply {U : Type u}
 unreachable inputs, some node layout `π` has total Steiner log-supply at most `(1 - δ / 4) * n`
 where `δ = (r + 2 ^ k₀ - k₀ - 1) * ε / 2 ^ k₀`. -/
 private theorem eventually_exists_layout_signalWidth_le_gateSweep {U : Type u}
-    [Finite U] [Nontrivial U] {r : ℕ} (hr : 2 ≤ r) (k₀ : ℕ) {K_fn : ℕ → ℕ}
+    [Finite U] [Nontrivial U] {r : ℕ} (hr : 1 ≤ r) (k₀ : ℕ) {K_fn : ℕ → ℕ}
     (hlogK : (fun n => Real.logb (Nat.card U) (K_fn n)) =o[atTop] fun n => (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     let δ := ((r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1) * ε / (2 : ℝ) ^ k₀
@@ -478,15 +467,15 @@ private theorem eventually_exists_layout_signalWidth_le_gateSweep {U : Type u}
             (1 - δ / 4) * n := by
   intro δ
   set D_r : ℝ := (r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1
-  have hDr_pos : 0 < D_r := gateSweep_denom_pos (by omega) k₀
+  have hDr_pos : 0 < D_r := gateSweep_denom_pos hr k₀
   set L₀ := gateSweepCoefficient r k₀
-  have hL₀_pos : 0 < L₀ := gateSweepCoefficient_pos (by omega) k₀
+  have hL₀_pos : 0 < L₀ := gateSweepCoefficient_pos hr k₀
   have hDr_L₀ : (D_r / (2 : ℝ) ^ k₀) * L₀ = (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀ := by
     change (D_r / (2 : ℝ) ^ k₀) * ((k₀ + 2 : ℝ) / D_r) = _
     field_simp [hDr_pos.ne']
-  have hδ : 0 < δ := by dsimp only [δ]; positivity
+  have hδ : 0 < δ := div_pos (mul_pos hDr_pos hε) (by positivity)
   set η : ℝ := ((4 : ℝ) - 1) / (6 * 4) * δ
-  have hη : 0 < η := by dsimp only [η]; positivity
+  have hη : 0 < η := mul_pos (by norm_num) hδ
   obtain ⟨M, hM1, herr⟩ := eventually_signalWidth_err_le.{u, v} r 1
     (a := (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) (C_const := ((3 * r + 2 : ℕ) : ℝ) + 1 / (2 : ℝ) ^ k₀)
     hL₀_pos.le hη hlogK
@@ -495,23 +484,22 @@ private theorem eventually_exists_layout_signalWidth_le_gateSweep {U : Type u}
   have := Fintype.ofFinite (Compiler.ActiveSignal c)
   obtain ⟨π, hπ⟩ := Compiler.exists_layout_signalWidth_le c hfan hM1
   refine ⟨π, ?_⟩
-  have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  obtain ⟨hM_term, hsqrt_term, hlogV_err⟩ :=
-    hcerr c (by have := mul_nonneg hε.le hn0; linarith)
+  obtain ⟨hM_term, hsqrt_term, hlogV_err⟩ := hcerr c (by nlinarith)
   simp only [Nat.cast_one, mul_one] at hsqrt_term
-  have hstr := sum_straddle_le_of_tangent (by omega : 1 ≤ r) k₀ c hfan
+  have hstr := sum_straddle_le_of_tangent hr k₀ c hfan
   rw [Nat.cast_one] at hstr
   have hs_term :
       (D_r / (2 : ℝ) ^ k₀) * c.innerSize ≤
         ((k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * n - δ * n := by
     have h1 := mul_le_mul_of_nonneg_left hsize (by positivity : (0 : ℝ) ≤ D_r / (2 : ℝ) ^ k₀)
     have hexp : (D_r / (2 : ℝ) ^ k₀) * ((L₀ - ε) * n) =
-        ((D_r / (2 : ℝ) ^ k₀) * L₀) * n - δ * n := by dsimp only [δ, D_r]; ring
+        ((D_r / (2 : ℝ) ^ k₀) * L₀) * n - δ * n := by
+      dsimp only [δ, D_r]
+      ring
     rwa [hexp, hDr_L₀] at h1
-  have hη_nn : 0 ≤ η * n := by positivity
-  exact supply_base_le (b := 4) (by norm_num) (hπ.trans_eq (add_assoc _ _ _)) hstr hs_term
+  exact supply_base_le (b := 4) (e₃ := 0) (by norm_num) (by linarith) hstr hs_term
     (mul_le_mul_of_nonneg_left (ncard_not_reach_le_logb hunread) (by positivity))
-    (by dsimp only [η] at hM_term hsqrt_term hη_nn ⊢; linarith) hK_err hlogV_err hconst_err
+    hM_term hsqrt_term (by positivity) hK_err hlogV_err hconst_err
 
 /-! ### Family 1: Bounded-fan-in worst-case lower bounds (`Ω(log r)`) -/
 
@@ -519,15 +507,15 @@ section Family1
 
 variable {U : Type u} [Finite U] [Nontrivial U] {S : ∀ n, Set (Fin n → U)} {K : ℕ → ℕ}
 
-/-- **Family 1 — Hyperedge gate-sweep lower bound for fan-in at most `r`.** For every `r ≥ 2`,
+/-- **Family 1 — Hyperedge gate-sweep lower bound for fan-in at most `r`.** For every `r ≥ 1`,
 `k₀ : ℕ`, and `ε > 0`, circuits of fan-in at most `r` deciding dense rectangle-free sets `S_n` have
 `c.innerSize > (gateSweepCoefficient r k₀ - ε) n` for all large `n`. -/
-theorem eventually_gateSweep_lt_innerSize {r : ℕ} (hr : 2 ≤ r) (k₀ : ℕ)
+theorem eventually_gateSweep_lt_innerSize {r : ℕ} (hr : 1 ≤ r) (k₀ : ℕ)
     (hSK : DenseRectangleFree S K) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ U) (Acc : Set U)
       (c : Circuit σ n 1), c.FanInAtMost r → c.Decides I Acc (S n) →
         (gateSweepCoefficient r k₀ - ε) * n < c.innerSize := by
-  have hDr_pos : (0 : ℝ) < (r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1 := gateSweep_denom_pos (by omega) k₀
+  have hDr_pos : (0 : ℝ) < (r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1 := gateSweep_denom_pos hr k₀
   filter_upwards [eventually_not_decides_of_signalWidth_supply.{u, v} hr (b := 4) (by norm_num)
     (by positivity) hSK (eventually_exists_layout_signalWidth_le_gateSweep.{u, v} hr k₀
       (hSK.isLittleO_log.logb (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
@@ -545,7 +533,7 @@ theorem eventually_gateSweep_lt_mul_innerSize {r : ℕ} (hr : 2 ≤ r) (k₀ : �
       (c : Circuit σ n 1), c.FanInAtMost r → c.Decides I Acc (S n) →
         ((r - 1 : ℝ) * gateSweepCoefficient r k₀ - ε) * n < (r - 1) * c.innerSize := by
   have hr1_pos : (0 : ℝ) < (r : ℝ) - 1 := sub_pos.mpr (by exact_mod_cast hr)
-  filter_upwards [eventually_gateSweep_lt_innerSize.{u, v} hr k₀ hSK
+  filter_upwards [eventually_gateSweep_lt_innerSize.{u, v} (one_le_two.trans hr) k₀ hSK
     (ε := ε / (r - 1 : ℝ)) (div_pos hε hr1_pos)] with n hn σ I Acc c hfan hdec
   exact scale_lower_bound hr1_pos (hn σ I Acc c hfan hdec)
 
@@ -608,7 +596,7 @@ end Family1
 
 private theorem agreement_le_of_not_reach_exp {U : Type u} [Finite U] [Nontrivial U]
     {σ : Signature.{v}} (I : Interpretation σ U) (Acc : Set U) {n K : ℕ} (c : Circuit σ n 1)
-    {S : Set (Fin n → U)} {b μ : ℝ} (hS : RectangleBias S K b) (hb : 0 ≤ b) (hK2 : 2 ≤ K)
+    {S : Set (Fin n → U)} {b μ : ℝ} (hS : RectangleBias S K b) (hb : 0 ≤ b) (hK : 1 ≤ K)
     (hsmall : 1 + 2 * Real.logb (Nat.card U) K ≤ (1 - 1 / 2) * n) (hμ : μ ≤ 1 / 2)
     (hu : K ≤ Nat.card U ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard) :
     agreement S {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b + Real.exp (-((μ * Real.log 2) * n)) := by
@@ -619,14 +607,13 @@ private theorem agreement_le_of_not_reach_exp {U : Type u} [Finite U] [Nontrivia
   have hlog : Real.logb q ((q * K ^ 2 : ℕ) : ℝ) ≤ (1 - 1 / 2) * n := by
     push_cast
     rwa [Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_self_eq_one hq]
-  have hmono : Real.exp (-((1 / 2 : ℝ) * Real.log 2 * n)) ≤ Real.exp (-(μ * Real.log 2 * n)) :=
-    Real.exp_le_exp.mpr (by
-      nlinarith [mul_nonneg (Real.log_nonneg one_le_two) (Nat.cast_nonneg (α := ℝ) n)])
-  linarith [agreement_le_of_not_reach I Acc c hS hb (one_le_two.trans hK2) hu,
+  have hmono : Real.exp (-((1 / 2 : ℝ) * Real.log 2 * n)) ≤ Real.exp (-(μ * Real.log 2 * n)) := by
+    gcongr
+  linarith [agreement_le_of_not_reach I Acc c hS hb hK hu,
     div_pow_le_exp hq2 (by positivity) (by norm_num) hlog]
 
 private theorem eventually_agreement_le_of_signalWidth_supply {U : Type u}
-    [Finite U] [Nontrivial U] {r : ℕ} (hr : 2 ≤ r) {μ₀ : ℝ} (hμ₀ : 0 < μ₀)
+    [Finite U] [Nontrivial U] {r : ℕ} (hr : 1 ≤ r) {μ₀ : ℝ} (hμ₀ : 0 < μ₀)
     {P : ∀ {n : ℕ} {σ : Signature.{v}}, Circuit σ n 1 → Prop}
     {S : ∀ n, Set (Fin n → U)} {K : ℕ → ℕ} {b : ℕ → ℝ}
     (hbias : ∀ᶠ n in atTop, RectangleBias (S n) (K n) (b n))
@@ -657,32 +644,30 @@ private theorem eventually_agreement_le_of_signalWidth_supply {U : Type u}
   have hb : 0 ≤ b n := hS.nonneg <| by
     simpa [Nat.card_eq_fintype_card] using le_pow_half_of_logb hq1 (by omega) hsmalln
   by_cases hu : K' n ≤ q ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard
-  · exact agreement_le_of_not_reach_exp I Acc c hS hb hK2 hsmalln (min_le_right _ _) hu
+  · exact agreement_le_of_not_reach_exp I Acc c hS hb (by omega) hsmalln (min_le_right _ _) hu
   · push Not at hu
     have hmono : Real.exp (-(μ₀ * Real.log 2 * n)) ≤
-        Real.exp (-(min μ₀ (1 / 2) * Real.log 2 * n)) :=
-      Real.exp_le_exp.mpr (by
-        nlinarith [min_le_left μ₀ (1 / 2),
-          mul_nonneg (Real.log_nonneg one_le_two) (Nat.cast_nonneg (α := ℝ) n)])
+        Real.exp (-(min μ₀ (1 / 2) * Real.log 2 * n)) := by
+      gcongr
+      exact min_le_left _ _
     obtain ⟨π, hB⟩ := hsup σ c hfan hPc hu
     have hlog_res :
         Real.logb q ((K' n ^ 3 * (Nat.card (Compiler.Node c) + 1) *
             q ^ (Compiler.signalWidth c π + 3 * r + 2) : ℕ) : ℝ) ≤ (1 - μ₀) * n := by
-      rw [logb_residual_nat hq1 (by omega),
-        show ((Compiler.signalWidth c π + 3 * r + 2 : ℕ) : ℝ) =
-          Compiler.signalWidth c π + ((3 * r + 2 : ℕ) : ℝ) by push_cast; ring]
-      exact hB
+      rw [logb_residual_nat hq1 (by omega)]
+      dsimp only [q, K']
+      cast_linarith
     have hq0 : 0 < q := Nat.card_pos
     linarith [agreement_le_of_signalWidth I Acc c hr hS hb hfan hu π,
       div_pow_le_exp hq2 (by positivity) hμ₀.le hlog_res]
 
 section Family2
 
-/-- **Family 2 — Hyperedge gate-sweep average-case bound.** For every `r ≥ 2`, `k₀ : ℕ`, and
+/-- **Family 2 — Hyperedge gate-sweep average-case bound.** For every `r ≥ 1`, `k₀ : ℕ`, and
 `ε > 0`, there is `γ > 0` (uniform over the alphabet `U` and problem family) such that below
 `(gateSweepCoefficient r k₀ - ε) n` inner gates, every circuit of fan-in at most `r` agrees with a
 `RectangleBias` set on at most `1 / 2 + b n + exp (-γ n)` of inputs. -/
-theorem exists_eventually_agreement_le_gateSweep {r : ℕ} (hr : 2 ≤ r) (k₀ : ℕ)
+theorem exists_eventually_agreement_le_gateSweep {r : ℕ} (hr : 1 ≤ r) (k₀ : ℕ)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ γ : ℝ, 0 < γ ∧ ∀ (U : Type u) [Finite U] [Nontrivial U] (S : ∀ n, Set (Fin n → U))
       (K : ℕ → ℕ) (b : ℕ → ℝ), (∀ᶠ n in atTop, RectangleBias (S n) (K n) (b n)) →
@@ -692,7 +677,7 @@ theorem exists_eventually_agreement_le_gateSweep {r : ℕ} (hr : 2 ≤ r) (k₀ 
           (c.innerSize : ℝ) ≤ (gateSweepCoefficient r k₀ - ε) * n →
           agreement (S n) {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b n + Real.exp (-(γ * n)) := by
   set δ := ((r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1) * ε / (2 : ℝ) ^ k₀
-  have hδ : 0 < δ := div_pos (mul_pos (gateSweep_denom_pos (by omega) k₀) hε) (pow_pos two_pos k₀)
+  have hδ : 0 < δ := div_pos (mul_pos (gateSweep_denom_pos hr k₀) hε) (pow_pos two_pos k₀)
   have hμ : 0 < min (δ / 4) (1 / 2) := lt_min (by positivity) one_half_pos
   refine ⟨min (δ / 4) (1 / 2) * Real.log 2, by positivity, fun U _ _ S K b hbias hK => ?_⟩
   exact eventually_agreement_le_of_signalWidth_supply.{u, v} hr (by positivity) hbias hK
@@ -713,7 +698,7 @@ theorem exists_eventually_agreement_le_log {r : ℕ} (hr : 2 ≤ r) {ε : ℝ} (
           agreement (S n) {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b n + Real.exp (-(γ * n)) := by
   obtain ⟨k₀, hk₀⟩ := exists_log_sub_log_log_le_mul_gateSweepCoefficient hr
   have hr1_pos : (0 : ℝ) < (r : ℝ) - 1 := sub_pos.mpr (by exact_mod_cast hr)
-  obtain ⟨γ, hγ, H⟩ := exists_eventually_agreement_le_gateSweep.{u, v} hr k₀
+  obtain ⟨γ, hγ, H⟩ := exists_eventually_agreement_le_gateSweep.{u, v} (one_le_two.trans hr) k₀
     (ε := ε / (r - 1 : ℝ)) (div_pos hε hr1_pos)
   refine ⟨γ, hγ, fun U _ _ S K b hbias hK => ?_⟩
   filter_upwards [H U S K b hbias hK] with n hn σ I Acc c hfan hsize
@@ -732,7 +717,7 @@ under `(c.innerSize : ℝ) + (2 ^ k₀ - k₀) * multiFanoutSize c ≤ (k₀ + 2
 `K_fn n` assignments to unreachable inputs, some node layout `π` has total Steiner log-supply at
 most `(1 - δ / 5) * n` where `δ = ε / 2 ^ k₀`. -/
 private theorem eventually_exists_layout_signalWidth_le_multiFanoutSize {U : Type u}
-    [Finite U] [Nontrivial U] {k₀ : ℕ} (hk₀ : 1 ≤ k₀) {K_fn : ℕ → ℕ}
+    [Finite U] [Nontrivial U] (k₀ : ℕ) {K_fn : ℕ → ℕ}
     (hlogK : (fun n => Real.logb (Nat.card U) (K_fn n)) =o[atTop] fun n => (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     let δ := ε / (2 : ℝ) ^ k₀
@@ -747,10 +732,9 @@ private theorem eventually_exists_layout_signalWidth_le_multiFanoutSize {U : Typ
           Real.logb (Nat.card U) (Nat.card (Compiler.Node c) + 1) ≤
             (1 - δ / 5) * n := by
   intro δ
-  have _ := hk₀
-  have hδ : 0 < δ := by dsimp only [δ]; positivity
+  have hδ : 0 < δ := div_pos hε (by positivity)
   set η : ℝ := ((5 : ℝ) - 1) / (6 * 5) * δ
-  have hη : 0 < η := by dsimp only [η]; positivity
+  have hη : 0 < η := mul_pos (by norm_num) hδ
   obtain ⟨B, hB_lb⟩ := (eventually_const_le_mul (k₀ + 3 : ℝ) (mul_pos two_pos hη)).exists
   obtain ⟨M, hM1, herr⟩ := eventually_signalWidth_err_le.{u, v} 2 (2 * B + 1)
     (L₀ := k₀ + 2) (a := (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀)
@@ -760,34 +744,33 @@ private theorem eventually_exists_layout_signalWidth_le_multiFanoutSize {U : Typ
   have := Fintype.ofFinite (Compiler.ActiveSignal c)
   obtain ⟨π, hπ⟩ := Compiler.exists_layout_signalWidth_reuse_le c hfan B hM1
   refine ⟨π, ?_⟩
-  have hn0 : (0 : ℝ) ≤ n := by positivity
   have hs_le : (c.innerSize : ℝ) ≤ (k₀ + 2 : ℝ) * n := by
     have hr0 : (0 : ℝ) ≤ (2 : ℝ) ^ k₀ - k₀ := by
       cast_linarith [Nat.succ_le_of_lt k₀.lt_two_pow_self]
-    linarith [mul_nonneg hr0 (Nat.cast_nonneg (Compiler.multiFanoutSize c)), mul_nonneg hε.le hn0]
+    cast_nlinarith
   obtain ⟨hM_term, hsqrt_term, hlogV_err⟩ := hcerr c hs_le
   simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]
     at hM_term hsqrt_term
   have hB_term : (Nat.card (Compiler.Node c) : ℝ) / (2 * (B + 1)) ≤ η * n := by
     rw [div_le_iff₀ (by positivity)]
-    cast_nlinarith [Compiler.card_node_le c, mul_le_mul_of_nonneg_right hB_lb hn0]
+    cast_nlinarith [Compiler.card_node_le c]
   have hstr := sum_nonUnit_straddle_le_of_tangent k₀ c hfan
   rw [Nat.cast_one] at hstr
   have hs_term :
       ((c.innerSize : ℝ) + ((2 : ℝ) ^ k₀ - k₀) * Compiler.multiFanoutSize c) / (2 : ℝ) ^ k₀ ≤
         ((k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * n - δ * n :=
-    (div_le_div_of_nonneg_right hsize (pow_nonneg zero_le_two k₀)).trans_eq
-      (by dsimp only [δ]; ring)
-  exact supply_base_le (b := 5) (by norm_num)
-    ((hπ.trans_eq (add_assoc _ _ _)).trans_eq (add_assoc _ _ _)) hstr hs_term
+    (div_le_div_of_nonneg_right hsize (by positivity)).trans_eq (by
+      dsimp only [δ]
+      ring)
+  exact supply_base_le (b := 5) (by norm_num) (by linarith) hstr hs_term
     (mul_le_mul_of_nonneg_left (ncard_not_reach_le_logb hunread) (by positivity))
-    (by dsimp only [η] at hB_term hM_term hsqrt_term ⊢; linarith) hK_err hlogV_err hconst_err
+    hB_term hM_term hsqrt_term hK_err hlogV_err hconst_err
 
-/-- **Family 3 (worst-case) — Low-reuse lower bound at fan-in two.** For every `k₀ ≥ 1` and
+/-- **Family 3 (worst-case) — Low-reuse lower bound at fan-in two.** For every `k₀ : ℕ` and
 `ε > 0`, circuits of fan-in at most two deciding dense rectangle-free sets `S_n ⊆ U^n` satisfy
 `c.innerSize + (2 ^ k₀ - k₀) * Compiler.multiFanoutSize c > (k₀ + 2 - ε) n` for all large `n`. -/
 theorem eventually_lt_innerSize_add_multiFanoutSize {U : Type u} [Finite U] [Nontrivial U]
-    {S : ∀ n, Set (Fin n → U)} {K : ℕ → ℕ} {k₀ : ℕ} (hk₀ : 1 ≤ k₀)
+    {S : ∀ n, Set (Fin n → U)} {K : ℕ → ℕ} (k₀ : ℕ)
     (hSK : DenseRectangleFree S K) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ U) (Acc : Set U)
       (c : Circuit σ n 1), c.FanInAtMost 2 → c.Decides I Acc (S n) →
@@ -795,7 +778,7 @@ theorem eventually_lt_innerSize_add_multiFanoutSize {U : Type u} [Finite U] [Non
           c.innerSize + ((2 : ℝ) ^ k₀ - k₀) * Compiler.multiFanoutSize c := by
   filter_upwards [eventually_not_decides_of_signalWidth_supply.{u, v} (by decide) (b := 5)
     (by norm_num) (by positivity) hSK
-    (eventually_exists_layout_signalWidth_le_multiFanoutSize.{u, v} hk₀
+    (eventually_exists_layout_signalWidth_le_multiFanoutSize.{u, v} k₀
       (hSK.isLittleO_log.logb (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
   exact lt_of_not_ge (hn σ I Acc c hfan hdec)
 
@@ -807,15 +790,14 @@ theorem eventually_six_sub_lt_innerSize_add_twelve_mul_multiFanoutSize {U : Type
     ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ U) (Acc : Set U)
       (c : Circuit σ n 1), c.FanInAtMost 2 → c.Decides I Acc (S n) →
         (6 - ε) * n < c.innerSize + 12 * Compiler.multiFanoutSize c := by
-  filter_upwards [eventually_lt_innerSize_add_multiFanoutSize.{u, v} (k₀ := 4) (by decide)
-    hSK hε] with n hn σ I Acc c hfan hdec
+  filter_upwards [eventually_lt_innerSize_add_multiFanoutSize.{u, v} 4 hSK hε] with
+    n hn σ I Acc c hfan hdec
   convert hn σ I Acc c hfan hdec using 2 <;> norm_num
 
 /-- **Family 3 (average-case) — Low-reuse agreement bound at fan-in two.** Below
 `(k₀ + 2 - ε) n` in `c.innerSize + (2 ^ k₀ - k₀) * Compiler.multiFanoutSize c`, agreement with any
 `RectangleBias` family is at most `1 / 2 + b n + exp (-γ n)`. -/
-theorem exists_eventually_agreement_le_multiFanoutSize {k₀ : ℕ} (hk₀ : 1 ≤ k₀)
-    {ε : ℝ} (hε : 0 < ε) :
+theorem exists_eventually_agreement_le_multiFanoutSize (k₀ : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∃ γ : ℝ, 0 < γ ∧ ∀ (U : Type u) [Finite U] [Nontrivial U] (S : ∀ n, Set (Fin n → U))
       (K : ℕ → ℕ) (b : ℕ → ℝ), (∀ᶠ n in atTop, RectangleBias (S n) (K n) (b n)) →
       (fun n => Real.log (K n)) =o[atTop] (fun n => (n : ℝ)) →
@@ -829,7 +811,7 @@ theorem exists_eventually_agreement_le_multiFanoutSize {k₀ : ℕ} (hk₀ : 1 �
   have hμ : 0 < min (δ / 5) (1 / 2) := lt_min (by positivity) (by norm_num)
   refine ⟨min (δ / 5) (1 / 2) * Real.log 2, by positivity, fun U _ _ S K b hbias hK => ?_⟩
   exact eventually_agreement_le_of_signalWidth_supply.{u, v} (by decide) (by positivity) hbias hK
-    (eventually_exists_layout_signalWidth_le_multiFanoutSize.{u, v} hk₀
+    (eventually_exists_layout_signalWidth_le_multiFanoutSize.{u, v} k₀
       (isLittleO_logb_max_two hK (Nat.card U)) hε)
 
 end Family3
@@ -869,66 +851,59 @@ section Family4
 
 variable {U : Type u} [Finite U] [Nontrivial U] {S : ∀ n, Set (Fin n → U)} {K : ℕ → ℕ}
 
-/-- **Family 4 — Nondeterministic bounded-fan-in lower bound.** For every `r ≥ 2` and `ε > 0`,
+/-- **Family 4 — Nondeterministic bounded-fan-in lower bound.** For every `r ≥ 1` and `ε > 0`,
 nondeterministic circuits of fan-in at most `r` with arbitrary witness count `k : ℕ` deciding dense
 rectangle-free sets `S_n ⊆ U^n` satisfy `c.innerSize > (4 / (r + 1) - ε) n` uniformly in `k`. -/
-theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (hr : 2 ≤ r)
+theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (hr : 1 ≤ r)
     (hSK : DenseRectangleFree S K) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ U) (Acc : Set U)
       (c : Circuit σ (n + k) 1), c.FanInAtMost r → c.NondeterministicDecides I Acc (S n) →
         (4 / (r + 1 : ℝ) - ε) * n < c.innerSize := by
   set δ := (r + 1 : ℝ) * ε / 4
   have hδ : 0 < δ := by positivity
-  set L₀ : ℝ := 4 / (r + 1 : ℝ)
   set η : ℝ := ((4 : ℝ) - 1) / (6 * 4) * δ
-  have hη : 0 < η := by dsimp only [η]; positivity
+  have hη : 0 < η := mul_pos (by norm_num) hδ
   obtain ⟨M, hM1, herr⟩ := eventually_signalWidth_err_le.{u, v} r 1
-    (L₀ := L₀) (a := 0) (C_const := ((3 * r + 2 : ℕ) : ℝ) + 1 / 4)
+    (L₀ := 4 / (r + 1 : ℝ)) (a := 0) (C_const := ((3 * r + 2 : ℕ) : ℝ) + 1 / 4)
     (by positivity) hη (hSK.isLittleO_log.logb (Nat.card U))
-  have hdef := isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   filter_upwards [hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hdef
-      (show 0 < δ / (2 * 4) by positivity),
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      (isLittleO_sub_logb_ncard hSK.isLittleO_deficit) (show 0 < δ / (2 * 4) by positivity),
     herr] with
     n hfree hbig hndef ⟨hn1, hK_err, hconst_err, hcerr⟩ k σ I Acc c hfan hndec
   by_contra! hsize
   classical
   have := Fintype.ofFinite (Compiler.ActiveSignal c)
   obtain ⟨π, hπ⟩ := Compiler.exists_layout_signalWidth_le c hfan hM1
-  obtain ⟨hM_term, hsqrt_term, hlogV_err⟩ :=
-    hcerr c (by have := mul_nonneg hε.le (Nat.cast_nonneg n); linarith)
+  obtain ⟨hM_term, hsqrt_term, hlogV_err⟩ := hcerr c (by nlinarith)
   simp only [Nat.cast_one, mul_one] at hsqrt_term
-  set H := Compiler.hiddenSteinerNetwork c I (fun _ => Acc) π
-  have hacc : H.accepted = S n := by
-    ext x
-    simp only [H, Compiler.accepted_hiddenSteinerNetwork, mem_ofPred_eq, hndec x]
-    exact exists_congr fun y => ⟨fun h => h 0, fun h o => Subsingleton.elim o 0 ▸ h⟩
+  have hacc : (Compiler.hiddenSteinerNetwork c I (fun _ => Acc) π).accepted = S n :=
+    Set.ext fun x => by
+      simp only [Compiler.accepted_hiddenSteinerNetwork, mem_ofPred_eq, hndec x]
+      exact exists_congr fun y => ⟨fun h => h 0, fun h o => Subsingleton.elim o 0 ▸ h⟩
   have hdem := logb_ncard_le_of_steinerGraph (Compiler.hiddenSteinerNetwork_toMultigraph c I _ π)
     hfan (fun u => (Network.ncard_readAt_hide_le _ u).trans
       ((Network.ncard_readAt_reindex _ _ u).trans_le
-        ((Compiler.ncard_readAt_steinerNetwork_le hfan u).trans_eq (max_eq_left (by omega)))))
+        ((Compiler.ncard_readAt_steinerNetwork_le hfan u).trans_eq (max_eq_left hr))))
     hacc hfree hbig
   have hstr :
       (∑ w : Compiler.ActiveSignal c,
           (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1))) ≤
         (1 - 0) * n + (-(δ * n)) + 0 * 0 + 1 / 4 := by
-    have h4 :
-        4 * (∑ w : Compiler.ActiveSignal c,
-            (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1))) ≤
-          ∑ w : Compiler.ActiveSignal c, ((Compiler.support c w).ncard : ℝ) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_le_sum fun w _ =>
-        Compiler.four_mul_one_sub_two_pow_le (Compiler.support c w).ncard
+    have h4 : 4 * (∑ w : Compiler.ActiveSignal c,
+          (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1))) ≤
+        ∑ w : Compiler.ActiveSignal c, ((Compiler.support c w).ncard : ℝ) :=
+      (Finset.mul_sum ..).trans_le (Finset.sum_le_sum fun w _ =>
+        Compiler.four_mul_one_sub_two_pow_le (Compiler.support c w).ncard)
     have hs_mul : (r + 1 : ℝ) * c.innerSize ≤ (4 - 4 * δ) * n :=
-      (mul_le_mul_of_nonneg_left hsize (by positivity)).trans_eq
-        (by dsimp only [L₀, δ]; field_simp)
+      (mul_le_mul_of_nonneg_left hsize (by positivity)).trans_eq (by
+        dsimp only [δ]
+        field_simp)
     cast_linarith [Compiler.sum_ncard_support_le hfan]
-  have hη_nn : 0 ≤ η * n := by positivity
-  have hB := supply_base_le (b := 4) (L_K := Real.logb (Nat.card U) (K n)) (by norm_num)
-    (hπ.trans_eq (add_assoc _ _ _)) hstr (by linarith) (by simp)
-    (by dsimp only [η] at hM_term hsqrt_term hη_nn ⊢; linarith) hK_err hlogV_err hconst_err
-  exact contra_of_logb_base (b := 4) (by norm_num) (mul_pos hδ (Nat.cast_pos.mpr hn1))
-    hndef hdem hB
+  exact contra_of_logb_base (b := 4) (by norm_num) (mul_pos hδ (Nat.cast_pos.mpr hn1)) hndef hdem
+    (supply_base_le (b := 4) (e₃ := 0) (L_K := Real.logb (Nat.card U) (K n)) (by norm_num)
+      (by linarith) hstr (by linarith) (by simp) hM_term hsqrt_term (by positivity)
+      hK_err hlogV_err hconst_err)
 
 /-- Scaled `(r - 1) * c.innerSize` form of
 `eventually_four_div_lt_innerSize_of_nondeterministicDecides` (approaching `4 n` as `r → ∞`). -/
@@ -938,7 +913,8 @@ theorem eventually_four_mul_div_lt_mul_innerSize_of_nondeterministicDecides {r :
       (c : Circuit σ (n + k) 1), c.FanInAtMost r → c.NondeterministicDecides I Acc (S n) →
         (4 * (r - 1 : ℝ) / (r + 1 : ℝ) - ε) * n < (r - 1) * c.innerSize := by
   have hr1_pos : (0 : ℝ) < (r : ℝ) - 1 := sub_pos.mpr (by exact_mod_cast hr)
-  filter_upwards [eventually_four_div_lt_innerSize_of_nondeterministicDecides.{u, v} hr hSK
+  filter_upwards [eventually_four_div_lt_innerSize_of_nondeterministicDecides.{u, v}
+    (one_le_two.trans hr) hSK
     (ε := ε / (r - 1 : ℝ)) (div_pos hε hr1_pos)] with n hn k σ I Acc c hfan hndec
   simpa only [mul_div_assoc', mul_comm (4 : ℝ)] using
     scale_lower_bound hr1_pos (hn k σ I Acc c hfan hndec)

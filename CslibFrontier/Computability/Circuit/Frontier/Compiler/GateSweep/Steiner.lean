@@ -12,11 +12,7 @@ public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 import CslibFrontier.Computability.Circuit.CompositionLines
-import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Foundations.Data.Nat.Card
-import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
 
@@ -155,23 +151,10 @@ theorem ActiveSignal.reach : (w : ActiveSignal c) → Reach c w.wire
   ⟨w.wire, w.reach⟩
 
 theorem ActiveSignal.toSignal_injective : Function.Injective (ActiveSignal.toSignal (c := c)) := by
-  intro w₁ w₂ h
-  have hw : w₁.wire = w₂.wire := congrArg Subtype.val h
-  cases w₁ with
-  | input i₁ hi₁ =>
-    cases w₂ with
-    | input i₂ hi₂ =>
-      cases Wire.input.inj hw
-      rfl
-    | gate g₂ => cases hw
-  | gate g₁ =>
-    cases w₂ with
-    | input i₂ hi₂ => cases hw
-    | gate g₂ =>
-      obtain ⟨idx₁, r₁, a₁⟩ := g₁
-      obtain ⟨idx₂, r₂, a₂⟩ := g₂
-      cases Wire.gate.inj hw
-      rfl
+  rintro (⟨_, _⟩ | ⟨⟨_, _, _⟩⟩) (⟨_, _⟩ | ⟨⟨_, _, _⟩⟩) h <;>
+    simp only [toSignal, wire, Subtype.mk.injEq, Wire.input.injEq, Wire.gate.injEq,
+      ActiveSignal.input.injEq, ActiveSignal.gate.injEq, reduceCtorEq] at h ⊢ <;>
+    exact h
 
 /-- Active signals correspond to reachable inputs and reachable inner gates. -/
 @[expose] def ActiveSignal.equiv (c : Circuit σ n m) :
@@ -234,104 +217,72 @@ private theorem rank_gate_lt_ownerNode {g : InnerGate c} {t : Consumer c}
     exact Fin.lt_def.mp (c.program.lt_of_lines_wires_eq_gate h a g.val hw)
   · exact lt_of_lt_of_le g.val.isLt (Nat.le_add_right c.size o.val)
 
-/-- No consumer of a gate wire is owned by that gate itself. -/
-private theorem ownerNode_ne_gate {g : InnerGate c} {t : Consumer c}
-    (ht : consumed t = (.gate g : ActiveSignal c).toSignal) : ownerNode t ≠ .gate g := by
-  intro heq
-  have hlt := rank_gate_lt_ownerNode ht
-  rw [heq] at hlt
-  exact lt_irrefl _ hlt
-
 /-- Every reachable inner gate has at least two nodes in its support: itself and a consumer. -/
 theorem two_le_ncard_support_gate (g : InnerGate c) :
     2 ≤ (support c (.gate g)).ncard := by
-  obtain ⟨u, t, ht, rfl⟩ := consumerNodes_nonempty ((.gate g : ActiveSignal c).toSignal)
-  have hne : (.gate g : Node c) ≠ ownerNode t := (ownerNode_ne_gate ht).symm
-  have hsub : ({Node.gate g, ownerNode t} : Set (Node c)) ⊆ support c (.gate g) :=
-    pair_subset_iff.mpr ⟨mem_insert _ _, mem_insert_of_mem _ ⟨t, ht, rfl⟩⟩
-  calc 2 = ({Node.gate g, ownerNode t} : Set (Node c)).ncard := (ncard_pair hne).symm
-    _ ≤ (support c (.gate g)).ncard := ncard_le_ncard hsub (toFinite _)
+  obtain ⟨_, t, ht, rfl⟩ := consumerNodes_nonempty ((.gate g : ActiveSignal c).toSignal)
+  have hne : (Node.gate g : Node c) ≠ ownerNode t :=
+    fun h => (rank_gate_lt_ownerNode ht).ne (congrArg Node.rank h)
+  exact (ncard_pair hne).symm.trans_le <|
+    ncard_le_ncard (pair_subset_iff.mpr ⟨mem_insert _ _, mem_insert_of_mem _ ⟨t, ht, rfl⟩⟩)
+      (toFinite _)
 
 /-- A signal has at most `fanout c w` consumer nodes. -/
-theorem ncard_consumerNodes_le (w : Signal c) : (consumerNodes c w).ncard ≤ fanout c w := by
-  calc (consumerNodes c w).ncard
-      ≤ {t : Consumer c | consumed t = w}.ncard := ncard_image_le (toFinite _)
-    _ = fanout c w := Nat.card_coe_set_eq _
+theorem ncard_consumerNodes_le (w : Signal c) : (consumerNodes c w).ncard ≤ fanout c w :=
+  (ncard_image_le (toFinite _)).trans_eq (Nat.card_coe_set_eq _)
 
 /-- If an inner gate has fan-out one, its support has size exactly two. -/
 theorem ncard_support_gate_eq_two {g : InnerGate c}
     (h1 : fanout c ((.gate g : ActiveSignal c).toSignal) = 1) :
     (support c (.gate g)).ncard = 2 := by
-  have hlo := two_le_ncard_support_gate g
-  have hcons := ncard_consumerNodes_le ((.gate g : ActiveSignal c).toSignal)
-  have hhi : (support c (.gate g)).ncard ≤ 2 :=
-    (ncard_insert_le _ _).trans (by omega)
+  have := two_le_ncard_support_gate g
+  have hhi : (support c (.gate g)).ncard ≤
+      fanout c ((.gate g : ActiveSignal c).toSignal) + 1 :=
+    (ncard_insert_le (Node.gate g) _).trans
+      (Nat.add_le_add_right (ncard_consumerNodes_le ((.gate g : ActiveSignal c).toSignal)) 1)
   omega
+
+private theorem mem_consumerNodes_of_mem_support {w : ActiveSignal c} {u : Node c}
+    (hu : u ∈ support c w) (hne : ∀ g, w = .gate g → u ≠ .gate g) :
+    u ∈ consumerNodes c w.toSignal := by
+  cases w with
+  | input _ _ => exact hu
+  | gate g => exact (mem_insert_iff.mp hu).resolve_left (hne g rfl)
 
 /-- Each output node belongs to the support of at most one active signal. -/
 theorem ncard_activeSignal_mem_support_output_le (o : Fin m) :
     {w : ActiveSignal c | Node.output o ∈ support c w}.ncard ≤ 1 := by
   refine (ncard_le_one (toFinite _)).mpr fun w₁ hw₁ w₂ hw₂ => ?_
-  have hmem : ∀ {w : ActiveSignal c}, Node.output o ∈ support c w →
+  have hmem {w : ActiveSignal c} (hw : Node.output o ∈ support c w) :
       w.toSignal = consumed (.inr o) := by
-    intro w hw
-    cases w with
-    | input i hi =>
-      obtain ⟨t, ht, ho⟩ := hw
-      rcases t with a | o'
-      · cases ho
-      · cases Node.output.inj ho
-        exact ht.symm
-    | gate g =>
-      rcases mem_insert_iff.mp hw with h | ⟨t, ht, ho⟩
-      · cases h
-      · rcases t with a | o'
-        · cases ho
-        · cases Node.output.inj ho
-          exact ht.symm
+    obtain ⟨_ | o', ht, ho⟩ := mem_consumerNodes_of_mem_support hw (by simp)
+    · cases ho
+    · cases Node.output.inj ho
+      exact ht.symm
   exact ActiveSignal.toSignal_injective ((hmem hw₁).trans (hmem hw₂).symm)
 
 /-- When gates have fan-in at most `r`, each inner-gate node belongs to at most `r + 1` supports. -/
 theorem ncard_activeSignal_mem_support_gate_le {r : ℕ} (hfan : c.FanInAtMost r)
     (g : InnerGate c) :
     {w : ActiveSignal c | Node.gate g ∈ support c w}.ncard ≤ r + 1 := by
-  classical
-  let slotSignal : Fin (σ.Arity (c.program.lines g.val).op) → Signal c :=
-    fun a => consumed (.inl ⟨⟨g.val, a⟩, g.property.1⟩)
+  let slotSignal (a : Fin (σ.Arity (c.program.lines g.val).op)) : Signal c :=
+    consumed (.inl ⟨⟨g.val, a⟩, g.property.1⟩)
   have hsub : ActiveSignal.toSignal '' {w : ActiveSignal c | Node.gate g ∈ support c w} ⊆
       insert ((.gate g : ActiveSignal c).toSignal) (range slotSignal) := by
     rintro _ ⟨w, hw, rfl⟩
-    cases w with
-    | input i hi =>
-      obtain ⟨t, ht, ho⟩ := hw
-      rcases t with ⟨⟨h, a⟩, hh⟩ | o
-      · have hgh : h = g.val := congrArg Subtype.val (Node.gate.inj ho)
-        subst hgh
+    by_cases hwg : w = .gate g
+    · exact Or.inl (congrArg ActiveSignal.toSignal hwg)
+    · obtain ⟨⟨⟨h, a⟩, _⟩ | _, ht, ho⟩ := mem_consumerNodes_of_mem_support hw fun g' h' heq =>
+          hwg (h'.trans (congrArg ActiveSignal.gate (Node.gate.inj heq).symm))
+      · obtain rfl : h = g.val := congrArg Subtype.val (Node.gate.inj ho)
         exact Or.inr ⟨a, ht⟩
       · cases ho
-    | gate g' =>
-      rcases mem_insert_iff.mp hw with h | ⟨t, ht, ho⟩
-      · cases Node.gate.inj h
-        exact Or.inl rfl
-      · rcases t with ⟨⟨h, a⟩, hh⟩ | o
-        · have hgh : h = g.val := congrArg Subtype.val (Node.gate.inj ho)
-          subst hgh
-          exact Or.inr ⟨a, ht⟩
-        · cases ho
-  calc {w : ActiveSignal c | Node.gate g ∈ support c w}.ncard
-      = (ActiveSignal.toSignal '' {w : ActiveSignal c | Node.gate g ∈ support c w}).ncard :=
-        (ncard_image_of_injective _ ActiveSignal.toSignal_injective).symm
-    _ ≤ (insert ((.gate g : ActiveSignal c).toSignal) (range slotSignal)).ncard :=
-        ncard_le_ncard hsub (toFinite _)
-    _ ≤ (range slotSignal).ncard + 1 := ncard_insert_le _ _
-    _ ≤ σ.Arity (c.program.lines g.val).op + 1 := by
-        have hcard : (range slotSignal).ncard ≤
-            Nat.card (Fin (σ.Arity (c.program.lines g.val).op)) := by
-          rw [← image_univ]
-          exact (ncard_image_le (toFinite _)).trans_eq (ncard_univ _)
-        rw [Nat.card_eq_fintype_card, Fintype.card_fin] at hcard
-        exact Nat.add_le_add_right hcard 1
-    _ ≤ r + 1 := Nat.add_le_add_right (Program.fanInAtMost_iff.mp hfan g.val) 1
+  rw [← ncard_image_of_injective _ ActiveSignal.toSignal_injective]
+  refine ((ncard_le_ncard hsub (toFinite _)).trans (ncard_insert_le _ _)).trans
+    (Nat.add_le_add_right ?_ 1)
+  rw [← image_univ]
+  exact ((ncard_image_le (toFinite _)).trans_eq (by simp)).trans
+    (Program.fanInAtMost_iff.mp hfan g.val)
 
 /-- Every node belongs to the supports of at most `r + 1` active signals. -/
 theorem ncard_activeSignal_mem_support_le {r : ℕ} (hfan : c.FanInAtMost r) (u : Node c) :
@@ -343,32 +294,25 @@ theorem ncard_activeSignal_mem_support_le {r : ℕ} (hfan : c.FanInAtMost r) (u 
 /-- At most `max r 1` *other* inner-gate nodes contain `u` in their support. -/
 theorem ncard_gate_mem_support_ne_le {r : ℕ} (hfan : c.FanInAtMost r) (u : Node c) :
     {g : InnerGate c | u ∈ support c (.gate g) ∧ Node.gate g ≠ u}.ncard ≤ max r 1 := by
+  rw [← ncard_image_of_injective _ fun _ _ h => ActiveSignal.gate.inj h]
   cases u with
   | output o =>
-    calc {g : InnerGate c | Node.output o ∈ support c (.gate g) ∧ Node.gate g ≠ .output o}.ncard
-        = (ActiveSignal.gate '' {g : InnerGate c |
-            Node.output o ∈ support c (.gate g) ∧ Node.gate g ≠ .output o}).ncard :=
-          (ncard_image_of_injective _ fun _ _ h => ActiveSignal.gate.inj h).symm
-      _ ≤ {w : ActiveSignal c | Node.output o ∈ support c w}.ncard :=
-          ncard_le_ncard (by rintro _ ⟨g, hg, rfl⟩; exact hg.1) (toFinite _)
-      _ ≤ max r 1 := (ncard_activeSignal_mem_support_output_le o).trans (le_max_right r 1)
+    refine (ncard_le_ncard ?_ (toFinite _)).trans
+      ((ncard_activeSignal_mem_support_output_le o).trans (le_max_right r 1))
+    rintro _ ⟨_, hg, rfl⟩
+    exact hg.1
   | gate h =>
     have hmem : ActiveSignal.gate h ∈ {w : ActiveSignal c | Node.gate h ∈ support c w} :=
       mem_insert _ _
     have hdiff := ncard_sdiff_singleton_of_mem hmem
     have htot := ncard_activeSignal_mem_support_gate_le hfan h
-    have hsub : ActiveSignal.gate '' {g : InnerGate c |
-        Node.gate h ∈ support c (.gate g) ∧ Node.gate g ≠ .gate h} ⊆
-        {w : ActiveSignal c | Node.gate h ∈ support c w} \ {.gate h} := by
-      rintro _ ⟨g, ⟨hg, hne⟩, rfl⟩
-      exact ⟨hg, fun heq => hne (congrArg Node.gate (ActiveSignal.gate.inj heq))⟩
-    calc {g : InnerGate c | Node.gate h ∈ support c (.gate g) ∧ Node.gate g ≠ .gate h}.ncard
-        = (ActiveSignal.gate '' {g : InnerGate c |
-            Node.gate h ∈ support c (.gate g) ∧ Node.gate g ≠ .gate h}).ncard :=
-          (ncard_image_of_injective _ fun _ _ h' => ActiveSignal.gate.inj h').symm
-      _ ≤ ({w : ActiveSignal c | Node.gate h ∈ support c w} \ {.gate h}).ncard :=
-          ncard_le_ncard hsub (toFinite _)
-      _ ≤ max r 1 := by omega
+    have hle : (ActiveSignal.gate '' {g : InnerGate c |
+        Node.gate h ∈ support c (.gate g) ∧ Node.gate g ≠ .gate h}).ncard ≤
+        ({w : ActiveSignal c | Node.gate h ∈ support c w} \ {.gate h}).ncard :=
+      ncard_le_ncard (by
+        rintro _ ⟨_, ⟨hg, hne⟩, rfl⟩
+        exact ⟨hg, fun heq => hne (congrArg Node.gate (ActiveSignal.gate.inj heq))⟩) (toFinite _)
+    omega
 
 /-- **Total support incidences.** By double counting across `Node c`, the support sizes of all
 active signals sum to at most `(r + 1) · |InnerGate c| + m`. -/
@@ -379,37 +323,18 @@ theorem sum_ncard_support_le_card_innerGate [Fintype (ActiveSignal c)] {r : ℕ}
   classical
   have := Fintype.ofFinite (Node c)
   have := Fintype.ofFinite (InnerGate c)
+  have hcard {α : Type} [Fintype α] (s : Set α) : s.ncard = ∑ x : α, if x ∈ s then 1 else 0 := by
+    rw [Finset.sum_boole, ← ncard_coe_finset]
+    exact congrArg Set.ncard (Set.ext fun _ => by simp)
   have hdouble : ∑ w : ActiveSignal c, (support c w).ncard =
       ∑ u : Node c, {w : ActiveSignal c | u ∈ support c w}.ncard := by
-    have hL (w : ActiveSignal c) : (support c w).ncard =
-        ∑ u : Node c, if u ∈ support c w then 1 else 0 := by
-      rw [Finset.sum_boole, ← ncard_coe_finset]
-      congr 1
-      ext u
-      simp
-    have hR (u : Node c) : {w : ActiveSignal c | u ∈ support c w}.ncard =
-        ∑ w : ActiveSignal c, if u ∈ support c w then 1 else 0 := by
-      rw [Finset.sum_boole, ← ncard_coe_finset]
-      congr 1
-      ext w
-      simp
-    simp_rw [hL, hR]
+    simp_rw [hcard, mem_ofPred_eq]
     exact Finset.sum_comm
-  rw [hdouble, ← (Node.equiv c).symm.sum_comp (fun u => {w | u ∈ support c w}.ncard),
-    Fintype.sum_sum_type]
-  have hG : ∑ g : InnerGate c, {w : ActiveSignal c | Node.gate g ∈ support c w}.ncard ≤
-      (r + 1) * Nat.card (InnerGate c) := by
-    calc ∑ g : InnerGate c, {w : ActiveSignal c | Node.gate g ∈ support c w}.ncard
-        ≤ ∑ _g : InnerGate c, (r + 1) :=
-          Finset.sum_le_sum fun g _ => ncard_activeSignal_mem_support_gate_le hfan g
-      _ = (r + 1) * Nat.card (InnerGate c) := by
-          rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm, Nat.card_eq_fintype_card]
-  have hO : ∑ o : Fin m, {w : ActiveSignal c | Node.output o ∈ support c w}.ncard ≤ m := by
-    calc ∑ o : Fin m, {w : ActiveSignal c | Node.output o ∈ support c w}.ncard
-        ≤ ∑ _o : Fin m, 1 :=
-          Finset.sum_le_sum fun o _ => ncard_activeSignal_mem_support_output_le o
-      _ = m := by simp
-  exact Nat.add_le_add hG hO
+  rw [hdouble, ← (Node.equiv c).symm.sum_comp, Fintype.sum_sum_type]
+  refine Nat.add_le_add ?_ ((Finset.sum_le_sum fun o _ =>
+    ncard_activeSignal_mem_support_output_le o).trans_eq (by simp))
+  exact (Finset.sum_le_sum fun g _ => ncard_activeSignal_mem_support_gate_le hfan g).trans_eq
+    (by simp [Nat.card_eq_fintype_card, mul_comm])
 
 /-- The support sizes of all active signals sum to at most `(r + 1) · c.innerSize + m`. -/
 theorem sum_ncard_support_le [Fintype (ActiveSignal c)] {r : ℕ} (hfan : c.FanInAtMost r) :
@@ -450,13 +375,12 @@ private def consumerToSyntactic (g : InnerGate c) :
 
 private theorem consumerToSyntactic_injective (g : InnerGate c) :
     Function.Injective (consumerToSyntactic (c := c) g) := by
-  rintro ⟨⟨⟨h₁, a₁⟩, _⟩ | o₁, ht₁⟩ ⟨⟨⟨h₂, a₂⟩, _⟩ | o₂, ht₂⟩ heq
-  · obtain ⟨rfl, ha⟩ := Sigma.mk.inj (Sum.inl.inj heq)
+  rintro ⟨⟨⟨_, _⟩, _⟩ | _, _⟩ ⟨⟨⟨_, _⟩, _⟩ | _, _⟩ h <;>
+    simp only [consumerToSyntactic, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq] at h
+  · obtain ⟨rfl, ha⟩ := Sigma.mk.inj h
     obtain rfl := Subtype.mk.inj (eq_of_heq ha)
     rfl
-  · cases heq
-  · cases heq
-  · obtain rfl := Subtype.mk.inj (Sum.inr.inj heq)
+  · obtain rfl := Subtype.mk.inj h
     rfl
 
 /-- Semantic consumer fan-out of an inner gate is bounded by its syntactic `gateFanout`. -/
@@ -487,14 +411,6 @@ theorem multiFanoutSize_eq_zero_of_gateFanout_le_one {c : Circuit σ n m}
   rw [Nat.le_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
   exact fun g _ => not_le_of_gt (lt_of_le_of_lt (h g) one_lt_two)
 
-private theorem card_filter_eq_of_iff {α : Type*} [Fintype α] {p q : α → Prop}
-    [DecidablePred p] [DecidablePred q] (h : ∀ a, p a ↔ q a) :
-    (Finset.univ.filter p).card = (Finset.univ.filter q).card := by
-  congr 1
-  ext a
-  exact ⟨fun ha => Finset.mem_filter.mpr ⟨Finset.mem_univ a, (h a).mp (Finset.mem_filter.mp ha).2⟩,
-    fun ha => Finset.mem_filter.mpr ⟨Finset.mem_univ a, (h a).mpr (Finset.mem_filter.mp ha).2⟩⟩
-
 private theorem card_filter_wire_emb_eq {s' : ℕ} (c : Circuit σ n m)
     (f : Wire n c.size → Wire n s') {g' : Fin s'} (g : Fin c.size)
     (hf : ∀ w, f w = .gate g' ↔ w = .gate g) :
@@ -502,21 +418,14 @@ private theorem card_filter_wire_emb_eq {s' : ℕ} (c : Circuit σ n m)
         (Finset.univ.filter fun a => f ((c.program.lines h).wires a) = .gate g').card) +
       (Finset.univ.filter fun o : Fin m => f (c.outputs o) = .gate g').card =
     c.gateFanout g := by
-  simp only [Circuit.gateFanout,
-    fun h => card_filter_eq_of_iff fun a => hf ((c.program.lines h).wires a),
-    card_filter_eq_of_iff fun o => hf (c.outputs o)]
+  simp only [Circuit.gateFanout, hf]
 
 private theorem card_filter_wire_emb_eq_zero {s' : ℕ} (c : Circuit σ n m)
     (f : Wire n c.size → Wire n s') {g' : Fin s'} (hf : ∀ w, f w ≠ .gate g') :
     (∑ h : Fin c.size,
         (Finset.univ.filter fun a => f ((c.program.lines h).wires a) = .gate g').card) +
       (Finset.univ.filter fun o : Fin m => f (c.outputs o) = .gate g').card = 0 := by
-  have hl (h : Fin c.size) :
-      (Finset.univ.filter fun a => f ((c.program.lines h).wires a) = .gate g').card = 0 :=
-    Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun a _ => hf _)
-  have ho : (Finset.univ.filter fun o : Fin m => f (c.outputs o) = .gate g').card = 0 :=
-    Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun o _ => hf _)
-  simp only [hl, ho, Finset.sum_const_zero, add_zero]
+  simp [Finset.filter_eq_empty_iff.mpr fun _ _ => hf _]
 
 private theorem gateFanout_append_split {m₁ m₂ : ℕ} (c₁ : Circuit σ n m₁)
     (c₂ : Circuit σ n m₂) (g' : Fin (c₁.size + c₂.size)) :
@@ -538,30 +447,25 @@ private theorem gateFanout_append_split {m₁ m₂ : ℕ} (c₁ : Circuit σ n m
       Fin.append (Wire.castAdd c₂.size ∘ c₁.outputs)
         (Program.appendedWire Wire.input ∘ c₂.outputs)⟩
   change d.gateFanout g' = _
-  have hlines :
-      (∑ h : Fin (c₁.size + c₂.size),
-          (Finset.univ.filter fun a => (d.program.lines h).wires a = .gate g').card) =
-        (∑ h : Fin c₁.size,
-          (Finset.univ.filter fun a =>
-            ((c₁.program.lines h).wires a).castAdd c₂.size = .gate g').card) +
-        (∑ h : Fin c₂.size,
-          (Finset.univ.filter fun a =>
-            Program.appendedWire (Wire.input : Fin n → Wire n c₁.size)
-              ((c₂.program.lines h).wires a) = .gate g').card) := by
-    rw [← Equiv.sum_comp finSumFinEquiv, Fintype.sum_sum_type]
-    congr 1
-    · refine Fintype.sum_congr _ _ fun h => ?_
-      change (Finset.univ.filter fun a =>
+  dsimp only [Circuit.gateFanout]
+  rw [Fin.sum_univ_add]
+  have h₁ (h : Fin c₁.size) :
+      (Finset.univ.filter fun a =>
         ((c₁.program.append Wire.input c₂.program).lines (Fin.castAdd c₂.size h)).wires a =
-          .gate g').card = _
-      rw [Program.lines_append_castAdd]
-      rfl
-    · refine Fintype.sum_congr _ _ fun h => ?_
-      change (Finset.univ.filter fun a =>
+          .gate g').card =
+        (Finset.univ.filter fun a =>
+          ((c₁.program.lines h).wires a).castAdd c₂.size = .gate g').card := by
+    rw [Program.lines_append_castAdd]
+    rfl
+  have h₂ (h : Fin c₂.size) :
+      (Finset.univ.filter fun a =>
         ((c₁.program.append Wire.input c₂.program).lines (Fin.natAdd c₁.size h)).wires a =
-          .gate g').card = _
-      rw [Program.lines_append_natAdd]
-      rfl
+          .gate g').card =
+        (Finset.univ.filter fun a =>
+          Program.appendedWire (Wire.input : Fin n → Wire n c₁.size)
+            ((c₂.program.lines h).wires a) = .gate g').card := by
+    rw [Program.lines_append_natAdd]
+    rfl
   have houts :
       (Finset.univ.filter fun o : Fin (m₁ + m₂) => d.outputs o = .gate g').card =
         (Finset.univ.filter fun o : Fin m₁ =>
@@ -569,17 +473,10 @@ private theorem gateFanout_append_split {m₁ m₂ : ℕ} (c₁ : Circuit σ n m
         (Finset.univ.filter fun o : Fin m₂ =>
           Program.appendedWire (Wire.input : Fin n → Wire n c₁.size)
             (c₂.outputs o) = .gate g').card := by
-    simp only [Finset.card_filter]
-    rw [← Equiv.sum_comp finSumFinEquiv, Fintype.sum_sum_type]
-    congr 1
-    · refine Fintype.sum_congr _ _ fun o => ?_
-      rw [show d.outputs (finSumFinEquiv (.inl o)) = (c₁.outputs o).castAdd c₂.size from
-        Fin.append_left _ _ o]
-    · refine Fintype.sum_congr _ _ fun o => ?_
-      rw [show d.outputs (finSumFinEquiv (.inr o)) =
-        Program.appendedWire Wire.input (c₂.outputs o) from Fin.append_right _ _ o]
-  dsimp only [Circuit.gateFanout]
-  rw [hlines, houts]
+    simp only [Finset.card_filter, Fin.sum_univ_add, d, Fin.append_left, Fin.append_right,
+      Function.comp_apply]
+  dsimp only [d] at *
+  simp only [h₁, h₂, houts]
   omega
 
 private theorem gateFanout_append_castAdd {m₁ m₂ : ℕ} (c₁ : Circuit σ n m₁)
@@ -588,26 +485,20 @@ private theorem gateFanout_append_castAdd {m₁ m₂ : ℕ} (c₁ : Circuit σ n
   rw [gateFanout_append_split,
     card_filter_wire_emb_eq c₁ (Wire.castAdd c₂.size) g
       (fun w => by cases w <;> simp [Fin.ext_iff]),
-    card_filter_wire_emb_eq_zero c₂ (Program.appendedWire Wire.input) (fun w h => by
-      cases w with
-      | input _ => cases h
-      | gate _ =>
-        have := congrArg Fin.val (Wire.gate.inj h)
-        dsimp at this
-        omega),
+    card_filter_wire_emb_eq_zero c₂ (Program.appendedWire Wire.input) fun
+      | .input _, h => nomatch h
+      | .gate _, h =>
+        (g.isLt.trans_le (Nat.le_add_right _ _)).ne (congrArg Fin.val (Wire.gate.inj h)).symm,
     add_zero]
 
 private theorem gateFanout_append_natAdd {m₁ m₂ : ℕ} (c₁ : Circuit σ n m₁)
     (c₂ : Circuit σ n m₂) (g : Fin c₂.size) :
     (c₁.append c₂).gateFanout (Fin.natAdd c₁.size g) = c₂.gateFanout g := by
   rw [gateFanout_append_split,
-    card_filter_wire_emb_eq_zero c₁ (Wire.castAdd c₂.size) (fun w h => by
-      cases w with
-      | input _ => cases h
-      | gate _ =>
-        have := congrArg Fin.val (Wire.gate.inj h)
-        dsimp at this
-        omega),
+    card_filter_wire_emb_eq_zero c₁ (Wire.castAdd c₂.size) fun
+      | .input _, h => nomatch h
+      | .gate j, h =>
+        (j.isLt.trans_le (Nat.le_add_right _ _)).ne (congrArg Fin.val (Wire.gate.inj h)),
     card_filter_wire_emb_eq c₂ (Program.appendedWire Wire.input) g
       (fun w => by cases w <;> simp [Fin.ext_iff]),
     zero_add]
@@ -635,64 +526,43 @@ private theorem gateFanout_oneGate_comp_le_one (op : σ.Op) (c : Circuit σ n (�
     Line.mapWires ⟨op, Wire.input⟩ (Program.appendedWire (g₂ := 0) c.outputs)
   let d : Circuit σ n 1 :=
     ⟨c.program.gate line, Program.appendedWire c.outputs ∘ fun _ => Wire.gate 0⟩
-  have hout_eq (o : Fin 1) : d.outputs o = .gate (Fin.last c.size) := by
-    change Program.appendedWire c.outputs (Wire.gate 0) = .gate (Fin.last c.size)
-    apply congrArg Wire.gate
-    ext
-    exact Nat.add_zero c.size
-  have hd : (Circuit.oneGate op id).comp c = d := rfl
-  revert g
-  rw [hd]
-  intro (g : Fin (c.size + 1))
+  have hout_eq (o : Fin 1) : d.outputs o = .gate (Fin.last c.size) :=
+    congrArg Wire.gate (Fin.ext (Nat.add_zero c.size))
+  change d.gateFanout g ≤ 1
   induction g using Fin.lastCases with
   | last =>
-    have hlines :
-        (∑ h : Fin (c.size + 1),
-            (Finset.univ.filter fun a =>
-              (d.program.lines h).wires a = .gate (Fin.last c.size)).card) = 0 := by
-      exact Finset.sum_eq_zero fun h _ => Finset.card_eq_zero.2 <| Finset.filter_eq_empty_iff.2
-        fun a _ heq => (Fin.le_last h).not_gt (d.program.lt_of_lines_wires_eq_gate h a _ heq)
-    dsimp only [Circuit.gateFanout]
-    rw [hlines, zero_add]
+    rw [Circuit.gateFanout,
+      Finset.sum_eq_zero fun h _ => Finset.card_eq_zero.2 <| Finset.filter_eq_empty_iff.2
+        fun a _ heq => (Fin.le_last h).not_gt (d.program.lt_of_lines_wires_eq_gate h a _ heq),
+      zero_add]
     exact (Finset.card_filter_le _ _).trans_eq (by simp)
   | cast g =>
-    have hcast_iff (w : Wire n c.size) :
-        Wire.Renaming.castSucc w = .gate g.castSucc ↔ w = .gate g := by
-      cases w with
-      | input i => simp [Wire.Renaming.castSucc]
-      | gate j => simp [Wire.Renaming.castSucc, Fin.castSucc_inj]
-    have hlines :
-        (∑ h : Fin (c.size + 1),
-            (Finset.univ.filter fun a =>
-              (d.program.lines h).wires a = .gate g.castSucc).card) = c.gateFanout g := by
-      change (∑ h : Fin (c.size + 1),
+    have hprev (h : Fin c.size) :
+        (Finset.univ.filter fun a =>
+            ((c.program.gate line).lines h.castSucc).wires a = .gate g.castSucc).card =
           (Finset.univ.filter fun a =>
-            ((c.program.gate line).lines h).wires a = .gate g.castSucc).card) = _
-      rw [Fin.sum_univ_castSucc]
-      have hprev (h : Fin c.size) :
+            Wire.Renaming.castSucc ((c.program.lines h).wires a) = .gate g.castSucc).card := by
+      rw [Program.lines_gate_castSucc]
+      rfl
+    have hlast :
+        (Finset.univ.filter fun a =>
+            ((c.program.gate line).lines (Fin.last c.size)).wires a = .gate g.castSucc).card =
           (Finset.univ.filter fun a =>
-              ((c.program.gate line).lines h.castSucc).wires a = .gate g.castSucc).card =
-            (Finset.univ.filter fun a =>
-              Wire.Renaming.castSucc ((c.program.lines h).wires a) = .gate g.castSucc).card := by
-        rw [Program.lines_gate_castSucc]
-        rfl
-      have hlast :
-          (Finset.univ.filter fun a =>
-              ((c.program.gate line).lines (Fin.last c.size)).wires a = .gate g.castSucc).card =
-            (Finset.univ.filter fun a =>
-              Wire.Renaming.castSucc (c.outputs a) = .gate g.castSucc).card := by
-        rw [Program.lines_gate_last]
-        refine card_filter_eq_of_iff fun a => ?_
-        change Wire.Renaming.castSucc ((c.outputs a).castAdd 0) = _ ↔ _
-        cases c.outputs a <;> rfl
-      simp only [hprev, hlast]
-      exact card_filter_wire_emb_eq c Wire.Renaming.castSucc g hcast_iff
-    have hout :
-        (Finset.univ.filter fun o : Fin 1 => d.outputs o = .gate g.castSucc).card = 0 :=
+            Wire.Renaming.castSucc (c.outputs a) = .gate g.castSucc).card := by
+      rw [Program.lines_gate_last]
+      congr 1
+      refine Finset.filter_congr fun a _ => ?_
+      change Wire.Renaming.castSucc ((c.outputs a).castAdd 0) = _ ↔ _
+      cases c.outputs a <;> rfl
+    rw [Circuit.gateFanout, Fin.sum_univ_castSucc,
       Finset.card_eq_zero.2 <| Finset.filter_eq_empty_iff.2 fun o _ heq =>
-        Fin.castSucc_ne_last g (Wire.gate.inj ((hout_eq o).symm.trans heq)).symm
-    dsimp only [Circuit.gateFanout]
-    rw [hlines, hout, add_zero]
+        Fin.castSucc_ne_last g (Wire.gate.inj ((hout_eq o).symm.trans heq)).symm,
+      add_zero]
+    dsimp only [d]
+    rw [hlast]
+    simp only [hprev]
+    rw [card_filter_wire_emb_eq c Wire.Renaming.castSucc g fun w => by
+      cases w <;> simp [Wire.Renaming.castSucc, Fin.castSucc_inj]]
     exact hc g
 
 /-- Every gate in `F.toCircuit` has syntactic consumer fan-out at most one. -/
@@ -735,46 +605,28 @@ theorem sum_ncard_support_nonUnit_le [Fintype (ActiveSignal c)] [DecidablePred (
     (hfan : c.FanInAtMost 2) :
     ∑ w : ActiveSignal c with ¬IsUnitGateSignal c w, (support c w).ncard ≤
       Nat.card (InnerGate c) + 2 * multiFanoutSize c + m := by
-  classical
-  have := Fintype.ofFinite (InnerGate c)
   have htot := sum_ncard_support_le_card_innerGate (r := 2) hfan
   rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (IsUnitGateSignal c)] at htot
-  let S₁ : Finset (InnerGate c) :=
-    Finset.univ.filter fun g => fanout c ((.gate g : ActiveSignal c).toSignal) = 1
-  have hpart : Nat.card (InnerGate c) = S₁.card + multiFanoutSize c := by
-    have hge1 (g : InnerGate c) :
-        fanout c ((.gate g : ActiveSignal c).toSignal) = 1 ↔ g ∉ multiFanoutGates c := by
-      have hp := fanout_pos ((.gate g : ActiveSignal c).toSignal)
-      simp only [multiFanoutGates, mem_ofPred_eq]
+  have hunit : ∑ w : ActiveSignal c with IsUnitGateSignal c w, (support c w).ncard =
+      2 * (Finset.univ.filter (IsUnitGateSignal c)).card := by
+    rw [Finset.sum_congr rfl (g := fun _ => 2) fun w hw => by
+      cases w with
+      | input _ _ => exact absurd (Finset.mem_filter.mp hw).2 id
+      | gate g => exact ncard_support_gate_eq_two (Finset.mem_filter.mp hw).2]
+    simp [mul_comm]
+  have himg : ActiveSignal.gate '' (multiFanoutGates c)ᶜ =
+      (Finset.univ.filter (IsUnitGateSignal c) : Set (ActiveSignal c)) := by
+    ext (_ | g)
+    · simp [IsUnitGateSignal]
+    · have := fanout_pos ((.gate g : ActiveSignal c).toSignal)
+      simp only [mem_image, mem_compl_iff, multiFanoutGates, mem_ofPred_eq, Finset.mem_coe,
+        Finset.mem_filter, Finset.mem_univ, true_and, IsUnitGateSignal, ActiveSignal.gate.injEq,
+        exists_eq_right]
       omega
-    have hmul : multiFanoutSize c =
-        (Finset.univ.filter fun g : InnerGate c => g ∈ multiFanoutGates c).card := by
-      rw [multiFanoutSize, ← ncard_coe_finset]
-      congr 1
-      ext g
-      simp
-    rw [hmul, Nat.card_eq_fintype_card, ← Finset.card_univ,
-      ← Finset.card_filter_add_card_filter_not (s := Finset.univ) (· ∈ multiFanoutGates c),
-      add_comm]
-    congr 2
-    ext g
-    simp [S₁, hge1]
-  have hunit : 2 * S₁.card ≤
-      ∑ w : ActiveSignal c with IsUnitGateSignal c w, (support c w).ncard := by
-    let emb : InnerGate c ↪ ActiveSignal c :=
-      ⟨ActiveSignal.gate, fun _ _ h => ActiveSignal.gate.inj h⟩
-    have hsub : S₁.map emb ⊆ Finset.univ.filter (IsUnitGateSignal c) := by
-      intro w hw
-      obtain ⟨g, hg, rfl⟩ := Finset.mem_map.mp hw
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hg).2⟩
-    calc 2 * S₁.card = ∑ _g ∈ S₁, 2 := by
-            rw [Finset.sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ g ∈ S₁, (support c (emb g)).ncard := Finset.sum_le_sum fun g hg =>
-            (ncard_support_gate_eq_two (Finset.mem_filter.mp hg).2).ge
-      _ = ∑ w ∈ S₁.map emb, (support c w).ncard :=
-            (Finset.sum_map S₁ emb fun w => (support c w).ncard).symm
-      _ ≤ ∑ w : ActiveSignal c with IsUnitGateSignal c w, (support c w).ncard :=
-            Finset.sum_le_sum_of_subset hsub
+  have hcard : (Finset.univ.filter (IsUnitGateSignal c)).card = (multiFanoutGates c)ᶜ.ncard := by
+    rw [← ncard_coe_finset, ← himg, ncard_image_of_injective _ fun _ _ h => ActiveSignal.gate.inj h]
+  have hpart := ncard_add_ncard_compl (multiFanoutGates c)
+  rw [← multiFanoutSize] at hpart
   omega
 
 /-! ### Signal frontiers and splicing across any node cut -/
@@ -846,25 +698,18 @@ private theorem trace_consumer_splice_signalFrontier {U : Type*} (I : Interpreta
         ⟨hhit, ⟨ownerNode t, hmem, hout⟩⟩
       exact (hzx ⟨hi, hhit⟩).trans (hcut _ hfront)
     · exact hzy fun ⟨_, u, hu, huP⟩ => hhit ⟨u, hu, huP⟩
-  · by_cases ha0 : σ.Arity (c.program.lines g).op = 0
-    · have hconst (v₁ v₂ : Fin n → U) :
-          c.program.trace I v₁ (.gate g) = c.program.trace I v₂ (.gate g) := by
-        rw [Program.trace_gate, Program.trace_gate]
-        exact congrArg _ (funext fun a => absurd a.isLt (by omega))
-      exact ⟨fun _ => hconst z x, fun _ => hconst z y⟩
-    · let ig : InnerGate c := ⟨g, hg, ha0⟩
-      have hig : (Node.gate ig ∈ P →
-            c.program.trace I z (.gate g) = c.program.trace I x (.gate g)) ∧
-          (Node.gate ig ∉ P →
-            c.program.trace I z (.gate g) = c.program.trace I y (.gate g)) :=
-        ⟨fun hin => by
-          rw [Program.trace_gate, Program.trace_gate]
-          exact congrArg _ (funext fun a => (ih a (.arg a hg) (.inl ⟨⟨g, a⟩, hg⟩) rfl).1 hin),
-         fun hout => by
-          rw [Program.trace_gate, Program.trace_gate]
-          exact congrArg _ (funext fun a => (ih a (.arg a hg) (.inl ⟨⟨g, a⟩, hg⟩) rfl).2 hout)⟩
-      exact trace_splice_of_mem_support (w := .gate ig) hcut (mem_insert _ _)
-        (mem_insert_of_mem _ ⟨t, ht, rfl⟩) hig
+  · have hgate {v : Fin n → U} (harg : ∀ a, c.program.trace I z ((c.program.lines g).wires a) =
+        c.program.trace I v ((c.program.lines g).wires a)) :
+        c.program.trace I z (.gate g) = c.program.trace I v (.gate g) := by
+      rw [Program.trace_gate, Program.trace_gate]
+      exact congrArg _ (funext harg)
+    by_cases ha0 : σ.Arity (c.program.lines g).op = 0
+    · exact ⟨fun _ => hgate fun a => absurd a.isLt (by omega),
+        fun _ => hgate fun a => absurd a.isLt (by omega)⟩
+    · exact trace_splice_of_mem_support (w := .gate ⟨g, hg, ha0⟩) hcut (mem_insert _ _)
+        (mem_insert_of_mem _ ⟨t, ht, rfl⟩)
+        ⟨fun hin => hgate fun a => (ih a (.arg a hg) (.inl ⟨⟨g, a⟩, hg⟩) rfl).1 hin,
+         fun hout => hgate fun a => (ih a (.arg a hg) (.inl ⟨⟨g, a⟩, hg⟩) rfl).2 hout⟩
 
 /-- **Splicing outputs across a node cut.** If the runs of `c` on `x` and `y` agree on every wire
 in `signalFrontier c P`, and `z` agrees with `x` on `nodeReadIn c P` and with `y` elsewhere, then
@@ -927,12 +772,13 @@ private theorem pi_supportNode (c : Circuit σ n m) (π : Layout (Node c)) (w : 
 
 theorem supportNode_mem (c : Circuit σ n m) (π : Layout (Node c)) (w : ActiveSignal c)
     (k : Fin (support c w).ncard) : supportNode c π w k ∈ support c w := by
-  have hmem : supportEmb c π w k ∈ supportPositions c π w :=
-    Finset.orderEmbOfFin_mem (supportPositions c π w) (card_supportPositions c π w) k
-  rw [supportPositions, Finite.mem_toFinset] at hmem
-  obtain ⟨u, hu, hpi⟩ := hmem
-  rw [supportNode, ← hpi, π.symm_apply_apply]
-  exact hu
+  obtain ⟨u, hu, hpi⟩ := (Finite.mem_toFinset _).mp
+    (Finset.orderEmbOfFin_mem (supportPositions c π w) (card_supportPositions c π w) k)
+  simpa only [supportNode, supportEmb, ← hpi, π.symm_apply_apply] using hu
+
+private theorem supportNode_injective (c : Circuit σ n m) (π : Layout (Node c))
+    (w : ActiveSignal c) : Function.Injective (supportNode c π w) :=
+  π.symm.injective.comp (supportEmb c π w).injective
 
 theorem pi_supportNode_lt_iff {c : Circuit σ n m} {π : Layout (Node c)} {w : ActiveSignal c}
     {j k : Fin (support c w).ncard} :
@@ -963,14 +809,6 @@ private theorem supportNode_supportIndex {c : Circuit σ n m} (π : Layout (Node
   apply π.injective
   rw [pi_supportNode]
   exact (mem_range_supportEmb π hu).choose_spec
-
-private theorem supportIndex_supportNode {c : Circuit σ n m} (π : Layout (Node c))
-    (w : ActiveSignal c) (k : Fin (support c w).ncard) :
-    supportIndex π (supportNode_mem c π w k) = k := by
-  have heq := supportNode_supportIndex π (supportNode_mem c π w k)
-  have hpi := congrArg π heq
-  rw [pi_supportNode, pi_supportNode] at hpi
-  exact (supportEmb c π w).injective hpi
 
 /-- An edge of the post-layout Steiner path of `w`: joins consecutive elements `j` and `j + 1` of
 `support c w` in `π`-order. -/
@@ -1033,34 +871,24 @@ private theorem steinerEdge_eq_of_mem_frontier {t : ℕ} {e₁ e₂ : SteinerEdg
     (h₁ : e₁ ∈ (steinerGraph c π).frontier π t) (h₂ : e₂ ∈ (steinerGraph c π).frontier π t)
     (hw : e₁.1 = e₂.1) : e₁ = e₂ := by
   obtain ⟨w, j₁⟩ := e₁
-  obtain ⟨w', j₂⟩ := e₂
-  dsimp only at hw
-  subst hw
+  obtain ⟨_, j₂⟩ := e₂
+  cases hw
   rw [mem_frontier_steinerGraph_iff] at h₁ h₂
   suffices j₁.val = j₂.val from Sigma.ext rfl (heq_of_eq (Fin.ext this))
+  have hmono {a b : Fin ((support c w).ncard - 1)} (hab : a.val < b.val) :
+      (π (supportNode c π w ⟨a.val + 1, by omega⟩) : ℕ) ≤
+        (π (supportNode c π w ⟨b.val, by omega⟩) : ℕ) :=
+    Fin.le_iff_val_le_val.mp <|
+      (pi_supportNode_le_iff (c := c) (π := π)).mpr (Fin.mk_le_mk.mpr (Nat.succ_le_of_lt hab))
   by_contra hne
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · have hle : (π (supportNode c π w ⟨j₁.val + 1, by omega⟩) : ℕ) ≤
-        (π (supportNode c π w ⟨j₂.val, by omega⟩) : ℕ) :=
-      Fin.le_iff_val_le_val.mp ((pi_supportNode_le_iff (c := c) (π := π)).mpr
-        (Fin.mk_le_mk.mpr (Nat.succ_le_of_lt hlt)))
-    change _ ∧ t ≤ (π (supportNode c π w ⟨j₁.val + 1, _⟩) : ℕ) at h₁
-    change (π (supportNode c π w ⟨j₂.val, _⟩) : ℕ) < t ∧ _ at h₂
-    omega
-  · have hle : (π (supportNode c π w ⟨j₂.val + 1, by omega⟩) : ℕ) ≤
-        (π (supportNode c π w ⟨j₁.val, by omega⟩) : ℕ) :=
-      Fin.le_iff_val_le_val.mp ((pi_supportNode_le_iff (c := c) (π := π)).mpr
-        (Fin.mk_le_mk.mpr (Nat.succ_le_of_lt hgt)))
-    change (π (supportNode c π w ⟨j₁.val, _⟩) : ℕ) < t ∧ _ at h₁
-    change _ ∧ t ≤ (π (supportNode c π w ⟨j₂.val + 1, _⟩) : ℕ) at h₂
-    omega
+  rcases lt_or_gt_of_ne hne with h | h <;> have := hmono h <;>
+    dsimp [steinerSrc, steinerTgt] at h₁ h₂ <;> omega
 
 /-- **Exact frontier equivalence.** The edges of `steinerGraph c π` crossing `π.initial t`
 correspond bijectively to `signalFrontier c (π.initial t)`. -/
 theorem ncard_frontier_steinerGraph_eq (t : ℕ) :
     ((steinerGraph c π).frontier π t).ncard = (signalFrontier c (π.initial t)).ncard := by
-  let fstEdge : SteinerEdge c → ActiveSignal c := fun e => e.1
-  have himg : fstEdge '' (steinerGraph c π).frontier π t = signalFrontier c (π.initial t) := by
+  have himg : Sigma.fst '' (steinerGraph c π).frontier π t = signalFrontier c (π.initial t) := by
     ext w
     constructor
     · rintro ⟨e, he, rfl⟩
@@ -1068,36 +896,25 @@ theorem ncard_frontier_steinerGraph_eq (t : ℕ) :
       exact ⟨⟨steinerSrc c π e, steinerSrc_mem_support e, h₁⟩,
         ⟨steinerTgt c π e, steinerTgt_mem_support e, not_lt.mpr h₂⟩⟩
     · rintro ⟨⟨u, hu, huP⟩, ⟨v, hv, hvPc⟩⟩
-      rw [Layout.mem_initial] at huP
-      have hvP : t ≤ (π v : ℕ) := not_lt.mp fun h => hvPc h
-      let iu := supportIndex π hu
-      let iv := supportIndex π hv
-      have huv : iu < iv := by
-        rw [← pi_supportNode_lt_iff (c := c) (π := π), supportNode_supportIndex π hu,
-          supportNode_supportIndex π hv, Fin.lt_def]
-        omega
+      have hvP : t ≤ (π v : ℕ) := not_lt.mp hvPc
       let S : Finset (Fin (support c w).ncard) :=
         Finset.univ.filter fun j => (π (supportNode c π w j) : ℕ) < t
-      have hSne : S.Nonempty := ⟨iu, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-        rwa [supportNode_supportIndex π hu]⟩⟩
+      have hSne : S.Nonempty := ⟨supportIndex π hu, Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, by rwa [supportNode_supportIndex π hu]⟩⟩
       set j := S.max' hSne
       have hj_lt : (π (supportNode c π w j) : ℕ) < t := (Finset.mem_filter.mp (S.max'_mem hSne)).2
-      have hjv : j < iv := by
-        by_contra! hge
-        have hle := Fin.le_iff_val_le_val.mp ((pi_supportNode_le_iff (c := c) (π := π)).mpr hge)
-        rw [supportNode_supportIndex π hv] at hle
-        omega
-      have hj1 : j.val + 1 < (support c w).ncard := by
-        have := Fin.lt_def.mp hjv
-        have := iv.isLt
-        omega
+      have hjv : j < supportIndex π hv := (pi_supportNode_lt_iff (c := c) (π := π)).mp <| by
+        rw [supportNode_supportIndex π hv]
+        exact Fin.lt_def.mpr (hj_lt.trans_le hvP)
+      have hj1 : j.val + 1 < (support c w).ncard :=
+        Nat.lt_of_le_of_lt (Nat.succ_le_of_lt hjv) (supportIndex π hv).isLt
       have hj1_ge : t ≤ (π (supportNode c π w ⟨j.val + 1, hj1⟩) : ℕ) := by
         by_contra! hlt'
         exact (Fin.le_iff_val_le_val.mp (S.le_max' ⟨j.val + 1, hj1⟩
           (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt'⟩))).not_gt (Nat.lt_succ_self j.val)
       exact ⟨⟨w, ⟨j.val, by omega⟩⟩, mem_frontier_steinerGraph_iff.mpr ⟨hj_lt, hj1_ge⟩, rfl⟩
   rw [← himg]
-  exact (InjOn.ncard_image fun e₁ h₁ e₂ h₂ hw => steinerEdge_eq_of_mem_frontier h₁ h₂ hw).symm
+  exact (InjOn.ncard_image fun _ h₁ _ h₂ hw => steinerEdge_eq_of_mem_frontier h₁ h₂ hw).symm
 
 /-- The layout width of `steinerGraph c π` along `π` equals `signalWidth c π`. -/
 theorem width_steinerGraph_eq : (steinerGraph c π).width π = signalWidth c π := by
@@ -1128,29 +945,22 @@ theorem maxDegreeLE_steinerGraph {r : ℕ} (hfan : c.FanInAtMost r) :
     dsimp only [φ] at h
     split_ifs at h with hs₁ hs₂ hs₂
     · cases Subtype.mk.inj (Prod.mk.inj h).1
-      have hpi : π (supportNode c π w₁ ⟨j₁.val, _⟩) = π (supportNode c π w₁ ⟨j₂.val, _⟩) :=
-        congrArg π (hs₁.trans hs₂.symm)
-      rw [pi_supportNode, pi_supportNode] at hpi
       exact Subtype.ext (Sigma.ext rfl (heq_of_eq (Fin.ext
-        (Fin.mk.inj ((supportEmb c π w₁).injective hpi)))))
+        (Fin.mk.inj (supportNode_injective c π w₁ (hs₁.trans hs₂.symm))))))
     · cases (Prod.mk.inj h).2
     · cases (Prod.mk.inj h).2
     · cases Subtype.mk.inj (Prod.mk.inj h).1
-      have hpi : π (supportNode c π w₁ ⟨j₁.val + 1, _⟩) = π (supportNode c π w₁ ⟨j₂.val + 1, _⟩) :=
-        congrArg π ((he₁.resolve_left hs₁).trans (he₂.resolve_left hs₂).symm)
-      rw [pi_supportNode, pi_supportNode] at hpi
-      exact Subtype.ext (Sigma.ext rfl (heq_of_eq (Fin.ext
-        (Nat.succ.inj (Fin.mk.inj ((supportEmb c π w₁).injective hpi))))))
+      exact Subtype.ext (Sigma.ext rfl (heq_of_eq (Fin.ext (Nat.succ.inj (Fin.mk.inj
+        (supportNode_injective c π w₁
+          ((he₁.resolve_left hs₁).trans (he₂.resolve_left hs₂).symm)))))))
   rw [← Nat.card_coe_set_eq]
-  calc Nat.card {e : SteinerEdge c // e ∈ (steinerGraph c π).incidenceSet u}
-      ≤ Nat.card ({w : ActiveSignal c // u ∈ support c w} × Bool) :=
-        Nat.card_le_card_of_injective φ hinj
-    _ = {w : ActiveSignal c | u ∈ support c w}.ncard * 2 := by
-        have hcoe : Nat.card {w : ActiveSignal c // u ∈ support c w} =
-            {w : ActiveSignal c | u ∈ support c w}.ncard :=
-          Nat.card_coe_set_eq {w : ActiveSignal c | u ∈ support c w}
-        rw [Nat.card_prod, hcoe, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool]
-    _ ≤ 2 * (r + 1) := by have := ncard_activeSignal_mem_support_le hfan u; omega
+  refine (Nat.card_le_card_of_injective φ hinj).trans ?_
+  have hcoe : Nat.card {w : ActiveSignal c // u ∈ support c w} =
+      {w : ActiveSignal c | u ∈ support c w}.ncard :=
+    Nat.card_coe_set_eq {w : ActiveSignal c | u ∈ support c w}
+  rw [Nat.card_prod, hcoe, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool]
+  have := ncard_activeSignal_mem_support_le hfan u
+  omega
 
 end GraphProps
 
@@ -1190,20 +1000,11 @@ private theorem canonicalEdge_incident {c : Circuit σ n m} (π : Layout (Node c
       (steinerGraph c π).tgt (canonicalEdge π hu h2) = u := by
   unfold canonicalEdge
   dsimp only
-  set idx := supportIndex π hu
   split_ifs with h0
-  · left
-    change supportNode c π w ⟨0, by omega⟩ = u
-    have hidx : (⟨0, by omega⟩ : Fin (support c w).ncard) = idx := Fin.ext h0.symm
-    rw [hidx]
-    exact supportNode_supportIndex π hu
-  · right
-    have hlt : idx.val - 1 + 1 < (support c w).ncard := by have := idx.isLt; omega
-    change supportNode c π w ⟨idx.val - 1 + 1, hlt⟩ = u
-    have hidx : (⟨idx.val - 1 + 1, hlt⟩ : Fin (support c w).ncard) = idx :=
-      Fin.ext (by dsimp only; omega)
-    rw [hidx]
-    exact supportNode_supportIndex π hu
+  · exact Or.inl ((congrArg (supportNode c π w) (Fin.ext h0.symm)).trans
+      (supportNode_supportIndex π hu))
+  · exact Or.inr ((congrArg (supportNode c π w) (Fin.ext (Nat.sub_add_cancel
+      (Nat.pos_of_ne_zero h0)))).trans (supportNode_supportIndex π hu))
 
 open Classical in
 /-- Value read for a reachable wire `w` at node `u` when `u` consumes `w` (or is `w`). -/
@@ -1266,19 +1067,13 @@ private theorem wireValAt_congr {c : Circuit σ n m} {I : Interpretation σ U}
     dsimp only [wireValAt]
     split_ifs with h2
     · exact hα _ (canonicalEdge_incident π _ _)
-    · have hcard1 : (support c (.input i hw)).ncard = 1 := by
-        have hp := (ncard_pos (toFinite _)).mpr (support_nonempty (.input i hw))
-        omega
-      have hsite : steinerSite c π i = some u := by
-        simp only [steinerSite, hw, ↓reduceDIte, Option.some.injEq]
-        have : Subsingleton (Fin (support c (.input i hw)).ncard) :=
-          Fin.subsingleton_iff_le_one.mpr (by omega)
-        have hidx : (⟨0, by omega⟩ : Fin (support c (.input i hw)).ncard) =
-            supportIndex π (hu (.input i hw) rfl) :=
-          Subsingleton.elim _ _
-        rw [hidx]
-        exact supportNode_supportIndex π (hu (.input i hw) rfl)
-      exact hx i hsite
+    · refine hx i ?_
+      simp only [steinerSite, hw, ↓reduceDIte, Option.some.injEq]
+      have : Subsingleton (Fin (support c (.input i hw)).ncard) :=
+        Fin.subsingleton_iff_le_one.mpr (by omega)
+      exact (congrArg (supportNode c π _)
+        (Subsingleton.elim _ (supportIndex π (hu (.input i hw) rfl)))).trans
+        (supportNode_supportIndex π _)
   | gate g =>
     dsimp only [wireValAt]
     split_ifs with ha0
@@ -1318,18 +1113,16 @@ private theorem steinerSite_eq_some {i : Fin n} {u : Node c} (h : steinerSite c 
     ∃ hi : Reach c (.input i), u ∈ support c (.input i hi) := by
   unfold steinerSite at h
   split_ifs at h with hi
-  obtain rfl := Option.some.inj h
-  exact ⟨hi, supportNode_mem c π (.input i hi) _⟩
+  exact ⟨hi, Option.some.inj h ▸ supportNode_mem c π (.input i hi) _⟩
 
 /-- The inputs read by `steinerNetwork` are the reachable inputs. -/
 theorem read_steinerNetwork :
     (steinerNetwork c I Acc π).read = {i : Fin n | Reach c (.input i)} := by
   ext i
   change (∃ u : Node c, u ∈ univ ∧ steinerSite c π i = some u) ↔ Reach c (.input i)
-  refine ⟨fun ⟨_, _, hu⟩ => (steinerSite_eq_some hu).1, fun hi => ?_⟩
-  have h0 : 0 < (support c (.input i hi)).ncard :=
-    (ncard_pos (toFinite _)).mpr (support_nonempty (.input i hi))
-  exact ⟨supportNode c π (.input i hi) ⟨0, h0⟩, mem_univ _, by simp [steinerSite, hi]⟩
+  refine ⟨fun ⟨_, _, hu⟩ => (steinerSite_eq_some hu).1, fun hi =>
+    ⟨supportNode c π (.input i hi) ⟨0, (ncard_pos (toFinite _)).mpr (support_nonempty _)⟩,
+      mem_univ _, by simp [steinerSite, hi]⟩⟩
 
 /-- The inputs read in `π.initial t` by `steinerNetwork` equal `nodeReadIn c (π.initial t)`. -/
 theorem readIn_steinerNetwork_initial (t : ℕ) :
@@ -1339,131 +1132,89 @@ theorem readIn_steinerNetwork_initial (t : ℕ) :
     ∃ hi : Reach c (.input i), (support c (.input i hi) ∩ π.initial t).Nonempty
   constructor
   · rintro ⟨u, hut, hs⟩
-    unfold steinerSite at hs
-    split_ifs at hs with hi
-    obtain rfl := Option.some.inj hs
-    exact ⟨hi, _, supportNode_mem c π (.input i hi) _, hut⟩
+    obtain ⟨hi, hmem⟩ := steinerSite_eq_some hs
+    exact ⟨hi, u, hmem, hut⟩
   · rintro ⟨hi, u, hu, hut⟩
-    rw [Layout.mem_initial] at hut
     have h0 : 0 < (support c (.input i hi)).ncard :=
       (ncard_pos (toFinite _)).mpr (support_nonempty (.input i hi))
-    let u0 := supportNode c π (.input i hi) ⟨0, h0⟩
-    refine ⟨u0, ?_, by simp [steinerSite, hi, u0]⟩
-    have hle : (π u0 : ℕ) ≤ (π u : ℕ) := by
-      have h := (pi_supportNode_le_iff (c := c) (π := π) (w := .input i hi)
-        (j := ⟨0, h0⟩) (k := supportIndex π hu)).mpr (Fin.mk_le_mk.mpr (Nat.zero_le _))
-      rw [supportNode_supportIndex π hu] at h
-      exact Fin.le_iff_val_le_val.mp h
-    omega
+    refine ⟨supportNode c π (.input i hi) ⟨0, h0⟩, ?_, by simp [steinerSite, hi]⟩
+    have hle := (pi_supportNode_le_iff (c := c) (π := π) (w := .input i hi)
+      (j := ⟨0, h0⟩) (k := supportIndex π hu)).mpr (Fin.mk_le_mk.mpr (Nat.zero_le _))
+    rw [supportNode_supportIndex π hu] at hle
+    exact (Fin.le_iff_val_le_val.mp hle).trans_lt hut
 
 /-- Each node reads at most `max r 1` inputs in `steinerNetwork` when `c.FanInAtMost r`. -/
 theorem ncard_readAt_steinerNetwork_le {r : ℕ} (hfan : c.FanInAtMost r) (u : Node c) :
     ((steinerNetwork c I Acc π).readAt u).ncard ≤ max r 1 := by
-  classical
   cases u with
   | output o =>
-    have h1 : ((steinerNetwork c I Acc π).readAt (.output o)).ncard ≤ 1 := by
-      refine (ncard_le_one (toFinite _)).mpr fun i₁ h₁ i₂ h₂ => ?_
-      obtain ⟨r₁, m₁⟩ := steinerSite_eq_some h₁
-      obtain ⟨r₂, m₂⟩ := steinerSite_eq_some h₂
-      have heq : ActiveSignal.input i₁ r₁ = ActiveSignal.input i₂ r₂ :=
-        (ncard_le_one (toFinite _)).mp (ncard_activeSignal_mem_support_output_le o)
-          (.input i₁ r₁) m₁ (.input i₂ r₂) m₂
-      cases heq
-      rfl
-    exact h1.trans (le_max_right r 1)
+    refine ((ncard_le_one (toFinite _)).mpr fun i₁ h₁ i₂ h₂ => ?_).trans (le_max_right r 1)
+    obtain ⟨r₁, m₁⟩ := steinerSite_eq_some h₁
+    obtain ⟨r₂, m₂⟩ := steinerSite_eq_some h₂
+    exact ActiveSignal.input.inj ((ncard_le_one (toFinite _)).mp
+      (ncard_activeSignal_mem_support_output_le o) (.input i₁ r₁) m₁ (.input i₂ r₂) m₂)
   | gate g =>
-    let slotWire : Fin (σ.Arity (c.program.lines g.val).op) → Option (Fin n) := fun a =>
-      match (c.program.lines g.val).wires a with
-      | .input i => some i
-      | .gate _ => none
-    have hslot : ∀ i ∈ (steinerNetwork c I Acc π).readAt (.gate g),
-        ∃ a, slotWire a = some i := by
-      intro i hi
-      obtain ⟨_, hmem⟩ := steinerSite_eq_some hi
-      obtain ⟨t, ht, ho⟩ := hmem
-      rcases t with ⟨⟨h, a⟩, hh⟩ | o
-      · have hgh : h = g.val := congrArg Subtype.val (Node.gate.inj ho)
-        subst hgh
-        refine ⟨a, ?_⟩
-        have hw : (c.program.lines g.val).wires a = .input i := congrArg Subtype.val ht
-        simp [slotWire, hw]
+    have hsub : Wire.input '' (steinerNetwork c I Acc π).readAt (.gate g) ⊆
+        range (c.program.lines g.val).wires := by
+      rintro _ ⟨i, hi, rfl⟩
+      obtain ⟨_, ⟨⟨h, a⟩, _⟩ | _, ht, ho⟩ := steinerSite_eq_some hi
+      · obtain rfl : h = g.val := congrArg Subtype.val (Node.gate.inj ho)
+        exact ⟨a, congrArg Subtype.val ht⟩
       · cases ho
-    calc ((steinerNetwork c I Acc π).readAt (.gate g)).ncard
-        ≤ Nat.card (Fin (σ.Arity (c.program.lines g.val).op)) := by
-          choose f hf using hslot
-          refine (ncard_le_ncard_of_injOn
-            (fun i => if h : i ∈ (steinerNetwork c I Acc π).readAt (.gate g) then f i h
-              else ⟨0, Nat.pos_of_ne_zero g.property.2⟩)
-            (fun _ _ => mem_univ _) (fun i₁ h₁ i₂ h₂ heq => ?_) (toFinite _)).trans_eq
-            (ncard_univ _)
-          simp only [h₁, h₂, ↓reduceDIte] at heq
-          have e1 := hf i₁ h₁
-          have e2 := hf i₂ h₂
-          rw [heq] at e1
-          exact Option.some.inj (e1.symm.trans e2)
-      _ ≤ max r 1 := by
-          rw [Nat.card_eq_fintype_card, Fintype.card_fin]
-          exact (Program.fanInAtMost_iff.mp hfan g.val).trans (le_max_left r 1)
+    rw [← ncard_image_of_injective _ fun _ _ => Wire.input.inj]
+    refine ((ncard_le_ncard hsub (toFinite _)).trans ?_).trans
+      ((Program.fanInAtMost_iff.mp hfan g.val).trans (le_max_left r 1))
+    rw [← image_univ]
+    exact (ncard_image_le (toFinite _)).trans_eq (by simp)
 
 /-- In a satisfying assignment of `steinerNetwork`, all Steiner edges of `w` carry the value at
 node `0` of `support c w`. -/
 private theorem steiner_edge_eq_zero {x : Fin n → U} {α : SteinerEdge c → U}
-    (hα : (steinerNetwork c I Acc π).Satisfies x α) (w : ActiveSignal c)
-    (h2 : 2 ≤ (support c w).ncard) :
+    (hα : (steinerNetwork c I Acc π).Satisfies x α) (w : ActiveSignal c) :
     ∀ (j : ℕ) (hj : j + 1 < (support c w).ncard),
       α ⟨w, ⟨j, by omega⟩⟩ = α ⟨w, ⟨0, by omega⟩⟩
   | 0, _ => rfl
   | j + 1, hj => by
-    let u := supportNode c π w ⟨j + 1, by omega⟩
-    have hu : u ∈ support c w := supportNode_mem c π w ⟨j + 1, by omega⟩
-    obtain ⟨h1, -, -⟩ := hα u
-    have he_out : α ⟨w, ⟨j + 1, by omega⟩⟩ = α (canonicalEdge π hu h2) :=
-      h1 ⟨w, ⟨j + 1, by omega⟩⟩ (Or.inl rfl) hu h2
-    have he_in : α ⟨w, ⟨j, by omega⟩⟩ = α (canonicalEdge π hu h2) :=
-      h1 ⟨w, ⟨j, by omega⟩⟩ (Or.inr rfl) hu h2
-    exact (he_out.trans he_in.symm).trans (steiner_edge_eq_zero hα w h2 j (by omega))
+    have hu := supportNode_mem c π w ⟨j + 1, by omega⟩
+    obtain ⟨h1, -, -⟩ := hα (supportNode c π w ⟨j + 1, by omega⟩)
+    exact ((h1 ⟨w, ⟨j + 1, by omega⟩⟩ (Or.inl rfl) hu (by dsimp only; omega)).trans
+      (h1 ⟨w, ⟨j, by omega⟩⟩ (Or.inr rfl) hu (by dsimp only; omega)).symm).trans
+      (steiner_edge_eq_zero hα w j (by omega))
 
 /-- Every edge of `w` in a satisfying assignment carries `c.program.trace I x w.wire`. -/
 private theorem steiner_eq_trace {x : Fin n → U} {α : SteinerEdge c → U}
     (hα : (steinerNetwork c I Acc π).Satisfies x α) :
     ∀ e : SteinerEdge c, α e = c.program.trace I x e.1.wire := by
+  have hconst (e₁ e₂ : SteinerEdge c) (hw : e₁.1 = e₂.1) : α e₁ = α e₂ := by
+    obtain ⟨w, j₁⟩ := e₁
+    obtain ⟨_, j₂⟩ := e₂
+    cases hw
+    exact (steiner_edge_eq_zero hα w j₁.val (by omega)).trans
+      (steiner_edge_eq_zero hα w j₂.val (by omega)).symm
   have hval : ∀ (w : Wire n c.size) (hw : Reach c w),
       (∀ u (hu : ∀ aw : ActiveSignal c, aw.wire = w → u ∈ support c aw),
         wireValAt c I π u x α w hw hu = c.program.trace I x w) ∧
-      (∀ (aw : ActiveSignal c) (haw : aw.wire = w) (j : Fin ((support c aw).ncard - 1)),
-        α ⟨aw, j⟩ = c.program.trace I x w) := by
+      (∀ e : SteinerEdge c, e.1.wire = w → α e = c.program.trace I x w) := by
     refine c.program.wire_induction (fun i hi => ?_) (fun g ih hg => ?_)
-    · have hed : ∀ (aw : ActiveSignal c) (haw : aw.wire = .input i)
-          (j : Fin ((support c aw).ncard - 1)), α ⟨aw, j⟩ = x i := by
-        intro aw haw j
-        cases aw with
-        | gate _ => cases haw
-        | input i' hi' =>
-          cases Wire.input.inj haw
-          have h2 : 2 ≤ (support c (.input i hi')).ncard := by have := j.isLt; omega
-          rw [steiner_edge_eq_zero hα (.input i hi') h2 j.val (by have := j.isLt; omega)]
-          let u0 := supportNode c π (.input i hi') ⟨0, by omega⟩
-          have hu0 : u0 ∈ support c (.input i hi') := supportNode_mem c π _ _
-          have hsite : steinerSite c π i = some u0 := by simp [steinerSite, hi', u0]
-          obtain ⟨-, h2_in, -⟩ := hα u0
-          have hc0 : canonicalEdge π hu0 h2 = ⟨.input i hi', ⟨0, by omega⟩⟩ := by
-            unfold canonicalEdge
-            dsimp only
-            have hidx : (supportIndex π hu0).val = 0 :=
-              congrArg Fin.val (supportIndex_supportNode π (.input i hi') ⟨0, by omega⟩)
-            simp [hidx]
-          rw [← hc0]
-          exact h2_in i hi' hsite hu0 h2
+    · have hed (e : SteinerEdge c) (he : e.1.wire = .input i) : α e = x i := by
+        obtain ⟨aw, j⟩ := e
+        obtain rfl : aw = .input i hi := ActiveSignal.toSignal_injective (Subtype.ext he)
+        have h2 : 2 ≤ (support c (.input i hi)).ncard :=
+          Nat.succ_le_of_lt (Nat.lt_of_sub_pos (Nat.zero_lt_of_lt j.isLt))
+        let u0 := supportNode c π (.input i hi) ⟨0, by omega⟩
+        have hu0 : u0 ∈ support c (.input i hi) := supportNode_mem c π _ _
+        obtain ⟨-, h2_in, -⟩ := hα u0
+        exact (hconst ⟨.input i hi, j⟩ (canonicalEdge π hu0 h2)
+          (canonicalEdge_fst π hu0 h2).symm).trans
+          (h2_in i hi (by simp [steinerSite, hi, u0]) hu0 h2)
       refine ⟨fun u hu => ?_, hed⟩
       dsimp only [wireValAt]
       split_ifs with h2
-      · exact hed _ (congrArg ActiveSignal.wire (canonicalEdge_fst π (hu (.input i hi) rfl) h2)) _
+      · exact hed _ (congrArg ActiveSignal.wire (canonicalEdge_fst π (hu (.input i hi) rfl) h2))
       · rfl
     · by_cases ha0 : σ.Arity (c.program.lines g).op = 0
-      · refine ⟨fun u _ => ?_, fun aw haw _ => ?_⟩
-        · simp only [wireValAt, ha0, ↓reduceDIte]
-          rw [Program.trace_gate]
+      · refine ⟨fun _ _ => ?_, fun ⟨aw, _⟩ haw => ?_⟩
+        · simp only [wireValAt, ha0, ↓reduceDIte, Program.trace_gate]
           exact congrArg _ (funext fun a => absurd a.isLt (by omega))
         · cases aw with
           | input _ _ => cases haw
@@ -1478,30 +1229,15 @@ private theorem steiner_eq_trace {x : Fin n → U} {α : SteinerEdge c → U}
             c.program.trace I x (.gate g) := by
           rw [h3, Program.trace_gate]
           exact congrArg _ (funext fun a => (ih a (.arg a hg)).1 _ _)
-        have hed : ∀ (aw : ActiveSignal c) (haw : aw.wire = .gate g)
-            (j : Fin ((support c aw).ncard - 1)), α ⟨aw, j⟩ = c.program.trace I x (.gate g) := by
-          intro aw haw j
-          cases aw with
-          | input _ _ => cases haw
-          | gate g' =>
-            obtain ⟨idx', r', a'⟩ := g'
-            cases Wire.gate.inj haw
-            have hjlt : j.val + 1 < (support c (.gate ig)).ncard := by
-              have hlt : j.val < (support c (.gate ig)).ncard - 1 := j.isLt
-              omega
-            change α ⟨.gate ig, ⟨j.val, by omega⟩⟩ = c.program.trace I x (.gate g)
-            rcases he_can : canonicalEdge π (gate_mem_support ig) h2 with ⟨w_c, j_c⟩
-            obtain rfl : w_c = .gate ig :=
-              (congrArg Sigma.fst he_can).symm.trans (canonicalEdge_fst π _ h2)
-            rw [he_can] at htrace_g
-            rw [steiner_edge_eq_zero hα (.gate ig) h2 j.val hjlt,
-              ← steiner_edge_eq_zero hα (.gate ig) h2 j_c.val (by have := j_c.isLt; omega)]
-            exact htrace_g
+        have hed (e : SteinerEdge c) (he : e.1.wire = .gate g) :
+            α e = c.program.trace I x (.gate g) := by
+          have hw : e.1 = .gate ig := ActiveSignal.toSignal_injective (Subtype.ext he)
+          exact (hconst e (canonicalEdge π (gate_mem_support ig) h2)
+            (hw.trans (canonicalEdge_fst π _ h2).symm)).trans htrace_g
         refine ⟨fun u hu => ?_, hed⟩
         simp only [wireValAt, ha0, ↓reduceDIte]
-        exact hed _ (congrArg ActiveSignal.wire (canonicalEdge_fst π (hu (.gate ig) rfl) h2)) _
-  intro e
-  exact (hval e.1.wire e.1.reach).2 e.1 rfl e.2
+        exact hed _ (congrArg ActiveSignal.wire (canonicalEdge_fst π (hu (.gate ig) rfl) h2))
+  exact fun e => (hval e.1.wire e.1.reach).2 e rfl
 
 private theorem wireValAt_trace (u : Node c) (x : Fin n → U) (w : Wire n c.size)
     (hw : Reach c w) (hu : ∀ aw : ActiveSignal c, aw.wire = w → u ∈ support c aw) :
@@ -1510,24 +1246,22 @@ private theorem wireValAt_trace (u : Node c) (x : Fin n → U) (w : Wire n c.siz
   cases w with
   | input i =>
     dsimp only [wireValAt]
-    split_ifs with h2
-    · rw [canonicalEdge_fst]
-      rfl
-    · rfl
+    split_ifs <;> simp [canonicalEdge_fst, Program.trace, ActiveSignal.wire]
   | gate g =>
     dsimp only [wireValAt]
     split_ifs with ha0
     · rw [Program.trace_gate]
       exact congrArg _ (funext fun a => absurd a.isLt (by omega))
-    · rw [canonicalEdge_fst]
-      rfl
+    · simp [canonicalEdge_fst, ActiveSignal.wire]
 
 /-- The circuit trace values satisfy `steinerNetwork` when every output lies in `Acc o`. -/
 theorem satisfies_steinerNetwork_trace {x : Fin n → U} (hx : ∀ o, c.eval I x o ∈ Acc o) :
     (steinerNetwork c I Acc π).Satisfies x fun e => c.program.trace I x e.1.wire := by
   intro u
-  refine ⟨fun e _ hu h2 => by dsimp only; rw [canonicalEdge_fst],
-    fun _ _ _ hu h2 => by dsimp only; rw [canonicalEdge_fst]; rfl, ?_⟩
+  refine ⟨fun e _ hu h2 => congrArg (fun aw : ActiveSignal c => c.program.trace I x aw.wire)
+      (canonicalEdge_fst π hu h2).symm,
+    fun _ _ _ hu h2 => congrArg (fun aw : ActiveSignal c => c.program.trace I x aw.wire)
+      (canonicalEdge_fst π hu h2), ?_⟩
   cases u with
   | gate g =>
     dsimp only

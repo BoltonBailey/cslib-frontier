@@ -52,11 +52,10 @@ universe u v
 
 section RealizedPeeling
 
-variable {ι U M : Type*} [Finite ι] [Finite U]
-
-@[nolint unusedArguments]
-private noncomputable def realizedSize (B : ReadOnceNBP ι U M) : ℕ :=
+private noncomputable def realizedSize {ι U M : Type*} (B : ReadOnceNBP ι U M) : ℕ :=
   ∑ s ∈ Finset.range B.length, (B.edgeOf s '' B.accepted).ncard
+
+variable {ι U M : Type*} [Finite ι] [Finite U]
 
 private theorem ncard_accepted_le_mul_realizedSize {B : ReadOnceNBP ι U M} (hL : 0 < B.length)
     {K : ℕ} (hS : B.SmallSides K) : B.accepted.ncard ≤ (K - 1) ^ 2 * realizedSize B := by
@@ -77,8 +76,8 @@ private theorem ncard_accepted_le_mul_realizedSize {B : ReadOnceNBP ι U M} (hL 
         ⟨B.edgeOf 0 x, x, hx, rfl⟩).trans_le
         (Finset.single_le_sum (f := fun s => (B.edgeOf s '' B.accepted).ncard)
           (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hL))
-    exact (sq (K - 1) ▸ le_trans (by omega)
-      (Nat.le_mul_of_pos_left (K - 1) (by omega))).trans (Nat.le_mul_of_pos_right _ h1)
+    exact ((by omega : B.accepted.ncard ≤ K - 1).trans (Nat.le_self_pow two_ne_zero _)).trans
+      (Nat.le_mul_of_pos_right _ h1)
 
 private theorem realizedSize_eraseNode_le {B : ReadOnceNBP ι U M} (hB : B.Unambiguous)
     (hL : 0 < B.length) {t : ℕ} (ht : t ≤ B.length) (m : M) :
@@ -190,20 +189,20 @@ private theorem step_exponent_le {A ε₀ η μ C : ℝ} (hA : 0 < A) (hε₀ : 
     {n se V f ρ nW : ℕ} (hsize : (se : ℝ) ≤ (1 + 1 / A - ε₀) * n) (hV : V ≤ 7 * se + 3 * n)
     (hf : (f : ℝ) ≤ (A + η) * ρ + η * V + C) (hρ : ρ + nW ≤ se + 1) :
     min ((f : ℝ) + 4) nW ≤ (1 - 3 * μ) * n + (|C| + A + η + 4) := by
-  have hρ' : (ρ : ℝ) + nW ≤ se + 1 := by exact_mod_cast hρ
-  have hV' : (V : ℝ) ≤ 7 * se + 3 * n := by exact_mod_cast hV
   have hAse : A * se ≤ (A + 1 - A * ε₀) * n := by
     have := mul_le_mul_of_nonneg_left hsize hA.le
     rwa [show A * ((1 + 1 / A - ε₀) * n) = (A + 1 - A * ε₀) * n by field_simp] at this
-  have hn := Nat.cast_nonneg (α := ℝ) n
   refine le_of_mul_le_mul_left ?_ (by positivity : 0 < 1 + A)
-  linarith [min_le_left ((f : ℝ) + 4) nW,
+  cast_linarith [min_le_left ((f : ℝ) + 4) nW,
     mul_le_mul_of_nonneg_left (min_le_right ((f : ℝ) + 4) nW) hA.le,
-    mul_le_mul_of_nonneg_left (by linarith : (ρ : ℝ) ≤ se + 1 - nW) (by positivity : 0 ≤ A + η),
-    mul_le_mul_of_nonneg_left hV' hη.le, mul_nonneg hη.le (Nat.cast_nonneg (α := ℝ) nW),
-    mul_le_mul_of_nonneg_left (by linarith [mul_nonneg hε₀ hn] : (se : ℝ) ≤ (1 + 1 / A) * n)
-      hη.le, congrArg (· * (n : ℝ)) hηB, congrArg (· * (n : ℝ)) hμ,
-    mul_nonneg (mul_nonneg hA.le hε₀) hn, le_abs_self C,
+    mul_le_mul_of_nonneg_left (by cast_linarith : (ρ : ℝ) ≤ se + 1 - nW)
+      (by positivity : 0 ≤ A + η),
+    mul_le_mul_of_nonneg_left (by exact_mod_cast hV : (V : ℝ) ≤ 7 * se + 3 * n) hη.le,
+    mul_nonneg hη.le (Nat.cast_nonneg (α := ℝ) nW),
+    mul_le_mul_of_nonneg_left (by linarith [mul_nonneg hε₀ (Nat.cast_nonneg (α := ℝ) n)] :
+      (se : ℝ) ≤ (1 + 1 / A) * n) hη.le,
+    congrArg (· * (n : ℝ)) hηB, congrArg (· * (n : ℝ)) hμ,
+    mul_nonneg (by positivity : 0 ≤ A * ε₀) (Nat.cast_nonneg (α := ℝ) n), le_abs_self C,
     mul_nonneg hA.le (by positivity : (0 : ℝ) ≤ |C| + A + η + 4)]
 
 private theorem realizedSize_liveBranchingProgram_le {σ : Signature.{v}} {U : Type u} [Finite U]
@@ -239,21 +238,22 @@ private theorem realizedSize_liveBranchingProgram_le {σ : Signature.{v}} {U : T
   · refine ((Nat.cast_le.mpr (ncard_realizedEdge_le_min p I (fanInAtMost_liveCircuit hfan) lay hs
         (union_subset (hlay s hs s le_rfl (by omega)).1
           (hlay s hs (s + 1) (by omega) le_rfl).1))).trans_eq
-      (by rw [← (pow_right_mono₀ hq1.le).map_min, Nat.cast_pow, ← Real.rpow_natCast])).trans <|
-      Real.rpow_le_rpow_of_exponent_le hq1'.le <| by
-        push_cast
-        exact step_exponent_le hA hε₀ hη hηB hμ hsize (card_vertex_liveCircuit_le hfan)
-          (hlay s hs s le_rfl (by omega)).2 (connectedRankOn_component_add_ncard_readIn_le I hfan _)
+      (by rw [← (pow_right_mono₀ hq1.le).map_min, Nat.cast_pow, ← Real.rpow_natCast])).trans <| by
+        gcongr
+        · exact hq1'.le
+        · push_cast
+          exact step_exponent_le hA hε₀ hη hηB hμ hsize (card_vertex_liveCircuit_le hfan)
+            (hlay s hs s le_rfl (by omega)).2
+              (connectedRankOn_component_add_ncard_readIn_le I hfan _)
   · refine (Nat.cast_le_one.mpr <| (ncard_le_ncard (t := B₀.edges V)
       (image_subset_iff.mpr fun _ hx => B₀.edgeOf_mem_edges hx V.lt_succ_self) (toFinite _)).trans
       (((L.network ()).ncard_edges_last_le lay).trans_eq <| by
         rw [show (L.network ()).read = univ from read_liveNetwork (U := U), compl_univ,
           ncard_empty, pow_zero])).trans
-      (Real.one_le_rpow hq1'.le (by
-        linarith [mul_le_mul_of_nonneg_right hμ_le (Nat.cast_nonneg (α := ℝ) n), abs_nonneg C]))
+      (Real.one_le_rpow hq1'.le (by nlinarith [Nat.cast_nonneg (α := ℝ) n, abs_nonneg C]))
 
 private theorem agreement_thresholdTop_le_of_layout {σ : Signature.{v}} {U : Type u} [Finite U]
-    [Nontrivial U] {n g t K : ℕ} {b : ℝ} {S : Set (Fin n → U)}
+    [Nonempty U] {n g t K : ℕ} {b : ℝ} {S : Set (Fin n → U)}
     (hS : HalfspaceCombBias t S K b) (hK2 : 2 ≤ K) (hb : 0 ≤ b)
     (p : Program σ n g) (I : Interpretation σ U) (T : ThresholdTop U n g t)
     (lay : Layout (Compiler.Vertex (liveCirc p))) :
@@ -331,14 +331,15 @@ private theorem eventually_agreement_thresholdTop_le_of_rate {A : ℝ} (hA : 0 <
       Real.logb_nonneg hq1' (le_add_of_nonneg_left (show (0 : ℝ) ≤ B * n by positivity))]
   obtain ⟨lay, hlay⟩ := hC _ _ _ Compiler.loopless
     (Compiler.maxDegreeLE le_rfl (fanInAtMost_liveCircuit hfan))
-  refine (agreement_thresholdTop_le_of_layout hS (le_max_right _ _) hb p I T lay).trans
-    (add_le_add le_rfl ?_)
+  refine (agreement_thresholdTop_le_of_layout hS (le_max_right _ _) hb p I T lay).trans ?_
+  gcongr
   rw [Nat.card_fun, Nat.card_fin, Nat.cast_mul, Nat.cast_pow, Nat.cast_pow]
-  refine (div_le_div_of_nonneg_right (mul_le_mul (pow_le_pow_left₀ (Nat.cast_nonneg _)
-      (show (((max (K n) 2 - 1 : ℕ) : ℝ)) ≤ (max (K n) 2 : ℕ) by exact_mod_cast Nat.sub_le _ 1) 2)
-    (realizedSize_liveBranchingProgram_le hA hε₀.le hη (div_mul_cancel₀ _ (by positivity))
-      (mul_div_cancel₀ _ (by positivity)) hμ_le p I hfan hsize lay hlay)
-    (Nat.cast_nonneg _) (by positivity)) (by positivity)).trans <|
+  refine (show _ ≤ ((max (K n) 2 : ℕ) : ℝ) ^ 2 *
+      ((B * n + 1) * (q : ℝ) ^ ((1 - 3 * μ) * n + (|C| + A + η + 4))) / (q : ℝ) ^ n by
+    gcongr
+    · exact_mod_cast Nat.sub_le _ 1
+    · exact realizedSize_liveBranchingProgram_le hA hε₀.le hη (div_mul_cancel₀ _ (by positivity))
+        (mul_div_cancel₀ _ (by positivity)) hμ_le p I hfan hsize lay hlay).trans <|
     div_pow_le_exp (q := q) (n := n) (μ := μ) (by exact_mod_cast hq1) (by positivity)
       (by positivity) <| by
       rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity)
@@ -437,19 +438,16 @@ theorem exists_quartic_agreement_thresholdTop_le {β : ℝ} (hβ0 : 0 < β) (hβ
     with n hn hn1 hlog3 t ht σ I g p T hfan hsize
   have hn₀ := Nat.cast_nonneg (α := ℝ) n
   have hd : 543 / 10000 * ε * n ≤ (d n : ℝ) := Nat.le_ceil _
-  have hd_pos : 0 < d n :=
-    Nat.ceil_pos.mpr (mul_pos (mul_pos (by norm_num) hε) (Nat.cast_pos.mpr hn1))
+  have hd_pos : 0 < d n := Nat.ceil_pos.mpr (by positivity)
   have hB := ((hbias n).mono (le_max_left (K n) 2)).halfspaceCombBias (by positivity) (K' := K' n)
-    (Nat.mul_pos (by positivity) (by positivity)) hd_pos
-    (by exact_mod_cast (by linarith : (2 * t : ℝ) ≤ d n))
+    (by positivity) hd_pos (by exact_mod_cast (by linarith : (2 * t : ℝ) ≤ d n))
   have h := hn t _ hB σ I g p T hfan hsize
-  have hδ' : exp (-(δ * n)) ≤ exp (-(γ₀ * n)) :=
-    exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_left _ _) hn₀))
+  have hδ' : exp (-(δ * n)) ≤ exp (-(γ₀ * n)) := by gcongr; exact min_le_left _ _
   have htail : exp (-(((d n : ℝ) - 2 * t) ^ 2 / (2 * d n))) ≤ exp (-(γ₀ * n)) := by
-    rw [exp_le_exp]
+    gcongr
     have hquad : -(((d n : ℝ) - 2 * t) ^ 2 / (2 * d n)) ≤
         2 * (1 / 200) * t - (1 / 200 - (1 / 200) ^ 2 / 2) * d n := by
-      rw [neg_le, le_div_iff₀ (mul_pos two_pos (Nat.cast_pos.mpr hd_pos))]
+      rw [neg_le, le_div_iff₀ (by positivity)]
       nlinarith [sq_nonneg ((d n : ℝ) - 2 * t - (1 / 200 : ℝ) * d n)]
     linarith only [hquad, hd, ht, mul_nonneg hε.le hn₀, mul_le_mul_of_nonneg_right
       (show γ₀ ≤ ε / 2000000 from (min_le_right _ _).trans (min_le_left _ _)) hn₀]
@@ -493,7 +491,8 @@ theorem eventually_agreement_thresholdTop_le_457597 {ε : ℝ} (hε : 0 < ε) :
   obtain ⟨γ, hγ, H⟩ := eventually_agreement_thresholdTop_le_switched.{u, v} hε
   refine ⟨γ, hγ, fun U _ _ t K b S hbias hK => ?_⟩
   filter_upwards [H U t K b S hbias hK] with n hn σ I g p T hfan hsize
-  exact hn σ I g p T hfan (hsize.trans (mul_le_mul_of_nonneg_right
-    (by linarith [Switched.circuitCoefficient_ge_457597]) (Nat.cast_nonneg n)))
+  exact hn σ I g p T hfan
+    (hsize.trans (mul_le_mul_of_nonneg_right
+      (sub_le_sub_right Switched.circuitCoefficient_ge_457597 ε) (Nat.cast_nonneg n)))
 
 end Cslib.Circuits.Frontier

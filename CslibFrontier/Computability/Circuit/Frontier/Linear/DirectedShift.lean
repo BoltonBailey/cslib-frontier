@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Cubic
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.VertexGaussian
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.LowerBound
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantMono
-public import Mathlib.Algebra.CharZero.Infinite
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Coefficient
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
@@ -21,10 +20,8 @@ import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.SecondMoment
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Calculus.Deriv.Shift
+import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Directed divergence shifts for linear-map frontier lower bounds
@@ -123,12 +120,9 @@ three, `outDeg v + inDeg v = 3`, so `1 ≤ |divergence v|` (in particular `diver
 theorem one_le_abs_divergence_of_cubic [Finite E] (hloop : G.Loopless)
     (h3 : ∀ v, (G.incidenceSet v).ncard = 3) (v : V) :
     (1 : ℤ) ≤ |G.divergence v| := by
-  have hdeg : G.outDeg v + G.inDeg v = 3 := (G.outDeg_add_inDeg hloop v).trans (h3 v)
-  rcases le_or_gt (G.inDeg v) (G.outDeg v) with h | h
-  · rw [divergence, abs_of_nonneg (by omega)]
-    omega
-  · rw [divergence, abs_of_neg (by omega)]
-    omega
+  have := (G.outDeg_add_inDeg hloop v).trans (h3 v)
+  rw [divergence]
+  rcases abs_cases ((G.outDeg v : ℤ) - G.inDeg v) with ⟨h, _⟩ | ⟨h, _⟩ <;> omega
 
 /-- `|V| ≤ ∑ v, |σ(v)|` when no divergence vanishes. -/
 private theorem card_le_sum_abs_divergence [Fintype V] [Finite E]
@@ -146,10 +140,7 @@ theorem two_mul_ncard_inCut_add_sum_divergence [Fintype V] [Finite E] (hloop : G
   classical
   have := Fintype.ofFinite E
   have hcard (S : Set E) : (S.ncard : ℤ) = ∑ e : E, if e ∈ S then 1 else 0 := by
-    rw [ncard_eq_toFinset_card', Finset.sum_boole]
-    congr 2
-    ext e
-    simp
+    rw [ncard_eq_toFinset_card', Finset.sum_boole, Set.filter_mem_univ_eq_toFinset]
   -- Count `σ(v)` edge by edge, then swap the order of summation.
   have hdiv (v : V) : G.divergence v =
       ∑ e : E, ((if G.src e = v then 1 else 0) - if G.tgt e = v then 1 else 0) := by
@@ -167,12 +158,10 @@ theorem two_mul_ncard_inCut_add_sum_divergence [Fintype V] [Finite E] (hloop : G
 /-- In any finite loopless multigraph, the vertex divergences sum to zero: `∑ v, σ(v) = 0`. -/
 theorem sum_divergence [Fintype V] [Finite E] (hloop : G.Loopless) :
     ∑ v : V, G.divergence v = 0 := by
-  have hz := G.two_mul_ncard_inCut_add_sum_divergence hloop (univ : Set V)
-  have hin0 : G.inCut (univ : Set V) = ∅ := by ext e; simp
-  have hed0 : G.edgeCut (univ : Set V) = ∅ := by ext e; simp
-  simp only [hin0, hed0, ncard_empty, mul_zero, CharP.cast_eq_zero, zero_add, mem_univ,
-    ↓reduceIte] at hz
-  exact hz
+  have hin0 : G.inCut (univ : Set V) = ∅ :=
+    eq_empty_iff_forall_notMem.mpr fun _ h => h.1 trivial
+  simpa only [hin0, G.edgeCut_univ, ncard_empty, mul_zero, CharP.cast_eq_zero, zero_add, mem_univ,
+    ↓reduceIte] using G.two_mul_ncard_inCut_add_sum_divergence hloop univ
 
 end Divergence
 
@@ -185,14 +174,8 @@ quotient, regardless of whether the quotient contains directed cycles. -/
 theorem inCut_preimage (T : Set c.blocks) :
     G.inCut (c.blockOf ⁻¹' T) = Subtype.val '' c.quotient.inCut T := by
   ext e
-  constructor
-  · intro h
-    have h1 : c.blockOf (G.src e) ∉ T := h.1
-    have h2 : c.blockOf (G.tgt e) ∈ T := h.2
-    have hne : e ∈ c.external := fun heq => h1 (heq ▸ h2)
-    exact ⟨⟨e, hne⟩, h, rfl⟩
-  · rintro ⟨⟨e, _⟩, h, rfl⟩
-    exact h
+  exact ⟨fun h => ⟨⟨e, fun heq => h.1 (show c.blockOf (G.src e) ∈ T from heq ▸ h.2)⟩, h, rfl⟩,
+    fun ⟨⟨_, _⟩, h, he⟩ => he ▸ h⟩
 
 /-- **Entering cuts of unions of whole blocks** are entering cuts of the quotient. -/
 theorem ncard_inCut_preimage (T : Set c.blocks) :
@@ -253,49 +236,33 @@ theorem add_ncard_block_le {d : ℕ} (hM : M.IsTotallyRegular)
   let P : ℕ → Set (Vertex c) := fun k => {v | v ∈ B.val.take k}
   let outs : Set (Vertex c) → Set (Fin N) := fun S => {o | Vertex.output o ∈ S}
   let a : ℕ → ℕ := fun k => (Gnet.readIn (P k)).ncard + (outs (P k)).ncard
-  have h0 : a 0 ≤ N := by
-    simp [a, P, outs]
-  have htake : a B.val.length =
-      (Gnet.readIn {v | v ∈ B.val}).ncard + {o : Fin N | Vertex.output o ∈ B.val}.ncard := by
-    simp [a, P, outs]
-  have hT : N ≤ a B.val.length := by omega
-  have hstep : ∀ k < B.val.length, a (k + 1) ≤ a k + 1 := by
-    intro k hk
+  have hstep : ∀ k < B.val.length, a (k + 1) ≤ a k + 1 := fun k hk => by
     set w := B.val[k]
     have hsucc : P (k + 1) = insert w (P k) := by
       ext v
-      simp only [P, mem_ofPred_eq, List.take_succ_eq_append_getElem hk, List.mem_append,
-        List.mem_singleton, mem_insert_iff]
-      exact or_comm
-    have hread : Gnet.readIn (P (k + 1)) ⊆ Gnet.readIn (P k) ∪ Gnet.readAt w := by
-      rw [hsucc]
-      exact Gnet.readIn_insert_subset _ _
-    have houts : outs (P (k + 1)) ⊆ outs (P k) ∪ {o | Vertex.output o = w} := by
-      intro o ho
-      dsimp only [outs] at ho
-      rw [mem_ofPred_eq, hsucc, mem_insert_iff] at ho
-      exact ho.symm
-    have := ncard_le_ncard hread (toFinite _)
-    have := ncard_le_ncard houts (toFinite _)
-    have := ncard_union_le (Gnet.readIn (P k)) (Gnet.readAt w)
-    have := ncard_union_le (outs (P k)) {o | Vertex.output o = w}
-    have h1w : (Gnet.readAt w).ncard + {o | Vertex.output o = w}.ncard ≤ 1 :=
+      simp only [P, w, mem_ofPred_eq, List.take_succ_eq_append_getElem hk, List.mem_append,
+        List.mem_singleton, mem_insert_iff, or_comm]
+    have h1 := (ncard_le_ncard (hsucc ▸ Gnet.readIn_insert_subset _ _) (toFinite _)).trans
+      (ncard_union_le _ _)
+    have h2 := (ncard_le_ncard (s := outs (P (k + 1))) (t := outs (P k) ∪ {o | Vertex.output o = w})
+      (fun _ ho => (hsucc ▸ ho : Vertex.output _ ∈ insert w (P k)).symm) (toFinite _)).trans
+      (ncard_union_le _ _)
+    have h3 : (Gnet.readAt w).ncard + {o | Vertex.output o = w}.ncard ≤ 1 :=
       ncard_readAt_add_ncard_le (I := I) w
     dsimp only [a]
     omega
-  obtain ⟨k₀, hk₀_le, hk₀_eq⟩ := Nat.exists_eq_of_forall_le_add_one h0 hT hstep
-  have hk₀_lt : k₀ < B.val.length := hk₀_le.lt_of_ne (by rintro rfl; omega)
+  obtain ⟨k₀, hk₀_le, hk₀_eq⟩ := Nat.exists_eq_of_forall_le_add_one
+    (by simp [a, P, outs] : a 0 ≤ N) (by simpa [a, P, outs] using hgt.le) hstep
+  have hk₀_lt : k₀ < B.val.length :=
+    hk₀_le.lt_of_ne fun heq => hgt.not_ge (by simpa [a, P, outs, heq] using hk₀_eq.le)
   have hdem := min_le_ncard_edgeCut hM hc hcap (P k₀)
   change min (a k₀) (2 * N - a k₀) ≤ ((graph c).edgeCut {v | v ∈ B.val.take k₀}).ncard at hdem
   rw [hk₀_eq, show 2 * N - N = N by omega, min_self] at hdem
-  have hsup := cmp.ncard_edgeCut_take_le B.val B.property k₀ hk₀_lt
-  have hlen : B.val.length ≤ Nat.card (Vertex c) := by
-    have := Fintype.ofFinite (Vertex c)
-    rw [Nat.card_eq_fintype_card]
-    exact (cmp.nodup B.val B.property).length_le_card
-  have hlog : d * Nat.log 2 B.val.length ≤ d * Nat.log 2 (Nat.card (Vertex c)) :=
-    Nat.mul_le_mul_left d (Nat.log_mono_right hlen)
-  omega
+  have := Fintype.ofFinite (Vertex c)
+  exact hsmall.not_ge <| hdem.trans <|
+    (cmp.ncard_edgeCut_take_le B.val B.property k₀ hk₀_lt).trans <|
+    Nat.mul_le_mul_left d <| Nat.log_mono_right <|
+      (cmp.nodup B.val B.property).length_le_card.trans_eq Nat.card_eq_fintype_card.symm
 
 /-- When `0 < N` and `d log₂ |Vertex c| < N`, any compression has at least two blocks. -/
 theorem one_lt_card_blocks_of_lt {d : ℕ} (hN : 0 < N) (hM : M.IsTotallyRegular)
@@ -305,20 +272,16 @@ theorem one_lt_card_blocks_of_lt {d : ℕ} (hN : 0 < N) (hM : M.IsTotallyRegular
     1 < Nat.card cmp.blocks := by
   by_contra! hle
   let B₀ := cmp.blockOf (.output ⟨0, hN⟩)
-  have hall : {v : Vertex c | v ∈ B₀.val} = univ := by
-    ext v
-    simp only [mem_ofPred_eq, mem_univ, iff_true, cmp.mem_iff_blockOf_eq]
-    have hsub : Subsingleton cmp.blocks := Finite.card_le_one_iff_subsingleton.mp hle
-    exact Subsingleton.elim _ _
+  have : Subsingleton cmp.blocks := Finite.card_le_one_iff_subsingleton.mp hle
+  have hall : {v : Vertex c | v ∈ B₀.val} = univ :=
+    eq_univ_of_forall fun v => cmp.mem_iff_blockOf_eq.mpr (Subsingleton.elim _ B₀)
   have hsum := add_ncard_block_le hM hc hcap cmp hsmall B₀
-  have hread : (network c I fun _ => univ).readIn {v | v ∈ B₀.val} = univ := by
-    rw [hall]
-    exact read_eq_univ_of_isTotallyRegular hM hc _
-  have houts : {o : Fin N | Vertex.output o ∈ B₀.val} = univ := by
-    ext o
-    have : Vertex.output o ∈ ({v : Vertex c | v ∈ B₀.val} : Set (Vertex c)) := by simp [hall]
-    simpa using this
-  rw [hread, houts, ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin] at hsum
+  rw [show (network c I fun _ => univ).readIn {v | v ∈ B₀.val} = univ from
+      hall ▸ read_eq_univ_of_isTotallyRegular hM hc _,
+    show {o : Fin N | Vertex.output o ∈ B₀.val} = univ from
+      eq_univ_of_forall fun o =>
+        (eq_univ_iff_forall.mp hall (.output o) : Vertex.output o ∈ B₀.val),
+    ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin] at hsum
   omega
 
 /-- **Sharpened input cap per block (`|X(B)| ≤ deg⁺_Q(B)`).** In particular, sink blocks
@@ -333,7 +296,7 @@ theorem ncard_readIn_block_le_outCut {d : ℕ} (hM : M.IsTotallyRegular)
   rw [cmp.preimage_blockOf_singleton B] at hout
   change min ((network c I fun _ => univ).readIn {v | v ∈ B.val}).ncard
     (N - {o : Fin N | Vertex.output o ∈ B.val}.ncard) ≤ _ at hout
-  have hsum := add_ncard_block_le hM hc hcap cmp hsmall B
+  have := add_ncard_block_le hM hc hcap cmp hsmall B
   omega
 
 /-- **Sharpened output cap per block (`|Y(B)| ≤ deg⁻_Q(B)`).** In particular, source blocks
@@ -347,7 +310,7 @@ theorem ncard_outputs_block_le_inCut {d : ℕ} (hM : M.IsTotallyRegular)
   rw [cmp.preimage_blockOf_singleton B] at hin
   change min (N - ((network c I fun _ => univ).readIn {v | v ∈ B.val}).ncard)
     {o : Fin N | Vertex.output o ∈ B.val}.ncard ≤ _ at hin
-  have hsum := add_ncard_block_le hM hc hcap cmp hsmall B
+  have := add_ncard_block_le hM hc hcap cmp hsmall B
   omega
 
 /-- **Explicit threshold `28 ≤ N` for `3 log₂ (23 N) < N`** (the exact `s ≤ 5 N` vertex bound). -/
@@ -404,7 +367,7 @@ theorem tie_mem_edgeCut_shiftedCut {V E : Type*} [Finite E] (G : Multigraph V E)
 and when `∀ v, 1 ≤ |σ(v)|` and `F (-d) ≤ 1 / 2`,
 `∑_e P(e ∈ inCut(P_d)) ≤ (∑_e P(e ∈ edgeCut(P_d))) / 2 - (1 / 4 - F (-d) / 2) * |V|`. -/
 theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω]
-    {P : Measure Ω} [IsProbabilityMeasure P] [Fintype V] [Fintype E] (G : Multigraph V E)
+    {P : Measure Ω} [IsFiniteMeasure P] [Fintype V] [Fintype E] (G : Multigraph V E)
     (hloop : G.Loopless) (hodd : ∀ v : V, (1 : ℤ) ≤ |G.divergence v|)
     (M : Ω → V → ℝ) (hM : ∀ v, Measurable fun ω => M ω v) {d q : ℝ} (hq : q ≤ 1 / 2)
     (hpos : ∀ v, 0 < G.divergence v → P.real {ω | M ω v ≤ d} = 1 - q)
@@ -413,8 +376,7 @@ theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω
       (∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)}) / 2 -
         (1 / 4 - q / 2) * Fintype.card V := by
   classical
-  have hmeas_v (v : V) : MeasurableSet {ω | v ∈ shiftedCut G (M ω) d} :=
-    hM v measurableSet_Iic
+  have hmeas_v (v : V) : MeasurableSet {ω | v ∈ shiftedCut G (M ω) d} := hM v measurableSet_Iic
   have hmeas_in (e : E) : MeasurableSet {ω | e ∈ G.inCut (shiftedCut G (M ω) d)} :=
     (hmeas_v (G.src e)).compl.inter (hmeas_v (G.tgt e))
   have hmeas_ed (e : E) : MeasurableSet {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)} := by
@@ -426,79 +388,68 @@ theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω
         (∑ v : V, (G.divergence v : ℝ) *
           ({ω' | v ∈ shiftedCut G (M ω') d}).indicator (1 : Ω → ℝ) ω) =
         ∑ e : E, ({ω' | e ∈ G.edgeCut (shiftedCut G (M ω') d)}).indicator (1 : Ω → ℝ) ω := by
-    have hin_ind : (∑ e : E, ({ω' | e ∈ G.inCut (shiftedCut G (M ω') d)}).indicator (1 : Ω → ℝ) ω) =
-        ((G.inCut (shiftedCut G (M ω) d)).ncard : ℝ) :=
-      (ncard_eq_sum_indicator (fun e : E => {ω' | e ∈ G.inCut (shiftedCut G (M ω') d)}) ω).symm
-    have hed_ind :
-        (∑ e : E, ({ω' | e ∈ G.edgeCut (shiftedCut G (M ω') d)}).indicator (1 : Ω → ℝ) ω) =
-          ((G.edgeCut (shiftedCut G (M ω) d)).ncard : ℝ) :=
-      (ncard_eq_sum_indicator (fun e : E => {ω' | e ∈ G.edgeCut (shiftedCut G (M ω') d)}) ω).symm
+    rw [← ncard_eq_sum_indicator (fun e : E => {ω' | e ∈ G.inCut (shiftedCut G (M ω') d)}) ω,
+      ← ncard_eq_sum_indicator (fun e : E => {ω' | e ∈ G.edgeCut (shiftedCut G (M ω') d)}) ω]
     have hdiv_ind : (∑ v : V, (G.divergence v : ℝ) *
         ({ω' | v ∈ shiftedCut G (M ω') d}).indicator (1 : Ω → ℝ) ω) =
         ((∑ v : V, if v ∈ shiftedCut G (M ω) d then G.divergence v else 0 : ℤ) : ℝ) := by
       push_cast
-      refine Finset.sum_congr rfl fun v _ => ?_
-      by_cases hv : v ∈ shiftedCut G (M ω) d <;> simp [Set.indicator, hv]
-    rw [hin_ind, hed_ind, hdiv_ind]
+      exact Finset.sum_congr rfl fun v _ => by
+        by_cases hv : v ∈ shiftedCut G (M ω) d <;> simp [Set.indicator, hv]
+    rw [hdiv_ind]
     exact_mod_cast G.two_mul_ncard_inCut_add_sum_divergence hloop (shiftedCut G (M ω) d)
-  have hint_in : Integrable
-      (fun ω => ∑ e : E, ({ω' | e ∈ G.inCut (shiftedCut G (M ω') d)}).indicator (1 : Ω → ℝ) ω) P :=
-    integrable_finsetSum _ fun e _ => (integrable_const (1 : ℝ)).indicator (hmeas_in e)
+  have hint_ind (S : Set Ω) (hS : MeasurableSet S) : Integrable (S.indicator (1 : Ω → ℝ)) P :=
+    (integrable_const (1 : ℝ)).indicator hS
+  have hint_sum (A : E → Set Ω) (hA : ∀ e, MeasurableSet (A e)) :
+      ∫ ω, ∑ e : E, (A e).indicator (1 : Ω → ℝ) ω ∂P = ∑ e : E, P.real (A e) := by
+    rw [integral_finsetSum Finset.univ fun e _ => hint_ind (A e) (hA e)]
+    exact Finset.sum_congr rfl fun e _ => integral_indicator_one (hA e)
   have hint_v (v : V) : Integrable (fun ω => (G.divergence v : ℝ) *
       ({ω' | v ∈ shiftedCut G (M ω') d}).indicator (1 : Ω → ℝ) ω) P :=
-    ((integrable_const (1 : ℝ)).indicator (hmeas_v v)).const_mul _
-  have hint_div : Integrable (fun ω => ∑ v : V, (G.divergence v : ℝ) *
-      ({ω' | v ∈ shiftedCut G (M ω') d}).indicator (1 : Ω → ℝ) ω) P :=
-    integrable_finsetSum _ fun v _ => hint_v v
+    (hint_ind _ (hmeas_v v)).const_mul _
   have hmean_eq :
       2 * (∑ e : E, P.real {ω | e ∈ G.inCut (shiftedCut G (M ω) d)}) +
         (∑ v : V, (G.divergence v : ℝ) * P.real {ω | v ∈ shiftedCut G (M ω) d}) =
         ∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)} := by
     have hI := congrArg (fun f : Ω → ℝ => ∫ ω, f ω ∂P) (funext hpt)
-    rw [integral_add (hint_in.const_mul 2) hint_div, integral_const_mul,
-      integral_sum_indicator_one Finset.univ (fun e _ => hmeas_in e),
-      integral_sum_indicator_one Finset.univ (fun e _ => hmeas_ed e)] at hI
-    have hsum_v : (∫ ω, ∑ v : V, (G.divergence v : ℝ) *
-        ({ω' | v ∈ shiftedCut G (M ω') d}).indicator (1 : Ω → ℝ) ω ∂P) =
-        ∑ v : V, (G.divergence v : ℝ) * P.real {ω | v ∈ shiftedCut G (M ω) d} := by
-      rw [integral_finsetSum Finset.univ fun v _ => hint_v v]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      rw [integral_const_mul, integral_indicator_one (hmeas_v v)]
-    rwa [hsum_v] at hI
+    rw [integral_add
+        ((integrable_finsetSum Finset.univ fun e _ => hint_ind _ (hmeas_in e)).const_mul 2)
+        (integrable_finsetSum Finset.univ fun v _ => hint_v v),
+      integral_const_mul, hint_sum _ hmeas_in, hint_sum _ hmeas_ed,
+      integral_finsetSum Finset.univ fun v _ => hint_v v] at hI
+    simpa only [integral_const_mul, integral_indicator_one (hmeas_v _)] using hI
   -- Evaluate `∑_v σ(v) P(v ∈ P_d) = (1 / 2 - q) ∑_v |σ(v)| + (1 / 2) ∑_v σ(v)`.
-  have hsum_zero : (∑ v : V, (G.divergence v : ℝ)) = 0 := mod_cast G.sum_divergence hloop
   have hdiv_eval :
       (∑ v : V, (G.divergence v : ℝ) * P.real {ω | v ∈ shiftedCut G (M ω) d}) =
         (1 - 2 * q) / 2 * (∑ v : V, |(G.divergence v : ℝ)|) := by
     have hv_eq (v : V) : (G.divergence v : ℝ) * P.real {ω | v ∈ shiftedCut G (M ω) d} =
         (G.divergence v : ℝ) / 2 + (1 / 2 - q) * |(G.divergence v : ℝ)| := by
       by_cases hv : 0 < G.divergence v
-      · have hP : P.real {ω | v ∈ shiftedCut G (M ω) d} = 1 - q := by
-          simpa [shiftedCut, hv] using hpos v hv
-        rw [hP, abs_of_pos (by exact_mod_cast hv)]
+      · rw [show P.real {ω | v ∈ shiftedCut G (M ω) d} = 1 - q by
+            simpa [shiftedCut, hv] using hpos v hv, abs_of_pos (by exact_mod_cast hv)]
         ring
-      · have hP : P.real {ω | v ∈ shiftedCut G (M ω) d} = q := by
-          simpa [shiftedCut, hv] using hneg v hv
-        rw [hP, abs_of_nonpos (by exact_mod_cast le_of_not_gt hv)]
+      · rw [show P.real {ω | v ∈ shiftedCut G (M ω) d} = q by
+            simpa [shiftedCut, hv] using hneg v hv,
+            abs_of_nonpos (by exact_mod_cast le_of_not_gt hv)]
         ring
-    simp_rw [hv_eq]
-    rw [Finset.sum_add_distrib, ← Finset.sum_div, hsum_zero, zero_div, zero_add,
-      ← Finset.mul_sum]
+    rw [Finset.sum_congr rfl fun v _ => hv_eq v, Finset.sum_add_distrib, ← Finset.sum_div,
+      show (∑ v : V, (G.divergence v : ℝ)) = 0 from mod_cast G.sum_divergence hloop,
+      zero_div, zero_add, ← Finset.mul_sum]
     ring
-  have hprod := mul_le_mul_of_nonneg_left (card_le_sum_abs_divergence G hodd)
-    (by linarith : 0 ≤ (1 - 2 * q) / 2)
-  linarith [hmean_eq, hdiv_eval, hprod]
+  linarith [hmean_eq, hdiv_eval,
+    mul_le_mul_of_nonneg_left (card_le_sum_abs_divergence G hodd)
+      (by linarith : 0 ≤ (1 - 2 * q) / 2)]
 
 /-- **Smooth divergence shift theorem.** On a nonempty finite loopless cubic
-multigraph `G`, let `M : Ω → V → ℝ` have symmetric marginal cdf `F` (`F 0 = 1 / 2`,
-`F t + F (-t) = 1`, `HasDerivAt F f₀ 0` with `0 < f₀`). Assume the normalized crossing
+multigraph `G`, let `M : Ω → V → ℝ` have symmetric marginal cdf `F` (`F t + F (-t) = 1`,
+`HasDerivAt F f₀ 0` with `0 < f₀`). Assume the normalized crossing
 rate `c(d)` satisfies `HasDerivAt c 0 0` and `c 0 < 1 / 2`. Then there exists `d > 0` with
 `0 < F (-d)` such that `((E[|inCut(P_d)|] / |V|) / F (-d)) < c 0`. -/
 theorem exists_pos_shifted_inCut_ratio_lt {Ω V E : Type*} [MeasurableSpace Ω]
-    {P : Measure Ω} [IsProbabilityMeasure P] [Fintype V] [Nonempty V] [Fintype E]
+    {P : Measure Ω} [IsFiniteMeasure P] [Fintype V] [Nonempty V] [Fintype E]
     (G : Multigraph V E) (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
     (M : Ω → V → ℝ) (hM : ∀ v, Measurable fun ω => M ω v)
-    {F : ℝ → ℝ} {f₀ : ℝ} (hF0 : F 0 = 1 / 2) (hFsymm : ∀ t, F t + F (-t) = 1)
+    {F : ℝ → ℝ} {f₀ : ℝ} (hFsymm : ∀ t, F t + F (-t) = 1)
     (hFm : ∀ v t, P.real {ω | M ω v ≤ t} = F t) (hFderiv : HasDerivAt F f₀ 0) (hf₀ : 0 < f₀)
     (hc0 : (∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) 0)}) / Fintype.card V < 1 / 2)
     (hcderiv : HasDerivAt
@@ -512,59 +463,44 @@ theorem exists_pos_shifted_inCut_ratio_lt {Ω V E : Type*} [MeasurableSpace Ω]
   set c : ℝ → ℝ := fun d =>
     (∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)}) / h
   set q : ℝ → ℝ := fun d => F (-d)
-  have hq0 : q 0 = 1 / 2 := by simp [q, hF0]
+  have hq0 : q 0 = 1 / 2 := by
+    have h0 := hFsymm 0
+    simp only [q, neg_zero] at h0 ⊢
+    linarith
   have hq_deriv : HasDerivAt q (-f₀) 0 := by
-    have hF0' : HasDerivAt F f₀ (-(0 : ℝ)) := by rwa [neg_zero]
-    have hc := hF0'.comp (0 : ℝ) (hasDerivAt_neg 0)
+    have hc := (show HasDerivAt F f₀ (-(0 : ℝ)) by rwa [neg_zero]).comp 0 (hasDerivAt_neg 0)
     rwa [mul_neg_one] at hc
   -- Consider the smooth upper envelope `u(d) := (c(d) / 2 - (1 / 4 - q(d) / 2)) / q(d)`.
   let u : ℝ → ℝ := fun d => (c d / 2 - (1 / 4 - q d / 2)) / q d
-  have hu0 : u 0 = c 0 := by
-    simp only [u, hq0]
-    ring
-  have hnum_deriv : HasDerivAt (fun d => c d / 2 - (1 / 4 - q d / 2))
-      (0 / 2 - (0 - -f₀ / 2)) 0 :=
-    (hcderiv.div_const 2).sub ((hasDerivAt_const 0 (1 / 4 : ℝ)).sub (hq_deriv.div_const 2))
   have hu_deriv : HasDerivAt u (-f₀ * (1 - 2 * c 0)) 0 := by
-    have hd := hnum_deriv.div hq_deriv (by linarith [hq0])
+    have hd := ((hcderiv.div_const 2).sub
+      ((hasDerivAt_const 0 (1 / 4 : ℝ)).sub (hq_deriv.div_const 2))).div hq_deriv (by linarith)
     convert hd using 1
+    dsimp only [Pi.sub_apply]
     rw [hq0]
     ring
-  have hslope_neg : -f₀ * (1 - 2 * c 0) < 0 := by nlinarith [hc0, hf₀]
-  -- By `HasDerivAt` at `0`, for small `d > 0`, `(u d - u 0) / d < 0` and `0 < q d ≤ 1 / 2`.
-  have hlim := (hasDerivAt_iff_tendsto_slope.mp hu_deriv).eventually (Iio_mem_nhds hslope_neg)
-  rw [eventually_nhdsWithin_iff] at hlim
-  have hq_cont : ContinuousAt q 0 := hq_deriv.continuousAt
-  have hq_pos_ev : ∀ᶠ d in nhds (0 : ℝ), 0 < q d :=
-    hq_cont.eventually (Ioi_mem_nhds (by linarith [hq0]))
-  have hq_lt_ev : ∀ᶠ d in nhds (0 : ℝ), d > 0 → q d ≤ 1 / 2 := by
-    have hlim_q := (hasDerivAt_iff_tendsto_slope.mp hq_deriv).eventually
-      (Iio_mem_nhds (by linarith : -f₀ < 0))
-    rw [eventually_nhdsWithin_iff] at hlim_q
-    filter_upwards [hlim_q] with d hd hdpos
-    have hsl := hd (Set.mem_compl_singleton_iff.mpr hdpos.ne')
-    rw [slope_def_field, sub_zero, hq0, div_lt_iff₀ hdpos, zero_mul] at hsl
+  have hdec {g : ℝ → ℝ} {g' : ℝ} (hg : HasDerivAt g g' 0) (hg' : g' < 0) :
+      ∀ᶠ d in nhdsWithin (0 : ℝ) (Ioi 0), g d < g 0 := by
+    filter_upwards
+      [(hasDerivAt_iff_tendsto_slope.mp hg).eventually (Iio_mem_nhds hg') |>.filter_mono
+        (nhdsWithin_mono 0 fun _ hx => ne_of_gt hx), self_mem_nhdsWithin] with d hd hdpos
+    rw [slope_def_field, sub_zero, div_lt_iff₀ hdpos, zero_mul] at hd
     linarith
-  obtain ⟨d, ⟨hu_sl, hqd_pos, hqd_le⟩, hdpos⟩ :=
-    (((hlim.and (hq_pos_ev.and hq_lt_ev)).filter_mono
-      (nhdsWithin_le_nhds (s := Ioi 0))).and self_mem_nhdsWithin).exists
-  have hu_lt : u d < c 0 := by
-    have hsl := hu_sl (Set.mem_compl_singleton_iff.mpr hdpos.ne')
-    rw [slope_def_field, sub_zero, hu0, div_lt_iff₀ hdpos, zero_mul] at hsl
-    linarith
+  obtain ⟨d, ⟨hu_lt, hqd_lt, hqd_pos⟩, hdpos⟩ :=
+    (((hdec hu_deriv (by nlinarith)).and <| (hdec hq_deriv (by linarith)).and <|
+      (hq_deriv.continuousAt.eventually (Ioi_mem_nhds (by linarith : (0 : ℝ) < q 0))).filter_mono
+        nhdsWithin_le_nhds).and self_mem_nhdsWithin).exists
   refine ⟨d, hdpos, hqd_pos, ?_⟩
-  have hodd : ∀ v : V, (1 : ℤ) ≤ |G.divergence v| :=
-    G.one_le_abs_divergence_of_cubic hloop h3
-  have hin_le := sum_measureReal_inCut_shiftedCut_le G hloop hodd M hM (hqd_le hdpos)
-    (fun v _ => by rw [hFm]; linarith [hFsymm d])
-    (fun v _ => hFm v (-d))
+  have hin_le := sum_measureReal_inCut_shiftedCut_le G hloop
+    (G.one_le_abs_divergence_of_cubic hloop h3) M hM (by linarith : q d ≤ 1 / 2)
+    (fun v _ => by rw [hFm]; linarith [hFsymm d]) (fun v _ => hFm v (-d))
   have hdiv_h : (∑ e : E, P.real {ω | e ∈ G.inCut (shiftedCut G (M ω) d)}) / h ≤
-      c d / 2 - (1 / 4 - q d / 2) := by
-    rw [div_le_iff₀ hhpos]
-    have hc_def : c d * h = ∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)} :=
-      div_mul_cancel₀ _ hhpos.ne'
-    linarith [hin_le, hc_def]
-  exact (div_le_div_of_nonneg_right hdiv_h hqd_pos.le).trans_lt hu_lt
+      c d / 2 - (1 / 4 - q d / 2) :=
+    (div_le_iff₀ hhpos).mpr (by
+      linarith [hin_le,
+        div_mul_cancel₀ (∑ e : E, P.real {ω | e ∈ G.edgeCut (shiftedCut G (M ω) d)}) hhpos.ne'])
+  exact (div_le_div_of_nonneg_right hdiv_h hqd_pos.le).trans_lt <|
+    hu_lt.trans_eq (by simp only [u, hq0]; ring)
 
 end Cslib.Circuits.Frontier.DirectedShift
 
@@ -597,25 +533,22 @@ private theorem card_edges_eq_of_cubic {V E : Type*} [Fintype V] [Fintype E]
   rw [← Nat.card_eq_fintype_card (α := E)]
   cast_linarith [hsum]
 
-/-- On a finite loopless cubic multigraph, take `q, d ≥ 0` and `ρ ∈ [0, 1]` with
+/-- On a finite loopless cubic multigraph, take `q, d ≥ 0` and `|ρ| ≤ 1` with
 `ρ ≤ 2q / (1 + q²) - 3 (2q²)^R`, the lower bound on adjacent kernel correlations at radius `R`.
 The four degree types give the upper bound `shiftedSupply ρ d * |V(Q)|` on the expected size
 of `Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)`. -/
 theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype E]
     (Q : Multigraph V E) (hloop : Q.Loopless) (h3 : ∀ v, (Q.incidenceSet v).ncard = 3)
-    {q ρ d : ℝ} (hq : 0 ≤ q) (R : ℕ) (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
+    {q ρ d : ℝ} (hq : 0 ≤ q) (R : ℕ) (hρ_abs : |ρ| ≤ 1)
     (hρ : ρ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R) (hd : 0 ≤ d) :
     (∑ e : E, (Measure.pi fun _ : V => gaussianReal 0 1).real
         {ω | e ∈ Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)}) ≤
       shiftedSupply ρ d * Fintype.card V := by
   classical
   set P := Measure.pi fun _ : V => gaussianReal 0 1
-  have hdeg : Q.MaxDegreeLE 3 := fun v => (h3 v).le
   set p_dd := (correlatedGaussian ρ).real {p | d < p.1 ∧ p.2 ≤ d}
   set p_pm := (correlatedGaussian ρ).real {p | d < p.1 ∧ p.2 ≤ -d}
   set p_mp := (correlatedGaussian ρ).real {p | -d < p.1 ∧ p.2 ≤ d}
-  have hρ_abs : |ρ| ≤ 1 := abs_le.mpr ⟨by linarith, hρ1⟩
-  -- Bound each edge by its endpoint sign pattern `(0 < σ(src e), 0 < σ(tgt e))`.
   let wt : E → ℝ := fun e =>
     if 0 < Q.divergence (Q.src e) then
       if 0 < Q.divergence (Q.tgt e) then p_dd else p_pm
@@ -627,11 +560,12 @@ theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype 
     set v := unitKernelRow Q.toSimpleGraph q R (Q.tgt e)
     have hu : ‖u‖ = 1 := norm_unitKernelRow q R (Q.src e)
     have hv : ‖v‖ = 1 := norm_unitKernelRow q R (Q.tgt e)
-    set ρ_e := ⟪u, v⟫
-    have hρe_lo : ρ ≤ ρ_e := hρ.trans <| by
-      convert le_inner_unitKernelRow_src_tgt hloop (d := 3) (by norm_num) hdeg hq R e using 2
+    have hρe_lo : ρ ≤ ⟪u, v⟫ := hρ.trans <| by
+      convert le_inner_unitKernelRow_src_tgt hloop (d := 3) (by norm_num)
+        (fun v => (h3 v).le) hq R e
+        using 2
       norm_num
-    have hρe_hi : ρ_e ≤ 1 := (real_inner_le_norm u v).trans_eq (by rw [hu, hv, mul_one])
+    have hρe_hi : ⟪u, v⟫ ≤ 1 := (real_inner_le_norm u v).trans_eq (by rw [hu, hv, mul_one])
     set tu : ℝ := if 0 < Q.divergence (Q.src e) then d else -d
     set tv : ℝ := if 0 < Q.divergence (Q.tgt e) then d else -d
     have hev : {ω | e ∈ Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)} =
@@ -641,18 +575,16 @@ theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype 
     have hmS : MeasurableSet {p : ℝ × ℝ | tu < p.1 ∧ p.2 ≤ tv} :=
       (measurableSet_Ioi.preimage measurable_fst).inter (measurableSet_Iic.preimage measurable_snd)
     rw [hev, measureReal_pi_inner_prod_eq_correlatedGaussian hu hv hmS]
-    have hanti := measureReal_correlatedGaussian_gt_and_le_anti (by linarith) hρe_lo hρe_hi tu tv
-    refine hanti.trans_eq ?_
+    refine (measureReal_correlatedGaussian_gt_and_le_anti (abs_le.mp hρ_abs).1 hρe_lo hρe_hi
+      tu tv).trans_eq ?_
     by_cases hs : 0 < Q.divergence (Q.src e) <;> by_cases ht : 0 < Q.divergence (Q.tgt e) <;>
       simp only [tu, tv, wt, p_dd, p_pm, p_mp, hs, ht, ↓reduceIte]
     exact measureReal_correlatedGaussian_gt_neg_le_neg hρ_abs d
-  -- Partition `V` into the 4 cubic divergence classes `(+3, +1, -1, -3)` and bound `∑ e, wt e`.
   set h : ℝ := (Fintype.card V : ℝ)
   have hE_card : (Fintype.card E : ℝ) = 3 / 2 * h := card_edges_eq_of_cubic hloop h3
   set Vpos : Set V := {v | 0 < Q.divergence v}
   set e_pm : ℝ := ((Q.outCut Vpos).ncard : ℝ)
   set e_mp : ℝ := ((Q.inCut Vpos).ncard : ℝ)
-  -- Express `∑ e, wt e` in terms of `|E|`, `e_pm`, and `e_mp`:
   have hwt_sum : (∑ e : E, wt e) =
       (Fintype.card E : ℝ) * p_dd + e_pm * (p_pm - p_dd) + e_mp * (p_mp - p_dd) := by
     have h1 (e : E) : wt e = p_dd +
@@ -662,75 +594,53 @@ theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype 
         simp only [wt, Vpos, mem_outCut, mem_inCut, mem_ofPred_eq, hs, ht, ↓reduceIte,
           not_true_eq_false, not_false_eq_true, and_self, and_false, false_and] <;> ring
     simp_rw [h1, Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, Finset.sum_boole]
-    have hcnt (S : Set E) : ((Finset.univ.filter (· ∈ S)).card : ℝ) = (S.ncard : ℝ) := by
-      rw [Set.filter_mem_univ_eq_toFinset, ncard_eq_toFinset_card']
-    rw [hcnt, hcnt]
-  -- Divergence identity on `Vpos`: `e_pm - e_mp = ∑_{v ∈ Vpos} σ(v)`.
+      nsmul_eq_mul, Finset.sum_boole, Set.filter_mem_univ_eq_toFinset, ← ncard_eq_toFinset_card']
+    rfl
   have hflux : e_pm - e_mp = ∑ v : V, if 0 < Q.divergence v then (Q.divergence v : ℝ) else 0 := by
-    have hdiv := Q.two_mul_ncard_inCut_add_sum_divergence hloop Vpos
-    have htot := Q.ncard_edgeCut_eq_add Vpos
-    have hcast : ((∑ v : V, if v ∈ Vpos then Q.divergence v else 0 : ℤ) : ℝ) =
-        ∑ v : V, if 0 < Q.divergence v then (Q.divergence v : ℝ) else 0 := by
-      push_cast
-      refine Finset.sum_congr rfl fun v _ => ?_
-      simp [Vpos]
     have hlin : (∑ v : V, if v ∈ Vpos then Q.divergence v else 0) =
-        ((Q.outCut Vpos).ncard : ℤ) - ((Q.inCut Vpos).ncard : ℤ) := by omega
-    have hlinR : ((∑ v : V, if v ∈ Vpos then Q.divergence v else 0 : ℤ) : ℝ) = e_pm - e_mp := by
-      rw [hlin]
-      push_cast
-      rfl
-    linarith [hcast, hlinR]
-  -- Total divergence is `0`, so `2 * (e_pm - e_mp) = ∑_v |σ(v)| ≥ |V|`:
-  have hsum_zero : (∑ v : V, (Q.divergence v : ℝ)) = 0 := mod_cast Q.sum_divergence hloop
+        ((Q.outCut Vpos).ncard : ℤ) - ((Q.inCut Vpos).ncard : ℤ) := by
+      have := Q.two_mul_ncard_inCut_add_sum_divergence hloop Vpos
+      have := Q.ncard_edgeCut_eq_add Vpos
+      omega
+    simpa only [Vpos, mem_ofPred_eq, Int.cast_sum, apply_ite Int.cast, Int.cast_zero] using
+      (by exact_mod_cast hlin.symm :
+        ((Q.outCut Vpos).ncard : ℝ) - ((Q.inCut Vpos).ncard : ℝ) =
+          ((∑ v : V, if v ∈ Vpos then Q.divergence v else 0 : ℤ) : ℝ))
   have hflux_ge : h / 2 ≤ e_pm - e_mp := by
-    have hpt (v : V) : |(Q.divergence v : ℝ)| =
-        2 * (if 0 < Q.divergence v then (Q.divergence v : ℝ) else 0) - Q.divergence v := by
+    have h0 : (∑ v : V, (Q.divergence v : ℝ)) = 0 := mod_cast Q.sum_divergence hloop
+    have habs_sum : 2 * (e_pm - e_mp) = ∑ v : V, |(Q.divergence v : ℝ)| := by
+      rw [hflux, Finset.mul_sum,
+        ← sub_eq_self
+          (a := ∑ v : V, 2 * if 0 < Q.divergence v then (Q.divergence v : ℝ) else 0).mpr h0,
+        ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun v _ => ?_
       split_ifs with hv
       · rw [abs_of_pos (by exact_mod_cast hv)]
         ring
       · rw [abs_of_nonpos (by exact_mod_cast le_of_not_gt hv)]
         ring
-    have habs_sum : 2 * (e_pm - e_mp) = ∑ v : V, |(Q.divergence v : ℝ)| := by
-      rw [Finset.sum_congr rfl fun v _ => hpt v, Finset.sum_sub_distrib, hsum_zero, sub_zero,
-        ← Finset.mul_sum, hflux]
-    have hge : h ≤ ∑ v : V, |(Q.divergence v : ℝ)| :=
-      card_le_sum_abs_divergence Q (Q.one_le_abs_divergence_of_cubic hloop h3)
-    linarith
-  -- Also `e_pm + e_mp = |edgeCut Vpos| ≤ |E| = 3 / 2 * h`:
+    linarith [card_le_sum_abs_divergence Q (Q.one_le_abs_divergence_of_cubic hloop h3)]
   have hcross_le : e_pm + e_mp ≤ 3 / 2 * h := by
     have hleR : ((Q.edgeCut Vpos).ncard : ℝ) ≤ (Fintype.card E : ℝ) :=
       mod_cast (ncard_le_card _).trans_eq Nat.card_eq_fintype_card
-    dsimp only [e_mp, e_pm]
     cast_linarith [Q.ncard_edgeCut_eq_add Vpos, hE_card]
-  -- Nonnegativity of `p_mp - p_pm = Φ d - Φ (-d)` and `p_pm + p_mp - 2 * p_dd`:
   have hdiff_nonneg : 0 ≤ p_mp - p_pm := by
     dsimp only [p_mp, p_pm]
     rw [measureReal_correlatedGaussian_gt_and_le hρ_abs (-d) d,
       measureReal_correlatedGaussian_gt_and_le hρ_abs d (-d),
       ← gaussianQuadrant_cdf_cdf, ← gaussianQuadrant_cdf_cdf, gaussianQuadrant_comm hρ_abs]
-    have hmono : Φ (-d) ≤ Φ d := (monotone_cdf _ (by linarith : -d ≤ d))
-    linarith
-  have hdelta_nonneg : 0 ≤ p_pm + p_mp - 2 * p_dd := by
-    linarith [two_mul_correlatedGaussian_gt_le_diag_le hρ_abs hd]
-  -- Combine `∑ P ≤ ∑ wt` with the exact algebraic identity:
-  have hsum_le : (∑ e : E, P.real {ω | e ∈ Q.inCut (shiftedCut Q (vertexScore Q q R ω) d)}) ≤
-      ∑ e : E, wt e := Finset.sum_le_sum fun e _ => hedge_le e
-  set esame := 3 / 2 * h - (e_pm + e_mp) with hesame_def
-  have hesame_nonneg : 0 ≤ esame := by linarith [hcross_le, hesame_def]
+    linarith [monotone_cdf (gaussianReal 0 1) (by linarith : -d ≤ d)]
   have hid : (Fintype.card E : ℝ) * p_dd + e_pm * (p_pm - p_dd) + e_mp * (p_mp - p_dd) =
       (p_pm + 1 / 2 * p_mp) * h - (e_pm - e_mp - h / 2) / 2 * (p_mp - p_pm) -
-        esame / 2 * (p_pm + p_mp - 2 * p_dd) := by
+        (3 / 2 * h - (e_pm + e_mp)) / 2 * (p_pm + p_mp - 2 * p_dd) := by
     rw [hE_card]
-    dsimp only [esame]
     ring
-  have ht1 : 0 ≤ (e_pm - e_mp - h / 2) / 2 * (p_mp - p_pm) :=
-    mul_nonneg (by linarith [hflux_ge]) hdiff_nonneg
-  have ht2 : 0 ≤ esame / 2 * (p_pm + p_mp - 2 * p_dd) :=
-    mul_nonneg (by linarith [hesame_nonneg]) hdelta_nonneg
   unfold shiftedSupply
-  linarith [hsum_le, hwt_sum, hid, ht1, ht2]
+  linarith [Finset.sum_le_sum fun e (_ : e ∈ Finset.univ) => hedge_le e, hwt_sum, hid,
+    mul_nonneg (by linarith : 0 ≤ (e_pm - e_mp - h / 2) / 2) hdiff_nonneg,
+    mul_nonneg (by linarith : 0 ≤ (3 / 2 * h - (e_pm + e_mp)) / 2)
+      (by linarith [two_mul_correlatedGaussian_gt_le_diag_le hρ_abs hd] :
+        0 ≤ p_pm + p_mp - 2 * p_dd)]
 
 /-! ### Part 5: Exact numerical certificate at `d = 1 / 20`, `ρ* = 2√2 / 3` (`4.2170 N`) -/
 
@@ -784,36 +694,30 @@ private theorem integral_inv_sqrt_mul_one_sub_mul_sq (k a b : ℝ) :
 private theorem cdf_neg_one_div_twenty_le :
     Φ (-1 / 20) ≤ 240030599 / 500000000 := by
   set d : ℝ := 1 / 20
-  have hd_nonneg : (0 : ℝ) ≤ d := by dsimp [d]; norm_num
-  have hrt_pos : 0 < √(2 * π) := sqrt_pos.mpr (by positivity)
-  have hrt_hi : √(2 * π) < 250662828 / 100000000 := by
-    have hpi_hi : π < 31415926536 / 10000000000 := by linarith [pi_lt_d20]
-    exact (sqrt_lt' (by norm_num)).mpr (by linarith [hpi_hi])
+  have hrt_hi : √(2 * π) < 250662828 / 100000000 :=
+    (sqrt_lt' (by norm_num)).mpr (by linarith [pi_lt_d20])
   have hcdf_neg : Φ (-d) = 1 / 2 - ∫ x in (0 : ℝ)..d, φ x := by
-    have h1 : Φ d - Φ 0 = ∫ x in (0 : ℝ)..d, φ x :=
-      (intervalIntegral.integral_eq_sub_of_hasDerivAt
-        (fun u _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero u)
-        ((continuous_gaussianPDFReal 0 1).intervalIntegrable 0 d)).symm
-    have h0 : Φ 0 = 1 / 2 := by rw [cdf_gaussianReal_zero_zero one_ne_zero]; norm_num
-    have hn : Φ (-d) = 1 - Φ d := cdf_gaussianReal_neg one_ne_zero d
-    linarith
+    have h1 := intervalIntegral.integral_eq_sub_of_hasDerivAt
+      (fun u _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero u)
+      ((continuous_gaussianPDFReal 0 1).intervalIntegrable 0 d)
+    rw [cdf_gaussianReal_zero_zero one_ne_zero] at h1
+    linarith [cdf_gaussianReal_neg (v := 1) one_ne_zero d]
   have hint_lo : (√(2 * π))⁻¹ * (d - d ^ 3 / 6) ≤ ∫ x in (0 : ℝ)..d, φ x := by
-    have hc : Continuous fun x : ℝ => (√(2 * π))⁻¹ * (1 - 1 / 2 * x ^ 2) := by fun_prop
-    have hm := intervalIntegral.integral_mono_on hd_nonneg
-      (hc.intervalIntegrable (μ := volume) 0 d)
-      ((continuous_gaussianPDFReal 0 1).intervalIntegrable 0 d) fun x _ => by
-        rw [gaussianPDFReal_eq_inv_sqrt]
-        refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-        linarith [add_one_le_exp (-(x ^ 2 / 2))]
-    rw [integral_inv_sqrt_mul_one_sub_mul_sq] at hm
-    exact le_of_eq_of_le (by ring) hm
-  have hnum_pos : 0 < d - d ^ 3 / 6 := by dsimp [d]; norm_num
-  have hdiv_ge : (d - d ^ 3 / 6) / (250662828 / 100000000) ≤ (√(2 * π))⁻¹ * (d - d ^ 3 / 6) := by
-    rw [inv_mul_eq_div]
-    exact div_le_div_of_nonneg_left hnum_pos.le hrt_pos hrt_hi.le
-  have hrat : 1 / 2 - (d - d ^ 3 / 6) / (250662828 / 100000000) ≤ 240030599 / 500000000 := by
-    dsimp [d]; norm_num
-  rw [show (-1 / 20 : ℝ) = -d by dsimp [d]; norm_num]
+    refine le_of_eq_of_le (by rw [integral_inv_sqrt_mul_one_sub_mul_sq]; ring) <|
+      intervalIntegral.integral_mono_on (by norm_num [d])
+        ((by fun_prop :
+          Continuous fun x : ℝ => (√(2 * π))⁻¹ * (1 - 1 / 2 * x ^ 2)).intervalIntegrable
+          (μ := volume) 0 d)
+        ((continuous_gaussianPDFReal 0 1).intervalIntegrable 0 d) fun x _ => by
+          rw [gaussianPDFReal_eq_inv_sqrt]
+          gcongr
+          linarith [add_one_le_exp (-(x ^ 2 / 2))]
+  have hdiv_ge : (d - d ^ 3 / 6) / (250662828 / 100000000) ≤ (√(2 * π))⁻¹ * (d - d ^ 3 / 6) :=
+    (div_le_div_of_nonneg_left (by norm_num [d]) (by positivity) hrt_hi.le).trans_eq
+      (inv_mul_eq_div _ _).symm
+  rw [show (-1 / 20 : ℝ) = -d by norm_num [d] ]
+  have hnum : 1 / 2 - (d - d ^ 3 / 6) / (250662828 / 100000000) ≤ 240030599 / 500000000 := by
+    norm_num [d]
   linarith
 
 /-- Polynomial upper-bound helper for the 2-step FTC quadrant shift integral at `d = 1 / 20`. -/
@@ -832,34 +736,26 @@ private noncomputable def shiftAntideriv (x : ℝ) : ℝ :=
 private theorem hasDerivAt_shiftAntideriv (x : ℝ) :
     HasDerivAt shiftAntideriv (shiftPoly x) x := by
   have hsq2 : √2 ^ 2 = 2 := sq_sqrt (by norm_num)
-  have hP_eq : shiftPoly x =
-      (3 / 20 - 391 / 800 * (9 / 8000)) +
-      (6 - 391 / 800 * (27 / 400)) * (2 * √2 / 3) * x +
-      (-(391 / 800 * (6 / 5)) - 1599 / 3200 * (3 / 20 - 391 / 800 * (9 / 8000))) * x ^ 2 +
-      (-(391 / 800 * 16) - 1599 / 3200 * (6 - 391 / 800 * (27 / 400))) * (2 * √2 / 3) * x ^ 3 +
-      (1599 / 3200 * (391 / 800 * (6 / 5))) * x ^ 4 +
-      (1599 / 3200 * (391 / 800 * 16)) * (2 * √2 / 3) * x ^ 5 := by
-    unfold shiftPoly
-    linear_combination (-(391 / 2400) * (1 - 1599 / 3200 * x ^ 2) *
-      (36 / 20 * x ^ 2 + 16 * √2 * x ^ 3)) * hsq2
-  rw [hP_eq]
-  unfold shiftAntideriv
-  have h1 := (hasDerivAt_id x).const_mul (3 / 20 - 391 / 800 * (9 / 8000))
-  have h2 := ((hasDerivAt_pow 2 x).div_const 2).const_mul
-    ((6 - 391 / 800 * (27 / 400)) * (2 * √2 / 3))
-  have h3 := ((hasDerivAt_pow 3 x).div_const 3).const_mul
-    (-(391 / 800 * (6 / 5)) - 1599 / 3200 * (3 / 20 - 391 / 800 * (9 / 8000)))
-  have h4 := ((hasDerivAt_pow 4 x).div_const 4).const_mul
-    ((-(391 / 800 * 16) - 1599 / 3200 * (6 - 391 / 800 * (27 / 400))) * (2 * √2 / 3))
-  have h5 := ((hasDerivAt_pow 5 x).div_const 5).const_mul
-    (1599 / 3200 * (391 / 800 * (6 / 5)))
-  have h6 := ((hasDerivAt_pow 6 x).div_const 6).const_mul
-    ((1599 / 3200 * (391 / 800 * 16)) * (2 * √2 / 3))
-  convert (((((h1.add h2).add h3).add h4).add h5).add h6) using 1
-  · ext y
-    simp only [Pi.add_apply, id_eq]
-  · push_cast
-    ring
+  have hd : HasDerivAt shiftAntideriv
+      ((3 / 20 - 391 / 800 * (9 / 8000)) * 1 +
+        (6 - 391 / 800 * (27 / 400)) * (2 * √2 / 3) * (2 * x ^ (2 - 1) / 2) +
+        (-(391 / 800 * (6 / 5)) - 1599 / 3200 * (3 / 20 - 391 / 800 * (9 / 8000))) *
+          (3 * x ^ (3 - 1) / 3) +
+        (-(391 / 800 * 16) - 1599 / 3200 * (6 - 391 / 800 * (27 / 400))) * (2 * √2 / 3) *
+          (4 * x ^ (4 - 1) / 4) +
+        (1599 / 3200 * (391 / 800 * (6 / 5))) * (5 * x ^ (5 - 1) / 5) +
+        (1599 / 3200 * (391 / 800 * 16)) * (2 * √2 / 3) * (6 * x ^ (6 - 1) / 6)) x := by
+    unfold shiftAntideriv
+    exact (((((((hasDerivAt_id x).const_mul _).add
+      (((hasDerivAt_pow 2 x).div_const 2).const_mul _)).add
+      (((hasDerivAt_pow 3 x).div_const 3).const_mul _)).add
+      (((hasDerivAt_pow 4 x).div_const 4).const_mul _)).add
+      (((hasDerivAt_pow 5 x).div_const 5).const_mul _)).add
+      (((hasDerivAt_pow 6 x).div_const 6).const_mul _))
+  convert hd using 1
+  unfold shiftPoly
+  linear_combination (-(391 / 2400) * (1 - 1599 / 3200 * x ^ 2) *
+    (36 / 20 * x ^ 2 + 16 * √2 * x ^ 3)) * hsq2
 
 private theorem shiftAntideriv_diff_le :
     shiftAntideriv (1 / 20) - shiftAntideriv 0 ≤ 14461263 / 1000000000 := by
@@ -868,8 +764,7 @@ private theorem shiftAntideriv_diff_le :
       6098925183151 / 819200000000000 + 4877119869539 / 983040000000000 * √2 := by
     unfold shiftAntideriv
     ring
-  rw [hval]
-  linarith [hs2_hi]
+  linarith [hs2_hi, hval]
 
 /-- Tight rational lower bound on `P_{2√2/3}[z ≤ 1/20 ∧ z' ≤ -1/20]` via two 1D FTC steps. -/
 private theorem two_seven_seven_le_correlatedGaussian_shift :
@@ -877,134 +772,100 @@ private theorem two_seven_seven_le_correlatedGaussian_shift :
       (correlatedGaussian (2 * √2 / 3)).real {p | p.1 ≤ 1 / 20 ∧ p.2 ≤ -1 / 20} := by
   set ρ : ℝ := 2 * √2 / 3
   set d : ℝ := 1 / 20
-  have hsq2 : √2 ^ 2 = 2 := sq_sqrt (by norm_num)
-  have hs2_hi : √2 < (141421357 : ℝ) / 100000000 := (sqrt_lt' (by norm_num)).mpr (by norm_num)
-  have hρ_pos : 0 < ρ := by dsimp [ρ]; positivity
-  have hρ_lt : ρ < 1 := by dsimp [ρ]; linarith [hs2_hi]
-  have hρ_abs : |ρ| < 1 := abs_lt.mpr ⟨by linarith, hρ_lt⟩
-  have hρ_sq : ρ ^ 2 = 8 / 9 := by dsimp [ρ]; linear_combination (4 / 9 : ℝ) * hsq2
+  have hρ_lt : ρ < 1 := by
+    dsimp [ρ]
+    linarith [(sqrt_lt' (by norm_num)).mpr (by norm_num : (2 : ℝ) < (3 / 2) ^ 2)]
+  have hρ_abs : |ρ| < 1 := abs_lt.mpr ⟨by dsimp [ρ]; linarith [sqrt_nonneg 2], hρ_lt⟩
   have hs_eq : √(1 - ρ ^ 2) = 1 / 3 := by
+    have hρ_sq : ρ ^ 2 = 8 / 9 := by dsimp [ρ]; linear_combination (4 / 9 : ℝ) * sq_sqrt zero_le_two
     rw [hρ_sq, show (1 : ℝ) - 8 / 9 = (1 / 3) ^ 2 by norm_num, sqrt_sq (by norm_num)]
-  have hpi_lo : (3141592653 : ℝ) / 1000000000 < π := by linarith [pi_gt_d20]
-  have hd_nonneg : (0 : ℝ) ≤ d := by dsimp [d]; norm_num
   have hf00 : (correlatedGaussian ρ).real {p | p.1 ≤ 0 ∧ p.2 ≤ 0} =
       1 / 2 - arccos ρ / (2 * π) := by
     rw [← gaussianQuadrant_cdf_cdf, cdf_gaussianReal_zero_zero one_ne_zero, one_div,
       ← one_div, gaussianQuadrant_half_half hρ_abs.le]
-  have hci (f : ℝ → ℝ) (hf : Continuous f) :
-      IntervalIntegrable (fun x => φ x * Φ (f x)) volume 0 d :=
+  have hint_g : IntervalIntegrable (fun x => φ x * (Φ (3 * d + 3 * ρ * x) - Φ (-3 * ρ * x)))
+      volume 0 d :=
     ((continuous_gaussianPDFReal 0 1).mul
-      ((continuous_cdf_gaussianReal 0 one_ne_zero).comp hf)).intervalIntegrable 0 d
-  have hftc1 : (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ 0} -
-      (correlatedGaussian ρ).real {p | p.1 ≤ 0 ∧ p.2 ≤ 0} =
-      ∫ x in (0 : ℝ)..d, φ x * Φ (-3 * ρ * x) := by
-    have hd1 : ∀ x ∈ uIcc (0 : ℝ) d, HasDerivAt
-        (fun t => (correlatedGaussian ρ).real {p | p.1 ≤ t ∧ p.2 ≤ 0})
-        (φ x * Φ (-3 * ρ * x)) x := by
-      intro x _
-      have h := hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_left hρ_abs x 0
-      rwa [hs_eq, show (0 - ρ * x) / (1 / 3) = -3 * ρ * x by ring] at h
-    exact (intervalIntegral.integral_eq_sub_of_hasDerivAt hd1
-      (hci (fun x => -3 * ρ * x) (by fun_prop))).symm
-  have hftc2 : (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} -
-      (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ 0} =
-      ∫ x in (0 : ℝ)..d, -(φ x * Φ (3 * d + 3 * ρ * x)) := by
-    have hd2 : ∀ x ∈ uIcc (0 : ℝ) d, HasDerivAt
-        (fun t => (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -t})
-        (-(φ x * Φ (3 * d + 3 * ρ * x))) x := by
-      intro x _
-      have h := (hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_right hρ_abs d (-x)).comp
-        x (hasDerivAt_neg x)
-      rwa [hs_eq, gaussianPDFReal_even,
-        show (d - ρ * -x) / (1 / 3) = 3 * d + 3 * ρ * x by ring, mul_neg_one] at h
-    simpa only [neg_zero] using (intervalIntegral.integral_eq_sub_of_hasDerivAt hd2
-      (hci (fun x => 3 * d + 3 * ρ * x) (by fun_prop)).neg).symm
+      (((continuous_cdf_gaussianReal 0 one_ne_zero).comp (by fun_prop)).sub
+        ((continuous_cdf_gaussianReal 0 one_ne_zero).comp (by fun_prop)))).intervalIntegrable 0 d
   have hdiff_eq : (correlatedGaussian ρ).real {p | p.1 ≤ 0 ∧ p.2 ≤ 0} -
       (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} =
       ∫ x in (0 : ℝ)..d, φ x * (Φ (3 * d + 3 * ρ * x) - Φ (-3 * ρ * x)) := by
-    rw [intervalIntegral.integral_neg] at hftc2
-    simp_rw [mul_sub]
-    rw [intervalIntegral.integral_sub (hci (fun x => 3 * d + 3 * ρ * x) (by fun_prop))
-      (hci (fun x => -3 * ρ * x) (by fun_prop))]
+    have hG : ∀ x ∈ uIcc (0 : ℝ) d, HasDerivAt
+        (fun t => -((correlatedGaussian ρ).real {p | p.1 ≤ t ∧ p.2 ≤ 0} +
+          (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -t}))
+        (φ x * (Φ (3 * d + 3 * ρ * x) - Φ (-3 * ρ * x))) x := fun x _ => by
+      have h1 := hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_left hρ_abs x 0
+      have h2 :=
+        (hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_right hρ_abs d (-x)).comp
+        x (hasDerivAt_neg x)
+      rw [hs_eq, show (0 - ρ * x) / (1 / 3) = -3 * ρ * x by ring] at h1
+      rw [hs_eq, gaussianPDFReal_even, show (d - ρ * -x) / (1 / 3) = 3 * d + 3 * ρ * x by ring,
+        mul_neg_one] at h2
+      convert (h1.add h2).neg using 1
+      · ext t
+        simp only [Pi.neg_apply, Pi.add_apply, Function.comp_apply]
+      · ring
+    have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt hG hint_g
+    simp only [neg_zero] at hftc
     linarith
-  -- Quadratic Taylor bound `φ u ≤ (1 - k u²) / √(2π)` for `u² ≤ 8 (1 / 2 - k)`:
   have hphi {u k : ℝ} (hu : u ^ 2 ≤ 8 * (1 / 2 - k)) :
       φ u ≤ (√(2 * π))⁻¹ * (1 - k * u ^ 2) := by
     rw [gaussianPDFReal_eq_inv_sqrt]
-    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+    gcongr
     nlinarith [sq_nonneg u, Real.exp_neg_le_one_sub_add_sq_div_two (x := u ^ 2 / 2) (by positivity)]
   have hpt_le : ∀ x ∈ Icc (0 : ℝ) d,
       φ x * (Φ (3 * d + 3 * ρ * x) - Φ (-3 * ρ * x)) ≤ (2 * π)⁻¹ * shiftPoly x := by
     rintro x ⟨hx0, hxd⟩
     set a := -3 * ρ * x
     set b := 3 * d + 3 * ρ * x
-    have hab : a ≤ b := by dsimp [a, b, d]; nlinarith
-    have hcdf_sub : Φ b - Φ a = ∫ u in a..b, φ u :=
-      (intervalIntegral.integral_eq_sub_of_hasDerivAt
+    have hab : a ≤ b := by dsimp [a, b, d, ρ]; nlinarith [sqrt_nonneg 2]
+    have hinner_le : Φ b - Φ a ≤ (√(2 * π))⁻¹ * ((b - a) - 391 / 2400 * (b ^ 3 - a ^ 3)) := by
+      rw [← intervalIntegral.integral_eq_sub_of_hasDerivAt
         (fun u _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero u)
-        ((continuous_gaussianPDFReal 0 1).intervalIntegrable a b)).symm
-    have hinner_le : ∫ u in a..b, φ u ≤
-        (√(2 * π))⁻¹ * ((b - a) - 391 / 2400 * (b ^ 3 - a ^ 3)) := by
-      have hcu : Continuous fun u : ℝ => (√(2 * π))⁻¹ * (1 - 391 / 800 * u ^ 2) := by fun_prop
-      have hmono := intervalIntegral.integral_mono_on hab
+        ((continuous_gaussianPDFReal 0 1).intervalIntegrable a b)]
+      refine (intervalIntegral.integral_mono_on hab
         ((continuous_gaussianPDFReal 0 1).intervalIntegrable a b)
-        (hcu.intervalIntegrable (μ := volume) a b) fun u hu => hphi (by
-          rcases hu with ⟨hua, hub⟩
-          have ha_lo : -3 / 20 ≤ a := by dsimp [a, d] at hxd ⊢; nlinarith [hρ_lt]
-          have hb_hi : b ≤ 3 / 10 := by dsimp [b, d] at hxd ⊢; nlinarith [hρ_lt]
-          have habs : |u| ≤ 3 / 10 := abs_le.mpr ⟨by linarith, by linarith⟩
-          nlinarith [sq_abs u, abs_nonneg u])
-      exact hmono.trans_eq ((integral_inv_sqrt_mul_one_sub_mul_sq _ a b).trans (by ring))
-    have hcdf_nonneg : 0 ≤ Φ b - Φ a := sub_nonneg.mpr (monotone_cdf _ hab)
+        ((by fun_prop : Continuous fun u : ℝ =>
+          (√(2 * π))⁻¹ * (1 - 391 / 800 * u ^ 2)).intervalIntegrable (μ := volume) a b)
+        fun u ⟨hua, hub⟩ => hphi (by
+          have : |u| ≤ 3 / 10 := abs_le.mpr
+            ⟨by dsimp [a, d] at hua hxd; nlinarith, by dsimp [b, d] at hub hxd; nlinarith⟩
+          nlinarith [sq_abs u, abs_nonneg u])).trans_eq ?_
+      rw [integral_inv_sqrt_mul_one_sub_mul_sq]
+      ring
     have hpx_le := hphi (u := x) (k := 1599 / 3200) (by dsimp [d] at hxd; nlinarith)
-    have hpx_pos : 0 ≤ (√(2 * π))⁻¹ * (1 - 1599 / 3200 * x ^ 2) :=
-      (gaussianPDFReal_nonneg 0 1 x).trans hpx_le
-    calc φ x * (Φ b - Φ a)
-        ≤ ((√(2 * π))⁻¹ * (1 - 1599 / 3200 * x ^ 2)) *
-            ((√(2 * π))⁻¹ * ((b - a) - 391 / 2400 * (b ^ 3 - a ^ 3))) :=
-          mul_le_mul hpx_le (hcdf_sub ▸ hinner_le) hcdf_nonneg hpx_pos
-      _ = (2 * π)⁻¹ * shiftPoly x := by
-          have hsq_pi : (√(2 * π))⁻¹ * (√(2 * π))⁻¹ = (2 * π)⁻¹ := by
-            rw [← mul_inv, mul_self_sqrt (by positivity)]
-          have hb_sub_a : b - a = 3 / 20 + 4 * √2 * x := by dsimp [a, b, d, ρ]; ring
-          have hb_eq : b = 3 / 20 + 2 * √2 * x := by dsimp [b, d, ρ]; ring
-          have ha_eq : a = -(2 * √2 * x) := by dsimp [a, ρ]; ring
-          rw [hb_sub_a, hb_eq, ha_eq]
-          unfold shiftPoly
-          linear_combination ((1 - 1599 / 3200 * x ^ 2) *
-            ((3 / 20 + 4 * √2 * x) -
-              391 / 2400 * ((3 / 20 + 2 * √2 * x) ^ 3 - (-(2 * √2 * x)) ^ 3))) * hsq_pi
+    refine (mul_le_mul hpx_le hinner_le (sub_nonneg.mpr (monotone_cdf _ hab))
+      ((gaussianPDFReal_nonneg 0 1 x).trans hpx_le)).trans_eq ?_
+    have hsq_pi : (√(2 * π))⁻¹ * (√(2 * π))⁻¹ = (2 * π)⁻¹ := by
+      rw [← mul_inv, mul_self_sqrt (by positivity)]
+    unfold shiftPoly
+    dsimp only [a, b, d, ρ]
+    linear_combination ((1 - 1599 / 3200 * x ^ 2) * ((3 / 20 + 4 * √2 * x) -
+      391 / 2400 * ((3 / 20 + 2 * √2 * x) ^ 3 - (-(2 * √2 * x)) ^ 3))) * hsq_pi
   have hint_le : (correlatedGaussian ρ).real {p | p.1 ≤ 0 ∧ p.2 ≤ 0} -
       (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} ≤
       (2 * π)⁻¹ * (14461263 / 1000000000) := by
+    have hcP0 : Continuous shiftPoly := by
+      unfold shiftPoly
+      fun_prop
     rw [hdiff_eq]
-    have hcP : Continuous fun x => (2 * π)⁻¹ * shiftPoly x := by unfold shiftPoly; fun_prop
-    have hcP0 : Continuous shiftPoly := by unfold shiftPoly; fun_prop
-    have hm := intervalIntegral.integral_mono_on hd_nonneg
-      (((continuous_gaussianPDFReal 0 1).mul
-        ((continuous_cdf_gaussianReal 0 one_ne_zero).comp (by fun_prop) |>.sub
-          ((continuous_cdf_gaussianReal 0 one_ne_zero).comp (by fun_prop)))).intervalIntegrable
-            (μ := volume) 0 d)
-      (hcP.intervalIntegrable (μ := volume) 0 d) hpt_le
-    have hint_P : ∫ x in (0 : ℝ)..d, (2 * π)⁻¹ * shiftPoly x =
-        (2 * π)⁻¹ * (shiftAntideriv d - shiftAntideriv 0) := by
-      rw [intervalIntegral.integral_const_mul,
-        intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _ => hasDerivAt_shiftAntideriv x)
-          (hcP0.intervalIntegrable (μ := volume) 0 d)]
-    have hmul : (2 * π)⁻¹ * (shiftAntideriv d - shiftAntideriv 0) ≤
-        (2 * π)⁻¹ * (14461263 / 1000000000) :=
-      mul_le_mul_of_nonneg_left (by simpa [d] using shiftAntideriv_diff_le) (by positivity)
-    exact hm.trans (hint_P ▸ hmul)
+    refine (intervalIntegral.integral_mono_on (by norm_num [d]) hint_g
+      ((continuous_const.mul hcP0).intervalIntegrable (μ := volume) 0 d) hpt_le).trans ?_
+    change ∫ x in (0 : ℝ)..d, (2 * π)⁻¹ * shiftPoly x ≤ _
+    rw [intervalIntegral.integral_const_mul,
+      intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _ => hasDerivAt_shiftAntideriv x)
+        (hcP0.intervalIntegrable (μ := volume) 0 d)]
+    exact mul_le_mul_of_nonneg_left shiftAntideriv_diff_le (by positivity)
   have hdiv_le : arccos ρ / (2 * π) + (2 * π)⁻¹ * (14461263 / 1000000000) ≤
       (3398371 / 10000000 + 14461263 / 1000000000) / (2 * (3141592653 / 1000000000)) := by
     rw [← div_eq_inv_mul, ← add_div]
-    exact (div_le_div_of_nonneg_right (by linarith [arccos_two_sqrt_two_div_three_le])
-      (by positivity)).trans
-      (div_le_div_of_nonneg_left (by norm_num) (by norm_num) (by linarith [hpi_lo]))
-  rw [show (-1 / 20 : ℝ) = -d by dsimp [d]; norm_num]
-  linarith [hf00, hint_le, hdiv_le, show (27725729 / 62500000 : ℝ) ≤
-    1 / 2 - (3398371 / 10000000 + 14461263 / 1000000000) / (2 * (3141592653 / 1000000000)) by
-      norm_num]
+    have := arccos_two_sqrt_two_div_three_le
+    have : (3141592653 : ℝ) / 1000000000 ≤ π := by linarith [pi_gt_d20]
+    gcongr
+  rw [show (-1 / 20 : ℝ) = -d by norm_num [d] ]
+  linarith [hf00, hint_le, hdiv_le, (by norm_num : (27725729 / 62500000 : ℝ) ≤
+    1 / 2 - (3398371 / 10000000 + 14461263 / 1000000000) / (2 * (3141592653 / 1000000000)))]
 
 /-- **Strict rational certificate**
 `4217 / 1000 < 1 + Φ(-1/20) / (2 · shiftedSupply (2√2/3) (1/20))`.
@@ -1015,39 +876,33 @@ theorem four_two_one_seven_lt_shifted_coeff :
       1 + Φ (-1 / 20) / (2 * shiftedSupply (2 * √2 / 3) (1 / 20)) := by
   set ρ : ℝ := 2 * √2 / 3
   set d : ℝ := 1 / 20
-  have hs2_hi : √2 < 3 / 2 := (sqrt_lt' (by norm_num)).mpr (by norm_num)
-  have hρ_abs : |ρ| < 1 :=
-    abs_lt.mpr ⟨by dsimp [ρ]; linarith [sqrt_nonneg 2], by dsimp [ρ]; linarith⟩
+  have hρ_abs : |ρ| < 1 := abs_lt.mpr ⟨by dsimp [ρ]; linarith [sqrt_nonneg 2],
+    by dsimp [ρ]; linarith [(sqrt_lt' (by norm_num)).mpr (by norm_num : (2 : ℝ) < (3 / 2) ^ 2)]⟩
   have hsup_eq : shiftedSupply ρ d =
       1 / 2 + 1 / 2 * Φ (-d) -
         3 / 2 * (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} := by
     unfold shiftedSupply
     rw [measureReal_correlatedGaussian_gt_and_le hρ_abs.le d (-d),
-      measureReal_correlatedGaussian_gt_and_le hρ_abs.le (-d) d]
-    have hsymm : (correlatedGaussian ρ).real {p | p.1 ≤ -d ∧ p.2 ≤ d} =
-        (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} := by
-      rw [← gaussianQuadrant_cdf_cdf, ← gaussianQuadrant_cdf_cdf, gaussianQuadrant_comm hρ_abs.le]
-    have hcdf : Φ d = 1 - Φ (-d) := by linarith [cdf_gaussianReal_neg (v := 1) one_ne_zero d]
-    rw [hsymm, hcdf]
-    ring
+      measureReal_correlatedGaussian_gt_and_le hρ_abs.le (-d) d,
+      show (correlatedGaussian ρ).real {p | p.1 ≤ -d ∧ p.2 ≤ d} =
+        (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} by
+        rw [← gaussianQuadrant_cdf_cdf, ← gaussianQuadrant_cdf_cdf,
+          gaussianQuadrant_comm hρ_abs.le] ]
+    linarith [cdf_gaussianReal_neg (v := 1) one_ne_zero d]
   have hPhi_hi : Φ (-d) ≤ 240030599 / 500000000 := by
-    rw [show -d = (-1 / 20 : ℝ) by dsimp [d]; norm_num]
-    exact cdf_neg_one_div_twenty_le
+    simpa [d, neg_div] using cdf_neg_one_div_twenty_le
   have hf_lo : (27725729 / 62500000 : ℝ) ≤
       (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} := by
-    rw [show -d = (-1 / 20 : ℝ) by dsimp [d]; norm_num]
-    exact two_seven_seven_le_correlatedGaussian_shift
+    simpa [d, neg_div] using two_seven_seven_le_correlatedGaussian_shift
   have hsup_pos : 0 < shiftedSupply ρ d := by
-    have hfle : (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} ≤ Φ (-d) := by
-      have hsnd : (correlatedGaussian ρ).real {p | p.2 ≤ -d} = Φ (-d) := by
-        have h := map_measureReal_apply (μ := correlatedGaussian ρ) measurable_snd
-          (measurableSet_Iic (a := -d))
-        rw [correlatedGaussian_map_snd hρ_abs.le, ← cdf_eq_real] at h
-        exact h.symm
-      exact (measureReal_mono fun _ hp => And.right hp).trans_eq hsnd
+    have hsnd := map_measureReal_apply (μ := correlatedGaussian ρ) measurable_snd
+      (measurableSet_Iic (a := -d))
+    rw [correlatedGaussian_map_snd hρ_abs.le, ← cdf_eq_real] at hsnd
+    have hfle : (correlatedGaussian ρ).real {p | p.1 ≤ d ∧ p.2 ≤ -d} ≤ Φ (-d) :=
+      (measureReal_mono fun _ hp => And.right hp).trans_eq hsnd.symm
     linarith [hsup_eq, hPhi_hi]
-  have hneg_eq : Φ (-1 / 20) = Φ (-d) := by congr 1; dsimp [d]; norm_num
-  rw [hneg_eq, show (4217 / 1000 : ℝ) = 1 + 3217 / 1000 by norm_num, add_lt_add_iff_left,
+  rw [show Φ (-1 / 20) = Φ (-d) by simp [d, neg_div],
+    show (4217 / 1000 : ℝ) = 1 + 3217 / 1000 by norm_num, add_lt_add_iff_left,
     lt_div_iff₀ (mul_pos two_pos hsup_pos)]
   linarith [hsup_eq, hPhi_hi, hf_lo]
 
@@ -1058,32 +913,24 @@ private theorem continuousAt_shiftedSupply {ρ₀ : ℝ} (hρ₀ : |ρ₀| < 1) 
       (fun ρ => (correlatedGaussian ρ).real {p | a < p.1 ∧ p.2 ≤ b}) ρ₀ := by
     have hev : (fun ρ => (correlatedGaussian ρ).real {p | a < p.1 ∧ p.2 ≤ b}) =ᶠ[nhds ρ₀]
         fun ρ => Φ b - ∫ x in Iic a, φ x * Φ ((b - ρ * x) / √(1 - ρ ^ 2)) := by
-      have hopen : IsOpen {ρ : ℝ | |ρ| < 1} := isOpen_lt continuous_abs continuous_const
-      filter_upwards [hopen.mem_nhds hρ₀] with ρ hρ
-      have hlt : |ρ| < 1 := hρ
-      rw [measureReal_correlatedGaussian_gt_and_le hlt.le,
-        measureReal_correlatedGaussian_setOf_le_and_le hlt]
-    refine ContinuousAt.congr ?_ hev.symm
-    refine continuousAt_const.sub ?_
-    have hs0 : 1 - ρ₀ ^ 2 ≠ 0 := (sub_pos.mpr ((sq_lt_one_iff_abs_lt_one ρ₀).mpr hρ₀)).ne'
+      filter_upwards [(isOpen_lt continuous_abs continuous_const).mem_nhds hρ₀] with ρ hρ
+      rw [measureReal_correlatedGaussian_gt_and_le hρ.le,
+        measureReal_correlatedGaussian_setOf_le_and_le hρ]
+    refine (continuousAt_const.sub ?_).congr hev.symm
+    have hpos : 0 < 1 - ρ₀ ^ 2 := sub_pos.mpr ((sq_lt_one_iff_abs_lt_one ρ₀).mpr hρ₀)
     refine MeasureTheory.continuousAt_of_dominated (bound := fun x => φ x) ?_ ?_
       (integrable_gaussianPDFReal 0 1).integrableOn ?_
     · filter_upwards with ρ
       exact ((continuous_gaussianPDFReal 0 1).mul
-        ((continuous_cdf_gaussianReal 0 one_ne_zero).comp
-          ((continuous_const.sub (continuous_const.mul continuous_id)).div_const _))
-        ).aestronglyMeasurable
+        ((continuous_cdf_gaussianReal 0 one_ne_zero).comp (by fun_prop))).aestronglyMeasurable
     · filter_upwards with ρ
       refine ae_of_all _ fun x => ?_
       rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (gaussianPDFReal_nonneg 0 1 x),
         abs_of_nonneg (cdf_nonneg _ _)]
       exact mul_le_of_le_one_right (gaussianPDFReal_nonneg 0 1 x) (cdf_le_one _ _)
-    · refine ae_of_all _ fun x => ?_
-      refine ContinuousAt.mul continuousAt_const ?_
-      refine (continuous_cdf_gaussianReal 0 one_ne_zero).continuousAt.comp ?_
-      exact (continuousAt_const.sub (continuousAt_id.mul continuousAt_const)).div
-        ((continuousAt_const.sub (continuousAt_id.pow 2)).sqrt)
-        (sqrt_ne_zero'.mpr (sub_pos.mpr ((sq_lt_one_iff_abs_lt_one ρ₀).mpr hρ₀)))
+    · refine ae_of_all _ fun x => continuousAt_const.mul <|
+        (continuous_cdf_gaussianReal 0 one_ne_zero).continuousAt.comp <| by
+          fun_prop (disch := exact (sqrt_pos.mpr hpos).ne')
   unfold shiftedSupply
   exact (hquad d (-d)).add ((hquad (-d) d).const_mul (1 / 2))
 
@@ -1103,88 +950,69 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
   set d₀ : ℝ := 1 / 20
   set ρStar : ℝ := 2 * √2 / 3
   set q₀ : ℝ := cdf (gaussianReal 0 1) (-d₀)
-  have hρStar_lt : |ρStar| < 1 := by
-    have hs2 : √2 < 3 / 2 := (sqrt_lt' (by norm_num)).mpr (by norm_num)
-    rw [abs_of_pos (by dsimp [ρStar]; positivity)]
-    dsimp [ρStar]; linarith
+  have hρStar_pos : 0 < ρStar := by dsimp [ρStar]; positivity
+  have hρStar_lt : |ρStar| < 1 := abs_lt.mpr ⟨by linarith,
+    by dsimp [ρStar]; linarith [(sqrt_lt' (by norm_num)).mpr (by norm_num : (2 : ℝ) < (3 / 2) ^ 2)]⟩
   have hstrict : 4217 / 1000 < 1 + q₀ / (2 * DirectedShift.shiftedSupply ρStar d₀) := by
     simpa only [q₀, d₀, ρStar, neg_div] using DirectedShift.four_two_one_seven_lt_shifted_coeff
-  -- Move in from the limiting correlation while spending the same slack on concentration.
   have hfStar_pos : 0 < DirectedShift.shiftedSupply ρStar d₀ :=
     (DirectedShift.shiftedSupply_nonneg _ _).lt_of_ne fun h0 => by
       rw [← h0, mul_zero, div_zero, add_zero] at hstrict
       norm_num at hstrict
   have hsupply : ContinuousAt (fun t : ℝ => DirectedShift.shiftedSupply (ρStar - t) d₀) 0 :=
     (show ContinuousAt (fun ρ => DirectedShift.shiftedSupply ρ d₀) (ρStar - 0) by
-      simpa using DirectedShift.continuousAt_shiftedSupply hρStar_lt d₀).comp
-        (continuousAt_const.sub continuousAt_id)
+      simpa using DirectedShift.continuousAt_shiftedSupply hρStar_lt d₀).comp (by fun_prop)
   have hcont : ContinuousAt (fun t : ℝ =>
       1 + (q₀ - 2 * t) / (2 * DirectedShift.shiftedSupply (ρStar - t) d₀)) 0 := by
-    refine continuousAt_const.add ((continuousAt_const.sub (continuousAt_const.mul
-      continuousAt_id)).div (continuousAt_const.mul hsupply) ?_)
-    simpa using (mul_pos (by norm_num : (0 : ℝ) < 2) hfStar_pos).ne'
-  have hρStar_pos : 0 < ρStar := by dsimp [ρStar]; positivity
-  have hnear := (hcont.eventually_const_lt (u := 4217 / 1000) (by simpa using hstrict)).and
-    ((hsupply.eventually_const_lt (u := 0) (by simpa using hfStar_pos)).and
-      (Iio_mem_nhds hρStar_pos))
+    fun_prop (disch := simpa using (mul_pos two_pos hfStar_pos).ne')
   obtain ⟨δ, ⟨hL_gt, hfρ_pos, hδ_lt⟩, hδ_pos⟩ :=
-    ((hnear.filter_mono (nhdsWithin_le_nhds (s := Ioi 0))).and self_mem_nhdsWithin).exists
+    ((((hcont.eventually_const_lt (u := 4217 / 1000) (by simpa using hstrict)).and <|
+      (hsupply.eventually_const_lt (u := 0) (by simpa using hfStar_pos)).and
+        (Iio_mem_nhds hρStar_pos)).filter_mono (nhdsWithin_le_nhds (s := Ioi 0))).and
+      self_mem_nhdsWithin).exists
   set ρ := ρStar - δ
-  have hρ0 : 0 < ρ := sub_pos.mpr hδ_lt
-  have hρ_lt_star : ρ < ρStar := sub_lt_self _ hδ_pos
-  have hρ1 : ρ ≤ 1 := hρ_lt_star.le.trans (abs_lt.mp hρStar_lt).2.le
-  -- Obtain kernel decay `q_k ≥ 0` and radius `R` for `ρ < vertexCorrelation 3 = 2√2 / 3`:
-  have hvcorr : Gaussian.vertexCorrelation 3 = ρStar := by
-    unfold Gaussian.vertexCorrelation ρStar
-    norm_num
-  obtain ⟨qk, R, hqk0, hρ_kern⟩ :=
-    Gaussian.exists_decay_radius_degree (d := 3) (by norm_num) (hvcorr.symm ▸ hρ_lt_star)
+  have hρ_abs : |ρ| ≤ 1 :=
+    abs_le.mpr ⟨by linarith, (sub_lt_self _ hδ_pos).le.trans (abs_lt.mp hρStar_lt).2.le⟩
+  obtain ⟨qk, R, hqk0, hρ_kern⟩ := Gaussian.exists_decay_radius_degree (d := 3) (by norm_num)
+    ((show Gaussian.vertexCorrelation 3 = ρStar by
+        unfold Gaussian.vertexCorrelation ρStar
+        norm_num).symm ▸
+      sub_lt_self ρStar hδ_pos : ρ < Gaussian.vertexCorrelation 3)
   norm_num at hρ_kern
   set D_ov : ℕ := Gaussian.vertexOverlap 3 R
-  -- Choose `N` large enough for `28 ≤ N`, `20 * D_ov / δ ^ 2 < N`, and `2 < ε * N`:
   filter_upwards [eventually_ge_atTop 28,
     (tendsto_natCast_atTop_atTop (R := ℝ)).eventually_gt_atTop (20 * (D_ov : ℝ) / δ ^ 2),
     (tendsto_natCast_atTop_atTop.const_mul_atTop hε).eventually_gt_atTop (2 : ℝ)]
     with N hN28 hN_ov hN_eps
   intro F _ σ I M c hM hfan hc hcap
-  -- If `5 * N < c.innerSize`, we win immediately since `4.217 - ε < 5`:
   rcases lt_or_ge (5 * N) c.innerSize with hs_big | hs_le
   · cast_linarith [hs_big, mul_nonneg hε.le (Nat.cast_nonneg (α := ℝ) N),
       Nat.cast_nonneg (α := ℝ) N]
-  -- Otherwise `c.innerSize ≤ 5 * N` and `28 ≤ N`: take a saturated budget-3 compression!
   classical
   have hNpos : 0 < N := by omega
   have hconn := Compiler.connected_of_isTotallyRegular hNpos hM hc
-  have hdegG := Compiler.maxDegreeLE (by norm_num : 2 ≤ 2) hfan
-  obtain ⟨cmp, hsat⟩ := Multigraph.Compression.exists_saturated hdegG
+  obtain ⟨cmp, hsat⟩ := Multigraph.Compression.exists_saturated (Compiler.maxDegreeLE le_rfl hfan)
   have hsmall := Compiler.three_mul_log_card_vertex_lt hfan hs_le hN28
   have htwo := Compiler.one_lt_card_blocks_of_lt hNpos hM hc hcap cmp hsmall
   set Q := cmp.quotient
   have := Fintype.ofFinite cmp.blocks
   have := Fintype.ofFinite cmp.external
-  have hQloop : Q.Loopless := cmp.quotient_loopless
   have hQ3 : ∀ B, (Q.incidenceSet B).ncard = 3 := hsat.ncard_incidenceSet_quotient hconn htwo
   have hQdeg : Q.MaxDegreeLE 3 := fun B => (hQ3 B).le
-  -- Bound `h = |cmp.blocks| ≤ 2 * (c.innerSize - N + 1)`:
-  have hrank := Compiler.cycleRank_add_ncard_read_le I (fun _ => univ) hfan hconn
-  rw [Compiler.read_eq_univ_of_isTotallyRegular hM hc, ncard_univ, Nat.card_eq_fintype_card,
-    Fintype.card_fin] at hrank
-  have hh_le_rank := hsat.card_blocks_le hconn htwo
   set h : ℝ := (Fintype.card cmp.blocks : ℝ)
-  have hh_le_N : h ≤ 9 * N := by
-    have : Fintype.card cmp.blocks ≤ 9 * N := by rw [← Nat.card_eq_fintype_card]; omega
-    change (Fintype.card cmp.blocks : ℝ) ≤ 9 * N
-    exact_mod_cast this
-  have hE_card : (Fintype.card cmp.external : ℝ) = 3 / 2 * h :=
-    DirectedShift.card_edges_eq_of_cubic hQloop hQ3
-  -- Apply second-moment concentration simultaneously to `inCut`, unread inputs, and held outputs!
+  have hh_bound : h ≤ 2 * ((c.innerSize : ℝ) - N + 1) := by
+    have hrank := Compiler.cycleRank_add_ncard_read_le I (fun _ => univ) hfan hconn
+    rw [Compiler.read_eq_univ_of_isTotallyRegular hM hc, ncard_univ, Nat.card_eq_fintype_card,
+      Fintype.card_fin] at hrank
+    have := hsat.card_blocks_le hconn htwo
+    rw [Nat.card_eq_fintype_card] at this
+    cast_linarith
   set P := Measure.pi fun _ : cmp.blocks => gaussianReal 0 1
   set c_dev : ℝ := δ * N
-  have hc_dev_pos : 0 < c_dev := mul_pos hδ_pos (by exact_mod_cast hNpos)
+  have hc_dev_pos : 0 < c_dev := by positivity
   let thr : cmp.blocks → ℝ := fun B => if 0 < Q.divergence B then d₀ else -d₀
   let A_in : cmp.external → Set (cmp.blocks → ℝ) := fun e =>
     {ω | e ∈ Q.inCut (DirectedShift.shiftedCut Q (Gaussian.vertexScore Q qk R ω) d₀)}
-  -- Input site block map and output block map:
   let bin : Fin N → cmp.blocks := fun i =>
     cmp.blockOf (.signal ⟨.input i, (Compiler.exists_reachable_of_isTotallyRegular hM hc i i).1⟩)
   let bout : Fin N → cmp.blocks := fun o => cmp.blockOf (.output o)
@@ -1192,96 +1020,80 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
     Gaussian.vertexEvent Q qk R (fun x => thr (bin i) < x) (bin i)
   let C_out : Fin N → Set (cmp.blocks → ℝ) := fun o =>
     Gaussian.vertexEvent Q qk R (fun x => x ≤ thr (bout o)) (bout o)
-  -- Measurability and locality of `A_in`:
-  have hm_Ain (e : cmp.external) : MeasurableSet (A_in e) :=
-    (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.src e)).compl.inter
-      (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.tgt e))
-  have hdep_Ain (e : cmp.external) :
-      DependsOn (· ∈ A_in e) (SimpleGraph.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) := by
-    intro ω ω' hω
-    simp only [A_in, DirectedShift.shiftedCut, Multigraph.mem_inCut, mem_ofPred_eq,
-      Gaussian.vertexScore_congr fun z hz => hω z (SimpleGraph.closedBall_mono (Nat.le_succ R) hz),
-      Gaussian.vertexScore_congr fun z hz => hω z (Gaussian.closedBall_tgt_subset e R hz)]
-  have hdev_A : P.real (Gaussian.deviation A_in c_dev) ≤
-      (3 / 2 * h) * D_ov / c_dev ^ 2 := by
-    have hd := Gaussian.measureReal_deviation_le hm_Ain
-      (fun e => SimpleGraph.closedBall Q.toSimpleGraph (Q.src e) (R + 1)) hdep_Ain
-      (fun e => Gaussian.card_not_disjoint_closedBall_src_le hQdeg R e) hc_dev_pos
-    rwa [hE_card] at hd
-  -- Multiplicity `≤ 3` of `bin` and `bout` in every block `B`:
-  have hmult (B : cmp.blocks) (S T : Set (Fin N))
-      (hT : T.ncard ≤ (Q.edgeCut {B}).ncard) (hST : S ⊆ T) : S.ncard ≤ 3 :=
-    (ncard_le_ncard hST).trans
-      (hT.trans ((Q.edgeCut_singleton hQloop B).symm ▸ (hQ3 B).le))
-  have hbin_mult (B : cmp.blocks) : (bin ⁻¹' {B}).ncard ≤ 3 :=
-    hmult B _ _ ((Compiler.ncard_readIn_block_le_outCut hM hc hcap cmp hsmall B).trans
-        (ncard_le_ncard fun e he => (Q.edgeCut_eq_inCut_union_outCut {B}) ▸ Or.inr he))
-      fun i hi => ⟨_, cmp.mem_iff_blockOf_eq.mpr hi,
-        Compiler.site_of_reach _⟩
-  have hbout_mult (B : cmp.blocks) : (bout ⁻¹' {B}).ncard ≤ 3 :=
-    hmult B _ _ ((Compiler.ncard_outputs_block_le_inCut hM hc hcap cmp hsmall B).trans
-        (ncard_le_ncard fun e he => (Q.edgeCut_eq_inCut_union_outCut {B}) ▸ Or.inl he))
-      fun o ho => cmp.mem_iff_blockOf_eq.mpr ho
-  have hdev_term (blk : Fin N → cmp.blocks)
-      (hmult : ∀ B : cmp.blocks, (blk ⁻¹' {B}).ncard ≤ 3)
+  have hdev_A : P.real (Gaussian.deviation A_in c_dev) ≤ (3 / 2 * h) * D_ov / c_dev ^ 2 := by
+    simpa only [DirectedShift.card_edges_eq_of_cubic cmp.quotient_loopless hQ3] using
+      Gaussian.measureReal_deviation_le (A := A_in)
+        (fun e => (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.src e)).compl.inter
+          (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic (Q.tgt e)))
+        (fun e => SimpleGraph.closedBall Q.toSimpleGraph (Q.src e) (R + 1))
+        (fun e ω ω' hω => by
+          simp only [A_in, DirectedShift.shiftedCut, Multigraph.mem_inCut, mem_ofPred_eq,
+            Gaussian.vertexScore_congr fun z hz =>
+              hω z (SimpleGraph.closedBall_mono (Nat.le_succ R) hz),
+            Gaussian.vertexScore_congr fun z hz => hω z (Gaussian.closedBall_tgt_subset e R hz)])
+        (fun e => Gaussian.card_not_disjoint_closedBall_src_le hQdeg R e) hc_dev_pos
+  have hdev_term (blk : Fin N → cmp.blocks) (hbm : ∀ B, (blk ⁻¹' {B}).ncard ≤ 3)
       (pred : cmp.blocks → ℝ → Prop) (hmp : ∀ B, MeasurableSet {x | pred B x}) :
       P.real (Gaussian.deviation (fun i => Gaussian.vertexEvent Q qk R (pred (blk i)) (blk i))
-          c_dev) ≤
-        (N : ℝ) * D_ov / c_dev ^ 2 := by
-    have hd := Gaussian.measureReal_deviation_le
+          c_dev) ≤ (N : ℝ) * D_ov / c_dev ^ 2 := by
+    simpa only [Fintype.card_fin] using Gaussian.measureReal_deviation_le
       (fun i => Gaussian.measurableSet_vertexEvent qk R (hmp (blk i)) (blk i))
       (fun i => SimpleGraph.closedBall Q.toSimpleGraph (blk i) (R + 1))
       (fun i => Gaussian.dependsOn_vertexEvent qk R (pred (blk i)) (blk i))
       (fun i => by
-        simpa only [Gaussian.vertexOverlap, Nat.mul_add, Nat.mul_one] using
+        simpa only [D_ov, Gaussian.vertexOverlap, Nat.mul_add, Nat.mul_one] using
           SimpleGraph.card_not_disjoint_closedBall_le_of_fiber hQdeg.degree_toSimpleGraph_le blk
-            hmult (R + 1) (blk i))
+            hbm (R + 1) (blk i))
       hc_dev_pos
-    rwa [Fintype.card_fin] at hd
-  have hdev_B : P.real (Gaussian.deviation B_unread c_dev) ≤
-      (N : ℝ) * D_ov / c_dev ^ 2 :=
-    hdev_term bin hbin_mult (fun B x => thr B < x) fun _ => measurableSet_Ioi
-  have hdev_C : P.real (Gaussian.deviation C_out c_dev) ≤
-      (N : ℝ) * D_ov / c_dev ^ 2 :=
-    hdev_term bout hbout_mult (fun B x => x ≤ thr B) fun _ => measurableSet_Iic
-  -- Union bound `< 1` gives a good sample `ω₀`:
+  have hdev_B : P.real (Gaussian.deviation B_unread c_dev) ≤ (N : ℝ) * D_ov / c_dev ^ 2 :=
+    hdev_term bin (fun B => (ncard_le_ncard (s := bin ⁻¹' {B})
+        (t := (Compiler.network c I fun _ => univ).readIn {v | v ∈ B.val}) fun _ hi =>
+        ⟨_, cmp.mem_iff_blockOf_eq.mpr hi, Compiler.site_of_reach _⟩).trans <|
+      (Compiler.ncard_readIn_block_le_outCut hM hc hcap cmp hsmall B).trans <|
+        (ncard_le_ncard fun _ he => (Q.edgeCut_eq_inCut_union_outCut {B}) ▸ Or.inr he).trans <|
+          (Q.edgeCut_singleton cmp.quotient_loopless B).symm ▸ (hQ3 B).le)
+      (fun B x => thr B < x) fun _ => measurableSet_Ioi
+  have hdev_C : P.real (Gaussian.deviation C_out c_dev) ≤ (N : ℝ) * D_ov / c_dev ^ 2 :=
+    hdev_term bout (fun B => (ncard_le_ncard (s := bout ⁻¹' {B})
+        (t := {o : Fin N | Compiler.Vertex.output o ∈ B.val}) fun _ ho =>
+        cmp.mem_iff_blockOf_eq.mpr ho).trans <|
+      (Compiler.ncard_outputs_block_le_inCut hM hc hcap cmp hsmall B).trans <|
+        (ncard_le_ncard fun _ he => (Q.edgeCut_eq_inCut_union_outCut {B}) ▸ Or.inl he).trans <|
+          (Q.edgeCut_singleton cmp.quotient_loopless B).symm ▸ (hQ3 B).le)
+      (fun B x => x ≤ thr B) fun _ => measurableSet_Iic
   obtain ⟨ω₀, hω⟩ := exists_notMem_of_measureReal_lt_one (((measureReal_union_le _ _).trans
     (add_le_add ((measureReal_union_le _ _).trans (add_le_add hdev_A hdev_B)) hdev_C)).trans_lt
-    (by
-      calc _ ≤ 20 * (D_ov : ℝ) * N / c_dev ^ 2 := by
+    (calc _ ≤ 20 * (D_ov : ℝ) * N / c_dev ^ 2 := by
             rw [← add_div, ← add_div]
             gcongr
-            nlinarith only [hh_le_N, (Nat.cast_nonneg D_ov : (0 : ℝ) ≤ D_ov)]
-        _ < 1 := Gaussian.mul_div_mul_sq_lt_one hδ_pos.ne' (Nat.cast_pos.mpr hNpos) hN_ov))
+            nlinarith only
+              [show h ≤ 9 * N by cast_linarith, (Nat.cast_nonneg D_ov : (0 : ℝ) ≤ D_ov)]
+      _ < 1 := Gaussian.mul_div_mul_sq_lt_one hδ_pos.ne' (Nat.cast_pos.mpr hNpos) hN_ov))
   simp only [mem_union, not_or] at hω
   obtain ⟨⟨hωA, hωB⟩, hωC⟩ := hω
   set T₀ := DirectedShift.shiftedCut Q (Gaussian.vertexScore Q qk R ω₀) d₀
-  -- Upper bound on `|Q.inCut T₀|` from `hωA` and the 4-type cubic LP:
-  have hin_upper : ((Q.inCut T₀).ncard : ℝ) <
-      DirectedShift.shiftedSupply ρ d₀ * h + c_dev := by
+  have hin_upper : ((Q.inCut T₀).ncard : ℝ) < DirectedShift.shiftedSupply ρ d₀ * h + c_dev := by
     have h1 := Gaussian.ncard_lt_of_notMem_deviation hωA
-    have hmean := DirectedShift.sum_measureReal_inCut_vertexScore_le (d := d₀) Q hQloop hQ3 hqk0 R
-      hρ0.le hρ1 hρ_kern (by dsimp [d₀]; norm_num)
-    have heq_set : {e | ω₀ ∈ A_in e} = Q.inCut T₀ := rfl
-    rw [heq_set] at h1
-    linarith
-  -- Lower bounds on `N - |X(T₀)|` and `|Y(T₀)|` from `hωB` and `hωC`:
+    rw [show {e | ω₀ ∈ A_in e} = Q.inCut T₀ from rfl] at h1
+    linarith [DirectedShift.sum_measureReal_inCut_vertexScore_le (d := d₀) Q cmp.quotient_loopless
+      hQ3 hqk0 R hρ_abs hρ_kern (by norm_num [d₀])]
   have hmarginal_cdf (B : cmp.blocks) (t : ℝ) :
       P.real (Gaussian.vertexEvent Q qk R (· ≤ t) B) = cdf (gaussianReal 0 1) t := by
-    change P.real ((fun ω => ⟪Gaussian.unitKernelRow Q.toSimpleGraph qk R B, WithLp.toLp 2 ω⟫) ⁻¹'
-      Iic t) = _
-    rw [(measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one
-      (Gaussian.norm_unitKernelRow qk R B)).measureReal_preimage
-        measurableSet_Iic.nullMeasurableSet,
+    rw [show Gaussian.vertexEvent Q qk R (· ≤ t) B =
+        (fun ω => ⟪Gaussian.unitKernelRow Q.toSimpleGraph qk R B,
+          WithLp.toLp 2 ω⟫) ⁻¹' Iic t from rfl,
+      (measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one
+        (Gaussian.norm_unitKernelRow qk R B)).measureReal_preimage
+          measurableSet_Iic.nullMeasurableSet,
       cdf_eq_real]
   have hmono : cdf (gaussianReal 0 1) (-d₀) ≤ cdf (gaussianReal 0 1) d₀ :=
     monotone_cdf _ (by norm_num [d₀])
   have hB_mean : (N : ℝ) * q₀ ≤ ∑ i : Fin N, P.real (B_unread i) := by
     refine le_of_eq_of_le (by simp) (Finset.sum_le_sum (f := fun _ => q₀) fun i _ => ?_)
-    have hcompl : B_unread i = (Gaussian.vertexEvent Q qk R (· ≤ thr (bin i)) (bin i))ᶜ := by
-      ext ω; simp [B_unread, Gaussian.vertexEvent]
-    rw [hcompl, probReal_compl_eq_one_sub
-        (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic _), hmarginal_cdf]
+    rw [show B_unread i = (Gaussian.vertexEvent Q qk R (· ≤ thr (bin i)) (bin i))ᶜ by
+        ext; simp [B_unread, Gaussian.vertexEvent],
+      probReal_compl_eq_one_sub (Gaussian.measurableSet_vertexEvent qk R measurableSet_Iic _),
+      hmarginal_cdf]
     dsimp [thr, q₀]
     split_ifs <;> linarith [cdf_gaussianReal_neg (v := 1) one_ne_zero d₀]
   have hC_mean : (N : ℝ) * q₀ ≤ ∑ o : Fin N, P.real (C_out o) := by
@@ -1291,34 +1103,24 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
     split_ifs <;> linarith
   have hB_lower : (N : ℝ) * q₀ - c_dev <
       ((N - ((Compiler.network c I fun _ => univ).readIn (cmp.blockOf ⁻¹' T₀)).ncard : ℕ) : ℝ) := by
-    -- Every `i` with `ω₀ ∈ B_unread i` lies outside `readIn (cmp.blockOf ⁻¹' T₀)`:
-    have hsub : {i : Fin N | ω₀ ∈ B_unread i} ⊆
-        ((Compiler.network c I fun _ => univ).readIn (cmp.blockOf ⁻¹' T₀))ᶜ := by
-      rintro i hi ⟨v, hvT, hsite⟩
-      obtain ⟨hi', rfl⟩ := Compiler.site_eq_some hsite
-      have hgt : thr (bin i) < Gaussian.vertexScore Q qk R ω₀ (bin i) := hi
-      exact not_le.mpr hgt (hvT : bin i ∈ T₀)
     refine ((sub_le_sub_right hB_mean _).trans_lt
       (Gaussian.lt_ncard_of_notMem_deviation hωB)).trans_le (Nat.cast_le.mpr ?_)
-    have hcount := ncard_le_ncard hsub
+    have hcount := ncard_le_ncard (s := {i : Fin N | ω₀ ∈ B_unread i})
+      (t := ((Compiler.network c I fun _ => univ).readIn (cmp.blockOf ⁻¹' T₀))ᶜ)
+      (by
+        rintro i hi ⟨v, hvT, hsite⟩
+        obtain ⟨_, rfl⟩ := Compiler.site_eq_some hsite
+        have hgt : thr (bin i) < Gaussian.vertexScore Q qk R ω₀ (bin i) := hi
+        exact not_le.mpr hgt (hvT : bin i ∈ T₀))
     rwa [Set.ncard_compl _ (toFinite _), Nat.card_fin] at hcount
-  have hC_lower : (N : ℝ) * q₀ - c_dev <
-      ({o : Fin N | Compiler.Vertex.output o ∈ cmp.blockOf ⁻¹' T₀}.ncard : ℝ) :=
-    (sub_le_sub_right hC_mean _).trans_lt (Gaussian.lt_ncard_of_notMem_deviation hωC)
-  -- Combine demand and supply on `T₀`:
-  have hdem_nat := Compiler.min_le_ncard_inCut_quotient hM hc hcap cmp T₀
   have hdem_real : (N : ℝ) * q₀ - c_dev < ((Q.inCut T₀).ncard : ℝ) :=
-    (lt_min hB_lower hC_lower).trans_le (by exact_mod_cast hdem_nat)
-  have hineq : (N : ℝ) * (q₀ - 2 * δ) < DirectedShift.shiftedSupply ρ d₀ * h := by
-    dsimp [c_dev] at hdem_real hin_upper
-    linarith [hdem_real, hin_upper]
-  have hh_bound : h ≤ 2 * ((c.innerSize : ℝ) - N + 1) := by
-    have : Fintype.card cmp.blocks + 2 * N ≤ 2 * c.innerSize + 2 := by
-      rw [← Nat.card_eq_fintype_card]; omega
-    cast_linarith
+    (lt_min hB_lower ((sub_le_sub_right hC_mean _).trans_lt
+      (Gaussian.lt_ncard_of_notMem_deviation hωC))).trans_le
+      (by exact_mod_cast Compiler.min_le_ncard_inCut_quotient hM hc hcap cmp T₀)
   have hs_lower : (q₀ - 2 * δ) / (2 * DirectedShift.shiftedSupply ρ d₀) * N <
       c.innerSize - N + 1 := by
     rw [div_mul_eq_mul_div, div_lt_iff₀ (mul_pos two_pos hfρ_pos)]
+    dsimp only [c_dev] at hdem_real hin_upper
     linarith [mul_le_mul_of_nonneg_left hh_bound hfρ_pos.le]
   have hstep1 : (4217 / 1000 : ℝ) * N ≤
       (1 + (q₀ - 2 * δ) / (2 * DirectedShift.shiftedSupply ρ d₀)) * N := by gcongr

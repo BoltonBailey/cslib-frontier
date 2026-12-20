@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.BoundedDegree
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiGaussian
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 /-!
 # Degree-weighted max-product walk kernels for bounded-degree layouts
@@ -118,9 +115,7 @@ private theorem le_finsetMaxZero {α : Type*} {s : Finset α} {f : α → ℝ} {
 private theorem finsetMaxZero_le {α : Type*} {s : Finset α} {f : α → ℝ} {c : ℝ} (hc : 0 ≤ c)
     (h : ∀ w ∈ s, f w ≤ c) : finsetMaxZero s f ≤ c := by
   classical
-  refine Finset.max'_le _ _ _ fun y hy => (Finset.mem_insert.mp hy).elim (· ▸ hc) fun hy => ?_
-  obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp hy
-  exact h w hw
+  simpa [finsetMaxZero, Finset.max'_le_iff] using ⟨hc, h⟩
 
 private theorem exists_mem_of_finsetMaxZero_pos {α : Type*} {s : Finset α} {f : α → ℝ}
     (hpos : 0 < finsetMaxZero s f) : ∃ w ∈ s, f w = finsetMaxZero s f := by
@@ -145,8 +140,9 @@ theorem edgeWeight_comm (deg : V → ℕ) (θ : ℝ) (u v : V) :
 
 /-- The edge weight is nonnegative when `θ ≥ 0`. -/
 theorem edgeWeight_nonneg (deg : V → ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (u v : V) :
-    0 ≤ edgeWeight deg θ u v :=
-  div_nonneg hθ (mul_nonneg (sqrt_nonneg _) (sqrt_nonneg _))
+    0 ≤ edgeWeight deg θ u v := by
+  unfold edgeWeight
+  positivity
 
 /-- Squaring `edgeWeight` removes the outer square roots. -/
 theorem edgeWeight_sq (deg : V → ℕ) (θ : ℝ) (u v : V) :
@@ -160,19 +156,14 @@ private theorem sqrt_two_le_sqrt_deg_sub_one {d : ℕ} (hd : 3 ≤ d) :
 private theorem edgeWeight_sq_le_half {deg : V → ℕ} {θ : ℝ} {u v : V} (hu : 3 ≤ deg u)
     (hv : 3 ≤ deg v) : edgeWeight deg θ u v ^ 2 ≤ θ ^ 2 / 2 := by
   rw [edgeWeight_sq]
-  have hprod : (2 : ℝ) ≤ √((deg u : ℝ) - 1) * √((deg v : ℝ) - 1) :=
-    calc (2 : ℝ) = √2 * √2 := (mul_self_sqrt (by norm_num)).symm
-      _ ≤ √((deg u : ℝ) - 1) * √((deg v : ℝ) - 1) :=
-          mul_le_mul (sqrt_two_le_sqrt_deg_sub_one hu) (sqrt_two_le_sqrt_deg_sub_one hv)
-            (sqrt_nonneg _) (sqrt_nonneg _)
-  exact div_le_div_of_nonneg_left (sq_nonneg θ) (by norm_num) hprod
+  have : (2 : ℝ) ≤ √((deg u : ℝ) - 1) * √((deg v : ℝ) - 1) :=
+    mul_self_sqrt zero_le_two ▸ mul_le_mul (sqrt_two_le_sqrt_deg_sub_one hu)
+      (sqrt_two_le_sqrt_deg_sub_one hv) (sqrt_nonneg _) (sqrt_nonneg _)
+  gcongr
 
 private theorem edgeWeight_lt_one {deg : V → ℕ} {θ : ℝ} (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) {u v : V}
     (hu : 3 ≤ deg u) (hv : 3 ≤ deg v) : edgeWeight deg θ u v < 1 := by
-  apply (pow_lt_pow_iff_left₀ (edgeWeight_nonneg deg hθ0 u v) zero_le_one two_ne_zero).mp
-  rw [one_pow]
-  have hθsq := (pow_le_pow_left₀ hθ0 hθ1 2).trans_eq (one_pow _)
-  exact (edgeWeight_sq_le_half (θ := θ) hu hv).trans_lt (by linarith only [hθsq])
+  nlinarith [edgeWeight_nonneg deg hθ0 u v, edgeWeight_sq_le_half (θ := θ) hu hv]
 
 /-- Maximum walk weight of length at most `r` from `u` to `z` in `H`, computed recursively by
 Bellman–Ford updates from the source vertex. -/
@@ -214,9 +205,7 @@ private theorem bestWalkWeight_nonneg (R : ℕ) (u z : V) : 0 ≤ bestWalkWeight
   | zero =>
     rw [bestWalkWeight]
     split_ifs <;> norm_num
-  | succ r =>
-    rw [bestWalkWeight_succ]
-    exact le_trans (finsetMaxZero_nonneg _ _) (le_max_right _ _)
+  | succ r => exact (finsetMaxZero_nonneg _ _).trans (bestWalkWeight_succ r u z ▸ le_max_right _ _)
 
 /-- Every entry of `weightedKernelRow` is nonnegative. -/
 theorem weightedKernelRow_nonneg (R : ℕ) (v z : V) : 0 ≤ weightedKernelRow H deg θ R v z :=
@@ -250,8 +239,7 @@ private theorem bestWalkWeight_le_one (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) (hlo :
     rw [bestWalkWeight]
     split_ifs <;> norm_num
   | succ r ih =>
-    rw [bestWalkWeight_succ]
-    exact max_le (ih u) (finsetMaxZero_le zero_le_one fun w _ =>
+    exact bestWalkWeight_succ r u z ▸ max_le (ih u) (finsetMaxZero_le zero_le_one fun w _ =>
       (mul_le_of_le_one_left (bestWalkWeight_nonneg r w z)
         (edgeWeight_lt_one hθ0 hθ1 (hlo u) (hlo w)).le).trans (ih w))
 
@@ -268,17 +256,16 @@ theorem weightedKernelRow_eq_zero_of_lt {R : ℕ} {v z : V} (h : R < H.edist v z
   let _ : Fintype V := Fintype.ofFinite V
   rw [weightedKernelRow, PiLp.toLp_apply]
   induction R generalizing v with
-  | zero =>
-    rw [bestWalkWeight, ite_eq_right fun hvz => by simp [hvz] at h]
+  | zero => rw [bestWalkWeight, ite_eq_right fun hvz => by simp [hvz] at h]
   | succ r ih =>
     rw [bestWalkWeight_succ, ih (lt_of_le_of_lt (by exact_mod_cast Nat.le_succ r) h),
       max_eq_right (finsetMaxZero_nonneg _ _)]
     refine le_antisymm (finsetMaxZero_le le_rfl fun w hw => ?_) (finsetMaxZero_nonneg _ _)
-    have hvw : H.Adj v w := (SimpleGraph.mem_neighborFinset H v w).mp hw
-    have hwz : (r : ℕ∞) < H.edist w z := lt_of_not_ge fun hle => by
+    rw [ih (lt_of_not_ge fun hle => by
       push_cast at h
-      exact h.not_ge ((hvw.edist_le_edist_add_one z).trans (add_le_add_left hle 1))
-    rw [ih hwz, mul_zero]
+      exact h.not_ge
+        ((((SimpleGraph.mem_neighborFinset H v w).mp hw).edist_le_edist_add_one z).trans
+        (add_le_add_left hle 1))), mul_zero]
 
 /-! ### Pointwise adjacent defect -/
 
@@ -309,21 +296,17 @@ private theorem weightedKernelRow_defect_le (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) 
     split_ifs <;> positivity
   by_cases hu : bestWalkWeight H deg θ r u z < a
   · rw [ite_eq_left hu]
-    have hκ_ab := mul_le_of_le_one_left (by positivity : 0 ≤ a ^ 2 + b ^ 2)
-      (two_mul_div_one_add_sq_le_one q)
-    linarith only [(pow_two b).trans_le (mul_le_mul_of_nonneg_right hba hb0), hκ_ab, hIv,
-      mul_nonneg (hb0.trans hba) hb0]
+    nlinarith [two_mul_div_one_add_sq_le_one q, sq_nonneg a, sq_nonneg b]
   · rw [ite_eq_right hu, zero_add]
-    have hru : bestWalkWeight H deg θ r u z = a :=
-      le_antisymm (bestWalkWeight_le_succ r u z) (le_of_not_gt hu)
     have hqa : q * a ≤ b := by
-      simpa only [edgeWeight_comm deg θ v u, hru] using
+      simpa only [edgeWeight_comm deg θ v u,
+        le_antisymm (bestWalkWeight_le_succ r u z) (le_of_not_gt hu)] using
         step_le_bestWalkWeight_succ (deg := deg) (θ := θ) r huv.symm z
     have hqb : q * b ≤ a :=
       (mul_le_of_le_one_left hb0 (edgeWeight_lt_one hθ0 hθ1 (hlo u) (hlo v)).le).trans hba
     have hneg : 2 * q / (1 + q ^ 2) * (a ^ 2 + b ^ 2) / 2 ≤ a * b := by
       rw [div_le_iff₀ two_pos, div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-      linarith [mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr hqa) (sub_nonpos.mpr hqb)]
+      nlinarith
     linarith only [hneg, hIv]
 
 end FiniteProps
@@ -403,20 +386,16 @@ private theorem sum_sq_strictPiece_le (r : ℕ) (u b : V) :
       edgeWeight deg θ u b ^ 2 *
         ∑ z ∈ strictStepSet H deg θ r u b, bestWalkWeight H deg θ r b z ^ 2 := by
   classical
-  calc ∑ z ∈ strictPiece H deg θ r u b, bestWalkWeight H deg θ (r + 1) u z ^ 2
-      = edgeWeight deg θ u b ^ 2 *
-          ∑ z ∈ strictPiece H deg θ r u b, bestWalkWeight H deg θ r b z ^ 2 := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun z hz => by rw [(Finset.mem_filter.mp hz).2, mul_pow]
-    _ ≤ edgeWeight deg θ u b ^ 2 *
-          ∑ z ∈ strictStepSet H deg θ r u b, bestWalkWeight H deg θ r b z ^ 2 :=
-        mul_le_mul_of_nonneg_left
-          (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
-            fun _ _ _ => sq_nonneg _) (sq_nonneg _)
+  refine (Finset.sum_congr rfl fun z hz => by
+    rw [(Finset.mem_filter.mp hz).2, mul_pow]).trans_le ?_
+  rw [← Finset.mul_sum]
+  exact mul_le_mul_of_nonneg_left
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ => sq_nonneg _)
+    (sq_nonneg _)
 
 /-- **Non-backtracking tail bound.** Along any oriented edge `a ~ b`, the weighted square sum of
 `bestWalkWeight` over `strictStepSet` is at most `(θ ^ 2) ^ (r + 1) / (√(deg a - 1) * √2)`. -/
-private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 : θ < 1)
+private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1)
     (hlo : ∀ v, 3 ≤ deg v) (hsimple : ∀ v, (H.neighborSet v).ncard ≤ deg v) :
     ∀ (r : ℕ) {a b : V}, H.Adj a b →
       edgeWeight deg θ a b ^ 2 *
@@ -424,53 +403,35 @@ private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 :
         (θ ^ 2) ^ (r + 1) / (√((deg a : ℝ) - 1) * √2)
   | 0, a, b, _ => by
     classical
-    have hsub : strictStepSet H deg θ 0 a b ⊆ {b} := fun z hz => by
-      have hz' := (Finset.mem_filter.mp hz).2
-      rw [bestWalkWeight, bestWalkWeight] at hz'
-      refine Finset.mem_singleton.mpr (by_contra fun hzb => ?_)
-      rw [ite_eq_right (Ne.symm hzb), mul_zero] at hz'
-      split_ifs at hz' <;> linarith
+    have hsub : strictStepSet H deg θ 0 a b ⊆ {b} := fun z hz => Finset.mem_singleton.mpr <|
+      by_contra fun hzb => by
+        have hz' := (Finset.mem_filter.mp hz).2
+        rw [bestWalkWeight, bestWalkWeight, ite_eq_right (Ne.symm hzb), mul_zero] at hz'
+        split_ifs at hz' <;> linarith
     have hsum : ∑ z ∈ strictStepSet H deg θ 0 a b, bestWalkWeight H deg θ 0 b z ^ 2 ≤ 1 :=
       (Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => sq_nonneg _).trans
         (by simp [bestWalkWeight])
     refine (mul_le_of_le_one_right (sq_nonneg _) hsum).trans ?_
     rw [edgeWeight_sq, pow_one]
-    have hsa : 0 < √((deg a : ℝ) - 1) :=
-      lt_of_lt_of_le (by positivity) (sqrt_two_le_sqrt_deg_sub_one (hlo a))
-    exact div_le_div_of_nonneg_left (sq_nonneg θ) (by positivity)
-      (mul_le_mul_of_nonneg_left (sqrt_two_le_sqrt_deg_sub_one (hlo b)) hsa.le)
+    have : 0 < √((deg a : ℝ) - 1) := sqrt_pos.mpr (by cast_linarith [hlo a])
+    have := sqrt_two_le_sqrt_deg_sub_one (hlo b)
+    gcongr
   | r + 1, a, b, hab => by
     classical
     let nb : Finset V := (H.neighborFinset b).erase a
-    have hcov : strictStepSet H deg θ (r + 1) a b ⊆ nb.biUnion (strictPiece H deg θ r b) := by
-      intro z hz
-      have hz' : bestWalkWeight H deg θ (r + 1) a z <
-          edgeWeight deg θ a b * bestWalkWeight H deg θ (r + 1) b z :=
-        (Finset.mem_filter.mp hz).2
-      have hq0 := edgeWeight_nonneg deg hθ0 a b
-      have hlt_b : bestWalkWeight H deg θ r b z < bestWalkWeight H deg θ (r + 1) b z :=
-        lt_of_not_ge fun hle => hz'.not_ge
-          ((mul_le_mul_of_nonneg_left hle hq0).trans (step_le_bestWalkWeight_succ r hab z))
-      obtain ⟨c, hc_mem, hc_piece, hc_eq⟩ := exists_mem_strictPiece_of_lt hlt_b
-      have hca : c ≠ a := by
+    have hcov : strictStepSet H deg θ (r + 1) a b ⊆ nb.biUnion (strictPiece H deg θ r b) :=
+      fun z hz => by
+        have hz' := (Finset.mem_filter.mp hz).2
+        obtain ⟨c, hc_mem, hc_piece, hc_eq⟩ := exists_mem_strictPiece_of_lt <|
+          lt_of_not_ge fun hle => hz'.not_ge
+            ((mul_le_mul_of_nonneg_left hle (edgeWeight_nonneg deg hθ0 a b)).trans
+              (step_le_bestWalkWeight_succ r hab z))
+        refine Finset.mem_biUnion.mpr ⟨c, Finset.mem_erase.mpr ⟨?_, hc_mem⟩, hc_piece⟩
         rintro rfl
         rw [hc_eq, edgeWeight_comm deg θ b c, ← mul_assoc, ← sq] at hz'
-        have hsq1 := (pow_le_pow_left₀ hq0 (edgeWeight_lt_one hθ0 hθ1.le (hlo c) (hlo b)).le
-          2).trans_eq (one_pow _)
-        exact hz'.not_ge ((mul_le_of_le_one_left (bestWalkWeight_nonneg r c z) hsq1).trans
+        exact hz'.not_ge ((mul_le_of_le_one_left (bestWalkWeight_nonneg r c z)
+          (by nlinarith [edgeWeight_sq_le_half (θ := θ) (hlo c) (hlo b)])).trans
           (bestWalkWeight_le_succ r c z))
-      exact Finset.mem_biUnion.mpr ⟨c, Finset.mem_erase.mpr ⟨hca, hc_mem⟩, hc_piece⟩
-    have hsum_cov : ∑ z ∈ strictStepSet H deg θ (r + 1) a b,
-          bestWalkWeight H deg θ (r + 1) b z ^ 2 ≤
-        ∑ c ∈ nb, ∑ z ∈ strictPiece H deg θ r b c, bestWalkWeight H deg θ (r + 1) b z ^ 2 :=
-      (Finset.sum_le_sum_of_subset_of_nonneg hcov fun _ _ _ => sq_nonneg _).trans
-        (Finset.sum_biUnion_le_of_nonneg nb (strictPiece H deg θ r b) fun _ _ => sq_nonneg _)
-    have hpiece_le : ∀ c ∈ nb,
-        ∑ z ∈ strictPiece H deg θ r b c, bestWalkWeight H deg θ (r + 1) b z ^ 2 ≤
-          (θ ^ 2) ^ (r + 1) / (√((deg b : ℝ) - 1) * √2) := fun c hc =>
-      (sum_sq_strictPiece_le r b c).trans
-        (edgeWeight_sq_mul_sum_strictStepSet_le hθ0 hθ1 hlo hsimple r
-          ((SimpleGraph.mem_neighborFinset H b c).mp (Finset.mem_of_mem_erase hc)))
     have hcard_nb : (nb.card : ℝ) ≤ (deg b : ℝ) - 1 := by
       have h1 := Finset.card_erase_add_one ((SimpleGraph.mem_neighborFinset H b a).mpr hab.symm)
       rw [SimpleGraph.neighborFinset, ← ncard_eq_toFinset_card'] at h1
@@ -478,68 +439,55 @@ private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 :
       exact_mod_cast h1.trans_le (hsimple b)
     have hsb_pos : 0 < √((deg b : ℝ) - 1) := sqrt_pos.mpr (by cast_linarith [hlo b])
     have hsa_pos : 0 < √((deg a : ℝ) - 1) := sqrt_pos.mpr (by cast_linarith [hlo a])
-    calc edgeWeight deg θ a b ^ 2 *
-          ∑ z ∈ strictStepSet H deg θ (r + 1) a b, bestWalkWeight H deg θ (r + 1) b z ^ 2
-        ≤ edgeWeight deg θ a b ^ 2 *
-            (((deg b : ℝ) - 1) * ((θ ^ 2) ^ (r + 1) / (√((deg b : ℝ) - 1) * √2))) := by
-          gcongr
-          refine hsum_cov.trans ((Finset.sum_le_sum hpiece_le).trans ?_)
-          rw [Finset.sum_const, nsmul_eq_mul]
-          gcongr
-      _ = (θ ^ 2) ^ (r + 1 + 1) / (√((deg a : ℝ) - 1) * √2) := by
-          rw [edgeWeight_sq, pow_succ' (θ ^ 2) (r + 1)]
-          field_simp
-          rw [sq_sqrt (by cast_linarith [hlo b])]
+    have hsum_le : ∑ z ∈ strictStepSet H deg θ (r + 1) a b,
+        bestWalkWeight H deg θ (r + 1) b z ^ 2 ≤
+        ((deg b : ℝ) - 1) * ((θ ^ 2) ^ (r + 1) / (√((deg b : ℝ) - 1) * √2)) := by
+      refine (Finset.sum_le_sum_of_subset_of_nonneg hcov fun _ _ _ => sq_nonneg _).trans <|
+        (Finset.sum_biUnion_le_of_nonneg _ _ fun _ _ => sq_nonneg _).trans <|
+          (Finset.sum_le_sum fun c hc => (sum_sq_strictPiece_le r b c).trans
+            (edgeWeight_sq_mul_sum_strictStepSet_le hθ0 hθ1 hlo hsimple r
+              ((SimpleGraph.mem_neighborFinset H b c).mp (Finset.mem_of_mem_erase hc)))).trans ?_
+      rw [Finset.sum_const, nsmul_eq_mul]
+      gcongr
+    refine (mul_le_mul_of_nonneg_left hsum_le (sq_nonneg _)).trans_eq ?_
+    rw [edgeWeight_sq, pow_succ' (θ ^ 2) (r + 1)]
+    field_simp
+    rw [sq_sqrt (by cast_linarith [hlo b])]
 
 /-- **Root truncation square sum.** At any vertex `u` with `3 ≤ deg u ≤ d` and radius `r + 1 ≥ 1`,
 the squared entries of `bestWalkWeight` that strictly improve from radius `r` to `r + 1` sum to at
 most `(d / 2) (θ ^ 2) ^ (r + 1)`. -/
-private theorem sum_sq_strict_root_le {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1) (hlo : ∀ v, 3 ≤ deg v)
+private theorem sum_sq_strict_root_le {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) (hlo : ∀ v, 3 ≤ deg v)
     (hhi : ∀ v, deg v ≤ d) (hsimple : ∀ v, (H.neighborSet v).ncard ≤ deg v) (r : ℕ) (u : V) :
     (∑ z, if bestWalkWeight H deg θ r u z < bestWalkWeight H deg θ (r + 1) u z
         then bestWalkWeight H deg θ (r + 1) u z ^ 2 else 0) ≤
       (d : ℝ) / 2 * (θ ^ 2) ^ (r + 1) := by
   classical
-  let rootSet : Finset V :=
-    Finset.univ.filter fun z => bestWalkWeight H deg θ r u z < bestWalkWeight H deg θ (r + 1) u z
-  have hcov : rootSet ⊆ (H.neighborFinset u).biUnion (strictPiece H deg θ r u) := by
-    intro z hz
+  have hcov : (Finset.univ.filter fun z =>
+      bestWalkWeight H deg θ r u z < bestWalkWeight H deg θ (r + 1) u z) ⊆
+      (H.neighborFinset u).biUnion (strictPiece H deg θ r u) := fun z hz => by
     obtain ⟨b, hb_mem, hb_piece, _⟩ := exists_mem_strictPiece_of_lt (Finset.mem_filter.mp hz).2
     exact Finset.mem_biUnion.mpr ⟨b, hb_mem, hb_piece⟩
-  have hpiece_le : ∀ b ∈ H.neighborFinset u,
-      ∑ z ∈ strictPiece H deg θ r u b, bestWalkWeight H deg θ (r + 1) u z ^ 2 ≤
-        (θ ^ 2) ^ (r + 1) / (√((deg u : ℝ) - 1) * √2) := fun b hb =>
-    (sum_sq_strictPiece_le r u b).trans
-      (edgeWeight_sq_mul_sum_strictStepSet_le hθ0 hθ1 hlo hsimple r
-        ((SimpleGraph.mem_neighborFinset H u b).mp hb))
   have hprod : (2 : ℝ) ≤ √((deg u : ℝ) - 1) * √2 :=
-    calc (2 : ℝ) = √2 * √2 := (mul_self_sqrt (by norm_num)).symm
-      _ ≤ √((deg u : ℝ) - 1) * √2 :=
-          mul_le_mul_of_nonneg_right (sqrt_two_le_sqrt_deg_sub_one (hlo u)) (sqrt_nonneg _)
+    (mul_self_sqrt zero_le_two).symm.trans_le
+      (mul_le_mul_of_nonneg_right (sqrt_two_le_sqrt_deg_sub_one (hlo u)) (sqrt_nonneg _))
   have hcard_u : ((H.neighborFinset u).card : ℝ) ≤ d := by
     rw [SimpleGraph.neighborFinset, ← ncard_eq_toFinset_card']
     exact_mod_cast (hsimple u).trans (hhi u)
-  calc (∑ z, if bestWalkWeight H deg θ r u z < bestWalkWeight H deg θ (r + 1) u z
-          then bestWalkWeight H deg θ (r + 1) u z ^ 2 else 0)
-      = ∑ z ∈ rootSet, bestWalkWeight H deg θ (r + 1) u z ^ 2 :=
-        (Finset.sum_filter _ _).symm
-    _ ≤ ∑ b ∈ H.neighborFinset u,
-          ∑ z ∈ strictPiece H deg θ r u b, bestWalkWeight H deg θ (r + 1) u z ^ 2 :=
-        (Finset.sum_le_sum_of_subset_of_nonneg hcov fun _ _ _ => sq_nonneg _).trans
-          (Finset.sum_biUnion_le_of_nonneg _ _ fun _ _ => sq_nonneg _)
-    _ ≤ ∑ _b ∈ H.neighborFinset u, (θ ^ 2) ^ (r + 1) / (√((deg u : ℝ) - 1) * √2) :=
-        Finset.sum_le_sum hpiece_le
-    _ = ((H.neighborFinset u).card : ℝ) * ((θ ^ 2) ^ (r + 1) / (√((deg u : ℝ) - 1) * √2)) := by
-        rw [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (d : ℝ) * ((θ ^ 2) ^ (r + 1) / 2) :=
-        by gcongr
-    _ = (d : ℝ) / 2 * (θ ^ 2) ^ (r + 1) := by ring
+  rw [← Finset.sum_filter]
+  refine (Finset.sum_le_sum_of_subset_of_nonneg hcov fun _ _ _ => sq_nonneg _).trans <|
+    (Finset.sum_biUnion_le_of_nonneg _ _ fun _ _ => sq_nonneg _).trans <|
+      (Finset.sum_le_sum fun b hb => (sum_sq_strictPiece_le r u b).trans
+        (edgeWeight_sq_mul_sum_strictStepSet_le hθ0 hθ1 hlo hsimple r
+          ((SimpleGraph.mem_neighborFinset H u b).mp hb))).trans ?_
+  rw [Finset.sum_const, nsmul_eq_mul, div_mul_eq_mul_div, ← mul_div_assoc]
+  gcongr
 
-/-- **Correlation of adjacent degree-weighted kernel rows.** For `R ≥ 1` and `θ ∈ [0, 1)`, if
+/-- **Correlation of adjacent degree-weighted kernel rows.** For `R ≥ 1` and `θ ∈ [0, 1]`, if
 every vertex has degree `3 ≤ deg w ≤ d` bounding its simple neighbor count, adjacent kernel rows
 satisfy `κ (‖k_u‖ ^ 2 + ‖k_v‖ ^ 2) / 2 - (d / 2) (θ ^ 2) ^ R ≤ ⟪k_u, k_v⟫` with
 `κ = 2 q_{uv} / (1 + q_{uv} ^ 2)`. -/
-theorem le_inner_weightedKernelRow {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1) (hlo : ∀ v, 3 ≤ deg v)
+theorem le_inner_weightedKernelRow {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1) (hlo : ∀ v, 3 ≤ deg v)
     (hhi : ∀ v, deg v ≤ d) (hsimple : ∀ v, (H.neighborSet v).ncard ≤ deg v)
     {R : ℕ} (hR : 1 ≤ R) {u v : V} (huv : H.Adj u v) :
     let q := edgeWeight deg θ u v
@@ -550,11 +498,10 @@ theorem le_inner_weightedKernelRow {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1) (
   classical
   obtain ⟨r, rfl⟩ : ∃ r, R = r + 1 := ⟨R - 1, (Nat.sub_add_cancel hR).symm⟩
   dsimp only
-  set q := edgeWeight deg θ u v
   rw [EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq, PiLp.inner_apply]
   simp only [RCLike.inner_apply, conj_trivial, weightedKernelRow, PiLp.toLp_apply]
   have hpt := Finset.sum_le_sum fun z (_ : z ∈ Finset.univ) =>
-    weightedKernelRow_defect_le hθ0 hθ1.le hlo r huv z
+    weightedKernelRow_defect_le hθ0 hθ1 hlo r huv z
   simp only [Finset.sum_sub_distrib, ← Finset.sum_div, ← Finset.mul_sum, Finset.sum_add_distrib,
     mul_comm (bestWalkWeight H deg θ (r + 1) u _)] at hpt
   linarith [sum_sq_strict_root_le hθ0 hθ1 hlo hhi hsimple r u,
@@ -564,7 +511,7 @@ theorem le_inner_weightedKernelRow {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1) (
 `le_inner_weightedKernelRow`, the normalized unit rows of adjacent vertices `u ~ v` satisfy
 `2 q_{uv} / (1 + q_{uv} ^ 2) - (d / 2) (θ ^ 2) ^ R ≤
   ⟪unitWeightedKernelRow u, unitWeightedKernelRow v⟫`. -/
-theorem le_inner_unitWeightedKernelRow {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1)
+theorem le_inner_unitWeightedKernelRow {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1)
     (hlo : ∀ v, 3 ≤ deg v) (hhi : ∀ v, deg v ≤ d)
     (hsimple : ∀ v, (H.neighborSet v).ncard ≤ deg v)
     {R : ℕ} (hR : 1 ≤ R) {u v : V} (huv : H.Adj u v) :
@@ -577,18 +524,12 @@ theorem le_inner_unitWeightedKernelRow {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 
   have hs := one_le_norm_weightedKernelRow (H := H) (deg := deg) (θ := θ) R u
   have ht := one_le_norm_weightedKernelRow (H := H) (deg := deg) (θ := θ) R v
   rw [unitWeightedKernelRow, unitWeightedKernelRow, real_inner_smul_left, real_inner_smul_right,
-    ← mul_assoc, ← mul_inv, inv_mul_eq_div]
-  set q := edgeWeight deg θ u v
-  generalize ⟪weightedKernelRow H deg θ R u, weightedKernelRow H deg θ R v⟫ = C at hC ⊢
-  generalize ‖weightedKernelRow H deg θ R u‖ = s at hs hC ⊢
-  generalize ‖weightedKernelRow H deg θ R v‖ = t at ht hC ⊢
-  have hκ : 0 ≤ 2 * q / (1 + q ^ 2) :=
+    ← mul_assoc, ← mul_inv, inv_mul_eq_div, le_div_iff₀ (by positivity)]
+  have hκ : 0 ≤ 2 * edgeWeight deg θ u v / (1 + edgeWeight deg θ u v ^ 2) :=
     div_nonneg (mul_nonneg two_pos.le (edgeWeight_nonneg deg hθ0 u v)) (by positivity)
-  have he : 0 ≤ (d : ℝ) / 2 * (θ ^ 2) ^ R := by positivity
-  have hamgm : 2 * (s * t) ≤ s ^ 2 + t ^ 2 := by nlinarith [sq_nonneg (s - t)]
-  rw [le_div_iff₀ (mul_pos (zero_lt_one.trans_le hs) (zero_lt_one.trans_le ht))]
-  linarith only [hC, mul_le_mul_of_nonneg_left hamgm hκ,
-    mul_le_mul_of_nonneg_left (one_le_mul_of_one_le_of_one_le hs ht) he]
+  nlinarith [one_le_mul_of_one_le_of_one_le hs ht,
+    sq_nonneg (‖weightedKernelRow H deg θ R u‖ - ‖weightedKernelRow H deg θ R v‖),
+    show 0 ≤ (d : ℝ) / 2 * (θ ^ 2) ^ R by positivity]
 
 end FintypeProps
 
@@ -603,13 +544,11 @@ theorem sum_one_sub_inv_deg_eq {V E : Type*} [Fintype V] [Fintype E] {G : Multig
     (∑ e : E, (1 - 1 / ((G.incidenceSet (G.src e)).ncard : ℝ) -
         1 / ((G.incidenceSet (G.tgt e)).ncard : ℝ))) =
       (Fintype.card E : ℝ) - Fintype.card V := by
-  have hhand := G.sum_ncard_incidenceSet_mul hl
-    fun v => 1 / ((G.incidenceSet v).ncard : ℝ)
+  have hhand := G.sum_ncard_incidenceSet_mul hl fun v => 1 / ((G.incidenceSet v).ncard : ℝ)
   have hV : (∑ v : V, ((G.incidenceSet v).ncard : ℝ) *
-        (1 / ((G.incidenceSet v).ncard : ℝ))) = Fintype.card V :=
-    calc _ = ∑ _v : V, (1 : ℝ) :=
-          Finset.sum_congr rfl fun v _ => mul_one_div_cancel (Nat.cast_ne_zero.mpr (hpos v).ne')
-      _ = Fintype.card V := by simp
+      (1 / ((G.incidenceSet v).ncard : ℝ))) = Fintype.card V := by
+    rw [Finset.sum_congr rfl fun v _ => mul_one_div_cancel (Nat.cast_ne_zero.mpr (hpos v).ne')]
+    simp
   rw [Finset.sum_congr rfl fun _ _ => sub_sub _ _ _, Finset.sum_sub_distrib, ← hhand, hV]
   simp
 
@@ -631,11 +570,11 @@ private theorem pairWeight_le_one {d₁ d₂ : ℕ} (h₁ : 3 ≤ d₁) (h₂ : 
     pairWeight d₁ d₂ ≤ 1 := by
   have hs {d : ℕ} (hd : 3 ≤ d) : 1 ≤ √(√((d : ℝ) - 1)) :=
     Real.one_le_sqrt.mpr (Real.one_le_sqrt.mpr (by cast_linarith))
-  have hprod := one_le_mul_of_one_le_of_one_le (hs h₁) (hs h₂)
-  exact (div_le_one (by linarith)).mpr hprod
+  exact (div_le_one (by nlinarith [hs h₁, hs h₂])).mpr (by nlinarith [hs h₁, hs h₂])
 
-private theorem pairWeight_nonneg (d₁ d₂ : ℕ) : 0 ≤ pairWeight d₁ d₂ :=
-  div_nonneg zero_le_one (mul_nonneg (sqrt_nonneg _) (sqrt_nonneg _))
+private theorem pairWeight_nonneg (d₁ d₂ : ℕ) : 0 ≤ pairWeight d₁ d₂ := by
+  unfold pairWeight
+  positivity
 
 private theorem sub_two_mul_div_bounds {q₀ θ : ℝ} (hq0 : 0 ≤ q₀) (hq1 : q₀ ≤ 1) (hθ0 : 0 ≤ θ)
     (hθ1 : θ ≤ 1) :
@@ -643,29 +582,15 @@ private theorem sub_two_mul_div_bounds {q₀ θ : ℝ} (hq0 : 0 ≤ q₀) (hq1 :
       2 * q₀ / (1 + q₀ ^ 2) - 2 * (θ * q₀) / (1 + (θ * q₀) ^ 2) ≤ 2 * (1 - θ) := by
   set q := θ * q₀
   have hqq₀ : q ≤ q₀ := mul_le_of_le_one_left hq0 hθ1
-  have hq_nonneg : 0 ≤ q := mul_nonneg hθ0 hq0
-  have hden : (0 : ℝ) < (1 + q₀ ^ 2) * (1 + q ^ 2) := by positivity
-  have hnum : 2 * q₀ * (1 + q ^ 2) - (1 + q₀ ^ 2) * (2 * q) =
-      2 * (q₀ - q) * (1 - q₀ * q) := by ring
+  have hq0' : 0 ≤ q := by positivity
+  have hnum : 2 * q₀ * (1 + q ^ 2) - (1 + q₀ ^ 2) * (2 * q) = 2 * (q₀ - q) * (1 - q₀ * q) := by
+    ring
   rw [div_sub_div _ _ (by positivity) (by positivity), hnum]
-  refine ⟨div_nonneg (mul_nonneg (by linarith) (by nlinarith)) hden.le, (div_le_iff₀ hden).mpr ?_⟩
+  refine ⟨div_nonneg (mul_nonneg (by linarith) (by nlinarith)) (by positivity),
+    (div_le_iff₀ (by positivity)).mpr ?_⟩
   have ha : 2 * (q₀ - q) * (1 - q₀ * q) ≤ 2 * (1 - θ) :=
     (mul_le_of_le_one_right (by linarith) (by nlinarith)).trans (by nlinarith)
   nlinarith [sq_nonneg q₀, sq_nonneg q, mul_nonneg (sq_nonneg q₀) (sq_nonneg q)]
-
-private theorem exists_delta_arccos {α : Type*} (s : Finset α) (g : α → ℝ) {ε : ℝ} (hε : 0 < ε) :
-    ∃ δ > 0, ∀ p ∈ s, ∀ x, dist x (g p) < δ → dist (arccos x) (arccos (g p)) < ε := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact ⟨1, one_pos, fun _ hp => absurd hp (Finset.notMem_empty _)⟩
-  | @insert a s _ ih =>
-    obtain ⟨δ₁, hδ₁, h₁⟩ := Metric.continuousAt_iff.mp
-      (continuous_arccos.continuousAt (x := g a)) ε hε
-    obtain ⟨δ₂, hδ₂, h₂⟩ := ih
-    refine ⟨min δ₁ δ₂, lt_min hδ₁ hδ₂, fun p hp x hx => ?_⟩
-    rcases Finset.mem_insert.mp hp with rfl | hp
-    · exact h₁ (hx.trans_le (min_le_left _ _))
-    · exact h₂ p hp x (hx.trans_le (min_le_right _ _))
 
 end WeightedKernel
 
@@ -681,38 +606,31 @@ theorem layoutBound_of_weightedKernel {d : ℕ} (hd : 3 ≤ d) {A : ℝ} (hA : 0
       arccos (pairCorrelation d₁ d₂) / π ≤ A * (1 - 1 / (d₁ : ℝ) - 1 / (d₂ : ℝ))) :
     LayoutBound d A := by
   classical
-  have hd2 : 2 ≤ d := by omega
-  set D : ℝ := (d : ℝ)
-  have hD : 3 ≤ D := Nat.ofNat_le_cast.mpr hd
-  have hpairs_symm : ∀ d₁ d₂ : ℕ, 3 ≤ d₁ → d₁ ≤ d → 3 ≤ d₂ → d₂ ≤ d → d + 3 ≤ d₁ + d₂ →
-      arccos (pairCorrelation d₁ d₂) / π ≤ A * (1 - 1 / (d₁ : ℝ) - 1 / (d₂ : ℝ)) := by
-    intro d₁ d₂ h1lo h1hi h2lo h2hi hsum
-    rcases le_total d₁ d₂ with hle | hge
-    · exact hpairs d₁ d₂ h1lo hle h2hi hsum
-    · rw [pairCorrelation_comm]
-      exact (hpairs d₂ d₁ h2lo hge h1hi (by omega)).trans_eq (by ring)
+  have hpairs_symm {d₁ d₂ : ℕ} (h1 : 3 ≤ d₁) (h1' : d₁ ≤ d) (h2 : 3 ≤ d₂) (h2' : d₂ ≤ d)
+      (hsum : d + 3 ≤ d₁ + d₂) :
+      arccos (pairCorrelation d₁ d₂) / π ≤ A * (1 - 1 / (d₁ : ℝ) - 1 / (d₂ : ℝ)) :=
+    (le_total d₁ d₂).elim (hpairs d₁ d₂ h1 · h2' hsum) fun h =>
+      pairCorrelation_comm d₁ d₂ ▸ (hpairs d₂ d₁ h2 h h1' (by omega)).trans_eq (by ring)
   refine LayoutBound.of_saturated hA fun η hη => ?_
-  set ξ : ℝ := η / 6
+  set ξ : ℝ := η / 6 with hξ_def
   have hξ : 0 < ξ := by positivity
-  let pairSet : Finset (ℕ × ℕ) := Finset.Icc 3 d ×ˢ Finset.Icc 3 d
-  obtain ⟨δ, hδ, hcont⟩ := exists_delta_arccos pairSet
-    (fun p => pairCorrelation p.1 p.2) (ε := π * ξ) (by positivity)
+  obtain ⟨δ, hδ, hcont⟩ := Metric.uniformContinuousOn_iff.mp
+    ((isCompact_Icc (a := (-2 : ℝ)) (b := 2)).uniformContinuousOn_of_continuous
+      continuous_arccos.continuousOn) (π * ξ) (by positivity)
   set μ : ℝ := min δ 1
   have hμ : 0 < μ := lt_min hδ one_pos
-  set θ : ℝ := 1 - μ / 4 with hθ
+  set θ : ℝ := 1 - μ / 4 with hθ_def
   have hθ0 : 0 ≤ θ := by linarith [min_le_right δ 1]
   have hθ1 : θ < 1 := by linarith
   have hθsq1 : θ ^ 2 < 1 := by nlinarith
-  obtain ⟨R₀, hR₀⟩ := exists_pow_lt_of_lt_one (by positivity : 0 < μ / (2 * D)) hθsq1
+  have hD : (3 : ℝ) ≤ d := Nat.ofNat_le_cast.mpr hd
+  obtain ⟨R₀, hR₀⟩ := exists_pow_lt_of_lt_one (by positivity : 0 < μ / (2 * (d : ℝ))) hθsq1
   set R : ℕ := R₀ + 1
-  have hR1 : 1 ≤ R := Nat.le_add_left 1 R₀
-  have hRerr : D / 2 * (θ ^ 2) ^ R < μ / 4 := by
-    have : D ≠ 0 := by linarith
-    calc D / 2 * (θ ^ 2) ^ R < D / 2 * (μ / (2 * D)) := by
-          gcongr
-          exact (pow_le_pow_of_le_one (sq_nonneg θ) hθsq1.le (Nat.le_succ R₀)).trans_lt hR₀
-      _ = μ / 4 := by field_simp; ring
-  obtain ⟨N₀, hN₀⟩ := exists_width_le_of_unitRows_add_mul hd2 R hξ
+  have hRerr : (d : ℝ) / 2 * (θ ^ 2) ^ R < μ / 4 := by
+    have hpow : (θ ^ 2) ^ R * (2 * (d : ℝ)) < μ := (lt_div_iff₀ (by positivity)).mp <|
+      (pow_le_pow_of_le_one (sq_nonneg θ) hθsq1.le (Nat.le_succ R₀)).trans_lt hR₀
+    linarith
+  obtain ⟨N₀, hN₀⟩ := exists_width_le_of_unitRows_add_mul (by omega : 2 ≤ d) R hξ
   refine ⟨N₀, fun V E _ _ G Q hG hQ two big => ?_⟩
   let _ : Fintype Q.blocks := Fintype.ofFinite Q.blocks
   let _ : Fintype Q.external := Fintype.ofFinite Q.external
@@ -720,76 +638,60 @@ theorem layoutBound_of_weightedKernel {d : ℕ} (hd : 3 ≤ d) {A : ℝ} (hA : 0
   let degH (u : Q.blocks) : ℕ := (H.incidenceSet u).ncard
   have hlo : ∀ u, 3 ≤ degH u := hQ.three_le_ncard_incidenceSet_quotient hG two
   have hhi : ∀ u, degH u ≤ d := Q.quotient_maxDegreeLE
-  let row (u : Q.blocks) : EuclideanSpace ℝ Q.blocks :=
-    unitWeightedKernelRow H.toSimpleGraph degH θ R u
   let ρ (e : Q.external) : ℝ :=
     let q := edgeWeight degH θ (H.src e) (H.tgt e)
-    2 * q / (1 + q ^ 2) - D / 2 * (θ ^ 2) ^ R
-  have hcorr : ∀ e : Q.external, ρ e ≤ ⟪row (H.src e), row (H.tgt e)⟫ := fun e =>
-    le_inner_unitWeightedKernelRow hθ0 hθ1 hlo hhi H.ncard_neighborSet_toSimpleGraph_le hR1
-      (Multigraph.toSimpleGraph_adj.mpr ⟨Q.quotient_loopless e, e, rfl⟩)
-  obtain ⟨σ, hσ⟩ := hN₀ Q.blocks Q.external H hhi big row
+    2 * q / (1 + q ^ 2) - (d : ℝ) / 2 * (θ ^ 2) ^ R
+  obtain ⟨σ, hσ⟩ := hN₀ Q.blocks Q.external H hhi big
+    (unitWeightedKernelRow H.toSimpleGraph degH θ R)
     (fun v => norm_unitWeightedKernelRow R v)
-    (fun _ _ hz => unitWeightedKernelRow_eq_zero_of_lt hz)
-    ρ hcorr
+    (fun _ _ hz => unitWeightedKernelRow_eq_zero_of_lt hz) ρ fun e =>
+      le_inner_unitWeightedKernelRow hθ0 hθ1.le hlo hhi H.ncard_neighborSet_toSimpleGraph_le
+        (Nat.le_add_left 1 R₀) (Multigraph.toSimpleGraph_adj.mpr ⟨Q.quotient_loopless e, e, rfl⟩)
   refine ⟨σ, hσ.trans ?_⟩
   have hedge_le (e : Q.external) : arccos (ρ e) / π ≤
       A * (1 - 1 / (degH (H.src e) : ℝ) - 1 / (degH (H.tgt e) : ℝ)) + ξ := by
     set d₁ := degH (H.src e)
     set d₂ := degH (H.tgt e)
-    have hmem : (d₁, d₂) ∈ pairSet :=
-      Finset.mem_product.mpr ⟨Finset.mem_Icc.mpr ⟨hlo (H.src e), hhi (H.src e)⟩,
-        Finset.mem_Icc.mpr ⟨hlo (H.tgt e), hhi (H.tgt e)⟩⟩
     set q₀ := pairWeight d₁ d₂
     have hq_eq : edgeWeight degH θ (H.src e) (H.tgt e) = θ * q₀ := by
-      simp only [edgeWeight, q₀, pairWeight, d₁, d₂]; ring
-    obtain ⟨hsub1_nonneg, hsub1⟩ :
+      simp only [edgeWeight, q₀, pairWeight, d₁, d₂, mul_one_div]
+    obtain ⟨hsub0, hsub1⟩ :
         0 ≤ pairCorrelation d₁ d₂ - 2 * (θ * q₀) / (1 + (θ * q₀) ^ 2) ∧
           pairCorrelation d₁ d₂ - 2 * (θ * q₀) / (1 + (θ * q₀) ^ 2) ≤ 2 * (1 - θ) :=
       sub_two_mul_div_bounds (pairWeight_nonneg d₁ d₂)
         (pairWeight_le_one (hlo (H.src e)) (hlo (H.tgt e))) hθ0 hθ1.le
-    have hρ_eq : ρ e = 2 * (θ * q₀) / (1 + (θ * q₀) ^ 2) - D / 2 * (θ ^ 2) ^ R := by
-      dsimp only [ρ]
-      rw [hq_eq]
-    have hpos : 0 ≤ D / 2 * (θ ^ 2) ^ R := by positivity
-    have hρ_le : ρ e ≤ pairCorrelation d₁ d₂ := by linarith
-    have hρ_diff : pairCorrelation d₁ d₂ - ρ e < δ := by linarith [min_le_left δ 1]
-    have harc := hcont (d₁, d₂) hmem (ρ e)
-      (by rw [Real.dist_eq, abs_sub_comm, abs_of_nonneg (by linarith)]; exact hρ_diff)
-    rw [Real.dist_eq] at harc
-    have hdiv : arccos (ρ e) / π ≤ arccos (pairCorrelation d₁ d₂) / π + ξ := by
-      rw [div_add' _ _ _ pi_pos.ne', div_le_div_iff_of_pos_right pi_pos]
-      linarith [(abs_lt.mp harc).2]
-    linarith [hpairs_symm d₁ d₂ (hlo (H.src e)) (hhi (H.src e)) (hlo (H.tgt e)) (hhi (H.tgt e))
+    have hρ_eq : ρ e = 2 * (θ * q₀) / (1 + (θ * q₀) ^ 2) - (d : ℝ) / 2 * (θ ^ 2) ^ R := by
+      simp only [ρ, hq_eq]
+    have hpc0 : 0 ≤ pairCorrelation d₁ d₂ :=
+      div_nonneg (mul_nonneg two_pos.le (pairWeight_nonneg d₁ d₂)) (by positivity)
+    have hpc1 : pairCorrelation d₁ d₂ ≤ 1 := two_mul_div_one_add_sq_le_one q₀
+    have hpos : 0 ≤ (d : ℝ) / 2 * (θ ^ 2) ^ R := by positivity
+    have harc := hcont (ρ e) ⟨by linarith [min_le_right δ 1], by linarith⟩
+      (pairCorrelation d₁ d₂) ⟨by linarith, by linarith⟩ (by
+        rw [Real.dist_eq, abs_sub_comm, abs_of_nonneg (by linarith)]
+        exact lt_of_lt_of_le (by linarith) (min_le_left δ 1))
+    have hdiv : (arccos (ρ e) - arccos (pairCorrelation d₁ d₂)) / π ≤ ξ :=
+      (div_le_iff₀ pi_pos).mpr (by linarith [(abs_lt.mp (Real.dist_eq _ _ ▸ harc)).2])
+    rw [sub_div] at hdiv
+    linarith [hpairs_symm (hlo (H.src e)) (hhi (H.src e)) (hlo (H.tgt e)) (hhi (H.tgt e))
       (hQ.add_three_le_ncard_incidenceSet_quotient e)]
   have hsum_cross : (∑ e : Q.external, arccos (ρ e) / π) ≤
       A * ((Fintype.card Q.external : ℝ) - Fintype.card Q.blocks) +
         ξ * Fintype.card Q.external := by
-    calc (∑ e : Q.external, arccos (ρ e) / π)
-        ≤ ∑ e : Q.external,
-            (A * (1 - 1 / (degH (H.src e) : ℝ) - 1 / (degH (H.tgt e) : ℝ)) + ξ) :=
-          Finset.sum_le_sum fun e _ => hedge_le e
-      _ = A * (∑ e : Q.external,
-            (1 - 1 / (degH (H.src e) : ℝ) - 1 / (degH (H.tgt e) : ℝ))) +
-            ξ * Fintype.card Q.external := by
-          sum_ring [mul_sub, Finset.card_univ]
-      _ = A * ((Fintype.card Q.external : ℝ) - Fintype.card Q.blocks) +
-            ξ * Fintype.card Q.external := by
-          rw [sum_one_sub_inv_deg_eq Q.quotient_loopless fun u => lt_of_lt_of_le (by norm_num)
-            (hlo u)]
+    refine (Finset.sum_le_sum fun e _ => hedge_le e).trans_eq ?_
+    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      ← Finset.mul_sum, mul_comm _ ξ, degH]
+    rw [sum_one_sub_inv_deg_eq Q.quotient_loopless fun u => lt_of_lt_of_le (by norm_num) (hlo u)]
   have hdiff_le : (Fintype.card Q.external : ℝ) - Fintype.card Q.blocks ≤ G.cycleRank := by
-    have hcard := Q.card_add_card_external_le
-    have hconn := G.card_le_card_add_one_of_connected hG
-    have hβ : Nat.card E + 1 ≤ G.cycleRank + Nat.card V := by
-      rw [G.cycleRank_eq_card_add_one_sub hG]
-      omega
+    have := Q.card_add_card_external_le
+    have := G.card_le_card_add_one_of_connected hG
+    have := G.cycleRank_eq_card_add_one_sub hG
     rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, sub_le_iff_le_add']
     exact_mod_cast (by omega : Nat.card Q.external ≤ Nat.card Q.blocks + G.cycleRank)
   have ⟨hE3, hV3⟩ := hQ.card_external_and_blocks_le_three_mul_cycleRank hd hG two
   rw [Nat.card_eq_fintype_card] at hE3
-  have hξ6 : 6 * ξ = η := by simp only [ξ]; ring
   nlinarith [mul_le_mul_of_nonneg_left hdiff_le hA, mul_le_mul_of_nonneg_left hE3 hξ.le,
-    mul_le_mul_of_nonneg_right hV3 hξ.le]
+    mul_le_mul_of_nonneg_right hV3 hξ.le, hξ_def]
 
 /-! ### Closed-form rational and trigonometric helpers for `d = 4, 5, 6` -/
 
@@ -802,16 +704,14 @@ private noncomputable def cosOctUpper (x : ℝ) : ℝ :=
 
 private theorem arccos_le_of_cosOctUpper {r x : ℝ} (hx0 : 0 ≤ x) (hx2 : x ≤ 2)
     (hr : cosOctUpper x ≤ r) : arccos r ≤ x := by
-  have ht : 0 ≤ x / 8 := by linarith
-  have ht0 : 0 ≤ x / 8 - (x / 8) ^ 3 / 6 := by nlinarith [sq_nonneg (x / 8)]
   have hc0 : cos (2 * (x / 8)) ≤ 1 - 2 * (x / 8 - (x / 8) ^ 3 / 6) ^ 2 := by
     rw [cos_two_mul']
-    linarith [pow_le_pow_left₀ ht0 (sin_ge_sub_cube ht) 2, sin_sq_add_cos_sq (x / 8)]
-  have hc1 := cos_two_mul_le (by nlinarith) hc0 le_rfl
-  have hx8 : x = 2 * (2 * (2 * (x / 8))) := by ring
+    linarith [pow_le_pow_left₀ (by nlinarith [sq_nonneg (x / 8)])
+      (sin_ge_sub_cube (x := x / 8) (by linarith)) 2, sin_sq_add_cos_sq (x / 8)]
   have hc2 : cos x ≤ cosOctUpper x := by
-    conv_lhs => rw [hx8]
-    exact cos_two_mul_le (by nlinarith) hc1 le_rfl
+    have hc1 := cos_two_mul_le (by nlinarith) hc0 le_rfl
+    simpa only [cosOctUpper, show 2 * (2 * (2 * (x / 8))) = x by ring] using
+      cos_two_mul_le (by nlinarith) hc1 le_rfl
   exact (arccos_le_arccos (hc2.trans hr)).trans_eq (arccos_cos hx0 (by linarith [pi_gt_three]))
 
 private noncomputable def cosQuarLower (x : ℝ) : ℝ :=
@@ -827,13 +727,12 @@ private theorem le_arccos_of_cosQuarLower {r x : ℝ} (hx0 : 0 ≤ x) (hx3 : x �
   rw [abs_of_nonneg ht0] at hb
   have hsin : sin (x / 4) ≤ x / 4 - (x / 4) ^ 3 / 6 + (x / 4) ^ 5 / 100 := by
     linarith [(abs_le.mp hb).2]
-  have hsin0 : 0 ≤ sin (x / 4) := sin_nonneg_of_nonneg_of_le_pi ht0 (by linarith [pi_gt_three])
   have hc1 : 1 - 2 * (x / 4 - (x / 4) ^ 3 / 6 + (x / 4) ^ 5 / 100) ^ 2 ≤ cos (2 * (x / 4)) := by
     rw [cos_two_mul']
-    linarith [pow_le_pow_left₀ hsin0 hsin 2, sin_sq_add_cos_sq (x / 4)]
-  have hx4 : x = 2 * (2 * (x / 4)) := by ring
+    linarith [pow_le_pow_left₀ (sin_nonneg_of_nonneg_of_le_pi ht0 (by linarith [pi_gt_three]))
+      hsin 2, sin_sq_add_cos_sq (x / 4)]
   have hc2 : cosQuarLower x ≤ cos x := by
-    rw [cosQuarLower, hx4, cos_two_mul]
+    rw [cosQuarLower, show x = 2 * (2 * (x / 4)) by ring, cos_two_mul]
     linarith [pow_le_pow_left₀ hc0 hc1 2]
   exact (arccos_cos hx0 (by linarith [pi_gt_three])).symm.trans_le (arccos_le_arccos (hr.trans hc2))
 
@@ -844,15 +743,11 @@ private theorem lt_pairCorrelation_of_bounds {d₁ d₂ : ℕ} (hd₁ : 3 ≤ d�
     (h1 : ((d₁ : ℝ) - 1) * ((d₂ : ℝ) - 1) < r_hi ^ 2)
     (h2 : s_lo ^ 4 < ((d₁ : ℝ) - 1) * ((d₂ : ℝ) - 1))
     (h3 : u * (r_hi + 1) < 2 * s_lo) : u < pairCorrelation d₁ d₂ := by
-  set a : ℝ := (d₁ : ℝ) - 1
-  set b : ℝ := (d₂ : ℝ) - 1
-  have ha : 0 < a := by cast_linarith
-  have hb : 0 < b := by cast_linarith
-  set p : ℝ := a * b
-  have hp : 0 < p := mul_pos ha hb
-  have hs_eq : √(√a) * √(√b) = √(√p) := by
-    rw [← sqrt_mul (sqrt_nonneg a), ← sqrt_mul ha.le]
-  have hs_pos : 0 < √(√p) := by positivity
+  set p : ℝ := ((d₁ : ℝ) - 1) * ((d₂ : ℝ) - 1)
+  have ha : (0 : ℝ) < (d₁ : ℝ) - 1 := by cast_linarith
+  have hp : 0 < p := mul_pos ha (by cast_linarith)
+  have hs_eq : √(√((d₁ : ℝ) - 1)) * √(√((d₂ : ℝ) - 1)) = √(√p) := by
+    rw [← sqrt_mul (sqrt_nonneg _), ← sqrt_mul ha.le]
   have hcorr_eq : pairCorrelation d₁ d₂ = 2 * √(√p) / (√p + 1) := by
     rw [pairCorrelation, pairWeight, hs_eq, div_eq_div_iff (by positivity) (by positivity)]
     field_simp
@@ -861,9 +756,7 @@ private theorem lt_pairCorrelation_of_bounds {d₁ d₂ : ℕ} (hd₁ : 3 ≤ d�
   have hr_lt : √p < r_hi := (sqrt_lt' hr).mpr h1
   have hs_lt : s_lo < √(√p) :=
     (lt_sqrt hs.le).mpr ((lt_sqrt (sq_nonneg s_lo)).mpr (pow_mul s_lo 2 2 ▸ h2))
-  by_cases hu0 : 0 ≤ u
-  · linarith [mul_le_mul_of_nonneg_left hr_lt.le hu0]
-  · linarith [mul_neg_of_neg_of_pos (not_le.mp hu0) (by positivity : 0 < √p + 1)]
+  nlinarith [sqrt_nonneg p]
 
 private theorem arccos_pairCorrelation_le {d₁ d₂ : ℕ} (hd₁ : 3 ≤ d₁) (hd₂ : 3 ≤ d₂)
     {x r_hi s_lo : ℝ}
@@ -875,32 +768,34 @@ private theorem arccos_pairCorrelation_le {d₁ d₂ : ℕ} (hd₁ : 3 ≤ d₁)
   let ⟨hx0, hx2, hs, hr, h1, h2, h3⟩ := hcert
   arccos_le_of_cosOctUpper hx0 hx2 (lt_pairCorrelation_of_bounds hd₁ hd₂ hs hr h1 h2 h3).le
 
-/-- Diagonal evaluation: `pairCorrelation d d = Gaussian.vertexCorrelation d` for `d ≥ 1`. -/
-theorem pairCorrelation_self {d : ℕ} (hd : 1 ≤ d) :
+/-- Diagonal evaluation: `pairCorrelation d d = Gaussian.vertexCorrelation d`. -/
+theorem pairCorrelation_self (d : ℕ) :
     pairCorrelation d d = Gaussian.vertexCorrelation d := by
-  have hs : √((d : ℝ) - 1) ^ 2 = (d : ℝ) - 1 := sq_sqrt (by cast_linarith)
   rw [pairCorrelation, pairWeight, Gaussian.vertexCorrelation, mul_self_sqrt (sqrt_nonneg _)]
-  rcases eq_or_lt_of_le hd with rfl | h1
-  · norm_num
-  · have hne : √((d : ℝ) - 1) ≠ 0 := (sqrt_pos.mpr (by cast_linarith)).ne'
+  rcases le_or_gt d 1 with hd | h1
+  · interval_cases d
+    · simp [Real.sqrt_eq_zero_of_nonpos]
+    · norm_num
+  · have hpos : (0 : ℝ) < (d : ℝ) - 1 := by cast_linarith
+    have hne : √((d : ℝ) - 1) ≠ 0 := (sqrt_pos.mpr hpos).ne'
     field_simp
-    nlinarith [hs]
+    nlinarith [sq_sqrt hpos.le]
 
 /-- At `(4, 4)`, `pairCorrelation 4 4 = √3 / 2 = cos (π / 6)`. -/
 theorem pairCorrelation_four_four : pairCorrelation 4 4 = cos (π / 6) := by
-  rw [pairCorrelation_self (by norm_num), Gaussian.vertexCorrelation, cos_pi_div_six]
+  rw [pairCorrelation_self, Gaussian.vertexCorrelation, cos_pi_div_six]
   norm_num
   ring
 
 /-- At `(5, 5)`, `pairCorrelation 5 5 = 4 / 5`. -/
 theorem pairCorrelation_five_five : pairCorrelation 5 5 = 4 / 5 := by
   have h4 : ((5 : ℕ) : ℝ) - 1 = 2 ^ 2 := by norm_num
-  rw [pairCorrelation_self (by norm_num), Gaussian.vertexCorrelation, h4, sqrt_sq zero_le_two]
+  rw [pairCorrelation_self, Gaussian.vertexCorrelation, h4, sqrt_sq zero_le_two]
   norm_num
 
 /-- At `(6, 6)`, `pairCorrelation 6 6 = √5 / 3`. -/
 theorem pairCorrelation_six_six : pairCorrelation 6 6 = √5 / 3 := by
-  rw [pairCorrelation_self (by norm_num), Gaussian.vertexCorrelation]
+  rw [pairCorrelation_self, Gaussian.vertexCorrelation]
   norm_num
   ring
 

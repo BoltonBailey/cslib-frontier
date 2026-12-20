@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Edge
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -294,29 +295,18 @@ private theorem star_cubic_of_quad {r1 r2 r3 s1 s2 s3 : ℝ}
   have ha2 : 0 < a ^ 2 - r1 ^ 2 := by
     have : (1 : ℝ) < a := by norm_num [a, rs]
     nlinarith
-  have hlhs : a * (a ^ 2 - r1 ^ 2) *
-      (a * (s1 ^ 2 + s2 ^ 2 + s3 ^ 2) - 2 * (r1 * s1 * s2 + r2 * s1 * s3 + r3 * s2 * s3)) ≤ 0 :=
-    mul_nonpos_of_nonneg_of_nonpos (by positivity) (by dsimp [a, rs] at hq ⊢; linarith)
-  have hid : a * (a ^ 2 - r1 ^ 2) *
-      (a * (s1 ^ 2 + s2 ^ 2 + s3 ^ 2) - 2 * (r1 * s1 * s2 + r2 * s1 * s3 + r3 * s2 * s3)) =
-      (a ^ 2 - r1 ^ 2) * (a * s1 - r1 * s2 - r2 * s3) ^ 2 +
+  have hlhs : (a ^ 2 - r1 ^ 2) * (a * s1 - r1 * s2 - r2 * s3) ^ 2 +
       ((a ^ 2 - r1 ^ 2) * s2 - (r1 * r2 + a * r3) * s3) ^ 2 +
-      a * (a ^ 3 - a * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - 2 * r1 * r2 * r3) * s3 ^ 2 := by
-    ring
-  rw [hid] at hlhs
-  have hsq1 : 0 ≤ (a ^ 2 - r1 ^ 2) * (a * s1 - r1 * s2 - r2 * s3) ^ 2 := by positivity
-  have hsq2 : 0 ≤ ((a ^ 2 - r1 ^ 2) * s2 - (r1 * r2 + a * r3) * s3) ^ 2 := sq_nonneg _
+      a * (a ^ 3 - a * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - 2 * r1 * r2 * r3) * s3 ^ 2 ≤ 0 :=
+    (by ring : _ = a * (a ^ 2 - r1 ^ 2) *
+      (a * (s1 ^ 2 + s2 ^ 2 + s3 ^ 2) - 2 * (r1 * s1 * s2 + r2 * s1 * s3 + r3 * s2 * s3))).trans_le
+      (mul_nonpos_of_nonneg_of_nonpos (by positivity) (by dsimp [a, rs] at hq ⊢; linarith))
   have hterm : a * (a ^ 3 - a * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - 2 * r1 * r2 * r3) * s3 ^ 2 ≤ 0 := by
-    linarith
-  have hdiv : a ^ 3 - a * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - 2 * r1 * r2 * r3 ≤ 0 := by
-    by_contra hpos
-    have hgt : 0 < a * (a ^ 3 - a * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - 2 * r1 * r2 * r3) * s3 ^ 2 :=
-      mul_pos (mul_pos ha (not_le.mp hpos)) (sq_pos_of_pos hs3)
-    linarith
-  have heq : a ^ 3 - a * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - 2 * r1 * r2 * r3 =
-      2 * (4 * rs ^ 3 - rs * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - r1 * r2 * r3) := by
-    dsimp [a]; ring
-  linarith
+    have : 0 ≤ (a ^ 2 - r1 ^ 2) * (a * s1 - r1 * s2 - r2 * s3) ^ 2 := by positivity
+    nlinarith [hlhs, sq_nonneg ((a ^ 2 - r1 ^ 2) * s2 - (r1 * r2 + a * r3) * s3)]
+  have hdiv := nonpos_of_mul_nonpos_right (nonpos_of_mul_nonpos_left hterm (by positivity)) ha
+  linarith [show a ^ 3 - a * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - 2 * r1 * r2 * r3 =
+    2 * (4 * rs ^ 3 - rs * (r1 ^ 2 + r2 ^ 2 + r3 ^ 2) - r1 * r2 * r3) by dsimp [a]; ring]
 
 private theorem schur_2x2_elim {A1 A2 D1 D2 M11 M12 M21 M22 p1 q1 p2 q2 : ℝ}
     (hA1 : 0 < A1) (hA2 : 0 < A2)
@@ -326,42 +316,23 @@ private theorem schur_2x2_elim {A1 A2 D1 D2 M11 M12 M21 M22 p1 q1 p2 q2 : ℝ}
       2 * (M11 * p1 * p2 + M12 * p1 * q2 + M21 * q1 * p2 + M22 * q1 * q2) ≤ 0) :
     (A2 * (A1 * D1 - M11 ^ 2) - A1 * M21 ^ 2) * (A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) ≤
       (A2 * M11 * M12 + A1 * M21 * M22) ^ 2 := by
-  have hmul : A1 * A2 * (A1 * p1 ^ 2 + A2 * q1 ^ 2 + D1 * p2 ^ 2 + D2 * q2 ^ 2 -
-      2 * (M11 * p1 * p2 + M12 * p1 * q2 + M21 * q1 * p2 + M22 * q1 * q2)) ≤ 0 :=
-    mul_nonpos_of_nonneg_of_nonpos (mul_pos hA1 hA2).le hlin
-  have hid1 : A1 * A2 * (A1 * p1 ^ 2 + A2 * q1 ^ 2 + D1 * p2 ^ 2 + D2 * q2 ^ 2 -
-      2 * (M11 * p1 * p2 + M12 * p1 * q2 + M21 * q1 * p2 + M22 * q1 * q2)) =
-      A2 * (A1 * p1 - (M11 * p2 + M12 * q2)) ^ 2 +
-      A1 * (A2 * q1 - (M21 * p2 + M22 * q2)) ^ 2 +
-      ((A2 * (A1 * D1 - M11 ^ 2) - A1 * M21 ^ 2) * p2 ^ 2 -
-        2 * (A2 * M11 * M12 + A1 * M21 * M22) * p2 * q2 +
-        (A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) * q2 ^ 2) := by ring
-  rw [hid1] at hmul
-  have hs1 : 0 ≤ A2 * (A1 * p1 - (M11 * p2 + M12 * q2)) ^ 2 :=
-    mul_nonneg hA2.le (sq_nonneg _)
-  have hs2 : 0 ≤ A1 * (A2 * q1 - (M21 * p2 + M22 * q2)) ^ 2 :=
-    mul_nonneg hA1.le (sq_nonneg _)
-  have hquad2 : (A2 * (A1 * D1 - M11 ^ 2) - A1 * M21 ^ 2) * p2 ^ 2 -
-      2 * (A2 * M11 * M12 + A1 * M21 * M22) * p2 * q2 +
-      (A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) * q2 ^ 2 ≤ 0 := by linarith
-  have hVmul := mul_nonpos_of_nonneg_of_nonpos hV.le hquad2
-  have hid2 : (A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) *
-      ((A2 * (A1 * D1 - M11 ^ 2) - A1 * M21 ^ 2) * p2 ^ 2 -
-        2 * (A2 * M11 * M12 + A1 * M21 * M22) * p2 * q2 +
-        (A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) * q2 ^ 2) =
-      ((A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) * q2 -
-        (A2 * M11 * M12 + A1 * M21 * M22) * p2) ^ 2 +
-      (((A2 * (A1 * D1 - M11 ^ 2) - A1 * M21 ^ 2) *
-          (A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) -
-        (A2 * M11 * M12 + A1 * M21 * M22) ^ 2) * p2 ^ 2) := by ring
-  rw [hid2] at hVmul
-  by_contra hgt
-  have hpos : 0 < (((A2 * (A1 * D1 - M11 ^ 2) - A1 * M21 ^ 2) *
-        (A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) -
-      (A2 * M11 * M12 + A1 * M21 * M22) ^ 2) * p2 ^ 2) :=
-    mul_pos (by linarith) (sq_pos_of_pos hp2)
-  linarith [sq_nonneg ((A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2) * q2 -
-    (A2 * M11 * M12 + A1 * M21 * M22) * p2)]
+  set U := A2 * (A1 * D1 - M11 ^ 2) - A1 * M21 ^ 2
+  set V := A2 * (A1 * D2 - M12 ^ 2) - A1 * M22 ^ 2
+  set W := A2 * M11 * M12 + A1 * M21 * M22
+  have hquad2 : U * p2 ^ 2 - 2 * W * p2 * q2 + V * q2 ^ 2 ≤ 0 := by
+    have hmul : A2 * (A1 * p1 - (M11 * p2 + M12 * q2)) ^ 2 +
+        A1 * (A2 * q1 - (M21 * p2 + M22 * q2)) ^ 2 +
+        (U * p2 ^ 2 - 2 * W * p2 * q2 + V * q2 ^ 2) ≤ 0 :=
+      (by dsimp only [U, V, W]; ring : _ = A1 * A2 * (A1 * p1 ^ 2 + A2 * q1 ^ 2 + D1 * p2 ^ 2 +
+        D2 * q2 ^ 2 - 2 * (M11 * p1 * p2 + M12 * p1 * q2 + M21 * q1 * p2 + M22 * q1 * q2))).trans_le
+        (mul_nonpos_of_nonneg_of_nonpos (by positivity) hlin)
+    have : 0 ≤ A2 * (A1 * p1 - (M11 * p2 + M12 * q2)) ^ 2 := by positivity
+    have : 0 ≤ A1 * (A2 * q1 - (M21 * p2 + M22 * q2)) ^ 2 := by positivity
+    linarith
+  have hterm : (U * V - W ^ 2) * p2 ^ 2 ≤ 0 := by
+    have := mul_nonpos_of_nonneg_of_nonpos hV.le hquad2
+    nlinarith [sq_nonneg (V * q2 - W * p2)]
+  linarith [nonpos_of_mul_nonpos_left hterm (by positivity)]
 
 private theorem schurPairIneq_of_quad {sab scd sac sbd sad sbc σ sa sb sc sd : ℝ}
     (hsab_lo : (9428 / 10000 : ℝ) ≤ sab) (hsab_hi : sab ≤ 1)
@@ -377,56 +348,41 @@ private theorem schurPairIneq_of_quad {sab scd sac sbd sad sbc σ sa sb sc sd : 
       σ * (8 / 35 : ℝ) * (sa * sc * sac - sa * sd * sad - sb * sc * sbc + sb * sd * sbd)) :
     schurPairIneq sab scd sac sbd sad sbc σ := by
   unfold schurPairIneq
-  dsimp only
+  intro c2 a b rbar o1 o2 tau0 A1 A2 D1 D2 M11 M12 M21 M22
   refine schur_2x2_elim (p1 := sa + sb) (q1 := sa - sb) (p2 := sc + sd) (q2 := sc - sd)
-    (by linarith) (by linarith) ?_ (by linarith) ?_
+    (by dsimp [A1, c2]; linarith) (by dsimp [A2, c2]; linarith) ?_ (by linarith) ?_
   · -- `0 < V` on the admissible box `[0.9428, 1]² × [0.79998, 1]⁴`.
-    have hm12 : (2 * ((3 / 14 : ℝ) * ((sac - sbd - sad + sbc) / 4) +
-        σ * (8 / 35 : ℝ) * ((sac - sbd + sad - sbc) / 4))) ^ 2 ≤ (1 / 10 : ℝ) ^ 2 := by
-      rw [sq_le_sq, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 10), abs_le]
-      rcases hσ with rfl | rfl <;> (constructor <;> linarith)
-    have hm22 : (2 * ((3 / 14 : ℝ) * ((sac + sbd - sad - sbc) / 4) +
-        σ * (8 / 35 : ℝ) * ((sac + sbd + sad + sbc) / 4))) ^ 2 ≤ (51 / 100 : ℝ) ^ 2 := by
-      rw [sq_le_sq, abs_of_pos (by norm_num : (0 : ℝ) < 51 / 100), abs_le]
-      rcases hσ with rfl | rfl <;> (constructor <;> linarith)
-    have hprod1 : (73 / 100 : ℝ) ≤ (1322905 / 1000000 - sab) * (1322905 / 1000000 + scd) := by
-      calc (73 / 100 : ℝ) ≤ (1322905 / 1000000 - 1) * (1322905 / 1000000 + 9428 / 10000) := by
-            norm_num
-        _ ≤ (1322905 / 1000000 - sab) * (1322905 / 1000000 + scd) :=
-            mul_le_mul (by linarith) (by linarith) (by norm_num) (by linarith)
-    have hprod2 : (1322905 / 1000000 - sab) *
-        (2 * ((3 / 14 : ℝ) * ((sac + sbd - sad - sbc) / 4) +
-          σ * (8 / 35 : ℝ) * ((sac + sbd + sad + sbc) / 4))) ^ 2 ≤ 11 / 100 := by
-      calc (1322905 / 1000000 - sab) *
-            (2 * ((3 / 14 : ℝ) * ((sac + sbd - sad - sbc) / 4) +
-              σ * (8 / 35 : ℝ) * ((sac + sbd + sad + sbc) / 4))) ^ 2
-          ≤ (1322905 / 1000000 - 9428 / 10000) * (51 / 100 : ℝ) ^ 2 :=
-            mul_le_mul (by linarith) hm22 (sq_nonneg _) (by norm_num)
-        _ ≤ 11 / 100 := by norm_num
-    have hprod3 : (226 / 100 : ℝ) * (72 / 100) ≤
-        (1322905 / 1000000 + sab) * ((1322905 / 1000000 - sab) * (1322905 / 1000000 + scd) -
-          (2 * ((3 / 14 : ℝ) * ((sac - sbd - sad + sbc) / 4) +
-            σ * (8 / 35 : ℝ) * ((sac - sbd + sad - sbc) / 4))) ^ 2) :=
-      mul_le_mul (by linarith) (by norm_num at hm12; linarith) (by norm_num) (by linarith)
+    have hsq {x c : ℝ} (hc : 0 < c) (h : -c ≤ x ∧ x ≤ c) : x ^ 2 ≤ c ^ 2 := by
+      rw [sq_le_sq, abs_of_pos hc, abs_le]
+      exact h
+    have hm12 : M12 ^ 2 ≤ (1 / 10 : ℝ) ^ 2 := hsq (by norm_num) (by
+      dsimp only [M12, a, b, o1, o2]
+      rcases hσ with rfl | rfl <;> exact ⟨by linarith, by linarith⟩)
+    have hm22 : M22 ^ 2 ≤ (51 / 100 : ℝ) ^ 2 := hsq (by norm_num) (by
+      dsimp only [M22, a, b, rbar, tau0]
+      rcases hσ with rfl | rfl <;> exact ⟨by linarith, by linarith⟩)
+    have hprod1 : (73 / 100 : ℝ) ≤ A1 * D2 :=
+      le_trans (by norm_num) (show (1322905 / 1000000 - 1) * (1322905 / 1000000 + 9428 / 10000) ≤
+        A1 * D2 by dsimp [A1, D2, c2]; gcongr; linarith)
+    have hprod2 : A1 * M22 ^ 2 ≤ 11 / 100 :=
+      (show A1 * M22 ^ 2 ≤ (1322905 / 1000000 - 9428 / 10000) * (51 / 100 : ℝ) ^ 2 by
+        dsimp [A1, c2]; gcongr).trans (by norm_num)
+    have hprod3 : (226 / 100 : ℝ) * (72 / 100) ≤ A2 * (A1 * D2 - M12 ^ 2) :=
+      mul_le_mul (by dsimp [A2, c2]; linarith) (by norm_num at hm12; linarith)
+        (by norm_num) (by dsimp [A2, c2]; linarith)
     linarith
   · -- Linear identity relating `(p1, q1, p2, q2)` back to `(sa, sb, sc, sd)`.
-    have hid : (1322905 / 1000000 - sab) * (sa + sb) ^ 2 +
-        (1322905 / 1000000 + sab) * (sa - sb) ^ 2 +
-        (1322905 / 1000000 - scd) * (sc + sd) ^ 2 +
-        (1322905 / 1000000 + scd) * (sc - sd) ^ 2 -
-        2 * (2 * (3 / 14 * ((sac + sbd + sad + sbc) / 4) +
-              σ * (8 / 35) * ((sac + sbd - sad - sbc) / 4)) * (sa + sb) * (sc + sd) +
-            2 * (3 / 14 * ((sac - sbd - sad + sbc) / 4) +
-              σ * (8 / 35) * ((sac - sbd + sad - sbc) / 4)) * (sa + sb) * (sc - sd) +
-            2 * (3 / 14 * ((sac - sbd + sad - sbc) / 4) +
-              σ * (8 / 35) * ((sac - sbd - sad + sbc) / 4)) * (sa - sb) * (sc + sd) +
-            2 * (3 / 14 * ((sac + sbd - sad - sbc) / 4) +
-              σ * (8 / 35) * ((sac + sbd + sad + sbc) / 4)) * (sa - sb) * (sc - sd)) =
+    rw [show A1 * (sa + sb) ^ 2 + A2 * (sa - sb) ^ 2 +
+        D1 * (sc + sd) ^ 2 + D2 * (sc - sd) ^ 2 -
+        2 * (M11 * (sa + sb) * (sc + sd) + M12 * (sa + sb) * (sc - sd) +
+          M21 * (sa - sb) * (sc + sd) + M22 * (sa - sb) * (sc - sd)) =
         4 * ((1322905 / 1000000 : ℝ) / 2 * (sa ^ 2 + sb ^ 2 + sc ^ 2 + sd ^ 2) -
           ((sa * sb * sab + sc * sd * scd) +
             (3 / 14 : ℝ) * (sa * sc * sac + sa * sd * sad + sb * sc * sbc + sb * sd * sbd) +
             σ * (8 / 35 : ℝ) *
-              (sa * sc * sac - sa * sd * sad - sb * sc * sbc + sb * sd * sbd))) := by ring
+              (sa * sc * sac - sa * sd * sad - sb * sc * sbc + sb * sd * sbd))) by
+      dsimp only [A1, A2, D1, D2, M11, M12, M21, M22, rbar, o1, o2, tau0, c2, a, b]
+      ring]
     linarith
 
 /-! ### Boundary shell `ℓ²` bound and existence of a universal radius -/
@@ -482,117 +438,78 @@ private theorem sum_ext_rawSum_sq_le [Finite E] (hloop : G.Loopless) (hdeg : G.M
     calc H.edist u w' ≤ H.edist u w + H.edist w w' := SimpleGraph.edist_triangle
       _ ≤ 1 + 1 := add_le_add huw (SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl hww'))
       _ = 2 := by norm_num
-  let S4 : Finset V := (univ.filter fun z => H.edist u z = ((R - 1 : ℕ) : ℕ∞)) ∪
-    (univ.filter fun z => H.edist u z = (R : ℕ∞)) ∪
-    (univ.filter fun z => H.edist u z = ((R + 1 : ℕ) : ℕ∞)) ∪
-    (univ.filter fun z => H.edist u z = ((R + 2 : ℕ) : ℕ∞))
+  let sphere (k : ℕ) : Finset V := univ.filter fun z => H.edist u z = (k : ℕ∞)
+  let S4 : Finset V := sphere (R - 1) ∪ sphere R ∪ sphere (R + 1) ∪ sphere (R + 2)
   -- Every `z` outside `R - 2` where `rawSum ... z ≠ 0` lies in `S4`, with `rawSum ≤ 2 * q^(R-3)`.
   have hpt (z : V) (hz : ¬H.edist u z ≤ ((R - 2 : ℕ) : ℕ∞)) :
       rawSum G rawRatio R e' z ^ 2 ≤
         (if z ∈ S4 then (1 : ℝ) else 0) * (4 * (rawRatio ^ 2) ^ (R - 3)) := by
     have hq0 : 0 ≤ rawRatio := rawRatio_pos.le
     have hq1 : rawRatio ≤ 1 := by norm_num [rawRatio]
+    have hed_eq {x : V} {k : ℕ} (h : H.edist x z ≤ k) : H.edist x z = H.dist x z :=
+      (SimpleGraph.reachable_of_edist_ne_top
+        (ne_top_of_le_ne_top (ENat.natCast_ne_top _) h)).coe_dist_eq_edist.symm
     by_cases hle : H.edist u z ≤ ((R + 2 : ℕ) : ℕ∞)
-    · have hed : H.edist u z = H.dist u z :=
-        (SimpleGraph.reachable_of_edist_ne_top
-          (ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle)).coe_dist_eq_edist.symm
-      have hgt : R - 2 < H.dist u z := by
-        rw [hed] at hz
-        exact not_le.mp fun h => hz (by exact_mod_cast h)
-      have hhi : H.dist u z ≤ R + 2 := by
-        rw [hed] at hle
-        exact_mod_cast hle
+    · have hed := hed_eq hle
+      rw [hed] at hz hle
+      have hgt : R - 2 < H.dist u z := not_le.mp fun h => hz (by exact_mod_cast h)
+      have hhi : H.dist u z ≤ R + 2 := by exact_mod_cast hle
       have hzS4 : z ∈ S4 := by
-        simp only [S4, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, hed]
-        rcases (by omega : H.dist u z = R - 1 ∨ H.dist u z = R ∨
-            H.dist u z = R + 1 ∨ H.dist u z = R + 2) with h | h | h | h
-        · exact Or.inl (Or.inl (Or.inl (by exact_mod_cast h)))
-        · exact Or.inl (Or.inl (Or.inr (by exact_mod_cast h)))
-        · exact Or.inl (Or.inr (by exact_mod_cast h))
-        · exact Or.inr (by exact_mod_cast h)
+        simp only [S4, sphere, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
+          hed, Nat.cast_inj]
+        omega
       have hkw {x : V} (hux : H.edist u x ≤ 2) :
           kernelRow H rawRatio R x z ≤ rawRatio ^ (R - 3) := by
         rw [kernelRow_apply]
         split_ifs with hxz
-        · have hex : H.edist x z = H.dist x z :=
-            (SimpleGraph.reachable_of_edist_ne_top
-              (ne_top_of_le_ne_top (ENat.natCast_ne_top _) hxz)).coe_dist_eq_edist.symm
-          have htri : H.edist u z ≤ 2 + H.edist x z :=
+        · have htri : H.edist u z ≤ 2 + H.edist x z :=
             SimpleGraph.edist_triangle.trans (add_le_add hux le_rfl)
-          rw [hed, hex] at htri
-          have hdist : R - 3 ≤ H.dist x z := by
-            have : H.dist u z ≤ 2 + H.dist x z := by exact_mod_cast htri
-            omega
-          exact pow_le_pow_of_le_one hq0 hq1 hdist
+          rw [hed, hed_eq hxz] at htri
+          have : H.dist u z ≤ 2 + H.dist x z := by exact_mod_cast htri
+          exact pow_le_pow_of_le_one hq0 hq1 (by omega)
         · positivity
       have hsum_le : rawSum G rawRatio R e' z ≤ 2 * rawRatio ^ (R - 3) := by
-        have happ : rawSum G rawRatio R e' z =
-            kernelRow H rawRatio R w z + kernelRow H rawRatio R w' z := by
-          rw [hraw]; rfl
-        rw [happ]
+        rw [hraw, PiLp.add_apply]
         linarith [hkw (huw.trans (by norm_num)), hkw huw']
       have hnn := rawSum_nonneg (G := G) hq0 R e' z
       simp only [hzS4, ↓reduceIte, one_mul]
-      have hpow : (2 * rawRatio ^ (R - 3)) ^ 2 = 4 * (rawRatio ^ 2) ^ (R - 3) := by
-        rw [mul_pow, ← pow_mul, mul_comm (R - 3) 2, pow_mul]; norm_num
-      rw [← hpow]
-      nlinarith
-    · -- `edist u z > R + 2`, so both `w` and `w'` are at distance `> R` from `z`.
-      have hzero {x : V} (hux : H.edist u x ≤ 2) : kernelRow H rawRatio R x z = 0 := by
+      rw [show 4 * (rawRatio ^ 2) ^ (R - 3) = (2 * rawRatio ^ (R - 3)) ^ 2 by
+        rw [mul_pow, ← pow_mul, ← pow_mul, mul_comm 2]
+        norm_num]
+      gcongr
+    · have hzero {x : V} (hux : H.edist u x ≤ 2) : kernelRow H rawRatio R x z = 0 := by
         rw [kernelRow_apply]
         split_ifs with hxz
-        · refine (hle ?_).elim
-          calc H.edist u z ≤ H.edist u x + H.edist x z := SimpleGraph.edist_triangle
-            _ ≤ 2 + (R : ℕ∞) := add_le_add hux hxz
-            _ = ((R + 2 : ℕ) : ℕ∞) := by push_cast; ring
+        · exact (hle (SimpleGraph.edist_triangle.trans ((add_le_add hux hxz).trans_eq
+            (by push_cast; ring)))).elim
         · rfl
-      have happ : rawSum G rawRatio R e' z = 0 := by
-        rw [hraw, PiLp.add_apply, hzero (huw.trans (by norm_num)), hzero huw', add_zero]
-      rw [happ, zero_pow two_ne_zero]
+      rw [hraw, PiLp.add_apply, hzero (huw.trans (by norm_num)), hzero huw', add_zero,
+        zero_pow two_ne_zero]
       split_ifs <;> positivity
   -- Bound `#S4 ≤ 90 * 2 ^ (R - 3)` via `SimpleGraph.card_edist_eq_add_one_le`.
   have hdegH := hdeg.degree_toSimpleGraph_le
-  have hsph (d : ℕ) : #(univ.filter fun z => H.edist u z = ((d + 1 : ℕ) : ℕ∞)) ≤ 3 * 2 ^ d := by
-    have h := SimpleGraph.card_edist_eq_add_one_le hdegH u d
-    simpa using h
+  have hsph (k : ℕ) (hk : 1 ≤ k) : (sphere k).card ≤ 3 * 2 ^ (k - 1) := by
+    have h := SimpleGraph.card_edist_eq_add_one_le hdegH u (k - 1)
+    simp only [show ((k - 1 : ℕ) : ℕ∞) + 1 = (k : ℕ∞) by
+      exact_mod_cast Nat.sub_add_cancel hk] at h
+    exact h
   have hcardS4 : S4.card ≤ 90 * 2 ^ (R - 3) := by
-    have c1 : #(univ.filter fun z => H.edist u z = ((R - 1 : ℕ) : ℕ∞)) ≤ 3 * 2 ^ (R - 2) := by
-      have : R - 1 = (R - 2) + 1 := by omega
-      rw [this]; exact hsph (R - 2)
-    have c2 : #(univ.filter fun z => H.edist u z = (R : ℕ∞)) ≤ 3 * 2 ^ (R - 1) := by
-      have : R = (R - 1) + 1 := by omega
-      conv_lhs => rw [this]
-      exact hsph (R - 1)
-    have c3 := hsph R
-    have c4 : #(univ.filter fun z => H.edist u z = ((R + 2 : ℕ) : ℕ∞)) ≤ 3 * 2 ^ (R + 1) :=
-      hsph (R + 1)
-    have hu_card : S4.card ≤
-        #(univ.filter fun z => H.edist u z = ((R - 1 : ℕ) : ℕ∞)) +
-        #(univ.filter fun z => H.edist u z = (R : ℕ∞)) +
-        #(univ.filter fun z => H.edist u z = ((R + 1 : ℕ) : ℕ∞)) +
-        #(univ.filter fun z => H.edist u z = ((R + 2 : ℕ) : ℕ∞)) := by
-      dsimp [S4]
-      linarith [card_union_le ((univ.filter fun z => H.edist u z = ((R - 1 : ℕ) : ℕ∞)) ∪
-          (univ.filter fun z => H.edist u z = (R : ℕ∞)) ∪
-          (univ.filter fun z => H.edist u z = ((R + 1 : ℕ) : ℕ∞)))
-          (univ.filter fun z => H.edist u z = ((R + 2 : ℕ) : ℕ∞)),
-        card_union_le ((univ.filter fun z => H.edist u z = ((R - 1 : ℕ) : ℕ∞)) ∪
-          (univ.filter fun z => H.edist u z = (R : ℕ∞)))
-          (univ.filter fun z => H.edist u z = ((R + 1 : ℕ) : ℕ∞)),
-        card_union_le (univ.filter fun z => H.edist u z = ((R - 1 : ℕ) : ℕ∞))
-          (univ.filter fun z => H.edist u z = (R : ℕ∞))]
-    have hp1 : 2 ^ (R - 2) = 2 * 2 ^ (R - 3) := by
-      conv_lhs => rw [show R - 2 = (R - 3) + 1 by omega]
-      ring
-    have hp2 : 2 ^ (R - 1) = 4 * 2 ^ (R - 3) := by
-      conv_lhs => rw [show R - 1 = (R - 3) + 2 by omega]
-      ring
-    have hp3 : 2 ^ R = 8 * 2 ^ (R - 3) := by
-      conv_lhs => rw [show R = (R - 3) + 3 by omega]
-      ring
-    have hp4 : 2 ^ (R + 1) = 16 * 2 ^ (R - 3) := by
-      conv_lhs => rw [show R + 1 = (R - 3) + 4 by omega]
-      ring
+    have hu_card : S4.card ≤ (sphere (R - 1)).card + (sphere R).card +
+        (sphere (R + 1)).card + (sphere (R + 2)).card := by
+      dsimp only [S4]
+      finset_card
+    have hsp (j : ℕ) (hj : 1 ≤ j) : (sphere (R - 2 + j)).card ≤ 3 * 2 ^ j * 2 ^ (R - 3) := by
+      have h := hsph (R - 2 + j) (by omega)
+      rw [show R - 2 + j - 1 = j + (R - 3) by omega, pow_add, ← mul_assoc] at h
+      exact h
+    have c1 := hsp 1 (by omega)
+    have c2 := hsp 2 (by omega)
+    have c3 := hsp 3 (by omega)
+    have c4 := hsp 4 (by omega)
+    rw [show R - 2 + 1 = R - 1 by omega] at c1
+    rw [show R - 2 + 2 = R by omega] at c2
+    rw [show R - 2 + 3 = R + 1 by omega] at c3
+    rw [show R - 2 + 4 = R + 2 by omega] at c4
     omega
   calc ∑ z ∈ univ.filter (fun z => ¬H.edist u z ≤ ((R - 2 : ℕ) : ℕ∞)),
         rawSum G rawRatio R e' z ^ 2
@@ -770,9 +687,8 @@ private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
     push_cast at hscaled
     rw [starEntry_rawSum_eq hR hz hw0 hr0, starEntry_rawSum_eq hR hz hw1 hr1,
       starEntry_rawSum_eq hR hz hw2 hr2] at hscaled
-    dsimp only [row]
-    apply (mul_le_mul_iff_right₀ (sq_pos_of_pos (profileScale_pos (G.toSimpleGraph.dist u z)))).mp
-    linarith only [hscaled]
+    exact (mul_le_mul_iff_right₀ (sq_pos_of_pos (profileScale_pos (G.toSimpleGraph.dist u z)))).mp
+      (by dsimp only [row]; linarith only [hscaled])
   have hsum_int := sum_le_sum hint_z
   dsimp only [row] at hsum_int
   rw [← mul_sum, sum_add_distrib, sum_add_distrib, sum_add_distrib, sum_add_distrib] at hsum_int
@@ -783,20 +699,18 @@ private theorem isAdmissibleStar_rawEdgeVector [Finite E] (hloop : G.Loopless)
       0 ≤ ∑ z ∈ extBall G R u, rawSum G rawRatio R (f i) z * rawSum G rawRatio R (f j) z :=
     sum_nonneg fun z _ => mul_nonneg (rawSum_nonneg hq0 R _ z) (rawSum_nonneg hq0 R _ z)
   have hnorm (i : Fin 3) := one_le_norm_rawSum (G := G) hq0 R (f i)
-  have norm_split (i : Fin 3) := norm_rawSum_sq_split (G := G) R u (f i)
-  have inner_split (i j : Fin 3) := inner_rawEdgeVector_split (G := G) R u (f i) (f j)
-  have hr01_lo : 0 ≤ ⟪rawEdgeVector G rawRatio R (f 0), rawEdgeVector G rawRatio R (f 1)⟫ :=
-    (by norm_num : (0 : ℝ) ≤ 9428 / 10000).trans
-      (le_inner_rawEdgeVector_same hloop hdeg hR hsmall (hf 0) (hf 1))
   refine star_cubic_of_quad (s1 := ‖rawSum G rawRatio R (f 0)‖)
     (s2 := ‖rawSum G rawRatio R (f 1)‖) (s3 := ‖rawSum G rawRatio R (f 2)‖)
-    hr01_lo (inner_rawEdgeVector_le_one R (f 0) (f 1)) (lt_of_lt_of_le zero_lt_one (hnorm 2)) ?_
+    (le_trans (by norm_num) (le_inner_rawEdgeVector_same hloop hdeg hR hsmall (hf 0) (hf 1)))
+    (inner_rawEdgeVector_le_one R (f 0) (f 1)) (lt_of_lt_of_le zero_lt_one (hnorm 2)) ?_
   have hsq_sum : 3 ≤ ‖rawSum G rawRatio R (f 0)‖ ^ 2 + ‖rawSum G rawRatio R (f 1)‖ ^ 2 +
       ‖rawSum G rawRatio R (f 2)‖ ^ 2 := by nlinarith [hnorm 0, hnorm 1, hnorm 2]
-  have herr : 360 * (2 * rawRatio ^ 2) ^ (R - 3) ≤ 36 / 10 ^ 8 := by linarith
-  nlinarith only [hsum_int, hsq_sum, herr, hext 0, hext 1, hext 2, hext_nn 0 1, hext_nn 0 2,
-    hext_nn 1 2, norm_split 0, norm_split 1, norm_split 2, inner_split 0 1, inner_split 0 2,
-    inner_split 1 2]
+  nlinarith only [hsum_int, hsq_sum, hsmall, hext 0, hext 1, hext 2, hext_nn 0 1, hext_nn 0 2,
+    hext_nn 1 2, norm_rawSum_sq_split (G := G) R u (f 0),
+    norm_rawSum_sq_split (G := G) R u (f 1), norm_rawSum_sq_split (G := G) R u (f 2),
+    inner_rawEdgeVector_split (G := G) R u (f 0) (f 1),
+    inner_rawEdgeVector_split (G := G) R u (f 0) (f 2),
+    inner_rawEdgeVector_split (G := G) R u (f 1) (f 2)]
 
 private theorem le_inner_rawEdgeVector_adj [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
@@ -823,21 +737,18 @@ private theorem schur_bound_of_int {sc fa fb fc fd σ : ℝ} (hsc : 0 < sc) (hσ
       σ * (8 / 35 : ℝ) * (fa - fb) * (fc - fd) := by
   have hscaled := (Int.cast_le (R := ℝ)).mpr h
   push_cast at hscaled
-  have habs : |(sc * fa - sc * fb) * (sc * fc - sc * fd)| =
-      sc ^ 2 * |(fa - fb) * (fc - fd)| := by
-    have : (sc * fa - sc * fb) * (sc * fc - sc * fd) = sc ^ 2 * ((fa - fb) * (fc - fd)) := by ring
-    rw [this, abs_mul, abs_of_pos (sq_pos_of_pos hsc)]
-  rw [ha, hb, hc, hd, habs] at hscaled
+  rw [ha, hb, hc, hd, show |(sc * fa - sc * fb) * (sc * fc - sc * fd)| =
+      sc ^ 2 * |(fa - fb) * (fc - fd)| by
+    rw [show (sc * fa - sc * fb) * (sc * fc - sc * fd) = sc ^ 2 * ((fa - fb) * (fc - fd)) by ring,
+      abs_mul, abs_of_pos (sq_pos_of_pos hsc)]] at hscaled
   have hsign : -|(fa - fb) * (fc - fd)| ≤ σ * (fa - fb) * (fc - fd) := by
     rcases hσ with rfl | rfl
     · linarith [neg_abs_le ((fa - fb) * (fc - fd))]
     · linarith [le_abs_self ((fa - fb) * (fc - fd))]
-  calc
-    _ ≤ (fa * fb + fc * fd) + 3 / 14 * (fa + fb) * (fc + fd) -
-        8 / 35 * |(fa - fb) * (fc - fd)| := by
-      apply (mul_le_mul_iff_right₀ (sq_pos_of_pos hsc)).mp
-      linarith only [hscaled]
-    _ ≤ _ := by linarith only [hsign]
+  have hdiv : (1322909 / 1000000 : ℝ) / 2 * (fa ^ 2 + fb ^ 2 + fc ^ 2 + fd ^ 2) ≤
+      (fa * fb + fc * fd) + 3 / 14 * (fa + fb) * (fc + fd) - 8 / 35 * |(fa - fb) * (fc - fd)| :=
+    (mul_le_mul_iff_right₀ (sq_pos_of_pos hsc)).mp (by linarith only [hscaled])
+  linarith only [hdiv, hsign]
 
 private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
     (hdeg : G.MaxDegreeLE 3) {R : ℕ} (hR : 3 ≤ R)
@@ -870,8 +781,7 @@ private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
   have norm_lo (i : Fin 4) : 1 ≤ ‖row i‖ := one_le_norm_rawSum (G := G) hq0 R (f i)
   have energy_lo : 4 ≤ ∑ z, energy z := by
     rw [sum_energy]
-    have hs (i : Fin 4) : 1 ≤ ‖row i‖ ^ 2 := one_le_pow₀ (norm_lo i)
-    linarith only [hs 0, hs 1, hs 2, hs 3]
+    nlinarith [norm_lo 0, norm_lo 1, norm_lo 2, norm_lo 3]
   have tail {w : V} {i : Fin 4} (hw : G.toSimpleGraph.edist (G.src e) w ≤ 1)
       (hi : f i ∈ G.incidenceSet w) : ∑ z ∈ extBall G R (G.src e), row i z ^ 2 ≤ 36 / 10 ^ 8 := by
     exact (sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) hw hi).trans (by linarith only [hsmall])
@@ -900,24 +810,23 @@ private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
       linarith only [h]
     have hext (z : V) (_ : z ∈ extBall G R (G.src e)) : -quad z ≤ 4 / 35 * energy z := by
       have nn (i : Fin 4) : 0 ≤ row i z := rawSum_nonneg hq0 R (f i) z
-      have hp := mul_nonneg (nn 0) (nn 1)
-      have hq := mul_nonneg (nn 2) (nn 3)
-      have hsum := mul_nonneg (add_nonneg (nn 0) (nn 1)) (add_nonneg (nn 2) (nn 3))
       dsimp only [quad, form, energy]
-      rcases hσ with rfl | rfl
-      · nlinarith only [hp, hq, hsum,
-          sq_nonneg ((row 0 z - row 1 z) + (row 2 z - row 3 z))]
-      · nlinarith only [hp, hq, hsum,
+      rcases hσ with rfl | rfl <;>
+        nlinarith only [mul_nonneg (nn 0) (nn 1), mul_nonneg (nn 2) (nn 3),
+          mul_nonneg (add_nonneg (nn 0) (nn 1)) (add_nonneg (nn 2) (nn 3)),
+          sq_nonneg ((row 0 z - row 1 z) + (row 2 z - row 3 z)),
           sq_nonneg ((row 0 z - row 1 z) - (row 2 z - row 3 z))]
     have sum_quad : ∑ z, quad z = form product := by
       simp only [quad, form, sum_add_distrib, sum_sub_distrib, ← mul_sum, sum_product]
     have hquad : (1322905 / 1000000 : ℝ) / 2 *
         (‖row 0‖ ^ 2 + ‖row 1‖ ^ 2 + ‖row 2‖ ^ 2 + ‖row 3‖ ^ 2) ≤ form product := by
       rw [← sum_energy, ← sum_quad]
-      have hinside := sum_le_sum hint
-      have houtside := sum_le_sum hext
-      rw [← mul_sum] at hinside
-      rw [sum_neg_distrib, ← mul_sum] at houtside
+      have hinside := (mul_sum (intBall G R (G.src e)) energy
+        ((1322909 / 1000000 : ℝ) / 2)).symm ▸ sum_le_sum hint
+      have houtside : -(∑ z ∈ extBall G R (G.src e), quad z) ≤
+          4 / 35 * ∑ z ∈ extBall G R (G.src e), energy z := by
+        rw [← sum_neg_distrib, mul_sum]
+        exact sum_le_sum hext
       linarith only [hinside, houtside, energy_lo, energy_tail,
         sum_intBall_add_extBall (G := G) R (G.src e) energy,
         sum_intBall_add_extBall (G := G) R (G.src e) quad]

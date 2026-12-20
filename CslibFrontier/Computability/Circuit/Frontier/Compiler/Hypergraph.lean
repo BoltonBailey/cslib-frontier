@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Certificates
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.LinarithCast
 
@@ -102,18 +101,17 @@ private theorem errTerm_bounds {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDualCert
     0 ≤ errTerm r a b L ∧
       |max (b : ℝ) (-a)| * L ≤ errTerm r a b L ∧
       3 * (r : ℝ) + 2 + 3 * L ≤ (1 - max (b : ℝ) (-a)) * errTerm r a b L := by
-  have h1c : 0 < 1 - max (b : ℝ) (-a) := sub_pos.mpr (by exact_mod_cast hcert.hnum)
+  have h1c : 0 < 1 - max (b : ℝ) (-a) := by cast_linarith [hcert.hnum]
   unfold errTerm
   set c := max (b : ℝ) (-a)
   set M := max (3 / (1 - c)) |c|
   have h3 : 3 ≤ (1 - c) * M := (div_le_iff₀' h1c).mp (le_max_left _ _)
   have hc : |c| ≤ M := le_max_right _ _
   have hM : 0 ≤ M := (abs_nonneg c).trans hc
-  have hr : 0 ≤ (3 * (r : ℝ) + 2) / (1 - c) := div_nonneg (by positivity) h1c.le
+  have hr : 0 ≤ (3 * (r : ℝ) + 2) / (1 - c) := by positivity
   have hrc : (1 - c) * ((3 * (r : ℝ) + 2) / (1 - c)) = 3 * r + 2 := mul_div_cancel₀ _ h1c.ne'
-  refine ⟨add_nonneg hr (mul_nonneg hM hL), ?_, ?_⟩
-  · linarith [mul_le_mul_of_nonneg_right hc hL]
-  · linarith [mul_le_mul_of_nonneg_right h3 hL]
+  exact ⟨by positivity, by linarith [mul_le_mul_of_nonneg_right hc hL],
+    by linarith [mul_le_mul_of_nonneg_right h3 hL]⟩
 
 private theorem isLittleO_errTerm (r : ℕ) (a b : ℚ) {f : ℕ → ℝ}
     (hf : f =o[atTop] fun n => (n : ℝ)) :
@@ -135,13 +133,9 @@ private theorem le_kappa_mul {a b : ℚ} {g s_gate v n : ℝ} (ha : (0 : ℝ) < 
     (hn : 0 ≤ n) (hgs : (a : ℝ) * g ≤ s_gate) (hv : v ≤ g + 1) :
     v ≤ kappa a b * (n + (s_gate + n) + 1) := by
   have hκ1 : 1 ≤ kappa a b := (le_max_left _ _).trans (le_max_left _ _)
-  have hκa : 1 / (a : ℝ) ≤ kappa a b := le_max_right _ _
+  have hκa : 1 ≤ (a : ℝ) * kappa a b := (div_le_iff₀' ha).mp (le_max_right _ _)
   have hs_nn : 0 ≤ s_gate := (mul_nonneg ha.le hg).trans hgs
-  have hg_le : g ≤ (1 / (a : ℝ)) * s_gate := by
-    rw [one_div, inv_mul_eq_div, le_div_iff₀ ha]
-    linarith
-  have hg_κ : g ≤ kappa a b * s_gate := hg_le.trans (mul_le_mul_of_nonneg_right hκa hs_nn)
-  nlinarith [mul_nonneg (zero_le_one.trans hκ1) hn]
+  nlinarith
 
 /-- Arity-weighted gate supply bounds from `sum_card_hyperEdge_le_sum_arity`: positivity per
 multiary gate, domination of the pin-charged supply, and uniform fan-in-`r` upper bound. -/
@@ -154,55 +148,33 @@ private theorem sum_arity_supply_bounds {σ : Signature.{v}} {n r K₀ : ℕ} {a
         (b : ℝ) * Fintype.card (LiveGate c) ≤ G + a ∧
       (c.FanInAtMost r → G ≤ (((r + 1 : ℕ) : ℝ) * a + b) * c.multiarySize) := by
   intro G
-  have ha_pos : (0 : ℝ) < a := Rat.cast_pos.mpr hcert.ha
-  have h2_nn : (0 : ℝ) ≤ 2 * a + b := by exact_mod_cast hcert.h2
   have hterm_ge (k : Fin c.size) (hk : k ∈ c.program.multiaryGates) :
       (a : ℝ) ≤ ((σ.Arity (c.program.lines k).op + 1 : ℕ) : ℝ) * a + b := by
-    have h2 : (2 : ℝ) ≤ σ.Arity (c.program.lines k).op :=
-      Nat.ofNat_le_cast.mpr (Program.mem_multiaryGates.mp hk)
-    push_cast
-    nlinarith
+    cast_nlinarith [hcert.ha, hcert.h2, Program.mem_multiaryGates.mp hk]
   refine ⟨?_, ?_, fun hfan => ?_⟩
-  · calc (a : ℝ) * c.multiarySize
-        = ∑ _k ∈ c.program.multiaryGates, (a : ℝ) := by simp [Circuit.multiarySize, mul_comm]
-      _ ≤ G := Finset.sum_le_sum hterm_ge
+  · simpa only [Finset.sum_const, nsmul_eq_mul, Circuit.multiarySize,
+      mul_comm (c.program.multiaryGates.card : ℝ)] using Finset.sum_le_sum hterm_ge
   · have hpin : (∑ w : LiveSignal c, ((hyperEdge c w).card : ℝ)) ≤
         (∑ g : LiveGate c, ((σ.Arity (c.program.lines g.val).op + 1 : ℕ) : ℝ)) + 1 := by
       exact_mod_cast sum_card_hyperEdge_le_sum_arity c
     have hlive : (∑ g : LiveGate c,
         (((σ.Arity (c.program.lines g.val).op + 1 : ℕ) : ℝ) * a + b)) ≤ G := by
-      have heq : (∑ g : LiveGate c,
-          (((σ.Arity (c.program.lines g.val).op + 1 : ℕ) : ℝ) * a + b)) =
-          ∑ k ∈ liveGates c, (((σ.Arity (c.program.lines k).op + 1 : ℕ) : ℝ) * a + b) :=
-        Finset.sum_coe_sort (liveGates c) fun k =>
-          (((σ.Arity (c.program.lines k).op + 1 : ℕ) : ℝ) * a + b)
-      rw [heq]
+      rw [Finset.sum_coe_sort (liveGates c) fun k =>
+        (((σ.Arity (c.program.lines k).op + 1 : ℕ) : ℝ) * a + b)]
       exact Finset.sum_le_sum_of_subset_of_nonneg
         (fun k hk => (mem_liveGates_iff.mp hk).mem_multiaryGates)
-        fun k hk _ => ha_pos.le.trans (hterm_ge k hk)
-    have hsplit : (∑ g : LiveGate c,
-        (((σ.Arity (c.program.lines g.val).op + 1 : ℕ) : ℝ) * a + b)) =
-        (∑ g : LiveGate c, ((σ.Arity (c.program.lines g.val).op + 1 : ℕ) : ℝ)) * a +
-          (b : ℝ) * Fintype.card (LiveGate c) := by
-      simp only [Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ,
-        nsmul_eq_mul, mul_comm (Fintype.card (LiveGate c) : ℝ)]
-    linarith [mul_le_mul_of_nonneg_right hpin ha_pos.le]
-  · calc G ≤ ∑ _k ∈ c.program.multiaryGates, (((r + 1 : ℕ) : ℝ) * a + b) :=
-          Finset.sum_le_sum fun k _ => by
-            have hk : (σ.Arity (c.program.lines k).op : ℝ) ≤ r :=
-              Nat.cast_le.mpr (Program.fanInAtMost_iff.mp hfan k)
-            push_cast
-            nlinarith
-      _ = (((r + 1 : ℕ) : ℝ) * a + b) * c.multiarySize := by
-          simp only [Finset.sum_const, nsmul_eq_mul, Circuit.multiarySize, mul_comm]
+        fun k hk _ => (Rat.cast_nonneg.mpr hcert.ha.le).trans (hterm_ge k hk)
+    simp only [Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ,
+      nsmul_eq_mul, mul_comm (Fintype.card (LiveGate c) : ℝ)] at hlive
+    linarith [mul_le_mul_of_nonneg_right hpin (Rat.cast_nonneg.mpr hcert.ha.le)]
+  · refine (Finset.sum_le_sum (g := fun _ => (((r + 1 : ℕ) : ℝ) * a + b)) fun k _ => ?_).trans_eq
+      (by simp only [Finset.sum_const, nsmul_eq_mul, Circuit.multiarySize, mul_comm])
+    cast_nlinarith [hcert.ha, Program.fanInAtMost_iff.mp hfan k]
 
 private theorem hyperCoeff_mul_denom {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDualCert r K₀ a b) :
     (hyperCoeff r a b : ℝ) * (((r + 1 : ℕ) : ℝ) * a + b) =
       ((r : ℝ) - 1) * (1 - max (b : ℝ) (-a)) := by
-  have hc_s : (0 : ℝ) < (((r + 1 : ℕ) : ℝ) * a + b) := by exact_mod_cast hcert.hdenom
-  have hne : (a : ℝ) * ((r : ℝ) + 1) + b ≠ 0 := by
-    have : (0 : ℝ) < ((r : ℝ) + 1) * a + b := by simpa only [Nat.cast_add, Nat.cast_one] using hc_s
-    linarith
+  have hne : (a : ℝ) * ((r : ℝ) + 1) + b ≠ 0 := by cast_linarith [hcert.hdenom]
   unfold hyperCoeff
   push_cast
   field_simp [hne]
@@ -223,12 +195,8 @@ private theorem input_supply_le_of_unread_lt {U : Type u} [Finite U] [Nontrivial
   set u := (hyperNetwork c I Acc lay).readᶜ.ncard
   have hsum : (hyperNetwork c I Acc lay).read.ncard + u = Nat.card (Fin n) :=
     ncard_add_ncard_compl _
-  rw [read_hyperNetwork, ncard_coe_finset, ← Fintype.card_coe, Nat.card_eq_fintype_card,
-    Fintype.card_fin] at hsum
-  have hsumR : (Fintype.card (LiveInput c) : ℝ) + u = n := by exact_mod_cast hsum
-  have hR : c_n * (Fintype.card (LiveInput c) : ℝ) = c_n * n - c_n * u := by rw [← hsumR]; ring
-  linarith [mul_nonneg (neg_le_iff_add_nonneg.mp (neg_abs_le c_n)) (Nat.cast_nonneg (α := ℝ) u),
-    mul_le_mul_of_nonneg_left (natCast_le_logb_of_pow_lt Finite.one_lt_card hu) (abs_nonneg c_n)]
+  rw [read_hyperNetwork, ncard_coe_finset, ← Fintype.card_coe, Nat.card_fin] at hsum
+  cast_nlinarith [neg_abs_le c_n, abs_nonneg c_n, natCast_le_logb_of_pow_lt Finite.one_lt_card hu]
 
 /-- Hidden post-layout Steiner network for a nondeterministic circuit `c : Circuit σ (n + k) 1`. -/
 private noncomputable def hiddenHyperNetwork {U : Type u} {σ : Signature.{v}} {n k : ℕ}
@@ -248,7 +216,6 @@ private theorem accepted_hiddenHyperNetwork {U : Type u} [Nonempty U] {σ : Sign
   rw [← Fin.append_comp_sumElim, Function.comp_assoc]
   exact congrArg (Fin.append x y ∘ ·) finSumFinEquiv.self_comp_symm
 
-
 /-- Nondeterministic input-count bound when `c_n ≤ 0`: hiding the `k` witness inputs can only
 decrease the number of read inputs below `|LiveInput c|`, so `n - log_q K ≤ |LiveInput c|`
 multiplied by `c_n ≤ 0` yields `c_n * |LiveInput c| ≤ c_n * n + |c_n| * log_q K`. -/
@@ -258,18 +225,15 @@ private theorem input_supply_le_of_hidden_unread_lt {U : Type u} [Finite U] [Non
     (hu : Nat.card U ^ (hiddenHyperNetwork c I Acc lay).readᶜ.ncard < K) :
     c_n * (Fintype.card (LiveInput c) : ℝ) ≤ c_n * n + |c_n| * Real.logb (Nat.card U) K := by
   set H := hiddenHyperNetwork c I Acc lay
-  have hsum := ncard_add_ncard_compl H.read
-  rw [Nat.card_eq_fintype_card, Fintype.card_fin] at hsum
+  have hsum : H.read.ncard + H.readᶜ.ncard = n := by
+    simpa [Nat.card_fin] using ncard_add_ncard_compl H.read
   have hread_le : H.read.ncard ≤ Fintype.card (LiveInput c) := by
     have h1 := (Network.ncard_read_hide_le
       ((hyperNetwork c I Acc lay).reindex finSumFinEquiv.symm)).trans
       (Network.ncard_read_reindex (hyperNetwork c I Acc lay) finSumFinEquiv.symm).le
     rwa [read_hyperNetwork, ncard_coe_finset, ← Fintype.card_coe] at h1
-  have hinp : (n : ℝ) - H.readᶜ.ncard ≤ Fintype.card (LiveInput c) :=
-    sub_le_iff_le_add.mpr (mod_cast show n ≤ Fintype.card (LiveInput c) + H.readᶜ.ncard by omega)
   rw [abs_of_nonpos hc_n]
-  linarith [mul_le_mul_of_nonpos_left hinp hc_n,
-    mul_le_mul_of_nonpos_left (natCast_le_logb_of_pow_lt Finite.one_lt_card hu) hc_n]
+  cast_nlinarith [natCast_le_logb_of_pow_lt Finite.one_lt_card hu]
 
 /-- Rescaled supply inequality turning a hypergraph width bound into the `Demand` supply shape on
 `w̃ = (w - c_n * n) / (1 - c_n)` and `s̃ = s_gate + n`. -/
@@ -281,13 +245,12 @@ private theorem rescaled_hyperSupply_le {r K₀ : ℕ} {a b : ℚ} (hcert : Hype
     let c_n := max (b : ℝ) (-a)
     (w - c_n * n) / (1 - c_n) ≤
       (1 / (1 - c_n) + η) * ((s_gate + n) - n + e_val) + η * v + C / (1 - c_n) := by
-  have h1c : 0 < 1 - max (b : ℝ) (-a) := sub_pos.mpr (by exact_mod_cast hcert.hnum)
+  have h1c : 0 < 1 - max (b : ℝ) (-a) := by cast_linarith [hcert.hnum]
   dsimp only
   set c_n := max (b : ℝ) (-a)
-  have hC : C / (1 - c_n) * (1 - c_n) = C := div_mul_cancel₀ C h1c.ne'
-  have hinv : 1 / (1 - c_n) * (1 - c_n) = 1 := one_div_mul_cancel h1c.ne'
   rw [div_le_iff₀ h1c]
-  nlinarith [mul_nonneg (mul_nonneg h1c.le hη.le) (add_nonneg hs he_nn)]
+  nlinarith [div_mul_cancel₀ C h1c.ne', one_div_mul_cancel h1c.ne',
+    mul_nonneg (mul_nonneg h1c.le hη.le) (add_nonneg hs he_nn)]
 
 /-- Shared asymptotic demand-vs-supply engine for both deterministic and nondeterministic
 arity-weighted hypergraph lower bounds. -/
@@ -303,7 +266,7 @@ private theorem eventually_lt_of_hyperSupply {U : Type u} [Finite U] [Nontrivial
         (w : ℝ) + ((2 * (r + 1) : ℕ) : ℝ) + r + 3 * Real.logb (Nat.card U) (K n) +
           Real.logb (Nat.card U) ((v : ℝ) + 1) →
       (1 - max (b : ℝ) (-a) - ε) * n < s_gate := by
-  have h1c_n : 0 < 1 - max (b : ℝ) (-a) := sub_pos.mpr (by exact_mod_cast hcert.hnum)
+  have h1c_n : 0 < 1 - max (b : ℝ) (-a) := by cast_linarith [hcert.hnum]
   have ha_pos : (0 : ℝ) < a := Rat.cast_pos.mpr hcert.ha
   set c_n := max (b : ℝ) (-a)
   set A := 1 / (1 - c_n)
@@ -337,10 +300,21 @@ private theorem eventually_lt_of_hyperSupply {U : Type u} [Finite U] [Nontrivial
     have hW := mul_div_cancel₀ ((w : ℝ) - c_n * n) h1c_n.ne'
     have hX' := mul_div_cancel₀ ((n : ℝ) - Real.logb q (S n).ncard) h1c_n.ne'
     cast_linarith [hdemand, logb_le_kappa_mul_log h1c_n hq2 (Nat.cast_nonneg (α := ℝ) v)]
-  have hres := hn _ v _ (add_nonneg hs_nn n.cast_nonneg) v.cast_nonneg
+  have hres := hn _ v _ (by positivity) (by positivity)
     (le_kappa_mul ha_pos g.cast_nonneg n.cast_nonneg hgs (by exact_mod_cast hvg)) hdem hsupply
   rw [hA_inv] at hres
   linarith
+
+private theorem lt_mul_multiarySize_of_lt_sum_arity {σ : Signature.{v}} {n m r K₀ : ℕ}
+    {a b : ℚ} (hcert : HyperDualCert r K₀ a b) {c : Circuit σ m 1} (hfan : c.FanInAtMost r)
+    {ε : ℝ} (h : (1 - max (b : ℝ) (-a) - ε * (((r + 1 : ℕ) : ℝ) * a + b) / ((r : ℝ) - 1)) * n <
+      ∑ k ∈ c.program.multiaryGates,
+        (((σ.Arity (c.program.lines k).op + 1 : ℕ) : ℝ) * a + b)) :
+    ((hyperCoeff r a b : ℝ) - ε) * n < ((r : ℝ) - 1) * c.multiarySize := by
+  have hr1 : (0 : ℝ) < (r : ℝ) - 1 := by cast_linarith [hcert.hr]
+  have hlt := h.trans_le ((sum_arity_supply_bounds hcert c).2.2 hfan)
+  cast_nlinarith [hcert.hdenom, mul_lt_mul_of_pos_left hlt hr1,
+    mul_div_cancel₀ (ε * (((r + 1 : ℕ) : ℝ) * a + b)) hr1.ne', hyperCoeff_mul_denom hcert]
 
 /-! ### General worst-case, average-case, and nondeterministic meta-theorems -/
 
@@ -367,7 +341,7 @@ theorem eventually_lt_sum_arity_of_cert {U : Type u} [Finite U] [Nontrivial U]
   have hacc : N.accepted = S n :=
     Set.ext fun x => by simpa only [N, accepted_hyperNetwork, mem_ofPred_eq] using (hS x).symm
   rw [← hacc] at hfreen hbign
-  have hmr : max r 1 = r := max_eq_left (by have := hcert.hr; omega)
+  have hmr : max r 1 = r := max_eq_left (Nat.one_le_of_lt hcert.hr)
   have hdem := N.logb_ncard_accepted_le hfreen hbign lay (w := hyperWidth c lay)
     (d := 2 * (r + 1)) (m := r) (width_hyperNetwork c I Acc lay).le
     (maxDegreeLE_hyperNetwork hfan I Acc lay)
@@ -391,14 +365,9 @@ theorem eventually_lt_mul_multiarySize_of_cert {U : Type u} [Finite U] [Nontrivi
         ((hyperCoeff r a b : ℝ) - ε) * n < ((r : ℝ) - 1) * c.multiarySize := by
   have hc_s : 0 < (((r + 1 : ℕ) : ℝ) * a + b) := by exact_mod_cast hcert.hdenom
   have hr1 : (0 : ℝ) < (r : ℝ) - 1 := by cast_linarith [hcert.hr]
-  have hε' : 0 < ε * (((r + 1 : ℕ) : ℝ) * a + b) / ((r : ℝ) - 1) := by positivity
-  refine (eventually_lt_sum_arity_of_cert.{u, v} hcert hSK hε').mono
-    fun n hn σ I Acc c hfan hS => ?_
-  have hlt := (hn σ I Acc c hfan hS).trans_le ((sum_arity_supply_bounds hcert c).2.2 hfan)
-  have hmul := mul_lt_mul_of_pos_left hlt hr1
-  have hdiv : ((r : ℝ) - 1) * (ε * (((r + 1 : ℕ) : ℝ) * a + b) / ((r : ℝ) - 1)) =
-      ε * (((r + 1 : ℕ) : ℝ) * a + b) := mul_div_cancel₀ _ hr1.ne'
-  nlinarith [hyperCoeff_mul_denom hcert]
+  exact (eventually_lt_sum_arity_of_cert.{u, v} hcert hSK (by positivity)).mono
+    fun _ hn σ I Acc c hfan hS =>
+      lt_mul_multiarySize_of_lt_sum_arity hcert hfan (hn σ I Acc c hfan hS)
 
 /-- **Worst-case hypergraph frontier lower bound (`innerSize`).** -/
 theorem eventually_lt_mul_innerSize_of_cert {U : Type u} [Finite U] [Nontrivial U]
@@ -438,7 +407,7 @@ theorem eventually_lt_sum_arity_of_nondeterministicDecides_of_cert
     Set.ext fun x => by
       simpa only [N, accepted_hiddenHyperNetwork, mem_ofPred_eq] using (hS x).symm
   rw [← hacc] at hfreen hbign
-  have hmr : max r 1 = r := max_eq_left (by have := hcert.hr; omega)
+  have hmr : max r 1 = r := max_eq_left (Nat.one_le_of_lt hcert.hr)
   have hreadAt (u : HyperNode c) : (N.readAt u).ncard ≤ r :=
     (Network.ncard_readAt_hide_le _ u).trans
       ((Network.ncard_readAt_reindex _ _ u).trans_le
@@ -466,14 +435,9 @@ theorem eventually_lt_mul_multiarySize_of_nondeterministicDecides_of_cert
         ((hyperCoeff r a b : ℝ) - ε) * n < ((r : ℝ) - 1) * c.multiarySize := by
   have hc_s : 0 < (((r + 1 : ℕ) : ℝ) * a + b) := by exact_mod_cast hcert.hdenom
   have hr1 : (0 : ℝ) < (r : ℝ) - 1 := by cast_linarith [hcert.hr]
-  have hε' : 0 < ε * (((r + 1 : ℕ) : ℝ) * a + b) / ((r : ℝ) - 1) := by positivity
-  refine (eventually_lt_sum_arity_of_nondeterministicDecides_of_cert.{u, v} hcert hb hSK hε').mono
-    fun n hn k σ I Acc c hfan hS => ?_
-  have hlt := (hn k σ I Acc c hfan hS).trans_le ((sum_arity_supply_bounds hcert c).2.2 hfan)
-  have hmul := mul_lt_mul_of_pos_left hlt hr1
-  have hdiv : ((r : ℝ) - 1) * (ε * (((r + 1 : ℕ) : ℝ) * a + b) / ((r : ℝ) - 1)) =
-      ε * (((r + 1 : ℕ) : ℝ) * a + b) := mul_div_cancel₀ _ hr1.ne'
-  nlinarith [hyperCoeff_mul_denom hcert]
+  exact (eventually_lt_sum_arity_of_nondeterministicDecides_of_cert.{u, v} hcert hb hSK
+    (by positivity)).mono fun _ hn k σ I Acc c hfan hS =>
+      lt_mul_multiarySize_of_lt_sum_arity hcert hfan (hn k σ I Acc c hfan hS)
 
 /-- **Nondeterministic hypergraph frontier lower bound (`innerSize`).** -/
 theorem eventually_lt_mul_innerSize_of_nondeterministicDecides_of_cert
@@ -494,13 +458,13 @@ private theorem agreement_le_of_forall_bias {U : Type u} [Finite U] [Nonempty U]
     (h : ∀ A : Set U, |signedCount S {x | f x ∈ A}| ≤ 2 * β * {x | f x ∈ A}.ncard + R)
     (Acc : Set U) : agreement S {x | f x ∈ Acc} ≤ 1 / 2 + β + R / (Nat.card U : ℝ) ^ n := by
   have h' := agreement_le (h Acc) (h Accᶜ)
-  rw [Nat.card_fun, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin, Nat.cast_pow] at h'
-  have hq : (0 : ℝ) < (Nat.card U : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr Nat.card_pos) n
-  exact h'.trans_eq (by field_simp; ring)
+  rw [Nat.card_fun, Nat.card_fin, Nat.cast_pow, ← two_mul, mul_div_mul_left _ _ two_ne_zero,
+    add_div, mul_div_cancel_left₀ _ two_ne_zero] at h'
+  exact h'
 
 /-- Single-circuit agreement bound for a narrow hypergraph layout. -/
 private theorem agreement_le_of_hyperLayout {U : Type u} [Finite U] [Nontrivial U]
-    {σ : Signature.{v}} {n K r : ℕ} (hr : 2 ≤ r) (c : Circuit σ n 1) (hfan : c.FanInAtMost r)
+    {σ : Signature.{v}} {n K r : ℕ} (hr : 1 ≤ r) (c : Circuit σ n 1) (hfan : c.FanInAtMost r)
     (I : Interpretation σ U) (Acc : Set U) {S : Set (Fin n → U)} {b_bias : ℝ}
     (hS : RectangleBias S K b_bias) (hb : 0 ≤ b_bias) (lay : Layout (HyperNode c))
     (hu : Nat.card U ^ (hyperNetwork c I Acc lay).readᶜ.ncard < K) :
@@ -518,24 +482,25 @@ private theorem agreement_le_of_hyperLayout {U : Type u} [Finite U] [Nontrivial 
     have h := (hyperNetwork c I A lay).abs_signedCount_accepted_le lay
       (fun _ _ _ => satisfies_unique c I A lay) hb hS (w := w) (d := 2 * (r + 1)) (m := r)
       (width_hyperNetwork c I A lay).le (maxDegreeLE_hyperNetwork hfan I A lay)
-      (fun u => max_eq_left (by omega : 1 ≤ r) ▸ ncard_readAt_hyperNetwork_le hfan I A lay u)
+      (fun u => max_eq_left hr ▸ ncard_readAt_hyperNetwork_le hfan I A lay u)
     rwa [accepted_hyperNetwork, read_hyperNetwork, ← read_hyperNetwork (Acc := Acc),
       show w + 2 * (r + 1) + r = w + (3 * r + 2) by omega] at h
   have hres : (K - 1) ^ 2 * (V * q ^ (w + (3 * r + 2)) +
       q ^ (hyperNetwork c I Acc lay).readᶜ.ncard) ≤ K ^ 3 * (V + 1) * q ^ (w + (3 * r + 2)) := by
     have hq1 : 1 ≤ q ^ (w + (3 * r + 2)) := Nat.one_le_pow _ _ Nat.card_pos
-    calc _ ≤ K ^ 2 * (K * (V + 1) * q ^ (w + (3 * r + 2))) :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.sub_le K 1) 2) (by
-            nlinarith [Nat.le_mul_of_pos_right (V * q ^ (w + (3 * r + 2)))
-              (lt_of_le_of_lt (Nat.zero_le _) hu), hu.le.trans (Nat.le_mul_of_pos_right K hq1)])
+    calc _ ≤ K ^ 2 * (V * K * q ^ (w + (3 * r + 2)) + K * q ^ (w + (3 * r + 2))) := by
+          gcongr
+          · exact Nat.sub_le K 1
+          · exact Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt hu)
+          · exact hu.le.trans (Nat.le_mul_of_pos_right _ hq1)
       _ = K ^ 3 * (V + 1) * q ^ (w + (3 * r + 2)) := by ring
-  refine (agreement_le_of_forall_bias bound Acc).trans
-    (add_le_add le_rfl (div_le_div_of_nonneg_right (mod_cast hres) (by positivity)))
+  refine (agreement_le_of_forall_bias bound Acc).trans ?_
+  gcongr
 
 /-- Narrow-unread branch of the average-case hypergraph bound at a fixed input length `n`. -/
 private theorem agreement_le_of_unread_lt_step {U : Type u} [Finite U] [Nontrivial U]
     {σ : Signature.{v}} {n K' r K₀ : ℕ} {a b : ℚ} (hcert : HyperDualCert r K₀ a b)
-    {ε η C b_bias γ : ℝ} (hη : 0 < η) (hγ : 0 < γ) (hK'2 : 2 ≤ K')
+    {ε η C b_bias γ : ℝ} (hη : 0 < η) (hγ : 0 < γ) (hK' : 1 ≤ K')
     (c : Circuit σ n 1) (hfan : c.FanInAtMost r) (I : Interpretation σ U) (Acc : Set U)
     {S : Set (Fin n → U)} (hS : RectangleBias S K' b_bias) (hb_nn : 0 ≤ b_bias)
     (lay : Layout (HyperNode c))
@@ -556,21 +521,21 @@ private theorem agreement_le_of_unread_lt_step {U : Type u} [Finite U] [Nontrivi
       w + errTerm r a b (Real.logb (Nat.card U) K') +
         kappa a b * Real.log (v + 1) < (1 - (1 / (1 - max (b : ℝ) (-a))) * ε / 2) * n) :
     agreement S {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b_bias + Real.exp (-(γ * n)) := by
-  have h1c_n : 0 < 1 - max (b : ℝ) (-a) := sub_pos.mpr (by exact_mod_cast hcert.hnum)
+  have h1c_n : 0 < 1 - max (b : ℝ) (-a) := by cast_linarith [hcert.hnum]
   have ha_pos : (0 : ℝ) < a := Rat.cast_pos.mpr hcert.ha
   set c_n := max (b : ℝ) (-a)
   set q := Nat.card U
   have hq1 : (1 : ℝ) < q := mod_cast Finite.one_lt_card
   have hq2 : (2 : ℝ) ≤ q := mod_cast (Finite.one_lt_card (α := U))
   have hq0 : 0 < q := Nat.card_pos
-  have hK_pos : (0 : ℝ) < K' := Nat.cast_pos.mpr (Nat.zero_lt_of_lt hK'2)
-  obtain ⟨he_nn, he_in, he_ge⟩ := errTerm_bounds hcert
-    (Real.logb_nonneg hq1 (Nat.one_le_cast.mpr (Nat.one_le_of_lt hK'2)))
+  have hK_pos : (0 : ℝ) < K' := by positivity
+  obtain ⟨he_nn, he_in, he_ge⟩ :=
+    errTerm_bounds hcert (Real.logb_nonneg hq1 (Nat.one_le_cast.mpr hK'))
   obtain ⟨hG_ge, hG_pins, _⟩ := sum_arity_supply_bounds hcert c
   have hG_nn := (mul_nonneg ha_pos.le (Nat.cast_nonneg (α := ℝ) c.multiarySize)).trans hG_ge
   set V := Nat.card (HyperNode c)
   set w := hyperWidth c lay
-  have hmargin := hn (_ + n) V _ (add_nonneg hG_nn n.cast_nonneg) V.cast_nonneg
+  have hmargin := hn (_ + n) V _ (by positivity) (by positivity)
     (le_kappa_mul ha_pos (Nat.cast_nonneg _) n.cast_nonneg hG_ge
       (by exact_mod_cast card_hyperNode_le c)) (by linarith)
     (rescaled_hyperSupply_le hcert hη (C + a) n V w hG_nn he_nn he_in
@@ -586,9 +551,8 @@ private theorem agreement_le_of_unread_lt_step {U : Type u} [Finite U] [Nontrivi
     cast_linarith [mul_div_cancel₀ ((w : ℝ) - c_n * n) h1c_n.ne',
       mul_lt_mul_of_pos_left hmargin h1c_n, mul_le_mul_of_nonneg_right hγ_le n.cast_nonneg,
       logb_le_kappa_mul_log h1c_n hq2 (Nat.cast_nonneg (α := ℝ) V)]
-  have hexp := div_pow_le_exp hq2 (by positivity)
-    (div_nonneg hγ.le (Real.log_pos one_lt_two).le) hlogR
-  linarith [agreement_le_of_hyperLayout hcert.hr c hfan I Acc hS hb_nn lay hu,
+  have hexp := div_pow_le_exp hq2 (by positivity) (by positivity) hlogR
+  linarith [agreement_le_of_hyperLayout (Nat.one_le_of_lt hcert.hr) c hfan I Acc hS hb_nn lay hu,
     div_mul_cancel₀ γ (Real.log_pos one_lt_two).ne' ▸ hexp]
 
 /-- **Arity-weighted average-case hypergraph frontier lower bound.** From any verified
@@ -608,16 +572,17 @@ theorem eventually_agreement_le_sum_arity_of_cert {r K₀ : ℕ} {a b : ℚ}
             (((σ.Arity (c.program.lines k).op + 1 : ℕ) : ℝ) * a + b)) ≤
               (1 - max (b : ℝ) (-a) - ε) * n →
           agreement (S n) {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b_bias n + Real.exp (-(γ * n)) := by
-  have h1c_n : 0 < 1 - max (b : ℝ) (-a) := sub_pos.mpr (by exact_mod_cast hcert.hnum)
+  have h1c_n : 0 < 1 - max (b : ℝ) (-a) := by cast_linarith [hcert.hnum]
   set c_n := max (b : ℝ) (-a)
   obtain ⟨η, hη, H⟩ := eventually_add_lt_of_le (one_div_pos.mpr h1c_n)
     (zero_le_one.trans ((le_max_left _ _).trans (le_max_left _ _)) : 0 ≤ kappa a b) hε
   obtain ⟨C, hC⟩ := exists_layout_hyperWidth_le_pins hcert (ξ := η * (1 - c_n)) (mul_pos hη h1c_n)
   set μ := min (ε / 2) (1 / 2)
   have hμ : 0 < μ := lt_min (by positivity) (by norm_num)
-  have hγ : 0 < μ * Real.log 2 := mul_pos hμ (Real.log_pos one_lt_two)
+  have hγ : 0 < μ * Real.log 2 := by positivity
   refine ⟨μ * Real.log 2, hγ, fun U _ _ S K b_bias hbias hK => ?_⟩
   set q := Nat.card U
+  have hq0 : 0 < q := Nat.card_pos
   have hq1 : (1 : ℝ) < q := by exact_mod_cast Finite.one_lt_card (α := U)
   have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast Finite.one_lt_card (α := U)
   set K' : ℕ → ℕ := fun n => max (K n) 2
@@ -630,24 +595,23 @@ theorem eventually_agreement_le_sum_arity_of_cert {r K₀ : ℕ} {a b : ℚ}
     (isLittleO_errTerm r a b hlogbK), hbias, hsmall] with n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨lay, hlay⟩ := hC c hfan
   have hK'2 : 2 ≤ K' n := le_max_right _ _
+  have hK'1 : 1 ≤ K' n := Nat.one_le_of_lt hK'2
   have hS : RectangleBias (S n) (K' n) (b_bias n) := hbiasn.mono (le_max_left _ _)
   have hb_nn : 0 ≤ b_bias n := hS.nonneg <| by
     simpa [Nat.card_eq_fintype_card] using
-      le_pow_half_of_logb (Finite.one_lt_card (α := U)) (by omega) hsmalln
+      le_pow_half_of_logb (Finite.one_lt_card (α := U)) hK'1 hsmalln
   by_cases hu : K' n ≤ q ^ (hyperNetwork c I Acc lay).readᶜ.ncard
   · have hbound (A_set : Set U) := by
       simpa only [accepted_hyperNetwork] using hS.abs_signedCount_le_of_dependsOn hb_nn
-        (hyperNetwork c I A_set lay).dependsOn_read (by omega)
+        (hyperNetwork c I A_set lay).dependsOn_read hK'1
         (by simpa only [read_hyperNetwork] using hu)
     have hlogR : Real.logb q ((q * K' n ^ 2 : ℕ) : ℝ) ≤ (1 - μ) * n := by
       push_cast
-      rw [Real.logb_mul (by positivity) (pow_ne_zero 2 (Nat.cast_ne_zero.mpr (by omega))),
-        Real.logb_pow, Real.logb_self_eq_one hq1]
+      rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_self_eq_one hq1]
       cast_linarith [mul_le_mul_of_nonneg_right (min_le_right (ε / 2) (1 / 2)) n.cast_nonneg]
     exact (agreement_le_of_forall_bias hbound Acc).trans (by
-      linarith [div_pow_le_exp hq2 (Nat.cast_pos.mpr (Nat.mul_pos (Nat.card_pos (α := U))
-        (by positivity))) hμ.le hlogR])
-  · exact agreement_le_of_unread_lt_step hcert hη hγ hK'2 c hfan I Acc hS hb_nn lay
+      linarith [div_pow_le_exp hq2 (by positivity) hμ.le hlogR])
+  · exact agreement_le_of_unread_lt_step hcert hη hγ hK'1 c hfan I Acc hS hb_nn lay
       hlay (not_le.mp hu) hsize
       ((mul_div_cancel_right₀ _ (Real.log_pos one_lt_two).ne').trans_le (min_le_left _ _))
       (by simpa only [one_div_one_div] using hn)
@@ -673,13 +637,11 @@ theorem eventually_agreement_le_multiarySize_of_cert {r K₀ : ℕ} {a b : ℚ}
   obtain ⟨γ, hγ, H⟩ :=
     eventually_agreement_le_sum_arity_of_cert.{u, v} hcert (ε := ε') (by positivity)
   refine ⟨γ, hγ, fun U _ _ S K b_bias hbias hK => (H U S K b_bias hbias hK).mono
-    fun n hn σ I Acc c hfan hs => hn σ I Acc c hfan ?_⟩
-  have hmul := mul_le_mul_of_nonneg_left hs hc_s.le
-  have hdiv : ((r : ℝ) - 1) * ε' = ε * (((r + 1 : ℕ) : ℝ) * a + b) := mul_div_cancel₀ _ hr1.ne'
-  have hbound := (sum_arity_supply_bounds hcert c).2.2 hfan
-  have hle : (((r + 1 : ℕ) : ℝ) * a + b) * c.multiarySize ≤ (1 - max (b : ℝ) (-a) - ε') * n := by
-    nlinarith [hyperCoeff_mul_denom hcert]
-  exact hbound.trans hle
+    fun n hn σ I Acc c hfan hs =>
+      hn σ I Acc c hfan (((sum_arity_supply_bounds hcert c).2.2 hfan).trans ?_)⟩
+  nlinarith [mul_le_mul_of_nonneg_left hs hc_s.le,
+    mul_div_cancel₀ (ε * (((r + 1 : ℕ) : ℝ) * a + b)) hr1.ne',
+    hyperCoeff_mul_denom hcert]
 
 /-- **Average-case hypergraph frontier lower bound (`innerSize`).** -/
 theorem eventually_agreement_le_innerSize_of_cert {r K₀ : ℕ} {a b : ℚ}

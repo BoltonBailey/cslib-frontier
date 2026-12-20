@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -63,37 +63,33 @@ private theorem eventually_witness_width {d : ℕ} (hd : 1 ≤ d) (L : ℕ) :
       (d : ℝ) * ((N : ℝ) - n) ≤ (n : ℝ) / 600000 →
       (d : ℝ) * a ≤ (n : ℝ) / 600000 →
       ∃ π : Layout V, ((G.width π + 1) * d + d + 3 : ℕ) ≤ (4999989 / 10000000 : ℝ) * n := by
-  have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
   let η : ℝ := (1 / 1000000000) / d / (L + 1 : ℝ)
-  have hη : 0 < η := div_pos (div_pos (by norm_num) (zero_lt_one.trans_le hd')) (by positivity)
+  have hη : 0 < η := by positivity
   have hηd : (d : ℝ) * η * (L + 1 : ℝ) = 1 / 1000000000 := by
-    unfold η
-    rw [mul_assoc, div_mul_cancel₀ _ (by positivity), mul_comm]
-    exact div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0)
+    have : (d : ℝ) ≠ 0 := by positivity
+    dsimp only [η]
+    field_simp
   obtain ⟨C, hC⟩ := layoutBound_pairBound η hη
   filter_upwards [eventually_const_le_mul ((d : ℝ) * (C + 1 + (Nat.log 2 d : ℝ)) + 2 * d + 5)
     (show (0 : ℝ) < 1 / 10000000 by norm_num)] with n hbudget
   intro V E _ _ G hconn hloop hdeg s N a w hcycle hV hsize hseed ha
   obtain ⟨π, hπ⟩ := hC V E G hconn hloop hdeg
   refine ⟨π, ?_⟩
-  have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg _
   have hN : (N : ℝ) ≤ n + (n : ℝ) / 600000 := by
     rcases le_total (N : ℝ) n with h | h
     · linarith
-    · linarith only [mul_le_mul_of_nonneg_right hd' (sub_nonneg.mpr h), hseed]
-  have hc : (G.cycleRank : ℝ) + n + w ≤ s + 1 + (Nat.log 2 d : ℝ) + a := by
-    exact_mod_cast hcycle
-  have hv : (G.cycleRank : ℝ) + Nat.card V ≤ (L + 1 : ℝ) * n := by
-    exact_mod_cast hV.trans (Nat.mul_le_mul_right n (Nat.le_succ L))
+    · cast_nlinarith only [hd, hseed, h]
   have hβ : (d : ℝ) * G.cycleRank ≤
       18000264 / 10000000 * n + d * (1 + (Nat.log 2 d : ℝ)) := by
-    linarith only [mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg d), ha, hseed, hN, hsize, hn]
+    cast_linarith only [mul_le_mul_of_nonneg_left (by exact_mod_cast hcycle :
+        (G.cycleRank : ℝ) + n + w ≤ s + 1 + (Nat.log 2 d : ℝ) + a) (Nat.cast_nonneg d),
+      ha, hseed, hN, hsize]
   unfold Gaussian.PairBound.pairBoundCoefficient at hπ
-  push_cast
-  linarith only [mul_le_mul_of_nonneg_left hπ (Nat.cast_nonneg d), hβ, hd', hn, hbudget,
-    mul_le_mul_of_nonneg_left hv (by positivity : 0 ≤ (d : ℝ) * η),
-    congrArg (· * (n : ℝ)) hηd, mul_nonneg (Nat.cast_nonneg (α := ℝ) d)
-      (Nat.cast_nonneg (Nat.log 2 d))]
+  cast_linarith only [mul_le_mul_of_nonneg_left hπ (Nat.cast_nonneg d), hβ, hd, hbudget,
+    mul_le_mul_of_nonneg_left (by exact_mod_cast hV.trans (Nat.mul_le_mul_right n (Nat.le_succ L)) :
+      (G.cycleRank : ℝ) + Nat.card V ≤ (L + 1 : ℝ) * n) (by positivity : 0 ≤ (d : ℝ) * η),
+    congrArg (· * (n : ℝ)) hηd,
+    mul_nonneg (Nat.cast_nonneg (α := ℝ) d) (Nat.cast_nonneg (Nat.log 2 d))]
 
 private theorem read_count {n : ℕ} {V E : Type} (D : Network Bool (Fin n) V E)
     (S : Finset V) :
@@ -115,20 +111,17 @@ private theorem exists_data_bisection {n r : ℕ} {V E : Type} [Finite V] [Finit
   let a := fun t => ∑ B ∈ T t, Q.blockWeight B
   have htotal : a (Nat.card Q.blocks) = D.read.ncard := by
     have hT : T (Nat.card Q.blocks) = Finset.univ := by
-      ext
-      simp only [T, Set.mem_toFinset, π.initial_of_card_le le_rfl, Set.mem_univ, Finset.mem_univ]
-    unfold a
+      simp only [T, π.initial_of_card_le le_rfl, Set.toFinset_univ]
+    dsimp only [a]
     rw [hT, Q.sum_blockWeight_univ, read_count D, Finset.coe_univ]
     rfl
   obtain ⟨t, -, ht⟩ := Nat.exists_eq_of_forall_le_add_one (a := a)
-    (by simp [a, T]) (hr.trans_eq htotal.symm) (by
-      intro t ht
-      have hT : T (t + 1) = insert (π.symm ⟨t, ht⟩) (T t) := by
-        ext
-        simp [T, π.initial_succ ht]
-      unfold a
+    (by simp [a, T]) (hr.trans_eq htotal.symm) fun t ht => by
+      have hT : T (t + 1) = insert (π.symm ⟨t, ht⟩) (T t) :=
+        Finset.ext fun _ => by simp [T, π.initial_succ ht]
+      dsimp only [a]
       rw [hT, Finset.sum_insert (by simp [T, Layout.mem_initial])]
-      exact (Nat.add_comm _ _).trans_le (Nat.add_le_add_left (Q.blockWeight_le _) _))
+      exact (Nat.add_comm _ _).trans_le (Nat.add_le_add_left (Q.blockWeight_le _) _)
   refine ⟨Q.blockOf ⁻¹' π.initial t, ?_, ?_⟩
   · unfold a at ht
     rw [Q.sum_blockWeight_eq, read_count D] at ht
@@ -144,23 +137,22 @@ private theorem exists_rows_of_le {b N M : ℕ}
     M ≤ m ∧ u ≤ m := by
   intro m u
   have hp : 0 < 2 ^ b + b + 2 := Nat.succ_pos _
-  rw [Nat.mul_comm] at hN
-  have hm : M + (2 ^ b + b + 2) ≤ m := (Nat.le_div_iff_mul_le hp).mpr hN
+  have hm : M + (2 ^ b + b + 2) ≤ m := (Nat.le_div_iff_mul_le hp).mpr (Nat.mul_comm _ _ ▸ hN)
   have ht := Nat.mod_lt N hp
   have he : m * (2 ^ b + b + 2) + N % (2 ^ b + b + 2) = N := Nat.div_add_mod' _ _
   rw [Nat.mul_add, Nat.mul_add] at he
   omega
-
 
 private theorem shift_bits_suffice {d p : ℕ} (hd : d ≤ 2 ^ p) :
     600000 * d * ((24 + 2 * p) + 3) ≤ 2 ^ (24 + 2 * p) := by
   have hb : (24 + 2 * p) + 3 ≤ 27 * 2 ^ p := by
     have : p < 2 ^ p := Nat.lt_two_pow_self
     omega
-  refine Nat.le_trans (Nat.mul_le_mul (Nat.mul_le_mul_left 600000 hd) hb) ?_
-  rw [Nat.pow_add, Nat.two_mul, Nat.pow_add, ← Nat.mul_assoc, Nat.mul_right_comm 600000,
-    Nat.mul_assoc]
-  exact Nat.mul_le_mul_right _ (by decide : 600000 * 27 ≤ 2 ^ 24)
+  calc 600000 * d * ((24 + 2 * p) + 3)
+      ≤ 600000 * 2 ^ p * (27 * 2 ^ p) := by gcongr
+    _ = 600000 * 27 * (2 ^ p * 2 ^ p) := by ring
+    _ ≤ 2 ^ 24 * (2 ^ p * 2 ^ p) := Nat.mul_le_mul_right _ (by decide)
+    _ = 2 ^ (24 + 2 * p) := by rw [Nat.pow_add, Nat.two_mul, Nat.pow_add]
 
 private theorem witness_rank_budget_split {l m B w : ℕ} (hm : 100000000 ≤ m)
     (hB : 600000 ≤ B) (hl : 3000000 * l ≤ m)
@@ -184,25 +176,14 @@ private theorem witness_sizes_aux {m l b q : ℕ} {γ : ℝ}
     5 * l * 2 ^ b ≤ m * 2 ^ b / 2 ∧
     (↑(m / 2 - 3 * l - q + l) + m * γ) * (2 : ℝ) ^ b ≤
       (↑(m * 2 ^ b / 2 : ℕ) : ℝ) := by
-  have hh : m / 2 * 2 ^ b ≤ m * 2 ^ b / 2 := by
-    apply (Nat.le_div_iff_mul_le (by decide : 0 < 2)).mpr
-    rw [Nat.mul_right_comm]
-    exact Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
-  refine ⟨(Nat.mul_le_mul_right _ (show 5 * l ≤ m / 2 by omega)).trans hh, ?_⟩
-  refine le_trans ?_ (Nat.cast_le.mpr hh)
-  have he : (m / 2 - 3 * l - q + l : ℕ) + 2 * l + q = m / 2 := by omega
+  have hh : m / 2 * 2 ^ b ≤ m * 2 ^ b / 2 :=
+    (Nat.le_div_iff_mul_le (by decide : 0 < 2)).mpr
+      (Nat.mul_right_comm _ _ _ ▸ Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _))
+  refine ⟨(Nat.mul_le_mul_right _ (show 5 * l ≤ m / 2 by omega)).trans hh,
+    le_trans ?_ (Nat.cast_le.mpr hh)⟩
   rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  apply mul_le_mul_of_nonneg_right _ (by positivity)
-  have he' : ((m / 2 - 3 * l - q + l : ℕ) : ℝ) + 2 * l + q = (m / 2 : ℕ) := by
-    exact_mod_cast he
-  linarith
-
-private theorem cast_div_lt_hundredMillion_succ (m : ℕ) :
-    (m : ℝ) / 100000000 < ((m / 100000000 + 1 : ℕ) : ℝ) := by
-  rw [div_lt_iff₀ (by norm_num : (0 : ℝ) < 100000000)]
-  exact_mod_cast (show m < (m / 100000000 + 1) * 100000000 by
-    have := Nat.mod_lt m (by decide : 0 < 100000000)
-    omega)
+  gcongr
+  cast_linarith [show (m / 2 - 3 * l - q + l : ℕ) + 2 * l + q = m / 2 by omega]
 
 private theorem witness_error_of_rate {m b N l : ℕ} {r e : ℝ} (hr : 0 ≤ r)
     (hN : (N : ℝ) ≤ 3 / 2 * ((2 : ℝ) ^ b * m))
@@ -212,43 +193,37 @@ private theorem witness_error_of_rate {m b N l : ℕ} {r e : ℝ} (hr : 0 ≤ r)
       (2 : ℝ) ^ (-(r / 2 ^ b) * N) := by
   let y := -(3 / 2 * (r * m))
   have hy : y ≤ -(r / 2 ^ b) * N := by
-    dsimp only [y]
     rw [neg_mul, neg_le_neg_iff, div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-    have h := mul_le_mul_of_nonneg_left hN hr
-    ring_nf at h ⊢
-    exact h
+    nlinarith only [hr, hN]
   have hz : y - (b + 2 : ℝ) ≤ 0 := by
     dsimp only [y]
-    have hm0 : 0 ≤ r * (m : ℝ) := mul_nonneg hr (Nat.cast_nonneg m)
-    linarith
-  have hinv' : -(l : ℝ) ≤ y - (b + 2 : ℝ) := by dsimp only [y]; linarith
-  have hlog : y - (b + 2 : ℝ) ≤ (y - (b + 2 : ℝ)) * Real.log 2 := by
-    have H := mul_le_mul_of_nonpos_right
-      (Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)) hz
-    norm_num at H
-    simpa [mul_comm] using H
-  have he' : e ≤ (y - (b + 2 : ℝ)) * Real.log 2 := by dsimp only [y] at *; linarith
+    nlinarith only [hr, Nat.cast_nonneg (α := ℝ) m, Nat.cast_nonneg (α := ℝ) b]
+  have hlog : Real.log 2 ≤ 1 := by
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
   let A := (2 : ℝ) ^ (y - (b + 2 : ℝ))
   have ha : (2 ^ l : ℝ)⁻¹ ≤ A := by
+    dsimp only [A]
     rw [← Real.rpow_natCast, ← Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2)]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hinv'
+    gcongr
+    · norm_num
+    · dsimp only [y]
+      linarith
   have he'' : Real.exp e ≤ A := by
-    change Real.exp e ≤ (2 : ℝ) ^ (y - (b + 2 : ℝ))
-    rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2), Real.exp_le_exp]
-    simpa [mul_comm] using he'
-  have htop : (2 ^ l : ℝ)⁻¹ ≤ 2 ^ b * (2 ^ l : ℝ)⁻¹ :=
-    le_mul_of_one_le_left (by positivity) (one_le_pow₀ (by norm_num))
-  calc
-    _ ≤ 2 ^ b * (2 ^ l : ℝ)⁻¹ + 2 ^ b * (2 * Real.exp e + (2 ^ l)⁻¹) := by gcongr
-    _ ≤ 2 ^ b * (4 * A) := by
-      nlinarith only [ha, he'', show 0 ≤ (2 : ℝ) ^ b by positivity]
+    dsimp only [A]
+    rw [Real.rpow_def_of_pos two_pos, Real.exp_le_exp]
+    dsimp only [y] at *
+    nlinarith only [he, hz, hlog]
+  calc (2 ^ l : ℝ)⁻¹ + 2 ^ b * (2 * Real.exp e + (2 ^ l)⁻¹)
+      ≤ 2 ^ b * (2 ^ l : ℝ)⁻¹ + 2 ^ b * (2 * Real.exp e + (2 ^ l)⁻¹) := by
+        gcongr
+        exact le_mul_of_one_le_left (by positivity) (one_le_pow₀ one_le_two)
+    _ ≤ 2 ^ b * (4 * A) := by nlinarith only [ha, he'', show (0 : ℝ) ≤ 2 ^ b by positivity]
     _ = (2 : ℝ) ^ y := by
-      dsimp only [A]
-      rw [Real.rpow_sub (by norm_num : (0 : ℝ) < 2),
-        Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-      field_simp
-      norm_num [Real.rpow_natCast]
-    _ ≤ (2 : ℝ) ^ (-(r / 2 ^ b) * N) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hy
+        dsimp only [A]
+        rw [Real.rpow_sub two_pos, Real.rpow_add two_pos, Real.rpow_natCast]
+        norm_num
+        field_simp
+    _ ≤ (2 : ℝ) ^ (-(r / 2 ^ b) * N) := by gcongr; norm_num
 
 private theorem witness_error_bounds {m b N l : ℕ} {γ : ℝ} (hγ : 0 < γ)
     (hsmall : γ ≤ 1 / 3000000)
@@ -272,16 +247,6 @@ private theorem witness_error_bounds {m b N l : ℕ} {γ : ℝ} (hγ : 0 < γ)
       (by linarith only [hi]),
     witness_error_of_rate (by positivity) hN (by nlinarith [hi, Nat.cast_nonneg (α := ℝ) l])
       (by nlinarith only [hsm, hbal])⟩
-
-private theorem witness_rate {d : ℕ} (hd : 1 ≤ d) :
-    let γ : ℝ := (1 / 3000000) / d
-    0 < γ ∧ (d : ℝ) * γ = 1 / 3000000 ∧ γ ≤ 1 / 3000000 := by
-  intro γ
-  have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
-  have hγ : 0 < γ := div_pos (by norm_num) (zero_lt_one.trans_le hd')
-  have he : (d : ℝ) * γ = 1 / 3000000 :=
-    (mul_comm _ _).trans (div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0))
-  exact ⟨hγ, he, by linarith only [he, mul_le_mul_of_nonneg_right hd' hγ.le]⟩
 
 private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) :
     ∀ᶠ n : ℕ in atTop, ∀ (k w a s : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
@@ -322,59 +287,37 @@ private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) :
   have hV : Q.quotient.cycleRank + Nat.card Q.blocks ≤ 32 * n := by
     have hk0 := Nat.mul_le_mul_right k (show 1 ≤ 600000 * d by omega)
     have hsize : s ≤ w + 3 * (n + k) := by
-      have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
-      have hN := Nat.cast_nonneg (α := ℝ) (n + k)
       suffices (s : ℝ) ≤ w + 3 * (↑(n + k : ℕ) : ℝ) by exact_mod_cast this
-      by_cases h : 0 ≤ (s : ℝ) - w - ↑(n + k : ℕ)
-      · linarith only [hs, hN, mul_le_mul_of_nonneg_right hd' h]
-      · linarith only [hN, h]
+      rcases le_or_gt 0 ((s : ℝ) - w - ↑(n + k : ℕ)) with h | h <;>
+        cast_nlinarith only [hd, hs, h]
     omega
   have hk' : (d : ℝ) * (↑(n + k : ℕ) - (n : ℝ)) ≤ (n : ℝ) / 600000 := by
-    have ht : (600000 : ℝ) * d * k ≤ n := by exact_mod_cast hk
-    rw [Nat.cast_add]
-    linarith
+    cast_linarith only [hk]
   obtain ⟨π, hπ⟩ := hw _ _ Q.quotient hconn Q.quotient_loopless
     Q.quotient_maxDegreeLE s (n + k) a w (by omega) hV hs hk' ha
   obtain ⟨L, hl, hw'⟩ := exists_data_bisection D Q π (r := n / 2) (by omega)
-  exact ⟨L, hl, le_trans (Nat.cast_le.mpr (Nat.add_le_add_right (Nat.add_le_add_right
-    (Nat.mul_le_mul_right d (Nat.add_le_add_right hw' 1)) d) 3)) hπ⟩
+  exact ⟨L, hl, le_trans (by gcongr; exact hw') hπ⟩
 
 private theorem witness_seed_budget {m b u d : ℕ} (hu : u ≤ m)
     (hb : 600000 * d * (b + 3) ≤ 2 ^ b) :
     600000 * d * (m * b + (m + m - 1 + u)) ≤ m * 2 ^ b := by
-  have h : m * b + (m + m - 1 + u) ≤ m * (b + 3) := by rw [Nat.mul_add]; omega
-  refine (Nat.mul_le_mul_left _ h).trans ?_
-  rw [Nat.mul_left_comm]
-  exact Nat.mul_le_mul_left _ hb
+  calc 600000 * d * (m * b + (m + m - 1 + u))
+      ≤ 600000 * d * (m * (b + 3)) := by
+        gcongr
+        rw [Nat.mul_add]
+        omega
+    _ = m * (600000 * d * (b + 3)) := by ring
+    _ ≤ m * 2 ^ b := by gcongr
 
 private theorem witness_gap {w r l : ℕ} (hw : w + 2 * l ≤ r) :
     (2 : ℝ) ^ w ≤ ((2 ^ l : ℝ)⁻¹) ^ 2 * 2 ^ r := by
   rw [inv_pow, ← pow_mul, inv_mul_eq_div, le_div_iff₀ (by positivity), ← pow_add, mul_comm l]
-  exact pow_le_pow_right₀ (by norm_num) hw
-
-private theorem witness_scale {m b d : ℕ} {γ : ℝ} (hd : 1 ≤ d) (hγ : 0 < γ)
-    (he : (d : ℝ) * γ = 1 / 3000000) (hm : 2 ≤ γ * m) :
-    let l := ⌊γ * m⌋₊
-    1 ≤ l ∧ 3000000 * l ≤ m ∧ m * γ ≤ 2 * (l : ℝ) ∧
-      (d : ℝ) * ↑(5 * l * 2 ^ b : ℕ) ≤ (↑(m * 2 ^ b : ℕ) : ℝ) / 600000 := by
-  intro l
-  have hlo : (l : ℝ) ≤ γ * m := Nat.floor_le (mul_nonneg hγ.le (Nat.cast_nonneg m))
-  have hhi : γ * m < (l : ℝ) + 1 := Nat.lt_floor_add_one _
-  have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
-  have hdl : (d : ℝ) * l ≤ (m : ℝ) / 3000000 := by
-    linarith only [mul_le_mul_of_nonneg_left hlo (Nat.cast_nonneg d),
-      congrArg (· * (m : ℝ)) he]
-  refine ⟨?_, ?_, by linarith only [hhi, hm], ?_⟩
-  · exact_mod_cast (show (1 : ℝ) ≤ l by linarith only [hhi, hm])
-  · exact_mod_cast (show (3000000 : ℝ) * l ≤ m by
-      linarith only [hdl, mul_le_mul_of_nonneg_right hd' (Nat.cast_nonneg l)])
-  · push_cast
-    linarith only [mul_le_mul_of_nonneg_right hdl (show 0 ≤ (2 : ℝ) ^ b by positivity)]
+  exact pow_le_pow_right₀ one_le_two hw
 
 private theorem witness_row_setup {d b m u N : ℕ} {γ : ℝ} (hd : 1 ≤ d)
     (hb : 600000 * d * (b + 3) ≤ 2 ^ b) (hu : u ≤ m)
     (hNdef : N = m * 2 ^ b + (m * b + (m + m - 1 + u)))
-    (hγ : 0 < γ) (he : (d : ℝ) * γ = 1 / 3000000) (hmγ : 2 ≤ γ * m) :
+    (he : (d : ℝ) * γ = 1 / 3000000) (hmγ : 2 ≤ γ * m) :
     let l := ⌊γ * m⌋₊
     let k := m * b + (m + m - 1 + u)
     600000 * d * k ≤ m * 2 ^ b ∧ 600000 ≤ 2 ^ b ∧
@@ -383,18 +326,24 @@ private theorem witness_row_setup {d b m u N : ℕ} {γ : ℝ} (hd : 1 ≤ d)
         (d : ℝ) * ↑(5 * l * 2 ^ b : ℕ) ≤ (↑(m * 2 ^ b : ℕ) : ℝ) / 600000 := by
   dsimp only
   let k := m * b + (m + m - 1 + u)
+  let l := ⌊γ * m⌋₊
   have hk : 600000 * d * k ≤ m * 2 ^ b := witness_seed_budget hu hb
   have hB : 600000 ≤ 2 ^ b := by
-    have h := Nat.mul_le_mul_left 600000 hd
+    have := Nat.mul_le_mul_left 600000 hd
     exact le_trans (by omega) ((Nat.le_mul_of_pos_right _ (by omega : 0 < b + 3)).trans hb)
   have hN : (N : ℝ) ≤ 3 / 2 * ((2 : ℝ) ^ b * m) := by
     have hk' : 2 * k ≤ m * 2 ^ b := (Nat.mul_le_mul_right k (by omega)).trans hk
-    have hr : (2 : ℝ) * k ≤ m * (2 : ℝ) ^ b := by exact_mod_cast hk'
     rw [hNdef]
     change (↑(m * 2 ^ b + k : ℕ) : ℝ) ≤ _
-    push_cast
-    linarith
-  exact ⟨hk, hB, hN, witness_scale (b := b) hd hγ he hmγ⟩
+    cast_linarith only [hk']
+  have hlo : (l : ℝ) ≤ γ * m := Nat.floor_le (by linarith)
+  have hhi : γ * m < (l : ℝ) + 1 := Nat.lt_floor_add_one _
+  have hdl : (d : ℝ) * l ≤ (m : ℝ) / 3000000 := by
+    linarith only [mul_le_mul_of_nonneg_left hlo (Nat.cast_nonneg d), congrArg (· * (m : ℝ)) he]
+  refine ⟨hk, hB, hN, ?_, ?_, by linarith only [hhi, hmγ], ?_⟩
+  · exact_mod_cast (show (1 : ℝ) ≤ l by linarith only [hhi, hmγ])
+  · exact_mod_cast (show (3000000 : ℝ) * l ≤ m by cast_nlinarith only [hdl, hd])
+  · cast_linarith only [mul_le_mul_of_nonneg_right hdl (by positivity : 0 ≤ (2 : ℝ) ^ b)]
 
 private theorem witness_unread_best {m b u l : ℕ} {γ : ℝ}
     (T : Set (Fin (m * 2 ^ b + (m * b + (m + m - 1 + u))) → Bool))
@@ -415,12 +364,12 @@ private theorem witness_unread_best {m b u l : ℕ} {γ : ℝ}
   have hq : 0 ≤ (2 ^ l : ℝ)⁻¹ := by positivity
   have hsmall : (↑(2 * l + l) + m * γ) * (2 : ℝ) ^ b ≤
       (↑(5 * l * 2 ^ b : ℕ) : ℝ) := by
-    push_cast
-    exact mul_le_mul_of_nonneg_right (by linarith) (by positivity)
+    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    gcongr
+    cast_linarith [hu]
   have hsmall' : (2 * (l + l) : ℝ) * (2 : ℝ) ^ b ≤
       (↑(5 * l * 2 ^ b : ℕ) : ℝ) := by
-    push_cast
-    nlinarith only [show 0 ≤ (l : ℝ) * (2 : ℝ) ^ b by positivity]
+    cast_nlinarith only [show (0 : ℝ) ≤ (l : ℝ) * (2 : ℝ) ^ b by positivity]
   have hg := witness_gap (w := 1) (l := l) (r := 2 ^ b * (2 * l))
     ((show 1 + 2 * l ≤ 600000 * (2 * l) by omega).trans (Nat.mul_le_mul_right _ hB))
   have hg' := witness_gap (w := 1) (l := l) (r := 2 ^ b * l)
@@ -449,14 +398,17 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d)
           ((2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N))
           ((2 : ℝ) ^ ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N)) := by
   let γ : ℝ := (1 / 3000000) / d
-  obtain ⟨hγ, he, hγsmall⟩ :
-      0 < γ ∧ (d : ℝ) * γ = 1 / 3000000 ∧ γ ≤ 1 / 3000000 := by
-    simpa only [γ] using witness_rate hd
+  have hγ : 0 < γ := by positivity
+  have he : (d : ℝ) * γ = 1 / 3000000 := by
+    have : (d : ℝ) ≠ 0 := by positivity
+    dsimp only [γ]
+    field_simp
+  have hγsmall : γ ≤ 1 / 3000000 := div_le_self (by norm_num) (by exact_mod_cast hd)
   obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_cut.{v} hd)
   filter_upwards [eventually_ge_atTop M, eventually_ge_atTop 100000000,
     eventually_const_le_mul 2 hγ,
-    eventually_const_le_mul (2 * (b + 2 : ℝ)) (show 0 < γ ^ 2 by positivity),
-    eventually_const_le_mul (2 * (b + 2 : ℝ)) (show 0 < (1 / 100000000 : ℝ) ^ 2 by positivity)]
+    eventually_const_le_mul (2 * (b + 2 : ℝ)) (by positivity : 0 < γ ^ 2),
+    eventually_const_le_mul (2 * (b + 2 : ℝ)) (by positivity : 0 < (1 / 100000000 : ℝ) ^ 2)]
       with m hm hm' hmγ hmγ' hmbalanced
   intro u hu N w σ I Acc c hfan hs δ ht
   have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left ((Finset.sum_nonneg fun _ _ =>
@@ -464,20 +416,26 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d)
   let l := ⌊γ * m⌋₊
   let k := m * b + (m + m - 1 + u)
   let q := m / 100000000 + 1
-  obtain ⟨hk, hB, hN, hl, hlow, hu', ha⟩ := witness_row_setup hd hb hu rfl hγ he hmγ
-  have hsub : 3 * l + q ≤ m / 2 := by dsimp only [q]; omega
+  obtain ⟨hk, hB, hN, hl, hlow, hu', ha⟩ := witness_row_setup hd hb hu rfl he hmγ
+  have hsub : 3 * l + q ≤ m / 2 := by
+    dsimp only [q]
+    omega
   obtain ⟨hhalf, hlarge⟩ := witness_sizes_aux (b := b) (q := q) hlow hsub
     (hu'.trans (le_add_of_nonneg_right (Nat.cast_nonneg q)))
   obtain ⟨-, hlarge'⟩ := witness_sizes_aux (b := b) (q := q)
     (γ := 1 / 100000000) hlow hsub
-      (by linarith [cast_div_lt_hundredMillion_succ m])
+      (by
+        have hq : m < 100000000 * q := by
+          dsimp only [q]
+          have := Nat.mod_lt m (by omega : 0 < 100000000)
+          omega
+        cast_linarith only [hq])
   obtain ⟨hquadratic, hsparseError, hbalancedError⟩ :=
     witness_error_bounds hγ hγsmall hu' hmγ' hmbalanced hN
   let A := Compiler.hiddenNetwork c I fun _ => Acc
   rcases correlation_or_cycleRank_of_witnessTail c I Acc hfan (shiftedHankelTarget m b u) d hd ht
     with hbias | hcycle
-  · have hdep : DependsOn (fun x : Fin N → Bool => x ∈ (∅ : Set _)) ∅ := fun _ _ _ => rfl
-    have H := witness_unread_best ∅ ∅ hdep hγ.le hB hl
+  · have H := witness_unread_best ∅ ∅ (fun _ _ _ => rfl) hγ.le hB hl
       (by simpa using hhalf.trans (Nat.div_le_self _ _)) hhalf hu' hquadratic hsparseError
     exact hbias.trans (by linarith only [H])
   by_cases hr : 5 * l * 2 ^ b ≤ (Fin.castAdd k ⁻¹' A.read)ᶜ.ncard
@@ -485,20 +443,18 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d)
       hquadratic hsparseError
     simp only [A, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one] at H
     exact H.trans (by linarith)
-  have hmB : M ≤ m * 2 ^ b := hm.trans (Nat.le_mul_of_pos_right _ (by positivity))
-  obtain ⟨L, hL, hw⟩ := hM _ hmB k w _ c.multiarySize σ I Acc c hfan
-    hcycle hs hk ha hhalf (lt_of_not_ge hr)
+  obtain ⟨L, hL, hw⟩ := hM _ (hm.trans (Nat.le_mul_of_pos_right _ (by positivity))) k w _
+    c.multiarySize σ I Acc c hfan hcycle hs hk ha hhalf (lt_of_not_ge hr)
   let D := Fin.castAdd k ⁻¹' A.readIn L
   have hc : D.ncard + Dᶜ.ncard = m * 2 ^ b := (ncard_add_ncard_compl D).trans (Nat.card_fin _)
   change D.ncard = m * 2 ^ b / 2 at hL
-  have hq : 0 ≤ (2 ^ l : ℝ)⁻¹ := by positivity
-  have hgap := witness_gap (witness_rank_budget_split hm' hB hlow hw)
   have hcut (r : ℝ) (hr : 0 ≤ r) (hsize :
       (↑(m / 2 - 3 * l - q + l) + m * r) * (2 : ℝ) ^ b ≤
         (↑(m * 2 ^ b / 2 : ℕ) : ℝ)) :=
-    abs_correlation_shiftedHankelTarget_le_of_witnessTail_atCut c I Acc L hr hq
+    abs_correlation_shiftedHankelTarget_le_of_witnessTail_atCut c I Acc L hr (by positivity)
       (m / 2 - 3 * l - q) l hd (hsize.trans (Nat.cast_le.mpr hL.ge))
-      (hsize.trans (Nat.cast_le.mpr (show m * 2 ^ b / 2 ≤ Dᶜ.ncard by omega))) ht hgap
+      (hsize.trans (Nat.cast_le.mpr (show m * 2 ^ b / 2 ≤ Dᶜ.ncard by omega))) ht
+      (witness_gap (witness_rank_budget_split hm' hB hlow hw))
   have H := hcut γ hγ.le hlarge
   have H' := hcut (1 / 100000000) (by norm_num) hlarge'
   rw [add_min]
@@ -555,26 +511,20 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_best
     (eventually_witness_rows_best hd (witnessShiftBits_budget d))
   filter_upwards [eventually_ge_atTop ((2 ^ b + b + 2) * (M + (2 ^ b + b + 2)))] with N hN
   obtain ⟨hm, hu⟩ := exists_rows_of_le hN
-  suffices ∀ m u : ℕ, M ≤ m → u ≤ m → ∀ N : ℕ,
-      ∀ h : m * 2 ^ b + (m * b + (m + m - 1 + u)) = N,
-      ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
-        (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-        (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-        ∀ δ : ℝ,
-        (∑ x : Fin N → Bool,
-          (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-            δ * 2 ^ N →
-        |correlation {x | x ∘ Fin.cast h ∈ shiftedHankelTarget m b u}
-          {x | ∃ y : Fin w → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤ min
-            (2 * δ + (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N))
-            (2 * δ + (2 : ℝ) ^
-              ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N)) by
-    exact this _ _ hm hu N _
-  intro m u hM' hu' n h
-  subst n
+  set m := N / (2 ^ b + b + 2)
+  set u := N - (m * 2 ^ b + (m * b + (m + m - 1)))
+  have hEq : m * 2 ^ b + (m * b + (m + m - 1 + u)) = N := by
+    have ht : m * (2 ^ b + b + 2) ≤ N := Nat.div_mul_le_self _ _
+    rw [Nat.mul_add, Nat.mul_add] at ht
+    omega
+  rw [show shiftedHankelWitnessFamily d N = {x | x ∘ Fin.cast hEq ∈ shiftedHankelTarget m b u}
+    from rfl]
+  clear_value m u
+  clear hN
+  subst hEq
   simp only [Fin.cast_refl, Function.comp_id, Set.ofPred_mem_eq]
   intro w σ I Acc c hf hs δ ht
   simpa only [b, add_min] using
-    hM m hM' u hu' w σ I Acc c hf (by simpa only [b] using hs) δ ht
+    hM m hm u hu w σ I Acc c hf (by simpa only [b] using hs) δ ht
 
 end Cslib.Circuits.Frontier

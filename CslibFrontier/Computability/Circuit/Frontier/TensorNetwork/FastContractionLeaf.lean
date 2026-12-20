@@ -128,50 +128,30 @@ end Lengths
 
 /-! ### The cost of a leaf -/
 
-/-- `c (y + 1) ^ d ≤ c W ^ d` when `y + 1 ≤ W`. -/
-private theorem mul_pow_le_of_le {c y d W : ℕ} (hy : y + 1 ≤ W) : c * (y + 1) ^ d ≤ c * W ^ d :=
-  Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hy _)
+/-- Lift a monomial bound `x ≤ a * W ^ E` to `c * x ^ K ≤ c * a ^ K * W ^ D` for `E * K ≤ D`. -/
+private theorem mul_pow_le_poly {c x a W E K D : ℕ} (hW : 1 ≤ W) (hx : x ≤ a * W ^ E)
+    (hD : E * K ≤ D) : c * x ^ K ≤ c * a ^ K * W ^ D :=
+  calc c * x ^ K ≤ c * (a * W ^ E) ^ K := by gcongr
+    _ = c * a ^ K * W ^ (E * K) := by rw [mul_pow, ← pow_mul, mul_assoc]
+    _ ≤ c * a ^ K * W ^ D := by gcongr
 
 /-- The reduced coefficient lists against `W`. -/
 private theorem rv_le {n W cf df cp dp : ℕ} (hnW : n + 1 ≤ W) :
     n * (2 * n + 3) + cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) ≤
       (5 + cf * (2 * cp + 3)) * W ^ (2 + df + dp) := by
   have hW1 : 1 ≤ W := by omega
-  have h1 : n * (2 * n + 3) ≤ 5 * W ^ 2 :=
-    calc n * (2 * n + 3) ≤ W * (5 * W) := Nat.mul_le_mul (by omega) (by omega)
-      _ = 5 * W ^ 2 := by ring
+  have h1 : n * (2 * n + 3) ≤ 5 * W ^ (2 + df + dp) :=
+    calc n * (2 * n + 3) ≤ 5 * W ^ 2 := by nlinarith
+      _ ≤ 5 * W ^ (2 + df + dp) := by gcongr; omega
   have h2 : cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) ≤
-      cf * (2 * cp + 3) * W ^ (df + dp) := by
-    have hb1 : (n + 1) ^ df ≤ W ^ df := Nat.pow_le_pow_left hnW _
-    have hb2 : cp * (n + 1) ^ dp ≤ cp * W ^ dp := mul_pow_le_of_le hnW
-    have hW1' : 1 ≤ W ^ dp := Nat.one_le_pow _ _ (by omega)
-    have : 2 * (cp * (n + 1) ^ dp) + 3 ≤ (2 * cp + 3) * W ^ dp := by
-      rw [add_mul, Nat.mul_assoc]; omega
-    calc cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3)
-        ≤ cf * W ^ df * ((2 * cp + 3) * W ^ dp) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left _ hb1) this
+      cf * (2 * cp + 3) * W ^ (2 + df + dp) :=
+    calc _ ≤ cf * W ^ df * ((2 * cp + 3) * W ^ dp) := by
+          have : (n + 1) ^ dp ≤ W ^ dp := by gcongr
+          have : 1 ≤ W ^ dp := Nat.one_le_pow _ _ hW1
+          gcongr
+          nlinarith
       _ = cf * (2 * cp + 3) * W ^ (df + dp) := by rw [pow_add]; ring
-  have l1 : 5 * W ^ 2 ≤ 5 * W ^ (2 + df + dp) :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega))
-  have l2 : cf * (2 * cp + 3) * W ^ (df + dp) ≤ cf * (2 * cp + 3) * W ^ (2 + df + dp) :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega))
-  rw [add_mul]
-  omega
-
-/-- The input of direct summation against `W`. -/
-private theorem sum_le_of_le {W a b c₀ d₀ cR E₀ : ℕ} (hW : 1 ≤ W) (ha : a ≤ c₀ * W ^ d₀)
-    (hd : d₀ ≤ E₀) (hb : b ≤ cR * W ^ E₀) : a + b + b + 1 ≤ (c₀ + 2 * cR + 1) * W ^ E₀ := by
-  have h1 : c₀ * W ^ d₀ ≤ c₀ * W ^ E₀ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW hd)
-  have h2 : 1 ≤ W ^ E₀ := Nat.one_le_pow _ _ (by omega)
-  rw [add_mul, add_mul, Nat.mul_assoc 2]
-  omega
-
-/-- The bound on the entries' arguments against `W`. -/
-private theorem zb_le {W n R Rv cR E₀ : ℕ} (hW : 1 ≤ W) (hE : 1 ≤ E₀) (hRv : Rv ≤ cR * W ^ E₀)
-    (hnR : 3 * n + R + 3 ≤ 3 * W) : 3 * n + R + Rv + 3 ≤ (3 + cR) * W ^ E₀ := by
-  have h1 : W ≤ W ^ E₀ :=
-    calc W = W ^ 1 := (pow_one W).symm
-      _ ≤ W ^ E₀ := Nat.pow_le_pow_right hW hE
+      _ ≤ cf * (2 * cp + 3) * W ^ (2 + df + dp) := by gcongr; omega
   rw [add_mul]
   omega
 
@@ -182,89 +162,62 @@ private theorem time_assemble {Td Ti Ts cd dd ci di P X E k W A Zb c₁ c₂ E�
     (hk : k + 1 ≤ W) (hA : A + 1 ≤ c₁ * W ^ E₀) (hZ : Zb ≤ c₂ * W ^ E₀) :
     Td + (Ti + Ts) ≤ (2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) + cd + ci) *
       W ^ (1 + E₀ * (K₁ + K₂) + dd + di) * P * (X + E) := by
-  have hWF1 : W ^ (E₀ * K₁) ≤ W ^ (E₀ * (K₁ + K₂)) :=
-    Nat.pow_le_pow_right hW (by rw [Nat.mul_add]; omega)
-  have hWF2 : W ^ (E₀ * K₂) ≤ W ^ (E₀ * (K₁ + K₂)) :=
-    Nat.pow_le_pow_right hW (by rw [Nat.mul_add]; omega)
   set F := E₀ * (K₁ + K₂)
   set S := W ^ (1 + F + dd + di)
-  set Y := X + E with hY
-  have hY1 : 1 ≤ Y := by omega
-  have hF1 : 1 ≤ W ^ F := Nat.one_le_pow _ _ (by omega)
+  set Y := X + E
   have hA' : K₁ * (A + 1) ^ K₁ ≤ K₁ * c₁ ^ K₁ * W ^ F :=
-    calc K₁ * (A + 1) ^ K₁ ≤ K₁ * (c₁ * W ^ E₀) ^ K₁ :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hA _)
-      _ = K₁ * c₁ ^ K₁ * W ^ (E₀ * K₁) := by rw [mul_pow, ← pow_mul, Nat.mul_assoc]
-      _ ≤ K₁ * c₁ ^ K₁ * W ^ F := Nat.mul_le_mul_left _ hWF1
-  have hZ' : K₂ * X * Zb ^ K₂ ≤ K₂ * c₂ ^ K₂ * X * W ^ F :=
-    calc K₂ * X * Zb ^ K₂ ≤ K₂ * X * (c₂ * W ^ E₀) ^ K₂ :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hZ _)
-      _ = K₂ * c₂ ^ K₂ * X * W ^ (E₀ * K₂) := by rw [mul_pow, ← pow_mul]; ring
-      _ ≤ K₂ * c₂ ^ K₂ * X * W ^ F := Nat.mul_le_mul_left _ hWF2
+    mul_pow_le_poly hW hA (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))
+  have hZ' : K₂ * Zb ^ K₂ ≤ K₂ * c₂ ^ K₂ * W ^ F :=
+    mul_pow_le_poly hW hZ (Nat.mul_le_mul_left _ (Nat.le_add_left _ _))
+  have hF1 : 1 ≤ W ^ F := Nat.one_le_pow _ _ hW
   have hin : K₁ * (A + 1) ^ K₁ + 2 * (K₂ * X * Zb ^ K₂ + E) ≤
-      (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * Y * W ^ F := by
-    have h1 : K₁ * c₁ ^ K₁ * W ^ F ≤ K₁ * c₁ ^ K₁ * W ^ F * Y := Nat.le_mul_of_pos_right _ hY1
-    have h2 : K₂ * c₂ ^ K₂ * X * W ^ F ≤ K₂ * c₂ ^ K₂ * Y * W ^ F :=
-      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by omega))
-    have h3 : E ≤ Y * W ^ F := (show E ≤ Y by omega).trans (Nat.le_mul_of_pos_right _ hF1)
-    have e : (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * Y * W ^ F =
-        K₁ * c₁ ^ K₁ * W ^ F * Y + 2 * (K₂ * c₂ ^ K₂ * Y * W ^ F) + 2 * (Y * W ^ F) := by ring
+      (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * W ^ F * Y := by
+    have h1 : K₁ * (A + 1) ^ K₁ ≤ K₁ * c₁ ^ K₁ * W ^ F * Y :=
+      hA'.trans (Nat.le_mul_of_pos_right _ (by omega))
+    have h2 : K₂ * X * Zb ^ K₂ ≤ K₂ * c₂ ^ K₂ * W ^ F * Y :=
+      calc K₂ * X * Zb ^ K₂ = X * (K₂ * Zb ^ K₂) := by ring
+        _ ≤ Y * (K₂ * c₂ ^ K₂ * W ^ F) := by gcongr; omega
+        _ = K₂ * c₂ ^ K₂ * W ^ F * Y := by ring
+    have h3 : E ≤ W ^ F * Y := (Nat.le_add_left E X).trans (Nat.le_mul_of_pos_left _ hF1)
+    have he : (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * W ^ F * Y =
+        K₁ * c₁ ^ K₁ * W ^ F * Y + 2 * (K₂ * c₂ ^ K₂ * W ^ F * Y) + 2 * (W ^ F * Y) := by ring
     omega
-  have hPk : P * (k + 1) + 1 ≤ 2 * P * W := by
-    have : P * (k + 1) ≤ P * W := Nat.mul_le_mul_left _ hk
-    have : 1 ≤ P * W := Nat.one_le_iff_ne_zero.mpr (by positivity)
-    rw [Nat.mul_assoc]; omega
   have hs' : Ts ≤ 2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * S * P * Y :=
-    calc Ts ≤ (2 * P * W) * ((K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * Y * W ^ F) :=
-          hs.trans (Nat.mul_le_mul hPk hin)
+    calc Ts ≤ (2 * P * W) * ((K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * W ^ F * Y) :=
+          hs.trans (Nat.mul_le_mul (by nlinarith) hin)
       _ = 2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * W ^ (1 + F) * P * Y := by
           rw [pow_add, pow_one]; ring
-      _ ≤ 2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * S * P * Y :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
-            (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega))))
-  have hPY : 1 ≤ P * Y := Nat.one_le_iff_ne_zero.mpr (by positivity)
+      _ ≤ _ := by
+          have : W ^ (1 + F) ≤ S := Nat.pow_le_pow_right hW (by omega)
+          gcongr
+  have hPY : 1 ≤ P * Y := Nat.mul_pos hP (by omega)
   have hd' : Td ≤ cd * S * P * Y :=
-    calc Td ≤ cd * S := hd.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
+    calc Td ≤ cd * S := hd.trans (by dsimp only [S]; gcongr; omega)
       _ ≤ cd * S * (P * Y) := Nat.le_mul_of_pos_right _ hPY
       _ = cd * S * P * Y := by ring
   have hi' : Ti ≤ ci * S * P * Y :=
-    calc Ti ≤ ci * S := hi.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
+    calc Ti ≤ ci * S := hi.trans (by dsimp only [S]; gcongr; omega)
       _ ≤ ci * S * (P * Y) := Nat.le_mul_of_pos_right _ hPY
       _ = ci * S * P * Y := by ring
-  have e : (2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) + cd + ci) * S * P * Y =
-      2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) * S * P * Y + cd * S * P * Y +
-        ci * S * P * Y := by
-    ring
+  simp only [add_mul]
   omega
 
 /-- The arithmetic of the space of a leaf. -/
-private theorem space_assemble {Sd Si Ss cd dd ci di W A Zb c₁ c₂ E₀ K₁ K₂ ES ES' : ℕ}
+private theorem space_assemble {Sd Si Ss cd dd ci di W A Zb c₁ c₂ E₀ K₁ K₂ ES : ℕ}
     (hW : 1 ≤ W) (hd : Sd ≤ cd * W ^ dd) (hi : Si ≤ ci * W ^ di)
-    (hs : Ss ≤ K₁ * (A + 1) ^ K₁ + ES') (hA : A + 1 ≤ c₁ * W ^ E₀)
-    (hES : ES' = K₂ * Zb ^ K₂ + ES) (hESW : ES ≤ W) (hZ : Zb ≤ c₂ * W ^ E₀) :
+    (hs : Ss ≤ K₁ * (A + 1) ^ K₁ + (K₂ * Zb ^ K₂ + ES)) (hA : A + 1 ≤ c₁ * W ^ E₀)
+    (hESW : ES ≤ W) (hZ : Zb ≤ c₂ * W ^ E₀) :
     Sd + (Si + Ss) ≤ (K₁ * c₁ ^ K₁ + K₂ * c₂ ^ K₂ + cd + ci + 1) *
       W ^ (1 + E₀ * (K₁ + K₂) + dd + di) := by
-  have hWF1 : W ^ (E₀ * K₁) ≤ W ^ (1 + E₀ * (K₁ + K₂) + dd + di) :=
-    Nat.pow_le_pow_right hW (by rw [Nat.mul_add]; omega)
-  have hWF2 : W ^ (E₀ * K₂) ≤ W ^ (1 + E₀ * (K₁ + K₂) + dd + di) :=
-    Nat.pow_le_pow_right hW (by rw [Nat.mul_add]; omega)
-  set F := E₀ * (K₁ + K₂)
-  set S := W ^ (1 + F + dd + di)
+  set S := W ^ (1 + E₀ * (K₁ + K₂) + dd + di)
   have hA' : K₁ * (A + 1) ^ K₁ ≤ K₁ * c₁ ^ K₁ * S :=
-    calc K₁ * (A + 1) ^ K₁ ≤ K₁ * (c₁ * W ^ E₀) ^ K₁ :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hA _)
-      _ = K₁ * c₁ ^ K₁ * W ^ (E₀ * K₁) := by rw [mul_pow, ← pow_mul, Nat.mul_assoc]
-      _ ≤ K₁ * c₁ ^ K₁ * S := Nat.mul_le_mul_left _ hWF1
+    mul_pow_le_poly hW hA (by rw [Nat.mul_add]; omega)
   have hZ' : K₂ * Zb ^ K₂ ≤ K₂ * c₂ ^ K₂ * S :=
-    calc K₂ * Zb ^ K₂ ≤ K₂ * (c₂ * W ^ E₀) ^ K₂ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hZ _)
-      _ = K₂ * c₂ ^ K₂ * W ^ (E₀ * K₂) := by rw [mul_pow, ← pow_mul, Nat.mul_assoc]
-      _ ≤ K₂ * c₂ ^ K₂ * S := Nat.mul_le_mul_left _ hWF2
-  have hWS : ES ≤ S :=
-    hESW.trans ((pow_one W).symm.le.trans (Nat.pow_le_pow_right hW (by omega)))
-  have hd' : Sd ≤ cd * S := hd.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
-  have hi' : Si ≤ ci * S := hi.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
-  have e : (K₁ * c₁ ^ K₁ + K₂ * c₂ ^ K₂ + cd + ci + 1) * S =
-      K₁ * c₁ ^ K₁ * S + K₂ * c₂ ^ K₂ * S + cd * S + ci * S + S := by ring
+    mul_pow_le_poly hW hZ (by rw [Nat.mul_add]; omega)
+  have hWS : ES ≤ S := hESW.trans (Nat.le_self_pow (by omega) W)
+  have hd' : Sd ≤ cd * S := hd.trans (by dsimp only [S]; gcongr; omega)
+  have hi' : Si ≤ ci * S := hi.trans (by dsimp only [S]; gcongr; omega)
+  simp only [add_mul, one_mul]
   omega
 
 variable {encT : T ↪ List Bool} {ev : T → List Bool → List ℕ}
@@ -302,10 +255,10 @@ theorem leafCertificate_le
   obtain ⟨cl, dl, hl⟩ := (leafInput_polyTime encT).polyBounded_length.exists_le
   obtain ⟨cp, dp, hp⟩ := PacketCtx.p_polyTime.polyBounded_length.exists_le
   obtain ⟨cf, df, hf⟩ := PacketCtx.fl_polyTime.polyBounded_length.exists_le
-  -- The constants.
-  obtain ⟨e, he⟩ : ∃ e, e = 2 + df + dp := ⟨_, rfl⟩
-  obtain ⟨cR, hcR⟩ : ∃ cR, cR = 5 + cf * (2 * cp + 3) + cE := ⟨_, rfl⟩
-  obtain ⟨E₀, hE₀⟩ : ∃ E₀, E₀ = dl + e := ⟨_, rfl⟩
+  let e := 2 + df + dp
+  let cRv := 5 + cf * (2 * cp + 3)
+  let cR := cRv + cE
+  let E₀ := dl + e
   obtain ⟨c₁, hc₁⟩ : ∃ c₁, c₁ = cl + 2 * cR + 1 := ⟨_, rfl⟩
   obtain ⟨c₂, hc₂⟩ : ∃ c₂, c₂ = 3 + cR := ⟨_, rfl⟩
   obtain ⟨G, hG⟩ : ∃ G, G = 2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) + cd + ci +
@@ -314,56 +267,37 @@ theorem leafCertificate_le
   refine ⟨G + Dg, fun mk x R Λ E ES hRΛ hroot => ?_⟩
   obtain ⟨n, hn⟩ : ∃ n, n = (encCall encT x).length := ⟨_, rfl⟩
   obtain ⟨W, hW⟩ : ∃ W, W = n + R + ES + 1 := ⟨_, rfl⟩
-  rw [← hn, show n + R + ES + 1 = W from hW.symm]
+  rw [← hn, ← hW]
   have hW1 : 1 ≤ W := by omega
   have hnW : n + 1 ≤ W := by omega
-  -- The precision and the modulus of the call.
   have hpfl := scale_add_prec_add_length_fl_le encT x
   rw [← hn] at hpfl
-  -- Every vertex and bit list on its ports is at most `3 n + 1` long.
-  have hq (v : List ℕ × VertexDesc T) (hv : v ∈ x.net.vertices) (bs : List Bool)
-      (hbs : bs.length = v.1.length) :
-      (encProd (VertexDesc.enc encT) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
-    have h1 := length_vertex_le encT hv
-    have h2 := length_le_length_encList encNat v.1
-    rw [length_encProd] at h1 ⊢
-    change 2 * (VertexDesc.enc encT v.2).length + 1 + bs.length ≤ 3 * n + 1
-    omega
-  -- The reduced coefficient lists, and the outputs of the roots.
   obtain ⟨Rv, hRv⟩ : ∃ Rv, Rv = n * (2 * n + 3) +
       cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) := ⟨_, rfl⟩
   obtain ⟨Ev, hEv⟩ : ∃ Ev, Ev = Rv + cE * (ES + 1) := ⟨_, rfl⟩
   have hred : ∀ y, SumOps.galois.Reduced (x.prec, x.fl) y → (encList encNat y).length ≤ Rv := by
     intro y hy
     have h := SumOps.length_encList_le_of_galois_reduced hy
-    simp only at h
-    have : x.fl.length * (2 * x.prec + 3) ≤ n * (2 * n + 3) :=
-      Nat.mul_le_mul (by omega) (by omega)
+    dsimp only at h
+    have : x.fl.length * (2 * x.prec + 3) ≤ n * (2 * n + 3) := by gcongr <;> omega
     omega
   have hpacket (v : List ℕ × VertexDesc T) (hv : v ∈ x.net.vertices) (d : PacketDesc)
       (hd : v.2 = .inr d) :
       ∀ y, SumOps.galois.Reduced (d.ctx.p, d.ctx.fl) y → (encList encNat y).length ≤ Rv := by
     intro y hy
     have h := SumOps.length_encList_le_of_galois_reduced hy
-    simp only at h
+    dsimp only at h
     have h1 := length_vertex_le encT hv
-    rw [length_encProd, hd, length_encSum, Sum.elim_inr] at h1
-    have h2 : (PacketCtx.enc d.ctx).length ≤ n := by
-      have : (PacketCtx.enc d.ctx).length ≤ (encPacketDesc d).length := by
-        enc_len [encPacketDesc_apply, encPacketDescFields]
-      omega
-    have hpd : d.ctx.p ≤ cp * (n + 1) ^ dp := by
-      have := hp d.ctx
-      rw [encUnary_apply, List.length_replicate] at this
-      exact this.trans (mul_pow_le_of_le (by omega))
+    rw [← hn, length_encProd, hd, length_encSum, Sum.elim_inr] at h1
+    have h2 : (PacketCtx.enc d.ctx).length ≤ (encPacketDesc d).length := by
+      enc_len [encPacketDesc_apply, encPacketDescFields]
+    have hpd : d.ctx.p ≤ cp * (n + 1) ^ dp :=
+      (by simpa [encUnary_apply] using hp d.ctx : d.ctx.p ≤ _).trans (by gcongr; omega)
     have hfd : d.ctx.fl.length ≤ cf * (n + 1) ^ df :=
-      (length_le_length_encList encNat d.ctx.fl).trans
-        ((hf d.ctx).trans (mul_pow_le_of_le (by omega)))
+      (length_le_length_encList encNat d.ctx.fl).trans ((hf d.ctx).trans (by gcongr; omega))
     have : d.ctx.fl.length * (2 * d.ctx.p + 3) ≤
-        cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) :=
-      Nat.mul_le_mul hfd (by omega)
+        cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) := by gcongr
     omega
-  -- The entries.
   obtain ⟨Zb, hZb⟩ : ∃ Zb, Zb = 3 * n + R + Rv + 3 := ⟨_, rfl⟩
   have hentry : ∀ v ∈ ((x.prec, x.fl), x.net).2.vertices, ∀ bs : List Bool,
       bs.length = v.1.length →
@@ -371,82 +305,69 @@ theorem leafCertificate_le
         (VertexDesc.entryCertificate ce).space (v.2, bs) ≤ K₂ * Zb ^ K₂ + ES ∧
         (encList encNat (VertexDesc.entry ev v.2 bs)).length ≤ Ev := by
     intro v hv bs hbs
-    have hlen := hq v hv bs hbs
+    have hlen : (encProd (VertexDesc.enc encT) encBits (v.2, bs)).length ≤ 3 * n + 1 := by
+      have h1 := length_vertex_le encT hv
+      have h2 := length_le_length_encList encNat v.1
+      rw [← hn, length_encProd] at h1
+      rw [length_encProd]
+      change 2 * (VertexDesc.enc encT v.2).length + 1 + bs.length ≤ 3 * n + 1
+      omega
     obtain ⟨hmodes, hrows⟩ := hRΛ v hv
-    have hrows := hrows bs hbs
-    have hRLE : v.2.ReducedLE Rv := by
-      rcases hd : v.2 with t | d
-      · trivial
-      · exact hpacket v hv d hd
-    obtain ⟨hT, hS⟩ := hK₂ (v.2, bs) Rv E ES hRLE fun t ht => hroot v hv t ht bs hbs
+    obtain ⟨hT, hS⟩ := hK₂ (v.2, bs) Rv E ES
+      (match hd : v.2 with | .inl _ => trivial | .inr d => hpacket v hv d hd)
+      fun t ht => hroot v hv t ht bs hbs
     dsimp only at hT hS
     have hZ : (encProd (VertexDesc.enc encT) encBits (v.2, bs)).length + v.2.modes + Rv + 2 ≤
-        Zb := by
-      omega
-    refine ⟨hT.trans (Nat.add_le_add_right ?_ _),
+        Zb := by omega
+    have hpowm : (v.2.modes + 2) ^ v.2.rowPorts bs ≤ (R + 2) ^ Λ :=
+      (Nat.pow_le_pow_left (by omega) _).trans (Nat.pow_le_pow_right (by omega) (hrows bs hbs))
+    refine ⟨hT.trans (Nat.add_le_add_right
+        (Nat.mul_le_mul (Nat.mul_le_mul_left _ hpowm) (Nat.pow_le_pow_left hZ _)) _),
       hS.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hZ _)) _), ?_⟩
-    · refine Nat.mul_le_mul (Nat.mul_le_mul_left _ ?_) (Nat.pow_le_pow_left hZ _)
-      exact (Nat.pow_le_pow_left (by omega) _).trans (Nat.pow_le_pow_right (by omega) hrows)
-    · rcases hd : v.2 with t | d
-      · have h1 : (encList encNat (ev t bs)).length ≤ cE * (ce.space (t, bs) + 1) := hcE (t, bs)
-        have h2 : cE * (ce.space (t, bs) + 1) ≤ cE * (ES + 1) :=
-          Nat.mul_le_mul_left _ (by have := (hroot v hv t hd bs hbs).2; omega)
-        simp only [VertexDesc.entry_inl]
-        omega
-      · have := hpacket v hv d hd _ (VertexDesc.reduced_entry_inr ev d bs)
-        omega
+    rcases hd : v.2 with t | d
+    · have h1 := hcE (t, bs)
+      dsimp only at h1
+      have h2 : cE * (ce.space (t, bs) + 1) ≤ cE * (ES + 1) :=
+        Nat.mul_le_mul_left _ (by have := (hroot v hv t hd bs hbs).2; omega)
+      simp only [VertexDesc.entry_inl]
+      omega
+    · have := hpacket v hv d hd _ (VertexDesc.reduced_entry_inr ev d bs)
+      omega
   obtain ⟨hsT, hsS⟩ := hK₁ ((x.prec, x.fl), x.net) (K₂ * (R + 2) ^ Λ * Zb ^ K₂ + E)
     (K₂ * Zb ^ K₂ + ES) Ev Rv hentry hred
-  -- Polynomial pieces against `W`.
+  clear hK₁ hK₂ hD hI hentry hred hpacket hRΛ hroot
+  have hscale {c d y : ℕ} (hy : y ≤ c * ((encCall encT x).length + 1) ^ d) : y ≤ c * W ^ d :=
+    hy.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
   have hk : x.net.vertices.length + 1 ≤ W := by have := length_vertices_le encT x; omega
-  have hRvW : Rv ≤ (cR - cE) * W ^ e := by
-    have h := rv_le (cf := cf) (df := df) (cp := cp) (dp := dp) hnW
-    rw [hRv, he]
-    refine h.trans (Nat.mul_le_mul_right _ ?_)
-    omega
-  have hWE : W ^ e ≤ W ^ E₀ := Nat.pow_le_pow_right hW1 (by omega)
-  have hW1E : W ≤ W ^ E₀ :=
-    (pow_one W).symm.le.trans (Nat.pow_le_pow_right hW1 (by omega))
+  have hW_E₀ : W ≤ W ^ E₀ := Nat.le_self_pow (by omega) W
+  have hRvW : Rv ≤ cRv * W ^ E₀ := by
+    rw [hRv]
+    exact (rv_le hnW).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega)))
   have hEvW : Ev ≤ cR * W ^ E₀ := by
-    have h1 : Rv ≤ (cR - cE) * W ^ E₀ := hRvW.trans (Nat.mul_le_mul_left _ hWE)
-    have h2 : cE * (ES + 1) ≤ cE * W ^ E₀ := Nat.mul_le_mul_left _ (by omega)
-    have e : cR * W ^ E₀ = (cR - cE) * W ^ E₀ + cE * W ^ E₀ := by
-      rw [← Nat.add_mul, Nat.sub_add_cancel (by omega)]
+    have : cE * (ES + 1) ≤ cE * W ^ E₀ := Nat.mul_le_mul_left _ (by omega)
+    dsimp only [cR]
+    rw [add_mul]
     omega
   have hA1 : (DescribedNetwork.encInput (encProd encUnary (encList encNat))
       (VertexDesc.enc encT) ((x.prec, x.fl), x.net)).length + Ev + Rv + 1 ≤ c₁ * W ^ E₀ := by
     have h1 : (DescribedNetwork.encInput (encProd encUnary (encList encNat))
-        (VertexDesc.enc encT) ((x.prec, x.fl), x.net)).length ≤ cl * W ^ dl :=
-      (hl x).trans (by rw [← hn]; exact mul_pow_le_of_le hnW)
-    have h2 : Rv ≤ Ev := by omega
-    have h3 := sum_le_of_le hW1 h1 (by omega) hEvW
-    rw [hc₁]
+        (VertexDesc.enc encT) ((x.prec, x.fl), x.net)).length ≤ cl * W ^ E₀ :=
+      (hscale (hl x)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega)))
+    rw [hc₁, add_mul, add_mul, one_mul, mul_assoc]
     omega
   have hZW : Zb ≤ c₂ * W ^ E₀ := by
-    rw [hc₂, hZb]
-    have h1 : Rv ≤ cR * W ^ E₀ := by
-      have := hRvW.trans (Nat.mul_le_mul_left _ hWE)
-      exact this.trans (Nat.mul_le_mul_right _ (Nat.sub_le _ _))
-    exact zb_le hW1 (by omega) h1 (by omega)
-  have hnW' : (encCall encT x).length + 1 ≤ W := by omega
-  have hdt' := (hdt x).trans (mul_pow_le_of_le (c := cd) (d := dd) hnW')
-  have hit' := (hit x).trans (mul_pow_le_of_le (c := ci) (d := di) hnW')
-  have hds' := (hds x).trans (mul_pow_le_of_le (c := cd') (d := dd') hnW')
-  have his' := (his x).trans (mul_pow_le_of_le (c := ci') (d := di') hnW')
-  have hP : 1 ≤ 2 ^ x.edges := Nat.one_le_two_pow
-  have hX : 1 ≤ (R + 2) ^ Λ := Nat.one_le_pow _ _ (by omega)
+    have h1 : Rv ≤ cR * W ^ E₀ := hRvW.trans (Nat.mul_le_mul_right _ (by omega))
+    rw [hc₂, add_mul]
+    omega
   refine ⟨?_, ?_⟩
   · rw [leafCertificate_time]
-    refine (time_assemble hW1 hP hX hdt' hit' hsT hk (by omega) hZW).trans ?_
-    have hpow : W ^ (1 + E₀ * (K₁ + K₂) + dd + di) ≤ W ^ (G + Dg) :=
-      Nat.pow_le_pow_right hW1 (by omega)
-    calc _ = (2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) + cd + ci) *
-          W ^ (1 + E₀ * (K₁ + K₂) + dd + di) * (2 ^ x.edges * ((R + 2) ^ Λ + E)) := by ring
-      _ ≤ (G + Dg) * W ^ (G + Dg) * (2 ^ x.edges * ((R + 2) ^ Λ + E)) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul (by omega) hpow)
-      _ = _ := by ring
+    refine (time_assemble hW1 Nat.one_le_two_pow (Nat.one_le_pow _ _ (by omega))
+      (hscale (hdt x)) (hscale (hit x)) hsT hk (by omega) hZW).trans ?_
+    exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
+      (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right hW1 (by omega))))
   · rw [leafCertificate_space]
-    refine (space_assemble hW1 hds' his' hsS (by omega) rfl (by omega) hZW).trans ?_
+    refine (space_assemble hW1 (hscale (hds x)) (hscale (his x))
+      hsS (by omega) (by omega) hZW).trans ?_
     exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right hW1 (by omega))
 
 /-! ### The shape of the packets -/
@@ -467,9 +388,8 @@ and at most `2 ^ (⌊log₂ s⌋ / 32768)` row ports (`modes_le_of_packetShape`,
 theorem packetShape_of_net_eq_rootNet {x : Call T} {G : DescribedNetwork T}
     (h : x.net = rootNet G) : PacketShape x := by
   intro v hv d hd
-  rw [h] at hv
-  simp only [rootNet, List.mem_map] at hv
-  obtain ⟨w, -, rfl⟩ := hv
+  simp only [h, rootNet, List.mem_map] at hv
+  obtain ⟨_, -, rfl⟩ := hv
   cases hd
 
 /-- **The root has no packets.** -/
@@ -483,31 +403,26 @@ as its number of exponents per tile, and the slots of the packing, distinct with
 theorem packetShape_child {x : Call T} (hx : WF x) (ha : active x = true) (hs : PacketShape x)
     {c : State} (hc : c ∈ children x) : PacketShape (child x nativeMk c) := by
   rcases c with ⟨j, i, β, g⟩
-  -- The builder at a cursor state of a well-formed active call: the uncapped native child.
-  have hmk : (nativeMk x ⟨j, i, β, g⟩).2 = nativeChild x.fl (slots x) (level x ((nodes x).getD j 0))
-      (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows
-      x.net (nativeParentPacking x.rows (slots x) x.net) β g := by
-    rw [nativeMk_eq hx ha hc]
-  obtain ⟨-, hD⟩ := hx
+  have hD := hx.2
   obtain ⟨hj, -, hg⟩ := lt_of_mem_children hc
   have ha' := ha
   simp only [active, decide_eq_true_eq] at ha'
   obtain ⟨-, -, -, hua, -, -, -⟩ := ha'
   have hkmem : (nodes x).getD j 0 ∈ nodes x := by
-    rw [List.getD_eq_getElem _ _ hj]; exact List.getElem_mem hj
+    rw [List.getD_eq_getElem _ _ hj]
+    exact List.getElem_mem hj
   obtain ⟨hk, -, hq⟩ := mem_nodes.mp hkmem
   have hia : level x ((nodes x).getD j 0) < slots x := by
     rw [level_eq hk]
     exact padicValInt_lt_of_taperMult_pos (by rwa [← mult_eq _ _ hk]) hua
   have hp : x.prec ≤ nodePrec x j := by unfold nodePrec nodePrecision; omega
   intro v hv d hd
-  have hv' : v ∈ (nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
-      (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows x.net
-      (nativeParentPacking x.rows (slots x) x.net) β (⟨g, hg⟩ : Fin 64)).vertices := by
-    change v ∈ (nativeMk x ⟨j, i, β, g⟩).2.vertices at hv
-    rwa [hmk] at hv
-  rcases NativeChild.desc_of_mem_nativeChild hD (pow_slots_le_edges_of_active ha) hia _ _ _ _ _
-      hv' with ⟨w, hw, hvw⟩ | ⟨q, tags, hvq, hslot, hnodup⟩
+  have hmk := congrArg Prod.snd (nativeMk_eq hx ha hc)
+  dsimp only at hmk
+  change v ∈ (nativeMk x ⟨j, i, β, g⟩).2.vertices at hv
+  rw [hmk] at hv
+  rcases NativeChild.desc_of_mem_nativeChild hD (pow_slots_le_edges_of_active ha) hia _ _ _ _
+      ⟨g, hg⟩ hv with ⟨w, hw, hvw⟩ | ⟨q, tags, hvq, hslot, hnodup⟩
   · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hs w hw d (hvw ▸ hd)
     exact ⟨h1, h2, h3, h4.trans hp, h5, h6⟩
   · cases hvq ▸ hd
@@ -518,10 +433,8 @@ theorem packetShape_child {x : Call T} (hx : WF x) (ha : active x = true) (hs : 
 theorem two_pow_log_div_le (s : ℕ) : 2 ^ (Nat.log 2 s / 32768) ≤ s + 1 := by
   rcases Nat.eq_zero_or_pos s with rfl | hs
   · simp
-  · calc 2 ^ (Nat.log 2 s / 32768) ≤ 2 ^ Nat.log 2 s :=
-          Nat.pow_le_pow_right (by norm_num) (Nat.div_le_self _ _)
-      _ ≤ s := Nat.pow_log_le_self 2 hs.ne'
-      _ ≤ s + 1 := Nat.le_succ s
+  · exact ((Nat.pow_le_pow_right two_pos (Nat.div_le_self _ _)).trans
+      (Nat.pow_log_le_self 2 hs.ne')).trans (Nat.le_succ s)
 
 /-- **The target modes of a call with the packet shape**: at most `2 ^ (⌊log₂ s⌋ / 32768) p`. -/
 theorem modes_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List ℕ × VertexDesc T}
@@ -529,13 +442,13 @@ theorem modes_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List ℕ 
   rcases hd : v.2 with t | d
   · simp [VertexDesc.modes]
   · obtain ⟨h1, h2, h3, h4, -, -⟩ := hs v hv d hd
-    simp only [VertexDesc.modes, targetModes]
+    dsimp only [VertexDesc.modes, targetModes]
     calc ((List.range (d.ctx.tiles * d.ctx.nb)).filter _).length
         ≤ (List.range (d.ctx.tiles * d.ctx.nb)).length := List.length_filter_le _ _
-      _ = d.ctx.tiles * d.ctx.nb := List.length_range
+      _ = 2 ^ (d.ctx.i + 1) * d.ctx.nb := by rw [List.length_range, h3]
       _ ≤ 2 ^ (Nat.log 2 x.scale / 32768) * x.prec := by
-          rw [h3]
-          exact Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) (by omega)) h4
+          gcongr
+          omega
 
 /-- **The row ports of a call with the packet shape**: at most `2 ^ (⌊log₂ s⌋ / 32768)`, since
 the slots of the row ports of a packet are distinct and below `2 ^ a`. -/
@@ -552,7 +465,7 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
         obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
         exact Finset.mem_range.mpr (h5 z (List.mem_filter.mp hz).1)
     rw [Finset.card_range, List.length_map] at hcard
-    exact hcard.trans (Nat.pow_le_pow_right (by norm_num) h2)
+    exact hcard.trans (by gcongr)
 
 /-- **The cost of a leaf with the packet shape.** For a native certificate `ce` of the entry
 procedure of the roots, there is `K` such that, on a call of encoded length `n` with `M` edges,
@@ -584,10 +497,10 @@ theorem leafCertificate_le_of_packetShape
     nlinarith only [this, hN]
   have hpow : K * ((encCall encT x).length + 2 ^ (Nat.log 2 x.scale / 32768) * x.prec + ES +
       1) ^ K ≤ 2 * K * (N + 1) ^ (2 * K) :=
-    calc _ ≤ K * ((N + 1) ^ 2) ^ K := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hR _)
+    calc _ ≤ K * ((N + 1) ^ 2) ^ K := by gcongr
       _ = K * (N + 1) ^ (2 * K) := by rw [← pow_mul]
       _ ≤ 2 * K * (N + 1) ^ (2 * K) := Nat.mul_le_mul_right _ (by omega)
-  exact ⟨hT.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hpow)), hS.trans hpow⟩
+  exact ⟨hT.trans (by gcongr), hS.trans hpow⟩
 
 /-- **The cost of a leaf over tables with the packet shape.** The entry procedure of tables is
 polynomial, so there is `K` such that, on a call over tables of encoded length `n` with `M` edges,
@@ -605,64 +518,49 @@ theorem leafCertificate_tableEntry_le_of_packetShape : ∃ K : ℕ,
   obtain ⟨K, hK⟩ := leafCertificate_le_of_packetShape tableEntryCertificate
   obtain ⟨ct, dt, ht⟩ := tableEntryCertificate_isPolynomial.1.exists_le
   obtain ⟨cs, ds, hs⟩ := tableEntryCertificate_isPolynomial.2.exists_le
-  obtain ⟨c₁, hc₁⟩ : ∃ c₁, c₁ = 1 + cs * 3 ^ ds := ⟨_, rfl⟩
-  obtain ⟨c₂, hc₂⟩ : ∃ c₂, c₂ = 1 + ct * 3 ^ dt := ⟨_, rfl⟩
+  let c₁ := 1 + cs * 3 ^ ds
+  let c₂ := 1 + ct * 3 ^ dt
   refine ⟨K * c₁ ^ K * c₂ + (ds + 1) * K + dt, fun mk x hshape => ?_⟩
-  obtain ⟨n, hn⟩ : ∃ n, n = (encCall (encList encNat) x).length := ⟨_, rfl⟩
-  rw [← hn]
-  -- A root and the bits on its ports are at most `3 n` long.
+  set n := (encCall (encList encNat) x).length
   have hlen : ∀ v ∈ x.net.vertices, ∀ t, v.2 = .inl t → ∀ bs : List Bool,
       bs.length = v.1.length →
         (encProd (encList encNat) encBits (t, bs)).length + 1 ≤ 3 * (n + 1) := by
     intro v hv t hvt bs hbs
     have h1 := length_vertex_le (encList encNat) hv
     have h2 := length_le_length_encList encNat v.1
-    rw [← hn, length_encProd, hvt, length_encSum] at h1
+    rw [length_encProd, hvt, length_encSum, Sum.elim_inl] at h1
     rw [length_encProd]
     change 2 * (encList encNat t).length + 1 + bs.length + 1 ≤ 3 * (n + 1)
-    simp only [Sum.elim_inl] at h1
     omega
-  have hpow3 {c d : ℕ} : c * (3 * (n + 1)) ^ d = c * 3 ^ d * (n + 1) ^ d := by
-    rw [mul_pow]; ring
   obtain ⟨hT, hS⟩ := hK mk x (ct * 3 ^ dt * (n + 1) ^ dt) (cs * 3 ^ ds * (n + 1) ^ ds) hshape
-    fun v hv t hvt bs hbs => ⟨(ht (t, bs)).trans (by
-      rw [← hpow3]; exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hlen v hv t hvt bs hbs) _)),
-      (hs (t, bs)).trans (by
-      rw [← hpow3]; exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hlen v hv t hvt bs hbs) _))⟩
-  rw [← hn] at hT hS
+    fun v hv t hvt bs hbs =>
+      ⟨(ht (t, bs)).trans (by rw [mul_assoc, ← mul_pow]; gcongr; exact hlen v hv t hvt bs hbs),
+       (hs (t, bs)).trans (by rw [mul_assoc, ← mul_pow]; gcongr; exact hlen v hv t hvt bs hbs)⟩
   set A := 2 ^ (Nat.log 2 x.scale / 32768)
   set X := (A * x.prec + 2) ^ A
-  set B := n + 1 with hB
+  set B := n + 1
   have hB1 : 1 ≤ B := by omega
-  have hX1 : 1 ≤ X := Nat.one_le_pow _ _ (by omega)
-  -- `n + ES + 1 ≤ c₁ B ^ (ds + 1)` and `X + E ≤ c₂ B ^ dt X`.
   have hW : n + cs * 3 ^ ds * B ^ ds + 1 ≤ c₁ * B ^ (ds + 1) := by
-    have h1 : B ≤ B ^ (ds + 1) := (pow_one B).symm.le.trans (Nat.pow_le_pow_right hB1 (by omega))
-    have h2 : cs * 3 ^ ds * B ^ ds ≤ cs * 3 ^ ds * B ^ (ds + 1) :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB1 (by omega))
-    rw [hc₁, add_mul, one_mul]
+    have h1 : B ≤ B ^ (ds + 1) := Nat.le_self_pow (by omega) B
+    have h2 : cs * 3 ^ ds * B ^ ds ≤ cs * 3 ^ ds * B ^ (ds + 1) := by gcongr; omega
+    simp only [c₁, add_mul, one_mul]
     omega
   have hXE : X + ct * 3 ^ dt * B ^ dt ≤ c₂ * B ^ dt * X := by
-    have h1 : 1 ≤ B ^ dt := Nat.one_le_pow _ _ (by omega)
-    have h2 : ct * 3 ^ dt * B ^ dt ≤ ct * 3 ^ dt * B ^ dt * X := Nat.le_mul_of_pos_right _ hX1
-    have h3 : X ≤ B ^ dt * X := Nat.le_mul_of_pos_left _ h1
-    have e : c₂ * B ^ dt * X = B ^ dt * X + ct * 3 ^ dt * B ^ dt * X := by rw [hc₂]; ring
+    have h1 : 1 ≤ B ^ dt := Nat.one_le_pow _ _ hB1
+    have h2 : 1 ≤ X := Nat.one_le_pow _ _ (by omega)
+    have : ct * 3 ^ dt * B ^ dt ≤ ct * 3 ^ dt * B ^ dt * X := Nat.le_mul_of_pos_right _ h2
+    have : X ≤ B ^ dt * X := Nat.le_mul_of_pos_left _ h1
+    have he : c₂ * B ^ dt * X = B ^ dt * X + ct * 3 ^ dt * B ^ dt * X := by dsimp [c₂]; ring
     omega
-  have hWK : K * (n + cs * 3 ^ ds * B ^ ds + 1) ^ K ≤ K * c₁ ^ K * B ^ ((ds + 1) * K) := by
-    calc _ ≤ K * (c₁ * B ^ (ds + 1)) ^ K := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hW _)
-      _ = K * c₁ ^ K * B ^ ((ds + 1) * K) := by rw [mul_pow, ← pow_mul]; ring
+  have hWK : K * (n + cs * 3 ^ ds * B ^ ds + 1) ^ K ≤ K * c₁ ^ K * B ^ ((ds + 1) * K) :=
+    mul_pow_le_poly hB1 hW le_rfl
   set K' := K * c₁ ^ K * c₂ + (ds + 1) * K + dt
-  have hc₂1 : 1 ≤ c₂ := by omega
-  refine ⟨hT.trans ?_, hS.trans ?_⟩
-  · calc _ ≤ K * c₁ ^ K * B ^ ((ds + 1) * K) * 2 ^ x.edges * (c₂ * B ^ dt * X) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_right _ hWK) hXE
-      _ = K * c₁ ^ K * c₂ * B ^ ((ds + 1) * K + dt) * 2 ^ x.edges * X := by rw [pow_add]; ring
-      _ ≤ K' * B ^ K' * 2 ^ x.edges * X :=
-          by gcongr <;> omega
-  · calc _ ≤ K * c₁ ^ K * B ^ ((ds + 1) * K) := hWK
-      _ ≤ K' * B ^ K' := Nat.mul_le_mul
-          ((Nat.le_mul_of_pos_right _ hc₂1).trans (by omega))
-          (Nat.pow_le_pow_right hB1 (by omega))
+  refine ⟨hT.trans ?_, hS.trans (hWK.trans (by
+    have : K * c₁ ^ K ≤ K * c₁ ^ K * c₂ := Nat.le_mul_of_pos_right _ (by omega)
+    gcongr <;> omega))⟩
+  calc _ ≤ K * c₁ ^ K * B ^ ((ds + 1) * K) * 2 ^ x.edges * (c₂ * B ^ dt * X) := by gcongr
+    _ = K * c₁ ^ K * c₂ * B ^ ((ds + 1) * K + dt) * 2 ^ x.edges * X := by rw [pow_add]; ring
+    _ ≤ K' * B ^ K' * 2 ^ x.edges * X := by gcongr <;> omega
 
 /-! ### The leaf bound of the analysis -/
 
@@ -670,9 +568,9 @@ theorem leafCertificate_tableEntry_le_of_packetShape : ∃ K : ℕ,
 private theorem succ_sq_le_two_pow (μ : ℕ) : (μ + 1) ^ 2 ≤ 16 * 2 ^ (μ / 2) := by
   have hk : μ / 4 + 1 ≤ 2 ^ (μ / 4) := Nat.lt_two_pow_self
   have h1 : μ + 1 ≤ 4 * 2 ^ (μ / 4) := by omega
-  calc (μ + 1) ^ 2 ≤ (4 * 2 ^ (μ / 4)) ^ 2 := Nat.pow_le_pow_left h1 2
+  calc (μ + 1) ^ 2 ≤ (4 * 2 ^ (μ / 4)) ^ 2 := by gcongr
     _ = 16 * 2 ^ (2 * (μ / 4)) := by rw [mul_pow, ← pow_mul, mul_comm (μ / 4)]; norm_num
-    _ ≤ 16 * 2 ^ (μ / 2) := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (by omega))
+    _ ≤ 16 * 2 ^ (μ / 2) := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by omega))
 
 /-- **The packet factor is subexponential.** For `s ≤ m ≤ C s` and `p ≤ m ^ c`, with
 `A = 2 ^ (⌊log₂ m⌋ / 32768)`, `(A p + 2) ^ A ≤ 2 ^ (K s / √⌊log₂ s⌋)` for a constant `K` depending
@@ -680,41 +578,36 @@ only on `C` and `c`: `A ≤ 2 ^ O(1) s ^ (1 / 32768)`, against `s / √⌊log₂
 theorem exists_packetFactor_le (C c : ℕ) : ∃ K : ℕ, ∀ s m p : ℕ, 2 ≤ s → s ≤ m → m ≤ C * s →
     p ≤ m ^ c → (2 ^ (Nat.log 2 m / 32768) * p + 2) ^ 2 ^ (Nat.log 2 m / 32768) ≤
       2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) := by
-  obtain ⟨c₀, hc₀⟩ : ∃ c₀, c₀ = Nat.log 2 C + 1 := ⟨_, rfl⟩
+  let c₀ := Nat.log 2 C + 1
   refine ⟨16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀, fun s m p hs hsm hmC hp => ?_⟩
-  set μ := Nat.log 2 s with hμ
-  set lam := Nat.log 2 m with hlam
-  set A := 2 ^ (lam / 32768) with hA
+  set μ := Nat.log 2 s
+  set lam := Nat.log 2 m
+  set A := 2 ^ (lam / 32768)
   have hm2 : 2 ≤ m := hs.trans hsm
   have hS1 : 1 ≤ Nat.sqrt μ := Nat.one_le_sqrt_log_two hs
-  -- `A ≤ m` and `m < 2 ^ (λ + 1)`.
-  have hAm : A ≤ m := (Nat.pow_le_pow_right (by norm_num) (Nat.div_le_self _ _)).trans
+  have hAm : A ≤ m := (Nat.pow_le_pow_right two_pos (Nat.div_le_self _ _)).trans
     (Nat.pow_log_le_self 2 (by omega))
-  have hmlam : m < 2 ^ (lam + 1) := Nat.lt_pow_succ_log_self (by norm_num) m
-  -- `λ ≤ c₀ + μ`.
+  have hmlam : m < 2 ^ (lam + 1) := Nat.lt_pow_succ_log_self one_lt_two m
   have hlamμ : lam ≤ c₀ + μ := by
-    have hC : C < 2 ^ c₀ := hc₀ ▸ Nat.lt_pow_succ_log_self (by norm_num) C
-    have hs' : s < 2 ^ (μ + 1) := Nat.lt_pow_succ_log_self (by norm_num) s
-    have : m < 2 ^ (c₀ + μ + 1) := by
+    have hC : C < 2 ^ c₀ := Nat.lt_pow_succ_log_self one_lt_two C
+    have hs' : s < 2 ^ (μ + 1) := Nat.lt_pow_succ_log_self one_lt_two s
+    have : m < 2 ^ (c₀ + μ + 1) :=
       calc m ≤ C * s := hmC
         _ < 2 ^ c₀ * 2 ^ (μ + 1) := Nat.mul_lt_mul'' hC hs'
         _ = 2 ^ (c₀ + μ + 1) := by rw [← pow_add]; ring_nf
     have := Nat.log_lt_of_lt_pow (by omega) this
     omega
-  -- The base: `A p + 2 ≤ 2 ^ ((λ + 1) (c + 1) + 1)`.
   have hbase : A * p + 2 ≤ 2 ^ ((lam + 1) * (c + 1) + 1) := by
-    have h1 : A * p ≤ m * m ^ c := Nat.mul_le_mul hAm hp
-    have h2 : 2 ≤ m * m ^ c := by
-      have : 1 ≤ m ^ c := Nat.one_le_pow _ _ (by omega)
-      nlinarith only [hm2, this]
-    have h3 : m * m ^ c = m ^ (c + 1) := by ring
-    have h4 : m ^ (c + 1) ≤ (2 ^ (lam + 1)) ^ (c + 1) := Nat.pow_le_pow_left hmlam.le _
+    have h1 : A * p ≤ m ^ (c + 1) := by rw [pow_succ']; gcongr
+    have h2 : 2 ≤ m ^ (c + 1) := hm2.trans (Nat.le_self_pow (by omega) m)
     calc A * p + 2 ≤ 2 * m ^ (c + 1) := by omega
-      _ ≤ 2 * (2 ^ (lam + 1)) ^ (c + 1) := Nat.mul_le_mul_left _ h4
-      _ = 2 ^ ((lam + 1) * (c + 1) + 1) := by rw [← pow_mul]; ring
-  -- The exponent.
+      _ ≤ 2 * (2 ^ (lam + 1)) ^ (c + 1) := by gcongr
+      _ = 2 ^ ((lam + 1) * (c + 1) + 1) := by rw [← pow_mul, pow_succ']
   have hA' : A ≤ 2 ^ c₀ * 2 ^ (μ / 32768) := by
-    rw [← pow_add]; exact Nat.pow_le_pow_right (by norm_num) (by omega)
+    dsimp only [A]
+    rw [← pow_add]
+    gcongr
+    omega
   have hE : ((lam + 1) * (c + 1) + 1) * A * Nat.sqrt μ ≤
       16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀ * s := by
     have h1 : (lam + 1) * (c + 1) + 1 ≤ (c₀ + 2) * (c + 1) * (μ + 1) := by
@@ -722,19 +615,18 @@ theorem exists_packetFactor_le (C c : ℕ) : ∃ K : ℕ, ∀ s m p : ℕ, 2 ≤
       nlinarith only [this]
     have h2 : Nat.sqrt μ ≤ μ + 1 := (Nat.sqrt_le_self μ).trans (Nat.le_succ μ)
     have h3 := succ_sq_le_two_pow μ
-    have h4 : 2 ^ (μ / 2) * 2 ^ (μ / 32768) ≤ 2 ^ μ := by
-      rw [← pow_add]; exact Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h5 : 2 ^ μ ≤ s := Nat.pow_log_le_self 2 (by omega)
+    have h4 : 2 ^ (μ / 2) * 2 ^ (μ / 32768) ≤ s :=
+      (by rw [← pow_add]; gcongr; omega : _ ≤ 2 ^ μ).trans (Nat.pow_log_le_self 2 (by omega))
     calc ((lam + 1) * (c + 1) + 1) * A * Nat.sqrt μ
-        ≤ ((c₀ + 2) * (c + 1) * (μ + 1)) * (2 ^ c₀ * 2 ^ (μ / 32768)) * (μ + 1) :=
-          Nat.mul_le_mul (Nat.mul_le_mul h1 hA') h2
+        ≤ ((c₀ + 2) * (c + 1) * (μ + 1)) * (2 ^ c₀ * 2 ^ (μ / 32768)) * (μ + 1) := by gcongr
       _ = (c₀ + 2) * (c + 1) * 2 ^ c₀ * ((μ + 1) ^ 2 * 2 ^ (μ / 32768)) := by ring
       _ ≤ (c₀ + 2) * (c + 1) * 2 ^ c₀ * (16 * 2 ^ (μ / 2) * 2 ^ (μ / 32768)) := by gcongr
       _ = 16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀ * (2 ^ (μ / 2) * 2 ^ (μ / 32768)) := by ring
-      _ ≤ 16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀ * s := Nat.mul_le_mul_left _ (h4.trans h5)
-  have hE' : ((lam + 1) * (c + 1) + 1) * A ≤ 16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀ * s / Nat.sqrt μ :=
+      _ ≤ 16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀ * s := by gcongr
+  have hE' : ((lam + 1) * (c + 1) + 1) * A ≤
+      16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀ * s / Nat.sqrt μ :=
     (Nat.le_div_iff_mul_le (by omega)).mpr hE
-  calc (A * p + 2) ^ A ≤ (2 ^ ((lam + 1) * (c + 1) + 1)) ^ A := Nat.pow_le_pow_left hbase _
+  calc (A * p + 2) ^ A ≤ (2 ^ ((lam + 1) * (c + 1) + 1)) ^ A := by gcongr
     _ = 2 ^ (((lam + 1) * (c + 1) + 1) * A) := by rw [← pow_mul]
     _ ≤ 2 ^ (16 * ((c₀ + 2) * (c + 1)) * 2 ^ c₀ * s / Nat.sqrt μ) := by gcongr
 
@@ -750,49 +642,43 @@ theorem exists_leafFactor_le (C c s₀ : ℕ) : ∃ K : ℕ, ∀ s m M p n : ℕ
     2 ^ M * (2 ^ (Nat.log 2 m / 32768) * p + 2) ^ 2 ^ (Nat.log 2 m / 32768) ≤
       K * (n + 1) ^ K * 2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) := by
   obtain ⟨K₁, hK₁⟩ := exists_packetFactor_le C c
-  obtain ⟨Ks, hKs⟩ : ∃ Ks, Ks = 2 ^ (2 * (C * s₀)) * (C * s₀ + 2) ^ (C * s₀) := ⟨_, rfl⟩
-  have hKs1 : 1 ≤ Ks := by rw [hKs]; exact Nat.one_le_iff_ne_zero.mpr (by positivity)
+  let Ks := 2 ^ (2 * (C * s₀)) * (C * s₀ + 2) ^ (C * s₀)
+  have hKs1 : 0 < Ks := by positivity
   refine ⟨Ks + C * s₀ + C + K₁, fun s m M p n hs hsm hmC hM hp hbig => ?_⟩
-  set K := Ks + C * s₀ + C + K₁ with hK
-  set S := Nat.sqrt (Nat.log 2 s) with hSdef
-  set A := 2 ^ (Nat.log 2 m / 32768) with hA
+  set K := Ks + C * s₀ + C + K₁
+  set S := Nat.sqrt (Nat.log 2 s)
+  set A := 2 ^ (Nat.log 2 m / 32768)
   have hS1 : 1 ≤ S := Nat.one_le_sqrt_log_two hs
-  have hB1 : 1 ≤ n + 1 := by omega
-  have hX1 : 1 ≤ 2 ^ (K * s / S) := Nat.one_le_two_pow
-  have hAm : A ≤ m := (Nat.pow_le_pow_right (by norm_num) (Nat.div_le_self _ _)).trans
+  have hAm : A ≤ m := (Nat.pow_le_pow_right two_pos (Nat.div_le_self _ _)).trans
     (Nat.pow_log_le_self 2 (by omega))
   rcases lt_or_ge s s₀ with hsmall | hlarge
-  · -- Below `s₀`: constants and a polynomial.
-    have hmC' : m ≤ C * s₀ := hmC.trans (Nat.mul_le_mul_left _ hsmall.le)
-    have h2M : 2 ^ M ≤ 2 ^ (2 * (C * s₀)) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  · have hmC' : m ≤ C * s₀ := hmC.trans (by gcongr)
     have hbase : A * p + 2 ≤ (C * s₀ + 2) * (n + 1) := by
       nlinarith only [Nat.mul_le_mul (hAm.trans hmC') hp]
-    have hfac : (A * p + 2) ^ A ≤ (C * s₀ + 2) ^ (C * s₀) * (n + 1) ^ (C * s₀) := by
-      calc (A * p + 2) ^ A ≤ ((C * s₀ + 2) * (n + 1)) ^ A := Nat.pow_le_pow_left hbase _
-        _ ≤ ((C * s₀ + 2) * (n + 1)) ^ (C * s₀) :=
-            Nat.pow_le_pow_right (Nat.one_le_iff_ne_zero.mpr (by positivity)) (hAm.trans hmC')
+    have hfac : (A * p + 2) ^ A ≤ (C * s₀ + 2) ^ (C * s₀) * (n + 1) ^ (C * s₀) :=
+      calc (A * p + 2) ^ A ≤ ((C * s₀ + 2) * (n + 1)) ^ A := by gcongr
+        _ ≤ ((C * s₀ + 2) * (n + 1)) ^ (C * s₀) := by
+            have : 0 < (C * s₀ + 2) * (n + 1) := by positivity
+            gcongr
+            exact hAm.trans hmC'
         _ = (C * s₀ + 2) ^ (C * s₀) * (n + 1) ^ (C * s₀) := mul_pow _ _ _
     calc 2 ^ M * (A * p + 2) ^ A
-        ≤ 2 ^ (2 * (C * s₀)) * ((C * s₀ + 2) ^ (C * s₀) * (n + 1) ^ (C * s₀)) := by gcongr
-      _ = Ks * (n + 1) ^ (C * s₀) := by rw [hKs]; ring
-      _ ≤ K * (n + 1) ^ K := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right hB1 (by omega))
-      _ ≤ K * (n + 1) ^ K * 2 ^ (K * s / S) := Nat.le_mul_of_pos_right _ hX1
-  · -- From `s₀` on: the leaf size and the packet factor.
-    obtain ⟨hleaf, hpm⟩ := hbig hlarge
-    have hlog : S ≤ Nat.sqrt (Nat.log 2 m) := Nat.sqrt_log_two_mono hsm
+        ≤ 2 ^ (2 * (C * s₀)) * ((C * s₀ + 2) ^ (C * s₀) * (n + 1) ^ (C * s₀)) := by gcongr; omega
+      _ = Ks * (n + 1) ^ (C * s₀) := by dsimp [Ks]; ring
+      _ ≤ K * (n + 1) ^ K := by gcongr <;> omega
+      _ ≤ K * (n + 1) ^ K * 2 ^ (K * s / S) := Nat.le_mul_of_pos_right _ Nat.one_le_two_pow
+  · obtain ⟨hleaf, hpm⟩ := hbig hlarge
     have hMs : M ≤ C * s / S :=
       calc M ≤ m / Nat.sqrt (Nat.log 2 m) := hleaf
-        _ ≤ m / S := Nat.div_le_div_left hlog hS1
-        _ ≤ C * s / S := Nat.div_le_div_right hmC
+        _ ≤ m / S := Nat.div_le_div_left (Nat.sqrt_log_two_mono hsm) hS1
+        _ ≤ C * s / S := by gcongr
     have hfac : (A * p + 2) ^ A ≤ 2 ^ (K₁ * s / S) := hK₁ s m p hs hsm hmC hpm
-    have hCK : (C + K₁) * s ≤ K * s := Nat.mul_le_mul_right _ (by omega)
     have hexp : C * s / S + K₁ * s / S ≤ K * s / S :=
-      Nat.div_add_div_le_add_div.trans (Nat.div_le_div_right (by rw [← add_mul]; exact hCK))
-    have hKn : 1 ≤ K * (n + 1) ^ K := Nat.mul_pos (by omega) (Nat.pos_of_ne_zero (by positivity))
-    calc 2 ^ M * (A * p + 2) ^ A ≤ 2 ^ (C * s / S) * 2 ^ (K₁ * s / S) :=
-          Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) hMs) hfac
-      _ = 2 ^ (C * s / S + K₁ * s / S) := by rw [pow_add]
-      _ ≤ 2 ^ (K * s / S) := Nat.pow_le_pow_right (by norm_num) hexp
+      Nat.div_add_div_le_add_div.trans (by rw [← add_mul]; gcongr; omega)
+    have hKn : 0 < K * (n + 1) ^ K := by positivity
+    calc 2 ^ M * (A * p + 2) ^ A ≤ 2 ^ (C * s / S) * 2 ^ (K₁ * s / S) := by gcongr
+      _ = 2 ^ (C * s / S + K₁ * s / S) := (pow_add ..).symm
+      _ ≤ 2 ^ (K * s / S) := by gcongr
       _ ≤ K * (n + 1) ^ K * 2 ^ (K * s / S) := Nat.le_mul_of_pos_left _ hKn
 
 /-- A polynomial factor `K₀ B ^ K₀` absorbed into a leaf bound `K₁ B ^ K₁ 2 ^ (K₁ s / S)`. -/
@@ -801,10 +687,7 @@ private theorem mul_leafBound_le {K₀ K₁ B s S : ℕ} (hB : 1 ≤ B) :
       (K₀ * K₁ + K₀ + K₁) * B ^ (K₀ * K₁ + K₀ + K₁) * 2 ^ ((K₀ * K₁ + K₀ + K₁) * s / S) :=
   calc K₀ * B ^ K₀ * (K₁ * B ^ K₁ * 2 ^ (K₁ * s / S))
       = K₀ * K₁ * B ^ (K₀ + K₁) * 2 ^ (K₁ * s / S) := by rw [pow_add]; ring
-    _ ≤ _ := Nat.mul_le_mul (Nat.mul_le_mul (Nat.le_add_right _ _ |>.trans (Nat.le_add_right _ _))
-        (Nat.pow_le_pow_right hB (by omega)))
-        (Nat.pow_le_pow_right (by norm_num) (Nat.div_le_div_right
-          (Nat.mul_le_mul_right _ (by omega))))
+    _ ≤ _ := by gcongr <;> omega
 
 /-- **The leaf bound of the resource analysis.** For all constants `C`, `c` and `s₀` there is `K`
 such that a call with the packet shape, scale `m` with `s ≤ m ≤ C s` and at most `2 m` edges takes
@@ -826,13 +709,12 @@ theorem exists_leafCertificate_le (C c s₀ : ℕ) : ∃ K : ℕ,
   obtain ⟨K₁, hK₁⟩ := exists_leafFactor_le C c s₀
   refine ⟨K₀ * K₁ + K₀ + K₁, fun mk s x hs hsm hmC hshape hM hbig => ?_⟩
   obtain ⟨hT, hS⟩ := hK₀ mk x hshape
-  set n := (encCall (encList encNat) x).length with hn
-  have hB1 : 1 ≤ n + 1 := by omega
+  set n := (encCall (encList encNat) x).length
   have hp : x.prec ≤ n := by have := scale_add_prec_add_length_fl_le (encList encNat) x; omega
   have hF := hK₁ s x.scale x.edges x.prec n hs hsm hmC hM hp hbig
-  refine ⟨hT.trans ?_, hS.trans (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right hB1 (by omega)))⟩
+  refine ⟨hT.trans ?_, hS.trans (by gcongr <;> omega)⟩
   rw [Nat.mul_assoc]
-  exact (Nat.mul_le_mul_left _ hF).trans (mul_leafBound_le hB1)
+  exact (by gcongr : _ ≤ K₀ * (n + 1) ^ K₀ * _).trans (mul_leafBound_le (by omega))
 
 /-- **The leaf bound with the costs of the root entries.** For a native certificate `ce` of the
 entry procedure and all constants `C`, `c` and `s₀` there is `K` such that a call with the packet
@@ -857,22 +739,21 @@ theorem exists_leafCertificate_le_of_entry
   obtain ⟨K₁, hK₁⟩ := exists_leafFactor_le C c s₀
   refine ⟨K₀ * K₁ + K₀ + K₁, fun mk s x E ES hs hsm hmC hshape hM hbig hroot => ?_⟩
   obtain ⟨hT, hS⟩ := hK₀ mk x E ES hshape hroot
-  set W := (encCall encT x).length + ES + 1 with hW
-  have hB1 : 1 ≤ W := by omega
+  set W := (encCall encT x).length + ES + 1
   have hp : x.prec ≤ (encCall encT x).length + ES := by
     have := scale_add_prec_add_length_fl_le encT x; omega
   have hF := hK₁ s x.scale x.edges x.prec _ hs hsm hmC hM hp hbig
-  rw [← hW] at hF
   set Pk := (2 ^ (Nat.log 2 x.scale / 32768) * x.prec + 2) ^ 2 ^ (Nat.log 2 x.scale / 32768)
-  refine ⟨?_, hS.trans (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right hB1 (by omega)))⟩
+  refine ⟨?_, hS.trans (by gcongr <;> omega)⟩
   have hPE : Pk + E ≤ Pk * (E + 1) := by
     have : 1 ≤ Pk := Nat.one_le_pow _ _ (by omega)
     nlinarith only [this]
   calc _ ≤ K₀ * W ^ K₀ * 2 ^ x.edges * (Pk + E) := hT
     _ ≤ K₀ * W ^ K₀ * (2 ^ x.edges * Pk) * (E + 1) := by
         rw [Nat.mul_assoc (K₀ * W ^ K₀), Nat.mul_assoc (K₀ * W ^ K₀), Nat.mul_assoc (2 ^ x.edges)]
-        exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hPE)
-    _ ≤ _ := Nat.mul_le_mul_right _ ((Nat.mul_le_mul_left _ hF).trans (mul_leafBound_le hB1))
+        gcongr
+    _ ≤ _ := Nat.mul_le_mul_right _ ((by gcongr : _ ≤ K₀ * W ^ K₀ * _).trans
+        (mul_leafBound_le (by omega)))
 
 end FastContraction
 

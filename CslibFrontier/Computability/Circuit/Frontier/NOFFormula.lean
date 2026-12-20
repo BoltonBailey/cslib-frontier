@@ -14,14 +14,7 @@ import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Combinatorics.Hall.Finite
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -121,8 +114,7 @@ namespace Cslib.Circuits.Formula
 theorem leafSize_le_of_readAtMost {σ : Signature} {n r : ℕ} {F : Formula σ n}
     (hF : F.ReadAtMost r) : F.leafSize ≤ r * n := by
   rw [← F.leafSizeIn_univ, ← F.sum_leafSizeIn_singleton]
-  calc ∑ i : Fin n, F.leafSizeIn {i} ≤ ∑ _i : Fin n, r := Finset.sum_le_sum fun i _ => hF i
-    _ = r * n := by simp [mul_comm]
+  exact (Finset.sum_le_sum fun i _ => hF i).trans_eq (by simp [mul_comm])
 
 end Cslib.Circuits.Formula
 
@@ -131,6 +123,11 @@ namespace Cslib.Circuits.Frontier
 open Finset Cslib.Circuits Cslib.Communication Cslib.Probability
 
 /-! ### Part 1: Exact Hall balance theorem for `(r + 1)`-party NOF partitions -/
+
+private theorem div_succ_add_le {a b r m : ℕ} (h : a + b * (r + 1) ≤ (r + 1) * m) :
+    a / (r + 1) + b ≤ m := by
+  rw [← Nat.add_mul_div_right a b (Nat.succ_pos r)]
+  exact (Nat.div_le_div_right h).trans_eq (Nat.mul_div_right m (Nat.succ_pos r))
 
 /-- **Subset-restricted Hall balance.** Given a pool `L : Finset (Fin n)` of candidate inputs and
 `r + 1` bags `bags : Fin (r + 1) → Finset (Fin n)` such that every `i ∈ L` belongs to at most `r`
@@ -149,58 +146,48 @@ theorem exists_disjoint_blocks_avoiding_bags {n r cap q : ℕ} (L : Finset (Fin 
   have hhall : ∀ s : Finset (Fin (r + 1) × Fin q), s.card ≤ (s.biUnion avail).card := by
     intro s
     let J : Finset (Fin (r + 1)) := s.image Prod.fst
-    have hs_sub : s ⊆ J ×ˢ (Finset.univ : Finset (Fin q)) := fun p hp =>
-      Finset.mem_product.mpr ⟨Finset.mem_image_of_mem _ hp, Finset.mem_univ _⟩
-    have hs_card : s.card ≤ J.card * q := by
-      calc s.card ≤ (J ×ˢ (Finset.univ : Finset (Fin q))).card := Finset.card_le_card hs_sub
-        _ = J.card * q := by simp
+    have hs_card : s.card ≤ J.card * q :=
+      (Finset.card_le_card (s := s) (t := J ×ˢ (Finset.univ : Finset (Fin q))) fun p hp =>
+        Finset.mem_product.mpr ⟨Finset.mem_image_of_mem _ hp, Finset.mem_univ _⟩).trans_eq
+        (by simp)
     rcases J.eq_empty_or_nonempty with hJ0 | ⟨j₀, hj₀⟩
     · simp [Finset.image_eq_empty.mp hJ0]
     · by_cases hJr : J.card ≤ r
       · obtain ⟨p₀, hp₀, rfl⟩ := Finset.mem_image.mp hj₀
-        have hsub : L \ bags p₀.1 ⊆ s.biUnion avail := Finset.subset_biUnion_of_mem avail hp₀
-        have hsdiff := Finset.card_sdiff_add_card_inter L (bags p₀.1)
-        have hbag := hcap p₀.1
-        have hge : r * q ≤ (L \ bags p₀.1).card := by omega
-        exact hs_card.trans ((Nat.mul_le_mul_right q hJr).trans
-          (hge.trans (Finset.card_le_card hsub)))
-      · have hJcard : J.card ≤ r + 1 := by simpa [Fintype.card_fin] using Finset.card_le_univ J
-        have hJu : J = Finset.univ := by
-          apply Finset.eq_univ_of_card
+        have hsub : (L \ bags p₀.1).card ≤ (s.biUnion avail).card :=
+          Finset.card_le_card (Finset.subset_biUnion_of_mem avail hp₀)
+        have := Finset.card_sdiff_add_card_inter L (bags p₀.1)
+        have := hcap p₀.1
+        calc s.card ≤ J.card * q := hs_card
+          _ ≤ r * q := by gcongr
+          _ ≤ (s.biUnion avail).card := by omega
+      · have hJcard : J.card ≤ r + 1 := (Finset.card_le_univ J).trans_eq (Fintype.card_fin _)
+        have hJu : J = Finset.univ := Finset.eq_univ_of_card J (by
           rw [Fintype.card_fin]
-          omega
-        have hL_sub : L ⊆ s.biUnion avail := by
-          intro i hi
+          omega)
+        have hL_sub : L ⊆ s.biUnion avail := fun i hi => by
           have hlt : (Finset.univ.filter fun j : Fin (r + 1) => i ∈ bags j).card <
               (Finset.univ : Finset (Fin (r + 1))).card := by
             simpa using Nat.lt_succ_of_le (hread i hi)
           obtain ⟨j, -, hj_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-          have hjJ : j ∈ J := by simp [hJu]
-          obtain ⟨p, hp, hpj⟩ := Finset.mem_image.mp hjJ
-          refine Finset.mem_biUnion.mpr ⟨p, hp, ?_⟩
-          simp only [avail, hpj, Finset.mem_sdiff]
-          exact ⟨hi, fun hmem => hj_not (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hmem⟩)⟩
-        calc s.card ≤ J.card * q := hs_card
-          _ ≤ (r + 1) * q := Nat.mul_le_mul_right q hJcard
-          _ ≤ L.card := hq_tot
-          _ ≤ (s.biUnion avail).card := Finset.card_le_card hL_sub
+          obtain ⟨p, hp, hpj⟩ := Finset.mem_image.mp (hJu.symm ▸ Finset.mem_univ j)
+          refine Finset.mem_biUnion.mpr ⟨p, hp, Finset.mem_sdiff.mpr ⟨hi, ?_⟩⟩
+          simpa [hpj] using hj_not
+        calc s.card ≤ (r + 1) * q := hs_card.trans (by gcongr)
+          _ ≤ (s.biUnion avail).card := hq_tot.trans (Finset.card_le_card hL_sub)
   obtain ⟨f, hf_inj, hf_mem⟩ :=
     (Finset.all_card_le_biUnion_card_iff_existsInjective' avail).mp hhall
-  refine ⟨fun j => Finset.univ.image fun u : Fin q => f (j, u), ?_, ?_⟩
-  · intro j₁ j₂ hne
-    refine Finset.disjoint_left.mpr fun i hi₁ hi₂ => ?_
+  refine ⟨fun j => Finset.univ.image fun u : Fin q => f (j, u), fun j₁ j₂ hne => ?_, fun j => ?_⟩
+  · refine Finset.disjoint_left.mpr fun i hi₁ hi₂ => ?_
     obtain ⟨u₁, -, rfl⟩ := Finset.mem_image.mp hi₁
     obtain ⟨u₂, -, heq⟩ := Finset.mem_image.mp hi₂
     exact hne (congrArg Prod.fst (hf_inj heq.symm))
-  · intro j
-    refine ⟨?_, ?_, ?_⟩
-    · intro i hi
-      obtain ⟨u, -, rfl⟩ := Finset.mem_image.mp hi
+  · refine ⟨fun i hi => ?_, ?_, Finset.disjoint_left.mpr fun i hi hbag => ?_⟩
+    · obtain ⟨u, -, rfl⟩ := Finset.mem_image.mp hi
       exact (Finset.mem_sdiff.mp (hf_mem (j, u))).1
-    · rw [Finset.card_image_of_injective _ fun u₁ u₂ h =>
-        congrArg Prod.snd (hf_inj h), Finset.card_fin]
-    · refine Finset.disjoint_left.mpr fun i hi hbag => ?_
-      obtain ⟨u, -, rfl⟩ := Finset.mem_image.mp hi
+    · rw [Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.snd (hf_inj h),
+        Finset.card_fin]
+    · obtain ⟨u, -, rfl⟩ := Finset.mem_image.mp hi
       exact (Finset.mem_sdiff.mp (hf_mem (j, u))).2 hbag
 
 /-- **Exact Hall balance theorem for `(r + 1)`-party NOF partitions**
@@ -222,18 +209,10 @@ theorem exists_nof_partition_of_bag_card_le {n r : ℕ} (hr : 1 ≤ r)
   have hmul_q : r * (r + 1) * q ≤ n := Nat.mul_div_le n (r * (r + 1))
   have hq_tot : (r + 1) * q ≤ (Finset.univ : Finset (Fin n)).card := by
     rw [Finset.card_fin]
-    calc (r + 1) * q = 1 * ((r + 1) * q) := (one_mul _).symm
-      _ ≤ r * ((r + 1) * q) := Nat.mul_le_mul_right _ hr
-      _ = r * (r + 1) * q := (mul_assoc _ _ _).symm
-      _ ≤ n := hmul_q
+    nlinarith
   have hq_cap : (r * n) / (r + 1) + r * q ≤ (Finset.univ : Finset (Fin n)).card := by
     rw [Finset.card_fin]
-    have h1 : r * n + (r * q) * (r + 1) ≤ (r + 1) * n := by nlinarith
-    calc (r * n) / (r + 1) + r * q
-        = (r * n + (r * q) * (r + 1)) / (r + 1) :=
-          (Nat.add_mul_div_right (r * n) (r * q) (Nat.succ_pos r)).symm
-      _ ≤ ((r + 1) * n) / (r + 1) := Nat.div_le_div_right h1
-      _ = n := Nat.mul_div_right n (Nat.succ_pos r)
+    exact div_succ_add_le (by nlinarith)
   obtain ⟨X, hdisj, hX⟩ := exists_disjoint_blocks_avoiding_bags Finset.univ bags
     (fun i _ => hread i) (fun j => by simpa using hcap j) hq_tot hq_cap
   have hexists_avoid : ∀ i : Fin n, ∃ j : Fin (r + 1), i ∉ bags j := fun i => by
@@ -241,7 +220,7 @@ theorem exists_nof_partition_of_bag_card_le {n r : ℕ} (hr : 1 ≤ r)
         (Finset.univ : Finset (Fin (r + 1))).card := by
       simpa using Nat.lt_succ_of_le (hread i)
     obtain ⟨j, -, hj⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-    exact ⟨j, fun hmem => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hmem⟩)⟩
+    exact ⟨j, by simpa using hj⟩
   let owner (i : Fin n) : Fin (r + 1) :=
     if h : ∃ j, i ∈ X j then Classical.choose h else Classical.choose (hexists_avoid i)
   refine ⟨owner, fun i => ?_, fun j => ?_⟩
@@ -249,16 +228,14 @@ theorem exists_nof_partition_of_bag_card_le {n r : ℕ} (hr : 1 ≤ r)
     split_ifs with h
     · exact Finset.disjoint_left.mp (hX (Classical.choose h)).2.2 (Classical.choose_spec h)
     · exact Classical.choose_spec (hexists_avoid i)
-  · have hsub : X j ⊆ Finset.univ.filter (fun i : Fin n => owner i = j) := by
-      intro i hi
+  · have hsub : X j ⊆ Finset.univ.filter (fun i : Fin n => owner i = j) := fun i hi => by
       refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩
       have hex : ∃ j', i ∈ X j' := ⟨j, hi⟩
       dsimp only [owner]
       rw [dite_eq_left_of_eq_true (eq_true hex)]
       by_contra hne
       exact Finset.disjoint_left.mp (hdisj hne) (Classical.choose_spec hex) hi
-    calc q = (X j).card := ((hX j).2.1).symm
-      _ ≤ (Finset.univ.filter fun i : Fin n => owner i = j).card := Finset.card_le_card hsub
+    exact (hX j).2.1.symm.trans_le (Finset.card_le_card hsub)
 
 /-! ### Part 2: Embedding multiparty block inputs and player views -/
 
@@ -280,8 +257,7 @@ theorem embedBlocks_of_mem {k n : ℕ} {U : Type*} {X : Fin k → Finset (Fin n)
     embedBlocks X z y i = y j ⟨i, hi⟩ := by
   classical
   have hex : ∃ j' : Fin k, i ∈ X j' := ⟨j, hi⟩
-  unfold embedBlocks
-  rw [dite_eq_left_of_eq_true (eq_true hex)]
+  rw [embedBlocks, dite_eq_left_of_eq_true (eq_true hex)]
   have hj_eq : Classical.choose hex = j := by
     by_contra hne
     exact Finset.disjoint_left.mp (hdisj hne) (Classical.choose_spec hex) hi
@@ -293,9 +269,8 @@ theorem embedBlocks_of_notMem {k n : ℕ} {U : Type*} {X : Fin k → Finset (Fin
     (y : ∀ j : Fin k, X j → U) {i : Fin n} (hnot : ∀ j : Fin k, i ∉ X j) :
     embedBlocks X z y i = z i := by
   classical
-  have hne : ¬∃ j : Fin k, i ∈ X j := fun ⟨j, hj⟩ => hnot j hj
-  unfold embedBlocks
-  exact dite_eq_right_of_eq_false (eq_false hne)
+  rw [embedBlocks]
+  exact dite_eq_right_of_eq_false (eq_false fun ⟨j, hj⟩ => hnot j hj)
 
 open Classical in
 /-- Player `j` reconstructs every coordinate outside `X j` from their NOF view `v` and the public
@@ -313,11 +288,10 @@ private theorem reconstructFromView_eq_embedBlocks {k n : ℕ} {U : Type*}
   classical
   by_cases hex : ∃ j₀ : Fin k, i ∈ X j₀
   · obtain ⟨j₀, hj₀⟩ := hex
-    have hne : j₀ ≠ j := fun heq => hi (heq ▸ hj₀)
-    have hex' : ∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.val := ⟨⟨j₀, hne⟩, hj₀⟩
-    rw [embedBlocks_of_mem hdisj z y hj₀]
-    unfold reconstructFromView
-    rw [dite_eq_left_of_eq_true (eq_true hex')]
+    have hex' : ∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.val :=
+      ⟨⟨j₀, fun heq => hi (heq ▸ hj₀)⟩, hj₀⟩
+    rw [embedBlocks_of_mem hdisj z y hj₀, reconstructFromView,
+      dite_eq_left_of_eq_true (eq_true hex')]
     have hview : ∀ (c : {j' : Fin k // j' ≠ j}) (hc : i ∈ X c.val),
         NOF.view j y c ⟨i, hc⟩ = y j₀ ⟨i, hj₀⟩ := by
       rintro ⟨cval, hcne⟩ hc
@@ -328,10 +302,8 @@ private theorem reconstructFromView_eq_embedBlocks {k n : ℕ} {U : Type*}
       rfl
     exact hview (Classical.choose hex') (Classical.choose_spec hex')
   · have hnot : ∀ j₀ : Fin k, i ∉ X j₀ := fun j₀ hj₀ => hex ⟨j₀, hj₀⟩
-    rw [embedBlocks_of_notMem z y hnot]
-    have hne' : ¬∃ j' : {j' : Fin k // j' ≠ j}, i ∈ X j'.val := fun ⟨j', hj'⟩ => hnot j'.val hj'
-    unfold reconstructFromView
-    exact dite_eq_right_of_eq_false (eq_false hne')
+    rw [embedBlocks_of_notMem z y hnot, reconstructFromView]
+    exact dite_eq_right_of_eq_false (eq_false fun ⟨j', hj'⟩ => hnot j'.val hj')
 
 /-! ### Part 3: Bottom-up binary formula chopping and greedy bag compilation -/
 
@@ -466,10 +438,9 @@ private theorem pluck_node_rec {n m B a : ℕ} {op : (Fin a → Bool) → Bool}
   classical
   obtain ⟨hK_fan, hC₀_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := hsub
   refine ⟨hK_fan, ⟨ha, fun s => ?_⟩, hK_gt, hK_le, ?_, ?_, ?_⟩
-  · simp only [Function.update_apply]
-    split_ifs with h
-    · exact hC₀_fan
-    · exact fanIn2_liftPrev (hargs s)
+  · rcases eq_or_ne s s₀ with rfl | h
+    · simpa using hC₀_fan
+    · simpa [h] using fanIn2_liftPrev (hargs s)
   · simp only [leafCount, Finset.sum_apply_update_of_mem (Finset.mem_univ s₀)
       (fun _ (t : ChopTree n (m + 1)) => t.leafCount), leafCount_liftPrev]
     rw [← Finset.add_sum_erase _ (fun s => (args s).leafCount) (Finset.mem_univ s₀),
@@ -482,29 +453,33 @@ private theorem pluck_node_rec {n m B a : ℕ} {op : (Fin a → Bool) → Bool}
   · intro x b
     simp only [eval]
     congr 1 with s : 1
-    simp only [Function.update_apply]
-    by_cases h : s = s₀
-    · subst h
-      simpa using heval x b
+    rcases eq_or_ne s s₀ with rfl | h
+    · simpa using heval x b
     · simp [h, eval_liftPrev]
 
 private theorem pluck_node_base {n m B a : ℕ} {op : (Fin a → Bool) → Bool}
     {args : Fin a → ChopTree n m} (hfan : (node a op args).FanIn2)
     (hgt : B < (node a op args).leafCount) (hno : ¬∃ s : Fin a, B < (args s).leafCount) :
     PluckSpec B (node a op args) (node a op args, prev (Fin.last m)) := by
-  have hall : ∀ s : Fin a, (args s).leafCount ≤ B := fun s => not_lt.mp fun hs => hno ⟨s, hs⟩
-  have hle2B : (node a op args).leafCount ≤ 2 * B := by
-    simp only [leafCount]
-    calc ∑ s : Fin a, (args s).leafCount
-        ≤ ∑ _s : Fin a, B := Finset.sum_le_sum fun s _ => hall s
+  have hle2B : (node a op args).leafCount ≤ 2 * B :=
+    calc (node a op args).leafCount
+        ≤ ∑ _s : Fin a, B := Finset.sum_le_sum fun s _ => not_lt.mp fun hs => hno ⟨s, hs⟩
       _ = a * B := by simp
-      _ ≤ 2 * B := Nat.mul_le_mul_right B hfan.1
-  refine ⟨hfan, trivial, hgt, hle2B, ?_, ?_, ?_⟩
-  · simp [leafCount]
-  · intro i
-    simp [leafAt]
-  · intro x b
-    simp [eval]
+      _ ≤ 2 * B := by gcongr; exact hfan.1
+  exact ⟨hfan, trivial, hgt, hle2B, by simp [leafCount], fun _ => by simp [leafAt],
+    fun _ _ => by simp [eval]⟩
+
+private theorem sum_leafAt_le_leafCount {n m : ℕ} (L : Finset (Fin n)) (T : ChopTree n m) :
+    (∑ i ∈ L, T.leafAt i) ≤ T.leafCount := by
+  induction T with
+  | input j =>
+    simp only [leafAt, leafCount, Finset.sum_ite_eq]
+    split_ifs <;> omega
+  | prev _ => simp [leafAt, leafCount]
+  | node _ _ _ ih =>
+    simp only [leafAt, leafCount]
+    rw [Finset.sum_comm]
+    exact Finset.sum_le_sum fun s _ => ih s
 
 open Classical in
 /-- Pluck a deepest subtree `K` with `B < K.leafCount ≤ 2 * B` from `T`, replacing `K` by
@@ -573,37 +548,23 @@ private theorem chopAux_spec {n B : ℕ} (hB : 1 ≤ B) (fuel : ℕ) {m : ℕ} (
     ∀ (x : Fin n → Bool) (b : Fin m → Bool),
       (chopAux B hB fuel T hfan hfuel).eval x b = T.eval x b := by
   fun_induction chopAux B hB fuel T hfan hfuel with
-  | case1 T _ hfuel => -- fuel exhausted
-    have h0 : T.leafCount = 0 := Nat.le_zero.mp hfuel
-    refine ⟨?_, ?_, rfl, fun _ => rfl, fun _ _ => rfl⟩
-    · simp [AllBounded, h0]
-    · simp [steps]
-  | case2 fuel T hfan hfuel hle => -- leafCount ≤ 2 * B: a single root
-    refine ⟨hle, ?_, rfl, fun _ => rfl, fun _ _ => rfl⟩
-    simp [steps]
-  | case3 fuel T hfan hfuel hle res ih => -- pluck a piece, recurse on the rest
-    obtain ⟨hK_fan, hC_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := res.property
-    have hC_fuel : res.val.2.leafCount ≤ fuel := by omega
+  | case1 T _ hfuel =>
+    exact ⟨by simp [AllBounded, Nat.le_zero.mp hfuel], by simp [steps], rfl, fun _ => rfl,
+      fun _ _ => rfl⟩
+  | case2 fuel T hfan hfuel hle =>
+    exact ⟨hle, by simp [steps], rfl, fun _ => rfl, fun _ _ => rfl⟩
+  | case3 fuel T hfan hfuel hle res ih =>
+    obtain ⟨_, hC_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := res.property
     obtain ⟨hbd, hsteps, htot, hat, hev⟩ := ih
-    have hpos : 1 ≤ (chopAux B hB fuel res.val.2 hC_fan hC_fuel).steps := by
-      cases chopAux B hB fuel res.val.2 hC_fan hC_fuel <;> simp [steps]
-    refine ⟨⟨hK_le, hbd⟩, ?_, ?_, ?_, ?_⟩
-    · dsimp only [steps]
-      rw [Nat.add_sub_cancel]
-      have hstep1 : ((chopAux B hB fuel res.val.2 hC_fan hC_fuel).steps - 1 + 1) =
-          (chopAux B hB fuel res.val.2 hC_fan hC_fuel).steps := by omega
-      rw [← hstep1, Nat.succ_mul]
-      omega
-    · dsimp only [totalLeaves]
-      rw [htot]
-      exact (add_comm _ _).trans hsum_cnt
-    · intro i
-      dsimp only [totalLeafAt]
-      rw [hat i]
-      exact (add_comm _ _).trans (hsum_at i)
-    · intro x b
-      dsimp only [eval]
-      exact (hev x _).trans (heval x b)
+    have hpos : 1 ≤ (chopAux B hB fuel res.val.2 hC_fan (by omega)).steps := by
+      cases chopAux B hB fuel res.val.2 hC_fan (by omega) <;> simp [steps]
+    refine ⟨⟨hK_le, hbd⟩, ?_,
+      by dsimp only [totalLeaves]; rw [htot, add_comm]; exact hsum_cnt,
+      fun i => by dsimp only [totalLeafAt]; rw [hat i, add_comm]; exact hsum_at i,
+      fun x b => (hev x _).trans (heval x b)⟩
+    dsimp only [steps]
+    rw [Nat.add_sub_cancel, ← Nat.sub_add_cancel hpos, Nat.succ_mul]
+    omega
 
 /-- Pick the player in `Fin (r + 1)` with minimum current load. -/
 private noncomputable def minBag {r : ℕ} (load : Fin (r + 1) → ℕ) : Fin (r + 1) :=
@@ -652,29 +613,36 @@ private theorem sum_bagLeafWeights_eq {n r m : ℕ} (load : Fin (r + 1) → ℕ)
     simp
 
 private theorem sum_bagLeafWeights_vars_le {n r m : ℕ} (L : Finset (Fin n))
-    (hcnt : ∀ {m' : ℕ} (T : ChopTree n m'), (∑ i ∈ L, T.leafAt i) ≤ T.leafCount)
     (load : Fin (r + 1) → ℕ) (S : ChopSeq n m) (j : Fin (r + 1)) :
     load j + (∑ i ∈ L, bagLeafWeights load S j i) ≤ bagFinalLoads load S j := by
   induction S generalizing load with
   | root T =>
     simp only [bagLeafWeights, bagFinalLoads]
-    by_cases hj : j = minBag load
-    · subst hj
-      simp only [↓reduceIte, Function.update_self]
-      exact Nat.add_le_add_left (hcnt T) _
+    rcases eq_or_ne j (minBag load) with rfl | hj
+    · simp only [↓reduceIte, Function.update_self]
+      exact Nat.add_le_add_left (T.sum_leafAt_le_leafCount L) _
     · simp [hj]
   | step K rest ih =>
-    simp only [bagLeafWeights, bagFinalLoads]
+    simp only [bagLeafWeights, bagFinalLoads, Finset.sum_add_distrib]
     set j₀ := minBag load
     have hstep := ih (Function.update load j₀ (load j₀ + K.leafCount))
-    rw [Finset.sum_add_distrib]
-    by_cases hj : j = j₀
-    · subst hj
-      simp only [↓reduceIte, Function.update_self] at hstep ⊢
-      have hK := hcnt K
+    rcases eq_or_ne j j₀ with rfl | hj
+    · simp only [↓reduceIte, Function.update_self] at hstep ⊢
+      have := K.sum_leafAt_le_leafCount L
       omega
     · simp only [hj, ↓reduceIte, Finset.sum_const_zero, zero_add]
       rwa [Function.update_of_ne hj] at hstep
+
+private theorem update_minBag_le {r W Total x : ℕ} (load : Fin (r + 1) → ℕ) (hx : x ≤ W)
+    (htot : (∑ j, load j) + x ≤ Total) (hinv : ∀ j, load j ≤ (Total + r * W) / (r + 1))
+    (j : Fin (r + 1)) :
+    Function.update load (minBag load) (load (minBag load) + x) j ≤ (Total + r * W) / (r + 1) := by
+  rcases eq_or_ne j (minBag load) with rfl | hj
+  · rw [Function.update_self]
+    have hmin := mul_minBag_le_sum load
+    exact (Nat.le_div_iff_mul_le (Nat.succ_pos r)).mpr (by nlinarith)
+  · rw [Function.update_of_ne hj]
+    exact hinv j
 
 private theorem bagFinalLoads_le {n r W m : ℕ} (load : Fin (r + 1) → ℕ) (S : ChopSeq n m)
     (hbd : S.AllBounded W) {Total : ℕ}
@@ -682,25 +650,7 @@ private theorem bagFinalLoads_le {n r W m : ℕ} (load : Fin (r + 1) → ℕ) (S
     (hinv : ∀ j : Fin (r + 1), load j ≤ (Total + r * W) / (r + 1)) :
     ∀ j : Fin (r + 1), bagFinalLoads load S j ≤ (Total + r * W) / (r + 1) := by
   induction S generalizing load with
-  | root T =>
-    intro j
-    simp only [bagFinalLoads]
-    set j₀ := minBag load
-    by_cases hj : j = j₀
-    · subst hj
-      rw [Function.update_self]
-      have hmin := mul_minBag_le_sum load
-      have hT : T.leafCount ≤ W := hbd
-      simp only [totalLeaves] at htot
-      have hmul : (r + 1) * (load j₀ + T.leafCount) ≤ Total + r * W := by
-        calc (r + 1) * (load j₀ + T.leafCount)
-            = (r + 1) * load j₀ + T.leafCount + r * T.leafCount := by ring
-          _ ≤ (∑ j', load j') + T.leafCount + r * W :=
-            Nat.add_le_add (Nat.add_le_add_right hmin _) (Nat.mul_le_mul_left r hT)
-          _ ≤ Total + r * W := Nat.add_le_add_right htot _
-      exact (Nat.le_div_iff_mul_le (Nat.succ_pos r)).mpr (by linarith)
-    · rw [Function.update_of_ne hj]
-      exact hinv j
+  | root T => exact update_minBag_le load hbd htot hinv
   | step K rest ih =>
     obtain ⟨hK, hrest⟩ := hbd
     set j₀ := minBag load
@@ -710,25 +660,10 @@ private theorem bagFinalLoads_le {n r W m : ℕ} (load : Fin (r + 1) → ℕ) (S
         simp only [load', Finset.sum_update_of_mem (Finset.mem_univ j₀),
           Finset.sdiff_singleton_eq_erase, ← Finset.add_sum_erase _ load (Finset.mem_univ j₀)]
         omega
-      rw [hupd]
-      simpa only [totalLeaves, add_assoc] using htot
-    have hinv' : ∀ j : Fin (r + 1), load' j ≤ (Total + r * W) / (r + 1) := by
-      intro j
-      by_cases hj : j = j₀
-      · subst hj
-        simp only [load', Function.update_self]
-        have hmin := mul_minBag_le_sum load
-        simp only [totalLeaves] at htot
-        have hmul : (r + 1) * (load j₀ + K.leafCount) ≤ Total + r * W := by
-          calc (r + 1) * (load j₀ + K.leafCount)
-              = (r + 1) * load j₀ + K.leafCount + r * K.leafCount := by ring
-            _ ≤ (∑ j', load j') + K.leafCount + r * W :=
-              Nat.add_le_add (Nat.add_le_add_right hmin _) (Nat.mul_le_mul_left r hK)
-            _ ≤ Total + r * W := Nat.add_le_add_right (by omega) _
-        exact (Nat.le_div_iff_mul_le (Nat.succ_pos r)).mpr (by linarith)
-      · simp only [load', Function.update_of_ne hj]
-        exact hinv j
-    exact ih load' hrest hsum' hinv'
+      simp only [totalLeaves] at htot
+      omega
+    exact ih load' hrest hsum'
+      (update_minBag_le load hK (by simp only [totalLeaves] at htot; omega) hinv)
 
 /-- Compile a `ChopSeq` directly into a `(r + 1)`-party `NOF.Protocol` following the greedy bag
 owners. -/
@@ -761,58 +696,31 @@ private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)
     (havoid : ∀ j : Fin (r + 1), ∀ i ∈ X j, bagLeafWeights load S j i = 0)
     (b : Fin m → Bool) (y : ∀ j : Fin (r + 1), X j → Bool) :
     (S.toProtocol X z load b).run y = S.eval (embedBlocks X z y) b := by
+  have heval_eq : ∀ {m' : ℕ} (T : ChopTree n m') (j₀ : Fin (r + 1)) (b' : Fin m' → Bool),
+      (∀ i ∈ X j₀, T.leafAt i = 0) →
+      T.eval (reconstructFromView X z j₀ (NOF.view j₀ y)) b' =
+        T.eval (embedBlocks X z y) b' := fun T j₀ b' hT =>
+    T.eval_congr_of_leafAt_eq_zero b' fun i hi =>
+      reconstructFromView_eq_embedBlocks hdisj z j₀ y fun hiX => hi (hT i hiX)
   induction S generalizing load with
   | root T =>
     simp only [toProtocol, ViewProtocol.run_speak, ViewProtocol.run_output, eval]
-    set j₀ := minBag load
-    have hTeq : T.eval (reconstructFromView X z j₀ (NOF.view j₀ y)) b =
-        T.eval (embedBlocks X z y) b := by
-      refine T.eval_congr_of_leafAt_eq_zero b fun i hi => ?_
-      refine reconstructFromView_eq_embedBlocks hdisj z j₀ y fun hiX => hi ?_
-      have h0 := havoid j₀ i hiX
-      simpa [bagLeafWeights, j₀] using h0
-    rw [hTeq]
+    rw [heval_eq T (minBag load) b fun i hiX => by simpa [bagLeafWeights] using havoid _ i hiX]
     cases T.eval (embedBlocks X z y) b <;> rfl
   | step K rest ih =>
     simp only [toProtocol, ViewProtocol.run_speak, eval]
     set j₀ := minBag load
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
-    have hKeq : K.eval (reconstructFromView X z j₀ (NOF.view j₀ y)) b =
-        K.eval (embedBlocks X z y) b := by
-      refine K.eval_congr_of_leafAt_eq_zero b fun i hi => ?_
-      refine reconstructFromView_eq_embedBlocks hdisj z j₀ y fun hiX => hi ?_
+    rw [heval_eq K j₀ b fun i hiX => by
       have h0 := havoid j₀ i hiX
       simp only [bagLeafWeights, Nat.add_eq_zero_iff] at h0
-      simpa [j₀] using h0.1
-    have havoid' : ∀ j : Fin (r + 1), ∀ i ∈ X j, bagLeafWeights load' rest j i = 0 := by
-      intro j i hiX
-      have h0 := havoid j i hiX
-      simp only [bagLeafWeights, Nat.add_eq_zero_iff] at h0
-      exact h0.2
-    rw [hKeq]
+      simpa [j₀] using h0.1]
+    have havoid' : ∀ j : Fin (r + 1), ∀ i ∈ X j, bagLeafWeights load' rest j i = 0 :=
+      fun j i hiX => (Nat.add_eq_zero_iff.mp (havoid j i hiX)).2
     cases hbit : K.eval (embedBlocks X z y) b <;>
       simpa [hbit] using ih load' havoid' (Fin.snoc b _)
 
 end ChopSeq
-
-private theorem sum_leafAt_le_leafCount {n m : ℕ} (L : Finset (Fin n)) (T : ChopTree n m) :
-    (∑ i ∈ L, T.leafAt i) ≤ T.leafCount := by
-  induction T with
-  | input j =>
-    simp only [ChopTree.leafAt, ChopTree.leafCount]
-    by_cases hj : j ∈ L
-    · rw [Finset.sum_eq_single j]
-      · simp
-      · intro i _ hne; simp [Ne.symm hne]
-      · intro hnot; exact absurd hj hnot
-    · rw [Finset.sum_eq_zero]
-      · omega
-      · intro i hi; have hne : j ≠ i := fun h => hj (h ▸ hi); simp [hne]
-  | prev _ => simp [ChopTree.leafAt, ChopTree.leafCount]
-  | node a op args ih =>
-    simp only [ChopTree.leafAt, ChopTree.leafCount]
-    rw [Finset.sum_comm]
-    exact Finset.sum_le_sum fun s _ => ih s
 
 /-- Core compilation lemma on a light-variable subset `L : Finset (Fin n)`: given `F.FanInAtMost 2`,
 every `i ∈ L` read at most `r` times, chopping budget `1 ≤ B`, and block size `q` satisfying
@@ -842,11 +750,11 @@ theorem exists_nof_protocol_on_subset {σ : Signature} {n r B q : ℕ} (hB : 1 �
   have hbag_read : ∀ i ∈ L, (Finset.univ.filter fun j : Fin (r + 1) => i ∈ bags j).card ≤ r := by
     intro i hi
     calc (Finset.univ.filter fun j : Fin (r + 1) => i ∈ bags j).card
-        = ∑ j : Fin (r + 1), if wBag j i ≠ 0 then 1 else 0 := by
-          rw [Finset.card_filter]; refine Finset.sum_congr rfl fun j _ => by simp [bags]
-      _ ≤ ∑ j : Fin (r + 1), wBag j i := by
+        ≤ ∑ j : Fin (r + 1), wBag j i := by
+          rw [Finset.card_filter]
           refine Finset.sum_le_sum fun j _ => ?_
-          by_cases h0 : wBag j i = 0 <;> simp [h0]; omega
+          simp only [bags, Finset.mem_filter, Finset.mem_univ, true_and]
+          split_ifs <;> omega
       _ = S.totalLeafAt i := ChopSeq.sum_bagLeafWeights_eq zeroLoad S i
       _ = F.leafSizeIn {i} := (hat i).trans (ChopTree.leafAt_ofFormula I F i)
       _ ≤ r := hread i hi
@@ -856,28 +764,24 @@ theorem exists_nof_protocol_on_subset {σ : Signature} {n r B q : ℕ} (hB : 1 �
       rw [← Finset.filter_mem_eq_inter, Finset.card_filter]
       refine Finset.sum_le_sum fun i _ => ?_
       simp only [bags, Finset.mem_filter, Finset.mem_univ, true_and]
-      by_cases h0 : wBag j i = 0 <;> simp [h0]; omega
-    have hsum_le_final :=
-      ChopSeq.sum_bagLeafWeights_vars_le L (fun T => sum_leafAt_le_leafCount L T) zeroLoad S j
+      split_ifs <;> omega
+    have hsum_le_final := ChopSeq.sum_bagLeafWeights_vars_le L zeroLoad S j
     simp only [zeroLoad, zero_add] at hsum_le_final
     have hfinal_le := ChopSeq.bagFinalLoads_le zeroLoad S hbd (Total := F.leafSize)
-      (by
-        simp only [zeroLoad, Finset.sum_const_zero, zero_add]
-        exact htot.trans_le hT₀_cnt.le) (fun _ => Nat.zero_le _) j
+      (by simp only [zeroLoad, Finset.sum_const_zero, zero_add]; exact htot.trans_le hT₀_cnt.le)
+      (fun _ => Nat.zero_le _) j
     exact hcard_le_sum.trans (hsum_le_final.trans (by
       rwa [show r * (2 * B) = 2 * r * B by ring] at hfinal_le))
   obtain ⟨X, hdisj, hX⟩ := exists_disjoint_blocks_avoiding_bags L bags hbag_read hbag_cap
     hq_tot hq_cap
-  have havoid : ∀ j : Fin (r + 1), ∀ i ∈ X j, wBag j i = 0 := by
-    intro j i hiX
+  have havoid : ∀ j : Fin (r + 1), ∀ i ∈ X j, wBag j i = 0 := fun j i hiX => by
     simpa [bags] using Finset.disjoint_left.mp (hX j).2.2 hiX
   have hdepth : S.steps ≤ F.leafSize / (B + 1) + 1 := by
-    have hsteps' : (S.steps - 1) * (B + 1) ≤ F.leafSize := hsteps.trans_eq hT₀_cnt
-    have hdiv : S.steps - 1 ≤ F.leafSize / (B + 1) :=
-      (Nat.le_div_iff_mul_le (Nat.succ_pos B)).mpr (by nlinarith)
+    have : S.steps - 1 ≤ F.leafSize / (B + 1) :=
+      (Nat.le_div_iff_mul_le (Nat.succ_pos B)).mpr (hsteps.trans_eq hT₀_cnt)
     omega
-  refine ⟨X, hdisj, fun j => ⟨(hX j).1, (hX j).2.1⟩, fun z => ?_⟩
-  refine ⟨S.toProtocol X z zeroLoad Fin.elim0, fun y => ?_, ?_⟩
+  refine ⟨X, hdisj, fun j => ⟨(hX j).1, (hX j).2.1⟩, fun z =>
+    ⟨S.toProtocol X z zeroLoad Fin.elim0, fun y => ?_, ?_⟩⟩
   · rw [ChopSeq.run_toProtocol hdisj z zeroLoad S havoid Fin.elim0 y, hev,
       ChopTree.eval_ofFormula]
   · rw [ChopSeq.depth_toProtocol]
@@ -887,13 +791,6 @@ end Chopping
 
 /-! ### Part 4: Read-`r` formula compilation, general `O(r)`-bit formula compilation, and
 `Ω(n log n)` discrepancy lower bounds -/
-
-private theorem div_succ_add_le {a b r m : ℕ} (h : a + b * (r + 1) ≤ (r + 1) * m) :
-    a / (r + 1) + b ≤ m :=
-  calc a / (r + 1) + b = (a + b * (r + 1)) / (r + 1) :=
-        (Nat.add_mul_div_right a b (Nat.succ_pos r)).symm
-    _ ≤ ((r + 1) * m) / (r + 1) := Nat.div_le_div_right h
-    _ = m := Nat.mul_div_right m (Nat.succ_pos r)
 
 /-- **Read-`r` formula to `(r + 1)`-party NOF protocol.** Every fan-in-two, read-`r` formula `F`
 on `n` variables (`1 ≤ r`, `4 * r ≤ n`) compiles on pairwise disjoint blocks of size
@@ -912,7 +809,7 @@ theorem exists_nof_protocol_of_readAtMost {σ : Signature} {n r : ℕ} (hr : 1 �
         p.depth ≤ 4 * r ^ 2 + 1 := by
   set B := n / (4 * r)
   set q := n / (2 * r * (r + 1))
-  have hB : 1 ≤ B := (Nat.le_div_iff_mul_le (by omega)).mpr (by linarith)
+  have hB : 1 ≤ B := Nat.div_pos hn (by positivity)
   have hL : F.leafSize ≤ r * n := F.leafSize_le_of_readAtMost hread
   have h4rB : 4 * r * B ≤ n := Nat.mul_div_le n (4 * r)
   have hmul_q : 2 * r * (r + 1) * q ≤ n := Nat.mul_div_le n (2 * r * (r + 1))
@@ -922,19 +819,12 @@ theorem exists_nof_protocol_of_readAtMost {σ : Signature} {n r : ℕ} (hr : 1 �
   have hq_cap : (F.leafSize + 2 * r * B) / (r + 1) + r * q ≤
       (Finset.univ : Finset (Fin n)).card := by
     rw [Finset.card_fin]
-    refine div_succ_add_le ?_
-    have h1 : 2 * (2 * r * B) ≤ n := by linarith
-    have h2 : 2 * ((r * q) * (r + 1)) ≤ n := by nlinarith
-    nlinarith
+    exact div_succ_add_le (by nlinarith)
   obtain ⟨X, hdisj, hX, hprot⟩ := exists_nof_protocol_on_subset hB I F hfan Finset.univ
     (fun i _ => hread i) hq_tot hq_cap
   have hdiv_bound : F.leafSize / (B + 1) ≤ 4 * r ^ 2 := by
-    have hn_lt : n < 4 * r * (B + 1) := Nat.lt_mul_div_succ n (by omega)
-    have hL_le : F.leafSize ≤ (4 * r ^ 2) * (B + 1) := by
-      calc F.leafSize ≤ r * n := hL
-        _ ≤ r * (4 * r * (B + 1)) := Nat.mul_le_mul_left r hn_lt.le
-        _ = (4 * r ^ 2) * (B + 1) := by ring
-    exact (Nat.div_le_iff_le_mul_add_pred (Nat.succ_pos B)).mpr (by nlinarith)
+    have hn_lt : n < 4 * r * (B + 1) := Nat.lt_mul_div_succ n (by positivity)
+    exact Nat.div_le_of_le_mul (by nlinarith)
   refine ⟨X, hdisj, fun j => (hX j).2, fun z => ?_⟩
   obtain ⟨p, hp_run, hp_depth⟩ := hprot z
   exact ⟨p, hp_run, hp_depth, hp_depth.trans (Nat.add_le_add_right hdiv_bound 1)⟩
@@ -955,44 +845,33 @@ theorem exists_nof_protocol_of_formula {σ : Signature} {n : ℕ} (hn8 : 8 ≤ n
         p.depth ≤ 2 * r + 1 := by
   classical
   set r := 4 * F.leafSize / n + 1
-  have hr_def : r = 4 * F.leafSize / n + 1 := rfl
   have hr : 1 ≤ r := Nat.succ_pos _
   have h4L_lt : 4 * F.leafSize < r * n :=
     (Nat.lt_mul_div_succ _ (by omega)).trans_eq (mul_comm _ _)
   let heavy : Finset (Fin n) := Finset.univ.filter fun i => r < F.leafSizeIn {i}
   let light : Finset (Fin n) := Finset.univ.filter fun i => ¬r < F.leafSizeIn {i}
-  have hheavy_le : (r + 1) * heavy.card ≤ F.leafSize := by
+  have hheavy_le : (r + 1) * heavy.card ≤ F.leafSize :=
     calc (r + 1) * heavy.card = ∑ _i ∈ heavy, (r + 1) := by simp [mul_comm]
       _ ≤ ∑ i ∈ heavy, F.leafSizeIn {i} :=
         Finset.sum_le_sum fun i hi => Nat.succ_le_of_lt (Finset.mem_filter.mp hi).2
       _ = F.leafSizeIn heavy := F.sum_leafSizeIn_singleton heavy
       _ ≤ F.leafSize := F.leafSizeIn_le_leafSize heavy
-  have h4heavy : 4 * heavy.card < n := by
-    have h1 : 4 * (r + 1) * heavy.card ≤ 4 * F.leafSize := by nlinarith
-    have h2 : 4 * F.leafSize < (r + 1) * n := h4L_lt.trans (by nlinarith)
-    nlinarith
+  have h4heavy : 4 * heavy.card < n := by nlinarith
   have hpart : heavy.card + light.card = n :=
     (Finset.card_filter_add_card_filter_not _).trans (Finset.card_fin n)
   set B := n / 8
-  have hB : 1 ≤ B := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hB : 1 ≤ B := Nat.div_pos hn8 (by norm_num)
   set q := n / (4 * r)
   have hmul_q : 4 * r * q ≤ n := Nat.mul_div_le n (4 * r)
   have hq_tot : (r + 1) * q ≤ light.card := by nlinarith
   have hq_cap : (F.leafSize + 2 * r * B) / (r + 1) + r * q ≤ light.card := by
     have h8B : 8 * B ≤ n := Nat.mul_div_le n 8
-    have hlight_ge : 3 * n < 4 * light.card := by omega
     exact div_succ_add_le (by nlinarith)
   obtain ⟨X, hdisj, hX, hprot⟩ := exists_nof_protocol_on_subset hB I F hfan light
     (fun i hi => not_lt.mp (Finset.mem_filter.mp hi).2) hq_tot hq_cap
   have hdepth2r : F.leafSize / (B + 1) + 1 ≤ 2 * r + 1 := by
-    have hn_lt : n < 8 * (B + 1) := Nat.lt_mul_div_succ n (by omega)
-    have hL_le : F.leafSize ≤ (2 * r) * (B + 1) := by
-      have h1 : 4 * F.leafSize ≤ r * (8 * (B + 1)) :=
-        h4L_lt.le.trans (Nat.mul_le_mul_left r hn_lt.le)
-      nlinarith
-    have hdiv : F.leafSize / (B + 1) ≤ 2 * r :=
-      (Nat.div_le_iff_le_mul_add_pred (Nat.succ_pos B)).mpr (by nlinarith)
-    omega
+    have hn_lt : n < 8 * (B + 1) := Nat.lt_mul_div_succ n (by norm_num)
+    exact Nat.add_le_add_right (Nat.div_le_of_le_mul (by nlinarith)) 1
   refine ⟨X, hdisj, fun j => (hX j).2, fun z => ?_⟩
   obtain ⟨p, hp_run, hp_depth⟩ := hprot z
   exact ⟨p, hp_run, hp_depth.trans hdepth2r⟩
@@ -1035,9 +914,9 @@ private noncomputable def equivBlocksRest {k n : ℕ} {X : Fin k → Finset (Fin
     refine Prod.ext (funext fun j => funext fun u => ?_) (funext fun u => ?_)
     · dsimp only
       exact embedBlocks_of_mem hdisj _ y u.property
-    · dsimp only
-      have hnot : ∀ j : Fin k, u.val ∉ X j := fun j hj =>
+    · have hnot : ∀ j : Fin k, u.val ∉ X j := fun j hj =>
         (Finset.mem_compl.mp u.property) (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, hj⟩)
+      dsimp only
       rw [embedBlocks_of_notMem _ y hnot]
       exact dite_eq_left_of_eq_true (eq_true u.property)
   right_inv := by
@@ -1049,9 +928,8 @@ private noncomputable def equivBlocksRest {k n : ℕ} {X : Fin k → Finset (Fin
       exact embedBlocks_of_mem hdisj _ _ hj
     · have hnot : ∀ j : Fin k, i ∉ X j := fun j hj =>
         hmem (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, hj⟩)
-      have hc : i ∈ (Finset.univ.biUnion X)ᶜ := Finset.mem_compl.mpr hmem
       rw [embedBlocks_of_notMem _ _ hnot]
-      exact dite_eq_left_of_eq_true (eq_true hc)
+      exact dite_eq_left_of_eq_true (eq_true (Finset.mem_compl.mpr hmem))
 
 /-- **Distributional / average-case formula discrepancy bound** wired directly into
 `Cslib.Communication.NOF.discrepancy`: if a fan-in-two formula `F` (`8 ≤ n`,
@@ -1081,22 +959,17 @@ theorem two_mul_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : 
   let zOf (w : W) : Fin n → Bool := fun i => if hi : i ∈ R then w ⟨i, hi⟩ else false
   have hcard_prod : (Fintype.card Y : ℝ) * (Fintype.card W : ℝ) = (2 : ℝ) ^ n := by
     exact_mod_cast (Fintype.card_prod Y W).symm.trans ((Fintype.card_congr e).trans (by simp))
-  have hsum_split : (∑ x : Fin n → Bool, BitString.signVal (f x) * BitString.signVal (F.eval I x)) =
-      ∑ w : W, ∑ y : Y,
-        BitString.signVal (f (embedBlocks X (zOf w) y)) *
-          BitString.signVal (F.eval I (embedBlocks X (zOf w) y)) := by
-    let g : Y × W → ℝ := fun yw =>
-      BitString.signVal (f (embedBlocks X (zOf yw.2) yw.1)) *
-        BitString.signVal (F.eval I (embedBlocks X (zOf yw.2) yw.1))
-    have heq : (∑ x : Fin n → Bool, BitString.signVal (f x) * BitString.signVal (F.eval I x)) =
-        ∑ yw : Y × W, g yw :=
-      (Fintype.sum_equiv e g
-        (fun x => BitString.signVal (f x) * BitString.signVal (F.eval I x)) fun _ => rfl).symm
-    rw [heq, Fintype.sum_prod_type, Finset.sum_comm]
   have habs_le : |∑ x : Fin n → Bool, BitString.signVal (f x) * BitString.signVal (F.eval I x)| ≤
       ∑ w : W, |∑ y : Y, BitString.signVal (f (embedBlocks X (zOf w) y)) *
         BitString.signVal (F.eval I (embedBlocks X (zOf w) y))| := by
-    rw [hsum_split]
+    have heq : (∑ x : Fin n → Bool, BitString.signVal (f x) * BitString.signVal (F.eval I x)) =
+        ∑ w : W, ∑ y : Y, BitString.signVal (f (embedBlocks X (zOf w) y)) *
+          BitString.signVal (F.eval I (embedBlocks X (zOf w) y)) := by
+      rw [← Fintype.sum_equiv e (fun yw => BitString.signVal (f (embedBlocks X (zOf yw.2) yw.1)) *
+        BitString.signVal (F.eval I (embedBlocks X (zOf yw.2) yw.1)))
+        (fun x => BitString.signVal (f x) * BitString.signVal (F.eval I x))
+        (fun _ => rfl), Fintype.sum_prod_type, Finset.sum_comm]
+    rw [heq]
     exact Finset.abs_sum_le_sum_abs _ _
   have hY_pos : (0 : ℝ) < Fintype.card Y := by exact_mod_cast (Fintype.card_pos (α := Y))
   obtain ⟨w₀, -, hw₀⟩ : ∃ w₀ ∈ (Finset.univ : Finset W),
@@ -1104,10 +977,7 @@ theorem two_mul_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : 
         |∑ y : Y, BitString.signVal (f (embedBlocks X (zOf w₀) y)) *
           BitString.signVal (F.eval I (embedBlocks X (zOf w₀) y))| := by
     by_contra! hlt
-    have hsum_lt : (∑ w : W, |∑ y : Y, BitString.signVal (f (embedBlocks X (zOf w) y)) *
-          BitString.signVal (F.eval I (embedBlocks X (zOf w) y))|) <
-        ∑ _w : W, (2 * γ * (Fintype.card Y : ℝ)) :=
-      Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun w hw => hlt w hw
+    have hsum_lt := Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty (α := W)) hlt
     rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsum_lt
     linarith [show (Fintype.card W : ℝ) * (2 * γ * Fintype.card Y) = 2 * γ * 2 ^ n by
       rw [← hcard_prod]; ring]
@@ -1117,16 +987,14 @@ theorem two_mul_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : 
     simp [ν, PMF.uniformOfFintype_apply]
   have hslice := p.abs_sum_mul_signVal_le NOF.view ν (fun y => f (embedBlocks X (zOf w₀) y))
     (fun _ _ => true)
-  simp only [ViewProtocol.viewCylinder_true, Set.mem_univ, Finset.filter_true, hν_apply, hp_run]
-    at hslice
-  simp only [mul_assoc, ← Finset.mul_sum] at hslice
+  simp only [ViewProtocol.viewCylinder_true, Set.mem_univ, Finset.filter_true, hν_apply, hp_run,
+    mul_assoc, ← Finset.mul_sum] at hslice
   rw [abs_mul, abs_of_pos (inv_pos.mpr hY_pos), inv_mul_le_iff₀ hY_pos] at hslice
   have h2γ : 2 * γ ≤ (2 : ℝ) ^ p.depth *
       NOF.discrepancy ν (fun y => f (embedBlocks X (zOf w₀) y)) :=
     le_of_mul_le_mul_left (by linarith [hw₀.trans hslice]) hY_pos
-  refine ⟨X, zOf w₀, hdisj, hcard, h2γ.trans ?_⟩
-  exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hp_depth)
-    ViewProtocol.discrepancy_nonneg
+  exact ⟨X, zOf w₀, hdisj, hcard, h2γ.trans (mul_le_mul_of_nonneg_right
+    (pow_le_pow_right₀ one_le_two hp_depth) ViewProtocol.discrepancy_nonneg)⟩
 
 /-- **Conditional `Ω(n log n)` formula leaf-size lower bound from balanced NOF cube discrepancy.**
 Let `f : (Fin n → Bool) → Bool` satisfy the Babai–Nisan–Szegedy cube discrepancy bound
@@ -1146,72 +1014,56 @@ theorem mul_log_le_leafSize_of_balanced_discrepancy {σ : Signature} {n : ℕ}
           (1 - 2 / (2 : ℝ) ^ (r + 1)) ^ (n / (4 * r))) :
     n * (Nat.log 2 n - 12) ≤ 16 * F.leafSize := by
   rcases le_or_gt (Nat.log 2 n) 12 with hlog12 | hlog_gt
-  · have : Nat.log 2 n - 12 = 0 := by omega
-    simp [this]
-  · have hn_ne0 : n ≠ 0 := by
-      rintro rfl
-      simp at hlog_gt
+  · simp [Nat.sub_eq_zero_of_le hlog12]
+  · have hn_ne0 : n ≠ 0 := by rintro rfl; simp at hlog_gt
     set r := 4 * F.leafSize / n + 1
-    have hr_def : r = 4 * F.leafSize / n + 1 := rfl
     have hr1 : 1 ≤ r := Nat.succ_pos _
     by_cases hr_log : 4 * r + 6 ≤ Nat.log 2 n
     · exfalso
       have hn_pow : 2 ^ (4 * r + 6) ≤ n :=
-        (Nat.pow_le_pow_right (by omega) hr_log).trans (Nat.pow_log_le_self 2 hn_ne0)
+        (Nat.pow_le_pow_right two_pos hr_log).trans (Nat.pow_log_le_self 2 hn_ne0)
       have hr_pow : r ≤ 2 ^ r := Nat.lt_two_pow_self.le
-      have hr_pow4 : r ≤ 2 ^ (4 * r) :=
-        hr_pow.trans (Nat.pow_le_pow_right (by omega) (by omega : r ≤ 4 * r))
       have h8r_le : 8 * r ≤ n := by
-        calc 8 * r ≤ 64 * 2 ^ (4 * r) := by omega
-          _ = 2 ^ (4 * r + 6) := by rw [pow_add]; norm_num; ring
-          _ ≤ n := hn_pow
-      have hn8 : 8 ≤ n := by omega
+        have : 2 ^ r ≤ 2 ^ (4 * r) := by
+          gcongr
+          omega
+        have : 2 ^ (4 * r + 6) = 64 * 2 ^ (4 * r) := by rw [pow_add]; ring
+        omega
       obtain ⟨X, hdisj, hcard, h1⟩ :=
-        one_le_two_pow_mul_nof_discrepancy_of_formula hn8 I hfan hcomp
+        one_le_two_pow_mul_nof_discrepancy_of_formula (by omega) I hfan hcomp
       set q := n / (4 * r)
-      have hcube := hdisc r hr1 hr_log X hdisj hcard
       have hbns := NOF.two_mul_le_four_pow_mul_of_cube_discrepancy (Nat.succ_ne_zero r)
-        (h1 fun _ => false) hcube
-      have h4r_pos : 0 < 4 * r := by positivity
-      have hq_ge2 : 2 ≤ q := (Nat.le_div_iff_mul_le h4r_pos).mpr (by omega)
-      have hn_lt_q : n < 4 * r * (q + 1) := Nat.lt_mul_div_succ n h4r_pos
-      have hn_le_6rq : n ≤ 3 * r * (2 * q) := by nlinarith
-      have hr_sq : r * r ≤ 4 ^ r := by
-        calc r * r ≤ 2 ^ r * 2 ^ r := Nat.mul_le_mul hr_pow hr_pow
-          _ = 4 ^ r := by rw [← mul_pow]; norm_num
-      have hpoly_lt : 3 * r * (2 * r + 1) < 16 * 4 ^ r := by
-        have hlin : 3 * r * (2 * r + 1) ≤ 9 * (r * r) := by nlinarith
-        have h4pos : 1 ≤ 4 ^ r := Nat.one_le_pow r 4 (by omega)
+        (h1 fun _ => false) (hdisc r hr1 hr_log X hdisj hcard)
+      have hq_ge2 : 2 ≤ q := (Nat.le_div_iff_mul_le (by positivity)).mpr (by omega)
+      have hn_le_6rq : n ≤ 3 * r * (2 * q) := by
+        have hn_lt : n < 4 * r * (q + 1) := Nat.lt_mul_div_succ n (by positivity)
         nlinarith
-      have hn_lt_pow : n < 2 ^ (4 * r + 6) := by
-        have h2r_eq : 2 * (4 * F.leafSize / n + 1) + 1 = 2 * r + 1 := rfl
-        rw [h2r_eq] at hbns
+      have hpoly_lt : 3 * r * (2 * r + 1) < 16 * 4 ^ r := by
+        have : r * r ≤ 4 ^ r :=
+          (Nat.mul_le_mul hr_pow hr_pow).trans_eq (by rw [← mul_pow]; norm_num)
+        have : 1 ≤ 4 ^ r := Nat.one_le_pow _ _ (by omega)
+        nlinarith
+      have hn_lt_pow : n < 2 ^ (4 * r + 6) :=
         calc n ≤ 3 * r * (2 * q) := hn_le_6rq
-          _ ≤ 3 * r * (4 ^ (r + 1) * (2 * r + 1)) := Nat.mul_le_mul_left _ hbns
+          _ ≤ 3 * r * (4 ^ (r + 1) * (2 * r + 1)) := by gcongr
           _ = 3 * r * (2 * r + 1) * 4 ^ (r + 1) := by ring
-          _ < (16 * 4 ^ r) * 4 ^ (r + 1) :=
-            Nat.mul_lt_mul_of_pos_right hpoly_lt (Nat.pow_pos (by omega))
+          _ < (16 * 4 ^ r) * 4 ^ (r + 1) := by gcongr
           _ = 2 ^ (4 * r + 6) := by
-            have h4 : ∀ m : ℕ, 4 ^ m = 2 ^ (2 * m) := fun m => by
-              rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
-            rw [show (16 : ℕ) = 2 ^ 4 by norm_num, h4 r, h4 (r + 1), ← pow_add, ← pow_add]
-            congr 1
-            omega
+              rw [show (16 : ℕ) = 2 ^ 4 by norm_num, show (4 : ℕ) = 2 ^ 2 by norm_num,
+                ← pow_mul, ← pow_mul, ← pow_add, ← pow_add]
+              congr 1
+              omega
       exact (Nat.log_lt_of_lt_pow hn_ne0 hn_lt_pow).not_ge hr_log
-    · have hlog_sub : Nat.log 2 n - 12 ≤ 4 * (4 * F.leafSize / n) := by omega
-      calc n * (Nat.log 2 n - 12)
-          ≤ n * (4 * (4 * F.leafSize / n)) := Nat.mul_le_mul_left n hlog_sub
+    · calc n * (Nat.log 2 n - 12)
+          ≤ n * (4 * (4 * F.leafSize / n)) := by gcongr; omega
         _ = 4 * (n * (4 * F.leafSize / n)) := by ring
-        _ ≤ 4 * (4 * F.leafSize) := Nat.mul_le_mul_left 4 (Nat.mul_div_le (4 * F.leafSize) n)
-        _ = 16 * F.leafSize := by ring
+        _ ≤ 16 * F.leafSize := by linarith [Nat.mul_div_le (4 * F.leafSize) n]
 
 /-! ### Part 5: Probabilistic existence of balanced NOF-hard Boolean functions via Hoeffding -/
 
 private theorem embedBlocks_injective {k n : ℕ} {U : Type*} {X : Fin k → Finset (Fin n)}
     (hdisj : Pairwise fun j₁ j₂ => Disjoint (X j₁) (X j₂)) (z : Fin n → U) :
-    Function.Injective (embedBlocks X z) := by
-  intro y₁ y₂ heq
-  funext j u
+    Function.Injective (embedBlocks X z) := fun y₁ y₂ heq => funext fun j => funext fun u => by
   have h := congrFun heq u.val
   rwa [embedBlocks_of_mem hdisj z y₁ u.property, embedBlocks_of_mem hdisj z y₂ u.property] at h
 
@@ -1241,36 +1093,33 @@ private theorem card_bad_cylinder_le {k n : ℕ} {X : Fin k → Finset (Fin n)}
       fun y => by simp [PMF.uniformOfFintype_apply]
     have hsum_eq : ∀ f : Ω → Bool, (∑ x : Ω, a x * BitString.signVal (f x)) =
         ∑ y ∈ C, ((PMF.uniformOfFintype Y) y).toReal *
-          BitString.signVal (f (embedBlocks X z₀ y)) := by
-      intro f
+          BitString.signVal (f (embedBlocks X z₀ y)) := fun f => by
       simp only [a, ite_mul, zero_mul, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_map,
         emb, Function.Embedding.coeFn_mk, hν]
     have hsq : ∑ x : Ω, a x ^ 2 = (C.card : ℝ) * ((Fintype.card Y : ℝ)⁻¹) ^ 2 := by
-      have hite : ∀ x : Ω, a x ^ 2 = if x ∈ C.map emb then ((Fintype.card Y : ℝ)⁻¹) ^ 2 else 0 :=
-        fun x => by dsimp only [a]; split_ifs <;> simp
-      simp only [hite, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, Finset.card_map,
-        nsmul_eq_mul]
+      simp only [a, apply_ite (· ^ 2), zero_pow two_ne_zero, Finset.sum_ite_mem,
+        Finset.univ_inter, Finset.sum_const, Finset.card_map, nsmul_eq_mul]
     have hC_pos : (0 : ℝ) < C.card := by exact_mod_cast hCne.card_pos
     have hC_le : (C.card : ℝ) ≤ Fintype.card Y := by exact_mod_cast Finset.card_le_univ C
     have hsq_pos : 0 < ∑ x : Ω, a x ^ 2 := by rw [hsq]; positivity
     have hsq_le : ∑ x : Ω, a x ^ 2 ≤ (Fintype.card Y : ℝ)⁻¹ := by
       rw [hsq, sq, ← mul_assoc]
       exact mul_le_of_le_one_left (by positivity)
-        (by rw [mul_inv_le_iff₀ hY_pos, one_mul]; exact hC_le)
+        ((mul_inv_le_iff₀ hY_pos).mpr (by simpa using hC_le))
     have hexp_ge : t ^ 2 * (Fintype.card Y : ℝ) / 2 ≤ t ^ 2 / (2 * ∑ x : Ω, a x ^ 2) := by
-      have hlhs : t ^ 2 * (Fintype.card Y : ℝ) / 2 = t ^ 2 / (2 * (Fintype.card Y : ℝ)⁻¹) := by
-        field_simp
-      rw [hlhs]
-      exact div_le_div_of_nonneg_left (sq_nonneg t) (by positivity) (by linarith)
+      rw [show t ^ 2 * (Fintype.card Y : ℝ) / 2 = t ^ 2 / (2 * (Fintype.card Y : ℝ)⁻¹) by
+        field_simp]
+      gcongr
     have hhoeff := Cslib.BitString.card_filter_le_abs_sum_mul_signVal_le a hsq_pos ht.le
-    have hcard_fn : (2 : ℝ) ^ Fintype.card Ω = Fintype.card (Ω → Bool) := by simp
     change ((Finset.univ.filter fun f : Ω → Bool =>
       t ≤ |∑ y ∈ C, ((PMF.uniformOfFintype Y) y).toReal *
         BitString.signVal (f (embedBlocks X z₀ y))|).card : ℝ) ≤ _
     simp only [← hsum_eq]
-    exact hhoeff.trans (by rw [hcard_fn]; gcongr)
+    exact hhoeff.trans (by
+      rw [show (2 : ℝ) ^ Fintype.card Ω = Fintype.card (Ω → Bool) by simp]
+      gcongr)
 
-private theorem balanced_exponent_bound {n r : ℕ} (hr : 1 ≤ r) (hn_ne0 : n ≠ 0)
+private theorem balanced_exponent_bound {n r : ℕ} (hr : 1 ≤ r)
     (hr_log : 4 * r + 6 ≤ Nat.log 2 n) :
     let q := n / (4 * r)
     let m := q / 4 + 1
@@ -1278,49 +1127,47 @@ private theorem balanced_exponent_bound {n r : ℕ} (hr : 1 ≤ r) (hn_ne0 : n �
       (n + 1) + (1 + n * (r + 1) + (r + 1) * 2 ^ (r * q)) ≤
         2 ^ ((r + 1) * q - (2 * m + 1)) := by
   intro q m
+  have hn_ne0 : n ≠ 0 := by rintro rfl; simp at hr_log
   have hn_pow : 2 ^ (4 * r + 6) ≤ n :=
-    (Nat.pow_le_pow_right (by omega) hr_log).trans (Nat.pow_log_le_self 2 hn_ne0)
-  have hr_pow : r < 2 ^ (2 * r) :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) (by omega : r ≤ 2 * r))
+    (Nat.pow_le_pow_right two_pos hr_log).trans (Nat.pow_log_le_self 2 hn_ne0)
   have h4r_le : 4 * r ≤ 2 ^ (2 * r + 2) := by
+    have : r < 2 ^ (2 * r) := Nat.lt_two_pow_self.trans_le (by
+      gcongr
+      omega)
     rw [pow_add]
-    norm_num
     omega
-  have hmul : 4 * r * 2 ^ (2 * r + 4) ≤ n :=
-    calc 4 * r * 2 ^ (2 * r + 4)
-        ≤ 2 ^ (2 * r + 2) * 2 ^ (2 * r + 4) := Nat.mul_le_mul_right _ h4r_le
+  have h4r_pos : 0 < 4 * r := by positivity
+  have hq_pow : 2 ^ (2 * r + 4) ≤ q := (Nat.le_div_iff_mul_le h4r_pos).mpr <|
+    calc 2 ^ (2 * r + 4) * (4 * r) ≤ 2 ^ (2 * r + 4) * 2 ^ (2 * r + 2) := by gcongr
       _ = 2 ^ (4 * r + 6) := by rw [← pow_add]; congr 1; omega
       _ ≤ n := hn_pow
-  have h4r_pos : 0 < 4 * r := by positivity
-  have hq_pow : 2 ^ (2 * r + 4) ≤ q := (Nat.le_div_iff_mul_le h4r_pos).mpr (by linarith)
-  have h2r_lt : 2 * r < 2 ^ (2 * r) := Nat.lt_two_pow_self
-  have hpow_ge : 16 * (2 * r + 1) ≤ 2 ^ (2 * r + 4) := by
-    rw [pow_add]
-    norm_num
+  have hq_ge : 2 * r + 28 ≤ q := by
+    have : 2 * r < 2 ^ (2 * r) := Nat.lt_two_pow_self
+    have : 2 ^ (2 * r + 4) = 16 * 2 ^ (2 * r) := by rw [pow_add]; ring
     omega
-  have hq_ge : 2 * r + 28 ≤ q := by omega
-  have hm_def : m = q / 4 + 1 := rfl
   have hadd_rq : (r + 1) * q = r * q + q := by ring
-  have h2m_le : 2 * m + 1 ≤ (r + 1) * q := by omega
-  have hE_ge : r * q + r + 10 ≤ (r + 1) * q - (2 * m + 1) := by omega
-  refine ⟨h2m_le, ?_⟩
-  have h1024 : 1024 * 2 ^ r * 2 ^ (r * q) ≤ 2 ^ ((r + 1) * q - (2 * m + 1)) := by
-    calc 1024 * 2 ^ r * 2 ^ (r * q)
-        = 2 ^ (r * q + r + 10) := by rw [pow_add, pow_add]; norm_num; ring
-      _ ≤ 2 ^ ((r + 1) * q - (2 * m + 1)) := Nat.pow_le_pow_right (by omega) hE_ge
+  have hE_ge : r * q + r + 10 ≤ (r + 1) * q - (2 * m + 1) := by dsimp only [m]; omega
+  refine ⟨by dsimp only [m]; omega, ?_⟩
+  have h1024 : 1024 * 2 ^ r * 2 ^ (r * q) ≤ 2 ^ ((r + 1) * q - (2 * m + 1)) :=
+    calc 1024 * 2 ^ r * 2 ^ (r * q) = 2 ^ (r * q + r + 10) := by rw [pow_add, pow_add]; ring
+      _ ≤ 2 ^ ((r + 1) * q - (2 * m + 1)) := by gcongr
   have hn_lt : n < 4 * r * (q + 1) := Nat.lt_mul_div_succ n h4r_pos
-  have hn_le_rq : n ≤ 8 * (r * q) := by nlinarith
   have hrq_lt : r * q < 2 ^ (r * q) := Nat.lt_two_pow_self
-  have hnB : n ≤ 8 * 2 ^ (r * q) := by omega
+  have hnB : n ≤ 8 * 2 ^ (r * q) := by nlinarith
   have hrA : r + 1 ≤ 2 ^ r := Nat.lt_two_pow_self
-  have hA_pos : 1 ≤ 2 ^ r := Nat.one_le_pow r 2 (by omega)
-  have hB_pos : 1 ≤ 2 ^ (r * q) := Nat.one_le_pow (r * q) 2 (by omega)
-  have hterm1 : n * (r + 1) ≤ (8 * 2 ^ (r * q)) * 2 ^ r := Nat.mul_le_mul hnB hrA
-  have hterm2 : (r + 1) * 2 ^ (r * q) ≤ 2 ^ r * 2 ^ (r * q) := Nat.mul_le_mul_right _ hrA
-  have hterm3 : n ≤ 8 * (2 ^ r * 2 ^ (r * q)) := by nlinarith
-  have hsum_le : (n + 1) + (1 + n * (r + 1) + (r + 1) * 2 ^ (r * q)) ≤
-      1024 * 2 ^ r * 2 ^ (r * q) := by nlinarith
-  exact hsum_le.trans h1024
+  have hA_pos : 1 ≤ 2 ^ r := Nat.one_le_two_pow
+  have hB_pos : 1 ≤ 2 ^ (r * q) := Nat.one_le_two_pow
+  have : n * (r + 1) ≤ (8 * 2 ^ (r * q)) * 2 ^ r := by gcongr
+  have : (r + 1) * 2 ^ (r * q) ≤ 2 ^ r * 2 ^ (r * q) := by gcongr
+  exact (by nlinarith : _ ≤ 1024 * 2 ^ r * 2 ^ (r * q)).trans h1024
+
+private theorem card_biUnion_le_mul {α β : Type*} [DecidableEq β] (s : Finset α)
+    (t : α → Finset β) {M : ℝ} (h : ∀ a ∈ s, ((t a).card : ℝ) ≤ M) :
+    ((s.biUnion t).card : ℝ) ≤ (s.card : ℝ) * M :=
+  calc ((s.biUnion t).card : ℝ)
+      ≤ ∑ a ∈ s, ((t a).card : ℝ) := by exact_mod_cast Finset.card_biUnion_le
+    _ ≤ s.card • M := Finset.sum_le_card_nsmul _ _ _ h
+    _ = (s.card : ℝ) * M := nsmul_eq_mul _ _
 
 /-- **Probabilistic existence of Boolean functions with exponentially small balanced NOF
 discrepancy.** By Hoeffding's inequality (`Cslib.BitString.card_filter_le_abs_sum_mul_signVal_le`)
@@ -1339,15 +1186,13 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
             (1 - 2 / (2 : ℝ) ^ (r + 1)) ^ (n / (4 * r)) := by
   classical
   rcases eq_or_ne n 0 with rfl | hn_ne0
-  · refine ⟨fun _ => false, fun _ _ hr_log => ?_⟩
-    simp at hr_log
+  · exact ⟨fun _ => false, fun _ _ hr_log => by simp at hr_log⟩
   · let ℱ := (Fin n → Bool) → Bool
     let z₀ : Fin n → Bool := fun _ => false
     let Rset : Finset ℕ := (Finset.Icc 1 n).filter fun r => 4 * r + 6 ≤ Nat.log 2 n
     let goodX (r : ℕ) : Finset (Fin (r + 1) → Finset (Fin n)) :=
-      Finset.univ.filter fun X =>
-        Pairwise (fun j₁ j₂ => Disjoint (X j₁) (X j₂)) ∧
-          ∀ j : Fin (r + 1), (X j).card = n / (4 * r)
+      Finset.univ.filter fun X => Pairwise (fun j₁ j₂ => Disjoint (X j₁) (X j₂)) ∧
+        ∀ j : Fin (r + 1), (X j).card = n / (4 * r)
     let tOf (r : ℕ) : ℝ := (1 / 2 : ℝ) ^ ((n / (4 * r)) / 4 + 1)
     let badCyl {r : ℕ} (X : Fin (r + 1) → Finset (Fin n))
         (φ : ∀ j : Fin (r + 1), NOF.View (fun j' => X j' → Bool) j → Bool) : Finset ℱ :=
@@ -1361,12 +1206,11 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
     have hbadR_le : ∀ r ∈ Rset,
         ((badR r).card : ℝ) ≤ (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹ := by
       intro r hrR
-      have hrIcc := (Finset.mem_filter.mp hrR).1
+      have hr1 : 1 ≤ r := (Finset.mem_Icc.mp (Finset.mem_filter.mp hrR).1).1
       have hr_log : 4 * r + 6 ≤ Nat.log 2 n := (Finset.mem_filter.mp hrR).2
-      have hr1 : 1 ≤ r := (Finset.mem_Icc.mp hrIcc).1
       set q := n / (4 * r)
       set m := q / 4 + 1
-      obtain ⟨h2m_le', hE_bound'⟩ := balanced_exponent_bound hr1 hn_ne0 hr_log
+      obtain ⟨h2m_le', hE_bound'⟩ := balanced_exponent_bound hr1 hr_log
       have h2m_le : 2 * m + 1 ≤ (r + 1) * q := h2m_le'
       set E := (r + 1) * q - (2 * m + 1)
       have hE_bound : (n + 1) + (1 + n * (r + 1) + (r + 1) * 2 ^ (r * q)) ≤ 2 ^ E := hE_bound'
@@ -1379,54 +1223,35 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
         obtain ⟨hdisj, hcard'⟩ := (Finset.mem_filter.mp hX).2
         have hcard : ∀ j : Fin (r + 1), (X j).card = q := hcard'
         have hcard_Y : Fintype.card (∀ j : Fin (r + 1), X j → Bool) = 2 ^ ((r + 1) * q) := by
-          rw [Fintype.card_pi]
-          have hterm : ∀ j : Fin (r + 1), Fintype.card (X j → Bool) = 2 ^ q :=
-            fun j => by simp [hcard j]
-          simp only [hterm, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-          rw [← pow_mul, mul_comm]
-        have hcard_view : ∀ i : Fin (r + 1),
+          simp only [Fintype.card_pi, Fintype.card_bool, Fintype.card_coe, hcard, Finset.prod_const,
+            Finset.card_univ, Fintype.card_fin, ← pow_mul]
+          rw [mul_comm]
+        have hcard_view (i : Fin (r + 1)) :
             Fintype.card (NOF.View (fun j => X j → Bool) i) = 2 ^ (r * q) := by
-          intro i
-          unfold NOF.View
-          rw [Fintype.card_pi]
-          have hterm : ∀ j : {j : Fin (r + 1) // j ≠ i}, Fintype.card (X j.val → Bool) = 2 ^ q :=
-            fun j => by simp [hcard j.val]
-          simp only [hterm, Finset.prod_const, Finset.card_univ]
-          have hcompl : Fintype.card {j : Fin (r + 1) // j ≠ i} = r := by simp
-          rw [hcompl, ← pow_mul, mul_comm]
+          simp only [NOF.View, Fintype.card_pi, Fintype.card_bool, Fintype.card_coe, hcard,
+            Finset.prod_const, Finset.card_univ, Fintype.card_subtype_compl, Fintype.card_unique,
+            Fintype.card_fin, Nat.add_sub_cancel, ← pow_mul]
+          rw [mul_comm]
         have hcard_phi :
             Fintype.card (∀ i : Fin (r + 1), NOF.View (fun j => X j → Bool) i → Bool) =
               2 ^ ((r + 1) * 2 ^ (r * q)) := by
-          rw [Fintype.card_pi]
-          have hterm : ∀ i : Fin (r + 1),
-              Fintype.card (NOF.View (fun j => X j → Bool) i → Bool) = 2 ^ (2 ^ (r * q)) :=
-            fun i => by simp [hcard_view i]
-          simp only [hterm, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-          rw [← pow_mul, mul_comm]
+          simp only [Fintype.card_pi, Fintype.card_bool, hcard_view, Finset.prod_const,
+            Finset.card_univ, Fintype.card_fin, ← pow_mul]
+          rw [mul_comm]
         have ht_exp : tOf r ^ 2 * ((2 ^ ((r + 1) * q) : ℕ) : ℝ) / 2 = (2 : ℝ) ^ E := by
-          have hE_def : E = (r + 1) * q - (2 * m + 1) := rfl
-          have hsplit : (r + 1) * q = E + (2 * m + 1) := by omega
-          rw [Nat.cast_pow, Nat.cast_ofNat, hsplit, pow_add]
-          change ((1 / 2 : ℝ) ^ m) ^ 2 * ((2 : ℝ) ^ E * (2 : ℝ) ^ (2 * m + 1)) / 2 = (2 : ℝ) ^ E
+          rw [Nat.cast_pow, Nat.cast_ofNat, show (r + 1) * q = E + (2 * m + 1) by omega, pow_add]
+          dsimp only [tOf]
           rw [← pow_mul, mul_comm m 2, one_div, inv_pow, pow_succ]
-          have hne : (2 : ℝ) ^ (2 * m) ≠ 0 := by positivity
           field_simp
         have hexp_bound : Real.exp (-((2 : ℝ) ^ E)) ≤ ((2 : ℝ) ^ (2 ^ E))⁻¹ := by
           rw [show (2 : ℝ) ^ E = ((2 ^ E : ℕ) : ℝ) by norm_cast, Real.exp_neg]
           exact inv_anti₀ (by positivity) (Real.two_pow_le_exp (2 ^ E))
-        have hcyl_le : ∀ φ, ((badCyl X φ).card : ℝ) ≤
-            2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹ := by
-          intro φ
-          have hc := card_bad_cylinder_le hdisj z₀ φ ht_pos
+        refine (card_biUnion_le_mul _ _
+            (M := 2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹) fun φ _ => ?_).trans_eq ?_
+        · have hc := card_bad_cylinder_le hdisj z₀ φ ht_pos
           rw [hcard_Y, ht_exp] at hc
-          exact hc.trans (mul_le_mul_of_nonneg_left hexp_bound (by positivity))
-        calc ((Finset.univ.biUnion fun φ => badCyl X φ).card : ℝ)
-            ≤ ∑ φ, ((badCyl X φ).card : ℝ) := by exact_mod_cast Finset.card_biUnion_le
-          _ ≤ Finset.univ.card • (2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹) :=
-              Finset.sum_le_card_nsmul _ _ _ fun φ _ => hcyl_le φ
-          _ = (2 : ℝ) ^ ((r + 1) * 2 ^ (r * q)) *
-                (2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹) := by
-              rw [nsmul_eq_mul, Finset.card_univ, hcard_phi, Nat.cast_pow, Nat.cast_ofNat]
+          exact hc.trans (by gcongr)
+        · rw [Finset.card_univ, hcard_phi, Nat.cast_pow, Nat.cast_ofNat]
       have hcard_goodX : ((goodX r).card : ℝ) ≤ (2 : ℝ) ^ (n * (r + 1)) := by
         exact_mod_cast (Finset.card_le_univ _).trans_eq
           (by simp [← pow_mul] : Fintype.card (Fin (r + 1) → Finset (Fin n)) = 2 ^ (n * (r + 1)))
@@ -1436,62 +1261,56 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
           le_div_iff₀ (by positivity), ← pow_add]
         exact pow_le_pow_right₀ one_le_two (by omega)
       calc ((badR r).card : ℝ)
-          ≤ ∑ X ∈ goodX r, ((Finset.univ.biUnion fun φ => badCyl X φ).card : ℝ) := by
-            exact_mod_cast Finset.card_biUnion_le
-        _ ≤ (goodX r).card • ((2 : ℝ) ^ ((r + 1) * 2 ^ (r * q)) *
+          ≤ ((goodX r).card : ℝ) * ((2 : ℝ) ^ ((r + 1) * 2 ^ (r * q)) *
               (2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹)) :=
-            Finset.sum_le_card_nsmul _ _ _ hbadX_le
+            card_biUnion_le_mul _ _ hbadX_le
         _ ≤ (2 : ℝ) ^ (n * (r + 1)) * ((2 : ℝ) ^ ((r + 1) * 2 ^ (r * q)) *
-              (2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹)) := by
-            rw [nsmul_eq_mul]; exact mul_le_mul_of_nonneg_right hcard_goodX (by positivity)
+              (2 * (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (2 ^ E))⁻¹)) := by gcongr
         _ = (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ K * ((2 : ℝ) ^ (2 ^ E))⁻¹) := by
             dsimp only [K]
             rw [pow_add, pow_add, pow_one]
             ring
-        _ ≤ (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹ :=
-            mul_le_mul_of_nonneg_left hK_inv (by positivity)
+        _ ≤ (Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹ := by gcongr
     have hR_card : (Rset.card : ℝ) < (2 : ℝ) ^ (n + 1) := by
       have hlt : n < 2 ^ (n + 1) :=
-        Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self n))
+        Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self n))
       exact_mod_cast ((Finset.card_filter_le _ _).trans_eq (by simp)).trans_lt hlt
-    have htot_lt : (badTotal.card : ℝ) < Fintype.card ℱ := by
+    have htot_lt : (badTotal.card : ℝ) < Fintype.card ℱ :=
       calc (badTotal.card : ℝ)
-          ≤ ∑ r ∈ Rset, ((badR r).card : ℝ) := by exact_mod_cast Finset.card_biUnion_le
-        _ ≤ Rset.card • ((Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹) :=
-            Finset.sum_le_card_nsmul _ _ _ hbadR_le
-        _ < (2 : ℝ) ^ (n + 1) * ((Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹) := by
-            rw [nsmul_eq_mul]; exact mul_lt_mul_of_pos_right hR_card (by positivity)
+          ≤ (Rset.card : ℝ) * ((Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹) :=
+            card_biUnion_le_mul _ _ hbadR_le
+        _ < (2 : ℝ) ^ (n + 1) * ((Fintype.card ℱ : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹) := by gcongr
         _ = Fintype.card ℱ := by field_simp
-    have hcard_lt : badTotal.card < (Finset.univ : Finset ℱ).card := by
-      rw [Finset.card_univ]; exact_mod_cast htot_lt
-    obtain ⟨f, -, hf_good⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_lt
+    obtain ⟨f, -, hf_good⟩ := Finset.exists_mem_notMem_of_card_lt_card
+      (by
+        rw [Finset.card_univ]
+        exact_mod_cast htot_lt : badTotal.card < (Finset.univ : Finset ℱ).card)
     refine ⟨f, fun r hr1 hr_log X hdisj hcard => ?_⟩
-    have hr_le_n : r ≤ n := by have := Nat.log_le_self 2 n; omega
-    have hrR : r ∈ Rset :=
-      Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hr1, hr_le_n⟩, hr_log⟩
-    have hX_good : X ∈ goodX r :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ X, hdisj, hcard⟩
+    have hrR : r ∈ Rset := Finset.mem_filter.mpr
+      ⟨Finset.mem_Icc.mpr ⟨hr1, by have := Nat.log_le_self 2 n; omega⟩, hr_log⟩
     have hdisc_le : NOF.discrepancy (PMF.uniformOfFintype (∀ j : Fin (r + 1), X j → Bool))
-        (fun y => f (embedBlocks X z₀ y)) ≤ tOf r := by
-      refine ciSup_le fun φ => not_lt.mp fun hgt => hf_good (Finset.mem_biUnion.mpr ⟨r, hrR,
-        Finset.mem_biUnion.mpr ⟨X, hX_good, Finset.mem_biUnion.mpr ⟨φ, Finset.mem_univ φ,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ f, hgt.le⟩⟩⟩⟩)
+        (fun y => f (embedBlocks X z₀ y)) ≤ tOf r :=
+      ciSup_le fun φ => not_lt.mp fun hgt => hf_good (Finset.mem_biUnion.mpr ⟨r, hrR,
+        Finset.mem_biUnion.mpr ⟨X, Finset.mem_filter.mpr ⟨Finset.mem_univ X, hdisj, hcard⟩,
+          Finset.mem_biUnion.mpr ⟨φ, Finset.mem_univ φ,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ f, hgt.le⟩⟩⟩⟩)
     set q := n / (4 * r)
     set m := q / 4 + 1
     have h4 : 4 ≤ 2 ^ (r + 1) := Nat.pow_le_pow_right two_pos (by omega : 2 ≤ r + 1)
-    have hexp_q : q ≤ m * 2 ^ (r + 1) := (show q ≤ m * 4 by omega).trans (Nat.mul_le_mul_left m h4)
     have hhalf_le : (1 / 2 : ℝ) ≤ 1 - 2 / (2 : ℝ) ^ (r + 1) := by
       rw [le_sub_comm, div_le_iff₀ (by positivity)]
-      cast_linarith
+      have : (4 : ℝ) ≤ (2 : ℝ) ^ (r + 1) := mod_cast h4
+      linarith
     calc NOF.discrepancy (PMF.uniformOfFintype (∀ j : Fin (r + 1), X j → Bool))
           (fun y => f (embedBlocks X z₀ y)) ^ (2 ^ (r + 1))
         ≤ tOf r ^ (2 ^ (r + 1)) :=
           pow_le_pow_left₀ ViewProtocol.discrepancy_nonneg hdisc_le (2 ^ (r + 1))
       _ = (1 / 2 : ℝ) ^ (m * 2 ^ (r + 1)) := by
-          change ((1 / 2 : ℝ) ^ m) ^ (2 ^ (r + 1)) = _
+          dsimp only [tOf]
           rw [← pow_mul]
-      _ ≤ (1 / 2 : ℝ) ^ q := pow_le_pow_of_le_one (by norm_num) (by norm_num) hexp_q
-      _ ≤ (1 - 2 / (2 : ℝ) ^ (r + 1)) ^ q := pow_le_pow_left₀ (by norm_num) hhalf_le q
+      _ ≤ (1 / 2 : ℝ) ^ q := pow_le_pow_of_le_one (by norm_num) (by norm_num)
+          ((show q ≤ m * 4 by omega).trans (Nat.mul_le_mul_left m h4))
+      _ ≤ (1 - 2 / (2 : ℝ) ^ (r + 1)) ^ q := by gcongr
 
 /-- **Unconditional `Ω(n log n)` fan-in-two Boolean formula leaf-size lower bound.** For every
 `n : ℕ`, there exists `f : (Fin n → Bool) → Bool` such that *every* fan-in-two Boolean formula

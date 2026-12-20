@@ -81,9 +81,7 @@ theorem IsHalfspaceComb.not {t : ℕ} {α β : Type*} {f : α → β → Bool}
 theorem isHalfspaceComb_one_decide_le {α β : Type*} (φ : α → ℝ) (ψ : β → ℝ) (θ : ℝ) :
     IsHalfspaceComb 1 (fun a b => decide (θ ≤ φ a + ψ b)) :=
   ⟨fun v => !v 0, fun _ a => φ a - θ, fun _ b => ψ b, fun a b => by
-    dsimp only
-    rw [← decide_not]
-    exact decide_eq_decide.mpr ⟨fun h => by linarith, fun h => by linarith⟩⟩
+    simp [← decide_not, sub_add_eq_add_sub, not_lt]⟩
 
 private noncomputable def strictRank {α β : Type*} [Fintype α] [Fintype β]
     (g : α ⊕ β → ℝ) (z : α ⊕ β) : Fin (Fintype.card α + Fintype.card β) :=
@@ -240,12 +238,12 @@ private theorem comparison_step {a c : ℝ} (ha : 0 ≤ a) (hgain : exp (-a) + 1
     exp (a * t - c * d) * x * z + exp (a * ((t : ℝ) + 1) - c * d) * y * z ≤
       exp (a * ((t : ℝ) + 1) - c * ((d : ℝ) + 1)) * (x + y) * z := by
   set w := a * ((t : ℝ) + 1) - c * d
+  have hsub : exp (-a) * x + y ≤ exp (-c) * (x + y) := by
+    nlinarith only [hgain, exp_le_one_iff.mpr (neg_nonpos.mpr ha), hxy, hy]
+  have hmul := mul_le_mul_of_nonneg_right hsub (by positivity : 0 ≤ exp w * z)
   rw [show a * t - c * d = w + -a by unfold w; ring,
     show a * ((t : ℝ) + 1) - c * ((d : ℝ) + 1) = w + -c by unfold w; ring, exp_add, exp_add]
-  have hm : exp (-a) ≤ 1 := exp_le_one_iff.mpr (neg_nonpos.mpr ha)
-  have hnn : 0 ≤ exp w * z := mul_nonneg (exp_pos _).le hz
-  linarith only [mul_le_mul_of_nonneg_right hgain (mul_nonneg hnn (add_nonneg (hy.trans hxy) hy)),
-    mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg hnn (sub_nonneg.mpr hxy))]
+  linarith only [hmul]
 
 private theorem abs_signedCount_median (hS : RectangleBias S K b) (hb : 0 ≤ b)
     {a c : ℝ} (ha : 0 ≤ a) (hgain : exp (-a) + 1 ≤ 2 * exp (-c))
@@ -262,7 +260,7 @@ private theorem abs_signedCount_median (hS : RectangleBias S K b) (hb : 0 ≤ b)
     simp only [Nat.cast_zero, mul_zero, sub_zero, pow_zero, one_mul]
     have hle : |signedCount D (rectangle X A B)| ≤ (A.ncard : ℝ) * B.ncard := by
       simpa only [ncard_rectangle, Nat.cast_mul] using abs_signedCount_le D (rectangle X A B)
-    cast_nlinarith [one_le_exp (mul_nonneg ha (Nat.cast_nonneg t)),
+    cast_nlinarith [one_le_exp (by positivity : 0 ≤ a * t),
       mul_nonneg (Nat.cast_nonneg (α := ℝ) A.ncard) (Nat.cast_nonneg (α := ℝ) B.ncard)]
   | succ d ih =>
     cases t with
@@ -327,7 +325,7 @@ theorem RectangleBias.halfspaceCombBias (hS : RectangleBias S K b) (hb : 0 ≤ b
       show -s + s ^ 2 / 2 = -(s - s ^ 2 / 2) by ring] at h
     linarith only [h]
   have hexp : 2 * s * t - (s - s ^ 2 / 2) * d = -(((d : ℝ) - 2 * t) ^ 2 / (2 * d)) := by
-    have : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hd.ne'
+    have : (d : ℝ) ≠ 0 := by positivity
     unfold s
     field_simp
     ring
@@ -335,11 +333,11 @@ theorem RectangleBias.halfspaceCombBias (hS : RectangleBias S K b) (hb : 0 ≤ b
   obtain ⟨G, φ, ψ, he⟩ := hf
   have hmain := abs_signedCount_median
     (D := {x | x ∈ S ↔ f (X.domRestrict x) (Xᶜ.domRestrict x) = true}) hS hb
-    (mul_nonneg two_pos.le hs) hgain X d t A B G φ ψ (fun x _ => by simp only [mem_ofPred_eq, he])
+    (by positivity) hgain X d t A B G φ ψ (fun x _ => by simp only [mem_ofPred_eq, he])
   have hsmall {u v : ℕ} (hv : K' ≤ v) :
       (2 : ℝ) ^ d * K * u ≤ 2 ^ d * K / K' * (u * (v : ℝ)) := by
     rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity), ← mul_assoc]
-    exact mul_le_mul_of_nonneg_left (by exact_mod_cast hv) (by positivity)
+    gcongr
   rw [hexp] at hmain
   rw [ncard_rectangle, Nat.cast_mul]
   linarith only [hmain, hsmall (u := A.ncard) hB, hsmall (u := B.ncard) hA]
@@ -423,8 +421,7 @@ private theorem sum_bad_halfspaceWitness_le {ι : Type*} [Fintype ι] (t K k₁ 
       (show Fintype.card {f : Fin k₁ → Fin k₂ → Bool // IsHalfspaceComb t f} ≤
           2 ^ (2 ^ t) * (k₁ + k₂) ^ (t * (k₁ + k₂)) by
         simpa only [Fintype.card_subtype, Fintype.card_fin] using
-          card_isHalfspaceComb_le t (Fin k₁) (Fin k₂)).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hsum _))
+          card_isHalfspaceComb_le t (Fin k₁) (Fin k₂)).trans (by gcongr)
     rw [Fintype.card_sigma]
     refine (Finset.sum_le_card_nsmul Finset.univ _ ((2 ^ (n + 1)) ^ k₁ *
         ((2 ^ (n + 1)) ^ k₂ * (2 ^ (2 ^ t) * (2 ^ (n + 1)) ^ (t * (k₁ + k₂))))) fun X _ => ?_
@@ -438,7 +435,7 @@ private theorem sum_bad_halfspaceWitness_le {ι : Type*} [Fintype ι] (t K k₁ 
       ring
   have hexp : (2 : ℝ) ^ ((t + 1) * (n + 1) * (k₁ + k₂)) *
       exp (-(2 * b ^ 2 * (k₁ * k₂ : ℕ))) ≤ exp (-(2 * K)) := by
-    refine (mul_le_mul_of_nonneg_right (two_pow_le_exp _) (exp_pos _).le).trans ?_
+    refine (mul_le_mul_of_nonneg_right (two_pow_le_exp _) (by positivity)).trans ?_
     rw [← exp_add, exp_le_exp]
     have hnat : K * (k₁ + k₂ + 2 * K) ≤ 4 * (k₁ * k₂) := by nlinarith
     cast_nlinarith [mul_le_mul_of_nonneg_right hKb (by positivity : (0 : ℝ) ≤ k₁ + k₂ + 2 * K),
@@ -454,9 +451,7 @@ private theorem sum_bad_halfspaceWitness_le {ι : Type*} [Fintype ι] (t K k₁ 
       simpa only [hw, true_and] using card_filter_lt_abs_signedCount_agree_le w.rect w.pat hb.le
     · simp only [hw, false_and, Finset.filter_false, Finset.card_empty, Nat.cast_zero]
       positivity).trans (mul_le_mul_of_nonneg_right hWcard (by positivity))).trans <|
-    (le_of_eq <| by
-      rw [pow_succ]
-      ring).trans (mul_le_mul_of_nonneg_left hexp (by positivity))
+    (le_of_eq <| by rw [pow_succ]; ring).trans (mul_le_mul_of_nonneg_left hexp (by positivity))
 
 /-- **Sets of small `t`-halfspace-combination bias exist.** Let `n = |ι|`, `b > 0`,
 `(2 (t + 1) (n + 1) : ℝ) ≤ b ^ 2 * K`, and `(2 ^ t + 3 * n + 2 : ℝ) ≤ 2 * K`. Then some set
@@ -546,10 +541,9 @@ theorem exists_halfspaceCombBias_family (t : ℕ) :
         cast_linarith [heq, show (0 : ℝ) ≤ (1 / ((n : ℝ) + 1)) ^ 2 * (2 : ℝ) ^ t by positivity])
       (by
         rw [Fintype.card_fin]
-        exact_mod_cast show 2 ^ t + 3 * n + 2 ≤ 2 * (2 * (t + 1) * (n + 1) ^ 3 + 2 ^ t) by
-          have : 2 * (n + 1) ^ 3 ≤ 2 * (t + 1) * (n + 1) ^ 3 := Nat.mul_le_mul_right _ (by omega)
-          have : (n + 1) ^ 3 = n ^ 3 + 3 * n ^ 2 + 3 * n + 1 := by ring
-          omega)
+        have : 2 * (n + 1) ^ 3 ≤ 2 * (t + 1) * (n + 1) ^ 3 := Nat.mul_le_mul_right _ (by omega)
+        have : (n + 1) ^ 3 = n ^ 3 + 3 * n ^ 2 + 3 * n + 1 := by ring
+        exact_mod_cast (by omega : 2 ^ t + 3 * n + 2 ≤ 2 * (2 * (t + 1) * (n + 1) ^ 3 + 2 ^ t)))
   refine ⟨S, Eventually.of_forall hS, ?_, tendsto_one_div_add_atTop_nhds_zero_nat⟩
   set C : ℝ := ((2 * (t + 1) + 2 ^ t : ℕ) : ℝ)
   refine ((isLittleO_const_id_atTop (Real.log C)).natCast_atTop.add
@@ -562,9 +556,7 @@ theorem exists_halfspaceCombBias_family (t : ℕ) :
           C * ((n : ℝ) + 1) ^ 3 by
         have hp : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ 3 :=
           one_le_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) n])
-        rw [show C = 2 * ((t : ℝ) + 1) + (2 : ℝ) ^ t by
-          push_cast [C]
-          ring]
+        dsimp only [C]
         cast_nlinarith only [hp, show (0 : ℝ) ≤ (2 : ℝ) ^ t by positivity])).trans_eq <| by
           rw [Real.log_mul (by positivity) (by positivity), Real.log_pow, Nat.cast_ofNat, one_mul])
 

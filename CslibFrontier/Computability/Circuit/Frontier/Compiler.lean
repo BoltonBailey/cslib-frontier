@@ -84,48 +84,33 @@ variable {σ : Signature} {n m : ℕ} {c : Circuit σ n m}
 
 /-! ### The shape of the graph -/
 
+private theorem owner_ne_junction (t : Consumer c) (j : Junction c) : owner t ≠ .junction j := by
+  cases t <;> simp [owner]
+
 /-- The graph has no loops. -/
-theorem loopless : (graph c).Loopless := by
-  rintro (j | j) h
-  · exact feeder_ne_junction j h
-  · change Vertex.junction j = owner (junctionEquiv c j) at h
-    generalize junctionEquiv c j = t at h
-    rcases t with a | o <;> cases h
+theorem loopless : (graph c).Loopless
+  | .feed j, h => feeder_ne_junction j h
+  | .deliver j, h => owner_ne_junction (junctionEquiv c j) j h.symm
 
 /-- The vertex reading an exterior input has at most one internal edge. -/
 theorem ncard_incidenceSet_site_le_one {i : Fin n} {v : Vertex c} (hsite : site c i = some v) :
     ((graph c).incidenceSet v).ncard ≤ 1 := by
   obtain ⟨hi, rfl⟩ := site_eq_some hsite
-  have hsub : (graph c).incidenceSet (.signal ⟨.input i, hi⟩) ⊆
-      {head ⟨.input i, hi⟩} := by
-    intro e he
-    rw [mem_singleton_iff]
-    rcases he with hs | ht
-    · exact eq_head_of_src_eq_signal hs
-    · obtain ⟨a, ha, -⟩ := exists_slot_of_tgt_eq_signal ht
-      nomatch ha
-  exact (ncard_le_ncard hsub (toFinite _)).trans (by simp)
+  refine (ncard_le_ncard (t := {head ⟨.input i, hi⟩}) ?_ (toFinite _)).trans (by simp)
+  rintro e (hs | ht)
+  · exact eq_head_of_src_eq_signal hs
+  · rcases exists_slot_of_tgt_eq_signal ht with ⟨_, ⟨⟩, -⟩
 
 /-- A gate has at most `r` argument slots when the fan-in is at most `r`. -/
 private theorem ncard_slot_le {r : ℕ} (hfan : c.FanInAtMost r) (w : Wire n c.size) :
     {a : Slot c | Wire.gate a.val.1 = w}.ncard ≤ r := by
-  calc {a : Slot c | Wire.gate a.val.1 = w}.ncard
-      ≤ ((Finset.range r : Finset ℕ) : Set ℕ).ncard := by
-        refine ncard_le_ncard_of_injOn (fun a => a.val.2.val) (fun a _ => ?_) ?_ (toFinite _)
-        · simpa using a.val.2.isLt.trans_le (Program.fanInAtMost_iff.mp hfan a.val.1)
-        · rintro ⟨⟨g, a⟩, hg⟩ hw ⟨⟨g', a'⟩, hg'⟩ hw' haa'
-          obtain rfl : g = g' := Wire.gate.inj (hw.trans hw'.symm)
-          obtain rfl : a = a' := Fin.ext haa'
-          rfl
-    _ = r := by rw [ncard_coe_finset, Finset.card_range]
-
-/-- Two junctions fed by the same junction are equal. -/
-private theorem eq_of_feeder_eq_junction {j₁ j₂ j : Junction c}
-    (h₁ : feeder j₁ = .junction j) (h₂ : feeder j₂ = .junction j) : j₁ = j₂ := by
-  have he : Function.Injective (Sum.elim (Vertex.signal (c := c)) Vertex.junction) := by
-    exact Sum.elim_injective.mpr ⟨fun _ _ => Vertex.signal.inj, fun _ _ => Vertex.junction.inj,
-      fun _ _ h => nomatch h⟩
-  exact (he.comp (fiberPredecessor_injective consumed)) (h₁.trans h₂.symm)
+  refine (ncard_le_ncard_of_injOn (t := (univ : Set (Fin r)))
+    (fun a => ⟨a.val.2.val, a.val.2.isLt.trans_le (Program.fanInAtMost_iff.mp hfan _)⟩)
+    (fun _ _ => mem_univ _) ?_ (toFinite _)).trans_eq (by simp)
+  rintro ⟨⟨g, a⟩, _⟩ hw ⟨⟨g', a'⟩, _⟩ hw' h
+  obtain rfl := Wire.gate.inj (hw.trans hw'.symm)
+  obtain rfl : a = a' := Fin.ext (Fin.mk.inj h)
+  rfl
 
 /-- **The degrees are bounded.** When the gates have fan-in at most `r ≥ 2`, every vertex has
 degree at most `r + 1`: a gate vertex has its argument edges and one outgoing edge, a junction
@@ -133,55 +118,42 @@ has three edges, and input vertices and output vertices have one. For fan-in two
 subcubic. -/
 theorem maxDegreeLE {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) :
     (graph c).MaxDegreeLE (r + 1) := by
-  intro v
-  cases v with
-  | signal w =>
-    -- The first edge of the signal, and the edges delivering the slots of its gate.
-    calc ((graph c).incidenceSet (.signal w)).ncard
-        ≤ (insert (head w)
-            ((fun a => deliverEdge (.inl a)) ''
-              {a : Slot c | Wire.gate a.val.1 = w.val})).ncard := by
-          refine ncard_le_ncard (fun e he => ?_) (toFinite _)
-          rcases he with he | he
-          · exact Or.inl (eq_head_of_src_eq_signal he)
-          · obtain ⟨a, ha, rfl⟩ := exists_slot_of_tgt_eq_signal he
-            exact Or.inr ⟨a, ha, rfl⟩
-      _ ≤ {a : Slot c | Wire.gate a.val.1 = w.val}.ncard + 1 :=
-          (ncard_insert_le _ _).trans (Nat.add_le_add_right (ncard_image_le (toFinite _)) 1)
-      _ ≤ r + 1 := Nat.add_le_add_right (ncard_slot_le hfan w.val) 1
-  | junction j =>
-    -- Its feed and deliver edges, and the feed edge of the next junction.
-    calc ((graph c).incidenceSet (.junction j)).ncard
-        ≤ (insert (Edge.feed j) (insert (Edge.deliver j)
-            {e | ∃ j', feeder j' = .junction j ∧ e = Edge.feed j'})).ncard := by
-          refine ncard_le_ncard (fun e he => ?_) (toFinite _)
-          rcases he with he | he
-          · rcases e with j' | j'
-            · exact Or.inr (Or.inr ⟨j', he, rfl⟩)
-            · cases he
-              exact Or.inr (Or.inl rfl)
-          · rcases e with j' | j'
-            · cases he
-              exact Or.inl rfl
-            · change owner (junctionEquiv c j') = _ at he
-              generalize junctionEquiv c j' = t at he
-              rcases t with a | o <;> cases he
-      _ ≤ {e | ∃ j', feeder j' = .junction j ∧ e = Edge.feed j'}.ncard + 1 + 1 :=
-          (ncard_insert_le _ _).trans (Nat.add_le_add_right (ncard_insert_le _ _) 1)
-      _ ≤ r + 1 := by
-          have : {e | ∃ j', feeder j' = .junction j ∧ e = Edge.feed j'}.ncard ≤ 1 :=
-            (ncard_le_one (toFinite _)).mpr fun _ ⟨j₁, h₁, he₁⟩ _ ⟨j₂, h₂, he₂⟩ =>
-              he₁.trans ((eq_of_feeder_eq_junction h₁ h₂) ▸ he₂.symm)
-          omega
-  | output o =>
-    -- Only the edge delivering the output.
-    calc ((graph c).incidenceSet (.output o)).ncard
-        ≤ ({outEdge c o} : Set (Edge c)).ncard := by
-          refine ncard_le_ncard (fun e he => ?_) (toFinite _)
-          rcases he with he | he
-          · rcases e with ⟨_, ⟨_ | _, _⟩⟩ | j <;> cases he
-          · exact eq_outEdge_of_tgt_eq_output he
-      _ ≤ r + 1 := by simp
+  rintro (w | j | o)
+  · -- The first edge of the signal, and the edges delivering the slots of its gate.
+    refine (ncard_le_ncard (t := insert (head w) ((fun a => deliverEdge (.inl a)) ''
+        {a : Slot c | Wire.gate a.val.1 = w.val})) ?_ (toFinite _)).trans
+      ((ncard_insert_le _ _).trans (Nat.add_le_add_right
+        ((ncard_image_le (toFinite _)).trans (ncard_slot_le hfan w.val)) 1))
+    rintro e (he | he)
+    · exact Or.inl (eq_head_of_src_eq_signal he)
+    · obtain ⟨a, ha, rfl⟩ := exists_slot_of_tgt_eq_signal he
+      exact Or.inr ⟨a, ha, rfl⟩
+  · -- Its feed and deliver edges, and the feed edge of the next junction.
+    have hsub : (graph c).incidenceSet (.junction j) ⊆ insert (.feed j) (insert (.deliver j)
+        {e | ∃ j', feeder j' = .junction j ∧ e = .feed j'}) := by
+      rintro (j' | j') (he | he)
+      · exact Or.inr (Or.inr ⟨j', he, rfl⟩)
+      · cases he
+        exact Or.inl rfl
+      · cases he
+        exact Or.inr (Or.inl rfl)
+      · exact absurd he (owner_ne_junction _ _)
+    have he_inj : Function.Injective (Sum.elim (Vertex.signal (c := c)) Vertex.junction) :=
+      Sum.elim_injective.mpr ⟨fun _ _ => Vertex.signal.inj, fun _ _ => Vertex.junction.inj,
+        fun _ _ h => nomatch h⟩
+    have h1 : {e : Edge c | ∃ j', feeder j' = .junction j ∧ e = .feed j'}.ncard ≤ 1 := by
+      refine (ncard_le_one (toFinite _)).mpr ?_
+      rintro _ ⟨j₁, h₁, rfl⟩ _ ⟨j₂, h₂, rfl⟩
+      exact congrArg Edge.feed
+        ((he_inj.comp (fiberPredecessor_injective consumed)) (h₁.trans h₂.symm))
+    have hle := (ncard_le_ncard hsub (toFinite _)).trans
+      ((ncard_insert_le _ _).trans (Nat.add_le_add_right (ncard_insert_le _ _) 1))
+    omega
+  · -- Only the edge delivering the output.
+    refine (ncard_le_ncard (t := {outEdge c o}) ?_ (toFinite _)).trans (by simp)
+    rintro e (he | he)
+    · rcases e with ⟨_, ⟨_ | _, _⟩⟩ | _ <;> cases he
+    · exact eq_outEdge_of_tgt_eq_output he
 
 /-! ### Connectivity -/
 
@@ -201,10 +173,9 @@ private theorem reachable_junction (j : Junction c) :
 /-- The vertex of a signal is joined to each of its consumers. -/
 private theorem reachable_owner (t : Consumer c) :
     (graph c).toSimpleGraph.Reachable (.signal (consumed t)) (owner t) := by
-  have h := ((graph c).reachable_src_tgt (deliverEdge t)).symm
+  have h := (graph c).reachable_src_tgt (deliverEdge t)
   rw [graph_tgt, tgt_deliverEdge] at h
-  rw [← fst_junctionEquiv_symm]
-  exact (h.trans (reachable_junction _)).symm
+  exact (fst_junctionEquiv_symm t ▸ reachable_junction ((junctionEquiv c).symm t)).symm.trans h
 
 /-- The vertex of every signal is joined to the vertex of some output. -/
 private theorem exists_reachable_signal_output (w : Signal c) :
@@ -217,22 +188,21 @@ private theorem exists_reachable_signal_output (w : Signal c) :
     exact ⟨o, (reachable_owner (.inl ⟨⟨_, a⟩, hg⟩)).trans ho⟩
 
 /-- Every vertex is joined to the vertex of some output. -/
-private theorem exists_reachable_output (v : Vertex c) :
-    ∃ o, (graph c).toSimpleGraph.Reachable v (.output o) := by
-  cases v with
-  | signal w => exact exists_reachable_signal_output w
-  | junction j =>
-    obtain ⟨o, ho⟩ := exists_reachable_signal_output j.1
-    exact ⟨o, (reachable_junction j).trans ho⟩
-  | output o => exact ⟨o, .refl _⟩
+private theorem exists_reachable_output :
+    ∀ v : Vertex c, ∃ o, (graph c).toSimpleGraph.Reachable v (.output o)
+  | .signal w => exists_reachable_signal_output w
+  | .junction j =>
+    let ⟨o, ho⟩ := exists_reachable_signal_output j.1
+    ⟨o, (reachable_junction j).trans ho⟩
+  | .output o => ⟨o, .refl _⟩
 
 /-- **The graph is connected** when some vertex is joined to every output vertex. -/
 theorem connected_of_reachable {v₀ : Vertex c}
     (h : ∀ o, (graph c).toSimpleGraph.Reachable v₀ (.output o)) :
-    (graph c).toSimpleGraph.Connected := by
-  refine (SimpleGraph.connected_iff_exists_forall_reachable _).mpr ⟨v₀, fun v => ?_⟩
-  obtain ⟨o, ho⟩ := exists_reachable_output v
-  exact (h o).trans ho.symm
+    (graph c).toSimpleGraph.Connected :=
+  (SimpleGraph.connected_iff_exists_forall_reachable _).mpr ⟨v₀, fun v =>
+    let ⟨o, ho⟩ := exists_reachable_output v
+    (h o).trans ho.symm⟩
 
 /-- **The graph of a circuit with one output is connected.** -/
 theorem connected (c : Circuit σ n 1) : (graph c).toSimpleGraph.Connected :=
@@ -251,18 +221,14 @@ theorem exists_reachable_of_eval_ne {o : Fin m} {i : Fin n} {x y : Fin n → U}
   set P : Set (Vertex c) := {v | (graph c).toSimpleGraph.Reachable v (.output o)}
   by_contra! h
   have hcut : ∀ e ∈ (graph c).edgeCut P,
-      c.program.trace I x e.signal.val = c.program.trace I y e.signal.val := by
-    intro e he
-    have hst := (graph c).reachable_src_tgt e
-    exact absurd ⟨fun hs => hst.symm.trans hs, fun ht => hst.trans ht⟩ he
-  have hi : i ∉ (network c I fun _ => univ).readIn P := by
-    rintro ⟨v, hv, hiv⟩
-    obtain ⟨hi, rfl⟩ := site_eq_some hiv
-    exact h hi hv
-  refine hne (eval_splice hcut (z := y) (fun k hk => (hxy k ?_).symm) (fun _ _ => rfl) o
-    |>.1 (SimpleGraph.Reachable.refl _)).symm
-  rintro rfl
-  exact hi hk
+      c.program.trace I x e.signal.val = c.program.trace I y e.signal.val := fun e he =>
+    absurd ⟨fun hs => ((graph c).reachable_src_tgt e).symm.trans hs,
+      fun ht => ((graph c).reachable_src_tgt e).trans ht⟩ he
+  have hi : i ∉ (network c I fun _ => univ).readIn P := fun ⟨v, hv, hiv⟩ =>
+    let ⟨hi, hveq⟩ := site_eq_some hiv
+    h hi (hveq ▸ hv)
+  exact hne (eval_splice hcut (z := y) (fun k hk => (hxy k fun hki => hi (hki ▸ hk)).symm)
+    (fun _ _ => rfl) o |>.1 (.refl _)).symm
 
 /-! ### Counting -/
 
@@ -293,12 +259,12 @@ theorem ncard_frontier_union_add_ncard_readAt_le {r : ℕ} (hr : 2 ≤ r) (hfan 
 
 /-- The inputs read in a set of vertices are the reachable inputs whose vertex lies in it. -/
 private theorem readIn_network (W : Set (Vertex c)) :
-    (network c I Acc).readIn W = {i | ∃ hi : Reach c (.input i), .signal ⟨.input i, hi⟩ ∈ W} := by
-  ext i
-  refine ⟨?_, fun ⟨hi, hv⟩ => ⟨_, hv, site_of_reach hi⟩⟩
-  rintro ⟨v, hv, hi⟩
-  obtain ⟨hr, rfl⟩ := site_eq_some hi
-  exact ⟨hr, hv⟩
+    (network c I Acc).readIn W = {i | ∃ hi : Reach c (.input i), .signal ⟨.input i, hi⟩ ∈ W} :=
+  Set.ext fun _ =>
+    ⟨fun ⟨_, hv, hi⟩ =>
+        let ⟨hr, hveq⟩ := site_eq_some hi
+        ⟨hr, hveq ▸ hv⟩,
+      fun ⟨hi, hv⟩ => ⟨_, hv, site_of_reach hi⟩⟩
 
 /-- Signals are reachable inputs and reachable gates. -/
 private def signalEquiv :
@@ -328,11 +294,6 @@ theorem card_innerGate_le : Nat.card (InnerGate c) ≤ c.innerSize := by
   exact Nat.card_le_card_of_injective (fun g => ⟨g.val, Program.mem_innerGates.mpr g.property.2⟩)
     fun _ _ h => Subtype.ext (congrArg Subtype.val h :)
 
-/-- The reachable inner gates in `W` are inner gates. -/
-private theorem card_innerGateIn_le (W : Set (Vertex c)) :
-    Nat.card (InnerGateIn c W) ≤ c.innerSize :=
-  (Finite.card_subtype_le _).trans card_innerGate_le
-
 /-- There are at least as many reachable gates as reachable inner gates. -/
 theorem card_innerGate_le_card_gate :
     Nat.card (InnerGate c) ≤ Nat.card {g : Fin c.size // Reach c (.gate g)} :=
@@ -345,69 +306,44 @@ private def slotGateIn {W : Set (Vertex c)} :
   | ⟨⟨⟨g, a⟩, hg⟩, hgW⟩ =>
     ⟨⟨g, hg, Nat.pos_iff_ne_zero.mp (Nat.zero_lt_of_lt a.isLt)⟩, hgW⟩
 
-/-- Embed each slot in `W` into `(owning gate in W, bounded argument index)`. -/
-private def slotGateIdx {r : ℕ} (hfan : c.FanInAtMost r) {W : Set (Vertex c)} :
-    {t : Slot c // owner (.inl t) ∈ W} → InnerGateIn c W × Fin r
-  | t@⟨⟨⟨g, a⟩, _⟩, _⟩ =>
-    (slotGateIn t, ⟨a.val, a.isLt.trans_le (Program.fanInAtMost_iff.mp hfan g)⟩)
-
-private theorem slotGateIdx_injective {r : ℕ} (hfan : c.FanInAtMost r) (W : Set (Vertex c)) :
-    Function.Injective (slotGateIdx hfan (W := W)) := by
-  rintro ⟨⟨⟨g, a⟩, hg⟩, hgW⟩ ⟨⟨⟨g', a'⟩, hg'⟩, hgW'⟩ h
-  obtain ⟨hg_eq, ha_eq⟩ := Prod.mk.inj h
-  obtain rfl : g = g' := congrArg (fun x : InnerGateIn c W => x.val.val) hg_eq
-  obtain rfl : a = a' := Fin.ext (congrArg (Fin.val : Fin r → ℕ) ha_eq)
-  rfl
-
 /-- Slots in `W` whose owning gate satisfies `P` number at most `r` times the gates in `W`
 satisfying `P`. -/
 private theorem card_slot_subtype_le {r : ℕ} (hfan : c.FanInAtMost r) (W : Set (Vertex c))
     (P : InnerGateIn c W → Prop) :
     Nat.card {t : {t : Slot c // owner (.inl t) ∈ W} // P (slotGateIn t)} ≤
       r * Nat.card {g : InnerGateIn c W // P g} := by
-  calc Nat.card {t : {t : Slot c // owner (.inl t) ∈ W} // P (slotGateIn t)}
-      ≤ Nat.card ({g : InnerGateIn c W // P g} × Fin r) := by
-        refine Nat.card_le_card_of_injective
-          (fun ⟨t, ht⟩ => (⟨slotGateIn t, ht⟩, (slotGateIdx hfan t).2)) ?_
-        rintro ⟨t₁, _⟩ ⟨t₂, _⟩ h
-        obtain ⟨hg, ha⟩ := Prod.mk.inj h
-        exact Subtype.ext (slotGateIdx_injective hfan W
-          (Prod.ext (congrArg Subtype.val hg) ha))
-    _ = r * Nat.card {g : InnerGateIn c W // P g} := by
-        rw [Nat.card_prod, Nat.card_eq_fintype_card (α := Fin r), Fintype.card_fin, mul_comm]
-
-/-- There are at most `r` slots per reachable inner gate in `W`; constant gates have none. -/
-private theorem card_slot_le {r : ℕ} (hfan : c.FanInAtMost r) (W : Set (Vertex c)) :
-    Nat.card {t : Slot c // owner (.inl t) ∈ W} ≤ r * Nat.card (InnerGateIn c W) := by
-  have h := card_slot_subtype_le hfan W fun _ => True
-  rwa [Nat.card_congr (Equiv.subtypeUnivEquiv fun _ => trivial),
-    Nat.card_congr (Equiv.subtypeUnivEquiv fun _ => trivial)] at h
+  refine (Nat.card_le_card_of_injective
+    (f := fun ⟨t, ht⟩ => ((⟨slotGateIn t, ht⟩ : {g : InnerGateIn c W // P g}),
+      (⟨t.val.val.2.val, t.val.val.2.isLt.trans_le (Program.fanInAtMost_iff.mp hfan _)⟩ : Fin r)))
+    ?_).trans_eq (by simp [Nat.card_prod, mul_comm])
+  rintro ⟨⟨⟨⟨g, a⟩, _⟩, _⟩, _⟩ ⟨⟨⟨⟨g', a'⟩, _⟩, _⟩, _⟩ h
+  obtain ⟨hg, ha⟩ := Prod.mk.inj h
+  obtain rfl : g = g' := congrArg (fun x : {g : InnerGateIn c W // P g} => x.val.val.val) hg
+  obtain rfl : a = a' := Fin.ext (Fin.mk.inj ha)
+  rfl
 
 /-- There are two edges per consumer. -/
 theorem card_edge : Nat.card (Edge c) = 2 * Nat.card (Consumer c) := by
   rw [Nat.card_congr Edge.equiv, Nat.card_sum, Nat.card_congr (junctionEquiv c), two_mul]
 
-/-- There is one vertex per signal, per consumer, and per output. -/
-private theorem card_vertex :
-    Nat.card (Vertex c) = Nat.card (Signal c) + Nat.card (Consumer c) + m := by
-  rw [Nat.card_congr Vertex.equiv, Nat.card_sum, Nat.card_sum, Nat.card_congr (junctionEquiv c),
-    Nat.card_eq_fintype_card (α := Fin m), Fintype.card_fin, add_assoc]
-
 /-- The consumers are the argument slots of reachable gates and the outputs. -/
 private theorem card_consumer : Nat.card (Consumer c) = Nat.card (Slot c) + m := by
-  rw [Nat.card_sum, Nat.card_eq_fintype_card (α := Fin m), Fintype.card_fin]
+  simp [Nat.card_sum]
 
 /-- Every signal has a consumer, so there are at least as many consumers as signals. -/
 private theorem card_signal_le_card_consumer : Nat.card (Signal c) ≤ Nat.card (Consumer c) := by
   rw [← Nat.card_congr (junctionEquiv c)]
-  exact Nat.card_le_card_of_injective (fun w => ⟨w, ⟨0, fanout_pos w⟩⟩) fun w w' h =>
-    congrArg Sigma.fst h
+  exact Nat.card_le_card_of_injective (fun w => ⟨w, ⟨0, fanout_pos w⟩⟩) fun _ _ =>
+    congrArg Sigma.fst
 
 /-- There are at most `r` slots per inner gate. -/
 private theorem card_slot_le_innerSize {r : ℕ} (hfan : c.FanInAtMost r) :
     Nat.card (Slot c) ≤ r * c.innerSize := by
-  have h := (card_slot_le hfan univ).trans (Nat.mul_le_mul_left r (card_innerGateIn_le univ))
-  rwa [Nat.card_congr (Equiv.subtypeUnivEquiv fun t => mem_univ (owner (.inl t)))] at h
+  have h := card_slot_subtype_le hfan univ fun _ => True
+  rw [Nat.card_congr (Equiv.subtypeUnivEquiv fun _ => trivial),
+    Nat.card_congr (Equiv.subtypeUnivEquiv fun _ => trivial),
+    Nat.card_congr (Equiv.subtypeUnivEquiv fun _ => mem_univ _)] at h
+  exact h.trans (Nat.mul_le_mul_left r ((Finite.card_subtype_le _).trans card_innerGate_le))
 
 /-- **The number of signals** is at most `r s + m` for fan-in at most `r`, where `s` counts the
 inner gates and `m` the outputs. -/
@@ -486,20 +422,17 @@ private theorem card_slot_le_unary_add_multiary {r : ℕ} (hfan : c.FanInAtMost 
         r * Nat.card {g : InnerGateIn c W // ¬ IsUnaryGateIn g} := by
   classical
   let Q : {t : Slot c // owner (.inl t) ∈ W} → Prop := fun t => IsUnaryGateIn (slotGateIn t)
-  have hsplit : Nat.card {t : Slot c // owner (.inl t) ∈ W} =
-      Nat.card {t // Q t} + Nat.card {t // ¬ Q t} :=
-    (Nat.card_congr (Equiv.sumCompl Q).symm).trans Nat.card_sum
-  have hU : Nat.card {t // Q t} ≤ Nat.card {g : InnerGateIn c W // IsUnaryGateIn g} := by
-    refine Nat.card_le_card_of_injective (fun ⟨t, ht⟩ => ⟨slotGateIn t, ht⟩) ?_
-    rintro ⟨⟨⟨⟨g, a⟩, hg⟩, hgW⟩, h1⟩ ⟨⟨⟨⟨g', a'⟩, hg'⟩, hgW'⟩, h1'⟩ h
-    obtain rfl : g = g' := congrArg (fun x : {g // IsUnaryGateIn g} => x.val.val.val) h
-    have ha0 : a.val = 0 := by have := a.isLt; dsimp [Q, IsUnaryGateIn, slotGateIn] at h1; omega
-    have ha0' : a'.val = 0 := by have := a'.isLt; dsimp [Q, IsUnaryGateIn, slotGateIn] at h1'; omega
-    obtain rfl : a = a' := Fin.ext (ha0.trans ha0'.symm)
-    rfl
-  have hM : Nat.card {t // ¬ Q t} ≤ r * Nat.card {g : InnerGateIn c W // ¬ IsUnaryGateIn g} :=
-    card_slot_subtype_le hfan W fun g => ¬ IsUnaryGateIn g
-  omega
+  rw [(Nat.card_congr (Equiv.sumCompl Q).symm).trans Nat.card_sum]
+  refine Nat.add_le_add ?_ (card_slot_subtype_le hfan W fun g => ¬ IsUnaryGateIn g)
+  refine Nat.card_le_card_of_injective (fun ⟨t, ht⟩ => ⟨slotGateIn t, ht⟩) ?_
+  rintro ⟨⟨⟨⟨g, a⟩, _⟩, _⟩, h1⟩ ⟨⟨⟨⟨g', a'⟩, _⟩, _⟩, _⟩ h
+  obtain rfl : g = g' := congrArg (fun x : {g // IsUnaryGateIn g} => x.val.val.val) h
+  obtain rfl : a = a' := Fin.ext (by
+    have := a.isLt
+    have := a'.isLt
+    dsimp [Q, IsUnaryGateIn, slotGateIn] at h1
+    omega)
+  rfl
 
 private theorem card_multiaryGateIn_le (W : Set (Vertex c)) :
     Nat.card {g : InnerGateIn c W // ¬ IsUnaryGateIn g} ≤ c.multiarySize := by
@@ -507,8 +440,8 @@ private theorem card_multiaryGateIn_le (W : Set (Vertex c)) :
   refine Nat.card_le_card_of_injective
     (fun ⟨⟨⟨g, _, hpos⟩, _⟩, hne1⟩ =>
       ⟨g, Program.mem_multiaryGates.mpr (by dsimp [IsUnaryGateIn] at hne1; omega)⟩) ?_
-  rintro ⟨⟨⟨g, _, _⟩, _⟩, _⟩ ⟨⟨⟨g', _, _⟩, _⟩, _⟩ h
-  obtain rfl : g = g' := congrArg Subtype.val h
+  rintro ⟨⟨⟨_, _, _⟩, _⟩, _⟩ ⟨⟨⟨_, _, _⟩, _⟩, _⟩ h
+  cases Subtype.mk.inj h
   rfl
 
 /-- **The count inside a closed set, charging only multiary gates.** For fan-in at most `r`, the
@@ -571,25 +504,17 @@ theorem connectedRankOn_add_ncard_readIn_le {r : ℕ} (hfan : c.FanInAtMost r)
 
 /-! ### Counting in the whole graph -/
 
-/-- **The edge count, charging only multiary gates.** For fan-in at most `r`, the edges of the
-graph and the inputs read by the network number at most `(r - 1) s` more than the vertices, where
-`s` counts the multiary gates. -/
-private theorem card_edge_add_ncard_read_le_multiarySize {r : ℕ} (hfan : c.FanInAtMost r) :
-    Nat.card (Edge c) + (network c I Acc).read.ncard ≤
-      Nat.card (Vertex c) + (r - 1) * c.multiarySize := by
-  have h := ncard_touching_add_ncard_readIn_le_multiarySize I Acc hfan (graph c).edgeCut_univ
-  have htouch : (graph c).touching univ = univ := eq_univ_of_forall fun _ => Or.inl (mem_univ _)
-  rwa [htouch, ncard_univ, ncard_univ] at h
-
 /-- **The cycle rank, charging only multiary gates.** For fan-in at most `r`, if the graph is
 connected (as it is for one output), its cycle rank and the number of inputs read by the network
 add up to at most `(r - 1) s + 1`, where `s` counts the multiary gates (`arity ≥ 2`). -/
 theorem cycleRank_add_ncard_read_le_multiarySize {r : ℕ} (hfan : c.FanInAtMost r)
     (hconn : (graph c).toSimpleGraph.Connected) :
     (graph c).cycleRank + (network c I Acc).read.ncard ≤ (r - 1) * c.multiarySize + 1 := by
-  have h := card_edge_add_ncard_read_le_multiarySize I Acc hfan
+  have h := ncard_touching_add_ncard_readIn_le_multiarySize I Acc hfan (graph c).edgeCut_univ
+  have htouch : (graph c).touching univ = univ := eq_univ_of_forall fun _ => Or.inl (mem_univ _)
+  rw [htouch, ncard_univ, ncard_univ] at h
   have hV := (graph c).card_le_card_add_one_of_connected hconn
-  rw [(graph c).cycleRank_eq_card_add_one_sub hconn]
+  rw [(graph c).cycleRank_eq_card_add_one_sub hconn, Network.read]
   omega
 
 /-- **The cycle rank.** For fan-in at most `r`, if the graph is connected (as it is for one
@@ -615,7 +540,8 @@ theorem card_vertex_le {r : ℕ} (hfan : c.FanInAtMost r) :
   have hcons := card_consumer (c := c)
   have hslot := card_slot_le_innerSize hfan
   have := card_signal_le_card_consumer (c := c)
-  rw [card_vertex, mul_assoc]
+  rw [Nat.card_congr Vertex.equiv, Nat.card_sum, Nat.card_sum, Nat.card_congr (junctionEquiv c),
+    Nat.card_fin, mul_assoc]
   omega
 
 end Cslib.Circuits.Frontier.Compiler
