@@ -13,7 +13,6 @@ public import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
@@ -60,9 +59,9 @@ import closure:
 
 The Euclidean loop invariant and termination output are packaged in `Prop`-valued structures
 `CornacchiaLoopState` and `CornacchiaOutput` so the induction tracks pure-`ℕ` Bezout/continuant
-identities `a * tb + b * ta = p` alongside a signed congruence `p ∣ a - sgnA * ta * r` without
-introducing `Real` or floating-point square roots. `cornacchia_sound` avoids classical choice so
-downstream axiom audits remain choice-free.
+identities `a * tb + b * ta = p` alongside a signed modular congruence `(a : ZMod p) = sgn * ta * r`
+without introducing `Real` or floating-point square roots. `cornacchia_sound` avoids classical
+choice so downstream axiom audits remain choice-free.
 
 ## References
 
@@ -79,16 +78,8 @@ namespace Cslib.NumberTheory.QuadraticFormsAndFourSquares
 
 private theorem nat_mul_lt_of_sq_lt {a b p : ℕ} (ha : a ^ 2 < p) (hb : b ^ 2 < p) :
     a * b < p := by
-  rw [← pow_lt_pow_iff_left₀ (Nat.zero_le _) (Nat.zero_le _) (by decide : 2 ≠ 0)]
-  calc
-    (a * b) ^ 2 = a ^ 2 * b ^ 2 := mul_pow a b 2
-    _ < p * p := Nat.mul_lt_mul_of_lt_of_lt ha hb
-    _ = p ^ 2 := (sq p).symm
-
-private theorem sq_mod_four (n : ℕ) : n ^ 2 % 4 = 0 ∨ n ^ 2 % 4 = 1 := by
-  rw [Nat.pow_mod]
-  have hlt : n % 4 < 4 := Nat.mod_lt n (by decide)
-  interval_cases (n % 4) <;> decide
+  have := Nat.mul_lt_mul_of_lt_of_lt ha hb
+  nlinarith
 
 private theorem sq_mod_eight (n : ℕ) : n ^ 2 % 8 = 0 ∨ n ^ 2 % 8 = 1 ∨ n ^ 2 % 8 = 4 := by
   rw [Nat.pow_mod]
@@ -100,28 +91,14 @@ private theorem sq_mod_three (n : ℕ) : n ^ 2 % 3 = 0 ∨ n ^ 2 % 3 = 1 := by
   have hlt : n % 3 < 3 := Nat.mod_lt n (by decide)
   interval_cases (n % 3) <;> decide
 
-private theorem brahmagupta_mul_eq {d p x₁ y₁ x₂ y₂ : ℕ}
-    (h2 : x₂ ^ 2 + d * y₂ ^ 2 = p) (hsum : x₁ * y₂ + y₁ * x₂ = p) :
-    ((x₁ : ℤ) ^ 2 + (d : ℤ) * (y₁ : ℤ) ^ 2) * (p : ℤ) =
-      ((x₁ : ℤ) * (x₂ : ℤ) - (d : ℤ) * (y₁ : ℤ) * (y₂ : ℤ)) ^ 2 + (d : ℤ) * (p : ℤ) ^ 2 := by
-  have h2Z : (x₂ : ℤ) ^ 2 + (d : ℤ) * (y₂ : ℤ) ^ 2 = (p : ℤ) := by exact_mod_cast h2
-  have hsZ : (x₁ : ℤ) * (y₂ : ℤ) + (y₁ : ℤ) * (x₂ : ℤ) = (p : ℤ) := by exact_mod_cast hsum
-  linear_combination
-    ((x₁ : ℤ) ^ 2 + (d : ℤ) * (y₁ : ℤ) ^ 2) * h2Z.symm +
-    (d : ℤ) * ((x₁ : ℤ) * (y₂ : ℤ) + (y₁ : ℤ) * (x₂ : ℤ) + (p : ℤ)) * hsZ
-
 private theorem prime_sol_pos {p d x y : ℕ} (hp : p.Prime) (hd1 : 1 ≤ d) (hdp : d < p)
     (h : x ^ 2 + d * y ^ 2 = p) : 1 ≤ x ∧ 1 ≤ y := by
-  constructor
-  · by_contra h0
-    have hx0 : x = 0 := by omega
-    rw [hx0] at h
+  refine ⟨Nat.pos_of_ne_zero fun hx => ?_, Nat.pos_of_ne_zero fun hy => ?_⟩
+  · subst hx
     rcases hp.eq_one_or_self_of_dvd d ⟨y ^ 2, by omega⟩ with rfl | rfl
     · exact hp.not_isSquare ⟨y, by nlinarith⟩
     · omega
-  · by_contra h0
-    have hy0 : y = 0 := by omega
-    rw [hy0] at h
+  · subst hy
     exact hp.not_isSquare ⟨x, by nlinarith⟩
 
 /-! ### Cornacchia's Euclidean solver and loop invariants -/
@@ -148,101 +125,72 @@ decreasing_by exact Nat.mod_lt a ‹1 ≤ b ∧ p ≤ b * b›.left
 /-- Soundness of `cornacchia`: any `some (x, y)` output solves `x² + d y² = p`. -/
 theorem cornacchia_sound {p d r x y : ℕ} (h : cornacchia p d r = some (x, y)) :
     x ^ 2 + d * y ^ 2 = p := by
-  unfold cornacchia at h
-  generalize cornacchiaStep p r = xy at h
-  rcases xy with ⟨x', y'⟩
-  dsimp only at h
+  dsimp only [cornacchia] at h
   split_ifs at h with hEq
   rcases Prod.mk.inj (Option.some.inj h) with ⟨rfl, rfl⟩
   exact hEq
 
 /-- Loop invariant maintained at each Euclidean step of `cornacchiaLoop p a b ta tb`. -/
-private structure CornacchiaLoopState (p r a b ta tb : ℕ) (sgnA sgnB : ℤ) : Prop where
+private structure CornacchiaLoopState (p r a b ta tb : ℕ) (sgn : ZMod p) : Prop where
   bezout : a * tb + b * ta = p
   p_le_a_sq : p ≤ a * a
   one_le_b : 1 ≤ b
   one_le_tb : 1 ≤ tb
   b_lt_a : b < a
   coprime : Nat.gcd a b = 1
-  tb_of_ta_zero : ta = 0 → tb = 1
-  sgnA_pm_one : sgnA = 1 ∨ sgnA = -1
-  sgnB_eq : sgnB = -sgnA
-  congA : (p : ℤ) ∣ (a : ℤ) - sgnA * (ta : ℤ) * (r : ℤ)
-  congB : (p : ℤ) ∣ (b : ℤ) - sgnB * (tb : ℤ) * (r : ℤ)
+  sgn_sq : sgn ^ 2 = 1
+  congA : (a : ZMod p) = sgn * ta * r
+  congB : (b : ZMod p) = -sgn * tb * r
 
 /-- Termination guarantees for the pair `xy = cornacchiaLoop p a b ta tb` and its preceding
 Euclidean state `(rk, tk)`. -/
-private structure CornacchiaOutput (p r : ℕ) (xy : ℕ × ℕ) (rk tk : ℕ) (sgn : ℤ) : Prop where
+private structure CornacchiaOutput (p r : ℕ) (xy : ℕ × ℕ) (rk tk : ℕ) : Prop where
   bezout : rk * xy.snd + xy.fst * tk = p
   x_sq_lt : xy.fst ^ 2 < p
   p_le_rk_sq : p ≤ rk ^ 2
   one_le_x : 1 ≤ xy.fst
   one_le_y : 1 ≤ xy.snd
   y_sq_lt : xy.snd ^ 2 < p
-  sgn_pm_one : sgn = 1 ∨ sgn = -1
-  cong : (p : ℤ) ∣ (xy.fst : ℤ) - sgn * (xy.snd : ℤ) * (r : ℤ)
+  cong_sq : (xy.fst : ZMod p) ^ 2 = (xy.snd : ZMod p) ^ 2 * (r : ZMod p) ^ 2
 
-private theorem cornacchiaLoop_invariants {p r : ℕ} (hp : 2 ≤ p) :
-    ∀ b a ta tb : ℕ, ∀ sgnA sgnB : ℤ,
-      CornacchiaLoopState p r a b ta tb sgnA sgnB →
-      ∃ rk tk : ℕ, ∃ sgn : ℤ, CornacchiaOutput p r (cornacchiaLoop p a b ta tb) rk tk sgn := by
+private theorem cornacchiaLoop_invariants {p r : ℕ} (hp : p.Prime) :
+    ∀ b a ta tb : ℕ, ∀ sgn : ZMod p,
+      CornacchiaLoopState p r a b ta tb sgn →
+      ∃ rk tk : ℕ, CornacchiaOutput p r (cornacchiaLoop p a b ta tb) rk tk := by
   intro b
   induction b using Nat.strongRecOn with
   | ind b ih =>
-    intro a ta tb sgnA sgnB hst
-    have hsgnB : sgnB = 1 ∨ sgnB = -1 := by
-      have := hst.sgnA_pm_one
-      have := hst.sgnB_eq
-      omega
+    intro a ta tb sgn hst
     rw [cornacchiaLoop]
-    by_cases hcond : 1 ≤ b ∧ p ≤ b * b
+    split_ifs with hcond
     · -- Recursive step: preserve the Bezout, coprimality, and modular-root invariants.
-      rw [dite_eq_left hcond]
-      have hmod_pos : 1 ≤ a % b := by
-        by_contra h0
-        have hgb : Nat.gcd a b = b := Nat.gcd_eq_right (Nat.dvd_of_mod_eq_zero (by omega))
-        have hb2 : 2 ≤ b := by nlinarith [hcond.right]
-        have := hst.coprime
-        omega
-      have hmod_lt : a % b < b := Nat.mod_lt a hst.one_le_b
-      have hdiv_ge : 1 ≤ a / b := Nat.div_pos (le_of_lt hst.b_lt_a) hst.one_le_b
-      have hlin' : b * (ta + a / b * tb) + a % b * tb = p := by
-        have hdiv : a / b * b + a % b = a := Nat.div_add_mod' a b
-        nlinarith [hst.bezout]
+      have hmod_pos : 1 ≤ a % b := Nat.pos_of_ne_zero fun h0 => by
+        have := hst.coprime.symm.trans (Nat.gcd_eq_right (Nat.dvd_of_mod_eq_zero h0))
+        nlinarith [hcond.right, hp.two_le]
+      have hdiv := Nat.div_add_mod' a b
+      have hdivZ : ((a / b : ℕ) : ZMod p) * b + (a % b : ℕ) = a := by
+        simpa only [Nat.cast_add, Nat.cast_mul] using congrArg (Nat.cast : ℕ → ZMod p) hdiv
       have hgcd' : Nat.gcd b (a % b) = 1 := by
         rw [Nat.gcd_comm, ← Nat.gcd_rec, Nat.gcd_comm]
         exact hst.coprime
-      have hdvdB' : (p : ℤ) ∣ ((a % b : ℕ) : ℤ) -
-          (-sgnB) * ((ta + a / b * tb : ℕ) : ℤ) * (r : ℤ) := by
-        rcases hst.congA with ⟨kA, hkA⟩
-        rcases hst.congB with ⟨kB, hkB⟩
-        refine ⟨kA - ((a / b : ℕ) : ℤ) * kB, ?_⟩
-        have hdivZ : ((a / b : ℕ) : ℤ) * (b : ℤ) + ((a % b : ℕ) : ℤ) = (a : ℤ) := by
-          exact_mod_cast Nat.div_add_mod' a b
-        rw [Nat.cast_add, Nat.cast_mul, hst.sgnB_eq]
-        rw [hst.sgnB_eq] at hkB
-        linear_combination hkA - ((a / b : ℕ) : ℤ) * hkB + hdivZ
-      exact ih (a % b) hmod_lt b tb (ta + a / b * tb) sgnB (-sgnB)
-        ⟨hlin', hcond.right, hmod_pos, by nlinarith [hst.one_le_tb], hmod_lt, hgcd',
-          fun h => absurd h (Nat.ne_of_gt hst.one_le_tb), hsgnB, rfl, hst.congB, hdvdB'⟩
+      refine ih (a % b) (Nat.mod_lt a hst.one_le_b) b tb (ta + a / b * tb) (-sgn)
+        ⟨by nlinarith [hst.bezout], hcond.right, hmod_pos,
+          by nlinarith [hst.one_le_tb, Nat.div_pos hst.b_lt_a.le hst.one_le_b],
+          Nat.mod_lt a hst.one_le_b, hgcd', by linear_combination hst.sgn_sq, hst.congB, ?_⟩
+      push_cast
+      linear_combination hdivZ + hst.congA - ((a / b : ℕ) : ZMod p) * hst.congB
     · -- Base step: `b² < p` holds, and `a * tb + b * ta = p` with `a² ≥ p` forces `tb² < p`.
-      rw [dite_eq_right hcond]
-      have hb_lt : b ^ 2 < p := by
-        have hnot : ¬ p ≤ b * b := fun h => hcond ⟨hst.one_le_b, h⟩
-        nlinarith
-      have ha_sq : p ≤ a ^ 2 := by nlinarith [hst.p_le_a_sq]
+      have hb_lt : b ^ 2 < p := by nlinarith [not_and.mp hcond hst.one_le_b]
       have htb_lt : tb ^ 2 < p := by
-        by_cases hta : ta = 0
-        · rw [hst.tb_of_ta_zero hta]
-          omega
-        · have hbta : 1 ≤ b * ta := Nat.mul_pos hst.one_le_b (by omega)
-          have hatb_lt : a * tb < p := by linarith [hst.bezout]
-          have hsq' : a ^ 2 * tb ^ 2 < p ^ 2 :=
-            mul_pow a tb 2 ▸ Nat.pow_lt_pow_left hatb_lt (by decide : 2 ≠ 0)
-          exact Nat.lt_of_mul_lt_mul_left (lt_of_le_of_lt (Nat.mul_le_mul_right _ ha_sq)
-            (sq p ▸ hsq') : p * tb ^ 2 < p * p)
-      exact ⟨a, ta, sgnB, ⟨hst.bezout, hb_lt, ha_sq, hst.one_le_b, hst.one_le_tb, htb_lt,
-        hsgnB, hst.congB⟩⟩
+        have hle : tb ^ 2 ≤ p := by
+          have : a ^ 2 * tb ^ 2 ≤ p ^ 2 :=
+            mul_pow a tb 2 ▸ Nat.pow_le_pow_left (Nat.le_of_add_right_le hst.bezout.le) 2
+          nlinarith [hst.p_le_a_sq, hp.pos]
+        exact lt_of_le_of_ne hle fun heq => hp.not_isSquare ⟨tb, by linarith⟩
+      refine ⟨a, ta, ⟨hst.bezout, hb_lt, by nlinarith [hst.p_le_a_sq], hst.one_le_b, hst.one_le_tb,
+        htb_lt, ?_⟩⟩
+      rw [hst.congB]
+      linear_combination ((tb : ZMod p) * r) ^ 2 * hst.sgn_sq
 
 section CornacchiaPrime
 
@@ -250,227 +198,128 @@ variable {p d r : ℕ}
 
 private theorem cornacchiaStep_invariants (hp : p.Prime) (hd1 : 1 ≤ d) (hdp : d < p)
     (hr : r < p) (hdvd : p ∣ r ^ 2 + d) :
-    ∃ rk tk : ℕ, ∃ sgn : ℤ,
-      CornacchiaOutput p r (cornacchiaStep p r) rk tk sgn ∧
+    ∃ rk tk : ℕ, CornacchiaOutput p r (cornacchiaStep p r) rk tk ∧
       p ∣ (cornacchiaStep p r).fst ^ 2 + d * (cornacchiaStep p r).snd ^ 2 := by
-  have hp2 : 2 ≤ p := hp.two_le
-  have hr1 : 1 ≤ r := by
-    by_contra h0
-    have hr0 : r = 0 := by omega
-    rw [hr0] at hdvd
-    have hpd : p ∣ d := by simpa only [zero_pow (by decide : 2 ≠ 0), zero_add] using hdvd
-    have hle : p ≤ d := Nat.le_of_dvd (by omega) hpd
-    omega
+  have hr1 : 1 ≤ r := Nat.pos_of_ne_zero fun h0 => absurd
+    (Nat.le_of_dvd hd1 (by simpa only [h0, zero_pow (by decide : 2 ≠ 0), zero_add] using hdvd))
+    (by omega)
   have hgcd : Nat.gcd p r = 1 :=
     (hp.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt hr1 hr)).gcd_eq_one
-  obtain ⟨rk, tk, sgn, hout⟩ :=
-    cornacchiaLoop_invariants (r := r) hp2 r p 0 1 (-1) 1
-      ⟨by ring, by nlinarith, hr1, le_rfl, hr, hgcd, fun _ => rfl,
-        Or.inr rfl, by decide, ⟨1, by ring⟩, ⟨0, by ring⟩⟩
-  refine ⟨rk, tk, sgn, hout, ?_⟩
-  -- Deduce `p ∣ x² + d y²` from `x ≡ sgn * y * r (mod p)` and `r² + d ≡ 0 (mod p)`.
-  change p ∣ (cornacchiaLoop p p r 0 1).fst ^ 2 + d * (cornacchiaLoop p p r 0 1).snd ^ 2
-  have hcong := hout.cong
-  have hsgn := hout.sgn_pm_one
-  generalize cornacchiaLoop p p r 0 1 = xy at hcong ⊢
-  have hdvdZ : (p : ℤ) ∣ (xy.fst : ℤ) ^ 2 + (d : ℤ) * (xy.snd : ℤ) ^ 2 := by
-    rcases hcong with ⟨k1, hk1⟩
-    rcases hdvd with ⟨k2, hk2⟩
-    have hsgn2 : sgn ^ 2 = 1 := by rcases hsgn with rfl | rfl <;> norm_num
-    have hk2Z : (r : ℤ) ^ 2 + (d : ℤ) = (p : ℤ) * (k2 : ℤ) := by exact_mod_cast hk2
-    refine ⟨k1 * ((xy.fst : ℤ) + sgn * (xy.snd : ℤ) * (r : ℤ)) + (xy.snd : ℤ) ^ 2 * (k2 : ℤ), ?_⟩
-    linear_combination
-      ((xy.fst : ℤ) + sgn * (xy.snd : ℤ) * (r : ℤ)) * hk1 +
-      (xy.snd : ℤ) ^ 2 * hk2Z +
-      ((xy.snd : ℤ) * (r : ℤ)) ^ 2 * hsgn2
-  exact_mod_cast hdvdZ
+  obtain ⟨rk, tk, hout⟩ :=
+    cornacchiaLoop_invariants hp r p 0 1 (-1 : ZMod p)
+      ⟨by ring, by nlinarith [hp.two_le], hr1, le_rfl, hr, hgcd, by ring,
+        by simp only [ZMod.natCast_self, Nat.cast_zero, mul_zero, zero_mul], by ring⟩
+  refine ⟨rk, tk, hout, (ZMod.natCast_eq_zero_iff _ p).mp ?_⟩
+  have hrZ : (r : ZMod p) ^ 2 + d = 0 := by exact_mod_cast (ZMod.natCast_eq_zero_iff _ p).mpr hdvd
+  dsimp only [cornacchiaStep]
+  push_cast
+  linear_combination hout.cong_sq + ((cornacchiaLoop p p r 0 1).snd : ZMod p) ^ 2 * hrZ
+
+/-- Shared cross-product dichotomy: if `x₂² + d y₂² = p` and `(x₁, y₁)` has `x₁², y₁² < p` with
+`x₁² + d y₁² = p * m`, then either `x₁ y₂ = y₁ x₂` (with `m y₂² = y₁²`) or `x₁ y₂ + y₁ x₂ = p`
+(which for `d ≥ 2` forces `x₁ = d y₂` and `y₁ = x₂` via Brahmagupta's identity). -/
+private theorem prime_form_cross_dichotomy {x₁ y₁ x₂ y₂ m : ℕ} (hp : p.Prime)
+    (hd1 : 1 ≤ d) (hdp : d < p) (h2 : x₂ ^ 2 + d * y₂ ^ 2 = p)
+    (hx₁ : 1 ≤ x₁) (hy₁ : 1 ≤ y₁) (hx₁2 : x₁ ^ 2 < p) (hy₁2 : y₁ ^ 2 < p)
+    (hm : x₁ ^ 2 + d * y₁ ^ 2 = p * m) :
+    (x₁ * y₂ = y₁ * x₂ ∧ m * y₂ ^ 2 = y₁ ^ 2) ∨
+      (x₁ * y₂ + y₁ * x₂ = p ∧ (d = 1 ∨ (2 ≤ d ∧ x₁ = d * y₂ ∧ y₁ = x₂))) := by
+  obtain ⟨hx₂, hy₂⟩ := prime_sol_pos hp hd1 hdp h2
+  have hlt1 : x₁ * y₂ < p := nat_mul_lt_of_sq_lt hx₁2 (by nlinarith)
+  have hlt2 : y₁ * x₂ < p := nat_mul_lt_of_sq_lt hy₁2 (by nlinarith)
+  have hprod : (p : ℤ) ∣ ((x₁ : ℤ) * y₂ - y₁ * x₂) * ((x₁ : ℤ) * y₂ + y₁ * x₂) := by
+    refine ⟨(m : ℤ) * y₂ ^ 2 - y₁ ^ 2, ?_⟩
+    zify at hm h2
+    linear_combination (y₂ : ℤ) ^ 2 * hm - (y₁ : ℤ) ^ 2 * h2
+  rcases (Nat.prime_iff_prime_int.mp hp).dvd_or_dvd hprod with ⟨k, hk⟩ | ⟨k, hk⟩
+  · have : k = 0 := by nlinarith
+    have heq : x₁ * y₂ = y₁ * x₂ := by exact_mod_cast (by nlinarith : (x₁ : ℤ) * y₂ = y₁ * x₂)
+    refine Or.inl ⟨heq, Nat.mul_right_cancel hp.pos ?_⟩
+    zify at hm h2 heq ⊢
+    linear_combination (y₂ : ℤ) ^ 2 * hm.symm + (y₁ : ℤ) ^ 2 * h2 +
+      ((x₁ : ℤ) * y₂ + y₁ * x₂) * heq
+  · have hpos : 1 ≤ x₁ * y₂ := Nat.mul_pos hx₁ hy₂
+    have : k = 1 := by nlinarith
+    have hsum : x₁ * y₂ + y₁ * x₂ = p := by
+      exact_mod_cast (by nlinarith : (x₁ : ℤ) * y₂ + y₁ * x₂ = p)
+    refine Or.inr ⟨hsum, ?_⟩
+    by_cases hd : d = 1
+    · exact Or.inl hd
+    · right
+      have hbrah : ((x₁ : ℤ) ^ 2 + d * y₁ ^ 2) * p =
+          ((x₁ : ℤ) * x₂ - d * y₁ * y₂) ^ 2 + d * p ^ 2 := by
+        zify at h2 hsum
+        linear_combination ((x₁ : ℤ) ^ 2 + d * y₁ ^ 2) * h2.symm +
+          d * ((x₁ : ℤ) * y₂ + y₁ * x₂ + p) * hsum
+      have hm_eq : m = d := by
+        have hge : d ≤ m := by
+          zify at hm ⊢
+          nlinarith [sq_nonneg ((x₁ : ℤ) * x₂ - d * y₁ * y₂), hp.pos]
+        have hlt : m < d + 1 := by nlinarith
+        omega
+      have hxx0 : x₁ * x₂ = d * y₁ * y₂ := by
+        zify at hm hm_eq ⊢
+        have hsq0 : ((x₁ : ℤ) * x₂ - d * y₁ * y₂) ^ 2 = 0 := by
+          linear_combination -hbrah + (p : ℤ) * hm + (p : ℤ) ^ 2 * hm_eq
+        exact sub_eq_zero.mp (sq_eq_zero_iff.mp hsq0)
+      have hy_eq : y₁ = x₂ := by
+        zify at h2 hsum hxx0 ⊢
+        have : ((y₁ : ℤ) - x₂) * p = 0 := by
+          linear_combination -y₁ * h2 + x₂ * hsum - y₂ * hxx0
+        nlinarith [hp.pos]
+      exact ⟨by omega, by nlinarith [hy_eq, hxx0, hx₂], hy_eq⟩
 
 private theorem cornacchiaStep_eq_of_exists_sol (hp : p.Prime) (hd1 : 1 ≤ d)
     (hdp : d < p) (hr : r < p) (hdvd : p ∣ r ^ 2 + d)
     (hsol : ∃ x₀ y₀ : ℕ, x₀ ^ 2 + d * y₀ ^ 2 = p) :
     (cornacchiaStep p r).fst ^ 2 + d * (cornacchiaStep p r).snd ^ 2 = p := by
-  -- Phase 1: Establish positivity, square bounds, and coprimality for the witness `(x₀, y₀)`.
   obtain ⟨x₀, y₀, hxy₀⟩ := hsol
   obtain ⟨hx₀1, hy₀1⟩ := prime_sol_pos hp hd1 hdp hxy₀
-  have hx₀_sq : x₀ ^ 2 < p := by nlinarith
-  have hy₀_sq : y₀ ^ 2 < p := by nlinarith
-  have hcop_xdy : Nat.Coprime x₀ (d * y₀) := by
-    by_contra hnc
-    set q := (Nat.gcd x₀ (d * y₀)).minFac
-    have hqP : q.Prime := Nat.minFac_prime hnc
-    have hqg : q ∣ Nat.gcd x₀ (d * y₀) := Nat.minFac_dvd _
-    have hqx : q ∣ x₀ := dvd_trans hqg (Nat.gcd_dvd_left _ _)
-    have hqdy : q ∣ d * y₀ := dvd_trans hqg (Nat.gcd_dvd_right _ _)
-    have hqp : q ∣ p := by
-      rw [← hxy₀]
-      exact dvd_add (dvd_trans hqx (dvd_pow_self _ (by decide)))
-        (dvd_trans hqdy ⟨y₀, by ring⟩)
-    rcases hp.eq_one_or_self_of_dvd q hqp with hq1 | hqp_eq
-    · exact hqP.ne_one hq1
-    · rw [hqp_eq] at hqx
-      have hpx₀ : p ≤ x₀ := Nat.le_of_dvd (by omega) hqx
-      nlinarith
-  have hcop_xy : Nat.Coprime x₀ y₀ := hcop_xdy.coprime_mul_left_right
-  -- Phase 2: Relate the modular root `r` to `± x₀ / y₀` modulo `p`.
-  have heps : ∃ eps : ℤ, (eps = 1 ∨ eps = -1) ∧
-      (p : ℤ) ∣ (r : ℤ) * (y₀ : ℤ) - eps * (x₀ : ℤ) := by
-    have hmul : (p : ℤ) ∣ ((r : ℤ) * (y₀ : ℤ) - (x₀ : ℤ)) * ((r : ℤ) * (y₀ : ℤ) + (x₀ : ℤ)) := by
-      rcases hdvd with ⟨k, hk⟩
-      have hkZ : (r : ℤ) ^ 2 + (d : ℤ) = (p : ℤ) * (k : ℤ) := by exact_mod_cast hk
-      have hxyZ : (x₀ : ℤ) ^ 2 + (d : ℤ) * (y₀ : ℤ) ^ 2 = (p : ℤ) := by exact_mod_cast hxy₀
-      refine ⟨(k : ℤ) * (y₀ : ℤ) ^ 2 - 1, ?_⟩
-      linear_combination (y₀ : ℤ) ^ 2 * hkZ - hxyZ
-    rcases (Nat.prime_iff_prime_int.mp hp).dvd_or_dvd hmul with h1 | h2
-    · exact ⟨1, Or.inl rfl, by simpa only [one_mul] using h1⟩
-    · refine ⟨-1, Or.inr rfl, ?_⟩
-      convert h2 using 1
-      ring
-  -- Phase 3: Combine Cornacchia's loop congruence with the witness congruence.
-  obtain ⟨rk, tk, sgn, hout, hdvd_sol⟩ := cornacchiaStep_invariants hp hd1 hdp hr hdvd
-  generalize cornacchiaStep p r = xy at hout hdvd_sol ⊢
+  obtain ⟨rk, tk, hout, m, hm⟩ := cornacchiaStep_invariants hp hd1 hdp hr hdvd
+  generalize cornacchiaStep p r = xy at hout hm ⊢
   rcases xy with ⟨x, y⟩
-  obtain ⟨hlin, hx2, hrk2, hx1, hy1, hy2, hsgn, hcong⟩ := hout
-  dsimp only at hlin hx2 hx1 hy1 hy2 hcong hdvd_sol ⊢
-  obtain ⟨eps, heps_val, heps_dvd⟩ := heps
-  set del : ℤ := sgn * eps
-  have hdel_val : del = 1 ∨ del = -1 := by
-    rcases hsgn with rfl | rfl <;> rcases heps_val with rfl | rfl <;> norm_num [del]
-  have hdel_dvd : (p : ℤ) ∣ (x : ℤ) * (y₀ : ℤ) - del * ((y : ℤ) * (x₀ : ℤ)) := by
-    rcases hcong with ⟨k1, hk1⟩
-    rcases heps_dvd with ⟨k2, hk2⟩
-    refine ⟨k1 * (y₀ : ℤ) + sgn * (y : ℤ) * k2, ?_⟩
-    dsimp only [del]
-    linear_combination (y₀ : ℤ) * hk1 + sgn * (y : ℤ) * hk2
-  have hxy0_lt : x * y₀ < p := nat_mul_lt_of_sq_lt hx2 hy₀_sq
-  have hyx0_lt : y * x₀ < p := nat_mul_lt_of_sq_lt hy2 hx₀_sq
-  rcases hdel_val with hdel1 | hdelm1
-  · -- Case 1 (`del = 1`): `x * y₀ = y * x₀` forces `(x, y) = (x₀, y₀)`.
-    rw [hdel1, one_mul] at hdel_dvd
-    have heqZ : (x : ℤ) * (y₀ : ℤ) = (y : ℤ) * (x₀ : ℤ) := by
-      rcases hdel_dvd with ⟨k, hk⟩
-      have hk0 : k = 0 := by nlinarith
-      nlinarith
-    have heq : x * y₀ = y * x₀ := by exact_mod_cast heqZ
-    have hx₀_dvd : x₀ ∣ x := hcop_xy.dvd_of_dvd_mul_right ⟨y, by linarith⟩
-    rcases hx₀_dvd with ⟨c, hc⟩
-    have hyc : y = c * y₀ :=
-      (Nat.mul_left_cancel (by omega : 0 < x₀) (by nlinarith : x₀ * (c * y₀) = x₀ * y)).symm
+  dsimp only at hm ⊢
+  rcases prime_form_cross_dichotomy hp hd1 hdp hxy₀ hout.one_le_x hout.one_le_y
+      hout.x_sq_lt hout.y_sq_lt hm with ⟨heq, hmy⟩ | ⟨_, rfl | ⟨hd2, hx_eq, hy_eq⟩⟩
+  · -- Branch 1: `x y₀ = y x₀` forces `(x, y) = (x₀, y₀)` via the Bezout relation.
+    obtain ⟨c, hc⟩ :=
+      (Nat.pow_dvd_pow_iff (by decide : 2 ≠ 0)).mp (⟨m, by linarith⟩ : y₀ ^ 2 ∣ y ^ 2)
+    have hxc : x = x₀ * c := Nat.mul_right_cancel hy₀1 (by nlinarith)
     have hcdvd : c ∣ p := by
-      rw [← hlin, hc, hyc]
-      exact ⟨rk * y₀ + x₀ * tk, by ring⟩
-    have hc_pos : 1 ≤ c := by nlinarith
-    have hc_lt : c < p := by nlinarith
-    rcases hp.eq_one_or_self_of_dvd c hcdvd with hc1 | hcp
-    · rw [hc, hyc, hc1, mul_one, one_mul]
-      exact hxy₀
-    · omega
-  · -- Case 2 (`del = -1`): `x * y₀ + y * x₀ = p`.
-    rw [hdelm1] at hdel_dvd
-    have hsum_dvd : (p : ℤ) ∣ (x : ℤ) * (y₀ : ℤ) + (y : ℤ) * (x₀ : ℤ) := by
-      convert hdel_dvd using 1
+      refine ⟨rk * y₀ + x₀ * tk, ?_⟩
+      rw [← hout.bezout, hxc, hc]
       ring
-    have hsum_eq : x * y₀ + y * x₀ = p := by
-      rcases hsum_dvd with ⟨k, hk⟩
-      have hpos : (0 : ℤ) < (x : ℤ) * (y₀ : ℤ) + (y : ℤ) * (x₀ : ℤ) := by
-        have hxy1 : 1 ≤ x * y₀ := Nat.mul_pos hx1 hy₀1
-        omega
-      have hup : (x : ℤ) * (y₀ : ℤ) + (y : ℤ) * (x₀ : ℤ) < 2 * (p : ℤ) := by
-        exact_mod_cast (by omega : x * y₀ + y * x₀ < 2 * p)
-      have hp_pos : (0 : ℤ) < (p : ℤ) := by
-        have := hp.two_le
-        omega
-      have hk1 : k = 1 := by nlinarith only [hk, hpos, hup, hp_pos]
-      exact_mod_cast
-        (by rw [hk, hk1, mul_one] : (x : ℤ) * (y₀ : ℤ) + (y : ℤ) * (x₀ : ℤ) = (p : ℤ))
-    by_cases hd1_eq : d = 1
-    · rw [hd1_eq] at hdvd_sol ⊢
-      rcases hdvd_sol with ⟨m, hm⟩
-      have hpos : 1 ≤ x ^ 2 + 1 * y ^ 2 := by nlinarith only [hx1, hy1]
-      have hlt : x ^ 2 + 1 * y ^ 2 < 2 * p := by omega
-      have hm1 : m = 1 := by nlinarith only [hm, hpos, hlt]
-      rw [hm, hm1, mul_one]
-    · -- For `d ≥ 2`, Brahmagupta forces `x = d * y₀` and `y = x₀`, clashing with `x² < p`.
-      have hd2 : 2 ≤ d := by omega
-      have hbrah := brahmagupta_mul_eq hxy₀ hsum_eq
-      have hge : d * p ≤ x ^ 2 + d * y ^ 2 := by
-        have hsqnn : 0 ≤ ((x : ℤ) * (x₀ : ℤ) - (d : ℤ) * (y : ℤ) * (y₀ : ℤ)) ^ 2 := sq_nonneg _
-        have hdp2 : (d : ℤ) * (p : ℤ) ^ 2 = (d : ℤ) * (p : ℤ) * (p : ℤ) := by ring
-        have hgeZ : (d : ℤ) * (p : ℤ) * (p : ℤ) ≤
-            ((x : ℤ) ^ 2 + (d : ℤ) * (y : ℤ) ^ 2) * (p : ℤ) := by
-          linarith only [hbrah, hsqnn, hdp2]
-        exact_mod_cast le_of_mul_le_mul_right hgeZ (by omega : (0 : ℤ) < (p : ℤ))
-      have hlt : x ^ 2 + d * y ^ 2 < (d + 1) * p := by
-        have hdy : d * y ^ 2 < d * p := Nat.mul_lt_mul_of_pos_left hy2 (by omega)
-        have hdp' : (d + 1) * p = p + d * p := by ring
-        omega
-      rcases hdvd_sol with ⟨m, hm⟩
-      have hm_eq : m = d := by
-        have hdm : d ≤ m := Nat.le_of_mul_le_mul_left (by linarith only [hge, hm] : p * d ≤ p * m)
-          hp.pos
-        have hmd : m < d + 1 :=
-          Nat.lt_of_mul_lt_mul_left (by linarith only [hlt, hm] : p * m < p * (d + 1))
-        omega
-      have hxd_eq : x ^ 2 + d * y ^ 2 = d * p := by rw [hm, hm_eq, mul_comm]
-      have hxx0 : x * x₀ = d * y * y₀ := by
-        have hxdZ : (x : ℤ) ^ 2 + (d : ℤ) * (y : ℤ) ^ 2 = (d : ℤ) * (p : ℤ) := by
-          exact_mod_cast hxd_eq
-        have hdp2 : ((x : ℤ) ^ 2 + (d : ℤ) * (y : ℤ) ^ 2) * (p : ℤ) = (d : ℤ) * (p : ℤ) ^ 2 := by
-          rw [hxdZ]
-          ring
-        have hsq0 : ((x : ℤ) * (x₀ : ℤ) - (d : ℤ) * (y : ℤ) * (y₀ : ℤ)) ^ 2 = 0 := by
-          linarith only [hbrah, hdp2]
-        exact_mod_cast sub_eq_zero.mp (sq_eq_zero_iff.mp hsq0)
-      have hy_eq : y = x₀ := by
-        have hmul : y * p = x₀ * p := by
-          calc
-            y * p = y * (x₀ ^ 2 + d * y₀ ^ 2) := by rw [hxy₀]
-            _ = (d * y * y₀) * y₀ + y * x₀ * x₀ := by ring
-            _ = (x * x₀) * y₀ + y * x₀ * x₀ := by rw [← hxx0]
-            _ = x₀ * (x * y₀ + y * x₀) := by ring
-            _ = x₀ * p := by rw [hsum_eq]
-        exact Nat.mul_right_cancel (by omega) hmul
-      have hx_eq : x = d * y₀ := by
-        rw [hy_eq] at hxx0
-        exact Nat.mul_right_cancel (by omega : 0 < x₀) (by linarith : x * x₀ = (d * y₀) * x₀)
-      -- Use the Bezout relation with `rk > x₀` to deduce `x₀ ≤ y₀`, contradicting `x = d * y₀`.
-      have hrk_gt : x₀ < rk :=
-        (pow_lt_pow_iff_left₀ (Nat.zero_le _) (Nat.zero_le _) (by decide : 2 ≠ 0)).mp
-          (lt_of_lt_of_le hx₀_sq hrk2)
-      have hsub_eq : (rk - x₀) * x₀ + d * y₀ * tk = d * y₀ * y₀ := by
-        have hlin' : rk * x₀ + d * y₀ * tk = x₀ ^ 2 + d * y₀ ^ 2 := by
-          rw [hxy₀, ← hlin, hy_eq, hx_eq]
-        zify [le_of_lt hrk_gt]
-        have hlinZ : (rk : ℤ) * (x₀ : ℤ) + (d : ℤ) * (y₀ : ℤ) * (tk : ℤ) =
-            (x₀ : ℤ) ^ 2 + (d : ℤ) * (y₀ : ℤ) ^ 2 := by exact_mod_cast hlin'
-        linarith only [hlinZ]
-      have hdy_pos : 0 < d * y₀ := Nat.mul_pos (by omega) hy₀1
-      have htk_le : tk ≤ y₀ := Nat.le_of_mul_le_mul_left (by omega : d * y₀ * tk ≤ d * y₀ * y₀)
-        hdy_pos
-      have hfac : (rk - x₀) * x₀ = (d * y₀) * (y₀ - tk) := by
-        zify [le_of_lt hrk_gt, htk_le]
-        zify [le_of_lt hrk_gt] at hsub_eq
-        linarith only [hsub_eq]
-      have hdy_dvd : d * y₀ ∣ rk - x₀ := hcop_xdy.symm.dvd_of_dvd_mul_right ⟨y₀ - tk, hfac⟩
-      have hdy_le : d * y₀ ≤ rk - x₀ := Nat.le_of_dvd (by omega) hdy_dvd
-      have hx0_le : x₀ ≤ y₀ :=
-        Nat.le_of_mul_le_mul_left
-          (le_trans (Nat.mul_le_mul_right _ hdy_le) (by omega : (rk - x₀) * x₀ ≤ d * y₀ * y₀))
-          hdy_pos
-      have hcontra : d * (d - 1) * y₀ ^ 2 < x₀ ^ 2 := by
-        have h1 : (d * y₀) ^ 2 < x₀ ^ 2 + d * y₀ ^ 2 := by
-          rw [← hx_eq, hxy₀]
-          exact hx2
-        zify [show 1 ≤ d by omega]
-        have h1Z : ((d : ℤ) * (y₀ : ℤ)) ^ 2 < (x₀ : ℤ) ^ 2 + (d : ℤ) * (y₀ : ℤ) ^ 2 := by
-          exact_mod_cast h1
-        have hring : (d : ℤ) * ((d : ℤ) - 1) * (y₀ : ℤ) ^ 2 =
-            ((d : ℤ) * (y₀ : ℤ)) ^ 2 - (d : ℤ) * (y₀ : ℤ) ^ 2 := by ring
-        linarith only [h1Z, hring]
-      have h2d : 2 ≤ d * (d - 1) := le_trans hd2 (Nat.le_mul_of_pos_right d (by omega : 1 ≤ d - 1))
-      have h2y : 2 * y₀ ^ 2 ≤ d * (d - 1) * y₀ ^ 2 := Nat.mul_le_mul_right _ h2d
-      have hx2y : x₀ ^ 2 ≤ y₀ ^ 2 := Nat.pow_le_pow_left hx0_le 2
-      have hy0sq : 1 ≤ y₀ ^ 2 := Nat.one_le_pow 2 y₀ hy₀1
-      omega
+    rcases hp.eq_one_or_self_of_dvd c hcdvd with rfl | rfl
+    · rw [hxc, hc, mul_one, mul_one]
+      exact hxy₀
+    · exfalso
+      have hcy : c ≤ y := by nlinarith
+      have hy2 : y ^ 2 < c := hout.y_sq_lt
+      nlinarith [hp.two_le]
+  · -- Branch 2a (`d = 1`): `0 < x² + y² < 2p` and `p ∣ x² + y²` force `x² + y² = p`.
+    have : m = 1 := by nlinarith [hout.one_le_x, hout.x_sq_lt, hout.y_sq_lt]
+    nlinarith
+  · -- Branch 2b (`d ≥ 2`): `x = d y₀`, `y = x₀`, and Bezout force `x₀ ≤ y₀`, contradicting `x² < p`
+    have hcop_xdy : Nat.Coprime x₀ (d * y₀) := by
+      have hdvd_p : Nat.gcd x₀ (d * y₀) ∣ p := by
+        rw [← hxy₀, sq, sq, ← mul_assoc]
+        exact dvd_add (dvd_mul_of_dvd_left (Nat.gcd_dvd_left _ _) x₀)
+          (dvd_mul_of_dvd_left (Nat.gcd_dvd_right _ _) y₀)
+      exact (hp.eq_one_or_self_of_dvd _ hdvd_p).resolve_right fun h =>
+        Nat.not_dvd_of_pos_of_lt hx₀1 (by nlinarith) (h ▸ Nat.gcd_dvd_left _ _)
+    have hrk_gt : x₀ < rk := by nlinarith [hout.p_le_rk_sq]
+    have hlin' : rk * x₀ + d * y₀ * tk = x₀ ^ 2 + d * y₀ ^ 2 := by
+      rw [hxy₀, ← hout.bezout, hy_eq, hx_eq]
+    have htk_le : tk ≤ y₀ := by nlinarith
+    have hfac : (rk - x₀) * x₀ = (d * y₀) * (y₀ - tk) := by
+      zify [hrk_gt.le, htk_le] at hlin' ⊢
+      linarith
+    have hdy_le : d * y₀ ≤ rk - x₀ :=
+      Nat.le_of_dvd (by omega) (hcop_xdy.symm.dvd_of_dvd_mul_right ⟨y₀ - tk, hfac⟩)
+    have hle_prod : (rk - x₀) * x₀ ≤ d * y₀ * y₀ := hfac ▸ Nat.mul_le_mul_left _ (Nat.sub_le _ _)
+    have hx0_le : x₀ ≤ y₀ := by nlinarith
+    have : 2 * y₀ ^ 2 ≤ d * y₀ ^ 2 := by nlinarith
+    nlinarith [hout.x_sq_lt, hx_eq]
 
 /-- **Cornacchia's (1908) Complete `iff` Theorem:** for every prime `p` and `1 ≤ d < p`,
 `x² + d y² = p` is solvable in `ℕ` iff some root `1 ≤ r < p` of `r² + d ≡ 0 (mod p)` causes
@@ -481,49 +330,29 @@ theorem cornacchia_iff (hp : p.Prime) (hd1 : 1 ≤ d) (hdp : d < p) :
   constructor
   · rintro ⟨x₀, y₀, hxy₀⟩
     obtain ⟨hx₀1, hy₀1⟩ := prime_sol_pos hp hd1 hdp hxy₀
-    have hx₀_lt : x₀ < p := by nlinarith
-    have hy₀_lt : y₀ < p := by nlinarith
     have : Fact p.Prime := ⟨hp⟩
-    have hx₀_ne : (x₀ : ZMod p) ≠ 0 := fun h0 =>
-      Nat.not_dvd_of_pos_of_lt hx₀1 hx₀_lt ((ZMod.natCast_eq_zero_iff x₀ p).mp h0)
-    have hy₀_ne : (y₀ : ZMod p) ≠ 0 := fun h0 =>
-      Nat.not_dvd_of_pos_of_lt hy₀1 hy₀_lt ((ZMod.natCast_eq_zero_iff y₀ p).mp h0)
+    have hx₀_ne : (x₀ : ZMod p) ≠ 0 :=
+      mt (ZMod.natCast_eq_zero_iff x₀ p).mp (Nat.not_dvd_of_pos_of_lt hx₀1 (by nlinarith))
+    have hy₀_ne : (y₀ : ZMod p) ≠ 0 :=
+      mt (ZMod.natCast_eq_zero_iff y₀ p).mp (Nat.not_dvd_of_pos_of_lt hy₀1 (by nlinarith))
     set rZ : ZMod p := (x₀ : ZMod p) * (y₀ : ZMod p)⁻¹
-    set r : ℕ := rZ.val
-    have hr_lt : r < p := ZMod.val_lt rZ
     have hrZ_ne : rZ ≠ 0 := mul_ne_zero hx₀_ne (inv_ne_zero hy₀_ne)
-    have hr1 : 1 ≤ r := by
-      by_contra h0
-      have hval0 : rZ.val = 0 := by omega
-      apply hrZ_ne
-      rw [← ZMod.natCast_zmod_val rZ, hval0, Nat.cast_zero]
-    -- Show `p ∣ r² + d` by clearing `(y₀ : ZMod p)²`.
-    have hdvd : p ∣ r ^ 2 + d := by
+    have hr1 : 1 ≤ rZ.val := Nat.pos_of_ne_zero fun h0 =>
+      hrZ_ne (by rw [← ZMod.natCast_zmod_val rZ, h0, Nat.cast_zero])
+    have hdvd : p ∣ rZ.val ^ 2 + d := by
       rw [← ZMod.natCast_eq_zero_iff]
       push_cast
-      have hr_cast : (r : ZMod p) = rZ := ZMod.natCast_zmod_val rZ
-      rw [hr_cast]
+      rw [ZMod.natCast_zmod_val]
+      have hinv : (y₀ : ZMod p) * (y₀ : ZMod p)⁻¹ = 1 := mul_inv_cancel₀ hy₀_ne
       have hxyZ : (x₀ : ZMod p) ^ 2 + (d : ZMod p) * (y₀ : ZMod p) ^ 2 = 0 := by
-        have hcast : ((x₀ ^ 2 + d * y₀ ^ 2 : ℕ) : ZMod p) = (p : ZMod p) := by rw [hxy₀]
-        push_cast at hcast
-        rw [ZMod.natCast_self] at hcast
-        exact hcast
-      have hmul : (rZ ^ 2 + (d : ZMod p)) * (y₀ : ZMod p) ^ 2 = 0 := by
-        dsimp only [rZ]
-        calc
-          (((x₀ : ZMod p) * (y₀ : ZMod p)⁻¹) ^ 2 + (d : ZMod p)) * (y₀ : ZMod p) ^ 2
-            = (x₀ : ZMod p) ^ 2 * ((y₀ : ZMod p)⁻¹ * (y₀ : ZMod p)) ^ 2 +
-              (d : ZMod p) * (y₀ : ZMod p) ^ 2 := by ring
-          _ = (x₀ : ZMod p) ^ 2 + (d : ZMod p) * (y₀ : ZMod p) ^ 2 := by
-              rw [inv_mul_cancel₀ hy₀_ne, one_pow, mul_one]
-          _ = 0 := hxyZ
-      exact (mul_eq_zero.mp hmul).resolve_right (pow_ne_zero 2 hy₀_ne)
-    have hstep := cornacchiaStep_eq_of_exists_sol hp hd1 hdp hr_lt hdvd ⟨x₀, y₀, hxy₀⟩
-    refine ⟨r, hr1, hr_lt, hdvd, ?_⟩
-    unfold cornacchia
-    dsimp only
-    rw [ite_eq_left hstep]
-    rfl
+        simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, ZMod.natCast_self] using
+          congrArg (Nat.cast : ℕ → ZMod p) hxy₀
+      linear_combination ((y₀ : ZMod p)⁻¹) ^ 2 * hxyZ -
+        (d : ZMod p) * ((y₀ : ZMod p) * (y₀ : ZMod p)⁻¹ + 1) * hinv
+    refine ⟨rZ.val, hr1, ZMod.val_lt rZ, hdvd, ?_⟩
+    simp only [cornacchia,
+      ite_eq_left (cornacchiaStep_eq_of_exists_sol hp hd1 hdp (ZMod.val_lt rZ) hdvd ⟨x₀, y₀, hxy₀⟩),
+      Option.isSome_some]
   · rintro ⟨r, _, _, _, hsome⟩
     rcases Option.isSome_iff_exists.mp hsome with ⟨⟨x, y⟩, hxy⟩
     exact ⟨x, y, cornacchia_sound hxy⟩
@@ -533,46 +362,24 @@ for every root `r < p` of `p ∣ r² + d`. -/
 theorem cornacchiaStep_spec_of_le_three (hp : p.Prime) (hd1 : 1 ≤ d) (hd3 : d ≤ 3)
     (hdp : d < p) (hr : r < p) (hdvd : p ∣ r ^ 2 + d) :
     (cornacchiaStep p r).fst ^ 2 + d * (cornacchiaStep p r).snd ^ 2 = p := by
-  obtain ⟨_, _, _, hout, hdvd_sol⟩ := cornacchiaStep_invariants hp hd1 hdp hr hdvd
-  rcases hdvd_sol with ⟨m, hm⟩
-  have hx2 := hout.x_sq_lt
-  have hy2 := hout.y_sq_lt
-  have hx1 := hout.one_le_x
-  have hy1 := hout.one_le_y
-  have hm_pos : 1 ≤ m := by
-    have : 1 ≤ (cornacchiaStep p r).fst ^ 2 + d * (cornacchiaStep p r).snd ^ 2 := by nlinarith
-    nlinarith
-  have hm_le : m ≤ d := by nlinarith
-  interval_cases d
-  · have hm1 : m = 1 := by omega
-    rw [hm, hm1, mul_one]
-  · interval_cases m
-    · rw [hm, mul_one]
-    · -- `x² + 2 y² = 2 p` gives `2 ∣ x`, yielding a solution `y² + 2 (x/2)² = p`.
-      have h2 : 2 ∣ (cornacchiaStep p r).fst ^ 2 := ⟨p - (cornacchiaStep p r).snd ^ 2, by omega⟩
-      have hx_even : 2 ∣ (cornacchiaStep p r).fst := Nat.prime_two.dvd_of_dvd_pow h2
-      rcases hx_even with ⟨x', hx'⟩
-      exact cornacchiaStep_eq_of_exists_sol hp hd1 hdp hr hdvd
-        ⟨(cornacchiaStep p r).snd, x', by nlinarith⟩
-  · interval_cases m
-    · rw [hm, mul_one]
-    · -- `x² + 3 y² = 2 p` is impossible modulo 4 since `p > 3` is odd.
-      exfalso
-      set x := (cornacchiaStep p r).fst
-      set y := (cornacchiaStep p r).snd
-      have hx2p : x ^ 2 + 3 * y ^ 2 = 2 * p := by linarith
-      have hx2m := sq_mod_four x
-      have hy2m := sq_mod_four y
-      have h4 : 4 ∣ 2 * p := by
-        rw [← hx2p]
-        omega
-      rcases hp.eq_one_or_self_of_dvd 2 (by omega : 2 ∣ p) with h1 | h2 <;> omega
-    · -- `x² + 3 y² = 3 p` gives `3 ∣ x`, yielding a solution `y² + 3 (x/3)² = p`.
-      have h3 : 3 ∣ (cornacchiaStep p r).fst ^ 2 := ⟨p - (cornacchiaStep p r).snd ^ 2, by omega⟩
-      have hx3 : 3 ∣ (cornacchiaStep p r).fst := (by decide : Nat.Prime 3).dvd_of_dvd_pow h3
-      rcases hx3 with ⟨x', hx'⟩
-      exact cornacchiaStep_eq_of_exists_sol hp hd1 hdp hr hdvd
-        ⟨(cornacchiaStep p r).snd, x', by nlinarith⟩
+  obtain ⟨_, _, hout, m, hm⟩ := cornacchiaStep_invariants hp hd1 hdp hr hdvd
+  set x := (cornacchiaStep p r).fst
+  set y := (cornacchiaStep p r).snd
+  have hm_pos : 1 ≤ m := by nlinarith [hout.one_le_x]
+  have hm_le : m ≤ d := by nlinarith [hout.x_sq_lt, hout.y_sq_lt]
+  have hdiag : d.Prime → m = d → x ^ 2 + d * y ^ 2 = p := fun hdP hmd => by
+    obtain ⟨x', hx'⟩ := hdP.dvd_of_dvd_pow
+      ((Nat.dvd_add_left (dvd_mul_right d (y ^ 2))).mp ⟨p, by nlinarith⟩ : d ∣ x ^ 2)
+    exact cornacchiaStep_eq_of_exists_sol hp hd1 hdp hr hdvd ⟨y, x', by nlinarith⟩
+  interval_cases d <;> interval_cases m
+  · rw [hm, mul_one]
+  · rw [hm, mul_one]
+  · exact hdiag Nat.prime_two rfl
+  · rw [hm, mul_one]
+  · have := sq_mod_eight x
+    have := sq_mod_eight y
+    rcases hp.eq_two_or_odd with rfl | hodd <;> omega
+  · exact hdiag (by decide) rfl
 
 end CornacchiaPrime
 
@@ -581,227 +388,130 @@ solution and `cornacchia 7 5 3 = none`. -/
 theorem cornacchia_seven_five_counterexample :
     7 ∣ 3 ^ 2 + 5 ∧ cornacchia 7 5 3 = none ∧ ¬ ∃ x y : ℕ, x ^ 2 + 5 * y ^ 2 = 7 := by
   have hstep : cornacchiaStep 7 3 = (1, 2) := by
-    unfold cornacchiaStep
-    rw [cornacchiaLoop, dite_eq_left (by decide)]
-    rw [cornacchiaLoop, dite_eq_right (by decide)]
-  have hnone : cornacchia 7 5 3 = none := by
-    unfold cornacchia
-    rw [hstep]
-    exact ite_eq_right (by decide)
-  refine ⟨by decide, hnone, ?_⟩
-  rintro ⟨x, y, hxy⟩
-  have hy : y ≤ 1 := by nlinarith
-  have hx : x ≤ 2 := by nlinarith
-  interval_cases y <;> interval_cases x <;> omega
+    rw [cornacchiaStep, cornacchiaLoop, dite_eq_left (by decide), cornacchiaLoop,
+      dite_eq_right (by decide)]
+  refine ⟨by decide, ?_, ?_⟩
+  · simp only [cornacchia, hstep]
+    decide
+  · rintro ⟨x, y, hxy⟩
+    have : y ≤ 1 := by nlinarith
+    have : x ≤ 2 := by nlinarith
+    interval_cases y <;> interval_cases x <;> omega
 
 /-! ### Exact prime representations `x² + d y² = p` for `d ∈ {1, 2, 3}` -/
 
-private theorem exists_sq_eq_neg_three_zmod {p : ℕ} (hp : p.Prime) (hp3mod : p % 3 = 1) :
-    ∃ r : ZMod p, r ^ 2 = -(3 : ℕ) := by
+private theorem isSquare_neg_three_zmod {p : ℕ} (hp : p.Prime) (hp3mod : p % 3 = 1) :
+    IsSquare (-((3 : ℕ) : ZMod p)) := by
   have : Fact p.Prime := ⟨hp⟩
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
   have hp2 : p ≠ 2 := by omega
-  have hp3 : p ≠ 3 := by omega
-  have hp_odd : p % 2 = 1 := hp.eq_two_or_odd.resolve_left hp2
-  have h3div : 3 / 2 * (p / 2) = p / 2 := by omega
-  have hsq : (-1 : ℤ) ^ (p / 2) * (-1) ^ (3 / 2 * (p / 2)) = 1 := by
-    rw [h3div, ← pow_add, ← two_mul, pow_mul]
-    norm_num
-  have hpmod3 : (p : ℤ) % (3 : ℕ) = 1 := by exact_mod_cast hp3mod
-  have hleg : legendreSym p (-3) = 1 :=
-    calc
-      legendreSym p (-3) = ZMod.χ₄ p * legendreSym p (3 : ℕ) := legendreSym.at_neg hp2 3
-      _ = (-1 : ℤ) ^ (p / 2) * ((-1) ^ (3 / 2 * (p / 2)) * legendreSym 3 p) := by
-          rw [ZMod.χ₄_eq_neg_one_pow hp_odd,
-            legendreSym.quadratic_reciprocity' (p := 3) (q := p) (by decide) hp2]
-      _ = ((-1 : ℤ) ^ (p / 2) * (-1) ^ (3 / 2 * (p / 2))) * legendreSym 3 p := by ring
-      _ = legendreSym 3 p := by rw [hsq, one_mul]
-      _ = legendreSym 3 ((p : ℤ) % (3 : ℕ)) := legendreSym.mod 3 p
-      _ = 1 := by rw [hpmod3, legendreSym.at_one]
-  have hm3_ne : ((-3 : ℤ) : ZMod p) ≠ 0 := by
+  have hleg : legendreSym p (-(3 : ℕ)) = 1 := by
+    rw [legendreSym.at_neg hp2 (3 : ℕ), ZMod.χ₄_eq_neg_one_pow (hp.eq_two_or_odd.resolve_left hp2),
+      legendreSym.quadratic_reciprocity' (p := 3) (q := p) (by decide) hp2,
+      ← mul_assoc, show (3 : ℕ) / 2 = 1 by decide, one_mul, ← pow_add, ← two_mul, pow_mul,
+      neg_one_sq, one_pow, one_mul, legendreSym.mod 3 p,
+      show (p : ℤ) % (3 : ℕ) = 1 by exact_mod_cast hp3mod, legendreSym.at_one]
+  have hm3_ne : ((-(3 : ℕ) : ℤ) : ZMod p) ≠ 0 := by
     rw [Int.cast_neg, neg_ne_zero]
-    exact mod_cast ZMod.prime_ne_zero p 3 hp3
-  obtain ⟨r, hr⟩ := (legendreSym.eq_one_iff p hm3_ne).mp hleg
-  exact ⟨r, (sq r).trans (hr.symm.trans (by norm_num))⟩
+    exact mod_cast ZMod.prime_ne_zero p 3 (by omega)
+  simpa only [Int.cast_neg, Int.cast_natCast] using (legendreSym.eq_one_iff p hm3_ne).mp hleg
 
 private theorem prime_sq_add_mul_sq_unique {p d x₁ y₁ x₂ y₂ : ℕ} (hp : p.Prime)
-    (hd1 : 1 ≤ d) (hdp : d < p) (h1 : x₁ ^ 2 + d * y₁ ^ 2 = p) (h2 : x₂ ^ 2 + d * y₂ ^ 2 = p) :
+    (hd1 : 1 ≤ d) (h1 : x₁ ^ 2 + d * y₁ ^ 2 = p) (h2 : x₂ ^ 2 + d * y₂ ^ 2 = p) :
     (x₁ = x₂ ∧ y₁ = y₂) ∨ (d = 1 ∧ x₁ = y₂ ∧ y₁ = x₂) := by
-  -- Cross-multiply the two representations to force `p ∣ (x₁ y₂ - x₂ y₁)(x₁ y₂ + x₂ y₁)`.
-  obtain ⟨hx₁1, hy₁1⟩ := prime_sol_pos hp hd1 hdp h1
-  obtain ⟨hx₂1, hy₂1⟩ := prime_sol_pos hp hd1 hdp h2
-  have hlt1 : x₁ * y₂ < p := nat_mul_lt_of_sq_lt (by nlinarith) (by nlinarith)
-  have hlt2 : x₂ * y₁ < p := nat_mul_lt_of_sq_lt (by nlinarith) (by nlinarith)
-  have hdvd : (p : ℤ) ∣ ((x₁ : ℤ) * (y₂ : ℤ) - (x₂ : ℤ) * (y₁ : ℤ)) *
-      ((x₁ : ℤ) * (y₂ : ℤ) + (x₂ : ℤ) * (y₁ : ℤ)) := by
-    have h1Z : (x₁ : ℤ) ^ 2 + (d : ℤ) * (y₁ : ℤ) ^ 2 = (p : ℤ) := by exact_mod_cast h1
-    have h2Z : (x₂ : ℤ) ^ 2 + (d : ℤ) * (y₂ : ℤ) ^ 2 = (p : ℤ) := by exact_mod_cast h2
-    refine ⟨(y₂ : ℤ) ^ 2 - (y₁ : ℤ) ^ 2, ?_⟩
-    linear_combination (y₂ : ℤ) ^ 2 * h1Z - (y₁ : ℤ) ^ 2 * h2Z
-  rcases (Nat.prime_iff_prime_int.mp hp).dvd_or_dvd hdvd with hsub | hadd
-  · -- Branch 1: `p ∣ x₁ y₂ - x₂ y₁` forces `x₁ y₂ = x₂ y₁`, hence `(x₁, y₁) = (x₂, y₂)`.
-    left
-    rcases hsub with ⟨k, hk⟩
-    have hk0 : k = 0 := by nlinarith
-    have heq : x₁ * y₂ = x₂ * y₁ := by exact_mod_cast (by nlinarith : (x₁ : ℤ) * y₂ = x₂ * y₁)
-    have hmul : p * y₂ ^ 2 = p * y₁ ^ 2 := by
-      calc
-        p * y₂ ^ 2 = (x₁ ^ 2 + d * y₁ ^ 2) * y₂ ^ 2 := by rw [h1]
-        _ = (x₁ * y₂) ^ 2 + d * y₁ ^ 2 * y₂ ^ 2 := by ring
-        _ = (x₂ * y₁) ^ 2 + d * y₁ ^ 2 * y₂ ^ 2 := by rw [heq]
-        _ = (x₂ ^ 2 + d * y₂ ^ 2) * y₁ ^ 2 := by ring
-        _ = p * y₁ ^ 2 := by rw [h2]
-    have hy_eq : y₁ = y₂ :=
-      Nat.pow_left_injective (by decide : 2 ≠ 0) (Nat.mul_left_cancel (by omega) hmul).symm
-    rw [hy_eq] at h1
-    exact ⟨Nat.pow_left_injective (by decide : 2 ≠ 0) (by omega : x₁ ^ 2 = x₂ ^ 2), hy_eq⟩
-  · -- Branch 2: `p ∣ x₁ y₂ + x₂ y₁` forces `x₁ y₂ + x₂ y₁ = p`, which forces `d = 1` and swap.
-    right
-    rcases hadd with ⟨k, hk⟩
-    have hk1 : k = 1 := by nlinarith
-    have hsum : x₁ * y₂ + x₂ * y₁ = p := by
-      exact_mod_cast (by nlinarith : (x₁ : ℤ) * y₂ + x₂ * y₁ = p)
-    have hbrah : (p : ℤ) ^ 2 = ((x₁ : ℤ) * (x₂ : ℤ) - (d : ℤ) * (y₁ : ℤ) * (y₂ : ℤ)) ^ 2 +
-        (d : ℤ) * (p : ℤ) ^ 2 := by
-      have h1Z : (x₁ : ℤ) ^ 2 + (d : ℤ) * (y₁ : ℤ) ^ 2 = (p : ℤ) := by exact_mod_cast h1
-      have h := brahmagupta_mul_eq h2 (by linarith only [hsum] : x₁ * y₂ + y₁ * x₂ = p)
-      rwa [h1Z, ← sq] at h
-    have hd_eq : d = 1 := by
-      have hge : (d : ℤ) * (p : ℤ) ^ 2 ≤ (p : ℤ) ^ 2 := by
-        nlinarith [sq_nonneg ((x₁ : ℤ) * (x₂ : ℤ) - (d : ℤ) * (y₁ : ℤ) * (y₂ : ℤ))]
-      have hp_pos : (0 : ℤ) < (p : ℤ) := by
-        have := hp.two_le
-        omega
-      have hp2 : (0 : ℤ) < (p : ℤ) ^ 2 := by positivity
-      have hd_le : (d : ℤ) ≤ 1 := by nlinarith
-      omega
-    rw [hd_eq, one_mul] at h1 h2
-    have hsq0 : ((x₁ : ℤ) - (y₂ : ℤ)) ^ 2 + ((y₁ : ℤ) - (x₂ : ℤ)) ^ 2 = 0 := by
-      have h1Z : (x₁ : ℤ) ^ 2 + (y₁ : ℤ) ^ 2 = (p : ℤ) := by exact_mod_cast h1
-      have h2Z : (x₂ : ℤ) ^ 2 + (y₂ : ℤ) ^ 2 = (p : ℤ) := by exact_mod_cast h2
-      have hsZ : (x₁ : ℤ) * (y₂ : ℤ) + (x₂ : ℤ) * (y₁ : ℤ) = (p : ℤ) := by exact_mod_cast hsum
-      linear_combination h1Z + h2Z - 2 * hsZ
-    have hsq1 : ((x₁ : ℤ) - (y₂ : ℤ)) ^ 2 = 0 := by
-      nlinarith [sq_nonneg ((x₁ : ℤ) - (y₂ : ℤ)), sq_nonneg ((y₁ : ℤ) - (x₂ : ℤ))]
-    have hsq2 : ((y₁ : ℤ) - (x₂ : ℤ)) ^ 2 = 0 := by linarith
-    have hx1y2 : (x₁ : ℤ) - (y₂ : ℤ) = 0 := sq_eq_zero_iff.mp hsq1
-    have hy1x2 : (y₁ : ℤ) - (x₂ : ℤ) = 0 := sq_eq_zero_iff.mp hsq2
-    exact ⟨hd_eq, by omega, by omega⟩
+  by_cases hdp : d < p
+  · obtain ⟨hx₁, hy₁⟩ := prime_sol_pos hp hd1 hdp h1
+    rcases prime_form_cross_dichotomy hp hd1 hdp h2 hx₁ hy₁ (by nlinarith) (by nlinarith)
+        (by omega : x₁ ^ 2 + d * y₁ ^ 2 = p * 1) with ⟨_, hy_sq⟩ | ⟨hsum, rfl | ⟨hd2, hx_eq, hy_eq⟩⟩
+    · have hy_eq : y₁ = y₂ := Nat.pow_left_injective (by decide : 2 ≠ 0) (by linarith)
+      exact Or.inl ⟨Nat.pow_left_injective (by decide : 2 ≠ 0) (by nlinarith), hy_eq⟩
+    · refine Or.inr ⟨rfl, ?_⟩
+      zify at h1 h2 hsum ⊢
+      have hsq : ((x₁ : ℤ) - y₂) ^ 2 + ((y₁ : ℤ) - x₂) ^ 2 = 0 := by
+        linear_combination h1 + h2 - 2 * hsum
+      exact ⟨by nlinarith, by nlinarith⟩
+    · exfalso
+      have : d * p = x₁ ^ 2 + d * y₁ ^ 2 := by
+        rw [← h2, hx_eq, hy_eq]
+        ring
+      nlinarith [h1, hp.pos]
+  · left
+    have hsol : ∀ x y : ℕ, x ^ 2 + d * y ^ 2 = p → x = 0 ∧ y = 1 := fun x y h => by
+      have hy : 1 ≤ y := Nat.pos_of_ne_zero fun hy0 => by
+        subst hy0
+        exact hp.not_isSquare ⟨x, by nlinarith⟩
+      have hdy : d ≤ d * y ^ 2 := Nat.le_mul_of_pos_right d (Nat.one_le_pow 2 y hy)
+      have hy2 : y ^ 2 = 1 := by nlinarith [hp.pos]
+      exact ⟨by nlinarith, by nlinarith⟩
+    obtain ⟨rfl, rfl⟩ := hsol x₁ y₁ h1
+    obtain ⟨rfl, rfl⟩ := hsol x₂ y₂ h2
+    exact ⟨rfl, rfl⟩
 
-private theorem exists_prime_rep_of_zmod_root {p d : ℕ} (hp : p.Prime) (hd1 : 1 ≤ d)
-    (hd3 : d ≤ 3) (hdp : d < p) (hroot : ∃ r : ZMod p, r ^ 2 = -(d : ZMod p)) :
+private theorem exists_prime_rep_of_isSquare {p d : ℕ} (hp : p.Prime) (hd1 : 1 ≤ d)
+    (hd3 : d ≤ 3) (hdp : d < p) (hroot : IsSquare (-(d : ZMod p))) :
     ∃ x y : ℕ, x ^ 2 + d * y ^ 2 = p := by
   have : Fact p.Prime := ⟨hp⟩
   obtain ⟨rZ, hrZ⟩ := hroot
-  set r : ℕ := rZ.val
-  have hr_cast : (r : ZMod p) = rZ := ZMod.natCast_zmod_val rZ
-  have hdvd : p ∣ r ^ 2 + d := by
+  have hdvd : p ∣ rZ.val ^ 2 + d := by
     rw [← ZMod.natCast_eq_zero_iff]
     push_cast
-    rw [hr_cast, hrZ]
-    ring
-  exact ⟨(cornacchiaStep p r).fst, (cornacchiaStep p r).snd,
-    cornacchiaStep_spec_of_le_three hp hd1 hd3 hdp (ZMod.val_lt rZ) hdvd⟩
+    rw [ZMod.natCast_zmod_val, sq, ← hrZ, neg_add_cancel]
+  exact ⟨_, _, cornacchiaStep_spec_of_le_three hp hd1 hd3 hdp (ZMod.val_lt rZ) hdvd⟩
 
 /-- Fermat's two-square `iff` with swap uniqueness: `p = x² + y² ↔ p = 2 ∨ p % 4 = 1`. -/
 theorem prime_eq_sq_add_sq_iff_and_unique {p : ℕ} (hp : p.Prime) :
     ((∃ x y : ℕ, x ^ 2 + y ^ 2 = p) ↔ p = 2 ∨ p % 4 = 1) ∧
     ∀ x₁ y₁ x₂ y₂ : ℕ, x₁ ^ 2 + y₁ ^ 2 = p → x₂ ^ 2 + y₂ ^ 2 = p →
       (x₁ = x₂ ∧ y₁ = y₂) ∨ (x₁ = y₂ ∧ y₁ = x₂) := by
-  constructor
-  · constructor
-    · rintro ⟨x, y, hxy⟩
-      by_cases hp2 : p = 2
-      · exact Or.inl hp2
-      · right
-        have hodd : p % 2 = 1 := hp.eq_two_or_odd.resolve_left hp2
-        have hx2m := sq_mod_four x
-        have hy2m := sq_mod_four y
-        omega
-    · rintro (rfl | hp4)
-      · exact ⟨1, 1, by norm_num⟩
-      · have : Fact p.Prime := ⟨hp⟩
-        obtain ⟨r, hr⟩ := ZMod.exists_sq_eq_neg_one_iff.mpr (by omega : p % 4 ≠ 3)
-        obtain ⟨x, y, hxy⟩ := exists_prime_rep_of_zmod_root hp le_rfl (by decide) hp.one_lt
-          ⟨r, by rw [sq, ← hr, Nat.cast_one]⟩
-        exact ⟨x, y, by simpa only [one_mul] using hxy⟩
-  · intro x₁ y₁ x₂ y₂ h1 h2
-    have h1' : x₁ ^ 2 + 1 * y₁ ^ 2 = p := by simpa only [one_mul] using h1
-    have h2' : x₂ ^ 2 + 1 * y₂ ^ 2 = p := by simpa only [one_mul] using h2
-    rcases prime_sq_add_mul_sq_unique hp le_rfl hp.one_lt h1' h2' with h | ⟨_, h⟩
-    · exact Or.inl h
-    · exact Or.inr h
+  refine ⟨⟨?_, ?_⟩, fun x₁ y₁ x₂ y₂ h1 h2 =>
+    (prime_sq_add_mul_sq_unique hp le_rfl (by simpa only [one_mul] using h1)
+      (by simpa only [one_mul] using h2)).imp id And.right⟩
+  · rintro ⟨x, y, hxy⟩
+    have := sq_mod_eight x
+    have := sq_mod_eight y
+    rcases hp.eq_two_or_odd with rfl | hodd <;> omega
+  · rintro (rfl | hp4)
+    · exact ⟨1, 1, by norm_num⟩
+    · have : Fact p.Prime := ⟨hp⟩
+      obtain ⟨x, y, hxy⟩ := exists_prime_rep_of_isSquare hp le_rfl (by decide) hp.one_lt
+        (by simpa only [Nat.cast_one] using ZMod.exists_sq_eq_neg_one_iff.mpr (by omega))
+      exact ⟨x, y, by simpa only [one_mul] using hxy⟩
 
 /-- `p = x² + 2 y² ↔ p = 2 ∨ p % 8 = 1 ∨ p % 8 = 3`, with strict uniqueness in `ℕ × ℕ`. -/
 theorem prime_eq_sq_add_two_mul_sq_iff_and_unique {p : ℕ} (hp : p.Prime) :
     ((∃ x y : ℕ, x ^ 2 + 2 * y ^ 2 = p) ↔ p = 2 ∨ p % 8 = 1 ∨ p % 8 = 3) ∧
     ∀ x₁ y₁ x₂ y₂ : ℕ, x₁ ^ 2 + 2 * y₁ ^ 2 = p → x₂ ^ 2 + 2 * y₂ ^ 2 = p →
       x₁ = x₂ ∧ y₁ = y₂ := by
-  have hp2_le := hp.two_le
-  constructor
-  · constructor
-    · rintro ⟨x, y, hxy⟩
-      by_cases hp2 : p = 2
-      · exact Or.inl hp2
-      · right
-        have hodd : p % 2 = 1 := hp.eq_two_or_odd.resolve_left hp2
-        have hy2m := sq_mod_four y
-        have hx2mod := sq_mod_eight x
-        have hy2mod : (2 * y ^ 2) % 8 = 0 ∨ (2 * y ^ 2) % 8 = 2 := by omega
-        omega
-    · rintro (rfl | hp8)
-      · exact ⟨0, 1, by norm_num⟩
-      · have : Fact p.Prime := ⟨hp⟩
-        obtain ⟨r, hr⟩ := (ZMod.exists_sq_eq_neg_two_iff (by omega : p ≠ 2)).mpr hp8
-        exact exists_prime_rep_of_zmod_root hp (by decide) (by decide) (by omega)
-          ⟨r, (sq r).trans (hr.symm.trans (by norm_num))⟩
-  · intro x₁ y₁ x₂ y₂ h1 h2
-    by_cases hp2 : p = 2
-    · rw [hp2] at h1 h2
-      have : y₁ ≤ 1 := by nlinarith
-      have : y₂ ≤ 1 := by nlinarith
-      have : x₁ ≤ 1 := by nlinarith
-      have : x₂ ≤ 1 := by nlinarith
-      interval_cases y₁ <;> interval_cases y₂ <;> interval_cases x₁ <;> interval_cases x₂ <;> omega
-    · rcases prime_sq_add_mul_sq_unique hp (by decide) (by omega) h1 h2 with h | ⟨hd1, _⟩
-      · exact h
-      · omega
+  have := hp.two_le
+  refine ⟨⟨?_, ?_⟩, fun x₁ y₁ x₂ y₂ h1 h2 =>
+    (prime_sq_add_mul_sq_unique hp (by decide) h1 h2).resolve_right (by omega)⟩
+  · rintro ⟨x, y, hxy⟩
+    have := sq_mod_eight x
+    have := sq_mod_eight y
+    rcases hp.eq_two_or_odd with rfl | hodd <;> omega
+  · rintro (rfl | hp8)
+    · exact ⟨0, 1, by norm_num⟩
+    · have : Fact p.Prime := ⟨hp⟩
+      exact exists_prime_rep_of_isSquare hp (by decide) (by decide) (by omega)
+        (by simpa only [Nat.cast_ofNat] using (ZMod.exists_sq_eq_neg_two_iff (by omega)).mpr hp8)
 
 /-- `p = x² + 3 y² ↔ p = 3 ∨ p % 3 = 1`, with strict uniqueness in `ℕ × ℕ`. -/
 theorem prime_eq_sq_add_three_mul_sq_iff_and_unique {p : ℕ} (hp : p.Prime) :
     ((∃ x y : ℕ, x ^ 2 + 3 * y ^ 2 = p) ↔ p = 3 ∨ p % 3 = 1) ∧
     ∀ x₁ y₁ x₂ y₂ : ℕ, x₁ ^ 2 + 3 * y₁ ^ 2 = p → x₂ ^ 2 + 3 * y₂ ^ 2 = p →
       x₁ = x₂ ∧ y₁ = y₂ := by
-  have hp2_le := hp.two_le
-  constructor
-  · constructor
-    · rintro ⟨x, y, hxy⟩
-      by_cases hp3 : p = 3
-      · exact Or.inl hp3
-      · right
-        have hndvd : p % 3 ≠ 0 := by
-          intro h0
-          rcases hp.eq_one_or_self_of_dvd 3 (Nat.dvd_of_mod_eq_zero h0) with h1 | h3
-          · omega
-          · exact hp3 h3.symm
-        have hx2m := sq_mod_three x
-        omega
-    · rintro (rfl | hp3mod)
-      · exact ⟨0, 1, by norm_num⟩
-      · exact exists_prime_rep_of_zmod_root hp (by decide) le_rfl (by omega)
-          (exists_sq_eq_neg_three_zmod hp hp3mod)
-  · intro x₁ y₁ x₂ y₂ h1 h2
-    by_cases h3p : 3 < p
-    · rcases prime_sq_add_mul_sq_unique hp (by decide) h3p h1 h2 with h | ⟨hd1, _⟩
-      · exact h
-      · omega
-    · have hp_cases : p = 2 ∨ p = 3 := by omega
-      rcases hp_cases with rfl | rfl <;>
-        · have : y₁ ≤ 1 := by nlinarith
-          have : y₂ ≤ 1 := by nlinarith
-          have : x₁ ≤ 1 := by nlinarith
-          have : x₂ ≤ 1 := by nlinarith
-          interval_cases y₁ <;> interval_cases y₂ <;> interval_cases x₁ <;>
-            interval_cases x₂ <;> omega
+  have := hp.two_le
+  refine ⟨⟨?_, ?_⟩, fun x₁ y₁ x₂ y₂ h1 h2 =>
+    (prime_sq_add_mul_sq_unique hp (by decide) h1 h2).resolve_right (by omega)⟩
+  · rintro ⟨x, y, hxy⟩
+    have := sq_mod_three x
+    by_cases h3 : p % 3 = 0
+    · exact Or.inl
+        ((hp.eq_one_or_self_of_dvd 3 (Nat.dvd_of_mod_eq_zero h3)).resolve_left (by decide)).symm
+    · exact Or.inr (by omega)
+  · rintro (rfl | hp3mod)
+    · exact ⟨0, 1, by norm_num⟩
+    · exact exists_prime_rep_of_isSquare hp (by decide) le_rfl (by omega)
+        (isSquare_neg_three_zmod hp hp3mod)
 
 end Cslib.NumberTheory.QuadraticFormsAndFourSquares

@@ -95,12 +95,21 @@ public section
     |>.image fun ((a, b), (c, d)) => (a, b, c, d)
 
 private theorem int_mem_Icc_sqrt_of_sq_le {n : ℕ} (t : ℤ) (ht : t ^ 2 ≤ (n : ℤ)) :
-    -(Nat.sqrt n : ℤ) ≤ t ∧ t ≤ (Nat.sqrt n : ℤ) := by
-  have htN : t.natAbs ^ 2 ≤ n := by
-    rw [← Int.natAbs_sq t] at ht
-    exact_mod_cast ht
-  have hsq : t.natAbs ≤ Nat.sqrt n := Nat.le_sqrt.mpr (by simpa only [sq] using htN)
+    t ∈ Finset.Icc (-(Nat.sqrt n : ℤ)) (Nat.sqrt n : ℤ) := by
+  have htN : t.natAbs ^ 2 ≤ n := by exact_mod_cast (Int.natAbs_sq t ▸ ht)
+  have := Nat.le_sqrt.mpr (by simpa only [sq] using htN)
+  rw [Finset.mem_Icc]
   omega
+
+private theorem four_sq_mem_box {n : ℕ} {a b c d : ℤ}
+    (h : a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = (n : ℤ)) :
+    let B : Finset ℤ := Finset.Icc (-(Nat.sqrt n : ℤ)) (Nat.sqrt n : ℤ)
+    ((a, b), (c, d)) ∈ (B ×ˢ B) ×ˢ (B ×ˢ B) := by
+  simp only [Finset.mem_product]
+  exact ⟨⟨int_mem_Icc_sqrt_of_sq_le a (by nlinarith [sq_nonneg b, sq_nonneg c, sq_nonneg d]),
+    int_mem_Icc_sqrt_of_sq_le b (by nlinarith [sq_nonneg a, sq_nonneg c, sq_nonneg d])⟩,
+    ⟨int_mem_Icc_sqrt_of_sq_le c (by nlinarith [sq_nonneg a, sq_nonneg b, sq_nonneg d]),
+    int_mem_Icc_sqrt_of_sq_le d (by nlinarith [sq_nonneg a, sq_nonneg b, sq_nonneg c])⟩⟩
 
 /-- Exact membership characterization of `fourSquareReps n`. -/
 theorem mem_fourSquareReps_iff {n : ℕ} {q : ℤ × ℤ × ℤ × ℤ} :
@@ -108,23 +117,12 @@ theorem mem_fourSquareReps_iff {n : ℕ} {q : ℤ × ℤ × ℤ × ℤ} :
       let (a, b, c, d) := q
       a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = (n : ℤ) := by
   rcases q with ⟨a₀, b₀, c₀, d₀⟩
-  unfold fourSquareReps
-  simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_product, Finset.mem_Icc]
-  constructor
-  · rintro ⟨⟨⟨a, b⟩, ⟨c, d⟩⟩, ⟨_, heq⟩, hpair⟩
-    simp only [Prod.mk.injEq] at hpair
-    rcases hpair with ⟨rfl, rfl, rfl, rfl⟩
-    exact heq
-  · intro heq
-    have h1 := int_mem_Icc_sqrt_of_sq_le a₀
-      (by nlinarith only [heq, sq_nonneg b₀, sq_nonneg c₀, sq_nonneg d₀])
-    have h2 := int_mem_Icc_sqrt_of_sq_le b₀
-      (by nlinarith only [heq, sq_nonneg a₀, sq_nonneg c₀, sq_nonneg d₀])
-    have h3 := int_mem_Icc_sqrt_of_sq_le c₀
-      (by nlinarith only [heq, sq_nonneg a₀, sq_nonneg b₀, sq_nonneg d₀])
-    have h4 := int_mem_Icc_sqrt_of_sq_le d₀
-      (by nlinarith only [heq, sq_nonneg a₀, sq_nonneg b₀, sq_nonneg c₀])
-    exact ⟨((a₀, b₀), (c₀, d₀)), ⟨⟨⟨h1, h2⟩, ⟨h3, h4⟩⟩, heq⟩, rfl⟩
+  simp only [fourSquareReps, Finset.mem_image, Finset.mem_filter]
+  refine ⟨?_, fun h => ⟨((a₀, b₀), (c₀, d₀)), ⟨four_sq_mem_box h, h⟩, rfl⟩⟩
+  rintro ⟨⟨⟨a, b⟩, ⟨c, d⟩⟩, ⟨_, heq⟩, hpair⟩
+  simp only [Prod.mk.injEq] at hpair
+  rcases hpair with ⟨rfl, rfl, rfl, rfl⟩
+  exact heq
 
 /-- Jacobi's four-square counting function
 `r₄(n) = #{(a, b, c, d) ∈ ℤ⁴ | a² + b² + c² + d² = n}`. -/
@@ -153,39 +151,20 @@ private def hurwitzNormSet (n : ℕ) : Finset HurwitzQuat :=
 
 private theorem mem_hurwitzNormSet_iff {n : ℕ} {q : HurwitzQuat} :
     q ∈ hurwitzNormSet n ↔ hurwitzNorm q = n := by
-  unfold hurwitzNormSet
-  simp only [Finset.mem_image, Finset.mem_attach, true_and, Subtype.exists]
+  simp only [hurwitzNormSet, Finset.mem_image, Finset.mem_attach, true_and, Subtype.exists,
+    Finset.mem_filter]
   constructor
-  · rintro ⟨⟨⟨s, x⟩, ⟨y, z⟩⟩, ht, hq⟩
-    have h4 := four_mul_hurwitzNorm q
-    obtain ⟨hx, hy, hz, hsum⟩ := (Finset.mem_filter.mp ht).right
-    rw [← hq] at h4 ⊢
-    dsimp only at h4 ⊢
-    have hnormZ : (hurwitzNorm ⟨s, x, y, z, hx, hy, hz⟩ : ℤ) = (n : ℤ) := by
-      linarith only [h4, hsum]
-    exact_mod_cast hnormZ
+  · rintro ⟨⟨⟨s, x⟩, ⟨y, z⟩⟩, ⟨_, hx, hy, hz, hsum⟩, rfl⟩
+    have h4 := four_mul_hurwitzNorm ⟨s, x, y, z, hx, hy, hz⟩
+    exact_mod_cast (by linarith only [h4, hsum] : (hurwitzNorm ⟨s, x, y, z, hx, hy, hz⟩ : ℤ) = n)
   · intro hn
     have h4 := four_mul_hurwitzNorm q
     rw [hn] at h4
-    have h4cast : q.s ^ 2 + q.x ^ 2 + q.y ^ 2 + q.z ^ 2 = ((4 * n : ℕ) : ℤ) := by
+    have h4c : q.s ^ 2 + q.x ^ 2 + q.y ^ 2 + q.z ^ 2 = ((4 * n : ℕ) : ℤ) := by
       push_cast
       linarith only [h4]
-    have h1 := int_mem_Icc_sqrt_of_sq_le q.s
-      (by nlinarith only [h4cast, sq_nonneg q.x, sq_nonneg q.y, sq_nonneg q.z])
-    have h2 := int_mem_Icc_sqrt_of_sq_le q.x
-      (by nlinarith only [h4cast, sq_nonneg q.s, sq_nonneg q.y, sq_nonneg q.z])
-    have h3 := int_mem_Icc_sqrt_of_sq_le q.y
-      (by nlinarith only [h4cast, sq_nonneg q.s, sq_nonneg q.x, sq_nonneg q.z])
-    have h4b := int_mem_Icc_sqrt_of_sq_le q.z
-      (by nlinarith only [h4cast, sq_nonneg q.s, sq_nonneg q.x, sq_nonneg q.y])
-    have ht : ((q.s, q.x), (q.y, q.z)) ∈
-        ((hurwitzNormBox n ×ˢ hurwitzNormBox n) ×ˢ (hurwitzNormBox n ×ˢ hurwitzNormBox n)).filter
-          fun ((s, x), (y, z)) =>
-            s % 2 = x % 2 ∧ s % 2 = y % 2 ∧ s % 2 = z % 2 ∧
-            s ^ 2 + x ^ 2 + y ^ 2 + z ^ 2 = 4 * (n : ℤ) := by
-      simp only [hurwitzNormBox, Finset.mem_filter, Finset.mem_product, Finset.mem_Icc]
-      exact ⟨⟨⟨h1, h2⟩, ⟨h3, h4b⟩⟩, q.hx, q.hy, q.hz, h4.symm⟩
-    exact ⟨((q.s, q.x), (q.y, q.z)), ht, HurwitzQuat.ext rfl rfl rfl rfl⟩
+    exact ⟨((q.s, q.x), (q.y, q.z)),
+      ⟨four_sq_mem_box h4c, q.hx, q.hy, q.hz, h4.symm⟩, HurwitzQuat.ext rfl rfl rfl rfl⟩
 
 private theorem card_hurwitzNormSet_one : (hurwitzNormSet 1).card = 24 := by
   have heq : hurwitzNormSet 1 = hurwitzUnits := by
@@ -197,64 +176,49 @@ private theorem hurwitz_lipschitz_coords {q : HurwitzQuat} (hev : q.s % 2 = 0) :
     ∃ a b c d : ℤ, q.s = 2 * a ∧ q.x = 2 * b ∧ q.y = 2 * c ∧ q.z = 2 * d ∧
       a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 = (hurwitzNorm q : ℤ) := by
   have h4 := four_mul_hurwitzNorm q
+  have hpar : _ ∧ _ ∧ _ := ⟨q.hx, q.hy, q.hz⟩
   have hs : q.s = 2 * (q.s / 2) := by omega
-  have hx : q.x = 2 * (q.x / 2) := by
-    have := q.hx
-    omega
-  have hy : q.y = 2 * (q.y / 2) := by
-    have := q.hy
-    omega
-  have hz : q.z = 2 * (q.z / 2) := by
-    have := q.hz
-    omega
+  have hx : q.x = 2 * (q.x / 2) := by omega
+  have hy : q.y = 2 * (q.y / 2) := by omega
+  have hz : q.z = 2 * (q.z / 2) := by omega
   refine ⟨q.s / 2, q.x / 2, q.y / 2, q.z / 2, hs, hx, hy, hz, ?_⟩
   have hmul : 4 * ((q.s / 2) ^ 2 + (q.x / 2) ^ 2 + (q.y / 2) ^ 2 + (q.z / 2) ^ 2) =
       4 * (hurwitzNorm q : ℤ) := by
-    calc
-      4 * ((q.s / 2) ^ 2 + (q.x / 2) ^ 2 + (q.y / 2) ^ 2 + (q.z / 2) ^ 2)
-        = (2 * (q.s / 2)) ^ 2 + (2 * (q.x / 2)) ^ 2 +
-          (2 * (q.y / 2)) ^ 2 + (2 * (q.z / 2)) ^ 2 := by ring
-      _ = q.s ^ 2 + q.x ^ 2 + q.y ^ 2 + q.z ^ 2 := by rw [← hs, ← hx, ← hy, ← hz]
-      _ = 4 * (hurwitzNorm q : ℤ) := h4.symm
+    conv_rhs => rw [h4, hs, hx, hy, hz]
+    ring
   linarith only [hmul]
 
 private theorem card_lipschitz_eq_fourSquareCount (n : ℕ) :
     ((hurwitzNormSet n).filter fun q => q.s % 2 = 0).card = fourSquareCount n := by
-  unfold fourSquareCount
   symm
   refine Finset.card_bij (fun (a, b, c, d) _ =>
     ⟨2 * a, 2 * b, 2 * c, 2 * d, by omega, by omega, by omega⟩) ?_ ?_ ?_
   · rintro ⟨a, b, c, d⟩ ht
     rw [mem_fourSquareReps_iff] at ht
-    dsimp only at ht
     rw [Finset.mem_filter, mem_hurwitzNormSet_iff]
-    refine ⟨?_, ?_⟩
-    · have h4 := four_mul_hurwitzNorm ⟨2 * a, 2 * b, 2 * c, 2 * d, by omega, by omega, by omega⟩
-      dsimp only at h4
-      have hZ : (hurwitzNorm ⟨2 * a, 2 * b, 2 * c, 2 * d, by omega, by omega, by omega⟩ : ℤ) =
-          (n : ℤ) := by linarith only [h4, ht]
-      exact_mod_cast hZ
-    · change (2 * a) % 2 = 0
-      omega
+    refine ⟨?_, Int.mul_emod_right 2 a⟩
+    have h4 := four_mul_hurwitzNorm ⟨2 * a, 2 * b, 2 * c, 2 * d, by omega, by omega, by omega⟩
+    exact_mod_cast (by linarith only [h4, ht] :
+      (hurwitzNorm ⟨2 * a, 2 * b, 2 * c, 2 * d, by omega, by omega, by omega⟩ : ℤ) = n)
   · rintro ⟨a₁, b₁, c₁, d₁⟩ _ ⟨a₂, b₂, c₂, d₂⟩ _ heq
-    have hs : 2 * a₁ = 2 * a₂ := congrArg HurwitzQuat.s heq
-    have hx : 2 * b₁ = 2 * b₂ := congrArg HurwitzQuat.x heq
-    have hy : 2 * c₁ = 2 * c₂ := congrArg HurwitzQuat.y heq
-    have hz : 2 * d₁ = 2 * d₂ := congrArg HurwitzQuat.z heq
-    have ha : a₁ = a₂ := by omega
-    have hb : b₁ = b₂ := by omega
-    have hc : c₁ = c₂ := by omega
-    have hd : d₁ = d₂ := by omega
-    rw [ha, hb, hc, hd]
+    have hcs : _ ∧ _ ∧ _ ∧ _ := ⟨congrArg HurwitzQuat.s heq, congrArg HurwitzQuat.x heq,
+      congrArg HurwitzQuat.y heq, congrArg HurwitzQuat.z heq⟩
+    dsimp only at hcs
+    simp only [Prod.mk.injEq]
+    exact ⟨by omega, by omega, by omega, by omega⟩
   · intro q hq
-    rw [Finset.mem_filter, mem_hurwitzNormSet_iff] at hq
-    obtain ⟨hn, hev⟩ := hq
+    obtain ⟨hn, hev⟩ := Finset.mem_filter.mp hq
     obtain ⟨a, b, c, d, ha, hb, hc, hd, hsum⟩ := hurwitz_lipschitz_coords hev
-    rw [hn] at hsum
-    exact ⟨(a, b, c, d), mem_fourSquareReps_iff.mpr hsum,
+    exact ⟨(a, b, c, d), mem_fourSquareReps_iff.mpr (mem_hurwitzNormSet_iff.mp hn ▸ hsum),
       HurwitzQuat.ext ha.symm hb.symm hc.symm hd.symm⟩
 
 /-! ### Odd-norm Lipschitz ratio (`3 : 1`) and factor-of-`2` invariance -/
+
+private theorem hurwitz_ne_zero_of_norm_ne_zero {q : HurwitzQuat} (h : hurwitzNorm q ≠ 0) :
+    q ≠ 0 := fun h0 => h ((hurwitzNorm_eq_zero_iff q).mpr h0)
+
+private theorem hurwitz_unit_ne_zero {u : HurwitzQuat} (hu : u ∈ hurwitzUnits) : u ≠ 0 :=
+  hurwitz_ne_zero_of_norm_ne_zero (((card_hurwitzUnits_and_mem.right u).mp hu).symm ▸ one_ne_zero)
 
 private theorem hurwitz_unit_mul_mem {u v : HurwitzQuat} (hu : u ∈ hurwitzUnits)
     (hv : v ∈ hurwitzUnits) : u * v ∈ hurwitzUnits := by
@@ -266,6 +230,14 @@ private theorem hurwitz_unit_conj_mem {u : HurwitzQuat} (hu : u ∈ hurwitzUnits
   rw [card_hurwitzUnits_and_mem.right] at hu ⊢
   rw [hurwitzNorm_conj, hu]
 
+private theorem hurwitz_unit_mul_conj {u : HurwitzQuat} (hu : u ∈ hurwitzUnits) :
+    u * hurwitzConj u = 1 := by
+  rw [hurwitz_mul_conj, (card_hurwitzUnits_and_mem.right u).mp hu, Nat.cast_one]
+
+private theorem hurwitz_unit_conj_mul {u : HurwitzQuat} (hu : u ∈ hurwitzUnits) :
+    hurwitzConj u * u = 1 := by
+  rw [hurwitz_conj_mul, (card_hurwitzUnits_and_mem.right u).mp hu, Nat.cast_one]
+
 private theorem card_units_making_lipschitz_of_odd {u : ℕ} (hu : Odd u) {q : HurwitzQuat}
     (hq : hurwitzNorm q = u) :
     (hurwitzUnits.filter fun v => (q * v).s % 2 = 0).card = 8 := by
@@ -276,119 +248,61 @@ private theorem card_units_making_lipschitz_of_odd {u : ℕ} (hu : Odd u) {q : H
     obtain ⟨a, b, c, d, ha, hb, hc, hd, hsum_sq⟩ := hurwitz_lipschitz_coords hp_ev
     rw [hp] at hsum_sq
     have hsum_odd : (a + b + c + d) % 2 = 1 := by
-      have hu_odd : (u : ℤ) % 2 = 1 := by
-        rcases hu with ⟨k, rfl⟩
-        push_cast
-        omega
-      have h1 := Int.sq_emod_two a
-      have h2 := Int.sq_emod_two b
-      have h3 := Int.sq_emod_two c
-      have h4 := Int.sq_emod_two d
+      have : _ ∧ _ ∧ _ ∧ _ ∧ _ := ⟨(by exact_mod_cast Nat.odd_iff.mp hu : (u : ℤ) % 2 = 1),
+        Int.sq_emod_two a, Int.sq_emod_two b, Int.sq_emod_two c, Int.sq_emod_two d⟩
       omega
-    have hfilt_eq : (hurwitzUnits.filter fun v => (p * v).s % 2 = 0) =
-        hurwitzUnits.filter fun v => v.s % 2 = 0 := by
-      ext v
-      simp only [Finset.mem_filter]
-      refine and_congr_right fun _ => ?_
-      have hmul_s := (two_mul_hurwitzMul p v).left
-      rw [ha, hb, hc, hd] at hmul_s
-      have hpv : (p * v).s = a * v.s - b * v.x - c * v.y - d * v.z := by linarith only [hmul_s]
-      rw [hpv]
-      set r := v.s % 2
-      have hvs : v.s = 2 * (v.s / 2) + r := by omega
-      have hvx : v.x = 2 * (v.x / 2) + r := by
-        have := v.hx
-        omega
-      have hvy : v.y = 2 * (v.y / 2) + r := by
-        have := v.hy
-        omega
-      have hvz : v.z = 2 * (v.z / 2) + r := by
-        have := v.hz
-        omega
-      have hprod : a * v.s - b * v.x - c * v.y - d * v.z =
-          2 * (a * (v.s / 2) - b * (v.x / 2) - c * (v.y / 2) - d * (v.z / 2) -
-            r * (b + c + d)) + r * (a + b + c + d) := by
-        conv_lhs => rw [hvs, hvx, hvy, hvz]
-        ring
-      have hr01 : r = 0 ∨ r = 1 := by omega
-      rcases hr01 with hr | hr <;> rw [hr] at hprod ⊢ <;> omega
-    rw [hfilt_eq]
-    exact card_hurwitzUnits_even
+    rw [← card_hurwitzUnits_even]
+    congr 1
+    refine Finset.filter_congr fun v _ => ?_
+    have hmul_s := (two_mul_hurwitzMul p v).left
+    rw [ha, hb, hc, hd] at hmul_s
+    have hdiv := fun t : ℤ => Int.mul_ediv_add_emod t 2
+    have hcomb : 2 * ((p * v).s - (a + b + c + d) * (v.s % 2)) =
+        4 * (a * (v.s / 2) - b * (v.x / 2) - c * (v.y / 2) - d * (v.z / 2) -
+          (b + c + d) * (v.s % 2)) := by
+      linear_combination hmul_s - 2 * a * hdiv v.s + 2 * b * hdiv v.x +
+        2 * c * hdiv v.y + 2 * d * hdiv v.z + 2 * b * v.hx + 2 * c * v.hy + 2 * d * v.hz
+    rcases (by omega : v.s % 2 = 0 ∨ v.s % 2 = 1) with hr | hr <;> rw [hr] at hcomb ⊢ <;> omega
   -- Phase 2: Any half-integer `q` becomes Lipschitz after right-multiplying by a suitable unit `w`.
   by_cases hq_ev : q.s % 2 = 0
   · exact hlip_case q hq hq_ev
   · have hq_odd : q.s % 2 = 1 := by omega
-    set ex : ℤ := if q.x % 4 = q.s % 4 then 1 else -1
-    set ey : ℤ := if q.y % 4 = q.s % 4 then 1 else -1
-    set ez : ℤ := if q.z % 4 = q.s % 4 then 1 else -1
-    have hsign : ∀ t : ℤ, (if t % 4 = q.s % 4 then (1 : ℤ) else -1) % 2 = 1 ∧
-        (if t % 4 = q.s % 4 then (1 : ℤ) else -1) ^ 2 = 1 := fun _ => by split_ifs <;> decide
-    have hex_par : ex % 2 = 1 := (hsign q.x).left
-    have hey_par : ey % 2 = 1 := (hsign q.y).left
-    have hez_par : ez % 2 = 1 := (hsign q.z).left
-    set w0 : HurwitzQuat := ⟨1, ex, ey, ez, by omega, by omega, by omega⟩
-    set w : HurwitzQuat := hurwitzConj w0
+    let sgn (t : ℤ) : ℤ := if t % 4 = q.s % 4 then -1 else 1
+    have hsgn : ∀ t : ℤ, sgn t % 2 = 1 ∧ sgn t ^ 2 = 1 := fun t => by
+      dsimp only [sgn]
+      split_ifs <;> decide
+    set w : HurwitzQuat := ⟨1, sgn q.x, sgn q.y, sgn q.z,
+      (hsgn q.x).left.symm, (hsgn q.y).left.symm, (hsgn q.z).left.symm⟩
     have hw_norm : hurwitzNorm w = 1 := by
-      rw [hurwitzNorm_conj]
-      have h4 := four_mul_hurwitzNorm w0
-      have hex2 : ex ^ 2 = 1 := (hsign q.x).right
-      have hey2 : ey ^ 2 = 1 := (hsign q.y).right
-      have hez2 : ez ^ 2 = 1 := (hsign q.z).right
-      dsimp only [w0] at h4
-      exact_mod_cast (by linarith only [h4, hex2, hey2, hez2] : (hurwitzNorm w0 : ℤ) = 1)
+      have h4 := four_mul_hurwitzNorm w
+      dsimp only [w] at h4
+      have : (hurwitzNorm w : ℤ) = 1 := by
+        linarith only [h4, (hsgn q.x).right, (hsgn q.y).right, (hsgn q.z).right]
+      exact_mod_cast this
     have hw_mem : w ∈ hurwitzUnits := (card_hurwitzUnits_and_mem.right w).mpr hw_norm
     have hqw_ev : (q * w).s % 2 = 0 := by
       have hs := (two_mul_hurwitzMul q w).left
-      dsimp only [w, hurwitzConj, w0] at hs
-      have hmod4 : ∀ t : ℤ, t % 2 = 1 →
-          (t * (if t % 4 = q.s % 4 then (1 : ℤ) else -1)) % 4 = q.s % 4 := fun t ht => by
-        split_ifs with h4
-        · rw [mul_one]
-          exact h4
-        · have ht4 : t % 4 = 1 ∨ t % 4 = 3 := by omega
-          have hqs4 : q.s % 4 = 1 ∨ q.s % 4 = 3 := by omega
-          omega
-      have hx4 : (q.x * ex) % 4 = q.s % 4 := hmod4 q.x (q.hx.symm.trans hq_odd)
-      have hy4 : (q.y * ey) % 4 = q.s % 4 := hmod4 q.y (q.hy.symm.trans hq_odd)
-      have hz4 : (q.z * ez) % 4 = q.s % 4 := hmod4 q.z (q.hz.symm.trans hq_odd)
-      have hsum : 2 * (q * w).s = q.s + q.x * ex + q.y * ey + q.z * ez := by
-        dsimp only [w, hurwitzConj, w0]
-        linarith only [hs]
+      simp only [w, mul_one] at hs ⊢
+      have hmod4 : ∀ t : ℤ, t % 2 = 1 → (t * sgn t) % 4 = (-q.s) % 4 := fun t ht => by
+        dsimp only [sgn]
+        split_ifs <;> omega
+      have : _ ∧ _ ∧ _ := ⟨hmod4 q.x (q.hx.symm.trans hq_odd),
+        hmod4 q.y (q.hy.symm.trans hq_odd), hmod4 q.z (q.hz.symm.trans hq_odd)⟩
       omega
-    have hqw_norm : hurwitzNorm (q * w) = u := by rw [hurwitzNorm_mul, hq, hw_norm, mul_one]
     have hbij : (hurwitzUnits.filter fun v => (q * v).s % 2 = 0).card =
         (hurwitzUnits.filter fun v => ((q * w) * v).s % 2 = 0).card := by
-      symm
-      refine Finset.card_bij (fun v _ => w * v) ?_ ?_ ?_
-      · intro v hv
-        rw [Finset.mem_filter] at hv ⊢
-        refine ⟨hurwitz_unit_mul_mem hw_mem hv.left, ?_⟩
-        rw [← mul_assoc]
-        exact hv.right
-      · intro v₁ _ v₂ _ heq
-        have hw_ne : w ≠ 0 := fun h0 => by
-          rw [h0, (hurwitzNorm_eq_zero_iff 0).mpr rfl] at hw_norm
-          omega
-        exact hurwitz_mul_left_cancel hw_ne heq
-      · intro v hv
-        rw [Finset.mem_filter] at hv
-        refine ⟨hurwitzConj w * v, ?_, ?_⟩
-        · rw [Finset.mem_filter]
-          refine ⟨hurwitz_unit_mul_mem (hurwitz_unit_conj_mem hw_mem) hv.left, ?_⟩
-          have hmul : (q * w) * (hurwitzConj w * v) = q * v := by
-            calc
-              (q * w) * (hurwitzConj w * v) = q * ((w * hurwitzConj w) * v) := by
-                rw [mul_assoc, mul_assoc]
-              _ = q * ((1 : ℕ) * v) := by rw [hurwitz_mul_conj, hw_norm]
-              _ = q * v := by rw [Nat.cast_one, one_mul]
-          rw [hmul]
-          exact hv.right
-        · calc
-            w * (hurwitzConj w * v) = (w * hurwitzConj w) * v := (mul_assoc _ _ _).symm
-            _ = ((1 : ℕ) : HurwitzQuat) * v := by rw [hurwitz_mul_conj, hw_norm]
-            _ = v := by rw [Nat.cast_one, one_mul]
-    rw [hbij]
-    exact hlip_case (q * w) hqw_norm hqw_ev
+      refine Finset.card_bij' (fun v _ => hurwitzConj w * v) (fun v _ => w * v) ?_
+        (fun v hv => Finset.mem_filter.mpr
+          ⟨hurwitz_unit_mul_mem hw_mem (Finset.mem_filter.mp hv).1,
+            mul_assoc q w v ▸ (Finset.mem_filter.mp hv).2⟩)
+        (fun v _ => by rw [← mul_assoc, hurwitz_unit_mul_conj hw_mem, one_mul])
+        (fun v _ => by rw [← mul_assoc, hurwitz_unit_conj_mul hw_mem, one_mul])
+      intro v hv
+      rw [Finset.mem_filter] at hv ⊢
+      refine ⟨hurwitz_unit_mul_mem (hurwitz_unit_conj_mem hw_mem) hv.left, ?_⟩
+      rw [mul_assoc, ← mul_assoc w, hurwitz_unit_mul_conj hw_mem, one_mul]
+      exact hv.right
+    exact hbij.trans (hlip_case (q * w) (by rw [hurwitzNorm_mul, hq, hw_norm, mul_one]) hqw_ev)
 
 private theorem card_hurwitzNormSet_odd_eq_three_mul {u : ℕ} (hu : Odd u) :
     (hurwitzNormSet u).card = 3 * fourSquareCount u := by
@@ -399,138 +313,70 @@ private theorem card_hurwitzNormSet_odd_eq_three_mul {u : ℕ} (hu : Odd u) :
     have hbij : P.card =
         (((hurwitzNormSet u).filter fun q => q.s % 2 = 0) ×ˢ hurwitzUnits).card := by
       refine Finset.card_bij (fun p _ => (p.fst * p.snd, p.snd)) ?_ ?_ ?_
-      · intro p hp
-        dsimp only [P] at hp
-        rw [Finset.mem_filter, Finset.mem_product] at hp
-        obtain ⟨⟨hp1, hp2⟩, hmul⟩ := hp
-        rw [Finset.mem_product, Finset.mem_filter, mem_hurwitzNormSet_iff]
-        have hq : hurwitzNorm p.fst = u := mem_hurwitzNormSet_iff.mp hp1
-        have hv : hurwitzNorm p.snd = 1 := (card_hurwitzUnits_and_mem.right p.snd).mp hp2
-        exact ⟨⟨by rw [hurwitzNorm_mul, hq, hv, mul_one], hmul⟩, hp2⟩
-      · intro p₁ hp₁ p₂ _ heq
-        dsimp only [P] at hp₁
-        rw [Finset.mem_filter, Finset.mem_product] at hp₁
-        obtain ⟨⟨_, hv1⟩, _⟩ := hp₁
-        rcases Prod.mk.inj heq with ⟨hmul_eq, hv_eq⟩
-        rw [← hv_eq] at hmul_eq
-        have hv_ne : p₁.snd ≠ 0 := by
-          intro h0
-          have h1 := (card_hurwitzUnits_and_mem.right p₁.snd).mp hv1
-          rw [h0, (hurwitzNorm_eq_zero_iff 0).mpr rfl] at h1
-          omega
-        exact Prod.ext (hurwitz_mul_right_cancel hv_ne hmul_eq) hv_eq
-      · intro r hr
-        rw [Finset.mem_product, Finset.mem_filter, mem_hurwitzNormSet_iff] at hr
-        obtain ⟨⟨hrn, hrev⟩, hr2⟩ := hr
-        have hv_norm : hurwitzNorm r.snd = 1 := (card_hurwitzUnits_and_mem.right r.snd).mp hr2
-        refine ⟨(r.fst * hurwitzConj r.snd, r.snd), ?_, ?_⟩
-        · dsimp only [P]
-          rw [Finset.mem_filter, Finset.mem_product, mem_hurwitzNormSet_iff]
-          have hmul : (r.fst * hurwitzConj r.snd) * r.snd = r.fst := by
-            rw [mul_assoc, hurwitz_conj_mul, hv_norm, Nat.cast_one, mul_one]
-          refine ⟨⟨by rw [hurwitzNorm_mul, hurwitzNorm_conj, hrn, hv_norm, mul_one], hr2⟩, ?_⟩
-          rw [hmul]
-          exact hrev
-        · apply Prod.ext
-          · dsimp only
-            rw [mul_assoc, hurwitz_conj_mul, hv_norm, Nat.cast_one, mul_one]
-          · rfl
+      · rintro ⟨q, v⟩ hp
+        simp only [P, Finset.mem_filter, Finset.mem_product, mem_hurwitzNormSet_iff] at hp ⊢
+        have hv := (card_hurwitzUnits_and_mem.right v).mp hp.1.2
+        exact ⟨⟨by rw [hurwitzNorm_mul, hp.1.1, hv, mul_one], hp.2⟩, hp.1.2⟩
+      · rintro ⟨q₁, v₁⟩ hp₁ ⟨q₂, v₂⟩ _ heq
+        rcases Prod.mk.inj heq with ⟨hmul, rfl⟩
+        have hv₁ := (Finset.mem_product.mp (Finset.mem_filter.mp hp₁).1).2
+        exact Prod.ext (hurwitz_mul_right_cancel (hurwitz_unit_ne_zero hv₁) hmul) rfl
+      · rintro ⟨q, v⟩ hr
+        simp only [Finset.mem_product, Finset.mem_filter, mem_hurwitzNormSet_iff] at hr
+        have hv := (card_hurwitzUnits_and_mem.right v).mp hr.2
+        refine ⟨(q * hurwitzConj v, v), ?_,
+          Prod.ext (by rw [mul_assoc, hurwitz_unit_conj_mul hr.2, mul_one]) rfl⟩
+        simp only [P, Finset.mem_filter, Finset.mem_product, mem_hurwitzNormSet_iff, mul_assoc,
+          hurwitz_unit_conj_mul hr.2, mul_one]
+        exact ⟨⟨by rw [hurwitzNorm_mul, hurwitzNorm_conj, hr.1.1, hv, mul_one], hr.2⟩, hr.1.2⟩
     rw [hbij, Finset.card_product, card_lipschitz_eq_fourSquareCount,
       card_hurwitzUnits_and_mem.left, mul_comm]
   have hway2 : P.card = 8 * (hurwitzNormSet u).card := by
-    have hbi : P = (hurwitzNormSet u).biUnion fun q =>
-        (hurwitzUnits.filter fun v => (q * v).s % 2 = 0).image fun v => (q, v) := by
-      ext ⟨q, v⟩
-      simp only [P, Finset.mem_filter, Finset.mem_product, Finset.mem_biUnion, Finset.mem_image]
-      constructor
-      · rintro ⟨⟨hq, hv⟩, hmul⟩
-        exact ⟨q, hq, v, ⟨hv, hmul⟩, rfl⟩
-      · rintro ⟨q', hq', v', ⟨hv', hmul'⟩, heq⟩
-        rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-        exact ⟨⟨hq', hv'⟩, hmul'⟩
-    have hdisj : Set.PairwiseDisjoint (↑(hurwitzNormSet u))
-        (fun q => (hurwitzUnits.filter fun v => (q * v).s % 2 = 0).image fun v => (q, v)) := by
-      intro q₁ _ q₂ _ hne
-      refine Finset.disjoint_left.mpr fun p hp₁ hp₂ => ?_
-      rcases Finset.mem_image.mp hp₁ with ⟨v₁, _, rfl⟩
-      rcases Finset.mem_image.mp hp₂ with ⟨v₂, _, h2⟩
-      exact hne (congrArg Prod.fst h2).symm
-    have hsum : P.card = ∑ q ∈ hurwitzNormSet u,
-        (hurwitzUnits.filter fun v => (q * v).s % 2 = 0).card := by
-      rw [hbi, Finset.card_biUnion hdisj]
-      refine Finset.sum_congr rfl fun q _ =>
-        Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.snd h
-    rw [hsum]
-    have hconst : ∑ q ∈ hurwitzNormSet u,
-        (hurwitzUnits.filter fun v => (q * v).s % 2 = 0).card =
-        ∑ _q ∈ hurwitzNormSet u, 8 :=
-      Finset.sum_congr rfl fun q hq =>
-        card_units_making_lipschitz_of_odd hu (mem_hurwitzNormSet_iff.mp hq)
-    rw [hconst, Finset.sum_const, smul_eq_mul, mul_comm]
+    rw [Finset.card_filter, Finset.sum_product,
+      Finset.sum_congr rfl fun q hq => (Finset.card_filter _ _).symm.trans
+        (card_units_making_lipschitz_of_odd hu (mem_hurwitzNormSet_iff.mp hq)),
+      Finset.sum_const, smul_eq_mul, mul_comm]
   omega
 
-private theorem fourSquareCount_two_mul_eq_card_hurwitzNormSet (m : ℕ) :
-    fourSquareCount (2 * m) = (hurwitzNormSet (2 * m)).card := by
-  -- Every norm-`(2 * m)` Hurwitz quaternion is Lipschitz, as four odd squares sum to `4 (mod 8)`.
-  rw [← card_lipschitz_eq_fourSquareCount (2 * m)]
-  congr 1
-  ext q
-  simp only [Finset.mem_filter, and_iff_left_iff_imp]
-  intro hq
-  have hn := mem_hurwitzNormSet_iff.mp hq
+private theorem hurwitz_even_of_norm_two_mul {m : ℕ} {q : HurwitzQuat}
+    (hn : hurwitzNorm q = 2 * m) : q.s % 2 = 0 := by
   have h4 := four_mul_hurwitzNorm q
   rw [hn] at h4
   by_contra hne
   have hodd : q.s % 2 = 1 := by omega
   have hsq8 : ∀ t : ℤ, t % 2 = 1 → t ^ 2 % 8 = 1 := fun t ht => by
-    have hmod : t % 8 = 1 ∨ t % 8 = 3 ∨ t % 8 = 5 ∨ t % 8 = 7 := by omega
+    have : t % 8 = 1 ∨ t % 8 = 3 ∨ t % 8 = 5 ∨ t % 8 = 7 := by omega
     rw [sq, Int.mul_emod]
-    rcases hmod with h | h | h | h <;> rw [h] <;> decide
-  have h1 := hsq8 q.s hodd
-  have h2 := hsq8 q.x (q.hx.symm.trans hodd)
-  have h3 := hsq8 q.y (q.hy.symm.trans hodd)
-  have h4' := hsq8 q.z (q.hz.symm.trans hodd)
-  have h8m : (4 * ((2 * m : ℕ) : ℤ)) % 8 = 0 := by
-    push_cast
-    omega
+    rcases this with h | h | h | h <;> rw [h] <;> decide
+  have : _ ∧ _ ∧ _ ∧ _ := ⟨hsq8 q.s hodd, hsq8 q.x (q.hx.symm.trans hodd),
+    hsq8 q.y (q.hy.symm.trans hodd), hsq8 q.z (q.hz.symm.trans hodd)⟩
   omega
+
+private theorem fourSquareCount_two_mul_eq_card_hurwitzNormSet (m : ℕ) :
+    fourSquareCount (2 * m) = (hurwitzNormSet (2 * m)).card := by
+  rw [← card_lipschitz_eq_fourSquareCount (2 * m), Finset.filter_true_of_mem
+    fun _ hq => hurwitz_even_of_norm_two_mul (mem_hurwitzNormSet_iff.mp hq)]
 
 private theorem card_hurwitzNormSet_two_mul (m : ℕ) :
     (hurwitzNormSet (2 * m)).card = (hurwitzNormSet m).card := by
   -- Right multiplication by `1 + 𝐢` (norm `2`) bijects `hurwitzNormSet m` to `hurwitzNormSet (2m)`.
   set pi2 : HurwitzQuat := ⟨2, 2, 0, 0, rfl, rfl, rfl⟩
   have hpi2_norm : hurwitzNorm pi2 = 2 := by decide
-  have hpi2_ne : pi2 ≠ 0 := by
-    intro h0
-    rw [h0, (hurwitzNorm_eq_zero_iff 0).mpr rfl] at hpi2_norm
-    omega
   symm
   refine Finset.card_bij (fun q _ => q * pi2) ?_ ?_ ?_
   · intro q hq
     rw [mem_hurwitzNormSet_iff] at hq ⊢
     rw [hurwitzNorm_mul, hq, hpi2_norm, mul_comm]
-  · intro q₁ _ q₂ _ heq
-    exact hurwitz_mul_right_cancel hpi2_ne heq
+  · exact fun _ _ _ _ h =>
+      hurwitz_mul_right_cancel (hurwitz_ne_zero_of_norm_ne_zero (by omega)) h
   · intro q' hq'
-    have hq'_ev : q'.s % 2 = 0 := by
-      have hcard := fourSquareCount_two_mul_eq_card_hurwitzNormSet m
-      rw [← card_lipschitz_eq_fourSquareCount (2 * m)] at hcard
-      have hsub : (hurwitzNormSet (2 * m)).filter (fun q => q.s % 2 = 0) ⊆
-          hurwitzNormSet (2 * m) := Finset.filter_subset _ _
-      have heq := Finset.eq_of_subset_of_card_le hsub (le_of_eq hcard.symm)
-      rw [← heq, Finset.mem_filter] at hq'
-      exact hq'.right
     have hn' := mem_hurwitzNormSet_iff.mp hq'
-    obtain ⟨a, b, c, d, ha, hb, hc, hd, hsum_sq⟩ := hurwitz_lipschitz_coords hq'_ev
+    obtain ⟨a, b, c, d, ha, hb, hc, hd, hsum_sq⟩ :=
+      hurwitz_lipschitz_coords (hurwitz_even_of_norm_two_mul hn')
     rw [hn'] at hsum_sq
-    have hsq_even : (a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2) % 2 = 0 := by
-      push_cast at hsum_sq
-      omega
-    have hpar_abcd : (a + b + c + d) % 2 = 0 := by
-      have h1 := Int.sq_emod_two a
-      have h2 := Int.sq_emod_two b
-      have h3 := Int.sq_emod_two c
-      have h4 := Int.sq_emod_two d
+    have hpar : (a + b + c + d) % 2 = 0 := by
+      have : _ ∧ _ ∧ _ ∧ _ := ⟨Int.sq_emod_two a, Int.sq_emod_two b,
+        Int.sq_emod_two c, Int.sq_emod_two d⟩
       omega
     set q : HurwitzQuat := ⟨a + b, b - a, c - d, c + d, by omega, by omega, by omega⟩
     have hmul : q * pi2 = q' := by
@@ -548,57 +394,53 @@ private theorem card_hurwitzNormSet_two_pow_mul (k u : ℕ) :
     (hurwitzNormSet (2 ^ k * u)).card = (hurwitzNormSet u).card := by
   induction k with
   | zero => rw [pow_zero, one_mul]
-  | succ k ih =>
-    have h1 : 2 ^ (k + 1) * u = 2 * (2 ^ k * u) := by ring
-    rw [h1, card_hurwitzNormSet_two_mul _, ih]
+  | succ k ih => rw [pow_succ', mul_assoc, card_hurwitzNormSet_two_mul _, ih]
 
 /-! ### Prime-power recurrence and divisor-sum formula for odd norms -/
+
+/-- Shared right-multiple count: among elements of norm `m * p^n` (with `p ∤ m`), those divisible
+on the right by an element `c` of norm `p^k` biject with `hurwitzNormSet (m * p^(n - k))` when
+`k ≤ n` and form the empty set when `n < k`. -/
+private theorem card_hurwitzNormSet_right_mul_filter {p m n k : ℕ} (hp : p.Prime) (hpm : ¬ p ∣ m)
+    {c : HurwitzQuat} (hc_norm : hurwitzNorm c = p ^ k)
+    (P : HurwitzQuat → Prop) [DecidablePred P] (hP : ∀ q, P q ↔ ∃ r : HurwitzQuat, q = r * c) :
+    ((hurwitzNormSet (m * p ^ n)).filter P).card =
+      if k ≤ n then (hurwitzNormSet (m * p ^ (n - k))).card else 0 := by
+  have hc_ne : c ≠ 0 := hurwitz_ne_zero_of_norm_ne_zero (hc_norm.symm ▸ pow_ne_zero k hp.ne_zero)
+  split_ifs with hkn
+  · have hpow : m * p ^ n = (m * p ^ (n - k)) * p ^ k := by
+      rw [mul_assoc, ← pow_add, Nat.sub_add_cancel hkn]
+    symm
+    refine Finset.card_bij (fun r _ => r * c) ?_
+      (fun _ _ _ _ h => hurwitz_mul_right_cancel hc_ne h) ?_
+    · intro r hr
+      rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hP]
+      exact ⟨by rw [hurwitzNorm_mul, mem_hurwitzNormSet_iff.mp hr, hc_norm, hpow], ⟨r, rfl⟩⟩
+    · intro q hq
+      rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hP] at hq
+      obtain ⟨hqn, r, rfl⟩ := hq
+      rw [hurwitzNorm_mul, hc_norm, hpow] at hqn
+      exact ⟨r, mem_hurwitzNormSet_iff.mpr (Nat.mul_right_cancel (pow_pos hp.pos k) hqn), rfl⟩
+  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro q hq hPq
+    obtain ⟨r, rfl⟩ := (hP q).mp hPq
+    have hqn := mem_hurwitzNormSet_iff.mp hq
+    rw [hurwitzNorm_mul, hc_norm, show p ^ k = p ^ (k - n) * p ^ n by
+      rw [← pow_add, Nat.sub_add_cancel (by omega)], ← mul_assoc] at hqn
+    exact hpm (dvd_trans (dvd_pow_self p (by omega : k - n ≠ 0))
+      ⟨hurwitzNorm r, ((mul_comm _ _).trans (Nat.mul_right_cancel (pow_pos hp.pos n) hqn)).symm⟩)
 
 section PrimePowerRecurrence
 
 variable {p : ℕ} (hp : p.Prime) (hp2 : p ≠ 2) {ca cb : ZMod p} (hcab : ca ^ 2 + cb ^ 2 = -1)
 
-private theorem card_hurwitzNormSet_div_step {m : ℕ} (hpm : ¬ p ∣ m) (t : ℕ) (ht1 : 1 ≤ t) :
+private theorem card_hurwitzNormSet_div_step {m : ℕ} (hpm : ¬ p ∣ m) (t : ℕ) :
     ((hurwitzNormSet (m * p ^ t)).filter
       fun q => hurwitzPhi hp hp2 hcab q = 0).card =
-    if 2 ≤ t then (hurwitzNormSet (m * p ^ (t - 2))).card else 0 := by
-  have hp_ne_q : (p : HurwitzQuat) ≠ 0 := hurwitz_natCast_ne_zero hp.ne_zero
-  have hp_norm := hurwitzNorm_natCast p
-  split_ifs with ht2
-  · symm
-    refine Finset.card_bij (fun r _ => (p : HurwitzQuat) * r) ?_ ?_ ?_
-    · intro r hr
-      rw [mem_hurwitzNormSet_iff] at hr
-      rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hurwitzPhi_eq_zero_iff hp hp2 hcab]
-      refine ⟨?_, ⟨r, rfl⟩⟩
-      rw [hurwitzNorm_mul, hp_norm, hr]
-      have hpow : p ^ t = p ^ 2 * p ^ (t - 2) := by
-        rw [← pow_add, Nat.add_sub_of_le ht2]
-      rw [hpow]
-      ring
-    · intro r₁ _ r₂ _ heq
-      exact hurwitz_mul_left_cancel hp_ne_q heq
-    · intro q hq
-      rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hurwitzPhi_eq_zero_iff hp hp2 hcab] at hq
-      obtain ⟨hqn, r, rfl⟩ := hq
-      rw [hurwitzNorm_mul, hp_norm] at hqn
-      have hpow : m * p ^ t = p ^ 2 * (m * p ^ (t - 2)) := by
-        have hsub : p ^ t = p ^ 2 * p ^ (t - 2) := by rw [← pow_add, Nat.add_sub_of_le ht2]
-        rw [hsub]
-        ring
-      rw [hpow] at hqn
-      exact ⟨r, mem_hurwitzNormSet_iff.mpr (Nat.mul_left_cancel (pow_pos hp.pos 2) hqn), rfl⟩
-  · have ht_eq : t = 1 := by omega
-    rw [Finset.card_eq_zero]
-    ext q
-    simp only [Finset.notMem_empty, iff_false]
-    intro hq
-    rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hurwitzPhi_eq_zero_iff hp hp2 hcab] at hq
-    obtain ⟨hqn, r, rfl⟩ := hq
-    rw [ht_eq, pow_one, hurwitzNorm_mul, hp_norm] at hqn
-    have hpm' : p * hurwitzNorm r = m :=
-      Nat.mul_left_cancel hp.pos (by linarith only [hqn] : p * (p * hurwitzNorm r) = p * m)
-    exact hpm ⟨hurwitzNorm r, hpm'.symm⟩
+    if 2 ≤ t then (hurwitzNormSet (m * p ^ (t - 2))).card else 0 :=
+  card_hurwitzNormSet_right_mul_filter hp hpm (hurwitzNorm_natCast p) _ fun q =>
+    (hurwitzPhi_eq_zero_iff hp hp2 hcab q).trans
+      (exists_congr fun r => by rw [(Nat.cast_commute p r).eq])
 
 private theorem card_hurwitzNormSet_prim_fiber {m : ℕ} (hpm : ¬ p ∣ m)
     {π : HurwitzQuat} (hπ_norm : hurwitzNorm π = p) (t : ℕ) (ht1 : 1 ≤ t) :
@@ -606,89 +448,30 @@ private theorem card_hurwitzNormSet_prim_fiber {m : ℕ} (hpm : ¬ p ∣ m)
       fun r => hurwitzPhi hp hp2 hcab (r * π) ≠ 0).card =
     (hurwitzNormSet (m * p ^ (t - 1))).card -
       if 2 ≤ t then (hurwitzNormSet (m * p ^ (t - 2))).card else 0 := by
-  have hconj_ne : hurwitzConj π ≠ 0 := by
-    intro h0
-    have hnorm0 : hurwitzNorm π = 0 := by
-      rw [← hurwitzNorm_conj, h0]
-      rfl
-    rw [hπ_norm] at hnorm0
-    exact hp.ne_zero hnorm0
-  set A := hurwitzNormSet (m * p ^ (t - 1))
-  set Bad := A.filter fun r => hurwitzPhi hp hp2 hcab (r * π) = 0
-  set Good := A.filter fun r => hurwitzPhi hp hp2 hcab (r * π) ≠ 0
-  -- Phase 1: Partition `A = Good ⊔ Bad`.
-  have hsplit : Good.card + Bad.card = A.card := by
-    have hdisj_gb : Disjoint Good Bad := Finset.disjoint_filter.mpr fun _ _ h1 h2 => h1 h2
-    rw [← Finset.card_union_of_disjoint hdisj_gb]
-    congr 1
-    ext r
-    simp only [Good, Bad, Finset.mem_union, Finset.mem_filter]
-    constructor
-    · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> exact h
-    · intro h
-      by_cases h0 : hurwitzPhi hp hp2 hcab (r * π) = 0
-      · exact Or.inr ⟨h, h0⟩
-      · exact Or.inl ⟨h, h0⟩
-  -- Phase 2: Characterize `r * π ∈ (p)` as `r = r₂ * π̄` and count `Bad`.
-  have hbad_iff : ∀ r : HurwitzQuat,
-      hurwitzPhi hp hp2 hcab (r * π) = 0 ↔
-        ∃ r₂ : HurwitzQuat, r = r₂ * hurwitzConj π := by
-    intro r
-    rw [hurwitzPhi_eq_zero_iff hp hp2 hcab]
-    constructor
-    · rintro ⟨r₂, hr₂⟩
-      refine ⟨r₂, ?_⟩
-      apply hurwitz_mul_right_cancel (hurwitz_natCast_ne_zero hp.ne_zero)
-      calc
-        r * (p : HurwitzQuat) = r * (π * hurwitzConj π) := by rw [hurwitz_mul_conj, hπ_norm]
-        _ = (r * π) * hurwitzConj π := (mul_assoc _ _ _).symm
-        _ = ((p : HurwitzQuat) * r₂) * hurwitzConj π := by rw [hr₂]
-        _ = (p : HurwitzQuat) * (r₂ * hurwitzConj π) := mul_assoc _ _ _
-        _ = (r₂ * hurwitzConj π) * (p : HurwitzQuat) := (Nat.cast_commute p _).eq
-    · rintro ⟨r₂, rfl⟩
-      refine ⟨r₂, ?_⟩
-      calc
-        r₂ * hurwitzConj π * π = r₂ * (hurwitzConj π * π) := mul_assoc _ _ _
-        _ = r₂ * (p : HurwitzQuat) := by rw [hurwitz_conj_mul, hπ_norm]
-        _ = (p : HurwitzQuat) * r₂ := (Nat.cast_commute p r₂).eq.symm
-  have hbad_card : Bad.card =
+  have hsplit := Finset.card_filter_add_card_filter_not (s := hurwitzNormSet (m * p ^ (t - 1)))
+    (p := fun r => hurwitzPhi hp hp2 hcab (r * π) = 0)
+  have hbad_card : ((hurwitzNormSet (m * p ^ (t - 1))).filter
+      fun r => hurwitzPhi hp hp2 hcab (r * π) = 0).card =
       if 2 ≤ t then (hurwitzNormSet (m * p ^ (t - 2))).card else 0 := by
-    split_ifs with ht2
-    · symm
-      refine Finset.card_bij (fun r₂ _ => r₂ * hurwitzConj π) ?_ ?_ ?_
-      · intro r₂ hr₂
-        rw [mem_hurwitzNormSet_iff] at hr₂
-        dsimp only [Bad, A]
-        rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hbad_iff]
-        refine ⟨?_, ⟨r₂, rfl⟩⟩
-        rw [hurwitzNorm_mul, hurwitzNorm_conj, hr₂, hπ_norm]
-        have hsub : t - 1 = (t - 2) + 1 := by omega
-        rw [hsub, pow_succ]
-        ring
-      · intro r₁ _ r₂ _ heq
-        exact hurwitz_mul_right_cancel hconj_ne heq
-      · intro r hr
-        dsimp only [Bad, A] at hr
-        rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hbad_iff] at hr
-        obtain ⟨hrn, r₂, rfl⟩ := hr
-        rw [hurwitzNorm_mul, hurwitzNorm_conj, hπ_norm] at hrn
-        have hpow : m * p ^ (t - 1) = (m * p ^ (t - 2)) * p := by
-          have hsub : t - 1 = (t - 2) + 1 := by omega
-          rw [hsub, pow_succ]
-          ring
-        rw [hpow] at hrn
-        exact ⟨r₂, mem_hurwitzNormSet_iff.mpr (Nat.mul_right_cancel hp.pos hrn), rfl⟩
-    · have ht_eq : t = 1 := by omega
-      rw [Finset.card_eq_zero]
-      ext r
-      simp only [Finset.notMem_empty, iff_false]
-      intro hr
-      dsimp only [Bad, A] at hr
-      rw [Finset.mem_filter, mem_hurwitzNormSet_iff, hbad_iff] at hr
-      obtain ⟨hrn, r₂, rfl⟩ := hr
-      rw [ht_eq, Nat.sub_self, pow_zero, mul_one, hurwitzNorm_mul, hurwitzNorm_conj,
-        hπ_norm] at hrn
-      exact hpm ⟨hurwitzNorm r₂, by rw [← hrn, mul_comm]⟩
+    have hbad := card_hurwitzNormSet_right_mul_filter hp hpm (n := t - 1) (k := 1)
+      (show hurwitzNorm (hurwitzConj π) = p ^ 1 by rw [hurwitzNorm_conj, hπ_norm, pow_one])
+      (fun r => hurwitzPhi hp hp2 hcab (r * π) = 0) fun r => by
+        rw [hurwitzPhi_eq_zero_iff hp hp2 hcab]
+        refine ⟨?_, fun ⟨r₂, hr₂⟩ => ⟨r₂, by
+          rw [hr₂, mul_assoc, hurwitz_conj_mul, hπ_norm, (Nat.cast_commute p r₂).eq]⟩⟩
+        rintro ⟨r₂, hr₂⟩
+        refine ⟨r₂, hurwitz_mul_right_cancel (hurwitz_natCast_ne_zero hp.ne_zero) ?_⟩
+        conv_lhs => rw [← hπ_norm, ← hurwitz_mul_conj]
+        rw [← mul_assoc, hr₂, mul_assoc, (Nat.cast_commute p _).eq]
+    rw [hbad]
+    by_cases ht2 : 2 ≤ t
+    · rw [ite_eq_left (by omega), ite_eq_left ht2, show t - 1 - 1 = t - 2 by omega]
+    · rw [ite_eq_right (by omega), ite_eq_right ht2]
+  rw [show ((hurwitzNormSet (m * p ^ (t - 1))).filter
+      fun a => ¬ hurwitzPhi hp hp2 hcab (a * π) = 0) =
+      ((hurwitzNormSet (m * p ^ (t - 1))).filter
+        fun r => hurwitzPhi hp hp2 hcab (r * π) ≠ 0) from
+    Finset.filter_congr fun _ _ => Iff.rfl] at hsplit
   omega
 
 private theorem card_hurwitzNormSet_prim_step {m : ℕ} (hpm : ¬ p ∣ m)
@@ -700,81 +483,48 @@ private theorem card_hurwitzNormSet_prim_step {m : ℕ} (hpm : ¬ p ∣ m)
     (p + 1) * ((hurwitzNormSet (m * p ^ (t - 1))).card -
       if 2 ≤ t then (hurwitzNormSet (m * p ^ (t - 2))).card else 0) := by
   have : Fact p.Prime := ⟨hp⟩
-  have hπ_ne : ∀ ℓ, π ℓ ≠ 0 := fun ℓ h0 => by
-    have hnorm := hπ_norm ℓ
-    rw [h0] at hnorm
-    change 0 = p at hnorm
-    have := hp.two_le
-    omega
-  set S_prim := (hurwitzNormSet (m * p ^ t)).filter fun q => hurwitzPhi hp hp2 hcab q ≠ 0
+  have hπ_ne : ∀ ℓ, π ℓ ≠ 0 := fun ℓ =>
+    hurwitz_ne_zero_of_norm_ne_zero (hπ_norm ℓ ▸ hp.ne_zero)
+  have hdet0 : ∀ q, p ∣ hurwitzNorm q → Matrix.det (hurwitzPhi hp hp2 hcab q) = 0 := fun q h =>
+    (hurwitzPhi_det hp hp2 hcab q).trans ((ZMod.natCast_eq_zero_iff _ p).mpr h)
+  have hpow : m * p ^ t = (m * p ^ (t - 1)) * p := by
+    rw [mul_assoc, ← pow_succ, Nat.sub_add_cancel ht1]
+  let fiber (ℓ : Option (ZMod p)) :=
+    ((hurwitzNormSet (m * p ^ (t - 1))).filter fun r => hurwitzPhi hp hp2 hcab (r * π ℓ) ≠ 0).image
+      fun r => r * π ℓ
   -- Phase 1: Decompose primitive elements by their unique kernel line `ℓ : Option (ZMod p)`.
-  have hpart : S_prim = (Finset.univ : Finset (Option (ZMod p))).biUnion fun ℓ =>
-      ((hurwitzNormSet (m * p ^ (t - 1))).filter
-        fun r => hurwitzPhi hp hp2 hcab (r * π ℓ) ≠ 0).image
-        fun r => r * π ℓ := by
+  have hpart : ((hurwitzNormSet (m * p ^ t)).filter fun q => hurwitzPhi hp hp2 hcab q ≠ 0) =
+      (Finset.univ : Finset (Option (ZMod p))).biUnion fiber := by
     ext q
     rw [Finset.mem_filter, mem_hurwitzNormSet_iff, Finset.mem_biUnion]
     constructor
     · rintro ⟨hqn, hphi_ne⟩
-      have hdet0 : Matrix.det (hurwitzPhi hp hp2 hcab q) = 0 := by
-        rw [hurwitzPhi_det hp hp2 hcab, hqn]
-        have hdvd : p ∣ m * p ^ t := dvd_mul_of_dvd_right (dvd_pow_self p (by omega)) m
-        exact (ZMod.natCast_eq_zero_iff _ p).mpr hdvd
-      obtain ⟨ℓ, hℓ, _⟩ := existsUnique_lineVec_kernel hp hphi_ne hdet0
+      obtain ⟨ℓ, hℓ, _⟩ := existsUnique_lineVec_kernel hp hphi_ne
+        (hdet0 q (hqn ▸ dvd_mul_of_dvd_right (dvd_pow_self p (by omega)) m))
       obtain ⟨r, rfl⟩ := (hπ_gen ℓ q).mp hℓ
-      have hrn : hurwitzNorm r = m * p ^ (t - 1) := by
-        rw [hurwitzNorm_mul, hπ_norm ℓ] at hqn
-        have hpow : m * p ^ t = (m * p ^ (t - 1)) * p := by
-          have hsub : p ^ t = p ^ (t - 1) * p := by
-            conv_lhs => rw [← Nat.sub_add_cancel ht1, pow_succ]
-          rw [hsub]
-          ring
-        rw [hpow] at hqn
-        exact Nat.mul_right_cancel hp.pos hqn
+      rw [hurwitzNorm_mul, hπ_norm ℓ, hpow] at hqn
       refine ⟨ℓ, Finset.mem_univ ℓ, Finset.mem_image.mpr ⟨r, ?_, rfl⟩⟩
-      rw [Finset.mem_filter, mem_hurwitzNormSet_iff]
-      exact ⟨hrn, hphi_ne⟩
+      exact Finset.mem_filter.mpr
+        ⟨mem_hurwitzNormSet_iff.mpr (Nat.mul_right_cancel hp.pos hqn), hphi_ne⟩
     · rintro ⟨ℓ, _, hmem⟩
       rcases Finset.mem_image.mp hmem with ⟨r, hr, rfl⟩
-      rw [Finset.mem_filter, mem_hurwitzNormSet_iff] at hr
-      obtain ⟨hrn, hphi_ne⟩ := hr
-      refine ⟨?_, hphi_ne⟩
-      rw [hurwitzNorm_mul, hrn, hπ_norm ℓ]
-      have hsub : p ^ t = p ^ (t - 1) * p := by
-        conv_lhs => rw [← Nat.sub_add_cancel ht1, pow_succ]
-      rw [hsub]
-      ring
+      obtain ⟨hrn, hphi_ne⟩ := Finset.mem_filter.mp hr
+      exact ⟨by rw [hurwitzNorm_mul, mem_hurwitzNormSet_iff.mp hrn, hπ_norm ℓ, hpow], hphi_ne⟩
   -- Phase 2: Fibers over distinct lines are pairwise disjoint and each has the same cardinality.
-  have hdisj : Set.PairwiseDisjoint (↑(Finset.univ : Finset (Option (ZMod p))))
-      (fun ℓ => ((hurwitzNormSet (m * p ^ (t - 1))).filter
-        fun r => hurwitzPhi hp hp2 hcab (r * π ℓ) ≠ 0).image
-        fun r => r * π ℓ) := by
+  have hdisj : Set.PairwiseDisjoint (↑(Finset.univ : Finset (Option (ZMod p)))) fiber := by
     intro ℓ₁ _ ℓ₂ _ hne
     refine Finset.disjoint_left.mpr fun q hq₁ hq₂ => ?_
     rcases Finset.mem_image.mp hq₁ with ⟨r₁, hr₁, rfl⟩
-    rcases Finset.mem_image.mp hq₂ with ⟨r₂, hr₂, heq⟩
-    have hphi_ne : hurwitzPhi hp hp2 hcab (r₁ * π ℓ₁) ≠ 0 := (Finset.mem_filter.mp hr₁).right
-    have hdet0 : Matrix.det (hurwitzPhi hp hp2 hcab (r₁ * π ℓ₁)) = 0 := by
-      rw [hurwitzPhi_det hp hp2 hcab, hurwitzNorm_mul, hπ_norm ℓ₁]
-      exact (ZMod.natCast_eq_zero_iff _ p).mpr (dvd_mul_left p _)
-    obtain ⟨_, _, huniq⟩ := existsUnique_lineVec_kernel hp hphi_ne hdet0
-    have h1 : Matrix.mulVec (hurwitzPhi hp hp2 hcab (r₁ * π ℓ₁)) (lineVec ℓ₁) = 0 :=
-      (hπ_gen ℓ₁ (r₁ * π ℓ₁)).mpr ⟨r₁, rfl⟩
-    have h2 : Matrix.mulVec (hurwitzPhi hp hp2 hcab (r₁ * π ℓ₁)) (lineVec ℓ₂) = 0 :=
-      (hπ_gen ℓ₂ (r₁ * π ℓ₁)).mpr ⟨r₂, heq.symm⟩
-    exact hne ((huniq ℓ₁ h1).trans (huniq ℓ₂ h2).symm)
-  rw [hpart, Finset.card_biUnion hdisj]
-  have hsum_const : ∑ ℓ : Option (ZMod p),
-      (((hurwitzNormSet (m * p ^ (t - 1))).filter
-        fun r => hurwitzPhi hp hp2 hcab (r * π ℓ) ≠ 0).image
-        fun r => r * π ℓ).card =
-      ∑ _ℓ : Option (ZMod p),
-        ((hurwitzNormSet (m * p ^ (t - 1))).card -
-          if 2 ≤ t then (hurwitzNormSet (m * p ^ (t - 2))).card else 0) := by
-    refine Finset.sum_congr rfl fun ℓ _ => ?_
-    rw [Finset.card_image_of_injective _ fun r₁ r₂ h => hurwitz_mul_right_cancel (hπ_ne ℓ) h]
-    exact card_hurwitzNormSet_prim_fiber hp hp2 hcab hpm (hπ_norm ℓ) t ht1
-  rw [hsum_const, Finset.sum_const, Finset.card_univ, Fintype.card_option, ZMod.card, smul_eq_mul]
+    rcases Finset.mem_image.mp hq₂ with ⟨r₂, _, heq⟩
+    obtain ⟨_, _, huniq⟩ := existsUnique_lineVec_kernel hp (Finset.mem_filter.mp hr₁).right
+      (hdet0 _ ⟨hurwitzNorm r₁, (hurwitzNorm_mul r₁ (π ℓ₁)).trans (by rw [hπ_norm ℓ₁, mul_comm])⟩)
+    exact hne ((huniq ℓ₁ ((hπ_gen ℓ₁ _).mpr ⟨r₁, rfl⟩)).trans
+      (huniq ℓ₂ ((hπ_gen ℓ₂ _).mpr ⟨r₂, heq.symm⟩)).symm)
+  rw [hpart, Finset.card_biUnion hdisj,
+    Finset.sum_congr rfl fun ℓ _ => (Finset.card_image_of_injective _
+      fun _ _ h => hurwitz_mul_right_cancel (hπ_ne ℓ) h).trans
+      (card_hurwitzNormSet_prim_fiber hp hp2 hcab hpm (hπ_norm ℓ) t ht1),
+    Finset.sum_const, Finset.card_univ, Fintype.card_option, ZMod.card, smul_eq_mul]
 
 end PrimePowerRecurrence
 
@@ -788,48 +538,25 @@ private theorem card_hurwitzNormSet_mul_prime_pow_rec {p : ℕ} (hp : p.Prime) (
     ∀ t : ℕ, (hurwitzNormSet (m * p ^ t)).card ≤ (hurwitzNormSet (m * p ^ (t + 1))).card := by
   have : Fact p.Prime := ⟨hp⟩
   obtain ⟨ca, cb, hcab⟩ := ZMod.sq_add_sq p (-1)
-  have hex_gen : ∀ ℓ : Option (ZMod p), ∃ π : HurwitzQuat, hurwitzNorm π = p ∧
-      ∀ q : HurwitzQuat, Matrix.mulVec (hurwitzPhi hp hp2 hcab q) (lineVec ℓ) = 0 ↔
-        ∃ r : HurwitzQuat, q = r * π :=
-    fun ℓ => exists_prime_ideal_gen hp hp2 hcab ℓ
+  have hex_gen := fun ℓ => exists_prime_ideal_gen hp hp2 hcab ℓ
   let π : Option (ZMod p) → HurwitzQuat := fun ℓ => Classical.choose (hex_gen ℓ)
   have hπ_norm : ∀ ℓ, hurwitzNorm (π ℓ) = p := fun ℓ => (Classical.choose_spec (hex_gen ℓ)).left
   have hπ_gen : ∀ ℓ q, Matrix.mulVec (hurwitzPhi hp hp2 hcab q) (lineVec ℓ) = 0 ↔
       ∃ r : HurwitzQuat, q = r * π ℓ := fun ℓ => (Classical.choose_spec (hex_gen ℓ)).right
-  have hπ_ne : ∀ ℓ, π ℓ ≠ 0 := fun ℓ h0 => by
-    have hnorm := hπ_norm ℓ
-    rw [h0] at hnorm
-    change 0 = p at hnorm
-    have := hp.two_le
-    omega
   constructor
   · intro t ht1
     rw [← card_hurwitzNormSet_prim_step hp hp2 hcab hpm π hπ_norm hπ_gen t ht1,
-      ← card_hurwitzNormSet_div_step hp hp2 hcab hpm t ht1]
-    have hdisj : Disjoint
-        ((hurwitzNormSet (m * p ^ t)).filter fun q => hurwitzPhi hp hp2 hcab q = 0)
-        ((hurwitzNormSet (m * p ^ t)).filter fun q => hurwitzPhi hp hp2 hcab q ≠ 0) :=
-      Finset.disjoint_filter.mpr fun _ _ h1 h2 => h2 h1
-    rw [← Finset.card_union_of_disjoint hdisj]
-    congr 1
-    ext q
-    simp only [Finset.mem_union, Finset.mem_filter]
-    constructor
-    · intro h
-      by_cases h0 : hurwitzPhi hp hp2 hcab q = 0
-      · exact Or.inl ⟨h, h0⟩
-      · exact Or.inr ⟨h, h0⟩
-    · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> exact h
+      ← card_hurwitzNormSet_div_step hp hp2 hcab hpm t]
+    exact (Finset.card_filter_add_card_filter_not (s := hurwitzNormSet (m * p ^ t))
+      (p := fun q => hurwitzPhi hp hp2 hcab q = 0)).symm
   · intro t
-    have hcard_img : ((hurwitzNormSet (m * p ^ t)).image fun q => q * π none).card =
-        (hurwitzNormSet (m * p ^ t)).card :=
-      Finset.card_image_of_injective _ fun q₁ q₂ h => hurwitz_mul_right_cancel (hπ_ne none) h
-    rw [← hcard_img]
+    have hne : π none ≠ 0 := hurwitz_ne_zero_of_norm_ne_zero ((hπ_norm none).symm ▸ hp.ne_zero)
+    rw [← Finset.card_image_of_injective (hurwitzNormSet (m * p ^ t))
+      (fun _ _ h => hurwitz_mul_right_cancel hne h)]
     refine Finset.card_le_card fun q hq => ?_
     rcases Finset.mem_image.mp hq with ⟨r, hr, rfl⟩
     rw [mem_hurwitzNormSet_iff] at hr ⊢
-    rw [hurwitzNorm_mul, hr, hπ_norm none, pow_succ]
-    ring
+    rw [hurwitzNorm_mul, hr, hπ_norm none, pow_succ, mul_assoc]
 
 private theorem card_hurwitzNormSet_mul_prime_pow {p : ℕ} (hp : p.Prime) (hp2 : p ≠ 2)
     {m : ℕ} (hpm : ¬ p ∣ m) (k : ℕ) :
@@ -844,34 +571,19 @@ private theorem card_hurwitzNormSet_mul_prime_pow {p : ℕ} (hp : p.Prime) (hp2 
       have h1 := hstep 1 le_rfl
       rw [ite_eq_right (by decide : ¬ 2 ≤ 1), zero_add, Nat.sub_zero, Nat.sub_self, pow_zero,
         mul_one] at h1
-      rw [h1, Finset.sum_range_succ, Finset.sum_range_one, pow_zero, pow_one]
-      ring
+      rw [h1, Finset.sum_range_succ, Finset.sum_range_one, pow_zero, pow_one, mul_comm, add_comm]
     | k' + 2 =>
-      -- Apply the second-order linear recurrence and match geometric sums.
       have h2 := hstep (k' + 2) (by omega)
-      rw [ite_eq_left (by omega : 2 ≤ k' + 2)] at h2
-      have hsub1 : k' + 2 - 1 = k' + 1 := by omega
-      have hsub2 : k' + 2 - 2 = k' := by omega
-      rw [hsub1, hsub2] at h2
+      rw [ite_eq_left (by omega : 2 ≤ k' + 2), show k' + 2 - 1 = k' + 1 by omega,
+        Nat.add_sub_cancel] at h2
       have ih1 := ih (k' + 1) (by omega)
       have ih0 := ih k' (by omega)
-      have hle := hle_prev k'
-      have hsum_rec : (p + 1) * (∑ j ∈ Finset.range (k' + 2), p ^ j) =
-          (∑ j ∈ Finset.range (k' + 3), p ^ j) + p * (∑ j ∈ Finset.range (k' + 1), p ^ j) := by
-        rw [Finset.sum_range_succ _ (k' + 2), Finset.sum_range_succ _ (k' + 1)]
-        have hmul_sum : p * ∑ j ∈ Finset.range (k' + 1), p ^ j =
-            ∑ j ∈ Finset.range (k' + 1), p ^ (j + 1) := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => by rw [pow_succ, mul_comm]
-        have hshift : ∑ j ∈ Finset.range (k' + 2), p ^ j =
-            1 + ∑ j ∈ Finset.range (k' + 1), p ^ (j + 1) := by
-          rw [Finset.sum_range_succ', pow_zero, add_comm]
-        rw [Finset.sum_range_succ _ (k' + 1)] at hshift
-        have hpow_step : p ^ (k' + 2) = p * p ^ (k' + 1) := by rw [pow_succ, mul_comm]
-        linarith only [hmul_sum, hshift, hpow_step]
-      zify [hle] at h2
-      zify at ih1 ih0 hsum_rec
-      zify
+      have hsum_rec : (p + 1) * ∑ j ∈ Finset.range (k' + 2), p ^ j =
+          (∑ j ∈ Finset.range (k' + 3), p ^ j) + p * ∑ j ∈ Finset.range (k' + 1), p ^ j := by
+        rw [Finset.sum_range_succ _ (k' + 2), Finset.sum_range_succ _ (k' + 1), pow_succ']
+        ring
+      zify [hle_prev k'] at h2
+      zify at ih1 ih0 hsum_rec ⊢
       linear_combination h2 + ((p : ℤ) + 1) * ih1 - (p : ℤ) * ih0 +
         ((hurwitzNormSet m).card : ℤ) * hsum_rec
 
@@ -894,15 +606,14 @@ private theorem card_hurwitzNormSet_odd {u : ℕ} (hu : Odd u) :
       have hsplit : u = m * p ^ k :=
         (Nat.ordProj_mul_ordCompl_eq_self u p).symm.trans (mul_comm _ _)
       have hk1 : 1 ≤ k := (hp.dvd_iff_one_le_factorization hu0).mp (Nat.minFac_dvd u)
-      have hpm : ¬ p ∣ m := Nat.not_dvd_ordCompl hp hu0
       have hm_lt : m < u := by
         have hm_pos : 0 < m := Nat.ordCompl_pos p hu0
-        have hp2 : 2 ≤ p ^ k := le_trans hp.two_le (Nat.le_self_pow (by omega) p)
-        nlinarith only [hsplit, hm_pos, hp2]
+        have := le_trans hp.two_le (Nat.le_self_pow (by omega : k ≠ 0) p)
+        nlinarith only [hsplit, hm_pos, this]
       have hp2 : p ≠ 2 := fun h2 =>
         Nat.not_even_iff_odd.mpr hu (even_iff_two_dvd.mpr (h2 ▸ Nat.minFac_dvd u))
-      have hm_odd : Odd m := hu.of_dvd_nat (Nat.ordCompl_dvd u p)
-      rw [hsplit, card_hurwitzNormSet_mul_prime_pow hp hp2 hpm k, ih m hm_lt hm_odd,
+      rw [hsplit, card_hurwitzNormSet_mul_prime_pow hp hp2 (Nat.not_dvd_ordCompl hp hu0) k,
+        ih m hm_lt (hu.of_dvd_nat (Nat.ordCompl_dvd u p)),
         ArithmeticFunction.isMultiplicative_sigma.map_mul_of_coprime
           ((Nat.coprime_ordCompl hp hu0).symm.pow_right k),
         ArithmeticFunction.sigma_one_apply_prime_pow hp, mul_assoc]
@@ -911,74 +622,40 @@ private theorem sum_div_not_four_dvd_two_pow_mul_odd {k u : ℕ} (hk : 1 ≤ k) 
     ∑ d ∈ (Finset.Icc 1 (2 ^ k * u)).filter (fun d => d ∣ 2 ^ k * u ∧ ¬ 4 ∣ d), d =
       3 * ArithmeticFunction.sigma 1 u := by
   -- Split divisors of `2^k * u` not divisible by `4` into odd divisors `S_odd` and `2 * S_odd`.
-  have hu1 : 1 ≤ u := hu.pos
-  have hu_odd_mod : u % 2 = 1 := by
-    rcases hu with ⟨t, rfl⟩
-    omega
-  set S := (Finset.Icc 1 (2 ^ k * u)).filter (fun d => d ∣ 2 ^ k * u ∧ ¬ 4 ∣ d)
+  have h2u : ¬ 2 ∣ u := mt even_iff_two_dvd.mpr (Nat.not_even_iff_odd.mpr hu)
+  have hpos : 0 < 2 ^ k * u := Nat.mul_pos (pow_pos (by decide) k) hu.pos
+  have hcop2 : ∀ n m, ¬ 2 ∣ n → n ∣ 2 ^ m * u → n ∣ u := fun n m hn hd =>
+    ((Nat.prime_two.coprime_iff_not_dvd.mpr hn).symm.pow_right m).dvd_of_dvd_mul_left hd
   set S_odd := (Finset.Icc 1 u).filter (· ∣ u)
   set S_even := S_odd.image (2 * ·)
-  have hdisj : Disjoint S_odd S_even := by
-    refine Finset.disjoint_left.mpr fun d hd1 hd2 => ?_
-    have hdu : d ∣ u := (Finset.mem_filter.mp hd1).right
+  have hdisj : Disjoint S_odd S_even := Finset.disjoint_left.mpr fun d hd1 hd2 => by
     rcases Finset.mem_image.mp hd2 with ⟨a, _, rfl⟩
-    have h2u : 2 ∣ u := dvd_trans (dvd_mul_right 2 a) hdu
-    omega
-  have hunion : S = S_odd ∪ S_even := by
+    exact h2u (dvd_trans (dvd_mul_right 2 a) (Finset.mem_filter.mp hd1).right)
+  have hunion : (Finset.Icc 1 (2 ^ k * u)).filter (fun d => d ∣ 2 ^ k * u ∧ ¬ 4 ∣ d) =
+      S_odd ∪ S_even := by
     ext d
-    simp only [S, S_odd, S_even, Finset.mem_union, Finset.mem_filter, Finset.mem_Icc,
-      Finset.mem_image]
+    simp only [S_odd, S_even, Finset.mem_union, Finset.mem_filter, Finset.mem_Icc, Finset.mem_image]
     constructor
     · rintro ⟨⟨hd1, _⟩, hdvd, hnd4⟩
-      rcases Nat.even_or_odd d with ⟨a, ha⟩ | hd_odd
-      · right
-        have ha_eq : d = 2 * a := by omega
-        have ha_odd : Odd a := by
-          rcases Nat.even_or_odd a with ⟨b, hb⟩ | ha_o
-          · exact absurd ⟨b, by omega⟩ hnd4
-          · exact ha_o
-        have h2pow : 2 ^ k * u = 2 * (2 ^ (k - 1) * u) := by
-          conv_lhs => rw [← Nat.sub_add_cancel hk, pow_succ, mul_comm (2 ^ (k - 1)) 2, mul_assoc]
-        have ha_dvd_half : a ∣ 2 ^ (k - 1) * u := by
-          rw [ha_eq, h2pow] at hdvd
-          exact (mul_dvd_mul_iff_left (by decide : 2 ≠ 0)).mp hdvd
-        have hcop_a : Nat.Coprime a (2 ^ (k - 1)) := by
-          have h2a : ¬ 2 ∣ a := by
-            rcases ha_odd with ⟨t, rfl⟩
-            omega
-          exact (Nat.prime_two.coprime_iff_not_dvd.mpr h2a).symm.pow_right (k - 1)
-        have ha_dvd : a ∣ u := hcop_a.dvd_of_dvd_mul_left ha_dvd_half
-        exact ⟨a, ⟨⟨by omega, Nat.le_of_dvd hu1 ha_dvd⟩, ha_dvd⟩, ha_eq.symm⟩
-      · left
-        have hcop_d : Nat.Coprime d (2 ^ k) := by
-          have h2d : ¬ 2 ∣ d := by
-            rcases hd_odd with ⟨t, rfl⟩
-            omega
-          exact (Nat.prime_two.coprime_iff_not_dvd.mpr h2d).symm.pow_right k
-        have hdu : d ∣ u := hcop_d.dvd_of_dvd_mul_left hdvd
-        exact ⟨⟨hd1, Nat.le_of_dvd hu1 hdu⟩, hdu⟩
+      by_cases h2d : 2 ∣ d
+      · rcases h2d with ⟨a, rfl⟩
+        have h2a : ¬ 2 ∣ a := fun ⟨b, hb⟩ => hnd4 ⟨b, by omega⟩
+        have ha_dvd_half : a ∣ 2 ^ (k - 1) * u := (mul_dvd_mul_iff_left (by decide : 2 ≠ 0)).mp
+          (by rwa [show 2 ^ k * u = 2 * (2 ^ (k - 1) * u) by
+            rw [← mul_assoc, ← pow_succ', Nat.sub_add_cancel hk]] at hdvd)
+        have hau : a ∣ u := hcop2 a (k - 1) h2a ha_dvd_half
+        exact Or.inr ⟨a, ⟨⟨Nat.pos_of_dvd_of_pos hau hu.pos, Nat.le_of_dvd hu.pos hau⟩, hau⟩, rfl⟩
+      · have hdu : d ∣ u := hcop2 d k h2d hdvd
+        exact Or.inl ⟨⟨hd1, Nat.le_of_dvd hu.pos hdu⟩, hdu⟩
     · rintro (⟨⟨hd1, _⟩, hdu⟩ | ⟨a, ⟨⟨ha1, _⟩, hau⟩, rfl⟩)
       · have hdvd : d ∣ 2 ^ k * u := dvd_mul_of_dvd_right hdu _
-        have hnd4 : ¬ 4 ∣ d := fun h4 => by
-          have h2u : 2 ∣ u := dvd_trans (dvd_trans (by decide : 2 ∣ 4) h4) hdu
-          omega
-        exact ⟨⟨hd1, Nat.le_of_dvd (Nat.mul_pos (pow_pos (by decide) k) hu1) hdvd⟩, hdvd, hnd4⟩
-      · have h2pow : 2 ∣ 2 ^ k := dvd_pow_self 2 (by omega)
-        have hdvd : 2 * a ∣ 2 ^ k * u := mul_dvd_mul h2pow hau
-        have hnd4 : ¬ 4 ∣ 2 * a := fun h4 => by
-          have h2a : 2 ∣ a := by
-            rcases h4 with ⟨t, ht⟩
-            exact ⟨t, by omega⟩
-          have h2u : 2 ∣ u := dvd_trans h2a hau
-          omega
-        exact ⟨⟨by omega, Nat.le_of_dvd (Nat.mul_pos (pow_pos (by decide) k) hu1) hdvd⟩,
-          hdvd, hnd4⟩
-  rw [hunion, Finset.sum_union hdisj]
-  have hsum_even : ∑ d ∈ S_even, d = 2 * ∑ a ∈ S_odd, a := by
-    dsimp only [S_even]
-    rw [Finset.sum_image (fun a₁ _ a₂ _ h => by omega), ← Finset.mul_sum]
-  have hsum_odd : ∑ a ∈ S_odd, a = ArithmeticFunction.sigma 1 u := sum_Icc_dvd_eq_sigma_one u
-  rw [hsum_even, hsum_odd]
+        exact ⟨⟨hd1, Nat.le_of_dvd hpos hdvd⟩, hdvd,
+          fun h4 => h2u (dvd_trans (dvd_trans (by decide : 2 ∣ 4) h4) hdu)⟩
+      · have hdvd : 2 * a ∣ 2 ^ k * u := mul_dvd_mul (dvd_pow_self 2 (by omega)) hau
+        exact ⟨⟨by omega, Nat.le_of_dvd hpos hdvd⟩, hdvd,
+          fun ⟨t, ht⟩ => h2u (dvd_trans ⟨t, by omega⟩ hau)⟩
+  rw [hunion, Finset.sum_union hdisj,
+    Finset.sum_image (fun _ _ _ _ h => by omega), ← Finset.mul_sum, sum_Icc_dvd_eq_sigma_one]
   ring
 
 /-! ### Jacobi's exact four-square theorem and corollaries -/
@@ -998,7 +675,7 @@ theorem fourSquareCount_odd {n : ℕ} (hn : Odd n) :
 theorem fourSquareCount_two_pow_mul_odd {k u : ℕ} (hk : 1 ≤ k) (hu : Odd u) :
     fourSquareCount (2 ^ k * u) = 24 * ∑ d ∈ (Finset.Icc 1 u).filter (· ∣ u), d := by
   have h2pow : 2 ^ k * u = 2 * (2 ^ (k - 1) * u) := by
-    conv_lhs => rw [← Nat.sub_add_cancel hk, pow_succ, mul_comm (2 ^ (k - 1)) 2, mul_assoc]
+    rw [← mul_assoc, ← pow_succ', Nat.sub_add_cancel hk]
   rw [sum_Icc_dvd_eq_sigma_one, h2pow, fourSquareCount_two_mul_eq_card_hurwitzNormSet _, ← h2pow,
     card_hurwitzNormSet_two_pow_mul k u, card_hurwitzNormSet_odd hu]
 
@@ -1010,17 +687,9 @@ theorem jacobi_fourSquareCount {n : ℕ} (hn : 1 ≤ n) :
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · rw [pow_zero, one_mul, fourSquareCount_odd hu]
     congr 1
-    refine Finset.sum_congr ?_ fun _ _ => rfl
-    ext d
-    simp only [Finset.mem_filter]
-    constructor
-    · rintro ⟨h1, hdu⟩
-      refine ⟨h1, hdu, fun h4 => ?_⟩
-      rcases hu with ⟨t, ht⟩
-      have h2u : 2 ∣ u := dvd_trans (dvd_trans (by decide : 2 ∣ 4) h4) hdu
-      omega
-    · rintro ⟨h1, hdu, _⟩
-      exact ⟨h1, hdu⟩
+    refine Finset.sum_congr (Finset.filter_congr fun d _ => ?_) fun _ _ => rfl
+    exact ⟨fun hdu => ⟨hdu, fun h4 => (Nat.not_even_iff_odd.mpr hu)
+      (even_iff_two_dvd.mpr (dvd_trans (dvd_trans (by decide : 2 ∣ 4) h4) hdu))⟩, And.left⟩
   · rw [fourSquareCount_two_pow_mul_odd hk hu, sum_Icc_dvd_eq_sigma_one,
       sum_div_not_four_dvd_two_pow_mul_odd hk hu]
     ring
@@ -1031,33 +700,25 @@ theorem fourSquareCount_coprime_mul {m n : ℕ} (hm : 1 ≤ m) (hn : 1 ≤ n) (h
     fourSquareCount (m * n) * 8 = fourSquareCount m * fourSquareCount n := by
   obtain ⟨a, u, hu, rfl⟩ := Nat.exists_eq_two_pow_mul_odd (by omega : m ≠ 0)
   obtain ⟨b, v, hv, rfl⟩ := Nat.exists_eq_two_pow_mul_odd (by omega : n ≠ 0)
+  have hval : ∀ c w : ℕ, Odd w → fourSquareCount (2 ^ c * w) =
+      (if c = 0 then 8 else 24) * ArithmeticFunction.sigma 1 w := fun c w hw => by
+    rcases Nat.eq_zero_or_pos c with rfl | hc
+    · rw [pow_zero, one_mul, fourSquareCount_odd hw, sum_Icc_dvd_eq_sigma_one, ite_eq_left rfl]
+    · rw [fourSquareCount_two_pow_mul_odd hc hw, sum_Icc_dvd_eq_sigma_one,
+        ite_eq_right (Nat.ne_of_gt hc)]
   have hcop_uv : Nat.Coprime u v :=
     hcop.coprime_dvd_left (dvd_mul_left u _) |>.coprime_dvd_right (dvd_mul_left v _)
-  have huv_odd : Odd (u * v) := hu.mul hv
-  have hsig : ArithmeticFunction.sigma 1 (u * v) =
-      ArithmeticFunction.sigma 1 u * ArithmeticFunction.sigma 1 v :=
-    ArithmeticFunction.isMultiplicative_sigma.map_mul_of_coprime hcop_uv
-  rcases Nat.eq_zero_or_pos a with rfl | ha <;> rcases Nat.eq_zero_or_pos b with rfl | hb
-  · rw [pow_zero, one_mul, one_mul, fourSquareCount_odd huv_odd,
-      fourSquareCount_odd hu, fourSquareCount_odd hv,
-      sum_Icc_dvd_eq_sigma_one, sum_Icc_dvd_eq_sigma_one, sum_Icc_dvd_eq_sigma_one, hsig]
-    ring
-  · have hmul : 2 ^ 0 * u * (2 ^ b * v) = 2 ^ b * (u * v) := by ring
-    rw [hmul, pow_zero, one_mul, fourSquareCount_two_pow_mul_odd hb huv_odd,
-      fourSquareCount_odd hu, fourSquareCount_two_pow_mul_odd hb hv,
-      sum_Icc_dvd_eq_sigma_one, sum_Icc_dvd_eq_sigma_one, sum_Icc_dvd_eq_sigma_one, hsig]
-    ring
-  · have hmul : 2 ^ a * u * (2 ^ 0 * v) = 2 ^ a * (u * v) := by ring
-    rw [hmul, pow_zero, one_mul, fourSquareCount_two_pow_mul_odd ha huv_odd,
-      fourSquareCount_two_pow_mul_odd ha hu, fourSquareCount_odd hv,
-      sum_Icc_dvd_eq_sigma_one, sum_Icc_dvd_eq_sigma_one, sum_Icc_dvd_eq_sigma_one, hsig]
-    ring
-  · exfalso
-    have h2m : 2 ∣ 2 ^ a * u := dvd_mul_of_dvd_left (dvd_pow_self 2 (by omega)) u
-    have h2n : 2 ∣ 2 ^ b * v := dvd_mul_of_dvd_left (dvd_pow_self 2 (by omega)) v
-    have h2g : 2 ∣ Nat.gcd (2 ^ a * u) (2 ^ b * v) := Nat.dvd_gcd h2m h2n
+  have hab : a = 0 ∨ b = 0 := by
+    by_contra h
+    obtain ⟨ha, hb⟩ := not_or.mp h
+    have h2g : 2 ∣ Nat.gcd (2 ^ a * u) (2 ^ b * v) := Nat.dvd_gcd
+      (dvd_mul_of_dvd_left (dvd_pow_self 2 ha) u) (dvd_mul_of_dvd_left (dvd_pow_self 2 hb) v)
     rw [hcop.gcd_eq_one] at h2g
     omega
+  rw [show 2 ^ a * u * (2 ^ b * v) = 2 ^ (a + b) * (u * v) by rw [mul_mul_mul_comm, ← pow_add],
+    hval _ _ (hu.mul hv), hval _ _ hu, hval _ _ hv,
+    ArithmeticFunction.isMultiplicative_sigma.map_mul_of_coprime hcop_uv]
+  split_ifs <;> first | omega | ring
 
 end
 
