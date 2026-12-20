@@ -618,9 +618,9 @@ example :
       ((FieldOps.zmodBinOps 5).sudanInterpolant 1 2 pts).length = 2 := by
     unfold FieldOps.gsInterpolant FieldOps.sudanInterpolant FieldOps.gsWeightedInterpolant
       FieldOps.monomialsListUpTo FieldOps.gsWeightedRows FieldOps.multPairsList
-      FieldOps.packMonomialCoeffs FieldOps.kernelVec FieldOps.kernelStep FieldOps.dot
-      FieldOps.gsShiftEntry FieldOps.natCast FieldOps.pow FieldOps.zmodBinOps FieldOps.zmodOps
-      Turing.MultiTapeTM.BinaryGcd.modInv
+      FieldOps.packMonomialCoeffs FieldOps.kernelVec FieldOps.kernelBasisWord
+      FieldOps.kernelStep FieldOps.dot FieldOps.gsShiftEntry FieldOps.natCast FieldOps.pow
+      FieldOps.zmodBinOps FieldOps.zmodOps Turing.MultiTapeTM.BinaryGcd.modInv
     decide
   have hGS := FieldOps.Lawful.isInterpolant_bivariateOfCoeffs_gsInterpolant_of_lt
     (FieldOps.zmodBinOps_lawful (p := 5)) (m := 2) (d := 1) (D := 4) (pts := pts)
@@ -672,8 +672,8 @@ example :
       (FieldOps.zmodBinOps 5).gsInterpolant 1 1 0 [(0, 1), (1, 2)] = [] := by
     unfold FieldOps.gsWeightedInterpolant FieldOps.gsInterpolant FieldOps.monomialsListUpTo
       FieldOps.gsWeightedRows FieldOps.multPairsList FieldOps.packMonomialCoeffs
-      FieldOps.kernelVec FieldOps.kernelStep FieldOps.dot FieldOps.gsShiftEntry
-      FieldOps.natCast FieldOps.pow FieldOps.zmodBinOps FieldOps.zmodOps
+      FieldOps.kernelVec FieldOps.kernelBasisWord FieldOps.kernelStep FieldOps.dot
+      FieldOps.gsShiftEntry FieldOps.natCast FieldOps.pow FieldOps.zmodBinOps FieldOps.zmodOps
       Turing.MultiTapeTM.BinaryGcd.modInv
     decide
   have hW := FieldOps.Lawful.isWeightedInterpolant_bivariateOfCoeffs_gsWeightedInterpolant

@@ -50,9 +50,11 @@ operation unfolds to a fixed arithmetic expression over the field matching the c
   has nonzero entry `j`.
 * `Cslib.LinearAlgebra.kernelVecAt_eq_zero`: `kernelVecAt A j = 0` when every kernel vector vanishes
   at entry `j`.
+* `Cslib.LinearAlgebra.kernelVecAt_reindex`: reindexing invariance for `kernelVecAt`.
 * `Cslib.LinearAlgebra.vecMul_vecMulSolve`: `vecMulSolve M b ᵥ* M = b` whenever a solution exists.
 * `Cslib.LinearAlgebra.vecMul_vecMulSolve_iff`: `vecMulSolve M b ᵥ* M = b ↔ ∃ w, w ᵥ* M = b`.
 * `Cslib.LinearAlgebra.vecMulSolve_eq_zero`: `vecMulSolve M b = 0` when no solution exists.
+* `Cslib.LinearAlgebra.vecMulSolve_reindex`: reindexing invariance for `vecMulSolve`.
 -/
 
 public section
@@ -105,6 +107,16 @@ theorem kernelVecAt_apply_self_eq_one_iff (A : Matrix (Fin r) (Fin n) F) (j : Fi
 theorem kernelVecAt_eq_zero (A : Matrix (Fin r) (Fin n) F) (j : Fin n)
     (h : ∀ v, A *ᵥ v = 0 → v j = 0) : kernelVecAt A j = 0 := by
   rw [kernelVecAt, h _ (mulVec_kernelPivotAt A j), inv_zero, zero_smul]
+
+/-- Reindexing row and column dimensions preserves `kernelVecAt` entrywise. -/
+theorem kernelVecAt_reindex {r₁ r₂ n₁ n₂ : ℕ} (hr : r₁ = r₂) (hn : n₁ = n₂)
+    (A₁ : Matrix (Fin r₁) (Fin n₁) F) (A₂ : Matrix (Fin r₂) (Fin n₂) F)
+    (j₁ : Fin n₁) (j₂ : Fin n₂) (hj : j₁.cast hn = j₂)
+    (hA : ∀ (i : Fin r₁) (c : Fin n₁), A₁ i c = A₂ (i.cast hr) (c.cast hn)) (c : Fin n₁) :
+    kernelVecAt A₁ j₁ c = kernelVecAt A₂ j₂ (c.cast hn) := by
+  subst hr hn hj
+  rw [show A₁ = A₂ from funext fun i => funext (hA i)]
+  rfl
 
 /-- The matrix whose kernel vectors `(x₀, w)` are the solutions of `x₀ • b + w ᵥ* M = 0`: its
 column `0` is `b` and its column `k + 1` is row `k` of `M`. -/
@@ -163,5 +175,16 @@ theorem vecMulSolve_eq_zero (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F)
           rw [hs, neg_mul_neg, mul_comm (b l), ← mul_assoc, inv_mul_cancel₀ hv0, one_mul]
   funext k
   simp [vecMulSolve, hz]
+
+/-- Reindexing row and column dimensions preserves `vecMulSolve` entrywise. -/
+theorem vecMulSolve_reindex {r₁ r₂ n₁ n₂ : ℕ} (hr : r₁ = r₂) (hn : n₁ = n₂)
+    (M₁ : Matrix (Fin r₁) (Fin n₁) F) (M₂ : Matrix (Fin r₂) (Fin n₂) F)
+    (b₁ : Fin n₁ → F) (b₂ : Fin n₂ → F)
+    (hM : ∀ (i : Fin r₁) (c : Fin n₁), M₁ i c = M₂ (i.cast hr) (c.cast hn))
+    (hb : ∀ c : Fin n₁, b₁ c = b₂ (c.cast hn)) (k : Fin r₁) :
+    vecMulSolve M₁ b₁ k = vecMulSolve M₂ b₂ (k.cast hr) := by
+  subst hr hn
+  rw [show M₁ = M₂ from funext fun i => funext (hM i), show b₁ = b₂ from funext hb]
+  rfl
 
 end Cslib.LinearAlgebra

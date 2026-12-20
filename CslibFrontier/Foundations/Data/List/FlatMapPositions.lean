@@ -8,6 +8,10 @@ module
 -- upstream: candidate (Mathlib Data/List)
 
 public import CslibFrontier.Init
+public import Batteries.Data.List.Basic
+public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Data.List.SplitLengths
+import Batteries.Data.List.Scan
 
 /-!
 # Literal positions in a flat-mapped list
@@ -15,7 +19,12 @@ public import CslibFrontier.Init
 A position in a selected block is shifted by the length of the actual preceding blocks.
 The intervals are bounded, disjoint and exhaustive, even when some blocks are empty or
 values repeat. The getter retains the selected occurrence rather than locating its value.
-`List.exists_eq_append_cons_of_lt_sum_map` gives the corresponding split for weighted lists.
+`List.exists_eq_append_cons_of_lt_sum_map` gives the corresponding split for weighted lists,
+`Cslib.ForMathlib.List.splitLengths_eq_zip_partialSums_dropLast` and
+`Cslib.ForMathlib.List.splitLengths_spec` relate Mathlib's `List.splitLengths` to Batteries'
+`List.partialSums` and `finSigmaFinEquiv`, and
+`Cslib.ForMathlib.List.getElem_flatten_of_finSigmaFinEquiv` indexes into flattened block lists via
+`finSigmaFinEquiv`.
 -/
 
 public section
@@ -116,3 +125,89 @@ theorem exists_eq_append_cons_of_lt_sum_map (l : List α)
   rw [← drop_eq_getElem_cons hj, take_append_drop]
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Closed form of `List.splitLengths` in terms of `List.partialSums` and `List.dropLast`. -/
+theorem splitLengths_eq_zip_partialSums_dropLast {β : Type*} (lens : List ℕ) (xs : List β) :
+    lens.splitLengths xs =
+      (lens.partialSums.dropLast.zip lens).map fun p => (xs.drop p.1).take p.2 := by
+  induction lens generalizing xs with
+  | nil => simp
+  | cons n ns ih =>
+    rw [List.splitLengths_cons, ih (xs.drop n), List.partialSums_cons,
+      List.dropLast_cons_of_ne_nil (by simp), ← List.map_dropLast, List.zip_cons_cons,
+      List.map_cons, List.drop_zero, List.zip_map_left, List.map_map]
+    simp [Function.comp_def, List.drop_drop]
+
+private lemma sum_take_ofFn_eq {N : ℕ} (f : Fin N → ℕ) (i : Fin N) :
+    ((List.ofFn f).take i.val).sum = ∑ j : Fin i.val, f (Fin.castLE i.isLt.le j) := by
+  have htake : (List.ofFn f).take i.val =
+      List.ofFn fun j : Fin i.val => f (Fin.castLE i.isLt.le j) := by
+    refine List.ext_getElem (by simp [i.isLt.le]) fun k hk _ => ?_
+    simp only [List.length_take, List.length_ofFn, Nat.min_eq_left i.isLt.le] at hk
+    simp
+  rw [htake, List.sum_ofFn]
+
+private lemma partialSums_dropLast_ofFn {N : ℕ} (d : Fin N → ℕ) :
+    (List.ofFn d).partialSums.dropLast =
+      List.ofFn fun i : Fin N => ∑ j : Fin i.val, d (Fin.castLE i.isLt.le j) := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  have hi' : i < N := by simpa using hi
+  rw [List.getElem_dropLast hi, List.getElem_partialSums, List.getElem_ofFn]
+  exact sum_take_ofFn_eq d ⟨i, hi'⟩
+
+/-- Specification of `List.splitLengths` on tabulated block lengths `List.ofFn d`. -/
+theorem splitLengths_spec {β : Type*} {N : ℕ} (sol : List β) (d : Fin N → ℕ)
+    (hsol : ∑ i : Fin N, d i ≤ sol.length) (dflt : β) :
+    ((List.ofFn d).splitLengths sol).length = N ∧
+      ∀ p : Fin N, (((List.ofFn d).splitLengths sol).getD p.val []).length = d p ∧
+        ∀ r : Fin (d p), ∃ hlt : (finSigmaFinEquiv ⟨p, r⟩ : ℕ) < sol.length,
+          (((List.ofFn d).splitLengths sol).getD p.val []).getD r.val dflt =
+            sol[(finSigmaFinEquiv ⟨p, r⟩ : ℕ)] := by
+  have hlen : ((List.ofFn d).splitLengths sol).length = N := by simp
+  have hpref := partialSums_dropLast_ofFn d
+  have hsplit := splitLengths_eq_zip_partialSums_dropLast (List.ofFn d) sol
+  refine ⟨hlen, fun p => ?_⟩
+  have htake_le : ∑ j : Fin p.val, d (Fin.castLE p.isLt.le j) + d p ≤ ∑ i : Fin N, d i := by
+    rw [← sum_take_ofFn_eq d p, ← List.sum_ofFn,
+      ← List.sum_take_add_sum_drop (List.ofFn d) p.val]
+    have hdrop : d p ≤ ((List.ofFn d).drop p.val).sum := by
+      rw [List.drop_eq_getElem_cons (by simp [p.isLt]), List.sum_cons, List.getElem_ofFn]
+      exact Nat.le_add_right _ _
+    omega
+  have hget_p : ((List.ofFn d).splitLengths sol).getD p.val [] =
+      (sol.drop (∑ j : Fin p.val, d (Fin.castLE p.isLt.le j))).take (d p) := by
+    simp [List.getD_eq_getElem?_getD, hsplit, hpref, p.isLt]
+  refine ⟨?_, fun r => ?_⟩
+  · rw [hget_p, List.length_take, List.length_drop]
+    omega
+  have hlt : (finSigmaFinEquiv ⟨p, r⟩ : ℕ) < sol.length :=
+    lt_of_lt_of_le (finSigmaFinEquiv ⟨p, r⟩).isLt hsol
+  refine ⟨hlt, ?_⟩
+  rw [hget_p, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt r.isLt, List.getElem?_drop,
+    show ∑ j : Fin p.val, d (Fin.castLE p.isLt.le j) + r.val = (finSigmaFinEquiv ⟨p, r⟩ : ℕ) by
+      simp [finSigmaFinEquiv_apply],
+    List.getElem?_eq_getElem hlt, Option.getD_some]
+
+/-- Flattening block index equivalence matching `finSigmaFinEquiv`. -/
+theorem getElem_flatten_of_finSigmaFinEquiv {β : Type*} {m : ℕ} {d : Fin m → ℕ}
+    (ls : List (List β)) (hlen : ls.length = m) (hsub : ∀ i : Fin m, ls[i.val].length = d i)
+    (k : (i : Fin m) × Fin (d i)) :
+    ∃ (hlt₁ : (finSigmaFinEquiv k : ℕ) < ls.flatten.length)
+      (hlt₂ : (k.2 : ℕ) < ls[k.1.val].length),
+      ls.flatten[(finSigmaFinEquiv k : ℕ)] = ls[k.1.val][(k.2 : ℕ)] := by
+  rcases k with ⟨i, r⟩
+  have hi : i.val < ls.length := hlen.symm ▸ i.isLt
+  have hr : r.val < ls[i.val].length := (hsub i).symm ▸ r.isLt
+  have hmap : ls.map List.length = List.ofFn d :=
+    List.ext_getElem (by simp [hlen]) fun j hj _ => by
+      simpa using hsub ⟨j, by simpa [hlen] using hj⟩
+  have hoff : (ls.take i.val).flatten.length + r.val = (finSigmaFinEquiv ⟨i, r⟩ : ℕ) := by
+    rw [List.length_flatten, List.map_take, hmap, sum_take_ofFn_eq, finSigmaFinEquiv_apply]
+  have hlt := List.flatMap_prefix_add_lt ls id hi hr
+  have hget := List.getElem_flatMap_prefix_add ls id hi hr
+  simp only [List.flatMap_id, id_eq, hoff] at hlt hget
+  exact ⟨hlt, hr, hget⟩
+
+end Cslib.ForMathlib.List

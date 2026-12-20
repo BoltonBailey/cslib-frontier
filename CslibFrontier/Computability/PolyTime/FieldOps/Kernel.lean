@@ -11,36 +11,45 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.PolyTime.FieldOps
 public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
+public import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
-# Executable represented-field kernel extraction and binary `ZMod p` operations
+# Executable represented-field kernel extraction, linear solving, and binary `ZMod p` operations
 
-Executable Gaussian kernel extraction (`Cslib.FieldOps.kernelVec`), binary exponentiation
-(`Cslib.FieldOps.pow`), characteristic-free binary natural casting (`Cslib.FieldOps.natCast`),
-and binary-encoded `ZMod p` operations (`Cslib.FieldOps.zmodBinOps`) over `Cslib.FieldOps`, with
-algebraic correctness and polynomial-time certificates. `Cslib.FieldOps.zmodBinOps` overrides only
-the inverse field of `Cslib.FieldOps.zmodOps` (`CslibFrontier/Computability/PolyTime/FieldOps.lean`)
-with `BinaryGcd.modInv` so binary `encNat` polynomial-time arithmetic is certified without adding
+Executable Gaussian kernel extraction (`Cslib.FieldOps.kernelBasisWord`,
+`Cslib.FieldOps.kernelVec`, `Cslib.FieldOps.kernelVecAtWord`), left linear system solving
+(`Cslib.FieldOps.vecMulSolveWord`), binary exponentiation (`Cslib.FieldOps.pow`),
+characteristic-free binary natural casting (`Cslib.FieldOps.natCast`), binary-encoded `ZMod p`
+operations (`Cslib.FieldOps.zmodBinOps`) with residue-bound lemmas, and row-major word matrix
+encoding `Cslib.encWordMatrix` over `Cslib.FieldOps`, with algebraic correctness and
+polynomial-time certificates. `Cslib.FieldOps.zmodBinOps` overrides only the inverse field of
+`Cslib.FieldOps.zmodOps` (`CslibFrontier/Computability/PolyTime/FieldOps.lean`) with
+`BinaryGcd.modInv` so binary `encNat` polynomial-time arithmetic is certified without adding
 `Nat.Gcd` and `BinaryDiv` to `FieldOps.lean`'s transitive importers. Intermediate infrastructure
 toward executable polynomial-time Sudan and Guruswami–Sudan interpolation [Sudan1997],
-[GuruswamiRudraSudan2019] (#13700).
+[GuruswamiRudraSudan2019] (#13700) and word-level linear algebra (#5293).
 
 ## Main definitions & results
 
-* `Cslib.FieldOps.zmodBinOps`, `zmodBinOps_ringLawful`, `zmodBinOps_lawful`, and
-  `zmodBinOps_isPolyTime`.
+* `Cslib.encWordMatrix`.
+* `Cslib.FieldOps.zmodBinOps`, `zmodBinOps_ringLawful`, `zmodBinOps_lawful`,
+  `zmodBinOps_isPolyTime`, and `zmodBinOps_{zero,one,norm,add,sub,mul,dot}_lt`.
 * `Cslib.FieldOps.pow`, `natCast`, `dot` with `RingLawful.toRing_pow`,
   `RingLawful.toRing_natCast`, `RingLawful.toRing_dot`.
-* `Cslib.FieldOps.kernelVec`, `length_kernelVec`, `mem_kernelVec_closed`,
-  `Lawful.map_toField_kernelVec`, `Lawful.mulVec_kernelVec`, `Lawful.toField_kernelVec_ne_zero`,
-  `Lawful.exists_ne_zero_kernelVec_of_lt`.
-* `Cslib.FieldOps.IsPolyTime.pow`, `.natCast`, `.dot`, `.kernelVec`.
+* `Cslib.FieldOps.kernelBasisWord`, `kernelVec`, `kernelVecAtWord`, `vecMulSolveWord`,
+  length/closure lemmas, `Lawful.map_toField_kernelVec`, `Lawful.mulVec_kernelVec`,
+  `Lawful.toField_kernelVec_ne_zero`, `Lawful.exists_ne_zero_kernelVec_of_lt`,
+  `Lawful.map_toField_kernelVecAtWord`, `Lawful.toField_getD_kernelVecAtWord`,
+  `Lawful.map_toField_vecMulSolveWord`, `Lawful.toField_getD_vecMulSolveWord`.
+* `Cslib.FieldOps.IsPolyTime.pow`, `.natCast`, `.dot`, `.kernelVec`, `.kernelVecAtWord`,
+  `.vecMulSolveWord`.
 
 ## References
 
@@ -49,6 +58,15 @@ toward executable polynomial-time Sudan and Guruswami–Sudan interpolation [Sud
 -/
 
 public section
+
+namespace Cslib
+
+/-- Binary-compatible framed encoding of a row-major list matrix (or party share vector) over
+`encα`. -/
+abbrev encWordMatrix {α : Type} (encα : α ↪ List Bool) : List (List α) ↪ List Bool :=
+  Turing.MultiTapeTM.encList (Turing.MultiTapeTM.encList encα)
+
+end Cslib
 
 namespace Cslib.FieldOps
 
@@ -142,17 +160,47 @@ mirroring `Cslib.LinearAlgebra.kernelStep`. -/
         (List.range ni.length).map fun col =>
           ops.sub (ni.getD col ops.zero) (ops.mul c (P.getD col ops.zero))
 
+/-- Full candidate kernel basis `N` computed over `ops` by folding `ops.kernelStep` over `rows`
+starting from the `cols × cols` identity matrix. -/
+@[expose] def kernelBasisWord [DecidableEq α] (ops : FieldOps α)
+    (cols : ℕ) (rows : List (List α)) : List (List α) :=
+  let init := (List.range cols).map fun i =>
+    (List.range cols).map fun j => if i = j then ops.one else ops.zero
+  rows.foldl (fun acc a => ops.kernelStep a acc) init
+
 /-- Straight-line Gaussian kernel vector extraction over `ops` for a matrix with `cols` columns
 and rows `rows`, mirroring `Cslib.LinearAlgebra.kernelVec`. -/
 @[expose] def kernelVec [DecidableEq α] (ops : FieldOps α)
     (cols : ℕ) (rows : List (List α)) : List α :=
-  let init := (List.range cols).map fun i =>
-    (List.range cols).map fun j => if i = j then ops.one else ops.zero
-  let N := rows.foldl (fun acc a => ops.kernelStep a acc) init
+  let N := ops.kernelBasisWord cols rows
   let z0 := ops.norm ops.zero
   ((List.range N.length).find? fun i =>
     (N.getD i []).any fun v => !decide (ops.norm v = z0)).elim
     (List.replicate cols ops.zero) fun i => N.getD i []
+
+/-- Straight-line extraction over `ops` of a kernel vector whose coordinate `j` is normalized to
+`1`, mirroring `Cslib.LinearAlgebra.kernelVecAt`. Returns the zero vector when no kernel vector
+has a nonzero `j`-th entry. -/
+@[expose] def kernelVecAtWord [DecidableEq α] (ops : FieldOps α)
+    (cols : ℕ) (rows : List (List α)) (j : ℕ) : List α :=
+  let basis := ops.kernelBasisWord cols rows
+  let z0 := ops.norm ops.zero
+  ((List.range basis.length).find? fun i =>
+    !decide (ops.norm ((basis.getD i []).getD j ops.zero) = z0)).elim
+    (List.replicate cols ops.zero)
+    fun i =>
+      let row := basis.getD i []
+      row.map (ops.mul (ops.inv (row.getD j ops.zero)))
+
+/-- Straight-line left linear solver `w ᵥ* M = b` over `ops`, mirroring
+`Cslib.LinearAlgebra.vecMulSolve`. Given `rows` representing `M : Fin rows.length → Fin cols → F`
+and target `b : List α`, returns a vector of length `rows.length`. -/
+@[expose] def vecMulSolveWord [DecidableEq α] (ops : FieldOps α)
+    (cols : ℕ) (rows : List (List α)) (b : List α) : List α :=
+  let augCols := (List.range cols).map fun l =>
+    b.getD l ops.zero :: rows.map fun row => row.getD l ops.zero
+  let sol := ops.kernelVecAtWord (rows.length + 1) augCols 0
+  (List.range rows.length).map fun k => ops.sub ops.zero (sol.getD (k + 1) ops.zero)
 
 private def MatrixInv (P : α → Prop) (cols : ℕ) (N : List (List α)) : Prop :=
   N.length = cols ∧ ∀ row ∈ N, row.length = cols ∧ ∀ v ∈ row, P v
@@ -183,12 +231,17 @@ private theorem matrixInv_kernelStep [DecidableEq α] (ops : FieldOps α) {P : �
       obtain ⟨_, _, rfl⟩ := List.mem_map.1 hv
       exact hsub _ _⟩
 
+private theorem matrixInv_kernelBasisWord [DecidableEq α] (ops : FieldOps α) {P : α → Prop}
+    (hzero : P ops.zero) (hone : P ops.one) (hsub : ∀ x y, P (ops.sub x y))
+    (cols : ℕ) (rows : List (List α)) : MatrixInv P cols (ops.kernelBasisWord cols rows) :=
+  rows.foldlRecOn (motive := MatrixInv P cols) _ (matrixInv_init ops hzero hone cols)
+    fun _ hN a _ => matrixInv_kernelStep ops hsub a hN
+
 private theorem kernelVec_inv [DecidableEq α] (ops : FieldOps α) {P : α → Prop}
     (hzero : P ops.zero) (hone : P ops.one) (hsub : ∀ x y, P (ops.sub x y))
     (cols : ℕ) (rows : List (List α)) :
     (ops.kernelVec cols rows).length = cols ∧ ∀ v ∈ ops.kernelVec cols rows, P v := by
-  have hinv := rows.foldlRecOn (motive := MatrixInv P cols) _ (matrixInv_init ops hzero hone cols)
-    fun _ hN a _ => matrixInv_kernelStep ops hsub a hN
+  have hinv := matrixInv_kernelBasisWord ops hzero hone hsub cols rows
   dsimp only [kernelVec]
   cases hfind : (List.range _).find? _ with
   | none => exact ⟨by simp, fun _ hv => (List.mem_replicate.1 hv).2 ▸ hzero⟩
@@ -209,7 +262,99 @@ theorem mem_kernelVec_closed [DecidableEq α] (ops : FieldOps α) {P : α → Pr
     (cols : ℕ) (rows : List (List α)) {v : α} (hv : v ∈ ops.kernelVec cols rows) : P v :=
   (kernelVec_inv ops hzero hone hsub cols rows).2 v hv
 
+/-- Every vector in `ops.kernelBasisWord cols rows` has length `cols`, as does the outer list. -/
+theorem length_kernelBasisWord [DecidableEq α] (ops : FieldOps α)
+    (cols : ℕ) (rows : List (List α)) :
+    (ops.kernelBasisWord cols rows).length = cols ∧
+      ∀ row ∈ ops.kernelBasisWord cols rows, row.length = cols :=
+  let h := matrixInv_kernelBasisWord ops (P := fun _ => True) trivial trivial (fun _ _ => trivial)
+    cols rows
+  ⟨h.1, fun r hr => (h.2 r hr).1⟩
+
+/-- `ops.kernelVecAtWord cols rows j` always has length `cols`. -/
+@[simp] theorem length_kernelVecAtWord [DecidableEq α] (ops : FieldOps α)
+    (cols : ℕ) (rows : List (List α)) (j : ℕ) :
+    (ops.kernelVecAtWord cols rows j).length = cols := by
+  have hlen := length_kernelBasisWord ops cols rows
+  dsimp only [kernelVecAtWord]
+  cases hfind : (List.range (ops.kernelBasisWord cols rows).length).find? _ with
+  | none => simp
+  | some i =>
+    have hi : i < (ops.kernelBasisWord cols rows).length :=
+      List.mem_range.1 (List.mem_of_find?_eq_some hfind)
+    simp only [Option.elim_some, List.length_map, List.getD_eq_getElem _ _ hi]
+    exact hlen.2 _ (List.getElem_mem hi)
+
+/-- Every entry of `ops.kernelVecAtWord cols rows j` satisfies any predicate closed under
+`ops.zero` and `ops.mul`. -/
+theorem mem_kernelVecAtWord_closed [DecidableEq α] (ops : FieldOps α) {P : α → Prop}
+    (h0 : P ops.zero) (hmul : ∀ x y, P (ops.mul x y))
+    (cols : ℕ) (rows : List (List α)) (j : ℕ) {v : α}
+    (hv : v ∈ ops.kernelVecAtWord cols rows j) : P v := by
+  dsimp only [kernelVecAtWord] at hv
+  cases hopt : (List.range (ops.kernelBasisWord cols rows).length).find? _ with
+  | none =>
+    rw [hopt, Option.elim_none] at hv
+    exact (List.mem_replicate.1 hv).2 ▸ h0
+  | some i =>
+    rw [hopt, Option.elim_some] at hv
+    rcases List.mem_map.1 hv with ⟨y, _, rfl⟩
+    exact hmul _ y
+
+/-- `ops.vecMulSolveWord cols rows b` always has length `rows.length`. -/
+@[simp] theorem length_vecMulSolveWord [DecidableEq α] (ops : FieldOps α)
+    (cols : ℕ) (rows : List (List α)) (b : List α) :
+    (ops.vecMulSolveWord cols rows b).length = rows.length := by
+  simp [vecMulSolveWord]
+
+/-- Every entry of `ops.vecMulSolveWord cols rows b` satisfies any predicate closed under
+`ops.sub`. -/
+theorem mem_vecMulSolveWord_closed [DecidableEq α] (ops : FieldOps α) {P : α → Prop}
+    (hsub : ∀ x y, P (ops.sub x y))
+    (cols : ℕ) (rows : List (List α)) (b : List α) {v : α}
+    (hv : v ∈ ops.vecMulSolveWord cols rows b) : P v := by
+  unfold vecMulSolveWord at hv
+  rcases List.mem_map.1 hv with ⟨_, _, rfl⟩
+  exact hsub _ _
+
 end Ops
+
+section ZModBinBounds
+
+/-- `(zmodBinOps q).zero < q` whenever `0 < q`. -/
+theorem zmodBinOps_zero_lt {q : ℕ} (hq : 0 < q) : (zmodBinOps q).zero < q :=
+  hq
+
+/-- `(zmodBinOps q).one < q` whenever `0 < q`. -/
+theorem zmodBinOps_one_lt {q : ℕ} (hq : 0 < q) : (zmodBinOps q).one < q := by
+  simpa [zmodBinOps, zmodOps, Nat.sub_add_cancel hq] using Nat.mod_lt 1 hq
+
+/-- `(zmodBinOps q).norm a < q` whenever `0 < q`. -/
+theorem zmodBinOps_norm_lt {q : ℕ} (hq : 0 < q) (a : ℕ) : (zmodBinOps q).norm a < q := by
+  simpa [zmodBinOps, zmodOps, Nat.sub_add_cancel hq] using Nat.mod_lt a hq
+
+/-- `(zmodBinOps q).add a b < q` whenever `0 < q`. -/
+theorem zmodBinOps_add_lt {q : ℕ} (hq : 0 < q) (a b : ℕ) : (zmodBinOps q).add a b < q := by
+  simpa [zmodBinOps, zmodOps, Nat.sub_add_cancel hq] using Nat.mod_lt _ hq
+
+/-- `(zmodBinOps q).sub a b < q` whenever `0 < q`. -/
+theorem zmodBinOps_sub_lt {q : ℕ} (hq : 0 < q) (a b : ℕ) : (zmodBinOps q).sub a b < q := by
+  simpa [zmodBinOps, zmodOps, Nat.sub_add_cancel hq] using Nat.mod_lt _ hq
+
+/-- `(zmodBinOps q).mul a b < q` whenever `0 < q`. -/
+theorem zmodBinOps_mul_lt {q : ℕ} (hq : 0 < q) (a b : ℕ) : (zmodBinOps q).mul a b < q := by
+  simpa [zmodBinOps, zmodOps, Nat.sub_add_cancel hq] using Nat.mod_lt _ hq
+
+/-- `(zmodBinOps q).dot u v < q` whenever `0 < q`. -/
+theorem zmodBinOps_dot_lt {q : ℕ} (hq : 0 < q) (u v : List ℕ) : (zmodBinOps q).dot u v < q := by
+  unfold dot
+  induction (List.range (min u.length v.length)) using List.reverseRecOn with
+  | nil => exact zmodBinOps_zero_lt hq
+  | append_singleton _ _ _ =>
+    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+    exact zmodBinOps_add_lt hq _ _
+
+end ZModBinBounds
 
 /-! ### Algebraic correctness of `pow`, `natCast`, `dot`, and `kernelVec` -/
 
@@ -368,6 +513,14 @@ private theorem any_ne_norm_zero_eq [DecidableEq α] [DecidableEq F]
     exact ⟨row[j.val], List.getElem_mem hjl, by
       simpa [h.norm_eq_iff, h.toRing_zero, List.getD_eq_getElem _ _ hjl ▸ hent j] using hj⟩
 
+private theorem representsMatrix_kernelBasisWord [DecidableEq α] [DecidableEq F]
+    (h : ops.Lawful toField q) (cols : ℕ) (rows : List (List α)) :
+    RepresentsMatrix ops toField (ops.kernelBasisWord cols rows)
+      (LinearAlgebra.kernelBasis (Matrix.of fun (i : Fin rows.length) (j : Fin cols) =>
+        toField (rows[i].getD j.val ops.zero))) := by
+  have := representsMatrix_foldl h cols rows rows.length le_rfl
+  rwa [List.take_length] at this
+
 /-- Exact entrywise agreement of `ops.kernelVec cols rows` (mapped via `toField`) with
 `Cslib.LinearAlgebra.kernelVec` on the decoded matrix. -/
 theorem map_toField_kernelVec [DecidableEq α] [DecidableEq F]
@@ -379,12 +532,9 @@ theorem map_toField_kernelVec [DecidableEq α] [DecidableEq F]
   set A : Matrix (Fin rows.length) (Fin cols) F :=
     Matrix.of fun i j => toField (rows[i].getD j.val ops.zero)
   dsimp only [kernelVec]
-  set N := rows.foldl (fun acc a => ops.kernelStep a acc)
-    ((List.range cols).map fun i =>
-      (List.range cols).map fun j => if i = j then ops.one else ops.zero)
-  have hN : RepresentsMatrix ops toField N (LinearAlgebra.kernelBasis A) := by
-    have := representsMatrix_foldl h cols rows rows.length le_rfl
-    rwa [List.take_length] at this
+  set N := ops.kernelBasisWord cols rows
+  have hN : RepresentsMatrix ops toField N (LinearAlgebra.kernelBasis A) :=
+    representsMatrix_kernelBasisWord h cols rows
   rw [hN.1]
   rcases find?_range_firstFlags
       (b := fun i => if LinearAlgebra.kernelBasis A i = 0 then (0 : F) else 1)
@@ -404,6 +554,122 @@ theorem map_toField_kernelVec [DecidableEq α] [DecidableEq F]
     have hcol' : col < (N.getD j₀.val []).length := by simpa using hcol
     rw [List.getElem_map, ← List.getD_eq_getElem _ ops.zero hcol',
       (hN.2 j₀).2 ⟨col, (hN.2 j₀).1 ▸ hcol'⟩, List.getElem_ofFn]
+
+/-- Exact entrywise agreement of `ops.kernelVecAtWord cols rows j.val` (mapped via `toField`) with
+`Cslib.LinearAlgebra.kernelVecAt` on the decoded matrix. -/
+theorem map_toField_kernelVecAtWord [DecidableEq α] [DecidableEq F]
+    (h : ops.Lawful toField q) (cols : ℕ) (rows : List (List α)) (j : Fin cols) :
+    (ops.kernelVecAtWord cols rows j.val).map toField =
+      List.ofFn (LinearAlgebra.kernelVecAt
+        (Matrix.of fun (i : Fin rows.length) (c : Fin cols) =>
+          toField (rows[i].getD c.val ops.zero)) j) := by
+  set A : Matrix (Fin rows.length) (Fin cols) F :=
+    Matrix.of fun i c => toField (rows[i].getD c.val ops.zero)
+  have hB := representsMatrix_kernelBasisWord h cols rows
+  dsimp only [kernelVecAtWord]
+  rw [hB.1]
+  rcases find?_range_firstFlags (b := fun i : Fin cols => LinearAlgebra.kernelBasis A i j)
+      (LinearAlgebra.kernelBasis A)
+      (p := fun i => !decide (ops.norm (((ops.kernelBasisWord cols rows).getD i []).getD
+        j.val ops.zero) = ops.norm ops.zero))
+      (fun i => by
+        rw [Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq,
+          h.norm_eq_iff, h.toRing_zero, (hB.2 i).2 j]) with
+    ⟨hfind, hpiv⟩ | ⟨i₀, hfind, hi₀_ne, hpiv⟩
+  · rw [hfind, Option.elim_none]
+    have hkv : LinearAlgebra.kernelVecAt A j = 0 := by
+      simp [LinearAlgebra.kernelVecAt, LinearAlgebra.kernelPivotAt, hpiv]
+    rw [hkv]
+    refine List.ext_getElem (by simp) fun col hcol _ => ?_
+    simp [h.toRing_zero]
+  · rw [hfind, Option.elim_some]
+    have hinv : toField (ops.inv (((ops.kernelBasisWord cols rows).getD i₀.val []).getD j.val
+        ops.zero)) = (LinearAlgebra.kernelBasis A i₀ j)⁻¹ := by
+      rw [h.toField_inv (((hB.2 i₀).2 j).symm ▸ hi₀_ne), (hB.2 i₀).2 j]
+    refine List.ext_getElem (by simp only [List.length_map, (hB.2 i₀).1, List.length_ofFn])
+      fun col hcol _ => ?_
+    have hcol' : col < ((ops.kernelBasisWord cols rows).getD i₀.val []).length := by
+      simpa using hcol
+    rw [List.getElem_map, List.getElem_map, ← List.getD_eq_getElem _ ops.zero hcol',
+      h.toRing_mul, hinv, (hB.2 i₀).2 ⟨col, (hB.2 i₀).1 ▸ hcol'⟩, List.getElem_ofFn]
+    dsimp only [LinearAlgebra.kernelVecAt]
+    rw [show LinearAlgebra.kernelPivotAt A j = LinearAlgebra.kernelBasis A i₀ from hpiv,
+      Pi.smul_apply, smul_eq_mul]
+
+/-- Entrywise decoded agreement between `ops.kernelVecAtWord cols rows j.val` and
+`Cslib.LinearAlgebra.kernelVecAt`. -/
+theorem toField_getD_kernelVecAtWord [DecidableEq α] [DecidableEq F]
+    (h : ops.Lawful toField q) (cols : ℕ) (rows : List (List α)) (j c : Fin cols) :
+    toField ((ops.kernelVecAtWord cols rows j.val).getD c.val ops.zero) =
+      LinearAlgebra.kernelVecAt
+        (Matrix.of fun (i : Fin rows.length) (col : Fin cols) =>
+          toField (rows[i].getD col.val ops.zero)) j c := by
+  have hc : c.val < (ops.kernelVecAtWord cols rows j.val).length := by simp
+  have hget := congrArg (fun l => l[c.val]?) (h.map_toField_kernelVecAtWord cols rows j)
+  rw [List.getD_eq_getElem _ _ hc]
+  simpa [List.getElem?_map, List.getElem?_eq_getElem hc, List.getElem?_ofFn, c.isLt] using hget
+
+/-- Exact entrywise agreement of `ops.vecMulSolveWord cols rows b` (mapped via `toField`) with
+`Cslib.LinearAlgebra.vecMulSolve` on the decoded matrix and target vector. -/
+theorem map_toField_vecMulSolveWord [DecidableEq α] [DecidableEq F]
+    (h : ops.Lawful toField q) (cols : ℕ) (rows : List (List α)) (b : List α) :
+    (ops.vecMulSolveWord cols rows b).map toField =
+      List.ofFn (LinearAlgebra.vecMulSolve
+        (Matrix.of fun (i : Fin rows.length) (c : Fin cols) =>
+          toField (rows[i].getD c.val ops.zero))
+        (fun c : Fin cols => toField (b.getD c.val ops.zero))) := by
+  let M : Matrix (Fin rows.length) (Fin cols) F :=
+    Matrix.of fun i c => toField (rows[i].getD c.val ops.zero)
+  let bF : Fin cols → F := fun c => toField (b.getD c.val ops.zero)
+  let augCols : List (List α) := (List.range cols).map fun l =>
+    b.getD l ops.zero :: rows.map fun row => row.getD l ops.zero
+  have haug_len : augCols.length = cols := by simp [augCols]
+  have haug_eq (l : Fin augCols.length) (k : Fin (rows.length + 1)) :
+      toField (augCols[l].getD k.val ops.zero) =
+        LinearAlgebra.vecMulSolveMatrix M bF (l.cast haug_len) k := by
+    simp only [augCols]
+    refine Fin.cases ?_ (fun r => ?_) k
+    · simp [LinearAlgebra.vecMulSolveMatrix, bF]
+    · simp [LinearAlgebra.vecMulSolveMatrix, M, r.isLt]
+  have hker := h.map_toField_kernelVecAtWord (rows.length + 1) augCols 0
+  have h0 : ((0 : Fin (rows.length + 1)) : ℕ) = 0 := rfl
+  rw [h0] at hker
+  refine List.ext_getElem (by simp) fun k hk _ => ?_
+  have hk' : k < rows.length := by simpa using hk
+  have hsol_len : k + 1 < (ops.kernelVecAtWord (rows.length + 1) augCols 0).length := by simp [hk']
+  have hsol := congrArg (fun xs => xs[k + 1]?) hker
+  rw [List.getElem?_map, List.getElem?_eq_getElem hsol_len, Option.map_some, List.getElem?_ofFn,
+    dite_eq_left (Nat.succ_lt_succ hk')] at hsol
+  have hmat :
+      LinearAlgebra.kernelVecAt
+          (Matrix.of fun (l : Fin augCols.length) (c : Fin (rows.length + 1)) =>
+            toField (augCols[l].getD c.val ops.zero))
+          0 ⟨k + 1, Nat.succ_lt_succ hk'⟩ =
+        LinearAlgebra.kernelVecAt (LinearAlgebra.vecMulSolveMatrix M bF) 0
+          (Fin.succ ⟨k, hk'⟩) :=
+    LinearAlgebra.kernelVecAt_reindex haug_len rfl
+      (Matrix.of fun (l : Fin augCols.length) (c : Fin (rows.length + 1)) =>
+        toField (augCols[l].getD c.val ops.zero))
+      (LinearAlgebra.vecMulSolveMatrix M bF) 0 0 rfl haug_eq ⟨k + 1, Nat.succ_lt_succ hk'⟩
+  dsimp only [vecMulSolveWord] at hk ⊢
+  rw [List.getElem_map, List.getElem_map, List.getElem_range, h.toRing_sub, h.toRing_zero,
+    zero_sub, List.getD_eq_getElem _ _ hsol_len, Option.some.inj hsol, hmat, List.getElem_ofFn]
+  rfl
+
+/-- Entrywise decoded agreement between `ops.vecMulSolveWord cols rows b` and
+`Cslib.LinearAlgebra.vecMulSolve`. -/
+theorem toField_getD_vecMulSolveWord [DecidableEq α] [DecidableEq F]
+    (h : ops.Lawful toField q) (cols : ℕ) (rows : List (List α)) (b : List α)
+    (k : Fin rows.length) :
+    toField ((ops.vecMulSolveWord cols rows b).getD k.val ops.zero) =
+      LinearAlgebra.vecMulSolve
+        (Matrix.of fun (i : Fin rows.length) (c : Fin cols) =>
+          toField (rows[i].getD c.val ops.zero))
+        (fun c : Fin cols => toField (b.getD c.val ops.zero)) k := by
+  have hk : k.val < (ops.vecMulSolveWord cols rows b).length := by simp
+  have hget := congrArg (fun l => l[k.val]?) (h.map_toField_vecMulSolveWord cols rows b)
+  rw [List.getD_eq_getElem _ _ hk]
+  simpa [List.getElem?_map, List.getElem?_eq_getElem hk, List.getElem?_ofFn, k.isLt] using hget
 
 private theorem toField_getD_kernelVec_eq [DecidableEq α] [DecidableEq F]
     (h : ops.Lawful toField q) (cols : ℕ) (rows : List (List α)) :
@@ -521,13 +787,12 @@ private theorem kernelStep [DecidableEq α] (h : IsPolyTime ops encπ encα) {s 
 
 attribute [local fun_prop] kernelStep
 
-/-- Compositional polynomial-time certificate for `FieldOps.kernelVec`. -/
-theorem kernelVec [DecidableEq α] (h : IsPolyTime ops encπ encα) {s : γ → π} {cols : γ → ℕ}
-    {rows : γ → List (List α)} (hs : ComputableInPolyTime s encIn encπ)
-    (hcols : ComputableInPolyTime cols encIn encUnary)
+private theorem kernelBasisWord_pt [DecidableEq α] (h : IsPolyTime ops encπ encα)
+    {s : γ → π} {cols : γ → ℕ} {rows : γ → List (List α)}
+    (hs : ComputableInPolyTime s encIn encπ) (hcols : ComputableInPolyTime cols encIn encUnary)
     (hrows : ComputableInPolyTime rows encIn (encList (encList encα))) :
-    ComputableInPolyTime (fun x => (ops (s x)).kernelVec (cols x) (rows x))
-      encIn (encList encα) := by
+    ComputableInPolyTime (fun x => (ops (s x)).kernelBasisWord (cols x) (rows x))
+      encIn (encList (encList encα)) := by
   obtain ⟨B, hB, _, _, hsub_le, _⟩ := h.elemBound
   let B' (x : γ) := B (s x) + (encα (ops (s x)).zero).length + (encα (ops (s x)).one).length
   have hB' : PolyBounded (fun x => (encIn x).length) B' :=
@@ -550,11 +815,70 @@ theorem kernelVec [DecidableEq α] (h : IsPolyTime ops encπ encα) {s : γ → 
       (length_encList_le (encList encα) N (b := cols x * (2 * B' x + 1)) fun row hrow =>
         (length_encList_le encα row (hN.2 row hrow).2).trans (by rw [(hN.2 row hrow).1])).trans
         (by simp [hN.1]))).1
+  simpa [FieldOps.kernelBasisWord] using hfold
+
+attribute [local fun_prop] kernelBasisWord_pt
+
+/-- Compositional polynomial-time certificate for `FieldOps.kernelVec`. -/
+theorem kernelVec [DecidableEq α] (h : IsPolyTime ops encπ encα) {s : γ → π} {cols : γ → ℕ}
+    {rows : γ → List (List α)} (hs : ComputableInPolyTime s encIn encπ)
+    (hcols : ComputableInPolyTime cols encIn encUnary)
+    (hrows : ComputableInPolyTime rows encIn (encWordMatrix encα)) :
+    ComputableInPolyTime (fun x => (ops (s x)).kernelVec (cols x) (rows x))
+      encIn (encList encα) := by
+  dsimp only [encWordMatrix] at hrows
+  have hbasis := kernelBasisWord_pt h hs hcols hrows
   unfold FieldOps.kernelVec
-  exact optionElimWithInput (findWithInput (range.comp hfold.length_list')
+  exact optionElimWithInput (findWithInput (range.comp hbasis.length_list')
     (anyWithInput (by polytime)
       (decide_ne_norm_zero h (hs.comp ((fst encIn encUnary).comp (fst _ _))) (snd _ _))))
     (replicate hcols (h.zero hs)) (by polytime)
+
+/-- Compositional polynomial-time certificate for `FieldOps.kernelVecAtWord`. -/
+@[fun_prop]
+theorem kernelVecAtWord [DecidableEq α] (h : IsPolyTime ops encπ encα)
+    {s : γ → π} {cols j : γ → ℕ} {rows : γ → List (List α)}
+    (hs : ComputableInPolyTime s encIn encπ)
+    (hcols : ComputableInPolyTime cols encIn encUnary)
+    (hrows : ComputableInPolyTime rows encIn (encWordMatrix encα))
+    (hj : ComputableInPolyTime j encIn encUnary) :
+    ComputableInPolyTime (fun x => (ops (s x)).kernelVecAtWord (cols x) (rows x) (j x))
+      encIn (encList encα) := by
+  dsimp only [encWordMatrix] at hrows
+  have hbasis := kernelBasisWord_pt h hs hcols hrows
+  have hpred : ComputableInPolyTime (fun p : γ × ℕ =>
+      !decide ((ops (s p.1)).norm
+        ((((ops (s p.1)).kernelBasisWord (cols p.1) (rows p.1)).getD p.2 []).getD (j p.1)
+          (ops (s p.1)).zero) = (ops (s p.1)).norm (ops (s p.1)).zero))
+      (encProd encIn encUnary) encBool :=
+    decide_ne_norm_zero h (hs.comp (fst encIn encUnary)) (by polytime)
+  unfold FieldOps.kernelVecAtWord
+  exact optionElimWithInput (findWithInput (range.comp hbasis.length_list') hpred)
+    (replicate hcols (h.zero hs)) (by polytime)
+
+/-- Compositional polynomial-time certificate for `FieldOps.vecMulSolveWord`. -/
+@[fun_prop]
+theorem vecMulSolveWord [DecidableEq α] (h : IsPolyTime ops encπ encα)
+    {s : γ → π} {cols : γ → ℕ} {rows : γ → List (List α)} {b : γ → List α}
+    (hs : ComputableInPolyTime s encIn encπ)
+    (hcols : ComputableInPolyTime cols encIn encUnary)
+    (hrows : ComputableInPolyTime rows encIn (encWordMatrix encα))
+    (hb : ComputableInPolyTime b encIn (encList encα)) :
+    ComputableInPolyTime (fun x => (ops (s x)).vecMulSolveWord (cols x) (rows x) (b x))
+      encIn (encList encα) := by
+  dsimp only [encWordMatrix] at hrows
+  have haug : ComputableInPolyTime (fun x => (List.range (cols x)).map fun l =>
+      (b x).getD l (ops (s x)).zero :: (rows x).map fun row => row.getD l (ops (s x)).zero)
+      encIn (encList (encList encα)) := by
+    realize_ppt
+  have hsol : ComputableInPolyTime (fun x => (ops (s x)).kernelVecAtWord ((rows x).length + 1)
+      ((List.range (cols x)).map fun l =>
+        (b x).getD l (ops (s x)).zero :: (rows x).map fun row => row.getD l (ops (s x)).zero) 0)
+      encIn (encList encα) :=
+    h.kernelVecAtWord hs (unary_add.comp (hrows.length_list'.prod (const 1))) haug (const 0)
+  unfold FieldOps.vecMulSolveWord
+  dsimp only
+  realize_ppt
 
 end IsPolyTime
 
@@ -565,7 +889,7 @@ private example :
     (zmodBinOps 7).kernelVec 3 [[8, 9, 10], [7, 8, 9]] = [1, 5, 1] ∧
     (zmodBinOps 7).kernelVec 2 [[1, 0], [0, 1]] = [0, 0] ∧
     (zmodBinOps 7).kernelVec 2 [[1, 2], [2, 4]] = [5, 1] := by
-  unfold kernelVec kernelStep zmodBinOps zmodOps BinaryGcd.modInv
+  unfold kernelVec kernelBasisWord kernelStep zmodBinOps zmodOps BinaryGcd.modInv
   decide
 
 private example :
