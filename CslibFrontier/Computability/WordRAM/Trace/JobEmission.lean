@@ -8,13 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
+public import CslibFrontier.Computability.WordRAM.Randomized.Structured
 
 /-!
-# Deterministic public job output inside a native path
+# Public job output and randomized native prefixes
 
 A prefix certificate records the exact ticks, final public data and emitted commands.
 Its continuation can contain further public choices or rejection. The certificate
 preserves the distribution of the continuation and prepends the recorded commands.
+
+A randomized prefix of native instructions emits no commands. Its running time
+can vary with its choices. The continuation gets exactly the remaining clock.
+
+## Main results
+
+* `Emission.nativeJobs_eq` prepends a deterministic segment’s commands.
+* `nativeJobs_assemble_prefix` factors a randomized native block out of a job program.
 
 ## References
 
@@ -151,5 +160,131 @@ theorem Emission.nativeJobs_eq_of_nil {s v : State r} {n : ℕ}
   rw [h.nativeJobs_eq]
   change Option.map id <$> _ = _
   simp
+
+/-! ## Native randomized blocks -/
+
+private inductive JobConfig (r : ℕ)
+  | failed
+  | live (config : RandCfg r) (commands : List Command)
+
+private def jobStep {B : Basis} {r : ℕ} (w : ℕ) (p : List (Instruction B r)) :
+    JobConfig r → ProbComp (JobConfig r)
+  | .failed => pure .failed
+  | .live c prev =>
+    match emitAt p (view c) with
+    | none => pure .failed
+    | some now => (fun d => JobConfig.live d (prev ++ now)) <$> stepRand w (erase p) c
+
+private theorem jobStep_native {B : Basis} {r w pc : ℕ}
+    {p : List (Instruction B r)} {i : Instr B r} (x : Data r)
+    (hi : p[pc]? = some (.native i)) :
+    jobStep w p (.live (.running ⟨pc, x⟩) []) =
+      (fun d => JobConfig.live d []) <$> stepRand w (erase p) (.running ⟨pc, x⟩) := by
+  simp only [jobStep, view, emitAt, emit, hi, List.nil_append]
+
+private abbrev jobRandMachine (w : ℕ) (B : Basis) (r : ℕ) :
+    Cslib.Program.RandomizedFlatMachine (evalGenericOp w) (machine w B r) where
+  Config := JobConfig r
+  running pc x := (.live (.running ⟨pc, x⟩) [])
+  step := jobStep w
+  step_op := by
+    intro p pc op x m hp h
+    rw [jobStep_native x hp]
+    rcases op with op | ⟨dst, src⟩
+    · obtain ⟨y, he, rfl⟩ := evalGenericOp_inl_eq_some_iff.mp h
+      rw [stepRand_op (s := ⟨pc, x⟩) (o := op) (by simp [getElem?_erase, hp, machine,
+        flatMachine]) he, map_pure, map_pure]
+    · obtain ⟨hfit, rfl⟩ := evalGenericOp_inr_eq_some_iff.mp h
+      rw [stepRand_rand_of_fits (s := ⟨pc, x⟩) (dst := dst) (src := src)
+        (by simp [getElem?_erase, hp, machine, flatMachine]) hfit, Functor.map_map]
+      rfl
+  step_goto := by
+    intro p pc label x hp
+    rw [jobStep_native x hp, stepRand_jump (s := ⟨pc, x⟩) (t := label)
+      (by simp [getElem?_erase, hp, machine])]
+    simp only [map_pure]
+  step_jumpIf_pos := by
+    intro p pc label t x hp h
+    change t.Holds x at h
+    rw [jobStep_native x hp, stepRand_branch (c := t) (s := ⟨pc, x⟩) (t := label)
+      (by simp [getElem?_erase, hp, machine])]
+    simp only [h, ↓reduceIte, map_pure]
+  step_jumpIf_neg := by
+    intro p pc label t x hp h
+    change ¬t.Holds x at h
+    rw [jobStep_native x hp, stepRand_branch (c := t) (s := ⟨pc, x⟩) (t := label)
+      (by simp [getElem?_erase, hp, machine])]
+    simp only [h, ↓reduceIte, map_pure]
+
+private def jobFinish {r : ℕ} : JobConfig r → Option (JobPath r)
+  | .failed => none
+  | .live c es => some ⟨view c, es⟩
+
+private theorem jobRun_failed (t : ℕ) :
+    (jobRandMachine w B r).run p t .failed = pure .failed := by
+  induction t with
+  | zero => exact Cslib.Program.RandomizedFlatMachine.run_zero ..
+  | succ t ih =>
+    rw [Cslib.Program.RandomizedFlatMachine.run_succ]
+    change (pure JobConfig.failed >>= _) = _
+    rwa [pure_bind]
+
+private theorem jobRun_finish {B : Basis} {r : ℕ} (w : ℕ) (p : List (Instruction B r))
+    (t : ℕ) (c : RandCfg r) (before : List Command) :
+    jobFinish <$> (jobRandMachine w B r).run p t (.live c before) =
+      (Option.map (prepend before)) <$> nativeJobs w p t c := by
+  induction t generalizing c before with
+  | zero =>
+    simp only [Cslib.Program.RandomizedFlatMachine.run_zero, nativeJobs, map_pure, jobFinish,
+      Option.map_some, prepend, List.append_nil]
+  | succ t ih =>
+    rw [Cslib.Program.RandomizedFlatMachine.run_succ, nativeJobs]
+    change jobFinish <$> (jobStep w p (.live c before) >>= _) = _
+    unfold jobStep
+    cases he : emitAt p (view c) with
+    | none => simp only [he, pure_bind, jobRun_failed, jobFinish, Option.map_none, map_pure]
+    | some now =>
+      simp only [he, ← bind_pure_comp, bind_assoc, pure_bind]
+      apply congrArg (fun f => stepRand w (erase p) c >>= f)
+      funext d
+      rw [bind_pure_comp, ih]
+      simp only [← bind_pure_comp, Option.map_map]
+      have heq : @prepend r (before ++ now) = prepend before ∘ prepend now := by
+        funext z
+        cases z
+        simp only [prepend, Function.comp_apply, List.append_assoc]
+      rw [heq]
+
+private theorem nativeJobs_via_run {B : Basis} {r : ℕ} (w : ℕ)
+    (p : List (Instruction B r)) (t : ℕ) (c : RandCfg r) :
+    nativeJobs w p t c = jobFinish <$> (jobRandMachine w B r).run p t (.live c []) := by
+  rw [jobRun_finish]
+  change _ = Option.map id <$> _
+  simp
+
+/-- A literal native prefix executes with its exact structured time on every path.
+The job-bearing suffix starts in the resulting physical data, and only the suffix
+emits private job commands. The remaining clock is charged per prefix path. -/
+theorem nativeJobs_assemble_prefix {B : Basis} {r w pc T : ℕ} {c : Code B r}
+    {x : Data r} {m : ProbComp (Data r × ℕ)} {p : List (Instruction B r)}
+    (h : ExecRand w c x m)
+    (hp : Cslib.Program.Contains p pc ((c.assemble pc).map Instruction.native))
+    (hT : ∀ z ∈ m.support, z.2 ≤ T) :
+    nativeJobs w p T (.running ⟨pc, x⟩) = (do
+      let z ← m
+      nativeJobs w p (T - z.2) (.running ⟨pc + c.size, z.1⟩)) := by
+  have hasm : Cslib.Program.Contains p pc
+      (Cslib.Program.Code.assemble (machine w B r) c pc) := by
+    rwa [assemble_machine]
+  have he := Cslib.Program.ExecRand.runRand_assemble (jobRandMachine w B r) h hasm hT
+  rw [nativeJobs_via_run]
+  change jobFinish <$> (jobRandMachine w B r).run p T
+    ((jobRandMachine w B r).running pc x) = _
+  rw [he]
+  simp only [← bind_pure_comp, bind_assoc]
+  apply congrArg (fun f => m >>= f)
+  funext z
+  rw [bind_pure_comp]
+  exact (nativeJobs_via_run w p _ _).symm
 
 end Cslib.WordRAM.RegisterTrace.Jobs
