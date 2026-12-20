@@ -16,10 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -79,16 +76,6 @@ open Turing.MultiTapeTM.ComputableInPolyTime
 /-- Shared linear-times-polynomial envelope for every non-MatMul stage of `fastEval`. -/
 abbrev fastBox (d : ℕ) (x : SymAndThrInstance) : ℕ :=
   linearPolyBox (encSymAndThrInstance x).length (fastLen x) (fastWidth x) d
-
-private theorem ltfBits_le_encIntLTFCode (L : IntLTFCode) :
-    ltfBits L ≤ (encIntLTFCode L).length := by
-  have ht : L.threshold.natAbs.size + 1 ≤ (encIntLTFCode L).length := by
-    rw [← length_encIntBin]; exact encIntLTFCode_threshold_length_le L
-  have hw : listMax (fun w : ℤ => w.natAbs.size + 1) L.weights ≤ (encIntLTFCode L).length :=
-    listMax_le fun w hw => by
-      rw [← length_encIntBin]
-      exact (length_le_encList_of_mem encIntBin hw).trans (encIntLTFCode_weights_length_le L)
-  exact max_le ht hw
 
 private theorem gate_K_W_le_maxGateEnc (x : SymAndThrInstance) :
     x.maxFanIn ≤ maxGateEnc x ∧ x.maxWeightBits ≤ maxGateEnc x := by
@@ -424,27 +411,14 @@ private theorem box_natToUnary :
 
 /-! #### 4.3 Polynomial-time leaf helpers -/
 
-private theorem polyTime_ltfBits : ComputableInPolyTime ltfBits encIntLTFCode encUnary := by
-  have ht : ComputableInPolyTime (fun L : IntLTFCode => L.threshold.natAbs.size + 1)
-      encIntLTFCode encUnary := by polytime
-  have hmap : ComputableInPolyTime (fun w : ℤ => w.natAbs.size + 1) encIntBin encUnary := by
-    polytime
-  have hw : ComputableInPolyTime (fun L : IntLTFCode =>
-      listMax (fun w : ℤ => w.natAbs.size + 1) L.weights) encIntLTFCode encUnary :=
-    ((unary_foldl_max 0).comp
-      ((map hmap).comp (encIntLTFCode_weights_polyTime id'))).of_enc_eq fun L =>
-        congrArg encUnary (by simp only [Function.comp_apply, List.foldl_map, foldl_max_eq_listMax,
-          Nat.zero_max])
-  exact unary_max' ht hw
-
 private theorem polyTime_scanMetaStep :
     ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode => scanMetaStep q.1 q.2)
       (encProd encScanMeta (encList encIntLTFCode)) encScanMeta := by
   have hW_g : ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode => listMax ltfBits q.2)
       (encProd encScanMeta (encList encIntLTFCode)) encUnary :=
-    ((unary_foldl_max 0).comp ((map polyTime_ltfBits).comp (snd _ _))).of_enc_eq fun q =>
-      congrArg encUnary (by simp only [Function.comp_apply, List.foldl_map, foldl_max_eq_listMax,
-        Nat.zero_max])
+    ((unary_foldl_max 0).comp ((map computableInPolyTime_ltfBits).comp (snd _ _))).of_enc_eq
+      fun q => congrArg encUnary (by simp only [Function.comp_apply, List.foldl_map,
+        foldl_max_eq_listMax, Nat.zero_max])
   have hall : ComputableInPolyTime (fun q : ScanMeta × List IntLTFCode =>
       q.2.all fun L => decide (L.weights.length ≤ q.1.n))
       (encProd encScanMeta (encList encIntLTFCode)) encBool :=

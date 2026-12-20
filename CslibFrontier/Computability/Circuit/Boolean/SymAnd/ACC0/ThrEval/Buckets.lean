@@ -327,10 +327,6 @@ theorem evalBits_keyBits_append {S bT t : ℕ} (ht : t < 2 ^ bT) (u : ℤ) :
 
 /-! #### Scalar metadata scan (`scanMeta`), regime test (`inFastRegime`), and `EvalParams` -/
 
-/-- Bit-width (`natAbs.size + 1`) of a single `IntLTFCode`. -/
-@[expose] def ltfBits (L : IntLTFCode) : ℕ :=
-  max (L.threshold.natAbs.size + 1) (listMax (fun w : ℤ => w.natAbs.size + 1) L.weights)
-
 /-- Scalar metadata scanned from `x.gates` in one streaming pass. -/
 structure ScanMeta where
   /-- Number of Boolean inputs copied from the instance. -/
