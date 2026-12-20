@@ -110,14 +110,16 @@ private theorem monotone_dual {f : (ι → Bool) → Bool} (hf : Monotone f) :
     Monotone fun x : ι → Bool => !f fun j => !x j :=
   fun _ _ hxy => compl_le_compl (hf fun j => compl_le_compl (hxy j))
 
-omit [Fintype ι] in
-/-- Bribing `J` to vote `false` in the dual is bribing `J` to vote `true` in `f`. -/
-private theorem dual_piecewise_false (f : (ι → Bool) → Bool) (J : Finset ι) (x : ι → Bool) :
-    (!f fun j => !(J.piecewise (fun _ => false) x) j) =
-      !f (J.piecewise (fun _ => true) fun j => !x j) := by
-  congr 2
-  funext j
-  by_cases hj : j ∈ J <;> simp [piecewise, hj]
+/-- Bribing `J` to vote `false` in the dual has the opposite mean of bribing `J` to vote `true` in
+`f`. -/
+private theorem expect_dual_piecewise_false (f : (ι → Bool) → Bool) (J : Finset ι) :
+    𝔼 x, signVal (!f fun j => !(J.piecewise (fun _ => false) x) j) =
+      -𝔼 x, signVal (f (J.piecewise (fun _ => true) x)) := by
+  have h (x : ι → Bool) : (fun j => !(J.piecewise (fun _ => false) x) j) =
+      J.piecewise (fun _ => true) fun j => !x j :=
+    funext fun j => by by_cases hj : j ∈ J <;> simp [piecewise, hj]
+  simp only [h, signVal_not, expect_neg_distrib,
+    Fintype.expect_comp_not (fun x => signVal (f (J.piecewise (fun _ => true) x)))]
 
 /-- **One bribe**, from the proof of [O'Donnell, Proposition 9.27][ODonnell2014]: for monotone `f`
 on `n` voters and any bribed set `J`, writing `m(J)` for the mean of `f` read as signs after `J`
@@ -136,17 +138,40 @@ theorem exists_add_le_expect_signVal_piecewise_insert [Nonempty ι] {f : (ι →
   obtain ⟨i, hi⟩ := exists_expect_sub_expect_sq_mul_log_card_div_le_influence g
   rw [expect_sub_expect_sq_signVal] at hi
   have hpw (x : ι → Bool) : (insert i J).piecewise (fun _ => false) x =
-      J.piecewise (fun _ => false) (Function.update x i false) := by
-    funext j
-    by_cases hji : j = i
-    · subst hji
-      simp [piecewise]
-    · by_cases hj : j ∈ J <;> simp [piecewise, hj, hji]
+      J.piecewise (fun _ => false) (Function.update x i false) :=
+    funext fun j => by by_cases hji : j = i <;> by_cases hj : j ∈ J <;> simp [piecewise, hji, hj]
   refine ⟨i, ?_⟩
   simp only [hpw]
   rw [expect_update_false (fun x => signVal (g x)) i,
     ← influence_eq_fourierCoeff_singleton_of_monotone hg]
   linarith
+
+/-- Iterating single bribes `k` times maintains any scalar invariant `P k m` on the bribed mean `m`
+that either stays true without bribing or advances whenever `m` increases by at least
+`(1 - m²) log n / (4 n)`. -/
+private theorem exists_card_le_of_bribe_step {f : (ι → Bool) → Bool} (hf : Monotone f)
+    (hn : 2 ≤ Fintype.card ι) {P : ℕ → ℝ → Prop}
+    (h0 : -1 ≤ 𝔼 x, signVal (f x) → 𝔼 x, signVal (f x) ≤ 1 → P 0 (𝔼 x, signVal (f x)))
+    (hstep : ∀ k m, -1 ≤ m → m ≤ 1 → P k m →
+      (∀ m', m + (1 - m ^ 2) * (log (Fintype.card ι) / (4 * Fintype.card ι)) ≤ m' →
+        P (k + 1) m') ∨ P (k + 1) m) (k : ℕ) :
+    ∃ J : Finset ι, #J ≤ k ∧ 𝔼 x, signVal (f (J.piecewise (fun _ => false) x)) ≤ 1 ∧
+      P k (𝔼 x, signVal (f (J.piecewise (fun _ => false) x))) := by
+  have : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
+  have hbound (J : Finset ι) : -1 ≤ 𝔼 x, signVal (f (J.piecewise (fun _ => false) x)) ∧
+      𝔼 x, signVal (f (J.piecewise (fun _ => false) x)) ≤ 1 :=
+    abs_le.1 (by simpa using abs_fourierCoeff_signVal_le_one _ ∅)
+  induction k with
+  | zero =>
+    have hm0 : -1 ≤ 𝔼 x, signVal (f x) ∧ 𝔼 x, signVal (f x) ≤ 1 := by simpa using hbound ∅
+    exact ⟨∅, by simp, by simpa using hm0.2, by simpa using h0 hm0.1 hm0.2⟩
+  | succ k ih =>
+    obtain ⟨J, hJ, hm2, hP⟩ := ih
+    rcases hstep k _ (hbound J).1 hm2 hP with h | h
+    · obtain ⟨i, hi⟩ := exists_add_le_expect_signVal_piecewise_insert hf J
+      exact ⟨insert i J, (card_insert_le i J).trans (by omega), (hbound _).2,
+        h _ (by simpa [mul_div_assoc] using hi)⟩
+    · exact ⟨J, hJ.trans k.le_succ, hm2, h⟩
 
 /-- **Bribing a monotone election** [O'Donnell, Proposition 9.27][ODonnell2014]: let `f` be
 monotone on `n ≥ 2` voters, read as signs, with mean `𝔼 f ≥ -a` for some `0 ≤ a < 1`. Then some
@@ -159,40 +184,30 @@ theorem exists_card_le_and_le_expect_signVal_piecewise_false {f : (ι → Bool) 
     (hμ : -a ≤ 𝔼 x, signVal (f x)) :
     ∃ J : Finset ι, (#J : ℝ) ≤ 8 * a * Fintype.card ι / ((1 - a ^ 2) * log (Fintype.card ι)) + 1 ∧
       a ≤ 𝔼 x, signVal (f (J.piecewise (fun _ => false) x)) := by
-  have : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
   set n : ℝ := (Fintype.card ι : ℝ)
   have hlog : 0 < log n := log_pos (Nat.one_lt_cast.2 hn)
   have ha2 : 0 < 1 - a ^ 2 := by nlinarith
-  set c := (1 - a ^ 2) * log n / (4 * n)
+  set c := (1 - a ^ 2) * (log n / (4 * n))
   have hc : 0 < c := by positivity
-  set m : Finset ι → ℝ := fun J => 𝔼 x, signVal (f (J.piecewise (fun _ => false) x))
-  have hstep (k : ℕ) : ∃ J : Finset ι, #J ≤ k ∧ (a ≤ m J ∨ -a + k * c ≤ m J) := by
-    induction k with
-    | zero => exact ⟨∅, by simp, Or.inr (by simpa [m] using hμ)⟩
-    | succ k ih =>
-      obtain ⟨J, hJ, hJm⟩ := ih
-      by_cases haJ : a ≤ m J
-      · exact ⟨J, hJ.trans k.le_succ, Or.inl haJ⟩
-      have hlow : -a + k * c ≤ m J := hJm.resolve_left haJ
-      replace haJ := not_le.1 haJ
-      obtain ⟨i, hi⟩ := exists_add_le_expect_signVal_piecewise_insert hf J
-      have hci : c ≤ (1 - m J ^ 2) * log n / (4 * n) := by
-        have hmsq : m J ^ 2 ≤ a ^ 2 := by nlinarith [show (0 : ℝ) ≤ k * c by positivity]
-        simp only [c]
-        gcongr
-      refine ⟨insert i J, (card_insert_le i J).trans (by omega), Or.inr ?_⟩
-      cast_linarith
-  obtain ⟨J, hJ, hJm⟩ := hstep ⌈2 * a / c⌉₊
-  have hk : 2 * a ≤ ⌈2 * a / c⌉₊ * c := by
-    rw [← div_le_iff₀ hc]
-    exact Nat.le_ceil _
+  obtain ⟨J, hJ, -, hJm⟩ := exists_card_le_of_bribe_step hf hn
+    (P := fun k m => a ≤ m ∨ -a + k * c ≤ m)
+    (fun _ _ => Or.inr (by simpa using hμ)) (fun k m _ _ hP => by
+      by_cases haJ : a ≤ m
+      · exact Or.inr (Or.inl haJ)
+      refine Or.inl fun m' hm' => Or.inr ?_
+      have hlow := hP.resolve_left haJ
+      have hmsq : m ^ 2 ≤ a ^ 2 := by nlinarith [show (0 : ℝ) ≤ k * c by positivity]
+      have hci : c ≤ (1 - m ^ 2) * (log n / (4 * n)) :=
+        show (1 - a ^ 2) * (log n / (4 * n)) ≤ _ by gcongr
+      cast_linarith) ⌈2 * a / c⌉₊
+  have hk : 2 * a ≤ ⌈2 * a / c⌉₊ * c := (div_le_iff₀ hc).1 (Nat.le_ceil _)
   refine ⟨J, ?_, hJm.elim id fun h => by linarith⟩
-  calc (#J : ℝ) ≤ ⌈2 * a / c⌉₊ := by exact_mod_cast hJ
-    _ ≤ 2 * a / c + 1 := (Nat.ceil_lt_add_one (by positivity)).le
-    _ = _ := by
-        simp only [c]
-        field_simp
-        ring
+  have hceil : (#J : ℝ) ≤ 2 * a / c + 1 :=
+    (Nat.cast_le.2 hJ).trans (Nat.ceil_lt_add_one (by positivity)).le
+  exact hceil.trans_eq (by
+    simp only [c]
+    field_simp
+    ring)
 
 /-- **Bribing a monotone election the other way** [O'Donnell, Proposition 9.27][ODonnell2014]: if
 `f` is monotone on `n ≥ 2` voters with mean `𝔼 f ≤ a` for some `0 ≤ a < 1`, then some set `J` of at
@@ -206,96 +221,7 @@ theorem exists_card_le_and_expect_signVal_piecewise_true_le {f : (ι → Bool) �
       𝔼 x, signVal (f (J.piecewise (fun _ => true) x)) ≤ -a := by
   obtain ⟨J, hJ, hJm⟩ := exists_card_le_and_le_expect_signVal_piecewise_false (monotone_dual hf)
     hn ha0 ha1 (by simpa [Fintype.expect_comp_not (fun x => signVal (f x))] using neg_le_neg hμ)
-  refine ⟨J, hJ, ?_⟩
-  simp only [dual_piecewise_false, signVal_not, expect_neg_distrib,
-    Fintype.expect_comp_not (fun x => signVal (f (J.piecewise (fun _ => true) x)))] at hJm
-  linarith
-
-omit [Fintype ι] in
-/-- The first phase of the proof of [O'Donnell, Exercise 9.27(a)][ODonnell2014]: if every
-bribe can raise a mean `m ≥ -1` to at least `m + (1 - m²) c`, then while `m < 0` each bribe
-multiplies `1 + m` by at least `1 + c`, so from `1 + m ≥ δ / 2` at most `2 log (2 / δ) / c + 1`
-bribes make `m ≥ 0`. -/
-private theorem exists_card_le_and_nonneg_of_step {m : Finset ι → ℝ} {c δ : ℝ} (hc : 0 < c)
-    (hc1 : c ≤ 1) (hm : ∀ J, -1 ≤ m J)
-    (hstep : ∀ J, ∃ i, m J + (1 - m J ^ 2) * c ≤ m (insert i J)) (hδ : 0 < δ) (hδ1 : δ ≤ 1)
-    (hstart : δ / 2 ≤ 1 + m ∅) :
-    ∃ J : Finset ι, (#J : ℝ) ≤ 2 * log (2 / δ) / c + 1 ∧ 0 ≤ m J := by
-  have hA (k : ℕ) : ∃ J : Finset ι, #J ≤ k ∧ (0 ≤ m J ∨ (1 + c) ^ k * (1 + m ∅) ≤ 1 + m J) := by
-    induction k with
-    | zero => exact ⟨∅, by simp, Or.inr (by simp)⟩
-    | succ k ih =>
-      obtain ⟨J, hJ, hJm⟩ := ih
-      by_cases h0 : 0 ≤ m J
-      · exact ⟨J, hJ.trans k.le_succ, Or.inl h0⟩
-      have hlow := hJm.resolve_left h0
-      obtain ⟨i, hi⟩ := hstep J
-      refine ⟨insert i J, (card_insert_le i J).trans (by omega), Or.inr ?_⟩
-      have h1 := hm J
-      have hgrow : (1 + m J) * (1 + c) ≤ 1 + m (insert i J) := by
-        nlinarith [mul_nonneg (by linarith : 0 ≤ 1 + m J) (by linarith : 0 ≤ -m J)]
-      calc (1 + c) ^ (k + 1) * (1 + m ∅) = (1 + c) ^ k * (1 + m ∅) * (1 + c) := by ring
-        _ ≤ (1 + m J) * (1 + c) := by gcongr
-        _ ≤ _ := hgrow
-  have hlogc : c / 2 ≤ log (1 + c) := by
-    have := one_sub_inv_le_log_of_pos (show 0 < 1 + c by linarith)
-    have hc' : c / 2 ≤ 1 - (1 + c)⁻¹ := by
-      rw [show 1 - (1 + c)⁻¹ = c / (1 + c) by field_simp; ring]
-      rw [div_le_div_iff₀ (by norm_num) (by linarith)]
-      nlinarith
-    linarith
-  have hlc : 0 < log (1 + c) := by linarith
-  set k := ⌈log (2 / δ) / log (1 + c)⌉₊
-  have hlogδ : 0 ≤ log (2 / δ) := log_nonneg (by rw [le_div_iff₀ hδ]; linarith)
-  obtain ⟨J, hJ, hJm⟩ := hA k
-  refine ⟨J, ?_, hJm.elim id fun h => ?_⟩
-  · refine (Nat.cast_le.2 hJ).trans <| (Nat.ceil_lt_add_one (div_nonneg hlogδ hlc.le)).le.trans ?_
-    have : log (2 / δ) / log (1 + c) ≤ 2 * log (2 / δ) / c := by
-      rw [div_le_div_iff₀ hlc hc]
-      nlinarith [mul_le_mul_of_nonneg_left hlogc hlogδ]
-    linarith
-  · have hpow : 2 / δ ≤ (1 + c) ^ k := by
-      have hceil : log (2 / δ) ≤ k * log (1 + c) := (div_le_iff₀ hlc).mp (Nat.le_ceil _)
-      real_log [hceil]
-    have : 1 ≤ (1 + c) ^ k * (1 + m ∅) := by
-      calc (1 : ℝ) = 2 / δ * (δ / 2) := by field_simp
-        _ ≤ _ := by gcongr
-    linarith
-
-omit [Fintype ι] in
-/-- The second phase of the proof of [O'Donnell, Exercise 9.27(a)][ODonnell2014]: if every
-bribe can raise a mean `m ≤ 1` to at least `m + (1 - m²) c`, then once `m ≥ 0` each bribe
-multiplies `1 - m` by at most `1 - c`, so at most `log (1 / ε) / c + 1` more bribes make
-`m ≥ 1 - ε`. -/
-private theorem exists_card_le_and_one_sub_le_of_step {m : Finset ι → ℝ} {c ε : ℝ} (hc : 0 < c)
-    (hc1 : c ≤ 1) (hm : ∀ J, m J ≤ 1)
-    (hstep : ∀ J, ∃ i, m J + (1 - m J ^ 2) * c ≤ m (insert i J)) (hε : 0 < ε) (hε1 : ε ≤ 1)
-    {J₀ : Finset ι} (hJ₀ : 0 ≤ m J₀) :
-    ∃ J : Finset ι, (#J : ℝ) ≤ #J₀ + (log (1 / ε) / c + 1) ∧ 1 - ε ≤ m J := by
-  have hB (k : ℕ) : ∃ J : Finset ι, #J ≤ #J₀ + k ∧ 0 ≤ m J ∧ 1 - m J ≤ (1 - c) ^ k := by
-    induction k with
-    | zero => exact ⟨J₀, by simp, hJ₀, by simpa using hJ₀⟩
-    | succ k ih =>
-      obtain ⟨J, hJ, hJ0, hJm⟩ := ih
-      obtain ⟨i, hi⟩ := hstep J
-      have h1 := hm J
-      refine ⟨insert i J, (card_insert_le i J).trans (by omega), ?_, ?_⟩
-      · nlinarith [mul_nonneg (by linarith : 0 ≤ 1 - m J) (by linarith : 0 ≤ 1 + m J)]
-      · have hshrink : 1 - m (insert i J) ≤ (1 - m J) * (1 - c) := by
-          nlinarith [mul_nonneg (by linarith : 0 ≤ 1 - m J) hJ0]
-        calc 1 - m (insert i J) ≤ (1 - m J) * (1 - c) := hshrink
-          _ ≤ (1 - c) ^ k * (1 - c) := by gcongr
-          _ = _ := by ring
-  set k := ⌈log (1 / ε) / c⌉₊
-  obtain ⟨J, hJ, -, hJm⟩ := hB k
-  have hpow : (1 - c) ^ k ≤ ε :=
-    (Real.one_sub_pow_le_exp (by linarith) (c := log (1 / ε)) (by
-      rw [← div_le_iff₀ hc]; exact Nat.le_ceil _)).trans
-      (by simpa only [div_one] using Real.exp_neg_le_div_of_log one_pos hε le_rfl)
-  have hlogε : 0 ≤ log (1 / ε) := log_nonneg (by rw [le_div_iff₀ hε]; linarith)
-  refine ⟨J, ?_, by linarith⟩
-  calc (#J : ℝ) ≤ #J₀ + k := by exact_mod_cast hJ
-    _ ≤ _ := by gcongr; exact (Nat.ceil_lt_add_one (by positivity)).le
+  exact ⟨J, hJ, by linarith [expect_dual_piecewise_false f J]⟩
 
 /-- **Bribing a monotone election to near-unanimity** [O'Donnell, Exercise 9.27(a)][ODonnell2014]:
 let `f` be monotone on `n ≥ 2` voters with variance at least `δ > 0`, read as signs, and let
@@ -309,39 +235,44 @@ theorem exists_card_le_and_one_sub_le_expect_signVal_piecewise_false {f : (ι �
     ∃ J : Finset ι,
       (#J : ℝ) ≤ 8 * Fintype.card ι * log (2 / (ε * δ)) / log (Fintype.card ι) + 2 ∧
         1 - ε ≤ 𝔼 x, signVal (f (J.piecewise (fun _ => false) x)) := by
-  have : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
   set n : ℝ := (Fintype.card ι : ℝ)
-  have hlog : 0 < log n := log_pos (Nat.one_lt_cast.2 hn)
   set c := log n / (4 * n)
+  have hlog : 0 < log n := log_pos (Nat.one_lt_cast.2 hn)
   have hc : 0 < c := by positivity
-  have hc1 : c ≤ 1 := by
-    rw [div_le_one (by positivity)]
-    linarith [log_le_sub_one_of_pos (show 0 < n by positivity)]
-  set m : Finset ι → ℝ := fun J => 𝔼 x, signVal (f (J.piecewise (fun _ => false) x))
-  have hm (J : Finset ι) : -1 ≤ m J ∧ m J ≤ 1 :=
-    abs_le.1 (by simpa using abs_fourierCoeff_signVal_le_one _ ∅)
-  have hstep (J : Finset ι) : ∃ i, m J + (1 - m J ^ 2) * c ≤ m (insert i J) := by
-    obtain ⟨i, hi⟩ := exists_add_le_expect_signVal_piecewise_insert hf J
-    exact ⟨i, by simpa [m, c, mul_div_assoc] using hi⟩
-  have hm0 : m ∅ = 𝔼 x, signVal (f x) := by simp [m]
-  rw [expect_sub_expect_sq_signVal, ← hm0] at hV
-  have hδ1 : δ ≤ 1 := by nlinarith [sq_nonneg (m ∅)]
-  have hstart : δ / 2 ≤ 1 + m ∅ := by nlinarith [(hm ∅).1, (hm ∅).2]
-  obtain ⟨JA, hJA, hJA0⟩ := exists_card_le_and_nonneg_of_step hc hc1 (fun J => (hm J).1) hstep
-    hδ hδ1 hstart
-  obtain ⟨J, hJ, hJm⟩ := exists_card_le_and_one_sub_le_of_step hc hc1 (fun J => (hm J).2) hstep
-    hε hε1 hJA0
-  refine ⟨J, ?_, hJm⟩
-  have hlogε : 0 ≤ log (1 / ε) := log_nonneg (by rw [le_div_iff₀ hε]; linarith)
-  have hsplit : log (2 / (ε * δ)) = log (2 / δ) + log (1 / ε) := by real_log
-  calc (#J : ℝ) ≤ 2 * log (2 / δ) / c + 1 + (log (1 / ε) / c + 1) := by linarith
-    _ ≤ 2 * log (2 / (ε * δ)) / c + 2 := by
-        rw [hsplit, mul_add, add_div, mul_div_assoc 2 (log (1 / ε))]
-        linarith [div_nonneg hlogε hc.le]
-    _ = _ := by
-        simp only [c]
-        field_simp
-        ring
+  have hc8 : c ≤ 1 / 8 := (div_le_iff₀ (by positivity)).2 <| by
+    linarith [log_le_sub_one_of_pos (show 0 < n / 2 by positivity),
+      log_le_sub_one_of_pos two_pos, log_div (by positivity : n ≠ 0) two_ne_zero]
+  rw [expect_sub_expect_sq_signVal] at hV
+  have hδ1 : δ ≤ 1 := by nlinarith [sq_nonneg (𝔼 x, signVal (f x))]
+  set k := ⌈log (4 / δ / (ε / 2)) / (3 / 2 * c)⌉₊
+  obtain ⟨J, hJ, hmJ, hpos, hle⟩ := exists_card_le_of_bribe_step hf hn
+    (P := fun k m => 0 < 1 + m ∧ (1 - m) / (1 + m) ≤ 4 / δ * (1 - 3 / 2 * c) ^ k)
+    (fun hm01 hm02 => ⟨by nlinarith, (pow_zero (1 - 3 / 2 * c)).symm ▸ (mul_one (4 / δ)).symm ▸
+      (div_le_div_iff₀ (by nlinarith) hδ).2 (by nlinarith)⟩)
+    (fun _ m hm1 hm2 ⟨hpos, hle⟩ => Or.inl fun m' hm' => by
+      have h1m := sub_nonneg.2 hm2
+      have hden0 : 0 < 1 + (1 - m) * c := by nlinarith
+      have hnum : 1 - m' ≤ (1 - m) * ((1 - 3 / 2 * c) * (1 + (1 - m) * c)) := by
+        nlinarith [mul_nonneg h1m (mul_nonneg hc.le (show 0 ≤ 1 - 3 * (1 - m) * c by nlinarith))]
+      have hrat := (div_le_div₀ (mul_nonneg h1m (mul_nonneg (by linarith) hden0.le))
+        hnum (mul_pos hpos hden0) (by nlinarith : (1 + m) * (1 + (1 - m) * c) ≤ 1 + m')).trans_eq
+        (by field_simp : _ = (1 - 3 / 2 * c) * ((1 - m) / (1 + m)))
+      exact ⟨by nlinarith [mul_nonneg h1m hpos.le],
+        hrat.trans <| (mul_le_mul_of_nonneg_left hle (by linarith)).trans_eq (by ring)⟩) k
+  refine ⟨J, ?_, ?_⟩
+  · have hlog3 : log (4 / δ / (ε / 2)) ≤ 3 * log (2 / (ε * δ)) := by real_log [hε1, hδ1]
+    have hceil := (Nat.cast_le (α := ℝ).2 hJ).trans
+      (Nat.ceil_lt_add_one (div_nonneg (log_nonneg (by real_log [hε1, hδ1])) (by positivity))).le
+    have hbound : 3 * log (2 / (ε * δ)) / (3 / 2 * c) = 8 * n * log (2 / (ε * δ)) / log n := by
+      simp only [c]
+      field_simp
+      ring
+    linarith [div_le_div_of_nonneg_right hlog3 (by positivity : 0 ≤ 3 / 2 * c)]
+  · have := (div_le_iff₀ hpos).1 <| hle.trans <|
+      (mul_le_mul_of_nonneg_left (Real.one_sub_pow_le_exp (by linarith) (mul_comm _ _).le)
+        (by positivity)).trans <| Real.mul_exp_neg_le_of_log le_rfl (by positivity)
+        (by positivity) (by positivity) (Nat.le_ceil _)
+    nlinarith
 
 /-- **Bribing a monotone election to near-unanimity the other way**
 [O'Donnell, Exercise 9.27(a)][ODonnell2014]: under the hypotheses of
@@ -354,18 +285,14 @@ theorem exists_card_le_and_expect_signVal_piecewise_true_le_sub_one {f : (ι →
     ∃ J : Finset ι,
       (#J : ℝ) ≤ 8 * Fintype.card ι * log (2 / (ε * δ)) / log (Fintype.card ι) + 2 ∧
         𝔼 x, signVal (f (J.piecewise (fun _ => true) x)) ≤ ε - 1 := by
-  have hmean : 𝔼 x : ι → Bool, signVal (!f fun j => !x j) = -𝔼 x, signVal (f x) := by
-    simp only [signVal_not, expect_neg_distrib, Fintype.expect_comp_not (fun x => signVal (f x))]
   have hV' : δ ≤ 𝔼 x : ι → Bool,
       (signVal (!f fun j => !x j) - 𝔼 y : ι → Bool, signVal (!f fun j => !y j)) ^ 2 := by
-    rw [expect_sub_expect_sq_signVal, hmean, neg_sq, ← expect_sub_expect_sq_signVal]
-    exact hV
+    have hmean : 𝔼 x : ι → Bool, signVal (!f fun j => !x j) = -𝔼 x, signVal (f x) := by
+      simpa using expect_dual_piecewise_false f ∅
+    rwa [expect_sub_expect_sq_signVal, hmean, neg_sq, ← expect_sub_expect_sq_signVal]
   obtain ⟨J, hJ, hJm⟩ :=
     exists_card_le_and_one_sub_le_expect_signVal_piecewise_false (monotone_dual hf) hn hδ hV' hε hε1
-  refine ⟨J, hJ, ?_⟩
-  simp only [dual_piecewise_false, signVal_not, expect_neg_distrib,
-    Fintype.expect_comp_not (fun x => signVal (f (J.piecewise (fun _ => true) x)))] at hJm
-  linarith
+  exact ⟨J, hJ, by linarith [expect_dual_piecewise_false f J]⟩
 
 /-- **A small coalition controls a monotone election** [O'Donnell, Exercise 9.27(b)]
 [ODonnell2014]: if `f` is monotone on `n ≥ 2` voters with variance at least `δ > 0`, read as signs,
@@ -387,19 +314,14 @@ theorem exists_card_le_and_one_sub_le_coalitionInfluence {f : (ι → Bool) → 
   · have h2 : 16 * (Fintype.card ι : ℝ) * log (2 / (ε * δ)) / log (Fintype.card ι) =
         2 * (8 * Fintype.card ι * log (2 / (ε * δ)) / log (Fintype.card ι)) := by ring
     cast_linarith [card_union_le J₁ J₂]
-  have hfalse (b : Bool) : (if b = false then (1 : ℝ) else 0) = (1 + signVal b) / 2 := by
-    cases b <;> norm_num
-  have htrue (b : Bool) : (if b = true then (1 : ℝ) else 0) = (1 - signVal b) / 2 := by
-    cases b <;> norm_num
-  have h1 : 1 - ε ≤ coalitionInfluenceToward true J₂ f + coalitionInfluenceToward false J₁ f := by
-    rw [coalitionInfluenceToward_eq_of_monotone hf, coalitionInfluenceToward_eq_of_monotone hf]
-    simp only [hfalse, htrue, ← expect_div, expect_add_distrib, expect_sub_distrib,
-      Fintype.expect_const]
-    linarith
-  calc 1 - ε ≤ coalitionInfluenceToward true J₂ f + coalitionInfluenceToward false J₁ f := h1
-    _ ≤ _ := by
-        rw [coalitionInfluence_eq_add]
-        exact add_le_add (coalitionInfluenceToward_mono true subset_union_right f)
-          (coalitionInfluenceToward_mono false subset_union_left f)
+  rw [coalitionInfluence_eq_add]
+  refine le_trans ?_ (add_le_add (coalitionInfluenceToward_mono true subset_union_right f)
+    (coalitionInfluenceToward_mono false subset_union_left f))
+  rw [coalitionInfluenceToward_eq_of_monotone hf, coalitionInfluenceToward_eq_of_monotone hf]
+  have hbool (b c : Bool) : (if b = c then (1 : ℝ) else 0) = (1 + signVal c * signVal b) / 2 := by
+    cases b <;> cases c <;> norm_num
+  simp only [hbool, signVal_true, signVal_false, neg_one_mul, one_mul, ← expect_div,
+    expect_add_distrib, expect_neg_distrib, Fintype.expect_const]
+  linarith
 
 end Cslib.BitString

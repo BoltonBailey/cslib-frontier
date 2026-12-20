@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Basic.Real.Sign
 public import Mathlib.LinearAlgebra.Span.Defs
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Local extrema of sums of functions of few coordinates
@@ -72,28 +70,25 @@ directions in `A`. Directions outside `A` are unrestricted. -/
 
 variable {T A} {k r : ℕ} {f : Ω → ℝ}
 
-private theorem rmsBound_nonneg (r k : ℕ) : 0 ≤ rmsBound r k := by
-  cases k
-  · exact le_rfl
-  exact Real.sqrt_nonneg _
+private theorem rmsBound_nonneg (r : ℕ) : ∀ k, 0 ≤ rmsBound r k
+  | 0 => le_rfl
+  | _ + 1 => Real.sqrt_nonneg _
 
-private theorem rmsBound_mono {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) (k : ℕ) :
-    rmsBound r₁ k ≤ rmsBound r₂ k := by
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih =>
-    exact Real.sqrt_le_sqrt (mul_le_mul (Nat.cast_le.mpr h) (by linarith)
-      (by linarith [rmsBound_nonneg r₁ k]) (Nat.cast_nonneg r₂))
+private theorem rmsBound_mono {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) : ∀ k, rmsBound r₁ k ≤ rmsBound r₂ k
+  | 0 => le_rfl
+  | k + 1 => Real.sqrt_le_sqrt <| mul_le_mul (Nat.cast_le.mpr h)
+      (add_le_add le_rfl (rmsBound_mono h k)) (add_nonneg zero_le_one (rmsBound_nonneg r₁ k))
+      (Nat.cast_nonneg r₂)
 
 private theorem invariant (hf : f ∈ interactions T A 0) {i : J} (hi : i ∈ A) (x : Ω) :
     f (T i x) = f x := by
   induction hf using Submodule.span_induction with
   | mem g hg =>
     obtain ⟨s, hs, he⟩ := hg
-    exact he i hi (by simp [card_eq_zero.mp (Nat.eq_zero_of_le_zero hs)]) x
+    exact he i hi (by simp [card_eq_zero.mp (Nat.le_zero.mp hs)]) x
   | zero => rfl
-  | add g h _ _ hg hh => rw [Pi.add_apply, Pi.add_apply, hg, hh]
-  | smul a g _ hg => rw [Pi.smul_apply, Pi.smul_apply, hg]
+  | add _ _ _ _ hg hh => simp only [Pi.add_apply, hg, hh]
+  | smul _ _ _ hg => simp only [Pi.smul_apply, hg]
 
 private theorem difference_mem [DecidableEq J]
     (hc : ∀ i ∈ A, ∀ j ∈ A, Function.Commute (T i) (T j))
@@ -103,24 +98,16 @@ private theorem difference_mem [DecidableEq J]
   | mem g hg =>
     obtain ⟨s, hs, he⟩ := hg
     by_cases his : i ∈ s
-    · apply Submodule.subset_span
-      refine ⟨s.erase i, ?_, ?_⟩
-      · rw [card_erase_of_mem his]
-        omega
+    · refine Submodule.subset_span ⟨s.erase i, card_erase_of_mem his ▸ Nat.sub_le_of_le_add hs, ?_⟩
       intro j hj hjs x
       obtain ⟨hne, hj'⟩ := mem_erase.mp hj
-      have h := he j hj' (fun h => hjs (mem_erase.mpr ⟨hne, h⟩))
-      simp only [hc i hi j hj' x, h]
-    simpa only [he i hi his, sub_self] using! (interactions T (A.erase i) k).zero_mem
+      simp only [hc i hi j hj' x, he j hj' (fun h => hjs (mem_erase.mpr ⟨hne, h⟩))]
+    · simpa only [he i hi his, sub_self] using! (interactions T (A.erase i) k).zero_mem
   | zero => simpa only [Pi.zero_apply, sub_self] using! (interactions T (A.erase i) k).zero_mem
-  | add g h _ _ hg hh =>
-    convert (interactions T (A.erase i) k).add_mem hg hh using 1
-    funext x
-    simp only [Pi.add_apply]
-    ring
-  | smul a g _ hg =>
-    simpa only [Pi.smul_apply, ← smul_sub] using!
-      (interactions T (A.erase i) k).smul_mem a hg
+  | add _ _ _ _ hg hh =>
+    simpa only [Pi.add_apply, add_sub_add_comm] using! (interactions T (A.erase i) k).add_mem hg hh
+  | smul a _ _ hg =>
+    simpa only [Pi.smul_apply, ← smul_sub] using! (interactions T (A.erase i) k).smul_mem a hg
 
 private theorem sign_sq_le (x : ℝ) : Real.sign x ^ 2 ≤ 1 := by
   rcases Real.sign_apply_eq x with h | h | h <;> norm_num [h]
@@ -128,18 +115,10 @@ private theorem sign_sq_le (x : ℝ) : Real.sign x ^ 2 ≤ 1 := by
 private theorem sign_comparison (a b c : ℝ) :
     (Real.sign a - Real.sign b) * Real.sign c ≤
       (Real.sign a - Real.sign b) * Real.sign (a - b) := by
-  have mono : Monotone Real.sign := by
-    intro x y h
-    unfold Real.sign
-    split_ifs <;> linarith
-  rcases lt_trichotomy a b with h | h | h
-  · rw [Real.sign_of_neg (sub_neg.mpr h)]
-    apply mul_le_mul_of_nonpos_left _ (sub_nonpos.mpr (mono h.le))
-    rcases Real.sign_apply_eq c with e | e | e <;> norm_num [e]
-  · rw [h, sub_self, zero_mul, zero_mul]
-  rw [Real.sign_of_pos (sub_pos.mpr h)]
-  apply mul_le_mul_of_nonneg_left _ (sub_nonneg.mpr (mono h.le))
-  rcases Real.sign_apply_eq c with e | e | e <;> norm_num [e]
+  have hc : -1 ≤ Real.sign c ∧ Real.sign c ≤ 1 := by
+    rcases Real.sign_apply_eq c with h | h | h <;> norm_num [h]
+  simp only [Real.sign]
+  split_ifs <;> linarith
 
 variable [Fintype Ω]
 
@@ -147,36 +126,30 @@ private theorem reverse_edge {t : Ω → Ω} (ht : Function.Involutive t)
     (g h : Ω → ℝ) :
     2 * ∑ x, g x * Real.sign (h x - h (t x)) =
       ∑ x, (g x - g (t x)) * Real.sign (h x - h (t x)) := by
-  have he : ∑ x, g x * Real.sign (h x - h (t x)) =
-      ∑ x, g (t x) * Real.sign (h (t x) - h (t (t x))) :=
-    (Equiv.sum_comp (ht.toPerm t) (fun x => g x * Real.sign (h x - h (t x)))).symm
-  have hs (x) : Real.sign (h (t x) - h (t (t x))) = -Real.sign (h x - h (t x)) := by
-    rw [ht, ← neg_sub, Real.sign_neg]
-  simp only [hs, mul_neg, sum_neg_distrib] at he
-  simp only [sub_mul, sum_sub_distrib]
-  rw [sub_eq_add_neg, ← he, two_mul]
+  have he : ∑ x, g (t x) * Real.sign (h x - h (t x)) =
+      -∑ x, g x * Real.sign (h x - h (t x)) := by
+    rw [← Equiv.sum_comp (ht.toPerm t) (fun x => g x * Real.sign (h x - h (t x))),
+      ← sum_neg_distrib]
+    exact sum_congr rfl fun x _ => by
+      rw [Function.Involutive.coe_toPerm, ht, ← neg_sub, Real.sign_neg, mul_neg]
+  simp only [sub_mul, sum_sub_distrib, he]
+  ring
 
 private theorem correlation_le {t : Ω → Ω} (ht : Function.Involutive t)
     (g h : Ω → ℝ) :
     ∑ x, Real.sign (g x) * Real.sign (h x - h (t x)) ≤
       ∑ x, Real.sign (g x) * Real.sign (g x - g (t x)) := by
-  apply le_of_mul_le_mul_left _ (show (0 : ℝ) < 2 by norm_num)
-  rw [reverse_edge ht (fun x => Real.sign (g x)) h,
-    reverse_edge ht (fun x => Real.sign (g x)) g]
+  refine le_of_mul_le_mul_left ?_ zero_lt_two
+  rw [reverse_edge ht (fun x => Real.sign (g x)) h, reverse_edge ht (fun x => Real.sign (g x)) g]
   exact sum_le_sum fun x _ => sign_comparison _ _ _
 
 private theorem score_inner_le {B : ℝ} (hB : 0 ≤ B)
     (h : ∑ x, score T A f x ^ 2 ≤ Fintype.card Ω * B ^ 2) :
     ∑ x, Real.sign (f x) * score T A f x ≤ Fintype.card Ω * B := by
-  apply le_of_sq_le_sq _ (by positivity)
-  refine (sum_mul_sq_le_sq_mul_sq _ _ _).trans ?_
-  rw [mul_pow]
+  refine le_of_sq_le_sq ((sum_mul_sq_le_sq_mul_sq _ _ _).trans ?_) (by positivity)
   have hs : ∑ x, Real.sign (f x) ^ 2 ≤ (Fintype.card Ω : ℝ) := by
-    simpa using sum_le_card_nsmul univ _ 1 (fun x _ => sign_sq_le (f x))
-  calc
-    _ ≤ (Fintype.card Ω : ℝ) * (Fintype.card Ω * B ^ 2) :=
-      mul_le_mul hs h (sum_nonneg fun _ _ => sq_nonneg _) (by positivity)
-    _ = _ := by ring
+    simpa using sum_le_card_nsmul univ _ 1 fun x _ => sign_sq_le (f x)
+  nlinarith [sum_nonneg fun x (_ : x ∈ (univ : Finset Ω)) => sq_nonneg (score T A f x)]
 
 private theorem row_le [DecidableEq J] (ht : ∀ i ∈ A, Function.Involutive (T i))
     {i : J} (hi : i ∈ A) {B : ℝ} (hB : 0 ≤ B)
@@ -184,16 +157,15 @@ private theorem row_le [DecidableEq J] (ht : ∀ i ∈ A, Function.Involutive (T
       Fintype.card Ω * B ^ 2) :
     ∑ x, Real.sign (f x - f (T i x)) * score T A f x ≤
       Fintype.card Ω * (1 + B) := by
-  let g (x) := f x - f (T i x)
-  have hdiag : ∑ x, Real.sign (g x) * Real.sign (g x) ≤ (Fintype.card Ω : ℝ) := by
-    simpa only [sq, sum_const, card_univ, nsmul_eq_mul, mul_one] using
-      sum_le_sum (s := univ) (fun x _ => sign_sq_le (g x))
+  have hdiag : ∑ x, Real.sign (f x - f (T i x)) * Real.sign (f x - f (T i x)) ≤
+      (Fintype.card Ω : ℝ) := by
+    simpa [sq] using sum_le_card_nsmul univ _ 1 fun x _ => sign_sq_le (f x - f (T i x))
   have hoff := score_inner_le hB h
   simp only [score, mul_sum] at hoff ⊢
   rw [sum_comm] at hoff
   rw [sum_comm, ← add_sum_erase _ _ hi, mul_add, mul_one]
-  refine add_le_add hdiag (le_trans ?_ hoff)
-  exact sum_le_sum fun j hj => correlation_le (ht j (mem_of_mem_erase hj)) g f
+  exact add_le_add hdiag <| (sum_le_sum fun j hj =>
+    correlation_le (ht j (mem_of_mem_erase hj)) (fun z => f z - f (T i z)) f).trans hoff
 
 /-- The squared excess of descending over ascending directions in `A` has mean at most
 `rmsBound A.card k ^ 2`. This applies even if some involutions coincide or fix points. -/
@@ -209,23 +181,15 @@ theorem sum_score_sq_le (ht : ∀ i ∈ A, Function.Involutive (T i))
     simp [h, rmsBound]
   | succ k ih =>
     have hB := rmsBound_nonneg A.card k
-    have row (i) (hi : i ∈ A) :
-        ∑ x, Real.sign (f x - f (T i x)) * score T A f x ≤
-          Fintype.card Ω * (1 + rmsBound A.card k) := by
-      refine row_le (f := f) ht hi hB ((ih (fun j hj => ht j (mem_of_mem_erase hj))
-        (fun j hj l hl => hc j (mem_of_mem_erase hj) l (mem_of_mem_erase hl))
-        (difference_mem hc hf hi)).trans ?_)
-      have hm := rmsBound_mono (card_erase_le (s := A) (a := i)) k
-      have hnn := rmsBound_nonneg (A.erase i).card k
-      gcongr
-    have he (x) : score T A f x ^ 2 =
-        ∑ i ∈ A, Real.sign (f x - f (T i x)) * score T A f x := by
-      rw [← sum_mul, sq]
-      rfl
-    simp only [he]
+    simp_rw [fun x => (sq (score T A f x)).trans (sum_mul A _ _)]
     rw [sum_comm, rmsBound, Real.sq_sqrt (by positivity)]
-    refine (sum_le_card_nsmul A _ _ row).trans ?_
-    rw [nsmul_eq_mul, mul_left_comm]
+    refine (sum_le_card_nsmul A _ (Fintype.card Ω * (1 + rmsBound A.card k)) fun i hi =>
+      row_le ht hi hB ((ih (fun j hj => ht j (mem_of_mem_erase hj))
+        (fun j hj l hl => hc j (mem_of_mem_erase hj) l (mem_of_mem_erase hl))
+        (difference_mem hc hf hi)).trans ?_)).trans_eq (by rw [nsmul_eq_mul, mul_left_comm])
+    have := rmsBound_mono (card_erase_le (s := A) (a := i)) k
+    have := rmsBound_nonneg (A.erase i).card k
+    gcongr
 
 variable {D Y : Type*} [Fintype D] [Fintype Y] [Fintype J]
 
@@ -236,12 +200,11 @@ private theorem score_sq_le_sum (T : D → J → Ω → Ω) (F : Y → Ω → �
     t ^ 2 ≤ Fintype.card D * ∑ d, ∑ y, score (T d) univ (F y) x ^ 2 := by
   obtain ⟨y, hy⟩ := hx
   refine (pow_le_pow_left₀ ht hy 2).trans ?_
-  have h := sum_mul_sq_le_sq_mul_sq univ (fun _ : D => (1 : ℝ))
-    (fun d => score (T d) univ (F y) x)
+  have h := sum_mul_sq_le_sq_mul_sq univ (fun _ : D => (1 : ℝ)) fun d => score (T d) univ (F y) x
   simp only [one_pow, one_mul, sum_const, card_univ, nsmul_eq_mul, mul_one] at h
-  refine h.trans (mul_le_mul_of_nonneg_left (sum_le_sum fun d _ => ?_) (by positivity))
-  exact single_le_sum (f := fun z => score (T d) univ (F z) x ^ 2)
-    (fun _ _ => sq_nonneg _) (mem_univ y)
+  exact h.trans <| mul_le_mul_of_nonneg_left (sum_le_sum fun d _ =>
+    single_le_sum (f := fun z => score (T d) univ (F z) x ^ 2)
+      (fun _ _ => sq_nonneg _) (mem_univ y)) (Nat.cast_nonneg _)
 
 private theorem card_mul_sq_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ)
     (ht : ∀ d i, Function.Involutive (T d i))
@@ -251,21 +214,16 @@ private theorem card_mul_sq_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ
     (hx : ∀ x ∈ X, ∃ y, t ≤ ∑ d, score (T d) univ (F y) x) :
     X.card * t ^ 2 ≤ (Fintype.card D : ℝ) ^ 2 * Fintype.card Y *
       (Fintype.card Ω * rmsBound (Fintype.card J) k ^ 2) := by
-  have h (d) (y) : ∑ x, score (T d) univ (F y) x ^ 2 ≤
-      Fintype.card Ω * rmsBound (Fintype.card J) k ^ 2 := by
-    simpa only [card_univ] using
-      sum_score_sq_le (fun i _ => ht d i) (fun i _ j _ => hc d i j) (hf d y)
   rw [← nsmul_eq_mul, ← sum_const]
-  refine (sum_le_sum fun x hmem => score_sq_le_sum T F hn x (hx x hmem)).trans ?_
-  refine (sum_le_sum_of_subset_of_nonneg (subset_univ X) fun _ _ _ =>
-    mul_nonneg (Nat.cast_nonneg _) (sum_nonneg fun _ _ =>
-      sum_nonneg fun _ _ => sq_nonneg _)).trans ?_
+  refine ((sum_le_sum fun x hmem => score_sq_le_sum T F hn x (hx x hmem)).trans
+    (sum_le_univ_sum_of_nonneg fun _ => by positivity)).trans ?_
   rw [← mul_sum, sum_comm]
   simp_rw [sum_comm (s := (univ : Finset Ω)) (t := (univ : Finset Y))]
-  have hs := sum_le_sum (s := univ) fun d _ => sum_le_sum (s := univ) fun y _ => h d y
-  refine (mul_le_mul_of_nonneg_left hs (Nat.cast_nonneg _)).trans ?_
+  refine (mul_le_mul_of_nonneg_left (sum_le_sum fun d _ => sum_le_sum fun y _ => by
+    simpa only [card_univ] using sum_score_sq_le (fun i _ => ht d i)
+      (fun i _ j _ => hc d i j) (hf d y)) (Nat.cast_nonneg _)).trans_eq ?_
   simp only [sum_const, card_univ, nsmul_eq_mul]
-  exact le_of_eq (by ring)
+  ring
 
 private theorem pow_rmsBound_le (hr : r ≠ 0) (k : ℕ) :
     (1 + rmsBound r k) ^ (2 ^ k) * r ≤
@@ -275,45 +233,28 @@ private theorem pow_rmsBound_le (hr : r ≠ 0) (k : ℕ) :
   | succ k ih =>
     have hB := rmsBound_nonneg r k
     have hr' : (1 : ℝ) ≤ r := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hr
-    have h1 : 1 ≤ rmsBound r (k + 1) := by
-      apply Real.le_sqrt_of_sq_le
-      rw [one_pow]
-      exact one_le_mul_of_one_le_of_one_le hr' (le_add_of_nonneg_right hB)
-    have hs : (1 + rmsBound r (k + 1)) ^ 2 ≤ 4 * r * (1 + rmsBound r k) := by
-      refine (pow_le_pow_left₀ (by linarith) (show 1 + rmsBound r (k + 1) ≤
-        2 * rmsBound r (k + 1) by linarith) 2).trans ?_
-      rw [mul_pow, rmsBound, Real.sq_sqrt (by positivity)]
-      exact le_of_eq (by ring)
+    have hsq : rmsBound r (k + 1) ^ 2 = r * (1 + rmsBound r k) := Real.sq_sqrt (by positivity)
+    have h1 : 1 ≤ rmsBound r (k + 1) := by nlinarith [rmsBound_nonneg r (k + 1)]
+    have hs : (1 + rmsBound r (k + 1)) ^ 2 ≤ 4 * r * (1 + rmsBound r k) := by nlinarith
     have hd : 2 ^ (k + 1) - 1 = 2 ^ k + (2 ^ k - 1) := by
-      rw [pow_succ]
-      have : 0 < 2 ^ k := by positivity
-      omega
+      rw [pow_succ, Nat.mul_two, Nat.add_sub_assoc Nat.one_le_two_pow]
     rw [hd, pow_succ', pow_mul]
-    calc
-      _ ≤ (4 * (r : ℝ) * (1 + rmsBound r k)) ^ (2 ^ k) * r :=
-        mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (sq_nonneg _) hs _) (by positivity)
-      _ = (4 * (r : ℝ)) ^ (2 ^ k) * ((1 + rmsBound r k) ^ (2 ^ k) * r) := by
-        rw [mul_pow, mul_assoc]
-      _ ≤ _ := by
-        refine (mul_le_mul_of_nonneg_left ih (by positivity :
-          0 ≤ (4 * (r : ℝ)) ^ (2 ^ k))).trans ?_
+    calc _ ≤ (4 * (r : ℝ) * (1 + rmsBound r k)) ^ (2 ^ k) * r := by gcongr
+      _ = (4 * (r : ℝ)) ^ (2 ^ k) * ((1 + rmsBound r k) ^ (2 ^ k) * r) := by rw [mul_pow, mul_assoc]
+      _ ≤ (4 * (r : ℝ)) ^ (2 ^ k) * ((4 : ℝ) ^ (2 ^ k - 1) * (r : ℝ) ^ (2 ^ k)) := by gcongr
+      _ = _ := by
         rw [pow_add, mul_pow, two_mul, pow_add]
-        exact le_of_eq (by ring)
+        ring
 
 private theorem dimension_le {a b : ℕ} (hr : r ≠ 0)
     (h : (b : ℝ) * r ≤ a * (1 + rmsBound r k)) :
     r * b ^ (2 ^ k) ≤ 4 ^ (2 ^ k - 1) * a ^ (2 ^ k) := by
-  have hr' : 0 < (r : ℝ) := by positivity
-  have hp := pow_le_pow_left₀ (by positivity) h (2 ^ k)
-  rw [mul_pow, mul_pow] at hp
-  have hh := calc
-    (r : ℝ) * (b : ℝ) ^ (2 ^ k) * (r : ℝ) ^ (2 ^ k)
-        = r * ((b : ℝ) ^ (2 ^ k) * (r : ℝ) ^ (2 ^ k)) := mul_assoc _ _ _
-    _ ≤ r * ((a : ℝ) ^ (2 ^ k) *
-        (1 + rmsBound r k) ^ (2 ^ k)) := mul_le_mul_of_nonneg_left hp hr'.le
-    _ = (a : ℝ) ^ (2 ^ k) * ((1 + rmsBound r k) ^ (2 ^ k) * r) := by ring
-    _ ≤ _ := mul_le_mul_of_nonneg_left (pow_rmsBound_le hr k) (pow_nonneg (Nat.cast_nonneg a) _)
-    _ = (4 ^ (2 ^ k - 1) * (a : ℝ) ^ (2 ^ k)) * (r : ℝ) ^ (2 ^ k) := by ring
+  have hp : (b : ℝ) ^ (2 ^ k) * (r : ℝ) ^ (2 ^ k) ≤
+      (a : ℝ) ^ (2 ^ k) * (1 + rmsBound r k) ^ (2 ^ k) := by
+    simpa only [mul_pow] using pow_le_pow_left₀ (by positivity) h (2 ^ k)
+  have hh : (r : ℝ) * (b : ℝ) ^ (2 ^ k) * (r : ℝ) ^ (2 ^ k) ≤
+      (4 ^ (2 ^ k - 1) * (a : ℝ) ^ (2 ^ k)) * (r : ℝ) ^ (2 ^ k) := by
+    nlinarith [pow_rmsBound_le hr k, pow_nonneg (Nat.cast_nonneg a : (0 : ℝ) ≤ a) (2 ^ k)]
   exact_mod_cast le_of_mul_le_mul_right hh (by positivity)
 
 private theorem crossing_le (a b : ℝ) :
@@ -336,28 +277,23 @@ theorem card_le_of_crossings [Nonempty Ω] {m : ℕ}
     A.card ≤ 4 ^ (2 ^ k - 1) * m ^ (2 ^ k) := by
   by_cases hr : A.card = 0
   · simp [hr]
-  have hB := rmsBound_nonneg A.card k
-  have hu := score_inner_le hB (sum_score_sq_le ht hc hf)
+  have hu := score_inner_le (rmsBound_nonneg A.card k) (sum_score_sq_le ht hc hf)
   simp only [score, mul_sum] at hu
   rw [sum_comm] at hu
   have hl (i) (hi : i ∈ A) :
-      (Fintype.card Ω : ℝ) ≤ m *
-        ∑ x, Real.sign (f x) * Real.sign (f x - f (T i x)) := by
-    refine (Nat.cast_le (α := ℝ)).mpr (h i hi) |>.trans ?_
+      (Fintype.card Ω : ℝ) ≤ m * ∑ x, Real.sign (f x) * Real.sign (f x - f (T i x)) := by
+    refine ((Nat.cast_le (α := ℝ)).mpr (h i hi)).trans ?_
     rw [Nat.cast_mul, natCast_card_filter]
-    refine mul_le_mul_of_nonneg_left (le_trans ?_
-      (correlation_le (ht i hi) f (fun x => Real.sign (f x)))) (Nat.cast_nonneg _)
-    exact sum_le_sum fun _ _ => crossing_le _ _
-  have hs := sum_le_sum hl
-  rw [sum_const, nsmul_eq_mul, ← mul_sum] at hs
-  have hb : (A.card : ℝ) ≤ m * rmsBound A.card k := by
-    apply le_of_mul_le_mul_right _ (show 0 < (Fintype.card Ω : ℝ) by positivity)
-    rw [mul_assoc, mul_comm (rmsBound _ _)]
-    exact hs.trans (mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg _))
-  simpa using dimension_le (b := 1) (a := m) (k := k) hr
-    (by rw [Nat.cast_one, one_mul]
-        exact hb.trans (mul_le_mul_of_nonneg_left
-          (le_add_of_nonneg_left zero_le_one) (Nat.cast_nonneg _)))
+    exact mul_le_mul_of_nonneg_left ((sum_le_sum fun _ _ => crossing_le _ _).trans
+      (correlation_le (ht i hi) f fun x => Real.sign (f x))) (Nat.cast_nonneg _)
+  have hs : (A.card : ℝ) * Fintype.card Ω ≤ m * (Fintype.card Ω * rmsBound A.card k) := by
+    have hsum := sum_le_sum hl
+    rw [sum_const, nsmul_eq_mul, ← mul_sum] at hsum
+    exact hsum.trans (mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg _))
+  simpa using dimension_le (b := 1) (a := m) (k := k) hr <| by
+    have : (0 : ℝ) < Fintype.card Ω := by positivity
+    push_cast
+    nlinarith [Nat.cast_nonneg (α := ℝ) m]
 
 /-- Count all incidences between a function and the points where its score
 reaches the dimension. For fixed degree and number of systems, even the
@@ -372,14 +308,13 @@ theorem sum_card_pow_le (T : D → J → Ω → Ω) (F : Y → Ω → ℝ)
       (Fintype.card D ^ 2 * Fintype.card Y * Fintype.card Ω) ^ (2 ^ k) := by
   by_cases hr : Fintype.card J = 0
   · simp [hr]
-  have hy (y) := card_mul_sq_le T (fun _ : Unit => F y) ht hc (fun d _ => hf d y)
-    (X y) (Nat.cast_nonneg _) fun x h => ⟨(), hx y x h⟩
-  have h := sum_le_sum (s := univ) fun y _ => hy y
+  have h := sum_le_sum (s := univ) fun y _ =>
+    card_mul_sq_le T (fun _ : Unit => F y) ht hc (fun d _ => hf d y)
+      (X y) (Nat.cast_nonneg _) fun x h => ⟨(), hx y x h⟩
   have hB := rmsBound_nonneg (Fintype.card J) k
   rw [← sum_mul, sum_const, card_univ, nsmul_eq_mul, Fintype.card_unit,
     rmsBound, Real.sq_sqrt (by positivity)] at h
-  apply dimension_le hr
-  apply le_of_mul_le_mul_left _ (show 0 < (Fintype.card J : ℝ) by positivity)
+  refine dimension_le hr (le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < Fintype.card J))
   push_cast
   convert h using 1 <;> ring
 
@@ -395,17 +330,13 @@ theorem card_le_of_cover [Finite Ω] [Nonempty Ω] (T : D → J → Ω → Ω) (
     Fintype.card J ≤ 4 ^ (2 ^ k - 1) * (Fintype.card D ^ 2 * Fintype.card Y) ^ (2 ^ k) := by
   let := Fintype.ofFinite Ω
   by_cases hr : Fintype.card J = 0
-  · exact hr ▸ Nat.zero_le _
-  have h := card_mul_sq_le T F ht hc hf univ (Nat.cast_nonneg _) (fun x _ => hx x)
+  · simp [hr]
+  have h := card_mul_sq_le T F ht hc hf univ (Nat.cast_nonneg _) fun x _ => hx x
   have hB := rmsBound_nonneg (Fintype.card J) k
   rw [card_univ, rmsBound, Real.sq_sqrt (by positivity)] at h
-  suffices hdim : Fintype.card J * 1 ^ (2 ^ k) ≤
-      4 ^ (2 ^ k - 1) * (Fintype.card D ^ 2 * Fintype.card Y) ^ (2 ^ k) by
-    simpa using hdim
-  apply dimension_le hr
-  rw [Nat.cast_one, one_mul]
-  apply le_of_mul_le_mul_left _ (show 0 < (Fintype.card Ω : ℝ) * Fintype.card J by positivity)
-  push_cast
-  convert h using 1 <;> ring
+  simpa using dimension_le (b := 1) (k := k) hr <| by
+    have : (0 : ℝ) < Fintype.card Ω * Fintype.card J := by positivity
+    push_cast
+    nlinarith
 
 end Cslib.LocalExtrema

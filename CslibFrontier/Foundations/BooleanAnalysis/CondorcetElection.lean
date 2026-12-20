@@ -141,43 +141,6 @@ candidates by one of the six permutations, uniformly at random
 @[expose] noncomputable def condorcetWinnerProb (f : (ι → Bool) → Bool) : ℝ :=
   𝔼 π : ι → Equiv.Perm (Fin 3), if ∃ c, IsCondorcetWinner (fun _ => f) π c then 1 else 0
 
-/-! ### The not-all-equal predicate -/
-
-omit [Fintype ι] [DecidableEq ι] in
-/-- There is a Condorcet winner exactly when the three outcomes are not all equal. -/
-private theorem exists_isCondorcetWinner_iff (F : Fin 3 → (ι → Bool) → Bool)
-    (π : ι → Equiv.Perm (Fin 3)) :
-    (∃ c, IsCondorcetWinner F π c) ↔
-      ¬(F 0 (condorcetVotes π 0) = F 1 (condorcetVotes π 1) ∧
-        F 1 (condorcetVotes π 1) = F 2 (condorcetVotes π 2)) := by
-  have hex : (∃ c, IsCondorcetWinner F π c) ↔
-      (F 0 (condorcetVotes π 0) = true ∧ F 2 (condorcetVotes π 2) = false) ∨
-      (F 1 (condorcetVotes π 1) = true ∧ F 0 (condorcetVotes π 0) = false) ∨
-      (F 2 (condorcetVotes π 2) = true ∧ F 1 (condorcetVotes π 1) = false) := by
-    constructor
-    · rintro ⟨c, h₁, h₂⟩
-      fin_cases c
-      exacts [.inl ⟨h₁, h₂⟩, .inr (.inl ⟨h₁, h₂⟩), .inr (.inr ⟨h₁, h₂⟩)]
-    · rintro (⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩)
-      exacts [⟨0, h₁, h₂⟩, ⟨1, h₁, h₂⟩, ⟨2, h₁, h₂⟩]
-  rw [hex]
-  cases F 0 (condorcetVotes π 0) <;> cases F 1 (condorcetVotes π 1) <;>
-    cases F 2 (condorcetVotes π 2) <;> decide
-
-omit [Fintype ι] [DecidableEq ι] in
-/-- The indicator of having a Condorcet winner is `3/4 - 1/4 (w₀ w₁ + w₀ w₂ + w₁ w₂)` in the signs
-`w_c` of the three outcomes. -/
-private theorem ite_exists_isCondorcetWinner (f : (ι → Bool) → Bool)
-    (π : ι → Equiv.Perm (Fin 3)) :
-    (if ∃ c, IsCondorcetWinner (fun _ => f) π c then (1 : ℝ) else 0) =
-      3 / 4 - 1 / 4 *
-        (signVal (f (condorcetVotes π 0)) * signVal (f (condorcetVotes π 1)) +
-          signVal (f (condorcetVotes π 0)) * signVal (f (condorcetVotes π 2)) +
-          signVal (f (condorcetVotes π 1)) * signVal (f (condorcetVotes π 2))) := by
-  simp only [exists_isCondorcetWinner_iff (fun _ => f)]
-  cases f (condorcetVotes π 0) <;> cases f (condorcetVotes π 1) <;>
-    cases f (condorcetVotes π 2) <;> norm_num
-
 /-! ### Pairwise vote correlations -/
 
 /-- In the elections of `c` and of `d` against their successors, for `c ≠ d`, a uniformly random
@@ -189,21 +152,20 @@ private theorem expect_mul_condorcetVotes {c d : Fin 3} (hcd : c ≠ d) (F : (ι
   have hsign (b : Bool) : signVal b = ((if b then -1 else 1 : ℤ) : ℝ) := by cases b <;> simp
   have hmean (e : Fin 3) :
       𝔼 σ : Equiv.Perm (Fin 3), signVal (decide (σ e < σ (e + 1))) = 0 := by
-    have h : ∑ σ : Equiv.Perm (Fin 3), (if decide (σ e < σ (e + 1)) then -1 else 1 : ℤ) = 0 := by
-      revert e
-      decide
-    simp only [Fintype.expect_eq_sum_div_card, hsign, ← Int.cast_sum, h, Int.cast_zero, zero_div]
-  have hcorr : ∑ σ : Equiv.Perm (Fin 3), (if decide (σ c < σ (c + 1)) then -1 else 1 : ℤ) *
-      (if decide (σ d < σ (d + 1)) then -1 else 1 : ℤ) = -2 := by
-    revert c d
-    decide
-  have hcorr' : 𝔼 σ : Equiv.Perm (Fin 3),
-      signVal (decide (σ c < σ (c + 1))) * signVal (decide (σ d < σ (d + 1))) = -1 / 3 := by
-    simp only [Fintype.expect_eq_sum_div_card, hsign, ← Int.cast_mul, ← Int.cast_sum, hcorr,
-      Fintype.card_perm, Fintype.card_fin]
-    norm_num [Nat.factorial]
-  exact expect_mul_comp_eq_noiseStability (fun σ : Equiv.Perm (Fin 3) => decide (σ c < σ (c + 1)))
-    (fun σ => decide (σ d < σ (d + 1))) (hmean c) (hmean d) hcorr' F
+    simp only [Fintype.expect_eq_sum_div_card, hsign, ← Int.cast_sum, decide_eq_true_eq,
+      (by decide : ∀ e : Fin 3,
+        ∑ σ : Equiv.Perm (Fin 3), (if σ e < σ (e + 1) then -1 else 1 : ℤ) = 0) e,
+      Int.cast_zero, zero_div]
+  refine expect_mul_comp_eq_noiseStability (fun σ : Equiv.Perm (Fin 3) => decide (σ c < σ (c + 1)))
+    (fun σ => decide (σ d < σ (d + 1))) (hmean c) (hmean d) ?_ F
+  have hcorr : ∑ σ : Equiv.Perm (Fin 3), (if σ c < σ (c + 1) then -1 else 1 : ℤ) *
+      (if σ d < σ (d + 1) then -1 else 1 : ℤ) = -2 :=
+    (by decide : ∀ c d : Fin 3, c ≠ d → ∑ σ : Equiv.Perm (Fin 3),
+      (if σ c < σ (c + 1) then -1 else 1 : ℤ) * (if σ d < σ (d + 1) then -1 else 1 : ℤ) = -2)
+      c d hcd
+  simp only [Fintype.expect_eq_sum_div_card, hsign, ← Int.cast_mul, ← Int.cast_sum,
+    decide_eq_true_eq, hcorr, Fintype.card_perm, Fintype.card_fin]
+  norm_num [Nat.factorial]
 
 /-! ### Kalai's formula and its consequences -/
 
@@ -212,14 +174,26 @@ election using `f`, under the impartial culture assumption, the probability of a
 is `3/4 - 3/4 Stab_{-1/3}[F]`, for `f` read as signs `F = signVal ∘ f`. -/
 theorem condorcetWinnerProb_eq (f : (ι → Bool) → Bool) :
     condorcetWinnerProb f = 3 / 4 - 3 / 4 * noiseStability (-1 / 3) (fun x => signVal (f x)) := by
-  set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  have h01 := expect_mul_condorcetVotes (show (0 : Fin 3) ≠ 1 by decide) F
-  have h02 := expect_mul_condorcetVotes (show (0 : Fin 3) ≠ 2 by decide) F
-  have h12 := expect_mul_condorcetVotes (show (1 : Fin 3) ≠ 2 by decide) F
-  simp only [condorcetWinnerProb, ite_exists_isCondorcetWinner, expect_sub_distrib,
-    expect_add_distrib, ← mul_expect, Fintype.expect_const]
-  simp only [F] at h01 h02 h12
-  rw [h01, h02, h12]
+  have hite (π : ι → Equiv.Perm (Fin 3)) :
+      (if ∃ c, IsCondorcetWinner (fun _ => f) π c then (1 : ℝ) else 0) =
+        3 / 4 - 1 / 4 *
+          (signVal (f (condorcetVotes π 0)) * signVal (f (condorcetVotes π 1)) +
+            signVal (f (condorcetVotes π 0)) * signVal (f (condorcetVotes π 2)) +
+            signVal (f (condorcetVotes π 1)) * signVal (f (condorcetVotes π 2))) := by
+    have hex : (∃ c, IsCondorcetWinner (fun _ => f) π c) ↔
+        IsCondorcetWinner (fun _ => f) π 0 ∨ IsCondorcetWinner (fun _ => f) π 1 ∨
+          IsCondorcetWinner (fun _ => f) π 2 :=
+      ⟨fun ⟨c, hc⟩ => by fin_cases c <;> simp_all, by rintro (h | h | h) <;> exact ⟨_, h⟩⟩
+    rw [if_congr hex rfl rfl]
+    simp only [IsCondorcetWinner, show (0 : Fin 3) - 1 = 2 by decide,
+      show (1 : Fin 3) - 1 = 0 by decide, show (2 : Fin 3) - 1 = 1 by decide]
+    cases f (condorcetVotes π 0) <;> cases f (condorcetVotes π 1) <;>
+      cases f (condorcetVotes π 2) <;> norm_num
+  simp only [condorcetWinnerProb, hite, expect_sub_distrib, expect_add_distrib, ← mul_expect,
+    Fintype.expect_const,
+    expect_mul_condorcetVotes (by decide : (0 : Fin 3) ≠ 1) (fun x => signVal (f x)),
+    expect_mul_condorcetVotes (by decide : (0 : Fin 3) ≠ 2) (fun x => signVal (f x)),
+    expect_mul_condorcetVotes (by decide : (1 : Fin 3) ≠ 2) (fun x => signVal (f x))]
   ring
 
 /-- **Arrow's Theorem**, by Kalai's proof [O'Donnell, Section 2.5][ODonnell2014]: if a voting rule
@@ -234,28 +208,13 @@ theorem exists_eq_of_forall_exists_isCondorcetWinner {ι : Type*} [Finite ι]
     (h : ∀ π, ∃ c, IsCondorcetWinner (fun _ => f) π c) : ∃ i, f = fun x => x i := by
   cases nonempty_fintype ι
   classical
-  have hprob : condorcetWinnerProb f = 1 := by simp [condorcetWinnerProb, h]
-  rw [condorcetWinnerProb_eq] at hprob
-  obtain ⟨i, b, rfl⟩ := (noiseStability_signVal_eq_iff_of_neg (ρ := -1 / 3) (by norm_num)
-    (by norm_num) f).1 (by linarith)
-  cases b
-  · exact ⟨i, by simp⟩
-  · simp at htrue
+  have hstab : noiseStability (-1 / 3) (fun x => signVal (f x)) = -1 / 3 := by
+    linarith [condorcetWinnerProb_eq f,
+      show condorcetWinnerProb f = 1 by simp [condorcetWinnerProb, h]]
+  obtain ⟨i, b, rfl⟩ := (noiseStability_signVal_eq_iff_of_neg (by norm_num) (by norm_num) f).1 hstab
+  exact ⟨i, by cases b <;> simp_all⟩
 
 /-! ### Three different voting rules -/
-
-omit [Fintype ι] [DecidableEq ι] in
-/-- Every not-all-equal triple of votes in the elections `0` vs. `1`, `1` vs. `2` and `2` vs. `0`
-is cast by some electorate. -/
-private theorem exists_condorcetVotes {x y z : ι → Bool} (h : ∀ i, ¬(x i = y i ∧ y i = z i)) :
-    ∃ π : ι → Equiv.Perm (Fin 3),
-      condorcetVotes π 0 = x ∧ condorcetVotes π 1 = y ∧ condorcetVotes π 2 = z := by
-  have hσ (a b c : Bool) (h : ¬(a = b ∧ b = c)) : ∃ σ : Equiv.Perm (Fin 3),
-      decide (σ 0 < σ 1) = a ∧ decide (σ 1 < σ 2) = b ∧ decide (σ 2 < σ 0) = c := by
-    revert a b c; decide
-  choose σ hσ' using fun i => hσ (x i) (y i) (z i) (h i)
-  exact ⟨σ, funext fun i => (hσ' i).left, funext fun i => (hσ' i).right.left,
-    funext fun i => (hσ' i).right.right⟩
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- **Unanimous rules that always give a Condorcet winner agree** [O'Donnell, Exercise 2.51(a)]
@@ -267,39 +226,29 @@ gives the claim. -/
 theorem eq_of_forall_exists_isCondorcetWinner {F : Fin 3 → (ι → Bool) → Bool}
     (htrue : ∀ c, F c (fun _ => true) = true) (hfalse : ∀ c, F c (fun _ => false) = false)
     (h : ∀ π, ∃ c, IsCondorcetWinner F π c) (c : Fin 3) : F c = F 0 := by
-  have hconst (d : Fin 3) (b : Bool) : F d (fun _ => b) = b := by
-    cases b; exacts [hfalse d, htrue d]
-  have hne (x : ι → Bool) (i : ι) : x i ≠ !x i := by cases x i <;> decide
-  -- the three relations `F (d + 1) (¬x) = ¬F d x`
-  have R0 (x : ι → Bool) : F 1 (fun i => !x i) = !F 0 x := by
-    obtain ⟨π, h0, h1, h2⟩ := exists_condorcetVotes (x := x) (y := fun i => !x i)
-      (z := fun _ => F 0 x) fun i hi => hne x i hi.1
-    have := (exists_isCondorcetWinner_iff F π).1 (h π)
-    rw [h0, h1, h2, hconst] at this
-    revert this; cases F 0 x <;> cases F 1 (fun i => !x i) <;> decide
-  have R1 (y : ι → Bool) : F 2 (fun i => !y i) = !F 1 y := by
-    obtain ⟨π, h0, h1, h2⟩ := exists_condorcetVotes (x := fun _ => F 1 y) (y := y)
-      (z := fun i => !y i) fun i hi => hne y i hi.2
-    have := (exists_isCondorcetWinner_iff F π).1 (h π)
-    rw [h0, h1, h2, hconst] at this
-    revert this; cases F 1 y <;> cases F 2 (fun i => !y i) <;> decide
-  have R2 (z : ι → Bool) : F 0 (fun i => !z i) = !F 2 z := by
-    obtain ⟨π, h0, h1, h2⟩ := exists_condorcetVotes (x := fun i => !z i) (y := fun _ => F 2 z)
-      (z := z) fun i hi => hne z i (hi.2.symm.trans hi.1.symm)
-    have := (exists_isCondorcetWinner_iff F π).1 (h π)
-    rw [h0, h1, h2, hconst] at this
-    revert this; cases F 0 (fun i => !z i) <;> cases F 2 z <;> decide
-  have hnn (x : ι → Bool) : (fun i => !(!x i)) = x := funext fun i => Bool.not_not _
-  have h20 : F 2 = F 0 := funext fun x => by
-    have := R1 (fun i => !x i)
-    rw [hnn, R0, Bool.not_not] at this
-    exact this
-  have h10 : F 1 = F 0 := funext fun y => by
-    have h := R0 (fun i => !y i)
-    rw [hnn] at h
-    rw [h, R2, h20, Bool.not_not]
+  have hσ : ∀ (d : Fin 3) (a b : Bool), ∃ σ : Equiv.Perm (Fin 3),
+      decide (σ d < σ (d + 1)) = a ∧ decide (σ (d + 1) < σ (d + 1 + 1)) = !a ∧
+        decide (σ (d + 2) < σ (d + 2 + 1)) = b := by
+    decide
+  have hR (d : Fin 3) (x : ι → Bool) : F (d + 1) (fun i => !x i) = !F d x := by
+    choose π hπ using fun i => hσ d (x i) (F d x)
+    obtain ⟨w, hw1, hw2⟩ := h π
+    by_contra hne
+    have hall (e : Fin 3) : F e (condorcetVotes π e) = F d x := by
+      rcases (by decide : ∀ d e : Fin 3, d = e ∨ d + 1 = e ∨ d + 2 = e) d e with
+        rfl | rfl | rfl
+      · rw [show condorcetVotes π d = x from funext fun i => (hπ i).1]
+      · rw [show condorcetVotes π (d + 1) = fun i => !x i from funext fun i => (hπ i).2.1]
+        cases h1 : F (d + 1) (fun i => !x i) <;> cases h2 : F d x <;> simp_all
+      · rw [show condorcetVotes π (d + 2) = fun _ => F d x from funext fun i => (hπ i).2.2]
+        cases F d x <;> simp [htrue, hfalse]
+    rw [hall w] at hw1
+    rw [hall (w - 1)] at hw2
+    exact Bool.false_ne_true (hw2.symm.trans hw1)
+  have hstep (d : Fin 3) : F (d + 1 + 1) = F d := funext fun x => by
+    simpa only [Bool.not_not] using (hR (d + 1) (fun i => !x i)).trans (congrArg (!·) (hR d x))
   fin_cases c
-  exacts [rfl, h10, h20]
+  exacts [rfl, (hstep 2).trans (hstep 0), hstep 0]
 
 /-- **Arrow's Theorem for three voting rules** [O'Donnell, Exercise 2.51(a)][ODonnell2014]: if the
 three pairwise elections are decided by unanimous voting rules and there is always a Condorcet
@@ -308,24 +257,10 @@ theorem exists_forall_eq_of_forall_exists_isCondorcetWinner {ι : Type*} [Finite
     {F : Fin 3 → (ι → Bool) → Bool}
     (htrue : ∀ c, F c (fun _ => true) = true) (hfalse : ∀ c, F c (fun _ => false) = false)
     (h : ∀ π, ∃ c, IsCondorcetWinner F π c) : ∃ i, ∀ c, F c = fun x => x i := by
-  have hF : F = fun _ => F 0 := funext (eq_of_forall_exists_isCondorcetWinner htrue hfalse h)
-  rw [hF] at h
-  obtain ⟨i, hi⟩ := exists_eq_of_forall_exists_isCondorcetWinner (htrue 0) h
-  exact ⟨i, fun c => (eq_of_forall_exists_isCondorcetWinner htrue hfalse
-    (by rw [hF]; exact h) c).trans hi⟩
-
-/-- `(-1/3) ^ k` is at least `-1/3` at `k = 1` and at least `-1/27` elsewhere. -/
-private theorem le_neg_third_pow (k : ℕ) :
-    (if k = 1 then -1 / 3 else -1 / 27 : ℝ) ≤ (-1 / 3) ^ k := by
-  split_ifs with hk
-  · simp [hk]
-  rcases Nat.even_or_odd k with he | ho
-  · exact (by norm_num : (-1 / 27 : ℝ) ≤ 0).trans (he.pow_nonneg _)
-  · have h3 : 3 ≤ k := by obtain ⟨m, rfl⟩ := ho; omega
-    have hle : (1 / 3 : ℝ) ^ k ≤ (1 / 3) ^ 3 := pow_le_pow_of_le_one (by norm_num) (by norm_num) h3
-    rw [show (-1 / 3 : ℝ) = -(1 / 3) by ring, ho.neg_pow]
-    norm_num at hle ⊢
-    linarith
+  have hF := eq_of_forall_exists_isCondorcetWinner htrue hfalse h
+  have hF' : F = fun _ => F 0 := funext hF
+  obtain ⟨i, hi⟩ := exists_eq_of_forall_exists_isCondorcetWinner (htrue 0) (hF' ▸ h)
+  exact ⟨i, fun c => (hF c).trans hi⟩
 
 /-- **The probability of a Condorcet winner and the degree-one weight**
 [O'Donnell, Corollary 2.59][ODonnell2014]: in a 3-candidate Condorcet election using `f`, the
@@ -334,16 +269,23 @@ probability of a Condorcet winner is at most `7/9 + 2/9 W^1[F]`, for `f` read as
 theorem condorcetWinnerProb_le (f : (ι → Bool) → Bool) :
     condorcetWinnerProb f ≤ 7 / 9 + 2 / 9 * levelWeight 1 (fun x => signVal (f x)) := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  -- `Stab_{-1/3}[F] ≥ -1/27 ∑_S F̂(S)² - 8/27 W^1[F]`, termwise
-  have hstab : ∑ S, (if #S = 1 then -1 / 3 else -1 / 27 : ℝ) * fourierCoeff F S ^ 2 ≤
+  have hpow (k : ℕ) : (if k = 1 then -1 / 3 else -1 / 27 : ℝ) ≤ (-1 / 3) ^ k := by
+    match k with
+    | 0 | 1 | 2 => norm_num
+    | k + 3 =>
+      have hle : |(-1 / 3 : ℝ) ^ (k + 3)| ≤ 1 / 27 := by
+        rw [abs_pow, show |(-1 / 3 : ℝ)| = 1 / 3 by norm_num]
+        exact (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 3 ≤ k + 3)).trans_eq
+          (by norm_num)
+      rw [ite_eq_right (by omega)]
+      linarith [neg_abs_le ((-1 / 3 : ℝ) ^ (k + 3))]
+  have hstab : -1 / 27 * ∑ S, fourierCoeff F S ^ 2 - 8 / 27 * levelWeight 1 F ≤
       noiseStability (-1 / 3) F := by
-    rw [noiseStability_eq_sum]
-    exact sum_le_sum fun S _ => mul_le_mul_of_nonneg_right (le_neg_third_pow _) (sq_nonneg _)
-  have hsplit : ∑ S, (if #S = 1 then -1 / 3 else -1 / 27 : ℝ) * fourierCoeff F S ^ 2 =
-      -1 / 27 * ∑ S, fourierCoeff F S ^ 2 - 8 / 27 * levelWeight 1 F := by
-    rw [levelWeight, sum_filter, mul_sum, mul_sum, ← sum_sub_distrib]
-    exact sum_congr rfl fun S _ => by split_ifs <;> ring
-  have hone : ∑ S, fourierCoeff F S ^ 2 = 1 := sum_fourierCoeff_sq_signVal f
+    rw [noiseStability_eq_sum, levelWeight, sum_filter, mul_sum, mul_sum, ← sum_sub_distrib]
+    refine sum_le_sum fun S _ => ?_
+    have := mul_le_mul_of_nonneg_right (hpow #S) (sq_nonneg (fourierCoeff F S))
+    split_ifs at this ⊢ <;> linarith
+  rw [sum_fourierCoeff_sq_signVal] at hstab
   rw [condorcetWinnerProb_eq]
   linarith
 

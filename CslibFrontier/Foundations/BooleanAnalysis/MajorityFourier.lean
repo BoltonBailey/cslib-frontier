@@ -116,29 +116,26 @@ omit [Fintype ι] [DecidableEq ι] in
 `s` sum to `(-1) ^ j C(m, j)`: by Vieta's formula the sum is a coefficient of
 `∏_{l ∈ s} (X + χ(x_l)) = (X - 1) ^ m (X + 1) ^ m = (X ^ 2 - 1) ^ m`. -/
 private theorem sum_powersetCard_chi (s : Finset ι) (x : ι → Bool) (m j : ℕ)
-    (htrue : #{l ∈ s | x l = true} = m) (hfalse : #{l ∈ s | x l = false} = m) :
+    (htrue : #{l ∈ s | x l = true} = m) (hs : #s = 2 * m) (hjm : j ≤ m) :
     ∑ T ∈ s.powersetCard (2 * j), chi ℝ T x = (-1) ^ j * m.choose j := by
-  have hs : #s = 2 * m := by
+  have hfalse : #{l ∈ s | x l = false} = m := by
     have hcard := card_filter_add_card_filter_not (s := s) (fun l => x l = true)
-    simp only [Bool.not_eq_true, htrue, hfalse] at hcard; omega
-  rcases lt_or_ge m j with hjm | hjm
-  · simp [powersetCard_eq_empty.2 (hs ▸ Nat.mul_lt_mul_of_pos_left hjm two_pos),
-      Nat.choose_eq_zero_of_lt hjm]
-  have hV := Finset.prod_X_add_C_coeff s (fun l => ((-1 : ℝ) ^ (x l).toNat)) (k := #s - 2 * j)
+    simp only [Bool.not_eq_true, htrue, hs] at hcard
+    omega
+  have hV := Finset.prod_X_add_C_coeff s (fun l => ((-1 : ℝ) ^ (x l).toNat)) (k := (m - j) * 2)
     (by omega)
-  rw [show #s - (#s - 2 * j) = 2 * j by omega] at hV
+  rw [show #s - (m - j) * 2 = 2 * j by omega] at hV
   simp only [chi, ← hV]
-  have hprod : ∏ l ∈ s, (X + C ((-1 : ℝ) ^ (x l).toNat)) =
-      expand ℝ 2 ((X + C (-1)) ^ m) := by
+  have hprod : ∏ l ∈ s, (X + C ((-1 : ℝ) ^ (x l).toNat)) = expand ℝ 2 ((X + C (-1)) ^ m) := by
     have h (b : Bool) : ∏ l ∈ s with x l = b, (X + C ((-1 : ℝ) ^ (x l).toNat)) =
         (X + C ((-1) ^ b.toNat)) ^ #{l ∈ s | x l = b} :=
       prod_eq_pow_card fun l hl => by rw [(mem_filter.1 hl).2]
     rw [← prod_filter_mul_prod_filter_not s (fun l => x l = true)]
-    simp only [Bool.not_eq_true, h, htrue, hfalse, ← mul_pow, map_pow (expand ℝ 2)]
+    simp only [Bool.not_eq_true, h, htrue, hfalse, ← mul_pow, map_pow (expand ℝ 2),
+      Bool.toNat_true, Bool.toNat_false, pow_one, pow_zero, map_add, expand_X, map_neg, map_one]
     congr 1
-    simp [Bool.toNat_true, Bool.toNat_false, expand_X]; ring
-  rw [hprod, coeff_expand two_pos, ite_eq_left ⟨m - j, by omega⟩,
-    show (#s - 2 * j) / 2 = m - j by omega, coeff_X_add_C_pow,
+    ring
+  rw [hprod, coeff_expand_mul two_pos, coeff_X_add_C_pow,
     show m - (m - j) = j by omega, Nat.choose_symm hjm]
 
 /-- **Majority of an odd number of bits is odd**: complementing the input complements the output.
@@ -153,27 +150,20 @@ theorem fourierCoeff_signVal_majority_two_mul_empty (m : ℕ) :
     fourierCoeff (fun x => signVal (majority (2 * m) x)) ∅ =
       -((2 * m).choose m / (4 : ℝ) ^ m) := by
   let f : (Fin (2 * m) → Bool) → ℝ := fun x => signVal (majority (2 * m) x)
-  have hcomp : (𝔼 x, f (x + fun _ => true)) = 𝔼 x, f x :=
-    Fintype.expect_equiv (Equiv.addRight (fun _ : Fin (2 * m) => true)) _ _ fun _ => rfl
-  have hpair (x : Fin (2 * m) → Bool) :
-      f x + f (x + fun _ => true) = (-2 : ℝ) * (if weight x = m then 1 else 0) := by
-    have hnot : weight (fun i => !x i) + weight x = 2 * m := by simpa using weight_not_add x
-    have hhalf : (2 * m + 1) / 2 = m := by omega
-    have hcomp_eq : (x + fun _ => true) = fun i => !x i := funext fun i => Bool.xor_true (x i)
-    simp only [f, hcomp_eq, majority, threshold_apply, hhalf, signVal, decide_eq_true_eq]
-    split_ifs <;> first | omega | norm_num
-  have htie : (𝔼 x : Fin (2 * m) → Bool, if weight x = m then (1 : ℝ) else 0) =
-      (2 * m).choose m / (4 : ℝ) ^ m := by
-    change (𝔼 x : Fin (2 * m) → Bool, if #{i ∈ univ | x i = true} = m then (1 : ℝ) else 0) = _
-    rw [expect_ite_card_filter_eq, card_univ, Fintype.card_fin, pow_mul]; norm_num
-  have hmean : (𝔼 x, f x) + (𝔼 x, f x) =
-      (-2 : ℝ) * ((2 * m).choose m / (4 : ℝ) ^ m) := by
-    calc
-      _ = 𝔼 x, (f x + f (x + fun _ => true)) := by rw [expect_add_distrib, hcomp]
-      _ = (-2 : ℝ) * ((2 * m).choose m / (4 : ℝ) ^ m) := by
-        simp only [hpair, ← mul_expect, htie]
-  simp only [fourierCoeff_empty, f] at hmean ⊢
-  linarith
+  have hcomp : (𝔼 x : Fin (2 * m) → Bool, f (fun i => !x i)) = 𝔼 x, f x :=
+    Fintype.expect_equiv (Equiv.piCongrRight fun _ => Function.Involutive.toPerm _ Bool.not_not)
+      _ _ fun _ => rfl
+  have hsum : 𝔼 x, (f x + f (fun i => !x i)) = -2 * ((2 * m).choose m / (4 : ℝ) ^ m) := by
+    rw [expect_congr rfl fun x _ => (by
+      have hnot : weight (fun i => !x i) + weight x = 2 * m := by simpa using weight_not_add x
+      simp only [f, majority, threshold_apply, signVal, decide_eq_true_eq]
+      split_ifs <;> first | omega | norm_num :
+      f x + f (fun i => !x i) = -2 * if weight x = m then 1 else 0), ← mul_expect]
+    change (-2 : ℝ) * (𝔼 x : Fin (2 * m) → Bool, if #{i ∈ univ | x i = true} = m then 1 else 0) = _
+    rw [expect_ite_card_filter_eq, card_univ, Fintype.card_fin, pow_mul]
+    norm_num
+  rw [expect_add_distrib, hcomp] at hsum
+  linarith [fourierCoeff_empty f]
 
 /-- **The derivative of majority** in `i`, read as signs, is the indicator that exactly half of
 the other `2 m` bits are true, that is, that `i` is pivotal
@@ -183,9 +173,8 @@ theorem derivative_signVal_majority (m : ℕ) (i : Fin (2 * m + 1)) (x : Fin (2 
       if #{l ∈ univ.erase i | x l = true} = m then 1 else 0 := by
   have ht : weight (update x i true) = weight (update x i false) + 1 := by
     rw [← weight_update_true (x := update x i false) (i := i) (by simp), update_idem]
-  have hhalf : (2 * m + 1 + 1) / 2 = m + 1 := by omega
   rw [derivative, card_filter_erase_eq_weight_update_false, majority, threshold_apply,
-    threshold_apply, ht, hhalf]
+    threshold_apply, ht]
   simp only [signVal, decide_eq_true_eq]
   split_ifs <;> first | omega | norm_num
 
@@ -203,40 +192,29 @@ theorem fourierCoeff_signVal_majority_of_card_eq (m j : ℕ) {S : Finset (Fin (2
     fourierCoeff (fun x => signVal (majority (2 * m + 1) x)) S =
       (-1) ^ j * m.choose j / (2 * m).choose (2 * j) * ((2 * m).choose m / 4 ^ m) := by
   set f : (Fin (2 * m + 1) → Bool) → ℝ := fun x => signVal (majority (2 * m + 1) x)
-  have hsym : ∀ x y, weight x = weight y → f x = f y := fun x y h =>
-    congrArg signVal (isSymmetric_majority x y h)
-  obtain ⟨i, hi⟩ : S.Nonempty := card_pos.1 (by omega)
-  have hjm : 2 * j ≤ 2 * m := by
-    have := S.card_le_univ.trans_eq (Fintype.card_fin _)
-    omega
-  -- every coefficient of the derivative on a `2 j`-set avoiding `i` is the coefficient on `S`
-  have hT : ∀ T ∈ (univ.erase i).powersetCard (2 * j),
-      fourierCoeff (derivative i f) T = fourierCoeff f S := fun T hT => by
+  obtain ⟨i, _⟩ : S.Nonempty := card_pos.1 (by omega)
+  have hjm : j ≤ m := by linarith [S.card_le_univ.trans_eq (Fintype.card_fin _)]
+  have hcard : #(univ.erase i) = 2 * m := by simp
+  rw [div_mul_eq_mul_div, eq_div_iff (Nat.cast_ne_zero.2 (Nat.choose_pos (by omega)).ne'), mul_comm]
+  have hT : ∑ T ∈ (univ.erase i).powersetCard (2 * j), fourierCoeff (derivative i f) T =
+      ((2 * m).choose (2 * j) : ℝ) * fourierCoeff f S := by
+    rw [sum_congr rfl fun T hT => ?_, sum_const, card_powersetCard, hcard, nsmul_eq_mul]
     obtain ⟨hTs, hTc⟩ := mem_powersetCard.1 hT
     have hiT : i ∉ T := fun h => by simpa using hTs h
     rw [fourierCoeff_derivative, ite_eq_right hiT]
-    exact fourierCoeff_eq_of_card_eq hsym (by rw [card_insert_of_notMem hiT, hTc, hS])
-  have hsum : ∑ T ∈ (univ.erase i).powersetCard (2 * j), fourierCoeff (derivative i f) T =
-      (-1) ^ j * m.choose j * ((2 * m).choose m / 4 ^ m) := by
-    simp only [fourierCoeff, ← expect_sum_comm, ← mul_sum]
-    have hpt (x : Fin (2 * m + 1) → Bool) :
+    exact fourierCoeff_eq_of_card_eq (fun _ _ h => congrArg signVal (isSymmetric_majority _ _ h))
+      (by rw [card_insert_of_notMem hiT, hTc, hS])
+  rw [← hT]
+  simp only [fourierCoeff, ← expect_sum_comm, ← mul_sum]
+  rw [expect_congr rfl fun x _ => (by
+    rw [derivative_signVal_majority]
+    split_ifs with hx
+    · rw [one_mul, mul_one, sum_powersetCard_chi _ x m j hx hcard hjm]
+    · rw [zero_mul, mul_zero] :
         derivative i f x * ∑ T ∈ (univ.erase i).powersetCard (2 * j), chi ℝ T x =
-          (-1) ^ j * m.choose j * if #{l ∈ univ.erase i | x l = true} = m then 1 else 0 := by
-      rw [derivative_signVal_majority]
-      split_ifs with hx
-      · rw [one_mul, mul_one, sum_powersetCard_chi _ x m j hx]
-        have := card_filter_add_card_filter_not (s := univ.erase i) (fun l => x l = true)
-        simp only [Bool.not_eq_true, card_erase_of_mem (mem_univ i), card_univ,
-          Fintype.card_fin] at this
-        omega
-      · simp
-    simp only [hpt, ← mul_expect]
-    rw [expect_ite_card_filter_eq, card_erase_of_mem (mem_univ i), card_univ, Fintype.card_fin,
-      show 2 * m + 1 - 1 = 2 * m by omega, pow_mul]
-    norm_num
-  rw [sum_congr rfl hT, sum_const, card_powersetCard, card_erase_of_mem (mem_univ i), card_univ,
-    Fintype.card_fin, show 2 * m + 1 - 1 = 2 * m by omega, nsmul_eq_mul] at hsum
-  rwa [div_mul_eq_mul_div, eq_div_iff (Nat.cast_ne_zero.2 (Nat.choose_pos hjm).ne'), mul_comm]
+        (-1) ^ j * m.choose j * if #{l ∈ univ.erase i | x l = true} = m then 1 else 0),
+    ← mul_expect, expect_ite_card_filter_eq, hcard, pow_mul]
+  norm_num
 
 /-! ### Levels of majority -/
 
@@ -258,10 +236,9 @@ theorem levelWeight_signVal_majority_of_odd (m j : ℕ) :
         ((m.choose j : ℝ) / (2 * m).choose (2 * j) * ((2 * m).choose m / 4 ^ m)) ^ 2 := by
   rw [levelWeight, sum_congr rfl fun S hS =>
     congrArg (· ^ 2) (fourierCoeff_signVal_majority_of_card_eq m j (mem_filter.1 hS).2),
-    sum_const, nsmul_eq_mul]
-  congr 1
-  · simp
-  · rw [mul_div_assoc, mul_assoc, mul_pow, ← pow_mul, mul_comm j 2, pow_mul]; norm_num
+    sum_const, nsmul_eq_mul, mul_div_assoc, mul_assoc, mul_pow, ← pow_mul, mul_comm j 2,
+    pow_mul, neg_one_sq, one_pow, one_mul]
+  simp
 
 /-- Majority has no Fourier weight on the levels of even size. -/
 theorem levelWeight_signVal_majority_of_even (m : ℕ) {k : ℕ} (hk : Even k) :
@@ -286,34 +263,15 @@ theorem abs_fourierCoeff_signVal_majority_le_singleton (m : ℕ) (S : Finset (Fi
       fourierCoeff (fun x => signVal (majority (2 * m + 1) x)) {i} := by
   rw [fourierCoeff_signVal_majority_singleton]
   rcases Nat.even_or_odd #S with he | ⟨j, hj⟩
-  · rw [fourierCoeff_signVal_majority_of_even m he, abs_zero]; positivity
+  · rw [fourierCoeff_signVal_majority_of_even m he, abs_zero]
+    positivity
+  have hjm : j ≤ m := by linarith [S.card_le_univ.trans_eq (Fintype.card_fin _)]
   rw [fourierCoeff_signVal_majority_of_card_eq m j hj, mul_div_assoc, abs_mul, abs_mul,
     abs_pow, abs_neg, abs_one, one_pow, one_mul, abs_of_nonneg (by positivity),
     abs_of_nonneg (by positivity)]
   refine mul_le_of_le_one_left (by positivity) (div_le_one_of_le₀ ?_ (by positivity))
-  rcases le_or_gt j m with hjm | hjm
-  · exact_mod_cast two_mul j ▸
-      (Nat.choose_le_choose_add_add m j j).trans (Nat.choose_le_choose _ (by omega))
-  · simp [Nat.choose_eq_zero_of_lt hjm]
-
-/-- One step of the decrease: from level `2 j + 1 ≤ m` to level `2 j + 3`, the coefficients of
-majority shrink by the factor `(2 j + 1) / (2 m - 2 j - 1) ≤ 1`. -/
-private theorem choose_div_choose_succ_le {m j : ℕ} (hjm : 2 * j + 1 ≤ m) :
-    (m.choose (j + 1) : ℝ) / (2 * m).choose (2 * (j + 1)) ≤
-      (m.choose j : ℝ) / (2 * m).choose (2 * j) := by
-  have hc : (0 : ℝ) < (2 * m).choose m / 4 ^ m := by
-    have := Nat.choose_pos (by omega : m ≤ 2 * m); positivity
-  rw [← mul_le_mul_iff_of_pos_right hc]
-  obtain ⟨r, rfl⟩ : ∃ r, m = j + 1 + r := ⟨m - j - 1, by omega⟩
-  rw [choose_div_choose_mul_choose_div (by omega), choose_div_choose_mul_choose_div (by omega),
-    show j + 1 + r - (j + 1) = r by omega, show j + 1 + r - j = r + 1 by omega]
-  simp only [mul_add, mul_one, Nat.factorial_succ]
-  push_cast
-  have hq : (2 * (j : ℝ) + 1) / (2 * r + 1) ≤ 1 :=
-    (div_le_one (by positivity)).2 (by gcongr; omega)
-  refine le_of_eq_of_le ?_ (mul_le_of_le_one_right (by positivity) hq)
-  field_simp
-  ring
+  exact_mod_cast two_mul j ▸
+    (Nat.choose_le_choose_add_add m j j).trans (Nat.choose_le_choose _ (by omega))
 
 /-- **The Fourier coefficients of majority decrease in size**
 [O'Donnell, Exercise 5.21][ODonnell2014]: for majority of `2 m + 1` bits and sets `S`, `T` of odd
@@ -332,13 +290,23 @@ theorem abs_fourierCoeff_signVal_majority_le_of_card_le (m : ℕ)
   simp only [mul_div_assoc, abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul]
   rw [abs_of_nonneg (by positivity), abs_of_nonneg (by positivity),
     abs_of_nonneg (by positivity)]
-  refine mul_le_mul_of_nonneg_right ?_ (by positivity)
   have hjk : j ≤ k := by omega
   have hkm : 2 * k ≤ m + 1 := by omega
   clear hk hST hTm
   induction k, hjk using Nat.le_induction with
   | base => rfl
-  | succ k hjk ih => exact (choose_div_choose_succ_le (by omega)).trans (ih (by omega))
+  | succ k hjk ih =>
+    refine le_trans ?_ (ih (by omega))
+    obtain ⟨r, rfl⟩ : ∃ r, m = k + 1 + r := ⟨m - k - 1, by omega⟩
+    rw [choose_div_choose_mul_choose_div (by omega), choose_div_choose_mul_choose_div (by omega),
+      Nat.add_sub_cancel_left, show k + 1 + r - k = r + 1 by omega]
+    simp only [mul_add, mul_one, Nat.factorial_succ]
+    push_cast
+    refine le_of_eq_of_le ?_ (mul_le_of_le_one_right (by positivity)
+      ((div_le_one (by positivity : (0 : ℝ) < 2 * r + 1)).2
+        (show (2 * (k : ℝ) + 1) ≤ 2 * r + 1 by exact_mod_cast (by omega : 2 * k + 1 ≤ 2 * r + 1))))
+    field_simp
+    ring
 
 /-- **Complementary levels of majority** [O'Donnell, Corollary 5.20][ODonnell2014]: for majority of
 `n = 2 m + 1` bits read as signs, the coefficients on sets `S`, `T` with `|S| + |T| = n + 1` agree
@@ -351,12 +319,12 @@ theorem fourierCoeff_signVal_majority_of_card_add_card (m : ℕ) {S T : Finset (
   · rw [fourierCoeff_signVal_majority_of_even m ⟨a, ha⟩,
       fourierCoeff_signVal_majority_of_even m ⟨m + 1 - a, by omega⟩, mul_zero]
   obtain ⟨r, rfl⟩ : ∃ r, m = j + r := ⟨m - j, by omega⟩
-  have hT : #T = 2 * r + 1 := by omega
   have hpow : ((-1 : ℝ)) ^ r = (-1) ^ (j + r) * (-1) ^ j := by
     rw [pow_add, mul_right_comm, ← pow_add, Even.neg_one_pow ⟨j, rfl⟩, one_mul]
   rw [fourierCoeff_signVal_majority_of_card_eq _ j hS,
-    fourierCoeff_signVal_majority_of_card_eq _ r hT, ← Nat.choose_symm_add (a := j) (b := r),
-    mul_add, ← Nat.choose_symm_add (a := 2 * j), ← mul_add, hpow]
+    fourierCoeff_signVal_majority_of_card_eq _ r (by omega),
+    ← Nat.choose_symm_add (a := j) (b := r), mul_add, ← Nat.choose_symm_add (a := 2 * j),
+    ← mul_add, hpow]
   ring
 
 /-- **Complementary level weights of majority** [O'Donnell, Corollary 5.20][ODonnell2014]: for
@@ -369,16 +337,14 @@ theorem card_mul_levelWeight_signVal_majority (m j : ℕ) (hj : j ≤ m) :
       ((2 * j + 1 : ℕ) : ℝ) *
         levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x)) := by
   obtain ⟨r, rfl⟩ : ∃ r, m = j + r := ⟨m - j, by omega⟩
-  rw [show j + r - j = r by omega, levelWeight_signVal_majority_of_odd,
+  rw [Nat.add_sub_cancel_left, levelWeight_signVal_majority_of_odd,
     levelWeight_signVal_majority_of_odd, ← Nat.choose_symm_add (a := j) (b := r),
     mul_add, ← Nat.choose_symm_add (a := 2 * j), ← mul_add, ← mul_assoc, ← mul_assoc]
   congr 1
-  -- `C(n, n - k + 1) (n - k + 1) = C(n, k - 1) (n - k + 1) = C(n, k) k`
-  have := Nat.choose_succ_right_eq (2 * (j + r) + 1) (2 * j)
-  rw [show 2 * (j + r) + 1 - 2 * j = 2 * r + 1 by omega,
-    show 2 * (j + r) + 1 = 2 * j + (2 * r + 1) by ring, Nat.choose_symm_add] at this
-  rw [show 2 * (j + r) + 1 = 2 * j + (2 * r + 1) by ring]
-  exact_mod_cast by rw [mul_comm, ← this, mul_comm]
+  have h := Nat.choose_succ_right_eq (2 * j + (2 * r + 1)) (2 * j)
+  rw [Nat.add_sub_cancel_left, Nat.choose_symm_add] at h
+  rw [show 2 * (j + r) + 1 = 2 * j + (2 * r + 1) by omega]
+  exact_mod_cast (mul_comm _ _).trans (h.symm.trans (mul_comm _ _))
 
 /-- **The level weights of majority decrease** [O'Donnell, Corollary 5.21][ODonnell2014]: for odd
 `k = 2 j + 1 ≤ n = 2 m + 1`, the weight of majority on level `k` is strictly smaller on `n + 2` bits
@@ -386,22 +352,23 @@ than on `n` bits. Their ratio is `(2 m + 3) (2 m + 1 - 2 j) / ((2 m + 2 - 2 j) (
 theorem levelWeight_signVal_majority_succ_lt (m j : ℕ) (hj : j ≤ m) :
     levelWeight (2 * j + 1) (fun x => signVal (majority (2 * (m + 1) + 1) x)) <
       levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x)) := by
+  have hW (r : ℕ) : levelWeight (2 * j + 1) (fun x => signVal (majority (2 * (j + r) + 1) x)) =
+      ((2 * (j + r) + 1)! : ℝ) * (2 * r)! * (2 * j)! ^ 2 /
+        ((2 * j + 1)! * (j ! * r ! * (j + r)! * 4 ^ (j + r)) ^ 2) := by
+    rw [levelWeight_signVal_majority_of_odd, choose_div_choose_mul_choose_div (by omega),
+      Nat.cast_choose ℝ (by omega : 2 * j + 1 ≤ 2 * (j + r) + 1),
+      show 2 * (j + r) + 1 - (2 * j + 1) = 2 * r by omega, Nat.add_sub_cancel_left]
+    field_simp
   obtain ⟨r, rfl⟩ : ∃ r, m = j + r := ⟨m - j, by omega⟩
-  rw [levelWeight_signVal_majority_of_odd, levelWeight_signVal_majority_of_odd,
-    choose_div_choose_mul_choose_div (by omega), choose_div_choose_mul_choose_div hj,
-    show j + r + 1 - j = r + 1 by omega, show j + r - j = r by omega,
-    Nat.cast_choose ℝ (by omega : 2 * j + 1 ≤ 2 * (j + r + 1) + 1),
-    Nat.cast_choose ℝ (by omega : 2 * j + 1 ≤ 2 * (j + r) + 1),
-    show 2 * (j + r + 1) + 1 - (2 * j + 1) = 2 * r + 1 + 1 by omega,
-    show 2 * (j + r) + 1 - (2 * j + 1) = 2 * r by omega,
-    show 2 * (j + r + 1) + 1 = 2 * (j + r) + 1 + 1 + 1 by omega,
-    show 2 * (r + 1) = 2 * r + 1 + 1 by omega]
+  rw [show j + r + 1 = j + (r + 1) by omega, hW (r + 1), hW r,
+    show 2 * (j + (r + 1)) + 1 = 2 * (j + r) + 1 + 1 + 1 by omega,
+    show 2 * (r + 1) = 2 * r + 1 + 1 by omega, show j + (r + 1) = j + r + 1 by omega]
   simp only [Nat.factorial_succ, pow_succ]
   push_cast
-  have hq : (2 * ((j : ℝ) + r) + 3) * (2 * r + 1) / (4 * ((r : ℝ) + 1) * (j + r + 1)) < 1 := by
-    rw [div_lt_one (by positivity)]
-    nlinarith [(j.cast_nonneg : (0 : ℝ) ≤ j), (r.cast_nonneg : (0 : ℝ) ≤ r)]
-  refine lt_of_eq_of_lt ?_ (mul_lt_of_lt_one_right (by positivity) hq)
+  refine lt_of_eq_of_lt ?_ (mul_lt_of_lt_one_right (by positivity)
+    ((div_lt_one (by positivity : (0 : ℝ) < 4 * ((r : ℝ) + 1) * (j + r + 1))).2
+      (show (2 * ((j : ℝ) + r) + 3) * (2 * r + 1) < 4 * (r + 1) * (j + r + 1) by
+        nlinarith [(j.cast_nonneg : (0 : ℝ) ≤ j), (r.cast_nonneg : (0 : ℝ) ≤ r)])))
   field_simp
   ring
 
@@ -415,46 +382,37 @@ top level `n + 2` gains, and `ρ ^ k ≥ ρ ^ n > ρ ^ (n + 2)` there. -/
 theorem noiseStability_signVal_majority_succ_lt (m : ℕ) {ρ : ℝ} (h0 : 0 < ρ) (h1 : ρ < 1) :
     noiseStability ρ (fun x => signVal (majority (2 * (m + 1) + 1) x)) <
       noiseStability ρ (fun x => signVal (majority (2 * m + 1) x)) := by
-  set W : ℕ → ℕ → ℝ := fun n k => levelWeight k fun x : Fin n → Bool => signVal (majority n x)
-    with hW
-  -- Sums over the levels `k ≤ n` extend to `k < 2 m + 4`, where the weights vanish.
-  have hext {n : ℕ} (hn : n < 2 * m + 4) (c : ℕ → ℝ) :
-      ∑ k ∈ range (n + 1), c k * W n k = ∑ k ∈ range (2 * m + 4), c k * W n k :=
-    sum_subset (range_subset_range.2 (by omega)) fun k _ hk => by
-      rw [show W n k = 0 from levelWeight_eq_zero_of_card_lt (by simpa using hk) _, mul_zero]
-  have hstab {n : ℕ} (hn : n < 2 * m + 4) :
-      noiseStability ρ (fun x => signVal (majority n x)) =
-        ∑ k ∈ range (2 * m + 4), ρ ^ k * W n k := by
-    rw [noiseStability_eq_sum_levelWeight, Fintype.card_fin]
-    exact hext hn _
-  have hone {n : ℕ} (hn : n < 2 * m + 4) : ∑ k ∈ range (2 * m + 4), W n k = 1 := by
-    simpa using (hext hn fun _ => 1).symm.trans
-      (by simpa [Fintype.card_fin] using sum_levelWeight_signVal (majority n))
-  rw [hstab (by omega), hstab (by omega), ← sub_pos, ← sum_sub_distrib]
-  -- `∑ ρ ^ n (a k - b k) = 0`, and `(ρ ^ k - ρ ^ n) (a k - b k) ≥ 0` on every level, with strict
-  -- inequality on the new top level
-  have hsum : ∑ k ∈ range (2 * m + 4),
-      ρ ^ (2 * m + 1) * (W (2 * m + 1) k - W (2 * (m + 1) + 1) k) = 0 := by
-    rw [← mul_sum, sum_sub_distrib, hone (by omega), hone (by omega), sub_self, mul_zero]
-  have hpow := pow_lt_pow_right_of_lt_one₀ h0 h1 (by omega : 2 * m + 1 < 2 * (m + 1) + 1)
-  rw [← hsum]
-  refine sum_lt_sum (fun k _ => ?_) ⟨2 * (m + 1) + 1, by simp; omega, ?_⟩
-  · rcases le_or_gt k (2 * m + 1) with hk | hk
-    · rw [← mul_sub]
-      refine mul_le_mul_of_nonneg_right (pow_le_pow_of_le_one h0.le h1.le hk) (sub_nonneg.2 ?_)
-      rcases Nat.even_or_odd k with he | ⟨j, rfl⟩
-      · simp only [hW, levelWeight_signVal_majority_of_even _ he, le_refl]
-      · exact (levelWeight_signVal_majority_succ_lt m j (by omega)).le
-    · rw [show W (2 * m + 1) k = 0 from levelWeight_eq_zero_of_card_lt (by simpa using hk) _]
-      nlinarith [pow_le_pow_of_le_one h0.le h1.le hk.le, levelWeight_nonneg k
-        fun x : Fin (2 * (m + 1) + 1) → Bool => signVal (majority (2 * (m + 1) + 1) x)]
-  · rw [show W (2 * m + 1) (2 * (m + 1) + 1) = 0 from
-      levelWeight_eq_zero_of_card_lt (by simp) _]
-    have hb : 0 < W (2 * (m + 1) + 1) (2 * (m + 1) + 1) := by
-      simp only [hW, levelWeight_signVal_majority_of_odd, Nat.choose_self, Nat.cast_one, div_one,
-        one_mul]
-      have := Nat.choose_pos (by omega : m + 1 ≤ 2 * (m + 1))
-      positivity
-    nlinarith
+  set W₁ : ℕ → ℝ := fun k => levelWeight k fun x : Fin (2 * m + 1) → Bool =>
+    signVal (majority (2 * m + 1) x)
+  set W₂ : ℕ → ℝ := fun k => levelWeight k fun x : Fin (2 * (m + 1) + 1) → Bool =>
+    signVal (majority (2 * (m + 1) + 1) x)
+  have hsum1 : ∑ k ∈ range (2 * m + 2), W₁ k = 1 := by
+    simpa [W₁, Fintype.card_fin] using sum_levelWeight_signVal (majority (2 * m + 1))
+  have hsum2 : ∑ k ∈ range (2 * m + 2), W₂ k + W₂ (2 * m + 2) + W₂ (2 * m + 3) = 1 := by
+    have h := sum_levelWeight_signVal (majority (2 * (m + 1) + 1))
+    rw [Fintype.card_fin, show 2 * (m + 1) + 1 + 1 = 2 * m + 2 + 1 + 1 by omega,
+      sum_range_succ, sum_range_succ] at h
+    exact h
+  have hlt : ∑ k ∈ range (2 * m + 2), ρ ^ (2 * m + 2) * (W₁ k - W₂ k) <
+      ∑ k ∈ range (2 * m + 2), ρ ^ k * (W₁ k - W₂ k) := by
+    refine sum_lt_sum (fun k hk => mul_le_mul_of_nonneg_right
+      (pow_le_pow_of_le_one h0.le h1.le (mem_range.1 hk).le) (sub_nonneg.2 ?_))
+      ⟨1, mem_range.2 (by omega), mul_lt_mul_of_pos_right
+        (pow_lt_pow_right_of_lt_one₀ h0 h1 (by omega))
+        (sub_pos.2 (levelWeight_signVal_majority_succ_lt m 0 (Nat.zero_le m)))⟩
+    have hk' := mem_range.1 hk
+    rcases Nat.even_or_odd k with he | ⟨j, rfl⟩
+    · simp only [W₁, W₂, levelWeight_signVal_majority_of_even _ he, le_refl]
+    · exact (levelWeight_signVal_majority_succ_lt m j (by omega)).le
+  rw [noiseStability_eq_sum_levelWeight, noiseStability_eq_sum_levelWeight,
+    Fintype.card_fin, Fintype.card_fin, show 2 * (m + 1) + 1 + 1 = 2 * m + 2 + 1 + 1 by omega,
+    sum_range_succ, sum_range_succ]
+  change ∑ k ∈ range (2 * m + 2), ρ ^ k * W₂ k + ρ ^ (2 * m + 2) * W₂ (2 * m + 2) +
+      ρ ^ (2 * m + 3) * W₂ (2 * m + 3) < ∑ k ∈ range (2 * m + 2), ρ ^ k * W₁ k
+  rw [← mul_sum, sum_sub_distrib, hsum1,
+    show ∑ k ∈ range (2 * m + 2), W₂ k = 1 - W₂ (2 * m + 2) - W₂ (2 * m + 3) by linarith] at hlt
+  simp only [mul_sub, sum_sub_distrib] at hlt
+  nlinarith [pow_le_pow_of_le_one h0.le h1.le (show 2 * m + 2 ≤ 2 * m + 3 by omega),
+    show 0 ≤ W₂ (2 * m + 3) from sum_nonneg fun _ _ => sq_nonneg _]
 
 end Cslib.BitString

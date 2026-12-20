@@ -14,10 +14,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
 
 /-!
 # Korten's harmonic mean transform
@@ -91,14 +87,12 @@ repeating each pattern on the full cube does not change its harmonic mean. -/
 theorem harmonicTransform_eq_harmonicMean_coordinateMarginal
     (f : (ι → Bool) → ℝ) (selected : ι → Bool) :
     harmonicTransform f selected = harmonicMean (coordinateMarginal f selected) := by
-  let e := Equiv.piEquivPiSubtypeProd (fun i => selected i = true) (fun _ => Bool)
-  have he (z : ({i // selected i = true} → Bool) × ({i // selected i ≠ true} → Bool)) :
-      projectionAverage f selected (e.symm z) = coordinateMarginal f selected z.1 := by
-    rw [projectionAverage_eq_coordinateMarginal]
-    exact congrArg (coordinateMarginal f selected) (congrArg Prod.fst (e.apply_symm_apply z))
-  rw [harmonicTransform, ← harmonicMean_equiv e.symm]
-  simp_rw [he]
-  simp [harmonicMean, Fintype.expect_prod_type]
+  have hz : (∃ x, projectionAverage f selected x = 0) ↔ ∃ z, coordinateMarginal f selected z = 0 :=
+    ⟨fun ⟨x, hx⟩ => ⟨fun i => x i, by rwa [← projectionAverage_eq_coordinateMarginal]⟩,
+      fun ⟨z, hz⟩ => ⟨completePattern selected (fun _ => false) z,
+        (projectionAverage_eq_coordinateMarginal _ _ _).trans <|
+          (congrArg _ (funext fun i => dite_eq_left i.property)).trans hz⟩⟩
+  simp only [harmonicTransform, harmonicMean, hz, expect_comp_projectionAverage]
 
 /-- Lemma 11 on the selected-coordinate cube, with nonnegative weights of mean one. -/
 theorem harmonicTransform_variational {f : (ι → Bool) → ℝ} (hf : ∀ x, 0 ≤ f x)
@@ -149,12 +143,10 @@ private theorem harmonicTransform_midpoint {f g : (ι → Bool) → ℝ} (hf : �
     (hg : ∀ x, 0 ≤ g x) (selected : ι → Bool) :
     (harmonicTransform f selected + harmonicTransform g selected) / 2 ≤
       harmonicTransform (fun x => (f x + g x) / 2) selected := by
-  have he : (1 / 2 : ℝ) • f + (1 / 2 : ℝ) • g = fun x => (f x + g x) / 2 :=
-    funext fun _ => by simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]; ring
-  have h := (concaveOn_harmonicTransform selected).2 hf hg
-    one_half_pos.le one_half_pos.le (add_halves 1)
-  simp only [he, smul_eq_mul] at h
-  linarith
+  have he : (2⁻¹ : ℝ) • f + (2⁻¹ : ℝ) • g = fun x => (f x + g x) / 2 := funext fun _ => by
+    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, inv_mul_eq_div, ← add_div]
+  simpa only [one_div, he, smul_eq_mul, inv_mul_eq_div, ← add_div] using
+    (concaveOn_harmonicTransform selected).2 hf hg one_half_pos.le one_half_pos.le (add_halves 1)
 
 end
 
@@ -174,17 +166,16 @@ theorem projectionAverage_cons_false {n : ℕ}
     projectionAverage f (Fin.cons false selected) (Fin.cons b x) =
       projectionAverage (fun x => (f (Fin.cons false x) + f (Fin.cons true x)) / 2)
         selected x := by
-  unfold projectionAverage
-  rw [Fin.expect_univ_cons_bool]
-  simp only [resample_cons, Bool.false_eq_true, ite_false, ← expect_div, expect_add_distrib]
+  rw [projectionAverage, Fin.expect_univ_cons_bool]
+  simp only [resample_cons, Bool.false_eq_true, ite_false, ← expect_div, expect_add_distrib,
+    projectionAverage]
 
 theorem projectionAverage_cons_true {n : ℕ}
     (f : (Fin (n + 1) → Bool) → ℝ) (selected x : Fin n → Bool) (b : Bool) :
     projectionAverage f (Fin.cons true selected) (Fin.cons b x) =
       projectionAverage (fun x => f (Fin.cons b x)) selected x := by
-  unfold projectionAverage
-  rw [Fin.expect_univ_cons_bool]
-  simp only [resample_cons, ite_true]; ring
+  rw [projectionAverage, Fin.expect_univ_cons_bool]
+  simp only [resample_cons, ite_true, add_div, add_halves, projectionAverage]
 
 theorem harmonicTransform_cons_false {n : ℕ}
     (f : (Fin (n + 1) → Bool) → ℝ) (selected : Fin n → Bool) :
@@ -192,9 +183,8 @@ theorem harmonicTransform_cons_false {n : ℕ}
       harmonicTransform
         (fun x => (f (Fin.cons false x) + f (Fin.cons true x)) / 2) selected := by
   rw [harmonicTransform, ← harmonicMean_equiv (Fin.consEquiv (fun _ : Fin (n + 1) => Bool))]
-  dsimp only [Function.comp_def, Fin.consEquiv_apply]
-  simp_rw [projectionAverage_cons_false]
-  simp [harmonicTransform, harmonicMean, Fintype.expect_prod_type]
+  simp only [Fin.consEquiv_apply, projectionAverage_cons_false, harmonicTransform, harmonicMean,
+    Fintype.expect_prod_type, Fintype.expect_const, Prod.exists, exists_const]
 
 theorem harmonicTransform_cons_true {n : ℕ}
     {f : (Fin (n + 1) → Bool) → ℝ} (hf : ∀ x, 0 ≤ f x) (selected : Fin n → Bool) :
@@ -204,51 +194,11 @@ theorem harmonicTransform_cons_true {n : ℕ}
       (harmonicTransform (fun x => f (Fin.cons false x)) selected +
         harmonicTransform (fun x => f (Fin.cons true x)) selected) := by
   rw [harmonicTransform, ← harmonicMean_equiv (Fin.consEquiv (fun _ : Fin (n + 1) => Bool))]
-  dsimp only [Function.comp_def, Fin.consEquiv_apply]
-  simp_rw [projectionAverage_cons_true]
-  exact harmonicMean_pair fun b =>
-    projectionAverage_nonneg (fun x => hf (Fin.cons b x)) selected
+  simpa only [Function.comp_def, Fin.consEquiv_apply, projectionAverage_cons_true,
+    harmonicTransform] using
+    harmonicMean_pair fun b => projectionAverage_nonneg (fun x => hf (Fin.cons b x)) selected
 
 /-! ### The transform is antitone in the selected set -/
-
-private theorem two_mul_mul_div_add_le_add_div_two {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    2 * a * b / (a + b) ≤ (a + b) / 2 := by
-  have h := harmonicMean_le_expect (α := Bool) (f := fun x => if x then b else a)
-    fun x => by cases x <;> assumption
-  rwa [harmonicMean_bool ha hb, Fintype.expect_bool] at h
-
-private theorem two_mul_mul_div_add_mono {a b c d : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (hac : a ≤ c) (hbd : b ≤ d) : 2 * a * b / (a + b) ≤ 2 * c * d / (c + d) := by
-  have h := harmonicMean_mono (α := Bool) (f := fun x => if x then b else a)
-    (g := fun x => if x then d else c) (fun x => by cases x <;> assumption)
-    (fun x => by cases x <;> assumption)
-  rwa [harmonicMean_bool ha hb, harmonicMean_bool (ha.trans hac) (hb.trans hbd)] at h
-
-private theorem harmonicTransform_antitone_fin {n : ℕ} {f : (Fin n → Bool) → ℝ}
-    (hf : ∀ x, 0 ≤ f x) : Antitone (harmonicTransform f) := by
-  intro r s hrs
-  induction n with
-  | zero => exact le_of_eq (congrArg (harmonicTransform f) (Subsingleton.elim _ _))
-  | succ n ih =>
-    obtain ⟨⟨rb, r⟩, rfl⟩ := (Fin.consEquiv (fun _ : Fin (n + 1) => Bool)).surjective r
-    obtain ⟨⟨sb, s⟩, rfl⟩ := (Fin.consEquiv (fun _ : Fin (n + 1) => Bool)).surjective s
-    change harmonicTransform f (Fin.cons sb s) ≤ harmonicTransform f (Fin.cons rb r)
-    have htail : r ≤ s := fun i => hrs i.succ
-    have h0 := fun x => hf (Fin.cons false x)
-    have h1 := fun x => hf (Fin.cons true x)
-    have havg : ∀ x, 0 ≤ (f (Fin.cons false x) + f (Fin.cons true x)) / 2 :=
-      fun x => div_nonneg (add_nonneg (h0 x) (h1 x)) (by norm_num)
-    cases rb <;> cases sb
-    · rw [harmonicTransform_cons_false, harmonicTransform_cons_false]
-      exact ih havg htail
-    · rw [harmonicTransform_cons_true hf, harmonicTransform_cons_false]
-      exact (two_mul_mul_div_add_le_add_div_two (harmonicTransform_nonneg h0 s)
-        (harmonicTransform_nonneg h1 s)).trans
-        ((harmonicTransform_midpoint h0 h1 s).trans (ih havg htail))
-    · exact absurd (hrs 0) (by simp)
-    · rw [harmonicTransform_cons_true hf, harmonicTransform_cons_true hf]
-      exact two_mul_mul_div_add_mono (harmonicTransform_nonneg h0 s)
-        (harmonicTransform_nonneg h1 s) (ih h0 htail) (ih h1 htail)
 
 section
 
@@ -258,98 +208,50 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 [Korten, Corollary 1][Korten2026]. -/
 theorem harmonicTransform_antitone {f : (ι → Bool) → ℝ} (hf : ∀ x, 0 ≤ f x) :
     Antitone (harmonicTransform f) := by
+  have hfin : ∀ {n : ℕ} {g : (Fin n → Bool) → ℝ}, (∀ x, 0 ≤ g x) →
+      Antitone (harmonicTransform g) := by
+    intro n
+    induction n with
+    | zero => exact fun _ _ _ _ => le_of_eq (congrArg _ (Subsingleton.elim _ _))
+    | succ n ih =>
+      intro g hg r s hrs
+      obtain ⟨⟨rb, r⟩, rfl⟩ := (Fin.consEquiv (fun _ : Fin (n + 1) => Bool)).surjective r
+      obtain ⟨⟨sb, s⟩, rfl⟩ := (Fin.consEquiv (fun _ : Fin (n + 1) => Bool)).surjective s
+      have htail : r ≤ s := fun i => hrs i.succ
+      have h0 : ∀ x, 0 ≤ g (Fin.cons false x) := fun x => hg _
+      have h1 : ∀ x, 0 ≤ g (Fin.cons true x) := fun x => hg _
+      have havg : ∀ x, 0 ≤ (g (Fin.cons false x) + g (Fin.cons true x)) / 2 :=
+        fun x => div_nonneg (add_nonneg (h0 x) (h1 x)) zero_le_two
+      have h0s := harmonicTransform_nonneg h0 s
+      have h1s := harmonicTransform_nonneg h1 s
+      cases rb <;> cases sb
+      · simpa only [Fin.consEquiv_apply, harmonicTransform_cons_false] using ih havg htail
+      · simp only [Fin.consEquiv_apply, harmonicTransform_cons_true hg,
+          harmonicTransform_cons_false]
+        rw [← harmonicMean_bool h0s h1s]
+        refine (harmonicMean_le_expect (Bool.rec h0s h1s)).trans ?_
+        rw [Fintype.expect_bool]
+        exact (harmonicTransform_midpoint h0 h1 s).trans (ih havg htail)
+      · exact absurd (hrs 0) (by simp)
+      · simp only [Fin.consEquiv_apply, harmonicTransform_cons_true hg]
+        rw [← harmonicMean_bool h0s h1s,
+          ← harmonicMean_bool (harmonicTransform_nonneg h0 r) (harmonicTransform_nonneg h1 r)]
+        exact harmonicMean_mono (Bool.rec h0s h1s) (Bool.rec (ih h0 htail) (ih h1 htail))
   intro s t hst
   let e := (Fintype.equivFin ι).symm
-  have h := harmonicTransform_antitone_fin (f := fun y => f (fun j => y (e.symm j)))
-    (fun _ => hf _) (show (fun j => s (e j)) ≤ fun j => t (e j) from fun j => hst (e j))
-  simpa only [harmonicTransform_reindex, Equiv.apply_symm_apply] using h
+  simpa only [harmonicTransform_reindex, Equiv.apply_symm_apply] using
+    hfin (g := fun y => f (fun j => y (e.symm j))) (fun _ => hf _)
+      (show (fun j => s (e j)) ≤ fun j => t (e j) from fun j => hst (e j))
 
 /-- The harmonic transform is at most the ordinary mean [Korten, Corollary 1][Korten2026]. -/
 theorem harmonicTransform_le_expect {f : (ι → Bool) → ℝ} (hf : ∀ x, 0 ≤ f x)
     (selected : ι → Bool) : harmonicTransform f selected ≤ 𝔼 x, f x :=
   harmonicTransform_empty f ▸ harmonicTransform_antitone hf fun _ => Bool.false_le _
 
-end
-
 /-! ### Korten's harmonic mean inequality
 
 The inequality [Korten, Lemma 12][Korten2026] follows from a scalar inequality by induction on the
 dimension, using concavity of the harmonic mean. No strict-positivity assumption is needed. -/
-
-private theorem add_sqrt_div_two_le {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    (Real.sqrt a + Real.sqrt b) / 2 ≤
-      3 / 4 * Real.sqrt ((a + b) / 2) + 1 / 4 * Real.sqrt (2 * a * b / (a + b)) := by
-  by_cases hz : a + b = 0
-  · obtain ⟨rfl, rfl⟩ := (add_eq_zero_iff_of_nonneg ha hb).mp hz
-    simp
-  have hp : 0 < (a + b) / 2 := by positivity
-  let c := Real.sqrt ((a + b) / 2)
-  have hc : 0 < c := Real.sqrt_pos.mpr hp
-  have hc2 : c ^ 2 = (a + b) / 2 := Real.sq_sqrt hp.le
-  have hroot : Real.sqrt (2 * a * b / (a + b)) = Real.sqrt a * Real.sqrt b / c := by
-    calc
-      _ = Real.sqrt (a * b / ((a + b) / 2)) := by congr 1; field_simp
-      _ = _ := by rw [Real.sqrt_div (mul_nonneg ha hb), Real.sqrt_mul ha]
-  rw [hroot]
-  change _ ≤ 3 / 4 * c + 1 / 4 * (Real.sqrt a * Real.sqrt b / c)
-  apply (mul_le_mul_iff_of_pos_right hc).mp
-  have hid : 3 * c ^ 2 + Real.sqrt a * Real.sqrt b - 2 * (Real.sqrt a + Real.sqrt b) * c =
-      (2 * c - (Real.sqrt a + Real.sqrt b)) ^ 2 / 2 := by
-    linear_combination hc2 - (Real.sq_sqrt ha + Real.sq_sqrt hb) / 2
-  rw [add_mul, mul_assoc (3 / 4 : ℝ), mul_assoc (1 / 4 : ℝ), div_mul_cancel₀ _ hc.ne', ← sq]
-  linarith [sq_nonneg (2 * c - (Real.sqrt a + Real.sqrt b))]
-
-/-- One coordinate step of Korten's harmonic-transform inequality on `Fin (n + 1) → Bool`. -/
-private theorem add_sqrt_harmonicTransform_cons_le {n : ℕ} {f : (Fin (n + 1) → Bool) → ℝ}
-    (hf : ∀ x, 0 ≤ f x) (s : Fin n → Bool) :
-    1 / 2 * Real.sqrt (harmonicTransform (fun x => f (Fin.cons false x)) s) +
-      1 / 2 * Real.sqrt (harmonicTransform (fun x => f (Fin.cons true x)) s) ≤
-    3 / 4 * Real.sqrt
-        (harmonicTransform (fun x => (f (Fin.cons false x) + f (Fin.cons true x)) / 2) s) +
-      1 / 4 * Real.sqrt (harmonicTransform f (Fin.cons true s)) := by
-  have h0 := fun x => hf (Fin.cons false x)
-  have h1 := fun x => hf (Fin.cons true x)
-  rw [harmonicTransform_cons_true hf]
-  linarith [add_sqrt_div_two_le (harmonicTransform_nonneg h0 s) (harmonicTransform_nonneg h1 s),
-    Real.sqrt_le_sqrt (harmonicTransform_midpoint h0 h1 s)]
-
-private theorem expect_sqrt_le_bernoulliAverage_sqrt_harmonicTransform_fin {n : ℕ}
-    {f : (Fin n → Bool) → ℝ} (hf : ∀ x, 0 ≤ f x) :
-    (𝔼 x, Real.sqrt (f x)) ≤
-      bernoulliAverage (1 / 4) (fun selected => Real.sqrt (harmonicTransform f selected)) := by
-  induction n with
-  | zero =>
-    obtain ⟨c, rfl⟩ : ∃ c, f = fun _ => c :=
-      ⟨f Fin.elim0, funext fun _ => congrArg f (Subsingleton.elim _ _)⟩
-    simp [harmonicTransform_const, bernoulliAverage_const]
-  | succ n ih =>
-    let f0 := fun x => f (Fin.cons false x)
-    let f1 := fun x => f (Fin.cons true x)
-    have hi0 := ih (fun x => hf (Fin.cons false x))
-    have hi1 := ih (fun x => hf (Fin.cons true x))
-    rw [Fin.expect_univ_cons_bool]
-    calc
-      _ ≤ 1 / 2 * bernoulliAverage (1 / 4) (fun s => Real.sqrt (harmonicTransform f0 s)) +
-          1 / 2 * bernoulliAverage (1 / 4) (fun s => Real.sqrt (harmonicTransform f1 s)) := by
-        linarith
-      _ = bernoulliAverage (1 / 4) (fun s =>
-          1 / 2 * Real.sqrt (harmonicTransform f0 s) +
-            1 / 2 * Real.sqrt (harmonicTransform f1 s)) := by
-        rw [bernoulliAverage_add, bernoulliAverage_const_mul, bernoulliAverage_const_mul]
-      _ ≤ bernoulliAverage (1 / 4) (fun s =>
-          3 / 4 * Real.sqrt (harmonicTransform (fun x => (f0 x + f1 x) / 2) s) +
-            1 / 4 * Real.sqrt (harmonicTransform f (Fin.cons true s))) :=
-        bernoulliAverage_mono (by norm_num) (by norm_num) (add_sqrt_harmonicTransform_cons_le hf)
-      _ = _ := by
-        rw [bernoulliAverage_add, bernoulliAverage_const_mul, bernoulliAverage_const_mul,
-          bernoulliAverage_cons]
-        simp_rw [harmonicTransform_cons_false]
-        norm_num
-        rfl
-
-section
-
-variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- **Korten's harmonic mean inequality** [Korten, Lemma 12][Korten2026]: on the `1/4`-biased
 coordinate cube, the mean square root of the harmonic transform dominates the uniform mean square
@@ -358,14 +260,45 @@ theorem expect_sqrt_le_bernoulliAverage_sqrt_harmonicTransform {f : (ι → Bool
     (hf : ∀ x, 0 ≤ f x) :
     (𝔼 x, Real.sqrt (f x)) ≤
       bernoulliAverage (1 / 4) (fun selected => Real.sqrt (harmonicTransform f selected)) := by
+  have hfin (n : ℕ) : ∀ {g : (Fin n → Bool) → ℝ}, (∀ x, 0 ≤ g x) → (𝔼 x, Real.sqrt (g x)) ≤
+      bernoulliAverage (1 / 4) (fun s => Real.sqrt (harmonicTransform g s)) := by
+    induction n with
+    | zero =>
+      intro g _
+      obtain ⟨c, rfl⟩ : ∃ c, g = fun _ => c :=
+        ⟨g Fin.elim0, funext fun _ => congrArg g (Subsingleton.elim _ _)⟩
+      simp [harmonicTransform_const, bernoulliAverage_const]
+    | succ n ih =>
+      intro g hg
+      rw [Fin.expect_univ_cons_bool, bernoulliAverage_cons]
+      simp only [harmonicTransform_cons_false, ← bernoulliAverage_const_mul, ← bernoulliAverage_add]
+      refine le_trans (b := bernoulliAverage (1 / 4) fun s =>
+          1 / 2 * Real.sqrt (harmonicTransform (fun x => g (Fin.cons false x)) s) +
+            1 / 2 * Real.sqrt (harmonicTransform (fun x => g (Fin.cons true x)) s)) ?_
+        (bernoulliAverage_mono (by norm_num) (by norm_num) fun s => ?_)
+      · simp only [bernoulliAverage_add, bernoulliAverage_const_mul]
+        linarith [ih (fun x => hg (Fin.cons false x)), ih (fun x => hg (Fin.cons true x))]
+      · rw [harmonicTransform_cons_true hg]
+        refine le_trans ?_ (add_le_add (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt
+          (harmonicTransform_midpoint (fun _ => hg _) (fun _ => hg _) s)) (by norm_num)) le_rfl)
+        set a := harmonicTransform (fun x => g (Fin.cons false x)) s
+        set b := harmonicTransform (fun x => g (Fin.cons true x)) s
+        have ha : 0 ≤ a := harmonicTransform_nonneg (fun _ => hg _) s
+        have hb : 0 ≤ b := harmonicTransform_nonneg (fun _ => hg _) s
+        rcases (add_nonneg ha hb).eq_or_lt with h | hp
+        · simp [(add_eq_zero_iff_of_nonneg ha hb).mp h.symm]
+        have hc : 0 < Real.sqrt ((a + b) / 2) := Real.sqrt_pos.mpr (by positivity)
+        rw [show 2 * a * b / (a + b) = a * b / ((a + b) / 2) by field_simp,
+          Real.sqrt_div (mul_nonneg ha hb), Real.sqrt_mul ha, ← mul_le_mul_iff_left₀ hc, add_mul,
+          add_mul, mul_assoc (1 / 4 : ℝ), div_mul_cancel₀ _ hc.ne']
+        nlinarith [Real.sq_sqrt (show 0 ≤ (a + b) / 2 by positivity), Real.sq_sqrt ha,
+          Real.sq_sqrt hb, sq_nonneg (2 * Real.sqrt ((a + b) / 2) - (Real.sqrt a + Real.sqrt b))]
   let e := (Fintype.equivFin ι).symm
-  have h := expect_sqrt_le_bernoulliAverage_sqrt_harmonicTransform_fin
-    (f := fun y => f (fun j => y (e.symm j))) (fun _ => hf _)
-  simp_rw [harmonicTransform_reindex e] at h
-  rwa [bernoulliAverage_reindex e (1 / 4) (fun s => Real.sqrt (harmonicTransform f s)),
+  simpa only [harmonicTransform_reindex e,
+    bernoulliAverage_reindex e (1 / 4) (fun s => Real.sqrt (harmonicTransform f s)),
     Fintype.expect_equiv (Equiv.arrowCongr e (Equiv.refl Bool))
-      (fun x => Real.sqrt (f (fun j => x (e.symm j)))) (fun x => Real.sqrt (f x))
-      (fun _ => rfl)] at h
+      (fun x => Real.sqrt (f (fun j => x (e.symm j)))) (fun x => Real.sqrt (f x)) fun _ => rfl]
+    using hfin (Fintype.card ι) (g := fun y => f (fun j => y (e.symm j))) fun _ => hf _
 
 /-! ### Dense distributions and good coordinate projections
 
@@ -382,27 +315,24 @@ theorem le_bernoulliAverage_le_harmonicTransform
     1 / (2 * Real.sqrt B) ≤ bernoulliAverage (1 / 4)
       (fun selected => if 1 / (4 * B) ≤ harmonicTransform f selected then 1 else 0) := by
   have hBs : 0 < Real.sqrt B := Real.sqrt_pos.mpr (zero_lt_one.trans_le hB)
-  let a := 1 / (2 * Real.sqrt B)
-  have ha : 0 ≤ a := by dsimp [a]; positivity
-  have ha2 : a ^ 2 = 1 / (4 * B) := by
-    rw [div_pow, mul_pow, Real.sq_sqrt (zero_le_one.trans hB)]; norm_num
   have hlower : 1 / Real.sqrt B ≤ 𝔼 x, Real.sqrt (f x) := by
     rw [div_le_iff₀ hBs, ← hmean, expect_mul]
     exact expect_le_expect fun x _ => (Real.mul_self_sqrt (hf x)).symm.trans_le
       (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (hbound x)) (Real.sqrt_nonneg _))
   have hpoint (s : ι → Bool) : Real.sqrt (harmonicTransform f s) ≤
-      a + if 1 / (4 * B) ≤ harmonicTransform f s then 1 else 0 := by
-    by_cases hs : 1 / (4 * B) ≤ harmonicTransform f s
-    · have hs1 : Real.sqrt (harmonicTransform f s) ≤ 1 := by
-        simpa [hmean] using Real.sqrt_le_sqrt (harmonicTransform_le_expect hf s)
-      rw [ite_eq_left hs]
-      linarith
-    · rw [ite_eq_right hs, add_zero, ← Real.sqrt_sq ha, ha2]
+      1 / (2 * Real.sqrt B) + if 1 / (4 * B) ≤ harmonicTransform f s then 1 else 0 := by
+    split_ifs with hs
+    · have := Real.sqrt_le_sqrt (harmonicTransform_le_expect hf s)
+      rw [hmean, Real.sqrt_one] at this
+      linarith [show 0 ≤ 1 / (2 * Real.sqrt B) by positivity]
+    · rw [add_zero, show 1 / (2 * Real.sqrt B) = Real.sqrt (1 / (4 * B)) by
+        rw [Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_mul zero_le_four,
+          (Real.sqrt_eq_iff_eq_sq zero_le_four zero_le_two).2 (by norm_num)]]
       exact Real.sqrt_le_sqrt (le_of_not_ge hs)
   have havg := bernoulliAverage_mono (p := 1 / 4) (by norm_num) (by norm_num) hpoint
   rw [bernoulliAverage_add, bernoulliAverage_const] at havg
-  have ha' : 2 * a = 1 / Real.sqrt B := by dsimp [a]; field_simp
-  linarith [expect_sqrt_le_bernoulliAverage_sqrt_harmonicTransform hf]
+  linarith [expect_sqrt_le_bernoulliAverage_sqrt_harmonicTransform hf,
+    show 2 * (1 / (2 * Real.sqrt B)) = 1 / Real.sqrt B by field_simp]
 
 /-- A positive transform lower bound bounds the fraction of light projected
 patterns. The expectation ranges over the actual selected-coordinate cube. -/

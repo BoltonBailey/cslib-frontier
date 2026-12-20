@@ -14,11 +14,6 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
 import CslibFrontier.Foundations.Data.BitString.FlipExpect
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Logic.Equiv.Prod
 import Mathlib.Combinatorics.Pigeonhole
 
 /-!
@@ -113,8 +108,7 @@ theorem uniformMass_nonneg {α : Type*} [DecidableEq α] (X : Finset α) (x : α
 /-- Uniform mass on a nonempty finite set sums to one. -/
 theorem sum_uniformMass {α : Type*} [Fintype α] [DecidableEq α]
     {X : Finset α} (hX : X.Nonempty) : (∑ x, uniformMass X x) = 1 := by
-  have hp : (X.card : ℝ) ≠ 0 := by exact_mod_cast (card_pos.mpr hX).ne'
-  simp [uniformMass, hp]
+  simp [uniformMass, (Nat.cast_pos.mpr hX.card_pos).ne']
 
 /-- Summing against uniform mass agrees with the finite-set expectation. -/
 theorem sum_uniformMass_mul {α : Type*} [Fintype α] [DecidableEq α]
@@ -134,8 +128,8 @@ theorem uniformDeficit_nonneg {ι : Type*} [Fintype ι]
   classical
   rcases X.eq_empty_or_nonempty with rfl | hx
   · simp [uniformDeficit]
-  · refine sub_nonneg.mpr ((Real.logb_le_iff_le_rpow (by norm_num)
-      (by exact_mod_cast card_pos.mpr hx)).mpr ?_)
+  · refine sub_nonneg.mpr ((Real.logb_le_iff_le_rpow one_lt_two
+      (Nat.cast_pos.mpr hx.card_pos)).mpr ?_)
     exact_mod_cast (card_le_univ X).trans_eq (by simp)
 
 /-- A nonempty subset has cardinality `2^(dimension - deficit)`. -/
@@ -157,15 +151,11 @@ probability-mass hypothesis. -/
 theorem uniformMass_le_rpow {ι : Type*} [Fintype ι]
     {X : Finset (ι → Bool)} (hX : X.Nonempty) {k : ℝ} (hdef : uniformDeficit X ≤ k)
     (x : ι → Bool) : uniformMass X x ≤ (2 : ℝ) ^ (k - Fintype.card ι) := by
-  calc
-    _ ≤ 1 / (X.card : ℝ) := by
-      unfold uniformMass
-      split_ifs
-      · exact le_rfl
-      · positivity
-    _ = (2 : ℝ) ^ (uniformDeficit X - Fintype.card ι) := by
-      rw [card_eq_rpow_sub_uniformDeficit hX, one_div, ← Real.rpow_neg (by norm_num), neg_sub]
-    _ ≤ _ := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+  unfold uniformMass
+  split_ifs
+  · rw [card_eq_rpow_sub_uniformDeficit hX, one_div, ← Real.rpow_neg zero_le_two, neg_sub]
+    exact Real.rpow_le_rpow_of_exponent_le one_le_two (sub_le_sub_right hdef _)
+  · positivity
 
 /-- Entropy deficit bounds the normalized density pointwise. -/
 theorem uniformDensity_le_rpow {ι : Type*} [Fintype ι] {X : Finset (ι → Bool)}
@@ -198,20 +188,16 @@ theorem exists_uniformDeficit_fiber_le {ι M : Type*} [Fintype ι] [Fintype M] [
       uniformDeficit (X.filter fun x => send x = a) ≤ uniformDeficit X + m := by
   obtain ⟨x, hx⟩ := hX
   have : Nonempty M := ⟨send x⟩
-  have hXpos : (0 : ℝ) < X.card := by exact_mod_cast card_pos.mpr ⟨x, hx⟩
-  let b : ℝ := X.card / (2 : ℝ) ^ m
-  have hb : Fintype.card M • b ≤ (X.card : ℝ) := by
-    rw [nsmul_eq_mul]
-    calc
-      _ ≤ (2 : ℝ) ^ m * b := mul_le_mul_of_nonneg_right hm (by dsimp [b]; positivity)
-      _ = _ := mul_div_cancel₀ _ (by positivity)
+  have hb : (univ : Finset M).card • (2 : ℝ) ^ ((Fintype.card ι : ℝ) - (uniformDeficit X + m)) ≤
+      (X.card : ℝ) := by
+    rw [card_univ, nsmul_eq_mul, card_eq_rpow_sub_uniformDeficit ⟨x, hx⟩]
+    refine (mul_le_mul_of_nonneg_right hm (by positivity)).trans_eq ?_
+    rw [← Real.rpow_add two_pos, sub_add_eq_sub_sub, add_comm, sub_add_cancel]
   obtain ⟨a, _, ha⟩ := exists_le_card_fiber_of_nsmul_le_card_of_maps_to
-    (fun _ _ => mem_univ _) univ_nonempty (by simpa only [card_univ] using hb)
+    (fun _ _ => mem_univ _) univ_nonempty hb
   have hne : (X.filter fun x => send x = a).Nonempty :=
-    card_pos.mp (by exact_mod_cast (show 0 < b by dsimp [b]; positivity).trans_le ha)
-  refine ⟨a, hne, (uniformDeficit_le_iff hne).mpr ?_⟩
-  simpa +zetaDelta only [card_eq_rpow_sub_uniformDeficit ⟨x, hx⟩, ← Real.rpow_sub two_pos,
-    sub_add_eq_sub_sub] using ha
+    card_pos.mp (by exact_mod_cast (Real.rpow_pos_of_pos two_pos _).trans_le ha)
+  exact ⟨a, hne, (uniformDeficit_le_iff hne).mpr ha⟩
 
 /-! ### Gluing points along a set of coordinates -/
 
@@ -296,19 +282,20 @@ theorem card_coordinateFiber (X : Finset (ι → Bool)) (s x : ι → Bool) :
   refine card_bij (fun z _ => completePattern s x z)
     (fun z hz => mem_filter.mpr ⟨(mem_filter.mp hz).2,
       funext fun i => by simp [completePattern, i.property]⟩)
-    (fun z _ w _ he => funext fun i => by simpa [completePattern, i.property] using congrFun he i)
+    (fun _ _ _ _ he => funext fun i => by simpa [completePattern, i.property] using congrFun he i)
     fun y hy => ?_
   have he : completePattern s x (fun i => y i) = y := funext fun i => by
     by_cases hi : s i = true
-    · simp [completePattern, hi]
-    · simpa [completePattern, hi] using (congrFun (mem_filter.mp hy).2 ⟨i, hi⟩).symm
+    · exact dite_eq_left hi
+    · exact (dite_eq_right hi).trans (congrFun (mem_filter.mp hy).2 ⟨i, hi⟩).symm
   exact ⟨fun i => y i, mem_filter.mpr ⟨mem_univ _, he.symm ▸ (mem_filter.mp hy).1⟩, he⟩
 
 /-- Conditioning at a point of `X` leaves a nonempty fiber. -/
 theorem coordinateFiber_nonempty {X : Finset (ι → Bool)} (s : ι → Bool) {x : ι → Bool}
-    (hx : x ∈ X) : (coordinateFiber X s x).Nonempty := by
-  have he : completePattern s x (fun i => x i) = x := funext fun i => by simp [completePattern]
-  exact ⟨fun i => x i, mem_filter.mpr ⟨mem_univ _, he.symm ▸ hx⟩⟩
+    (hx : x ∈ X) : (coordinateFiber X s x).Nonempty :=
+  ⟨fun i => x i, mem_filter.mpr ⟨mem_univ _, by
+    have : completePattern s x (fun i => x i) = x := funext fun i => by simp [completePattern]
+    rwa [this]⟩⟩
 
 /-- Fiber densities are nonnegative, including for empty fibers. -/
 theorem coordinateDensity_nonneg (X : Finset (ι → Bool)) (s x : ι → Bool) :
@@ -319,9 +306,8 @@ theorem coordinateDensity_nonneg (X : Finset (ι → Bool)) (s x : ι → Bool) 
 lands in the set. -/
 theorem coordinateDensity_eq_expect (X : Finset (ι → Bool)) (s x : ι → Bool) :
     coordinateDensity X s x = 𝔼 y, if resample s x y ∈ X then (1 : ℝ) else 0 := by
-  simp_rw [resample_eq_completePattern]
-  rw [Fintype.expect_restrict_coordinates
-    (fun z => if completePattern s x z ∈ X then (1 : ℝ) else 0)]
+  simp_rw [resample_eq_completePattern,
+    Fintype.expect_restrict_coordinates fun z => if completePattern s x z ∈ X then (1 : ℝ) else 0]
   simp [coordinateDensity, coordinateFiber, Fintype.expect_eq_sum_div_card]
 
 /-- Resampling `x` on `P ∪ Q` instead of `P` does not change the density of its fiber over the
@@ -329,9 +315,9 @@ coordinates outside `Q`. -/
 theorem coordinateDensity_resample_union (X : Finset (ι → Bool)) (P Q x y : ι → Bool) :
     coordinateDensity X Q (resample P x y) =
       coordinateDensity X Q (resample (fun i => P i || Q i) x y) := by
-  rw [coordinateDensity_eq_expect, coordinateDensity_eq_expect]
-  refine expect_congr rfl fun z _ => congrArg (if · ∈ X then (1 : ℝ) else 0) (funext fun i => ?_)
-  cases hp : P i <;> cases hq : Q i <;> simp [resample, hp, hq]
+  simp only [coordinateDensity_eq_expect]
+  exact expect_congr rfl fun z _ => congrArg (if · ∈ X then (1 : ℝ) else 0) <| funext fun i => by
+    cases hp : P i <;> cases hq : Q i <;> simp [resample, hp, hq]
 
 end Gluing
 
@@ -361,10 +347,9 @@ theorem projectionAverage_const_mul (a : ℝ) (f : (ι → Bool) → ℝ) (s x :
 /-- The projection of `f` to `selected` is the uniform expectation over `Finset.piecewise`. -/
 theorem projectionAverage_eq_expect_piecewise (f : (ι → Bool) → ℝ) (selected x : ι → Bool) :
     projectionAverage f selected x =
-      𝔼 y, f ((univ.filter fun i => selected i = true).piecewise x y) := by
-  unfold projectionAverage
-  refine expect_congr rfl fun y _ => congrArg f (funext fun i => ?_)
-  by_cases h : selected i = true <;> simp [resample, Set.piecewise, h]
+      𝔼 y, f ((univ.filter fun i => selected i = true).piecewise x y) :=
+  expect_congr rfl fun y _ => congrArg f <| funext fun i => by
+    by_cases h : selected i = true <;> simp [resample, Set.piecewise, h]
 
 /-- The marginal of `f` at a pattern is the average of `f` at the completions of the pattern by a
 uniform point. -/
@@ -403,8 +388,7 @@ theorem expect_projectionAverage (f : (ι → Bool) → ℝ) (s : ι → Bool) :
 /-- Resampling the coordinates in `P` of a uniform point gives a uniform point. -/
 theorem expect_resample (f : (ι → Bool) → ℝ) (P : ι → Bool) :
     (𝔼 x, 𝔼 y, f (resample P x y)) = 𝔼 z, f z := by
-  simp_rw [← resample_not P]
-  exact expect_projectionAverage f _
+  simpa only [← resample_not P, projectionAverage] using expect_projectionAverage f fun i => !P i
 
 /-- When the coordinates in `P` of a uniform point of `X` are resampled, each point of the cube has
 probability at most `1 / |X|`, so the average of a nonnegative function is at most its sum divided
@@ -431,10 +415,9 @@ theorem projectionAverage_comp_completePattern (f : (ι → Bool) → ℝ) (s x 
     projectionAverage (fun z => f (completePattern s x z)) R u =
       projectionAverage f (fun i => if h : s i = true then R ⟨i, h⟩ else true)
         (completePattern s x u) := by
-  unfold projectionAverage
-  rw [← Fintype.expect_restrict_coordinates (p := fun i => s i = true)]
-  refine expect_congr rfl fun y _ => congrArg f (funext fun i => ?_)
-  by_cases hs : s i = true <;> simp [completePattern, resample, Set.piecewise, hs]
+  rw [projectionAverage, ← Fintype.expect_restrict_coordinates (p := fun i => s i = true)]
+  exact expect_congr rfl fun y _ => congrArg f <| funext fun i => by
+    by_cases hs : s i = true <;> simp [completePattern, resample, Set.piecewise, hs]
 
 end Projection
 
@@ -450,24 +433,23 @@ theorem expect_log_card_fiber {α β : Type*} [Fintype β] [Nonempty β] [Decida
   have hsum : (∑ b, m b) = (X.card : ℝ) := by
     dsimp only [m]
     exact_mod_cast (card_eq_sum_card_fiberwise (s := X) (f := g) fun _ _ => mem_univ _).symm
-  have hN : (0 : ℝ) < X.card := by exact_mod_cast card_pos.mpr hX
-  have h := Real.sum_mul_log_div_card_le univ (x := m) (fun _ _ => Nat.cast_nonneg _)
+  have hN : (0 : ℝ) < X.card := Nat.cast_pos.mpr hX.card_pos
+  have h := Real.sum_mul_log_div_card_le univ (x := m) fun _ _ => Nat.cast_nonneg _
   rw [card_univ, hsum, Real.log_div hN.ne' (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at h
-  rw [expect_eq_sum_div_card, ← sum_fiberwise' X g (fun b => Real.log (m b)), le_div_iff₀ hN]
-  simp only [sum_const, nsmul_eq_mul, m] at h ⊢
-  nlinarith
+  rw [expect_eq_sum_div_card, ← sum_fiberwise' X g fun b => Real.log (m b), le_div_iff₀ hN]
+  simpa only [sum_const, nsmul_eq_mul, m, mul_comm (X.card : ℝ)] using h
 
 /-- Korten's entropy lemma (Lemma 4): conditioning on the unselected bits
 does not increase the average deficit in the selected-coordinate cube. -/
 theorem expect_uniformDeficit_coordinateFiber {ι : Type*} [Fintype ι] [DecidableEq ι]
     (X : Finset (ι → Bool)) (hX : X.Nonempty) (s : ι → Bool) :
     (𝔼 x ∈ X, uniformDeficit (coordinateFiber X s x)) ≤ uniformDeficit X := by
-  have h := expect_log_card_fiber X hX (fun x (i : {i // s i ≠ true}) => x i)
-  have hl : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have hl : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hc : (Fintype.card {i // s i = true} : ℝ) + Fintype.card {i // s i ≠ true} =
       Fintype.card ι := mod_cast Fintype.card_subtype_compl (fun i : ι => s i = true) ▸
         Nat.add_sub_of_le (Fintype.card_subtype_le _)
-  have hd := div_le_div_of_nonneg_right h hl.le
+  have hd := div_le_div_of_nonneg_right
+    (expect_log_card_fiber X hX fun x (i : {i // s i ≠ true}) => x i) hl.le
   simp only [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
     Real.log_pow, sub_div, mul_div_cancel_right₀ _ hl.ne'] at hd
   simp only [uniformDeficit, Real.logb, expect_sub_distrib, ← expect_div, expect_const hX,
@@ -482,17 +464,16 @@ theorem le_expect_uniformDeficit_coordinateFiber_le {ι : Type*} [Fintype ι] [D
     63 / 64 ≤ 𝔼 x ∈ X, if uniformDeficit (coordinateFiber X s x) ≤ 64 * k then
       (1 : ℝ) else 0 := by
   have hp : 0 < 64 * k := by positivity
-  have hpoint (x : ι → Bool) :
-      1 ≤ (if uniformDeficit (coordinateFiber X s x) ≤ 64 * k then (1 : ℝ) else 0) +
-        uniformDeficit (coordinateFiber X s x) / (64 * k) := by
+  have h : (1 : ℝ) ≤ (𝔼 x ∈ X, if uniformDeficit (coordinateFiber X s x) ≤ 64 * k then 1 else 0) +
+      (𝔼 x ∈ X, uniformDeficit (coordinateFiber X s x)) / (64 * k) := by
+    rw [expect_div, ← expect_add_distrib]
+    refine (expect_const hX (1 : ℝ)).symm.trans_le (expect_le_expect fun x _ => ?_)
     split_ifs with hx
     · linarith [div_nonneg (uniformDeficit_nonneg (coordinateFiber X s x)) hp.le]
     · simpa only [zero_add] using (le_div_iff₀ hp).mpr (by linarith)
-  have h := expect_le_expect (s := X) fun x _ => hpoint x
-  rw [expect_const hX, expect_add_distrib, ← expect_div] at h
-  have hd : (𝔼 x ∈ X, uniformDeficit (coordinateFiber X s x)) / (64 * k) ≤ 1 / 64 :=
-    (div_le_div_of_nonneg_right
-      ((expect_uniformDeficit_coordinateFiber X hX s).trans hdef) hp.le).trans_eq (by field_simp)
+  have hd : (𝔼 x ∈ X, uniformDeficit (coordinateFiber X s x)) / (64 * k) ≤ 1 / 64 := by
+    rw [div_le_iff₀ hp]
+    linarith [expect_uniformDeficit_coordinateFiber X hX s]
   linarith
 
 /-! ### Functions that flip with a coordinate -/

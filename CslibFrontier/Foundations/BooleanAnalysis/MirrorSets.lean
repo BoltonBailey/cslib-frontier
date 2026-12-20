@@ -13,8 +13,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateSampling
 public import CslibFrontier.Foundations.BooleanAnalysis.LightPatterns
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Korten's strong mirror-set lemma
@@ -81,31 +79,22 @@ theorem IsDensityLimit.exists_mem_apply_eq {Y : Finset (ι → Bool)} {p k : ℝ
     (hlim : IsDensityLimit Y p k x) (hp : 0 ≤ p) (hp' : p < 3 / 4) (i : ι) :
     ∃ y ∈ Y, y i = x i := by
   by_contra hn
-  have hd (P : ι → Bool) (hi : P i ≠ true) : coordinateDensity Y P x = 0 := by
-    rw [coordinateDensity_eq_expect]
-    exact expect_eq_zero fun y _ => ite_eq_right fun hy =>
-      hn ⟨resample P x y, hy, by simp [resample, hi]⟩
-  have hpoint (P : ι → Bool) :
-      (if (2 : ℝ) ^ (-k) ≤ coordinateDensity Y P x then (1 : ℝ) else 0) ≤
-        if P i then 1 else 0 := by
+  have h := (hlim.trans (bernoulliAverage_mono hp (by linarith)
+      (g := fun P => if P i then (1 : ℝ) else 0) fun P => by
     by_cases hi : P i = true
     · rw [ite_eq_left hi]
       split_ifs <;> norm_num
-    · rw [ite_eq_right hi, hd P hi, ite_eq_right (not_le.mpr (by positivity))]
-  have h := hlim.trans (bernoulliAverage_mono hp (by linarith) hpoint)
-  rw [bernoulliAverage_coordinate] at h
+    · rw [ite_eq_right hi, coordinateDensity_eq_expect, expect_eq_zero fun y _ =>
+          ite_eq_right fun hy => hn ⟨resample P x y, hy, by simp [resample, hi]⟩,
+        ite_eq_right (not_le.mpr (by positivity))])).trans_eq (bernoulliAverage_coordinate p i)
   linarith
 
 /-- A density limit with deficit `k` is one with every larger deficit. -/
 theorem IsDensityLimit.mono_right {Y : Finset (ι → Bool)} {p k k' : ℝ} {x : ι → Bool}
     (hlim : IsDensityLimit Y p k x) (hp : 0 ≤ p) (hp' : p ≤ 1) (hkk' : k ≤ k') :
-    IsDensityLimit Y p k' x := by
-  refine hlim.trans (bernoulliAverage_mono hp hp' fun P => ?_)
-  by_cases h : (2 : ℝ) ^ (-k) ≤ coordinateDensity Y P x
-  · rw [ite_eq_left h, ite_eq_left
-      ((Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg hkk')).trans h)]
-  · rw [ite_eq_right h]
-    split_ifs <;> norm_num
+    IsDensityLimit Y p k' x :=
+  hlim.trans (bernoulliAverage_mono hp hp' fun _ => by
+    split_ifs <;> linarith [Real.rpow_le_rpow_of_exponent_le one_le_two (neg_le_neg hkk')])
 
 /-! ### Completion densities after two modifications
 
@@ -122,10 +111,8 @@ private theorem projectionAverage_uniformDensity_fiber (X : Finset (ι → Bool)
           (completePattern s x u) := by
   have he : uniformDensity (coordinateFiber X s x) = fun z =>
       (2 : ℝ) ^ uniformDeficit (coordinateFiber X s x) *
-        (if completePattern s x z ∈ X then 1 else 0) := by
-    funext z
-    rw [uniformDensity_eq_deficit hX]
-    simp only [coordinateFiber, mem_filter, mem_univ, true_and]
+        (if completePattern s x z ∈ X then 1 else 0) :=
+    funext fun z => by simpa [coordinateFiber] using uniformDensity_eq_deficit hX z
   rw [he, projectionAverage_const_mul,
     projectionAverage_comp_completePattern (fun y => if y ∈ X then 1 else 0),
     coordinateDensity_eq_projectionAverage]
@@ -140,54 +127,20 @@ private theorem coordinateFiber_light_patterns (X : Finset (ι → Bool)) (hX : 
         (𝔼 z, if coordinateMarginal (uniformDensity (coordinateFiber X s x)) R z ≤
           (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-64 * k)
         then 1 else 0) := by
-  have hpoint (x : ι → Bool) (hx : x ∈ X) :
-      63 / 64 * (if uniformDeficit (coordinateFiber X s x) ≤ 64 * k then (1 : ℝ) else 0) ≤
-        bernoulliAverage r (fun R =>
-          if uniformDeficit (coordinateFiber X s x) ≤ 64 * k ∧
-            (𝔼 z, if coordinateMarginal (uniformDensity (coordinateFiber X s x)) R z ≤
-              (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-64 * k)
-            then 1 else 0) := by
-    by_cases hd : uniformDeficit (coordinateFiber X s x) ≤ 64 * k
-    · simp only [hd, true_and, ite_true, mul_one]
-      have hne := coordinateFiber_nonempty s hx
-      have he1 : (-2 : ℝ) * (64 * k) - 2 = -128 * k - 2 := by ring
-      have ht := le_bernoulliAverage_expect_coordinateMarginal_le
-        (fun z => mul_nonneg (pow_nonneg zero_le_two _)
-          (uniformMass_nonneg (coordinateFiber X s x) z))
-        (expect_uniformDensity hne) (by linarith)
-        (uniformDensity_le_rpow hne hd) hr (hr'.trans_eq (by ring))
-      rwa [he1, ← neg_mul] at ht
-    · simp [hd, bernoulliAverage_const]
-  have hl := expect_le_expect (s := X) hpoint
-  rw [← mul_expect] at hl
-  linarith [le_expect_uniformDeficit_coordinateFiber_le X hX s (by linarith) hdef]
-
-private theorem fiber_completion_density (X : Finset (ι → Bool)) (s x : ι → Bool)
-    (hX : (coordinateFiber X s x).Nonempty) (R : {i // s i = true} → Bool)
-    {k : ℝ} (hk : 1 ≤ k) (hd : uniformDeficit (coordinateFiber X s x) ≤ 64 * k)
-    (hl : (𝔼 z, if coordinateMarginal (uniformDensity (coordinateFiber X s x)) R z ≤
-      (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-64 * k)) :
-    (𝔼 u, if coordinateDensity X (fun i => if h : s i = true then !R ⟨i, h⟩ else false)
-      (completePattern s x u) < (2 : ℝ) ^ (-194 * k) then (1 : ℝ) else 0) ≤
-        (2 : ℝ) ^ (-k - 6) := by
-  have hpoint (u : {i // s i = true} → Bool) :
-      (if coordinateDensity X (fun i => if h : s i = true then !R ⟨i, h⟩ else false)
-        (completePattern s x u) < (2 : ℝ) ^ (-194 * k) then (1 : ℝ) else 0) ≤
-        if projectionAverage (uniformDensity (coordinateFiber X s x)) R u ≤
-          (2 : ℝ) ^ (-128 * k - 2) then 1 else 0 := by
-    split_ifs with hb hl
-    · exact le_rfl
-    · refine (hl ?_).elim
-      rw [projectionAverage_uniformDensity_fiber X s x hX R u]
-      calc
-        _ ≤ (2 : ℝ) ^ uniformDeficit (coordinateFiber X s x) * (2 : ℝ) ^ (-194 * k) := by gcongr
-        _ ≤ _ := by real_log
-    · positivity
-    · exact le_rfl
-  have he := expect_le_expect (s := univ) (fun u _ => hpoint u)
-  rw [expect_comp_projectionAverage (uniformDensity (coordinateFiber X s x)) R
-    (fun v => if v ≤ (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0)] at he
-  exact (he.trans hl).trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
+  calc (31 / 32 : ℝ) ≤ 63 / 64 * 𝔼 x ∈ X,
+          (if uniformDeficit (coordinateFiber X s x) ≤ 64 * k then (1 : ℝ) else 0) := by
+        linarith [le_expect_uniformDeficit_coordinateFiber_le X hX s (by linarith) hdef]
+    _ = 𝔼 x ∈ X, 63 / 64 * (if uniformDeficit (coordinateFiber X s x) ≤ 64 * k then 1 else 0) :=
+        mul_expect ..
+    _ ≤ _ := expect_le_expect fun x hx => by
+        by_cases hd : uniformDeficit (coordinateFiber X s x) ≤ 64 * k
+        · have hne := coordinateFiber_nonempty s hx
+          simpa only [hd, true_and, ite_true, mul_one,
+            show (-2 : ℝ) * (64 * k) - 2 = -128 * k - 2 by ring, ← neg_mul] using
+            le_bernoulliAverage_expect_coordinateMarginal_le (uniformDensity_nonneg _)
+              (expect_uniformDensity hne) (by linarith) (uniformDensity_le_rpow hne hd) hr
+              (hr'.trans_eq (by ring))
+        · simp [hd, bernoulliAverage_const]
 
 private theorem fiber_completion_density_union (X : Finset (ι → Bool)) (P Q x : ι → Bool)
     (hx : x ∈ X) {k : ℝ} (hk : 1 ≤ k)
@@ -198,54 +151,31 @@ private theorem fiber_completion_density_union (X : Finset (ι → Bool)) (P Q x
         (2 : ℝ) ^ (-64 * k)) :
     (𝔼 y, if coordinateDensity X Q (resample P x y) < (2 : ℝ) ^ (-194 * k) then
       (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-k - 6) := by
-  let S := fun i => P i || Q i
-  let R : {i // S i = true} → Bool := fun i => P i && !Q i
-  have hq : (fun i => if h : S i = true then !R ⟨i, h⟩ else false) = Q := by
-    funext i
-    cases hp : P i <;> cases hq : Q i <;> simp [S, R, hp, hq]
+  set S := fun i => P i || Q i
+  set R : {i // S i = true} → Bool := fun i => P i && !Q i
+  have hq : (fun i => if h : S i = true then !R ⟨i, h⟩ else false) = Q :=
+    funext fun i => by cases hp : P i <;> cases hq : Q i <;> simp [S, R, hp, hq]
   simp_rw [coordinateDensity_resample_union X P Q x, resample_eq_completePattern]
   rw [Fintype.expect_restrict_coordinates
     (fun u => if coordinateDensity X Q (completePattern S x u) <
       (2 : ℝ) ^ (-194 * k) then (1 : ℝ) else 0), ← hq]
-  exact fiber_completion_density X S x (coordinateFiber_nonempty S hx) R hk hd hl
-
-private theorem bad_modifications_probability_of_rate (X : Finset (ι → Bool)) (hX : X.Nonempty)
-    {k p q r : ℝ} (hk : 1 ≤ k) (hdef : uniformDeficit X ≤ k)
-    (hp : 0 ≤ p) (hp' : p ≤ 1) (hq : 0 ≤ q) (hq' : q ≤ 1)
-    (hr : 0 ≤ r) (hr' : r ≤ 1 / (32768 * k))
-    (hjoint : (p + q - p * q) * r = p * (1 - q)) :
-    31 / 32 ≤ bernoulliAverage p (fun P => bernoulliAverage q (fun Q =>
-      𝔼 x ∈ X, if (𝔼 y, if coordinateDensity X Q (resample P x y) <
-        (2 : ℝ) ^ (-194 * k) then (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-k - 6) then 1 else 0)) := by
-  let good (S : ι → Bool) (R : {i // S i = true} → Bool) (x : ι → Bool) : Prop :=
-    uniformDeficit (coordinateFiber X S x) ≤ 64 * k ∧
-      (𝔼 z, if coordinateMarginal (uniformDensity (coordinateFiber X S x)) R z ≤
-        (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-64 * k)
-  have htheta : 0 ≤ p + q - p * q ∧ p + q - p * q ≤ 1 := by
-    constructor <;> nlinarith only [hp, hp', hq, hq']
-  have hg : 31 / 32 ≤ bernoulliAverage p (fun P => bernoulliAverage q (fun Q =>
-      𝔼 x ∈ X, if good (fun i => P i || Q i) (fun i => P i && !Q i) x then
-        (1 : ℝ) else 0)) := by
-    rw [bernoulliAverage_union_difference_subtype p q r hjoint
-      (fun S R => 𝔼 x ∈ X, if good S R x then (1 : ℝ) else 0)]
-    simpa only [bernoulliAverage_const] using
-      bernoulliAverage_mono htheta.1 htheta.2 (f := fun _ => 31 / 32) fun S => by
-        rw [bernoulliAverage_expect_comm]
-        exact coordinateFiber_light_patterns X hX S hk hdef hr hr'
-  refine hg.trans (bernoulliAverage_mono hp hp' fun P =>
-    bernoulliAverage_mono hq hq' fun Q => expect_le_expect (s := X) fun x hx => ?_)
-  by_cases hg : good (fun i => P i || Q i) (fun i => P i && !Q i) x
-  · have hb := fiber_completion_density_union X P Q x hx hk hg.1 hg.2
-    simp only [ite_eq_left hg, ite_eq_left hb, le_refl]
-  · simp only [ite_eq_right hg]
-    split_ifs <;> norm_num
+  calc _ ≤ 𝔼 u, (if projectionAverage (uniformDensity (coordinateFiber X S x)) R u ≤
+            (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0) := expect_le_expect fun u _ => by
+          by_cases hb : coordinateDensity X (fun i => if h : S i = true then !R ⟨i, h⟩ else false)
+              (completePattern S x u) < (2 : ℝ) ^ (-194 * k)
+          · rw [ite_eq_left hb, ite_eq_left <| by
+              rw [projectionAverage_uniformDensity_fiber X S x (coordinateFiber_nonempty S hx) R u]
+              exact (mul_le_mul_of_nonneg_left hb.le (by positivity)).trans (by real_log)]
+          · rw [ite_eq_right hb]
+            split_ifs <;> norm_num
+    _ = _ := expect_comp_projectionAverage (uniformDensity (coordinateFiber X S x)) R
+          (fun v => if v ≤ (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0)
+    _ ≤ (2 : ℝ) ^ (-64 * k) := hl
+    _ ≤ _ := Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
 
 private theorem mirror_rate_bounds {k p q : ℝ} (hk : 1 ≤ k) (hp : 0 < p) (hq : q = 32768 * k * p)
-    (hq' : q ≤ 1 / 2) : 0 < q ∧ q ≤ 1 ∧ p ≤ q := by
-  refine ⟨by rw [hq]; positivity, by linarith, ?_⟩
-  calc p = 1 * p := (one_mul p).symm
-    _ ≤ 32768 * k * p := by gcongr; linarith
-    _ = q := hq.symm
+    (hq' : q ≤ 1 / 2) : 0 < q ∧ q ≤ 1 ∧ p ≤ q :=
+  ⟨by nlinarith, by linarith, by nlinarith⟩
 
 /-- With probability at least `31/32` over `P`, `Q`, and a uniform `x ∈ X`,
 at most a `2^(-k-6)` fraction of modifications to `x` on `P` have completion
@@ -257,13 +187,34 @@ private theorem mirror_bad_modifications_probability (X : Finset (ι → Bool)) 
       𝔼 x ∈ X, if (𝔼 y, if coordinateDensity X Q (resample P x y) <
         (2 : ℝ) ^ (-194 * k) then (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-k - 6) then 1 else 0)) := by
   obtain ⟨hqp, hq1, hpq⟩ := mirror_rate_bounds hk hp hq hq'
-  have htheta : 0 < p + q - p * q := by nlinarith only [hp, hqp, hq1]
-  have hr : conditionalSamplingRate p q ≤ 1 / (32768 * k) := by
-    refine (conditionalSamplingRate_le_div hp.le hqp hq1).trans_eq ?_
-    rw [hq]
-    field_simp
-  exact bad_modifications_probability_of_rate X hX hk hdef hp.le (hpq.trans hq1) hqp.le hq1
-    (conditionalSamplingRate_nonneg hp.le hqp.le hq1) hr (mul_conditionalSamplingRate htheta.ne')
+  have htheta : 0 < p + q - p * q ∧ p + q - p * q ≤ 1 :=
+    ⟨by nlinarith only [hp, hqp, hq1, hpq], by nlinarith only [hp, hqp, hq1, hpq]⟩
+  let r := conditionalSamplingRate p q
+  have hr' : r ≤ 1 / (32768 * k) := (conditionalSamplingRate_le_div hp.le hqp hq1).trans_eq <| by
+    rw [hq, mul_comm, div_mul_eq_div_div, div_self hp.ne']
+  let good (S : ι → Bool) (R : {i // S i = true} → Bool) (x : ι → Bool) : Prop :=
+    uniformDeficit (coordinateFiber X S x) ≤ 64 * k ∧
+      (𝔼 z, if coordinateMarginal (uniformDensity (coordinateFiber X S x)) R z ≤
+        (2 : ℝ) ^ (-128 * k - 2) then (1 : ℝ) else 0) ≤ (2 : ℝ) ^ (-64 * k)
+  calc (31 / 32 : ℝ)
+      ≤ bernoulliAverage (p + q - p * q) fun S => bernoulliAverage r fun R =>
+          𝔼 x ∈ X, if good S R x then (1 : ℝ) else 0 := by
+        simpa only [bernoulliAverage_const] using
+          bernoulliAverage_mono htheta.1.le htheta.2 (f := fun _ => 31 / 32) fun S => by
+            rw [bernoulliAverage_expect_comm]
+            exact coordinateFiber_light_patterns X hX S hk hdef
+              (conditionalSamplingRate_nonneg hp.le hqp.le hq1) hr'
+    _ = bernoulliAverage p fun P => bernoulliAverage q fun Q =>
+          𝔼 x ∈ X, if good (fun i => P i || Q i) (fun i => P i && !Q i) x then (1 : ℝ) else 0 :=
+        (bernoulliAverage_union_difference_subtype p q r
+          (mul_conditionalSamplingRate htheta.1.ne') _).symm
+    _ ≤ _ := bernoulliAverage_mono hp.le (hpq.trans hq1) fun P =>
+        bernoulliAverage_mono hqp.le hq1 fun Q => expect_le_expect fun x hx => by
+          by_cases hg : good (fun i => P i || Q i) (fun i => P i && !Q i) x
+          · rw [ite_eq_left hg,
+              ite_eq_left (fiber_completion_density_union X P Q x hx hk hg.1 hg.2)]
+          · rw [ite_eq_right hg]
+            split_ifs <;> norm_num
 
 /-! ### The guiding distribution
 
@@ -299,7 +250,7 @@ private theorem expect_guidingDensity (Y : Finset (ι → Bool)) (k : ℝ) (P x 
   unfold guidingDensity
   split_ifs with h
   · rw [← expect_div, ← coordinateDensity_eq_expect]
-    exact div_self (ne_of_gt (lt_of_lt_of_le (by positivity) h))
+    exact div_self (lt_of_lt_of_le (by positivity) h).ne'
   · exact Fintype.expect_const _
 
 private theorem guidingDensity_le (Y : Finset (ι → Bool)) {k : ℝ} (hk : 0 ≤ k)
@@ -307,10 +258,10 @@ private theorem guidingDensity_le (Y : Finset (ι → Bool)) {k : ℝ} (hk : 0 �
   unfold guidingDensity
   split_ifs with h hy
   · rw [div_le_iff₀ (lt_of_lt_of_le (by positivity) h)]
-    calc (1 : ℝ) = (2 : ℝ) ^ k * (2 : ℝ) ^ (-k) := by real_log
-      _ ≤ (2 : ℝ) ^ k * coordinateDensity Y P x := by gcongr
-  · simp only [zero_div]; positivity
-  · exact Real.one_le_rpow (by norm_num) hk
+    exact (show (1 : ℝ) = (2 : ℝ) ^ k * (2 : ℝ) ^ (-k) by real_log).le.trans (by gcongr)
+  · rw [zero_div]
+    positivity
+  · exact Real.one_le_rpow one_le_two hk
 
 private theorem guidedAverage_mono (X Y : Finset (ι → Bool)) {p k : ℝ} (hp : 0 ≤ p)
     (hp' : p ≤ 1) {f g : (ι → Bool) → ℝ} (hfg : ∀ z, f z ≤ g z) :
@@ -326,71 +277,46 @@ private theorem guidedAverage_bound (X Y : Finset (ι → Bool)) {p k : ℝ}
   rw [guidedAverage, ← bernoulliAverage_expect_comm, mul_div_assoc,
     ← bernoulliAverage_const (ι := ι) (p := p) ((∑ z, f z) / X.card),
     ← bernoulliAverage_const_mul]
-  refine bernoulliAverage_mono hp hp' fun P => ?_
-  refine le_trans ?_ (mul_le_mul_of_nonneg_left (expect_resample_subset_le X hf P) (by positivity))
-  rw [mul_expect]
-  refine expect_le_expect fun x _ => ?_
-  rw [mul_expect]
-  exact expect_le_expect fun y _ =>
+  refine bernoulliAverage_mono hp hp' fun P =>
+    le_trans ?_ (mul_le_mul_of_nonneg_left (expect_resample_subset_le X hf P) (by positivity))
+  simp_rw [mul_expect]
+  exact expect_le_expect fun x _ => expect_le_expect fun y _ =>
     mul_le_mul_of_nonneg_right (guidingDensity_le Y hk P x y) (hf _)
-
-private theorem guidingDensity_hits (Y : Finset (ι → Bool)) (k : ℝ) (P x : ι → Bool) :
-    (if (2 : ℝ) ^ (-k) ≤ coordinateDensity Y P x then (1 : ℝ) else 0) ≤
-      𝔼 y, guidingDensity Y k P x y * (if resample P x y ∈ Y then 1 else 0) := by
-  split_ifs with h
-  · refine le_of_eq ((expect_guidingDensity Y k P x).symm.trans (expect_congr rfl fun y _ => ?_))
-    simp only [guidingDensity, h, ↓reduceIte]
-    split_ifs <;> ring
-  · exact expect_nonneg fun y _ => mul_nonneg (guidingDensity_nonneg Y k P x y)
-      (by split_ifs <;> norm_num)
 
 private theorem guidedAverage_hits (X Y : Finset (ι → Bool)) (hX : X.Nonempty) {p k : ℝ}
     (hp : 0 ≤ p) (hp' : p ≤ 1) (hlim : ∀ x ∈ X, IsDensityLimit Y p k x) :
     3 / 4 ≤ guidedAverage X Y p k (fun z => if z ∈ Y then 1 else 0) := by
-  have hpoint (x : ι → Bool) (hx : x ∈ X) : 3 / 4 ≤ bernoulliAverage p (fun P =>
-      𝔼 y, guidingDensity Y k P x y * (if resample P x y ∈ Y then 1 else 0)) :=
-    (hlim x hx).trans (bernoulliAverage_mono hp hp' (fun P => guidingDensity_hits Y k P x))
-  simpa only [guidedAverage, expect_const hX] using expect_le_expect (s := X) hpoint
+  simpa only [guidedAverage, expect_const hX] using expect_le_expect (s := X) fun x hx =>
+    (hlim x hx).trans <| bernoulliAverage_mono hp hp' fun P => by
+      split_ifs with h
+      · refine le_of_eq ((expect_guidingDensity Y k P x).symm.trans
+          (expect_congr rfl fun y _ => ?_))
+        simp only [guidingDensity, h, ↓reduceIte]
+        split_ifs <;> ring
+      · exact expect_nonneg fun y _ => mul_nonneg (guidingDensity_nonneg Y k P x y)
+          (by split_ifs <;> norm_num)
 
 private theorem guidedAverage_add_const_mul (X Y : Finset (ι → Bool)) (p k a : ℝ)
     (f g : (ι → Bool) → ℝ) :
     guidedAverage X Y p k (fun z => f z + a * g z) =
       guidedAverage X Y p k f + a * guidedAverage X Y p k g := by
-  unfold guidedAverage
-  have he (x P y : ι → Bool) : guidingDensity Y k P x y *
-      (f (resample P x y) + a * g (resample P x y)) =
-        guidingDensity Y k P x y * f (resample P x y) +
-        a * (guidingDensity Y k P x y * g (resample P x y)) := by ring
-  simp_rw [he, expect_add_distrib, ← mul_expect, bernoulliAverage_add,
-    bernoulliAverage_const_mul]
-  rw [expect_add_distrib, ← mul_expect]
-
-private theorem guidedAverage_bernoulli (X Y : Finset (ι → Bool)) (p q k : ℝ)
-    (f : (ι → Bool) → (ι → Bool) → ℝ) :
-    guidedAverage X Y p k (fun z => bernoulliAverage q (fun Q => f Q z)) =
-      bernoulliAverage p (fun P => bernoulliAverage q (fun Q =>
-        𝔼 x ∈ X, 𝔼 y, guidingDensity Y k P x y * f Q (resample P x y))) := by
-  unfold guidedAverage
-  simp_rw [← bernoulliAverage_const_mul, ← bernoulliAverage_expect_comm]
+  simp only [guidedAverage, mul_add, mul_left_comm (guidingDensity Y k _ _ _) a, expect_add_distrib,
+    ← mul_expect, bernoulliAverage_add, bernoulliAverage_const_mul]
 
 private theorem guidingDensity_small_event (Y : Finset (ι → Bool)) {k : ℝ} (hk : 0 ≤ k)
     (P x : ι → Bool) (f : (ι → Bool) → ℝ) (hf : ∀ y, 0 ≤ f y) (hf' : ∀ y, f y ≤ 1) :
     (𝔼 y, guidingDensity Y k P x y * f y) ≤
       65 / 64 - (if (𝔼 y, f y) ≤ (2 : ℝ) ^ (-k - 6) then (1 : ℝ) else 0) := by
-  have hone : (𝔼 y, guidingDensity Y k P x y * f y) ≤ 1 := by
-    rw [← expect_guidingDensity Y k P x]
-    exact expect_le_expect fun y _ => mul_le_of_le_one_right
-      (guidingDensity_nonneg Y k P x y) (hf' y)
-  by_cases hsmall : (𝔼 y, f y) ≤ (2 : ℝ) ^ (-k - 6)
-  · have hcap : (𝔼 y, guidingDensity Y k P x y * f y) ≤
-        (2 : ℝ) ^ k * (𝔼 y, f y) := by
-      rw [mul_expect]
-      exact expect_le_expect fun y _ =>
-        mul_le_mul_of_nonneg_right (guidingDensity_le Y hk P x y) (hf y)
-    have he : (2 : ℝ) ^ k * (2 : ℝ) ^ (-k - 6) = 1 / 64 := by real_log
-    rw [ite_eq_left hsmall]
-    linarith [hcap.trans ((mul_le_mul_of_nonneg_left hsmall (by positivity)).trans_eq he)]
-  · rw [ite_eq_right hsmall]; linarith
+  split_ifs with hsmall
+  · calc (𝔼 y, guidingDensity Y k P x y * f y)
+        ≤ (2 : ℝ) ^ k * 𝔼 y, f y := mul_expect univ f ((2 : ℝ) ^ k) ▸ expect_le_expect fun y _ =>
+          mul_le_mul_of_nonneg_right (guidingDensity_le Y hk P x y) (hf y)
+      _ ≤ (2 : ℝ) ^ k * (2 : ℝ) ^ (-k - 6) := by gcongr
+      _ = 65 / 64 - 1 := (show (2 : ℝ) ^ k * (2 : ℝ) ^ (-k - 6) = 1 / 64 by real_log).trans
+          (by norm_num)
+  · exact (expect_le_expect fun y _ => mul_le_of_le_one_right
+        (guidingDensity_nonneg Y k P x y) (hf' y)).trans
+      ((expect_guidingDensity Y k P x).le.trans (by norm_num))
 
 private theorem guidedAverage_bad_completion (X Y : Finset (ι → Bool)) (hX : X.Nonempty)
     {k p q : ℝ} (hk : 1 ≤ k) (hdef : uniformDeficit X ≤ k) (hp : 0 < p)
@@ -401,30 +327,19 @@ private theorem guidedAverage_bad_completion (X Y : Finset (ι → Bool)) (hX : 
   let f (Q z : ι → Bool) : ℝ :=
     if coordinateDensity X Q z < (2 : ℝ) ^ (-194 * k) then 1 else 0
   have hm : guidedAverage X Y p k (fun z => bernoulliAverage q (fun Q => f Q z)) ≤
-      bernoulliAverage p (fun P => bernoulliAverage q (fun Q =>
-        𝔼 x ∈ X, (65 / 64 - (if (𝔼 y, f Q (resample P x y)) ≤ (2 : ℝ) ^ (-k - 6)
-          then (1 : ℝ) else 0)))) := by
-    rw [guidedAverage_bernoulli]
-    exact bernoulliAverage_mono hp.le (hpq.trans hq1) fun P =>
-      bernoulliAverage_mono hqp.le hq1 fun Q => expect_le_expect fun x _ =>
-        guidingDensity_small_event Y (by linarith) P x (fun y => f Q (resample P x y))
-          (fun y => by dsimp [f]; split_ifs <;> norm_num)
-          (fun y => by dsimp [f]; split_ifs <;> norm_num)
-  simp_rw [expect_sub_distrib, expect_const hX, bernoulliAverage_sub,
-    bernoulliAverage_const] at hm
-  have hg := mirror_bad_modifications_probability X hX hk hdef hp hq hq'
-  dsimp only [f] at hm
-  linarith
-
-private theorem one_sub_bernoulliAverage_density_lt (X : Finset (ι → Bool)) (q t : ℝ)
-    (z : ι → Bool) :
-    bernoulliAverage q (fun Q => if coordinateDensity X Q z < (2 : ℝ) ^ (-t) then
-      (1 : ℝ) else 0) = 1 - bernoulliAverage q
-        (fun Q => if (2 : ℝ) ^ (-t) ≤ coordinateDensity X Q z then (1 : ℝ) else 0) := by
-  have he (Q : ι → Bool) : (if coordinateDensity X Q z < (2 : ℝ) ^ (-t) then
-      (1 : ℝ) else 0) = 1 - (if (2 : ℝ) ^ (-t) ≤ coordinateDensity X Q z then 1 else 0) := by
-    split_ifs <;> linarith
-  simp_rw [he, bernoulliAverage_sub, bernoulliAverage_const]
+      65 / 64 - bernoulliAverage p (fun P => bernoulliAverage q (fun Q =>
+        𝔼 x ∈ X, if (𝔼 y, f Q (resample P x y)) ≤ (2 : ℝ) ^ (-k - 6) then (1 : ℝ) else 0)) := by
+    simp_rw [guidedAverage, ← bernoulliAverage_const_mul, ← bernoulliAverage_expect_comm]
+    have hf (Q z) : 0 ≤ f Q z ∧ f Q z ≤ 1 := by
+      dsimp only [f]
+      split_ifs <;> norm_num
+    have hle := bernoulliAverage_mono hp.le (hpq.trans hq1) fun P =>
+      bernoulliAverage_mono hqp.le hq1 fun Q => expect_le_expect (s := X) fun x _ =>
+        guidingDensity_small_event Y (k := k) (by linarith) P x (fun y => f Q (resample P x y))
+          (fun y => (hf Q _).1) (fun y => (hf Q _).2)
+    simpa only [expect_sub_distrib, expect_const hX, bernoulliAverage_sub,
+      bernoulliAverage_const] using hle
+  linarith [mirror_bad_modifications_probability X hX hk hdef hp hq hq']
 
 private theorem guidedAverage_mirror_mass (X Y : Finset (ι → Bool)) (hX : X.Nonempty)
     {k p q : ℝ} (hk : 1 ≤ k) (hdef : uniformDeficit X ≤ k) (hp : 0 < p)
@@ -440,20 +355,23 @@ private theorem guidedAverage_mirror_mass (X Y : Finset (ι → Bool)) (hX : X.N
       bernoulliAverage_mono hqp.le hq1 (f := fun _ => 0) fun _ => by split_ifs <;> norm_num
   have hpoint (z : ι → Bool) : (if z ∈ Y then (1 : ℝ) else 0) ≤
       (if z ∈ Y ∧ IsDensityLimit X q (194 * k) z then 1 else 0) + 4 * bad z := by
-    by_cases hy : z ∈ Y
-    · by_cases hl : IsDensityLimit X q (194 * k) z
-      · simp only [hy, hl, and_self, ↓reduceIte]; linarith [hbad z]
-      · simp only [hy, hl, and_false, ↓reduceIte, zero_add, bad,
-          one_sub_bernoulliAverage_density_lt]
-        unfold IsDensityLimit at hl
-        linarith
-    · simp only [hy, false_and, ↓reduceIte, zero_add]; linarith [hbad z]
+    by_cases hl : IsDensityLimit X q (194 * k) z
+    · simp only [hl, and_true]
+      linarith [hbad z]
+    · simp only [hl, and_false, ite_false, zero_add]
+      have hcomp : bad z + bernoulliAverage q
+          (fun Q => if (2 : ℝ) ^ (-(194 * k)) ≤ coordinateDensity X Q z then (1 : ℝ) else 0) =
+            1 := by
+        rw [← bernoulliAverage_add]
+        conv_rhs => rw [← bernoulliAverage_const (ι := ι) q 1]
+        exact congrArg (bernoulliAverage q) (funext fun _ => by split_ifs <;> linarith)
+      unfold IsDensityLimit at hl
+      split_ifs <;> linarith
   have hm := guidedAverage_mono X Y (k := k) hp.le (hpq.trans hq1) hpoint
   rw [guidedAverage_add_const_mul] at hm
-  have hhit := guidedAverage_hits X Y hX hp.le (hpq.trans hq1) hlim
   have hloss : guidedAverage X Y p k bad ≤ 1 / 16 := by
     simpa only [bad, neg_mul] using guidedAverage_bad_completion X Y hX hk hdef hp hq hq'
-  linarith
+  linarith [guidedAverage_hits X Y hX hp.le (hpq.trans hq1) hlim]
 
 /-- **The strong mirror-set lemma** [Korten, Lemma 5 and Section 4][Korten2026], with the constants
 of this proof: if every point of a nonempty set `X` of deficit at most `k ≥ 1` is a
@@ -467,24 +385,19 @@ theorem exists_mirror_set (X Y : Finset (ι → Bool)) (hX : X.Nonempty)
       ∀ y ∈ Y', IsDensityLimit X q (194 * k) y := by
   let A := Y.filter (IsDensityLimit X q (194 * k))
   obtain ⟨_, hq1, hpq⟩ := mirror_rate_bounds hk hp hq hq'
-  have hm : 1 / 4 ≤ guidedAverage X Y p k (fun z => if z ∈ A then (1 : ℝ) else 0) := by
-    simpa only [A, mem_filter] using
-      guidedAverage_mirror_mass X Y hX hk hdef hp hq hq' hlim
-  have hb : guidedAverage X Y p k (fun z => if z ∈ A then (1 : ℝ) else 0) ≤
-      (2 : ℝ) ^ k * A.card / X.card := by
-    simpa using guidedAverage_bound X Y hp.le (hpq.trans hq1) (show 0 ≤ k by linarith)
-      (fun z => if z ∈ A then (1 : ℝ) else 0) (fun z => by split_ifs <;> norm_num)
-  have hxpos : (0 : ℝ) < X.card := by exact_mod_cast hX.card_pos
-  have hxcount := (uniformDeficit_le_iff hX).mp hdef
-  have hprod : (4 * (2 : ℝ) ^ k) * (2 : ℝ) ^ ((Fintype.card ι : ℝ) - (2 * k + 2)) =
-      (2 : ℝ) ^ ((Fintype.card ι : ℝ) - k) := by real_log
   have hcard : (2 : ℝ) ^ ((Fintype.card ι : ℝ) - (2 * k + 2)) ≤ A.card := by
-    have hh := (le_div_iff₀ hxpos).mp (hm.trans hb)
+    have hm : 1 / 4 ≤ (2 : ℝ) ^ k * A.card / X.card :=
+      calc (1 / 4 : ℝ) ≤ guidedAverage X Y p k (fun z => if z ∈ A then (1 : ℝ) else 0) := by
+            simpa only [A, mem_filter] using
+              guidedAverage_mirror_mass X Y hX hk hdef hp hq hq' hlim
+        _ ≤ _ := by
+            simpa using guidedAverage_bound X Y hp.le (hpq.trans hq1) (by linarith)
+              (fun z => if z ∈ A then (1 : ℝ) else 0) fun _ => by split_ifs <;> norm_num
+    have hh := (le_div_iff₀ (Nat.cast_pos.2 hX.card_pos : (0 : ℝ) < X.card)).mp hm
+    have hprod : (4 * (2 : ℝ) ^ k) * (2 : ℝ) ^ ((Fintype.card ι : ℝ) - (2 * k + 2)) =
+        (2 : ℝ) ^ ((Fintype.card ι : ℝ) - k) := by real_log
     rw [← mul_le_mul_iff_right₀ (show 0 < 4 * (2 : ℝ) ^ k by positivity), hprod]
-    calc (2 : ℝ) ^ ((Fintype.card ι : ℝ) - k) ≤ X.card := hxcount
-      _ = 4 * (1 / 4 * X.card) := by ring
-      _ ≤ 4 * ((2 : ℝ) ^ k * A.card) := by gcongr
-      _ = 4 * (2 : ℝ) ^ k * A.card := by ring
+    linarith [(uniformDeficit_le_iff hX).mp hdef]
   have hA : A.Nonempty := card_pos.mp <| Nat.cast_pos.mp <|
     (Real.rpow_pos_of_pos two_pos _).trans_le hcard
   exact ⟨A, filter_subset _ _, hA, (uniformDeficit_le_iff hA).mpr hcard,

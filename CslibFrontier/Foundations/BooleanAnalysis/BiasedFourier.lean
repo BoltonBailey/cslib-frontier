@@ -153,11 +153,9 @@ theorem biasedBasis_mean (p : ℝ) :
 /-- The basis function has second moment one under the `p`-biased distribution. -/
 theorem biasedBasis_sq_mean (hp : 0 < p) (hp1 : p < 1) :
     (1 - p) * biasedBasis p false ^ 2 + p * biasedBasis p true ^ 2 = 1 := by
-  have hσ := biasedStd_ne_zero hp hp1
-  have hσ2 := biasedStd_sq hp.le hp1.le
   simp only [biasedBasis, signVal_false, signVal_true, div_pow]
-  field_simp
-  rw [hσ2]
+  field_simp [biasedStd_ne_zero hp hp1]
+  rw [biasedStd_sq hp.le hp1.le]
   ring
 
 /-- The indicator of agreeing with `c` in one bit is `π_p(c) (1 + φ(b) φ(c))`. -/
@@ -165,51 +163,41 @@ private theorem ite_mul_one_add_biasedBasis_mul_biasedBasis (hp : 0 < p) (hp1 : 
     (b c : Bool) :
     (if c then p else 1 - p) * (1 + biasedBasis p b * biasedBasis p c) =
       if b = c then (1 : ℝ) else 0 := by
-  have hσ := biasedStd_ne_zero hp hp1
-  have hσ2 := biasedStd_sq hp.le hp1.le
   cases b <;> cases c <;>
     simp only [biasedBasis, signVal_false, signVal_true, ↓reduceIte, Bool.false_eq_true,
       Bool.true_eq_false] <;>
-    field_simp <;> rw [hσ2] <;> ring
+    field_simp [biasedStd_ne_zero hp hp1] <;> rw [biasedStd_sq hp.le hp1.le] <;> ring
 
 /-- The basis function at `false`, the book's `1`, is `√(p / q)` with `q = 1 - p`: the formula
 `φ(1) = √(p/q)` after [O'Donnell, Definition 8.39][ODonnell2014]. -/
 theorem biasedBasis_false (hp : 0 < p) (hp1 : p < 1) : biasedBasis p false = √(p / (1 - p)) := by
-  have h1 : 0 < 1 - p := by linarith
-  rw [biasedBasis, biasedStd, signVal_false, Real.sqrt_div' _ h1.le, Real.sqrt_mul hp.le]
-  have : 0 < √p := Real.sqrt_pos.2 hp
-  have : 0 < √(1 - p) := Real.sqrt_pos.2 h1
-  field_simp
+  rw [biasedBasis, biasedStd, signVal_false, Real.sqrt_div' _ (sub_nonneg.2 hp1.le),
+    Real.sqrt_mul hp.le]
+  field_simp [Real.sqrt_ne_zero'.2 hp, Real.sqrt_ne_zero'.2 (sub_pos.2 hp1)]
   rw [Real.sq_sqrt hp.le]
   ring
 
 /-- Exchanging the rates `p` and `1 - p` and complementing the bit negates the basis function:
 `φ_{1-p}(¬b) = -φ_p(b)`. -/
 theorem biasedBasis_one_sub (p : ℝ) (b : Bool) : biasedBasis (1 - p) (!b) = -biasedBasis p b := by
-  have h : biasedStd (1 - p) = biasedStd p := by
-    rw [biasedStd, biasedStd, sub_sub_cancel, mul_comm p]
-  rw [biasedBasis, biasedBasis, h, signVal_not]
+  simp only [biasedBasis, biasedStd, signVal_not, sub_sub_cancel, mul_comm (1 - p)]
   ring
 
 /-- The basis function at `true`, the book's `-1`, is `-√(q / p)` with `q = 1 - p`: the formula
 `φ(-1) = -√(q/p)` after [O'Donnell, Definition 8.39][ODonnell2014]. -/
 theorem biasedBasis_true (hp : 0 < p) (hp1 : p < 1) : biasedBasis p true = -√((1 - p) / p) := by
-  have h := biasedBasis_one_sub p true
-  rw [Bool.not_true, biasedBasis_false (by linarith) (by linarith), sub_sub_cancel] at h
-  linarith
+  rw [← neg_neg (biasedBasis p true), ← biasedBasis_one_sub, Bool.not_true,
+    biasedBasis_false (by linarith) (by linarith), sub_sub_cancel]
 
 end Bit
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- At `p = 1/2` the biased characters are the usual characters. -/
 theorem biasedChi_one_half (S : Finset ι) (x : ι → Bool) : biasedChi (1 / 2) S x = chi ℝ S x := by
-  have : biasedStd (1 / 2) = 1 := by
-    rw [biasedStd, show (1 / 2 : ℝ) * (1 - 1 / 2) = (1 / 2) ^ 2 by norm_num,
-      Real.sqrt_sq (by norm_num)]
-    norm_num
   rw [biasedChi, chi_eq_prod_signVal]
   refine prod_congr rfl fun i _ => ?_
-  rw [biasedBasis, this]
+  simp only [biasedBasis, biasedStd, show (1 / 2 : ℝ) * (1 - 1 / 2) = (1 / 2) ^ 2 by norm_num,
+    Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 2)]
   ring
 
 /-- At `p = 1/2` the biased Fourier coefficients are the usual Fourier coefficients. -/
@@ -246,10 +234,8 @@ theorem bernoulliAverage_biasedChi_mul_biasedChi (hp : 0 < p) (hp1 : p < 1) (S T
     (if i ∈ S then biasedBasis p b else 1) * if i ∈ T then biasedBasis p b else 1]
   split_ifs with hST
   · subst hST
-    refine prod_eq_one fun i _ => ?_
-    split_ifs
-    · simpa [sq] using biasedBasis_sq_mean hp hp1
-    · ring
+    exact prod_eq_one fun i _ => by
+      split_ifs <;> simp [← sq, biasedBasis_sq_mean hp hp1, sub_add_cancel]
   · obtain ⟨i, hi⟩ : ∃ i, ¬(i ∈ S ↔ i ∈ T) := by simpa [Finset.ext_iff] using hST
     refine prod_eq_zero (mem_univ i) ?_
     by_cases hS : i ∈ S <;> simpa [hS, ← not_iff.1 hi] using biasedBasis_mean p
@@ -263,12 +249,9 @@ theorem bernoulliWeight_mul_sum_biasedChi_mul_biasedChi (hp : 0 < p) (hp1 : p < 
       if x = y then (1 : ℝ) else 0 := by
   have h : ∑ S, biasedChi p S x * biasedChi p S y =
       ∏ i, (1 + biasedBasis p (x i) * biasedBasis p (y i)) := by
-    rw [prod_one_add, powerset_univ]
-    exact sum_congr rfl fun S _ => (prod_mul_distrib ..).symm
+    simp only [prod_one_add, powerset_univ, biasedChi, ← prod_mul_distrib]
   rw [h, bernoulliWeight, ← prod_mul_distrib]
-  simp only [ite_mul_one_add_biasedBasis_mul_biasedBasis hp hp1]
-  rw [prod_boole]
-  simp [funext_iff]
+  simp [ite_mul_one_add_biasedBasis_mul_biasedBasis hp hp1, prod_boole, funext_iff]
 
 /-- **The biased Fourier expansion** [O'Donnell, Definition 8.40][ODonnell2014]: for
 `0 < p < 1`, `f = ∑_S f̂(S) φ_S`. -/
@@ -323,17 +306,14 @@ theorem bernoulliAverage_sub_bernoulliAverage_sq_eq_sum_biasedFourierCoeff_sq (h
 theorem biasedFourierCoeff_dictator (hp : 0 < p) (hp1 : p < 1) (i : ι) (S : Finset ι) :
     biasedFourierCoeff p (fun x => signVal (x i)) S =
       (if S = ∅ then 1 - 2 * p else 0) + if S = {i} then biasedStd p else 0 := by
-  have hσ := biasedStd_ne_zero hp hp1
   have hx (x : ι → Bool) : signVal (x i) =
       (1 - 2 * p) * biasedChi p ∅ x + biasedStd p * biasedChi p {i} x := by
     simp only [biasedChi, prod_empty, prod_singleton, biasedBasis, mul_one]
-    field_simp
+    field_simp [biasedStd_ne_zero hp hp1]
     ring
-  simp only [biasedFourierCoeff, hx, add_mul, mul_assoc]
-  rw [bernoulliAverage_add, bernoulliAverage_const_mul, bernoulliAverage_const_mul,
-    bernoulliAverage_biasedChi_mul_biasedChi hp hp1,
-    bernoulliAverage_biasedChi_mul_biasedChi hp hp1]
-  simp only [mul_ite, mul_one, mul_zero, @eq_comm _ ∅ S, @eq_comm _ ({i} : Finset ι) S]
+  simp only [biasedFourierCoeff, hx, add_mul, mul_assoc, bernoulliAverage_add,
+    bernoulliAverage_const_mul, bernoulliAverage_biasedChi_mul_biasedChi hp hp1,
+    mul_ite, mul_one, mul_zero, @eq_comm _ ∅ S, @eq_comm _ ({i} : Finset ι) S]
 
 /-- Pairing across bit `i` against the centered sign of bit `i`: with `μ = 1 - 2p`, the mean of
 `signVal (x i)`, the `p`-biased expectation of `h · (signVal (x i) - μ)` is `4p(1 - p)` times that
@@ -352,13 +332,11 @@ is the usual derivative `BitString.derivative`, so that `σ D_{x_i}` is the book
 `Dᵢ` of its Definition 8.44. -/
 theorem biasedFourierCoeff_singleton (hp : 0 < p) (hp1 : p < 1) (i : ι) (f : (ι → Bool) → ℝ) :
     biasedFourierCoeff p f {i} = biasedStd p * bernoulliAverage p (derivative i f) := by
-  have hσ := biasedStd_ne_zero hp hp1
   have hc : biasedFourierCoeff p f {i} =
       (biasedStd p)⁻¹ * bernoulliAverage p fun x => f x * (signVal (x i) - (1 - 2 * p)) := by
     sum_ring [biasedFourierCoeff, bernoulliAverage, biasedChi, prod_singleton, biasedBasis]
-  rw [hc, bernoulliAverage_mul_signVal_sub, ← mul_assoc, ← mul_assoc]
-  congr 1
-  field_simp
+  rw [hc, bernoulliAverage_mul_signVal_sub]
+  field_simp [biasedStd_ne_zero hp hp1]
   rw [biasedStd_sq hp.le hp1.le]
   ring
 

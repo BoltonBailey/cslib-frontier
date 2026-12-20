@@ -125,57 +125,12 @@ theorem tribes_eq_true_iff {x : BitString (s * w)} :
   decide_eq_true_iff
 
 /-- **Tribes is monotone.** -/
-theorem monotone_tribes (w s : ℕ) : Monotone (tribes w s) := fun x y hxy => by
-  cases hx : tribes w s x
-  · exact Bool.false_le _
-  · obtain ⟨j, hj⟩ := tribes_eq_true_iff.1 hx
-    exact (tribes_eq_true_iff.2 ⟨j, fun i =>
-      le_antisymm (Bool.le_true _) (hj i ▸ hxy (finProdFinEquiv (j, i)))⟩).ge
+theorem monotone_tribes (w s : ℕ) : Monotone (tribes w s) := fun _ _ hxy =>
+  Bool.le_iff_imp.2 fun hx =>
+    let ⟨j, hj⟩ := tribes_eq_true_iff.1 hx
+    tribes_eq_true_iff.2 ⟨j, fun i => Bool.le_iff_imp.1 (hxy _) (hj i)⟩
 
 /-! ### The probability of `true` -/
-
-/-- Strings of `s * w` bits as `s` blocks of `w` bits. -/
-private def blocks (w s : ℕ) : (Fin s → Fin w → Bool) ≃ BitString (s * w) :=
-  (Equiv.curry (Fin s) (Fin w) Bool).symm.trans (finProdFinEquiv.arrowCongr (Equiv.refl Bool))
-
-private theorem blocks_apply (y : Fin s → Fin w → Bool) (j : Fin s) (i : Fin w) :
-    blocks w s y (finProdFinEquiv (j, i)) = y j i := by
-  simp [blocks]
-
-/-- `AND_w`, read as `0` or `1`, is the product of the bits. -/
-private theorem prod_bitVal_eq_ite (z : Fin w → Bool) :
-    ∏ i, bitVal ℝ (z i) = if ∀ i, z i = true then 1 else 0 := by
-  simp [bitVal, Fintype.prod_boole]
-
-/-- Tribes on blocks, as `1 - ∏ⱼ (1 - ∏ᵢ yⱼᵢ)`. -/
-private theorem bitVal_tribes_blocks (y : Fin s → Fin w → Bool) :
-    bitVal ℝ (tribes w s (blocks w s y)) = 1 - ∏ j, (1 - ∏ i, bitVal ℝ (y j i)) := by
-  simp only [tribes, blocks_apply, prod_bitVal_eq_ite]
-  simpa only [Finset.mem_univ, true_and, bitVal, decide_eq_true_eq] using
-    bitVal_decide_exists_mem (R := ℝ) Finset.univ fun j => ∀ i, y j i = true
-
-/-- Over all block strings, `∏ⱼ (1 - ∏ᵢ yⱼᵢ)` sums to `(2 ^ w - 1) ^ s`. -/
-private theorem sum_prod_one_sub_prod (w s : ℕ) :
-    ∑ y : Fin s → Fin w → Bool, ∏ j, (1 - ∏ i, bitVal ℝ (y j i)) = (2 ^ w - 1) ^ s := by
-  have hs := Fintype.prod_sum fun (_ : Fin s) (z : Fin w → Bool) => 1 - ∏ i, bitVal ℝ (z i)
-  have hw := Fintype.prod_sum fun (_ : Fin w) (b : Bool) => bitVal ℝ b
-  beta_reduce at hs hw
-  rw [← hs, sum_sub_distrib, ← hw]
-  simp only [Fintype.sum_bool, bitVal_true, bitVal_false, add_zero, prod_const_one, sum_const,
-    card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, mul_one,
-    Nat.cast_pow, Nat.cast_ofNat, prod_const]
-
-/-- **The probability that Tribes is true** [O'Donnell, Fact 4.10][ODonnell2014]:
-`Pr[Tribes_{w,s} = True] = 1 - (1 - 2 ^ (-w)) ^ s`. -/
-theorem expect_bitVal_tribes (w s : ℕ) :
-    𝔼 x, bitVal ℝ (tribes w s x) = 1 - (1 - 2⁻¹ ^ w) ^ s := by
-  rw [Fintype.expect_equiv (blocks w s).symm _ (fun y => bitVal ℝ (tribes w s (blocks w s y)))
-    fun x => by rw [Equiv.apply_symm_apply]]
-  simp only [bitVal_tribes_blocks]
-  rw [expect_sub_distrib, Fintype.expect_const, expect_eq_sum_div_card, sum_prod_one_sub_prod,
-    card_univ, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Fintype.card_fin, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, ← div_pow, sub_div,
-    div_self (by positivity), inv_pow, one_div]
 
 /-- **The tribes are independent**: the average of a product of functions of the separate tribes
 is the product of their averages. -/
@@ -183,7 +138,28 @@ theorem expect_prod_tribe (g : Fin s → (Fin w → Bool) → ℝ) :
     𝔼 x : BitString (s * w), ∏ j, g j (fun i => x (finProdFinEquiv (j, i))) =
       ∏ j, 𝔼 z, g j z := by
   rw [Fintype.prod_expect]
-  exact Fintype.expect_equiv (blocks w s).symm _ _ fun x => rfl
+  exact Fintype.expect_equiv
+    ((Equiv.curry (Fin s) (Fin w) Bool).symm.trans
+      (finProdFinEquiv.arrowCongr (Equiv.refl Bool))).symm
+    _ _ fun _ => rfl
+
+/-- Tribes as `1 - ∏ⱼ (1 - [tribe j is all true])`. -/
+private theorem bitVal_tribes (x : BitString (s * w)) :
+    bitVal ℝ (tribes w s x) =
+      1 - ∏ j, (1 - if ∀ i ∈ (univ : Finset (Fin w)),
+        x (finProdFinEquiv (j, i)) = true then 1 else 0) := by
+  simpa only [tribes, mem_univ, true_and, forall_const, bitVal, decide_eq_true_eq] using
+    bitVal_decide_exists_mem (R := ℝ) univ fun j : Fin s =>
+      ∀ i : Fin w, x (finProdFinEquiv (j, i)) = true
+
+/-- **The probability that Tribes is true** [O'Donnell, Fact 4.10][ODonnell2014]:
+`Pr[Tribes_{w,s} = True] = 1 - (1 - 2 ^ (-w)) ^ s`. -/
+theorem expect_bitVal_tribes (w s : ℕ) :
+    𝔼 x, bitVal ℝ (tribes w s x) = 1 - (1 - 2⁻¹ ^ w) ^ s := by
+  simp only [bitVal_tribes, expect_sub_distrib, Fintype.expect_const,
+    expect_prod_tribe fun _ z =>
+      1 - if ∀ i ∈ (univ : Finset (Fin w)), z i = true then (1 : ℝ) else 0,
+    expect_ite_forall_mem_eq, card_univ, Fintype.card_fin, prod_const]
 
 /-! ### The number of tribes -/
 
@@ -192,18 +168,6 @@ private theorem pow_two_pow_lt_one_div_two (w : ℕ) : (1 - (2⁻¹ : ℝ) ^ w) 
   (Real.one_sub_pow_le_exp (pow_le_one₀ (by norm_num) (by norm_num)) (c := 1) <| by
     rw [Nat.cast_pow, Nat.cast_ofNat, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow]).trans_lt
     Real.exp_neg_one_lt_half
-
-/-- By Bernoulli's inequality, `(1 - 2 ^ (-w)) ^ (2 ^ (w - 1)) ≥ 1 / 2` for `w ≥ 1`. -/
-private theorem one_div_two_le_pow_two_pow_sub_one {w : ℕ} (hw : 1 ≤ w) :
-    1 / 2 ≤ (1 - (2⁻¹ : ℝ) ^ w) ^ 2 ^ (w - 1) := by
-  have h := one_add_mul_le_pow (a := -(2⁻¹ : ℝ) ^ w)
-    (by linarith [pow_le_one₀ (n := w) (by norm_num : (0 : ℝ) ≤ 2⁻¹) (by norm_num)]) (2 ^ (w - 1))
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hw
-  rw [Nat.add_sub_cancel, ← sub_eq_add_neg] at h
-  refine le_trans (le_of_eq ?_) h
-  rw [Nat.cast_pow, Nat.cast_ofNat, mul_neg, pow_succ, ← mul_assoc, ← mul_pow,
-    mul_inv_cancel₀ two_ne_zero, one_pow, one_mul]
-  norm_num
 
 /-- The **number of tribes** of width `w` in O'Donnell's `Tribes_n`
 [O'Donnell, Definition 4.11][ODonnell2014]: the largest `s` with `(1 - 2 ^ (-w)) ^ s ≥ 1 / 2`, that
@@ -237,10 +201,17 @@ theorem tribesSize_lt_two_pow (w : ℕ) : tribesSize w < 2 ^ w := by
 /-- `2 ^ (w - 1) ≤ tribesSize w` for `w ≥ 1`, our bound. -/
 theorem two_pow_sub_one_le_tribesSize {w : ℕ} (hw : 1 ≤ w) : 2 ^ (w - 1) ≤ tribesSize w := by
   by_contra h
-  have h0 : 0 ≤ 1 - (2⁻¹ : ℝ) ^ w := sub_nonneg.2 (pow_le_one₀ (by norm_num) (by norm_num))
-  have h1 : 1 - (2⁻¹ : ℝ) ^ w ≤ 1 := sub_le_self _ (by positivity)
-  exact (pow_tribesSize_add_one_lt_one_div_two w).not_ge
-    ((one_div_two_le_pow_two_pow_sub_one hw).trans (pow_le_pow_of_le_one h0 h1 (by omega)))
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hw
+  have hb : (2⁻¹ : ℝ) ^ (m + 1) ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  have h1 := one_add_mul_le_pow (a := -(2⁻¹ : ℝ) ^ (m + 1)) (by linarith) (2 ^ m)
+  rw [← sub_eq_add_neg, Nat.cast_pow, Nat.cast_ofNat] at h1
+  have hmul : (2 ^ m : ℝ) * (2⁻¹ : ℝ) ^ (m + 1) = 1 / 2 := by
+    rw [pow_succ, ← mul_assoc, ← mul_pow]
+    norm_num
+  rw [Nat.add_sub_cancel] at h
+  exact (pow_tribesSize_add_one_lt_one_div_two (m + 1)).not_ge
+    ((by linarith : (1 / 2 : ℝ) ≤ (1 - (2⁻¹ : ℝ) ^ (m + 1)) ^ 2 ^ m).trans
+      (pow_le_pow_of_le_one (by linarith) (sub_le_self _ (by positivity)) (by omega)))
 
 /-- **Tribes is nearly balanced**, our explicit form of
 [O'Donnell, Proposition 4.12, last statement][ODonnell2014]: if `s` is largest with
@@ -251,112 +222,99 @@ theorem abs_expect_bitVal_tribes_sub_half_le
     (h₁ : 1 / 2 ≤ (1 - (2⁻¹ : ℝ) ^ w) ^ s) (h₂ : (1 - (2⁻¹ : ℝ) ^ w) ^ (s + 1) < 1 / 2) :
     |𝔼 x, bitVal ℝ (tribes w s x) - 1 / 2| ≤ 2⁻¹ ^ w := by
   rw [expect_bitVal_tribes, abs_le]
-  have hb : 0 ≤ (2⁻¹ : ℝ) ^ w := by positivity
   have hb1 : (2⁻¹ : ℝ) ^ w ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-  have ha : (1 - (2⁻¹ : ℝ) ^ w) ^ s ≤ 1 := pow_le_one₀ (by linarith) (by linarith)
+  have ha : (1 - (2⁻¹ : ℝ) ^ w) ^ s ≤ 1 := pow_le_one₀ (by linarith) (sub_le_self _ (by positivity))
   rw [pow_succ] at h₂
-  constructor <;> nlinarith [mul_le_mul_of_nonneg_right ha hb]
+  constructor <;> nlinarith [mul_le_mul_of_nonneg_right ha (show (0 : ℝ) ≤ 2⁻¹ ^ w by positivity)]
+
+/-! ### Parts in a tribe -/
+
+/-- The part of a set `T` of coordinates of `Tribes_{w,s}` lying in the `j`-th tribe, as the
+positions `i` with `finProdFinEquiv (j, i) ∈ T`. -/
+def tribePart (T : Finset (Fin (s * w))) (j : Fin s) : Finset (Fin w) :=
+  {i | finProdFinEquiv (j, i) ∈ T}
+
+/-- A position is in the part of `T` in a tribe when its coordinate is in `T`. -/
+@[simp] theorem mem_tribePart {T : Finset (Fin (s * w))} {j : Fin s} {i : Fin w} :
+    i ∈ tribePart T j ↔ finProdFinEquiv (j, i) ∈ T := by
+  simp [tribePart]
+
+/-- The size of a set of coordinates is the sum of the sizes of its parts in the tribes. -/
+theorem card_eq_sum_card_tribePart (T : Finset (Fin (s * w))) :
+    #T = ∑ j, #(tribePart T j) := by
+  rw [← card_sigma]
+  exact card_nbij' (fun k => ⟨(finProdFinEquiv.symm k).1, (finProdFinEquiv.symm k).2⟩)
+    (fun p => finProdFinEquiv (p.1, p.2))
+    (fun k hk => mem_sigma.2 ⟨mem_univ _,
+      mem_tribePart.2 (by rwa [finProdFinEquiv.apply_symm_apply])⟩)
+    (fun p hp => by simpa using hp)
+    (fun k _ => finProdFinEquiv.apply_symm_apply k) fun p _ => by simp
 
 /-! ### Coalitions -/
-
-/-- The `j`-th tribe. -/
-private def tribe (w : ℕ) (j : Fin s) : Finset (Fin (s * w)) :=
-  univ.map ⟨fun i => finProdFinEquiv (j, i), fun _ _ h => by simpa using h⟩
-
-private theorem mem_tribe {j : Fin s} {k : Fin (s * w)} :
-    k ∈ tribe w j ↔ (finProdFinEquiv.symm k).1 = j := by
-  rw [tribe, mem_map]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨i, -, rfl⟩
-    exact congrArg Prod.fst (finProdFinEquiv.symm_apply_apply _)
-  · rintro rfl
-    exact ⟨_, mem_univ _, finProdFinEquiv.apply_symm_apply k⟩
-
-private theorem card_tribe (j : Fin s) : #(tribe w j) = w := by
-  rw [tribe, card_map, card_univ, Fintype.card_fin]
-
-/-- Tribes is true exactly when some tribe is all `true`, with tribes as sets. -/
-private theorem tribes_eq_true_iff_tribe {x : BitString (s * w)} :
-    tribes w s x = true ↔ ∃ j : Fin s, ∀ k ∈ tribe w j, x k = true := by
-  rw [tribes_eq_true_iff]
-  refine exists_congr fun j => ⟨fun h k hk => ?_, fun h i => h _ (mem_map_of_mem _ (mem_univ i))⟩
-  obtain ⟨i, -, rfl⟩ := mem_map.1 hk
-  exact h i
-
-/-- The tribes partition the bits, so their intersections with `Q` have total size `|Q|`. -/
-private theorem sum_card_tribe_inter (Q : Finset (Fin (s * w))) :
-    ∑ j, #(tribe w j ∩ Q) = #Q := by
-  rw [card_eq_sum_card_fiberwise (f := fun k => (finProdFinEquiv.symm k).1) (t := univ)
-    fun _ _ => mem_coe.2 (mem_univ _)]
-  refine sum_congr rfl fun j _ => congrArg card (Finset.ext fun k => ?_)
-  rw [mem_inter, mem_filter, mem_tribe, and_comm]
 
 /-- If Tribes is undetermined at `x` by the bits outside `Q`, some tribe meets `Q` and is all
 `true` outside `Q`. -/
 private theorem exists_tribe_of_isUndetermined {Q : Finset (Fin (s * w))} {x : BitString (s * w)}
     (h : IsUndetermined Q (tribes w s) x) :
-    ∃ j, (tribe w j ∩ Q).Nonempty ∧ ∀ k ∈ tribe w j \ Q, x k = true := by
-  rw [isUndetermined_iff_of_monotone (monotone_tribes w s), tribes_eq_true_iff_tribe,
-    ← Bool.not_eq_true, tribes_eq_true_iff_tribe] at h
+    ∃ j, (tribePart Q j).Nonempty ∧ ∀ i ∉ tribePart Q j, x (finProdFinEquiv (j, i)) = true := by
+  rw [isUndetermined_iff_of_monotone (monotone_tribes w s), tribes_eq_true_iff,
+    ← Bool.not_eq_true, tribes_eq_true_iff] at h
   obtain ⟨⟨j, hj⟩, h0⟩ := h
-  have hx : ∀ k ∈ tribe w j \ Q, x k = true := fun k hk =>
-    piecewise_eq_of_notMem Q (fun _ => true) x (mem_sdiff.1 hk).2 ▸ hj k (mem_sdiff.1 hk).1
-  refine ⟨j, ?_, hx⟩
-  by_contra hne
-  refine h0 ⟨j, fun k hk => ?_⟩
-  have hkQ : k ∉ Q := fun hkQ => hne ⟨k, mem_inter.2 ⟨hk, hkQ⟩⟩
-  exact (piecewise_eq_of_notMem _ _ _ hkQ).trans (hx k (mem_sdiff.2 ⟨hk, hkQ⟩))
+  have hx : ∀ i ∉ tribePart Q j, x (finProdFinEquiv (j, i)) = true := fun i hi =>
+    piecewise_eq_of_notMem Q (fun _ => true) x (mt mem_tribePart.2 hi) ▸ hj i
+  refine ⟨j, by_contra fun hne => h0 ⟨j, fun i => ?_⟩, hx⟩
+  have hi : i ∉ tribePart Q j := fun hi => hne ⟨i, hi⟩
+  exact (piecewise_eq_of_notMem _ _ _ (mt mem_tribePart.2 hi)).trans (hx i hi)
 
 /-- For numbers `a j ≥ 1`, `∑ 2 ^ a j ≤ 2 ^ ∑ a j`. -/
-private theorem sum_two_pow_le_two_pow_sum {α : Type*} (J : Finset α) (a : α → ℕ)
+private theorem sum_two_pow_le_two_pow_sum (J : Finset (Fin s)) (a : Fin s → ℕ)
     (ha : ∀ j ∈ J, 1 ≤ a j) : ∑ j ∈ J, 2 ^ a j ≤ 2 ^ ∑ j ∈ J, a j := by
-  classical
   induction J using Finset.induction with
   | empty => simp
   | insert j J hj ih =>
     rw [sum_insert hj, sum_insert hj, pow_add]
-    have ih := ih fun i hi => ha i (mem_insert_of_mem hi)
-    have h1 : 2 ^ 1 ≤ 2 ^ a j := Nat.pow_le_pow_right two_pos (ha j (mem_insert_self j J))
     rcases J.eq_empty_or_nonempty with rfl | ⟨i, hi⟩
     · simp
-    · have h2 : 2 ^ 1 ≤ 2 ^ ∑ i ∈ J, a i := Nat.pow_le_pow_right two_pos
+    · have h1 := Nat.pow_le_pow_right two_pos (ha j (mem_insert_self j J))
+      have h2 := Nat.pow_le_pow_right two_pos
         ((ha i (mem_insert_of_mem hi)).trans (single_le_sum (fun _ _ => Nat.zero_le _) hi))
-      rw [pow_one] at h1 h2
-      nlinarith
+      nlinarith [ih fun i hi => ha i (mem_insert_of_mem hi)]
 
 /-- **The influence of a coalition on Tribes**, our union bound: a coalition `Q` has influence at
 most `2 ^ (|Q| - w)` on `Tribes_{w,s}`. -/
 theorem coalitionInfluence_tribes_le (Q : Finset (Fin (s * w))) :
     coalitionInfluence (Probability.PMF.uniformOfFintype _) Q (tribes w s) ≤ 2 ^ #Q / 2 ^ w := by
-  set J := ({j | (tribe w j ∩ Q).Nonempty} : Finset (Fin s))
-  have key (m a : ℕ) (h : m + a = w) : (2⁻¹ : ℝ) ^ m = 2 ^ a / 2 ^ w := by
-    rw [← h, pow_add, inv_pow, mul_comm, ← div_div, div_self (by positivity), one_div]
+  let E (j : Fin s) : Finset (Fin (s * w)) := (tribePart Q j)ᶜ.image fun i => finProdFinEquiv (j, i)
+  set J := ({j : Fin s | (tribePart Q j).Nonempty} : Finset (Fin s))
   rw [coalitionInfluence_uniformOfFintype]
   calc 𝔼 x, (if IsUndetermined Q (tribes w s) x then (1 : ℝ) else 0)
-      ≤ 𝔼 x : BitString (s * w), ∑ j ∈ J, if ∀ k ∈ tribe w j \ Q, x k = true then (1 : ℝ) else 0 :=
+      ≤ 𝔼 x : BitString (s * w), ∑ j ∈ J, if ∀ k ∈ E j, x k = true then (1 : ℝ) else 0 :=
         expect_le_expect fun x _ => by
-          by_cases h : IsUndetermined Q (tribes w s) x
+          split_ifs with h
           · obtain ⟨j, hj, hx⟩ := exists_tribe_of_isUndetermined h
-            rw [ite_eq_left h]
-            refine (single_le_sum (f := fun j => if ∀ k ∈ tribe w j \ Q, x k = true then (1 : ℝ)
-              else 0) (fun j _ => by split_ifs <;> norm_num) (mem_filter.2 ⟨mem_univ j, hj⟩)).trans'
-              ?_
-            rw [ite_eq_left hx]
-          · rw [ite_eq_right h]
-            exact sum_nonneg fun j _ => by split_ifs <;> norm_num
-    _ = ∑ j ∈ J, 𝔼 x : BitString (s * w),
-          if ∀ k ∈ tribe w j \ Q, x k = true then (1 : ℝ) else 0 := expect_sum_comm _ _ _
-    _ = ∑ j ∈ J, (2 : ℝ) ^ #(tribe w j ∩ Q) / 2 ^ w := sum_congr rfl fun j _ => by
-        exact (expect_ite_forall_mem_eq (tribe w j \ Q) fun _ => true).trans
-          (key _ _ ((card_sdiff_add_card_inter _ _).trans (card_tribe j)))
+            have h1 : (if ∀ k ∈ E j, x k = true then (1 : ℝ) else 0) = 1 :=
+              ite_eq_left fun k hk => by
+                obtain ⟨i, hi, rfl⟩ := mem_image.1 hk
+                exact hx i (mem_compl.1 hi)
+            exact h1.symm.trans_le
+              (single_le_sum (f := fun j => if ∀ k ∈ E j, x k = true then (1 : ℝ) else 0)
+                (fun _ _ => by split_ifs <;> norm_num) (mem_filter.2 ⟨mem_univ j, hj⟩))
+          · exact sum_nonneg fun _ _ => by split_ifs <;> norm_num
+    _ = ∑ j ∈ J, 𝔼 x : BitString (s * w), if ∀ k ∈ E j, x k = true then (1 : ℝ) else 0 :=
+        expect_sum_comm _ _ _
+    _ = ∑ j ∈ J, (2 : ℝ) ^ #(tribePart Q j) / 2 ^ w := sum_congr rfl fun j _ => by
+        rw [expect_ite_forall_mem_eq,
+          card_image_of_injective _ fun _ _ h => (Prod.mk.inj (finProdFinEquiv.injective h)).2,
+          card_compl, Fintype.card_fin, inv_pow, eq_div_iff (by positivity), inv_mul_eq_div,
+          div_eq_iff (by positivity), ← pow_add,
+          Nat.add_sub_of_le (by simpa using card_le_univ (tribePart Q j))]
     _ ≤ 2 ^ #Q / 2 ^ w := by
         rw [← sum_div]
         gcongr
-        have hN : ∑ j ∈ J, 2 ^ #(tribe w j ∩ Q) ≤ 2 ^ #Q :=
+        exact_mod_cast
           (sum_two_pow_le_two_pow_sum J _ fun j hj => (mem_filter.1 hj).2.card_pos).trans
             (Nat.pow_le_pow_right two_pos ((sum_le_sum_of_subset (subset_univ J)).trans_eq
-              (sum_card_tribe_inter Q)))
-        exact_mod_cast hN
+              (card_eq_sum_card_tribePart Q).symm))
 
 /-- **Tribes is resilient against small coalitions**, our bound: `Tribes_{w,s}` is
 `(q, 2 ^ (q - w))`-resilient [Chattopadhyay–Zuckerman, Definition 1.7][ChattopadhyayZuckerman2019].
@@ -369,45 +327,16 @@ theorem isResilient_tribes (w s q : ℕ) : IsResilient q (2 ^ q / 2 ^ w) (tribes
 
 /-! ### Fourier coefficients -/
 
-/-- The part of a set `T` of coordinates of `Tribes_{w,s}` lying in the `j`-th tribe, as the
-positions `i` with `finProdFinEquiv (j, i) ∈ T`. -/
-def tribePart (T : Finset (Fin (s * w))) (j : Fin s) : Finset (Fin w) :=
-  {i | finProdFinEquiv (j, i) ∈ T}
-
-/-- A position is in the part of `T` in a tribe when its coordinate is in `T`. -/
-@[simp] theorem mem_tribePart {T : Finset (Fin (s * w))} {j : Fin s} {i : Fin w} :
-    i ∈ tribePart T j ↔ finProdFinEquiv (j, i) ∈ T := by
-  simp [tribePart]
-
-private theorem card_tribePart (T : Finset (Fin (s * w))) (j : Fin s) :
-    #(tribePart T j) = #(tribe w j ∩ T) := by
-  rw [tribe, ← filter_mem_eq_inter, filter_map, card_map]
-  rfl
-
-/-- The size of a set of coordinates is the sum of the sizes of its parts in the tribes. -/
-theorem card_eq_sum_card_tribePart (T : Finset (Fin (s * w))) :
-    #T = ∑ j, #(tribePart T j) := by
-  simp only [card_tribePart, sum_card_tribe_inter]
-
-/-- A character splits over the tribes. -/
-private theorem chi_blocks (T : Finset (Fin (s * w))) (y : Fin s → Fin w → Bool) :
-    chi ℝ T (blocks w s y) = ∏ j, chi ℝ (tribePart T j) (y j) := by
-  rw [chi_eq_prod_univ, ← Fintype.prod_equiv finProdFinEquiv _ _ fun _ => rfl,
-    Fintype.prod_prod_type]
-  refine prod_congr rfl fun j _ => ?_
-  rw [chi_eq_prod_univ]
-  simp [blocks_apply]
-
 /-- The Fourier coefficients of one tribe, `1 - AND_w`, read as `0` or `1`. `AND_w` is the
 indicator of the all-`true` point. -/
 private theorem expect_one_sub_prod_mul_chi (U : Finset (Fin w)) :
-    𝔼 z : Fin w → Bool, (1 - ∏ i, bitVal ℝ (z i)) * chi ℝ U z =
+    𝔼 z : Fin w → Bool, (1 - if ∀ i ∈ (univ : Finset (Fin w)), z i = true then (1 : ℝ) else 0) *
+        chi ℝ U z =
       (if U = ∅ then 1 else 0) - 2⁻¹ ^ w * (-1) ^ #U := by
   have h := fourierCoeff_ite_eq (fun _ => true) U
   simp only [fourierCoeff, funext_iff, Fintype.card_fin] at h
-  have hchi : chi ℝ U (fun _ => true) = (-1) ^ #U := by
-    rw [chi_eq_prod_signVal, prod_const, signVal_true]
-  simp only [prod_bitVal_eq_ite, sub_mul, one_mul, expect_sub_distrib, expect_chi, h, hchi,
+  rw [show chi ℝ U (fun _ => true) = (-1) ^ #U by simp [chi_eq_prod_signVal]] at h
+  simp only [mem_univ, forall_const, sub_mul, one_mul, expect_sub_distrib, expect_chi, h,
     div_eq_mul_inv, inv_pow]
   ring
 
@@ -420,16 +349,21 @@ private theorem fourierCoeff_signVal_tribes (T : Finset (Fin (s * w))) :
     fourierCoeff (fun x => signVal (tribes w s x)) T =
       2 * ∏ j, ((if tribePart T j = ∅ then 1 else 0) - 2⁻¹ ^ w * (-1) ^ #(tribePart T j)) -
         if T = ∅ then 1 else 0 := by
+  have hchi (x : BitString (s * w)) :
+      chi ℝ T x = ∏ j, chi ℝ (tribePart T j) (fun i => x (finProdFinEquiv (j, i))) := by
+    rw [chi_eq_prod_univ, ← Fintype.prod_equiv finProdFinEquiv _ _ fun _ => rfl,
+      Fintype.prod_prod_type]
+    exact prod_congr rfl fun j _ => by simp [chi_eq_prod_univ]
   have hpt (x : BitString (s * w)) : signVal (tribes w s x) * chi ℝ T x =
-      2 * ∏ j, (1 - ∏ i, bitVal ℝ (x (finProdFinEquiv (j, i)))) *
+      2 * ∏ j, (1 - if ∀ i ∈ (univ : Finset (Fin w)),
+            x (finProdFinEquiv (j, i)) = true then 1 else 0) *
           chi ℝ (tribePart T j) (fun i => x (finProdFinEquiv (j, i))) -
         ∏ j, chi ℝ (tribePart T j) (fun i => x (finProdFinEquiv (j, i))) := by
-    obtain ⟨y, rfl⟩ := (blocks w s).surjective x
-    simp only [blocks_apply]
-    rw [signVal_eq_one_sub_two_mul_bitVal, bitVal_tribes_blocks, chi_blocks, prod_mul_distrib]
+    rw [signVal_eq_one_sub_two_mul_bitVal, bitVal_tribes, hchi, prod_mul_distrib]
     ring
   rw [fourierCoeff, expect_congr rfl fun x _ => hpt x, expect_sub_distrib, ← mul_expect,
-    expect_prod_tribe fun j z => (1 - ∏ i, bitVal ℝ (z i)) * chi ℝ (tribePart T j) z,
+    expect_prod_tribe fun j z =>
+      (1 - if ∀ i ∈ (univ : Finset (Fin w)), z i = true then 1 else 0) * chi ℝ (tribePart T j) z,
     expect_prod_tribe fun j z => chi ℝ (tribePart T j) z]
   simp_rw [expect_one_sub_prod_mul_chi, expect_chi]
   congr 1
@@ -452,19 +386,15 @@ theorem fourierCoeff_signVal_tribes_of_ne_empty {T : Finset (Fin (s * w))} (hT :
         (1 - 2⁻¹ ^ w) ^ (s - #{j | tribePart T j ≠ ∅}) := by
   set k := #{j | tribePart T j ≠ ∅}
   rw [fourierCoeff_signVal_tribes, ite_eq_right hT, sub_zero]
-  set b : ℝ := 2⁻¹ ^ w with hb
-  have hfac (j : Fin s) : ((if tribePart T j = ∅ then 1 else 0) - b * (-1) ^ #(tribePart T j)) =
-      if tribePart T j = ∅ then 1 - b else -b * (-1) ^ #(tribePart T j) := by
-    split_ifs with h
-    · simp [h]
-    · ring
+  have hfac (j : Fin s) : ((if tribePart T j = ∅ then (1 : ℝ) else 0) -
+      2⁻¹ ^ w * (-1) ^ #(tribePart T j)) =
+      if tribePart T j = ∅ then 1 - 2⁻¹ ^ w else -(2⁻¹ ^ w) * (-1) ^ #(tribePart T j) := by
+    split_ifs with h <;> simp [h, neg_mul]
   simp_rw [hfac]
-  rw [prod_ite, prod_const, prod_mul_distrib, prod_const, prod_pow_eq_pow_sum]
-  have hk' : #({j | ¬tribePart T j = ∅} : Finset (Fin s)) = k := rfl
-  have hk : #({j | tribePart T j = ∅} : Finset (Fin s)) = s - k := by
-    rw [card_filter_eq_sub, card_univ, Fintype.card_fin, hk']
-  have hsum : ∑ j ∈ ({j | ¬tribePart T j = ∅} : Finset (Fin s)), #(tribePart T j) = #T := by
-    rw [sum_filter_of_ne fun _ _ h => by rwa [Ne, card_eq_zero] at h, ← card_eq_sum_card_tribePart]
-  rw [hk, hsum, hk', neg_pow, pow_add, mul_comm k w, pow_mul, hb]; ring
+  rw [prod_ite, prod_const, prod_mul_distrib, prod_const, prod_pow_eq_pow_sum,
+    card_filter_eq_sub, card_univ, Fintype.card_fin,
+    sum_filter_of_ne fun _ _ h => by rwa [Ne, card_eq_zero] at h,
+    ← card_eq_sum_card_tribePart, neg_pow, pow_add, mul_comm k w, pow_mul]
+  ring
 
 end Cslib.BitString

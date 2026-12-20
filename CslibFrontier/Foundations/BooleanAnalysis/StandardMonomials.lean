@@ -93,27 +93,15 @@ theorem restrictOn_monomial (D : Finset V) (b : V → Bool) (S : Finset V) :
     restrictOn R D b (monomial R S) =
       if ∀ i ∈ S ∩ D, b i = true then monomial R (S \ D) else 0 := by
   funext x
-  by_cases hb : ∀ i ∈ S ∩ D, b i = true
-  · have hiff : (∀ i ∈ S, D.piecewise b x i = true) ↔ ∀ i ∈ S \ D, x i = true := by
-      constructor
-      · intro h i hi
-        have := h i (mem_sdiff.1 hi).1
-        rwa [Finset.piecewise_eq_of_notMem _ _ _ (mem_sdiff.1 hi).2] at this
-      · intro h i hi
-        by_cases hiD : i ∈ D
-        · rw [Finset.piecewise_eq_of_mem _ _ _ hiD]
-          exact hb i (mem_inter.2 ⟨hi, hiD⟩)
-        · rw [Finset.piecewise_eq_of_notMem _ _ _ hiD]
-          exact h i (mem_sdiff.2 ⟨hi, hiD⟩)
-    rw [ite_eq_left hb, restrictOn_apply, monomial_apply, monomial_apply]
-    exact if_congr hiff rfl rfl
-  · rw [ite_eq_right hb, restrictOn_apply, monomial_apply, Pi.zero_apply, ite_eq_right]
-    simp only [not_forall] at hb
-    obtain ⟨i, hi, hbi⟩ := hb
-    intro h
-    have := h i (mem_inter.1 hi).1
-    rw [Finset.piecewise_eq_of_mem _ _ _ (mem_inter.1 hi).2] at this
-    exact hbi this
+  conv_lhs =>
+    rw [restrictOn_apply, monomial, ← sdiff_union_inter S D, prod_union (disjoint_sdiff_inter S D),
+      prod_congr (s₁ := S \ D) (g := fun i => bitVal R (x i)) rfl fun i hi => by
+        rw [Finset.piecewise_eq_of_notMem _ _ _ (mem_sdiff.1 hi).2],
+      prod_congr (s₁ := S ∩ D) (g := fun i => bitVal R (b i)) rfl fun i hi => by
+        rw [Finset.piecewise_eq_of_mem _ _ _ (mem_inter.1 hi).2]]
+  change monomial R (S \ D) x * monomial R (S ∩ D) b = _
+  rw [monomial_apply (S ∩ D) b]
+  split_ifs <;> simp
 
 end Restrictions
 
@@ -134,14 +122,10 @@ noncomputable def monomialBasis : Basis (Finset V) 𝕜 ((V → Bool) → 𝕜) 
 @[simp] theorem monomialBasis_apply (S : Finset V) : monomialBasis 𝕜 V S = monomial 𝕜 S :=
   Basis.mk_apply _ _ _
 
-private theorem coe_monomialBasis : ⇑(monomialBasis 𝕜 V) = monomial 𝕜 :=
-  funext monomialBasis_apply
-
 /-- Every function is the combination of the monomials with its coefficients. -/
 theorem eq_sum_repr_smul_monomial (g : (V → Bool) → 𝕜) :
     g = ∑ T, (monomialBasis 𝕜 V).repr g T • monomial 𝕜 T := by
-  conv_lhs => rw [← (monomialBasis 𝕜 V).sum_repr g]
-  simp
+  simpa using ((monomialBasis 𝕜 V).sum_repr g).symm
 
 /-- The coefficients of a combination of monomials. -/
 private theorem repr_sum_smul_monomial [DecidableEq V] (c : Finset V → 𝕜) (f : Finset V → Finset V)
@@ -149,15 +133,14 @@ private theorem repr_sum_smul_monomial [DecidableEq V] (c : Finset V → 𝕜) (
     (monomialBasis 𝕜 V).repr (∑ T, c T • monomial 𝕜 (f T)) U =
       ∑ T, if f T = U then c T else 0 := by
   simp only [← monomialBasis_apply, map_sum, map_smul, Basis.repr_self, sum_apply,
-    smul_apply, Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one,
-    mul_zero]
+    smul_apply, Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
   exact Finset.sum_congr rfl fun _ _ => if_congr eq_comm rfl rfl
 
 /-- A function lies in the span of a set of monomials exactly when its non-zero coefficients sit
 on that set. -/
 theorem mem_span_monomial_iff {s : Set (Finset V)} {g : (V → Bool) → 𝕜} :
     g ∈ span 𝕜 (monomial 𝕜 '' s) ↔ ∀ S, (monomialBasis 𝕜 V).repr g S ≠ 0 → S ∈ s := by
-  rw [← coe_monomialBasis, Basis.mem_span_image]
+  rw [← funext (monomialBasis_apply (𝕜 := 𝕜) (V := V)), Basis.mem_span_image]
   simp [Set.subset_def, Finsupp.mem_support_iff]
 
 /-- A function has degree at most `D` exactly when its non-zero coefficients sit on sets of at most
@@ -212,11 +195,9 @@ private theorem geomSum_map_enum_lt (S : Finset V) :
 
 private theorem gradedKey_lt_of_card_lt {S T : Finset V} (h : #S < #T) :
     gradedKey S < gradedKey T := by
-  have h₁ := geomSum_map_enum_lt S
-  have h₂ : (#S + 1) * 2 ^ Fintype.card V ≤ #T * 2 ^ Fintype.card V := Nat.mul_le_mul_right _ h
-  rw [add_mul, one_mul] at h₂
   rw [gradedKey_eq, gradedKey_eq]
-  omega
+  exact (Nat.add_lt_add_left (geomSum_map_enum_lt S) _).trans_le
+    ((Nat.succ_mul #S _ ▸ Nat.mul_le_mul_right _ h).trans (Nat.le_add_right _ _))
 
 end Graded
 
@@ -295,19 +276,14 @@ theorem exists_of_repr_monomial_mul_ne_zero {W U : Finset V} {g : (V → Bool) �
     ∃ T, (monomialBasis 𝕜 V).repr g T ≠ 0 ∧ W ∪ T = U := by
   rw [monomial_mul_eq_sum, repr_sum_smul_monomial] at h
   obtain ⟨T, -, hT⟩ := exists_ne_zero_of_sum_ne_zero h
-  split_ifs at hT with hWT
-  · exact ⟨T, hT, hWT⟩
-  · exact absurd rfl hT
+  exact ⟨T, by split_ifs at hT <;> simp_all⟩
 
 /-- Every non-zero function has a leading monomial. -/
 theorem exists_isLeading {g : (V → Bool) → 𝕜} (hg : g ≠ 0) : ∃ S, IsLeading o g S := by
-  have hne : ((monomialBasis 𝕜 V).repr g).support.Nonempty := by
-    rw [Finsupp.support_nonempty_iff]
-    exact fun h => hg ((monomialBasis 𝕜 V).repr.map_eq_zero_iff.1 h)
-  obtain ⟨S, hS, hmax⟩ := exists_max_image _ o.key hne
-  refine ⟨S, Finsupp.mem_support_iff.1 hS, fun T hT => ?_⟩
-  by_contra h
-  exact absurd (hmax T (Finsupp.mem_support_iff.2 h)) (not_le.2 hT)
+  obtain ⟨S, hS, hmax⟩ := exists_max_image _ o.key
+    (Finsupp.support_nonempty_iff.2 fun h => hg ((monomialBasis 𝕜 V).repr.map_eq_zero_iff.1 h))
+  exact ⟨S, Finsupp.mem_support_iff.1 hS, fun T hT => by_contra fun h =>
+    (hmax T (Finsupp.mem_support_iff.2 h)).not_gt hT⟩
 
 /-- The other monomials of a function come before its leading monomial. -/
 theorem IsLeading.key_lt {g : (V → Bool) → 𝕜} {S T : Finset V} (h : IsLeading o g S)
@@ -317,63 +293,46 @@ theorem IsLeading.key_lt {g : (V → Bool) → 𝕜} {S T : Finset V} (h : IsLea
 /-- Multiplying by a monomial on other variables multiplies the leading monomial. -/
 theorem IsLeading.monomial_mul {g : (V → Bool) → 𝕜} {S W : Finset V} (h : IsLeading o g S)
     (hW : Disjoint W S) : IsLeading o (monomial 𝕜 W * g) (W ∪ S) := by
-  have hmul := monomial_mul_eq_sum (𝕜 := 𝕜) W g
-  refine ⟨?_, fun U hU => ?_⟩
-  · rw [hmul, repr_sum_smul_monomial, sum_eq_single S]
+  refine ⟨?_, fun U hU => by_contra fun hU' => ?_⟩
+  · rw [monomial_mul_eq_sum, repr_sum_smul_monomial, sum_eq_single S]
     · simpa using h.1
     · intro T _ hTS
       split_ifs with hWT
-      · refine h.2 T (o.key_lt_of_ssubset
-          (Finset.ssubset_iff_subset_ne.2 ⟨fun i hi => ?_, hTS.symm⟩))
-        exact (mem_union.1 (hWT.symm ▸ mem_union_right W hi)).resolve_left
-          (disjoint_right.1 hW hi)
+      · exact h.2 T (o.key_lt_of_ssubset (Finset.ssubset_iff_subset_ne.2 ⟨fun i hi =>
+          (mem_union.1 (hWT.symm ▸ mem_union_right W hi)).resolve_left (disjoint_right.1 hW hi),
+          hTS.symm⟩))
       · rfl
     · simp
-  · rw [hmul, repr_sum_smul_monomial]
-    refine sum_eq_zero fun T _ => ?_
-    split_ifs with hWT
-    · subst hWT
-      by_contra hT
-      have hle : o.key T ≤ o.key S := not_lt.1 fun hlt => hT (h.2 T hlt)
-      by_cases hWT : Disjoint W T
-      · rcases hle.lt_or_eq with hlt | heq
-        · exact absurd (o.union_lt_union (disjoint_union_right.2 ⟨hWT, hW⟩) hlt) (not_lt.2 hU.le)
-        · rw [o.injective heq] at hU
-          exact lt_irrefl _ hU
-      · have h₁ := card_union_add_card_inter W T
-        have h₂ := card_union_of_disjoint hW
-        have h₃ : 0 < #(W ∩ T) := card_pos.2 (not_disjoint_iff_nonempty_inter.1 hWT)
-        have h₄ := o.card_le_of_key_le hle
-        have hlt : #(W ∪ T) < #(W ∪ S) :=
-          Nat.lt_of_add_lt_add_right (n := #(W ∩ T)) <| by
-            rw [h₁, h₂]
-            exact (Nat.add_le_add_left h₄ #W).trans_lt (Nat.lt_add_of_pos_right h₃)
-        exact absurd (o.lt_of_card_lt hlt) (not_lt.2 hU.le)
-    · rfl
+  · obtain ⟨T, hT, rfl⟩ := exists_of_repr_monomial_mul_ne_zero hU'
+    have hle : o.key T ≤ o.key S := not_lt.1 fun hlt => hT (h.2 T hlt)
+    by_cases hWT : Disjoint W T
+    · rcases hle.lt_or_eq with hlt | heq
+      · exact hU.not_gt (o.union_lt_union (disjoint_union_right.2 ⟨hWT, hW⟩) hlt)
+      · exact hU.ne (congrArg (o.key <| W ∪ ·) (o.injective heq).symm)
+    · have h1 := card_union_add_card_inter W T
+      have h2 := card_union_of_disjoint hW
+      have h3 := card_pos.2 (not_disjoint_iff_nonempty_inter.1 hWT)
+      have h4 := o.card_le_of_key_le hle
+      exact hU.not_gt (o.lt_of_card_lt (by omega))
 
 /-- **The standard monomials of an ideal are closed under subsets**: if a subset were the leading
 monomial of a function in the ideal, multiplying by the monomial of the other variables would make
 the set a leading monomial. -/
 theorem IsStandard.subset {I : Ideal ((V → Bool) → 𝕜)} {S T : Finset V} (hS : IsStandard o I S)
-    (hTS : T ⊆ S) : IsStandard o I T := fun g hg hT => by
-  have := hT.monomial_mul (W := S \ T) disjoint_sdiff_self_left
-  rw [sdiff_union_of_subset hTS] at this
-  exact hS _ (I.mul_mem_left _ hg) this
+    (hTS : T ⊆ S) : IsStandard o I T := fun _ hg hT =>
+  hS _ (I.mul_mem_left _ hg) (sdiff_union_of_subset hTS ▸ hT.monomial_mul disjoint_sdiff_self_left)
 
 /-- The empty monomial is standard modulo an ideal that does not contain `1`. -/
 theorem isStandard_empty {I : Ideal ((V → Bool) → 𝕜)} (h1 : (1 : (V → Bool) → 𝕜) ∉ I) :
-    IsStandard o I ∅ := by
-  intro g hg ⟨hc, hlead⟩
-  have hg' : g = (monomialBasis 𝕜 V).repr g ∅ • (1 : (V → Bool) → 𝕜) := by
+    IsStandard o I ∅ := fun g hg ⟨hc, hlead⟩ => by
+  set c := (monomialBasis 𝕜 V).repr g ∅
+  have hg' : g = c • (1 : (V → Bool) → 𝕜) := by
     conv_lhs => rw [eq_sum_repr_smul_monomial g]
     rw [sum_eq_single ∅ (fun T _ hT => by
       rw [hlead T (o.key_lt_of_ssubset (empty_ssubset.2 (ne_empty_iff_nonempty.1 hT))),
-        zero_smul]) (fun h => absurd (mem_univ _) h), monomial_empty]
-  generalize (monomialBasis 𝕜 V).repr g ∅ = c at hc hg'
-  have h : (1 : (V → Bool) → 𝕜) = algebraMap 𝕜 _ c⁻¹ * g := by
-    rw [hg', ← Algebra.smul_def, smul_smul, inv_mul_cancel₀ hc, one_smul]
-  rw [h] at h1
-  exact h1 (I.mul_mem_left _ hg)
+        zero_smul]) (by simp), monomial_empty]
+  exact h1 ((show (1 : (V → Bool) → 𝕜) = c⁻¹ • g by
+    rw [hg', smul_smul, inv_mul_cancel₀ hc, one_smul]) ▸ (I.restrictScalars 𝕜).smul_mem _ hg)
 
 /-! ### Normal forms -/
 
@@ -389,57 +348,39 @@ after it. -/
 private theorem monomial_mem_sup (I : Ideal ((V → Bool) → 𝕜)) (S : Finset V) :
     monomial 𝕜 S ∈ span 𝕜 (monomial 𝕜 '' {T | IsStandard o I T ∧ o.key T ≤ o.key S}) ⊔
       I.restrictScalars 𝕜 := by
-  suffices ∀ n, ∀ S : Finset V, o.key S = n → monomial 𝕜 S ∈
-      span 𝕜 (monomial 𝕜 '' {T | IsStandard o I T ∧ o.key T ≤ o.key S}) ⊔
-        I.restrictScalars 𝕜 from this _ S rfl
-  intro n
-  induction n using Nat.strong_induction_on with
+  induction hn : o.key S using Nat.strong_induction_on generalizing S with
   | _ n ih =>
-  intro S hS
   by_cases hstd : IsStandard o I S
-  · exact mem_sup_left (subset_span ⟨S, ⟨hstd, le_rfl⟩, rfl⟩)
+  · exact mem_sup_left (subset_span ⟨S, ⟨hstd, hn.le⟩, rfl⟩)
   simp only [IsStandard, not_forall, not_not, exists_prop] at hstd
   obtain ⟨g, hgI, hlead⟩ := hstd
-  set c := (monomialBasis 𝕜 V).repr g S with hc_def
-  have hc : c ≠ 0 := hlead.1
+  set c := (monomialBasis 𝕜 V).repr g S
   have hsplit : monomial 𝕜 S = c⁻¹ • g - c⁻¹ • (g - c • monomial 𝕜 S) := by
-    rw [smul_sub, smul_smul, inv_mul_cancel₀ hc, one_smul, sub_sub_cancel]
+    rw [smul_sub, smul_smul, inv_mul_cancel₀ hlead.1, one_smul, sub_sub_cancel]
   rw [hsplit]
-  refine sub_mem (mem_sup_right (Submodule.smul_mem (I.restrictScalars 𝕜) _ hgI))
-    (Submodule.smul_mem _ _ ?_)
-  set h := g - c • monomial 𝕜 S with h_def
+  refine sub_mem (mem_sup_right ((I.restrictScalars 𝕜).smul_mem _ hgI)) (Submodule.smul_mem _ _ ?_)
+  set h := g - c • monomial 𝕜 S
   rw [eq_sum_repr_smul_monomial h]
   refine sum_mem fun T _ => ?_
   by_cases hT : (monomialBasis 𝕜 V).repr h T = 0
   · simp [hT]
-  have hrepr : (monomialBasis 𝕜 V).repr h T =
-      (monomialBasis 𝕜 V).repr g T - c * if S = T then 1 else 0 := by
-    simp [h_def, ← monomialBasis_apply, Finsupp.single_apply, eq_comm]
-  have hTS : T ≠ S := by
-    rintro rfl
-    exact hT (by simp [hrepr, ← hc_def])
-  have hgT : (monomialBasis 𝕜 V).repr g T ≠ 0 := by
-    rwa [hrepr, ite_eq_right hTS.symm, mul_zero, sub_zero] at hT
-  have hlt := hlead.key_lt hgT hTS
-  have hsub : {T' | IsStandard o I T' ∧ o.key T' ≤ o.key T} ⊆
-      {T' | IsStandard o I T' ∧ o.key T' ≤ o.key S} := fun T' hT' => ⟨hT'.1, hT'.2.trans hlt.le⟩
-  have hle : span 𝕜 (monomial 𝕜 '' {T' | IsStandard o I T' ∧ o.key T' ≤ o.key T}) ⊔
-      I.restrictScalars 𝕜 ≤ span 𝕜 (monomial 𝕜 '' {T' | IsStandard o I T' ∧ o.key T' ≤ o.key S}) ⊔
-        I.restrictScalars 𝕜 := sup_le_sup_right (span_mono (Set.image_mono hsub)) _
-  exact Submodule.smul_mem _ _ (hle (ih _ (hS ▸ hlt) T rfl))
+  have hTS : T ≠ S := fun h' => hT (by simp [h, c, h', ← monomialBasis_apply])
+  have hlt : o.key T < n := hn ▸ hlead.key_lt
+    (by simpa [h, ← monomialBasis_apply, Finsupp.single_apply, hTS.symm] using hT) hTS
+  refine Submodule.smul_mem _ _ (sup_le_sup_right (α := Submodule 𝕜 ((V → Bool) → 𝕜))
+    (span_mono (Set.image_mono ?_)) _ (ih _ hlt T rfl))
+  exact fun _ hT' => ⟨hT'.1, hT'.2.trans hlt.le⟩
 
 /-- **The standard monomials span a complement of the ideal**
 [Mikša, Nordström, Fact 3.11][MiksaNordstrom2024]. -/
 theorem isCompl_standardSpan (I : Ideal ((V → Bool) → 𝕜)) :
-    IsCompl (standardSpan o I) (I.restrictScalars 𝕜) := by
-  refine ⟨Submodule.disjoint_def.2 fun g hstd hI => ?_, codisjoint_iff.2 (eq_top_iff.2 ?_)⟩
-  · by_contra hg
-    obtain ⟨S, hS⟩ := exists_isLeading (o := o) hg
-    exact (mem_standardSpan_iff.1 hstd S hS.1) g hI hS
-  · rw [← (monomialBasis 𝕜 V).span_eq, span_le]
-    rintro _ ⟨S, rfl⟩
-    rw [monomialBasis_apply]
-    exact sup_le_sup_right (span_le_standardSpan o I _) _ (monomial_mem_sup o I S)
+    IsCompl (standardSpan o I) (I.restrictScalars 𝕜) :=
+  ⟨Submodule.disjoint_def.2 fun g hstd hI => by_contra fun hg =>
+      let ⟨S, hS⟩ := exists_isLeading (o := o) hg
+      (mem_standardSpan_iff.1 hstd S hS.1) g hI hS,
+    codisjoint_iff.2 <| eq_top_iff.2 <| (monomialBasis 𝕜 V).span_eq ▸ span_le.2 fun _ ⟨S, hS⟩ =>
+      hS ▸ monomialBasis_apply (𝕜 := 𝕜) (V := V) S ▸
+        sup_le_sup_right (span_le_standardSpan o I _) _ (monomial_mem_sup o I S)⟩
 
 variable (o) in
 /-- The **normal form** of a function modulo `I`: the unique combination of standard monomials
@@ -460,13 +401,10 @@ theorem sub_normalForm_mem (g : (V → Bool) → 𝕜) : g - normalForm o I g �
 /-- **Uniqueness of the normal form**: a combination of standard monomials congruent to `g` is its
 normal form. -/
 theorem normalForm_eq_of_sub_mem {g r : (V → Bool) → 𝕜} (hr : r ∈ standardSpan o I)
-    (h : g - r ∈ I) : normalForm o I g = r := by
-  have hd := (isCompl_standardSpan (o := o) I).disjoint
-  refine sub_eq_zero.1
-    (Submodule.disjoint_def.1 hd _ (sub_mem (normalForm_mem_standardSpan g) hr) ?_)
-  have : normalForm o I g - r = (g - r) - (g - normalForm o I g) := by abel
-  rw [this]
-  exact I.sub_mem h (sub_normalForm_mem g)
+    (h : g - r ∈ I) : normalForm o I g = r :=
+  sub_eq_zero.1 <| Submodule.disjoint_def.1 (isCompl_standardSpan (o := o) I).disjoint _
+    (sub_mem (normalForm_mem_standardSpan g) hr) <| by
+      simpa [sub_sub_sub_cancel_left] using I.sub_mem h (sub_normalForm_mem g)
 
 theorem normalForm_eq_zero_of_mem {g : (V → Bool) → 𝕜} (h : g ∈ I) : normalForm o I g = 0 :=
   normalForm_eq_of_sub_mem (zero_mem _) (by simpa using h)
@@ -476,48 +414,36 @@ theorem normalForm_eq_self {g : (V → Bool) → 𝕜} (h : g ∈ standardSpan o
   normalForm_eq_of_sub_mem h (by simp)
 
 theorem normalForm_congr {g g' : (V → Bool) → 𝕜} (h : g - g' ∈ I) :
-    normalForm o I g = normalForm o I g' := by
-  refine normalForm_eq_of_sub_mem (normalForm_mem_standardSpan g') ?_
-  have : g - normalForm o I g' = (g - g') + (g' - normalForm o I g') := by abel
-  rw [this]
-  exact I.add_mem h (sub_normalForm_mem g')
+    normalForm o I g = normalForm o I g' :=
+  normalForm_eq_of_sub_mem (normalForm_mem_standardSpan g') <| by
+    simpa [sub_add_sub_cancel] using I.add_mem h (sub_normalForm_mem g')
 
 /-- **Observation 3.13** of [MiksaNordstrom2024]: for ideals `I₁ ≤ I₂`, reducing a factor modulo
 `I₁` first does not change the normal form of a product modulo `I₂`. -/
 theorem normalForm_mul_normalForm (h : I₁ ≤ I₂) (p g : (V → Bool) → 𝕜) :
-    normalForm o I₂ (p * normalForm o I₁ g) = normalForm o I₂ (p * g) := by
-  refine normalForm_congr (h ?_)
-  rw [← mul_sub, ← neg_sub, mul_neg]
-  exact I₁.neg_mem (I₁.mul_mem_left p (sub_normalForm_mem g))
+    normalForm o I₂ (p * normalForm o I₁ g) = normalForm o I₂ (p * g) :=
+  normalForm_congr (h <| by
+    simpa [mul_sub] using I₁.neg_mem (I₁.mul_mem_left p (sub_normalForm_mem g)))
 
 theorem normalForm_normalForm_of_le (h : I₁ ≤ I₂) (g : (V → Bool) → 𝕜) :
     normalForm o I₂ (normalForm o I₁ g) = normalForm o I₂ g := by
   simpa using normalForm_mul_normalForm (o := o) h 1 g
 
-/-- The normal form of a monomial is a combination of standard monomials that do not come after
-it. -/
-private theorem normalForm_monomial_mem (S : Finset V) :
-    normalForm o I (monomial 𝕜 S) ∈
-      span 𝕜 (monomial 𝕜 '' {T | IsStandard o I T ∧ o.key T ≤ o.key S}) := by
-  obtain ⟨a, ha, c, hc, hac⟩ := mem_sup.1 (monomial_mem_sup o I S)
-  rw [normalForm_eq_of_sub_mem (span_le_standardSpan o I _ ha) _]
-  · exact ha
-  · rwa [← hac, add_sub_cancel_left]
-
 /-- A monomial of the normal form of `S` is standard and does not come after `S`. -/
 theorem repr_normalForm_monomial {S T : Finset V}
     (hT : (monomialBasis 𝕜 V).repr (normalForm o I (monomial 𝕜 S)) T ≠ 0) :
-    IsStandard o I T ∧ o.key T ≤ o.key S :=
-  mem_span_monomial_iff.1 (normalForm_monomial_mem S) T hT
+    IsStandard o I T ∧ o.key T ≤ o.key S := by
+  obtain ⟨a, ha, c, hc, hac⟩ := mem_sup.1 (monomial_mem_sup o I S)
+  have hnf := normalForm_eq_of_sub_mem (span_le_standardSpan o I _ ha)
+    (by rwa [← hac, add_sub_cancel_left] : monomial 𝕜 S - a ∈ I)
+  exact mem_span_monomial_iff.1 (hnf.symm ▸ ha) T hT
 
 /-- **The normal form does not increase degree.** -/
 theorem normalForm_mem_lowDegree {D : ℕ} {g : (V → Bool) → 𝕜} (hg : g ∈ lowDegree 𝕜 V D) :
-    normalForm o I g ∈ lowDegree 𝕜 V D := by
-  refine (span_le.2 ?_ : lowDegree 𝕜 V D ≤ (lowDegree 𝕜 V D).comap (normalForm o I)) hg
-  rintro _ ⟨S, hS, rfl⟩
-  rw [SetLike.mem_coe, mem_comap, mem_lowDegree_iff_repr]
-  intro T hT
-  exact (o.card_le_of_key_le (repr_normalForm_monomial hT).2).trans hS
+    normalForm o I g ∈ lowDegree 𝕜 V D :=
+  (span_le.2 fun _ ⟨_, hS, h⟩ => h ▸ mem_lowDegree_iff_repr.2 fun _ hT =>
+    (o.card_le_of_key_le (repr_normalForm_monomial hT).2).trans hS :
+      lowDegree 𝕜 V D ≤ (lowDegree 𝕜 V D).comap (normalForm o I)) hg
 
 /-! ### Restrictions and normal forms -/
 
@@ -527,25 +453,24 @@ private theorem restrictOn_eq_sum (D : Finset V) (b : V → Bool) (g : (V → Bo
       (monomialBasis 𝕜 V).repr g T else 0) • monomial 𝕜 (T \ D) := by
   conv_lhs => rw [eq_sum_repr_smul_monomial g]
   rw [map_sum]
-  refine sum_congr rfl fun T _ => ?_
-  rw [map_smul, restrictOn_monomial]
-  split_ifs <;> simp
+  exact sum_congr rfl fun T _ => by
+    rw [map_smul, restrictOn_monomial]
+    split_ifs <;> simp
 
 private theorem repr_restrictOn (D : Finset V) (b : V → Bool) (g : (V → Bool) → 𝕜) (U : Finset V) :
     (monomialBasis 𝕜 V).repr (restrictOn 𝕜 D b g) U = ∑ T, if T \ D = U then
       (if ∀ i ∈ T ∩ D, b i = true then (monomialBasis 𝕜 V).repr g T else 0) else 0 := by
   rw [restrictOn_eq_sum, repr_sum_smul_monomial]
 
-/-- The monomials of a restriction avoid the restricted variables. -/
-private theorem disjoint_of_repr_restrictOn_ne_zero {D : Finset V} {b : V → Bool}
-    {g : (V → Bool) → 𝕜} {U : Finset V} (h : (monomialBasis 𝕜 V).repr (restrictOn 𝕜 D b g) U ≠ 0) :
-    Disjoint U D := by
+/-- Every monomial of a restriction is the part outside `D` of a monomial of the original
+function. -/
+private theorem exists_of_repr_restrictOn_ne_zero {D : Finset V} {b : V → Bool}
+    {g : (V → Bool) → 𝕜} {U : Finset V}
+    (h : (monomialBasis 𝕜 V).repr (restrictOn 𝕜 D b g) U ≠ 0) :
+    ∃ T, (monomialBasis 𝕜 V).repr g T ≠ 0 ∧ T \ D = U := by
   rw [repr_restrictOn] at h
   obtain ⟨T, -, hT⟩ := exists_ne_zero_of_sum_ne_zero h
-  split_ifs at hT with h₁
-  · subst h₁
-    exact disjoint_sdiff_self_left
-  all_goals exact absurd rfl hT
+  exact ⟨T, by split_ifs at hT <;> simp_all⟩
 
 /-- A restriction does not change a function whose monomials avoid the restricted variables. -/
 private theorem restrictOn_eq_self {D : Finset V} (b : V → Bool) {g : (V → Bool) → 𝕜}
@@ -556,39 +481,30 @@ private theorem restrictOn_eq_self {D : Finset V} (b : V → Bool) {g : (V → B
   by_cases hT : (monomialBasis 𝕜 V).repr g T = 0
   · simp [hT]
   have hd := hg T hT
-  rw [hd.sdiff_eq_left, ite_eq_left]
-  simp [disjoint_iff_inter_eq_empty.1 hd]
+  simp [hd.sdiff_eq_left, disjoint_iff_inter_eq_empty.1 hd]
 
 /-- **A restriction keeps a leading monomial that avoids the restricted variables**: the other
 monomials of the restriction come from monomials that are not later in the order. -/
 theorem IsLeading.restrictOn {g : (V → Bool) → 𝕜} {S D : Finset V} (h : IsLeading o g S)
     (hS : Disjoint S D) (b : V → Bool) : IsLeading o (restrictOn 𝕜 D b g) S := by
-  refine ⟨?_, fun U hU => ?_⟩
+  refine ⟨?_, fun U hU => by_contra fun hU' => ?_⟩
   · rw [repr_restrictOn, sum_eq_single S]
     · simpa [hS.sdiff_eq_left, disjoint_iff_inter_eq_empty.1 hS] using h.1
     · intro T _ hTS
       split_ifs with h₁ h₂
-      · refine h.2 T (o.key_lt_of_ssubset (Finset.ssubset_iff_subset_ne.2 ⟨?_, hTS.symm⟩))
-        exact h₁ ▸ sdiff_subset
+      · exact h.2 T (o.key_lt_of_ssubset
+          (Finset.ssubset_iff_subset_ne.2 ⟨h₁ ▸ sdiff_subset, hTS.symm⟩))
       all_goals rfl
     · simp
-  · rw [repr_restrictOn]
-    refine sum_eq_zero fun T _ => ?_
-    split_ifs with h₁ h₂
-    · exact h.2 T (hU.trans_le (o.key_le_of_subset (h₁ ▸ sdiff_subset)))
-    all_goals rfl
+  · obtain ⟨T, hT, hTD⟩ := exists_of_repr_restrictOn_ne_zero hU'
+    exact hT (h.2 T (hU.trans_le (o.key_le_of_subset (hTD ▸ sdiff_subset))))
 
 /-- A restriction maps a combination of standard monomials modulo an ideal to another. -/
 theorem restrictOn_mem_standardSpan {g : (V → Bool) → 𝕜} (hg : g ∈ standardSpan o I)
-    (D : Finset V) (b : V → Bool) : restrictOn 𝕜 D b g ∈ standardSpan o I := by
-  rw [mem_standardSpan_iff] at hg ⊢
-  intro U hU
-  rw [repr_restrictOn] at hU
-  obtain ⟨T, -, hT⟩ := exists_ne_zero_of_sum_ne_zero hU
-  split_ifs at hT with h₁ h₂
-  · subst h₁
-    exact (hg T hT).subset sdiff_subset
-  all_goals exact absurd rfl hT
+    (D : Finset V) (b : V → Bool) : restrictOn 𝕜 D b g ∈ standardSpan o I :=
+  mem_standardSpan_iff.2 fun _ hU =>
+    let ⟨T, hT, hTD⟩ := exists_of_repr_restrictOn_ne_zero hU
+    hTD ▸ (mem_standardSpan_iff.1 hg T hT).subset sdiff_subset
 
 /-- **The restriction step of Lemma 3.23** of [MiksaNordstrom2024]: if a restriction maps `I` into
 `I'`, a monomial avoiding the restricted variables that is standard modulo `I'` is standard
@@ -604,13 +520,11 @@ theorem normalForm_disjoint {D : Finset V} {b : V → Bool}
     (hI : ∀ f ∈ I, restrictOn 𝕜 D b f ∈ I) {g : (V → Bool) → 𝕜}
     (hg : ∀ T, (monomialBasis 𝕜 V).repr g T ≠ 0 → Disjoint T D) {T : Finset V}
     (hT : (monomialBasis 𝕜 V).repr (normalForm o I g) T ≠ 0) : Disjoint T D := by
-  have : normalForm o I g = restrictOn 𝕜 D b (normalForm o I g) := by
-    refine normalForm_eq_of_sub_mem
-      (restrictOn_mem_standardSpan (normalForm_mem_standardSpan g) D b) ?_
-    have := hI _ (sub_normalForm_mem (o := o) g)
-    rwa [map_sub, restrictOn_eq_self b hg] at this
-  rw [this] at hT
-  exact disjoint_of_repr_restrictOn_ne_zero hT
+  have hnf : normalForm o I g = restrictOn 𝕜 D b (normalForm o I g) :=
+    normalForm_eq_of_sub_mem (restrictOn_mem_standardSpan (normalForm_mem_standardSpan g) D b) <| by
+      simpa [map_sub, restrictOn_eq_self b hg] using hI _ (sub_normalForm_mem (o := o) g)
+  obtain ⟨_, -, hS⟩ := exists_of_repr_restrictOn_ne_zero (hnf ▸ hT)
+  exact hS ▸ disjoint_sdiff_self_left
 
 omit [DecidableEq V] in
 /-- A function that depends only on the variables in `T` has its monomials inside `T`. -/
@@ -618,14 +532,9 @@ theorem subset_of_repr_ne_zero {T : Finset V} {g : (V → Bool) → 𝕜}
     (hg : ∀ x y : V → Bool, (∀ i ∈ T, x i = y i) → g x = g y) {U : Finset V}
     (hU : (monomialBasis 𝕜 V).repr g U ≠ 0) : U ⊆ T := by
   classical
-  have hfix : restrictOn 𝕜 (univ \ T) (fun _ => false) g = g := by
-    funext x
-    rw [restrictOn_apply]
-    refine hg _ _ fun i hi => ?_
-    exact Finset.piecewise_eq_of_notMem _ _ _ (by simp [hi])
-  rw [← hfix] at hU
-  intro i hi
-  by_contra hiT
-  exact disjoint_left.1 (disjoint_of_repr_restrictOn_ne_zero hU) hi (mem_sdiff.2 ⟨mem_univ i, hiT⟩)
+  have hfix : restrictOn 𝕜 (univ \ T) (fun _ => false) g = g := funext fun x =>
+    hg _ _ fun i hi => Finset.piecewise_eq_of_notMem _ _ _ (by simp [hi])
+  obtain ⟨S, -, hS⟩ := exists_of_repr_restrictOn_ne_zero (hfix.symm ▸ hU)
+  exact hS ▸ fun i hi => by simpa using (mem_sdiff.1 hi).2
 
 end Cslib.BitString

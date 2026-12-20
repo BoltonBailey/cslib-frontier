@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import Mathlib.Algebra.Module.Equiv.Defs
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
-import Mathlib.LinearAlgebra.Dimension.Finrank
 
 /-!
 # The Boolean-cube quotient of multivariate polynomials
@@ -95,104 +94,19 @@ variable {ι R}
 /-- Pointwise evaluation of `evalCubeHom` agrees with `MvPolynomial.eval` at `bitPoint x`. -/
 @[simp] theorem evalCubeHom_apply (p : MvPolynomial ι R) (x : ι → Bool) :
     evalCubeHom ι R p x = eval (bitPoint x) p := by
-  induction p using MvPolynomial.induction_on with
-  | C r =>
-    simp only [evalCubeHom, algHom_C, Algebra.algebraMap_eq_smul_one, Pi.smul_apply,
-      Pi.one_apply, smul_eq_mul, mul_one, eval_C]
-  | add p q hp hq => simp only [map_add, Pi.add_apply, hp, hq]
-  | mul_X p i hp =>
-    rw [map_mul, Pi.mul_apply, hp, map_mul, eval_X, evalCubeHom, aeval_X, bitPoint]
+  change (Pi.evalAlgHom R (fun _ => R) x).comp (evalCubeHom ι R) p = aeval (bitPoint x) p
+  congr 1
+  ext i
+  simp [evalCubeHom, bitPoint]
 
 /-- Every generator `X i ^ 2 - X i` vanishes on the Boolean cube. -/
 theorem boolIdeal_le_ker_evalCubeHom : boolIdeal ι R ≤ RingHom.ker (evalCubeHom ι R).toRingHom := by
   refine Ideal.span_le.mpr ?_
   rintro _ ⟨i, rfl⟩
-  rw [SetLike.mem_coe, RingHom.mem_ker]
   funext x
-  change evalCubeHom ι R (X i ^ 2 - X i) x = 0
-  simp only [evalCubeHom_apply, map_sub, map_pow, eval_X, bitPoint,
-    bitVal_pow _ two_ne_zero, sub_self]
-
-/-- Reducing a multilinear polynomial multiplied by `X i` by capping the exponent of `i` at `1`. -/
-private noncomputable def reduceVar (i : ι) (q : MvPolynomial ι R) :
-    MvPolynomial ι R :=
-  ∑ s ∈ q.support,
-    if s i = 0 then MvPolynomial.monomial (s + Finsupp.single i 1) (q.coeff s)
-    else MvPolynomial.monomial s (q.coeff s)
-
-private theorem reduceVar_mem_restrictDegree (i : ι) {q : MvPolynomial ι R}
-    (hq : q ∈ restrictDegree ι R 1) : reduceVar i q ∈ restrictDegree ι R 1 := by
-  classical
-  refine Submodule.sum_mem _ fun s hs => ?_
-  have hsle : ∀ j, s j ≤ 1 := (mem_restrictDegree _ _ _).1 hq s hs
-  rw [mem_restrictDegree]
-  intro t ht j
-  split_ifs at ht with hsi <;> obtain rfl := Finset.mem_singleton.1 (support_monomial_subset ht)
-  · rcases eq_or_ne j i with rfl | hj
-    · simp only [add_apply, hsi, Finsupp.single_eq_same, zero_add, le_refl]
-    · simpa only [add_apply, Finsupp.single_eq_of_ne hj, add_zero] using hsle j
-  · exact hsle j
-
-private theorem mul_X_sub_reduceVar_mem_boolIdeal (i : ι)
-    {q : MvPolynomial ι R} (hq : q ∈ restrictDegree ι R 1) :
-    q * X i - reduceVar i q ∈ boolIdeal ι R := by
-  classical
-  have hsum : q * X i - reduceVar i q =
-      ∑ s ∈ q.support,
-        (MvPolynomial.monomial s (q.coeff s) * X i -
-          if s i = 0 then MvPolynomial.monomial (s + Finsupp.single i 1) (q.coeff s)
-          else MvPolynomial.monomial s (q.coeff s)) := by
-    nth_rw 1 [q.as_sum]
-    rw [Finset.sum_mul]
-    simp only [reduceVar, Finset.sum_sub_distrib]
-  rw [hsum]
-  refine Submodule.sum_mem _ fun s hs => ?_
-  have hsle : s i ≤ 1 := (mem_restrictDegree _ _ _).1 hq s hs i
-  have hX : (X i : MvPolynomial ι R) = MvPolynomial.monomial (Finsupp.single i 1) 1 := rfl
-  split_ifs with hsi
-  · have hmul : MvPolynomial.monomial s (q.coeff s) * (X i : MvPolynomial ι R) =
-        MvPolynomial.monomial (s + Finsupp.single i 1) (q.coeff s) := by
-      rw [hX, MvPolynomial.monomial_mul_monomial, mul_one]
-    rw [hmul, sub_self]
-    exact Ideal.zero_mem _
-  · let s' : ι →₀ ℕ := s - Finsupp.single i 1
-    have hs' : s' + Finsupp.single i 1 = s :=
-      tsub_add_cancel_of_le (Finsupp.single_le_iff.2 (by omega))
-    have hmul : MvPolynomial.monomial s (q.coeff s) =
-        MvPolynomial.monomial s' (q.coeff s) * X i := by
-      rw [← hs', hX, MvPolynomial.monomial_mul_monomial, mul_one]
-    have hdiff : MvPolynomial.monomial s (q.coeff s) * X i - MvPolynomial.monomial s (q.coeff s) =
-        MvPolynomial.monomial s' (q.coeff s) * (X i ^ 2 - X i) := by rw [hmul]; ring
-    rw [hdiff]
-    exact Ideal.mul_mem_left _ _ (X_sq_sub_X_mem_boolIdeal ι R i)
-
-/-- Every multivariate polynomial is congruent modulo `boolIdeal ι R` to a multilinear polynomial
-(of degree at most `1` in every variable). -/
-theorem exists_mem_restrictDegree_sub_mem_boolIdeal (p : MvPolynomial ι R) :
-    ∃ q ∈ restrictDegree ι R 1, p - q ∈ boolIdeal ι R := by
-  classical
-  induction p using MvPolynomial.induction_on with
-  | C r =>
-    refine ⟨C r, ?_, by rw [sub_self]; exact Ideal.zero_mem _⟩
-    rw [mem_restrictDegree]
-    intro s hs j
-    have hs0 : s = 0 := by
-      by_contra hne
-      apply mem_support_iff.1 hs
-      rw [coeff_C, ite_eq_right hne]
-    subst hs0
-    simp only [zero_apply, zero_le]
-  | add p₁ p₂ hp₁ hp₂ =>
-    obtain ⟨q₁, hq₁, hsub₁⟩ := hp₁
-    obtain ⟨q₂, hq₂, hsub₂⟩ := hp₂
-    refine ⟨q₁ + q₂, Submodule.add_mem _ hq₁ hq₂, ?_⟩
-    rw [show p₁ + p₂ - (q₁ + q₂) = (p₁ - q₁) + (p₂ - q₂) by ring]
-    exact Ideal.add_mem _ hsub₁ hsub₂
-  | mul_X p i hp =>
-    obtain ⟨q, hq, hsub⟩ := hp
-    refine ⟨reduceVar i q, reduceVar_mem_restrictDegree i hq, ?_⟩
-    rw [show p * X i - reduceVar i q = (p - q) * X i + (q * X i - reduceVar i q) by ring]
-    exact Ideal.add_mem _ (Ideal.mul_mem_right _ _ hsub) (mul_X_sub_reduceVar_mem_boolIdeal i hq)
+  simp only [AlgHom.toRingHom_eq_coe, RingHom.coe_coe, map_sub, map_pow, Pi.sub_apply,
+    Pi.pow_apply, Pi.zero_apply, evalCubeHom_apply, eval_X, bitPoint, bitVal_pow _ two_ne_zero,
+    sub_self]
 
 private noncomputable def indMon (S : Finset ι) : ι →₀ ℕ :=
   Finsupp.indicator S fun _ _ => 1
@@ -206,16 +120,44 @@ private theorem indMon_apply [DecidableEq ι] (S : Finset ι) (i : ι) :
 private theorem support_indMon (S : Finset ι) : (indMon S).support = S := by
   classical
   ext i
-  rw [Finsupp.mem_support_iff, indMon_apply]
-  by_cases hi : i ∈ S <;> simp [hi]
+  simp [Finsupp.mem_support_iff, indMon_apply]
 
 private theorem eq_indMon_of_le_one {s : ι →₀ ℕ} (hs : ∀ i, s i ≤ 1) :
     s = indMon s.support := by
   classical
   ext i
-  rw [indMon_apply]
   have := hs i
+  rw [indMon_apply]
   split_ifs with h <;> rw [Finsupp.mem_support_iff] at h <;> omega
+
+/-- Every multivariate polynomial is congruent modulo `boolIdeal ι R` to a multilinear polynomial
+(of degree at most `1` in every variable). -/
+theorem exists_mem_restrictDegree_sub_mem_boolIdeal (p : MvPolynomial ι R) :
+    ∃ q ∈ restrictDegree ι R 1, p - q ∈ boolIdeal ι R := by
+  classical
+  let π := Ideal.Quotient.mk (boolIdeal ι R)
+  have hpow (i : ι) (n : ℕ) : π (X i) ^ (n + 1) = π (X i) :=
+    IsIdempotentElem.pow_succ_eq n <| sub_eq_zero.1 <| by
+      simpa only [sq, map_sub, map_mul] using
+        Ideal.Quotient.eq_zero_iff_mem.2 (X_sq_sub_X_mem_boolIdeal ι R i)
+  induction p using MvPolynomial.induction_on' with
+  | monomial s a =>
+    refine ⟨MvPolynomial.monomial (indMon s.support) a, ?_, Ideal.Quotient.eq.1 ?_⟩
+    · rw [mem_restrictDegree]
+      intro t ht j
+      obtain rfl := mem_singleton.1 (support_monomial_subset ht)
+      rw [indMon_apply]
+      split_ifs <;> decide
+    · simp only [monomial_eq, Finsupp.prod, map_mul, map_prod, map_pow, support_indMon]
+      congr 1
+      refine prod_congr rfl fun i hi => ?_
+      rw [indMon_apply, ite_eq_left hi, pow_one,
+        ← Nat.sub_add_cancel (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hi)), hpow]
+  | add p₁ p₂ hp₁ hp₂ =>
+    obtain ⟨q₁, hq₁, h₁⟩ := hp₁
+    obtain ⟨q₂, hq₂, h₂⟩ := hp₂
+    exact ⟨q₁ + q₂, Submodule.add_mem _ hq₁ hq₂,
+      add_sub_add_comm p₁ p₂ q₁ q₂ ▸ Ideal.add_mem _ h₁ h₂⟩
 
 /-- Over **any** commutative ring, a multilinear polynomial that vanishes at every point of the
 Boolean cube `{0, 1} ^ ι` is the zero polynomial. -/
@@ -224,47 +166,27 @@ theorem eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint {q : MvPolynomial 
     q = 0 := by
   classical
   have hsle : ∀ s ∈ q.support, ∀ i, s i ≤ 1 := (mem_restrictDegree _ _ _).1 hq
-  have hcoeff : ∀ n : ℕ, ∀ S : Finset ι, #S = n → q.coeff (indMon S) = 0 := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro S hS
+  have hcoeff (S : Finset ι) : q.coeff (indMon S) = 0 := by
+    induction S using Finset.strongInduction with
+    | H S ih =>
       let xS : ι → Bool := fun i => decide (i ∈ S)
       have h0 := heval xS
-      rw [q.as_sum, map_sum] at h0
-      have hterm : ∀ s ∈ q.support,
-          eval (bitPoint xS) (MvPolynomial.monomial s (q.coeff s)) =
-            if s.support ⊆ S then q.coeff s else 0 := fun s hs => by
-        rw [eval_monomial, Finsupp.prod]
-        split_ifs with hsub
-        · have hprod : (∏ i ∈ s.support, bitPoint (R := R) xS i ^ s i) = 1 :=
-            Finset.prod_eq_one fun i hi => by
-              simp [xS, bitPoint, bitVal, hsub hi]
-          rw [hprod, mul_one]
-        · obtain ⟨i, hi, hiS⟩ := Finset.not_subset.1 hsub
-          have hsi : s i ≠ 0 := Finsupp.mem_support_iff.1 hi
-          have hprod : (∏ j ∈ s.support, bitPoint (R := R) xS j ^ s j) = 0 :=
-            Finset.prod_eq_zero hi (by simp [xS, bitPoint, bitVal, hiS, hsi])
-          rw [hprod, mul_zero]
-      have hsum :
-          (∑ s ∈ q.support, eval (bitPoint xS) (MvPolynomial.monomial s (q.coeff s))) =
-            q.coeff (indMon S) := by
-        rw [Finset.sum_congr rfl hterm, Finset.sum_eq_single (indMon S)]
-        · simp only [support_indMon, Subset.rfl, ↓reduceIte]
-        · intro s hs hne
-          split_ifs with hsub
-          · have hssub : s.support ⊂ S := Finset.ssubset_iff_subset_ne.2 ⟨hsub, fun heq => by
-              apply hne
-              rw [eq_indMon_of_le_one (hsle s hs), heq]⟩
-            rw [eq_indMon_of_le_one (hsle s hs)]
-            exact ih _ (hS ▸ Finset.card_lt_card hssub) _ rfl
-          · rfl
-        · intro hnot
-          simp only [notMem_support_iff.1 hnot, support_indMon, Subset.rfl, ↓reduceIte]
-      exact hsum.symm.trans h0
+      rw [eval_eq, sum_eq_single (indMon S)] at h0
+      · rw [support_indMon,
+          prod_eq_one fun i hi => by simp [xS, bitPoint, bitVal, hi], mul_one] at h0
+        exact h0
+      · intro s hs hne
+        by_cases hsub : s.support ⊆ S
+        · have hssub : s.support ⊂ S := Finset.ssubset_iff_subset_ne.2
+            ⟨hsub, fun heq => hne (heq ▸ eq_indMon_of_le_one (hsle s hs))⟩
+          rw [eq_indMon_of_le_one (hsle s hs), ih _ hssub, zero_mul]
+        · obtain ⟨i, hi, hiS⟩ := not_subset.1 hsub
+          rw [prod_eq_zero hi (by simp [xS, bitPoint, bitVal, hiS, Finsupp.mem_support_iff.1 hi]),
+            mul_zero]
+      · intro hnot
+        rw [notMem_support_iff.1 hnot, zero_mul]
   rw [q.as_sum]
-  refine Finset.sum_eq_zero fun s hs => ?_
-  rw [eq_indMon_of_le_one (hsle s hs), hcoeff _ _ rfl, monomial_zero]
+  exact sum_eq_zero fun s hs => by rw [eq_indMon_of_le_one (hsle s hs), hcoeff, monomial_zero]
 
 /-- Two multilinear polynomials agreeing at every point of `{0, 1} ^ ι` are equal. -/
 theorem eq_of_mem_restrictDegree_of_forall_eval_bitPoint {p q : MvPolynomial ι R}
@@ -276,35 +198,28 @@ theorem eq_of_mem_restrictDegree_of_forall_eval_bitPoint {p q : MvPolynomial ι 
 
 /-- The kernel of evaluation on `{0, 1} ^ ι` is `boolIdeal ι R`. -/
 theorem ker_evalCubeHom : RingHom.ker (evalCubeHom ι R).toRingHom = boolIdeal ι R := by
-  refine le_antisymm ?_ boolIdeal_le_ker_evalCubeHom
-  intro p hp
+  refine le_antisymm (fun p hp => ?_) boolIdeal_le_ker_evalCubeHom
   obtain ⟨q, hq, hsub⟩ := exists_mem_restrictDegree_sub_mem_boolIdeal p
-  have hqker : q ∈ RingHom.ker (evalCubeHom ι R).toRingHom :=
-    sub_sub_cancel p q ▸ Ideal.sub_mem _ hp (boolIdeal_le_ker_evalCubeHom hsub)
-  obtain rfl : q = 0 := eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint hq fun x => by
-    rw [← evalCubeHom_apply]
-    exact congrFun (RingHom.mem_ker.1 hqker) x
+  have hqker := sub_sub_cancel p q ▸ Ideal.sub_mem _ hp (boolIdeal_le_ker_evalCubeHom hsub)
+  obtain rfl : q = 0 := eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint hq fun x =>
+    (evalCubeHom_apply q x).symm.trans (congrFun (RingHom.mem_ker.1 hqker) x)
   simpa only [sub_zero] using hsub
 
 /-- A polynomial belongs to `boolIdeal ι R` if and only if it vanishes at every point of
 `{0, 1} ^ ι`. -/
 theorem mem_boolIdeal_iff_forall_eval_bitPoint {p : MvPolynomial ι R} :
     p ∈ boolIdeal ι R ↔ ∀ x : ι → Bool, eval (bitPoint x) p = 0 := by
-  rw [← ker_evalCubeHom, RingHom.mem_ker, funext_iff]
-  simp only [← evalCubeHom_apply]
-  rfl
+  simp only [← ker_evalCubeHom, RingHom.mem_ker, funext_iff, AlgHom.toRingHom_eq_coe,
+    RingHom.coe_coe, evalCubeHom_apply, Pi.zero_apply]
 
 /-- Every polynomial has a unique multilinear representative modulo `boolIdeal ι R`. -/
 theorem existsUnique_mem_restrictDegree_sub_mem_boolIdeal (p : MvPolynomial ι R) :
     ∃! q : MvPolynomial ι R, q ∈ restrictDegree ι R 1 ∧ p - q ∈ boolIdeal ι R := by
   obtain ⟨q, hq, hsub⟩ := exists_mem_restrictDegree_sub_mem_boolIdeal p
-  refine ⟨q, ⟨hq, hsub⟩, ?_⟩
-  rintro q' ⟨hq', hsub'⟩
-  refine eq_of_mem_restrictDegree_of_forall_eval_bitPoint hq' hq fun x => ?_
-  have h1 := mem_boolIdeal_iff_forall_eval_bitPoint.1 hsub x
-  have h2 := mem_boolIdeal_iff_forall_eval_bitPoint.1 hsub' x
-  rw [map_sub, sub_eq_zero] at h1 h2
-  rw [← h1, h2]
+  refine ⟨q, ⟨hq, hsub⟩, fun q' ⟨hq', hsub'⟩ => sub_eq_zero.1 <|
+    eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint (Submodule.sub_mem _ hq' hq) <|
+      mem_boolIdeal_iff_forall_eval_bitPoint.1 <|
+        sub_sub_sub_cancel_left q q' p ▸ Ideal.sub_mem _ hsub hsub'⟩
 
 /-- Over a reduced ring (in particular, over any field or integral domain), `boolIdeal ι R` is
 radical. -/
@@ -318,14 +233,10 @@ theorem mem_boolIdeal_iff_forall_eval_zero_one {p : MvPolynomial ι R} :
     p ∈ boolIdeal ι R ↔ ∀ z : ι → R, (∀ i, z i = 0 ∨ z i = 1) → eval z p = 0 := by
   classical
   rw [mem_boolIdeal_iff_forall_eval_bitPoint]
-  constructor
-  · intro h z hz
-    have hzeq : z = bitPoint fun i => decide (z i = 1) := funext fun i => by
-      rcases hz i with hi | hi <;> simp [bitPoint, bitVal, hi]
-    rw [hzeq]
-    exact h _
-  · intro h x
-    exact h (bitPoint x) fun i => by cases hxi : x i <;> simp [bitPoint, bitVal, hxi]
+  refine ⟨fun h z hz => ?_,
+    fun h x => h _ fun i => by cases hxi : x i <;> simp [bitPoint, bitVal, hxi]⟩
+  convert h fun i => decide (z i = 1)
+  exact funext fun i => by rcases hz i with hi | hi <;> simp [bitPoint, bitVal, hi]
 
 variable (ι R)
 
@@ -343,10 +254,8 @@ private noncomputable def evalCubeQuotHom :
 variable {ι R}
 
 private theorem evalCubeQuotHom_mk (p : MvPolynomial ι R) :
-    evalCubeQuotHom ι R (Ideal.Quotient.mk (boolIdeal ι R) p) = evalCubeHom ι R p := by
-  change Ideal.Quotient.lift (boolIdeal ι R) (evalCubeHom ι R).toRingHom _
-    (Ideal.Quotient.mk (boolIdeal ι R) p) = evalCubeHom ι R p
-  exact Ideal.Quotient.lift_mk _ _ _
+    evalCubeQuotHom ι R (Ideal.Quotient.mk (boolIdeal ι R) p) = evalCubeHom ι R p :=
+  Ideal.Quotient.lift_mk _ _ _
 
 end Basic
 
@@ -357,10 +266,9 @@ variable {ι R : Type*} [CommRing R] [Fintype ι] [DecidableEq ι]
 /-- Every polynomial is congruent modulo `boolIdeal ι R` to the multilinear extension of its
 values on `{0, 1} ^ ι`. -/
 theorem sub_multilinearExtension_mem_boolIdeal (p : MvPolynomial ι R) :
-    p - multilinearExtension (fun x => eval (bitPoint x) p) ∈ boolIdeal ι R := by
-  rw [mem_boolIdeal_iff_forall_eval_bitPoint]
-  intro x
-  rw [map_sub, eval_multilinearExtension, sub_self]
+    p - multilinearExtension (fun x => eval (bitPoint x) p) ∈ boolIdeal ι R :=
+  mem_boolIdeal_iff_forall_eval_bitPoint.2 fun x => by
+    rw [map_sub, eval_multilinearExtension, sub_self]
 
 /-- A multilinear polynomial equals the multilinear extension of its values on `{0, 1} ^ ι`. -/
 theorem eq_multilinearExtension_of_mem_restrictDegree {p : MvPolynomial ι R}
@@ -405,19 +313,16 @@ variable {ι R}
 
 /-- Applying `boolQuotientAlgEquiv` to a coset evaluates a representative on the cube. -/
 @[simp] theorem boolQuotientAlgEquiv_mk (p : MvPolynomial ι R) (x : ι → Bool) :
-    boolQuotientAlgEquiv ι R (Ideal.Quotient.mk (boolIdeal ι R) p) x = eval (bitPoint x) p := by
-  change evalCubeQuotHom ι R (Ideal.Quotient.mk (boolIdeal ι R) p) x = eval (bitPoint x) p
-  rw [evalCubeQuotHom_mk, evalCubeHom_apply]
+    boolQuotientAlgEquiv ι R (Ideal.Quotient.mk (boolIdeal ι R) p) x = eval (bitPoint x) p :=
+  (congrFun (evalCubeQuotHom_mk p) x).trans (evalCubeHom_apply p x)
 
 /-- The inverse of `boolQuotientAlgEquiv` sends a function on the cube to the coset of its
 multilinear extension. -/
 @[simp] theorem boolQuotientAlgEquiv_symm_apply [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R) :
     (boolQuotientAlgEquiv ι R).symm g =
-      Ideal.Quotient.mk (boolIdeal ι R) (multilinearExtension g) := by
-  apply (boolQuotientAlgEquiv ι R).injective
-  rw [AlgEquiv.apply_symm_apply]
-  funext x
-  rw [boolQuotientAlgEquiv_mk, eval_multilinearExtension]
+      Ideal.Quotient.mk (boolIdeal ι R) (multilinearExtension g) :=
+  (boolQuotientAlgEquiv ι R).injective <| funext fun x => by
+    rw [AlgEquiv.apply_symm_apply, boolQuotientAlgEquiv_mk, eval_multilinearExtension]
 
 variable (ι R)
 
@@ -464,33 +369,30 @@ variable {ι R}
 `{0, 1} ^ ι`. -/
 @[simp] theorem restrictDegreeOneLinearEquiv_apply (p : restrictDegree ι R 1) (x : ι → Bool) :
     restrictDegreeOneLinearEquiv ι R p x = eval (bitPoint x) p.val := by
-  unfold restrictDegreeOneLinearEquiv
   rfl
 
 /-- Applying the inverse of `restrictDegreeOneLinearEquiv` yields `multilinearExtension`. -/
 @[simp] theorem coe_restrictDegreeOneLinearEquiv_symm [Fintype ι] [DecidableEq ι]
     (g : (ι → Bool) → R) :
-    ((restrictDegreeOneLinearEquiv ι R).symm g : MvPolynomial ι R) = multilinearExtension g := by
-  refine eq_of_mem_restrictDegree_of_forall_eval_bitPoint
-    ((restrictDegreeOneLinearEquiv ι R).symm g).property (multilinearExtension_mem_restrictDegree g)
-    fun x => ?_
-  rw [← restrictDegreeOneLinearEquiv_apply, LinearEquiv.apply_symm_apply,
-    eval_multilinearExtension]
+    ((restrictDegreeOneLinearEquiv ι R).symm g : MvPolynomial ι R) = multilinearExtension g :=
+  eq_of_mem_restrictDegree_of_forall_eval_bitPoint
+    ((restrictDegreeOneLinearEquiv ι R).symm g).property
+    (multilinearExtension_mem_restrictDegree g) fun x => by
+      rw [← restrictDegreeOneLinearEquiv_apply, LinearEquiv.apply_symm_apply,
+        eval_multilinearExtension]
 
 /-- Evaluating `restrictDegreeOneQuotientEquiv` on a multilinear polynomial sends it to its own
 coset modulo `boolIdeal ι R`. -/
 @[simp] theorem restrictDegreeOneQuotientEquiv_apply (p : restrictDegree ι R 1) :
-    restrictDegreeOneQuotientEquiv ι R p = Ideal.Quotient.mk (boolIdeal ι R) p.val := by
-  apply (boolQuotientAlgEquiv ι R).injective
-  funext x
-  rw [restrictDegreeOneQuotientEquiv, LinearEquiv.trans_apply, boolQuotientAlgEquiv_mk]
-  have hinv :
-      boolQuotientAlgEquiv ι R
-        ((boolQuotientAlgEquiv ι R).toLinearEquiv.symm
-          (restrictDegreeOneLinearEquiv ι R p)) =
-        restrictDegreeOneLinearEquiv ι R p :=
-    (boolQuotientAlgEquiv ι R).apply_symm_apply _
-  rw [hinv, restrictDegreeOneLinearEquiv_apply]
+    restrictDegreeOneQuotientEquiv ι R p = Ideal.Quotient.mk (boolIdeal ι R) p.val :=
+  (boolQuotientAlgEquiv ι R).injective <| funext fun x => by
+    rw [restrictDegreeOneQuotientEquiv, LinearEquiv.trans_apply, boolQuotientAlgEquiv_mk]
+    have hinv :
+        boolQuotientAlgEquiv ι R
+          ((boolQuotientAlgEquiv ι R).toLinearEquiv.symm (restrictDegreeOneLinearEquiv ι R p)) =
+          restrictDegreeOneLinearEquiv ι R p :=
+      (boolQuotientAlgEquiv ι R).apply_symm_apply _
+    rw [hinv, restrictDegreeOneLinearEquiv_apply]
 
 /-- Evaluating the inverse of `restrictDegreeOneQuotientEquiv` at any cube point matches
 `boolQuotientAlgEquiv`. -/
@@ -507,12 +409,13 @@ coset modulo `boolIdeal ι R`. -/
 @[simp] theorem coe_restrictDegreeOneQuotientEquiv_symm_mk [Fintype ι] [DecidableEq ι]
     (p : MvPolynomial ι R) :
     ((restrictDegreeOneQuotientEquiv ι R).symm (Ideal.Quotient.mk (boolIdeal ι R) p) :
-      MvPolynomial ι R) = multilinearExtension (fun x => eval (bitPoint x) p) := by
-  refine eq_of_mem_restrictDegree_of_forall_eval_bitPoint
-    ((restrictDegreeOneQuotientEquiv ι R).symm (Ideal.Quotient.mk (boolIdeal ι R) p)).property
-    (multilinearExtension_mem_restrictDegree _) fun x => ?_
-  rw [eval_coe_restrictDegreeOneQuotientEquiv_symm, boolQuotientAlgEquiv_mk,
-    eval_multilinearExtension]
+      MvPolynomial ι R) = multilinearExtension (fun x => eval (bitPoint x) p) :=
+  eq_of_mem_restrictDegree_of_forall_eval_bitPoint
+    ((restrictDegreeOneQuotientEquiv ι R).symm _).property
+    (multilinearExtension_mem_restrictDegree _)
+    fun x => by
+      rw [eval_coe_restrictDegreeOneQuotientEquiv_symm, boolQuotientAlgEquiv_mk,
+        eval_multilinearExtension]
 
 end Finite
 

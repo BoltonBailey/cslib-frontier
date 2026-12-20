@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Markov
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Friedgut's junta theorem
@@ -151,36 +152,26 @@ theorem exists_dependsOn_two_mul_hammingDist_div_le_sum_not_subset_fourierCoeff_
     expect_congr rfl fun z _ => by rw [J.piecewise_congr hxy fun _ _ => rfl]
   have hJ (x z : ι → Bool) : h (J.piecewise x z) = h x :=
     hdep fun i hi => J.piecewise_eq_of_mem _ _ hi
-  -- on one fiber, rounding the mean of the signs to its sign costs at most half the variance
   have hfib (a : (ι → Bool) → Bool) :
       (𝔼 z, (signVal (a z) - signVal (decide (𝔼 w, signVal (a w) < 0))) ^ 2) / 2 ≤
         𝔼 z, (signVal (a z) - 𝔼 w, signVal (a w)) ^ 2 := by
-    have h0 := expect_signVal a
-    rw [mul_div_assoc] at h0
-    have h1 := hammingDist_false_div_add_hammingDist_true_div a
-    rw [expect_sq_signVal_sub_signVal a fun _ => _]
-    refine le_trans ?_ (two_mul_min_le_expect_sub_expect_sq_signVal a)
-    by_cases ht : 𝔼 w, signVal (a w) < 0
-    · simp only [ht, decide_true]
-      rw [min_eq_right (by linarith)]
-      linarith
-    · simp only [ht, decide_false]
-      rw [min_eq_left (by linarith)]
-      linarith
-  refine ⟨fun x => decide (h x < 0), fun x y hxy => ?_, ?_⟩
-  · simp only [hdep fun i hi => hxy i (mem_coe.2 hi)]
-  · have hd := expect_sq_signVal_sub_signVal f fun x => decide (h x < 0)
-    rw [← expect_sub_expect_piecewise_sq,
-      show (hammingDist f fun x => decide (h x < 0) : ℝ) / 2 ^ Fintype.card ι =
-        (𝔼 x, (signVal (f x) - signVal (decide (h x < 0))) ^ 2) / 4 by rw [hd]; ring,
-      ← Fintype.expect_expect_piecewise J fun x =>
-        (signVal (f x) - signVal (decide (h x < 0))) ^ 2,
-      ← Fintype.expect_expect_piecewise J fun x => (signVal (f x) - h x) ^ 2]
-    simp only [hJ]
-    rw [show 2 * ((𝔼 x, 𝔼 z, (signVal (f (J.piecewise x z)) - signVal (decide (h x < 0))) ^ 2) /
-        4) = 𝔼 x, (𝔼 z, (signVal (f (J.piecewise x z)) - signVal (decide (h x < 0))) ^ 2) / 2 by
-      rw [← expect_div]; ring]
-    exact expect_le_expect fun x _ => hfib fun z => f (J.piecewise x z)
+    have h0 : 0 ≤ 𝔼 z, (signVal (a z) - 𝔼 w, signVal (a w)) ^ 2 :=
+      expect_nonneg fun _ _ => sq_nonneg _
+    rw [expect_sub_expect_sq_signVal] at h0 ⊢
+    simp only [sq_signVal_sub_signVal, expect_sub_distrib, ← mul_expect, ← expect_mul,
+      Fintype.expect_const]
+    by_cases ht : 𝔼 w, signVal (a w) < 0 <;>
+      simp only [ht, decide_true, decide_false, signVal_true, signVal_false] <;> nlinarith
+  refine ⟨fun x => decide (h x < 0), fun x y hxy =>
+    congrArg (fun r => decide (r < 0)) (hdep fun i hi => hxy i (mem_coe.2 hi)), ?_⟩
+  rw [← expect_sub_expect_piecewise_sq,
+    show 2 * ((hammingDist f fun x => decide (h x < 0) : ℝ) / 2 ^ Fintype.card ι) =
+      (𝔼 x, (signVal (f x) - signVal (decide (h x < 0))) ^ 2) / 2 by
+      linarith [expect_sq_signVal_sub_signVal f fun x => decide (h x < 0)],
+    ← Fintype.expect_expect_piecewise J fun x => (signVal (f x) - signVal (decide (h x < 0))) ^ 2,
+    ← Fintype.expect_expect_piecewise J fun x => (signVal (f x) - h x) ^ 2, expect_div]
+  simp only [hJ]
+  exact expect_le_expect fun x _ => hfib fun z => f (J.piecewise x z)
 
 /-- **Small variation outside `J` gives a `J`-junta**: a Boolean function is at relative Hamming
 distance at most twice the probability that resampling the coordinates outside `J` changes its
@@ -194,11 +185,8 @@ theorem exists_dependsOn_hammingDist_div_le_two_mul_expect_piecewise_ne (f : (ι
         2 * 𝔼 x, 𝔼 z, if f x = f (J.piecewise x z) then 0 else 1 := by
   obtain ⟨g, hg, hfg⟩ :=
     exists_dependsOn_two_mul_hammingDist_div_le_sum_not_subset_fourierCoeff_sq f J
-  refine ⟨g, hg, ?_⟩
-  have hW := expect_expect_piecewise_ne f J
-  have h0 : (0 : ℝ) ≤ 𝔼 x, 𝔼 z, if f x = f (J.piecewise x z) then 0 else 1 :=
-    expect_nonneg fun _ _ => expect_nonneg fun _ _ => by split_ifs <;> norm_num
-  linarith
+  have h0 : (0 : ℝ) ≤ (hammingDist f g : ℝ) / 2 ^ Fintype.card ι := by positivity
+  exact ⟨g, hg, by linarith [expect_expect_piecewise_ne f J]⟩
 
 /-- **Small variation on `I` gives a junta outside `I`**: a Boolean function is at relative Hamming
 distance at most twice the probability that resampling the coordinates in `I` changes its value
@@ -223,38 +211,6 @@ theorem card_filter_le_influence_le_div_of_totalInfluence_le (F : (ι → Bool) 
   (le_div_iff₀ hτ).2 <|
     (card_filter_mul_le_sum univ _ _ (fun i _ => influence_nonneg i F) fun _ _ h => h).trans hI
 
-/-- If every coordinate outside `J` has influence at most `τ` on `F = signVal ∘ f`, then the
-`1/3`-damped Fourier weight of sets meeting `Jᶜ`, counted with multiplicity `#(S \ J)`, is at
-most `√τ / 3 * totalInfluence F`. -/
-private theorem sum_card_sdiff_mul_one_third_pow_fourierCoeff_sq_le
-    (f : (ι → Bool) → Bool) {J : Finset ι} {τ : ℝ}
-    (hJ : ∀ i ∉ J, influence i (fun x => signVal (f x)) ≤ τ) :
-    ∑ S : Finset ι, (#(S \ J) : ℝ) *
-      ((1 / 3) ^ #S * fourierCoeff (fun x => signVal (f x)) S ^ 2) ≤
-      √τ / 3 * totalInfluence (fun x => signVal (f x)) := by
-  set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  set g : Finset ι → ℝ := fun S => (1 / 3) ^ #S * fourierCoeff F S ^ 2
-  -- the sets meeting the complement of `J`, counted with multiplicity
-  have hswap : ∑ S, (#(S \ J) : ℝ) * g S = ∑ i with i ∉ J, ∑ S with i ∈ S, g S := by
-    have h := sum_comm' (s := univ) (t := fun S => S \ J) (t' := univ.filter (· ∉ J))
-      (s' := fun i => univ.filter (i ∈ ·)) (f := fun S _ => g S) (fun S i => by simp [and_comm])
-    rw [← h]
-    exact sum_congr rfl fun S _ => by rw [sum_const, nsmul_eq_mul]
-  rw [hswap]
-  calc ∑ i with i ∉ J, ∑ S with i ∈ S, g S
-      ≤ ∑ i with i ∉ J, influence i F * √τ / 3 := by
-        refine sum_le_sum fun i hi => ?_
-        refine (sum_filter_mem_one_third_pow_mul_fourierCoeff_sq_le f i).trans ?_
-        have := Real.sqrt_le_sqrt (hJ i (mem_filter.1 hi).2)
-        have := influence_nonneg i F
-        gcongr
-    _ ≤ ∑ i, influence i F * √τ / 3 :=
-        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun i _ _ =>
-          div_nonneg (mul_nonneg (influence_nonneg i F) (Real.sqrt_nonneg τ)) (by norm_num)
-    _ = √τ / 3 * totalInfluence F := by
-        rw [totalInfluence, mul_sum]
-        exact sum_congr rfl fun i _ => by ring
-
 /-- **Concentration on the influential coordinates and high degree** [O'Donnell, Theorem 9.28]
 [ODonnell2014]: if every coordinate outside `J` has influence at most `τ` on a Boolean function
 read as signs `F`, then for every `k` the Fourier weight on the sets of size at most `k` that are
@@ -267,27 +223,37 @@ theorem sum_filter_not_subset_and_card_le_fourierCoeff_sq_le (f : (ι → Bool) 
     {J : Finset ι} {τ : ℝ} (hJ : ∀ i ∉ J, influence i (fun x => signVal (f x)) ≤ τ) (k : ℕ) :
     ∑ S with ¬S ⊆ J ∧ #S ≤ k, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤
       3 ^ k / 3 * √τ * totalInfluence (fun x => signVal (f x)) := by
-  set c : Finset ι → ℝ := fun S => fourierCoeff (fun x => signVal (f x)) S ^ 2
-  have hterm (S : Finset ι) (hS : S ∈ ({S | ¬S ⊆ J ∧ #S ≤ k} : Finset (Finset ι))) :
-      c S ≤ 3 ^ k * ((#(S \ J) : ℝ) * ((1 / 3) ^ #S * c S)) := by
-    obtain ⟨hSJ, hSk⟩ := (mem_filter.1 hS).2
-    have h1 : (1 : ℝ) ≤ #(S \ J) := by
-      exact_mod_cast card_pos.2 (sdiff_nonempty.2 hSJ)
-    have h2 : (1 : ℝ) ≤ 3 ^ k * (1 / 3) ^ #S := by
-      rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity), one_mul]
-      exact pow_le_pow_right₀ (by norm_num) hSk
-    have hc : 0 ≤ c S := sq_nonneg _
-    nlinarith [mul_le_mul h1 h2 zero_le_one (by positivity)]
-  calc ∑ S with ¬S ⊆ J ∧ #S ≤ k, c S
-      ≤ ∑ S with ¬S ⊆ J ∧ #S ≤ k, 3 ^ k * ((#(S \ J) : ℝ) * ((1 / 3) ^ #S * c S)) :=
-        sum_le_sum hterm
-    _ ≤ ∑ S, 3 ^ k * ((#(S \ J) : ℝ) * ((1 / 3) ^ #S * c S)) :=
-        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun S _ _ => by positivity
-    _ ≤ 3 ^ k * (√τ / 3 * totalInfluence fun x => signVal (f x)) := by
-        rw [← mul_sum]
-        exact mul_le_mul_of_nonneg_left
-          (sum_card_sdiff_mul_one_third_pow_fourierCoeff_sq_le f hJ) (by positivity)
-    _ = 3 ^ k / 3 * √τ * totalInfluence fun x => signVal (f x) := by ring
+  set F : (ι → Bool) → ℝ := fun x => signVal (f x)
+  set g : Finset ι → ℝ := fun S => (1 / 3 : ℝ) ^ #S * fourierCoeff F S ^ 2
+  calc ∑ S with ¬S ⊆ J ∧ #S ≤ k, fourierCoeff F S ^ 2
+      ≤ ∑ S with ¬S ⊆ J ∧ #S ≤ k, 3 ^ k * ((#(S \ J) : ℝ) * g S) := sum_le_sum fun S hS => by
+        obtain ⟨hSJ, hSk⟩ := (mem_filter.1 hS).2
+        have h1 : (1 : ℝ) ≤ #(S \ J) := Nat.one_le_cast.2 (card_pos.2 (sdiff_nonempty.2 hSJ))
+        have h2 : (1 : ℝ) ≤ 3 ^ k * (1 / 3) ^ #S := by
+          rw [one_div, inv_pow, ← div_eq_mul_inv, one_le_div (by positivity)]
+          exact pow_le_pow_right₀ (by norm_num) hSk
+        nlinarith [mul_le_mul h1 h2 zero_le_one (by positivity), sq_nonneg (fourierCoeff F S)]
+    _ ≤ 3 ^ k * ∑ S, (#(S \ J) : ℝ) * g S := by
+        rw [mul_sum]
+        exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
+    _ = 3 ^ k * ∑ i with i ∉ J, ∑ S with i ∈ S, g S := by
+        congr 1
+        rw [← sum_comm' (s := univ) (t := fun S => S \ J) (t' := univ.filter (· ∉ J))
+          (s' := fun i => univ.filter (i ∈ ·)) (f := fun S _ => g S) fun _ _ => by simp [and_comm]]
+        simp [nsmul_eq_mul]
+    _ ≤ 3 ^ k * ∑ i with i ∉ J, influence i F * √τ / 3 := by
+        gcongr with i hi
+        exact (sum_filter_mem_one_third_pow_mul_fourierCoeff_sq_le f i).trans <|
+          div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left
+            (sqrt_le_sqrt (hJ i (mem_filter.1 hi).2)) (influence_nonneg i F)) zero_le_three
+    _ ≤ 3 ^ k * ∑ i, influence i F * √τ / 3 := by
+        gcongr
+        · exact fun i _ _ => div_nonneg (mul_nonneg (influence_nonneg i F) (sqrt_nonneg τ))
+            zero_le_three
+        · exact filter_subset _ _
+    _ = 3 ^ k / 3 * √τ * totalInfluence F := by
+        simp only [← sum_div, ← sum_mul, totalInfluence]
+        ring
 
 /-- **Concentration on the influential coordinates and high degree, with the book's threshold**
 [O'Donnell, Theorem 9.28][ODonnell2014]: if a Boolean function read as signs `F` has `I[F] ≤ K`,
@@ -301,37 +267,23 @@ theorem sum_filter_not_subset_and_card_le_fourierCoeff_sq_le_of_totalInfluence_l
     ∑ S with ¬S ⊆ J ∧ #S ≤ k, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 3 := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
   have hK0 : 0 ≤ K := (totalInfluence_nonneg F).trans hI
-  have hsqrt : √(ε ^ 2 / (K ^ 2 * 9 ^ k)) = ε / (K * 3 ^ k) := by
-    rw [show ε ^ 2 / (K ^ 2 * 9 ^ k) = (ε / (K * 3 ^ k)) ^ 2 by
-      rw [div_pow, mul_pow, ← pow_mul, mul_comm k 2, pow_mul]
-      norm_num]
-    exact sqrt_sq (by positivity)
+  have h9 : (9 : ℝ) ^ k = (3 ^ k) ^ 2 := by
+    rw [show (9 : ℝ) = 3 ^ 2 by norm_num, ← pow_mul, mul_comm, pow_mul]
   refine (sum_filter_not_subset_and_card_le_fourierCoeff_sq_le f hJ k).trans ?_
-  rw [hsqrt]
+  rw [h9, sqrt_div (sq_nonneg _), sqrt_mul (sq_nonneg _), sqrt_sq hε, sqrt_sq hK0,
+    sqrt_sq (by positivity)]
   rcases hK0.eq_or_lt with rfl | hK
   · simpa using div_nonneg hε zero_le_three
-  · rw [show 3 ^ k / 3 * (ε / (K * 3 ^ k)) * totalInfluence F =
-        ε / 3 * (totalInfluence F / K) by field_simp]
-    have := (div_le_one hK).2 hI
-    nlinarith
+  · rw [show 3 ^ k / 3 * (ε / (K * 3 ^ k)) * totalInfluence F = ε / 3 * (totalInfluence F / K) by
+      field_simp]
+    exact mul_le_of_le_one_right (by positivity) ((div_le_one hK).2 hI)
 
 /-- The sets outside `{S ⊆ J : |S| ≤ k}` are those of size at most `k` that are not subsets of `J`
 and those of size more than `k`. -/
 private theorem sum_filter_not_subset_or_lt_card (c : Finset ι → ℝ) (J : Finset ι) (k : ℕ) :
     ∑ S with ¬S ⊆ J ∨ k < #S, c S = ∑ S with ¬S ⊆ J ∧ #S ≤ k, c S + ∑ S with k < #S, c S := by
   rw [← sum_filter_add_sum_filter_not _ (fun S => #S ≤ k), filter_filter, filter_filter]
-  congr 1 <;> refine sum_congr (filter_congr fun S _ => ?_) fun _ _ => rfl
-  · constructor
-    · rintro ⟨h | h, hk⟩
-      · exact ⟨h, hk⟩
-      · omega
-    · rintro ⟨h, hk⟩
-      exact ⟨Or.inl h, hk⟩
-  · constructor
-    · rintro ⟨-, hk⟩
-      omega
-    · intro hk
-      exact ⟨Or.inr hk, by omega⟩
+  congr 1 <;> exact sum_congr (filter_congr fun _ _ => by grind) fun _ _ => rfl
 
 /-- The weight outside the subsets of `J` is at most the weight outside `{S ⊆ J : |S| ≤ k}`. -/
 private theorem sum_filter_not_subset_le_sum_filter_not_subset_or_lt_card {c : Finset ι → ℝ}
@@ -353,31 +305,26 @@ theorem sum_filter_not_subset_fourierCoeff_sq_le (f : (ι → Bool) → Bool) {J
       log 3 / log A * totalInfluence (fun x => signVal (f x)) +
         A / 3 * √τ * totalInfluence (fun x => signVal (f x)) := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  set c : Finset ι → ℝ := fun S => fourierCoeff F S ^ 2
   have hlog3 : 0 < log 3 := log_pos (by norm_num)
   have hlogA : 0 < log A := log_pos hA
-  -- the degree `k` with `3 ^ k ≤ A < 3 ^ (k + 1)`
   set k := ⌊log A / log 3⌋₊
   have hk : (3 : ℝ) ^ k ≤ A := by
-    have h := Nat.floor_le (div_nonneg hlogA.le hlog3.le)
-    rw [le_div_iff₀ hlog3] at h
-    rw [← log_le_log_iff (by positivity) (by linarith), log_pow]
-    exact h
-  have hk1 : 1 ≤ (k + 1) * (log 3 / log A) := by
-    have h := Nat.lt_floor_add_one (log A / log 3)
-    rw [div_lt_iff₀ hlog3] at h
-    rw [mul_div_assoc', le_div_iff₀ hlogA, one_mul]
-    exact h.le
-  have hlow := sum_filter_not_subset_and_card_le_fourierCoeff_sq_le f hJ k
-  have hhigh := add_one_mul_sum_fourierCoeff_sq_le_totalInfluence F k
-  have hsub : ∑ S with ¬S ⊆ J, c S ≤ ∑ S with ¬S ⊆ J ∨ k < #S, c S :=
-    sum_filter_not_subset_le_sum_filter_not_subset_or_lt_card (fun _ => sq_nonneg _) J k
-  rw [sum_filter_not_subset_or_lt_card] at hsub
-  have hW : 0 ≤ ∑ S with k < #S, c S := sum_nonneg fun _ _ => sq_nonneg _
+    have := Nat.floor_le (div_nonneg hlogA.le hlog3.le)
+    real_log [this]
+  have hhigh : ∑ S with k < #S, fourierCoeff F S ^ 2 ≤ log 3 / log A * totalInfluence F :=
+    sum_fourierCoeff_sq_le_of_totalInfluence_le le_rfl <| by
+      have h1 : 1 ≤ log 3 / log A * (k + 1) := by
+        have := (div_lt_iff₀ hlog3).1 (Nat.lt_floor_add_one (log A / log 3))
+        rw [div_mul_eq_mul_div, le_div_iff₀ hlogA, one_mul, mul_comm]
+        exact this.le
+      nlinarith [totalInfluence_nonneg F]
+  have hsub := (sum_filter_not_subset_le_sum_filter_not_subset_or_lt_card
+    (c := fun S => fourierCoeff F S ^ 2) (fun _ => sq_nonneg _) J k).trans_eq
+    (sum_filter_not_subset_or_lt_card _ J k)
   have hI : 0 ≤ totalInfluence F := totalInfluence_nonneg F
-  have hL : 0 ≤ log 3 / log A := div_nonneg hlog3.le hlogA.le
-  have hA3 : 3 ^ k / 3 * √τ * totalInfluence F ≤ A / 3 * √τ * totalInfluence F := by gcongr
-  nlinarith [mul_le_mul_of_nonneg_left hk1 hW, mul_le_mul_of_nonneg_left hhigh hL]
+  have hlow := (sum_filter_not_subset_and_card_le_fourierCoeff_sq_le f hJ k).trans
+    (by gcongr : 3 ^ k / 3 * √τ * totalInfluence F ≤ A / 3 * √τ * totalInfluence F)
+  linarith
 
 /-! ### Concentration on the influential coordinates of low degree -/
 
@@ -407,14 +354,11 @@ theorem exists_dependsOn_hammingDist_div_le_of_sum_lt_card_fourierCoeff_sq_le
     (hk : ∑ S with k < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε) :
     ∃ g : (ι → Bool) → Bool, DependsOn g (J : Set ι) ∧
       (hammingDist f g : ℝ) / 2 ^ Fintype.card ι ≤ ε := by
-  have h2 := sum_filter_not_subset_or_lt_card_fourierCoeff_sq_le f hI k hJ hk
   obtain ⟨g, hg, hfg⟩ :=
     exists_dependsOn_two_mul_hammingDist_div_le_sum_not_subset_fourierCoeff_sq f J
-  refine ⟨g, hg, ?_⟩
-  have hsub : ∑ S with ¬S ⊆ J, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤
-      ∑ S with ¬S ⊆ J ∨ k < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 :=
-    sum_filter_not_subset_le_sum_filter_not_subset_or_lt_card (fun _ => sq_nonneg _) J k
-  linarith
+  have hsub := sum_filter_not_subset_le_sum_filter_not_subset_or_lt_card
+    (c := fun S => fourierCoeff (fun x => signVal (f x)) S ^ 2) (fun _ => sq_nonneg _) J k
+  exact ⟨g, hg, by linarith [sum_filter_not_subset_or_lt_card_fourierCoeff_sq_le f hI k hJ hk]⟩
 
 /-! ### Friedgut's junta theorem -/
 
@@ -430,47 +374,24 @@ theorem exists_sum_filter_not_subset_fourierCoeff_sq_le_of_totalInfluence_le
     ∃ J : Finset ι, (#J : ℝ) ≤ 4 * K ^ 3 / (9 * ε ^ 2) * 81 ^ (K / ε) ∧
       ∑ S with ¬S ⊆ J, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  rcases ((totalInfluence_nonneg F).trans hK).lt_or_eq with hK0 | hK0
-  swap
-  · -- with no influence at all, `J = ∅` works
-    refine ⟨∅, by rw [← hK0]; simp, ?_⟩
-    have h := sum_filter_not_subset_fourierCoeff_sq_le f (J := ∅) (τ := 1)
-      (fun i _ => influence_signVal_le_one f i) (A := 3) (by norm_num)
-    have hI0 : totalInfluence F = 0 := le_antisymm (hK0 ▸ hK) (totalInfluence_nonneg _)
-    rw [hI0, mul_zero, mul_zero, add_zero] at h
-    exact h.trans hε.le
-  -- the parameters `A = 9 ^ (K / ε)` and `√τ = 3 ε / (2 K A)`
+  rcases ((totalInfluence_nonneg F).trans hK).eq_or_lt with hK0 | hK0
+  · have hI0 : totalInfluence F = 0 := le_antisymm (hK0 ▸ hK) (totalInfluence_nonneg F)
+    refine ⟨∅, by simp [← hK0], (sum_filter_not_subset_fourierCoeff_sq_le f (J := ∅) (τ := 1)
+      (fun i _ => influence_signVal_le_one f i) (A := 3) (by norm_num)).trans
+      (by simp [show totalInfluence (fun x => signVal (f x)) = 0 from hI0, hε.le])⟩
   set A : ℝ := 9 ^ (K / ε)
-  have hA : 1 < A := one_lt_rpow (by norm_num) (div_pos hK0 hε)
-  have hA0 : 0 < A := by linarith
-  have hlogA : log 3 / log A = ε / (2 * K) := by
-    rw [log_rpow (by norm_num), show (9 : ℝ) = 3 ^ 2 by norm_num, log_pow]
-    have := (log_pos (by norm_num : (1 : ℝ) < 3)).ne'
-    field_simp
-    push_cast
-    ring
   set s : ℝ := 3 * ε / (2 * K * A)
-  have hs : 0 < s := by positivity
-  set τ : ℝ := s ^ 2
-  set J : Finset ι := {i | τ ≤ influence i F}
-  -- `J` has at most `K / τ = 4 K ^ 3 / (9 ε ^ 2) · A ^ 2` elements
-  have hA2 : A * A = 81 ^ (K / ε) := by
-    rw [← mul_rpow (by norm_num) (by norm_num)]
-    norm_num
+  set J : Finset ι := {i | s ^ 2 ≤ influence i F}
+  have hA : 1 < A := one_lt_rpow (by norm_num) (div_pos hK0 hε)
   refine ⟨J, (card_filter_le_influence_le_div_of_totalInfluence_le F (by positivity) hK).trans_eq
-    (by rw [← hA2, show τ = (3 * ε / (2 * K * A)) ^ 2 from rfl]; field_simp; ring), ?_⟩
-  -- both terms of the weight bound are at most `ε / 2`
-  have h := sum_filter_not_subset_fourierCoeff_sq_le f (J := J) (τ := τ)
+    (by real_log [s, A]), ?_⟩
+  have h := sum_filter_not_subset_fourierCoeff_sq_le f (J := J) (τ := s ^ 2)
     (fun i hi => (not_le.1 fun h => hi (mem_filter.2 ⟨mem_univ i, h⟩)).le) hA
-  rw [hlogA, Real.sqrt_sq hs.le] at h
-  refine h.trans ?_
-  have e : A / 3 * s = ε / (2 * K) := by
-    rw [show s = 3 * ε / (2 * K * A) from rfl]
-    field_simp
-  rw [e]
-  have h1 : ε / (2 * K) * totalInfluence F ≤ ε / (2 * K) * K := by gcongr
-  have h2 : ε / (2 * K) * K = ε / 2 := by
-    field_simp
+  have h1 : log 3 / log A = ε / (2 * K) := by real_log [A]
+  have h2 : A / 3 * √(s ^ 2) = ε / (2 * K) := by real_log [s]
+  rw [h1, h2] at h
+  have h3 : ε / (2 * K) * totalInfluence F ≤ ε / 2 :=
+    (mul_le_mul_of_nonneg_left hK (by positivity)).trans_eq (by field_simp)
   linarith
 
 /-- **Friedgut's junta theorem**: if a Boolean function read as signs `F` has total influence at
@@ -500,26 +421,20 @@ theorem exists_card_le_three_mul_two_rpow_dependsOn_hammingDist_div_le (f : (ι 
   obtain ⟨J, g, hJ, hg, hfg⟩ := exists_dependsOn_hammingDist_div_le_of_totalInfluence_le f hε hK
   refine ⟨J, g, hJ.trans ?_, hg, hfg⟩
   have hK0 : 0 ≤ K := (totalInfluence_nonneg _).trans hK
-  set x := K / ε
-  have hx : 0 ≤ x := div_nonneg hK0 hε.le
-  -- `K ^ 3 / ε ^ 2 = x ^ 3 ε ≤ x ^ 3 ≤ 6 eˣ`
-  have h1 : K ^ 3 / ε ^ 2 ≤ 6 * exp x := by
-    have e : K ^ 3 / ε ^ 2 = x ^ 3 * ε := by
-      rw [show x = K / ε from rfl]
-      field_simp
-    have h := Real.pow_div_factorial_le_exp x hx 3
-    rw [show ((3 : ℕ).factorial : ℝ) = 6 by norm_num [Nat.factorial]] at h
-    rw [e]
+  have hx : 0 ≤ K / ε := div_nonneg hK0 hε.le
+  have h1 : K ^ 3 / ε ^ 2 ≤ 6 * exp (K / ε) := by
+    have hfac := pow_div_factorial_le_exp (K / ε) hx 3
+    have hxe : K ^ 3 / ε ^ 2 = (K / ε) ^ 3 * ε := by field_simp
+    norm_num [Nat.factorial] at hfac
     nlinarith [mul_le_of_le_one_right (pow_nonneg hx 3) hε1]
-  -- `eˣ 81 ^ x = (81 e) ^ x ≤ 256 ^ x = 2 ^ (8 x)`
-  have h2 : exp x * 81 ^ x ≤ 2 ^ (8 * K / ε) := by
+  have h2 : exp (K / ε) * 81 ^ (K / ε) ≤ 2 ^ (8 * K / ε) := by
     rw [← exp_one_rpow, ← mul_rpow (exp_pos 1).le (by norm_num), mul_div_assoc,
-      rpow_mul (by norm_num)]
-    exact rpow_le_rpow (by positivity) (by norm_num; linarith [exp_one_lt_d9]) hx
-  have h81 : (0 : ℝ) ≤ 81 ^ x := by positivity
-  calc 4 * K ^ 3 / (9 * ε ^ 2) * 81 ^ x = 4 / 9 * (K ^ 3 / ε ^ 2) * 81 ^ x := by ring
-    _ ≤ 4 / 9 * (6 * exp x) * 81 ^ x := by gcongr
-    _ = 8 / 3 * (exp x * 81 ^ x) := by ring
-    _ ≤ 3 * 2 ^ (8 * K / ε) := by nlinarith [exp_pos x]
+      rpow_mul zero_le_two]
+    exact rpow_le_rpow (by positivity)
+      (by linarith [exp_one_lt_d9, show (2 : ℝ) ^ (8 : ℝ) = 256 by norm_num]) hx
+  have hmul : 4 * K ^ 3 / (9 * ε ^ 2) * 81 ^ (K / ε) = 4 / 9 * (K ^ 3 / ε ^ 2 * 81 ^ (K / ε)) := by
+    ring
+  nlinarith [mul_le_mul_of_nonneg_right h1 (rpow_nonneg (by norm_num : (0 : ℝ) ≤ 81) (K / ε)),
+    exp_pos (K / ε)]
 
 end Cslib.BitString

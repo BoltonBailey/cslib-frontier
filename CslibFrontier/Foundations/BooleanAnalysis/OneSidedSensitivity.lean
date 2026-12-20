@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.Data.BitString.FlipExpect
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Analysis.MeanInequalities
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -76,17 +75,11 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 private theorem influence_signVal_eq_two_mul_expect_oneSided (f : (ι → Bool) → Bool) (i : ι) :
     influence i (fun x => signVal (f x)) =
       2 * 𝔼 x, if f x = true ∧ f (update x i (!x i)) = false then (1 : ℝ) else 0 := by
-  let R : (ι → Bool) → ℝ := fun x =>
-    if f x = true ∧ f (update x i (!x i)) = false then 1 else 0
-  have h2 : 2 * 𝔼 x, R x = 𝔼 x, (R x + R (update x i (!x i))) := by
-    rw [expect_add_distrib, expect_update_not i R]
-    ring
-  rw [h2, influence_signVal]
+  rw [influence_signVal, two_mul]
+  nth_rw 2 [← expect_update_not i]
+  rw [← expect_add_distrib]
   refine expect_congr rfl fun x _ => ?_
-  have hflip : update (update x i (!x i)) i (!(update x i (!x i) i)) = x := by
-    rw [update_self, Bool.not_not, update_idem, update_eq_self]
-  dsimp only [R]
-  rw [hflip]
+  simp only [update_self, Bool.not_not, update_idem, update_eq_self]
   cases f x <;> cases f (update x i (!x i)) <;> norm_num
 
 private theorem sum_fourierCoeff_singleton_sq_le_two_mul_expect_sqrt_oneSided
@@ -94,47 +87,21 @@ private theorem sum_fourierCoeff_singleton_sq_le_two_mul_expect_sqrt_oneSided
     (∑ i : ι, fourierCoeff (fun x => signVal (g x)) {i} ^ 2) ≤
       2 * 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) := by
   let h : (ι → Bool) → ℝ := fun x => signVal (g x)
-  set W1 : ℝ := ∑ i : ι, fourierCoeff h {i} ^ 2
-  have hW1_nn : 0 ≤ W1 := sum_nonneg fun _ _ => sq_nonneg _
-  have hW1_le1 : W1 ≤ 1 :=
-    (sum_fourierCoeff_singleton_sq_le h).trans (expect_sub_expect_sq_signVal_le_one g)
   let R : ι → (ι → Bool) → ℝ := fun i x =>
     if g x = true ∧ g (update x i (!x i)) = false then 1 else 0
-  have hstep1 : W1 ≤ 2 * 𝔼 x, ∑ i : ι, |fourierCoeff h {i}| * R i x := by
-    have hsum : W1 ≤ ∑ i : ι, |fourierCoeff h {i}| * (2 * 𝔼 x, R i x) := by
-      refine sum_le_sum fun i _ => ?_
-      rw [← sq_abs, sq]
-      have hle := (abs_fourierCoeff_singleton_le_influence g i).trans_eq
-        (influence_signVal_eq_two_mul_expect_oneSided g i)
-      exact mul_le_mul_of_nonneg_left hle (abs_nonneg _)
-    refine hsum.trans_eq ?_
-    have hterm (i : ι) : |fourierCoeff h {i}| * (2 * 𝔼 x, R i x) =
-        2 * 𝔼 x, |fourierCoeff h {i}| * R i x := by
-      rw [← mul_expect]
-      ring
-    simp_rw [hterm, ← mul_sum, ← expect_sum_comm]
-  have hpt (x : ι → Bool) : (∑ i : ι, |fourierCoeff h {i}| * R i x) ≤
-      √W1 * √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) := by
-    refine (Real.sum_mul_le_sqrt_mul_sqrt univ (fun i => |fourierCoeff h {i}|)
-      (fun i => R i x)).trans_eq ?_
-    congr 1
-    · simp_rw [sq_abs]
-      rfl
-    · congr 1
-      have hsq (i : ι) : R i x ^ 2 = R i x := by
-        dsimp only [R]
-        split_ifs <;> norm_num
-      simp_rw [hsq, R, sum_boole]
-  have hquad : W1 ≤ 2 * √W1 * 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) := by
-    calc W1 ≤ 2 * 𝔼 x, ∑ i : ι, |fourierCoeff h {i}| * R i x := hstep1
-      _ ≤ 2 * 𝔼 x, √W1 * √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) :=
-          mul_le_mul_of_nonneg_left (expect_le_expect fun x _ => hpt x) zero_le_two
-      _ = 2 * √W1 * 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) := by
-          rw [← mul_expect, mul_assoc]
-  have hsqrt_le1 : √W1 ≤ 1 := (Real.sqrt_le_sqrt hW1_le1).trans_eq Real.sqrt_one
-  have hE_nn : 0 ≤ 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) :=
-    expect_nonneg fun _ _ => Real.sqrt_nonneg _
-  nlinarith [hquad]
+  have h1 : (∑ i : ι, fourierCoeff h {i} ^ 2) ≤
+      2 * 𝔼 x, ∑ i : ι, |fourierCoeff h {i}| * R i x := by
+    rw [expect_sum_comm, mul_sum]
+    refine sum_le_sum fun i _ => ?_
+    rw [← sq_abs, sq, ← mul_expect, mul_left_comm]
+    exact mul_le_mul_of_nonneg_left ((abs_fourierCoeff_singleton_le_influence g i).trans_eq
+      (influence_signVal_eq_two_mul_expect_oneSided g i)) (abs_nonneg _)
+  have hsqrt : √(∑ i : ι, fourierCoeff h {i} ^ 2) ≤ 1 := Real.sqrt_le_one.mpr <|
+    (sum_fourierCoeff_singleton_sq_le h).trans (expect_sub_expect_sq_signVal_le_one g)
+  refine h1.trans <| mul_le_mul_of_nonneg_left (expect_le_expect fun x _ => ?_) zero_le_two
+  refine (Real.sum_mul_le_sqrt_mul_sqrt univ _ _).trans ?_
+  simp only [sq_abs, R, ite_pow, one_pow, zero_pow two_ne_zero, sum_boole]
+  exact mul_le_of_le_one_left (Real.sqrt_nonneg _) hsqrt
 
 /-! ### Restriction Fourier identity and Bernoulli dyadic synthesis -/
 
@@ -142,46 +109,32 @@ private theorem expect_sum_fourierCoeff_singleton_sq_piecewise (J : Finset ι)
     (h : (ι → Bool) → ℝ) :
     (𝔼 z, ∑ i : ι, fourierCoeff (fun x => h (J.piecewise x z)) {i} ^ 2) =
       ∑ T with #(T ∩ J) = 1, fourierCoeff h T ^ 2 := by
-  rw [expect_sum_comm]
-  simp_rw [expect_fourierCoeff_piecewise_sq h J]
-  rw [← sum_biUnion]
-  · refine sum_congr ?_ fun _ _ => rfl
-    ext T
-    simp only [mem_biUnion, mem_univ, true_and, mem_filter, card_eq_one]
-  · intro i₁ _ i₂ _ hne
-    rw [Function.onFun, disjoint_left]
-    intro T h1 h2
-    exact hne (singleton_injective ((mem_filter.mp h1).2.symm.trans (mem_filter.mp h2).2))
+  simp only [expect_sum_comm, expect_fourierCoeff_piecewise_sq, sum_filter]
+  rw [sum_comm]
+  refine sum_congr rfl fun T _ => ?_
+  by_cases hT : #(T ∩ J) = 1
+  · obtain ⟨a, ha⟩ := card_eq_one.mp hT
+    simp [ha]
+  · rw [ite_eq_right hT]
+    exact sum_eq_zero fun i _ => ite_eq_right fun (hi : T ∩ J = {i}) => hT (hi ▸ card_singleton i)
 
 private theorem bernoulliAverage_card_inter_eq_one (p : ℝ) (T : Finset ι) :
     bernoulliAverage p (fun P : ι → Bool => if #{i ∈ T | P i = true} = 1 then (1 : ℝ) else 0) =
       (#T : ℝ) * p * (1 - p) ^ (#T - 1) := by
-  let s : ι → Bool := fun i => decide (i ∈ T)
-  let g : ({i // s i = true} → Bool) → ℝ := fun Q => if BitString.weight Q = 1 then 1 else 0
-  have hcard : Fintype.card {i // s i = true} = #T := by
-    simp [s, Fintype.card_subtype]
   have hrew (P : ι → Bool) :
-      (if #{i ∈ T | P i = true} = 1 then (1 : ℝ) else 0) = g (fun i => P i) := by
-    dsimp only [g]
-    congr 1
-    congr 1
-    rw [BitString.weight]
-    refine card_bij (fun i hi => ⟨i, decide_eq_true (mem_filter.mp hi).1⟩)
-      (fun i hi => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hi).2⟩)
-      (fun _ _ _ _ h => congrArg Subtype.val h)
-      (fun i hi => ⟨i.val, mem_filter.mpr ⟨of_decide_eq_true i.property, (mem_filter.mp hi).2⟩,
-        Subtype.ext rfl⟩)
+      (if #{i ∈ T | P i = true} = 1 then (1 : ℝ) else 0) =
+        if weight (fun i : {i // decide (i ∈ T) = true} => P i) = 1 then 1 else 0 := by
+    rw [weight, ← card_map (Function.Embedding.subtype _)]
+    congr 3
+    ext i
+    simp [and_comm]
   simp_rw [hrew]
-  rw [bernoulliAverage_restrict p s g,
-    bernoulliAverage_comp_weight p (fun k => if k = 1 then (1 : ℝ) else 0), hcard]
-  rcases Nat.eq_zero_or_pos #T with h0 | hpos
-  · simp [h0]
-  · rw [sum_eq_single 1]
-    · simp [Nat.choose_one_right, pow_one]
-    · intro k _ hk
-      simp [hk]
-    · intro h1
-      exact absurd (mem_range.mpr (by omega)) h1
+  rw [bernoulliAverage_restrict p (fun i => decide (i ∈ T))
+      (fun Q => if weight Q = 1 then 1 else 0),
+    bernoulliAverage_comp_weight p (fun k => if k = 1 then (1 : ℝ) else 0)]
+  simp only [Fintype.card_subtype, decide_eq_true_eq, filter_mem_eq_inter, univ_inter,
+    mul_ite, mul_one, mul_zero, sum_ite_eq', mem_range]
+  rcases Nat.eq_zero_or_pos #T with h0 | hpos <;> simp [*, Nat.choose_one_right, pow_one]
 
 /-- Under a `p`-biased Bernoulli mask `P`, the expected square root of the number of selected
 elements of `S` is at most `√p * √(#S)`. -/
@@ -191,152 +144,90 @@ theorem bernoulliAverage_sqrt_card_filter_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p 
       √p * √(#S : ℝ) := by
   have hw (P : ι → Bool) : 0 ≤ bernoulliWeight p P :=
     prod_nonneg fun _ _ => by split_ifs <;> linarith
-  have hpt (P : ι → Bool) :
-      bernoulliWeight p P * √(#{i ∈ S | P i = true} : ℝ) =
-        √(bernoulliWeight p P) * √(bernoulliWeight p P * (#{i ∈ S | P i = true} : ℝ)) := by
-    rw [Real.sqrt_mul (hw P), ← mul_assoc, Real.mul_self_sqrt (hw P)]
-  unfold bernoulliAverage
-  simp_rw [hpt]
-  refine (Real.sum_mul_le_sqrt_mul_sqrt univ (fun P => √(bernoulliWeight p P))
-    (fun P => √(bernoulliWeight p P * (#{i ∈ S | P i = true} : ℝ)))).trans_eq ?_
-  have h1 : (∑ P : ι → Bool, √(bernoulliWeight p P) ^ 2) = 1 := by
-    simp_rw [Real.sq_sqrt (hw _)]
+  have h1 : (∑ P : ι → Bool, bernoulliWeight p P) = 1 := by
     simpa [bernoulliAverage] using bernoulliAverage_const (ι := ι) p 1
-  have h2 : (∑ P : ι → Bool, √(bernoulliWeight p P * (#{i ∈ S | P i = true} : ℝ)) ^ 2) =
-      p * (#S : ℝ) := by
-    have hsq (P : ι → Bool) :
-        √(bernoulliWeight p P * (#{i ∈ S | P i = true} : ℝ)) ^ 2 =
-          bernoulliWeight p P * ∑ i ∈ S, if P i = true then (1 : ℝ) else 0 := by
-      rw [Real.sq_sqrt (mul_nonneg (hw P) (Nat.cast_nonneg _)), sum_boole]
-    simp_rw [hsq, mul_sum]
-    rw [sum_comm]
-    have hinner (i : ι) :
-        (∑ P : ι → Bool, bernoulliWeight p P * if P i = true then (1 : ℝ) else 0) = p :=
-      bernoulliAverage_coordinate p i
-    simp_rw [hinner, sum_const, nsmul_eq_mul, mul_comm]
-  rw [h1, Real.sqrt_one, one_mul, h2, Real.sqrt_mul hp0]
-
-private theorem exists_dyadic_scale {m s : ℕ} (hs1 : 1 ≤ s) (hsm : s ≤ m) :
-    ∃ k ∈ range (m + 1), 2 ^ k ≤ s ∧ s < 2 ^ (k + 1) := by
-  refine ⟨Nat.log 2 s, mem_range.mpr ?_, Nat.pow_log_le_self 2 (by omega),
-    Nat.lt_pow_succ_log_self one_lt_two s⟩
-  have hlog : Nat.log 2 s ≤ s := Nat.log_le_self 2 s
-  omega
+  have h2 : ∑ P : ι → Bool, bernoulliWeight p P * (#{i ∈ S | P i = true} : ℝ) = p * #S := by
+    change bernoulliAverage p (fun P : ι → Bool => (#{i ∈ S | P i = true} : ℝ)) = p * #S
+    simp only [← sum_boole, bernoulliAverage_sum, bernoulliAverage_coordinate, sum_const,
+      nsmul_eq_mul, mul_comm]
+  have hcs := Real.sum_mul_le_sqrt_mul_sqrt univ (fun P => √(bernoulliWeight p P))
+    (fun P => √(bernoulliWeight p P * #{i ∈ S | P i = true}))
+  simp only [Real.sqrt_mul (hw _), ← mul_assoc, Real.mul_self_sqrt (hw _), mul_pow,
+    Real.sq_sqrt (hw _), Real.sq_sqrt (Nat.cast_nonneg _), h1, Real.sqrt_one, one_mul, h2,
+    Real.sqrt_mul hp0] at hcs
+  exact hcs
 
 private theorem sum_inv_sqrt_two_pow_le_four (N : ℕ) :
     (∑ k ∈ range N, ((1 / √2) ^ k : ℝ)) ≤ 4 := by
-  let r : ℝ := 1 / √2
-  have hr_nn : 0 ≤ r := by positivity
-  have hr_le : r ≤ 3 / 4 := by
-    have hsq : r ^ 2 ≤ (3 / 4 : ℝ) ^ 2 := by
-      dsimp [r]
-      rw [div_pow, Real.sq_sqrt zero_le_two]
-      norm_num
-    nlinarith
-  have htel : (1 - r) * ∑ k ∈ range N, r ^ k = 1 - r ^ N := by
-    rw [mul_comm, geom_sum_mul_neg]
-  have hprod : (1 / 4 : ℝ) * ∑ k ∈ range N, r ^ k ≤ 1 := by
-    calc (1 / 4 : ℝ) * ∑ k ∈ range N, r ^ k
-        ≤ (1 - r) * ∑ k ∈ range N, r ^ k :=
-          mul_le_mul_of_nonneg_right (by linarith) (sum_nonneg fun _ _ => pow_nonneg hr_nn _)
-      _ = 1 - r ^ N := htel
-      _ ≤ 1 := by linarith [pow_nonneg hr_nn N]
-  linarith
+  have hr0 : (0 : ℝ) ≤ 1 / √2 := by positivity
+  have hpos : (0 : ℝ) < √2 := Real.sqrt_pos.mpr zero_lt_two
+  have hr : (1 / √2 : ℝ) ≤ 3 / 4 := by
+    nlinarith [Real.sq_sqrt zero_le_two, div_mul_cancel₀ (1 : ℝ) hpos.ne']
+  have hS : 0 ≤ ∑ k ∈ range N, (1 / √2 : ℝ) ^ k := sum_nonneg fun _ _ => pow_nonneg hr0 _
+  nlinarith [geom_sum_mul_neg (1 / √2 : ℝ) N, pow_nonneg hr0 N]
 
 private theorem dyadic_scale_fourier_bound (f : (ι → Bool) → Bool) (k : ℕ) :
     (∑ T with 2 ^ k ≤ #T ∧ #T < 2 ^ (k + 1), fourierCoeff (fun x => signVal (f x)) T ^ 2) ≤
       8 * (1 / √2) ^ k * 𝔼 x, √(#{i | f x = true ∧ f (update x i (!x i)) = false} : ℝ) := by
   let h : (ι → Bool) → ℝ := fun x => signVal (f x)
-  let E : ℝ := 𝔼 x, √(#{i | f x = true ∧ f (update x i (!x i)) = false} : ℝ)
-  let p : ℝ := 1 / (4 * (2 : ℝ) ^ k)
+  let S (x : ι → Bool) : Finset ι := {i | f x = true ∧ f (update x i (!x i)) = false}
+  let p : ℝ := (1 / 4) * (1 / 2) ^ k
   have hp0 : 0 ≤ p := by positivity
   have hp1 : p ≤ 1 :=
-    div_le_one_of_le₀ (by linarith [one_le_pow₀ (a := (2 : ℝ)) one_le_two (n := k)]) (by positivity)
-  have hsqrt_p : √p = (1 / 2 : ℝ) * (1 / √2) ^ k := by
-    rw [← Real.sqrt_sq (by positivity : 0 ≤ (1 / 2 : ℝ) * (1 / √2) ^ k)]
-    congr 1
-    dsimp [p]
-    rw [mul_pow, div_pow, one_pow, ← pow_mul, mul_comm k 2, pow_mul, div_pow, one_pow,
-      Real.sq_sqrt zero_le_two, one_div, one_div, one_div, inv_pow, mul_inv]
-    ring
-  have hP_bound (P : ι → Bool) :
-      (∑ T with #{i ∈ T | P i = true} = 1, fourierCoeff h T ^ 2) ≤
-        2 * 𝔼 x, √(#{i ∈ {i | f x = true ∧ f (update x i (!x i)) = false} | P i = true} : ℝ) := by
-    let J : Finset ι := univ.filter fun i => P i = true
-    have hflt_eq (T : Finset ι) : T ∩ J = T.filter fun i => P i = true := by
-      ext i
-      simp [J]
-    simp_rw [← hflt_eq, ← expect_sum_fourierCoeff_singleton_sq_piecewise J h]
-    refine (expect_le_expect fun z _ =>
-      sum_fourierCoeff_singleton_sq_le_two_mul_expect_sqrt_oneSided
-        (fun x => f (J.piecewise x z))).trans_eq ?_
-    rw [← mul_expect]
-    congr 1
-    conv_rhs => rw [← Fintype.expect_expect_piecewise J, expect_comm]
-    refine expect_congr rfl fun z _ => expect_congr rfl fun x _ =>
-      congrArg (fun n : ℕ => √(n : ℝ)) (congrArg Finset.card ?_)
-    ext i
-    simp only [mem_inter, mem_filter, mem_univ, true_and]
-    by_cases hiJ : i ∈ J
-    · have hupd : J.piecewise (update x i (!x i)) z =
-          update (J.piecewise x z) i (!(J.piecewise x z i)) := by
-        ext j
-        by_cases hj : j ∈ J <;> by_cases hji : j = i <;>
-          simp [Finset.piecewise, hj, hji, hiJ]
-      simp [hiJ, hupd]
-    · have hupd : J.piecewise (update x i (!x i)) z = J.piecewise x z := by
-        ext j
-        by_cases hji : j = i
-        · subst hji
-          simp [Finset.piecewise, hiJ]
-        · simp [Finset.piecewise, hji]
-      simp [hiJ, hupd]
-  have hsum_P :
-      bernoulliAverage p (fun P => ∑ T with #{i ∈ T | P i = true} = 1, fourierCoeff h T ^ 2) ≤
-        2 * √p * E := by
-    calc bernoulliAverage p (fun P => ∑ T with #{i ∈ T | P i = true} = 1, fourierCoeff h T ^ 2)
-        ≤ bernoulliAverage p (fun P => 2 * 𝔼 x,
-            √(#{i ∈ {i | f x = true ∧ f (update x i (!x i)) = false} | P i = true} : ℝ)) :=
-          bernoulliAverage_mono hp0 hp1 hP_bound
-      _ = 2 * 𝔼 x, bernoulliAverage p (fun P =>
-            √(#{i ∈ {i | f x = true ∧ f (update x i (!x i)) = false} | P i = true} : ℝ)) := by
-          rw [bernoulliAverage_const_mul, bernoulliAverage_expect_comm]
-      _ ≤ 2 * 𝔼 x, √p * √(#{i | f x = true ∧ f (update x i (!x i)) = false} : ℝ) :=
-          mul_le_mul_of_nonneg_left
-            (expect_le_expect fun x _ => bernoulliAverage_sqrt_card_filter_le hp0 hp1 _)
-            zero_le_two
-      _ = 2 * √p * E := by rw [← mul_expect, mul_assoc]
-  have hlhs :
-      bernoulliAverage p (fun P => ∑ T with #{i ∈ T | P i = true} = 1, fourierCoeff h T ^ 2) =
-        ∑ T : Finset ι, ((#T : ℝ) * p * (1 - p) ^ (#T - 1)) * fourierCoeff h T ^ 2 := by
-    simp_rw [sum_filter, bernoulliAverage_sum]
-    refine sum_congr rfl fun T _ => ?_
-    rw [mul_comm, ← bernoulliAverage_card_inter_eq_one p T, ← bernoulliAverage_const_mul]
-    exact congrArg (bernoulliAverage p) (funext fun P => by split_ifs <;> ring)
-  rw [hlhs] at hsum_P
-  have hsub : (1 / 8 : ℝ) *
+    (mul_le_of_le_one_right (by norm_num) (pow_le_one₀ (by norm_num) (by norm_num))).trans
+      (by norm_num)
+  have hp1' : 0 ≤ 1 - p := sub_nonneg.mpr hp1
+  have hp_eq : 4 * (2 : ℝ) ^ k * p = 1 := by simp [p, mul_assoc, mul_left_comm]
+  have hsqrt_p : √p = (1 / 2 : ℝ) * (1 / √2) ^ k :=
+    (Real.sqrt_eq_iff_eq_sq hp0 (by positivity)).mpr <| by
+      rw [mul_pow, ← pow_mul, mul_comm k 2, pow_mul, div_pow, div_pow, one_pow,
+        Real.sq_sqrt zero_le_two]
+      norm_num [p]
+  have hcomb : (1 / 8 : ℝ) *
       (∑ T with 2 ^ k ≤ #T ∧ #T < 2 ^ (k + 1), fourierCoeff h T ^ 2) ≤
-      ∑ T : Finset ι, ((#T : ℝ) * p * (1 - p) ^ (#T - 1)) * fourierCoeff h T ^ 2 := by
-    rw [mul_sum]
-    refine (sum_le_sum fun T hT => mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)).trans
-      (sum_le_univ_sum_of_nonneg fun T =>
-        mul_nonneg (mul_nonneg (mul_nonneg (Nat.cast_nonneg _) hp0)
-          (pow_nonneg (by linarith) _)) (sq_nonneg _))
-    obtain ⟨hlo, hhi⟩ := (mem_filter.mp hT).2
-    have htp : (1 / 4 : ℝ) ≤ (#T : ℝ) * p :=
-      (by dsimp [p]; field_simp : (1 / 4 : ℝ) = (2 : ℝ) ^ k * p).trans_le
-        (mul_le_mul_of_nonneg_right (by exact_mod_cast hlo) hp0)
-    have hbern : (1 / 2 : ℝ) ≤ (1 - p) ^ (#T - 1) := by
-      have h1 : 1 - ((#T - 1 : ℕ) : ℝ) * p ≤ (1 - p) ^ (#T - 1) := by
-        simpa only [sub_eq_add_neg, mul_neg] using
-          one_add_mul_le_pow (a := -p) (by linarith) (#T - 1)
-      have hsub_le : ((#T - 1 : ℕ) : ℝ) ≤ 2 * (2 : ℝ) ^ k := by
-        exact_mod_cast (by rw [pow_succ'] at hhi; omega : #T - 1 ≤ 2 * 2 ^ k)
-      have hmp : ((#T - 1 : ℕ) : ℝ) * p ≤ 1 / 2 :=
-        (mul_le_mul_of_nonneg_right hsub_le hp0).trans_eq (by dsimp [p]; field_simp; norm_num)
-      linarith
-    nlinarith
-  have hcomb := hsub.trans hsum_P
+      2 * √p * 𝔼 x, √(#(S x) : ℝ) := calc
+    _ ≤ ∑ T : Finset ι, (#T : ℝ) * p * (1 - p) ^ (#T - 1) * fourierCoeff h T ^ 2 := by
+        rw [mul_sum]
+        refine (sum_le_sum fun T hT => mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)).trans
+          (sum_le_univ_sum_of_nonneg fun T => by positivity)
+        obtain ⟨hlo, hhi⟩ := (mem_filter.mp hT).2
+        have hlo' : (2 : ℝ) ^ k ≤ #T := by exact_mod_cast hlo
+        have hhi' : ((#T - 1 : ℕ) : ℝ) ≤ 2 * (2 : ℝ) ^ k := by
+          exact_mod_cast (Nat.sub_le #T 1).trans (hhi.le.trans_eq (pow_succ' 2 k))
+        have h1 := one_add_mul_le_pow (a := -p) (by linarith) (#T - 1)
+        rw [← sub_eq_add_neg] at h1
+        exact (by norm_num : (1 / 8 : ℝ) = (1 / 4) * (1 / 2)) ▸
+          mul_le_mul (by nlinarith : (1 / 4 : ℝ) ≤ #T * p)
+            (by nlinarith : (1 / 2 : ℝ) ≤ (1 - p) ^ (#T - 1)) (by norm_num) (by positivity)
+    _ = bernoulliAverage p (fun P => ∑ T with #{i ∈ T | P i = true} = 1, fourierCoeff h T ^ 2) := by
+        simp_rw [sum_filter, bernoulliAverage_sum, ← bernoulliAverage_card_inter_eq_one p,
+          mul_comm _ (fourierCoeff h _ ^ 2), ← bernoulliAverage_const_mul]
+        exact sum_congr rfl fun T _ =>
+          congrArg (bernoulliAverage p) (funext fun P => by split_ifs <;> ring)
+    _ ≤ bernoulliAverage p (fun P => 2 * 𝔼 x, √(#{i ∈ S x | P i = true} : ℝ)) := by
+        refine bernoulliAverage_mono hp0 hp1 fun P => ?_
+        let J : Finset ι := {i | P i = true}
+        have hflt (T : Finset ι) : {i ∈ T | P i = true} = T ∩ J := by
+          simp only [← filter_mem_eq_inter, J, mem_filter, mem_univ, true_and]
+        simp_rw [hflt, ← expect_sum_fourierCoeff_singleton_sq_piecewise J h]
+        refine (expect_le_expect fun z _ =>
+          sum_fourierCoeff_singleton_sq_le_two_mul_expect_sqrt_oneSided
+            (fun x => f (J.piecewise x z))).trans_eq ?_
+        rw [← mul_expect]
+        congr 1
+        conv_rhs => rw [← Fintype.expect_expect_piecewise J, expect_comm]
+        refine expect_congr rfl fun z _ => expect_congr rfl fun x _ =>
+          congrArg (fun n : ℕ => √(n : ℝ)) <| congrArg Finset.card <| Finset.ext fun i => ?_
+        have hupd : J.piecewise (update x i (!x i)) z =
+            if P i = true then update (J.piecewise x z) i (!(J.piecewise x z i))
+            else J.piecewise x z := funext fun j => by
+          by_cases hji : j = i <;> cases hP : P i <;> simp [Finset.piecewise, J, hji, hP]
+        cases hP : P i <;> simp [S, J, hP, hupd]
+    _ ≤ 2 * √p * 𝔼 x, √(#(S x) : ℝ) := by
+        rw [bernoulliAverage_const_mul, bernoulliAverage_expect_comm, mul_assoc]
+        exact mul_le_mul_of_nonneg_left
+          ((expect_le_expect fun x _ => bernoulliAverage_sqrt_card_filter_le hp0 hp1 (S x)).trans_eq
+            (mul_expect ..).symm) zero_le_two
   rw [hsqrt_p] at hcomb
   linarith
 
@@ -355,32 +246,22 @@ theorem expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided
   have hcov : (𝔼 x, (h x - 𝔼 y, h y) ^ 2) ≤
       ∑ k ∈ range (Fintype.card ι + 1),
         ∑ T with 2 ^ k ≤ #T ∧ #T < 2 ^ (k + 1), fourierCoeff h T ^ 2 := by
-    rw [expect_sub_expect_sq_eq_sum_fourierCoeff_sq, ← sum_biUnion]
-    · refine sum_le_sum_of_subset_of_nonneg (fun T hT => ?_) fun _ _ _ => sq_nonneg _
-      have h1 : 1 ≤ #T := card_pos.mpr (ne_empty_iff_nonempty.mp (mem_filter.mp hT).2)
-      obtain ⟨k, hk, hlo, hhi⟩ := exists_dyadic_scale h1 T.card_le_univ
-      exact mem_biUnion.mpr ⟨k, hk, mem_filter.mpr ⟨mem_univ T, hlo, hhi⟩⟩
-    · intro k₁ _ k₂ _ hne
-      dsimp only [onFun]
-      rw [disjoint_left]
-      intro T h1 h2
-      obtain ⟨hlo1, hhi1⟩ := (mem_filter.mp h1).2
-      obtain ⟨hlo2, hhi2⟩ := (mem_filter.mp h2).2
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have hle : 2 ^ (k₁ + 1) ≤ 2 ^ k₂ := Nat.pow_le_pow_right (by norm_num) hlt
-        omega
-      · have hle : 2 ^ (k₂ + 1) ≤ 2 ^ k₁ := Nat.pow_le_pow_right (by norm_num) hgt
-        omega
+    rw [expect_sub_expect_sq_eq_sum_fourierCoeff_sq,
+      ← sum_fiberwise_of_maps_to (g := fun T : Finset ι => Nat.log 2 #T)
+        (t := range (Fintype.card ι + 1)) fun T _ =>
+          mem_range.mpr (Nat.lt_succ_of_le ((Nat.log_le_self 2 #T).trans T.card_le_univ))]
+    refine sum_le_sum fun k _ => sum_le_sum_of_subset_of_nonneg (fun T hT => ?_)
+      fun _ _ _ => sq_nonneg _
+    simp only [mem_filter, mem_univ, true_and] at hT ⊢
+    exact ⟨hT.2 ▸ Nat.pow_log_le_self 2 (card_ne_zero.mpr (ne_empty_iff_nonempty.mp hT.1)),
+      hT.2 ▸ Nat.lt_pow_succ_log_self one_lt_two #T⟩
   calc 𝔼 x, (h x - 𝔼 y, h y) ^ 2
-      ≤ ∑ k ∈ range (Fintype.card ι + 1),
-          ∑ T with 2 ^ k ≤ #T ∧ #T < 2 ^ (k + 1), fourierCoeff h T ^ 2 := hcov
-    _ ≤ ∑ k ∈ range (Fintype.card ι + 1), 8 * (1 / √2) ^ k * E :=
-        sum_le_sum fun k _ => dyadic_scale_fourier_bound f k
+      ≤ ∑ k ∈ range (Fintype.card ι + 1), 8 * (1 / √2) ^ k * E :=
+        hcov.trans (sum_le_sum fun k _ => dyadic_scale_fourier_bound f k)
     _ = 8 * (∑ k ∈ range (Fintype.card ι + 1), (1 / √2) ^ k) * E := by
         simp_rw [mul_assoc, ← mul_sum, ← sum_mul]
-    _ ≤ 8 * 4 * E :=
-        mul_le_mul_of_nonneg_right
-          (mul_le_mul_of_nonneg_left (sum_inv_sqrt_two_pow_le_four _) (by norm_num)) hE_nn
+    _ ≤ 8 * 4 * E := mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left (sum_inv_sqrt_two_pow_le_four _) (by norm_num)) hE_nn
     _ = 32 * E := by ring
 
 /-- Concrete evaluated non-triviality check for
@@ -392,45 +273,20 @@ private example :
       (𝔼 x, √(#{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} : ℝ)) = √2 / 4 ∧
       (0 : ℝ) < 3 / 4 ∧ (3 / 4 : ℝ) ≤ 32 * (√2 / 4) := by
   intro f
-  have hcard : (Fintype.card (Fin 2 → Bool) : ℝ) = 4 := by norm_num
-  have ht : #{x : Fin 2 → Bool | x 0 = true ∧ x 1 = true} = 1 := by decide
-  have hf : #{x : Fin 2 → Bool | ¬(x 0 = true ∧ x 1 = true)} = 3 := by decide
   have hmean : (𝔼 x : Fin 2 → Bool, signVal (f x)) = 1 / 2 := by
-    rw [Fintype.expect_eq_sum_div_card]
-    have hpt (x : Fin 2 → Bool) :
-        signVal (f x) = if x 0 = true ∧ x 1 = true then (-1 : ℝ) else 1 := by
-      cases h0 : x 0 <;> cases h1 : x 1 <;> simp [f, h0, h1, signVal]
-    simp_rw [hpt]
-    rw [hcard, sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, ht, hf]
-    norm_num
+    simp only [Fin.expect_univ_cons_bool, Fintype.expect_unique]
+    norm_num [f, signVal]
   have hvar : (𝔼 x, (signVal (f x) - 𝔼 y, signVal (f y)) ^ 2) = 3 / 4 := by
-    rw [hmean, Fintype.expect_eq_sum_div_card]
-    have hpt (x : Fin 2 → Bool) :
-        (signVal (f x) - 1 / 2) ^ 2 = if x 0 = true ∧ x 1 = true then (9 / 4 : ℝ) else 1 / 4 := by
-      cases h0 : x 0 <;> cases h1 : x 1 <;> simp [f, h0, h1, signVal] <;> norm_num
-    simp_rw [hpt]
-    rw [hcard, sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, ht, hf]
-    norm_num
+    rw [hmean]
+    simp only [Fin.expect_univ_cons_bool, Fintype.expect_unique]
+    norm_num [f, signVal]
   have hsens :
       (𝔼 x, √(#{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} : ℝ)) = √2 / 4 := by
-    rw [Fintype.expect_eq_sum_div_card]
-    have hpt (x : Fin 2 → Bool) :
-        √(#{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} : ℝ) =
-          if x 0 = true ∧ x 1 = true then √2 else 0 := by
-      cases h0 : x 0 <;> cases h1 : x 1
-      · simp [f, h0, h1]
-      · simp [f, h0, h1]
-      · simp [f, h0, h1]
-      · have hall : ∀ i : Fin 2, f x = true ∧ f (update x i (!x i)) = false := fun i => by
-          match i with
-          | ⟨0, _⟩ => simp [f, h0, h1]
-          | ⟨1, _⟩ => simp [f, h0, h1]
-        have h2 : #{i : Fin 2 | f x = true ∧ f (update x i (!x i)) = false} = 2 := by
-          simp [hall, f, h0, h1]
-        simp only [h2, and_self, ite_true, Nat.cast_ofNat]
-    simp_rw [hpt]
-    rw [hcard, sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, ht]
+    simp only [Fin.expect_univ_cons_bool, Fintype.expect_unique, Finset.card_filter,
+      Fin.sum_univ_two, f, Fin.cons_zero, Fin.cons_one, update_self,
+      update_of_ne (by decide : (0 : Fin 2) ≠ 1), update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
     norm_num
+    ring
   have hbound := expect_sub_expect_sq_signVal_le_thirty_two_mul_expect_sqrt_oneSided f
   rw [hvar, hsens] at hbound
   exact ⟨hvar, hsens, by norm_num, hbound⟩

@@ -19,9 +19,6 @@ import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import Mathlib.Algebra.CharP.Two
-import Mathlib.Algebra.Module.Equiv.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Exponential correlation bounds for polynomials over characteristic-`2` fields
@@ -95,24 +92,20 @@ variable {R : Type*} [CommRing R] {n : ℕ}
 /-- **Interpolation on a Hamming ball**: every function agrees on the strings of weight at most `D`
 with a function of degree at most `D`. -/
 theorem exists_mem_lowDegree_forall_weight_le_eq (D : ℕ) (f : BitString n → R) :
-    ∃ q ∈ lowDegree R (Fin n) D, ∀ x, weight x ≤ D → q x = f x := by
-  have hf := mem_lowDegree_self f
-  induction hf using Submodule.span_induction with
-  | mem g hg =>
-    obtain ⟨S, -, rfl⟩ := hg
-    by_cases hS : #S ≤ D
-    · exact ⟨monomial R S, monomial_mem_lowDegree hS, fun _ _ => rfl⟩
-    · refine ⟨0, zero_mem _, fun x hx => ?_⟩
-      rw [Pi.zero_apply, monomial_apply, ite_eq_right fun h => hS ?_]
-      exact (card_le_card fun i hi => by simpa using h i hi).trans hx
-  | zero => exact ⟨0, zero_mem _, fun _ _ => rfl⟩
-  | add f g _ _ hf hg =>
-    obtain ⟨p, hp, hpx⟩ := hf
-    obtain ⟨q, hq, hqx⟩ := hg
-    exact ⟨p + q, add_mem hp hq, fun x hx => by simp [hpx x hx, hqx x hx]⟩
-  | smul c f _ hf =>
-    obtain ⟨p, hp, hpx⟩ := hf
-    exact ⟨c • p, Submodule.smul_mem _ c hp, fun x hx => by simp [hpx x hx]⟩
+    ∃ q ∈ lowDegree R (Fin n) D, ∀ x, weight x ≤ D → q x = f x :=
+  Submodule.span_induction (s := monomial R '' {S | #S ≤ Fintype.card (Fin n)})
+    (p := fun f _ => ∃ q ∈ lowDegree R (Fin n) D, ∀ x, weight x ≤ D → q x = f x)
+    (fun _ ⟨S, _, hS⟩ => hS ▸ if h : #S ≤ D then
+      ⟨monomial R S, monomial_mem_lowDegree h, fun _ _ => rfl⟩
+    else ⟨0, zero_mem _, fun x hx => by
+      rw [Pi.zero_apply, monomial_apply, ite_eq_right fun h' =>
+        h ((card_le_card fun i hi => by simpa using h' i hi).trans hx)]⟩)
+    ⟨0, zero_mem _, fun _ _ => rfl⟩
+    (fun _ _ _ _ ⟨p, hp, hpx⟩ ⟨q, hq, hqx⟩ =>
+      ⟨p + q, add_mem hp hq, fun x hx => by simp [hpx x hx, hqx x hx]⟩)
+    (fun c _ _ ⟨p, hp, hpx⟩ =>
+      ⟨c • p, Submodule.smul_mem _ c hp, fun x hx => by simp [hpx x hx]⟩)
+    (mem_lowDegree_self f)
 
 /-- **The majority decomposition**: every function on `2 m + 1` bits is `q + Maj · r`, with the
 majority read as `0` or `1` in `R` and `q` and `r` of degree at most `m`. The function `q`
@@ -128,9 +121,10 @@ theorem exists_eq_add_majority_mul {m : ℕ} (f : BitString (2 * m + 1) → R) :
   by_cases hx : weight x ≤ m
   · simp [Bool.eq_false_iff.2 ((majority_eq_true_iff (n := 2 * m + 1) (x := x)).not.2 (by omega)),
       hqf x hx]
-  · have hnot : weight (fun i => !x i) ≤ m := by rw [weight_not, Fintype.card_fin]; omega
+  · have hnot := weight_not x
+    simp only [Fintype.card_fin] at hnot
     simp only [(majority_eq_true_iff (n := 2 * m + 1) (x := x)).2 (by omega), bitVal_true, one_mul,
-      hrf _ hnot, Bool.not_not]
+      hrf (fun i => !x i) (by omega), Bool.not_not]
     ring
 
 end Interpolation
@@ -156,20 +150,17 @@ private def flipFirst (g : α → Prop) [DecidablePred g] (a : Fin k → α × B
 
 variable {g : α → Prop} [DecidablePred g]
 
-private theorem flipFirst_apply (a : Fin k → α × Bool) (i : Fin k) :
-    flipFirst g a i = if g (a i).1 ∧ ∀ j < i, ¬g (a j).1 then ((a i).1, !(a i).2) else a i :=
-  rfl
-
 private theorem fst_flipFirst (a : Fin k → α × Bool) (i : Fin k) :
     (flipFirst g a i).1 = (a i).1 := by
-  rw [flipFirst_apply]
+  unfold flipFirst
   split_ifs <;> rfl
 
-private theorem flipFirst_flipFirst (a : Fin k → α × Bool) : flipFirst g (flipFirst g a) = a := by
-  funext i
-  simp only [flipFirst_apply (flipFirst g a), fst_flipFirst]
-  rw [flipFirst_apply]
-  split_ifs <;> simp
+private theorem flipFirst_flipFirst (a : Fin k → α × Bool) : flipFirst g (flipFirst g a) = a :=
+  funext fun i => by
+    nth_rw 1 [flipFirst]
+    simp only [fst_flipFirst]
+    unfold flipFirst
+    split_ifs <;> simp
 
 /-- At most one coordinate is the first to satisfy `p`. -/
 private theorem eq_of_forall_lt_not {p : Fin k → Prop} {i j : Fin k} (hi : p i)
@@ -190,14 +181,13 @@ private theorem ite_firstFlagUnset_add_flipFirst (a : Fin k → α × Bool) :
       1 + if ∀ i, ¬g (a i).1 then 1 else 0 := by
   by_cases h : ∃ i, g (a i).1
   · have hi := Fin.find_spec h
-    have hmi : ∀ j < Fin.find _ h, ¬g (a j).1 := fun j hj => Fin.find_min h hj
+    have hmi : ∀ j < Fin.find _ h, ¬g (a j).1 := fun _ => Fin.find_min h
     have e₁ := firstFlagUnset_iff hi hmi
     have e₂ := firstFlagUnset_iff ((fst_flipFirst (g := g) a _).symm ▸ hi)
       fun j hj => (fst_flipFirst (g := g) a j).symm ▸ hmi j hj
-    rw [flipFirst_apply, ite_eq_left ⟨hi, hmi⟩] at e₂
+    rw [flipFirst, ite_eq_left ⟨hi, hmi⟩] at e₂
     cases hb : (a (Fin.find _ h)).2 <;> simp_all
-  · push Not at h
-    simp [FirstFlagUnset, fst_flipFirst, h]
+  · simp [FirstFlagUnset, fst_flipFirst, not_exists.1 h]
 
 /-- Flipping the flag of the first coordinate whose first component satisfies `g` pairs the tuples
 in which that flag is unset with the others, except for the tuples without such a coordinate. -/
@@ -209,8 +199,8 @@ theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
     simp only [P, Fintype.mem_piFinset, mem_product, mem_univ, and_true, fst_flipFirst]
   have hflip : #{a ∈ P | FirstFlagUnset g (flipFirst g a)} = #{a ∈ P | FirstFlagUnset g a} :=
     card_nbij' (flipFirst g) (flipFirst g)
-      (fun a ha => by simpa only [coe_filter, Set.mem_ofPred_eq, hP] using ha)
-      (fun a ha => by simpa only [coe_filter, Set.mem_ofPred_eq, hP, flipFirst_flipFirst] using ha)
+      (fun a ha => by simpa [hP] using ha)
+      (fun a ha => by simpa [hP, flipFirst_flipFirst] using ha)
       (fun a _ => flipFirst_flipFirst a) (fun a _ => flipFirst_flipFirst a)
   have hsum := sum_congr (s₁ := P) rfl fun a _ => ite_firstFlagUnset_add_flipFirst (g := g) a
   simp only [sum_add_distrib, ← card_filter, hflip, sum_const, smul_eq_mul, mul_one] at hsum
@@ -218,9 +208,8 @@ theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
       Fintype.piFinset fun _ : Fin k => {A ∈ S | ¬g A} ×ˢ (univ : Finset Bool) := by
     ext a
     simp only [P, mem_filter, Fintype.mem_piFinset, mem_product, mem_univ, and_true, ← forall_and]
-  rw [two_mul, hsum, hnone, Fintype.card_piFinset, Fintype.card_piFinset, prod_const, prod_const,
-    card_univ, Fintype.card_fin, card_product, card_product, card_univ, Fintype.card_bool,
-    mul_comm #S, mul_comm #{A ∈ S | ¬g A}]
+  rw [two_mul, hsum, hnone]
+  simp [P, Fintype.card_piFinset, mul_comm]
 
 end Counting
 
@@ -273,13 +262,8 @@ private def genSpan (F : Type*) [Field F] (k m r : ℕ) :
   Submodule.span F (gen '' {a | (∀ i, #(a i).1 ≤ m) ∧ genWeight m a ≤ r})
 
 private theorem majVal_mul_atom (c : Finset (Fin (2 * m + 1)) × Bool) :
-    (majVal : BitString (2 * m + 1) → F) * atom c = atom (c.1, true) := by
-  have h : (majVal : BitString (2 * m + 1) → F) * majVal = majVal := by
-    funext y
-    simp only [Pi.mul_apply, majVal]
-    cases majority (2 * m + 1) y <;> simp
-  obtain ⟨A, b⟩ := c
-  cases b <;> simp [atom, ← mul_assoc, h]
+    (majVal : BitString (2 * m + 1) → F) * atom c = atom (c.1, true) := funext fun y => by
+  cases h : c.2 <;> cases hm : majority (2 * m + 1) y <;> simp [atom, majVal, h, hm]
 
 private theorem atom_false (A : Finset (Fin (2 * m + 1))) :
     (atom (A, false) : BitString (2 * m + 1) → F) = monomial F A := by
@@ -289,18 +273,13 @@ private theorem atomSpan_mono {w w' : ℕ} (h : w ≤ w') : atomSpan F m w ≤ a
   Submodule.span_mono (Set.image_mono fun _ hc => ⟨hc.1, hc.2.trans h⟩)
 
 /-- The atoms span all functions on a block. -/
-private theorem atomSpan_eq_top : atomSpan F m (m + 1) = ⊤ := by
-  refine eq_top_iff.2 fun f _ => ?_
+private theorem atomSpan_eq_top : atomSpan F m (m + 1) = ⊤ := eq_top_iff.2 fun f _ => by
   obtain ⟨q, hq, r, hr, hf⟩ := exists_eq_add_majority_mul (R := F) f
-  have hlow : lowDegree F (Fin (2 * m + 1)) m ≤ atomSpan F m (m + 1) :=
+  have hspan (b : Bool) : lowDegree F (Fin (2 * m + 1)) m ≤
+      (atomSpan F m (m + 1)).comap (LinearMap.mulLeft F (if b then majVal else 1)) :=
     Submodule.span_le.2 fun ⦃_⦄ ⟨A, hA, hAx⟩ => hAx ▸ Submodule.subset_span
-      ⟨(A, false), ⟨hA, by simpa [atomWeight] using Nat.le_succ_of_le hA⟩, atom_false A⟩
-  have hmaj : lowDegree F (Fin (2 * m + 1)) m ≤
-      (atomSpan F m (m + 1)).comap (LinearMap.mulLeft F (majVal : BitString (2 * m + 1) → F)) :=
-    Submodule.span_le.2 fun ⦃_⦄ ⟨A, hA, hAx⟩ => hAx ▸ Submodule.subset_span
-      ⟨(A, true), ⟨hA, by simp [atomWeight]⟩,
-        (majVal_mul_atom (A, false)).symm.trans (congrArg (majVal * ·) (atom_false A))⟩
-  exact funext hf ▸ add_mem (hlow hq) (hmaj hr)
+      ⟨(A, b), ⟨hA, by cases b <;> simp [atomWeight, Nat.le_succ_of_le hA]⟩, rfl⟩
+  exact funext hf ▸ add_mem (by simpa using hspan false hq) (hspan true hr)
 
 /-- Multiplying an atom by a variable of its block raises its weight by at most one. -/
 private theorem bitVal_mul_atom_mem {c : Finset (Fin (2 * m + 1)) × Bool} (hc : #c.1 ≤ m)
@@ -337,8 +316,8 @@ private theorem genWeight_eq (a : Fin k → Finset (Fin (2 * m + 1)) × Bool) (i
 private theorem gen_update_true (a : Fin k → Finset (Fin (2 * m + 1)) × Bool) (i : Fin k)
     (x : BitString (k * (2 * m + 1))) :
     (gen (Function.update a i ((a i).1, true)) x : F) = majVal (block x i) * gen a x := by
-  conv_rhs => rw [← Function.update_eq_self i a, gen_update]
-  rw [gen_update, ← mul_assoc, ← majVal_mul_atom]; rfl
+  rw [gen_update, ← majVal_mul_atom, Pi.mul_apply, mul_assoc, ← gen_update,
+    Function.update_eq_self]
 
 private theorem genSpan_mono {r s : ℕ} (h : r ≤ s) : genSpan F k m r ≤ genSpan F k m s :=
   Submodule.span_mono (Set.image_mono fun _ ha => ⟨ha.1, ha.2.trans h⟩)
@@ -351,24 +330,20 @@ private theorem comp_block_mul_mem_genSpan {a : Fin k → Finset (Fin (2 * m + 1
       genSpan F k m (w + ∑ j ∈ univ.erase i, atomWeight m (a j)) := by
   let L := LinearMap.mulRight F (fun x => ∏ j ∈ univ.erase i, atom (a j) (block x j)) ∘ₗ
     LinearMap.funLeft F F fun x : BitString (k * (2 * m + 1)) => block x i
-  suffices h : atomSpan F m w ≤ (genSpan F k m (w + ∑ j ∈ univ.erase i, atomWeight m (a j))).comap L
-    from h hf
-  refine Submodule.span_le.2 ?_
+  refine (Submodule.span_le.2 ?_ : atomSpan F m w ≤ (genSpan F k m _).comap L) hf
   rintro _ ⟨c, ⟨hc, hcw⟩, rfl⟩
-  refine Submodule.subset_span ⟨Function.update a i c, ⟨fun j => ?_, ?_⟩,
+  exact Submodule.subset_span ⟨Function.update a i c,
+    ⟨fun j => by by_cases hj : j = i <;> simp [hj, ha, hc],
+      genWeight_update a i c ▸ Nat.add_le_add_right hcw _⟩,
     funext fun x => by simp [L, gen_update]⟩
-  · by_cases hj : j = i <;> simp [hj, ha, hc]
-  · rw [genWeight_update]; omega
 
 /-- Multiplying by a variable raises the weight by at most one. -/
 private theorem bitVal_mul_mem_genSpan (v : Fin (k * (2 * m + 1))) {r : ℕ}
     {f : BitString (k * (2 * m + 1)) → F} (hf : f ∈ genSpan F k m r) :
     (fun x => bitVal F (x v)) * f ∈ genSpan F k m (r + 1) := by
-  suffices h : genSpan F k m r ≤
-      (genSpan F k m (r + 1)).comap (LinearMap.mulLeft F fun x => bitVal F (x v))
-    from h hf
   obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective v
-  refine Submodule.span_le.2 ?_
+  refine (Submodule.span_le.2 ?_ :
+    genSpan F k m r ≤ (genSpan F k m (r + 1)).comap (LinearMap.mulLeft F _)) hf
   rintro _ ⟨a, ⟨ha, har⟩, rfl⟩
   have hmem := comp_block_mul_mem_genSpan ha i (bitVal_mul_atom_mem (F := F) (ha i) j)
   rw [add_right_comm, ← genWeight_eq] at hmem
@@ -391,12 +366,11 @@ private theorem monomial_mul_mem_genSpan (S : Finset (Fin (k * (2 * m + 1)))) {r
 weight by at most `d` [Chattopadhyay et al., Lemma 2.2][CHLLTV2026]. -/
 private theorem mul_mem_genSpan {d r : ℕ} {P f : BitString (k * (2 * m + 1)) → F}
     (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d) (hf : f ∈ genSpan F k m r) :
-    P * f ∈ genSpan F k m (r + d) := by
-  suffices h : lowDegree F (Fin (k * (2 * m + 1))) d ≤
-      (genSpan F k m (r + d)).comap (LinearMap.mulRight F f) from h hP
-  refine Submodule.span_le.2 ?_
-  rintro _ ⟨S, hS, rfl⟩
-  exact genSpan_mono (Nat.add_le_add_left hS r) (monomial_mul_mem_genSpan S hf)
+    P * f ∈ genSpan F k m (r + d) :=
+  (Submodule.span_le.2 fun _ ⟨S, hS, hSe⟩ => hSe ▸
+    genSpan_mono (Nat.add_le_add_left hS r) (monomial_mul_mem_genSpan S hf) :
+      lowDegree F (Fin (k * (2 * m + 1))) d ≤
+        (genSpan F k m (r + d)).comap (LinearMap.mulRight F f)) hP
 
 /-- The products span all functions. -/
 private theorem mem_genSpan (f : BitString (k * (2 * m + 1)) → F) :
@@ -431,13 +405,10 @@ private theorem gen_update_update_mem_span_firstFlagUnset {d : ℕ}
       Submodule.span F (gen '' {b | (∀ t, #(b t).1 ≤ m) ∧
         FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) b}) := by
   intro a'
-  have hupd (f : Fin k → Finset (Fin (2 * m + 1)) × Bool) (idx : Fin k) (b : Bool) (t : Fin k) :
-      (Function.update f idx ((f idx).1, b) t).1 = (f t).1 := by
-    rcases eq_or_ne t idx with rfl | ht <;> simp [Function.update_of_ne, *]
-  have hfst' (t : Fin k) : (Function.update a' j ((a' j).1, true) t).1 = (a t).1 :=
-    (hupd a' j true t).trans (hupd a i false t)
-  refine Submodule.subset_span ⟨_, ⟨fun t => hfst' t ▸ ha t, fun t ht hmt => ?_⟩, rfl⟩
-  simp only [hfst'] at ht hmt
+  have hfst (t : Fin k) : (Function.update a' j ((a' j).1, true) t).1 = (a t).1 := by
+    rcases eq_or_ne t j with rfl | htj <;> rcases eq_or_ne t i with rfl | hti <;> simp [a', *]
+  refine Submodule.subset_span ⟨_, ⟨fun t => hfst t ▸ ha t, fun t ht hmt => ?_⟩, rfl⟩
+  simp only [hfst] at ht hmt
   rw [← eq_of_forall_lt_not hi hmi ht hmt, Function.update_of_ne hj.symm]
   simp [a']
 
@@ -452,9 +423,7 @@ private theorem mul_gen_update_false_add_sum_erase_eq [CharP F 2]
         ∑ j ∈ univ.erase i, gen (F := F) (Function.update a' j ((a' j).1, true))) x =
       gen (F := F) a x := by
   intro a'
-  have ha_eq : Function.update a' i ((a' i).1, true) = a := by
-    simp [a', ← hb]
-  rw [← ha_eq]
+  rw [← show Function.update a' i ((a' i).1, true) = a by simp [a', ← hb]]
   simp only [Pi.add_apply, Pi.mul_apply, Finset.sum_apply, gen_update_true]
   rw [← sum_mul, ← add_mul, hx, ← add_sum_erase univ (fun j => majVal (block x j))
     (mem_univ i), add_assoc, CharTwo.add_self_eq_zero, add_zero]
@@ -470,43 +439,30 @@ private theorem exists_mem_span_firstFlagUnset_eq [CharP F 2] {d : ℕ}
     ∃ g ∈ Submodule.span F ((gen (F := F)) '' {a | (∀ i, #(a i).1 ≤ m) ∧
         FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) a}),
       ∀ x ∈ E, g x = f x := by
-  set V := Submodule.span F ((gen (F := F)) '' {a | (∀ i, #(a i).1 ≤ m) ∧
-    FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) a})
-  let U := agreeSubmodule E V
-  have hgen (n : ℕ) : genSpan F k m n ≤ U := by
-    induction n with
-    | zero =>
+  let U := agreeSubmodule E (Submodule.span F ((gen (F := F)) '' {a | (∀ i, #(a i).1 ≤ m) ∧
+    FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) a}))
+  have hgen (w : ℕ) : genSpan F k m w ≤ U := by
+    induction w using Nat.strong_induction_on with
+    | ind w ih =>
       refine Submodule.span_le.2 ?_
-      rintro _ ⟨a, ⟨ha, h0⟩, rfl⟩
-      refine ⟨gen a, Submodule.subset_span ⟨a, ⟨ha, fun i _ _ => ?_⟩, rfl⟩, fun _ _ => rfl⟩
-      by_contra hb
-      simpa [atomWeight, Bool.eq_true_of_not_eq_false hb] using
-        (genWeight_eq a i).symm.trans_le h0
-    | succ n ih =>
-      refine Submodule.span_le.2 ?_
-      rintro _ ⟨a, ⟨ha, hn⟩, rfl⟩
+      rintro _ ⟨a, ⟨ha, hw⟩, rfl⟩
       by_cases hall : FirstFlagUnset (fun A : Finset (Fin (2 * m + 1)) => #A + d ≤ m) a
       · exact ⟨gen a, Submodule.subset_span ⟨a, ⟨ha, hall⟩, rfl⟩, fun _ _ => rfl⟩
-      -- the first block with room for `d` more bits carries its majority
       simp only [FirstFlagUnset, not_forall, Bool.not_eq_false] at hall
       obtain ⟨i, hi, hmi, hb⟩ := hall
-      set a' := Function.update a i ((a i).1, false) with ha'_def
+      let a' := Function.update a i ((a i).1, false)
       have ha' (j : Fin k) : #(a' j).1 ≤ m := by
-        rcases eq_or_ne j i with rfl | hj <;> simp [a', Function.update_of_ne, ha j, *]
-      -- without the majority of block `i`, and times `P`, the product has weight ≤ n
-      have hw : genWeight m a' + d ≤ n := by
-        rw [ha'_def, genWeight_update]
+        rcases eq_or_ne j i with rfl | hj <;> simp [a', ha j, *]
+      have hlt : genWeight m a' + d < w := by
         have := genWeight_eq a i
+        rw [genWeight_update]
         simp only [atomWeight, hb, ↓reduceIte, Bool.false_eq_true] at this ⊢
         omega
-      have hlow : P * gen a' ∈ U :=
-        ih (genSpan_mono hw (mul_mem_genSpan hP (Submodule.subset_span ⟨a', ⟨ha', le_rfl⟩, rfl⟩)))
-      -- with the majority of another block instead, the product is allowed
-      have hrest : ∀ j ∈ univ.erase i, gen (Function.update a' j ((a' j).1, true)) ∈ U :=
-        fun j hj =>
+      obtain ⟨g, hg, hgx⟩ := add_mem
+        (ih _ hlt (mul_mem_genSpan hP (Submodule.subset_span ⟨a', ⟨ha', le_rfl⟩, rfl⟩)))
+        (Submodule.sum_mem U fun j hj =>
           ⟨_, gen_update_update_mem_span_firstFlagUnset ha hi hmi (ne_of_mem_erase hj),
-            fun _ _ => rfl⟩
-      obtain ⟨g, hg, hgx⟩ := add_mem hlow (Submodule.sum_mem U hrest)
+            fun _ _ => rfl⟩)
       exact ⟨g, hg, fun x hx =>
         (hgx x hx).trans (mul_gen_update_false_add_sum_erase_eq (hE x hx) hb)⟩
   exact hgen (k * (2 * m + 1)) (mem_genSpan f)
@@ -526,15 +482,14 @@ theorem two_mul_card_filter_firstFlagUnset_small_le (k m : ℕ)
       2 ^ (k * (2 * m + 1)) + (2 * #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ ¬p A}) ^ k := by
   set S : Finset (Finset (Fin (2 * m + 1))) := {A | #A ≤ m}
   have hS : 2 * #S ≤ 2 ^ (2 * m + 1) := by
-    convert two_mul_card_small_le (2 * m + 1) using 3
-    ext A
-    simp only [S, mem_filter, mem_univ, true_and]
-    omega
+    simpa [S, show ∀ n : ℕ, 2 * n ≤ 2 * m + 1 ↔ n ≤ m by omega] using
+      two_mul_card_small_le (2 * m + 1)
   calc
-    2 * #{a ∈ Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool) | FirstFlagUnset p a}
-      = (2 * #S) ^ k + (2 * #{A ∈ S | ¬p A}) ^ k := two_mul_card_filter_firstFlagUnset S k
+    _ = (2 * #S) ^ k + (2 * #{A ∈ S | ¬p A}) ^ k := two_mul_card_filter_firstFlagUnset S k
     _ ≤ (2 ^ (2 * m + 1)) ^ k + (2 * #{A ∈ S | ¬p A}) ^ k := by gcongr
-    _ = _ := by rw [← pow_mul, Nat.mul_comm (2 * m + 1)]; simp only [S, filter_filter]
+    _ = _ := by
+      rw [← pow_mul, Nat.mul_comm (2 * m + 1)]
+      simp only [S, filter_filter]
 
 /-- **A function of low degree agrees with the exclusive or of majorities on few inputs**: if `P`
 has degree at most `d` over any field `F` of characteristic `2` on `k` blocks of `2 m + 1` bits,
@@ -554,7 +509,7 @@ theorem two_mul_card_agree_xorMajority_le {F : Type*} [Field F] [DecidableEq F] 
   have hE : #E ≤ #T :=
       LinearAlgebra.card_le_of_forall_exists_mem_span_eq E T (gen (F := F)) fun f => by
     obtain ⟨g, hg, hgx⟩ := exists_mem_span_firstFlagUnset_eq hP (E := E)
-      (fun x hx => by rw [← bitVal_xorMajority]; exact (mem_filter.1 hx).2) f
+      (fun x hx => (mem_filter.1 hx).2.trans (bitVal_xorMajority x)) f
     refine ⟨g, ?_, hgx⟩
     convert hg using 3
     ext a
@@ -571,16 +526,15 @@ theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : BooleanFun
     (h₂ : 2 * (#{x | (!p x) = f x} : ℝ) ≤ 2 ^ n + B) :
     |𝔼 x, signVal (f x) * signVal (p x)| ≤ B / 2 ^ n := by
   have hnot (x : BitString n) : (!p x) = f x ↔ ¬p x = f x := by cases f x <;> cases p x <;> decide
-  have hd : #{x | (!p x) = f x} = hammingDist f p := by
-    simp only [hammingDist, hnot, ne_comm]
+  have hd : hammingDist f p = #{x | (!p x) = f x} := by simp only [hammingDist, hnot, ne_comm]
   have hsum : (#{x | p x = f x} : ℝ) + #{x | (!p x) = f x} = 2 ^ n := by
     simp only [hnot, ← Nat.cast_add, card_filter_add_card_filter_not, card_univ,
       BitString.card, Nat.cast_pow, Nat.cast_ofNat]
   have hpos : (0 : ℝ) < 2 ^ n := by positivity
-  have key : 1 - 2 * (hammingDist f p : ℝ) / 2 ^ n =
-      (2 ^ n - 2 * #{x | (!p x) = f x}) / 2 ^ n := by rw [← hd]; field_simp
-  rw [expect_signVal_mul_signVal, Fintype.card_fin, key, abs_div, abs_of_pos hpos,
-    div_le_div_iff_of_pos_right hpos, abs_le]
+  rw [expect_signVal_mul_signVal, Fintype.card_fin, hd,
+    show 1 - 2 * (#{x | (!p x) = f x} : ℝ) / 2 ^ n =
+      (2 ^ n - 2 * #{x | (!p x) = f x}) / 2 ^ n by field_simp,
+    abs_div, abs_of_pos hpos, div_le_div_iff_of_pos_right hpos, abs_le]
   exact ⟨by linarith, by linarith⟩
 
 /-- **The correlation bound by the middle band**: for a Boolean function `p` of degree at most `d`
@@ -595,12 +549,11 @@ theorem abs_expect_signVal_xorMajority_mul_signVal_le_card {F : Type*} [Field F]
       (2 * #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d} /
         2 ^ (2 * m + 1)) ^ k := by
   classical
-  have hinj (a b : Bool) : bitVal F a = bitVal F b ↔ a = b := by
-    cases a <;> cases b <;> simp
+  have hinj (a b : Bool) : bitVal F a = bitVal F b ↔ a = b := by cases a <;> cases b <;> simp
   have h₁ := two_mul_card_agree_xorMajority_le hp
-  have hnot_eq : (fun x => bitVal F (!p x)) = 1 - fun x => bitVal F (p x) :=
-    funext fun x => by simp [bitVal_not]
-  have h₂ := two_mul_card_agree_xorMajority_le (hnot_eq ▸ one_sub_mem_lowDegree hp)
+  have h₂ := two_mul_card_agree_xorMajority_le
+    ((funext fun x => by simp [bitVal_not] :
+      (fun x => bitVal F (!p x)) = 1 - fun x => bitVal F (p x)) ▸ one_sub_mem_lowDegree hp)
   simp only [hinj] at h₁ h₂
   rw [div_pow, ← pow_mul, Nat.mul_comm (2 * m + 1)]
   exact abs_expect_signVal_mul_le_of_two_mul_card_le (by exact_mod_cast h₁) (by exact_mod_cast h₂)
@@ -620,21 +573,19 @@ theorem card_filter_card_le_le_choose (m d : ℕ) :
       card_biUnion_le_card_mul _ _ _ fun s _ => by
         simpa [card_powersetCard, hdiv] using Nat.choose_le_middle s (2 * m + 1)
     _ ≤ d * (2 * m + 1).choose m := by
-      rw [Nat.card_Icc]
-      exact Nat.mul_le_mul_right _ (by omega)
+      simpa only [Nat.card_Icc] using
+        Nat.mul_le_mul_right ((2 * m + 1).choose m) (show m + 1 - (m + 1 - d) ≤ d by omega)
 
 /-- The middle binomial coefficient of an odd number `ℓ` is at most `2 ^ ℓ / √ℓ`. -/
 theorem choose_mul_sqrt_le (m : ℕ) :
     ((2 * m + 1).choose m : ℝ) * √((2 * m + 1 : ℕ) : ℝ) ≤ 2 ^ (2 * m + 1) := by
-  have hdiv : (2 * m + 1) / 2 = m := by omega
+  have h2 : (2 * m + 1).choose m ^ 2 * (2 * m + 1 + 1) ≤ 4 ^ (2 * m + 1) := by
+    simpa only [show (2 * m + 1) / 2 = m by omega] using choose_half_sq_mul_le (2 * m + 1)
   have h' : ((2 * m + 1).choose m : ℝ) ^ 2 * (2 * m + 1 : ℕ) ≤ (2 ^ (2 * m + 1)) ^ 2 := by
-    exact_mod_cast calc
-      (2 * m + 1).choose m ^ 2 * (2 * m + 1)
-        ≤ (2 * m + 1).choose m ^ 2 * (2 * m + 1 + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
-      _ ≤ 4 ^ (2 * m + 1) := by simpa only [hdiv] using choose_half_sq_mul_le (2 * m + 1)
-      _ = (2 ^ (2 * m + 1)) ^ 2 := by rw [← pow_mul, pow_mul']; norm_num
-  have h2_nn : (0 : ℝ) ≤ 2 ^ (2 * m + 1) := by positivity
-  rw [← Real.sqrt_sq h2_nn, ← Real.sqrt_sq (Nat.cast_nonneg _), ← Real.sqrt_mul (sq_nonneg _)]
+    exact_mod_cast (Nat.mul_le_mul_left _ (Nat.le_succ _)).trans
+      (h2.trans_eq (pow_right_comm 2 (2 * m + 1) 2).symm)
+  rw [← Real.sqrt_sq (by positivity : (0 : ℝ) ≤ 2 ^ (2 * m + 1)),
+    ← Real.sqrt_sq (Nat.cast_nonneg _), ← Real.sqrt_mul (sq_nonneg _)]
   exact Real.sqrt_le_sqrt h'
 
 /-- **Exponential correlation bound for polynomials over characteristic-`2` fields**: for odd `ℓ`,
@@ -650,13 +601,10 @@ theorem abs_expect_signVal_xorMajority_mul_signVal_le {F : Type*} [Field F] [Cha
   refine (abs_expect_signVal_xorMajority_mul_signVal_le_card hp).trans
     (pow_le_pow_left₀ (by positivity) ?_ k)
   have hN : (#{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d} : ℝ) ≤
-      d * (2 * m + 1).choose m := by
-    exact_mod_cast card_filter_card_le_le_choose m d
+      d * (2 * m + 1).choose m := by exact_mod_cast card_filter_card_le_le_choose m d
   have hC := choose_mul_sqrt_le m
-  have hs : 0 < √((2 * m + 1 : ℕ) : ℝ) := Real.sqrt_pos.2 (by positivity)
-  rw [div_le_div_iff₀ (by positivity) hs]
-  calc
-    _ ≤ 2 * (d * (2 * m + 1).choose m) * √((2 * m + 1 : ℕ) : ℝ) := by gcongr
+  rw [div_le_div_iff₀ (by positivity) (Real.sqrt_pos.2 (by positivity))]
+  calc _ ≤ 2 * (d * (2 * m + 1).choose m) * √((2 * m + 1 : ℕ) : ℝ) := by gcongr
     _ = 2 * d * ((2 * m + 1).choose m * √((2 * m + 1 : ℕ) : ℝ)) := by ring
     _ ≤ 2 * d * 2 ^ (2 * m + 1) := by gcongr
 
