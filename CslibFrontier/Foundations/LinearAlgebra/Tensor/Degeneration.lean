@@ -11,9 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 public import Mathlib.Algebra.CharZero.Infinite
 public import Mathlib.Algebra.Polynomial.Degree.Operations
 public import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Expand
-import Mathlib.Algebra.Polynomial.Inductions
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import CslibFrontier.Tactic.SumRing
 
@@ -88,65 +86,13 @@ theorem map_restrict {R R' : Type*} [CommSemiring R] [CommSemiring R'] (f : R �
 @[simp] theorem map_incl {R R' : Type*} [CommSemiring R] [CommSemiring R'] (f : R →+* R')
     [DecidableEq X'] (g : X → X') : (incl g : Matrix X' X R).map f = incl g := by
   ext x' x
-  simp only [Matrix.map_apply, incl_apply]
-  split_ifs <;> simp
-
-/-- Restriction is linear in the decoder. -/
-private theorem restrict_smul_decoder {R : Type*} [CommSemiring R] [Fintype X'] [Fintype Y']
-    [Fintype Z'] (α : Matrix X' X R) (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (c : R)
-    (S : Tensor R X' Y' Z') : restrict α β (c • γ) S = c • restrict α β γ S := by
-  funext x y z
-  sum_ring [restrict, Pi.smul_apply, Matrix.smul_apply, smul_eq_mul]
-
-/-- Mapping entries commutes with tensor products. -/
-private theorem tprod_map {R R' : Type*} [CommSemiring R] [CommSemiring R'] (f : R →+* R')
-    {X₂ Y₂ Z₂ : Type*} (T : Tensor R X Y Z) (T' : Tensor R X₂ Y₂ Z₂) :
-    (tprod T T').map f = tprod (T.map f) (T'.map f) := by
-  funext x y z
-  simp only [Tensor.map_apply, tprod_apply, map_mul]
+  simp only [Matrix.map_apply, incl_apply, apply_ite f, map_one, map_zero]
 
 /-- Mapping entries commutes with finite tensor products. -/
 private theorem tprodPi_map {R R' : Type*} [CommSemiring R] [CommSemiring R'] (f : R →+* R')
     {ι : Type*} [Fintype ι] (T : ι → Tensor R X Y Z) :
-    (tprodPi T).map f = tprodPi fun i => (T i).map f := by
-  funext x y z
-  simp only [Tensor.map_apply, tprodPi_apply, map_prod]
-
-/-- Mapping entries commutes with direct sums. -/
-private theorem dsum_map {R R' : Type*} [CommSemiring R] [CommSemiring R'] (f : R →+* R')
-    {ι : Type*} [DecidableEq ι] (T : ι → Tensor R X Y Z) :
-    (dsum T).map f = dsum fun i => (T i).map f := by
-  funext x y z
-  simp only [Tensor.map_apply, dsum_apply]
-  split_ifs <;> simp
-
-/-- The coefficient of `ε ^ h` of `ε ^ h t + ε ^ (h + 1) e`. -/
-private theorem coeff_X_pow_mul_C_add {R : Type*} [Semiring R] (h : ℕ) (t : R) (e : R[X]) :
-    (Polynomial.X ^ h * C t + Polynomial.X ^ (h + 1) * e).coeff h = t := by
-  simp [Polynomial.coeff_X_pow_mul']
-
-/-- A product of polynomials `a i + ε b i` is `∏ a i` plus a multiple of `ε`. -/
-private theorem prod_add_X_mul {R : Type*} [CommRing R] {ι : Type*} (s : Finset ι)
-    (a b : ι → R[X]) :
-    ∏ i ∈ s, (a i + Polynomial.X * b i) = ∏ i ∈ s, a i + Polynomial.X *
-      Polynomial.divX (∏ i ∈ s, (a i + Polynomial.X * b i) - ∏ i ∈ s, a i) := by
-  have h0 : (∏ i ∈ s, (a i + Polynomial.X * b i) - ∏ i ∈ s, a i).coeff 0 = 0 := by
-    simp [Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_prod]
-  have h := Polynomial.X_mul_divX_add (∏ i ∈ s, (a i + Polynomial.X * b i) - ∏ i ∈ s, a i)
-  rw [h0, Polynomial.C_0, add_zero] at h
-  rw [h]; ring
-
-/-- A linear combination of tensors is a restriction of their direct sum. -/
-private theorem isRestriction_sum_dsum {R : Type*} [CommSemiring R] {ι : Type*} [Fintype ι]
-    [DecidableEq ι] [Fintype X] [Fintype Y] [Fintype Z] (c : ι → R) (T : ι → Tensor R X Y Z) :
-    IsRestriction (∑ i, c i • T i) (dsum T) := by
-  classical
-  refine ⟨Matrix.of fun p x => if p.2 = x then 1 else 0,
-    Matrix.of fun p y => if p.2 = y then 1 else 0,
-    Matrix.of fun z p => if z = p.2 then c p.1 else 0, ?_⟩
-  funext x y z
-  simp [restrict, Fintype.sum_prod_type, ite_and, mul_ite, ite_mul, Finset.sum_ite_irrel,
-    Finset.sum_apply]
+    (tprodPi T).map f = tprodPi fun i => (T i).map f :=
+  funext fun _ => funext fun _ => funext fun _ => map_prod f _ _
 
 /-! ### Degenerations -/
 
@@ -173,9 +119,8 @@ def IsSLDegen [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X'] (f : X →
 
 theorem IsSLDegen.toIsDegen [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X'] {f : X → X'}
     {h : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} (hT : IsSLDegen f h T S) :
-    IsDegen h T S := by
-  obtain ⟨β, γ, E, hE⟩ := hT
-  exact ⟨_, β, γ, E, hE⟩
+    IsDegen h T S :=
+  hT.elim fun β h => ⟨_, β, h⟩
 
 /-- A restriction is a degeneration of order `0`. -/
 theorem IsDegen.of_isRestriction [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Tensor K X Y Z}
@@ -186,58 +131,66 @@ theorem IsDegen.of_isRestriction [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Ten
 /-- A shared-left restriction is a shared-left degeneration of order `0`. -/
 theorem IsSLDegen.of_restrict_incl [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X']
     {f : X → X'} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} (β : Matrix Y' Y K)
-    (γ : Matrix Z Z' K) (h : restrict (incl f) β γ S = T) : IsSLDegen f 0 T S := by
-  exact ⟨β.map C, γ.map C, 0, by simp [← h, map_restrict]⟩
+    (γ : Matrix Z Z' K) (h : restrict (incl f) β γ S = T) : IsSLDegen f 0 T S :=
+  ⟨β.map C, γ.map C, 0, by simp [← h, map_restrict]⟩
+
+/-- Multiplying the decoder of a degeneration witness by `ε ^ d` shifts its order by `d`. -/
+private theorem restrict_smul_X_pow [Fintype X'] [Fintype Y'] [Fintype Z'] {h : ℕ}
+    {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} {α : Matrix X' X K[X]} {β : Matrix Y' Y K[X]}
+    {γ : Matrix Z Z' K[X]} {E : Tensor K[X] X Y Z}
+    (hE : restrict α β γ (S.map C) =
+      (Polynomial.X ^ h : K[X]) • T.map C + (Polynomial.X ^ (h + 1) : K[X]) • E) (d : ℕ) :
+    restrict α β ((Polynomial.X ^ d : K[X]) • γ) (S.map C) =
+      (Polynomial.X ^ (h + d) : K[X]) • T.map C + (Polynomial.X ^ (h + d + 1) : K[X]) • E := by
+  trans (Polynomial.X ^ d : K[X]) • restrict α β γ (S.map C)
+  · funext x y z
+    sum_ring [restrict, Pi.smul_apply, Matrix.smul_apply, smul_eq_mul]
+  · rw [hE, smul_add, smul_smul, smul_smul, ← pow_add, ← pow_add, ← Nat.add_assoc,
+      Nat.add_comm d h]
 
 /-- Raising the order of a degeneration: multiply the decoder by `ε`. -/
 theorem IsDegen.mono [Fintype X'] [Fintype Y'] [Fintype Z'] {h h' : ℕ} {T : Tensor K X Y Z}
     {S : Tensor K X' Y' Z'} (hT : IsDegen h T S) (hh : h ≤ h') : IsDegen h' T S := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hh
-  obtain ⟨α, β, γ, E, hE⟩ := hT
-  refine ⟨α, β, (Polynomial.X ^ d : K[X]) • γ, E, ?_⟩
-  rw [restrict_smul_decoder, hE, smul_add, smul_smul, smul_smul, ← pow_add, ← pow_add,
-    ← Nat.add_assoc, Nat.add_comm d h]
+  rcases Nat.exists_eq_add_of_le hh, hT with ⟨⟨d, rfl⟩, α, β, γ, E, hE⟩
+  exact ⟨α, β, _, E, restrict_smul_X_pow hE d⟩
 
 theorem IsSLDegen.mono [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X'] {f : X → X'}
     {h h' : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} (hT : IsSLDegen f h T S)
     (hh : h ≤ h') : IsSLDegen f h' T S := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hh
-  obtain ⟨β, γ, E, hE⟩ := hT
-  refine ⟨β, (Polynomial.X ^ d : K[X]) • γ, E, ?_⟩
-  rw [restrict_smul_decoder, hE, smul_add, smul_smul, smul_smul, ← pow_add, ← pow_add,
-    ← Nat.add_assoc, Nat.add_comm d h]
+  rcases Nat.exists_eq_add_of_le hh, hT with ⟨⟨d, rfl⟩, β, γ, E, hE⟩
+  exact ⟨β, _, E, restrict_smul_X_pow hE d⟩
 
-/-- Substituting `ε ↦ ε ^ N` in a degeneration witness of order `k` gives a witness of order
-`N k` whose error is divisible by `ε ^ (N k + N)`. -/
-private theorem restrict_map_expand [Fintype X'] [Fintype Y'] [Fintype Z'] {k : ℕ}
-    {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} {α : Matrix X' X K[X]} {β : Matrix Y' Y K[X]}
-    {γ : Matrix Z Z' K[X]} {E : Tensor K[X] X Y Z}
-    (hw : restrict α β γ (S.map C) =
-      (Polynomial.X ^ k : K[X]) • T.map C + (Polynomial.X ^ (k + 1) : K[X]) • E) (N : ℕ) :
-    restrict (α.map (Polynomial.expand K N).toRingHom) (β.map (Polynomial.expand K N).toRingHom)
-        (γ.map (Polynomial.expand K N).toRingHom) (S.map C) =
-      (Polynomial.X ^ (N * k) : K[X]) • T.map C +
-        (Polynomial.X ^ (N * k + N) : K[X]) • E.map (Polynomial.expand K N).toRingHom := by
-  have he (p : K[X]) : (Polynomial.expand K N).toRingHom p = Polynomial.expand K N p := rfl
-  have hS : (S.map C).map (Polynomial.expand K N).toRingHom = S.map C := by
-    funext x y z
-    simp only [Tensor.map_apply, he, Polynomial.expand_C]
-  rw [← hS, ← map_restrict, hw]
+/-- Composing two degeneration witnesses by evaluating the inner witness at `ε ^ (h + 1)`. -/
+private theorem restrict_trans_degen [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X'']
+    [Fintype Y''] [Fintype Z''] {h k : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'}
+    {U : Tensor K X'' Y'' Z''} {α : Matrix X' X K[X]} {β : Matrix Y' Y K[X]} {γ : Matrix Z Z' K[X]}
+    {E : Tensor K[X] X Y Z} {α' : Matrix X'' X' K[X]} {β' : Matrix Y'' Y' K[X]}
+    {γ' : Matrix Z' Z'' K[X]} {E' : Tensor K[X] X' Y' Z'}
+    (hE : restrict α β γ (S.map C) =
+      (Polynomial.X ^ h : K[X]) • T.map C + (Polynomial.X ^ (h + 1) : K[X]) • E)
+    (hE' : restrict α' β' γ' (U.map C) =
+      (Polynomial.X ^ k : K[X]) • S.map C + (Polynomial.X ^ (k + 1) : K[X]) • E') :
+    restrict (α'.map (Polynomial.expand K (h + 1)).toRingHom * α)
+        (β'.map (Polynomial.expand K (h + 1)).toRingHom * β)
+        (γ * γ'.map (Polynomial.expand K (h + 1)).toRingHom) (U.map C) =
+      (Polynomial.X ^ (h * k + h + k) : K[X]) • T.map C +
+        (Polynomial.X ^ (h * k + h + k + 1) : K[X]) •
+          (E + restrict α β γ (E'.map (Polynomial.expand K (h + 1)).toRingHom)) := by
+  let φ := (Polynomial.expand K (h + 1)).toRingHom
+  have hU : (U.map C).map φ = U.map C :=
+    funext fun _ => funext fun _ => funext fun _ => Polynomial.expand_C _ _
+  have hexp : ((Polynomial.X ^ k : K[X]) • S.map C + (Polynomial.X ^ (k + 1) : K[X]) • E').map φ =
+      ((Polynomial.X ^ (h + 1)) ^ k : K[X]) • S.map C +
+        ((Polynomial.X ^ (h + 1)) ^ (k + 1) : K[X]) • E'.map φ :=
+    funext fun _ => funext fun _ => funext fun _ => by
+      simp only [Tensor.map_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, φ,
+        AlgHom.toRingHom_eq_coe, RingHom.coe_coe, map_add, map_mul, map_pow,
+        Polynomial.expand_X, Polynomial.expand_C]
+  rw [← restrict_restrict, ← hU, ← map_restrict, hE', hexp, restrict_add, restrict_smul,
+    restrict_smul, hE]
   funext x y z
-  simp only [Tensor.map_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, he, map_add, map_mul,
-    map_pow, Polynomial.expand_X, Polynomial.expand_C]
+  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
   ring
-
-/-- A degeneration of order `k` has, for every `N`, a witness of order `N k` whose error is
-divisible by `ε ^ (N k + N)`. -/
-private theorem exists_restrict_eq_of_isDegen [Fintype X'] [Fintype Y'] [Fintype Z'] {k : ℕ}
-    {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} (hT : IsDegen k T S) (N : ℕ) :
-    ∃ (α : Matrix X' X K[X]) (β : Matrix Y' Y K[X]) (γ : Matrix Z Z' K[X])
-      (E : Tensor K[X] X Y Z),
-      restrict α β γ (S.map C) =
-        (Polynomial.X ^ (N * k) : K[X]) • T.map C + (Polynomial.X ^ (N * k + N) : K[X]) • E := by
-  obtain ⟨α, β, γ, E, hE⟩ := hT
-  exact ⟨_, _, _, _, restrict_map_expand hE N⟩
 
 /-- **Composition of degenerations** ([Pass][Pass2026], Lemma 2.9): the inner witness is taken
 at `ε ^ (h + 1)`, so that the outer decoder, which divides by at most `ε ^ h`, leaves its error
@@ -245,13 +198,8 @@ divisible by `ε`; the composite has order `h k + h + k = (h + 1) (k + 1) - 1`. 
 theorem IsDegen.trans [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fintype Y'']
     [Fintype Z''] {h k : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} {U : Tensor K X'' Y'' Z''}
     (hT : IsDegen h T S) (hS : IsDegen k S U) : IsDegen (h * k + h + k) T U := by
-  obtain ⟨α, β, γ, E, hE⟩ := hT
-  obtain ⟨α', β', γ', E', hE'⟩ := exists_restrict_eq_of_isDegen hS (h + 1)
-  refine ⟨α' * α, β' * β, γ * γ', E + restrict α β γ E', ?_⟩
-  rw [← restrict_restrict, hE', restrict_add, restrict_smul, restrict_smul, hE]
-  funext x y z
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  ring
+  rcases hT, hS with ⟨⟨α, β, γ, E, hE⟩, ⟨α', β', γ', E', hE'⟩⟩
+  exact ⟨_, _, _, _, restrict_trans_degen hE hE'⟩
 
 /-- The inclusion matrix of a composite is the product of the inclusion matrices. -/
 theorem incl_comp {R : Type*} [CommSemiring R] [Fintype X'] [DecidableEq X'] [DecidableEq X'']
@@ -260,17 +208,6 @@ theorem incl_comp {R : Type*} [CommSemiring R] [Fintype X'] [DecidableEq X'] [De
   simp only [incl_apply, Matrix.mul_apply, Function.comp_apply, mul_ite, mul_one, mul_zero,
     Finset.sum_ite_eq, Finset.mem_univ, ite_true]
 
-/-- A shared-left degeneration of order `k` has, for every `N`, a witness of order `N k` whose
-error is divisible by `ε ^ (N k + N)`. -/
-private theorem exists_restrict_incl_eq_of_isSLDegen [Fintype X'] [Fintype Y'] [Fintype Z']
-    [DecidableEq X'] {f : X → X'} {k : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'}
-    (hT : IsSLDegen f k T S) (N : ℕ) :
-    ∃ (β : Matrix Y' Y K[X]) (γ : Matrix Z Z' K[X]) (E : Tensor K[X] X Y Z),
-      restrict (incl f) β γ (S.map C) =
-        (Polynomial.X ^ (N * k) : K[X]) • T.map C + (Polynomial.X ^ (N * k + N) : K[X]) • E := by
-  obtain ⟨β, γ, E, hE⟩ := hT
-  exact ⟨_, _, _, by simpa only [map_incl] using restrict_map_expand hE N⟩
-
 /-- Composition of shared-left degenerations, the injections composing; the inner witness is
 taken at `ε ^ (h + 1)` as in `IsDegen.trans`. -/
 theorem IsSLDegen.trans [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fintype Y'']
@@ -278,31 +215,24 @@ theorem IsSLDegen.trans [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fi
     {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} {U : Tensor K X'' Y'' Z''}
     (hT : IsSLDegen f h T S) (hS : IsSLDegen g k S U) :
     IsSLDegen (g ∘ f) (h * k + h + k) T U := by
-  obtain ⟨β, γ, E, hE⟩ := hT
-  obtain ⟨β', γ', E', hE'⟩ := exists_restrict_incl_eq_of_isSLDegen hS (h + 1)
-  refine ⟨β' * β, γ * γ', E + restrict (incl f) β γ E', ?_⟩
-  rw [incl_comp, ← restrict_restrict, hE', restrict_add, restrict_smul, restrict_smul, hE]
-  funext x y z
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  ring
+  rcases hT, hS with ⟨⟨β, γ, E, hE⟩, ⟨β', γ', E', hE'⟩⟩
+  exact ⟨_, _, _, by simpa only [incl_comp, map_incl] using restrict_trans_degen hE hE'⟩
 
 /-- Composing a degeneration with a restriction of its target. -/
 theorem IsRestriction.trans_isDegen [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X'']
     [Fintype Y''] [Fintype Z''] {h : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'}
     {U : Tensor K X'' Y'' Z''} (hT : IsRestriction T S) (hS : IsDegen h S U) : IsDegen h T U := by
-  obtain ⟨α, β, γ, rfl⟩ := hT
-  obtain ⟨α', β', γ', E', hE'⟩ := hS
-  refine ⟨α' * α.map C, β' * β.map C, γ.map C * γ', restrict (α.map C) (β.map C) (γ.map C) E', ?_⟩
-  rw [← restrict_restrict, hE', restrict_add, restrict_smul, restrict_smul, map_restrict]
+  rcases hT, hS with ⟨⟨α, β, γ, rfl⟩, ⟨α', β', γ', E', hE'⟩⟩
+  exact ⟨α' * α.map C, β' * β.map C, γ.map C * γ', restrict (α.map C) (β.map C) (γ.map C) E', by
+    rw [← restrict_restrict, hE', restrict_add, restrict_smul, restrict_smul, map_restrict]⟩
 
 /-- Composing a degeneration with a restriction of its source. -/
 theorem IsDegen.trans_isRestriction [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X'']
     [Fintype Y''] [Fintype Z''] {h : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'}
     {U : Tensor K X'' Y'' Z''} (hT : IsDegen h T S) (hS : IsRestriction S U) : IsDegen h T U := by
-  obtain ⟨α, β, γ, E, hE⟩ := hT
-  obtain ⟨α', β', γ', rfl⟩ := hS
-  refine ⟨α'.map C * α, β'.map C * β, γ * γ'.map C, E, ?_⟩
-  rw [← restrict_restrict, ← map_restrict, hE]
+  rcases hT, hS with ⟨⟨α, β, γ, E, hE⟩, ⟨α', β', γ', rfl⟩⟩
+  exact ⟨α'.map C * α, β'.map C * β, γ * γ'.map C, E, by
+    rw [← restrict_restrict, ← map_restrict, hE]⟩
 
 /-! ### Leg exchanges and reindexing -/
 
@@ -375,9 +305,9 @@ theorem IsSLDegen.reindex_source [Fintype X'] [Fintype Y'] [Fintype Z'] [Decidab
   classical
   obtain ⟨β, γ, E, hE⟩ := hT
   refine ⟨incl e₂ * β, γ * (incl e₃)ᵀ, E, ?_⟩
-  have h₁ : (fun x y z => (reindex e₁ e₂ e₃ S).map C (e₁ x) (e₂ y) (e₃ z)) = S.map C :=
-    funext fun _ => funext fun _ => funext fun _ => by simp
-  rwa [incl_comp, ← restrict_restrict, restrict_incl, h₁]
+  rw [incl_comp, ← restrict_restrict, restrict_incl]
+  simp only [Tensor.map_apply, reindex_apply, Equiv.symm_apply_apply]
+  exact hE
 
 /-- Removing a reindexing of the target of a shared-left degeneration. -/
 theorem IsSLDegen.of_reindex_target [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X']
@@ -396,18 +326,35 @@ theorem IsSLDegen.of_reindex_source [Fintype X'] [Fintype Y'] [Fintype Z'] [Deci
 /-! ### Tensor products and sums -/
 
 open scoped Kronecker in
+/-- The tensor product of two degeneration witnesses is a witness of the summed order. -/
+private theorem restrict_tprod_degen [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X'']
+    [Fintype Y''] [Fintype Z''] {X₂ Y₂ Z₂ : Type*} {h h' : ℕ} {T : Tensor K X Y Z}
+    {S : Tensor K X' Y' Z'} {T' : Tensor K X₂ Y₂ Z₂} {S' : Tensor K X'' Y'' Z''}
+    {α : Matrix X' X K[X]} {β : Matrix Y' Y K[X]} {γ : Matrix Z Z' K[X]} {E : Tensor K[X] X Y Z}
+    {α' : Matrix X'' X₂ K[X]} {β' : Matrix Y'' Y₂ K[X]} {γ' : Matrix Z₂ Z'' K[X]}
+    {E' : Tensor K[X] X₂ Y₂ Z₂}
+    (hE : restrict α β γ (S.map C) =
+      (Polynomial.X ^ h : K[X]) • T.map C + (Polynomial.X ^ (h + 1) : K[X]) • E)
+    (hE' : restrict α' β' γ' (S'.map C) =
+      (Polynomial.X ^ h' : K[X]) • T'.map C + (Polynomial.X ^ (h' + 1) : K[X]) • E') :
+    restrict (α ⊗ₖ α') (β ⊗ₖ β') (γ ⊗ₖ γ') ((tprod S S').map C) =
+      (Polynomial.X ^ (h + h') : K[X]) • (tprod T T').map C +
+        (Polynomial.X ^ (h + h' + 1) : K[X]) •
+          (Tensor.tprod (T.map C) E' + Tensor.tprod E (T'.map C) +
+            (Polynomial.X : K[X]) • Tensor.tprod E E') := by
+  rw [show (tprod S S').map C = tprod (S.map C) (S'.map C) from
+    funext fun _ => funext fun _ => funext fun _ => map_mul C _ _, ← restrict_tprod, hE, hE']
+  funext x y z
+  simp only [tprod_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply, map_mul]
+  ring
+
+open scoped Kronecker in
 theorem IsDegen.tprod [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fintype Y'']
     [Fintype Z''] {X₂ Y₂ Z₂ : Type*} {h h' : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'}
     {T' : Tensor K X₂ Y₂ Z₂} {S' : Tensor K X'' Y'' Z''} (hT : IsDegen h T S)
     (hT' : IsDegen h' T' S') : IsDegen (h + h') (tprod T T') (tprod S S') := by
-  obtain ⟨α, β, γ, E, hE⟩ := hT
-  obtain ⟨α', β', γ', E', hE'⟩ := hT'
-  refine ⟨α ⊗ₖ α', β ⊗ₖ β', γ ⊗ₖ γ', Tensor.tprod (T.map C) E' + Tensor.tprod E (T'.map C) +
-    (Polynomial.X : K[X]) • Tensor.tprod E E', ?_⟩
-  rw [tprod_map, ← restrict_tprod, hE, hE']
-  funext x y z
-  simp only [tprod_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply, map_mul]
-  ring
+  rcases hT, hT' with ⟨⟨α, β, γ, E, hE⟩, ⟨α', β', γ', E', hE'⟩⟩
+  exact ⟨_, _, _, _, restrict_tprod_degen hE hE'⟩
 
 /-- The finite tensor product of degeneration witnesses is a witness of the summed order. -/
 private theorem exists_tprodPi_eq {ι : Type*} [Fintype ι] (h : ι → ℕ) (T : ι → Tensor K X Y Z)
@@ -422,7 +369,11 @@ private theorem exists_tprodPi_eq {ι : Type*} [Fintype ι] (h : ι → ℕ) (T 
   funext x y z
   simp only [tprodPi_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply, map_prod,
     pow_succ, mul_assoc, ← mul_add, Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum]
-  conv_lhs => rw [prod_add_X_mul]
+  congr 1
+  rw [← sub_eq_iff_eq_add']
+  nth_rw 1 [← Polynomial.X_mul_divX_add (∏ i, (C (T i (x i) (y i) (z i)) +
+    Polynomial.X * E i (x i) (y i) (z i)) - ∏ i, C (T i (x i) (y i) (z i)))]
+  simp [Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_prod]
 
 theorem IsDegen.tprodPi {ι : Type*} [Fintype ι] [DecidableEq ι] [Fintype X'] [Fintype Y']
     [Fintype Z'] {h : ι → ℕ} {T : ι → Tensor K X Y Z} {S : ι → Tensor K X' Y' Z'}
@@ -442,28 +393,12 @@ theorem IsDegen.dsum {ι : Type*} [Fintype ι] [DecidableEq ι] [Fintype X'] [Fi
     (hT : ∀ i, IsDegen h (T i) (S i)) : IsDegen h (dsum T) (dsum S) := by
   choose α β γ E hE using hT
   refine ⟨blockDiag α, blockDiag β, blockDiag γ, Tensor.dsum E, ?_⟩
-  rw [dsum_map, ← restrict_dsum, funext hE]
+  rw [show (Tensor.dsum S).map C = Tensor.dsum fun i => (S i).map C from
+    funext fun _ => funext fun _ => funext fun _ => by simp [apply_ite C], ← restrict_dsum,
+    funext hE]
   funext ⟨i, x⟩ ⟨j, y⟩ ⟨k, z⟩
   simp only [dsum_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply]
   split_ifs <;> simp
-
-open scoped Kronecker in
-/-- The Kronecker product of inclusion matrices is the inclusion matrix of the product map. -/
-private theorem incl_kronecker {R : Type*} [CommSemiring R] {X₂ : Type*} [DecidableEq X']
-    [DecidableEq X''] (f : X → X') (f' : X₂ → X'') :
-    (incl f : Matrix X' X R) ⊗ₖ (incl f' : Matrix X'' X₂ R) = incl (Prod.map f f') := by
-  ext ⟨a, b⟩ ⟨c, d⟩
-  simp only [Matrix.kronecker_apply, incl_apply, Prod.map_apply, Prod.mk.injEq, ite_and, ite_mul,
-    one_mul, zero_mul]
-
-/-- The Kronecker product of copies of an inclusion matrix is the inclusion matrix of the
-coordinatewise map. -/
-private theorem piKronecker_incl {R : Type*} [CommSemiring R] {ι : Type*} [Fintype ι]
-    [DecidableEq X'] [DecidableEq (ι → X')] (f : X → X') :
-    piKronecker (fun _ : ι => (incl f : Matrix X' X R)) = incl fun x i => f (x i) := by
-  ext x' x
-  simp only [piKronecker_apply, incl_apply, Fintype.prod_ite_zero, Finset.prod_const_one,
-    funext_iff]
 
 /-- Shared-left degenerations tensor, the injections multiplying. -/
 theorem IsSLDegen.tprod [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fintype Y'']
@@ -471,15 +406,13 @@ theorem IsSLDegen.tprod [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fi
     {f' : X₂ → X''} {h h' : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} {T' : Tensor K X₂ Y₂ Z₂}
     {S' : Tensor K X'' Y'' Z''} (hT : IsSLDegen f h T S) (hT' : IsSLDegen f' h' T' S') :
     IsSLDegen (Prod.map f f') (h + h') (tprod T T') (tprod S S') := by
-  obtain ⟨β, γ, E, hE⟩ := hT
-  obtain ⟨β', γ', E', hE'⟩ := hT'
-  refine ⟨Matrix.kroneckerMap (· * ·) β β', Matrix.kroneckerMap (· * ·) γ γ',
-    Tensor.tprod (T.map C) E' + Tensor.tprod E (T'.map C) +
-      (Polynomial.X : K[X]) • Tensor.tprod E E', ?_⟩
-  rw [tprod_map, ← incl_kronecker, ← restrict_tprod, hE, hE']
-  funext x y z
-  simp only [tprod_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply, map_mul]
-  ring
+  rcases hT, hT' with ⟨⟨β, γ, E, hE⟩, ⟨β', γ', E', hE'⟩⟩
+  have hkr : (incl (Prod.map f f') : Matrix _ _ K[X]) =
+      Matrix.kroneckerMap (· * ·) (incl f) (incl f') := by
+    refine Matrix.ext fun ⟨a, b⟩ ⟨c, d⟩ => ?_
+    simp only [incl_apply, Matrix.kroneckerMap_apply, Prod.map_apply, Prod.mk.injEq, ite_and,
+      ite_mul, one_mul, zero_mul]
+  exact ⟨_, _, _, hkr ▸ restrict_tprod_degen hE hE'⟩
 
 theorem IsSLDegen.tprodPi {ι : Type*} [Fintype ι] [DecidableEq ι] [Fintype X'] [Fintype Y']
     [Fintype Z'] [DecidableEq X'] {f : X → X'} {h : ι → ℕ} {T : ι → Tensor K X Y Z}
@@ -487,8 +420,10 @@ theorem IsSLDegen.tprodPi {ι : Type*} [Fintype ι] [DecidableEq ι] [Fintype X'
     IsSLDegen (fun x i => f (x i)) (∑ i, h i) (tprodPi T) (tprodPi S) := by
   choose β γ E hE using hT
   obtain ⟨R, hR⟩ := exists_tprodPi_eq h T E
-  exact ⟨piKronecker β, piKronecker γ, R, by
-    rw [tprodPi_map, ← piKronecker_incl, ← restrict_tprodPi, funext hE, hR]⟩
+  refine ⟨piKronecker β, piKronecker γ, R, ?_⟩
+  rw [show (incl fun x i => f (x i)) = piKronecker (fun _ : ι => (incl f : Matrix X' X K[X])) by
+    ext x' x
+    simp [Fintype.prod_ite_zero, funext_iff], tprodPi_map, ← restrict_tprodPi, funext hE, hR]
 
 theorem IsSLDegen.tpow [Fintype X'] [Fintype Y'] [Fintype Z'] [DecidableEq X'] {f : X → X'}
     {h : ℕ} {T : Tensor K X Y Z} {S : Tensor K X' Y' Z'} (hT : IsSLDegen f h T S) (d : ℕ) :
@@ -513,10 +448,10 @@ theorem IsSLDegen.slSum_comp {ι κ : Type*} [Finite ι] [DecidableEq ι] [Decid
     ⟨⟨_⟩, ⟨_⟩, ⟨_⟩, ⟨_⟩⟩
   classical
   obtain ⟨β, γ, E, hE⟩ := hT
-  refine ⟨β * incl (Prod.map e id), (incl (Prod.map e id))ᵀ * γ,
-    restrict 1 (incl (Prod.map e id)) (incl (Prod.map e id))ᵀ E, ?_⟩
-  rw [← restrict_incl_slSum_map he, ← restrict_smul, ← restrict_smul, ← restrict_add, ← hE,
-    restrict_restrict, Matrix.mul_one]
+  exact ⟨β * incl (Prod.map e id), (incl (Prod.map e id))ᵀ * γ,
+    restrict 1 (incl (Prod.map e id)) (incl (Prod.map e id))ᵀ E, by
+      rw [← restrict_incl_slSum_map he, ← restrict_smul, ← restrict_smul, ← restrict_add, ← hE,
+        restrict_restrict, Matrix.mul_one]⟩
 
 /-- Adding unused sources ([Pass][Pass2026], Observation 2.5): a shared-left degeneration from
 a shared-left sum of some of the summands of `slSum G` is one from `slSum G`. -/
@@ -556,30 +491,24 @@ theorem IsDegen.rank_of_natDegree_le [Finite X] [Finite Y] [Finite Z] {h D r : �
     (hD : ∀ x y z, (restrict α β γ ((unit r).map C) x y z).natDegree ≤ D) :
     Rank ((D + 1) * r) T := by
   rcases nonempty_fintype X, nonempty_fintype Y, nonempty_fintype Z with ⟨⟨_⟩, ⟨_⟩, ⟨_⟩⟩
-  classical
   let v : Fin (D + 1) ↪ K := Fin.valEmbedding.trans (Infinite.natEmbedding K)
   let c (k : Fin (D + 1)) := (Lagrange.basis univ v k).coeff h
-  have hT : T = ∑ k : Fin (D + 1), c k •
-      (restrict α β γ ((unit r).map C)).map (Polynomial.evalRingHom (v k)) := by
-    funext x y z
-    have hdeg : (restrict α β γ ((unit r).map C) x y z).natDegree <
-        #(univ : Finset (Fin (D + 1))) := by simpa using Nat.lt_succ_of_le (hD x y z)
-    calc T x y z = (restrict α β γ ((unit r).map C) x y z).coeff h := by
-           rw [hw]
-           exact (coeff_X_pow_mul_C_add h _ _).symm
-         _ = _ := by
-           simpa [c] using Lagrange.coeff_eq_sum_coeff_basis_smul_eval v.injective.injOn hdeg h
-  have h₁ (k : Fin (D + 1)) : IsRestriction
-      ((restrict α β γ ((unit r).map C)).map (Polynomial.evalRingHom (v k))) (unit r) := by
-    let ev := Polynomial.evalRingHom (v k)
-    refine ⟨α.map ev, β.map ev, γ.map ev, ?_⟩
-    rw [map_restrict]
-    congr 1
-    ext i j l
-    simp only [Tensor.map_apply, Polynomial.coe_evalRingHom, Polynomial.eval_C]
-  rw [hT]
-  exact Rank.of_isRestriction ((isRestriction_sum_dsum c _).trans (IsRestriction.dsum h₁))
-    (Rank.dsum (D + 1) (IsRestriction.refl _))
+  let e := finProdFinEquiv (m := D + 1) (n := r)
+  refine ⟨Matrix.of fun p x => (α (e.symm p).2 x).eval (v (e.symm p).1),
+    Matrix.of fun p y => (β (e.symm p).2 y).eval (v (e.symm p).1),
+    Matrix.of fun z p => c (e.symm p).1 * (γ z (e.symm p).2).eval (v (e.symm p).1), ?_⟩
+  have hunit : (unit r : Tensor K _ _ _).map (C : K →+* K[X]) = unit r :=
+    funext fun _ => funext fun _ => funext fun _ => by simp [apply_ite C]
+  funext x y z
+  have hcoeff : (restrict α β γ ((unit r).map C) x y z).coeff h = T x y z := by
+    rw [hw]
+    simp [Polynomial.coeff_X_pow_mul']
+  rw [← hcoeff, Lagrange.coeff_eq_sum_coeff_basis_smul_eval (s := univ) v.injective.injOn
+    (by simpa using Nat.lt_succ_of_le (hD x y z)) h, restrict_unit, ← e.sum_comp,
+    Fintype.sum_prod_type, hunit]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  sum_ring [c, Matrix.of_apply, Equiv.symm_apply_apply, restrict_unit, smul_eq_mul,
+    ← Polynomial.coe_evalRingHom, map_sum, map_mul, Algebra.algebraMap_self, RingHom.id_apply]
 
 /-- **Bini's conversion** ([Bini][Bini1980]; [Pass][Pass2026], Lemma 2.4): a degeneration of
 `unit r` to `T` gives rank bounds `(D m + 1) r ^ m` on the tensor powers of `T`, for a degree
@@ -595,20 +524,15 @@ theorem IsDegen.exists_rank_tpow [Finite X] [Finite Y] [Finite Z] {h r : ℕ}
   obtain ⟨R, hR⟩ := exists_tprodPi_eq (fun _ : Fin m => h) (fun _ => T) fun _ => E
   rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hR
   obtain ⟨α₁, β₁, γ₁, h₁⟩ := Rank.tpow (IsRestriction.refl (unit r : Tensor K _ _ _)) m
-  have h₂ : restrict (piKronecker fun _ : Fin m => α) (piKronecker fun _ => β)
-      (piKronecker fun _ => γ)
-        (restrict (α₁.map C) (β₁.map C) (γ₁.map C) ((unit (r ^ m)).map C)) =
-      Tensor.tprodPi fun _ => restrict α β γ ((unit r).map C) := by
-    rw [← map_restrict, h₁, Tensor.tpow, tprodPi_map, ← restrict_tprodPi]
-  refine IsDegen.rank_of_natDegree_le (h := m * h) (D := univ.sup f * m)
-    (α₁.map C * piKronecker fun _ => α) (β₁.map C * piKronecker fun _ => β)
-    ((piKronecker fun _ => γ) * γ₁.map C) R ?_ ?_
-  · rwa [← restrict_restrict, h₂, hw]
-  · intro x y z
-    rw [← restrict_restrict, h₂, tprodPi_apply]
-    exact (Polynomial.natDegree_prod_le _ _).trans <|
-      (Finset.sum_le_card_nsmul _ _ (univ.sup f) fun i _ =>
-        Finset.le_sup (f := f) (Finset.mem_univ (x i, y i, z i))).trans_eq (by simp [mul_comm])
+  have h₂ := (restrict_restrict (piKronecker fun _ : Fin m => α) (piKronecker fun _ => β)
+    (piKronecker fun _ => γ) (α₁.map C) (β₁.map C) (γ₁.map C) ((unit (r ^ m)).map C)).symm
+  rw [← map_restrict, h₁, Tensor.tpow, tprodPi_map, ← restrict_tprodPi] at h₂
+  refine IsDegen.rank_of_natDegree_le (h := m * h) (D := univ.sup f * m) _ _ _ R
+    (h₂.trans (hw ▸ hR)) fun x y z => ?_
+  rw [h₂, tprodPi_apply]
+  exact (Polynomial.natDegree_prod_le _ _).trans <|
+    (Finset.sum_le_card_nsmul _ _ (univ.sup f) fun i _ =>
+      Finset.le_sup (f := f) (Finset.mem_univ (x i, y i, z i))).trans_eq (by simp [mul_comm])
 
 end Bini
 

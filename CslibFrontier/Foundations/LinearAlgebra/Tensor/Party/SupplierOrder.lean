@@ -47,15 +47,6 @@ section
 
 variable {K : Type*} {E : Type*} [CommRing K] [AddCommGroup E] [Module K E]
 
-private theorem graded_mul_swap {i j : ℕ} (a : ⋀[K]^i E) (b : ⋀[K]^j E) :
-    (a : ExteriorAlgebra K E) * b = ((-1 : ℤˣ) ^ (j * i)) • ((b : ExteriorAlgebra K E) * a) := by
-  let d : E × E →ₗ[K] E := LinearMap.coprod LinearMap.id LinearMap.id
-  have h := congrArg (ExteriorAlgebra.map d) (ExteriorAlgebra.map_inl_inr_anticomm K i j a b)
-  simpa only [Units.smul_def, Units.val_pow_eq_pow_val, Units.val_neg, Units.val_one,
-    map_zsmul, map_mul, ← AlgHom.comp_apply,
-    ExteriorAlgebra.map_comp_map, LinearMap.coprod_inl, LinearMap.coprod_inr,
-    ExteriorAlgebra.map_id, AlgHom.id_apply, d] using h
-
 /-- Reordering homogeneous factors changes their product by one sign for all inputs
 of the given degrees. -/
 theorem perm_wedge_prod {J : Type*} (p : J → ℕ) {l l' : List J} (h : l.Perm l') :
@@ -69,8 +60,12 @@ theorem perm_wedge_prod {J : Type*} (p : J → ℕ) {l l' : List J} (h : l.Perm 
     exact ⟨s, fun v => by simp only [List.map_cons, List.prod_cons, hs v, mul_smul_comm]⟩
   | swap a b l =>
     refine ⟨(-1 : ℤˣ) ^ (p a * p b), fun v => ?_⟩
-    simp only [List.map_cons, List.prod_cons, ← mul_assoc]
-    rw [graded_mul_swap (v b) (v a), smul_mul_assoc]
+    have hsw := congrArg (ExteriorAlgebra.map (LinearMap.coprod LinearMap.id LinearMap.id))
+      (ExteriorAlgebra.map_inl_inr_anticomm K (p b) (p a) (v b) (v a))
+    simp only [map_zsmul, map_mul, ← AlgHom.comp_apply, ExteriorAlgebra.map_comp_map,
+      LinearMap.coprod_inl, LinearMap.coprod_inr, ExteriorAlgebra.map_id, AlgHom.id_apply] at hsw
+    simp only [List.map_cons, List.prod_cons, ← mul_assoc, hsw, Units.smul_def,
+      Units.val_pow_eq_pow_val, Units.val_neg, Units.val_one, smul_mul_assoc]
   | trans _ _ ih ih' =>
     obtain ⟨s, hs⟩ := ih
     obtain ⟨t, ht⟩ := ih'
@@ -80,49 +75,6 @@ end
 
 variable {K : Type*} {E : Type*} [Field K] [AddCommGroup E] [Module K E]
 variable {n : ℕ} {X : Fin n → Type*} [∀ i, AddCommGroup (X i)] [∀ i, Module K (X i)]
-
-private theorem sectorForm_perm (e : Equiv.Perm (Fin n)) (A : ∀ i, X i →ₗ[K] E) (p : Fin n → ℕ)
-    (v : ⋀[K]^(finrank K E) E ≃ₗ[K] K) :
-    ∃ s : ℤˣ, ∀ x : ∀ i, ⋀[K]^(p i) (X i),
-      exteriorSectorForm (fun i => A (e i)) (p ∘ e) v (fun i => x (e i)) =
-        s • exteriorSectorForm A p v x := by
-  obtain ⟨s, hs⟩ := perm_wedge_prod (K := K) (E := E) p (e.map_finRange_perm)
-  refine ⟨s, fun x => ?_⟩
-  let y := fun i => exteriorPower.map (p i) (A i) (x i)
-  let L := topFunctional v
-  change L (List.ofFn (fun i => (y (e i) : ExteriorAlgebra K E))).prod =
-    s • L (List.ofFn (fun i => (y i : ExteriorAlgebra K E))).prod
-  have h := hs y
-  simp only [← List.ofFn_eq_map, List.map_ofFn] at h
-  rw [show (List.ofFn (fun i => (y (e i) : ExteriorAlgebra K E))).prod = _ from h]
-  rcases Int.units_eq_one_or s with rfl | rfl <;> simp
-
-private theorem push_perm_equiv {J : Type} [Fintype J] [DecidableEq J] [Nonempty J]
-    (e : Equiv.Perm J) (T : PartyTensor K J) (b : (∀ i, T.Index (e i)) → K)
-    (s : ℤˣ) (hs : ∀ x : ∀ i, T.Index i, b (fun i => x (e i)) = s • T.entry x) :
-    AntisymmRel (· ≤ ·)
-      (push e ({ Index := fun i => T.Index (e i), entry := b } : PartyTensor K J)) T := by
-  let W : PartyTensor K J := { Index := fun i => T.Index (e i), entry := b }
-  let c : K := s • (1 : K)
-  have hc : c ≠ 0 := by rcases Int.units_eq_one_or s with rfl | rfl <;> simp [c]
-  let U := T.withEntry (fun x => c * T.entry x)
-  let pack (q : J) (x : T.Index q) (j : {i : J // e i = q}) : T.Index (e j.val) :=
-    j.property.symm ▸ x
-  have hb (q : J) : Function.Bijective (pack q) := by
-    obtain ⟨i, rfl⟩ := e.surjective q
-    refine ⟨fun _ _ h => congrFun h ⟨i, rfl⟩, fun x => ⟨x ⟨i, rfl⟩, ?_⟩⟩
-    funext ⟨j, hj⟩
-    have := e.injective hj
-    subst j
-    rfl
-  refine (antisymmRel_of_equiv (s := U) (t := push e W)
-    (fun q => Equiv.ofBijective (pack q) (hb q)) ?_).symm.trans
-    (antisymmRel_withEntry_mul T (isUnit_iff_ne_zero.mpr hc))
-  intro x
-  change c * T.entry x = b (fun i => x (e i))
-  rw [hs x]
-  rcases Int.units_eq_one_or s with rfl | rfl <;> simp [c]
-
 variable [∀ i, FiniteDimensional K (X i)]
 
 /-- Permuting the suppliers and then returning the legs to their original parties
@@ -134,10 +86,26 @@ theorem exteriorSectorTensor_perm (e : Equiv.Perm (Fin n))
   rcases isEmpty_or_nonempty (Fin n) with h | h
   · rw [Subsingleton.elim e (Equiv.refl _)]
     exact antisymmRel_push_id _
-  obtain ⟨s, hs⟩ := sectorForm_perm e A p v
-  apply push_perm_equiv e (exteriorSectorTensor A p v) _ s
-  intro x
-  exact hs (fun i => finBasis K (⋀[K]^(p i) (X i)) (x i))
+  obtain ⟨s, hs⟩ := perm_wedge_prod (K := K) (E := E) p e.map_finRange_perm
+  let T := exteriorSectorTensor A p v
+  refine (antisymmRel_of_equiv (s := T.withEntry fun x => ((s : ℤ) : K) * T.entry x)
+    (t := push e (exteriorSectorTensor (fun i => A (e i)) (p ∘ e) v))
+    (fun q =>
+      have hq : e (e.symm q) = q := e.apply_symm_apply q
+      { toFun := fun a j => cast (congrArg T.Index j.property.symm) a
+        invFun := fun y => cast (congrArg T.Index hq) (y ⟨e.symm q, hq⟩)
+        left_inv := fun _ => cast_cast _ _ _
+        right_inv := fun y => funext fun ⟨j, hj⟩ => by
+          obtain rfl : j = e.symm q := e.injective (hj.trans hq.symm)
+          exact cast_cast _ _ _ }) fun x => ?_).symm.trans
+    (antisymmRel_withEntry_mul T (Units.map (Int.castRingHom K).toMonoidHom s).isUnit)
+  let y (i : Fin n) := exteriorPower.map (p i) (A i) (finBasis K (⋀[K]^(p i) (X i)) (x i))
+  have hprod := hs y
+  simp only [← List.ofFn_eq_map, List.map_ofFn] at hprod
+  change ((s : ℤ) : K) * topFunctional v (List.ofFn fun i => (y i : ExteriorAlgebra K E)).prod =
+    topFunctional v (List.ofFn fun i => (y (e i) : ExteriorAlgebra K E)).prod
+  rw [show (List.ofFn fun i => (y (e i) : ExteriorAlgebra K E)).prod = _ from hprod,
+    Units.smul_def, map_zsmul, zsmul_eq_mul]
 
 variable [FiniteDimensional K E]
 
@@ -146,39 +114,32 @@ together preserves the exterior value. -/
 theorem supplierExteriorValue_perm (e : Equiv.Perm (Fin n)) (A : Fin n → Submodule K E)
     (F : SpectralPoint K (Fin n)) (r : ℝ) (θ : Fin n → ℝ) :
     supplierExteriorValue (A ∘ e) (F.pull e) r (θ ∘ e) = supplierExteriorValue A F r θ := by
-  let T (h) (p : Fin n → ℕ) := supplierSector A h p (topVolume K (Fin h → E))
-  let S (h) (q : Fin n → ℕ) := supplierSector (A ∘ e) h q (topVolume K (Fin h → E))
-  have hsect (h) (p q : Fin n → ℕ) (he : q = p ∘ e) :
-      AntisymmRel (· ≤ ·) (push e (S h q)) (T h p) := by
-    subst q
-    exact exteriorSectorTensor_perm e (fun i => LinearMap.piMap (fun _ : Fin h => (A i).subtype))
-      p (topVolume K (Fin h → E))
-  have hnz (h) (p q : Fin n → ℕ) (he : q = p ∘ e) :
-      (∃ x, (S h q).entry x ≠ 0) ↔ ∃ x, (T h p).entry x ≠ 0 := by
-    rw [← exists_push_entry_ne_zero_iff e (S h q)]
-    constructor <;> rintro ⟨x, hx⟩
-    · exact ((CoveredBy.single (hsect h p q he).1).exists_entry_ne_zero hx).choose_spec
-    · exact ((CoveredBy.single (hsect h p q he).2).exists_entry_ne_zero hx).choose_spec
-  have hscore (h) (p q : Fin n → ℕ) (he : q = p ∘ e) :
-      (r * Real.log (F.pull e (S h q)) + ∑ i, (θ ∘ e) i * q i) / h =
-        (r * Real.log (F (T h p)) + ∑ i, θ i * p i) / h := by
-    subst q
-    rw [SpectralPoint.pull_apply, F.congr (hsect h p _ rfl)]
-    exact congrArg (fun b => (r * Real.log (F (T h p)) + b) / h)
-      (Equiv.sum_comp e (fun i => θ i * p i))
-  apply congrArg sSup
-  ext t
-  constructor
-  · rintro ⟨w, rfl⟩
-    let p := w.degree ∘ e.symm
-    have he : w.degree = p ∘ e := by funext i; simp [p]
-    let v : SupplierSectorIndex A :=
-      ⟨w.copies, w.copies_pos, p, (hnz _ p _ he).mp w.nonzero⟩
-    exact ⟨v, (hscore w.copies p _ he).symm⟩
-  · rintro ⟨w, rfl⟩
-    let v : SupplierSectorIndex (A ∘ e) :=
-      ⟨w.copies, w.copies_pos, w.degree ∘ e, (hnz _ _ _ rfl).mpr w.nonzero⟩
-    exact ⟨v, hscore w.copies w.degree _ rfl⟩
+  have hsect (h) (p : Fin n → ℕ) :
+      AntisymmRel (· ≤ ·) (push e (supplierSector (A ∘ e) h (p ∘ e) (topVolume K (Fin h → E))))
+        (supplierSector A h p (topVolume K (Fin h → E))) :=
+    exteriorSectorTensor_perm e (fun i => LinearMap.piMap fun _ : Fin h => (A i).subtype) p _
+  let φ : SupplierSectorIndex A ≃ SupplierSectorIndex (A ∘ e) :=
+    { toFun := fun w => ⟨w.copies, w.copies_pos, w.degree ∘ e,
+        (exists_push_entry_ne_zero_iff e _).mp
+          ((CoveredBy.single (hsect _ _).2).exists_entry_ne_zero w.nonzero.choose_spec).choose_spec⟩
+      invFun := fun w => ⟨w.copies, w.copies_pos, w.degree ∘ e.symm, by
+        have hcomp : (w.degree ∘ e.symm) ∘ e = w.degree := funext fun i => by simp
+        have hle := (hcomp ▸ hsect w.copies (w.degree ∘ e.symm)).1
+        exact ((CoveredBy.single hle).exists_entry_ne_zero
+          ((exists_push_entry_ne_zero_iff e _).mpr w.nonzero).choose_spec).choose_spec⟩
+      left_inv := fun ⟨_, _, _, _⟩ => by
+        dsimp only
+        congr 1
+        exact funext fun i => congrArg _ (e.apply_symm_apply i)
+      right_inv := fun ⟨_, _, _, _⟩ => by
+        dsimp only
+        congr 1
+        exact funext fun i => congrArg _ (e.symm_apply_apply i) }
+  refine (Equiv.iSup_congr φ fun w => ?_).symm
+  dsimp only [φ, Equiv.coe_fn_mk, SupplierSectorIndex.score, SupplierSectorIndex.tensor]
+  rw [SpectralPoint.pull_apply, F.congr (hsect w.copies w.degree)]
+  congr 2
+  exact Equiv.sum_comp e fun i => θ i * w.degree i
 
 variable {J : Type} [Fintype J] [DecidableEq J]
 
@@ -194,13 +155,14 @@ single sign depending only on the sector degrees. -/
 theorem finiteSupplierExteriorValue_eq_enumeration (e : Fin n ≃ J) (A : J → Submodule K E)
     (F : SpectralPoint K J) (r : ℝ) (θ : J → ℝ) :
     finiteSupplierExteriorValue A F r θ = supplierExteriorValue (A ∘ e) (F.pull e) r (θ ∘ e) := by
-  have hc : n = Fintype.card J := by simpa using Fintype.card_congr e
-  subst n
-  let g := (Fintype.equivFin J).symm
-  let u := e.trans g.symm
-  have he : g ∘ u = e := by funext i; simp [u]
-  have h := supplierExteriorValue_perm u (A ∘ g) (F.pull g) r (θ ∘ g)
-  rw [Function.comp_assoc, Function.comp_assoc, SpectralPoint.pull_comp, he] at h
+  obtain rfl : n = Fintype.card J := by simpa using Fintype.card_congr e
+  have h := supplierExteriorValue_perm (e.trans (Fintype.equivFin J))
+    (A ∘ (Fintype.equivFin J).symm) (F.pull (Fintype.equivFin J).symm) r
+    (θ ∘ (Fintype.equivFin J).symm)
+  rw [Function.comp_assoc, Function.comp_assoc, SpectralPoint.pull_comp] at h
+  have he : (Fintype.equivFin J).symm ∘ ⇑(e.trans (Fintype.equivFin J)) = ⇑e :=
+    funext fun i => (Fintype.equivFin J).symm_apply_apply (e i)
+  rw [he] at h
   exact h.symm
 
 /-- Relabeling the parties of a finite supplier family by a bijection preserves its value. -/
@@ -208,9 +170,8 @@ theorem finiteSupplierExteriorValue_reindex {I : Type} [Fintype I] [DecidableEq 
     (e : I ≃ J) (A : J → Submodule K E) (F : SpectralPoint K J) (r : ℝ) (θ : J → ℝ) :
     finiteSupplierExteriorValue (A ∘ e) (F.pull e) r (θ ∘ e) =
       finiteSupplierExteriorValue A F r θ := by
-  let g := (Fintype.equivFin I).symm
-  rw [finiteSupplierExteriorValue_eq_enumeration (g.trans e) A F r θ]
-  change supplierExteriorValue _ ((F.pull e).pull g) _ _ = _
+  rw [finiteSupplierExteriorValue_eq_enumeration ((Fintype.equivFin I).symm.trans e) A F r θ]
+  dsimp only [finiteSupplierExteriorValue]
   rw [SpectralPoint.pull_comp]
   rfl
 

@@ -123,13 +123,10 @@ sum of the weights of its letters. -/
 -- Even with no parties, a nonzero entry has a reciprocal that produces a restriction of unit value.
 private theorem UpperFunctional.pos_of_entry_ne_zero {K : Type*} {I : Type} [Field K] [Fintype I]
     [DecidableEq I] (F : UpperFunctional K I) {t : PartyTensor K I} {y : ∀ p, t.Index p}
-    (hy : t.entry y ≠ 0) : 0 < F t := by
-  let u := t.withEntry fun _ => (t.entry y)⁻¹
-  have hle : (1 : PartyTensor K I) ≤ t * u :=
-    le_of_entry_eq (fun p _ => (y p, y p)) (fun _ => (mul_inv_cancel₀ hy).symm)
-  have h := F.le_mul hle
-  rw [F.map_one] at h
-  exact pos_of_mul_pos_left (zero_lt_one.trans_le h) (F.nonneg u)
+    (hy : t.entry y ≠ 0) : 0 < F t :=
+  pos_of_mul_pos_left (zero_lt_one.trans_le <| F.map_one ▸ F.le_mul
+    (u := t.withEntry fun _ => (t.entry y)⁻¹)
+    (le_of_entry_eq (fun p _ => (y p, y p)) fun _ => (mul_inv_cancel₀ hy).symm)) (F.nonneg _)
 
 namespace PricedSpace
 
@@ -152,39 +149,23 @@ moved along a wire of its dimension (`Cslib.PartyTensor.SpectralPoint.apply_push
 private theorem price_le_price_add (z z' : I → X) (t : PartyTensor K I) {y : ∀ p, t.Index p}
     (hy : t.entry y ≠ 0) :
     P.price z t ≤ P.price z' t + ∑ p, dist (z p) (z' p) * Real.log (Fintype.card (t.Index p)) := by
-  classical
   set F := P.point (Sum.elim z z')
-  set S := P.scale (Sum.elim z z')
-  have hz : P.price z t = S * Real.log (F (push Sum.inl t)) :=
-    (P.price_push (Sum.elim z z') Sum.inl t).symm
-  have hz' : P.price z' t = S * Real.log (F (push Sum.inr t)) :=
-    (P.price_push (Sum.elim z z') Sum.inr t).symm
   have hleft := F.toUpperFunctional.pos_of_entry_ne_zero (push_entry_ne_zero Sum.inl hy)
   have hright := F.toUpperFunctional.pos_of_entry_ne_zero (push_entry_ne_zero Sum.inr hy)
   have hq (p : I) : (1 : ℝ) ≤ Fintype.card (t.Index p) := by
     exact_mod_cast Fintype.card_pos_iff.2 ⟨y p⟩
-  have hpos : 0 < ∏ p, (Fintype.card (t.Index p) : ℝ) ^ F.wireExponent (Sum.inl p) (Sum.inr p) :=
-    Finset.prod_pos fun p _ => Real.rpow_pos_of_pos (by linarith [hq p]) _
-  have hlog : Real.log (F (push Sum.inl t)) ≤
-      ∑ p, F.wireExponent (Sum.inl p) (Sum.inr p) * Real.log (Fintype.card (t.Index p)) +
-        Real.log (F (push Sum.inr t)) := by
-    refine (Real.log_le_log hleft (F.apply_push_le Sum.inl Sum.inr t)).trans_eq ?_
-    rw [Real.log_mul hpos.ne' hright.ne', Real.log_prod (fun p _ =>
-      (Real.rpow_pos_of_pos (by linarith [hq p]) _).ne')]
-    exact congrArg (· + _) (Finset.sum_congr rfl fun p _ => Real.log_rpow (by linarith [hq p]) _)
-  rw [hz, hz']
-  calc S * Real.log (F (push Sum.inl t))
-      ≤ S * (∑ p, F.wireExponent (Sum.inl p) (Sum.inr p) *
-          Real.log (Fintype.card (t.Index p)) + Real.log (F (push Sum.inr t))) :=
-        mul_le_mul_of_nonneg_left hlog (P.scale_nonneg _)
-    _ = S * Real.log (F (push Sum.inr t)) + ∑ p, (S * F.wireExponent (Sum.inl p) (Sum.inr p)) *
-          Real.log (Fintype.card (t.Index p)) := by
-        rw [mul_add, Finset.mul_sum, add_comm]
-        exact congrArg (_ + ·) (Finset.sum_congr rfl fun p _ => by ring)
-    _ ≤ S * Real.log (F (push Sum.inr t)) +
-          ∑ p, dist (z p) (z' p) * Real.log (Fintype.card (t.Index p)) := by
-        gcongr with p
-        exact P.wire_le (Sum.elim z z') (Sum.inl p) (Sum.inr p)
+  have hlog := Real.log_le_log hleft (F.apply_push_le Sum.inl Sum.inr t)
+  rw [Real.log_mul (Finset.prod_pos fun p _ =>
+        Real.rpow_pos_of_pos (zero_lt_one.trans_le (hq p)) _).ne' hright.ne',
+      Real.log_prod fun p _ => (Real.rpow_pos_of_pos (zero_lt_one.trans_le (hq p)) _).ne'] at hlog
+  simp only [Real.log_rpow (zero_lt_one.trans_le (hq _))] at hlog
+  have hmul := mul_le_mul_of_nonneg_left hlog (P.scale_nonneg (Sum.elim z z'))
+  rw [mul_add, Finset.mul_sum, add_comm, ← price, ← price, P.price_push, P.price_push,
+    Sum.elim_comp_inl, Sum.elim_comp_inr] at hmul
+  refine hmul.trans ?_
+  simp only [← mul_assoc]
+  gcongr with p
+  exact P.wire_le (Sum.elim z z') (Sum.inl p) (Sum.inr p)
 
 /-- **Transport** (P2) [OpenAI2026HamiltonianPermanent, Lemma 2.1], in priced spaces: moving the
 legs of a nonzero tensor changes its price by at most the distances moved times the logarithms of
@@ -192,12 +173,9 @@ the local dimensions. -/
 theorem transport (z z' : I → X) (t : PartyTensor K I) {y : ∀ p, t.Index p}
     (hy : t.entry y ≠ 0) :
     |P.price z t - P.price z' t| ≤
-      ∑ p, dist (z p) (z' p) * Real.log (Fintype.card (t.Index p)) := by
-  rw [abs_sub_le_iff]
-  refine ⟨by linarith [P.price_le_price_add z z' t hy], ?_⟩
-  have := P.price_le_price_add z' z t hy
-  simp only [dist_comm (z' _)] at this
-  linarith
+      ∑ p, dist (z p) (z' p) * Real.log (Fintype.card (t.Index p)) :=
+  abs_sub_le_iff.mpr ⟨sub_le_iff_le_add'.mpr (P.price_le_price_add z z' t hy),
+    sub_le_iff_le_add'.mpr (by simpa only [dist_comm] using P.price_le_price_add z' z t hy)⟩
 
 /-- **(P1), restrictions.** A nonzero restriction of a tensor costs at most the tensor. -/
 theorem price_le_of_le (z : I → X) {s t : PartyTensor K I} (hst : s ≤ t)
@@ -218,10 +196,8 @@ theorem price_mul (z : I → X) {s t : PartyTensor K I} {y : ∀ p, s.Index p}
 theorem price_prod {κ : Type} [Fintype κ] [DecidableEq κ] (z : I → X)
     (b : κ → PartyTensor K I) (hb : ∀ k, ∃ y, (b k).entry y ≠ 0) :
     P.price z (prod b) = ∑ k, P.price z (b k) := by
-  rw [price, (P.point z).map_prod, Real.log_prod fun k _ => ?_, mul_sum]
-  · rfl
-  · obtain ⟨y, hy⟩ := hb k
-    exact ((P.point z).toUpperFunctional.pos_of_entry_ne_zero hy).ne'
+  simp only [price, (P.point z).map_prod, mul_sum, Real.log_prod fun k _ =>
+    (hb k).elim fun _ hy => ((P.point z).toUpperFunctional.pos_of_entry_ne_zero hy).ne']
 
 /-- Mutually restricting tensors have the same price. -/
 theorem price_congr (z : I → X) {s t : PartyTensor K I} (h : AntisymmRel (· ≤ ·) s t) :
@@ -237,25 +213,21 @@ theorem price_pow (z : I → X) (t : PartyTensor K I) (h : ℕ) :
 one party, it has spectral value `1`. -/
 theorem price_const (z₀ : X) {t : PartyTensor K I} {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) :
     P.price (fun _ => z₀) t = 0 := by
-  have hpush := P.price_push (fun _ : Unit => z₀) (fun _ : I => ()) t
-  have hs := push_entry_ne_zero (fun _ : I => ()) h
   have h1 : P.point (fun _ : Unit => z₀) (push (fun _ : I => ()) t) = 1 :=
     le_antisymm ((P.point _).toUpperFunctional.push_const_le () t)
-      ((P.point _).toUpperFunctional.one_le hs)
-  rw [← show ((fun _ : Unit => z₀) ∘ fun _ : I => ()) = fun _ => z₀ from rfl, ← hpush, price, h1,
-    Real.log_one, mul_zero]
+      ((P.point _).toUpperFunctional.one_le (push_entry_ne_zero (fun _ : I => ()) h))
+  exact (P.price_push (fun _ : Unit => z₀) (fun _ : I => ()) t).symm.trans <| by
+    rw [price, h1, Real.log_one, mul_zero]
 
 /-- A nonzero tensor whose parties are placed within distance one of a single point costs at most
 the sum of the logarithms of its local dimensions: (P1) at that point, then (P2). -/
 theorem price_le_card_log (z : I → X) (o : X) (hz : ∀ p, dist (z p) o ≤ 1)
     {t : PartyTensor K I} {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) :
     P.price z t ≤ ∑ p, Real.log (Fintype.card (t.Index p)) := by
-  have hle := (le_abs_self _).trans (P.transport z (fun _ => o) t h)
-  rw [P.price_const o h, sub_zero] at hle
-  refine hle.trans (Finset.sum_le_sum fun p _ => ?_)
-  have hcard : (1 : ℝ) ≤ Fintype.card (t.Index p) := by
-    exact_mod_cast Fintype.card_pos_iff.2 ⟨y p⟩
-  exact mul_le_of_le_one_left (Real.log_nonneg hcard) (hz p)
+  have hle : P.price z t ≤ ∑ p, dist (z p) o * Real.log (Fintype.card (t.Index p)) := by
+    simpa [P.price_const o h] using (le_abs_self _).trans (P.transport z (fun _ => o) t h)
+  refine hle.trans (Finset.sum_le_sum fun p _ => mul_le_of_le_one_left
+    (Real.log_nonneg (by exact_mod_cast Fintype.card_pos_iff.2 ⟨y p⟩)) (hz p))
 
 /-- A cover of a nonzero tensor by `L` tensors, each zero or of price at most `c`, costs
 at most `c + D_z log L` at the placement's scale `D_z`. This is the abstract-scale form of
@@ -265,29 +237,19 @@ theorem price_le_of_coveredBy (z : I → X) {L : ℕ} {s : PartyTensor K I}
     {b : Fin L → PartyTensor K I} (hs : s.CoveredBy b) {y : ∀ p, s.Index p} (hy : s.entry y ≠ 0)
     {c : ℝ} (hb : ∀ k, (∀ x, (b k).entry x = 0) ∨ P.price z (b k) ≤ c) :
     P.price z s ≤ c + P.scale z * Real.log L := by
-  let F := P.point z
   simp only [price] at hb ⊢
-  have hr' := P.scale_nonneg z
-  generalize P.scale z = r at hr' hb ⊢
-  have hpos := F.toUpperFunctional.pos_of_entry_ne_zero hy
-  have hsum := F.le_sum s b hs
-  rcases hr'.eq_or_lt with hzero | hrpos
-  · subst r
-    simp only [zero_mul, add_zero]
-    obtain ⟨k, x, hx⟩ := hs.exists_entry_ne_zero hy
-    rcases hb k with h | h
-    · exact (hx (h x)).elim
-    · simpa using h
-  have hF (k : Fin L) : F (b k) ≤ Real.exp (c / r) := by
-    rcases hb k with hzero | hk
-    · rw [F.toUpperFunctional.eq_zero hzero]
-      exact (Real.exp_pos _).le
-    · by_cases hp : 0 < F (b k)
-      · real_log [hk]
-      · exact (not_lt.1 hp).trans (Real.exp_pos _).le
-  have hbound : F s ≤ L * Real.exp (c / r) := by
-    refine hsum.trans ?_
-    simpa using Finset.sum_le_sum fun k (_ : k ∈ univ) => hF k
+  rcases (P.scale_nonneg z).eq_or_lt with h0 | hrpos
+  · obtain ⟨k, x, hx⟩ := hs.exists_entry_ne_zero hy
+    simpa [← h0] using (hb k).resolve_left fun h => hx (h x)
+  have hF (k : Fin L) : P.point z (b k) ≤ Real.exp (c / P.scale z) := by
+    by_cases hp : 0 < P.point z (b k)
+    · have hk := (hb k).resolve_left fun h => hp.ne' ((P.point z).toUpperFunctional.eq_zero h)
+      real_log [hk]
+    · exact (not_lt.1 hp).trans (Real.exp_pos _).le
+  have hbound : P.point z s ≤ L * Real.exp (c / P.scale z) :=
+    ((P.point z).le_sum s b hs).trans <| by
+      simpa using Finset.sum_le_sum fun k (_ : k ∈ univ) => hF k
+  have hpos := (P.point z).toUpperFunctional.pos_of_entry_ne_zero hy
   have hL : (0 : ℝ) < L := pos_of_mul_pos_left (hpos.trans_le hbound) (Real.exp_pos _).le
   real_log [hbound]
 
@@ -317,14 +279,11 @@ theorem le_weightedPrice (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Inde
 /-- A tensor with a nonzero entry has a weighted price above `⊥`: its sector of `h = 1` at the
 weights of that entry is nonzero. -/
 theorem weightedPrice_ne_bot (z : I → X) (t : PartyTensor K I) (wt : ∀ p, t.Index p → ℝ)
-    {x : ∀ p, t.Index p} (hx : t.entry x ≠ 0) : P.weightedPrice z t wt ≠ ⊥ := by
-  have hs : (t.sector wt 1 fun p => wt p (x p)).entry (fun p _ => x p) = t.entry x := by
-    simp only [sector, withEntry_entry, Fin.sum_univ_one, implies_true, ↓reduceIte]
-    change ∏ _k : Fin 1, t.entry (fun p => x p) = t.entry x
-    simp
-  have hle := P.le_weightedPrice z t wt le_rfl (fun p => wt p (x p)) (x := fun p _ => x p)
-    (by rwa [hs])
-  exact ne_bot_of_le_ne_bot (EReal.coe_ne_bot _) hle
+    {x : ∀ p, t.Index p} (hx : t.entry x ≠ 0) : P.weightedPrice z t wt ≠ ⊥ :=
+  ne_bot_of_le_ne_bot (EReal.coe_ne_bot _) <|
+    P.le_weightedPrice z t wt le_rfl (fun p => wt p (x p)) (x := fun p _ => x p) <| by
+      simpa only [sector, withEntry_entry, Fin.sum_univ_one, implies_true, ↓reduceIte,
+        HPow.hPow, Pow.pow, prod_entry, Fin.prod_univ_one] using hx
 
 end PricedSpace
 

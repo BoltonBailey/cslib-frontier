@@ -68,14 +68,9 @@ structure HasExactWirePrices : Prop where
 
 /-- Exact wire calibration puts the distance itself in the cone of spectral prices. -/
 theorem HasExactWirePrices.isPrice_dist {P : PricedSpace K X} (h : P.HasExactWirePrices) :
-    IsPrice K (dist : X → X → ℝ) := by
-  apply isPrice_of_finset
-  intro S
-  classical
-  let e := Fintype.equivFin S
-  let z := Subtype.val ∘ e.symm
-  simpa only [h.wire_eq_dist z, z, Function.comp_apply, Equiv.symm_apply_apply] using
-    (((isPrice_wireExponent (P.point z)).smul (P.scale_nonneg z)).comp e)
+    IsPrice K (dist : X → X → ℝ) := fun _ z =>
+  priceCone_subset_prices K _
+    ⟨P.point z, P.scale z, P.scale_nonneg z, funext₂ fun a b => (h.wire_eq_dist z a b).symm⟩
 
 /-- A positive-dimensional wire costs its length times the logarithm of its dimension. -/
 theorem HasExactWirePrices.price_wire {P : PricedSpace K X} (h : P.HasExactWirePrices)
@@ -92,12 +87,7 @@ open Classical in
 /-- Precisely the zero array has price minus infinity. This also covers empty index types. -/
 theorem priceBits_eq_bot_iff (z : I → X) (t : PartyTensor K I) :
     P.priceBits z t = ⊥ ↔ ∀ x, t.entry x = 0 := by
-  classical
-  by_cases h : ∃ x, t.entry x ≠ 0
-  · obtain ⟨x, hx⟩ := h
-    simp [priceBits, show ∃ y, t.entry y ≠ 0 from ⟨x, hx⟩, show ¬ ∀ y, t.entry y = 0 from
-      fun h => hx (h x)]
-  · simpa [priceBits, h] using not_exists.mp h
+  simp [priceBits]
 
 /-- Regrouping the legs or adding an unoccupied site preserves the extended price in bits. -/
 theorem priceBits_push (z : I → X) (π : J → I) (t : PartyTensor K J) :
@@ -108,18 +98,15 @@ theorem priceBits_push (z : I → X) (π : J → I) (t : PartyTensor K J) :
 /-- A nonzero tensor all of whose legs are at one site costs zero bits. -/
 theorem priceBits_const (a : X) {t : PartyTensor K I} {x : ∀ i, t.Index i} (h : t.entry x ≠ 0) :
     P.priceBits (fun _ => a) t = 0 := by
-  classical
   simp [priceBits, P.price_const a h, show ∃ y, t.entry y ≠ 0 from ⟨x, h⟩]
 
 /-- A positive-dimensional wire costs its length times the number of bits in its label. -/
 theorem HasExactWirePrices.priceBits_wire {P : PricedSpace K X} (h : P.HasExactWirePrices)
     (z : I → X) (a b : I) {n : ℕ} (hn : 0 < n) :
     P.priceBits z (wire K n a b) = ↑(dist (z a) (z b) * Real.logb 2 n) := by
-  classical
-  have hw : ∃ x, (wire K n a b).entry x ≠ 0 := by
-    refine ⟨fun _ _ => ⟨0, hn⟩, ?_⟩
-    change (unit K (Fin 2) n).entry (fun _ => ⟨0, hn⟩) ≠ 0
-    simp [unit_entry]
+  have hw : ∃ x, (wire K n a b).entry x ≠ 0 :=
+    ⟨_, push_entry_ne_zero ![a, b] (t := unit K (Fin 2) n) (y := fun _ => ⟨0, hn⟩)
+      (by simp [unit_entry])⟩
   simp only [priceBits, ite_eq_left hw, h.price_wire z a b hn, Real.logb, mul_div_assoc]
 
 /-- In any space with exact wire prices, placing the legs of a nonzero tensor at two
@@ -130,12 +117,10 @@ theorem HasExactWirePrices.priceBits_cut {P : PricedSpace K X} (h : P.HasExactWi
     (hx : t.entry x ≠ 0) :
     P.priceBits (z ∘ π) t =
       ↑(dist (z 0) (z 1) * Real.logb 2 ((push π t).toMatrix.rank : ℝ)) := by
-  classical
   have hn := push_entry_ne_zero π hx
   have hr : 0 < (push π t).toMatrix.rank := by
-    apply (Nat.cast_pos (α := ℝ)).mp
-    rw [← SpectralPoint.matrixRank_apply]
-    exact zero_lt_one.trans_le ((SpectralPoint.matrixRank K).toUpperFunctional.one_le hn)
+    exact_mod_cast SpectralPoint.matrixRank_apply (push π t) ▸
+      (SpectralPoint.matrixRank K).toUpperFunctional.one_le hn
   rw [← priceBits_push, priceBits, ite_eq_left ⟨_, hn⟩, price, SpectralPoint.apply_two,
     ite_eq_right hr.ne', Real.log_rpow (Nat.cast_pos.mpr hr), ← mul_assoc, h.wire_eq_dist,
     Real.logb, mul_div_assoc]
@@ -151,10 +136,8 @@ variable {K : Type*} [Field K] {X : Type*} [MetricSpace X]
 private theorem dist_mul_wireExponent (e : X ≃ Fin 2) (a b : X) :
     dist (e.symm 0) (e.symm 1) * (SpectralPoint.matrixRank K).wireExponent (e a) (e b) =
       dist a b := by
-  obtain ⟨i, rfl⟩ := e.symm.surjective a
-  obtain ⟨j, rfl⟩ := e.symm.surjective b
-  simp only [Equiv.apply_symm_apply, SpectralPoint.matrixRank_wireExponent]
-  fin_cases i <;> fin_cases j <;> simp [dist_comm]
+  rcases e.symm.surjective a, e.symm.surjective b with ⟨⟨i, rfl⟩, ⟨j, rfl⟩⟩
+  fin_cases i <;> fin_cases j <;> simp [SpectralPoint.matrixRank_wireExponent, dist_comm]
 
 /-- Group the legs by their site and evaluate the matrix-rank point at scale equal to the
 distance between the two sites. Empty fibers give one-dimensional matrix indices. -/
@@ -178,12 +161,8 @@ theorem twoSite_point_isAdditive_iff (e : X ≃ Fin 2) {I : Type} [Fintype I] [D
     (Function.Surjective.of_comp_iff' e.bijective z)
 
 /-- The metric of the two sites is realized exactly on every finite placement. -/
-theorem twoSite_hasExactWirePrices (e : X ≃ Fin 2) : (twoSite K e).HasExactWirePrices := by
-  constructor
-  intro I _ _ z a b
-  change _ * ((SpectralPoint.matrixRank K).pull (e ∘ z)).wireExponent a b = _
-  rw [SpectralPoint.pull_wireExponent]
-  exact dist_mul_wireExponent (K := K) e (z a) (z b)
+theorem twoSite_hasExactWirePrices (e : X ≃ Fin 2) : (twoSite K e).HasExactWirePrices :=
+  ⟨fun z a b => by simpa [twoSite] using dist_mul_wireExponent (K := K) e (z a) (z b)⟩
 
 end TwoSite
 
@@ -229,33 +208,22 @@ variable {K : Type*} [Field K] {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
 theorem delta_singleton (x : X) : S.delta {x} = 0 := by
   simpa using S.delta_pair x x
 
-omit [PseudoMetricSpace X] in
-private theorem image_pair (a b : X) : (univ : Finset (Fin 2)).image ![a, b] = {a, b} := by
-  ext c
-  simp [Fin.exists_fin_two, eq_comm]
-
 /-- The logarithmic price of a unit tensor is its support rate times the logarithm of
 the unit size, including supports of zero rate. -/
 theorem delta_mul_log_unit {I : Type} [Fintype I] [DecidableEq I] (z : I → X) (n : ℕ)
     (hn : 1 ≤ n) : S.delta (univ.image z) * Real.log (S.point z (unit K I n)) =
       S.delta (univ.image z) * Real.log n := by
   rcases (S.delta_nonneg (univ.image z)).eq_or_lt with h | h
-  · rw [← h, zero_mul, zero_mul]
-  · have : Nonempty I := by
-      by_contra hI
-      simp [not_nonempty_iff.mp hI, univ_eq_empty, S.delta_empty] at h
+  · simp [← h]
+  · have : Nonempty I := not_isEmpty_iff.mp fun _ => by simp [S.delta_empty] at h
     rw [S.point_unit z h n hn]
 
 private theorem wire_eq_dist {I : Type} [Fintype I] [DecidableEq I] (z : I → X) (p q : I) :
     S.delta (univ.image z) * (S.point z).wireExponent p q = dist (z p) (z q) := by
-  have hy : (unit K (Fin 2) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [unit_entry]
-  have hw := S.price_push z ![p, q] (unit K (Fin 2) 2) _ hy
-  have hsites : z ∘ ![p, q] = ![z p, z q] := by
-    funext i
-    fin_cases i <;> rfl
-  rw [S.delta_mul_log_unit _ 2 one_le_two, hsites, image_pair, S.delta_pair] at hw
-  change S.delta _ * Real.log (S.point z (wire K 2 p q)) = _ at hw
-  rw [(S.point z).apply_wire_two, Real.log_rpow (by norm_num), ← mul_assoc] at hw
+  have hw := S.price_push z ![p, q] (unit K (Fin 2) 2) (fun _ => (0 : Fin 2)) (by simp [unit_entry])
+  have hsites : univ.image (z ∘ ![p, q]) = {z p, z q} := by simp [Fin.univ_succ]
+  rw [S.delta_mul_log_unit _ 2 one_le_two, hsites, S.delta_pair,
+    (S.point z).apply_push_unit_two, Real.log_rpow two_pos, ← mul_assoc] at hw
   exact mul_right_cancel₀ (Real.log_pos one_lt_two).ne' hw
 
 /-- A spectral space is a priced space with the rate of the occupied sites as its scale. -/
@@ -279,69 +247,45 @@ theorem toPricedSpace_hasExactWirePrices : S.toPricedSpace.HasExactWirePrices :=
 /-- The price of a two-valued diagonal is its support rate times `log 2`. -/
 theorem price_unit_two {I : Type} [Fintype I] [DecidableEq I] (z : I → X) :
     S.toPricedSpace.price z (unit K I 2) = S.delta (univ.image z) * Real.log 2 := by
-  change S.delta _ * Real.log (S.point z (unit K I 2)) = _
-  simpa using S.delta_mul_log_unit z 2 one_le_two
+  simpa [PricedSpace.price, toPricedSpace] using S.delta_mul_log_unit z 2 one_le_two
 
 /-- The rate in a spectral space increases under inclusion of supports. -/
 theorem delta_mono {A B : Finset X} (hAB : A ⊆ B) : S.delta A ≤ S.delta B := by
   classical
   rcases A.eq_empty_or_nonempty with rfl | hA
-  · rw [S.delta_empty]
-    exact S.delta_nonneg B
+  · simpa [S.delta_empty] using S.delta_nonneg B
   have : Nonempty (Fin A.card) := ⟨⟨0, card_pos.mpr hA⟩⟩
   let ι : Fin A.card → Fin B.card := fun i =>
     B.equivFin ⟨A.equivFin.symm i, hAB (A.equivFin.symm i).property⟩
-  let z : Fin B.card → X := fun i => B.equivFin.symm i
-  have himg (T : Finset X) : univ.image (fun i => (T.equivFin.symm i).val) = T := by
-    ext x
-    simp only [mem_image, mem_univ, true_and]
-    exact ⟨fun ⟨i, hi⟩ => hi ▸ (T.equivFin.symm i).property,
-      fun hx => ⟨T.equivFin ⟨x, hx⟩, by simp⟩⟩
-  have hA' : univ.image (z ∘ ι) = A := by simpa [z, ι, Function.comp_def] using himg A
-  have hne : (unit K (Fin A.card) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [unit_entry]
-  have h := S.toPricedSpace.price_le_of_le z (push_unit_le_unit ι 2) (push_entry_ne_zero ι hne)
-  rw [S.toPricedSpace.price_push, S.price_unit_two, S.price_unit_two, hA', himg B] at h
-  exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
+  have himg (T : Finset X) : univ.image (fun i => (T.equivFin.symm i).val) = T :=
+    Finset.ext fun _ => by simp [Equiv.exists_congr_left T.equivFin.symm]
+  have h := S.toPricedSpace.price_le_of_le (fun i => (B.equivFin.symm i).val)
+    (push_unit_le_unit ι 2) (push_entry_ne_zero ι (t := unit K (Fin A.card) 2)
+      (y := fun _ => (0 : Fin 2)) (by simp [unit_entry]))
+  rw [S.toPricedSpace.price_push, S.price_unit_two, S.price_unit_two,
+    show ((fun i => (B.equivFin.symm i).val) ∘ ι) = fun i => (A.equivFin.symm i).val by
+      simp [Function.comp_def, ι], himg A, himg B] at h
+  exact le_of_mul_le_mul_right h (Real.log_pos one_lt_two)
 
 /-- Tensors with no parties have price zero in a spectral space. -/
 theorem price_isEmpty {I : Type} [Fintype I] [DecidableEq I] [IsEmpty I] (z : I → X)
     (t : PartyTensor K I) : S.toPricedSpace.price z t = 0 := by
   simp [PricedSpace.price, toPricedSpace, univ_eq_empty, S.delta_empty]
 
-end SpectralSpace
-
-private theorem unit_le_prod_path_wire {K : Type*} [CommSemiring K] (d q : ℕ) :
-    unit K (Fin (d + 1)) q ≤ prod fun j : Fin d => wire K q j.castSucc j.succ := by
-  refine (antisymmRel_push_id (unit K (Fin (d + 1)) q)).2.trans ?_
-  refine push_unit_le_prod_wire q id Fin.castSucc Fin.succ fun f hstep => ?_
-  have h0 : ∀ n (hn : n < d + 1), f ⟨n, hn⟩ = f ⟨0, Nat.zero_lt_succ d⟩ := by
-    intro n
-    induction n with
-    | zero => intro _; rfl
-    | succ n ih =>
-      intro hn
-      exact (hstep ⟨n, Nat.lt_of_succ_lt_succ hn⟩).symm.trans (ih (Nat.lt_of_succ_lt hn))
-  intro p p'
-  exact (h0 p.val p.isLt).trans (h0 p'.val p'.isLt).symm
-
-namespace SpectralSpace
-
-variable {K : Type*} [Field K] {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
-  (S : SpectralSpace K X)
-
 /-- In any spectral space, the diagonal rate `S.delta` of a `Fin (d + 1)`-indexed placement is
 bounded above by the sum of distances along the path `z 0 — z 1 — ⋯ — z d`. -/
 theorem delta_image_le_sum_path_dist {d : ℕ} (z : Fin (d + 1) → X) :
     S.delta (univ.image z) ≤ ∑ j : Fin d, dist (z j.castSucc) (z j.succ) := by
-  have hne : (unit K (Fin (d + 1)) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by
-    simp [unit_entry]
-  have hle := S.toPricedSpace.price_le_of_le z (unit_le_prod_path_wire (K := K) d 2) hne
-  have hwire_ne (j : Fin d) : ∃ y, (wire K 2 j.castSucc j.succ).entry y ≠ 0 :=
-    ⟨fun _ _ => (0 : Fin 2), by simp [wire, push, unit_entry]⟩
-  rw [S.price_unit_two z, S.toPricedSpace.price_prod z _ hwire_ne] at hle
-  simp_rw [S.toPricedSpace_hasExactWirePrices.price_wire z _ _ two_pos] at hle
-  rw [← sum_mul] at hle
-  exact le_of_mul_le_mul_right hle (Real.log_pos one_lt_two)
+  have hu := (S.point z).unitExponent_le_sum_wireExponent id Fin.castSucc Fin.succ
+    fun f hstep p p' =>
+      let h0 : ∀ q, f q = f 0 := Fin.induction rfl fun j ih => (hstep j).symm.trans ih
+      (h0 p).trans (h0 p').symm
+  have h1 : S.delta (univ.image z) * (S.point z).unitExponent id = S.delta (univ.image z) := by
+    rw [SpectralPoint.unitExponent, Real.logb, ← mul_div_assoc,
+      (S.point z).congr (antisymmRel_push_id _), S.delta_mul_log_unit z 2 one_le_two,
+      Nat.cast_ofNat, mul_div_cancel_right₀ _ (Real.log_pos one_lt_two).ne']
+  simpa only [h1, mul_sum, S.wire_eq_dist, id_eq] using
+    mul_le_mul_of_nonneg_left hu (S.delta_nonneg (univ.image z))
 
 end SpectralSpace
 

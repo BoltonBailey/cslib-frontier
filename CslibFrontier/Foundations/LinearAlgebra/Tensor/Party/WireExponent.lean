@@ -12,7 +12,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.MulMonotonePow
 import Mathlib.Analysis.MeanInequalitiesPow
-import Mathlib.Tactic.FinCases
 
 /-!
 # Spectral points at unit tensors and wires
@@ -84,40 +83,25 @@ theorem push_unit_le_prod_wire {E : Type} [Fintype E] [DecidableEq E] [Nonempty 
     (π : A → I) (a b : E → A)
         (hconn : ∀ f : A → Fin q, (∀ e, f (a e) = f (b e)) → ∀ p p', f p = f p') :
     push π (unit K A q) ≤ prod fun e => wire K q (π (a e)) (π (b e)) := by
+  obtain ⟨_⟩ := ‹Nonempty A›
   classical
-  simpa only [Fintype.card_fin, Option.elim_some] using push_le_of_edges π
-    (ξ := fun o : Option A => o.elim (π (Classical.arbitrary A)) π)
-    (unit K A q) (fun _ : E => Fin q) (fun e => some (a e)) (fun e => some (b e))
-    (fun o x l => o.elim 1 fun p => ∏ e, if a e = p ∨ b e = p then
-      (if l e = x p then (1 : K) else 0) else 1)
-    (by
-      rintro (_ | p) x x' l l' hx hl
-      · rfl
-      · refine Finset.prod_congr rfl fun e _ => ?_
-        by_cases he : a e = p ∨ b e = p
-        · rw [ite_eq_left he, ite_eq_left he,
-            hl e (he.imp (congrArg some) (congrArg some)), hx p rfl]
-        · rw [ite_eq_right he, ite_eq_right he])
-    fun x => by
-      refine Eq.trans ?_ (Fintype.sum_eq_single (fun e => (x (a e) : Fin q)) fun l hl => ?_).symm
-      · rw [Fintype.prod_option]
-        change _ = 1 * _
-        rw [one_mul]
-        by_cases h : ∀ i j, x i = x j
+  simpa only [Fintype.card_fin] using push_le_of_edges π π (unit K A q) (fun _ : E => Fin q) a b
+    (fun p x l => ∏ e, if a e = p ∨ b e = p then (if l e = x p then (1 : K) else 0) else 1)
+    (fun p _ _ _ _ hx hl => Finset.prod_congr rfl fun e _ =>
+      if_ctx_congr Iff.rfl (fun he => by rw [hl e he, hx p rfl]) fun _ => rfl)
+    fun (x : A → Fin q) => by
+      rw [Finset.sum_eq_single_of_mem (fun e => x (a e)) (Finset.mem_univ _)]
+      · by_cases h : ∀ i j, x i = x j
         · rw [unit_entry_of h]
-          exact (Finset.prod_eq_one fun p _ => Finset.prod_eq_one fun e _ =>
-            ite_eq_right_iff.2 fun _ => ite_eq_left (h (a e) p)).symm
-        · rw [unit_entry_of_not h]
-          have ⟨e, he⟩ : ∃ e, x (a e) ≠ x (b e) := by
-            by_contra! hne
-            exact h (hconn x hne)
-          refine (Finset.prod_eq_zero (Finset.mem_univ (b e))
-            (Finset.prod_eq_zero (Finset.mem_univ e) ?_)).symm
-          exact (ite_eq_left (Or.inr rfl)).trans (ite_eq_right he)
-      · obtain ⟨e, he⟩ := Function.ne_iff.1 hl
-        refine Finset.prod_eq_zero (Finset.mem_univ (some (a e)))
-          (Finset.prod_eq_zero (Finset.mem_univ e) ?_)
-        exact (ite_eq_left (Or.inl rfl)).trans (ite_eq_right he)
+          exact (Finset.prod_eq_one fun _ _ => Finset.prod_eq_one fun _ _ =>
+            ite_eq_right_iff.2 fun _ => ite_eq_left (h _ _)).symm
+        · obtain ⟨e, he⟩ := not_forall.mp fun hne => h (hconn x hne)
+          rw [unit_entry_of_not h, Finset.prod_eq_zero (Finset.mem_univ (b e))
+            (Finset.prod_eq_zero (Finset.mem_univ e) (by simp [he]))]
+      · intro l _ hl
+        obtain ⟨e, he⟩ := Function.ne_iff.1 hl
+        exact Finset.prod_eq_zero (Finset.mem_univ (a e))
+          (Finset.prod_eq_zero (Finset.mem_univ e) (by simp [he]))
 
 namespace SpectralPoint
 
@@ -134,23 +118,17 @@ theorem wireExponent_comm (p q : I) : F.wireExponent p q = F.wireExponent q p :=
 
 /-- The unit exponent of two parties is their wire exponent. -/
 theorem unitExponent_pair (p q : I) :
-    F.unitExponent (Subtype.val : ({p, q} : Finset I) → I) = F.wireExponent p q := by
-  have h : Set.range ![p, q] = Set.range (Subtype.val : ({p, q} : Finset I) → I) := by
-    simp only [Matrix.range_cons, Matrix.range_empty, Subtype.range_coe_subtype]
+    F.unitExponent (Subtype.val : ({p, q} : Finset I) → I) = F.wireExponent p q :=
+  congrArg (Real.logb 2) <| F.congr <| antisymmRel_push_unit_congr _ _ (by
     ext x
-    simp [or_comm]
-  rw [unitExponent, wireExponent, wire, F.congr (antisymmRel_push_unit_congr _ _ h 2)]
+    simp [Matrix.range_cons, or_comm]) 2
 
 /-- The wire exponents of a pull-back are those of the images. -/
 @[simp] theorem pull_wireExponent (π : J → I) (p q : J) :
     (F.pull π).wireExponent p q = F.wireExponent (π p) (π q) := by
   rw [wireExponent, wireExponent, pull_apply, wire, wire]
-  congr 1
-  refine F.congr ((antisymmRel_push_push π ![p, q] (unit K (Fin 2) 2)).trans ?_)
-  have : π ∘ ![p, q] = ![π p, π q] := by
-    funext i
-    fin_cases i <;> rfl
-  rw [this]
+  have h : π ∘ ![p, q] = ![π p, π q] := funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
+  rw [F.congr (h ▸ antisymmRel_push_push π ![p, q] (unit K (Fin 2) 2))]
 
 /-- Pulling back a spectral point along a coefficient homomorphism preserves wire exponents. -/
 @[simp] theorem wireExponent_comapScalars {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
@@ -201,9 +179,8 @@ monotone, hence a power of `q`. -/
 theorem apply_push_unit (π : A → I) {q : ℕ} (hq : 1 ≤ q) :
     F (push π (unit K A q)) = (q : ℝ) ^ F.unitExponent π :=
   eq_rpow_of_mul_monotone (fun n => F (push π (unit K A n))) (fun _ h => F.one_le_unit π h)
-    (fun m n _ _ => by
-      rw [F.congr ((antisymmRel_unit_mul m n).image (monotone_push π)),
-        F.congr (antisymmRel_push_mul _ _ _), F.map_mul])
+    (fun m n _ _ => (F.congr (((antisymmRel_unit_mul m n).image (monotone_push π)).trans
+      (antisymmRel_push_mul _ _ _))).trans (F.map_mul _ _))
     (fun _ _ _ h => F.monotone (push_le_push π (unit_le_unit h))) _ hq
 
 /-- At a wire of dimension `n ≥ 1`, a spectral point is `n` to the wire exponent. -/
@@ -226,26 +203,23 @@ theorem wireExponent_nonneg (p q : I) : 0 ≤ F.wireExponent p q :=
 
 /-- A wire of dimension `q` is covered by `q` copies of `1`, so the wire exponent is at most `1`. -/
 theorem wireExponent_le_one (p q : I) : F.wireExponent p q ≤ 1 := by
-  have h : F (wire K 2 p q) ≤ (2 : ℕ) := F.unit_le ![p, q] 2
-  rw [apply_wire_two] at h
-  exact (Real.rpow_le_rpow_left_iff (by norm_num)).1
-    (show (2 : ℝ) ^ F.wireExponent p q ≤ 2 ^ (1 : ℝ) by simpa using h)
+  rw [← Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2), ← apply_wire_two, Real.rpow_one,
+    wire]
+  simpa using F.unit_le ![p, q] 2
 
 /-- A wire from a party to itself is a restriction of `1`. -/
 theorem wireExponent_self (p : I) : F.wireExponent p p = 0 := by
-  have h : F (wire K 2 p p) = 1 :=
-    le_antisymm (F.map_one ▸ F.monotone (wire_self_le_one 2 p))
-        (F.one_le_unit ![p, p] (by norm_num))
-  rw [wireExponent, h, Real.logb_one]
+  rw [wireExponent, le_antisymm (a := F (wire K 2 p p))
+    (F.map_one ▸ F.monotone (wire_self_le_one 2 p)) (F.one_le_unit ![p, p] (by norm_num)),
+    Real.logb_one]
 
 /-- Triangle inequality extending Lemma A.2. As in the paper's proof, contracting the two
 indices at `q` shows that the wire from `p` to `r` is a restriction of the product of the wires from
 `p` to `q` and from `q` to `r`. -/
 theorem wireExponent_triangle (p q r : I) :
-    F.wireExponent p r ≤ F.wireExponent p q + F.wireExponent q r := by
-  have h := F.le_mul (wire_le_mul_wire (K := K) 2 p r q)
-  rw [apply_wire_two, apply_wire_two, apply_wire_two, ← Real.rpow_add (by norm_num)] at h
-  exact (Real.rpow_le_rpow_left_iff (by norm_num)).1 h
+    F.wireExponent p r ≤ F.wireExponent p q + F.wireExponent q r :=
+  (Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).1 <| by
+    simpa [Real.rpow_add, ← apply_wire_two] using F.le_mul (wire_le_mul_wire (K := K) 2 p r q)
 
 /-- The pseudometric on the parties induced by a spectral point. Different points can give
 different distances on the same parties, and distinct parties can have distance zero. -/
@@ -264,11 +238,11 @@ theorem unitExponent_le_sum_wireExponent {E : Type*} [Fintype E] [Nonempty A]
   classical
   let eE := Fintype.equivFin E
   rw [unitExponent, Real.logb_le_iff_le_rpow (by norm_num)
-    (zero_lt_one.trans_le (F.one_le_unit π (by norm_num)))]
-  refine (F.le_prod (push_unit_le_prod_wire 2 π (a ∘ eE.symm) (b ∘ eE.symm) fun f hf =>
-    hconn f fun e => by simpa using hf (eE e))).trans_eq ?_
-  rw [Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 2)]
-  exact (Fintype.prod_equiv eE _ _ fun e => by simp [F.apply_wire_two]).symm
+    (zero_lt_one.trans_le (F.one_le_unit π (by norm_num))),
+    Real.rpow_sum_of_pos (by norm_num), ← eE.symm.prod_comp]
+  simpa [F.apply_wire_two] using
+    F.le_prod (push_unit_le_prod_wire 2 π (a ∘ eE.symm) (b ∘ eE.symm) fun f hf =>
+      hconn f fun e => by simpa using hf (eE e))
 
 /-- Tree bound extending Lemma A.2. the unit exponent of a set `P` of parties is at most the
 sum of the wire exponents along the edges of any tree on `P`. -/
@@ -286,15 +260,15 @@ theorem unitExponent_le_sum_of_isTree (P : Finset I) (G : SimpleGraph P) [Decida
     | nil => rfl
     | @cons u v _ hadj _ ih =>
       have h1 : f (s(u, v) : Sym2 P).out.1 = f (s(u, v) : Sym2 P).out.2 :=
-        hf ⟨_, SimpleGraph.mem_edgeFinset.2 hadj⟩
+        hf ⟨s(u, v), SimpleGraph.mem_edgeFinset.2 hadj⟩
       have h2 : (s((s(u, v) : Sym2 P).out.1, (s(u, v) : Sym2 P).out.2) : Sym2 P) = s(u, v) :=
         Quot.out_eq _
       rcases Sym2.eq_iff.1 h2 with ⟨e1, e2⟩ | ⟨e1, e2⟩ <;> rw [e1, e2] at h1
       exacts [h1.trans ih, h1.symm.trans ih]
   · rw [← Finset.sum_coe_sort G.edgeFinset]
-    refine Finset.sum_congr rfl fun e _ => ?_
-    conv_rhs => rw [← Quot.out_eq e.val]
-    rfl
+    exact Finset.sum_congr rfl fun e _ => congrArg
+      (fun x : Sym2 P => Sym2.lift ⟨fun u v => F.wireExponent u v,
+        fun _ _ => F.wireExponent_comm _ _⟩ (x.map Subtype.val)) (Quot.out_eq e.val)
 
 /-- Moving legs: if the leg `j` moves from `π' j` to `π j`, the value grows at most by the values
 of the wires from `π j` to `π' j` of the dimensions of the legs. -/
@@ -340,36 +314,28 @@ theorem unitExponent_le_of_two (π : A → I) (p q : I) (h : ∀ a, π a = p ∨
   ext x
   simp only [Set.mem_range, Matrix.range_cons, Matrix.range_empty, Set.union_empty,
     Set.mem_union, Set.mem_singleton_iff]
-  exact ⟨fun ⟨c, hc⟩ => hc ▸ h c, fun hx =>
-    hx.elim (fun hx => ⟨b, hx ▸ (h b).resolve_right hb⟩)
-      fun hx => ⟨a, hx ▸ (h a).resolve_left ha⟩⟩
+  grind
 
 /-- Moving the leg `a` from `π' a` to `π a` raises the unit exponent at most by the sum of the
 wire exponents along the moves. -/
 theorem unitExponent_le_move (π π' : A → I) :
     F.unitExponent π ≤ F.unitExponent π' + ∑ a, F.wireExponent (π a) (π' a) := by
-  have h := F.apply_push_le π π' (unit K A 2)
-  have h1 (a : A) : (Fintype.card ((unit K A 2).Index a) : ℝ) = 2 :=
-    show (Fintype.card (Fin 2) : ℝ) = 2 by simp
-  simp only [h1] at h
-  rw [apply_push_unit_two, apply_push_unit_two, ← Real.rpow_sum_of_pos (by norm_num),
-    ← Real.rpow_add (by norm_num)] at h
-  linarith [(Real.rpow_le_rpow_left_iff (by norm_num)).1 h]
+  refine (Real.rpow_le_rpow_left_iff (by norm_num : (1 : ℝ) < 2)).1 ?_
+  rw [Real.rpow_add (by norm_num), Real.rpow_sum_of_pos (by norm_num), mul_comm]
+  simpa [apply_push_unit_two, show ∀ a : A, Fintype.card ((unit K A 2).Index a) = 2 from
+    fun _ => Fintype.card_fin 2] using F.apply_push_le π π' (unit K A 2)
 
 /-- The support point has wire exponent `0`. -/
 theorem wireExponent_support {K : Type*} [Field K] (p q : I) :
     (support K I).wireExponent p q = 0 := by
-  have hle : support K I (wire K 2 p q) ≤ 1 := by
-    rw [support_apply]
-    split_ifs <;> norm_num
-  rw [wireExponent, le_antisymm hle ((support K I).one_le_unit ![p, q] (by norm_num)),
-    Real.logb_one]
+  rw [wireExponent, support_apply, ite_eq_left ⟨fun _ _ => (0 : Fin 2),
+    (unit_entry_of (K := K) (J := Fin 2) (x := fun _ => (0 : Fin 2)) fun _ _ => rfl).trans_ne
+      one_ne_zero⟩, Real.logb_one]
 
 /-- The wire exponents of `F ^ s` are `s` times those of `F`. -/
 theorem wireExponent_rpow (s : ℝ) (h0 : 0 < s) (h1 : s ≤ 1) (p q : I) :
-    (F.rpow s h0 h1).wireExponent p q = s * F.wireExponent p q := by
-  have hpos : 0 < F (wire K 2 p q) := zero_lt_one.trans_le (F.one_le_unit ![p, q] (by norm_num))
-  rw [wireExponent, wireExponent, rpow_apply, Real.logb_rpow_eq_mul_logb_of_pos hpos]
+    (F.rpow s h0 h1).wireExponent p q = s * F.wireExponent p q :=
+  Real.logb_rpow_eq_mul_logb_of_pos (zero_lt_one.trans_le (F.one_le_unit ![p, q] (by norm_num)))
 
 end SpectralPoint
 

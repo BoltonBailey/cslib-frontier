@@ -199,14 +199,11 @@ variable {L : Type*} [CommSemiring L]
     fun x => map_prod φ (fun k => (b k).entry (fun p => x p k)) Finset.univ
 
 @[simp] theorem mapEntries_wire [DecidableEq I] (φ : K →+* L) (n : ℕ) (p q : I) :
-    mapEntries φ (wire K n p q) = wire L n p q := by
-  have hu : mapEntries φ (unit K (Fin 2) n) = unit L (Fin 2) n :=
-    mapEntries_eq φ (unit K (Fin 2) n) (unit L (Fin 2) n).entry fun (x : Fin 2 → Fin n) => by
+    mapEntries φ (wire K n p q) = wire L n p q :=
+  congrArg (push ![p, q]) <| mapEntries_eq φ (unit K (Fin 2) n) (unit L (Fin 2) n).entry
+    fun (x : Fin 2 → Fin n) => by
       dsimp only [unit]
-      split_ifs
-      · exact φ.map_one
-      · exact φ.map_zero
-  exact congrArg (push ![p, q]) hu
+      split_ifs <;> simp [map_one, map_zero]
 
 end Constructions
 
@@ -241,16 +238,16 @@ instance instPreorder : Preorder (PartyTensor K I) where
 theorem LocalMap.Computes.parallel {s t u v : PartyTensor K I}
     {f : LocalMap K s.Index u.Index} {g : LocalMap K t.Index v.Index}
     (hf : f.Computes s.entry u.entry) (hg : g.Computes t.entry v.entry) :
-    (f.parallel g).Computes (s * t).entry (u * v).entry := by
-  funext y
-  rw [mul_entry, ← hf, ← hg]
-  exact f.eval_parallel g s.entry t.entry y
+    (f.parallel g).Computes (s * t).entry (u * v).entry :=
+  funext fun y => by
+    rw [mul_entry, ← hf, ← hg]
+    exact f.eval_parallel g s.entry t.entry y
 
 private theorem mul_le_mul_aux {s t s' t' : PartyTensor K I} (h : s ≤ s') (h' : t ≤ t') :
-    s * t ≤ s' * t' := by
-  obtain ⟨f, hf⟩ := h
-  obtain ⟨g, hg⟩ := h'
-  exact ⟨f.parallel g, hf.parallel hg⟩
+    s * t ≤ s' * t' :=
+  let ⟨f, hf⟩ := h
+  let ⟨g, hg⟩ := h'
+  ⟨f.parallel g, hf.parallel hg⟩
 
 instance : MulLeftMono (PartyTensor K I) := ⟨fun _ _ _ h => mul_le_mul_aux le_rfl h⟩
 
@@ -261,18 +258,16 @@ instance : MulRightMono (PartyTensor K I) := ⟨fun _ _ _ h => mul_le_mul_aux h 
 theorem prod_le_prod {κ : Type} [Fintype κ] [DecidableEq κ] {a b : κ → PartyTensor K I}
     (h : ∀ k, a k ≤ b k) : prod a ≤ prod b := by
   choose f hf using h
-  refine ⟨.prod f, funext fun y => ?_⟩
-  rw [prod_entry]
-  exact (LocalMap.eval_prod f (fun k => (b k).entry) y).trans
-    (Finset.prod_congr rfl fun k _ => congrFun (hf k) _)
+  exact ⟨.prod f, funext fun y => (LocalMap.eval_prod f (fun k => (b k).entry) y).trans
+    (Finset.prod_congr rfl fun k _ => congrFun (hf k) _)⟩
 
 /-- Restrictions stay restrictions when the legs are given to other parties. -/
 @[gcongr]
-theorem push_le_push (π : J → I) {s t : PartyTensor K J} (h : s ≤ t) : push π s ≤ push π t := by
-  obtain ⟨f, hf⟩ := h
-  refine ⟨f.push π, funext fun y => ?_⟩
-  rw [push_entry, ← hf]
-  exact f.eval_push π t.entry y
+theorem push_le_push (π : J → I) {s t : PartyTensor K J} (h : s ≤ t) : push π s ≤ push π t :=
+  let ⟨f, hf⟩ := h
+  ⟨f.push π, funext fun y => by
+    rw [push_entry, ← hf]
+    exact f.eval_push π t.entry y⟩
 
 theorem monotone_push (π : J → I) : Monotone (push π : PartyTensor K J → PartyTensor K I) :=
   fun _ _ => push_le_push π
@@ -282,9 +277,8 @@ theorem one_le_of_entry_ne_zero {K : Type*} [Field K] [Nonempty I] {t : PartyTen
     {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) : 1 ≤ t := by
   classical
   let p₀ : I := Classical.arbitrary I
-  refine le_of_map (fun p _ => if p = p₀ then (t.entry y)⁻¹ else 1) (fun p _ => y p) fun x => ?_
-  rw [Finset.prod_ite_eq' Finset.univ p₀]
-  simp [h]
+  exact le_of_map (fun p _ => if p = p₀ then (t.entry y)⁻¹ else 1) (fun p _ => y p) fun _ => by
+    simp [Finset.prod_ite_eq', h]
 
 /-! ### Covers: sums of restrictions -/
 
@@ -297,11 +291,10 @@ def CoveredBy {κ : Type} [Fintype κ] (s : PartyTensor K I) (b : κ → PartyTe
 theorem CoveredBy.mapEntries {L : Type*} [CommSemiring L] (φ : K →+* L)
     {κ : Type} [Fintype κ] {s : PartyTensor K I} {b : κ → PartyTensor K I}
     (h : s.CoveredBy b) :
-    (s.mapEntries φ).CoveredBy (fun k => (b k).mapEntries φ) := by
-  obtain ⟨A, hA⟩ := h
-  refine ⟨fun k => (A k).map φ, fun x => ?_⟩
-  exact (congrArg φ (hA x)).trans ((map_sum φ _ _).trans
-    (Finset.sum_congr rfl fun k _ => ((A k).eval_map φ (b k).entry x).symm))
+    (s.mapEntries φ).CoveredBy (fun k => (b k).mapEntries φ) :=
+  let ⟨A, hA⟩ := h
+  ⟨fun k => (A k).map φ, fun x => (congrArg φ (hA x)).trans <| (map_sum φ _ _).trans <|
+    Finset.sum_congr rfl fun k _ => ((A k).eval_map φ (b k).entry x).symm⟩
 
 section Cover
 
@@ -311,13 +304,11 @@ variable {κ κ' : Type} [Fintype κ] [Fintype κ']
 is a restriction of `b k`. -/
 theorem coveredBy_iff {s : PartyTensor K I} {b : κ → PartyTensor K I} :
     s.CoveredBy b ↔ ∃ v : κ → (∀ p, s.Index p) → K,
-      (∀ x, s.entry x = ∑ k, v k x) ∧ ∀ k, s.withEntry (v k) ≤ b k := by
-  constructor
-  · rintro ⟨L, hL⟩
-    exact ⟨fun k => (L k).eval (b k).entry, hL, fun k => ⟨L k, rfl⟩⟩
-  · rintro ⟨v, hv, h⟩
-    choose L hL using h
-    exact ⟨L, fun x => (hv x).trans (Finset.sum_congr rfl fun k _ => congrFun (hL k).symm x)⟩
+      (∀ x, s.entry x = ∑ k, v k x) ∧ ∀ k, s.withEntry (v k) ≤ b k :=
+  ⟨fun ⟨L, hL⟩ => ⟨fun k => (L k).eval (b k).entry, hL, fun k => ⟨L k, rfl⟩⟩,
+    fun ⟨v, hv, h⟩ => by
+      choose L hL using h
+      exact ⟨L, fun x => (hv x).trans (Finset.sum_congr rfl fun k _ => congrFun (hL k).symm x)⟩⟩
 
 /-- If the array of `s` is the sum of the arrays `v k`, then `s` is covered by the tensors with
 these arrays. -/
@@ -326,9 +317,9 @@ theorem CoveredBy.withEntry (s : PartyTensor K I) (v : κ → (∀ p, s.Index p)
   coveredBy_iff.2 ⟨v, h, fun _ => le_rfl⟩
 
 /-- A restriction is covered by a family with one member. -/
-theorem CoveredBy.single {s t : PartyTensor K I} (h : s ≤ t) : s.CoveredBy fun _ : Unit => t := by
-  obtain ⟨L, hL⟩ := h
-  exact ⟨fun _ => L, fun x => by simpa using congrFun hL.symm x⟩
+theorem CoveredBy.single {s t : PartyTensor K I} (h : s ≤ t) : s.CoveredBy fun _ : Unit => t :=
+  let ⟨L, hL⟩ := h
+  ⟨fun _ => L, fun x => by simpa using congrFun hL.symm x⟩
 
 /-- A tensor whose array is `0` is covered by the empty family. -/
 theorem CoveredBy.of_entry_eq_zero [IsEmpty κ] {s : PartyTensor K I} (h : ∀ x, s.entry x = 0)
@@ -337,10 +328,9 @@ theorem CoveredBy.of_entry_eq_zero [IsEmpty κ] {s : PartyTensor K I} (h : ∀ x
 
 /-- A tensor covered by tensors whose arrays are `0` has array `0`. -/
 theorem CoveredBy.entry_eq_zero {s : PartyTensor K I} {b : κ → PartyTensor K I}
-    (h : s.CoveredBy b) (hb : ∀ k y, (b k).entry y = 0) (x : ∀ p, s.Index p) : s.entry x = 0 := by
-  obtain ⟨L, hL⟩ := h
-  rw [hL x]
-  exact Finset.sum_eq_zero fun k _ => Finset.sum_eq_zero fun y _ => by simp [hb k y]
+    (h : s.CoveredBy b) (hb : ∀ k y, (b k).entry y = 0) (x : ∀ p, s.Index p) : s.entry x = 0 :=
+  let ⟨L, hL⟩ := h
+  (hL x).trans <| Finset.sum_eq_zero fun k _ => Finset.sum_eq_zero fun y _ => by simp [hb k y]
 
 /-- Some member of a cover of a tensor with a nonzero entry has a nonzero entry. -/
 theorem CoveredBy.exists_entry_ne_zero {s : PartyTensor K I} {b : κ → PartyTensor K I}
@@ -356,50 +346,46 @@ theorem CoveredBy.bind {μ : κ → Type} [∀ k, Fintype (μ k)] {s : PartyTens
   obtain ⟨L, hL⟩ := h
   choose M hM using h'
   refine ⟨fun x => (L x.1).comp (M x.1 x.2), fun x => ?_⟩
-  rw [hL, Fintype.sum_sigma]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [show (b k).entry = _ from funext (hM k), LocalMap.eval_sum]
-  simp only [LocalMap.eval_comp]
+  simp only [hL, Fintype.sum_sigma, fun k => show (b k).entry = _ from funext (hM k),
+    LocalMap.eval_sum, LocalMap.eval_comp]
 
 /-- A restriction of a covered tensor is covered by the same family. -/
 theorem CoveredBy.of_le {s t : PartyTensor K I} {b : κ → PartyTensor K I} (h : s ≤ t)
-    (h' : t.CoveredBy b) : s.CoveredBy b := by
-  obtain ⟨L, hL⟩ := h
-  obtain ⟨M, hM⟩ := h'
-  refine ⟨fun k => L.comp (M k), fun x => ?_⟩
-  rw [← hL, show t.entry = _ from funext hM, LocalMap.eval_sum]
-  simp only [LocalMap.eval_comp]
+    (h' : t.CoveredBy b) : s.CoveredBy b :=
+  let ⟨L, hL⟩ := h
+  let ⟨M, hM⟩ := h'
+  ⟨fun k => L.comp (M k), fun x => by
+    rw [← hL, show t.entry = _ from funext hM, LocalMap.eval_sum]
+    simp only [LocalMap.eval_comp]⟩
 
 /-- Each member of a cover may be replaced by a tensor of which it is a restriction. -/
 theorem CoveredBy.mono {s : PartyTensor K I} {b c : κ → PartyTensor K I} (h : s.CoveredBy b)
-    (h' : ∀ k, b k ≤ c k) : s.CoveredBy c := by
-  obtain ⟨v, hv, h⟩ := coveredBy_iff.1 h
-  exact coveredBy_iff.2 ⟨v, hv, fun k => (h k).trans (h' k)⟩
+    (h' : ∀ k, b k ≤ c k) : s.CoveredBy c :=
+  let ⟨v, hv, h⟩ := coveredBy_iff.1 h
+  coveredBy_iff.2 ⟨v, hv, fun k => (h k).trans (h' k)⟩
 
 /-- The members of a cover may be renamed. -/
 theorem CoveredBy.reindex {s : PartyTensor K I} {b : κ → PartyTensor K I} (h : s.CoveredBy b)
-    (e : κ' ≃ κ) : s.CoveredBy fun k => b (e k) := by
-  obtain ⟨L, hL⟩ := h
-  exact ⟨fun k => L (e k), fun x => (hL x).trans (Fintype.sum_equiv e _ _ fun _ => rfl).symm⟩
+    (e : κ' ≃ κ) : s.CoveredBy fun k => b (e k) :=
+  let ⟨L, hL⟩ := h
+  ⟨fun k => L (e k), fun x => (hL x).trans (Fintype.sum_equiv e _ _ fun _ => rfl).symm⟩
 
 /-- The product of two covered tensors is covered by the products of two members. -/
 theorem CoveredBy.mul {s t : PartyTensor K I} {b : κ → PartyTensor K I} {c : κ' → PartyTensor K I}
     (h : s.CoveredBy b) (h' : t.CoveredBy c) :
-    (s * t).CoveredBy fun k : κ × κ' => b k.1 * c k.2 := by
-  obtain ⟨L, hL⟩ := h
-  obtain ⟨M, hM⟩ := h'
-  refine ⟨fun k => (L k.1).parallel (M k.2), fun x => ?_⟩
-  rw [mul_entry, hL, hM, Finset.sum_mul_sum, ← Fintype.sum_prod_type']
-  exact Finset.sum_congr rfl fun k _ =>
-    (LocalMap.eval_parallel (L k.1) (M k.2) (b k.1).entry (c k.2).entry x).symm
+    (s * t).CoveredBy fun k : κ × κ' => b k.1 * c k.2 :=
+  let ⟨L, hL⟩ := h
+  let ⟨M, hM⟩ := h'
+  ⟨fun k => (L k.1).parallel (M k.2), fun x => by
+    rw [mul_entry, hL, hM, Finset.sum_mul_sum, ← Fintype.sum_prod_type']
+    exact Finset.sum_congr rfl fun k _ => ((L k.1).eval_parallel (M k.2) _ _ x).symm⟩
 
 /-- A cover stays a cover when the legs are given to other parties. -/
 theorem CoveredBy.push (π : J → I) {s : PartyTensor K J} {b : κ → PartyTensor K J}
-    (h : s.CoveredBy b) : (push π s).CoveredBy fun k => PartyTensor.push π (b k) := by
-  obtain ⟨L, hL⟩ := h
-  refine ⟨fun k => (L k).push π, fun x => ?_⟩
-  rw [push_entry, hL]
-  exact Finset.sum_congr rfl fun k _ => (LocalMap.eval_push π (L k) (b k).entry x).symm
+    (h : s.CoveredBy b) : (push π s).CoveredBy fun k => PartyTensor.push π (b k) :=
+  let ⟨L, hL⟩ := h
+  ⟨fun k => (L k).push π, fun x => (hL _).trans <|
+    Finset.sum_congr rfl fun k _ => ((L k).eval_push π (b k).entry x).symm⟩
 
 /-- A cover of a push-forward splits into a cover on the original parties whose terms,
 pushed forward separately, are restrictions of the corresponding suppliers. The placement
@@ -410,16 +396,13 @@ The forward direction isolates the step before applying a retraction in
 Here we reuse the same local maps and also give the converse. -/
 theorem push_coveredBy_iff {π : J → I} {s : PartyTensor K J} {b : κ → PartyTensor K I} :
     (push π s).CoveredBy b ↔
-      ∃ c : κ → PartyTensor K J, s.CoveredBy c ∧ ∀ k, push π (c k) ≤ b k := by
-  constructor
-  · rintro ⟨L, hL⟩
-    let e : (∀ j, s.Index j) ≃ (∀ q, (push π s).Index q) :=
-      Equiv.piCongrFiberwise (f := π) fun _ => Equiv.refl _
+      ∃ c : κ → PartyTensor K J, s.CoveredBy c ∧ ∀ k, push π (c k) ≤ b k :=
+  ⟨fun ⟨L, hL⟩ =>
+    let e := Equiv.piCongrFiberwise (f := π) fun _ => Equiv.refl _
     let v k := (L k).eval (b k).entry
-    exact ⟨fun k => s.withEntry (v k ∘ e), CoveredBy.withEntry s _ (fun x => hL (e x)),
-      fun k => ⟨L k, funext fun y => congrArg (v k) (e.apply_symm_apply y).symm⟩⟩
-  · rintro ⟨c, hc, hr⟩
-    exact (hc.push π).mono hr
+    ⟨fun k => s.withEntry (v k ∘ e), CoveredBy.withEntry s _ (fun x => hL (e x)),
+      fun k => ⟨L k, funext fun y => congrArg (v k) (e.apply_symm_apply y).symm⟩⟩,
+    fun ⟨_, hc, hr⟩ => (hc.push π).mono hr⟩
 
 end Cover
 

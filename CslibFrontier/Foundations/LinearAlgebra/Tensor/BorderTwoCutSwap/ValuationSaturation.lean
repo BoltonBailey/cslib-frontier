@@ -12,15 +12,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.RingTheory.LaurentSeries
 public import Mathlib.RingTheory.Valuation.ValuationSubring
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Tactic.SumRing
-import Mathlib.LinearAlgebra.Dimension.RankNullity
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.RingTheory.PowerSeries.Inverse
-import Mathlib.RingTheory.Valuation.ValuationRing
 
 /-!
 # Valuation-Subring Lattice Saturation and Rank Lower-Semicontinuity
@@ -72,57 +64,19 @@ section GeneralValuation
 
 variable {F : Type*} [Field F] (A : ValuationSubring F)
 
-/-- On any finite nonempty set `s` where `f` is not identically zero, there exists `i₀ ∈ s` with
-`f i₀ ≠ 0` such that `f i / f i₀ ∈ A` for every `i ∈ s`. -/
-private theorem exists_div_mem_finset {ι : Type*} (s : Finset ι) (f : ι → F)
-    (hne : ∃ i ∈ s, f i ≠ 0) :
-    ∃ i₀ ∈ s, f i₀ ≠ 0 ∧ ∀ i ∈ s, f i / f i₀ ∈ A := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    obtain ⟨_, hi, _⟩ := hne
-    exact absurd hi (Finset.notMem_empty _)
-  | insert a s ha ih =>
-    by_cases hs : ∃ i ∈ s, f i ≠ 0
-    · obtain ⟨j, hj, hfj, hdiv⟩ := ih hs
-      by_cases hfa : f a = 0
-      · refine ⟨j, Finset.mem_insert_of_mem hj, hfj, fun i hi => ?_⟩
-        rcases Finset.mem_insert.mp hi with rfl | his
-        · rw [hfa, zero_div]; exact A.zero_mem
-        · exact hdiv i his
-      · rcases A.mem_or_inv_mem (f a / f j) with hle | hge
-        · refine ⟨j, Finset.mem_insert_of_mem hj, hfj, fun i hi => ?_⟩
-          rcases Finset.mem_insert.mp hi with rfl | his
-          · exact hle
-          · exact hdiv i his
-        · rw [inv_div] at hge
-          refine ⟨a, Finset.mem_insert_self a s, hfa, fun i hi => ?_⟩
-          rcases Finset.mem_insert.mp hi with rfl | his
-          · rw [div_self hfa]; exact A.one_mem
-          · have hmul : f i / f a = (f i / f j) * (f j / f a) := by
-              field_simp [hfj, hfa]
-            rw [hmul]
-            exact A.mul_mem _ _ (hdiv i his) hge
-    · obtain ⟨i, hi, hfi⟩ := hne
-      rcases Finset.mem_insert.mp hi with rfl | his
-      · refine ⟨i, Finset.mem_insert_self i s, hfi, fun k hk => ?_⟩
-        rcases Finset.mem_insert.mp hk with rfl | hks
-        · rw [div_self hfi]; exact A.one_mem
-        · have hfk : f k = 0 := not_not.mp fun h => hs ⟨k, hks, h⟩
-          rw [hfk, zero_div]; exact A.zero_mem
-      · exact absurd ⟨i, his, hfi⟩ hs
-
 /-- For any nonzero finite family `f : ι → F`, some index `i₀` has `f i₀ ≠ 0` and `f i / f i₀ ∈ A`
 for every `i`. -/
 theorem exists_div_mem_of_ne_zero {ι : Type*} [Finite ι] (f : ι → F) (hne : f ≠ 0) :
     ∃ i₀ : ι, f i₀ ≠ 0 ∧ ∀ i : ι, f i / f i₀ ∈ A := by
   have := Fintype.ofFinite ι
-  have hex : ∃ i ∈ (Finset.univ : Finset ι), f i ≠ 0 := by
-    by_contra h
-    push Not at h
-    exact hne (funext fun i => h i (Finset.mem_univ i))
-  obtain ⟨i₀, _, hne0, hdiv⟩ := exists_div_mem_finset A Finset.univ f hex
-  exact ⟨i₀, hne0, fun i => hdiv i (Finset.mem_univ i)⟩
+  obtain ⟨j, hj⟩ := Function.ne_iff.mp hne
+  obtain ⟨i₀, _, hmax⟩ :=
+    Finset.exists_max_image Finset.univ (fun i => A.valuation (f i)) ⟨j, Finset.mem_univ j⟩
+  have hi₀ : A.valuation (f i₀) ≠ 0 :=
+    ne_of_gt <| (A.valuation.pos_iff.mpr hj).trans_le (hmax j (Finset.mem_univ j))
+  refine ⟨i₀, A.valuation.ne_zero_iff.mp hi₀, fun i => ?_⟩
+  rw [← A.valuation_le_one_iff, map_div₀, div_le_one₀ (pos_iff_ne_zero.mpr hi₀)]
+  exact hmax i (Finset.mem_univ i)
 
 /-- **Valuation-subring lattice saturation**: any `F`-subspace `W ⊆ F^M` of dimension at least `r`
 admits an `M × r` matrix `B` over `A` whose columns lie in `W` and which contains an `r × r`
@@ -134,82 +88,47 @@ theorem exists_saturated_matrix_of_subspace {M r : ℕ} (W : Submodule F (Fin M 
       (B.submatrix rowIdx id).det = 1 := by
   induction r generalizing W with
   | zero =>
-    refine ⟨Matrix.of fun _ j => Fin.elim0 j,
-      ⟨Fin.elim0, fun a => Fin.elim0 a⟩, fun j => Fin.elim0 j, ?_⟩
-    simp only [Matrix.det_fin_zero]
+    exact ⟨Matrix.of fun _ => Fin.elim0, ⟨Fin.elim0, fun a => a.elim0⟩, fun j => j.elim0,
+      Matrix.det_fin_zero⟩
   | succ r ih =>
-    have hpos : 0 < Module.finrank F W := Nat.lt_of_lt_of_le (Nat.succ_pos r) hr
-    have hne_bot : W ≠ ⊥ := fun h => by rw [h, finrank_bot] at hpos; exact Nat.lt_irrefl 0 hpos
-    obtain ⟨w, hwW, hw0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne_bot
+    obtain ⟨w, hwW, hw0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (p := W) fun h => by
+      rw [h, finrank_bot] at hr
+      omega
     obtain ⟨i₀, hwi₀, hdiv⟩ := exists_div_mem_of_ne_zero A w hw0
     let v : Fin M → A := fun i => ⟨w i / w i₀, hdiv i⟩
-    have hvi₀ : v i₀ = 1 := Subtype.ext (div_self hwi₀)
     have hvW : (fun i => (v i : F)) ∈ W := by
-      have hsmul : (fun i => (v i : F)) = (w i₀)⁻¹ • w := by
-        ext i; simp only [v, Pi.smul_apply, smul_eq_mul, div_eq_inv_mul]
-      rw [hsmul]
-      exact W.smul_mem _ hwW
+      simpa [v, Pi.smul_def, smul_eq_mul, div_eq_inv_mul] using W.smul_mem (w i₀)⁻¹ hwW
     let φ : W →ₗ[F] F := (LinearMap.proj i₀).comp W.subtype
-    have hker_dim : r ≤ Module.finrank F (LinearMap.ker φ) := by
+    have hW'_dim : r ≤ Module.finrank F ((LinearMap.ker φ).map W.subtype) := by
+      rw [Submodule.finrank_map_subtype_eq]
       have hrn := LinearMap.finrank_range_add_finrank_ker φ
       have hran : Module.finrank F (LinearMap.range φ) ≤ 1 := by
         simpa [Module.finrank_self] using Submodule.finrank_le (LinearMap.range φ)
       omega
-    let W' : Submodule F (Fin M → F) := (LinearMap.ker φ).map W.subtype
-    have hW'_dim : r ≤ Module.finrank F W' := by
-      rwa [Submodule.finrank_map_subtype_eq]
-    obtain ⟨B', rowIdx', hB'W', hdet'⟩ := ih W' hW'_dim
-    have hB'W : ∀ j : Fin r, (fun i => (B' i j : F)) ∈ W := fun j => by
-      obtain ⟨⟨u, huW⟩, _, hu⟩ := hB'W' j
-      exact hu ▸ huW
+    obtain ⟨B', rowIdx', hB'W', hdet'⟩ := ih ((LinearMap.ker φ).map W.subtype) hW'_dim
     have hB'i₀ : ∀ j : Fin r, B' i₀ j = 0 := fun j => by
       obtain ⟨u, huKer, hu⟩ := hB'W' j
-      have h0 : u.val i₀ = 0 := LinearMap.mem_ker.mp huKer
-      exact Subtype.ext (by rw [← congrFun hu i₀]; exact h0)
-    have hnotmem : ∀ k : Fin r, rowIdx' k ≠ i₀ := by
-      intro k hk
-      have hrow0 : ∀ j : Fin r, (B'.submatrix rowIdx' id) k j = 0 := fun j => by
-        simp only [Matrix.submatrix_apply, hk, id_eq, hB'i₀]
-      have hdet0 : (B'.submatrix rowIdx' id).det = 0 := Matrix.det_eq_zero_of_row_eq_zero k hrow0
-      rw [hdet0] at hdet'
-      exact zero_ne_one hdet'
-    let rowIdxFun : Fin (r + 1) → Fin M := Fin.cons i₀ rowIdx'
-    have hrowInj : Function.Injective rowIdxFun := by
+      exact Subtype.ext (congrFun hu i₀ ▸ LinearMap.mem_ker.mp huKer)
+    have hnotmem : ∀ k : Fin r, rowIdx' k ≠ i₀ := fun k hk =>
+      zero_ne_one <| (Matrix.det_eq_zero_of_row_eq_zero k fun j => by
+        simp only [Matrix.submatrix_apply, hk, id_eq, hB'i₀]).symm.trans hdet'
+    have hrowInj : Function.Injective (Fin.cons i₀ rowIdx') := by
       intro a b
-      refine Fin.cases ?_ (fun a' => ?_) a <;> refine Fin.cases ?_ (fun b' => ?_) b <;> intro hab
-      · rfl
-      · exfalso
-        simp only [rowIdxFun, Fin.cons_zero, Fin.cons_succ] at hab
-        exact hnotmem b' hab.symm
-      · exfalso
-        simp only [rowIdxFun, Fin.cons_zero, Fin.cons_succ] at hab
-        exact hnotmem a' hab
-      · simp only [rowIdxFun, Fin.cons_succ] at hab
-        exact congrArg Fin.succ (rowIdx'.injective hab)
-    let rowIdx : Fin (r + 1) ↪ Fin M := ⟨rowIdxFun, hrowInj⟩
+      refine Fin.cases (Fin.cases (fun _ => rfl) (fun b' h => (hnotmem b' h.symm).elim) b)
+        (fun a' => Fin.cases (fun h => (hnotmem a' h).elim)
+          (fun b' h => congrArg Fin.succ (rowIdx'.injective h)) b) a
     let B : Matrix (Fin M) (Fin (r + 1)) A := Matrix.of fun i => Fin.cons (v i) (B' i)
-    refine ⟨B, rowIdx, ?_, ?_⟩
+    refine ⟨B, ⟨Fin.cons i₀ rowIdx', hrowInj⟩, ?_, ?_⟩
     · intro j
       refine Fin.cases ?_ (fun j' => ?_) j
       · simpa only [B, Matrix.of_apply, Fin.cons_zero] using hvW
-      · simpa only [B, Matrix.of_apply, Fin.cons_succ] using hB'W j'
-    · rw [Matrix.det_succ_row_zero]
-      rw [Finset.sum_eq_single 0]
-      · simp only [Fin.val_zero, pow_zero, one_mul, Matrix.submatrix_apply, rowIdx,
-          Function.Embedding.coeFn_mk, rowIdxFun, Fin.cons_zero, id_eq, B, Matrix.of_apply,
-          hvi₀]
-        have hsub : ((Matrix.of fun i => Fin.cons (v i) (B' i)).submatrix
-            (Fin.cons i₀ ⇑rowIdx') id).submatrix Fin.succ (Fin.succAbove 0) =
-            B'.submatrix rowIdx' id := by
-          ext k j
-          simp only [Matrix.submatrix_apply, Fin.succAbove_zero, Fin.cons_succ, id_eq,
-            Matrix.of_apply]
-        rw [hsub, hdet']
-      · intro j _ hj0
-        obtain ⟨j', rfl⟩ := Fin.exists_succ_eq.mpr hj0
-        simp only [Matrix.submatrix_apply, rowIdx, Function.Embedding.coeFn_mk, rowIdxFun,
-          Fin.cons_zero, id_eq, B, Matrix.of_apply, Fin.cons_succ, hB'i₀, mul_zero, zero_mul]
-      · exact fun h => absurd (Finset.mem_univ 0) h
+      · obtain ⟨⟨_, huW⟩, _, hu⟩ := hB'W' j'
+        simpa only [B, Matrix.of_apply, Fin.cons_succ] using hu ▸ huW
+    · rw [Matrix.det_succ_row_zero, Fin.sum_univ_succ]
+      have hsub : (Matrix.of fun i => Fin.cons (v i) (B' i)).submatrix rowIdx' Fin.succ =
+          B'.submatrix rowIdx' id := rfl
+      have hvi₀ : v i₀ = 1 := Subtype.ext (div_self hwi₀)
+      simp [B, hvi₀, hB'i₀, hsub, hdet']
 
 /-- **Residue-image dimension bound**: if every `A`-integral vector lying in `W ⊆ F^M` reduces
 modulo the maximal ideal of `A` into `S ⊆ κ^M`, then `finrank F W ≤ finrank κ S`. -/
@@ -218,95 +137,36 @@ theorem finrank_le_finrank_residue_image {M : ℕ} (W : Submodule F (Fin M → F
     (hred : ∀ v : Fin M → A, (fun i => (v i : F)) ∈ W →
       (fun i => IsLocalRing.residue A (v i)) ∈ S) :
     Module.finrank F W ≤ Module.finrank (IsLocalRing.ResidueField A) S := by
-  let κ := IsLocalRing.ResidueField A
   let res := IsLocalRing.residue A
-  obtain ⟨B, rowIdx, hBW, hdet⟩ :=
-    exists_saturated_matrix_of_subspace A W (le_refl (Module.finrank F W))
-  let r := Module.finrank F W
-  let cols : Fin r → S := fun j => ⟨fun i => res (B i j), hred (fun i => B i j) (hBW j)⟩
-  have hli : LinearIndependent κ cols := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc
-    have hmul : ((B.map res).submatrix rowIdx id) *ᵥ c = 0 := by
-      ext k
-      have hcoord := congrFun (congrArg Subtype.val hc) (rowIdx k)
-      simp only [Submodule.coe_sum, Submodule.coe_smul, Finset.sum_apply, Pi.smul_apply,
-        smul_eq_mul, Submodule.coe_zero, Pi.zero_apply, cols] at hcoord
-      simp only [Matrix.mulVec, dotProduct, Matrix.submatrix_apply, Matrix.map_apply, id_eq,
-        Pi.zero_apply]
-      simpa only [mul_comm] using hcoord
-    have hdet_res : ((B.map res).submatrix rowIdx id).det ≠ 0 := by
-      change (res.mapMatrix (B.submatrix rowIdx id)).det ≠ 0
-      rw [← RingHom.map_det res, hdet, map_one]
-      exact one_ne_zero
-    have hc0 : c = 0 := by
-      have h1 := congrArg (((B.map res).submatrix rowIdx id)⁻¹ *ᵥ ·) hmul
-      rw [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.mpr hdet_res),
-        Matrix.one_mulVec, Matrix.mulVec_zero] at h1
-      exact h1
-    intro j
-    exact congrFun hc0 j
-  have hcard := hli.fintype_card_le_finrank
-  simpa only [Fintype.card_fin, r] using hcard
+  obtain ⟨B, rowIdx, hBW, hdet⟩ := exists_saturated_matrix_of_subspace A W le_rfl
+  let cols : Fin (Module.finrank F W) → S := fun j => ⟨fun i => res (B i j), hred _ (hBW j)⟩
+  let π : S →ₗ[IsLocalRing.ResidueField A]
+      (Fin (Module.finrank F W) → IsLocalRing.ResidueField A) :=
+    (LinearMap.funLeft _ _ rowIdx).comp S.subtype
+  have hdet_res : ((B.submatrix rowIdx id).map res).det = 1 := by
+    change (res.mapMatrix (B.submatrix rowIdx id)).det = 1
+    rw [← RingHom.map_det res, hdet, map_one]
+  have hli_cols : LinearIndependent (IsLocalRing.ResidueField A) (π ∘ cols) :=
+    Matrix.linearIndependent_col_iff_isUnit.mpr <|
+      (Matrix.isUnit_iff_isUnit_det _).mpr (hdet_res ▸ isUnit_one)
+  simpa only [Fintype.card_fin] using (LinearIndependent.of_comp π hli_cols).fintype_card_le_finrank
 
 /-- **Lower-semicontinuity of matrix rank over any valuation subring**: reducing an `A`-matrix
 modulo the maximal ideal cannot increase its rank. -/
 theorem rank_map_residue_le_rank {α β : Type*} [Finite α] [Finite β]
     (B : Matrix α β A) :
-    (B.map (IsLocalRing.residue A)).rank ≤ (B.map A.subtype).rank := by
-  classical
-  have := Fintype.ofFinite α
-  have := Fintype.ofFinite β
-  let res := IsLocalRing.residue A
-  obtain ⟨rIdx, cIdx, _, _, hdet_res⟩ := Matrix.exists_submatrix_det_ne_zero (B.map res)
-  let k := (B.map res).rank
-  let S : Matrix (Fin k) (Fin k) A := B.submatrix rIdx cIdx
-  have hS_det_ne : S.det ≠ 0 := by
-    intro h0
-    apply hdet_res
-    change (res.mapMatrix S).det = 0
-    rw [← RingHom.map_det res, h0, map_zero]
-  have hS_F_det : (S.map A.subtype).det ≠ 0 := by
-    change (A.subtype.mapMatrix S).det ≠ 0
-    rw [← RingHom.map_det A.subtype]
-    exact fun h0 => hS_det_ne (A.subtype_injective (h0.trans (map_zero A.subtype).symm))
-  have hunit : IsUnit (S.map A.subtype) :=
-    (Matrix.isUnit_iff_isUnit_det _).mpr (isUnit_iff_ne_zero.mpr hS_F_det)
-  have hrk : (S.map A.subtype).rank = k := by
-    simpa only [Fintype.card_fin] using Matrix.rank_of_isUnit (S.map A.subtype) hunit
-  have hsub : S.map A.subtype = (B.map A.subtype).submatrix rIdx cIdx := rfl
-  change k ≤ (B.map A.subtype).rank
-  rw [← hrk, hsub]
-  exact Matrix.rank_submatrix_le (B.map A.subtype) rIdx cIdx
+    (B.map (IsLocalRing.residue A)).rank ≤ (B.map A.subtype).rank :=
+  Matrix.rank_map_le_rank_map_of_injective B (IsLocalRing.residue A) A.subtype A.subtype_injective
 
 /-- Any `M × r` matrix over `A` containing an `r × r` submatrix with unit determinant admits an
 `A`-integral left inverse `L₀ * U = 1`. -/
 theorem exists_left_inv_of_submatrix_det_isUnit {M r : ℕ} (U : Matrix (Fin M) (Fin r) A)
     (rowIdx : Fin r ↪ Fin M) (hunit : IsUnit (U.submatrix rowIdx id).det) :
     ∃ L₀ : Matrix (Fin r) (Fin M) A, L₀ * U = 1 := by
-  classical
-  let S : Matrix (Fin r) (Fin r) A := U.submatrix rowIdx id
-  let Sinv : Matrix (Fin r) (Fin r) A := S⁻¹
-  have hSinv : Sinv * S = 1 := Matrix.nonsing_inv_mul S hunit
-  let L₀ : Matrix (Fin r) (Fin M) A := Matrix.of fun j i =>
-    if h : ∃ k : Fin r, rowIdx k = i then Sinv j h.choose else 0
-  refine ⟨L₀, ?_⟩
-  ext j k
-  rw [Matrix.mul_apply]
-  have hsum : (∑ i : Fin M, L₀ j i * U i k) = ∑ t : Fin r, Sinv j t * S t k := by
-    have hsub : (∑ i ∈ Finset.univ.map rowIdx, L₀ j i * U i k) =
-        ∑ i : Fin M, L₀ j i * U i k := by
-      refine Finset.sum_subset (Finset.subset_univ _) fun i _ hi => ?_
-      have hnot : ¬ ∃ t : Fin r, rowIdx t = i := fun ⟨t, ht⟩ =>
-        hi (Finset.mem_map.mpr ⟨t, Finset.mem_univ t, ht⟩)
-      simp only [L₀, Matrix.of_apply, dite_eq_right hnot, zero_mul]
-    rw [← hsub, Finset.sum_map]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    have hex : ∃ u : Fin r, rowIdx u = rowIdx t := ⟨t, rfl⟩
-    have hch : hex.choose = t := rowIdx.injective hex.choose_spec
-    simp only [L₀, Matrix.of_apply, dite_eq_left hex, hch, S, Matrix.submatrix_apply, id_eq]
-  rw [hsum, ← Matrix.mul_apply]
-  exact congrArg Subtype.val (congrFun (congrFun hSinv j) k)
+  refine ⟨(U.submatrix rowIdx id)⁻¹ *
+    (1 : Matrix (Fin M) (Fin M) A).submatrix rowIdx (Equiv.refl _), ?_⟩
+  rw [Matrix.mul_assoc, Matrix.one_submatrix_mul]
+  exact Matrix.nonsing_inv_mul _ hunit
 
 /-- **Uniqueness of saturated residue column space**: if two `M × r` matrices over `A` span the
 same `F`-column space and both retain full rank `r` over the residue field `κ`, then they have the
@@ -318,99 +178,31 @@ theorem residue_range_eq_of_colSpan_eq {M r : ℕ} (B₁ B₂ : Matrix (Fin M) (
     (hr₂ : (B₂.map (IsLocalRing.residue A)).rank = r) :
     LinearMap.range (B₁.map (IsLocalRing.residue A)).mulVecLin =
       LinearMap.range (B₂.map (IsLocalRing.residue A)).mulVecLin := by
-  classical
   let res := IsLocalRing.residue A
-  let κ := IsLocalRing.ResidueField A
-  have hcol_mem : ∀ j : Fin r,
-      ∃ c : Fin r → F, (B₁.map A.subtype) *ᵥ c = (B₂.map A.subtype).col j := by
-    intro j
-    have hj : (B₂.map A.subtype).col j ∈ LinearMap.range (B₂.map A.subtype).mulVecLin := by
-      refine ⟨Pi.single j 1, ?_⟩
-      simp only [Matrix.mulVecLin_apply, Matrix.mulVec_single_one]
-    rw [← hspan] at hj
-    exact hj
-  choose cols hcols using hcol_mem
-  let C : Matrix (Fin r) (Fin r) F := Matrix.of fun i j => cols j i
-  have hB₂_eq : B₂.map A.subtype = B₁.map A.subtype * C := by
-    ext i j
-    have hj := congrFun (hcols j) i
-    simp only [Matrix.mulVec, dotProduct, Matrix.col_apply] at hj
-    simp only [Matrix.mul_apply, C, Matrix.of_apply]
-    exact hj.symm
-  have hC_mem : ∀ i j : Fin r, C i j ∈ A := by
-    by_contra hnot
-    push Not at hnot
-    obtain ⟨i₀, j₀, hnotA⟩ := hnot
-    have hC_ne : (fun p : Fin r × Fin r => C p.1 p.2) ≠ 0 := by
-      intro h0
-      have hzero : C i₀ j₀ = 0 := congrFun h0 (i₀, j₀)
-      exact hnotA (hzero ▸ A.zero_mem)
-    obtain ⟨p₀, hp₀_ne, hp₀_div⟩ := exists_div_mem_of_ne_zero A (fun p : Fin r × Fin r => C p.1 p.2)
-      hC_ne
-    have hinv_mem : (C p₀.1 p₀.2)⁻¹ ∈ A := by
-      rcases A.mem_or_inv_mem (C p₀.1 p₀.2) with hmem | hinv
-      · exfalso
-        have hmul : C i₀ j₀ = (C i₀ j₀ / C p₀.1 p₀.2) * C p₀.1 p₀.2 := by field_simp [hp₀_ne]
-        exact hnotA (hmul ▸ A.mul_mem _ _ (hp₀_div (i₀, j₀)) hmem)
-      · exact hinv
-    have hinv_max : (⟨(C p₀.1 p₀.2)⁻¹, hinv_mem⟩ : A) ∈ IsLocalRing.maximalIdeal A := by
-      rw [IsLocalRing.mem_maximalIdeal, mem_nonunits_iff]
-      intro hu
-      obtain ⟨u, hu_eq⟩ := hu
-      have hprod : ((u⁻¹ : Aˣ) : A).val = C p₀.1 p₀.2 := by
-        have h1 : (((u : A) : F)) * (((u⁻¹ : Aˣ) : A) : F) = 1 := by
-          have hu1 : (u : A) * ((u⁻¹ : Aˣ) : A) = 1 := u.mul_inv
-          exact_mod_cast congrArg Subtype.val hu1
-        rw [hu_eq] at h1
-        change (C p₀.1 p₀.2)⁻¹ * (((u⁻¹ : Aˣ) : A) : F) = 1 at h1
-        exact ((inv_mul_eq_one₀ hp₀_ne).mp h1).symm
-      have hmem : C p₀.1 p₀.2 ∈ A := hprod ▸ ((u⁻¹ : Aˣ) : A).property
-      have hmul : C i₀ j₀ = (C i₀ j₀ / C p₀.1 p₀.2) * C p₀.1 p₀.2 := by field_simp [hp₀_ne]
-      exact hnotA (hmul ▸ A.mul_mem _ _ (hp₀_div (i₀, j₀)) hmem)
-    let D : Matrix (Fin r) (Fin r) A := Matrix.of fun i j => ⟨C i j / C p₀.1 p₀.2, hp₀_div (i, j)⟩
-    let c₀ : A := ⟨(C p₀.1 p₀.2)⁻¹, hinv_mem⟩
-    have hprod_A : B₁ * D = c₀ • B₂ := by
-      ext i j
-      have hB₂ij : (B₂ i j : F) = ∑ k : Fin r, (B₁ i k : F) * C k j := by
-        simpa only [Matrix.map_apply, Matrix.mul_apply, ValuationSubring.coe_subtype] using
-          congrFun (congrFun hB₂_eq i) j
-      have hlhs : ((B₁ * D) i j : F) = ∑ k : Fin r, (B₁ i k : F) * (C k j / C p₀.1 p₀.2) := by
-        change ((B₁ * D).map A.subtype) i j = _
-        rw [Matrix.map_mul, Matrix.mul_apply]
-        rfl
-      have hrhs : ((c₀ • B₂) i j : F) = (C p₀.1 p₀.2)⁻¹ * (B₂ i j : F) := rfl
-      sum_ring [hlhs, hrhs, hB₂ij, div_eq_mul_inv]
-    have hres_zero : (B₁.map res) * (D.map res) = 0 := by
-      rw [← Matrix.map_mul, hprod_A]
-      have hc0 : res c₀ = 0 := (IsLocalRing.residue_eq_zero_iff c₀).mpr hinv_max
-      ext i j
-      simp only [Matrix.map_apply, Matrix.smul_apply, smul_eq_mul, map_mul, hc0, zero_mul,
-        Matrix.zero_apply]
-    have hD_col : (B₁.map res) *ᵥ (D.map res).col p₀.2 = 0 := by
-      ext i
-      have h := congrFun (congrFun hres_zero i) p₀.2
-      simpa only [Matrix.mul_apply, Matrix.mulVec, dotProduct, Matrix.col_apply,
-        Matrix.zero_apply, Pi.zero_apply] using h
-    have hB₁_inj : Function.Injective (B₁.map res).mulVecLin := by
-      rw [← LinearMap.ker_eq_bot, ← Submodule.finrank_eq_zero]
-      have hrn := LinearMap.finrank_range_add_finrank_ker (B₁.map res).mulVecLin
-      rw [Matrix.finrank_range_mulVecLin, hr₁, Module.finrank_fin_fun] at hrn
-      omega
-    have hcol0 : (D.map res).col p₀.2 = 0 := hB₁_inj (by
-      rw [map_zero]
-      exact hD_col)
-    have h1 : res (D p₀.1 p₀.2) = 0 := congrFun hcol0 p₀.1
-    have hD1 : D p₀.1 p₀.2 = 1 := Subtype.ext (div_self hp₀_ne)
-    rw [hD1, map_one] at h1
-    exact one_ne_zero h1
-  let CA : Matrix (Fin r) (Fin r) A := Matrix.of fun i j => ⟨C i j, hC_mem i j⟩
-  have hB₂A : B₂ = B₁ * CA := by
-    ext i j
-    change (B₂.map A.subtype) i j = ((B₁ * CA).map A.subtype) i j
-    rw [Matrix.map_mul, hB₂_eq]
-    rfl
-  have hle : LinearMap.range (B₂.map res).mulVecLin ≤ LinearMap.range (B₁.map res).mulVecLin := by
-    rw [hB₂A, Matrix.map_mul, Matrix.mulVecLin_mul]
+  obtain ⟨rIdx, cIdx, hrInj, _, hdet_res⟩ := Matrix.exists_submatrix_det_ne_zero (B₁.map res)
+  let e := finCongr hr₁.symm
+  let r' : Fin r ↪ Fin M := ⟨rIdx ∘ e, hrInj.comp e.injective⟩
+  have hdet_ne : res (B₁.submatrix r' id).det ≠ 0 := by
+    apply left_ne_zero_of_mul (b := res ((1 : Matrix (Fin r) (Fin r) A).submatrix
+      (Equiv.refl _) (cIdx ∘ e)).det)
+    rw [← map_mul, ← Matrix.det_mul, Matrix.mul_submatrix_one, RingHom.map_det res]
+    change (((B₁.map res).submatrix rIdx cIdx).submatrix e e).det ≠ 0
+    rwa [Matrix.det_submatrix_equiv_self]
+  have hunit : IsUnit (B₁.submatrix r' id).det := by
+    simpa [res, IsLocalRing.residue_eq_zero_iff, IsLocalRing.mem_maximalIdeal] using hdet_ne
+  obtain ⟨L₀, hL₀⟩ := exists_left_inv_of_submatrix_det_isUnit A B₁ r' hunit
+  have hB₂A : B₁ * (L₀ * B₂) = B₂ := by
+    have hmap : (B₁ * (L₀ * B₂)).map A.subtype = B₂.map A.subtype :=
+      Matrix.toLin'.injective <| LinearMap.ext fun v => by
+        obtain ⟨c, hc⟩ := hspan.ge ⟨v, rfl⟩
+        simp only [Matrix.toLin'_apply', Matrix.map_mul, Matrix.mulVecLin_apply] at hc ⊢
+        rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, ← hc,
+          Matrix.mulVec_mulVec c (L₀.map A.subtype), ← Matrix.map_mul, hL₀,
+          Matrix.map_one _ (map_zero _) (map_one _), Matrix.one_mulVec]
+    exact Matrix.ext fun i j => A.subtype_injective (congrFun (congrFun hmap i) j)
+  have hle : LinearMap.range (B₂.map res).mulVecLin ≤
+      LinearMap.range (B₁.map res).mulVecLin := by
+    rw [← hB₂A, Matrix.map_mul, Matrix.mulVecLin_mul]
     exact LinearMap.range_comp_le_range _ _
   exact (Submodule.eq_of_le_of_finrank_eq hle (by
     rw [Matrix.finrank_range_mulVecLin, Matrix.finrank_range_mulVecLin, hr₁, hr₂])).symm
@@ -454,8 +246,7 @@ residue class of `f : K⟦X⟧` to `PowerSeries.constantCoeff f`. -/
   change PowerSeries.residueFieldOfPowerSeries
     (IsLocalRing.ResidueField.map (powerSeriesToValuationSubring K).symm.toRingHom
       (IsLocalRing.residue (powerSeriesValuationSubring K) (powerSeriesToValuationSubring K f))) = _
-  rw [IsLocalRing.ResidueField.map_residue]
-  rw [RingEquiv.coe_toRingHom, RingEquiv.symm_apply_apply]
+  rw [IsLocalRing.ResidueField.map_residue, RingEquiv.coe_toRingHom, RingEquiv.symm_apply_apply]
   rfl
 
 end PowerSeriesValuation

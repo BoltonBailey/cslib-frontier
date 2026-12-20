@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Asymptotic
 import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
-import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Additive spectral points of party tensors
@@ -110,19 +109,16 @@ theorem apply_eq (t : PartyTensor K I) : F t = F.toRingHom (toAntisymmetrization
   rfl
 
 @[ext] theorem ext {F G : AdditiveSpectralPoint K I} (h : ∀ t, F t = G t) : F = G := by
-  obtain ⟨f, hf⟩ := F
-  obtain ⟨g, hg⟩ := G
+  obtain ⟨f, _⟩ := F
+  obtain ⟨g, _⟩ := G
   congr 1
-  ext x
-  induction x using Antisymmetrization.ind
-  exact congrArg NNReal.toReal (h _)
+  exact RingHom.ext (Quotient.ind h)
 
 /-- The additive points are the points of the spectrum of the restriction semiring. -/
 theorem range_eq_points :
     Set.range (fun F : AdditiveSpectralPoint K I => ⇑F.toRingHom) =
-      SemiringSpectrum.points (Antisymmetrization (PartyTensor K I) (· ≤ ·)) := by
-  ext v
-  exact ⟨fun ⟨F, hF⟩ => ⟨F.toRingHom, F.monotone', hF⟩, fun ⟨g, hg, hv⟩ => ⟨⟨g, hg⟩, hv⟩⟩
+      SemiringSpectrum.points (Antisymmetrization (PartyTensor K I) (· ≤ ·)) :=
+  Set.ext fun _ => ⟨fun ⟨F, hF⟩ => ⟨F.toRingHom, F.monotone', hF⟩, fun ⟨g, hg, hv⟩ => ⟨⟨g, hg⟩, hv⟩⟩
 
 /-- An additive point is monotone under restriction. -/
 theorem monotone : Monotone F := fun _ _ h =>
@@ -160,9 +156,8 @@ theorem le_sum {κ : Type} [Fintype κ] {s : PartyTensor K I} {b : κ → PartyT
 theorem unitExponent_of_surjective {J : Type} [Fintype J] [DecidableEq J] {π : J → I}
     (hπ : Function.Surjective π) : F.toSpectralPoint.unitExponent π = 1 := by
   rw [SpectralPoint.unitExponent, F.toSpectralPoint.congr (antisymmRel_push_unit π hπ 2),
-    toSpectralPoint_apply, map_unit]
-  norm_cast
-  exact Real.logb_self_eq_one (by norm_num)
+    toSpectralPoint_apply, map_unit, Nat.cast_ofNat, NNReal.coe_ofNat]
+  exact Real.logb_self_eq_one one_lt_two
 
 /-- The spectral point of an additive point adds on block direct sums. -/
 theorem isAdditive : F.toSpectralPoint.IsAdditive := fun s t => by
@@ -252,8 +247,7 @@ theorem forall_le_iff_pow_le {K : Type*} [Field K] {s t : PartyTensor K I}
       toAntisymmetrization (· ≤ ·) s ^ n ≤ C * 2 ^ r * toAntisymmetrization (· ≤ ·) t ^ n := by
     rw [← toAntisymmetrization_le_toAntisymmetrization_iff, toAntisymmetrization_mul,
       toAntisymmetrization_pow, toAntisymmetrization_pow, toAntisymmetrization_unit]
-    push_cast
-    rfl
+    norm_cast
   simp_rw [key]
   rw [← SemiringSpectrum.forall_le_iff_pow_le_mul_pow zero_le_antisymmetrization
     (fun _ => one_le_antisymmetrization) exists_antisymmetrization_le_natCast hy]
@@ -270,8 +264,8 @@ theorem exists_le_apply_iff_pow_le_unit {K : Type*} [Field K] {t : PartyTensor K
       toAntisymmetrization_unit]
   simp_rw [key]
   rw [← SemiringSpectrum.exists_le_apply_iff_pow_le (x := toAntisymmetrization (· ≤ ·) t)
-    zero_le_antisymmetrization
-    (fun _ => one_le_antisymmetrization) exists_antisymmetrization_le_natCast ha]
+    zero_le_antisymmetrization (fun _ => one_le_antisymmetrization)
+    exists_antisymmetrization_le_natCast ha]
   exact ⟨fun ⟨F, hF⟩ => ⟨_, F.monotone', hF⟩, fun ⟨f, hf, hF⟩ => ⟨⟨f, hf⟩, hF⟩⟩
 
 end AdditiveSpectralPoint
@@ -284,21 +278,18 @@ semirings. Cover subadditivity supplies one inequality. For the reverse inequali
 binomial block restricts from the full power and normalization counts its multiplicity. -/
 theorem SpectralPoint.isAdditive_iff_map_unit (F : SpectralPoint K I) :
     F.IsAdditive ↔ ∀ n : ℕ, 1 ≤ n → F (unit K I n) = n := by
-  constructor
-  · intro h n _
-    simpa using congrArg NNReal.toReal ((AdditiveSpectralPoint.ofIsAdditive F h).map_unit n)
-  intro h s t
-  refine le_antisymm ?_ (le_of_forall_pow_le_poly_mul_pow (C := 1) 1 fun n => ?_)
-  · simpa [Fin.sum_univ_two] using F.le_sum _ _ (le_directSum_iff.mp (le_refl (s.directSum t)))
+  refine ⟨fun h n _ => by
+    simpa using congrArg NNReal.toReal ((AdditiveSpectralPoint.ofIsAdditive F h).map_unit n),
+    fun h s t => le_antisymm
+      (by simpa [Fin.sum_univ_two] using F.le_sum _ _ (le_directSum_iff.mp le_rfl))
+      (le_of_forall_pow_le_poly_mul_pow (C := 1) 1 fun n => ?_)⟩
   rw [add_pow]
-  refine (sum_le_card_nsmul _ _ (F (s.directSum t) ^ n) ?_).trans_eq (by simp)
-  intro k hk
+  refine (sum_le_card_nsmul _ _ (F (s.directSum t) ^ n) fun k hk => ?_).trans_eq (by simp)
   have block : s ^ k * t ^ (n - k) * unit K I (n.choose k) ≤ (s.directSum t) ^ n := by
     rw [← toAntisymmetrization_le_toAntisymmetrization_iff]
     simp only [toAntisymmetrization_mul, toAntisymmetrization_unit, toAntisymmetrization_pow,
       toAntisymmetrization_directSum, add_pow]
-    apply single_le_sum _ hk
-    exact fun _ _ => zero_le_antisymmetrization _
+    apply single_le_sum (fun _ _ => zero_le_antisymmetrization _) hk
   simpa only [F.map_mul, F.map_pow, h _ (Nat.choose_pos (mem_range_succ_iff.mp hk))]
     using F.toUpperFunctional.monotone block
 
@@ -317,9 +308,8 @@ alone need not do on a single party. -/
 theorem SpectralPoint.forall_le_iff_pow_le {K : Type*} [Field K] {s t : PartyTensor K I} :
     (∀ F : SpectralPoint K I, F s ≤ F t) ↔
       ∀ k : ℕ, ∃ C : ℕ, ∀ r : ℕ, s ^ (k * r) ≤ unit K I (C * 2 ^ r) * t ^ (k * r) := by
-  constructor
-  · intro h
-    by_cases ht : ∃ x, t.entry x ≠ 0
+  refine ⟨fun h => ?_, fun h F => le_of_forall_pow_le_poly_mul_pow (C := 2) 0 fun k => ?_⟩
+  · by_cases ht : ∃ x, t.entry x ≠ 0
     · exact (AdditiveSpectralPoint.forall_le_iff_pow_le ht).mp fun F => h F.toSpectralPoint
     have hs : ∀ x, s.entry x = 0 := by
       by_contra! hs
@@ -328,14 +318,11 @@ theorem SpectralPoint.forall_le_iff_pow_le {K : Type*} [Field K] {s t : PartyTen
     rw [← toAntisymmetrization_le_toAntisymmetrization_iff, toAntisymmetrization_mul,
       toAntisymmetrization_pow, toAntisymmetrization_pow, toAntisymmetrization_eq_zero.mpr hs]
     by_cases hn : k * r = 0
-    · rw [hn, pow_zero, pow_zero, mul_one, toAntisymmetrization_unit]
-      rw [← Nat.cast_one]
-      exact Nat.mono_cast (by simp [Nat.one_le_iff_ne_zero])
+    · rw [hn, pow_zero, pow_zero, mul_one, toAntisymmetrization_unit, ← Nat.cast_one]
+      exact Nat.mono_cast (Nat.one_le_iff_ne_zero.mpr (by positivity))
     · rw [zero_pow hn]
       exact zero_le_antisymmetrization _
-  · intro h F
-    refine le_of_forall_pow_le_poly_mul_pow (C := 2) 0 fun k => ?_
-    obtain ⟨C, hc⟩ := h k
+  · obtain ⟨C, hc⟩ := h k
     rw [pow_zero, mul_one]
     refine le_of_forall_pow_le_poly_mul_pow (C := C) 0 fun r => ?_
     have le := (F.toUpperFunctional.monotone (hc r)).trans

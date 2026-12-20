@@ -160,8 +160,7 @@ private theorem sum_vCoeff {R : Type*} [Ring R] (i : Fin 3) (rs : Fin 2 × Fin 2
 
 private theorem sum_uCoeff_mul_vCoeff {R : Type*} [Ring R] (a b : Fin 2 × Fin 2) :
     ∑ p : Fin 3 × Fin 3, uCoeff R p.1 p.2 a * vCoeff R p.1 p.2 b = if a = b then 1 else 0 := by
-  obtain ⟨r₁, s₁⟩ := a
-  obtain ⟨r₂, s₂⟩ := b
+  rcases a, b with ⟨⟨r₁, s₁⟩, ⟨r₂, s₂⟩⟩
   fin_cases r₁ <;> fin_cases s₁ <;> fin_cases r₂ <;> fin_cases s₂ <;>
     simp [Fintype.sum_prod_type, Fin.sum_univ_three, uCoeff, vCoeff]
 
@@ -204,60 +203,31 @@ private theorem restrict_base_eq {R : Type*} [CommRing R] :
       (Polynomial.X ^ 2 : R[X]) • (rectMMBaseTensor R).map C +
         (Polynomial.X ^ 3 : R[X]) • baseError R := by
   have hunit : ((unit 10 : Tensor R _ _ _).map (C : R →+* R[X])) = unit 10 := by
-    ext i j k
-    simp only [Tensor.map_apply, unit_apply]
-    split_ifs <;> simp
+    ext
+    simp [apply_ite]
   funext x y z
-  rw [hunit, restrict_unit]
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply]
-  have hsum :
-      (∑ t : Fin 10, baseLeft R t x * baseRight R t y * baseOut R z t) =
-        ∑ p : (Fin 3 × Fin 3) ⊕ Unit,
-          baseLeft R (termEquiv.symm p) x * baseRight R (termEquiv.symm p) y *
-            baseOut R z (termEquiv.symm p) :=
-    Fintype.sum_equiv termEquiv _ _ fun t => by simp only [Equiv.symm_apply_apply]
-  rw [hsum, Fintype.sum_sum_type, Fintype.sum_unique (ι := Unit)]
-  simp only [baseLeft, baseRight, baseOut, Matrix.of_apply, Equiv.apply_symm_apply]
+  rw [hunit, restrict_unit, ← termEquiv.symm.sum_comp, Fintype.sum_sum_type,
+    Fintype.sum_unique (ι := Unit)]
+  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Tensor.map_apply, baseLeft, baseRight,
+    baseOut, Matrix.of_apply, Equiv.apply_symm_apply]
   rcases z with ⟨i, j⟩ | ⟨⟩
-  · rw [Fintype.sum_eq_single (i, j) (fun ⟨i₁, j₁⟩ hne => by simp [hne.symm])]
-    simp only [↓reduceIte, mul_zero, add_zero]
-    rcases x with i' | a <;> rcases y with j' | b
-    · by_cases hi : i' = i <;> by_cases hj : j' = j <;>
-        simp [rectMMBaseTensor, baseError, hi, hj]
-    · by_cases hi : i' = i
-      · simp only [rectMMBaseTensor, baseError, hi, ↓reduceIte, one_mul, map_zero, mul_zero,
-          zero_add]
-        ring
-      · simp [rectMMBaseTensor, baseError, hi]
-    · by_cases hj : j' = j
-      · simp only [rectMMBaseTensor, baseError, hj, ↓reduceIte, map_zero, mul_zero, zero_add]
-        ring
-      · simp [rectMMBaseTensor, baseError, hj]
-    · simp only [rectMMBaseTensor, baseError, map_zero, mul_zero, zero_add, map_mul]
+  · rw [Fintype.sum_eq_single (i, j) (fun _ hne => by simp [hne.symm])]
+    rcases x with i' | a <;> rcases y with j' | b <;>
+      simp only [rectMMBaseTensor, baseError, ↓reduceIte, mul_zero, add_zero, map_zero, map_mul] <;>
+      (try split_ifs) <;>
+      simp_all <;>
       ring
   · rcases x with i' | a <;> rcases y with j' | b
-    · rw [Fintype.sum_eq_single (i', j') (fun ⟨i₁, j₁⟩ hne => by
-        by_cases h1 : i' = i₁
-        · have h2 : j' ≠ j₁ := fun h2 => hne (Prod.ext h1.symm h2.symm)
-          simp [h1, h2]
-        · simp [h1])]
-      simp [rectMMBaseTensor, baseError]
-    · simp only [Fintype.sum_prod_type, rectMMBaseTensor, baseError, mul_one, mul_zero,
-        zero_mul, add_zero, map_zero]
-      rw [Fintype.sum_eq_single i' (fun i hi => by simp [hi.symm])]
-      simp only [↓reduceIte, one_mul, ← Finset.mul_sum, ← map_sum, sum_vCoeff, map_zero, mul_zero]
-    · simp only [Fintype.sum_prod_type, rectMMBaseTensor, baseError, mul_one, mul_zero,
-        zero_mul, add_zero, map_zero]
-      rw [Finset.sum_comm, Fintype.sum_eq_single j' (fun j hj => by simp [hj.symm])]
-      simp only [↓reduceIte, mul_one, ← Finset.mul_sum, ← map_sum, sum_uCoeff, map_zero, mul_zero]
-    · simp only [rectMMBaseTensor, baseError, mul_one, mul_zero, zero_mul, add_zero]
-      calc ∑ p : Fin 3 × Fin 3,
-            Polynomial.X * C (uCoeff R p.1 p.2 a) * (Polynomial.X * C (vCoeff R p.1 p.2 b))
-          = Polynomial.X ^ 2 *
-              C (∑ p : Fin 3 × Fin 3, uCoeff R p.1 p.2 a * vCoeff R p.1 p.2 b) := by
-              rw [map_sum, Finset.mul_sum]
-              exact Finset.sum_congr rfl fun p _ => by rw [map_mul]; ring
-        _ = Polynomial.X ^ 2 * C (if a = b then (1 : R) else 0) := by rw [sum_uCoeff_mul_vCoeff]
+    · simp [rectMMBaseTensor, baseError, Fintype.sum_prod_type, mul_ite]
+    · simp [rectMMBaseTensor, baseError, Fintype.sum_prod_type, ite_mul, ← Finset.sum_mul,
+        ← map_sum, sum_vCoeff]
+    · rw [Fintype.sum_prod_type, Finset.sum_comm]
+      simp [rectMMBaseTensor, baseError, mul_ite, ← Finset.sum_mul, ← map_sum, sum_uCoeff]
+    · simp only [rectMMBaseTensor, baseError, mul_one, mul_zero, zero_mul, add_zero,
+        ← sum_uCoeff_mul_vCoeff, map_sum, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun p _ => ?_
+      rw [map_mul]
+      ring
 
 /-- **Exact 10-term border-rank identity** ([Bläser][Blaser2013], Section 7, Lemma 7.1(3),
 pp. 29–30, which states the general `⟨k, 1, n⟩ ⊕ ⟨1, (k - 1)(n - 1), 1⟩` border-rank bound and
@@ -277,12 +247,11 @@ private noncomputable def rectMMExactBaseTensor (R : Type*) [CommRing R] :
 
 private theorem rank_rectMMExactBaseTensor (R : Type*) [CommRing R] :
     Rank 10 (rectMMExactBaseTensor R) := by
-  refine ⟨(baseLeft R).map (Polynomial.evalRingHom 1),
-    (baseRight R).map (Polynomial.evalRingHom 1),
+  refine ⟨(baseLeft R).map (Polynomial.evalRingHom 1), (baseRight R).map (Polynomial.evalRingHom 1),
     (baseOut R).map (Polynomial.evalRingHom 1), ?_⟩
   rw [rectMMExactBaseTensor, map_restrict]
   congr 1
-  ext i j k
+  ext
   simp only [Tensor.map_apply, Polynomial.coe_evalRingHom, Polynomial.eval_C]
 
 private theorem rectMMExactBaseTensor_apply {R : Type*} [CommRing R]
@@ -303,13 +272,8 @@ private abbrev SubsetK (k : ℕ) := { S : Finset (Fin (10 * k)) // S.card = k }
 
 private theorem card_subsetK (k : ℕ) : Fintype.card (SubsetK k) = (10 * k).choose k := by
   classical
-  have e : SubsetK k ≃ ↥((Finset.univ : Finset (Fin (10 * k))).powersetCard k) :=
-    { toFun := fun ⟨S, hS⟩ => ⟨S, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hS⟩⟩
-      invFun := fun ⟨S, hS⟩ => ⟨S, (Finset.mem_powersetCard.mp hS).2⟩
-      left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun ⟨_, _⟩ => rfl }
-  rw [Fintype.card_congr e, Fintype.card_coe, Finset.card_powersetCard, Finset.card_univ,
-    Fintype.card_fin]
+  rw [Fintype.card_subtype, ← Finset.powerset_univ, ← Finset.powersetCard_eq_filter]
+  simp
 
 private noncomputable def eIn (k : ℕ) (S : SubsetK k) :
     { t : Fin (10 * k) // t ∈ S.val } ≃ Fin k :=
@@ -346,38 +310,22 @@ private theorem isRestriction_dsum_subsetK_tpow (k : ℕ) :
   simp only [tpow_apply, dsum_apply, mm_apply]
   by_cases hS : S₁ = S₂ ∧ S₂ = S₃
   · rcases hS with ⟨rfl, rfl⟩
-    simp only [and_self, ↓reduceIte]
-    have hterm (t : Fin (10 * k)) :
-        rectMMExactBaseTensor R (fIn S₁ a₁ b₁ t) (fIn S₁ c₂ b₂ t) (fO (S₁, a₃, c₃) t) =
-          if if ht : t ∈ S₁.val then
-              digits4 k b₁ (eIn k S₁ ⟨t, ht⟩) = digits4 k b₂ (eIn k S₁ ⟨t, ht⟩)
-            else
-              digits3 k a₁ (eOut k S₁ ⟨t, ht⟩) = digits3 k a₃ (eOut k S₁ ⟨t, ht⟩) ∧
-              digits3 k c₂ (eOut k S₁ ⟨t, ht⟩) = digits3 k c₃ (eOut k S₁ ⟨t, ht⟩)
-          then 1 else 0 := by
-      by_cases ht : t ∈ S₁.val <;>
-        simp [fIn, fO, ht, rectMMExactBaseTensor_apply, rectMMBaseTensor, baseError]
-    simp_rw [hterm, Fintype.prod_ite_zero, Finset.prod_const_one]
-    refine if_congr ⟨fun hall => ?_, fun ⟨rfl, rfl, rfl⟩ t => by split_ifs <;> simp⟩ rfl rfl
-    have hOut (i : Fin (9 * k)) := hall ((eOut k S₁).symm i).val
-    have hIn (i : Fin k) := hall ((eIn k S₁).symm i).val
-    simp only [((eOut k S₁).symm _).property, ↓reduceDIte, Subtype.coe_eta,
-      Equiv.apply_symm_apply] at hOut
-    simp only [((eIn k S₁).symm _).property, ↓reduceDIte, Subtype.coe_eta,
-      Equiv.apply_symm_apply] at hIn
-    exact ⟨(digits3 k).injective (funext fun i => (hOut i).1),
-      (digits4 k).injective (funext fun i => hIn i),
-      (digits3 k).injective (funext fun i => (hOut i).2)⟩
+    let eS := ((eIn k S₁).symm.sumCongr (eOut k S₁).symm).trans (Equiv.sumCompl (· ∈ S₁.val))
+    rw [← eS.prod_comp, Fintype.prod_sum_type]
+    simp only [eS, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr,
+      Equiv.sumCompl_apply_inl, Equiv.sumCompl_apply_inr, fIn, fO, ((eIn k S₁).symm _).property,
+      ((eOut k S₁).symm _).property, Subtype.coe_eta, Equiv.apply_symm_apply, ↓reduceDIte,
+      rectMMExactBaseTensor_apply, rectMMBaseTensor, baseError, Polynomial.eval_zero, add_zero,
+      Fintype.prod_ite_zero, Finset.prod_const_one, forall_and, ← funext_iff,
+      EmbeddingLike.apply_eq_iff_eq, ite_zero_mul_ite_zero, mul_one, and_self, ↓reduceIte]
+    grind
   · simp only [hS, ↓reduceIte]
-    have hdiff : ∃ t ∈ S₃.val, t ∉ S₁.val ∨ t ∉ S₂.val := by
-      by_contra hall
-      push Not at hall
-      have h31 := Finset.eq_of_subset_of_card_le (fun t ht => (hall t ht).1)
-        (S₁.property.trans S₃.property.symm).le
-      have h32 := Finset.eq_of_subset_of_card_le (fun t ht => (hall t ht).2)
-        (S₂.property.trans S₃.property.symm).le
-      exact hS ⟨Subtype.ext (h31.symm.trans h32), Subtype.ext h32.symm⟩
-    obtain ⟨t, h3, h12⟩ := hdiff
+    obtain ⟨t, h3, h12⟩ : ∃ t ∈ S₃.val, t ∉ S₁.val ∨ t ∉ S₂.val := by
+      by_contra! hall
+      have heq {S : SubsetK k} (h : S₃.val ⊆ S.val) : S = S₃ :=
+        Subtype.ext (Finset.eq_of_subset_of_card_le h (S.property.trans S₃.property.symm).le).symm
+      exact hS ⟨(heq fun t ht => (hall t ht).1).trans (heq fun t ht => (hall t ht).2).symm,
+        heq fun t ht => (hall t ht).2⟩
     refine Finset.prod_eq_zero (Finset.mem_univ t) ?_
     by_cases h1 : t ∈ S₁.val <;> by_cases h2 : t ∈ S₂.val <;>
       simp [fIn, fO, h1, h2, h3, rectMMExactBaseTensor_apply, rectMMBaseTensor, baseError] at h12 ⊢
@@ -412,22 +360,17 @@ private theorem choose_le_four_mul_sqrt_sq (k : ℕ) :
 /-- Lower bound relating `10 ^ (10 * k)` to `(rectMMBlockSize k) ^ 2`. -/
 theorem ten_pow_le_rectMMBlockSize_sq (k : ℕ) :
     10 ^ (10 * k) ≤ (40 * k + 4) * (rectMMBlockSize k) ^ 2 := by
-  have h1 := Cslib.add_one_pow_le_mul_choose_mul_pow 9 k
-  have h2 := choose_le_four_mul_sqrt_sq k
-  calc 10 ^ (10 * k)
-      ≤ (10 * k + 1) * ((10 * k).choose k * 9 ^ (9 * k)) := h1
-    _ ≤ (10 * k + 1) * ((4 * (Nat.sqrt ((10 * k).choose k)) ^ 2) * 9 ^ (9 * k)) := by gcongr
-    _ = (40 * k + 4) * ((Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k)) := by ring
-    _ = (40 * k + 4) * (rectMMBlockSize k) ^ 2 := by rw [rectMMBlockSize_sq]
+  rw [rectMMBlockSize_sq]
+  exact (Cslib.add_one_pow_le_mul_choose_mul_pow 9 k).trans <|
+    (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (choose_le_four_mul_sqrt_sq k))).trans_eq
+      (by ring)
 
 /-- Upper bound `rectMMBlockSize k ≤ 10 ^ (5 * k)`. -/
 theorem rectMMBlockSize_le_ten_pow (k : ℕ) : rectMMBlockSize k ≤ 10 ^ (5 * k) := by
   refine le_of_pow_le_pow_left₀ two_ne_zero (Nat.zero_le _) ?_
-  have hs : (Nat.sqrt ((10 * k).choose k)) ^ 2 ≤ (10 * k).choose k := by
-    rw [sq]; exact Nat.sqrt_le _
   calc (rectMMBlockSize k) ^ 2
-      = (Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k) := rectMMBlockSize_sq k
-    _ ≤ (10 * k).choose k * 9 ^ (9 * k) := Nat.mul_le_mul_right _ hs
+      ≤ (10 * k).choose k * 9 ^ (9 * k) :=
+          (rectMMBlockSize_sq k).symm ▸ Nat.mul_le_mul_right _ (sq (Nat.sqrt _) ▸ Nat.sqrt_le _)
     _ ≤ 10 ^ (10 * k) := by
           simpa only [show 10 * k - k = 9 * k by omega] using
             Cslib.choose_mul_pow_le_add_one_pow 9 (10 * k) k
@@ -437,97 +380,73 @@ private theorem rectMMBlockSize_lt_four_pow {k : ℕ} (hk : 1 ≤ k) :
     rectMMBlockSize k < 4 ^ (9 * k) := by
   calc rectMMBlockSize k
       ≤ 10 ^ (5 * k) := rectMMBlockSize_le_ten_pow k
-    _ = (10 ^ 5) ^ k := by rw [pow_mul]
-    _ < (4 ^ 9) ^ k := Nat.pow_lt_pow_left (by decide) (by omega)
-    _ = 4 ^ (9 * k) := by rw [← pow_mul]
+    _ < 4 ^ (9 * k) := by
+        rw [pow_mul, pow_mul]
+        exact Nat.pow_lt_pow_left (by decide) (by omega)
 
 private theorem choose_succ_mul_nine_pow_le (k : ℕ) :
     (10 * (k + 1)).choose (k + 1) * 9 ^ (9 * (k + 1)) ≤
       (10 * k).choose k * 9 ^ (9 * k) * 10 ^ 10 := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · decide
   rw [show 10 * (k + 1) = 10 + 10 * k by omega, Nat.add_choose_eq,
     Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun i j => Nat.choose 10 i * (10 * k).choose j),
-    Finset.sum_mul]
-  have hterm (j : ℕ) (hj : j ∈ Finset.range (k + 2)) :
-      Nat.choose 10 j * (10 * k).choose (k + 1 - j) * 9 ^ (9 * (k + 1)) ≤
+    Finset.sum_mul, ← Finset.sum_subset (Finset.inter_subset_left (s₂ := range 11))
+      (fun j hj hnot => by
+        simp only [mem_inter, mem_range] at hj hnot
+        simp [Nat.choose_eq_zero_of_lt (show 10 < j by omega)])]
+  calc ∑ j ∈ range (k + 2) ∩ range 11,
+        Nat.choose 10 j * (10 * k).choose (k + 1 - j) * 9 ^ (9 * (k + 1))
+      ≤ ∑ j ∈ range (k + 2) ∩ range 11,
         (10 * k).choose k * 9 ^ (9 * k) * (Nat.choose 10 j * 9 ^ (10 - j)) := by
-    by_cases h : j ≤ 10 ∧ k + 1 - j ≤ 10 * k
-    · have hjlt : j < k + 2 := Finset.mem_range.mp hj
-      have hexp : 9 * (k + 1) = (10 * k - (k + 1 - j)) + (10 - j) := by omega
-      rw [hexp, pow_add]
-      calc Nat.choose 10 j * (10 * k).choose (k + 1 - j) *
-            (9 ^ (10 * k - (k + 1 - j)) * 9 ^ (10 - j))
-          = ((10 * k).choose (k + 1 - j) * 9 ^ (10 * k - (k + 1 - j))) *
-              (Nat.choose 10 j * 9 ^ (10 - j)) := by ring
-        _ ≤ ((10 * k).choose k * 9 ^ (9 * k)) * (Nat.choose 10 j * 9 ^ (10 - j)) :=
-            Nat.mul_le_mul_right _ (Cslib.choose_mul_pow_le_peak 9 k (k + 1 - j))
-    · rcases not_and_or.mp h with h10 | hk10
-      · simp [Nat.choose_eq_zero_of_lt (show 10 < j by omega)]
-      · simp [Nat.choose_eq_zero_of_lt (show 10 * k < k + 1 - j by omega)]
-  have h10 : 10 ^ 10 = ∑ j ∈ Finset.range 11, Nat.choose 10 j * 9 ^ (10 - j) := by
-    simpa only [one_pow, one_mul, Nat.cast_id, mul_comm (9 ^ _)] using
-      (show (1 + 9 : ℕ) ^ 10 = _ from add_pow (1 : ℕ) 9 10)
-  refine (Finset.sum_le_sum hterm).trans ?_
-  rw [← Finset.mul_sum, h10]
-  refine Nat.mul_le_mul_left _ ?_
-  calc ∑ j ∈ Finset.range (k + 2), Nat.choose 10 j * 9 ^ (10 - j)
-      = ∑ j ∈ Finset.range (k + 2) ∩ Finset.range 11, Nat.choose 10 j * 9 ^ (10 - j) := by
-          symm
-          refine Finset.sum_subset Finset.inter_subset_left fun j hj hnot => ?_
-          simp only [Finset.mem_inter, Finset.mem_range] at hj hnot
-          simp [Nat.choose_eq_zero_of_lt (show 10 < j by omega)]
-    _ ≤ ∑ j ∈ Finset.range 11, Nat.choose 10 j * 9 ^ (10 - j) :=
+          refine Finset.sum_le_sum fun j hj => ?_
+          simp only [mem_inter, mem_range] at hj
+          rw [show 9 * (k + 1) = (10 * k - (k + 1 - j)) + (10 - j) by omega, pow_add]
+          convert Nat.mul_le_mul_right (Nat.choose 10 j * 9 ^ (10 - j))
+            (Cslib.choose_mul_pow_le_peak 9 k (k + 1 - j)) using 1
+          ring
+    _ ≤ ∑ j ∈ range 11, (10 * k).choose k * 9 ^ (9 * k) * (Nat.choose 10 j * 9 ^ (10 - j)) :=
           Finset.sum_le_sum_of_subset Finset.inter_subset_right
+    _ = (10 * k).choose k * 9 ^ (9 * k) * 10 ^ 10 := by
+          rw [← Finset.mul_sum]
+          refine congrArg _ ?_
+          simpa [mul_comm (9 ^ _)] using (add_pow (1 : ℕ) 9 10).symm
 
 private theorem rectMMBlockSize_succ_le (k : ℕ) :
     rectMMBlockSize (k + 1) ≤ 2 * 10 ^ 5 * rectMMBlockSize k := by
   refine le_of_pow_le_pow_left₀ two_ne_zero (Nat.zero_le _) ?_
-  have hs1 : (Nat.sqrt ((10 * (k + 1)).choose (k + 1))) ^ 2 ≤ (10 * (k + 1)).choose (k + 1) := by
-    rw [sq]; exact Nat.sqrt_le _
-  have hc := choose_succ_mul_nine_pow_le k
   have h4 := choose_le_four_mul_sqrt_sq k
   calc (rectMMBlockSize (k + 1)) ^ 2
-      = (Nat.sqrt ((10 * (k + 1)).choose (k + 1))) ^ 2 * 9 ^ (9 * (k + 1)) :=
-          rectMMBlockSize_sq (k + 1)
-    _ ≤ (10 * (k + 1)).choose (k + 1) * 9 ^ (9 * (k + 1)) := Nat.mul_le_mul_right _ hs1
-    _ ≤ (10 * k).choose k * 9 ^ (9 * k) * 10 ^ 10 := hc
-    _ ≤ (4 * (Nat.sqrt ((10 * k).choose k)) ^ 2) * 9 ^ (9 * k) * 10 ^ 10 := by gcongr
-    _ = (2 * 10 ^ 5) ^ 2 * ((Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k)) := by ring
-    _ = (2 * 10 ^ 5 * rectMMBlockSize k) ^ 2 := by rw [← rectMMBlockSize_sq]; ring
+      ≤ (10 * (k + 1)).choose (k + 1) * 9 ^ (9 * (k + 1)) :=
+        (rectMMBlockSize_sq _).symm ▸ Nat.mul_le_mul_right _ (sq (Nat.sqrt _) ▸ Nat.sqrt_le _)
+    _ ≤ (10 * k).choose k * 9 ^ (9 * k) * 10 ^ 10 := choose_succ_mul_nine_pow_le k
+    _ ≤ 4 * (Nat.sqrt ((10 * k).choose k)) ^ 2 * 9 ^ (9 * k) * 10 ^ 10 := by gcongr
+    _ = (2 * 10 ^ 5 * rectMMBlockSize k) ^ 2 := by
+          rw [mul_pow, rectMMBlockSize_sq]
+          ring
 
 private theorem two_pow_thirteen_mul_le_rectMMBlockSize (k : ℕ) :
     2 ^ (13 * k) ≤ rectMMBlockSize k := by
   cases k with
   | zero => simp
   | succ k =>
-      have h44 : 40 * (k + 1) + 4 ≤ 10 ^ (2 * (k + 1)) := by
-        induction k with
-        | zero => decide
-        | succ k ih =>
-            calc 40 * (k + 1 + 1) + 4
-                ≤ 100 * (40 * (k + 1) + 4) := by omega
-              _ ≤ 100 * 10 ^ (2 * (k + 1)) := Nat.mul_le_mul_left 100 ih
-              _ = 10 ^ (2 * (k + 1 + 1)) := by
-                  rw [show 2 * (k + 1 + 1) = 2 * (k + 1) + 2 by omega, pow_add]; ring
-      have h10 : 10 ^ (4 * (k + 1)) ≤ rectMMBlockSize (k + 1) := by
-        refine le_of_pow_le_pow_left₀ two_ne_zero (Nat.zero_le _) ?_
-        refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 10 ^ (2 * (k + 1)))
-        calc 10 ^ (2 * (k + 1)) * (10 ^ (4 * (k + 1))) ^ 2
-            = 10 ^ (10 * (k + 1)) := by
-                rw [← pow_mul, ← pow_add, show 2 * (k + 1) + 4 * (k + 1) * 2 = 10 * (k + 1) by ring]
-          _ ≤ (40 * (k + 1) + 4) * (rectMMBlockSize (k + 1)) ^ 2 :=
-                ten_pow_le_rectMMBlockSize_sq (k + 1)
-          _ ≤ 10 ^ (2 * (k + 1)) * (rectMMBlockSize (k + 1)) ^ 2 := Nat.mul_le_mul_right _ h44
-      calc 2 ^ (13 * (k + 1))
-          = (2 ^ 13) ^ (k + 1) := by rw [pow_mul]
-        _ ≤ (10 ^ 4) ^ (k + 1) := Nat.pow_le_pow_left (by decide) _
-        _ = 10 ^ (4 * (k + 1)) := by rw [← pow_mul]
-        _ ≤ rectMMBlockSize (k + 1) := h10
+      refine le_of_pow_le_pow_left₀ two_ne_zero (Nat.zero_le _) ?_
+      refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 100 ^ (k + 1))
+      have h44 : 40 * (k + 1) + 4 ≤ 100 ^ (k + 1) := by
+        have : k + 1 ≤ 100 ^ k := Nat.lt_pow_self (by decide)
+        rw [pow_succ']
+        omega
+      calc 100 ^ (k + 1) * (2 ^ (13 * (k + 1))) ^ 2
+          = (100 * 2 ^ 26) ^ (k + 1) := by
+              rw [← pow_mul, show 13 * (k + 1) * 2 = 26 * (k + 1) by ring, pow_mul, ← mul_pow]
+        _ ≤ (10 ^ 10) ^ (k + 1) := Nat.pow_le_pow_left (by decide) _
+        _ ≤ (40 * (k + 1) + 4) * (rectMMBlockSize (k + 1)) ^ 2 :=
+              pow_mul 10 10 (k + 1) ▸ ten_pow_le_rectMMBlockSize_sq (k + 1)
+        _ ≤ 100 ^ (k + 1) * (rectMMBlockSize (k + 1)) ^ 2 := Nat.mul_le_mul_right _ h44
 
 private theorem rectLevelFor_exists (n : ℕ) : ∃ k : ℕ, n ≤ rectMMBlockSize k :=
-  ⟨n, by
-    calc n ≤ 2 ^ n := Nat.lt_two_pow_self.le
-      _ ≤ 2 ^ (13 * n) := Nat.pow_le_pow_right (by decide) (by omega)
-      _ ≤ rectMMBlockSize n := two_pow_thirteen_mul_le_rectMMBlockSize n⟩
+  ⟨n, Nat.lt_two_pow_self.le.trans <|
+    (Nat.pow_le_pow_right (by decide) (by omega)).trans (two_pow_thirteen_mul_le_rectMMBlockSize n)⟩
 
 /-- Least tensor-power level `k` such that `n ≤ rectMMBlockSize k`. -/
 def rectLevelFor (n : ℕ) : ℕ :=
@@ -544,52 +463,39 @@ theorem rectMMBlockSize_lt_of_lt_rectLevelFor {n k : ℕ} (hk : k < rectLevelFor
 
 /-- For `n ≤ 1`, the least covering level is `0`. -/
 theorem rectLevelFor_eq_zero_of_le_one {n : ℕ} (hn : n ≤ 1) : rectLevelFor n = 0 :=
-  Nat.eq_zero_of_le_zero
-    (Nat.find_min' (rectLevelFor_exists n) (by rw [rectMMBlockSize_zero]; omega))
+  Nat.eq_zero_of_le_zero (Nat.find_min' (rectLevelFor_exists n) (by simpa using hn))
 
 private theorem one_le_rectLevelFor {n : ℕ} (hn : 2 ≤ n) : 1 ≤ rectLevelFor n := by
-  by_contra! h0
-  have hle := le_rectMMBlockSize_rectLevelFor n
-  rw [show rectLevelFor n = 0 by omega, rectMMBlockSize_zero] at hle
-  omega
+  grind [le_rectMMBlockSize_rectLevelFor n, rectMMBlockSize_zero]
 
 /-- Consecutive-level padding bound: `rectMMBlockSize (rectLevelFor n) ≤ 2 * 10 ^ 5 * n`
 whenever `1 ≤ n`. -/
 theorem rectMMBlockSize_rectLevelFor_le {n : ℕ} (hn : 1 ≤ n) :
     rectMMBlockSize (rectLevelFor n) ≤ 2 * 10 ^ 5 * n := by
-  by_cases hn1 : n ≤ 1
-  · rw [rectLevelFor_eq_zero_of_le_one hn1, rectMMBlockSize_zero]
+  rcases Nat.eq_zero_or_pos (rectLevelFor n) with h0 | hpos
+  · rw [h0, rectMMBlockSize_zero]
     omega
-  · have hpos := one_le_rectLevelFor (show 2 ≤ n by omega)
-    have hpred := rectMMBlockSize_lt_of_lt_rectLevelFor
-      (show rectLevelFor n - 1 < rectLevelFor n by omega)
-    rw [show rectLevelFor n = (rectLevelFor n - 1) + 1 by omega]
+  · have hpred := rectMMBlockSize_lt_of_lt_rectLevelFor (Nat.sub_lt hpos Nat.one_pos)
+    rw [← Nat.sub_add_cancel hpos]
     exact (rectMMBlockSize_succ_le _).trans (Nat.mul_le_mul_left _ hpred.le)
 
 /-- Logarithmic upper bound `rectLevelFor n ≤ Nat.log 2 n / 13 + 1` for all `n : ℕ`. -/
 theorem rectLevelFor_le_log (n : ℕ) : rectLevelFor n ≤ Nat.log 2 n / 13 + 1 := by
-  by_cases hn : n ≤ 1
-  · rw [rectLevelFor_eq_zero_of_le_one hn]; omega
-  · have hpos := one_le_rectLevelFor (show 2 ≤ n by omega)
-    have hpred := rectMMBlockSize_lt_of_lt_rectLevelFor
-      (show rectLevelFor n - 1 < rectLevelFor n by omega)
+  rcases Nat.eq_zero_or_pos (rectLevelFor n) with h0 | hpos
+  · omega
+  · have hpred := rectMMBlockSize_lt_of_lt_rectLevelFor (Nat.sub_lt hpos Nat.one_pos)
     have hlog : 13 * (rectLevelFor n - 1) ≤ Nat.log 2 n :=
-      Nat.le_log_of_pow_le (by decide)
-        ((two_pow_thirteen_mul_le_rectMMBlockSize _).trans hpred.le)
+      Nat.le_log_of_pow_le (by decide) ((two_pow_thirteen_mul_le_rectMMBlockSize _).trans hpred.le)
     omega
 
 /-- Thin-dimension coverage: `Nat.nthRoot 9 n + 1 ≤ 4 ^ rectLevelFor n` whenever `2 ≤ n`. -/
 theorem nthRoot_nine_add_one_le_four_pow_rectLevelFor {n : ℕ} (hn : 2 ≤ n) :
     Nat.nthRoot 9 n + 1 ≤ 4 ^ rectLevelFor n := by
-  have hlt : n < (4 ^ rectLevelFor n) ^ 9 := by
-    calc n ≤ rectMMBlockSize (rectLevelFor n) := le_rectMMBlockSize_rectLevelFor n
-      _ < 4 ^ (9 * rectLevelFor n) := rectMMBlockSize_lt_four_pow (one_le_rectLevelFor hn)
-      _ = (4 ^ rectLevelFor n) ^ 9 := by rw [← pow_mul, mul_comm]
-  by_contra! hgt
-  have hle : 4 ^ rectLevelFor n ≤ Nat.nthRoot 9 n := Nat.lt_succ_iff.mp hgt
-  have hpow : (4 ^ rectLevelFor n) ^ 9 ≤ (Nat.nthRoot 9 n) ^ 9 := Nat.pow_le_pow_left hle 9
-  have hroot : (Nat.nthRoot 9 n) ^ 9 ≤ n := Nat.pow_nthRoot_le_iff.mpr (Or.inl (by decide))
-  omega
+  refine lt_of_pow_lt_pow_left₀ 9 (Nat.zero_le _) ?_
+  calc (Nat.nthRoot 9 n) ^ 9 ≤ n := Nat.pow_nthRoot_le_iff.mpr (Or.inl (by decide))
+    _ ≤ rectMMBlockSize (rectLevelFor n) := le_rectMMBlockSize_rectLevelFor n
+    _ < 4 ^ (9 * rectLevelFor n) := rectMMBlockSize_lt_four_pow (one_le_rectLevelFor hn)
+    _ = (4 ^ rectLevelFor n) ^ 9 := by rw [← pow_mul, mul_comm]
 
 end Arithmetic
 
@@ -619,28 +525,25 @@ has bilinear rank at most `rectMMConst * N ^ 2 * (Nat.log 2 N + 1)`. -/
 theorem rank_mm_rect (N : ℕ) :
     Rank (rectMMConst * N ^ 2 * (Nat.log 2 N + 1))
       (mm (R := R) N (Nat.nthRoot 9 N + 1) N) := by
-  by_cases hN : N ≤ 1
-  · rcases N with _ | _ | N
-    · exact (rank_mm (R := R) 0 (Nat.nthRoot 9 0 + 1) 0).mono (by simp)
-    · have hroot : Nat.nthRoot 9 1 = 1 := Nat.nthRoot_eq_of_le_of_lt (by decide) (by decide)
-      exact (rank_mm (R := R) 1 (Nat.nthRoot 9 1 + 1) 1).mono (by rw [hroot, rectMMConst]; norm_num)
-    · omega
-  · have hN2 : 2 ≤ N := by omega
-    set k := rectLevelFor N
-    have hk_le : k ≤ Nat.log 2 N / 13 + 1 := rectLevelFor_le_log N
-    have hpad :
-        IsRestriction (mm (R := R) N (Nat.nthRoot 9 N + 1) N)
-          (mm (R := R) (rectMMBlockSize k) (4 ^ k) (rectMMBlockSize k)) :=
-      isRestriction_mm_of_le_rect (le_rectMMBlockSize_rectLevelFor N)
-        (nthRoot_nine_add_one_le_four_pow_rectLevelFor hN2) (le_rectMMBlockSize_rectLevelFor N)
-    refine ((rank_mm_rectMMBlockSize (R := R) k).of_isRestriction hpad).mono ?_
-    have hf : 40 * k + 4 ≤ 44 * (Nat.log 2 N + 1) := by omega
-    have hMsq : (rectMMBlockSize k) ^ 2 ≤ (2 * 10 ^ 5 * N) ^ 2 :=
-      Nat.pow_le_pow_left (rectMMBlockSize_rectLevelFor_le (by omega)) 2
+  rcases N with _ | _ | N
+  · exact (rank_mm (R := R) 0 _ 0).mono (by simp)
+  · have hroot : Nat.nthRoot 9 1 = 1 := Nat.nthRoot_eq_of_le_of_lt (by decide) (by decide)
+    exact (rank_mm (R := R) 1 _ 1).mono (by simp [hroot, rectMMConst])
+  · set k := rectLevelFor (N + 2)
+    refine ((rank_mm_rectMMBlockSize (R := R) k).of_isRestriction
+      (isRestriction_mm_of_le_rect (le_rectMMBlockSize_rectLevelFor (N + 2))
+        (nthRoot_nine_add_one_le_four_pow_rectLevelFor (n := N + 2) (by omega))
+        (le_rectMMBlockSize_rectLevelFor (N + 2)))).mono ?_
+    have := rectLevelFor_le_log (N + 2)
+    have hM := rectMMBlockSize_rectLevelFor_le (n := N + 2) (by omega)
     calc 10 ^ (10 * k)
         ≤ (40 * k + 4) * (rectMMBlockSize k) ^ 2 := ten_pow_le_rectMMBlockSize_sq k
-      _ ≤ (44 * (Nat.log 2 N + 1)) * (2 * 10 ^ 5 * N) ^ 2 := by gcongr
-      _ = rectMMConst * N ^ 2 * (Nat.log 2 N + 1) := by rw [rectMMConst]; ring
+      _ ≤ (44 * (Nat.log 2 (N + 2) + 1)) * (2 * 10 ^ 5 * (N + 2)) ^ 2 := by
+            gcongr
+            omega
+      _ = rectMMConst * (N + 2) ^ 2 * (Nat.log 2 (N + 2) + 1) := by
+            rw [rectMMConst]
+            ring
 
 /-- **Asymptotic rectangular matrix multiplication exponent `ω(1, 1/9, 1) ≤ 2`:** over every
 commutative ring `R` and every `ε > 0`, for all sufficiently large `N`,
@@ -649,17 +552,14 @@ commutative ring `R` and every `ε > 0`, for all sufficiently large `N`,
 theorem eventually_rank_mm_rect_le_rpow {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ N : ℕ in Filter.atTop,
       ∃ r : ℕ, Rank r (mm (R := R) N (Nat.nthRoot 9 N + 1) N) ∧ (r : ℝ) ≤ (N : ℝ) ^ (2 + ε) := by
-  have hconst_pos : (0 : ℝ) < rectMMConst := by rw [rectMMConst]; positivity
+  have hconst_pos : (0 : ℝ) < rectMMConst := by norm_num [rectMMConst]
   filter_upwards [Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 1 hconst_pos hε,
     Filter.eventually_ge_atTop 1] with N hlog hN1
   refine ⟨rectMMConst * N ^ 2 * (Nat.log 2 N + 1), rank_mm_rect N, ?_⟩
-  have hNpos : (0 : ℝ) < N := by exact_mod_cast (show 0 < N by omega)
   simp only [Nat.add_zero, Nat.cast_one, pow_one] at hlog
-  calc ((rectMMConst * N ^ 2 * (Nat.log 2 N + 1) : ℕ) : ℝ)
-      = (N : ℝ) ^ (2 : ℕ) * ((rectMMConst : ℝ) * ((Nat.log 2 N : ℝ) + 1)) := by
-          push_cast; ring
-    _ ≤ (N : ℝ) ^ (2 : ℕ) * (N : ℝ) ^ ε := mul_le_mul_of_nonneg_left hlog (by positivity)
-    _ = (N : ℝ) ^ (2 + ε) := by rw [← Real.rpow_natCast, ← Real.rpow_add hNpos]; norm_num
+  rw [Real.rpow_add (by exact_mod_cast hN1), Real.rpow_two]
+  simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one, mul_left_comm, mul_assoc]
+    using mul_le_mul_of_nonneg_left hlog (sq_nonneg (N : ℝ))
 
 end RankBounds
 
