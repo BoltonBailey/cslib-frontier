@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.BucketRank
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg.Cost
@@ -213,9 +212,6 @@ theorem realizes_buildTgtPermLoop :
       dsimp only [buildTgtPermStepProg]
       prog_cost [memoryCost_readBitsAtGenProg, memoryCost_writeBitsAtGenProg]
 
-private def seen {len numB : ℕ} (bkt : Fin len → Fin numB) (i : ℕ) (b : Fin numB) : ℕ :=
-  (Finset.univ.filter fun j : Fin len => j.val < i ∧ bkt j = b).card
-
 private theorem buildTgtPermStep_ft {w totalBits cap i pos : ℕ} {e : BuildTgtEnv}
     {s : Memory.State} (he : ItemBufValid w totalBits cap e.buf s)
     (hce : BucketCntValid w totalBits e.cnt s) (hsb : e.cnt.streamBase = e.buf.streamBase)
@@ -279,17 +275,14 @@ private theorem writeTgtCnt_cnt_eq {w base tOff tLen tBits cOff cBits : ℕ}
     (hw : 0 < w) (hpos1 : pos + 1 < 2 ^ cBits) (ht_lt : (k + 1) * tBits ≤ tLen * tBits)
     (htc : tOff + tLen * tBits ≤ cOff ∨ cOff + numB * cBits ≤ tOff)
     (hcnt : ∀ c : Fin numB,
-      readBitsAt base (cOff + c.val * cBits) cBits w mem = bucketPrefix bkt c + seen bkt k c)
-    (hp : pos = bucketPrefix bkt (bkt ⟨k, hk⟩) + seen bkt k (bkt ⟨k, hk⟩)) (c : Fin numB) :
+      readBitsAt base (cOff + c.val * cBits) cBits w mem = bucketPrefix bkt c + bucketSeen bkt k c)
+    (hp : pos = bucketPrefix bkt (bkt ⟨k, hk⟩) + bucketSeen bkt k (bkt ⟨k, hk⟩)) (c : Fin numB) :
     let mem1 := writeBitsAt base (tOff + k * tBits) tBits w mem pos
     let mem2 := writeBitsAt base (cOff + (bkt ⟨k, hk⟩).val * cBits) cBits w mem1 (pos + 1)
     readBitsAt base (cOff + c.val * cBits) cBits w mem2 =
-      bucketPrefix bkt c + seen bkt (k + 1) c := by
+      bucketPrefix bkt c + bucketSeen bkt (k + 1) c := by
   dsimp only
-  have hstep : seen bkt (k + 1) c = seen bkt k c + if bkt ⟨k, hk⟩ = c then 1 else 0 := by
-    simpa only [seen, Finset.card_eq_sum_ones] using
-      Fin.sum_filter_val_lt_succ hk (fun j => bkt j = c) (fun _ => (1 : ℕ))
-  rw [hstep]
+  rw [bucketSeen_succ bkt hk c]
   by_cases hcb : bkt ⟨k, hk⟩ = c
   · subst hcb
     rw [ite_eq_left rfl, ← Nat.add_assoc, ← hp]
@@ -353,7 +346,7 @@ theorem buildTgtPermLoop_spec {w totalBits cap : ℕ} {e : BuildTgtEnv} {s₀ : 
         (bucketRankPerm bkt j).val) ∧
     (∀ b : Fin e.cnt.numBuckets,
       readBitsAt e.buf.streamBase (e.cnt.cntBitOff + b.val * e.cnt.cntBits) e.cnt.cntBits
-        e.buf.w s.mem = bucketPrefix bkt b + seen bkt k b) ∧
+        e.buf.w s.mem = bucketPrefix bkt b + bucketSeen bkt k b) ∧
     (∀ off width,
       (off + width ≤ e.tgtBitOff ∨ e.tgtBitOff + e.len * e.ptrBits ≤ off) →
       (off + width ≤ e.cnt.cntBitOff ∨
@@ -363,14 +356,13 @@ theorem buildTgtPermLoop_spec {w totalBits cap : ℕ} {e : BuildTgtEnv} {s₀ : 
   unfold buildTgtPermLoopProg
   refine Memory.FramedTriple.iterate inv
     ⟨rfl, rfl, hwf₀, fun _ h => absurd h (Nat.not_lt_zero _),
-      fun b => by simpa only [seen, Nat.not_lt_zero, false_and, Finset.filter_false,
-        Finset.card_empty, Nat.add_zero, hsb] using hpref₀ b,
+      fun b => by rw [bucketSeen_zero bkt b, Nat.add_zero, ← hsb, hpref₀ b],
       fun _ _ _ _ => rfl⟩
     (fun k hk i s ⟨hi, hsfr, hwf, htg, hcnt, hout⟩ _ => by
       subst i
       let iF : Fin e.len := ⟨k, hk⟩
       let b : Fin e.cnt.numBuckets := bkt iF
-      set pos := bucketPrefix bkt b + seen bkt k b
+      set pos := bucketPrefix bkt b + bucketSeen bkt k b
       have hpos_lt : pos < e.len := (bucketRankPerm bkt iF).isLt
       have hu_s : readBitsAt e.buf.streamBase
           (itemSlotBitOff e.buf (e.lo + k) + 3 * e.buf.fieldBits) e.buf.fieldBits e.buf.w s.mem =

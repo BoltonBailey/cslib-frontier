@@ -62,6 +62,7 @@ packed 6-field item record buffer (`ItemTuple`, `ItemBufEnv`, `readItemTupleGenP
 * `realizes_cyclePermItemsGen`, `cyclePermItemsGenProg_framedTriple`: `Realizes .exact` and
   `Memory.FramedTriple` (`cost ≤ 130 * e.len`) for `cyclePermItemsGenProg` under any
   `π : Equiv.Perm (Fin e.len)`.
+* `ItemBufValid.of_frontier`: frontier-monotonicity of `ItemBufValid`.
 
 ## References
 
@@ -220,11 +221,12 @@ private theorem ReadItemTuplePre.field_bounds {w : ℕ} {e : ItemBufEnv} {idx : 
   obtain ⟨_, _, h5⟩ := itemSlot_field_pos hst hbd
   exact ⟨totalBits, hew, by omega, hfbw, h5, hfr, by fits, by fits⟩
 
-private theorem ItemBufValid.of_frontier {w totalBits cap : ℕ} {e : ItemBufEnv}
-    {s t : Memory.State} (hv : ItemBufValid w totalBits cap e s) (hfr : t.frontier = s.frontier) :
-    ItemBufValid w totalBits cap e t := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hv
-  exact ⟨h1, h2, h3, h4, h5, h6, hfr.symm ▸ h7⟩
+/-- Monotonicity of `ItemBufValid` in `s.frontier`. -/
+theorem ItemBufValid.of_frontier {w totalBits cap : ℕ} {e : ItemBufEnv}
+    {s t : Memory.State} (hv : ItemBufValid w totalBits cap e s) (hfr : s.frontier ≤ t.frontier) :
+    ItemBufValid w totalBits cap e t :=
+  ⟨hv.1, hv.2.1, hv.2.2.1, hv.2.2.2.1, hv.2.2.2.2.1, hv.2.2.2.2.2.1,
+    hv.2.2.2.2.2.2.trans hfr⟩
 
 private theorem ItemBufValid.fits_three_len {w totalBits cap lo len : ℕ} {e : ItemBufEnv}
     {s : Memory.State} (hv : ItemBufValid w totalBits cap e s) (hlo : lo + len ≤ cap) :
@@ -938,7 +940,7 @@ private theorem cyclePermLoop_iterSafe {w totalBits cap : ℕ} {e : CyclePermEnv
     (fun m hm st t ⟨hfr_t, hwf_t, hk_le, hm1⟩ _ => by
       have hlen : 0 < e.len := by omega
       have hpre : CyclePermStepPre w (e, st) t :=
-        ⟨totalBits, cap, hv.of_frontier hfr_t, hlen, hlolen, hpb1, hpbw, htbd, hk_le, hm1⟩
+        ⟨totalBits, cap, hv.of_frontier hfr_t.symm.le, hlen, hlolen, hpb1, hpbw, htbd, hk_le, hm1⟩
       exact ⟨hpre, cyclePermStep_safe_framed hv hlen hlolen hpb1 htbd hfr_t hwf_t hk_le hm1⟩)
     fun _ _ _ _ => trivial
   exact hiter.1
@@ -967,7 +969,7 @@ theorem realizes_cyclePermItemsGen :
     have hfit3 := (hv.fits_three_len hlolen).1
     obtain ⟨hz_safe, hz_ft⟩ := zeroDoneLoop_framed hv hmem hlolen
     obtain ⟨_, s₁, _, hst₁, _, _, hfr₁, hwf₁, _, _, _⟩ := hz_ft.exists_eq
-    have hv₁ := hv.of_frontier hfr₁
+    have hv₁ := hv.of_frontier hfr₁.symm.le
     first
       | exact hfit3
       | exact hz_safe

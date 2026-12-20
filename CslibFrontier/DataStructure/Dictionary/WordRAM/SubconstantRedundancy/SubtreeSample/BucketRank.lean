@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg.Cost
@@ -34,8 +35,9 @@ implements that redistribution step via stable counting sort and a packed exclus
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.bucketCount`,
-  `bucketPrefix`, `bucketRank`, `bucketRankPerm`: bucket-count, exclusive-prefix, within-bucket
-  rank, and canonical stable bucket-grouping permutation `Equiv.Perm (Fin len)`.
+  `bucketPrefix`, `bucketRank`, `bucketSeen`, `bucketRankPerm`: bucket-count, exclusive-prefix,
+  within-bucket rank, prefix running count, and canonical stable bucket-grouping permutation
+  `Equiv.Perm (Fin len)`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.PrefixSumLoopPre`,
   `prefixSumLoopProg`: safety domain and parameter-free in-place exclusive prefix-sum loop over
   `SeedSampleBase.BucketCntEnv`.
@@ -44,6 +46,8 @@ implements that redistribution step via stable counting sort and a packed exclus
 
 * `sum_bucketCount_eq`, `bucketPrefix_add_count_le_prefix`, `bucketPrefix_add_count_le_len`,
   `bucketRank_lt_count`: partition sum, slice-endpoint monotonicity, and within-bucket rank bounds.
+* `bucketSeen_zero`, `bucketSeen_succ`, `bucketSeen_eq_bucketCount`: base, step, and full-slice
+  identities for running per-bucket counts.
 * `realizes_prefixSumLoop`, `prefixSumLoop_spec`: `Realizes .exact` certificate and
   `Memory.FramedTriple` functional specification (`cost ≤ 6 * e.numBuckets`).
 
@@ -143,6 +147,33 @@ private theorem bucketRank_lt_of_lt {len numB : ℕ} (bkt : Fin len → Fin numB
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
       exact ⟨hij, hb⟩
     exact Nat.lt_irrefl _ (Finset.mem_filter.mp hm).2.1
+
+/-- Running count `#{j < i | bkt j = b}` of items routed to bucket `b` before index `i`. -/
+@[expose] def bucketSeen {len numB : ℕ} (bkt : Fin len → Fin numB) (i : ℕ)
+    (b : Fin numB) : ℕ :=
+  (Finset.univ.filter fun j : Fin len => j.val < i ∧ bkt j = b).card
+
+/-- Before processing any items (`i = 0`), every bucket's running count is `0`. -/
+theorem bucketSeen_zero {len numB : ℕ} (bkt : Fin len → Fin numB) (b : Fin numB) :
+    bucketSeen bkt 0 b = 0 := by
+  simp only [bucketSeen, Nat.not_lt_zero, false_and, Finset.filter_false, Finset.card_empty]
+
+/-- Advancing prefix bound `k ↦ k + 1` adds `1` to bucket `bkt ⟨k, hk⟩` and preserves others. -/
+theorem bucketSeen_succ {len numB : ℕ} (bkt : Fin len → Fin numB) {k : ℕ} (hk : k < len)
+    (b : Fin numB) :
+    bucketSeen bkt (k + 1) b = bucketSeen bkt k b + if bkt ⟨k, hk⟩ = b then 1 else 0 := by
+  dsimp only [bucketSeen]
+  have h := Fin.sum_filter_val_lt_succ hk (fun j => bkt j = b) (fun _ => (1 : ℕ))
+  simpa only [Finset.card_eq_sum_ones, smul_eq_mul, mul_one] using h
+
+/-- Over the full slice `i = len`, `bucketSeen bkt len b` equals `bucketCount bkt b`. -/
+theorem bucketSeen_eq_bucketCount {len numB : ℕ} (bkt : Fin len → Fin numB) (b : Fin numB) :
+    bucketSeen bkt len b = bucketCount bkt b := by
+  dsimp only [bucketSeen, bucketCount]
+  congr 1
+  ext j
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_iff_right_iff_imp]
+  exact fun _ => j.isLt
 
 /-- Canonical stable bucket-grouping permutation `i ↦ bucketPrefix (bkt i) + bucketRank i`. -/
 @[expose] noncomputable def bucketRankPerm {len numB : ℕ} (bkt : Fin len → Fin numB) :
