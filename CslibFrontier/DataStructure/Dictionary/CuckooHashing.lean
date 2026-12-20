@@ -196,25 +196,15 @@ private def ValidEqChain {U : ℕ} : List (Fin U × Fin U) → Prop
   | [] => True
   | (w, v) :: rest => w ≠ v ∧ w ∉ eqChainKeys rest ∧ ValidEqChain rest
 
-private instance {U : ℕ} (eqs : List (Fin U × Fin U)) : Decidable (ValidEqChain eqs) := by
-  induction eqs with
-  | nil => exact isTrue trivial
-  | cons p rest ih =>
-    rcases p with ⟨w, v⟩
-    exact @instDecidableAnd _ _ (inferInstanceAs (Decidable (w ≠ v)))
-      (@instDecidableAnd _ _ (inferInstanceAs (Decidable (w ∉ eqChainKeys rest))) ih)
-
-private theorem equationChain_congr_of_eqOn {U m : ℕ} {f₁ f₂ : Fin U → Fin m}
-    {eqs : List (Fin U × Fin U)} {T : Finset (Fin U)}
-    (hsub : eqChainKeys eqs ⊆ T) (heq : ∀ x ∈ T, f₁ x = f₂ x) :
-    EquationChain f₁ eqs ↔ EquationChain f₂ eqs := by
-  induction eqs with
-  | nil => rfl
-  | cons p rest ih =>
-    rcases p with ⟨w, v⟩
+private theorem equationChain_congr_of_eqOn {U m : ℕ} {f₁ f₂ : Fin U → Fin m} {T : Finset (Fin U)}
+    (heq : ∀ x ∈ T, f₁ x = f₂ x) :
+    ∀ {eqs : List (Fin U × Fin U)}, eqChainKeys eqs ⊆ T →
+      (EquationChain f₁ eqs ↔ EquationChain f₂ eqs)
+  | [], _ => Iff.rfl
+  | (w, v) :: rest, hsub => by
     simp only [eqChainKeys, Finset.insert_subset_iff] at hsub
-    rcases hsub with ⟨hw, hv, hrest⟩
-    simp only [EquationChain, heq w hw, heq v hv, ih hrest]
+    simp only [EquationChain, heq w hsub.1, heq v hsub.2.1,
+      equationChain_congr_of_eqOn heq hsub.2.2]
 
 /-- Extending `y : T → Fin m` to `insert w T` by assigning `w` the value `y ⟨v, hv⟩`. -/
 private def extendRestrict {U m : ℕ} {T : Finset (Fin U)} (w : Fin U) {v : Fin U} (hv : v ∈ T)
@@ -225,35 +215,13 @@ private def extendRestrict {U m : ℕ} {T : Finset (Fin U)} (w : Fin U) {v : Fin
 private theorem restrict_insert_eq_extendRestrict_iff {U m : ℕ} {T : Finset (Fin U)} {w v : Fin U}
     (hw : w ∉ T) (hv : v ∈ T) (f : Fin U → Fin m) (y : T → Fin m) :
     (insert w T).restrict f = extendRestrict w hv y ↔ f w = f v ∧ T.restrict f = y := by
-  constructor
-  · intro h
-    have hT : T.restrict f = y := funext fun ⟨x, hx⟩ => by
-      simpa [Finset.restrict, extendRestrict, show x ≠ w from fun h' => hw (h' ▸ hx)] using
-        congrFun h ⟨x, Finset.mem_insert_of_mem hx⟩
-    exact ⟨by simpa [Finset.restrict, extendRestrict, ← hT] using
-      congrFun h ⟨w, Finset.mem_insert_self w T⟩, hT⟩
-  · rintro ⟨hwv, rfl⟩
-    funext ⟨x, hx⟩
-    simp only [Finset.restrict, extendRestrict]
-    split_ifs with hxw
-    · exact hxw ▸ hwv
-    · rfl
-
-/-- For each fixed assignment `y : T → Fin m`, adding a fresh key `w ∉ T` constrained by
-`h θ w = h θ v` (`v ∈ T`) divides the surviving seed count by `m`. -/
-private theorem card_filter_eq_and_restrict_eq {Θ : Type*} [Fintype Θ] {U m k : ℕ} (hm : 0 < m)
-    {h : Θ → Fin U → Fin m} (hh : IsKWiseIndependentHash k h)
-    {T : Finset (Fin U)} {w v : Fin U} (hw : w ∉ T) (hv : v ∈ T)
-    (hcard : #T + 1 ≤ k) (y : T → Fin m) :
-    m * #{θ : Θ | h θ w = h θ v ∧ T.restrict (h θ) = y} =
-      #{θ : Θ | T.restrict (h θ) = y} := by
-  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-  have hcard_ins : #(insert w T) = #T + 1 := Finset.card_insert_of_notMem hw
-  have h1 := hh.card_filter_restrict_eq (hcard_ins.le.trans hcard) (extendRestrict w hv y)
-  have h2 := hh.card_filter_restrict_eq (by omega : #T ≤ k) y
-  simp only [Fintype.card_fin, restrict_insert_eq_extendRestrict_iff hw hv, hcard_ins, pow_succ,
-    mul_assoc] at h1 h2
-  exact Nat.eq_of_mul_eq_mul_left (Nat.pow_pos hm) (h1.trans h2.symm)
+  refine ⟨fun h => ?_, fun ⟨hwv, hy⟩ => funext fun ⟨x, hx⟩ => by
+    by_cases hxw : x = w <;> simp [Finset.restrict, extendRestrict, hxw, hwv, ← hy]⟩
+  have hT : T.restrict f = y := funext fun ⟨x, hx⟩ => by
+    simpa [Finset.restrict, extendRestrict, show x ≠ w from fun h' => hw (h' ▸ hx)] using
+      congrFun h ⟨x, Finset.mem_insert_of_mem hx⟩
+  exact ⟨by simpa [Finset.restrict, extendRestrict, ← hT] using
+    congrFun h ⟨w, Finset.mem_insert_self w T⟩, hT⟩
 
 /-- **Single-Equation Elimination Lemma**: if `w ∉ T`, `v ∈ T`, `#T + 1 ≤ k`, and `P` depends only
 on `T.restrict`, then requiring `h θ w = h θ v` multiplies the surviving seed count by `1 / m`. -/
@@ -264,15 +232,19 @@ private theorem card_filter_eq_of_notMem {Θ : Type*} [Fintype Θ] {U m k : ℕ}
     m * #{θ : Θ | h θ w = h θ v ∧ P (T.restrict (h θ))} =
       #{θ : Θ | P (T.restrict (h θ))} := by
   classical
-  rw [Finset.card_eq_sum_card_fiberwise (f := fun θ => T.restrict (h θ)) (t := {y | P y})
-      (by simp [Set.MapsTo]),
-    Finset.card_eq_sum_card_fiberwise (f := fun θ => T.restrict (h θ)) (t := {y | P y})
-      (by simp [Set.MapsTo]), Finset.mul_sum]
+  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+  let f (θ : Θ) : T → Fin m := T.restrict (h θ)
+  rw [Finset.card_eq_sum_card_fiberwise (f := f) (t := {y | P y}) (by simp [f, Set.MapsTo]),
+    Finset.card_eq_sum_card_fiberwise (f := f) (t := {y | P y}) (by simp [f, Set.MapsTo]),
+    Finset.mul_sum]
   refine Finset.sum_congr rfl fun y hy => ?_
-  have (θ : Θ) : P (T.restrict (h θ)) ∧ T.restrict (h θ) = y ↔ T.restrict (h θ) = y :=
-    ⟨And.right, fun e => ⟨e ▸ (Finset.mem_filter.mp hy).2, e⟩⟩
-  simpa only [Finset.filter_filter, and_assoc, this] using
-    card_filter_eq_and_restrict_eq hm hh hw hv hcard y
+  have h12 := (hh.card_filter_restrict_eq (Finset.card_insert_of_notMem hw ▸ hcard)
+    (extendRestrict w hv y)).trans (hh.card_filter_restrict_eq (by omega) y).symm
+  simp only [Fintype.card_fin, restrict_insert_eq_extendRestrict_iff hw hv,
+    Finset.card_insert_of_notMem hw, pow_succ, mul_assoc] at h12
+  simpa only [f, Finset.filter_filter, and_assoc, show ∀ θ, P (f θ) ∧ f θ = y ↔ f θ = y from
+    fun _ => ⟨And.right, fun e => ⟨e ▸ (Finset.mem_filter.mp hy).2, e⟩⟩] using
+    Nat.eq_of_mul_eq_mul_left (Nat.pow_pos hm) h12
 
 /-- **Exact seed count for any valid equation chain**: if `ValidEqChain eqs` holds and `eqs`
 mentions at most `k` distinct keys, then `m ^ eqs.length` times the number of seeds satisfying
@@ -288,17 +260,14 @@ private theorem card_filter_equationChain_eq {Θ : Type*} [Fintype Θ] {U m k : 
     let T : Finset (Fin U) := insert v (eqChainKeys rest)
     have hw_not_T : w ∉ T := by simp [T, hwv, hwnot]
     have hT_le : #T + 1 ≤ k := Finset.card_insert_of_notMem hw_not_T ▸ hcard
-    have hrest_sub : eqChainKeys rest ⊆ T := Finset.subset_insert v _
     have hstep := card_filter_eq_of_notMem hm hh hw_not_T (Finset.mem_insert_self v _) hT_le
       fun y => EquationChain (fun x => if hx : x ∈ T then y ⟨x, hx⟩ else ⟨0, hm⟩) rest
-    have hP (θ : Θ) : EquationChain
-        (fun x => if hx : x ∈ T then T.restrict (h θ) ⟨x, hx⟩ else ⟨0, hm⟩) rest ↔
-        EquationChain (h θ) rest :=
-      equationChain_congr_of_eqOn hrest_sub fun x hx => by simp [Finset.restrict, hx]
-    simp only [hP] at hstep
+    simp only [show ∀ θ, EquationChain (fun x => if hx : x ∈ T then T.restrict (h θ) ⟨x, hx⟩
+      else ⟨0, hm⟩) rest ↔ EquationChain (h θ) rest from fun θ => equationChain_congr_of_eqOn
+      (T := T) (fun x hx => by simp [Finset.restrict, hx]) (Finset.subset_insert v _)] at hstep
     rw [← card_filter_equationChain_eq hm hh hvalid_rest
-      ((Finset.card_le_card hrest_sub).trans (by omega)), ← hstep, List.length_cons, pow_succ,
-      mul_assoc]
+      ((Finset.card_le_card (Finset.subset_insert v _)).trans (Nat.le_of_succ_le hT_le)),
+      ← hstep, List.length_cons, pow_succ, mul_assoc]
     congr!
 
 /-! ## Section 1B: Index-level equation chains for alternating paths and bicyclic prefixes -/
@@ -330,51 +299,24 @@ private theorem mem_eqChainKeys_mapIdxChain {N U : ℕ} {g : Fin N → Fin U}
 
 private theorem eqChainKeys_mapIdxChain_subset {N U : ℕ} (g : Fin N → Fin U)
     (eqs : List (Fin N × Fin N)) : eqChainKeys (mapIdxChain g eqs) ⊆ Finset.univ.image g :=
-  fun x hx => by
-    obtain ⟨a, _, rfl⟩ := mem_eqChainKeys_mapIdxChain hx
-    exact Finset.mem_image_of_mem g (Finset.mem_univ a)
+  fun _ hx => let ⟨a, _, h⟩ := mem_eqChainKeys_mapIdxChain hx
+    h ▸ Finset.mem_image_of_mem g (Finset.mem_univ a)
 
-private theorem validEqChain_mapIdxChain {N U : ℕ} {g : Fin N → Fin U} (hg : Function.Injective g)
-    {eqs : List (Fin N × Fin N)} (hvalid : ValidIdxChain eqs) :
-    ValidEqChain (mapIdxChain g eqs) := by
-  induction eqs with
-  | nil => trivial
-  | cons p rest ih =>
-    rcases p with ⟨a, b⟩
-    rcases hvalid with ⟨hab, hnot, hrest⟩
-    refine ⟨fun h => hab (hg h), fun hmem => ?_, ih hrest⟩
-    obtain ⟨c, ⟨q, hq, rfl | rfl⟩, hgc⟩ := mem_eqChainKeys_mapIdxChain hmem
-    · exact (hnot q hq).1 (hg hgc).symm
-    · exact (hnot q hq).2 (hg hgc).symm
+private theorem validEqChain_mapIdxChain {N U : ℕ} {g : Fin N → Fin U} (hg : Function.Injective g) :
+    ∀ {eqs : List (Fin N × Fin N)}, ValidIdxChain eqs → ValidEqChain (mapIdxChain g eqs)
+  | [], _ => trivial
+  | (a, b) :: rest, ⟨hab, hnot, hrest⟩ =>
+    ⟨hg.ne hab, fun hmem => by
+      obtain ⟨_, ⟨q, hq, rfl | rfl⟩, hgc⟩ := mem_eqChainKeys_mapIdxChain hmem
+      · exact (hnot q hq).1 (hg hgc).symm
+      · exact (hnot q hq).2 (hg hgc).symm,
+      validEqChain_mapIdxChain hg hrest⟩
 
 private theorem card_eqChainKeys_mapIdxChain_le {N U : ℕ} (g : Fin N → Fin U)
     (eqs : List (Fin N × Fin N)) :
     #(eqChainKeys (mapIdxChain g eqs)) ≤ N :=
   (Finset.card_le_card (eqChainKeys_mapIdxChain_subset g eqs)).trans
     (Finset.card_image_le.trans (by simp))
-
-/-- Product-space seed count on `Θ₁ × Θ₂` for a pair of valid index chains of total length `n`
-mapped through an injective key tuple `y : Fin N → Fin U` with `N ≤ k`. -/
-private theorem card_filter_prod_equationChain_eq {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [Fintype Θ₂]
-    {U m k N n : ℕ} (hm : 0 < m)
-    {h₁ : Θ₁ → Fin U → Fin m} {h₂ : Θ₂ → Fin U → Fin m}
-    (hh₁ : IsKWiseIndependentHash k h₁) (hh₂ : IsKWiseIndependentHash k h₂) (hNk : N ≤ k)
-    {y : Fin N → Fin U} (hy : Function.Injective y)
-    {chains : List (Fin N × Fin N) × List (Fin N × Fin N)}
-    (hvalid : ValidIdxChain chains.1 ∧ ValidIdxChain chains.2)
-    (hlen : chains.1.length + chains.2.length = n) :
-    m ^ n * #{θ : Θ₁ × Θ₂ | EquationChain (h₁ θ.1) (mapIdxChain y chains.1) ∧
-      EquationChain (h₂ θ.2) (mapIdxChain y chains.2)} = Fintype.card (Θ₁ × Θ₂) := by
-  rw [Fintype.card_prod,
-    ← card_filter_equationChain_eq hm hh₁ (validEqChain_mapIdxChain hy hvalid.1)
-      ((card_eqChainKeys_mapIdxChain_le y _).trans hNk),
-    ← card_filter_equationChain_eq hm hh₂ (validEqChain_mapIdxChain hy hvalid.2)
-      ((card_eqChainKeys_mapIdxChain_le y _).trans hNk),
-    length_mapIdxChain, length_mapIdxChain, mul_mul_mul_comm, ← pow_add, hlen,
-    ← Finset.card_product]
-  congr 2
-  ext ⟨θ₁, θ₂⟩
-  simp
 
 /-- Prepend a pair `q` to the first or second list according to `tab`. -/
 private def prependToTable {α : Type*} (tab : Bool) (q : α) (chains : List α × List α) :
@@ -385,14 +327,12 @@ private theorem mem_prependToTable_iff {α : Type*} (tab₁ tab₂ : Bool) (x q 
     (chains : List α × List α) :
     q ∈ (if tab₂ then (prependToTable tab₁ x chains).2 else (prependToTable tab₁ x chains).1) ↔
       (q = x ∧ tab₁ = tab₂) ∨ q ∈ (if tab₂ then chains.2 else chains.1) := by
-  unfold prependToTable
-  cases tab₁ <;> cases tab₂ <;> simp
+  cases tab₁ <;> cases tab₂ <;> simp [prependToTable]
 
 private theorem length_prependToTable {α : Type*} (tab : Bool) (q : α) (chains : List α × List α) :
     (prependToTable tab q chains).1.length + (prependToTable tab q chains).2.length =
       chains.1.length + chains.2.length + 1 := by
-  unfold prependToTable
-  cases tab <;> simp <;> omega
+  cases tab <;> simp [prependToTable, Nat.add_right_comm, Nat.add_assoc]
 
 private theorem validIdxChain_prependToTable {N : ℕ} (tab : Bool) (a b : Fin N)
     {chains : List (Fin N × Fin N) × List (Fin N × Fin N)}
@@ -401,11 +341,9 @@ private theorem validIdxChain_prependToTable {N : ℕ} (tab : Bool) (a b : Fin N
     (hnot : ∀ q ∈ (if tab then chains.2 else chains.1), a ≠ q.1 ∧ a ≠ q.2) :
     ValidIdxChain (prependToTable tab (a, b) chains).1 ∧
     ValidIdxChain (prependToTable tab (a, b) chains).2 := by
-  rcases hvalid with ⟨hv1, hv2⟩
-  unfold prependToTable
   cases tab
-  · exact ⟨⟨hab, hnot, hv1⟩, hv2⟩
-  · exact ⟨hv1, ⟨hab, hnot, hv2⟩⟩
+  · exact ⟨⟨hab, hnot, hvalid.1⟩, hvalid.2⟩
+  · exact ⟨hvalid.1, ⟨hab, hnot, hvalid.2⟩⟩
 
 private theorem equationChain_prependToTable_iff {U m L : ℕ} (h₁ h₂ : Fin U → Fin m) (tab : Bool)
     (q : Fin (L + 1) × Fin (L + 1)) (y : Fin (L + 1) → Fin U)
@@ -415,8 +353,7 @@ private theorem equationChain_prependToTable_iff {U m L : ℕ} (h₁ h₂ : Fin 
       (if tab then h₂ (y q.1) = h₂ (y q.2) else h₁ (y q.1) = h₁ (y q.2)) ∧
         (EquationChain h₁ (mapIdxChain y chains.1) ∧
           EquationChain h₂ (mapIdxChain y chains.2)) := by
-  unfold prependToTable mapIdxChain
-  cases tab <;> simp [EquationChain, and_assoc, and_left_comm]
+  cases tab <;> simp [prependToTable, mapIdxChain, EquationChain, and_assoc, and_left_comm]
 
 /-- Predecessor index at fresh step `i` (`0 ≤ i < L`) in a walk whose first cycle closes at `p`:
 step `i = p` starts the second path from `0` (`u`), while every other step `i` continues from
@@ -460,39 +397,29 @@ private theorem mem_buildFreshChains (L : ℕ) (b : Bool) (p : ℕ) (tab : Bool)
       q ∈ (if tab then (buildFreshChains L b p m hm).2 else (buildFreshChains L b p m hm).1) →
       1 ≤ q.1.val ∧ q.1.val ≤ m ∧ q.2.val = stepPred p (q.1.val - 1) ∧
         stepTable b p (q.1.val - 1) = tab
-  | 0, _, q, hq => by cases tab <;> simp [buildFreshChains] at hq
-  | i + 1, hi, q, hq => by
-    rw [buildFreshChains_succ, mem_prependToTable_iff] at hq
-    rcases hq with ⟨rfl, rfl⟩ | hq
+  | 0, _, _, hq => by cases tab <;> simp [buildFreshChains] at hq
+  | i + 1, _, q, hq => by
+    rcases (mem_prependToTable_iff ..).mp hq with ⟨rfl, rfl⟩ | hq
     · exact ⟨Nat.le_add_left 1 i, le_rfl, rfl, rfl⟩
-    · obtain ⟨h1, h2, h3, h4⟩ := mem_buildFreshChains L b p tab i (by omega) q hq
-      exact ⟨h1, by omega, h3, h4⟩
+    · have := mem_buildFreshChains L b p tab i (by omega) q hq
+      grind
 
 private theorem validIdxChain_buildFreshChains (L : ℕ) (b : Bool) (p : ℕ) :
     ∀ (m : ℕ) (hm : m ≤ L),
       ValidIdxChain (buildFreshChains L b p m hm).1 ∧
       ValidIdxChain (buildFreshChains L b p m hm).2
   | 0, _ => ⟨trivial, trivial⟩
-  | i + 1, hi => by
-    rw [buildFreshChains_succ]
-    refine validIdxChain_prependToTable _ _ _ (validIdxChain_buildFreshChains L b p i (by omega))
-      (by grind [stepPred]) fun q hq => ?_
-    obtain ⟨h1, h2, h3, _⟩ := mem_buildFreshChains L b p _ i (by omega) q hq
-    grind [stepPred]
+  | i + 1, _ =>
+    validIdxChain_prependToTable _ _ _ (validIdxChain_buildFreshChains L b p i (by omega))
+      (by grind [stepPred]) fun q hq => by
+        have := mem_buildFreshChains L b p _ i (by omega) q hq
+        grind [stepPred]
 
 /-- Index-level equation chains for a simple alternating path of length `ℓ` starting with
 polarity `b`. -/
 private def altPathChains (ℓ : ℕ) (b : Bool) :
     List (Fin (ℓ + 1) × Fin (ℓ + 1)) × List (Fin (ℓ + 1) × Fin (ℓ + 1)) :=
   buildFreshChains ℓ b (ℓ + 1) ℓ le_rfl
-
-private theorem validIdxChain_altPathChains (ℓ : ℕ) (b : Bool) :
-    ValidIdxChain (altPathChains ℓ b).1 ∧ ValidIdxChain (altPathChains ℓ b).2 :=
-  validIdxChain_buildFreshChains ℓ b (ℓ + 1) ℓ le_rfl
-
-private theorem length_altPathChains (ℓ : ℕ) (b : Bool) :
-    (altPathChains ℓ b).1.length + (altPathChains ℓ b).2.length = ℓ :=
-  length_buildFreshChains ℓ b (ℓ + 1) ℓ le_rfl
 
 private theorem equationChain_buildFreshChains_iff {U m : ℕ} (h₁ h₂ : Fin U → Fin m)
     (L : ℕ) (b : Bool) (p : ℕ) (y : Fin (L + 1) → Fin U) :
@@ -506,15 +433,12 @@ private theorem equationChain_buildFreshChains_iff {U m : ℕ} (h₁ h₂ : Fin 
         else
           h₁ (y ⟨i + 1, by omega⟩) =
             h₁ (y ⟨stepPred p i, by unfold stepPred; split_ifs <;> omega⟩)
-  | 0, _ => by
-    simp [buildFreshChains, mapIdxChain, EquationChain]
-  | i + 1, hi => by
+  | 0, _ => by simp [buildFreshChains, mapIdxChain, EquationChain]
+  | i + 1, _ => by
     rw [buildFreshChains_succ, equationChain_prependToTable_iff,
       equationChain_buildFreshChains_iff h₁ h₂ L b p y i (by omega)]
-    refine ⟨fun ⟨h, ih⟩ j hj hjL => ?_,
+    exact ⟨fun ⟨h, ih⟩ j hj hjL => (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (ih j · hjL) (· ▸ h),
       fun h => ⟨h i (by omega) (by omega), fun j hj => h j (by omega)⟩⟩
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
-    exacts [ih j hj hjL, h]
 
 /-- **Case B (`HasAltPath`)**: there exists a simple alternating path of length `ℓ` starting at `u`
 with all subsequent keys in `S`. -/
@@ -554,10 +478,6 @@ private def ValidBicyclicIdx (L : ℕ) (p s j : Fin (L + 1)) : Prop :=
   2 ≤ p.val ∧ s.val < p.val ∧ s.val % 2 = p.val % 2 ∧
     (if p.val = L then 1 ≤ j.val ∧ j.val < L else j.val < L)
 
-private instance (L : ℕ) (p s j : Fin (L + 1)) : Decidable (ValidBicyclicIdx L p s j) := by
-  unfold ValidBicyclicIdx
-  infer_instance
-
 /-- Index-level equation chains for a bicyclic walk prefix of `L` keys with parameters `(p, s, j)`.
 -/
 private def bicyclicChains (L : ℕ) (p s j : Fin (L + 1)) :
@@ -569,28 +489,20 @@ private def bicyclicChains (L : ℕ) (p s j : Fin (L + 1)) :
 
 private theorem length_bicyclicChains (L : ℕ) (p s j : Fin (L + 1)) :
     (bicyclicChains L p s j).1.length + (bicyclicChains L p s j).2.length = L + 2 := by
-  unfold bicyclicChains
-  dsimp only
-  rw [length_prependToTable, length_prependToTable, length_buildFreshChains]
+  simp only [bicyclicChains, length_prependToTable, length_buildFreshChains]
 
 private theorem validIdxChain_bicyclicChains {L : ℕ} {p s j : Fin (L + 1)}
     (hidx : ValidBicyclicIdx L p s j) :
     ValidIdxChain (bicyclicChains L p s j).1 ∧ ValidIdxChain (bicyclicChains L p s j).2 := by
   obtain ⟨hp2, hslt, hspar, hj⟩ := hidx
-  have hpL : p.val ≤ L := Nat.lt_succ_iff.mp p.isLt
   refine validIdxChain_prependToTable _ _ j (validIdxChain_prependToTable _ p s
     (validIdxChain_buildFreshChains L false p.val L le_rfl) (by grind) fun q hq => ?_)
     (by grind) fun q hq => ?_
-  -- `p` does not occur in the base chain on its side: a fresh step `q = (i + 1, stepPred p i)`
-  -- there has the polarity of `p`, which excludes `i + 1 = p`, and `stepPred p i ≠ p` as `2 ≤ p`.
-  · obtain ⟨hq1, hq2, hq3, hq4⟩ := mem_buildFreshChains L false p.val _ L le_rfl q hq
+  · have := mem_buildFreshChains L false p.val _ L le_rfl q hq
     grind [stepTable, stepPred]
-  -- The end index (`0` if `p = L`, else `L`) occurs neither in `(p, s)` nor in the base chain on
-  -- its side, again by comparing polarities.
-  · rw [mem_prependToTable_iff] at hq
-    rcases hq with ⟨rfl, htab⟩ | hq
+  · rcases (mem_prependToTable_iff ..).mp hq with ⟨rfl, _⟩ | hq
     · grind
-    · obtain ⟨hq1, hq2, hq3, hq4⟩ := mem_buildFreshChains L false p.val _ L le_rfl q hq
+    · have := mem_buildFreshChains L false p.val _ L le_rfl q hq
       grind [stepTable, stepPred]
 
 /-- **Case A (`HasBicyclicPrefix`)**: there exists a walk prefix of `L + 1` pairwise distinct keys
@@ -654,18 +566,6 @@ instance {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (S : Finset (Fin U)) (u : Fin
   unfold HasExcessSubset
   infer_instance
 
-/-- Build a tuple `Fin (N + 1) → U` with head `u` and tail in `S`. -/
-private def tupleFromFinset {U : Type*} (S : Finset U) (u : U) {N : ℕ} (g : Fin N → S)
-    (i : Fin (N + 1)) : U :=
-  Fin.cases u (fun j => (g j).val) i
-
-private theorem exists_tupleFromFinset {U : Type*} {S : Finset U} {u : U} {N : ℕ}
-    {y : Fin (N + 1) → U} (hy0 : y 0 = u) (hmem : ∀ i : Fin N, y i.succ ∈ S) :
-    ∃ g : Fin N → S, tupleFromFinset S u g = y := by
-  refine ⟨fun j => ⟨y j.succ, hmem j⟩, funext fun i => ?_⟩
-  refine Fin.cases ?_ (fun j => rfl) i
-  exact hy0.symm
-
 /-- Union bound over a finite index type: if every `θ` satisfying `Q` lies in some `E i` with
 `c * #(E i) ≤ M`, then `c * #{θ | Q θ} ≤ Fintype.card ι * M`. -/
 private theorem mul_card_filter_le_card_mul {Θ ι : Type*} [Fintype Θ] [Fintype ι] {c M : ℕ}
@@ -673,60 +573,53 @@ private theorem mul_card_filter_le_card_mul {Θ ι : Type*} [Fintype Θ] [Fintyp
     (hQ : ∀ θ, Q θ → ∃ i, θ ∈ E i ∧ c * #(E i) ≤ M) :
     c * #{θ | Q θ} ≤ Fintype.card ι * M := by
   classical
-  calc c * #{θ | Q θ} ≤ c * #(({i | c * #(E i) ≤ M} : Finset ι).biUnion E) :=
-        Nat.mul_le_mul_left _ (Finset.card_le_card fun θ hθ => by
+  calc c * #{θ | Q θ}
+      ≤ ∑ i with c * #(E i) ≤ M, c * #(E i) :=
+        (Nat.mul_le_mul_left _ ((Finset.card_le_card fun θ hθ => by
           obtain ⟨i, hi, hc⟩ := hQ θ (Finset.mem_filter.mp hθ).2
-          exact Finset.mem_biUnion.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hc⟩, hi⟩)
-    _ ≤ ∑ i with c * #(E i) ≤ M, c * #(E i) :=
-        (Nat.mul_le_mul_left _ Finset.card_biUnion_le).trans_eq (Finset.mul_sum ..)
-    _ ≤ ∑ i with c * #(E i) ≤ M, M := Finset.sum_le_sum fun i hi => (Finset.mem_filter.mp hi).2
-    _ ≤ Fintype.card ι * M := by
-        rw [Finset.sum_const, smul_eq_mul]
-        exact Nat.mul_le_mul_right _ (Finset.card_filter_le _ _)
+          exact Finset.mem_biUnion.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hc⟩, hi⟩).trans
+          Finset.card_biUnion_le)).trans_eq (Finset.mul_sum ..)
+    _ ≤ Fintype.card ι * M :=
+        (Finset.sum_le_card_nsmul _ _ _ fun _ hi => (Finset.mem_filter.mp hi).2).trans
+          (Nat.mul_le_mul_right _ (Finset.card_filter_le _ _))
 
-/-- Seed-count bound for `HasAltPath`: for any `k`-wise independent pair `(h₁, h₂)` with
-`ℓ + 1 ≤ k`, the number of seed pairs satisfying `HasAltPath (h₁ θ.1) (h₂ θ.2) S u ℓ` is at most
-`2 * S.card ^ ℓ * Fintype.card (Θ₁ × Θ₂) / m ^ ℓ`. -/
-private theorem card_filter_hasAltPath_le {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [Fintype Θ₂]
-    {U m k ℓ : ℕ} (hm : 0 < m)
+/-- Unified seed-count union bound for any event `Q` witnessed by an index `i : ι` and injective
+key sequence `y : Fin (L + 1) → Fin U` (`y 0 = u`, tail in `S`) satisfying valid index chains of
+total length `n`. -/
+private theorem card_filter_exists_chains_le {Θ₁ Θ₂ ι : Type*} [Fintype Θ₁] [Fintype Θ₂]
+    [Fintype ι] {U m k L n : ℕ} (hm : 0 < m)
     {h₁ : Θ₁ → Fin U → Fin m} {h₂ : Θ₂ → Fin U → Fin m}
     (hk₁ : IsKWiseIndependentHash k h₁) (hk₂ : IsKWiseIndependentHash k h₂)
-    (S : Finset (Fin U)) (u : Fin U) (hℓk : ℓ + 1 ≤ k) :
-    m ^ ℓ * #{θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ℓ} ≤
-      2 * S.card ^ ℓ * Fintype.card (Θ₁ × Θ₂) := by
+    (S : Finset (Fin U)) (u : Fin U) (hLk : L + 1 ≤ k)
+    (chains : ι → List (Fin (L + 1) × Fin (L + 1)) × List (Fin (L + 1) × Fin (L + 1)))
+    {Q : (Fin U → Fin m) → (Fin U → Fin m) → Prop}
+    [DecidablePred fun θ : Θ₁ × Θ₂ => Q (h₁ θ.1) (h₂ θ.2)]
+    (hQ : ∀ f₁ f₂, Q f₁ f₂ → ∃ (i : ι) (y : Fin (L + 1) → Fin U),
+      ValidIdxChain (chains i).1 ∧ ValidIdxChain (chains i).2 ∧
+      (chains i).1.length + (chains i).2.length = n ∧
+      Function.Injective y ∧ y 0 = u ∧ (∀ j : Fin L, y j.succ ∈ S) ∧
+      EquationChain f₁ (mapIdxChain y (chains i).1) ∧
+      EquationChain f₂ (mapIdxChain y (chains i).2)) :
+    m ^ n * #{θ : Θ₁ × Θ₂ | Q (h₁ θ.1) (h₂ θ.2)} ≤
+      Fintype.card ι * S.card ^ L * Fintype.card (Θ₁ × Θ₂) := by
   classical
+  let tup (g : Fin L → S) : Fin (L + 1) → Fin U := Fin.cases u fun j => (g j).val
   refine (mul_card_filter_le_card_mul (M := Fintype.card (Θ₁ × Θ₂))
-    (fun p : Bool × (Fin ℓ → S) => ({θ |
-      EquationChain (h₁ θ.1) (mapIdxChain (tupleFromFinset S u p.2) (altPathChains ℓ p.1).1) ∧
-      EquationChain (h₂ θ.2) (mapIdxChain (tupleFromFinset S u p.2) (altPathChains ℓ p.1).2)} :
-      Finset (Θ₁ × Θ₂))) fun θ ⟨b, y, hinj, hy0, hmem, heq⟩ => ?_).trans_eq
-    (by simp [Fintype.card_coe])
-  obtain ⟨g, rfl⟩ := exists_tupleFromFinset hy0 hmem
-  exact ⟨(b, g), by simpa using heq, (card_filter_prod_equationChain_eq hm hk₁ hk₂ hℓk hinj
-    (validIdxChain_altPathChains ℓ b) (length_altPathChains ℓ b)).le⟩
-
-/-- Seed-count bound for `HasBicyclicPrefix`: for any `k`-wise independent pair `(h₁, h₂)` with
-`L + 1 ≤ k`, the number of seed pairs satisfying `HasBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u L` is at
-most `(L + 1) ^ 3 * S.card ^ L * Fintype.card (Θ₁ × Θ₂) / m ^ (L + 2)`. -/
-private theorem card_filter_hasBicyclicPrefix_le {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [Fintype Θ₂]
-    {U m k L : ℕ} (hm : 0 < m)
-    {h₁ : Θ₁ → Fin U → Fin m} {h₂ : Θ₂ → Fin U → Fin m}
-    (hk₁ : IsKWiseIndependentHash k h₁) (hk₂ : IsKWiseIndependentHash k h₂)
-    (S : Finset (Fin U)) (u : Fin U) (hLk : L + 1 ≤ k) :
-    m ^ (L + 2) * #{θ : Θ₁ × Θ₂ | HasBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u L} ≤
-      (L + 1) ^ 3 * S.card ^ L * Fintype.card (Θ₁ × Θ₂) := by
-  classical
-  refine (mul_card_filter_le_card_mul (M := Fintype.card (Θ₁ × Θ₂))
-    (fun p : Fin (L + 1) × Fin (L + 1) × Fin (L + 1) × (Fin L → S) => ({θ |
-      EquationChain (h₁ θ.1)
-        (mapIdxChain (tupleFromFinset S u p.2.2.2) (bicyclicChains L p.1 p.2.1 p.2.2.1).1) ∧
-      EquationChain (h₂ θ.2)
-        (mapIdxChain (tupleFromFinset S u p.2.2.2) (bicyclicChains L p.1 p.2.1 p.2.2.1).2)} :
-      Finset (Θ₁ × Θ₂))) fun θ ⟨p, s, j, y, hidx, hinj, hy0, hmem, heq⟩ => ?_).trans_eq
-    (by simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_coe]; ring)
-  obtain ⟨g, rfl⟩ := exists_tupleFromFinset hy0 hmem
-  exact ⟨(p, s, j, g), by simpa using heq, (card_filter_prod_equationChain_eq hm hk₁ hk₂ hLk hinj
-    (validIdxChain_bicyclicChains hidx) (length_bicyclicChains L p s j)).le⟩
+    (fun p : ι × (Fin L → S) => {θ : Θ₁ × Θ₂ |
+      EquationChain (h₁ θ.1) (mapIdxChain (tup p.2) (chains p.1).1) ∧
+      EquationChain (h₂ θ.2) (mapIdxChain (tup p.2) (chains p.1).2)})
+    fun θ hθ => ?_).trans_eq (by simp [Fintype.card_coe])
+  obtain ⟨i, y, hv1, hv2, hlen, hinj, hy0, hmem, heq1, heq2⟩ := hQ _ _ hθ
+  have hyt : tup (fun j => ⟨y j.succ, hmem j⟩) = y := funext (Fin.cases hy0.symm fun _ => rfl)
+  refine ⟨(i, fun j => ⟨y j.succ, hmem j⟩), by simpa [hyt] using And.intro heq1 heq2, le_of_eq ?_⟩
+  rw [hyt, Fintype.card_prod,
+    ← card_filter_equationChain_eq hm hk₁ (validEqChain_mapIdxChain hinj hv1)
+      ((card_eqChainKeys_mapIdxChain_le y _).trans hLk),
+    ← card_filter_equationChain_eq hm hk₂ (validEqChain_mapIdxChain hinj hv2)
+      ((card_eqChainKeys_mapIdxChain_le y _).trans hLk),
+    length_mapIdxChain, length_mapIdxChain, mul_mul_mul_comm, ← pow_add, hlen,
+    ← Finset.card_product]
+  exact congrArg (m ^ n * ·) (congrArg Finset.card (Finset.ext fun ⟨_, _⟩ => by simp))
 
 /-! ## Section 2: Half-step trace of `pureEvict` and Pagh–Rodler Lemma 1 (`cuckooWalk_dichotomy`) -/
 
@@ -762,10 +655,9 @@ theorem hasBicyclicPrefix_imp_hasExcessSubset {U m r L : ℕ}
   have hK_card : (Finset.univ.image y).card = L + 1 := by
     simp [Finset.card_image_of_injective _ hinj]
   rw [length_mapIdxChain] at himg1 himg2
-  refine ⟨Finset.univ.image y, Finset.mem_powerset.mpr fun x hx => ?_,
+  exact ⟨Finset.univ.image y, Finset.mem_powerset.mpr (Finset.image_subset_iff.mpr fun i _ =>
+      Fin.cases (hy0 ▸ Finset.mem_insert_self u S) (fun k => Finset.mem_insert_of_mem (hmem k)) i),
     hy0 ▸ Finset.mem_image_of_mem y (Finset.mem_univ 0), by omega, by omega, by omega⟩
-  obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hx
-  exact Fin.cases (hy0 ▸ Finset.mem_insert_self u S) (fun k => Finset.mem_insert_of_mem (hmem k)) i
 
 /-- Read a slot from the unified two-table slot space `Fin m ⊕ Fin m`. -/
 private def readSlot {U m : ℕ} (tbl : PureTable U m) : Fin m ⊕ Fin m → Option (SlotEntry U)
@@ -779,42 +671,33 @@ private def stepSlot {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (step : ℕ) (k :
 @[simp]
 private theorem stepSlot_add_two {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (step : ℕ) (k : Fin U) :
     stepSlot h₁ h₂ (step + 2) k = stepSlot h₁ h₂ step k := by
-  unfold stepSlot
-  rw [Nat.add_mod_right]
+  simp [stepSlot]
 
 private theorem stepSlot_congr {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {i j : ℕ} (hij : i % 2 = j % 2)
     (k : Fin U) : stepSlot h₁ h₂ i k = stepSlot h₁ h₂ j k := by
-  unfold stepSlot
-  rw [hij]
+  simp [stepSlot, hij]
 
 private theorem stepSlot_eq_imp_mod_two_eq {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {i j : ℕ}
     {k₁ k₂ : Fin U} (heq : stepSlot h₁ h₂ i k₁ = stepSlot h₁ h₂ j k₂) :
     i % 2 = j % 2 := by
-  unfold stepSlot at heq
-  rcases Nat.mod_two_eq_zero_or_one i with hi | hi <;>
-    rcases Nat.mod_two_eq_zero_or_one j with hj | hj <;>
-    simp [hi, hj] at heq ⊢
+  grind [stepSlot]
 
 private theorem readSlot_putT1 {U m : ℕ} (h₁ : Fin U → Fin m) (tbl : PureTable U m)
     (e : SlotEntry U) :
     readSlot (putT1 h₁ tbl e).1 =
-      Function.update (readSlot tbl) (Sum.inl (h₁ e.key)) (some e) := by
-  funext s
-  cases s <;> simp [readSlot, putT1, Function.update_apply]
+      Function.update (readSlot tbl) (Sum.inl (h₁ e.key)) (some e) :=
+  funext fun s => by cases s <;> simp [readSlot, putT1, Function.update_apply]
 
 private theorem readSlot_putT2 {U m : ℕ} (h₂ : Fin U → Fin m) (tbl : PureTable U m)
     (e : SlotEntry U) :
     readSlot (putT2 h₂ tbl e).1 =
-      Function.update (readSlot tbl) (Sum.inr (h₂ e.key)) (some e) := by
-  funext s
-  cases s <;> simp [readSlot, putT2, Function.update_apply]
+      Function.update (readSlot tbl) (Sum.inr (h₂ e.key)) (some e) :=
+  funext fun s => by cases s <;> simp [readSlot, putT2, Function.update_apply]
 
 private theorem readSlot_some_imp_entryIn {U m : ℕ} {tbl : PureTable U m} {s : Fin m ⊕ Fin m}
     {d : SlotEntry U} (h : readSlot tbl s = some d) :
-    EntryIn tbl d := by
-  cases s with
-  | inl i => exact Or.inl ⟨i, h⟩
-  | inr i => exact Or.inr ⟨i, h⟩
+    EntryIn tbl d :=
+  match s with | .inl i => .inl ⟨i, h⟩ | .inr i => .inr ⟨i, h⟩
 
 /-- Half-step trace invariant for `N` consecutive cuckoo displacement half-steps. -/
 private structure IsRawWalkTrace {U m : ℕ} (h₁ h₂ : Fin U → Fin m)
@@ -838,38 +721,29 @@ private theorem exists_rawWalkTrace_of_pureEvict_eq_none {U m : ℕ} {h₁ h₂ 
     ⟨fun _ => readSlot tbl₀, fun _ => e₀, rfl, rfl, by simp, by simp, by simp,
       fun _ _ _ d hread heq => hno₀ ⟨d, readSlot_some_imp_entryIn hread, heq⟩⟩
   | r + 1, tbl₀, e₀, hwp₀, hno₀, hev => by
-    unfold pureEvict pureEvictRound at hev
-    have hwp₁ : WellPlaced h₁ h₂ (putT1 h₁ tbl₀ e₀).1 := putT1_wellPlaced hwp₀ hno₀
-    rcases hold₁ : (putT1 h₁ tbl₀ e₀).2 with _ | e₁ <;> rw [hold₁] at hev
-    · cases hev
+    have hwp₁ := putT1_wellPlaced hwp₀ hno₀
+    rcases hold₁ : (putT1 h₁ tbl₀ e₀).2 with _ | e₁
+    · simp [pureEvict, pureEvictRound, hold₁] at hev
     have hno₁ := (putT1_some_spec hwp₀ hno₀ hold₁).1
-    dsimp only at hev
-    rcases hold₂ : (putT2 h₂ (putT1 h₁ tbl₀ e₀).1 e₁).2 with _ | e₂ <;>
-      rw [← Prod.mk.eta (p := putT2 h₂ (putT1 h₁ tbl₀ e₀).1 e₁), hold₂] at hev
-    · cases hev
+    rcases hold₂ : putT2 h₂ (putT1 h₁ tbl₀ e₀).1 e₁ with ⟨tbl₂, _ | e₂⟩
+    · simp [pureEvict, pureEvictRound, hold₁, hold₂] at hev
+    simp only [pureEvict, pureEvictRound, hold₁, hold₂] at hev
+    have hfst : (putT2 h₂ (putT1 h₁ tbl₀ e₀).1 e₁).1 = tbl₂ := congrArg Prod.fst hold₂
     obtain ⟨f', es', hf'0, rfl, hraw'⟩ := exists_rawWalkTrace_of_pureEvict_eq_none r
-      (putT2_wellPlaced hwp₁ hno₁) (putT2_some_spec hwp₁ hno₁ hold₂).1 hev
-    let f : ℕ → Fin m ⊕ Fin m → Option (SlotEntry U)
-      | 0 => readSlot tbl₀
-      | 1 => readSlot (putT1 h₁ tbl₀ e₀).1
-      | k + 2 => f' k
-    let es : ℕ → SlotEntry U
-      | 0 => e₀
-      | 1 => e₁
-      | k + 2 => es' k
+      (hfst ▸ putT2_wellPlaced hwp₁ hno₁)
+      (hfst ▸ (putT2_some_spec hwp₁ hno₁ (congrArg Prod.snd hold₂)).1) hev
+    let f (k : ℕ) := match k with
+      | 0 => readSlot tbl₀ | 1 => readSlot (putT1 h₁ tbl₀ e₀).1 | k + 2 => f' k
+    let es (k : ℕ) := match k with | 0 => e₀ | 1 => e₁ | k + 2 => es' k
     refine ⟨f, es, rfl, rfl, ?_, ?_, ?_, ?_⟩ <;> rintro (_ | _ | k) hi
-    · exact hold₁
-    · exact hold₂
-    · simpa [f, es] using hraw'.step_read k (by omega)
-    · exact readSlot_putT1 h₁ tbl₀ e₀
-    · exact hf'0.trans (readSlot_putT2 h₂ _ e₁)
-    · simpa [f, es] using hraw'.step_update k (by omega)
-    · exact congrArg Sum.inl (hwp₀.t1_home _ e₁ hold₁)
-    · exact congrArg Sum.inr (hwp₁.t2_home _ _ hold₂)
-    · simpa [es] using hraw'.step_home k (by omega)
-    · exact fun s d hread heq => hno₀ ⟨d, readSlot_some_imp_entryIn hread, heq⟩
-    · exact fun s d hread heq => hno₁ ⟨d, readSlot_some_imp_entryIn hread, heq⟩
-    · exact hraw'.step_not_in k (by omega)
+    exacts [hold₁, congrArg Prod.snd hold₂, by simpa [f, es] using hraw'.step_read k (by omega),
+      readSlot_putT1 h₁ tbl₀ e₀, hf'0.trans (hfst ▸ readSlot_putT2 h₂ _ e₁),
+      by simpa [f, es] using hraw'.step_update k (by omega),
+      congrArg Sum.inl (hwp₀.t1_home _ e₁ hold₁),
+      congrArg Sum.inr (hwp₁.t2_home _ _ (congrArg Prod.snd hold₂)),
+      by simpa [es] using hraw'.step_home k (by omega),
+      fun _ _ h heq => hno₀ ⟨_, readSlot_some_imp_entryIn h, heq⟩,
+      fun _ _ h heq => hno₁ ⟨_, readSlot_some_imp_entryIn h, heq⟩, hraw'.step_not_in k (by omega)]
 
 /-- If slot `s` is not probed at any step `k` in `[j, i)`, then `f i s = f j s`. -/
 private theorem IsRawWalkTrace.f_eq_of_forall_ne {U m N : ℕ} {h₁ h₂ : Fin U → Fin m}
@@ -926,23 +800,22 @@ private theorem IsRawWalkTrace.backtrack_at_first_revisit {U m N : ℕ} {h₁ h�
     ⟨hrev.symm, congrArg SlotEntry.key (htr.revisit_slot_spec hst htN hrev fun m hsm hmt heqm =>
       hfresh_lt m hmt s hsm (hrev.trans heqm.symm))⟩
   | d + 1, hds, htN => by
-    obtain ⟨hb_ih, hx_ih⟩ :=
-      htr.backtrack_at_first_revisit hst hfresh_lt hrev d (by omega) (by omega)
-    have hpar_st : s % 2 = t₁ % 2 := stepSlot_eq_imp_mod_two_eq hrev
+    have hih := htr.backtrack_at_first_revisit hst hfresh_lt hrev d (by omega) (by omega)
+    have hpar_st := stepSlot_eq_imp_mod_two_eq hrev
     have hb_cur : stepSlot h₁ h₂ (t₁ + (d + 1)) (es (t₁ + (d + 1))).key =
         stepSlot h₁ h₂ (s - (d + 1)) (es (s - (d + 1))).key := by
       have h1 := htr.step_home (s - (d + 1)) (by omega)
-      rw [show s - (d + 1) + 1 = s - d by omega, ← hx_ih] at h1
+      rw [show s - (d + 1) + 1 = s - d by omega, ← hih.2] at h1
       exact (stepSlot_congr (by omega) _).trans h1
     refine ⟨hb_cur, congrArg SlotEntry.key (htr.revisit_slot_spec (by omega) htN hb_cur.symm
       fun m hsm hmt heqm => ?_)⟩
-    have heqm' := heqm.trans hb_cur
-    by_cases hmt₁ : m < t₁
-    · exact hfresh_lt m hmt₁ (s - (d + 1)) hsm heqm'.symm
+    rcases lt_or_ge m t₁ with hmt₁ | hmt₁
+    · exact hfresh_lt m hmt₁ (s - (d + 1)) hsm (heqm.trans hb_cur).symm
     · have hb_m :=
         (htr.backtrack_at_first_revisit hst hfresh_lt hrev (m - t₁) (by omega) (by omega)).1
-      rw [show t₁ + (m - t₁) = m by omega] at hb_m
-      exact hfresh_lt (s - (m - t₁)) (by omega) (s - (d + 1)) (by omega) (heqm'.symm.trans hb_m)
+      rw [Nat.add_sub_cancel' hmt₁] at hb_m
+      exact hfresh_lt (s - (m - t₁)) (by omega) (s - (d + 1)) (by omega)
+        ((heqm.trans hb_cur).symm.trans hb_m)
 
 /-- After the first revisit at step `t₁` of the slot probed at step `s`, the walk backtracks to
 its start: step `t₁ + s + 1` carries the key of step `0` again. -/
@@ -960,10 +833,7 @@ private theorem hash_eq_of_stepSlot_eq {U m : ℕ} {h₁ h₂ : Fin U → Fin m}
     {k₁ k₂ : Fin U} {b : Bool} (hb : b = (i % 2 == 1))
     (h : stepSlot h₁ h₂ i k₁ = stepSlot h₁ h₂ j k₂) :
     if b then h₂ k₁ = h₂ k₂ else h₁ k₁ = h₁ k₂ := by
-  subst hb
-  unfold stepSlot at h
-  rcases Nat.mod_two_eq_zero_or_one i with hi | hi <;>
-    rcases Nat.mod_two_eq_zero_or_one j with hj | hj <;> simp_all
+  grind [stepSlot]
 
 /-- Any contiguous segment `[start, start + ℓ)` of fresh half-steps starting at `(es start).key = u`
 produces a simple alternating path of length `ℓ` starting at `u` (`HasAltPath h₁ h₂ S u ℓ`). -/
@@ -975,33 +845,27 @@ private theorem IsRawWalkTrace.hasAltPath_of_fresh_segment {U m N : ℕ} {h₁ h
     {start ℓ : ℕ} (hbound : start + ℓ ≤ N) (hstart : (es start).key = u)
     (hfresh : ∀ d < ℓ, ∀ k < start + d,
       stepSlot h₁ h₂ k (es k).key ≠ stepSlot h₁ h₂ (start + d) (es (start + d)).key) :
-    HasAltPath h₁ h₂ S u ℓ := by
-  refine (hasAltPath_iff h₁ h₂ S u ℓ).mpr ⟨start % 2 == 1, fun i => (es (start + i.val)).key,
-    ?_, hstart, fun i => ?_, fun i => ?_⟩
-  · refine Function.Injective.of_lt_imp_ne fun i₁ i₂ (hlt : i₁.val < i₂.val) heq => ?_
-    have hspec := (htr.fresh_slot_spec (by omega) (hfresh (i₂.val - 1) (by omega))).2
-      (start + i₁.val) (by omega)
-    rw [show start + (i₂.val - 1) + 1 = start + i₂.val by omega] at hspec
-    exact hspec heq.symm
-  · exact hinit _ _ (htr.fresh_slot_spec (i := start + i.val) (by omega) (hfresh i.val i.isLt)).1
-  · exact hash_eq_of_stepSlot_eq (by grind) (htr.step_home (start + i.val) (by omega))
+    HasAltPath h₁ h₂ S u ℓ :=
+  (hasAltPath_iff h₁ h₂ S u ℓ).mpr ⟨start % 2 == 1, fun i => (es (start + i.val)).key,
+    Function.Injective.of_lt_imp_ne fun i₁ i₂ (hlt : i₁.val < i₂.val) heq => by
+      have := (htr.fresh_slot_spec (by omega) (hfresh (i₂.val - 1) (by omega))).2
+        (start + i₁.val) (by omega)
+      grind,
+    hstart,
+    fun i => hinit _ _ (htr.fresh_slot_spec (by omega) (hfresh i.val i.isLt)).1,
+    fun i => hash_eq_of_stepSlot_eq (by grind) (htr.step_home (start + i.val) (by omega))⟩
 
 /-- Map key index `i ∈ [0, L]` of a bicyclic prefix to its half-step entry index in `es`. -/
-private def bicyclicKeyStep (t₁ T₁ i : ℕ) : ℕ :=
+private abbrev bicyclicKeyStep (t₁ T₁ i : ℕ) : ℕ :=
   if i ≤ t₁ then i else T₁ + (i - t₁)
 
 /-- Map fresh step index `m ∈ [0, L)` of a bicyclic prefix to its half-step index in `es`. -/
-private def bicyclicFreshStep (t₁ T₁ m : ℕ) : ℕ :=
+private abbrev bicyclicFreshStep (t₁ T₁ m : ℕ) : ℕ :=
   if m < t₁ then m else T₁ + (m - t₁)
 
 private theorem bicyclicKeyStep_succ (t₁ T₁ m : ℕ) :
     bicyclicKeyStep t₁ T₁ (m + 1) = bicyclicFreshStep t₁ T₁ m + 1 := by
-  unfold bicyclicKeyStep bicyclicFreshStep
-  split_ifs <;> omega
-
-private theorem bicyclicKeyStep_le_freshStep (t₁ T₁ i m : ℕ) (ht : t₁ ≤ T₁) (him : i ≤ m) :
-    bicyclicKeyStep t₁ T₁ i ≤ bicyclicFreshStep t₁ T₁ m := by
-  unfold bicyclicKeyStep bicyclicFreshStep
+  dsimp only [bicyclicKeyStep, bicyclicFreshStep]
   split_ifs <;> omega
 
 /-- If a walk trace has its first revisit at `t₁` (`s₀ < t₁`) and its first subsequent revisit at or
@@ -1025,16 +889,11 @@ private theorem IsRawWalkTrace.hasBicyclicPrefix_of_two_revisits {U m N : ℕ} {
   have hpar_st : s₀ % 2 = t₁ % 2 := stepSlot_eq_imp_mod_two_eq hrev₁
   have hT₁_key : (es T₁).key = u :=
     (htr.key_after_backtrack hst hfresh₁ hrev₁ (by omega)).trans hu0
-  have hfresh_step : ∀ m < L, ∀ k < bicyclicFreshStep t₁ T₁ m,
+  have hfresh_step (m : ℕ) (hmL : m < L) : ∀ k < bicyclicFreshStep t₁ T₁ m,
       stepSlot h₁ h₂ k (es k).key ≠
-        stepSlot h₁ h₂ (bicyclicFreshStep t₁ T₁ m) (es (bicyclicFreshStep t₁ T₁ m)).key := by
-    intro m hmL
-    unfold bicyclicFreshStep
-    split_ifs with hmt₁
-    exacts [hfresh₁ m hmt₁, hfresh₂ (T₁ + (m - t₁)) (by omega) (by omega)]
-  have hstep_ltN : ∀ m < L, bicyclicFreshStep t₁ T₁ m < N := fun m hmL => by
-    unfold bicyclicFreshStep
-    split_ifs <;> omega
+        stepSlot h₁ h₂ (bicyclicFreshStep t₁ T₁ m) (es (bicyclicFreshStep t₁ T₁ m)).key :=
+    if hmt₁ : m < t₁ then by simpa [bicyclicFreshStep, hmt₁] using hfresh₁ m hmt₁
+    else by simpa [bicyclicFreshStep, hmt₁] using hfresh₂ (T₁ + (m - t₁)) (by omega) (by omega)
   -- The second revisit may be taken to hit a step outside the backtracking window `[t₁, T₁)`.
   obtain ⟨k, hk_lt, hk_eq, hk_out⟩ : ∃ k < t₂,
       stepSlot h₁ h₂ k (es k).key = stepSlot h₁ h₂ t₂ (es t₂).key ∧ (k < t₁ ∨ T₁ ≤ k) := by
@@ -1044,65 +903,53 @@ private theorem IsRawWalkTrace.hasBicyclicPrefix_of_two_revisits {U m N : ℕ} {
     · have hbt :=
         (htr.backtrack_at_first_revisit hst hfresh₁ hrev₁ (k₀ - t₁) (by omega) (by omega)).1
       rw [show t₁ + (k₀ - t₁) = k₀ by omega] at hbt
-      exact ⟨s₀ - (k₀ - t₁), by omega, hbt.symm.trans hk₀_eq, Or.inl (by omega)⟩
+      exact ⟨s₀ - (k₀ - t₁), by omega, hbt.symm.trans hk₀_eq, .inl (by omega)⟩
+  have hstep_ltN (m : ℕ) (hm : m < L) : bicyclicFreshStep t₁ T₁ m < N := by
+    dsimp only [bicyclicFreshStep]
+    split_ifs <;> omega
+  have hkey {i b : ℕ}
+      (h : (if i ≤ t₁ then i else T₁ + (i - t₁)) = b ∨
+        (if i ≤ t₁ then i else T₁ + (i - t₁)) = 0 ∧ b = T₁) :
+      (es (bicyclicKeyStep t₁ T₁ i)).key = (es b).key :=
+    h.elim (congrArg fun n => (es n).key) fun ⟨ha, hb⟩ =>
+      (congrArg (fun n => (es n).key) ha).trans
+        (hu0.trans (hT₁_key.symm.trans (congrArg (fun n => (es n).key) hb.symm)))
   have hpar_k : k % 2 = t₂ % 2 := stepSlot_eq_imp_mod_two_eq hk_eq
-  -- Key index `j` of step `k`, and the key carried by the end index of the closing equation.
-  obtain ⟨j, hjL, hj1, hyj⟩ : ∃ j < L, (t₁ = L → 1 ≤ j) ∧
-      (es (bicyclicKeyStep t₁ T₁ j)).key = (es k).key := by
-    rcases hk_out with hk | hk
-    · exact ⟨k, by omega, by omega, by rw [bicyclicKeyStep, ite_eq_left hk.le]⟩
-    · rcases hk.eq_or_lt with rfl | hk
-      · exact ⟨0, by omega, by omega, by rw [bicyclicKeyStep, ite_eq_left t₁.zero_le, hu0, hT₁_key]⟩
-      · exact ⟨t₁ + (k - T₁), by omega, by omega,
-          by rw [bicyclicKeyStep, ite_eq_right (by omega)]; congr 2; omega⟩
-  have hend : (es (bicyclicKeyStep t₁ T₁ (if t₁ = L then 0 else L))).key = (es t₂).key := by
-    by_cases hL : t₁ = L
-    · rw [ite_eq_left hL, bicyclicKeyStep, ite_eq_left t₁.zero_le, hu0, show t₂ = T₁ by omega,
-        hT₁_key]
-    · rw [ite_eq_right hL, bicyclicKeyStep, ite_eq_right (by omega)]
-      congr 2; omega
+  let j := if k < t₁ then k else if k = T₁ then 0 else t₁ + (k - T₁)
+  have hj : j < L ∧ (if t₁ = L then 1 ≤ j ∧ j < L else j < L) := by
+    dsimp only [j]
+    split_ifs <;> omega
   refine ⟨L, Finset.mem_Ico.mpr ⟨by omega, by omega⟩, (hasBicyclicPrefix_iff h₁ h₂ S u L).mpr
-    ⟨⟨t₁, by omega⟩, ⟨s₀, by omega⟩, ⟨j, by omega⟩,
+    ⟨⟨t₁, by omega⟩, ⟨s₀, by omega⟩, ⟨j, Nat.lt_succ_of_lt hj.1⟩,
       fun i => (es (bicyclicKeyStep t₁ T₁ i.val)).key,
-      ⟨show 2 ≤ t₁ by omega, hst, hpar_st, by split_ifs with h; exacts [⟨hj1 h, hjL⟩, hjL]⟩,
+      ⟨show 2 ≤ t₁ by omega, hst, hpar_st, hj.2⟩,
       ?_, ?_, fun i => ?_, ?_, ?_, fun i => ?_⟩⟩
   · refine Function.Injective.of_lt_imp_ne fun i₁ i₂ (hlt : i₁.val < i₂.val) heq => ?_
-    have hm : i₂.val - 1 < L := by omega
-    have hspec := (htr.fresh_slot_spec (hstep_ltN _ hm) (hfresh_step _ hm)).2 _
-      (bicyclicKeyStep_le_freshStep t₁ T₁ i₁.val (i₂.val - 1) (by omega) (by omega))
+    have hspec := (htr.fresh_slot_spec (hstep_ltN _ (by omega))
+      (hfresh_step (i₂.val - 1) (by omega))).2 (bicyclicKeyStep t₁ T₁ i₁.val) (by
+        dsimp only [bicyclicKeyStep, bicyclicFreshStep]
+        split_ifs <;> omega)
     rw [← bicyclicKeyStep_succ, Nat.sub_add_cancel (by omega)] at hspec
     exact hspec heq.symm
   · simpa [bicyclicKeyStep] using hu0
   · have hspec := (htr.fresh_slot_spec (hstep_ltN i i.isLt) (hfresh_step i i.isLt)).1
-    rw [← bicyclicKeyStep_succ] at hspec
-    exact hinit _ _ hspec
+    exact hinit _ _ (bicyclicKeyStep_succ t₁ T₁ i ▸ hspec)
   · dsimp only
-    rw [hend, hyj]
-    exact hash_eq_of_stepSlot_eq (by congr 1; omega) hk_eq.symm
+    rw [hkey (i := if t₁ = L then 0 else L) (b := t₂) (by split_ifs <;> omega),
+      hkey (i := j) (b := k) (by
+        dsimp only [j]
+        split_ifs <;> omega)]
+    exact hash_eq_of_stepSlot_eq (congrArg (· == 1) (by omega)) hk_eq.symm
   · simpa [bicyclicKeyStep, hst.le] using hash_eq_of_stepSlot_eq rfl hrev₁.symm
   · dsimp only
     have hhome := htr.step_home _ (hstep_ltN i i.isLt)
-    have hpred : (es (bicyclicKeyStep t₁ T₁ (if i.val = t₁ then 0 else i.val))).key =
-        (es (bicyclicFreshStep t₁ T₁ i.val)).key := by
-      rcases lt_trichotomy i.val t₁ with h | h | h
-      · rw [ite_eq_right h.ne, bicyclicKeyStep, ite_eq_left h.le, bicyclicFreshStep, ite_eq_left h]
-      · rw [ite_eq_left h, bicyclicKeyStep, ite_eq_left t₁.zero_le, bicyclicFreshStep,
-          ite_eq_right (by omega), hu0, h, Nat.sub_self]
-        exact hT₁_key.symm
-      · rw [ite_eq_right h.ne', bicyclicKeyStep, ite_eq_right (by omega), bicyclicFreshStep,
-          ite_eq_right (by omega)]
-    rw [← bicyclicKeyStep_succ, ← hpred] at hhome
-    exact hash_eq_of_stepSlot_eq
-      (by unfold bicyclicFreshStep; split_ifs <;> first | rfl | (congr 1; omega)) hhome
-
-/-- Predicate that half-step `i` probes a slot already probed at some earlier step `s < i`. -/
-private def IsRevisit {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (es : ℕ → SlotEntry U) (i : ℕ) : Prop :=
-  ∃ s ∈ Finset.range i, stepSlot h₁ h₂ s (es s).key = stepSlot h₁ h₂ i (es i).key
-
-private instance {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (es : ℕ → SlotEntry U) (i : ℕ) :
-    Decidable (IsRevisit h₁ h₂ es i) := by
-  unfold IsRevisit
-  infer_instance
+    rw [← bicyclicKeyStep_succ,
+      ← hkey (i := if i.val = t₁ then 0 else i.val) (b := bicyclicFreshStep t₁ T₁ i.val) (by
+        dsimp only [bicyclicFreshStep]
+        split_ifs <;> omega)] at hhome
+    exact hash_eq_of_stepSlot_eq (by
+      dsimp only [bicyclicFreshStep]
+      split_ifs <;> exact congrArg (· == 1) (by omega)) hhome
 
 /-- **Pagh & Rodler (2004), Section 2.3, Lemma 1 (half-step trace dichotomy)**:
 In any `N`-half-step walk trace (`2 ≤ N`) starting at `(es 0).key = u` with initial table entries in
@@ -1116,30 +963,27 @@ private theorem IsRawWalkTrace.dichotomy {U m N : ℕ} {h₁ h₂ : Fin U → Fi
     (hinit : ∀ s d, f 0 s = some d → d.key ∈ S) :
     HasAltPath h₁ h₂ S u ((N + 2) / 3) ∨
       ∃ L ∈ Finset.Ico 2 N, HasBicyclicPrefix h₁ h₂ S u L := by
-  by_cases hrev1 : ∃ i, i < N ∧ IsRevisit h₁ h₂ es i
+  by_cases hrev1 : ∃ i, i < N ∧ ∃ s < i, stepSlot h₁ h₂ s (es s).key = stepSlot h₁ h₂ i (es i).key
   · let t₁ := Nat.find hrev1
-    obtain ⟨ht₁_lt, s₀, hs₀_mem, hs₀_eq⟩ := Nat.find_spec hrev1
-    have hs₀_lt : s₀ < t₁ := Finset.mem_range.mp hs₀_mem
+    obtain ⟨ht₁_lt, s₀, hs₀_lt, hs₀_eq⟩ := Nat.find_spec hrev1
     have hfresh₁ : ∀ i < t₁, ∀ k < i,
         stepSlot h₁ h₂ k (es k).key ≠ stepSlot h₁ h₂ i (es i).key := fun i hi k hk heq =>
-      Nat.find_min hrev1 hi ⟨by omega, k, Finset.mem_range.mpr hk, heq⟩
-    by_cases hrev2 : ∃ m, t₁ + s₀ + 1 ≤ m ∧ m < N ∧ IsRevisit h₁ h₂ es m
-    · obtain ⟨hT₁_le, ht₂_lt, s₂, hs₂_mem, hs₂_eq⟩ := Nat.find_spec hrev2
-      exact Or.inr (htr.hasBicyclicPrefix_of_two_revisits hu0 hinit hs₀_lt hT₁_le ht₂_lt hs₀_eq
-        hfresh₁ ⟨s₂, Finset.mem_range.mp hs₂_mem, hs₂_eq⟩ fun m hTm hmt₂ k hk heq =>
-        Nat.find_min hrev2 hmt₂ ⟨hTm, by omega, k, Finset.mem_range.mpr hk, heq⟩)
+      Nat.find_min hrev1 hi ⟨by omega, k, hk, heq⟩
+    by_cases hrev2 : ∃ m, t₁ + s₀ + 1 ≤ m ∧ m < N ∧
+        ∃ s < m, stepSlot h₁ h₂ s (es s).key = stepSlot h₁ h₂ m (es m).key
+    · obtain ⟨hT₁_le, ht₂_lt, hrev₂⟩ := Nat.find_spec hrev2
+      exact .inr (htr.hasBicyclicPrefix_of_two_revisits hu0 hinit hs₀_lt hT₁_le ht₂_lt hs₀_eq
+        hfresh₁ hrev₂ fun m hTm hmt₂ k hk heq =>
+          Nat.find_min hrev2 hmt₂ ⟨hTm, by omega, k, hk, heq⟩)
     · by_cases hℓ_le : (N + 2) / 3 ≤ t₁
-      · refine Or.inl (htr.hasAltPath_of_fresh_segment hinit (start := 0) (by omega) hu0
-          fun d hd k hk => ?_)
-        simp only [Nat.zero_add] at hk ⊢
-        exact hfresh₁ d (by omega) k hk
-      · exact Or.inl (htr.hasAltPath_of_fresh_segment hinit (start := t₁ + s₀ + 1) (by omega)
+      · exact .inl (htr.hasAltPath_of_fresh_segment hinit (start := 0) (by omega) hu0
+          fun d hd k hk => by
+            simpa only [Nat.zero_add] using hfresh₁ d (by omega) k (by simpa using hk))
+      · exact .inl (htr.hasAltPath_of_fresh_segment hinit (start := t₁ + s₀ + 1) (by omega)
           ((htr.key_after_backtrack hs₀_lt hfresh₁ hs₀_eq (by omega)).trans hu0)
-          fun d hd k hk heq => hrev2 ⟨_, by omega, by omega, k, Finset.mem_range.mpr hk, heq⟩)
-  · refine Or.inl (htr.hasAltPath_of_fresh_segment hinit (start := 0) (by omega) hu0
-      fun d hd k hk heq => ?_)
-    simp only [Nat.zero_add] at hk heq
-    exact hrev1 ⟨d, by omega, k, Finset.mem_range.mpr hk, heq⟩
+          fun d hd k hk heq => hrev2 ⟨_, by omega, by omega, k, hk, heq⟩)
+  · exact .inl (htr.hasAltPath_of_fresh_segment hinit (start := 0) (by omega) hu0
+      fun d hd k hk heq => hrev1 ⟨d, by omega, k, by simpa using hk, by simpa using heq⟩)
 
 /-- **Pagh & Rodler (2004), Section 2.3, Lemma 1 (bicyclic form)**:
 If `pureEvict h₁ h₂ r tbl₀ e₀ = none` (`1 ≤ r`) from a valid placement `tbl₀` of `S` with
@@ -1153,8 +997,8 @@ theorem cuckooWalk_dichotomy_bicyclic {U m r : ℕ} {h₁ h₂ : Fin U → Fin m
       ∃ L ∈ Finset.Ico 2 (2 * r), HasBicyclicPrefix h₁ h₂ S u L := by
   obtain ⟨f, es, hf0, hes0, htr⟩ := exists_rawWalkTrace_of_pureEvict_eq_none r hvp.1
     (fun hkey => hu (hvp.2 u (he₀ ▸ hkey))) hev
-  exact htr.dichotomy (by omega) (by rw [hes0, he₀]) fun s d hread =>
-    hvp.2 d.key ⟨d, readSlot_some_imp_entryIn (hf0 ▸ hread), rfl⟩
+  exact htr.dichotomy (by omega) ((congrArg SlotEntry.key hes0).trans he₀) fun _ d h =>
+    hvp.2 d.key ⟨d, readSlot_some_imp_entryIn (hf0 ▸ h), rfl⟩
 
 /-- **Pagh & Rodler (2004), Section 2.3, Lemma 1 (excess-subset form)**:
 If `pureEvict h₁ h₂ r tbl₀ e₀ = none` (`1 ≤ r`) from a valid placement `tbl₀` of `S` with
@@ -1175,12 +1019,11 @@ private theorem pureEvict_eq_none_of_lt_evictRounds {U m : ℕ} (h₁ h₂ : Fin
   | 0, _, _, _, _ => rfl
   | r + 1, 0, _, _, hlt => by simp [evictRounds] at hlt
   | r + 1, fuel + 1, tbl, e, hlt => by
-    unfold evictRounds at hlt
-    unfold pureEvict
-    rcases h : pureEvictRound h₁ h₂ tbl e with ⟨tbl', _ | e'⟩ <;> rw [h] at hlt <;>
-      dsimp only at hlt ⊢
-    · omega
-    · exact pureEvict_eq_none_of_lt_evictRounds h₁ h₂ (maxLoop := fuel) (by omega)
+    simp only [evictRounds, pureEvict] at hlt ⊢
+    rcases h : pureEvictRound h₁ h₂ tbl e with ⟨tbl', _ | e'⟩
+    · simp [h] at hlt
+    · simp only [h] at hlt ⊢
+      exact pureEvict_eq_none_of_lt_evictRounds h₁ h₂ (maxLoop := fuel) (by omega)
 
 /-- If `1 ≤ r` and `r < cuckooWalkRounds h₁ h₂ maxLoop S u` with `u ∉ S`, then either
 `HasAltPath h₁ h₂ S u ((2 * r + 2) / 3)` holds or there is `L ∈ Finset.Ico 2 (2 * r)` with
@@ -1191,8 +1034,9 @@ theorem lt_cuckooWalkRounds_imp_dichotomy {U m maxLoop r : ℕ} {h₁ h₂ : Fin
     HasAltPath h₁ h₂ S u ((2 * r + 2) / 3) ∨
       ∃ L ∈ Finset.Ico 2 (2 * r), HasBicyclicPrefix h₁ h₂ S u L := by
   unfold cuckooWalkRounds at hlt
-  obtain ⟨r', ⟨tbl, hvp, idx, rfl⟩, hr'⟩ := exists_lt_of_lt_csSup (by exact ⟨_, PureTable.empty U m,
-    ⟨wellPlaced_empty h₁ h₂, fun k hk => (not_hasKey_empty k hk).elim⟩, 0, rfl⟩) hlt
+  obtain ⟨_, ⟨tbl, hvp, _, rfl⟩, hr'⟩ := exists_lt_of_lt_csSup
+    (by exact ⟨_, PureTable.empty U m,
+      ⟨wellPlaced_empty h₁ h₂, fun k hk => (not_hasKey_empty k hk).elim⟩, 0, rfl⟩) hlt
   exact cuckooWalk_dichotomy_bicyclic hr hvp hu rfl (pureEvict_eq_none_of_lt_evictRounds h₁ h₂ hr')
 
 /-! ## Section 3: Seed-count tail bounds and rehash union bounds -/
@@ -1226,9 +1070,9 @@ private theorem walkBadAt_card_le {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [Fintype
       #{θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ((2 * r + 2) / 3)} +
         #{θ : Θ₁ × Θ₂ | HasSomeBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u r} := by
   classical
-  refine (Finset.card_le_card fun θ hθ => ?_).trans (Finset.card_union_le _ _)
-  simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and] at hθ ⊢
-  exact hθ
+  simpa [WalkBadAt, Finset.filter_or] using Finset.card_union_le
+    ({θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ((2 * r + 2) / 3)})
+    ({θ : Θ₁ × Θ₂ | HasSomeBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u r})
 
 /-- If replaying `ks` succeeds and replaying `ks ++ [u]` fails (with `ks.Nodup`, `u ∉ ks`, and
 `1 ≤ maxLoop`), then `WalkBadAt h₁ h₂ ks.toFinset u maxLoop` holds. -/
@@ -1239,11 +1083,9 @@ private theorem step_rehash_imp_walkBadAt {U m maxLoop : ℕ} {h₁ h₂ : Fin U
       (pureReplay h₁ h₂ maxLoop (ks ++ [u])).isNone) :
     WalkBadAt h₁ h₂ ks.toFinset u maxLoop := by
   obtain ⟨tbl, hrep⟩ := Option.isSome_iff_exists.mp hstep.1
-  have hev := hstep.2
-  rw [pureReplay_append_singleton, hrep, Option.bind_some, Option.isNone_iff_eq_none] at hev
   exact cuckooWalk_dichotomy_bicyclic hloop
-    (pureReplay_validPlacement hnodup (fun v hv => List.mem_toFinset.mpr hv) hrep)
-    (fun h => hu (List.mem_toFinset.mp h)) rfl hev
+    (pureReplay_validPlacement hnodup (fun _ => List.mem_toFinset.mpr) hrep)
+    (mt List.mem_toFinset.mp hu) rfl (by simpa [pureReplay_append_singleton, hrep] using hstep.2)
 
 /-- If `¬ GoodForSet h₁ h₂ maxLoop S` (`1 ≤ maxLoop`), then there is some key `u ∈ S` such that
 `WalkBadAt h₁ h₂ (S.erase u) u maxLoop` holds. -/
@@ -1251,23 +1093,22 @@ private theorem not_goodForSet_imp_exists_walkBadAt {U m maxLoop : ℕ} {h₁ h�
     (hloop : 1 ≤ maxLoop) {S : Finset (Fin U)}
     (hbad : ¬ GoodForSet h₁ h₂ maxLoop S) :
     ∃ u ∈ S, WalkBadAt h₁ h₂ (S.erase u) u maxLoop := by
-  unfold GoodForSet at hbad
-  push Not at hbad
-  rcases hbad with ⟨ks, hnodup, hsub, hnone⟩
+  obtain ⟨ks, hnodup, hsub, hnone⟩ : ∃ ks, ks.Nodup ∧ (∀ v ∈ ks, v ∈ S) ∧
+      ¬ (pureReplay h₁ h₂ maxLoop ks).isSome := by simpa [GoodForSet] using hbad
   induction ks using List.reverseRecOn with
   | nil => simp [pureReplay] at hnone
   | append_singleton ks u ih =>
     rw [List.nodup_append_comm, List.singleton_append, List.nodup_cons] at hnodup
-    have hsub_ks : ∀ v ∈ ks, v ∈ S := fun v hv => hsub v (List.mem_append_left [u] hv)
     by_cases hrep : (pureReplay h₁ h₂ maxLoop ks).isSome
     · have hsub_erase : ∀ v ∈ ks.toFinset, v ∈ S.erase u := fun v hv => Finset.mem_erase.mpr
-        ⟨fun hvu => hnodup.1 (hvu ▸ List.mem_toFinset.mp hv), hsub_ks v (List.mem_toFinset.mp hv)⟩
+        ⟨fun hvu => hnodup.1 (hvu ▸ List.mem_toFinset.mp hv),
+          hsub v (List.mem_append_left [u] (List.mem_toFinset.mp hv))⟩
       refine ⟨u, hsub u (by simp), ?_⟩
       rcases step_rehash_imp_walkBadAt hloop hnodup.2 hnodup.1 ⟨hrep, by simpa using hnone⟩ with
         ⟨b, y, hinj, hy0, hymem, heq⟩ | ⟨L, hL, p, s, j, y, hidx, hinj, hy0, hymem, heq⟩
-      · exact Or.inl ⟨b, y, hinj, hy0, fun i => hsub_erase _ (hymem i), heq⟩
-      · exact Or.inr ⟨L, hL, p, s, j, y, hidx, hinj, hy0, fun i => hsub_erase _ (hymem i), heq⟩
-    · exact ih hnodup.2 hsub_ks hrep
+      · exact .inl ⟨b, y, hinj, hy0, fun i => hsub_erase _ (hymem i), heq⟩
+      · exact .inr ⟨L, hL, p, s, j, y, hidx, hinj, hy0, fun i => hsub_erase _ (hymem i), heq⟩
+    · exact ih hnodup.2 (fun v hv => hsub v (List.mem_append_left [u] hv)) hrep
 
 private theorem sum_range_le_of_two_pow_mul_le {f : ℕ → ℕ} {M K : ℕ}
     (hle : ∀ r < K, 2 ^ (r + 1) * f r ≤ M) :
@@ -1279,7 +1120,7 @@ private theorem sum_range_le_of_two_pow_mul_le {f : ℕ → ℕ} {M K : ℕ}
 private theorem add_three_pow_three_le : ∀ d : ℕ, (d + 3) ^ 3 ≤ 27 * 4 ^ d
   | 0 => by decide
   | d + 1 => by
-    have ih := add_three_pow_three_le d
+    have := add_three_pow_three_le d
     grind
 
 /-- Under `32 * max n_max 4 ≤ m` and `S.card ≤ max n_max 4`, the number of seeds satisfying
@@ -1293,13 +1134,19 @@ private theorem thirty_two_pow_mul_card_hasAltPath_le {Θ₁ Θ₂ : Type*} [Fin
     {S : Finset (Fin U)} (hS : S.card ≤ max n_max 4) (u : Fin U) (hℓk : ℓ + 1 ≤ k) :
     32 ^ ℓ * #{θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ℓ} ≤
       2 * Fintype.card (Θ₁ × Θ₂) := by
-  have h1 := card_filter_hasAltPath_le (show 0 < m by omega) hk₁ hk₂ S u hℓk
+  have h1 := card_filter_exists_chains_le (show 0 < m by omega) hk₁ hk₂ S u hℓk (altPathChains ℓ)
+    (Q := fun f₁ f₂ => HasAltPath f₁ f₂ S u ℓ) fun _ _ ⟨b, y, hinj, hy0, hmem, heq1, heq2⟩ =>
+      ⟨b, y, (validIdxChain_buildFreshChains ℓ b (ℓ + 1) ℓ le_rfl).1,
+        (validIdxChain_buildFreshChains ℓ b (ℓ + 1) ℓ le_rfl).2,
+        length_buildFreshChains ℓ b (ℓ + 1) ℓ le_rfl, hinj, hy0, hmem, heq1, heq2⟩
+  simp only [Fintype.card_bool] at h1
   generalize #{θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ℓ} = A at h1 ⊢
   refine Nat.le_of_mul_le_mul_right (c := max n_max 4 ^ ℓ) ?_ (by positivity)
   calc 32 ^ ℓ * A * max n_max 4 ^ ℓ = (32 * max n_max 4) ^ ℓ * A := by ring
     _ ≤ m ^ ℓ * A := by gcongr
     _ ≤ 2 * S.card ^ ℓ * Fintype.card (Θ₁ × Θ₂) := h1
-    _ ≤ 2 * Fintype.card (Θ₁ × Θ₂) * max n_max 4 ^ ℓ := by rw [mul_right_comm]; gcongr
+    _ ≤ 2 * Fintype.card (Θ₁ × Θ₂) * max n_max 4 ^ ℓ :=
+        mul_right_comm 2 (max n_max 4 ^ ℓ) _ ▸ by gcongr
 
 /-- Under `32 * max n_max 4 ≤ m` and `S.card ≤ max n_max 4`, the number of seeds satisfying
 `HasBicyclicPrefix` of length `L = d + 2` (`d + 3 ≤ k`) satisfies
@@ -1312,10 +1159,16 @@ private theorem card_hasBicyclicPrefix_add_two_le {Θ₁ Θ₂ : Type*} [Fintype
     {S : Finset (Fin U)} (hS : S.card ≤ max n_max 4) (u : Fin U) (hdk : d + 3 ≤ k) :
     32 * m ^ 2 * 8 ^ d * #{θ : Θ₁ × Θ₂ | HasBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u (d + 2)} ≤
       Fintype.card (Θ₁ × Θ₂) := by
-  have h1 := card_filter_hasBicyclicPrefix_le (show 0 < m by omega) hk₁ hk₂ S u hdk
+  have h1 := card_filter_exists_chains_le (show 0 < m by omega) hk₁ hk₂ S u hdk
+    (fun p : Fin (d + 3) × Fin (d + 3) × Fin (d + 3) => bicyclicChains (d + 2) p.1 p.2.1 p.2.2)
+    (Q := fun f₁ f₂ => HasBicyclicPrefix f₁ f₂ S u (d + 2))
+    fun _ _ ⟨p, s, j, y, hidx, hinj, hy0, hmem, heq1, heq2⟩ =>
+      ⟨(p, s, j), y, (validIdxChain_bicyclicChains hidx).1, (validIdxChain_bicyclicChains hidx).2,
+        length_bicyclicChains (d + 2) p s j, hinj, hy0, hmem, heq1, heq2⟩
+  have hcube : Fintype.card (Fin (d + 3) × Fin (d + 3) × Fin (d + 3)) ≤ 32 * 4 ^ d := by
+    simpa only [Fintype.card_prod, Fintype.card_fin, ← pow_succ', ← sq] using
+      (add_three_pow_three_le d).trans (Nat.mul_le_mul_right _ (show 27 ≤ 32 by decide))
   generalize #{θ : Θ₁ × Θ₂ | HasBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u (d + 2)} = A at h1 ⊢
-  have hcube : (d + 2 + 1) ^ 3 ≤ 32 * 4 ^ d :=
-    (add_three_pow_three_le d).trans (Nat.mul_le_mul_right _ (by decide))
   refine Nat.le_of_mul_le_mul_right (c := 32 * 4 ^ d * max n_max 4 ^ (d + 2)) ?_ (by positivity)
   calc 32 * m ^ 2 * 8 ^ d * A * (32 * 4 ^ d * max n_max 4 ^ (d + 2))
       = m ^ 2 * (32 * max n_max 4) ^ (d + 2) * A := by
@@ -1323,10 +1176,10 @@ private theorem card_hasBicyclicPrefix_add_two_le {Θ₁ Θ₂ : Type*} [Fintype
         ring
     _ ≤ m ^ 2 * m ^ (d + 2) * A := by gcongr
     _ = m ^ (d + 2 + 2) * A := by ring
-    _ ≤ (d + 2 + 1) ^ 3 * S.card ^ (d + 2) * Fintype.card (Θ₁ × Θ₂) := h1
-    _ ≤ Fintype.card (Θ₁ × Θ₂) * (32 * 4 ^ d * max n_max 4 ^ (d + 2)) := by
-        rw [mul_comm]
-        gcongr
+    _ ≤ Fintype.card (Fin (d + 3) × Fin (d + 3) × Fin (d + 3)) *
+        S.card ^ (d + 2) * Fintype.card (Θ₁ × Θ₂) := h1
+    _ ≤ Fintype.card (Θ₁ × Θ₂) * (32 * 4 ^ d * max n_max 4 ^ (d + 2)) :=
+        mul_comm _ (Fintype.card (Θ₁ × Θ₂)) ▸ by gcongr
 
 /-- Union-bounding `HasBicyclicPrefix` over all `L ∈ Finset.Ico 2 (2 * r)` (`2 * r + 1 ≤ k`) yields
 `4 * m ^ 2 * #{θ | HasSomeBicyclicPrefix ... r} ≤ Fintype.card (Θ₁ × Θ₂)`. -/
@@ -1350,7 +1203,9 @@ private theorem four_mul_m_sq_card_hasSomeBicyclicPrefix_le {Θ₁ Θ₂ : Type*
   refine (Nat.mul_le_mul_left _ ((Finset.card_le_card hsub).trans Finset.card_biUnion_le)).trans ?_
   rw [Finset.mul_sum]
   refine sum_range_le_of_two_pow_mul_le fun d hd => ?_
-  calc 2 ^ (d + 1) * (4 * m ^ 2 * _) ≤ 8 ^ (d + 1) * (4 * m ^ 2 * _) := by gcongr; norm_num
+  calc 2 ^ (d + 1) * (4 * m ^ 2 * _)
+      ≤ 8 ^ (d + 1) * (4 * m ^ 2 * _) :=
+        Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by decide) _)
     _ = 32 * m ^ 2 * 8 ^ d * _ := by ring
     _ ≤ _ := card_hasBicyclicPrefix_add_two_le hk₁ hk₂ hm hS u (by omega)
 
@@ -1366,45 +1221,28 @@ private theorem sum_walkBadAt_le {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [Fintype 
     ∑ r ∈ Finset.Ico 1 MaxLoop,
       #{θ : Θ₁ × Θ₂ | WalkBadAt (h₁ θ.1) (h₂ θ.2) S u r} ≤
       Fintype.card (Θ₁ × Θ₂) := by
-  have halt : ∀ i < MaxLoop - 1, 2 ^ (i + 1) * (2 * #{θ : Θ₁ × Θ₂ |
-      HasAltPath (h₁ θ.1) (h₂ θ.2) S u ((2 * (1 + i) + 2) / 3)}) ≤ Fintype.card (Θ₁ × Θ₂) := by
-    intro i hi
+  rw [Finset.sum_Ico_eq_sum_range]
+  have h1 : 2 * ∑ i ∈ Finset.range (MaxLoop - 1),
+      #{θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ((2 * (1 + i) + 2) / 3)} ≤
+      Fintype.card (Θ₁ × Θ₂) := by
+    rw [Finset.mul_sum]
+    refine sum_range_le_of_two_pow_mul_le fun i hi => ?_
     have hstep := thirty_two_pow_mul_card_hasAltPath_le hk₁ hk₂ hm hS u
       (ℓ := (2 * (1 + i) + 2) / 3) (by omega)
     have hpow : 4 * 2 ^ (i + 1) ≤ 32 ^ ((2 * (1 + i) + 2) / 3) := by nat_log
-    generalize #{θ : Θ₁ × Θ₂ | HasAltPath (h₁ θ.1) (h₂ θ.2) S u ((2 * (1 + i) + 2) / 3)} = A
-      at hstep ⊢
-    linarith [Nat.mul_le_mul_right A hpow]
-  have hbic : ∀ i ∈ Finset.range (MaxLoop - 1), 2 * m * #{θ : Θ₁ × Θ₂ |
-      HasSomeBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u (1 + i)} ≤ Fintype.card (Θ₁ × Θ₂) := by
-    intro i hi
-    rw [Finset.mem_range] at hi
-    exact (Nat.mul_le_mul_right _ (by nlinarith : 2 * m ≤ 4 * m ^ 2)).trans
-      (four_mul_m_sq_card_hasSomeBicyclicPrefix_le hk₁ hk₂ hm hS u (r := 1 + i) (by omega))
-  have h1 := sum_range_le_of_two_pow_mul_le halt
-  have h2 := Finset.sum_le_card_nsmul _ _ _ hbic
-  have h3 := Finset.sum_le_sum fun i (_ : i ∈ Finset.range (MaxLoop - 1)) =>
-    walkBadAt_card_le h₁ h₂ S u (r := 1 + i)
-  rw [← Finset.mul_sum] at h1 h2
-  rw [Finset.card_range, smul_eq_mul] at h2
-  rw [Finset.sum_add_distrib] at h3
-  have hK := Nat.mul_le_mul_right (Fintype.card (Θ₁ × Θ₂)) (show MaxLoop - 1 ≤ m by omega)
-  have h2' : 2 * ∑ i ∈ Finset.range (MaxLoop - 1),
+    nlinarith
+  have h2 : 2 * m * ∑ i ∈ Finset.range (MaxLoop - 1),
       #{θ : Θ₁ × Θ₂ | HasSomeBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u (1 + i)} ≤
-        Fintype.card (Θ₁ × Θ₂) :=
-    Nat.le_of_mul_le_mul_left (by linarith) (show 0 < m by omega)
-  rw [Finset.sum_Ico_eq_sum_range]
-  omega
-
-/-- Every `c ≤ MaxLoop` is bounded by `1 + #{r ∈ Ico 1 MaxLoop | r < c}`. -/
-private theorem le_one_add_card_filter_Ico {c MaxLoop : ℕ} (hc : c ≤ MaxLoop) :
-    c ≤ 1 + ((Finset.Ico 1 MaxLoop).filter (fun r => r < c)).card := by
-  have hfilter : (Finset.Ico 1 MaxLoop).filter (fun r => r < c) = Finset.Ico 1 c := by
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_Ico]
-    omega
-  rw [hfilter, Nat.card_Ico]
-  omega
+      m * Fintype.card (Θ₁ × Θ₂) := by
+    rw [Finset.mul_sum]
+    refine (Finset.sum_le_card_nsmul _ _ _ fun i hi =>
+      (Nat.mul_le_mul_right _ (by nlinarith : 2 * m ≤ 4 * m ^ 2)).trans
+        (four_mul_m_sq_card_hasSomeBicyclicPrefix_le hk₁ hk₂ hm hS u
+          (by grind [Finset.mem_range.mp hi]))).trans ?_
+    simpa using Nat.mul_le_mul_right (Fintype.card (Θ₁ × Θ₂)) (show MaxLoop - 1 ≤ m by omega)
+  have h3 := (Finset.sum_le_sum fun i (_ : i ∈ Finset.range (MaxLoop - 1)) =>
+    walkBadAt_card_le h₁ h₂ S u (r := 1 + i)).trans_eq Finset.sum_add_distrib
+  nlinarith [show 0 < m by omega]
 
 /-- The sum of `cuckooWalkRounds` over all seed pairs in `Θ₁ × Θ₂` is at most
 `2 * Fintype.card (Θ₁ × Θ₂)`. -/
@@ -1419,22 +1257,25 @@ private theorem sum_cuckooWalkRounds_le {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [F
       2 * Fintype.card (Θ₁ × Θ₂) := by
   classical
   have htail := sum_walkBadAt_le hk₁ hk₂ hm hloop_le (show S.card ≤ max n_max 4 by omega) u
+  have hpt (θ : Θ₁ × Θ₂) : cuckooWalkRounds (h₁ θ.1) (h₂ θ.2) MaxLoop S u ≤
+      1 + ∑ r ∈ Finset.Ico 1 MaxLoop,
+        if r < cuckooWalkRounds (h₁ θ.1) (h₂ θ.2) MaxLoop S u then 1 else 0 := by
+    let c := cuckooWalkRounds (h₁ θ.1) (h₂ θ.2) MaxLoop S u
+    have hc : c ≤ MaxLoop := cuckooWalkRounds_le_maxLoop ..
+    rw [← Finset.card_filter, show (Finset.Ico 1 MaxLoop).filter (· < c) = Finset.Ico 1 c from
+      Finset.ext fun r => by grind, Nat.card_Ico]
+    omega
   calc ∑ θ : Θ₁ × Θ₂, cuckooWalkRounds (h₁ θ.1) (h₂ θ.2) MaxLoop S u
-      ≤ ∑ θ : Θ₁ × Θ₂, (1 + ∑ r ∈ Finset.Ico 1 MaxLoop,
-          if r < cuckooWalkRounds (h₁ θ.1) (h₂ θ.2) MaxLoop S u then 1 else 0) :=
-        Finset.sum_le_sum fun θ _ => by
-          rw [← Finset.card_filter]
-          exact le_one_add_card_filter_Ico (cuckooWalkRounds_le_maxLoop ..)
-    _ = Fintype.card (Θ₁ × Θ₂) + ∑ r ∈ Finset.Ico 1 MaxLoop,
+      ≤ Fintype.card (Θ₁ × Θ₂) + ∑ r ∈ Finset.Ico 1 MaxLoop,
           #{θ : Θ₁ × Θ₂ | r < cuckooWalkRounds (h₁ θ.1) (h₂ θ.2) MaxLoop S u} := by
-        simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
-          Finset.card_filter]
+        refine (Finset.sum_le_sum fun θ _ => hpt θ).trans_eq ?_
+        simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul,
+          mul_one, Finset.card_filter]
         rw [Finset.sum_comm]
     _ ≤ Fintype.card (Θ₁ × Θ₂) + ∑ r ∈ Finset.Ico 1 MaxLoop,
-          #{θ : Θ₁ × Θ₂ | WalkBadAt (h₁ θ.1) (h₂ θ.2) S u r} :=
-        Nat.add_le_add_left (Finset.sum_le_sum fun r hr => Finset.card_le_card
-          (Finset.monotone_filter_right _ fun θ _ hθ =>
-            lt_cuckooWalkRounds_imp_dichotomy (Finset.mem_Ico.mp hr).1 hu hθ)) _
+          #{θ : Θ₁ × Θ₂ | WalkBadAt (h₁ θ.1) (h₂ θ.2) S u r} := by
+        gcongr with r hr
+        exact fun hθ => lt_cuckooWalkRounds_imp_dichotomy (Finset.mem_Ico.mp hr).1 hu hθ
     _ ≤ 2 * Fintype.card (Θ₁ × Θ₂) := by omega
 
 /-- At `r = MaxLoop ≥ maxEvictions n_max`, the number of seeds satisfying `WalkBadAt` is bounded by
@@ -1462,10 +1303,7 @@ private theorem two_mul_walkBadAt_maxLoop_le {Θ₁ Θ₂ : Type*} [Fintype Θ�
   have hprod : max n_max 1 * max MaxLoop 1 ≤ m ^ 2 :=
     (Nat.mul_le_mul (by omega) (by omega)).trans_eq (sq m).symm
   generalize max n_max 1 * max MaxLoop 1 = B at hpow hprod ⊢
-  linarith [Nat.mul_le_mul_right #{θ : Θ₁ × Θ₂ |
-      HasAltPath (h₁ θ.1) (h₂ θ.2) S u ((2 * MaxLoop + 2) / 3)} hpow,
-    Nat.mul_le_mul_right #{θ : Θ₁ × Θ₂ | HasSomeBicyclicPrefix (h₁ θ.1) (h₂ θ.2) S u MaxLoop}
-      hprod, Nat.mul_le_mul_left B hbad]
+  nlinarith
 
 open Classical in
 /-- Union-bounding `WalkBadAt` over `u ∈ S` shows that at most a quarter of the seed pairs fail
@@ -1487,15 +1325,13 @@ private theorem four_mul_card_not_goodForSet_le {Θ₁ Θ₂ : Type*} [Fintype �
   · have h18 : 18 ≤ MaxLoop := (eighteen_le_maxEvictions n_max).trans hloop_ge
     have key := mul_card_filter_le_card_mul (c := 4 * S.card) (M := Fintype.card (Θ₁ × Θ₂))
       (Q := fun θ : Θ₁ × Θ₂ => ¬ GoodForSet (h₁ θ.1) (h₂ θ.2) MaxLoop S)
-      (fun u : S => ({θ | WalkBadAt (h₁ θ.1) (h₂ θ.2) (S.erase u) u MaxLoop} :
-        Finset (Θ₁ × Θ₂))) fun θ hθ => by
+      (fun u : S => {θ | WalkBadAt (h₁ θ.1) (h₂ θ.2) (S.erase u) u MaxLoop}) fun θ hθ => by
         obtain ⟨u, huS, hbad⟩ := not_goodForSet_imp_exists_walkBadAt (by omega) hθ
-        refine ⟨⟨u, huS⟩, by simpa using hbad, (Nat.mul_le_mul_right _ ?_).trans
-          (two_mul_walkBadAt_maxLoop_le hk₁ hk₂ hm hloop_ge hloop_le (S := S.erase u)
-            (by grind) u)⟩
-        nlinarith [show S.card ≤ max n_max 1 by omega, show 2 ≤ max MaxLoop 1 by omega]
+        exact ⟨⟨u, huS⟩, by simpa using hbad,
+          (Nat.mul_le_mul_right _ (by nlinarith [le_max_left n_max 1, le_max_left MaxLoop 1])).trans
+          (two_mul_walkBadAt_maxLoop_le hk₁ hk₂ hm hloop_ge hloop_le (by grind) u)⟩
     rw [Fintype.card_coe] at key
-    exact Nat.le_of_mul_le_mul_left (by linarith) hne.card_pos
+    nlinarith [hne.card_pos]
 
 /-- A fresh key `u` makes the replay of `ks` rehash only when its walk is bad
 (`step_rehash_imp_walkBadAt`), so under `(2 * MaxLoop + 2)`-wise independence at most a
@@ -1515,11 +1351,11 @@ private theorem mul_card_stepRehash_le {Θ₁ Θ₂ : Type*} [Fintype Θ₁] [Fi
       3 * Fintype.card (Θ₁ × Θ₂) := by
   have h18 : 18 ≤ MaxLoop := (eighteen_le_maxEvictions n_max).trans hloop_ge
   have hwalk := two_mul_walkBadAt_maxLoop_le hk₁ hk₂ hm hloop_ge hloop_le (S := ks.toFinset)
-    (by have := List.toFinset_card_le ks; omega) u
+    ((List.toFinset_card_le ks).trans (by omega)) u
   have hsub := Nat.mul_le_mul_left (max n_max 1 * max MaxLoop 1) (Finset.card_le_card
-    (Finset.monotone_filter_right Finset.univ fun (θ : Θ₁ × Θ₂) _ hθ =>
+    (Finset.monotone_filter_right Finset.univ fun (θ : Θ₁ × Θ₂) _ =>
       step_rehash_imp_walkBadAt (h₁ := h₁ θ.1) (h₂ := h₂ θ.2) (show 1 ≤ MaxLoop by omega)
-        hnodup hu hθ))
+        hnodup hu))
   linarith
 
 /-- Turns a seed count against the load factor `max n_max 1 * max MaxLoop 1` into the
@@ -1581,9 +1417,9 @@ theorem isCuckooHashPair_trinomialPolyHash {t k U M : ℕ}
         ((Fin k → Fin (2 ^ (2 * 3 ^ t))) × (Fin k → Fin (2 ^ (2 * 3 ^ t)))))
       (fun θ => trinomialPolyHash t k U M θ.1)
       (fun θ => trinomialPolyHash t k U M θ.2)
-      n_max MaxLoop 2 3 := by
-  have hk := (isKWiseIndependentHash_trinomialPolyHash (k := k) hU hM).mono hdeg
-  exact isCuckooHashPair_of_kWiseIndependent n_max MaxLoop hk hk hm hloop_ge hloop_le
+      n_max MaxLoop 2 3 :=
+  let hk := (isKWiseIndependentHash_trinomialPolyHash (k := k) hU hM).mono hdeg
+  isCuckooHashPair_of_kWiseIndependent n_max MaxLoop hk hk hm hloop_ge hloop_le
 
 /-- **`IsCuckooHashPair` for a uniform random hash pair**:
 When `32 * max n_max 4 ≤ m` and `maxEvictions n_max ≤ MaxLoop ≤ m`, sampling `(h₁, h₂)` uniformly
@@ -1594,9 +1430,9 @@ theorem isCuckooHashPair_uniform {U m : ℕ} [NeZero m] (n_max MaxLoop : ℕ)
     (hloop_ge : maxEvictions n_max ≤ MaxLoop) (hloop_le : MaxLoop ≤ m) :
     IsCuckooHashPair
       (PMF.uniformOfFintype ((Fin U → Fin m) × (Fin U → Fin m)))
-      Prod.fst Prod.snd n_max MaxLoop 2 3 := by
-  have hid := isKWiseIndependentHash_id (X := Fin U) (Y := Fin m) (2 * MaxLoop + 2)
-  exact isCuckooHashPair_of_kWiseIndependent n_max MaxLoop hid hid hm hloop_ge hloop_le
+      Prod.fst Prod.snd n_max MaxLoop 2 3 :=
+  let hid := isKWiseIndependentHash_id (X := Fin U) (Y := Fin m) (2 * MaxLoop + 2)
+  isCuckooHashPair_of_kWiseIndependent n_max MaxLoop hid hid hm hloop_ge hloop_le
 
 /-- **Lazy random-oracle equivalence for the uniform cuckoo hash pair**:
 Sampling `(h₁, h₂)` eagerly from `PMF.uniformOfFintype ((Fin U → Fin m) × (Fin U → Fin m))` and
@@ -1621,70 +1457,48 @@ theorem uniform_interpret_eq_lazy_hashPair {U m : ℕ} [NeZero m] {α : Type}
 
 /-! ## Section 5: High-probability `k`-wise independence bridge and Double Tabulation -/
 
-private theorem card_badTopPair_le {Θ_top : Type*} [Fintype Θ_top] [DecidableEq Θ_top]
-    (GoodTop : Finset Θ_top) :
-    (Finset.univ \ (GoodTop ×ˢ GoodTop)).card ≤
-      2 * (Fintype.card Θ_top - GoodTop.card) * Fintype.card Θ_top := by
-  have hsub : Finset.univ \ (GoodTop ×ˢ GoodTop) ⊆
-      (GoodTopᶜ ×ˢ Finset.univ) ∪ (Finset.univ ×ˢ GoodTopᶜ) := fun ⟨α₁, α₂⟩ h => by
-    simp only [Finset.mem_sdiff, Finset.mem_univ, Finset.mem_product, Finset.mem_union,
-      Finset.mem_compl, true_and, and_true] at h ⊢
-    tauto
-  refine (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans_eq ?_)
-  rw [Finset.card_product, Finset.card_product, Finset.card_univ, Finset.card_compl]
-  ring
-
-private theorem sum_prodProd_le_of_goodTop {Θ_top Θ_bot : Type*}
-    [Fintype Θ_top] [DecidableEq Θ_top] [Fintype Θ_bot]
-    (GoodTop : Finset Θ_top)
-    (f : (Θ_top × Θ_bot) × (Θ_top × Θ_bot) → ℕ)
-    {C_good C_bad : ℕ}
+private theorem sum_prodProd_le_add_one {Θ_top Θ_bot : Type*} [Fintype Θ_top] [Fintype Θ_bot]
+    (GoodTop : Finset Θ_top) (f : (Θ_top × Θ_bot) × (Θ_top × Θ_bot) → ℕ) {A K M : ℕ}
+    (hwhp : 2 * (Fintype.card Θ_top - GoodTop.card) * M ≤ Fintype.card Θ_top) (hKM : K ≤ M)
     (hgood : ∀ α₁ ∈ GoodTop, ∀ α₂ ∈ GoodTop,
-      ∑ β : Θ_bot × Θ_bot, f ((α₁, β.1), (α₂, β.2)) ≤ C_good * Fintype.card (Θ_bot × Θ_bot))
-    (hbad : ∀ θ, f θ ≤ C_bad) :
+      ∑ β : Θ_bot × Θ_bot, f ((α₁, β.1), (α₂, β.2)) ≤ A * Fintype.card (Θ_bot × Θ_bot))
+    (hbad : ∀ θ, f θ ≤ K) :
     ∑ θ : (Θ_top × Θ_bot) × (Θ_top × Θ_bot), f θ ≤
-      (C_good * Fintype.card (Θ_top × Θ_top) +
-        (Finset.univ \ (GoodTop ×ˢ GoodTop)).card * C_bad) *
-      Fintype.card (Θ_bot × Θ_bot) := by
-  have hreindex : ∑ θ : (Θ_top × Θ_bot) × (Θ_top × Θ_bot), f θ =
-      ∑ α : Θ_top × Θ_top, ∑ β : Θ_bot × Θ_bot, f ((α.1, β.1), (α.2, β.2)) := by
-    rw [← Equiv.sum_comp (Equiv.prodProdProdComm Θ_top Θ_bot Θ_top Θ_bot).symm f,
-      Fintype.sum_prod_type]
-    rfl
-  rw [hreindex, ← Finset.sum_sdiff (Finset.subset_univ (GoodTop ×ˢ GoodTop)), add_comm, add_mul]
-  refine Nat.add_le_add ((Finset.sum_le_card_nsmul _ _ _ fun α hα =>
-      hgood α.1 (Finset.mem_product.mp hα).1 α.2 (Finset.mem_product.mp hα).2).trans ?_)
-    ((Finset.sum_le_card_nsmul _ _ _ fun α _ =>
-      Finset.sum_le_card_nsmul _ _ _ fun β _ => hbad _).trans_eq ?_)
-  · rw [smul_eq_mul, mul_left_comm, mul_assoc]
-    exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Finset.card_le_univ _))
-  · rw [smul_eq_mul, smul_eq_mul, Finset.card_univ]
-    ring
+      (A + 1) * Fintype.card ((Θ_top × Θ_bot) × (Θ_top × Θ_bot)) := by
+  classical
+  have hbad_card : (Finset.univ \ (GoodTop ×ˢ GoodTop)).card ≤
+      2 * (Fintype.card Θ_top - GoodTop.card) * Fintype.card Θ_top :=
+    (Finset.card_le_card fun ⟨_, _⟩ h => by simpa [imp_iff_not_or] using h).trans
+      ((Finset.card_union_le (GoodTopᶜ ×ˢ Finset.univ) (Finset.univ ×ˢ GoodTopᶜ)).trans_eq (by
+        rw [Finset.card_product, Finset.card_product, Finset.card_univ, Finset.card_compl,
+          mul_comm (Fintype.card Θ_top), two_mul, add_mul]))
+  rw [← Equiv.sum_comp (Equiv.prodProdProdComm Θ_top Θ_bot Θ_top Θ_bot).symm f,
+    Fintype.sum_prod_type, ← Finset.sum_sdiff (Finset.subset_univ (GoodTop ×ˢ GoodTop))]
+  dsimp only [Equiv.prodProdProdComm, Equiv.symm, Equiv.coe_fn_mk]
+  have h1 := Finset.sum_le_card_nsmul (GoodTop ×ˢ GoodTop) _ _ fun α hα =>
+    hgood α.1 (Finset.mem_product.mp hα).1 α.2 (Finset.mem_product.mp hα).2
+  have h2 := Finset.sum_le_card_nsmul (Finset.univ \ (GoodTop ×ˢ GoodTop)) _ _ fun α _ =>
+    Finset.sum_le_card_nsmul (Finset.univ : Finset (Θ_bot × Θ_bot)) _ _ fun β _ =>
+      hbad ((α.1, β.1), (α.2, β.2))
+  have h3 := Finset.card_le_univ (GoodTop ×ˢ GoodTop)
+  have hBK : (Finset.univ \ (GoodTop ×ˢ GoodTop)).card * K ≤
+      Fintype.card Θ_top * Fintype.card Θ_top := by nlinarith
+  simp only [smul_eq_mul, Finset.card_univ, Fintype.card_prod] at h1 h2 h3 ⊢
+  linarith [Nat.mul_le_mul_right (A * (Fintype.card Θ_bot * Fintype.card Θ_bot)) h3,
+    Nat.mul_le_mul_left (Fintype.card Θ_bot * Fintype.card Θ_bot) hBK]
 
-private theorem sum_ite_eq_mul_card_filter {γ : Type*} [Fintype γ]
-    (Q : γ → Prop) [DecidablePred Q] (K : ℕ) :
-    (∑ x : γ, if Q x then K else 0) = K * (Finset.univ.filter Q).card := by
-  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
-    Nat.mul_comm]
-
-private theorem card_filter_prodProd_le_of_goodTop {Θ_top Θ_bot : Type*}
-    [Fintype Θ_top] [DecidableEq Θ_top] [Fintype Θ_bot]
-    (GoodTop : Finset Θ_top)
-    (P : (Θ_top × Θ_bot) × (Θ_top × Θ_bot) → Prop) [DecidablePred P]
-    {K A_good : ℕ}
+private theorem card_filter_prodProd_le_add_one {Θ_top Θ_bot : Type*}
+    [Fintype Θ_top] [Fintype Θ_bot] (GoodTop : Finset Θ_top)
+    (P : (Θ_top × Θ_bot) × (Θ_top × Θ_bot) → Prop) [DecidablePred P] {A K M : ℕ}
+    (hwhp : 2 * (Fintype.card Θ_top - GoodTop.card) * M ≤ Fintype.card Θ_top) (hKM : K ≤ M)
     (hgood : ∀ α₁ ∈ GoodTop, ∀ α₂ ∈ GoodTop,
-      K * (Finset.univ.filter fun β : Θ_bot × Θ_bot => P ((α₁, β.1), (α₂, β.2))).card ≤
-        A_good * Fintype.card (Θ_bot × Θ_bot)) :
-    K * (Finset.univ.filter P).card ≤
-      (A_good * Fintype.card (Θ_top × Θ_top) +
-        (Finset.univ \ (GoodTop ×ˢ GoodTop)).card * K) *
-      Fintype.card (Θ_bot × Θ_bot) := by
-  rw [← sum_ite_eq_mul_card_filter P K]
-  refine sum_prodProd_le_of_goodTop GoodTop (fun θ => if P θ then K else 0)
-    (fun α₁ hα₁ α₂ hα₂ => ?_) (fun θ => ?_)
-  · rw [sum_ite_eq_mul_card_filter]
-    exact hgood α₁ hα₁ α₂ hα₂
-  · split_ifs <;> omega
+      K * #{β : Θ_bot × Θ_bot | P ((α₁, β.1), (α₂, β.2))} ≤ A * Fintype.card (Θ_bot × Θ_bot)) :
+    K * #{θ : (Θ_top × Θ_bot) × (Θ_top × Θ_bot) | P θ} ≤
+      (A + 1) * Fintype.card ((Θ_top × Θ_bot) × (Θ_top × Θ_bot)) := by
+  simpa [Finset.sum_ite, Nat.mul_comm] using
+    sum_prodProd_le_add_one GoodTop (fun θ => if P θ then K else 0) hwhp hKM
+      (fun α₁ hα₁ α₂ hα₂ => by simpa [Finset.sum_ite, Nat.mul_comm] using hgood α₁ hα₁ α₂ hα₂)
+      (fun _ => by split_ifs <;> omega)
 
 /-- **Black-box high-probability `k`-wise independence conditioning bridge into
 `IsCuckooHashPair`**:
@@ -1712,44 +1526,27 @@ theorem isCuckooHashPair_of_whp_kWiseIndependent {Θ_top Θ_bot : Type*}
       n_max MaxLoop 3 4 := by
   classical
   have h18 : 18 ≤ MaxLoop := (eighteen_le_maxEvictions n_max).trans hloop_ge
-  -- Bad top-seed pairs cost at most one extra unit of the constant: `X ≤ (A + 1) * |Θ|`.
-  have hclose {X A K : ℕ} (hK : K ≤ max n_max 1 * max MaxLoop 1)
-      (hX : X ≤ (A * Fintype.card (Θ_top × Θ_top) +
-        (Finset.univ \ (GoodTop ×ˢ GoodTop)).card * K) * Fintype.card (Θ_bot × Θ_bot)) :
-      X ≤ (A + 1) * Fintype.card ((Θ_top × Θ_bot) × (Θ_top × Θ_bot)) := by
-    have hBad : (Finset.univ \ (GoodTop ×ˢ GoodTop)).card * K ≤ Fintype.card (Θ_top × Θ_top) :=
-      calc _ ≤ 2 * (Fintype.card Θ_top - GoodTop.card) * Fintype.card Θ_top *
-            (max n_max 1 * max MaxLoop 1) := Nat.mul_le_mul (card_badTopPair_le GoodTop) hK
-        _ = 2 * (Fintype.card Θ_top - GoodTop.card) * (max n_max 1 * max MaxLoop 1) *
-            Fintype.card Θ_top := by ring
-        _ ≤ Fintype.card (Θ_top × Θ_top) :=
-          (Nat.mul_le_mul_right _ hwhp).trans_eq (Fintype.card_prod ..).symm
-    refine hX.trans ((Nat.mul_le_mul_right _ (Nat.add_le_add_left hBad _)).trans_eq ?_)
-    simp only [Fintype.card_prod]
-    ring
   refine ⟨fun S u hS hu => ?_, fun S hS => ?_, fun ks u hnodup hlen hu => ?_⟩
-  · exact mod_cast PMF.tsum_uniformOfFintype_le_of_sum_le (hclose
-      ((one_mul MaxLoop).symm.trans_le (Nat.mul_le_mul (by omega) (by omega)))
-      (sum_prodProd_le_of_goodTop GoodTop
-        (fun θ => cuckooWalkRounds (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop S u)
-        (fun α₁ hα₁ α₂ hα₂ => sum_cuckooWalkRounds_le (hk α₁ hα₁) (hk α₂ hα₂) hm hloop_le hS hu)
-        (fun θ => cuckooWalkRounds_le_maxLoop (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop S u)))
-  · have hfilt := hclose (K := 4)
-      ((show 4 ≤ 1 * 18 by decide).trans (Nat.mul_le_mul (by omega) (by omega)))
-      (card_filter_prodProd_le_of_goodTop GoodTop
-        (fun θ => ¬ GoodForSet (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop S) (A_good := 1)
-        fun α₁ hα₁ α₂ hα₂ => by
-          simpa only [one_mul] using
-            four_mul_card_not_goodForSet_le (hk α₁ hα₁) (hk α₂ hα₂) hm hloop_ge hloop_le hS)
-    exact mod_cast PMF.toOuterMeasure_uniformOfFintype_le_div (A := 1) two_pos
-      (by omega : 2 * #{θ : (Θ_top × Θ_bot) × (Θ_top × Θ_bot) |
-        ¬ GoodForSet (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop S} ≤ 1 * _)
-  · exact toOuterMeasure_le_div_maxLoad (hclose le_rfl
-      (card_filter_prodProd_le_of_goodTop GoodTop
-        (fun θ => (pureReplay (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop ks).isSome ∧
-          (pureReplay (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop (ks ++ [u])).isNone)
-        (A_good := 3) fun α₁ hα₁ α₂ hα₂ =>
-          mul_card_stepRehash_le (hk α₁ hα₁) (hk α₂ hα₂) hm hloop_ge hloop_le hnodup hlen hu))
+  · exact mod_cast PMF.tsum_uniformOfFintype_le_of_sum_le (sum_prodProd_le_add_one GoodTop
+      (fun θ => cuckooWalkRounds (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop S u) hwhp
+      ((le_max_left MaxLoop 1).trans (Nat.le_mul_of_pos_left _ (by omega)))
+      (fun α₁ hα₁ α₂ hα₂ => sum_cuckooWalkRounds_le (hk α₁ hα₁) (hk α₂ hα₂) hm hloop_le hS hu)
+      (fun _ => cuckooWalkRounds_le_maxLoop ..))
+  · have hfilt := card_filter_prodProd_le_add_one GoodTop
+      (fun θ => ¬ GoodForSet (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop S) hwhp (A := 1) (K := 4)
+      ((show 4 ≤ max MaxLoop 1 by omega).trans (Nat.le_mul_of_pos_left _ (by omega)))
+      fun α₁ hα₁ α₂ hα₂ => by
+        simpa only [one_mul] using
+          four_mul_card_not_goodForSet_le (hk α₁ hα₁) (hk α₂ hα₂) hm hloop_ge hloop_le hS
+    have h2 : 2 * #{θ : (Θ_top × Θ_bot) × (Θ_top × Θ_bot) |
+        ¬ GoodForSet (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop S} ≤
+        1 * Fintype.card ((Θ_top × Θ_bot) × (Θ_top × Θ_bot)) := by omega
+    exact mod_cast PMF.toOuterMeasure_uniformOfFintype_le_div (A := 1) two_pos h2
+  · exact toOuterMeasure_le_div_maxLoad (card_filter_prodProd_le_add_one GoodTop
+      (fun θ => (pureReplay (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop ks).isSome ∧
+        (pureReplay (H θ.1.1 θ.1.2) (H θ.2.1 θ.2.2) MaxLoop (ks ++ [u])).isNone)
+      hwhp (A := 3) le_rfl fun α₁ hα₁ α₂ hα₂ =>
+        mul_card_stepRehash_le (hk α₁ hα₁) (hk α₂ hα₂) hm hloop_ge hloop_le hnodup hlen hu)
 
 /-- **`IsCuckooHashPair` for Mikkel Thorup's Double Tabulation (`[Thorup2013]`, Theorem 1(a),
 p. 4)**:

@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.PackedLane
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.Tactic.Ring
 
 /-!
 # SWAR Parallel Word-Lane Rank and Top-Down Split-Only B+-Tree Query-Mapper
@@ -128,9 +125,8 @@ theorem wordTakeLow_eq_mod (W j word : ℕ) :
   Nat.and_two_pow_sub_one_eq_mod word (j * W)
 
 /-- Retaining the low `j` lanes produces a word `< 2 ^ (j * W)`. -/
-theorem wordTakeLow_lt (W j word : ℕ) : wordTakeLow W j word < 2 ^ (j * W) := by
-  rw [wordTakeLow_eq_mod]
-  exact Nat.mod_lt _ (Nat.two_pow_pos _)
+theorem wordTakeLow_lt (W j word : ℕ) : wordTakeLow W j word < 2 ^ (j * W) :=
+  wordTakeLow_eq_mod W j word ▸ Nat.mod_lt _ (Nat.two_pow_pos _)
 
 /-- Division characterization of `wordDropLow`. -/
 theorem wordDropLow_eq_div (W j word : ℕ) :
@@ -139,53 +135,44 @@ theorem wordDropLow_eq_div (W j word : ℕ) :
 
 /-- Dropping the low `a` lanes of a word `< 2 ^ ((a + b) * W)` produces a word `< 2 ^ (b * W)`. -/
 theorem wordDropLow_lt {W a b word : ℕ} (hw : word < 2 ^ ((a + b) * W)) :
-    wordDropLow W a word < 2 ^ (b * W) := by
-  rw [wordDropLow_eq_div]
-  exact Nat.div_lt_of_lt_mul (by rwa [← Nat.pow_add, ← Nat.add_mul])
+    wordDropLow W a word < 2 ^ (b * W) :=
+  wordDropLow_eq_div W a word ▸ Nat.div_lt_of_lt_mul (by rwa [← Nat.pow_add, ← Nat.add_mul])
 
 /-- Bit `i * W + b`, for `b < W`, lies below bit `j * W` exactly when lane `i` lies below
 lane `j`. -/
-private theorem lane_bit_lt_iff {W i j b : ℕ} (hb : b < W) : i * W + b < j * W ↔ i < j :=
-  ⟨fun h => lt_of_not_ge fun hij => by have := Nat.mul_le_mul_right W hij; omega,
-   fun h => by
-     have := Nat.mul_le_mul_right W (Nat.succ_le_of_lt h)
-     rw [Nat.succ_mul] at this; omega⟩
+private theorem lane_bit_lt_iff {W i j b : ℕ} (hb : b < W) : i * W + b < j * W ↔ i < j := by
+  rw [← Nat.div_lt_iff_lt_mul (by omega), Nat.add_comm, Nat.add_mul_div_right _ _ (by omega),
+    Nat.div_eq_of_lt hb, Nat.zero_add]
 
 /-- Lane extraction from `wordTakeLow` returns `laneGet W word i` for `i < j` and `0` otherwise. -/
 theorem laneGet_wordTakeLow (W j word i : ℕ) :
-    laneGet W (wordTakeLow W j word) i = if i < j then laneGet W word i else 0 := by
-  apply Nat.eq_of_testBit_eq
-  intro b
-  rw [testBit_laneGet, wordTakeLow, Nat.testBit_and, Nat.testBit_two_pow_sub_one]
-  by_cases hb : b < W
-  · split_ifs with hij <;> simp [testBit_laneGet, hb, hij, lane_bit_lt_iff hb]
-  · split_ifs <;> simp [testBit_laneGet, hb]
+    laneGet W (wordTakeLow W j word) i = if i < j then laneGet W word i else 0 :=
+  Nat.eq_of_testBit_eq fun b => by
+    by_cases hb : b < W
+    · split_ifs with hij <;> simp [testBit_laneGet, wordTakeLow, hb, hij, lane_bit_lt_iff hb]
+    · split_ifs <;> simp [testBit_laneGet, hb]
 
 /-- Lane `i` of `a + c <<< (j * W)`, for `a < 2 ^ (j * W)`. -/
 private theorem laneGet_add_shiftLeft {W j a c : ℕ} (ha : a < 2 ^ (j * W)) (i : ℕ) :
     laneGet W (a + c <<< (j * W)) i = if i < j then laneGet W a i else laneGet W c (i - j) := by
   rw [Nat.add_comm, Nat.shiftLeft_add_eq_or_of_lt ha]
-  apply Nat.eq_of_testBit_eq
-  intro b
+  refine Nat.eq_of_testBit_eq fun b => ?_
   by_cases hb : b < W
   · split_ifs with hij
-    · have h := (lane_bit_lt_iff hb).mpr hij
-      simp [testBit_laneGet, Nat.testBit_shiftLeft, hb, not_le.mpr h]
-    · have hle := Nat.mul_le_mul_right W (not_lt.mp hij)
-      have ha0 : a.testBit (i * W + b) = false :=
-        Nat.testBit_lt_two_pow (ha.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
-      have hsub : i * W + b - j * W = (i - j) * W + b := by rw [Nat.sub_mul]; omega
-      simp [testBit_laneGet, Nat.testBit_shiftLeft, hb, ha0, hsub, hle.trans (Nat.le_add_right _ b)]
+    · simp [testBit_laneGet, Nat.testBit_shiftLeft, hb, not_le.mpr ((lane_bit_lt_iff hb).mpr hij)]
+    · have hmul := Nat.mul_le_mul_right W (not_lt.mp hij)
+      have ha0 := Nat.testBit_lt_two_pow
+        (ha.trans_le (Nat.pow_le_pow_right (by decide) (hmul.trans (Nat.le_add_right _ b))))
+      simp [testBit_laneGet, Nat.testBit_shiftLeft, hb, ha0, hmul.trans (Nat.le_add_right _ b),
+        Nat.sub_add_comm hmul, Nat.sub_mul]
   · split_ifs <;> simp [testBit_laneGet, hb]
 
 /-- Lane `i` of `wordDropLow W j word` equals lane `j + i` of `word`. -/
 theorem laneGet_wordDropLow (W j word i : ℕ) :
-    laneGet W (wordDropLow W j word) i = laneGet W word (j + i) := by
-  apply Nat.eq_of_testBit_eq
-  intro b
-  rw [testBit_laneGet, testBit_laneGet, wordDropLow, Nat.testBit_shiftRight]
-  congr 2
-  ring
+    laneGet W (wordDropLow W j word) i = laneGet W word (j + i) :=
+  Nat.eq_of_testBit_eq fun b => by
+    simp only [testBit_laneGet, wordDropLow, Nat.testBit_shiftRight]
+    rw [Nat.add_mul, Nat.add_assoc]
 
 /-- Lane extraction after inserting `v < 2 ^ W` at lane `j`. -/
 theorem laneGet_wordInsertAt {W j v word : ℕ} (hv : v < 2 ^ W) (i : ℕ) :
@@ -193,16 +180,11 @@ theorem laneGet_wordInsertAt {W j v word : ℕ} (hv : v < 2 ^ W) (i : ℕ) :
       if i < j then laneGet W word i
       else if i = j then v
       else laneGet W word (i - 1) := by
-  have hin := laneGet_add_shiftLeft (W := W) (j := 1) (c := wordDropLow W j word)
-    (by rwa [one_mul]) (i - j)
-  rw [one_mul] at hin
-  rw [wordInsertAt, laneGet_add_shiftLeft (wordTakeLow_lt W j word), laneGet_wordTakeLow, hin,
-    laneGet_wordDropLow]
-  rcases lt_trichotomy i j with h | rfl | h
-  · simp [h]
-  · simp [laneGet_eq_div_mod, Nat.mod_eq_of_lt hv]
-  · have hij : j + (i - j - 1) = i - 1 := by omega
-    simp [Nat.not_lt.mpr h.le, h.ne', Nat.not_lt.mpr (Nat.sub_pos_of_lt h), hij]
+  rw [wordInsertAt, laneGet_add_shiftLeft (wordTakeLow_lt W j word), laneGet_wordTakeLow,
+    show v + (wordDropLow W j word <<< W) = v + (wordDropLow W j word <<< (1 * W)) by rw [one_mul],
+    laneGet_add_shiftLeft (by simpa using hv), laneGet_wordDropLow]
+  have hv0 : laneGet W v 0 = v := by simp [laneGet_eq_div_mod, Nat.mod_eq_of_lt hv]
+  grind
 
 /-- Lane extraction after deleting lane `j`. -/
 theorem laneGet_wordDeleteAt (W j word i : ℕ) :
@@ -210,61 +192,46 @@ theorem laneGet_wordDeleteAt (W j word i : ℕ) :
       if i < j then laneGet W word i else laneGet W word (i + 1) := by
   rw [wordDeleteAt, laneGet_add_shiftLeft (wordTakeLow_lt W j word), laneGet_wordTakeLow,
     ← wordDropLow, laneGet_wordDropLow]
-  split_ifs with h
-  exacts [rfl, congrArg _ (by omega)]
+  grind
 
 private theorem wordUpdateAt_eq_wordInsertAt_wordDeleteAt (W j v word : ℕ) :
     wordUpdateAt W j v word = wordInsertAt W j v (wordDeleteAt W j word) := by
-  unfold wordUpdateAt wordInsertAt wordDeleteAt
-  have hlow : wordTakeLow W j (wordTakeLow W j word +
-      ((word >>> ((j + 1) * W)) <<< (j * W))) = wordTakeLow W j word := by
-    rw [wordTakeLow_eq_mod, wordTakeLow_eq_mod, Nat.shiftLeft_eq,
-      Nat.add_mul_mod_self_right, Nat.mod_mod]
-  have hdrop : wordDropLow W j (wordTakeLow W j word +
-      ((word >>> ((j + 1) * W)) <<< (j * W))) = word >>> ((j + 1) * W) := by
-    rw [wordDropLow_eq_div, Nat.shiftLeft_eq,
-      Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
-      Nat.div_eq_of_lt (wordTakeLow_lt W j word), Nat.zero_add]
-  rw [hlow, hdrop]
+  simp only [wordUpdateAt, wordInsertAt, wordDeleteAt, wordTakeLow_eq_mod, wordDropLow_eq_div,
+    Nat.shiftLeft_eq, Nat.add_mul_mod_self_right, Nat.mod_mod,
+    Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
+    Nat.div_eq_of_lt (Nat.mod_lt word (Nat.two_pow_pos (j * W))), Nat.zero_add]
 
 /-- Lane extraction after overwriting lane `j` with `v < 2 ^ W`. -/
 theorem laneGet_wordUpdateAt {W j v word : ℕ} (hv : v < 2 ^ W) (i : ℕ) :
     laneGet W (wordUpdateAt W j v word) i =
       if i = j then v else laneGet W word i := by
   rw [wordUpdateAt_eq_wordInsertAt_wordDeleteAt, laneGet_wordInsertAt hv]
-  rcases lt_trichotomy i j with hlt | rfl | hgt
-  · simp [hlt, hlt.ne, laneGet_wordDeleteAt]
-  · simp
-  · simp [Nat.not_lt.mpr hgt.le, hgt.ne', laneGet_wordDeleteAt,
-      Nat.not_lt.mpr (Nat.le_sub_one_of_lt hgt), Nat.sub_add_cancel (Nat.one_le_of_lt hgt)]
+  grind [laneGet_wordDeleteAt]
 
 /-- `a + c <<< (j * W) < 2 ^ ((j + n) * W)` when `a < 2 ^ (j * W)` and `c < 2 ^ (n * W)`. -/
 private theorem add_shiftLeft_lt {W j n a c : ℕ} (ha : a < 2 ^ (j * W)) (hc : c < 2 ^ (n * W)) :
     a + c <<< (j * W) < 2 ^ ((j + n) * W) := by
-  rw [Nat.shiftLeft_eq, Nat.add_mul, Nat.pow_add]
-  calc a + c * 2 ^ (j * W) < (c + 1) * 2 ^ (j * W) := by rw [Nat.succ_mul]; omega
-    _ ≤ 2 ^ (n * W) * 2 ^ (j * W) := Nat.mul_le_mul_right _ hc
-    _ = _ := Nat.mul_comm _ _
+  rw [Nat.shiftLeft_eq, Nat.add_mul, Nat.pow_add, Nat.add_comm, Nat.mul_comm (2 ^ (j * W))]
+  exact (Nat.add_lt_add_left ha _).trans_le
+    ((Nat.succ_mul c _).symm.trans_le (Nat.mul_le_mul_right _ hc))
 
 /-- Inserting `v < 2 ^ W` at lane `j ≤ m` of a word `< 2 ^ (m * W)` produces a word
 `< 2 ^ ((m + 1) * W)`. -/
 theorem wordInsertAt_lt {W j m v word : ℕ} (hj : j ≤ m) (hv : v < 2 ^ W)
     (hw : word < 2 ^ (m * W)) :
     wordInsertAt W j v word < 2 ^ ((m + 1) * W) := by
-  have hdrop : wordDropLow W j word < 2 ^ ((m - j) * W) :=
-    wordDropLow_lt (by rwa [Nat.add_sub_cancel' hj])
-  have hmid := add_shiftLeft_lt (j := 1) (by rwa [one_mul]) hdrop
-  rw [one_mul] at hmid
-  have hjm : j + (1 + (m - j)) = m + 1 := by omega
-  have h := add_shiftLeft_lt (wordTakeLow_lt W j word) hmid
-  rwa [hjm] at h
+  have hmid : v + (wordDropLow W j word <<< W) < 2 ^ ((1 + (m - j)) * W) := by
+    simpa [one_mul] using add_shiftLeft_lt (j := 1) (by simpa using hv)
+      (wordDropLow_lt (by rwa [Nat.add_sub_cancel' hj]))
+  simpa [wordInsertAt, show j + (1 + (m - j)) = m + 1 by omega] using
+    add_shiftLeft_lt (wordTakeLow_lt W j word) hmid
 
 /-- Deleting lane `j ≤ m` of a word `< 2 ^ ((m + 1) * W)` produces a word `< 2 ^ (m * W)`. -/
 theorem wordDeleteAt_lt {W j m word : ℕ} (hj : j ≤ m) (hw : word < 2 ^ ((m + 1) * W)) :
     wordDeleteAt W j word < 2 ^ (m * W) := by
-  have hjm : j + 1 + (m - j) = m + 1 := by omega
-  have h := add_shiftLeft_lt (wordTakeLow_lt W j word) (wordDropLow_lt (by rwa [hjm]))
-  rwa [Nat.add_sub_cancel' hj] at h
+  simpa [wordDeleteAt, wordDropLow, Nat.add_sub_cancel' hj] using
+    add_shiftLeft_lt (wordTakeLow_lt W j word)
+      (wordDropLow_lt (a := j + 1) (b := m - j) (by rwa [show j + 1 + (m - j) = m + 1 by omega]))
 
 /-- Overwriting lane `j < m` with `v < 2 ^ W` preserves the `< 2 ^ (m * W)` bound. -/
 theorem wordUpdateAt_lt {W j m v word : ℕ} (hj : j < m) (hv : v < 2 ^ W)
@@ -280,34 +247,15 @@ theorem ltMask_lt (fpBits m q keysWord : ℕ) :
     ltMask fpBits m q keysWord < 2 ^ (m * (fpBits + 2)) :=
   Nat.and_le_right.trans_lt (swarOnes_lt (fpBits + 2) m)
 
-private theorem testBit_swarOnes {W : ℕ} (m k b : ℕ) (hb : b < W) :
-    (swarOnes W m).testBit (k * W + b) = decide (k < m ∧ b = 0) := by
-  have hW : 1 ≤ W := by omega
-  have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
-  have hl := testBit_laneGet W (swarOnes W m) k b
-  have hf1 : ∑ j ∈ range m, 2 ^ (j * W) = ∑ j ∈ range m, 1 * 2 ^ (j * W) :=
-    sum_congr rfl fun _ _ => (one_mul _).symm
-  rw [swarOnes_eq_sum hW m, hf1, laneGet_sum_mul_pow (fun _ _ => h2W)] at hl
-  simp only [hb, decide_true, Bool.true_and] at hl
-  rw [swarOnes_eq_sum hW m, hf1, ← hl]
-  split_ifs with hkm <;> rcases b with _ | b' <;> simp [hkm, Nat.testBit_succ]
+private theorem laneGet_swarOnes {W : ℕ} (hW : 1 ≤ W) (m k : ℕ) :
+    laneGet W (swarOnes W m) k = if k < m then 1 else 0 := by
+  simpa [swarOnes_eq_sum hW] using laneGet_sum_mul_pow (W := W) (n := m) (f := fun _ => 1)
+    (fun _ _ => Nat.one_lt_two_pow (by omega)) k
 
 private theorem laneGet_ltMask_le_one (fpBits m q keysWord j : ℕ) :
     laneGet (fpBits + 2) (ltMask fpBits m q keysWord) j ≤ 1 := by
-  set W := fpBits + 2
-  have hdiv0 : laneGet W (ltMask fpBits m q keysWord) j >>> 1 = 0 := by
-    apply Nat.eq_of_testBit_eq
-    intro b
-    rw [Nat.testBit_shiftRight, Nat.zero_testBit, testBit_laneGet]
-    by_cases hb : 1 + b < W
-    · simp only [hb, decide_true, Bool.true_and]
-      rw [ltMask]
-      dsimp only
-      rw [Nat.testBit_and, testBit_swarOnes m j (1 + b) hb]
-      simp
-    · simp [hb]
-  rw [Nat.shiftRight_eq_div_pow, pow_one] at hdiv0
-  omega
+  rw [ltMask, laneGet_and, laneGet_swarOnes (by omega)]
+  exact Nat.and_le_right.trans (by split_ifs <;> omega)
 
 /-- Borrow-free bitwise characterization of `ltMask`: sums `2 ^ (j * (fpBits + 2))` over lanes
 satisfying `laneGet (fpBits + 2) keysWord j < q`. -/
@@ -318,86 +266,46 @@ theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
       ∑ j ∈ range m,
         (if laneGet (fpBits + 2) keysWord j < q then 1 else 0) * 2 ^ (j * (fpBits + 2)) := by
   set W := fpBits + 2
-  have hW : 1 ≤ W := by omega
-  have hW_pos : 0 < W := by omega
-  let d (j : ℕ) : ℕ := (2 ^ fpBits + q) - (laneGet W keysWord j + 1)
-  have hd_lt : ∀ j < m, d j < 2 ^ W := fun j hj => by
+  let d (j : ℕ) : ℕ := 2 ^ fpBits + q - (laneGet W keysWord j + 1)
+  have hd (j : ℕ) (hj : j < m) :
+      d j < 2 ^ W ∧ d j + (laneGet W keysWord j + 1) = 2 ^ fpBits + q := by
     have := hlanes j hj
-    have := Nat.two_pow_pos fpBits
-    dsimp only [d, W]
-    rw [Nat.pow_add]; omega
-  have hdiff_eq : (2 ^ fpBits + q) * swarOnes W m - (keysWord + swarOnes W m) =
-      ∑ j ∈ range m, d j * 2 ^ (j * W) := by
-    have hkw_sum := word_eq_sum_laneGet hW_pos hkw
-    have hones := swarOnes_eq_sum hW m
-    have hsum_add : (∑ j ∈ range m, d j * 2 ^ (j * W)) + (keysWord + swarOnes W m) =
-        (2 ^ fpBits + q) * swarOnes W m := by
-      conv_lhs => rw [hkw_sum, hones, ← sum_add_distrib, ← sum_add_distrib]
-      rw [hones, mul_sum]
-      refine sum_congr rfl fun j hj => ?_
-      have hk : laneGet W keysWord j < 2 ^ fpBits := hlanes j (mem_range.mp hj)
-      dsimp only [d]
-      have hsub : 2 ^ fpBits + q - (laneGet W keysWord j + 1) +
-          (laneGet W keysWord j + 1) = 2 ^ fpBits + q := by omega
-      calc (2 ^ fpBits + q - (laneGet W keysWord j + 1)) * 2 ^ (j * W) +
-            (laneGet W keysWord j * 2 ^ (j * W) + 2 ^ (j * W))
-          = (2 ^ fpBits + q - (laneGet W keysWord j + 1) +
-              (laneGet W keysWord j + 1)) * 2 ^ (j * W) := by ring
-        _ = (2 ^ fpBits + q) * 2 ^ (j * W) := by rw [hsub]
+    have : 2 ^ W = 2 ^ fpBits * 4 := Nat.pow_add 2 fpBits 2
+    dsimp only [d]
     omega
-  refine eq_of_forall_laneGet_eq hW_pos fun k => ?_
+  have hdiff : (2 ^ fpBits + q) * swarOnes W m - (keysWord + swarOnes W m) =
+      ∑ j ∈ range m, d j * 2 ^ (j * W) := by
+    refine Nat.sub_eq_of_eq_add ?_
+    rw [word_eq_sum_laneGet (by omega) hkw, swarOnes_eq_sum (by omega), mul_sum,
+      ← sum_add_distrib, ← sum_add_distrib]
+    exact sum_congr rfl fun j hj => by
+      rw [← Nat.succ_mul, ← Nat.add_mul, (hd j (mem_range.mp hj)).2]
+  refine eq_of_forall_laneGet_eq (W := W) (by omega) fun k => ?_
   have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
-  rw [laneGet_sum_mul_pow (fun j _ => by split_ifs <;> omega)]
-  unfold ltMask
-  change laneGet W ((((2 ^ fpBits + q) * swarOnes W m - (keysWord + swarOnes W m)) >>> fpBits) &&&
-      swarOnes W m) k = _
-  rw [hdiff_eq]
-  apply Nat.eq_of_testBit_eq
-  intro b
-  rw [testBit_laneGet]
-  by_cases hb : b < W
-  · simp only [hb, decide_true, Bool.true_and, Nat.testBit_and, Nat.testBit_shiftRight]
-    rw [testBit_swarOnes m k b hb]
-    by_cases hkm : k < m
-    · rcases b with _ | b'
-      · simp only [hkm, and_self, decide_true, Bool.and_true, Nat.add_zero]
-        have hfp_lt : fpBits < W := by omega
-        have hl_d := testBit_laneGet W (∑ j ∈ range m, d j * 2 ^ (j * W)) k fpBits
-        rw [laneGet_sum_mul_pow hd_lt] at hl_d
-        simp only [hkm, ↓reduceIte, hfp_lt, decide_true, Bool.true_and] at hl_d
-        rw [Nat.add_comm fpBits (k * W), ← hl_d]
-        have hk_lt := hlanes k hkm
-        by_cases hlt_q : laneGet W keysWord k < q
-        · simp only [hlt_q, ↓reduceIte, Nat.testBit_zero]
-          have hdiv1 : d k / 2 ^ fpBits = 1 :=
-            Nat.div_eq_of_lt_le (by dsimp only [d]; omega) (by dsimp only [d]; omega)
-          rw [Nat.testBit, Nat.shiftRight_eq_div_pow, hdiv1]
-          rfl
-        · simp only [hlt_q, ↓reduceIte, Nat.zero_testBit]
-          exact Nat.testBit_lt_two_pow (by dsimp only [d]; omega)
-      · simp only [hkm, ↓reduceIte, Nat.succ_ne_zero, and_false, decide_false, Bool.and_false]
-        split_ifs <;> simp [Nat.testBit_succ]
-    · simp [hkm]
-  · simp only [hb, decide_false, Bool.false_and]
-    split_ifs
-    · exact (Nat.testBit_lt_two_pow
-        (h2W.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))).symm
-    all_goals simp
+  rw [laneGet_sum_mul_pow (fun j _ => by split_ifs <;> omega), ltMask, laneGet_and,
+    laneGet_swarOnes (by omega), hdiff]
+  by_cases hkm : k < m
+  · have hb : (laneGet W ((∑ j ∈ range m, d j * 2 ^ (j * W)) >>> fpBits) k).testBit 0 =
+        (d k).testBit fpBits := by
+      simpa only [testBit_laneGet, Nat.testBit_shiftRight, hkm, ↓reduceIte, show 0 < W by omega,
+        show fpBits < W by omega, decide_true, Bool.true_and, Nat.add_zero, Nat.add_comm fpBits]
+        using congrArg (·.testBit fpBits) (laneGet_sum_mul_pow (fun j hj => (hd j hj).1) k)
+    have hdiv : d k / 2 ^ fpBits = if laneGet W keysWord k < q then 1 else 0 := by
+      have := hlanes k hkm
+      dsimp only [d]
+      split_ifs <;> exact Nat.div_eq_of_lt_le (by omega) (by omega)
+    simp only [hkm, ↓reduceIte, Nat.and_one_is_mod]
+    rw [Nat.testBit_zero, Nat.testBit_eq_decide_div_mod_eq, hdiv] at hb
+    split_ifs at hb ⊢ <;> simp_all
+  · simp only [hkm, ↓reduceIte, Nat.and_zero]
 
 private theorem sum_filter_add_eq_le {m capLanes s : ℕ} {f : ℕ → ℕ}
     (hf : ∀ j < m, f j ≤ 1) :
     ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = s), f p.1 ≤ m := by
-  calc ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = s), f p.1
-      ≤ #((range m ×ˢ range capLanes).filter fun p => p.1 + p.2 = s) := by
-        rw [card_eq_sum_ones]
-        refine sum_le_sum fun p hp => ?_
-        exact hf p.1 (mem_range.mp (mem_product.mp (mem_filter.mp hp).1).1)
-    _ ≤ #(range m) := by
-        refine card_le_card_of_injOn Prod.fst (fun p hp => ?_) ?_
-        · exact (mem_product.mp (mem_filter.mp hp).1).1
-        · rintro ⟨j₁, i₁⟩ h₁ ⟨j₂, i₂⟩ h₂ (rfl : j₁ = j₂)
-          exact Prod.ext rfl
-            (Nat.add_left_cancel ((mem_filter.mp h₁).2.trans (mem_filter.mp h₂).2.symm))
+  calc _ ≤ #((range m ×ˢ range capLanes).filter fun p => p.1 + p.2 = s) :=
+        card_eq_sum_ones _ ▸ sum_le_sum fun p hp => hf p.1 (by grind)
+    _ ≤ #(range m) := card_le_card_of_injOn Prod.fst (fun p hp => by grind)
+        (fun p₁ h₁ p₂ h₂ (h : p₁.1 = p₂.1) => Prod.ext h (by grind))
     _ = m := card_range m
 
 /-- Extract the accumulation lane `capLanes - 1` of `w * swarOnes W capLanes` for a `{0, 1}`-lane
@@ -407,24 +315,19 @@ private theorem laneGet_mul_swarOnes {W m capLanes w : ℕ} (hW : 1 ≤ W) (hcap
     laneGet W (w * swarOnes W capLanes) (capLanes - 1) =
       ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = capLanes - 1),
         laneGet W w p.1 := by
-  have hW_pos : 0 < W := by omega
-  let P := range m ×ˢ range capLanes
-  let c (s : ℕ) : ℕ := ∑ p ∈ P.filter (fun p => p.1 + p.2 = s), laneGet W w p.1
-  have hc_lt : ∀ s < m + capLanes, c s < 2 ^ W := fun s _ =>
-    (sum_filter_add_eq_le hlanes).trans_lt hmW
-  have hprod_eq : w * swarOnes W capLanes = ∑ s ∈ range (m + capLanes), c s * 2 ^ (s * W) := by
-    rw [word_eq_sum_laneGet hW_pos hw, swarOnes_eq_sum hW capLanes, sum_mul_sum, ← sum_product']
-    have hmaps : ∀ p ∈ P, p.1 + p.2 ∈ range (m + capLanes) := fun p hp => by
-      simp only [P, mem_product, mem_range] at hp ⊢
-      omega
-    rw [← sum_fiberwise_of_maps_to hmaps]
+  have hprod : w * swarOnes W capLanes = ∑ s ∈ range (m + capLanes),
+      (∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = s), laneGet W w p.1) *
+        2 ^ (s * W) := by
+    conv_lhs => rw [word_eq_sum_laneGet (by omega) hw, swarOnes_eq_sum hW]
+    rw [sum_mul_sum, ← sum_product',
+      ← sum_fiberwise_of_maps_to (g := fun p => p.1 + p.2) (t := range (m + capLanes))
+        (fun p hp => by grind)]
     refine sum_congr rfl fun s _ => ?_
-    simp only [c, sum_mul]
-    refine sum_congr rfl fun p hp => ?_
-    rw [mul_assoc, ← Nat.pow_add, ← Nat.add_mul, (mem_filter.mp hp).2]
-  rw [hprod_eq, laneGet_sum_mul_pow hc_lt]
-  have hlt_cap : capLanes - 1 < m + capLanes := by omega
-  simp only [hlt_cap, ↓reduceIte, c, P]
+    rw [sum_mul]
+    exact sum_congr rfl fun p hp => by
+      rw [mul_assoc, ← Nat.pow_add, ← Nat.add_mul, (mem_filter.mp hp).2]
+  rw [hprod, laneGet_sum_mul_pow fun s _ => (sum_filter_add_eq_le hlanes).trans_lt hmW,
+    ite_eq_left (by omega)]
 
 /-- Extract the accumulation lane `capLanes - 1` of `w * swarOnes W capLanes` as the direct prefix
 sum `∑ j ∈ range m, laneGet W w j` whenever `m ≤ capLanes`, `m < 2 ^ W`, and `w < 2 ^ (m * W)`
@@ -434,35 +337,22 @@ theorem laneGet_mul_swarOnes_eq_sum {W m capLanes w : ℕ} (hW : 1 ≤ W) (hcap 
     (hlanes : ∀ j < m, laneGet W w j ≤ 1) :
     laneGet W (w * swarOnes W capLanes) (capLanes - 1) = ∑ j ∈ range m, laneGet W w j := by
   rw [laneGet_mul_swarOnes hW hcap hw hmW hlanes]
-  refine sum_nbij' (fun p => p.1) (fun j => (j, capLanes - 1 - j))
+  refine sum_nbij' Prod.fst (fun j => (j, capLanes - 1 - j))
     (fun p hp => (mem_product.mp (mem_filter.mp hp).1).1)
-    (fun j hj => by
-      have hjm : j < m := mem_range.mp hj
-      exact mem_filter.mpr ⟨mem_product.mpr ⟨hj, mem_range.mpr (by omega)⟩, by omega⟩)
-    (fun p hp => Prod.ext rfl
-      ((congrArg (· - p.1) (mem_filter.mp hp).2).symm.trans (Nat.add_sub_cancel_left p.1 p.2)))
+    (fun j hj => by grind) (fun p hp => Prod.ext rfl (by grind))
     (fun _ _ => rfl) (fun _ _ => rfl)
 
 /-- Unconditional rank upper bound: `swarRank fpBits capLanes cnt q keysWord ≤ cnt` for all
 inputs. -/
 theorem swarRank_le_cnt (fpBits capLanes cnt q keysWord : ℕ) :
     swarRank fpBits capLanes cnt q keysWord ≤ cnt := by
-  set W := fpBits + 2
-  have hW : 1 ≤ W := by omega
-  by_cases hcap : capLanes = 0
-  · subst hcap
-    simp [swarRank, swarOnes]
-  by_cases hcntW : cnt < 2 ^ W
-  · have hcap_pos : 1 ≤ capLanes := Nat.pos_of_ne_zero hcap
-    change laneGet W (ltMask fpBits cnt q keysWord * swarOnes W capLanes) (capLanes - 1) ≤ cnt
-    rw [laneGet_mul_swarOnes hW hcap_pos (ltMask_lt fpBits cnt q keysWord) hcntW
-      (fun j _ => laneGet_ltMask_le_one fpBits cnt q keysWord j)]
-    exact sum_filter_add_eq_le fun j _ => laneGet_ltMask_le_one fpBits cnt q keysWord j
-  · have hmod : swarRank fpBits capLanes cnt q keysWord < 2 ^ W := by
-      unfold swarRank
-      rw [Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos W)
-    omega
+  rcases Nat.eq_zero_or_pos capLanes with rfl | hcap_pos
+  · simp [swarRank, swarOnes]
+  by_cases hcntW : cnt < 2 ^ (fpBits + 2)
+  · exact (laneGet_mul_swarOnes (by omega) hcap_pos (ltMask_lt ..) hcntW
+      (fun j _ => laneGet_ltMask_le_one ..)).trans_le
+      (sum_filter_add_eq_le fun j _ => laneGet_ltMask_le_one ..)
+  · exact (laneGet_lt (fpBits + 2) _ (capLanes - 1)).le.trans (by omega)
 
 /-- **Exact SWAR parallel rank theorem**:
 whenever `m < capLanes`, `capLanes < 2 ^ (fpBits + 2)`, `q < 2 ^ fpBits`,
@@ -475,26 +365,15 @@ theorem swarRank_eq_count_lt {fpBits capLanes m q keysWord : ℕ}
     (hlanes : ∀ j < m, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
     swarRank fpBits capLanes m q keysWord =
       #((range m).filter fun j => laneGet (fpBits + 2) keysWord j < q) := by
-  set W := fpBits + 2
-  have hW : 1 ≤ W := by omega
-  have hcap_pos : 1 ≤ capLanes := by omega
-  let b (j : ℕ) : ℕ := if laneGet W keysWord j < q then 1 else 0
-  have hlt_eq := ltMask_eq_sum fpBits m q keysWord hq.le hkw hlanes
-  have hb_lt : ∀ j < m, b j < 2 ^ W := fun _ _ => by
-    have : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
-    dsimp only [b]
-    split_ifs <;> omega
-  change laneGet W (ltMask fpBits m q keysWord * swarOnes W capLanes) (capLanes - 1) = _
-  rw [laneGet_mul_swarOnes_eq_sum hW hcap_pos hm.le (ltMask_lt fpBits m q keysWord)
-    (hm.trans hcap) (fun j _ => laneGet_ltMask_le_one fpBits m q keysWord j)]
-  have hcongr :
-      ∑ j ∈ range m, laneGet W (ltMask fpBits m q keysWord) j = ∑ j ∈ range m, b j := by
-    refine sum_congr rfl fun j hj => ?_
-    have hj1 : j < m := mem_range.mp hj
-    rw [hlt_eq, laneGet_sum_mul_pow hb_lt]
-    simp only [hj1, ↓reduceIte]
-  rw [hcongr]
-  simp only [b, ← sum_filter, sum_const, nsmul_eq_mul, Nat.cast_id, mul_one]
+  have h1 : ∀ j < m, (if laneGet (fpBits + 2) keysWord j < q then 1 else 0) < 2 ^ (fpBits + 2) :=
+    have := Nat.one_lt_two_pow (n := fpBits + 2) (by omega)
+    fun _ _ => by grind
+  change laneGet (fpBits + 2) (ltMask fpBits m q keysWord * swarOnes (fpBits + 2) capLanes)
+    (capLanes - 1) = _
+  rw [laneGet_mul_swarOnes_eq_sum (by omega) (by omega) hm.le (ltMask_lt ..) (hm.trans hcap)
+    (fun j _ => laneGet_ltMask_le_one ..), ltMask_eq_sum fpBits m q keysWord hq.le hkw hlanes,
+    sum_congr rfl fun j hj => by rw [laneGet_sum_mul_pow h1, ite_eq_left (mem_range.mp hj)]]
+  simp
 
 /-! ## Section 2: Iterative Top-Down Split-Only SWAR B+-Tree -/
 
@@ -576,10 +455,7 @@ in 1 node write at index `0`). -/
 /-- Applying `ensureRootSlice` twice is idempotent. -/
 theorem ensureRootSlice_idem (sl : BTreeSlice) :
     ensureRootSlice (ensureRootSlice sl) = ensureRootSlice sl := by
-  unfold ensureRootSlice
-  by_cases h0 : sl.alloc = 0
-  · simp only [ite_eq_left h0, ite_eq_right (by omega : 1 ≠ 0)]
-  · simp only [ite_eq_right h0]
+  grind [ensureRootSlice]
 
 /-- Bounded root-to-leaf descent finding the leaf node containing interval `q`. -/
 @[expose] def descendToLeaf (fpBits W_val tMin : ℕ) (nodes : ℕ → BTreeNode) :
@@ -804,12 +680,9 @@ theorem le_childLo {W_key lo cnt keysWord r : ℕ}
     (hr : r ≤ cnt) (hlo0 : lo ≤ laneGet W_key keysWord 0)
     (hmono : ∀ i j, i < j → j < cnt → laneGet W_key keysWord i < laneGet W_key keysWord j) :
     lo ≤ childLo W_key lo keysWord r := by
-  unfold childLo
-  split_ifs with hr0
-  · exact le_rfl
-  · rcases eq_or_lt_of_le (Nat.zero_le (r - 1)) with heq0 | hpos
-    · rw [← heq0]; exact hlo0.trans (Nat.le_succ _)
-    · exact (hlo0.trans (hmono 0 (r - 1) hpos (by omega)).le).trans (Nat.le_succ _)
+  have := hmono 0 (r - 1)
+  clear hmono
+  grind [childLo]
 
 /-- When the sorted separator keys in `keysWord` end at `≤ hi`, every index `r` has
 `childHi W_key hi cnt keysWord r ≤ hi`. -/
@@ -817,12 +690,9 @@ theorem childHi_le {W_key hi cnt keysWord r : ℕ}
     (hhi_last : laneGet W_key keysWord (cnt - 1) ≤ hi)
     (hmono : ∀ i j, i < j → j < cnt → laneGet W_key keysWord i < laneGet W_key keysWord j) :
     childHi W_key hi cnt keysWord r ≤ hi := by
-  unfold childHi
-  split_ifs with hrc
-  · rcases eq_or_lt_of_le (by omega : r ≤ cnt - 1) with heq | hlt
-    · rwa [heq]
-    · exact (hmono r (cnt - 1) hlt (by omega)).le.trans hhi_last
-  · exact le_rfl
+  have := hmono r (cnt - 1)
+  clear hmono
+  grind [childHi]
 
 /-- Structural, ordering, disjointness, equal-depth, and map-refinement invariant for a subtree `T`
 covering keys in `[lo, hi]`. -/
@@ -873,20 +743,18 @@ theorem ValidSubtree.frame {isRoot : Bool} {fpBits W_val tMin alloc alloc' : ℕ
     ValidSubtree isRoot fpBits W_val tMin alloc' nodes' lo hi mapFn' T := by
   induction T generalizing isRoot lo hi with
   | leaf idx cnt =>
-    have hidx : nodes' idx = nodes idx := hnodes idx (by simp [BTreeTree.nodeSet])
     obtain ⟨h1, h2, h4, h5, h6, h7, h8, h9⟩ := hv
-    exact ⟨h1.trans_le halloc, hidx ▸ h2, h4, hidx ▸ h5, hidx ▸ h6, hidx ▸ h7, hidx ▸ h8,
-      fun q hlo hhi => hmap q hlo hhi ▸ hidx ▸ h9 q hlo hhi⟩
+    rw [ValidSubtree, hnodes idx (by simp [BTreeTree.nodeSet])]
+    exact ⟨h1.trans_le halloc, h2, h4, h5, h6, h7, h8,
+      fun q hlo hhi => hmap q hlo hhi ▸ h9 q hlo hhi⟩
   | branch idx cnt cs ih =>
-    have hidx : nodes' idx = nodes idx := hnodes idx (by simp [BTreeTree.nodeSet])
     obtain ⟨h1, h2, h4, h5, h6, h7, h8, h9, h10, h11, h12, hht, h13⟩ := hv
-    refine ⟨h1.trans_le halloc, hidx ▸ h2, h4, h5, hidx ▸ h6, hidx ▸ h7, hidx ▸ h8, hidx ▸ h9,
-      hidx ▸ h10, h11, h12, hht, fun i => ?_⟩
-    rw [hidx]
-    exact ⟨(h13 i).1, ih i (h13 i).2
-      (fun v hv_in => hnodes v (mem_insert_of_mem (mem_biUnion.mpr ⟨i, mem_univ i, hv_in⟩)))
-      fun q hqlo hqhi => hmap q ((le_childLo (Nat.le_of_lt_succ i.isLt) h8 h10).trans hqlo)
-        (hqhi.trans (childHi_le h9.le h10))⟩
+    rw [ValidSubtree, hnodes idx (by simp [BTreeTree.nodeSet])]
+    exact ⟨h1.trans_le halloc, h2, h4, h5, h6, h7, h8, h9, h10, h11, h12, hht, fun i =>
+      ⟨(h13 i).1, ih i (h13 i).2
+        (fun v hv_in => hnodes v (mem_insert_of_mem (mem_biUnion.mpr ⟨i, mem_univ i, hv_in⟩)))
+        fun q hqlo hqhi => hmap q ((le_childLo (Nat.le_of_lt_succ i.isLt) h8 h10).trans hqlo)
+          (hqhi.trans (childHi_le h9.le h10))⟩⟩
 
 /-- Every node in `T.nodeSet` is strictly below `alloc`, and `T.leafCount ≤ #T.nodeSet ≤ alloc`. -/
 theorem ValidSubtree.leafCount_le_card_nodeSet {isRoot : Bool} {fpBits W_val tMin alloc : ℕ}
@@ -895,18 +763,15 @@ theorem ValidSubtree.leafCount_le_card_nodeSet {isRoot : Bool} {fpBits W_val tMi
     (∀ v ∈ T.nodeSet, v < alloc) ∧ T.leafCount ≤ #T.nodeSet := by
   induction T generalizing isRoot lo hi with
   | leaf idx cnt =>
-    exact ⟨fun v hv_in => (mem_singleton.mp hv_in) ▸ hv.1,
+    exact ⟨fun v hv_in => mem_singleton.mp hv_in ▸ hv.1,
       by simp [BTreeTree.leafCount, BTreeTree.nodeSet]⟩
   | branch idx cnt cs ih =>
     obtain ⟨hidx, _, _, _, _, _, _, _, _, hnot, hdisj, _, hcs⟩ := hv
-    have hrec := fun i => ih i (hcs i).2
+    have hrec (i) := ih i (hcs i).2
     refine ⟨fun v hv_in => ?_, ?_⟩
     · rw [BTreeTree.nodeSet, mem_insert, mem_biUnion] at hv_in
-      rcases hv_in with rfl | ⟨i, _, hvi⟩
-      exacts [hidx, (hrec i).1 v hvi]
-    · rw [BTreeTree.leafCount, BTreeTree.nodeSet,
-        card_insert_of_notMem (by
-          simpa only [mem_biUnion, not_exists, not_and] using fun i _ => hnot i),
+      exact hv_in.elim (· ▸ hidx) fun ⟨i, _, hvi⟩ => (hrec i).1 v hvi
+    · rw [BTreeTree.leafCount, BTreeTree.nodeSet, card_insert_of_notMem (by simp [hnot]),
         card_biUnion fun i _ j _ hij => hdisj i j hij]
       exact (sum_le_sum fun i _ => (hrec i).2).trans (Nat.le_succ _)
 
@@ -921,20 +786,17 @@ theorem ValidSubtree.card_nodeSet_le_alloc {isRoot : Bool} {fpBits W_val tMin al
 /-- For any branch whose children all share `(cs 0).height`, `height = 1 + (cs 0).height`. -/
 theorem BTreeTree.height_branch_of_eq {idx cnt : ℕ} {cs : Fin (cnt + 1) → BTreeTree}
     (hht : ∀ i : Fin (cnt + 1), (cs i).height = (cs ⟨0, Nat.succ_pos cnt⟩).height) :
-    (BTreeTree.branch idx cnt cs).height = 1 + (cs ⟨0, Nat.succ_pos cnt⟩).height := by
-  rw [BTreeTree.height]
-  exact congrArg (1 + ·) (le_antisymm (Finset.sup_le fun i _ => (hht i).le)
+    (BTreeTree.branch idx cnt cs).height = 1 + (cs ⟨0, Nat.succ_pos cnt⟩).height :=
+  congrArg (1 + ·) (le_antisymm (Finset.sup_le fun i _ => (hht i).le)
     (Finset.le_sup (f := fun i => (cs i).height) (mem_univ (Fin.mk 0 (Nat.succ_pos cnt)))))
 
 /-- Non-root valid subtrees (`isRoot = false`) have `tMin ^ T.height ≤ T.leafCount`. -/
 private theorem ValidSubtree.pow_height_le_leafCount_nonroot {fpBits W_val tMin alloc : ℕ}
     {nodes : ℕ → BTreeNode} {lo hi : ℕ} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
-    (ht1 : 1 ≤ tMin)
     (hv : ValidSubtree false fpBits W_val tMin alloc nodes lo hi mapFn T) :
     tMin ^ T.height ≤ T.leafCount := by
   induction T generalizing lo hi with
-  | leaf idx cnt =>
-    simp [BTreeTree.height, BTreeTree.leafCount]
+  | leaf => simp [BTreeTree.height, BTreeTree.leafCount]
   | branch idx cnt cs ih =>
     obtain ⟨_, _, hdeg, _, _, _, _, _, _, _, _, hht, hcs⟩ := hv
     simp only [Bool.false_eq_true, ↓reduceIte] at hdeg
@@ -950,17 +812,14 @@ theorem ValidSubtree.two_mul_pow_height_sub_one_le_leafCount {isRoot : Bool}
     (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T) :
     2 * tMin ^ (T.height - 1) ≤ T.leafCount := by
   cases T with
-  | leaf idx cnt =>
-    simp [BTreeTree.height] at hH
+  | leaf => simp [BTreeTree.height] at hH
   | branch idx cnt cs =>
     obtain ⟨_, _, hdeg, _, _, _, _, _, _, _, _, hht, hcs⟩ := hv
-    have hcnt1 : 1 ≤ cnt := by
-      cases isRoot <;> simp only [Bool.false_eq_true, ↓reduceIte] at hdeg <;> omega
     rw [BTreeTree.height_branch_of_eq hht, Nat.add_sub_cancel_left, BTreeTree.leafCount]
     have hsum := card_nsmul_le_sum univ _ _ fun i _ =>
-      hht i ▸ pow_height_le_leafCount_nonroot (by omega) (hcs i).2
+      hht i ▸ (hcs i).2.pow_height_le_leafCount_nonroot
     simp only [card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_id] at hsum
-    exact (Nat.mul_le_mul_right _ (by omega)).trans hsum
+    exact (Nat.mul_le_mul_right _ (by cases isRoot <;> simp at hdeg <;> omega)).trans hsum
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
 

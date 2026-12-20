@@ -13,18 +13,11 @@ public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
 
@@ -501,8 +494,7 @@ private theorem dens_exists_le_sum {ι β : Type*} [Fintype ι] [Fintype β]
   classical
   have hsub : ({i : ι | ∃ b : β, P i b} : Finset ι) ⊆
       (univ : Finset β).biUnion fun b => {i : ι | P i b} := fun i hi => by
-    obtain ⟨b, hb⟩ := (mem_filter.mp hi).2
-    exact mem_biUnion.mpr ⟨b, mem_univ b, mem_filter.mpr ⟨mem_univ i, hb⟩⟩
+    simpa using (mem_filter.mp hi).2
   exact (NNRat.cast_le.mpr ((dens_le_dens hsub).trans dens_biUnion_le)).trans_eq
     (map_sum (NNRat.castHom ℝ) _ _)
 
@@ -535,18 +527,15 @@ theorem dens_exists_bucketLoad_sub_ge_le {ι α : Type*} [Fintype ι] {s m : ℕ
     (dens {i : ι | ∃ b : Fin (2 ^ s),
         a ≤ |(bucketLoad (h i) S b : ℝ) - (#S : ℝ) / (2 ^ s : ℝ)|} : ℝ) ≤
       (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * ((#S : ℝ) / (2 ^ s : ℝ)) / a ^ 2) ^ m := by
-  calc (dens {i : ι | ∃ b : Fin (2 ^ s),
-          a ≤ |(bucketLoad (h i) S b : ℝ) - (#S : ℝ) / (2 ^ s : ℝ)|} : ℝ)
-      ≤ ∑ b : Fin (2 ^ s),
-          (dens {i : ι | a ≤ |(bucketLoad (h i) S b : ℝ) - (#S : ℝ) / (2 ^ s : ℝ)|} : ℝ) :=
-        dens_exists_le_sum _
-    _ ≤ ∑ _b : Fin (2 ^ s),
-          2 * (3 * (m : ℝ) * ((#S : ℝ) / (2 ^ s : ℝ)) / a ^ 2) ^ m :=
-        sum_le_sum fun b _ => dens_bucketLoad_sub_ge_le hm hh S b hmμ ha
-    _ = (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * ((#S : ℝ) / (2 ^ s : ℝ)) / a ^ 2) ^ m := by
-        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
-          pow_succ]
-        ring
+  calc _ ≤ ∑ b : Fin (2 ^ s),
+        (dens {i : ι | a ≤ |(bucketLoad (h i) S b : ℝ) - (#S : ℝ) / (2 ^ s : ℝ)|} : ℝ) :=
+      dens_exists_le_sum _
+    _ ≤ ∑ _b : Fin (2 ^ s), 2 * (3 * (m : ℝ) * ((#S : ℝ) / (2 ^ s : ℝ)) / a ^ 2) ^ m :=
+      sum_le_sum fun b _ => dens_bucketLoad_sub_ge_le hm hh S b hmμ ha
+    _ = _ := by
+      rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
+        pow_succ]
+      ring
 
 /-- Concrete seed space for the child-router Feistel family `ℋ_ℓ^ch` instantiated via Mikkel
 Thorup's double tabulation [Thorup2013] (`d = 2 * q * c`, matching `WordRAM.DoubleTabulation`). -/
@@ -652,32 +641,18 @@ theorem dens_childRouter_exists_bucketLoad_sub_ge_le {c q b s T m : ℕ}
         (2 ^ (2 * (q - 1) * b) : ℝ) +
       (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * ((#S : ℝ) / (2 ^ s : ℝ)) / a ^ 2) ^ m := by
   classical
-  let G : Finset (DoubleTabTopSeed c (2 * q * c) b) :=
-    univ.filter fun T₁ => IsKUnique (2 * m) (simpleTabTuple T₁)
-  have hdt : (dens {T₁ : DoubleTabTopSeed c (2 * q * c) b | T₁ ∉ G} : ℝ) ≤
+  have hdt : (dens {T₁ : DoubleTabTopSeed c (2 * q * c) b |
+      ¬ IsKUnique (2 * m) (simpleTabTuple T₁)} : ℝ) ≤
       2 * (doubleTabCodeBound c (2 * q * c) q (2 * m) : ℝ) ^ 2 /
         (2 ^ (2 * (q - 1) * b) : ℝ) := by
-    have hexp : 2 * (q - 1) * b = (q - 1) * b * 2 := by ring
-    simp only [G, mem_filter, mem_univ, true_and]
     rw [dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
-      div_le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos) (by positivity), hexp, pow_mul]
+      div_le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos) (by positivity),
+      show 2 * (q - 1) * b = (q - 1) * b * 2 by ring, pow_mul]
     exact_mod_cast (mul_comm _ _).trans_le (card_not_isKUnique_le hc hq rfl hcode)
-  calc (dens {θ : ChildRouterSeed c q b s | ∃ bucket : Fin (2 ^ s),
-        a ≤ |(bucketLoad (childRouterRound c q b s T θ) S bucket : ℝ) -
-          (#S : ℝ) / (2 ^ s : ℝ)|} : ℝ) ≤
-      (dens {p : ChildRouterSeed c q b s | ∃ bucket : Fin (2 ^ s),
-        a ≤ |(bucketLoad (doubleTabHash c (2 * q * c) b T s p.1 p.2) S bucket : ℝ) -
-          (#S : ℝ) / (2 ^ s : ℝ)|} : ℝ) := le_rfl
-    _ ≤ 2 * (doubleTabCodeBound c (2 * q * c) q (2 * m) : ℝ) ^ 2 /
-        (2 ^ (2 * (q - 1) * b) : ℝ) +
-      (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * ((#S : ℝ) / (2 ^ s : ℝ)) / a ^ 2) ^ m :=
-        Cslib.Probability.dens_prod_le_add_of_good (· ∈ G)
-          (fun p => ∃ bucket : Fin (2 ^ s),
-            a ≤ |(bucketLoad (doubleTabHash c (2 * q * c) b T s p.1 p.2) S bucket : ℝ) -
-              (#S : ℝ) / (2 ^ s : ℝ)|)
-          hdt (by positivity)
-          (fun T₁ hT₁ => dens_exists_bucketLoad_sub_ge_le hm
-            (isKWiseIndependentHash_doubleTabHash_of_isKUnique hT (mem_filter.mp hT₁).2) S hmμ ha)
+  exact Cslib.Probability.dens_prod_le_add_of_good
+    (fun T₁ => IsKUnique (2 * m) (simpleTabTuple T₁)) _ hdt (by positivity) fun T₁ hT₁ =>
+      dens_exists_bucketLoad_sub_ge_le hm
+        (isKWiseIndependentHash_doubleTabHash_of_isKUnique hT hT₁) S hmμ ha
 
 /-- Half-independence exponent `m = 3 * ⌈log₂ max(n, 2)⌉ + 4` (`k = 2 * m`), chosen so that
 `2 ^ (s + 1) * (1 / 2) ^ m ≤ 1 / (8 * n ^ 2)` whenever `2 ^ s ≤ n`. -/
@@ -713,50 +688,44 @@ theorem dens_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
   set μ : ℝ := (#S : ℝ) / (2 ^ s : ℝ)
   set a : ℝ := ((1 : ℝ) / 5) * μ ^ ((2 : ℝ) / 3)
   have hm4 : 4 ≤ m := by wram_omega
-  have hm : 1 ≤ m := by omega
   have hS_pos : 1 ≤ #S := (Nat.mul_pos (Nat.two_pow_pos s) (by positivity)).trans_le hconc
-  have h2code : 2 * doubleTabCodeBound c (2 * q * c) q (2 * m) ≤ 2 ^ ((q - 1) * b) :=
-    (Nat.mul_le_mul_right _ (by omega)).trans hcode
-  have hμ_pos : 0 < μ := by dsimp [μ]; positivity
+  have hμ_pos : 0 < μ := by positivity
   set u : ℝ := μ ^ ((1 : ℝ) / 3)
-  have hu_pos : 0 < u := Real.rpow_pos_of_pos hμ_pos _
   have hu3 : u ^ 3 = μ := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le]; norm_num
+    rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le, show (1 : ℝ) / 3 * (3 : ℕ) = 1 by norm_num,
+      Real.rpow_one]
   have hu2 : μ ^ ((2 : ℝ) / 3) = u ^ 2 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le]; norm_num
+    rw [← Real.rpow_natCast, ← Real.rpow_mul hμ_pos.le,
+      show (1 : ℝ) / 3 * (2 : ℕ) = 2 / 3 by norm_num]
   have h150 : 150 * (m : ℝ) ≤ u := by
-    refine (pow_le_pow_iff_left₀ (by positivity) hu_pos.le (by decide : 3 ≠ 0)).mp ?_
+    refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) (by decide : 3 ≠ 0)).mp ?_
     rw [hu3, le_div_iff₀ (by positivity)]
     exact_mod_cast (mul_comm _ _).trans_le hconc
-  have ha_pos : 0 < a := by dsimp [a]; positivity
   have hmμ : 2 * (m : ℝ) ≤ 3 * μ := by
     rw [← hu3]
     cast_nlinarith [sq_nonneg u]
   have hrat : 3 * (m : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
-    rw [div_le_iff₀ (pow_pos ha_pos 2)]
-    have ha2 : a ^ 2 = ((1 : ℝ) / 25) * u ^ 4 := by dsimp [a]; rw [hu2]; ring
-    rw [ha2, ← hu3]
-    nlinarith [pow_pos hu_pos 3]
-  have hmain := dens_childRouter_exists_bucketLoad_sub_ge_le hc hq hm hT h2code S hmμ ha_pos
+    have ha2 : a ^ 2 = ((1 : ℝ) / 25) * u ^ 4 := by
+      dsimp only [a]
+      rw [hu2]
+      ring
+    rw [div_le_iff₀ (by positivity), ha2, ← hu3]
+    nlinarith [pow_pos (by positivity : 0 < u) 3]
   have hdt : 2 * (doubleTabCodeBound c (2 * q * c) q (2 * m) : ℝ) ^ 2 /
       (2 ^ (2 * (q - 1) * b) : ℝ) ≤ 1 / (8 * (#S : ℝ) ^ 2) := by
-    have hexp : 2 * (q - 1) * b = (q - 1) * b * 2 := by ring
-    have h : ((4 * #S * doubleTabCodeBound c (2 * q * c) q (2 * m) : ℕ) : ℝ) ^ 2 ≤
-        (2 : ℝ) ^ (2 * (q - 1) * b) := by
-      rw [hexp, pow_mul]
-      exact_mod_cast Nat.pow_le_pow_left hcode 2
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    have h := Nat.pow_le_pow_left hcode 2
+    rw [← Nat.pow_mul, show (q - 1) * b * 2 = 2 * (q - 1) * b by ring] at h
     cast_linarith
   have hch : (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * μ / a ^ 2) ^ m ≤ 1 / (8 * (#S : ℝ) ^ 2) := by
+    have hSn : #S ≤ 2 ^ Nat.clog 2 (max #S 2) :=
+      (le_max_left #S 2).trans (Nat.le_pow_clog (by decide) _)
+    have hsLn : 2 ^ s ≤ 2 ^ Nat.clog 2 (max #S 2) :=
+      (Nat.le_mul_of_pos_right _ (by positivity)).trans (hconc.trans hSn)
     have h2m_nat : 8 * #S ^ 2 * 2 ^ (s + 1) ≤ 2 ^ m := by
-      set Ln := Nat.clog 2 (max #S 2)
-      have hSn : #S ≤ 2 ^ Ln := (le_max_left #S 2).trans (Nat.le_pow_clog (by decide) _)
-      have hsLn : 2 ^ s ≤ 2 ^ Ln :=
-        (Nat.le_mul_of_pos_right _ (by positivity)).trans (hconc.trans hSn)
-      change 8 * #S ^ 2 * 2 ^ (s + 1) ≤ 2 ^ (3 * Ln + 4)
+      unfold m childRouterHalfInd
       nat_log
-    calc (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * μ / a ^ 2) ^ m
-        ≤ (2 ^ (s + 1) : ℝ) * ((1 : ℝ) / 2) ^ m := by gcongr
+    calc _ ≤ (2 ^ (s + 1) : ℝ) * ((1 : ℝ) / 2) ^ m := by gcongr
       _ = (2 ^ (s + 1) : ℝ) / (2 ^ m : ℝ) := by rw [one_div, inv_pow, div_eq_mul_inv]
       _ ≤ 1 / (8 * (#S : ℝ) ^ 2) := by
           rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul]
@@ -766,11 +735,10 @@ theorem dens_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
         exact_mod_cast dens_le_dens fun θ hθ => by
           simp only [mem_filter, mem_univ, true_and, not_forall, not_and, not_le] at hθ ⊢
           exact hθ.imp fun bucket hb => le_abs.mpr <| (le_or_gt (μ - a) _).imp
-            (fun hlo => by linarith [hb hlo])
-            (fun hlt => by linarith)
-    _ ≤ _ := hmain
-    _ ≤ 1 / (8 * (#S : ℝ) ^ 2) + 1 / (8 * (#S : ℝ) ^ 2) := add_le_add hdt hch
-    _ = 1 / (4 * (#S : ℝ) ^ 2) := by ring
+            (fun hlo => by linarith [hb hlo]) (fun _ => by linarith)
+    _ ≤ _ := dens_childRouter_exists_bucketLoad_sub_ge_le hc hq (by omega) hT
+        ((Nat.mul_le_mul_right _ (by omega)).trans hcode) S hmμ (by positivity)
+    _ ≤ 1 / (4 * (#S : ℝ) ^ 2) := (add_le_add hdt hch).trans_eq (by ring)
 
 /-- `PMF.uniformOfFintype` event-probability form of `dens_childRouter_bucketLoad_outside_le`. -/
 theorem prob_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
@@ -895,57 +863,47 @@ theorem childRouterSeedBits_pow_le (ε_inv α_inv s : ℕ) {T : ℕ} (hT : 1 ≤
   set q := childRouterRep ε_inv α_inv
   set b := childRouterCharBits c T
   set LT := Nat.clog 2 (max T 2)
-  have hE : 1 ≤ E := le_max_right _ _
   have hc_eq : c = 2 * E := rfl
-  have hc : 2 ≤ c := by omega
+  have hc : 2 ≤ c := Nat.mul_le_mul_left 2 (le_max_right ε_inv 1)
   have hLT1 : 1 ≤ LT := Nat.clog_pos Nat.one_lt_two (by omega)
   have hb_eq : b = (LT + c - 1) / c := by
-    have hc1 : 1 ≤ c := by omega
-    dsimp only [b, childRouterCharBits]
-    rw [max_eq_left hc1]
-    exact max_eq_right (Nat.le_div_iff_mul_le (by omega) |>.mpr (by omega))
+    rw [show b = max 1 ((LT + max c 1 - 1) / max c 1) from rfl, max_eq_left (by omega : 1 ≤ c),
+      max_eq_right ((Nat.le_div_iff_mul_le (by omega)).mpr (by omega))]
   have hcb_le : c * b ≤ LT + c - 1 := hb_eq ▸ Nat.mul_div_le (LT + c - 1) c
   have hpow_LT : 2 ^ LT ≤ 4 * T :=
     (Nat.pow_clog_le_mul Nat.one_lt_two (by omega)).trans (by omega)
-  have hfac1 : ((2 ^ b) ^ E) ^ 2 ≤ 2 ^ (c + 1) * (2 ^ s * T) := by
-    have hce : c + 1 = c - 1 + 2 := by omega
-    calc ((2 ^ b) ^ E) ^ 2 = 2 ^ (c * b) := by
-          rw [← Nat.pow_mul, ← Nat.pow_mul]; congr 1; rw [hc_eq]; ring
-      _ ≤ 2 ^ (LT + c - 1) := Nat.pow_le_pow_right (by decide) hcb_le
-      _ = 2 ^ (c - 1) * 2 ^ LT := by rw [← Nat.pow_add]; congr 1; omega
-      _ ≤ 2 ^ (c - 1) * (4 * T) := Nat.mul_le_mul_left _ hpow_LT
-      _ = 2 ^ (c + 1) * T := by rw [hce, pow_add]; ring
-      _ ≤ 2 ^ (c + 1) * (2 ^ s * T) :=
-          Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left T (Nat.two_pow_pos s))
+  have hfac1 : ((2 ^ b) ^ E) ^ 2 ≤ 2 ^ (c + 1) * (2 ^ s * T) := calc
+    ((2 ^ b) ^ E) ^ 2 = 2 ^ (c * b) := by
+      rw [← Nat.pow_mul, ← Nat.pow_mul, hc_eq, mul_comm E 2, mul_comm b]
+    _ ≤ 2 ^ (c - 1) * 2 ^ LT := by nat_log
+    _ ≤ 2 ^ (c - 1) * (4 * T) := by gcongr
+    _ = 2 ^ (c + 1) * T := by
+      rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← mul_assoc, ← Nat.pow_add,
+        show c - 1 + 2 = c + 1 by omega]
+    _ ≤ 2 ^ (c + 1) * (2 ^ s * T) :=
+      Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left T (Nat.two_pow_pos s))
   have hfac2 : ((c * b + s) ^ E) ^ 2 ≤ 2 ^ (4 * c ^ 2 + 2) * (2 ^ s * T) := by
     set u := 4 * c ^ 2 + LT + s
     have hle_u : c * b + s ≤ u := by
-      dsimp only [u]
       have : c ≤ 4 * c ^ 2 := by nlinarith
       omega
-    have hu_pow : u ^ c ≤ 2 ^ u := Nat.pow_le_two_pow (by omega) (by omega)
-    calc ((c * b + s) ^ E) ^ 2 = (c * b + s) ^ c := by
-          rw [← Nat.pow_mul]; congr 1; rw [hc_eq]; ring
-      _ ≤ u ^ c := Nat.pow_le_pow_left hle_u c
-      _ ≤ 2 ^ u := hu_pow
-      _ = 2 ^ (4 * c ^ 2) * 2 ^ LT * 2 ^ s := by
-          dsimp [u]; rw [Nat.pow_add, Nat.pow_add]
+    calc ((c * b + s) ^ E) ^ 2 = (c * b + s) ^ c := by rw [← Nat.pow_mul, hc_eq, Nat.mul_comm E 2]
+      _ ≤ 2 ^ u := (Nat.pow_le_pow_left hle_u c).trans (Nat.pow_le_two_pow (by omega) (by omega))
+      _ = 2 ^ (4 * c ^ 2) * 2 ^ LT * 2 ^ s := by simp only [u, Nat.pow_add]
       _ ≤ 2 ^ (4 * c ^ 2) * (4 * T) * 2 ^ s := by gcongr
       _ = 2 ^ (4 * c ^ 2 + 2) * (2 ^ s * T) := by ring
-  have hsq : ((2 ^ b * (c * b + s)) ^ E) ^ 2 ≤ (2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T)) ^ 2 := by
-    calc ((2 ^ b * (c * b + s)) ^ E) ^ 2
-        = ((2 ^ b) ^ E) ^ 2 * ((c * b + s) ^ E) ^ 2 := by rw [Nat.mul_pow, Nat.mul_pow]
+  have hprod_le : (2 ^ b * (c * b + s)) ^ E ≤ 2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T) :=
+    (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp <| calc
+      ((2 ^ b * (c * b + s)) ^ E) ^ 2
+          = ((2 ^ b) ^ E) ^ 2 * ((c * b + s) ^ E) ^ 2 := by rw [Nat.mul_pow, Nat.mul_pow]
       _ ≤ (2 ^ (c + 1) * (2 ^ s * T)) * (2 ^ (4 * c ^ 2 + 2) * (2 ^ s * T)) := by gcongr
       _ = 2 ^ (4 * c ^ 2 + c + 3) * (2 ^ s * T) ^ 2 := by ring
-      _ ≤ 2 ^ (2 * (2 * c ^ 2 + c + 2)) * (2 ^ s * T) ^ 2 := by gcongr; omega
-      _ = (2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T)) ^ 2 := by ring
-  have hprod_le : (2 ^ b * (c * b + s)) ^ E ≤ 2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T) :=
-    (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp hsq
+      _ ≤ (2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T)) ^ 2 := by
+        rw [Nat.mul_pow (2 ^ (2 * c ^ 2 + c + 2)), ← Nat.pow_mul]
+        exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) (by omega))
   dsimp only [childRouterSeedBits, childRouterSpaceConst]
-  calc (2 * q * c * 2 ^ b * (c * b + s)) ^ E
-      = (2 * q * c) ^ E * (2 ^ b * (c * b + s)) ^ E := by rw [Nat.mul_assoc, Nat.mul_pow]
-    _ ≤ (2 * q * c) ^ E * (2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T)) := by gcongr
-    _ = (2 * q * c) ^ E * 2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T) := by ring
+  rw [Nat.mul_assoc (2 * q * c) (2 ^ b), Nat.mul_pow, Nat.mul_assoc ((2 * q * c) ^ E)]
+  exact Nat.mul_le_mul_left _ hprod_le
 
 private theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
     (hgap : 2 ^ s * T ≤ T ^ max α_inv 1)
@@ -960,53 +918,42 @@ private theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
   set A := c * max α_inv 1
   set d := 2 * q * c
   set D := 2 * c * q
-  have hc : 2 ≤ c := by dsimp [c, childRouterChars]; have := le_max_right ε_inv 1; omega
+  have hc : 2 ≤ c := Nat.mul_le_mul_left 2 (le_max_right ε_inv 1)
   have hA2 : 2 ≤ A := Nat.mul_le_mul hc (le_max_right α_inv 1)
   have hb1 : 1 ≤ b := le_max_left 1 _
   have hT_cb : T ≤ 2 ^ (c * b) := le_two_pow_mul_childRouterCharBits (by omega)
-  have hdom_le : 2 ^ s * T ≤ 2 ^ (A * b) := by
-    have : c * b * max α_inv 1 = A * b := by dsimp [A]; ring
-    nat_log
-  have hS_le : #S ≤ 2 ^ (A * b) := calc
-    #S ≤ Fintype.card (Fin (2 ^ s) × Fin T) := card_le_univ S
-    _ = 2 ^ s * T := by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
-    _ ≤ 2 ^ (A * b) := hdom_le
+  have hdom_le : 2 ^ s * T ≤ 2 ^ (A * b) :=
+    hgap.trans <| (Nat.pow_le_pow_left hT_cb _).trans_eq (by rw [← Nat.pow_mul, mul_right_comm])
+  have hS_le : #S ≤ 2 ^ (A * b) :=
+    ((card_le_univ S).trans_eq
+      (by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin])).trans hdom_le
   have hb_min : childRouterMinB ε_inv α_inv ≤ b := Nat.le_of_mul_le_mul_left
     ((Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hthresh.trans hdom_le))
     (Nat.lt_of_lt_of_le (by decide) hA2)
   have hclogS : Nat.clog 2 (max #S 2) ≤ A * b :=
     Nat.clog_le_of_le_pow (max_le hS_le (Nat.le_self_pow (by positivity) 2))
-  have h2m_le : 2 * childRouterHalfInd #S ≤ (6 * A + 8) * b := by
+  set K := 4 * c * d ^ q * (c * (6 * A + 8)) ^ D
+  have hstep : c * (2 * childRouterHalfInd #S) ≤ c * (6 * A + 8) * b := by
     dsimp [childRouterHalfInd]
     nlinarith
-  set K := 4 * c * d ^ q * (c * (6 * A + 8)) ^ D
-  have h4B_le_K : 4 * doubleTabCodeBound c d q (2 * childRouterHalfInd #S) ≤ K * b ^ D := by
-    dsimp [doubleTabCodeBound, K, D]
-    have hstep : c * (2 * childRouterHalfInd #S) ≤ c * (6 * A + 8) * b :=
-      (Nat.mul_le_mul_left c h2m_le).trans_eq (Nat.mul_assoc _ _ _).symm
-    calc 4 * (c * ((c * (2 * childRouterHalfInd #S)) ^ (2 * c) * d) ^ q)
-        ≤ 4 * (c * (((c * (6 * A + 8) * b) ^ (2 * c) * d) ^ q)) :=
-          by gcongr
-      _ = 4 * c * d ^ q * (c * (6 * A + 8)) ^ (2 * c * q) * b ^ (2 * c * q) := by
-          rw [Nat.mul_pow (c * (6 * A + 8)) b (2 * c),
-            Nat.mul_pow _ d q, Nat.mul_pow _ (b ^ (2 * c)) q,
-            ← Nat.pow_mul, ← Nat.pow_mul]
-          ring
-  have hK_le_b : K ≤ b := (le_max_left K _).trans hb_min
-  have hD_le_b : 4 * (D + 1) ^ 2 ≤ b := (le_max_right K _).trans hb_min
-  have h4B_le_pow : 4 * doubleTabCodeBound c d q (2 * childRouterHalfInd #S) ≤ 2 ^ b := by
-    calc 4 * doubleTabCodeBound c d q (2 * childRouterHalfInd #S)
-        ≤ K * b ^ D := h4B_le_K
-      _ ≤ b * b ^ D := Nat.mul_le_mul_right _ hK_le_b
-      _ = b ^ (D + 1) := (pow_succ' b D).symm
-      _ ≤ 2 ^ b := Nat.pow_le_two_pow (by omega) hD_le_b
+  have h4B_le_K : 4 * doubleTabCodeBound c d q (2 * childRouterHalfInd #S) ≤ K * b ^ D := calc
+    _ ≤ 4 * (c * ((c * (6 * A + 8) * b) ^ (2 * c) * d) ^ q) := by
+      dsimp [doubleTabCodeBound]
+      gcongr
+    _ = K * b ^ D := by
+      dsimp [K, D]
+      rw [Nat.mul_pow _ b, Nat.mul_pow _ d, Nat.mul_pow _ (b ^ (2 * c)),
+        ← Nat.pow_mul, ← Nat.pow_mul]
+      ring
+  have h4B_le_pow : 4 * doubleTabCodeBound c d q (2 * childRouterHalfInd #S) ≤ 2 ^ b :=
+    h4B_le_K.trans <| ((Nat.mul_le_mul_right _ ((le_max_left K _).trans hb_min)).trans_eq
+      (pow_succ' b D).symm).trans (Nat.pow_le_two_pow (by omega) ((le_max_right K _).trans hb_min))
   calc 4 * #S * doubleTabCodeBound c d q (2 * childRouterHalfInd #S)
       = #S * (4 * doubleTabCodeBound c d q (2 * childRouterHalfInd #S)) := by ring
-    _ ≤ 2 ^ (A * b) * 2 ^ b := Nat.mul_le_mul hS_le h4B_le_pow
+    _ ≤ 2 ^ (A * b) * 2 ^ b := by gcongr
     _ = 2 ^ ((q - 1) * b) := by
-        rw [← Nat.pow_add]; congr 1
-        dsimp [q, childRouterRep, A, c]
-        ring
+      rw [← Nat.pow_add, ← Nat.add_one_mul]
+      rfl
 
 /-- Domain-threshold mixed-domain child-router concentration: same conclusion as
 `dens_childRouter_bucketLoad_outside_le_of_threshold` assuming `childRouterThreshold ε_inv α_inv`
@@ -1099,8 +1046,7 @@ theorem childRouter_conc_of_two_pow_mul_pow_four_le {s n : ℕ}
   have hs_val : 2100 ^ 3 ≤ s := hs
   have hs4_x : s ^ 4 ≤ x :=
     (Nat.le_div_iff_mul_le (Nat.two_pow_pos s)).mpr (by rwa [Nat.mul_comm])
-  have hs2 : 2 ≤ s := by omega
-  have hx2 : 2 ≤ x := le_trans (by decide) ((Nat.pow_le_pow_left hs2 4).trans hs4_x)
+  have hx2 : 2 ≤ x := le_trans (by decide) ((Nat.pow_le_pow_left (by omega : 2 ≤ s) 4).trans hs4_x)
   set Lx := Nat.clog 2 (max x 2)
   have hmax_x : max x 2 = x := max_eq_left hx2
   have hn_le_pow : max n 2 ≤ 2 ^ (s + 1 + Lx) := by
@@ -1109,31 +1055,23 @@ theorem childRouter_conc_of_two_pow_mul_pow_four_le {s n : ℕ}
     have : x ≤ max x 2 := le_max_left x 2
     exact max_le (by nat_log) (by nat_log)
   have hm_le : childRouterHalfInd n ≤ 3 * s + 3 * Lx + 7 := by
-    have hclog : Nat.clog 2 (max n 2) ≤ s + 1 + Lx := Nat.clog_le_of_le_pow hn_le_pow
+    have : Nat.clog 2 (max n 2) ≤ s + 1 + Lx := Nat.clog_le_of_le_pow hn_le_pow
     wram_omega
+  have haux (y : ℕ) (h1 : 150 * childRouterHalfInd n ≤ 2100 * y) (h2 : 2100 ^ 3 ≤ y)
+      (h3 : y ^ 4 ≤ x) : (150 * childRouterHalfInd n) ^ 3 ≤ x := calc
+    (150 * childRouterHalfInd n) ^ 3 ≤ (2100 * y) ^ 3 := by gcongr
+    _ = 2100 ^ 3 * y ^ 3 := by ring
+    _ ≤ y * y ^ 3 := by gcongr
+    _ ≤ x := by simpa only [← pow_succ'] using h3
   have hcube_x : (150 * childRouterHalfInd n) ^ 3 ≤ x := by
     by_cases hLx : Lx ≤ s
-    · have h150 : 150 * childRouterHalfInd n ≤ 1050 * s := by omega
-      calc (150 * childRouterHalfInd n) ^ 3
-          ≤ (1050 * s) ^ 3 := Nat.pow_le_pow_left h150 3
-        _ = 1050 ^ 3 * s ^ 3 := by ring
-        _ ≤ s * s ^ 3 := Nat.mul_le_mul_right _ (by omega)
-        _ = s ^ 4 := (pow_succ' s 3).symm
-        _ ≤ x := hs4_x
+    · exact haux s (by omega) hs_val hs4_x
     · have hpow_lt : 2 ^ (Lx - 1) < x := by
         rw [← hmax_x]
         nat_log
-      have h150 : 150 * childRouterHalfInd n ≤ 2100 * (Lx - 1) := by omega
-      calc (150 * childRouterHalfInd n) ^ 3
-          ≤ (2100 * (Lx - 1)) ^ 3 := Nat.pow_le_pow_left h150 3
-        _ = 2100 ^ 3 * (Lx - 1) ^ 3 := by ring
-        _ ≤ (Lx - 1) * (Lx - 1) ^ 3 := Nat.mul_le_mul_right _ (by omega)
-        _ = (Lx - 1) ^ 4 := (pow_succ' (Lx - 1) 3).symm
-        _ ≤ 2 ^ (Lx - 1) := Nat.pow_le_two_pow (by decide) (by omega)
-        _ ≤ x := hpow_lt.le
-  calc 2 ^ s * (150 * childRouterHalfInd n) ^ 3
-      ≤ 2 ^ s * x := Nat.mul_le_mul_left _ hcube_x
-    _ ≤ n := Nat.mul_div_le n (2 ^ s)
+      exact haux (Lx - 1) (by omega) (by omega)
+        ((Nat.pow_le_two_pow (by decide) (by omega)).trans hpow_lt.le)
+  exact (Nat.mul_le_mul_left _ hcube_x).trans (Nat.mul_div_le n (2 ^ s))
 
 end ChildRouter
 
@@ -1151,54 +1089,43 @@ theorem dens_not_injOn_feistelHead_le {ι α : Type*} [Fintype ι] [Nonempty ι]
     (dens {i : ι | ¬ Set.InjOn (feistelHead (h i)) (S : Set (Fin (2 ^ s) × α))} : ℝ) ≤
       ((#S * (#S - 1) : ℕ) : ℝ) / (2 * (2 ^ s : ℝ)) := by
   classical
+  let bad (i : ι) : Prop := ¬ Set.InjOn (feistelHead (h i)) (S : Set (Fin (2 ^ s) × α))
+  let coll (i : ι) (p : (Fin (2 ^ s) × α) × (Fin (2 ^ s) × α)) : Prop :=
+    feistelHead (h i) p.1 = feistelHead (h i) p.2
   have hpt (i : ι) :
-      2 * (if ¬ Set.InjOn (feistelHead (h i)) (S : Set (Fin (2 ^ s) × α)) then (1 : ℝ) else 0) ≤
-        ∑ p ∈ S.offDiag,
-          if feistelHead (h i) p.1 = feistelHead (h i) p.2 then (1 : ℝ) else 0 := by
-    by_cases hbad : Set.InjOn (feistelHead (h i)) (S : Set (Fin (2 ^ s) × α))
-    · rw [ite_eq_right (not_not.mpr hbad), mul_zero]
-      exact sum_nonneg fun p _ => by split_ifs <;> norm_num
+      2 * (if bad i then (1 : ℝ) else 0) ≤ ∑ p ∈ S.offDiag, if coll i p then (1 : ℝ) else 0 := by
+    by_cases hbad : bad i
     · rw [ite_eq_left hbad, mul_one, sum_boole]
-      simp only [Set.InjOn, not_forall] at hbad
+      simp only [bad, Set.InjOn, not_forall] at hbad
       obtain ⟨x, hx, y, hy, hhd, hne⟩ := hbad
-      have hpair_ne : (x, y) ≠ (y, x) := fun hp => hne (congrArg Prod.fst hp)
       have hsub : ({(x, y), (y, x)} : Finset ((Fin (2 ^ s) × α) × (Fin (2 ^ s) × α))) ⊆
-          {p ∈ S.offDiag | feistelHead (h i) p.1 = feistelHead (h i) p.2} :=
+          {p ∈ S.offDiag | coll i p} :=
         insert_subset_iff.2 ⟨mem_filter.mpr ⟨mem_offDiag.mpr ⟨hx, hy, hne⟩, hhd⟩,
           singleton_subset_iff.2
             (mem_filter.mpr ⟨mem_offDiag.mpr ⟨hy, hx, Ne.symm hne⟩, hhd.symm⟩)⟩
-      exact_mod_cast (card_pair hpair_ne).symm.trans_le (card_le_card hsub)
+      exact_mod_cast (card_pair fun hp => hne (congrArg Prod.fst hp)).symm.trans_le
+        (card_le_card hsub)
+    · rw [ite_eq_right hbad, mul_zero]
+      exact sum_nonneg fun p _ => by split_ifs <;> norm_num
   have hpair : ∀ p ∈ S.offDiag,
-      𝔼 i : ι, (if feistelHead (h i) p.1 = feistelHead (h i) p.2 then (1 : ℝ) else 0) ≤
-        ((2 ^ s : ℝ))⁻¹ := by
-    intro p hp
+      𝔼 i : ι, (if coll i p then (1 : ℝ) else 0) ≤ ((2 ^ s : ℝ))⁻¹ := fun p hp => by
     rcases mem_offDiag.mp hp with ⟨_, _, hne⟩
     by_cases hsnd : p.1.2 = p.2.2
-    · simp only [ite_eq_right (feistelHead_ne_of_snd_eq_of_ne hsnd hne), Fintype.expect_const]
+    · simp only [coll, ite_eq_right (feistelHead_ne_of_snd_eq_of_ne hsnd hne), Fintype.expect_const]
       positivity
     · let e : Fin (2 ^ s) ≃ Fin (2 ^ s) := Equiv.xor (p.1.1 ^^^ p.2.1)
-      have hiff (i : ι) :
-          (feistelHead (h i) p.1 = feistelHead (h i) p.2) ↔ h i p.1.2 = e (h i p.2.2) := by
-        simp only [feistelHead, e, Equiv.xor_apply, xor_eq_iff_right_eq, xor_assoc]
+      have hiff (i : ι) : coll i p ↔ h i p.1.2 = e (h i p.2.2) := by
+        simp only [coll, feistelHead, e, Equiv.xor_apply, xor_eq_iff_right_eq, xor_assoc]
       simpa only [hiff, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
         (FeistelQuotient.expect_boole_apply_eq_equiv (𝕜 := ℝ) hh hsnd e).le
-  have hexp_le :
-      2 * (dens {i : ι | ¬ Set.InjOn (feistelHead (h i)) (S : Set (Fin (2 ^ s) × α))} : ℝ) ≤
-        ((#S * (#S - 1) : ℕ) : ℝ) / (2 ^ s : ℝ) := by
-    calc 2 * (dens {i : ι | ¬ Set.InjOn (feistelHead (h i)) (S : Set (Fin (2 ^ s) × α))} : ℝ)
-        = 𝔼 i : ι,
-            2 * (if ¬ Set.InjOn (feistelHead (h i)) (S : Set (Fin (2 ^ s) × α))
-              then (1 : ℝ) else 0) := by
-            rw [← mul_expect, Fintype.expect_boole]
-      _ ≤ 𝔼 i : ι, ∑ p ∈ S.offDiag,
-            if feistelHead (h i) p.1 = feistelHead (h i) p.2 then (1 : ℝ) else 0 :=
-          expect_le_expect fun i _ => hpt i
-      _ = ∑ p ∈ S.offDiag,
-            𝔼 i : ι, (if feistelHead (h i) p.1 = feistelHead (h i) p.2 then (1 : ℝ) else 0) :=
-          expect_sum_comm _ _ _
-      _ ≤ ∑ _p ∈ S.offDiag, ((2 ^ s : ℝ))⁻¹ := sum_le_sum hpair
-      _ = ((#S * (#S - 1) : ℕ) : ℝ) / (2 ^ s : ℝ) := by
-          rw [sum_const, offDiag_card, nsmul_eq_mul, div_eq_mul_inv, Nat.mul_sub_one]
+  have hexp_le : 2 * (dens {i : ι | bad i} : ℝ) ≤ ((#S * (#S - 1) : ℕ) : ℝ) / (2 ^ s : ℝ) := calc
+    _ = 𝔼 i : ι, 2 * (if bad i then (1 : ℝ) else 0) := by rw [← mul_expect, Fintype.expect_boole]
+    _ ≤ 𝔼 i : ι, ∑ p ∈ S.offDiag, if coll i p then (1 : ℝ) else 0 :=
+        expect_le_expect fun i _ => hpt i
+    _ = ∑ p ∈ S.offDiag, 𝔼 i : ι, (if coll i p then (1 : ℝ) else 0) := expect_sum_comm _ _ _
+    _ ≤ ∑ _p ∈ S.offDiag, ((2 ^ s : ℝ))⁻¹ := sum_le_sum hpair
+    _ = ((#S * (#S - 1) : ℕ) : ℝ) / (2 ^ s : ℝ) := by
+        rw [sum_const, offDiag_card, nsmul_eq_mul, div_eq_mul_inv, Nat.mul_sub_one]
   rw [le_div_iff₀ (by positivity)] at hexp_le ⊢
   linarith
 

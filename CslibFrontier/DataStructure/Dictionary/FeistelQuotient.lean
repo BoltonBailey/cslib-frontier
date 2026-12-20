@@ -12,17 +12,12 @@ public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Data.LawfulXor.Equiv
 public import Mathlib.Data.Nat.Choose.Basic
-public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.ChooseLog
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Data.Rat.Cast.Lemmas
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
 
@@ -128,17 +123,13 @@ theorem slabScale_pos (n : ℕ) : 0 < slabScale n :=
   Nat.lt_of_lt_of_le (by decide) (two_le_slabScale n)
 
 /-- `numBuckets n` is always positive. -/
-theorem numBuckets_pos (n : ℕ) : 0 < numBuckets n := by
-  unfold numBuckets
-  positivity
+theorem numBuckets_pos (n : ℕ) : 0 < numBuckets n :=
+  Nat.two_pow_pos _
 
 /-- Whenever `n ≤ U`, the bucket bit-width `bucketBits n` is at most `keyBits U`. -/
 theorem bucketBits_le_keyBits {U n : ℕ} (hnU : n ≤ U) :
-    bucketBits n ≤ keyBits U := by
-  unfold bucketBits keyBits
-  have := Nat.log_mono_right (b := 2) hnU
-  have := Nat.log_le_clog 2 U
-  omega
+    bucketBits n ≤ keyBits U :=
+  (Nat.sub_le _ _).trans ((Nat.log_mono_right hnU).trans (Nat.log_le_clog 2 U))
 
 /-- Whenever `n ≤ U`, `quotientBits U n + bucketBits n = keyBits U`. -/
 theorem quotientBits_add_bucketBits {U n : ℕ} (hnU : n ≤ U) :
@@ -152,13 +143,9 @@ theorem quotientBits_le_of_le_pow {U w n : ℕ} (hU : U ≤ 2 ^ w) :
 
 /-- For every `n`, `n ≤ 2 ^ (bucketBits n + 3 * Dynamic.logLogFactor n + 1)`. -/
 theorem le_two_pow_bucketBits_add (n : ℕ) :
-    n ≤ 2 ^ (bucketBits n + 3 * Dynamic.logLogFactor n + 1) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have hlt : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by decide) n
-    have hle : Nat.log 2 n + 1 ≤ bucketBits n + 3 * Dynamic.logLogFactor n + 1 := by
-      grind [bucketBits]
-    exact hlt.le.trans (Nat.pow_le_pow_right (by decide) hle)
+    n ≤ 2 ^ (bucketBits n + 3 * Dynamic.logLogFactor n + 1) :=
+  (Nat.lt_pow_succ_log_self (by decide) n).le.trans
+    (Nat.pow_le_pow_right (by decide) (by wram_omega))
 
 /-- For every `n`, `n ≤ 2 * numBuckets n * (slabScale n) ^ 3`. -/
 theorem le_two_mul_numBuckets_mul_slabScale_cubed (n : ℕ) :
@@ -196,9 +183,8 @@ theorem keyLow_lt (b u : ℕ) : keyLow b u < 2 ^ b :=
 
 /-- `feistelBucket b h1 u` is strictly less than `2 ^ b`. -/
 theorem feistelBucket_lt (b : ℕ) (h1 : ℕ → ℕ) (u : ℕ) :
-    feistelBucket b h1 u < 2 ^ b := by
-  unfold feistelBucket
-  exact Nat.xor_lt_two_pow (Nat.mod_lt _ (by positivity)) (keyLow_lt b u)
+    feistelBucket b h1 u < 2 ^ b :=
+  Nat.xor_lt_two_pow (Nat.mod_lt _ (by positivity)) (keyLow_lt b u)
 
 /-- Whenever `n ≤ U` and `u < U`, the quotient `keyQuotient (bucketBits n) u` fits in
 `quotientBits U n` bits (`< 2 ^ (quotientBits U n)`). -/
@@ -212,10 +198,8 @@ theorem keyQuotient_lt_two_pow_quotientBits {U n u : ℕ} (hnU : n ≤ U) (hu : 
 @[simp]
 theorem feistelReconstruct_feistelBucket (b : ℕ) (h1 : ℕ → ℕ) (u : ℕ) :
     feistelReconstruct b h1 (feistelBucket b h1 u) (keyQuotient b u) = u := by
-  unfold feistelReconstruct
-  rw [Nat.mod_eq_of_lt (feistelBucket_lt b h1 u)]
-  unfold feistelBucket keyQuotient keyLow
-  rw [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor, Nat.div_add_mod']
+  rw [feistelReconstruct, Nat.mod_eq_of_lt (feistelBucket_lt b h1 u), feistelBucket,
+    keyQuotient, keyLow, ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor, Nat.div_add_mod']
 
 /-- Reconstructing any `(bucket, q)` with `bucket < 2 ^ b` produces a key whose Feistel bucket is
 `bucket` and whose quotient is `q`. -/
@@ -223,19 +207,15 @@ theorem feistelBucket_feistelReconstruct {b : ℕ} (h1 : ℕ → ℕ) {bucket : 
     (q : ℕ) :
     feistelBucket b h1 (feistelReconstruct b h1 bucket q) = bucket ∧
       keyQuotient b (feistelReconstruct b h1 bucket q) = q := by
-  unfold feistelReconstruct
-  rw [Nat.mod_eq_of_lt hb]
-  set r := (h1 q % 2 ^ b) ^^^ bucket
-  have hr : r < 2 ^ b := Nat.xor_lt_two_pow (Nat.mod_lt _ (by positivity)) hb
-  have hq : (q * 2 ^ b + r) / 2 ^ b = q := by
-    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt hr, Nat.zero_add]
-  have hlow : (q * 2 ^ b + r) % 2 ^ b = r := by
-    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hr]
+  have hr : (h1 q % 2 ^ b) ^^^ bucket < 2 ^ b :=
+    Nat.xor_lt_two_pow (Nat.mod_lt _ (by positivity)) hb
+  have hq : keyQuotient b (feistelReconstruct b h1 bucket q) = q := by
+    simp only [keyQuotient, feistelReconstruct, Nat.mod_eq_of_lt hb, Nat.mul_comm q,
+      Nat.mul_add_div (by positivity : 0 < 2 ^ b), Nat.div_eq_of_lt hr, Nat.add_zero]
   refine ⟨?_, hq⟩
-  unfold feistelBucket keyQuotient keyLow
-  rw [hq, hlow]
-  dsimp only [r]
-  rw [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
+  rw [feistelBucket, hq]
+  simp only [keyLow, feistelReconstruct, Nat.mod_eq_of_lt hb, Nat.mul_comm q, Nat.mul_add_mod,
+    Nat.mod_eq_of_lt hr, ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
 
 /-- Two keys landing in the same Feistel bucket with the same quotient are equal. -/
 theorem eq_of_feistelBucket_eq_of_keyQuotient_eq {b : ℕ} {h1 : ℕ → ℕ} {u₁ u₂ : ℕ}
@@ -264,21 +244,15 @@ vanishes and `quotientBits U n ≤ 3 * Dynamic.logLogFactor n + 1`. -/
 theorem quotient_bits_le_choose {U n : ℕ} :
     n * quotientBits U n ≤
       Nat.clog 2 (U.choose n) + 5 * n * Dynamic.logLogFactor n := by
+  have hll := Dynamic.one_le_logLogFactor n
   rcases lt_or_ge U n with hUn | hnU
-  · have hll : 1 ≤ Dynamic.logLogFactor n := Dynamic.one_le_logLogFactor n
-    have hkey : keyBits U ≤ Nat.log 2 n + 1 := Nat.clog_le_of_le_pow
+  · have hkey : keyBits U ≤ Nat.log 2 n + 1 := Nat.clog_le_of_le_pow
       (hUn.le.trans (Nat.lt_pow_succ_log_self (by decide) n).le)
     have hq : quotientBits U n ≤ 3 * Dynamic.logLogFactor n + 1 := by wram_omega
-    rw [Nat.choose_eq_zero_of_lt hUn, Nat.clog_zero_right, Nat.zero_add]
-    nlinarith [Nat.mul_le_mul_left n hq]
-  · have hexp : n * keyBits U ≤
-        n + n * (bucketBits n + 3 * Dynamic.logLogFactor n + 1) +
-          Nat.clog 2 (U.choose n) :=
-      Nat.mul_clog_le_add_clog_choose Nat.one_lt_two hnU (le_two_pow_bucketBits_add n)
-    have hsplit : keyBits U = quotientBits U n + bucketBits n :=
+    nlinarith
+  · have hexp := Nat.mul_clog_le_add_clog_choose Nat.one_lt_two hnU (le_two_pow_bucketBits_add n)
+    have hsplit : Nat.clog 2 U = quotientBits U n + bucketBits n :=
       (quotientBits_add_bucketBits hnU).symm
-    have hll : 1 ≤ Dynamic.logLogFactor n := Dynamic.one_le_logLogFactor n
-    rw [hsplit, Nat.mul_add] at hexp
     nlinarith
 
 /-- Universal quotient + value bit bound: for every `n` and `V`, storing `n` quotients of
@@ -287,9 +261,8 @@ theorem quotient_bits_le_choose {U n : ℕ} :
 theorem quotient_val_bits_le_optBits {U V n : ℕ} :
     n * (quotientBits U n + valBits V) ≤
       Dynamic.optBits U V n + 5 * n * Dynamic.logLogFactor n := by
-  have hq := quotient_bits_le_choose (U := U) (n := n)
-  unfold Dynamic.optBits valBits
-  linarith
+  rw [Nat.mul_add]
+  wram_omega [quotient_bits_le_choose (U := U) (n := n)]
 
 /-! ## Section 4: Pairwise and 3-wise independence bounds for Feistel buckets and micro-chains -/
 
@@ -322,17 +295,10 @@ theorem feistelXor_ne_of_qOf_eq_pt {U b m : ℕ} (hbm : b ≤ m) (qOf : Fin U �
   intro heq
   have hval : (H i (qOf u₁)).val ^^^ keyLow b u₁.val =
       (H i (qOf u₂)).val ^^^ keyLow b u₂.val := congrArg Fin.val heq
-  rw [hqq] at hval
-  have hlow : keyLow b u₁.val = keyLow b u₂.val := by
-    have h1 := congrArg ((H i (qOf u₂)).val ^^^ ·) hval
-    rwa [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor, ← Nat.xor_assoc, Nat.xor_self,
-      Nat.zero_xor] at h1
-  have hu : u₁.val = u₂.val := by
-    calc u₁.val = 2 ^ b * keyQuotient b u₁.val + keyLow b u₁.val :=
-          (Nat.div_add_mod u₁.val (2 ^ b)).symm
-      _ = 2 ^ b * keyQuotient b u₂.val + keyLow b u₂.val := by rw [hquot, hlow]
-      _ = u₂.val := Nat.div_add_mod u₂.val (2 ^ b)
-  exact hne (Fin.ext hu)
+  rw [hqq, xor_eq_iff_right_eq, xor_cancel_left] at hval
+  exact hne <| Fin.ext <| by
+    rw [← Nat.div_add_mod u₁.val (2 ^ b), ← Nat.div_add_mod u₂.val (2 ^ b)]
+    exact congrArg₂ (2 ^ b * · + ·) hquot hval
 
 omit [Fintype ι] in
 /-- Two `feistelXor` values are equal iff `H i (qOf u₁)` equals `Equiv.xor Δ (H i (qOf u₂))`. -/
@@ -345,21 +311,15 @@ theorem feistelXor_eq_iff {U b m : ℕ} (hbm : b ≤ m) (qOf : Fin U → Q)
             ((keyLow_lt b u₂.val).trans_le (Nat.pow_le_pow_right (by decide) hbm))
             ((keyLow_lt b u₁.val).trans_le (Nat.pow_le_pow_right (by decide) hbm))⟩
           (H i (qOf u₂)) := by
+  have hk (u : Fin U) : keyLow b u.val < 2 ^ m :=
+    (keyLow_lt b u.val).trans_le (Nat.pow_le_pow_right (by decide) hbm)
   simp only [feistelXor, Equiv.xor_apply, Fin.ext_iff]
   change (H i (qOf u₁)).val ^^^ keyLow b u₁.val = (H i (qOf u₂)).val ^^^ keyLow b u₂.val ↔
     (H i (qOf u₁)).val =
       ((keyLow b u₂.val ^^^ keyLow b u₁.val) ^^^ (H i (qOf u₂)).val) % 2 ^ m
-  rw [Nat.mod_eq_of_lt (Nat.xor_lt_two_pow
-    (Nat.xor_lt_two_pow
-      ((keyLow_lt b u₂.val).trans_le (Nat.pow_le_pow_right (by decide) hbm))
-      ((keyLow_lt b u₁.val).trans_le (Nat.pow_le_pow_right (by decide) hbm)))
-    (H i (qOf u₂)).isLt), Nat.xor_comm _ (H i (qOf u₂)).val]
-  constructor
-  · intro h
-    have h1 := congrArg (· ^^^ keyLow b u₁.val) h
-    rwa [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, Nat.xor_assoc] at h1
-  · intro h
-    rw [h, Nat.xor_assoc, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+  rw [Nat.mod_eq_of_lt (Nat.xor_lt_two_pow (Nat.xor_lt_two_pow (hk u₂) (hk u₁))
+    (H i (qOf u₂)).isLt), Nat.xor_comm _ (H i (qOf u₂)).val, ← Nat.xor_assoc]
+  exact xor_eq_iff_left_eq _ _ _
 
 omit [Fintype ι] in
 /-- When `qOf` is quotient-injective on `insert u (S.erase u)`, only keys with `qOf x ≠ qOf u` can
@@ -373,11 +333,9 @@ private theorem filter_feistelXor_eq_filter_qOf_ne [DecidableEq Q] {U b m : ℕ}
         feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} := by
   ext x
   simp only [mem_filter, mem_erase]
-  refine ⟨fun ⟨⟨hne, hxS⟩, hcoll⟩ => ⟨⟨⟨hne, hxS⟩, ?_⟩, hcoll⟩,
-    fun ⟨⟨h1, _⟩, hcoll⟩ => ⟨h1, hcoll⟩⟩
-  intro hqq
-  exact feistelXor_ne_of_qOf_eq_pt hbm qOf H i
-    (hq x (mem_insert_of_mem (mem_erase.mpr ⟨hne, hxS⟩)) u (mem_insert_self u _) hqq) hne hqq hcoll
+  exact ⟨fun ⟨⟨hne, hxS⟩, hcoll⟩ => ⟨⟨⟨hne, hxS⟩, fun hqq => feistelXor_ne_of_qOf_eq_pt hbm qOf H i
+      (hq x (mem_insert_of_mem (mem_erase.mpr ⟨hne, hxS⟩)) u (mem_insert_self u _) hqq)
+      hne hqq hcoll⟩, hcoll⟩, fun ⟨⟨h1, _⟩, hcoll⟩ => ⟨h1, hcoll⟩⟩
 
 /-- For a pairwise independent hash family `H` and distinct quotients `q₁ ≠ q₂`, the probability
 that `H i q₁ = e (H i q₂)` is `1 / |Y|`. -/
@@ -385,26 +343,14 @@ theorem expect_boole_apply_eq_equiv {Y 𝕜 : Type*} [Fintype Y] [DecidableEq Y]
     [Semifield 𝕜] [CharZero 𝕜] {H : ι → Q → Y} (hh : IsPairwiseIndependentHash H)
     {q₁ q₂ : Q} (hne : q₁ ≠ q₂) (e : Y ≃ Y) :
     𝔼 i, (if H i q₁ = e (H i q₂) then (1 : 𝕜) else 0) = (Fintype.card Y : 𝕜)⁻¹ := by
-  have hsplit (i : ι) :
-      (if H i q₁ = e (H i q₂) then (1 : 𝕜) else 0) =
-        ∑ y : Y, if H i q₁ = e y ∧ H i q₂ = y then 1 else 0 := by
-    have h1 : (∑ y : Y, if H i q₁ = e y ∧ H i q₂ = y then (1 : 𝕜) else 0) =
-        ∑ y : Y, if H i q₂ = y then (if H i q₁ = e y then 1 else 0) else 0 := by
-      refine Fintype.sum_congr _ _ fun y => ?_
-      by_cases hy : H i q₂ = y <;> simp [hy]
-    rw [h1, Fintype.sum_ite_eq]
-  simp only [hsplit]
-  rw [expect_sum_comm]
-  have hterm (y : Y) :
-      𝔼 i, (if H i q₁ = e y ∧ H i q₂ = y then (1 : 𝕜) else 0) =
-        ((Fintype.card Y : 𝕜) ^ 2)⁻¹ := by
-    rw [Fintype.expect_boole, hh.dens_filter_apply_eq_and_apply_eq hne (e y) y,
-      NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_natCast]
-  simp only [hterm, sum_const, card_univ, nsmul_eq_mul]
-  rcases Nat.eq_zero_or_pos (Fintype.card Y) with h0 | hpos
-  · simp [h0]
-  · have hne_zero : (Fintype.card Y : 𝕜) ≠ 0 := Nat.cast_ne_zero.mpr hpos.ne'
-    rw [sq, mul_inv, ← mul_assoc, mul_inv_cancel₀ hne_zero, one_mul]
+  rw [show (𝔼 i, if H i q₁ = e (H i q₂) then (1 : 𝕜) else 0) =
+      𝔼 i, ∑ y : Y, if H i q₂ = y ∧ H i q₁ = e y then (1 : 𝕜) else 0 by
+    simp only [ite_and, Fintype.sum_ite_eq], expect_sum_comm]
+  simp only [Fintype.expect_boole, hh.dens_filter_apply_eq_and_apply_eq hne.symm,
+    NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_natCast, sum_const, card_univ, nsmul_eq_mul]
+  by_cases h : (Fintype.card Y : 𝕜) = 0
+  · simp [h]
+  · rw [sq, mul_inv, ← mul_assoc, mul_inv_cancel₀ h, one_mul]
 
 /-- Under a pairwise independent hash `H : ι → Q → Fin (2 ^ m)`, for any `S : Finset (Fin U)` and
 `u : Fin U` such that `qOf` is quotient-injective on `insert u (S.erase u)`, the expected number of
@@ -419,22 +365,19 @@ theorem expect_card_feistelXor_eq_on [DecidableEq Q] {U b m : ℕ} {𝕜 : Type*
       qOf u₁ = qOf u₂ → keyQuotient b u₁.val = keyQuotient b u₂.val) :
     𝔼 i, (#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : 𝕜) =
       (#{x ∈ S.erase u | qOf x ≠ qOf u} : 𝕜) / (2 ^ m : 𝕜) := by
-  let S' : Finset (Fin U) := {x ∈ S.erase u | qOf x ≠ qOf u}
-  have hcard (i : ι) :
-      (#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : 𝕜) =
-        ∑ x ∈ S',
-          if feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u then (1 : 𝕜) else 0 := by
-    rw [filter_feistelXor_eq_filter_qOf_ne hbm qOf H i S u hq, ← sum_boole]
-  simp only [hcard]
-  rw [expect_sum_comm]
-  have hterm : ∀ x ∈ S',
+  rw [show (𝔼 i,
+        (#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : 𝕜)) =
+      𝔼 i, ∑ x ∈ {x ∈ S.erase u | qOf x ≠ qOf u},
+        if feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u then (1 : 𝕜) else 0 by
+    simp only [sum_boole, ← filter_feistelXor_eq_filter_qOf_ne hbm qOf H _ S u hq],
+    expect_sum_comm]
+  have hterm : ∀ x ∈ {x ∈ S.erase u | qOf x ≠ qOf u},
       𝔼 i, (if feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u then (1 : 𝕜) else 0) =
-        ((2 ^ m : ℕ) : 𝕜)⁻¹ := by
-    intro x hx
-    simp only [feistelXor_eq_iff hbm qOf H _ x u]
-    exact (expect_boole_apply_eq_equiv (𝕜 := 𝕜) hh (mem_filter.mp hx).2 _).trans
-      (by rw [Fintype.card_fin])
-  rw [sum_congr rfl hterm, sum_const, nsmul_eq_mul, div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat]
+        (2 ^ m : 𝕜)⁻¹ := fun x hx => by
+    simp_rw [feistelXor_eq_iff hbm qOf H _ x u]
+    simpa only [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+      expect_boole_apply_eq_equiv (𝕜 := 𝕜) hh (mem_filter.mp hx).2 _
+  rw [sum_congr rfl hterm, sum_const, nsmul_eq_mul, div_eq_mul_inv]
 
 /-- For any finite key set `T : Finset (Fin U)` and target `b`-bit bucket `f : Fin (2 ^ b)`, the
 expected number of keys `u ∈ T` satisfying `y.val ^^^ keyLow b u.val = f.val` for a uniformly
@@ -443,27 +386,14 @@ theorem expect_card_xor_keyLow_eq {U b : ℕ} {𝕜 : Type*} [Semifield 𝕜] [C
     (T : Finset (Fin U)) (f : Fin (2 ^ b)) :
     𝔼 y : Fin (2 ^ b), (#{u ∈ T | (y.val ^^^ keyLow b u.val) = f.val} : 𝕜) =
       (#T : 𝕜) / ((2 ^ b : ℕ) : 𝕜) := by
-  have hpt (y : Fin (2 ^ b)) :
-      (#{u ∈ T | (y.val ^^^ keyLow b u.val) = f.val} : 𝕜) =
-        ∑ u ∈ T, if (y.val ^^^ keyLow b u.val) = f.val then (1 : 𝕜) else 0 := by
-    rw [Finset.sum_boole]
-  simp_rw [hpt]
+  simp_rw [← Finset.sum_boole]
   rw [expect_sum_comm]
   have hterm (u : Fin U) :
-      (𝔼 y : Fin (2 ^ b), if (y.val ^^^ keyLow b u.val) = f.val then (1 : 𝕜) else 0) =
+      (𝔼 y : Fin (2 ^ b), if y.val ^^^ keyLow b u.val = f.val then (1 : 𝕜) else 0) =
         1 / ((2 ^ b : ℕ) : 𝕜) := by
-    let y₀ : Fin (2 ^ b) :=
-      ⟨f.val ^^^ keyLow b u.val, Nat.xor_lt_two_pow f.isLt (keyLow_lt _ _)⟩
-    have hiff (y : Fin (2 ^ b)) : ((y.val ^^^ keyLow b u.val) = f.val) ↔ y = y₀ := by
-      constructor
-      · intro hy
-        apply Fin.ext
-        dsimp only [y₀]
-        rw [← hy, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-      · rintro rfl
-        dsimp only [y₀]
-        rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-    simp_rw [hiff]
+    simp_rw [show ∀ y : Fin (2 ^ b), y.val ^^^ keyLow b u.val = f.val ↔
+        y = ⟨f.val ^^^ keyLow b u.val, Nat.xor_lt_two_pow f.isLt (keyLow_lt _ _)⟩ from
+      fun y => by simp only [Fin.ext_iff, xor_eq_iff_left_eq]]
     rw [Fintype.expect_ite_eq', Fintype.card_fin, NNRat.smul_def, mul_one, NNRat.cast_inv,
       NNRat.cast_natCast, one_div]
   rw [Finset.sum_congr rfl fun u _ => hterm u, sum_const, nsmul_eq_mul, mul_one_div]
@@ -476,28 +406,15 @@ theorem dens_filter_apply_eq_three {Y : Type*} [Fintype Y] [DecidableEq Y]
     (y y₁ y₂ : Y) :
     dens {i | H i q = y ∧ H i q₁ = y₁ ∧ H i q₂ = y₂} = ((Fintype.card Y : ℚ≥0) ^ 3)⁻¹ := by
   classical
-  let T : Finset Q := insert q {q₁, q₂}
-  have hq_notMem : q ∉ ({q₁, q₂} : Finset Q) := by
-    simp [hq₁.symm, hq₂.symm]
+  let T : Finset Q := {q, q₁, q₂}
   have hcard : #T = 3 := by grind
-  have h3 := hh.dens_filter_restrict_eq (T := T) (by omega)
-    fun z => if z.val = q then y else if z.val = q₁ then y₁ else y₂
-  rw [hcard] at h3
-  rw [← h3]
+  rw [← hcard, ← hh.dens_filter_restrict_eq (T := T) (by omega)
+    (fun z => if z.val = q then y else if z.val = q₁ then y₁ else y₂)]
   congr 1
   ext i
   simp only [T, mem_filter, mem_univ, true_and, funext_iff, Subtype.forall, mem_insert,
     mem_singleton, restrict]
-  constructor
-  · rintro ⟨hy, hy₁, hy₂⟩ z (rfl | rfl | rfl)
-    · simp [hy]
-    · simp [hq₁, hy₁]
-    · simp [hq₂, h12.symm, hy₂]
-  · intro h
-    refine ⟨?_, ?_, ?_⟩
-    · simpa using h q (Or.inl rfl)
-    · simpa [hq₁] using h q₁ (Or.inr (Or.inl rfl))
-    · simpa [hq₂, h12.symm] using h q₂ (Or.inr (Or.inr rfl))
+  grind
 
 /-- Under a 3-wise independent hash family `H` and pairwise distinct `q, q₁, q₂`, the probability
 that `H i q₁ = e₁ (H i q)` and `H i q₂ = e₂ (H i q)` is `1 / |Y|²`. -/
@@ -507,26 +424,14 @@ theorem expect_boole_apply_eq_equiv_two {Y 𝕜 : Type*} [Fintype Y] [DecidableE
     (e₁ e₂ : Y ≃ Y) :
     𝔼 i, (if H i q₁ = e₁ (H i q) ∧ H i q₂ = e₂ (H i q) then (1 : 𝕜) else 0) =
       ((Fintype.card Y : 𝕜) ^ 2)⁻¹ := by
-  have hsplit (i : ι) :
-      (if H i q₁ = e₁ (H i q) ∧ H i q₂ = e₂ (H i q) then (1 : 𝕜) else 0) =
-        ∑ y : Y, if H i q = y ∧ H i q₁ = e₁ y ∧ H i q₂ = e₂ y then 1 else 0 := by
-    have h1 : (∑ y : Y, if H i q = y ∧ H i q₁ = e₁ y ∧ H i q₂ = e₂ y then (1 : 𝕜) else 0) =
-        ∑ y : Y, if H i q = y then (if H i q₁ = e₁ y ∧ H i q₂ = e₂ y then 1 else 0) else 0 := by
-      refine Fintype.sum_congr _ _ fun y => ?_
-      by_cases hy : H i q = y <;> simp [hy]
-    rw [h1, Fintype.sum_ite_eq]
-  simp only [hsplit]
-  rw [expect_sum_comm]
-  have hterm (y : Y) :
-      𝔼 i, (if H i q = y ∧ H i q₁ = e₁ y ∧ H i q₂ = e₂ y then (1 : 𝕜) else 0) =
-        ((Fintype.card Y : 𝕜) ^ 3)⁻¹ := by
-    rw [Fintype.expect_boole, dens_filter_apply_eq_three hh hq₁ hq₂ h12 y (e₁ y) (e₂ y),
-      NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_natCast]
-  simp only [hterm, sum_const, card_univ, nsmul_eq_mul]
-  rcases Nat.eq_zero_or_pos (Fintype.card Y) with h0 | hpos
-  · simp [h0]
-  · have hne_zero : (Fintype.card Y : 𝕜) ≠ 0 := Nat.cast_ne_zero.mpr hpos.ne'
-    rw [pow_succ', mul_inv, ← mul_assoc, mul_inv_cancel₀ hne_zero, one_mul]
+  rw [show (𝔼 i, if H i q₁ = e₁ (H i q) ∧ H i q₂ = e₂ (H i q) then (1 : 𝕜) else 0) =
+      𝔼 i, ∑ y : Y, if H i q = y ∧ H i q₁ = e₁ y ∧ H i q₂ = e₂ y then (1 : 𝕜) else 0 by
+    simp only [ite_and, Fintype.sum_ite_eq], expect_sum_comm]
+  simp only [Fintype.expect_boole, dens_filter_apply_eq_three hh hq₁ hq₂ h12,
+    NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_natCast, sum_const, card_univ, nsmul_eq_mul]
+  by_cases h : (Fintype.card Y : 𝕜) = 0
+  · simp [h]
+  · rw [pow_succ', mul_inv, ← mul_assoc, mul_inv_cancel₀ h, one_mul]
 
 /-- Under a 3-wise independent hash `H : ι → Q → Fin (2 ^ m)`, when `qOf` is quotient-injective on
 `insert u (S.erase u)`, the second factorial moment of the number of keys in `S.erase u` colliding
@@ -543,79 +448,61 @@ theorem expect_feistelXor_mul_sub_one_le_on [DecidableEq Q] {U b m : ℕ}
           1)) ≤
       ((#{x ∈ S.erase u | qOf x ≠ qOf u} : ℚ) / (2 ^ m : ℚ)) ^ 2 := by
   let S' : Finset (Fin U) := {x ∈ S.erase u | qOf x ≠ qOf u}
+  let coll (i : ι) (x : Fin U) : Prop :=
+    feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u
   have hcell (i : ι) :
-      ((#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : ℚ) *
-        ((#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : ℚ) -
-          1)) =
-        ∑ p ∈ S'.offDiag,
-          if feistelXor b m hbm qOf H i p.1 = feistelXor b m hbm qOf H i u ∧
-              feistelXor b m hbm qOf H i p.2 = feistelXor b m hbm qOf H i u
-          then (1 : ℚ) else 0 := by
-    rw [filter_feistelXor_eq_filter_qOf_ne hbm qOf H i S u hq]
-    have hoff : {x ∈ S' | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u}.offDiag =
-        {p ∈ S'.offDiag |
-          feistelXor b m hbm qOf H i p.1 = feistelXor b m hbm qOf H i u ∧
-            feistelXor b m hbm qOf H i p.2 = feistelXor b m hbm qOf H i u} := by
+      (#{x ∈ S.erase u | coll i x} : ℚ) * ((#{x ∈ S.erase u | coll i x} : ℚ) - 1) =
+        ∑ p ∈ S'.offDiag, if coll i p.1 ∧ coll i p.2 then (1 : ℚ) else 0 := by
+    rw [filter_feistelXor_eq_filter_qOf_ne hbm qOf H i S u hq, sum_boole]
+    have hoff : {x ∈ S' | coll i x}.offDiag = {p ∈ S'.offDiag | coll i p.1 ∧ coll i p.2} := by
       ext p
       simp only [mem_offDiag, mem_filter]
       tauto
-    rw [sum_boole, ← hoff, offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
+    rw [← hoff, offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
     ring
-  simp only [hcell]
+  simp_rw [show ∀ i,
+      (#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : ℚ) *
+        ((#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} : ℚ) -
+          1) = ∑ p ∈ S'.offDiag, if coll i p.1 ∧ coll i p.2 then (1 : ℚ) else 0 from hcell]
   rw [expect_sum_comm]
   have hpair : ∀ p ∈ S'.offDiag,
-      𝔼 i, (if feistelXor b m hbm qOf H i p.1 = feistelXor b m hbm qOf H i u ∧
-          feistelXor b m hbm qOf H i p.2 = feistelXor b m hbm qOf H i u then (1 : ℚ) else 0) ≤
-        (((2 ^ m : ℕ) : ℚ) ^ 2)⁻¹ := by
-    intro p hp
+      𝔼 i, (if coll i p.1 ∧ coll i p.2 then (1 : ℚ) else 0) ≤ ((2 ^ m : ℚ) ^ 2)⁻¹ := fun p hp => by
     rcases mem_offDiag.mp hp with ⟨hp1, hp2, hne12⟩
-    have hq1 : qOf p.1 ≠ qOf u := (mem_filter.mp hp1).2
-    have hq2 : qOf p.2 ≠ qOf u := (mem_filter.mp hp2).2
     by_cases hqq : qOf p.1 = qOf p.2
-    · have hzero (i : ι) :
-          (if feistelXor b m hbm qOf H i p.1 = feistelXor b m hbm qOf H i u ∧
-              feistelXor b m hbm qOf H i p.2 = feistelXor b m hbm qOf H i u then (1 : ℚ) else 0) =
-            0 := by
-        rw [ite_eq_right]
-        rintro ⟨h1, h2⟩
-        exact feistelXor_ne_of_qOf_eq_pt hbm qOf H i (hq p.1 (mem_insert_of_mem
-          (mem_filter.mp hp1).1) p.2 (mem_insert_of_mem (mem_filter.mp hp2).1) hqq) hne12 hqq
-          (h1.trans h2.symm)
+    · have hzero (i : ι) : (if coll i p.1 ∧ coll i p.2 then (1 : ℚ) else 0) = 0 :=
+        ite_eq_right fun ⟨h1, h2⟩ => feistelXor_ne_of_qOf_eq_pt hbm qOf H i
+          (hq p.1 (mem_insert_of_mem (mem_filter.mp hp1).1)
+            p.2 (mem_insert_of_mem (mem_filter.mp hp2).1) hqq) hne12 hqq (h1.trans h2.symm)
       simp only [hzero, expect_const_zero]
       positivity
-    · simp only [feistelXor_eq_iff hbm qOf H _ p.1 u, feistelXor_eq_iff hbm qOf H _ p.2 u]
-      exact (expect_boole_apply_eq_equiv_two (𝕜 := ℚ) hh hq1 hq2 hqq _ _).trans_le
-        (by rw [Fintype.card_fin])
-  calc ∑ p ∈ S'.offDiag,
-        𝔼 i, (if feistelXor b m hbm qOf H i p.1 = feistelXor b m hbm qOf H i u ∧
-            feistelXor b m hbm qOf H i p.2 = feistelXor b m hbm qOf H i u then (1 : ℚ) else 0)
-      ≤ ∑ _p ∈ S'.offDiag, (((2 ^ m : ℕ) : ℚ) ^ 2)⁻¹ := sum_le_sum hpair
-    _ = (#S'.offDiag : ℚ) * (((2 ^ m : ℕ) : ℚ) ^ 2)⁻¹ := by rw [sum_const, nsmul_eq_mul]
-    _ ≤ ((#S' : ℚ) ^ 2) * (((2 ^ m : ℕ) : ℚ) ^ 2)⁻¹ := by
+    · simp_rw [coll, feistelXor_eq_iff hbm qOf H _ p.1 u, feistelXor_eq_iff hbm qOf H _ p.2 u]
+      simpa only [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+        (expect_boole_apply_eq_equiv_two (𝕜 := ℚ) hh
+          (mem_filter.mp hp1).2 (mem_filter.mp hp2).2 hqq _ _).le
+  calc _ ≤ ∑ _p ∈ S'.offDiag, ((2 ^ m : ℚ) ^ 2)⁻¹ := sum_le_sum hpair
+    _ = (#S'.offDiag : ℚ) * ((2 ^ m : ℚ) ^ 2)⁻¹ := by rw [sum_const, nsmul_eq_mul]
+    _ ≤ ((#S' : ℚ) ^ 2) * ((2 ^ m : ℚ) ^ 2)⁻¹ := by
         gcongr
         rw [offDiag_card, sq]
         exact_mod_cast Nat.sub_le (#S' * #S') #S'
-    _ = ((#S' : ℚ) / (2 ^ m : ℚ)) ^ 2 := by
-        rw [Nat.cast_pow, Nat.cast_ofNat]
-        ring
+    _ = ((#S' : ℚ) / (2 ^ m : ℚ)) ^ 2 := by ring
 
 /-- Pointwise quadratic upper bound on truncated excess above `2 * D`: for any `N, D : ℕ` and
-`0 ≤ μ ≤ D` in `ℚ`, `((N - 2 * D : ℕ) : ℚ) * D ≤ ((N : ℚ) - μ) ^ 2`. -/
-theorem nat_sub_two_mul_le_sq {N D : ℕ} {μ : ℚ} (hμ0 : 0 ≤ μ) (hμD : μ ≤ D) :
+`μ ≤ D` in `ℚ`, `((N - 2 * D : ℕ) : ℚ) * D ≤ ((N : ℚ) - μ) ^ 2`. -/
+theorem nat_sub_two_mul_le_sq {N D : ℕ} {μ : ℚ} (hμD : μ ≤ D) :
     ((N - 2 * D : ℕ) : ℚ) * (D : ℚ) ≤ ((N : ℚ) - μ) ^ 2 := by
   by_cases hle : N ≤ 2 * D
   · rw [Nat.sub_eq_zero_of_le hle, Nat.cast_zero, zero_mul]
-    exact sq_nonneg _
-  · have hle' : 2 * D ≤ N := by omega
-    rw [Nat.cast_sub hle', Nat.cast_mul, Nat.cast_ofNat]
+    positivity
+  · rw [Nat.cast_sub (by omega), Nat.cast_mul, Nat.cast_ofNat]
     cast_nlinarith
 
 /-- **3-wise independent Feistel bucket overflow bound**: under a 3-wise independent hash
-`H : ι → Q → Fin (2 ^ m)`, for any `D ≥ 1` and `S : Finset (Fin U)` with
+`H : ι → Q → Fin (2 ^ m)`, for any `D : ℕ` and `S : Finset (Fin U)` with
 `#(S.erase u) ≤ D * 2 ^ m` such that `qOf` is quotient-injective on `insert u (S.erase u)`, the
 expected overflow above `2 * D` in `u`'s Feistel bucket is at most `1`. -/
 theorem expect_feistelXor_overflow_le_on {U b m D : ℕ}
-    (hbm : b ≤ m) (hD : 1 ≤ D) {qOf : Fin U → Q}
+    (hbm : b ≤ m) {qOf : Fin U → Q}
     {H : ι → Q → Fin (2 ^ m)} (hh : IsKWiseIndependentHash 3 H)
     (S : Finset (Fin U)) (u : Fin U) (hS : #(S.erase u) ≤ D * 2 ^ m)
     (hq : ∀ u₁ ∈ insert u (S.erase u), ∀ u₂ ∈ insert u (S.erase u),
@@ -624,31 +511,31 @@ theorem expect_feistelXor_overflow_le_on {U b m D : ℕ}
       (((#{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} -
           2 * D : ℕ) : ℚ)) ≤ 1 := by
   classical
+  rcases Nat.eq_zero_or_pos D with rfl | hD
+  · have hzero (i : ι) :
+        #{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u} = 0 :=
+      Nat.eq_zero_of_le_zero ((card_filter_le _ _).trans (by simpa using hS))
+    simp only [hzero, Nat.zero_sub, Nat.cast_zero, expect_const_zero, zero_le_one]
   have : Nonempty ι := hh.nonempty
-  let S' : Finset (Fin U) := {x ∈ S.erase u | qOf x ≠ qOf u}
   let N (i : ι) : ℕ :=
     #{x ∈ S.erase u | feistelXor b m hbm qOf H i x = feistelXor b m hbm qOf H i u}
-  let μ : ℚ := (#S' : ℚ) / (2 ^ m : ℚ)
-  have hμ0 : 0 ≤ μ := by positivity
-  have hμD : μ ≤ (D : ℚ) := by
-    dsimp only [μ]
-    rw [div_le_iff₀ (by positivity)]
+  let μ : ℚ := (#{x ∈ S.erase u | qOf x ≠ qOf u} : ℚ) / (2 ^ m : ℚ)
+  have hμD : μ ≤ (D : ℚ) := (div_le_iff₀ (by positivity)).mpr <| by
     exact_mod_cast (card_filter_le _ _).trans hS
-  have hhpw : IsPairwiseIndependentHash H := hh.isPairwiseIndependentHash (by decide)
   have hexp1 : 𝔼 i, (N i : ℚ) = μ :=
-    expect_card_feistelXor_eq_on (𝕜 := ℚ) hbm hhpw S u hq
+    expect_card_feistelXor_eq_on (𝕜 := ℚ) hbm (hh.isPairwiseIndependentHash (by decide)) S u hq
   have hexp2 : 𝔼 i, (N i : ℚ) * ((N i : ℚ) - 1) ≤ μ ^ 2 :=
     expect_feistelXor_mul_sub_one_le_on hbm hh S u hq
-  have hsq (i : ι) :
-      ((N i : ℚ) - μ) ^ 2 =
-        (N i : ℚ) * ((N i : ℚ) - 1) + (1 - 2 * μ) * (N i : ℚ) + μ ^ 2 := by ring
   have hvar : 𝔼 i, ((N i : ℚ) - μ) ^ 2 ≤ (D : ℚ) := by
-    simp only [hsq]
+    have hsq (i : ι) :
+        ((N i : ℚ) - μ) ^ 2 = (N i : ℚ) * ((N i : ℚ) - 1) + (1 - 2 * μ) * (N i : ℚ) + μ ^ 2 := by
+      ring
+    simp_rw [hsq]
     rw [expect_add_distrib, expect_add_distrib, ← mul_expect, Fintype.expect_const, hexp1]
     linarith
-  have hpt : 𝔼 i, ((N i - 2 * D : ℕ) : ℚ) * (D : ℚ) ≤ (D : ℚ) :=
-    (expect_le_expect fun i _ => nat_sub_two_mul_le_sq hμ0 hμD).trans hvar
-  rw [← expect_mul] at hpt
+  have hpt : (𝔼 i, ((N i - 2 * D : ℕ) : ℚ)) * (D : ℚ) ≤ (D : ℚ) := by
+    rw [expect_mul]
+    exact (expect_le_expect fun i _ => nat_sub_two_mul_le_sq hμD).trans hvar
   cast_nlinarith
 
 end ProbabilityBounds

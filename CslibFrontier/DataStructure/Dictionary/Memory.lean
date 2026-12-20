@@ -109,10 +109,8 @@ theorem mem_footprint (hT : Valid T w U V) (u : Fin U) : T.base + u ∈ T.footpr
   Block.mem_footprint.mpr (Block.owns_add (by rw [hT.length_eq]; exact u.isLt))
 
 /-- An owned cell of an allocated field is allocated. -/
-theorem lt_of_owns {s : Memory.State} (hs : Inv T s) {a : ℕ} (ha : T.Owns a) : a < s.frontier := by
-  unfold Block.Owns at ha
-  unfold Inv Block.Allocated at hs
-  omega
+theorem lt_of_owns {s : Memory.State} (hs : Inv T s) {a : ℕ} (ha : T.Owns a) : a < s.frontier :=
+  ha.2.trans_le hs
 
 variable (T) in
 /-- What a run of the operation `o` from `s` establishes: the specified step, the invariant, and
@@ -123,21 +121,16 @@ def Post (s : Memory.State) (o : Dictionary.Op U) (r : o.Result) (s' : Memory.St
 
 /-- **Each operation realizes the specified step** with one memory operation. -/
 theorem ops_triple (hT : Valid T w U V) {s : Memory.State} (hs : Inv T s) (o : Dictionary.Op U)
-    (hv : (Dictionary.spec U V n_max).valid (abs T s) o) : Triple w s (ops T o) 1 (Post T s o) := by
-  cases o with
-  | query u =>
-    exact Triple.read_bind (cell_lt hT hs u)
-      (Triple.pure ⟨rfl, hs, rfl, fun _ _ => rfl⟩)
-  | insert u v =>
-    refine Triple.write_bind (cell_lt hT hs u) (hT.value_fits.of_le hv.2) <|
-      Triple.pure ⟨?_, hs, rfl, fun a ha => Function.update_of_ne
-        (fun h => ha (by rw [h]; exact mem_footprint hT u)) _ _⟩
-    refine Prod.ext (funext fun u' => ?_) rfl
-    by_cases hu : u' = u
-    · subst hu
-      simp [abs]
-    · have : (T.base + u' : ℕ) ≠ T.base + u := by grind
-      simp [abs, hu, Function.update_of_ne this]
+    (hv : (Dictionary.spec U V n_max).valid (abs T s) o) : Triple w s (ops T o) 1 (Post T s o) :=
+  match o with
+  | .query u =>
+    Triple.read_bind (cell_lt hT hs u) (Triple.pure ⟨rfl, hs, rfl, fun _ _ => rfl⟩)
+  | .insert u v =>
+    Triple.write_bind (cell_lt hT hs u) (hT.value_fits.of_le hv.2) <|
+      Triple.pure ⟨Prod.ext (funext fun u' => by
+          by_cases hu : u' = u <;> simp [abs, hu, Fin.val_inj]) rfl,
+        hs, rfl, fun a ha =>
+          Function.update_of_ne (fun (h : a = T.base + u) => ha (h.symm ▸ mem_footprint hT u)) _ _⟩
 
 /-- The run of an operation, by `ops_triple`. -/
 theorem ops_run (hT : Valid T w U V) {s : Memory.State} (hs : Inv T s) (o : Dictionary.Op U)
@@ -179,17 +172,14 @@ def framed (hT : Valid T w U V) : Memory.Framed (Dictionary.spec U V n_max) w :=
 /-- **Every operation costs one memory unit.** -/
 theorem amortized (hT : Valid T w U V) :
     (framed (n_max := n_max) hT).Amortized charge (fun _ _ => 1) fun _ => 0 :=
-  Refinement.Amortized.ofFn fun {_} o hs hv => by
-    obtain ⟨-, hc, -⟩ := ops_run (w := w) hT hs o hv
-    exact Nat.add_le_add_right hc 0
+  Refinement.Amortized.ofFn fun {_} o hs hv =>
+    Nat.add_le_add_right (ops_run (w := w) hT hs o hv).2.1 0
 
 /-- A field allocated without clearing in memory that is zero above the frontier is an empty
 table. -/
 theorem inv_alloc {s : Memory.State} (hz : ZeroAbove s) :
     Inv ⟨s.frontier, U⟩ ⟨s.mem, s.frontier + U⟩ ∧
-      abs ⟨s.frontier, U⟩ ⟨s.mem, s.frontier + U⟩ = Dictionary.empty U := by
-  refine ⟨le_rfl, funext fun u => ?_⟩
-  change decode (s.mem (s.frontier + u)) = none
-  rw [hz _ (Nat.le_add_right _ _), decode_zero]
+      abs ⟨s.frontier, U⟩ ⟨s.mem, s.frontier + U⟩ = Dictionary.empty U :=
+  ⟨le_rfl, funext fun u => congrArg decode (hz (s.frontier + u) (Nat.le_add_right _ _))⟩
 
 end Cslib.DataStructure.Dictionary.Memory

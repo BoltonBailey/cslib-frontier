@@ -12,12 +12,9 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Analysis.Complex.ExponentialBounds
+public import CslibFrontier.Tactic.WramOmega.Init
 
 /-!
 # Pătrașcu Power-of-Two Spillover Representation
@@ -83,14 +80,8 @@ def spillUniv (X r_sp : ℕ) : ℕ :=
   (X + 2 ^ memBits X r_sp - 1) / 2 ^ memBits X r_sp
 
 @[simp]
-theorem memBits_of_le {X r_sp : ℕ} (h : X ≤ r_sp) : memBits X r_sp = 0 := by
-  dsimp only [memBits]
-  rcases Nat.eq_zero_or_pos r_sp with rfl | hr
-  · simp [Nat.le_zero.mp h]
-  · have hdiv : X / r_sp ≤ 1 := Nat.div_le_of_le_mul (by omega)
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hdiv with h0 | h1
-    · simp [h0]
-    · simp [h1]
+theorem memBits_of_le {X r_sp : ℕ} (h : X ≤ r_sp) : memBits X r_sp = 0 :=
+  Nat.log_of_lt <| (Nat.div_le_of_le_mul (by omega : X ≤ r_sp * 1)).trans_lt Nat.one_lt_two
 
 /-- `memBits X r_sp` equals `Nat.log 2 (X / r_sp)` definitionally. -/
 theorem memBits_eq_log_div (X r_sp : ℕ) : memBits X r_sp = Nat.log 2 (X / r_sp) :=
@@ -103,31 +94,24 @@ theorem spillUniv_of_le {X r_sp : ℕ} (h : X ≤ r_sp) : spillUniv X r_sp = X :
 /-- `K * 2 ^ M` covers `X`. -/
 theorem le_spillUniv_mul_two_pow (X r_sp : ℕ) :
     X ≤ spillUniv X r_sp * 2 ^ memBits X r_sp := by
-  have hP : 0 < 2 ^ memBits X r_sp := Nat.two_pow_pos _
-  have hmod := Nat.div_add_mod (X + 2 ^ memBits X r_sp - 1) (2 ^ memBits X r_sp)
-  have hlt : (X + 2 ^ memBits X r_sp - 1) % 2 ^ memBits X r_sp < 2 ^ memBits X r_sp :=
-    Nat.mod_lt _ hP
-  dsimp only [spillUniv]
-  rw [Nat.mul_comm]
-  omega
+  have := Nat.lt_div_mul_add (a := X + 2 ^ memBits X r_sp - 1) (Nat.two_pow_pos (memBits X r_sp))
+  have := Nat.two_pow_pos (memBits X r_sp)
+  wram_omega
 
 /-- `K * 2 ^ M` overshoots `X` by strictly less than `2 ^ M`. -/
 theorem spillUniv_mul_two_pow_lt (X r_sp : ℕ) :
     spillUniv X r_sp * 2 ^ memBits X r_sp < X + 2 ^ memBits X r_sp := by
-  have hP : 0 < 2 ^ memBits X r_sp := Nat.two_pow_pos _
-  have hle := Nat.div_mul_le_self (X + 2 ^ memBits X r_sp - 1) (2 ^ memBits X r_sp)
+  have := Nat.div_mul_le_self (X + 2 ^ memBits X r_sp - 1) (2 ^ memBits X r_sp)
+  have := Nat.two_pow_pos (memBits X r_sp)
   wram_omega
 
 theorem spillUniv_pos {X : ℕ} (hX : 1 ≤ X) (r_sp : ℕ) : 0 < spillUniv X r_sp :=
-  Nat.pos_of_ne_zero fun h0 => by
-    have hle := le_spillUniv_mul_two_pow X r_sp
-    rw [h0, zero_mul] at hle; omega
+  Nat.pos_of_mul_pos_right (hX.trans (le_spillUniv_mul_two_pow X r_sp))
 
 theorem encode_div_lt {X : ℕ} (r_sp : ℕ) (x : Fin X) :
     x.val / 2 ^ memBits X r_sp < spillUniv X r_sp :=
-  Nat.div_lt_of_lt_mul <| by
-    rw [Nat.mul_comm]
-    exact x.isLt.trans_le (le_spillUniv_mul_two_pow _ _)
+  Nat.div_lt_of_lt_mul <|
+    (x.isLt.trans_le (le_spillUniv_mul_two_pow _ _)).trans_eq (Nat.mul_comm _ _)
 
 /-- Encode `x : Fin X` into spillover index `k = x / 2 ^ M` and memory word `m = x % 2 ^ M`. -/
 @[expose]
@@ -150,21 +134,14 @@ def decode? {X : ℕ} (r_sp : ℕ)
 @[simp]
 theorem decodeVal_encode {X : ℕ} (r_sp : ℕ) (x : Fin X) :
     decodeVal (encode r_sp x) = x.val := by
-  dsimp only [encode, decodeVal]
-  rw [Nat.mul_comm, Nat.div_add_mod]
+  rw [encode, decodeVal, Nat.mul_comm, Nat.div_add_mod]
 
 theorem decodeVal_injective (X r_sp : ℕ) :
     Function.Injective (decodeVal (X := X) (r_sp := r_sp)) := by
   rintro ⟨k₁, m₁⟩ ⟨k₂, m₂⟩ h
   dsimp only [decodeVal] at h
-  have hdiv (k : Fin (spillUniv X r_sp)) (m : Fin (2 ^ memBits X r_sp)) :
-      (k.val * 2 ^ memBits X r_sp + m.val) / 2 ^ memBits X r_sp = k.val := by
-    rw [Nat.mul_comm, Nat.mul_add_div (Nat.two_pow_pos _),
-      Nat.div_eq_zero_iff.mpr (.inr m.isLt), add_zero]
-  have hk : k₁.val = k₂.val := by rw [← hdiv k₁ m₁, ← hdiv k₂ m₂, h]
-  refine Prod.ext (Fin.ext hk) (Fin.ext ?_)
-  rw [hk] at h
-  exact Nat.add_left_cancel h
+  have hk : k₁.val = k₂.val := by nlinarith [m₁.isLt, m₂.isLt]
+  exact Prod.ext (Fin.ext hk) (Fin.ext (Nat.add_left_cancel (hk ▸ h)))
 
 @[simp]
 theorem encode_decodeVal {X r_sp : ℕ}
@@ -185,10 +162,9 @@ theorem decode?_eq_some_iff {X : ℕ} (r_sp : ℕ)
     (km : Fin (spillUniv X r_sp) × Fin (2 ^ memBits X r_sp)) (x : Fin X) :
     decode? r_sp km = some x ↔ encode r_sp x = km := by
   refine ⟨fun h => ?_, fun h => h ▸ decode?_encode r_sp x⟩
-  dsimp only [decode?] at h
-  split_ifs at h with hlt
-  injection h with hx
-  exact hx ▸ encode_decodeVal km hlt
+  simp only [decode?, dite_eq_iff, Option.some.injEq, reduceCtorEq, exists_false, or_false] at h
+  obtain ⟨hlt, rfl⟩ := h
+  exact encode_decodeVal km hlt
 
 /-- Exact bijection between `Fin X` and valid spillover pairs `{km // decodeVal km < X}`. -/
 def equiv (X r_sp : ℕ) :
@@ -215,10 +191,8 @@ private theorem mul_two_pow_memBits_le {X r_sp : ℕ} (hr : r_sp ≤ X) :
     r_sp * 2 ^ memBits X r_sp ≤ X := by
   rcases Nat.eq_zero_or_pos r_sp with rfl | hr0
   · simp
-  · rw [memBits_eq_log_div]
-    have hpos : X / r_sp ≠ 0 := Nat.ne_of_gt (Nat.div_pos hr hr0)
-    exact (Nat.mul_comm _ _).trans_le
-      ((Nat.mul_le_mul_right r_sp (Nat.pow_log_le_self 2 hpos)).trans (Nat.div_mul_le_self X r_sp))
+  · exact (Nat.mul_le_mul_left r_sp (Nat.pow_log_le_self 2 (Nat.div_pos hr hr0).ne')).trans
+      (Nat.mul_div_le X r_sp)
 
 /-- When `r_sp ≤ X`, `r_sp ≤ spillUniv X r_sp`. -/
 theorem le_spillUniv_of_le {X r_sp : ℕ} (hrX : r_sp ≤ X) :
@@ -235,34 +209,33 @@ theorem lt_spillUniv_of_mul_two_pow_lt {X r_sp : ℕ} (h : r_sp * 2 ^ memBits X 
 /-- Upper bound `K ≤ 2 * r_sp` in Lemma 3.8. -/
 theorem spillUniv_le_two_mul {X r_sp : ℕ} (hr : 1 ≤ r_sp) :
     spillUniv X r_sp ≤ 2 * r_sp := by
-  by_cases hXr : X ≤ r_sp
-  · rw [spillUniv_of_le hXr]; omega
-  · have hlog : X / r_sp < 2 * 2 ^ memBits X r_sp := by
-      simpa only [memBits_eq_log_div, Nat.pow_succ'] using
-        Nat.lt_pow_succ_log_self Nat.one_lt_two (X / r_sp)
-    have hXlt : X < 2 * r_sp * 2 ^ memBits X r_sp := by
-      nlinarith [Nat.div_add_mod X r_sp, Nat.mod_lt X hr]
-    have hP : 0 < 2 ^ memBits X r_sp := Nat.two_pow_pos _
-    refine Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul ?_)
-    rw [Nat.succ_eq_add_one, Nat.mul_add, Nat.mul_one, Nat.mul_comm (2 ^ memBits X r_sp)]
+  have hlog : X / r_sp < 2 * 2 ^ memBits X r_sp := by
+    simpa only [memBits_eq_log_div, Nat.pow_succ'] using
+      Nat.lt_pow_succ_log_self Nat.one_lt_two (X / r_sp)
+  have hXlt : X < 2 * r_sp * 2 ^ memBits X r_sp := by
+    nlinarith [Nat.div_add_mod X r_sp, Nat.mod_lt X hr]
+  exact Nat.le_of_lt_succ <| Nat.div_lt_of_lt_mul <| by
+    have := Nat.two_pow_pos (memBits X r_sp)
+    rw [Nat.succ_eq_add_one, Nat.mul_add, Nat.mul_one, Nat.mul_comm (2 ^ _)]
     omega
 
 /-- Exact multiplicative `ℕ` redundancy bound: `r_sp * (K * 2 ^ M) ≤ (r_sp + 1) * X`. -/
-theorem mul_spillUniv_mul_two_pow_le {X r_sp : ℕ} (hr : 1 ≤ r_sp) :
+theorem mul_spillUniv_mul_two_pow_le (X r_sp : ℕ) :
     r_sp * (spillUniv X r_sp * 2 ^ memBits X r_sp) ≤ (r_sp + 1) * X := by
   by_cases hXr : X ≤ r_sp
-  · rw [spillUniv_of_le hXr, memBits_of_le hXr]; nlinarith
+  · rw [spillUniv_of_le hXr, memBits_of_le hXr]
+    nlinarith
   · nlinarith [mul_two_pow_memBits_le (Nat.le_of_not_ge hXr), spillUniv_mul_two_pow_lt X r_sp]
 
 /-- Rational ratio form of Lemma 3.8: `(K * 2 ^ M) / X ≤ 1 + 1 / r_sp`. -/
 theorem spillUniv_mul_two_pow_div_le_rat {X r_sp : ℕ} (hX : 1 ≤ X) (hr : 1 ≤ r_sp) :
     ((spillUniv X r_sp * 2 ^ memBits X r_sp : ℕ) : ℚ) / X ≤ 1 + 1 / r_sp := by
+  have hnat : (r_sp : ℚ) * (spillUniv X r_sp * 2 ^ memBits X r_sp : ℕ) ≤ ((r_sp : ℚ) + 1) * X := by
+    exact_mod_cast mul_spillUniv_mul_two_pow_le X r_sp
   have hX0 : (0 : ℚ) < X := by positivity
   have hr0 : (0 : ℚ) < r_sp := by positivity
   rw [div_le_iff₀ hX0]
-  nlinarith [show (r_sp : ℚ) * (spillUniv X r_sp * 2 ^ memBits X r_sp : ℕ) ≤
-      ((r_sp : ℚ) + 1) * X by exact_mod_cast mul_spillUniv_mul_two_pow_le (X := X) hr,
-    show (1 + 1 / (r_sp : ℚ)) * X * r_sp = ((r_sp : ℚ) + 1) * X by field_simp]
+  nlinarith [show (1 + 1 / (r_sp : ℚ)) * X * r_sp = ((r_sp : ℚ) + 1) * X by field_simp]
 
 /-- When `X ≤ r_sp`, the spillover representation incurs zero bit redundancy (`Footnote 4`). -/
 theorem memBits_add_logb_spillUniv_eq_of_le {X r_sp : ℕ} (hXr : X ≤ r_sp) :
@@ -275,42 +248,36 @@ theorem memBits_add_logb_spillUniv_le {X r_sp : ℕ} (hX : 1 ≤ X) (hr : 1 ≤ 
     (memBits X r_sp : ℝ) + Real.logb 2 (spillUniv X r_sp) ≤ Real.logb 2 X + 2 / (r_sp : ℝ) := by
   have hKpos : (0 : ℝ) < spillUniv X r_sp := by exact_mod_cast spillUniv_pos hX r_sp
   have hXpos : (0 : ℝ) < X := by positivity
-  have hrpos : (0 : ℝ) < r_sp := by positivity
   have hprod_le : (spillUniv X r_sp : ℝ) * (2 : ℝ) ^ memBits X r_sp ≤
       X * (1 + 1 / (r_sp : ℝ)) := by
-    nlinarith [show (r_sp : ℝ) * ((spillUniv X r_sp : ℝ) * (2 : ℝ) ^ memBits X r_sp) ≤
-        ((r_sp : ℝ) + 1) * X by exact_mod_cast mul_spillUniv_mul_two_pow_le (X := X) hr,
-      show X * (1 + 1 / (r_sp : ℝ)) * r_sp = ((r_sp : ℝ) + 1) * X by field_simp]
-  have hlog1 : Real.log (1 + 1 / (r_sp : ℝ)) ≤ 1 / (r_sp : ℝ) := by
-    linarith [Real.log_le_sub_one_of_pos (by positivity : (0 : ℝ) < 1 + 1 / (r_sp : ℝ))]
+    have hq := (Rat.cast_le (K := ℝ)).mpr (spillUniv_mul_two_pow_div_le_rat hX hr)
+    push_cast at hq
+    rwa [div_le_iff₀ hXpos, mul_comm (1 + _)] at hq
   have hlog2 : Real.log (1 + 1 / (r_sp : ℝ)) ≤ 2 / (r_sp : ℝ) * Real.log 2 := by
-    have h12 : (1 : ℝ) ≤ 2 * Real.log 2 := by linarith [Real.log_two_gt_d9]
-    have hm := mul_le_mul_of_nonneg_right h12 (div_nonneg zero_le_one hrpos.le)
-    linarith [hlog1, show 2 * Real.log 2 * (1 / (r_sp : ℝ)) = 2 / (r_sp : ℝ) * Real.log 2 by ring]
+    refine (Real.log_le_sub_one_of_pos (by positivity)).trans ?_
+    rw [add_sub_cancel_left, div_mul_eq_mul_div]
+    gcongr
+    linarith [Real.log_two_gt_d9]
   have h2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hkey : (memBits X r_sp : ℝ) * Real.log 2 + Real.log (spillUniv X r_sp) ≤
-      Real.log X + 2 / (r_sp : ℝ) * Real.log 2 := by real_log [hprod_le]
-  rw [Real.logb, Real.logb]
-  refine le_of_mul_le_mul_right ?_ h2
-  rw [add_mul, add_mul, div_mul_cancel₀ _ h2.ne', div_mul_cancel₀ _ h2.ne']
-  exact hkey
+  rw [Real.logb, Real.logb, ← mul_le_mul_iff_left₀ h2, add_mul, add_mul,
+    div_mul_cancel₀ _ h2.ne', div_mul_cancel₀ _ h2.ne']
+  real_log [hprod_le]
 
 /-- Batch `ℕ` bound across `n` payloads at spillover parameter `r_sp = n`:
 `(K * 2 ^ M) ^ n ≤ 3 * X ^ n` (since `(1 + 1 / n) ^ n ≤ e < 3`). -/
 theorem pow_spillUniv_mul_two_pow_le_three_mul {X n : ℕ} (hn : 1 ≤ n) :
     (spillUniv X n * 2 ^ memBits X n) ^ n ≤ 3 * X ^ n := by
-  have hnR : (0 : ℝ) < n := by positivity
-  have h1n : (1 + 1 / (n : ℝ)) ^ n ≤ 3 :=
-    (Real.one_add_div_pow_le_exp (by linarith)).trans Real.exp_one_lt_three.le
   have hpow_nat : (n + 1) ^ n ≤ 3 * n ^ n := by
-    have heq : ((n : ℝ) + 1) ^ n = (1 + 1 / (n : ℝ)) ^ n * (n : ℝ) ^ n := by
-      rw [← mul_pow]
-      exact congrArg (· ^ n) (by field_simp)
-    exact_mod_cast heq.trans_le (mul_le_mul_of_nonneg_right h1n (by positivity))
+    have h1n : (1 + 1 / (n : ℝ)) ^ n ≤ 3 :=
+      (Real.one_add_div_pow_le_exp (by linarith [Nat.cast_nonneg (α := ℝ) n])).trans
+        Real.exp_one_lt_three.le
+    have hmul := mul_le_mul_of_nonneg_right h1n (by positivity : (0 : ℝ) ≤ (n : ℝ) ^ n)
+    rw [← mul_pow, show (1 + 1 / (n : ℝ)) * n = n + 1 by field_simp] at hmul
+    exact_mod_cast hmul
   refine Nat.le_of_mul_le_mul_left ?_ (Nat.pow_pos (n := n) hn)
   calc n ^ n * (spillUniv X n * 2 ^ memBits X n) ^ n
       = (n * (spillUniv X n * 2 ^ memBits X n)) ^ n := (Nat.mul_pow _ _ _).symm
-    _ ≤ ((n + 1) * X) ^ n := Nat.pow_le_pow_left (mul_spillUniv_mul_two_pow_le hn) n
+    _ ≤ ((n + 1) * X) ^ n := Nat.pow_le_pow_left (mul_spillUniv_mul_two_pow_le X n) n
     _ = (n + 1) ^ n * X ^ n := Nat.mul_pow _ _ _
     _ ≤ 3 * n ^ n * X ^ n := Nat.mul_le_mul_right _ hpow_nat
     _ = n ^ n * (3 * X ^ n) := by ring
@@ -320,18 +287,15 @@ spillovers of universe `K = spillUniv X n` and `n * M` memory bits adds at most 
 exact information-theoretic ceiling `⌈log₂ (A * X ^ n)⌉`. -/
 theorem clog_mul_spillUniv_pow_add_le {A X n : ℕ} (hA : 1 ≤ A) (hX : 1 ≤ X) (hn : 1 ≤ n) :
     Nat.clog 2 (A * spillUniv X n ^ n) + n * memBits X n ≤ Nat.clog 2 (A * X ^ n) + 2 := by
-  have hAK : A * spillUniv X n ^ n ≠ 0 :=
-    (Nat.mul_pos hA (Nat.pow_pos (spillUniv_pos hX n))).ne'
-  have hAX : A * X ^ n ≠ 0 := (Nat.mul_pos hA (Nat.pow_pos hX)).ne'
-  rw [← Nat.clog_mul_base_pow Nat.one_lt_two hAK (n * memBits X n),
-    ← Nat.clog_mul_base_pow Nat.one_lt_two hAX 2]
+  have hK := spillUniv_pos hX n
+  rw [← Nat.clog_mul_base_pow Nat.one_lt_two (by positivity) (n * memBits X n),
+    ← Nat.clog_mul_base_pow Nat.one_lt_two (by positivity) 2]
   refine Nat.clog_mono_right 2 ?_
   calc A * spillUniv X n ^ n * 2 ^ (n * memBits X n)
       = A * (spillUniv X n * 2 ^ memBits X n) ^ n := by
         rw [Nat.pow_mul', Nat.mul_assoc, ← Nat.mul_pow]
     _ ≤ A * (3 * X ^ n) := Nat.mul_le_mul_left A (pow_spillUniv_mul_two_pow_le_three_mul hn)
-    _ ≤ A * X ^ n * 2 ^ 2 := by
-      ring_nf
-      omega
+    _ ≤ A * X ^ n * 2 ^ 2 :=
+        (by ring : A * (3 * X ^ n) = A * X ^ n * 3).trans_le (Nat.mul_le_mul_left _ (by decide))
 
 end Cslib.DataStructure.Dictionary.Spillover

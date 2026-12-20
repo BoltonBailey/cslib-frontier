@@ -10,15 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
-public import CslibFrontier.Foundations.Data.BitString.Prefix
 public import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Restriction
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Data.Rat.Cast.Lemmas
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
 
@@ -274,16 +267,15 @@ theorem effBucketCap_pos (n : ℕ) : 0 < effBucketCap n :=
 `effBucketCap n`). -/
 theorem lt_effBucketCap_of_bucketBits_eq_zero {n : ℕ} (hb : bucketBits n = 0) :
     n < effBucketCap n := by
-  have h2 := le_two_mul_numMicro_mul_numBuckets n
+  have := le_two_mul_numMicro_mul_numBuckets n
   have := numMicroPerBucket_pos n
-  simp only [numBuckets, hb, pow_zero, mul_one] at h2
-  dsimp only [effBucketCap]; omega
+  grind [numBuckets, effBucketCap]
 
 /-- When `0 < bucketBits n`, `microBits n = 3 * Dynamic.logLogFactor n` and
 `effBucketCap n = 4 * (slabScale n) ^ 3`. -/
 theorem effBucketCap_eq_four_mul_slabScale_cubed_of_pos {n : ℕ} (hb : 0 < bucketBits n) :
     effBucketCap n = 4 * (slabScale n) ^ 3 := by
-  have hle : 3 * Dynamic.logLogFactor n ≤ Nat.log 2 n := by grind [bucketBits]
+  have hle : 3 * Dynamic.logLogFactor n ≤ Nat.log 2 n := by wram_omega
   rw [effBucketCap, numMicroPerBucket, slabScale, microBits, min_eq_right hle, Nat.mul_comm 3,
     pow_mul]
 
@@ -309,10 +301,8 @@ theorem effBucketPosBits_le (n : ℕ) :
 `numBuckets n * effBucketCap n = 4 * totalMicroBuckets n ≤ 4 * max n 1`. -/
 theorem numBuckets_mul_effBucketCap_le (n : ℕ) :
     numBuckets n * effBucketCap n ≤ 4 * max n 1 := by
-  calc numBuckets n * effBucketCap n
-      = 4 * (numBuckets n * numMicroPerBucket n) := by dsimp only [effBucketCap]; ring
-    _ = 4 * totalMicroBuckets n := by rw [← totalMicroBuckets_eq_mul]
-    _ ≤ 4 * max n 1 := Nat.mul_le_mul_left 4 (totalMicroBuckets_le n)
+  rw [effBucketCap, ← mul_left_comm, ← totalMicroBuckets_eq_mul]
+  exact Nat.mul_le_mul_left 4 (totalMicroBuckets_le n)
 
 /-- When `1 ≤ n`, `numBuckets n * effBucketCap n ≤ 4 * n`. -/
 theorem numBuckets_mul_effBucketCap_le_four_mul {n : ℕ} (hn : 1 ≤ n) :
@@ -373,14 +363,14 @@ theorem globalPtrBits_le_two_mul_slabScale {n : ℕ} (hb : 0 < bucketBits n) :
   have hscale := two_le_slabScale n
   have hn8 : 8 ≤ n := (Nat.pow_le_pow_left hscale 3).trans
     ((Nat.le_mul_of_pos_left _ (numBuckets_pos n)).trans (numBuckets_mul_slabScale_cubed_le hb))
-  have hclog1 : Nat.clog 2 (n + 1) ≤ Nat.clog 2 (max n 4) + 1 := by
-    calc Nat.clog 2 (n + 1)
-        ≤ Nat.clog 2 (2 * max n 4) := Nat.clog_mono_right 2 (by omega)
-      _ = Nat.clog 2 (max n 4) + 1 := by
-        rw [Nat.clog_of_two_le (by decide) (by omega)]
-        congr 2
-        omega
-  have hclog2 : Nat.clog 2 (max n 4) ≤ slabScale n := Nat.le_pow_clog (by decide) _
+  have hmax : max n 4 = n := max_eq_left (by omega)
+  have h1 : n + 1 ≤ 2 ^ (Nat.clog 2 n + 1) := by
+    rw [Nat.pow_succ']
+    have := Nat.le_pow_clog (by decide : 1 < 2) n
+    omega
+  have h2 : Nat.clog 2 (n + 1) ≤ Nat.clog 2 n + 1 := Nat.clog_le_of_le_pow h1
+  have h3 : Nat.clog 2 (max n 4) ≤ slabScale n := Nat.le_pow_clog Nat.one_lt_two _
+  rw [hmax] at h3
   wram_omega
 
 /-- For every `n : ℕ`, `maxTailItems n ≤ n`. -/
@@ -389,12 +379,11 @@ theorem maxTailItems_le (n : ℕ) : maxTailItems n ≤ n := by
   split_ifs with hb
   · simp
   · have hb_pos := Nat.pos_of_ne_zero hb
-    have hscale := two_le_slabScale n
-    calc numBuckets n * (2 * slabSize n)
-        = numBuckets n * (slabScale n) ^ 2 * 2 := by rw [(slabSize_eq_sq_of_pos hb_pos).1]; ring
-      _ ≤ numBuckets n * (slabScale n) ^ 2 * slabScale n := by gcongr
-      _ = numBuckets n * (slabScale n) ^ 3 := by ring
-      _ ≤ n := numBuckets_mul_slabScale_cubed_le hb_pos
+    have := two_le_slabScale n
+    rw [(slabSize_eq_sq_of_pos hb_pos).1]
+    calc numBuckets n * (2 * (slabScale n) ^ 2)
+        ≤ numBuckets n * (slabScale n * (slabScale n) ^ 2) := by gcongr
+      _ ≤ n := by simpa only [← pow_succ'] using numBuckets_mul_slabScale_cubed_le hb_pos
 
 /-- For every `n : ℕ`, `maxFullSlabs n ≤ n`. -/
 theorem maxFullSlabs_le (n : ℕ) : maxFullSlabs n ≤ n := by
@@ -407,11 +396,10 @@ theorem maxTailItems_mul_globalPtrBits_le (n : ℕ) :
   split_ifs with hb
   · simp
   · have hb_pos := Nat.pos_of_ne_zero hb
-    have hptr := globalPtrBits_le_two_mul_slabScale hb_pos
-    calc numBuckets n * (2 * slabSize n) * globalPtrBits n
-        ≤ numBuckets n * (2 * (slabScale n) ^ 2) * (2 * slabScale n) := by
-          rw [(slabSize_eq_sq_of_pos hb_pos).1]
-          gcongr
+    have := globalPtrBits_le_two_mul_slabScale hb_pos
+    rw [(slabSize_eq_sq_of_pos hb_pos).1]
+    calc numBuckets n * (2 * (slabScale n) ^ 2) * globalPtrBits n
+        ≤ numBuckets n * (2 * (slabScale n) ^ 2) * (2 * slabScale n) := by gcongr
       _ = 4 * (numBuckets n * (slabScale n) ^ 3) := by ring
       _ ≤ 4 * n := Nat.mul_le_mul_left 4 (numBuckets_mul_slabScale_cubed_le hb_pos)
 
@@ -422,12 +410,11 @@ theorem slabDir_bits_le (n : ℕ) :
   split_ifs with hb
   · simp
   · have hb_pos := Nat.pos_of_ne_zero hb
-    have hscale := two_le_slabScale n
-    have hptr := globalPtrBits_le_two_mul_slabScale hb_pos
+    have := two_le_slabScale n
+    have := globalPtrBits_le_two_mul_slabScale hb_pos
     calc numBuckets n * (4 * slabScale n) * globalPtrBits n
         ≤ numBuckets n * (4 * slabScale n) * (2 * slabScale n) := by gcongr
-      _ = 4 * (numBuckets n * (slabScale n) ^ 2 * 2) := by ring
-      _ ≤ 4 * (numBuckets n * (slabScale n) ^ 2 * slabScale n) := by gcongr
+      _ ≤ numBuckets n * (4 * slabScale n) * (slabScale n * slabScale n) := by gcongr
       _ = 4 * (numBuckets n * (slabScale n) ^ 3) := by ring
       _ ≤ 4 * n := Nat.mul_le_mul_left 4 (numBuckets_mul_slabScale_cubed_le hb_pos)
 
@@ -438,27 +425,25 @@ theorem maxFullSlabs_mul_globalPtrBits_le (n : ℕ) :
   split_ifs with hb
   · simp
   · have hb_pos := Nat.pos_of_ne_zero hb
-    have hptr := globalPtrBits_le_two_mul_slabScale hb_pos
-    have h2L_le_sq : 2 * slabScale n ≤ slabSize n := by
-      rw [(slabSize_eq_sq_of_pos hb_pos).1, sq]
-      exact Nat.mul_le_mul_right _ (two_le_slabScale n)
+    have := globalPtrBits_le_two_mul_slabScale hb_pos
+    have := two_le_slabScale n
     calc n / slabSize n * globalPtrBits n
         ≤ n / slabSize n * (2 * slabScale n) := by gcongr
-      _ ≤ n / slabSize n * slabSize n := by gcongr
-      _ ≤ n := Nat.div_mul_le_self n (slabSize n)
+      _ ≤ n / slabSize n * (slabScale n * slabScale n) := by gcongr
+      _ ≤ n := by
+        simpa only [← sq, ← (slabSize_eq_sq_of_pos hb_pos).1] using
+          Nat.div_mul_le_self n (slabSize n)
 
 /-- For every `n : ℕ`, when `0 < bucketBits n`, `2 * (numBuckets n * globalPtrBits n) ≤ n`. -/
 theorem two_mul_numBuckets_mul_globalPtrBits_le_of_pos {n : ℕ} (hb : 0 < bucketBits n) :
     2 * (numBuckets n * globalPtrBits n) ≤ n := by
-  have hptr := globalPtrBits_le_two_mul_slabScale hb
-  have h4L_le_cube : 4 * slabScale n ≤ (slabScale n) ^ 3 :=
-    (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (two_le_slabScale n) 2)).trans_eq
-      (pow_succ _ 2).symm
+  have := globalPtrBits_le_two_mul_slabScale hb
+  have := two_le_slabScale n
   calc 2 * (numBuckets n * globalPtrBits n)
       ≤ 2 * (numBuckets n * (2 * slabScale n)) := by gcongr
-    _ = numBuckets n * (4 * slabScale n) := by ring
-    _ ≤ numBuckets n * (slabScale n) ^ 3 := by gcongr
-    _ ≤ n := numBuckets_mul_slabScale_cubed_le hb
+    _ = numBuckets n * (2 ^ 2 * slabScale n) := by ring
+    _ ≤ numBuckets n * ((slabScale n) ^ 2 * slabScale n) := by gcongr
+    _ ≤ n := by simpa only [← pow_succ] using numBuckets_mul_slabScale_cubed_le hb
 
 /-- For every `n : ℕ`, when `0 < bucketBits n`, `numBuckets n * globalPtrBits n ≤ n`. -/
 theorem numBuckets_mul_globalPtrBits_le_of_pos {n : ℕ} (hb : 0 < bucketBits n) :
@@ -481,14 +466,12 @@ def bucketPotential (K q r : ℕ) : ℕ :=
 /-- An empty bucket (`q = 0`, `r = 0`) has zero hysteresis potential. -/
 @[simp]
 theorem bucketPotential_zero (K : ℕ) : bucketPotential K 0 0 = 0 := by
-  unfold bucketPotential
-  split_ifs <;> omega
+  grind [bucketPotential]
 
 /-- When `r ≤ 2 * K`, `bucketPotential K q r ≤ K`. -/
 theorem bucketPotential_le (K q r : ℕ) (hr : r ≤ 2 * K) :
     bucketPotential K q r ≤ K := by
-  unfold bucketPotential
-  split_ifs <;> omega
+  grind [bucketPotential]
 
 /-- Updated `(q', r')` slab and tail counts after appending one item to a bucket with counts
 `(q, r)`: promotes `K` tail items to a new full slab when `r + 1 = 2 * K`. -/
@@ -515,47 +498,41 @@ def popBackWork (K q r : ℕ) : ℕ :=
 /-- `pushBackCounts` increments the total item count `q * K + r` by `1`. -/
 theorem pushBackCounts_sum (K q r : ℕ) :
     (pushBackCounts K q r).1 * K + (pushBackCounts K q r).2 = q * K + r + 1 := by
-  simp only [pushBackCounts]
-  split_ifs <;> simp only [Nat.add_mul, Nat.one_mul] <;> omega
+  grind [pushBackCounts]
 
 /-- `pushBackCounts` preserves the hysteresis upper bound `r' < 2 * K` and positivity `1 ≤ r'`. -/
-theorem pushBackCounts_bounds {K q r : ℕ} (hK : 1 ≤ K) (hr : r < 2 * K) :
+theorem pushBackCounts_bounds {K q r : ℕ} (hr : r < 2 * K) :
     1 ≤ (pushBackCounts K q r).2 ∧ (pushBackCounts K q r).2 < 2 * K := by
-  unfold pushBackCounts
-  split_ifs <;> dsimp only <;> omega
+  grind [pushBackCounts]
 
 /-- `popBackCounts` decrements the total item count `q * K + r` by `1` when `1 ≤ r`. -/
 theorem popBackCounts_sum {K q r : ℕ} (hr : 1 ≤ r) :
     (popBackCounts K q r).1 * K + (popBackCounts K q r).2 = q * K + r - 1 := by
   unfold popBackCounts
   split_ifs with h <;> dsimp only
-  · rcases h with ⟨rfl, hq⟩
-    have hmul : (q - 1) * K + K = q * K := by rw [← Nat.add_one_mul, Nat.sub_add_cancel hq]
+  · have : (q - 1) * K + K = q * K := by rw [← Nat.add_one_mul, Nat.sub_add_cancel h.2]
     omega
   · omega
 
 /-- `popBackCounts` preserves `r' < 2 * K` and `(0 < q' → 1 ≤ r')`. -/
-theorem popBackCounts_bounds {K q r : ℕ} (hK : 1 ≤ K) (hr1 : 1 ≤ r) (hr2 : r < 2 * K) :
+theorem popBackCounts_bounds {K q r : ℕ} (hr1 : 1 ≤ r) (hr2 : r < 2 * K) :
     (popBackCounts K q r).2 < 2 * K ∧
       (0 < (popBackCounts K q r).1 → 1 ≤ (popBackCounts K q r).2) := by
-  unfold popBackCounts
-  split_ifs <;> dsimp only <;> omega
+  grind [popBackCounts]
 
 /-- **Pointwise hysteresis amortization for `pushBack`:**
 `bucketPotential K q' r' + pushBackWork K r ≤ bucketPotential K q r + 1`. -/
 theorem bucketPotential_pushBack_le (K q r : ℕ) :
     bucketPotential K (pushBackCounts K q r).1 (pushBackCounts K q r).2 +
       pushBackWork K r ≤ bucketPotential K q r + 1 := by
-  unfold bucketPotential pushBackCounts pushBackWork
-  split_ifs <;> dsimp only at * <;> omega
+  grind [bucketPotential, pushBackCounts, pushBackWork]
 
 /-- **Pointwise hysteresis amortization for `popBack`:**
 `bucketPotential K q' r' + popBackWork K q r ≤ bucketPotential K q r + 1`. -/
 theorem bucketPotential_popBack_le (K q r : ℕ) (hr1 : 1 ≤ r) (hr2 : r < 2 * K) :
     bucketPotential K (popBackCounts K q r).1 (popBackCounts K q r).2 +
       popBackWork K q r ≤ bucketPotential K q r + 1 := by
-  unfold bucketPotential popBackCounts popBackWork
-  split_ifs <;> dsimp only at * <;> omega
+  grind [bucketPotential, popBackCounts, popBackWork]
 
 /-! ## Section 3: Feistel micro-bucket and bucket hash decomposition & expected cost bounds -/
 
@@ -707,22 +684,15 @@ theorem expect_bucketOvfCount_le_one_on {U n_max : ℕ}
   classical
   let H_b : ι → Q → Fin (2 ^ bucketBits n_max) :=
     fun i q => projLowBits (bucketBits n_max) (H i q)
-  have hh_b : IsKWiseIndependentHash 3 H_b :=
-    hh.mod_two_pow (bucketBits_le_totalMicroBits n_max)
-  let D : ℕ := 2 * numMicroPerBucket n_max
-  have hD : 1 ≤ D := by dsimp only [D]; have := numMicroPerBucket_pos n_max; omega
-  have h2D : 2 * D = effBucketCap n_max := by dsimp only [D, effBucketCap]; ring
-  have hSD : #(S.erase u) ≤ D * 2 ^ bucketBits n_max :=
-    hS.trans (le_two_mul_numMicro_mul_numBuckets n_max)
+  have hh_b : IsKWiseIndependentHash 3 H_b := hh.mod_two_pow (bucketBits_le_totalMicroBits n_max)
+  have h2D : 2 * (2 * numMicroPerBucket n_max) = effBucketCap n_max := by
+    unfold effBucketCap
+    ring
   have hfb (i : ι) (v : Fin U) : feistelBucketHash n_max qOf H i v =
       feistelXor (bucketBits n_max) (bucketBits n_max) le_rfl qOf H_b i v :=
     projLowBits_feistelXor (bucketBits_le_totalMicroBits n_max) qOf H i v
-  have heq (i : ι) : bucketOvfCount n_max qOf H i S u =
-      #{x ∈ S.erase u |
-        feistelXor (bucketBits n_max) (bucketBits n_max) le_rfl qOf H_b i x =
-          feistelXor (bucketBits n_max) (bucketBits n_max) le_rfl qOf H_b i u} - 2 * D := by
-    simp only [bucketOvfCount, hfb, h2D]
-  simpa only [heq] using expect_feistelXor_overflow_le_on le_rfl hD hh_b S u hSD hq
+  simpa only [bucketOvfCount, ← h2D, hfb] using expect_feistelXor_overflow_le_on le_rfl hh_b S u
+    (hS.trans (le_two_mul_numMicro_mul_numBuckets n_max)) hq
 
 /-- **Master expected probe-excess bound:** under a 3-wise independent hash `H`, for any
 `S : Finset (Fin U)` with `#(S.erase u) ≤ n_max` such that `qOf` is quotient-injective on
@@ -737,10 +707,10 @@ theorem expect_probeExcess_le_three_on {U n_max : ℕ}
         keyQuotient (bucketBits n_max) u₁.val = keyQuotient (bucketBits n_max) u₂.val) :
     𝔼 i, (probeExcess n_max qOf H i S u : ℚ) ≤ 3 := by
   have := hh.nonempty
-  have h1 := expect_microCollCount_le_two_on (hh.isPairwiseIndependentHash (by decide)) S u hS hq
-  have h2 := expect_bucketOvfCount_le_one_on hh S u hS hq
   simpa only [probeExcess, Nat.cast_add, expect_add_distrib] using
-    (add_le_add h1 h2).trans_eq (by norm_num)
+    (add_le_add
+      (expect_microCollCount_le_two_on (hh.isPairwiseIndependentHash (by decide)) S u hS hq)
+      (expect_bucketOvfCount_le_one_on hh S u hS hq)).trans_eq (by norm_num)
 
 /-- Natural-number sum form of `expect_probeExcess_le_three_on`: the sum of `probeExcess` over all
 seeds `i : ι` is at most `3 * Fintype.card ι`. -/
@@ -789,40 +759,31 @@ theorem tsum_uniform_probeExcess_twoStage_le {ι₁ ι₂ : Type*}
       (PMF.uniformOfFintype (ι₁ × ι₂)) p *
         (probeExcess n_max (qOf p.1) H p.2 S u : ℝ≥0∞)) ≤ ((3 + C_bad : ℕ) : ℝ≥0∞) := by
   classical
-  have hinner (i₁ : ι₁) :
-      (∑ i₂ : ι₂, probeExcess n_max (qOf i₁) H i₂ S u) ≤
-        (if i₁ ∈ G then 3 else 2 * #(S.erase u)) * Fintype.card ι₂ := by
-    split_ifs with hi₁
-    · exact sum_probeExcess_le_three_mul_card_on hh S u hS (hG i₁ hi₁)
-    · exact (sum_le_card_nsmul _ _ _ fun i₂ _ => probeExcess_le_two_mul_card (qOf i₁) H i₂ S u
-        ).trans_eq (by rw [card_univ, smul_eq_mul, mul_comm])
-  have houter :
-      (∑ i₁ : ι₁, (if i₁ ∈ G then 3 else 2 * #(S.erase u))) ≤
-        (3 + C_bad) * Fintype.card ι₁ := by
-    rw [sum_ite, sum_const, sum_const, smul_eq_mul, smul_eq_mul, add_mul, filter_notMem_eq_sdiff]
-    exact add_le_add ((Nat.mul_le_mul_right 3 (card_filter_le _ _)).trans_eq (mul_comm _ _)) hbad
-  have hprod :
-      (∑ p : ι₁ × ι₂, probeExcess n_max (qOf p.1) H p.2 S u) ≤
-        (3 + C_bad) * Fintype.card (ι₁ × ι₂) := by
+  have hprod : (∑ p : ι₁ × ι₂, probeExcess n_max (qOf p.1) H p.2 S u) ≤
+      (3 + C_bad) * Fintype.card (ι₁ × ι₂) := by
     rw [Fintype.sum_prod_type, Fintype.card_prod, ← mul_assoc]
-    exact (sum_le_sum fun i₁ _ => hinner i₁).trans
-      (by rw [← sum_mul]; exact Nat.mul_le_mul_right _ houter)
-  calc (∑' p : ι₁ × ι₂,
-        (PMF.uniformOfFintype (ι₁ × ι₂)) p *
-          (probeExcess n_max (qOf p.1) H p.2 S u : ℝ≥0∞))
-      = (Fintype.card (ι₁ × ι₂) : ℝ≥0∞)⁻¹ *
-          ((∑ p : ι₁ × ι₂, probeExcess n_max (qOf p.1) H p.2 S u : ℕ) : ℝ≥0∞) := by
-        rw [tsum_fintype]
-        simp only [PMF.uniformOfFintype_apply, ← Finset.mul_sum, Nat.cast_sum]
-    _ ≤ (Fintype.card (ι₁ × ι₂) : ℝ≥0∞)⁻¹ *
-          (((3 + C_bad) * Fintype.card (ι₁ × ι₂) : ℕ) : ℝ≥0∞) := by
-        gcongr
+    calc ∑ i₁ : ι₁, ∑ i₂ : ι₂, probeExcess n_max (qOf i₁) H i₂ S u
+        ≤ ∑ i₁ : ι₁, (if i₁ ∈ G then 3 else 2 * #(S.erase u)) * Fintype.card ι₂ := by
+          gcongr with i₁
+          split_ifs with hi₁
+          · exact sum_probeExcess_le_three_mul_card_on hh S u hS (hG i₁ hi₁)
+          · exact (sum_le_card_nsmul _ _ _ fun i₂ _ =>
+              probeExcess_le_two_mul_card (qOf i₁) H i₂ S u).trans_eq
+              (by rw [card_univ, smul_eq_mul, mul_comm])
+      _ = (∑ i₁ : ι₁, if i₁ ∈ G then 3 else 2 * #(S.erase u)) * Fintype.card ι₂ := (sum_mul ..).symm
+      _ ≤ (3 + C_bad) * Fintype.card ι₁ * Fintype.card ι₂ := by
+          gcongr
+          rw [sum_ite, sum_const, sum_const, smul_eq_mul, smul_eq_mul, add_mul,
+            filter_notMem_eq_sdiff]
+          exact add_le_add ((Nat.mul_le_mul_right 3 (card_filter_le _ _)).trans_eq (mul_comm _ _))
+            hbad
+  rw [tsum_fintype]
+  simp only [PMF.uniformOfFintype_apply, ← Finset.mul_sum, ← Nat.cast_sum]
+  calc _ ≤ (Fintype.card (ι₁ × ι₂) : ℝ≥0∞)⁻¹ *
+        (((3 + C_bad) * Fintype.card (ι₁ × ι₂) : ℕ) : ℝ≥0∞) := by gcongr
     _ = ((3 + C_bad : ℕ) : ℝ≥0∞) := by
-        push_cast
-        rw [mul_comm ((3 : ℝ≥0∞) + (C_bad : ℝ≥0∞)), ← mul_assoc,
-          ENNReal.inv_mul_cancel, one_mul]
-        · exact Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-        · exact ENNReal.natCast_ne_top _
+        rw [Nat.cast_mul, mul_left_comm, ENNReal.inv_mul_cancel
+          (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _), mul_one]
 
 end ProbabilityBounds
 
@@ -884,13 +845,11 @@ theorem succinct_space_le_succinctWords {U V w n_max B_aux C_aux C_pad C_hdr : �
     (haux : B_aux ≤ C_aux * n_max * Dynamic.logLogFactor n_max) :
     (n_max * quotientBits U n_max + n_max * valBits V + B_aux + w - 1) / w + C_pad + C_hdr ≤
       Dynamic.succinctWords (C_aux + 5) (C_pad + C_hdr) U V w n_max := by
-  have hqv := quotient_val_bits_le_optBits (U := U) (V := V) (n := n_max)
-  rw [Nat.left_distrib] at hqv
-  have hnum : n_max * quotientBits U n_max + n_max * valBits V + B_aux + w - 1 ≤
-      Dynamic.optBits U V n_max + (C_aux + 5) * n_max * Dynamic.logLogFactor n_max + w - 1 := by
-    rw [Nat.right_distrib, Nat.right_distrib]; omega
-  have := Nat.div_le_div_right (c := w) hnum
-  dsimp only [Dynamic.succinctWords]; omega
+  have := quotient_val_bits_le_optBits (U := U) (V := V) (n := n_max)
+  have hdiv : (n_max * quotientBits U n_max + n_max * valBits V + B_aux + w - 1) / w ≤
+      (Dynamic.optBits U V n_max + (C_aux + 5) * n_max * Dynamic.logLogFactor n_max + w - 1) / w :=
+    Nat.div_le_div_right (Nat.sub_le_sub_right (Nat.add_le_add_right (by linarith) w) 1)
+  wram_omega
 
 /-- Total number of `effBucketPosBits n`-bit entries in the local micro-bucket metadata array
 `LocalMeta`: for each of the `numBuckets n` buckets, `numMicroPerBucket n` micro-bucket heads plus
@@ -923,10 +882,10 @@ theorem localMetaLen_mul_effBucketPosBits_le (n : ℕ) :
   · have hlen : localMetaLen n ≤ 9 * n := by
       have := totalMicroBuckets_le_self hn
       have := numBuckets_mul_effBucketCap_le_four_mul hn
-      rw [localMetaLen, Nat.left_distrib, ← mul_left_comm, ← totalMicroBuckets_eq_mul]; omega
-    calc localMetaLen n * effBucketPosBits n
-        ≤ (9 * n) * (6 * Dynamic.logLogFactor n) := Nat.mul_le_mul hlen (effBucketPosBits_le n)
-      _ = 54 * n * Dynamic.logLogFactor n := by ring
+      rw [localMetaLen, Nat.left_distrib, ← mul_left_comm, ← totalMicroBuckets_eq_mul]
+      omega
+    have := effBucketPosBits_le n
+    nlinarith
 
 /-- For every `n : ℕ`, `globalMetaVarLen n * globalPtrBits n ≤ 18 * n`. -/
 theorem globalMetaVarLen_mul_globalPtrBits_le (n : ℕ) :
@@ -939,14 +898,7 @@ theorem globalMetaVarLen_mul_globalPtrBits_le (n : ℕ) :
     have : (numBuckets n * tailCapPerBucket n) * globalPtrBits n ≤ 4 * n :=
       maxTailItems_mul_globalPtrBits_le n
     have := maxFullSlabs_mul_globalPtrBits_le n
-    have hexpand :
-        (numBuckets n * (3 + dirSlabsPerBucket n + 2 * tailCapPerBucket n) + 4 * maxFullSlabs n) *
-          globalPtrBits n =
-          3 * (numBuckets n * globalPtrBits n) +
-          (numBuckets n * dirSlabsPerBucket n) * globalPtrBits n +
-          2 * ((numBuckets n * tailCapPerBucket n) * globalPtrBits n) +
-          4 * (maxFullSlabs n * globalPtrBits n) := by ring
-    omega
+    linarith
 
 /-- For every `n : ℕ`, `globalMetaLen n * globalPtrBits n ≤ 20 * n * Dynamic.logLogFactor n`. -/
 theorem globalMetaLen_mul_globalPtrBits_le (n : ℕ) :
@@ -957,54 +909,38 @@ theorem globalMetaLen_mul_globalPtrBits_le (n : ℕ) :
     have hll := Dynamic.one_le_logLogFactor n
     by_cases hb : bucketBits n = 0
     · simp only [globalMetaVarLen, hb, ↓reduceIte, Nat.zero_mul, Nat.add_zero]
-      have hlog : Nat.log 2 n ≤ 3 * Dynamic.logLogFactor n := by grind [bucketBits]
+      have hlog : Nat.log 2 n ≤ 3 * Dynamic.logLogFactor n := by wram_omega
       have hclog : globalPtrBits n ≤ 3 * Dynamic.logLogFactor n + 1 :=
         Nat.clog_le_of_le_pow ((Nat.lt_pow_succ_log_self (by decide) n).trans_le
           (Nat.pow_le_pow_right (by decide) (by omega)))
-      calc 4 * globalPtrBits n ≤ 20 * 1 * Dynamic.logLogFactor n := by omega
-        _ ≤ 20 * n * Dynamic.logLogFactor n :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 20 hn)
+      nlinarith
     · have := globalMetaVarLen_mul_globalPtrBits_le n
       have := two_mul_numBuckets_mul_globalPtrBits_le_of_pos (Nat.pos_of_ne_zero hb)
       have := Nat.le_mul_of_pos_left (globalPtrBits n) (numBuckets_pos n)
-      calc 4 * globalPtrBits n + globalMetaVarLen n * globalPtrBits n
-          ≤ 20 * n := by omega
-        _ = 20 * n * 1 := by ring
-        _ ≤ 20 * n * Dynamic.logLogFactor n := by gcongr
+      nlinarith
 
 /-- When `0 < bucketBits n`, `globalMetaLen n ≤ n`. -/
 theorem globalMetaLen_le_of_bucketBits_pos {n : ℕ} (hb : 0 < bucketBits n) :
     globalMetaLen n ≤ n := by
-  have hb' : 0 < Nat.log 2 n - 3 * Dynamic.logLogFactor n := hb
-  have hll_of {k c : ℕ} (hk : k ≤ Nat.log 2 n) (hc : c = Nat.clog 2 k) :
-      c ≤ Dynamic.logLogFactor n :=
-    hc ▸ Nat.clog_mono_right 2
+  have hll_of {k : ℕ} (hk : k ≤ Nat.log 2 n) : Nat.clog 2 k ≤ Dynamic.logLogFactor n :=
+    Nat.clog_mono_right 2
       ((hk.trans (Nat.log_mono_right (le_max_left n 4))).trans (Nat.log_le_clog 2 _))
   have := Dynamic.one_le_logLogFactor n
-  have := hll_of (k := 4) (c := 2) (by omega) rfl
+  have : 2 ≤ Dynamic.logLogFactor n := hll_of (k := 4) (by wram_omega)
   have hS8 : 8 ≤ slabScale n :=
-    Nat.pow_le_pow_right (n := 2) (by decide) (hll_of (k := 5) (c := 3) (by omega) rfl)
+    Nat.pow_le_pow_right (n := 2) (by decide) (hll_of (k := 5) (by wram_omega))
   have hK : slabSize n = (slabScale n) ^ 2 := (slabSize_eq_sq_of_pos hb).1
-  have hS2_16 : 16 ≤ slabSize n :=
-    hK ▸ (Nat.le_trans (by decide) (Nat.pow_le_pow_left hS8 2))
-  have hdiv : n / (slabScale n) ^ 2 ≤ n / 16 := hK ▸ Nat.div_le_div_left hS2_16 (by decide)
+  have hM := numBuckets_pos n
   have h5 : 3 + 4 * slabScale n + 2 * (2 * (slabScale n) ^ 2) ≤ 5 * (slabScale n) ^ 2 := by
-    have := Nat.mul_le_mul_right (slabScale n) hS8; rw [sq] at *; omega
-  have hm5 :
-      numBuckets n * (3 + 4 * slabScale n + 2 * (2 * (slabScale n) ^ 2)) ≤
-        5 * (numBuckets n * (slabScale n) ^ 2) :=
-    (Nat.mul_le_mul_left _ h5).trans_eq (by ring)
-  have h4le : 4 ≤ numBuckets n * (slabScale n) ^ 2 :=
-    Nat.le_trans (by decide) (Nat.mul_le_mul (numBuckets_pos n) (hK ▸ hS2_16))
-  have h8 : 8 * (numBuckets n * (slabScale n) ^ 2) ≤ n := by
-    calc 8 * (numBuckets n * (slabScale n) ^ 2)
-        ≤ slabScale n * (numBuckets n * (slabScale n) ^ 2) :=
-          Nat.mul_le_mul_right _ hS8
-      _ = numBuckets n * (slabScale n) ^ 3 := by ring
-      _ ≤ n := numBuckets_mul_slabScale_cubed_le hb
+    nlinarith
+  have h4le : 4 ≤ numBuckets n * (slabScale n) ^ 2 := by nlinarith
+  have h64 : 64 * (n / (slabScale n) ^ 2) ≤ n :=
+    (Nat.mul_le_mul_right _ (by nlinarith : 64 ≤ (slabScale n) ^ 2)).trans (Nat.mul_div_le n _)
+  have h8 : 8 * (numBuckets n * (slabScale n) ^ 2) ≤ n :=
+    (Nat.mul_le_mul_right _ hS8).trans_eq (by ring) |>.trans (numBuckets_mul_slabScale_cubed_le hb)
   simp only [globalMetaLen, globalMetaVarLen, dirSlabsPerBucket, tailCapPerBucket, maxFullSlabs,
     hb.ne', ↓reduceIte, hK]
-  omega
+  nlinarith
 
 /-- **Succinct table word-space bound:** the sum of the word sizes of `Quotients`,
 `Values`, the 9 `LocalMeta` sub-arrays of length `totalMicroBuckets n_max`, `GlobalMeta`, and
@@ -1016,25 +952,22 @@ theorem tableArrays_words_le_succinctWords {U V w n_max C_hdr : ℕ} :
       9 * packedWords (totalMicroBuckets n_max) (effBucketPosBits n_max) w +
       packedWords (globalMetaLen n_max) (globalPtrBits n_max) w + C_hdr ≤
       Dynamic.succinctWords 79 (35 + C_hdr) U V w n_max := by
+  set B := n_max * quotientBits U n_max + n_max * valBits V
   have hlm_eq : 9 * totalMicroBuckets n_max = localMetaLen n_max := by
-    rw [localMetaLen, effBucketCap, totalMicroBuckets, totalMicroBits, numBuckets,
-      numMicroPerBucket, Nat.pow_add]
+    rw [localMetaLen, effBucketCap, totalMicroBuckets_eq_mul]
     ring
-  have h12 := packedWords_add_le n_max (quotientBits U n_max) n_max (valBits V) w
-  have h123 := div_add_mul_packedWords_le 9
-    (n_max * quotientBits U n_max + n_max * valBits V) 5
-    (totalMicroBuckets n_max) (effBucketPosBits n_max) w
+  have h12 : _ ≤ (B + w - 1) / w + 5 :=
+    packedWords_add_le n_max (quotientBits U n_max) n_max (valBits V) w
+  have h123 := div_add_mul_packedWords_le 9 B 5 (totalMicroBuckets n_max) (effBucketPosBits n_max) w
   rw [hlm_eq] at h123
-  have h1234 := div_add_packedWords_le
-    (n_max * quotientBits U n_max + n_max * valBits V +
-      localMetaLen n_max * effBucketPosBits n_max) 32
+  have h1234 := div_add_packedWords_le (B + localMetaLen n_max * effBucketPosBits n_max) 32
     (globalMetaLen n_max) (globalPtrBits n_max) w
   have hmaster : _ ≤ Dynamic.succinctWords 79 (35 + C_hdr) U V w n_max :=
     succinct_space_le_succinctWords (U := U) (V := V) (w := w) (n_max := n_max)
       (C_aux := 74) (C_pad := 35) (C_hdr := C_hdr)
       ((Nat.add_le_add (localMetaLen_mul_effBucketPosBits_le n_max)
         (globalMetaLen_mul_globalPtrBits_le n_max)).trans_eq (by ring))
-  rw [← Nat.add_assoc (n_max * quotientBits U n_max + n_max * valBits V)] at hmaster
+  rw [← Nat.add_assoc B] at hmaster
   omega
 
 end Cslib.DataStructure.Dictionary.SuccinctBucket

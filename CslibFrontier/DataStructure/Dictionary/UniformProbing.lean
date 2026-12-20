@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-public import CslibFrontier.Probability.PMF.Expect
-public import CslibFrontier.Probability.PMF.Uniform
-public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Topology.Instances.ENNReal.Lemmas
 
 /-!
 # Uniform Probing in Open-Addressed Hash Tables
@@ -169,11 +165,7 @@ theorem allOccupied_zero {m : ℕ} (O : Finset (Fin m)) (σ : Equiv.Perm (Fin m)
 theorem allOccupied_succ_iff {m : ℕ} {O : Finset (Fin m)} {k : ℕ} (hk : k < m)
     (σ : Equiv.Perm (Fin m)) :
     allOccupied O (k + 1) σ ↔ allOccupied O k σ ∧ σ ⟨k, hk⟩ ∈ O := by
-  refine ⟨fun h => ⟨fun i hi => h i (by omega), h ⟨k, hk⟩ (Nat.lt_succ_self k)⟩, ?_⟩
-  rintro ⟨h, hk_mem⟩ i hi
-  rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | heq
-  · exact h i hlt
-  · exact (Fin.ext heq : i = ⟨k, hk⟩) ▸ hk_mem
+  grind [allOccupied]
 
 theorem allOccupied_mono {m : ℕ} {O : Finset (Fin m)} {j k : ℕ} (hjk : j ≤ k)
     {σ : Equiv.Perm (Fin m)} (h : allOccupied O k σ) : allOccupied O j σ :=
@@ -210,59 +202,51 @@ theorem mem_of_lt_missedProbesFrom {m : ℕ} {O : Finset (Fin m)} {σ : Equiv.Pe
     {rem idx t : ℕ} (hrem : idx + rem ≤ m) (ht : t < missedProbesFrom O σ rem idx) :
     ∃ h : idx + t < m, σ ⟨idx + t, h⟩ ∈ O := by
   fun_induction missedProbesFrom O σ rem idx generalizing t with
-  | case2 rem idx hidx hmem ih => -- slot idx occupied: 1 + recurse at idx + 1
+  | case2 rem idx hidx hmem ih =>
     cases t with
     | zero => exact ⟨hidx, hmem⟩
     | succ t =>
-      obtain ⟨h', hmem'⟩ := ih (t := t) (by omega) (by omega)
-      have heq : (⟨idx + (t + 1), by omega⟩ : Fin m) = ⟨idx + 1 + t, h'⟩ :=
-        Fin.ext (Nat.add_right_comm idx t 1)
-      exact ⟨by omega, heq ▸ hmem'⟩
-  | _ => omega -- rem = 0, slot idx free, or idx ≥ m: no missed probes
+      obtain ⟨_, _⟩ := ih (t := t) (by omega) (by omega)
+      exact ⟨by omega, by grind⟩
+  | _ => omega
 
 theorem notMem_at_missedProbesFrom {m : ℕ} {O : Finset (Fin m)} {σ : Equiv.Perm (Fin m)}
     {rem idx : ℕ} (hrem : idx + rem ≤ m) (hlt : missedProbesFrom O σ rem idx < rem) :
     ∃ h : idx + missedProbesFrom O σ rem idx < m,
       σ ⟨idx + missedProbesFrom O σ rem idx, h⟩ ∉ O := by
   fun_induction missedProbesFrom O σ rem idx with
-  | case2 rem idx hidx hmem ih => -- slot idx occupied: 1 + recurse at idx + 1
-    obtain ⟨h', hnot⟩ := ih (by omega) (by omega)
-    have heq : (⟨idx + (1 + missedProbesFrom O σ rem (idx + 1)), by omega⟩ : Fin m) =
-        ⟨idx + 1 + missedProbesFrom O σ rem (idx + 1), h'⟩ :=
-      Fin.ext (Nat.add_assoc idx 1 _).symm
-    exact ⟨by omega, heq ▸ hnot⟩
-  | case3 rem idx hidx hmem => exact ⟨hidx, hmem⟩ -- slot idx free
-  | _ => omega -- rem = 0, or idx ≥ m
+  | case2 _ _ _ _ ih =>
+    obtain ⟨_, _⟩ := ih (by omega) (by omega)
+    exact ⟨by omega, by grind⟩
+  | case3 _ _ hidx hmem => exact ⟨hidx, hmem⟩
+  | _ => omega
 
 /-- For any `k ≤ m`, at least `k` probes miss (`k ≤ missedProbes O σ`) if and only if the first `k`
 slots of `σ` all belong to `O`. -/
 theorem le_missedProbes_iff_allOccupied {m : ℕ} {O : Finset (Fin m)} {k : ℕ} (hk : k ≤ m)
     (σ : Equiv.Perm (Fin m)) :
     k ≤ missedProbes O σ ↔ allOccupied O k σ := by
-  refine ⟨fun hle i hi => ?_, fun hall => ?_⟩
+  refine ⟨fun hle i hi => ?_, fun hall => by_contra fun hlt => ?_⟩
   · obtain ⟨_, hmem⟩ := mem_of_lt_missedProbesFrom (by omega) (lt_of_lt_of_le hi hle)
     simpa only [Nat.zero_add] using hmem
-  · by_contra! hlt
-    obtain ⟨_, hnotMem⟩ := notMem_at_missedProbesFrom (by omega) (hlt.trans_le hk)
-    simp only [Nat.zero_add] at hnotMem
-    exact hnotMem (hall ⟨missedProbes O σ, by omega⟩ hlt)
+  · obtain ⟨_, hnot⟩ := notMem_at_missedProbesFrom (by omega) ((lt_of_not_ge hlt).trans_le hk)
+    exact hnot (by
+      simpa only [Nat.zero_add, missedProbes] using
+        hall ⟨missedProbes O σ, by omega⟩ (lt_of_not_ge hlt))
 
 /-- For any `k ≤ m`, an unsuccessful search inspects more than `k` slots
 (`k < unsuccessfulProbes O σ`) if and only if the first `k` slots of `σ` all belong to `O`. -/
 theorem lt_unsuccessfulProbes_iff_allOccupied {m : ℕ} {O : Finset (Fin m)} {k : ℕ} (hk : k ≤ m)
     (σ : Equiv.Perm (Fin m)) :
     k < unsuccessfulProbes O σ ↔ allOccupied O k σ := by
-  rw [unsuccessfulProbes, ← le_missedProbes_iff_allOccupied hk]
-  omega
+  rw [unsuccessfulProbes, Nat.add_comm, Nat.lt_succ_iff, le_missedProbes_iff_allOccupied hk]
 
 /-- When `O.card < m`, not all `m` slots of `σ` can belong to `O`. -/
 theorem not_allOccupied_self_of_card_lt {m : ℕ} {O : Finset (Fin m)} (hO : O.card < m)
-    (σ : Equiv.Perm (Fin m)) : ¬ allOccupied O m σ := by
-  intro hall
-  have hcard := Finset.card_le_card_of_injOn σ
-    (fun i (_ : i ∈ (Finset.univ : Finset (Fin m))) => hall i i.isLt)
-    fun _ _ _ _ h => σ.injective h
-  simp only [Finset.card_univ, Fintype.card_fin] at hcard
+    (σ : Equiv.Perm (Fin m)) : ¬ allOccupied O m σ := fun hall => by
+  have h := Finset.card_le_card (s := Finset.univ) fun x _ =>
+    σ.apply_symm_apply x ▸ hall (σ.symm x) (σ.symm x).isLt
+  simp only [Finset.card_univ, Fintype.card_fin] at h
   omega
 
 /-- When `O.card < m`, `missedProbes O σ < m` for every permutation `σ`. -/
@@ -288,30 +272,19 @@ theorem mem_of_lt_probeSlotIndex {m : ℕ} {O : Finset (Fin m)} {σ : Equiv.Perm
   (le_missedProbes_iff_allOccupied (le_of_lt (missedProbes_lt_of_card_lt hO σ)) σ).mp le_rfl i hi
 
 theorem notMem_apply_probeSlotIndex {m : ℕ} {O : Finset (Fin m)} {σ : Equiv.Perm (Fin m)}
-    (hO : O.card < m) : σ (probeSlotIndex O σ hO) ∉ O := by
-  obtain ⟨_, hnot⟩ := notMem_at_missedProbesFrom (O := O) (σ := σ) (by omega)
+    (hO : O.card < m) : σ (probeSlotIndex O σ hO) ∉ O :=
+  let ⟨_, hnot⟩ := notMem_at_missedProbesFrom (O := O) (σ := σ) (Nat.zero_add m).le
     (missedProbes_lt_of_card_lt hO σ)
-  simp only [Nat.zero_add] at hnot
-  exact hnot
+  by simpa only [Nat.zero_add, probeSlotIndex, missedProbes] using hnot
 
 /-- Exact characterization of `missedProbes O σ`: for any `i₀ : Fin m`, `missedProbes O σ = i₀.val`
 if and only if all earlier probes `i < i₀` lie in `O` and `σ i₀ ∉ O`. -/
 theorem missedProbes_eq_iff {m : ℕ} {O : Finset (Fin m)} {σ : Equiv.Perm (Fin m)} (i₀ : Fin m) :
     missedProbes O σ = i₀.val ↔ allOccupied O i₀.val σ ∧ σ i₀ ∉ O := by
-  constructor
-  · intro heq
-    have hall := (le_missedProbes_iff_allOccupied i₀.isLt.le σ).mp heq.ge
-    have hlt : missedProbesFrom O σ m 0 < m := heq.trans_lt i₀.isLt
-    obtain ⟨hidx, hnot⟩ := notMem_at_missedProbesFrom (O := O) (σ := σ) (by omega) hlt
-    have hi₀ : (⟨0 + missedProbesFrom O σ m 0, hidx⟩ : Fin m) = i₀ := by
-      ext
-      simpa only [Nat.zero_add, missedProbes] using heq
-    exact ⟨hall, hi₀ ▸ hnot⟩
-  · rintro ⟨hall, hnot⟩
-    have hge := (le_missedProbes_iff_allOccupied i₀.isLt.le σ).mpr hall
-    by_contra! hne
-    have hlt : i₀.val + 1 ≤ missedProbes O σ := by omega
-    exact hnot ((le_missedProbes_iff_allOccupied i₀.isLt σ).mp hlt i₀ (Nat.lt_succ_self _))
+  have := le_missedProbes_iff_allOccupied (O := O) i₀.isLt.le σ
+  have := le_missedProbes_iff_allOccupied (O := O) i₀.isLt σ
+  have := allOccupied_succ_iff (O := O) i₀.isLt σ
+  grind
 
 theorem probeSlotIndex_eq_iff {m : ℕ} {O : Finset (Fin m)} {σ : Equiv.Perm (Fin m)}
     (hO : O.card < m) (i₀ : Fin m) :
@@ -325,19 +298,13 @@ theorem unsuccessfulProbes_eq_sum_boole {m : ℕ} {O : Finset (Fin m)} (hO : O.c
     (σ : Equiv.Perm (Fin m)) :
     unsuccessfulProbes O σ =
       ∑ k ∈ Finset.range m, if allOccupied O k σ then 1 else 0 := by
-  have hlt := missedProbes_lt_of_card_lt hO σ
-  calc
-    unsuccessfulProbes O σ
-      = (Finset.range (missedProbes O σ + 1)).card := by
-          rw [Finset.card_range, unsuccessfulProbes, Nat.add_comm]
-    _ = ((Finset.range m).filter fun k => allOccupied O k σ).card := by
-          congr 1
-          ext k
-          simp only [Finset.mem_range, Finset.mem_filter]
-          exact ⟨fun hk => ⟨by omega, (le_missedProbes_iff_allOccupied (by omega) σ).mp (by omega)⟩,
-            fun ⟨hkm, hall⟩ =>
-              Nat.lt_succ_of_le ((le_missedProbes_iff_allOccupied hkm.le σ).mpr hall)⟩
-    _ = ∑ k ∈ Finset.range m, if allOccupied O k σ then 1 else 0 := Finset.card_filter _ _
+  have hlt : unsuccessfulProbes O σ ≤ m :=
+    (Nat.add_comm 1 (missedProbes O σ)).trans_le (missedProbes_lt_of_card_lt hO σ)
+  rw [← Finset.card_filter, ← Finset.card_range (unsuccessfulProbes O σ)]
+  refine congrArg Finset.card (Finset.ext fun k => ?_)
+  simp only [Finset.mem_range, Finset.mem_filter]
+  exact ⟨fun hk => ⟨by omega, (lt_unsuccessfulProbes_iff_allOccupied (by omega) σ).mp hk⟩,
+    fun ⟨hkm, hall⟩ => (lt_unsuccessfulProbes_iff_allOccupied hkm.le σ).mpr hall⟩
 
 /-! ## Section 2: Textbook Uniform-Probing Expected-Probe Bounds ([CLRS2009], Theorem 11.6) -/
 
@@ -353,16 +320,7 @@ theorem mem_occPermSet {m : ℕ} {O : Finset (Fin m)} {k : ℕ} {σ : Equiv.Perm
 @[simp]
 theorem occPermSet_zero {m : ℕ} (O : Finset (Fin m)) :
     occPermSet O 0 = Finset.univ := by
-  ext σ
   simp [occPermSet]
-
-/-- Right-multiplying `σ` by `Equiv.swap ⟨k, hk⟩ j` (for `k ≤ j.val`) preserves `allOccupied O k`.
--/
-private theorem allOccupied_mul_swap_iff {m : ℕ} {O : Finset (Fin m)} {k : ℕ} (hk : k < m)
-    {j : Fin m} (hj : k ≤ j.val) (σ : Equiv.Perm (Fin m)) :
-    allOccupied O k (σ * Equiv.swap ⟨k, hk⟩ j) ↔ allOccupied O k σ := by
-  have hfix : ∀ i : Fin m, i.val < k → (Equiv.swap ⟨k, hk⟩ j) i = i := by grind
-  exact forall₂_congr fun i hi => by rw [Equiv.Perm.mul_apply, hfix i hi]
 
 /-- By transposition symmetry `σ ↦ σ * Equiv.swap ⟨k, hk⟩ j`, for every `j : Fin m` with
 `k ≤ j.val`, the number of permutations in `occPermSet O k` with `σ j ∈ O` equals
@@ -372,8 +330,10 @@ private theorem card_filter_occPermSet_eq_succ {m : ℕ} (O : Finset (Fin m)) {k
     ((occPermSet O k).filter fun σ => σ j ∈ O).card = (occPermSet O (k + 1)).card := by
   classical
   refine Finset.card_equiv (Equiv.mulRight (Equiv.swap ⟨k, hk⟩ j)) fun σ => ?_
+  have hfix : ∀ i : Fin m, i.val < k → (Equiv.swap ⟨k, hk⟩ j) i = i := by grind
   simp only [Finset.mem_filter, mem_occPermSet, allOccupied_succ_iff hk, Equiv.coe_mulRight,
-    allOccupied_mul_swap_iff hk hj, Equiv.Perm.mul_apply, Equiv.swap_apply_left]
+    Equiv.Perm.mul_apply, Equiv.swap_apply_left]
+  exact and_congr_left' (forall₂_congr fun i hi => by rw [Equiv.Perm.mul_apply, hfix i hi])
 
 /-- For any `σ ∈ occPermSet O k` with `k ≤ m`, the number of remaining indices `j ≥ k` satisfying
 `σ j ∈ O` is `O.card - k` (and `k ≤ O.card`). -/
@@ -381,38 +341,30 @@ private theorem card_filter_ge_and_mem {m : ℕ} {O : Finset (Fin m)} {k : ℕ} 
     {σ : Equiv.Perm (Fin m)} (hσ : σ ∈ occPermSet O k) :
     ((Finset.univ.filter fun j : Fin m => k ≤ j.val).filter fun j => σ j ∈ O).card =
       O.card - k := by
-  set S := Finset.univ.filter fun j : Fin m => σ j ∈ O
-  set L := Finset.univ.filter fun j : Fin m => j.val < k
-  have hsub : L ⊆ S := fun j hj => by
-    simp only [L, S, Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-    exact (mem_occPermSet.mp hσ) j hj
-  have heq : ((Finset.univ.filter fun j : Fin m => k ≤ j.val).filter fun j => σ j ∈ O) = S \ L := by
-    ext j
-    simp [S, L, and_comm]
-  have hS : S.card = O.card := Finset.card_equiv σ (by simp [S])
-  rw [heq, Finset.card_sdiff_of_subset hsub, hS, Fin.card_filter_val_lt, min_eq_right hk]
+  have hsub : Finset.univ.filter (fun j : Fin m => j.val < k) ⊆ Finset.univ.filter (σ · ∈ O) :=
+    fun j hj => Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, (mem_occPermSet.mp hσ) j (Finset.mem_filter.mp hj).2⟩
+  rw [show ((Finset.univ.filter fun j : Fin m => k ≤ j.val).filter fun j => σ j ∈ O) =
+      Finset.univ.filter (σ · ∈ O) \ Finset.univ.filter (·.val < k) from
+      Finset.ext fun _ => by simp [and_comm],
+    Finset.card_sdiff_of_subset hsub, Finset.card_equiv (t := O) σ (by simp),
+    Fin.card_filter_val_lt, min_eq_right hk]
 
 /-- **Exact step recurrence for `occPermSet`**: for any `k < m`,
 `(m - k) * (occPermSet O (k + 1)).card = (O.card - k) * (occPermSet O k).card`. -/
 theorem mul_card_occPermSet_succ {m : ℕ} (O : Finset (Fin m)) {k : ℕ} (hk : k < m) :
     (m - k) * (occPermSet O (k + 1)).card = (O.card - k) * (occPermSet O k).card := by
   classical
-  set J_ge := Finset.univ.filter fun j : Fin m => k ≤ j.val
-  have hsum_j :
-      ∑ j ∈ J_ge, ((occPermSet O k).filter fun σ => σ j ∈ O).card =
-        (m - k) * (occPermSet O (k + 1)).card := by
-    rw [Finset.sum_congr rfl
-      fun j hj => card_filter_occPermSet_eq_succ O hk (Finset.mem_filter.mp hj).2,
-      Finset.sum_const, smul_eq_mul, Cslib.ForMathlib.Fin.card_filter_le_val]
-  have hsum_σ :
-      ∑ j ∈ J_ge, ((occPermSet O k).filter fun σ => σ j ∈ O).card =
-        (O.card - k) * (occPermSet O k).card := by
-    simp only [Finset.card_filter]
-    rw [Finset.sum_comm, Finset.sum_congr (g := fun _ => O.card - k) rfl fun σ hσ => by
-      rw [← Finset.card_filter]
-      exact card_filter_ge_and_mem hk.le hσ]
-    rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
-  exact hsum_j.symm.trans hsum_σ
+  calc (m - k) * (occPermSet O (k + 1)).card
+      = ∑ j ∈ Finset.univ.filter (k ≤ ·.val), ((occPermSet O k).filter (· j ∈ O)).card := by
+          rw [Finset.sum_congr rfl fun j hj =>
+              card_filter_occPermSet_eq_succ O hk (Finset.mem_filter.mp hj).2,
+            Finset.sum_const, smul_eq_mul, Cslib.ForMathlib.Fin.card_filter_le_val]
+    _ = ∑ σ ∈ occPermSet O k, ((Finset.univ.filter (k ≤ ·.val)).filter (σ · ∈ O)).card := by
+          simpa only [Finset.card_filter] using Finset.sum_comm
+    _ = (O.card - k) * (occPermSet O k).card := by
+          rw [Finset.sum_congr rfl fun σ hσ => card_filter_ge_and_mem hk.le hσ,
+            Finset.sum_const, smul_eq_mul, Nat.mul_comm]
 
 /-- **Exact textbook product formula ([CLRS2009], Proof of Theorem 11.6)**:
 for any occupied slot set `O : Finset (Fin m)` and `k ≤ m`, the probability over a uniform random
@@ -424,35 +376,28 @@ theorem toOuterMeasure_allOccupied_eq_prod {m : ℕ} (O : Finset (Fin m)) {k : �
       ∏ i ∈ Finset.range k, (((O.card - i : ℕ) : ℝ≥0∞) / ((m - i : ℕ) : ℝ≥0∞)) := by
   induction k with
   | zero =>
-    rw [show {σ | allOccupied O 0 σ} = Set.univ from Set.eq_univ_of_forall (allOccupied_zero O)]
-    rw [PMF.toOuterMeasure_uniformOfFintype]
-    simp only [Finset.prod_range_zero, Set.mem_univ, Finset.filter_true, Finset.card_univ]
-    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _)
+    simp [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _)]
   | succ k ih =>
     rw [Finset.prod_range_succ, ← ih (Nat.le_of_succ_le hk), PMF.toOuterMeasure_uniformOfFintype,
       PMF.toOuterMeasure_uniformOfFintype]
-    change ((occPermSet O (k + 1)).card : ℝ≥0∞) * _ =
-      ((occPermSet O k).card : ℝ≥0∞) * _ * _
-    have hcard_eq : ((occPermSet O (k + 1)).card : ℝ≥0∞) =
+    have hcard : ((occPermSet O (k + 1)).card : ℝ≥0∞) =
         ((occPermSet O k).card : ℝ≥0∞) * (((O.card - k : ℕ) : ℝ≥0∞) / ((m - k : ℕ) : ℝ≥0∞)) := by
       rw [← mul_div_assoc, ENNReal.eq_div_iff (Nat.cast_ne_zero.mpr (by omega))
         (ENNReal.natCast_ne_top _)]
       exact_mod_cast (mul_card_occPermSet_succ O hk).trans (Nat.mul_comm _ _)
-    rw [hcard_eq]
-    ring
+    change ((occPermSet O (k + 1)).card : ℝ≥0∞) * _ = ((occPermSet O k).card : ℝ≥0∞) * _ * _
+    rw [hcard, mul_right_comm]
 
 /-- Each factor `(n - i) / (m - i)` for `i < m` and `n ≤ m` is at most `n / m`. -/
 theorem sub_div_sub_le_div {n m i : ℕ} (hnm : n ≤ m) (hi : i < m) :
     (((n - i : ℕ) : ℝ≥0∞) / ((m - i : ℕ) : ℝ≥0∞)) ≤ (n : ℝ≥0∞) / (m : ℝ≥0∞) := by
   refine ENNReal.div_le_of_le_mul ?_
-  rw [← ENNReal.mul_div_right_comm,
-    ENNReal.le_div_iff_mul_le (.inl (Nat.cast_ne_zero.mpr (by omega)))
-      (.inl (ENNReal.natCast_ne_top m))]
-  have hnat : (n - i) * m ≤ n * (m - i) := by
+  rw [← ENNReal.mul_div_right_comm, ENNReal.le_div_iff_mul_le
+    (.inl (Nat.cast_ne_zero.mpr (by omega))) (.inl (ENNReal.natCast_ne_top m))]
+  exact_mod_cast show (n - i) * m ≤ n * (m - i) by
     rw [Nat.sub_mul, Nat.mul_sub, Nat.mul_comm n i]
-    exact Nat.sub_le_sub_left (Nat.mul_le_mul_left i hnm) (n * m)
-  exact_mod_cast hnat
+    exact Nat.sub_le_sub_left (Nat.mul_le_mul_left i hnm) _
 
 /-- **Upper bound `(n / m) ^ k` on the `k`-probe tail probability ([CLRS2009], Proof of Theorem
 11.6)**: for any occupied slot set `O : Finset (Fin m)` and `k ≤ m`, the probability over a uniform
@@ -461,16 +406,9 @@ random permutation `σ` that the first `k` probes all hit `O` is at most
 theorem toOuterMeasure_allOccupied_le_pow {m : ℕ} (O : Finset (Fin m)) {k : ℕ} (hk : k ≤ m) :
     (PMF.uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure {σ | allOccupied O k σ} ≤
       ((O.card : ℝ≥0∞) / (m : ℝ≥0∞)) ^ k := by
-  have hO_le : O.card ≤ m := by
-    simpa using Finset.card_le_univ O
   rw [toOuterMeasure_allOccupied_eq_prod O hk]
-  calc
-    (∏ i ∈ Finset.range k, (((O.card - i : ℕ) : ℝ≥0∞) / ((m - i : ℕ) : ℝ≥0∞)))
-      ≤ ∏ _i ∈ Finset.range k, ((O.card : ℝ≥0∞) / (m : ℝ≥0∞)) :=
-        Finset.prod_le_prod fun i hi =>
-          sub_div_sub_le_div hO_le (lt_of_lt_of_le (Finset.mem_range.mp hi) hk)
-    _ = ((O.card : ℝ≥0∞) / (m : ℝ≥0∞)) ^ k := by
-        simp [Finset.prod_const]
+  exact (Finset.prod_le_prod fun i hi => sub_div_sub_le_div (by simpa using Finset.card_le_univ O)
+    ((Finset.mem_range.mp hi).trans_le hk)).trans_eq (by simp)
 
 /-- Finite geometric sum identity in `ℝ≥0∞` without subtraction: for `n < m`,
 `∑ k ∈ Finset.range j, (n / m) ^ k + (m / (m - n)) * (n / m) ^ j = m / (m - n)`. -/
@@ -484,20 +422,11 @@ theorem sum_div_pow_add_tail {n m : ℕ} (hnm : n < m) (j : ℕ) :
       ENNReal.div_mul_div_cancel (Nat.cast_ne_zero.mpr (by omega)) (ENNReal.natCast_ne_top _),
       ← ENNReal.div_self (a := ((m - n : ℕ) : ℝ≥0∞)) (Nat.cast_ne_zero.mpr (by omega))
         (ENNReal.natCast_ne_top _),
-      ← ENNReal.add_div]
-    congr 1
-    exact_mod_cast Nat.sub_add_cancel hnm.le
+      ← ENNReal.add_div, ← Nat.cast_add, Nat.sub_add_cancel hnm.le]
   induction j with
   | zero => simp
   | succ j ih =>
-    calc
-      (∑ k ∈ Finset.range (j + 1), ((n : ℝ≥0∞) / (m : ℝ≥0∞)) ^ k) +
-          ((m : ℝ≥0∞) / ((m - n : ℕ) : ℝ≥0∞)) * ((n : ℝ≥0∞) / (m : ℝ≥0∞)) ^ (j + 1)
-        = (∑ k ∈ Finset.range j, ((n : ℝ≥0∞) / (m : ℝ≥0∞)) ^ k) +
-            (1 + ((m : ℝ≥0∞) / ((m - n : ℕ) : ℝ≥0∞)) * ((n : ℝ≥0∞) / (m : ℝ≥0∞))) *
-              ((n : ℝ≥0∞) / (m : ℝ≥0∞)) ^ j := by
-            rw [Finset.sum_range_succ]; ring
-      _ = (m : ℝ≥0∞) / ((m - n : ℕ) : ℝ≥0∞) := by rw [hstep, ih]
+    rw [Finset.sum_range_succ, add_assoc, pow_succ', ← mul_assoc, ← one_add_mul, hstep, ih]
 
 /-- For `n < m`, any partial geometric sum `∑ k ∈ Finset.range j, (n / m) ^ k` is at most
 `m / (m - n)`. -/
@@ -523,27 +452,16 @@ theorem expect_unsuccessfulProbes_le {m : ℕ} {O : Finset (Fin m)} (hO : O.card
         (m : ℝ≥0∞) / ((m - O.card : ℕ) : ℝ≥0∞) := by
   classical
   let μ := PMF.uniformOfFintype (Equiv.Perm (Fin m))
-  have hsum : ∀ σ : Equiv.Perm (Fin m),
-      (unsuccessfulProbes O σ : ℝ≥0∞) =
-        ∑ k ∈ Finset.range m, ({τ : Equiv.Perm (Fin m) | allOccupied O k τ}).indicator 1 σ := by
-    intro σ
-    simpa [Set.indicator_apply] using
-      congrArg ((↑) : ℕ → ℝ≥0∞) (unsuccessfulProbes_eq_sum_boole hO σ)
-  calc
-    (∑' σ : Equiv.Perm (Fin m), μ σ * (unsuccessfulProbes O σ : ℝ≥0∞))
-      = ∑ σ : Equiv.Perm (Fin m), ∑ k ∈ Finset.range m,
-          μ σ * ({τ : Equiv.Perm (Fin m) | allOccupied O k τ}).indicator 1 σ := by
-          rw [tsum_fintype]
-          refine Finset.sum_congr rfl fun σ _ => ?_
-          rw [hsum σ, Finset.mul_sum]
-    _ = ∑ k ∈ Finset.range m, μ.toOuterMeasure {τ | allOccupied O k τ} := by
+  calc (∑' σ, μ σ * (unsuccessfulProbes O σ : ℝ≥0∞))
+      = ∑ k ∈ Finset.range m, μ.toOuterMeasure {τ | allOccupied O k τ} := by
+          simp_rw [tsum_fintype, unsuccessfulProbes_eq_sum_boole hO, Nat.cast_sum, Finset.mul_sum]
           rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rw [Cslib.Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator, tsum_fintype]
+          exact Finset.sum_congr rfl fun k _ => by
+            simp [PMF.toOuterMeasure_apply_fintype, Set.indicator_apply]
     _ ≤ ∑ k ∈ Finset.range m, ((O.card : ℝ≥0∞) / (m : ℝ≥0∞)) ^ k :=
           Finset.sum_le_sum fun k hk =>
             toOuterMeasure_allOccupied_le_pow O (Finset.mem_range.mp hk).le
-    _ ≤ (m : ℝ≥0∞) / ((m - O.card : ℕ) : ℝ≥0∞) := sum_div_pow_le hO m
+    _ ≤ _ := sum_div_pow_le hO m
 
 /-- **Half-load corollary of Theorem 11.6 ([CLRS2009], Section 11.4)**:
 when `0 < m` and `2 * O.card ≤ m` (load factor `α = O.card / m ≤ 1 / 2`), the expected number of
@@ -580,19 +498,16 @@ def probeCount {U m : ℕ} (T : Table U m) (u : Fin U) (σ : Equiv.Perm (Fin m))
 @[simp]
 theorem occupiedSlots_emptyTable (U m : ℕ) :
     occupiedSlots (emptyTable U m) = ∅ := by
-  ext j
   simp [occupiedSlots, emptyTable]
 
 @[simp]
 theorem otherOccupiedSlots_emptyTable (U m : ℕ) (u : Fin U) :
     otherOccupiedSlots (emptyTable U m) u = ∅ := by
-  ext j
   simp [otherOccupiedSlots, emptyTable]
 
 theorem mem_otherOccupiedSlots_iff {U m : ℕ} {T : Table U m} {u : Fin U} {j : Fin m} :
     j ∈ otherOccupiedSlots T u ↔ ∃ u' v', T j = some (u', v') ∧ u' ≠ u := by
-  simp only [otherOccupiedSlots, Finset.mem_filter, Finset.mem_univ, true_and]
-  rcases T j with _ | ⟨u', v'⟩ <;> simp
+  rcases h : T j with _ | ⟨u', v'⟩ <;> simp [otherOccupiedSlots, h]
 
 theorem otherOccupiedSlots_subset_occupiedSlots {U m : ℕ} (T : Table U m) (u : Fin U) :
     otherOccupiedSlots T u ⊆ occupiedSlots T := fun _ hj =>
@@ -635,25 +550,18 @@ private theorem TableRep.card_filter_slots {U m : ℕ} {π : Fin U → Equiv.Per
     (S : Finset (Fin m)) (p : Fin U → Prop) [DecidablePred p]
     (hS : ∀ j, j ∈ S ↔ ∃ u' v', T j = some (u', v') ∧ p u') :
     S.card = ((Dictionary.dom s).filter p).card := by
-  refine Finset.card_bij
-    (fun j hj => ((T j).get (by obtain ⟨u', v', hTj, -⟩ := (hS j).mp hj; simp [hTj])).1)
-    ?_ ?_ ?_
-  · intro j hj
-    obtain ⟨u', v', hTj, hp⟩ := (hS j).mp hj
-    have hsu := (hrep.slot_spec j u' v' hTj).1
-    simp [Dictionary.dom, hTj, hsu, hp]
-  · intro j₁ hj₁ j₂ hj₂ heq
-    obtain ⟨u₁, v₁, h₁, -⟩ := (hS j₁).mp hj₁
+  refine Finset.card_bij (fun j hj => ((T j).get (let ⟨_, _, h, _⟩ := (hS j).mp hj; h ▸ rfl)).1)
+    (fun j hj => ?_) (fun j₁ hj₁ j₂ hj₂ heq => ?_) (fun u' hu' => ?_)
+  · obtain ⟨u', v', hTj, hp⟩ := (hS j).mp hj
+    simp [Dictionary.dom, hTj, (hrep.slot_spec j u' v' hTj).1, hp]
+  · obtain ⟨u₁, v₁, h₁, -⟩ := (hS j₁).mp hj₁
     obtain ⟨u₂, v₂, h₂, -⟩ := (hS j₂).mp hj₂
-    have hu : u₁ = u₂ := by simpa [h₁, h₂] using heq
-    subst hu
+    obtain rfl : u₁ = u₂ := by simpa [h₁, h₂] using heq
     exact hrep.slot_eq_of_same_key h₁ h₂
-  · intro u' hu'
-    rcases Finset.mem_filter.mp hu' with ⟨hu'_dom, hp⟩
+  · obtain ⟨hu'_dom, hp⟩ := Finset.mem_filter.mp hu'
     obtain ⟨v', hsu'⟩ := Dictionary.mem_dom_iff.mp hu'_dom
-    obtain ⟨hlt, hTj⟩ := hrep.key_spec u' v' hsu'
-    refine ⟨π u' ⟨missedProbes (otherOccupiedSlots T u') (π u'), hlt⟩, ?_, by simp [hTj]⟩
-    exact (hS _).mpr ⟨u', v', hTj, hp⟩
+    obtain ⟨_, hTj⟩ := hrep.key_spec u' v' hsu'
+    exact ⟨_, (hS _).mpr ⟨u', v', hTj, hp⟩, by simp [hTj]⟩
 
 /-- Under `TableRep π s T`, the number of occupied slots in `T` equals `(Dictionary.dom s).card`. -/
 theorem TableRep.card_occupiedSlots {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)}
@@ -667,8 +575,7 @@ theorem TableRep.card_occupiedSlots {U m : ℕ} {π : Fin U → Equiv.Perm (Fin 
 theorem TableRep.card_otherOccupiedSlots {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)}
     {s : Dictionary.State U} {T : Table U m} (hrep : TableRep π s T) (u : Fin U) :
     (otherOccupiedSlots T u).card = ((Dictionary.dom s).erase u).card := by
-  rw [show (Dictionary.dom s).erase u = (Dictionary.dom s).filter (· ≠ u) from by
-    ext; simp [and_comm]]
+  rw [← Finset.filter_ne']
   exact hrep.card_filter_slots (otherOccupiedSlots T u) (· ≠ u) fun _ => mem_otherOccupiedSlots_iff
 
 /-- Under `TableRep π s T`, `(otherOccupiedSlots T u).card ≤ (Dictionary.dom s).card`. -/
@@ -686,8 +593,8 @@ theorem TableRep.otherOccupiedSlots_eq_occupiedSlots_of_eq_none {U m : ℕ}
   ext j
   refine ⟨(otherOccupiedSlots_subset_occupiedSlots T u ·), fun hj => ?_⟩
   obtain ⟨⟨u', v'⟩, hTj⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp hj).2
-  have hsu' := (hrep.slot_spec j u' v' hTj).1
-  exact mem_otherOccupiedSlots_iff.mpr ⟨u', v', hTj, fun h => by simp [h, hu] at hsu'⟩
+  exact mem_otherOccupiedSlots_iff.mpr ⟨u', v', hTj, fun h =>
+    Option.some_ne_none v' ((h ▸ (hrep.slot_spec j u' v' hTj).1).symm.trans hu)⟩
 
 /-- When `TableRep π s T` and `(Dictionary.dom s).card < m`, the stopping index for any key `u`
 satisfies `missedProbes (otherOccupiedSlots T u) (π u) < m`. -/
@@ -709,15 +616,13 @@ theorem TableRep.apply_targetSlot {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)
     {s : Dictionary.State U} {T : Table U m} (hrep : TableRep π s T) (u : Fin U)
     (hO : (otherOccupiedSlots T u).card < m) :
     T (targetSlot π T u hO) = (s u).map (fun v => (u, v)) := by
-  cases hsu : s u with
-  | none =>
-    by_contra hne
-    obtain ⟨⟨u', v'⟩, hTj⟩ := Option.ne_none_iff_exists'.mp hne
-    have hu' : u' ≠ u := fun h => by
-      have := (hrep.slot_spec _ u' v' hTj).1
-      simp [h, hsu] at this
-    exact notMem_apply_probeSlotIndex hO (mem_otherOccupiedSlots_iff.mpr ⟨u', v', hTj, hu'⟩)
-  | some v => exact (hrep.key_spec u v hsu).2
+  rcases hsu : s u with _ | v
+  · rcases hTj : T (targetSlot π T u hO) with _ | ⟨u', v'⟩
+    · rfl
+    · exact absurd (mem_otherOccupiedSlots_iff.mpr ⟨u', v', hTj, fun h =>
+        Option.some_ne_none v' ((h ▸ (hrep.slot_spec _ u' v' hTj).1).symm.trans hsu)⟩)
+        (notMem_apply_probeSlotIndex hO)
+  · exact (hrep.key_spec u v hsu).2
 
 /-- Pure open-addressed lookup `tableQuery hm π T u` when `0 < m`: inspects slot
 `π u ⟨min (missedProbes (otherOccupiedSlots T u) (π u)) (m - 1), _⟩` and returns `some v` if it
@@ -755,10 +660,8 @@ theorem TableRep.tableQuery_eq {U m : ℕ} (hm : 0 < m) {π : Fin U → Equiv.Pe
     (hO : (otherOccupiedSlots T u).card < m) :
     tableQuery hm π T u = s u := by
   dsimp only [tableQuery]
-  rw [probeSlotIndex_eq_min hm _ (π u) hO]
-  change (match T (targetSlot π T u hO) with
-    | some (u', v) => if u' = u then some v else none | none => none) = s u
-  rw [hrep.apply_targetSlot u hO]
+  rw [probeSlotIndex_eq_min hm _ (π u) hO,
+    show T (π u _) = (s u).map (u, ·) from hrep.apply_targetSlot u hO]
   cases s u <;> simp
 
 /-- Inserting `(u, v)` leaves `otherOccupiedSlots` for `u` itself unchanged. -/
@@ -770,25 +673,15 @@ theorem otherOccupiedSlots_tableInsert_self {U m : ℕ} (hm : 0 < m)
   rw [tableInsert_eq_update_targetSlot hm π T u v hO]
   ext j
   by_cases hj : j = targetSlot π T u hO
-  · subst hj
-    refine iff_of_false ?_ (notMem_apply_probeSlotIndex hO)
-    simp [mem_otherOccupiedSlots_iff]
+  · simp [hj, targetSlot, mem_otherOccupiedSlots_iff, notMem_apply_probeSlotIndex hO]
   · simp [mem_otherOccupiedSlots_iff, Function.update_of_ne hj]
 
 /-- Any slot `j` holding a key `w ≠ u` cannot be `targetSlot π T u hO`. -/
-private theorem TableRep.slot_ne_targetSlot {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)}
-    {s : Dictionary.State U} {T : Table U m} (hrep : TableRep π s T)
+private theorem slot_ne_targetSlot {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)} {T : Table U m}
     {j : Fin m} {u w : Fin U} {vw : ℕ}
     (hO : (otherOccupiedSlots T u).card < m) (hTj : T j = some (w, vw)) (hwu : w ≠ u) :
-    j ≠ targetSlot π T u hO := by
-  intro heq
-  have htarget := hrep.apply_targetSlot u hO
-  rw [← heq, hTj] at htarget
-  cases hsu : s u with
-  | none => simp [hsu] at htarget
-  | some vu =>
-    simp only [hsu, Option.map_some, Option.some.injEq, Prod.mk.injEq] at htarget
-    exact hwu htarget.1
+    j ≠ targetSlot π T u hO :=
+  fun h => notMem_apply_probeSlotIndex hO (h ▸ mem_otherOccupiedSlots_iff.mpr ⟨w, vw, hTj, hwu⟩)
 
 /-- Inserting `(u, v)` preserves the stopping index `missedProbes (otherOccupiedSlots · w) (π w)`
 for every key `w` already present in `s` (`(s w).isSome`). -/
@@ -799,23 +692,17 @@ theorem TableRep.missedProbes_tableInsert_of_isSome {U m : ℕ} (hm : 0 < m)
     {w : Fin U} (hw : (s w).isSome) :
     missedProbes (otherOccupiedSlots (tableInsert hm π T u v) w) (π w) =
       missedProbes (otherOccupiedSlots T w) (π w) := by
-  by_cases hwu : w = u
-  · subst hwu
-    rw [otherOccupiedSlots_tableInsert_self hm hrep w v hO]
+  rcases eq_or_ne w u with rfl | hwu
+  · rw [otherOccupiedSlots_tableInsert_self hm hrep w v hO]
   · obtain ⟨vw, hsw⟩ := Option.isSome_iff_exists.mp hw
     obtain ⟨hlt_w, hTw⟩ := hrep.key_spec w vw hsw
-    set iw : Fin m := ⟨missedProbes (otherOccupiedSlots T w) (π w), hlt_w⟩
-    have hiw_spec := (missedProbes_eq_iff (O := otherOccupiedSlots T w) (σ := π w) iw).mp rfl
-    have hne_slot := hrep.slot_ne_targetSlot hO hTw hwu
+    have hiw := (missedProbes_eq_iff (O := otherOccupiedSlots T w) (σ := π w) ⟨_, hlt_w⟩).mp rfl
     rw [tableInsert_eq_update_targetSlot hm π T u v hO]
-    apply (missedProbes_eq_iff iw).mpr
-    refine ⟨fun i hi => ?_, ?_⟩
-    · rcases mem_otherOccupiedSlots_iff.mp (hiw_spec.1 i hi) with ⟨u', v', hTi, hne'⟩
-      rw [mem_otherOccupiedSlots_iff]
-      by_cases h_eq : π w i = targetSlot π T u hO
-      · exact ⟨u, v, by simp [h_eq], Ne.symm hwu⟩
-      · exact ⟨u', v', by simp [Function.update_of_ne h_eq, hTi], hne'⟩
-    · simp [mem_otherOccupiedSlots_iff, Function.update_of_ne hne_slot, hTw]
+    refine (missedProbes_eq_iff ⟨_, hlt_w⟩).mpr ⟨fun i hi => ?_, ?_⟩
+    · rcases mem_otherOccupiedSlots_iff.mp (hiw.1 i hi) with ⟨u', v', hTi, hne'⟩
+      by_cases h : π w i = targetSlot π T u hO <;>
+        simp [mem_otherOccupiedSlots_iff, h, hTi, hne', hwu.symm, Function.update_of_ne]
+    · simp [mem_otherOccupiedSlots_iff, Function.update_of_ne (slot_ne_targetSlot hO hTw hwu), hTw]
 
 /-- **Preservation of `TableRep` under `tableInsert`**: if `TableRep π s T` and
 `(otherOccupiedSlots T u).card < m`, then `tableInsert hm π T u v` satisfies
@@ -824,16 +711,13 @@ theorem TableRep.tableInsert {U m : ℕ} (hm : 0 < m) {π : Fin U → Equiv.Perm
     {s : Dictionary.State U} {T : Table U m} (hrep : TableRep π s T) (u : Fin U) (v : ℕ)
     (hO : (otherOccupiedSlots T u).card < m) :
     TableRep π (Function.update s u (some v)) (tableInsert hm π T u v) := by
-  have hlt_u := missedProbes_lt_of_card_lt hO (π u)
   have hself := otherOccupiedSlots_tableInsert_self hm hrep u v hO
   have hupd := tableInsert_eq_update_targetSlot hm π T u v hO
   refine ⟨fun j w vw hj => ?_, fun w vw hsw' => ?_⟩
   · rw [hupd] at hj
-    by_cases hju : j = targetSlot π T u hO
-    · subst hju
-      simp only [Function.update_self, Option.some.injEq, Prod.mk.injEq] at hj
-      obtain ⟨rfl, rfl⟩ := hj
-      exact ⟨Function.update_self _ _ _, by rwa [hself],
+    rcases eq_or_ne j (targetSlot π T u hO) with rfl | hju
+    · obtain ⟨rfl, rfl⟩ : u = w ∧ v = vw := by simpa using hj
+      exact ⟨Function.update_self .., hself ▸ missedProbes_lt_of_card_lt hO (π u),
         by simp only [targetSlot, probeSlotIndex, hself]⟩
     · rw [Function.update_of_ne hju] at hj
       obtain ⟨hsw, hlt_w, hj_eq⟩ := hrep.slot_spec j w vw hj
@@ -841,21 +725,18 @@ theorem TableRep.tableInsert {U m : ℕ} (hm : 0 < m) {π : Fin U → Equiv.Perm
         rintro rfl
         exact hju (hrep.slot_eq_of_same_key hj (hrep.key_spec w vw hsw).2)
       have hw_mp := hrep.missedProbes_tableInsert_of_isSome hm u v hO (w := w) (by simp [hsw])
-      exact ⟨by simp [Function.update_of_ne hwu, hsw], by omega, by simpa only [hw_mp] using hj_eq⟩
-  · by_cases hwu : w = u
-    · subst hwu
-      obtain rfl : v = vw := by simpa using hsw'
-      refine ⟨by rwa [hself], ?_⟩
+      exact ⟨by simp [hwu, hsw], hw_mp.symm ▸ hlt_w, by simpa only [hw_mp] using hj_eq⟩
+  · rcases eq_or_ne w u with rfl | hwu
+    · obtain rfl : v = vw := by simpa using hsw'
+      refine ⟨hself ▸ missedProbes_lt_of_card_lt hO (π w), ?_⟩
       rw [congrFun hupd]
-      simp only [hself]
-      exact Function.update_self _ _ T
-    · simp only [Function.update_of_ne hwu] at hsw'
-      obtain ⟨hlt_w, hTw⟩ := hrep.key_spec w vw hsw'
-      have hw_mp := hrep.missedProbes_tableInsert_of_isSome hm u v hO (w := w) (by simp [hsw'])
-      refine ⟨by rwa [hw_mp], ?_⟩
+      simp [hself, targetSlot, probeSlotIndex]
+    · have hsw : s w = some vw := by simpa [hwu] using hsw'
+      obtain ⟨hlt_w, hTw⟩ := hrep.key_spec w vw hsw
+      have hw_mp := hrep.missedProbes_tableInsert_of_isSome hm u v hO (w := w) (by simp [hsw])
+      refine ⟨hw_mp.symm ▸ hlt_w, ?_⟩
       rw [congrFun hupd]
-      simp only [hw_mp]
-      rw [Function.update_of_ne (hrep.slot_ne_targetSlot hO hTw hwu), hTw]
+      simp [hw_mp, Function.update_of_ne (slot_ne_targetSlot hO hTw hwu), hTw]
 
 /-- Inserting `(u, v)` leaves `probeCount · u (π u)` unchanged. -/
 theorem TableRep.probeCount_tableInsert_self {U m : ℕ} (hm : 0 < m)
@@ -904,9 +785,9 @@ theorem TableRep.card_otherOccupiedSlots_lt_of_valid {U V n_max m : ℕ} (_hm : 
     (otherOccupiedSlots T u).card < m := by
   rcases hval.1 with hlt | hisSome
   · exact (hrep.card_otherOccupiedSlots_le u).trans_lt (by omega)
-  · rw [hrep.card_otherOccupiedSlots u]
-    exact (Finset.card_erase_lt_of_mem (Dictionary.mem_dom_iff_isSome.mpr hisSome)).trans_le
-      (hs.trans hcap)
+  · exact (hrep.card_otherOccupiedSlots u ▸
+      Finset.card_erase_lt_of_mem (Dictionary.mem_dom_iff_isSome.mpr hisSome)).trans_le
+        (hs.trans hcap)
 
 /-- Any valid operation history preserves `TableRep`. -/
 theorem tableRep_runTableFrom {U V n_max m : ℕ} (hm : 0 < m) (hcap : n_max ≤ m)
@@ -917,14 +798,12 @@ theorem tableRep_runTableFrom {U V n_max m : ℕ} (hm : 0 < m) (hcap : n_max ≤
   induction ops generalizing s T with
   | nil => exact hrep
   | cons o os ih =>
-    have hs' : (Dictionary.dom ((Dictionary.spec U V n_max).stepFn s o).1).card ≤ n_max :=
-      Dictionary.card_dom_step_le_of_valid hs hvh.1
+    have hs' := Dictionary.card_dom_step_le_of_valid hs hvh.1
     cases o with
-    | query u => exact ih hrep hs' hvh.2
+    | query => exact ih hrep hs' hvh.2
     | insert u v =>
-      have hO : (otherOccupiedSlots T u).card < m :=
-        hrep.card_otherOccupiedSlots_lt_of_valid hm hcap hs hvh.1
-      exact ih (hrep.tableInsert hm u v hO) hs' hvh.2
+      exact ih (hrep.tableInsert hm u v
+        (hrep.card_otherOccupiedSlots_lt_of_valid hm hcap hs hvh.1)) hs' hvh.2
 
 /-- Running any valid operation history from `emptyTable U m` produces a table satisfying
 `TableRep`. -/
@@ -946,17 +825,14 @@ theorem probeCount_runTableFrom_of_isSome {U V n_max m : ℕ} (hm : 0 < m) (hcap
   induction ops generalizing s T with
   | nil => rfl
   | cons o os ih =>
-    have hs' : (Dictionary.dom ((Dictionary.spec U V n_max).stepFn s o).1).card ≤ n_max :=
-      Dictionary.card_dom_step_le_of_valid hs hvh.1
+    have hs' := Dictionary.card_dom_step_le_of_valid hs hvh.1
     cases o with
-    | query u => exact ih hrep hs' hw hvh.2
+    | query => exact ih hrep hs' hw hvh.2
     | insert u v =>
-      have hO : (otherOccupiedSlots T u).card < m :=
-        hrep.card_otherOccupiedSlots_lt_of_valid hm hcap hs hvh.1
-      have hw' : ((Function.update s u (some v)) w).isSome := by
-        by_cases h : w = u <;> simp [h, hw]
-      rw [runTableFrom, tableStep, ih (hrep.tableInsert hm u v hO) hs' hw' hvh.2]
-      exact hrep.probeCount_tableInsert_of_isSome hm u v hO hw
+      have hO := hrep.card_otherOccupiedSlots_lt_of_valid hm hcap hs hvh.1
+      exact (ih (hrep.tableInsert hm u v hO) hs'
+        (by by_cases h : w = u <;> simp [h, hw]) hvh.2).trans
+        (hrep.probeCount_tableInsert_of_isSome hm u v hO hw)
 
 /-- Prefix + suffix decomposition for `ValidHistory` and `runTableFrom`. -/
 theorem validHistory_and_runTableFrom_append {U V n_max m : ℕ} (hm : 0 < m)
@@ -967,11 +843,9 @@ theorem validHistory_and_runTableFrom_append {U V n_max m : ℕ} (hm : 0 < m)
       (Dictionary.spec U V n_max).ValidHistory ((Dictionary.spec U V n_max).run s l₁).1 l₂ ∧
       runTableFrom hm π T (l₁ ++ l₂) = runTableFrom hm π (runTableFrom hm π T l₁) l₂
   | [], _, _, _, h => ⟨trivial, h, rfl⟩
-  | o :: l₁, l₂, s, T, h => by
-    obtain ⟨h₁, h₂, hrun⟩ :=
-      validHistory_and_runTableFrom_append hm π
-        (s := ((Dictionary.spec U V n_max).stepFn s o).1) (tableStep hm π T o).1 h.2
-    exact ⟨⟨h.1, h₁⟩, h₂, hrun⟩
+  | _ :: _, _, _, _, h =>
+    let ⟨h₁, h₂, hrun⟩ := validHistory_and_runTableFrom_append hm π _ h.2
+    ⟨⟨h.1, h₁⟩, h₂, hrun⟩
 
 /-- **Pathwise insertion-cost identity from the proof of Theorem 11.8 of [CLRS2009], third edition,
 p. 276 (`probeCount_runTable_eq_firstInsert`)**:
@@ -988,13 +862,10 @@ theorem probeCount_runTable_eq_firstInsert {U V n_max m : ℕ} (hm : 0 < m) (hca
       probeCount (runTable hm π ops₁) u (π u) := by
   obtain ⟨hvh₁, hvh_rest, hrun_eq⟩ :=
     validHistory_and_runTableFrom_append hm π (emptyTable U m) hvh
-  set T₁ := runTable hm π ops₁
   have hrep₁ := tableRep_runTable hm hcap π hvh₁
   have hs₁ := Dictionary.card_dom_run_empty_le hvh₁
   have hO₁ := hrep₁.card_otherOccupiedSlots_lt_of_valid hm hcap hs₁ hvh_rest.1
-  dsimp only [runTable]
-  rw [hrun_eq]
-  dsimp only [runTableFrom, tableStep]
+  rw [runTable, hrun_eq]
   exact (probeCount_runTableFrom_of_isSome hm hcap π (hrep₁.tableInsert hm u v₀ hO₁)
     (Dictionary.card_dom_step_le_of_valid hs₁ hvh_rest.1) (by simp) hvh_rest.2).trans
     (hrep₁.probeCount_tableInsert_self hm u v₀ hO₁)
@@ -1008,15 +879,13 @@ theorem runTableFrom_update_eq {U m : ℕ} (hm : 0 < m) (π : Fin U → Equiv.Pe
       runTableFrom hm (Function.update π u σ) T ops = runTableFrom hm π T ops
   | [], _ => rfl
   | .query _ :: os, hno =>
-    runTableFrom_update_eq hm π u σ T (ops := os) fun v hv => hno v (List.mem_cons_of_mem _ hv)
+    runTableFrom_update_eq hm π u σ T (ops := os) fun v hv => hno v (.tail _ hv)
   | .insert w v :: os, hno => by
-    have hwu : w ≠ u := fun h => hno v (h ▸ List.mem_cons_self)
-    have hins : tableInsert hm (Function.update π u σ) T w v = tableInsert hm π T w v := by
-      simp [tableInsert, Function.update_of_ne hwu]
-    dsimp only [runTableFrom, tableStep]
-    rw [hins]
-    exact runTableFrom_update_eq hm π u σ (tableInsert hm π T w v) (ops := os)
-      fun v' hv' => hno v' (List.mem_cons_of_mem _ hv')
+    have hwu : w ≠ u := fun h => hno v (h ▸ .head _)
+    rw [runTableFrom, runTableFrom, tableStep, tableStep,
+      show tableInsert hm (Function.update π u σ) T w v = tableInsert hm π T w v by
+        simp [tableInsert, Function.update_of_ne hwu]]
+    exact runTableFrom_update_eq hm π u σ _ (ops := os) fun v' hv' => hno v' (.tail _ hv')
 
 /-- Once `(s₀ u).isSome`, running any list of operations `l` preserves `isSome` at `u`. -/
 private theorem isSome_run_of_isSome {U V n_max : ℕ} {u : Fin U} :
@@ -1024,9 +893,8 @@ private theorem isSome_run_of_isSome {U V n_max : ℕ} {u : Fin U} :
       (s₀ u).isSome → (((Dictionary.spec U V n_max).run s₀ l).1 u).isSome
   | [], _, h => h
   | .query _ :: l, _, h => isSome_run_of_isSome l h
-  | .insert w _ :: l, s₀, h =>
-    isSome_run_of_isSome l (s₀ := ((Dictionary.spec U V n_max).stepFn s₀ (.insert w _)).1)
-      (by by_cases hwu : u = w <;> simp [hwu, h])
+  | .insert w _ :: l, _, h =>
+    isSome_run_of_isSome l (by by_cases hwu : u = w <;> simp [hwu, h])
 
 /-- If `((Dictionary.spec U V n_max).run s ops).1 u = none`, then no `.insert u v` appears in `ops`.
 -/
@@ -1035,11 +903,10 @@ theorem not_mem_insert_of_run_eq_none {U V n_max : ℕ} {u : Fin U} :
       ((Dictionary.spec U V n_max).run s ops).1 u = none →
       ∀ v, Dictionary.Op.insert u v ∉ ops
   | [], _, _, _ => List.not_mem_nil
-  | o :: os, s, hnone, v => fun hmem => by
+  | _ :: os, _, hnone, _ => fun hmem => by
     rcases List.mem_cons.mp hmem with rfl | htail
     · exact Option.not_isSome_iff_eq_none.2 hnone (isSome_run_of_isSome os (by simp))
-    · exact not_mem_insert_of_run_eq_none
-        (s := ((Dictionary.spec U V n_max).stepFn s o).1) hnone v htail
+    · exact not_mem_insert_of_run_eq_none (ops := os) hnone _ htail
 
 /-- **Theorem 11.6 (pp. 274–275) & Corollary 11.7 (p. 275) of [CLRS2009], third edition, over
 `PMF.uniformOfFintype`**:
@@ -1061,38 +928,21 @@ theorem expect_probeCount_of_eq_none_le {U V n_max m : ℕ} (hm : 0 < m) (hcap :
       (m : ℝ≥0∞) / ((m - (Dictionary.dom s).card : ℕ) : ℝ≥0∞) := by
   intro s
   have : Nonempty (Equiv.Perm (Fin m)) := ⟨1⟩
-  let μ_all := PMF.uniformOfFintype (Fin U → Equiv.Perm (Fin m))
-  let μ_one := PMF.uniformOfFintype (Equiv.Perm (Fin m))
-  have hno : ∀ v, Dictionary.Op.insert u v ∉ ops := not_mem_insert_of_run_eq_none hu
-  have hupd : μ_all = μ_all.bind (fun π₀ => μ_one.map (fun σ => Function.update π₀ u σ)) := by
-    dsimp only [μ_all, μ_one]
-    conv_lhs => rw [← PMF.uniformOfFintype_update u]
-    simp only [← PMF.bind_pure_comp]
-    exact PMF.bind_comm _ _ _
-  calc
-    (∑' π, μ_all π * (probeCount (runTable hm π ops) u (π u) : ℝ≥0∞))
-      = ∑' π₀, μ_all π₀ * ∑' σ, μ_one σ *
-          (probeCount (runTable hm (Function.update π₀ u σ) ops) u
-            ((Function.update π₀ u σ) u) : ℝ≥0∞) := by
-          conv_lhs => rw [hupd]
-          rw [PMF.tsum_bind_mul]
-          refine tsum_congr fun π₀ => congrArg (μ_all π₀ * ·) ?_
-          exact PMF.tsum_map_mul μ_one (fun σ => Function.update π₀ u σ) _
-    _ ≤ _ := by
-        refine PMF.tsum_mul_le_of_forall_le μ_all fun π₀ => ?_
-        have hrep := tableRep_runTable hm hcap π₀ hvh
-        have hcongr : ∀ σ,
-            probeCount (runTable hm (Function.update π₀ u σ) ops) u
-              ((Function.update π₀ u σ) u) =
-              unsuccessfulProbes (occupiedSlots (runTable hm π₀ ops)) σ := fun σ => by
-          dsimp only [runTable]
-          rw [runTableFrom_update_eq hm π₀ u σ (emptyTable U m) hno, Function.update_self]
-          exact congrArg (unsuccessfulProbes · σ)
-            (hrep.otherOccupiedSlots_eq_occupiedSlots_of_eq_none hu)
-        simp_rw [hcongr]
-        dsimp only [μ_one]
-        exact (expect_unsuccessfulProbes_le (hrep.card_occupiedSlots.symm ▸ hcard)).trans_eq
-          (by rw [hrep.card_occupiedSlots])
+  have hno := not_mem_insert_of_run_eq_none hu
+  conv_lhs => rw [← PMF.uniformOfFintype_update u]
+  rw [PMF.tsum_bind_mul]
+  simp_rw [PMF.tsum_map_mul, ← ENNReal.tsum_mul_left]
+  rw [tsum_comm]
+  simp_rw [mul_left_comm (PMF.uniformOfFintype (Equiv.Perm (Fin m)) _), ENNReal.tsum_mul_left]
+  refine PMF.tsum_mul_le_of_forall_le _ fun π₀ => ?_
+  have hrep := tableRep_runTable hm hcap π₀ hvh
+  have hcongr (σ) : probeCount (runTable hm (Function.update π₀ u σ) ops) u
+      ((Function.update π₀ u σ) u) = unsuccessfulProbes (occupiedSlots (runTable hm π₀ ops)) σ := by
+    rw [probeCount, runTable, runTableFrom_update_eq hm π₀ u σ _ hno, ← runTable,
+      Function.update_self, hrep.otherOccupiedSlots_eq_occupiedSlots_of_eq_none hu]
+  simp_rw [hcongr]
+  exact (expect_unsuccessfulProbes_le (hrep.card_occupiedSlots.symm ▸ hcard)).trans_eq
+    (by rw [hrep.card_occupiedSlots])
 
 /-- **Half-load corollary of Theorem 11.6 & Corollary 11.7 ([CLRS2009], third edition, Section 11.4,
 pp. 274–276)**:
@@ -1132,9 +982,9 @@ theorem expect_probeCount_of_mem_dom_le {U V n_max m : ℕ} (hm : 0 < m) (hcap :
         (probeCount (runTable hm π (ops₁ ++ (.insert u v₀ :: ops₂))) u (π u) : ℝ≥0∞)) ≤
       (m : ℝ≥0∞) / ((m - (Dictionary.dom s₁).card : ℕ) : ℝ≥0∞) := by
   intro s₁
-  have hvh₁ := ((StateTransitionSpec.validHistory_append _ _ _).mp hvh).1
   simp_rw [probeCount_runTable_eq_firstInsert hm hcap _ hvh]
-  exact expect_probeCount_of_eq_none_le hm hcap hvh₁ hu₁ hcard₁
+  exact expect_probeCount_of_eq_none_le hm hcap
+    ((StateTransitionSpec.validHistory_append _ _ _).mp hvh).1 hu₁ hcard₁
 
 /-- **Half-load per-key successful-search bound from the proof of Theorem 11.8 ([CLRS2009], third
 edition, Section 11.4, p. 276)**:
@@ -1176,22 +1026,20 @@ theorem uniform_interpret_eq_lazy_perm {U m : ℕ} {α : Type}
 number of consecutive missed probes `missedProbes O σ` is at most `O.card` by injectivity of `σ`. -/
 theorem missedProbes_le_card {m : ℕ} (O : Finset (Fin m)) (σ : Equiv.Perm (Fin m)) :
     missedProbes O σ ≤ O.card := by
-  have hle_m := missedProbes_le O σ
-  have hall := (le_missedProbes_iff_allOccupied hle_m σ).mp le_rfl
   have hle := Finset.card_le_card_of_injOn σ
     (fun i (hi : i ∈ Finset.univ.filter fun i : Fin m => i.val < missedProbes O σ) =>
-      hall i (Finset.mem_filter.mp hi).2)
+      (le_missedProbes_iff_allOccupied (missedProbes_le O σ) σ).mp le_rfl i
+        (Finset.mem_filter.mp hi).2)
     fun _ _ _ _ h => σ.injective h
-  rwa [Fin.card_filter_val_lt, min_eq_right hle_m] at hle
+  rwa [Fin.card_filter_val_lt, min_eq_right (missedProbes_le O σ)] at hle
 
 /-- **Deterministic Pigeonhole Probe Bound**: for any table `T : Table U m`, key `u : Fin U`, and
 probe permutation `σ : Equiv.Perm (Fin m)`, `probeCount T u σ ≤ (otherOccupiedSlots T u).card + 1`.
 -/
 theorem probeCount_le_card_otherOccupied_add_one {U m : ℕ} (T : Table U m) (u : Fin U)
     (σ : Equiv.Perm (Fin m)) :
-    probeCount T u σ ≤ (otherOccupiedSlots T u).card + 1 := by
-  rw [probeCount, unsuccessfulProbes, Nat.add_comm]
-  exact Nat.add_le_add_right (missedProbes_le_card (otherOccupiedSlots T u) σ) 1
+    probeCount T u σ ≤ (otherOccupiedSlots T u).card + 1 :=
+  Nat.add_comm 1 _ ▸ Nat.add_le_add_left (missedProbes_le_card (otherOccupiedSlots T u) σ) 1
 
 /-- Under `TableRep π s T`, `probeCount T u (π u) ≤ (Dictionary.dom s).card + 1` holds
 deterministically for every key `u : Fin U`. -/
@@ -1222,9 +1070,8 @@ theorem expect_probeCount_le_add_one
     (hdom : (Dictionary.dom s).card ≤ n_max) (u : Fin U) :
     (∑' θ : Θ, PMF.uniformOfFintype Θ θ * (probeCount (T θ) u (π θ u) : ℝ≥0∞)) ≤
       (n_max + 1 : ℝ≥0∞) := by
-  have hsum : (∑ θ : Θ, probeCount (T θ) u (π θ u)) ≤ (n_max + 1) * Fintype.card Θ :=
+  exact mod_cast Cslib.Probability.PMF.tsum_uniformOfFintype_le_of_sum_le <|
     (Finset.sum_le_sum fun θ _ => probeCount_le_add_one (hrep θ) hdom u).trans_eq
       (by simp [Nat.mul_comm])
-  exact mod_cast Cslib.Probability.PMF.tsum_uniformOfFintype_le_of_sum_le hsum
 
 end Cslib.DataStructure.Dictionary.UniformProbing

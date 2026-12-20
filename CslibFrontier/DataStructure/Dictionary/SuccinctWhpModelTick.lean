@@ -59,29 +59,31 @@ theorem ValidFastState.fastStepPure_spec {c U V n_max : ℕ} (hnU : n_max ≤ U)
   cases op with
   | query u =>
     dsimp only [fastStepPure] at hstep
-    rcases ht : epochTick c U n_max θ fs with _ | fs1 <;> rw [ht] at hstep
-    · cases hstep
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hstep)
-      exact ⟨epochTick_spec hv.toCore hv.overmars_valid hv.stage_valid.toPreTick ht,
-        hv.fastQuery_spec u⟩
+    cases ht : epochTick c U n_max θ fs with
+    | none => simp [ht] at hstep
+    | some fs1 =>
+      simp only [ht, Option.some.injEq, Prod.mk.injEq] at hstep
+      exact ⟨hstep.1 ▸ epochTick_spec hv.toCore hv.overmars_valid hv.stage_valid.toPreTick ht,
+        hstep.2 ▸ hv.fastQuery_spec u⟩
   | delete u =>
-    dsimp only [fastStepPure] at hstep
     obtain ⟨hc1, hom1, hpre1, _⟩ := hv.fastDelete_spec u
-    rcases ht : epochTick c U n_max θ (fastDelete c U n_max θ fs u) with _ | fs2 <;>
-      rw [ht] at hstep
-    · cases hstep
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hstep)
-      exact ⟨epochTick_spec hc1 hom1 hpre1 ht, rfl⟩
+    dsimp only [fastStepPure] at hstep
+    cases ht : epochTick c U n_max θ (fastDelete c U n_max θ fs u) with
+    | none => simp [ht] at hstep
+    | some fs2 =>
+      simp only [ht, Option.some.injEq, Prod.mk.injEq] at hstep
+      exact ⟨hstep.1 ▸ epochTick_spec hc1 hom1 hpre1 ht, hstep.2.symm⟩
   | insert u v =>
     dsimp only [fastStepPure] at hstep
-    rcases hi : fastInsert c U n_max θ fs u v with _ | fs1 <;> rw [hi] at hstep
-    · cases hstep
-    · dsimp only at hstep
+    cases hi : fastInsert c U n_max θ fs u v with
+    | none => simp [hi] at hstep
+    | some fs1 =>
       obtain ⟨hc1, hom1, hst1, _⟩ := hv.fastInsert_spec hnU hvalid hi
-      rcases ht : epochTick c U n_max θ fs1 with _ | fs2 <;> rw [ht] at hstep
-      · cases hstep
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hstep)
-        exact ⟨epochTick_spec hc1 hom1 hst1.toPreTick ht, rfl⟩
+      cases ht : epochTick c U n_max θ fs1 with
+      | none => simp [hi, ht] at hstep
+      | some fs2 =>
+        simp only [hi, ht, Option.some.injEq, Prod.mk.injEq] at hstep
+        exact ⟨hstep.1 ▸ epochTick_spec hc1 hom1 hst1.toPreTick ht, hstep.2.symm⟩
 
 /-- Exact single-step `Dynamic.step` refinement of `whpStepPure` for **every** static seed `θ`
 across `.small`, `.fast` (both hit and fallback), and `.fallback` (including `trySelfHeal`). -/
@@ -102,17 +104,13 @@ theorem whpStepPure_spec {c U V n_max : ℕ} (hnU : n_max ≤ U)
   | fast fs =>
     dsimp only [whpStepPure]
     cases hf : fastStepPure c U n_max θ fs op with
-    | some p =>
-      rcases p with ⟨fs', res⟩
-      exact hv.fastStepPure_spec hnU hvalid hf
+    | some p => exact hv.fastStepPure_spec hnU hvalid hf
     | none =>
-      dsimp only
       obtain ⟨hcsr0, hqv0⟩ := hv.fastToCsr_spec
       obtain ⟨hcsr1, hres1, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr0 hqv0 hvalid
       exact ⟨(trySelfHeal_spec hv.hth hcsr1 hqv1).1, hres1⟩
   | fallback csr0 =>
     obtain ⟨hth, hcsr0, hqv0⟩ := hv
-    dsimp only [whpStepPure]
     obtain ⟨hcsr1, hres1, hqv1⟩ := csrStepOp_spec hnU θ.bkt hcsr0 hqv0 hvalid
     exact ⟨(trySelfHeal_spec hth hcsr1 hqv1).1, hres1⟩
 
@@ -126,9 +124,7 @@ theorem whpRunFrom_spec {c U V n_max : ℕ} (hnU : n_max ≤ U)
       ((Dynamic.spec U V n_max).run dict ops).1 := by
   induction ops generalizing st dict with
   | nil => exact hv
-  | cons op rest ih =>
-    obtain ⟨hval, hvh_rest⟩ := hvh
-    exact ih (whpStepPure_spec hnU θ hv hval).1 hvh_rest
+  | cons op rest ih => exact ih (whpStepPure_spec hnU θ hv hvh.1).1 hvh.2
 
 /-- Multi-step sequence refinement starting from `whpInitPure c n_max` (`Dictionary.empty U`). -/
 theorem whpRunPure_spec {c U V n_max : ℕ} (hnU : n_max ≤ U)

@@ -129,7 +129,6 @@ theorem notMem_dom_iff {U : ℕ} {s : State U} {u : Fin U} :
 /-- The empty dictionary has empty domain. -/
 @[simp]
 theorem dom_empty (U : ℕ) : dom (empty U) = ∅ := by
-  ext
   simp [dom, empty]
 
 /-- The empty dictionary stores `0` keys. -/
@@ -139,9 +138,8 @@ theorem card_dom_empty (U : ℕ) : (dom (empty U)).card = 0 := by
 /-- Updating `u` to `some v` inserts `u` into `dom s`. -/
 @[simp]
 theorem dom_insert {U : ℕ} (s : State U) (u : Fin U) (v : ℕ) :
-    dom (Function.update s u (some v)) = insert u (dom s) := by
-  ext x
-  by_cases hxu : x = u <;> simp [dom, hxu]
+    dom (Function.update s u (some v)) = insert u (dom s) :=
+  Finset.ext fun x => by by_cases hxu : x = u <;> simp [dom, hxu]
 
 /-- Updating a key `u` already in `dom s` preserves `dom s`. -/
 theorem dom_insert_of_mem {U : ℕ} {s : State U} {u : Fin U} (hu : u ∈ dom s) (v : ℕ) :
@@ -174,15 +172,11 @@ theorem card_dom_insert_eq_of_eq_none {U : ℕ} {s : State U} {u : Fin U}
 `(dom s).card ≤ n_max`. -/
 theorem card_dom_step_le_of_valid {U V n_max : ℕ} {s : State U} {o : Op U}
     (hs : (dom s).card ≤ n_max) (hval : (spec U V n_max).valid s o) :
-    (dom ((spec U V n_max).stepFn s o).1).card ≤ n_max := by
-  cases o with
-  | query u => exact hs
-  | insert u v =>
-    dsimp only [spec, StateTransitionSpec.stepFn, step]
-    rcases hval.1 with hlt | hisSome
-    · have := card_dom_insert_le s u v
-      omega
-    · rwa [card_dom_insert_eq_of_isSome hisSome]
+    (dom ((spec U V n_max).stepFn s o).1).card ≤ n_max :=
+  match o, hval with
+  | .query _, _ => hs
+  | .insert u v, ⟨.inl h, _⟩ => (card_dom_insert_le s u v).trans h
+  | .insert _ v, ⟨.inr h, _⟩ => (card_dom_insert_eq_of_isSome h v).trans_le hs
 
 /-- Any admissible operation history preserves `(dom s).card ≤ n_max`. -/
 theorem card_dom_run_le_of_validHistory {U V n_max : ℕ} {s : State U} {os : List (Op U)}
@@ -190,8 +184,7 @@ theorem card_dom_run_le_of_validHistory {U V n_max : ℕ} {s : State U} {os : Li
     (dom ((spec U V n_max).run s os).1).card ≤ n_max := by
   induction os generalizing s with
   | nil => exact hs
-  | cons o os ih =>
-    exact ih (card_dom_step_le_of_valid hs hvh.1) hvh.2
+  | cons _ _ ih => exact ih (card_dom_step_le_of_valid hs hvh.1) hvh.2
 
 /-- Any admissible operation history starting from `empty U` reaches a state with at most `n_max`
 keys. -/
@@ -201,23 +194,19 @@ theorem card_dom_run_empty_le {U V n_max : ℕ} {os : List (Op U)}
   card_dom_run_le_of_validHistory (by simp) hvh
 
 /-- The empty dictionary satisfies `ValuesBounded V`. -/
-theorem valuesBounded_empty (U V : ℕ) : ValuesBounded V (empty U) := by
-  intro _ _ h
-  simp [empty] at h
+theorem valuesBounded_empty (U V : ℕ) : ValuesBounded V (empty U) :=
+  fun _ _ h => nomatch h
 
 /-- Any single admissible dictionary operation preserves `ValuesBounded V`. -/
 theorem valuesBounded_step_of_valid {U V n_max : ℕ} {s : State U} {o : Op U}
     (hs : ValuesBounded V s) (hval : (spec U V n_max).valid s o) :
-    ValuesBounded V ((spec U V n_max).stepFn s o).1 := by
-  cases o with
-  | query u => exact hs
-  | insert u v =>
-    intro x w hxw
-    dsimp only [spec, StateTransitionSpec.stepFn, step] at hxw
+    ValuesBounded V ((spec U V n_max).stepFn s o).1 :=
+  match o, hval with
+  | .query _, _ => hs
+  | .insert u v, ⟨_, hv⟩ => fun x w hxw => by
     rcases eq_or_ne x u with rfl | hxu
-    · simp only [Function.update_self, Option.some.injEq] at hxw
-      exact hxw ▸ hval.2
-    · exact hs x w (by rwa [Function.update_of_ne hxu] at hxw)
+    · exact Option.some.inj (by simpa using hxw) ▸ hv
+    · exact hs x w (by simpa [hxu] using hxw)
 
 /-- Any admissible operation history preserves `ValuesBounded V`. -/
 theorem valuesBounded_run_of_validHistory {U V n_max : ℕ} {s : State U} {os : List (Op U)}
@@ -225,7 +214,6 @@ theorem valuesBounded_run_of_validHistory {U V n_max : ℕ} {s : State U} {os : 
     ValuesBounded V ((spec U V n_max).run s os).1 := by
   induction os generalizing s with
   | nil => exact hs
-  | cons o os ih =>
-    exact ih (valuesBounded_step_of_valid hs hvh.1) hvh.2
+  | cons _ _ ih => exact ih (valuesBounded_step_of_valid hs hvh.1) hvh.2
 
 end Cslib.DataStructure.Dictionary
