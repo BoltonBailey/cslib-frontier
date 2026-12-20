@@ -17,7 +17,6 @@ public import CslibFrontier.Computability.Communication.Disjointness
 import CslibFrontier.Computability.Circuit.Monotone.Spira
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -125,19 +124,16 @@ private def rwA (hmn : 2 * m + 2 ≤ n) (j : Fin m) : Fin n := ⟨2 * j.val + 2,
 /-- Gadget vertex `c_j` (index `2 * j + 3`). -/
 private def rwC (hmn : 2 * m + 2 ≤ n) (j : Fin m) : Fin n := ⟨2 * j.val + 3, by omega⟩
 
-private theorem rwU_ne_rwA0 (hn : 4 ≤ n) : rwU hn ≠ rwA0 hn := fun h => by
-  have := congrArg Fin.val h
-  simp [rwU, rwA0] at this
+private theorem rwU_ne_rwA0 (hn : 4 ≤ n) : rwU hn ≠ rwA0 hn :=
+  Fin.ne_of_val_ne (by dsimp [rwU, rwA0]; omega)
 
 private theorem rwU_ne_rwA (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) (j : Fin m) :
-    rwU hn ≠ rwA hmn j := fun h => by
-  have := congrArg Fin.val h
-  simp [rwU, rwA] at this
+    rwU hn ≠ rwA hmn j :=
+  Fin.ne_of_val_ne (by dsimp [rwU, rwA]; omega)
 
 private theorem rwA0_ne_rwA (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) (j : Fin m) :
-    rwA0 hn ≠ rwA hmn j := fun h => by
-  have := congrArg Fin.val h
-  simp [rwA0, rwA] at this
+    rwA0 hn ≠ rwA hmn j :=
+  Fin.ne_of_val_ne (by dsimp [rwA0, rwA]; omega)
 
 /-- Alice's `(m + 2)`-element clique set encoding `x : BitString m`. -/
 private def rwAliceSet (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) (x : BitString m) : Finset (Fin n) :=
@@ -150,21 +146,17 @@ private theorem card_rwAliceSet (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) (x : BitS
   have hinj : Function.Injective fun j : Fin m => if x j then rwA hmn j else rwC hmn j := by
     intro j₁ j₂ h
     have hv := congrArg Fin.val h
-    cases hx₁ : x j₁ <;> cases hx₂ : x j₂ <;> simp [hx₁, hx₂, rwA, rwC] at hv <;>
-      exact Fin.ext (by omega)
-  have ha0 : rwA0 hn ∉ img := by
-    rw [mem_image]
-    rintro ⟨j, -, hj⟩
-    have hv := congrArg Fin.val hj
-    cases hx : x j <;> simp [hx, rwA0, rwA, rwC] at hv
-  have hu : rwU hn ∉ insert (rwA0 hn) img := by
-    rw [mem_insert, not_or]
-    refine ⟨rwU_ne_rwA0 hn, ?_⟩
-    rw [mem_image]
-    rintro ⟨j, -, hj⟩
-    have hv := congrArg Fin.val hj
-    cases hx : x j <;> simp [hx, rwU, rwA, rwC] at hv
-  rw [rwAliceSet, card_insert_of_notMem hu, card_insert_of_notMem ha0,
+    dsimp only at hv
+    split_ifs at hv <;> simp only [rwA, rwC] at hv <;> exact Fin.ext (by omega)
+  have hnot : ∀ v : Fin n, v.val < 2 → v ∉ img := fun v hv hm => by
+    obtain ⟨j, -, hj⟩ := mem_image.mp hm
+    have hval := congrArg Fin.val hj
+    split_ifs at hval <;> simp only [rwA, rwC] at hval <;> omega
+  rw [rwAliceSet,
+    card_insert_of_notMem (by
+      simp only [mem_insert, not_or]
+      exact ⟨rwU_ne_rwA0 hn, hnot _ (by simp [rwU])⟩),
+    card_insert_of_notMem (hnot _ (by simp [rwA0])),
     card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
 
 /-- Bob's `(m + 1)`-coloring encoding `y : BitString m`: `u*`, `a₀`, vertices `a_j` with
@@ -189,19 +181,17 @@ private theorem rwBobColor_a0 (hn : 4 ≤ n) (y : BitString m) :
 
 private theorem rwBobColor_a (hmn : 2 * m + 2 ≤ n) (y : BitString m) (j : Fin m) :
     (rwBobColor y (rwA hmn j)).val = if y j then 0 else j.val + 1 := by
-  have h₁ : ¬(2 * j.val + 2 < 2) := by omega
-  have h₂ : 2 * j.val + 2 < 2 * m + 2 := by omega
-  have h₃ : (2 * j.val + 2 - 2) % 2 = 0 := by omega
   have h₄ : (⟨(2 * j.val + 2 - 2) / 2, by omega⟩ : Fin m) = j := Fin.ext (by dsimp only; omega)
-  simp only [rwBobColor, rwA, h₁, ↓reduceDIte, h₂, h₃, ↓reduceIte, h₄]
+  simp only [rwBobColor, rwA, show ¬(2 * j.val + 2 < 2) by omega,
+    show 2 * j.val + 2 < 2 * m + 2 by omega, show (2 * j.val + 2 - 2) % 2 = 0 by omega,
+    ↓reduceDIte, ↓reduceIte, h₄]
   cases y j <;> simp
 
 private theorem rwBobColor_c (hmn : 2 * m + 2 ≤ n) (y : BitString m) (j : Fin m) :
     (rwBobColor y (rwC hmn j)).val = j.val + 1 := by
-  have h₁ : ¬(2 * j.val + 3 < 2) := by omega
-  have h₂ : 2 * j.val + 3 < 2 * m + 2 := by omega
-  have h₃ : ¬((2 * j.val + 3 - 2) % 2 = 0) := by omega
-  simp only [rwBobColor, rwC, h₁, ↓reduceDIte, h₂, h₃, ↓reduceIte]
+  simp only [rwBobColor, rwC, show ¬(2 * j.val + 3 < 2) by omega,
+    show 2 * j.val + 3 < 2 * m + 2 by omega, show ¬((2 * j.val + 3 - 2) % 2 = 0) by omega,
+    ↓reduceDIte, ↓reduceIte]
   omega
 
 /-- When `disjointness x y = true`, `{u*, a₀}` is the unique monochromatic pair inside
@@ -211,14 +201,13 @@ private theorem rw_unique_mono_of_disjoint (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n
     (hu : u ∈ rwAliceSet hn hmn x) (hv : v ∈ rwAliceSet hn hmn x)
     (hcol : rwBobColor y u = rwBobColor y v) :
     ({u, v} : Finset (Fin n)) = {rwU hn, rwA0 hn} := by
-  have hdisj' : ∀ j : Fin m, ¬(x j = true ∧ y j = true) := by
+  have hdisj' : ∀ j : Fin m, ¬(x j = true ∧ y j = true) := fun j ⟨hx, hy⟩ => by
     simp only [disjointness, decide_eq_true_eq] at hdisj
-    exact fun j ⟨hx, hy⟩ => by simpa [hx, hy] using hdisj j
+    simpa [hx, hy] using hdisj j
   have hcv : (rwBobColor y u).val = (rwBobColor y v).val := congrArg Fin.val hcol
   have helim : ∀ w ∈ rwAliceSet hn hmn x,
       w = rwU hn ∨ w = rwA0 hn ∨ ∃ j : Fin m, (rwBobColor y w).val = j.val + 1 ∧
-        w = if x j then rwA hmn j else rwC hmn j := by
-    intro w hw
+        w = if x j then rwA hmn j else rwC hmn j := fun w hw => by
     simp only [rwAliceSet, mem_insert, mem_image, mem_univ, true_and] at hw
     rcases hw with rfl | rfl | ⟨j, rfl⟩
     · exact Or.inl rfl
@@ -226,24 +215,16 @@ private theorem rw_unique_mono_of_disjoint (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n
     · refine Or.inr (Or.inr ⟨j, ?_, rfl⟩)
       cases hx : x j
       · simp [rwBobColor_c]
-      · have hy : y j = false := Bool.eq_false_iff.mpr fun hy => hdisj' j ⟨hx, hy⟩
-        simp [rwBobColor_a, hy]
+      · simp [rwBobColor_a, Bool.eq_false_iff.mpr fun hy => hdisj' j ⟨hx, hy⟩]
+  have hu0 := rwBobColor_u hn y
+  have ha0 := rwBobColor_a0 hn y
   rcases helim u hu with rfl | rfl | ⟨j₁, hj₁, rfl⟩ <;>
     rcases helim v hv with rfl | rfl | ⟨j₂, hj₂, rfl⟩
-  · exact (huv rfl).elim
-  · rfl
-  · rw [rwBobColor_u, hj₂] at hcv
-    omega
-  · exact pair_comm _ _
-  · exact (huv rfl).elim
-  · rw [rwBobColor_a0, hj₂] at hcv
-    omega
-  · rw [hj₁, rwBobColor_u] at hcv
-    omega
-  · rw [hj₁, rwBobColor_a0] at hcv
-    omega
-  · have : j₁ = j₂ := Fin.ext (by omega)
-    exact (huv (this ▸ rfl)).elim
+  all_goals first
+    | rfl
+    | exact pair_comm _ _
+    | omega
+    | exact (huv ((Fin.ext (by omega) : j₁ = j₂) ▸ rfl)).elim
 
 /-- The 3-cycle `(u*, a₀, a_j)` sending `u* ↦ a₀ ↦ a_j ↦ u*` and fixing all other vertices. -/
 private def rwCycle3 (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) (j : Fin m) : Equiv.Perm (Fin n) :=
@@ -272,37 +253,28 @@ private theorem rwCycle3_of_ne (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) (j : Fin m
 private theorem map_rwCycle3_rwAliceSet (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) {x : BitString m}
     {j : Fin m} (hx : x j = true) :
     (rwAliceSet hn hmn x).map (rwCycle3 hn hmn j).toEmbedding = rwAliceSet hn hmn x := by
-  have hu : rwU hn ∈ rwAliceSet hn hmn x := mem_insert_self _ _
-  have ha0 : rwA0 hn ∈ rwAliceSet hn hmn x := mem_insert_of_mem (mem_insert_self _ _)
-  have haj : rwA hmn j ∈ rwAliceSet hn hmn x :=
-    mem_insert_of_mem (mem_insert_of_mem (mem_image.mpr ⟨j, mem_univ j, by simp [hx]⟩))
   refine eq_of_subset_of_card_le (fun w hw => ?_) (by simp)
   obtain ⟨v, hv, rfl⟩ := mem_map.mp hw
   change rwCycle3 hn hmn j v ∈ rwAliceSet hn hmn x
-  by_cases h₁ : v = rwU hn
-  · exact h₁ ▸ (rwCycle3_u hn hmn j).symm ▸ ha0
-  · by_cases h₂ : v = rwA0 hn
-    · exact h₂ ▸ (rwCycle3_a0 hn hmn j).symm ▸ haj
-    · by_cases h₃ : v = rwA hmn j
-      · exact h₃ ▸ (rwCycle3_a hn hmn j).symm ▸ hu
-      · exact (rwCycle3_of_ne hn hmn j h₁ h₂ h₃).symm ▸ hv
+  rcases eq_or_ne v (rwU hn) with rfl | h₁
+  · exact (rwCycle3_u hn hmn j).symm ▸ mem_insert_of_mem (mem_insert_self _ _)
+  rcases eq_or_ne v (rwA0 hn) with rfl | h₂
+  · exact (rwCycle3_a0 hn hmn j).symm ▸
+      mem_insert_of_mem (mem_insert_of_mem (mem_image.mpr ⟨j, mem_univ j, by simp [hx]⟩))
+  rcases eq_or_ne v (rwA hmn j) with rfl | h₃
+  · exact (rwCycle3_a hn hmn j).symm ▸ mem_insert_self _ _
+  · rwa [rwCycle3_of_ne hn hmn j h₁ h₂ h₃]
 
 private theorem rwBobColor_rwCycle3 (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n) {y : BitString m}
     {j : Fin m} (hy : y j = true) (v : Fin n) :
     rwBobColor y (rwCycle3 hn hmn j v) = rwBobColor y v := by
-  by_cases h₁ : v = rwU hn
-  · subst h₁
-    rw [rwCycle3_u]
-    exact Fin.ext (by rw [rwBobColor_a0, rwBobColor_u])
-  · by_cases h₂ : v = rwA0 hn
-    · subst h₂
-      rw [rwCycle3_a0]
-      exact Fin.ext (by simp [rwBobColor_a, hy, rwBobColor_a0])
-    · by_cases h₃ : v = rwA hmn j
-      · subst h₃
-        rw [rwCycle3_a]
-        exact Fin.ext (by simp [rwBobColor_u, rwBobColor_a, hy])
-      · rw [rwCycle3_of_ne hn hmn j h₁ h₂ h₃]
+  rcases eq_or_ne v (rwU hn) with rfl | h₁
+  · exact Fin.ext (by rw [rwCycle3_u, rwBobColor_a0, rwBobColor_u])
+  rcases eq_or_ne v (rwA0 hn) with rfl | h₂
+  · exact Fin.ext (by simp [rwCycle3_a0, rwBobColor_a, hy, rwBobColor_a0])
+  rcases eq_or_ne v (rwA hmn j) with rfl | h₃
+  · exact Fin.ext (by simp [rwCycle3_a, rwBobColor_u, rwBobColor_a, hy])
+  · rw [rwCycle3_of_ne hn hmn j h₁ h₂ h₃]
 
 /-! ### Randomized protocol with one-sided error `3 ^ (-r)` -/
 
@@ -354,26 +326,18 @@ private theorem run_rwOneRun_of_disjoint (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n)
   set e := (edgeEquiv n).symm idx
   have hA' : e.val.toFinset ⊆ (rwAliceSet hn hmn x).map σ.toEmbedding := by
     simpa only [rwAliceGraph, ofFinset, decide_eq_true_eq] using hA
-  have hB' := hB
-  simp only [rwBobGraph, ofColoring, Function.comp_apply, decide_eq_false_iff_not,
-    not_forall] at hB'
-  obtain ⟨u', hu', v', hv', hcol, huv'⟩ := hB'
-  have he_eq : e.val.toFinset = {u', v'} := by
-    have hsub : ({u', v'} : Finset (Fin n)) ⊆ e.val.toFinset := by
-      intro w hw
-      rcases mem_insert.mp hw with rfl | hw
-      · exact hu'
-      · exact (mem_singleton.mp hw) ▸ hv'
-    exact (eq_of_subset_of_card_le hsub
+  obtain ⟨u', hu', v', hv', hcol, huv'⟩ := by
+    simpa only [rwBobGraph, ofColoring, Function.comp_apply, decide_eq_false_iff_not,
+      not_forall] using hB
+  have he_eq : e.val.toFinset = {u', v'} :=
+    (eq_of_subset_of_card_le (insert_subset hu' (singleton_subset_iff.mpr hv'))
       (by rw [card_pair huv', Sym2.card_toFinset_of_not_isDiag _ e.property])).symm
-  have hmem : ∀ {w}, w ∈ e.val.toFinset → σ.symm w ∈ rwAliceSet hn hmn x := by
-    intro w hw
+  have hmem {w} (hw : w ∈ e.val.toFinset) : σ.symm w ∈ rwAliceSet hn hmn x := by
     obtain ⟨w₀, hw₀, rfl⟩ := mem_map.mp (hA' hw)
     simpa using hw₀
-  have hpair := rw_unique_mono_of_disjoint hn hmn hxy
-    (fun h => huv' (σ.symm.injective h)) (hmem hu') (hmem hv') hcol
-  have himg : ({σ.symm u', σ.symm v'} : Finset (Fin n)).image σ = {u', v'} := by simp
-  rw [he_eq, ← himg, hpair]
+  rw [he_eq, ← show ({σ.symm u', σ.symm v'} : Finset (Fin n)).image σ = {u', v'} by simp,
+    rw_unique_mono_of_disjoint hn hmn hxy (fun h => huv' (σ.symm.injective h))
+      (hmem hu') (hmem hv') hcol]
   simp
 
 /-- Right-multiplying `σ` by the 3-cycle `τ = (u*, a₀, a_j)` leaves the output of `p` unchanged
@@ -387,11 +351,9 @@ private theorem run_rwCycle3_eq (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n)
   have hA : rwAliceGraph hn hmn (σ * rwCycle3 hn hmn j) x = rwAliceGraph hn hmn σ x := by
     simp only [rwAliceGraph]
     congr 1
-    have hcomp : (σ * rwCycle3 hn hmn j).toEmbedding =
-        (rwCycle3 hn hmn j).toEmbedding.trans σ.toEmbedding := by
-      ext
-      rfl
-    rw [hcomp, ← map_map, map_rwCycle3_rwAliceSet hn hmn hx]
+    rw [show (σ * rwCycle3 hn hmn j).toEmbedding =
+      (rwCycle3 hn hmn j).toEmbedding.trans σ.toEmbedding from rfl, ← map_map,
+      map_rwCycle3_rwAliceSet hn hmn hx]
   have hB : rwBobGraph (σ * rwCycle3 hn hmn j) y = rwBobGraph σ y := by
     simp only [rwBobGraph]
     congr 1
@@ -410,44 +372,39 @@ private theorem three_mul_card_filter_rwOneRun_le (hn : 4 ≤ n) (hmn : 2 * m + 
   set τ := rwCycle3 hn hmn j
   set E : Finset (Equiv.Perm (Fin n)) :=
     univ.filter fun σ => (rwOneRun hn hmn p σ).run x y = true
-  have hpost : ∀ {σ}, σ ∈ E →
+  have hτ3 : τ * τ * τ = 1 := Equiv.ext fun v => by
+    rcases eq_or_ne v (rwU hn) with rfl | h₁
+    · simp [τ, rwCycle3_u, rwCycle3_a0, rwCycle3_a]
+    rcases eq_or_ne v (rwA0 hn) with rfl | h₂
+    · simp [τ, rwCycle3_u, rwCycle3_a0, rwCycle3_a]
+    rcases eq_or_ne v (rwA hmn j) with rfl | h₃
+    · simp [τ, rwCycle3_u, rwCycle3_a0, rwCycle3_a]
+    · simp [τ, rwCycle3_of_ne hn hmn j h₁ h₂ h₃]
+  have hpost {σ} (hσ : σ ∈ E) :
       ((edgeEquiv n).symm (p.run (rwAliceGraph hn hmn σ x) (rwBobGraph σ y))).val.toFinset =
-        {σ (rwU hn), σ (rwA0 hn)} := fun hσ => by
+        {σ (rwU hn), σ (rwA0 hn)} := by
     simpa [E, run_rwOneRun, rwPost] using (mem_filter.mp hσ).2
-  have hstep₁ : ∀ σ ∈ E, σ * τ ∉ E := fun σ hσ hστ => by
-    have h := hpost hστ
-    rw [run_rwCycle3_eq hn hmn p hx hy σ, hpost hσ] at h
+  have hstep₁ {σ} (hσ : σ ∈ E) (hστ : σ * τ ∈ E) : False := by
+    have h₂ := hpost hστ
+    rw [run_rwCycle3_eq hn hmn p hx hy σ, hpost hσ] at h₂
     have hm : σ (rwU hn) ∈ ({(σ * τ) (rwU hn), (σ * τ) (rwA0 hn)} : Finset (Fin n)) :=
-      h ▸ mem_insert_self _ _
+      h₂ ▸ mem_insert_self _ _
     simp only [Equiv.Perm.mul_apply, τ, rwCycle3_u, rwCycle3_a0, mem_insert, mem_singleton] at hm
     exact hm.elim (fun h => rwU_ne_rwA0 hn (σ.injective h))
       fun h => rwU_ne_rwA hn hmn j (σ.injective h)
-  have hstep₂ : ∀ σ ∈ E, σ * (τ * τ) ∉ E := fun σ hσ hστ₂ => by
-    have h := hpost hστ₂
-    rw [← mul_assoc, run_rwCycle3_eq hn hmn p hx hy (σ * τ),
-      run_rwCycle3_eq hn hmn p hx hy σ, hpost hσ] at h
-    have hm : σ (rwA0 hn) ∈
-        ({(σ * (τ * τ)) (rwU hn), (σ * (τ * τ)) (rwA0 hn)} : Finset (Fin n)) :=
-      h ▸ mem_insert_of_mem (mem_singleton_self _)
-    simp only [Equiv.Perm.mul_apply, τ, rwCycle3_u, rwCycle3_a0, rwCycle3_a, mem_insert,
-      mem_singleton] at hm
-    exact hm.elim (fun h => rwA0_ne_rwA hn hmn j (σ.injective h))
-      fun h => rwU_ne_rwA0 hn (σ.injective h).symm
-  have hd₀₁ : Disjoint E (E.image (· * τ)) := disjoint_left.mpr fun _ hπ h₁ => by
-    obtain ⟨σ, hσ, rfl⟩ := mem_image.mp h₁
-    exact hstep₁ σ hσ hπ
-  have hd₀₂ : Disjoint E (E.image (· * (τ * τ))) := disjoint_left.mpr fun _ hπ h₂ => by
-    obtain ⟨σ, hσ, rfl⟩ := mem_image.mp h₂
-    exact hstep₂ σ hσ hπ
-  have hd₁₂ : Disjoint (E.image (· * τ)) (E.image (· * (τ * τ))) :=
-    disjoint_left.mpr fun _ h₁ h₂ => by
+  have hu := card_le_univ (E ∪ (E.image (· * τ) ∪ E.image (· * (τ * τ))))
+  rw [card_union_of_disjoint (disjoint_union_right.mpr
+      ⟨disjoint_left.mpr fun _ hπ h₁ => (mem_image.mp h₁).elim fun _ ⟨hσ, h⟩ => hstep₁ hσ (h ▸ hπ),
+       disjoint_left.mpr fun _ hπ h₂ => by
+        obtain ⟨σ, hσ, rfl⟩ := mem_image.mp h₂
+        refine hstep₁ hπ ?_
+        rw [mul_assoc, hτ3, mul_one]
+        exact hσ⟩),
+    card_union_of_disjoint (disjoint_left.mpr fun _ h₁ h₂ => by
       obtain ⟨σ₁, hσ₁, rfl⟩ := mem_image.mp h₁
       obtain ⟨σ₂, hσ₂, hEq⟩ := mem_image.mp h₂
-      have hEq' : σ₂ * τ = σ₁ := mul_right_cancel (by rw [mul_assoc]; exact hEq)
-      exact hstep₁ σ₂ hσ₂ (hEq' ▸ hσ₁)
-  have hu : #(E ∪ (E.image (· * τ) ∪ E.image (· * (τ * τ)))) ≤ Fintype.card (Equiv.Perm (Fin n)) :=
-    card_le_univ _
-  rw [card_union_of_disjoint (disjoint_union_right.mpr ⟨hd₀₁, hd₀₂⟩), card_union_of_disjoint hd₁₂,
+      rw [← mul_assoc] at hEq
+      exact hstep₁ hσ₂ ((mul_right_cancel hEq) ▸ hσ₁)),
     card_image_of_injective E (mul_left_injective τ),
     card_image_of_injective E (mul_left_injective (τ * τ))] at hu
   omega
@@ -479,10 +436,9 @@ private theorem solves_rwReduction (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n)
   classical
   intro x _ y _
   rw [PublicCoin.errorProb, PMF.errorProb, rwReduction, PMF.toOuterMeasure_map_apply,
-    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  have hpos : (0 : ℝ) < (Fintype.card (Equiv.Perm (Fin n)) : ℝ) ^ r := by positivity
-  rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, div_le_div_iff₀ hpos (by positivity),
-    one_mul]
+    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal,
+    Fintype.card_fun, Fintype.card_fin, Nat.cast_pow,
+    div_le_div_iff₀ (by positivity) (by positivity), one_mul]
   norm_cast
   set bad := (univ : Finset (Fin r → Equiv.Perm (Fin n))).filter
     (· ∈ rwRepeatedRun hn hmn p ⁻¹' {q | ¬disjointness x y = q.run x y})
@@ -498,12 +454,9 @@ private theorem solves_rwReduction (hn : 4 ≤ n) (hmn : 2 * m + 2 ≤ n)
         Protocol.run_runAll] at hσs
       rw [Bool.eq_false_iff.mpr hxy, eq_comm, Bool.not_eq_false, decide_eq_true_iff] at hσs
       exact Fintype.mem_piFinset.mpr fun t => mem_filter.mpr ⟨mem_univ _, hσs.2 t⟩
-    calc #bad * 3 ^ r ≤ #E ^ r * 3 ^ r := by
-          gcongr
-          simpa using card_le_card hsub
-      _ = (3 * #E) ^ r := by ring
-      _ ≤ Fintype.card (Equiv.Perm (Fin n)) ^ r :=
-          Nat.pow_le_pow_left (three_mul_card_filter_rwOneRun_le hn hmn p hxj hyj) r
+    exact (Nat.mul_le_mul_right (3 ^ r) (by simpa using card_le_card hsub)).trans <|
+      (show #E ^ r * 3 ^ r = (3 * #E) ^ r by ring) ▸
+        Nat.pow_le_pow_left (three_mul_card_filter_rwOneRun_le hn hmn p hxj hyj) r
 
 end Gadget
 
@@ -532,14 +485,12 @@ theorem ecomplexityFun_disjointness_le_mul_ecomplexity_of_separates {n k : ℕ}
       using ENat.recTopCoe with
   | top => simp [ENat.mul_top (Nat.cast_ne_zero.mpr hr.ne')]
   | coe c =>
-    have hn : 4 ≤ n := by omega
-    have hmn : 2 * (k - 2) + 2 ≤ n := by omega
     have hf' : Separates ((k - 2) + 2) ((k - 2) + 1) f := by
       rwa [show k - 2 + 2 = k by omega, show k - 2 + 1 = k - 1 by omega]
     obtain ⟨p, hp, hpc⟩ := Protocol.ecomplexity_le_iff.mp hc.le
-    refine (PublicCoin.ecomplexity_le_depth (solves_rwReduction hn hmn hf' hp)).trans ?_
-    refine (depth_rwReduction_le hn hmn p r).trans ?_
-    exact_mod_cast Nat.mul_le_mul_left r hpc
+    exact (PublicCoin.ecomplexity_le_depth (solves_rwReduction (by omega) (by omega) hf' hp)).trans
+      ((depth_rwReduction_le (by omega) (by omega) p r).trans
+        (by exact_mod_cast Nat.mul_le_mul_left r hpc))
 
 /-- **Linear monotone Karchmer–Wigderson lower bound for clique–coloring separators:**
 if `2 * k ≤ n + 2` and `f : BooleanFunction (edgeCount n)` separates `k`-cliques from
@@ -560,10 +511,8 @@ theorem le_mul_ecomplexity_of_separates {n k : ℕ} (hk : 2 * k ≤ n + 2)
   | top => simp
   | coe c =>
     rw [hc] at h2
-    have h3 : ((k - 2 : ℕ) : ℕ∞) ≤ 2 ^ 9 * ((4 : ℕ) * (c : ℕ∞)) + 2 ^ 12 :=
-      h1.trans (add_le_add (mul_le_mul_right h2 (2 ^ 9)) le_rfl)
     have hnat : k - 2 ≤ 2 ^ 9 * (4 * c) + 2 ^ 12 := by
-      exact_mod_cast h3
+      exact_mod_cast h1.trans (add_le_add (mul_le_mul_right h2 (2 ^ 9)) le_rfl)
     exact_mod_cast (by omega : k ≤ 2 ^ 11 * c + (2 ^ 12 + 2))
 
 /-- **Linear monotone Karchmer–Wigderson lower bound for `k`-clique (`2 * k ≤ n + 2`)**
@@ -577,10 +526,10 @@ theorem le_mul_ecomplexity_clique_add {n k : ℕ} (hk : 2 * k ≤ n + 2) :
 
 /-! ### Apex-vertex projection to the full regime `k ≤ n` -/
 
-private theorem neZero_edgeCount_of_le {n : ℕ} (hn : 4 ≤ n) : NeZero (edgeCount n) := by
-  refine ⟨Nat.ne_of_gt ?_⟩
-  rw [edgeCount_eq_choose]
-  exact lt_of_lt_of_le (by decide : 0 < (4 : ℕ).choose 2) (Nat.choose_le_choose 2 hn)
+private theorem neZero_edgeCount_of_le {n : ℕ} (hn : 4 ≤ n) : NeZero (edgeCount n) :=
+  ⟨Nat.ne_of_gt <| by
+    rw [edgeCount_eq_choose]
+    exact lt_of_lt_of_le (by decide : 0 < (4 : ℕ).choose 2) (Nat.choose_le_choose 2 hn)⟩
 
 /-- Edge-coordinate projection adding `t` universal apex vertices to an `n`-vertex graph: edges
 inside `{0, …, n - 1}` map to the corresponding edge of `Fin n`, while edges incident to
@@ -596,40 +545,13 @@ private noncomputable def apexEmbedMap (n t : ℕ) :
       fun u v => by
         by_cases h : u.val < n ∧ v.val < n ∧ u ≠ v
         · rcases h with ⟨hu, hv, huv⟩
-          have h' : v.val < n ∧ u.val < n ∧ v ≠ u := ⟨hv, hu, huv.symm⟩
           dsimp only
-          rw [dite_eq_left ⟨hu, hv, huv⟩, dite_eq_left h']
+          rw [dite_eq_left ⟨hu, hv, huv⟩, dite_eq_left ⟨hv, hu, huv.symm⟩]
           exact congrArg (fun e => some (edgeEquiv n e)) (Subtype.ext Sym2.eq_swap)
         · have h' : ¬(v.val < n ∧ u.val < n ∧ v ≠ u) :=
             fun ⟨hv, hu, hvu⟩ => h ⟨hu, hv, hvu.symm⟩
           simp [h, h']⟩
     ((edgeEquiv (n + t)).symm idx).val
-
-private theorem apexEmbedMap_edge {n t : ℕ} {u v : Fin (n + t)} (huv : u ≠ v) :
-    apexEmbedMap n t (edgeEquiv (n + t) (edge huv)) =
-      if h : u.val < n ∧ v.val < n then
-        some (edgeEquiv n (edge (u := ⟨u.val, h.1⟩) (v := ⟨v.val, h.2⟩)
-          fun heq => huv (Fin.ext (Fin.mk.inj heq))))
-      else none := by
-  simp only [apexEmbedMap, Equiv.symm_apply_apply, edge, Sym2.lift_mk]
-  by_cases h : u.val < n ∧ v.val < n
-  · simp [h, huv]
-  · have h' : ¬(u.val < n ∧ v.val < n ∧ u ≠ v) := fun ⟨hu, hv, _⟩ => h ⟨hu, hv⟩
-    simp [h, h']
-
-private theorem card_filter_ge_add (n t : ℕ) :
-    #(univ.filter fun v : Fin (n + t) => n ≤ v.val) = t :=
-  (card_bij (fun (v : Fin (n + t)) (hv : v ∈ univ.filter fun v : Fin (n + t) => n ≤ v.val) =>
-      (⟨v.val - n, by have := (mem_filter.mp hv).2; omega⟩ : Fin t))
-    (fun _ _ => mem_univ _)
-    (fun v₁ h₁ v₂ h₂ h => by
-      have hv₁ := (mem_filter.mp h₁).2
-      have hv₂ := (mem_filter.mp h₂).2
-      have hv := Fin.mk.inj h
-      exact Fin.ext (by omega))
-    (fun i _ => ⟨(⟨n + i.val, by omega⟩ : Fin (n + t)),
-      mem_filter.mpr ⟨mem_univ _, by dsimp only; omega⟩, Fin.ext (by dsimp only; omega)⟩)).trans
-    (by simp)
 
 private theorem apexEmbed_adj_iff (n t : ℕ) (x : BitString (edgeCount n))
     {u v : Fin (n + t)} (huv : u ≠ v) :
@@ -638,10 +560,11 @@ private theorem apexEmbed_adj_iff (n t : ℕ) (x : BitString (edgeCount n))
       ∀ (hu : u.val < n) (hv : v.val < n),
         x (edgeEquiv n (edge (u := ⟨u.val, hu⟩) (v := ⟨v.val, hv⟩)
           fun heq => huv (Fin.ext (Fin.mk.inj heq)))) = true := by
-  simp only [apexEmbedMap_edge huv]
+  simp only [apexEmbedMap, Equiv.symm_apply_apply, edge, Sym2.lift_mk]
   by_cases h : u.val < n ∧ v.val < n
-  · simp [h]
-  · simp only [h, ↓reduceDIte, true_iff]
+  · simp [h, huv]
+  · simp only [show ¬(u.val < n ∧ v.val < n ∧ u ≠ v) from fun ⟨hu, hv, _⟩ => h ⟨hu, hv⟩,
+      ↓reduceDIte, true_iff]
     exact fun hu hv => (h ⟨hu, hv⟩).elim
 
 private theorem clique_of_clique_apexEmbed (n k t : ℕ) (x : BitString (edgeCount n))
@@ -651,27 +574,21 @@ private theorem clique_of_clique_apexEmbed (n k t : ℕ) (x : BitString (edgeCou
   classical
   rw [clique_eq_true_iff] at h ⊢
   obtain ⟨s', hcl', hcard'⟩ := h
-  let low : Finset (Fin n) := univ.filter fun u : Fin n => (⟨u.val, by omega⟩ : Fin (n + t)) ∈ s'
-  let high : Finset (Fin (n + t)) := s'.filter fun v => n ≤ v.val
-  have hlow_card : #(s'.filter fun v : Fin (n + t) => v.val < n) = #low :=
-    card_bij (fun (v : Fin (n + t)) hv => (⟨v.val, (mem_filter.mp hv).2⟩ : Fin n))
-      (fun v hv => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hv).1⟩)
-      (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-      (fun u hu => ⟨(⟨u.val, by omega⟩ : Fin (n + t)),
-        mem_filter.mpr ⟨(mem_filter.mp hu).2, u.isLt⟩, rfl⟩)
-  have hhigh_le : #high ≤ t :=
-    (card_le_card (filter_subset_filter _ (subset_univ s'))).trans_eq (card_filter_ge_add n t)
-  have hpart := card_filter_add_card_filter_not (s := s') (fun v : Fin (n + t) => v.val < n)
-  have hneg : s'.filter (fun v : Fin (n + t) => ¬v.val < n) = high :=
-    filter_congr fun _ _ => by omega
-  rw [hlow_card, hneg, hcard'] at hpart
+  let low : Finset (Fin n) := univ.filter fun u : Fin n => Fin.castAdd t u ∈ s'
+  have hsub : s' ⊆ low.map (Fin.castAddEmb t) ∪ univ.map (Fin.natAddEmb n) := fun v hv => by
+    rw [mem_union, mem_map, mem_map]
+    rcases lt_or_ge v.val n with hlt | hge
+    · exact Or.inl ⟨⟨v.val, hlt⟩, mem_filter.mpr ⟨mem_univ _, hv⟩, Fin.ext rfl⟩
+    · exact Or.inr ⟨⟨v.val - n, by omega⟩, mem_univ _, Fin.ext (by simp [Nat.add_sub_of_le hge])⟩
+  have hle : k + t ≤ #low + t :=
+    (hcard' ▸ card_le_card hsub).trans
+      ((card_union_le (low.map (Fin.castAddEmb t)) (univ.map (Fin.natAddEmb n))).trans_eq
+        (by simp))
   obtain ⟨s, hs_sub, hs_card⟩ := exists_subset_card_eq (s := low) (by omega : k ≤ #low)
-  refine ⟨s, fun u hu v hv huv => ?_, hs_card⟩
-  have huv' : (⟨u.val, by omega⟩ : Fin (n + t)) ≠ ⟨v.val, by omega⟩ :=
-    fun h => huv (Fin.ext (Fin.mk.inj h))
-  have hadj' := hcl' (mem_filter.mp (hs_sub hu)).2 (mem_filter.mp (hs_sub hv)).2 huv'
-  exact (graph_adj huv).mpr
-    (((apexEmbed_adj_iff n t x huv').mp ((graph_adj huv').mp hadj')) u.isLt v.isLt)
+  refine ⟨s, fun u hu v hv huv => (graph_adj huv).mpr
+    (((apexEmbed_adj_iff n t x (fun h => huv (Fin.castAdd_injective n t h))).mp
+      ((graph_adj _).mp (hcl' (mem_filter.mp (hs_sub hu)).2 (mem_filter.mp (hs_sub hv)).2
+        fun h => huv (Fin.castAdd_injective n t h)))) u.isLt v.isLt), hs_card⟩
 
 private theorem clique_apexEmbed_of_clique (n k t : ℕ) (x : BitString (edgeCount n))
     (h : clique n k x = true) :
@@ -680,23 +597,23 @@ private theorem clique_apexEmbed_of_clique (n k t : ℕ) (x : BitString (edgeCou
   classical
   rw [clique_eq_true_iff] at h ⊢
   obtain ⟨s, hcl, hcard⟩ := h
-  let emb : Fin n ↪ Fin (n + t) := ⟨fun u => ⟨u.val, by omega⟩,
-    fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
-  let apex : Finset (Fin (n + t)) := univ.filter fun v => n ≤ v.val
-  have hdisj : Disjoint (s.map emb) apex := disjoint_left.mpr fun v h₁ h₂ => by
-    obtain ⟨u, -, rfl⟩ := mem_map.mp h₁
-    exact not_le_of_gt u.isLt (mem_filter.mp h₂).2
-  refine ⟨s.map emb ∪ apex, fun u hu v hv huv => (graph_adj huv).mpr
-    ((apexEmbed_adj_iff n t x huv).mpr fun hu_lt hv_lt => ?_), ?_⟩
-  · have hmem : ∀ {w : Fin (n + t)} (hw : w ∈ s.map emb ∪ apex) (hlt : w.val < n),
-        (⟨w.val, hlt⟩ : Fin n) ∈ s := fun hw hlt => by
-      rcases mem_union.mp hw with hw | hw
-      · obtain ⟨u₀, hu₀, rfl⟩ := mem_map.mp hw
-        exact hu₀
-      · exact absurd (mem_filter.mp hw).2 (by omega)
-    exact (graph_adj _).mp (hcl (hmem hu hu_lt) (hmem hv hv_lt)
-      fun heq => huv (Fin.ext (Fin.mk.inj heq)))
-  · rw [card_union_of_disjoint hdisj, card_map, hcard, card_filter_ge_add]
+  have hdisj : Disjoint (s.map (Fin.castAddEmb t)) (univ.map (Fin.natAddEmb n)) :=
+    disjoint_left.mpr fun _ h₁ h₂ => by
+      rcases mem_map.mp h₁, mem_map.mp h₂ with ⟨⟨u, -, rfl⟩, ⟨i, -, hi⟩⟩
+      have := congrArg Fin.val hi
+      simp only [Fin.castAddEmb_apply, Fin.val_castAdd, Fin.natAddEmb_apply, Fin.val_natAdd] at this
+      omega
+  refine ⟨s.map (Fin.castAddEmb t) ∪ univ.map (Fin.natAddEmb n),
+    fun u hu v hv huv => (graph_adj huv).mpr
+      ((apexEmbed_adj_iff n t x huv).mpr fun hu_lt hv_lt => ?_),
+    by rw [card_union_of_disjoint hdisj, card_map, card_map, hcard, card_univ, Fintype.card_fin]⟩
+  have hmem {w : Fin (n + t)} (hw : w ∈ s.map (Fin.castAddEmb t) ∪ univ.map (Fin.natAddEmb n))
+      (hlt : w.val < n) : (⟨w.val, hlt⟩ : Fin n) ∈ s :=
+    (mem_union.mp hw).elim
+      (fun h => (mem_map.mp h).elim fun _ ⟨hu₀, heq⟩ => heq ▸ hu₀)
+      (fun h => (mem_map.mp h).elim fun _ ⟨_, heq⟩ => absurd (heq ▸ hlt) (by simp))
+  exact (graph_adj _).mp (hcl (hmem hu hu_lt) (hmem hv hv_lt)
+    fun heq => huv (Fin.ext (Fin.mk.inj heq)))
 
 /-- Adding `t` universal apex vertices maps `k`-cliques in `x` to `(k + t)`-cliques. -/
 private theorem clique_apexEmbed (n k t : ℕ) (x : BitString (edgeCount n)) :
@@ -764,9 +681,8 @@ theorem le_mul_depth_circuit_of_separates {n k : ℕ} (hk : 2 * k ≤ n + 2)
     {f : BooleanFunction (edgeCount n)} (hf : Separates k (k - 1) f)
     (C : Circuit signature (edgeCount n) 1) (hC : C.Computes interpretation (single f)) :
     k ≤ 2 ^ 11 * C.depth + (2 ^ 12 + 2) := by
-  have h := (le_mul_eformulaDepth_of_separates hk hf).trans
+  exact_mod_cast (le_mul_eformulaDepth_of_separates hk hf).trans
     (add_le_add (mul_le_mul_right (eformulaDepth_le_circuit_depth C hC) (2 ^ 11)) le_rfl)
-  exact_mod_cast h
 
 /-- **Symmetric monotone formula depth lower bound for `k`-clique across all `k ≤ n`:**
 `min k (n - k + 2) ≤ 2 ^ 11 * eformulaDepth (clique n k) + (2 ^ 12 + 2)` [RazWigderson1992]. -/
@@ -785,9 +701,8 @@ theorem min_le_mul_depth_circuit_clique_add {n k : ℕ} (hk : k ≤ n)
     (C : Circuit signature (edgeCount n) 1)
     (hC : C.Computes interpretation (single (clique n k))) :
     min k (n - k + 2) ≤ 2 ^ 11 * C.depth + (2 ^ 12 + 2) := by
-  have h := (min_le_mul_eformulaDepth_clique_add hk).trans
+  exact_mod_cast (min_le_mul_eformulaDepth_clique_add hk).trans
     (add_le_add (mul_le_mul_right (eformulaDepth_le_circuit_depth C hC) (2 ^ 11)) le_rfl)
-  exact_mod_cast h
 
 /-- **Linear `Ω(n)` monotone circuit depth lower bound for half-size clique `clique n (n / 2)`:**
 for every `n : ℕ` and every monotone circuit `C` computing `clique n (n / 2)`,
@@ -796,9 +711,8 @@ theorem le_mul_depth_circuit_clique_half_add (n : ℕ)
     (C : Circuit signature (edgeCount n) 1)
     (hC : C.Computes interpretation (single (clique n (n / 2)))) :
     n / 2 ≤ 2 ^ 11 * C.depth + (2 ^ 12 + 2) := by
-  have h := min_le_mul_depth_circuit_clique_add (n := n) (k := n / 2) (Nat.div_le_self n 2) C hC
-  rw [Nat.min_eq_left (by omega)] at h
-  exact h
+  simpa only [Nat.min_eq_left (by omega : n / 2 ≤ n - n / 2 + 2)] using
+    min_le_mul_depth_circuit_clique_add (n := n) (k := n / 2) (Nat.div_le_self n 2) C hC
 
 /-- **Exponential `2 ^ Ω(k)` monotone formula leaf-size lower bound for clique–coloring
 separators** [RazWigderson1992], [Spira1971], [Wegener1983]: for `2 * k ≤ n + 2` and
@@ -808,27 +722,25 @@ theorem two_pow_lt_leafSize_of_separates {n k : ℕ} (hk : 2 * k ≤ n + 2) (hk'
     {f : BooleanFunction (edgeCount n)} (hf : Separates k (k - 1) f)
     {F : Formula signature (edgeCount n)} (hF : F.Computes interpretation f) :
     2 ^ ((k - (2 ^ 12 + 3)) / 2 ^ 13) < F.leafSize := by
-  have h := two_pow_lt_leafSize_of_eformulaDepth (le_mul_eformulaDepth_of_separates hk hf) hk' hF
-  have heq : (k - (2 ^ 12 + 2) - 1) / (4 * 2 ^ 11) = (k - (2 ^ 12 + 3)) / 2 ^ 13 := by omega
-  rwa [heq] at h
+  simpa only [show (k - (2 ^ 12 + 2) - 1) / (4 * 2 ^ 11) = (k - (2 ^ 12 + 3)) / 2 ^ 13 by omega]
+    using two_pow_lt_leafSize_of_eformulaDepth (le_mul_eformulaDepth_of_separates hk hf) hk' hF
 
 /-- **Exponential `2 ^ Ω(min(k, n - k))` monotone formula leaf-size lower bound for `k`-clique**
 [RazWigderson1992], [Spira1971], [Wegener1983]. -/
 theorem two_pow_lt_leafSize_clique {n k : ℕ} (hk : k ≤ n) (hk' : 2 ^ 12 + 2 < min k (n - k + 2))
     {F : Formula signature (edgeCount n)} (hF : F.Computes interpretation (clique n k)) :
     2 ^ ((min k (n - k + 2) - (2 ^ 12 + 3)) / 2 ^ 13) < F.leafSize := by
-  have h := two_pow_lt_leafSize_of_eformulaDepth (min_le_mul_eformulaDepth_clique_add hk) hk' hF
-  have heq : (min k (n - k + 2) - (2 ^ 12 + 2) - 1) / (4 * 2 ^ 11) =
-      (min k (n - k + 2) - (2 ^ 12 + 3)) / 2 ^ 13 := by omega
-  rwa [heq] at h
+  simpa only [show (min k (n - k + 2) - (2 ^ 12 + 2) - 1) / (4 * 2 ^ 11) =
+    (min k (n - k + 2) - (2 ^ 12 + 3)) / 2 ^ 13 by omega] using
+    two_pow_lt_leafSize_of_eformulaDepth (min_le_mul_eformulaDepth_clique_add hk) hk' hF
 
 /-- **Exponential `2 ^ Ω(min(k, n - k))` monotone formula gate-size lower bound for `k`-clique**
 [RazWigderson1992], [Spira1971], [Wegener1983]. -/
 theorem two_pow_le_size_clique {n k : ℕ} (hk : k ≤ n) (hk' : 2 ^ 12 + 2 < min k (n - k + 2))
     {F : Formula signature (edgeCount n)} (hF : F.Computes interpretation (clique n k)) :
     2 ^ ((min k (n - k + 2) - (2 ^ 12 + 3)) / 2 ^ 13) ≤ F.size := by
-  have hlt := two_pow_lt_leafSize_clique hk hk' hF
-  have hleaf := Formula.leafSize_le arity_le_two F
+  have := two_pow_lt_leafSize_clique hk hk' hF
+  have := Formula.leafSize_le arity_le_two F
   omega
 
 end Monotone

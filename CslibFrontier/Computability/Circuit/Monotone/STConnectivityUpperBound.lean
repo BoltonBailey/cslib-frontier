@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
 public import CslibFrontier.Computability.Circuit.Monotone.Unbounded
 public import CslibFrontier.Computability.Circuit.STConnectivity
-import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Unfolding
@@ -81,30 +80,27 @@ variable {N : ℕ}
 /-- `v` is within `2 L` steps of `u` exactly when some vertex is within `L` steps of both. -/
 private theorem edist_le_two_mul_iff {G : SimpleGraph (Fin N)} {L : ℕ} {u v : Fin N} :
     G.edist u v ≤ (2 * L : ℕ) ↔ ∃ w, G.edist u w ≤ L ∧ G.edist w v ≤ L := by
-  constructor
-  · intro h
-    obtain ⟨p, hp⟩ := SimpleGraph.exists_walk_of_edist_ne_top
-      (ne_top_of_le_ne_top (ENat.natCast_ne_top _) h)
-    rw [← hp, Nat.cast_le] at h
-    refine ⟨p.getVert L, (SimpleGraph.edist_le (p.take L)).trans ?_,
-      (SimpleGraph.edist_le (p.drop L)).trans ?_⟩
-    · rw [SimpleGraph.Walk.take_length]
-      exact_mod_cast min_le_left _ _
-    · rw [SimpleGraph.Walk.drop_length]
-      exact_mod_cast (by omega : p.length - L ≤ L)
-  · rintro ⟨w, h₁, h₂⟩
+  refine ⟨fun h => ?_, fun ⟨w, h₁, h₂⟩ => by
     rw [two_mul, Nat.cast_add]
-    exact SimpleGraph.edist_triangle.trans (add_le_add h₁ h₂)
+    exact SimpleGraph.edist_triangle.trans (add_le_add h₁ h₂)⟩
+  obtain ⟨p, hp⟩ := SimpleGraph.exists_walk_of_edist_ne_top
+    (ne_top_of_le_ne_top (ENat.natCast_ne_top _) h)
+  rw [← hp, Nat.cast_le] at h
+  exact ⟨p.getVert L,
+    (SimpleGraph.edist_le (p.take L)).trans
+      (by rw [SimpleGraph.Walk.take_length]; exact_mod_cast min_le_left _ _),
+    (SimpleGraph.edist_le (p.drop L)).trans
+      (by rw [SimpleGraph.Walk.drop_length]; exact_mod_cast (by omega : p.length - L ≤ L))⟩
 
 /-- With at least as many steps as vertices, being within the bound is being reachable. -/
 private theorem edist_le_iff_reachable {G : SimpleGraph (Fin N)} {L : ℕ} (hL : N ≤ L)
-    {u v : Fin N} : G.edist u v ≤ L ↔ G.Reachable u v := by
-  refine ⟨fun h => SimpleGraph.reachable_of_edist_ne_top
-    (ne_top_of_le_ne_top (ENat.natCast_ne_top _) h), fun h => ?_⟩
-  obtain ⟨p, hp⟩ := h.exists_isPath
-  have := hp.length_lt
-  rw [Fintype.card_fin] at this
-  exact (SimpleGraph.edist_le p).trans (by exact_mod_cast (by omega : p.length ≤ L))
+    {u v : Fin N} : G.edist u v ≤ L ↔ G.Reachable u v :=
+  ⟨fun h => SimpleGraph.reachable_of_edist_ne_top (ne_top_of_le_ne_top (ENat.natCast_ne_top _) h),
+    fun h => by
+      obtain ⟨p, hp⟩ := h.exists_isPath
+      have := hp.length_lt
+      rw [Fintype.card_fin] at this
+      exact (SimpleGraph.edist_le p).trans (by exact_mod_cast (by omega : p.length ≤ L))⟩
 
 /-! ### Repeated squaring -/
 
@@ -161,15 +157,10 @@ private theorem eval_initCircuit (x : BitString (edgeCount N)) (u v : Fin N) :
     (initCircuit N).eval interpretation x (finProdFinEquiv (u, v)) = true ↔
       (graph x).edist u v ≤ 1 := by
   simp only [initCircuit, Circuit.eval_pi, Equiv.symm_apply_apply,
-    SimpleGraph.edist_le_one_iff_adj_or_eq]
-  unfold initGate
-  split
-  next h =>
-    replace h : u = v := h
-    simp [h]
-  next h =>
-    replace h : u ≠ v := h
-    simp [h, graph_adj h]
+    SimpleGraph.edist_le_one_iff_adj_or_eq, initGate]
+  split_ifs with h
+  · simp [h]
+  · simp [h, graph_adj h]
 
 private theorem eval_stepFormula (y : BitString (N * N)) (p : Fin N × Fin N) :
     (stepFormula p).eval interpretation y = true ↔
@@ -191,33 +182,30 @@ private theorem eval_stepCircuit (y : Fin (N * N) → Bool) (u v : Fin N) :
     eval_stepFormula]
 
 private theorem depth_initCircuit_le : (initCircuit N).depth ≤ 1 :=
-  Circuit.depth_pi_le _ fun i => by
+  Circuit.depth_pi_le _ fun _ => by
     unfold initGate
     split <;> simp
 
 private theorem size_initCircuit_le : (initCircuit N).size ≤ N * N := by
   rw [initCircuit, Circuit.size_pi]
-  refine (Finset.sum_le_sum fun i _ => show (initGate (finProdFinEquiv.symm i)).size ≤ 1 from
-    ?_).trans_eq (by simp)
+  refine (Finset.sum_le_sum (g := fun _ => 1) fun i _ => ?_).trans_eq (by simp)
   unfold initGate
   split <;> simp
 
 private theorem depth_stepCircuit_le : (stepCircuit N).depth ≤ Nat.clog 2 N + 1 :=
-  Circuit.depth_pi_le _ fun i => by
+  Circuit.depth_pi_le _ fun _ => by
     refine (Formula.depth_toCircuit_le _).trans ?_
     rw [← Formula.depthWith_one, stepFormula, Nat.add_comm]
-    refine (Formula.depthWith_balanced_le (d := 1) _ ?_ ?_).trans (by simp)
-    · simp only [List.mem_map, List.mem_finRange, true_and, forall_exists_index]
-      rintro F w rfl
-      simp
-    · simp
+    refine (Formula.depthWith_balanced_le (d := 1) _ ?_ (by simp)).trans (by simp)
+    simp only [List.mem_map, List.mem_finRange, true_and, forall_exists_index]
+    rintro _ _ rfl
+    simp
 
 private theorem size_stepFormula_le (p : Fin N × Fin N) : (stepFormula p).size ≤ 2 * N := by
-  have hl : (List.finRange N) ≠ [] := List.ne_nil_of_mem (List.mem_finRange p.1)
   have := Formula.size_balanced_add_one (op := Op.or) (hop := rfl) (const false)
     (l := (List.finRange N).map fun w =>
       and (.input (finProdFinEquiv (p.1, w))) (.input (finProdFinEquiv (w, p.2))))
-    (by simpa using hl)
+    (by simpa using List.ne_nil_of_mem (List.mem_finRange p.1))
   have hleaf (a b : Fin (N * N)) : (and (.input a) (.input b) : Formula signature _).size = 1 := rfl
   simp only [List.map_map, Function.comp_def, hleaf, List.map_const', List.sum_replicate,
     List.length_map, List.length_finRange, smul_eq_mul, mul_one] at this
@@ -226,9 +214,8 @@ private theorem size_stepFormula_le (p : Fin N × Fin N) : (stepFormula p).size 
 
 private theorem size_stepCircuit_le : (stepCircuit N).size ≤ N * N * (2 * N) := by
   rw [stepCircuit, Circuit.size_pi]
-  refine (Finset.sum_le_sum (g := fun _ => 2 * N) fun i _ => ?_).trans_eq (by simp)
-  rw [Formula.size_toCircuit]
-  exact size_stepFormula_le _
+  exact (Finset.sum_le_sum (g := fun _ => 2 * N) fun _ _ =>
+    (Formula.size_toCircuit _).trans_le (size_stepFormula_le _)).trans_eq (by simp)
 
 /-- **Undirected st-connectivity has monotone circuits of polynomial size and depth
 `O(log² N)`**: with `d = ⌈log₂ N⌉`, of AND and OR gates of fan-in two and constants, with depth at
@@ -240,11 +227,10 @@ theorem exists_computes_stConnectivity (s t : Fin N) :
         C.size ≤ N ^ 2 + Nat.clog 2 N * (2 * N ^ 3) := by
   obtain ⟨C, hC, hdepth, hsize⟩ :=
     exists_computes_of_squaring eval_initCircuit eval_stepCircuit s t
-  refine ⟨C, hC, hdepth.trans (Nat.add_le_add (Nat.mul_le_mul_left _ depth_stepCircuit_le)
-    depth_initCircuit_le), ?_⟩
-  rw [hsize]
-  refine Nat.add_le_add (size_initCircuit_le.trans_eq (sq N).symm) (Nat.mul_le_mul_left _ ?_)
-  exact size_stepCircuit_le.trans_eq (by ring)
+  exact ⟨C, hC, hdepth.trans (Nat.add_le_add (Nat.mul_le_mul_left _ depth_stepCircuit_le)
+      depth_initCircuit_le),
+    hsize.trans_le (Nat.add_le_add (size_initCircuit_le.trans_eq (sq N).symm)
+      (Nat.mul_le_mul_left _ (size_stepCircuit_le.trans_eq (by ring))))⟩
 
 /-- **Undirected st-connectivity has monotone formulas of depth `O(log² N)`**: with
 `d = ⌈log₂ N⌉`, of depth at most `d (d + 1) + 1`, counting AND and OR gates of fan-in two with
@@ -252,10 +238,7 @@ constants free. -/
 theorem eformulaDepth_stConnectivity_le (s t : Fin N) :
     eformulaDepth (stConnectivity s t) ≤ (Nat.clog 2 N * (Nat.clog 2 N + 1) + 1 : ℕ) := by
   obtain ⟨C, hC, hdepth, -⟩ := exists_computes_stConnectivity s t
-  have h : (C.toFormula 0).Computes interpretation (stConnectivity s t) := fun x => by
-    rw [Circuit.eval_toFormula]
-    exact congrFun (hC x) 0
-  refine (Formula.minDepthWith_le h).trans (Nat.cast_le.2 ?_)
+  refine (Formula.minDepthWith_le (hC.toFormula 0)).trans (Nat.cast_le.2 ?_)
   exact (C.depthWith_toFormula_le 0 binaryCost).trans
     ((Circuit.depthWith_le_depth (fun op => by cases op <;> simp [binaryCost]) C).trans hdepth)
 
@@ -358,54 +341,48 @@ private theorem stConnectivityLanguage_mem_polylogDepth {σ : Signature}
     stConnectivityLanguage ∈ Boolean.PolylogDepth I i := by
   refine Boolean.PolylogDepth.mem_iff.2 ⟨c * 2 ^ i + 1, fun n => 3 * (n + 2) ^ 4, by fun_prop,
     fun n => ?_⟩
-  have hpos : 1 ≤ (Nat.log 2 n + 1) ^ i := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have hbig : 1 ≤ (n + 2) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   by_cases hn : ∃ M, edgeCount (M + 2) = n
-  · obtain ⟨M, hM⟩ := hn
+  · obtain ⟨M, rfl⟩ := hn
     obtain ⟨C, hC, hdepth, hsize⟩ := h (M + 2) 0 1
-    have hMn : M + 1 ≤ n := hM ▸ (edgeCount_succ (M + 1)).symm ▸ Nat.le_add_right _ _
-    have hlog : Nat.clog 2 (M + 2) ≤ Nat.log 2 n + 1 :=
-      Nat.clog_le_of_le_pow (by
-        have : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-        omega)
-    subst hM
-    refine ⟨C, by rwa [slice_stConnectivityLanguage], hdepth.trans ?_, hsize.trans ?_⟩
-    · refine (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
-        (show _ ≤ 2 * (Nat.log 2 (edgeCount (M + 2)) + 1) by omega) i)).trans ?_
-      rw [Nat.mul_pow, ← Nat.mul_assoc]
-      exact Nat.mul_le_mul_right _ (Nat.le_succ _)
-    · exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-  · refine ⟨(Circuit.oneGate (Op.const false) Fin.elim0).mapOp φ, fun x => ?_, ?_, ?_⟩
-    · funext j
-      rw [Circuit.eval_mapOp (I := interpretation), Circuit.eval_oneGate, single_apply,
-        slice_stConnectivityLanguage_of_forall_ne (not_exists.1 hn)]
-      rfl
-    · rw [Circuit.depth_mapOp, Circuit.depth_oneGate]
-      exact Nat.mul_pos (Nat.succ_pos _) hpos
-    · rw [Circuit.size_mapOp, Circuit.size_oneGate]
-      exact Nat.mul_pos (by omega) hbig
+    have hMn : M + 1 ≤ edgeCount (M + 2) := (edgeCount_succ (M + 1)).symm ▸ Nat.le_add_right _ _
+    have hlog : Nat.clog 2 (M + 2) ≤ Nat.log 2 (edgeCount (M + 2)) + 1 :=
+      Nat.clog_le_of_le_pow <| by
+        have := Nat.lt_pow_succ_log_self one_lt_two (edgeCount (M + 2))
+        omega
+    refine ⟨C, by rwa [slice_stConnectivityLanguage], hdepth.trans <|
+      (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
+        (show _ ≤ 2 * (Nat.log 2 (edgeCount (M + 2)) + 1) by omega) i)).trans <|
+      (Nat.mul_pow 2 _ i).symm ▸ (Nat.mul_assoc c _ _).symm ▸
+        Nat.mul_le_mul_right _ (Nat.le_succ _),
+      hsize.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))⟩
+  · exact ⟨(Circuit.oneGate (Op.const false) Fin.elim0).mapOp φ, fun x => funext fun _ => by
+        rw [Circuit.eval_mapOp (I := interpretation), Circuit.eval_oneGate, single_apply,
+          slice_stConnectivityLanguage_of_forall_ne (not_exists.1 hn)]
+        rfl,
+      by rw [Circuit.depth_mapOp, Circuit.depth_oneGate]
+         exact Nat.mul_pos (Nat.succ_pos _) (Nat.one_le_pow _ _ (Nat.succ_pos _)),
+      by rw [Circuit.size_mapOp, Circuit.size_oneGate]
+         exact Nat.mul_pos (by omega) (Nat.one_le_pow _ _ (Nat.succ_pos _))⟩
 
 /-- **Undirected st-connectivity is in monotone `NC²`.** -/
 theorem stConnectivityLanguage_mem_MonotoneNC_two : stConnectivityLanguage ∈ MonotoneNC 2 := by
   refine stConnectivityLanguage_mem_polylogDepth (Signature.Hom.id signature) (c := 1)
     fun N s t => ?_
   obtain ⟨C, hC, hdepth, hsize⟩ := exists_computes_stConnectivity s t
-  refine ⟨C, hC, hdepth.trans (by ring_nf; omega), hsize.trans ?_⟩
-  have h2 : N ^ 2 ≤ N ^ 4 := Nat.pow_le_pow_right s.pos (by omega)
-  have h4 : Nat.clog 2 N * (2 * N ^ 3) ≤ 2 * N ^ 4 :=
-    (Nat.mul_le_mul_right _ (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le)).trans_eq (by ring)
-  omega
+  have := Nat.pow_le_pow_right s.pos (show 2 ≤ 4 by omega)
+  have := (Nat.mul_le_mul_right (2 * N ^ 3)
+    (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le)).trans_eq (by ring : N * (2 * N ^ 3) = 2 * N ^ 4)
+  exact ⟨C, hC, hdepth.trans (by rw [one_mul, sq, Nat.add_mul, one_mul]; omega), by omega⟩
 
 /-- **Undirected st-connectivity is in monotone `AC¹`.** -/
 theorem stConnectivityLanguage_mem_MonotoneAC_one : stConnectivityLanguage ∈ MonotoneAC 1 := by
   refine stConnectivityLanguage_mem_polylogDepth Unbounded.ofBinary (c := 2) fun N s t => ?_
   obtain ⟨C, hC, hdepth, hsize⟩ := exists_unbounded_computes_stConnectivity s t
-  refine ⟨C, hC, hdepth.trans (by rw [pow_one]; omega), hsize.trans ?_⟩
-  have h2 : N ^ 2 ≤ N ^ 4 := Nat.pow_le_pow_right s.pos (by omega)
-  have h4 : Nat.clog 2 N * (N ^ 2 * (N + 1)) ≤ 2 * N ^ 4 :=
-    (Nat.mul_le_mul (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le) (Nat.mul_le_mul_left _
-      (show N + 1 ≤ 2 * N by have := s.pos; omega))).trans_eq (by ring)
-  omega
+  have := Nat.pow_le_pow_right s.pos (show 2 ≤ 4 by omega)
+  have := (Nat.mul_le_mul (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le)
+    (Nat.mul_le_mul_left (N ^ 2) (show N + 1 ≤ 2 * N by have := s.pos; omega))).trans_eq
+    (by ring : N * (N ^ 2 * (2 * N)) = 2 * N ^ 4)
+  exact ⟨C, hC, hdepth.trans (by rw [pow_one]; omega), by omega⟩
 
 /-- **Undirected st-connectivity is not in monotone `NC¹`**, by the `Ω(log² N)` depth lower bound
 of [Karchmer and Wigderson][KarchmerWigderson1990]. -/
@@ -413,27 +390,24 @@ theorem stConnectivityLanguage_notMem_MonotoneNC_one :
     stConnectivityLanguage ∉ MonotoneNC 1 := by
   intro hmem
   obtain ⟨c, _, -, hC⟩ := Boolean.PolylogDepth.mem_iff.1 hmem
-  obtain ⟨k, hk⟩ : ∃ k, k = 2 ^ 13 * (c + 1) := ⟨_, rfl⟩
-  obtain ⟨M, hM⟩ : ∃ M, M + 2 = 2 ^ k := by
-    have : 2 ^ 1 ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) (by omega)
-    exact ⟨2 ^ k - 2, by omega⟩
+  set k := 2 ^ 13 * (c + 1)
+  obtain ⟨M, hM⟩ : ∃ M, M + 2 = 2 ^ k :=
+    ⟨2 ^ k - 2, Nat.sub_add_cancel (Nat.le_self_pow (by omega) 2)⟩
   obtain ⟨C, hCc, hdepth, -⟩ := hC (edgeCount (M + 2))
   rw [slice_stConnectivityLanguage] at hCc
   have hlower := sq_log_le_mul_depthWith_add_of_computes_stConnectivity
     (s := (0 : Fin (M + 2))) (t := 1) (by simp) hCc
-  have hbinary : C.depthWith binaryCost ≤ C.depth :=
-    Circuit.depthWith_le_depth (fun op => by cases op <;> simp [binaryCost]) C
-  have hlog : Nat.log 2 (edgeCount (M + 2)) ≤ 2 * k := by
-    refine (Nat.log_mono_right (b := 2) ?_).trans_eq (Nat.log_pow one_lt_two _)
-    rw [edgeCount_eq_choose, Nat.mul_comm, pow_mul, ← hM]
-    exact Nat.choose_le_pow _ _
-  have hsize : Nat.log 2 (M + 2) = k := by rw [hM, Nat.log_pow one_lt_two]
+  have hbinary :=
+    Circuit.depthWith_le_depth (cost := binaryCost) (fun op => by cases op <;> simp [binaryCost]) C
+  have hlog : Nat.log 2 (edgeCount (M + 2)) ≤ 2 * k :=
+    (Nat.log_mono_right (b := 2) (by
+      rw [edgeCount_eq_choose, Nat.mul_comm, pow_mul, ← hM]
+      exact Nat.choose_le_pow _ _)).trans_eq (Nat.log_pow one_lt_two _)
+  rw [show Nat.log 2 (M + 2) = k by rw [hM, Nat.log_pow one_lt_two]] at hlower
   simp only [pow_one] at hdepth
-  rw [hsize] at hlower
-  have : C.depth ≤ c * (2 * k + 1) := hdepth.trans (Nat.mul_le_mul_left _ (by omega))
-  have : k ^ 2 ≤ 2 ^ 7 * (c * (2 * k + 1)) + 2 ^ 12 := hlower.trans (by omega)
-  subst hk
-  nlinarith
+  have hbound : C.depth ≤ c * (2 * k + 1) := hdepth.trans (Nat.mul_le_mul_left _ (by omega))
+  have hk2 : k ^ 2 ≤ 2 ^ 7 * (c * (2 * k + 1)) + 2 ^ 12 := by omega
+  nlinarith [show k = 2 ^ 13 * (c + 1) from rfl]
 
 /-- Monotone `NCⁱ ⊆` monotone `ACⁱ`. -/
 theorem MonotoneNC_subset_MonotoneAC (i : ℕ) : MonotoneNC i ⊆ MonotoneAC i :=

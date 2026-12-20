@@ -164,18 +164,16 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
   have : Fintype V := Fintype.ofFinite V
   constructor
   · rintro ⟨M, hM, hcard⟩
-    have htwo : M.verts.ncard = 2 * M.edgeSet.ncard := hM.ncard_verts_eq_two_mul
-    have hle : k ≤ M.edgeSet.toFinset.card := by
-      rw [← Set.ncard_eq_toFinset_card' M.edgeSet]
-      omega
-    obtain ⟨E, hEsub, hEcard⟩ := Finset.exists_subset_card_eq hle
-    refine ⟨E, hEcard, fun e he => M.edgeSet_subset (Set.mem_toFinset.mp (hEsub he)), ?_⟩
-    intro e₁ he₁ e₂ he₂ hne v hv₁ hv₂
-    have he₁' : e₁ ∈ M.edgeSet := Set.mem_toFinset.mp (hEsub he₁)
-    have he₂' : e₂ ∈ M.edgeSet := Set.mem_toFinset.mp (hEsub he₂)
+    obtain ⟨E, hEsub, hEcard⟩ := Finset.exists_subset_card_eq (show k ≤ M.edgeSet.toFinset.card by
+      have := hM.ncard_verts_eq_two_mul
+      rw [← Set.ncard_eq_toFinset_card']
+      omega)
+    refine ⟨E, hEcard, fun e he => M.edgeSet_subset (Set.mem_toFinset.mp (hEsub he)),
+      fun e₁ he₁ e₂ he₂ hne v hv₁ hv₂ => ?_⟩
     obtain ⟨w₁, rfl⟩ := Sym2.mem_iff_exists.mp hv₁
     obtain ⟨w₂, rfl⟩ := Sym2.mem_iff_exists.mp hv₂
-    exact hne (congrArg (s(v, ·)) (hM.eq_of_adj_left he₁' he₂'))
+    exact hne (congrArg (s(v, ·))
+      (hM.eq_of_adj_left (Set.mem_toFinset.mp (hEsub he₁)) (Set.mem_toFinset.mp (hEsub he₂))))
   · rintro ⟨E, hEcard, hEsub, hEdisj⟩
     let M : G.Subgraph :=
       { verts := {v | ∃ e ∈ E, v ∈ e}
@@ -186,21 +184,12 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
     have hM : M.IsMatching := by
       rintro v ⟨e, he, hv⟩
       obtain ⟨w, rfl⟩ := Sym2.mem_iff_exists.mp hv
-      refine ⟨w, he, fun u hu => ?_⟩
-      by_contra hne
-      have hse : s(v, u) ≠ s(v, w) := fun heq => by
-        rcases Sym2.eq_iff.mp heq with ⟨_, h⟩ | ⟨_, h2⟩
-        · exact hne h
-        · have hadj : G.Adj v u := hEsub s(v, u) hu
-          exact G.loopless.irrefl v (h2 ▸ hadj)
-      exact hEdisj hu he hse v (Sym2.mem_mk_left _ _) (Sym2.mem_mk_left _ _)
-    refine ⟨M, hM, ?_⟩
-    rw [hM.ncard_verts_eq_two_mul]
-    have hedge : M.edgeSet = (E : Set (Sym2 V)) := by
-      ext e
-      induction e using Sym2.ind with
-      | _ u v => rfl
-    rw [hedge, Set.ncard_coe_finset, hEcard]
+      exact ⟨w, he, fun u hu => by_contra fun hne => hEdisj hu he
+        (fun heq => (Sym2.eq_iff.mp heq).elim (fun h => hne h.2)
+          fun h => G.loopless.irrefl v (h.2 ▸ hEsub s(v, u) hu))
+        v (Sym2.mem_mk_left _ _) (Sym2.mem_mk_left _ _)⟩
+    have hedge : M.edgeSet = (E : Set (Sym2 V)) := Set.ext fun e => e.ind fun _ _ => Iff.rfl
+    exact ⟨M, hM, by rw [hM.ncard_verts_eq_two_mul, hedge, Set.ncard_coe_finset, hEcard]⟩
 
 /-- On a vertex type of size `2 * n`, having a matching of size `n` is equivalent to having a
 perfect matching. -/
@@ -208,16 +197,12 @@ theorem hasMatchingOfSize_half_iff_exists_isPerfectMatching [Fintype V] {n : ℕ
     (hV : Fintype.card V = 2 * n) (G : SimpleGraph V) :
     HasMatchingOfSize G n ↔ ∃ M : G.Subgraph, M.IsPerfectMatching := by
   classical
-  constructor
-  · rintro ⟨M, hM, hcard⟩
-    have huniv : M.verts = Set.univ := by
-      apply Set.eq_of_subset_of_ncard_le (Set.subset_univ _)
-      rw [Set.ncard_univ, Nat.card_eq_fintype_card, hV]
-      exact hcard
-    exact ⟨M, hM, fun v => huniv.symm ▸ Set.mem_univ v⟩
-  · rintro ⟨M, hM, hspan⟩
-    refine ⟨M, hM, ?_⟩
-    rw [hspan.verts_eq_univ, Set.ncard_univ, Nat.card_eq_fintype_card, hV]
+  exact ⟨fun ⟨M, hM, hcard⟩ => ⟨M, hM, fun v =>
+      (Set.eq_of_subset_of_ncard_le (Set.subset_univ M.verts)
+        (by rw [Set.ncard_univ, Nat.card_eq_fintype_card, hV]; exact hcard)
+        Set.finite_univ).symm ▸ Set.mem_univ v⟩,
+    fun ⟨M, hM, hspan⟩ =>
+      ⟨M, hM, by rw [hspan.verts_eq_univ, Set.ncard_univ, Nat.card_eq_fintype_card, hV]⟩⟩
 
 end Matching
 
@@ -240,21 +225,18 @@ theorem perfectMatching_eq_true_iff {n : ℕ} (x : BitString (edgeCount n)) :
 
 /-- General-graph perfect matching is monotone: adding edges keeps a perfect matching. -/
 theorem monotone_perfectMatching (n : ℕ) : Monotone (perfectMatching n) :=
-  monotone_of_eq_true fun x y hxy hx => by
-    rw [perfectMatching_eq_true_iff] at hx ⊢
-    obtain ⟨M, hM, hspan⟩ := hx
-    have hle : graph x ≤ graph y := graph_mono fun i hi => Bool.eq_true_of_true_le (hi ▸ hxy i)
-    refine ⟨M.map (SimpleGraph.Hom.ofLE hle), hM.map_ofLE hle, fun v => ?_⟩
-    simpa [SimpleGraph.Subgraph.map_verts] using hspan v
+  monotone_of_eq_true fun _ _ hxy hx =>
+    let ⟨M, hM, hspan⟩ := (perfectMatching_eq_true_iff _).mp hx
+    let hle := graph_mono fun i hi => Bool.eq_true_of_true_le (hi ▸ hxy i)
+    (perfectMatching_eq_true_iff _).mpr ⟨M.map (SimpleGraph.Hom.ofLE hle), hM.map_ofLE hle,
+      fun v => by simpa [SimpleGraph.Subgraph.map_verts] using hspan v⟩
 
 /-- No graph on an odd number of vertices has a perfect matching. -/
 theorem perfectMatching_eq_false_of_odd {n : ℕ} (hn : Odd n) (x : BitString (edgeCount n)) :
-    perfectMatching n x = false := by
-  rw [Bool.eq_false_iff]
-  intro h
-  obtain ⟨M, hM⟩ := (perfectMatching_eq_true_iff x).mp h
-  have heven : Even n := by simpa only [Fintype.card_fin] using hM.even_card
-  exact Nat.not_even_iff_odd.mpr hn heven
+    perfectMatching n x = false :=
+  Bool.eq_false_iff.mpr fun h => by
+    obtain ⟨M, hM⟩ := (perfectMatching_eq_true_iff x).mp h
+    exact Nat.not_even_iff_odd.mpr hn (by simpa only [Fintype.card_fin] using hM.even_card)
 
 /-- **General-graph `k`-matching** on `n` labelled vertices: given `n.choose 2` edge bits, returns
 `true` iff `BitString.Graph.graph x` has a matching of at least `k` edges. -/
@@ -268,9 +250,10 @@ theorem kMatching_eq_true_iff {n k : ℕ} (x : BitString (edgeCount n)) :
 
 /-- General-graph `k`-matching is monotone. -/
 theorem monotone_kMatching (n k : ℕ) : Monotone (kMatching n k) :=
-  monotone_of_eq_true fun x y hxy hx => by
-    rw [kMatching_eq_true_iff] at hx ⊢
-    exact hx.mono (graph_mono fun i hi => Bool.eq_true_of_true_le (hi ▸ hxy i))
+  monotone_of_eq_true fun _ _ hxy hx =>
+    (kMatching_eq_true_iff _).mpr <|
+      ((kMatching_eq_true_iff _).mp hx).mono
+        (graph_mono fun i hi => Bool.eq_true_of_true_le (hi ▸ hxy i))
 
 /-- On `2 * n` vertices, `n`-matching coincides with perfect matching. -/
 theorem kMatching_two_mul_eq_perfectMatching (n : ℕ) :
@@ -286,14 +269,13 @@ theorem kMatching_zero_eq_true (n : ℕ) (x : BitString (edgeCount n)) :
 
 /-- No `n`-vertex graph has a `k`-matching when `n < 2 * k`. -/
 theorem kMatching_eq_false_of_lt {n k : ℕ} (h : n < 2 * k) (x : BitString (edgeCount n)) :
-    kMatching n k x = false := by
-  rw [Bool.eq_false_iff]
-  intro hx
-  obtain ⟨M, -, hcard⟩ := (kMatching_eq_true_iff x).mp hx
-  have hle : M.verts.ncard ≤ n := by
-    calc M.verts.ncard ≤ (Set.univ : Set (Fin n)).ncard := Set.ncard_le_ncard (Set.subset_univ _)
-      _ = n := by rw [Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin]
-  omega
+    kMatching n k x = false :=
+  Bool.eq_false_iff.mpr fun hx => by
+    obtain ⟨M, -, hcard⟩ := (kMatching_eq_true_iff x).mp hx
+    have hle : M.verts.ncard ≤ n := by
+      simpa [Set.ncard_univ, Nat.card_eq_fintype_card] using
+        Set.ncard_le_ncard (Set.subset_univ M.verts)
+    omega
 
 /-- **Bipartite `k`-matching** on `K_{n,n}`: given `n * n` edge bits, returns `true` iff the
 bipartite graph contains a matching of `k` edges. -/
@@ -310,10 +292,10 @@ theorem bipartiteKMatching_eq_true_iff {n k : ℕ} (x : BitString (n * n)) :
 
 /-- Bipartite `k`-matching is monotone. -/
 theorem monotone_bipartiteKMatching (n k : ℕ) : Monotone (bipartiteKMatching n k) :=
-  monotone_of_eq_true fun x y hxy hx => by
-    rw [bipartiteKMatching_eq_true_iff] at hx ⊢
-    obtain ⟨E, hcard, hmatch, hcont⟩ := hx
-    exact ⟨E, hcard, hmatch, fun e he => Bool.eq_true_of_true_le (hcont e he ▸ hxy _)⟩
+  monotone_of_eq_true fun _ _ hxy hx =>
+    let ⟨E, hcard, hmatch, hcont⟩ := (bipartiteKMatching_eq_true_iff _).mp hx
+    (bipartiteKMatching_eq_true_iff _).mpr
+      ⟨E, hcard, hmatch, fun e he => Bool.eq_true_of_true_le (hcont e he ▸ hxy _)⟩
 
 /-- On `K_{n,n}`, `n`-matching coincides with `bipartitePerfectMatching n`. -/
 theorem bipartiteKMatching_self (n : ℕ) :
@@ -322,36 +304,23 @@ theorem bipartiteKMatching_self (n : ℕ) :
   rw [Bool.eq_iff_iff, bipartiteKMatching_eq_true_iff, bipartitePerfectMatching, decide_eq_true_iff]
   constructor
   · rintro ⟨E, hcard, hmatch, hcont⟩
-    have hfst_inj : Set.InjOn Prod.fst (E : Set (Fin n × Fin n)) :=
-      fun e₁ he₁ e₂ he₂ heq => hmatch e₁ he₁ e₂ he₂ (Or.inl heq)
-    have himg : E.image Prod.fst = Finset.univ := by
-      apply Finset.eq_univ_of_card
-      rw [Finset.card_image_of_injOn hfst_inj, hcard, Fintype.card_fin]
-    have hex : ∀ u : Fin n, ∃ v : Fin n, (u, v) ∈ E := by
-      intro u
-      have hu : u ∈ E.image Prod.fst := himg.symm ▸ Finset.mem_univ u
-      obtain ⟨⟨u', v⟩, huv, rfl⟩ := Finset.mem_image.mp hu
-      exact ⟨v, huv⟩
+    have himg : E.image Prod.fst = Finset.univ := Finset.eq_univ_of_card _ <| by
+      rw [Finset.card_image_of_injOn fun e₁ h₁ e₂ h₂ h => hmatch e₁ h₁ e₂ h₂ (Or.inl h), hcard,
+        Fintype.card_fin]
+    have hex : ∀ u : Fin n, ∃ v : Fin n, (u, v) ∈ E := fun u => by
+      obtain ⟨⟨_, v⟩, huv, hv⟩ := Finset.mem_image.mp (himg.symm ▸ Finset.mem_univ u)
+      exact ⟨v, hv ▸ huv⟩
     choose f hf using hex
-    have hfinj : Function.Injective f := fun u₁ u₂ heq =>
-      (Prod.mk.inj (hmatch (u₁, f u₁) (hf u₁) (u₂, f u₂) (hf u₂) (Or.inr heq))).1
-    exact ⟨Equiv.ofBijective f (Finite.injective_iff_bijective.mp hfinj),
+    exact ⟨Equiv.ofBijective f (Finite.injective_iff_bijective.mp fun u₁ u₂ heq =>
+        (Prod.mk.inj (hmatch _ (hf u₁) _ (hf u₂) (Or.inr heq))).1),
       fun u => hcont (u, f u) (hf u)⟩
   · rintro ⟨σ, hσ⟩
-    refine ⟨Finset.univ.image fun u : Fin n => (u, σ u), ?_, ?_, ?_⟩
-    · rw [Finset.card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).1), Finset.card_univ,
-        Fintype.card_fin]
-    · intro e₁ he₁ e₂ he₂ h
-      obtain ⟨u₁, -, rfl⟩ := Finset.mem_image.mp he₁
-      obtain ⟨u₂, -, rfl⟩ := Finset.mem_image.mp he₂
-      rcases h with h1 | h2
-      · subst h1
-        rfl
-      · have hu := σ.injective h2
-        subst hu
-        rfl
-    · intro e he
-      obtain ⟨u, -, rfl⟩ := Finset.mem_image.mp he
+    refine ⟨Finset.univ.image fun u : Fin n => (u, σ u),
+      by rw [Finset.card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).1), Finset.card_univ,
+        Fintype.card_fin], fun _ h₁ _ h₂ h => ?_, fun _ he => ?_⟩
+    · rcases Finset.mem_image.mp h₁, Finset.mem_image.mp h₂ with ⟨⟨u₁, -, rfl⟩, ⟨u₂, -, rfl⟩⟩
+      exact congrArg (fun u => (u, σ u)) (h.elim id fun h2 => σ.injective h2)
+    · rcases Finset.mem_image.mp he with ⟨u, -, rfl⟩
       exact hσ u
 
 /-! ### Embedding `K_{k,k}` into general graphs and larger bipartite graphs -/
@@ -370,11 +339,8 @@ private noncomputable def bipartiteEmbedMap (N k : ℕ) :
       else none,
       fun u v => by
         by_cases h₁ : u.val < k ∧ k ≤ v.val ∧ v.val < 2 * k
-        · have h₂ : ¬(v.val < k ∧ k ≤ u.val ∧ u.val < 2 * k) := by omega
-          simp [h₁, h₂]
-        · by_cases h₂ : v.val < k ∧ k ≤ u.val ∧ u.val < 2 * k
-          · simp [h₁, h₂]
-          · simp [h₁, h₂]⟩
+        · simp [h₁, show ¬(v.val < k ∧ k ≤ u.val ∧ u.val < 2 * k) by omega]
+        · by_cases h₂ : v.val < k ∧ k ≤ u.val ∧ u.val < 2 * k <;> simp [h₁, h₂]⟩
     ((edgeEquiv N).symm idx).val
 
 /-- Embedding of `x : BitString (k * k)` as a general simple graph on `N` vertices (`2 * k ≤ N`). -/
@@ -393,127 +359,63 @@ private theorem graph_bipartiteEmbedK_adj {N k : ℕ}
   by_cases huv : u = v
   · subst huv
     simp only [SimpleGraph.irrefl, false_iff, not_or, not_exists]
-    exact ⟨fun hu hv₁ _ _ => by omega, fun hv hu₁ _ _ => by omega⟩
+    exact ⟨fun _ _ _ _ => by omega, fun _ _ _ _ => by omega⟩
   · rw [graph_adj huv]
-    simp only [bipartiteEmbedK, bipartiteEmbedMap, Equiv.symm_apply_apply, edge,
-      Sym2.lift_mk]
-    by_cases h₁ : u.val < k ∧ k ≤ v.val ∧ v.val < 2 * k
-    · rcases h₁ with ⟨hu, hv₁, hv₂⟩
-      rw [dite_eq_left ⟨hu, hv₁, hv₂⟩]
-      constructor
-      · intro hx
-        exact Or.inl ⟨hu, hv₁, hv₂, hx⟩
-      · rintro (⟨_, _, _, hx⟩ | ⟨hv, hu₁, _, _⟩)
-        · exact hx
-        · omega
-    · by_cases h₂ : v.val < k ∧ k ≤ u.val ∧ u.val < 2 * k
-      · rcases h₂ with ⟨hv, hu₁, hu₂⟩
-        rw [dite_eq_right h₁, dite_eq_left ⟨hv, hu₁, hu₂⟩]
-        constructor
-        · intro hx
-          exact Or.inr ⟨hv, hu₁, hu₂, hx⟩
-        · rintro (⟨hu, hv₁, hv₂, _⟩ | ⟨_, _, _, hx⟩)
-          · exact absurd ⟨hu, hv₁, hv₂⟩ h₁
-          · exact hx
-      · rw [dite_eq_right h₁, dite_eq_right h₂]
-        simp only [Bool.false_eq_true, false_iff, not_or, not_exists]
-        exact ⟨fun hu hv₁ hv₂ _ => h₁ ⟨hu, hv₁, hv₂⟩, fun hv hu₁ hu₂ _ => h₂ ⟨hv, hu₁, hu₂⟩⟩
-
-private theorem ncard_lt_two_mul {N k : ℕ} (hk : 2 * k ≤ N) :
-    ({v : Fin N | v.val < 2 * k} : Set (Fin N)).ncard = 2 * k := by
-  rw [Set.ncard_eq_toFinset_card']
-  have heq : ({v : Fin N | v.val < 2 * k} : Set (Fin N)).toFinset =
-      (Finset.univ : Finset (Fin (2 * k))).map
-        ⟨fun i => ⟨i.val, by omega⟩, fun _ _ h => Fin.ext (Fin.mk.inj h)⟩ := by
-    ext v
-    simp only [Set.mem_toFinset, Set.mem_ofPred_eq, Finset.mem_map, Finset.mem_univ, true_and]
-    exact ⟨fun hv => ⟨⟨v.val, hv⟩, Fin.ext rfl⟩, fun ⟨i, hi⟩ => hi ▸ i.isLt⟩
-  rw [heq, Finset.card_map, Finset.card_univ, Fintype.card_fin]
+    simp only [bipartiteEmbedK, bipartiteEmbedMap, Equiv.symm_apply_apply, edge, Sym2.lift_mk]
+    split_ifs with h₁ h₂
+    · exact ⟨fun hx => .inl ⟨h₁.1, h₁.2.1, h₁.2.2, hx⟩,
+        fun h => h.elim (fun ⟨_, _, _, hx⟩ => hx) fun ⟨_, _, _, _⟩ => by omega⟩
+    · exact ⟨fun hx => .inr ⟨h₂.1, h₂.2.1, h₂.2.2, hx⟩,
+        fun h => h.elim (fun ⟨a, b, c, _⟩ => (h₁ ⟨a, b, c⟩).elim) fun ⟨_, _, _, hx⟩ => hx⟩
+    · exact ⟨False.elim,
+        fun h => h.elim (fun ⟨a, b, c, _⟩ => h₁ ⟨a, b, c⟩) fun ⟨a, b, c, _⟩ => h₂ ⟨a, b, c⟩⟩
 
 private theorem hasPerfectMatching_of_hasMatchingOfSize_bipartiteEmbedK {N k : ℕ} (hk : 2 * k ≤ N)
     {x : BitString (k * k)} (h : Matching.HasMatchingOfSize (graph (bipartiteEmbedK N k x)) k) :
     BipartiteMatching.HasPerfectMatching (BipartiteMatching.graph x) := by
   obtain ⟨M, hM, hcard⟩ := h
-  let S : Set (Fin N) := {v : Fin N | v.val < 2 * k}
-  have hsub : M.verts ⊆ S := by
-    intro v hv
+  have hsub : M.verts ⊆ Set.range (Fin.castLE hk) := fun v hv => by
     obtain ⟨w, hvw, -⟩ := hM hv
-    have hadj := (graph_bipartiteEmbedK_adj x v w).mp (M.adj_sub hvw)
-    change v.val < 2 * k
-    rcases hadj with ⟨hv', _, _, _⟩ | ⟨_, _, hv', _⟩ <;> omega
-  have hverts : M.verts = S :=
-    Set.eq_of_subset_of_ncard_le hsub ((ncard_lt_two_mul hk).symm ▸ hcard) (Set.toFinite _)
+    rcases (graph_bipartiteEmbedK_adj x v w).mp (M.adj_sub hvw) with ⟨_, _, _, _⟩ | ⟨_, _, _, _⟩ <;>
+      exact ⟨⟨v.val, by omega⟩, Fin.ext rfl⟩
+  have hverts : M.verts = Set.range (Fin.castLE hk) := Set.eq_of_subset_of_ncard_le hsub <| by
+    rw [Set.ncard_range_of_injective (Fin.castLE_injective hk), Nat.card_fin]
+    exact hcard
   have hex : ∀ i : Fin k, ∃ j : Fin k,
-      M.Adj ⟨i.val, by omega⟩ ⟨k + j.val, by omega⟩ ∧
-      BipartiteMatching.graph x (i, j) = true := by
-    intro i
-    have hi : (⟨i.val, by omega⟩ : Fin N) ∈ M.verts := by
-      rw [hverts]
-      change i.val < 2 * k
-      omega
-    obtain ⟨w, hvw, -⟩ := hM hi
-    have hadj := (graph_bipartiteEmbedK_adj x ⟨i.val, by omega⟩ w).mp (M.adj_sub hvw)
-    rcases hadj with ⟨_, hw₁, hw₂, hx⟩ | ⟨_, hu₁, _, _⟩
-    · refine ⟨⟨w.val - k, by omega⟩, ?_, hx⟩
-      have hw : (⟨k + (w.val - k), by omega⟩ : Fin N) = w := Fin.ext (by dsimp only; omega)
-      rwa [hw]
-    · exact absurd hu₁ (not_le.mpr i.isLt)
+      M.Adj ⟨i.val, by omega⟩ ⟨k + j.val, by omega⟩ ∧ BipartiteMatching.graph x (i, j) = true :=
+    fun i => by
+      obtain ⟨w, hvw, -⟩ := hM (by rw [hverts]; exact ⟨⟨i.val, by omega⟩, Fin.ext rfl⟩)
+      rcases (graph_bipartiteEmbedK_adj x ⟨i.val, by omega⟩ w).mp (M.adj_sub hvw) with
+        ⟨_, hw₁, hw₂, hx⟩ | ⟨_, hu₁, _, _⟩
+      · exact ⟨⟨w.val - k, by omega⟩, by rwa [show (⟨k + (w.val - k), by omega⟩ : Fin N) = w from
+          Fin.ext (by dsimp only; omega)], hx⟩
+      · exact absurd hu₁ (not_le.mpr i.isLt)
   choose f hfM hfx using hex
-  have hfinj : Function.Injective f := by
-    intro i₁ i₂ heq
-    have h1 : M.Adj ⟨i₁.val, by omega⟩ ⟨k + (f i₂).val, by omega⟩ := by
-      simpa only [heq] using hfM i₁
-    have hu := hM.eq_of_adj_right h1 (hfM i₂)
-    exact Fin.ext (Fin.mk.inj hu)
-  exact ⟨Equiv.ofBijective f (Finite.injective_iff_bijective.mp hfinj), fun i => hfx i⟩
+  exact ⟨Equiv.ofBijective f (Finite.injective_iff_bijective.mp fun i₁ i₂ heq =>
+      Fin.ext (Fin.mk.inj (hM.eq_of_adj_right (by simpa only [heq] using hfM i₁) (hfM i₂)))), hfx⟩
 
 private theorem hasMatchingOfSize_bipartiteEmbedK_of_hasPerfectMatching {N k : ℕ} (hk : 2 * k ≤ N)
     {x : BitString (k * k)} (h : BipartiteMatching.HasPerfectMatching (BipartiteMatching.graph x)) :
     Matching.HasMatchingOfSize (graph (bipartiteEmbedK N k x)) k := by
   obtain ⟨σ, hσ⟩ := h
-  let s : Set (Fin N) := {u : Fin N | u.val < k}
-  let t : Set (Fin N) := {v : Fin N | k ≤ v.val ∧ v.val < 2 * k}
-  have hdisj : Disjoint s t := Set.disjoint_left.mpr fun _ hu hv => by
-    change _ < k at hu
-    change k ≤ _ ∧ _ < 2 * k at hv
-    omega
-  let f : s ≃ t :=
-    { toFun := fun u =>
-        have hσlt : (σ ⟨u.val.val, u.property⟩).val < k := (σ ⟨u.val.val, u.property⟩).isLt
-        ⟨⟨k + (σ ⟨u.val.val, u.property⟩).val, by omega⟩,
-          ⟨by dsimp only; omega, by dsimp only; omega⟩⟩
-      invFun := fun v =>
-        have hv : k ≤ v.val.val ∧ v.val.val < 2 * k := v.property
-        have hlt : (σ.symm ⟨v.val.val - k, by omega⟩).val < k :=
-          (σ.symm ⟨v.val.val - k, by omega⟩).isLt
-        ⟨⟨(σ.symm ⟨v.val.val - k, by omega⟩).val, by omega⟩, hlt⟩
-      left_inv := fun u => by
-        apply Subtype.ext
-        apply Fin.ext
-        simp only [Nat.add_sub_cancel_left, Fin.eta, Equiv.symm_apply_apply]
-      right_inv := fun v => by
-        apply Subtype.ext
-        apply Fin.ext
-        have hv : k ≤ v.val.val ∧ v.val.val < 2 * k := v.property
-        simp only [Fin.eta, Equiv.apply_symm_apply]
-        omega }
-  have hadj : ∀ u : s, (graph (bipartiteEmbedK N k x)).Adj u.val (f u).val := by
-    intro u
-    rw [graph_bipartiteEmbedK_adj x]
-    obtain ⟨hfu1, hfu2⟩ := (f u).property
-    refine Or.inl ⟨u.property, hfu1, hfu2, ?_⟩
-    have hval : (⟨(f u).val.val - k, by omega⟩ : Fin k) = σ ⟨u.val.val, u.property⟩ :=
-      Fin.ext (by simp [f])
-    rw [hval]
-    exact hσ ⟨u.val.val, u.property⟩
-  obtain ⟨M, hMverts, hM⟩ :=
-    SimpleGraph.Subgraph.IsMatching.exists_of_disjoint_sets_of_equiv hdisj f hadj
-  refine ⟨M, hM, ?_⟩
-  have hunion : s ∪ t = {v : Fin N | v.val < 2 * k} := by
-    ext v
-    simp only [Set.mem_union, Set.mem_ofPred_eq, s, t]
-    omega
-  rw [hMverts, hunion, ncard_lt_two_mul hk]
+  rw [Matching.hasMatchingOfSize_iff_exists_edgeFinset]
+  let mkE (i : Fin k) : Sym2 (Fin N) := s(⟨i.val, by omega⟩, ⟨k + (σ i).val, by omega⟩)
+  refine ⟨Finset.univ.image mkE,
+    by rw [Finset.card_image_of_injective _ fun i₁ i₂ heq => (Sym2.eq_iff.mp heq).elim
+        (fun h => Fin.ext (Fin.mk.inj h.1)) fun h => by have := Fin.mk.inj h.1; omega,
+      Finset.card_univ, Fintype.card_fin],
+    fun _ he => ?_, fun _ h₁ _ h₂ hne v hv₁ hv₂ => ?_⟩
+  · rcases Finset.mem_image.mp he with ⟨i, -, rfl⟩
+    rw [SimpleGraph.mem_edgeSet, graph_bipartiteEmbedK_adj]
+    exact Or.inl ⟨i.isLt, by dsimp only; omega, by dsimp only; omega,
+      by simpa only [Nat.add_sub_cancel_left, Fin.eta] using hσ i⟩
+  · rcases Finset.mem_image.mp h₁, Finset.mem_image.mp h₂ with ⟨⟨i₁, -, rfl⟩, ⟨i₂, -, rfl⟩⟩
+    simp only [mkE, Sym2.mem_iff] at hv₁ hv₂
+    rcases hv₁ with rfl | rfl <;> rcases hv₂ with h' | h'
+    · exact hne (congrArg mkE (Fin.ext (Fin.mk.inj h')))
+    · exact absurd (Fin.mk.inj h') (by omega)
+    · exact absurd (Fin.mk.inj h') (by omega)
+    · exact hne (congrArg mkE (σ.injective (Fin.ext (by have := Fin.mk.inj h'; omega))))
 
 /-- The general-graph `k`-matching function on `bipartiteEmbedK N k x` equals
 `bipartitePerfectMatching k x`. -/
@@ -550,35 +452,26 @@ private theorem hasPerfectMatching_of_bipartiteKMatching_embedSquare {n k : ℕ}
     {x : BitString (k * k)} (h : bipartiteKMatching n k (bipartiteEmbedSquare n k x) = true) :
     bipartitePerfectMatching k x = true := by
   obtain ⟨E, hcard, hmatch, hcont⟩ := (bipartiteKMatching_eq_true_iff _).mp h
-  have hlt : ∀ e ∈ E, e.1.val < k ∧ e.2.val < k := fun e he => by
-    obtain ⟨hu, hv, _⟩ := (bipartiteEmbedSquare_eq_true_iff x e.1 e.2).mp (hcont e he)
+  have hlt (e : {e // e ∈ E}) : e.val.1.val < k ∧ e.val.2.val < k := by
+    obtain ⟨hu, hv, _⟩ :=
+      (bipartiteEmbedSquare_eq_true_iff x e.val.1 e.val.2).mp (hcont e.val e.property)
     exact ⟨hu, hv⟩
-  let E' : Finset (Fin k × Fin k) :=
-    E.attach.image fun e =>
-      let ⟨⟨u, v⟩, hmem⟩ := e
-      (⟨u.val, (hlt (u, v) hmem).1⟩, ⟨v.val, (hlt (u, v) hmem).2⟩)
-  have hcard' : E'.card = k := by
-    rw [Finset.card_image_of_injective, Finset.card_attach, hcard]
-    rintro ⟨⟨u₁, v₁⟩, _⟩ ⟨⟨u₂, v₂⟩, _⟩ heq
-    simp only [Prod.mk.injEq, Fin.mk.injEq] at heq
-    exact Subtype.ext (Prod.ext (Fin.ext heq.1) (Fin.ext heq.2))
-  have hmatch' : BipartiteMatching.IsMatching E' := by
-    intro e₁ he₁ e₂ he₂ heq
-    obtain ⟨⟨⟨u₁, v₁⟩, h₁⟩, -, rfl⟩ := Finset.mem_image.mp he₁
-    obtain ⟨⟨⟨u₂, v₂⟩, h₂⟩, -, rfl⟩ := Finset.mem_image.mp he₂
-    have hm : (u₁, v₁) = (u₂, v₂) := by
-      rcases heq with hu | hv
-      · exact hmatch (u₁, v₁) h₁ (u₂, v₂) h₂ (Or.inl (Fin.ext (Fin.mk.inj hu)))
-      · exact hmatch (u₁, v₁) h₁ (u₂, v₂) h₂ (Or.inr (Fin.ext (Fin.mk.inj hv)))
-    rcases Prod.mk.inj hm with ⟨rfl, rfl⟩
+  let toK (e : {e // e ∈ E}) : Fin k × Fin k := (⟨e.val.1.val, (hlt e).1⟩, ⟨e.val.2.val, (hlt e).2⟩)
+  rw [← bipartiteKMatching_self k, bipartiteKMatching_eq_true_iff]
+  refine ⟨E.attach.image toK,
+    by rw [Finset.card_image_of_injective _ fun ⟨⟨u₁, v₁⟩, _⟩ ⟨⟨u₂, v₂⟩, _⟩ heq => by
+        rcases Prod.mk.inj heq with ⟨h1, h2⟩
+        exact Subtype.ext (Prod.ext (Fin.ext (Fin.mk.inj h1)) (Fin.ext (Fin.mk.inj h2))),
+      Finset.card_attach, hcard],
+    fun _ he₁ _ he₂ heq => ?_, fun _ he => ?_⟩
+  · rcases Finset.mem_image.mp he₁, Finset.mem_image.mp he₂ with
+      ⟨⟨⟨⟨u₁, v₁⟩, h₁⟩, -, rfl⟩, ⟨⟨⟨u₂, v₂⟩, h₂⟩, -, rfl⟩⟩
+    rcases Prod.mk.inj (hmatch _ h₁ _ h₂
+      (heq.imp (fun h => Fin.ext (Fin.mk.inj h)) fun h => Fin.ext (Fin.mk.inj h))) with ⟨rfl, rfl⟩
     rfl
-  have hcont' : BipartiteMatching.Contains x E' := by
-    intro e he
-    obtain ⟨⟨⟨u, v⟩, hmem⟩, -, rfl⟩ := Finset.mem_image.mp he
+  · rcases Finset.mem_image.mp he with ⟨⟨⟨u, v⟩, hmem⟩, -, rfl⟩
     obtain ⟨_, _, hx⟩ := (bipartiteEmbedSquare_eq_true_iff x u v).mp (hcont (u, v) hmem)
     exact hx
-  rw [← bipartiteKMatching_self k, bipartiteKMatching_eq_true_iff]
-  exact ⟨E', hcard', hmatch', hcont'⟩
 
 /-- The bipartite `k`-matching function on the top-left `k × k` embedding equals
 `bipartitePerfectMatching k x`. -/
@@ -587,26 +480,16 @@ private theorem bipartiteKMatching_bipartiteEmbedSquare {n k : ℕ} (hk : k ≤ 
     bipartiteKMatching n k (bipartiteEmbedSquare n k x) = bipartitePerfectMatching k x := by
   rw [Bool.eq_iff_iff]
   refine ⟨hasPerfectMatching_of_bipartiteKMatching_embedSquare, fun hx => ?_⟩
-  rw [bipartitePerfectMatching, decide_eq_true_iff] at hx
-  obtain ⟨σ, hσ⟩ := hx
+  obtain ⟨σ, hσ⟩ := (by simpa only [bipartitePerfectMatching, decide_eq_true_iff] using hx :
+    BipartiteMatching.HasPerfectMatching (BipartiteMatching.graph x))
   rw [bipartiteKMatching_eq_true_iff]
   refine ⟨Finset.univ.image fun i : Fin k => (⟨i.val, by omega⟩, ⟨(σ i).val, by omega⟩),
-    ?_, ?_, ?_⟩
-  · rw [Finset.card_image_of_injective _ (fun _ _ h => Fin.ext (Fin.mk.inj (Prod.mk.inj h).1)),
-      Finset.card_univ, Fintype.card_fin]
-  · intro e₁ he₁ e₂ he₂ h
-    obtain ⟨i₁, -, rfl⟩ := Finset.mem_image.mp he₁
-    obtain ⟨i₂, -, rfl⟩ := Finset.mem_image.mp he₂
-    rcases h with h1 | h2
-    · have hi : i₁ = i₂ := Fin.ext (Fin.mk.inj h1)
-      subst hi
-      rfl
-    · have hs : σ i₁ = σ i₂ := Fin.ext (Fin.mk.inj h2)
-      have hi := σ.injective hs
-      subst hi
-      rfl
-  · intro e he
-    obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp he
+    by rw [Finset.card_image_of_injective _ (fun _ _ h => Fin.ext (Fin.mk.inj (Prod.mk.inj h).1)),
+      Finset.card_univ, Fintype.card_fin],
+    fun _ h₁ _ h₂ h => ?_, fun _ he => ?_⟩
+  · rcases Finset.mem_image.mp h₁, Finset.mem_image.mp h₂ with ⟨⟨i₁, -, rfl⟩, ⟨i₂, -, rfl⟩⟩
+    rw [h.elim (fun h1 => Fin.ext (Fin.mk.inj h1)) fun h2 => σ.injective (Fin.ext (Fin.mk.inj h2))]
+  · rcases Finset.mem_image.mp he with ⟨i, -, rfl⟩
     exact (bipartiteEmbedSquare_eq_true_iff x _ _).mpr ⟨i.isLt, (σ i).isLt, hσ i⟩
 
 /-! ### Raz–Wigderson lower bounds for general-graph `k`-matching and perfect matching -/
@@ -615,12 +498,10 @@ private theorem proj_false_apply {m N : ℕ} {g : BooleanFunction N} {f : Boolea
     (π : Fin N → Option (Fin m)) (e : BitString m → BitString N)
     (he : ∀ x j, e x j = (π j).elim false x) (hg : ∀ x, g (e x) = f x) (x : BitString m) :
     g (fun j => match π j with | some i => x i | none => (fun _ => false) j) = f x := by
-  have hfun : (fun j => match π j with | some i => x i | none => (fun _ => false) j) = e x := by
-    funext j
-    rw [he x j]
-    cases π j <;> rfl
-  rw [hfun]
-  exact hg x
+  convert hg x using 2
+  funext j
+  rw [he x j]
+  cases π j <;> rfl
 
 private theorem bipartitePerfectMatching_eformulaDepth_of_proj {m k : ℕ} {g : BooleanFunction m}
     (π : Fin m → Option (Fin (k * k))) (e : BitString (k * k) → BitString m)
@@ -682,9 +563,8 @@ theorem le_mul_depth_circuit_kMatching_add {N k : ℕ} (hk : 2 * k ≤ N)
     (C : Circuit signature (edgeCount N) 1)
     (hC : C.Computes interpretation (single (kMatching N k))) :
     k ≤ 2 ^ 13 * C.depth + 2 ^ 14 := by
-  have h := (le_mul_eformulaDepth_kMatching_add hk).trans
+  exact_mod_cast (le_mul_eformulaDepth_kMatching_add hk).trans
     (add_le_add (mul_le_mul_right (eformulaDepth_le_circuit_depth C hC) (2 ^ 13)) le_rfl)
-  exact_mod_cast h
 
 /-- **Raz–Wigderson monotone circuit depth lower bound for general-graph perfect matching**
 [RazWigderson1992]: every monotone circuit computing `perfectMatching (2 * n)` has depth at least
@@ -719,8 +599,8 @@ theorem two_pow_le_size_perfectMatching {n : ℕ} (hn : 2 ^ 14 < n)
     {F : Formula signature (edgeCount (2 * n))}
     (hF : F.Computes interpretation (perfectMatching (2 * n))) :
     2 ^ ((n - 2 ^ 14 - 1) / 2 ^ 15) ≤ F.size := by
-  have hlt := two_pow_lt_leafSize_perfectMatching hn hF
-  have hleaf := Formula.leafSize_le arity_le_two F
+  have := two_pow_lt_leafSize_perfectMatching hn hF
+  have := Formula.leafSize_le arity_le_two F
   omega
 
 /-! ### Bipartite perfect matching and `k`-matching circuit depth and formula size bounds -/
@@ -732,9 +612,8 @@ theorem le_mul_depth_circuit_bipartitePerfectMatching_add (n : ℕ)
     (C : Circuit signature (n * n) 1)
     (hC : C.Computes interpretation (single (bipartitePerfectMatching n))) :
     n ≤ 2 ^ 13 * C.depth + 2 ^ 14 := by
-  have h := (le_mul_eformulaDepth_bipartitePerfectMatching_add n).trans
+  exact_mod_cast (le_mul_eformulaDepth_bipartitePerfectMatching_add n).trans
     (add_le_add (mul_le_mul_right (eformulaDepth_le_circuit_depth C hC) (2 ^ 13)) le_rfl)
-  exact_mod_cast h
 
 /-- **Exponential `2 ^ Ω(n)` monotone formula leaf-size lower bound for bipartite perfect matching**
 [RazWigderson1992], [Spira1971], [Wegener1983]. -/
@@ -757,9 +636,8 @@ theorem le_mul_depth_circuit_bipartiteKMatching_add {n k : ℕ} (hk : k ≤ n)
     (C : Circuit signature (n * n) 1)
     (hC : C.Computes interpretation (single (bipartiteKMatching n k))) :
     k ≤ 2 ^ 13 * C.depth + 2 ^ 14 := by
-  have h := (le_mul_eformulaDepth_bipartiteKMatching_add hk).trans
+  exact_mod_cast (le_mul_eformulaDepth_bipartiteKMatching_add hk).trans
     (add_le_add (mul_le_mul_right (eformulaDepth_le_circuit_depth C hC) (2 ^ 13)) le_rfl)
-  exact_mod_cast h
 
 /-- **Exponential `2 ^ Ω(k)` monotone formula leaf-size lower bound for bipartite `k`-matching**
 (`k ≤ n`, `2 ^ 14 < k`). -/
@@ -787,30 +665,21 @@ polylogarithmic bound `c * (⌊log₂ N⌋ + 1) ^ i`. -/
 theorem notMem_MonotoneNC (i : ℕ) : BipartitePerfectMatching ∉ MonotoneNC i := by
   intro hmem
   obtain ⟨c, _, _, hall⟩ := Boolean.PolylogDepth.mem_iff.1 hmem
-  have hpoly : PolynomiallyBounded fun t => (2 ^ 13 * c * 2 ^ i + 2 ^ 14) * (t + 1) ^ i := by
-    fun_prop
-  obtain ⟨t, ht⟩ := hpoly.eventually_lt_two_pow.exists
-  set n := 2 ^ t
-  obtain ⟨C, hCc, hCd, _⟩ := hall (n * n)
+  obtain ⟨t, ht⟩ := (by fun_prop : PolynomiallyBounded fun t =>
+    (2 ^ 13 * c * 2 ^ i + 2 ^ 14) * (t + 1) ^ i).eventually_lt_two_pow.exists
+  obtain ⟨C, hCc, hCd, _⟩ := hall (2 ^ t * 2 ^ t)
   rw [slice_mul_self] at hCc
-  have hlb : n ≤ 2 ^ 13 * C.depth + 2 ^ 14 :=
-    le_mul_depth_circuit_bipartitePerfectMatching_add n C hCc
-  have hlog : Nat.log 2 (n * n) = 2 * t := by
-    have hnn : n * n = 2 ^ (2 * t) := by
-      simp only [n, ← pow_add, two_mul]
-    rw [hnn, Nat.log_pow (by decide : 1 < 2)]
-  have hub : C.depth ≤ c * 2 ^ i * (t + 1) ^ i := by
-    calc C.depth ≤ c * (Nat.log 2 (n * n) + 1) ^ i := hCd
-      _ = c * (2 * t + 1) ^ i := by rw [hlog]
-      _ ≤ c * (2 * (t + 1)) ^ i := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) i)
-      _ = c * 2 ^ i * (t + 1) ^ i := by rw [mul_pow, mul_assoc]
-  have hcomb : 2 ^ t ≤ (2 ^ 13 * c * 2 ^ i + 2 ^ 14) * (t + 1) ^ i := by
-    have h1 : 1 ≤ (t + 1) ^ i := Nat.one_le_pow i (t + 1) (Nat.succ_pos t)
-    calc 2 ^ t = n := rfl
-      _ ≤ 2 ^ 13 * C.depth + 2 ^ 14 := hlb
-      _ ≤ 2 ^ 13 * (c * 2 ^ i * (t + 1) ^ i) + 2 ^ 14 * (t + 1) ^ i :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ hub) (Nat.le_mul_of_pos_right _ h1)
-      _ = (2 ^ 13 * c * 2 ^ i + 2 ^ 14) * (t + 1) ^ i := by ring
+  have hlog : Nat.log 2 (2 ^ t * 2 ^ t) = 2 * t := by
+    rw [← pow_add, ← two_mul, Nat.log_pow one_lt_two]
+  have hub : C.depth ≤ c * 2 ^ i * (t + 1) ^ i :=
+    (hlog ▸ hCd).trans <|
+      (Nat.mul_le_mul_left c
+        (Nat.pow_le_pow_left (by omega : 2 * t + 1 ≤ 2 * (t + 1)) i)).trans_eq
+      (by rw [mul_pow, mul_assoc])
+  have hcomb : 2 ^ t ≤ (2 ^ 13 * c * 2 ^ i + 2 ^ 14) * (t + 1) ^ i :=
+    (le_mul_depth_circuit_bipartitePerfectMatching_add (2 ^ t) C hCc).trans <|
+      (Nat.add_le_add (Nat.mul_le_mul_left _ hub)
+        (Nat.le_mul_of_pos_right _ (Nat.one_le_pow i (t + 1) (Nat.succ_pos t)))).trans_eq (by ring)
   omega
 
 /-- **Bipartite perfect matching is outside the entire monotone NC hierarchy `mNC = ⋃ i, mNCⁱ`**

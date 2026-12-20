@@ -74,9 +74,7 @@ def railBits (x : List Bool) : List Bool := true :: x.flatMap fun b => [b, !b]
 
 /-- The dual-rail list `railBits x` has length `2 * x.length + 1`. -/
 @[simp] theorem length_railBits (x : List Bool) : (railBits x).length = 2 * x.length + 1 := by
-  induction x with
-  | nil => rfl
-  | cons b x ih => simp [railBits] at ih ⊢; omega
+  simp [railBits, List.length_flatMap, Nat.mul_comm]
 
 theorem railBits_append (x : List Bool) (v : Bool) :
     railBits (x ++ [v]) = railBits x ++ [v, !v] := by
@@ -138,10 +136,7 @@ def dualCode (gates : List (Boolean.Op × List ℕ)) : List (Op × List ℕ) := 
 /-- The translated gate list `dualCode gates` has twice the length of `gates`. -/
 @[simp] theorem length_dualCode (gates : List (Boolean.Op × List ℕ)) :
     (dualCode gates).length = 2 * gates.length := by
-  induction gates with
-  | nil => rfl
-  | cons g gates ih => simp only [dualCode, List.flatMap_cons, List.length_append,
-      length_dualGates, List.length_cons] at ih ⊢; omega
+  simp [dualCode, List.length_flatMap, Nat.mul_comm]
 
 theorem dualCode_append (gates gates' : List (Boolean.Op × List ℕ)) :
     dualCode (gates ++ gates') = dualCode gates ++ dualCode gates' :=
@@ -173,17 +168,15 @@ theorem isCodeFrom_dualCode {n : ℕ} :
       Program.IsCodeFrom Boolean.signature n k gates →
         Program.IsCodeFrom signature (2 * n + 1) (2 * k) (dualCode gates)
   | _, [], _ => trivial
-  | k, g :: gates, h => by
-    obtain ⟨⟨hlen, hlt⟩, hrest⟩ := h
+  | k, g :: gates, ⟨⟨hlen, hlt⟩, hrest⟩ => by
     rw [show dualCode (g :: gates) = dualGates g ++ dualCode gates from rfl,
       Program.isCodeFrom_append, length_dualGates]
     refine ⟨?_, by simpa [Nat.mul_add] using isCodeFrom_dualCode hrest⟩
-    have hw (j : ℕ) (hj : j < g.2.length) : g.2.getD j 0 < n + k := getD_lt_of_isCode hj hlt
-    rcases g with ⟨_ | _ | _ | _, args⟩ <;> simp only at hlen hw
+    rcases g with ⟨_ | _ | _ | _, args⟩ <;> simp only at hlen hlt
     · exact isCodeFrom_pair rfl rfl (by simp) (by simp)
     all_goals
-      have h₀ := hw 0 (by omega)
-      try have h₁ := hw 1 (by omega)
+      have h₀ := getD_lt_of_isCode (j := 0) (by omega) hlt
+      try have h₁ := getD_lt_of_isCode (j := 1) (by omega) hlt
       refine isCodeFrom_pair rfl rfl ?_ ?_ <;>
         simp only [railWire, Bool.false_eq_true, ↓reduceIte, List.mem_cons, List.not_mem_nil,
           or_false, forall_eq_or_imp, forall_eq] <;>
@@ -196,50 +189,33 @@ private theorem evalCode_pair {σ : Signature} {U : Type*} (I : Interpretation �
     evalCode I d vs [g₁, g₂] = vs ++ [I g₁.1 fun a => g₁.2[a.val]?.elim d (vs.getD · d),
       I g₂.1 fun a => g₂.2[a.val]?.elim d (vs.getD · d)] := by
   rw [show [g₁, g₂] = [g₁] ++ [g₂] from rfl, evalCode_append_singleton,
-    show [g₁] = [] ++ [g₁] from rfl, evalCode_append_singleton, evalCode_nil]
-  have hv : (fun a : Fin (σ.Arity g₂.1) => g₂.2[a.val]?.elim d
-      ((vs ++ [I g₁.1 fun a => g₁.2[a.val]?.elim d (vs.getD · d)]).getD · d)) =
-      fun a => g₂.2[a.val]?.elim d (vs.getD · d) := by
-    funext a
-    rcases ha : g₂.2[a.val]? with _ | i
-    · rfl
-    · simp only [Option.elim]
-      rw [List.getD_append _ _ _ _ (h₂ i (List.mem_of_getElem? ha))]
-  rw [hv]
+    show [g₁] = [] ++ [g₁] from rfl, evalCode_append_singleton, evalCode_nil,
+    show (fun a : Fin (σ.Arity g₂.1) => g₂.2[a.val]?.elim d
+        ((vs ++ [I g₁.1 fun a => g₁.2[a.val]?.elim d (vs.getD · d)]).getD · d)) =
+      fun a => g₂.2[a.val]?.elim d (vs.getD · d) from funext fun a => by
+        rcases ha : g₂.2[a.val]? with _ | i
+        · rfl
+        · exact List.getD_append _ _ _ _ (h₂ i (List.mem_of_getElem? ha))]
   simp
 
-/-- Evaluating the dual-rail translation of a single binary gate (`and` or `or`) appends the gate's
-value and its negation to `railBits vs`. -/
-private theorem evalCode_dualGates_binary (vs : List Bool) {a b : ℕ} (ha : a < vs.length)
-    (hb : b < vs.length) :
-    evalCode interpretation false (railBits vs) (dualGates (.and, [a, b])) =
-      railBits (vs ++
-        [Boolean.interpretation .and fun k => [a, b][k.val]?.elim false (vs.getD · false)]) ∧
-    evalCode interpretation false (railBits vs) (dualGates (.or, [a, b])) =
-      railBits (vs ++
-        [Boolean.interpretation .or fun k => [a, b][k.val]?.elim false (vs.getD · false)]) := by
-  have hlr : (railBits vs).length = 2 * vs.length + 1 := length_railBits vs
-  have hTa := getD_railBits_true vs ha
-  have hFa := getD_railBits_false vs ha
-  have hTb := getD_railBits_true vs hb
-  have hFb := getD_railBits_false vs hb
-  simp only [List.getD_eq_getElem?_getD] at hTa hFa hTb hFb
-  rw [railBits_append, railBits_append]
-  constructor <;>
-    (simp only [dualGates, List.getD_cons_zero, List.getD_cons_succ]
-     rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
-     simp [interpretation, Boolean.interpretation, hTa, hFa, hTb, hFb])
-
-private theorem evalCode_dualCode_of_step {U : Type*}
-    (I : Interpretation signature U) (IB : Interpretation Boolean.signature U) (d : U)
-    (lift : List U → List U)
-    (hstep : ∀ (vs : List U) (g : Boolean.Op × List ℕ),
-      g.2.length = Boolean.signature.Arity g.1 → (∀ i ∈ g.2, i < vs.length) →
-      evalCode I d (lift vs) (dualGates g) =
-        lift (vs ++ [IB g.1 fun a => g.2[a.val]?.elim d (vs.getD · d)]))
+private theorem evalCode_dualCode_of_rail {U : Type*}
+    (I : Interpretation signature U) (IB : Interpretation Boolean.signature U)
+    (d c₀ : U) (pos neg : U → U)
+    (hconst : ∀ b : Bool,
+      [I (.const b) Fin.elim0, I (.const (!b)) Fin.elim0] =
+        [pos (IB (.const b) Fin.elim0), neg (IB (.const b) Fin.elim0)])
+    (hnot : ∀ v : U,
+      [I .or ![neg v, neg v], I .or ![pos v, pos v]] = [pos (IB .not ![v]), neg (IB .not ![v])])
+    (hand : ∀ v w : U,
+      [I .and ![pos v, pos w], I .or ![neg v, neg w]] =
+        [pos (IB .and ![v, w]), neg (IB .and ![v, w])])
+    (hor : ∀ v w : U,
+      [I .or ![pos v, pos w], I .and ![neg v, neg w]] =
+        [pos (IB .or ![v, w]), neg (IB .or ![v, w])])
     (x : List U) {gates : List (Boolean.Op × List ℕ)}
     (h : Program.IsCodeFrom Boolean.signature x.length 0 gates) :
-    evalCode I d (lift x) (dualCode gates) = lift (evalCode IB d x gates) := by
+    evalCode I d (c₀ :: x.flatMap fun v => [pos v, neg v]) (dualCode gates) =
+      c₀ :: (evalCode IB d x gates).flatMap fun v => [pos v, neg v] := by
   induction gates using List.reverseRecOn with
   | nil => rfl
   | append_singleton gates g ih =>
@@ -247,10 +223,51 @@ private theorem evalCode_dualCode_of_step {U : Type*}
     obtain ⟨hgates, ⟨⟨hlen, hlt⟩, -⟩⟩ := h
     rw [dualCode_append, evalCode_append, ih hgates, evalCode_append_singleton,
       show dualCode [g] = dualGates g by simp [dualCode]]
-    exact hstep _ g hlen fun i hi => by
-      have := hlt i hi
-      rw [length_evalCode]
-      omega
+    set vs := evalCode IB d x gates
+    have hlt' : ∀ i ∈ g.2, i < vs.length := fun i hi =>
+      (show i < x.length + gates.length by simpa only [Nat.zero_add] using hlt i hi).trans_eq
+        (length_evalCode IB d x gates).symm
+    have hlen' : (c₀ :: vs.flatMap fun v => [pos v, neg v]).length = 2 * vs.length + 1 := by
+      simp [List.length_flatMap, Nat.mul_comm]
+    have hget2 (w : List U) (u v : ℕ) :
+        (fun j : Fin 2 => [u, v][j.val]?.elim d (w.getD · d)) = ![w.getD u d, w.getD v d] :=
+      funext fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
+    rcases g with ⟨op, args⟩
+    cases op with
+    | const b =>
+      obtain rfl := List.length_eq_zero_iff.1 hlen
+      rw [dualGates, evalCode_pair _ _ _ _ _ (by simp)]
+      simpa [Subsingleton.elim _ Fin.elim0] using hconst b
+    | not =>
+      obtain ⟨a, rfl⟩ := List.length_eq_one_iff.1 hlen
+      have ha_lt : a < vs.length := hlt' a (List.mem_singleton_self a)
+      have ha := getD_flatMap_pair pos neg d vs ha_lt
+      rw [dualGates, List.getD_cons_zero,
+        evalCode_pair _ _ _ _ _ (by rw [hlen']; simp [railWire]; omega),
+        show (fun j : Fin 1 => [a][j.val]?.elim d (vs.getD · d)) = ![vs.getD a d] from
+          funext fun | ⟨0, _⟩ => rfl, hget2, hget2]
+      simpa only [railWire, ↓reduceIte, Bool.false_eq_true, List.getD_cons_succ, ha.1, ha.2,
+        List.flatMap_append, List.flatMap_singleton, List.cons_append, List.append_assoc] using
+        congrArg (fun l => c₀ :: (vs.flatMap fun v => [pos v, neg v]) ++ l) (hnot (vs.getD a d))
+    | and | or =>
+      obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
+      have ha_lt : a < vs.length := hlt' a (by simp)
+      have hb_lt : b < vs.length := hlt' b (by simp)
+      have ha := getD_flatMap_pair pos neg d vs ha_lt
+      have hb := getD_flatMap_pair pos neg d vs hb_lt
+      rw [dualGates, List.getD_cons_zero, List.getD_cons_succ, List.getD_cons_zero,
+        evalCode_pair _ _ _ _ _ (by rw [hlen']; simp [railWire]; omega), hget2, hget2, hget2]
+      first
+        | simpa only [railWire, ↓reduceIte, Bool.false_eq_true, List.getD_cons_succ,
+            ha.1, ha.2, hb.1, hb.2, List.flatMap_append, List.flatMap_singleton,
+            List.cons_append, List.append_assoc] using
+            congrArg (fun l => c₀ :: (vs.flatMap fun v => [pos v, neg v]) ++ l)
+              (hand (vs.getD a d) (vs.getD b d))
+        | simpa only [railWire, ↓reduceIte, Bool.false_eq_true, List.getD_cons_succ,
+            ha.1, ha.2, hb.1, hb.2, List.flatMap_append, List.flatMap_singleton,
+            List.cons_append, List.append_assoc] using
+            congrArg (fun l => c₀ :: (vs.flatMap fun v => [pos v, neg v]) ++ l)
+              (hor (vs.getD a d) (vs.getD b d))
 
 /-- **The translated gate list computes the dual-rail values**: on the dual-rail inputs, the
 gates translating gate `j` carry the value of gate `j` and its negation. -/
@@ -258,31 +275,11 @@ theorem evalCode_dualCode (x : List Bool) {gates : List (Boolean.Op × List ℕ)
     (h : Program.IsCodeFrom Boolean.signature x.length 0 gates) :
     evalCode interpretation false (railBits x) (dualCode gates) =
       railBits (evalCode Boolean.interpretation false x gates) :=
-  evalCode_dualCode_of_step interpretation Boolean.interpretation false railBits
-    (fun vs g hlen hlt => by
-    have hw (j : ℕ) (hj : j < g.2.length) : g.2.getD j 0 < vs.length := getD_lt_of_isCode hj hlt
-    have hlr : (railBits vs).length = 2 * vs.length + 1 := length_railBits vs
-    rcases g with ⟨_ | _ | _ | _, args⟩ <;> simp only at hlen hw
-    · obtain rfl : args = [] := List.length_eq_zero_iff.1 hlen
-      rw [railBits_append]
-      simp only [dualGates]
-      rw [evalCode_pair _ _ _ _ _ (by simp)]
-      simp [interpretation, Boolean.interpretation]
-    · obtain ⟨a, rfl⟩ := List.length_eq_one_iff.1 hlen
-      have ha : a < vs.length := by simpa using hw 0 (by simp)
-      have hTa := getD_railBits_true vs ha
-      have hFa := getD_railBits_false vs ha
-      simp only [List.getD_eq_getElem?_getD] at hTa hFa
-      rw [railBits_append]
-      simp only [dualGates, List.getD_cons_zero]
-      rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
-      simp [interpretation, Boolean.interpretation, hTa, hFa]
-    · obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
-      exact (evalCode_dualGates_binary vs (by simpa using hw 0 (by simp))
-        (by simpa using hw 1 (by simp))).1
-    · obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
-      exact (evalCode_dualGates_binary vs (by simpa using hw 0 (by simp))
-        (by simpa using hw 1 (by simp))).2) x h
+  evalCode_dualCode_of_rail interpretation Boolean.interpretation false true id (!·)
+    (fun _ => by simp [interpretation, Boolean.interpretation])
+    (fun _ => by simp [interpretation, Boolean.interpretation])
+    (fun _ _ => by simp [interpretation, Boolean.interpretation])
+    (fun _ _ => by simp [interpretation, Boolean.interpretation]) x h
 
 /-! ### Circuits -/
 
@@ -354,14 +351,6 @@ theorem eval_dualRail (c : Circuit Boolean.signature n m) (x : BitString n) (j :
 private def railDepths (ds : List ℕ) : List ℕ :=
   0 :: ds.flatMap fun d => [d, d]
 
-private theorem length_railDepths (ds : List ℕ) :
-    (railDepths ds).length = 2 * ds.length + 1 := by
-  simp [railDepths, List.length_flatMap, Nat.mul_comm]
-
-private theorem railDepths_append (ds : List ℕ) (v : ℕ) :
-    railDepths (ds ++ [v]) = railDepths ds ++ [v, v] := by
-  simp [railDepths]
-
 private theorem railDepths_replicate_zero (n : ℕ) :
     railDepths (List.replicate n 0) = List.replicate (2 * n + 1) 0 := by
   induction n with
@@ -370,50 +359,16 @@ private theorem railDepths_replicate_zero (n : ℕ) :
     have hstep : 2 * (n + 1) + 1 = (2 * n + 1) + 2 := by omega
     simpa [railDepths, List.replicate_succ, hstep] using congrArg (0 :: 0 :: ·) ih
 
-private theorem getD_railDepths (ds : List ℕ) (b : Bool) {w : ℕ} (hw : w < ds.length) :
-    (railDepths ds).getD (railWire b w) 0 = ds.getD w 0 := by
-  cases b
-  · exact (getD_flatMap_pair id id 0 ds hw).2
-  · exact (getD_flatMap_pair id id 0 ds hw).1
-
 private theorem evalCode_depth_dualCode (ds : List ℕ) {gates : List (Boolean.Op × List ℕ)}
     (h : Program.IsCodeFrom Boolean.signature ds.length 0 gates) :
     evalCode (depthInterpretation (σ := signature) fun _ => 1) 0
       (railDepths ds) (dualCode gates) =
     railDepths (evalCode (depthInterpretation (σ := Boolean.signature) fun _ => 1) 0 ds gates) :=
-  evalCode_dualCode_of_step _ _ 0 railDepths (fun vs g hlen hlt => by
-    have hlr : (railDepths vs).length = 2 * vs.length + 1 := length_railDepths vs
-    rcases g with ⟨op, args⟩
-    cases op with
-    | const _ =>
-      obtain rfl : args = [] := List.length_eq_zero_iff.1 hlen
-      rw [railDepths_append]
-      simp only [dualGates]
-      rw [evalCode_pair _ _ _ _ _ (by simp)]
-      simp [depthInterpretation]
-    | not =>
-      obtain ⟨a, rfl⟩ := List.length_eq_one_iff.1 hlen
-      have ha : a < vs.length := hlt a (List.mem_singleton_self a)
-      have hTa := getD_railDepths vs true ha
-      have hFa := getD_railDepths vs false ha
-      simp only [List.getD_eq_getElem?_getD] at hTa hFa
-      rw [railDepths_append]
-      simp only [dualGates, List.getD_cons_zero]
-      rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
-      simp [depthInterpretation, Fin.foldl_succ, hTa, hFa]
-    | and | or =>
-      obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
-      have ha : a < vs.length := hlt a (by simp)
-      have hb : b < vs.length := hlt b (by simp)
-      have hTa := getD_railDepths vs true ha
-      have hFa := getD_railDepths vs false ha
-      have hTb := getD_railDepths vs true hb
-      have hFb := getD_railDepths vs false hb
-      simp only [List.getD_eq_getElem?_getD] at hTa hFa hTb hFb
-      rw [railDepths_append]
-      simp only [dualGates, List.getD_cons_zero, List.getD_cons_succ]
-      rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
-      simp [depthInterpretation, Fin.foldl_succ, hTa, hFa, hTb, hFb]) ds h
+  evalCode_dualCode_of_rail _ _ 0 0 id id
+    (fun _ => by simp [depthInterpretation])
+    (fun _ => by simp [depthInterpretation, Fin.foldl_succ])
+    (fun _ _ => by simp [depthInterpretation, Fin.foldl_succ])
+    (fun _ _ => by simp [depthInterpretation, Fin.foldl_succ]) ds h
 
 /-- **The dual-rail translation preserves circuit depth**: every gate translates to two parallel
 monotone gates reading the positive and negative rails of its original arguments, so every output
@@ -428,10 +383,12 @@ theorem depth_dualRail (c : Circuit Boolean.signature n m) :
   rw [← (dualRail c).getD_evalCode_depthInterpretation (fun _ => 1) j,
     code_dualRail, ← railDepths_replicate_zero n,
     evalCode_depth_dualCode _ (by simpa only [List.length_replicate] using c.isCodeFrom_code),
-    toNat_outputs_dualRail, getD_railDepths _ true (by
+    toNat_outputs_dualRail]
+  simp only [railDepths, railWire, ↓reduceIte, List.getD_cons_succ]
+  exact ((getD_flatMap_pair id id 0 _ (by
       rw [length_evalCode, List.length_replicate]
-      exact c.toNat_outputs_lt j),
-    c.getD_evalCode_depthInterpretation (fun _ => 1) j]
+      exact c.toNat_outputs_lt j)).1).trans
+    (c.getD_evalCode_depthInterpretation (fun _ => 1) j)
 
 end Circuit
 

@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Communication.Disjointness
 public import CslibFrontier.Computability.Communication.Operations
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Positivity
 
@@ -161,17 +160,17 @@ theorem not_hasPerfectMatching_bobGraph (i₀ : Fin m) (y : BitString m) :
   let b : Fin m ↪ Vertex m e := ⟨fun i => .inl (.inl i), fun _ _ h => by simpa using h⟩
   let c : Fin m ↪ Vertex m e := ⟨fun i => .inl (.inr i), fun _ _ h => by simpa using h⟩
   set B := (univ : Finset (Fin m)).filter fun j => j ≠ i₀ ∧ y j = true
-  refine not_hasPerfectMatching_of_card_lt (S := (insert i₀ B).map b) (T := B.map c) ?_ ?_
-  · intro v hv w hw
-    obtain ⟨i, hi, rfl⟩ := mem_map.mp hv
-    have hhall : hallSet (e := e) i₀ y (b i) = true := by
-      change hallSet i₀ y (.inl (.inl i)) = true
-      rcases mem_insert.mp hi with rfl | hi <;> simp_all [B, hallSet]
-    simp only [bobGraph, hhall, Bool.not_true, Bool.false_or] at hw
-    rcases w with (j | j) | j <;> simp only [coverSet, Bool.false_eq_true, Bool.and_eq_true,
-      Bool.not_eq_true', decide_eq_false_iff_not] at hw
-    exact mem_map.mpr ⟨j, mem_filter.mpr ⟨mem_univ _, hw⟩, rfl⟩
-  · rw [card_map, card_map, card_insert_of_notMem (by simp [B])]; omega
+  refine not_hasPerfectMatching_of_card_lt (S := (insert i₀ B).map b) (T := B.map c)
+    (fun v hv w hw => ?_)
+    (by rw [card_map, card_map, card_insert_of_notMem (by simp [B])]; omega)
+  obtain ⟨i, hi, rfl⟩ := mem_map.mp hv
+  have hhall : hallSet (e := e) i₀ y (b i) = true := by
+    change hallSet i₀ y (.inl (.inl i)) = true
+    rcases mem_insert.mp hi with rfl | hi <;> simp_all [B, hallSet]
+  simp only [bobGraph, hhall, Bool.not_true, Bool.false_or] at hw
+  rcases w with (j | j) | j <;> simp only [coverSet, Bool.false_eq_true, Bool.and_eq_true,
+    Bool.not_eq_true', decide_eq_false_iff_not] at hw
+  exact mem_map.mpr ⟨j, mem_filter.mpr ⟨mem_univ _, hw⟩, rfl⟩
 
 /-- The edges of Alice's graph missing from Bob's graph are the edges of her matching at `bᵢ` for
 `i = i₀` and for `i` in both sets. -/
@@ -180,13 +179,12 @@ theorem exists_of_aliceGraph_of_bobGraph {x y : BitString m} {i₀ : Fin m}
     ∃ i, p = (.inl (.inl i), aliceMatching x (.inl (.inl i))) ∧
       (i = i₀ ∨ x i = true ∧ y i = true) := by
   obtain ⟨u, w⟩ := p
-  simp only [aliceGraph, decide_eq_true_eq] at hA
-  subst hA
+  obtain rfl : w = aliceMatching x u := by simpa [aliceGraph] using hA
   simp only [bobGraph, Bool.or_eq_false_iff, Bool.not_eq_false'] at hB
   rcases u with (i | i) | i <;> simp only [hallSet, Bool.false_eq_true, false_and] at hB
-  refine ⟨i, rfl, ?_⟩
   obtain ⟨hhall, hcover⟩ := hB
   simp only [Bool.or_eq_true, decide_eq_true_eq] at hhall
+  refine ⟨i, rfl, ?_⟩
   cases hx : x i
   · simp only [aliceMatching_inl_inl, hx, Bool.cond_false, coverSet, Bool.and_eq_false_iff,
       Bool.not_eq_false', decide_eq_true_eq] at hcover
@@ -331,8 +329,7 @@ theorem two_mul_card_filter_run_oneRun_le {x y : BitString m} {ℓ : Fin m} (h�
     simp only [relabel, τ, Prod.fst_mul, Prod.snd_mul, Equiv.Perm.mul_def, Equiv.symm_trans_apply,
       Equiv.symm_swap]
   have hA (σ : Relabeling m e) : (fun k => aliceGraph x (relabel h (σ * τ) k)) =
-      fun k => aliceGraph x (relabel h σ k) :=
-    funext fun k => by rw [hrel, aliceGraph_swap_swap]
+      fun k => aliceGraph x (relabel h σ k) := funext fun k => by rw [hrel, aliceGraph_swap_swap]
   have hB (σ : Relabeling m e) : (fun k => bobGraph i₀ y (relabel h (σ * τ) k)) =
       fun k => bobGraph i₀ y (relabel h σ k) :=
     funext fun k => by rw [hrel, bobGraph_swap_swap hx hy]
@@ -395,11 +392,8 @@ private theorem card_filter_repeatedRun_ne_mul_two_pow_le (hk : 0 < k) (x y : Bi
     exact Fintype.mem_piFinset.mpr fun i => mem_filter.mpr ⟨mem_univ _, hσs.2 i⟩
   have hE := two_mul_card_filter_run_oneRun_le (p := p) (h := h)
     (fun h' : ℓ = i₀ => h₀ (h' ▸ ⟨hxℓ, hyℓ⟩)) hxℓ hyℓ
-  calc #bad * 2 ^ k ≤ #E ^ k * 2 ^ k := by
-        gcongr
-        simpa using card_le_card hsub
-    _ = (2 * #E) ^ k := by ring
-    _ ≤ Fintype.card (Relabeling m e) ^ k := Nat.pow_le_pow_left hE k
+  exact (Nat.mul_le_mul_right (2 ^ k) (by simpa using card_le_card hsub)).trans <|
+    (show #E ^ k * 2 ^ k = (2 * #E) ^ k by ring) ▸ Nat.pow_le_pow_left hE k
 
 include hp in
 /-- **The error of the reduction**: it decides disjointness with error at most `2 ^ (-k)`, for
@@ -412,10 +406,8 @@ theorem solves_reduction (hk : 0 < k) :
   classical
   intro x _ y _
   rw [PublicCoin.errorProb, PMF.errorProb, reduction, PMF.toOuterMeasure_map_apply,
-    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  have hpos : (0 : ℝ) < Fintype.card (Relabeling m e) ^ k := by positivity
-  rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, div_le_div_iff₀ hpos (by positivity),
-    one_mul]
+    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fun, Fintype.card_fin,
+    Nat.cast_pow, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
   exact_mod_cast card_filter_repeatedRun_ne_mul_two_pow_le (h := h) (i₀ := i₀) hp hk x y
 
 end BipartiteMatching.RazWigderson
@@ -454,18 +446,17 @@ theorem ecomplexityFun_disjointness_le_mul_ecomplexity_bipartitePerfectMatching 
 theorem le_mul_ecomplexity_bipartitePerfectMatching_add (n : ℕ) :
     (n : ℕ∞) ≤ 2 ^ 13 * Protocol.ecomplexity ExceedsAt {x | bipartitePerfectMatching n x = true}
       {y | bipartitePerfectMatching n y = false} + 2 ^ 14 := by
-  set m := n / 2
   have h1 := PublicCoin.le_mul_ecomplexityFun_disjointness_add_of_le
-    (ε := 1 / 2 ^ 6) (by norm_num) m
+    (ε := 1 / 2 ^ 6) (by norm_num) (n / 2)
   have h2 := ecomplexityFun_disjointness_le_mul_ecomplexity_bipartitePerfectMatching
-    (m := m) (n := n) (k := 6) (by omega)
+    (m := n / 2) (n := n) (k := 6) (by omega)
   cases hc : Protocol.ecomplexity ExceedsAt {x | bipartitePerfectMatching n x = true}
       {y | bipartitePerfectMatching n y = false} using ENat.recTopCoe with
   | top => simp
   | coe c =>
     rw [hc] at h2
-    have hm := h1.trans (add_le_add (mul_le_mul_of_nonneg_left h2 zero_le) le_rfl)
-    norm_cast at hm
+    have hm : n / 2 ≤ 2 ^ 9 * (6 * (c + 1)) + 2 ^ 12 := by
+      exact_mod_cast h1.trans (add_le_add (mul_le_mul_of_nonneg_left h2 zero_le) le_rfl)
     exact_mod_cast (by omega : n ≤ 2 ^ 13 * c + 2 ^ 14)
 
 namespace Monotone

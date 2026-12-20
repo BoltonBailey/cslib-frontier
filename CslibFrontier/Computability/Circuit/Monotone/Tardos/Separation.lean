@@ -14,26 +14,15 @@ public import CslibFrontier.Computability.Complexity.Problems.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Asymptotic
 import CslibFrontier.Computability.Circuit.Monotone.Tardos.Invariant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.MatrixPower
-import CslibFrontier.Computability.PolyTime.Int.Table
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -227,23 +216,16 @@ private theorem matOfTable_shiftedGrad {n t : ℕ} (G : SimpleGraph (Fin n))
     Matrix.one_apply, smul_eq_mul]
   by_cases hij : i = j
   · subst hij
-    simp only [↓reduceIte, penalizedGrad_apply_diag]
-    push_cast
-    ring
-  · have hval : i.val ≠ j.val := fun h => hij (Fin.ext h)
-    simp only [hval, hij, ↓reduceIte, mul_zero, add_zero]
+    simp [penalizedGrad_apply_diag]
+  · simp only [Fin.val_ne_of_ne hij, hij, ↓reduceIte, mul_zero, add_zero]
     by_cases he : G.Adj i j
-    · simp only [(hadj.2 i j).1 he, ↓reduceIte, penalizedGrad_apply_adj G _ he, mul_one]
-      push_cast
-      rfl
+    · simp [(hadj.2 i j).1 he, penalizedGrad_apply_adj G _ he]
     · simp only [(hadj.2 i j).2 he, zero_ne_one, ↓reduceIte,
         penalizedGrad_apply_nonEdge G _ hij he, realMat, Matrix.smul_apply, Matrix.map_apply,
         matOfTable, Matrix.of_apply, smul_eq_mul]
-      have hDne : (fwDenom n t : ℝ) ≠ 0 := by
-        have hn : 1 ≤ n := Nat.pos_of_ne_zero (by rintro rfl; exact Fin.elim0 i)
-        exact (Nat.cast_pos.mpr (fwDenom_pos hn t)).ne'
       push_cast
-      field_simp [hDne]
+      field_simp [(Nat.cast_pos.mpr (fwDenom_pos (Nat.pos_of_ne_zero fun h =>
+        Fin.elim0 (h ▸ i)) t)).ne']
 
 private theorem roundTable_spec {n : ℕ} (hn : 1 ≤ n) {B : List (List ℤ)}
     (hB : IsTableShape n n B) :
@@ -253,24 +235,20 @@ private theorem roundTable_spec {n : ℕ} (hn : 1 ≤ n) {B : List (List ℤ)}
   have hcol (i j : Fin n) : rowEntry (powerCols n B) j.val i.val = P i j := by
     simp only [powerCols, rowEntry, List.getD_eq_getElem?_getD, List.getElem?_map,
       List.getElem?_range j.isLt, Option.map_some, Option.getD_some]
-    have hB_eq : B = List.ofFn fun r : Fin n => List.ofFn fun c : Fin n => matOfTable n B r c :=
-      (congrArg RowTable.rows (RowTable.ofMatrix_toMatrix (T := ⟨n, n, B⟩) hB)).symm
-    rw [hB_eq, IntTable.powerColumn_ofFn (matOfTable n B) (2 ^ powerSteps n) j]
+    rw [show B = List.ofFn fun r : Fin n => List.ofFn (matOfTable n B r) from
+        (congrArg RowTable.rows (RowTable.ofMatrix_toMatrix (T := ⟨n, n, B⟩) hB)).symm,
+      IntTable.powerColumn_ofFn (matOfTable n B) (2 ^ powerSteps n) j]
     simp [P]
-  have htrP : ((List.range n).map fun i => rowEntry (powerCols n B) i i).sum = P.trace := by
-    rw [List.sum_map_range]
-    simp only [Matrix.trace, Matrix.diag]
-    exact Finset.sum_congr rfl fun i _ => hcol i i
+  have htrP : ((List.range n).map fun i => rowEntry (powerCols n B) i i).sum = P.trace :=
+    (List.sum_map_range n _).trans (Finset.sum_congr rfl fun i _ => hcol i i)
   have hbase (i j : Fin n) :
       rowEntry (roundBaseTable n (powerCols n B)) i.val j.val = roundBaseInt P i j := by
     simp only [roundBaseTable, rowEntry_tabulateTable_of_lt _ i.isLt j.isLt, roundBaseInt,
       Matrix.of_apply, htrP, hcol i j, Fin.ext_iff]
   have htrBase :
       ((List.range n).map fun i => rowEntry (roundBaseTable n (powerCols n B)) i i).sum =
-        (roundBaseInt P).trace := by
-    rw [List.sum_map_range]
-    simp only [Matrix.trace, Matrix.diag]
-    exact Finset.sum_congr rfl fun i _ => hbase i i
+        (roundBaseInt P).trace :=
+    (List.sum_map_range n _).trans (Finset.sum_congr rfl fun i _ => hbase i i)
   ext i j
   simp only [matOfTable, Matrix.of_apply, roundTable, roundIntMatrix,
     rowEntry_tabulateTable_of_lt _ i.isLt j.isLt, hbase i j, htrBase, Fin.ext_iff]
@@ -290,39 +268,27 @@ private theorem fwStep_spec {n t : ℕ} (hn : 1 ≤ n) (G : SimpleGraph (Fin n))
       realMat n (t + 1) st'.2 =
         ((triWeight t : ℝ) / (triWeight (t + 1) : ℝ)) • realMat n t A +
           (((t + 2 : ℕ) : ℝ) / (triWeight (t + 1) : ℝ)) • Y := by
-  set B := shiftedGradTable n adj t A
+  let B := shiftedGradTable n adj t A
   set P : Matrix (Fin n) (Fin n) ℤ := matOfTable n B ^ (2 ^ powerSteps n)
-  have hP_eq : P.map (Int.cast : ℤ → ℝ) =
-      ((fwDenom n t : ℝ) ^ (2 ^ powerSteps n)) •
-        (penalizedGrad G (realMat n t A) +
-          (shiftCoeff n : ℝ) • (1 : Matrix (Fin n) (Fin n) ℝ)) ^ (2 ^ powerSteps n) := by
-    rw [show P.map (Int.cast : ℤ → ℝ) =
-        ((matOfTable n B).map (Int.cast : ℤ → ℝ)) ^ (2 ^ powerSteps n) from
-      map_pow (RingHom.mapMatrix (Int.castRingHom ℝ)) (matOfTable n B) (2 ^ powerSteps n),
-      matOfTable_shiftedGrad G hadj, smul_pow]
-  obtain ⟨_, hY_spec, hgap, hQ_bound⟩ :=
-    rounded_power_lmo_gap hn G hspec (pow_pos (Nat.cast_pos.mpr (fwDenom_pos hn t)) _) hP_eq
-  have hQ_eq : matOfTable n (roundTable n (powerCols n B)) = roundIntMatrix hn P :=
-    roundTable_spec hn (isTableShape_tabulateTable n n _)
+  obtain ⟨_, hY_spec, hgap, hQ_bound⟩ := rounded_power_lmo_gap hn G hspec
+    (pow_pos (Nat.cast_pos.mpr (fwDenom_pos hn t)) _)
+    (by
+      rw [show P.map (Int.cast : ℤ → ℝ) =
+          ((matOfTable n B).map (Int.cast : ℤ → ℝ)) ^ (2 ^ powerSteps n) from
+        map_pow (RingHom.mapMatrix (Int.castRingHom ℝ)) (matOfTable n B) (2 ^ powerSteps n),
+        matOfTable_shiftedGrad G hadj, smul_pow])
+  have hQentry (i j : Fin n) :
+      rowEntry (roundTable n (powerCols n B)) i.val j.val = roundIntMatrix hn P i j :=
+    congrFun (congrFun (roundTable_spec hn (isTableShape_tabulateTable n n _)) i) j
   refine ⟨(1 / (roundDenom n : ℝ)) • (roundIntMatrix hn P).map Int.cast, hY_spec, hgap,
-    fun i hi j hj => ?_, ?_⟩
-  · have heq : rowEntry (roundTable n (powerCols n B)) i j =
-        roundIntMatrix hn P ⟨i, hi⟩ ⟨j, hj⟩ := by
-      simpa only [matOfTable, Matrix.of_apply] using congrFun (congrFun hQ_eq ⟨i, hi⟩) ⟨j, hj⟩
-    rw [heq]
-    exact hQ_bound ⟨i, hi⟩ ⟨j, hj⟩
-  · ext i j
-    simp only [realMat, fwStep, matOfTable, Matrix.smul_apply, Matrix.add_apply, Matrix.map_apply,
-      Matrix.of_apply, rowEntry_tabulateTable_of_lt _ i.isLt j.isLt, smul_eq_mul]
-    have hQij : rowEntry (roundTable n (powerCols n B)) i.val j.val = roundIntMatrix hn P i j := by
-      simpa only [matOfTable, Matrix.of_apply] using congrFun (congrFun hQ_eq i) j
-    rw [hQij]
-    have hn0 : (n : ℝ) ≠ 0 := (Nat.cast_pos.mpr hn).ne'
-    have hD0 : (roundDenom n : ℝ) ≠ 0 := (Nat.cast_pos.mpr (roundDenom_pos hn)).ne'
-    have hS0 : (triWeight t : ℝ) ≠ 0 := (Nat.cast_pos.mpr (triWeight_pos t)).ne'
-    have hS1 : (triWeight (t + 1) : ℝ) ≠ 0 := (Nat.cast_pos.mpr (triWeight_pos (t + 1))).ne'
-    simp only [fwDenom, Nat.cast_mul, Int.cast_add, Int.cast_mul, Int.cast_natCast]
-    field_simp [hn0, hD0, hS0, hS1]
+    fun i hi j hj => hQentry ⟨i, hi⟩ ⟨j, hj⟩ ▸ hQ_bound ⟨i, hi⟩ ⟨j, hj⟩, ?_⟩
+  ext i j
+  simp only [realMat, fwStep, matOfTable, Matrix.smul_apply, Matrix.add_apply, Matrix.map_apply,
+    Matrix.of_apply, rowEntry_tabulateTable_of_lt _ i.isLt j.isLt, smul_eq_mul,
+    fwDenom, Nat.cast_mul, Int.cast_add, Int.cast_mul, Int.cast_natCast]
+  rw [hQentry i j]
+  field_simp [(Nat.cast_pos.mpr hn).ne', (Nat.cast_pos.mpr (roundDenom_pos hn)).ne',
+    (Nat.cast_pos.mpr (triWeight_pos t)).ne', (Nat.cast_pos.mpr (triWeight_pos (t + 1))).ne']
 
 private theorem realMat_initTable {n : ℕ} (hn : 1 ≤ n) :
     realMat n 0 (initTable n) = (1 / (n : ℝ)) • (1 : Matrix (Fin n) (Fin n) ℝ) := by
@@ -330,11 +296,9 @@ private theorem realMat_initTable {n : ℕ} (hn : 1 ≤ n) :
   simp only [realMat, matOfTable, initTable, Matrix.smul_apply, Matrix.map_apply, Matrix.of_apply,
     rowEntry_tabulateTable_of_lt _ i.isLt j.isLt, Matrix.one_apply, smul_eq_mul, Fin.ext_iff,
     fwDenom, triWeight]
-  have hn0 : (n : ℝ) ≠ 0 := (Nat.cast_pos.mpr hn).ne'
-  have hD0 : (roundDenom n : ℝ) ≠ 0 := (Nat.cast_pos.mpr (roundDenom_pos hn)).ne'
   split_ifs
   · push_cast
-    field_simp [hn0, hD0]
+    field_simp [(Nat.cast_pos.mpr hn).ne', (Nat.cast_pos.mpr (roundDenom_pos hn)).ne']
   · simp
 
 /-- Inductive invariant on the `t`-th iterate `(fwStep (n, adj))^[t] (0, initTable n)`:
@@ -346,55 +310,45 @@ private theorem fwIter_invariant {n : ℕ} (hn : 1 ≤ n) (G : SimpleGraph (Fin 
       (∀ i < n, ∀ j < n, |rowEntry st.2 i j| ≤ (fwDenom n t : ℤ)) := by
   induction t with
   | zero =>
-    simp only [Function.iterate_zero, id_eq]
-    refine ⟨trivial, isTableShape_tabulateTable n n _,
+    refine ⟨rfl, isTableShape_tabulateTable n n _,
       realMat_initTable hn ▸ isSpectraplex_inv_smul_one hn, fun i hi j hj => ?_⟩
-    simp only [initTable, rowEntry_tabulateTable_of_lt _ hi hj, fwDenom, triWeight]
+    simp only [Function.iterate_zero, id_eq, initTable, rowEntry_tabulateTable_of_lt _ hi hj,
+      fwDenom, triWeight]
     split_ifs
     · rw [abs_of_nonneg (Nat.cast_nonneg _)]
-      exact_mod_cast (by nlinarith [roundDenom_pos hn] : roundDenom n ≤ n * roundDenom n * 1)
+      exact_mod_cast (by simpa using Nat.le_mul_of_pos_left (roundDenom n) hn :
+        roundDenom n ≤ n * roundDenom n * 1)
     · simp only [abs_zero]
       exact Nat.cast_nonneg _
   | succ t ih =>
     rcases ih with ⟨ht1, _, hspec, hbound⟩
     set st := (fwStep (n, adj))^[t] (0, initTable n)
-    have hsucc : (fwStep (n, adj))^[t + 1] (0, initTable n) = fwStep (n, adj) (t, st.2) := by
-      rw [Function.iterate_succ_apply']
-      exact congrArg (fwStep (n, adj)) (Prod.ext ht1 rfl)
+    have hsucc : (fwStep (n, adj))^[t + 1] (0, initTable n) = fwStep (n, adj) (t, st.2) :=
+      (Function.iterate_succ_apply' _ t _).trans (congrArg (fwStep (n, adj)) (Prod.ext ht1 rfl))
     obtain ⟨Y, hY_spec, _, hQ_bound, hnext_mat⟩ := fwStep_spec hn G hadj hspec
-    have hcomb_spec : IsSpectraplex (realMat n (t + 1) (fwStep (n, adj) (t, st.2)).2) := by
-      set γ : ℝ := ((t + 2 : ℕ) : ℝ) / (triWeight (t + 1) : ℝ)
-      have hS1_pos : (0 : ℝ) < triWeight (t + 1) := Nat.cast_pos.mpr (triWeight_pos (t + 1))
-      have hS1_eq : (triWeight (t + 1) : ℝ) = (triWeight t : ℝ) + ((t + 2 : ℕ) : ℝ) := by
-        exact_mod_cast triWeight_succ t
-      have h1mγ : 1 - γ = (triWeight t : ℝ) / (triWeight (t + 1) : ℝ) := by
-        dsimp only [γ]
-        field_simp [hS1_pos.ne']
-        linarith
-      rw [hnext_mat, ← h1mγ]
+    have hS1_pos : (0 : ℝ) < triWeight (t + 1) := Nat.cast_pos.mpr (triWeight_pos (t + 1))
+    have hS1_eq : (triWeight (t + 1) : ℝ) = (triWeight t : ℝ) + ((t + 2 : ℕ) : ℝ) := by
+      exact_mod_cast triWeight_succ t
+    refine ⟨by simp [hsucc, fwStep], by simp [hsucc, fwStep, isTableShape_tabulateTable], ?_,
+      fun i hi j hj => ?_⟩
+    · rw [hsucc, hnext_mat, show (triWeight t : ℝ) / (triWeight (t + 1) : ℝ) =
+        1 - ((t + 2 : ℕ) : ℝ) / (triWeight (t + 1) : ℝ) by
+      field_simp [hS1_pos.ne']
+      linarith]
       exact isSpectraplex_convex_comb hspec hY_spec (by positivity)
-        ((div_le_one hS1_pos).mpr (by linarith [show (0 : ℝ) ≤ triWeight t by positivity]))
-    refine ⟨by simp [hsucc, fwStep], by simp [hsucc, fwStep, isTableShape_tabulateTable],
-      hsucc ▸ hcomb_spec, fun i hi j hj => ?_⟩
-    rw [hsucc]
-    simp only [fwStep, rowEntry_tabulateTable_of_lt _ hi hj]
-    have hstep_le : |rowEntry st.2 i j + ((n * (t + 2) : ℕ) : ℤ) *
-        rowEntry (roundTable n (powerCols n (shiftedGradTable n adj t st.2))) i j| ≤
-        |rowEntry st.2 i j| + ((n * (t + 2) : ℕ) : ℤ) *
-          |rowEntry (roundTable n (powerCols n (shiftedGradTable n adj t st.2))) i j| := by
-      have hnn : (0 : ℤ) ≤ ((n * (t + 2) : ℕ) : ℤ) := Nat.cast_nonneg _
-      calc _ ≤ |rowEntry st.2 i j| + |((n * (t + 2) : ℕ) : ℤ) *
-              rowEntry (roundTable n (powerCols n (shiftedGradTable n adj t st.2))) i j| :=
-            abs_add_le _ _
-        _ = _ := by rw [abs_mul, abs_of_nonneg hnn]
-    have hD_succ : (fwDenom n (t + 1) : ℤ) =
-        (fwDenom n t : ℤ) + ((n * (t + 2) : ℕ) : ℤ) * (roundDenom n : ℤ) := by
-      simp only [fwDenom, triWeight_succ]
-      push_cast
-      ring
-    have hQmul := mul_le_mul_of_nonneg_left (hQ_bound i hi j hj)
-      (Nat.cast_nonneg (n * (t + 2)) : (0 : ℤ) ≤ _)
-    linarith [hbound i hi j hj, hQmul]
+        ((div_le_one hS1_pos).mpr (by linarith [Nat.cast_nonneg (α := ℝ) (triWeight t)]))
+    · rw [hsucc]
+      simp only [fwStep, rowEntry_tabulateTable_of_lt _ hi hj]
+      have hD_succ : (fwDenom n (t + 1) : ℤ) =
+          (fwDenom n t : ℤ) + ((n * (t + 2) : ℕ) : ℤ) * (roundDenom n : ℤ) := by
+        simp only [fwDenom, triWeight_succ]
+        push_cast
+        ring
+      have htri := abs_add_le (rowEntry st.2 i j) (((n * (t + 2) : ℕ) : ℤ) *
+        rowEntry (roundTable n (powerCols n (shiftedGradTable n adj t st.2))) i j)
+      rw [abs_mul, abs_of_nonneg (Nat.cast_nonneg (α := ℤ) (n * (t + 2)))] at htri
+      linarith [hbound i hi j hj,
+        mul_le_mul_of_nonneg_left (hQ_bound i hi j hj) (Nat.cast_nonneg (α := ℤ) (n * (t + 2)))]
 
 /-- Frank–Wolfe convergence for `fwFinalTable`: the final real iterate `X_T` lies in the
 spectraplex and satisfies
@@ -405,26 +359,18 @@ private theorem fwFinalTable_spec {n : ℕ} (hn : 1 ≤ n) (G : SimpleGraph (Fin
     IsSpectraplex X ∧
       penalizedTheta G - 1 / (2 * (n : ℝ) ^ 2) < penalizedObj G X ∧
       penalizedObj G X ≤ penalizedTheta G := by
-  let Xseq : ℕ → Matrix (Fin n) (Fin n) ℝ :=
-    fun t => realMat n t ((fwStep (n, adj))^[t] (0, initTable n)).2
-  have hstep : ∀ t < fwSteps n, ∃ Y : Matrix (Fin n) (Fin n) ℝ,
-      IsSpectraplex Y ∧
-      (∀ Z : Matrix (Fin n) (Fin n) ℝ, IsSpectraplex Z →
-        matInner (penalizedGrad G (Xseq t)) Z - matInner (penalizedGrad G (Xseq t)) Y ≤
-          1 / (4 * (n : ℝ) ^ 2)) ∧
-      Xseq (t + 1) = ((triWeight t : ℝ) / (triWeight (t + 1) : ℝ)) • Xseq t +
-        (((t + 2 : ℕ) : ℝ) / (triWeight (t + 1) : ℝ)) • Y := by
-    intro t _
-    obtain ⟨ht1, _, hspec, _⟩ := fwIter_invariant hn G hadj t
-    obtain ⟨Y, hY_spec, hgap, _, hnext_mat⟩ := fwStep_spec hn G hadj hspec
-    have hsucc : (fwStep (n, adj))^[t + 1] (0, initTable n) =
-        fwStep (n, adj) (t, ((fwStep (n, adj))^[t] (0, initTable n)).2) := by
-      rw [Function.iterate_succ_apply']
-      exact congrArg (fwStep (n, adj)) (Prod.ext ht1 rfl)
-    exact ⟨Y, hY_spec, hgap, by dsimp only [Xseq]; rw [hsucc]; exact hnext_mat⟩
-  obtain ⟨hXT_spec, hgap⟩ := frankWolfe_gap_lt hn G Xseq (realMat_initTable hn) hstep
-  dsimp only [Xseq, fwFinalTable] at hXT_spec hgap ⊢
-  exact ⟨hXT_spec, by linarith, penalizedObj_le_penalizedTheta G hXT_spec⟩
+  obtain ⟨hXT_spec, hgap⟩ := frankWolfe_gap_lt hn G
+    (fun t => realMat n t ((fwStep (n, adj))^[t] (0, initTable n)).2) (realMat_initTable hn)
+    fun t _ => by
+      obtain ⟨ht1, _, hspec, _⟩ := fwIter_invariant hn G hadj t
+      obtain ⟨Y, hY_spec, hgap, _, hnext_mat⟩ := fwStep_spec hn G hadj hspec
+      have hst : (fwStep (n, adj))^[t] (0, initTable n) =
+          (t, ((fwStep (n, adj))^[t] (0, initTable n)).2) := Prod.ext ht1 rfl
+      exact ⟨Y, hY_spec, hgap, by
+        rw [Function.iterate_succ_apply', hst]
+        exact hnext_mat⟩
+  exact ⟨hXT_spec, by simpa only [fwFinalTable] using sub_lt_comm.mp hgap,
+    penalizedObj_le_penalizedTheta G hXT_spec⟩
 
 /-! ### 3. Monotonicity and clique–coloring separation of `tardosCoreDecider` -/
 
@@ -442,68 +388,44 @@ private theorem tardosCoreDecider_eq_true_iff {n k : ℕ} (hk1 : 1 ≤ k) (hkn :
   have hn : 1 ≤ n := hk1.trans hkn
   set A := fwFinalTable n adj
   set D : ℤ := (fwDenom n (fwSteps n) : ℤ)
-  have hDpos : (0 : ℝ) < (D : ℝ) := by
-    dsimp only [D]
-    exact_mod_cast fwDenom_pos hn (fwSteps n)
-  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have hscale_pos : (0 : ℝ) < 4 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2 := by positivity
-  have hsumAll : (tableSum n A : ℝ) = ∑ i : Fin n, ∑ j : Fin n, (rowEntry A i.val j.val : ℝ) := by
-    simp only [tableSum, List.sum_map_range, Int.cast_sum]
+  have hDpos : (0 : ℝ) < (D : ℝ) :=
+    Int.cast_pos.mpr (Int.natCast_pos.mpr (fwDenom_pos hn (fwSteps n)))
   have hnonEdge : (nonEdgeSqSum n adj A : ℝ) =
       ∑ i : Fin n, ∑ j : Fin n,
         if i ≠ j ∧ ¬ G.Adj i j then (rowEntry A i.val j.val : ℝ) ^ 2 else 0 := by
     simp only [nonEdgeSqSum, List.sum_map_range, Int.cast_sum]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     by_cases hij : i = j
-    · subst hij; simp
-    · have hval : i.val ≠ j.val := fun h => hij (Fin.ext h)
-      by_cases he : G.Adj i j
-      · simp [hij, hval, he, (hadj.2 i j).1 he]
-      · simp [hij, hval, he, (hadj.2 i j).2 he, sq]
+    · simp [hij]
+    · by_cases he : G.Adj i j <;> simp [hij, Fin.val_ne_of_ne hij, he, (hadj.2 i j).1,
+        (hadj.2 i j).2, sq]
   have he2 : (tableSum n adj : ℝ) =
       ((Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card : ℝ) := by
     simp only [tableSum, List.sum_map_range, Int.cast_sum, Finset.card_filter,
       Fintype.sum_prod_type, Nat.cast_sum]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    by_cases he : G.Adj i j
-    · simp [he, (hadj.2 i j).1 he]
-    · simp [he, (hadj.2 i j).2 he]
+    by_cases he : G.Adj i j <;> simp [he, (hadj.2 i j).1, (hadj.2 i j).2]
   have hobj : penalizedObj G (realMat n (fwSteps n) A) =
       (tableSum n A : ℝ) / (D : ℝ) -
         (penaltyCoeff n : ℝ) * (nonEdgeSqSum n adj A : ℝ) / (D : ℝ) ^ 2 := by
-    rw [penalizedObj_eq G, hsumAll, hnonEdge]
-    simp only [realMat, matOfTable, Matrix.smul_apply, Matrix.map_apply, Matrix.of_apply,
-      smul_eq_mul, one_div]
-    have hD_cast : (fwDenom n (fwSteps n) : ℝ) = (D : ℝ) := by simp [D]
-    rw [hD_cast]
-    have h1 : ∑ i : Fin n, ∑ j : Fin n, (D : ℝ)⁻¹ * (rowEntry A i.val j.val : ℝ) =
-        (∑ i : Fin n, ∑ j : Fin n, (rowEntry A i.val j.val : ℝ)) / (D : ℝ) := by
-      simp_rw [← Finset.mul_sum, div_eq_inv_mul]
-    have h2 : ∑ i : Fin n, ∑ j : Fin n,
-          (if i ≠ j ∧ ¬ G.Adj i j then ((D : ℝ)⁻¹ * (rowEntry A i.val j.val : ℝ)) ^ 2 else 0) =
-        (∑ i : Fin n, ∑ j : Fin n,
-          if i ≠ j ∧ ¬ G.Adj i j then (rowEntry A i.val j.val : ℝ) ^ 2 else 0) / (D : ℝ) ^ 2 := by
-      simp only [mul_pow, inv_pow]
-      have hite : ∀ i j : Fin n,
-          (if i ≠ j ∧ ¬ G.Adj i j then ((D : ℝ) ^ 2)⁻¹ * (rowEntry A i.val j.val : ℝ) ^ 2 else 0) =
-          ((D : ℝ) ^ 2)⁻¹ * (if i ≠ j ∧ ¬ G.Adj i j then (rowEntry A i.val j.val : ℝ) ^ 2 else 0) :=
-        fun i j => by split_ifs <;> ring
-      simp_rw [hite, ← Finset.mul_sum, div_eq_inv_mul]
-    rw [h1, h2]
+    rw [penalizedObj_eq G, hnonEdge]
+    simp only [tableSum, List.sum_map_range, Int.cast_sum, realMat, matOfTable, Matrix.smul_apply,
+      Matrix.map_apply, Matrix.of_apply, smul_eq_mul, mul_pow, inv_pow,
+      show (fwDenom n (fwSteps n) : ℝ) = (D : ℝ) by simp [D], ← mul_ite_zero, ← Finset.mul_sum,
+      div_eq_inv_mul]
     ring
-  have hmul : (4 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2) * tardosScore G adj =
+  simp only [tardosCoreDecider, show k ≠ 0 by omega, show ¬ n < k by omega, ↓reduceIte,
+    decide_eq_true_eq]
+  rw [← mul_le_mul_iff_of_pos_left (show (0 : ℝ) < 4 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2 by positivity),
+    show (4 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2) * ((k : ℝ) - 1 / 2) =
+      (2 * (k : ℝ) - 1) * (2 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2) by ring,
+    show (4 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2) * tardosScore G adj =
       4 * (n : ℝ) ^ 2 * ((D : ℝ) * (tableSum n A : ℝ) -
         (penaltyCoeff n : ℝ) * (nonEdgeSqSum n adj A : ℝ)) +
-        (tableSum n adj : ℝ) * (D : ℝ) ^ 2 := by
-    dsimp only [tardosScore]
-    rw [hobj, ← he2]
-    field_simp [hn_pos.ne', hDpos.ne']
-  have hmul_rhs : (4 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2) * ((k : ℝ) - 1 / 2) =
-      (2 * (k : ℝ) - 1) * (2 * (n : ℝ) ^ 2 * (D : ℝ) ^ 2) := by ring
-  have hk0 : k ≠ 0 := by omega
-  have hnlt : ¬ n < k := by omega
-  simp only [tardosCoreDecider, hk0, hnlt, ↓reduceIte, decide_eq_true_eq]
-  rw [← mul_le_mul_iff_of_pos_left hscale_pos, hmul_rhs, hmul]
+        (tableSum n adj : ℝ) * (D : ℝ) ^ 2 by
+      dsimp only [tardosScore]
+      rw [hobj, ← he2]
+      field_simp [(Nat.cast_pos.mpr hn).ne', hDpos.ne']]
   dsimp only [A, D]
   exact_mod_cast Iff.rfl
 
@@ -519,55 +441,38 @@ private theorem tardosCoreDecider_mono {n k : ℕ} {G₁ G₂ : SimpleGraph (Fin
   · simp [tardosCoreDecider, hk0, hkn] at hacc
   by_cases hEq : G₁ = G₂
   · subst hEq
-    have hadj_eq : adj₁ = adj₂ := eq_of_isTableShape_of_rowEntry_eq h₁.1 h₂.1 fun i hi j hj => by
+    rwa [← eq_of_isTableShape_of_rowEntry_eq h₁.1 h₂.1 fun i hi j hj => by
       by_cases he : G₁.Adj ⟨i, hi⟩ ⟨j, hj⟩
       · rw [(h₁.2 ⟨i, hi⟩ ⟨j, hj⟩).1 he, (h₂.2 ⟨i, hi⟩ ⟨j, hj⟩).1 he]
-      · rw [(h₁.2 ⟨i, hi⟩ ⟨j, hj⟩).2 he, (h₂.2 ⟨i, hi⟩ ⟨j, hj⟩).2 he]
-    rwa [← hadj_eq]
+      · rw [(h₁.2 ⟨i, hi⟩ ⟨j, hj⟩).2 he, (h₂.2 ⟨i, hi⟩ ⟨j, hj⟩).2 he]]
   · have hn : 1 ≤ n := by omega
     rw [tardosCoreDecider_eq_true_iff (by omega) (by omega) G₁ h₁] at hacc
     rw [tardosCoreDecider_eq_true_iff (by omega) (by omega) G₂ h₂]
     obtain ⟨_, _, hobj1_le⟩ := fwFinalTable_spec hn G₁ h₁
     obtain ⟨_, hobj2_gt, _⟩ := fwFinalTable_spec hn G₂ h₂
-    have htheta_le : penalizedTheta G₁ ≤ penalizedTheta G₂ := penalizedTheta_mono hle
-    have hne : ∃ u v : Fin n, G₂.Adj u v ∧ ¬ G₁.Adj u v := by
+    obtain ⟨u, v, huv2, huv1⟩ : ∃ u v : Fin n, G₂.Adj u v ∧ ¬ G₁.Adj u v := by
       by_contra hall
       push Not at hall
-      apply hEq
-      ext u v
-      exact ⟨fun h => hle h, fun h => hall u v h⟩
-    obtain ⟨u, v, huv2, huv1⟩ := hne
+      exact hEq (le_antisymm hle hall)
     set E₁ := Finset.univ.filter fun p : Fin n × Fin n => G₁.Adj p.1 p.2
     set E₂ := Finset.univ.filter fun p : Fin n × Fin n => G₂.Adj p.1 p.2
-    have hsub : E₁ ⊆ E₂ := fun p hp =>
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hle (Finset.mem_filter.mp hp).2⟩
-    have hpair_sub : ({(u, v), (v, u)} : Finset (Fin n × Fin n)) ⊆ E₂ \ E₁ := by
-      intro p hp
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hp
-      rcases hp with rfl | rfl
-      · exact Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, huv2⟩,
-          fun h => huv1 (Finset.mem_filter.mp h).2⟩
-      · exact Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, huv2.symm⟩,
-          fun h => huv1 (Finset.mem_filter.mp h).2.symm⟩
-    have hpair_card : ({(u, v), (v, u)} : Finset (Fin n × Fin n)).card = 2 := by
-      rw [Finset.card_pair]
-      intro h
-      exact huv2.ne (Prod.mk.inj h).1
     have hE_diff : E₁.card + 2 ≤ E₂.card := by
-      have h1 : 2 ≤ (E₂ \ E₁).card := hpair_card ▸ Finset.card_le_card hpair_sub
+      have hsub : E₁ ⊆ E₂ := fun p hp =>
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hle (Finset.mem_filter.mp hp).2⟩
+      have h1 : 2 ≤ (E₂ \ E₁).card :=
+        (Finset.card_pair (a := (u, v)) (b := (v, u)) fun h => huv2.ne (Prod.mk.inj h).1) ▸
+          Finset.card_le_card (by
+            simp [E₁, E₂, Finset.insert_subset_iff, huv2, huv2.symm, huv1, mt G₁.adj_symm])
       finset_card
-    have hE_diffR : ((E₁.card : ℝ) + 2) / (4 * (n : ℝ) ^ 2) ≤ (E₂.card : ℝ) / (4 * (n : ℝ) ^ 2) :=
-      div_le_div_of_nonneg_right (by exact_mod_cast hE_diff) (by positivity)
     have hbonus : (E₁.card : ℝ) / (4 * (n : ℝ) ^ 2) + 1 / (2 * (n : ℝ) ^ 2) ≤
-        (E₂.card : ℝ) / (4 * (n : ℝ) ^ 2) := by
-      have h2eq : ((E₁.card : ℝ) + 2) / (4 * (n : ℝ) ^ 2) =
-          (E₁.card : ℝ) / (4 * (n : ℝ) ^ 2) + 1 / (2 * (n : ℝ) ^ 2) := by
-        have hn_ne : (n : ℝ) ≠ 0 := (Nat.cast_pos.mpr hn).ne'
-        field_simp [hn_ne]
-        ring
-      linarith
+        (E₂.card : ℝ) / (4 * (n : ℝ) ^ 2) :=
+      (show (E₁.card : ℝ) / (4 * (n : ℝ) ^ 2) + 1 / (2 * (n : ℝ) ^ 2) =
+          ((E₁.card : ℝ) + 2) / (4 * (n : ℝ) ^ 2) by
+        field_simp [(Nat.cast_pos.mpr hn).ne']
+        ring) ▸
+        div_le_div_of_nonneg_right (by exact_mod_cast hE_diff) (by positivity)
     dsimp only [tardosScore] at hacc ⊢
-    linarith
+    linarith [penalizedTheta_mono hle]
 
 private theorem tardosCoreDecider_of_isNClique {n k : ℕ} {G : SimpleGraph (Fin n)}
     {adj : List (List ℤ)} (hadj : RepresentsGraph n adj G)
@@ -576,21 +481,16 @@ private theorem tardosCoreDecider_of_isNClique {n k : ℕ} {G : SimpleGraph (Fin
   classical
   by_cases hk0 : k = 0
   · simp [tardosCoreDecider, hk0]
-  have hkn : k ≤ n := by
-    rw [← hS.card_eq]
-    exact (Finset.card_le_univ S).trans_eq (Fintype.card_fin n)
+  have hkn : k ≤ n := hS.card_eq ▸ (Finset.card_le_univ S).trans_eq (Fintype.card_fin n)
   have hn : 1 ≤ n := by omega
   rw [tardosCoreDecider_eq_true_iff (by omega) hkn G hadj]
   obtain ⟨_, hobj_gt, _⟩ := fwFinalTable_spec hn G hadj
-  have hcl : (k : ℝ) ≤ penalizedTheta G := clique_le_penalizedTheta ⟨S, hS⟩
-  have h12 : 1 / (2 * (n : ℝ) ^ 2) ≤ 1 / 2 := by
-    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-    cast_nlinarith
-  have hbonus_nn : (0 : ℝ) ≤
-      ((Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card : ℝ) / (4 * (n : ℝ) ^ 2) :=
-    by positivity
+  have h12 : 1 / (2 * (n : ℝ) ^ 2) ≤ 1 / 2 :=
+    (div_le_div_iff₀ (by positivity) (by norm_num)).2 (by cast_nlinarith)
   dsimp only [tardosScore]
-  linarith
+  linarith [clique_le_penalizedTheta ⟨S, hS⟩,
+    show (0 : ℝ) ≤ ((Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card : ℝ) /
+      (4 * (n : ℝ) ^ 2) by positivity]
 
 private theorem tardosCoreDecider_eq_false_of_colorable {n k : ℕ} (hk1 : 1 ≤ k)
     {G : SimpleGraph (Fin n)} {adj : List (List ℤ)}
@@ -604,20 +504,15 @@ private theorem tardosCoreDecider_eq_false_of_colorable {n k : ℕ} (hk1 : 1 ≤
   intro hacc
   rw [tardosCoreDecider_eq_true_iff hk1 (by omega) G hadj] at hacc
   obtain ⟨_, _, hobj_le⟩ := fwFinalTable_spec hn G hadj
-  have hth_le : penalizedTheta G ≤ ((k - 1 : ℕ) : ℝ) + 1 / 16 := penalizedTheta_le_colorable hcol
-  have hk_cast : ((k - 1 : ℕ) : ℝ) = (k : ℝ) - 1 := by
-    rw [Nat.cast_sub hk1, Nat.cast_one]
-  have hE_le : (Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card ≤ n ^ 2 := by
-    calc (Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card
-        ≤ (Finset.univ : Finset (Fin n × Fin n)).card := Finset.card_filter_le _ _
-      _ = n ^ 2 := by simp [sq]
+  have hE_le : (Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card ≤ n ^ 2 :=
+    (Finset.card_filter_le _ _).trans_eq (by simp [sq])
   have hbonus_le :
       ((Finset.univ.filter fun p : Fin n × Fin n => G.Adj p.1 p.2).card : ℝ) /
-        (4 * (n : ℝ) ^ 2) ≤ 1 / 4 := by
-    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-    cast_linarith
+        (4 * (n : ℝ) ^ 2) ≤ 1 / 4 :=
+    (div_le_div_iff₀ (by positivity) (by norm_num)).2 (by cast_linarith)
   dsimp only [tardosScore] at hacc
-  linarith
+  linarith [show penalizedTheta G ≤ (k : ℝ) - 1 + 1 / 16 by
+    simpa [Nat.cast_sub hk1] using penalizedTheta_le_colorable hcol]
 
 /-! ### 4. Native multi-tape `PolyTime` certificates for `tardosCoreDecider` -/
 
@@ -626,36 +521,34 @@ private theorem two_pow_powerSteps_le (n : ℕ) : 2 ^ powerSteps n ≤ 384 * n ^
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
   · have hm : 1 < 192 * n ^ 7 := by
-      have : 1 ≤ n ^ 7 := one_le_pow₀ hn
+      have := Nat.one_le_pow 7 n hn
       omega
     have hlt := Nat.pow_pred_clog_lt_self 2 hm
     rw [Nat.pred_eq_sub_one] at hlt
-    have hc : 1 ≤ Nat.clog 2 (192 * n ^ 7) := Nat.clog_pos (by decide) hm
     have hpow : 2 ^ Nat.clog 2 (192 * n ^ 7) = 2 * 2 ^ (Nat.clog 2 (192 * n ^ 7) - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel hc]
+      rw [← pow_succ', Nat.sub_add_cancel (Nat.clog_pos (by decide) hm)]
+    rw [hpow]
     omega
 
 @[fun_prop]
 private theorem computableInPolyTime_two_pow_powerSteps {α : Type} {encIn : α ↪ List Bool}
     {n : α → ℕ} (hn : ComputableInPolyTime n encIn encUnary) :
     ComputableInPolyTime (fun x => 2 ^ powerSteps (n x)) encIn encUnary := by
-  have hnB : ComputableInPolyTime n encIn encNat := ComputableInPolyTime.unary_to_binary.comp hn
-  have hm : ComputableInPolyTime (fun x => 192 * (n x) ^ 7) encIn encNat := by polytime
-  have hval : ComputableInPolyTime (fun x => 2 ^ powerSteps (n x)) encIn encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (ComputableInPolyTime.binary_clog_two.comp hm)
-  have hbd : ComputableInPolyTime (fun x => 384 * (n x) ^ 7 + 1) encIn encUnary := by polytime
-  exact ComputableInPolyTime.binary_to_unary_bounded hval hbd fun x => two_pow_powerSteps_le (n x)
+  have hnB := ComputableInPolyTime.unary_to_binary.comp hn
+  exact ComputableInPolyTime.binary_to_unary_bounded
+    (ComputableInPolyTime.binary_two_pow.comp (ComputableInPolyTime.binary_clog_two.comp
+      (by polytime : ComputableInPolyTime (fun x => 192 * (n x) ^ 7) encIn encNat)))
+    (by polytime) fun x => two_pow_powerSteps_le (n x)
 
 @[fun_prop]
 private theorem computableInPolyTime_fwDenom_int {α : Type} {encIn : α ↪ List Bool}
     {n t : α → ℕ} (hn : ComputableInPolyTime n encIn encUnary)
     (ht : ComputableInPolyTime t encIn encUnary) :
     ComputableInPolyTime (fun x => (fwDenom (n x) (t x) : ℤ)) encIn encIntBin := by
-  have hnB : ComputableInPolyTime n encIn encNat := ComputableInPolyTime.unary_to_binary.comp hn
-  have htB : ComputableInPolyTime t encIn encNat := ComputableInPolyTime.unary_to_binary.comp ht
-  have hfw : ComputableInPolyTime (fun x => fwDenom (n x) (t x)) encIn encNat := by
-    polytime [fwDenom, roundDenom, roundScale, triWeight]
-  exact ComputableInPolyTime.intBin_natCast.comp hfw
+  have hnB := ComputableInPolyTime.unary_to_binary.comp hn
+  have htB := ComputableInPolyTime.unary_to_binary.comp ht
+  exact ComputableInPolyTime.intBin_natCast.comp
+    (by polytime [fwDenom, roundDenom, roundScale, triWeight])
 
 @[fun_prop]
 private theorem computableInPolyTime_shiftedGradTable {α : Type} {encIn : α ↪ List Bool}
@@ -666,16 +559,15 @@ private theorem computableInPolyTime_shiftedGradTable {α : Type} {encIn : α �
     (hA : ComputableInPolyTime A encIn encIntTable) :
     ComputableInPolyTime (fun x => shiftedGradTable (n x) (adj x) (t x) (A x))
       encIn encIntTable := by
-  unfold shiftedGradTable
   refine computableInPolyTime_tabulateTable hn hn ?_
   have hnB := ComputableInPolyTime.unary_to_binary.comp
     (hn.comp (encTableIndex_ctx_polyTime encIn .id'))
-  have hshift : ComputableInPolyTime (fun q : TableIndex α => (shiftCoeff (n q.ctx) : ℤ))
-      (encTableIndex encIn) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (by polytime [shiftCoeff])
-  have hpen : ComputableInPolyTime (fun q : TableIndex α => (penaltyCoeff (n q.ctx) : ℤ))
-      (encTableIndex encIn) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (by polytime [penaltyCoeff])
+  have := ComputableInPolyTime.intBin_natCast.comp
+    (by polytime [shiftCoeff] :
+      ComputableInPolyTime (fun q : TableIndex α => shiftCoeff (n q.ctx)) _ encNat)
+  have := ComputableInPolyTime.intBin_natCast.comp
+    (by polytime [penaltyCoeff] :
+      ComputableInPolyTime (fun q : TableIndex α => penaltyCoeff (n q.ctx)) _ encNat)
   polytime
 
 @[fun_prop]
@@ -683,11 +575,10 @@ private theorem computableInPolyTime_powerCols {α : Type} {encIn : α ↪ List 
     {n : α → ℕ} {B : α → List (List ℤ)}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hB : ComputableInPolyTime B encIn encIntTable) :
-    ComputableInPolyTime (fun x => powerCols (n x) (B x)) encIn encIntTable := by
-  unfold powerCols
-  refine ComputableInPolyTime.mapWithInput (by polytime) ?_
-  exact IntTable.computableInPolyTime_powerColumn (hB.comp (by polytime))
-    (computableInPolyTime_two_pow_powerSteps (hn.comp (by polytime))) (by polytime)
+    ComputableInPolyTime (fun x => powerCols (n x) (B x)) encIn encIntTable :=
+  ComputableInPolyTime.mapWithInput (by polytime) <|
+    IntTable.computableInPolyTime_powerColumn (hB.comp (by polytime))
+      (computableInPolyTime_two_pow_powerSteps (hn.comp (by polytime))) (by polytime)
 
 @[fun_prop]
 private theorem computableInPolyTime_roundBaseTable {α : Type} {encIn : α ↪ List Bool}
@@ -695,7 +586,6 @@ private theorem computableInPolyTime_roundBaseTable {α : Type} {encIn : α ↪ 
     (hn : ComputableInPolyTime n encIn encUnary)
     (hcols : ComputableInPolyTime cols encIn encIntTable) :
     ComputableInPolyTime (fun x => roundBaseTable (n x) (cols x)) encIn encIntTable := by
-  unfold roundBaseTable
   have htrP : ComputableInPolyTime
       (fun x => ((List.range (n x)).map fun i => rowEntry (cols x) i i).sum) encIn encIntBin :=
     ComputableInPolyTime.intBin_sum.comp
@@ -703,10 +593,10 @@ private theorem computableInPolyTime_roundBaseTable {α : Type} {encIn : α ↪ 
   refine computableInPolyTime_tabulateTable hn hn ?_
   have hnB := ComputableInPolyTime.unary_to_binary.comp
     (hn.comp (encTableIndex_ctx_polyTime encIn .id'))
-  have hsc : ComputableInPolyTime (fun q : TableIndex α => (roundScale (n q.ctx) : ℤ))
-      (encTableIndex encIn) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (by polytime [roundScale])
-  have htr' := htrP.comp (encTableIndex_ctx_polyTime encIn .id')
+  have := ComputableInPolyTime.intBin_natCast.comp
+    (by polytime [roundScale] :
+      ComputableInPolyTime (fun q : TableIndex α => roundScale (n q.ctx)) _ encNat)
+  have := htrP.comp (encTableIndex_ctx_polyTime encIn .id')
   polytime
 
 @[fun_prop]
@@ -722,20 +612,15 @@ private theorem computableInPolyTime_roundTable {α : Type} {encIn : α ↪ List
     (hn : ComputableInPolyTime n encIn encUnary)
     (hcols : ComputableInPolyTime cols encIn encIntTable) :
     ComputableInPolyTime (fun x => roundTable (n x) (cols x)) encIn encIntTable := by
-  unfold roundTable
   have hbase := computableInPolyTime_roundBaseTable hn hcols
   have htrBase : ComputableInPolyTime
       (fun x => ((List.range (n x)).map fun i => rowEntry (roundBaseTable (n x) (cols x)) i i).sum)
       encIn encIntBin :=
     ComputableInPolyTime.intBin_sum.comp
       (ComputableInPolyTime.mapWithInput (by polytime) (by polytime))
-  have hslack : ComputableInPolyTime
-      (fun x => (roundDenom (n x) : ℤ) -
-        ((List.range (n x)).map fun i => rowEntry (roundBaseTable (n x) (cols x)) i i).sum)
-      encIn encIntBin := by polytime
   refine computableInPolyTime_tabulateTable hn hn ?_
-  have hslack' := hslack.comp (encTableIndex_ctx_polyTime encIn .id')
-  have hbase' := hbase.comp (encTableIndex_ctx_polyTime encIn .id')
+  have := htrBase.comp (encTableIndex_ctx_polyTime encIn .id')
+  have := hbase.comp (encTableIndex_ctx_polyTime encIn .id')
   polytime
 
 private theorem computableInPolyTime_fwStep :
@@ -743,24 +628,17 @@ private theorem computableInPolyTime_fwStep :
       (encProd (encProd encUnary encIntTable) (encProd encUnary encIntTable))
       (encProd encUnary encIntTable) := by
   unfold fwStep
-  have hnext : ComputableInPolyTime
-      (fun p : (ℕ × List (List ℤ)) × (ℕ × List (List ℤ)) =>
-        tabulateTable p.1.1 p.1.1 fun i j =>
-          rowEntry p.2.2 i j + ((p.1.1 * (p.2.1 + 2) : ℕ) : ℤ) *
-            rowEntry (roundTable p.1.1 (powerCols p.1.1 (shiftedGradTable p.1.1 p.1.2 p.2.1 p.2.2)))
-              i j)
-      (encProd (encProd encUnary encIntTable) (encProd encUnary encIntTable)) encIntTable := by
-    refine computableInPolyTime_tabulateTable (by polytime) (by polytime) ?_
-    have hw : ComputableInPolyTime
-        (fun q : TableIndex ((ℕ × List (List ℤ)) × (ℕ × List (List ℤ))) =>
-          ((q.ctx.1.1 * (q.ctx.2.1 + 2) : ℕ) : ℤ))
-        (encTableIndex (encProd (encProd encUnary encIntTable) (encProd encUnary encIntTable)))
-        encIntBin :=
-      ComputableInPolyTime.intBin_natCast_unary.comp (by polytime)
-    polytime
-  exact (by polytime : ComputableInPolyTime
-      (fun p : (ℕ × List (List ℤ)) × (ℕ × List (List ℤ)) => p.2.1 + 1)
-      (encProd (encProd encUnary encIntTable) (encProd encUnary encIntTable)) encUnary).prod hnext
+  refine (by polytime :
+      ComputableInPolyTime (fun p : (ℕ × List (List ℤ)) × (ℕ × List (List ℤ)) => p.2.1 + 1)
+        _ encUnary).prod
+    (computableInPolyTime_tabulateTable (by polytime) (by polytime) ?_)
+  have hw : ComputableInPolyTime
+      (fun q : TableIndex ((ℕ × List (List ℤ)) × (ℕ × List (List ℤ))) =>
+        ((q.ctx.1.1 * (q.ctx.2.1 + 2) : ℕ) : ℤ))
+      (encTableIndex (encProd (encProd encUnary encIntTable) (encProd encUnary encIntTable)))
+      encIntBin :=
+    ComputableInPolyTime.intBin_natCast_unary.comp (by polytime)
+  polytime
 
 private theorem length_encIntTable_le {n B : ℕ} {A : List (List ℤ)}
     (hshape : IsTableShape n n A) (hbound : ∀ i < n, ∀ j < n, (rowEntry A i j).natAbs.size ≤ B) :
@@ -777,11 +655,10 @@ private theorem length_encIntTable_le {n B : ℕ} {A : List (List ℤ)}
 private theorem computableInPolyTime_tableSum {α : Type} {encIn : α ↪ List Bool}
     {n : α → ℕ} {A : α → List (List ℤ)}
     (hn : ComputableInPolyTime n encIn encUnary) (hA : ComputableInPolyTime A encIn encIntTable) :
-    ComputableInPolyTime (fun x => tableSum (n x) (A x)) encIn encIntBin := by
-  unfold tableSum
-  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-  polytime
+    ComputableInPolyTime (fun x => tableSum (n x) (A x)) encIn encIntBin :=
+  ComputableInPolyTime.intBin_sum.comp <| ComputableInPolyTime.mapWithInput (by polytime) <|
+    ComputableInPolyTime.intBin_sum.comp <|
+      ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
 
 @[fun_prop]
 private theorem computableInPolyTime_nonEdgeSqSum {α : Type} {encIn : α ↪ List Bool}
@@ -789,42 +666,32 @@ private theorem computableInPolyTime_nonEdgeSqSum {α : Type} {encIn : α ↪ Li
     (hn : ComputableInPolyTime n encIn encUnary)
     (hadj : ComputableInPolyTime adj encIn encIntTable)
     (hA : ComputableInPolyTime A encIn encIntTable) :
-    ComputableInPolyTime (fun x => nonEdgeSqSum (n x) (adj x) (A x)) encIn encIntBin := by
-  unfold nonEdgeSqSum
-  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-  refine ComputableInPolyTime.intBin_sum.comp (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-  polytime
+    ComputableInPolyTime (fun x => nonEdgeSqSum (n x) (adj x) (A x)) encIn encIntBin :=
+  ComputableInPolyTime.intBin_sum.comp <| ComputableInPolyTime.mapWithInput (by polytime) <|
+    ComputableInPolyTime.intBin_sum.comp <|
+      ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
 
 private theorem size_fwDenom_le (n t : ℕ) (ht : t ≤ fwSteps n) :
     (fwDenom n t).size ≤ 24 * n + 41 := by
-  have hsz (k : ℕ) : (n ^ k).size ≤ k * n + 1 :=
-    (Nat.size_pow_le n k).trans (Nat.add_le_add_right (Nat.mul_le_mul_left k n.size_le_self) 1)
-  have hrd : (roundDenom n).size ≤ 11 * n + 13 := by
-    have h1 := (Nat.size_add_le (384 * n ^ 9) (n ^ 2)).trans
-      (Nat.add_le_add_right (Nat.add_le_add (Nat.size_mul_le 384 (n ^ 9)) (hsz 2)) 1)
-    have h9 := hsz 9
-    have h384 : (384 : ℕ).size = 9 := by decide
-    change (384 * n ^ 9 + n ^ 2).size ≤ _
+  refine Nat.size_le.mpr ?_
+  have hnp (k : ℕ) : n ^ k ≤ 2 ^ (k * n) :=
+    (Nat.pow_le_pow_left Nat.lt_two_pow_self.le k).trans_eq (by rw [← pow_mul, mul_comm])
+  have h1 : roundDenom n ≤ 2 ^ (9 * n + 9) := by
+    have h9 := hnp 9
+    have h2 : n ^ 2 ≤ 2 ^ (9 * n) := (hnp 2).trans (Nat.pow_le_pow_right (by decide) (by omega))
+    simp only [roundDenom, roundScale, pow_add]
     omega
-  have htri : (triWeight t).size ≤ 12 * n + 28 := by
-    have hfw : (fwSteps n + 2).size ≤ 6 * n + 14 := by
-      have h1 := (Nat.size_add_le (512 * n ^ 6) 2).trans
-        (Nat.add_le_add_right
-          (Nat.add_le_add (Nat.size_mul_le 512 (n ^ 6)) (le_refl (2 : ℕ).size)) 1)
-      have h6 := hsz 6
-      have h512 : (512 : ℕ).size = 10 := by decide
-      have h2 : (2 : ℕ).size = 2 := by decide
-      change (512 * n ^ 6 + 2).size ≤ _
+  have h2 : triWeight t ≤ 2 ^ (12 * n + 20) := by
+    have h6 := hnp 6
+    have ht2 : t + 2 ≤ 2 ^ (6 * n + 10) := by
+      have : 1 ≤ 2 ^ (6 * n) := Nat.one_le_two_pow
+      simp only [fwSteps, pow_add] at ht ⊢
       omega
-    have hle : triWeight t ≤ (fwSteps n + 2) * (fwSteps n + 2) := by
-      unfold triWeight
-      exact (Nat.div_le_self _ 2).trans (Nat.mul_le_mul (by omega) (by omega))
-    exact (Nat.size_le_size hle).trans ((Nat.size_mul_le _ _).trans (by omega))
-  have hmul := (Nat.size_mul_le (n * roundDenom n) (triWeight t)).trans
-    (Nat.add_le_add_right (Nat.size_mul_le n (roundDenom n)) _)
-  have hn := n.size_le_self
-  change (n * roundDenom n * triWeight t).size ≤ _
-  omega
+    exact ((Nat.div_le_self _ 2).trans (Nat.mul_le_mul (by omega : t + 1 ≤ t + 2) le_rfl)).trans <|
+      (Nat.mul_le_mul ht2 ht2).trans_eq
+        (by rw [← pow_add, show 6 * n + 10 + (6 * n + 10) = 12 * n + 20 by omega])
+  exact ((Nat.mul_le_mul (Nat.mul_le_mul Nat.lt_two_pow_self.le h1) h2).trans_eq
+    (by rw [← pow_add, ← pow_add])).trans_lt (Nat.pow_lt_pow_right (by decide) (by omega))
 
 /-- Uniform `PolyTime` certificate for `tardosCoreDecider` whenever every input's adjacency table
 represents a simple graph on `Fin (n x)`. -/
@@ -835,50 +702,35 @@ private theorem computableInPolyTime_tardosCoreDecider {α : Type} {encIn : α �
     (hadj : ComputableInPolyTime adj encIn encIntTable)
     (hrep : ∀ x, 1 ≤ n x → ∃ G : SimpleGraph (Fin (n x)), RepresentsGraph (n x) (adj x) G) :
     ComputableInPolyTime (fun x => tardosCoreDecider (n x) (k x) (adj x)) encIn encBool := by
-  have hfw : ComputableInPolyTime (fun x => fwFinalTable (n x) (adj x)) encIn encIntTable := by
-    unfold fwFinalTable
-    have hcount : ComputableInPolyTime (fun x => fwSteps (n x)) encIn encUnary := by
-      polytime [fwSteps]
-    have hinit : ComputableInPolyTime (fun x => (0, initTable (n x))) encIn
-        (encProd encUnary encIntTable) :=
-      (ComputableInPolyTime.const 0).prod (computableInPolyTime_tabulateTable hn hn (by polytime))
-    have hnBound := hn.polyBounded
-    have hiter := ComputableInPolyTime.iterateWith (encPar := encProd encUnary encIntTable)
-      (encState := encProd encUnary encIntTable)
-      (hn.prod hadj) hcount hinit computableInPolyTime_fwStep
-      (bound := fun x =>
-        2 * (fwSteps (n x) + 1) + 2 * (n x * (2 * (n x * (2 * (24 * n x + 42) + 1)) + 1)) + 2)
-      (by unfold fwSteps; growth_poly [hnBound])
-      (fun x i hi => by
-        rcases Nat.eq_zero_or_pos (n x) with hn0 | hn1
-        · have hi0 : i = 0 := by simp [fwSteps, hn0] at hi; omega
-          subst hi0
-          simp [initTable, tabulateTable, encProd, encList, fwSteps, hn0]
-        · obtain ⟨G, hG⟩ := hrep x hn1
-          obtain ⟨ht1, hshape, _, hbound⟩ := fwIter_invariant hn1 G hG i
-          set st := (fwStep (n x, adj x))^[i] (0, initTable (n x))
-          have hlen_st : (encProd encUnary encIntTable st).length ≤
-              2 * st.1 + 1 + (encIntTable st.2).length := by
-            rw [length_encProd]
-            have hu : (encUnary st.1).length = st.1 := List.length_replicate
+  have hfw : ComputableInPolyTime (fun x => fwFinalTable (n x) (adj x)) encIn encIntTable :=
+    (ComputableInPolyTime.snd encUnary encIntTable).comp <|
+      ComputableInPolyTime.iterateWith (encPar := encProd encUnary encIntTable)
+        (encState := encProd encUnary encIntTable)
+        (hn.prod hadj) (by polytime [fwSteps])
+        ((ComputableInPolyTime.const 0).prod
+          (computableInPolyTime_tabulateTable hn hn (by polytime)))
+        computableInPolyTime_fwStep
+        (bound := fun x =>
+          2 * (fwSteps (n x) + 1) + 2 * (n x * (2 * (n x * (2 * (24 * n x + 42) + 1)) + 1)) + 2)
+        (by unfold fwSteps; growth_poly [hn.polyBounded]) fun x i hi => by
+          rcases Nat.eq_zero_or_pos (n x) with hn0 | hn1
+          · obtain rfl : i = 0 := Nat.eq_zero_of_le_zero (by simpa [fwSteps, hn0] using hi)
+            simp [initTable, tabulateTable, encProd, encList, fwSteps, hn0]
+          · obtain ⟨G, hG⟩ := hrep x hn1
+            obtain ⟨ht1, hshape, _, hbound⟩ := fwIter_invariant hn1 G hG i
+            have htab_le := length_encIntTable_le hshape fun r hr c hc =>
+              (Nat.size_le_size (Int.ofNat_le.mp (Int.natCast_natAbs _ ▸ hbound r hr c hc))).trans
+                (size_fwDenom_le (n x) i hi)
+            rw [show 24 * n x + 41 + 1 = 24 * n x + 42 by omega] at htab_le
+            rw [length_encProd, show (encUnary _).length = _ from List.length_replicate, ht1]
             omega
-          have htab_le : (encIntTable st.2).length ≤
-              n x * (2 * (n x * (2 * (24 * n x + 42) + 1)) + 1) := by
-            refine length_encIntTable_le hshape fun r hr c hc => ?_
-            have habs : (rowEntry st.2 r c).natAbs ≤ fwDenom (n x) i :=
-              Int.ofNat_le.mp (by rw [Int.natCast_natAbs]; exact hbound r hr c hc)
-            exact (Nat.size_le_size habs).trans ((size_fwDenom_le (n x) i hi).trans (by omega))
-          rw [ht1] at hlen_st; omega)
-    exact (ComputableInPolyTime.snd encUnary encIntTable).comp hiter
   have hnB := ComputableInPolyTime.unary_to_binary.comp hn
-  have hD : ComputableInPolyTime (fun x => (fwDenom (n x) (fwSteps (n x)) : ℤ)) encIn encIntBin :=
-    computableInPolyTime_fwDenom_int hn (by polytime [fwSteps])
-  have hpen : ComputableInPolyTime (fun x => (penaltyCoeff (n x) : ℤ)) encIn encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp (by polytime [penaltyCoeff])
-  have hnZ : ComputableInPolyTime (fun x => (n x : ℤ)) encIn encIntBin :=
-    ComputableInPolyTime.intBin_natCast_unary.comp hn
-  have hkZ : ComputableInPolyTime (fun x => (k x : ℤ)) encIn encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp hk
+  have hD := computableInPolyTime_fwDenom_int hn
+    (by polytime [fwSteps] : ComputableInPolyTime (fun x => fwSteps (n x)) encIn encUnary)
+  have hpen := ComputableInPolyTime.intBin_natCast.comp
+    (by polytime [penaltyCoeff] : ComputableInPolyTime (fun x => penaltyCoeff (n x)) encIn encNat)
+  have hnZ := ComputableInPolyTime.intBin_natCast_unary.comp hn
+  have hkZ := ComputableInPolyTime.intBin_natCast.comp hk
   polytime [tardosCoreDecider]
 
 /-! ### 5. Explicit monotone language in `P encBits \ MonotonePPoly` -/
@@ -896,20 +748,15 @@ private theorem triEdgeIdx_comm (i j : ℕ) : triEdgeIdx i j = triEdgeIdx j i :=
 
 private theorem tri_lt_of_lt {a b d : ℕ} (hab : a < b) (hbd : b < d) :
     b * (b - 1) / 2 + a < d * (d - 1) / 2 := by
+  have he1 := (Nat.even_mul_pred_self b).two_dvd
+  have he2 := (Nat.even_mul_pred_self d).two_dvd
   have h1 : b * (b - 1) + 2 * a < b * (b + 1) := by
     cases b with
     | zero => omega
     | succ m =>
       simp only [Nat.add_sub_cancel]
       nlinarith
-  have h2 : b * (b + 1) ≤ d * (d - 1) := by
-    cases d with
-    | zero => omega
-    | succ m =>
-      simp only [Nat.add_sub_cancel]
-      nlinarith
-  have he1 : 2 ∣ b * (b - 1) := (Nat.even_mul_pred_self b).two_dvd
-  have he2 : 2 ∣ d * (d - 1) := (Nat.even_mul_pred_self d).two_dvd
+  have h2 : b * (b + 1) ≤ d * (d - 1) := mul_comm d (d - 1) ▸ Nat.mul_le_mul (by omega) (by omega)
   omega
 
 private theorem triEdgeIdx_lt {n i j : ℕ} (hi : i < n) (hj : j < n) (hne : i ≠ j) :
@@ -924,13 +771,10 @@ private theorem triEdgeIdx_lt {n i j : ℕ} (hi : i < n) (hj : j < n) (hne : i �
 private theorem triEdgeIdx_injective {i₁ j₁ i₂ j₂ : ℕ} (h1 : i₁ < j₁) (h2 : i₂ < j₂)
     (heq : triEdgeIdx i₁ j₁ = triEdgeIdx i₂ j₂) : i₁ = i₂ ∧ j₁ = j₂ := by
   simp only [triEdgeIdx, h1, h2, ↓reduceIte] at heq
-  have hj : j₁ = j₂ := by
-    rcases lt_trichotomy j₁ j₂ with hlt1 | rfl | hgt1
-    · exact absurd heq (lt_of_lt_of_le (tri_lt_of_lt h1 hlt1) (Nat.le_add_right _ _)).ne
-    · rfl
-    · exact absurd heq.symm (lt_of_lt_of_le (tri_lt_of_lt h2 hgt1) (Nat.le_add_right _ _)).ne
-  subst hj
-  omega
+  rcases lt_trichotomy j₁ j₂ with hlt | rfl | hgt
+  · exact absurd heq (lt_of_lt_of_le (tri_lt_of_lt h1 hlt) (Nat.le_add_right _ _)).ne
+  · omega
+  · exact absurd heq.symm (lt_of_lt_of_le (tri_lt_of_lt h2 hgt) (Nat.le_add_right _ _)).ne
 
 /-- Bijection between unordered distinct vertex pairs `Edge n` and `Fin (n.choose 2)` via
 `triEdgeIdx`. -/
@@ -976,18 +820,15 @@ private theorem triEdgeEquiv_edge {n : ℕ} {u v : Fin n} (h : u ≠ v) :
 /-- Recover `n` from `m = n.choose 2`: `(2 * n.choose 2).sqrt + 1 = n` for every `n ≥ 1`. -/
 private theorem sqrt_two_mul_choose_two_add_one {n : ℕ} (hn : 1 ≤ n) :
     (2 * n.choose 2).sqrt + 1 = n := by
-  have h2 : 2 * n.choose 2 = n * (n - 1) := by
-    rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self n).two_dvd]
-  rw [h2]
-  have hsq : (n * (n - 1)).sqrt = n - 1 := by
-    cases n with
-    | zero => omega
-    | succ m =>
-      simp only [Nat.add_sub_cancel]
-      exact le_antisymm
-        (Nat.le_of_lt_succ (Nat.sqrt_lt.mpr (by nlinarith)))
+  rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self n).two_dvd]
+  cases n with
+  | zero => omega
+  | succ m =>
+    have hsq : ((m + 1) * m).sqrt = m :=
+      le_antisymm (Nat.le_of_lt_succ (Nat.sqrt_lt.mpr (by nlinarith)))
         (Nat.le_sqrt.mpr (by nlinarith))
-  omega
+    simp only [Nat.add_sub_cancel]
+    exact congrArg (· + 1) hsq
 
 /-- Executable `n × n` `0/1` adjacency table decoded from an edge bit word `w : List Bool` via
 `triEdgeIdx`. -/
@@ -1027,55 +868,37 @@ def tardosLang : Language Bool :=
 private theorem mem_tardosLang_iff_of_length {n : ℕ} (hn : 2 ≤ n) {w : List Bool}
     (hw : w.length = n.choose 2) :
     w ∈ tardosLang ↔ tardosCoreDecider n (n.sqrt + 1) (wordAdjTable n w) = true := by
-  have hrec : (2 * w.length).sqrt + 1 = n := by
-    rw [hw]
-    exact sqrt_two_mul_choose_two_add_one (by omega)
-  have hlen : n * (n - 1) / 2 = w.length := by
-    rw [hw, Nat.choose_two_right]
   change tardosLangDecider w = true ↔ _
-  simp only [tardosLangDecider, hrec, hn, hlen, decide_true, Bool.and_self, ↓reduceIte]
+  simp only [tardosLangDecider, hw, sqrt_two_mul_choose_two_add_one (show 1 ≤ n by omega), hn,
+    ← Nat.choose_two_right, decide_true, Bool.and_self, ↓reduceIte]
 
 /-- Every length slice of `tardosLang` is a monotone Boolean function. -/
-theorem monotone_slice_tardosLang (m : ℕ) : Monotone (tardosLang.slice m) := by
-  intro x y hxy
+theorem monotone_slice_tardosLang (m : ℕ) : Monotone (tardosLang.slice m) := fun x y hxy => by
   cases hx : tardosLang.slice m x
   · exact Bool.false_le _
-  · have hy : tardosLang.slice m y = true := by
-      rw [Language.slice_eq_true_iff] at hx ⊢
-      change tardosLangDecider (List.ofFn x) = true at hx
-      change tardosLangDecider (List.ofFn y) = true
-      set n := (2 * m).sqrt + 1
-      have hlx : (List.ofFn x).length = m := List.length_ofFn
-      have hly : (List.ofFn y).length = m := List.length_ofFn
-      simp only [tardosLangDecider, hlx, hly] at hx ⊢
-      split_ifs at hx ⊢ with hc
-      · refine tardosCoreDecider_mono (representsGraph_wordAdjTable n (List.ofFn x))
-          (representsGraph_wordAdjTable n (List.ofFn y)) ?_ hx
-        intro u v ⟨hne, hbit⟩
-        refine ⟨hne, ?_⟩
-        have hidx : triEdgeIdx u.val v.val < m := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-          exact (triEdgeIdx_lt u.isLt v.isLt (fun h => hne (Fin.ext h))).trans_eq
-            (by rw [Nat.choose_two_right]; exact hc.2)
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hidx, ↓reduceDIte,
-          Option.getD_some] at hbit ⊢
-        exact hxy ⟨triEdgeIdx u.val v.val, hidx⟩ hbit
-    rw [hy]
+  · rw [Language.slice_eq_true_iff] at hx
+    suffices List.ofFn y ∈ tardosLang from Language.slice_eq_true_iff.mpr this ▸ le_rfl
+    change tardosLangDecider (List.ofFn x) = true at hx
+    change tardosLangDecider (List.ofFn y) = true
+    simp only [tardosLangDecider, List.length_ofFn] at hx ⊢
+    split_ifs at hx ⊢ with hc
+    refine tardosCoreDecider_mono (representsGraph_wordAdjTable _ _)
+      (representsGraph_wordAdjTable _ _) (fun u v ⟨hne, hbit⟩ => ⟨hne, ?_⟩) hx
+    have hidx : triEdgeIdx u.val v.val < m :=
+      (triEdgeIdx_lt u.isLt v.isLt (Fin.val_ne_of_ne hne)).trans_eq
+        (Nat.choose_two_right _ ▸ (of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hc).2))
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hidx, ↓reduceDIte,
+      Option.getD_some] at hbit ⊢
+    exact hxy ⟨triEdgeIdx u.val v.val, hidx⟩ hbit
 
 /-- **Clique acceptance for `tardosLang`**: if the graph decoded from an `n.choose 2`-bit word `w`
 contains an `(n.sqrt + 1)`-clique, then `w ∈ tardosLang`. -/
 theorem tardosLang_of_isNClique {n : ℕ} {w : List Bool} (hw : w.length = n.choose 2)
     {S : Finset (Fin n)} (hS : (wordGraph n w).IsNClique (n.sqrt + 1) S) :
     w ∈ tardosLang := by
-  have hcard : n.sqrt + 1 ≤ n := by
-    calc n.sqrt + 1 = S.card := hS.card_eq.symm
-      _ ≤ Fintype.card (Fin n) := Finset.card_le_univ S
-      _ = n := Fintype.card_fin n
+  have hcard : n.sqrt + 1 ≤ n := hS.card_eq ▸ (Finset.card_le_univ S).trans_eq (Fintype.card_fin n)
   have hn : 2 ≤ n := by
-    rcases n with _ | _ | n
-    · simp at hcard
-    · simp at hcard
-    · omega
+    rcases n with _ | _ | n <;> simp_all
   rw [mem_tardosLang_iff_of_length hn hw]
   exact tardosCoreDecider_of_isNClique (representsGraph_wordAdjTable n w) hS
 
@@ -1085,17 +908,14 @@ theorem tardosLang_notMem_of_colorable {n : ℕ} {w : List Bool}
     (hw : w.length = n.choose 2) (hcol : (wordGraph n w).Colorable n.sqrt) :
     w ∉ tardosLang := by
   by_cases hn : 2 ≤ n
-  · rw [mem_tardosLang_iff_of_length hn hw]
-    have hf := tardosCoreDecider_eq_false_of_colorable (k := n.sqrt + 1) (by omega)
-      (representsGraph_wordAdjTable n w) (by simpa using hcol)
-    rw [hf]
+  · rw [mem_tardosLang_iff_of_length hn hw,
+      tardosCoreDecider_eq_false_of_colorable (k := n.sqrt + 1) (by omega)
+        (representsGraph_wordAdjTable n w) (by simpa using hcol)]
     decide
   · have hlen : w.length = 0 := by
-      have : n = 0 ∨ n = 1 := by omega
-      rcases this with rfl | rfl <;> simpa using hw
-    have hw_nil : w = [] := List.eq_nil_of_length_eq_zero hlen
-    subst hw_nil
-    change tardosLangDecider [] ≠ true
+      rcases (show n = 0 ∨ n = 1 by omega) with rfl | rfl <;> simpa using hw
+    change tardosLangDecider w ≠ true
+    rw [List.eq_nil_of_length_eq_zero hlen]
     simp [tardosLangDecider]
 
 @[fun_prop]
@@ -1104,18 +924,15 @@ private theorem computableInPolyTime_triEdgeIdx {α : Type} {encIn : α ↪ List
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun x => triEdgeIdx (i x) (j x)) encIn encUnary := by
   unfold triEdgeIdx
-  have hhalf : ∀ (a b : α → ℕ), ComputableInPolyTime a encIn encUnary →
-      ComputableInPolyTime b encIn encUnary →
-      ComputableInPolyTime (fun x => b x * (b x - 1) / 2 + a x) encIn encUnary :=
-    fun a b ha hb => by
-      have haB := ComputableInPolyTime.unary_to_binary.comp ha
-      have hbB := ComputableInPolyTime.unary_to_binary.comp hb
-      have hval : ComputableInPolyTime (fun x => b x * (b x - 1) / 2 + a x) encIn encNat := by
-        polytime
-      exact ComputableInPolyTime.binary_to_unary_bounded hval (by polytime :
-          ComputableInPolyTime (fun x => b x * b x + a x) encIn encUnary)
-        fun x => Nat.add_le_add_right
-          ((Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))) _
+  have hhalf (a b : α → ℕ) (ha : ComputableInPolyTime a encIn encUnary)
+      (hb : ComputableInPolyTime b encIn encUnary) :
+      ComputableInPolyTime (fun x => b x * (b x - 1) / 2 + a x) encIn encUnary := by
+    have haB := ComputableInPolyTime.unary_to_binary.comp ha
+    have hbB := ComputableInPolyTime.unary_to_binary.comp hb
+    exact ComputableInPolyTime.binary_to_unary_bounded (by polytime) (by polytime :
+        ComputableInPolyTime (fun x => b x * b x + a x) encIn encUnary)
+      fun x => Nat.add_le_add_right
+        ((Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))) _
   have h1 := hhalf i j hi hj
   have h2 := hhalf j i hj hi
   polytime
@@ -1124,45 +941,34 @@ private theorem computableInPolyTime_triEdgeIdx {α : Type} {encIn : α ↪ List
 multi-tape polynomial time. -/
 theorem tardosLang_mem_P : (tardosLang : Set (List Bool)) ∈ P encBits := by
   refine ⟨tardosLangDecider, ?_, fun _ => Iff.rfl⟩
-  have hmU : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary :=
-    ComputableInPolyTime.length_bits
-  have hmB : ComputableInPolyTime (fun w : List Bool => w.length) encBits encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hmU
+  have hmU := ComputableInPolyTime.length_bits
+  have hmB := ComputableInPolyTime.unary_to_binary.comp hmU
   have hnB : ComputableInPolyTime (fun w : List Bool => (2 * w.length).sqrt + 1)
       encBits encNat := by
-    have h2m : ComputableInPolyTime (fun w : List Bool => 2 * w.length) encBits encNat := by
-      polytime
-    have hsq := ComputableInPolyTime.binary_sqrt.comp h2m
+    have := ComputableInPolyTime.binary_sqrt.comp
+      (by polytime : ComputableInPolyTime (fun w : List Bool => 2 * w.length) encBits encNat)
     polytime
-  have hnU : ComputableInPolyTime (fun w : List Bool => (2 * w.length).sqrt + 1)
-      encBits encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded hnB (by polytime : ComputableInPolyTime
-        (fun w : List Bool => 2 * w.length + 1) encBits encUnary)
-      fun w => Nat.add_le_add_right (Nat.sqrt_le_self _) 1
+  have hnU := ComputableInPolyTime.binary_to_unary_bounded hnB
+    (by polytime : ComputableInPolyTime (fun w : List Bool => 2 * w.length + 1) encBits encUnary)
+    fun w => Nat.add_le_add_right (Nat.sqrt_le_self _) 1
   have hkB : ComputableInPolyTime (fun w : List Bool => ((2 * w.length).sqrt + 1).sqrt + 1)
       encBits encNat := by
-    have hsq := ComputableInPolyTime.binary_sqrt.comp hnB
+    have := ComputableInPolyTime.binary_sqrt.comp hnB
     polytime
   have hadj : ComputableInPolyTime
       (fun w : List Bool => wordAdjTable ((2 * w.length).sqrt + 1) w) encBits encIntTable := by
-    unfold wordAdjTable
     refine computableInPolyTime_tabulateTable hnU hnU ?_
     have hidx := computableInPolyTime_triEdgeIdx
       (encTableIndex_row_polyTime encBits .id') (encTableIndex_col_polyTime encBits .id')
-    have hbit := ComputableInPolyTime.bitsGetDWithInput
+    have := ComputableInPolyTime.bitsGetDWithInput
       (encTableIndex_ctx_polyTime encBits .id') hidx false
     polytime
   have hcore := computableInPolyTime_tardosCoreDecider hnU hkB hadj fun w _ =>
     ⟨wordGraph _ w, representsGraph_wordAdjTable _ w⟩
-  have hcond : ComputableInPolyTime
-      (fun w : List Bool =>
-        decide (2 ≤ (2 * w.length).sqrt + 1) &&
-          decide (((2 * w.length).sqrt + 1) * (((2 * w.length).sqrt + 1) - 1) / 2 = w.length))
-      encBits encBool := by
-    polytime
-  refine (hcond.ite' hcore (ComputableInPolyTime.const false)).of_enc_eq fun w =>
-    congrArg encBool ?_
-  rfl
+  exact ((by polytime : ComputableInPolyTime (fun w : List Bool =>
+    decide (2 ≤ (2 * w.length).sqrt + 1) &&
+      decide (((2 * w.length).sqrt + 1) * (((2 * w.length).sqrt + 1) - 1) / 2 = w.length))
+    encBits encBool).ite' hcore (ComputableInPolyTime.const false)).of_enc_eq fun _ => rfl
 
 /-- **Exponential monotone circuit lower bound for `tardosLang`** [Tardos1988], [AlonBoppana1987]:
 for every `n ≥ 2 ^ 40`, every fan-in-two monotone circuit computing `tardosLang.slice (n.choose 2)`
@@ -1171,94 +977,72 @@ theorem two_pow_lt_size_tardosLang {n : ℕ} (hn : 2 ^ 40 ≤ n)
     {C : Circuit signature (n.choose 2) 1}
     (hC : C.Computes interpretation (single (tardosLang.slice (n.choose 2)))) :
     2 ^ (n.sqrt.sqrt / 2) < C.size := by
-  let π : Fin (n.choose 2) → Fin (edgeCount n) :=
-    fun i => edgeEquiv n ((triEdgeEquiv n).symm i)
-  let C' : Circuit signature (edgeCount n) 1 := C.mapInputs π
-  have hgraph_eq (x : Fin (edgeCount n) → Bool) :
-      wordGraph n (List.ofFn (x ∘ π)) = graph x := by
+  let π : Fin (n.choose 2) → Fin (edgeCount n) := fun i => edgeEquiv n ((triEdgeEquiv n).symm i)
+  have hgraph_eq (x : Fin (edgeCount n) → Bool) : wordGraph n (List.ofFn (x ∘ π)) = graph x := by
     ext u v
     by_cases huv : u = v
     · subst huv
       simp [wordGraph]
     · rw [graph_adj huv]
-      have hlt : triEdgeIdx u.val v.val < n.choose 2 :=
-        triEdgeIdx_lt u.isLt v.isLt (fun h => huv (Fin.ext h))
-      have hπ : π ⟨triEdgeIdx u.val v.val, hlt⟩ = edgeEquiv n (edge huv) := by
-        dsimp only [π]
-        congr 1
-        apply (triEdgeEquiv n).injective
-        rw [Equiv.apply_symm_apply]
-        exact Fin.ext (triEdgeEquiv_edge huv).symm
-      simp only [wordGraph, huv, ne_eq, not_false_eq_true, true_and,
-        List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some,
-        Function.comp_apply, hπ]
-  have hsep : Clique.Separates (n.sqrt + 1) n.sqrt fun x => C'.eval interpretation x 0 := by
-    refine ⟨fun x hcl => ?_, fun x hcol => ?_⟩
-    · obtain ⟨S, hS⟩ := clique_eq_true_iff.mp hcl
-      have heval : C'.eval interpretation x 0 = tardosLang.slice (n.choose 2) (x ∘ π) := by
-        simpa only [C', Circuit.eval_mapInputs, single] using congrFun (hC (x ∘ π)) 0
-      dsimp only
-      rw [heval, Language.slice_eq_true_iff]
-      exact tardosLang_of_isNClique List.length_ofFn (hgraph_eq x ▸ hS)
-    · have heval : C'.eval interpretation x 0 = tardosLang.slice (n.choose 2) (x ∘ π) := by
-        simpa only [C', Circuit.eval_mapInputs, single] using congrFun (hC (x ∘ π)) 0
-      dsimp only
-      rw [heval, Bool.eq_false_iff, ne_eq, Language.slice_eq_true_iff]
-      exact tardosLang_notMem_of_colorable List.length_ofFn (hgraph_eq x ▸ hcol)
-  exact two_pow_lt_size_of_separates_sqrt hn (Nat.lt_succ_self _) (by omega) hsep
+      have hlt := triEdgeIdx_lt u.isLt v.isLt (Fin.val_ne_of_ne huv)
+      have hπ : π ⟨triEdgeIdx u.val v.val, hlt⟩ = edgeEquiv n (edge huv) :=
+        congrArg (edgeEquiv n) <| (triEdgeEquiv n).injective <| by
+          rw [Equiv.apply_symm_apply]
+          exact Fin.ext (triEdgeEquiv_edge huv).symm
+      simp only [wordGraph, huv, ne_eq, not_false_eq_true, true_and, List.getD_eq_getElem?_getD,
+        List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some, Function.comp_apply, hπ]
+  have heval (x : Fin (edgeCount n) → Bool) :
+      (C.mapInputs π).eval interpretation x 0 = tardosLang.slice (n.choose 2) (x ∘ π) := by
+    simpa only [Circuit.eval_mapInputs, single] using congrFun (hC (x ∘ π)) 0
+  refine two_pow_lt_size_of_separates_sqrt (C := C.mapInputs π) hn (Nat.lt_succ_self _) (by omega)
+    ⟨fun x hcl => ?_, fun x hcol => ?_⟩
+  · obtain ⟨S, hS⟩ := clique_eq_true_iff.mp hcl
+    dsimp only
+    rw [heval, Language.slice_eq_true_iff]
+    exact tardosLang_of_isNClique List.length_ofFn (hgraph_eq x ▸ hS)
+  · dsimp only
+    rw [heval, Bool.eq_false_iff, ne_eq, Language.slice_eq_true_iff]
+    exact tardosLang_notMem_of_colorable List.length_ofFn (hgraph_eq x ▸ hcol)
 
 /-- **`tardosLang ∉ MonotonePPoly`** [Tardos1988]: no polynomial-size family of fan-in-two
 monotone circuits decides `tardosLang`. -/
 theorem tardosLang_notMem_MonotonePPoly : tardosLang ∉ MonotonePPoly := by
   rintro ⟨s, ⟨d, hd⟩, hC⟩
-  rw [Filter.EventuallyLE, Filter.eventually_atTop] at hd
-  obtain ⟨M, hM⟩ := hd
+  obtain ⟨M, hM⟩ := Filter.eventually_atTop.mp hd
   let r : ℕ := max 10 (max M (32 * d + 10))
   let n : ℕ := 2 ^ (4 * r)
-  have hr10 : 10 ≤ r := le_max_left _ _
-  have hrM : M ≤ r := (le_max_left _ _).trans (le_max_right _ _)
-  have hrd : 32 * d + 10 ≤ r := (le_max_right _ _).trans (le_max_right _ _)
   have hn40 : 2 ^ 40 ≤ n := Nat.pow_le_pow_right (by decide) (by omega)
   have hpow_sqrt (k : ℕ) : (2 ^ (2 * k)).sqrt = 2 ^ k := by
-    rw [show 2 ^ (2 * k) = 2 ^ k * 2 ^ k by rw [← pow_add]; congr 1; omega, Nat.sqrt_eq]
+    rw [show 2 ^ (2 * k) = 2 ^ k * 2 ^ k by rw [← pow_add, two_mul], Nat.sqrt_eq]
   have hhalf : n.sqrt.sqrt / 2 = 2 ^ (r - 1) := by
-    have h1 : n.sqrt = 2 ^ (2 * r) := by
-      simpa only [n, show 4 * r = 2 * (2 * r) by omega] using hpow_sqrt (2 * r)
-    rw [h1, hpow_sqrt r, show 2 ^ r = 2 ^ (r - 1) * 2 by
-      rw [← pow_succ, Nat.sub_add_cancel (by omega)]]
-    exact Nat.mul_div_cancel _ (by decide)
+    rw [show n.sqrt = 2 ^ (2 * r) by
+        simpa only [n, show 4 * r = 2 * (2 * r) by omega] using hpow_sqrt (2 * r),
+      hpow_sqrt r, show 2 ^ r = 2 ^ (r - 1) * 2 by rw [← pow_succ, Nat.sub_add_cancel (by omega)],
+      Nat.mul_div_cancel _ (by decide)]
   obtain ⟨C, hCc, hCs⟩ := hC (n.choose 2)
   have hlb : 2 ^ (2 ^ (r - 1)) < C.size := by
     simpa only [hhalf] using two_pow_lt_size_tardosLang hn40 hCc
   have hM_le : M ≤ n.choose 2 := by
-    have h4 : 4 ≤ n := le_trans (by decide : 4 ≤ 2 ^ 40) hn40
-    have hle : n ≤ n.choose 2 := by
-      rw [Nat.choose_two_right]
-      have hsub : n - 1 + 1 = n := Nat.sub_add_cancel (by omega)
-      have : 2 * n ≤ n * (n - 1) := by nlinarith
-      omega
-    have hrn : r ≤ n := (Nat.lt_two_pow_self (n := r)).le.trans
-      (Nat.pow_le_pow_right (by decide) (by omega))
-    omega
-  have hch_le : n.choose 2 ≤ 2 ^ (8 * r) := by
     rw [Nat.choose_two_right]
-    calc n * (n - 1) / 2 ≤ n * n :=
-          (Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left n (Nat.sub_le _ _))
-      _ = 2 ^ (8 * r) := by dsimp only [n]; rw [← pow_add]; congr 1; omega
+    have h4 : 4 ≤ n := le_trans (by decide : 4 ≤ 2 ^ 40) hn40
+    have h2 : 2 * n ≤ n * (n - 1) := by nlinarith [Nat.sub_add_cancel (show 1 ≤ n by omega)]
+    have := (Nat.lt_two_pow_self (n := r)).le.trans
+      (Nat.pow_le_pow_right (by decide) (by omega : r ≤ 4 * r))
+    omega
+  have hch : n.choose 2 ≤ 2 ^ (8 * r) := by
+    rw [Nat.choose_two_right]
+    exact ((Nat.div_le_self _ 2).trans (Nat.mul_le_mul_left n (Nat.sub_le _ _))).trans_eq <| by
+      dsimp only [n]
+      rw [← pow_add, show 4 * r + 4 * r = 8 * r by omega]
   have hub : C.size ≤ 2 ^ (8 * d * r) :=
-    calc C.size ≤ s (n.choose 2) := hCs
-      _ ≤ (n.choose 2) ^ d := hM _ hM_le
-      _ ≤ (2 ^ (8 * r)) ^ d := Nat.pow_le_pow_left hch_le d
-      _ = 2 ^ (8 * d * r) := by rw [← pow_mul]; congr 1; ring
+    (hCs.trans (hM _ hM_le)).trans <| (Nat.pow_le_pow_left hch d).trans_eq
+      (by rw [← pow_mul, show 8 * r * d = 8 * d * r by ring])
   have hexp_lt : 2 ^ (r - 1) < 8 * d * r :=
     (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (hlb.trans_le hub)
-  let k := (r - 1) / 2
-  have hk_pow : (k + 1) ^ 2 ≤ 2 ^ (r - 1) :=
-    calc (k + 1) ^ 2 ≤ (2 ^ k) ^ 2 := Nat.pow_le_pow_left (Nat.lt_two_pow_self (n := k)) 2
-      _ = 2 ^ (2 * k) := by rw [← pow_mul, mul_comm]
-      _ ≤ 2 ^ (r - 1) := Nat.pow_le_pow_right (by decide) (by omega)
-  have hdom : 8 * d * r ≤ (k + 1) ^ 2 := by nlinarith [show r ≤ 2 * (k + 1) by omega]
-  omega
+  have hk_pow : ((r - 1) / 2 + 1) ^ 2 ≤ 2 ^ (r - 1) :=
+    ((Nat.pow_le_pow_left (Nat.lt_two_pow_self (n := (r - 1) / 2)) 2).trans_eq
+      (by rw [← pow_mul, mul_comm])).trans (Nat.pow_le_pow_right (by decide) (by omega))
+  nlinarith [show r ≤ 2 * ((r - 1) / 2 + 1) by omega, show 32 * d + 10 ≤ r by omega]
 
 /-- **É. Tardos's exponential separation between monotone circuits and `P`**
 [Tardos1988, pp. 141–142]: there exists a language `L : Language Bool` whose every length slice is
@@ -1292,22 +1076,16 @@ private def graphAdjTable (G : Graph) : List (List ℤ) :=
 private theorem representsGraph_graphAdjTable (G : Graph) :
     RepresentsGraph G.distinctVertices.length (graphAdjTable G) (finGraph G) := by
   refine ⟨isTableShape_tabulateTable _ _ _, fun i j => ?_⟩
-  simp only [graphAdjTable, rowEntry_tabulateTable_of_lt _ i.isLt j.isLt]
   have hiff : (decide (i.val ≠ j.val) &&
       G.adjBool (G.distinctVertices.getD i.val 0) (G.distinctVertices.getD j.val 0)) = true ↔
       (finGraph G).Adj i j := by
     simp only [Bool.and_eq_true, decide_eq_true_eq, Graph.adjBool_eq_true_iff, finGraph,
       SimpleGraph.comap_adj]
-    exact ⟨fun h => h.2,
+    exact ⟨And.right,
       fun h => ⟨fun heq => h.ne (congrArg (fun t => G.distinctVertices.getD t 0) heq), h⟩⟩
-  constructor
-  · intro h
-    simp only [hiff.mpr h, ↓reduceIte]
-  · intro h
-    have hf : (decide (i.val ≠ j.val) &&
-        G.adjBool (G.distinctVertices.getD i.val 0) (G.distinctVertices.getD j.val 0)) = false :=
-      Bool.eq_false_iff.mpr (mt hiff.mp h)
-    simp only [hf, Bool.false_eq_true, ↓reduceIte]
+  simp only [graphAdjTable, rowEntry_tabulateTable_of_lt _ i.isLt j.isLt]
+  exact ⟨fun h => by rw [hiff.mpr h]; rfl,
+    fun h => by rw [Bool.eq_false_iff.mpr (mt hiff.mp h)]; rfl⟩
 
 private def cliqueInstanceDecider (x : CliqueInstance) : Bool :=
   tardosCoreDecider x.graph.distinctVertices.length x.m (graphAdjTable x.graph)
@@ -1334,24 +1112,19 @@ theorem tardos_monotone_clique_coloring_in_P :
   refine ⟨{x | cliqueInstanceDecider x = true}, ⟨cliqueInstanceDecider, ?_, fun _ => Iff.rfl⟩,
     ?_, ?_, ?_⟩
   · unfold cliqueInstanceDecider
-    have hV : ComputableInPolyTime (fun x : CliqueInstance => x.graph.distinctVertices)
-        encCliqueInstance (encList encNat) :=
-      Graph.computableInPolyTime_distinctVertices.comp (by polytime)
-    have hn : ComputableInPolyTime (fun x : CliqueInstance => x.graph.distinctVertices.length)
-        encCliqueInstance encUnary :=
-      (ComputableInPolyTime.length_list encNat).comp hV
+    have hV := Graph.computableInPolyTime_distinctVertices.comp
+      (by polytime : ComputableInPolyTime CliqueInstance.graph encCliqueInstance encGraph)
+    have hn := (ComputableInPolyTime.length_list encNat).comp hV
     have hadj : ComputableInPolyTime (fun x : CliqueInstance => graphAdjTable x.graph)
         encCliqueInstance encIntTable := by
-      unfold graphAdjTable
       refine computableInPolyTime_tabulateTable hn hn ?_
       have hV' := hV.comp (encTableIndex_ctx_polyTime encCliqueInstance .id')
-      have hVi := ComputableInPolyTime.listGetDWithInput hV'
-        (encTableIndex_row_polyTime encCliqueInstance .id') 0
-      have hVj := ComputableInPolyTime.listGetDWithInput hV'
-        (encTableIndex_col_polyTime encCliqueInstance .id') 0
-      have ha := Graph.computableInPolyTime_adjBool_comp
+      have := Graph.computableInPolyTime_adjBool_comp
         (encCliqueInstance_graph_polyTime (encTableIndex_ctx_polyTime encCliqueInstance .id'))
-        hVi hVj
+        (ComputableInPolyTime.listGetDWithInput hV'
+          (encTableIndex_row_polyTime encCliqueInstance .id') 0)
+        (ComputableInPolyTime.listGetDWithInput hV'
+          (encTableIndex_col_polyTime encCliqueInstance .id') 0)
       polytime
     exact computableInPolyTime_tardosCoreDecider hn (by polytime) hadj fun x _ =>
       ⟨finGraph x.graph, representsGraph_graphAdjTable x.graph⟩
@@ -1359,43 +1132,35 @@ theorem tardos_monotone_clique_coloring_in_P :
     have hdist : G₁.distinctVertices = G₂.distinctVertices := by
       simp only [Graph.distinctVertices, hV]
     have hN : G₁.distinctVertices.length = G₂.distinctVertices.length := congrArg List.length hdist
-    let H₂ : SimpleGraph (Fin G₁.distinctVertices.length) :=
-      SimpleGraph.comap (Fin.cast hN) (finGraph G₂)
-    have hrep2 : RepresentsGraph G₁.distinctVertices.length (graphAdjTable G₂) H₂ := by
-      have h0 := representsGraph_graphAdjTable G₂
-      refine ⟨hN ▸ h0.1, fun i j => ?_⟩
-      simpa only [H₂, SimpleGraph.comap_adj, Fin.val_cast] using
-        h0.2 (Fin.cast hN i) (Fin.cast hN j)
-    have hle : finGraph G₁ ≤ H₂ := by
-      intro i j hij
-      have hi : G₁.distinctVertices.getD i.val 0 ∈ G₁.vertices := by
-        rw [← Graph.vertexEquiv_apply]; exact (G₁.vertexEquiv i).property
-      have hj : G₁.distinctVertices.getD j.val 0 ∈ G₁.vertices := by
-        rw [← Graph.vertexEquiv_apply]; exact (G₁.vertexEquiv j).property
-      simpa only [H₂, SimpleGraph.comap_adj, finGraph, Fin.val_cast, hdist] using hE _ hi _ hj hij
-    change tardosCoreDecider G₁.distinctVertices.length k (graphAdjTable G₁) = true at hacc
     change tardosCoreDecider G₂.distinctVertices.length k (graphAdjTable G₂) = true
     rw [← hN]
-    exact tardosCoreDecider_mono (representsGraph_graphAdjTable G₁) hrep2 hle hacc
-  · intro G k hcl
-    obtain ⟨S, hS⟩ := hcl
-    have hcl_fin : (finGraph G).IsNClique k (S.map G.vertexEquiv.symm.toEmbedding) := by
-      refine ⟨fun a ha b hb hab => ?_, by rw [Finset.card_map, hS.card_eq]⟩
-      obtain ⟨u, hu, rfl⟩ := Finset.mem_map.mp ha
-      obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hb
-      have huv : u ≠ v := fun h => hab (by rw [h])
-      have hadj : G.toSimpleGraph.Adj u.val v.val := hS.isClique hu hv huv
-      simpa only [finGraph, SimpleGraph.comap_adj, Equiv.coe_toEmbedding, ← Graph.vertexEquiv_apply,
-        Equiv.apply_symm_apply] using hadj
-    exact tardosCoreDecider_of_isNClique (representsGraph_graphAdjTable G) hcl_fin
+    refine tardosCoreDecider_mono (G₂ := (finGraph G₂).comap (Fin.cast hN))
+      (representsGraph_graphAdjTable G₁)
+      ⟨hN ▸ (representsGraph_graphAdjTable G₂).1, fun i j => by
+        simpa only [SimpleGraph.comap_adj, Fin.val_cast] using
+          (representsGraph_graphAdjTable G₂).2 (Fin.cast hN i) (Fin.cast hN j)⟩
+      (fun i j hij => by
+        simpa only [SimpleGraph.comap_adj, finGraph, Fin.val_cast, hdist] using
+          hE _ (show G₁.distinctVertices.getD i.val 0 ∈ G₁.vertices from
+              Graph.vertexEquiv_apply G₁ i ▸ (G₁.vertexEquiv i).property)
+            _ (show G₁.distinctVertices.getD j.val 0 ∈ G₁.vertices from
+              Graph.vertexEquiv_apply G₁ j ▸ (G₁.vertexEquiv j).property) hij)
+      hacc
+  · rintro G k ⟨S, hS⟩
+    refine tardosCoreDecider_of_isNClique (representsGraph_graphAdjTable G)
+      (S := S.map G.vertexEquiv.symm.toEmbedding)
+      ⟨fun _ ha _ hb hab => ?_, by rw [Finset.card_map, hS.card_eq]⟩
+    rcases Finset.mem_map.mp ha, Finset.mem_map.mp hb with ⟨⟨u, hu, rfl⟩, ⟨v, hv, rfl⟩⟩
+    simpa only [finGraph, SimpleGraph.comap_adj, Equiv.coe_toEmbedding, ← Graph.vertexEquiv_apply,
+      Equiv.apply_symm_apply] using
+      (by simpa only [Graph.induced, SimpleGraph.induce_adj] using
+        hS.isClique hu hv fun h => hab (by rw [h]))
   · intro G k hk1 ⟨C⟩
-    have hcol : (finGraph G).Colorable (k - 1) :=
+    change ¬ tardosCoreDecider G.distinctVertices.length k (graphAdjTable G) = true
+    rw [tardosCoreDecider_eq_false_of_colorable hk1 (representsGraph_graphAdjTable G)
       ⟨SimpleGraph.Coloring.mk (fun i => C (G.vertexEquiv i)) fun {i j} hij =>
         C.valid (by simpa only [Graph.induced, finGraph, SimpleGraph.comap_adj,
-          Function.Embedding.coe_subtype, Graph.vertexEquiv_apply] using hij)⟩
-    have hf := tardosCoreDecider_eq_false_of_colorable hk1 (representsGraph_graphAdjTable G) hcol
-    change ¬ tardosCoreDecider G.distinctVertices.length k (graphAdjTable G) = true
-    rw [hf]
+          Function.Embedding.coe_subtype, Graph.vertexEquiv_apply] using hij)⟩]
     decide
 
 end Cslib.Circuits.Monotone.Tardos

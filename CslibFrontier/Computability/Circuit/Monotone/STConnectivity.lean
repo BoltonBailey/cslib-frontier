@@ -126,13 +126,12 @@ private theorem clog_le_depth_of_changes {t : DecisionTree (Fin n) (Fin (n + 1))
     have := (t.eval (word k)).isLt
     rw [Changes, hpad k (by omega), hpad k (by omega), Ne, decide_eq_decide] at h
     exact Fin.ext (by omega)
-  have hword : Function.Injective word := Function.LeftInverse.injective heval
-  have hinj : Set.InjOn t.eval (Finset.univ.map ⟨word, hword⟩ : Set (Fin n → Bool)) := by
+  have hinj : Set.InjOn t.eval (Finset.univ.map ⟨word, Function.LeftInverse.injective heval⟩ :
+      Set (Fin n → Bool)) := by
     simp only [Finset.coe_map, Finset.coe_univ, Set.image_univ]
     rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ h
     exact congrArg word ((heval a).symm.trans (h.trans (heval b)))
-  exact Nat.clog_le_of_le_pow (by
-    simpa using t.card_le_two_pow_depth_of_injOn hinj fun _ _ => rfl)
+  exact Nat.clog_le_of_le_pow (by simpa using t.card_le_two_pow_depth_of_injOn hinj fun _ _ => rfl)
 
 /-! ### The reduction
 
@@ -222,9 +221,8 @@ private theorem changes_answer (x : Fin n → Fin m) (y : Fin n → Fin m → Bo
     Changes (ind x y) (answer t v k) := by
   have hbit (G : SimpleGraph (Fin N)) :
       ofGraph G k = true ↔ ((edgeEquiv N).symm k).val ∈ G.edgeSet := by
-    have h := mem_edgeSet_graph (ofGraph G) ((edgeEquiv N).symm k)
-    rw [graph_ofGraph, Equiv.apply_symm_apply] at h
-    exact h.symm
+    simpa only [graph_ofGraph, Equiv.apply_symm_apply] using
+      (mem_edgeSet_graph (ofGraph G) ((edgeEquiv N).symm k)).symm
   obtain ⟨hA, hB⟩ := hk
   rw [hbit, aliceGraph, SimpleGraph.edgeSet_fromEdgeSet] at hA
   obtain ⟨⟨j, hj⟩, -⟩ := hA
@@ -233,14 +231,12 @@ private theorem changes_answer (x : Fin n → Fin m) (y : Fin n → Fin m → Bo
   have := j.isLt
   have hlow := layer_path hst hs ht x (j := j) (by omega)
   have hhigh := layer_path hst hs ht x (j := (j : ℕ) + 1) (by omega)
-  have hne : path s t v x j ≠ path s t v x ((j : ℕ) + 1) := fun h => by
-    have := congrArg (layer t v) h
-    omega
   have hanswer : answer t v k = j := Fin.ext <| by
     simp only [answer, ← hj, Sym2.map_mk, Sym2.inf_mk, hlow, hhigh]
     rw [inf_of_le_left (by omega), min_eq_left (by omega)]
   rw [Changes, hanswer, ← colour_path hst hs ht x y, ← colour_path hst hs ht x y]
-  exact fun h => hB ((SimpleGraph.fromRel_adj _ _ _).2 ⟨hne, .inl h⟩)
+  exact fun h => hB ((SimpleGraph.fromRel_adj _ _ _).2
+    ⟨fun heq => by have := congrArg (layer t v) heq; omega, .inl h⟩)
 
 end Reduction
 
@@ -258,8 +254,7 @@ private theorem exists_solves_lift_changes {s t : Fin N} (hst : s ≠ t) (hN : n
         Finset.card_compl, Finset.card_pair hst, Fintype.card_fin]
       omega)
   let v : Fin n × Fin m ↪ Fin N := e.trans (Function.Embedding.subtype _)
-  have hv (q) : v q ≠ s ∧ v q ≠ t := by
-    simpa [v, not_or] using Finset.mem_compl.1 (e q).property
+  have hv (q) : v q ≠ s ∧ v q ≠ t := by simpa [v, not_or] using Finset.mem_compl.1 (e q).property
   have hs (q) : v q ≠ s := (hv q).1
   have ht (q) : v q ≠ t := (hv q).2
   refine ⟨(p.comap (fun x => ofGraph (aliceGraph s t v x))
@@ -284,27 +279,27 @@ private theorem three_mul_sq_le_depth {k : ℕ} {s t : Fin N} (hst : s ≠ t) (h
     | base => norm_num
     | succ j _ ih => rw [Nat.mul_succ 4, pow_add]; omega
   have hvertices : (2 ^ k - 1) * 2 ^ (12 * k) + 2 ≤ N := by
-    refine le_trans ?_ hN
-    have htwo : 2 ≤ 2 ^ (12 * k) := Nat.le_self_pow (by omega) 2
-    have hle := Nat.le_mul_of_pos_left (2 ^ (12 * k)) (Nat.two_pow_pos k)
-    rw [show 13 * k = k + 12 * k by omega, pow_add, Nat.sub_one_mul]
+    have := Nat.le_self_pow (by omega : 12 * k ≠ 0) 2
+    have := Nat.le_mul_of_pos_left (2 ^ (12 * k)) (Nat.two_pow_pos k)
+    rw [show 13 * k = k + 12 * k by omega, pow_add] at hN
+    rw [Nat.sub_one_mul]
     omega
   obtain ⟨q, hq, hdepth⟩ := exists_solves_lift_changes hst hvertices hp
   have hside : 320 * (2 ^ k - 1) ^ 2 * (12 * k + 1) ≤ 2 ^ (6 * k) :=
-    calc 320 * (2 ^ k - 1) ^ 2 * (12 * k + 1)
-        ≤ 320 * (2 ^ k) ^ 2 * (12 * k + 1) := by gcongr; exact Nat.sub_le _ _
-      _ = 320 * (12 * k + 1) * 2 ^ (2 * k) := by rw [← pow_mul, mul_comm k 2]; ring
-      _ ≤ 2 ^ (4 * k) * 2 ^ (2 * k) := Nat.mul_le_mul_right _ (hnum k hk)
-      _ = 2 ^ (6 * k) := by rw [← pow_add, ← add_mul]
+    ((by gcongr; exact Nat.sub_le _ _ :
+        320 * (2 ^ k - 1) ^ 2 * (12 * k + 1) ≤ 320 * (2 ^ k) ^ 2 * (12 * k + 1)).trans_eq
+      (by rw [← pow_mul, mul_comm k 2]; ring)).trans <|
+      (Nat.mul_le_mul_right (2 ^ (2 * k)) (hnum k hk)).trans_eq
+        (by rw [← pow_add, show 4 * k + 2 * k = 6 * k by omega])
   have hsqrt : Real.sqrt ((2 ^ (12 * k) : ℕ) : ℝ) = 2 ^ (6 * k) := by
     rw [Nat.cast_pow, Nat.cast_ofNat, show 12 * k = 6 * k * 2 by omega, pow_mul,
       Real.sqrt_sq (by positivity)]
   obtain ⟨T, hT, hTq⟩ := depth_mul_logb_le
-    (show 2 ^ 4 ≤ 2 ^ (12 * k) from Nat.pow_le_pow_right two_pos (by omega))
+    (Nat.pow_le_pow_right two_pos (by omega : 4 ≤ 12 * k))
     (by rw [Nat.log_pow one_lt_two, hsqrt]; exact_mod_cast hside) hq
-  have hclog : Nat.clog 2 (2 ^ k - 1 + 1) = k := by
-    rw [Nat.sub_add_cancel Nat.one_le_two_pow, Nat.clog_pow 2 k one_lt_two]
-  have htree : k ≤ T.depth := hclog.symm.trans_le (clog_le_depth_of_changes hT)
+  have htree : k ≤ T.depth :=
+    (by rw [Nat.sub_add_cancel Nat.one_le_two_pow, Nat.clog_pow 2 k one_lt_two] :
+      k = Nat.clog 2 (2 ^ k - 1 + 1)).trans_le (clog_le_depth_of_changes hT)
   have hlifted : T.depth * (12 * k) ≤ 4 * q.depth := by
     rw [Nat.cast_pow, Nat.cast_ofNat, Real.logb_two_pow] at hTq
     exact_mod_cast hTq
@@ -324,11 +319,11 @@ optimized. The proof follows [Raz and McKenzie, Section 4.1][RazMcKenzie1997]. -
 theorem sq_log_le_mul_eformulaDepth_stConnectivity_add {N : ℕ} {s t : Fin N} (hst : s ≠ t) :
     ((Nat.log 2 N ^ 2 : ℕ) : ℕ∞) ≤ 2 ^ 7 * eformulaDepth (stConnectivity s t) + 2 ^ 12 := by
   rcases le_or_gt (Nat.log 2 N) 64 with hL | hL
-  · have h : Nat.log 2 N ^ 2 ≤ 2 ^ 12 := (Nat.pow_le_pow_left hL 2).trans (by norm_num)
-    exact le_add_left (by exact_mod_cast h)
+  · exact le_add_left <| by
+      exact_mod_cast (Nat.pow_le_pow_left hL 2).trans (by norm_num : 64 ^ 2 ≤ 2 ^ 12)
   have : NeZero (edgeCount N) := ⟨(Fintype.card_pos_iff.2 ⟨edge hst⟩).ne'⟩
   rw [eformulaDepth_eq_ecomplexity]
-  obtain ⟨k, hk⟩ : ∃ k, k = Nat.log 2 N / 13 := ⟨_, rfl⟩
+  set k := Nat.log 2 N / 13
   have hN : 2 ^ (13 * k) ≤ N :=
     (Nat.pow_le_pow_right two_pos (by omega)).trans (Nat.pow_log_le_self 2 s.pos.ne')
   have hsq : Nat.log 2 N ^ 2 ≤ 256 * k ^ 2 :=
@@ -354,9 +349,9 @@ theorem sq_log_le_mul_depthWith_add_of_computes_stConnectivity {N : ℕ} {s t : 
   have h : eformulaDepth (stConnectivity s t) ≤ C.depthWith binaryCost :=
     (Formula.minDepthWith_le (hC.toFormula 0)).trans
       (by exact_mod_cast C.depthWith_toFormula_le 0 binaryCost)
-  have h' : ((Nat.log 2 N ^ 2 : ℕ) : ℕ∞) ≤ 2 ^ 7 * (C.depthWith binaryCost : ℕ∞) + 2 ^ 12 :=
+  have hle : ((Nat.log 2 N ^ 2 : ℕ) : ℕ∞) ≤ 2 ^ 7 * (C.depthWith binaryCost : ℕ∞) + 2 ^ 12 :=
     (sq_log_le_mul_eformulaDepth_stConnectivity_add hst).trans (by gcongr)
-  exact_mod_cast h'
+  exact_mod_cast hle
 
 /-- **Karchmer and Wigderson: monotone formulas for undirected st-connectivity have size
 `N ^ Ω(log N)`** [Karchmer and Wigderson, Corollary 4.2][KarchmerWigderson1990]. For distinct
@@ -376,14 +371,13 @@ theorem two_pow_le_leafSize_of_computes_stConnectivity {N : ℕ} {s t : Fin N} (
       exact eformulaDepth_le_four_mul_clog hF)
   have h : Nat.log 2 N ^ 2 ≤ 2 ^ 7 * (4 * Nat.clog 2 F.leafSize) + 2 ^ 12 := by exact_mod_cast h'
   -- the function is not constant, so the formula has a leaf
-  have hleaf : F.leafSize ≠ 0 := fun h₀ => by
-    have hbot : stConnectivity s t (ofGraph ⊥) ≠ true := by
-      rwa [Ne, stConnectivity_eq_true, graph_ofGraph, SimpleGraph.reachable_bot]
-    have htop : stConnectivity s t (ofGraph ⊤) = true := by
-      rw [stConnectivity_eq_true, graph_ofGraph]
-      exact SimpleGraph.Adj.reachable hst
-    exact hbot (((hF _).symm.trans (Formula.eval_eq_of_leafSize_eq_zero h₀ _ _ _)).trans
-      ((hF _).trans htop))
+  have hleaf : F.leafSize ≠ 0 := fun h₀ =>
+    (by rwa [Ne, stConnectivity_eq_true, graph_ofGraph, SimpleGraph.reachable_bot] :
+        stConnectivity s t (ofGraph ⊥) ≠ true)
+      (((hF (ofGraph ⊥)).symm.trans (Formula.eval_eq_of_leafSize_eq_zero h₀ _ _ _)).trans
+        ((hF (ofGraph ⊤)).trans (by
+          rw [stConnectivity_eq_true, graph_ofGraph]
+          exact SimpleGraph.Adj.reachable hst)))
   refine (Nat.pow_le_pow_right two_pos
     (show Nat.log 2 N ^ 2 / 2 ^ 9 - 9 ≤ Nat.clog 2 F.leafSize - 1 by omega)).trans ?_
   rcases (Nat.one_le_iff_ne_zero.2 hleaf).eq_or_lt with h₁ | h₁
