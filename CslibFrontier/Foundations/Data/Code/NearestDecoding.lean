@@ -19,8 +19,9 @@ A decoder chooses a message whose encoded word is closest to the received word i
 distance. No injectivity is required; when the encoder is injective this is ordinary decoding
 of its image code. `nearestMessages` keeps all minimizers, including ties.
 
-The decoder predicate, existence theorem and left-inverse theorem were extracted unchanged
-from `CslibFrontier.Probability.BitString.BinarySymmetricChannel`.
+The decoder predicate, existence theorem and left-inverse theorem originating in
+`CslibFrontier.Probability.BitString.BinarySymmetricChannel` apply to any alphabet with
+decidable equality.
 
 ## Main definitions
 
@@ -40,30 +41,30 @@ public section
 
 namespace Cslib.BitString
 
-variable {ι M : Type*} [Fintype ι]
+variable {ι M B : Type*} [Fintype ι] [DecidableEq B]
 
 /-- `D` decodes `E` to a nearest codeword: the codeword of the decoded message is at least as close
 to the received word as every other codeword. -/
-@[expose] def IsNearestDecoder (E : M → ι → Bool) (D : (ι → Bool) → M) : Prop :=
+@[expose] def IsNearestDecoder (E : M → ι → B) (D : (ι → B) → M) : Prop :=
   ∀ y m, hammingDist (E (D y)) y ≤ hammingDist (E m) y
 
 /-- Every code with finitely many messages has a nearest-codeword decoder. -/
-theorem exists_isNearestDecoder [Finite M] [Nonempty M] (E : M → ι → Bool) :
+theorem exists_isNearestDecoder [Finite M] [Nonempty M] (E : M → ι → B) :
     ∃ D, IsNearestDecoder E D := by
-  choose D hD using fun y : ι → Bool => Finite.exists_min fun m => hammingDist (E m) y
+  choose D hD using fun y : ι → B => Finite.exists_min fun m => hammingDist (E m) y
   exact ⟨D, hD⟩
 
 /-- A nearest-codeword decoder of an injective code decodes every codeword correctly. -/
-theorem IsNearestDecoder.leftInverse {E : M → ι → Bool} {D : (ι → Bool) → M}
+theorem IsNearestDecoder.leftInverse {E : M → ι → B} {D : (ι → B) → M}
     (hD : IsNearestDecoder E D) (hE : Function.Injective E) : Function.LeftInverse D E :=
   fun m => hE (hammingDist_eq_zero.mp (Nat.le_zero.mp ((hD (E m) m).trans_eq (hammingDist_self _))))
 
 /-- **Unique decoding by a nearest-codeword decoder.** If the codeword of `m` is more than `2 t`
 away from the codeword of every other message, a nearest-codeword decoder recovers `m` from every
 word within distance `t` of that codeword, however it breaks ties. -/
-theorem IsNearestDecoder.eq_of_hammingDist_le {E : M → ι → Bool} {D : (ι → Bool) → M}
+theorem IsNearestDecoder.eq_of_hammingDist_le {E : M → ι → B} {D : (ι → B) → M}
     (hD : IsNearestDecoder E D) {m : M} {t : ℕ}
-    (hsep : ∀ a, a ≠ m → 2 * t < hammingDist (E m) (E a)) {y : ι → Bool}
+    (hsep : ∀ a, a ≠ m → 2 * t < hammingDist (E m) (E a)) {y : ι → B}
     (hy : hammingDist (E m) y ≤ t) : D y = m := by
   by_contra hne
   exact (ForMathlib.lt_hammingDist_of_add_lt (two_mul t ▸ hsep _ hne) hy).not_ge
@@ -73,22 +74,22 @@ variable [Fintype M]
 
 open Classical in
 /-- Messages whose encoded words minimize the distance to the received word. -/
-@[expose] noncomputable def nearestMessages (E : M → ι → Bool) (y : ι → Bool) : Finset M :=
+@[expose] noncomputable def nearestMessages (E : M → ι → B) (y : ι → B) : Finset M :=
   Finset.univ.filter fun m => ∀ m', hammingDist (E m) y ≤ hammingDist (E m') y
 
 /-- Membership means that no encoded message is closer. -/
-@[simp] theorem mem_nearestMessages {E : M → ι → Bool} {y : ι → Bool} {m : M} :
+@[simp] theorem mem_nearestMessages {E : M → ι → B} {y : ι → B} {m : M} :
     m ∈ nearestMessages E y ↔ ∀ m', hammingDist (E m) y ≤ hammingDist (E m') y := by
   classical
   simp [nearestMessages]
 
 /-- The deterministic decoder chooses a member of the complete tie set. -/
-theorem IsNearestDecoder.mem_nearestMessages {E : M → ι → Bool} {D : (ι → Bool) → M}
-    (hD : IsNearestDecoder E D) (y : ι → Bool) : D y ∈ nearestMessages E y :=
+theorem IsNearestDecoder.mem_nearestMessages {E : M → ι → B} {D : (ι → B) → M}
+    (hD : IsNearestDecoder E D) (y : ι → B) : D y ∈ nearestMessages E y :=
   BitString.mem_nearestMessages.mpr (hD y)
 
 /-- All nearest messages are at the same distance. -/
-theorem hammingDist_eq_of_mem_nearestMessages {E : M → ι → Bool} {y : ι → Bool} {m m' : M}
+theorem hammingDist_eq_of_mem_nearestMessages {E : M → ι → B} {y : ι → B} {m m' : M}
     (hm : m ∈ nearestMessages E y) (hm' : m' ∈ nearestMessages E y) :
     hammingDist (E m) y = hammingDist (E m') y :=
   le_antisymm (mem_nearestMessages.mp hm m') (mem_nearestMessages.mp hm' m)

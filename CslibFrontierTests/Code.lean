@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Data.Code.ErasureDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
+import CslibFrontier.Foundations.Data.Code.HardDecision
 import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Vector
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
@@ -27,6 +28,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 
 The order of systematic symbols and parity, a collision under truncation,
 uniqueness with one leading zero and message recovery with odd redundancy,
+the strict radius for hard decisions on repeated bits,
 the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
@@ -206,6 +208,32 @@ example :
   have hne : (repetition : Set (Fin 3 → Bool)).Nonempty := ⟨fun _ => true, by simp [repetition]⟩
   rw [minDist_image2_sumElim_add hne hne, minDist_repetition]
   rfl
+
+namespace HardDecision
+
+-- Inner ties go to the first bit. Outer ties go to true.
+private def inner (b : Bool) : Fin 2 → Bool := fun _ => b
+private def outer (b : Bool) : Fin 4 → Bool := fun _ => b
+private def vote (w : Fin 4 → Bool) : Bool := decide (2 ≤ (Finset.univ.filter fun i => w i).card)
+
+-- One wrong bit can spoil one inner decision, which the outer decoder corrects.
+example (y : Fin 4 × Fin 2 → Bool) (hy : hammingDist (concat inner (outer false)) y ≤ 1) :
+    vote (fun i => y (i, 0)) = false := by
+  refine hardDecision_decode_eq (inner := inner) (dec := fun w => w 0) (encode := outer)
+    (d := 2) (D := 4) (y := y) ?_ ?_ ?_ ?_
+  · decide +kernel
+  · unfold BitString.IsNearestDecoder
+    decide +kernel
+  · decide +kernel
+  · omega
+
+-- Two wrong bits reach the quarter-distance boundary and both levels break ties against false.
+example :
+    let y : Fin 4 × Fin 2 → Bool := fun p => decide (p.1.val < 2 ∧ p.2 = 0)
+    hammingDist (concat inner (outer false)) y = 2 ∧ vote (fun i => y (i, 0)) = true := by
+  decide +kernel
+
+end HardDecision
 
 /-! ### The binary Hamming code -/
 
