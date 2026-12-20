@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Sampl
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Simulator Sampling Bridge and Corrupt-Both Identity for Fair-Coin (`sampleExp`) PVW08 OT
@@ -76,13 +77,10 @@ private theorem eval_exec_pvwSim_eq_bind_init {α : Type} (F : DecodablePrimeOrd
       (pvwOTSimAt F (d κ) κ C).init.eval.bind fun s₀ =>
         ((pvwSimFromInit F d κ C s₀).run prog).eval := by
   change Machine.closeEval ((execMachine (fot Bool).toProtocol (pvwOTSim F d) κ C).link prog) = _
-  simp only [Machine.link, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
-    corruptRouter, IdealFunctionality.toProtocol, fot, pvwOTSim, Machine.closeEval_bind,
-    Machine.closeEval_sample, Machine.closeEval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind]
+  uc_norm [Machine.link, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+    corruptRouter, IdealFunctionality.toProtocol, fot, pvwOTSim]
   refine congrArg _ (funext fun s₀ => ?_)
-  let M := pvwSimFromInit F d κ C s₀
-  change (Machine.closeEval (M.runFrom prog ((s₀, {}) : M.State))).map Prod.fst = _
+  change (Machine.closeEval ((pvwSimFromInit F d κ C s₀).runFrom prog (s₀, {}))).map Prod.fst = _
   rw [← Machine.closeEval_map]
   rfl
 
@@ -112,20 +110,19 @@ private theorem PVWSimCanonInv.clampCRS {st : PVWSimState} (hst : PVWSimCanonInv
 
 private theorem PVWSimCanonInv.sanitize {st : PVWSimState} (hst : PVWSimCanonInv F desc st) :
     sanitizePVWSimState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc) st = st := by
-  cases st with
-  | mk crs alpha y simPK simCT recDone =>
-    simp only [sanitizePVWSimState, PVWSimState.mk.injEq, and_true]
-    refine ⟨hst.clampCRS, Nat.mod_eq_of_lt hst.halpha, Nat.mod_eq_of_lt hst.hy, ?_, ?_⟩
-    · cases simPK with
-      | none => rfl
-      | some sp =>
-        obtain ⟨⟨ga, gb, hpkEq⟩, htr⟩ := hst.hpk sp rfl
-        have hpc : pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound desc) sp.pk = sp.pk :=
-          hpkEq ▸ pvwClampRecvMsg_encode F.toPrimeOrderGroupFamily desc ga gb
-        simp only [Option.map_some, hpc, Nat.mod_eq_of_lt htr]
-    · cases simCT with
-      | none => rfl
-      | some ct => simp only [Option.map_some, hst.hct ct rfl]
+  rcases st with ⟨crs, alpha, y, simPK, simCT, recDone⟩
+  simp only [sanitizePVWSimState, PVWSimState.mk.injEq, and_true]
+  refine ⟨hst.clampCRS, Nat.mod_eq_of_lt hst.halpha, Nat.mod_eq_of_lt hst.hy, ?_, ?_⟩
+  · cases simPK with
+    | none => rfl
+    | some sp =>
+      obtain ⟨⟨ga, gb, hpkEq⟩, htr⟩ := hst.hpk sp rfl
+      rcases sp with ⟨pk, trap⟩
+      subst hpkEq
+      simp only [Option.map_some, pvwClampRecvMsg_encode, Nat.mod_eq_of_lt htr]
+  · cases simCT with
+    | none => rfl
+    | some ct => simp only [Option.map_some, hst.hct ct rfl]
 
 private theorem sanitize_simCT_canon {stS : PVWSimState} (hst : PVWSimCanonInv F desc stS)
     (ct : PVWSendMsg) :
@@ -136,8 +133,7 @@ private theorem sanitize_simCT_canon {stS : PVWSimState} (hst : PVWSimCanonInv F
   have hcl := hst.sanitize
   cases stS
   simp only [sanitizePVWSimState, PVWSimState.mk.injEq] at hcl ⊢
-  obtain ⟨hcrs, hα, hy, hpk, -, -⟩ := hcl
-  exact ⟨hcrs, hα, hy, hpk, rfl, trivial⟩
+  exact ⟨hcl.1, hcl.2.1, hcl.2.2.1, hcl.2.2.2.1, rfl, trivial⟩
 
 private theorem pvwSimInitState_canonInv (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) : PVWSimCanonInv F desc (pvwSimInitState F desc α y z) :=
@@ -167,11 +163,10 @@ private theorem simStep_closeEval_eq (d : ℕ → F.Desc) (κ : ℕ) (C : Finset
     (fSt : OTState Bool) :
     Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle (.inr nq)).run (stS, fSt)) =
       (evalFotSimProg C (((pvwOTSimAt F (d κ) κ C).handle nq).run stS) fSt).map
-        (fun ((r, stS'), fSt') => (r, (stS', fSt'))) := by
-  dsimp only [pvwSimFromInit]
-  erw [execMachine_handle_inr (fot Bool).toProtocol (pvwOTSim F d) κ C nq (stS, fSt),
-    Machine.closeEval_map]
-  rfl
+        (fun ((r, stS'), fSt') => (r, (stS', fSt'))) :=
+  (congrArg Machine.closeEval
+    (execMachine_handle_inr (fot Bool).toProtocol (pvwOTSim F d) κ C nq (stS, fSt))).trans
+    (Machine.closeEval_map _ _)
 
 private theorem idealStep_closeEval_eq (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2))
     (s₀ : PVWSimState) (nq : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (stS : PVWSimState)
@@ -196,46 +191,43 @@ private theorem eval_pvwOT_corruptBoth_step (d : ℕ → F.Desc) (κ : ℕ) {C :
         PMF.pure (r, (s₀, {})) := by
   have hsanP : sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound (d κ))
       (F.order (d κ)) ({} : PVWState) = {} := rfl
+  have hsim (nq : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ) (r : PVWNetReply)
+      (h : ((pvwOTSimAt F (d κ) κ C).handle nq).run s₀ = pure (r, s₀)) :
+      Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle (.inr nq)).run (s₀, {})) =
+        PMF.pure (r, (s₀, {})) := by
+    rw [simStep_closeEval_eq, h]
+    exact (congrArg (PMF.map _) (evalFotSimProg_pure C (r, s₀) {})).trans (PMF.pure_map _ _)
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | nq | ⟨i, ⟨⟩⟩ | ⟨⟩
   · have hi : i ∈ C := by fin_cases i <;> assumption
-    refine ⟨none, ?_, ?_⟩
-    · uc_norm [pvwFixedCRSMachineSampled, pvwStep, hi, ↓reduceIte, hsanP, StateT.run]
-    · change pvwIdealStep F d κ C (.inl (i, x)) (s₀, {}) = _
-      exact pvwIdealStep_inl_of_mem F d κ hi x s₀ {}
-  · refine ⟨.inl none, ?_, ?_⟩
-    · uc_norm [pvwFixedCRSMachineSampled, StateT.run, hsanP]
-    · rw [simStep_closeEval_eq]
-      simp only [pvwOTSimAt, hs₀.sanitize, StateT.run, evalFotSimProg_pure, PMF.pure_map]
-      rfl
-  · let r : PVWNetReply := match nq with
-      | .readPK => .inr (.inl (.pk none))
-      | .readCT => .inr (.inl (.ct none))
-      | _ => .inr (.inl .ack)
-    refine ⟨r, ?_, ?_⟩
-    · cases nq <;>
-        (simp only [r, pvwFixedCRSMachineSampled, pvwStep, hsanP, StateT.run]
-         try simp only [h0, ↓reduceIte]
-         try simp only [h1, ↓reduceIte]
-         uc_norm [hsanP])
-    · rw [simStep_closeEval_eq]
-      cases nq <;>
-        (simp only [r, pvwOTSimAt, hs₀.sanitize, StateT.run]
-         try simp only [h0, ↓reduceIte]
-         try simp only [h1, decide_true, Bool.true_or, ↓reduceIte]
-         simp only [evalFotSimProg_pure, PMF.pure_map]
-         rfl)
+    exact ⟨none,
+      by uc_norm [pvwFixedCRSMachineSampled, pvwStep, hi, ↓reduceIte, hsanP, StateT.run],
+      pvwIdealStep_inl_of_mem F d κ hi x s₀ {}⟩
+  · exact ⟨.inl none, by uc_norm [pvwFixedCRSMachineSampled, StateT.run, hsanP],
+      hsim _ _ (by simp [pvwOTSimAt, hs₀.sanitize, StateT.run])⟩
+  · cases nq with
+    | readPK =>
+      exact ⟨.inr (.inl (.pk none)),
+        by uc_norm [pvwFixedCRSMachineSampled, pvwStep, hsanP, h1, ↓reduceIte, StateT.run],
+        hsim _ _ (by simp [pvwOTSimAt, hs₀.sanitize, h1, StateT.run])⟩
+    | readCT =>
+      exact ⟨.inr (.inl (.ct none)),
+        by uc_norm [pvwFixedCRSMachineSampled, pvwStep, hsanP, h0, ↓reduceIte, StateT.run],
+        hsim _ _ (by simp [pvwOTSimAt, hs₀.sanitize, h0, StateT.run])⟩
+    | deliverPK _ =>
+      exact ⟨.inr (.inl .ack),
+        by uc_norm [pvwFixedCRSMachineSampled, pvwStep, hsanP, h0, ↓reduceIte, StateT.run],
+        hsim _ _ (by simp [pvwOTSimAt, hs₀.sanitize, h0, StateT.run])⟩
+    | deliverCT _ | abort =>
+      exact ⟨.inr (.inl .ack),
+        by uc_norm [pvwFixedCRSMachineSampled, pvwStep, hsanP, h1, ↓reduceIte, StateT.run],
+        hsim _ _ (by simp [pvwOTSimAt, hs₀.sanitize, h1, StateT.run])⟩
   · have hi : i ∈ C := by fin_cases i <;> assumption
-    refine ⟨.inr (.inr (.inl (some s₀.crs))), ?_, ?_⟩
-    · uc_norm [pvwFixedCRSMachineSampled, hsanP, hs₀.clampCRS, hi, ↓reduceIte, StateT.run]
-    · rw [simStep_closeEval_eq]
-      simp only [pvwOTSimAt, hs₀.sanitize, hi, ↓reduceIte, StateT.run, evalFotSimProg_pure,
-        PMF.pure_map]
-      rfl
-  · refine ⟨.inr (.inr (.inr s₀.crs)), ?_, ?_⟩
-    · uc_norm [pvwFixedCRSMachineSampled, hsanP, hs₀.clampCRS, StateT.run]
-    · rw [simStep_closeEval_eq]
-      simp only [pvwOTSimAt, hs₀.sanitize, StateT.run, evalFotSimProg_pure, PMF.pure_map]
-      rfl
+    exact ⟨.inr (.inr (.inl (some s₀.crs))),
+      by uc_norm [pvwFixedCRSMachineSampled, hsanP, hs₀.clampCRS, hi, ↓reduceIte, StateT.run],
+      hsim _ _ (by simp [pvwOTSimAt, hs₀.sanitize, hi, StateT.run])⟩
+  · exact ⟨.inr (.inr (.inr s₀.crs)),
+      by uc_norm [pvwFixedCRSMachineSampled, hsanP, hs₀.clampCRS, StateT.run],
+      hsim _ _ (by simp [pvwOTSimAt, hs₀.sanitize, StateT.run])⟩
 
 end SimCore
 
@@ -247,8 +239,7 @@ theorem eval_exec_pvwOT_corruptBoth (F : DecodablePrimeOrderGroupFamily) (d : �
     (exec (pvwOTProtocol F d) (dummyAdversary 2 _ _) C Z κ z).eval =
       (exec (fot Bool).toProtocol (pvwOTSim F d) C Z κ z).eval := by
   have hnot' : (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = false := by
-    rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, not_not]
-    exact Or.inl h0
+    simp [h0]
   rw [exec_dummyAdversary, eval_exec_pvwOTProtocol_eq_fixedCRS, exec, eval_exec_pvwSim_eq_bind_init]
   dsimp only [pvwOTSimAt]
   simp only [hnot', Bool.false_eq_true, ↓reduceIte, pvwCRS, ProbComp.eval_bind,
@@ -264,18 +255,18 @@ theorem eval_exec_pvwOT_corruptBoth (F : DecodablePrimeOrderGroupFamily) (d : �
     (fun q _ hEq => by
       subst hEq
       obtain ⟨r, h₁, h₂⟩ := eval_pvwOT_corruptBoth_step d κ h0 h1 s₀ hs₀ q
-      erw [PMF.pure_bind, h₁, h₂, PMF.pure_bind, PMF.pure_map])
+      uc_norm! [h₁, h₂])
     (fun q _ hEq _ hy => by
       subst hEq
       obtain ⟨_, _, h₂⟩ := eval_pvwOT_corruptBoth_step d κ h0 h1 s₀ hs₀ q
-      erw [h₂, PMF.mem_support_pure_iff] at hy
-      cases hy
+      change _ ∈ (Machine.closeEval (((pvwSimFromInit F d κ C s₀).handle q).run (s₀, {}))).support
+        at hy
+      supp_cases hy [h₂]
       rfl)
     (by simp [pvwSimFromInit, pvwFixedCRSMachineSampled])
     (fun _ hst => by
-      dsimp only [pvwSimFromInit] at hst
-      simp only [ProbComp.eval_pure, PMF.support_pure] at hst
-      exact hst)
+      supp_cases hst [pvwSimFromInit]
+      rfl)
     (Z κ z)
 
 /-! ### Simulator draw budget and compositional `SimProgClose` combinators -/
@@ -365,16 +356,14 @@ private theorem SimProgClose.queryStatus {r : PVWNetReply} {stS : PVWSimState}
         | _ => pure (r, stS))
       (pvwSimBudget C κ stS) := by
   refine SimProgClose.bind_same _ _ _ fun resp fSt' => ?_
-  rcases resp with _ | br
-  · exact SimProgClose.pure_eq hst hk
-  · cases br with
-    | status s =>
-      cases hc : cond s
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-        exact SimProgClose.pure_eq hst hk
-      · simp only [hc, ↓reduceIte]
-        exact hp fSt'
-    | ack => exact SimProgClose.pure_eq hst hk
+  rcases resp with _ | (s | ⟨⟩)
+  case inr.status =>
+    cases hc : cond s
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      exact SimProgClose.pure_eq hst hk
+    · simp only [hc, ↓reduceIte]
+      exact hp fSt'
+  all_goals exact SimProgClose.pure_eq hst hk
 
 private theorem SimProgClose.sampleEncPair (h0 : (0 : Fin 2) ∉ C) {stS : PVWSimState}
     (hst : PVWSimCanonInv F desc stS) (hct : stS.simCT = none) (ga gb : F.Carrier desc)
@@ -442,15 +431,10 @@ private theorem SimProgClose.sample_one (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 
       (pvwSimBudget C κ stS) := by
   refine ⟨?_⟩
   simp only [evalFotSimProg_bind, evalFotSimProg_sample, pmf_norm, bind_eval_pvwUnifExp]
-  have hL :
-      (fun w : ℕ => (evalFotSimProg C (g₁ w) fSt).bind fun ((r, st), fSt') => k₁ (r, (st, fSt'))) =
-      (fun w : ℕ => (evalFotSimProg C (g₁ (w : ZMod (F.order desc)).val) fSt).bind
-        fun ((r, st), fSt') => k₁ (r, (st, fSt'))) :=
-    funext fun w => by rw [ZMod.val_natCast, ← hmod w]
-  rw [hL, ← pvwSimBudget_add_simPK_eq h1 stS hpk ⟨{ a := [], b := [] }, 0⟩]
-  simp only [h0, ↓reduceIte]
+  rw [congrArg (PMF.bind _) (funext fun w => by
+      rw [hmod w, ← ZMod.val_natCast (n := F.order desc)]),
+    ← pvwSimBudget_add_simPK_eq h1 stS hpk ⟨{ a := [], b := [] }, 0⟩, ite_eq_left h0]
   exact closeTo_sampleExp_bind F.toPrimeOrderGroupFamily desc κ
-    (ε := pvwSimBudget C κ { stS with simPK := some ⟨{ a := [], b := [] }, 0⟩ })
     (fun w => (evalFotSimProg C (g₁ w.val) fSt).bind fun ((r, st), fSt') => k₁ (r, (st, fSt')))
     (fun w => (evalFotSimProg C (g₂ w.val) fSt).bind fun ((r, st), fSt') => k₂ (r, (st, fSt')))
     fun w => (hf w).out
@@ -470,18 +454,11 @@ private theorem SimProgClose.sample_two (h1 : (1 : Fin 2) ∉ C) (h0 : (0 : Fin 
       (pvwSimBudget C κ stS) := by
   refine ⟨?_⟩
   simp only [evalFotSimProg_bind, evalFotSimProg_sample, pmf_norm, bind_eval_pvwUnifExp]
-  have hL :
-      (fun w₁ : ℕ => (F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun w₂ =>
-        (evalFotSimProg C (g₁ w₁ w₂) fSt).bind fun ((r, st), fSt') => k₁ (r, (st, fSt'))) =
-      (fun w₁ : ℕ => (F.toPrimeOrderGroupFamily.sampleExp κ desc).eval.bind fun w₂ =>
-        (evalFotSimProg C (g₁ (w₁ : ZMod (F.order desc)).val (w₂ : ZMod (F.order desc)).val)
-          fSt).bind fun ((r, st), fSt') => k₁ (r, (st, fSt'))) :=
-    funext fun w₁ => congrArg _ (funext fun w₂ => by
-      rw [ZMod.val_natCast, ZMod.val_natCast, ← hmod w₁ w₂])
-  rw [hL, ← pvwSimBudget_add_simPK_eq h1 stS hpk ⟨{ a := [], b := [] }, 0⟩]
-  simp only [h0, ↓reduceIte]
+  rw [congrArg (PMF.bind _) (funext fun w₁ => congrArg (PMF.bind _) (funext fun w₂ => by
+      rw [hmod w₁ w₂, ← ZMod.val_natCast (n := F.order desc),
+        ← ZMod.val_natCast (n := F.order desc)])),
+    ← pvwSimBudget_add_simPK_eq h1 stS hpk ⟨{ a := [], b := [] }, 0⟩, ite_eq_right h0]
   exact closeTo_sampleExp_bind2 F.toPrimeOrderGroupFamily desc κ
-    (ε := pvwSimBudget C κ { stS with simPK := some ⟨{ a := [], b := [] }, 0⟩ })
     (fun w₁ w₂ =>
       (evalFotSimProg C (g₁ w₁.val w₂.val) fSt).bind fun ((r, st), fSt') => k₁ (r, (st, fSt')))
     (fun w₁ w₂ =>
@@ -579,12 +556,9 @@ private theorem closeTo_simStep_deliverCT (ct : PVWSendMsg) (stS : PVWSimState)
       (((pvwOTSimAtIdeal F desc C).handle (.inr (.inl (.deliverCT ct)))).run stS)
       (pvwSimBudget C κ stS) := by
   simp only [pvwOTSimAt, pvwOTSimAtIdeal, hst.sanitize, StateT.run]
-  by_cases hg : (decide ((1 : Fin 2) ∈ C) || stS.recDone) = true
-  · simp only [hg, ↓reduceIte]
-    exact SimProgClose.pure_eq hst hk
-  · have hgF : (decide ((1 : Fin 2) ∈ C) || stS.recDone) = false := Bool.eq_false_iff.mpr hg
-    have h1 : (1 : Fin 2) ∉ C := decide_eq_false_iff_not.mp (Bool.or_eq_false_iff.mp hgF).1
-    simp only [hgF, Bool.false_eq_true, ↓reduceIte]
+  cases hg : decide ((1 : Fin 2) ∈ C) || stS.recDone
+  · have h1 : (1 : Fin 2) ∉ C := decide_eq_false_iff_not.mp (Bool.or_eq_false_iff.mp hg).1
+    simp only [Bool.false_eq_true, ↓reduceIte]
     by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
     · refine SimProgClose.queryStatus hst (·.receiverReady) _ _ hk fun _ => ?_
       cases hpk : stS.simPK with
@@ -599,10 +573,11 @@ private theorem closeTo_simStep_deliverCT (ct : PVWSendMsg) (stS : PVWSimState)
         let hinv := hst.with_pk_corrupt0 w
         exact SimProgClose.bind_same _ _ _ fun _ _ => SimProgClose.bind_same _ _ _ fun _ _ =>
           SimProgClose.pure_san { hinv with hpk := hinv.hpk } hk le_rfl
-    · cases hmatch : stS.simCT == some ct
+    · cases stS.simCT == some ct
       · exact SimProgClose.pure_eq hst hk
       · exact SimProgClose.bind_same _ _ _ fun _ _ =>
           SimProgClose.pure_san { hst with hpk := hst.hpk } hk
+  · exact SimProgClose.pure_eq hst hk
 
 private theorem closeTo_eval_run_pvwSimFromInit {β : Type} (d : ℕ → F.Desc) (κ : ℕ)
     (C : Finset (Fin 2)) (s₀ : PVWSimState) (hs₀ : PVWSimCanonInv F (d κ) s₀)
@@ -623,17 +598,17 @@ private theorem closeTo_eval_run_pvwSimFromInit {β : Type} (d : ℕ → F.Desc)
         CloseTo (k₁ (r, (st', fSt'))) (k₂ (r, (st', fSt'))) (pvwSimBudget C κ st') :=
       fun r st' fSt' hi => hk r (st', fSt') (st', fSt') ⟨rfl, hi⟩
     rcases q with ⟨i, x⟩ | nq
-    · change CloseTo ((pvwIdealStep F d κ C (.inl (i, x)) (stS, fSt)).bind k₁)
+    · dsimp only [PVWExecSpec, execSpec, protocolSpec, partySpec] at k₁ k₂ hk' ⊢
+      change CloseTo ((pvwIdealStep F d κ C (.inl (i, x)) (stS, fSt)).bind k₁)
         ((pvwIdealStep F d κ C (.inl (i, x)) (stS, fSt)).bind k₂) (pvwSimBudget C κ stS)
       by_cases hi : i ∈ C
       · rw [pvwIdealStep_inl_of_mem F d κ hi, PMF.pure_bind, PMF.pure_bind]
         exact hk' none stS fSt hst
-      · rw [pvwIdealStep_inl_of_notMem F d κ hi]
-        erw [PMF.bind_map, PMF.bind_map]
+      · uc_norm! [pvwIdealStep_inl_of_notMem F d κ hi]
         exact CloseTo.bind_right _ fun p _ => hk' p.1 stS p.2 hst
-    · dsimp only [PVWExecSpec, execSpec, protocolSpec] at k₁ k₂ hk' ⊢
+    · dsimp only [PVWExecSpec, execSpec, protocolSpec, netSpec] at k₁ k₂ hk' ⊢
       rw [simStep_closeEval_eq, idealStep_closeEval_eq]
-      erw [PMF.bind_map, PMF.bind_map]
+      uc_norm
       suffices h : SimProgClose C fSt k₁ k₂
           (((pvwOTSimAt F (d κ) κ C).handle nq).run stS)
           (((pvwOTSimAtIdeal F (d κ) C).handle nq).run stS)
@@ -679,42 +654,34 @@ theorem closeTo_eval_exec_pvwOTSim_ideal (F : DecodablePrimeOrderGroupFamily) (d
         (((n / 2 ^ κ : ℝ≥0) : ℝ≥0∞)) + pvwSimBudget C κ (sOf 0 0 0) := by
     simp only [pvwSimBudget, sOf, pvwSimInitState, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte, coe_div_two_pow_add, add_assoc]
+  let runS s := ((pvwSimFromInit F d κ C s).run (Z κ z)).eval
+  let runI s := ((pvwIdealFromInit F d κ C s).run (Z κ z)).eval
+  have hstep (α y z' : ZMod q) := closeTo_eval_run_pvwSimFromInit d κ C (sOf α y z')
+    (pvwSimInitState_canonInv F desc α y z') (Z κ z)
   rw [exec, eval_exec_pvwSim_eq_bind_init, exec, eval_exec_pvwIdeal_eq_bind_init]
   dsimp only [pvwOTSimAt, pvwOTSimAtIdeal]
   by_cases hC : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C
-  · have hC' : (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = true :=
-      Bool.and_eq_true_iff.mpr ⟨decide_eq_true_iff.mpr hC.1, decide_eq_true_iff.mpr hC.2⟩
-    simp only [hC', ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-      PMF.pure_bind, bind_eval_pvwUnifExp]
+  · simp only [show (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = true by simp [hC],
+      ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
+      bind_eval_pvwUnifExp]
     simp_rw [← ZMod.val_natCast (n := F.order (d κ)), pvwSimInitState_eq_of_val F (d κ)]
-    rw [show (if (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C then (3 : ℝ≥0) else 2) = 3 by simp [hC],
-      hbud 3, show (((3 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+    rw [ite_eq_left hC, hbud 3, show (((3 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
         (((1 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + (((2 : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) by
       rw [coe_div_two_pow_add]
       norm_num, add_assoc]
     exact closeTo_sampleExp_bind Fp desc κ
-      (fun α => (Fp.sampleExp κ desc).eval.bind fun y => (Fp.sampleExp κ desc).eval.bind fun z' =>
-        ((pvwSimFromInit F d κ C (sOf α (y : ZMod q) (z' : ZMod q))).run (Z κ z)).eval)
+      (fun α => (Fp.sampleExp κ desc).eval.bind fun y =>
+        (Fp.sampleExp κ desc).eval.bind fun z' => runS (sOf α (y : ZMod q) (z' : ZMod q)))
       (fun α => (PMF.uniformOfFintype (ZMod q)).bind fun y =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun z' =>
-          ((pvwIdealFromInit F d κ C (sOf α y z')).run (Z κ z)).eval)
-      fun α => closeTo_sampleExp_bind2 Fp desc κ
-        (fun y z' => ((pvwSimFromInit F d κ C (sOf α y z')).run (Z κ z)).eval)
-        (fun y z' => ((pvwIdealFromInit F d κ C (sOf α y z')).run (Z κ z)).eval)
-        fun y z' => closeTo_eval_run_pvwSimFromInit d κ C (sOf α y z')
-          (pvwSimInitState_canonInv F desc α y z') (Z κ z)
-  · have hC' : (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = false := by
-      rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
-      tauto
-    simp only [hC', Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+        (PMF.uniformOfFintype (ZMod q)).bind fun z' => runI (sOf α y z'))
+      fun α => closeTo_sampleExp_bind2 Fp desc κ (fun y z' => runS (sOf α y z'))
+        (fun y z' => runI (sOf α y z')) fun y z' => hstep α y z'
+  · simp only [hC, show (decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C)) = false by
+        simpa using hC, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.bind_bind, PMF.pure_bind, bind_eval_pvwUnifExp]
     simp_rw [← ZMod.val_natCast (n := F.order (d κ)), pvwSimInitState_eq_ddh F (d κ)]
-    rw [show (if (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C then (3 : ℝ≥0) else 2) = 2 by simp [hC],
-      hbud 2]
-    exact closeTo_sampleExp_bind2 Fp desc κ
-      (fun α y => ((pvwSimFromInit F d κ C (sOf α y (α * y))).run (Z κ z)).eval)
-      (fun α y => ((pvwIdealFromInit F d κ C (sOf α y (α * y))).run (Z κ z)).eval)
-      fun α y => closeTo_eval_run_pvwSimFromInit d κ C (sOf α y (α * y))
-        (pvwSimInitState_canonInv F desc α y (α * y)) (Z κ z)
+    rw [hbud 2]
+    exact closeTo_sampleExp_bind2 Fp desc κ (fun α y => runS (sOf α y (α * y)))
+      (fun α y => runI (sOf α y (α * y))) fun α y => hstep α y (α * y)
 
 end Cslib.Crypto.Protocols.UC

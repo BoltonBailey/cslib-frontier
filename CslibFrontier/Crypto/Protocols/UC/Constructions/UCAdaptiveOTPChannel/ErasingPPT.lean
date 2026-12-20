@@ -12,9 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.P
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingDDH
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
@@ -22,7 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT DDH Reduction Certification for the Erasing Adaptive DH-OTP Channel
@@ -192,8 +189,8 @@ channel `.inl ()` carries party activations via `smtParty`, and channel `.inr ()
           | .inl () => smtParty.reply (smtParty.replyDecoder.decode p.2)
           | .inr () => (finsetEquiv.toEmbedding.trans (encProd encBool encBool))
               (finsetDec.decode p.2))
-        (ComputableInPolyTime.fst _ _) ?_
-      rintro (⟨⟩ | ⟨⟩) <;> polytime
+        (.fst _ _) ?_
+      rintro (⟨⟩ | ⟨⟩) <;> realize_ppt
     requestNormalize := fun c w => match c with
       | .inl () => smtParty.query (smtParty.queryDecoder.decode w)
       | .inr () => []
@@ -208,8 +205,8 @@ channel `.inl ()` carries party activations via `smtParty`, and channel `.inr ()
         (tag := Prod.fst) (branch := fun c p => match c with
           | .inl () => smtParty.query (smtParty.queryDecoder.decode p.2)
           | .inr () => [])
-        (ComputableInPolyTime.fst _ _) ?_
-      rintro (⟨⟩ | ⟨⟩) <;> polytime }
+        (.fst _ _) ?_
+      rintro (⟨⟩ | ⟨⟩) <;> realize_ppt }
 
 /-- Three-channel `WordInterface` for `BHDummySpec`, combining `bhAdaptivePartyInterface`
 and `WordInterface.net bhAdaptiveNetPort`. -/
@@ -310,17 +307,18 @@ private theorem bhDDHInv_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.D
     BHDDHInv F.toPrimeOrderGroupFamily desc (bhDDHFinish F desc kElem st) := by
   dsimp only [bhDDHFinish]
   split_ifs
-  · cases hA : st.pubA <;> cases hM : st.pendingMsg <;> cases hB : st.deliveredB
-    all_goals try exact hI
+  · cases hA : st.pubA <;> cases hM : st.pendingMsg <;> cases hB : st.deliveredB <;> try exact hI
     rename_i wA wM wB
     dsimp only
     cases F.decode desc wM with
     | none => exact hI
-    | some m =>
-      exact ⟨by rw [← hA]; exact hI.pubA, hI.deliveredA, hI.pubB,
-        by rw [← hB]; exact hI.deliveredB,
-        fun _ h => by cases h; exact F.length_encode_le_elemLenBound desc _,
-        optWordBounded_none, hI.delivered⟩
+    | some _ =>
+      dsimp only
+      exact { hI with
+        pubA := hA ▸ hI.pubA
+        deliveredB := hB ▸ hI.deliveredB
+        pubC := fun _ h => Option.some.inj h ▸ F.length_encode_le_elemLenBound desc _
+        pendingMsg := optWordBounded_none }
   · exact hI
 
 private def bhDDHPartyStepWord (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -416,9 +414,13 @@ private theorem bhDDHHandle_eq_word (F : DecodablePrimeOrderGroupFamily) (desc :
   rcases q with (⟨i, x⟩ | ⟨⟩) | (⟨i, x⟩ | ⟨i⟩ | (⟨⟩ | w | ⟨⟩ | w | ⟨⟩ | w))
   · dsimp only [bhDDHHandle, bhDDHHandleWord, bhDDHPartyStepWord, StateT.run, bhDummyInterface,
       WordInterface.sum, bhAdaptivePartyInterface]
-    cases x <;> dsimp only [SmtInput.equivOption, Option.isSome, Option.getD] <;>
-      simp only [bhDDHFinishWord_eq] <;>
-      split_ifs <;> simp_all [Machine.closeEval_pure, Prod.map] <;> rfl
+    cases x <;>
+      simp only [SmtInput.equivOption, Equiv.coe_fn_mk, Option.isSome_none, Option.isSome_some,
+        Option.getD_some, Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+        bhDDHFinishWord_eq] <;>
+      split_ifs <;>
+      simp only [Machine.closeEval_pure, PMF.pure_map] <;>
+      rfl
   · simp only [bhDDHHandle, bhDDHHandleWord, StateT.run, bhDummyInterface, WordInterface.sum,
       Machine.closeEval_pure, PMF.pure_map, Prod.map_apply, id_eq]
     rfl
@@ -427,29 +429,29 @@ private theorem bhDDHHandle_eq_word (F : DecodablePrimeOrderGroupFamily) (desc :
       bhDummyInterface, WordInterface.sum, WordInterface.net]
     cases st.aborted <;> simp only [Bool.not_true, Bool.not_false, Bool.false_and, Bool.true_and,
       Bool.false_eq_true, ↓reduceIte, Machine.closeEval_pure, PMF.pure_map, Prod.map_apply, id_eq]
-    cases hdel : st.delivered with
-    | some _ => simp [Machine.closeEval_pure]
-    | none =>
+    cases st.delivered <;> cases st.recvHasKey
+    case none.true =>
       by_cases hpub : st.pubC = some w
-      · cases st.recvHasKey with
-        | false => simp [hpub, Machine.closeEval_pure]
+      · cases he : F.isElem (desc, w) with
+        | false =>
+          simp [hpub, (F.decode_eq_none_iff).mpr ((F.isElem_eq_false_iff desc w).mp he),
+            Machine.closeEval_pure]
         | true =>
-          cases he : F.isElem (desc, w) with
-          | false =>
-            simp only [Option.isNone_none, hpub, decide_true, Bool.true_and, Bool.and_false,
-              Bool.false_eq_true, ↓reduceIte,
-              (F.decode_eq_none_iff).mpr ((F.isElem_eq_false_iff desc w).mp he),
-              Machine.closeEval_pure, PMF.pure_map, Prod.map_apply, id_eq]
-          | true =>
-            obtain ⟨cElem, hdec, henc⟩ := F.exists_decode_eq_some_of_isElem he
-            simp only [Option.isNone_none, hpub, decide_true, Bool.true_and, ↓reduceIte, hdec,
-              Machine.closeEval_pure, PMF.pure_map, Prod.map_apply, id_eq]
-            rw [← henc, PrimeOrderGroupFamily.wordSub_encode]
+          obtain ⟨cElem, hdec, henc⟩ := F.exists_decode_eq_some_of_isElem he
+          simp only [Option.isNone_none, hpub, decide_true, Bool.true_and, ↓reduceIte, hdec,
+            Machine.closeEval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+          rw [← henc, PrimeOrderGroupFamily.wordSub_encode]
       · simp [hpub, Machine.closeEval_pure]
+    all_goals simp [Machine.closeEval_pure]
   all_goals
     dsimp only [bhDDHHandle, bhDDHHandleWord, bhDDHNetStepWord, StateT.run,
       bhDummyInterface, WordInterface.sum, WordInterface.net]
-    cases st.aborted <;> split_ifs <;> simp_all [Machine.closeEval_pure]
+    cases st.aborted <;>
+      simp only [Bool.not_true, Bool.not_false, Bool.false_and, Bool.true_and, Bool.false_or,
+        Bool.true_or, Bool.false_eq_true, ↓reduceIte, Machine.closeEval_pure, PMF.pure_map,
+        Prod.map_apply, id_eq]
+  all_goals
+    split_ifs <;> simp only [Machine.closeEval_pure, PMF.pure_map, Prod.map_apply, id_eq]
 
 private theorem bhDDHHandleWord_aborted (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (wA wB wK : List Bool) (q : AdaptivePartyQ 2 SmtInput ⊕ AdaptiveNetQ 2 SmtInput BHNetQ)
@@ -470,49 +472,49 @@ private theorem bhDDHHandleWord_inv (F : DecodablePrimeOrderGroupFamily) (desc :
   have hEnc (g : F.Carrier desc) : optWordBounded B (some (F.encode desc g)) :=
     fun _ h => Option.some.inj h ▸ F.length_encode_le_elemLenBound desc g
   rcases q with (⟨i, x⟩ | ⟨⟩) | (⟨i, _⟩ | ⟨i⟩ | (⟨⟩ | w | ⟨⟩ | w | ⟨⟩ | w))
-  · dsimp only [bhDDHHandleWord, bhDDHPartyStepWord]
+  case inl.party =>
+    dsimp only [bhDDHHandleWord, bhDDHPartyStepWord]
     split_ifs with h1 h2 h3 h4
     · exact hI
     · rw [bhDDHFinishWord_eq]
-      have hM : optWordBounded B (some ((SmtInput.equivOption x).getD [])) := fun _ h => by
-        cases h
-        obtain ⟨m, _, henc⟩ := F.exists_decode_eq_some_of_isElem
-          (Bool.and_eq_true _ _ |>.mp h3).2
-        exact henc ▸ F.length_encode_le_elemLenBound desc m
-      exact bhDDHInv_finish F desc kElem { hI with pubA := hEnc aElem, pendingMsg := hM }
+      refine bhDDHInv_finish F desc kElem
+        { hI with pubA := hEnc aElem, pendingMsg := fun _ h => ?_ }
+      cases h
+      obtain ⟨m, _, henc⟩ := F.exists_decode_eq_some_of_isElem (Bool.and_eq_true _ _ |>.mp h3).2
+      exact henc ▸ F.length_encode_le_elemLenBound desc m
     · rw [bhDDHFinishWord_eq]
       exact bhDDHInv_finish F desc kElem hI
     · exact { hI with pubB := hEnc bElem }
     · exact { hI with }
-  · exact hI
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]; split_ifs <;> exact { hI with }
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]; split_ifs <;> exact { hI with }
-  · exact hI
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
+  case inr.party | inr.corrupt =>
+    dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
+    split_ifs <;> exact { hI with }
+  case inr.net.deliverA =>
+    dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
     split_ifs with h1 h2
-    · have hw : st.pubA = some w := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h1).2
-      exact { hI with deliveredA := hw ▸ hI.pubA, pubB := hEnc bElem }
-    · have hw : st.pubA = some w := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h1).2
-      exact { hI with deliveredA := hw ▸ hI.pubA }
+    · exact { hI with
+        deliveredA := (of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h1).2) ▸ hI.pubA
+        pubB := hEnc bElem }
+    · exact { hI with
+        deliveredA := (of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h1).2) ▸ hI.pubA }
     · exact hI
-  · exact hI
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
+  case inr.net.deliverB =>
+    dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
     split_ifs with h1
-    · have hw : st.pubB = some w := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h1).2
-      exact { hI with deliveredB := hw ▸ hI.pubB }
+    · exact { hI with
+        deliveredB := (of_decide_eq_true (Bool.and_eq_true _ _ |>.mp h1).2) ▸ hI.pubB }
     · exact hI
-  · exact hI
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
+  case inr.net.deliverC =>
+    dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
     split_ifs with h1
-    · have hsub : optWordBounded B (some (Fp.wordSub desc w (F.encode desc kElem))) :=
-        fun _ he => by
-          cases he
+    · exact { hI with
+        delivered := fun _ he => by
           obtain ⟨cElem, _, henc⟩ := F.exists_decode_eq_some_of_isElem
             (Bool.and_eq_true _ _ |>.mp h1).2
-          rw [← henc, PrimeOrderGroupFamily.wordSub_encode]
-          exact F.length_encode_le_elemLenBound desc _
-      exact { hI with delivered := hsub }
+          rw [← Option.some.inj he, ← henc, PrimeOrderGroupFamily.wordSub_encode]
+          exact F.length_encode_le_elemLenBound desc _ }
     · exact hI
+  all_goals exact hI
 
 private theorem bhDDHHandleWord_reply_len (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (aElem bElem kElem : F.Carrier desc)
@@ -524,19 +526,19 @@ private theorem bhDDHHandleWord_reply_len (F : DecodablePrimeOrderGroupFamily) (
   let B := F.elemLenBound desc
   have hEncK : optWordBounded B (some (F.encode desc kElem)) :=
     fun _ h => Option.some.inj h ▸ F.length_encode_le_elemLenBound desc kElem
+  have hconst32 {w : List Bool} (h : w.length ≤ 32) : w.length ≤ bhReplyBound Fp desc :=
+    h.trans (Nat.le_add_left _ _)
+  have hnetAck : (bhAdaptiveNetPort.reply (.net .ack)).length ≤ bhReplyBound Fp desc :=
+    hconst32 (by decide)
   have hparty {o} (ho : optWordBounded B o) : (smtParty.reply o).length ≤ bhReplyBound Fp desc := by
     have _ := length_encSilentOption_bits_le ho
     change (encSilentOption encBits o).length ≤ 8 * B + 32
     omega
-  have hconst32 {w : List Bool} (h : w.length ≤ 32) : w.length ≤ bhReplyBound Fp desc :=
-    h.trans (Nat.le_add_left _ _)
   have hnetParty {o} (ho : optWordBounded B o) :
       (bhAdaptiveNetPort.reply (.party o)).length ≤ bhReplyBound Fp desc := by
     have _ := length_encSilentOption_bits_le ho
     change (encSum (encSilentOption encBits) encUnit (.inl o)).length ≤ 8 * B + 32
     enc_len
-  have hnetAck : (bhAdaptiveNetPort.reply (.net .ack)).length ≤ bhReplyBound Fp desc :=
-    hconst32 (by decide)
   have hnetLeak {o} (ho : optWordBounded B o) :
       (if st.aborted then bhAdaptiveNetPort.reply (.net .ack)
        else bhAdaptiveNetPort.reply (.net (.leak o))).length ≤ bhReplyBound Fp desc := by
@@ -558,22 +560,28 @@ private theorem bhDDHHandleWord_reply_len (F : DecodablePrimeOrderGroupFamily) (
       (.inr (.inl (some (.inr (o, st.delivered), none))))).length ≤ 8 * B + 32
     enc_len
   rcases q with (⟨i, x⟩ | ⟨⟩) | (⟨i, _⟩ | ⟨i⟩ | (⟨⟩ | _ | ⟨⟩ | _ | ⟨⟩ | _))
-  · dsimp only [bhDDHHandleWord, bhDDHPartyStepWord]
+  case inl.party =>
+    dsimp only [bhDDHHandleWord, bhDDHPartyStepWord]
     split_ifs <;> first | exact hparty optWordBounded_none | exact hparty hI.delivered
-  · exact hconst32 (by change (encProd encBool encBool _).length ≤ 32; enc_len)
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
+  case inl.status =>
+    refine hconst32 ?_
+    change (encProd encBool encBool _).length ≤ 32
+    enc_len
+  case inr.party =>
+    dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
     split_ifs <;> first | exact hnetParty optWordBounded_none | exact hnetParty hI.delivered
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
+  case inr.corrupt =>
+    dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
     split_ifs <;> dsimp only <;> first
       | exact hconst32 (by decide)
       | exact hcorRecv hEncK
       | exact hcorRecv optWordBounded_none
-  · exact hnetLeak hI.pubA
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]; split_ifs <;> exact hnetAck
-  · exact hnetLeak hI.pubB
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]; split_ifs <;> exact hnetAck
-  · exact hnetLeak hI.pubC
-  · dsimp only [bhDDHHandleWord, bhDDHNetStepWord]; split_ifs <;> exact hnetAck
+  case inr.net.leakA => exact hnetLeak hI.pubA
+  case inr.net.leakB => exact hnetLeak hI.pubB
+  case inr.net.leakC => exact hnetLeak hI.pubC
+  all_goals
+    dsimp only [bhDDHHandleWord, bhDDHNetStepWord]
+    split_ifs <;> exact hnetAck
 
 /-! ### Polynomial-time certification of the word-level handler -/
 
@@ -584,43 +592,23 @@ private theorem bhDDHHandleWord_reply_len (F : DecodablePrimeOrderGroupFamily) (
     (hst : ComputableInPolyTime st enc encBHDDHState) :
     ComputableInPolyTime (fun a => bhDDHFinishWord F (desc a) (wK a) (st a)) enc encBHDDHState := by
   have _ := F.computableInPolyTime_isElem
-  polytime [bhDDHFinishWord]
-
-@[local fun_prop] private theorem computable_mem_finsetFin2 {α : Type} {enc : α ↪ List Bool}
-    {i : α → Fin 2} {s : α → Finset (Fin 2)}
-    (hi : ComputableInPolyTime i enc (encFinite (Fin 2)))
-    (hs : ComputableInPolyTime s enc (encFinite (Finset (Fin 2)))) :
-    ComputableInPolyTime (fun a => decide (i a ∈ s a)) enc encBool :=
-  (ComputableInPolyTime.of_finite
-    (encIn := encProd (encFinite (Fin 2)) (encFinite (Finset (Fin 2))))
-    fun p : Fin 2 × Finset (Fin 2) => decide (p.1 ∈ p.2)).comp (hi.prod hs)
-
-@[local fun_prop] private theorem computable_insert_finsetFin2 {α : Type} {enc : α ↪ List Bool}
-    {i : α → Fin 2} {s : α → Finset (Fin 2)}
-    (hi : ComputableInPolyTime i enc (encFinite (Fin 2)))
-    (hs : ComputableInPolyTime s enc (encFinite (Finset (Fin 2)))) :
-    ComputableInPolyTime (fun a => insert (i a) (s a)) enc (encFinite (Finset (Fin 2))) :=
-  (ComputableInPolyTime.of_finite
-    (encIn := encProd (encFinite (Fin 2)) (encFinite (Finset (Fin 2))))
-    fun p : Fin 2 × Finset (Fin 2) => insert p.1 p.2).comp (hi.prod hs)
+  realize_ppt [bhDDHFinishWord]
 
 @[local fun_prop] private theorem computable_bhAdaptiveNetReply_party {α : Type}
     {enc : α ↪ List Bool} {o : α → Option (List Bool)}
     (ho : ComputableInPolyTime o enc (encSilentOption encBits)) :
-    ComputableInPolyTime (fun a => bhAdaptiveNetPort.reply (.party (o a))) enc encBits := by
-  have h : ComputableInPolyTime (fun a => (Sum.inl (o a) : Option (List Bool) ⊕ Unit))
-      enc (encSum (encSilentOption encBits) encUnit) := by polytime
-  exact h.encoding_comp.of_enc_eq fun _ => rfl
+    ComputableInPolyTime (fun a => bhAdaptiveNetPort.reply (.party (o a))) enc encBits :=
+  (by realize_ppt : ComputableInPolyTime (fun a => (Sum.inl (o a) : Option (List Bool) ⊕ Unit))
+    enc (encSum (encSilentOption encBits) encUnit)).encoding_comp.of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem computable_bhAdaptiveNetReply_netLeak {α : Type}
     {enc : α ↪ List Bool} {o : α → Option (List Bool)}
     (ho : ComputableInPolyTime o enc (encSilentOption encBits)) :
-    ComputableInPolyTime (fun a => bhAdaptiveNetPort.reply (.net (.leak (o a)))) enc encBits := by
-  have h : ComputableInPolyTime
-      (fun a => (Sum.inr (Sum.inr (some (o a))) : Unit ⊕ Unit ⊕ Option (Option (List Bool))))
-      enc (encSum encUnit (encSum encUnit (encSilentOption (encSilentOption encBits)))) := by
-    polytime
-  exact h.encoding_comp.of_enc_eq fun _ => rfl
+    ComputableInPolyTime (fun a => bhAdaptiveNetPort.reply (.net (.leak (o a)))) enc encBits :=
+  (by realize_ppt : ComputableInPolyTime
+    (fun a => (Sum.inr (Sum.inr (some (o a))) : Unit ⊕ Unit ⊕ Option (Option (List Bool))))
+    enc (encSum encUnit (encSum encUnit (encSilentOption (encSilentOption encBits))))).encoding_comp
+    |>.of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem computable_bhAdaptiveNetReply_corruptRecv {α : Type}
     {enc : α ↪ List Bool} {o₁ o₂ : α → Option (List Bool)}
@@ -629,15 +617,13 @@ private theorem bhDDHHandleWord_reply_len (F : DecodablePrimeOrderGroupFamily) (
     ComputableInPolyTime
       (fun a => bhAdaptiveNetPort.reply
         (.corrupt (some { current := .receiver (o₁ a) (o₂ a), history := none })))
-      enc encBits := by
-  let eRecv := encProd (encSilentOption encBits) (encSilentOption encBits)
-  have h : ComputableInPolyTime (fun a =>
-      (Sum.inr (Sum.inl (some (Sum.inr (o₁ a, o₂ a), none))) :
-        Unit ⊕ Option ((Unit ⊕ Option (List Bool) × Option (List Bool)) × Option Unit) ⊕ Unit))
-      enc (encSum encUnit (encSum (encSilentOption
-        (encProd (encSum encUnit eRecv) (encSilentOption encUnit))) encUnit)) := by
-    polytime
-  exact h.encoding_comp.of_enc_eq fun _ => rfl
+      enc encBits :=
+  (by realize_ppt : ComputableInPolyTime (fun a =>
+    (Sum.inr (Sum.inl (some (Sum.inr (o₁ a, o₂ a), none))) :
+      Unit ⊕ Option ((Unit ⊕ Option (List Bool) × Option (List Bool)) × Option Unit) ⊕ Unit))
+    enc (encSum encUnit (encSum (encSilentOption (encProd (encSum encUnit
+      (encProd (encSilentOption encBits) (encSilentOption encBits)))
+      (encSilentOption encUnit))) encUnit))).encoding_comp.of_enc_eq fun _ => rfl
 
 private theorem computable_bhDDHNetStepWord (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool}
@@ -659,7 +645,6 @@ private theorem computable_bhDDHNetStepWord (F : DecodablePrimeOrderGroupFamily)
     (f := fun | .party i x => Sum.inl (i, x) | .corrupt i => .inr (.inl i)
               | .net nq => .inr (.inr nq))
     fun q => by cases q <;> rfl).comp (bhAdaptiveNetPort.queryDecoder.computableInPolyTime.comp hw)
-  have hfin2 : ComputableInPolyTime (id : Fin 2 → _) (encFinEnum _) (encFinite _) := .of_finite _
   have hNetQ := ComputableInPolyTime.of_eq (encIn := bhNetPort.query)
     (encOut := encSum (encSum encUnit (encSum encUnit encUnit))
       (encSum encBits (encSum encBits encBits))) (f := fun nq => match nq with
@@ -671,13 +656,10 @@ private theorem computable_bhDDHNetStepWord (F : DecodablePrimeOrderGroupFamily)
   let fD (g : List Bool → BHNetQ) (a : α) (u : List Bool) := step a (.net (g u))
   have hL (q : BHNetQ) (hq : q = .leakA ∨ q = .leakB ∨ q = .leakC) :
       ComputableInPolyTime (fun p : α × Unit => fL q p.1 p.2) (encProd enc encUnit) eOut := by
-    rcases hq with rfl | rfl | rfl <;> dsimp only [fL, step, bhDDHNetStepWord] <;> polytime
+    rcases hq with rfl | rfl | rfl <;> realize_ppt [fL, step, bhDDHNetStepWord]
   have hD (g : List Bool → BHNetQ) (hg : g = .deliverA ∨ g = .deliverB ∨ g = .deliverC) :
       ComputableInPolyTime (fun p : α × List Bool => fD g p.1 p.2) (encProd enc encBits) eOut := by
-    have _ := hdesc.comp (ComputableInPolyTime.fst enc encBits)
-    have _ := hwB.comp (ComputableInPolyTime.fst enc encBits)
-    have _ := hwK.comp (ComputableInPolyTime.fst enc encBits)
-    rcases hg with rfl | rfl | rfl <;> dsimp only [fD, step, bhDDHNetStepWord] <;> polytime
+    rcases hg with rfl | rfl | rfl <;> realize_ppt [fD, step, bhDDHNetStepWord]
   let sum3 {β γ} (f₀ f₁ f₂ : α → β → γ) (a) := Sum.elim (f₀ a) (fun t => Sum.elim (f₁ a) (f₂ a) t)
   have hSum3 {β} {eb : β ↪ List Bool} {f₀ f₁ f₂ : α → β → List Bool × BHDDHState}
       (h₀ : ComputableInPolyTime (fun p => f₀ p.1 p.2) (encProd enc eb) eOut)
@@ -688,17 +670,14 @@ private theorem computable_bhDDHNetStepWord (F : DecodablePrimeOrderGroupFamily)
   have hParty : ComputableInPolyTime (fun p : α × (Fin 2 × SmtInput) =>
       match p.2 with | (i, x) => step p.1 (.party i x)) (encProd enc smtParty.query) eOut := by
     let pIdx : α × (Fin 2 × SmtInput) → Fin 2 | (_, (i, _)) => i
-    have _ : ComputableInPolyTime pIdx (encProd enc smtParty.query) (encFinite (Fin 2)) :=
-      (hfin2.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd enc _))).of_enc_eq
+    have _ : ComputableInPolyTime pIdx (encProd enc smtParty.query) (encFinEnum (Fin 2)) :=
+      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd enc _)).of_enc_eq
         fun ⟨_, ⟨_, _⟩⟩ => rfl
     change ComputableInPolyTime (fun p => step p.1 (.party (pIdx p) .recv)) _ _
-    dsimp only [step, bhDDHNetStepWord]
-    polytime
+    realize_ppt [step, bhDDHNetStepWord]
   have hCorrupt : ComputableInPolyTime (fun p : α × Fin 2 => step p.1 (.corrupt p.2))
       (encProd enc (encFinEnum (Fin 2))) eOut := by
-    have _ := hfin2.comp (ComputableInPolyTime.snd enc (encFinEnum (Fin 2)))
-    dsimp only [step, bhDDHNetStepWord]
-    polytime
+    realize_ppt [step, bhDDHNetStepWord]
   exact (ComputableInPolyTime.sumElimWithInput
     (left := fun a ix => match ix with | (i, x) => step a (.party i x))
     (right := fun a s => Sum.elim (fun i => step a (.corrupt i)) (fun nq => step a (.net nq)) s)
@@ -729,43 +708,30 @@ private theorem computable_bhDDHHandleWord_call (F : DecodablePrimeOrderGroupFam
   let Call := (F.DDHInput × List Bool) × (bhDummyInterface.Channel × List Bool) × BHDDHState
   let eH := encHandlerCall (encProd Fp.encDDHInput encBits) (encFinite bhDummyInterface.Channel)
     encBHDDHState
-  let callDDH : Call → F.DDHInput | ((x, _), _, _) => x
-  let callCh : Call → bhDummyInterface.Channel | (_, (c, _), _) => c
-  let callWord : Call → List Bool | (_, (_, w), _) => w
-  let callSt : Call → BHDDHState | (_, _, st) => st
-  have hx : ComputableInPolyTime callDDH eH Fp.encDDHInput :=
-    ((ComputableInPolyTime.fst Fp.encDDHInput encBits).comp
-      (ComputableInPolyTime.fst _ _)).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
-  have hch : ComputableInPolyTime callCh eH (encFinite bhDummyInterface.Channel) :=
-    ((ComputableInPolyTime.fst _ encBits).comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))).of_enc_eq
-      fun ⟨_, ⟨_, _⟩, _⟩ => rfl
-  have hw : ComputableInPolyTime callWord eH encBits :=
-    ((ComputableInPolyTime.snd (encFinite bhDummyInterface.Channel) encBits).comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))).of_enc_eq
-      fun ⟨_, ⟨_, _⟩, _⟩ => rfl
-  have hst : ComputableInPolyTime callSt eH encBHDDHState :=
-    ((ComputableInPolyTime.snd _ encBHDDHState).comp (ComputableInPolyTime.snd _ _)).of_enc_eq
-      fun ⟨_, _, _⟩ => rfl
+  have hx : ComputableInPolyTime (fun z : Call => z.1.1) eH Fp.encDDHInput := by
+    realize_ppt [eH, encHandlerCall]
+  have hw : ComputableInPolyTime (fun z : Call => z.2.1.2) eH encBits := by
+    realize_ppt [eH, encHandlerCall]
+  have hst : ComputableInPolyTime (fun z : Call => z.2.2) eH encBHDDHState := by
+    realize_ppt [eH, encHandlerCall]
   have hdesc := Fp.encDDHInput_groupParameters_polyTime hx
   have _ := Fp.encDDHInput_leftPublic_polyTime hx
   have hwB := Fp.encDDHInput_rightPublic_polyTime hx
   have hwK := Fp.encDDHInput_candidateShared_polyTime hx
   have _ := F.computableInPolyTime_isElem
-  have _ := smtParty.queryDecoder.computableInPolyTime
   refine (ComputableInPolyTime.finite_cases (input := eH)
-    (tagEncoding := encFinite bhDummyInterface.Channel) (tag := callCh)
+    (tagEncoding := encFinite bhDummyInterface.Channel) (tag := fun z : Call => z.2.1.1)
     (branch := fun c z =>
-      bhDDHHandleWord F (callDDH z).groupParameters
-        (F.encode (callDDH z).groupParameters (callDDH z).leftPublic)
-        (F.encode (callDDH z).groupParameters (callDDH z).rightPublic)
-        (F.encode (callDDH z).groupParameters (callDDH z).candidateShared)
-        (bhDummyInterface.decodeQuery c (callWord z)) (callSt z))
-    hch fun c => ?_).of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ => rfl
+      bhDDHHandleWord F z.1.1.groupParameters
+        (F.encode z.1.1.groupParameters z.1.1.leftPublic)
+        (F.encode z.1.1.groupParameters z.1.1.rightPublic)
+        (F.encode z.1.1.groupParameters z.1.1.candidateShared)
+        (bhDummyInterface.decodeQuery c z.2.1.2) z.2.2)
+    (by realize_ppt [eH, encHandlerCall]) fun c => ?_).of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ => rfl
   rcases c with (⟨⟩ | ⟨⟩) | ⟨⟩
-  · have hi := (WordPort.computable_partyIndex (n := 2) smtIn).comp hw
-    have hoM : ComputableInPolyTime
-        (fun z : Call => SmtInput.equivOption (smtParty.queryDecoder.decode (callWord z)).2)
+  · have _ := (WordPort.computable_partyIndex (n := 2) smtIn).comp hw
+    have _ : ComputableInPolyTime
+        (fun z : Call => SmtInput.equivOption (smtParty.queryDecoder.decode z.2.1.2).2)
         eH (encSilentOption encBits) :=
       ((ComputableInPolyTime.snd (encFinEnum (Fin 2)) smtIn.query).comp
         (smtParty.queryDecoder.computableInPolyTime.comp hw)).of_enc_eq fun _ => rfl
@@ -774,12 +740,12 @@ private theorem computable_bhDDHHandleWord_call (F : DecodablePrimeOrderGroupFam
     dsimp only [bhDDHHandleWord, bhDDHPartyStepWord, bhDummyInterface, WordInterface.sum,
       bhAdaptivePartyInterface]
     simp only [hsmtReply]
-    polytime
-  · have hstat : ComputableInPolyTime
+    realize_ppt
+  · have _ : ComputableInPolyTime
         (fun s : Finset (Fin 2) => bhAdaptivePartyInterface.reply .status s)
         (encFinite (Finset (Fin 2))) encBits := ComputableInPolyTime.of_finite _
     dsimp only [bhDDHHandleWord, bhDummyInterface, WordInterface.sum, bhAdaptivePartyInterface]
-    polytime
+    realize_ppt
   · exact computable_bhDDHNetStepWord F hdesc hwB hwK hw hst
 
 /-! ### Uniform strict-PPT certificates and asymptotic DDH hybrid hop -/
@@ -823,15 +789,15 @@ private theorem isPPTOn_bhDDHRun (F : DecodablePrimeOrderGroupFamily)
   have hrun := hZ.isPPTOn_runState (oracle := oracle)
     (prepare := fun a => ⟨a.1.secParam, bhReplyBound Fp a.1.groupParameters, a.2⟩)
     (initial := fun a => { aborted := decide (C₀ a.1.secParam ≠ ∅), corrupted := ∅ })
-    (resources := fun a _ => bhStateBound Fp a.1.groupParameters) (by polytime [bhReplyBound])
-    (computable_bhDDHHandleWord_call F).isPPTOn (by polytime)
+    (resources := fun a _ => bhStateBound Fp a.1.groupParameters) (by realize_ppt [bhReplyBound])
+    (computable_bhDDHHandleWord_call F).isPPTOn (by realize_ppt)
     (fun a st => BHDDHInv Fp a.1.groupParameters st) (fun _ => bhDDHInv_init Fp _ _)
-    (by polytime [bhStateBound]) (fun ⟨_, _⟩ _ _ hI _ hy => heval hy ▸
+    (by realize_ppt [bhStateBound]) (fun ⟨_, _⟩ _ _ hI _ hy => heval hy ▸
       ⟨bhDDHHandleWord_inv F _ _ _ _ _ hI, (bhDDHHandleWord_reply_len F _ _ _ _ _ hI).trans
         (Nat.add_le_add (Nat.mul_le_mul_right _ (by decide)) (by decide)),
         (length_encBHDDHState_le (bhDDHHandleWord_inv F _ _ _ _ _ hI)).trans (Nat.le_add_left _ _)⟩)
   let out (r : Bool × BHDDHState) : Bool := if r.2.aborted then false else r.1
-  refine (hrun.map (f := out) (by polytime [out])).congr fun ⟨x, z⟩ => ?_
+  refine (hrun.map (f := out) (by realize_ppt [out])).congr fun ⟨x, z⟩ => ?_
   let d := x.groupParameters
   let h := bhDDHHandle F d x.leftPublic x.rightPublic x.candidateShared
   let M := bhDDHMachine F d (C₀ x.secParam) x.leftPublic x.rightPublic x.candidateShared
@@ -881,7 +847,7 @@ theorem isPPT_bhDDHDistinguisher (F : DecodablePrimeOrderGroupFamily)
     (z : List Bool) :
     (bhDDHDistinguisher F C₀ Z z).IsPPT :=
   (isPPTOn_bhDDHRun F hC₀ hZ).preprocess
-    (prepare := fun x : F.DDHInput => (x, z)) (by polytime)
+    (prepare := fun x : F.DDHInput => (x, z)) (by realize_ppt)
 
 /-- Uniform strict-PPT certificate for `bhDDHDistinguisherSampled F C₀ Z draw` (#5293, #8377):
 for every initial corruption schedule `C₀` whose non-emptiness predicate
@@ -936,27 +902,14 @@ theorem close_bhReal_bhMid_true_of_ddh (F : DecodablePrimeOrderGroupFamily)
           (bhDDHDistinguisherSampled F (fun _ => ∅) Z draw) κ)
         (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
           (bhDDHDistinguisherSampled F (fun _ => ∅) Z draw) κ) := fun κ => by
-    have hreal : Computational.sampled
-        (adaptiveExec .adaptive (bhOTPChannel F d) (adaptiveDummyAdversary C₀ BHNetQ BHNetR) Z)
-        draw κ =
-        (draw κ).eval.bind fun z => ((bhMidMachine F (d κ) (C₀ κ) false).run (Z κ z)).eval :=
-      PMF.bind_congr_on_support _ _ _ fun z _ => eval_bhReal_eq_bhMid_false F d C₀ Z κ z
+    dsimp only [Computational.sampled]
+    simp_rw [eval_bhReal_eq_bhMid_false]
     by_cases hc0 : C₀ κ = ∅
-    · have hreal0 : Computational.sampled
-          (adaptiveExec .adaptive (bhOTPChannel F d)
-            (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) Z) draw κ =
-          (draw κ).eval.bind fun z => ((bhMidMachine F (d κ) ∅ false).run (Z κ z)).eval :=
-        PMF.bind_congr_on_support _ _ _ fun z _ =>
-          eval_bhReal_eq_bhMid_false F d (fun _ => ∅) Z κ z
-      dsimp only [Computational.sampled] at hreal hreal0 ⊢
-      rw [hreal, hc0, ← hreal0]
-      exact advantage_bhReal_bhMid_true_sampled_le_ddh F d (fun _ => ∅) Z draw κ
-    · have heq : ((draw κ).eval.bind fun z =>
-            ((bhMidMachine F (d κ) (C₀ κ) false).run (Z κ z)).eval) =
-          Computational.sampled
-            (fun κ z => (bhMidMachine F (d κ) (C₀ κ) true).run (Z κ z)) draw κ :=
-        PMF.bind_congr_on_support _ _ _ fun z _ => bhMid_nonempty_eq F (d κ) (C₀ κ) hc0 (Z κ z)
-      rw [hreal, heq, Game.advantage_self]
+    · rw [hc0]
+      have hreal0 := advantage_bhReal_bhMid_true_sampled_le_ddh F d (fun _ => ∅) Z draw κ
+      simpa only [eval_bhReal_eq_bhMid_false] using hreal0
+    · simp_rw [bhMid_nonempty_eq F (d κ) (C₀ κ) hc0]
+      rw [Game.advantage_self]
       exact zero_le
   negligible using hle
 
@@ -983,7 +936,7 @@ private def bhReportEnc : CorruptionReport BHView ↪ List Bool :=
     {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => bhLeakOpt (w a)) enc (encSilentOption encBits) :=
   (((ComputableInPolyTime.sumElim (.const none) (ComputableInPolyTime.sumElim (.const none)
-      (by polytime : ComputableInPolyTime (fun o : Option (Option (List Bool)) => o.getD none)
+      (by realize_ppt : ComputableInPolyTime (fun o : Option (Option (List Bool)) => o.getD none)
         (encSilentOption (encSilentOption encBits)) (encSilentOption encBits)))).comp
     (ComputableInPolyTime.of_eq (encIn := bhAdaptiveNetPort.reply)
       (encOut := encSum smtParty.reply
@@ -1006,8 +959,8 @@ private theorem isOraclePPTOn_bhLeak (q : BHNetQ)
         let r ← ProbOracleComp.query (spec := BHDummySpec) (.inr (.net q))
         k' e r) :=
   (bhDummyInterface.isOraclePPTOn_lowerWith_queryBind (q := fun _ => .inr (.net q))
-    (k := fun e w => k e (bhLeakOpt w)) (.const _) (.const _) (by polytime)
-    (hk.preprocess (by polytime : ComputableInPolyTime
+    (k := fun e w => k e (bhLeakOpt w)) (.const _) (.const _) (by realize_ppt)
+    (hk.preprocess (by realize_ppt : ComputableInPolyTime
       (fun p : EnvParam × List Bool => (p.1, bhLeakOpt p.2))
       (encProd encEnvParam encBits) _))).congr fun e _ _ _ =>
         congrArg (ProbOracleComp.runWith _ · _) (congrArg (ProbOracleComp.lowerWith _ _)
@@ -1032,7 +985,7 @@ private theorem isOraclePPTOn_bhLeakDeliver (isA : Bool)
   let qDel (w : List Bool) : BHNetQ := if isA then .deliverA w else .deliverB w
   have hdel : ComputableInPolyTime (fun w => bhDummyInterface.request (.inr (.net (qDel w))))
       encBits encBits :=
-    ((by cases isA <;> polytime : ComputableInPolyTime (fun w : List Bool =>
+    ((by cases isA <;> realize_ppt : ComputableInPolyTime (fun w : List Bool =>
         (Sum.inr (.inr (.inr (if isA then .inl w else .inr (.inl w)))) :
           Unit ⊕ Unit ⊕ Unit ⊕ List Bool ⊕ List Bool ⊕ Unit)) encBits
       (encSum encUnit (encSum encUnit (encSum encUnit
@@ -1043,7 +996,7 @@ private theorem isOraclePPTOn_bhLeakDeliver (isA : Bool)
     (bhDummyInterface.isOraclePPTOn_lowerWith_queryIgnore
       (fun p : EnvParam × Option (List Bool) => .inr (.net (qDel (p.2.getD []))))
       (.const (Sum.inr () : bhDummyInterface.Channel))
-      (hdel.comp (by polytime)) (by polytime) (hk.preprocess (ComputableInPolyTime.fst _ _)))
+      (hdel.comp (by realize_ppt)) (by realize_ppt) (hk.preprocess (.fst _ _)))
 
 /-- The concrete `8`-call zero-padding adaptive environment `bhZeroPadEnv F d` from
 `UCAdaptiveOTPChannel.Concrete` is uniform strict oracle PPT over `bhDummyInterface` whenever the
@@ -1055,21 +1008,21 @@ theorem isOraclePPTOn_bhZeroPadEnv (F : DecodablePrimeOrderGroupFamily) {d : ℕ
       ProbOracleComp.lowerWith bhDummyInterface e.replyBound
         (bhZeroPadEnv F d e.secParam e.aux) := by
   have hz : ComputableInPolyTime (fun e : EnvParam => F.encode (d e.secParam) 0)
-      encEnvParam encBits := hzero.comp (by polytime)
+      encEnvParam encBits := hzero.comp (by realize_ppt)
   have _ := hz.comp (ComputableInPolyTime.fst encEnvParam (encSilentOption encBits))
   have hP (i : Fin 2) {k : EnvParam → ProbOracleComp BHDummySpec Bool}
       (hk : IsOraclePPTOn encEnvParam encBool fun e =>
         ProbOracleComp.lowerWith bhDummyInterface e.replyBound (k e)) :=
     bhDummyInterface.isOraclePPTOn_lowerWith_queryIgnore (ea := encEnvParam)
       (lim := EnvParam.replyBound) (fun _ => .inl (.party i .recv))
-      (.const (Sum.inl (Sum.inl ()) : bhDummyInterface.Channel)) (.const _) (by polytime) hk
+      (.const (Sum.inl (Sum.inl ()) : bhDummyInterface.Channel)) (.const _) (by realize_ppt) hk
   dsimp only [bhZeroPadEnv]
   refine bhDummyInterface.isOraclePPTOn_lowerWith_queryIgnore (ea := encEnvParam)
     (lim := EnvParam.replyBound) (fun e => .inl (.party 0 (.send (F.encode (d e.secParam) 0))))
     (.const (Sum.inl (Sum.inl ()) : bhDummyInterface.Channel)) (by
       change ComputableInPolyTime (fun e : EnvParam => encProd (encFinEnum (Fin 2))
         (encSilentOption encBits) (0, some (F.encode (d e.secParam) 0))) encEnvParam encBits
-      polytime) (by polytime) ?_
+      realize_ppt) (by realize_ppt) ?_
   refine isOraclePPTOn_bhLeakDeliver true
     (fun r => by rcases r with _ | _ | ((_ | _) | _) <;> rfl) ?_
   refine hP 1 (isOraclePPTOn_bhLeakDeliver false
@@ -1077,7 +1030,7 @@ theorem isOraclePPTOn_bhZeroPadEnv (F : DecodablePrimeOrderGroupFamily) {d : ℕ
   exact isOraclePPTOn_bhLeak .leakC (k := fun e o =>
       pure (decide (o = some (F.encode (d e.secParam) 0))))
     (fun _ rC => by rcases rC with _ | _ | ((_ | _) | _) <;> simp)
-    (((by polytime : ComputableInPolyTime (fun p : EnvParam × Option (List Bool) =>
+    (((by realize_ppt : ComputableInPolyTime (fun p : EnvParam × Option (List Bool) =>
         decide (p.2 = some (F.encode (d p.1.secParam) 0))) _ encBool).isOraclePPTOn).congr
       fun _ _ _ _ => by rw [ProbOracleComp.lowerWith_pure])
 

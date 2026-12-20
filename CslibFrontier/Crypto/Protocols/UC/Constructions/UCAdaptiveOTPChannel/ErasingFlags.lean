@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: mid-hybrid ghost flags and early corruption
@@ -48,27 +49,18 @@ theorem bhMidFinish_flags_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.De
   have hpc := (bhStep_preserves_corrupted F desc).1
   cases h : bhFinishArgs F desc s.inner with
   | none =>
-    simp only [bhMidFinishSender, h] at hy
-    obtain rfl := mem_support_closeEval_pure.mp hy
+    supp_cases hy [bhMidFinishSender, h, closeEval_pure]
     exact ⟨rfl, id, rfl, Or.inl⟩
   | some p =>
     rcases p with ⟨_, _, _⟩
-    simp only [bhMidFinishSender, h] at hy
     by_cases hc : (0 : Fin 2) ∉ s.inner.corrupted ∧ (1 : Fin 2) ∉ s.inner.corrupted
     · have he0 : s.inner.corrupted = ∅ := Finset.eq_empty_iff_forall_notMem.mpr
         fun j => by fin_cases j <;> [exact hc.1; exact hc.2]
-      cases useRand with
-      | true =>
-        simp only [hc, and_self, not_false_eq_true, ↓reduceIte, closeEval_bind,
-          PMF.mem_support_bind_iff] at hy
-        obtain ⟨_, _, hy'⟩ := hy; obtain rfl := mem_support_closeEval_pure.mp hy'
+      cases useRand <;>
+        supp_cases hy [bhMidFinishSender, h, hc, closeEval_bind, closeEval_pure,
+          Bool.false_eq_true] <;>
         exact ⟨rfl, fun _ => rfl, rfl, fun _ => Or.inr he0⟩
-      | false =>
-        simp only [hc, and_self, not_false_eq_true, ↓reduceIte, Bool.false_eq_true] at hy
-        obtain rfl := mem_support_closeEval_pure.mp hy
-        exact ⟨rfl, fun _ => rfl, rfl, fun _ => Or.inr he0⟩
-    · simp only [hc, ↓reduceIte] at hy
-      obtain rfl := mem_support_closeEval_pure.mp hy
+    · supp_cases hy [bhMidFinishSender, h, hc, closeEval_pure]
       exact ⟨rfl, id, hpc .recv s.inner (none, bhFinishSender F desc s.inner)
         (by simp [bhSenderStep]), Or.inl⟩
 
@@ -103,49 +95,48 @@ theorem bhMid_flags_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
       (x.2.bothHonestAtSend = true → x.2.earlyCorrupt = false) ∧
       (x.2.earlyCorrupt = true → x.2.inner.corrupted ≠ ∅)) := by
   have hpc := bhStep_preserves_corrupted F desc
+  have hEq {s' : BHState} (hc : s'.corrupted = st.inner.corrupted) :
+      (st.earlyCorrupt = true → st.earlyCorrupt = true) ∧
+      (st.bothHonestAtSend = true → st.bothHonestAtSend = true) ∧
+      (st.inner.corrupted ⊆ s'.corrupted) ∧
+      ((st.bothHonestAtSend = true → st.earlyCorrupt = false) →
+        (st.earlyCorrupt = true → st.inner.corrupted ≠ ∅) →
+        (st.bothHonestAtSend = true → st.earlyCorrupt = false) ∧
+        (st.earlyCorrupt = true → s'.corrupted ≠ ∅)) :=
+    ⟨id, id, hc ▸ Finset.Subset.rfl, fun h1 h2 => ⟨h1, fun h => hc ▸ h2 h⟩⟩
   rcases q with (⟨i, u⟩ | _) | (⟨i, u⟩ | i | nq)
-  · dsimp only [bhMidHandle] at hx
-    by_cases hi : i ∈ st.inner.corrupted
-    · simp only [hi, ↓reduceIte] at hx; obtain rfl := mem_support_closeEval_pure.mp hx
-      exact ⟨id, id, Finset.Subset.rfl, fun h1 h2 => ⟨h1, h2⟩⟩
+  · by_cases hi : i ∈ st.inner.corrupted
+    · supp_cases hx [bhMidHandle, hi, closeEval_pure]
+      exact hEq rfl
     · by_cases hi0 : i = 0
       · subst hi0
         rcases (mem_support_bhMidHandle_inl_p0 F desc useRand u st hi x hx).2 with hy |
-            ⟨_, _, _, _, hy⟩
-        · exact flags_from_finish (bhMidFinish_flags_keep F desc useRand st x.2 hy)
-        · have hf := bhMidFinish_flags_keep F desc useRand _ x.2 hy
-          exact flags_from_finish hf
-      · simp only [hi, hi0, ↓reduceIte, closeEval_bind, PMF.mem_support_bind_iff] at hx
-        obtain ⟨p, hp, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx'
-        have hc := hpc.2.1 st.inner p hp
-        exact ⟨id, id, hc ▸ Finset.Subset.rfl, fun h1 h2 => ⟨h1, fun h => hc ▸ h2 h⟩⟩
-  · dsimp only [bhMidHandle] at hx; obtain rfl := mem_support_closeEval_pure.mp hx
-    exact ⟨id, id, Finset.Subset.rfl, fun h1 h2 => ⟨h1, h2⟩⟩
-  · dsimp only [bhMidHandle] at hx
-    by_cases hi : i ∈ st.inner.corrupted
-    · simp only [hi, ↓reduceIte] at hx
-      by_cases hi0 : i = 0 <;>
-        simp only [hi0, ↓reduceIte, closeEval_bind, PMF.mem_support_bind_iff] at hx <;>
-        (obtain ⟨p, hp, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx')
-      · have hc := hpc.1 u st.inner p hp
-        exact ⟨id, id, hc ▸ Finset.Subset.rfl, fun h1 h2 => ⟨h1, fun h => hc ▸ h2 h⟩⟩
-      · have hc := hpc.2.1 st.inner p hp
-        exact ⟨id, id, hc ▸ Finset.Subset.rfl, fun h1 h2 => ⟨h1, fun h => hc ▸ h2 h⟩⟩
-    · simp only [hi, ↓reduceIte] at hx; obtain rfl := mem_support_closeEval_pure.mp hx
-      exact ⟨id, id, Finset.Subset.rfl, fun h1 h2 => ⟨h1, h2⟩⟩
-  · dsimp only [bhMidHandle] at hx; obtain rfl := mem_support_closeEval_pure.mp hx
-    have hsub : st.inner.corrupted ⊆ (if i ∈ st.inner.corrupted then st.inner
-        else { st.inner with corrupted := insert i st.inner.corrupted }).corrupted := by
-      split_ifs <;> [exact Finset.Subset.rfl; exact Finset.subset_insert _ _]
-    refine ⟨fun h => by simp [h], id, hsub, fun h1 _ => ⟨fun h => ?_, fun _ he => ?_⟩⟩
-    · rw [h1 h, h]; rfl
-    · split_ifs at he with hi
-      · exact Finset.notMem_empty i (he ▸ hi)
-      · exact Finset.notMem_empty i (he ▸ Finset.mem_insert_self i _)
-  · rw [bhMidHandle, closeEval_bind, PMF.mem_support_bind_iff] at hx
-    obtain ⟨p, hp, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx'
-    have hc := hpc.2.2 nq st.inner p hp
-    exact ⟨id, id, hc ▸ Finset.Subset.rfl, fun h1 h2 => ⟨h1, fun h => hc ▸ h2 h⟩⟩
+            ⟨_, _, _, _, hy⟩ <;>
+          exact flags_from_finish (by
+            have hf := bhMidFinish_flags_keep F desc useRand _ x.2 hy
+            exact hf)
+      · supp_cases hx [bhMidHandle, hi, hi0, closeEval_bind, closeEval_pure] with ⟨p, hp, rfl⟩
+        exact hEq (hpc.2.1 st.inner p hp)
+  · supp_cases hx [bhMidHandle, closeEval_pure]
+    exact hEq rfl
+  · by_cases hi : i ∈ st.inner.corrupted
+    · by_cases hi0 : i = 0
+      · subst hi0
+        supp_cases hx [bhMidHandle, hi, closeEval_bind, closeEval_pure] with ⟨p, hp, rfl⟩
+        exact hEq (hpc.1 u st.inner p hp)
+      · supp_cases hx [bhMidHandle, hi, hi0, closeEval_bind, closeEval_pure] with ⟨p, hp, rfl⟩
+        exact hEq (hpc.2.1 st.inner p hp)
+    · supp_cases hx [bhMidHandle, hi, closeEval_pure]
+      exact hEq rfl
+  · supp_cases hx [bhMidHandle, closeEval_pure]
+    refine ⟨fun h => by simp [h], id, by split_ifs <;> simp, fun h1 _ => ⟨fun h => by
+        rw [h1 h, h]
+        rfl, fun _ he => ?_⟩⟩
+    split_ifs at he with hi
+    · exact Finset.notMem_empty i (he ▸ hi)
+    · exact Finset.notMem_empty i (he ▸ Finset.mem_insert_self i _)
+  · supp_cases hx [bhMidHandle, closeEval_bind, closeEval_pure] with ⟨p, hp, rfl⟩
+    exact hEq (hpc.2.2 nq st.inner p hp)
 
 private theorem bhMidFinish_eq_of_nonempty (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (s : BHMidState) (hs : s.inner.corrupted ≠ ∅) :
@@ -163,24 +154,22 @@ private theorem bhMidHandle_eq_of_nonempty (F : DecodablePrimeOrderGroupFamily) 
     bhMidHandle F desc u₁ q s = bhMidHandle F desc u₂ q s := by
   have hfeq (t : BHMidState) (ht : t.inner.corrupted ≠ ∅) :
       bhMidFinishSender F desc u₁ t = bhMidFinishSender F desc u₂ t := by
-    cases u₁ <;> cases u₂
-    · rfl
-    · exact bhMidFinish_eq_of_nonempty F desc t ht
-    · exact (bhMidFinish_eq_of_nonempty F desc t ht).symm
-    · rfl
+    cases u₁ <;> cases u₂ <;> first
+      | rfl
+      | exact bhMidFinish_eq_of_nonempty F desc t ht
+      | exact (bhMidFinish_eq_of_nonempty F desc t ht).symm
   rcases q with (⟨i, u⟩ | _) | (⟨i, u⟩ | i | nq) <;> try rfl
-  dsimp only [bhMidHandle]; by_cases hi : i ∈ s.inner.corrupted
-  · simp [hi]
-  · simp only [hi, ↓reduceIte]
-    by_cases hi0 : i = 0 <;> simp only [hi0, ↓reduceIte]
-    cases u with
-    | recv => simp [hfeq s hne]
+  dsimp only [bhMidHandle]
+  split_ifs with hi hi0
+  · rfl
+  · cases u with
+    | recv => exact congrArg (· >>= _) (hfeq s hne)
     | send w =>
-      by_cases hc : (s.inner.pendingMsg.isNone && !s.inner.senderSent && F.isElem (desc, w)) = true
-      · simp only [hc, ↓reduceIte]; congr 1; funext a
-        exact congrArg (· >>= _) (hfeq _ hne)
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-        exact congrArg (· >>= _) (hfeq s hne)
+      dsimp only
+      split_ifs
+      · exact bind_congr fun _ => congrArg (· >>= _) (hfeq _ hne)
+      · exact congrArg (· >>= _) (hfeq s hne)
+  · rfl
 
 private theorem bhMid_nonempty_le (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (C₀ : Finset (Fin 2)) (hC : C₀ ≠ ∅) (u₁ u₂ : Bool) (prog : ProbOracleComp BHDummySpec Bool) :
@@ -285,15 +274,16 @@ private theorem bhMid_early_step (F : DecodablePrimeOrderGroupFamily) (desc : F.
       closeEval (p >>= k₁) true ≤ closeEval (p >>= k₂) true :=
     Machine.closeEval_bind_le p k₁ k₂ true fun y => hcont y.1 y.2 y.2 rfl
   rcases q with (⟨i, u⟩ | _) | (⟨i, u⟩ | i | nq)
-  · by_cases hi : i ∈ s.inner.corrupted
-    · dsimp only [bhMidHandle]; simp only [hi, ↓reduceIte]; exact same _
+  case inl.party =>
+    by_cases hi : i ∈ s.inner.corrupted
+    · simp only [bhMidHandle, hi, ↓reduceIte]
+      exact same _
     · by_cases hi0 : i = 0
-      · subst hi0; exact bhMid_early_step_p0 F desc u₁ u₂ u s hi k₁ k₂ htrap hcont
-      · dsimp only [bhMidHandle]; simp only [hi, hi0, ↓reduceIte]; exact same _
-  · exact same _
-  · exact same _
-  · exact same _
-  · exact same _
+      · subst hi0
+        exact bhMid_early_step_p0 F desc u₁ u₂ u s hi k₁ k₂ htrap hcont
+      · simp only [bhMidHandle, hi, hi0, ↓reduceIte]
+        exact same _
+  all_goals exact same _
 
 private theorem bhMid_early_true_le (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (u₁ u₂ : Bool) (prog : ProbOracleComp BHDummySpec Bool) :

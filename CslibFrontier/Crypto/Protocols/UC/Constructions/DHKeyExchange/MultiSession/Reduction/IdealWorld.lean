@@ -112,16 +112,11 @@ private theorem dhFlagDuplexRes_indep (st : DhFlagKeyState SID)
 
 private theorem dhFlagDuplexNeedQuery_mono {SID : Type} {fl : DhFlags}
     {a : RoutedNetQ 2 (SubSessionInput SID AuthInput) (SubSessionBackdoor SID DuplexBackdoor)}
-    (h : dhFlagDuplexNeedQuery true fl a = true) : (fl.started0 || fl.started1) = true := by
-  dsimp only [dhFlagDuplexNeedQuery] at h
-  cases hto : routedNetToSingle a with
-  | inl _ => simp [hto] at h
-  | inr b =>
-    cases b with
-    | leak i =>
-      simp only [hto, ↓reduceIte] at h
-      fin_cases i <;> simp_all
-    | release _ => simp [hto] at h
+    (h : dhFlagDuplexNeedQuery true fl a = true) : dhFlagDuplexNeedQuery false fl a = true := by
+  dsimp only [dhFlagDuplexNeedQuery] at h ⊢
+  rcases hto : routedNetToSingle a with _ | ⟨i | _⟩
+  case inr.leak => fin_cases i <;> simp_all
+  all_goals simp [hto] at h
 
 private theorem dhFlagDuplexRes_of_idle (st : DhFlagKeyState SID)
     (a : RoutedNetQ 2 (SubSessionInput SID AuthInput) (SubSessionBackdoor SID DuplexBackdoor))
@@ -132,13 +127,11 @@ private theorem dhFlagDuplexRes_of_idle (st : DhFlagKeyState SID)
         | .inl _ => .inl none
         | .inr (.leak _) => .inr none
         | .inr (.release _) => .inr none)), st) := by
-  have hst (i : Fin 2) : ((assocGet st (routedNetSID a)).getD ({}, none)).1.started i = false := by
-    have h01 := Bool.or_eq_false_iff.mp h
-    fin_cases i <;> simp [h01.1, h01.2]
+  have h01 := Bool.or_eq_false_iff.mp h
   dsimp only [dhFlagDuplexRes]
-  cases routedNetToSingle a with
-  | inl _ => rfl
-  | inr b => cases b with | leak i => simp [hst i] | release i => simp [hst i]
+  rcases routedNetToSingle a with _ | ⟨i | i⟩
+  · rfl
+  all_goals fin_cases i <;> simp [h01.1, h01.2]
 
 @[reducible] private noncomputable def dhIdealFlagOracle
     (F : DecodablePrimeOrderGroupFamily) (SID : Type) [DecidableEq SID]
@@ -298,9 +291,8 @@ private theorem IdealSessInv.startedOr_eq {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
     (hs : IdealSessInv F d eOpt fl kOpt sim ke) :
     (fl.started0 || fl.started1) = (ke.req0 || ke.req1) := by
-  have h0 : fl.started0 = ke.req0 := hs.st 0
-  have h1 : fl.started1 = ke.req1 := hs.st 1
-  rw [h0, h1]
+  rw [← DhFlags.started_zero, ← DhFlags.started_one, hs.st 0, hs.st 1]
+  rfl
 
 private theorem IdealSessInv.key_step {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
@@ -388,11 +380,9 @@ private theorem IdealSessInv.duplex_step {eOpt : Option DhExps} {fl : DhFlags}
   let auth₁ := dhSyncAuth F ∅ { desc := d, req0 := ke.req0, req1 := ke.req1 } e
     { sim.auth with secParam := κ }
   let auth₂ := (DuplexState.routed (fun _ _ => true) ∅ a auth₁).2
-  have hsyncRel : ∀ j : Fin 2, (auth₁.get j).released = true → (auth₁.get j).msg.isSome = true := by
-    intro j hr
+  obtain ⟨hrel2, hmsg2, -, hmonoR, -⟩ := duplexRouted_props ∅ a auth₁ fun j hr => by
     rw [hs.syncSlot he j] at hr ⊢
     simp [(hs.msgImp j (hs.relImp j hr)).1]
-  obtain ⟨hrel2, hmsg2, -, hmonoR, -⟩ := duplexRouted_props ∅ a auth₁ hsyncRel
   obtain ⟨-, -, hkF, hr0, hr1, ho0, ho1⟩ :=
     dhFlushBackdoor_empty_props (F := F) (d := d) (e := e) (ke := ke) (auth₂ := auth₂)
       (hs.keyOfReq hreq)
@@ -403,38 +393,30 @@ private theorem IdealSessInv.duplex_step {eOpt : Option DhExps} {fl : DhFlags}
       have hreqEq : keReq (dhMultiIdealDuplexStep F κ ∅ a e sim d ke).2.2 j = keReq ke j := by
         fin_cases j <;> simp [dhMultiIdealDuplexStep, hr0, hr1]
       rw [hreqEq, ← hs.st j]
-      rcases a with ⟨i, y⟩ | ⟨i | i⟩
-      · rfl
-      · rfl
-      · dsimp only
-        split_ifs <;> simp,
+      rcases a with _ | ⟨_ | i⟩
+      case inr.release =>
+        dsimp only
+        split_ifs <;> simp
+      all_goals rfl,
     fun j => hs.duplex_rel a he j,
     fun j => by
       have hstep : (dhMultiIdealDuplexStep F κ ∅ a e sim d ke).2.2.out j =
-          (ke.out j || (auth₂.get (1 - j)).released) := by
+          ((sim.auth.get (1 - j)).released || (auth₂.get (1 - j)).released) := by
+        rw [← hs.out j]
         fin_cases j <;> simp [dhMultiIdealDuplexStep, KeState.out, ho0, ho1, auth₁, auth₂]
-      rw [hstep, hs.out j]
-      change ((sim.auth.get (1 - j)).released || (auth₂.get (1 - j)).released) =
-        (auth₂.get (1 - j)).released
+      rw [hstep]
       cases h : (sim.auth.get (1 - j)).released
-      · simp only [Bool.false_or]
-      · simp only [Bool.true_or]
-        exact (hmonoR (1 - j) (by rw [hs.syncSlot he (1 - j)]; exact h)).symm,
-    rfl, fun e' he' => by
-      obtain rfl := Option.some.inj he'
-      exact ⟨hl0, hl1⟩,
+      · rfl
+      · exact (hmonoR (1 - j) (by simpa [hs.syncSlot he (1 - j)] using h)).symm,
+    rfl, fun e' he' => Option.some.inj he' ▸ ⟨hl0, hl1⟩,
     fun h => by simp [dhMultiIdealDuplexStep] at h, hrel2, fun j hm => ?_⟩, ?_⟩
   · have hmi : (auth₂.get j).msg =
         if keReq ke j then some (shareWord F d (e.get j)) else none := by
       simpa [auth₁, auth₂, hs.syncSlot he j] using hmsg2 j (Finset.notMem_empty j)
     have hreqj : keReq ke j = true := by
-      by_cases hkj : keReq ke j
-      · exact hkj
-      · change (auth₂.get j).msg.isSome = true at hm
-        simp [hmi, hkj] at hm
+      cases hk : keReq ke j <;> simp_all [dhMultiIdealDuplexStep, auth₁, auth₂]
     refine ⟨by fin_cases j <;> simpa [dhMultiIdealDuplexStep, hr0, hr1] using hreqj,
-      fun e1 he1 => by
-        obtain rfl := Option.some.inj he1
+      fun e1 he1 => Option.some.inj he1 ▸ by
         simpa [dhMultiIdealDuplexStep, auth₁, auth₂, hreqj] using hmi⟩
   · dsimp only [dhMultiIdealDuplexStep]
     rcases a with ⟨i, y⟩ | ⟨i | i⟩
@@ -456,24 +438,17 @@ private theorem IdealSessInv.idle_noop {eOpt : Option DhExps} {fl : DhFlags}
       { sim.auth with secParam := κ }) := by
   have hreq := Bool.or_eq_false_iff.mp hidle
   have hslot (j : Fin 2) : sim.auth.get j = {} := by
-    rcases hgj : sim.auth.get j with ⟨m, r⟩
-    cases m with
-    | some w =>
+    rcases hgj : sim.auth.get j with ⟨_ | w, _ | _⟩
+    · rfl
+    · simpa [hgj] using hs.relImp j (by simp [hgj])
+    all_goals
       have hkj := (hs.msgImp j (by simp [hgj])).1
       fin_cases j <;> simp [hreq.1, hreq.2] at hkj
-    | none =>
-      cases r with
-      | false => rfl
-      | true => simpa [hgj] using hs.relImp j (by simp [hgj])
   have ha0 : sim.auth.slot0 = {} := hslot 0
   have ha1 : sim.auth.slot1 = {} := hslot 1
-  rcases a with ⟨i, x⟩ | ⟨i | i⟩
-  · simp [DuplexState.routed, routedPure, routeNet, Finset.notMem_empty]
-  · fin_cases i <;>
-      simp [DuplexState.routed, routedPure, routeNet, DuplexState.backdoor, ha0, ha1]
-  · fin_cases i <;>
-      simp [DuplexState.routed, routedPure, routeNet, DuplexState.backdoor,
-        AuthSlot.release, ha0, ha1]
+  rcases a with ⟨i, x⟩ | ⟨i | i⟩ <;> fin_cases i <;>
+    simp [DuplexState.routed, routedPure, routeNet, Finset.notMem_empty, DuplexState.backdoor,
+      AuthSlot.release, ha0, ha1]
 
 private structure IdealFlagInv (F : DecodablePrimeOrderGroupFamily) {SID : Type} [DecidableEq SID]
     (κ : ℕ) (d : F.Desc) (s0 : SID → Option DhExps) (st : DhFlagKeyState SID)
@@ -519,38 +494,33 @@ private theorem idealFlagInv_key_step (i : Fin 2) (sid : SID)
     refine .inl ⟨if (fl.setStarted i).released (1 - i) then some (.inr k0) else none,
       assocSet st sid (fl.setStarted i, some k0),
       (sim2, { ke2 with sessions := assocSet ke2.sessions sid (KeState.input i ke0).2 }),
-      ?_, ?_, ?_⟩
-    · dsimp only [dhIdealFlagOracle, StateT.run]
-      simp [hkeq, hk, fl]
-    · refine h2.trans ?_
-      dsimp only
-      simp only [show ((assocGet ke2.sessions sid).getD ke2.emptySession).key = some k0 from hk,
-        Option.isNone_some, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-      exact congrArg PMF.pure (Prod.ext hout rfl)
-    · rw [← hke0]
-      exact hpres k0
+      by simp [dhIdealFlagOracle, StateT.run, hkeq, hk, fl],
+      h2.trans (by
+        dsimp only [ke0] at hk ⊢
+        simp only [hk, Option.isNone_some, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
+        exact congrArg PMF.pure (Prod.ext hout rfl)),
+      hke0 ▸ hpres k0⟩
   | none =>
-    let p : ProbComp (Option (F.Desc ⊕ List Bool) × DhFlagKeyState SID) :=
+    refine .inr (.inl ⟨
       uniformKey F d >>= fun k =>
         pure (if (fl.setStarted i).released (1 - i) then some (.inr k) else none,
-          assocSet st sid (fl.setStarted i, some k))
-    let g (st' : DhFlagKeyState SID) : List (SID × DhSimState) × KeGroupMultiState F SID :=
-      (sim2,
-        { ke2 with
-          sessions := assocSet ke2.sessions sid
-            (KeState.input i { ke0 with key := ((assocGet st' sid).getD ({}, none)).2 }).2 })
-    refine .inr (.inl ⟨p, g, ?_, ?_, fun y hy => ?_⟩)
-    · dsimp only [dhIdealFlagOracle, StateT.run, p, fl]
-      simp [hkeq, hk]
-    · refine h2.trans ?_
-      dsimp only [p, g, fl]
-      simp only [show ((assocGet ke2.sessions sid).getD ke2.emptySession).key = none from hk,
-        Option.isNone_none, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-        PMF.pure_map, PMF.map_comp, Function.comp_def, assocGet_assocSet_self, Option.getD_some]
-      exact Probability.PMF.map_congr_on_support _ _ _ fun k _ =>
-        Prod.ext (hs.key_step i k).2.symm rfl
-    · supp_cases hy [p] with ⟨k, -, rfl⟩
-      simpa [g] using hpres k
+          assocSet st sid (fl.setStarted i, some k)),
+      fun st' => (sim2, { ke2 with
+        sessions := assocSet ke2.sessions sid
+          (KeState.input i { ke0 with key := ((assocGet st' sid).getD ({}, none)).2 }).2 }),
+      by simp [dhIdealFlagOracle, StateT.run, hkeq, hk, fl],
+      h2.trans (by
+        dsimp only [fl, ke0] at hk ⊢
+        simp only [hk, Option.isNone_none, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.map_bind, PMF.pure_map, PMF.map_comp, Function.comp_def, assocGet_assocSet_self,
+          Option.getD_some]
+        exact Probability.PMF.map_congr_on_support _ _ _ fun k _ =>
+          Prod.ext (hs.key_step i k).2.symm rfl),
+      ?_⟩)
+    intro y hy
+    supp_cases hy with ⟨k, -, rfl⟩
+    simp only [assocGet_assocSet_self, Option.getD_some]
+    exact hpres k
 
 private theorem idealFlagInv_duplex_ready
     (a : RoutedNetQ 2 (SubSessionInput SID AuthInput) (SubSessionBackdoor SID DuplexBackdoor))
@@ -592,13 +562,10 @@ private theorem idealFlagInv_duplex_ready
       ((assocGet (sim2, ke2).2.sessions sid).getD (sim2, ke2).2.emptySession)).1) = _
     rw [hout]
     dsimp only [dhFlagDuplexRes]
-    cases routedNetToSingle a with
-    | inl _ => rfl
-    | inr b =>
-      cases b with
-      | leak i => by_cases hsi : ((assocGet st sid).getD ({}, none)).1.started i <;>
-          simp [sid, hsi]
-      | release _ => rfl
+    rcases routedNetToSingle a with _ | ⟨i | _⟩
+    case inr.leak =>
+      by_cases hsi : ((assocGet st sid).getD ({}, none)).1.started i <;> simp [sid, hsi]
+    all_goals rfl
   · obtain ⟨hupd, he, hl0, hl1, -⟩ :=
       mem_support_parFinLazy_dhResolveExps hs.expsEq hs.expsLt hy
     refine ⟨hinv.secEq, hinv.extFalse, hinv.descEq, fun x => ?_⟩
@@ -607,24 +574,18 @@ private theorem idealFlagInv_duplex_ready
       have hself := (hs.duplex_step (routedNetToSingle a) hreqK he hl0 hl1).1
       rw [hupd, Function.update_self]
       dsimp only [dhFlagDuplexRes]
-      cases hto : routedNetToSingle a with
-      | inl _ => simpa [hto, sim0, ke0, sid, KeGroupMultiState.emptySession] using hself
-      | inr b =>
-        cases b with
-        | leak i => simpa [hto, sim0, ke0, sid, KeGroupMultiState.emptySession] using hself
-        | release i =>
-          by_cases hsi : ((assocGet st sid).getD ({}, none)).1.started i <;>
-            simpa [hto, sim0, ke0, sid, KeGroupMultiState.emptySession, hsi] using hself
+      rcases hto : routedNetToSingle a with _ | ⟨_ | i⟩
+      case inr.release =>
+        by_cases hsi : ((assocGet st sid).getD ({}, none)).1.started i <;>
+          simpa [hto, sim0, ke0, sid, KeGroupMultiState.emptySession, hsi] using hself
+      all_goals simpa [hto, sim0, ke0, sid, KeGroupMultiState.emptySession] using hself
     · have hstNe : assocGet (dhFlagDuplexRes F d st a (some y.1)).2 x = assocGet st x := by
         dsimp only [dhFlagDuplexRes]
-        cases routedNetToSingle a with
-        | inl _ => rfl
-        | inr b =>
-          cases b with
-          | leak _ => rfl
-          | release i =>
-            dsimp only [sid] at hx ⊢
-            split_ifs <;> simp [assocGet_assocSet_ne _ hx]
+        rcases routedNetToSingle a with _ | ⟨_ | i⟩
+        case inr.release =>
+          dsimp only
+          split_ifs <;> [exact assocGet_assocSet_ne _ hx _; rfl]
+        all_goals rfl
       simpa only [hupd, Function.update_of_ne hx, hstNe, KeGroupMultiState.emptySession,
         assocGet_assocSet_ne _ hx] using hinv.sess x
 
@@ -757,32 +718,24 @@ private theorem eval_runFrom_dhIdealFlagOracle_eager {β : Type}
     · rw [runFrom_query_bind (dhIdealFlagOracle F SID d true),
         runFrom_query_bind (dhIdealFlagOracle F SID d false)]
       rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨⟨⟩ | a⟩
-      · cases inp with
+      case inl =>
+        cases inp with
         | params => exact ih (some (.inl d)) s0 st
         | key =>
           dsimp only [dhIdealFlagOracle, StateT.run]
-          cases hk : ((assocGet st sid).getD ({}, none)).2 with
-          | some k0 =>
+          cases hk : ((assocGet st sid).getD ({}, none)).2 <;>
             simp only [bind_assoc, pure_bind, ↓reduceIte, Bool.false_eq_true]
-            exact (hdisc sid _ s0).trans (ih _ s0 _)
-          | none =>
-            simp only [bind_assoc, pure_bind, ↓reduceIte, Bool.false_eq_true]
-            rw [Machine.closeEval_runFrom_sample_bind, Machine.closeEval_runFrom_sample_bind,
+          · rw [Machine.closeEval_runFrom_sample_bind, Machine.closeEval_runFrom_sample_bind,
               PMF.map_bind, PMF.map_bind]
             exact Probability.PMF.bind_congr_on_support _ _ _ fun c _ =>
               (hdisc sid _ s0).trans (ih _ s0 _)
-      · exact ih (.inl none) s0 st
-      · exact ih (.inr (.inl (some d))) s0 st
-      · dsimp only [dhIdealFlagOracle, StateT.run]
-        let sid := routedNetSID a
+          · exact (hdisc sid _ s0).trans (ih _ s0 _)
+      case inr.inr.inr =>
+        dsimp only [dhIdealFlagOracle, StateT.run]
         cases hT :
             dhFlagDuplexNeedQuery true ((assocGet st (routedNetSID a)).getD ({}, none)).1 a with
         | true =>
-          have hF : dhFlagDuplexNeedQuery false
-              ((assocGet st (routedNetSID a)).getD ({}, none)).1 a = true :=
-            dhFlagDuplexNeedQuery_mono hT
-          simp only [hF, ↓reduceIte, bind_assoc, pure_bind]
-          uc_norm
+          uc_norm [dhFlagDuplexNeedQuery_mono hT, ↓reduceIte]
           exact Probability.PMF.bind_congr_on_support _ _ _ fun y _ => ih _ y.2 _
         | false =>
           cases hF : dhFlagDuplexNeedQuery false
@@ -793,7 +746,8 @@ private theorem eval_runFrom_dhIdealFlagOracle_eager {β : Type}
           | true =>
             have hind (e : DhExps) := dhFlagDuplexRes_indep (F := F) (d := d) st a e hT
             simp only [Bool.false_eq_true, ↓reduceIte, bind_assoc, pure_bind, hind]
-            exact (ih _ s0 _).trans (hdisc sid _ s0).symm
+            exact (ih _ s0 _).trans (hdisc (routedNetSID a) _ s0).symm
+      all_goals exact ih _ s0 st
 
 /-! ### Hop 3: couple `dhIdealFlagOracle true` with `dhMultiMappedOracle (dhRandomTripleOfPair)` -/
 
@@ -871,8 +825,9 @@ private theorem eval_runFrom_dhIdealFlagOracle_eq_pair {β : Type}
       exact Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ih c s0E st s0P flMap hinv
     · rw [runFrom_query_bind (dhIdealFlagOracle F SID d true),
         runFrom_query_bind (dhMultiMappedOracle F SID (dhRandomTripleOfPair F d) d)]
-      rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨⟨⟩ | a⟩
-      · cases inp with
+      rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨⟨⟩ | (⟨i, x⟩ | ⟨sid, b⟩)⟩
+      case inl =>
+        cases inp with
         | params => exact ih (some (.inl d)) s0E st s0P flMap hinv
         | key =>
           have hfl := hinv.flEq sid
@@ -881,14 +836,13 @@ private theorem eval_runFrom_dhIdealFlagOracle_eq_pair {β : Type}
           cases hact : (((assocGet st sid).getD ({}, none)).1.started0 ||
               ((assocGet st sid).getD ({}, none)).1.started1) with
           | true =>
-            simp only [hact, ↓reduceIte] at hsync
-            obtain ⟨e0, k0, hk0, hsE0, hsP0⟩ := hsync
+            obtain ⟨e0, k0, hk0, hsE0, hsP0⟩ := by simpa only [hact, ↓reduceIte] using hsync
             uc_norm [hk0, hfl, closeEval_parFinLazy_unitResource_some _ sid s0E e0 hsE0,
               closeEval_parFinLazy_unitResource_some _ sid s0P (e0, k0) hsP0]
             exact ih _ _ _ _ _ (pairCouple_key_preserves i sid hinv e0 k0)
           | false =>
-            simp only [hact, Bool.false_eq_true, ↓reduceIte] at hsync
-            obtain ⟨hkn, hsEn, hsPn⟩ := hsync
+            obtain ⟨hkn, hsEn, hsPn⟩ := by
+              simpa only [hact, Bool.false_eq_true, ↓reduceIte] using hsync
             have hid : (dhIdealPairDraw F κ d).eval = (uniformKey F d).eval.bind fun k =>
                 (dhResolveExps F κ d none).eval.bind fun e => PMF.pure (e, k) := by
               simp only [dhIdealPairDraw, ProbComp.eval_bind, ProbComp.eval_pure]
@@ -898,46 +852,37 @@ private theorem eval_runFrom_dhIdealFlagOracle_eq_pair {β : Type}
             uc_norm [closeEval_parFinLazy_unitResource_none _ sid s0E hsEn]
             peel_binds eVal
             exact ih _ _ _ _ _ (pairCouple_key_preserves i sid hinv eVal kVal)
-      · exact ih (.inl none) s0E st s0P flMap hinv
-      · exact ih (.inr (.inl (some d))) s0E st s0P flMap hinv
-      · rcases a with ⟨i, x⟩ | ⟨sid, b⟩
-        · exact ih (.inr (.inr (.inl none))) s0E st s0P flMap hinv
-        · have hfl := hinv.flEq sid
-          cases b with
-          | leak i =>
-            rw [dhIdealFlagOracle_handle_leak_true, dhMultiMappedOracle_handle_leak, hfl]
-            cases hst : ((assocGet flMap sid).getD {}).started i with
-            | true =>
-              have hact : (((assocGet st sid).getD ({}, none)).1.started0 ||
-                  ((assocGet st sid).getD ({}, none)).1.started1) = true := by
-                rw [hfl]
-                fin_cases i <;> simp_all
-              have hsync := hinv.sync sid
-              simp only [hact, ↓reduceIte] at hsync
-              obtain ⟨e0, k0, -, hsE0, hsP0⟩ := hsync
-              uc_norm [hst, ↓reduceIte,
-                closeEval_parFinLazy_unitResource_some _ sid s0E e0 hsE0,
-                closeEval_parFinLazy_unitResource_some _ sid s0P (e0, k0) hsP0,
-                (Function.update_eq_self_iff (f := (s0E : SID → Option DhExps))).mpr hsE0.symm,
-                (Function.update_eq_self_iff
-                  (f := (s0P : SID → Option (DhExps × List Bool)))).mpr hsP0.symm]
-              have hsh : (dhRandomTripleOfPair F d (e0, k0)).share i = shareWord F d (e0.get i) :=
-                by fin_cases i <;> rfl
-              rw [hsh]
-              exact ih _ s0E st s0P flMap hinv
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte, pure_bind]
-              exact ih (.inr (.inr (.inr none))) s0E st s0P flMap hinv
-          | release i =>
-            rw [dhIdealFlagOracle_handle_release_true, dhMultiMappedOracle_handle_release]
-            simp only [pure_bind, hfl]
-            cases hst : ((assocGet flMap sid).getD {}).started i with
-            | true =>
-              simp only [↓reduceIte]
-              exact ih _ s0E _ s0P _ (pairCouple_release_preserves i sid hinv)
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte]
-              exact ih _ s0E st s0P flMap hinv
+      case inr.inr.inr.inr =>
+        have hfl := hinv.flEq sid
+        cases b with
+        | leak i =>
+          rw [dhIdealFlagOracle_handle_leak_true, dhMultiMappedOracle_handle_leak, hfl]
+          cases hst : ((assocGet flMap sid).getD {}).started i with
+          | true =>
+            have hact : (((assocGet st sid).getD ({}, none)).1.started0 ||
+                ((assocGet st sid).getD ({}, none)).1.started1) = true := by
+              rw [hfl]
+              fin_cases i <;> simp_all
+            obtain ⟨e0, k0, -, hsE0, hsP0⟩ := by simpa only [hact, ↓reduceIte] using hinv.sync sid
+            uc_norm [hst, ↓reduceIte,
+              closeEval_parFinLazy_unitResource_some _ sid s0E e0 hsE0,
+              closeEval_parFinLazy_unitResource_some _ sid s0P (e0, k0) hsP0,
+              (Function.update_eq_self_iff (f := (s0E : SID → Option DhExps))).mpr hsE0.symm,
+              (Function.update_eq_self_iff
+                (f := (s0P : SID → Option (DhExps × List Bool)))).mpr hsP0.symm]
+            rw [show (dhRandomTripleOfPair F d (e0, k0)).share i = shareWord F d (e0.get i) by
+              fin_cases i <;> rfl]
+            exact ih _ s0E st s0P flMap hinv
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte, pure_bind]
+            exact ih (.inr (.inr (.inr none))) s0E st s0P flMap hinv
+        | release i =>
+          rw [dhIdealFlagOracle_handle_release_true, dhMultiMappedOracle_handle_release]
+          simp only [pure_bind, hfl]
+          split_ifs
+          · exact ih _ s0E _ s0P _ (pairCouple_release_preserves i sid hinv)
+          · exact ih _ s0E st s0P flMap hinv
+      all_goals exact ih _ s0E st s0P flMap hinv
 
 end
 
@@ -953,29 +898,22 @@ theorem eval_exec_dhMultiIdeal_empty (F : DecodablePrimeOrderGroupFamily)
       (gen κ).eval.bind fun d =>
         ((SSP.parFinLazy fun _ : SID => dhUnitResource (dhRandomTriple F κ d)).run
           ((dhMultiTupleOracle F SID d).link (absorbAdversary ∅ A Z κ aux))).eval := by
-  rw [exec_compSim (fkeGroupMulti F gen SID).toProtocol (dhMultiSim F SID) A ∅ Z κ aux]
+  rw [exec_compSim (fkeGroupMulti F gen SID).toProtocol (dhMultiSim F SID) A ∅ Z κ aux, exec,
+    Machine.eval_run_eq_bind_closeEval]
   set Z' := absorbAdversary ∅ A Z κ aux
-  have hinitI : (dhMultiIdealMachine F gen SID κ ∅).init =
-      (fun d => (([] : List (SID × DhSimState)),
-        ({ secParam := κ, external := false, desc := d,
-           sessions := [] } : KeGroupMultiState F SID))) <$>
-        gen κ := by
-    uc_norm [dhMultiIdealMachine, execMachine, dhMultiSim, liftAdversary, Machine.liftRight,
-      Machine.comp, corruptRouter, fkeGroupMulti, IdealFunctionality.toProtocol, bind_pure_comp,
-      ne_eq, not_true_eq_false, decide_false]
-  rw [exec, Machine.eval_run_eq_bind_closeEval, hinitI]
-  uc_norm
+  uc_norm [dhMultiIdealMachine, execMachine, dhMultiSim, liftAdversary, Machine.liftRight,
+    Machine.comp, corruptRouter, fkeGroupMulti, IdealFunctionality.toProtocol, ne_eq,
+    not_true_eq_false, decide_false]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-  have h1 := eval_runFrom_dhMultiIdealMachine_eq_flag (F := F) (gen := gen) (κ := κ) (d := d) Z'
   have h2 := congrArg (PMF.map Prod.fst)
     (eval_runFrom_dhIdealFlagOracle_eager (F := F) (κ := κ) (d := d) Z' (fun _ => none) []).symm
   simp only [PMF.map_comp, Function.comp_def] at h2
-  have h3 := eval_runFrom_dhIdealFlagOracle_eq_pair (F := F) (κ := κ) (d := d) Z'
-    (fun _ => none) [] (fun _ => none) [] ⟨fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
-  have h4 := eval_runFrom_parFinLazy_map_unitResource F d (dhIdealPairDraw F κ d)
-    (dhRandomTriple F κ d) (dhRandomTripleOfPair F d) eval_dhRandomTriple_eq_pair Z'
-    (fun _ => none) (fun _ => none) (fun _ => rfl) []
   rw [eval_parFinLazy_comp_eq_run (dhRandomTriple F κ d) (dhMultiTupleOracle F SID d) [] rfl]
-  exact h1.trans (h2.trans (h3.trans h4))
+  exact (eval_runFrom_dhMultiIdealMachine_eq_flag (F := F) (gen := gen) (κ := κ) (d := d) Z').trans
+    (h2.trans ((eval_runFrom_dhIdealFlagOracle_eq_pair (F := F) (κ := κ) (d := d) Z'
+      (fun _ => none) [] (fun _ => none) [] ⟨fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩).trans
+      (eval_runFrom_parFinLazy_map_unitResource F d (dhIdealPairDraw F κ d)
+        (dhRandomTriple F κ d) (dhRandomTripleOfPair F d) eval_dhRandomTriple_eq_pair Z'
+        (fun _ => none) (fun _ => none) (fun _ => rfl) [])))
 
 end Cslib.Crypto.Protocols.UC

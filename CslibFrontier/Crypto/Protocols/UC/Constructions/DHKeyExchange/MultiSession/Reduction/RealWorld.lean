@@ -52,14 +52,6 @@ private theorem eval_dhRealTriple_eq_exps (F : DecodablePrimeOrderGroupFamily) (
   simp only [dhRealTriple, dhResolveExps, dhTripleOfExps, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.map_bind, PMF.pure_map, shareWord_mod, ZMod.natCast_mod]
 
-@[local simp] private theorem dhFlags_started_setStarted (s : DhFlags) (i j : Fin 2) :
-    (s.setStarted i).started j = (j == i || s.started j) := by
-  fin_cases i <;> fin_cases j <;> simp
-
-@[local simp] private theorem dhFlags_released_setReleased (s : DhFlags) (i j : Fin 2) :
-    (s.setReleased i).released j = (j == i || s.released j) := by
-  fin_cases i <;> fin_cases j <;> simp
-
 private theorem authSlot_release_released (s : AuthSlot) :
     s.release.released = (s.released || s.msg.isSome) := by
   cases hm : s.msg <;> cases hr : s.released <;> simp [AuthSlot.release, hm, hr]
@@ -103,46 +95,40 @@ private theorem RealSessInv.key_preserves {eOpt : Option DhExps} {fl : DhFlags}
     have hsj := hs.st j
     fin_cases i <;> fin_cases j <;> cases h0 : sess.started0 <;> cases h1 : sess.started1 <;>
       simp_all
-  have hgetNe {j : Fin 2} (hji : j ≠ i) : au₁.get j = au.get j := by
-    dsimp only [au₁]
-    split_ifs <;> [exact DuplexState.get_set_of_ne _ hji _; rfl]
   have hrel (j : Fin 2) : (au₁.get j).released = (au.get j).released := by
+    dsimp only [au₁]
     by_cases hji : j = i
     · subst hji
-      dsimp only [au₁]
       split_ifs
       · cases hm : (au.get j).msg <;> simp [AuthSlot.submit, hm]
       · rfl
-    · rw [hgetNe hji]
-  have hsome_of_st {j : Fin 2} (hj : sess.started j = true) : eOpt = some e := by
-    rcases hnone with h | h
-    · simp [hs.noneIdle h j] at hj
-    · exact h
-  exact
-    { st := hst
-      rel := fun j => (DhFlags.released_setStarted fl i j).trans ((hs.rel j).trans (hrel j).symm)
-      expsEq := by split_ifs <;> simp
-      noneIdle := fun h => by simp at h
-      expsLt := fun e' he' => by
-        obtain rfl := Option.some.inj he'
-        exact ⟨hl0, hl1⟩
-      slotMsg := fun j => by
-        rw [← hst j]
-        have hsm := hs.slotMsg j
-        by_cases hji : j = i
-        · subst hji
-          cases hsi : sess.started j with
-          | false => simp [AuthSlot.submit, hsm, hsi]
-          | true => simp [hsm, hsi, hsome_of_st hsi]
-        · change (au₁.get j).msg = _
-          rw [hgetNe hji, dhFlags_started_setStarted, beq_false_of_ne hji, Bool.false_or, hs.st j]
-          cases hsj : sess.started j with
-          | false => simp [hsm, hsj]
-          | true => simp [hsm, hsj, hsome_of_st hsj]
-      relImp := fun j hr => by
-        change (au₁.get j).released = true at hr
-        rw [hrel j] at hr
-        rw [← hst j, dhFlags_started_setStarted, hs.st j, hs.relImp j hr, Bool.or_true] }
+    · split_ifs <;> simp [DuplexState.get_set_of_ne _ hji]
+  have hsome_of_st {j : Fin 2} (hj : sess.started j = true) : eOpt = some e :=
+    hnone.resolve_left fun h => by simp [hs.noneIdle h j] at hj
+  refine ⟨hst,
+    fun j => (DhFlags.released_setStarted fl i j).trans ((hs.rel j).trans (hrel j).symm),
+    by split_ifs <;> simp, fun h => by simp at h, fun e' he' => Option.some.inj he' ▸ ⟨hl0, hl1⟩,
+    fun j => ?_, fun j hr => ?_⟩
+  · rw [← hst j]
+    have hsm := hs.slotMsg j
+    by_cases hji : j = i
+    · subst hji
+      cases hsi : sess.started j
+      · simp [AuthSlot.submit, hsm, hsi]
+      · simp [hsm, hsi, hsome_of_st hsi]
+    · have hne : au₁.get j = au.get j := by
+        dsimp only [au₁]
+        split_ifs
+        · exact DuplexState.get_set_of_ne _ hji _
+        · rfl
+      change (au₁.get j).msg = _
+      rw [hne, DhFlags.started_setStarted, beq_false_of_ne hji, Bool.false_or, hs.st j]
+      cases hsj : sess.started j
+      · simp [hsm, hsj]
+      · simp [hsm, hsj, hsome_of_st hsj]
+  · change (au₁.get j).released = true at hr
+    rw [hrel j] at hr
+    rw [← hst j, DhFlags.started_setStarted, hs.st j, hs.relImp j hr, Bool.or_true]
 
 private theorem RealSessInv.key_out_eq {eOpt : Option DhExps} {fl : DhFlags}
     {sess : DhSessionState} {au : DuplexState}
@@ -156,19 +142,18 @@ private theorem RealSessInv.key_out_eq {eOpt : Option DhExps} {fl : DhFlags}
       some (dhTripleOfExps F d e).key := by
     fin_cases i
     · simpa [dhTripleOfExps] using deriveKey_shareWord F d e.exp0 e.exp1
-    · change deriveKey F d e.exp1 (shareWord F d e.exp0) =
-        some (F.encode d (((e.exp0 : ZMod (F.order d)) * (e.exp1 : ZMod (F.order d))) •
-          F.generator d))
-      rw [deriveKey_shareWord, mul_comm]
+    · simpa [dhTripleOfExps, mul_comm] using deriveKey_shareWord F d e.exp1 e.exp0
+  let d₁ := (dhMultiRealKeyStep F d i e sess au).2.2
   rw [hinv'.rel (1 - i)]
-  change (if ((dhMultiRealKeyStep F d i e sess au).2.2.get (1 - i)).released = true then
-      some (.inr (dhTripleOfExps F d e).key) else none) =
-    Sum.inr <$> ((dhMultiRealKeyStep F d i e sess au).2.2.get (1 - i)).read.bind
-      (deriveKey F d (e.get i))
-  cases hr : ((dhMultiRealKeyStep F d i e sess au).2.2.get (1 - i)).released with
+  change (if (d₁.get (1 - i)).released = true then
+      some (Sum.inr (dhTripleOfExps F d e).key) else none) =
+    Sum.inr <$> (d₁.get (1 - i)).read.bind (deriveKey F d (e.get i))
+  cases hr : (d₁.get (1 - i)).released with
   | false => simp [AuthSlot.read, hr]
   | true =>
-    simp [AuthSlot.read, hr, hinv'.slotMsg (1 - i), hinv'.relImp (1 - i) hr, hdk]
+    have hsm : (d₁.get (1 - i)).msg = some (shareWord F d (e.get (1 - i))) := by
+      simpa [hinv'.relImp (1 - i) hr] using hinv'.slotMsg (1 - i)
+    simp [AuthSlot.read, hr, hsm, hdk]
 
 private theorem RealSessInv.release_step {eOpt : Option DhExps} {fl : DhFlags}
     {sess : DhSessionState} {au : DuplexState}
@@ -182,11 +167,8 @@ private theorem RealSessInv.release_step {eOpt : Option DhExps} {fl : DhFlags}
         simp only [DuplexState.get_set_self, authSlot_release_released]
         by_cases hst : fl.started j
         · obtain ⟨e, he, -, -⟩ := hs.started_some hst
-          have hmsg : (au.get j).msg = some (shareWord F d (e.get j)) := by
-            simp [hs.slotMsg j, ← hs.st j, hst, he]
-          simp [hst, hmsg]
-        · have hsj : sess.started j = false := (hs.st j).symm.trans (by simp [hst])
-          simp [hst, hs.slotMsg j, hsj, hs.rel j]
+          simp [hst, hs.slotMsg j, ← hs.st j, he]
+        · simp [hst, hs.slotMsg j, ← hs.st j, hs.rel j]
       · rw [DuplexState.get_set_of_ne _ hji]
         split_ifs <;> simp [beq_false_of_ne hji, hs.rel j]
     expsEq := hs.expsEq
@@ -196,19 +178,15 @@ private theorem RealSessInv.release_step {eOpt : Option DhExps} {fl : DhFlags}
       by_cases hji : j = i
       · subst hji
         simpa [dhke_simps] using hs.slotMsg j
-      · rw [DuplexState.get_set_of_ne _ hji]
-        exact hs.slotMsg j
+      · simpa [dhke_simps, hji] using hs.slotMsg j
     relImp := fun j hr => by
       by_cases hji : j = i
       · subst hji
         simp only [DuplexState.get_set_self, authSlot_release_released, Bool.or_eq_true] at hr
         rcases hr with hr | hm
         · exact hs.relImp j hr
-        · cases hst : sess.started j
-          · simp [hs.slotMsg j, hst] at hm
-          · rfl
-      · rw [DuplexState.get_set_of_ne _ hji] at hr
-        exact hs.relImp j hr }
+        · cases hst : sess.started j <;> simp [hs.slotMsg j, hst] at hm ⊢
+      · exact hs.relImp j (DuplexState.get_set_of_ne _ hji _ ▸ hr) }
 
 private structure RealEmptyInv (F : DecodablePrimeOrderGroupFamily) {SID : Type} [DecidableEq SID]
     (κ : ℕ) (d : F.Desc) (s0 : SID → Option DhExps) (flMap : List (SID × DhFlags))
@@ -292,28 +270,25 @@ private theorem realEmptyInv_duplex_step
       by_cases hst : ((assocGet flMap sid).getD {}).started i
       · obtain ⟨e0, hs0, -, -⟩ := hs.started_some hst
         have hmsg : (au.get i).msg = some ((dhTripleOfExps F d e0).share i) := by
-          have htri : (dhTripleOfExps F d e0).share i = shareWord F d (e0.get i) := by
-            fin_cases i <;> rfl
-          rw [htri]
+          rw [show (dhTripleOfExps F d e0).share i = shareWord F d (e0.get i) by
+            fin_cases i <;> rfl]
           simpa [au, ← hs.st i, hst, hs0] using hs.slotMsg i
         refine .inr (.inr ⟨sid,
           fun e => (.inr (.inr (.inr (some ((dhTripleOfExps F d e).share i)))), flMap),
-          fun _ => (sm, auths'), ?_, ?_, fun y hy => ?_⟩)
-        · dsimp only [dhMultiMappedOracle, StateT.run]
-          simp [hst]
-        · uc_norm [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0]
-          exact hleak hmsg
-        · supp_cases hy [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0]
-          rw [Function.update_eq_self_iff.mpr hs0.symm]
-          exact realEmptyInv_update_noop sid hinv
-      · have hstF : ((assocGet sm.sessions sid).getD {}).started i = false :=
-          (hs.st i).symm.trans (by simp [hst])
-        have hmsg : (au.get i).msg = none := by
-          simpa [au, hstF] using hs.slotMsg i
-        refine .inl ⟨.inr (.inr (.inr none)), flMap, (sm, auths'), ?_,
+          fun _ => (sm, auths'),
+          by simp [dhMultiMappedOracle, StateT.run, hst],
+          by
+            uc_norm [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0]
+            exact hleak hmsg,
+          fun y hy => by
+            supp_cases hy [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0]
+            rw [Function.update_eq_self_iff.mpr hs0.symm]
+            exact realEmptyInv_update_noop sid hinv⟩)
+      · have hmsg : (au.get i).msg = none := by
+          simpa [au, (hs.st i).symm.trans (Bool.eq_false_iff.mpr hst)] using hs.slotMsg i
+        exact .inl ⟨.inr (.inr (.inr none)), flMap, (sm, auths'),
+          by simp [dhMultiMappedOracle, StateT.run, hst],
           hleak hmsg, realEmptyInv_update_noop sid hinv⟩
-        dsimp only [dhMultiMappedOracle, StateT.run]
-        simp [hst]
     | release i =>
       let fl := (assocGet flMap sid).getD {}
       let flMap' := if fl.started i then assocSet flMap sid (fl.setReleased i) else flMap
@@ -391,23 +366,18 @@ theorem eval_exec_dhMultiReal_empty (F : DecodablePrimeOrderGroupFamily)
       (gen κ).eval.bind fun d =>
         ((SSP.parFinLazy fun _ : SID => dhUnitResource (dhRealTriple F κ d)).run
           ((dhMultiTupleOracle F SID d).link (absorbAdversary ∅ A Z κ aux))).eval := by
-  rw [exec_eq_exec_dummy (dhMultiReal F gen SID) A ∅ Z κ aux, exec_dummyAdversary]
+  rw [exec_eq_exec_dummy (dhMultiReal F gen SID) A ∅ Z κ aux, exec_dummyAdversary,
+    Machine.eval_run_eq_bind_closeEval]
   set Z' := absorbAdversary ∅ A Z κ aux
-  have hinitR : (dhMultiRealMachine F gen SID κ ∅).init =
-      (fun d => (({ secParam := κ, desc := d, sessions := [] } : DhMultiState F SID),
-        fun _ => none)) <$> gen κ := by
-    uc_norm [dhMultiRealMachine, corruptRouter, dhMultiReal, compose, dhMultiProtocol,
-      hybridWrap, IdealFunctionality.multiSessionProtocol, Machine.comp,
-      IdealFunctionality.toProtocol, bind_pure_comp]
-  rw [Machine.eval_run_eq_bind_closeEval, hinitR]
-  uc_norm
+  uc_norm [dhMultiRealMachine, corruptRouter, dhMultiReal, compose, dhMultiProtocol,
+    hybridWrap, IdealFunctionality.multiSessionProtocol, Machine.comp,
+    IdealFunctionality.toProtocol]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-  have hstep1 := eval_runFrom_dhMultiRealMachine_eq_parFinLazy (F := F) (gen := gen) (κ := κ)
-    (d := d) Z'
-  have hstep2 := eval_runFrom_parFinLazy_map_unitResource F d (dhResolveExps F κ d none)
-    (dhRealTriple F κ d) (dhTripleOfExps F d) (eval_dhRealTriple_eq_exps F κ d) Z'
-    (fun _ => none) (fun _ => none) (fun _ => rfl) []
   rw [eval_parFinLazy_comp_eq_run (dhRealTriple F κ d) (dhMultiTupleOracle F SID d) [] rfl]
-  exact hstep1.trans hstep2
+  exact (eval_runFrom_dhMultiRealMachine_eq_parFinLazy (F := F) (gen := gen) (κ := κ)
+      (d := d) Z').trans
+    (eval_runFrom_parFinLazy_map_unitResource F d (dhResolveExps F κ d none)
+      (dhRealTriple F κ d) (dhTripleOfExps F d) (eval_dhRealTriple_eq_exps F κ d) Z'
+      (fun _ => none) (fun _ => none) (fun _ => rfl) [])
 
 end Cslib.Crypto.Protocols.UC

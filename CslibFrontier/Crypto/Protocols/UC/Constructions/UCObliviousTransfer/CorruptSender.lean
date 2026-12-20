@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # PVW08 Dual-Mode DDH UC Oblivious Transfer: Exact Corrupted-Sender Simulation (`0 ∈ C`)
@@ -52,6 +54,19 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Probability PVWOTInternal
+
+attribute [local uc_norm]
+  evalFotSimProg_bind evalFotSimProg_sample evalFotSimProg_query_inr evalFotSimProg_pure
+  pvwIdealStep_inr
+
+local syntax "cs_step" ("[" Lean.Parser.Tactic.simpLemma,* "]")? : tactic
+local macro_rules
+  | `(tactic| cs_step) => `(tactic| cs_step [])
+  | `(tactic| cs_step [$xs,*]) =>
+    `(tactic| uc_norm [↓reduceIte, Bool.false_eq_true, Option.isNone_none, Option.isNone_some,
+      Option.isSome_some, Option.isSome_none, Bool.not_false, Bool.not_true, Bool.false_or,
+      Bool.true_or, Bool.or_true, Bool.or_false, Bool.and_self, Bool.true_and, Bool.and_true,
+      decide_true, decide_false, beq_self_eq_true, ← PMF.bind_pure_comp, $xs,*])
 
 /-- **Dual-trapdoor extraction (Decryption Mode):** for `w = if b then r + y else r` in `ZMod q`,
 extracting branch `false` with `w.val` and branch `true` with `(w.val + q - y.val) % q` matches
@@ -166,12 +181,10 @@ private theorem csKernel_recvOut {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {α y : ZMod (F.order desc)} {stS : PVWSimState} {fSt : OTState Bool} {st : PVWState}
     (hst : st ∈ (csKernel F desc α y (stS, fSt)).support) :
     st.recvOut = fSt.receiverOutput := by
-  dsimp only [csKernel] at hst
-  cases hrc : fSt.receiverChoice <;> simp only [hrc] at hst
-  · rw [PMF.mem_support_pure_iff] at hst; subst hst; rfl
-  · cases hpk : stS.simPK <;> simp only [hpk] at hst
-    · rw [PMF.mem_support_map_iff] at hst; rcases hst with ⟨_, _, rfl⟩; rfl
-    · rw [PMF.mem_support_pure_iff] at hst; subst hst; rfl
+  cases hrc : fSt.receiverChoice
+  · supp_cases hst [csKernel, hrc]
+    rfl
+  · cases hpk : stS.simPK <;> supp_cases hst [csKernel, hrc, hpk] <;> rfl
 
 private abbrev CSStepProp (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (α y : ZMod (F.order (d κ)))
@@ -193,9 +206,11 @@ private theorem cs_noop {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc
         PMF.pure (r, st))
     (h2 : pvwIdealStep F d κ C q s = PMF.pure (r, s)) :
     CSStepProp F d κ C α y q s := by
-  refine ⟨?_, fun z hz => by rw [h2, PMF.mem_support_pure_iff] at hz; cases hz; exact hs⟩
-  rw [h2, PMF.pure_bind, ← PMF.bind_pure_comp]
-  exact Probability.PMF.bind_congr_on_support _ _ _ h1
+  refine ⟨?_, fun z hz => ?_⟩
+  · rw [h2, PMF.pure_bind, ← PMF.bind_pure_comp]
+    exact Probability.PMF.bind_congr_on_support _ _ _ h1
+  · supp_cases hz [h2]
+    exact hs
 
 private theorem cs_step_choose_none (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) (α y : ZMod (F.order (d κ)))
@@ -205,40 +220,41 @@ private theorem cs_step_choose_none (F : DecodablePrimeOrderGroupFamily) (d : �
     CSStepProp F d κ C α y (.inl (1, .choose b)) (stS, fSt) := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   have hpkNone : stS.simPK = none := by
-    cases hpk : stS.simPK with
-    | none => rfl
-    | some _ => have := hs.hpk; simp [hpk, hrc] at this
+    have := hs.hpk
+    cases hpk : stS.simPK <;> simp_all
   have hdelF : fSt.delivered = false := by
-    cases hd : fSt.delivered with
-    | false => rfl
-    | true => have := (hs.hdel hd).2.1; simp [hrc] at this
+    cases hd : fSt.delivered
+    · rfl
+    · have := (hs.hdel hd).2.1
+      simp [hrc] at this
   have hs' : CSInv F.toPrimeOrderGroupFamily (d κ) α y C
       (stS, { fSt with receiverChoice := some b }) :=
-    { hs with hdel := fun hd => by rw [hdelF] at hd; cases hd
-              hpk := by rw [hpkNone]; trivial
+    { hs with hdel := fun hd => by simp [hdelF] at hd
+              hpk := by
+                rw [hpkNone]
+                trivial
               hcor1 := fun h => (h1 h).elim }
   have hideal : pvwIdealStep F d κ C (.inl (1, .choose b)) (stS, fSt) =
       PMF.pure (none, (stS, { fSt with receiverChoice := some b })) := by
     rw [pvwIdealStep_inl_of_notMem _ _ _ h1]
-    simp only [fot, h10, ↓reduceIte, hrc, Option.isNone_none, ProbComp.eval_pure, PMF.pure_map]
-  refine ⟨?_, fun z hz => by rw [hideal, PMF.mem_support_pure_iff] at hz; cases hz; exact hs'⟩
-  rw [hideal, PMF.pure_bind]
-  simp only [csKernel, pvwFixedStep, hrc, hpkNone, PMF.pure_bind, pvwFixedCRSMachine, h1, h10,
-    ↓reduceIte, StateT.run, Machine.closeEval_bind, Machine.closeEval_sample,
-    Machine.closeEval_pure, bind_eval_pvwUnifExp, PMF.bind_bind, Function.comp_def,
-    ← PMF.bind_pure_comp]
-  let e : ZMod (F.order (d κ)) ≃ ZMod (F.order (d κ)) :=
-    if b then Equiv.addRight (-y) else Equiv.refl _
-  rw [← PMF.uniformOfFintype_bind_equiv e]
-  refine congrArg _ (funext fun w => ?_)
-  have hpkEq := pvwChoosePK_decMode F.toPrimeOrderGroupFamily (d κ) α y (if b then w - y else w) b
-  have houtEq : fSt.receiverOutput =
-      ({ fSt with receiverChoice := some b } : OTState Bool).receiverOutput := by
-    simp only [OTState.receiverOutput, hdelF, Bool.false_eq_true, ↓reduceIte]
-  cases b <;>
-    simp only [e, Equiv.coe_addRight, Equiv.refl_apply, realStateCS, decPK, ← sub_eq_add_neg,
-      Bool.false_eq_true, ↓reduceIte, sub_add_cancel, houtEq] at hpkEq ⊢ <;>
-    rw [hpkEq]
+    cs_step [fot, h10, hrc]
+  refine ⟨?_, fun z hz => ?_⟩
+  · rw [hideal]
+    cs_step [csKernel, pvwFixedStep, hrc, hpkNone, pvwFixedCRSMachine, h1, h10, StateT.run,
+      bind_eval_pvwUnifExp]
+    let e : ZMod (F.order (d κ)) ≃ ZMod (F.order (d κ)) :=
+      if b then Equiv.addRight (-y) else Equiv.refl _
+    relabel_uniform ← e with w
+    have hpkEq := pvwChoosePK_decMode F.toPrimeOrderGroupFamily (d κ) α y (if b then w - y else w) b
+    have houtEq : fSt.receiverOutput =
+        ({ fSt with receiverChoice := some b } : OTState Bool).receiverOutput := by
+      simp only [OTState.receiverOutput, hdelF, Bool.false_eq_true, ↓reduceIte]
+    cases b <;>
+      simp only [e, Equiv.coe_addRight, Equiv.refl_apply, realStateCS, decPK, ← sub_eq_add_neg,
+        Bool.false_eq_true, ↓reduceIte, sub_add_cancel, houtEq] at hpkEq ⊢ <;>
+      rw [hpkEq]
+  · supp_cases hz [hideal]
+    exact hs'
 
 private theorem cs_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (α y : ZMod (F.order (d κ)))
@@ -246,40 +262,29 @@ private theorem cs_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.
     (hs : CSInv F.toPrimeOrderGroupFamily (d κ) α y C (stS, fSt)) :
     CSStepProp F d κ C α y (.inl (i, x)) (stS, fSt) := by
   by_cases hi : i ∈ C
-  · refine cs_noop none hs (fun _ _ => ?_) (pvwIdealStep_inl_of_mem _ _ _ hi _ _ _)
-    simp only [pvwFixedStep, pvwFixedCRSMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure]
-  · have hi1 : i = 1 := by fin_cases i <;> [exact (hi h0).elim; rfl]
-    subst hi1; have h10 : (1 : Fin 2) ≠ 0 := by decide
+  · exact cs_noop none hs
+      (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, hi, StateT.run])
+      (pvwIdealStep_inl_of_mem _ _ _ hi _ _ _)
+  · obtain rfl : i = 1 := by fin_cases i <;> [exact (hi h0).elim; rfl]
+    have h10 : (1 : Fin 2) ≠ 0 := by decide
     cases x with
     | send _ =>
-      refine cs_noop none hs (fun _ _ => by
-        simp only [pvwFixedStep, pvwFixedCRSMachine, hi, h10, ↓reduceIte, StateT.run,
-          Machine.closeEval_pure]) (by
-        rw [pvwIdealStep_inl_of_notMem _ _ _ hi]
-        simp only [fot, h10, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map])
+      exact cs_noop none hs
+        (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, hi, h10, StateT.run])
+        (by cs_step [pvwIdealStep_inl_of_notMem _ _ _ hi, fot, h10])
     | query =>
-      refine cs_noop fSt.receiverOutput hs (fun st hst => by
-        simp only [pvwFixedStep, pvwFixedCRSMachine, hi, h10, ↓reduceIte, StateT.run,
-          Machine.closeEval_pure, csKernel_recvOut hst]) (by
-        rw [pvwIdealStep_inl_of_notMem _ _ _ hi]
-        simp only [fot, h10, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map])
+      exact cs_noop fSt.receiverOutput hs
+        (fun st hst => by
+          cs_step [pvwFixedStep, pvwFixedCRSMachine, hi, h10, StateT.run, csKernel_recvOut hst])
+        (by cs_step [pvwIdealStep_inl_of_notMem _ _ _ hi, fot, h10])
     | choose b =>
       cases hrc : fSt.receiverChoice with
       | none => exact cs_step_choose_none F d κ hi α y b stS fSt hs hrc
       | some _ =>
-        refine cs_noop none hs (fun st hst => ?_) (by
-          rw [pvwIdealStep_inl_of_notMem _ _ _ hi]
-          simp only [fot, h10, ↓reduceIte, hrc, Option.isNone_some, Bool.false_eq_true,
-            ProbComp.eval_pure, PMF.pure_map])
-        have hsome : st.recvChoice.isSome = true := by
-          dsimp only [csKernel] at hst; rw [hrc] at hst
-          cases hpk : stS.simPK <;> simp only [hpk] at hst
-          · rw [PMF.mem_support_map_iff] at hst; rcases hst with ⟨_, _, rfl⟩; rfl
-          · rw [PMF.mem_support_pure_iff] at hst; subst hst; rfl
-        cases hst_rc : st.recvChoice with
-        | none => simp [hst_rc] at hsome
-        | some _ => simp only [pvwFixedStep, pvwFixedCRSMachine, hi, h10, ↓reduceIte, StateT.run,
-            hst_rc, Machine.closeEval_pure]
+        refine cs_noop none hs (fun st hst => ?_)
+          (by cs_step [pvwIdealStep_inl_of_notMem _ _ _ hi, fot, h10, hrc])
+        cases hpk : stS.simPK <;> supp_cases hst [csKernel, hrc, hpk] <;>
+          cs_step [pvwFixedStep, pvwFixedCRSMachine, hi, h10, StateT.run, realStateCS]
 
 private theorem cs_step_readPK (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (α y : ZMod (F.order (d κ)))
@@ -287,58 +292,48 @@ private theorem cs_step_readPK (F : DecodablePrimeOrderGroupFamily) (d : ℕ →
     (hs : CSInv F.toPrimeOrderGroupFamily (d κ) α y C (stS, fSt)) :
     CSStepProp F d κ C α y (.inr (.inr (.inl .readPK))) (stS, fSt) := by
   by_cases h1 : (1 : Fin 2) ∈ C
-  · refine cs_noop (Sum.inr (.inl (.pk none))) hs (fun _ _ => by
-      simp only [pvwFixedStep, pvwFixedCRSMachine, h1, ↓reduceIte, StateT.run,
-        Machine.closeEval_pure]) (by
-      rw [pvwIdealStep_inr]; simp only [pvwOTSimAtIdeal, StateT.run, h1, ↓reduceIte,
-        evalFotSimProg_pure, PMF.pure_map])
+  · exact cs_noop (Sum.inr (.inl (.pk none))) hs
+      (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run])
+      (by cs_step [pvwOTSimAtIdeal, StateT.run, h1])
   · cases hpk : stS.simPK with
     | some sp =>
-      have hinfo := hs.hpk; dsimp only at hinfo; rw [hpk] at hinfo
+      have hinfo := hs.hpk
+      rw [hpk] at hinfo
       cases hrc : fSt.receiverChoice with
       | none => simp [hrc] at hinfo
       | some _ =>
-        refine cs_noop (Sum.inr (.inl (.pk (some sp.pk)))) hs (fun st hst => by
-          dsimp only [csKernel] at hst; rw [hrc, hpk, PMF.mem_support_pure_iff] at hst; subst hst
-          simp only [pvwFixedStep, pvwFixedCRSMachine, h1, ↓reduceIte, StateT.run, realStateCS,
-            Option.map_some, hinfo.2.2, Machine.closeEval_pure]) (by
-          rw [pvwIdealStep_inr]; simp only [pvwOTSimAtIdeal, StateT.run, h1, ↓reduceIte, hpk,
-            evalFotSimProg_pure, PMF.pure_map])
+        exact cs_noop (Sum.inr (.inl (.pk (some sp.pk)))) hs
+          (fun st hst => by
+            supp_cases hst [csKernel, hrc, hpk]
+            cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run, realStateCS, hinfo.2.2])
+          (by cs_step [pvwOTSimAtIdeal, StateT.run, h1, hpk])
     | none =>
       cases hrc : fSt.receiverChoice with
       | none =>
-        refine cs_noop (Sum.inr (.inl (.pk none))) hs (fun st hst => by
-          dsimp only [csKernel] at hst; rw [hrc, PMF.mem_support_pure_iff] at hst; subst hst
-          simp only [pvwFixedStep, pvwFixedCRSMachine, h1, ↓reduceIte, StateT.run, Option.map_none,
-            Machine.closeEval_pure]) (by
-          rw [pvwIdealStep_inr]; simp only [pvwOTSimAtIdeal, StateT.run, h1, ↓reduceIte, hpk,
-            evalFotSimProg_bind, evalFotSimProg_query_inr, fot, ProbComp.eval_pure, PMF.pure_map,
-            PMF.pure_bind, OTState.status, hrc, Option.isSome_none, Bool.false_eq_true,
-            evalFotSimProg_pure])
+        exact cs_noop (Sum.inr (.inl (.pk none))) hs
+          (fun st hst => by
+            supp_cases hst [csKernel, hrc]
+            cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run])
+          (by cs_step [pvwOTSimAtIdeal, StateT.run, h1, hpk, fot, OTState.status, hrc])
       | some _ =>
-        have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) :=
-          hs.hcrs
+        have hcrs : stS.crs = crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y) := hs.hcrs
         have hideal : pvwIdealStep F d κ C (.inr (.inr (.inl .readPK))) (stS, fSt) =
             (PMF.uniformOfFintype (ZMod (F.order (d κ)))).map fun w =>
               (.inr (.inl (.pk (some (decPK F.toPrimeOrderGroupFamily (d κ) α w)))),
                 ({ stS with simPK := some ⟨decPK F.toPrimeOrderGroupFamily (d κ) α w, w.val⟩ },
                   fSt)) := by
-          rw [pvwIdealStep_inr]
-          simp only [pvwOTSimAtIdeal, StateT.run, h1, h0, ↓reduceIte, hpk, hcrs,
-            evalFotSimProg_bind, evalFotSimProg_query_inr, fot, ProbComp.eval_pure, PMF.pure_bind,
-            OTState.status, hrc, Option.isSome_some, evalFotSimProg_sample, evalFotSimProg_pure,
-            bind_eval_pvwUnifExp, PMF.bind_bind, ← PMF.bind_pure_comp, Function.comp_def,
-            decPK_eq_smul]
-        refine ⟨?_, fun z hz => ?_⟩
-        · rw [hideal, PMF.bind_map]
-          simp only [csKernel, pvwFixedStep, hrc, hpk, PMF.bind_map, pvwFixedCRSMachine, h1,
-            ↓reduceIte, StateT.run, realStateCS, Option.map_some, Machine.closeEval_pure,
-            Function.comp_def, PMF.pure_map, ZMod.natCast_zmod_val]
-        · rw [hideal, PMF.mem_support_map_iff] at hz; rcases hz with ⟨w, _, rfl⟩
-          exact { hs with
-            hdel := fun hd => by have h := hs.hdel hd; exact ⟨h.1, h.2.1, h.2.2.1, rfl⟩
-            hpk := ⟨w.val_lt, by simp [hrc], by simp⟩
-            hcor1 := fun h => (h1 h).elim }
+          cs_step [pvwOTSimAtIdeal, StateT.run, h1, h0, hpk, hcrs, fot, OTState.status, hrc,
+            bind_eval_pvwUnifExp, decPK_eq_smul]
+        refine ⟨by
+            rw [hideal]
+            cs_step [csKernel, pvwFixedStep, hrc, hpk, pvwFixedCRSMachine, h1, StateT.run,
+              realStateCS, ZMod.natCast_zmod_val],
+          fun z hz => by
+            supp_cases hz [hideal] with ⟨w, -, rfl⟩
+            exact { hs with
+              hdel := fun hd => let h := hs.hdel hd; ⟨h.1, h.2.1, h.2.2.1, rfl⟩
+              hpk := ⟨w.val_lt, by simp [hrc], by simp⟩
+              hcor1 := fun h => (h1 h).elim }⟩
 
 private theorem cs_step_deliverCT_active (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C)
@@ -347,7 +342,8 @@ private theorem cs_step_deliverCT_active (F : DecodablePrimeOrderGroupFamily) (d
     (hd : stS.recDone = false) {b : Bool} (hrc : fSt.receiverChoice = some b) :
     CSStepProp F d κ C α y (.inr (.inr (.inl (.deliverCT ct)))) (stS, fSt) := by
   obtain ⟨hdel, hab, hmsg, _⟩ := hs.out_none hd
-  let Fp := F.toPrimeOrderGroupFamily; let q := F.order (d κ)
+  let Fp := F.toPrimeOrderGroupFamily
+  let q := F.order (d κ)
   have hy : stS.y = y.val := hs.hy
   have hcrs : stS.crs = crsOfExponents Fp (d κ) α y (α * y) := hs.hcrs
   let wDist : PMF (ZMod q) := match stS.simPK with
@@ -361,47 +357,41 @@ private theorem cs_step_deliverCT_active (F : DecodablePrimeOrderGroupFamily) (d
     cases hpk : stS.simPK <;> simp [csKernel, wDist, hrc, hpk, q, Fp]
   have hideal : pvwIdealStep F d κ C (.inr (.inr (.inl (.deliverCT ct)))) (stS, fSt) =
       wDist.map fun w => (.inr (.inl .ack), nextS w) := by
-    rw [pvwIdealStep_inr]
     cases hpk : stS.simPK with
     | none =>
-      simp only [wDist, nextS, pvwOTSimAtIdeal, StateT.run, h1, hd, h0, hpk, hy, hcrs,
-        decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, evalFotSimProg_bind,
-        evalFotSimProg_query_inr, evalFotSimProg_query_inl_of_mem h0, evalFotSimProg_sample,
-        evalFotSimProg_pure, fot, ProbComp.eval_pure, PMF.pure_bind, OTState.status, hrc, hmsg,
-        hab, Option.isNone_none, Option.isSome_some, Bool.not_false, Bool.and_self,
-        bind_eval_pvwUnifExp, PMF.bind_bind, ← PMF.bind_pure_comp, Function.comp_def,
-        decPK_eq_smul, pure_bind, pvwExtractMsgs, q, Fp]
+      cs_step [wDist, nextS, pvwOTSimAtIdeal, StateT.run, h1, hd, h0, hpk, hy, hcrs,
+        evalFotSimProg_query_inl_of_mem h0, fot, OTState.status, hrc, hmsg, hab,
+        bind_eval_pvwUnifExp, decPK_eq_smul, pvwExtractMsgs, q, Fp]
     | some sp =>
-      have hinfo := hs.hpk; dsimp only at hinfo; rw [hpk] at hinfo
+      have hinfo := hs.hpk
+      dsimp only at hinfo
+      rw [hpk] at hinfo
       let w : ZMod q := (sp.trap : ZMod q)
       have hwv : w.val = sp.trap := ZMod.val_natCast_of_lt hinfo.1
       have hst : { stS with simPK := some ⟨decPK Fp (d κ) α w, w.val⟩, recDone := true } =
           { stS with recDone := true } := by
-        have hsp : sp = ⟨decPK Fp (d κ) α w, w.val⟩ := by
-          cases sp; dsimp only at hwv hinfo; rw [hinfo.2.2, hwv]
-        rw [← hsp, ← hpk]
-      dsimp only [wDist, nextS]; rw [hpk, PMF.pure_map, hst]
-      simp only [pvwOTSimAtIdeal, StateT.run, h1, hd, h0, hpk, hy, ← hwv, ZMod.natCast_zmod_val,
-        decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, evalFotSimProg_bind,
-        evalFotSimProg_query_inr, evalFotSimProg_query_inl_of_mem h0, evalFotSimProg_pure, fot,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, OTState.status, hrc, hmsg, hab,
-        Option.isNone_none, Option.isSome_some, Bool.not_false, Bool.and_self, pure_bind,
-        pvwExtractMsgs, q, Fp]
-  refine ⟨?_, fun z hz => by
-    rw [hideal, PMF.mem_support_map_iff] at hz; rcases hz with ⟨w, _, rfl⟩
+        cases sp
+        dsimp only at hwv hinfo
+        rw [hpk, hinfo.2.2, hwv]
+      dsimp only [wDist, nextS]
+      rw [hpk, PMF.pure_map, hst]
+      cs_step [pvwOTSimAtIdeal, StateT.run, h1, hd, h0, hpk, hy, ← hwv, ZMod.natCast_zmod_val,
+        evalFotSimProg_query_inl_of_mem h0, fot, OTState.status, hrc, hmsg, hab, pvwExtractMsgs,
+        q, Fp]
+  refine ⟨?_, fun z hz => ?_⟩
+  · rw [hker, hideal]
+    cs_step [pvwFixedStep, pvwFixedCRSMachine, csKernel, nextS, hrc, h1, h0, StateT.run,
+      realStateCS, ZMod.natCast_zmod_val, OTState.receiverOutput, hdel, hab,
+      pvwExtractMsgs_select, Fp]
+  · supp_cases hz [hideal] with ⟨w, -, rfl⟩
     dsimp only [nextS]
     exact { hs with
       hdone := rfl
       hdel := fun _ => ⟨rfl, by simp [hrc], hab, rfl⟩
-      hab := fun h => by rw [hab] at h; cases h
+      hab := fun h => by simp [hab] at h
       hmsg := fun _ => rfl
       hpk := ⟨w.val_lt, by simp [hrc], by simp [Fp]⟩
-      hcor1 := fun h => (h1 h).elim }⟩
-  rw [hker, hideal, PMF.bind_map, PMF.bind_map]
-  simp only [pvwFixedStep, pvwFixedCRSMachine, csKernel, nextS, hrc, h1, h0, decide_true,
-    Bool.true_or, ↓reduceIte, StateT.run, realStateCS, Machine.closeEval_pure, Function.comp_def,
-    PMF.pure_map, ZMod.natCast_zmod_val, OTState.receiverOutput, hdel, hab, Bool.false_eq_true,
-    pvwExtractMsgs_select, Fp]; rfl
+      hcor1 := fun h => (h1 h).elim }
 
 private theorem cs_step_abort (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (α y : ZMod (F.order (d κ)))
@@ -409,43 +399,38 @@ private theorem cs_step_abort (F : DecodablePrimeOrderGroupFamily) (d : ℕ → 
     (hs : CSInv F.toPrimeOrderGroupFamily (d κ) α y C (stS, fSt)) :
     CSStepProp F d κ C α y (.inr (.inr (.inl .abort))) (stS, fSt) := by
   by_cases h1 : (1 : Fin 2) ∈ C
-  · refine cs_noop (Sum.inr (.inl .ack)) hs
-      (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run])
-      (by rw [pvwIdealStep_inr]; simp [pvwOTSimAtIdeal, h1, StateT.run])
+  · exact cs_noop (Sum.inr (.inl .ack)) hs
+      (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run])
+      (by cs_step [pvwOTSimAtIdeal, h1, StateT.run])
   · cases hd : stS.recDone with
     | true =>
       obtain ⟨o, ho⟩ := hs.out_some hd
-      refine cs_noop (Sum.inr (.inl .ack)) hs (fun st hst => by
-        simp only [pvwFixedStep, pvwFixedCRSMachine, h1, ↓reduceIte, StateT.run,
-          csKernel_recvOut hst, ho, Machine.closeEval_pure])
-        (by rw [pvwIdealStep_inr]; simp [pvwOTSimAtIdeal, hd, StateT.run])
+      exact cs_noop (Sum.inr (.inl .ack)) hs
+        (fun st hst => by
+          cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run, csKernel_recvOut hst, ho])
+        (by cs_step [pvwOTSimAtIdeal, hd, StateT.run])
     | false =>
       obtain ⟨hdel, hab, _, _⟩ := hs.out_none hd
       have hideal : pvwIdealStep F d κ C (.inr (.inr (.inl .abort))) (stS, fSt) =
           PMF.pure (.inr (.inl .ack), ({ stS with recDone := true },
             { fSt with aborted := true })) := by
-        rw [pvwIdealStep_inr]
-        simp only [pvwOTSimAtIdeal, StateT.run, h1, hd, decide_false, Bool.false_or,
-          Bool.false_eq_true, ↓reduceIte, evalFotSimProg_bind, evalFotSimProg_query_inr,
-          evalFotSimProg_pure, fot, hdel, Bool.not_false, ProbComp.eval_pure, PMF.pure_map,
-          PMF.pure_bind]
-      have hs' : CSInv F.toPrimeOrderGroupFamily (d κ) α y C
-          ({ stS with recDone := true }, { fSt with aborted := true }) :=
-        { hs with
+        cs_step [pvwOTSimAtIdeal, StateT.run, h1, hd, fot, hdel]
+      refine ⟨?_, fun z hz => ?_⟩
+      · rw [hideal]
+        cases hrc : fSt.receiverChoice with
+        | none =>
+          cs_step [csKernel, pvwFixedStep, hrc, pvwFixedCRSMachine, h1, StateT.run, hdel, hab,
+            OTState.receiverOutput]
+        | some _ =>
+          cases hpk : stS.simPK <;>
+            cs_step [csKernel, pvwFixedStep, hrc, hpk, pvwFixedCRSMachine, h1, StateT.run,
+              realStateCS, hdel, hab, OTState.receiverOutput]
+      · supp_cases hz [hideal]
+        exact { hs with
           hdone := by simp
-          hdel := fun h => by rw [hdel] at h; cases h
+          hdel := fun h => by simp [hdel] at h
           hab := fun _ => hdel
           hcor1 := fun h => (h1 h).elim }
-      refine ⟨?_, fun z hz => by rw [hideal, PMF.mem_support_pure_iff] at hz; cases hz; exact hs'⟩
-      rw [hideal, PMF.pure_bind]
-      cases hrc : fSt.receiverChoice with
-      | none =>
-        simp [csKernel, pvwFixedStep, hrc, pvwFixedCRSMachine, h1, StateT.run, hdel, hab,
-          OTState.receiverOutput]
-      | some _ =>
-        cases hpk : stS.simPK <;>
-          simp [csKernel, pvwFixedStep, hrc, hpk, pvwFixedCRSMachine, h1, StateT.run, realStateCS,
-            hdel, hab, OTState.receiverOutput, ← PMF.bind_pure_comp, Function.comp_def]
 
 private theorem cs_step_inr (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (α y : ZMod (F.order (d κ)))
@@ -456,49 +441,45 @@ private theorem cs_step_inr (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.
   have hpure : ∀ (r : RoutedNetR (OTOutput Bool) PVWFullNetR),
       (((pvwOTSimAtIdeal F (d κ) C).handle qNet).run stS) = pure (r, stS) →
       pvwIdealStep F d κ C (.inr qNet) (stS, fSt) = PMF.pure (r, (stS, fSt)) := fun r h => by
-    refine (pvwIdealStep_inr F d κ C qNet stS fSt).trans ?_
-    exact (congrArg (PMF.map _) ((congrArg (evalFotSimProg C · fSt) h).trans
-      (evalFotSimProg_pure ..))).trans (PMF.pure_map ..)
+    cs_step [h]
   rcases qNet with ⟨i, x⟩ | (⟨⟩ | pk | ⟨⟩ | ct | ⟨⟩) | ⟨i, ⟨⟩⟩ | ⟨⟩
   · exact cs_noop (Sum.inl none) hs (fun _ _ => rfl) (hpure _ rfl)
   · exact cs_step_readPK F d κ h0 α y stS fSt hs
   · exact cs_noop (Sum.inr (.inl .ack)) hs
-      (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, h0, StateT.run])
+      (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, h0, StateT.run])
       (hpure _ (by simp [pvwOTSimAtIdeal, h0, StateT.run]))
   · exact cs_noop (Sum.inr (.inl (.ct none))) hs
-      (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, h0, StateT.run])
+      (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, h0, StateT.run])
       (hpure _ (by simp [pvwOTSimAtIdeal, h0, StateT.run]))
   · by_cases h1 : (1 : Fin 2) ∈ C
     · exact cs_noop (Sum.inr (.inl .ack)) hs
-        (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run])
+        (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run])
         (hpure _ (by simp [pvwOTSimAtIdeal, h1, StateT.run]))
     · cases hd : stS.recDone with
       | true =>
         obtain ⟨o, ho⟩ := hs.out_some hd
-        exact cs_noop (Sum.inr (.inl .ack)) hs (fun st hst => by
-          simp only [pvwFixedStep, pvwFixedCRSMachine, h1, ↓reduceIte, StateT.run,
-            csKernel_recvOut hst, ho, Machine.closeEval_pure])
+        exact cs_noop (Sum.inr (.inl .ack)) hs
+          (fun st hst => by
+            cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run, csKernel_recvOut hst, ho])
           (hpure _ (by simp [pvwOTSimAtIdeal, hd, StateT.run]))
       | false =>
         cases hrc : fSt.receiverChoice with
         | none =>
-          exact cs_noop (Sum.inr (.inl .ack)) hs (fun st hst => by
-            dsimp only [csKernel] at hst; rw [hrc, PMF.mem_support_pure_iff] at hst; subst hst
-            cases fSt.receiverOutput <;>
-              simp only [pvwFixedStep, pvwFixedCRSMachine, h1, ↓reduceIte, StateT.run,
-                Machine.closeEval_pure]) (by
-            rw [pvwIdealStep_inr]
-            simp [pvwOTSimAtIdeal, StateT.run, h1, hd, h0, evalFotSimProg_bind,
-              evalFotSimProg_query_inr, fot, OTState.status, hrc])
+          exact cs_noop (Sum.inr (.inl .ack)) hs
+            (fun st hst => by
+              supp_cases hst [csKernel, hrc]
+              cases fSt.receiverOutput <;>
+                cs_step [pvwFixedStep, pvwFixedCRSMachine, h1, StateT.run])
+            (by cs_step [pvwOTSimAtIdeal, StateT.run, h1, hd, h0, fot, OTState.status, hrc])
         | some _ => exact cs_step_deliverCT_active F d κ h0 h1 α y ct stS fSt hs hd hrc
   · exact cs_step_abort F d κ α y stS fSt hs
   · exact cs_noop (Sum.inr (.inr (.inl (if i ∈ C then
         some (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) else none)))) hs
-      (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, StateT.run])
+      (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, StateT.run])
       (hpure _ (by simp [pvwOTSimAtIdeal, hcrs, StateT.run]))
   · exact cs_noop (Sum.inr (.inr (.inr
         (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y))))) hs
-      (fun _ _ => by simp [pvwFixedStep, pvwFixedCRSMachine, StateT.run])
+      (fun _ _ => by cs_step [pvwFixedStep, pvwFixedCRSMachine, StateT.run])
       (hpure _ (by simp [pvwOTSimAtIdeal, hcrs, StateT.run]))
 
 /-- Library construction (no cited result; ideal-sampling concrete step towards
@@ -520,23 +501,18 @@ theorem eval_exec_pvwOT_corruptSender_ideal (F : DecodablePrimeOrderGroupFamily)
     Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, bind_eval_pvwUnifExp,
     PMF.bind_bind, PMF.pure_bind, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, mul_comm]
   refine congrArg _ (funext fun α => congrArg _ (funext fun y => ?_))
-  refine Machine.eval_run_eq_of_kernel
+  have hstep : ∀ q (s : PVWSimState × OTState Bool),
+      CSInv F.toPrimeOrderGroupFamily (d κ) α y C s → CSStepProp F d κ C α y q s
+    | .inl (i, x), (stS, fSt), hs => cs_step_inl F d κ h0 α y i x stS fSt hs
+    | .inr qNet, (stS, fSt), hs => cs_step_inr F d κ h0 α y qNet stS fSt hs
+  exact Machine.eval_run_eq_of_kernel
     (pvwFixedCRSMachine F (d κ) (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) C)
     (pvwIdealFromInit F d κ C (simInitDec F.toPrimeOrderGroupFamily (d κ) α y))
-    (CSInv F.toPrimeOrderGroupFamily (d κ) α y C)
-    (csKernel F.toPrimeOrderGroupFamily (d κ) α y)
-    (fun q ⟨stS, fSt⟩ hs => by
-      rcases q with ⟨i, x⟩ | qNet
-      · exact (cs_step_inl F d κ h0 α y i x stS fSt hs).1
-      · exact (cs_step_inr F d κ h0 α y qNet stS fSt hs).1)
-    (fun q ⟨stS, fSt⟩ hs => by
-      rcases q with ⟨i, x⟩ | qNet
-      · exact (cs_step_inl F d κ h0 α y i x stS fSt hs).2
-      · exact (cs_step_inr F d κ h0 α y qNet stS fSt hs).2)
+    (CSInv F.toPrimeOrderGroupFamily (d κ) α y C) (csKernel F.toPrimeOrderGroupFamily (d κ) α y)
+    (fun q s hs => (hstep q s hs).1) (fun q s hs => (hstep q s hs).2)
     (by simp [pvwFixedCRSMachine, pvwIdealFromInit, csKernel, OTState.receiverOutput])
     (fun s hs => by
-      obtain rfl : s = (simInitDec F.toPrimeOrderGroupFamily (d κ) α y, {}) :=
-        (PMF.mem_support_pure_iff _ _).mp hs
+      supp_cases hs [pvwIdealFromInit]
       exact CSInv.init _ _ _ _ _)
     (Z κ z)
 

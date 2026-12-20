@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Unconditional non-erasing separation for `bhOTPChannel.withWriteOnce .nonErasing`
@@ -284,70 +285,60 @@ private theorem isQueryBounded_query_bind {ι : Type} {spec : ι → Type} {α :
 
 private theorem isQueryBounded_bhSepPrefix (wM : List Bool) :
     OracleComp.IsQueryBounded (bhSepPrefix wM) 9 := by
-  have hp1 : OracleComp.IsQueryBounded bhSepPhase1 5 := by
-    refine isQueryBounded_query_bind _ _ 4 fun rA => ?_
-    cases bhLeakWord rA with
-    | none => exact OracleComp.IsCostBounded.pure _ 4
-    | some _ =>
-      refine isQueryBounded_query_bind _ _ 3 fun _ =>
-        isQueryBounded_query_bind _ _ 2 fun _ => isQueryBounded_query_bind _ _ 1 fun rB => ?_
-      cases bhLeakWord rB with
-      | none => exact OracleComp.IsCostBounded.pure _ 1
-      | some _ => exact isQueryBounded_query_bind _ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
+  have hp1 : OracleComp.IsQueryBounded bhSepPhase1 5 :=
+    isQueryBounded_query_bind _ _ 4 fun rA => by
+      cases bhLeakWord rA with
+      | none => exact .pure _ 4
+      | some _ =>
+        refine isQueryBounded_query_bind _ _ 3 fun _ =>
+          isQueryBounded_query_bind _ _ 2 fun _ => isQueryBounded_query_bind _ _ 1 fun rB => ?_
+        cases bhLeakWord rB with
+        | none => exact .pure _ 1
+        | some _ => exact isQueryBounded_query_bind _ _ 0 fun _ => .pure _ 0
   have hp2 (ab : List Bool × List Bool) : OracleComp.IsQueryBounded (bhSepPhase2 ab) 3 := by
-    have hb : OracleComp.IsQueryBounded (bhSepPhase2Body ab) 2 :=
-      isQueryBounded_query_bind _ _ 1 fun _ =>
-        isQueryBounded_query_bind _ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
-    have hk : ∀ t? : Option BHWordTriple,
-        OracleComp.IsQueryBounded (match t? with
-         | none => pure none
-         | some t => ProbOracleComp.query (spec := BHWriteOnceSpec) (.inl .status) >>= fun cPre =>
-             pure (if isEmptyCorrupt cPre then some t else none)) 1
-      | none => OracleComp.IsCostBounded.pure _ 1
-      | some _ => isQueryBounded_query_bind _ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
-    exact (OracleComp.IsCostBounded.bind hb hk).mono (by decide)
-  refine isQueryBounded_query_bind _ _ 8 fun _ => ?_
-  have h12 : ∀ ab? : Option (List Bool × List Bool),
-      OracleComp.IsQueryBounded (match ab? with | none => pure none | some ab => bhSepPhase2 ab) 3
-    | none => OracleComp.IsCostBounded.pure _ 3
-    | some ab => hp2 ab
-  exact (OracleComp.IsCostBounded.bind hp1 h12).mono (by decide)
+    dsimp only [bhSepPhase2, bhSepPhase2Body]
+    exact (OracleComp.IsCostBounded.bind
+      (isQueryBounded_query_bind _ _ 1 fun _ => isQueryBounded_query_bind _ _ 0 fun _ => .pure _ 0)
+      fun
+        | none => .pure _ 1
+        | some _ => isQueryBounded_query_bind _ _ 0 fun _ => .pure _ 0).mono (by decide)
+  dsimp only [bhSepPrefix]
+  refine isQueryBounded_query_bind _ _ 8 fun _ =>
+    (OracleComp.IsCostBounded.bind (m := 3) hp1 fun ab? => ?_).mono (by decide)
+  cases ab? with
+  | none => exact .pure _ 3
+  | some ab => exact hp2 ab
 
 private theorem isQueryBounded_bhSepProgElem (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (mElem : F.Carrier desc) :
     OracleComp.IsQueryBounded (bhSepProgElem F desc mElem) 10 := by
-  have hstep : ∀ tri? : Option BHWordTriple,
-      OracleComp.IsQueryBounded (bhSepTailCheckElem F desc mElem tri?) 1
-    | none => OracleComp.IsCostBounded.pure _ 1
-    | some _ => isQueryBounded_query_bind _ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
-  exact (OracleComp.IsCostBounded.bind (isQueryBounded_bhSepPrefix _) hstep).mono (by decide)
+  dsimp only [bhSepProgElem, bhSepTailCheckElem]
+  refine (OracleComp.IsCostBounded.bind (m := 1) (isQueryBounded_bhSepPrefix _) fun tri? => ?_).mono
+    (by decide)
+  cases tri? with
+  | none => exact .pure _ 1
+  | some _ => exact isQueryBounded_query_bind _ _ 0 fun _ => .pure _ 0
 
 /-- `bhWriteOnceSepEnvGen` makes at most `11` calls (`1` coin draw and `10` oracle queries) at
 every security parameter. -/
 theorem bhWriteOnceSepEnvGen_polyBounded (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (M : ℕ+) : (bhWriteOnceSepEnvGen F d M).PolyBounded (Polynomial.C 11) := fun κ _ => by
   rw [Polynomial.eval_C]
-  have hk : OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := BHWriteOnceSpec)
-      (ProbComp.unifFin M.natPred)) 1 := by
-    rw [ProbOracleComp.sample_unifFin]
-    exact OracleComp.IsCostBounded.query (Sum.inl _)
-  exact (OracleComp.IsCostBounded.bind hk fun _ =>
+  exact (OracleComp.IsCostBounded.bind (by
+      rw [ProbOracleComp.sample_unifFin]
+      exact OracleComp.IsCostBounded.query (Sum.inl _)) fun _ =>
     isQueryBounded_bhSepProgElem F (d κ) _).mono (by decide)
 
 /-- `bhWriteOnceSepEnvGen` makes at most `10` external oracle queries at every security parameter
 (private coin draws do not count toward `ProbOracleComp.IsQueryBounded`). -/
 theorem bhWriteOnceSepEnvGen_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (M : ℕ+) (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (bhWriteOnceSepEnvGen F d M κ z) 10 := by
-  have hk := ProbOracleComp.isCostBounded_sample (spec := BHWriteOnceSpec) (fun _ => 1)
-    (ProbComp.unifFin M.natPred)
-  have htail (mElem : F.Carrier (d κ)) :
-      ProbOracleComp.IsQueryBounded (bhSepProgElem F (d κ) mElem) 10 :=
-    (isQueryBounded_bhSepProgElem F (d κ) mElem).of_le fun q => by
-      cases q
-      · simp
-      · simp
-  exact (OracleComp.IsCostBounded.bind hk fun _ => htail _).mono (by decide)
+    ProbOracleComp.IsQueryBounded (bhWriteOnceSepEnvGen F d M κ z) 10 :=
+  (OracleComp.IsCostBounded.bind
+    (ProbOracleComp.isCostBounded_sample (spec := BHWriteOnceSpec) (fun _ => 1)
+      (ProbComp.unifFin M.natPred))
+    fun _ => (isQueryBounded_bhSepProgElem F (d κ) _).of_le fun q => by cases q <;> simp).mono
+    (by decide)
 
 /-- `bhWriteOnceSepEnv` makes at most `11` calls (`1` coin draw and `10` oracle queries) at every
 security parameter. -/
@@ -494,12 +485,10 @@ private theorem bhSepGoodElem_of_check {F : DecodablePrimeOrderGroupFamily} {des
     (h : bhSepCheckElem F desc mElem t.wA t.wB t.wC rep = true) :
     bhSepGoodElem F desc mElem t := by
   dsimp only [bhSepCheckElem] at h
-  cases hA : F.decode desc t.wA <;> simp only [hA, Bool.false_eq_true] at h
-  cases hB : F.decode desc t.wB <;> simp only [hB, Bool.false_eq_true] at h
-  cases hC : F.decode desc t.wC <;> simp only [hC, Bool.false_eq_true] at h
-  cases hb : firstLoggedCoin rep.current.tape <;> simp only [hb, Bool.false_eq_true] at h
-  obtain ⟨h1, h2⟩ := of_decide_eq_true h
-  exact ⟨_, _, _, _, hA, hB, hC, h1, h2⟩
+  split at h
+  · obtain ⟨h1, h2⟩ := of_decide_eq_true h
+    exact ⟨_, _, _, _, ‹_›, ‹_›, ‹_›, h1, h2⟩
+  · cases h
 
 private theorem bhSepGoodOptElem_disjoint (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     {M : ℕ} (hMq : M ≤ F.order desc) (j₁ j₂ : Fin M) (hne : j₁ ≠ j₂) (o : Option BHWordTriple)
@@ -514,15 +503,9 @@ private theorem bhSepGoodOptElem_disjoint (F : DecodablePrimeOrderGroupFamily) (
     obtain rfl : a₁ = a₂ := Option.some.inj (hA₁.symm.trans hA₂)
     obtain rfl : b₁ = b₂ := Option.some.inj (hB₁.symm.trans hB₂)
     obtain rfl : c₁ = c₂ := Option.some.inj (hC₁.symm.trans hC₂)
-    have hk : (k₁ : ZMod (F.order desc)) = (k₂ : ZMod (F.order desc)) :=
-      F.smul_generator_injective desc (hbg₁.trans hbg₂.symm)
-    rw [hk] at hmc₁
-    have hsm : ((j₁.val : ZMod (F.order desc)) • F.generator desc) =
-        ((j₂.val : ZMod (F.order desc)) • F.generator desc) :=
-      add_right_cancel (hmc₁.trans hmc₂.symm)
-    have hz : (j₁.val : ZMod (F.order desc)) = (j₂.val : ZMod (F.order desc)) :=
-      F.smul_generator_injective desc hsm
-    have hval := congrArg ZMod.val hz
+    rw [F.smul_generator_injective desc (hbg₁.trans hbg₂.symm)] at hmc₁
+    have hval := congrArg ZMod.val
+      (F.smul_generator_injective desc (add_right_cancel (hmc₁.trans hmc₂.symm)))
     have : NeZero (F.order desc) := ⟨Nat.Prime.ne_zero (F.prime_order desc)⟩
     rw [ZMod.val_natCast, ZMod.val_natCast,
       Nat.mod_eq_of_lt (lt_of_lt_of_le j₁.isLt hMq),
@@ -570,16 +553,18 @@ private theorem bhSepPhase2_out_none {F : DecodablePrimeOrderGroupFamily} {d : �
   let Fwo := (fsmtGroupAdaptive F d).withWriteOnce .nonErasing
   let M := adaptiveExecMachine .adaptive Fwo S κ
   uc_norm [bhSepPhase2] at hy
-  obtain ⟨x, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
-  cases hx1 : x.1 with
+  supp_cases hy with ⟨⟨o, sA, r⟩, -, hy⟩
+  cases o with
   | none =>
-    uc_norm [hx1] at hy
-    exact congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hy)
-  | some t =>
-    uc_norm [hx1] at hy
-    erw [adaptiveExecMachine_handle_inl_status .adaptive Fwo S κ x.2.1 x.2.2] at hy
     uc_norm at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
+    rfl
+  | some t =>
+    have hst : (M.handle (.inl .status)).run (sA, r) = pure (r.corrupted, (sA, r)) :=
+      adaptiveExecMachine_handle_inl_status .adaptive Fwo S κ sA r
+    dsimp only [M, Fwo] at hst
+    uc_norm! [hst] at hy
+    supp_cases hy
     simp [isEmptyCorrupt, of_decide_eq_true hdy]
 
 private theorem bhSepPhase2_dead_none (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
@@ -709,15 +694,13 @@ private theorem bhSepPrefix_map_le (F : DecodablePrimeOrderGroupFamily) (d : ℕ
         refine congrArg (fun μ : PMF _ => μ (some t))
           (PMF.bind_congr_on_support _ _ _ fun x hx => ?_)
         rw [closeEval_pure]
-        by_cases hd : fsmtWODead x.2.2 = true
-        · simp [hd, bhSepPhase2_out_none hx hd]
-        · simp [hd]
+        by_cases hd : fsmtWODead x.2.2 = true <;> simp [hd, bhSepPhase2_out_none hx]
       have hg : closeEval (Prod.fst <$> M.runFrom (bhSepPhase2 ab) (sA, t₂)) (some t) =
           closeEval (M.runFrom (bhSepPhase2 ab) (sA, t₂) >>= fun x => pure x.1) (some t) := by
         uc_norm
-      refine le_trans (le_trans hmask.le ?_) hg.symm.le
+      refine (hmask.le.trans ?_).trans hg.symm.le
       exact fsmtWOExec_couple F d S κ false w₁ w₂ (bhSepPhase2 ab) (queriesSatisfy_bhSepPhase2 ab)
-        sA t₁ t₂ ⟨ht.cor1, ht.cor2, ht.msg1, ht.msg2, ht.fieldsEq, fun h => by cases h⟩ _ _
+        sA t₁ t₂ ⟨ht.cor1, ht.cor2, ht.msg1, ht.msg2, ht.fieldsEq, fun h => nomatch h⟩ _ _
         (some t) (fun a _ _ _ h' => by simp [fsmtWODead, h'.cor1])
         (fun _ _ _ hx => by simp [hx, closeEval_pure])
   · exact (congrArg (fun μ : PMF _ => μ (some t))
@@ -768,34 +751,29 @@ private theorem bhSepGen_ideal_le_inv (F : DecodablePrimeOrderGroupFamily) (d : 
       (closeEval (R.runFrom (bhSepProgElem F (d κ)
         ((j.val : ZMod (F.order (d κ))) • F.generator (d κ))) (sS, rs₀))).map Prod.fst true ≤
       1 := by
-    have hbound : ∑ j : Fin (M.natPred + 1), ∑' a,
-        ((closeEval (R.runFrom (bhSepPrefix (F.encode (d κ) 0)) (sS, rs₀))).map Prod.fst) a *
-          (if bhSepGoodOptElem F (d κ)
-            ((j.val : ZMod (F.order (d κ))) • F.generator (d κ)) a then (1 : ℝ≥0∞) else 0) ≤
-        1 := by
-      have h := Probability.PMF.sum_toOuterMeasure_le_one
-        ((closeEval (R.runFrom (bhSepPrefix (F.encode (d κ) 0)) (sS, rs₀))).map Prod.fst)
-        Finset.univ (B := fun j : Fin (M.natPred + 1) =>
-          {o | bhSepGoodOptElem F (d κ) ((j.val : ZMod (F.order (d κ))) • F.generator (d κ)) o})
-        fun j₁ _ j₂ _ hne => Set.disjoint_left.mpr fun o h₁ h₂ =>
-          bhSepGoodOptElem_disjoint F (d κ) (hcast ▸ hMq) j₁ j₂ hne o h₁ h₂
-      simpa only [PMF.toOuterMeasure_apply, Set.indicator_apply, Set.mem_ofPred_eq, mul_ite,
-        mul_one, mul_zero] using h
-    refine (Finset.sum_le_sum fun j _ => ?_).trans hbound
-    refine (bhSepProgElem_ideal_le F d S κ _ (sS, rs₀)).trans (tsum_le_tsum fun o => ?_)
+    have hbound := Probability.PMF.sum_toOuterMeasure_le_one
+      ((closeEval (R.runFrom (bhSepPrefix (F.encode (d κ) 0)) (sS, rs₀))).map Prod.fst)
+      Finset.univ (B := fun j : Fin (M.natPred + 1) =>
+        {o | bhSepGoodOptElem F (d κ) ((j.val : ZMod (F.order (d κ))) • F.generator (d κ)) o})
+      fun j₁ _ j₂ _ hne => Set.disjoint_left.mpr fun o h₁ h₂ =>
+        bhSepGoodOptElem_disjoint F (d κ) (hcast ▸ hMq) j₁ j₂ hne o h₁ h₂
+    simp only [PMF.toOuterMeasure_apply, Set.indicator_apply, Set.mem_ofPred_eq] at hbound
+    refine (Finset.sum_le_sum fun j _ => (bhSepProgElem_ideal_le F d S κ _ (sS, rs₀)).trans
+      (tsum_le_tsum fun o => ?_)).trans hbound
     cases o with
     | none => simp [bhSepGoodOptElem]
     | some t =>
-      exact mul_le_mul' (bhSepPrefix_map_le F d S κ sS _ (F.encode (d κ) 0)
-        (F.isElem_encode _ _) (F.isElem_encode _ _) t) le_rfl
+      dsimp only
+      split_ifs
+      · rw [mul_one]
+        exact bhSepPrefix_map_le F d S κ sS
+          (F.encode (d κ) ((j.val : ZMod (F.order (d κ))) • F.generator (d κ)))
+          (F.encode (d κ) 0) (F.isElem_encode _ _) (F.isElem_encode _ _) t
+      · simp
   uc_norm
   rw [PMF.bind_apply, ProbComp.eval_unifFin, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, ← Finset.mul_sum]
-  calc (↑(M.natPred + 1) : ℝ≥0∞)⁻¹ * ∑ j : Fin (M.natPred + 1),
-        (closeEval (R.runFrom (bhSepProgElem F (d κ)
-          ((j.val : ZMod (F.order (d κ))) • F.generator (d κ))) (sS, rs₀))).map Prod.fst true
-      ≤ (↑(M.natPred + 1) : ℝ≥0∞)⁻¹ * 1 := mul_le_mul_of_nonneg_left hfin zero_le
-    _ = ((M : ℕ) : ℝ≥0∞)⁻¹ := by rw [mul_one, hcast]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, ← Finset.mul_sum, ← hcast]
+  exact (mul_le_mul_of_nonneg_left hfin zero_le).trans (by rw [mul_one])
 
 /-- For **every** unrestricted adaptive simulator `S`, the ideal execution of
 `bhWriteOnceSepEnvGen F d M` against `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing` outputs
@@ -876,6 +854,12 @@ theorem advantage_bhOTP_withWriteOnce_ge_one_sub_inv (F : DecodablePrimeOrderGro
   rw [adaptiveAdvantage, eval_adaptiveExec_bhWriteOnceSepEnvGen_real F d M κ z]
   exact Game.tsub_le_advantage_of_le (by simp [Game.succProbability]) hideal
 
+private theorem one_sub_inv_two_eq_half :
+    (1 : ℝ≥0) - (((2 : ℕ+) : ℕ) : ℝ≥0)⁻¹ = 1 / 2 := by
+  rw [← NNReal.coe_inj]
+  push_cast
+  norm_num
+
 /-- Original result in this library's model: unconditional `≥ 1 / 2` adaptive separation showing
 that for every simulator `S`, `bhWriteOnceSepEnv` distinguishes
 `(bhOTPChannel F d).withWriteOnce .nonErasing` (with the dummy adversary, `C₀ = ∅`) from
@@ -891,13 +875,9 @@ theorem advantage_bhOTP_withWriteOnce_ge_half (F : DecodablePrimeOrderGroupFamil
       ((bhOTPChannel F d).withWriteOnce .nonErasing)
       ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing)
       (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) S (bhWriteOnceSepEnv F d) κ z := by
-  have h := advantage_bhOTP_withWriteOnce_ge_one_sub_inv F d S (M := 2) κ
+  rw [bhWriteOnceSepEnv_eq_gen, ← one_sub_inv_two_eq_half]
+  exact advantage_bhOTP_withWriteOnce_ge_one_sub_inv F d S (M := 2) κ
     (Nat.Prime.two_le (F.prime_order (d κ))) z
-  rw [← bhWriteOnceSepEnv_eq_gen] at h
-  refine le_trans ?_ h
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  norm_num
 
 /-- Concrete impossibility in `AdaptiveEmulatesWithin`:
 `(bhOTPChannel F d).withWriteOnce .nonErasing` cannot adaptively emulate
@@ -930,14 +910,9 @@ theorem not_adaptiveEmulatesWithin_bhOTP_withWriteOnce (F : DecodablePrimeOrderG
     (κ : ℕ) (hε : ε 1 (Polynomial.C 11) κ < 1 / 2) :
     ¬ AdaptiveEmulatesWithin .adaptive
         ((bhOTPChannel F d).withWriteOnce .nonErasing)
-        ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) g ε := by
-  have hε' : ε 1 (Polynomial.C 11) κ < 1 - (((2 : ℕ+) : ℕ) : ℝ≥0)⁻¹ := by
-    refine lt_of_lt_of_eq hε ?_
-    rw [← NNReal.coe_inj]
-    push_cast
-    norm_num
-  exact not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound F d g ε (M := 2) κ
-    (Nat.Prime.two_le (F.prime_order (d κ))) hε'
+        ((fsmtGroupAdaptive F d).withWriteOnce .nonErasing) g ε :=
+  not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound F d g ε (M := 2) κ
+    (Nat.Prime.two_le (F.prime_order (d κ))) (one_sub_inv_two_eq_half.symm ▸ hε)
 
 /-- Original result in this library's model: asymptotic impossibility showing
 `(bhOTPChannel F d).withWriteOnce .nonErasing` does not adaptively emulate
