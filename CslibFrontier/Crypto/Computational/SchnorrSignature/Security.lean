@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
-public import CslibFrontier.Crypto.Computational.SchnorrSignature.StatisticalROM
+public import CslibFrontier.Crypto.Computational.SchnorrSignature.StatisticalROM -- shake: keep
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
@@ -169,13 +170,6 @@ section Law
 
 variable {F}
 
-private theorem forkRunWords_eq {q m : ℕ} {M T Z Query : Type}
-    (r : Option (Fin q) ×
-      ((Option ℕ × ForkingReduction.Outcome M T (BitString m) Z) × List Query)) :
-    forkRunWords r = (forkIndexCode r.1, List.ofFn r.2.1.2.challenge, r.2.1.2.response) := by
-  obtain ⟨_, ⟨_, _⟩, _⟩ := r
-  rfl
-
 /-- Casting `schnorrForkOutput` on native pass indices `forkIndexCode idx₁` and `forkIndexCode idx₂`
 to `ZMod (F.order d)` yields `extractNat` on a matching distinct-answer fork and `0` otherwise. -/
 theorem ofBits_schnorrForkOutput_eq {m B : ℕ} (d : F.Desc)
@@ -196,29 +190,20 @@ theorem ofBits_schnorrForkOutput_eq {m B : ℕ} (d : F.Desc)
   · simp [forkIndexCode, ofBits]
   · have hget (a : Fin (B + 1) → BitString m) :
         ((List.ofFn a).map List.ofFn).getD (forkIndexCode (some j) - 1) [] = List.ofFn (a j) := by
-      simp only [forkIndexCode, Nat.add_sub_cancel, List.getD_eq_getElem?_getD,
-        List.getElem?_map, List.getElem?_ofFn, j.isLt, dite_true, Option.map_some,
-        Option.getD_some]
-    simp only [hget]
+      rw [forkIndexCode, Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_ofFn]
+      simp [Nat.lt_succ_iff.mp j.isLt]
     rcases idx₂ with _ | j'
     · simp [forkIndexCode, ofBits]
-    · by_cases hcond : j' = j ∧ answers j ≠ answers' j
-      · obtain ⟨rfl, hne⟩ := hcond
-        have hne' : List.ofFn (answers j') ≠ List.ofFn (answers' j') :=
-          fun h => hne (List.ofFn_injective h)
-        have hlhs : forkIndexCode (some j') ≠ 0 ∧ forkIndexCode (some j') =
-            forkIndexCode (some j') ∧ List.ofFn (answers j') ≠ List.ofFn (answers' j') :=
-          ⟨by simp [forkIndexCode], rfl, hne'⟩
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hlhs),
-          ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, hne⟩), ofBits_bits]
-      · have hl : ¬(forkIndexCode (some j) ≠ 0 ∧ forkIndexCode (some j') =
-            forkIndexCode (some j) ∧ List.ofFn (answers j) ≠ List.ofFn (answers' j)) :=
-          fun ⟨_, h₂, h₃⟩ =>
-            hcond ⟨Fin.ext (by simpa [forkIndexCode] using h₂), fun h => h₃ (by rw [h])⟩
-        have hr : ¬(some j' = some j ∧ answers j ≠ answers' j) := fun ⟨h₁, h₂⟩ =>
-          hcond ⟨Option.some_injective _ h₁, h₂⟩
-        simp only [hl, hr, ite_false]
-        simp [ofBits]
+    · rw [hget, hget]
+      simp only [forkIndexCode, Nat.add_right_cancel_iff, Option.some.injEq,
+        List.ofFn_injective.ne_iff]
+      by_cases h : j' = j ∧ answers j ≠ answers' j
+      · rcases h with ⟨rfl, hne⟩
+        simp [hne, ofBits_bits]
+      · have hne' : ¬(j'.val = j.val ∧ answers j ≠ answers' j) :=
+          fun ⟨h1, h2⟩ => h ⟨Fin.ext h1, h2⟩
+        simp [h, hne', ofBits]
 
 /-- Two-pass native-to-typed equivalence at fixed `(s, answers, answers')`: for any deterministic
 forking algorithm `alg` and any native pass whose evaluation on `(List.ofFn ans).map List.ofFn` is
@@ -245,11 +230,67 @@ theorem eval_schnorrTwoPassFork_of_pass {m B : ℕ} {Coins M T Query : Type} (d 
             (ofBits (List.ofFn outcome'.challenge)) (ofBits outcome'.response)) := by
   rw [hpass answers, PMF.pure_bind, take_append_drop_forkRunWords, hpass _, PMF.pure_bind]
   congr 1
-  simp only [Probability.Forking.onTapes, forkRunWords_eq, ofBits_schnorrForkOutput_eq]
-  rcases (alg s answers).1 with _ | j
-  · rfl
+  rcases h1 : alg s answers with ⟨idx₁, ⟨pos₁, out₁⟩, q₁⟩
+  rcases idx₁ with _ | j
+  · simp only [Probability.Forking.onTapes, h1, forkRunWords, ofBits_schnorrForkOutput_eq]
   · simp only [Option.getD_some]
+    rcases h2 : alg s (Probability.Forking.splice j answers answers') with ⟨idx₂, ⟨pos₂, out₂⟩, q₂⟩
+    simp only [Probability.Forking.onTapes, h1, h2, forkRunWords, ofBits_schnorrForkOutput_eq]
     split_ifs <;> rfl
+
+/-- Generic two-pass native forking law: sampling a `tapeLen`-bit tape, `B + B` simulated
+transcripts, and two `(B + 1)`-answer banks, then running any native pass agreeing with
+`forkingAlgorithm` on `FiatShamir.forkingProgram` and applying `schnorrForkOutput`, induces the
+exact scalar law of `Probability.Forking.fork` with `schnorrSampledSimulate` and
+`schnorrWordExtract`. -/
+theorem map_eval_schnorrTwoPassAdversary {n m tapeLen B : ℕ} (d : F.Desc) (u : F.Carrier d)
+    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
+    (hCoins : A.Coins = List Bool) (hcoins : hCoins ▸ A.coins = BitString.uniformList tapeLen)
+    (pass : List Bool → List (List Bool × List Bool × List Bool) → List (List Bool) →
+      ProbComp (ℕ × List Bool × List Bool))
+    (hpass : ∀ (tape : List Bool), tape.length = tapeLen →
+      ∀ (trs : List (List Bool × BitString m × List Bool)), B ≤ trs.length →
+      ∀ (ans : Fin (B + 1) → BitString m),
+      ProbComp.eval (pass tape (trs.map transcriptWords) ((List.ofFn ans).map List.ofFn)) =
+        PMF.pure (forkRunWords (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m))
+          (B + 1)
+          (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m)
+            (F.schnorrDecodedForger d A))
+          (u, hCoins.symm ▸ tape, trs) ans))) :
+    (ProbComp.eval (do
+        let tape ← BitString.sampleList tapeLen
+        let transcripts ← OracleComp.replicate (B + B)
+          (F.schnorrSimulatedTranscript n d (F.encode d u) m)
+        let answers ← OracleComp.replicate (B + 1) (BitString.sampleList m)
+        let answers' ← OracleComp.replicate (B + 1) (BitString.sampleList m)
+        let first ← pass tape transcripts answers
+        let second ← pass tape transcripts
+          (answers.take (first.1 - 1) ++ answers'.drop (first.1 - 1))
+        return F.schnorrForkOutput d answers answers' first second)).map
+        (fun guess => (ofBits guess : ZMod (F.order d))) =
+      (Probability.Forking.fork
+        (FiatShamir.coins (schnorrSampledSimulate n d) (F.schnorrDecodedForger d A) (B + B) u)
+        (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString m)) (B + 1)
+          (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m)
+            (F.schnorrDecodedForger d A)))).map fun
+        | none => 0
+        | some (_, ((_, outcome), _), ((_, outcome'), _)) =>
+          F.schnorrWordExtract d u outcome.commitment outcome.challenge outcome.response
+            outcome'.challenge outcome'.response := by
+  rcases A with ⟨Coins, coins, forge⟩
+  dsimp only [schnorrDecodedForger] at hCoins hcoins hpass ⊢
+  subst hCoins
+  simp only [BitString.eval_sampleList, eval_replicate_schnorrSimulatedTranscript,
+    ProbComp.eval_replicate_sampleList, Probability.Forking.fork,
+    FiatShamir.coins, hcoins, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun tape htape => ?_
+  have hlen := BitString.length_of_mem_support_uniformList htape
+  refine congrArg _ (funext fun transcripts =>
+    congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_)))
+  rw [eval_schnorrTwoPassFork_of_pass d _ (u, tape, List.ofFn transcripts) answers answers'
+    (pass tape ((List.ofFn transcripts).map transcriptWords))
+    (fun ans => hpass tape hlen (List.ofFn transcripts) (by simp) ans)]
+  cases Probability.Forking.onTapes _ (u, tape, List.ofFn transcripts) answers answers' <;> rfl
 
 /-- **The native forking adversary realizes the typed forking reduction** with the sampled
 simulator: on a canonical public key, its output read as a scalar has exactly the law of
@@ -265,30 +306,15 @@ theorem map_eval_schnorrForkingAdversary {k : ℕ} {Control : Type}
         (F.schnorrDecodedForger d (savedCoinForger machine (encBitString (width n))
           c e keyC keyD n))
         (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n) u := by
-  simp only [schnorrForkingAdversary, BitString.eval_sampleList,
-    eval_replicate_schnorrSimulatedTranscript, ProbComp.eval_replicate_sampleList,
-    FiatShamir.reduction, Probability.Forking.fork, FiatShamir.coins, pmf_norm]
-  refine congrArg _ (funext fun tape => congrArg _ (funext fun transcripts =>
-    congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_))))
-  rw [eval_schnorrTwoPassFork_of_pass d
-    (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-      (savedCoinBudget c e keyC keyD n + 1)
-      (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
-        (F.schnorrDecodedForger d (savedCoinForger machine (encBitString (width n))
-          c e keyC keyD n))))
-    (u, tape, List.ofFn transcripts) answers answers'
-    (fun bank : List (List Bool) => F.schnorrForkPass machine c e keyC keyD d
-      ⟨n, F.encode d u, tape, ⟨(List.ofFn transcripts).map transcriptWords, bank⟩⟩)
-    (fun ans => eval_schnorrForkPass F machine c e keyC keyD n d u tape
-      (List.ofFn transcripts) (by simp) ans (Classical.arbitrary _))]
-  cases Probability.Forking.onTapes
-      (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
-        (savedCoinBudget c e keyC keyD n + 1)
-        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
-          (F.schnorrDecodedForger d (savedCoinForger machine (encBitString (width n))
-            c e keyC keyD n))))
-      (u, tape, List.ofFn transcripts) answers answers' <;>
-    rfl
+  rw [FiatShamir.reduction]
+  refine (map_eval_schnorrTwoPassAdversary (n := n) d u
+    (savedCoinForger machine (encBitString (width n)) c e keyC keyD n) rfl rfl
+    (fun tape trs bank =>
+      F.schnorrForkPass machine c e keyC keyD d ⟨n, F.encode d u, tape, ⟨trs, bank⟩⟩)
+    (fun tape _ trs htrs ans =>
+      eval_schnorrForkPass F machine c e keyC keyD n d u tape trs htrs ans
+        (Classical.arbitrary _))).trans ?_
+  exact congrArg (PMF.map · _) (funext fun r => by cases r <;> rfl)
 
 /-! ### The statistical step -/
 
@@ -298,13 +324,30 @@ theorem closeTo_simulateConversation_schnorrSampledSimulate (n : ℕ) (d : F.Des
     CloseTo (simulateConversation (F.schnorrWordSimulate d (m := m)) u)
       (simulateConversation (schnorrSampledSimulate n d (m := m)) u) (1 / 2 ^ n : ℝ≥0) := by
   unfold simulateConversation
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp only [pmf_norm]
   refine CloseTo.bind_right _ fun c _ => CloseTo.bind_left ?_ _
-  have h := (F.closeTo_uniform_sampleExp n d).map fun z : ZMod (F.order d) =>
-    (F.encode d (z • F.generator d - (ofBits (List.ofFn c) : ZMod (F.order d)) • u), z.val.bits)
-  simp only [schnorrWordSimulate, schnorrSampledSimulate, PMF.map_comp,
-    Function.comp_def] at h ⊢
-  exact h
+  simpa only [schnorrWordSimulate, schnorrSampledSimulate, encScalar, Function.Embedding.coeFn_mk,
+    encNat_apply, pmf_norm] using
+    (F.closeTo_uniform_sampleExp n d).map fun z : ZMod (F.order d) =>
+      (F.encode d (z • F.generator d - (ofBits (List.ofFn c) : ZMod (F.order d)) • u), z.val.bits)
+
+/-- Any native discrete-log adversary whose scalar output distribution on `(d, F.encode d u)`
+agrees with `R u` induces the typed `oneWayGame` of `R` on a point-mass setup at `d`. -/
+theorem discreteLogGame_eq_oneWayGame_of_map_eval
+    {adv : ℕ → F.Desc × List Bool → ProbComp (List Bool)}
+    {setup : ℕ → PMF F.Desc} {n : ℕ} {d : F.Desc}
+    (hsetup : setup n = PMF.pure d)
+    {R : F.Carrier d → PMF (ZMod (F.order d))}
+    (hmap : ∀ u : F.Carrier d,
+      (ProbComp.eval (adv n (d, F.encode d u))).map
+        (fun guess => (ofBits guess : ZMod (F.order d))) = R u) :
+    F.discreteLogGame setup adv n =
+      oneWayGame (schnorrKeyGen (F.generator d)) (fun α u => α • F.generator d = u) R := by
+  rw [oneWayGame_schnorrKeyGen_eq]
+  simp only [discreteLogGame, hsetup, pmf_norm]
+  refine congrArg _ (funext fun α => ?_)
+  rw [← hmap (α • F.generator d), PMF.map_comp, ← PMF.bind_pure_comp]
+  rfl
 
 /-- **The native adversary's discrete-log game is the typed one-way game** of the forking
 reduction with the strict-PPT simulator's law, at a deterministic group description. -/
@@ -320,13 +363,9 @@ theorem discreteLogGame_schnorrForkingAdversary {k : ℕ} {Control : Type}
           (schnorrSampledSimulate n (description n)) (F.schnorrWordExtract (description n)) 0
           (F.schnorrDecodedForger (description n)
             (savedCoinForger machine (encBitString (width n)) c e keyC keyD n))
-          (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)) := by
-  rw [oneWayGame_schnorrKeyGen_eq]
-  simp only [discreteLogGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-  refine congrArg _ (funext fun α => ?_)
-  rw [← map_eval_schnorrForkingAdversary machine c e keyC keyD width n (description n),
-    PMF.map_comp, ← PMF.bind_pure_comp]
-  rfl
+          (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)) :=
+  discreteLogGame_eq_oneWayGame_of_map_eval rfl
+    (map_eval_schnorrForkingAdversary machine c e keyC keyD width n (description n))
 
 /-- **Direct finite-query word-ROM bound targeting the strict-PPT simulator's law**: replaces
 `schnorrWordSimulate` by `schnorrSampledSimulate` before the forking reduction, paying
@@ -342,18 +381,40 @@ theorem succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le (n : ℕ) (d 
           (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d m)
             (schnorrSampledSimulate n d) (F.schnorrWordExtract d) 0 A Qs Qro))) := by
   have hq : (F.order d : ℝ≥0) ≠ 0 := by exact_mod_cast (F.prime_order d).ne_zero
-  have h := succProbability_eufCmaGame_le_of_closeTo (P := F.schnorrWordSigma d m)
-    (δ := (F.order d : ℝ≥0)⁻¹) (δsim := (1 / 2 ^ n : ℝ≥0)) (encProd encBits encBits)
-    (fun _ h => mem_support_schnorrKeyGen h)
-    ((F.schnorrWordSigma_specialSoundness d hm).specialSoundOn (schnorrKeyGen (F.generator d)))
-    (F.schnorrWordSigma_specialHVZK d m)
-    (fun key _ => closeTo_simulateConversation_schnorrSampledSimulate n d key.2)
-    (fun key _ t => by
-      rw [ENNReal.coe_inv hq, ENNReal.coe_natCast]
-      exact F.schnorrWordSigma_commit_map_fst_le d m key.1 key.2 t) 0 A hA
   simpa only [schnorrWordROMScheme, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one,
     NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv, mul_one_div,
-    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using h
+    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+    succProbability_eufCmaGame_le_of_closeTo (P := F.schnorrWordSigma d m)
+      (δ := (F.order d : ℝ≥0)⁻¹) (δsim := (1 / 2 ^ n : ℝ≥0)) (encProd encBits encBits)
+      (fun _ h => mem_support_schnorrKeyGen h)
+      ((F.schnorrWordSigma_specialSoundness d hm).specialSoundOn (schnorrKeyGen (F.generator d)))
+      (F.schnorrWordSigma_specialHVZK d m)
+      (fun key _ => closeTo_simulateConversation_schnorrSampledSimulate n d key.2)
+      (fun key _ t => by
+        rw [ENNReal.coe_inv hq, ENNReal.coe_natCast]
+        exact F.schnorrWordSigma_commit_map_fst_le d m key.1 key.2 t) 0 A hA
+
+/-- Combines a statistical closeness bound `CloseTo g gWord ((B + 1) / 2 ^ n)` with a sampled-ROM
+forking bound on `gWord` when `2 ^ m ≤ F.order d`, collecting the error terms into
+`(3 * B + 1) / 2 ^ n + (2 * B ^ 2 + B + 1) / 2 ^ m`. -/
+theorem succProbability_le_of_closeTo_sampled_bound (n : ℕ) (d : F.Desc) {m B : ℕ}
+    (hm : 2 ^ m ≤ F.order d) {g gWord ow : Game}
+    (hgame : CloseTo g gWord ((B + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)))
+    (hforgery : (Game.succProbability gWord : ℝ) ≤
+      B * (B + B) / F.order d + (B + B) / 2 ^ n + (B + 1) / 2 ^ m +
+        √((B + 1) * Game.succProbability ow)) :
+    (Game.succProbability g : ℝ) ≤
+      √(((B + 1 : ℕ) : ℝ) * Game.succProbability ow) +
+      ((3 * B + 1 : ℕ) : ℝ) / 2 ^ n + ((2 * B ^ 2 + B + 1 : ℕ) : ℝ) / 2 ^ m := by
+  have hworld := Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hgame))
+  have hord : (B * (B + B) : ℝ) / F.order d ≤ (2 * (B : ℝ) ^ 2) / 2 ^ m := by
+    have hnum : (B * (B + B) : ℝ) ≤ 2 * (B : ℝ) ^ 2 := by nlinarith
+    exact div_le_div₀ (by positivity) hnum (by positivity) (by exact_mod_cast hm)
+  push_cast at hworld hforgery ⊢
+  have h1 : ((B : ℝ) + B) / 2 ^ n + (B + 1) * (1 / 2 ^ n) = (3 * B + 1) / 2 ^ n := by ring
+  have h2 : 2 * (B : ℝ) ^ 2 / 2 ^ m + (B + 1) / 2 ^ m = (2 * B ^ 2 + B + 1) / 2 ^ m := by ring
+  linarith
 
 end Law
 
@@ -390,40 +451,21 @@ theorem DiscreteLog.eufCma_schnorrNativeROMScheme {description : ℕ → F.Desc}
   refine ROMSignature.EUFCMA.of_negligible fun program hprogram => ?_
   obtain ⟨k, Control, hfinite, machine, c, e, keyC, keyD, -, hgame⟩ :=
     F.exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme description hdescription width hprogram
-  have hadversary := F.isPPTOn_schnorrForkingAdversary machine c e keyC keyD hwidth
-  have hbreak := hDL _ hadversary
+  have hbreak := hDL _ (F.isPPTOn_schnorrForkingAdversary machine c e keyC keyD hwidth)
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
   have hbound : ∀ n, (Game.succProbability (wordEufCmaGame (encBitString (width n))
       (F.schnorrNativeROMScheme n (description n) (width n)) (program n)) : ℝ) ≤
-      savedCoinBudget c e keyC keyD n *
-          (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ width n +
-        (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ n +
-        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ width n +
-        √((savedCoinBudget c e keyC keyD n + 1) *
+      √(((savedCoinBudget c e keyC keyD n + 1 : ℕ) : ℝ) *
           Game.succProbability (F.discreteLogGame (fun n => PMF.pure (description n))
             (F.schnorrForkingAdversary machine c e keyC keyD width) n)) +
-        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ n := by
-    intro n
+        ((3 * savedCoinBudget c e keyC keyD n + 1 : ℕ) : ℝ) / 2 ^ n +
+        ((2 * (savedCoinBudget c e keyC keyD n) ^ 2 + savedCoinBudget c e keyC keyD n + 1 : ℕ) :
+          ℝ) / 2 ^ width n := fun n => by
     obtain ⟨hcall, hclose⟩ := hgame n
-    have hworld := Game.coe_succProbability_le_add_of_advantage_le
-      (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
-    have hforgery := succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le n (description n)
-      (hwq n) _ (F.callBounded_schnorrDecodedForger (description n) hcall)
-    rw [← discreteLogGame_schnorrForkingAdversary machine c e keyC keyD width description n]
-      at hforgery
-    have hq : (savedCoinBudget c e keyC keyD n *
-        (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) : ℝ) /
-          F.order (description n) ≤
-        savedCoinBudget c e keyC keyD n *
-          (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n) / 2 ^ width n := by
-      apply div_le_div_of_nonneg_left (by positivity) (by positivity)
-      exact_mod_cast hwq n
-    have hδ : ((((savedCoinBudget c e keyC keyD n + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
-        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ n := by
-      push_cast
-      ring
-    rw [hδ] at hworld
-    linarith
+    rw [discreteLogGame_schnorrForkingAdversary]
+    exact succProbability_le_of_closeTo_sampled_bound n (description n) (hwq n) hclose
+      (succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le n (description n) (hwq n)
+        _ (F.callBounded_schnorrDecodedForger (description n) hcall))
   negligible using hbound
 
 end Cslib.Crypto.PrimeOrderGroupFamily

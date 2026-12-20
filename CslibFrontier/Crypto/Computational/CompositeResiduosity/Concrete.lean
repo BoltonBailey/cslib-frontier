@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Concrete distinguishing bounds for decisional composite residuosity
@@ -74,6 +75,14 @@ open scoped NNReal ENNReal
 
 section TotientAttack
 
+@[local simp]
+private theorem one_lt_p (d : BalancedModulus.Desc) : 1 < d.p :=
+  Nat.lt_trans Nat.one_lt_two d.property.two_lt_fst
+
+@[local simp]
+private theorem one_lt_q (d : BalancedModulus.Desc) : 1 < d.q :=
+  Nat.lt_trans Nat.one_lt_two d.property.two_lt_snd
+
 /-- Fixed-modulus totient distinguisher for `dcrRealExperiment` and `dcrRandomExperiment`: tests
 `dcrTotientTest d.modulus y.val d.p d.q`. -/
 @[expose] def dcrFiniteDistinguisher (d : BalancedModulus.Desc) :
@@ -87,9 +96,7 @@ theorem eval_dcrRealExperiment_dcrFiniteDistinguisher (d : BalancedModulus.Desc)
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => ?_
   rw [dcrFiniteDistinguisher, ProbComp.eval_pure, dcrTotientTest_eq_decide d _ d.p d.q,
     powSelfHom_pow_totient]
-  have ha : 1 < d.p := Nat.lt_trans Nat.one_lt_two d.property.two_lt_fst
-  have hb : 1 < d.q := Nat.lt_trans Nat.one_lt_two d.property.two_lt_snd
-  simp [ha, hb]
+  simp
 
 /-- In `dcrRandomExperiment`, `dcrFiniteDistinguisher d` outputs `true` with exact probability
 `(d.modulus : ℝ≥0∞)⁻¹`. -/
@@ -100,12 +107,8 @@ theorem eval_dcrRandomExperiment_dcrFiniteDistinguisher_true (d : BalancedModulu
   rw [Fintype.card_prod, Fintype.card_congr Multiplicative.toAdd, ZMod.card] at he
   have hphi_ne : (Fintype.card (ZMod d.modulus)ˣ : ℝ≥0∞) ≠ 0 :=
     Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have ha : 1 < d.p := Nat.lt_trans Nat.one_lt_two d.property.two_lt_fst
-  have hb : 1 < d.q := Nat.lt_trans Nat.one_lt_two d.property.two_lt_snd
-  have hm : d.p * d.q = d.modulus := rfl
-  simp only [dcrRandomExperiment, dcrFiniteDistinguisher, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, dcrTotientTest_eq_decide d _ d.p d.q,
-    ha, hb, hm, true_and,
+  simp only [dcrRandomExperiment, dcrFiniteDistinguisher, ProbComp.eval_uniform, pmf_norm,
+    dcrTotientTest_eq_decide d _ d.p d.q, one_lt_p, one_lt_q, true_and,
     PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, eq_comm (a := true),
     decide_eq_true_eq, tsum_fintype, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
     Finset.sum_const, nsmul_eq_mul, ← he, Nat.cast_mul, card_filter_pow_totient_eq_one]
@@ -129,26 +132,28 @@ theorem dcrRealGame_factorToDCR_eq_pure_true (setup : ℕ → PMF BalancedModulu
       1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus) :
     dcrRealGame setup (factorToDCR F) n = PMF.pure true := by
   rw [dcrRealGame_factorToDCR, modulusFactoringGame]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d hd => ?_
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ab hab => ?_
-  obtain ⟨h1, h2, hmul⟩ := hfac d hd ab hab
-  simp [h1, h2, hmul]
+  simp only [pmf_norm]
+  exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun d hd =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun ab hab => by
+      obtain ⟨h1, h2, h3⟩ := hfac d hd ab hab
+      simp [h1, h2, h3]
 
-private theorem eval_dcrRandomExperiment_of_factors (d : BalancedModulus.Desc) {a b : ℕ}
-    (ha : 1 < a) (hb : 1 < b) (hmul : a * b = d.modulus) :
-    ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-        PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val a b)) =
-      ProbComp.eval (dcrRandomExperiment d.modulus (dcrFiniteDistinguisher d)) := by
-  have hpa : 1 < d.p := Nat.lt_trans Nat.one_lt_two d.property.two_lt_fst
-  have hpb : 1 < d.q := Nat.lt_trans Nat.one_lt_two d.property.two_lt_snd
-  have hm : d.p * d.q = d.modulus := rfl
-  simp only [dcrRandomExperiment, dcrFiniteDistinguisher, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure]
-  congr 1
-  ext y
-  simp [dcrTotientTest_eq_decide d y a b, dcrTotientTest_eq_decide d y d.p d.q,
-    ha, hb, hmul, hpa, hpb, hm]
+private theorem dcrRandomGame_factorToDCR_eq (setup : ℕ → PMF BalancedModulus.Desc)
+    (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
+    dcrRandomGame setup (factorToDCR F) n =
+      (setup n).bind fun d => (ProbComp.eval (F n d.modulus)).bind fun ab =>
+        if 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus then
+          ProbComp.eval (dcrRandomExperiment d.modulus (dcrFiniteDistinguisher d))
+        else PMF.pure false := by
+  simp only [dcrRandomGame, Game.withSetup, factorToDCR, dcrRandomExperiment,
+    dcrFiniteDistinguisher, ProbComp.eval_uniform, pmf_norm]
+  pmf_swap with d ab
+  split_ifs with h
+  · exact congrArg (PMF.bind _) <| funext fun y => by
+      simp [dcrTotientTest_eq_decide d y ab.1 ab.2, dcrTotientTest_eq_decide d y d.p d.q, h]
+  · refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ => ?_
+    rw [dcrTotientTest_eq_decide d y ab.1 ab.2]
+    grind
 
 /-- In `dcrRandomGame`, `factorToDCR F` outputs `true` with exact probability
 `∑' d, setup n d * (d.modulus : ℝ≥0∞)⁻¹` when `F n d.modulus` outputs nontrivial factors of
@@ -159,23 +164,14 @@ theorem dcrRandomGame_factorToDCR_apply_true (setup : ℕ → PMF BalancedModulu
       1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus) :
     dcrRandomGame setup (factorToDCR F) n true =
       ∑' d : BalancedModulus.Desc, setup n d * (d.modulus : ℝ≥0∞)⁻¹ := by
-  unfold dcrRandomGame Game.withSetup factorToDCR dcrRandomExperiment
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_apply]
+  rw [dcrRandomGame_factorToDCR_eq, PMF.bind_apply]
   refine tsum_congr fun d => ?_
   by_cases hd : d ∈ (setup n).support
-  · congr 1
-    rw [PMF.bind_comm]
-    have hcongr : (ProbComp.eval (F n d.modulus)).bind (fun ab =>
-        (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-          PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2)) =
-        ProbComp.eval (dcrRandomExperiment d.modulus (dcrFiniteDistinguisher d)) := by
-      refine (Probability.PMF.bind_congr_on_support _ _ _ fun ab hab => ?_).trans
-        (PMF.bind_const _ _)
-      obtain ⟨h1, h2, hmul⟩ := hfac d hd ab hab
-      exact eval_dcrRandomExperiment_of_factors d h1 h2 hmul
-    rw [hcongr]
-    exact eval_dcrRandomExperiment_dcrFiniteDistinguisher_true d
+  · rw [(Probability.PMF.bind_congr_on_support _ _
+        (fun _ => ProbComp.eval (dcrRandomExperiment d.modulus (dcrFiniteDistinguisher d)))
+        fun ab hab => ite_eq_left_of_eq_true _ _ (eq_true (hfac d hd ab hab))).trans
+        (PMF.bind_const _ _),
+      eval_dcrRandomExperiment_dcrFiniteDistinguisher_true]
   · simp [(_root_.PMF.apply_eq_zero_iff _ _).mpr hd]
 
 /-- When every supported modulus at security parameter `n` is at least `Nmin > 0`, `factorToDCR F`
@@ -185,30 +181,15 @@ theorem succProbability_dcrRandomGame_factorToDCR_le
     (setup : ℕ → PMF BalancedModulus.Desc) (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n Nmin : ℕ)
     (hNmin : 0 < Nmin) (hle : ∀ d ∈ (setup n).support, Nmin ≤ d.modulus) :
     Game.succProbability (dcrRandomGame setup (factorToDCR F) n) ≤ (Nmin : ℝ≥0)⁻¹ := by
-  have hinner (d : BalancedModulus.Desc) (ab : ℕ × ℕ) :
-      ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-        PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2)) true ≤
-        (d.modulus : ℝ≥0∞)⁻¹ := by
-    by_cases hvalid : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus
-    · rw [eval_dcrRandomExperiment_of_factors d hvalid.1 hvalid.2.1 hvalid.2.2,
-        eval_dcrRandomExperiment_dcrFiniteDistinguisher_true d]
-    · suffices ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-          PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2)) =
-          PMF.pure false by
-        simp [this]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ => ?_
-      rw [dcrTotientTest_eq_decide d y ab.1 ab.2]
-      congr 1
-      simp only [decide_eq_false_iff_not]
-      tauto
-  unfold dcrRandomGame Game.withSetup factorToDCR dcrRandomExperiment
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  refine Game.succProbability_bind_le_of_support _ _ fun d hd => ?_
-  rw [PMF.bind_comm]
-  refine Game.succProbability_bind_le_of_support _ _ fun ab _ =>
-    Game.succProbability_le_iff_apply_true_le.mpr <| (hinner d ab).trans ?_
-  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hNmin.ne'), ENNReal.coe_natCast]
-  exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle d hd))
+  rw [dcrRandomGame_factorToDCR_eq]
+  refine Game.succProbability_bind_le_of_support _ _ fun d hd =>
+    Game.succProbability_bind_le_of_support _ _ fun ab _ =>
+      Game.succProbability_le_iff_apply_true_le.mpr ?_
+  split_ifs
+  · rw [eval_dcrRandomExperiment_dcrFiniteDistinguisher_true,
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr hNmin.ne'), ENNReal.coe_natCast]
+    exact ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle d hd))
+  · simp
 
 /-- **Lower bound on DCR advantage of `factorToDCR F`.** When `F n d.modulus` produces nontrivial
 factors of every supported modulus and every supported modulus is at least `Nmin > 0`, the DCR

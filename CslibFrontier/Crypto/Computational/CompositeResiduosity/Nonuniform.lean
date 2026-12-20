@@ -71,16 +71,16 @@ noncomputable def dcrRandomEnsemble (setup : ℕ → PMF Desc) (n : ℕ) : PMF (
       encProd encNat encNat (d.modulus, (y : ZMod (d.modulus ^ 2)).val)
 
 private theorem distinguishingGame_dcrRealEnsemble (setup : ℕ → PMF Desc)
-    (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
-    distinguishingGame (dcrRealEnsemble setup n) (W n) =
-      dcrRealGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by
+    (W : List Bool → ProbComp Bool) (n : ℕ) :
+    distinguishingGame (dcrRealEnsemble setup n) W =
+      dcrRealGame setup (fun _ Ny => W (encProd encNat encNat Ny)) n := by
   simp only [distinguishingGame_eq_bind, dcrRealEnsemble, dcrRealGame, Game.withSetup,
     dcrRealExperiment, ProbComp.eval_uniform, pmf_norm]
 
 private theorem distinguishingGame_dcrRandomEnsemble (setup : ℕ → PMF Desc)
-    (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
-    distinguishingGame (dcrRandomEnsemble setup n) (W n) =
-      dcrRandomGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by
+    (W : List Bool → ProbComp Bool) (n : ℕ) :
+    distinguishingGame (dcrRandomEnsemble setup n) W =
+      dcrRandomGame setup (fun _ Ny => W (encProd encNat encNat Ny)) n := by
   simp only [distinguishingGame_eq_bind, dcrRandomEnsemble, dcrRandomGame, Game.withSetup,
     dcrRandomExperiment, ProbComp.eval_uniform, pmf_norm]
 
@@ -88,25 +88,20 @@ private theorem distinguishingGame_dcrRandomEnsemble (setup : ℕ → PMF Desc)
 ensembles `dcrRealEnsemble` and `dcrRandomEnsemble`. -/
 theorem dcr_iff_encoded (setup : ℕ → PMF Desc) :
     DCR setup ↔
-      ComputationallyIndistinguishable (dcrRealEnsemble setup) (dcrRandomEnsemble setup) := by
-  constructor
-  · intro h W hW
-    have hD : IsPPTOn encModulusChallengeInput encBool
-        (fun input => W input.1 (encProd encNat encNat input.2)) :=
-      hW.on.preprocess
-        (prepare := fun input : ℕ × ℕ × ℕ => (input.1, encProd encNat encNat input.2))
-        (ComputableInPolyTime.of_eq fun _ => rfl)
-    simpa only [distinguishingGame_dcrRealEnsemble, distinguishingGame_dcrRandomEnsemble] using
-      h (fun k Ny => W k (encProd encNat encNat Ny)) hD
-  · intro h D hD
+      ComputationallyIndistinguishable (dcrRealEnsemble setup) (dcrRandomEnsemble setup) :=
+  ⟨fun h W hW => by
+    simpa only [distinguishingGame_dcrRealEnsemble, distinguishingGame_dcrRandomEnsemble,
+      dcrRealGame, dcrRandomGame] using
+      h (fun k Ny => W k (encProd encNat encNat Ny))
+        (hW.on.preprocess
+          (prepare := fun input : ℕ × ℕ × ℕ => (input.1, encProd encNat encNat input.2))
+          (ComputableInPolyTime.of_eq fun _ => rfl)),
+   fun h D hD => by
     obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := fun input : ℕ × ℕ × ℕ => (input.1, encProd encNat encNat input.2)) fun _ => rfl
-    let W' : Distinguisher := fun k word => W (k, word)
-    have hDeq : D = fun k Ny => W' k (encProd encNat encNat Ny) :=
-      funext₂ fun k Ny => hWD (k, Ny)
-    rw [hDeq]
-    simpa only [distinguishingGame_dcrRealEnsemble, distinguishingGame_dcrRandomEnsemble] using
-      h W' hW
+    simpa only [distinguishingGame_dcrRealEnsemble, distinguishingGame_dcrRandomEnsemble,
+      dcrRealGame, dcrRandomGame, fun n Ny => (hWD (n, Ny)).symm] using
+      h (fun k w => W (k, w)) hW⟩
 
 /-- **Nonuniform decisional composite residuosity hardness**, novel to this library: the encoded
 challenge ensembles `dcrRealEnsemble setup` and `dcrRandomEnsemble setup` are
@@ -138,16 +133,8 @@ theorem NonuniformDCR.negligible_advised
       (dcrRandomGame setup (fun k Ny => D ((k, advice k), Ny)) n)) := by
   obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encAdvisedInput)
     (toWords := fun ⟨na, Ny⟩ => (na, encProd encNat encNat Ny)) fun _ => rfl
-  refine (h advice hadvice W hW).congr fun n => ?_
-  have h1 : distinguishingGame (dcrRealEnsemble setup n) (fun w => W ((n, advice n), w)) =
-      dcrRealGame setup (fun k Ny => D ((k, advice k), Ny)) n := by
-    simpa only [hWD] using
-      distinguishingGame_dcrRealEnsemble setup (fun k w => W ((k, advice k), w)) n
-  have h2 : distinguishingGame (dcrRandomEnsemble setup n) (fun w => W ((n, advice n), w)) =
-      dcrRandomGame setup (fun k Ny => D ((k, advice k), Ny)) n := by
-    simpa only [hWD] using
-      distinguishingGame_dcrRandomEnsemble setup (fun k w => W ((k, advice k), w)) n
-  dsimp only
-  rw [h1, h2]
+  simpa only [distinguishingGame_dcrRealEnsemble, distinguishingGame_dcrRandomEnsemble,
+    dcrRealGame, dcrRandomGame, fun n Ny => (hWD ((n, advice n), Ny)).symm] using
+    h advice hadvice W hW
 
 end Cslib.Crypto

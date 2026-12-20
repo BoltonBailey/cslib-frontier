@@ -744,7 +744,7 @@ theorem discreteLogGame_schnorrNIZKPiExtractorCore {F : DecodablePrimeOrderGroup
                   out.2.challenge out.2.response out'.2.challenge out'.2.response)).map
           (fun r => (r.map Prod.snd).getD 0)) := by
   rw [F.ite_schnorrNIZKPiExtractor_eq machine c e keyC keyD cw width]
-  exact discreteLogGame_eq_oneWayGame_of_map_eval description _ n _
+  exact discreteLogGame_eq_oneWayGame_of_map_eval rfl
     (map_eval_schnorrNIZKPiExtractorCore n cw machine c e keyC keyD width hm)
 
 end Cslib.Crypto.DecodablePrimeOrderGroupFamily

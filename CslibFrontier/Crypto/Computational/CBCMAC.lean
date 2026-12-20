@@ -373,6 +373,16 @@ private def decodeCBCWord (n ℓ : ℕ) (w : List Bool) : Option (CBCInput n ℓ
   else
     none
 
+private theorem cbcInputBlocks_mk {n ℓ : ℕ} (blocks : List (BitString n))
+    (h1 : blocks.length - 1 < ℓ) (h2 : 0 < blocks.length) :
+    cbcInputBlocks (⟨⟨blocks.length - 1, h1⟩,
+      fun i => blocks[i.val]'(i.isLt.trans_le (Nat.sub_add_cancel h2).le)⟩ : CBCInput n ℓ) =
+        blocks :=
+  List.ext_getElem (by
+      rw [length_cbcInputBlocks]
+      exact Nat.sub_add_cancel h2)
+    fun _ _ _ => by simp only [cbcInputBlocks, List.getElem_ofFn]
+
 /-- Word-to-typed codec identifying `nonemptyBlockWordValid id (fun _ => ℓ) n` word queries
 (`0 < n`) with `CBCInput n ℓ` and `n`-bit replies. -/
 def cbcInputCodec (n ℓ : ℕ) (hn : 0 < n) : OracleCodec Unit (CBCInput n ℓ) (CBCOracleSpec n ℓ) where
@@ -387,69 +397,46 @@ def cbcInputCodec (n ℓ : ℕ) (hn : 0 < n) : OracleCodec Unit (CBCInput n ℓ)
       split_ifs at hdec with h
       obtain rfl := Option.some.inj hdec.symm
       refine Prod.ext rfl ?_
-      have hblocks : cbcInputBlocks
-          ⟨⟨(BitString.toBlocks n w).length - 1, h.1⟩,
-            fun i => (BitString.toBlocks n w)[i.val]'(i.isLt.trans_le (by
-              have := h.2.1; dsimp only; omega))⟩ =
-          BitString.toBlocks n w := by
-        refine List.ext_getElem ?_ fun i _ _ => by simp only [cbcInputBlocks, List.getElem_ofFn]
-        rw [length_cbcInputBlocks]
-        have := h.2.1
-        dsimp only
-        omega
-      have hmod : n ∣ w.length := ⟨_, by rw [Nat.mul_comm]; exact h.2.2⟩
-      rw [hblocks, encodeBlockList, BitString.flatMap_ofFn_toBlocks hmod]
+      rw [cbcInputBlocks_mk _ h.1 h.2.1, encodeBlockList,
+        BitString.flatMap_ofFn_toBlocks ⟨_, h.2.2.trans (Nat.mul_comm _ _)⟩]
     · intro henc
       rcases Prod.mk.inj henc with ⟨-, rfl⟩
       rcases q with ⟨k, f⟩
       let bs := cbcInputBlocks ⟨k, f⟩
       have hpad : BitString.toBlocks n (encodeBlockList bs) = bs :=
         BitString.toBlocks_flatMap_ofFn hn bs
-      have hbsLen : bs.length = k.val + 1 := length_cbcInputBlocks ⟨k, f⟩
       have hcond :
           (BitString.toBlocks n (encodeBlockList bs)).length - 1 < ℓ ∧
           0 < (BitString.toBlocks n (encodeBlockList bs)).length ∧
           (encodeBlockList bs).length =
             (BitString.toBlocks n (encodeBlockList bs)).length * n := by
-        rw [hpad, length_encodeBlockList, hbsLen]
+        rw [hpad, length_encodeBlockList, length_cbcInputBlocks]
         exact ⟨by omega, Nat.succ_pos k.val, rfl⟩
       change decodeCBCWord n ℓ (encodeBlockList bs) = some ⟨k, f⟩
       unfold decodeCBCWord
       dsimp only
       rw [dite_eq_left_of_eq_true (eq_true hcond), Option.some.injEq]
-      apply cbcInputBlocks_injective
-      refine Eq.trans ?_ hpad
-      refine List.ext_getElem ?_ fun i _ _ => by simp only [cbcInputBlocks, List.getElem_ofFn]
-      rw [length_cbcInputBlocks]
-      have := hcond.2.1
-      dsimp only
-      omega
+      exact cbcInputBlocks_injective ((cbcInputBlocks_mk _ hcond.1 hcond.2.1).trans hpad)
   encodeReply _ := ⟨List.ofFn, List.ofFn_injective⟩
 
 private theorem cbcBlockValid_eq_isSome_cbcInputCodec {ℓ : ℕ → ℕ} {n : ℕ} (hn : 0 < n)
     (query : List Bool) :
     nonemptyBlockWordValid id ℓ n query =
       ((cbcInputCodec n (ℓ n) hn).decodeQuery ((), query)).isSome := by
-  have hiff : nonemptyBlockWordValid id ℓ n query = true ↔
-      (BitString.toBlocks n query).length - 1 < ℓ n ∧
-      0 < (BitString.toBlocks n query).length ∧
-      query.length = (BitString.toBlocks n query).length * n := by
-    simp only [BitString.length_toBlocks]
-    constructor
-    · intro hvalid
-      obtain ⟨hpos, halign, _⟩ := nonemptyBlockWordValid_spec.mp hvalid
-      have hdivPos : 0 < query.length / n := Nat.div_pos (Nat.le_of_dvd hpos halign) hn
-      have hdivLe : query.length / n ≤ ℓ n :=
-        boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hvalid).2
-      exact ⟨by omega, hdivPos, (Nat.div_mul_cancel halign).symm⟩
-    · rintro ⟨hlt, hpos, hmul⟩
-      rw [nonemptyBlockWordValid_spec, id_eq, hmul]
-      exact ⟨Nat.mul_pos hpos hn, Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
-        Nat.mul_le_mul_right n (by omega)⟩
-  rw [Bool.eq_iff_iff, hiff]
+  rw [Bool.eq_iff_iff]
   dsimp only [cbcInputCodec, decodeCBCWord]
   split_ifs with h
-  exacts [iff_of_true h rfl, iff_of_false h Bool.false_ne_true]
+  · exact iff_of_true (by
+      rw [nonemptyBlockWordValid_spec, id_eq, h.2.2]
+      exact ⟨Nat.mul_pos h.2.1 hn, Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
+        Nat.mul_le_mul_right n (by omega)⟩) rfl
+  · refine iff_of_false (fun hv => h ?_) Bool.false_ne_true
+    obtain ⟨hpos, halign, _⟩ := nonemptyBlockWordValid_spec.mp hv
+    simp only [BitString.length_toBlocks]
+    have hdivPos : 0 < query.length / n := Nat.div_pos (Nat.le_of_dvd hpos halign) hn
+    have hdivLe := boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hv).2
+    simp only [id_eq] at hdivLe
+    exact ⟨by omega, hdivPos, (Nat.div_mul_cancel halign).symm⟩
 
 private noncomputable def probCbcQueryRun {α : Type} {n ℓ : ℕ}
     (o : CBCInput n ℓ → BitString n) :
@@ -510,29 +497,26 @@ private theorem exists_wordQueryRunDist_of_probCbcQueryRun {α : Type} {n ℓ : 
       rw [OracleCodec.functionOracle_of_decodeQuery_eq_none _ _ hdec, pure_bind] at hout
       obtain ⟨⟨a, log⟩, hres, hsub⟩ :=
         exists_wordQueryRunDist_of_probCbcQueryRun hn o (cont []) hout
-      refine ⟨(a, w :: log), ?_, fun q hq => List.mem_cons_of_mem w (hsub q hq)⟩
-      simp only [wordQueryRunDist, cbcOracleWord, hdec, PMF.mem_support_map_iff]
-      exact ⟨(a, log), hres, rfl⟩
+      exact ⟨(a, w :: log), by
+        simp only [wordQueryRunDist, cbcOracleWord, hdec, PMF.mem_support_map_iff]
+        exact ⟨(a, log), hres, rfl⟩, fun q hq => List.mem_cons_of_mem w (hsub q hq)⟩
     | some q₀ =>
       have henc : ((cbcInputCodec n ℓ hn).encodeQuery q₀).2 = w :=
         congrArg Prod.snd (((cbcInputCodec n ℓ hn).decodeQuery_eq_some_iff ((), w) q₀).mp hdec)
-      have hadapt : ((cbcInputCodec n ℓ hn).functionOracle ProbOracleComp.query ((), w) >>= fun y =>
+      rw [show ((cbcInputCodec n ℓ hn).functionOracle ProbOracleComp.query ((), w) >>= fun y =>
             (cbcInputCodec n ℓ hn).adapt (cont y)) =
-          .liftBind (.inr q₀) (fun y => (cbcInputCodec n ℓ hn).adapt (cont (List.ofFn y))) := by
+          .liftBind (.inr q₀) (fun y => (cbcInputCodec n ℓ hn).adapt (cont (List.ofFn y))) by
         rw [OracleCodec.functionOracle, hdec]
         simp only [cbcInputCodec, ProbOracleComp.query, OracleComp.query, map_eq_bind_pure_comp,
           Function.comp_def, Function.Embedding.coeFn_mk, bind_assoc, pure_bind]
-        rfl
-      rw [hadapt] at hout
+        rfl] at hout
       obtain ⟨⟨a', qs⟩, hcont, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hout
       obtain ⟨⟨a, log⟩, hres, hsub⟩ :=
         exists_wordQueryRunDist_of_probCbcQueryRun hn o (cont (List.ofFn (o q₀))) hcont
-      refine ⟨(a, w :: log), ?_, fun q hq => ?_⟩
-      · simp only [wordQueryRunDist, cbcOracleWord, hdec, PMF.mem_support_map_iff]
-        exact ⟨(a, log), hres, rfl⟩
-      · rcases List.mem_cons.mp hq with rfl | hq
-        · exact henc ▸ List.mem_cons_self
-        · exact List.mem_cons_of_mem w (hsub q hq)
+      refine ⟨(a, w :: log), ?_, fun q hq => (List.mem_cons.mp hq).elim
+        (fun h => h ▸ henc ▸ List.mem_cons_self) (fun h => List.mem_cons_of_mem w (hsub q h))⟩
+      simp only [wordQueryRunDist, cbcOracleWord, hdec, PMF.mem_support_map_iff]
+      exact ⟨(a, log), hres, rfl⟩
 
 private theorem cbcQueryRun_length_le_of_isQueryBounded {n ℓ q : ℕ}
     (o : CBCInput n ℓ → BitString n) {tree : OracleComp (CBCOracleSpec n ℓ) Bool}
@@ -551,28 +535,25 @@ private theorem cbcAdmissible_fixCoins_adapt {ℓ : ℕ → ℕ} {n Q : ℕ} (hn
     (hpf : IsPrefixFreeOn (nonemptyBlockWordValid id ℓ n) n program)
     {ω : ProbOracleComp.Coins ((cbcInputCodec n (ℓ n) hn).adapt program)}
     (hω : ω ∈ (ProbOracleComp.coinLaw ((cbcInputCodec n (ℓ n) hn).adapt program)).support) :
-    CBCAdmissible Q (ProbOracleComp.fixCoins ((cbcInputCodec n (ℓ n) hn).adapt program) ω) := by
-  intro o
+    CBCAdmissible Q
+      (ProbOracleComp.fixCoins ((cbcInputCodec n (ℓ n) hn).adapt program) ω) := fun o => by
   refine ⟨?_, cbcQueryRun_length_le_of_isQueryBounded o
     (ProbOracleComp.isQueryBounded_fixCoins (OracleCodec.isQueryBounded_adapt _ hQ) ω)⟩
   obtain ⟨res, hres, hsub⟩ := exists_wordQueryRunDist_of_probCbcQueryRun hn o program
     (cbcQueryRun_fixCoins_mem_support o _ ω hω)
-  have horacle (w : List Bool) : (nonemptyBlockWordValid id ℓ n w = false → cbcOracleWord hn o w =
-    []) ∧
+  have horacle (w : List Bool) :
+      (nonemptyBlockWordValid id ℓ n w = false → cbcOracleWord hn o w = []) ∧
       (nonemptyBlockWordValid id ℓ n w = true → (cbcOracleWord hn o w).length = n) := by
     rw [cbcBlockValid_eq_isSome_cbcInputCodec hn, cbcOracleWord]
     cases (cbcInputCodec n (ℓ n) hn).decodeQuery ((), w) <;> simp
-  have hwordPf :=
-    hpf (cbcOracleWord hn o) (fun w => (horacle w).1) (fun w => (horacle w).2) res hres
   have hvalid (z : CBCInput n (ℓ n)) :
       nonemptyBlockWordValid id ℓ n ((cbcInputCodec n (ℓ n) hn).encodeQuery z).2 = true := by
     rw [cbcBlockValid_eq_isSome_cbcInputCodec hn]
     exact congrArg Option.isSome ((cbcInputCodec n (ℓ n) hn).decodeQuery_encodeQuery z)
   intro x hx y hy hxy hpre
-  have hneWord : ((cbcInputCodec n (ℓ n) hn).encodeQuery x).2 ≠
-      ((cbcInputCodec n (ℓ n) hn).encodeQuery y).2 := fun heq =>
-    hxy ((cbcInputCodec n (ℓ n) hn).encodeQuery_injective (Prod.ext rfl heq))
-  exact hwordPf _ (hsub x hx) (hvalid x) _ (hsub y hy) (hvalid y) hneWord
+  exact hpf (cbcOracleWord hn o) (fun w => (horacle w).1) (fun w => (horacle w).2) res hres
+    _ (hsub x hx) (hvalid x) _ (hsub y hy) (hvalid y)
+    (fun heq => hxy ((cbcInputCodec n (ℓ n) hn).encodeQuery_injective (Prod.ext rfl heq)))
     (hpre.flatMap List.ofFn)
 
 /-! ### Section 4: Certified PRF Reductions and Concrete & Asymptotic PRF Security -/
@@ -688,29 +669,33 @@ private theorem prepend_div_le_of_lpBlockValid {L : ℕ → ℕ} {n : ℕ} {msg 
   rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm n (L n), Nat.add_comm (L n * n) n]
   exact Nat.add_le_add_left (boundedBlockWordValid_spec.mp hv).2 n
 
+private theorem isQueryBounded_simulate_cbcGuard {guard : List Bool → Bool}
+    {prep : List Bool → List Bool} {n q bound : ℕ} {program : FunctionOracleComp Unit Bool}
+    (hq : program.IsQueryBounded q)
+    (hbound : ∀ msg, guard msg = true → (prep msg).length / n ≤ bound) :
+    (ProbOracleComp.simulate
+        (fun req : Unit × List Bool =>
+          if guard req.2 then cbcMacQueries n (prep req.2) else pure [])
+        program).IsQueryBounded (q * bound) := by
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => bound)
+    (fun req => ?_) (hq.mul_of_le (c := bound) fun req => by cases req <;> simp)
+  split_ifs with hv
+  · exact (isQueryBounded_cbcMacQueries n _).mono (hbound req.2 hv)
+  · exact OracleComp.IsCostBounded.pure [] bound
+
 /-- `cbcMacToPrfDistinguisher ℓ adversary` multiplies query count by at most `ℓ n`. -/
 theorem isQueryBounded_cbcMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : OracleDistinguisher)
     {n q : ℕ} {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
-    (cbcMacToPrfDistinguisher ℓ adversary n aux).IsQueryBounded (q * ℓ n) := by
-  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => ℓ n)
-    (fun req => ?_) (hq.mul_of_le (c := ℓ n) fun req => by cases req <;> simp)
-  dsimp only [cbcMacQuery]
-  split_ifs with hv
-  · exact (isQueryBounded_cbcMacQueries n req.2).mono
-      (boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hv).2)
-  · exact OracleComp.IsCostBounded.pure [] (ℓ n)
+    (cbcMacToPrfDistinguisher ℓ adversary n aux).IsQueryBounded (q * ℓ n) :=
+  isQueryBounded_simulate_cbcGuard (prep := id) hq fun _ hv =>
+    boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hv).2
 
 /-- `lengthPrependedToPrfDistinguisher L adversary` multiplies query count by at most `L n + 1`. -/
 theorem isQueryBounded_lengthPrependedToPrfDistinguisher (L : ℕ → ℕ)
     (adversary : OracleDistinguisher) {n q : ℕ} {aux : List Bool}
     (hq : (adversary n aux).IsQueryBounded q) :
-    (lengthPrependedToPrfDistinguisher L adversary n aux).IsQueryBounded (q * (L n + 1)) := by
-  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => L n + 1)
-    (fun req => ?_) (hq.mul_of_le (c := L n + 1) fun req => by cases req <;> simp)
-  dsimp only [lengthPrependedQuery]
-  split_ifs with hv
-  · exact (isQueryBounded_cbcMacQueries n _).mono (prepend_div_le_of_lpBlockValid hv)
-  · exact OracleComp.IsCostBounded.pure [] (L n + 1)
+    (lengthPrependedToPrfDistinguisher L adversary n aux).IsQueryBounded (q * (L n + 1)) :=
+  isQueryBounded_simulate_cbcGuard hq fun _ hv => prepend_div_le_of_lpBlockValid hv
 
 /-- `cbcMacToPrfDistinguisher ℓ adversary` is uniform strict oracle PPT whenever `ℓ` is unary
 polynomial-time and `adversary` is uniform strict oracle PPT. -/
@@ -749,23 +734,23 @@ private theorem cbcMacWord_prfOracle_eq {family : List Bool → List Bool → Li
       (family key query).length = key.length)
     {n : ℕ} {key : List Bool} (hkey : key.length = n) (msg : List Bool) :
     cbcMacWord (fun _ x => prfOracle family n key x) n [] msg = cbcMacFamily family key msg := by
-  have hstep : ∀ (ms : List (List Bool)) (state : List Bool),
+  suffices ∀ (ms : List (List Bool)) (state : List Bool),
       state.length = n → (∀ m ∈ ms, m.length = n) →
       ms.foldl (fun s b => (prfOracle family n key (List.zipWith xor s b)).take n) state =
-        ms.foldl (fun s b => (family key (List.zipWith xor s b)).take n) state := by
-    intro ms
-    induction ms with
-    | nil => intros; rfl
-    | cons m ms ih =>
-      intro state hstate hms
-      have hm : m.length = n := hms m List.mem_cons_self
-      have hxor : (List.zipWith xor state m).length = n := by simp [hstate, hm]
-      have hfamLen : (family key (List.zipWith xor state m)).length = n :=
-        hkey ▸ hlen key _ (hxor.trans hkey.symm)
-      simp only [List.foldl_cons, prfOracle, hxor, ↓reduceIte]
-      exact ih _ (by simp [hfamLen]) fun b hb => hms b (List.mem_cons_of_mem _ hb)
-  rw [cbcMacFamily, hkey, cbcMacWord, cbcMacWord]
-  exact hstep _ _ List.length_replicate fun _ hm => BitString.length_of_mem_listRows hm
+        ms.foldl (fun s b => (family key (List.zipWith xor s b)).take n) state by
+    rw [cbcMacFamily, hkey, cbcMacWord, cbcMacWord]
+    exact this _ _ List.length_replicate fun _ hm => BitString.length_of_mem_listRows hm
+  intro ms
+  induction ms with
+  | nil => exact fun _ _ _ => rfl
+  | cons m ms ih =>
+    intro state hstate hms
+    have hxor : (List.zipWith xor state m).length = n := by
+      simp [hstate, hms m List.mem_cons_self]
+    have hfamLen : (family key (List.zipWith xor state m)).length = n :=
+      hkey ▸ hlen key _ (hxor.trans hkey.symm)
+    simp only [List.foldl_cons, prfOracle, hxor, ↓reduceIte]
+    exact ih _ (by simp [hfamLen]) fun b hb => hms b (List.mem_cons_of_mem _ hb)
 
 /-- Against `prfRealGame id family`, `cbcMacToPrfDistinguisher ℓ adversary` has the exact output law
 of `prfRealGameOn (nonemptyBlockWordValid id ℓ) (cbcMacFamily family) adversary`. -/
@@ -853,15 +838,13 @@ theorem advantage_cbcMac_le {family : List Bool → List Bool → List Bool}
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · have hfalse : nonemptyBlockWordValid id ℓ 0 = fun _ => false := funext fun msg => by
       cases msg <;> simp [nonemptyBlockWordValid, boundedBlockWordValid, id_eq]
-    have hreal0 :
-        ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id ℓ) (cbcMacFamily family)
-          adversary 0) =
-        ProbComp.eval ((adversary 0 []).run fun _ => pure []) := by
-      simp [prfRealGameOn, prfOracleOn, hfalse, BitString.eval_sampleList]
-    have hideal0 : prfIdealGameOn (nonemptyBlockWordValid id ℓ) id adversary 0 =
-        prfIdealGameOn (fun _ _ => false) id adversary 0 := by
-      simp only [prfIdealGameOn, hfalse]
-    rw [hreal0, hideal0, eval_prfIdealGameOn_false, Game.advantage_self]
+    rw [show prfIdealGameOn (nonemptyBlockWordValid id ℓ) id adversary 0 =
+        prfIdealGameOn (fun _ _ => false) id adversary 0 by simp only [prfIdealGameOn, hfalse],
+      eval_prfIdealGameOn_false,
+      show ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id ℓ) (cbcMacFamily family)
+          adversary 0) = ProbComp.eval ((adversary 0 []).run fun _ => pure []) by
+        simp [prfRealGameOn, prfOracleOn, hfalse, BitString.eval_sampleList],
+      Game.advantage_self]
     exact zero_le
   · rw [← eval_prfRealGame_cbcMacToPrfDistinguisher hlen ℓ adversary n]
     refine (Game.advantage_triangle _ _ _).trans
@@ -870,36 +853,31 @@ theorem advantage_cbcMac_le {family : List Bool → List Bool → List Bool}
     let P := codec.adapt (adversary n [])
     let D : PMF (OracleComp (CBCOracleSpec n (ℓ n)) Bool) :=
       (ProbOracleComp.coinLaw P).map (ProbOracleComp.fixCoins P)
+    have hrunG (g : BitString n → BitString n) :
+        ProbComp.eval ((cbcMacToPrfDistinguisher ℓ adversary n []).run
+          fun req => pure (randomFunctionOracle n g req.2)) =
+        ProbComp.eval (P.run fun q => pure (cbcMacFinite g q)) := by
+      rw [cbcMacToPrfDistinguisher, ProbOracleComp.run_simulate, OracleCodec.run_adapt]
+      refine congrArg (fun h => ProbComp.eval ((adversary n []).run h)) (funext fun ⟨⟨⟩, w⟩ => ?_)
+      rw [cbcMacQuery, cbcBlockValid_eq_isSome_cbcInputCodec hn, OracleCodec.functionOracle]
+      cases hdec : codec.decodeQuery ((), w) with
+      | none => simp
+      | some q =>
+        have henc : w = encodeBlockList (cbcInputBlocks q) :=
+          (congrArg Prod.snd ((codec.decodeQuery_eq_some_iff ((), w) q).mp hdec)).symm
+        simp [codec, cbcInputCodec, run_cbcMacQueries,
+          cbcMacWord_eq_ofFn_cbcMacBlocks (take_randomFunctionOracle_ofFn g),
+          henc, encodeBlockList, BitString.toBlocks_flatMap_ofFn hn, cbcMacFinite]
     have hurfEq : ProbComp.eval (prfIdealGame id id (cbcMacToPrfDistinguisher ℓ adversary) n) =
         (PMF.uniformOfFintype (BitString n → BitString n)).bind fun g =>
           D.bind fun tree => PMF.pure ((cbcQueryRun (cbcMacFinite g) tree).1) := by
-      have hrunG (g : BitString n → BitString n) :
-          ProbComp.eval ((cbcMacToPrfDistinguisher ℓ adversary n []).run
-            fun req => pure (randomFunctionOracle n g req.2)) =
-          ProbComp.eval (P.run fun q => pure (cbcMacFinite g q)) := by
-        rw [cbcMacToPrfDistinguisher, ProbOracleComp.run_simulate, OracleCodec.run_adapt]
-        refine congrArg (fun h => ProbComp.eval ((adversary n []).run h)) (funext fun req => ?_)
-        rcases req with ⟨⟨⟩, w⟩
-        rw [cbcMacQuery, cbcBlockValid_eq_isSome_cbcInputCodec hn, OracleCodec.functionOracle]
-        cases hdec : codec.decodeQuery ((), w) with
-        | none => simp
-        | some q =>
-          have henc : w = encodeBlockList (cbcInputBlocks q) :=
-            (congrArg Prod.snd ((codec.decodeQuery_eq_some_iff ((), w) q).mp hdec)).symm
-          have hword : cbcMacWord (fun _ x => randomFunctionOracle n g x) n [] w =
-              List.ofFn (cbcMacFinite g q) := by
-            rw [cbcMacWord_eq_ofFn_cbcMacBlocks (take_randomFunctionOracle_ofFn g),
-              henc, encodeBlockList, BitString.toBlocks_flatMap_ofFn hn, cbcMacFinite]
-          simp [codec, cbcInputCodec, run_cbcMacQueries, hword]
-      simp only [prfIdealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform, hrunG]
-      rw [eval_table_run_eq_coinLaw_bind]
-      simp only [D, cbcQueryRun_fst]
+      simp only [prfIdealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform, hrunG,
+        eval_table_run_eq_coinLaw_bind, D, cbcQueryRun_fst]
     have hidealEq : ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id ℓ) id adversary n) =
         (PMF.uniformOfFintype (CBCInput n (ℓ n) → BitString n)).bind fun f =>
           D.bind fun tree => PMF.pure ((cbcQueryRun f tree).1) := by
       rw [prfIdealGameOn, id_eq, eval_prfIdealGameOn_eq_eager_of_codec codec
-        (cbcBlockValid_eq_isSome_cbcInputCodec hn) (fun _ => rfl),
-        eval_table_run_eq_coinLaw_bind]
+        (cbcBlockValid_eq_isSome_cbcInputCodec hn) (fun _ => rfl), eval_table_run_eq_coinLaw_bind]
       simp only [P, D, cbcQueryRun_fst]
     rw [hurfEq, hidealEq]
     simpa only [cbcUniformFunctionSuccess, cbcIdealSuccess, PMF.monad_bind_eq_bind,
@@ -950,24 +928,23 @@ theorem advantage_lengthPrependedCbcMac_le {family : List Bool → List Bool →
         (ProbComp.eval (prfIdealGame id id (lengthPrependedToPrfDistinguisher L adversary) n)) +
       (Q : ℝ≥0) ^ 2 * ((L n : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have hreal0 :
+  · have h0 : boundedBlockWordValid id L 0 = fun w => w.length == id 0 := funext fun w => by
+      cases w <;> simp [boundedBlockWordValid, id_eq]
+    have hreal0 :
         ProbComp.eval (prfRealGameOn (boundedBlockWordValid id L)
           (lengthPrependedCbcMacFamily family) adversary 0) =
         ProbComp.eval ((adversary 0 []).run fun _ => pure []) := by
       simp only [prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
-      refine (PMF.bind_congr_on_support _ _ _ fun key hkey => ?_).trans (PMF.bind_const _ _)
-      refine congrArg (fun h => ProbComp.eval ((adversary 0 []).run h)) (funext fun req => ?_)
-      simp [prfOracleOn, List.eq_nil_of_length_eq_zero
-        ((length_lengthPrependedCbcMacFamily hlen key req.2).trans
-          (BitString.length_of_mem_support_uniformList hkey))]
-    have h0 : boundedBlockWordValid id L 0 = fun w => w.length == id 0 := funext fun w => by
-      cases w <;> simp [boundedBlockWordValid, id_eq]
+      refine (PMF.bind_congr_on_support _ _ _ fun key hkey =>
+        congrArg (fun h => ProbComp.eval ((adversary 0 []).run h)) <| funext fun req => by
+          simp [prfOracleOn, List.eq_nil_of_length_eq_zero
+            ((length_lengthPrependedCbcMacFamily hlen key req.2).trans
+              (BitString.length_of_mem_support_uniformList hkey))]).trans (PMF.bind_const _ _)
     have hideal0 : ProbComp.eval (prfIdealGameOn (boundedBlockWordValid id L) id adversary 0) =
         ProbComp.eval ((adversary 0 []).run fun _ => pure []) := by
       rw [show prfIdealGameOn (boundedBlockWordValid id L) id adversary 0 =
             prfIdealGameOn (fun m w => w.length == id m) id adversary 0 by
-              simp only [prfIdealGameOn, h0],
-          eval_prfIdealGameOn_length_eq]
+              simp only [prfIdealGameOn, h0], eval_prfIdealGameOn_length_eq]
       simp [prfIdealGame, randomFunctionOracle, ProbComp.eval_bind, ProbComp.eval_uniform]
     rw [hreal0, hideal0, Game.advantage_self]
     exact zero_le
@@ -981,33 +958,33 @@ theorem advantage_lengthPrependedCbcMac_le {family : List Bool → List Bool →
         · simpa only [OracleComp.isCostBounded_map_iff] using ProbOracleComp.isCostBounded_query _ _
         · exact OracleComp.IsCostBounded.pure [] 1) hQ
     have hprePf : IsPrefixFreeOn (nonemptyBlockWordValid id (fun m => L m + 1) n) n
-        (precomposed n []) := by
-      intro oracle _ _ res hres x hx _ y hy _ hxy hpre
+        (precomposed n []) := fun oracle _ _ res hres x hx _ y hy _ hxy hpre => by
       have hQueries := ProbOracleComp.queriesSatisfy_simulate
         (fun req => queriesSatisfy_precomposeFunctionOracleQuery (read := id)
           (P := fun word => ∃ input, boundedBlockWordValid id L n input = true ∧
             prependLengthWord n input = word)
           (fun h => ⟨req.2, h, rfl⟩)) (adversary n [])
-      obtain ⟨a, _, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hx
-      obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hy
+      obtain ⟨_, _, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hx
+      obtain ⟨_, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hy
       exact hxy (congrArg (prependLengthWord n) (eq_of_prependLengthWord_prefix hL hb hpre))
+    have hvalid_eq (word : List Bool) (hv : boundedBlockWordValid id L n word = true) :
+        nonemptyBlockWordValid id (fun m => L m + 1) n (prependLengthWord n word) = true :=
+      (nonemptyBlockWordValid_prependLengthWord_eq (width := id) (cap := L) (n := n) hn word).trans
+        hv
     have hreal : ProbComp.eval (prfRealGameOn (boundedBlockWordValid id L)
-          (lengthPrependedCbcMacFamily family) adversary n) = _ :=
-      eval_prfRealGameOn_precomposition (family := cbcMacFamily family)
+        (lengthPrependedCbcMacFamily family) adversary n) =
+      ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id (fun m => L m + 1))
+        (cbcMacFamily family) precomposed n) :=
+      eval_prfRealGameOn_precomposition (family := cbcMacFamily family) (read := fun _ => id)
+        (n := n) hvalid_eq (fun _ _ _ _ => rfl) adversary
+    rw [hreal,
+      eval_prfIdealGameOn_injective_precomposition (encode := prependLengthWord) (outLen := id)
         (read := fun _ => id) (n := n)
-        (fun word hv => (nonemptyBlockWordValid_prependLengthWord_eq
-          (width := id) (cap := L) (n := n) hn word).trans hv)
-        (fun _ _ _ _ => rfl) adversary
-    have hideal := eval_prfIdealGameOn_injective_precomposition (encode := prependLengthWord)
-      (outLen := id) (read := fun _ => id) (n := n)
-      (fun _ _ _ hy heq => eq_of_prependLengthWord_prefix hL hy (heq ▸ List.prefix_refl _))
-      (fun word hv => (nonemptyBlockWordValid_prependLengthWord_eq
-        (width := id) (cap := L) (n := n) hn word).trans hv)
-      (fun _ _ => rfl) adversary
-    rw [hreal, hideal]
-    have hcbc := advantage_cbcMac_le hlen (fun m => L m + 1) precomposed hpreQ hprePf
-    have hsim := cbcMacToPrfDistinguisher_precompose_eq L adversary hn []
-    simpa only [prfRealGame, prfIdealGame, precomposed, hsim, Nat.cast_add, Nat.cast_one] using hcbc
+        (fun _ _ _ hy heq => eq_of_prependLengthWord_prefix hL hy (heq ▸ List.prefix_refl _))
+        hvalid_eq (fun _ _ => rfl) adversary]
+    simpa only [prfRealGame, prfIdealGame, precomposed,
+      cbcMacToPrfDistinguisher_precompose_eq L adversary hn [], Nat.cast_add, Nat.cast_one] using
+      advantage_cbcMac_le hlen (fun m => L m + 1) precomposed hpreQ hprePf
 
 /-- **Prefix-free CBC-MAC is a prefix-free pseudorandom function** ([BonehShoup2023], Section
 6.4.1, Theorem 6.3, printed pp. 226–229): for any `PseudorandomFunction family` and unary
@@ -1118,6 +1095,28 @@ theorem eval_prfIdealGameOn_restrictLengthDistinguisher
     (guard := fun m word => word.length == inLen m) (n := n)
     (fun word h => hsub word (beq_iff_eq.mp h)) adversary
 
+private theorem prfOver_of_restrictLength {valid : ℕ → List Bool → Bool}
+    {blocks : ℕ → ℕ} {tagFamily : List Bool → List Bool → List Bool}
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => tagFamily p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, (tagFamily key query).length = key.length)
+    (hsub : ∀ᶠ n in Filter.atTop, ∀ w : List Bool, w.length = blocks n * n → valid n w = true)
+    (hsec : ∀ adversary, IsOraclePPT encBool adversary →
+      Negligible fun n => Game.advantage
+        (ProbComp.eval (prfRealGameOn valid tagFamily
+          (restrictLengthDistinguisher (fun m => blocks m * m) adversary) n))
+        (ProbComp.eval (prfIdealGameOn valid id
+          (restrictLengthDistinguisher (fun m => blocks m * m) adversary) n))) :
+    PseudorandomFunctionOver (fun n => blocks n * n) id tagFamily where
+  polyTime := hpoly
+  length_eq key query _ := hlen key query
+  secure adversary hadversary := by
+    refine negligible_of_eventually_le (hsec adversary hadversary) ?_
+    filter_upwards [hsub] with n hsubn
+    rw [eval_prfRealGameOn_restrictLengthDistinguisher (fun m => blocks m * m)
+          (fun key _ _ => hlen key _) hsubn adversary,
+        eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => blocks m * m) hsubn adversary]
+
 /-- **Fixed-block-count CBC-MAC is a pseudorandom function** ([BonehShoup2023], Section 6.4.1,
 Theorem 6.3, printed pp. 226–229, specialized to fixed positive block count `ℓ n`): for any
 `PseudorandomFunction family` and unary polynomial-time `ℓ` with `∀ n, 0 < ℓ n`, `cbcMacFamily
@@ -1125,21 +1124,15 @@ family` satisfies `PseudorandomFunctionOver (fun n => ℓ n * n) id`. -/
 theorem PseudorandomFunction.prfOver_cbcMac {family : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunction family) {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) (hpos : ∀ n, 0 < ℓ n) :
-    PseudorandomFunctionOver (fun n => ℓ n * n) id (cbcMacFamily family) where
-  polyTime := computableInPolyTime_cbcMacFamily hF.polyTime
-  length_eq key query _ := length_cbcMacFamily hF.length_eq key query
-  secure adversary hadversary := by
-    have hsec := (hF.prefixFreePRF_cbcMac hℓ).secure
-      (restrictLengthDistinguisher (fun n => ℓ n * n) adversary)
-      ⟨isOraclePPT_restrictLengthDistinguisher (by realize_ppt) hadversary,
-        fun n => isPrefixFreeOn_restrictLengthDistinguisher _ adversary n⟩
-    refine negligible_of_eventually_le hsec ?_
-    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-    have hsub := nonemptyBlockWordValid_of_length_eq (width := id)
-      (Nat.lt_of_lt_of_le Nat.zero_lt_one hn) (hpos n)
-    rw [← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
-      (fun key _ _ => length_cbcMacFamily hF.length_eq key _) hsub adversary,
-      ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub adversary]
+    PseudorandomFunctionOver (fun n => ℓ n * n) id (cbcMacFamily family) :=
+  prfOver_of_restrictLength (computableInPolyTime_cbcMacFamily hF.polyTime)
+    (length_cbcMacFamily hF.length_eq)
+    ((Filter.eventually_ge_atTop 1).mono fun n hn =>
+      nonemptyBlockWordValid_of_length_eq (width := id)
+        (Nat.lt_of_lt_of_le Nat.zero_lt_one hn) (hpos n))
+    fun adversary hadv => (hF.prefixFreePRF_cbcMac hℓ).secure _
+      ⟨isOraclePPT_restrictLengthDistinguisher (by realize_ppt) hadv,
+       fun n => isPrefixFreeOn_restrictLengthDistinguisher _ adversary n⟩
 
 /-- **Fixed-block-count length-prepended CBC-MAC is a pseudorandom function**: for any
 `PseudorandomFunction family` and unary polynomial-time block-count schedule `k : ℕ → ℕ` (including
@@ -1148,21 +1141,13 @@ theorem PseudorandomFunction.prfOver_cbcMac {family : List Bool → List Bool �
 theorem PseudorandomFunction.prfOver_lengthPrependedCbcMac
     {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family)
     {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary encUnary) :
-    PseudorandomFunctionOver (fun n => k n * n) id (lengthPrependedCbcMacFamily family) where
-  polyTime := computableInPolyTime_lengthPrependedCbcMacFamily hF.polyTime
-  length_eq key query _ := length_lengthPrependedCbcMacFamily hF.length_eq key query
-  secure adversary hadversary := by
-    have hsec := (hF.prfOn_lengthPrependedCbcMac hk).secure
-      (restrictLengthDistinguisher (fun n => k n * n) adversary)
-      (isOraclePPT_restrictLengthDistinguisher (by realize_ppt) hadversary)
-    refine hsec.congr fun n => ?_
-    dsimp only
-    have hsub (w : List Bool) (hw : w.length = k n * n) :
-      boundedBlockWordValid id k n w = true := by
-      simp [boundedBlockWordValid, id_eq, hw, Nat.mul_mod_left]
-    rw [eval_prfRealGameOn_restrictLengthDistinguisher (fun m => k m * m)
-      (fun key _ _ => length_lengthPrependedCbcMacFamily hF.length_eq key _) hsub adversary,
-      eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => k m * m) hsub adversary]
+    PseudorandomFunctionOver (fun n => k n * n) id (lengthPrependedCbcMacFamily family) :=
+  prfOver_of_restrictLength (computableInPolyTime_lengthPrependedCbcMacFamily hF.polyTime)
+    (length_lengthPrependedCbcMacFamily hF.length_eq)
+    (Filter.Eventually.of_forall fun n w hw => by
+      simp [boundedBlockWordValid, id_eq, hw, Nat.mul_mod_left])
+    fun adversary hadv => (hF.prfOn_lengthPrependedCbcMac hk).secure _
+      (isOraclePPT_restrictLengthDistinguisher (by realize_ppt) hadv)
 
 /-! ### Section 5: Adaptive Chosen-Message MAC Security (`SUFCMA` and `EUFCMA`) -/
 
@@ -1222,18 +1207,15 @@ theorem eval_macSufCmaGameOn_eq_macEufCmaGameOn (valid : ℕ → List Bool → B
       ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n) := by
   simp only [macSufCmaGameOn, macEufCmaGameOn, ProbComp.eval_bind, ProbComp.eval_pure]
   refine PMF.bind_congr_on_support _ _ _ fun sk _ => ?_
-  let rep : List (List Bool) → List (List Bool × List Bool) :=
-    List.map fun m => (m, tagFamily sk m)
   have hsim := ProbOracleComp.runWith_map_state
     (oracle := fun req s => (macSigningOracleOn valid tagFamily n sk req s).eval)
     (oracle' := fun req s => (macSigningPairOracleOn valid tagFamily n sk req s).eval)
-    (represent := rep)
+    (represent := List.map fun m => (m, tagFamily sk m))
     (step := fun req queried => by
-      unfold macSigningOracleOn macSigningPairOracleOn macChannelSigningOracleOn
-      by_cases hv : valid n req.2 = true <;>
-        simp [hv, rep, ProbComp.eval_pure])
+      cases hv : valid n req.2 <;>
+        simp [macSigningOracleOn, macSigningPairOracleOn, macChannelSigningOracleOn, hv])
     (adversary n []) []
-  simp only [rep, List.map_nil] at hsim
+  simp only [List.map_nil] at hsim
   rw [ProbOracleComp.eval_run_interpret_eq_runWith,
     ProbOracleComp.eval_run_interpret_eq_runWith, ← hsim, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), queried⟩ _ => ?_
@@ -1384,43 +1366,43 @@ private theorem length_cbcMacWord_le (family : List Bool → List Bool → List 
     this _ _ (by simp)
   intro bs
   induction bs with
-  | nil => intro s hs; exact hs
-  | cons b bs ih => intro s _; exact ih _ (List.length_take_le _ _)
+  | nil => exact fun _ hs => hs
+  | cons _ _ ih => exact fun _ _ => ih _ (List.length_take_le _ _)
 
 private theorem cbcMacFamily_zero_append_tag {family : List Bool → List Bool → List Bool}
     {n : ℕ} (hn : 0 < n) {sk : List Bool} (hsk : sk.length = n)
     (hge : n ≤ (family sk (List.replicate n false)).length) :
     let tag := cbcMacFamily family sk (List.replicate n false)
     cbcMacFamily family sk (List.replicate n false ++ tag) = tag := by
-  intro tag
-  have htag1 : tag = (family sk (List.replicate n false)).take n :=
-    cbcMacFamily_replicate_false family hn hsk
-  have htagLen : tag.length = n := by rw [htag1, List.length_take, Nat.min_eq_left hge]
-  have htagWord : cbcMacWord family n sk (List.replicate n false) = tag := by
-    simp only [tag, cbcMacFamily, hsk]
-  rw [cbcMacFamily, hsk, cbcMacWord_append_block family hn sk (by simp) htagLen, htagWord,
+  have htag1 := cbcMacFamily_replicate_false family hn hsk
+  have htagLen : (cbcMacFamily family sk (List.replicate n false)).length = n := by
+    rw [htag1, List.length_take, Nat.min_eq_left hge]
+  dsimp only
+  rw [cbcMacFamily, hsk, cbcMacWord_append_block family hn sk (by simp) htagLen,
+    show cbcMacWord family n sk (List.replicate n false) =
+      cbcMacFamily family sk (List.replicate n false) by simp only [cbcMacFamily, hsk],
     BitString.zipWith_xor_self, htagLen, ← htag1]
 
-private theorem eval_macSufCmaGameOn_cbcExtensionForger
-    (family : List Bool → List Bool → List Bool) {n : ℕ} (hn : 0 < n) :
+private theorem eval_macSufCmaGameOn_oneQueryForger
+    (family : List Bool → List Bool → List Bool) {n : ℕ} (qMsg : List Bool)
+    (hval : nonemptyBlockWordValid id (fun _ => 2) n qMsg = true)
+    (mkMsg : List Bool → List Bool) (adversary : Forger)
+    (hadv : adversary n [] = (fun tag => (mkMsg tag, tag)) <$>
+      (List.take n <$> ProbOracleComp.query ((), qMsg))) :
     ProbComp.eval
         (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
-          cbcExtensionForger n) =
+          adversary n) =
       (BitString.uniformList n).bind fun sk =>
-        let tag := (cbcMacFamily family sk (List.replicate n false)).take n
-        let msg := List.replicate n false ++ tag
+        let tag := (cbcMacFamily family sk qMsg).take n
+        let msg := mkMsg tag
         PMF.pure
           (nonemptyBlockWordValid id (fun _ => 2) n msg &&
-            !(msg == List.replicate n false) &&
-            (cbcMacFamily family sk msg == tag)) := by
+            !(msg == qMsg) && (cbcMacFamily family sk msg == tag)) := by
   rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
-  have hval1 : nonemptyBlockWordValid id (fun _ => 2) n (List.replicate n false) = true :=
-    nonemptyBlockWordValid_spec.mpr ⟨by simp [hn], by simp, by simp; omega⟩
-  simp only [macEufCmaGameOn, cbcExtensionForger, Functor.map_map, OracleComp.interpret_map,
-    StateT.run_map, ProbOracleComp.interpret_query, BitString.eval_sampleList, pmf_norm]
-  dsimp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn]
-  simp only [hval1, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, List.contains_cons,
-    List.contains_nil, Bool.or_false]
+  simp only [macEufCmaGameOn, hadv, Functor.map_map, OracleComp.interpret_map, StateT.run_map,
+    ProbOracleComp.interpret_query, BitString.eval_sampleList, pmf_norm]
+  simp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn, hval, ↓reduceIte,
+    pmf_norm, List.contains_cons, List.contains_nil, Bool.or_false]
 
 private theorem cbcExtensionForger_wins_of_le {family : List Bool → List Bool → List Bool}
     {n : ℕ} (hn : 0 < n) {sk : List Bool} (hsk : sk.length = n)
@@ -1430,14 +1412,11 @@ private theorem cbcExtensionForger_wins_of_le {family : List Bool → List Bool 
     (nonemptyBlockWordValid id (fun _ => 2) n msg &&
       !(msg == List.replicate n false) &&
       (cbcMacFamily family sk msg == tag)) = true := by
-  have htag1 := cbcMacFamily_replicate_false family hn hsk
   have htagLen : (cbcMacFamily family sk (List.replicate n false)).length = n := by
-    rw [htag1, List.length_take, Nat.min_eq_left hge]
-  have hlen2 : (List.replicate n false ++
-      cbcMacFamily family sk (List.replicate n false)).length = 2 * n := by
-    rw [List.length_append, List.length_replicate, htagLen, Nat.two_mul]
+    rw [cbcMacFamily_replicate_false family hn hsk, List.length_take, Nat.min_eq_left hge]
   have hval2 := nonemptyBlockWordValid_of_length_eq (width := id) (ℓ := fun _ => 2) hn (by decide)
-    _ hlen2
+    (List.replicate n false ++ cbcMacFamily family sk (List.replicate n false))
+    (by simp [htagLen, Nat.two_mul])
   have hne : cbcMacFamily family sk (List.replicate n false) ≠ [] :=
     List.ne_nil_of_length_pos (htagLen.symm ▸ hn)
   dsimp only
@@ -1456,7 +1435,9 @@ theorem eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger
       (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
         cbcExtensionForger n) =
     PMF.pure true := by
-  rw [eval_macSufCmaGameOn_cbcExtensionForger family hn]
+  have hval1 : nonemptyBlockWordValid id (fun _ => 2) n (List.replicate n false) = true :=
+    nonemptyBlockWordValid_spec.mpr ⟨by simp [hn], by simp, by simp [hn]⟩
+  rw [eval_macSufCmaGameOn_oneQueryForger family _ hval1 _ cbcExtensionForger rfl]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun sk hsk => ?_).trans
     (PMF.bind_const _ _)
   have hskLen := BitString.length_of_mem_support_uniformList hsk
@@ -1472,28 +1453,6 @@ private theorem isOraclePPT_cbcShortTagForger :
     IsOraclePPT (encProd encBits encBits) cbcShortTagForger := by
   realize_ppt [cbcShortTagForger]
 
-private theorem eval_macSufCmaGameOn_cbcShortTagForger
-    (family : List Bool → List Bool → List Bool) {n : ℕ} (hn : 0 < n) :
-    ProbComp.eval
-        (macSufCmaGameOn (nonemptyBlockWordValid id (fun _ => 2)) (cbcMacFamily family)
-          cbcShortTagForger n) =
-      (BitString.uniformList n).bind fun sk =>
-        let tag := (cbcMacFamily family sk (List.replicate (2 * n) false)).take n
-        let msg := List.replicate n false ++ (List.replicate (n - 1) false ++ [true])
-        PMF.pure
-          (nonemptyBlockWordValid id (fun _ => 2) n msg &&
-            !(msg == List.replicate (2 * n) false) &&
-            (cbcMacFamily family sk msg == tag)) := by
-  rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
-  have hval1 : nonemptyBlockWordValid id (fun _ => 2) n (List.replicate (2 * n) false) = true :=
-    nonemptyBlockWordValid_of_length_eq (width := id) (ℓ := fun _ => 2) hn (by decide) _
-      List.length_replicate
-  simp only [macEufCmaGameOn, cbcShortTagForger, Functor.map_map, OracleComp.interpret_map,
-    StateT.run_map, ProbOracleComp.interpret_query, BitString.eval_sampleList, pmf_norm]
-  dsimp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn]
-  simp only [hval1, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, List.contains_cons,
-    List.contains_nil, Bool.or_false]
-
 private theorem cbcShortTagForger_wins_of_lt {family : List Bool → List Bool → List Bool}
     {n : ℕ} (hn : 0 < n) {sk : List Bool} (hsk : sk.length = n)
     (hlt : (family sk (List.replicate n false)).length < n) :
@@ -1505,7 +1464,7 @@ private theorem cbcShortTagForger_wins_of_lt {family : List Bool → List Bool �
   set b0 : List Bool := List.replicate n false
   set b1 : List Bool := List.replicate (n - 1) false ++ [true]
   have hb1Len : b1.length = n := by
-    simp only [b1, List.length_append, List.length_replicate, List.length_singleton]
+    simp [b1]
     omega
   have hval := nonemptyBlockWordValid_of_length_eq (width := id) (ℓ := fun _ => 2) hn (by decide)
     (b0 ++ b1) (by simp [b0, hb1Len, Nat.two_mul])
@@ -1513,16 +1472,17 @@ private theorem cbcShortTagForger_wins_of_lt {family : List Bool → List Bool �
     simpa [b0, b1, List.getLast?_replicate, (by omega : 2 * n ≠ 0)] using
       congrArg List.getLast? heq
   have ht1Len : (cbcMacWord family n sk b0).length < n := by
-    have h1 : cbcMacWord family n sk b0 = (family sk b0).take n := by
-      simpa only [cbcMacFamily, hsk] using cbcMacFamily_replicate_false family hn hsk
-    rw [h1, List.length_take]
-    omega
+    have h1 := cbcMacFamily_replicate_false family hn hsk
+    rw [cbcMacFamily, hsk] at h1
+    rw [show b0 = List.replicate n false from rfl, h1, List.length_take]
+    exact (Nat.min_le_right _ _).trans_lt hlt
   have hzip : List.zipWith xor (cbcMacWord family n sk b0) b1 =
       List.zipWith xor (cbcMacWord family n sk b0) b0 :=
     List.ext_getElem (by simp [b0, hb1Len]) fun i hi _ => by
+      rw [List.length_zipWith, hb1Len] at hi
       have hi' : i < (List.replicate (n - 1) false).length := by
-        simp only [List.length_zipWith, hb1Len, List.length_replicate] at hi ⊢
-        omega
+        rw [List.length_replicate]
+        exact (lt_min_iff.mp hi).1.trans_le (Nat.le_sub_one_of_lt ht1Len)
       simp [b0, b1, List.getElem_append_left hi']
   have htagEq : cbcMacFamily family sk (b0 ++ b1) =
       cbcMacFamily family sk (List.replicate (2 * n) false) := by
@@ -1531,8 +1491,7 @@ private theorem cbcShortTagForger_wins_of_lt {family : List Bool → List Bool �
       cbcMacWord_append_block family hn sk (by simp) (by simp), hzip]
   have htake : (cbcMacFamily family sk (List.replicate (2 * n) false)).take n =
       cbcMacFamily family sk (List.replicate (2 * n) false) :=
-    List.take_of_length_le (hsk ▸ length_cbcMacWord_le family n sk _)
-  dsimp only
+    List.take_of_length_le (hsk ▸ length_cbcMacWord_le family sk.length sk _)
   simp [hval, hne, htagEq, htake]
 
 /-- CBC-MAC length-extension step for #5801 after [BonehShoup2023], Section 6.4.3 (printed
@@ -1546,25 +1505,30 @@ theorem not_macSufCmaOn_cbcMacFamily (family : List Bool → List Bool → List 
     ((hsec cbcExtensionForger isOraclePPT_cbcExtensionForger).add_fun
       (hsec cbcShortTagForger isOraclePPT_cbcShortTagForger)) ?_)
   filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+  have hval1 : nonemptyBlockWordValid id (fun _ => 2) n (List.replicate n false) = true :=
+    nonemptyBlockWordValid_spec.mpr ⟨by simp [Nat.lt_of_lt_of_le Nat.zero_lt_one hn], by simp,
+      by simp [Nat.le_mul_of_pos_left n (by decide : 0 < 2)]⟩
+  have hval2 : nonemptyBlockWordValid id (fun _ => 2) n (List.replicate (2 * n) false) = true :=
+    nonemptyBlockWordValid_of_length_eq (width := id) (ℓ := fun _ => 2) hn (by decide) _
+      List.length_replicate
   rw [Game.advantage_pure_false, Game.advantage_pure_false, ← ENNReal.coe_le_coe,
     ENNReal.coe_one, ENNReal.coe_add, Game.succProbability, Game.succProbability,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    eval_macSufCmaGameOn_cbcExtensionForger family hn,
-    eval_macSufCmaGameOn_cbcShortTagForger family hn]
+    eval_macSufCmaGameOn_oneQueryForger family _ hval1 _ cbcExtensionForger rfl,
+    eval_macSufCmaGameOn_oneQueryForger family _ hval2 _ cbcShortTagForger rfl]
   simp only [PMF.bind_apply, PMF.pure_apply]
   rw [← tsum_add]
   calc (1 : ℝ≥0∞) = ∑' sk, (BitString.uniformList n) sk := (BitString.uniformList n).tsum_coe.symm
-    _ ≤ ∑' sk, ((BitString.uniformList n) sk * _ + (BitString.uniformList n) sk * _) := by
-      refine tsum_le_tsum (fun sk => ?_)
-      by_cases hsupp : sk ∈ (BitString.uniformList n).support
-      · have hskLen := BitString.length_of_mem_support_uniformList hsupp
-        rw [← mul_add]
-        refine le_mul_of_one_le_right zero_le ?_
-        by_cases hge : n ≤ (family sk (List.replicate n false)).length
-        · simp [cbcExtensionForger_wins_of_le hn hskLen hge]
-        · simp [cbcShortTagForger_wins_of_lt hn hskLen (Nat.lt_of_not_le hge)]
-      · simp only [PMF.mem_support_iff, not_not] at hsupp
-        simp [hsupp]
+    _ ≤ ∑' sk, ((BitString.uniformList n) sk * _ + (BitString.uniformList n) sk * _) :=
+      tsum_le_tsum fun sk => by
+        by_cases hsupp : sk ∈ (BitString.uniformList n).support
+        · have hskLen := BitString.length_of_mem_support_uniformList hsupp
+          rw [← mul_add]
+          refine le_mul_of_one_le_right zero_le ?_
+          by_cases hge : n ≤ (family sk (List.replicate n false)).length
+          · simp [cbcExtensionForger_wins_of_le hn hskLen hge]
+          · simp [cbcShortTagForger_wins_of_lt hn hskLen (Nat.lt_of_not_le hge)]
+        · simp [(PMF.apply_eq_zero_iff _ _).mpr hsupp]
 
 /-- CBC-MAC length-extension step for #5801 after [BonehShoup2023], Section 6.4.3 (printed p. 231).
 For every `family`, unmodified `cbcMacFamily family` fails
@@ -1608,10 +1572,9 @@ private theorem eval_sufCmaGame_detBlockMAC (blocks : ℕ → ℕ)
       (detBlockMAC blocks hblocks tagFamily hpoly).signingPairOracle n sk =
         macSigningPairOracleOn (fun m q => q.length == blocks m * m) tagFamily n sk := by
     funext ⟨⟨⟩, msg⟩ issued
-    unfold MACScheme.signingPairOracle MACScheme.signingPairOracleOn macSigningPairOracleOn
-      macChannelSigningOracleOn detBlockMAC
-    dsimp only [StateT.run]
-    by_cases hm : (msg.length == blocks n * n) = true <;> simp [hm]
+    cases hm : msg.length == blocks n * n <;>
+      simp [MACScheme.signingPairOracle, MACScheme.signingPairOracleOn, macSigningPairOracleOn,
+        macChannelSigningOracleOn, detBlockMAC, hm]
   simp only [horacle]
   simp only [detBlockMAC]
 

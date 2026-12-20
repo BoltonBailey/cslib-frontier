@@ -314,22 +314,6 @@ theorem nizkMatchCoin (d : F.Desc) {m : ℕ} (y : F.Carrier d) (c : BitString m 
       (coin.exponent % F.order d).bits = F.encScalar d z :=
   ⟨_, rfl, F.schnorrNIZKSimCommit_encode d y _, rfl, by simp [encScalar, ZMod.val_natCast]⟩
 
-/-- Lift a pointwise scalar output-law equality to an exact `discreteLogGame` = `oneWayGame`
-equality at deterministic group descriptions. -/
-theorem discreteLogGame_eq_oneWayGame_of_map_eval (description : ℕ → F.Desc)
-    (adv : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ)
-    (ext : F.Carrier (description n) → PMF (ZMod (F.order (description n))))
-    (hmap : ∀ u, (ProbComp.eval (adv n (description n, F.encode (description n) u))).map
-      (fun g => (ofBits g : ZMod (F.order (description n)))) = ext u) :
-    F.discreteLogGame (fun n => PMF.pure (description n)) adv n =
-      oneWayGame (schnorrKeyGen (F.generator (description n)))
-        (fun α u => α • F.generator (description n) = u) ext := by
-  rw [oneWayGame_schnorrKeyGen_eq]
-  simp only [discreteLogGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-  refine congrArg _ (funext fun α => ?_)
-  rw [← hmap (α • F.generator (description n)), PMF.map_comp, ← PMF.bind_pure_comp]
-  rfl
-
 section TwoPassBridge
 
 variable {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
@@ -454,7 +438,7 @@ theorem discreteLogGame_schnorrNIZKExtractorCore (checkWitness : Bool) (width : 
       F.schnorrNIZKTwoPassCore machine c e keyC keyD true checkWitness width := by
     cases checkWitness <;> rfl
   rw [hcore]
-  refine discreteLogGame_eq_oneWayGame_of_map_eval description _ n _ fun u => ?_
+  refine discreteLogGame_eq_oneWayGame_of_map_eval rfl fun u => ?_
   let d := description n
   let B := savedCoinBudget c e keyC keyD n
   let dflt := Classical.arbitrary (BitString (width n))

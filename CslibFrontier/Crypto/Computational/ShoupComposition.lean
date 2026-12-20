@@ -20,11 +20,11 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Logic.Function.Iterate
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -202,6 +202,7 @@ private theorem shoupLastOcc_oddPart {iStar j : ℕ} (hi : 1 ≤ iStar)
     ((Nat.pow_le_pow_right (by decide) hj).trans (Nat.pow_log_le_self 2 (by omega))) hpow
   exact ⟨hpow, by split_ifs <;> omega, by split_ifs <;> omega⟩
 
+@[local grind =]
 private theorem padicValNat_two_shoupLastOcc {iStar j : ℕ} (hi : 1 ≤ iStar)
     (hj : j ≤ Nat.log 2 iStar) : padicValNat 2 (shoupLastOcc iStar j) = j := by
   have := two_prime_fact
@@ -210,6 +211,7 @@ private theorem padicValNat_two_shoupLastOcc {iStar j : ℕ} (hi : 1 ≤ iStar)
   rw [Nat.padicValNat_def, Nat.multiplicity_mul hpow.ne' (by omega),
     Nat.multiplicity_prime_pow, multiplicity_eq_zero_of_not_dvd (by omega), add_zero]
 
+@[local grind =]
 private theorem shoupIsLastOcc_shoupLastOcc {iStar j : ℕ} (hi : 1 ≤ iStar)
     (hj : j ≤ Nat.log 2 iStar) : shoupIsLastOcc iStar (shoupLastOcc iStar j) = true := by
   obtain ⟨hpow, hodd_pos, _⟩ := shoupLastOcc_oddPart hi hj
@@ -224,6 +226,7 @@ private theorem shoupIsLastOcc_shoupLastOcc {iStar j : ℕ} (hi : 1 ≤ iStar)
     _ = shoupLastOcc iStar j + 2 ^ (j + 1) := by
         simp only [shoupLastOcc, mul_add, pow_succ]
 
+@[local grind =]
 private theorem shoupLastOcc_padicValNat_eq {iStar k : ℕ} (hk : shoupIsLastOcc iStar k = true) :
     shoupLastOcc iStar (padicValNat 2 k) = k := by
   have hk' := (decide_eq_true_eq.mp hk)
@@ -238,20 +241,17 @@ private theorem shoupLastOcc_gt_between {iStar lo hi i : ℕ}
     hi < shoupLastOcc iStar (padicValNat 2 i) := by
   have hhi_info := decide_eq_true_eq.mp hhi_last
   have lastOcc_ge_hi : ∀ m, 1 ≤ m → lo < m → m < hi →
-      let q := shoupLastOcc iStar (padicValNat 2 m)
-      hi ≤ q ∧ padicValNat 2 q = padicValNat 2 m := by
+      hi ≤ shoupLastOcc iStar (padicValNat 2 m) ∧
+      padicValNat 2 (shoupLastOcc iStar (padicValNat 2 m)) = padicValNat 2 m := by
     intro m hm1 hmlo hmhi
     have hlog : padicValNat 2 m ≤ Nat.log 2 iStar :=
       Nat.padicValNat_def ▸
         (multiplicity_le_nat_log m).trans (Nat.log_mono_right (hmhi.le.trans hhi_info.2.1))
-    have hql := shoupIsLastOcc_shoupLastOcc (by omega) hlog
-    refine ⟨not_lt.mp fun hlt => ?_, padicValNat_two_shoupLastOcc (by omega) hlog⟩
-    have hge : m ≤ shoupLastOcc iStar (padicValNat 2 m) :=
-      shoupLastOcc_ge hm1 (hmhi.le.trans hhi_info.2.1)
-    exact Bool.noConfusion (hql.symm.trans (hbetween _ (lt_of_lt_of_le hmlo hge) hlt))
+    have hge := shoupLastOcc_ge hm1 (hmhi.le.trans hhi_info.2.1)
+    exact ⟨not_lt.mp fun hlt => by grind, by grind⟩
   obtain ⟨hp_ge, hp_val⟩ := lastOcc_ge_hi i h1 hlo hhi
   refine lt_of_le_of_ne hp_ge fun hpeq => ?_
-  have hv_iB : padicValNat 2 i = padicValNat 2 hi := by rw [← hp_val, ← hpeq]
+  have hv_iB : padicValNat 2 i = padicValNat 2 hi := by grind
   obtain ⟨C₀, hC₀1, hC₀2, hC₀v⟩ := shoup_fact1 h1 hhi hv_iB
   let S := (Finset.Ioo i hi).filter fun c => padicValNat 2 i < padicValNat 2 c
   obtain ⟨C, hCm, hCmax⟩ := S.exists_max_image (padicValNat 2)
@@ -260,10 +260,7 @@ private theorem shoupLastOcc_gt_between {iStar lo hi i : ℕ}
   have ⟨hiC, Chi⟩ := Finset.mem_Ioo.mp hClt
   set D := shoupLastOcc iStar (padicValNat 2 C)
   obtain ⟨hD_ge, hD_val⟩ := lastOcc_ge_hi C (by omega) (hlo.trans hiC) Chi
-  have hBD : hi < D := lt_of_le_of_ne hD_ge fun h => by
-    change padicValNat 2 D = _ at hD_val
-    rw [← h, ← hv_iB] at hD_val
-    omega
+  have hBD : hi < D := lt_of_le_of_ne hD_ge fun h => by grind
   obtain ⟨E, hCE, hED, hEv⟩ := shoup_fact1 (by omega) (Chi.trans hBD) hD_val.symm
   have hBE : hi < E := not_le.mp fun hle => by
     rcases eq_or_lt_of_le hle with rfl | hlt
@@ -526,13 +523,13 @@ theorem exists_shoupCascade_step_collision {b s t L : ℕ}
       set k := t - (d + 1)
       obtain ⟨hnext, hchunks⟩ := ih (Nat.le_of_succ_le hd)
       rw [show t - d = k + 1 by omega] at hnext hchunks
-      have hinp : shoupStepInput b s masks x₀ (k + 1) (shoupState b s step masks x₀ k) =
-          shoupStepInput b s masks x₁ (k + 1) (shoupState b s step masks x₁ k) :=
-        not_ne_iff.mp fun hne_in => hno (k + 1) (by omega) (by omega) hne_in hnext
-      obtain ⟨hxor, hchunk⟩ := List.append_inj hinp (by simp only [BitString.length_listXor])
-      refine ⟨(BitString.listXor_pair_left_inj (length_shoupState b s step hstep masks x₀ k)
-        (length_shoupState b s step hstep masks x₁ k) _).mp hxor, fun i hi1 hi2 => ?_⟩
-      exact (eq_or_lt_of_le (Nat.succ_le_of_lt hi1)).elim (· ▸ hchunk) (hchunks i · hi2)
+      obtain ⟨hxor, hchunk⟩ := List.append_inj
+        (not_ne_iff.mp fun hne_in => hno (k + 1) (by omega) (by omega) hne_in hnext)
+        (by simp only [BitString.length_listXor])
+      exact ⟨(BitString.listXor_pair_left_inj (length_shoupState b s step hstep masks x₀ k)
+          (length_shoupState b s step hstep masks x₁ k) _).mp hxor,
+        fun i hi1 hi2 => (eq_or_lt_of_le (Nat.succ_le_of_lt hi1)).elim (· ▸ hchunk)
+          (hchunks i · hi2)⟩
   obtain ⟨h0, hchunks⟩ := hback t le_rfl
   rw [Nat.sub_self] at h0 hchunks
   have listRow_zero_take (x : List Bool) (hx : x.length = L) :
@@ -542,16 +539,15 @@ theorem exists_shoupCascade_step_collision {b s t L : ℕ}
   have htake : x₀.take b = x₁.take b :=
     (listRow_zero_take x₀ hx₀).symm.trans (h0.trans (listRow_zero_take x₁ hx₁))
   have hdrop : x₀.drop b = x₁.drop b := List.ext_getElem (by simp [hx₀, hx₁]) fun j hj₀ hj₁ => by
-    have hj_len : (x₀.drop b).length = L - b := by simp [hx₀]
-    have hj_lt : j < t * s := by omega
-    have hq_lt : j / s < t := Nat.div_lt_of_lt_mul (by rwa [mul_comm])
     have hr_lt : j % s < s := Nat.mod_lt j hs_pos
-    have hidx := congrArg (fun l => l.getD (j % s) false)
-      (hchunks (j / s + 1) (Nat.succ_pos _) hq_lt)
-    simp only [shoupChunk, Nat.add_sub_cancel, BitString.getD_listRow hr_lt,
+    have hq_lt : j / s < t := Nat.div_lt_of_lt_mul (by
+      have : j < L - b := by simpa [hx₀] using hj₀
+      rw [mul_comm]
+      omega)
+    simpa only [shoupChunk, Nat.add_sub_cancel, BitString.getD_listRow hr_lt,
       Nat.div_add_mod' j s, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hj₀, List.getElem?_eq_getElem hj₁, Option.getD_some] at hidx
-    exact hidx
+      List.getElem?_eq_getElem hj₀, List.getElem?_eq_getElem hj₁, Option.getD_some] using
+      congrArg (fun l => l.getD (j % s) false) (hchunks (j / s + 1) (Nat.succ_pos _) hq_lt)
   exact hne (by rw [← List.take_append_drop b x₀, htake, hdrop, List.take_append_drop])
 
 /-! ### Shoup XOR-mask reconstruction (`[Shoup2000]`; `[HHRVW2020]` Lemma 5.7, p. 30) -/
@@ -614,14 +610,14 @@ theorem length_shoupPackMasks (b s t iStar : ℕ) (step : List Bool → List Boo
     rw [Function.iterate_succ_apply]
     apply ih
     dsimp only [shoupPackStep]
-    split <;> dsimp only
-    · exact BitString.length_replaceRow (BitString.length_listXor _ _) _
-    · exact h
+    split <;> simp [BitString.length_replaceRow, shoupMasksLen, h]
 
 private theorem padicValNat_two_lt_maskCount {a t : ℕ} (h : a ≤ t) :
     padicValNat 2 a < shoupMaskCount t :=
   Nat.lt_succ_of_le <|
     Nat.padicValNat_def ▸ (multiplicity_le_nat_log a).trans (Nat.log_mono_right h)
+
+local grind_pattern padicValNat_two_lt_maskCount => padicValNat 2 a, shoupMaskCount t
 
 private def ShoupSeg (iStar lo p bound : ℕ) : Prop :=
   bound ≤ lo ∧ lo < p ∧ p ≤ iStar ∧
@@ -640,15 +636,11 @@ private theorem shoupAdvance_replaceRow_congr {b s t iStar own lo p : ℕ}
         lo (p - 1) initH =
       shoupAdvance b s step masks x lo (p - 1) initH := by
   refine shoupAdvance_congr step _ masks x (by omega) initH fun i hi1 hi2 => ?_
-  have hj_lt : padicValNat 2 i < shoupMaskCount t :=
-    padicValNat_two_lt_maskCount ((hi2.trans ((Nat.sub_le _ _).trans hp_le)).trans hit)
+  have hj_lt : padicValNat 2 i < shoupMaskCount t := by grind
   rw [BitString.listRow_replaceRow hlen masks hj_lt]
   have hgt : p < shoupLastOcc iStar (padicValNat 2 i) :=
     shoupLastOcc_gt_between hp_last hbtw (by omega) hi1 (by omega)
-  have hne : padicValNat 2 i ≠ padicValNat 2 own := fun hjeq => by
-    have hown_eq := shoupLastOcc_padicValNat_eq hown_last
-    rw [hjeq, hown_eq] at hgt
-    omega
+  have hne : padicValNat 2 i ≠ padicValNat 2 own := by grind
   simp only [hne, ↓reduceIte]
 
 private def shoupPackInv (b s t iStar : ℕ) (step : List Bool → List Bool) (x T0 : List Bool)
@@ -676,17 +668,12 @@ private theorem shoupPackStep_preserves_inv {b s t iStar : ℕ} (step : List Boo
   simp only [hm, ↓reduceIte] at hbranch hsegs
   obtain ⟨h_lt_own, h_own_le, h_own_last, h_no_btw, hs_eq⟩ := hbranch
   set k := st.rem - 1 with hk_eq
-  have hk_sub : k = iStar - (m + 1) := by omega
   dsimp only [shoupPackStep]
   by_cases htrig : (decide (k = 0) || shoupIsLastOcc iStar k) = true
-  · simp only [← hk_eq, htrig, ↓reduceIte]
-    have htrig' : k = 0 ∨ shoupIsLastOcc iStar k = true := by
-      simpa only [Bool.or_eq_true, decide_eq_true_eq] using htrig
+  · simp only [← hk_eq, htrig, ↓reduceIte, hs_eq]
     have hown_log : padicValNat 2 st.activeOwner ≤ Nat.log 2 iStar :=
       Nat.lt_succ_iff.mp (padicValNat_two_lt_maskCount h_own_le)
-    have hown_lt : padicValNat 2 st.activeOwner < shoupMaskCount t :=
-      padicValNat_two_lt_maskCount (h_own_le.trans hit)
-    rw [hs_eq]
+    have hown_lt : padicValNat 2 st.activeOwner < shoupMaskCount t := by grind
     set newMask := BitString.listXor b
       [shoupAdvance b s step st.masks x k (st.activeOwner - 1) (shoupSegStart b s step x T0 k),
        BitString.listRow b (padicValNat 2 st.activeOwner) T0]
@@ -696,48 +683,37 @@ private theorem shoupPackStep_preserves_inv {b s t iStar : ℕ} (step : List Boo
     have hrow_ne {j : ℕ} (hne : j ≠ padicValNat 2 st.activeOwner) (hj : j < shoupMaskCount t) :
         BitString.listRow b j newMasks = BitString.listRow b j st.masks := by
       simp only [newMasks, BitString.listRow_replaceRow hmlen st.masks hj, hne, ↓reduceIte]
-    refine ⟨hk_sub, fun j hj1 hj2 => by rw [hrow_ne (by omega) hj2, hhi_j j hj1 hj2], ?_, ?_⟩
-    · by_cases hm1 : m + 1 < iStar
-      · simp only [hm1, ↓reduceIte]
-        exact ⟨le_rfl, by omega, htrig'.resolve_left (by omega), fun _ _ _ => by omega, trivial⟩
-      · simp only [hm1, ↓reduceIte]
-        omega
-    · intro lo p hseg
-      have hb_eq : (if m + 1 < iStar then k else 0) = k := by split_ifs <;> omega
-      rw [hb_eq] at hseg
-      rcases hseg with ⟨h_k_lo, h_lo_p, h_p_le, h_lo_cond, h_p_last, h_btw⟩
-      rcases eq_or_lt_of_le h_k_lo with rfl | hlo_gt
-      · have hp_eq : p = st.activeOwner := by
-          by_contra hne
-          rcases lt_or_gt_of_ne hne with hlt | hgt
-          · exact Bool.noConfusion (h_p_last.symm.trans (h_no_btw p (by omega) hlt))
-          · exact Bool.noConfusion (h_own_last.symm.trans (h_btw _ (by omega) hgt))
-        subst hp_eq
-        simp only [newMasks, BitString.listRow_replaceRow hmlen st.masks hown_lt, ↓reduceIte]
-        rw [shoupAdvance_replaceRow_congr step st.masks newMask x _ hmlen hit h_own_le
-          h_lo_p le_rfl h_own_last h_own_last h_btw]
-      · have hown_lo : st.activeOwner ≤ lo := not_lt.mp fun hlt =>
-          h_lo_cond.elim (by omega) fun hl =>
-            Bool.noConfusion (hl.symm.trans (h_no_btw lo (by omega) hlt))
-        have hp_ne : padicValNat 2 p ≠ padicValNat 2 st.activeOwner := fun heq => by
-          have h1 := shoupLastOcc_padicValNat_eq h_p_last
-          rw [heq, shoupLastOcc_padicValNat_eq h_own_last] at h1
-          omega
-        rw [hrow_ne hp_ne (padicValNat_two_lt_maskCount (h_p_le.trans hit)),
-          hsegs lo p ⟨hown_lo, h_lo_p, h_p_le, h_lo_cond, h_p_last, h_btw⟩,
-          shoupAdvance_replaceRow_congr step st.masks newMask x _ hmlen hit h_p_le h_lo_p
-            (hown_lo.trans h_lo_p.le) h_own_last h_p_last h_btw]
+    refine ⟨?_, fun j hj1 hj2 => by rw [hrow_ne (by omega) hj2, hhi_j j hj1 hj2],
+      by split_ifs <;> grind, fun lo p hseg => ?_⟩
+    · dsimp only
+      omega
+    rw [show (if m + 1 < iStar then k else 0) = k by split_ifs <;> omega] at hseg
+    rcases hseg with ⟨h_k_lo, h_lo_p, h_p_le, h_lo_cond, h_p_last, h_btw⟩
+    rcases eq_or_lt_of_le h_k_lo with rfl | hlo_gt
+    · obtain rfl : p = st.activeOwner := by
+        by_contra hne
+        rcases lt_or_gt_of_ne hne with hlt | hgt <;> grind
+      simp only [newMasks, BitString.listRow_replaceRow hmlen st.masks hown_lt, ↓reduceIte]
+      rw [shoupAdvance_replaceRow_congr step st.masks newMask x _ hmlen hit h_own_le
+        h_lo_p le_rfl h_own_last h_own_last h_btw]
+    · have hown_lo : st.activeOwner ≤ lo := by
+        by_contra hlt
+        rcases h_lo_cond with rfl | hl <;> grind
+      have hp_ne : padicValNat 2 p ≠ padicValNat 2 st.activeOwner := fun heq => by
+        have := shoupLastOcc_padicValNat_eq h_p_last
+        grind
+      rw [hrow_ne hp_ne (padicValNat_two_lt_maskCount (h_p_le.trans hit)),
+        hsegs lo p ⟨hown_lo, h_lo_p, h_p_le, h_lo_cond, h_p_last, h_btw⟩,
+        shoupAdvance_replaceRow_congr step st.masks newMask x _ hmlen hit h_p_le h_lo_p
+          (hown_lo.trans h_lo_p.le) h_own_last h_p_last h_btw]
   · simp only [← hk_eq, Bool.eq_false_iff.mpr htrig, Bool.false_eq_true, ↓reduceIte]
-    have hk_ne0 : k ≠ 0 := fun h0 => htrig (by simp [h0])
-    have hk_f : shoupIsLastOcc iStar k = false :=
-      Bool.eq_false_iff.mpr fun hs => htrig (by simp [hs])
-    have hm1 : m + 1 < iStar := by omega
-    refine ⟨hk_sub, hhi_j, ?_,
+    have hm1 : m + 1 < iStar := by grind
+    refine ⟨?_, hhi_j, ?_,
       fun lo p hseg => hsegs lo p (by simpa only [hm1, ↓reduceIte] using hseg)⟩
-    simp only [hm1, ↓reduceIte]
-    exact ⟨by omega, h_own_le, h_own_last, fun i' hi1 hi2 =>
-      (eq_or_lt_of_le hi1).elim (· ▸ hk_f) (fun hg => h_no_btw i' (by omega) hi2),
-      hs_eq⟩
+    · dsimp only
+      omega
+    · simp only [hm1, ↓reduceIte]
+      grind
 
 private theorem shoupPack_prevBreak {iStar k : ℕ} (hk : 0 < k) :
     ∃ lo < k, (lo = 0 ∨ shoupIsLastOcc iStar lo = true) ∧
@@ -812,18 +788,18 @@ private theorem shoupPackMasks_spec (b s t iStar : ℕ) (step : List Bool → Li
   let T0 := BitString.listRow (shoupMasksLen b t) 0 T
   have hinv : ∀ m ≤ iStar, shoupPackInv b s t iStar step x T0 m
       ((shoupPackStep b s t iStar step x T0)^[m]
-        ⟨iStar, iStar, BitString.listRow b (padicValNat 2 iStar) T0, T0⟩) := by
-    intro m
+        ⟨iStar, iStar, BitString.listRow b (padicValNat 2 iStar) T0, T0⟩) := fun m => by
     induction m with
     | zero =>
       intro _
-      dsimp only [Function.iterate_zero, id_eq]
-      have hpos : 0 < iStar := hi_pos
+      have h0 : 0 < iStar := hi_pos
       refine ⟨by simp, fun _ _ _ => rfl, ?_, fun _ _ hseg => ?_⟩
-      · simp only [hpos, ↓reduceIte]
-        exact ⟨le_rfl, le_rfl, shoupIsLastOcc_self hi_pos, fun _ _ _ => by omega, trivial⟩
-      · simp only [hpos, ↓reduceIte] at hseg
-        rcases hseg with ⟨_, _, _, _⟩
+      · simp only [Function.iterate_zero, id_eq, h0, ↓reduceIte, le_refl,
+          shoupIsLastOcc_self hi_pos, true_and, and_true]
+        intro _ h1 h2
+        omega
+      · simp only [Function.iterate_zero, id_eq, h0, ↓reduceIte] at hseg
+        rcases hseg with ⟨h1, h2, h3, _⟩
         omega
     | succ m ih =>
       intro hm
@@ -831,29 +807,29 @@ private theorem shoupPackMasks_spec (b s t iStar : ℕ) (step : List Bool → Li
       exact shoupPackStep_preserves_inv step hit x T0 hm (ih (Nat.le_of_succ_le hm))
   obtain ⟨_, hhi, _, hsegs⟩ := hinv iStar le_rfl
   simp only [lt_irrefl, ↓reduceIte] at hsegs
-  set masks := shoupPackMasks b s t iStar step x T
+  let masks := shoupPackMasks b s t iStar step x T
+  have hmasks : ((shoupPackStep b s t iStar step x T0)^[iStar]
+      ⟨iStar, iStar, BitString.listRow b (padicValNat 2 iStar) T0, T0⟩).masks = masks := rfl
+  rw [hmasks] at hhi hsegs
   have hT0 (j : ℕ) (hj : j < shoupMaskCount t) :
       BitString.listRow b j T0 = BitString.listRow b j T :=
     List.ext_getElem (by simp) fun col hc _ => by
       rw [BitString.length_listRow] at hc
-      have hget := BitString.getD_listRow_zero (shoupMasksLen b t) T (j * b + col)
-        ((Nat.add_lt_add_left hc _).trans_le ((Nat.succ_mul j b).symm ▸ Nat.mul_le_mul_right b hj))
-      rw [BitString.getElem_listRow hc, BitString.getElem_listRow hc, hget]
+      rw [BitString.getElem_listRow hc, BitString.getElem_listRow hc,
+        BitString.getD_listRow_zero (shoupMasksLen b t) T (j * b + col)
+          ((Nat.add_lt_add_left hc _).trans_le
+            ((Nat.succ_mul j b).symm ▸ Nat.mul_le_mul_right b hj))]
   refine ⟨fun j h1 h2 => (hhi j h1 h2).trans (hT0 j h2), fun j hj => ?_⟩
   set p := shoupLastOcc iStar j
   have hp_last : shoupIsLastOcc iStar p = true := shoupIsLastOcc_shoupLastOcc hi_pos hj
   have hp_info := decide_eq_true_eq.mp hp_last
-  have hv_p : padicValNat 2 p = j := padicValNat_two_shoupLastOcc hi_pos hj
   obtain ⟨lo, hlo_lt, hlo_c, hbtw⟩ := shoupPack_prevBreak (iStar := iStar) hp_info.1
   obtain ⟨lo', hlo'_le, hlo'_c, hbtw', hst'⟩ := shoupState_eq_shoupAdvance step masks x T0 hsegs
     (p - 1) (by omega)
-  have hlo_eq : lo' = lo := shoupPack_breakUniq hlo_lt hlo'_le (by omega) hlo_c hlo'_c hbtw hbtw'
-  rw [hlo_eq] at hst'
-  have hrow : BitString.listRow b j masks = BitString.listXor b
-      [shoupAdvance b s step masks x lo (p - 1) (shoupSegStart b s step x T0 lo),
-       BitString.listRow b j T] := by
-    have h := hsegs lo p ⟨Nat.zero_le _, hlo_lt, hp_info.2.1, hlo_c, hp_last, hbtw⟩
-    rwa [hv_p, hT0 j (Nat.lt_succ_of_le (hj.trans (Nat.log_mono_right hit)))] at h
+  rw [shoupPack_breakUniq hlo_lt hlo'_le (by omega) hlo_c hlo'_c hbtw hbtw'] at hst'
+  have hrow := hsegs lo p ⟨Nat.zero_le _, hlo_lt, hp_info.2.1, hlo_c, hp_last, hbtw⟩
+  rw [padicValNat_two_shoupLastOcc hi_pos hj,
+    hT0 j (Nat.lt_succ_of_le (hj.trans (Nat.log_mono_right hit)))] at hrow
   have hlen_st : (shoupAdvance b s step masks x lo (p - 1)
       (shoupSegStart b s step x T0 lo)).length = b :=
     hst' ▸ length_shoupState b s step hstep masks x (p - 1)
@@ -909,29 +885,24 @@ private theorem shoupUnpack_shoupPack {b s t iStar : ℕ}
     shoupUnpackMasks b s t iStar step x (shoupPackMasks b s t iStar step x T) = T := by
   obtain ⟨hhi_m, hlo_m⟩ := shoupPackMasks_spec b s t iStar step hstep hi_pos hit x T
   set masks := shoupPackMasks b s t iStar step x T
-  have hrow_eq (j : ℕ) (hj : j < shoupMaskCount t) :
-      BitString.listRow b j (shoupUnpackMasks b s t iStar step x masks) =
-        BitString.listRow b j T := by
-    have hrow := BitString.listRow_flatMap_append (width := b)
-      (fun k => if decide (k ≤ Nat.log 2 iStar) then
-        BitString.listXor b
-          [shoupState b s step masks x (shoupLastOcc iStar k - 1), BitString.listRow b k masks]
-      else BitString.listRow b k masks)
-      (List.range (shoupMaskCount t)) (fun k _ => by split_ifs <;> simp) [] j (by simpa using hj)
-    simp only [List.append_nil, List.getElem_range] at hrow
-    change BitString.listRow b j (shoupUnpackMasks b s t iStar step x masks) = _ at hrow
-    rw [hrow]
-    split_ifs with hle
-    · rw [hlo_m j (of_decide_eq_true hle), BitString.listXor_pair_comm b (BitString.listXor b _),
-        BitString.listXor_pair_self_left_of_length _ (BitString.length_listRow _ _ _)]
-    · exact hhi_m j (Nat.lt_of_not_ge (fun h => hle (decide_eq_true h))) hj
   rw [← BitString.flatten_listRows_of_length (length_shoupUnpackMasks b s t iStar step x masks),
     ← BitString.flatten_listRows_of_length hT]
-  congr 1
-  refine List.ext_getElem (by simp) fun j hj _ => ?_
+  refine congrArg List.flatten <| List.ext_getElem (by simp) fun j hj _ => ?_
   have hj' : j < shoupMaskCount t := by simpa using hj
   simp only [BitString.listRows_eq_ofFn, List.getElem_ofFn, ← BitString.listRow_eq_ofFn]
-  exact hrow_eq j hj'
+  have hrow := BitString.listRow_flatMap_append (width := b)
+    (fun k => if decide (k ≤ Nat.log 2 iStar) then
+      BitString.listXor b
+        [shoupState b s step masks x (shoupLastOcc iStar k - 1), BitString.listRow b k masks]
+    else BitString.listRow b k masks)
+    (List.range (shoupMaskCount t)) (fun k _ => by split_ifs <;> simp) [] j (by simpa using hj')
+  simp only [List.append_nil, List.getElem_range] at hrow
+  change BitString.listRow b j (shoupUnpackMasks b s t iStar step x masks) = _ at hrow
+  rw [hrow]
+  split_ifs with hle
+  · rw [hlo_m j (of_decide_eq_true hle), BitString.listXor_pair_comm b (BitString.listXor b _),
+      BitString.listXor_pair_self_left_of_length _ (BitString.length_listRow _ _ _)]
+  · exact hhi_m j (Nat.lt_of_not_ge (fun h => hle (decide_eq_true h))) hj'
 
 /-- Shoup's mask-reconstruction map preserves `BitString.uniformList (shoupMasksLen b t)`
 whenever `1 ≤ iStar ≤ t`. -/
@@ -1147,6 +1118,51 @@ theorem length_of_mem_support_shoupComposeFindWith {baseKeyLen outLen s t : ℕ}
   supp_cases hw₁ [shoupComposeFindWith]
   exact length_shoupStepInput _ _ _ _ _ _
 
+private theorem shoupFind_packMasks_and_post
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {baseKeyLen outLen s t : γ → ℕ}
+    {stepOfKey : γ → List Bool → List Bool → List Bool}
+    {savedState k : γ → List Bool}
+    (hbase : ComputableInPolyTime baseKeyLen encIn encUnary)
+    (hout : ComputableInPolyTime outLen encIn encUnary)
+    (hs : ComputableInPolyTime s encIn encUnary)
+    (ht : ComputableInPolyTime t encIn encUnary)
+    (hstep_key : ComputableInPolyTime
+      (fun q : γ × List Bool × List Bool => stepOfKey q.1 q.2.1 q.2.2)
+      (encProd encIn (encProd encBits encBits)) encBits)
+    (h_len : ∀ a key w, key.length = baseKeyLen a → w.length = outLen a + s a →
+      (stepOfKey a key w).length = outLen a)
+    (hsaved : ComputableInPolyTime savedState encIn encBits)
+    (hk : ComputableInPolyTime k encIn encBits) :
+    ComputableInPolyTime
+      (fun a : γ =>
+        let st := shoupStateDecoder.decode (savedState a)
+        shoupPackMasks (outLen a) (s a) (t a) st.iStar
+          (stepOfKey a (BitString.listRow (baseKeyLen a) 0 (k a))) st.x₀ st.T)
+      encIn encBits ∧
+    ComputableInPolyTime
+      (fun r : γ × List Bool =>
+        let st := shoupStateDecoder.decode (savedState r.1)
+        let key := BitString.listRow (baseKeyLen r.1) 0 (k r.1)
+        let step := stepOfKey r.1 key
+        shoupState (outLen r.1) (s r.1) step
+          (shoupPackMasks (outLen r.1) (s r.1) (t r.1) st.iStar step st.x₀ st.T)
+          r.2 (st.iStar - 1))
+      (encProd encIn encBits) encBits := by
+  have _ : ComputableInPolyTime (fun a : γ => shoupStateDecoder.decode (savedState a))
+      encIn encShoupState := shoupStateDecoder.computableInPolyTime.comp hsaved
+  have hmasks : ComputableInPolyTime
+      (fun a : γ =>
+        let st := shoupStateDecoder.decode (savedState a)
+        shoupPackMasks (outLen a) (s a) (t a) st.iStar
+          (stepOfKey a (BitString.listRow (baseKeyLen a) 0 (k a))) st.x₀ st.T) encIn encBits :=
+    computableInPolyTime_shoupPackMasks hout hs ht (by fun_prop) (by realize_ppt)
+      (fun a w hw => h_len a _ w (BitString.length_listRow _ _ _) hw) (by fun_prop) (by fun_prop)
+  exact ⟨hmasks,
+    computableInPolyTime_shoupState (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)
+      (fun r w hw => h_len r.1 _ w (BitString.length_listRow _ _ _) hw)
+      (hmasks.comp (.fst encIn encBits)) (by fun_prop)⟩
+
 theorem isPPTOn_shoupComposeFindWith
     {γ : Type} {encIn : γ ↪ List Bool}
     {baseKeyLen outLen s t n : γ → ℕ}
@@ -1172,24 +1188,7 @@ theorem isPPTOn_shoupComposeFindWith
         (n a) (savedState a) (k a) := by
   have _ : ComputableInPolyTime (fun a : γ => shoupStateDecoder.decode (savedState a))
       encIn encShoupState := shoupStateDecoder.computableInPolyTime.comp hsaved
-  have hmasks : ComputableInPolyTime
-      (fun a : γ =>
-        let st := shoupStateDecoder.decode (savedState a)
-        shoupPackMasks (outLen a) (s a) (t a) st.iStar
-          (stepOfKey a (BitString.listRow (baseKeyLen a) 0 (k a))) st.x₀ st.T) encIn encBits :=
-    computableInPolyTime_shoupPackMasks hout hs ht (by fun_prop) (by realize_ppt)
-      (fun a w hw => h_len a _ w (BitString.length_listRow _ _ _) hw) (by fun_prop) (by fun_prop)
-  have hqprev : ComputableInPolyTime
-      (fun r : γ × List Bool =>
-        let st := shoupStateDecoder.decode (savedState r.1)
-        let key := BitString.listRow (baseKeyLen r.1) 0 (k r.1)
-        let step := stepOfKey r.1 key
-        shoupState (outLen r.1) (s r.1) step
-          (shoupPackMasks (outLen r.1) (s r.1) (t r.1) st.iStar step st.x₀ st.T)
-          r.2 (st.iStar - 1)) (encProd encIn encBits) encBits :=
-    computableInPolyTime_shoupState (by fun_prop) (by fun_prop) (by fun_prop)
-      (by realize_ppt) (fun r w hw => h_len r.1 _ w (BitString.length_listRow _ _ _) hw)
-      (hmasks.comp (.fst encIn encBits)) (by fun_prop)
+  obtain ⟨hmasks, hqprev⟩ := shoupFind_packMasks_and_post hbase hout hs ht hstep_key h_len hsaved hk
   dsimp only [shoupComposeFindWith] at hmasks hqprev ⊢
   realize_ppt
 
@@ -1279,12 +1278,8 @@ theorem exists_withinControlProfile_shoupComposeChoose
   have h2 := hwrap n (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B)
     (fun q : ℕ × (ℕ × List Bool) => adversary.choose q.1) h1
   refine (hsp n _ _ h2).congr fun m => ?_
-  simp only [shoupComposeChoose, samp, post, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun rawSlot _ => ?_
-  rw [PMF.bind_comm (ProbComp.eval (adversary.choose m))
-    (ProbComp.eval (BitString.sampleList (shoupMasksLen (outLen m) (t m))))]
-  rfl
+  simp only [shoupComposeChoose, samp, post, pmf_norm]
+  pmf_swap
 
 /-- Finite-control bound for `shoupComposeFindWith`: fixed reduction overheads
 `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` independent of `adversary` and `n` lift any
@@ -1311,57 +1306,46 @@ theorem exists_withinControlProfile_shoupComposeFindWith
             shoupComposeFindWith (baseKeyLen m) (outLen m) (s m) (t m) (h m) adversary
               m savedState key) := by
   let encIn : ℕ × List Bool × List Bool ↪ List Bool := encProd encUnary (encProd encBits encBits)
-  let mkMasks : ℕ × List Bool × List Bool → List Bool := fun p =>
-    let st := shoupStateDecoder.decode p.2.1
-    shoupPackMasks (outLen p.1) (s p.1) (t p.1) st.iStar
-      (h p.1 (BitString.listRow (baseKeyLen p.1) 0 p.2.2)) st.x₀ st.T
   have hst : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => shoupStateDecoder.decode p.2.1)
       encIn encShoupState :=
     shoupStateDecoder.computableInPolyTime.comp (by fun_prop)
-  have hmasks : ComputableInPolyTime mkMasks encIn encBits :=
-    computableInPolyTime_shoupPackMasks (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by realize_ppt) (fun p w hw => h_len p.1 _ w (BitString.length_listRow _ _ _) hw)
-      (by fun_prop) (by fun_prop)
-  let prep : ℕ × List Bool × List Bool → ℕ × List Bool × List Bool := fun p =>
+  obtain ⟨hmasks, hqprev⟩ := shoupFind_packMasks_and_post
+    (encIn := encIn) (baseKeyLen := fun p => baseKeyLen p.1) (outLen := fun p => outLen p.1)
+    (s := fun p => s p.1) (t := fun p => t p.1) (stepOfKey := fun p => h p.1)
+    (savedState := fun p => p.2.1) (k := fun p => p.2.2)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)
+    (fun p => h_len p.1) (by fun_prop) (by fun_prop)
+  let mkMasks : ℕ × List Bool × List Bool → List Bool := fun p =>
     let st := shoupStateDecoder.decode p.2.1
-    (p.1, st.advState, BitString.listRow (baseKeyLen p.1) 0 p.2.2 ++ mkMasks p)
-  have hprep : ComputableInPolyTime prep encIn encIn := by
-    have _ := hmasks; have _ := hst; realize_ppt [prep]
-  have hmasks_post := hmasks.comp (ComputableInPolyTime.fst encIn encBits)
-  have hst_post : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool => shoupStateDecoder.decode q.1.2.1)
-      (encProd encIn encBits) encShoupState :=
-    shoupStateDecoder.computableInPolyTime.comp (by fun_prop)
-  have hqprev : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-        let p := q.1; let st := shoupStateDecoder.decode p.2.1
-        shoupState (outLen p.1) (s p.1) (h p.1 (BitString.listRow (baseKeyLen p.1) 0 p.2.2))
-          (mkMasks p) q.2 (st.iStar - 1))
-      (encProd encIn encBits) encBits :=
-    have _ := hst_post
-    computableInPolyTime_shoupState (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)
-      (fun q w hw => h_len q.1.1 _ w (BitString.length_listRow _ _ _) hw)
-      hmasks_post (by fun_prop)
+    shoupPackMasks (outLen p.1) (s p.1) (t p.1) st.iStar
+      (h p.1 (BitString.listRow (baseKeyLen p.1) 0 p.2.2)) st.x₀ st.T
+  let prep : ℕ × List Bool × List Bool → ℕ × List Bool × List Bool := fun p =>
+    (p.1, (shoupStateDecoder.decode p.2.1).advState,
+      BitString.listRow (baseKeyLen p.1) 0 p.2.2 ++ mkMasks p)
   let post : (ℕ × List Bool × List Bool) × List Bool → List Bool := fun q =>
-    let p := q.1; let st := shoupStateDecoder.decode p.2.1; let masks := mkMasks p
-    shoupStepInput (outLen p.1) (s p.1) masks q.2 st.iStar
-      (shoupState (outLen p.1) (s p.1) (h p.1 (BitString.listRow (baseKeyLen p.1) 0 p.2.2))
-        masks q.2 (st.iStar - 1))
+    let p := q.1
+    let st := shoupStateDecoder.decode p.2.1
+    let key := BitString.listRow (baseKeyLen p.1) 0 p.2.2
+    shoupStepInput (outLen p.1) (s p.1) (mkMasks p) q.2 st.iStar
+      (shoupState (outLen p.1) (s p.1) (h p.1 key) (mkMasks p) q.2 (st.iStar - 1))
+  have hprep : ComputableInPolyTime prep encIn encIn := by
+    have _ : ComputableInPolyTime mkMasks encIn encBits := hmasks
+    have _ := hst
+    realize_ppt [prep]
   have hpost : ComputableInPolyTime post (encProd encIn encBits) encBits :=
-    computableInPolyTime_shoupStepInput
-      (b := fun q => outLen q.1.1) (s := fun q => s q.1.1) (x := fun q => q.2)
-      (i := fun q => (shoupStateDecoder.decode q.1.2.1).iStar)
-      (by fun_prop) (by fun_prop) hmasks_post (by fun_prop) (by have _ := hst_post; fun_prop)
-      hqprev
+    computableInPolyTime_shoupStepInput (by fun_prop) (by fun_prop)
+      (hmasks.comp (.fst encIn encBits)) (by fun_prop)
+      (by
+        have _ := hst.comp (.fst encIn encBits)
+        fun_prop) hqprev
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hprepCT⟩ := ControlTime.exists_withinControlProfile_prepare
     (output := encBits) hprep
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hwrapCT⟩ := ControlTime.exists_withinControlProfile_wrap
     (ComputableInPolyTime.id' (encIn := encIn)) hpost
   refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B adversary hfind => ?_⟩
-  have h1 := hprepCT n B (fun p => adversary.find p.1 p.2.1 p.2.2) hfind
-  exact (hwrapCT n (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B) _ h1).congr
-    fun ⟨m, st, k⟩ => by
+  exact (hwrapCT n (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B) _
+    (hprepCT n B (fun p => adversary.find p.1 p.2.1 p.2.2) hfind)).congr fun ⟨m, st, k⟩ => by
       simp [shoupComposeFindWith, mkMasks, prep, post, pmf_norm]
 
 private noncomputable def shoupTargetDist (baseKeyLen outLen t : ℕ → ℕ)
@@ -1417,39 +1401,28 @@ private theorem shoupSlotTrial_eq_map {baseKeyLen outLen s t : ℕ → ℕ}
   simp only [PMF.map, Function.comp_def]
   conv_rhs =>
     rw [show shoupComposeKeyLen baseKeyLen outLen t n =
-        baseKeyLen n + shoupMasksLen (outLen n) (t n) from rfl]
-    rw [(PMF.bind_congr_on_support _ _ _ fun K _ => by conv_rhs => rw [List.take_append_drop]).trans
-      (BitString.uniformList_bind_split (baseKeyLen n) (shoupMasksLen (outLen n) (t n))
-        fun k masks => (ProbComp.eval (adversary.find n choice.2 (k ++ masks))).bind fun x₁ =>
-          PMF.pure (shoupSlotWin baseKeyLen outLen s t h n rawSlot (choice, k ++ masks, x₁)))]
+        baseKeyLen n + shoupMasksLen (outLen n) (t n) from rfl,
+      (PMF.bind_congr_on_support _ _ _ fun K _ => by conv_rhs => rw [List.take_append_drop]).trans
+        (BitString.uniformList_bind_split (baseKeyLen n) (shoupMasksLen (outLen n) (t n))
+          fun k masks => (ProbComp.eval (adversary.find n choice.2 (k ++ masks))).bind fun x₁ =>
+            PMF.pure (shoupSlotWin baseKeyLen outLen s t h n rawSlot (choice, k ++ masks, x₁)))]
   refine PMF.bind_congr_on_support _ _ _ fun k hk_supp => ?_
   have hk_len : k.length = baseKeyLen n := BitString.length_of_mem_support_uniformList hk_supp
   have hrow_k : BitString.listRow (baseKeyLen n) 0 k = k := by
     rw [BitString.listRow_zero, BitString.ofFn_ofList hk_len]
-  have hpack := uniformList_map_shoupPackMasks (outLen n) (s n) (t n) iStar (h n k)
-    (fun w hw => h_len k w hk_len hw) (Nat.succ_pos _) hraw choice.1
-  calc _ = ((BitString.uniformList (shoupMasksLen (outLen n) (t n))).map
-          (shoupPackMasks (outLen n) (s n) (t n) iStar (h n k) choice.1)).bind fun masks =>
-          (ProbComp.eval (adversary.find n choice.2 (k ++ masks))).bind fun x₁ =>
-            PMF.pure (isCollision (h n) (fun m w => w.length == outLen m + s m) n k
-              (shoupStepInput (outLen n) (s n) masks choice.1 iStar
-                (shoupState (outLen n) (s n) (h n k) masks choice.1 (iStar - 1)))
-              (shoupStepInput (outLen n) (s n) masks x₁ iStar
-                (shoupState (outLen n) (s n) (h n k) masks x₁ (iStar - 1)))) := by
-        rw [PMF.bind_map]
-        refine PMF.bind_congr_on_support _ _ _ fun T _ => by
-          dsimp only [Function.comp_apply]
-          simp only [hrow_k]
-          rw [← shoupStepInput_shoupPackMasks (h n k) (fun w hw => h_len k w hk_len hw)
-            (Nat.succ_pos _) hraw choice.1 T]
-      _ = _ := by
-        rw [hpack]
-        refine PMF.bind_congr_on_support _ _ _ fun masks _ => ?_
-        have hkm : BitString.listRow (baseKeyLen n) 0 (k ++ masks) = k := by
-          rw [BitString.listRow_zero, BitString.ofFn_ofList_eq_take,
-            List.take_append_of_le_length (by simp [hk_len]), List.take_left' hk_len]
-        simp only [shoupSlotWin, hraw, ↓reduceIte, List.drop_left' hk_len, hkm]
-        rfl
+  conv_rhs =>
+    rw [← uniformList_map_shoupPackMasks (outLen n) (s n) (t n) iStar (h n k)
+        (fun w hw => h_len k w hk_len hw) (Nat.succ_pos _) hraw choice.1, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun T _ => ?_
+  have hkm : BitString.listRow (baseKeyLen n) 0
+      (k ++ shoupPackMasks (outLen n) (s n) (t n) iStar (h n k) choice.1 T) = k := by
+    rw [BitString.listRow_zero, BitString.ofFn_ofList_eq_take,
+      List.take_append_of_le_length (by simp [hk_len]), List.take_left' hk_len]
+  simp only [Function.comp_apply, hrow_k, shoupSlotWin, hraw, ↓reduceIte,
+    List.drop_left' hk_len, hkm,
+    ← shoupStepInput_shoupPackMasks (h n k) (fun w hw => h_len k w hk_len hw)
+      (Nat.succ_pos _) hraw choice.1 T]
+  rfl
 
 /-- **Concrete `[Shoup2000]` / `[HHRVW2020]` Lemma 5.7 reduction**: the target-collision
 advantage of `adversary` against `shoupComposeEval` on `L n`-bit inputs (`outLen n ≤ L n ≤
@@ -1517,13 +1490,11 @@ theorem succProbability_targetCollisionGame_shoupCompose_le
     simp only [Finset.mem_range.mp hr, ↓reduceDIte]
     by_cases hraw : r < t n
     · rw [shoupSlotTrial_eq_map adversary hraw h_len]
-    · have hWi : (μ.map (shoupSlotWin baseKeyLen outLen s t h n r)) true = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr fun hm => by
-          supp_cases hm [shoupSlotWin, hraw]
-      exact hWi.symm ▸ zero_le
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hm => by supp_cases hm [shoupSlotWin, hraw]]
+      exact zero_le
   have : Nonempty (Fin D) := ⟨⟨0, dyadicSize_pos (t n)⟩⟩
-  have hpos : (D : ℝ≥0) ≠ 0 := by exact_mod_cast (dyadicSize_pos (t n)).ne'
-  rw [hcomp_eq, hred_eq, Game.succProbability_uniform, Fintype.card_fin, mul_div_cancel₀ _ hpos]
+  rw [hcomp_eq, hred_eq, Game.succProbability_uniform, Fintype.card_fin,
+    mul_div_cancel₀ _ (by exact_mod_cast (dyadicSize_pos (t n)).ne')]
   ennreal_to_nnreal [Game.succProbability] using hsum
 
 /-- **Asymptotic `[Shoup2000]` / `[HHRVW2020]` Lemma 5.7**: if `h` is target collision
