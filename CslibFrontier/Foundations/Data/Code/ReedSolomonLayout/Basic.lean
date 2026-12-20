@@ -134,6 +134,27 @@ theorem card_erasures (E : Finset (Fin n)) :
   unfold zeros
   omega
 
+/-- Padding does not change the count of errors outside the known erasures. -/
+theorem card_disagreementsOutside_pad [Zero F] [DecidableEq F] (E : Finset (Fin n))
+    (w : Fin n → F) {c : Fin N → F} (hz : ∀ i, i.val < p.zeros → c i = 0) :
+    (disagreementsOutside (p.erasures E) (p.pad w) c).card =
+      (disagreementsOutside E w (p.project c)).card := by
+  have hr : p.restore (p.project c) = c ∘ Fin.castLEEmb p.length_le := p.restore_project hz
+  rw [p.pad_eq_extend]
+  simp only [erasures, ← Finset.map_map, disagreementsOutside_puncture]
+  simp only [extend_emb, ← Function.comp_def (f := c) (g := Fin.castLEEmb p.length_le),
+    ← hr, restore, disagreementsOutside_extend, Finset.card_map]
+
+/-- Charging the punctures as erasures in the padded word is equivalent to using
+only the transmitted parity budget. The received word may contain errors at erasures. -/
+theorem budget_pad_iff [Zero F] [DecidableEq F] (E : Finset (Fin n)) (w : Fin n → F)
+    {c : Fin N → F} (hz : ∀ i, i.val < p.zeros → c i = 0) :
+    2 * (disagreementsOutside (p.erasures E) (p.pad w) c).card + (p.erasures E).card ≤ p.parity ↔
+      2 * (disagreementsOutside E w (p.project c)).card + E.card ≤ n - k := by
+  rw [p.card_disagreementsOutside_pad E w hz, p.card_erasures]
+  have := p.sent_le
+  omega
+
 variable [Field F] {x : Fin N → F}
 
 /-- Puncturing preserves the evaluation polynomial on retained points. -/
