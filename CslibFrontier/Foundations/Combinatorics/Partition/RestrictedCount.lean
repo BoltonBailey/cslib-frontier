@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.Partition.Basic
 public import Mathlib.RingTheory.PowerSeries.Inverse
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
+public import Mathlib.RingTheory.PowerSeries.PiTopology
 import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
 
 /-!
@@ -36,6 +36,8 @@ The proof reads the coefficient of `X ^ n` off Mathlib's product formula
 ## Main results
 
 * `Cslib.ForMathlib.PowerSeries.coeff_inv_one_sub_X_pow`: the coefficients of `1 / (1 - X ^ k)`.
+* `Cslib.ForMathlib.PowerSeries.inv_one_sub_X_pow_eq_tsum`:
+  `(1 - X ^ (i + 1))⁻¹ = ∑' j, X ^ ((i + 1) * j)` in the formal power series topology.
 * `Cslib.ForMathlib.PowerSeries.coeff_mul_of_X_pow_dvd_sub_one`: a factor that is `1` modulo
   `X ^ (n + 1)` does not change the coefficient of `X ^ n`.
 * `Cslib.ForMathlib.Nat.Partition.coeff_prod_restrictedFactor`: `restrictedCount` reads
@@ -68,6 +70,16 @@ theorem coeff_inv_one_sub_X_pow {K : Type*} [Field K] {k : ℕ} (hk : 0 < k) (j 
     by_cases h : k ∣ i <;> simp [h, hdvd]
   · rw [ite_eq_right hki, ite_eq_right hi.ne', ite_eq_right fun h => hki (Nat.le_of_dvd hi h),
       sub_zero]
+
+/-- In `K⟦X⟧` with the formal power series topology over a discrete field `K`,
+`(1 - X ^ (i + 1))⁻¹ = ∑' j, X ^ ((i + 1) * j)`. -/
+theorem inv_one_sub_X_pow_eq_tsum {K : Type*} [TopologicalSpace K] [DiscreteTopology K] [Field K]
+    (i : ℕ) :
+    (1 - X ^ (i + 1) : K⟦X⟧)⁻¹ = ∑' j : ℕ, X ^ ((i + 1) * j) := by
+  have h0 : constantCoeff (1 - X ^ (i + 1) : K⟦X⟧) ≠ 0 := by simp
+  refine ((eq_inv_iff_mul_eq_one h0).mpr ?_).symm
+  simp_rw [pow_mul]
+  exact WithPiTopology.tsum_pow_mul_one_sub_of_constantCoeff_eq_zero (by simp)
 
 end Cslib.ForMathlib.PowerSeries
 
@@ -116,15 +128,6 @@ theorem coeff_prod_restrictedFactor (k m : ℕ) :
     rw [coeff_factor, ih]
     split_ifs <;> simp
 
-/-- Mathlib's factor `∑' j, X ^ ((i + 1) * j)` is `1 / (1 - X ^ (i + 1))`. -/
-private theorem factor_eq_tsum {K : Type*} [TopologicalSpace K] [DiscreteTopology K] [Field K]
-    (i : ℕ) :
-    (1 - X ^ (i + 1) : K⟦X⟧)⁻¹ = ∑' j : ℕ, X ^ ((i + 1) * j) := by
-  have h0 : constantCoeff (1 - X ^ (i + 1) : K⟦X⟧) ≠ 0 := by simp
-  refine ((eq_inv_iff_mul_eq_one h0).mpr ?_).symm
-  simp_rw [pow_mul]
-  exact WithPiTopology.tsum_pow_mul_one_sub_of_constantCoeff_eq_zero (by simp)
-
 /-- Multiplying by a series that is `1` modulo `X ^ (n + 1)` keeps the coefficient of `X ^ n`. -/
 theorem _root_.Cslib.ForMathlib.PowerSeries.coeff_mul_of_X_pow_dvd_sub_one
     {R : Type*} [CommRing R] {A B : R⟦X⟧} {n : ℕ} (h : X ^ (n + 1) ∣ B - 1) :
@@ -158,7 +161,7 @@ theorem card_restricted_eq_restrictedCount_of_le {n k : ℕ} (hnk : n ≤ k) :
     ext1 i
     unfold restrictedFactor
     split_ifs
-    exacts [factor_eq_tsum i, rfl]
+    exacts [Cslib.ForMathlib.PowerSeries.inv_one_sub_X_pow_eq_tsum i, rfl]
   rw [HasProd, WithPiTopology.tendsto_iff_coeff_tendsto] at hlim
   have hconst : Filter.Tendsto (fun s => coeff n (∏ i ∈ s, restrictedFactor p i)) Filter.atTop
       (nhds (coeff n (∏ i ∈ range k, restrictedFactor p i))) := by
