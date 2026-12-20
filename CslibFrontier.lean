@@ -10124,6 +10124,7 @@ public import CslibFrontier.Crypto.Protocols.FuzzyMapping.LpThreshold
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 public import CslibFrontier.Crypto.Computational.GMW.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Instance
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixTally
 public import CslibFrontier.Foundations.Data.List.Forall2
 public import CslibFrontier.Foundations.Data.Multiset.Esymm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateFinish
