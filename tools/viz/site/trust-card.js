@@ -25,7 +25,7 @@ window.CsfTrustCard = (() => {
       }
       return { text: "✓ Standard axioms (guarded)", cls: "kt-pill-good" };
     }
-    return { text: "✓ ≤ Standard 3 (Axioms.lean)", cls: "kt-pill-accent" };
+    return { text: "✓ ≤ Standard 3 (check_axioms)", cls: "kt-pill-accent" };
   }
 
   function reviewBadge(reviewKey, reviewsMeta) {
@@ -96,10 +96,11 @@ window.CsfTrustCard = (() => {
         `<div class="kt-note">Exact footprint checked by <code>#guard_msgs in #print axioms</code> at ${guardLink}.</div>`;
     } else if (ax.mode === "audit_ceiling") {
       const listHtml = (ax.axioms || []).map((a) => `<span class="kt-pill"><code>${esc(a)}</code></span>`).join("");
-      const auditHref = source(ax.file || "CslibFrontierTests/Axioms.lean");
+      const auditFile = ax.file || "scripts/CheckAxioms.lean";
+      const auditHref = source(auditFile);
       axiomBody =
         `<div class="kt-pill-row">${listHtml}</div>` +
-        `<div class="kt-note">Global kernel ceiling audited by <a href="${esc(auditHref)}"><code>CslibFrontierTests/Axioms.lean</code></a> ` +
+        `<div class="kt-note">Global kernel ceiling audited by <a href="${esc(auditHref)}"><code>${esc(auditFile)}</code></a> ` +
         `(at most the standard three axioms; zero <code>sorry</code>, custom <code>axiom</code>, or <code>native_decide</code>).</div>`;
     } else {
       axiomBody = `<div class="kt-note">No axiom guard recorded in this checkout.</div>`;

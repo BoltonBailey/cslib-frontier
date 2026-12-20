@@ -139,7 +139,8 @@ jobs:
       - name: Generate API documentation
         run: |
           python3 -B scripts/check_docs.py --prepare-cache --discard-corrupt
-          DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontier:docs
+          python3 -B scripts/barrel_gen.py --module CslibFrontier --out docbuild/.lake/generated/CslibFrontierDoc.lean
+          DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontierDoc:docs
           python3 -B scripts/check_docs.py --checkpoint-cache
       # Saved straight after generation on `main` only (excluding exact hits and cache opt-out), so
       # a later failing step does not lose the work and branch runs cannot evict repo caches.

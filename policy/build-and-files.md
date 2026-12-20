@@ -17,11 +17,11 @@ Exported API edits (or axiom/`import all` changes) rebuild dependents
 
 ```bash
 lake build --wfail --iofail @cslib-frontier CslibFrontierResults
-lake exe mk_all --check
 lake test --wfail --iofail
-lake lint && lake lint -- CslibFrontierResults.Registry
+python3 -B scripts/run_linter.py
 python3 -B scripts/lint_style.py
 lake exe checkInitImports
+lake exe check_axioms
 ```
 
 Hosted CI on the final head supplies full validation for Lean/build PRs; run local `scripts/check.sh`
@@ -34,12 +34,12 @@ scripts/cslib_check.py [--with-lean]`, `scripts/check.sh --quick --no-full-fallb
 |---|---|
 | Selection (`select_checks.py`, `select_guide.py`) | Prose/web-only PRs skip `lean-checks` (merge groups run it; `FORCE_FULL_CI=1` forces all); Guide skips outside `CslibFrontierGuide` closure; merge groups use `--fail-fast`. |
 | `source-checks` | `ci/run_python_tests.py`, `check_hygiene.py` (`--check-simp`, 2000L added cap, no library `opaque`, no bare `Mathlib`/`Mathlib.Tactic`, `AGENTS.md` ≤20 KB, subtree `AGENTS.md` ≤4 KB), `check_bib_sources.py`, `check_timem.py`, `check_encoding_readability.py`, `check_root_namespaces.py`, `check_hardness_assumptions.py --check-locator-ratchet`, `check_reduction_witnesses.py --check-gap-ratchet`, `check_foundations_layering.py`, `check_docs.py --config-only`, `check_operator_manual.py`. |
-| `lean-checks` | `lake build --wfail --iofail`, `quick_check.py --lint-only` (incl. `CslibFrontierResults.Registry`; #5163), `frontier_lint.py` (`dead-code`, `projections`, advisory `tactics` & `--pure-imports`), `check_changed_files.py`, `results_registry.py --compiled`, `lint_style.py`, `checkInitImports`, `mk_all --check`, `parallel_defs.py` (plus tooling unit tests such as `test_check_sig_unchanged.py` when `tooling=true`; reviewers run `scripts/check_sig_unchanged.py` manually from trusted `main` for `#17900`). |
+| `lean-checks` | `lake build --wfail --iofail`, `quick_check.py --lint-only` (incl. `CslibFrontierResults.Registry`; #5163), `frontier_lint.py` (`dead-code`, `projections`, advisory `tactics` & `--pure-imports`), `check_changed_files.py`, `results_registry.py --compiled`, `lint_style.py`, `checkInitImports`, `check_axioms`, `parallel_defs.py` (plus tooling unit tests such as `test_check_sig_unchanged.py` when `tooling=true`; reviewers run `scripts/check_sig_unchanged.py` manually from trusted `main` for `#17900`). |
 | `pr-notices` | `proof_copies.py`, `proof_lengths.py` (`>60L`/`>100L` & `;`-packing), `check_hub_impact.py` (`≥500` importers / `≥100` heavy-leaf public deps), `check_pr_names.py`, `check_quality_pass.py`. |
-| `daily-lint.yml` | Whole-library `lake lint` + `CslibFrontierResults.Registry` (opens issue on failure), whole-library security/witness/assumption reports, and `shake_report.py --github`. |
+| `daily-lint.yml` | Whole-library `scripts/run_linter.py` + `CslibFrontierResults.Registry` (opens issue on failure), whole-library security/witness/assumption reports, and `shake_report.py --github`. |
 
-Run `lake exe mk_all` after adding `CslibFrontier/` files (`CslibFrontierResults/` and
-`CslibFrontierTests/` use `.submodules` globs). New `CslibFrontierTests/` files require `module`
+Lake discovers `CslibFrontier/`, `CslibFrontierResults/`, and `CslibFrontierTests/` via
+`.submodules` globs (no checked-in root barrels). New `CslibFrontierTests/` files require `module`
 (or `-- module: exempt (<reason>)`) and `-- upstream: local-only (<reason>)`
 (`check_changed_files.py`). Tests using `include_str` record the file's SHA-256 hash inside the
 test module instead of adding library-wide `needs` in `lakefile.toml`.
@@ -107,6 +107,8 @@ test module instead of adding library-wide `needs` in `lakefile.toml`.
 
    deprecated_module "upstreamed to cslib" (since := "YYYY-MM-DD")
    ```
+   Point all in-repo imports at `Cslib.X` in the same commit (`scripts/barrel_gen.py` suppresses the
+   deprecation warning in ephemeral generated barrels); delete the shim after six months.
 
 4. **Init import:** Publicly import `Cslib.Init` via `CslibFrontier.Init` (`checkInitImports`).
 5. **Reuse upstream first:** Search `.lake/packages/cslib/Cslib` and in-flight PRs; thin copies

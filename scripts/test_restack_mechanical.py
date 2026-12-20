@@ -99,6 +99,16 @@ def bib(*entries: str) -> str:
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class RestackMechanicalTests(unittest.TestCase):
     def setUp(self) -> None:
+        agg_patch = mock.patch.object(restack_mechanical.cr, "AGGREGATES", ("CslibFrontier.lean",))
+        gen_patch = mock.patch.object(
+            restack_mechanical,
+            "GENERATED",
+            restack_mechanical.GENERATED | {"CslibFrontier.lean"},
+        )
+        agg_patch.start()
+        gen_patch.start()
+        self.addCleanup(gen_patch.stop)
+        self.addCleanup(agg_patch.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = pathlib.Path(tmp.name)
@@ -118,6 +128,10 @@ class RestackMechanicalTests(unittest.TestCase):
         self.git("config", "receive.autogc", "false", root=self.origin)
         self.git("remote", "add", "origin", str(self.origin))
         scripts = {f"scripts/{name}": (ROOT / "scripts" / name).read_text() for name in SCRIPTS}
+        scripts["scripts/check_restack.py"] = scripts["scripts/check_restack.py"].replace(
+            "AGGREGATES: tuple[str, ...] = ()",
+            'AGGREGATES: tuple[str, ...] = ("CslibFrontier.lean",)',
+        )
         self.commit("base", {"lakefile.toml": LAKEFILE, ".gitattributes": ATTRIBUTES,
                              ".gitignore": ".lake/\n",
                              "CslibFrontier.lean": aggregate("Ant", "Cap", "Emu"),
@@ -740,6 +754,16 @@ class PushTargetTests(unittest.TestCase):
             "headRepositoryOwner": {"login": "alice"}, "headRepository": {"name": "fork"}}
 
     def setUp(self) -> None:
+        agg_patch = mock.patch.object(restack_mechanical.cr, "AGGREGATES", ("CslibFrontier.lean",))
+        gen_patch = mock.patch.object(
+            restack_mechanical,
+            "GENERATED",
+            restack_mechanical.GENERATED | {"CslibFrontier.lean"},
+        )
+        agg_patch.start()
+        gen_patch.start()
+        self.addCleanup(gen_patch.stop)
+        self.addCleanup(agg_patch.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)

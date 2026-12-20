@@ -61,10 +61,36 @@ def checkModules (modules : Array (Name × Array Import))
     IO.eprintln s!"error: the following modules do not publicly import `Cslib.Init`: {diff}"
   return if diff.isEmpty then 0 else 1
 
-unsafe def main : IO UInt32 := do
+/-- Discover all Lean module names under `<libDir>/` matching `Lake.Glob.submodules`. -/
+def discoverFrontierModules (libDir : System.FilePath) : IO (Array Name) := do
+  unless ← libDir.isDir do
+    return #[]
+  let modsRef ← IO.mkRef (#[] : Array Name)
+  let root := `CslibFrontier
+  Lean.forEachModuleInDir libDir fun mod =>
+    modsRef.modify (·.push (root ++ mod))
+  return (← modsRef.get).qsort Name.lt
+
+/-- Parse optional `--src-dir DIR` CLI arguments. -/
+private def parseArgs (args : List String) : IO System.FilePath := do
+  let rec go (srcDir : System.FilePath) : List String → IO System.FilePath
+    | [] => pure srcDir
+    | "--src-dir" :: dir :: rest => go dir rest
+    | ["--src-dir"] => throw <| IO.userError "missing directory after --src-dir"
+    | arg :: _ => throw <| IO.userError s!"unknown argument: {arg}"
+  go "." args
+
+unsafe def main (args : List String) : IO UInt32 := do
+  let srcDir ← parseArgs args
   let searchPath ← addSearchPathFromEnv (← getBuiltinSearchPath (← findSysroot))
   searchPathRef.set searchPath
-  withImportModules #[{ module := `CslibFrontier }] {} (trustLevel := 1024) fun env => do
+  let libDir := srcDir / "CslibFrontier"
+  let mods ← discoverFrontierModules libDir
+  if mods.isEmpty then
+    IO.eprintln s!"error: no Lean modules found under {libDir}"
+    return 1
+  let imports := mods.map fun m => ({ module := m } : Import)
+  withImportModules imports {} (trustLevel := 1024) fun env => do
     let modules := env.header.moduleNames.zip env.header.moduleData
       |>.map fun (name, data) => (name, data.imports)
     checkModules modules

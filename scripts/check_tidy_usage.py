@@ -175,8 +175,7 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
                   "dirty": bool(run(["git", "status", "--porcelain"],
                                     capture_output=True).stdout.strip()),
                   "source_dirty": bool(run(["git", "status", "--porcelain", "--",
-                      "CslibFrontier", "CslibFrontierTests", "guide",
-                      "CslibFrontier.lean"],
+                      "CslibFrontier", "CslibFrontierTests", "guide"],
                       capture_output=True).stdout.strip()),
                   "scanned_source_sha256": source_hash.hexdigest(),
                   "scanned_files": len(sources), "build_dir": str(lib.build_dir)}

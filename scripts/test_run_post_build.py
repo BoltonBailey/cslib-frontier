@@ -39,6 +39,7 @@ class SelectChecksTests(unittest.TestCase):
             "Dead code (changed files)",
             "Projection chain ratchet (changed modules)",
             "checkInitImports",
+            "check_axioms",
         ]
         self.assertEqual(pr, expected_pr_and_local)
         self.assertEqual(local, expected_pr_and_local)
@@ -51,6 +52,7 @@ class SelectChecksTests(unittest.TestCase):
                 "Changed-file lints",
                 "Projection chain report",
                 "checkInitImports",
+                "check_axioms",
             ],
         )
         self.assertEqual(
@@ -60,6 +62,7 @@ class SelectChecksTests(unittest.TestCase):
                 "Result registry references",
                 "Projection chain report",
                 "checkInitImports",
+                "check_axioms",
             ],
         )
         expected_dispatch = [
@@ -68,6 +71,7 @@ class SelectChecksTests(unittest.TestCase):
             "Result registry references",
             "Projection chain report",
             "checkInitImports",
+            "check_axioms",
         ]
         self.assertEqual(dispatch, expected_dispatch)
         self.assertEqual(unknown, expected_dispatch)

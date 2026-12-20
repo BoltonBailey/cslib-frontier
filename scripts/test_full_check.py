@@ -303,7 +303,7 @@ class WorkflowParityTests(unittest.TestCase):
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
                       lean["lake lint (affected modules)"]["run"])
         self.assertEqual(script_lines(lean["lake lint"]["run"]),
-                         ("lake lint", "lake lint -- CslibFrontierResults.Registry"))
+                         ("python3 -B scripts/run_linter.py",))
 
     def test_documentation_pins_stays_strict_outside_bump_next(self):
         source = {step["name"]: step for step in self.named_by_job["source-checks"]}
@@ -325,7 +325,7 @@ class WorkflowParityTests(unittest.TestCase):
         steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
         self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier CslibFrontierResults")
         self.assertEqual(script_lines(steps["lake lint"]["run"]),
-                         ("lake lint", "lake lint -- CslibFrontierResults.Registry"))
+                         ("python3 -B scripts/run_linter.py",))
         names = list(steps)
         self.assertLess(names.index("lake build"), names.index("lake lint"))
         report = steps["Open or update the failure issue"]
@@ -939,10 +939,10 @@ class SplitLakeRestoreTests(unittest.TestCase):
 
 
 POST_BUILD = '          python3 -B scripts/ci/run_post_build.py --base "$BASE"\n'
-MK_ALL = ('      - name: "lake exe mk_all --check"\n'
-          "        run: |\n"
-          "          set -e\n"
-          "          lake exe mk_all --check\n")
+LINT_STYLE = ('      - name: "lint-style"\n'
+              "        run: |\n"
+              "          set -e\n"
+              "          python3 -B scripts/lint_style.py --no-build\n")
 
 
 class ParityProblemTests(unittest.TestCase):
@@ -967,11 +967,11 @@ class ParityProblemTests(unittest.TestCase):
                 self.assertReported(problems, "Post-build audits", line)
 
     def test_changed_arguments(self):
-        old_cmd = "          lake exe mk_all --check\n"
-        new_cmd = "          lake exe mk_all --check --strict\n"
-        problems = self.report((MK_ALL, MK_ALL.replace(old_cmd, new_cmd, 1)))
+        old_cmd = "          python3 -B scripts/lint_style.py --no-build\n"
+        new_cmd = "          python3 -B scripts/lint_style.py --no-build --fix\n"
+        problems = self.report((LINT_STYLE, LINT_STYLE.replace(old_cmd, new_cmd, 1)))
         self.assertEqual(len(problems), 1, problems)
-        self.assertReported(problems, "lake exe mk_all --check", "CI runs", "--strict")
+        self.assertReported(problems, "lint-style", "CI runs", "--fix")
 
     def test_step_settings_the_local_run_does_not_reproduce(self):
         for setting, fragment in (("working-directory: scripts", "working-directory"),
@@ -981,23 +981,23 @@ class ParityProblemTests(unittest.TestCase):
                                   ("continue-on-error: true", "advisory"),
                                   ("timeout-minutes: 5", "timeout-minutes")):
             with self.subTest(setting=setting):
-                problems = self.report((MK_ALL, f"{MK_ALL}        {setting}\n"))
-                self.assertReported(problems, "lake exe mk_all --check", fragment)
+                problems = self.report((LINT_STYLE, f"{LINT_STYLE}        {setting}\n"))
+                self.assertReported(problems, "lint-style", fragment)
 
     def test_mirrored_step_becomes_an_action(self):
-        problems = self.report((MK_ALL, '      - name: "lake exe mk_all --check"\n'
-                                        "        uses: ./.github/actions/mk-all\n"))
-        self.assertReported(problems, "lake exe mk_all --check", "uses")
+        problems = self.report((LINT_STYLE, '      - name: "lint-style"\n'
+                                            "        uses: ./.github/actions/lint-style\n"))
+        self.assertReported(problems, "lint-style", "uses")
 
     def test_unclassified_unnamed_removed_and_reordered_steps(self):
         new = '      - name: "New gate"\n        run: python3 -B scripts/new_gate.py\n'
-        self.assertReported(self.report((MK_ALL, new + MK_ALL)), "New gate", "CI_ONLY")
+        self.assertReported(self.report((LINT_STYLE, new + LINT_STYLE)), "New gate", "CI_ONLY")
         unnamed = "      - run: python3 -B scripts/new_gate.py\n"
-        self.assertReported(self.report((MK_ALL, unnamed + MK_ALL)), "unnamed")
-        self.assertReported(self.report((MK_ALL, "")), "lake exe mk_all --check",
+        self.assertReported(self.report((LINT_STYLE, unnamed + LINT_STYLE)), "unnamed")
+        self.assertReported(self.report((LINT_STYLE, "")), "lint-style",
                             "no longer")
         post_build = '      - name: "Post-build audits"\n'
-        self.assertReported(self.report((MK_ALL, ""), (post_build, MK_ALL + post_build)), "order")
+        self.assertReported(self.report((LINT_STYLE, ""), (post_build, LINT_STYLE + post_build)), "order")
 
     def test_source_steps_cannot_be_disabled(self):
         for step in ('"Source hygiene"', 'Operator manual links and excerpts'):
@@ -1018,7 +1018,7 @@ class ParityProblemTests(unittest.TestCase):
 
     def test_misindented_key_is_not_absorbed(self):
         with self.assertRaisesRegex(ValueError, "unparsed workflow line"):
-            self.report((MK_ALL, MK_ALL.replace("      - name", "      -   name")))
+            self.report((LINT_STYLE, LINT_STYLE.replace("      - name", "      -   name")))
 
 
 class RunnerTests(unittest.TestCase):
@@ -1060,7 +1060,7 @@ class RunnerTests(unittest.TestCase):
             env = run.call_args.kwargs["env"]
             with patch.dict(os.environ, env, clear=True):
                 selected = post_build.select_checks(None, env["BASE"])
-            self.assertEqual(len(selected), 9)
+            self.assertEqual(len(selected), 10)
             self.assertEqual(selected, post_build.select_checks("pull_request", env["BASE"]))
             self.assertEqual(os.environ["GITHUB_EVENT_NAME"], "push")
 

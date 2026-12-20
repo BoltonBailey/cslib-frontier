@@ -298,21 +298,24 @@ class WorkflowWiringTests(unittest.TestCase):
         )
         for command in (
             "lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests",
-            "lake lint",
+            "python3 -B scripts/run_linter.py",
             "python3 -B scripts/ci/run_post_build.py --base \"$BASE\"",
-            "lake exe mk_all --check",
             "python3 -B scripts/lint_style.py --no-build",
         ):
             self.assertIn(command, ci)
         from scripts.ci import run_post_build as post_build
-        self.assertIn(
-            ("lake", "exe", "checkInitImports"),
-            [check.command for check in post_build.CHECKS],
-        )
+        post_cmds = [check.command for check in post_build.CHECKS]
+        self.assertIn(("lake", "exe", "checkInitImports"), post_cmds)
+        self.assertIn(("lake", "exe", "check_axioms"), post_cmds)
         docs = (REPO / ".github/workflows/docs.yml").read_text()
         self.assertLess(docs.index("run: scripts/cache/get-missing.sh"),
                         docs.index("      - name: Generate API documentation"))
-        self.assertIn("DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontier:docs", docs)
+        self.assertIn(
+            "python3 -B scripts/barrel_gen.py --module CslibFrontier "
+            "--out docbuild/.lake/generated/CslibFrontierDoc.lean",
+            docs,
+        )
+        self.assertIn("DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontierDoc:docs", docs)
 
 
 if __name__ == "__main__":

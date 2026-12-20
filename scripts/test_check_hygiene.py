@@ -1134,7 +1134,6 @@ class CheckHygieneCLITests(unittest.TestCase):
             ("guide/CslibFrontierGuide.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
             ("scripts/Tool.lean", "import Mathlib\n", 1, "Mathlib"),
             ("tools/viz/Tool.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
-            ("CslibFrontier.lean", "import Mathlib\n", 1, "Mathlib"),
         )
         for rel, content, _, _ in bad_cases:
             p = repo / rel

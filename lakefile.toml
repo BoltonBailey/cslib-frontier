@@ -39,8 +39,15 @@ name = "cslib"
 git = "https://github.com/leanprover/cslib"
 rev = "563b555c8d96cd552e9943adf7bf560801c12603"
 
+# Built from a `.submodules` glob (matching `CslibFrontierResults` and `CslibFrontierTests`)
+# so concurrent PRs adding modules under `CslibFrontier/` never collide on a checked-in
+# root barrel (#13909 Stage 2b). Whole-library `batteries/runLinter` runs via
+# `scripts/run_linter.py` (using an ephemeral out-of-tree `.olean`), `mathlib/lint-style` runs
+# via `scripts/lint_style.py`, and `doc-gen4` generates `docbuild/.lake/generated/CslibFrontierDoc.lean`.
 [[lean_lib]]
 name = "CslibFrontier"
+roots = []
+globs = ["CslibFrontier.+"]
 
 # Built from a `.submodules` glob (matching `CslibFrontierTests`) so concurrent PRs adding
 # `CslibFrontierResults/Entries/*.lean` topic files never collide on a checked-in root barrel.
@@ -148,6 +155,12 @@ supportInterpreter = true
 name = "checkInitImports"
 srcDir = "scripts"
 root = "CheckInitImports"
+
+[[lean_exe]]
+name = "check_axioms"
+srcDir = "scripts"
+root = "CheckAxioms"
+allowNonModules = true
 
 [[lean_exe]]
 name = "frontier_lint"

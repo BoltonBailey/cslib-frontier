@@ -13,7 +13,7 @@ processes never race on `.lake/build`.
                 (`scripts/check_hygiene.py`)
   axioms        Forbidden `sorry`/`axiom`/`native_decide`/`opaque` scan and TimeM
                 ban (`scripts/check_timem.py`; adds `CslibFrontierTests.Axioms`
-                build with `--with-lean`)
+                guards and whole-library `lake exe check_axioms` with `--with-lean`)
   docstrings    Doc pins, bibliography cross-index, advisory docstring PR-chatter,
                 and Operator's Manual links (`check_docs.py`, `check_bib_sources.py`,
                 `check_operator_manual.py`)
@@ -25,7 +25,6 @@ processes never race on `.lake/build`.
                 (delegating directly to `scripts/pr_preflight.py --skip-repo-checks`)
   frontier-lint Compiled dead-code and projection-chain lints (`--with-lean`)
   parallel-defs Compiled advisory parallel-def and duplicate-theorem scans (`--with-lean`)
-  mk-all        Import aggregate verification (`lake exe mk_all --check`, `--with-lean`)
   sig-unchanged Compiled signature preservation (`scripts/check_sig_unchanged.py`, opt-in
                 via `--sig-before-lib-dir` / `--sig-before-snapshot`)
 
@@ -114,7 +113,10 @@ class CheckSpec:
 
 CHECK_SPECS: tuple[CheckSpec, ...] = (
     CheckSpec("hygiene", "Source hygiene, simp discipline, metadata, and new-file line cap"),
-    CheckSpec("axioms", "Forbidden sorry/axiom/native_decide/opaque & TimeM checks (+ Axioms build with --with-lean)"),
+    CheckSpec(
+        "axioms",
+        "Forbidden sorry/axiom/native_decide/opaque & TimeM checks (+ Axioms guards & check_axioms with --with-lean)",
+    ),
     CheckSpec("docstrings", "Doc pins, bibliography index, advisory PR-chatter, and manual/policy links"),
     CheckSpec("changed-files", "Changed test headers, restatement tests, and @[expose] checks"),
     CheckSpec("encoding", "Encoding readability ratchet on changed modules"),
@@ -122,7 +124,6 @@ CHECK_SPECS: tuple[CheckSpec, ...] = (
     CheckSpec("preflight", "Branch, title/body, Quality pass, scope, and identity preflight"),
     CheckSpec("frontier-lint", "Compiled dead-code and projection-chain lints", requires_lean=True),
     CheckSpec("parallel-defs", "Compiled advisory parallel-def and duplicate-theorem scans", requires_lean=True),
-    CheckSpec("mk-all", "Verify CslibFrontier.lean import aggregate via lake exe mk_all", requires_lean=True),
     CheckSpec(
         "sig-unchanged",
         "Compiled signature preservation via scripts/check_sig_unchanged.py (requires --sig-before-*)",
@@ -134,7 +135,6 @@ SPEC_BY_NAME: dict[str, CheckSpec] = {spec.name: spec for spec in CHECK_SPECS}
 
 # Deterministic sequential order for checks that invoke Lake or inspect `.lake` outputs.
 _LEAN_EXEC_ORDER: tuple[str, ...] = (
-    "mk-all",
     "axioms",
     "changed-files",
     "frontier-lint",
@@ -616,10 +616,17 @@ def _run_axioms(
     steps = [CommandStep(_py(root, "check_timem.py", "--report"))]
     if args.with_lean:
         steps.append(CommandStep(["lake", "build", "--wfail", "--iofail", "CslibFrontierTests.Axioms"]))
-        summary = f"source bypass scan ({len(targets)} file(s)), TimeM ban, and Axioms build passed"
+        steps.append(CommandStep(["lake", "exe", "check_axioms"]))
+        summary = (
+            f"source bypass scan ({len(targets)} file(s)), TimeM ban, "
+            "Axioms guards, and whole-library check_axioms passed"
+        )
     else:
         scope = f"{len(targets)} Lean file(s)" if targets else "no Lean files changed"
-        summary = f"source bypass scan ({scope}) and TimeM ban passed; pass --with-lean for Axioms build"
+        summary = (
+            f"source bypass scan ({scope}) and TimeM ban passed; "
+            "pass --with-lean for Axioms guards and check_axioms"
+        )
     res = _run_sequence("axioms", steps, root=root, timeout_s=args.timeout, ok_summary=summary)
     res.duration_s = time.monotonic() - t0
     return res
@@ -929,10 +936,6 @@ def execute_check(
         ]
         return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary="parallel-defs and duplicate-theorem scans passed")
 
-    if name == "mk-all":
-        steps = [CommandStep(["lake", "exe", "mk_all", "--check"])]
-        return _run_sequence(name, steps, root=root, timeout_s=args.timeout, ok_summary="CslibFrontier.lean aggregate matches")
-
     if name == "sig-unchanged":
         return _run_sig_unchanged(args, root=root)
 
@@ -1046,7 +1049,7 @@ def build_pr_receipt(
         ax_field = "not-run (axioms check skipped)"
     elif ax_res.status == "PASS":
         if args.with_lean:
-            ax_field = "PASS (source scan, TimeM, Axioms build)"
+            ax_field = "PASS (source scan, TimeM, Axioms guards, check_axioms)"
         elif args.all:
             ax_field = "PASS (whole-repo source scan, TimeM)"
         else:
@@ -1077,7 +1080,7 @@ def build_pr_receipt(
 
     # 4. lint (blocking hygiene, changed-files, encoding, ratchets + optional docstrings/Lean lints)
     required_lint = ("hygiene", "changed-files", "encoding", "ratchets")
-    extra_lint = ("docstrings", "frontier-lint", "mk-all")
+    extra_lint = ("docstrings", "frontier-lint")
     advisory_warn_ok = {"ratchets", "docstrings"}
 
     failed_lint: list[str] = []

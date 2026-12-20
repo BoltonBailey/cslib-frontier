@@ -247,6 +247,34 @@ class CheckOutputTests(unittest.TestCase):
         self.page("CslibFrontier").unlink()
         self.assert_failure("Missing module page: CslibFrontier")
 
+    def test_glob_layout_without_root_barrel_prunes_ephemeral_doc_barrel(self):
+        # Simulate Stage 2b layout: no `CslibFrontier.lean`, stale `CslibFrontier` cache row,
+        # and ephemeral `CslibFrontierDoc` root emitted by `doc-gen4`.
+        (self.root / "CslibFrontier.lean").unlink()
+        self.page("CslibFrontier").unlink()
+        self.module_data("CslibFrontier").unlink()
+        del self.index["modules"]["CslibFrontier"]
+        self.index["modules"]["CslibFrontierDoc"] = {"importedBy": [], "url": "./CslibFrontierDoc.html"}
+        self.write(self.page("CslibFrontierDoc"), "<html>ephemeral umbrella</html>")
+        self.write(
+            self.docs / "navbar.html",
+            '<div class="nav_link"><a href="./">index</a></div>'
+            '<details class="nav_sect" data-path="./CslibFrontierDoc.html"><summary>CslibFrontierDoc</summary></details>'
+            '<details class="nav_sect" data-path="./CslibFrontier/Current.html"><summary>Current</summary></details>',
+        )
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+
+        check_docs.prepare_cache()
+        # Simulate `doc-gen4` writing fresh per-module declaration data after cache prep.
+        self.write(self.module_data("CslibFrontier.Current"), "{}")
+        check_docs.trim_output()
+        with redirect_stdout(io.StringIO()):
+            check_docs.check_output()
+        self.assertFalse(self.page("CslibFrontierDoc").exists())
+        trimmed = json.loads((self.docs / "declarations/declaration-data.bmp").read_text())
+        self.assertEqual(set(trimmed["modules"]), {"CslibFrontier.Current"})
+        self.assertNotIn("CslibFrontierDoc", (self.docs / "navbar.html").read_text())
+
     def test_missing_theorem_anchor(self):
         self.write(self.page("CslibFrontier.Current"))
         self.assert_failure("Missing theorem anchor: Cslib.Complexity.CookLevin.SAT_npComplete")
@@ -2157,13 +2185,22 @@ class DocsWorkflowCacheTests(unittest.TestCase):
                 self.assertEqual(marker.exists(), kept, (outcome, matched))
 
         self.assertIn("python3 -B scripts/check_docs.py --prepare-cache --discard-corrupt", generate)
+        self.assertIn(
+            "python3 -B scripts/barrel_gen.py --module CslibFrontier "
+            "--out docbuild/.lake/generated/CslibFrontierDoc.lean",
+            generate,
+        )
         self.assertIn("python3 -B scripts/check_docs.py --checkpoint-cache", generate)
         self.assertLess(
             generate.index("--prepare-cache"),
-            generate.index("lake -d docbuild build CslibFrontier:docs"),
+            generate.index("scripts/barrel_gen.py"),
         )
         self.assertLess(
-            generate.index("lake -d docbuild build CslibFrontier:docs"),
+            generate.index("scripts/barrel_gen.py"),
+            generate.index("lake -d docbuild build CslibFrontierDoc:docs"),
+        )
+        self.assertLess(
+            generate.index("lake -d docbuild build CslibFrontierDoc:docs"),
             generate.index("--checkpoint-cache"),
         )
 

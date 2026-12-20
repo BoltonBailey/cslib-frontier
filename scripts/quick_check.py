@@ -322,8 +322,11 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
         roots.add(name)
         if not globbed:
             aggregates.add(name)
-            if set(library) == {"name"} and (explicit_defaults is None or name in explicit_defaults):
-                default_plain_roots.add(name)
+        if (
+            (not globbed and set(library) == {"name"})
+            or (globbed and set(library) <= {"name", "roots", "globs"})
+        ) and (explicit_defaults is None or name in explicit_defaults):
+            default_plain_roots.add(name)
         for path in [*([] if globbed else [aggregator]), *sorted(directory.rglob("*.lean"))]:
             if path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
                 raise FullCheck("symlinked source file is outside quick-check scope")
@@ -1074,7 +1077,14 @@ def run_check(root: Path, command: list[str], label: str, *, progress: bool = Fa
 
 
 def _run_full_lake_lint(root: Path) -> int:
-    """Run whole-library `lake lint` plus any non-default `EXTRA_LINT_MODULES` present in `root`."""
+    """Run whole-library Batteries linting via `scripts/run_linter.py` (or `lake lint` fallback)."""
+    wrapper = root / "scripts" / "run_linter.py"
+    if (
+        wrapper.is_file()
+        and (root / "CslibFrontier").is_dir()
+        and not (root / "CslibFrontier.lean").is_file()
+    ):
+        return subprocess.run([sys.executable, "-B", str(wrapper)], cwd=root).returncode
     status = subprocess.run(["lake", "lint"], cwd=root).returncode
     if status:
         return status
@@ -1209,13 +1219,22 @@ def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
     else:
         print("skip  source hygiene (no changed Lean or metadata files)", flush=True)
 
-    if any_lean_changed:
-        if has_packages and mk_all_bin is not None:
-            status |= run_check(root, ["lake", "env", str(mk_all_bin), "--check"], "mk_all --check")
-        else:
-            print("skip  mk_all --check (.lake/packages or current .lake/build/bin/mk_all missing)", flush=True)
-    else:
+    has_aggregates = (
+        any(
+            isinstance(lib, dict) and "roots" not in lib and "globs" not in lib
+            for lib in tomllib.loads((root / "lakefile.toml").read_text()).get("lean_lib", [])
+        )
+        if (root / "lakefile.toml").is_file()
+        else True
+    )
+    if not any_lean_changed:
         print("skip  mk_all --check (no changed .lean files)", flush=True)
+    elif not has_aggregates:
+        print("skip  mk_all --check (all libraries built via Lake globs)", flush=True)
+    elif has_packages and mk_all_bin is not None:
+        status |= run_check(root, ["lake", "env", str(mk_all_bin), "--check"], "mk_all --check")
+    else:
+        print("skip  mk_all --check (.lake/packages or current .lake/build/bin/mk_all missing)", flush=True)
 
     if lean_changed:
         status |= run_check(
@@ -1351,7 +1370,17 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
         status = run_check(root, command, label)
         if status:
             return status
-    return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
+    has_aggregates = any(
+        isinstance(lib, dict) and "roots" not in lib and "globs" not in lib
+        for lib in (
+            tomllib.loads((root / "lakefile.toml").read_text()).get("lean_lib", [])
+            if (root / "lakefile.toml").is_file()
+            else []
+        )
+    )
+    if has_aggregates:
+        return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
+    return 0
 
 
 def _host_memory_gib(

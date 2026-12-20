@@ -162,8 +162,6 @@ open Lean
             for rel, body in (
                 ("Cslib/Init.lean", "module\n"),
                 ("CslibFrontier/Good.lean", "module\npublic import Cslib.Init\n"),
-                ("CslibFrontier/Bad.lean", "module\n"),
-                ("CslibFrontier.lean", "module\npublic import CslibFrontier.Good\n"),
             ):
                 p = src / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
@@ -179,23 +177,20 @@ open Lean
                 )
                 self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
-            for rel in ("Cslib/Init.lean", "CslibFrontier/Good.lean",
-                        "CslibFrontier/Bad.lean", "CslibFrontier.lean"):
+            for rel in ("Cslib/Init.lean", "CslibFrontier/Good.lean"):
                 compile_mod(rel)
 
             ok = subprocess.run(
-                ["lean", "--run", "scripts/CheckInitImports.lean"],
+                ["lean", "--run", "scripts/CheckInitImports.lean", "--src-dir", str(src)],
                 cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
             )
             self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
             self.assertEqual(ok.stderr, "")
 
-            (src / "CslibFrontier.lean").write_text(
-                "module\npublic import CslibFrontier.Good\npublic import CslibFrontier.Bad\n"
-            )
-            compile_mod("CslibFrontier.lean")
+            (src / "CslibFrontier/Bad.lean").write_text("module\n")
+            compile_mod("CslibFrontier/Bad.lean")
             bad = subprocess.run(
-                ["lean", "--run", "scripts/CheckInitImports.lean"],
+                ["lean", "--run", "scripts/CheckInitImports.lean", "--src-dir", str(src)],
                 cwd=ROOT, env=env, text=True, capture_output=True, timeout=60,
             )
             self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)

@@ -3320,7 +3320,6 @@ def render_homepage(
             [
                 ("search.html", "Declaration search"),
                 ("api.html", "API index"),
-                ("CslibFrontier.html", "CslibFrontier root"),
                 ("tactics.html", "Tactics"),
                 ("foundational_types.html", "Foundational types"),
             ],

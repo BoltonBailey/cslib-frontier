@@ -30,7 +30,7 @@ ROOTS = ("CslibFrontier", "CslibFrontierTests")
 ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults.Registry")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
-GLOB_ROOTS = ("CslibFrontierTests", "CslibFrontierResults")
+GLOB_ROOTS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierResults")
 # The test library.
 TEST_ROOTS = ("CslibFrontierTests",)
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"
@@ -58,11 +58,12 @@ def glob_modules(root: str) -> list[str]:
                   for p in (ROOT / root).rglob("*.lean"))
 
 
-def root_modules(glob=glob_modules, roots: tuple[str, ...] | None = None) -> list[str]:
+def root_modules(glob=None, roots: tuple[str, ...] | None = None) -> list[str]:
     """Modules whose imports cover both libraries: the aggregator roots and every module of a
     glob-built library."""
+    glob_fn = glob_modules if glob is None else glob
     return [m for root in (ROOTS if roots is None else roots)
-            for m in (glob(root) if root in GLOB_ROOTS else [root])]
+            for m in (glob_fn(root) if root in GLOB_ROOTS else [root])]
 
 
 def module_role(module: str) -> str:
@@ -234,7 +235,7 @@ def _slim_definition_references(ilean: dict) -> dict:
     return ilean
 
 
-def iter_ileans(build_dir: Path, glob=glob_modules,
+def iter_ileans(build_dir: Path, glob=None,
                 roots: tuple[str, ...] = ROOTS,
                 *, definitions_only: bool = False):
     """Stream `(module, ilean_dict)` pairs reachable from `roots` without retaining all dicts.
@@ -267,7 +268,7 @@ def iter_ileans(build_dir: Path, glob=glob_modules,
             yield module, (_slim_definition_references(data) if definitions_only else data)
 
 
-def load_ileans(build_dir: Path, glob=glob_modules,
+def load_ileans(build_dir: Path, glob=None,
                 roots: tuple[str, ...] = ROOTS,
                 *, definitions_only: bool = False) -> dict[str, dict]:
     """The `.ilean` data of the modules the requested `roots` import, by module name."""

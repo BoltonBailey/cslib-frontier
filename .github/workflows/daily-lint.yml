@@ -84,8 +84,7 @@ jobs:
       - name: "lake lint"
         run: |
           set -e
-          lake lint
-          lake lint -- CslibFrontierResults.Registry
+          python3 -B scripts/run_linter.py
       # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
       # the job, so it never opens the issue below.
       - name: "Security premise report"

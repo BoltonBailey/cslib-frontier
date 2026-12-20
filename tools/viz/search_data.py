@@ -17,7 +17,7 @@ Computes the searchable theorem and declaration index using Python 3.11+ standar
   - Guarded per-theorem axiom footprints parsed from `#guard_msgs ... in #print axioms ...`
     blocks across `CslibFrontierTests/**/*.lean` (matched strictly by exact fully qualified
     constant name), alongside the global standard-three ceiling audited by
-    `CslibFrontierTests/Axioms.lean` (`propext`, `Classical.choice`, `Quot.sound`).
+    `scripts/CheckAxioms.lean` (`propext`, `Classical.choice`, `Quot.sound`).
   - Official test-vector coverage from `CslibFrontierTests/Crypto/Vectors/`,
     `CslibFrontierTests/Crypto/AdversarialVectors/`, `*Vectors*.lean`, and verified vector
     test suites in `results/standards-*.md`.
@@ -389,7 +389,7 @@ def _build_axiom_info(
             "standard": True,
             "axiom_free": False,
             "choice_free": False,
-            "file": "CslibFrontierTests/Axioms.lean",
+            "file": "scripts/CheckAxioms.lean",
             "line": 1,
         }
     return {
@@ -598,7 +598,10 @@ def build_search_data(
     census_cones = (census_report or {}).get("cones") or {}
 
     axiom_guards = scan_axiom_guards(repo)
-    has_global_audit = (repo / "CslibFrontierTests/Axioms.lean").is_file()
+    has_global_audit = (
+        (repo / "scripts/CheckAxioms.lean").is_file()
+        or (repo / "CslibFrontierTests/Axioms.lean").is_file()
+    )
     vec_by_mod, nv_by_mod, ce_by_mod = scan_test_evidence(
         repo, lib_short_mods, standards_payload=standards_payload
     )

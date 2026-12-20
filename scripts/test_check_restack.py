@@ -68,6 +68,9 @@ LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class RestackTests(unittest.TestCase):
     def setUp(self) -> None:
+        agg_patch = mock.patch.object(check_restack, "AGGREGATES", ("CslibFrontier.lean",))
+        agg_patch.start()
+        self.addCleanup(agg_patch.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)

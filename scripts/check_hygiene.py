@@ -169,9 +169,7 @@ EXTRA_UMBRELLA_IMPORT_DIRS = (
     "scripts",
     "tools",
 )
-EXTRA_UMBRELLA_IMPORT_FILES = (
-    "CslibFrontier.lean",
-)
+EXTRA_UMBRELLA_IMPORT_FILES = ()
 _SKIP_DIRS = frozenset({".lake", ".git", "node_modules"})
 UMBRELLA_MATHLIB_IMPORTS = frozenset({"Mathlib", "Mathlib.Tactic"})
 # cslib pads some keys with spaces.

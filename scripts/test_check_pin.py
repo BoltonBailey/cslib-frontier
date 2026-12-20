@@ -128,7 +128,7 @@ class CheckPinsTests(unittest.TestCase):
 class BumpNextPullRequestTests(unittest.TestCase):
     def test_lean_repairs_are_allowed(self) -> None:
         self.assertEqual(check_pin.check_bump_next_pr(
-            ["CslibFrontier/A/B.lean", "CslibFrontierTests/A.lean", "CslibFrontier.lean",
+            ["CslibFrontier/A/B.lean", "CslibFrontierTests/A.lean",
              "guide/CslibFrontierGuide/Cryptography.lean"]), [])
 
     def test_only_lean_files_under_the_repair_roots(self) -> None:

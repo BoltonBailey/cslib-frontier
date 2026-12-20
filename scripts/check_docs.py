@@ -28,6 +28,7 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_DOC_ROOTS = ("CslibFrontier", "Cslib")
+EPHEMERAL_DOC_BARREL_PAGES = frozenset({"CslibFrontierDoc.html"})
 SUBSITE_ROOTS = frozenset({
     "class-inclusions",
     "guide",
@@ -70,7 +71,6 @@ DOCGEN_COMPACT_SHELL_PAGES = frozenset({
 })
 LOCAL_DECLARATION_PREFIXES = (
     "./CslibFrontier/",
-    "./CslibFrontier.html",
     "./Cslib/",
     "./Cslib.html",
 )
@@ -596,7 +596,10 @@ def local_modules(names):
 
 
 def expected_local_modules():
-    sources = [ROOT / "CslibFrontier.lean", *sorted((ROOT / "CslibFrontier").rglob("*.lean"))]
+    root_barrel = ROOT / "CslibFrontier.lean"
+    sources = sorted((ROOT / "CslibFrontier").rglob("*.lean"))
+    if root_barrel.is_file():
+        sources = [root_barrel, *sources]
     return {".".join(source.relative_to(ROOT).with_suffix("").parts) for source in sources}
 
 
@@ -1034,6 +1037,8 @@ def rewrite_external_dependency_links(docs, index, external_pages):
 
         def keep_local_target(norm, query, fragment):
             """Link to our own copy of a dependency page that the published site lacks."""
+            if norm in EPHEMERAL_DOC_BARREL_PAGES:
+                return None
             if norm not in kept_pages:
                 if norm not in external_pages or not (docs / norm).is_file():
                     return None
@@ -1248,7 +1253,8 @@ def sanitize_dependency_code_links(docs, modules=(), pruned_pages=(), pages=None
             continue
         rel_page = page.relative_to(docs).as_posix()
         if (
-            rel_page in ("CslibFrontier.html", "navbar.html", "404.html")
+            rel_page in ("navbar.html", "404.html")
+            or rel_page in EPHEMERAL_DOC_BARREL_PAGES
             or rel_page.startswith("CslibFrontier/")
             or rel_page in pruned_pages
             or is_subsite_relpath(rel_page)

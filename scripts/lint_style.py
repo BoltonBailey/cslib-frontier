@@ -29,33 +29,17 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import barrel_gen  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODULES = ("CslibFrontier", "CslibFrontierResults")
-IDENT_PART = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+IDENT_PART = barrel_gen.IDENT_PART
 
 
 def discover_submodules(root: Path, module: str) -> list[str]:
     """Return every Lean module name under `<root>/<module>/` in deterministic sorted order."""
-    parts = module.split(".")
-    if not parts or not all(IDENT_PART.fullmatch(part) for part in parts):
-        raise ValueError(f"invalid module name: {module!r}")
-    directory = root.joinpath(*parts)
-    if directory.is_symlink() or not directory.is_dir():
-        raise ValueError(f"missing or symlinked library directory: {directory}")
-    for entry in sorted(directory.rglob("*")):
-        if entry.is_symlink():
-            raise ValueError(f"symlinked entry under {module}: {entry.relative_to(root)}")
-    modules: list[str] = []
-    for path in sorted(directory.rglob("*.lean")):
-        if not path.is_file():
-            continue
-        rel_parts = path.relative_to(root).with_suffix("").parts
-        if not all(IDENT_PART.fullmatch(part) for part in rel_parts):
-            raise ValueError(f"unsupported module path under {module}: {path.relative_to(root)}")
-        modules.append(".".join(rel_parts))
-    if not modules:
-        raise ValueError(f"no Lean source files found under {directory}")
-    return modules
+    return barrel_gen.discover_submodules(root, module)
 
 
 def write_ephemeral_barrels(root: Path, modules: list[str], temp_dir: Path) -> list[Path]:

@@ -4,136 +4,46 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier
-import Lean.Util.CollectAxioms
+import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Trace
+import CslibFrontier.Computability.Circuit.Boolean.Equality
+import CslibFrontier.Computability.Circuit.Fusion.Homomorphism
+import CslibFrontier.Computability.Circuit.Fusion.Semifilter
+import CslibFrontier.Computability.Circuit.Iteration
+import CslibFrontier.Computability.Circuit.Parallel
+import CslibFrontier.Computability.Circuit.Replication
+import CslibFrontier.Computability.DecisionTree.Basic
+import CslibFrontier.Computability.DecisionTree.Leaves
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.TowerTable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Equivalence
+import CslibFrontier.Computability.PCP.Encoded.AddTrivial
+import CslibFrontier.Computability.PCP.Encoded.Basic
+import CslibFrontier.Computability.PCP.Encoded.Power
+import CslibFrontier.Crypto.Computational.GeneratorXor
+import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
+import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
+import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Languages.Probabilistic.Iteration
+import CslibFrontier.Languages.Probabilistic.Simulation
+import CslibFrontier.Logics.Propositional.CNF.Compact
 
 /-!
-# Axiom audit
-
-Audit every declaration stored in the imported `CslibFrontier` modules, including private and
-generated declarations and extensions in other namespaces. Transitive axiom dependencies must
-be among `propext`, `Classical.choice` and `Quot.sound`. The root-import check ensures that all
-library modules are reached. This adapts the original Complexitylib's `scripts/AxiomGuard.lean`.
-
-The audit trusts compiled Lean artifacts; it is not an independent kernel checker. Allowing
-`Classical.choice` does not establish computability. Examples and commands that leave no stored
-declaration are outside its scope, as are the test modules themselves.
+# Named axiom guards
 
 The named `#guard_msgs` checks below record the exact axioms of results that are meant to depend
-on fewer axioms than the standard three, for example choice-free results. The global audit
-already covers the standard set, so a named guard is added only for such a result, in the
-epic's own test module rather than here.
+on fewer axioms than the standard three (`propext`, `Classical.choice`, `Quot.sound`), for example
+choice-free results.
+
+The whole-library axiom audit covering every exported and private declaration across all
+`CslibFrontier` modules runs via the compiled executable `lake exe check_axioms`
+(`scripts/CheckAxioms.lean`) during CI post-build audits and `scripts/full_check.py`. A named guard
+is added only for a strictly-fewer-axioms result, in the epic's own test module rather than here.
 -/
 
 namespace CslibFrontierTests.Axioms
-
-section Audit
-
-open Lean Elab Command
-
-/-- Worklist and visited set for a single private-declaration reachability search. -/
-private structure ReachState where
-  queue : Array Name
-  inQueue : NameHashSet
-
-/-- Enqueue `c` unless it is already proven clean or queued in the active search. -/
-@[inline] private def pushConst (verifiedClean : @& NameHashSet) (c : Name) (st : ReachState) :
-    ReachState :=
-  if verifiedClean.contains c || st.inQueue.contains c then
-    st
-  else
-    { queue := st.queue.push c, inQueue := st.inQueue.insert c }
-
-/-- Enqueue every constant occurring in `e` that still needs checking. -/
-@[inline] private def pushExpr (verifiedClean : @& NameHashSet) (e : Expr) (st : ReachState) :
-    ReachState := Id.run do
-  let mut st := st
-  for c in e.getUsedConstants do
-    st := pushConst verifiedClean c st
-  return st
-
-/-- Check that every axiom transitively reachable from `root` belongs to `allowed`.
-
-Exported declarations have precomputed axiom sets in `Lean.exportedAxiomsExt`, queried by
-`Lean.collectAxioms`. Private declarations are absent from that extension, so calling
-`collectAxioms` on each one in isolation repeatedly walks shared private helper subgraphs from
-scratch. Walking private declarations directly in `kenv` (matching all 8 `ConstantInfo` cases of
-`Lean.CollectAxioms.collect`), delegating non-private boundary constants to `collectAxioms`, and
-memoizing every closed clean subgraph in `verifiedClean` visits each private declaration once. -/
-private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& List Name)
-    (verifiedClean : NameHashSet) (root : Name) : CommandElabM (NameHashSet × Array Name) := do
-  if verifiedClean.contains root then
-    return (verifiedClean, #[])
-  if !isPrivateName root then
-    let axioms ← collectAxioms root
-    let disallowed := axioms.filter fun ax => !allowed.contains ax
-    if disallowed.isEmpty then
-      return (verifiedClean.insert root, #[])
-    else
-      return (verifiedClean, disallowed)
-  let mut st : ReachState := { queue := #[root], inQueue := ({} : NameHashSet).insert root }
-  let mut disallowed : NameSet := {}
-  let mut idx : Nat := 0
-  while h : idx < st.queue.size do
-    let c := st.queue[idx]
-    idx := idx + 1
-    if !isPrivateName c then
-      for ax in ← collectAxioms c do
-        if !allowed.contains ax then
-          disallowed := disallowed.insert ax
-    else
-      match kenv.find? c with
-      | some (.axiomInfo v) =>
-        if !allowed.contains c then
-          disallowed := disallowed.insert c
-        st := pushExpr verifiedClean v.type st
-      | some (.defnInfo v) =>
-        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
-      | some (.thmInfo v) =>
-        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
-      | some (.opaqueInfo v) =>
-        st := pushExpr verifiedClean v.value (pushExpr verifiedClean v.type st)
-      | some (.quotInfo _) => pure ()
-      | some (.ctorInfo v) =>
-        st := pushExpr verifiedClean v.type st
-      | some (.recInfo v) =>
-        st := pushExpr verifiedClean v.type st
-      | some (.inductInfo v) =>
-        st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
-          (pushExpr verifiedClean v.type st)
-      | none => pure ()
-  if disallowed.isEmpty then
-    let mut verifiedClean := verifiedClean
-    for u in st.queue do
-      verifiedClean := verifiedClean.insert u
-    return (verifiedClean, #[])
-  else
-    return (verifiedClean, disallowed.toArray.qsort Name.lt)
-
-run_cmd do
-  let env := (← getEnv).setExporting false
-  let kenv := env.toKernelEnv
-  let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
-  let mut verifiedClean : NameHashSet := {}
-  let mut moduleCount : Nat := 0
-  let mut declarationCount : Nat := 0
-  for moduleName in env.header.moduleNames, data in env.header.moduleData do
-    if (`CslibFrontier).isPrefixOf moduleName then
-      moduleCount := moduleCount + 1
-      unless data.constNames.size == data.constants.size do
-        throwError "axiom audit: malformed declaration table for {moduleName}"
-      for name in data.constNames do
-        declarationCount := declarationCount + 1
-        unless (env.find? name).isSome do
-          throwError "axiom audit: declaration {name} from {moduleName} is unavailable"
-        let (clean', disallowed) ← checkDeclarationAxioms kenv allowed verifiedClean name
-        verifiedClean := clean'
-        unless disallowed.isEmpty do
-          throwError "axiom audit: {name} from {moduleName} depends on {disallowed}"
-  unless moduleCount > 0 && declarationCount > 0 do
-    throwError "axiom audit: no CslibFrontier declarations found"
-
-end Audit
 
 /--
 info: 'Cslib.Circuits.Fusion.length_andPairs' depends on axioms:

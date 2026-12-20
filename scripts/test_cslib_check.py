@@ -52,7 +52,7 @@ class SelectionTests(unittest.TestCase):
         selected = [s.name for s in cslib_check.select_checks(only=None, skip=None, with_lean=True)]
         self.assertIn("frontier-lint", selected)
         self.assertIn("parallel-defs", selected)
-        self.assertIn("mk-all", selected)
+        self.assertNotIn("mk-all", selected)
 
     def test_only_and_skip_preserve_canonical_order(self) -> None:
         selected = [
@@ -66,8 +66,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(selected, ["hygiene", "preflight"])
 
     def test_only_can_select_lean_check_explicitly(self) -> None:
-        selected = [s.name for s in cslib_check.select_checks(only=["mk-all"], skip=None, with_lean=False)]
-        self.assertEqual(selected, ["mk-all"])
+        selected = [s.name for s in cslib_check.select_checks(only=["frontier-lint"], skip=None, with_lean=False)]
+        self.assertEqual(selected, ["frontier-lint"])
 
     def test_unknown_check_raises(self) -> None:
         with self.assertRaises(cslib_check.CheckError):
@@ -382,10 +382,23 @@ class EndToEndStubRepoTests(unittest.TestCase):
         self.assertEqual(max_concurrent, 1)
         self.assertEqual(
             seen_order,
-            ["mk-all", "axioms", "changed-files", "frontier-lint", "parallel-defs"],
+            ["axioms", "changed-files", "frontier-lint", "parallel-defs"],
         )
         data = json.loads(out)
         self.assertTrue(data["passed"])
+
+    def test_axioms_with_lean_runs_both_guards_and_check_axioms(self) -> None:
+        seen_cmds: list[list[str]] = []
+
+        def fake_run_cmd(cmd, *, cwd, timeout_s):
+            seen_cmds.append(list(cmd))
+            return 0, "ok\n", ""
+
+        with mock.patch.object(cslib_check, "_run_cmd", side_effect=fake_run_cmd):
+            rc, out, err = self._run_cli("--only", "axioms", "--with-lean", "--json")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn(["lake", "build", "--wfail", "--iofail", "CslibFrontierTests.Axioms"], seen_cmds)
+        self.assertIn(["lake", "exe", "check_axioms"], seen_cmds)
 
     def test_short_circuit_records_only_executed_commands(self) -> None:
         _write_stub(

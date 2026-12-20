@@ -397,7 +397,7 @@ class EditionsHelperTests(unittest.TestCase):
             ),
             (
                 "CslibFrontier/Computability/Languages/StarHeight.lean",
-                "RegularExpression.starHeight",
+                "Cslib.ForMathlib.RegularExpression.starHeight",
                 "def starHeight : RegularExpression α → ℕ",
                 ("| .zero", "=>"),
             ),

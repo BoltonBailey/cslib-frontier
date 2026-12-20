@@ -29,7 +29,7 @@
           standard: true,
           axiom_free: false,
           choice_free: false,
-          file: "CslibFrontierTests/Axioms.lean",
+          file: "scripts/CheckAxioms.lean",
           line: 1,
         };
       }

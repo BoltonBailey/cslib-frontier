@@ -372,43 +372,48 @@ class CompiledFixtureTests(unittest.TestCase):
             (root / "CslibFrontier/B.lean").write_text(
                 "module\npublic import Init\npublic section\n"
                 "theorem provedDup (n : Nat) : n = n := rfl\nend\n")
-            (root / "CslibFrontier.lean").write_text(
-                "module\npublic import CslibFrontier.A\npublic import CslibFrontier.B\n")
             lean_path = subprocess.check_output(
                 ["lake", "env", "printenv", "LEAN_PATH"], cwd=c.ROOT, text=True).strip()
             env = {**os.environ, "LEAN_PATH": f"{build}{os.pathsep}{lean_path}"}
-            for rel in ("CslibFrontier/A", "CslibFrontier/B", "CslibFrontier"):
+            for rel in ("CslibFrontier/A", "CslibFrontier/B"):
                 subprocess.run(
                     ["lean", f"--root={root}",
                      "-o", str(build / f"{rel}.olean"), "-i", str(build / f"{rel}.ilean"),
                      str(root / f"{rel}.lean")],
                     cwd=c.ROOT, env=env, check=True, capture_output=True, text=True)
             # No `CslibFrontierTests` `.ilean` files exist in `build`.
-            full_ileans = lo.load_ileans(build, roots=("CslibFrontier",))
-            full_constants, full_dups = lo.load_constants(
-                build, sorted(full_ileans), exported_only=False)
-            self.assertTrue(full_dups)
-            full_lib = FakeLibrary({})
-            full_lib.ileans = full_ileans
-            full_lib.modules = sorted(full_ileans)
-            full_lib.constants = full_constants
-            expected = c.tidy_statements(full_lib, set())
-            scoped = lo.Library(build, roots=("CslibFrontier",), exported_only=True)
-            self.assertEqual(scoped.duplicate_rows, [])
-            expected_exported = {n for n, row in full_constants.items() if row["e"]}
-            self.assertEqual(set(scoped.constants), expected_exported)
-            self.assertFalse(any("privateStated" in n for n in scoped.constants))
-            for name in expected_exported:
-                for key in ("n", "m", "e", "tidy", "tb", "r"):
-                    self.assertEqual(scoped.constants[name][key], full_constants[name][key], name)
-                self.assertEqual(scoped.constants[name]["k"], full_constants[name]["e"], name)
-            self.assertEqual(c.tidy_statements(scoped, set()), expected)
-            # Missing `.olean.private` must still fail under `--exported-only` (run in CI's
-            # post-build `Tidy statement ratchet` step).
-            (build / "CslibFrontier/B.olean.private").unlink()
-            with self.assertRaises(subprocess.CalledProcessError) as err:
-                lo.load_constants(build, ["CslibFrontier.B"], exported_only=True)
-            self.assertIn("incomplete split module outputs", err.exception.stderr)
+            def fixture_glob(r: str) -> list[str]:
+                return sorted(
+                    ".".join(p.relative_to(root).with_suffix("").parts)
+                    for p in (root / r).rglob("*.lean")
+                )
+
+            with mock.patch.object(lo, "glob_modules", side_effect=fixture_glob):
+                full_ileans = lo.load_ileans(build, roots=("CslibFrontier",))
+                full_constants, full_dups = lo.load_constants(
+                    build, sorted(full_ileans), exported_only=False)
+                self.assertTrue(full_dups)
+                full_lib = FakeLibrary({})
+                full_lib.ileans = full_ileans
+                full_lib.modules = sorted(full_ileans)
+                full_lib.constants = full_constants
+                expected = c.tidy_statements(full_lib, set())
+                scoped = lo.Library(build, roots=("CslibFrontier",), exported_only=True)
+                self.assertEqual(scoped.duplicate_rows, [])
+                expected_exported = {n for n, row in full_constants.items() if row["e"]}
+                self.assertEqual(set(scoped.constants), expected_exported)
+                self.assertFalse(any("privateStated" in n for n in scoped.constants))
+                for name in expected_exported:
+                    for key in ("n", "m", "e", "tidy", "tb", "r"):
+                        self.assertEqual(scoped.constants[name][key], full_constants[name][key], name)
+                    self.assertEqual(scoped.constants[name]["k"], full_constants[name]["e"], name)
+                self.assertEqual(c.tidy_statements(scoped, set()), expected)
+                # Missing `.olean.private` must still fail under `--exported-only` (run in CI's
+                # post-build `Tidy statement ratchet` step).
+                (build / "CslibFrontier/B.olean.private").unlink()
+                with self.assertRaises(subprocess.CalledProcessError) as err:
+                    lo.load_constants(build, ["CslibFrontier.B"], exported_only=True)
+                self.assertIn("incomplete split module outputs", err.exception.stderr)
 
     def test_simps_and_simps_bang_bypass_caught_without_double_counting(self) -> None:
         simps_olean = (
@@ -447,29 +452,32 @@ class CompiledFixtureTests(unittest.TestCase):
             (root / "CslibFrontier").mkdir()
             (root / "CslibFrontier/TidyAlias.lean").write_text(alias_src)
             (root / "CslibFrontier/TidyClient.lean").write_text(client_src)
-            (root / "CslibFrontier.lean").write_text(
-                "module\npublic import CslibFrontier.TidyAlias\n"
-                "public import CslibFrontier.TidyClient\n"
-            )
             lean_path = subprocess.check_output(
                 ["lake", "env", "printenv", "LEAN_PATH"], cwd=c.ROOT, text=True
             ).strip()
             env = {**os.environ, "LEAN_PATH": f"{build}{os.pathsep}{lean_path}"}
-            for rel in ("CslibFrontier/TidyAlias", "CslibFrontier/TidyClient", "CslibFrontier"):
+            for rel in ("CslibFrontier/TidyAlias", "CslibFrontier/TidyClient"):
                 subprocess.run(
                     ["lean", f"--root={root}",
                      "-o", str(build / f"{rel}.olean"), "-i", str(build / f"{rel}.ilean"),
                      str(root / f"{rel}.lean")],
                     cwd=c.ROOT, env=env, check=True, capture_output=True, text=True,
                 )
-            lib = lo.Library(build, roots=("CslibFrontier",), exported_only=True)
-            found = c.tidy_statements(lib, {"CslibFrontier/TidyAlias.lean"})
-            self.assertEqual(list(found), ["CslibFrontier/TidyClient.lean"])
-            names = {name for name, _, _ in found["CslibFrontier/TidyClient.lean"]}
-            self.assertEqual(
-                names,
-                {"fromAlias_prop", "fromSimpAlias_prop", "directSimps", "directSimpsBang"},
-            )
+            def fixture_glob(r: str) -> list[str]:
+                return sorted(
+                    ".".join(p.relative_to(root).with_suffix("").parts)
+                    for p in (root / r).rglob("*.lean")
+                )
+
+            with mock.patch.object(lo, "glob_modules", side_effect=fixture_glob):
+                lib = lo.Library(build, roots=("CslibFrontier",), exported_only=True)
+                found = c.tidy_statements(lib, {"CslibFrontier/TidyAlias.lean"})
+                self.assertEqual(list(found), ["CslibFrontier/TidyClient.lean"])
+                names = {name for name, _, _ in found["CslibFrontier/TidyClient.lean"]}
+                self.assertEqual(
+                    names,
+                    {"fromAlias_prop", "fromSimpAlias_prop", "directSimps", "directSimpsBang"},
+                )
 
 
 class CommittedFilesTests(unittest.TestCase):

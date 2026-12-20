@@ -56,7 +56,6 @@ class SiteShellTests(unittest.TestCase):
         sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
         # Minimal Lean modules matching check_docs.py's required flagship names + class inclusions
         modules = (
-            "CslibFrontier",
             "CslibFrontier.Current",
             "CslibFrontier.Languages.SQL.JoinSize",
             "CslibFrontier.Crypto.DH",
@@ -109,13 +108,9 @@ class SiteShellTests(unittest.TestCase):
         # External dependency page (pruned during check_docs.trim_output)
         self.write(self.docs / "Init/Prelude.html", '<div id="Nat"></div>')
         self.write(
-            self.docs / "CslibFrontier.html",
-            '<html lang="en"><head><script>const SITE_ROOT="./";</script></head>'
-            '<body><a href="./Init/Prelude.html#Nat">Nat</a></body></html>',
-        )
-        self.write(
             self.docs / "CslibFrontier/Current.html",
             '<html lang="en"><head><script>const SITE_ROOT=".././";</script></head><body>'
+            '<a href="../Init/Prelude.html#Nat">Nat</a>'
             '<div class="decl" id="Cslib.Complexity.CookLevin.SAT_npComplete">'
             '<div class="theorem"><div class="decl_header">'
             '<span class="fn"><a href=".././CslibFrontier/Current.html#Cslib.Complexity.CookLevin.SAT_npComplete">self</a></span>'

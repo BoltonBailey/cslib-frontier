@@ -200,6 +200,15 @@ CHECKS: tuple[Check, ...] = (
         lean_heavy=True,
         uses_lake_exe=True,
     ),
+    Check(
+        name="check_axioms",
+        command=("lake", "exe", "check_axioms"),
+        events=ALL_EVENTS,
+        memory_weight_gib=6,
+        est_seconds=260,
+        lean_heavy=True,
+        uses_lake_exe=True,
+    ),
 )
 
 

@@ -1,5 +1,7 @@
 # Separate documentation project, following https://github.com/leanprover/doc-gen4.
-# Inherits ../lean-toolchain. Build with: lake -d docbuild build CslibFrontier:docs
+# Inherits ../lean-toolchain. Generate the ephemeral umbrella root with
+# `python3 -B scripts/barrel_gen.py --module CslibFrontier --out docbuild/.lake/generated/CslibFrontierDoc.lean`
+# then build with: lake -d docbuild build CslibFrontierDoc:docs
 name = "docbuild"
 version = "0.1.0"
 reservoir = false
@@ -13,3 +15,10 @@ path = ".."
 scope = "leanprover"
 name = "doc-gen4"
 rev = "v4.37.0"
+
+# Ephemeral umbrella library generated inside gitignored `docbuild/.lake/generated/` so
+# `doc-gen4`'s `lib.rootModules` single-root `fromDb` pass covers every `CslibFrontier.*`
+# module without keeping a checked-in `CslibFrontier.lean` at the repository root (#13909).
+[[lean_lib]]
+name = "CslibFrontierDoc"
+srcDir = ".lake/generated"

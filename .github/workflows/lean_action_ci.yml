@@ -701,7 +701,7 @@ jobs:
       - name: "lake build"
         id: build
         if: github.event_name != 'merge_group'
-        run: lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
+        run: lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/check_axioms @/frontier_lint @mathlib/lint-style
       # A merge group builds the same targets with `--fail-fast`: after the first failed module
       # (an error, or a warning under `--wfail`), Lake lets running jobs finish but schedules no
       # new ones, and the step fails. Any failure ejects the group's entry, so building the rest
@@ -710,7 +710,7 @@ jobs:
       - name: "lake build (merge group, fail fast)"
         id: build-fail-fast
         if: github.event_name == 'merge_group'
-        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
+        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/check_axioms @/frontier_lint @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
       # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
@@ -731,8 +731,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           set -e
-          lake lint
-          lake lint -- CslibFrontierResults.Registry
+          python3 -B scripts/run_linter.py
       # Advisory only: public definitions that a pull request adds or changes and that share a
       # large anonymized subterm with an existing definition, or only rename one (AGENTS.md, "New
       # statements and definitions"), and theorems it adds or changes whose statement the library
@@ -864,6 +863,9 @@ jobs:
           python3 -B -m unittest scripts/test_check_hardness_assumptions.py
           python3 -B -m unittest scripts/test_parallel_defs.py
           python3 -B -m unittest scripts/test_check_init_imports.py
+          python3 -B -m unittest scripts/test_check_axioms.py
+          python3 -B -m unittest scripts/test_barrel_gen.py
+          python3 -B -m unittest scripts/test_run_linter.py
           python3 -B -m unittest scripts/test_frontier_lint.py
           python3 -B -m unittest scripts/test_lint_style.py
           python3 -B -m unittest scripts/test_lean_outputs.py
@@ -897,10 +899,6 @@ jobs:
           set -e
           BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/ci/run_post_build.py --base "$BASE"
-      - name: "lake exe mk_all --check"
-        run: |
-          set -e
-          lake exe mk_all --check
       - name: Test import generation with custom source directories
         if: needs.select-checks.outputs.tooling == 'true'
         run: |

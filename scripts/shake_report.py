@@ -25,6 +25,10 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import barrel_gen  # noqa: E402
+from lean_source import masks  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TARGET = "CslibFrontier"
 DEFAULT_TIMEOUT = 900  # 15 minutes
@@ -174,10 +178,103 @@ def scrubbed_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in TOKEN_VARIABLES}
 
 
+def _read_import_header_lines(path: Path) -> list[str]:
+    """Read only the leading Lean module/import header of `path`, stopping at the first code body line."""
+    header_lines: list[str] = []
+    block_depth = 0
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
+        for raw_line in fh:
+            header_lines.append(raw_line)
+            i, n = 0, len(raw_line)
+            code_chars: list[str] = []
+            while i < n:
+                if block_depth > 0:
+                    if raw_line.startswith("/-", i):
+                        block_depth += 1
+                        i += 2
+                    elif raw_line.startswith("-/", i):
+                        block_depth -= 1
+                        i += 2
+                    else:
+                        i += 1
+                elif raw_line.startswith("--", i):
+                    break
+                elif raw_line.startswith("/-", i):
+                    block_depth = 1
+                    i += 2
+                else:
+                    code_chars.append(raw_line[i])
+                    i += 1
+            if block_depth > 0:
+                continue
+            stripped = "".join(code_chars).strip()
+            if not stripped or stripped in ("module", "prelude") or IMPORT_MOD_RE.match(stripped):
+                continue
+            # Lean requires all imports before the first non-header command.
+            header_lines.pop()
+            break
+    return header_lines
+
+
+def discover_sink_modules(root: Path, target: str = DEFAULT_TARGET) -> list[str]:
+    """Return unimported (sink) leaf modules of glob-built library `target` under `root`.
+
+    `lake shake` checks all transitive imports of every passed module, so passing only the sinks
+    (modules not imported by any sibling in `target`) covers 100% of `target` while keeping argv
+    well within OS `ARG_MAX` limits (~200 KB for ~3,300 sinks vs. >1.2 MB for all 20,000+ modules).
+    """
+    submodules = barrel_gen.discover_submodules(root, target)
+    sub_set = set(submodules)
+    imported_internal: set[str] = set()
+    prefix = target + "."
+    for mod in submodules:
+        path = root / (mod.replace(".", "/") + ".lean")
+        header_text = "".join(_read_import_header_lines(path))
+        if not header_text:
+            continue
+        masked, _ = masks(header_text)
+        for line in masked.splitlines():
+            match = IMPORT_MOD_RE.match(line.strip())
+            if match:
+                imp = match.group(1)
+                if imp.startswith(prefix) and imp in sub_set and imp != mod:
+                    imported_internal.add(imp)
+    sinks = sorted(sub_set - imported_internal)
+    return sinks or submodules
+
+
+def resolve_shake_targets(target: str = DEFAULT_TARGET, *, root: Path = ROOT) -> list[str]:
+    """Resolve `target` to explicit module argument(s) for `lake shake`.
+
+    When `<root>/<target>.lean` exists, passes `[target]` directly. When `target` is a glob-built
+    library (`<root>/<target>.lean` absent, `<root>/<target>/` present), expands it to its sink
+    (unimported leaf) modules.
+    """
+    parts = target.split(".")
+    if all(barrel_gen.IDENT_PART.fullmatch(p) for p in parts):
+        source_file = root.joinpath(*parts).with_suffix(".lean")
+        source_dir = root.joinpath(*parts)
+        if not source_file.is_file() and source_dir.is_dir():
+            return discover_sink_modules(root, target)
+    return [target]
+
+
 def run_shake(target: str = DEFAULT_TARGET, *, root: Path = ROOT,
               timeout: int = DEFAULT_TIMEOUT) -> ShakeSummary:
-    """Run `lake shake --force --keep-implied <target>` and summarize missing upstream imports."""
-    cmd = ["lake", "shake", "--force", "--keep-implied", target]
+    """Run `lake shake --force --keep-implied <targets...>` and summarize missing upstream imports."""
+    try:
+        targets = resolve_shake_targets(target, root=root)
+    except ValueError as error:
+        return ShakeSummary(
+            target=target, missing_by_file={},
+            warning=f"could not discover shake targets for `{target}`: {error}",
+        )
+    cmd = ["lake", "shake", "--force", "--keep-implied", *targets]
+    display_cmd = (
+        f"lake shake --force --keep-implied <{len(targets)} sink modules of {target}>"
+        if len(targets) > 1
+        else " ".join(cmd)
+    )
     try:
         result = subprocess.run(
             cmd, cwd=root, env=scrubbed_env(), capture_output=True, text=True, timeout=timeout,
@@ -185,12 +282,12 @@ def run_shake(target: str = DEFAULT_TARGET, *, root: Path = ROOT,
     except subprocess.TimeoutExpired:
         return ShakeSummary(
             target=target, missing_by_file={},
-            warning=f"`{' '.join(cmd)}` timed out after {timeout}s.",
+            warning=f"`{display_cmd}` timed out after {timeout}s.",
         )
     except OSError as error:
         return ShakeSummary(
             target=target, missing_by_file={},
-            warning=f"`{' '.join(cmd)}` could not run: {error.strerror or type(error).__name__}.",
+            warning=f"`{display_cmd}` could not run: {error.strerror or type(error).__name__}.",
         )
     missing = parse_shake_output(result.stdout, root=root)
     # `lake shake` exits 1 when it emits suggestions on stdout; treat any non-zero exit with empty
@@ -200,15 +297,15 @@ def run_shake(target: str = DEFAULT_TARGET, *, root: Path = ROOT,
         stderr_lines = result.stderr.strip().splitlines()
         if stderr_lines:
             err_line = " ".join(stderr_lines[-1].replace("`", "'").split())[:200]
-            warning = f"`{' '.join(cmd)}` exited {result.returncode}: `{err_line}`"
+            warning = f"`{display_cmd}` exited {result.returncode}: `{err_line}`"
         elif result.returncode < 0:
             warning = (
-                f"`{' '.join(cmd)}` was terminated by signal {-result.returncode} "
+                f"`{display_cmd}` was terminated by signal {-result.returncode} "
                 "(possible OOM/kill; report incomplete)."
             )
         else:
             warning = (
-                f"`{' '.join(cmd)}` exited {result.returncode} with no output "
+                f"`{display_cmd}` exited {result.returncode} with no output "
                 "(possible OOM/crash; report incomplete)."
             )
         return ShakeSummary(target=target, missing_by_file={}, warning=warning)
