@@ -13662,6 +13662,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.Braiding
 public import CslibFrontier.Crypto.Game.MultiUser.EncryptThenMAC
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Insert
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.LazyDiagonal
+public import CslibFrontier.Foundations.Data.Code.ErasureDistance
 public import CslibFrontier.Crypto.Protocols.CompositeSig.Spec
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 public import CslibFrontier.GameTheory.Polymatrix.Basic

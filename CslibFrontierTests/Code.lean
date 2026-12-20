@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
+import CslibFrontier.Foundations.Data.Code.ErasureDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
@@ -55,6 +56,45 @@ private theorem minDist_repetition : minDist (repetition : Set (Fin 3 → Bool))
       Set.mem_singleton_iff] at hx hy
     rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
     all_goals first | exact absurd rfl hxy | (rw [show hammingDist _ _ = 3 by decide]; rfl)
+
+/-- With one erasure the decoder recovers the missing bit or flags a single error.
+Without erasures the same decoder corrects one error. -/
+example :
+    ∃ D : (Fin 3 → Option Bool) → Option (repetition : Set (Fin 3 → Bool)),
+      let x : (repetition : Set (Fin 3 → Bool)) := ⟨fun _ => false, by simp [repetition]⟩
+      D ![none, some false, some false] = some x ∧
+      D ![none, some true, some false] = none ∧
+      D ![some false, some true, some false] = some x := by
+  obtain ⟨D, hD⟩ := exists_errorsAndErasuresDecoder (repetition : Set (Fin 3 → Bool))
+    (fun ρ => 1 - ρ) (fun ρ => ρ)
+  refine ⟨D, ?_⟩
+  intro x
+  have h (E : Finset (Fin 3)) (w : Fin 3 → Bool) := hD E w x
+  rw [minDist_repetition] at h
+  refine ⟨?_, ?_, ?_⟩
+  · refine (congrArg D ?_).trans (h {0} ![true, false, false] (by decide) (by decide +kernel))
+    funext i
+    fin_cases i <;> rfl
+  · refine (congrArg D ?_).trans (h {0} ![true, true, false] (by decide) (by decide +kernel))
+    funext i
+    fin_cases i <;> rfl
+  · refine (congrArg D ?_).trans (h ∅ ![false, true, false] (by decide) (by decide +kernel))
+    funext i
+    fin_cases i <;> rfl
+
+/-- At equality in the distance budget, one erasure and one error per candidate
+can leave two different codewords compatible with the same observation. -/
+example :
+    let w : Fin 3 → Bool := ![false, true, false]
+    let E : Finset (Fin 3) := {0}
+    let x : Fin 3 → Bool := fun _ => false
+    let y : Fin 3 → Bool := fun _ => true
+    x ∈ repetition ∧ y ∈ repetition ∧ x ≠ y ∧
+      (disagreementsOutside E w x).card = 1 ∧ (disagreementsOutside E w y).card = 1 ∧
+      minDist (repetition : Set (Fin 3 → Bool)) = 3 :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, minDist_repetition⟩
+
 
 /-- Minimum distance of empty/singleton sets, Singleton and Hamming bounds on the repetition code,
 the Gilbert–Varshamov bound, and the minimum distance of the Hadamard code. -/
