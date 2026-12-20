@@ -10,10 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -147,13 +144,6 @@ noncomputable def weightedGroves [Fintype ι] [DecidableEq ι]
       else h i b - (∑ j ∈ Finset.univ.erase i, (w j / w i) * b j (f b) + c (f b) / w i) := by
   rfl
 
-private theorem affineScore_eq_add [Fintype ι] [DecidableEq ι] (w : ι → ℝ) (c : Ω → ℝ)
-    (b : ι → Ω → ℝ) (i : ι) (ω : Ω) :
-    affineScore w c b ω = c ω + w i * b i ω + ∑ j ∈ Finset.univ.erase i, w j * b j ω := by
-  simp only [affineScore]
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-  ring
-
 /-- **Weighted Groves mechanisms with dummy weight-zero agents are DSIC**: if `f` maximizes the
 affine score `(w, c)` over `A` with nonnegative weights `w`, each pivot `h i` ignores `i`'s report,
 and every agent with `w i = 0` cannot change the chosen outcome, then `weightedGroves f w c h` is
@@ -168,33 +158,21 @@ theorem weightedGroves_isDSIC_of_nonneg [Fintype ι] [DecidableEq ι] {f : (ι �
   intro i b v
   by_cases hwi : w i = 0
   · simp only [utility, weightedGroves, hwi, ↓reduceIte, hdummy i hwi b v, hh i b v, le_rfl]
-  · have hpos : 0 < w i := lt_of_le_of_ne (hw i) (Ne.symm hwi)
-    have hsum (g : ι → ℝ) (ω : Ω) :=
+  · have hsum (g : ι → ℝ) (ω : Ω) :=
       Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
         (fun j (r : Ω → ℝ) => g j * r ω) b v
     have hkey := (hf (Function.update b i v)).2 (f b) (hf b).1
-    simp only [affineScore_eq_add w c _ i, Function.update_self, hsum] at hkey
-    have hmul_eq : ∀ ω : Ω,
+    simp only [affineScore, ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
+      Function.update_self, hsum] at hkey
+    have hmul_eq (ω : Ω) :
         w i * (∑ j ∈ Finset.univ.erase i, (w j / w i) * b j ω + c ω / w i) =
-          ∑ j ∈ Finset.univ.erase i, w j * b j ω + c ω := fun ω => by
+          ∑ j ∈ Finset.univ.erase i, w j * b j ω + c ω := by
       rw [mul_add, Finset.mul_sum, mul_div_cancel₀ _ hwi]
       exact congrArg (· + c ω) (Finset.sum_congr rfl fun j _ => by
         rw [← mul_assoc, mul_div_cancel₀ _ hwi])
-    refine le_of_mul_le_mul_left ?_ hpos
+    refine le_of_mul_le_mul_left ?_ (lt_of_le_of_ne (hw i) (Ne.symm hwi))
     simp only [utility, weightedGroves, hwi, ↓reduceIte, hh i b v, hsum]
-    calc w i * (v (f b) - (h i b -
-            (∑ j ∈ Finset.univ.erase i, (w j / w i) * b j (f b) + c (f b) / w i)))
-      _ = w i * v (f b) - w i * h i b +
-            (∑ j ∈ Finset.univ.erase i, w j * b j (f b) + c (f b)) := by
-          rw [← hmul_eq]; ring
-      _ ≤ w i * v (f (Function.update b i v)) - w i * h i b +
-            (∑ j ∈ Finset.univ.erase i, w j * b j (f (Function.update b i v)) +
-              c (f (Function.update b i v))) := by linarith
-      _ = w i * (v (f (Function.update b i v)) - (h i b -
-            (∑ j ∈ Finset.univ.erase i,
-              (w j / w i) * b j (f (Function.update b i v)) +
-                c (f (Function.update b i v)) / w i))) := by
-          rw [← hmul_eq]; ring
+    linarith [hmul_eq (f b), hmul_eq (f (Function.update b i v))]
 
 /-- **Weighted Groves mechanisms are DSIC** ([Nisan2007], Proposition 9.31, §9.5.3, p. 228): if `f`
 maximizes the affine score `c ω + ∑ i, w i * b i ω` over a subrange `A ⊆ Ω` with strictly positive
@@ -226,9 +204,7 @@ alternative `x` to every other alternative `y ≠ x`, then `f` must select `x`. 
 theorem IsNeutral.surjective {f : (ι → Ω → ℝ) → Ω} (hf : IsNeutral f) :
     Function.Surjective f := by
   classical
-  intro x
-  refine ⟨fun _ y => if y = x then 1 else 0, hf _ x fun _ y hy => ?_⟩
-  simp only [hy, ↓reduceIte, zero_lt_one]
+  exact fun x => ⟨fun _ y => if y = x then 1 else 0, hf _ x fun _ y hy => by simp [hy]⟩
 
 /-- **Positive association of differences (PAD)** on domains `V` ([Lavi2007], Definition 12.27,
 §12.4, p. 318): if `f v = x` and `v'` strictly raises every agent's valuation of `x` relative to
@@ -248,15 +224,12 @@ private theorem pad_range_of_isWeaklyMonotoneOn [Finite ι] [DecidableEq ι]
     induction S using Finset.induction_on with
     | empty => exact congrArg f (funext fun _ => by simp [hybrid])
     | @insert i S hi ih =>
-      have hdom : ∀ j, j ≠ i → hybrid S j ∈ V j := fun j _ => by
-        by_cases hj : j ∈ S <;> simp [hybrid, hj, hv' j, hv j]
-      have h1 : Function.update (hybrid S) i (v i) = hybrid S :=
-        Function.update_eq_self_iff.mpr (ite_eq_right hi).symm
-      have h2 : Function.update (hybrid S) i (v' i) = hybrid (insert i S) :=
-        funext fun j => by by_cases h : j = i <;> simp [h, hybrid]
       by_contra hne
-      have hw := hf i (hybrid S) (v i) (v' i) hdom (hv i) (hv' i)
-      rw [h1, h2, ih] at hw
+      have hw := hf i (hybrid S) (v i) (v' i) (fun j _ => by
+          by_cases hj : j ∈ S <;> simp [hybrid, hj, hv' j, hv j]) (hv i) (hv' i)
+      rw [Function.update_eq_self_iff.mpr (show v i = hybrid S i from (ite_eq_right hi).symm),
+        show Function.update (hybrid S) i (v' i) = hybrid (insert i S) from
+          funext fun j => by by_cases h : j = i <;> simp [h, hybrid], ih] at hw
       linarith [hinc i (f (hybrid (insert i S))) (Set.mem_range_self _) hne]
   exact (congrArg f (funext fun _ => by simp [hybrid])).symm.trans (hhyb Finset.univ)
 
@@ -284,11 +257,9 @@ theorem isGeneralizedWMON_of_isPAD {f : (ι → Ω → ℝ) → Ω}
     IsGeneralizedWMONOn f (fun _ => Set.univ) := by
   classical
   intro v v' _ _ hne
-  by_contra hcon
-  push Not at hcon
+  by_contra! hcon
   set x := f v
   set y := f v'
-  have hxy : x ≠ y := hne
   let Δ : ι → ℝ := fun i => (v' i x - v' i y) - (v i x - v i y)
   have hΔ : ∀ i, 0 < Δ i := fun i => by linarith [hcon i]
   let v'' : ι → Ω → ℝ := fun i z =>
@@ -297,21 +268,17 @@ theorem isGeneralizedWMON_of_isPAD {f : (ι → Ω → ℝ) → Ω}
     else min (v i z + Δ i / 2) (v' i z + (v i y - v' i y)) - 1
   have hfx : f v'' = x :=
     hf v v'' (fun _ => trivial) (fun _ => trivial) fun i z hz => by
-      dsimp only [v'', x, y] at hxy hz ⊢
-      rcases eq_or_ne (f v') z with rfl | hzy
-      · simp only [hxy.symm, ↓reduceIte]
-        linarith [hΔ i]
-      · simp only [hz, hzy.symm, ↓reduceIte]
-        linarith [min_le_left (v i z + Δ i / 2) (v' i z + (v i (f v') - v' i (f v')))]
+      simp only [v'', x, y, hz, ↓reduceIte]
+      split_ifs with h
+      · subst h; linarith [hΔ i]
+      · linarith [min_le_left (v i z + Δ i / 2) (v' i z + (v i (f v') - v' i (f v')))]
   have hfy : f v'' = y :=
     hf v' v'' (fun _ => trivial) (fun _ => trivial) fun i z hz => by
-      dsimp only [v'', Δ, x, y] at hxy hz hΔ ⊢
-      rcases eq_or_ne (f v) z with rfl | hzx
-      · simp only [hxy.symm, ↓reduceIte]
-        linarith [hΔ i]
-      · simp only [hzx.symm, hz, hxy.symm, ↓reduceIte]
-        linarith [min_le_right (v i z + Δ i / 2) (v' i z + (v i (f v') - v' i (f v')))]
-  exact hxy (hfx.symm.trans hfy)
+      simp only [v'', Δ, x, y, hz, hne.symm, ↓reduceIte]
+      split_ifs with h
+      · subst h; linarith [hΔ i]
+      · linarith [min_le_right (v i z + Δ i / 2) (v' i z + (v i (f v') - v' i (f v')))]
+  exact hne (hfx.symm.trans hfy)
 
 /-- On the unrestricted domain `ℝ^Ω` with finitely many agents, every weakly monotone rule satisfies
 Generalized-WMON ([Lavi2007], Claim 12.30, §12.4, p. 319). -/
@@ -324,24 +291,23 @@ theorem IsWeaklyMonotone.isGeneralizedWMONOn [Finite ι] [DecidableEq ι] {f : (
 private def diffSet (f : (ι → Ω → ℝ) → Ω) (x y : Ω) : Set (ι → ℝ) :=
   {α | ∃ v : ι → Ω → ℝ, (∀ i, v i x - v i y = α i) ∧ f v = x}
 
-private noncomputable def gamma [DecidableEq Ω] (f : (ι → Ω → ℝ) → Ω) (x y : Ω) : ℝ :=
+private noncomputable def gamma (f : (ι → Ω → ℝ) → Ω) (x y : Ω) : ℝ :=
+  open scoped Classical in
   if x = y then 0 else sInf {p : ℝ | (fun _ : ι => p) ∈ diffSet f x y}
 
 private theorem nonempty_of_surjective_of_two_le_card [Fintype Ω] {f : (ι → Ω → ℝ) → Ω}
     (hf : Function.Surjective f) (hcard : 2 ≤ Fintype.card Ω) : Nonempty ι := by
-  by_contra h
-  have := not_nonempty_iff.mp h
+  by_contra! h
   obtain ⟨a, b, hab⟩ := Fintype.one_lt_card_iff.1 (by omega : 1 < Fintype.card Ω)
   obtain ⟨va, rfl⟩ := hf a
   obtain ⟨vb, rfl⟩ := hf b
-  exact hab (congrArg f (funext fun i => (IsEmpty.false i).elim))
+  exact hab (congrArg f (funext fun i => (h.false i).elim))
 
 private theorem exists_ne_pair [Fintype Ω] (hcard : 3 ≤ Fintype.card Ω)
     (x y : Ω) : ∃ z : Ω, z ≠ x ∧ z ≠ y := by
   classical
-  have hlt : ({x, y} : Finset Ω).card < (Finset.univ : Finset Ω).card :=
-    lt_of_le_of_lt Finset.card_le_two (by rw [Finset.card_univ]; omega)
-  obtain ⟨z, _, hz⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
+  obtain ⟨z, _, hz⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (lt_of_le_of_lt (Finset.card_le_two (a := x) (b := y)) (by rw [Finset.card_univ]; omega))
   exact ⟨z, by simpa only [Finset.mem_insert, Finset.mem_singleton, not_or] using hz⟩
 
 private theorem diffSet_nonempty {f : (ι → Ω → ℝ) → Ω}
@@ -383,8 +349,7 @@ private theorem neg_mem_diffSet_of_notMem {f : (ι → Ω → ℝ) → Ω}
   let v : ι → Ω → ℝ := fun i z =>
     if z = x then α i else if z = y then 0 else α i - (β z i + 1)
   refine ⟨v, fun i => by simp [v, hxy.symm], by_contra fun hne => ?_⟩
-  have hnotx : f v ≠ x := fun hfx =>
-    hα ⟨v, fun i => by simp [v, hxy.symm], hfx⟩
+  have hnotx : f v ≠ x := fun hfx => hα ⟨v, fun i => by simp [v, hxy.symm], hfx⟩
   obtain ⟨i, hi⟩ := exists_add_nonneg_of_mem_diffSet hgw hnotx ⟨v, fun _ => rfl, rfl⟩ (hβ (f v))
   simp only [v, hnotx, hne, ↓reduceIte] at hi
   linarith
@@ -403,13 +368,16 @@ private theorem add_shift_mem_diffSet {f : (ι → Ω → ℝ) → Ω}
     else if w = z then 0 else (α i + β i + δ) - (η w i + 1)
   have hnoty : f v ≠ y := fun hfy => by
     obtain ⟨i, hi⟩ := exists_add_nonneg_of_mem_diffSet hgw hxy hα ⟨v, fun _ => rfl, hfy⟩
-    simp only [v, hxy.symm, ↓reduceIte] at hi; linarith
+    simp only [v, hxy.symm, ↓reduceIte] at hi
+    linarith
   have hnotz : f v ≠ z := fun hfz => by
     obtain ⟨i, hi⟩ := exists_add_nonneg_of_mem_diffSet hgw hyz hβ ⟨v, fun _ => rfl, hfz⟩
-    simp only [v, hxy.symm, hxz.symm, hyz.symm, ↓reduceIte] at hi; linarith
+    simp only [v, hxy.symm, hxz.symm, hyz.symm, ↓reduceIte] at hi
+    linarith
   refine ⟨v, fun i => by simp [v, hxz.symm, hyz.symm], by_contra fun hne => ?_⟩
   obtain ⟨i, hi⟩ := exists_add_nonneg_of_mem_diffSet hgw hne ⟨v, fun _ => rfl, rfl⟩ (hη (f v))
-  simp only [v, hne, hnoty, hnotz, ↓reduceIte] at hi; linarith
+  simp only [v, hne, hnoty, hnotz, ↓reduceIte] at hi
+  linarith
 
 private theorem gammaSet_nonempty [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
@@ -430,7 +398,7 @@ private theorem gammaSet_bddBelow [Finite ι] [Nonempty ι]
   obtain ⟨i, hi⟩ := exists_add_nonneg_of_mem_diffSet hgw hxy hp hβ
   linarith [Finset.inf'_le (fun i => -β i) (Finset.mem_univ i)]
 
-private theorem const_mem_diffSet_of_gamma_lt [Finite ι] [Nonempty ι] [DecidableEq Ω]
+private theorem const_mem_diffSet_of_gamma_lt [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ)) {x y : Ω} (hxy : x ≠ y)
     {p : ℝ} (hp : gamma f x y < p) :
@@ -439,7 +407,7 @@ private theorem const_mem_diffSet_of_gamma_lt [Finite ι] [Nonempty ι] [Decidab
   obtain ⟨q, hq, hqp⟩ := exists_lt_of_csInf_lt (gammaSet_nonempty hf_onto hpad hxy) hp
   exact diffSet_upward hpad hxy hq fun _ => hqp
 
-private theorem const_notMem_diffSet_of_lt_gamma [Finite ι] [Nonempty ι] [DecidableEq Ω]
+private theorem const_notMem_diffSet_of_lt_gamma [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ)) {x y : Ω} (hxy : x ≠ y)
     {p : ℝ} (hp : p < gamma f x y) :
@@ -447,7 +415,7 @@ private theorem const_notMem_diffSet_of_lt_gamma [Finite ι] [Nonempty ι] [Deci
   simp only [gamma, hxy, ↓reduceIte] at hp
   exact hp.not_ge (csInf_le (gammaSet_bddBelow hf_onto hgw hxy) hmem)
 
-private theorem gamma_neg [Finite ι] [Nonempty ι] [DecidableEq Ω]
+private theorem gamma_neg [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ)) (x y : Ω) :
@@ -457,13 +425,11 @@ private theorem gamma_neg [Finite ι] [Nonempty ι] [DecidableEq Ω]
   · refine le_antisymm (le_of_forall_pos_le_add fun ε hε => ?_) ?_
     · simp only [gamma, hxy.symm, ↓reduceIte]
       refine csInf_le (gammaSet_bddBelow hf_onto hgw hxy.symm) ?_
-      change (fun _ : ι => -gamma f y x + ε) ∈ diffSet f x y
-      convert neg_mem_diffSet_of_notMem hf_onto hgw hxy
-        (const_notMem_diffSet_of_lt_gamma hf_onto hgw hxy
-          (p := gamma f y x - ε) (by linarith)) using 1
-      exact funext fun _ => by simp only [Pi.neg_apply]; ring
-    · by_contra hlt
-      push Not at hlt
+      have hneg := neg_mem_diffSet_of_notMem hf_onto hgw hxy
+        (const_notMem_diffSet_of_lt_gamma hf_onto hgw hxy (p := gamma f y x - ε) (by linarith))
+      rwa [show -(fun _ : ι => gamma f y x - ε) = fun _ => -gamma f y x + ε by ext; simp; ring]
+        at hneg
+    · by_contra! hlt
       obtain ⟨_, hi⟩ := exists_add_nonneg_of_mem_diffSet hgw hxy.symm
         (const_mem_diffSet_of_gamma_lt hf_onto hpad hxy.symm
           (p := gamma f x y - (gamma f x y + gamma f y x) / 4) (by linarith))
@@ -471,43 +437,38 @@ private theorem gamma_neg [Finite ι] [Nonempty ι] [DecidableEq Ω]
           (p := gamma f y x - (gamma f x y + gamma f y x) / 4) (by linarith))
       linarith
 
-private theorem gamma_add_le [Finite ι] [Nonempty ι] [DecidableEq Ω]
-    {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
-    (hpad : IsPADOn f (fun _ => Set.univ))
-    (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ)) (x y z : Ω) :
-    gamma f x z ≤ gamma f x y + gamma f y z := by
-  rcases eq_or_ne y x with rfl | hxy
-  · simp [gamma]
-  rcases eq_or_ne z y with rfl | hyz
-  · simp [gamma]
-  rcases eq_or_ne z x with rfl | hxz
-  · rw [gamma_neg hf_onto hpad hgw y z]
-    simp [gamma]
-  refine le_of_forall_pos_le_add fun ε hε => ?_
-  simp only [gamma, hxz.symm, ↓reduceIte]
-  refine csInf_le (gammaSet_bddBelow hf_onto hgw hxz.symm) ?_
-  change (fun _ : ι => gamma f x y + gamma f y z + ε) ∈ diffSet f x z
-  convert add_shift_mem_diffSet hf_onto hgw hxy.symm hyz.symm hxz.symm
-    (const_mem_diffSet_of_gamma_lt hf_onto hpad hxy.symm (p := gamma f x y + ε / 3) (by linarith))
-    (const_mem_diffSet_of_gamma_lt hf_onto hpad hyz.symm (p := gamma f y z + ε / 3) (by linarith))
-    (δ := ε / 3) (by linarith) using 1
-  exact funext fun _ => by ring
-
-private theorem gamma_add [Finite ι] [Nonempty ι] [DecidableEq Ω]
+private theorem gamma_add [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ)) (x y z : Ω) :
     gamma f x z = gamma f x y + gamma f y z := by
-  refine le_antisymm (gamma_add_le hf_onto hpad hgw x y z) ?_
-  have h := gamma_add_le hf_onto hpad hgw z y x
+  have hle : ∀ a b c : Ω, gamma f a c ≤ gamma f a b + gamma f b c := fun a b c => by
+    rcases eq_or_ne b a with rfl | hab
+    · simp [gamma]
+    rcases eq_or_ne c b with rfl | hbc
+    · simp [gamma]
+    rcases eq_or_ne c a with rfl | hac
+    · rw [gamma_neg hf_onto hpad hgw b c]
+      simp [gamma]
+    refine le_of_forall_pos_le_add fun ε hε => ?_
+    rw [gamma, ite_eq_right hac.symm]
+    refine csInf_le (gammaSet_bddBelow hf_onto hgw hac.symm) ?_
+    change (fun _ : ι => gamma f a b + gamma f b c + ε) ∈ diffSet f a c
+    have htri := add_shift_mem_diffSet hf_onto hgw hab.symm hbc.symm hac.symm
+      (const_mem_diffSet_of_gamma_lt hf_onto hpad hab.symm (p := gamma f a b + ε / 3) (by linarith))
+      (const_mem_diffSet_of_gamma_lt hf_onto hpad hbc.symm (p := gamma f b c + ε / 3) (by linarith))
+      (δ := ε / 3) (by linarith)
+    simpa only [show gamma f a b + ε / 3 + (gamma f b c + ε / 3) + ε / 3 =
+      gamma f a b + gamma f b c + ε by ring] using htri
+  have hrev := hle z y x
   rw [gamma_neg hf_onto hpad hgw z x, gamma_neg hf_onto hpad hgw z y,
-    gamma_neg hf_onto hpad hgw y x] at h
-  linarith
+    gamma_neg hf_onto hpad hgw y x] at hrev
+  linarith [hle x y z]
 
-private def openShifted [DecidableEq Ω] (f : (ι → Ω → ℝ) → Ω) (x y : Ω) : Set (ι → ℝ) :=
+private def openShifted (f : (ι → Ω → ℝ) → Ω) (x y : Ω) : Set (ι → ℝ) :=
   {α | ∃ ε : ℝ, 0 < ε ∧ (fun i => α i + gamma f x y - ε) ∈ diffSet f x y}
 
-private theorem openShifted_trans_add [Finite ι] [Nonempty ι] [DecidableEq Ω]
+private theorem openShifted_trans_add [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
@@ -516,68 +477,48 @@ private theorem openShifted_trans_add [Finite ι] [Nonempty ι] [DecidableEq Ω]
     α + β ∈ openShifted f x z := by
   obtain ⟨ε₁, hε₁, hmem₁⟩ := hα
   obtain ⟨ε₂, hε₂, hmem₂⟩ := hβ
-  have htri := add_shift_mem_diffSet hf_onto hgw hxy hyz hxz hmem₁ hmem₂
-    (δ := (ε₁ + ε₂) / 2) (by linarith)
   refine ⟨(ε₁ + ε₂) / 2, by linarith, ?_⟩
-  convert htri using 1
+  convert add_shift_mem_diffSet hf_onto hgw hxy hyz hxz hmem₁ hmem₂
+    (δ := (ε₁ + ε₂) / 2) (by linarith) using 1
   ext i
   rw [gamma_add hf_onto hpad hgw x y z]
   simp only [Pi.add_apply]
   ring
 
-private theorem const_pos_mem_openShifted [Finite ι] [Nonempty ι] [DecidableEq Ω]
+private theorem const_pos_mem_openShifted [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ)) {x y : Ω} (hxy : x ≠ y)
-    {r : ℝ} (hr : 0 < r) : (fun _ : ι => r) ∈ openShifted f x y := by
-  refine ⟨r / 2, by linarith, ?_⟩
-  convert const_mem_diffSet_of_gamma_lt hf_onto hpad hxy (p := gamma f x y + r / 2) (by linarith)
-    using 1
-  exact funext fun _ => by ring
+    {r : ℝ} (hr : 0 < r) : (fun _ : ι => r) ∈ openShifted f x y :=
+  ⟨r / 2, half_pos hr, by
+    simpa only [show r + gamma f x y - r / 2 = gamma f x y + r / 2 by ring] using
+      const_mem_diffSet_of_gamma_lt hf_onto hpad hxy (p := gamma f x y + r / 2) (by linarith)⟩
 
-private theorem openShifted_subset_right [Finite ι] [Nonempty ι] [DecidableEq Ω]
-    {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
-    (hpad : IsPADOn f (fun _ => Set.univ))
-    (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
-    {x y z : Ω} (hxy : x ≠ y) (hxz : x ≠ z) :
-    openShifted f x y ⊆ openShifted f x z := by
-  by_cases hyz : y = z
-  · subst hyz; exact Set.Subset.rfl
-  rintro α ⟨ε, hε, hmem⟩
-  have hsum : (fun i => α i - ε / 2) + (fun _ => ε / 2) = α := funext fun _ => sub_add_cancel _ _
-  refine hsum ▸ openShifted_trans_add hf_onto hpad hgw hxy hyz hxz ⟨ε / 2, half_pos hε, ?_⟩
-    (const_pos_mem_openShifted hf_onto hpad hyz (half_pos hε))
-  convert hmem using 1
-  exact funext fun _ => by ring
-
-private theorem openShifted_subset_left [Finite ι] [Nonempty ι] [DecidableEq Ω]
-    {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
-    (hpad : IsPADOn f (fun _ => Set.univ))
-    (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
-    {w x y : Ω} (hwy : w ≠ y) (hxy : x ≠ y) :
-    openShifted f x y ⊆ openShifted f w y := by
-  by_cases hwx : w = x
-  · subst hwx; exact Set.Subset.rfl
-  rintro α ⟨ε, hε, hmem⟩
-  have hsum : (fun _ => ε / 2) + (fun i => α i - ε / 2) = α := funext fun _ => add_sub_cancel _ _
-  refine hsum ▸ openShifted_trans_add hf_onto hpad hgw hwx hxy hwy
-    (const_pos_mem_openShifted hf_onto hpad hwx (half_pos hε)) ⟨ε / 2, half_pos hε, ?_⟩
-  convert hmem using 1
-  exact funext fun _ => by ring
-
-private theorem openShifted_eq [Finite ι] [Nonempty ι] [Fintype Ω] [DecidableEq Ω]
+private theorem openShifted_eq [Finite ι] [Nonempty ι] [Fintype Ω]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
     (hcard : 3 ≤ Fintype.card Ω) {x y w z : Ω} (hxy : x ≠ y) (hwz : w ≠ z) :
     openShifted f x y = openShifted f w z := by
-  have hright : ∀ a b c : Ω, a ≠ b → a ≠ c → openShifted f a b = openShifted f a c :=
-    fun a b c hab hac => le_antisymm
-      (openShifted_subset_right hf_onto hpad hgw hab hac)
-      (openShifted_subset_right hf_onto hpad hgw hac hab)
-  have hleft : ∀ a b c : Ω, a ≠ c → b ≠ c → openShifted f a c = openShifted f b c :=
-    fun a b c hac hbc => le_antisymm
-      (openShifted_subset_left hf_onto hpad hgw hbc hac)
-      (openShifted_subset_left hf_onto hpad hgw hac hbc)
+  have hsubR : ∀ a b c : Ω, a ≠ b → a ≠ c → openShifted f a b ⊆ openShifted f a c := by
+    rintro a b c hab hac α ⟨ε, hε, hmem⟩
+    rcases eq_or_ne b c with rfl | hbc
+    · exact ⟨ε, hε, hmem⟩
+    simpa only [Pi.add_def, sub_add_cancel] using openShifted_trans_add hf_onto hpad hgw hab hbc hac
+      (α := fun i => α i - ε / 2)
+      ⟨ε / 2, half_pos hε, by simpa only [sub_sub, add_sub_right_comm, add_halves] using hmem⟩
+      (const_pos_mem_openShifted hf_onto hpad hbc (half_pos hε))
+  have hsubL : ∀ a b c : Ω, a ≠ c → b ≠ c → openShifted f a c ⊆ openShifted f b c := by
+    rintro a b c hac hbc α ⟨ε, hε, hmem⟩
+    rcases eq_or_ne b a with rfl | hba
+    · exact ⟨ε, hε, hmem⟩
+    simpa only [Pi.add_def, add_sub_cancel] using openShifted_trans_add hf_onto hpad hgw hba hac hbc
+      (β := fun i => α i - ε / 2)
+      (const_pos_mem_openShifted hf_onto hpad hba (half_pos hε))
+      ⟨ε / 2, half_pos hε, by simpa only [sub_sub, add_sub_right_comm, add_halves] using hmem⟩
+  have hright (a b c : Ω) (hab : a ≠ b) (hac : a ≠ c) :=
+    le_antisymm (hsubR a b c hab hac) (hsubR a c b hac hab)
+  have hleft (a b c : Ω) (hac : a ≠ c) (hbc : b ≠ c) :=
+    le_antisymm (hsubL a b c hac hbc) (hsubL b a c hbc hac)
   by_cases hxz : x = z
   · subst hxz
     by_cases hwy : w = y
@@ -588,26 +529,23 @@ private theorem openShifted_eq [Finite ι] [Nonempty ι] [Fintype Ω] [Decidable
     · exact (hleft x w y hxy hwy).trans (hright w y x hwy hwz)
   · exact (hright x y z hxy hxz).trans (hleft x w z hxz hwz)
 
-private theorem openShifted_isOpen [Finite ι] [DecidableEq Ω]
+private theorem openShifted_isOpen [Finite ι]
     {f : (ι → Ω → ℝ) → Ω} (hpad : IsPADOn f (fun _ => Set.univ))
     {x y : Ω} (hxy : x ≠ y) : IsOpen (openShifted f x y) := by
   rw [isOpen_iff_forall_mem_open]
   rintro α ⟨ε, hε, hmem⟩
-  refine ⟨Set.pi Set.univ fun i => Set.Ioi (α i - ε / 2), ?_,
-    isOpen_set_pi Set.finite_univ fun _ _ => isOpen_Ioi, fun i _ => ?_⟩
-  · exact fun β hβ => ⟨ε / 2, half_pos hε, diffSet_upward hpad hxy hmem fun i =>
-      by linarith [Set.mem_Ioi.1 (hβ i (Set.mem_univ i))]⟩
-  · simp only [Set.mem_Ioi]
-    linarith
+  refine ⟨Set.pi Set.univ fun i => Set.Ioi (α i - ε / 2), fun β hβ => ⟨ε / 2, half_pos hε,
+    diffSet_upward hpad hxy hmem fun i => by linarith [Set.mem_Ioi.1 (hβ i trivial)]⟩,
+    isOpen_set_pi Set.finite_univ fun _ _ => isOpen_Ioi, fun i _ => by simp; linarith⟩
 
-private theorem openShifted_upward [DecidableEq Ω] {f : (ι → Ω → ℝ) → Ω}
+private theorem openShifted_upward {f : (ι → Ω → ℝ) → Ω}
     (hpad : IsPADOn f (fun _ => Set.univ)) {x y : Ω} (hxy : x ≠ y)
     {α β : ι → ℝ} (hα : α ∈ openShifted f x y) (hle : ∀ i, α i ≤ β i) :
     β ∈ openShifted f x y := by
   obtain ⟨ε, hε, hmem⟩ := hα
   exact ⟨ε / 2, half_pos hε, diffSet_upward hpad hxy hmem fun i => by linarith [hle i]⟩
 
-private theorem openShifted_add [Finite ι] [Nonempty ι] [Fintype Ω] [DecidableEq Ω]
+private theorem openShifted_add [Finite ι] [Nonempty ι] [Fintype Ω]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
@@ -619,43 +557,23 @@ private theorem openShifted_add [Finite ι] [Nonempty ι] [Fintype Ω] [Decidabl
   rw [openShifted_eq hf_onto hpad hgw hcard hxy hzx.symm]
   exact openShifted_trans_add hf_onto hpad hgw hxy hzy.symm hzx.symm hα hβ
 
-private theorem openShifted_half [Finite ι] [Nonempty ι] [Fintype Ω] [DecidableEq Ω]
+private theorem zero_notMem_openShifted [Finite ι] [Nonempty ι]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
-    (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
-    (hcard : 3 ≤ Fintype.card Ω) {x₀ y₀ : Ω} (hxy : x₀ ≠ y₀)
-    {α : ι → ℝ} (hα : α ∈ openShifted f x₀ y₀) :
-    ((1 / 2 : ℝ) • α) ∈ openShifted f x₀ y₀ := by
-  by_contra hnot
-  obtain ⟨ε, hε, hmem⟩ := hα
-  have hnot_diff : (fun i => α i / 2 + gamma f x₀ y₀ - ε / 8) ∉ diffSet f x₀ y₀ := fun h =>
-    hnot ⟨ε / 8, by linarith,
-      by
-        convert h using 1
-        exact funext fun _ => by simp only [Pi.smul_apply, smul_eq_mul]; ring⟩
-  have h2 : (fun i => -α i / 2 + ε / 4) ∈ openShifted f x₀ y₀ := by
-    rw [openShifted_eq hf_onto hpad hgw hcard hxy hxy.symm]
-    refine ⟨ε / 8, by linarith, ?_⟩
-    convert neg_mem_diffSet_of_notMem hf_onto hgw hxy hnot_diff using 1
-    exact funext fun _ => by simp only [Pi.neg_apply, gamma_neg hf_onto hpad hgw y₀ x₀]; ring
-  have h1 : (fun i => α i - ε / 2) ∈ openShifted f x₀ y₀ :=
-    ⟨ε / 2, half_pos hε, by
-      convert hmem using 1
-      exact funext fun _ => by ring⟩
-  exact hnot <| openShifted_upward hpad hxy (openShifted_add hf_onto hpad hgw hcard hxy h1 h2)
-    fun i => by simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]; linarith
+    {x₀ y₀ : Ω} (hxy : x₀ ≠ y₀) : (0 : ι → ℝ) ∉ openShifted f x₀ y₀ := by
+  rintro ⟨ε, hε, hmem⟩
+  exact const_notMem_diffSet_of_lt_gamma hf_onto hgw hxy (p := gamma f x₀ y₀ - ε) (by linarith)
+    (by simpa only [Pi.zero_apply, zero_add] using hmem)
 
-private theorem openShifted_smul_pos [Finite ι] [Nonempty ι] [Fintype Ω] [DecidableEq Ω]
+private theorem openShifted_smul_pos [Finite ι] [Nonempty ι] [Fintype Ω]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
     (hcard : 3 ≤ Fintype.card Ω) {x₀ y₀ : Ω} (hxy : x₀ ≠ y₀)
     {α : ι → ℝ} (hα : α ∈ openShifted f x₀ y₀) {t : ℝ} (ht : 0 < t) :
     t • α ∈ openShifted f x₀ y₀ := by
-  have := Fintype.ofFinite ι
   have hnsmul : ∀ (n : ℕ) (β : ι → ℝ), 0 < n → β ∈ openShifted f x₀ y₀ →
-      (n : ℝ) • β ∈ openShifted f x₀ y₀ := by
-    intro n β hn hβ
+      (n : ℝ) • β ∈ openShifted f x₀ y₀ := fun n β hn hβ => by
     induction n with
     | zero => omega
     | succ k ih =>
@@ -663,59 +581,41 @@ private theorem openShifted_smul_pos [Finite ι] [Nonempty ι] [Fintype Ω] [Dec
       · simpa using hβ
       · rw [Nat.cast_succ, add_smul, one_smul]
         exact openShifted_add hf_onto hpad hgw hcard hxy (ih (Nat.succ_pos k)) hβ
-  have hpow : ∀ (m : ℕ) (β : ι → ℝ), β ∈ openShifted f x₀ y₀ →
-      ((1 / 2 : ℝ) ^ m) • β ∈ openShifted f x₀ y₀ := by
-    intro m β hβ
-    induction m with
-    | zero => simpa using hβ
-    | succ m ih =>
-      rw [pow_succ', ← smul_smul]
-      exact openShifted_half hf_onto hpad hgw hcard hxy ih
-  obtain ⟨ε, hε, hmem⟩ := hα
-  let r : ℝ := ε / 2
-  have hr : 0 < r := half_pos hε
-  let α' : ι → ℝ := fun i => α i - r
-  have hα' : α' ∈ openShifted f x₀ y₀ :=
-    ⟨ε / 2, hr, by
-      convert hmem using 1
-      exact funext fun _ => by ring⟩
-  let M : ℝ := Finset.univ.sup' Finset.univ_nonempty (fun i => |α i|) + 1
-  have hM_le : ∀ i, |α i| ≤ M := fun i =>
-    le_add_of_le_of_nonneg (Finset.le_sup' (fun i => |α i|) (Finset.mem_univ i)) zero_le_one
-  have ⟨i₀⟩ := ‹Nonempty ι›
-  have hM : 0 < M := lt_of_le_of_lt (abs_nonneg (α i₀))
-    (lt_of_le_of_lt (Finset.le_sup' (fun i => |α i|) (Finset.mem_univ i₀)) (lt_add_one _))
-  let η : ℝ := min (t / 2) (t * r / (2 * M))
-  have hη : 0 < η := lt_min (half_pos ht) (div_pos (mul_pos ht hr) (mul_pos two_pos hM))
-  obtain ⟨m, hm⟩ := exists_pow_lt_of_lt_one hη (by norm_num : (1 / 2 : ℝ) < 1)
-  have h2m_pos : (0 : ℝ) < (2 : ℝ) ^ m := pow_pos (by norm_num) m
-  have hinv : (1 / 2 : ℝ) ^ m = 1 / (2 : ℝ) ^ m := one_div_pow 2 m
-  have hδ : 1 / (2 : ℝ) ^ m < η := hinv ▸ hm
-  set n : ℕ := ⌊t * (2 : ℝ) ^ m⌋₊
-  set d : ℝ := (n : ℝ) / (2 : ℝ) ^ m
-  have hdt_le : d ≤ t := (div_le_iff₀ h2m_pos).2 (Nat.floor_le (mul_nonneg ht.le h2m_pos.le))
-  have hdt_lt : t - 1 / (2 : ℝ) ^ m < d := (lt_div_iff₀ h2m_pos).2 <| by
-    rw [sub_mul, div_mul_cancel₀ _ h2m_pos.ne']
-    linarith [Nat.lt_floor_add_one (t * (2 : ℝ) ^ m)]
-  have htd_half : t / 2 < d := by linarith [min_le_left (t / 2) (t * r / (2 * M))]
-  have hn_pos : 0 < n := Nat.pos_of_ne_zero fun h0 => by
-    simp only [d, h0, Nat.cast_zero, zero_div] at htd_half; linarith
-  have hd_mem : d • α' ∈ openShifted f x₀ y₀ := by
-    convert hpow m _ (hnsmul n α' hn_pos hα') using 1
-    rw [smul_smul, hinv, one_div_mul_eq_div]
-  refine openShifted_upward hpad hxy hd_mem fun i => ?_
-  simp only [Pi.smul_apply, smul_eq_mul, α']
-  have htd_lt_bound : t - d < t * r / (2 * M) := by
-    linarith [min_le_right (t / 2) (t * r / (2 * M))]
-  have habs_mul : (t - d) * |α i| ≤ t * r / 2 :=
-    calc (t - d) * |α i|
-      _ ≤ (t - d) * M := mul_le_mul_of_nonneg_left (hM_le i) (by linarith)
-      _ ≤ (t * r / (2 * M)) * M := mul_le_mul_of_nonneg_right htd_lt_bound.le hM.le
-      _ = t * r / 2 := by field_simp [hM.ne']
-  have hlow := mul_le_mul_of_nonneg_left (neg_abs_le (α i)) (by linarith : 0 ≤ t - d)
-  nlinarith
+  have hcont : ContinuousAt (fun s : ℝ => (t / s) • α) t := by
+    fun_prop (disch := positivity)
+  obtain ⟨δ, hδ, hball⟩ := Metric.mem_nhds_iff.1 <|
+    hcont.preimage_mem_nhds ((openShifted_isOpen hpad hxy).mem_nhds (by simpa [ht.ne'] using hα))
+  obtain ⟨q, hqt, hqδ⟩ := exists_rat_btwn (show t < t + δ by linarith)
+  have hnum_pos : 0 < q.num := Rat.num_pos.2 (by exact_mod_cast ht.trans hqt)
+  set p : ℕ := q.num.toNat
+  have hp_pos : 0 < p := by omega
+  have hq_eq : (q : ℝ) = (p : ℝ) / (q.den : ℝ) := by
+    rw [Rat.cast_def, show (p : ℝ) = (q.num : ℝ) by exact_mod_cast Int.toNat_of_nonneg hnum_pos.le]
+  obtain ⟨ε, hε, hmem⟩ := hball (show (q : ℝ) ∈ Metric.ball t δ by
+    rw [Metric.mem_ball, Real.dist_eq, abs_of_pos (by linarith)]; linarith)
+  by_contra hnot
+  set η : ℝ := (p : ℝ) * ε / (4 * (q.den : ℝ))
+  have hη : 0 < η := by positivity
+  have h1 := hnsmul p (fun i => (t / (q : ℝ)) * α i - ε / 2) hp_pos ⟨ε / 2, half_pos hε, by
+    simpa only [Pi.smul_apply, smul_eq_mul, sub_sub, add_sub_right_comm, add_halves] using hmem⟩
+  have h2 := hnsmul q.den (fun i => -(t * α i) + 2 * η) q.pos <| by
+    rw [openShifted_eq hf_onto hpad hgw hcard hxy hxy.symm]
+    refine ⟨η, hη, ?_⟩
+    convert neg_mem_diffSet_of_notMem hf_onto hgw hxy (fun h => hnot ⟨η, hη, by
+      simpa only [Pi.smul_apply, smul_eq_mul] using h⟩) using 1
+    ext i
+    simp only [Pi.neg_apply, gamma_neg hf_onto hpad hgw y₀ x₀]
+    ring
+  have hzero : (p : ℝ) • (fun i => (t / (q : ℝ)) * α i - ε / 2) +
+      (q.den : ℝ) • (fun i => -(t * α i) + 2 * η) = 0 := by
+    ext i
+    simp only [Pi.add_apply, Pi.smul_apply, Pi.zero_apply, smul_eq_mul, hq_eq, η]
+    field_simp
+    ring
+  exact zero_notMem_openShifted hf_onto hgw hxy
+    (hzero ▸ openShifted_add hf_onto hpad hgw hcard hxy h1 h2)
 
-private theorem openShifted_convex [Finite ι] [Nonempty ι] [Fintype Ω] [DecidableEq Ω]
+private theorem openShifted_convex [Finite ι] [Nonempty ι] [Fintype Ω]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hpad : IsPADOn f (fun _ => Set.univ))
     (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
@@ -723,25 +623,14 @@ private theorem openShifted_convex [Finite ι] [Nonempty ι] [Fintype Ω] [Decid
     Convex ℝ (openShifted f x₀ y₀) := by
   intro α hα β hβ a b ha hb hab
   rcases eq_or_lt_of_le ha with rfl | ha'
-  · have hb1 : b = 1 := by linarith
-    simpa [hb1] using hβ
+  · simpa [show b = 1 by linarith] using hβ
   · rcases eq_or_lt_of_le hb with rfl | hb'
-    · have ha1 : a = 1 := by linarith
-      simpa [ha1] using hα
+    · simpa [show a = 1 by linarith] using hα
     · exact openShifted_add hf_onto hpad hgw hcard hxy
         (openShifted_smul_pos hf_onto hpad hgw hcard hxy hα ha')
         (openShifted_smul_pos hf_onto hpad hgw hcard hxy hβ hb')
 
-private theorem zero_notMem_openShifted [Finite ι] [Nonempty ι] [DecidableEq Ω]
-    {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
-    (hgw : IsGeneralizedWMONOn f (fun _ => Set.univ))
-    {x₀ y₀ : Ω} (hxy : x₀ ≠ y₀) : (0 : ι → ℝ) ∉ openShifted f x₀ y₀ := by
-  rintro ⟨ε, hε, hmem⟩
-  have hmem' : (fun _ : ι => gamma f x₀ y₀ - ε) ∈ diffSet f x₀ y₀ := by
-    convert hmem using 1; ext i; simp
-  exact const_notMem_diffSet_of_lt_gamma hf_onto hgw hxy (by linarith) hmem'
-
-private theorem roberts_with_gamma [Fintype ι] [DecidableEq ι] [Fintype Ω] [DecidableEq Ω]
+private theorem roberts_with_gamma [Fintype ι] [DecidableEq ι] [Fintype Ω]
     {f : (ι → Ω → ℝ) → Ω} (hf_onto : Function.Surjective f)
     (hf_wmon : IsWeaklyMonotone f) (hcard : 3 ≤ Fintype.card Ω) (x₀ : Ω) :
     ∃ w : ι → ℝ, (∀ i, 0 ≤ w i) ∧ (∑ i, w i = 1) ∧
@@ -757,68 +646,45 @@ private theorem roberts_with_gamma [Fintype ι] [DecidableEq ι] [Fintype Ω] [D
   have hL_pos : ∀ α ∈ openShifted f x₀ y₀, 0 < L α := fun α hα => by simpa using hL α hα
   let w₀ : ι → ℝ := fun i => L (Pi.single i 1)
   have hL_eq : ∀ α : ι → ℝ, L α = ∑ i, w₀ i * α i := fun α => by
-    have hdecomp : α = ∑ i : ι, α i • Pi.single i (1 : ℝ) := by
-      ext j
-      simp [Finset.sum_apply, Pi.single_apply]
-    conv_lhs => rw [hdecomp]
-    rw [map_sum]
-    exact Finset.sum_congr rfl fun i _ => by rw [map_smul, smul_eq_mul, mul_comm]
+    conv_lhs => rw [pi_eq_sum_univ' α]
+    simp [w₀, map_sum, mul_comm]
   have hone_mem := const_pos_mem_openShifted hf_onto hpad hxy zero_lt_one
   have hsum_pos : 0 < ∑ i, w₀ i := by simpa only [hL_eq, mul_one] using hL_pos _ hone_mem
   have hw₀_nonneg : ∀ i, 0 ≤ w₀ i := fun i => by
     by_contra! hneg
-    let t : ℝ := (∑ j, w₀ j) / (-w₀ i) + 1
-    have ht : 0 ≤ t := add_nonneg (div_nonneg hsum_pos.le (by linarith)) zero_le_one
-    have hlt := hL_pos ((fun _ : ι => (1 : ℝ)) + t • Pi.single i (1 : ℝ))
+    have ht : 0 ≤ (∑ j, w₀ j + 1) / -w₀ i := div_nonneg (by linarith) (by linarith)
+    have hlt := hL_pos ((fun _ : ι => (1 : ℝ)) + ((∑ j, w₀ j + 1) / -w₀ i) • Pi.single i (1 : ℝ))
       (openShifted_upward hpad hxy hone_mem fun j => by
         simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply]
         split_ifs <;> linarith)
+    have hcalc : (∑ j, w₀ j + 1) / -w₀ i * w₀ i = -(∑ j, w₀ j + 1) := by field_simp [hneg.ne]
     rw [map_add, map_smul, smul_eq_mul, hL_eq] at hlt
     simp only [mul_one] at hlt
-    have hcalc : t * w₀ i = -(∑ j, w₀ j) + w₀ i := by dsimp [t]; field_simp [hneg.ne]
-    change 0 < ∑ j, w₀ j + t * w₀ i at hlt
+    change 0 < ∑ j, w₀ j + _ at hlt
     linarith
-  let S : ℝ := ∑ i, w₀ i
-  have hSne : S ≠ 0 := hsum_pos.ne'
-  let w : ι → ℝ := fun i => w₀ i / S
-  refine ⟨w, fun i => div_nonneg (hw₀_nonneg i) hsum_pos.le, ?_, fun b => ⟨Set.mem_univ _, ?_⟩⟩
-  · simp only [w, div_eq_mul_inv, ← Finset.sum_mul]
-    exact mul_inv_cancel₀ hSne
-  · intro y _
-    set x := f b
-    by_cases heq : y = x
-    · subst heq; exact le_rfl
-    have hnonneg : 0 ≤ ∑ i, w₀ i * ((b i x - b i y) - gamma f x y) := by
-      by_contra! hlt
-      let ε : ℝ := -(∑ i, w₀ i * ((b i x - b i y) - gamma f x y)) / (2 * S)
-      have hε : 0 < ε := div_pos (by linarith) (mul_pos two_pos hsum_pos)
-      let α : ι → ℝ := fun i => b i x - b i y - gamma f x y + ε
-      have hα_diff : (fun i => α i + gamma f x y - ε) ∈ diffSet f x y :=
-        ⟨b, fun _ => by simp only [α]; ring, rfl⟩
-      have hα : α ∈ openShifted f x₀ y₀ := by
-        rw [← openShifted_eq hf_onto hpad hgw hcard (Ne.symm heq) hxy]
-        exact ⟨ε, hε, hα_diff⟩
-      have hexp : L α = (∑ i, w₀ i * ((b i x - b i y) - gamma f x y)) / 2 :=
-        calc L α
-          _ = ∑ i, w₀ i * α i := hL_eq α
-          _ = ∑ i, w₀ i * ((b i x - b i y) - gamma f x y) + ε * S := by
-                simp only [α, mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, S]
-                ring
-          _ = (∑ i, w₀ i * ((b i x - b i y) - gamma f x y)) / 2 := by
-                have hεS : ε * S = -(∑ i, w₀ i * ((b i x - b i y) - gamma f x y)) / 2 := by
-                  dsimp [ε]
-                  field_simp [hSne]
-                linarith
-      linarith [hL_pos α hα]
-    have hdiv : 0 ≤ ∑ i, w i * (b i x - b i y) - gamma f x y := by
-      refine nonneg_of_mul_nonneg_left (b := S) ?_ hsum_pos
-      rw [sub_mul, Finset.sum_mul]
-      simp only [w, div_mul_eq_mul_div, div_mul_cancel₀ _ hSne]
-      simpa only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, mul_comm (gamma f x y) S]
-        using hnonneg
-    simp only [mul_sub, Finset.sum_sub_distrib] at hdiv
-    simp only [affineScore]
-    linarith [gamma_add hf_onto hpad hgw x₀ x y]
+  let w : ι → ℝ := fun i => w₀ i / ∑ j, w₀ j
+  have hw_sum : ∑ i, w i = 1 := by
+    simp only [w, div_eq_mul_inv, ← Finset.sum_mul]
+    exact mul_inv_cancel₀ hsum_pos.ne'
+  have hw_pos : ∀ α ∈ openShifted f x₀ y₀, 0 < ∑ i, w i * α i := fun α hα => by
+    simpa only [w, hL_eq, div_eq_mul_inv, mul_right_comm, ← Finset.sum_mul] using
+      div_pos (hL_pos α hα) hsum_pos
+  refine ⟨w, fun i => div_nonneg (hw₀_nonneg i) hsum_pos.le, hw_sum, fun b => ⟨Set.mem_univ _, ?_⟩⟩
+  intro y _
+  set x := f b
+  rcases eq_or_ne y x with rfl | heq
+  · exact le_rfl
+  have hdiv : 0 ≤ ∑ i, w i * b i x - ∑ i, w i * b i y - gamma f x y := by
+    refine le_of_forall_pos_le_add fun ε hε => ?_
+    have hα : (fun i => b i x - b i y - gamma f x y + ε) ∈ openShifted f x₀ y₀ := by
+      rw [← openShifted_eq hf_onto hpad hgw hcard (Ne.symm heq) hxy]
+      exact ⟨ε, hε, ⟨b, fun _ => by ring, rfl⟩⟩
+    have hpos := hw_pos _ hα
+    simp only [mul_add, mul_sub, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.sum_mul,
+      hw_sum, one_mul] at hpos
+    linarith
+  simp only [affineScore]
+  linarith [gamma_add hf_onto hpad hgw x₀ x y]
 
 /-! ### Headline theorems (Roberts' theorem and neutral Roberts' theorem) -/
 
@@ -832,7 +698,6 @@ theorem exists_isAffineMaximizerFor_of_isWeaklyMonotone [Fintype ι] [DecidableE
     (hf_onto : Function.Surjective f) (hf_wmon : IsWeaklyMonotone f) :
     ∃ (w : ι → ℝ) (c : Ω → ℝ),
       (∀ i, 0 ≤ w i) ∧ (∑ i, w i = 1) ∧ IsAffineMaximizerFor f Set.univ w c := by
-  classical
   have ⟨x₀⟩ : Nonempty Ω := Fintype.card_pos_iff.1 (by omega)
   obtain ⟨w, hw, hsum, hmax⟩ := roberts_with_gamma hf_onto hf_wmon hcard x₀
   exact ⟨w, fun x => gamma f x₀ x, hw, hsum, hmax⟩
@@ -876,7 +741,7 @@ theorem exists_weightedWelfare_of_isNeutral_of_isWeaklyMonotone [Fintype ι] [De
     ∃ w : ι → ℝ, (∀ i, 0 ≤ w i) ∧ (∑ i, w i = 1) ∧
       ∀ (b : ι → Ω → ℝ) (ω : Ω), ∑ i, w i * b i ω ≤ ∑ i, w i * b i (f b) := by
   classical
-  have hf_onto : Function.Surjective f := hneut.surjective
+  have hf_onto := hneut.surjective
   have : Nonempty ι := nonempty_of_surjective_of_two_le_card hf_onto (by omega)
   have ⟨x₀⟩ : Nonempty Ω := Fintype.card_pos_iff.1 (by omega)
   have hpad := (isWeaklyMonotoneOn_univ_iff.2 hf_wmon).isPADOn
@@ -887,10 +752,9 @@ theorem exists_weightedWelfare_of_isNeutral_of_isWeaklyMonotone [Fintype ι] [De
     have hfv : f v = x := hneut v x fun _ z hz => by
       simp only [v, hz, ↓reduceIte]
       split_ifs <;> linarith
-    have hmem : (fun _ : ι => ε) ∈ diffSet f x y := ⟨v, fun _ => by
-      simp only [v, hxy.symm, ↓reduceIte, sub_zero], hfv⟩
     simp only [gamma, hxy, ↓reduceIte, zero_add]
-    exact csInf_le (gammaSet_bddBelow hf_onto hgw hxy) hmem
+    exact csInf_le (gammaSet_bddBelow hf_onto hgw hxy)
+      ⟨v, fun _ => by simp only [v, hxy.symm, ↓reduceIte, sub_zero], hfv⟩
   have hgamma_zero : ∀ x y : Ω, gamma f x y = 0 := fun x y => by
     rcases eq_or_ne y x with rfl | hxy
     · simp [gamma]
@@ -925,9 +789,9 @@ theorem exists_isAffineMaximizerFor_range_of_isWeaklyMonotone [Fintype ι] [Deci
   let ext (u : ι → Set.range f → ℝ) : ι → Ω → ℝ :=
     fun i ω => if h : ω ∈ Set.range f then u i ⟨ω, h⟩ else 0
   let g : (ι → Set.range f → ℝ) → Set.range f := fun u => ⟨f (ext u), Set.mem_range_self _⟩
-  have hpad : ∀ {v v' : ι → Ω → ℝ},
-      (∀ i, ∀ y ∈ Set.range f, y ≠ f v → v' i y - v i y < v' i (f v) - v i (f v)) →
-      f v' = f v := fun hinc =>
+  have hpad {v v' : ι → Ω → ℝ}
+      (hinc : ∀ i, ∀ y ∈ Set.range f, y ≠ f v → v' i y - v i y < v' i (f v) - v i (f v)) :
+      f v' = f v :=
     pad_range_of_isWeaklyMonotoneOn (isWeaklyMonotoneOn_univ_iff.2 hf_wmon)
       (fun _ => trivial) (fun _ => trivial) hinc
   have hext_upd (u : ι → Set.range f → ℝ) (i : ι) (v : Set.range f → ℝ) :
@@ -943,29 +807,22 @@ theorem exists_isAffineMaximizerFor_range_of_isWeaklyMonotone [Fintype ι] [Deci
     rintro ⟨a, v, rfl⟩
     refine ⟨fun i r => if r.val = f v then v i r.val + 1 else v i r.val,
       Subtype.ext <| hpad fun i y hy hyne => ?_⟩
-    simp only [ext, hy, Set.mem_range_self, ↓reduceDIte, hyne, ↓reduceIte]; linarith
+    simp only [ext, hy, Set.mem_range_self, ↓reduceDIte, hyne, ↓reduceIte]
+    linarith
   obtain ⟨w, c', hw, hsum, hmax⟩ :=
     exists_isAffineMaximizerFor_of_isWeaklyMonotone hcardR hg_onto hg_wmon
   let c : Ω → ℝ := fun ω => if h : ω ∈ Set.range f then c' ⟨ω, h⟩ else 0
   refine ⟨w, c, hw, hsum, fun b => ⟨Set.mem_range_self b, fun y hy => ?_⟩⟩
   set x := f b
-  by_cases hyx : y = x
-  · subst hyx; exact le_rfl
+  rcases eq_or_ne y x with rfl | hyx
+  · exact le_rfl
   refine le_of_forall_pos_le_add fun ε hε => ?_
-  let u : ι → Set.range f → ℝ :=
-    fun i r => if r.val = x then b i x + ε else b i r.val
-  have hfu : f (ext u) = x := hpad fun i z hz hzne => by
-    simp only [ext, hz, Set.mem_range_self b, ↓reduceDIte, u, hzne, x, ↓reduceIte]; linarith
-  calc affineScore w c b y
-    _ = affineScore w c' u ⟨y, hy⟩ := by
-          simp only [affineScore, c, hy, ↓reduceDIte]
-          exact congrArg (c' ⟨y, hy⟩ + ·)
-            (Finset.sum_congr rfl fun i _ => by simp only [u, hyx, ↓reduceIte])
-    _ ≤ affineScore w c' u ⟨x, Set.mem_range_self b⟩ :=
-          (Subtype.ext hfu : g u = ⟨x, Set.mem_range_self b⟩) ▸
-            (hmax u).2 ⟨y, hy⟩ (Set.mem_univ _)
-    _ = affineScore w c b x + ε := by
-          simp only [affineScore, c, u, x, Set.mem_range_self b, ↓reduceDIte, ↓reduceIte, mul_add,
-            Finset.sum_add_distrib, ← Finset.sum_mul, hsum, one_mul, add_assoc]
+  let u : ι → Set.range f → ℝ := fun i r => if r.val = x then b i x + ε else b i r.val
+  have hfu : g u = ⟨x, Set.mem_range_self b⟩ := Subtype.ext <| hpad fun i z hz hzne => by
+    simp only [ext, hz, Set.mem_range_self b, ↓reduceDIte, u, hzne, x, ↓reduceIte]
+    linarith
+  have hle := hfu ▸ (hmax u).2 ⟨y, hy⟩ (Set.mem_univ _)
+  simpa only [affineScore, c, u, x, hy, Set.mem_range_self b, ↓reduceDIte, hyx, ↓reduceIte,
+    mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hsum, one_mul, add_assoc] using hle
 
 end Cslib.GameTheory.Mechanism

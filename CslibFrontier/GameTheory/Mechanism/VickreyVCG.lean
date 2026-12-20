@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Mechanism.LinearValuation
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Data.Fintype.Option
-import Mathlib.Tactic.Linarith
 
 /-!
 # The Vickrey auction is VCG
@@ -87,29 +86,10 @@ theorem singleItem_some (k i : ι) : singleItem (some k) i = if k = i then 1 els
 theorem singleItem_nonneg : 0 ≤ (singleItem : Option ι → ι → ℝ) := fun ω i => by
   by_cases h : ω = some i <;> simp [singleItem, h]
 
-private theorem sum_linearProfile_none (b : ι → ℝ) (s : Finset ι) :
-    ∑ j ∈ s, linearProfile singleItem b j none = 0 := by
-  simp
-
-private theorem sum_linearProfile_some (b : ι → ℝ) (s : Finset ι) (k : ι) :
-    ∑ j ∈ s, linearProfile singleItem b j (some k) = if k ∈ s then b k else 0 := by
-  simp
-
 /-- The bids read off a profile of single-item valuations: bidder `j`'s value for winning. -/
 private def ownBids (B : ι → Option ι → ℝ) : ι → ℝ := fun j => B j (some j)
 
-private theorem ownBids_linearProfile (b : ι → ℝ) : ownBids (linearProfile singleItem b) = b := by
-  funext j
-  simp [ownBids]
-
 variable [Fintype ι]
-
-private theorem welfare_none (b : ι → ℝ) : welfare (linearProfile singleItem b) none = 0 :=
-  sum_linearProfile_none b _
-
-private theorem welfare_some (b : ι → ℝ) (k : ι) :
-    welfare (linearProfile singleItem b) (some k) = b k := by
-  rw [welfare, sum_linearProfile_some, ite_eq_left (Finset.mem_univ k)]
 
 /-- On single-item outcomes, the Clarke pivot of bidder `i` for the scalar bids `b` is the highest
 other bid: the best the others can do without `i` is to give the item to the highest of them, or
@@ -117,19 +97,14 @@ to nobody. -/
 theorem clarkePivot_linearProfile_singleItem (b : ι → ℝ) (i : ι) :
     clarkePivot i (linearProfile singleItem b) = highestOtherBid b i := by
   refine le_antisymm (Finset.sup'_le _ _ fun ω _ => ?_)
-    (highestOtherBid_le_iff.2 ⟨?_, fun j hj => ?_⟩)
-  · change ∑ j ∈ Finset.univ.erase i, linearProfile singleItem b j ω ≤ highestOtherBid b i
-    cases ω with
-    | none => rw [sum_linearProfile_none]; exact highestOtherBid_nonneg b i
-    | some k =>
-      rw [sum_linearProfile_some]
-      split_ifs with hk
-      · exact le_highestOtherBid (Finset.ne_of_mem_erase hk)
-      · exact highestOtherBid_nonneg b i
-  · exact Finset.le_sup'_of_le _ (Finset.mem_univ none) (sum_linearProfile_none b _).ge
-  · refine Finset.le_sup'_of_le _ (Finset.mem_univ (some j)) ?_
-    change b j ≤ ∑ k ∈ Finset.univ.erase i, linearProfile singleItem b k (some j)
-    rw [sum_linearProfile_some, ite_eq_left (Finset.mem_erase.2 ⟨hj, Finset.mem_univ j⟩)]
+    (highestOtherBid_le_iff.2 ⟨Finset.le_sup'_of_le _ (Finset.mem_univ none) (by simp),
+      fun j hj => Finset.le_sup'_of_le _ (Finset.mem_univ (some j)) (by simp [hj])⟩)
+  cases ω with
+  | none => simpa using highestOtherBid_nonneg b i
+  | some k =>
+    by_cases hk : k = i
+    · simpa [hk] using highestOtherBid_nonneg b i
+    · simpa [hk] using le_highestOtherBid hk
 
 /-- **VCG charges the second price**: for every welfare-maximizing outcome rule on single-item
 outcomes, whatever its tie-breaking, the VCG payment of bidder `i` on the linear valuations of the
@@ -143,21 +118,14 @@ theorem vcg_payment_linearProfile_singleItem {f : (ι → Option ι → ℝ) →
   generalize f (linearProfile singleItem b) = ω₀ at hmax ⊢
   cases ω₀ with
   | none =>
-    rw [welfare_none] at hmax
-    rw [sum_linearProfile_none, singleItem_none, mul_zero, sub_zero]
-    refine le_antisymm (highestOtherBid_le_iff.2 ⟨le_rfl, fun j _ => ?_⟩)
-      (highestOtherBid_nonneg b i)
-    simpa only [welfare_some] using hmax (some j)
+    simpa using le_antisymm (highestOtherBid_le_iff.2
+      ⟨le_rfl, fun j _ => by simpa [welfare] using hmax (some j)⟩) (highestOtherBid_nonneg b i)
   | some k =>
-    rw [welfare_some] at hmax
-    rw [sum_linearProfile_some, singleItem_some]
     by_cases hki : k = i
-    · rw [hki, ite_eq_right (Finset.notMem_erase i _), ite_eq_left rfl, sub_zero, mul_one]
-    · rw [ite_eq_left (Finset.mem_erase.2 ⟨hki, Finset.mem_univ k⟩), ite_eq_right hki, mul_zero,
-        sub_eq_zero]
-      refine le_antisymm (highestOtherBid_le_iff.2 ⟨?_, fun j _ => ?_⟩) (le_highestOtherBid hki)
-      · simpa only [welfare_none] using hmax none
-      · simpa only [welfare_some] using hmax (some j)
+    · simp [hki]
+    · simpa [hki, sub_eq_zero] using le_antisymm (highestOtherBid_le_iff.2
+        ⟨by simpa [welfare] using hmax none, fun j _ => by simpa [welfare] using hmax (some j)⟩)
+        (le_highestOtherBid hki)
 
 open Classical in
 /-- The winner of the Vickrey auction as a single-item outcome. -/
@@ -165,26 +133,21 @@ noncomputable def winner (b : ι → ℝ) : Option ι := if h : ∃ i, Wins b i 
 
 /-- The unique Vickrey winner, when there is one, is the single-item outcome. -/
 theorem winner_eq_some {b : ι → ℝ} {k : ι} (hk : Wins b k) : winner b = some k := by
-  unfold winner
-  split_ifs with h
-  · exact congrArg some (h.choose_spec.unique hk)
-  · exact absurd ⟨k, hk⟩ h
+  simp only [winner, dite_eq_left (⟨k, hk⟩ : ∃ i, Wins b i)]
+  exact congrArg some ((Exists.choose_spec (⟨k, hk⟩ : ∃ i, Wins b i)).unique hk)
 
 /-- Without a Vickrey winner, which happens only when there are no bidders (`exists_wins`), nobody
 gets the item. -/
 theorem winner_eq_none {b : ι → ℝ} (h : ¬∃ k, Wins b k) : winner b = none :=
   dite_eq_right h
 
-theorem singleItem_winner (b : ι → ℝ) : singleItem (winner b) = allocation b := by
-  funext i
+theorem singleItem_winner (b : ι → ℝ) : singleItem (winner b) = allocation b := funext fun i => by
   by_cases h : ∃ k, Wins b k
   · obtain ⟨k, hk⟩ := h
-    rw [winner_eq_some hk, singleItem_some]
-    by_cases hki : k = i
-    · subst hki
-      rw [ite_eq_left rfl, allocation_eq_one_iff.2 hk]
-    · rw [ite_eq_right hki, allocation_eq_zero_iff.2 fun hi => hki (hk.unique hi)]
-  · rw [winner_eq_none h, singleItem_none, allocation_eq_zero_iff.2 fun hi => h ⟨i, hi⟩]
+    rcases eq_or_ne k i with rfl | hki
+    · simp [winner_eq_some hk, allocation_eq_one_iff.2 hk]
+    · simp [winner_eq_some hk, hki, allocation_eq_zero_iff.2 fun hi => hki (hk.unique hi)]
+  · simp [winner_eq_none h, allocation_eq_zero_iff.2 fun hi => h ⟨i, hi⟩]
 
 /-- Every single-item outcome allocates a feasible 0-1 vector. -/
 theorem singleItem_mem_singleItemFeasible (ω : Option ι) : singleItem ω ∈ singleItemFeasible := by
@@ -206,17 +169,16 @@ private noncomputable def vickreyRule (f₀ : (ι → Option ι → ℝ) → Opt
 
 private theorem vickreyRule_linearProfile (f₀ : (ι → Option ι → ℝ) → Option ι) {b : ι → ℝ}
     (hb : 0 ≤ b) : vickreyRule f₀ (linearProfile singleItem b) = winner b := by
-  simp [vickreyRule, ownBids_linearProfile, hb]
+  have h : ownBids (linearProfile singleItem b) = b := funext fun _ => by simp [ownBids]
+  simp [vickreyRule, h, hb]
 
 private theorem isWelfareMaximizing_vickreyRule {f₀ : (ι → Option ι → ℝ) → Option ι}
     (hf₀ : GameTheory.Mechanism.IsWelfareMaximizing f₀) :
-    GameTheory.Mechanism.IsWelfareMaximizing (vickreyRule f₀) := by
-  intro B ω
+    GameTheory.Mechanism.IsWelfareMaximizing (vickreyRule f₀) := fun B ω => by
   by_cases h : 0 ≤ ownBids B ∧ linearProfile singleItem (ownBids B) = B
   · rw [← h.2, vickreyRule_linearProfile f₀ h.1]
     exact welfare_le_winner h.1 ω
-  · simp only [vickreyRule, h, ↓reduceIte]
-    exact hf₀ B ω
+  · simpa [vickreyRule, h] using hf₀ B ω
 
 /-- **VCG with Vickrey's tie-breaking charges as Vickrey**: if a welfare-maximizing outcome rule
 `f` gives the item to the Vickrey winner on the linear valuations of the bids `b`, then VCG, run
@@ -247,35 +209,28 @@ theorem exists_vcg_toSingleParameter_eq :
 /-! ### VCG directly on `singleItemFeasible` via `Option ι ≃ singleItemFeasible` -/
 
 omit [Fintype ι] in
-private theorem singleItem_injective : Function.Injective (singleItem (ι := ι))
-  | none, none, _ => rfl
-  | none, some k, h => absurd (congrFun h k) (by simp)
-  | some k, none, h => absurd (congrFun h k) (by simp)
-  | some k₁, some k₂, h => by
-    have hk := congrFun h k₁
-    simp only [singleItem_some, ↓reduceIte] at hk
-    split_ifs at hk with h21
-    · exact congrArg some h21.symm
-    · exact absurd hk one_ne_zero
+private theorem singleItem_injective : Function.Injective (singleItem (ι := ι)) := by
+  rintro (_ | k₁) (_ | k₂) h
+  · rfl
+  · simpa using congrFun h k₂
+  · simpa using congrFun h k₁
+  · exact congrArg some (by simpa using (congrFun h k₁).symm : k₂ = k₁).symm
 
 private theorem exists_singleItem_eq_of_mem {y : ι → ℝ} (hy : y ∈ singleItemFeasible) :
     ∃ ω : Option ι, singleItem ω = y := by
   by_cases h : ∃ k, y k = 1
   · obtain ⟨k, hk⟩ := h
     refine ⟨some k, funext fun i => ?_⟩
-    rw [singleItem_some]
     rcases eq_or_ne k i with rfl | hki
     · simp [hk]
-    · rw [ite_eq_right hki]
-      rcases hy.1 i with hi | hi
-      · exact hi.symm
-      · have hy0 (j : ι) : 0 ≤ y j := by rcases hy.1 j with h0 | h1 <;> linarith
-        have hle := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ ({k, i} : Finset ι))
-          fun j _ _ => hy0 j
-        rw [Finset.sum_pair hki] at hle
-        linarith [hy.2]
+    · simp only [singleItem_some, ite_eq_right hki]
+      refine ((hy.1 i).resolve_right fun hi => ?_).symm
+      have hle := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ ({k, i} : Finset ι))
+        fun j _ _ => (hy.1 j).elim (·.ge) (· ▸ zero_le_one)
+      rw [Finset.sum_pair hki, hk, hi] at hle
+      grind [hy.2]
   · push Not at h
-    exact ⟨none, funext fun i => (singleItem_none i).trans ((hy.1 i).resolve_right (h i)).symm⟩
+    exact ⟨none, funext fun i => by simp [(hy.1 i).resolve_right (h i)]⟩
 
 /-- The canonical bijection between `Option ι` and `singleItemFeasible`: `none` is the zero
 allocation and `some i` gives the item to bidder `i`. -/
@@ -291,8 +246,9 @@ theorem singleItemEquiv_apply (ω : Option ι) : (singleItemEquiv ω : ι → �
 noncomputable instance instFintypeSingleItemFeasible : Fintype (singleItemFeasible (ι := ι)) :=
   Fintype.ofEquiv (Option ι) singleItemEquiv
 
+omit [LinearOrder ι] in
 instance instNonemptySingleItemFeasible : Nonempty (singleItemFeasible (ι := ι)) :=
-  ⟨singleItemEquiv none⟩
+  ⟨⟨0, fun _ => Or.inl rfl, Finset.sum_const_zero.trans_le zero_le_one⟩⟩
 
 /-- The feasible single-item allocation in which bidder `i` alone gets the item. -/
 def singleWinner (i : ι) : singleItemFeasible (ι := ι) :=
@@ -355,9 +311,8 @@ theorem vcg_singleItemFeasible_allocation {b : ι → ℝ} (hb : 0 ≤ b) :
 §9.3.5.1). -/
 theorem vcg_singleItemFeasible_payment {b : ι → ℝ} (hb : 0 ≤ b) :
     ((vcg (vcgOutcome (ι := ι))).toSingleParameter Subtype.val).payment b =
-      mechanism.payment b := by
-  let hmax := GameTheory.Mechanism.exists_isWelfareMaximizing (ι := ι) (Ω := Option ι)
-  funext i
+      mechanism.payment b := funext fun i => by
+  have hmax := GameTheory.Mechanism.exists_isWelfareMaximizing (ι := ι) (Ω := Option ι)
   dsimp only [GameTheory.Mechanism.toSingleParameter]
   unfold vcgOutcome
   rw [GameTheory.Mechanism.vcg_payment_comp_equiv singleItemEquiv]

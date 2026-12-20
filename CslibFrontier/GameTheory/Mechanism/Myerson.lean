@@ -10,9 +10,9 @@ module
 public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -92,38 +92,30 @@ over a uniform partition of `[a, b]` into `N` pieces telescopes to
 theorem eq_of_abs_sub_le_mul_sub {φ f : ℝ → ℝ} {a b : ℝ} (hab : a ≤ b)
     (h : ∀ z y, a ≤ z → z ≤ y → y ≤ b → |φ y - φ z| ≤ (y - z) * (f y - f z)) :
     φ b = φ a := by
-  have key : ∀ N : ℕ, 0 < N → |φ b - φ a| ≤ (b - a) * (f b - f a) / N := by
-    intro N hN
-    have hNpos : (0 : ℝ) < N := by exact_mod_cast hN
-    set d := (b - a) / N with hd
-    have hd0 : 0 ≤ d := div_nonneg (sub_nonneg.2 hab) hNpos.le
-    let t : ℕ → ℝ := fun k => a + k * d
-    have ht0 : t 0 = a := by simp only [t, Nat.cast_zero, zero_mul, add_zero]
+  have key (N : ℕ) (hN : 0 < N) : |φ b - φ a| ≤ (b - a) * (f b - f a) / N := by
+    set d := (b - a) / N
+    have hd0 : 0 ≤ d := div_nonneg (sub_nonneg.2 hab) (by positivity)
+    let t (k : ℕ) : ℝ := a + k * d
     have htN : t N = b := by simp only [t, d]; field_simp; ring
-    have hstep : ∀ k, t (k + 1) - t k = d := by intro k; simp only [t]; push_cast; ring
-    have hbounds : ∀ k, k < N → a ≤ t k ∧ t k ≤ t (k + 1) ∧ t (k + 1) ≤ b := by
-      intro k hk
-      refine ⟨?_, ?_, ?_⟩
-      · have : (0 : ℝ) ≤ k * d := mul_nonneg (Nat.cast_nonneg k) hd0
-        simp only [t]; linarith
-      · linarith [hstep k]
-      · have hk' : ((k + 1 : ℕ) : ℝ) ≤ N := by exact_mod_cast hk
-        have : ((k + 1 : ℕ) : ℝ) * d ≤ N * d := mul_le_mul_of_nonneg_right hk' hd0
-        rw [← htN]; simp only [t]; linarith
+    have hstep (k : ℕ) : t (k + 1) - t k = d := by simp only [t]; push_cast; ring
     calc |φ b - φ a| = |∑ k ∈ Finset.range N, (φ (t (k + 1)) - φ (t k))| := by
-          rw [Finset.sum_range_sub (fun k => φ (t k)), ht0, htN]
+          rw [Finset.sum_range_sub (fun k => φ (t k)), htN]
+          simp only [t, Nat.cast_zero, zero_mul, add_zero]
       _ ≤ ∑ k ∈ Finset.range N, |φ (t (k + 1)) - φ (t k)| := Finset.abs_sum_le_sum_abs _ _
       _ ≤ ∑ k ∈ Finset.range N, d * (f (t (k + 1)) - f (t k)) := by
           refine Finset.sum_le_sum fun k hk => ?_
-          obtain ⟨h1, h2, h3⟩ := hbounds k (Finset.mem_range.1 hk)
-          have := h _ _ h1 h2 h3
+          have hk' : ((k + 1 : ℕ) : ℝ) ≤ N := by exact_mod_cast Finset.mem_range.1 hk
+          have := h (t k) (t (k + 1))
+            (by simp only [t]; linarith [mul_nonneg (Nat.cast_nonneg k) hd0])
+            (by linarith [hstep k]) (by rw [← htN]; simp only [t]; gcongr)
           rwa [hstep k] at this
       _ = d * (f b - f a) := by
-          rw [← Finset.mul_sum, Finset.sum_range_sub (fun k => f (t k)), ht0, htN]
+          rw [← Finset.mul_sum, Finset.sum_range_sub (fun k => f (t k)), htN]
+          simp only [t, Nat.cast_zero, zero_mul, add_zero]
       _ = (b - a) * (f b - f a) / N := by simp only [d]; ring
   exact sub_eq_zero.1 <| abs_nonpos_iff.1 <|
     ge_of_tendsto (tendsto_const_div_atTop_nhds_zero_nat _)
-      (eventually_atTop.2 ⟨1, fun N hN => key N hN⟩)
+      (eventually_atTop.2 ⟨1, key⟩)
 
 /-- **One-dimensional envelope / payment identity on a closed interval `[a, b] ⊆ s`**:
 if `(X, P)` is incentive compatible on `s` and `[a, b] ⊆ s`, then the truthful utility difference
@@ -132,22 +124,18 @@ theorem IsTruthfulOn.utility_sub_utility_eq_integral {X P : ℝ → ℝ} {s : Se
     (hT : IsTruthfulOn X P s) {a b : ℝ} (hab : a ≤ b) (hs : Set.Icc a b ⊆ s) :
     (b * X b - P b) - (a * X a - P a) = ∫ t in a..b, X t := by
   have hX : MonotoneOn X (Set.Icc a b) := hT.monotoneOn.mono hs
-  set φ : ℝ → ℝ := fun v => (v * X v - P v) - ∫ t in a..v, X t with hφ
-  have hconst : φ b = φ a := by
-    refine eq_of_abs_sub_le_mul_sub (f := X) hab fun z y haz hzy hyb => ?_
-    have h1 := hT y (hs ⟨haz.trans hzy, hyb⟩) z (hs ⟨haz, hzy.trans hyb⟩)
-    have h2 := hT z (hs ⟨haz, hzy.trans hyb⟩) y (hs ⟨haz.trans hzy, hyb⟩)
-    obtain ⟨hI1, hI2⟩ := (hX.mono (Set.Icc_subset_Icc haz hyb)).intervalIntegral_bounds hzy
-    have hsplit : ∫ t in a..y, X t = (∫ t in a..z, X t) + ∫ t in z..y, X t :=
-      (integral_add_adjacent_intervals
+  have hconst := eq_of_abs_sub_le_mul_sub (φ := fun v => (v * X v - P v) - ∫ t in a..v, X t)
+    (f := X) hab fun z y haz hzy hyb => by
+      have h1 := hT y (hs ⟨haz.trans hzy, hyb⟩) z (hs ⟨haz, hzy.trans hyb⟩)
+      have h2 := hT z (hs ⟨haz, hzy.trans hyb⟩) y (hs ⟨haz.trans hzy, hyb⟩)
+      obtain ⟨hI1, hI2⟩ := (hX.mono (Set.Icc_subset_Icc haz hyb)).intervalIntegral_bounds hzy
+      have hsplit := integral_add_adjacent_intervals (μ := volume)
         (Set.uIcc_of_le haz ▸ hX.mono
           (Set.Icc_subset_Icc_right (hzy.trans hyb))).intervalIntegrable
-        (Set.uIcc_of_le hzy ▸ hX.mono
-          (Set.Icc_subset_Icc haz hyb)).intervalIntegrable).symm
-    simp only [hφ]
-    rw [hsplit, abs_le]
-    constructor <;> nlinarith
-  simp only [hφ, intervalIntegral.integral_same, sub_zero] at hconst
+        (Set.uIcc_of_le hzy ▸ hX.mono (Set.Icc_subset_Icc haz hyb)).intervalIntegrable
+      rw [← hsplit, abs_le]
+      constructor <;> nlinarith
+  simp only [intervalIntegral.integral_same, sub_zero] at hconst
   linarith
 
 /-- **One-dimensional sufficiency**: if `X` is monotone on an order-connected set `s` and the

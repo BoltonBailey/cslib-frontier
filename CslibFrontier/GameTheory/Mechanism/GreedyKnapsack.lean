@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Knapsack
 public import CslibFrontier.GameTheory.Mechanism.PriorityOrder
-import CslibFrontier.Tactic.SumRing
+import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -37,9 +37,9 @@ This module proves:
   nonnegative sizes and `W ≥ 0`, `allocation w W` always outputs a 0-1 knapsack-feasible vector.
 * **Monotonicity and DSIC / IR** (`isMonotone_allocation`, `mechanism_isDSIC`, `mechanism_isIR`,
   `mechanism_isNormalized`, `mechanism_payment_eq_myersonPayment`; [Roughgarden2013CS364A],
-  Lecture 4, Exercise 18): when all `w i > 0` and `W ≥ 0`, the greedy allocation rule is monotone,
-  so pairing it with `SingleParameter.criticalBidMechanism` yields a DSIC, individually rational,
-  normalized mechanism whose payments agree with Myerson's integral formula.
+  Lecture 4, Exercise 18): when all `w i ≥ 0`, the greedy allocation rule is monotone and
+  `SingleParameter.criticalBidMechanism` matches Myerson's integral payment formula (with IR and
+  normalization unconditionally, and DSIC stated for `w i > 0`).
 * **`1/2`-approximation to optimal welfare** (`two_mul_welfare_ge`; [Roughgarden2013CS364A],
   Lecture 4, §2.2, Theorem 2.1, p. 5): whenever `0 < w i ≤ W` for every bidder `i`, the greedy
   allocation recovers at least half of the welfare of every `y ∈ knapsackFeasible w W` (proved via
@@ -96,11 +96,8 @@ variable [LinearOrder ι]
 
 private theorem div_update_eq (w b : ι → ℝ) (i : ι) (z : ℝ) :
     (fun k => Function.update b i z k / w k) =
-      Function.update (fun k => b k / w k) i (z / w i) := by
-  funext k
-  rcases eq_or_ne k i with rfl | hki
-  · simp
-  · simp [Function.update_of_ne hki]
+      Function.update (fun k => b k / w k) i (z / w i) :=
+  funext <| Function.apply_update (fun k x => x / w k) b i z
 
 variable [Fintype ι]
 
@@ -115,12 +112,9 @@ private theorem mem_densityPrefix_iff {w b : ι → ℝ} {i j : ι} :
   simp only [densityPrefix, Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and]
 
 private theorem densityPrefix_subset_of_beats {w b : ι → ℝ} {j i : ι}
-    (h : Beats (fun k => b k / w k) j i) : densityPrefix w b j ⊆ densityPrefix w b i := by
-  intro k hk
-  rw [mem_densityPrefix_iff] at hk ⊢
-  rcases hk with rfl | hkj
-  · exact Or.inr h
-  · exact Or.inr (beats_trans hkj h)
+    (h : Beats (fun k => b k / w k) j i) : densityPrefix w b j ⊆ densityPrefix w b i :=
+  fun _ hk => mem_densityPrefix_iff.2 <|
+    (mem_densityPrefix_iff.1 hk).elim (· ▸ .inr h) fun hkj => .inr (beats_trans hkj h)
 
 /-- Step 2 of the greedy knapsack rule ([Roughgarden2013CS364A], Lecture 4, §2.2): the set of
 bidders whose bang-per-buck prefix fits within capacity `W`. -/
@@ -134,23 +128,18 @@ private theorem mem_prefixWinners_iff {w : ι → ℝ} {W : ℝ} {b : ι → ℝ
 
 private theorem prefixWinners_downward {w : ι → ℝ} (hw : ∀ k, 0 ≤ w k) {W : ℝ} {b : ι → ℝ}
     {i j : ι} (hi : i ∈ prefixWinners w W b) (hji : Beats (fun k => b k / w k) j i) :
-    j ∈ prefixWinners w W b := by
-  rw [mem_prefixWinners_iff] at hi ⊢
-  exact (Finset.sum_le_sum_of_subset_of_nonneg (densityPrefix_subset_of_beats hji)
-    fun k _ _ => hw k).trans hi
+    j ∈ prefixWinners w W b :=
+  mem_prefixWinners_iff.2 <| (Finset.sum_le_sum_of_subset_of_nonneg
+    (densityPrefix_subset_of_beats hji) fun k _ _ => hw k).trans (mem_prefixWinners_iff.1 hi)
 
 private theorem prefixWinners_sum_weight_le {w : ι → ℝ} (hw : ∀ k, 0 ≤ w k) {W : ℝ} (hW : 0 ≤ W)
     (b : ι → ℝ) : ∑ j ∈ prefixWinners w W b, w j ≤ W := by
   rcases (prefixWinners w W b).eq_empty_or_nonempty with h | hne
-  · rw [h, Finset.sum_empty]; exact hW
+  · simp [h, hW]
   · obtain ⟨m, hm, hlast⟩ := exists_beats_min (fun k => b k / w k) hne
-    have hsub : prefixWinners w W b ⊆ densityPrefix w b m := fun x hx => by
-      rw [mem_densityPrefix_iff]
-      rcases eq_or_ne x m with rfl | hxm
-      · exact Or.inl rfl
-      · exact Or.inr (hlast x hx hxm)
-    exact (Finset.sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => hw k).trans
-      (mem_prefixWinners_iff.1 hm)
+    refine (Finset.sum_le_sum_of_subset_of_nonneg (fun x hx => mem_densityPrefix_iff.2 ?_)
+      fun k _ _ => hw k).trans (mem_prefixWinners_iff.1 hm)
+    exact (eq_or_ne x m).imp_right (hlast x hx)
 
 /-! ### Step 3: Best feasible single bidder and greedy knapsack rule -/
 
@@ -171,33 +160,29 @@ private theorem mem_singleWinners_iff {w : ι → ℝ} {W : ℝ} {b : ι → ℝ
 private theorem singleWinners_eq_singleton_of_mem {w : ι → ℝ} {W : ℝ} {b : ι → ℝ} {i : ι}
     (hi : i ∈ singleWinners w W b) : singleWinners w W b = {i} := by
   ext j
-  rw [Finset.mem_singleton, mem_singleWinners_iff]
-  refine ⟨fun hj => ?_, fun h => h ▸ mem_singleWinners_iff.1 hi⟩
-  by_contra hji
-  have hi' := mem_singleWinners_iff.1 hi
-  exact beats_irrefl b i (beats_trans (hi'.2 j hj.1 hji) (hj.2 i hi'.1 (Ne.symm hji)))
+  simp only [Finset.mem_singleton, mem_singleWinners_iff]
+  exact ⟨fun hj => by_contra fun hji =>
+    beats_asymm ((mem_singleWinners_iff.1 hi).2 j hj.1 hji)
+      (hj.2 i (mem_singleWinners_iff.1 hi).1 (Ne.symm hji)),
+    fun h => h ▸ mem_singleWinners_iff.1 hi⟩
 
 private theorem singleWinners_sum_weight_le {w : ι → ℝ} {W : ℝ} (hW : 0 ≤ W) (b : ι → ℝ) :
     ∑ j ∈ singleWinners w W b, w j ≤ W := by
   rcases (singleWinners w W b).eq_empty_or_nonempty with h | ⟨i, hi⟩
-  · rw [h, Finset.sum_empty]; exact hW
+  · simp [h, hW]
   · rw [singleWinners_eq_singleton_of_mem hi, Finset.sum_singleton]
     exact (mem_singleWinners_iff.1 hi).1
 
 private theorem le_sum_singleWinners {w : ι → ℝ} {W : ℝ} {b : ι → ℝ} {k : ι}
     (hk : w k ≤ W) : b k ≤ ∑ j ∈ singleWinners w W b, b j := by
   classical
-  let F : Finset ι := Finset.univ.filter fun j => w j ≤ W
-  have hF : F.Nonempty := ⟨k, Finset.mem_filter.2 ⟨Finset.mem_univ k, hk⟩⟩
-  obtain ⟨m, hm, hmin⟩ := exists_beats_max b hF
-  have hm_best : IsBestSingle w W b m :=
+  obtain ⟨m, hm, hmax⟩ := exists_beats_max b (A := Finset.univ.filter fun j => w j ≤ W)
+    ⟨k, Finset.mem_filter.2 ⟨Finset.mem_univ k, hk⟩⟩
+  have hbest : IsBestSingle w W b m :=
     ⟨(Finset.mem_filter.1 hm).2,
-      fun j hj hjm => hmin j (Finset.mem_filter.2 ⟨Finset.mem_univ j, hj⟩) hjm⟩
-  have hm_mem : m ∈ singleWinners w W b := mem_singleWinners_iff.2 hm_best
-  rw [singleWinners_eq_singleton_of_mem hm_mem, Finset.sum_singleton]
-  rcases eq_or_ne k m with rfl | hkm
-  · exact le_rfl
-  · exact le_of_beats (hm_best.2 k hk hkm)
+      fun j hj hjm => hmax j (Finset.mem_filter.2 ⟨Finset.mem_univ j, hj⟩) hjm⟩
+  rw [singleWinners_eq_singleton_of_mem (mem_singleWinners_iff.2 hbest), Finset.sum_singleton]
+  exact (eq_or_ne k m).elim (· ▸ le_rfl) fun hkm => le_of_beats (hbest.2 k hk hkm)
 
 /-- **Greedy knapsack winning set** ([Roughgarden2013CS364A], Lecture 4, §2.2, step (3)): returns
 whichever of `prefixWinners w W b` and `singleWinners w W b` has higher reported surplus (breaking
@@ -224,12 +209,10 @@ private theorem sum_mul_allocation_eq (w : ι → ℝ) (W : ℝ) (b : ι → ℝ
   simp only [allocation, mul_ite, mul_one, mul_zero, Finset.sum_ite_mem, Finset.univ_inter]
 
 /-- `allocation w W` is a 0-1 allocation rule. -/
-theorem isBinary_allocation (w : ι → ℝ) (W : ℝ) : IsBinary (allocation w W) := fun b _ i => by
+theorem isBinary_allocation (w : ι → ℝ) (W : ℝ) : IsBinary (allocation w W) := fun _ _ _ => by
   classical
   unfold allocation
-  split_ifs
-  · exact Or.inr rfl
-  · exact Or.inl rfl
+  split_ifs <;> simp
 
 /-- For nonnegative sizes and capacity `W ≥ 0`, `allocation w W` always chooses a knapsack-feasible
 allocation. -/
@@ -244,152 +227,100 @@ theorem allocation_mem_knapsackFeasible {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i)
 
 /-! ### Monotonicity and DSIC / IR (Roughgarden Lecture 4, Exercise 18) -/
 
-private theorem prefixWinners_update_eq_of_mem {w : ι → ℝ} (hw : ∀ k, 0 < w k) {W : ℝ}
+private theorem mem_prefixWinners_of_update {w : ι → ℝ} (hw : ∀ k, 0 ≤ w k) {W : ℝ}
+    {b : ι → ℝ} {i x : ι} {z : ℝ} (hz : b i ≤ z) (hxi : x ≠ i)
+    (hx' : x ∈ prefixWinners w W (Function.update b i z)) : x ∈ prefixWinners w W b := by
+  have hsub : densityPrefix w b x ⊆ densityPrefix w (Function.update b i z) x := fun y hy => by
+    rw [mem_densityPrefix_iff, div_update_eq]
+    rcases mem_densityPrefix_iff.1 hy with rfl | hyx
+    · exact .inl rfl
+    · rcases eq_or_ne y i with rfl | hyi
+      · exact .inr (beats_update_left (div_le_div_of_nonneg_right hz (hw y)) hyx)
+      · exact .inr ((beats_update_of_ne hyi hxi).2 hyx)
+  exact mem_prefixWinners_iff.2 <|
+    (Finset.sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => hw k).trans
+      (mem_prefixWinners_iff.1 hx')
+
+private theorem prefixWinners_update_eq_of_mem {w : ι → ℝ} (hw : ∀ k, 0 ≤ w k) {W : ℝ}
     {b : ι → ℝ} {i : ι} {z : ℝ} (hz : b i ≤ z) (hi : i ∈ prefixWinners w W b) :
     prefixWinners w W (Function.update b i z) = prefixWinners w W b := by
-  have hw0 : ∀ k, 0 ≤ w k := fun k => (hw k).le
-  have hW : 0 ≤ W :=
-    (Finset.sum_nonneg fun k _ => hw0 k).trans (mem_prefixWinners_iff.1 hi)
-  have hdiv : b i / w i ≤ z / w i := div_le_div_of_nonneg_right hz (hw i).le
+  have hW : 0 ≤ W := (Finset.sum_nonneg fun k _ => hw k).trans (mem_prefixWinners_iff.1 hi)
   ext x
-  constructor
-  · intro hx'
-    by_contra hx
-    have hxi : x ≠ i := fun h => hx (h ▸ hi)
-    have hsub : densityPrefix w b x ⊆ densityPrefix w (Function.update b i z) x := by
-      intro y hy
-      rw [mem_densityPrefix_iff] at hy ⊢
-      rw [div_update_eq]
-      rcases hy with rfl | hyx
-      · exact Or.inl rfl
-      · by_cases hyi : y = i
-        · subst hyi; exact Or.inr (beats_update_left hdiv hyx)
-        · exact Or.inr ((beats_update_of_ne hyi hxi).2 hyx)
-    have hle : ∑ k ∈ densityPrefix w b x, w k ≤
-        ∑ k ∈ densityPrefix w (Function.update b i z) x, w k :=
-      Finset.sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => hw0 k
-    exact hx (mem_prefixWinners_iff.2 (hle.trans (mem_prefixWinners_iff.1 hx')))
-  · intro hx
-    rw [mem_prefixWinners_iff]
-    have hsub : densityPrefix w (Function.update b i z) x ⊆ prefixWinners w W b := by
-      intro y hy
-      rw [mem_densityPrefix_iff, div_update_eq] at hy
-      rcases hy with rfl | hyx
-      · exact hx
-      · by_cases hyi : y = i
-        · exact hyi ▸ hi
-        · by_cases hxi : x = i
-          · exact prefixWinners_downward hw0 hi (beats_of_update_right hdiv (hxi ▸ hyx))
-          · exact prefixWinners_downward hw0 hx ((beats_update_of_ne hyi hxi).1 hyx)
-    exact (Finset.sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => hw0 k).trans
-      (prefixWinners_sum_weight_le hw0 hW b)
-
-private theorem prefixWinners_update_subset_of_notMem {w : ι → ℝ} (hw : ∀ k, 0 < w k) {W : ℝ}
-    {b : ι → ℝ} {i : ι} {z : ℝ} (hz : b i ≤ z)
-    (hi' : i ∉ prefixWinners w W (Function.update b i z)) :
-    prefixWinners w W (Function.update b i z) ⊆ prefixWinners w W b := by
-  have hw0 : ∀ k, 0 ≤ w k := fun k => (hw k).le
-  have hdiv : b i / w i ≤ z / w i := div_le_div_of_nonneg_right hz (hw i).le
-  intro x hx'
-  have hxi : x ≠ i := fun h => hi' (h ▸ hx')
-  have hx_beats_i : Beats (fun k => Function.update b i z k / w k) x i :=
-    (beats_trichotomous hxi).resolve_right fun hi_beats_x =>
-      hi' (prefixWinners_downward hw0 hx' hi_beats_x)
-  rw [div_update_eq] at hx_beats_i
-  have hsub : densityPrefix w b x ⊆ densityPrefix w (Function.update b i z) x := by
-    intro y hy
-    rw [mem_densityPrefix_iff] at hy ⊢
-    rw [div_update_eq]
+  refine ⟨fun hx' => (eq_or_ne x i).elim (· ▸ hi) fun hxi =>
+    mem_prefixWinners_of_update hw hz hxi hx', fun hx => mem_prefixWinners_iff.2 ?_⟩
+  have hsub : densityPrefix w (Function.update b i z) x ⊆ prefixWinners w W b := fun y hy => by
+    rw [mem_densityPrefix_iff, div_update_eq] at hy
     rcases hy with rfl | hyx
-    · exact Or.inl rfl
-    · by_cases hyi : y = i
-      · have hbi := beats_update_left (s := fun k => b k / w k) hdiv (hyi ▸ hyx)
-        exact absurd (beats_trans hbi hx_beats_i) (beats_irrefl _ _)
-      · exact Or.inr ((beats_update_of_ne hyi hxi).2 hyx)
-  exact mem_prefixWinners_iff.2
-    ((Finset.sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => hw0 k).trans
-      (mem_prefixWinners_iff.1 hx'))
+    · exact hx
+    · rcases eq_or_ne y i with rfl | hyi
+      · exact hi
+      · rcases eq_or_ne x i with rfl | hxi
+        · exact prefixWinners_downward hw hi
+            (beats_of_update_right (div_le_div_of_nonneg_right hz (hw x)) hyx)
+        · exact prefixWinners_downward hw hx ((beats_update_of_ne hyi hxi).1 hyx)
+  exact (Finset.sum_le_sum_of_subset_of_nonneg hsub fun k _ _ => hw k).trans
+    (prefixWinners_sum_weight_le hw hW b)
 
 /-- **Monotonicity of the greedy knapsack allocation rule** ([Roughgarden2013CS364A], Lecture 4,
-Exercise 18): when all bidder sizes `w i` are strictly positive, raising bidder `i`'s bid from `z`
+Exercise 18): when all bidder sizes `w i` are nonnegative, raising bidder `i`'s bid from `z`
 to `z' ≥ z` never turns a winner into a loser. -/
-theorem isMonotone_allocation {w : ι → ℝ} (hw : ∀ i, 0 < w i) {W : ℝ} :
+theorem isMonotone_allocation {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i) {W : ℝ} :
     IsMonotone (allocation w W) := by
   classical
-  intro i b hb z hz z' hz' hzz'
+  intro i b hb z hz z' _ hzz'
   set b₁ := Function.update b i z
-  set b₂ := Function.update b i z'
-  have hb₁_nonneg : 0 ≤ b₁ := update_nonneg hb i hz
-  have hb₂_eq : b₂ = Function.update b₁ i z' := by simp only [b₁, b₂, Function.update_idem]
-  have hb₁_i : b₁ i = z := Function.update_self i z b
-  change allocation w W b₁ i ≤ allocation w W b₂ i
-  unfold allocation
-  split_ifs with h1 h2
-  · exact le_rfl
-  · exfalso
-    apply h2
+  have hb₁_nn : 0 ≤ b₁ := update_nonneg hb i hz
+  have hz₁ : b₁ i ≤ z' := by simpa only [b₁, Function.update_self] using hzz'
+  change allocation w W b₁ i ≤ allocation w W (Function.update b i z') i
+  rw [← Function.update_idem (f := b) (a := i) (v := z) (w := z')]
+  set b₂ := Function.update b₁ i z'
+  have hmem : i ∈ greedyWinners w W b₁ → i ∈ greedyWinners w W b₂ := fun h1 => by
     unfold greedyWinners at h1 ⊢
     split_ifs at h1 with hcmp1
-    · have hpre_eq : prefixWinners w W b₂ = prefixWinners w W b₁ := by
-        rw [hb₂_eq]
-        exact prefixWinners_update_eq_of_mem hw (hb₁_i ▸ hzz') h1
+    · have hpre_eq : prefixWinners w W b₂ = prefixWinners w W b₁ :=
+        prefixWinners_update_eq_of_mem hw hz₁ h1
       have hpre_val : ∑ j ∈ prefixWinners w W b₁, b₁ j ≤ ∑ j ∈ prefixWinners w W b₂, b₂ j := by
         rw [hpre_eq]
-        refine Finset.sum_le_sum fun j _ => ?_
-        rcases eq_or_ne j i with rfl | hji
-        · simp only [b₁, b₂, Function.update_self]; exact hzz'
-        · simp only [b₁, b₂, Function.update_of_ne hji, le_rfl]
+        exact Finset.sum_le_sum fun j _ => (eq_or_ne j i).elim
+          (fun h => h ▸ by simpa only [b₂, Function.update_self] using hz₁)
+          (fun h => by simp only [b₂, Function.update_of_ne h, le_rfl])
       split_ifs with hcmp2
-      · rw [hpre_eq]; exact h1
+      · exact hpre_eq ▸ h1
       · by_contra hi_not
         have hsum_eq : ∑ j ∈ singleWinners w W b₂, b₂ j = ∑ j ∈ singleWinners w W b₂, b₁ j :=
-          Finset.sum_congr rfl fun j hj => by
-            have hji : j ≠ i := fun h => hi_not (h ▸ hj)
-            simp only [b₁, b₂, Function.update_of_ne hji]
+          Finset.sum_update_of_notMem hi_not ..
         have hle_single :
             ∑ j ∈ singleWinners w W b₂, b₁ j ≤ ∑ j ∈ singleWinners w W b₁, b₁ j := by
           rcases (singleWinners w W b₂).eq_empty_or_nonempty with hemp | ⟨k, hk⟩
           · rw [hemp, Finset.sum_empty]
-            exact Finset.sum_nonneg fun j _ => hb₁_nonneg j
+            exact Finset.sum_nonneg fun j _ => hb₁_nn j
           · rw [singleWinners_eq_singleton_of_mem hk, Finset.sum_singleton]
             exact le_sum_singleWinners (mem_singleWinners_iff.1 hk).1
         linarith
-    · have hi_best1 : IsBestSingle w W b₁ i := mem_singleWinners_iff.1 h1
-      have hi_best2 : IsBestSingle w W b₂ i :=
-        ⟨hi_best1.1, fun j hj hji => by
-          rw [hb₂_eq]
-          exact beats_update_left (hb₁_i ▸ hzz') (hi_best1.2 j hj hji)⟩
-      have hi_mem2 : i ∈ singleWinners w W b₂ := mem_singleWinners_iff.2 hi_best2
-      by_cases hi_pre2 : i ∈ prefixWinners w W b₂
-      · split_ifs
-        · exact hi_pre2
-        · exact hi_mem2
-      · have hsub : prefixWinners w W b₂ ⊆ prefixWinners w W b₁ := by
-          rw [hb₂_eq]
-          exact prefixWinners_update_subset_of_notMem hw (hb₁_i ▸ hzz') (hb₂_eq ▸ hi_pre2)
-        have hpre_le : ∑ j ∈ prefixWinners w W b₂, b₂ j ≤ ∑ j ∈ prefixWinners w W b₁, b₁ j := by
-          have heq : ∑ j ∈ prefixWinners w W b₂, b₂ j = ∑ j ∈ prefixWinners w W b₂, b₁ j :=
-            Finset.sum_congr rfl fun j hj => by
-              have hji : j ≠ i := fun h => hi_pre2 (h ▸ hj)
-              simp only [b₁, b₂, Function.update_of_ne hji]
-          rw [heq]
-          exact Finset.sum_le_sum_of_subset_of_nonneg hsub fun j _ _ => hb₁_nonneg j
-        have hsing1 : ∑ j ∈ singleWinners w W b₁, b₁ j = z := by
-          rw [singleWinners_eq_singleton_of_mem h1, Finset.sum_singleton, hb₁_i]
+    · have hi_mem2 : i ∈ singleWinners w W b₂ :=
+        mem_singleWinners_iff.2 ⟨(mem_singleWinners_iff.1 h1).1,
+          fun j hj hji => beats_update_left hz₁ ((mem_singleWinners_iff.1 h1).2 j hj hji)⟩
+      split_ifs with hcmp2
+      · by_contra hi_pre2
+        have hsub : prefixWinners w W b₂ ⊆ prefixWinners w W b₁ := fun x hx' =>
+          mem_prefixWinners_of_update hw hz₁ (fun h => hi_pre2 (h ▸ hx')) hx'
+        have hpre_le : ∑ j ∈ prefixWinners w W b₂, b₂ j ≤ ∑ j ∈ prefixWinners w W b₁, b₁ j :=
+          (Finset.sum_update_of_notMem hi_pre2 ..).trans_le
+            (Finset.sum_le_sum_of_subset_of_nonneg hsub fun j _ _ => hb₁_nn j)
+        have hsing1 : ∑ j ∈ singleWinners w W b₁, b₁ j = b₁ i := by
+          rw [singleWinners_eq_singleton_of_mem h1, Finset.sum_singleton]
         have hsing2 : ∑ j ∈ singleWinners w W b₂, b₂ j = z' := by
           rw [singleWinners_eq_singleton_of_mem hi_mem2, Finset.sum_singleton]
-          exact Function.update_self i z' b
-        have hlt2 : ∑ j ∈ prefixWinners w W b₂, b₂ j < ∑ j ∈ singleWinners w W b₂, b₂ j := by
-          linarith
-        rw [ite_eq_right (not_le.2 hlt2)]
-        exact hi_mem2
-  · exact zero_le_one
-  · exact le_rfl
+          exact Function.update_self i z' b₁
+        linarith
+      · exact hi_mem2
+  unfold allocation
+  split_ifs <;> simp_all
 
 /-- **Greedy knapsack mechanism is DSIC** ([Roughgarden2013CS364A], Lecture 4, §2.2 & Ex. 18). -/
 theorem mechanism_isDSIC {w : ι → ℝ} (hw : ∀ i, 0 < w i) (W : ℝ) :
     (mechanism w W).IsDSIC :=
-  criticalBidMechanism_isDSIC (isMonotone_allocation hw) (isBinary_allocation w W)
+  criticalBidMechanism_isDSIC (isMonotone_allocation fun i => (hw i).le) (isBinary_allocation w W)
 
 /-- **Greedy knapsack mechanism is individually rational.** -/
 theorem mechanism_isIR (w : ι → ℝ) (W : ℝ) : (mechanism w W).IsIR :=
@@ -400,7 +331,7 @@ theorem mechanism_isNormalized (w : ι → ℝ) (W : ℝ) : (mechanism w W).IsNo
   criticalBidMechanism_isNormalized (isBinary_allocation w W)
 
 /-- **Greedy knapsack critical-bid payments equal Myerson's payments.** -/
-theorem mechanism_payment_eq_myersonPayment {w : ι → ℝ} (hw : ∀ i, 0 < w i) (W : ℝ)
+theorem mechanism_payment_eq_myersonPayment {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i) (W : ℝ)
     {b : ι → ℝ} (hb : 0 ≤ b) (i : ι) :
     (mechanism w W).payment b i = myersonPayment (allocation w W) b i :=
   criticalBid_mul_eq_myersonPayment (isMonotone_allocation hw) (isBinary_allocation w W) hb i
@@ -410,23 +341,18 @@ theorem mechanism_payment_eq_myersonPayment {w : ι → ℝ} (hw : ∀ i, 0 < w 
 omit [LinearOrder ι] in
 private theorem welfare_nonneg_of_mem {w : ι → ℝ} {W : ℝ} {b : ι → ℝ} (hb : 0 ≤ b)
     {y : ι → ℝ} (hy : y ∈ knapsackFeasible w W) : 0 ≤ ∑ i, b i * y i :=
-  Finset.sum_nonneg fun i _ => by
-    rcases hy.1 i with h0 | h1
-    · rw [h0, mul_zero]
-    · rw [h1, mul_one]; exact hb i
+  Finset.sum_nonneg fun i _ => by rcases hy.1 i with h | h <;> simp [h, show 0 ≤ b i from hb i]
 
 private theorem welfare_le_prefix_of_not_nonempty {w : ι → ℝ} {W : ℝ} {b : ι → ℝ} (hb : 0 ≤ b)
     {y : ι → ℝ} (hy : y ∈ knapsackFeasible w W)
     (hne : ¬ (Finset.univ \ prefixWinners w W b).Nonempty) :
     ∑ i, b i * y i ≤ ∑ j ∈ prefixWinners w W b, b j := by
-  rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hne
-  have hpre_univ : prefixWinners w W b = Finset.univ :=
-    Finset.Subset.antisymm (Finset.subset_univ _) hne
-  rw [hpre_univ]
-  refine Finset.sum_le_sum fun i _ => ?_
-  rcases hy.1 i with h0 | h1
-  · rw [h0, mul_zero]; exact hb i
-  · rw [h1, mul_one]
+  have hpre : prefixWinners w W b = Finset.univ :=
+    Finset.Subset.antisymm (Finset.subset_univ _)
+      (Finset.sdiff_eq_empty_iff_subset.1 (Finset.not_nonempty_iff_eq_empty.1 hne))
+  rw [hpre]
+  exact Finset.sum_le_sum fun i _ => by
+    rcases hy.1 i with h | h <;> simp [h, show 0 ≤ b i from hb i]
 
 /-- Fractional-knapsack cutoff bound at the stopping bidder `k`: when `prefixWinners w W b ≠ univ`,
 letting `k` be the first bidder outside `prefixWinners` in bang-per-buck order gives
@@ -444,59 +370,40 @@ private theorem welfare_le_prefix_add_cutoff {w : ι → ℝ} (hw : ∀ i, 0 < w
   set S := prefixWinners w W b
   obtain ⟨k, hk, hfirst⟩ := exists_beats_max (fun r => b r / w r) hne
   have hk_not : k ∉ S := (Finset.mem_sdiff.1 hk).2
-  have hS_beats_k : ∀ j ∈ S, Beats (fun r => b r / w r) j k := fun j hj => by
-    have hjk : j ≠ k := fun h => hk_not (h ▸ hj)
-    exact (beats_trichotomous hjk).resolve_right fun hkj =>
+  have hS_beats_k : ∀ j ∈ S, Beats (fun r => b r / w r) j k := fun j hj =>
+    (beats_trichotomous (i := j) (j := k) fun h => hk_not (h ▸ hj)).resolve_right fun hkj =>
       hk_not (prefixWinners_downward (fun r => (hw r).le) hj hkj)
   have hpref_k : densityPrefix w b k = insert k S := by
     ext j
-    rw [mem_densityPrefix_iff, Finset.mem_insert]
-    constructor
-    · rintro (rfl | hjk)
-      · exact Or.inl rfl
-      · right
-        by_contra hjnot
-        have hjdiff : j ∈ Finset.univ \ S := Finset.mem_sdiff.2 ⟨Finset.mem_univ j, hjnot⟩
-        have hjk_ne : j ≠ k := fun h => beats_irrefl _ k (h ▸ hjk)
-        exact beats_irrefl _ k (beats_trans (hfirst j hjdiff hjk_ne) hjk)
-    · rintro (rfl | hjS)
-      · exact Or.inl rfl
-      · exact Or.inr (hS_beats_k j hjS)
+    simp only [mem_densityPrefix_iff, Finset.mem_insert]
+    refine ⟨Or.imp_right fun hjk => by_contra fun hjnot => ?_, Or.imp_right (hS_beats_k j)⟩
+    exact beats_asymm (hfirst j (Finset.mem_sdiff.2 ⟨Finset.mem_univ j, hjnot⟩)
+      fun h => beats_irrefl _ k (h ▸ hjk)) hjk
   have hoverflow : W < ∑ j ∈ S, w j + w k := by
-    have hnot_le : ¬ ∑ j ∈ densityPrefix w b k, w j ≤ W := fun hle =>
-      hk_not (mem_prefixWinners_iff.2 hle)
-    rw [hpref_k, Finset.sum_insert hk_not] at hnot_le
+    have hnot : ¬ ∑ j ∈ densityPrefix w b k, w j ≤ W := mt mem_prefixWinners_iff.2 hk_not
+    rw [hpref_k, Finset.sum_insert hk_not] at hnot
     linarith
-  have hrat_in : ∀ j ∈ S, b k / w k ≤ b j / w j := fun j hj =>
-    le_of_beats (hS_beats_k j hj)
-  have hrat_out : ∀ j ∉ S, b j / w j ≤ b k / w k := fun j hj => by
-    rcases eq_or_ne j k with rfl | hjk
-    · exact le_rfl
-    · exact le_of_beats (hfirst j (Finset.mem_sdiff.2 ⟨Finset.mem_univ j, hj⟩) hjk)
+  have hrat_in : ∀ j ∈ S, b k / w k ≤ b j / w j := fun j hj => le_of_beats (hS_beats_k j hj)
+  have hrat_out : ∀ j ∉ S, b j / w j ≤ b k / w k := fun j hj =>
+    (eq_or_ne j k).elim (· ▸ le_rfl) fun hjk =>
+      le_of_beats (hfirst j (Finset.mem_sdiff.2 ⟨Finset.mem_univ j, hj⟩) hjk)
   set ρ : ℝ := b k / w k
-  have hρ0 : 0 ≤ ρ := div_nonneg (hb k) (hw k).le
-  have hy01 : ∀ j, 0 ≤ y j ∧ y j ≤ 1 := fun j => by
-    rcases hy.1 j with h0 | h1
-    · simp [h0]
-    · simp [h1]
   have hterm : ∀ j : ι, (b j - ρ * w j) * y j ≤ if j ∈ S then b j - ρ * w j else 0 := fun j => by
-    split_ifs with hj
-    · have hnn : 0 ≤ b j - ρ * w j := by
-        have := (le_div_iff₀ (hw j)).1 (hrat_in j hj)
-        linarith
-      nlinarith [(hy01 j).2]
-    · have hnp : b j - ρ * w j ≤ 0 := by
-        have := (div_le_iff₀ (hw j)).1 (hrat_out j hj)
-        linarith
-      nlinarith [(hy01 j).1]
+    rcases hy.1 j with h0 | h1
+    · rw [h0, mul_zero]
+      split_ifs with hj
+      · linarith [(le_div_iff₀ (hw j)).1 (hrat_in j hj)]
+      · exact le_rfl
+    · rw [h1, mul_one]
+      split_ifs with hj
+      · exact le_rfl
+      · linarith [(div_le_iff₀ (hw j)).1 (hrat_out j hj)]
   have hsum := Finset.sum_le_sum fun j (_ : j ∈ Finset.univ) => hterm j
-  simp only [sub_mul, Finset.sum_sub_distrib, Finset.sum_ite_mem, Finset.univ_inter] at hsum
-  have hmul_y : ∑ j : ι, ρ * w j * y j = ρ * ∑ j : ι, w j * y j := by sum_ring
-  have hmul_S : ∑ j ∈ S, ρ * w j = ρ * ∑ j ∈ S, w j := by rw [Finset.mul_sum]
-  rw [hmul_y, hmul_S] at hsum
-  have hW_le : ρ * ∑ j : ι, w j * y j ≤ ρ * W := mul_le_mul_of_nonneg_left hy.2 hρ0
-  refine ⟨k, hk, hoverflow, hrat_in, ?_⟩
-  linarith
+  simp only [sub_mul, Finset.sum_sub_distrib, Finset.sum_ite_mem, Finset.univ_inter,
+    mul_assoc, ← Finset.mul_sum] at hsum
+  have hW_le : ρ * ∑ j : ι, w j * y j ≤ ρ * W :=
+    mul_le_mul_of_nonneg_left hy.2 (div_nonneg (hb k) (hw k).le)
+  exact ⟨k, hk, hoverflow, hrat_in, by linarith⟩
 
 /-- **Greedy knapsack is a `1/2`-approximation to optimal welfare** ([Roughgarden2013CS364A],
 Lecture 4, §2.2, Theorem 2.1, p. 5): assuming `0 < w i ≤ W` for every bidder `i` and nonnegative
@@ -507,29 +414,29 @@ theorem two_mul_welfare_ge {w : ι → ℝ} (hw : ∀ i, 0 < w i) {W : ℝ} (hfi
     ∑ i, b i * y i ≤ 2 * ∑ i, b i * allocation w W b i := by
   classical
   rw [sum_mul_allocation_eq]
-  have hgreedy_ge_pre : ∑ j ∈ prefixWinners w W b, b j ≤ ∑ j ∈ greedyWinners w W b, b j := by
+  have hgreedy : ∑ j ∈ greedyWinners w W b, b j =
+      max (∑ j ∈ prefixWinners w W b, b j) (∑ j ∈ singleWinners w W b, b j) := by
     unfold greedyWinners
     split_ifs with h
-    · exact le_rfl
-    · exact le_of_not_ge h
-  have hgreedy_ge_sing : ∑ j ∈ singleWinners w W b, b j ≤ ∑ j ∈ greedyWinners w W b, b j := by
-    unfold greedyWinners
-    split_ifs with h
-    · exact h
-    · exact le_rfl
+    · exact (max_eq_left h).symm
+    · exact (max_eq_right (le_of_not_ge h)).symm
+  rw [hgreedy]
   by_cases hne : (Finset.univ \ prefixWinners w W b).Nonempty
   · obtain ⟨k, _, hoverflow, _, hcut⟩ := welfare_le_prefix_add_cutoff hw hb hy hne
-    have hρ0 : 0 ≤ b k / w k := div_nonneg (hb k) (hw k).le
-    have hdiff_le : W - ∑ j ∈ prefixWinners w W b, w j ≤ w k := by linarith
     have hcut_k : (b k / w k) * (W - ∑ j ∈ prefixWinners w W b, w j) ≤ b k := by
       calc (b k / w k) * (W - ∑ j ∈ prefixWinners w W b, w j)
-          ≤ (b k / w k) * w k := mul_le_mul_of_nonneg_left hdiff_le hρ0
+          ≤ (b k / w k) * w k := by
+            have : 0 ≤ b k := hb k
+            have := hw k
+            gcongr
+            linarith
         _ = b k := div_mul_cancel₀ (b k) (hw k).ne'
-    have hbk_le : b k ≤ ∑ j ∈ singleWinners w W b, b j := le_sum_singleWinners (hfit k)
-    linarith
-  · have hle_pre := welfare_le_prefix_of_not_nonempty hb hy hne
-    have hpre_nn : 0 ≤ ∑ j ∈ prefixWinners w W b, b j := Finset.sum_nonneg fun j _ => hb j
-    linarith
+    linarith [le_sum_singleWinners (b := b) (hfit k),
+      le_max_left (∑ j ∈ prefixWinners w W b, b j) (∑ j ∈ singleWinners w W b, b j),
+      le_max_right (∑ j ∈ prefixWinners w W b, b j) (∑ j ∈ singleWinners w W b, b j)]
+  · linarith [welfare_le_prefix_of_not_nonempty hb hy hne,
+      Finset.sum_nonneg fun j (_ : j ∈ prefixWinners w W b) => hb j,
+      le_max_left (∑ j ∈ prefixWinners w W b, b j) (∑ j ∈ singleWinners w W b, b j)]
 
 /-- **Small-item `(1 - α)`-approximation without step 3** ([Roughgarden2013CS364A], Lecture 4,
 §2.2 remark after Theorem 2.1, p. 5): when `0 < W`, `0 ≤ α`, and every bidder satisfies
@@ -544,29 +451,15 @@ theorem one_sub_mul_welfare_le_prefixValue {w : ι → ℝ} (hw : ∀ i, 0 < w i
   by_cases hne : (Finset.univ \ prefixWinners w W b).Nonempty
   · obtain ⟨k, _, hoverflow, hrat_in, hcut⟩ := welfare_le_prefix_add_cutoff hw hb hy hne
     set S := prefixWinners w W b
-    set WS : ℝ := ∑ j ∈ S, w j
-    set PS : ℝ := ∑ j ∈ S, b j
-    have hWS_gt : (1 - α) * W < WS := by linarith [hsmall k]
-    have hWS_le : WS ≤ W := prefixWinners_sum_weight_le (fun i => (hw i).le) hW.le b
-    have hWS_nn : 0 ≤ WS := Finset.sum_nonneg fun j _ => (hw j).le
-    have hPS_ge : (b k / w k) * WS ≤ PS := by
+    have hWS_le : ∑ j ∈ S, w j ≤ W := prefixWinners_sum_weight_le (fun i => (hw i).le) hW.le b
+    have hWS_nn : 0 ≤ ∑ j ∈ S, w j := Finset.sum_nonneg fun j _ => (hw j).le
+    have hPS_ge : (b k / w k) * ∑ j ∈ S, w j ≤ ∑ j ∈ S, b j := by
       rw [Finset.mul_sum]
-      refine Finset.sum_le_sum fun j hj => ?_
-      exact (le_div_iff₀ (hw j)).1 (hrat_in j hj)
-    have hW_sub_nn : 0 ≤ W - WS := by linarith
-    have hmul : WS * ∑ i, b i * y i ≤ W * PS := by
-      have h1 : WS * ∑ i, b i * y i ≤ WS * PS + ((b k / w k) * WS) * (W - WS) := by
-        have := mul_le_mul_of_nonneg_left hcut hWS_nn
-        linarith
-      have h2 : ((b k / w k) * WS) * (W - WS) ≤ PS * (W - WS) :=
-        mul_le_mul_of_nonneg_right hPS_ge hW_sub_nn
-      linarith
-    have hscale : (1 - α) * W * ∑ i, b i * y i ≤ WS * ∑ i, b i * y i :=
-      mul_le_mul_of_nonneg_right hWS_gt.le hopt_nn
-    have hfinal : W * ((1 - α) * ∑ i, b i * y i) ≤ W * PS := by linarith
-    exact le_of_mul_le_mul_left hfinal hW
-  · have hle_pre := welfare_le_prefix_of_not_nonempty hb hy hne
-    nlinarith
+      exact Finset.sum_le_sum fun j hj => (le_div_iff₀ (hw j)).1 (hrat_in j hj)
+    have h1 := mul_le_mul_of_nonneg_left hcut hWS_nn
+    have h2 := mul_le_mul_of_nonneg_right hPS_ge (sub_nonneg.2 hWS_le)
+    nlinarith [hsmall k]
+  · nlinarith [welfare_le_prefix_of_not_nonempty hb hy hne]
 
 end Order
 

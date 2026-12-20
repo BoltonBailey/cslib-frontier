@@ -103,16 +103,15 @@ theorem integrable_myersonPayment (hμ : ∀ i, HasValueDensity (μ i) (f i) (h 
     (hx : Measurable fun v => x v i) (hB : ∀ v, 0 ≤ v → |x v i| ≤ B) :
     Integrable (fun v => myersonPayment x v i) (Measure.pi μ) := by
   refine Integrable.of_bound (measurable_myersonPayment i hx).aestronglyMeasurable
-    (h i * B + B * h i) ?_
-  filter_upwards [ae_mem_box hμ] with v hv
+    (h i * B + B * h i) ((ae_mem_box hμ).mono fun v hv => ?_)
   have hv0 : 0 ≤ v := fun j => (hv j).1
   have h1 : ‖v i * x v i‖ ≤ h i * B := by
     rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hv i).1]
     exact mul_le_mul (hv i).2 (hB v hv0) (abs_nonneg _) ((hv i).1.trans (hv i).2)
-  have h2 : ‖∫ z in (0 : ℝ)..v i, x (Function.update v i z) i‖ ≤ B * |v i - 0| :=
-    intervalIntegral.norm_integral_le_of_norm_le_const fun z hz =>
-      hB _ (update_nonneg hv0 i ((uIoc_of_le (hv i).1 ▸ hz).1).le)
-  rw [sub_zero, abs_of_nonneg (hv i).1] at h2
+  have h2 : ‖∫ z in (0 : ℝ)..v i, x (Function.update v i z) i‖ ≤ B * v i := by
+    simpa only [sub_zero, abs_of_nonneg (hv i).1] using
+      intervalIntegral.norm_integral_le_of_norm_le_const (a := (0 : ℝ)) (b := v i) fun z hz =>
+        hB _ (update_nonneg hv0 i ((uIoc_of_le (hv i).1 ▸ hz).1).le)
   exact (norm_sub_le _ _).trans
     (by linarith [mul_le_mul_of_nonneg_left (hv i).2 ((abs_nonneg _).trans (hB v hv0))])
 
@@ -120,11 +119,10 @@ omit [DecidableEq ι] in
 theorem integrable_virtualValue_mul (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (i : ι)
     (hx : Measurable fun v => x v i) (hB : ∀ v, 0 ≤ v → |x v i| ≤ B) :
     Integrable (fun v => virtualValue (μ i) (f i) (v i) * x v i) (Measure.pi μ) := by
-  refine Integrable.mono' ((integrable_comp_eval (hμ i).integrable_virtualValue).norm.mul_const B)
-    (((hμ i).measurable_virtualValue.comp (measurable_pi_apply i)).mul hx).aestronglyMeasurable ?_
-  filter_upwards [ae_nonneg hμ] with v hv
-  rw [norm_mul]
-  exact mul_le_mul_of_nonneg_left (hB v hv) (norm_nonneg _)
+  have := (hμ i).measurable_virtualValue
+  exact Integrable.mono' ((integrable_comp_eval (hμ i).integrable_virtualValue).norm.mul_const B)
+    (by fun_prop) ((ae_nonneg hμ).mono fun v hv =>
+      (norm_mul _ _).trans_le (mul_le_mul_of_nonneg_left (hB v hv) (norm_nonneg _)))
 
 /-- **Expected payment equals expected virtual surplus**, bidder by bidder
 ([Roughgarden2013CS364A], Lecture 5, §2, Step 5). -/
@@ -167,9 +165,9 @@ omit [Fintype ι] [∀ i, IsProbabilityMeasure (μ i)] in
 /-- An individually rational mechanism charges a zero bid at most zero. -/
 theorem Mechanism.IsIR.payment_update_zero_nonpos {M : Mechanism ι} (hIR : M.IsIR) (i : ι)
     {b : ι → ℝ} (hb : 0 ≤ b) : M.payment (Function.update b i 0) i ≤ 0 := by
-  have := hIR i _ (update_nonneg hb i le_rfl)
-  simp only [Mechanism.utility, Function.update_self, zero_mul, zero_sub] at this
-  linarith
+  simpa only [Mechanism.utility, Function.update_self, zero_mul, zero_sub,
+    Left.nonneg_neg_iff] using
+    hIR i _ (update_nonneg hb i le_rfl)
 
 /-- **Expected revenue of a DSIC, IR mechanism is at most its expected virtual welfare.**
 Individual rationality at valuation `0` gives `pᵢ(0, v₋ᵢ) ≤ 0`. Myerson's payment identity then

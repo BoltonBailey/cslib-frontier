@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.PriorityOrder
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -111,12 +112,8 @@ variable [LinearOrder ι] [Fintype ι]
 theorem wins_one_iff {b : ι → ℝ} {i : ι} : Wins 1 b i ↔ Vickrey.Wins b i := by
   classical
   rw [Wins, Nat.lt_one_iff, rank, rankIn, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  refine ⟨fun h j _ => ⟨le_of_not_beats (h (Finset.mem_univ j)), fun hlt =>
-    (le_of_not_beats (h (Finset.mem_univ j))).lt_of_ne fun heq =>
-      h (Finset.mem_univ j) (Or.inr ⟨heq.symm, hlt⟩)⟩, ?_⟩
-  rintro h j - (hlt | ⟨heq, hji⟩)
-  · exact not_lt.2 (h j (fun he => lt_irrefl _ (he ▸ hlt))).1 hlt
-  · exact ((h j hji.ne).2 hji).ne heq.symm
+  simp only [Finset.mem_univ, true_implies, Beats, Vickrey.Wins]
+  grind
 
 open Classical in
 /-- Top-`k` allocation rule: each of the `k` highest-ranked bidders receives `1` item, and all
@@ -157,10 +154,8 @@ theorem sum_allocation (k : ℕ) (b : ι → ℝ) :
   simp only [allocation, Finset.sum_boole, card_wins]
 
 theorem allocation_mem_multiUnitFeasible (k : ℕ) (b : ι → ℝ) :
-    allocation k b ∈ multiUnitFeasible k := by
-  refine mem_multiUnitFeasible.2 ⟨allocation_binary k b, ?_⟩
-  rw [sum_allocation]
-  exact_mod_cast min_le_left k (Fintype.card ι)
+    allocation k b ∈ multiUnitFeasible k :=
+  ⟨allocation_binary k b, by rw [sum_allocation]; exact_mod_cast min_le_left k (Fintype.card ι)⟩
 
 /-- **Top-`k` allocation maximizes welfare** ([Nisan2007], §9.3.5.4): on nonnegative bids,
 `allocation k` maximizes `∑ᵢ bᵢ yᵢ` over `multiUnitFeasible k`. -/
@@ -168,33 +163,25 @@ theorem isWelfareMaximizing_allocation (k : ℕ) :
     IsWelfareMaximizing (multiUnitFeasible (ι := ι) k) (allocation k) := by
   intro b hb
   refine ⟨allocation_mem_multiUnitFeasible k b, fun y hy => ?_⟩
-  rw [mem_multiUnitFeasible] at hy
-  have hy01 : ∀ i, 0 ≤ y i ∧ y i ≤ 1 := fun i => by
-    rcases hy.1 i with h | h <;> rw [h] <;> exact ⟨by norm_num, by norm_num⟩
+  have hy01 : ∀ i, 0 ≤ y i ∧ y i ≤ 1 := fun i =>
+    (hy.1 i).elim (fun h => by simp [h]) (fun h => by simp [h])
   rcases le_or_gt (Fintype.card ι) k with hnk | hkn
   · refine Finset.sum_le_sum fun i _ => ?_
     rw [allocation_eq_one_iff.2 ((rank_lt_card b i).trans_le hnk)]
     exact mul_le_mul_of_nonneg_left (hy01 i).2 (hb i)
   · obtain ⟨ik, hik⟩ := exists_rank_eq (s := b) hkn
-    set p := b ik
-    have hp0 : 0 ≤ p := hb ik
-    have hpt : ∀ i, (b i - p) * y i ≤ (b i - p) * allocation k b i := by
-      intro i
+    have hsum_shift : ∑ i, (b i - b ik) * y i ≤ ∑ i, (b i - b ik) * allocation k b i := by
+      refine Finset.sum_le_sum fun i _ => ?_
       by_cases hw : Wins k b i
-      · have hbeat : Beats b i ik := beats_iff_rank_lt.2 (hik ▸ hw)
-        have hbp : 0 ≤ b i - p := sub_nonneg.2 (le_of_beats hbeat)
-        rw [allocation_eq_one_iff.2 hw]
-        exact mul_le_mul_of_nonneg_left (hy01 i).2 hbp
-      · have hle : b i ≤ p :=
-          le_of_not_beats fun h => hw (by rw [Wins, ← hik]; exact beats_iff_rank_lt.1 h)
-        rw [allocation_eq_zero_iff.2 hw, mul_zero]
-        exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.2 hle) (hy01 i).1
-    have hsum_shift : ∑ i, (b i - p) * y i ≤ ∑ i, (b i - p) * allocation k b i :=
-      Finset.sum_le_sum fun i _ => hpt i
-    have hexp : ∀ z : ι → ℝ, ∑ i, (b i - p) * z i = (∑ i, b i * z i) - p * ∑ i, z i := fun z => by
-      simp only [sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum]
-    rw [hexp, hexp, sum_allocation, min_eq_left hkn.le] at hsum_shift
-    linarith [mul_le_mul_of_nonneg_left hy.2 hp0]
+      · rw [allocation_eq_one_iff.2 hw]
+        exact mul_le_mul_of_nonneg_left (hy01 i).2
+          (sub_nonneg.2 (le_of_beats (beats_iff_rank_lt.2 (hik ▸ hw))))
+      · rw [allocation_eq_zero_iff.2 hw, mul_zero]
+        exact mul_nonpos_of_nonpos_of_nonneg
+          (sub_nonpos.2 (le_of_not_beats fun h => hw (hik ▸ beats_iff_rank_lt.1 h))) (hy01 i).1
+    simp only [sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum, sum_allocation,
+      min_eq_left hkn.le] at hsum_shift
+    linarith [mul_le_mul_of_nonneg_left hy.2 (hb ik)]
 
 /-- `allocation k` is monotone on nonnegative bids. -/
 theorem isMonotone_allocation (k : ℕ) : IsMonotone (allocation (ι := ι) k) :=
@@ -242,42 +229,34 @@ theorem criticalBid_allocation_of_wins {k : ℕ} {b : ι → ℝ} (hb : 0 ≤ b)
     criticalBid (allocation k) b i = bidAtRank k b := by
   rcases le_or_gt (Fintype.card ι) k with hnk | hkn
   · rw [bidAtRank_of_card_le b hnk]
-    have h0 : allocation k (Function.update b i 0) i = 1 :=
-      allocation_eq_one_iff.2 ((rank_lt_card _ i).trans_le hnk)
-    exact le_antisymm (criticalBid_le le_rfl h0) (criticalBid_nonneg _ b i)
+    exact le_antisymm
+      (criticalBid_le le_rfl (allocation_eq_one_iff.2 ((rank_lt_card _ i).trans_le hnk)))
+      (criticalBid_nonneg _ b i)
   · obtain ⟨ik, hik⟩ := exists_rank_eq (s := b) hkn
     rw [bidAtRank_eq_of_rank_nonneg hb hik]
     have hbeat_i : Beats b i ik := beats_iff_rank_lt.2 (hik ▸ hw)
     have hi_ne_ik : i ≠ ik := fun h => beats_irrefl b i (h ▸ hbeat_i)
-    let S : Finset ι := (Finset.univ.filter fun j => Beats b j ik).erase i
-    have hi_mem : i ∈ Finset.univ.filter (fun j => Beats b j ik) :=
-      Finset.mem_filter.2 ⟨Finset.mem_univ i, hbeat_i⟩
-    have hS_card : S.card = k - 1 := by rw [Finset.card_erase_of_mem hi_mem, ← hik]; rfl
-    have hk_pos : 1 ≤ k := Nat.one_le_iff_ne_zero.2 fun h0 => Nat.not_lt_zero _ (h0 ▸ hw)
-    refine criticalBid_eq_of_threshold (hb ik) (fun z hz => ?_) (fun z hz hwin => ?_)
-    · have hsub : (Finset.univ.filter fun j => Beats (Function.update b i z) j i) ⊆ S := by
-        intro j hj
-        have hjb : Beats (Function.update b i z) j i := (Finset.mem_filter.1 hj).2
-        have hj_ne_i : j ≠ i := fun h => beats_irrefl _ i (h ▸ hjb)
-        refine Finset.mem_erase.2 ⟨hj_ne_i, Finset.mem_filter.2 ⟨Finset.mem_univ j, Or.inl ?_⟩⟩
-        exact hz.trans_le <| by
-          simpa only [Function.update_self, Function.update_of_ne hj_ne_i] using le_of_beats hjb
-      exact allocation_eq_one_iff.2
-        ((Finset.card_le_card hsub).trans_lt (hS_card ▸ Nat.sub_lt hk_pos zero_lt_one))
+    have hcard_er : ((Finset.univ.filter fun j => Beats b j ik).erase i).card + 1 = k :=
+      (Finset.card_erase_add_one (Finset.mem_filter.2 ⟨Finset.mem_univ i, hbeat_i⟩)).trans hik
+    have her (z : ℝ) : (Finset.univ.filter fun j => Beats (Function.update b i z) j ik).erase i =
+        (Finset.univ.filter fun j => Beats b j ik).erase i := by
+      ext j
+      by_cases hj : j = i
+      · simp [hj]
+      · simp [hj, beats_update_of_ne hj hi_ne_ik.symm]
+    refine criticalBid_eq_of_threshold (hb ik) (fun z hz => ?_) (fun z _ hwin => ?_)
+    · have hb' : Beats (Function.update b i z) i ik := Or.inl (by update_simp using hz)
+      have hrank : rank (Function.update b i z) ik = k := by
+        rw [rank, rankIn, ← Finset.card_erase_add_one
+          (Finset.mem_filter.2 ⟨Finset.mem_univ i, hb'⟩), her, hcard_er]
+      exact allocation_eq_one_iff.2 (hrank ▸ rank_lt_of_beats hb')
     · by_contra! hlt
-      have hik_not_S : ik ∉ S := fun hm =>
-        beats_irrefl b ik (Finset.mem_filter.1 (Finset.mem_of_mem_erase hm)).2
-      have hsup : insert ik S ⊆
-          Finset.univ.filter fun j => Beats (Function.update b i z) j i := by
-        intro j hj
-        refine Finset.mem_filter.2 ⟨Finset.mem_univ j, Or.inl ?_⟩
-        rcases Finset.mem_insert.1 hj with rfl | hjS
-        · simpa only [Function.update_self, Function.update_of_ne hi_ne_ik.symm] using hlt
-        · simpa only [Function.update_self, Function.update_of_ne (Finset.ne_of_mem_erase hjS)]
-            using hlt.trans_le (le_of_beats (Finset.mem_filter.1 (Finset.mem_of_mem_erase hjS)).2)
-      have hcard := Finset.card_le_card hsup
-      rw [Finset.card_insert_of_notMem hik_not_S, hS_card, Nat.sub_add_cancel hk_pos] at hcard
-      exact absurd hcard (not_le.2 (allocation_eq_one_iff.1 hwin))
+      have hb' : Beats (Function.update b i z) ik i := Or.inl (by update_simp using hlt)
+      have hrank_ik : rank (Function.update b i z) ik + 1 = k := by
+        rw [← hcard_er, ← her z,
+          Finset.erase_eq_of_notMem (by simp [beats_asymm hb']), rank, rankIn]
+      exact (rank_lt_of_beats hb').not_ge
+        (Nat.lt_add_one_iff.1 (hrank_ik ▸ allocation_eq_one_iff.1 hwin))
 
 /-- On every nonnegative bid profile, `criticalBidMechanism (allocation k)` and `mechanism k` have
 identical allocations and payments. -/
@@ -347,21 +326,13 @@ theorem nextBidMechanism_one_eq_mechanism :
   · rw [Nat.lt_one_iff.1 hw]
   · rw [allocation_eq_zero_iff.2 hw, mul_zero, mul_zero]
 
-open Classical in
 /-- When `Fintype.card ι ≤ 1`, `nextBidMechanism k` charges `0` everywhere and is DSIC. -/
 theorem nextBidMechanism_isDSIC_of_card_le_one (k : ℕ) (hn : Fintype.card ι ≤ 1) :
-    (nextBidMechanism (ι := ι) k).IsDSIC := by
-  intro i b v _ _
-  have hp0 (c : ι → ℝ) : (nextBidMechanism k).payment c i = 0 := by
-    simp only [nextBidMechanism_payment, bidAtRank_of_card_le (r := rank c i + 1) c (by omega),
-      zero_mul]
-  have ha : ∀ c : ι → ℝ, allocation k c i = if 0 < k then 1 else 0 := fun c => by
-    have hsub : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.1 hn
-    have hr0 : rank c i = 0 := by
-      rw [rank, rankIn, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-      exact fun j _ hjb => beats_irrefl c i (hsub.elim j i ▸ hjb)
-    simp only [allocation, Wins, hr0]
-  simp only [Mechanism.utility, hp0, nextBidMechanism_allocation, ha, sub_zero, le_rfl]
+    (nextBidMechanism (ι := ι) k).IsDSIC := fun i b v _ _ => by
+  have hr0 (c : ι → ℝ) : rank c i = 0 := Nat.lt_one_iff.1 ((rank_lt_card c i).trans_le hn)
+  simp only [Mechanism.utility, nextBidMechanism_payment, nextBidMechanism_allocation,
+    allocation, Wins, hr0, bidAtRank_of_card_le _ (by omega : Fintype.card ι ≤ 0 + 1),
+    zero_mul, sub_zero, le_rfl]
 
 open Classical in
 /-- **Charging the `j`-th highest bidder the `(j + 1)`-st highest bid is not DSIC** (original; not
@@ -374,42 +345,35 @@ theorem not_isDSIC_nextBidMechanism {k : ℕ} (hk : 2 ≤ k) (hn : 2 ≤ Fintype
   intro hDSIC
   obtain ⟨i₀, i₁, hne⟩ := Fintype.one_lt_card_iff.1 hn
   let b : ι → ℝ := fun m => if m = i₀ then 1 else if m = i₁ then 2 else 0
-  have hb0 : 0 ≤ b := fun m => by dsimp only [b]; split_ifs <;> norm_num
-  have hrank_b_i₀ : rank b i₀ = 1 :=
-    rank_eq_one_of_between (top := i₁) (by norm_num [b, hne.symm])
-      fun j hj0 hj1 => by norm_num [b, hj0, hj1]
-  have hrank_b_i₁ : rank b i₁ = 0 := rank_eq_zero_of_gt fun j hj1 => by
-    rcases eq_or_ne j i₀ with rfl | hj0 <;> norm_num [b, hne.symm, *]
-  have hpay_shaded : bidAtRank 2 b = 0 := by
-    by_cases hex : ∃ m, rank b m = 2
-    · obtain ⟨m, hm⟩ := hex
-      have hm0 : m ≠ i₀ := fun h => by simp [h, hrank_b_i₀] at hm
-      have hm1 : m ≠ i₁ := fun h => by simp [h, hrank_b_i₁] at hm
-      simpa [b, hm0, hm1] using bidAtRank_eq_of_rank_nonneg hb0 hm
-    · exact dite_eq_right hex
-  -- At truthful profile `b* = update b i₀ 3`, `i₀` has rank `0` and `i₁` has rank `1`.
   let bStar := Function.update b i₀ 3
-  have hbStar0 : 0 ≤ bStar := update_nonneg hb0 i₀ (by norm_num)
-  have hrank_bStar_i₀ : rank bStar i₀ = 0 := rank_eq_zero_of_gt fun j hj0 => by
-    rcases eq_or_ne j i₁ with rfl | hj1
-    · norm_num [bStar, Function.update_self, Function.update_of_ne hj0, b, hj0]
-    · norm_num [bStar, Function.update_self, Function.update_of_ne hj0, b, hj0, hj1]
-  have hrank_bStar_i₁ : rank bStar i₁ = 1 :=
-    rank_eq_one_of_between (top := i₀)
-      (by norm_num [bStar, Function.update_self, Function.update_of_ne hne.symm, b, hne.symm])
-      fun j hj1 hj0 => by
-        norm_num [bStar, Function.update_of_ne hj0, Function.update_of_ne hne.symm, b, hj0, hj1,
-          hne.symm]
-  have hwin_shaded : allocation k b i₀ = 1 :=
-    allocation_eq_one_iff.2 (by rw [Wins, hrank_b_i₀]; omega)
-  have hwin_truth : allocation k bStar i₀ = 1 :=
-    allocation_eq_one_iff.2 (by rw [Wins, hrank_bStar_i₀]; omega)
+  have hb0 : 0 ≤ b := fun m => by dsimp only [b]; split_ifs <;> norm_num
+  have hr {x y : ι} {c : ι → ℝ} (h0 : c y < c x) (h1 : ∀ j, j ≠ y → j ≠ x → c j < c y) :
+      rank c x = 0 ∧ rank c y = 1 :=
+    ⟨rank_eq_zero_of_gt fun j hjx =>
+        (eq_or_ne j y).elim (· ▸ h0) fun hjy => (h1 j hjy hjx).trans h0,
+      rank_eq_one_of_between h0 h1⟩
+  obtain ⟨hrank_b_i₁, hrank_b_i₀⟩ := hr (x := i₁) (y := i₀) (c := b)
+    (by norm_num [b, hne.symm]) fun j hj0 hj1 => by norm_num [b, hj0, hj1]
+  obtain ⟨hrank_bStar_i₀, hrank_bStar_i₁⟩ := hr (x := i₀) (y := i₁) (c := bStar)
+    (by
+      update_simp [bStar]
+      norm_num [b, hne.symm])
+    fun j hj1 hj0 => by
+      update_simp [bStar]
+      norm_num [b, hj0, hj1, hne.symm]
+  have hpay_shaded : bidAtRank 2 b = 0 :=
+    (Classical.em (∃ m, rank b m = 2)).elim (fun ⟨m, hm⟩ => by
+      simpa [b, ne_of_apply_ne (rank b) (by omega : rank b m ≠ rank b i₀),
+        ne_of_apply_ne (rank b) (by omega : rank b m ≠ rank b i₁)] using
+        bidAtRank_eq_of_rank_nonneg hb0 hm) fun h => dite_eq_right h
   have hpay_truth : bidAtRank 1 bStar = 2 := by
-    simpa [bStar, b, hne.symm] using bidAtRank_eq_of_rank_nonneg hbStar0 hrank_bStar_i₁
-  have hineq : (nextBidMechanism k).utility i₀ 3 b ≤ (nextBidMechanism k).utility i₀ 3 bStar :=
-    hDSIC i₀ b 3 hb0 (by norm_num)
-  simp only [Mechanism.utility, nextBidMechanism, hrank_b_i₀, hrank_bStar_i₀,
-    hwin_shaded, hwin_truth, hpay_shaded, hpay_truth] at hineq
+    simpa [bStar, b, hne.symm] using
+      bidAtRank_eq_of_rank_nonneg (update_nonneg hb0 i₀ (by norm_num)) hrank_bStar_i₁
+  have hineq := hDSIC i₀ b 3 hb0 (by norm_num)
+  simp only [Mechanism.utility, nextBidMechanism, bStar, hrank_b_i₀, hrank_bStar_i₀,
+    allocation_eq_one_iff.2 (hrank_b_i₀.trans_lt (by omega : 1 < k)),
+    allocation_eq_one_iff.2 (hrank_bStar_i₀.trans_lt (by omega : 0 < k)),
+    hpay_shaded, hpay_truth] at hineq
   norm_num at hineq
 
 end Order

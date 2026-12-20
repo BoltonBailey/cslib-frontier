@@ -113,26 +113,19 @@ theorem criticalVal_eq_of_threshold {served : Q → ℝ → Prop} {q : Q} {t : �
       fun z hz => ⟨ht.trans hz.le, hlt z hz⟩)
     (le_csInf ⟨t + 1, by linarith, hlt _ (by linarith)⟩ fun z hz => hle z hz.1 hz.2)
 
-private theorem ecriticalVal_le {served : Q → ℝ → Prop} {q : Q} {v : ℝ} (hv : 0 ≤ v)
-    (h : served q v) : ecriticalVal served q ≤ ENNReal.ofReal v :=
-  sInf_le ⟨v, hv, rfl, h⟩
-
 /-- Whenever `q` is served at some nonnegative value, the extended critical value equals the
 `ENNReal.ofReal` embedding of the real critical value. -/
 theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q}
     (hne : ∃ v, 0 ≤ v ∧ served q v) :
     ecriticalVal served q = ENNReal.ofReal (criticalVal served q) := by
-  apply le_antisymm
-  · refine ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
-    obtain ⟨v₀, hv₀⟩ := hne
-    obtain ⟨z, ⟨hz0, hzw⟩, hzlt⟩ := exists_lt_of_csInf_lt
-      (⟨v₀, hv₀⟩ : {z : ℝ | 0 ≤ z ∧ served q z}.Nonempty)
-      (lt_add_of_pos_right (criticalVal served q) (NNReal.coe_pos.mpr hε))
-    have := criticalVal_nonneg served q
-    refine (ecriticalVal_le hz0 hzw).trans ?_
-    ennreal_to_real using hzlt.le
-  · exact le_sInf fun _ ⟨z, hz, heq, hwin⟩ =>
-      heq ▸ ENNReal.ofReal_le_ofReal (criticalVal_le hz hwin)
+  refine le_antisymm (ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_)
+    (le_sInf fun _ ⟨z, hz, heq, hwin⟩ => heq ▸ ENNReal.ofReal_le_ofReal (criticalVal_le hz hwin))
+  obtain ⟨z, ⟨hz0, hzw⟩, hzlt⟩ := exists_lt_of_csInf_lt
+    (s := {z : ℝ | 0 ≤ z ∧ served q z}) hne
+    (lt_add_of_pos_right (criticalVal served q) (NNReal.coe_pos.mpr hε))
+  have := criticalVal_nonneg served q
+  refine (show ecriticalVal served q ≤ ENNReal.ofReal z from sInf_le ⟨z, hz0, rfl, hzw⟩).trans ?_
+  ennreal_to_real using hzlt.le
 
 /-- Whenever `q` is served at some nonnegative value, taking `.toReal` of the extended critical
 value recovers the real critical value. When the winning set is empty, `ecriticalVal served q = ⊤`
@@ -189,22 +182,11 @@ theorem served_of_criticalVal_lt {served : Q → ℝ → Prop} (hmono : IsMonoto
 /-- For a monotone allocation curve, the extended critical value is antitone in the qualifying
 parameter `q`. -/
 theorem ecriticalVal_antitone {served : Q → ℝ → Prop} (hmono : IsMonotone served) :
-    Antitone (ecriticalVal served) := by
-  intro q₁ q₂ hq
-  refine le_sInf fun _ ⟨r, hr, heq, hwin⟩ => heq ▸ ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
-  have hrε : 0 ≤ r + (ε : ℝ) := add_nonneg hr ε.coe_nonneg
-  simpa only [ENNReal.ofReal_add hr ε.coe_nonneg, ENNReal.ofReal_coe_nnreal] using
-    ecriticalVal_le hrε (hmono hr hq (lt_add_of_pos_right r (NNReal.coe_pos.mpr hε)) hwin)
-
-private theorem criticalVal_antitone {served : Q → ℝ → Prop} (hmono : IsMonotone served)
-    {q₁ q₂ : Q} (hq : q₁ ≤ q₂) {v₁ : ℝ} (hv₁ : 0 ≤ v₁) (hwin : served q₁ v₁) :
-    criticalVal served q₂ ≤ criticalVal served q₁ := by
-  have hne₁ : ∃ v, 0 ≤ v ∧ served q₁ v := ⟨v₁, hv₁, hwin⟩
-  have hne₂ : ∃ v, 0 ≤ v ∧ served q₂ v :=
-    ⟨v₁ + 1, add_nonneg hv₁ zero_le_one, hmono hv₁ hq (lt_add_one v₁) hwin⟩
-  rw [← ecriticalVal_toReal hne₂, ← ecriticalVal_toReal hne₁]
-  exact ENNReal.toReal_mono (ecriticalVal_eq_ofReal hne₁ ▸ ENNReal.ofReal_ne_top)
-    (ecriticalVal_antitone hmono hq)
+    Antitone (ecriticalVal served) := fun _ _ hq =>
+  le_sInf fun _ ⟨r, hr, heq, hwin⟩ => heq ▸ ENNReal.le_of_forall_pos_le_add fun ε hε _ => by
+    simpa only [ENNReal.ofReal_add hr ε.coe_nonneg, ENNReal.ofReal_coe_nnreal] using
+      show ecriticalVal served _ ≤ ENNReal.ofReal (r + ε) from sInf_le ⟨r + ε, by positivity, rfl,
+        hmono hr hq (lt_add_of_pos_right r (NNReal.coe_pos.mpr hε)) hwin⟩
 
 end Monotone
 
@@ -227,19 +209,11 @@ open Classical in
 @[expose] def IsNPT (pay : Q → ℝ → ℝ) : Prop :=
   ∀ q ⦃v : ℝ⦄, 0 ≤ v → 0 ≤ pay q v
 
-private theorem isLoserZero_criticalPay (served : Q → ℝ → Prop) :
-    IsLoserZero served (criticalPay served) := fun _ _ _ h => ite_eq_right h
-
-private theorem hasCriticalPay_criticalPay (served : Q → ℝ → Prop) :
-    HasCriticalPay served (criticalPay served) := fun _ _ _ h => ite_eq_left h
-
 /-- Charging losers `0` and winners their critical value gives nonnegative payments. -/
 theorem isNPT_of_hasCriticalPay {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
-    (hlz : IsLoserZero served pay) (hcrit : HasCriticalPay served pay) : IsNPT pay := by
-  intro q v hv
-  by_cases h : served q v
-  · rw [hcrit q hv h]; exact criticalVal_nonneg served q
-  · rw [hlz q hv h]
+    (hlz : IsLoserZero served pay) (hcrit : HasCriticalPay served pay) : IsNPT pay :=
+  fun q _ hv => (Classical.em (served q _)).elim
+    (fun h => (hcrit q hv h).symm ▸ criticalVal_nonneg served q) (fun h => (hlz q hv h).ge)
 
 section Characterization
 
@@ -275,46 +249,38 @@ theorem IsFullDSIC.isDSIC {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ
 
 /-- Charging losers `0` and winners their critical value is individually rational. -/
 theorem isIR_of_hasCriticalPay {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
-    (hlz : IsLoserZero served pay) (hcrit : HasCriticalPay served pay) : IsIR served pay := by
-  intro q v hv
-  by_cases h : served q v
-  · simp only [utility, h, le_refl, and_self, ↓reduceIte, hcrit q hv h, sub_nonneg]
-    exact criticalVal_le hv h
-  · simp only [utility, h, false_and, ↓reduceIte, hlz q hv h, sub_zero, le_refl]
+    (hlz : IsLoserZero served pay) (hcrit : HasCriticalPay served pay) : IsIR served pay :=
+  fun q v hv => by
+    by_cases h : served q v
+    · simpa [utility, h, hcrit q hv h] using criticalVal_le hv h
+    · simp [utility, h, hlz q hv h]
 
 /-- The canonical critical-value payment is individually rational. -/
 theorem isIR_criticalPay (served : Q → ℝ → Prop) : IsIR served (criticalPay served) :=
-  isIR_of_hasCriticalPay (isLoserZero_criticalPay served) (hasCriticalPay_criticalPay served)
+  isIR_of_hasCriticalPay (fun _ _ _ h => ite_eq_right h) (fun _ _ _ h => ite_eq_left h)
 
 /-- Sufficiency of monotonicity and critical-value payments for valid-misreport DSIC. -/
 theorem isDSIC_of_isMonotone {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
     (hmono : IsMonotone served) (hlz : IsLoserZero served pay)
     (hcrit : HasCriticalPay served pay) : IsDSIC served pay := by
   intro q_true q_rep v_true v_rep hvt hvr hq
-  have hir : 0 ≤ utility served pay q_true v_true q_true v_true :=
-    isIR_of_hasCriticalPay hlz hcrit q_true hvt
   by_cases hrep : served q_rep v_rep
   · have hcv_le : criticalVal served q_true ≤ criticalVal served q_rep :=
-      criticalVal_antitone hmono hq hvr hrep
-    have hutil_rep : utility served pay q_true v_true q_rep v_rep =
-        v_true - criticalVal served q_rep := by
-      simp only [utility, hrep, hq, and_self, ↓reduceIte, hcrit q_rep hvr hrep]
-    rw [hutil_rep]
+      le_csInf ⟨v_rep, hvr, hrep⟩ fun r ⟨hr, hrw⟩ => le_of_forall_pos_le_add fun ε hε =>
+        criticalVal_le (by positivity) (hmono hr hq (by linarith) hrw)
     by_cases htrue : served q_true v_true
-    · simp only [utility, htrue, le_refl, and_self, ↓reduceIte, hcrit q_true hvt htrue]
-      exact sub_le_sub_left hcv_le v_true
-    · have hle_cv : v_true ≤ criticalVal served q_true := le_of_not_gt fun hlt =>
-        htrue (served_of_criticalVal_lt hmono (add_nonneg hvr zero_le_one)
-          (hmono hvr hq (lt_add_one v_rep) hrep) hlt)
-      simp only [utility, htrue, false_and, ↓reduceIte, hlz q_true hvt htrue, sub_zero]
-      exact sub_nonpos.mpr (hle_cv.trans hcv_le)
-  · simp only [utility, hrep, false_and, ↓reduceIte, hlz q_rep hvr hrep, sub_zero]
-    exact hir
+    · simpa only [utility, hrep, htrue, hq, le_refl, and_self, ↓reduceIte,
+        hcrit q_rep hvr hrep, hcrit q_true hvt htrue, sub_le_sub_iff_left] using hcv_le
+    · simp only [utility, hrep, htrue, hq, and_self, false_and, ↓reduceIte,
+        hcrit q_rep hvr hrep, hlz q_true hvt htrue, sub_zero, sub_nonpos]
+      exact (le_of_not_gt fun hlt => htrue (served_of_criticalVal_lt hmono (by positivity)
+        (hmono hvr hq (lt_add_one v_rep) hrep) hlt)).trans hcv_le
+  · simpa [utility, hrep, hlz q_rep hvr hrep] using isIR_of_hasCriticalPay hlz hcrit q_true hvt
 
 /-- The canonical critical-value payment of a monotone allocation curve is DSIC. -/
 theorem isDSIC_criticalPay {served : Q → ℝ → Prop} (hmono : IsMonotone served) :
     IsDSIC served (criticalPay served) :=
-  isDSIC_of_isMonotone hmono (isLoserZero_criticalPay served) (hasCriticalPay_criticalPay served)
+  isDSIC_of_isMonotone hmono (fun _ _ _ h => ite_eq_right h) (fun _ _ _ h => ite_eq_left h)
 
 /-- Sufficiency of monotonicity and critical-value payments for full-misreport DSIC. -/
 theorem isFullDSIC_of_isMonotone {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
@@ -323,22 +289,19 @@ theorem isFullDSIC_of_isMonotone {served : Q → ℝ → Prop} {pay : Q → ℝ 
   intro q_true q_rep v_true v_rep hvt hvr
   by_cases hq : q_rep ≤ q_true
   · exact isDSIC_of_isMonotone hmono hlz hcrit q_true q_rep hvt hvr hq
-  · simp only [utility, hq, and_false, ↓reduceIte, zero_sub]
-    exact (neg_nonpos.mpr (isNPT_of_hasCriticalPay hlz hcrit q_rep hvr)).trans
-      (isIR_of_hasCriticalPay hlz hcrit q_true hvt)
+  · rw [utility, ite_eq_right fun h => hq h.2]
+    linarith [isNPT_of_hasCriticalPay hlz hcrit q_rep hvr,
+      isIR_of_hasCriticalPay hlz hcrit q_true hvt]
 
 /-- Necessity of weak monotonicity for valid-misreport DSIC, individually rational, loser-zero
 mechanisms. -/
 theorem isMonotone_of_isDSIC {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
     (hdsic : IsDSIC served pay) (hir : IsIR served pay) (hlz : IsLoserZero served pay) :
-    IsMonotone served := by
-  intro q₁ q₂ v₁ v₂ hv₁ hq hlt hwin₁
-  have hv₂ : 0 ≤ v₂ := hv₁.trans hlt.le
-  by_contra hlose₂
-  have hir₁ := hir q₁ hv₁
-  have hds := hdsic q₂ q₁ hv₂ hv₁ hq
+    IsMonotone served := fun q₁ q₂ v₁ v₂ hv₁ hq hlt hwin₁ => by_contra fun hlose₂ => by
+  have h1 := hir q₁ hv₁
+  have h2 := hdsic q₂ q₁ (hv₁.trans hlt.le) hv₁ hq
   simp only [utility, hwin₁, hlose₂, hq, le_refl, and_self, false_and, ↓reduceIte,
-    hlz q₂ hv₂ hlose₂] at hir₁ hds
+    hlz q₂ (hv₁.trans hlt.le) hlose₂] at h1 h2
   linarith
 
 /-- Necessity of weak monotonicity for full-misreport DSIC, loser-zero mechanisms (no `IsIR`
@@ -346,37 +309,29 @@ hypothesis is required, since deviating to a losing report already bounds truthf
 by `0`). -/
 theorem isMonotone_of_isFullDSIC {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
     (hdsic : IsFullDSIC served pay) (hlz : IsLoserZero served pay) :
-    IsMonotone served := by
-  intro q₁ q₂ v₁ v₂ hv₁ hq hlt hwin₁
-  have hv₂ : 0 ≤ v₂ := hv₁.trans hlt.le
-  by_contra hlose₂
-  have h1 := hdsic q₁ q₂ hv₁ hv₂
-  have h2 := hdsic q₂ q₁ hv₂ hv₁
+    IsMonotone served := fun q₁ q₂ v₁ v₂ hv₁ hq hlt hwin₁ => by_contra fun hlose₂ => by
+  have h1 := hdsic q₁ q₂ hv₁ (hv₁.trans hlt.le)
+  have h2 := hdsic q₂ q₁ (hv₁.trans hlt.le) hv₁
   simp only [utility, hwin₁, hlose₂, hq, le_refl, and_self, false_and, ↓reduceIte,
-    hlz q₂ hv₂ hlose₂] at h1 h2
+    hlz q₂ (hv₁.trans hlt.le) hlose₂] at h1 h2
   linarith
 
 /-- Uniqueness of critical-value payments: every valid-misreport DSIC, IR, NPT, loser-zero
 mechanism charges winners their critical value. -/
 theorem hasCriticalPay_of_isDSIC {served : Q → ℝ → Prop} {pay : Q → ℝ → ℝ}
     (hdsic : IsDSIC served pay) (hir : IsIR served pay) (hnpt : IsNPT pay)
-    (hlz : IsLoserZero served pay) : HasCriticalPay served pay := by
-  intro q v hv hwin
-  apply le_antisymm
-  · refine le_csInf ⟨v, hv, hwin⟩ fun x ⟨hx0, hxwin⟩ => ?_
-    have h1 := hdsic q q hx0 hv le_rfl
-    have h2 := hdsic q q hv hx0 le_rfl
-    have hir_x := hir q hx0
-    simp only [utility, hwin, hxwin, le_refl, and_self, ↓reduceIte] at h1 h2 hir_x
-    linarith
-  · refine le_of_forall_pos_le_add fun ε hε => ?_
+    (hlz : IsLoserZero served pay) : HasCriticalPay served pay := fun q v hv hwin =>
+  le_antisymm (le_csInf ⟨v, hv, hwin⟩ fun x ⟨hx0, hxwin⟩ => by
+    have h1 := hdsic q q hv hx0 le_rfl
+    have h2 := hir q hx0
+    simp only [utility, hwin, hxwin, le_refl, and_self, ↓reduceIte] at h1 h2
+    linarith) (le_of_forall_pos_le_add fun ε hε =>
     have hpe : 0 ≤ pay q v + ε := add_nonneg (hnpt q hv) hε.le
-    refine criticalVal_le hpe ?_
-    by_contra hlose
-    have hds := hdsic q q hpe hv le_rfl
-    simp only [utility, hwin, hlose, le_refl, and_self, false_and, ↓reduceIte,
-      hlz q hpe hlose] at hds
-    linarith
+    criticalVal_le hpe <| by_contra fun hlose => by
+      have hds := hdsic q q hpe hv le_rfl
+      simp only [utility, hwin, hlose, le_refl, and_self, false_and, ↓reduceIte,
+        hlz q hpe hlose] at hds
+      linarith)
 
 end Characterization
 

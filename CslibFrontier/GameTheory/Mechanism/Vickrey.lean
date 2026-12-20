@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.CriticalBid
-import Mathlib.Data.Fintype.Lattice
-import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -135,10 +133,8 @@ theorem wins_of_subsingleton [Subsingleton ι] (b : ι → ℝ) (i : ι) : Wins 
   fun j hj => absurd (Subsingleton.elim j i) hj
 
 /-- The highest-bidder allocation rule is monotone. -/
-theorem isMonotone_allocation : IsMonotone (allocation (ι := ι)) := by
-  intro i b _ z _ z' _ hzz'
-  change allocation (Function.update b i z) i ≤ allocation (Function.update b i z') i
-  unfold allocation
+theorem isMonotone_allocation : IsMonotone (allocation (ι := ι)) := fun i b _ z _ z' _ hzz' => by
+  dsimp only [allocation]
   split_ifs with h1 h2
   · exact le_rfl
   · exact absurd (h1.update_of_le hzz') h2
@@ -188,8 +184,8 @@ theorem highestOtherBid_update (b : ι → ℝ) (i : ι) (z : ℝ) :
 theorem wins_update_of_lt {b : ι → ℝ} {i : ι} {z : ℝ} (h : highestOtherBid b i < z) :
     Wins (Function.update b i z) i := fun j hj => by
   rw [Function.update_self, Function.update_of_ne hj]
-  have := le_highestOtherBid (b := b) hj
-  exact ⟨by linarith, fun _ => by linarith⟩
+  have hlt := (le_highestOtherBid (b := b) hj).trans_lt h
+  exact ⟨hlt.le, fun _ => hlt⟩
 
 /-- A winning nonnegative bid is at least the highest other bid. -/
 theorem highestOtherBid_le_of_wins {b : ι → ℝ} {i : ι} {z : ℝ} (hz : 0 ≤ z)
@@ -256,14 +252,12 @@ theorem isWelfareMaximizing_allocation :
   rcases isEmpty_or_nonempty ι with hι | hι
   · simp
   obtain ⟨i, hi⟩ := exists_wins b
-  have hsum : ∑ j, b j * allocation b j = b i := by
+  conv_rhs =>
     rw [Finset.sum_eq_single i (fun j _ hj => by simp [allocation_eq_zero_of_wins hi hj])
       (absurd (Finset.mem_univ i)), allocation_eq_one_iff.2 hi, mul_one]
-  rw [hsum]
   calc ∑ j, b j * y j ≤ ∑ j, b i * y j := Finset.sum_le_sum fun j _ =>
-        mul_le_mul_of_nonneg_right
-          (if hj : j = i then hj ▸ le_rfl else (hi j hj).1)
-          (by rcases hy.1 j with h | h <;> simp [h])
+        mul_le_mul_of_nonneg_right (if hj : j = i then hj ▸ le_rfl else (hi j hj).1)
+          ((singleItemFeasible_subset_singleItemSimplex hy).1 j)
     _ = b i * ∑ j, y j := (Finset.mul_sum _ _ _).symm
     _ ≤ b i := by simpa using mul_le_mul_of_nonneg_left hy.2 (hb i)
 

@@ -11,10 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Measure.WithDensity
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
-import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -109,7 +108,7 @@ theorem measurable_measureReal_Ioi (μ : Measure ℝ) [IsFiniteMeasure μ] :
 
 /-- The virtual valuation never exceeds the valuation. -/
 theorem virtualValue_le (μ : Measure ℝ) (f : ℝ → NNReal) (v : ℝ) : virtualValue μ f v ≤ v :=
-  sub_le_self _ (div_nonneg measureReal_nonneg (NNReal.coe_nonneg _))
+  sub_le_self _ (by positivity)
 
 namespace HasValueDensity
 
@@ -137,8 +136,7 @@ theorem measure_Ioi_eq_zero (hμ : HasValueDensity μ f h) {v : ℝ} (hv : h ≤
 /-- Above the support, the virtual valuation is the valuation. -/
 theorem virtualValue_eq_self (hμ : HasValueDensity μ f h) {v : ℝ} (hv : h ≤ v) :
     virtualValue μ f v = v := by
-  rw [virtualValue, measureReal_def, hμ.measure_Ioi_eq_zero hv, ENNReal.toReal_zero, zero_div,
-    sub_zero]
+  simp [virtualValue, measureReal_def, hμ.measure_Ioi_eq_zero hv]
 
 /-- Integrals against `μ` are integrals of `f · g` over `[0, h]`. -/
 theorem integral_eq (hμ : HasValueDensity μ f h) (g : ℝ → ℝ) :
@@ -159,13 +157,13 @@ theorem integrable_div_mul (hμ : HasValueDensity μ f h) {t g : ℝ → ℝ} (h
     Integrable (fun v => t v / f v * g v) μ := by
   rw [hμ.eq_withDensity, integrable_withDensity_iff_integrable_smul hμ.measurable]
   refine Integrable.of_bound ((hμ.measurable.coe_nnreal_real).smul
-    ((ht.div hμ.measurable.coe_nnreal_real).mul hg)).aestronglyMeasurable C ?_
-  refine (ae_restrict_mem measurableSet_Icc).mono fun v hv => ?_
+    ((ht.div hμ.measurable.coe_nnreal_real).mul hg)).aestronglyMeasurable C
+    ((ae_restrict_mem measurableSet_Icc).mono fun v hv => ?_)
   rw [NNReal.smul_def, smul_eq_mul, Real.norm_eq_abs]
-  by_cases hf : (f v : ℝ) = 0
-  · simpa [hf] using (abs_nonneg _).trans (hC v hv)
-  · have hmul : (f v : ℝ) * (t v / f v * g v) = t v * g v := by field_simp
-    simpa only [hmul] using hC v hv
+  by_cases hfv : (f v : ℝ) = 0
+  · simpa [hfv] using (abs_nonneg _).trans (hC v hv)
+  · rw [← mul_assoc, mul_div_cancel₀ _ hfv]
+    exact hC v hv
 
 theorem measurable_virtualValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) :
     Measurable (virtualValue μ f) :=
@@ -174,10 +172,8 @@ theorem measurable_virtualValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f
 /-- Virtual valuations are integrable. -/
 theorem integrable_virtualValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) :
     Integrable (virtualValue μ f) μ := by
-  refine (Integrable.of_bound measurable_id'.aestronglyMeasurable h ?_).sub ?_
-  · filter_upwards [hμ.ae_mem] with v hv
-    rw [Real.norm_eq_abs, abs_of_nonneg hv.1]
-    exact hv.2
+  refine (Integrable.of_bound (by fun_prop) h (hμ.ae_mem.mono fun v hv => ?_)).sub ?_
+  · rw [Real.norm_eq_abs, abs_of_nonneg hv.1]; exact hv.2
   · simpa only [mul_one] using hμ.integrable_div_mul (measurable_measureReal_Ioi μ)
       (measurable_const (a := (1 : ℝ))) (C := μ.real univ) fun v _ => by
         rw [mul_one, abs_of_nonneg measureReal_nonneg]
@@ -194,11 +190,13 @@ theorem integral_payment_eq_integral_virtualValue_mul [IsFiniteMeasure μ]
   have hae := hμ.ae_mem
   have hgI : IntegrableOn g (Ioc 0 h) := Integrable.of_bound hg.aestronglyMeasurable B
     ((ae_restrict_mem measurableSet_Ioc).mono fun v hv => hB v (Ioc_subset_Icc_self hv))
-  have h1 : Integrable (fun v => v * g v) μ := by
-    refine Integrable.of_bound (measurable_id.mul hg).aestronglyMeasurable (h * B) ?_
-    filter_upwards [hae] with v hv
-    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hv.1]
-    exact mul_le_mul hv.2 (hB v hv) (abs_nonneg _) (hv.1.trans hv.2)
+  have h1 : Integrable (fun v => v * g v) μ :=
+    Integrable.of_bound (by fun_prop) (h * B) (hae.mono fun v hv => by
+      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hv.1]
+      gcongr
+      · exact hv.1.trans hv.2
+      · exact hv.2
+      · exact hB v hv)
   have h2 : Integrable (fun v => ∫ z in (0 : ℝ)..v, g z) μ :=
     integrable_intervalIntegral aemeasurable_const aemeasurable_id
       (hae.mono fun _ hv => ⟨⟨le_rfl, hv.1.trans hv.2⟩, hv⟩) hgI
@@ -207,11 +205,8 @@ theorem integral_payment_eq_integral_virtualValue_mul [IsFiniteMeasure μ]
       rw [abs_mul, abs_of_nonneg measureReal_nonneg]
       exact mul_le_mul (measureReal_mono (subset_univ _)) (hB v hv) (abs_nonneg _)
         measureReal_nonneg
-  have hφ : (fun v => virtualValue μ f v * g v) =
-      fun v => v * g v - μ.real (Ioi v) / f v * g v := by
-    funext v
-    rw [virtualValue]
-    ring
+  have hφ : (fun v => virtualValue μ f v * g v) = fun v => v * g v - μ.real (Ioi v) / f v * g v :=
+    funext fun v => by simp only [virtualValue, sub_mul]
   rw [integral_sub h1 h2, hφ, integral_sub h1 h3,
     integral_intervalIntegral_eq_integral_measureReal_Ici_mul hae hgI, hμ.integral_div_mul]
   congr 1
@@ -236,19 +231,14 @@ theorem IsRegular.strictMonoOn_Ioi {μ : Measure ℝ} {f : ℝ → NNReal} {h : 
 /-- The uniform distribution on `[0, 1]` has density `1`. -/
 theorem hasValueDensity_uniform : HasValueDensity (volume.restrict (Icc 0 1)) (fun _ => 1) 1 where
   measurable := measurable_const
-  eq_withDensity := by
-    simp only [ENNReal.coe_one]
-    exact (withDensity_one (μ := volume.restrict (Icc (0 : ℝ) 1))).symm
+  eq_withDensity := by simp
   pos := fun _ _ => one_pos
 
 /-- The uniform distribution on `[0, 1]` has virtual valuation `φ(v) = 2v − 1` on `[0, 1]`
 ([Roughgarden2013CS364A], Lecture 5, §2). -/
 theorem virtualValue_uniform {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) :
     virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1) v = 2 * v - 1 := by
-  have hset : Ioi v ∩ Icc (0 : ℝ) 1 = Ioc v 1 := by
-    ext w
-    simp only [mem_inter_iff, mem_Ioi, mem_Icc, mem_Ioc]
-    exact ⟨fun ⟨h1, _, h3⟩ => ⟨h1, h3⟩, fun ⟨h1, h3⟩ => ⟨h1, hv.1.trans h1.le, h3⟩⟩
+  have hset : Ioi v ∩ Icc (0 : ℝ) 1 = Ioc v 1 := by ext; grind
   rw [virtualValue, measureReal_def, Measure.restrict_apply measurableSet_Ioi, hset,
     Real.volume_Ioc, ENNReal.toReal_ofReal (sub_nonneg.2 hv.2), NNReal.coe_one, div_one]
   ring

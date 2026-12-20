@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
-import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
-import Mathlib.MeasureTheory.Integral.Pi
+import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # The Bulow–Klemperer theorem
@@ -31,16 +31,15 @@ The proof follows the standard virtual-welfare argument:
    (`HasValueDensity.integral_virtualValue_eq_zero`), by applying the one-dimensional revenue
    identity `HasValueDensity.integral_payment_eq_integral_virtualValue_mul` to the constant
    allocation curve `g = 1`.
-2. Define an auxiliary `(n + 1)`-bidder allocation rule `auxAllocation`: run Myerson's optimal
-   `n`-bidder reserve rule on the first `n` bidders, and whenever none of them wins, award the
-   item to the `(n + 1)`-th bidder. Its total allocation is identically `1`, and the extra bidder's
-   expected virtual surplus is `0` by independence and step 1, so its expected virtual welfare
-   equals Myerson's `n`-bidder optimal revenue.
+2. Decompose `Fin (n + 1)` via `MeasurableEquiv.piFinSuccAbove _ (Fin.last n)` into the extra
+   bidder and the first `n` bidders. Run Myerson's optimal `n`-bidder reserve rule on the first
+   `n` bidders, and assign any remaining weight `1 − ∑ⱼ rⱼ` to the `(n + 1)`-th bidder. By
+   independence (`integral_prod_mul`) and step 1, the extra bidder's expected virtual surplus is
+   `0`, so the combined expected virtual welfare equals Myerson's `n`-bidder optimal revenue.
 3. Because `μ` is regular, its virtual valuation `φ` is strictly increasing on `(0, ∞)`. On the
    almost-sure event that all bids are strictly positive, the `(n + 1)`-bidder Vickrey allocation
-   gives weight `1` to the highest bidder, which maximizes `∑ᵢ φ(vᵢ) yᵢ` over all nonnegative
-   allocations with `∑ᵢ yᵢ = 1`, dominating `auxAllocation` pointwise. Integrating yields
-   `E[revenue(Myerson_n)] ≤ E[revenue(Vickrey_{n+1})]`.
+   gives weight `1` to the highest bidder, which dominates this convex combination pointwise.
+   Integrating yields `E[revenue(Myerson_n)] ≤ E[revenue(Vickrey_{n+1})]`.
 
 ## Main results
 
@@ -74,73 +73,32 @@ gives `E[φ(v)] = E[v − ∫₀ᵛ 1] = 0`. -/
 theorem HasValueDensity.integral_virtualValue_eq_zero {μ : Measure ℝ} [IsFiniteMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) :
     ∫ v, virtualValue μ f v ∂μ = 0 := by
-  have hkey := hμ.integral_payment_eq_integral_virtualValue_mul (g := fun _ => (1 : ℝ))
-    measurable_const (B := 1) (fun _ _ => by norm_num)
-  simpa [intervalIntegral.integral_const] using hkey.symm
+  simpa [intervalIntegral.integral_const] using
+    (hμ.integral_payment_eq_integral_virtualValue_mul (g := fun _ => 1) measurable_const
+      (B := 1) fun _ _ => by norm_num).symm
 
 namespace Vickrey
 
-/-- Auxiliary `(n + 1)`-bidder allocation rule used in the Bulow–Klemperer proof: run the optimal
-`n`-bidder reserve rule on the first `n` bidders (`Fin.castSucc`), and award the item to bidder
-`Fin.last n` whenever none of the first `n` bidders wins. -/
-private noncomputable def auxAllocation {n : ℕ} (φ : ℝ → ℝ) (v : Fin (n + 1) → ℝ) :
-    Fin (n + 1) → ℝ :=
-  Fin.snoc (reserveAllocation φ (fun j : Fin n => v j.castSucc))
-    (1 - ∑ j : Fin n, reserveAllocation φ (fun k : Fin n => v k.castSucc) j)
+private theorem reserve_abs_le_one {n : ℕ} (φ : ℝ → ℝ) (v : Fin n → ℝ) (i : Fin n) :
+    |reserveAllocation φ v i| ≤ 1 :=
+  abs_le_one_of_mem_singleItemSimplex
+    (singleItemFeasible_subset_singleItemSimplex (reserveAllocation_mem_singleItemFeasible φ v)) i
 
-private theorem auxAllocation_nonneg {n : ℕ} (φ : ℝ → ℝ) (v : Fin (n + 1) → ℝ) (i : Fin (n + 1)) :
-    0 ≤ auxAllocation φ v i := by
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simpa only [auxAllocation, Fin.snoc_last, sub_nonneg] using
-      (reserveAllocation_mem_singleItemFeasible φ _).2
-  · simpa only [auxAllocation, Fin.snoc_castSucc] using reserveAllocation_nonneg φ _ j
-
-private theorem sum_auxAllocation {n : ℕ} (φ : ℝ → ℝ) (v : Fin (n + 1) → ℝ) :
-    ∑ i : Fin (n + 1), auxAllocation φ v i = 1 := by
-  rw [Fin.sum_univ_castSucc]
-  simp only [auxAllocation, Fin.snoc_castSucc, Fin.snoc_last]
-  ring
-
-private theorem measurePreserving_comp_castSucc (μ : Measure ℝ) [IsProbabilityMeasure μ] (n : ℕ) :
-    MeasurePreserving (fun (v : Fin (n + 1) → ℝ) (j : Fin n) => v j.castSucc)
-      (Measure.pi fun _ : Fin (n + 1) => μ) (Measure.pi fun _ : Fin n => μ) where
-  measurable := measurable_pi_iff.2 fun j => measurable_pi_apply j.castSucc
-  map_eq := by
-    symm
-    refine Measure.pi_eq fun s hs => ?_
-    rw [Measure.map_apply (measurable_pi_iff.2 fun j => measurable_pi_apply j.castSucc)
-      (MeasurableSet.univ_pi hs)]
-    have hpre : (fun (v : Fin (n + 1) → ℝ) (j : Fin n) => v j.castSucc) ⁻¹' Set.univ.pi s =
-        Set.univ.pi (Fin.snoc s Set.univ) := by
-      ext v
-      simp [Fin.forall_fin_succ']
-    rw [hpre, Measure.pi_pi, Fin.prod_univ_castSucc]
-    simp only [Fin.snoc_castSucc, Fin.snoc_last, measure_univ, mul_one]
-
-private theorem measurable_auxAllocation {n : ℕ} {φ : ℝ → ℝ} (hφ : Measurable φ)
-    (i : Fin (n + 1)) : Measurable fun v : Fin (n + 1) → ℝ => auxAllocation φ v i := by
-  have hproj : Measurable fun (v : Fin (n + 1) → ℝ) (j : Fin n) => v j.castSucc :=
-    measurable_pi_iff.2 fun j => measurable_pi_apply j.castSucc
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp only [auxAllocation, Fin.snoc_last]
-    exact measurable_const.sub
-      (Finset.measurable_sum Finset.univ fun j _ => (measurable_reserveAllocation hφ j).comp hproj)
-  · simp only [auxAllocation, Fin.snoc_castSucc]
-    exact (measurable_reserveAllocation hφ j).comp hproj
-
-private theorem auxAllocation_abs_le_one {n : ℕ} (φ : ℝ → ℝ) (v : Fin (n + 1) → ℝ)
-    (i : Fin (n + 1)) : |auxAllocation φ v i| ≤ 1 := by
-  rw [abs_of_nonneg (auxAllocation_nonneg φ v i), ← sum_auxAllocation φ v]
-  exact Finset.single_le_sum (fun j _ => auxAllocation_nonneg φ v j) (Finset.mem_univ i)
-
-private theorem ae_pos {ι : Type*} [Fintype ι] {μ : Measure ℝ} [IsProbabilityMeasure μ]
-    {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) :
-    ∀ᵐ v ∂Measure.pi (fun _ : ι => μ), ∀ i, 0 < v i := by
-  have := hμ.nullSingletonClass
-  have hne : ∀ᵐ x ∂μ, x ≠ 0 := by simp [ae_iff]
-  refine ae_all_iff.2 fun i => (Measure.quasiMeasurePreserving_eval (fun _ : ι => μ) i).ae ?_
-  filter_upwards [hμ.ae_mem, hne] with x hx hne
-  exact lt_of_le_of_ne hx.1 hne.symm
+private theorem reserve_myerson_eq_and_integrable {μ : Measure ℝ} [IsProbabilityMeasure μ]
+    {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (n : ℕ) :
+    (∫ v, ∑ i : Fin n, (myerson (reserveAllocation (virtualValue μ f))).payment v i
+        ∂Measure.pi (fun _ : Fin n => μ) =
+      ∫ v, ∑ i : Fin n, virtualValue μ f (v i) * reserveAllocation (virtualValue μ f) v i
+        ∂Measure.pi (fun _ : Fin n => μ)) ∧
+      Integrable (fun v : Fin n → ℝ =>
+          ∑ i : Fin n, virtualValue μ f (v i) * reserveAllocation (virtualValue μ f) v i)
+        (Measure.pi fun _ : Fin n => μ) :=
+  ⟨integral_sum_myersonPayment_eq (fun _ => hμ)
+      (fun i => measurable_reserveAllocation hμ.measurable_virtualValue i)
+      (fun v _ => reserve_abs_le_one _ v),
+    integrable_finsetSum _ fun i _ => integrable_virtualValue_mul (fun _ => hμ) i
+      (measurable_reserveAllocation hμ.measurable_virtualValue i)
+      (fun v _ => reserve_abs_le_one _ v i)⟩
 
 /-- **Bulow–Klemperer theorem (Myerson reserve vs. Vickrey with one extra bidder)**
 ([BulowKlemperer1996], Corollary on p. 189; [Roughgarden2016], Theorem 6.5; [Hartline2021],
@@ -155,71 +113,63 @@ theorem integral_sum_payment_reserve_le_vickrey_succ
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => μ) := by
   set φ := virtualValue μ f
-  have hφm : Measurable φ := hμ.measurable_virtualValue
-  have hB_res : ∀ v : Fin n → ℝ, 0 ≤ v → ∀ i, |reserveAllocation φ v i| ≤ 1 := fun v _ i => by
-    rcases reserveAllocation_binary φ v i with h | h <;> rw [h] <;> norm_num
-  have hB_vic : ∀ v : Fin (n + 1) → ℝ, 0 ≤ v → ∀ i, |allocation v i| ≤ 1 := fun v _ i => by
-    rcases allocation_binary v i with h | h <;> rw [h] <;> norm_num
-  -- Rewrite both sides as expected virtual welfare
-  dsimp only [myerson]
-  rw [integral_sum_myersonPayment_eq (fun _ => hμ)
-      (fun i => measurable_reserveAllocation hφm i) hB_res,
-    mechanism_isDSIC.integral_sum_payment_eq mechanism_isNormalized (fun _ => hμ)
-      (fun i => measurable_allocation i) hB_vic]
-  -- Step 1: expected virtual welfare of `auxAllocation` on Fin (n + 1) equals the LHS
-  have haux_int : ∀ i : Fin (n + 1),
-      Integrable (fun v : Fin (n + 1) → ℝ => φ (v i) * auxAllocation φ v i)
-        (Measure.pi fun _ : Fin (n + 1) => μ) := fun i =>
-    integrable_virtualValue_mul (fun _ => hμ) i (measurable_auxAllocation hφm i)
-      (fun v _ => auxAllocation_abs_le_one φ v i)
-  have hlast_zero : ∫ v : Fin (n + 1) → ℝ,
-      φ (v (Fin.last n)) * auxAllocation φ v (Fin.last n)
-        ∂Measure.pi (fun _ : Fin (n + 1) => μ) = 0 := by
-    let Φ : (Fin (n + 1) → ℝ) → ℝ → ℝ := fun v z => φ z * auxAllocation φ v (Fin.last n)
-    have hΦ (v : Fin (n + 1) → ℝ) (z : ℝ) : Φ (Function.update v (Fin.last n) z) = Φ v := by
-      funext w
-      simp only [Φ, auxAllocation, Fin.snoc_last,
-        Function.update_of_ne (Fin.castSucc_lt_last _).ne]
-    rw [integral_apply_eval_eq_integral_integral (μ := fun _ : Fin (n + 1) => μ) hΦ
-      (haux_int (Fin.last n))]
-    simp [Φ, φ, integral_mul_const, hμ.integral_virtualValue_eq_zero]
-  have haux_eq : ∫ v, ∑ i : Fin n, φ (v i) * reserveAllocation φ v i
-        ∂Measure.pi (fun _ : Fin n => μ) =
-      ∫ v, ∑ i : Fin (n + 1), φ (v i) * auxAllocation φ v i
-        ∂Measure.pi (fun _ : Fin (n + 1) => μ) := by
-    rw [integral_finsetSum _ fun i _ => haux_int i, Fin.sum_univ_castSucc, hlast_zero, add_zero,
-      ← integral_finsetSum _ fun j _ => haux_int j.castSucc]
-    have hmp := measurePreserving_comp_castSucc μ n
-    have hFint : Integrable (fun v : Fin n → ℝ => ∑ i : Fin n, φ (v i) * reserveAllocation φ v i)
-        (Measure.pi fun _ : Fin n => μ) :=
-      integrable_finsetSum _ fun i _ => integrable_virtualValue_mul (fun _ => hμ) i
-        (measurable_reserveAllocation hφm i) (fun v hv => hB_res v hv i)
-    rw [← hmp.map_eq, integral_map hmp.measurable.aemeasurable
-      (hmp.map_eq.symm ▸ hFint.aestronglyMeasurable)]
-    exact integral_congr_ae (.of_forall fun _ =>
-      Finset.sum_congr rfl fun _ _ => by simp only [auxAllocation, Fin.snoc_castSucc])
-  rw [haux_eq]
-  -- Step 2: Vickrey dominates `auxAllocation` pointwise on strictly positive profiles
-  refine integral_mono_ae
-    (integrable_finsetSum _ fun i _ => haux_int i)
+  set ν := Measure.pi (fun _ : Fin n => μ)
+  set e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (n + 1) => ℝ) (Fin.last n)
+  have hmp := (measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => μ) (Fin.last n)).symm
+  obtain ⟨hres_eq, hres_int⟩ := reserve_myerson_eq_and_integrable hμ n
+  have hB_vic : ∀ v : Fin (n + 1) → ℝ, 0 ≤ v → ∀ i, |allocation v i| ≤ 1 := fun v _ =>
+    abs_le_one_of_mem_singleItemSimplex
+      (singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible v))
+  rw [hres_eq, mechanism_isDSIC.integral_sum_payment_eq mechanism_isNormalized (fun _ => hμ)
+    (fun i => measurable_allocation i) hB_vic]
+  have hA_int := hres_int.comp_snd μ
+  have hB_int : Integrable (fun p : ℝ × (Fin n → ℝ) =>
+      φ p.1 * (1 - ∑ j : Fin n, reserveAllocation φ p.2 j)) (μ.prod ν) :=
+    hμ.integrable_virtualValue.mul_prod ((integrable_const 1).sub (integrable_finsetSum _ fun j _ =>
+      Integrable.of_bound
+        (measurable_reserveAllocation hμ.measurable_virtualValue j).aestronglyMeasurable
+        1 (.of_forall fun w => reserve_abs_le_one φ w j)))
+  have hLHS : ∫ w, ∑ j : Fin n, φ (w j) * reserveAllocation φ w j ∂ν =
+      ∫ p : ℝ × (Fin n → ℝ), ((∑ j : Fin n, φ (p.2 j) * reserveAllocation φ p.2 j) +
+        φ p.1 * (1 - ∑ j : Fin n, reserveAllocation φ p.2 j)) ∂(μ.prod ν) := by
+    rw [integral_add hA_int hB_int,
+      integral_prod_mul φ (fun w => 1 - ∑ j : Fin n, reserveAllocation φ w j),
+      show ∫ x, φ x ∂μ = 0 from hμ.integral_virtualValue_eq_zero, zero_mul, add_zero,
+      integral_prod _ hA_int]
+    simp only [integral_const, probReal_univ, one_smul, φ, ν]
+  rw [hLHS, ← hmp.integral_comp']
+  refine integral_mono_ae (hA_int.add hB_int) (hmp.integrable_comp_of_integrable
     (integrable_finsetSum _ fun i _ => integrable_virtualValue_mul (fun _ => hμ) i
-      (measurable_allocation i) (fun v hv => hB_vic v hv i)) ?_
-  filter_upwards [ae_pos (ι := Fin (n + 1)) hμ] with v hv
+      (measurable_allocation i) (fun v hv => hB_vic v hv i))) ?_
+  have hae_pos : ∀ᵐ p ∂(μ.prod ν), ∀ i : Fin (n + 1), 0 < e.symm p i := by
+    have := hμ.nullSingletonClass
+    refine hmp.quasiMeasurePreserving.ae (ae_all_iff.2 fun i =>
+      (Measure.quasiMeasurePreserving_eval (fun _ : Fin (n + 1) => μ) i).ae ?_)
+    filter_upwards [hμ.ae_mem, compl_mem_ae_iff.2 (measure_singleton (0 : ℝ))] with x hx h0 using
+      lt_of_le_of_ne hx.1 (Ne.symm h0)
+  filter_upwards [hae_pos] with p hv
+  set v := e.symm p
   obtain ⟨w, hw⟩ := exists_wins v
-  have hle (i : Fin (n + 1)) : φ (v i) ≤ φ (v w) := by
-    rcases eq_or_ne i w with rfl | hi
-    · exact le_rfl
-    · exact (hreg.strictMonoOn_Ioi hμ).monotoneOn (hv i) (hv w) (hw i hi).1
-  calc ∑ i : Fin (n + 1), φ (v i) * auxAllocation φ v i
-    _ ≤ ∑ i : Fin (n + 1), φ (v w) * auxAllocation φ v i :=
-          Finset.sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_right (hle i) (auxAllocation_nonneg φ v i)
-    _ = φ (v w) := by rw [← Finset.mul_sum, sum_auxAllocation, mul_one]
+  have hle (i : Fin (n + 1)) : φ (v i) ≤ φ (v w) :=
+    (eq_or_ne i w).elim (· ▸ le_rfl) fun hi =>
+      (hreg.strictMonoOn_Ioi hμ).monotoneOn (hv i) (hv w) (hw i hi).1
+  have hr : 0 ≤ 1 - ∑ j : Fin n, reserveAllocation φ p.2 j :=
+    sub_nonneg.2 (reserveAllocation_mem_singleItemFeasible φ p.2).2
+  calc (∑ j : Fin n, φ (p.2 j) * reserveAllocation φ p.2 j) +
+        φ p.1 * (1 - ∑ j : Fin n, reserveAllocation φ p.2 j)
+    _ ≤ (∑ j : Fin n, φ (v w) * reserveAllocation φ p.2 j) +
+          φ (v w) * (1 - ∑ j : Fin n, reserveAllocation φ p.2 j) := by
+        gcongr with j _
+        · exact reserveAllocation_nonneg φ p.2 j
+        · simpa [v, e] using hle j.castSucc
+        · simpa [v, e] using hle (Fin.last n)
+    _ = φ (v w) := by
+        rw [← Finset.mul_sum]
+        ring
     _ = ∑ i : Fin (n + 1), φ (v i) * allocation v i := by
-          rw [Finset.sum_eq_single w
-            (fun j _ hj => by rw [allocation_eq_zero_iff.2 fun h => hj (h.unique hw), mul_zero])
-            (fun h => absurd (Finset.mem_univ w) h),
-            allocation_eq_one_iff.2 hw, mul_one]
+        rw [Finset.sum_eq_single_of_mem w (Finset.mem_univ w) fun j _ hj => by
+          simp [allocation_eq_zero_iff.2 fun h => hj (h.unique hw)],
+          allocation_eq_one_iff.2 hw, mul_one]
 
 /-- **Bulow–Klemperer theorem (DSIC form)** ([BulowKlemperer1996], Corollary on p. 189;
 [Roughgarden2016], Theorem 6.5; [Hartline2021], Theorem 5.2.1, p. 165): for i.i.d. regular bidders
@@ -257,31 +207,26 @@ theorem integral_sum_payment_le_vickrey_succ_of_interimOptimal
     ∫ v, ∑ i : Fin n, M.payment (fun j => β j (v j)) i ∂Measure.pi (fun _ : Fin n => μ) ≤
       ∫ v, ∑ i : Fin (n + 1), (Vickrey.mechanism (ι := Fin (n + 1))).payment v i
         ∂Measure.pi (fun _ : Fin (n + 1) => μ) := by
-  set φ := virtualValue μ f
   have hB : ∀ b : Fin n → ℝ, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 :=
     fun b hb => abs_le_one_of_mem_singleItemSimplex (hMX b hb)
-  have hB_res : ∀ v : Fin n → ℝ, 0 ≤ v → ∀ i, |reserveAllocation φ v i| ≤ 1 := fun v _ i => by
-    rcases reserveAllocation_binary φ v i with h | h <;> rw [h] <;> norm_num
-  have hvw_le : ∫ v, ∑ i : Fin n, φ (v i) * M.allocation (fun j => β j (v j)) i
+  obtain ⟨hres_eq, hres_int⟩ := reserve_myerson_eq_and_integrable hμ n
+  have hmax := isVirtualWelfareMaximizing_reserveAllocation (ι := Fin n)
+    (hreg.strictMonoOn_Ioi hμ).monotoneOn (virtualValue_le μ f 0)
+  have hvw_le : ∫ v, ∑ i : Fin n, virtualValue μ f (v i) * M.allocation (fun j => β j (v j)) i
         ∂Measure.pi (fun _ : Fin n => μ) ≤
-      ∫ v, ∑ i : Fin n, (myerson (reserveAllocation φ)).payment v i
+      ∫ v, ∑ i : Fin n, (myerson (reserveAllocation (virtualValue μ f))).payment v i
         ∂Measure.pi (fun _ : Fin n => μ) := by
-    dsimp only [myerson, φ]
-    rw [integral_sum_myersonPayment_eq (fun _ => hμ)
-      (fun i => measurable_reserveAllocation hμ.measurable_virtualValue i) hB_res]
-    have hmax := isVirtualWelfareMaximizing_reserveAllocation (ι := Fin n)
-      (hreg.strictMonoOn_Ioi hμ).monotoneOn (virtualValue_le μ f 0)
+    rw [hres_eq]
     refine integral_mono_ae
       (integrable_finsetSum _ fun i _ => Integrable.mono'
-        (integrable_comp_eval hμ.integrable_virtualValue).norm
+        ((measurePreserving_eval (fun _ : Fin n => μ) i).integrable_comp_of_integrable
+          hμ.integrable_virtualValue).norm
         ((hμ.measurable_virtualValue.comp (measurable_pi_apply i)).mul (hx i)).aestronglyMeasurable
         ((ae_mem_box fun _ : Fin n => hμ).mono fun v hv => by
-          simp only [norm_mul, Real.norm_eq_abs]
-          exact mul_le_of_le_one_right (abs_nonneg _) (hB _ (fun j => hBN.nonneg (hv j)) i)))
-      (integrable_finsetSum _ fun i _ => integrable_virtualValue_mul (fun _ => hμ) i
-        (measurable_reserveAllocation hμ.measurable_virtualValue i) (fun v hv => hB_res v hv i)) ?_
-    filter_upwards [ae_mem_box fun _ : Fin n => hμ] with v hv
-    exact (hmax v fun j => (hv j).1).2 _ (hMX _ fun j => hBN.nonneg (hv j))
+          simpa only [norm_mul, Real.norm_eq_abs, Function.comp_apply, Function.eval] using
+            mul_le_of_le_one_right (abs_nonneg _) (hB _ (fun j => hBN.nonneg (hv j)) i)))
+      hres_int ((ae_mem_box fun _ : Fin n => hμ).mono fun v hv =>
+        (hmax v fun j => (hv j).1).2 _ (hMX _ fun j => hBN.nonneg (hv j)))
   linarith [hBN.integral_sum_payment_eq (fun _ => hμ) hp hx hB,
     Finset.sum_nonpos (s := Finset.univ) fun i _ => h0 i,
     integral_sum_payment_reserve_le_vickrey_succ hμ hreg n]

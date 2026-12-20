@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.FirstPrice
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
-import Mathlib.Tactic.Linarith
 
 /-!
 # The all-pay auction
@@ -27,7 +26,7 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
 * `AllPay.interimOptimal_equilibriumBid` proves the interim inequalities for this strategy via
   `Mechanism.interimOptimal_iff`. Integrability for all deviations is a separate condition.
 * `AllPay.eq_equilibriumBid_of_interimOptimal` proves uniqueness on `[0, h]` among strictly
-  increasing symmetric strategies satisfying those inequalities when `n ≥ 2`.
+  increasing symmetric strategies satisfying those inequalities for nonempty bidder sets.
 * `AllPay.equilibriumBid_uniform`: for `n ≥ 1` bidders under the uniform distribution on `[0, 1]`,
   `b_AP(v) = (n − 1) / n · v^n`.
 * `AllPay.integral_sum_payment_equilibriumBid_eq_vickrey` and
@@ -46,7 +45,7 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
 * `SingleParameter.AllPay.interimOptimal_equilibriumBid`: interim optimality for general
   i.i.d. priors with densities.
 * `SingleParameter.AllPay.eq_equilibriumBid_of_interimOptimal`: uniqueness among strictly increasing
-  symmetric interim-optimal strategies on `[0, h]` for `n ≥ 2`.
+  symmetric interim-optimal strategies on `[0, h]` for nonempty bidder sets.
 * `SingleParameter.AllPay.equilibriumBid_uniform`: uniform specialization `(n − 1) / n · v^n` for
   `n ≥ 1`.
 * `SingleParameter.AllPay.integral_sum_payment_equilibriumBid_eq_vickrey`,
@@ -96,16 +95,13 @@ theorem equilibriumBid_eq_firstPrice_mul {μ : Measure ℝ} [IsProbabilityMeasur
     equilibriumBid μ n v = FirstPrice.equilibriumBid μ n v * μ.real (Iic v) ^ (n - 1) := by
   rcases hv.1.eq_or_lt with rfl | hvpos
   · simp
-  have hGpos : 0 < μ.real (Iic v) ^ (n - 1) :=
-    pow_pos (hasValueDensity_measureReal_Iic_pos hμ hvpos) _
-  unfold equilibriumBid FirstPrice.equilibriumBid
-  rw [sub_mul, div_mul_cancel₀ _ hGpos.ne']
+  · rw [equilibriumBid, FirstPrice.equilibriumBid, sub_mul,
+      div_mul_cancel₀ _ (pow_pos (hasValueDensity_measureReal_Iic_pos hμ hvpos) _).ne']
 
 theorem measurable_equilibriumBid (μ : Measure ℝ) [IsFiniteMeasure μ] (n : ℕ) :
     Measurable (equilibriumBid μ n) := by
-  have hF : Measurable fun z : ℝ => μ.real (Iic z) :=
-    Monotone.measurable fun _ _ hab => measureReal_mono (Iic_subset_Iic.2 hab)
-  have hG : Measurable fun z : ℝ => μ.real (Iic z) ^ (n - 1) := hF.pow_const (n - 1)
+  have hG : Measurable fun z : ℝ => μ.real (Iic z) ^ (n - 1) :=
+    (Monotone.measurable fun _ _ hab => measureReal_mono (Iic_subset_Iic.2 hab)).pow_const _
   exact (measurable_id.mul hG).sub
     (measurable_intervalIntegral (G := fun _ z => μ.real (Iic z) ^ (n - 1))
       (hG.comp measurable_snd) measurable_const measurable_id)
@@ -116,28 +112,18 @@ theorem equilibriumBid_bounds {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : 
     0 ≤ equilibriumBid μ n v ∧ equilibriumBid μ n v ≤ v := by
   rw [equilibriumBid_eq_firstPrice_mul hμ n hv]
   have hb := FirstPrice.equilibriumBid_bounds hμ n hv
-  have hG0 : 0 ≤ μ.real (Iic v) ^ (n - 1) := pow_nonneg measureReal_nonneg _
-  have hG1 : μ.real (Iic v) ^ (n - 1) ≤ 1 :=
-    pow_le_one₀ measureReal_nonneg ((measureReal_mono (subset_univ _)).trans_eq probReal_univ)
-  exact ⟨mul_nonneg hb.1 hG0, (mul_le_of_le_one_right hb.1 hG1).trans hb.2⟩
+  exact ⟨mul_nonneg hb.1 (by positivity),
+    (mul_le_of_le_one_right hb.1 (pow_le_one₀ measureReal_nonneg measureReal_le_one)).trans hb.2⟩
 
 /-- For `n ≥ 2` bidders, `AllPay.equilibriumBid μ n` is strictly increasing on `[0, h]`. -/
 theorem strictMonoOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) {n : ℕ} (hn : 1 < n) :
-    StrictMonoOn (equilibriumBid μ n) (Icc 0 h) := by
-  intro u hu v hv huv
+    StrictMonoOn (equilibriumBid μ n) (Icc 0 h) := fun _ hu _ hv huv => by
   rw [equilibriumBid_eq_firstPrice_mul hμ n hu, equilibriumBid_eq_firstPrice_mul hμ n hv]
-  have hFP_lt : FirstPrice.equilibriumBid μ n u < FirstPrice.equilibriumBid μ n v :=
-    FirstPrice.strictMonoOn_equilibriumBid hμ hn hu hv huv
-  have hG_lt : μ.real (Iic u) ^ (n - 1) < μ.real (Iic v) ^ (n - 1) :=
-    pow_lt_pow_left₀ (hasValueDensity_strictMonoOn_measureReal_Iic hμ hu hv huv)
-      measureReal_nonneg (Nat.sub_ne_zero_of_lt hn)
-  have hFP_u : 0 ≤ FirstPrice.equilibriumBid μ n u := (FirstPrice.equilibriumBid_bounds hμ n hu).1
-  have hG_v : 0 < μ.real (Iic v) ^ (n - 1) :=
-    pow_pos (hasValueDensity_measureReal_Iic_pos hμ (hu.1.trans_lt huv)) _
-  exact lt_of_le_of_lt
-    (mul_le_mul_of_nonneg_left hG_lt.le hFP_u)
-    (mul_lt_mul_of_pos_right hFP_lt hG_v)
+  exact mul_lt_mul'' (FirstPrice.strictMonoOn_equilibriumBid hμ hn hu hv huv)
+    (pow_lt_pow_left₀ (hasValueDensity_strictMonoOn_measureReal_Iic hμ hu hv huv)
+      measureReal_nonneg (Nat.sub_ne_zero_of_lt hn))
+    (FirstPrice.equilibriumBid_bounds hμ n hu).1 (by positivity)
 
 /-- `AllPay.equilibriumBid μ n` is continuous on `[0, h]`. -/
 theorem continuousOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
@@ -151,14 +137,11 @@ theorem continuousOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ]
 all-pay equilibrium bid is `(n − 1) / n · v ^ n` on `[0, 1]`. -/
 theorem equilibriumBid_uniform {n : ℕ} (hn : 1 ≤ n) {v : ℝ} (hv : v ∈ Icc (0 : ℝ) 1) :
     equilibriumBid (volume.restrict (Icc (0 : ℝ) 1)) n v = ((n : ℝ) - 1) / n * v ^ n := by
-  have : IsProbabilityMeasure (volume.restrict (Icc (0 : ℝ) 1)) :=
-    ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
+  have : IsProbabilityMeasure (volume.restrict (Icc (0 : ℝ) 1)) := ⟨by simp⟩
   have hIic : (volume.restrict (Icc (0 : ℝ) 1)).real (Iic v) = v := by
-    have hset : Iic v ∩ Icc (0 : ℝ) 1 = Icc 0 v := Set.ext fun x => by
-      simp only [mem_inter_iff, mem_Iic, mem_Icc]
-      exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hv.2⟩⟩
-    rw [measureReal_def, Measure.restrict_apply measurableSet_Iic, hset, Real.volume_Icc,
-      sub_zero, ENNReal.toReal_ofReal hv.1]
+    rw [measureReal_def, Measure.restrict_apply measurableSet_Iic,
+      show Iic v ∩ Icc (0 : ℝ) 1 = Icc 0 v by ext; grind [hv.2],
+      Real.volume_Icc, sub_zero, ENNReal.toReal_ofReal hv.1]
   rw [equilibriumBid_eq_firstPrice_mul hasValueDensity_uniform n hv,
     FirstPrice.equilibriumBid_uniform hn hv, hIic, uniformBid, mul_assoc, ← pow_succ',
     Nat.sub_add_cancel hn]
@@ -187,26 +170,22 @@ theorem interimOptimal_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure �
     (fun _ _ _ hz => by rw [interimPayment_eq, interimPayment_eq, equilibriumBid_zero]; exact hz)
     (fun _ _ _ hz => by rw [interimPayment_eq, interimPayment_eq]; exact hz)
 
-/-- **Uniqueness of the symmetric all-pay equilibrium**: with `n ≥ 2` i.i.d. bidders drawn from
-`μ` (with a density positive on `(0, h)`), any symmetric Bayes–Nash equilibrium `β` of the all-pay
-auction that is strictly increasing on `[0, h]` agrees with `AllPay.equilibriumBid μ n` on all of
-`[0, h]`. -/
-theorem eq_equilibriumBid_of_interimOptimal {μ : Measure ℝ} [IsProbabilityMeasure μ]
-    {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (hn : 1 < Fintype.card ι)
+/-- **Uniqueness of the symmetric all-pay equilibrium**: for a nonempty bidder set drawn i.i.d.
+from `μ` (with a density positive on `(0, h)`), any symmetric Bayes–Nash equilibrium `β` of the
+all-pay auction that is strictly increasing on `[0, h]` agrees with `AllPay.equilibriumBid μ n` on
+all of `[0, h]`. -/
+theorem eq_equilibriumBid_of_interimOptimal [Nonempty ι] {μ : Measure ℝ} [IsProbabilityMeasure μ]
+    {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h)
     {β : ℝ → ℝ} (hβ : StrictMonoOn β (Icc 0 h))
     (hBNE : mechanism.InterimOptimal (fun _ : ι => μ) (fun _ => h) (fun _ => β))
     {v : ℝ} (hv : v ∈ Icc 0 h) :
     β v = equilibriumBid μ (Fintype.card ι) v := by
-  have hh := hμ.h_pos
-  obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
-  have hβ0 : β 0 = 0 := by
-    have h0nonneg : 0 ≤ β 0 := hBNE.nonneg (i := i) ⟨le_rfl, hh.le⟩
-    have hdev := (hBNE i 0 ⟨le_rfl, hh.le⟩).2 0 le_rfl
-    rw [interimPayment_eq, interimPayment_eq] at hdev
-    linarith
-  have hP := interimPayment_eq_of_interimOptimal_strictMonoOn rfl hμ hβ hBNE i hv
-  rw [interimPayment_eq, interimPayment_eq, hβ0, zero_add] at hP
-  exact hP
+  obtain ⟨i⟩ := ‹Nonempty ι›
+  have h0 : (0 : ℝ) ∈ Icc 0 h := ⟨le_rfl, hμ.h_pos.le⟩
+  have hβ0 : β 0 = 0 := le_antisymm
+    (by simpa [interimPayment_eq] using (hBNE i 0 h0).2 0 le_rfl) (hBNE.nonneg (i := i) h0)
+  simpa only [interimPayment_eq, hβ0, zero_add, equilibriumBid] using
+    interimPayment_eq_of_interimOptimal_strictMonoOn rfl hμ hβ hBNE i hv
 
 /-- The all-pay payment under `equilibriumBid` is integrable for any i.i.d. prior with a density
 on `[0, h]`. -/
@@ -214,14 +193,13 @@ theorem integrable_payment_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasu
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (i : ι) :
     Integrable (fun v : ι → ℝ =>
         mechanism.payment (fun j => equilibriumBid μ (Fintype.card ι) (v j)) i)
-      (Measure.pi fun _ : ι => μ) := by
-  refine Integrable.of_bound
-    ((measurable_equilibriumBid μ _).comp (measurable_pi_apply i)).aestronglyMeasurable h ?_
-  filter_upwards [ae_mem_box fun _ : ι => hμ] with v hv
-  have hb := equilibriumBid_bounds hμ (Fintype.card ι) (hv i)
-  dsimp only [mechanism]
-  rw [Real.norm_eq_abs, abs_of_nonneg hb.1]
-  exact hb.2.trans (hv i).2
+      (Measure.pi fun _ : ι => μ) :=
+  Integrable.of_bound
+    ((measurable_equilibriumBid μ _).comp (measurable_pi_apply i)).aestronglyMeasurable h
+    ((ae_mem_box fun _ : ι => hμ).mono fun v hv => by
+      have hb := equilibriumBid_bounds hμ (Fintype.card ι) (hv i)
+      rw [mechanism, Real.norm_eq_abs, abs_of_nonneg hb.1]
+      exact hb.2.trans (hv i).2)
 
 /-- **Revenue equivalence of the all-pay and Vickrey auctions** for general i.i.d. priors with
 densities: the all-pay auction in its symmetric equilibrium `AllPay.equilibriumBid μ n` earns the
