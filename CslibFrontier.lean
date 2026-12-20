@@ -11493,6 +11493,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.CountedController
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentRestriction
+public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 public import CslibFrontier.Crypto.Protocols.WesolowskiVDF
 public import CslibFrontier.Probability.MarkovChain.LampPlacement
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
