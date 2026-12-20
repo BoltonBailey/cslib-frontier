@@ -163,12 +163,7 @@ private theorem region_update_readPacked {n w b o₁ o₂ N k : ℕ} {R : Fin n 
       readPacked (b + o₂) k w mem idx := by
   have hd := hdisj i j hne
   rw [hi, hj] at hd
-  refine readPacked_update_outside hw hidx ?_
-  rcases hd with h | h
-  · left
-    omega
-  · right
-    omega
+  exact readPacked_update_outside hw hidx hd
 
 private theorem region_update_other {n a₁ : ℕ} {R : Fin n → ℕ × ℕ} {i j : Fin n} (hne : i ≠ j)
     (hdisj : RegionsDisjoint R) (hi : R i = (a₁, a₁ + 1)) (mem : ℕ → ℕ) (val : ℕ)
@@ -192,11 +187,8 @@ theorem region_readPacked_of_mem_eq {n w b o N k : ℕ} {R : Fin n → ℕ × �
     (hmem : ∀ a, (R j).1 ≤ a → a < (R j).2 → m₁ a = m₂ a)
     (hj : R j = (b + o, b + o + packedWords N k w)) {x : ℕ} (hx : x < N) :
     readPacked (b + o) k w m₁ x = readPacked (b + o) k w m₂ x := by
-  refine readPacked_congr hw (fun _ ha => hmem _ ?_ ?_) hx
-  · rw [hj]
-    exact ha.1
-  · rw [hj]
-    exact ha.2
+  rw [hj] at hmem
+  exact readPacked_congr hw (fun _ ha => hmem _ ha.1 ha.2) hx
 
 theorem region_writePacked_slot_ne {n cw b o N k : ℕ} {R : Fin n → ℕ × ℕ}
     (hw_c : 0 < cw) (i j : Fin n) (hne : j ≠ i) {mem mem' : ℕ → ℕ} {v : ℕ → ℕ}
@@ -258,17 +250,8 @@ theorem framedTriple_regionReadPacked {n w cw b o N k idx : ℕ} {R : Fin n → 
     (i : Fin n) (hi : R i = (b + o, b + o + packedWords N k cw)) (hidx : idx < N) :
     Memory.FramedTriple w s (readPackedGenProg (((b, o), (k, cw)), idx)) 2 ∅
       fun r s' => r = readPacked (b + o) k cw s.mem idx ∧ s' = s := by
-  have hp : readPackedGenProg (((b, o), (k, cw)), idx) =
-      readPackedGenProg (((b, o), (k, w)), idx) := by rw [hw_eq]
-  rw [hp]
-  have ha : b + o + packedWords N k w ≤ s.frontier := by
-    have h := hall i
-    rw [hi, hw_eq] at h
-    exact h
-  have h := framedTriple_readPackedGen hw_pos hidx ha
-  refine h.mono le_rfl fun r s' ⟨hr, hs'⟩ => ?_
-  rw [hw_eq]
-  exact ⟨hr, hs'⟩
+  subst hw_eq
+  exact framedTriple_readPackedGen hw_pos hidx (by simpa only [hi] using hall i)
 
 theorem framedTriple_regionWritePacked {n w cw b o N k idx val : ℕ} {R : Fin n → ℕ × ℕ}
     {s : Memory.State} (hw_eq : cw = w) (hw_pos : 0 < w) (hkw : k ≤ w)
@@ -278,26 +261,12 @@ theorem framedTriple_regionWritePacked {n w cw b o N k idx val : ℕ} {R : Fin n
       (regionsFootprint R) fun _ s' =>
         s'.mem = writePacked (b + o) k cw s.mem idx val ∧
         s'.frontier = s.frontier ∧ Memory.WellFormed w s' := by
-  have hp : writePackedGenProg ((((b, o), (k, cw)), idx), val) =
-      writePackedGenProg ((((b, o), (k, w)), idx), val) := by rw [hw_eq]
-  rw [hp]
-  have ha : b + o + packedWords N k w ≤ s.frontier := by
-    have h := hall i
-    rw [hi, hw_eq] at h
-    exact h
-  have hsub : Set.Ico (b + o) (b + o + packedWords N k w) ⊆ regionsFootprint R := by
-    have h := region_subset_regionsFootprint R i
-    rw [hi, hw_eq] at h
-    exact h
-  refine (framedTriple_writePackedGen hw_pos hkw hidx hwf ha hsub).mono le_rfl
+  subst hw_eq
+  refine (framedTriple_writePackedGen hw_pos hkw hidx hwf (by simpa only [hi] using hall i)
+    (by simpa only [hi] using region_subset_regionsFootprint R i)).mono le_rfl
     fun _ s' ⟨_, hs'⟩ => ?_
-  have hwf' := wellFormed_writePacked (base := b + o) (idx := idx) (val := val) hkw hwf
-  have hwm : writePacked (b + o) k w s.mem idx val =
-      writePacked (b + o) k cw s.mem idx val := by rw [hw_eq]
-  rw [hs']
-  dsimp only
-  rw [hwm] at hwf' ⊢
-  exact ⟨rfl, rfl, hwf'⟩
+  subst hs'
+  exact ⟨rfl, rfl, wellFormed_writePacked hkw hwf⟩
 
 private theorem ite_bind_pure_eq {β : Type} (P : Prop) [Decidable P]
     (a : Memory.Prog Unit) (k : Unit → Memory.Prog β) :
@@ -334,9 +303,7 @@ theorem FreeChain.congr {next₁ next₂ : ℕ → ℕ} {L : List ℕ} {hd : ℕ
   | nil => exact hc
   | cons x xs ih =>
     rcases hc with ⟨rfl, hrest⟩
-    refine ⟨rfl, ?_⟩
-    rw [← h x List.mem_cons_self]
-    exact ih (fun y hy => h y (List.mem_cons_of_mem _ hy)) hrest
+    exact ⟨rfl, h x List.mem_cons_self ▸ ih (fun y hy => h y (List.mem_cons_of_mem _ hy)) hrest⟩
 
 theorem DListChain.congr {p₁ p₂ n₁ n₂ : ℕ → ℕ} {p : ℕ} {L : List ℕ} {hd : ℕ}
     (h : ∀ x ∈ L, p₁ x = p₂ x ∧ n₁ x = n₂ x) (hc : DListChain p₁ n₁ p L hd) :
@@ -346,9 +313,7 @@ theorem DListChain.congr {p₁ p₂ n₁ n₂ : ℕ → ℕ} {p : ℕ} {L : List
   | cons x xs ih =>
     rcases hc with ⟨rfl, hp, hrest⟩
     have hx := h x List.mem_cons_self
-    exact ⟨rfl, hx.1 ▸ hp, by
-      rw [← hx.2]
-      exact ih (fun y hy => h y (List.mem_cons_of_mem _ hy)) hrest⟩
+    exact ⟨rfl, hx.1 ▸ hp, hx.2 ▸ ih (fun y hy => h y (List.mem_cons_of_mem _ hy)) hrest⟩
 
 theorem PoolInv.congr_next {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {f₁ f₂ : ℕ → ℕ}
     (h : ∀ x < bp, x ∉ act → f₁ x = f₂ x) (hp : PoolInv cap act hd bp f₁) :
@@ -357,23 +322,15 @@ theorem PoolInv.congr_next {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {f₁ f�
   exact ⟨L, hnd, hL, hact, hbp, hcard,
     hch.congr (fun x hx => h x (hL x hx).1 (hL x hx).2)⟩
 
-theorem PoolInv.empty (cap : ℕ) (next : ℕ → ℕ) : PoolInv cap ∅ 0 0 next := by
-  refine ⟨[], List.nodup_nil, ?_, ?_, Nat.zero_le _, rfl, rfl⟩
-  · intro _ h
-    cases h
-  · intro _ h
-    cases h
+theorem PoolInv.empty (cap : ℕ) (next : ℕ → ℕ) : PoolInv cap ∅ 0 0 next :=
+  ⟨[], List.nodup_nil, (fun _ h => nomatch h), (fun _ h => nomatch h), Nat.zero_le _, rfl, rfl⟩
 
 theorem PoolInv.freeHead_le {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) : hd ≤ bp := by
   rcases hp with ⟨L, _, hL, _, _, _, hch⟩
   cases L with
-  | nil =>
-    rw [hch]
-    exact Nat.zero_le _
-  | cons x xs =>
-    rcases hch with ⟨rfl, _⟩
-    exact (hL x List.mem_cons_self).1
+  | nil => exact hch ▸ Nat.zero_le _
+  | cons x _ => exact hch.1 ▸ (hL x List.mem_cons_self).1
 
 theorem PoolInv.card_le {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) : #act ≤ bp := by
@@ -404,15 +361,10 @@ theorem FreeChain.walkFreeLinks_iff_le_length {next : ℕ → ℕ} :
       FreeChain next L hd →
       (walkFreeLinks next steps hd = true ↔ steps ≤ L.length)
   | _, 0, _, _ => by simp only [walkFreeLinks, Nat.zero_le]
-  | [], steps + 1, hd, hch => by
-    subst hch
-    simp only [walkFreeLinks, ↓reduceIte, Bool.false_eq_true, List.length_nil]
-    exact ⟨False.elim, Nat.not_succ_le_zero steps⟩
-  | x :: xs, steps + 1, hd, ⟨hhd, htl⟩ => by
-    have hne : hd ≠ 0 := by omega
-    have hsub : hd - 1 = x := by omega
-    simp only [walkFreeLinks, hne, ↓reduceIte, hsub, List.length_cons]
-    rw [FreeChain.walkFreeLinks_iff_le_length htl]
+  | [], steps + 1, _, rfl => by simp [walkFreeLinks]
+  | x :: xs, steps + 1, _, ⟨rfl, htl⟩ => by
+    simp only [walkFreeLinks, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
+      Nat.add_sub_cancel, List.length_cons, FreeChain.walkFreeLinks_iff_le_length htl]
     omega
 
 /-- Exact `q`-step free-page quota characterization under `PoolInv`: `bp + q ≤ cap` or walking
@@ -428,20 +380,16 @@ theorem PoolInv.hasQuotaOf_iff {cap : ℕ} {act : Finset ℕ} {hd bp q : ℕ} {n
 /-- Unit-quota (`q = 1`) specialization of `PoolInv.hasQuotaOf_iff` for `hasQuotaProg`. -/
 theorem PoolInv.hasQuota_iff {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) : (hd ≠ 0 ∨ bp < cap) ↔ #act < cap := by
-  have h1 := hp.hasQuotaOf_iff (q := 1)
-  have hbp := hp.bp_le
-  by_cases hbc : bp < cap
-  · simp only [show bp + 1 ≤ cap by omega, decide_true, Bool.true_or, true_iff] at h1
-    exact ⟨fun _ => h1, fun _ => Or.inr hbc⟩
-  · have hsub : 1 - (cap - bp) = 1 := by omega
-    cases hd with
-    | zero =>
-      simp only [hsub, walkFreeLinks, ↓reduceIte, Bool.or_false, decide_eq_true_eq,
-        show ¬(bp + 1 ≤ cap) by omega, false_iff, Nat.not_le] at h1
-      exact ⟨fun _ => by omega, fun _ => by omega⟩
-    | succ k =>
-      simp only [hsub, walkFreeLinks, Nat.succ_ne_zero, ↓reduceIte, Bool.or_true, true_iff] at h1
-      exact ⟨fun _ => h1, fun _ => Or.inl (Nat.succ_ne_zero k)⟩
+  obtain ⟨L, _, _, _, hbp, hsum, hch⟩ := hp
+  cases L with
+  | nil =>
+    subst hch
+    simp only [List.length_nil] at hsum
+    omega
+  | cons _ _ =>
+    rcases hch with ⟨rfl, _⟩
+    simp only [List.length_cons] at hsum
+    omega
 
 theorem PoolInv.alloc {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) (hlt : #act < cap) :
@@ -450,42 +398,33 @@ theorem PoolInv.alloc {cap : ℕ} {act : Finset ℕ} {hd bp : ℕ} {next : ℕ �
     let bp' := if hd = 0 then bp + 1 else bp
     z < bp' ∧ bp' ≤ cap ∧ z ∉ act ∧ PoolInv cap (insert z act) hd' bp' next := by
   rcases hp with ⟨L, hnd, hL, hact, hbp, hcard, hch⟩
-  by_cases hhd : hd = 0
-  · subst hhd
-    cases L with
-    | nil =>
-      simp only [ite_true, List.length_nil, Nat.add_zero] at hcard ⊢
-      have hz : bp ∉ act := fun hm => Nat.lt_irrefl bp (hact bp hm)
-      refine ⟨Nat.lt_succ_self bp, by omega, hz, [], List.nodup_nil, ?_,
-        fun x hx => ?_, by omega, ?_, rfl⟩
-      · intro _ h
-        cases h
-      · rcases Finset.mem_insert.mp hx with rfl | hx
-        · exact Nat.lt_succ_self _
-        · exact Nat.lt_succ_of_lt (hact x hx)
-      · rw [Finset.card_insert_of_notMem hz, List.length_nil, hcard]
-    | cons x xs =>
-      rcases hch with ⟨h0, _⟩
-      exact absurd h0 (Nat.zero_ne_add_one x)
-  · simp only [ite_eq_right hhd]
-    cases L with
-    | nil => exact absurd hch hhd
-    | cons z xs =>
-      rcases hch with ⟨rfl, hrest⟩
-      simp only [List.nodup_cons] at hnd
-      have hzL := hL z List.mem_cons_self
-      simp only [Nat.add_sub_cancel]
-      refine ⟨hzL.1, hbp, hzL.2, xs, hnd.2, fun x hx => ?_, fun x hx => ?_, hbp, ?_, hrest⟩
-      · refine ⟨(hL x (List.mem_cons_of_mem _ hx)).1, fun hm => ?_⟩
-        rcases Finset.mem_insert.mp hm with rfl | hm
-        · exact hnd.1 hx
-        · exact (hL x (List.mem_cons_of_mem _ hx)).2 hm
-      · rcases Finset.mem_insert.mp hx with rfl | hx
-        · exact hzL.1
-        · exact hact x hx
-      · rw [Finset.card_insert_of_notMem hzL.2]
-        simp only [List.length_cons] at hcard
-        omega
+  cases L with
+  | nil =>
+    subst hch
+    simp only [↓reduceIte, List.length_nil, Nat.add_zero] at hcard ⊢
+    have hz : bp ∉ act := fun hm => Nat.lt_irrefl bp (hact bp hm)
+    refine ⟨Nat.lt_succ_self bp, by omega, hz, [], List.nodup_nil, by simp, fun x hx => ?_,
+      by omega, by rw [Finset.card_insert_of_notMem hz, List.length_nil, hcard], rfl⟩
+    rcases Finset.mem_insert.mp hx with rfl | hx
+    · exact Nat.lt_succ_self _
+    · exact Nat.lt_succ_of_lt (hact x hx)
+  | cons z xs =>
+    rcases hch with ⟨rfl, hrest⟩
+    rcases List.nodup_cons.mp hnd with ⟨hzxs, hnd'⟩
+    have hzL := hL z List.mem_cons_self
+    simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, Nat.add_sub_cancel]
+    refine ⟨hzL.1, hbp, hzL.2, xs, hnd', fun x hx => ?_, fun x hx => ?_, hbp, ?_, hrest⟩
+    · have hxL := hL x (List.mem_cons_of_mem _ hx)
+      refine ⟨hxL.1, fun hm => ?_⟩
+      rcases Finset.mem_insert.mp hm with rfl | hm
+      · exact hzxs hx
+      · exact hxL.2 hm
+    · rcases Finset.mem_insert.mp hx with rfl | hx
+      · exact hzL.1
+      · exact hact x hx
+    · rw [Finset.card_insert_of_notMem hzL.2]
+      simp only [List.length_cons] at hcard
+      omega
 
 theorem PoolInv.free {cap : ℕ} {act : Finset ℕ} {hd bp z : ℕ} {next : ℕ → ℕ}
     (hp : PoolInv cap act hd bp next) (hz : z ∈ act) :
@@ -494,17 +433,16 @@ theorem PoolInv.free {cap : ℕ} {act : Finset ℕ} {hd bp z : ℕ} {next : ℕ 
   have hzbp : z < bp := hact z hz
   have hzL : z ∉ L := fun hm => (hL z hm).2 hz
   have hcard1 : 1 ≤ #act := Finset.card_pos.mpr ⟨z, hz⟩
-  refine ⟨hzbp, z :: L, List.nodup_cons.mpr ⟨hzL, hnd⟩, fun x hx => ?_, fun x hx => ?_,
-    hbp, ?_, rfl, ?_⟩
+  refine ⟨hzbp, z :: L, List.nodup_cons.mpr ⟨hzL, hnd⟩, fun x hx => ?_,
+    fun x hx => hact x (Finset.mem_of_mem_erase hx), hbp, ?_, rfl, ?_⟩
   · rcases List.mem_cons.mp hx with rfl | hx
     · exact ⟨hzbp, Finset.notMem_erase _ _⟩
     · exact ⟨(hL x hx).1, fun hm => (hL x hx).2 (Finset.mem_of_mem_erase hm)⟩
-  · exact hact x (Finset.mem_of_mem_erase hx)
   · rw [Finset.card_erase_of_mem hz, List.length_cons]
     omega
   · rw [Function.update_self]
-    exact hch.congr (fun x hx =>
-      (Function.update_of_ne (fun h : x = z => hzL (h ▸ hx)) hd next).symm)
+    exact hch.congr fun x hx =>
+      (Function.update_of_ne (fun h : x = z => hzL (h ▸ hx)) hd next).symm
 
 /-- Arguments for the shared freelist-or-bump allocation subroutine `poolPopProg`. -/
 structure PoolPopArgs where
@@ -641,41 +579,32 @@ theorem framedTriple_poolPopProg {n w cw cap base fhOff bpOff nextOff ptrBits : 
           (readPacked (base + nextOff) ptrBits cw s'.mem) ∧
         (∀ j : Fin n, j ≠ iFh → j ≠ iBp → ∀ a, (R j).1 ≤ a → a < (R j).2 →
           s'.mem a = s.mem a) := by
-  have hw_c : 0 < cw := hw_eq ▸ hw_pos
+  subst hw_eq
   have hne01 := region_word_ne h01 hdisj hiFh hiBp
-  have hbp_le0 : s.mem (base + bpOff) ≤ cap := by
-    rcases hpool with ⟨_, _, _, _, hbp, _⟩
-    exact hbp
-  have ha0 : base + fhOff < s.frontier := by
-    have h := hall iFh
-    rw [hiFh] at h
-    exact Nat.lt_of_succ_le h
-  have ha1 : base + bpOff < s.frontier := by
-    have h := hall iBp
-    rw [hiBp] at h
-    exact Nat.lt_of_succ_le h
+  have ha0 : base + fhOff < s.frontier := Nat.lt_of_succ_le (by simpa only [hiFh] using hall iFh)
+  have ha1 : base + bpOff < s.frontier := Nat.lt_of_succ_le (by simpa only [hiBp] using hall iBp)
   obtain ⟨hzbp, hbp_le, hzact, hpool'⟩ := hpool.alloc hlt
   unfold poolPopProg
   by_cases hhd : s.mem (base + fhOff) = 0
   · simp only [hhd, ite_true] at hzbp hbp_le hzact hpool'
-    have hcapw : cap < 2 ^ w := hcap.trans_le (Nat.pow_le_pow_right two_pos hpb)
-    have hfit : Fits w (s.mem (base + bpOff) + 1) := by fits
+    have hcapw : cap < 2 ^ cw := hcap.trans_le (Nat.pow_le_pow_right two_pos hpb)
+    have hfit : Fits cw (s.mem (base + bpOff) + 1) := by fits
     framed_triple [hhd, show s.mem (base + bpOff) < cap by omega]
     · exact Set.mem_iUnion.mpr ⟨iBp, hiBp ▸ ⟨le_rfl, Nat.lt_succ_self _⟩⟩
     · refine ⟨lt_of_lt_of_le hzbp hbp_le, hzact, rfl, wellFormed_update hwf hfit, ?_,
         fun j _ hjb a ha1 ha2 => region_update_other hjb.symm hdisj hiBp s.mem _ ha1 ha2⟩
       dsimp only
       rw [Function.update_of_ne hne01, Function.update_self, hhd]
-      exact hpool'.congr_next (fun x hx _ => (region_update_readPacked hw_c h12 hdisj
-        hiBp hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm)
+      exact hpool'.congr_next fun x hx _ => (region_update_readPacked hw_pos h12 hdisj
+        hiBp hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm
   · simp only [ite_eq_right hhd] at hzbp hbp_le hzact hpool'
-    have hhd_le : s.mem (base + fhOff) ≤ cap := (PoolInv.freeHead_le hpool).trans hbp_le0
+    have hhd_le : s.mem (base + fhOff) ≤ cap := hpool.freeHead_le.trans hpool.bp_le
     have hzcap : s.mem (base + fhOff) - 1 < cap := by omega
-    have hnxt_fit : Fits w (readPacked (base + nextOff) ptrBits cw s.mem
+    have hnxt_fit : Fits cw (readPacked (base + nextOff) ptrBits cw s.mem
         (s.mem (base + fhOff) - 1)) :=
       (readPacked_lt (base + nextOff) ptrBits cw s.mem _).trans_le
         (Nat.pow_le_pow_right two_pos hpb)
-    have hrd := framedTriple_regionReadPacked hw_eq hw_pos hall iNext hiNext hzcap
+    have hrd := framedTriple_regionReadPacked rfl hw_pos hall iNext hiNext hzcap
     framed_triple [hhd, show 1 ≤ s.mem (base + fhOff) ∧ s.mem (base + fhOff) ≤ cap from
       ⟨Nat.pos_of_ne_zero hhd, hhd_le⟩]
     · exact Set.mem_iUnion.mpr ⟨iFh, hiFh ▸ ⟨le_rfl, Nat.lt_succ_self _⟩⟩
@@ -683,8 +612,8 @@ theorem framedTriple_poolPopProg {n w cw cap base fhOff bpOff nextOff ptrBits : 
         fun j hjf _ a ha1 ha2 => region_update_other hjf.symm hdisj hiFh s.mem _ ha1 ha2⟩
       dsimp only
       rw [Function.update_self, Function.update_of_ne hne01.symm]
-      exact hpool'.congr_next (fun x hx _ => (region_update_readPacked hw_c h02 hdisj
-        hiFh hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm)
+      exact hpool'.congr_next fun x hx _ => (region_update_readPacked hw_pos h02 hdisj
+        hiFh hiNext s.mem _ (lt_of_lt_of_le hx hbp_le)).symm
 
 theorem framedTriple_poolPushProg {n w cw cap base fhOff nextOff ptrBits z : ℕ}
     {R : Fin n → ℕ × ℕ} {s : Memory.State} (iFh iNext : Fin n) (hne : iFh ≠ iNext)
@@ -702,114 +631,86 @@ theorem framedTriple_poolPushProg {n w cw cap base fhOff nextOff ptrBits z : ℕ
             (s.mem (base + fhOff)) x) ∧
         (∀ j : Fin n, j ≠ iFh → j ≠ iNext → ∀ a, (R j).1 ≤ a → a < (R j).2 →
           s'.mem a = s.mem a) := by
-  have hw_c : 0 < cw := hw_eq ▸ hw_pos
-  have ha0 : base + fhOff < s.frontier := by
-    have h := hall iFh
-    rw [hiFh] at h
-    exact Nat.lt_of_succ_le h
+  subst hw_eq
+  have ha0 : base + fhOff < s.frontier := Nat.lt_of_succ_le (by simpa only [hiFh] using hall iFh)
   obtain ⟨_, s₁, -, -, hwn, -, hmem₁, hfr₁, hwf₁⟩ :=
-    (framedTriple_regionWritePacked hw_eq hw_pos hpb hwf hall iNext hiNext hz).exists_eq
-  have hcapw : cap < 2 ^ w := hcap.trans_le (Nat.pow_le_pow_right two_pos hpb)
-  have hz1_fit : Fits w (z + 1) := by fits
+    (framedTriple_regionWritePacked rfl hw_pos hpb hwf hall iNext hiNext hz).exists_eq
+  have hcapw : cap < 2 ^ cw := hcap.trans_le (Nat.pow_le_pow_right two_pos hpb)
+  have hz1_fit : Fits cw (z + 1) := by fits
   unfold poolPushProg
   framed_triple
   · exact Set.mem_iUnion.mpr ⟨iFh, hiFh ▸ ⟨le_rfl, Nat.lt_succ_self _⟩⟩
   · refine ⟨hfr₁, wellFormed_update hwf₁ hz1_fit, Function.update_self _ _ _, fun x _ => ?_,
       fun j hjf hjn a ha1 ha2 => ?_⟩
-    · rw [region_update_readPacked hw_c hne hdisj hiFh hiNext s₁.mem _ (by omega), hmem₁]
-      exact readPacked_write_update hw_c hfh_lt _ s.mem rfl
+    · rw [region_update_readPacked hw_pos hne hdisj hiFh hiNext s₁.mem _ (by omega), hmem₁]
+      exact readPacked_write_update hw_pos hfh_lt _ s.mem rfl
     · exact (region_update_other hjf.symm hdisj hiFh s₁.mem _ ha1 ha2).trans
-        (hmem₁ ▸ region_writePacked_other hw_c hjn.symm hdisj hiNext s.mem hz _ ha1 ha2)
+        (hmem₁ ▸ region_writePacked_other hw_pos hjn.symm hdisj hiNext s.mem hz _ ha1 ha2)
+
+private theorem ite_update_of_ne {P : Prop} [Decidable P] {f : ℕ → ℕ} {k x v : ℕ}
+    (h : ¬P → x ≠ k) :
+    (if P then f else Function.update f k v) x = f x := by
+  split_ifs with hP
+  · rfl
+  · exact Function.update_of_ne (h hP) v f
+
+private theorem DListChain.update_prev_of_notMem {p n : ℕ → ℕ} {p₀ z v : ℕ} {L : List ℕ} {hd : ℕ}
+    (hc : DListChain p n p₀ L hd) (hz : z ∉ L) :
+    DListChain (Function.update p z v) n p₀ L hd :=
+  hc.congr fun _ hx => ⟨(Function.update_of_ne (ne_of_mem_of_not_mem hx hz) v p).symm, rfl⟩
+
+private theorem DListChain.update_next_of_notMem {p n : ℕ → ℕ} {p₀ z v : ℕ} {L : List ℕ} {hd : ℕ}
+    (hc : DListChain p n p₀ L hd) (hz : z ∉ L) :
+    DListChain p (Function.update n z v) p₀ L hd :=
+  hc.congr fun _ hx => ⟨rfl, (Function.update_of_ne (ne_of_mem_of_not_mem hx hz) v n).symm⟩
+
+private theorem DListChain.ite_update_prev_of_notMem {P : Prop} [Decidable P] {p n : ℕ → ℕ}
+    {p₀ z v : ℕ} {L : List ℕ} {hd : ℕ} (hc : DListChain p n p₀ L hd) (hz : ¬P → z ∉ L) :
+    DListChain (if P then p else Function.update p z v) n p₀ L hd :=
+  hc.congr fun _ hx => ⟨(ite_update_of_ne fun h0 => ne_of_mem_of_not_mem hx (hz h0)).symm, rfl⟩
+
+private theorem DListChain.head_eq_zero_iff {p n : ℕ → ℕ} {p₀ : ℕ} {L : List ℕ} {hd : ℕ}
+    (hc : DListChain p n p₀ L hd) : hd = 0 ↔ L = [] := by
+  cases L with
+  | nil => exact ⟨fun _ => rfl, fun _ => hc⟩
+  | cons y ys => simp [hc.1]
+
+private theorem DListChain.reparent {p n : ℕ → ℕ} {p₁ p₂ : ℕ} {L : List ℕ} {hd : ℕ}
+    (hnd : L.Nodup) (hc : DListChain p n p₁ L hd) :
+    (hd ≠ 0 → hd - 1 ∈ L) ∧
+    DListChain (if hd = 0 then p else Function.update p (hd - 1) p₂) n p₂ L hd := by
+  cases L with
+  | nil =>
+    subst hc
+    exact ⟨fun h => absurd rfl h, rfl⟩
+  | cons y ys =>
+    rcases hc with ⟨rfl, _, hrest⟩
+    rcases List.nodup_cons.mp hnd with ⟨hy, _⟩
+    simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, Nat.add_sub_cancel]
+    exact ⟨fun _ => List.mem_cons_self, rfl, Function.update_self y p₂ p,
+      hrest.update_prev_of_notMem hy⟩
 
 theorem DListChain.push_head {p n : ℕ → ℕ} {L : List ℕ} {h z : ℕ}
     (hnd : L.Nodup) (hz : z ∉ L) (hc : DListChain p n 0 L h) :
     (h ≠ 0 → h - 1 ∈ L) ∧
     DListChain (Function.update (if h = 0 then p else Function.update p (h - 1) (z + 1)) z 0)
       (Function.update n z h) 0 (z :: L) (z + 1) := by
-  cases L with
-  | nil =>
-    rw [hc]
-    simp only [↓reduceIte]
-    refine ⟨fun h0 => False.elim (h0 rfl), rfl, Function.update_self z 0 p, ?_⟩
-    dsimp only [DListChain]
-    rw [Function.update_self]
-  | cons y ys =>
-    rcases hc with ⟨rfl, _, hrest⟩
-    have hyz : y ≠ z := fun heq => hz (heq ▸ List.mem_cons_self)
-    have hnd' := (List.nodup_cons.mp hnd)
-    refine ⟨fun _ => by
-      rw [Nat.add_sub_cancel]
-      exact List.mem_cons_self, rfl, Function.update_self z 0 _,
-      Function.update_self z (y + 1) n, ?_, ?_⟩
-    · simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ite_false, Nat.add_sub_cancel]
-      rw [Function.update_of_ne hyz, Function.update_self]
-    · simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ite_false, Nat.add_sub_cancel]
-      rw [Function.update_of_ne hyz]
-      refine hrest.congr (fun x hx => ⟨?_, ?_⟩)
-      · have hxz : x ≠ z := fun heq => hz (heq ▸ List.mem_cons_of_mem _ hx)
-        have hxy : x ≠ y := fun heq => hnd'.1 (heq ▸ hx)
-        rw [Function.update_of_ne hxz, Function.update_of_ne hxy]
-      · exact (Function.update_of_ne
-          (fun heq : x = z => hz (heq ▸ List.mem_cons_of_mem _ hx)) _ _).symm
+  obtain ⟨hmem, hrep⟩ := hc.reparent (p₂ := z + 1) hnd
+  refine ⟨hmem, rfl, Function.update_self z 0 _, ?_⟩
+  rw [Function.update_self]
+  exact (hrep.update_prev_of_notMem hz).update_next_of_notMem hz
 
 theorem DListChain.pop_head {p n : ℕ → ℕ} {z : ℕ} {ys : List ℕ} {hd : ℕ}
     (hnd : (z :: ys).Nodup) (hc : DListChain p n 0 (z :: ys) hd) :
     hd = z + 1 ∧ (n z ≠ 0 → n z - 1 ∈ ys) ∧
     DListChain (if n z = 0 then p else Function.update p (n z - 1) 0) n 0 ys (n z) := by
   rcases hc with ⟨rfl, _, hrest⟩
-  have hndz := (List.nodup_cons.mp hnd)
-  cases ys with
-  | nil =>
-    rw [hrest]
-    simp only [↓reduceIte]
-    exact ⟨trivial, fun h0 => False.elim (h0 rfl), rfl⟩
-  | cons y ys' =>
-    rcases hrest with ⟨hnz, _, hrest'⟩
-    have hndy := (List.nodup_cons.mp hndz.2)
-    rw [hnz]
-    simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ite_false, Nat.add_sub_cancel]
-    refine ⟨trivial, fun _ => List.mem_cons_self, rfl, Function.update_self y 0 p, ?_⟩
-    exact hrest'.congr (fun x hx =>
-      ⟨(Function.update_of_ne (fun heq : x = y => hndy.1 (heq ▸ hx)) 0 p).symm, rfl⟩)
-
-private theorem DListChain.prev_ne_zero {p n : ℕ → ℕ} {p₀ : ℕ} {L : List ℕ} {hd : ℕ}
-    (hp₀ : p₀ ≠ 0) (hc : DListChain p n p₀ L hd) : ∀ x ∈ L, p x ≠ 0 := by
-  induction L generalizing p₀ hd with
-  | nil =>
-    intro x hx
-    exact nomatch hx
-  | cons a as ih =>
-    rcases hc with ⟨_, hpa, hrest⟩
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hpa ▸ hp₀
-    · exact ih (Nat.succ_ne_zero a) hrest x hx
-
-private theorem DListChain.unlink_head {p n : ℕ → ℕ} {p₀ a : ℕ} {as : List ℕ} {hd : ℕ}
-    (hnd : (a :: as).Nodup) (hc : DListChain p n p₀ (a :: as) hd) :
-    (n a ≠ 0 → n a - 1 ≠ a ∧ n a - 1 ∈ as) ∧
-    DListChain (if n a = 0 then p else Function.update p (n a - 1) (p a)) n p₀ as (n a) := by
-  rcases hc with ⟨_, hpa, hrest⟩
-  have hnda := List.nodup_cons.mp hnd
-  cases as with
-  | nil =>
-    rw [hrest]
-    simp only [↓reduceIte]
-    exact ⟨fun h0 => False.elim (h0 rfl), rfl⟩
-  | cons b bs =>
-    rcases hrest with ⟨hnb, _, hrest'⟩
-    have hndb := List.nodup_cons.mp hnda.2
-    rw [hnb]
-    simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ite_false, Nat.add_sub_cancel]
-    refine ⟨fun _ => ⟨fun heq => hnda.1 (heq ▸ List.mem_cons_self), List.mem_cons_self⟩,
-      rfl, ?_, ?_⟩
-    · rw [Function.update_self, hpa]
-    · exact hrest'.congr (fun x hx =>
-        ⟨(Function.update_of_ne (fun heq : x = b => hndb.1 (heq ▸ hx)) _ _).symm, rfl⟩)
+  obtain ⟨hmem, hrep⟩ := hrest.reparent (p₂ := 0) (List.nodup_cons.mp hnd).2
+  exact ⟨rfl, hmem, hrep⟩
 
 private theorem DListChain.unlink_aux {p n : ℕ → ℕ} {p₀ : ℕ} {L : List ℕ} {hd z : ℕ}
     (hnd : L.Nodup) (hz : z ∈ L) (hp₀ : ∀ b ∈ L, p₀ ≠ b + 1) (hc : DListChain p n p₀ L hd) :
-    (p z ≠ p₀ → p z - 1 ≠ z ∧ p z - 1 ∈ L.erase z) ∧
+    (p z ≠ p₀ → p z ≠ 0 ∧ p z - 1 ≠ z ∧ p z - 1 ∈ L.erase z) ∧
     (n z ≠ 0 → n z - 1 ≠ z ∧ n z - 1 ∈ L.erase z) ∧
     DListChain (if n z = 0 then p else Function.update p (n z - 1) (p z))
       (if p z = p₀ then n else Function.update n (p z - 1) (n z))
@@ -818,56 +719,43 @@ private theorem DListChain.unlink_aux {p n : ℕ → ℕ} {p₀ : ℕ} {L : List
   | nil => exact nomatch hz
   | cons a as ih =>
     rcases hc with ⟨rfl, hpa, hrest⟩
-    have hnda := List.nodup_cons.mp hnd
+    rcases List.nodup_cons.mp hnd with ⟨ha, hnd_as⟩
     by_cases haz : a = z
     · subst haz
+      obtain ⟨hmem, hrep⟩ := hrest.reparent (p₂ := p₀) hnd_as
       simp only [List.erase_cons_head, hpa, ↓reduceIte]
-      have hnz := DListChain.unlink_head hnd ⟨rfl, hpa, hrest⟩
-      refine ⟨fun h0 => absurd rfl h0, hnz.1, ?_⟩
-      simpa only [← hpa] using hnz.2
+      exact ⟨fun h => absurd rfl h, fun h0 => ⟨fun h => ha (h ▸ hmem h0), hmem h0⟩, hpa ▸ hrep⟩
     · have hzas : z ∈ as := (List.mem_cons.mp hz).resolve_left (Ne.symm haz)
-      have ha_erase : (a :: as).erase z = a :: as.erase z := by
+      have ha_er : (a :: as).erase z = a :: as.erase z := by
         simp only [List.erase_cons, beq_iff_eq, haz, ↓reduceIte]
-      have hp₀' : ∀ b ∈ as, a + 1 ≠ b + 1 := fun b hb heq =>
-        hnda.1 ((Nat.succ_inj.mp heq) ▸ hb)
-      obtain ⟨ihp, ihn, ihc⟩ := ih hnda.2 hzas hp₀' hrest
-      have hpz_ne0 : p z ≠ 0 := DListChain.prev_ne_zero (Nat.succ_ne_zero a) hrest z hzas
-      have hpz_ne_p₀ : p z ≠ p₀ := by
-        by_cases hpza : p z = a + 1
-        · rw [hpza]
-          exact (hp₀ a List.mem_cons_self).symm
-        · obtain ⟨_, hmem⟩ := ihp hpza
-          have hmem' : p z - 1 ∈ a :: as := List.mem_cons_of_mem _ (List.mem_of_mem_erase hmem)
-          rw [← Nat.sub_add_cancel (Nat.pos_of_ne_zero hpz_ne0)]
-          exact (hp₀ (p z - 1) hmem').symm
-      have hpz_prop : p z ≠ p₀ → p z - 1 ≠ z ∧ p z - 1 ∈ (a :: as).erase z := fun _ => by
-        rw [ha_erase]
+      have hp₀' : ∀ b ∈ as, a + 1 ≠ b + 1 := fun b hb h => ha (Nat.succ_inj.mp h ▸ hb)
+      obtain ⟨ihp, ihn, ihc⟩ := ih hnd_as hzas hp₀' hrest
+      have hpz_mem : p z ≠ 0 ∧ p z - 1 ≠ z ∧ p z - 1 ∈ a :: as.erase z := by
         by_cases hpza : p z = a + 1
         · rw [hpza, Nat.add_sub_cancel]
-          exact ⟨haz, List.mem_cons_self⟩
-        · obtain ⟨hne, hm⟩ := ihp hpza
-          exact ⟨hne, List.mem_cons_of_mem _ hm⟩
-      refine ⟨hpz_prop, fun h0 => by
-        rw [ha_erase]
-        obtain ⟨hne, hm⟩ := ihn h0
-        exact ⟨hne, List.mem_cons_of_mem _ hm⟩, ?_⟩
-      simp only [ha_erase, hpz_ne_p₀, ↓reduceIte]
-      refine ⟨rfl, ?_, ?_⟩
-      · by_cases hnz0 : n z = 0
-        · simp only [hnz0, ite_true, hpa]
-        · simp only [hnz0, ite_false]
-          have hne_a : a ≠ n z - 1 := fun heq =>
-            hnda.1 (heq.symm ▸ List.mem_of_mem_erase (ihn hnz0).2)
-          rw [Function.update_of_ne hne_a, hpa]
-      · by_cases hpza : p z = a + 1
-        · simp only [hpza, ite_true, Nat.add_sub_cancel, Function.update_self] at ihc ⊢
-          refine ihc.congr (fun x hx => ⟨rfl, ?_⟩)
-          exact (Function.update_of_ne (fun heq : x = a => hnda.1 (heq ▸ List.mem_of_mem_erase hx))
-            (n z) n).symm
-        · simp only [hpza, ite_false] at ihc ⊢
-          have hne_a : a ≠ p z - 1 := fun heq =>
-            hnda.1 (heq.symm ▸ List.mem_of_mem_erase (ihp hpza).2)
-          rwa [Function.update_of_ne hne_a]
+          exact ⟨Nat.succ_ne_zero a, haz, List.mem_cons_self⟩
+        · obtain ⟨hp0, hne, hm⟩ := ihp hpza
+          exact ⟨hp0, hne, List.mem_cons_of_mem _ hm⟩
+      have hpz_ne : p z ≠ p₀ := by
+        have hm : p z - 1 ∈ a :: as := by
+          rcases List.mem_cons.mp hpz_mem.2.2 with h | h
+          · exact h ▸ List.mem_cons_self
+          · exact List.mem_cons_of_mem _ (List.mem_of_mem_erase h)
+        exact fun heq => hp₀ (p z - 1) hm
+          (heq.symm.trans (Nat.sub_add_cancel (Nat.pos_of_ne_zero hpz_mem.1)).symm)
+      refine ⟨fun _ => ha_er ▸ hpz_mem, fun h0 => ?_, ?_⟩
+      · obtain ⟨hne, hm⟩ := ihn h0
+        exact ⟨hne, ha_er ▸ List.mem_cons_of_mem _ hm⟩
+      · simp only [ha_er, hpz_ne, ↓reduceIte]
+        refine ⟨rfl, ?_, ?_⟩
+        · rw [ite_update_of_ne fun h0 =>
+            (ne_of_mem_of_not_mem (List.mem_of_mem_erase (ihn h0).2) ha).symm, hpa]
+        · by_cases hpza : p z = a + 1
+          · simp only [hpza, ↓reduceIte, Nat.add_sub_cancel, Function.update_self] at ihc ⊢
+            exact ihc.update_next_of_notMem fun h => ha (List.mem_of_mem_erase h)
+          · simp only [hpza, ↓reduceIte] at ihc ⊢
+            rwa [Function.update_of_ne
+              (ne_of_mem_of_not_mem (List.mem_of_mem_erase (ihp hpza).2.2) ha).symm]
 
 theorem DListChain.unlink {p n : ℕ → ℕ} {L : List ℕ} {hd z : ℕ}
     (hnd : L.Nodup) (hz : z ∈ L) (hc : DListChain p n 0 L hd) :
@@ -875,8 +763,9 @@ theorem DListChain.unlink {p n : ℕ → ℕ} {L : List ℕ} {hd z : ℕ}
     (n z ≠ 0 → n z - 1 ≠ z ∧ n z - 1 ∈ L.erase z) ∧
     DListChain (if n z = 0 then p else Function.update p (n z - 1) (p z))
       (if p z = 0 then n else Function.update n (p z - 1) (n z))
-      0 (L.erase z) (if p z = 0 then n z else hd) :=
-  DListChain.unlink_aux hnd hz (fun b _ => Nat.zero_ne_add_one b) hc
+      0 (L.erase z) (if p z = 0 then n z else hd) := by
+  obtain ⟨hp, hn, hc'⟩ := DListChain.unlink_aux hnd hz (fun b _ => Nat.zero_ne_add_one b) hc
+  exact ⟨fun h => (hp h).2, hn, hc'⟩
 
 /-! ## Section 3: Pool Configuration, Environment, and Representation -/
 
@@ -999,10 +888,11 @@ theorem DListPoolConfig.packed_env {w b pb nl cap : ℕ} (hw : 0 < w) (hpb : pb 
   refine ⟨rfl, hw, hpb, hcap, hnl, ?_, fun i => ?_⟩
   · refine RegionsDisjoint.abutting (DListPoolConfig.packed b w pb nl cap).region fun i j hij => ?_
     fin_cases i <;> fin_cases j <;>
-      simp [DListPoolConfig.packed, DListPoolConfig.region] at hij ⊢ <;> omega
+      (try exact absurd hij (by decide)) <;>
+      dsimp only [DListPoolConfig.packed, DListPoolConfig.region] <;> omega
   · refine hfit.of_le ?_
     fin_cases i <;>
-      simp [DListPoolConfig.packed, DListPoolConfig.region,
+      dsimp only [DListPoolConfig.packed, DListPoolConfig.region,
         DListPoolConfig.packedWordsTotal] <;> omega
 
 theorem DListPoolConfig.packed_footprint_subset (b w pb nl cap : ℕ) :
@@ -1012,7 +902,7 @@ theorem DListPoolConfig.packed_footprint_subset (b w pb nl cap : ℕ) :
   rcases Set.mem_iUnion.mp ha with ⟨i, ha⟩
   simp only [Set.mem_Ico] at ha ⊢
   fin_cases i <;>
-    simp [DListPoolConfig.packed, DListPoolConfig.region,
+    dsimp only [DListPoolConfig.packed, DListPoolConfig.region,
       DListPoolConfig.packedWordsTotal] at ha ⊢ <;>
     omega
 
@@ -1031,51 +921,68 @@ theorem DListPoolConfig.packed_footprint_subset (b w pb nl cap : ℕ) :
     (∀ l₁ < c.numLists, ∀ l₂ < c.numLists, l₁ ≠ l₂ →
       Disjoint (ls l₁).toFinset (ls l₂).toFinset)
 
-private theorem DListPoolRep.read_eq_of_footprint {c : DListPoolConfig} {m₁ m₂ : ℕ → ℕ}
+private structure DListView where
+  fh : ℕ
+  bp : ℕ
+  hd : ℕ → ℕ
+  ow : ℕ → ℕ
+  pv : ℕ → ℕ
+  nx : ℕ → ℕ
+
+private def DListView.ofMem (c : DListPoolConfig) (m : ℕ → ℕ) : DListView :=
+  ⟨m (c.base + c.freeHeadOff), m (c.base + c.bumpOff),
+    readPacked (c.base + c.headOff) c.ptrBits c.w m,
+    readPacked (c.base + c.ownerOff) c.ptrBits c.w m,
+    readPacked (c.base + c.prevOff) c.ptrBits c.w m,
+    readPacked (c.base + c.nextOff) c.ptrBits c.w m⟩
+
+private def DListView.Matches (c : DListPoolConfig) (v : DListView) (m : ℕ → ℕ) : Prop :=
+  m (c.base + c.freeHeadOff) = v.fh ∧
+  m (c.base + c.bumpOff) = v.bp ∧
+  (∀ l < c.numLists, readPacked (c.base + c.headOff) c.ptrBits c.w m l = v.hd l) ∧
+  (∀ x < c.cap, readPacked (c.base + c.ownerOff) c.ptrBits c.w m x = v.ow x) ∧
+  (∀ x < c.cap, readPacked (c.base + c.prevOff) c.ptrBits c.w m x = v.pv x) ∧
+  (∀ x < c.cap, readPacked (c.base + c.nextOff) c.ptrBits c.w m x = v.nx x)
+
+private theorem DListView.ofMem_matches (c : DListPoolConfig) (m : ℕ → ℕ) :
+    DListView.Matches c (DListView.ofMem c m) m :=
+  ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+
+private theorem DListView.matches_of_footprint {c : DListPoolConfig} {m₁ m₂ : ℕ → ℕ}
     (hw : 0 < c.w) (hmem : ∀ a ∈ c.footprint, m₁ a = m₂ a) :
-    m₁ (c.base + c.freeHeadOff) = m₂ (c.base + c.freeHeadOff) ∧
-    m₁ (c.base + c.bumpOff) = m₂ (c.base + c.bumpOff) ∧
-    (∀ l < c.numLists, readPacked (c.base + c.headOff) c.ptrBits c.w m₁ l =
-      readPacked (c.base + c.headOff) c.ptrBits c.w m₂ l) ∧
-    (∀ z < c.cap, readPacked (c.base + c.ownerOff) c.ptrBits c.w m₁ z =
-      readPacked (c.base + c.ownerOff) c.ptrBits c.w m₂ z) ∧
-    (∀ z < c.cap, readPacked (c.base + c.prevOff) c.ptrBits c.w m₁ z =
-      readPacked (c.base + c.prevOff) c.ptrBits c.w m₂ z) ∧
-    (∀ z < c.cap, readPacked (c.base + c.nextOff) c.ptrBits c.w m₁ z =
-      readPacked (c.base + c.nextOff) c.ptrBits c.w m₂ z) := by
+    DListView.Matches c (DListView.ofMem c m₁) m₂ := by
   have hr (i : Fin 6) {a : ℕ} (ha : (c.region i).1 ≤ a ∧ a < (c.region i).2) :
-      m₁ a = m₂ a :=
-    hmem a (region_subset_regionsFootprint c.region i ha)
+      m₂ a = m₁ a :=
+    (hmem a (region_subset_regionsFootprint c.region i ha)).symm
   dsimp only [DListPoolConfig.region] at hr
-  refine ⟨hr 0 ⟨le_rfl, Nat.lt_succ_self _⟩, hr 1 ⟨le_rfl, Nat.lt_succ_self _⟩,
+  exact ⟨hr 0 ⟨le_rfl, Nat.lt_succ_self _⟩, hr 1 ⟨le_rfl, Nat.lt_succ_self _⟩,
     fun l hl => readPacked_congr hw (fun _ ha => hr 2 ha) hl,
     fun z hz => readPacked_congr hw (fun _ ha => hr 3 ha) hz,
     fun z hz => readPacked_congr hw (fun _ ha => hr 4 ha) hz,
     fun z hz => readPacked_congr hw (fun _ ha => hr 5 ha) hz⟩
 
-theorem DListPoolRep.congr_mem {c : DListPoolConfig} {ls : ℕ → List ℕ} {m₁ m₂ : ℕ → ℕ}
-    (hw : 0 < c.w) (hmem : ∀ a ∈ c.footprint, m₁ a = m₂ a)
-    (hrep : DListPoolRep c ls m₁) : DListPoolRep c ls m₂ := by
-  obtain ⟨hfh, hbp, hhd, hown, hprv, hnxt⟩ := DListPoolRep.read_eq_of_footprint hw hmem
-  rcases hrep with ⟨hpool, hlists, hdisj⟩
+private theorem DListPoolRep.congr_view {c : DListPoolConfig} {ls : ℕ → List ℕ}
+    {v : DListView} {m : ℕ → ℕ} (hm : DListView.Matches c v m)
+    (hpool : PoolInv c.cap (activeNodes c.numLists ls) v.fh v.bp v.nx)
+    (hlists : ∀ l < c.numLists, (ls l).Nodup ∧
+      DListChain v.pv v.nx 0 (ls l) (v.hd l) ∧ ∀ z ∈ ls l, z < c.cap ∧ v.ow z = l)
+    (hdisj : ∀ l₁ < c.numLists, ∀ l₂ < c.numLists, l₁ ≠ l₂ →
+      Disjoint (ls l₁).toFinset (ls l₂).toFinset) :
+    DListPoolRep c ls m := by
+  rcases hm with ⟨hfh, hbp, hhd, hown, hprv, hnxt⟩
   dsimp only [DListPoolRep]
   refine ⟨?_, fun l hl => ?_, hdisj⟩
-  · have hbp_le : m₁ (c.base + c.bumpOff) ≤ c.cap := by
-      rcases hpool with ⟨_, _, _, _, hle, _⟩
-      exact hle
-    have hpool' := hpool.congr_next (fun x hx _ => hnxt x (lt_of_lt_of_le hx hbp_le))
-    rwa [← hfh, ← hbp]
-  · obtain ⟨hnd, hch, hmeml⟩ := hlists l hl
-    change DListChain (readPacked (c.base + c.prevOff) c.ptrBits c.w m₁)
-      (readPacked (c.base + c.nextOff) c.ptrBits c.w m₁) 0 (ls l)
-      (readPacked (c.base + c.headOff) c.ptrBits c.w m₁ l) at hch
-    change ∀ z ∈ ls l, z < c.cap ∧ readPacked (c.base + c.ownerOff) c.ptrBits c.w m₁ z = l
-      at hmeml
-    refine ⟨hnd, ?_, fun z hz => ⟨(hmeml z hz).1, ?_⟩⟩
-    · rw [← hhd l hl]
-      exact hch.congr (fun x hx => ⟨hprv x (hmeml x hx).1, hnxt x (hmeml x hx).1⟩)
-    · rw [← hown z (hmeml z hz).1]
-      exact (hmeml z hz).2
+  · rw [hfh, hbp]
+    exact hpool.congr_next fun x hx _ => (hnxt x (lt_of_lt_of_le hx hpool.bp_le)).symm
+  · obtain ⟨hnd, hch, hmem⟩ := hlists l hl
+    refine ⟨hnd, ?_, fun z hz => ⟨(hmem z hz).1, (hown z (hmem z hz).1).trans (hmem z hz).2⟩⟩
+    rw [hhd l hl]
+    exact hch.congr fun x hx => ⟨(hprv x (hmem x hx).1).symm, (hnxt x (hmem x hx).1).symm⟩
+
+theorem DListPoolRep.congr_mem {c : DListPoolConfig} {ls : ℕ → List ℕ} {m₁ m₂ : ℕ → ℕ}
+    (hw : 0 < c.w) (hmem : ∀ a ∈ c.footprint, m₁ a = m₂ a)
+    (hrep : DListPoolRep c ls m₁) : DListPoolRep c ls m₂ :=
+  DListPoolRep.congr_view (DListView.matches_of_footprint hw hmem) hrep.1 hrep.2.1 hrep.2.2
 
 theorem DListPoolRep.of_zero {c : DListPoolConfig} {m : ℕ → ℕ}
     (hw : 0 < c.w) (hz : ∀ a ∈ c.footprint, m a = 0) :
@@ -1102,24 +1009,19 @@ private theorem activeNodes_insert {nl l z : ℕ} {ls : ℕ → List ℕ}
   simp only [mem_activeNodes_iff, Finset.mem_insert]
   constructor
   · rintro ⟨l', hl', hx⟩
-    by_cases heq : l' = l
-    · subst heq
-      rw [Function.update_self] at hx
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact Or.inl rfl
-      · exact Or.inr ⟨l', hl', hx⟩
-    · rw [Function.update_of_ne heq] at hx
-      exact Or.inr ⟨l', hl', hx⟩
+    by_cases h : l' = l
+    · subst h
+      simp only [Function.update_self, List.mem_cons] at hx
+      exact hx.imp_right fun hx => ⟨l', hl', hx⟩
+    · exact Or.inr ⟨l', hl', by rwa [Function.update_of_ne h] at hx⟩
   · rintro (rfl | ⟨l', hl', hx⟩)
-    · exact ⟨l, hl, by
-        rw [Function.update_self]
-        exact List.mem_cons_self⟩
+    · exact ⟨l, hl, by simp only [Function.update_self, List.mem_cons, true_or]⟩
     · refine ⟨l', hl', ?_⟩
-      by_cases heq : l' = l
-      · subst heq
+      by_cases h : l' = l
+      · subst h
         rw [Function.update_self]
         exact List.mem_cons_of_mem _ hx
-      · rwa [Function.update_of_ne heq]
+      · rwa [Function.update_of_ne h]
 
 private theorem activeNodes_erase_mem {nl l z : ℕ} {ls : ℕ → List ℕ}
     (hl : l < nl) (hz : z ∈ ls l) (hnd : (ls l).Nodup)
@@ -1132,33 +1034,25 @@ private theorem activeNodes_erase_mem {nl l z : ℕ} {ls : ℕ → List ℕ}
     by_cases hll : l' = l
     · subst hll
       rw [Function.update_self] at hx
-      have hne : x ≠ z := fun hxz => hnd.not_mem_erase (hxz ▸ hx)
-      exact ⟨hne, l', hl', List.mem_of_mem_erase hx⟩
+      exact ⟨fun hxz => hnd.not_mem_erase (hxz ▸ hx), l', hl', List.mem_of_mem_erase hx⟩
     · rw [Function.update_of_ne hll] at hx
-      have hne : x ≠ z := fun hxz => by
-        subst hxz
-        exact Finset.disjoint_left.mp (hdisj l hl l' hl' (Ne.symm hll))
-          (List.mem_toFinset.mpr hz) (List.mem_toFinset.mpr hx)
-      exact ⟨hne, l', hl', hx⟩
+      refine ⟨fun hxz => Finset.disjoint_left.mp (hdisj l hl l' hl' (Ne.symm hll))
+        (List.mem_toFinset.mpr hz) (List.mem_toFinset.mpr (hxz ▸ hx)), l', hl', hx⟩
   · rintro ⟨hne, l', hl', hx⟩
+    refine ⟨l', hl', ?_⟩
     by_cases hll : l' = l
     · subst hll
-      exact ⟨l', hl', by
-        rw [Function.update_self]
-        exact (List.mem_erase_of_ne hne).mpr hx⟩
-    · exact ⟨l', hl', by rwa [Function.update_of_ne hll]⟩
+      rw [Function.update_self]
+      exact (List.mem_erase_of_ne hne).mpr hx
+    · rwa [Function.update_of_ne hll]
 
 private theorem activeNodes_erase_head {nl l z : ℕ} {ls : ℕ → List ℕ} {rest : List ℕ}
     (hl : l < nl) (heq : ls l = z :: rest)
     (hnd : (ls l).Nodup)
     (hdisj : ∀ l₁ < nl, ∀ l₂ < nl, l₁ ≠ l₂ → Disjoint (ls l₁).toFinset (ls l₂).toFinset) :
     activeNodes nl (Function.update ls l rest) = (activeNodes nl ls).erase z := by
-  have hz : z ∈ ls l := heq ▸ List.mem_cons_self
-  have her : (ls l).erase z = rest := by
-    rw [heq]
-    exact List.erase_cons_head z rest
-  rw [← her]
-  exact activeNodes_erase_mem hl hz hnd hdisj
+  have her : (ls l).erase z = rest := by simp [heq]
+  exact her ▸ activeNodes_erase_mem hl (heq ▸ List.mem_cons_self) hnd hdisj
 
 /-! ## Section 5: `Memory.Prog` Operations and `FramedTriple` Specifications -/
 
@@ -1260,78 +1154,12 @@ theorem framedTriple_isEmptyProg {w : ℕ} {a : DListListArgs} {ls : ℕ → Lis
     (hrep : DListPoolRep a.cfg ls s.mem) (hl : a.listId < a.cfg.numLists) :
     Memory.FramedTriple w s (isEmptyProg a) 2 ∅ fun r s' =>
       r = (if ls a.listId = [] then 1 else 0) ∧ s' = s := by
-  have ha2 : a.cfg.base + a.cfg.headOff + packedWords a.cfg.numLists a.cfg.ptrBits w ≤
-      s.frontier := by
-    have h := hall 2
-    rw [← henv.w_eq]
-    exact h
-  have hr := framedTriple_readPackedGen (w := w) (base := a.cfg.base) (offset := a.cfg.headOff)
-    (N := a.cfg.numLists) (k := a.cfg.ptrBits) (idx := a.listId) (s := s)
-    henv.w_pos hl ha2
+  have hr := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 2 rfl hl
+  have hiff := (hrep.2.1 a.listId hl).2.1.head_eq_zero_iff
   dsimp only [isEmptyProg]
   rw [ite_eq_left hl]
-  framed_walk [henv.w_eq]
-  all_goals
-    have hch := (hrep.2.1 a.listId hl).2.1
-    cases hls : ls a.listId with
-    | nil =>
-      rw [hls] at hch
-      simp only [DListChain] at hch
-      rw [henv.w_eq] at hch
-      simp_all
-    | cons y ys =>
-      rw [hls] at hch
-      rcases hch with ⟨hhd, _⟩
-      rw [henv.w_eq] at hhd
-      simp_all
-
-private structure DListView where
-  fh : ℕ
-  bp : ℕ
-  hd : ℕ → ℕ
-  ow : ℕ → ℕ
-  pv : ℕ → ℕ
-  nx : ℕ → ℕ
-
-private def DListView.ofMem (c : DListPoolConfig) (m : ℕ → ℕ) : DListView :=
-  ⟨m (c.base + c.freeHeadOff), m (c.base + c.bumpOff),
-    readPacked (c.base + c.headOff) c.ptrBits c.w m,
-    readPacked (c.base + c.ownerOff) c.ptrBits c.w m,
-    readPacked (c.base + c.prevOff) c.ptrBits c.w m,
-    readPacked (c.base + c.nextOff) c.ptrBits c.w m⟩
-
-private def DListView.Matches (c : DListPoolConfig) (v : DListView) (m : ℕ → ℕ) : Prop :=
-  m (c.base + c.freeHeadOff) = v.fh ∧
-  m (c.base + c.bumpOff) = v.bp ∧
-  (∀ l < c.numLists, readPacked (c.base + c.headOff) c.ptrBits c.w m l = v.hd l) ∧
-  (∀ x < c.cap, readPacked (c.base + c.ownerOff) c.ptrBits c.w m x = v.ow x) ∧
-  (∀ x < c.cap, readPacked (c.base + c.prevOff) c.ptrBits c.w m x = v.pv x) ∧
-  (∀ x < c.cap, readPacked (c.base + c.nextOff) c.ptrBits c.w m x = v.nx x)
-
-private theorem DListView.ofMem_matches (c : DListPoolConfig) (m : ℕ → ℕ) :
-    DListView.Matches c (DListView.ofMem c m) m :=
-  ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
-
-private theorem DListPoolRep.congr_view {c : DListPoolConfig} {ls : ℕ → List ℕ}
-    {v : DListView} {m : ℕ → ℕ} (hm : DListView.Matches c v m)
-    (hpool : PoolInv c.cap (activeNodes c.numLists ls) v.fh v.bp v.nx)
-    (hlists : ∀ l < c.numLists, (ls l).Nodup ∧
-      DListChain v.pv v.nx 0 (ls l) (v.hd l) ∧ ∀ z ∈ ls l, z < c.cap ∧ v.ow z = l)
-    (hdisj : ∀ l₁ < c.numLists, ∀ l₂ < c.numLists, l₁ ≠ l₂ →
-      Disjoint (ls l₁).toFinset (ls l₂).toFinset) :
-    DListPoolRep c ls m := by
-  rcases hm with ⟨hfh, hbp, hhd, hown, hprv, hnxt⟩
-  dsimp only [DListPoolRep]
-  refine ⟨?_, fun l hl => ?_, hdisj⟩
-  · have hbp_le : v.bp ≤ c.cap := by
-      rcases hpool with ⟨_, _, _, _, hle, _⟩
-      exact hle
-    rw [hfh, hbp]
-    exact hpool.congr_next (fun x hx _ => (hnxt x (lt_of_lt_of_le hx hbp_le)).symm)
-  · obtain ⟨hnd, hch, hmem⟩ := hlists l hl
-    refine ⟨hnd, ?_, fun z hz => ⟨(hmem z hz).1, (hown z (hmem z hz).1).trans (hmem z hz).2⟩⟩
-    rw [hhd l hl]
-    exact hch.congr (fun x hx => ⟨(hprv x (hmem x hx).1).symm, (hnxt x (hmem x hx).1).symm⟩)
+  framed_walk
+  all_goals simp_all
 
 private theorem disjoint_update_subset {nl l : ℕ} {ls : ℕ → List ℕ} {ys : List ℕ}
     (hsub : ys.toFinset ⊆ (ls l).toFinset)
@@ -1339,20 +1167,12 @@ private theorem disjoint_update_subset {nl l : ℕ} {ls : ℕ → List ℕ} {ys 
     ∀ l₁ < nl, ∀ l₂ < nl, l₁ ≠ l₂ →
       Disjoint (Function.update ls l ys l₁).toFinset (Function.update ls l ys l₂).toFinset := by
   intro l₁ hl₁ l₂ hl₂ hne
-  have h1 : (Function.update ls l ys l₁).toFinset ⊆ (ls l₁).toFinset := by
-    by_cases h : l₁ = l
+  have hsub' (k : ℕ) : (Function.update ls l ys k).toFinset ⊆ (ls k).toFinset := by
+    by_cases h : k = l
     · subst h
-      rw [Function.update_self]
-      exact hsub
-    · rw [Function.update_of_ne h]
-  have h2 : (Function.update ls l ys l₂).toFinset ⊆ (ls l₂).toFinset := by
-    by_cases h : l₂ = l
-    · subst h
-      rw [Function.update_self]
-      exact hsub
-    · rw [Function.update_of_ne h]
-  exact Finset.disjoint_of_subset_left h1
-    (Finset.disjoint_of_subset_right h2 (hdisj l₁ hl₁ l₂ hl₂ hne))
+      simpa using hsub
+    · simp [h]
+  exact (hdisj l₁ hl₁ l₂ hl₂ hne).mono (hsub' l₁) (hsub' l₂)
 
 private theorem dListPoolRep_allocPushFront_view {c : DListPoolConfig} {ls : ℕ → List ℕ}
     {v : DListView} {m : ℕ → ℕ} {l z : ℕ}
@@ -1372,64 +1192,51 @@ private theorem dListPoolRep_allocPushFront_view {c : DListPoolConfig} {ls : ℕ
     DListPoolRep c (Function.update ls l (z :: ls l)) m := by
   have hz_not : ∀ l' < c.numLists, z ∉ ls l' := fun l' hl' h =>
     hzact (mem_activeNodes_iff.mpr ⟨l', hl', h⟩)
+  have hpush := (hlists l hl).2.1.push_head (hlists l hl).1 (hz_not l hl)
   refine DListPoolRep.congr_view hm ?_ (fun l' hl' => ?_) (fun l₁ hl₁ l₂ hl₂ hne => ?_)
   · rw [activeNodes_insert hl]
-    refine hpool.congr_next (fun x _ hxa => ?_)
-    exact (Function.update_of_ne (fun h : x = z => hxa (h ▸ Finset.mem_insert_self _ _)) _ _).symm
+    exact hpool.congr_next fun x _ hxa =>
+      (Function.update_of_ne (fun h : x = z => hxa (h ▸ Finset.mem_insert_self _ _)) _ _).symm
   · obtain ⟨hnd, hch, hmem⟩ := hlists l' hl'
     by_cases hll : l' = l
     · subst hll
-      rw [Function.update_self]
-      dsimp only
-      rw [Function.update_self]
-      refine ⟨List.nodup_cons.mpr ⟨hz_not l' hl', hnd⟩,
-        (hch.push_head hnd (hz_not l' hl')).2, fun x hx => ?_⟩
+      simp only [Function.update_self]
+      refine ⟨List.nodup_cons.mpr ⟨hz_not l' hl', hnd⟩, hpush.2, fun x hx => ?_⟩
       rcases List.mem_cons.mp hx with rfl | hx
       · exact ⟨hz, Function.update_self _ _ _⟩
-      · have hne : x ≠ z := fun heq => hz_not l' hl' (heq ▸ hx)
-        exact ⟨(hmem x hx).1, by
-          rw [Function.update_of_ne hne]
+      · exact ⟨(hmem x hx).1, by
+          rw [Function.update_of_ne (ne_of_mem_of_not_mem hx (hz_not l' hl'))]
           exact (hmem x hx).2⟩
-    · rw [Function.update_of_ne hll]
-      dsimp only
-      rw [Function.update_of_ne hll]
-      have hd := hdisj l hl l' hl' (Ne.symm hll)
-      refine ⟨hnd, hch.congr (fun x hx => ?_), fun x hx => ⟨(hmem x hx).1, by
-        rw [Function.update_of_ne (fun heq : x = z => hz_not l' hl' (heq ▸ hx))]
-        exact (hmem x hx).2⟩⟩
-      have hxz : x ≠ z := fun heq => hz_not l' hl' (heq ▸ hx)
-      have hxp : v.hd l ≠ 0 → x ≠ v.hd l - 1 := fun h0 heq => Finset.disjoint_left.mp hd
-        (List.mem_toFinset.mpr (((hlists l hl).2.1.push_head (hlists l hl).1 (hz_not l hl)).1 h0))
-        (List.mem_toFinset.mpr (heq ▸ hx))
-      refine ⟨?_, (Function.update_of_ne hxz _ _).symm⟩
-      rw [Function.update_of_ne hxz]
-      split_ifs with h0
-      · rfl
-      · exact (Function.update_of_ne (hxp h0) _ _).symm
-  · by_cases h1 : l₁ = l <;> by_cases h2 : l₂ = l
-    · exact absurd (h1.trans h2.symm) hne
+    · simp only [Function.update_of_ne hll]
+      have hnot (y : ℕ) (hy : y ∈ ls l) : y ∉ ls l' := fun h =>
+        Finset.disjoint_left.mp (hdisj l hl l' hl' (Ne.symm hll))
+          (List.mem_toFinset.mpr hy) (List.mem_toFinset.mpr h)
+      refine ⟨hnd,
+        ((hch.ite_update_prev_of_notMem fun h0 => hnot _ (hpush.1 h0)).update_prev_of_notMem
+          (hz_not l' hl')).update_next_of_notMem (hz_not l' hl'),
+        fun x hx => ⟨(hmem x hx).1, by
+          rw [Function.update_of_ne (ne_of_mem_of_not_mem hx (hz_not l' hl'))]
+          exact (hmem x hx).2⟩⟩
+  · by_cases h1 : l₁ = l
     · subst h1
-      rw [Function.update_self, Function.update_of_ne h2, List.toFinset_cons]
+      rw [Function.update_self, Function.update_of_ne hne.symm, List.toFinset_cons]
       exact Finset.disjoint_insert_left.mpr
-        ⟨(List.mem_toFinset.mp · |> fun h => absurd h (hz_not l₂ hl₂)),
-         hdisj l₁ hl₁ l₂ hl₂ hne⟩
-    · subst h2
-      rw [Function.update_self, Function.update_of_ne h1, List.toFinset_cons]
-      exact Finset.disjoint_insert_right.mpr
-        ⟨(List.mem_toFinset.mp · |> fun h => absurd h (hz_not l₁ hl₁)),
-         hdisj l₁ hl₁ l₂ hl₂ hne⟩
-    · rw [Function.update_of_ne h1, Function.update_of_ne h2]
-      exact hdisj l₁ hl₁ l₂ hl₂ hne
+        ⟨fun h => hz_not l₂ hl₂ (List.mem_toFinset.mp h), hdisj l₁ hl₁ l₂ hl₂ hne⟩
+    · rw [Function.update_of_ne h1]
+      by_cases h2 : l₂ = l
+      · subst h2
+        rw [Function.update_self, List.toFinset_cons]
+        exact Finset.disjoint_insert_right.mpr
+          ⟨fun h => hz_not l₁ hl₁ (List.mem_toFinset.mp h), hdisj l₁ hl₁ l₂ hl₂ hne⟩
+      · rw [Function.update_of_ne h2]
+        exact hdisj l₁ hl₁ l₂ hl₂ hne
 
 private theorem DListPoolRep.view_pool {c : DListPoolConfig} {ls : ℕ → List ℕ}
     {v : DListView} {m : ℕ → ℕ} (hrep : DListPoolRep c ls m)
     (hv : DListView.Matches c v m) :
-    PoolInv c.cap (activeNodes c.numLists ls) v.fh v.bp v.nx := by
-  have hbp_le : v.bp ≤ c.cap := by
-    rcases hrep.1 with ⟨_, _, _, _, hle, _⟩
-    exact hv.2.1 ▸ hle
-  exact (hv.1 ▸ hv.2.1 ▸ hrep.1).congr_next (fun x hx _ =>
-    hv.2.2.2.2.2 x (lt_of_lt_of_le hx hbp_le))
+    PoolInv c.cap (activeNodes c.numLists ls) v.fh v.bp v.nx :=
+  (hv.1 ▸ hv.2.1 ▸ hrep.1).congr_next fun x hx _ =>
+    hv.2.2.2.2.2 x (lt_of_lt_of_le hx (hv.2.1 ▸ hrep.1.bp_le))
 
 private theorem DListPoolRep.view_list {c : DListPoolConfig} {ls : ℕ → List ℕ}
     {v : DListView} {m : ℕ → ℕ} (hrep : DListPoolRep c ls m)
@@ -1440,14 +1247,13 @@ private theorem DListPoolRep.view_list {c : DListPoolConfig} {ls : ℕ → List 
   refine ⟨hnd, ?_, fun x hx => ⟨(hmem x hx).1, (hv.2.2.2.1 x (hmem x hx).1).symm.trans
     (hmem x hx).2⟩⟩
   rw [← hv.2.2.1 l hl]
-  exact hch.congr (fun x hx =>
-    ⟨hv.2.2.2.2.1 x (hmem x hx).1, hv.2.2.2.2.2 x (hmem x hx).1⟩)
+  exact hch.congr fun x hx =>
+    ⟨hv.2.2.2.2.1 x (hmem x hx).1, hv.2.2.2.2.2 x (hmem x hx).1⟩
 
 private theorem DListPoolRep.freeHead_lt_pow {w : ℕ} {c : DListPoolConfig} {ls : ℕ → List ℕ}
     {m : ℕ → ℕ} {fh : ℕ} (henv : DListPoolEnv w c) (hrep : DListPoolRep c ls m)
-    (hfh : m (c.base + c.freeHeadOff) = fh) : fh < 2 ^ c.ptrBits := by
-  rcases hrep.1 with ⟨_, _, _, _, hle, _⟩
-  exact lt_of_le_of_lt (hfh ▸ (PoolInv.freeHead_le hrep.1).trans hle) henv.cap_lt
+    (hfh : m (c.base + c.freeHeadOff) = fh) : fh < 2 ^ c.ptrBits :=
+  lt_of_le_of_lt (hfh ▸ hrep.1.freeHead_le.trans hrep.1.bp_le) henv.cap_lt
 
 private theorem dlist_ptr_le_cap {c : DListPoolConfig} {ls : ℕ → List ℕ} {ow : ℕ → ℕ}
     {l x : ℕ} (hmem : ∀ y ∈ ls l, y < c.cap ∧ ow y = l) (hx : x ≠ 0 → x - 1 ∈ ls l) :
@@ -1469,7 +1275,7 @@ private theorem dListPoolRep_popFront_view {c : DListPoolConfig} {ls : ℕ → L
         nx := Function.update v.nx z v.fh } m' →
     DListPoolRep c (Function.update ls l rest) m' := by
   intro m' hm'
-  obtain ⟨hnd_l, hch_l, hmem_l⟩ := hrep.view_list hv hl
+  obtain ⟨hnd_l, hch_l, _⟩ := hrep.view_list hv hl
   have hz_mem : z ∈ ls l := hls ▸ List.mem_cons_self
   rw [hls] at hnd_l hch_l
   obtain ⟨_, hnxt_mem, hch_pop⟩ := DListChain.pop_head hnd_l hch_l
@@ -1482,27 +1288,19 @@ private theorem dListPoolRep_popFront_view {c : DListPoolConfig} {ls : ℕ → L
   · obtain ⟨hnd', hch', hmem'⟩ := hrep.view_list hv hl'
     by_cases hll : l' = l
     · subst hll
-      rw [Function.update_self]
-      dsimp only
-      rw [Function.update_self]
-      refine ⟨(List.nodup_cons.mp hnd_l).2, hch_pop.congr (fun x hx => ⟨rfl, ?_⟩), fun x hx =>
-        hmem' x (hls ▸ List.mem_cons_of_mem _ hx)⟩
-      exact (Function.update_of_ne (fun heq : x = z =>
-        (List.nodup_cons.mp hnd_l).1 (heq ▸ hx)) _ _).symm
-    · rw [Function.update_of_ne hll]
-      dsimp only
-      rw [Function.update_of_ne hll]
-      have hd := hrep.2.2 l hl l' hl' (Ne.symm hll)
-      refine ⟨hnd', hch'.congr (fun x hx => ⟨?_, ?_⟩), hmem'⟩
-      · have hxn : v.nx z ≠ 0 → x ≠ v.nx z - 1 := fun h0 heq => Finset.disjoint_left.mp hd
-          (List.mem_toFinset.mpr (hls ▸ List.mem_cons_of_mem _ (hnxt_mem h0)))
-          (List.mem_toFinset.mpr (heq ▸ hx))
-        split_ifs with h0
-        · rfl
-        · exact (Function.update_of_ne (hxn h0) _ _).symm
-      · have hxz : x ≠ z := fun heq => Finset.disjoint_left.mp hd
-          (List.mem_toFinset.mpr hz_mem) (List.mem_toFinset.mpr (heq ▸ hx))
-        exact (Function.update_of_ne hxz _ _).symm
+      simp only [Function.update_self]
+      exact ⟨(List.nodup_cons.mp hnd_l).2,
+        hch_pop.update_next_of_notMem (List.nodup_cons.mp hnd_l).1,
+        fun x hx => hmem' x (hls ▸ List.mem_cons_of_mem _ hx)⟩
+    · simp only [Function.update_of_ne hll]
+      have hnot (y : ℕ) (hy : y ∈ ls l) : y ∉ ls l' := fun h =>
+        Finset.disjoint_left.mp (hrep.2.2 l hl l' hl' (Ne.symm hll))
+          (List.mem_toFinset.mpr hy) (List.mem_toFinset.mpr h)
+      exact ⟨hnd',
+        (hch'.ite_update_prev_of_notMem fun h0 =>
+          hnot _ (hls ▸ List.mem_cons_of_mem _ (hnxt_mem h0))).update_next_of_notMem
+          (hnot _ hz_mem),
+        hmem'⟩
 
 private theorem dListPoolRep_remove_pool {c : DListPoolConfig} {ls : ℕ → List ℕ}
     {v : DListView} {l z : ℕ} (hpool : PoolInv c.cap (activeNodes c.numLists ls) v.fh v.bp v.nx)
@@ -1514,17 +1312,13 @@ private theorem dListPoolRep_remove_pool {c : DListPoolConfig} {ls : ℕ → Lis
       (Function.update (if v.pv z = 0 then v.nx
         else Function.update v.nx (v.pv z - 1) (v.nx z)) z v.fh) := by
   rw [activeNodes_erase_mem hl hz hnd_l hdisj]
-  refine (hpool.free (mem_activeNodes_iff.mpr ⟨l, hl, hz⟩)).2.congr_next (fun x _ hxa => ?_)
+  refine (hpool.free (mem_activeNodes_iff.mpr ⟨l, hl, hz⟩)).2.congr_next fun x _ hxa => ?_
   by_cases hxz : x = z
-  · subst hxz
-    rw [Function.update_self, Function.update_self]
-  · rw [Function.update_of_ne hxz, Function.update_of_ne hxz]
-    split_ifs with hp0
-    · rfl
-    · have hne_pv : x ≠ v.pv z - 1 := fun heq => hxa (heq ▸ Finset.mem_erase.mpr
-        ⟨(hpv_mem hp0).1, mem_activeNodes_iff.mpr
-          ⟨l, hl, List.mem_of_mem_erase (hpv_mem hp0).2⟩⟩)
-      rw [Function.update_of_ne hne_pv]
+  · simp [hxz]
+  · rw [Function.update_of_ne hxz, Function.update_of_ne hxz, ite_update_of_ne]
+    intro hp0 heq
+    exact hxa (heq ▸ Finset.mem_erase.mpr
+      ⟨(hpv_mem hp0).1, mem_activeNodes_iff.mpr ⟨l, hl, List.mem_of_mem_erase (hpv_mem hp0).2⟩⟩)
 
 private theorem dListPoolRep_remove_view {c : DListPoolConfig} {ls : ℕ → List ℕ}
     {v : DListView} {m : ℕ → ℕ} {l z : ℕ}
@@ -1549,37 +1343,29 @@ private theorem dListPoolRep_remove_view {c : DListPoolConfig} {ls : ℕ → Lis
   obtain ⟨hnd', hch', hmem'⟩ := hrep.view_list hv hl'
   by_cases hll : l' = l
   · subst hll
-    rw [Function.update_self]
-    dsimp only
+    simp only [Function.update_self]
     rw [show (if v.pv z = 0 then Function.update v.hd l' (v.nx z) else v.hd) l' =
         if v.pv z = 0 then v.nx z else v.hd l' by split_ifs <;> simp]
-    refine ⟨hnd'.erase z, hch_unl.congr (fun x hx => ⟨rfl, ?_⟩), fun x hx =>
-      hmem' x (List.mem_of_mem_erase hx)⟩
-    exact (Function.update_of_ne (fun heq : x = z => hnd'.not_mem_erase (heq ▸ hx)) _ _).symm
-  · rw [Function.update_of_ne hll]
-    dsimp only
+    exact ⟨hnd'.erase z, hch_unl.update_next_of_notMem hnd'.not_mem_erase,
+      fun x hx => hmem' x (List.mem_of_mem_erase hx)⟩
+  · simp only [Function.update_of_ne hll]
     rw [show (if v.pv z = 0 then Function.update v.hd l (v.nx z) else v.hd) l' = v.hd l' by
       split_ifs <;> simp [Function.update_of_ne hll]]
-    have hd := hrep.2.2 l hl l' hl' (Ne.symm hll)
-    refine ⟨hnd', hch'.congr (fun x hx => ⟨?_, ?_⟩), hmem'⟩
-    · have hxn : v.nx z ≠ 0 → x ≠ v.nx z - 1 := fun h0 heq => Finset.disjoint_left.mp hd
-        (List.mem_toFinset.mpr (List.mem_of_mem_erase (hnx_mem h0).2))
-        (List.mem_toFinset.mpr (heq ▸ hx))
-      split_ifs with h0
-      · rfl
-      · exact (Function.update_of_ne (hxn h0) _ _).symm
-    · have hxz : x ≠ z := fun heq => Finset.disjoint_left.mp hd
-        (List.mem_toFinset.mpr hz) (List.mem_toFinset.mpr (heq ▸ hx))
-      have hxp : v.pv z ≠ 0 → x ≠ v.pv z - 1 := fun h0 heq => Finset.disjoint_left.mp hd
-        (List.mem_toFinset.mpr (List.mem_of_mem_erase (hpv_mem h0).2))
-        (List.mem_toFinset.mpr (heq ▸ hx))
-      rw [Function.update_of_ne hxz]
-      split_ifs with h0
-      · rfl
-      · exact (Function.update_of_ne (hxp h0) _ _).symm
+    have hnot (y : ℕ) (hy : y ∈ ls l) : y ∉ ls l' := fun h =>
+      Finset.disjoint_left.mp (hrep.2.2 l hl l' hl' (Ne.symm hll))
+        (List.mem_toFinset.mpr hy) (List.mem_toFinset.mpr h)
+    exact ⟨hnd',
+      ((hch'.ite_update_prev_of_notMem fun h0 =>
+          hnot _ (List.mem_of_mem_erase (hnx_mem h0).2)).congr fun _ hx =>
+        ⟨rfl, (ite_update_of_ne fun h0 =>
+          ne_of_mem_of_not_mem hx
+            (hnot _ (List.mem_of_mem_erase (hpv_mem h0).2))).symm⟩).update_next_of_notMem
+        (hnot _ hz),
+      hmem'⟩
 
 private inductive DListSlot
   | head | owner | prev | next
+  deriving DecidableEq
 
 private def DListSlot.reg : DListSlot → Fin 6
   | .head => 2 | .owner => 3 | .prev => 4 | .next => 5
@@ -1602,8 +1388,8 @@ private theorem framedTriple_dlistWrite {w : ℕ} {c : DListPoolConfig} {v : DLi
     (hidx : idx < sl.len c) (hval : val < 2 ^ c.ptrBits) :
     Memory.FramedTriple w s
       (writePackedGenProg ((((c.base, sl.off c), (c.ptrBits, c.w)), idx), val))
-      4 c.footprint fun _ s' => s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-        DListView.Matches c (sl.upd v idx val) s'.mem := by
+      4 c.footprint fun _ s' => s'.frontier = s.frontier ∧ c.Allocated s' ∧
+        Memory.WellFormed w s' ∧ DListView.Matches c (sl.upd v idx val) s'.mem := by
   have hw_c : 0 < c.w := henv.w_eq ▸ henv.w_pos
   have hi : c.region sl.reg =
       (c.base + sl.off c, c.base + sl.off c + packedWords (sl.len c) c.ptrBits c.w) := by
@@ -1613,27 +1399,22 @@ private theorem framedTriple_dlistWrite {w : ℕ} {c : DListPoolConfig} {v : DLi
   have hother := region_writePacked_mem_ne hw_c henv.disjoint hi hmem' hidx
   obtain ⟨hfh, hbp⟩ := (region_writePacked_wordPair_eq hw_c henv.disjoint hi hmem' hidx 0 1
     (by cases sl <;> decide) (by cases sl <;> decide) rfl rfl hv.1 hv.2.1)
-  cases sl
-  · exact ⟨hfr', hwf', hfh, hbp,
-      fun x hx => hmem' ▸ readPacked_write_update hw_c hval v.hd s.mem (hv.2.2.1 x hx),
-      region_writePacked_slot_ne hw_c _ 3 (by decide) hother rfl hv.2.2.2.1,
-      region_writePacked_slot_ne hw_c _ 4 (by decide) hother rfl hv.2.2.2.2.1,
-      region_writePacked_slot_ne hw_c _ 5 (by decide) hother rfl hv.2.2.2.2.2⟩
-  · exact ⟨hfr', hwf', hfh, hbp,
-      region_writePacked_slot_ne hw_c _ 2 (by decide) hother rfl hv.2.2.1,
-      fun x hx => hmem' ▸ readPacked_write_update hw_c hval v.ow s.mem (hv.2.2.2.1 x hx),
-      region_writePacked_slot_ne hw_c _ 4 (by decide) hother rfl hv.2.2.2.2.1,
-      region_writePacked_slot_ne hw_c _ 5 (by decide) hother rfl hv.2.2.2.2.2⟩
-  · exact ⟨hfr', hwf', hfh, hbp,
-      region_writePacked_slot_ne hw_c _ 2 (by decide) hother rfl hv.2.2.1,
-      region_writePacked_slot_ne hw_c _ 3 (by decide) hother rfl hv.2.2.2.1,
-      fun x hx => hmem' ▸ readPacked_write_update hw_c hval v.pv s.mem (hv.2.2.2.2.1 x hx),
-      region_writePacked_slot_ne hw_c _ 5 (by decide) hother rfl hv.2.2.2.2.2⟩
-  · exact ⟨hfr', hwf', hfh, hbp,
-      region_writePacked_slot_ne hw_c _ 2 (by decide) hother rfl hv.2.2.1,
-      region_writePacked_slot_ne hw_c _ 3 (by decide) hother rfl hv.2.2.2.1,
-      region_writePacked_slot_ne hw_c _ 4 (by decide) hother rfl hv.2.2.2.2.1,
-      fun x hx => hmem' ▸ readPacked_write_update hw_c hval v.nx s.mem (hv.2.2.2.2.2 x hx)⟩
+  have hslot (sl' : DListSlot) (f : ℕ → ℕ)
+      (hf : ∀ x < sl'.len c, readPacked (c.base + sl'.off c) c.ptrBits c.w s.mem x = f x) :
+      ∀ x < sl'.len c, readPacked (c.base + sl'.off c) c.ptrBits c.w s'.mem x =
+        if sl' = sl then Function.update f idx val x else f x := fun x hx => by
+    by_cases h : sl' = sl
+    · subst h
+      simp only [↓reduceIte]
+      exact hmem' ▸ readPacked_write_update hw_c hval f s.mem (hf x hx)
+    · simp only [h, ↓reduceIte]
+      exact region_writePacked_slot_ne hw_c sl.reg sl'.reg
+        (by cases sl <;> cases sl' <;> first | exact absurd rfl h | decide) hother
+        (by cases sl' <;> rfl) hf x hx
+  cases sl <;>
+    exact ⟨hfr', hall.mono hfr'.symm.le, hwf', hfh, hbp,
+      hslot .head v.hd hv.2.2.1, hslot .owner v.ow hv.2.2.2.1,
+      hslot .prev v.pv hv.2.2.2.2.1, hslot .next v.nx hv.2.2.2.2.2⟩
 
 private theorem framedTriple_writePrev_ite {w : ℕ} {c : DListPoolConfig} {v : DListView}
     {P : Prop} [Decidable P] {z val : ℕ} {s : Memory.State}
@@ -1641,14 +1422,15 @@ private theorem framedTriple_writePrev_ite {w : ℕ} {c : DListPoolConfig} {v : 
     (hv : DListView.Matches c v s.mem) (hz : P → z < c.cap) (hval : P → val < 2 ^ c.ptrBits) :
     Memory.FramedTriple w s (if P then
         writePackedGenProg ((((c.base, c.prevOff), (c.ptrBits, c.w)), z), val) else pure ())
-      4 c.footprint fun _ s' => s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
+      4 c.footprint fun _ s' => s'.frontier = s.frontier ∧ c.Allocated s' ∧
+        Memory.WellFormed w s' ∧
         DListView.Matches c { v with pv := if P then Function.update v.pv z val else v.pv }
           s'.mem := by
   by_cases hP : P
   · rw [ite_eq_left hP, ite_eq_left hP]
     exact framedTriple_dlistWrite .prev henv hwf hall hv (hz hP) (hval hP)
   · rw [ite_eq_right hP, ite_eq_right hP]
-    exact FramedTriple.pure ⟨rfl, hwf, hv⟩
+    exact FramedTriple.pure ⟨rfl, hall, hwf, hv⟩
 
 private theorem framedTriple_pushFreelist {w : ℕ} {c : DListPoolConfig}
     {v : DListView} {z : ℕ} {s : Memory.State} (henv : DListPoolEnv w c)
@@ -1664,33 +1446,17 @@ private theorem framedTriple_pushFreelist {w : ℕ} {c : DListPoolConfig}
     henv.ptrBits_le henv.cap_lt hwf hall henv.disjoint rfl rfl hz_cap (hv.1.symm ▸ hfh_lt)).mono
     le_rfl fun _ s' ⟨hfr', hwf', hfh', hnx', hmem'⟩ => ⟨hfr', hwf', hfh',
       (hmem' 1 (by decide) (by decide) _ le_rfl (Nat.lt_succ_self _)).trans hv.2.1,
-      fun l hl => (readPacked_congr hw_c (fun _ ha =>
-        hmem' 2 (by decide) (by decide) _ ha.1 ha.2) hl).trans (hv.2.2.1 l hl),
-      fun x hx => (readPacked_congr hw_c (fun _ ha =>
-        hmem' 3 (by decide) (by decide) _ ha.1 ha.2) hx).trans (hv.2.2.2.1 x hx),
-      fun x hx => (readPacked_congr hw_c (fun _ ha =>
-        hmem' 4 (by decide) (by decide) _ ha.1 ha.2) hx).trans (hv.2.2.2.2.1 x hx),
+      fun l hl => (region_readPacked_of_mem_eq hw_c (hmem' 2 (by decide) (by decide)) rfl hl).trans
+        (hv.2.2.1 l hl),
+      fun x hx => (region_readPacked_of_mem_eq hw_c (hmem' 3 (by decide) (by decide)) rfl hx).trans
+        (hv.2.2.2.1 x hx),
+      fun x hx => (region_readPacked_of_mem_eq hw_c (hmem' 4 (by decide) (by decide)) rfl hx).trans
+        (hv.2.2.2.2.1 x hx),
       fun x hx => (hnx' x hx).trans (by
         by_cases hxz : x = z
         · subst hxz
-          simp [hv.1]
-        · simp [Function.update_of_ne hxz, hv.2.2.2.2.2 x hx])⟩
-
-private theorem allocPushFront_hd_prop {c : DListPoolConfig} {ls : ℕ → List ℕ}
-    {v : DListView} {l z : ℕ} (hl : l < c.numLists) (hz : z ∉ activeNodes c.numLists ls)
-    (hlist : (ls l).Nodup ∧ DListChain v.pv v.nx 0 (ls l) (v.hd l) ∧
-      ∀ x ∈ ls l, x < c.cap ∧ v.ow x = l) :
-    v.hd l ≤ c.cap ∧ (v.hd l ≠ 0 → z ≠ v.hd l - 1) := by
-  rcases hlist with ⟨_, hch, hmem⟩
-  cases hls : ls l with
-  | nil =>
-    simp only [hls, DListChain] at hch
-    exact ⟨by omega, fun _ => by omega⟩
-  | cons y ys =>
-    simp only [hls, DListChain] at hch
-    have := (hmem _ (hls ▸ List.mem_cons_self)).1
-    exact ⟨by omega, fun _ heq => hz (mem_activeNodes_iff.mpr
-      ⟨l, hl, hls ▸ (show z = y by omega) ▸ List.mem_cons_self⟩)⟩
+          simp only [Function.update_self, hv.1]
+        · simp only [Function.update_of_ne hxz, hv.2.2.2.2.2 x hx])⟩
 
 /-- Framed specification for `allocPushFrontProg`: allocates an unused node `z < c.cap`,
 inserts it at the front of list `a.listId`, preserves the frontier and `WellFormed w`, and runs
@@ -1708,57 +1474,50 @@ theorem framedTriple_allocPushFrontProg {w : ℕ} {a : DListListArgs} {ls : ℕ 
       henv.w_eq henv.w_pos henv.ptrBits_le henv.cap_lt hwf hall henv.disjoint rfl rfl rfl
       hrep.1 hlt).exists_eq
   have hw_c : 0 < a.cfg.w := henv.w_eq ▸ henv.w_pos
-  have hall₁ : a.cfg.Allocated s₁ := hall.mono (by rw [hfr₁])
-  let v₁ := DListView.ofMem a.cfg s₁.mem
-  have hv₁ : DListView.Matches a.cfg v₁ s₁.mem := DListView.ofMem_matches a.cfg s₁.mem
-  have hlists₁ : ∀ l' < a.cfg.numLists, (ls l').Nodup ∧
-      DListChain v₁.pv v₁.nx 0 (ls l') (v₁.hd l') ∧
-      ∀ x ∈ ls l', x < a.cfg.cap ∧ v₁.ow x = l' := fun l' hl' => by
-    obtain ⟨hnd, hch, hmem⟩ := hrep.view_list (DListView.ofMem_matches a.cfg s.mem) hl'
-    have ho : ∀ x ∈ ls l', x < a.cfg.cap ∧ v₁.ow x = l' := fun x hx => ⟨(hmem x hx).1,
-      (region_readPacked_of_mem_eq hw_c (hmem₁ 3 (by decide) (by decide)) rfl (hmem x hx).1).trans
-        (hmem x hx).2⟩
-    refine ⟨hnd, ?_, ho⟩
-    dsimp only [v₁, DListView.ofMem]
-    rw [region_readPacked_of_mem_eq hw_c (hmem₁ 2 (by decide) (by decide)) rfl hl']
-    exact hch.congr (fun x hx => ⟨
-      (region_readPacked_of_mem_eq hw_c (hmem₁ 4 (by decide) (by decide)) rfl (hmem x hx).1).symm,
-      (region_readPacked_of_mem_eq hw_c (hmem₁ 5 (by decide) (by decide)) rfl (hmem x hx).1).symm⟩)
-  obtain ⟨hold_le, hold_ne⟩ := allocPushFront_hd_prop hl hzact (hlists₁ a.listId hl)
-  obtain ⟨_, s₂, -, -, hw_ow, -, hfr₂, hwf₂, hv₂⟩ :=
+  have hall₁ : a.cfg.Allocated s₁ := hall.mono hfr₁.symm.le
+  let v₁ : DListView :=
+    { DListView.ofMem a.cfg s.mem with
+      fh := s₁.mem (a.cfg.base + a.cfg.freeHeadOff),
+      bp := s₁.mem (a.cfg.base + a.cfg.bumpOff) }
+  have hv₁ : DListView.Matches a.cfg v₁ s₁.mem :=
+    ⟨rfl, rfl,
+      fun l hl => region_readPacked_of_mem_eq hw_c (hmem₁ 2 (by decide) (by decide)) rfl hl,
+      fun x hx => region_readPacked_of_mem_eq hw_c (hmem₁ 3 (by decide) (by decide)) rfl hx,
+      fun x hx => region_readPacked_of_mem_eq hw_c (hmem₁ 4 (by decide) (by decide)) rfl hx,
+      fun x hx => region_readPacked_of_mem_eq hw_c (hmem₁ 5 (by decide) (by decide)) rfl hx⟩
+  have hold_mem : v₁.hd a.listId ≠ 0 → v₁.hd a.listId - 1 ∈ ls a.listId :=
+    ((hrep.2.1 a.listId hl).2.1.reparent (p₂ := 0) (hrep.2.1 a.listId hl).1).1
+  have hold_le : v₁.hd a.listId ≤ a.cfg.cap :=
+    dlist_ptr_le_cap (hrep.2.1 a.listId hl).2.2 hold_mem
+  have hold_ne : v₁.hd a.listId ≠ 0 → z ≠ v₁.hd a.listId - 1 := fun h0 h =>
+    hzact (mem_activeNodes_iff.mpr ⟨a.listId, hl, h ▸ hold_mem h0⟩)
+  have hz1_lt : z + 1 < 2 ^ a.cfg.ptrBits := (Nat.succ_le_of_lt hzcap).trans_lt henv.cap_lt
+  obtain ⟨_, s₂, -, -, hw_ow, -, hfr₂, hall₂, hwf₂, hv₂⟩ :=
     (framedTriple_dlistWrite .owner henv hwf₁ hall₁ hv₁ hzcap
       (lt_of_lt_of_le hl henv.numLists_le)).exists_eq
-  have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
   have hr_hd := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall₂ 2 rfl hl
-  obtain ⟨_, s₃, -, -, hw_pv, -, hfr₃, hwf₃, hv₃⟩ :=
+  obtain ⟨_, s₃, -, -, hw_pv, -, hfr₃, hall₃, hwf₃, hv₃⟩ :=
     (framedTriple_dlistWrite .prev henv hwf₂ hall₂ hv₂ hzcap (Nat.two_pow_pos _)).exists_eq
-  have hall₃ : a.cfg.Allocated s₃ := hall₂.mono (by rw [hfr₃])
-  obtain ⟨_, s₄, -, -, hw_nx, -, hfr₄, hwf₄, hv₄⟩ :=
+  obtain ⟨_, s₄, -, -, hw_nx, -, hfr₄, hall₄, hwf₄, hv₄⟩ :=
     (framedTriple_dlistWrite .next henv hwf₃ hall₃ hv₃ hzcap
       (lt_of_le_of_lt hold_le henv.cap_lt)).exists_eq
-  have hall₄ : a.cfg.Allocated s₄ := hall₃.mono (by rw [hfr₄])
-  obtain ⟨_, s₅, -, -, hw_ite, -, hfr₅, hwf₅, hv₅⟩ := (framedTriple_writePrev_ite
+  obtain ⟨_, s₅, -, -, hw_ite, -, hfr₅, hall₅, hwf₅, hv₅⟩ := (framedTriple_writePrev_ite
     (P := v₁.hd a.listId ≠ 0 ∧ v₁.hd a.listId ≤ a.cfg.cap) (z := v₁.hd a.listId - 1)
-    (val := z + 1) henv hwf₄ hall₄ hv₄ (fun h => by omega) (fun _ => by
-      have := henv.cap_lt
-      omega)).exists_eq
-  have hall₅ : a.cfg.Allocated s₅ := hall₄.mono (by rw [hfr₅])
-  obtain ⟨_, s₆, -, -, hw_hd, -, hfr₆, hwf₆, hv₆⟩ :=
-    (framedTriple_dlistWrite .head (val := z + 1) henv hwf₅ hall₅ hv₅ hl (by
-      have := henv.cap_lt
-      omega)).exists_eq
+    (val := z + 1) henv hwf₄ hall₄ hv₄ (fun h => by omega) (fun _ => hz1_lt)).exists_eq
+  obtain ⟨_, s₆, -, -, hw_hd, -, hfr₆, -, hwf₆, hv₆⟩ :=
+    (framedTriple_dlistWrite .head (val := z + 1) henv hwf₅ hall₅ hv₅ hl hz1_lt).exists_eq
   dsimp only [allocPushFrontProg]
   framed_triple [hl, hzcap, hv₂.2.2.1 a.listId hl, ite_bind_pure_eq]
   refine ⟨hzcap, hzact, ?_, hfr₆.trans (hfr₅.trans (hfr₄.trans (hfr₃.trans (hfr₂.trans hfr₁)))),
     hwf₆⟩
-  refine dListPoolRep_allocPushFront_view (hpool₁.congr_next (fun _ _ _ => rfl)) hlists₁ hrep.2.2
-    hl hzcap hzact ?_
+  refine dListPoolRep_allocPushFront_view
+    (hpool₁.congr_next fun x hx _ => hv₁.2.2.2.2.2 x (lt_of_lt_of_le hx hpool₁.bp_le))
+    hrep.2.1 hrep.2.2 hl hzcap hzact ?_
   dsimp only [DListSlot.upd] at hv₆
   by_cases h0 : v₁.hd a.listId = 0
-  · simp only [h0, ne_eq, not_true_eq_false, false_and, ↓reduceIte] at hv₆ ⊢
-    exact hv₆
-  · simp only [h0, ne_eq, not_false_eq_true, hold_le, and_self, ↓reduceIte] at hv₆ ⊢
-    simpa only [Function.update_comm (hold_ne h0)] using hv₆
+  · simpa only [h0, ne_eq, not_true_eq_false, false_and, ↓reduceIte] using hv₆
+  · simpa only [h0, ne_eq, not_false_eq_true, hold_le, and_self, ↓reduceIte,
+      Function.update_comm (hold_ne h0)] using hv₆
 
 /-- Framed specification for `popFrontProg`: removes and returns the head `z` of non-empty
 list `a.listId`, pushes `z` onto the freelist, preserves the frontier and `WellFormed w`, and runs
@@ -1781,63 +1540,42 @@ theorem framedTriple_popFrontProg {w : ℕ} {a : DListListArgs} {ls : ℕ → Li
       (fun h0 => hls ▸ List.mem_cons_of_mem _ (hnxt_mem h0))
   have hr_hd := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 2 rfl hl
   have hr_nx := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 5 rfl hz_cap
-  obtain ⟨_, s₁, -, -, hw_hd, -, hfr₁, hwf₁, hv₁⟩ :=
+  obtain ⟨_, s₁, -, -, hw_hd, -, hfr₁, hall₁, hwf₁, hv₁⟩ :=
     (framedTriple_dlistWrite .head henv hwf hall hv hl
       (lt_of_le_of_lt hnxt_le henv.cap_lt)).exists_eq
-  have hall₁ : a.cfg.Allocated s₁ := hall.mono (by rw [hfr₁])
-  obtain ⟨_, s₂, -, -, hw_pv, -, hfr₂, hwf₂, hv₂⟩ := (framedTriple_writePrev_ite
+  obtain ⟨_, s₂, -, -, hw_pv, -, hfr₂, hall₂, hwf₂, hv₂⟩ := (framedTriple_writePrev_ite
     (P := v.nx z ≠ 0 ∧ v.nx z ≤ a.cfg.cap) (z := v.nx z - 1) (val := 0) henv hwf₁ hall₁ hv₁
     (fun h => by omega) (fun _ => Nat.two_pow_pos _)).exists_eq
-  have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
   obtain ⟨_, s₃, -, -, hpush, -, hfr₃, hwf₃, hv₃⟩ := (framedTriple_pushFreelist henv hwf₂ hall₂
     hv₂ hz_cap (hrep.freeHead_lt_pow henv hv.1)).exists_eq
   dsimp only [popFrontProg]
   framed_triple [hl, hv.2.2.1 a.listId hl, hhd_eq,
-    show z + 1 ≠ 0 ∧ z + 1 ≤ a.cfg.cap from ⟨by omega, by omega⟩, Nat.add_sub_cancel,
+    show z + 1 ≠ 0 ∧ z + 1 ≤ a.cfg.cap from ⟨Nat.succ_ne_zero z, hz_cap⟩, Nat.add_sub_cancel,
     hv.2.2.2.2.2 z hz_cap, ite_bind_pure_eq]
   refine ⟨rfl, dListPoolRep_popFront_view hrep hv hl hls s₃.mem ?_,
     hfr₃.trans (hfr₂.trans hfr₁), hwf₃⟩
   dsimp only [DListSlot.upd] at hv₃
-  by_cases h0 : v.nx z = 0
-  · simp only [h0, ne_eq, not_true_eq_false, false_and, ↓reduceIte] at hv₃ ⊢
-    exact hv₃
-  · simp only [h0, ne_eq, not_false_eq_true, hnxt_le, and_self, ↓reduceIte] at hv₃ ⊢
-    exact hv₃
+  simpa only [and_iff_left_of_imp fun _ => hnxt_le, ite_not] using hv₃
 
-private theorem framedTriple_removeProg_link {w : ℕ} {c : DListPoolConfig} {v : DListView}
-    {l z : ℕ} {s : Memory.State} (henv : DListPoolEnv w c) (hwf : Memory.WellFormed w s)
-    (hall : c.Allocated s)
-    (hv : DListView.Matches c (if v.nx z = 0 then v else
-      { v with pv := Function.update v.pv (v.nx z - 1) (v.pv z) }) s.mem)
-    (hl : l < c.numLists) (hpv_le : v.pv z ≤ c.cap) (hnx_le : v.nx z ≤ c.cap) :
-    Memory.FramedTriple w s (if v.pv z = 0 then
+private theorem framedTriple_removeProg_link {w : ℕ} {c : DListPoolConfig} {v₁ : DListView}
+    {l pvz nxz : ℕ} {s : Memory.State} (henv : DListPoolEnv w c) (hwf : Memory.WellFormed w s)
+    (hall : c.Allocated s) (hv₁ : DListView.Matches c v₁ s.mem)
+    (hl : l < c.numLists) (hpv_le : pvz ≤ c.cap) (hnx_le : nxz ≤ c.cap) :
+    Memory.FramedTriple w s (if pvz = 0 then
         if l < c.numLists then writePackedGenProg ((((c.base, c.headOff), (c.ptrBits, c.w)), l),
-          v.nx z) else pure ()
-      else if v.pv z ≤ c.cap then writePackedGenProg ((((c.base, c.nextOff), (c.ptrBits, c.w)),
-          v.pv z - 1), v.nx z) else pure ()) 4 c.footprint fun _ s' =>
-        s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-        DListView.Matches c { (if v.nx z = 0 then v else
-          { v with pv := Function.update v.pv (v.nx z - 1) (v.pv z) }) with
-          hd := if v.pv z = 0 then Function.update v.hd l (v.nx z) else v.hd,
-          nx := if v.pv z = 0 then v.nx else Function.update v.nx (v.pv z - 1)
-            (v.nx z) } s'.mem := by
-  let v₁ := if v.nx z = 0 then v else { v with pv := Function.update v.pv (v.nx z - 1) (v.pv z) }
-  have hv₁ : DListView.Matches c v₁ s.mem := hv
-  by_cases hp0 : v.pv z = 0
+          nxz) else pure ()
+      else if pvz ≤ c.cap then writePackedGenProg ((((c.base, c.nextOff), (c.ptrBits, c.w)),
+          pvz - 1), nxz) else pure ()) 4 c.footprint fun _ s' =>
+        s'.frontier = s.frontier ∧ c.Allocated s' ∧ Memory.WellFormed w s' ∧
+        DListView.Matches c { v₁ with
+          hd := if pvz = 0 then Function.update v₁.hd l nxz else v₁.hd,
+          nx := if pvz = 0 then v₁.nx else Function.update v₁.nx (pvz - 1) nxz } s'.mem := by
+  by_cases hp0 : pvz = 0
   · simp only [hp0, ↓reduceIte, ite_eq_left hl]
-    have h := framedTriple_dlistWrite .head henv hwf hall hv₁ hl (lt_of_le_of_lt hnx_le henv.cap_lt)
-    refine h.mono le_rfl fun _ _ ⟨hfr, hwf', hv'⟩ => ⟨hfr, hwf', ?_⟩
-    dsimp only [DListSlot.upd] at hv'
-    by_cases hn0 : v.nx z = 0 <;> simp_all [v₁]
+    exact framedTriple_dlistWrite .head henv hwf hall hv₁ hl (lt_of_le_of_lt hnx_le henv.cap_lt)
   · simp only [hp0, ↓reduceIte, ite_eq_left hpv_le]
-    have h := framedTriple_dlistWrite .next (idx := v.pv z - 1) henv hwf hall hv₁
-      (show v.pv z - 1 < DListSlot.len c .next by
-        dsimp only [DListSlot.len]
-        omega)
-      (lt_of_le_of_lt hnx_le henv.cap_lt)
-    refine h.mono le_rfl fun _ _ ⟨hfr, hwf', hv'⟩ => ⟨hfr, hwf', ?_⟩
-    dsimp only [DListSlot.upd] at hv'
-    by_cases hn0 : v.nx z = 0 <;> simp_all [v₁]
+    exact framedTriple_dlistWrite .next (idx := pvz - 1) henv hwf hall hv₁
+      (Nat.sub_one_lt_of_le (Nat.pos_of_ne_zero hp0) hpv_le) (lt_of_le_of_lt hnx_le henv.cap_lt)
 
 /-- Framed specification for `removeProg`: unlinks active node `a.node` from its owner list `l`,
 pushes `a.node` onto the freelist, returns `l`, preserves the frontier and `WellFormed w`, and
@@ -1861,30 +1599,20 @@ theorem framedTriple_removeProg {w : ℕ} {a : DListNodeArgs} {ls : ℕ → List
   have hr_ow := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 3 rfl hz_cap
   have hr_pv := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 4 rfl hz_cap
   have hr_nx := framedTriple_regionReadPacked henv.w_eq henv.w_pos hall 5 rfl hz_cap
-  obtain ⟨_, s₁, -, -, hw_pv, -, hfr₁, hwf₁, hv₁⟩ := (framedTriple_writePrev_ite
+  obtain ⟨_, s₁, -, -, hw_pv, -, hfr₁, hall₁, hwf₁, hv₁⟩ := (framedTriple_writePrev_ite
     (P := v.nx a.node ≠ 0 ∧ v.nx a.node ≤ a.cfg.cap) (z := v.nx a.node - 1) (val := v.pv a.node)
     henv hwf hall hv (fun h => by omega) (fun _ => lt_of_le_of_lt hpv_le henv.cap_lt)).exists_eq
-  have hall₁ : a.cfg.Allocated s₁ := hall.mono (by rw [hfr₁])
-  have hv₁' : DListView.Matches a.cfg (if v.nx a.node = 0 then v else
-      { v with pv := Function.update v.pv (v.nx a.node - 1) (v.pv a.node) }) s₁.mem := by
-    by_cases hn0 : v.nx a.node = 0 <;> simp_all
-  obtain ⟨_, s₂, -, -, hw_lk, -, hfr₂, hwf₂, hv₂⟩ :=
-    (framedTriple_removeProg_link (l := l) (z := a.node) henv hwf₁ hall₁ hv₁' hl hpv_le
-      hnx_le).exists_eq
-  have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
+  obtain ⟨_, s₂, -, -, hw_lk, -, hfr₂, hall₂, hwf₂, hv₂⟩ :=
+    (framedTriple_removeProg_link (l := l) (pvz := v.pv a.node) (nxz := v.nx a.node)
+      henv hwf₁ hall₁ hv₁ hl hpv_le hnx_le).exists_eq
   obtain ⟨_, s₃, -, -, hpush, -, hfr₃, hwf₃, hv₃⟩ := (framedTriple_pushFreelist henv hwf₂ hall₂ hv₂
-    hz_cap (by split_ifs <;> exact hrep.freeHead_lt_pow henv hv.1)).exists_eq
+    hz_cap (hrep.freeHead_lt_pow henv hv.1)).exists_eq
   dsimp only [removeProg]
   framed_triple [hz_cap, hv.2.2.2.1 a.node hz_cap, hown_eq, hv.2.2.2.2.1 a.node hz_cap,
     hv.2.2.2.2.2 a.node hz_cap, ite_bind_pure_eq, ← ite_bind]
   refine ⟨rfl, dListPoolRep_remove_view hrep hv hl hz s₃.mem ?_,
     hfr₃.trans (hfr₂.trans hfr₁), hwf₃⟩
-  dsimp only [DListSlot.upd] at hv₃
-  by_cases hn0 : v.nx a.node = 0
-  · simp only [hn0, ↓reduceIte] at hv₃ ⊢
-    exact hv₃
-  · simp only [hn0, ↓reduceIte] at hv₃ ⊢
-    exact hv₃
+  simpa only [and_iff_left_of_imp fun _ => hnx_le, ite_not] using hv₃
 
 /-! ## Section 6: Uniform Parameter-Free `Realizes .exact` Certificates -/
 
