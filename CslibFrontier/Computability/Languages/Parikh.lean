@@ -91,18 +91,16 @@ theorem parikh_apply (w : List α) (a : α) : parikh w a = w.count a := by
   rfl
 
 @[simp]
-theorem parikh_nil : parikh ([] : List α) = 0 := by
-  ext a
-  simp
+theorem parikh_nil : parikh ([] : List α) = 0 :=
+  funext fun _ => rfl
 
 @[simp]
-theorem parikh_append (u v : List α) : parikh (u ++ v) = parikh u + parikh v := by
-  ext a
-  simp
+theorem parikh_append (u v : List α) : parikh (u ++ v) = parikh u + parikh v :=
+  funext fun _ => List.count_append
 
 private theorem parikh_image_mul (L K : Language α) :
     parikh '' (L * K : Language α) = parikh '' L + parikh '' K :=
-  Set.image_image2_distrib (fun u v => parikh_append u v)
+  Set.image_image2_distrib parikh_append
 
 private theorem parikh_image_kstar (L : Language α) :
     parikh '' (L∗ : Language α) = AddSubmonoid.closure (parikh '' L) := by
@@ -111,44 +109,33 @@ private theorem parikh_image_kstar (L : Language α) :
   · rintro ⟨w, hw, rfl⟩
     obtain ⟨ws, rfl, hws⟩ := _root_.Language.mem_kstar.mp hw
     clear hw
-    change parikh ws.flatten ∈ AddSubmonoid.closure (parikh '' L)
     induction ws with
-    | nil => simpa only [List.flatten_nil, parikh_nil] using
-        (AddSubmonoid.closure (parikh '' L)).zero_mem
+    | nil => simp
     | cons w ws ih =>
       rw [List.flatten_cons, parikh_append]
-      exact add_mem (AddSubmonoid.subset_closure ⟨w, hws w (List.mem_cons_self ..), rfl⟩)
-        (ih fun u hu => hws u (List.mem_cons_of_mem _ hu))
+      exact add_mem (AddSubmonoid.subset_closure ⟨w, hws w (by simp), rfl⟩)
+        (ih fun u hu => hws u (by simp [hu]))
   · intro hv
     induction hv using AddSubmonoid.closure_induction with
-    | mem _ hv =>
-      obtain ⟨w, hw, rfl⟩ := hv
-      exact ⟨w, le_kstar (a := L) hw, rfl⟩
+    | mem _ h => exact h.elim fun w ⟨hw, heq⟩ => ⟨w, le_kstar (a := L) hw, heq⟩
     | zero => exact ⟨[], _root_.Language.nil_mem_kstar L, parikh_nil⟩
     | add _ _ _ _ hx hy =>
       obtain ⟨u, hu, rfl⟩ := hx
       obtain ⟨v, hv, rfl⟩ := hy
-      exact ⟨u ++ v, (kstar_mul_kstar L).le (_root_.Language.append_mem_mul hu hv),
-        parikh_append u v⟩
+      exact ⟨u ++ v, (kstar_mul_kstar L).le ⟨u, hu, v, hv, rfl⟩, parikh_append u v⟩
 
 /-- The language of a regular expression has a semilinear Parikh image. -/
 theorem isSemilinearSet_parikh_matches (r : RegularExpression α) :
     IsSemilinearSet (parikh '' r.matches') := by
   induction r with
-  | zero => simpa only [RegularExpression.zero_def, RegularExpression.matches'_zero,
-      _root_.Language.zero_def, Set.image_empty] using (IsSemilinearSet.empty (M := α → ℕ))
-  | epsilon => simpa only [RegularExpression.one_def, RegularExpression.matches'_epsilon,
-      _root_.Language.one_def, Set.image_singleton] using IsSemilinearSet.singleton (parikh [])
+  | zero => simp [_root_.Language.zero_def]
+  | epsilon => simp [_root_.Language.one_def]
   | char a =>
-    change IsSemilinearSet (parikh '' ({[a]} : Set (List α)))
-    rw [Set.image_singleton]
-    exact IsSemilinearSet.singleton _
+    exact (Set.image_singleton (f := parikh) (a := [a])).symm ▸ IsSemilinearSet.singleton _
   | plus r s hr hs =>
     exact (Set.image_union parikh (r.matches' : Set _) (s.matches' : Set _)).symm ▸ hr.union hs
-  | comp r s hr hs =>
-    simpa only [RegularExpression.comp_def, RegularExpression.matches'_mul,
-      parikh_image_mul] using hr.add hs
-  | star r hr => simpa only [RegularExpression.matches'_star, parikh_image_kstar] using hr.closure
+  | comp r s hr hs => simpa [RegularExpression.comp_def, parikh_image_mul] using hr.add hs
+  | star r hr => simpa [parikh_image_kstar] using hr.closure
 
 /-- The Parikh image of a regular language over a finite alphabet is semilinear. -/
 theorem IsRegular.isSemilinearSet_parikh [Finite α] {L : Language α} (h : L.IsRegular) :
@@ -157,47 +144,29 @@ theorem IsRegular.isSemilinearSet_parikh [Finite α] {L : Language α} (h : L.Is
   exact isSemilinearSet_parikh_matches r
 
 private theorem exists_parikh_eq_of_finite_support {v : α → ℕ} (hv : v.support.Finite) :
-    ∃ w : List α, parikh w = v := by
-  let f := Finsupp.ofSupportFinite v hv
-  refine ⟨f.toMultiset.toList, funext fun a => ?_⟩
-  simp only [parikh_apply, ← Multiset.coe_count, Multiset.coe_toList, Finsupp.count_toMultiset]
-  rfl
+    ∃ w : List α, parikh w = v :=
+  ⟨(Finsupp.ofSupportFinite v hv).toMultiset.toList, funext fun _ => by
+    simp [← Multiset.coe_count]⟩
 
 private theorem exists_regular_parikh_eq_of_isLinearSet {s : Set (α → ℕ)}
     (hs : IsLinearSet s) (hrange : s ⊆ Set.range (parikh (α := α))) :
     ∃ L : Language α, L.IsRegular ∧ parikh '' L = s := by
   obtain ⟨base, periods, hfinite, rfl⟩ := hs
-  have hbase : base ∈ base +ᵥ (AddSubmonoid.closure periods : Set (α → ℕ)) :=
-    ⟨0, zero_mem _, by simp⟩
-  obtain ⟨w, hw⟩ := hrange hbase
-  have hperiod : ∀ p ∈ periods, ∃ u : List α, parikh u = p := by
-    intro p hp
-    have hap : base + p ∈ base +ᵥ (AddSubmonoid.closure periods : Set (α → ℕ)) :=
-      ⟨p, AddSubmonoid.subset_closure hp, rfl⟩
-    obtain ⟨u, hu⟩ := hrange hap
+  obtain ⟨w, hw⟩ := hrange ⟨0, zero_mem _, add_zero base⟩
+  have hperiod : ∀ p : periods, ∃ u : List α, parikh u = p := fun p => by
+    obtain ⟨u, hu⟩ := hrange ⟨p.val, AddSubmonoid.subset_closure p.property, rfl⟩
     refine exists_parikh_eq_of_finite_support (u.toFinset.finite_toSet.subset fun a ha => ?_)
-    have hcount : u.count a = base a + p a := by
-      simpa [parikh_apply] using congrFun hu a
-    have hpos : 0 < u.count a := by
-      change p a ≠ 0 at ha
-      omega
-    exact List.mem_toFinset.mpr (List.count_pos_iff.mp hpos)
-  choose repr hrepr using hperiod
+    have hcount : u.count a = base a + p.val a := congrFun hu a
+    have : p.val a ≠ 0 := ha
+    exact List.mem_toFinset.mpr (List.count_pos_iff.mp (by omega))
   have : Finite periods := hfinite.to_subtype
-  let f : periods → List α := fun p => repr p.val p.property
+  choose f hf using hperiod
   let P : Language α := Set.range f
-  have himage : parikh '' P = periods := by
-    ext v
-    constructor
-    · rintro ⟨_, ⟨p, rfl⟩, rfl⟩
-      rw [hrepr p.val p.property]
-      exact p.property
-    · intro hv
-      exact ⟨f ⟨v, hv⟩, ⟨⟨v, hv⟩, rfl⟩, hrepr v hv⟩
-  let W : Language α := {w}
-  refine ⟨W * P∗, IsRegular.mul (IsRegular.singleton w)
-    (IsRegular.kstar (IsRegular.of_finite (Set.finite_range f))), ?_⟩
-  rw [parikh_image_mul, parikh_image_kstar, show parikh '' P = periods from himage]
+  refine ⟨({w} : Language α) * P∗,
+    IsRegular.mul (IsRegular.singleton w)
+      (IsRegular.kstar (IsRegular.of_finite (Set.finite_range f))), ?_⟩
+  rw [parikh_image_mul, parikh_image_kstar, show parikh '' P = periods from by
+    rw [← Set.range_comp, show parikh ∘ f = Subtype.val from funext hf, Subtype.range_coe]]
   change parikh '' ({w} : Set (List α)) + _ = _
   rw [Set.image_singleton, hw]
   exact Set.singleton_add
@@ -214,9 +183,8 @@ private theorem exists_regular_parikh_eq_of_isSemilinearSet {s : Set (α → ℕ
       ((Set.subset_sUnion_of_mem (Set.mem_insert _ _)).trans hrange)
     obtain ⟨K, hK, heqK⟩ := ih (fun t ht => hlinear t (Set.mem_insert_of_mem _ ht))
       ((Set.sUnion_mono (Set.subset_insert _ _)).trans hrange)
-    refine ⟨L + K, hL.add hK, ?_⟩
-    exact (Set.image_union parikh (L : Set _) (K : Set _)).trans (by
-      rw [heqL, heqK, Set.sUnion_insert])
+    exact ⟨L + K, hL.add hK, (Set.image_union parikh (L : Set _) (K : Set _)).trans
+      (by rw [heqL, heqK, Set.sUnion_insert])⟩
 
 /-- Over a finite alphabet, every semilinear set of vectors is the Parikh image of a regular
 language. -/
@@ -237,11 +205,6 @@ variable {α : Type*}
 section ParseTreePumping
 
 variable {g : ContextFreeGrammar α}
-
-private theorem sigma_cast_eq {ι : Type*} {P : ι → Type*} {a b : ι} (h : a = b) (x : P a) :
-    (⟨b, h ▸ x⟩ : Σ i, P i) = ⟨a, x⟩ := by
-  subst h
-  rfl
 
 private theorem forest_cast_eq {R : Type*}
     (F : {ss : List (Symbol α g.NT)} → {w : List α} → ParseForest g ss w → R)
@@ -297,15 +260,6 @@ private theorem forestNonterminals_append [DecidableEq g.NT] :
     rw [ParseForest.append, forest_cast_eq forestNonterminals]
     simp [forestNonterminals, forestNonterminals_append ts fv, Finset.union_assoc]
 
-private theorem forestHeight_append :
-    ∀ {u v : List (Symbol α g.NT)} {wu wv : List α}
-      (fu : ParseForest g u wu) (fv : ParseForest g v wv),
-      forestHeight (fu.append fv) = max (forestHeight fu) (forestHeight fv)
-  | _, _, _, _, .nil, _ => by simp [ParseForest.append, forestHeight]
-  | _, _, _, _, .cons t ts, fv => by
-    rw [ParseForest.append, forest_cast_eq forestHeight]
-    simp [forestHeight, forestHeight_append ts fv, Nat.max_assoc]
-
 private theorem forestSize_append :
     ∀ {u v : List (Symbol α g.NT)} {wu wv : List α}
       (fu : ParseForest g u wu) (fv : ParseForest g v wv),
@@ -316,10 +270,9 @@ private theorem forestSize_append :
     simp only [forestSize, forestSize_append ts fv]
     omega
 
-private theorem root_mem_treeNonterminals [DecidableEq g.NT] {A : g.NT} {w : List α}
-    (t : ParseTree g (.nonterminal A) w) : A ∈ treeNonterminals t := by
-  cases t with
-  | node _ cs => exact Finset.mem_insert_self A (forestNonterminals cs)
+private theorem root_mem_treeNonterminals [DecidableEq g.NT] {A : g.NT} {w : List α} :
+    (t : ParseTree g (.nonterminal A) w) → A ∈ treeNonterminals t
+  | .node _ cs => Finset.mem_insert_self A (forestNonterminals cs)
 
 mutual
 
@@ -361,11 +314,6 @@ private def Pump.plug {A B : g.NT} :
   | .node _ _ _ _ hr before mid after, _, t =>
     .node hr (before.append (.cons (mid.plug t) after))
 
-private def Pump.comp {A B C : g.NT} : Pump g B A → Pump g C B → Pump g C A
-  | .hole, q => q
-  | .node A pre D post hr before mid after, q =>
-    .node A pre D post hr before (mid.comp q) after
-
 private def Pump.parikh [DecidableEq α] {A B : g.NT} : Pump g B A → (α → ℕ)
   | .hole => 0
   | .node _ _ _ _ _ (wPre := wPre) (wPost := wPost) _ mid _ =>
@@ -381,31 +329,6 @@ private def Pump.height {A B : g.NT} : Pump g B A → ℕ
   | .node _ _ _ _ _ before mid after =>
     max (forestHeight before) (max mid.height (forestHeight after)) + 1
 
-private def Pump.size {A B : g.NT} : Pump g B A → ℕ
-  | .hole => 0
-  | .node _ _ _ _ _ before mid after => forestSize before + mid.size + forestSize after + 1
-
-private theorem Pump.plug_comp {A B C : g.NT}
-    (p : Pump g B A) (q : Pump g C B) {w : List α} (t : ParseTree g (.nonterminal C) w) :
-    (⟨(p.comp q).plugYield w, (p.comp q).plug t⟩ :
-      Σ u, ParseTree g (.nonterminal A) u) =
-    ⟨p.plugYield (q.plugYield w), p.plug (q.plug t)⟩ := by
-  induction p with
-  | hole => rfl
-  | node _ _ _ _ hr before mid after ih =>
-    exact congrArg
-      (fun x : Σ u, ParseTree g _ u =>
-        (⟨_ ++ (x.fst ++ _), .node hr (before.append (.cons x.snd after))⟩ :
-          Σ v, ParseTree g (.nonterminal _) v)) ih
-
-private theorem Pump.size_comp {A B C : g.NT} (p : Pump g B A) (q : Pump g C B) :
-    (p.comp q).size = p.size + q.size := by
-  induction p with
-  | hole => simp [comp, size]
-  | node _ _ _ _ _ _ _ _ ih =>
-    simp only [comp, size, ih]
-    omega
-
 private theorem Pump.parikh_plugYield [DecidableEq α] {A B : g.NT}
     (p : Pump g B A) (w : List α) :
     Cslib.Language.parikh (p.plugYield w) = p.parikh + Cslib.Language.parikh w := by
@@ -420,46 +343,17 @@ private theorem Pump.nonterminals_plug [DecidableEq g.NT] {A B : g.NT}
     treeNonterminals (p.plug t) = p.nonterminals ∪ treeNonterminals t := by
   induction p with
   | hole =>
-    simp only [plug, plugYield, nonterminals, Finset.singleton_union]
-    exact (Finset.insert_eq_of_mem (root_mem_treeNonterminals t)).symm
+    simpa [plug, plugYield, nonterminals] using
+      (Finset.insert_eq_of_mem (root_mem_treeNonterminals t)).symm
   | node _ _ _ _ _ _ _ _ ih =>
-    ext x
     simp only [plug, plugYield, treeNonterminals, forestNonterminals_append, forestNonterminals,
-      ih, nonterminals, Finset.mem_insert, Finset.mem_union]
-    tauto
+      ih, nonterminals, Finset.insert_union]
+    ac_rfl
 
-private theorem Pump.size_plug {A B : g.NT}
-    (p : Pump g B A) {w : List α} (t : ParseTree g (.nonterminal B) w) :
-    treeSize (p.plug t) = p.size + treeSize t := by
-  induction p with
-  | hole => simp [plug, plugYield, size]
-  | node _ _ _ _ _ _ _ _ ih =>
-    simp only [plug, plugYield, treeSize, forestSize_append, forestSize, ih, size]
-    omega
-
-private theorem Pump.height_le_plug {A B : g.NT}
-    (p : Pump g B A) {w : List α} (t : ParseTree g (.nonterminal B) w) :
-    p.height ≤ treeHeight (p.plug t) := by
-  induction p with
-  | hole => exact Nat.zero_le _
-  | node _ _ _ _ _ _ _ _ ih =>
-    simp only [plug, plugYield, treeHeight, forestHeight_append, forestHeight, height]
-    omega
-
-private theorem Pump.le_height_plug {A B : g.NT}
-    (p : Pump g B A) {w : List α} (t : ParseTree g (.nonterminal B) w) :
-    treeHeight t ≤ treeHeight (p.plug t) := by
-  induction p with
-  | hole => exact le_rfl
-  | node _ _ _ _ _ _ _ _ ih =>
-    simp only [plug, plugYield, treeHeight, forestHeight_append, forestHeight]
-    omega
-
-private theorem Pump.root_mem_nonterminals [DecidableEq g.NT] {A B : g.NT} (p : Pump g B A) :
-    A ∈ p.nonterminals := by
-  cases p with
-  | hole => exact Finset.mem_singleton_self A
-  | node A _ _ _ _ _ _ _ => exact Finset.mem_insert_self A _
+private theorem Pump.root_mem_nonterminals [DecidableEq g.NT] {A B : g.NT} :
+    (p : Pump g B A) → A ∈ p.nonterminals
+  | .hole => Finset.mem_singleton_self B
+  | .node A _ _ _ _ _ _ _ => Finset.mem_insert_self A _
 
 mutual
 
@@ -472,14 +366,12 @@ private theorem insert_pump_tree [DecidableEq α] [DecidableEq g.NT] {B : g.NT}
         treeNonterminals t' = treeNonterminals t ∪ p.nonterminals
   | _, _, .leaf _, h => by simp [treeNonterminals] at h
   | _, _, .node hr cs, h => by
-    simp only [treeNonterminals, Finset.mem_insert] at h
-    rcases h with rfl | hcs
-    · refine ⟨p.plugYield _, p.plug (.node hr cs), ?_, ?_⟩
-      · rw [p.parikh_plugYield, add_comm]
-      · rw [p.nonterminals_plug, Finset.union_comm]
+    rcases Finset.mem_insert.mp h with rfl | hcs
+    · exact ⟨p.plugYield _, p.plug (.node hr cs),
+        by rw [p.parikh_plugYield, add_comm],
+        by rw [p.nonterminals_plug, Finset.union_comm]⟩
     · obtain ⟨w', cs', hy, hnt⟩ := insert_pump_forest p cs hcs
-      refine ⟨w', .node hr cs', hy, ?_⟩
-      simp [treeNonterminals, hnt, Finset.insert_union]
+      exact ⟨w', .node hr cs', hy, by simp [treeNonterminals, hnt, Finset.insert_union]⟩
 
 private theorem insert_pump_forest [DecidableEq α] [DecidableEq g.NT] {B : g.NT}
     (p : Pump g B B) :
@@ -490,273 +382,144 @@ private theorem insert_pump_forest [DecidableEq α] [DecidableEq g.NT] {B : g.NT
         forestNonterminals fs' = forestNonterminals fs ∪ p.nonterminals
   | _, _, .nil, h => by simp [forestNonterminals] at h
   | _, _, .cons t ts, h => by
-    simp only [forestNonterminals, Finset.mem_union] at h
-    rcases h with ht | hts
+    rcases Finset.mem_union.mp h with ht | hts
     · obtain ⟨_, t', hy, hnt⟩ := insert_pump_tree p t ht
-      refine ⟨_, .cons t' ts, ?_, ?_⟩
-      · simp only [parikh_append, hy]
-        abel
-      · ext x
-        simp only [forestNonterminals, hnt, Finset.mem_union]
-        tauto
+      exact ⟨_, .cons t' ts, by simp only [parikh_append, hy]; abel,
+        by simp only [forestNonterminals, hnt]; ac_rfl⟩
     · obtain ⟨_, ts', hy, hnt⟩ := insert_pump_forest p ts hts
-      refine ⟨_, .cons t ts', ?_, ?_⟩
-      · simp only [parikh_append, hy]
-        abel
-      · simp [forestNonterminals, hnt, Finset.union_assoc]
+      exact ⟨_, .cons t ts', by simp only [parikh_append, hy]; abel,
+        by simp [forestNonterminals, hnt, Finset.union_assoc]⟩
 
 end
 
-private theorem exists_split_of_height_eq :
-    ∀ {ss : List (Symbol α g.NT)} {w : List α} (fs : ParseForest g ss w) {h : ℕ},
-      forestHeight fs = h + 1 →
+private theorem exists_split_of_height_pos [DecidableEq α] [DecidableEq g.NT] :
+    ∀ {ss : List (Symbol α g.NT)} {w : List α} (fs : ParseForest g ss w),
+      0 < forestHeight fs →
       ∃ (pre : List (Symbol α g.NT)) (B : g.NT) (post : List (Symbol α g.NT))
-        (hss : ss = pre ++ .nonterminal B :: post)
+        (_ : ss = pre ++ .nonterminal B :: post)
         (wPre wU wPost : List α)
         (before : ParseForest g pre wPre) (u : ParseTree g (.nonterminal B) wU)
         (after : ParseForest g post wPost),
-        treeHeight u = h + 1 ∧
-        (⟨w, hss ▸ fs⟩ : Σ v, ParseForest g (pre ++ .nonterminal B :: post) v) =
-          ⟨wPre ++ (wU ++ wPost), before.append (.cons u after)⟩
-  | _, _, .nil, _, hh => by simp [forestHeight] at hh
-  | _, _, .cons (s := s) (α := ss) (u := wu) (v := wv) hd tl, h, hh => by
-    simp only [forestHeight] at hh
+        treeHeight u = forestHeight fs ∧
+        forestHeight before ≤ forestHeight fs ∧
+        forestHeight after ≤ forestHeight fs ∧
+        parikh w = parikh wPre + parikh wU + parikh wPost ∧
+        forestNonterminals fs =
+          forestNonterminals before ∪ treeNonterminals u ∪ forestNonterminals after ∧
+        forestSize fs = forestSize before + treeSize u + forestSize after
+  | _, _, .nil, h => by simp [forestHeight] at h
+  | _, _, .cons hd tl, h => by
+    simp only [forestHeight] at h ⊢
     rcases max_choice (treeHeight hd) (forestHeight tl) with hmax | hmax
-    · have hhd : treeHeight hd = h + 1 := by omega
-      cases hd with
-      | leaf a => simp [treeHeight] at hhd
-      | @node A _ hr _ cs =>
-        exact ⟨[], A, ss, rfl, [], wu, wv, .nil, .node hr cs, tl, hhd, rfl⟩
-    · have htl : forestHeight tl = h + 1 := by omega
-      obtain ⟨pre, B, post, hss, wPre, wU, wPost, before, u, after, hu, heq⟩ :=
-        exists_split_of_height_eq tl htl
-      subst hss
-      refine ⟨s :: pre, B, post, rfl, wu ++ wPre, wU, wPost, .cons hd before, u, after, hu, ?_⟩
-      rw [ParseForest.append, sigma_cast_eq]
-      exact congrArg
-        (fun x : Σ v, ParseForest g _ v =>
-          (⟨wu ++ x.fst, .cons hd x.snd⟩ : Σ v, ParseForest g _ v)) heq
-
-private theorem exists_step_of_height_eq {A : g.NT} {w : List α}
-    (t : ParseTree g (.nonterminal A) w) {h : ℕ} (hh : treeHeight t = h + 2) :
-    ∃ (B : g.NT) (step : Pump g B A) (wU : List α) (u : ParseTree g (.nonterminal B) wU),
-      (⟨step.plugYield wU, step.plug u⟩ : Σ v, ParseTree g (.nonterminal A) v) = ⟨w, t⟩ ∧
-      1 ≤ step.size ∧ treeHeight u = h + 1 := by
-  cases t with
-  | node hr cs =>
-    simp only [treeHeight] at hh
-    obtain ⟨pre, B, post, hss, wPre, wU, wPost, before, u, after, hu, hcs⟩ :=
-      exists_split_of_height_eq cs (h := h) (by omega)
-    subst hss
-    refine ⟨B, .node A pre B post hr before .hole after, wU, u, ?_, ?_, hu⟩
-    · exact (congrArg
-        (fun x : Σ v, ParseForest g _ v =>
-          (⟨x.fst, .node hr x.snd⟩ : Σ v, ParseTree g (.nonterminal A) v)) hcs).symm
-    · simp only [Pump.size]
-      omega
-
-/-- A nested chain of `m + 1` nonterminal subtrees along a longest path of a tree of height
-`m + 1`. -/
-private structure PathChain (g : ContextFreeGrammar α) (A : g.NT) {w : List α}
-    (t : ParseTree g (.nonterminal A) w) (m : ℕ) where
-  nt : Fin (m + 1) → g.NT
-  yield : Fin (m + 1) → List α
-  ctx : (i : Fin (m + 1)) → Pump g (nt i) A
-  sub : (i : Fin (m + 1)) → ParseTree g (.nonterminal (nt i)) (yield i)
-  plug_eq : ∀ i,
-    (⟨(ctx i).plugYield (yield i), (ctx i).plug (sub i)⟩ :
-      Σ v, ParseTree g (.nonterminal A) v) = ⟨w, t⟩
-  step_between : ∀ {i j : Fin (m + 1)}, i < j →
-    ∃ mid : Pump g (nt j) (nt i),
-      1 ≤ mid.size ∧
-      (⟨mid.plugYield (yield j), mid.plug (sub j)⟩ :
-        Σ v, ParseTree g (.nonterminal (nt i)) v) = ⟨yield i, sub i⟩
-
-private theorem exists_pathChain :
-    ∀ (m : ℕ) {A : g.NT} {w : List α} (t : ParseTree g (.nonterminal A) w),
-      treeHeight t = m + 1 → Nonempty (PathChain g A t m)
-  | 0, A, w, t, _ =>
-    ⟨{
-      nt := fun _ => A
-      yield := fun _ => w
-      ctx := fun _ => .hole
-      sub := fun _ => t
-      plug_eq := fun _ => rfl
-      step_between := fun {i j} hij => by omega
-    }⟩
-  | m + 1, A, w, t, hh => by
-    obtain ⟨B, step, wU, u, hplug, hsize, hu⟩ := exists_step_of_height_eq t hh
-    obtain ⟨ch⟩ := exists_pathChain m u hu
-    refine ⟨{
-      nt := Fin.cases A ch.nt
-      yield := Fin.cases w ch.yield
-      ctx := Fin.cases .hole (fun k => step.comp (ch.ctx k))
-      sub := Fin.cases t ch.sub
-      plug_eq := fun i => by
-        cases i using Fin.cases with
-        | zero => rfl
-        | succ k =>
-          exact (Pump.plug_comp step (ch.ctx k) (ch.sub k)).trans
-            ((congrArg
-              (fun x : Σ v, ParseTree g _ v =>
-                (⟨step.plugYield x.fst, step.plug x.snd⟩ : Σ v, ParseTree g (.nonterminal A) v))
-              (ch.plug_eq k)).trans hplug)
-      step_between := fun {i j} hij => by
-        cases i using Fin.cases with
-        | zero =>
-          cases j using Fin.cases with
-          | zero => exact absurd hij (lt_irrefl _)
-          | succ b =>
-            refine ⟨step.comp (ch.ctx b), ?_, ?_⟩
-            · change 1 ≤ (step.comp (ch.ctx b)).size
-              rw [Pump.size_comp]
-              omega
-            · exact (Pump.plug_comp step (ch.ctx b) (ch.sub b)).trans
-                ((congrArg
-                  (fun x : Σ v, ParseTree g _ v =>
-                    (⟨step.plugYield x.fst, step.plug x.snd⟩ :
-                      Σ v, ParseTree g (.nonterminal A) v))
-                  (ch.plug_eq b)).trans hplug)
-        | succ a =>
-          cases j using Fin.cases with
-          | zero => exact absurd hij (Fin.not_lt_zero _)
-          | succ b => exact ch.step_between (Fin.succ_lt_succ_iff.mp hij)
-    }⟩
-
-/-- Along a tree of exact height `K * K + 1` with at most `K` nonterminals, extract a pump of
-height at most `K * K + 1` whose excision strictly shrinks the tree while preserving its exact
-nonterminal set. -/
-private theorem extract_pump_of_height_eq [DecidableEq α] [DecidableEq g.NT] {K : ℕ} {A : g.NT}
-    {w : List α} (t : ParseTree g (.nonterminal A) w) (hK : (treeNonterminals t).card ≤ K)
-    (hh : treeHeight t = K * K + 1) :
-    ∃ (B : g.NT) (p : Pump g B B) (w' : List α) (t' : ParseTree g (.nonterminal A) w'),
-      parikh w = parikh w' + p.parikh ∧
-      treeNonterminals t' = treeNonterminals t ∧
-      p.nonterminals ⊆ treeNonterminals t ∧
-      p.height ≤ K * K + 1 ∧
-      treeSize t' < treeSize t := by
-  obtain ⟨ch⟩ := exists_pathChain (K * K) t hh
-  have hsub_subset (i : Fin (K * K + 1)) : treeNonterminals (ch.sub i) ⊆ treeNonterminals t := by
-    rw [← congrArg (fun x => treeNonterminals x.snd) (ch.plug_eq i), Pump.nonterminals_plug]
-    exact Finset.subset_union_right
-  have hsub_pos (i : Fin (K * K + 1)) : 0 < (treeNonterminals (ch.sub i)).card :=
-    Finset.card_pos.mpr ⟨ch.nt i, root_mem_treeNonterminals (ch.sub i)⟩
-  have hsub_le (i : Fin (K * K + 1)) : (treeNonterminals (ch.sub i)).card ≤ K :=
-    (Finset.card_le_card (hsub_subset i)).trans hK
-  have hsub_lt (i : Fin (K * K + 1)) : (treeNonterminals (ch.sub i)).card - 1 < K :=
-    Nat.sub_lt_right_of_lt_add (hsub_pos i) (Nat.lt_add_one_of_le (hsub_le i))
-  let f : Fin (K * K + 1) → Fin K × treeNonterminals t := fun i =>
-    (⟨(treeNonterminals (ch.sub i)).card - 1, hsub_lt i⟩,
-     ⟨ch.nt i, hsub_subset i (root_mem_treeNonterminals (ch.sub i))⟩)
-  have hcard : Fintype.card (Fin K × treeNonterminals t) < Fintype.card (Fin (K * K + 1)) := by
-    simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_coe]
-    have := Nat.mul_le_mul_left K hK
-    omega
-  obtain ⟨i, j, hne, hfij⟩ := Fintype.exists_ne_map_eq_of_card_lt f hcard
-  wlog hij : i < j generalizing i j
-  · exact this j i hne.symm hfij.symm (lt_of_le_of_ne (not_lt.mp hij) hne.symm)
-  have hnt_eq : ch.nt j = ch.nt i := (congrArg (fun x => x.snd.val) hfij).symm
-  have hcard_eq : (treeNonterminals (ch.sub i)).card = (treeNonterminals (ch.sub j)).card := by
-    have h1 := congrArg (fun x => x.fst.val) hfij
-    have := hsub_pos i
-    have := hsub_pos j
-    dsimp only [f] at h1
-    omega
-  obtain ⟨mid, hmid_sz, hmid_plug⟩ := ch.step_between hij
-  have hsub_nt_eq : treeNonterminals (ch.sub j) = treeNonterminals (ch.sub i) := by
-    refine Finset.eq_of_subset_of_card_le ?_ (le_of_eq hcard_eq)
-    rw [← congrArg (fun x => treeNonterminals x.snd) hmid_plug, Pump.nonterminals_plug]
-    exact Finset.subset_union_right
-  generalize ch.nt j = B', ch.yield j = wJ, ch.sub j = subJ
-    at hnt_eq mid hmid_sz hmid_plug hsub_nt_eq
-  subst hnt_eq
-  refine ⟨ch.nt i, mid, (ch.ctx i).plugYield wJ, (ch.ctx i).plug subJ, ?_, ?_, ?_, ?_, ?_⟩
-  · have hp1 := congrArg (fun x => parikh x.fst) (ch.plug_eq i)
-    have hp2 := congrArg (fun x => parikh x.fst) hmid_plug
-    rw [← hp1, Pump.parikh_plugYield, ← hp2, Pump.parikh_plugYield, Pump.parikh_plugYield]
-    abel
-  · rw [← congrArg (fun x => treeNonterminals x.snd) (ch.plug_eq i),
-      Pump.nonterminals_plug, Pump.nonterminals_plug, hsub_nt_eq]
-  · refine fun x hx => hsub_subset i ?_
-    rw [← congrArg (fun x => treeNonterminals x.snd) hmid_plug, Pump.nonterminals_plug]
-    exact Finset.mem_union_left _ hx
-  · calc mid.height ≤ treeHeight (ch.sub i) := by
-          rw [← congrArg (fun x => treeHeight x.snd) hmid_plug]
-          exact mid.height_le_plug subJ
-      _ ≤ treeHeight t := by
-          rw [← congrArg (fun x => treeHeight x.snd) (ch.plug_eq i)]
-          exact (ch.ctx i).le_height_plug (ch.sub i)
-      _ = K * K + 1 := hh
-  · have hs1 := congrArg (fun x => treeSize x.snd) (ch.plug_eq i)
-    have hs2 := congrArg (fun x => treeSize x.snd) hmid_plug
-    rw [Pump.size_plug, ← hs1, Pump.size_plug, ← hs2, Pump.size_plug]
-    omega
-
-mutual
-
-/-- Bottom-up pump extraction for any tree of height strictly exceeding `K * K`. -/
-private theorem extract_pump_tree_of_height_gt [DecidableEq α] [DecidableEq g.NT] {K : ℕ} :
-    {s : Symbol α g.NT} → {w : List α} → (t : ParseTree g s w) →
-      (treeNonterminals t).card ≤ K → K * K < treeHeight t →
-      ∃ (B : g.NT) (p : Pump g B B) (w' : List α) (t' : ParseTree g s w'),
-        parikh w = parikh w' + p.parikh ∧
-        treeNonterminals t' = treeNonterminals t ∧
-        p.nonterminals ⊆ treeNonterminals t ∧
-        p.height ≤ K * K + 1 ∧
-        treeSize t' < treeSize t
-  | _, _, .leaf _, _, h => by simp [treeHeight] at h
-  | _, _, .node (A := A) hr cs, hK, h => by
-    by_cases hcs : K * K < forestHeight cs
-    · have hcsK : (forestNonterminals cs).card ≤ K :=
-        (Finset.card_le_card (Finset.subset_insert A (forestNonterminals cs))).trans hK
-      obtain ⟨B, p, w', cs', hy, hnt, hsub, hph, hsz⟩ :=
-        extract_pump_forest_of_height_gt cs hcsK hcs
-      refine ⟨B, p, w', .node hr cs', hy, ?_, ?_, hph, ?_⟩
-      · simp [treeNonterminals, hnt]
-      · exact hsub.trans (Finset.subset_insert A (forestNonterminals cs))
-      · simp only [treeSize]
+    · cases hd with
+      | leaf _ =>
+        simp only [treeHeight] at h hmax
         omega
-    · have heq : treeHeight (ParseTree.node hr cs) = K * K + 1 := by
-        simp only [treeHeight] at h ⊢
-        omega
-      exact extract_pump_of_height_eq (.node hr cs) hK heq
+      | node hr cs =>
+        refine ⟨[], _, _, rfl, [], _, _, .nil, .node hr cs, tl,
+          by omega, by simp [forestHeight], by omega, by simp,
+          by simp [forestNonterminals], by simp [forestSize]⟩
+    · obtain ⟨pre, B, post, rfl, wPre, wU, wPost, before, u, after,
+          hu, hbef, haft, hpar, hnt, hsz⟩ :=
+        exists_split_of_height_pos tl (by omega)
+      refine ⟨_ :: pre, B, post, rfl, _ ++ wPre, wU, wPost, .cons hd before, u, after,
+        by omega, by simp only [forestHeight]; omega, by omega,
+        by simp only [parikh_append, hpar]; abel,
+        by simp [forestNonterminals, hnt, Finset.union_assoc],
+        by simp only [forestSize, hsz]; omega⟩
 
-private theorem extract_pump_forest_of_height_gt [DecidableEq α] [DecidableEq g.NT] {K : ℕ} :
-    {ss : List (Symbol α g.NT)} → {w : List α} → (fs : ParseForest g ss w) →
-      (forestNonterminals fs).card ≤ K → K * K < forestHeight fs →
-      ∃ (B : g.NT) (p : Pump g B B) (w' : List α) (fs' : ParseForest g ss w'),
-        parikh w = parikh w' + p.parikh ∧
-        forestNonterminals fs' = forestNonterminals fs ∧
-        p.nonterminals ⊆ forestNonterminals fs ∧
-        p.height ≤ K * K + 1 ∧
-        forestSize fs' < forestSize fs
-  | _, _, .nil, _, h => by simp [forestHeight] at h
-  | _, _, .cons t ts, hK, h => by
-    by_cases ht : K * K < treeHeight t
-    · have htK : (treeNonterminals t).card ≤ K :=
-        (Finset.card_le_card Finset.subset_union_left).trans hK
-      obtain ⟨B, p, _, t', hy, hnt, hsub, hph, hsz⟩ := extract_pump_tree_of_height_gt t htK ht
-      refine ⟨B, p, _, .cons t' ts, ?_, ?_, hsub.trans Finset.subset_union_left, hph, ?_⟩
-      · simp only [parikh_append, hy]
-        abel
-      · simp [forestNonterminals, hnt]
-      · simp only [forestSize]
-        omega
-    · have hts : K * K < forestHeight ts := by
-        simp only [forestHeight] at h
-        omega
-      have htsK : (forestNonterminals ts).card ≤ K :=
-        (Finset.card_le_card Finset.subset_union_right).trans hK
-      obtain ⟨B, p, _, ts', hy, hnt, hsub, hph, hsz⟩ :=
-        extract_pump_forest_of_height_gt ts htsK hts
-      refine ⟨B, p, _, .cons t ts', ?_, ?_, hsub.trans Finset.subset_union_right, hph, ?_⟩
-      · simp only [parikh_append, hy]
-        abel
-      · simp [forestNonterminals, hnt]
-      · simp only [forestSize]
-        omega
+private def HasPump [DecidableEq α] [DecidableEq g.NT] (K : ℕ) {A : g.NT} {w : List α}
+    (t : ParseTree g (.nonterminal A) w) : Prop :=
+  ∃ (B : g.NT) (p : Pump g B B) (w' : List α) (t' : ParseTree g (.nonterminal A) w'),
+    parikh w = parikh w' + p.parikh ∧
+    treeNonterminals t' = treeNonterminals t ∧
+    p.nonterminals ⊆ treeNonterminals t ∧
+    p.height ≤ K * K + 1 ∧
+    treeSize t' < treeSize t
 
-end
+private def HasDescendant [DecidableEq α] [DecidableEq g.NT] {A : g.NT} {w : List α}
+    (t : ParseTree g (.nonterminal A) w) (c : ℕ) (B : g.NT) : Prop :=
+  ∃ (q : Pump g B A) (w' : List α) (u : ParseTree g (.nonterminal B) w'),
+    parikh w = q.parikh + parikh w' ∧
+    treeNonterminals t = q.nonterminals ∪ treeNonterminals u ∧
+    (treeNonterminals u).card = c ∧
+    q.height ≤ treeHeight t ∧
+    treeSize u ≤ treeSize t
+
+private theorem card_le_sq_of_hasDescendant [DecidableEq α] [DecidableEq g.NT] {K : ℕ}
+    {A : g.NT} {w : List α} {t : ParseTree g (.nonterminal A) w}
+    (hK : (treeNonterminals t).card ≤ K) {S : Finset (ℕ × g.NT)}
+    (hS : ∀ p ∈ S, HasDescendant t p.1 p.2) : S.card ≤ K * K := by
+  calc S.card ≤ (Finset.Icc 1 K ×ˢ treeNonterminals t).card :=
+        Finset.card_le_card fun ⟨_, B⟩ hp => by
+          obtain ⟨_, _, u', _, hqnt, hc, _, _⟩ := hS _ hp
+          have hsub := hqnt ▸ Finset.subset_union_right
+          exact Finset.mem_product.mpr ⟨Finset.mem_Icc.mpr
+            ⟨hc ▸ Finset.card_pos.mpr ⟨B, root_mem_treeNonterminals u'⟩,
+              hc ▸ (Finset.card_le_card hsub).trans hK⟩,
+            hsub (root_mem_treeNonterminals u')⟩
+    _ ≤ K * K := by simpa [Finset.card_product] using Nat.mul_le_mul_left K hK
+
+/-- Every parse tree with at most `K` nonterminals either admits a bounded-height self-pump whose
+excision strictly shrinks the tree while preserving its exact nonterminal set, or has height
+bounded by a set of distinct `(subtree-nonterminal-count, root)` pairs along a longest path. -/
+private theorem extract_pump_or_descendants [DecidableEq α] [DecidableEq g.NT] {K : ℕ}
+    {A : g.NT} {w : List α} (t : ParseTree g (.nonterminal A) w)
+    (hK : (treeNonterminals t).card ≤ K) :
+    HasPump K t ∨
+      ∃ S : Finset (ℕ × g.NT), treeHeight t ≤ S.card ∧
+        ∀ p ∈ S, HasDescendant t p.1 p.2 := by
+  induction hh : treeHeight t using Nat.strong_induction_on generalizing A w t with
+  | _ h ih =>
+    rw [← hh]
+    cases t with
+    | node hr cs =>
+      have hA : A ∈ treeNonterminals (ParseTree.node hr cs) := Finset.mem_insert_self A _
+      have hself : HasDescendant (ParseTree.node hr cs)
+          (treeNonterminals (ParseTree.node hr cs)).card A :=
+        ⟨.hole, w, .node hr cs, by simp [Pump.parikh],
+          by simp [Pump.nonterminals, Finset.insert_eq_of_mem hA], rfl, Nat.zero_le _, le_rfl⟩
+      by_cases h0 : forestHeight cs = 0
+      · exact Or.inr ⟨{((treeNonterminals (ParseTree.node hr cs)).card, A)},
+          by simp [treeHeight, h0], fun _ hp => Finset.mem_singleton.mp hp ▸ hself⟩
+      · obtain ⟨pre, C, post, hss, wPre, wU, wPost, before, u, after,
+            hu, hbef, haft, hpar, hnt, hsz⟩ :=
+          exists_split_of_height_pos cs (Nat.pos_of_ne_zero h0)
+        subst hss
+        have hu_sub : treeNonterminals u ⊆ treeNonterminals (ParseTree.node hr cs) :=
+          fun _ hx => Finset.mem_insert_of_mem (by simp [hnt, hx])
+        have huK : (treeNonterminals u).card ≤ K := (Finset.card_le_card hu_sub).trans hK
+        rcases ih (treeHeight u) (by simp only [treeHeight] at hh; omega) u huK rfl with
+          ⟨B, p, wU', u', hy, hnt', hsub, hph, hsz'⟩ | ⟨S, hScard, hS⟩
+        · exact Or.inl ⟨B, p, _, .node hr (before.append (.cons u' after)),
+            by simp only [parikh_append, hpar, hy]; abel,
+            by simp [treeNonterminals, forestNonterminals_append, forestNonterminals, hnt, hnt',
+              Finset.union_assoc],
+            hsub.trans hu_sub, hph,
+            by simp only [treeSize, forestSize_append, forestSize, hsz]; omega⟩
+        · by_cases hmem : ((treeNonterminals (ParseTree.node hr cs)).card, A) ∈ S
+          · have huH : treeHeight u ≤ K * K := hScard.trans (card_le_sq_of_hasDescendant huK hS)
+            obtain ⟨q, w', u', hy, hqnt, hucard, hqh, husz⟩ := hS _ hmem
+            refine Or.inl ⟨A, .node A pre C post hr before q after, w', u',
+              by simp only [Pump.parikh, hpar, hy]; abel,
+              Finset.eq_of_subset_of_card_le ((hqnt ▸ Finset.subset_union_right).trans hu_sub)
+                hucard.ge,
+              ?_, by simp only [Pump.height]; omega, by simp only [treeSize, hsz]; omega⟩
+            simp only [Pump.nonterminals, treeNonterminals, hnt]
+            exact Finset.insert_subset_insert A (Finset.union_subset_union_left
+              (Finset.union_subset_union_right (hqnt ▸ Finset.subset_union_left)))
+          · refine Or.inr ⟨insert ((treeNonterminals (ParseTree.node hr cs)).card, A) S,
+              by simp only [Finset.card_insert_of_notMem hmem, treeHeight]; omega,
+              fun ⟨c, B⟩ hp => ?_⟩
+            rcases Finset.mem_insert.mp hp with heq | hp
+            · exact heq ▸ hself
+            · obtain ⟨q, w', u', hy, hqnt, hucard, hqh, husz⟩ := hS _ hp
+              exact ⟨.node A pre C post hr before q after, w', u',
+                by simp only [Pump.parikh, hpar, hy]; abel,
+                by simp only [treeNonterminals, hnt, hqnt, Pump.nonterminals,
+                  Finset.insert_union]; ac_rfl,
+                hucard, by simp only [Pump.height, treeHeight]; omega,
+                by simp only [treeSize, hsz]; omega⟩
 
 /-! ### Finiteness of Parikh vectors of bounded-height trees and pumps -/
 
@@ -771,107 +534,64 @@ private def forestParikhs [DecidableEq α] (g : ContextFreeGrammar α)
 private theorem finite_forestParikhs_of_tree [DecidableEq α] {H : ℕ}
     (ht : ∀ s : Symbol α g.NT, (treeParikhs g s H).Finite) :
     ∀ ss : List (Symbol α g.NT), (forestParikhs g ss H).Finite
-  | [] => by
-    refine (finite_singleton (0 : α → ℕ)).subset ?_
-    rintro v ⟨_, fs, -, rfl⟩
-    cases fs
-    simp
-  | s :: ss => by
-    have hfin := (ht s).add (finite_forestParikhs_of_tree ht ss)
-    refine hfin.subset ?_
-    rintro v ⟨_, fs, hh, rfl⟩
-    cases fs with
-    | cons t ts =>
-      simp only [forestHeight, max_le_iff] at hh
-      rw [parikh_append]
-      exact Set.add_mem_add ⟨_, t, hh.1, rfl⟩ ⟨_, ts, hh.2, rfl⟩
+  | [] => (finite_singleton 0).subset fun _ ⟨_, fs, _, hv⟩ => by
+      cases fs
+      exact hv.symm.trans parikh_nil
+  | s :: ss => ((ht s).add (finite_forestParikhs_of_tree ht ss)).subset fun _ ⟨_, fs, hh, hv⟩ => by
+      cases fs with
+      | cons t ts =>
+        simp only [forestHeight, max_le_iff] at hh
+        rw [← hv, parikh_append]
+        exact Set.add_mem_add ⟨_, t, hh.1, rfl⟩ ⟨_, ts, hh.2, rfl⟩
 
-private theorem finite_treeParikhs [DecidableEq α] (H : ℕ) :
-    ∀ s : Symbol α g.NT, (treeParikhs g s H).Finite := by
-  induction H with
-  | zero =>
-    intro s
-    cases s with
-    | terminal a =>
-      refine (finite_singleton (parikh [a])).subset ?_
-      rintro v ⟨_, t, -, rfl⟩
+private theorem finite_treeParikhs [DecidableEq α] :
+    ∀ (H : ℕ) (s : Symbol α g.NT), (treeParikhs g s H).Finite
+  | _, .terminal a => (finite_singleton (parikh [a])).subset fun _ ⟨_, t, _, hv⟩ => by
       cases t
-      exact rfl
-    | nonterminal A =>
-      refine finite_empty.subset ?_
-      rintro v ⟨_, t, hh, -⟩
+      exact hv.symm
+  | 0, .nonterminal _ => finite_empty.subset fun _ ⟨_, t, hh, _⟩ => by
       cases t
-      simp [treeHeight] at hh
-  | succ H ih =>
-    intro s
-    cases s with
-    | terminal a =>
-      refine (finite_singleton (parikh [a])).subset ?_
-      rintro v ⟨_, t, -, rfl⟩
-      cases t
-      exact rfl
-    | nonterminal A =>
-      have hfin : (⋃ r ∈ g.rules, forestParikhs g r.output H).Finite :=
-        g.rules.finite_toSet.biUnion fun r _ => finite_forestParikhs_of_tree ih r.output
-      refine hfin.subset ?_
-      rintro v ⟨_, t, hh, rfl⟩
+      exact Nat.not_succ_le_zero _ hh
+  | H + 1, .nonterminal _ =>
+    (g.rules.finite_toSet.biUnion fun r _ =>
+      finite_forestParikhs_of_tree (finite_treeParikhs H) r.output).subset fun _ ⟨_, t, hh, hv⟩ =>
+      by
       cases t with
-      | node hr cs =>
-        simp only [treeHeight] at hh
-        exact mem_biUnion hr ⟨_, cs, by omega, rfl⟩
+      | node hr cs => exact mem_biUnion hr ⟨_, cs, Nat.le_of_succ_le_succ hh, hv⟩
 
 private def pumpParikhs [DecidableEq α] (g : ContextFreeGrammar α)
     (B A : g.NT) (H : ℕ) : Set (α → ℕ) :=
   {v | ∃ p : Pump g B A, p.height ≤ H ∧ p.parikh = v}
 
-private theorem finite_pumpParikhs [DecidableEq α] (B : g.NT) (H : ℕ) :
-    ∀ A : g.NT, (pumpParikhs g B A H).Finite := by
-  induction H with
-  | zero =>
-    intro A
-    refine (finite_singleton (0 : α → ℕ)).subset ?_
-    rintro v ⟨p, hh, rfl⟩
-    cases p with
-    | hole => exact rfl
-    | node _ _ _ _ _ _ _ _ => simp [Pump.height] at hh
-  | succ H ih =>
-    intro A
-    let stepSet (r : ContextFreeRule α g.NT) (i : Fin r.output.length) : Set (α → ℕ) :=
-      match r.output[i] with
-      | .terminal _ => ∅
-      | .nonterminal C =>
-        forestParikhs g (r.output.take i) H + pumpParikhs g B C H +
-          forestParikhs g (r.output.drop (i + 1)) H
-    have hstepFin (r : ContextFreeRule α g.NT) (i : Fin r.output.length) :
-        (stepSet r i).Finite := by
-      dsimp only [stepSet]
-      cases r.output[i] with
-      | terminal _ => exact finite_empty
-      | nonterminal C =>
-        exact ((finite_forestParikhs_of_tree (finite_treeParikhs H) _).add
-          (ih C)).add (finite_forestParikhs_of_tree (finite_treeParikhs H) _)
-    have hfin : (insert (0 : α → ℕ)
-        (⋃ r ∈ g.rules, ⋃ i : Fin r.output.length, stepSet r i)).Finite :=
-      (g.rules.finite_toSet.biUnion fun r _ =>
-        finite_iUnion fun i => hstepFin r i).insert 0
-    refine hfin.subset ?_
-    rintro v ⟨p, hh, rfl⟩
+private theorem finite_pumpParikhs [DecidableEq α] (B : g.NT) :
+    ∀ (H : ℕ) (A : g.NT), (pumpParikhs g B A H).Finite
+  | 0, _ => (finite_singleton 0).subset fun _ ⟨p, hh, hv⟩ => by
+      cases p with
+      | hole => exact hv.symm
+      | node => exact absurd hh (Nat.not_succ_le_zero _)
+  | H + 1, _ => by
+    refine ((g.rules.finite_toSet.biUnion fun r _ => finite_iUnion fun i : Fin r.output.length =>
+      show (match r.output[i] with
+        | .terminal _ => ∅
+        | .nonterminal C =>
+          forestParikhs g (r.output.take i) H + pumpParikhs g B C H +
+            forestParikhs g (r.output.drop (i + 1)) H).Finite by
+        cases r.output[i] with
+        | terminal _ => exact finite_empty
+        | nonterminal C =>
+          exact ((finite_forestParikhs_of_tree (finite_treeParikhs H) _).add
+            (finite_pumpParikhs B H C)).add
+            (finite_forestParikhs_of_tree (finite_treeParikhs H) _)).insert 0).subset ?_
+    rintro _ ⟨p, hh, rfl⟩
     cases p with
     | hole => exact mem_insert 0 _
-    | node _ pre C post hr before mid after =>
-      right
-      refine mem_biUnion hr ?_
-      let r : ContextFreeRule α g.NT := ⟨A, pre ++ .nonterminal C :: post⟩
-      let i : Fin r.output.length := ⟨pre.length, by simp [r]⟩
-      refine mem_iUnion.mpr ⟨i, ?_⟩
-      have hget : r.output[i] = .nonterminal C := by simp [r, i]
-      have htake : r.output.take i = pre := by simp [r, i]
-      have hdrop : r.output.drop (i + 1) = post := by simp [r, i]
+    | node A pre C post hr before mid after =>
+      refine mem_insert_of_mem _ (mem_biUnion hr (mem_iUnion.mpr ⟨⟨pre.length, by simp⟩, ?_⟩))
       simp only [Pump.height] at hh
-      dsimp only [stepSet]
-      rw [hget, htake, hdrop]
-      exact Set.add_mem_add
-        (Set.add_mem_add ⟨_, before, by omega, rfl⟩ ⟨mid, by omega, rfl⟩)
+      have hdrop : (pre ++ .nonterminal C :: post).drop (pre.length + 1) = post := by simp
+      simp only [Fin.getElem_fin, List.getElem_append_right (le_refl _), Nat.sub_self,
+        List.getElem_cons_zero, List.take_left', hdrop, Pump.parikh]
+      exact Set.add_mem_add (Set.add_mem_add ⟨_, before, by omega, rfl⟩ ⟨mid, by omega, rfl⟩)
         ⟨_, after, by omega, rfl⟩
 
 /-! ### Stratum decomposition for a fixed nonterminal set `U` -/
@@ -890,54 +610,42 @@ private theorem isSemilinearSet_stratum [DecidableEq α] [DecidableEq g.NT]
     {v | ∃ A ∈ U, ∃ p : Pump g A A,
       p.nonterminals ⊆ U ∧ p.height ≤ H + 1 ∧ p.parikh = v}
   have hbase_fin : base.Finite :=
-    (finite_treeParikhs H (.nonterminal g.initial)).subset fun _ ⟨w, t, _, hh, hv⟩ =>
-      ⟨w, t, hh, hv⟩
+    (finite_treeParikhs H (.nonterminal g.initial)).subset fun _ ⟨w, t, _, hh, hv⟩ => ⟨w, t, hh, hv⟩
   have hper_fin : periods.Finite :=
     (U.finite_toSet.biUnion fun A _ => finite_pumpParikhs A (H + 1) A).subset
       fun _ ⟨A, hA, p, _, hh, hp⟩ => mem_biUnion hA ⟨p, hh, hp⟩
-  have heq :
-      {v : α → ℕ | ∃ (w : List α) (t : ParseTree g (.nonterminal g.initial) w),
-        treeNonterminals t = U ∧ parikh w = v} =
-      ⋃ b ∈ base, b +ᵥ (AddSubmonoid.closure periods : Set (α → ℕ)) := by
-    ext v
-    simp only [mem_ofPred_eq, mem_iUnion, mem_vadd_set, SetLike.mem_coe, vadd_eq_add]
-    constructor
-    · rintro ⟨w, t, hU, rfl⟩
-      induction hn : treeSize t using Nat.strong_induction_on generalizing w t with
-      | _ n ih =>
-        by_cases hh : treeHeight t ≤ H
-        · exact ⟨parikh w, ⟨w, t, hU, hh, rfl⟩, 0, zero_mem _, add_zero _⟩
-        · have hK : (treeNonterminals t).card ≤ K := by simp [K, hU]
-          obtain ⟨B, p, w', t', hy, hnt, hsub, hph, hsz⟩ :=
-            extract_pump_tree_of_height_gt t hK (Nat.lt_of_not_ge hh)
-          obtain ⟨b, hb, q, hq, hbq⟩ := ih (treeSize t') (hn ▸ hsz) w' t' (hnt.trans hU) rfl
-          have hp_mem : p.parikh ∈ periods :=
-            ⟨B, hU ▸ hsub p.root_mem_nonterminals, p, hU ▸ hsub, hph, rfl⟩
-          refine ⟨b, hb, q + p.parikh, add_mem hq (AddSubmonoid.subset_closure hp_mem), ?_⟩
-          rw [hy, ← hbq, add_assoc]
-    · rintro ⟨b, ⟨w₀, t₀, ht₀U, -, rfl⟩, q, hq, rfl⟩
-      suffices ∀ (w : List α) (t : ParseTree g (.nonterminal g.initial) w),
-          treeNonterminals t = U →
-          ∃ (w' : List α) (t' : ParseTree g (.nonterminal g.initial) w'),
-            treeNonterminals t' = U ∧ parikh w' = parikh w + q from
-        this w₀ t₀ ht₀U
-      induction hq using AddSubmonoid.closure_induction with
-      | mem _ hw =>
-        intro w t ht
-        obtain ⟨A, hA, p, hpU, -, rfl⟩ := hw
-        obtain ⟨w', t', hy, hnt⟩ := insert_pump_tree p t (ht.symm ▸ hA)
-        exact ⟨w', t', by rw [hnt, ht, Finset.union_eq_left.mpr hpU], hy⟩
-      | zero =>
-        intro w t ht
-        exact ⟨w, t, ht, by simp⟩
-      | add x y _ _ ihx ihy =>
-        intro w t ht
-        obtain ⟨w₁, t₁, ht₁, hy₁⟩ := ihx w t ht
-        obtain ⟨w₂, t₂, ht₂, hy₂⟩ := ihy w₁ t₁ ht₁
-        exact ⟨w₂, t₂, ht₂, by rw [hy₂, hy₁, add_assoc]⟩
-  rw [heq]
-  exact IsSemilinearSet.biUnion hbase_fin fun b _ =>
-    IsLinearSet.isSemilinearSet ⟨b, periods, hper_fin, rfl⟩
+  convert IsSemilinearSet.biUnion hbase_fin fun b _ =>
+    IsLinearSet.isSemilinearSet ⟨b, periods, hper_fin, rfl⟩ using 1
+  ext v
+  simp only [mem_ofPred_eq, mem_iUnion, mem_vadd_set, SetLike.mem_coe, vadd_eq_add]
+  constructor
+  · rintro ⟨w, t, hU, rfl⟩
+    induction hn : treeSize t using Nat.strong_induction_on generalizing w t with
+    | _ n ih =>
+      by_cases hh : treeHeight t ≤ H
+      · exact ⟨parikh w, ⟨w, t, hU, hh, rfl⟩, 0, zero_mem _, add_zero _⟩
+      · have hK : (treeNonterminals t).card ≤ K := by simp [K, hU]
+        obtain ⟨B, p, w', t', hy, hnt, hsub, hph, hsz⟩ :=
+          (extract_pump_or_descendants t hK).resolve_right fun ⟨_, hScard, hS⟩ =>
+            hh (hScard.trans (card_le_sq_of_hasDescendant hK hS))
+        obtain ⟨b, hb, q, hq, hbq⟩ := ih (treeSize t') (hn ▸ hsz) w' t' (hnt.trans hU) rfl
+        exact ⟨b, hb, q + p.parikh, add_mem hq (AddSubmonoid.subset_closure
+          ⟨B, hU ▸ hsub p.root_mem_nonterminals, p, hU ▸ hsub, hph, rfl⟩),
+          by rw [hy, ← hbq, add_assoc]⟩
+  · rintro ⟨_, ⟨w₀, t₀, ht₀U, -, rfl⟩, q, hq, rfl⟩
+    revert w₀ t₀
+    induction hq using AddSubmonoid.closure_induction with
+    | mem _ hw =>
+      rintro w t ht
+      obtain ⟨A, hA, p, hpU, -, rfl⟩ := hw
+      obtain ⟨w', t', hy, hnt⟩ := insert_pump_tree p t (ht.symm ▸ hA)
+      exact ⟨w', t', by rw [hnt, ht, Finset.union_eq_left.mpr hpU], hy⟩
+    | zero => exact fun w t ht => ⟨w, t, ht, by simp⟩
+    | add _ _ _ _ ihx ihy =>
+      rintro w t ht
+      obtain ⟨w₁, t₁, ht₁, hy₁⟩ := ihx w t ht
+      obtain ⟨w₂, t₂, ht₂, hy₂⟩ := ihy w₁ t₁ ht₁
+      exact ⟨w₂, t₂, ht₂, by rw [hy₂, hy₁, add_assoc]⟩
 
 end ParseTreePumping
 
@@ -951,22 +659,16 @@ theorem IsContextFree.isSemilinearSet_parikh [DecidableEq α] {L : Language α}
     (h : L.IsContextFree) : IsSemilinearSet (parikh '' L) := by
   classical
   obtain ⟨g, rfl⟩ := h
-  let activeNT : Finset g.NT := g.rules.image ContextFreeRule.input
-  have hcover :
-      parikh '' g.language =
-        ⋃ U ∈ activeNT.powerset,
-          {v : α → ℕ | ∃ (w : List α) (t : ParseTree g (.nonterminal g.initial) w),
-            treeNonterminals t = U ∧ parikh w = v} := by
-    ext v
-    simp only [mem_iUnion, Finset.mem_powerset, mem_ofPred_eq]
-    constructor
-    · rintro ⟨w, hw, rfl⟩
-      obtain ⟨t⟩ := ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language.mpr hw
-      exact ⟨treeNonterminals t, treeNonterminals_subset_inputs t, w, t, rfl, rfl⟩
-    · rintro ⟨U, -, w, t, -, rfl⟩
-      exact ⟨w, ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language.mp ⟨t⟩, rfl⟩
-  rw [hcover]
-  exact IsSemilinearSet.biUnion_finset fun U _ => isSemilinearSet_stratum U
+  convert IsSemilinearSet.biUnion_finset
+    fun U (_ : U ∈ (g.rules.image ContextFreeRule.input).powerset) =>
+      isSemilinearSet_stratum U using 1
+  ext v
+  simp only [mem_iUnion, Finset.mem_powerset, mem_ofPred_eq]
+  exact ⟨fun ⟨w, hw, hv⟩ =>
+    let ⟨t⟩ := ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language.mpr hw
+    ⟨treeNonterminals t, treeNonterminals_subset_inputs t, w, t, rfl, hv⟩,
+    fun ⟨_, _, w, t, _, hv⟩ =>
+    ⟨w, ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language.mp ⟨t⟩, hv⟩⟩
 
 /-- **Parikh's theorem (letter-equivalence form)** [Parikh1966],
 [AutebertBerstelBoasson1997, Section 2.4, Theorem 2.6]: every context-free language has the same

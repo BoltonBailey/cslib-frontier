@@ -7,7 +7,6 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Automata.MPDA.Basic
 public import CslibFrontier.Computability.Automata.MPDA.WellNested
 public import Mathlib.Computability.ContextFreeGrammar
 import CslibFrontier.Computability.Automata.MPDA.OneHole
@@ -128,9 +127,7 @@ theorem append {u v : List (DyckSymbol α)} (hu : IsDyck u) (hv : IsDyck v) :
     IsDyck (u ++ v) := by
   induction hu with
   | nil => exact hv
-  | wrap_append a hu₁ _ _ ih₂ =>
-    rw [List.cons_append, List.append_assoc, List.cons_append]
-    exact .wrap_append a hu₁ ih₂
+  | wrap_append a hu₁ _ _ ih₂ => simpa using .wrap_append a hu₁ ih₂
 
 /-- Wrapping a Dyck word in a matching pair of brackets yields a Dyck word. -/
 theorem wrap (a : α) {u : List (DyckSymbol α)} (hu : IsDyck u) :
@@ -151,22 +148,17 @@ end IsDyck
   start := Set.univ
   accept := Set.univ
 
-private theorem dyckMPDA_control_mTr {α : Type*} (w : List (DyckSymbol α)) :
-    (dyckMPDA α).MTr () (DyckSymbol.toOpTrace w) () := by
-  induction w with
-  | nil => exact .refl
-  | cons s w ih => exact .stepL rfl ih
+private theorem dyckMPDA_control_mTr {α : Type*} :
+    ∀ w : List (DyckSymbol α), (dyckMPDA α).MTr () (DyckSymbol.toOpTrace w) ()
+  | [] => .refl
+  | _ :: w => .stepL rfl (dyckMPDA_control_mTr w)
 
 private theorem dyckMPDA_trace_eq {α : Type*} {c c' : MPDA.Config 1 Unit α}
     {μs : List (DyckSymbol α × MPDA.Op 1 α)} (h : (dyckMPDA α).configLTS.MTr c μs c') :
     μs = DyckSymbol.toOpTrace (μs.map Prod.fst) := by
   induction h with
   | refl => rfl
-  | stepL htr _ ih =>
-    rename_i μ _ _ _ _
-    have hμ : μ.2 = μ.1.toStackOp := (MPDA.configLTS_tr.mp htr).1
-    simp only [List.map_cons, DyckSymbol.toOpTrace_cons]
-    exact congrArg₂ List.cons (Prod.ext rfl hμ) ih
+  | stepL htr _ ih => exact congrArg₂ List.cons (Prod.ext rfl (MPDA.configLTS_tr.mp htr).1) ih
 
 /-- A bracket word belongs to `dyckLanguage α` if and only if its stack-operation trace is
 well-nested in the sense of `MPDA.WellNested`. -/
@@ -181,60 +173,38 @@ theorem mem_dyckLanguage_iff_wellNested {α : Type*} {w : List (DyckSymbol α)} 
   · intro hwn
     generalize ht : DyckSymbol.toOpTrace w = t at hwn
     induction hwn generalizing w with
-    | nil =>
-      have : w = [] := List.map_eq_nil_iff.mp ht
-      subst this
-      exact .nil
+    | nil => exact List.map_eq_nil_iff.mp ht ▸ .nil
     | nop _ =>
-      cases w with
-      | nil => simp [DyckSymbol.toOpTrace] at ht
-      | cons s _ =>
-        cases s <;> simp [DyckSymbol.toOpTrace, DyckSymbol.toStackOp] at ht
-    | @pushPop x y i γ t₁ t₂ _ _ ih₁ ih₂ =>
-      cases w with
-      | nil => simp [DyckSymbol.toOpTrace] at ht
-      | cons s rest =>
-        simp only [DyckSymbol.toOpTrace_cons, List.cons.injEq, Prod.mk.injEq] at ht
-        obtain ⟨⟨rfl, hsop⟩, hrest⟩ := ht
-        have hs : s = .opening γ := by cases s <;> cases hsop; rfl
-        subst hs
-        obtain ⟨u, tail, rfl, hu, htail⟩ := List.map_eq_append_iff.mp hrest
-        cases tail with
-        | nil => simp at htail
-        | cons z v =>
-          simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at htail
-          obtain ⟨⟨rfl, hzop⟩, hv⟩ := htail
-          have hz : z = .closing γ := by cases z <;> cases hzop; rfl
-          subst hz
-          exact .wrap_append γ (ih₁ hu) (ih₂ hv)
+      rcases w with _ | ⟨_ | _, _⟩ <;> simp [DyckSymbol.toOpTrace, DyckSymbol.toStackOp] at ht
+    | pushPop _ _ ih₁ ih₂ =>
+      rcases w with _ | ⟨a | _, rest⟩ <;>
+        simp only [DyckSymbol.toOpTrace, DyckSymbol.toStackOp, List.map_nil, List.map_cons,
+          List.cons.injEq, Prod.mk.injEq, MPDA.Op.push.injEq, reduceCtorEq, false_and,
+          and_false] at ht
+      obtain ⟨⟨rfl, -, rfl⟩, hrest⟩ := ht
+      obtain ⟨u, _ | ⟨_ | b, v⟩, rfl, hu, htail⟩ := List.map_eq_append_iff.mp hrest <;>
+        simp only [List.map_nil, List.map_cons, List.cons.injEq,
+          Prod.mk.injEq, MPDA.Op.pop.injEq, reduceCtorEq, false_and, and_false] at htail
+      exact htail.1.2.2 ▸ .wrap_append a (ih₁ hu) (ih₂ htail.2)
 
 /-- A bracket word is accepted by `dyckMPDA α` if and only if its stack-operation trace runs
 `dyckMPDA α` from empty stack to empty stack. -/
 theorem accepts_dyckMPDA_iff {α : Type*} {w : List (DyckSymbol α)} :
     Accepts (dyckMPDA α) w ↔
       (dyckMPDA α).configLTS.MTr ⟨(), MPDA.Stacks.empty⟩ (DyckSymbol.toOpTrace w)
-        ⟨(), MPDA.Stacks.empty⟩ := by
-  constructor
-  · rintro ⟨⟨⟩, -, ⟨⟩, -, μs, rfl, hrun⟩
-    have htr := dyckMPDA_trace_eq hrun
-    rwa [← htr]
-  · intro hrun
-    refine ⟨(), trivial, (), trivial, DyckSymbol.toOpTrace w, ?_, hrun⟩
-    simp [DyckSymbol.toOpTrace, Function.comp_def]
+        ⟨(), MPDA.Stacks.empty⟩ :=
+  ⟨fun ⟨⟨⟩, _, ⟨⟩, _, _, h, hrun⟩ => h ▸ dyckMPDA_trace_eq hrun ▸ hrun,
+   fun hrun => ⟨(), trivial, (), trivial, _,
+     by simp [DyckSymbol.toOpTrace, Function.comp_def], hrun⟩⟩
 
 /-- The Dyck language `dyckLanguage α` is exactly the language accepted by `dyckMPDA α`. -/
 theorem dyckLanguage_eq_language_dyckMPDA (α : Type*) :
     dyckLanguage α = Acceptor.language (dyckMPDA α) := by
   ext w
-  change w ∈ dyckLanguage α ↔ Accepts (dyckMPDA α) w
-  rw [mem_dyckLanguage_iff_wellNested, accepts_dyckMPDA_iff]
-  constructor
-  · intro hwn
-    exact hwn.configLTS_mTr (dyckMPDA_control_mTr w) MPDA.Stacks.empty
-  · intro hrun
-    refine MPDA.wellNested_of_not_crossing hrun (MPDA.balanced_of_configLTS_mTr hrun) ?_
-    rintro ⟨i, j, _, _, _, hij, _⟩
-    exact hij (Subsingleton.elim i j)
+  rw [Acceptor.mem_language, mem_dyckLanguage_iff_wellNested, accepts_dyckMPDA_iff]
+  exact ⟨fun hwn => hwn.configLTS_mTr (dyckMPDA_control_mTr w) _,
+    fun hrun => MPDA.wellNested_of_not_crossing hrun (MPDA.balanced_of_configLTS_mTr hrun)
+      fun ⟨i, j, _, _, _, hij, _⟩ => hij (Subsingleton.elim i j)⟩
 
 /-! ### Context-free grammar for the Dyck language -/
 
@@ -261,9 +231,7 @@ theorem language_dyckGrammar (α : Type*) [Fintype α] :
   constructor
   · intro hw
     let strip : List (Symbol (DyckSymbol α) Unit) → List (DyckSymbol α) :=
-      List.filterMap fun
-        | .terminal s => some s
-        | .nonterminal _ => none
+      List.filterMap fun | .terminal s => some s | .nonterminal _ => none
     have hrun : ∀ {v}, (dyckGrammar α).Derives [.nonterminal ()] v →
         (dyckMPDA α).configLTS.MTr ⟨(), MPDA.Stacks.empty⟩
           (DyckSymbol.toOpTrace (strip v)) ⟨(), MPDA.Stacks.empty⟩ := by
@@ -276,30 +244,27 @@ theorem language_dyckGrammar (α : Type*) [Fintype α] :
         simp only [dyckGrammar, Finset.mem_cons, Finset.mem_map, Finset.mem_univ, true_and] at hr
         rcases hr with rfl | ⟨a, ha⟩
         · simpa [strip] using ih
-        · have hr' : r = ⟨(), [.terminal (.opening a), .nonterminal (),
+        · obtain rfl : r = ⟨(), [.terminal (.opening a), .nonterminal (),
               .terminal (.closing a), .nonterminal ()]⟩ := ha.symm
-          subst hr'
           obtain ⟨⟨⟨⟩, σ⟩, hp_run, hq_run⟩ := LTS.MTr.split (by simpa [strip] using ih)
-          have hloop : (dyckMPDA α).configLTS.MTr ⟨(), σ⟩
-              (DyckSymbol.toOpTrace [.opening a, .closing a]) ⟨(), σ⟩ :=
-            (MPDA.WellNested.pushPop (a := DyckSymbol.opening a) (b := DyckSymbol.closing a)
-              .nil .nil).configLTS_mTr (dyckMPDA_control_mTr [.opening a, .closing a]) σ
-          simpa [strip, List.append_assoc] using hp_run.comp _ (hloop.comp _ hq_run)
-    rw [dyckLanguage_eq_language_dyckMPDA]
-    exact accepts_dyckMPDA_iff.mpr (by simpa [strip] using hrun hw)
+          have hloop := (MPDA.WellNested.pushPop (a := DyckSymbol.opening a)
+            (b := DyckSymbol.closing a) .nil .nil).configLTS_mTr
+              (dyckMPDA_control_mTr [.opening a, .closing a]) σ
+          simpa [strip, DyckSymbol.toStackOp, List.append_assoc] using
+            hp_run.comp _ (hloop.comp _ hq_run)
+    exact dyckLanguage_eq_language_dyckMPDA α ▸
+      accepts_dyckMPDA_iff.mpr (by simpa [strip] using hrun hw)
   · intro hw
     rw [ContextFreeGrammar.mem_language_iff]
     induction hw with
-    | nil =>
-      exact ContextFreeGrammar.Produces.single <|
-        ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨⟨(), []⟩, by simp [dyckGrammar], rfl, rfl⟩
+    | nil => exact .single ⟨⟨(), []⟩, by simp [dyckGrammar], .input_output⟩
     | wrap_append a _ _ ihu ihv =>
       refine ContextFreeGrammar.Produces.trans_derives (g := dyckGrammar α)
-        (ContextFreeGrammar.produces_nonterminal_iff.mpr
-          ⟨⟨(), [.terminal (.opening a), .nonterminal (), .terminal (.closing a), .nonterminal ()]⟩,
-            by
-              simp only [dyckGrammar, Finset.mem_cons, Finset.mem_map, Finset.mem_univ, true_and]
-              exact Or.inr ⟨a, rfl⟩, rfl, rfl⟩) ?_
+        ⟨⟨(), [.terminal (.opening a), .nonterminal (), .terminal (.closing a), .nonterminal ()]⟩,
+          by
+            simp only [dyckGrammar, Finset.mem_cons, Finset.mem_map, Finset.mem_univ, true_and]
+            exact .inr ⟨a, rfl⟩,
+          .input_output⟩ ?_
       simpa [List.append_assoc] using
         (ContextFreeGrammar.Derives.append (.refl [.terminal (.opening a)]) ihu).append
           (ContextFreeGrammar.Derives.append (.refl [.terminal (.closing a)]) ihv)

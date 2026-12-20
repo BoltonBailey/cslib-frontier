@@ -133,20 +133,15 @@ variable {α : Type u}
 for some `k : ℕ`. -/
 theorem mem_pumpSet_iff {a b c w : List α} :
     w ∈ ({a} * {b}∗ * {c} : _root_.Language α) ↔
-      ∃ k : ℕ, w = a ++ (List.replicate k b).flatten ++ c := by
-  constructor
-  · intro hw
-    obtain ⟨ab, hab, c', hc', rfl⟩ := Language.mem_mul.mp hw
-    obtain ⟨a', ha', b', hb', rfl⟩ := Language.mem_mul.mp hab
-    have ha'' : a' = a := ha'
-    have hc'' : c' = c := hc'
-    subst ha'' hc''
-    obtain ⟨k, rfl⟩ := mem_kstar_singleton_iff.mp hb'
-    exact ⟨k, rfl⟩
-  · rintro ⟨k, rfl⟩
-    refine Language.mem_mul.mpr ⟨a ++ (List.replicate k b).flatten, ?_, c, rfl, rfl⟩
-    exact Language.mem_mul.mpr
-      ⟨a, rfl, (List.replicate k b).flatten, mem_kstar_singleton_iff.mpr ⟨k, rfl⟩, rfl⟩
+      ∃ k : ℕ, w = a ++ (List.replicate k b).flatten ++ c :=
+  ⟨fun hw =>
+    let ⟨_, hab, _, hc, h1⟩ := Language.mem_mul.mp hw
+    let ⟨_, ha, _, hb, h2⟩ := Language.mem_mul.mp hab
+    let ⟨k, hk⟩ := mem_kstar_singleton_iff.mp hb
+    ⟨k, (ha : _ = a) ▸ (hc : _ = c) ▸ hk ▸ h2 ▸ h1.symm⟩,
+   fun ⟨k, h⟩ => Language.mem_mul.mpr
+    ⟨_, Language.mem_mul.mpr ⟨a, rfl, _, mem_kstar_singleton_iff.mpr ⟨k, rfl⟩, rfl⟩,
+     c, rfl, h.symm⟩⟩
 
 /-- Every regular language satisfies the classical pumping property (directly via Mathlib's
 `DFA.pumping_lemma`). -/
@@ -162,18 +157,6 @@ witness separating the classical pumping property from regularity. -/
   {w | (0 : Fin 3) ∉ w ∨ ∃ k n : ℕ, 1 ≤ k ∧
     w = List.replicate k (0 : Fin 3) ++ List.replicate n 1 ++ List.replicate n 2}
 
-private theorem notMem_zero_append_replicate {a : Fin 3} (ha : a ≠ 0) {t : List (Fin 3)}
-    (ht : (0 : Fin 3) ∉ t) (k : ℕ) :
-    (0 : Fin 3) ∉ (List.replicate k [a]).flatten ++ t := by
-  intro hmem
-  rcases List.mem_append.mp hmem with hrep | ht'
-  · rw [List.mem_flatten] at hrep
-    obtain ⟨s, hs, h0s⟩ := hrep
-    have hsa : s = [a] := List.eq_of_mem_replicate hs
-    rw [hsa, List.mem_singleton] at h0s
-    exact ha h0s.symm
-  · exact ht ht'
-
 /-- `pumpingCounterexample` satisfies the classical pumping property with pumping length `p = 1`. -/
 theorem hasPumpingProperty_pumpingCounterexample : HasPumpingProperty pumpingCounterexample := by
   refine ⟨1, le_rfl, fun x hx hlen => ?_⟩
@@ -181,31 +164,24 @@ theorem hasPumpingProperty_pumpingCounterexample : HasPumpingProperty pumpingCou
   · cases x with
     | nil => simp at hlen
     | cons a t =>
-      have ha : a ≠ 0 := fun h => hno0 (h ▸ List.mem_cons_self)
-      have ht : (0 : Fin 3) ∉ t := fun h => hno0 (List.mem_cons_of_mem a h)
       refine ⟨[], [a], t, rfl, by simp, List.cons_ne_nil _ _, fun w hw => ?_⟩
       obtain ⟨m, rfl⟩ := mem_pumpSet_iff.mp hw
-      exact Or.inl (by simpa only [List.nil_append] using notMem_zero_append_replicate ha ht m)
+      left
+      simp only [List.nil_append, List.flatten_replicate_singleton, List.mem_append,
+        List.mem_replicate]
+      grind
   · cases k with
     | zero => omega
     | succ k' =>
       refine ⟨[], [0], List.replicate k' 0 ++ List.replicate n 1 ++ List.replicate n 2,
         by simp [List.replicate_succ], by simp, List.cons_ne_nil _ _, fun w hw => ?_⟩
       obtain ⟨m, rfl⟩ := mem_pumpSet_iff.mp hw
-      have hflat : (List.replicate m [(0 : Fin 3)]).flatten = List.replicate m 0 := by
-        induction m with
-        | zero => rfl
-        | succ m _ => simp [List.replicate_succ]
-      simp only [List.nil_append, hflat, ← List.append_assoc, ← List.replicate_add]
+      simp only [List.nil_append, List.flatten_replicate_singleton, ← List.append_assoc,
+        ← List.replicate_add]
       by_cases hmk : m + k' = 0
       · left
-        rw [hmk, List.replicate_zero, List.nil_append]
-        intro hmem
-        rcases List.mem_append.mp hmem with h1 | h2
-        · exact absurd (List.eq_of_mem_replicate h1) (by decide)
-        · exact absurd (List.eq_of_mem_replicate h2) (by decide)
-      · right
-        exact ⟨m + k', n, by omega, rfl⟩
+        simp [hmk, List.mem_replicate]
+      · exact Or.inr ⟨m + k', n, by omega, rfl⟩
 
 /-- `pumpingCounterexample` is not regular, since the prefixes `0 :: 1^n` have pairwise distinct
 left quotients. -/
@@ -216,23 +192,15 @@ theorem not_isRegular_pumpingCounterexample : ¬ pumpingCounterexample.IsRegular
   have hinj : Function.Injective (pumpingCounterexample.leftQuotient ∘ pref) := by
     intro i j hij
     dsimp only [Function.comp_apply] at hij
-    have hmem : List.replicate i (2 : Fin 3) ∈ pumpingCounterexample.leftQuotient (pref i) :=
-      Or.inr ⟨1, i, le_rfl, by simp [pref]⟩
     have hmem' : List.replicate i (2 : Fin 3) ∈ pumpingCounterexample.leftQuotient (pref j) :=
-      hij ▸ hmem
+      hij ▸ Or.inr ⟨1, i, le_rfl, by simp [pref]⟩
     rcases hmem' with hno0 | ⟨k, n, _, heq⟩
     · exact absurd (List.mem_append_left _ List.mem_cons_self) hno0
     · have h1 := congrArg (List.count (1 : Fin 3)) heq
       have h2 := congrArg (List.count (2 : Fin 3)) heq
       simp only [pref, List.cons_append, List.count_cons, List.count_append, List.count_replicate,
-        beq_self_eq_true, ↓reduceIte] at h1 h2
-      have h10 : ((0 : Fin 3) == 1) = false := rfl
-      have h12 : ((2 : Fin 3) == 1) = false := rfl
-      have h20 : ((0 : Fin 3) == 2) = false := rfl
-      have h21 : ((1 : Fin 3) == 2) = false := rfl
-      simp only [h10, h12, h20, h21, Bool.false_eq_true, ↓reduceIte, Nat.add_zero,
-        Nat.zero_add] at h1 h2
-      omega
+        beq_self_eq_true, beq_iff_eq, Fin.reduceEq, ↓reduceIte, Nat.add_zero, Nat.zero_add] at h1 h2
+      lia
   exact Set.infinite_range_of_injective hinj
     (hfin.subset (Set.range_comp_subset_range pref pumpingCounterexample.leftQuotient))
 
@@ -265,24 +233,17 @@ theorem HasJaffePumping.hasPumpingProperty {L : _root_.Language α} (h : HasJaff
   obtain ⟨m, hm⟩ := h
   have hm_pos : 1 ≤ m := by
     by_contra h0
-    have hm0 : m = 0 := by omega
-    obtain ⟨u, v, w, hnil, hv, _⟩ := hm [] (by omega)
-    have : v = [] := by
-      have := congrArg List.length hnil
-      simp only [List.length_nil, List.length_append] at this
-      exact List.eq_nil_of_length_eq_zero (by omega)
-    exact hv this
+    obtain ⟨u, v, w, hnil, hv, _⟩ := hm [] (by lia)
+    have hnil' := hnil.symm
+    simp only [List.append_eq_nil_iff] at hnil'
+    exact hv hnil'.1.2
   refine ⟨m, hm_pos, fun x hx hlen => ?_⟩
-  have htake : m ≤ (x.take m).length := by simp [List.length_take, hlen]
-  obtain ⟨u, v, w, hsplit, hv, hpump⟩ := hm (x.take m) htake
+  obtain ⟨u, v, w, hsplit, hv, hpump⟩ := hm (x.take m) (by simp [hlen])
   have hx_eq : x = u ++ v ++ (w ++ x.drop m) := by
-    calc x = x.take m ++ x.drop m := (List.take_append_drop m x).symm
-      _ = (u ++ v ++ w) ++ x.drop m := by rw [hsplit]
-      _ = u ++ v ++ (w ++ x.drop m) := by simp [List.append_assoc]
+    rw [← List.append_assoc, ← hsplit, List.take_append_drop]
   have huv_len : u.length + v.length ≤ m := by
-    have h1 := congrArg List.length hsplit
-    simp only [List.length_take, List.length_append, Nat.min_eq_left hlen] at h1
-    omega
+    have := congrArg List.length hsplit
+    grind
   refine ⟨u, v, w ++ x.drop m, hx_eq, huv_len, hv, fun s hs => ?_⟩
   obtain ⟨k, rfl⟩ := mem_pumpSet_iff.mp hs
   have hmem := (hpump k (x.drop m)).mpr (by simpa only [List.take_append_drop] using hx)
@@ -299,11 +260,11 @@ regularity [Yu1997, §4.1, remark after Lemma 4.4]. -/
 
 /-- Jaffe's pumping condition implies the cancellation condition (take `k = 0`). -/
 theorem HasJaffePumping.hasJaffeCancellation {L : _root_.Language α} (h : HasJaffePumping L) :
-    HasJaffeCancellation L := by
-  obtain ⟨m, hm⟩ := h
-  refine ⟨m, fun y hy => ?_⟩
-  obtain ⟨u, v, w, hsplit, hv, hpump⟩ := hm y hy
-  exact ⟨u, v, w, hsplit, hv, fun z => by simpa using hpump 0 z⟩
+    HasJaffeCancellation L :=
+  let ⟨m, hm⟩ := h
+  ⟨m, fun y hy =>
+    let ⟨u, v, w, hsplit, hv, hpump⟩ := hm y hy
+    ⟨u, v, w, hsplit, hv, fun z => by simpa using hpump 0 z⟩⟩
 
 /-- Under the cancellation condition with constant `m`, every word is Nerode-equivalent to a word
 shorter than `m`, i.e. every left quotient of `L` is the left quotient of such a word
@@ -319,8 +280,7 @@ theorem exists_nerode_short_of_cancellation {L : _root_.Language α} {m : ℕ}
     obtain ⟨u, v, w, rfl, hv, hcancel⟩ := hm x (hn ▸ hge)
     have hlen : (u ++ w).length < n := by
       have := List.length_pos_of_ne_nil hv
-      simp only [List.length_append] at hn ⊢
-      omega
+      grind
     obtain ⟨x', hx', hq⟩ := ih _ hlen (u ++ w) rfl
     exact ⟨x', hx', fun z => (hq z).trans (hcancel z)⟩
 
@@ -358,37 +318,20 @@ non-regular language `{ [n, n] | n : ℕ }` satisfies `HasJaffePumping` (with `m
 theorem exists_hasJaffePumping_not_isRegular :
     ∃ L : _root_.Language ℕ, HasJaffePumping L ∧ ¬ L.IsRegular := by
   let L : _root_.Language ℕ := {w | ∃ n : ℕ, w = [n, n]}
-  refine ⟨L, ?_, ?_⟩
-  · refine ⟨4, fun y hy => ?_⟩
-    let u := y.take 3
-    let v := [y[3]'(by omega)]
-    let w := y.drop 4
-    have hsplit : y = u ++ v ++ w := by
-      have h1 : y.take 4 = u ++ v := List.take_succ_eq_append_getElem (by omega)
-      rw [← h1, List.take_append_drop]
-    have hu_len : u.length = 3 := by simp [u]; omega
-    refine ⟨u, v, w, hsplit, List.cons_ne_nil _ _, fun k z => ?_⟩
-    have hnot1 : u ++ (List.replicate k v).flatten ++ w ++ z ∉ L := by
-      rintro ⟨n, hn⟩
-      have := congrArg List.length hn
-      simp only [List.length_append, List.length_cons, List.length_nil, hu_len] at this
-      omega
-    have hnot2 : y ++ z ∉ L := by
-      rintro ⟨n, hn⟩
-      have := congrArg List.length hn
-      simp only [List.length_append, List.length_cons, List.length_nil] at this
-      omega
-    exact iff_of_false hnot1 hnot2
+  refine ⟨L, ⟨4, fun y hy => ?_⟩, ?_⟩
+  · have hnot : ∀ s : List ℕ, 3 ≤ s.length → s ∉ L := by
+      rintro s hs ⟨n, rfl⟩
+      simp at hs
+    refine ⟨y.take 3, [y[3]'(by lia)], y.drop 4, ?_, List.cons_ne_nil _ _, fun k z =>
+      iff_of_false (hnot _ (by simp; lia)) (hnot _ (by simp; lia))⟩
+    rw [← List.take_succ_eq_append_getElem (by lia), List.take_append_drop]
   · rw [Language.isRegular_iff_finite_range_leftQuotient]
     intro hfin
     have hinj : Function.Injective (L.leftQuotient ∘ fun n : ℕ => [n]) := by
       intro i j hij
       dsimp only [Function.comp_apply] at hij
-      have hmem : [i] ∈ L.leftQuotient [i] := ⟨i, rfl⟩
-      have hmem' : [i] ∈ L.leftQuotient [j] := hij ▸ hmem
-      obtain ⟨n, hn⟩ := hmem'
-      simp only [List.cons_append, List.nil_append, List.cons.injEq, and_true] at hn
-      omega
+      obtain ⟨n, hn⟩ : [i] ∈ L.leftQuotient [j] := hij ▸ ⟨i, rfl⟩
+      grind
     exact Set.infinite_range_of_injective hinj
       (hfin.subset (Set.range_comp_subset_range (fun n : ℕ => [n]) L.leftQuotient))
 
@@ -408,12 +351,10 @@ structure IsMonotoneWQO {α : Type u} (r : List α → List α → Prop) : Prop 
 /-- Two-sided monotonicity and transitivity give simultaneous concatenation monotonicity. -/
 theorem IsMonotoneWQO.append {r : List α → List α → Prop} (hr : IsMonotoneWQO r)
     {u₁ v₁ u₂ v₂ : List α} (h₁ : r u₁ v₁) (h₂ : r u₂ v₂) :
-    r (u₁ ++ u₂) (v₁ ++ v₂) := by
-  have hleft : r (u₁ ++ u₂) (v₁ ++ u₂) := by
-    simpa only [List.nil_append] using hr.monotone u₁ v₁ [] u₂ h₁
-  have hright : r (v₁ ++ u₂) (v₁ ++ v₂) := by
-    simpa only [List.append_nil] using hr.monotone u₂ v₂ v₁ [] h₂
-  exact hr.isPreorder.trans _ _ _ hleft hright
+    r (u₁ ++ u₂) (v₁ ++ v₂) :=
+  hr.isPreorder.trans _ (v₁ ++ u₂) _
+    (by simpa only [List.nil_append] using hr.monotone u₁ v₁ [] u₂ h₁)
+    (by simpa only [List.append_nil] using hr.monotone u₂ v₂ v₁ [] h₂)
 
 /-- For any regular language over `α : Type`, CSLib's two-sided Myhill congruence
 `L.MyhillCongruence.r` (equivalently, the kernel of `L.homSyntacticMonoid` into the finite
@@ -440,42 +381,26 @@ theorem isRegular_iff_exists_isMonotoneWQO_upward (L : _root_.Language α) :
     L.IsRegular ↔
       ∃ r : List α → List α → Prop, IsMonotoneWQO r ∧ ∀ x y, x ∈ L → r x y → y ∈ L := by
   constructor
-  · intro hreg
-    obtain ⟨σ, _, M, rfl⟩ := hreg
-    let r : List α → List α → Prop := fun u v => ∀ q : σ, M.evalFrom q u = M.evalFrom q v
-    have hpre : IsPreorder (List α) r :=
-      { refl := fun _ _ => rfl
-        trans := fun _ _ _ h₁ h₂ q => (h₁ q).trans (h₂ q) }
-    refine ⟨r, ⟨hpre, ?_, ?_⟩, ?_⟩
-    · intro f
-      obtain ⟨m, n, hlt, heq⟩ := Finite.wellQuasiOrdered (· = · : (σ → σ) → _ → Prop)
-        (fun k q => M.evalFrom q (f k))
-      exact ⟨m, n, hlt, congrFun heq⟩
-    · intro u v x y huv q
-      simp only [DFA.evalFrom_of_append]
-      rw [huv]
-    · intro x y hx hxy
-      rw [DFA.mem_accepts, DFA.eval, ← hxy M.start]
-      exact hx
+  · rintro ⟨σ, _, M, rfl⟩
+    refine ⟨fun u v => ∀ q : σ, M.evalFrom q u = M.evalFrom q v,
+      ⟨{ refl := fun _ _ => rfl, trans := fun _ _ _ h₁ h₂ q => (h₁ q).trans (h₂ q) }, fun f => ?_,
+        fun _ _ _ _ huv q => by simp only [DFA.evalFrom_of_append, huv]⟩,
+      fun _ _ hx hxy => by rwa [DFA.mem_accepts, DFA.eval, ← hxy M.start]⟩
+    obtain ⟨m, n, hlt, heq⟩ := Finite.wellQuasiOrdered (· = · : (σ → σ) → _ → Prop)
+      (fun k q => M.evalFrom q (f k))
+    exact ⟨m, n, hlt, congrFun heq⟩
   · rintro ⟨r, hr, hup⟩
     rw [Language.isRegular_iff_finite_range_leftQuotient]
     by_contra hinf
     have : IsPreorder (List α) r := hr.isPreorder
-    have hinf_set : (Set.range L.leftQuotient).Infinite := hinf
-    let e := hinf_set.natEmbedding
-    let x : ℕ → List α := fun k => Classical.choose (e k).property
-    have hx_eq : ∀ k, L.leftQuotient (x k) = (e k).val :=
-      fun k => Classical.choose_spec (e k).property
-    have hx_ne : ∀ i j, i ≠ j → L.leftQuotient (x i) ≠ L.leftQuotient (x j) := by
-      intro i j hij heq
-      apply hij
-      exact e.injective (Subtype.ext (by rw [← hx_eq i, ← hx_eq j, heq]))
+    let e := (show (Set.range L.leftQuotient).Infinite from hinf).natEmbedding
+    choose x hx_eq using fun k => (e k).property
+    have hx_ne : ∀ i j, i ≠ j → L.leftQuotient (x i) ≠ L.leftQuotient (x j) := fun i j hij heq =>
+      hij (e.injective (Subtype.ext ((hx_eq i).symm.trans (heq.trans (hx_eq j)))))
     obtain ⟨g, hg⟩ := hr.wqo.exists_monotone_subseq x
-    have hsub : ∀ i j, i ≤ j → L.leftQuotient (x (g i)) ≤ L.leftQuotient (x (g j)) := by
-      intro i j hij z hz
-      have hrel : r (x (g i) ++ z) (x (g j) ++ z) := by
-        simpa only [List.nil_append] using hr.monotone _ _ [] z (hg i j hij)
-      exact hup _ _ hz hrel
+    have hsub : ∀ i j, i ≤ j → L.leftQuotient (x (g i)) ≤ L.leftQuotient (x (g j)) :=
+      fun i j hij z hz => hup _ _ hz
+        (by simpa only [List.nil_append] using hr.monotone _ _ [] z (hg i j hij))
     have hdiff : ∀ k, ∃ z : List α,
         z ∈ L.leftQuotient (x (g (k + 1))) ∧ z ∉ L.leftQuotient (x (g k)) := by
       intro k
@@ -483,16 +408,10 @@ theorem isRegular_iff_exists_isMonotoneWQO_upward (L : _root_.Language α) :
       push Not at hall
       exact hx_ne _ _ (g.strictMono (Nat.lt_succ_self k)).ne
         (le_antisymm (hsub k (k + 1) (Nat.le_succ k)) fun z hz => hall z hz)
-    let z : ℕ → List α := fun k => Classical.choose (hdiff k)
-    have hz_in : ∀ k, z k ∈ L.leftQuotient (x (g (k + 1))) :=
-      fun k => (Classical.choose_spec (hdiff k)).1
-    have hz_out : ∀ k, z k ∉ L.leftQuotient (x (g k)) :=
-      fun k => (Classical.choose_spec (hdiff k)).2
+    choose z hz_in hz_out using hdiff
     obtain ⟨i, j, hij, hzij⟩ := hr.wqo z
-    have hzi_j : z i ∈ L.leftQuotient (x (g j)) := hsub (i + 1) j hij (hz_in i)
-    have hrel : r (x (g j) ++ z i) (x (g j) ++ z j) := by
-      simpa only [List.append_nil] using hr.monotone _ _ (x (g j)) [] hzij
-    exact hz_out j (hup _ _ hzi_j hrel)
+    exact hz_out j (hup _ _ (hsub (i + 1) j hij (hz_in i))
+      (by simpa only [List.append_nil] using hr.monotone _ _ (x (g j)) [] hzij))
 
 /-- Dual form of the Ehrenfeucht–Haussler–Rozenberg theorem
 [EhrenfeuchtHausslerRozenberg1983]; [DeLucaVarricchio1997]: a language `L` is regular if and only
@@ -501,13 +420,9 @@ theorem isRegular_iff_exists_isMonotoneWQO_downward (L : _root_.Language α) :
     L.IsRegular ↔
       ∃ r : List α → List α → Prop, IsMonotoneWQO r ∧ ∀ x y, y ∈ L → r x y → x ∈ L := by
   rw [← Language.IsRegular_compl, isRegular_iff_exists_isMonotoneWQO_upward]
-  refine exists_congr fun r => and_congr_right fun _ => ?_
-  constructor
-  · intro h x y hy hxy
-    by_contra hx
-    exact h x y hx hxy hy
-  · intro h x y hx hxy hy
-    exact hx (h x y hy hxy)
+  exact exists_congr fun r => and_congr_right fun _ =>
+    ⟨fun h x y hy hxy => by_contra fun hx => h x y hx hxy hy,
+     fun h x y hx hxy hy => hx (h x y hy hxy)⟩
 
 /-! ### 4. Sharpness of two-sided monotonicity in Ehrenfeucht–Haussler–Rozenberg -/
 
@@ -526,69 +441,58 @@ theorem exists_rightMonotoneWQO_not_isRegular :
   let L : _root_.Language Bool := {w | ∀ p, p <+: w → p.count true ≤ p.count false}
   let r : List Bool → List Bool → Prop := fun u v => L.leftQuotient u ≤ L.leftQuotient v
   refine ⟨L, r, { refl := fun _ => le_rfl, trans := fun _ _ _ => le_trans }, ?_, ?_, ?_, ?_⟩
-  · let key : List Bool → Bool × ℕ := fun u => (decide (u ∈ L), u.count false - u.count true)
-    have hprod : WellQuasiOrdered (fun p q : Bool × ℕ => p.1 = q.1 ∧ p.2 ≤ q.2) :=
+  · have hprod : WellQuasiOrdered (fun p q : Bool × ℕ => p.1 = q.1 ∧ p.2 ≤ q.2) :=
       (Finite.wellQuasiOrdered (· = · : Bool → Bool → Prop)).prod (wellQuasiOrdered_le (α := ℕ))
     intro f
-    obtain ⟨i, j, hij, htag, hle⟩ := hprod (fun k => key (f k))
+    obtain ⟨i, j, hij, htag, hle⟩ :=
+      hprod fun k => (decide (f k ∈ L), (f k).count false - (f k).count true)
     refine ⟨i, j, hij, fun z hz p hp => ?_⟩
     have hfi : f i ∈ L := fun q hq => hz q (hq.trans (List.prefix_append _ _))
     have hfj : f j ∈ L := of_decide_eq_true (htag.symm.trans (decide_eq_true hfi))
-    rcases hp with ⟨s, hs⟩
     by_cases hplen : p.length ≤ (f j).length
-    · refine hfj p ⟨(f j).drop p.length, ?_⟩
-      have htake := congrArg (List.take p.length) hs
-      rw [List.take_left, List.take_append_of_le_length hplen] at htake
-      exact (congrArg (· ++ (f j).drop p.length) htake).trans (List.take_append_drop p.length (f j))
-    · let q := p.drop (f j).length
-      have hp_eq : p = f j ++ q := by
-        have htake := congrArg (List.take (f j).length) hs
-        rw [List.take_left, List.take_append_of_le_length (by omega)] at htake
-        rw [← htake, List.take_append_drop]
-      have hq_pref : q <+: z := ⟨s, by
-        have hdrop := congrArg (List.drop (f j).length) hs
-        rw [List.drop_left, List.drop_append_of_le_length (by omega)] at hdrop
-        exact hdrop⟩
-      have hiq := hz (f i ++ q) ((List.prefix_append_right_inj (f i)).mpr hq_pref)
+    · exact hfj p ((List.isPrefix_append_of_length hplen).mp hp)
+    · have hp_eq : p = f j ++ z.take (p.length - (f j).length) := by
+        simpa [List.take_append, List.take_of_length_le (Nat.le_of_not_ge hplen)] using
+          List.prefix_iff_eq_take.mp hp
+      have hiq := hz (f i ++ z.take (p.length - (f j).length))
+        ((List.prefix_append_right_inj (f i)).mpr (List.take_prefix _ z))
       have hfi_self := hfi (f i) (List.prefix_refl _)
       have hfj_self := hfj (f j) (List.prefix_refl _)
-      simp only [hp_eq, List.count_append] at hiq ⊢
-      dsimp only [key] at hle
-      omega
+      have ht := congrArg (List.count true) hp_eq
+      have hf := congrArg (List.count false) hp_eq
+      simp only [List.count_append] at hiq ht hf
+      lia
   · intro u v y huv z hz
     change (v ++ y) ++ z ∈ L
     rw [List.append_assoc]
-    exact huv (by change (u ++ y) ++ z ∈ L at hz; rwa [List.append_assoc] at hz)
+    exact huv (show u ++ (y ++ z) ∈ L from List.append_assoc u y z ▸ hz)
   · intro x y hx hxy
-    have hnil : [] ∈ L.leftQuotient y :=
-      hxy (by change x ++ [] ∈ L; simpa only [List.append_nil] using hx)
-    change y ++ [] ∈ L at hnil
+    have hnil : y ++ [] ∈ L := hxy (show x ++ [] ∈ L from by simpa only [List.append_nil] using hx)
     simpa only [List.append_nil] using hnil
   · rw [Language.isRegular_iff_finite_range_leftQuotient]
     intro hfin
-    let repF : ℕ → List Bool := fun m => List.replicate m false
-    have hinj : Function.Injective (L.leftQuotient ∘ repF) := by
+    have hinj : Function.Injective (L.leftQuotient ∘ fun m => List.replicate m false) := by
       intro i j hij
-      dsimp only [Function.comp_apply, repF] at hij
+      dsimp only [Function.comp_apply] at hij
       by_contra hne
       wlog hlt : i < j generalizing i j
-      · exact this hij.symm (Ne.symm hne) (by omega)
+      · exact this hij.symm (Ne.symm hne) (by lia)
       have hmem : List.replicate j true ∈ L.leftQuotient (List.replicate j false) := by
-        intro p ⟨_, hs⟩
-        rw [show p = (List.replicate j false ++ List.replicate j true).take p.length by
-            rw [← hs, List.take_left],
-          List.take_append, List.length_replicate, List.take_replicate, List.take_replicate]
+        intro p hp
+        have hp' : p = (List.replicate j false ++ List.replicate j true).take p.length :=
+          List.prefix_iff_eq_take.mp hp
+        set k := p.length
+        rw [hp', List.take_append, List.length_replicate, List.take_replicate, List.take_replicate]
         simp only [List.count_append, List.count_replicate, beq_self_eq_true, ↓reduceIte,
           Bool.true_eq_false, Bool.false_eq_true, beq_iff_eq, Nat.add_zero, Nat.zero_add]
-        omega
-      have hmem' : List.replicate j true ∈ L.leftQuotient (List.replicate i false) :=
-        hij.symm ▸ hmem
-      have hself := hmem' (List.replicate i false ++ List.replicate j true) (List.prefix_refl _)
+        lia
+      have hself := (hij.symm ▸ hmem)
+        (List.replicate i false ++ List.replicate j true) (List.prefix_refl _)
       simp only [List.count_append, List.count_replicate, beq_self_eq_true, ↓reduceIte,
         Bool.true_eq_false, Bool.false_eq_true, beq_iff_eq, Nat.add_zero, Nat.zero_add] at hself
-      omega
+      lia
     exact Set.infinite_range_of_injective hinj
-      (hfin.subset (Set.range_comp_subset_range repF L.leftQuotient))
+      (hfin.subset (Set.range_comp_subset_range (fun m => List.replicate m false) L.leftQuotient))
 
 /-! ### 5. Haines's regularity theorem via Higman's subword lemma -/
 
@@ -597,14 +501,11 @@ on `List α` (by Higman's lemma). -/
 theorem isMonotoneWQO_sublist [Finite α] :
     IsMonotoneWQO (· <+ · : List α → List α → Prop) where
   isPreorder := { refl := List.Sublist.refl, trans := fun _ _ _ => List.Sublist.trans }
-  wqo := by
-    have hw := (Cslib.Order.WellQuasiOrdersAndKruskalTree.wellQuasiOrdered_sublistForall₂_iff
-      (· = · : α → α → Prop)).mp (Finite.wellQuasiOrdered _)
-    intro f
-    obtain ⟨i, j, hij, h⟩ := hw f
-    have hiff : List.SublistForall₂ (· = ·) (f i) (f j) ↔ f i <+ f j := by
-      simp [List.sublistForall₂_iff]
-    exact ⟨i, j, hij, hiff.mp h⟩
+  wqo f := by
+    obtain ⟨i, j, hij, h⟩ :=
+      (Cslib.Order.WellQuasiOrdersAndKruskalTree.wellQuasiOrdered_sublistForall₂_iff
+        (· = · : α → α → Prop)).mp (Finite.wellQuasiOrdered _) f
+    exact ⟨i, j, hij, by simpa [List.sublistForall₂_iff] using h⟩
   monotone _ _ x y h :=
     List.Sublist.append (List.Sublist.append (List.Sublist.refl x) h) (List.Sublist.refl y)
 

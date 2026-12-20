@@ -49,23 +49,17 @@ theorem isMinimalAutomaton_iff :
       ∀ q : State, ∃ x : List α,
         ∀ y, M.mtr M.start y = q ↔ ((language M).NerodeCongruence).r x y := by
   have hN := ((language M).NerodeCongruence).iseqv
-  constructor
-  · intro hm q
-    have hr : (language M).IsRegular := IsRegular.iff_dfa.mpr ⟨State, inferInstance, M, rfl⟩
-    obtain ⟨φ, hφ, -⟩ := unique_minimal _ hr hm
+  refine ⟨fun hm q => ?_, fun h => ?_⟩
+  · obtain ⟨φ, hφ, -⟩ := unique_minimal _ (IsRegular.iff_dfa.mpr ⟨State, inferInstance, M, rfl⟩) hm
     refine ⟨(φ q).out, fun y => ?_⟩
-    rw [← φ.injective.eq_iff, hφ]
+    rw [← φ.injective.eq_iff, hφ, eq_comm]
     conv_lhs => rw [← Quotient.out_eq (φ q)]
-    exact ⟨fun h => hN.symm (Quotient.exact h), fun h => Quotient.sound (hN.symm h)⟩
-  · intro h
-    choose x hx using h
+    exact Quotient.eq
+  · choose x hx using h
     refine ⟨rfl, Nat.card_congr (Equiv.ofBijective
       (fun q => (Quotient.mk _ (x q) : (language M).NerodeQuotient))
-      ⟨fun q q' hq => ?_, fun c => ?_⟩)⟩
-    · have hxq : M.mtr M.start (x q) = q := (hx q (x q)).mpr (hN.refl _)
-      rw [← hxq]
-      exact (hx q' (x q)).mpr (hN.symm (Quotient.exact hq))
-    · induction c using Quotient.inductionOn with
-      | h y => exact ⟨M.mtr M.start y, Quotient.sound ((hx _ y).mp rfl)⟩
+      ⟨fun q q' hq =>
+        ((hx q (x q)).mpr (hN.refl _)).symm.trans ((hx q' (x q)).mpr (hN.symm (Quotient.exact hq))),
+       Quotient.ind fun y => ⟨M.mtr M.start y, Quotient.sound ((hx _ y).mp rfl)⟩⟩)⟩
 
 end Cslib.Automata.DA.FinAcc

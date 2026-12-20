@@ -121,10 +121,8 @@ theorem ofMulHom_surjective {S : Type u} [Semigroup S] : Function.Surjective (@o
   fun ⟨s⟩ => ⟨s, rfl⟩
 
 theorem toMulHom_monotone {S : Type u} [Semigroup S] [Preorder S] :
-    Monotone (@toMulHom S _) := by
-  intro x y h
-  cases h
-  exact le_rfl
+    Monotone (@toMulHom S _) :=
+  fun _ _ h => h ▸ le_rfl
 
 end DiscreteOrder
 
@@ -198,15 +196,8 @@ theorem Divides.refl (S : FinSemigroup.{u}) : S.Divides S :=
 theorem Divides.of_subsemigroup {S T : FinSemigroup.{u}} (R : Subsemigroup S)
     (h : S.Divides T) : (S.subsemigroup R).Divides T := by
   obtain ⟨U, f, hf⟩ := h
-  let U' : Subsemigroup T :=
-    { carrier := {t | ∃ ht : t ∈ U, f ⟨t, ht⟩ ∈ R}
-      mul_mem' := by
-        rintro a b ⟨ha, hfa⟩ ⟨hb, hfb⟩
-        refine ⟨U.mul_mem ha hb, ?_⟩
-        have hmul : (⟨a * b, U.mul_mem ha hb⟩ : U) = ⟨a, ha⟩ * ⟨b, hb⟩ := rfl
-        rw [hmul, map_mul]
-        exact R.mul_mem hfa hfb }
-  refine ⟨U',
+  refine ⟨⟨{t | ∃ ht : t ∈ U, f ⟨t, ht⟩ ∈ R}, fun ⟨ha, hfa⟩ ⟨hb, hfb⟩ =>
+      ⟨U.mul_mem ha hb, (f.map_mul ⟨_, ha⟩ ⟨_, hb⟩).symm ▸ R.mul_mem hfa hfb⟩⟩,
     ⟨fun u => ⟨f ⟨u.val, u.property.1⟩, u.property.2⟩,
      fun a b => Subtype.ext (f.map_mul ⟨a.val, a.property.1⟩ ⟨b.val, b.property.1⟩)⟩, ?_⟩
   rintro ⟨s, hs⟩
@@ -214,9 +205,9 @@ theorem Divides.of_subsemigroup {S T : FinSemigroup.{u}} (R : Subsemigroup S)
   exact ⟨⟨t, ⟨ht, hft.symm ▸ hs⟩⟩, Subtype.ext hft⟩
 
 theorem Divides.of_quotient {S T U : FinSemigroup.{u}} (f : S →ₙ* U)
-    (hf : Function.Surjective f) (h : S.Divides T) : U.Divides T := by
-  obtain ⟨R, g, hg⟩ := h
-  exact ⟨R, f.comp g, hf.comp hg⟩
+    (hf : Function.Surjective f) (h : S.Divides T) : U.Divides T :=
+  let ⟨R, g, hg⟩ := h
+  ⟨R, f.comp g, hf.comp hg⟩
 
 end FinSemigroup
 
@@ -265,44 +256,30 @@ theorem Divides.refl (S : FinOrderedSemigroup.{u}) : S.Divides S :=
 theorem Divides.of_subsemigroup {S T : FinOrderedSemigroup.{u}} (R : Subsemigroup S)
     (h : S.Divides T) : (S.subsemigroup R).Divides T := by
   obtain ⟨U, f, hf_surj, hf_mono⟩ := h
-  let U' : Subsemigroup T :=
-    { carrier := {t | ∃ ht : t ∈ U, f ⟨t, ht⟩ ∈ R}
-      mul_mem' := by
-        rintro a b ⟨ha, hfa⟩ ⟨hb, hfb⟩
-        refine ⟨U.mul_mem ha hb, ?_⟩
-        have hmul : (⟨a * b, U.mul_mem ha hb⟩ : U) = ⟨a, ha⟩ * ⟨b, hb⟩ := rfl
-        rw [hmul, map_mul]
-        exact R.mul_mem hfa hfb }
-  refine ⟨U',
+  refine ⟨⟨{t | ∃ ht : t ∈ U, f ⟨t, ht⟩ ∈ R}, fun ⟨ha, hfa⟩ ⟨hb, hfb⟩ =>
+      ⟨U.mul_mem ha hb, (f.map_mul ⟨_, ha⟩ ⟨_, hb⟩).symm ▸ R.mul_mem hfa hfb⟩⟩,
     ⟨fun u => ⟨f ⟨u.val, u.property.1⟩, u.property.2⟩,
-     fun a b => Subtype.ext (f.map_mul ⟨a.val, a.property.1⟩ ⟨b.val, b.property.1⟩)⟩, ?_, ?_⟩
-  · rintro ⟨s, hs⟩
-    obtain ⟨⟨t, ht⟩, hft⟩ := hf_surj s
-    exact ⟨⟨t, ⟨ht, hft.symm ▸ hs⟩⟩, Subtype.ext hft⟩
-  · intro a b hab
-    exact hf_mono hab
+     fun a b => Subtype.ext (f.map_mul ⟨a.val, a.property.1⟩ ⟨b.val, b.property.1⟩)⟩, ?_,
+    fun _ _ hab => hf_mono hab⟩
+  rintro ⟨s, hs⟩
+  obtain ⟨⟨t, ht⟩, hft⟩ := hf_surj s
+  exact ⟨⟨t, ⟨ht, hft.symm ▸ hs⟩⟩, Subtype.ext hft⟩
 
 theorem Divides.of_quotient {S T U : FinOrderedSemigroup.{u}} (f : S →ₙ* U)
-    (hf_surj : Function.Surjective f) (hf_mono : Monotone f) (h : S.Divides T) : U.Divides T := by
-  obtain ⟨R, g, hg_surj, hg_mono⟩ := h
-  exact ⟨R, f.comp g, hf_surj.comp hg_surj, hf_mono.comp hg_mono⟩
+    (hf_surj : Function.Surjective f) (hf_mono : Monotone f) (h : S.Divides T) : U.Divides T :=
+  let ⟨R, g, hg_surj, hg_mono⟩ := h
+  ⟨R, f.comp g, hf_surj.comp hg_surj, hf_mono.comp hg_mono⟩
 
 theorem Divides.dual {S T : FinOrderedSemigroup.{u}} (h : S.Divides T) :
     S.dual.Divides T.dual := by
   obtain ⟨R, f, hf_surj, hf_mono⟩ := h
-  let R' : Subsemigroup T.dual :=
-    { carrier := OrderDual.ofDual ⁻¹' (R : Set T)
-      mul_mem' := fun ha hb => R.mul_mem ha hb }
-  let f' : R' →ₙ* S.dual :=
-    { toFun := fun r => OrderDual.toDual (f ⟨OrderDual.ofDual r.val, r.property⟩)
-      map_mul' := fun a b => congrArg OrderDual.toDual
-        (f.map_mul ⟨OrderDual.ofDual a.val, a.property⟩ ⟨OrderDual.ofDual b.val, b.property⟩) }
-  refine ⟨R', f', ?_, ?_⟩
-  · intro s
-    obtain ⟨⟨t, ht⟩, hft⟩ := hf_surj (OrderDual.ofDual s)
-    exact ⟨⟨OrderDual.toDual t, ht⟩, congrArg OrderDual.toDual hft⟩
-  · intro a b hab
-    exact hf_mono hab
+  refine ⟨⟨OrderDual.ofDual ⁻¹' (R : Set T), fun ha hb => R.mul_mem ha hb⟩,
+    ⟨fun r => OrderDual.toDual (f ⟨OrderDual.ofDual r.val, r.property⟩),
+     fun a b => congrArg OrderDual.toDual
+       (f.map_mul ⟨OrderDual.ofDual a.val, a.property⟩ ⟨OrderDual.ofDual b.val, b.property⟩)⟩,
+    fun s => ?_, fun _ _ hab => hf_mono hab⟩
+  obtain ⟨⟨t, ht⟩, hft⟩ := hf_surj (OrderDual.ofDual s)
+  exact ⟨⟨OrderDual.toDual t, ht⟩, congrArg OrderDual.toDual hft⟩
 
 end FinOrderedSemigroup
 
@@ -349,9 +326,9 @@ theorem mem_pi (V : OrderedPseudovariety.{u}) {ι : Type u} [Finite ι]
   V.mem_pi' S hS
 
 theorem mem_of_divides (V : OrderedPseudovariety.{u}) {S T : FinOrderedSemigroup.{u}}
-    (hT : T ∈ V) (h : S.Divides T) : S ∈ V := by
-  obtain ⟨R, f, hf_surj, hf_mono⟩ := h
-  exact V.mem_quotient (V.mem_subsemigroup hT R) f hf_surj hf_mono
+    (hT : T ∈ V) (h : S.Divides T) : S ∈ V :=
+  let ⟨R, f, hf_surj, hf_mono⟩ := h
+  V.mem_quotient (V.mem_subsemigroup hT R) f hf_surj hf_mono
 
 theorem mem_of_iso (V : OrderedPseudovariety.{u}) {S T : FinOrderedSemigroup.{u}}
     (hS : S ∈ V) (e : S ≃*o T) : T ∈ V :=
@@ -363,50 +340,33 @@ ordered semigroups dividing a finite direct product of members of `C`
 def generate (C : Set FinOrderedSemigroup.{u}) : OrderedPseudovariety.{u} where
   carrier := { S | ∃ (ι : Type u) (_ : Finite ι) (T : ι → FinOrderedSemigroup.{u}),
     (∀ i, T i ∈ C) ∧ S.Divides (FinOrderedSemigroup.pi T) }
-  mem_subsemigroup' := by
-    rintro S ⟨ι, hι, T, hT, hdiv⟩ R
-    exact ⟨ι, hι, T, hT, hdiv.of_subsemigroup R⟩
-  mem_quotient' := by
-    rintro S U ⟨ι, hι, T, hT, hdiv⟩ f hf_surj hf_mono
-    exact ⟨ι, hι, T, hT, hdiv.of_quotient f hf_surj hf_mono⟩
+  mem_subsemigroup' := fun ⟨ι, hι, T, hT, hdiv⟩ R => ⟨ι, hι, T, hT, hdiv.of_subsemigroup R⟩
+  mem_quotient' := fun ⟨ι, hι, T, hT, hdiv⟩ f h1 h2 => ⟨ι, hι, T, hT, hdiv.of_quotient f h1 h2⟩
   mem_pi' := by
     intro J hJ S hS
     choose I hI T hT hdiv using hS
     choose R f hf_surj hf_mono using hdiv
-    refine ⟨Σ j : J, I j, inferInstance, fun p => T p.1 p.2, fun p => hT p.1 p.2, ?_⟩
-    let P := FinOrderedSemigroup.pi (fun p : Σ j : J, I j => T p.1 p.2)
-    let R' : Subsemigroup P :=
-      { carrier := { g | ∀ j : J, (fun i => g ⟨j, i⟩) ∈ R j }
-        mul_mem' := fun ha hb j => (R j).mul_mem (ha j) (hb j) }
-    let f' : R' →ₙ* FinOrderedSemigroup.pi S :=
-      { toFun := fun g j => f j ⟨fun i => g.val ⟨j, i⟩, g.property j⟩
-        map_mul' := fun a b => funext fun j =>
-          (f j).map_mul ⟨fun i => a.val ⟨j, i⟩, a.property j⟩
-            ⟨fun i => b.val ⟨j, i⟩, b.property j⟩ }
-    refine ⟨R', f', ?_, ?_⟩
-    · intro s
-      have hex : ∀ j : J, ∃ r : R j, f j r = s j := fun j => hf_surj j (s j)
-      choose r hr using hex
-      refine ⟨⟨fun p => (r p.1).val p.2, fun j => (r j).property⟩, funext fun j => hr j⟩
-    · intro a b hab j
-      exact hf_mono j (fun i => hab ⟨j, i⟩)
+    refine ⟨Σ j : J, I j, inferInstance, fun p => T p.1 p.2, fun p => hT p.1 p.2,
+      ⟨{ g | ∀ j : J, (fun i => g ⟨j, i⟩) ∈ R j }, fun ha hb j => (R j).mul_mem (ha j) (hb j)⟩,
+      ⟨fun g j => f j ⟨fun i => g.val ⟨j, i⟩, g.property j⟩,
+       fun a b => funext fun j => (f j).map_mul ⟨_, a.property j⟩ ⟨_, b.property j⟩⟩,
+      fun s => ?_, fun _ _ hab j => hf_mono j fun i => hab ⟨j, i⟩⟩
+    choose r hr using fun j => hf_surj j (s j)
+    exact ⟨⟨fun p => (r p.1).val p.2, fun j => (r j).property⟩, funext hr⟩
 
 theorem mem_generate_iff {C : Set FinOrderedSemigroup.{u}} {S : FinOrderedSemigroup.{u}} :
     S ∈ generate C ↔ ∃ (ι : Type u) (_ : Finite ι) (T : ι → FinOrderedSemigroup.{u}),
       (∀ i, T i ∈ C) ∧ S.Divides (FinOrderedSemigroup.pi T) := Iff.rfl
 
-theorem subset_generate (C : Set FinOrderedSemigroup.{u}) : C ⊆ (generate C : Set _) := by
-  intro S hS
-  refine ⟨PUnit.{u + 1}, inferInstance, fun _ => S, fun _ => hS, ?_⟩
-  refine ⟨⊤, ⟨fun x => x.val PUnit.unit, fun _ _ => rfl⟩,
+theorem subset_generate (C : Set FinOrderedSemigroup.{u}) : C ⊆ (generate C : Set _) :=
+  fun S hS => ⟨PUnit.{u + 1}, inferInstance, fun _ => S, fun _ => hS,
+    ⊤, ⟨fun x => x.val PUnit.unit, fun _ _ => rfl⟩,
     fun s => ⟨⟨fun _ => s, trivial⟩, rfl⟩, fun _ _ h => h PUnit.unit⟩
 
 theorem generate_le_iff {C : Set FinOrderedSemigroup.{u}} {V : OrderedPseudovariety.{u}} :
-    generate C ≤ V ↔ C ⊆ (V : Set _) := by
-  constructor
-  · exact fun h => (subset_generate C).trans h
-  · rintro h S ⟨ι, _, T, hT, hdiv⟩
-    exact V.mem_of_divides (V.mem_pi T fun i => h (hT i)) hdiv
+    generate C ≤ V ↔ C ⊆ (V : Set _) :=
+  ⟨fun h => (subset_generate C).trans h,
+   fun h _ ⟨_, _, T, hT, hdiv⟩ => V.mem_of_divides (V.mem_pi T fun i => h (hT i)) hdiv⟩
 
 end OrderedPseudovariety
 
@@ -449,57 +409,41 @@ theorem mem_pi (V : Pseudovariety.{u}) {ι : Type u} [Finite ι]
   V.mem_pi' S hS
 
 theorem mem_of_divides (V : Pseudovariety.{u}) {S T : FinSemigroup.{u}}
-    (hT : T ∈ V) (h : S.Divides T) : S ∈ V := by
-  obtain ⟨R, f, hf⟩ := h
-  exact V.mem_quotient (V.mem_subsemigroup hT R) f hf
+    (hT : T ∈ V) (h : S.Divides T) : S ∈ V :=
+  let ⟨R, f, hf⟩ := h
+  V.mem_quotient (V.mem_subsemigroup hT R) f hf
 
 /-- The pseudovariety generated by a class `C` of finite semigroups: the finite semigroups
 dividing a finite direct product of members of `C` [Pin, Section 4][Pin1997]. -/
 def generate (C : Set FinSemigroup.{u}) : Pseudovariety.{u} where
   carrier := { S | ∃ (ι : Type u) (_ : Finite ι) (T : ι → FinSemigroup.{u}),
     (∀ i, T i ∈ C) ∧ S.Divides (FinSemigroup.pi T) }
-  mem_subsemigroup' := by
-    rintro S ⟨ι, hι, T, hT, hdiv⟩ R
-    exact ⟨ι, hι, T, hT, hdiv.of_subsemigroup R⟩
-  mem_quotient' := by
-    rintro S U ⟨ι, hι, T, hT, hdiv⟩ f hf
-    exact ⟨ι, hι, T, hT, hdiv.of_quotient f hf⟩
+  mem_subsemigroup' := fun ⟨ι, hι, T, hT, hdiv⟩ R => ⟨ι, hι, T, hT, hdiv.of_subsemigroup R⟩
+  mem_quotient' := fun ⟨ι, hι, T, hT, hdiv⟩ f hf => ⟨ι, hι, T, hT, hdiv.of_quotient f hf⟩
   mem_pi' := by
     intro J hJ S hS
     choose I hI T hT hdiv using hS
     choose R f hf using hdiv
-    refine ⟨Σ j : J, I j, inferInstance, fun p => T p.1 p.2, fun p => hT p.1 p.2, ?_⟩
-    let P := FinSemigroup.pi (fun p : Σ j : J, I j => T p.1 p.2)
-    let R' : Subsemigroup P :=
-      { carrier := { g | ∀ j : J, (fun i => g ⟨j, i⟩) ∈ R j }
-        mul_mem' := fun ha hb j => (R j).mul_mem (ha j) (hb j) }
-    let f' : R' →ₙ* FinSemigroup.pi S :=
-      { toFun := fun g j => f j ⟨fun i => g.val ⟨j, i⟩, g.property j⟩
-        map_mul' := fun a b => funext fun j =>
-          (f j).map_mul ⟨fun i => a.val ⟨j, i⟩, a.property j⟩
-            ⟨fun i => b.val ⟨j, i⟩, b.property j⟩ }
-    refine ⟨R', f', ?_⟩
-    intro s
-    have hex : ∀ j : J, ∃ r : R j, f j r = s j := fun j => hf j (s j)
-    choose r hr using hex
-    exact ⟨⟨fun p => (r p.1).val p.2, fun j => (r j).property⟩, funext fun j => hr j⟩
+    refine ⟨Σ j : J, I j, inferInstance, fun p => T p.1 p.2, fun p => hT p.1 p.2,
+      ⟨{ g | ∀ j : J, (fun i => g ⟨j, i⟩) ∈ R j }, fun ha hb j => (R j).mul_mem (ha j) (hb j)⟩,
+      ⟨fun g j => f j ⟨fun i => g.val ⟨j, i⟩, g.property j⟩,
+       fun a b => funext fun j => (f j).map_mul ⟨_, a.property j⟩ ⟨_, b.property j⟩⟩,
+      fun s => ?_⟩
+    choose r hr using fun j => hf j (s j)
+    exact ⟨⟨fun p => (r p.1).val p.2, fun j => (r j).property⟩, funext hr⟩
 
 theorem mem_generate_iff {C : Set FinSemigroup.{u}} {S : FinSemigroup.{u}} :
     S ∈ generate C ↔ ∃ (ι : Type u) (_ : Finite ι) (T : ι → FinSemigroup.{u}),
       (∀ i, T i ∈ C) ∧ S.Divides (FinSemigroup.pi T) := Iff.rfl
 
-theorem subset_generate (C : Set FinSemigroup.{u}) : C ⊆ (generate C : Set _) := by
-  intro S hS
-  refine ⟨PUnit.{u + 1}, inferInstance, fun _ => S, fun _ => hS, ?_⟩
-  exact ⟨⊤, ⟨fun x => x.val PUnit.unit, fun _ _ => rfl⟩,
-    fun s => ⟨⟨fun _ => s, trivial⟩, rfl⟩⟩
+theorem subset_generate (C : Set FinSemigroup.{u}) : C ⊆ (generate C : Set _) :=
+  fun S hS => ⟨PUnit.{u + 1}, inferInstance, fun _ => S, fun _ => hS,
+    ⊤, ⟨fun x => x.val PUnit.unit, fun _ _ => rfl⟩, fun s => ⟨⟨fun _ => s, trivial⟩, rfl⟩⟩
 
 theorem generate_le_iff {C : Set FinSemigroup.{u}} {V : Pseudovariety.{u}} :
-    generate C ≤ V ↔ C ⊆ (V : Set _) := by
-  constructor
-  · exact fun h => (subset_generate C).trans h
-  · rintro h S ⟨ι, _, T, hT, hdiv⟩
-    exact V.mem_of_divides (V.mem_pi T fun i => h (hT i)) hdiv
+    generate C ≤ V ↔ C ⊆ (V : Set _) :=
+  ⟨fun h => (subset_generate C).trans h,
+   fun h _ ⟨_, _, T, hT, hdiv⟩ => V.mem_of_divides (V.mem_pi T fun i => h (hT i)) hdiv⟩
 
 /-- Embed a pseudovariety of finite semigroups into ordered pseudovarieties by admitting every
 compatible partial order on members of `V`. -/
@@ -514,12 +458,9 @@ theorem mem_toOrdered_iff {V : Pseudovariety.{u}} {S : FinOrderedSemigroup.{u}} 
     S ∈ V.toOrdered ↔ S.toFinSemigroup ∈ V := Iff.rfl
 
 theorem toDiscrete_mem_toOrdered_iff {V : Pseudovariety.{u}} {S : FinSemigroup.{u}} :
-    S.toDiscrete ∈ V.toOrdered ↔ S ∈ V := by
-  constructor
-  · intro h
-    exact V.mem_quotient h DiscreteOrder.toMulHom DiscreteOrder.toMulHom_surjective
-  · intro h
-    exact V.mem_quotient h DiscreteOrder.ofMulHom DiscreteOrder.ofMulHom_surjective
+    S.toDiscrete ∈ V.toOrdered ↔ S ∈ V :=
+  ⟨fun h => V.mem_quotient h DiscreteOrder.toMulHom DiscreteOrder.toMulHom_surjective,
+   fun h => V.mem_quotient h DiscreteOrder.ofMulHom DiscreteOrder.ofMulHom_surjective⟩
 
 end Pseudovariety
 
@@ -575,8 +516,7 @@ theorem biUnion_mem (𝒱 : PosPlusVariety.{u}) {A : Type u} [Finite A] {ι : Ty
   induction s, hs using Set.Finite.induction_on with
   | empty => simpa using 𝒱.empty_mem' A
   | @insert a t _ _ ih =>
-    rw [Set.biUnion_insert]
-    exact 𝒱.union_mem' (hf a (Set.mem_insert a t))
+    exact Set.biUnion_insert a t f ▸ 𝒱.union_mem' (hf a (Set.mem_insert a t))
       (ih fun i hi => hf i (Set.mem_insert_of_mem a hi))
 
 theorem biInter_mem (𝒱 : PosPlusVariety.{u}) {A : Type u} [Finite A] {ι : Type*}
@@ -585,46 +525,32 @@ theorem biInter_mem (𝒱 : PosPlusVariety.{u}) {A : Type u} [Finite A] {ι : Ty
   induction s, hs using Set.Finite.induction_on with
   | empty => simpa using 𝒱.univ_mem' A
   | @insert a t _ _ ih =>
-    rw [Set.biInter_insert]
-    exact 𝒱.inter_mem' (hf a (Set.mem_insert a t))
+    exact Set.biInter_insert a t f ▸ 𝒱.inter_mem' (hf a (Set.mem_insert a t))
       (ih fun i hi => hf i (Set.mem_insert_of_mem a hi))
 
 theorem iInter_mem (𝒱 : PosPlusVariety.{u}) {A : Type u} [Finite A] {ι : Type*} [Finite ι]
     {f : ι → PlusLanguage A} (hf : ∀ i, f i ∈ 𝒱.langs A) :
     (⋂ i, f i) ∈ 𝒱.langs A := by
-  have h := 𝒱.biInter_mem Set.finite_univ (f := f) (fun i _ => hf i)
-  simpa using h
+  simpa using 𝒱.biInter_mem Set.finite_univ fun i _ => hf i
 
 theorem leftQuot_mem (𝒱 : PosPlusVariety.{u}) {A : Type u} [Finite A]
     (u : FreeSemigroup A) {L : PlusLanguage A} (hL : L ∈ 𝒱.langs A) :
     L.leftQuot u ∈ 𝒱.langs A := by
   induction u using FreeSemigroup.recOnMul generalizing L with
   | ih1 a => exact 𝒱.leftQuot_of_mem' a hL
-  | ih2 a y _ ihy =>
-    rw [PlusLanguage.leftQuot_mul]
-    exact ihy (𝒱.leftQuot_of_mem' a hL)
+  | ih2 a y _ ihy => exact PlusLanguage.leftQuot_mul _ _ _ ▸ ihy (𝒱.leftQuot_of_mem' a hL)
 
 theorem rightQuot_mem (𝒱 : PosPlusVariety.{u}) {A : Type u} [Finite A]
     (u : FreeSemigroup A) {L : PlusLanguage A} (hL : L ∈ 𝒱.langs A) :
     L.rightQuot u ∈ 𝒱.langs A := by
   induction u using FreeSemigroup.recOnMul generalizing L with
   | ih1 a => exact 𝒱.rightQuot_of_mem' a hL
-  | ih2 a y _ ihy =>
-    rw [PlusLanguage.rightQuot_mul]
-    exact 𝒱.rightQuot_of_mem' a (ihy hL)
+  | ih2 a y _ ihy => exact PlusLanguage.rightQuot_mul _ _ _ ▸ 𝒱.rightQuot_of_mem' a (ihy hL)
 
 theorem contextQuot_mem (𝒱 : PosPlusVariety.{u}) {A : Type u} [Finite A]
     (x y : WithOne (FreeSemigroup A)) {L : PlusLanguage A} (hL : L ∈ 𝒱.langs A) :
     L.contextQuot x y ∈ 𝒱.langs A := by
-  cases x with
-  | one =>
-    cases y with
-    | one => simpa using hL
-    | coe v => simpa using 𝒱.rightQuot_mem v hL
-  | coe u =>
-    cases y with
-    | one => simpa using 𝒱.leftQuot_mem u hL
-    | coe v => simpa using 𝒱.leftQuot_mem u (𝒱.rightQuot_mem v hL)
+  cases x <;> cases y <;> simp [hL, 𝒱.leftQuot_mem, 𝒱.rightQuot_mem]
 
 end PosPlusVariety
 
@@ -662,9 +588,8 @@ private theorem mem_of_orderedRecognizedByHom (V : OrderedPseudovariety.{u})
     (hrec : PlusLanguage.OrderedRecognizedByHom φ L) :
     ∃ h : L.IsRecognizable, FinOrderedSemigroup.ofSyntactic L h ∈ V := by
   obtain ⟨P, hP, hPL⟩ := PlusLanguage.orderedRecognizedByHom_iff.mp hrec
-  have hL : L.IsRecognizable :=
-    PlusLanguage.isRecognizable_of_recognizedByHom (PlusLanguage.recognizedByHom_iff.mpr ⟨P, hPL⟩)
-  refine ⟨hL, ?_⟩
+  refine ⟨PlusLanguage.isRecognizable_of_recognizedByHom
+    (PlusLanguage.recognizedByHom_iff.mpr ⟨P, hPL⟩), ?_⟩
   obtain ⟨ψ, hψ_surj, hψ_mono, _⟩ := PlusLanguage.exists_orderedFactor_syntacticHom
     (S := S.subsemigroup φ.srange) φ.srangeRestrict_surjective
     (PlusLanguage.orderedRecognizedByHom_iff.mpr
@@ -681,27 +606,23 @@ private theorem mem_of_binary_op (V : OrderedPseudovariety.{u}) {A : Type u}
   let T : ULift.{u} Bool → FinOrderedSemigroup.{u} :=
     fun b => if b.down then FinOrderedSemigroup.ofSyntactic L₁ h₁
              else FinOrderedSemigroup.ofSyntactic L₂ h₂
-  have hP : FinOrderedSemigroup.pi T ∈ V :=
-    V.mem_pi T fun ⟨b⟩ => by cases b <;> assumption
+  have hP : FinOrderedSemigroup.pi T ∈ V := V.mem_pi T fun ⟨b⟩ => by cases b <;> assumption
   let φ : FreeSemigroup A →ₙ* FinOrderedSemigroup.pi T :=
-    { toFun := fun w ⟨b⟩ => match b with
-        | true => PlusLanguage.syntacticHom L₁ w
-        | false => PlusLanguage.syntacticHom L₂ w
-      map_mul' := fun x y => funext fun ⟨b⟩ => by cases b <;> exact map_mul _ x y }
-  let Q : Set (FinOrderedSemigroup.pi T) :=
-    { s | op (s ⟨true⟩ ∈ PlusLanguage.syntacticImage L₁)
-             (s ⟨false⟩ ∈ PlusLanguage.syntacticImage L₂) }
-  have hQ_low : IsLowerSet Q := fun _ _ hab h =>
-    hop (PlusLanguage.isLowerSet_syntacticImage L₁ (hab ⟨true⟩))
-      (PlusLanguage.isLowerSet_syntacticImage L₂ (hab ⟨false⟩)) h
-  have hQ_pre : φ ⁻¹' Q = {w | op (w ∈ L₁) (w ∈ L₂)} := by
-    ext w
-    change op (PlusLanguage.syntacticHom L₁ w ∈ PlusLanguage.syntacticImage L₁)
-        (PlusLanguage.syntacticHom L₂ w ∈ PlusLanguage.syntacticImage L₂) ↔
-      op (w ∈ L₁) (w ∈ L₂)
-    simp only [PlusLanguage.syntacticHom_mem_syntacticImage]
-  exact V.mem_of_orderedRecognizedByHom hP
-    (PlusLanguage.orderedRecognizedByHom_iff.mpr ⟨Q, hQ_low, hQ_pre⟩)
+    ⟨fun w ⟨b⟩ => match b with
+      | true => PlusLanguage.syntacticHom L₁ w
+      | false => PlusLanguage.syntacticHom L₂ w,
+     fun x y => funext fun ⟨b⟩ => by cases b <;> exact map_mul _ x y⟩
+  exact V.mem_of_orderedRecognizedByHom hP (φ := φ)
+    (PlusLanguage.orderedRecognizedByHom_iff.mpr
+      ⟨{ s | op (s ⟨true⟩ ∈ PlusLanguage.syntacticImage L₁)
+                (s ⟨false⟩ ∈ PlusLanguage.syntacticImage L₂) },
+       fun _ _ hab => hop (PlusLanguage.isLowerSet_syntacticImage L₁ (hab ⟨true⟩))
+         (PlusLanguage.isLowerSet_syntacticImage L₂ (hab ⟨false⟩)),
+       Set.ext fun w => by
+         change op (PlusLanguage.syntacticHom L₁ w ∈ PlusLanguage.syntacticImage L₁)
+             (PlusLanguage.syntacticHom L₂ w ∈ PlusLanguage.syntacticImage L₂) ↔
+           op (w ∈ L₁) (w ∈ L₂)
+         simp only [PlusLanguage.syntacticHom_mem_syntacticImage]⟩)
 
 /-- The positive `+`-variety of languages associated with an ordered pseudovariety `V`:
 `L ∈ V.toPosPlusVariety.langs A` iff `L` is recognizable and its ordered syntactic semigroup
@@ -710,44 +631,35 @@ def toPosPlusVariety (V : OrderedPseudovariety.{u}) : PosPlusVariety.{u} where
   langs A _ := { L : PlusLanguage A | ∃ h : L.IsRecognizable,
     FinOrderedSemigroup.ofSyntactic L h ∈ V }
   isRecognizable' := fun ⟨h, _⟩ => h
-  empty_mem' A _ := by
-    let S₀ : FinOrderedSemigroup.{u} :=
-      FinOrderedSemigroup.pi (PEmpty.elim : PEmpty.{u + 1} → FinOrderedSemigroup.{u})
-    have hS₀ : S₀ ∈ V := V.mem_pi _ fun e => e.elim
-    let φ : FreeSemigroup A →ₙ* S₀ := ⟨fun _ e => e.elim, fun _ _ => funext fun e => e.elim⟩
-    exact V.mem_of_orderedRecognizedByHom hS₀ (φ := φ)
+  empty_mem' A _ :=
+    V.mem_of_orderedRecognizedByHom (V.mem_pi (PEmpty.elim : PEmpty.{u + 1} → _) fun e => e.elim)
+      (φ := ⟨fun _ e => e.elim, fun _ _ => funext fun e => e.elim⟩)
       (PlusLanguage.orderedRecognizedByHom_iff.mpr ⟨∅, isLowerSet_empty, rfl⟩)
-  univ_mem' A _ := by
-    let S₀ : FinOrderedSemigroup.{u} :=
-      FinOrderedSemigroup.pi (PEmpty.elim : PEmpty.{u + 1} → FinOrderedSemigroup.{u})
-    have hS₀ : S₀ ∈ V := V.mem_pi _ fun e => e.elim
-    let φ : FreeSemigroup A →ₙ* S₀ := ⟨fun _ e => e.elim, fun _ _ => funext fun e => e.elim⟩
-    exact V.mem_of_orderedRecognizedByHom hS₀ (φ := φ)
+  univ_mem' A _ :=
+    V.mem_of_orderedRecognizedByHom (V.mem_pi (PEmpty.elim : PEmpty.{u + 1} → _) fun e => e.elim)
+      (φ := ⟨fun _ e => e.elim, fun _ _ => funext fun e => e.elim⟩)
       (PlusLanguage.orderedRecognizedByHom_iff.mpr ⟨Set.univ, isLowerSet_univ, rfl⟩)
-  union_mem' := by
-    rintro A _ L₁ L₂ ⟨h₁, hS₁⟩ ⟨h₂, hS₂⟩
-    exact V.mem_of_binary_op h₁ hS₁ h₂ hS₂ Or fun hp hq h => h.imp hp hq
-  inter_mem' := by
-    rintro A _ L₁ L₂ ⟨h₁, hS₁⟩ ⟨h₂, hS₂⟩
-    exact V.mem_of_binary_op h₁ hS₁ h₂ hS₂ And fun hp hq h => ⟨hp h.1, hq h.2⟩
-  preimage_mem' := by
-    rintro A B _ _ φ L ⟨hL, hSL⟩
-    exact V.mem_of_orderedRecognizedByHom hSL
-      ((PlusLanguage.orderedRecognizedByHom_syntacticHom L).preimage φ)
+  union_mem' := fun ⟨h₁, hS₁⟩ ⟨h₂, hS₂⟩ =>
+    V.mem_of_binary_op h₁ hS₁ h₂ hS₂ Or fun hp hq h => h.imp hp hq
+  inter_mem' := fun ⟨h₁, hS₁⟩ ⟨h₂, hS₂⟩ =>
+    V.mem_of_binary_op h₁ hS₁ h₂ hS₂ And fun hp hq h => ⟨hp h.1, hq h.2⟩
+  preimage_mem' φ := fun ⟨_, hSL⟩ =>
+    V.mem_of_orderedRecognizedByHom hSL
+      ((PlusLanguage.orderedRecognizedByHom_syntacticHom _).preimage φ)
   leftQuot_of_mem' := by
-    rintro A _ a L ⟨hL, hSL⟩
-    have hrec : PlusLanguage.OrderedRecognizedByHom (PlusLanguage.syntacticHom L)
-        (L.leftQuot (FreeSemigroup.of a)) := by
-      simpa using (PlusLanguage.orderedRecognizedByHom_syntacticHom L).contextQuot
-        (FreeSemigroup.of a : WithOne (FreeSemigroup A)) 1
-    exact V.mem_of_orderedRecognizedByHom hSL hrec
+    rintro A _ a L ⟨_, hSL⟩
+    exact V.mem_of_orderedRecognizedByHom hSL
+      (show PlusLanguage.OrderedRecognizedByHom (PlusLanguage.syntacticHom L)
+          (L.leftQuot (FreeSemigroup.of a)) by
+        simpa using (PlusLanguage.orderedRecognizedByHom_syntacticHom L).contextQuot
+          (FreeSemigroup.of a : WithOne (FreeSemigroup A)) 1)
   rightQuot_of_mem' := by
-    rintro A _ a L ⟨hL, hSL⟩
-    have hrec : PlusLanguage.OrderedRecognizedByHom (PlusLanguage.syntacticHom L)
-        (L.rightQuot (FreeSemigroup.of a)) := by
-      simpa using (PlusLanguage.orderedRecognizedByHom_syntacticHom L).contextQuot
-        1 (FreeSemigroup.of a : WithOne (FreeSemigroup A))
-    exact V.mem_of_orderedRecognizedByHom hSL hrec
+    rintro A _ a L ⟨_, hSL⟩
+    exact V.mem_of_orderedRecognizedByHom hSL
+      (show PlusLanguage.OrderedRecognizedByHom (PlusLanguage.syntacticHom L)
+          (L.rightQuot (FreeSemigroup.of a)) by
+        simpa using (PlusLanguage.orderedRecognizedByHom_syntacticHom L).contextQuot
+          1 (FreeSemigroup.of a : WithOne (FreeSemigroup A)))
 
 /-- Syntactic-semigroup characterization of membership in `V.toPosPlusVariety`
 [Pin, Section 4.2, Proposition 4.5][Pin1997]. -/
@@ -763,62 +675,46 @@ theorem mem_toPosPlusVariety_iff {V : OrderedPseudovariety.{u}} {A : Type u} [Fi
     {L : PlusLanguage A} :
     L ∈ V.toPosPlusVariety.langs A ↔
       ∃ S ∈ V, ∃ φ : FreeSemigroup A →ₙ* S, L.OrderedRecognizedByHom φ := by
-  constructor
-  · rintro ⟨hL, hSL⟩
-    exact ⟨FinOrderedSemigroup.ofSyntactic L hL, hSL, PlusLanguage.syntacticHom L,
-      PlusLanguage.orderedRecognizedByHom_syntacticHom L⟩
-  · rintro ⟨S, hS, φ, hrec⟩
-    exact V.mem_of_orderedRecognizedByHom hS hrec
+  exact ⟨fun ⟨hL, hSL⟩ => ⟨FinOrderedSemigroup.ofSyntactic L hL, hSL, PlusLanguage.syntacticHom L,
+      PlusLanguage.orderedRecognizedByHom_syntacticHom L⟩,
+   fun ⟨_, hS, _, hrec⟩ => V.mem_of_orderedRecognizedByHom hS hrec⟩
 
 /-- **Pin Proposition 4.4**: the map `V ↦ V.toPosPlusVariety` preserves and reflects inclusion
 [Pin, Section 4.2, Proposition 4.4][Pin1997]. -/
 theorem toPosPlusVariety_le_iff {V W : OrderedPseudovariety.{u}} :
     V.toPosPlusVariety ≤ W.toPosPlusVariety ↔ V ≤ W := by
-  constructor
-  · intro hVW S hS
-    let π : FreeSemigroup S →ₙ* S := FreeSemigroup.lift id
-    let L : S → PlusLanguage S := fun s => π ⁻¹' Set.Iic s
-    have hL_in_W : ∀ s : S, L s ∈ W.toPosPlusVariety.langs S := fun s =>
-      hVW S (mem_toPosPlusVariety_iff.mpr
-        ⟨S, hS, π, PlusLanguage.orderedRecognizedByHom_iff.mpr
-          ⟨Set.Iic s, IsLowerSet.Iic s, rfl⟩⟩)
-    let T : S → FinOrderedSemigroup.{u} := fun s =>
-      FinOrderedSemigroup.ofSyntactic (L s) (hL_in_W s).1
-    have hP : FinOrderedSemigroup.pi T ∈ W := W.mem_pi T fun s => (hL_in_W s).2
-    let Φ : FreeSemigroup S →ₙ* FinOrderedSemigroup.pi T :=
-      { toFun := fun w s => PlusLanguage.syntacticHom (L s) w
-        map_mul' := fun x y => funext fun s => map_mul _ x y }
-    have hmono : ∀ u v : FreeSemigroup S, Φ u ≤ Φ v → π u ≤ π v := by
-      intro u v huv
-      have hpre := PlusLanguage.syntacticHom_le_iff.mp (huv (π v))
-      have hv : mulLeftWithOne 1 (mulRightWithOne v 1) ∈ L (π v) := by simp [L]
-      simpa [L] using PlusLanguage.syntacticPreorder_iff.mp hpre 1 1 hv
-    let R := Φ.srange
-    let ψ : (FinOrderedSemigroup.pi T).subsemigroup R →ₙ* S :=
-      { toFun := fun r => π (Classical.choose r.property)
-        map_mul' := fun a b => by
-          have ha : Φ (Classical.choose a.property) = a.val := Classical.choose_spec a.property
-          have hb : Φ (Classical.choose b.property) = b.val := Classical.choose_spec b.property
-          have hab : Φ (Classical.choose (a * b).property) = a.val * b.val :=
-            Classical.choose_spec (a * b).property
-          have heq : Φ (Classical.choose (a * b).property) =
-              Φ (Classical.choose a.property * Classical.choose b.property) := by
-            rw [hab, map_mul, ha, hb]
-          rw [← map_mul π]
-          exact le_antisymm (hmono _ _ heq.le) (hmono _ _ heq.ge) }
-    have hψ_surj : Function.Surjective ψ := fun s => by
-      have hmem : Φ (FreeSemigroup.of s) ∈ R := ⟨FreeSemigroup.of s, rfl⟩
-      refine ⟨⟨Φ (FreeSemigroup.of s), hmem⟩, ?_⟩
-      have heq : Φ (Classical.choose hmem) = Φ (FreeSemigroup.of s) := Classical.choose_spec hmem
-      have hπ : π (FreeSemigroup.of s) = s := FreeSemigroup.lift_of id s
-      exact (le_antisymm (hmono _ _ heq.le) (hmono _ _ heq.ge)).trans hπ
-    have hψ_mono : Monotone ψ := fun a b hab => by
-      have ha : Φ (Classical.choose a.property) = a.val := Classical.choose_spec a.property
-      have hb : Φ (Classical.choose b.property) = b.val := Classical.choose_spec b.property
-      exact hmono _ _ (by rw [ha, hb]; exact hab)
-    exact W.mem_quotient (W.mem_subsemigroup hP R) ψ hψ_surj hψ_mono
-  · intro hVW A _ L ⟨hL, hSL⟩
-    exact ⟨hL, hVW hSL⟩
+  refine ⟨fun hVW S hS => ?_, fun hVW _ _ _ h =>
+    let ⟨hL, hSL⟩ := mem_toPosPlusVariety_iff_ofSyntactic.mp h
+    mem_toPosPlusVariety_iff_ofSyntactic.mpr ⟨hL, hVW hSL⟩⟩
+  let π : FreeSemigroup S →ₙ* S := FreeSemigroup.lift id
+  let L : S → PlusLanguage S := fun s => π ⁻¹' Set.Iic s
+  have hL_in_W (s : S) : ∃ h : (L s).IsRecognizable, FinOrderedSemigroup.ofSyntactic (L s) h ∈ W :=
+    mem_toPosPlusVariety_iff_ofSyntactic.mp <| hVW S (mem_toPosPlusVariety_iff.mpr
+      ⟨S, hS, π, PlusLanguage.orderedRecognizedByHom_iff.mpr ⟨Set.Iic s, IsLowerSet.Iic s, rfl⟩⟩)
+  let T : S → FinOrderedSemigroup.{u} := fun s =>
+    FinOrderedSemigroup.ofSyntactic (L s) (hL_in_W s).1
+  let Φ : FreeSemigroup S →ₙ* FinOrderedSemigroup.pi T :=
+    ⟨fun w s => PlusLanguage.syntacticHom (L s) w, fun x y => funext fun _ => map_mul _ x y⟩
+  have hmono {u v : FreeSemigroup S} (huv : Φ u ≤ Φ v) : π u ≤ π v := by
+    have hv : mulLeftWithOne 1 (mulRightWithOne v 1) ∈ L (π v) := by simp [L]
+    simpa [L] using PlusLanguage.syntacticPreorder_iff.mp
+      (PlusLanguage.syntacticHom_le_iff.mp (huv (π v))) 1 1 hv
+  have hEq {u v : FreeSemigroup S} (h : Φ u = Φ v) : π u = π v :=
+    le_antisymm (hmono h.le) (hmono h.ge)
+  let ψ : (FinOrderedSemigroup.pi T).subsemigroup Φ.srange →ₙ* S :=
+    ⟨fun r => π (Classical.choose r.property), fun a b => by
+      rw [← map_mul π]
+      exact hEq (by
+        rw [Classical.choose_spec (a * b).property, map_mul,
+          Classical.choose_spec a.property, Classical.choose_spec b.property]
+        rfl)⟩
+  refine W.mem_quotient (W.mem_subsemigroup (W.mem_pi T fun s => (hL_in_W s).2) Φ.srange) ψ
+    (fun s => ?_) (fun a b hab => hmono (by
+      rw [Classical.choose_spec a.property, Classical.choose_spec b.property]
+      exact hab))
+  have hmem : Φ (FreeSemigroup.of s) ∈ Φ.srange := ⟨FreeSemigroup.of s, rfl⟩
+  exact ⟨⟨Φ (FreeSemigroup.of s), hmem⟩,
+    (hEq (Classical.choose_spec hmem)).trans (FreeSemigroup.lift_of id s)⟩
 
 end OrderedPseudovariety
 
@@ -867,31 +763,26 @@ private theorem preimage_Iic_syntacticHom_mem (𝒱 : PosPlusVariety.{u}) {B : T
     · exact ⟨1, rfl⟩
     · obtain ⟨u, rfl⟩ := PlusLanguage.syntacticHom_surjective L q
       exact ⟨u, rfl⟩
-  let liftW : WithOne L.SyntacticSemigroup → WithOne (FreeSemigroup B) :=
-    fun a => Classical.choose (hsurjW a)
-  have hliftW : ∀ a, WithOne.mapMulHom (PlusLanguage.syntacticHom L) (liftW a) = a :=
-    fun a => Classical.choose_spec (hsurjW a)
+  let liftW := Function.surjInv hsurjW
   let F : Set (WithOne L.SyntacticSemigroup × WithOne L.SyntacticSemigroup) :=
     { p | v ∈ L.contextQuot (liftW p.1) (liftW p.2) }
   have hEq : PlusLanguage.syntacticHom L ⁻¹' Set.Iic (PlusLanguage.syntacticHom L v) =
       ⋂ p ∈ F, L.contextQuot (liftW p.1) (liftW p.2) := by
-    ext u
+    refine Set.ext fun u => ?_
     simp only [Set.mem_preimage, Set.mem_Iic, Set.mem_iInter, F, Set.mem_ofPred_eq,
       PlusLanguage.syntacticHom_le_iff, PlusLanguage.syntacticPreorder_iff,
       PlusLanguage.mem_contextQuot]
     refine ⟨fun h p hp => h (liftW p.1) (liftW p.2) hp, fun h x y hvy => ?_⟩
-    have hmem : ∀ w : FreeSemigroup B,
+    have hmem (w : FreeSemigroup B) :
         mulLeftWithOne x (mulRightWithOne w y) ∈ L ↔
         mulLeftWithOne (liftW (WithOne.mapMulHom (PlusLanguage.syntacticHom L) x))
           (mulRightWithOne w (liftW (WithOne.mapMulHom (PlusLanguage.syntacticHom L) y))) ∈ L := by
-      intro w
       rw [← PlusLanguage.syntacticHom_mem_syntacticImage,
         ← PlusLanguage.syntacticHom_mem_syntacticImage,
         map_mulLeftWithOne, map_mulRightWithOne, map_mulLeftWithOne, map_mulRightWithOne,
-        hliftW, hliftW]
+        Function.surjInv_eq hsurjW, Function.surjInv_eq hsurjW]
     exact (hmem u).mpr (h (_, _) ((hmem v).mp hvy))
-  rw [hEq]
-  exact 𝒱.biInter_mem (Set.toFinite F) fun p _ => 𝒱.contextQuot_mem (liftW p.1) (liftW p.2) hL
+  exact hEq ▸ 𝒱.biInter_mem (Set.toFinite F) fun p _ => 𝒱.contextQuot_mem (liftW p.1) (liftW p.2) hL
 
 /-- **Pin Theorem 4.6**: for every positive `+`-variety of languages `𝒱`, the positive `+`-variety
 associated with `𝒱.toOrderedPseudovariety` is `𝒱` itself
@@ -899,54 +790,37 @@ associated with `𝒱.toOrderedPseudovariety` is `𝒱` itself
 theorem toOrderedPseudovariety_toPosPlusVariety (𝒱 : PosPlusVariety.{u}) :
     𝒱.toOrderedPseudovariety.toPosPlusVariety = 𝒱 := by
   ext A hA L
-  constructor
-  · intro hL
-    obtain ⟨S, hS, η, hrec⟩ := OrderedPseudovariety.mem_toPosPlusVariety_iff.mp hL
-    obtain ⟨P, hP_low, hPL⟩ := PlusLanguage.orderedRecognizedByHom_iff.mp hrec
-    obtain ⟨ι, hι, T, hT, R, π, hπ_surj, hπ_mono⟩ := hS
-    choose B hB Li hLi hTi using hT
-    let ψ : FreeSemigroup A →ₙ* R :=
-      FreeSemigroup.lift fun a => Classical.choose (hπ_surj (η (FreeSemigroup.of a)))
-    have hπψ : π.comp ψ = η := by
-      ext a
-      exact Classical.choose_spec (hπ_surj (η (FreeSemigroup.of a)))
-    let toSynt : ∀ i : ι, T i ≃*o (Li i).SyntacticSemigroup := fun i =>
-      (hTi i) ▸ OrderMonoidIso.refl _
-    have hsurj_i : ∀ i : ι, Function.Surjective (PlusLanguage.syntacticHom (Li i)) :=
-      fun i => PlusLanguage.syntacticHom_surjective (Li i)
-    let φ : ∀ i : ι, FreeSemigroup A →ₙ* FreeSemigroup (B i) := fun i =>
-      FreeSemigroup.lift fun a =>
-        Classical.choose (hsurj_i i (toSynt i ((ψ (FreeSemigroup.of a)).val i)))
-    have hφ_eq : ∀ (i : ι) (w : FreeSemigroup A),
-        PlusLanguage.syntacticHom (Li i) (φ i w) = toSynt i ((ψ w).val i) := fun i w => by
-      induction w using FreeSemigroup.recOnMul with
-      | ih1 a =>
-        exact Classical.choose_spec (hsurj_i i (toSynt i ((ψ (FreeSemigroup.of a)).val i)))
-      | ih2 a y iha ihy =>
-        simp only [map_mul, iha, ihy]
-        rw [← map_mul (toSynt i)]
-        rfl
-    let P' : Set R := π ⁻¹' P
-    have hEq : L = ⋃ r ∈ P', ⋂ i : ι,
-        φ i ⁻¹' (PlusLanguage.syntacticHom (Li i) ⁻¹' Set.Iic (toSynt i (r.val i))) := by
-      ext w
-      simp only [Set.mem_iUnion, Set.mem_iInter, Set.mem_preimage, Set.mem_Iic, hφ_eq,
-        map_le_map_iff, P']
-      constructor
-      · intro hw
-        refine ⟨ψ w, ?_, fun _ => le_rfl⟩
-        have hηw : η w ∈ P := by rwa [← hPL] at hw
-        rwa [← hπψ] at hηw
-      · rintro ⟨r, hr, hle⟩
-        have hψr : ψ w ≤ r := hle
+  refine ⟨fun hL => ?_, fun hL => OrderedPseudovariety.mem_toPosPlusVariety_iff_ofSyntactic.mpr
+    ⟨𝒱.isRecognizable' hL, OrderedPseudovariety.subset_generate _ ⟨A, hA, L, hL, rfl⟩⟩⟩
+  obtain ⟨S, ⟨ι, hι, T, hT, R, π, hπ_surj, hπ_mono⟩, η, hrec⟩ :=
+    OrderedPseudovariety.mem_toPosPlusVariety_iff.mp hL
+  obtain ⟨P, hP_low, hPL⟩ := PlusLanguage.orderedRecognizedByHom_iff.mp hrec
+  choose B hB Li hLi hTi using hT
+  let ψ : FreeSemigroup A →ₙ* R :=
+    FreeSemigroup.lift fun a => Function.surjInv hπ_surj (η (FreeSemigroup.of a))
+  have hπψ : π.comp ψ = η := FreeSemigroup.hom_ext (funext fun a => Function.surjInv_eq hπ_surj _)
+  let toSynt (i : ι) : T i ≃*o (Li i).SyntacticSemigroup := hTi i ▸ OrderMonoidIso.refl _
+  let φ (i : ι) : FreeSemigroup A →ₙ* FreeSemigroup (B i) :=
+    FreeSemigroup.lift fun a => Function.surjInv (PlusLanguage.syntacticHom_surjective (Li i))
+      (toSynt i ((ψ (FreeSemigroup.of a)).val i))
+  have hφ_eq (i : ι) (w : FreeSemigroup A) :
+      PlusLanguage.syntacticHom (Li i) (φ i w) = toSynt i ((ψ w).val i) := by
+    induction w using FreeSemigroup.recOnMul with
+    | ih1 a => exact Function.surjInv_eq (PlusLanguage.syntacticHom_surjective (Li i)) _
+    | ih2 a y iha ihy =>
+      simp only [map_mul, iha, ihy]
+      rw [← map_mul (toSynt i)]
+      rfl
+  have hEq : L = ⋃ r ∈ π ⁻¹' P, ⋂ i : ι,
+      φ i ⁻¹' (PlusLanguage.syntacticHom (Li i) ⁻¹' Set.Iic (toSynt i (r.val i))) := by
+    refine Set.ext fun w => ?_
+    simp only [Set.mem_iUnion, Set.mem_iInter, Set.mem_preimage, Set.mem_Iic, hφ_eq, map_le_map_iff]
+    exact ⟨fun hw => ⟨ψ w, by rwa [← hPL, Set.mem_preimage, ← hπψ] at hw, fun _ => le_rfl⟩,
+      fun ⟨r, hr, hle⟩ => by
         rw [← hPL, Set.mem_preimage, ← hπψ]
-        exact hP_low (hπ_mono hψr) hr
-    rw [hEq]
-    refine 𝒱.biUnion_mem (Set.toFinite P') fun r _ => 𝒱.iInter_mem fun i => ?_
-    exact 𝒱.preimage_mem' (φ i) (𝒱.preimage_Iic_syntacticHom_mem (hLi i) (toSynt i (r.val i)))
-  · intro hL
-    refine ⟨𝒱.isRecognizable' hL, OrderedPseudovariety.subset_generate _ ?_⟩
-    exact ⟨A, hA, L, hL, rfl⟩
+        exact hP_low (hπ_mono hle) hr⟩
+  exact hEq ▸ 𝒱.biUnion_mem (Set.toFinite _) fun r _ => 𝒱.iInter_mem fun i =>
+    𝒱.preimage_mem' (φ i) (𝒱.preimage_Iic_syntacticHom_mem (hLi i) (toSynt i (r.val i)))
 
 end PosPlusVariety
 
@@ -955,12 +829,11 @@ positive `+`-varieties of recognizable languages [Pin, Section 4.2, Theorem 4.7]
 def eilenbergOrderedVarietyEquiv : OrderedPseudovariety.{u} ≃o PosPlusVariety.{u} where
   toFun := OrderedPseudovariety.toPosPlusVariety
   invFun := PosPlusVariety.toOrderedPseudovariety
-  left_inv V := by
-    apply le_antisymm
-    · exact OrderedPseudovariety.toPosPlusVariety_le_iff.mp
-        (V.toPosPlusVariety.toOrderedPseudovariety_toPosPlusVariety).le
-    · exact OrderedPseudovariety.toPosPlusVariety_le_iff.mp
-        (V.toPosPlusVariety.toOrderedPseudovariety_toPosPlusVariety).ge
+  left_inv V := le_antisymm
+    (OrderedPseudovariety.toPosPlusVariety_le_iff.mp
+      V.toPosPlusVariety.toOrderedPseudovariety_toPosPlusVariety.le)
+    (OrderedPseudovariety.toPosPlusVariety_le_iff.mp
+      V.toPosPlusVariety.toOrderedPseudovariety_toPosPlusVariety.ge)
   right_inv := PosPlusVariety.toOrderedPseudovariety_toPosPlusVariety
   map_rel_iff' := OrderedPseudovariety.toPosPlusVariety_le_iff
 
@@ -990,22 +863,19 @@ semigroups: `L ∈ V.toPlusVariety.langs A` iff `L` is recognizable and `S(L) �
 def toPlusVariety (V : Pseudovariety.{u}) : PlusVariety.{u} where
   toPosPlusVariety := V.toOrdered.toPosPlusVariety
   compl_mem' := by
-    rintro A _ L ⟨hL, hSL⟩
+    rintro A _ L hLmem
+    obtain ⟨hL, hSL⟩ := OrderedPseudovariety.mem_toPosPlusVariety_iff_ofSyntactic.mp hLmem
     have : Finite L.SyntacticSemigroup :=
       (PlusLanguage.isRecognizable_iff_finite_syntacticSemigroup L).mp hL
-    have hLc : Lᶜ.IsRecognizable := by
-      refine PlusLanguage.isRecognizable_of_recognizedByHom (S := L.SyntacticSemigroup)
+    have hLc : Lᶜ.IsRecognizable :=
+      PlusLanguage.isRecognizable_of_recognizedByHom (S := L.SyntacticSemigroup)
         (φ := PlusLanguage.syntacticHom L) (PlusLanguage.recognizedByHom_iff.mpr
-          ⟨(PlusLanguage.syntacticImage L)ᶜ, by
-            rw [Set.preimage_compl, PlusLanguage.preimage_syntacticImage]⟩)
-    refine ⟨hLc, ?_⟩
+          ⟨(PlusLanguage.syntacticImage L)ᶜ,
+            by rw [Set.preimage_compl, PlusLanguage.preimage_syntacticImage]⟩)
     let e := PlusLanguage.syntacticSemigroupComplIso L
-    let f : FinOrderedSemigroup.ofSyntactic L hL →ₙ* FinOrderedSemigroup.ofSyntactic Lᶜ hLc :=
-      { toFun := fun q => e.symm (OrderDual.toDual q)
-        map_mul' := fun x y => e.symm.map_mul _ _ }
-    have hf : Function.Surjective f := fun q =>
-      ⟨OrderDual.ofDual (e q), e.symm_apply_apply q⟩
-    exact V.mem_quotient hSL f hf
+    exact OrderedPseudovariety.mem_toPosPlusVariety_iff_ofSyntactic.mpr ⟨hLc, V.mem_quotient hSL
+      ⟨fun q => e.symm (OrderDual.toDual q), fun _ _ => e.symm.map_mul _ _⟩
+      fun q => ⟨OrderDual.ofDual (e q), e.symm_apply_apply q⟩⟩
 
 @[simp]
 theorem toPlusVariety_toPosPlusVariety (V : Pseudovariety.{u}) :
@@ -1026,15 +896,13 @@ theorem mem_toPlusVariety_iff {V : Pseudovariety.{u}} {A : Type u} [Finite A]
     {L : PlusLanguage A} :
     L ∈ V.toPlusVariety.langs A ↔
       ∃ S ∈ V, ∃ φ : FreeSemigroup A →ₙ* S, L.RecognizedByHom φ := by
-  constructor
-  · rintro ⟨hL, hSL⟩
+  refine ⟨fun h => ?_, fun ⟨S, hS, φ, hrec⟩ => ?_⟩
+  · obtain ⟨hL, hSL⟩ := mem_toPlusVariety_iff_ofSyntactic.mp h
     exact ⟨FinSemigroup.ofSyntactic L hL, hSL, PlusLanguage.syntacticHom L,
       PlusLanguage.recognizedByHom_syntacticHom L⟩
-  · rintro ⟨S, hS, φ, hrec⟩
-    obtain ⟨P, hPL⟩ := PlusLanguage.recognizedByHom_iff.mp hrec
-    have hL : L.IsRecognizable :=
-      PlusLanguage.isRecognizable_of_recognizedByHom hrec
-    refine ⟨hL, ?_⟩
+  · obtain ⟨P, hPL⟩ := PlusLanguage.recognizedByHom_iff.mp hrec
+    refine mem_toPlusVariety_iff_ofSyntactic.mpr
+      ⟨PlusLanguage.isRecognizable_of_recognizedByHom hrec, ?_⟩
     obtain ⟨ψ, hψ_surj, _⟩ := PlusLanguage.exists_factor_syntacticHom
       (S := S.subsemigroup φ.srange) φ.srangeRestrict_surjective
       (PlusLanguage.recognizedByHom_iff.mpr ⟨Subtype.val ⁻¹' P, hPL⟩)
@@ -1044,13 +912,10 @@ theorem mem_toPlusVariety_iff {V : Pseudovariety.{u}} {A : Type u} [Finite A]
 [Pin, Section 4.2, Proposition 4.4 & Corollary 4.8][Pin1997]. -/
 theorem toPlusVariety_le_iff {V W : Pseudovariety.{u}} :
     V.toPlusVariety ≤ W.toPlusVariety ↔ V ≤ W := by
-  constructor
-  · intro hVW S hS
-    have hord : V.toOrdered ≤ W.toOrdered :=
-      OrderedPseudovariety.toPosPlusVariety_le_iff.mp hVW
-    exact toDiscrete_mem_toOrdered_iff.mp (hord (toDiscrete_mem_toOrdered_iff.mpr hS))
-  · intro hVW A _ L ⟨hL, hSL⟩
-    exact ⟨hL, hVW hSL⟩
+  exact ⟨fun hVW _ hS => toDiscrete_mem_toOrdered_iff.mp
+      (OrderedPseudovariety.toPosPlusVariety_le_iff.mp hVW (toDiscrete_mem_toOrdered_iff.mpr hS)),
+   fun hVW _ _ _ h => let ⟨hL, hSL⟩ := mem_toPlusVariety_iff_ofSyntactic.mp h
+     mem_toPlusVariety_iff_ofSyntactic.mpr ⟨hL, hVW hSL⟩⟩
 
 end Pseudovariety
 
@@ -1088,29 +953,21 @@ theorem toPseudovariety_le_iff {𝒱 : PlusVariety.{u}} {V : Pseudovariety.{u}} 
 private theorem dual_mem_toOrderedPseudovariety (𝒱 : PlusVariety.{u})
     {S : FinOrderedSemigroup.{u}} (hS : S ∈ 𝒱.toPosPlusVariety.toOrderedPseudovariety) :
     S.dual ∈ 𝒱.toPosPlusVariety.toOrderedPseudovariety := by
+  let W := 𝒱.toPosPlusVariety.toOrderedPseudovariety
   obtain ⟨ι, hι, T, hT, hdiv⟩ := hS
-  have hT_dual : ∀ i, (T i).dual ∈ 𝒱.toPosPlusVariety.toOrderedPseudovariety := by
-    intro i
+  have hT_dual (i : ι) : (T i).dual ∈ W := by
     obtain ⟨A, hA, L, hL, hTi⟩ := hT i
-    rw [hTi]
-    have hLc : Lᶜ ∈ 𝒱.langs A := 𝒱.compl_mem' hL
-    have hgen : FinOrderedSemigroup.ofSyntactic Lᶜ (𝒱.isRecognizable' hLc) ∈
-        𝒱.toPosPlusVariety.toOrderedPseudovariety :=
-      OrderedPseudovariety.subset_generate _ ⟨A, hA, Lᶜ, hLc, rfl⟩
-    exact 𝒱.toPosPlusVariety.toOrderedPseudovariety.mem_of_iso hgen
+    exact hTi ▸ W.mem_of_iso
+      (OrderedPseudovariety.subset_generate _ ⟨A, hA, Lᶜ, 𝒱.compl_mem' hL, rfl⟩)
       (PlusLanguage.syntacticSemigroupComplIso L)
-  have hpi_dual : (FinOrderedSemigroup.pi T).dual ∈
-      𝒱.toPosPlusVariety.toOrderedPseudovariety := by
-    let e : FinOrderedSemigroup.pi (fun i => (T i).dual) ≃*o (FinOrderedSemigroup.pi T).dual :=
-      { toFun := fun f => OrderDual.toDual (fun i => OrderDual.ofDual (f i))
-        invFun := fun f i => OrderDual.toDual (OrderDual.ofDual f i)
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl
-        map_mul' := fun _ _ => rfl
-        map_le_map_iff' := Iff.rfl }
-    exact 𝒱.toPosPlusVariety.toOrderedPseudovariety.mem_of_iso
-      (𝒱.toPosPlusVariety.toOrderedPseudovariety.mem_pi _ hT_dual) e
-  exact 𝒱.toPosPlusVariety.toOrderedPseudovariety.mem_of_divides hpi_dual hdiv.dual
+  let e : FinOrderedSemigroup.pi (fun i => (T i).dual) ≃*o (FinOrderedSemigroup.pi T).dual :=
+    { toFun := fun f => OrderDual.toDual fun i => OrderDual.ofDual (f i)
+      invFun := fun f i => OrderDual.toDual (OrderDual.ofDual f i)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl
+      map_mul' := fun _ _ => rfl
+      map_le_map_iff' := Iff.rfl }
+  exact W.mem_of_divides (W.mem_of_iso (W.mem_pi _ hT_dual) e) hdiv.dual
 
 private theorem toDiscrete_mem_toOrderedPseudovariety (𝒱 : PlusVariety.{u})
     {S : FinOrderedSemigroup.{u}} (hS : S ∈ 𝒱.toPosPlusVariety.toOrderedPseudovariety) :
@@ -1118,82 +975,53 @@ private theorem toDiscrete_mem_toOrderedPseudovariety (𝒱 : PlusVariety.{u})
   let W := 𝒱.toPosPlusVariety.toOrderedPseudovariety
   have hS_dual : S.dual ∈ W := 𝒱.dual_mem_toOrderedPseudovariety hS
   let P := FinOrderedSemigroup.pi (fun b : ULift.{u} Bool => if b.down then S else S.dual)
-  have hP : P ∈ W := W.mem_pi _ fun ⟨b⟩ => by cases b <;> assumption
   let diag : Subsemigroup P :=
-    { carrier := { f | ∃ x : S, f ⟨true⟩ = x ∧ f ⟨false⟩ = OrderDual.toDual x }
-      mul_mem' := by
-        rintro f g ⟨x, hxf, hxf'⟩ ⟨y, hyg, hyg'⟩
-        refine ⟨x * y, ?_, ?_⟩
-        · change f ⟨true⟩ * g ⟨true⟩ = x * y
-          rw [hxf, hyg]
-        · change f ⟨false⟩ * g ⟨false⟩ = OrderDual.toDual (x * y)
-          rw [hxf', hyg']
-          rfl }
-  let proj : P.subsemigroup diag →ₙ* S.toFinSemigroup.toDiscrete :=
-    { toFun := fun f => DiscreteOrder.mk (f.val ⟨true⟩)
-      map_mul' := fun _ _ => rfl }
-  have hproj_surj : Function.Surjective proj := fun ⟨x⟩ => by
-    let f : P := fun ⟨b⟩ => match b with
-      | true => x
-      | false => OrderDual.toDual x
-    exact ⟨⟨f, ⟨x, rfl, rfl⟩⟩, rfl⟩
-  have hproj_mono : Monotone proj := by
-    rintro ⟨f, x, hxf, hxf'⟩ ⟨g, y, hyg, hyg'⟩ hfg
-    have hle : x ≤ y := by simpa [hxf, hyg] using hfg ⟨true⟩
-    have hge : y ≤ x := OrderDual.toDual_le_toDual.mp (by
-      rw [← hxf', ← hyg']
-      exact hfg ⟨false⟩)
-    have hxy : x = y := le_antisymm hle hge
-    change DiscreteOrder.mk (f ⟨true⟩) = DiscreteOrder.mk (g ⟨true⟩)
-    rw [hxf, hyg, hxy]
-  exact W.mem_quotient (W.mem_subsemigroup hP diag) proj hproj_surj hproj_mono
+    ⟨{ f | ∃ x : S, f ⟨true⟩ = x ∧ f ⟨false⟩ = OrderDual.toDual x },
+     fun ⟨x, hxf, hxf'⟩ ⟨y, hyg, hyg'⟩ =>
+       ⟨x * y, congrArg₂ (· * ·) hxf hyg, congrArg₂ (· * ·) hxf' hyg'⟩⟩
+  refine W.mem_quotient (W.mem_subsemigroup (W.mem_pi _ fun ⟨b⟩ => by cases b <;> assumption) diag)
+    ⟨fun f => DiscreteOrder.mk (f.val ⟨true⟩), fun _ _ => rfl⟩
+    (fun ⟨x⟩ => ⟨⟨fun ⟨b⟩ => match b with
+      | true => x | false => OrderDual.toDual x, ⟨x, rfl, rfl⟩⟩, rfl⟩)
+    ?_
+  rintro ⟨_, x, hxf, hxf'⟩ ⟨_, y, hyg, hyg'⟩ hfg
+  have hle : x ≤ y := by simpa [hxf, hyg] using hfg ⟨true⟩
+  have hge : y ≤ x := OrderDual.toDual_le_toDual.mp (by
+    rw [← hxf', ← hyg']
+    exact hfg ⟨false⟩)
+  exact congrArg DiscreteOrder.mk (hxf.trans ((le_antisymm hle hge).trans hyg.symm))
 
 /-- Embedding the ordinary pseudovariety `𝒱.toPseudovariety` into ordered pseudovarieties recovers
 the ordered pseudovariety generated by `𝒱`'s ordered syntactic semigroups. -/
 theorem toPseudovariety_toOrdered (𝒱 : PlusVariety.{u}) :
     𝒱.toPseudovariety.toOrdered = 𝒱.toPosPlusVariety.toOrderedPseudovariety := by
-  apply le_antisymm
-  · intro S hS
-    obtain ⟨ι, hι, T, hT, R, f, hf_surj⟩ := hS
-    let T' : ι → FinOrderedSemigroup.{u} := fun i => (T i).toDiscrete
-    have hT'_mem : ∀ i, T' i ∈ 𝒱.toPosPlusVariety.toOrderedPseudovariety := by
-      intro i
-      obtain ⟨A, hA, L, hL, hTi⟩ := hT i
-      change (T i).toDiscrete ∈ 𝒱.toPosPlusVariety.toOrderedPseudovariety
-      rw [hTi]
-      exact 𝒱.toDiscrete_mem_toOrderedPseudovariety
-        (OrderedPseudovariety.subset_generate _ ⟨A, hA, L, hL, rfl⟩)
-    let toPi : FinOrderedSemigroup.pi T' →ₙ* FinSemigroup.pi T :=
-      { toFun := fun g i => (g i).val
-        map_mul' := fun _ _ => rfl }
-    let R' : Subsemigroup (FinOrderedSemigroup.pi T') := R.comap toPi
-    let f' : (FinOrderedSemigroup.pi T').subsemigroup R' →ₙ* S :=
-      { toFun := fun r => f ⟨toPi r.val, r.property⟩
-        map_mul' := fun a b => f.map_mul ⟨toPi a.val, a.property⟩ ⟨toPi b.val, b.property⟩ }
-    have hf'_surj : Function.Surjective f' := fun s => by
-      obtain ⟨⟨r, hr⟩, hfr⟩ := hf_surj s
-      exact ⟨⟨fun i => DiscreteOrder.mk (r i), hr⟩, hfr⟩
-    have hf'_mono : Monotone f' := by
-      intro a b hab
-      have hEq : a = b := Subtype.ext (funext fun i => hab i)
-      rw [hEq]
-    exact 𝒱.toPosPlusVariety.toOrderedPseudovariety.mem_quotient
-      (𝒱.toPosPlusVariety.toOrderedPseudovariety.mem_subsemigroup
-        (𝒱.toPosPlusVariety.toOrderedPseudovariety.mem_pi T' hT'_mem) R')
-      f' hf'_surj hf'_mono
-  · apply OrderedPseudovariety.generate_le_iff.mpr
-    rintro S ⟨A, hA, L, hL, rfl⟩
-    exact Pseudovariety.subset_generate _ ⟨A, hA, L, hL, rfl⟩
+  refine le_antisymm (fun S ⟨ι, _, T, hT, R, f, hf_surj⟩ => ?_)
+    (OrderedPseudovariety.generate_le_iff.mpr fun _ ⟨A, hA, L, hL, hS⟩ =>
+      hS ▸ Pseudovariety.subset_generate _ ⟨A, hA, L, hL, rfl⟩)
+  let W := 𝒱.toPosPlusVariety.toOrderedPseudovariety
+  let T' : ι → FinOrderedSemigroup.{u} := fun i => (T i).toDiscrete
+  have hT'_mem (i : ι) : T' i ∈ W := by
+    obtain ⟨A, hA, L, hL, hTi⟩ := hT i
+    change (T i).toDiscrete ∈ W
+    rw [hTi]
+    exact 𝒱.toDiscrete_mem_toOrderedPseudovariety
+      (OrderedPseudovariety.subset_generate _ ⟨A, hA, L, hL, rfl⟩)
+  let toPi : FinOrderedSemigroup.pi T' →ₙ* FinSemigroup.pi T :=
+    ⟨fun g i => (g i).val, fun _ _ => rfl⟩
+  refine W.mem_quotient (W.mem_subsemigroup (W.mem_pi T' hT'_mem) (R.comap toPi))
+    ⟨fun r => f ⟨toPi r.val, r.property⟩,
+     fun a b => f.map_mul ⟨toPi a.val, a.property⟩ ⟨toPi b.val, b.property⟩⟩
+    (fun s => let ⟨⟨r, hr⟩, hfr⟩ := hf_surj s; ⟨⟨fun i => DiscreteOrder.mk (r i), hr⟩, hfr⟩)
+    fun _ _ hab => by rw [Subtype.ext (funext fun i => hab i)]
 
 /-- For every `+`-variety `𝒱`, the `+`-variety associated with `𝒱.toPseudovariety` is `𝒱`
 [Pin, Section 4.2, Theorem 4.6 & Corollary 4.8][Pin1997]. -/
 theorem toPseudovariety_toPlusVariety (𝒱 : PlusVariety.{u}) :
-    𝒱.toPseudovariety.toPlusVariety = 𝒱 := by
-  have hpos : 𝒱.toPseudovariety.toPlusVariety.toPosPlusVariety = 𝒱.toPosPlusVariety := by
-    change 𝒱.toPseudovariety.toOrdered.toPosPlusVariety = 𝒱.toPosPlusVariety
-    rw [𝒱.toPseudovariety_toOrdered]
-    exact 𝒱.toPosPlusVariety.toOrderedPseudovariety_toPosPlusVariety
-  exact PlusVariety.ext (congrArg PosPlusVariety.langs hpos)
+    𝒱.toPseudovariety.toPlusVariety = 𝒱 :=
+  PlusVariety.ext (congrArg PosPlusVariety.langs
+    (by change 𝒱.toPseudovariety.toOrdered.toPosPlusVariety = 𝒱.toPosPlusVariety
+        rw [𝒱.toPseudovariety_toOrdered,
+          𝒱.toPosPlusVariety.toOrderedPseudovariety_toPosPlusVariety]))
 
 end PlusVariety
 
@@ -1203,12 +1031,9 @@ between varieties of finite semigroups and `+`-varieties of recognizable languag
 def eilenbergVarietyEquiv : Pseudovariety.{u} ≃o PlusVariety.{u} where
   toFun := Pseudovariety.toPlusVariety
   invFun := PlusVariety.toPseudovariety
-  left_inv V := by
-    apply le_antisymm
-    · exact Pseudovariety.toPlusVariety_le_iff.mp
-        (V.toPlusVariety.toPseudovariety_toPlusVariety).le
-    · exact Pseudovariety.toPlusVariety_le_iff.mp
-        (V.toPlusVariety.toPseudovariety_toPlusVariety).ge
+  left_inv V := le_antisymm
+    (Pseudovariety.toPlusVariety_le_iff.mp V.toPlusVariety.toPseudovariety_toPlusVariety.le)
+    (Pseudovariety.toPlusVariety_le_iff.mp V.toPlusVariety.toPseudovariety_toPlusVariety.ge)
   right_inv := PlusVariety.toPseudovariety_toPlusVariety
   map_rel_iff' := Pseudovariety.toPlusVariety_le_iff
 

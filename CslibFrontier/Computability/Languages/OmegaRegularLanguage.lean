@@ -19,7 +19,6 @@ import Cslib.Computability.Languages.ExampleEventuallyZero
 import Cslib.Computability.Languages.RegularLanguage
 import Cslib.Foundations.Data.OmegaSequence.Temporal
 import CslibFrontier.Computability.Automata.NA.Map
-import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # Regular ω-languages: closure, deterministic hierarchy, quotients, and effective decisions
@@ -108,6 +107,7 @@ open Filter Set Finset
 namespace Cslib.Automata.NA.Buchi
 
 open ωSequence ωLanguage ωAcceptor
+open scoped ωSequence ωLanguage
 
 section EffectiveClosure
 
@@ -146,56 +146,37 @@ instance instDecidableTrUnion (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symb
   | .inl _, .inr _ => isFalse id
   | .inr _, .inl _ => isFalse id
 
-private theorem union_proj_mem {Q₁ Q₂ Q Symbol : Type*}
-    {A : NA.Buchi Q₁ Symbol} {B : NA.Buchi Q₂ Symbol} (C : NA.Buchi Q Symbol)
-    (emb : Q → Q₁ ⊕ Q₂) {w : ωSequence Symbol} {ss : ωSequence (Q₁ ⊕ Q₂)}
-    (h0 : ss 0 ∈ (A.union B).start) (htr : (A.union B).OmegaExecution ss w)
-    (hinf : ∃ᶠ k in atTop, ss k ∈ (A.union B).accept)
-    (hS : ∀ q, emb q ∈ (A.union B).start → q ∈ C.start)
-    (hT : ∀ q a q', (A.union B).Tr (emb q) a (emb q') → C.Tr q a q')
-    (hA : ∀ q, emb q ∈ (A.union B).accept → q ∈ C.accept)
-    (hall : ∀ k, ∃ q, ss k = emb q) : w ∈ language C := by
-  choose r hr using hall
-  exact ⟨⟨r⟩, ⟨hS _ (hr 0 ▸ h0), fun k => hT _ _ _ (hr k ▸ hr (k + 1) ▸ htr k)⟩,
-    hinf.mono fun k hk => hA _ (hr k ▸ hk)⟩
-
 /-- `A.union B` accepts `language A ⊔ language B`. -/
 @[simp]
 theorem union_language_eq (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol) :
     language (A.union B) = language A ⊔ language B := by
-  apply ωLanguage.mem_ext
-  intro w
-  rw [ωLanguage.mem_sup]
-  constructor
-  · rintro ⟨ss, ⟨h0, htr⟩, hinf⟩
-    cases hs0 : ss 0 with
-    | inl q₀ =>
-      refine Or.inl (union_proj_mem A Sum.inl h0 htr hinf
-        (fun _ h => h) (fun _ _ _ h => h) (fun _ h => h) fun k => ?_)
-      induction k with
-      | zero => exact ⟨q₀, hs0⟩
-      | succ k ih =>
-        obtain ⟨q, hq⟩ := ih
-        rcases hk1 : ss (k + 1) with q' | _
-        · exact ⟨q', rfl⟩
-        · have hs := htr k
-          rw [hq, hk1] at hs
-          exact False.elim hs
-    | inr q₀ =>
-      refine Or.inr (union_proj_mem B Sum.inr h0 htr hinf
-        (fun _ h => h) (fun _ _ _ h => h) (fun _ h => h) fun k => ?_)
-      induction k with
-      | zero => exact ⟨q₀, hs0⟩
-      | succ k ih =>
-        obtain ⟨q, hq⟩ := ih
-        rcases hk1 : ss (k + 1) with _ | q'
-        · have hs := htr k
-          rw [hq, hk1] at hs
-          exact False.elim hs
-        · exact ⟨q', rfl⟩
-  · rintro (⟨r, ⟨h0, htr⟩, hinf⟩ | ⟨r, ⟨h0, htr⟩, hinf⟩)
-    · exact ⟨r.map Sum.inl, ⟨h0, htr⟩, hinf⟩
-    · exact ⟨r.map Sum.inr, ⟨h0, htr⟩, hinf⟩
+  refine ωLanguage.mem_ext fun w => ⟨?_, fun h => h.elim
+    (fun ⟨r, ⟨h0, htr⟩, hi⟩ => ⟨r.map Sum.inl, ⟨h0, htr⟩, hi⟩)
+    (fun ⟨r, ⟨h0, htr⟩, hi⟩ => ⟨r.map Sum.inr, ⟨h0, htr⟩, hi⟩)⟩
+  rintro ⟨ss, ⟨h0, htr⟩, hinf⟩
+  have hleft (k) : (ss k).isLeft = (ss 0).isLeft := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      have hstep := htr k
+      cases hk : ss k <;> cases hk' : ss (k + 1) <;> simp_all [union]
+  cases hs0 : ss 0 with
+  | inl q₀ =>
+    let r : ωSequence Q₁ := ss.map (Sum.elim id fun _ => q₀)
+    have hr (k) : ss k = .inl (r k) := by
+      have hl := hleft k
+      cases hk : ss k <;> simp_all [r]
+    exact Or.inl ⟨r, ⟨by simpa [hr 0, union] using h0,
+      fun k => by simpa [hr k, hr (k + 1), union] using htr k⟩,
+      hinf.mono fun k hk => by simpa [hr k, union] using hk⟩
+  | inr q₀ =>
+    let r : ωSequence Q₂ := ss.map (Sum.elim (fun _ => q₀) id)
+    have hr (k) : ss k = .inr (r k) := by
+      have hl := hleft k
+      cases hk : ss k <;> simp_all [r]
+    exact Or.inr ⟨r, ⟨by simpa [hr 0, union] using h0,
+      fun k => by simpa [hr k, hr (k + 1), union] using htr k⟩,
+      hinf.mono fun k hk => by simpa [hr k, union] using hk⟩
 
 /-- Computable intersection NBA of `A` and `B`, compiled via `GenBuchi.toBuchi` on
 `(Q₁ × Q₂) × Fin 3`, over any alphabet. -/
@@ -243,18 +224,13 @@ instance instDecidableTrInterBuchi (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂
 theorem interBuchi_language_eq (A : NA.Buchi Q₁ Symbol) (B : NA.Buchi Q₂ Symbol) :
     language (A.interBuchi B) = language A ⊓ language B := by
   rw [interBuchi, GenBuchi.toBuchi_language_eq]
-  apply ωLanguage.mem_ext
-  intro w
-  rw [ωLanguage.mem_inf]
-  constructor
+  refine ωLanguage.mem_ext fun w => ⟨?_, ?_⟩
   · rintro ⟨ss, ⟨h0, htr⟩, hinf⟩
-    exact ⟨⟨ss.map Prod.fst, ⟨h0.1, fun k => (htr k).1⟩, hinf ⟨0, by decide⟩⟩,
-      ⟨ss.map Prod.snd, ⟨h0.2, fun k => (htr k).2⟩, hinf ⟨1, by decide⟩⟩⟩
+    exact ⟨⟨ss.map Prod.fst, ⟨h0.1, fun k => (htr k).1⟩, hinf 0⟩,
+      ⟨ss.map Prod.snd, ⟨h0.2, fun k => (htr k).2⟩, hinf 1⟩⟩
   · rintro ⟨⟨s₁, ⟨h0₁, htr₁⟩, hinf₁⟩, ⟨s₂, ⟨h0₂, htr₂⟩, hinf₂⟩⟩
-    refine ⟨⟨fun k => (s₁ k, s₂ k)⟩, ⟨⟨h0₁, h0₂⟩, fun k => ⟨htr₁ k, htr₂ k⟩⟩, fun i => ?_⟩
-    fin_cases i
-    · exact hinf₁
-    · exact hinf₂
+    exact ⟨⟨fun k => (s₁ k, s₂ k)⟩, ⟨⟨h0₁, h0₂⟩, fun k => ⟨htr₁ k, htr₂ k⟩⟩,
+      Fin.forall_fin_two.mpr ⟨hinf₁, hinf₂⟩⟩
 
 end EffectiveClosure
 
@@ -273,16 +249,8 @@ theorem decideUniv_eq_true_iff (A : NA.Buchi Q₁ Symbol) [DecidablePred (· ∈
     [DecidablePred (· ∈ A.accept)] [∀ s a t, Decidable (A.Tr s a t)] :
     A.decideUniv = true ↔ language A = ⊤ := by
   rw [decideUniv, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decideNonempty_eq_true_iff,
-    kvComplement_language_eq]
-  constructor
-  · intro h
-    apply ωLanguage.mem_ext
-    intro w
-    simp only [ωLanguage.mem_top, iff_true]
-    by_contra hw
-    exact h ⟨w, hw⟩
-  · rintro h ⟨w, hw⟩
-    exact hw (h ▸ ωLanguage.mem_top w)
+    kvComplement_language_eq, Set.not_nonempty_iff_eq_empty]
+  exact compl_empty_iff.trans ωLanguage.ext_iff.symm
 
 /-- Computable language-inclusion decision procedure for finite NBAs over a finite alphabet
 [Buchi1962, Staiger1997]. -/
@@ -300,13 +268,8 @@ theorem decideSubset_eq_true_iff [Fintype Q₂] [DecidableEq Q₂]
     [DecidablePred (· ∈ B.start)] [DecidablePred (· ∈ B.accept)] [∀ s a t, Decidable (B.Tr s a t)] :
     A.decideSubset B = true ↔ language A ≤ language B := by
   rw [decideSubset, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decideNonempty_eq_true_iff,
-    interBuchi_language_eq, kvComplement_language_eq]
-  constructor
-  · intro h w hwA
-    by_contra hwB
-    exact h ⟨w, hwA, hwB⟩
-  · rintro h ⟨w, hwA, hwB⟩
-    exact hwB (h hwA)
+    interBuchi_language_eq, kvComplement_language_eq, Set.not_nonempty_iff_eq_empty]
+  exact Set.sdiff_eq_empty
 
 /-- Computable language-equivalence decision procedure for finite NBAs over a finite alphabet
 [Buchi1962, Staiger1997]. -/
@@ -335,7 +298,7 @@ end Cslib.Automata.NA.Buchi
 namespace Cslib.ωLanguage
 
 open ωSequence Automata ωAcceptor
-open scoped Computability
+open scoped Computability ωSequence ωLanguage
 
 variable {Symbol Symbol' : Type*}
 
@@ -349,13 +312,10 @@ theorem IsRegular.preimage (f : Symbol' → Symbol) {p : ωLanguage Symbol} (h :
 private theorem omegaExecution_split {State : Type*} {lts : LTS State Symbol}
     {r : ωSequence State} {u : List Symbol} {s : ωSequence Symbol}
     (hrexec : lts.OmegaExecution r (u ++ω s)) :
-    lts.MTr (r 0) u (r u.length) ∧ lts.OmegaExecution (r.drop u.length) s := by
-  refine ⟨?_, fun k => ?_⟩
-  · have h := LTS.OmegaExecution.extract_mTr hrexec (Nat.zero_le u.length)
-    rwa [extract_eq_take, take_append_of_le_length u.length u s le_rfl, List.take_length] at h
-  · have hs := hrexec (u.length + k)
-    rw [get_append_right] at hs
-    simpa only [get_drop, Nat.add_assoc] using hs
+    lts.MTr (r 0) u (r u.length) ∧ lts.OmegaExecution (r.drop u.length) s :=
+  ⟨by simpa [extract_eq_take, take_append_of_le_length] using
+      LTS.OmegaExecution.extract_mTr hrexec (Nat.zero_le u.length),
+    fun k => by simpa [Nat.add_assoc] using hrexec (u.length + k)⟩
 
 private def shiftStart {State : Type*} (A : NA.Buchi State Symbol) (u : List Symbol) :
     NA.Buchi State Symbol where
@@ -365,18 +325,15 @@ private def shiftStart {State : Type*} (A : NA.Buchi State Symbol) (u : List Sym
 
 private theorem shiftStart_language_eq {State : Type*} (A : NA.Buchi State Symbol)
     (u : List Symbol) : language (shiftStart A u) = (language A).leftQuot u := by
-  apply mem_ext
-  intro s
-  rw [mem_leftQuot]
-  constructor
+  refine mem_ext fun s => ⟨?_, ?_⟩
   · rintro ⟨ss, ⟨⟨q₀, hq₀, hmtr⟩, hexec⟩, hinf⟩
     obtain ⟨r, hrstep, hr0, _, hrend⟩ := LTS.OmegaExecution.append hmtr hexec rfl
-    refine ⟨r, ⟨hr0 ▸ hq₀, hrstep⟩, (drop_frequently_iff_frequently u.length).mp ?_⟩
-    rwa [hrend]
+    exact ⟨r, ⟨hr0 ▸ hq₀, hrstep⟩,
+      (drop_frequently_iff_frequently u.length).mp (hrend.symm ▸ hinf)⟩
   · rintro ⟨r, ⟨hr0, hrexec⟩, hinf⟩
     obtain ⟨hmtr, hdrop⟩ := omegaExecution_split hrexec
-    refine ⟨r.drop u.length, ⟨⟨r 0, hr0, by simpa only [get_drop, Nat.add_zero] using hmtr⟩,
-      hdrop⟩, (drop_frequently_iff_frequently u.length).mpr hinf⟩
+    exact ⟨r.drop u.length, ⟨⟨r 0, hr0, by simpa using hmtr⟩, hdrop⟩,
+      (drop_frequently_iff_frequently u.length).mpr hinf⟩
 
 /-- Closure of ω-regular languages under left quotients by finite words [Staiger1997]. -/
 theorem IsRegular.leftQuot (u : List Symbol) {p : ωLanguage Symbol} (h : p.IsRegular) :
@@ -389,89 +346,51 @@ alphabet [Staiger1997]. -/
 theorem IsRegular.prefixes {p : ωLanguage Symbol} (h : p.IsRegular) :
     p.prefixes.IsRegular := by
   obtain ⟨State, hfin, A, rfl⟩ := h
-  rw [Language.IsRegular.iff_nfa]
   let live : Set State :=
     {q | (language ({A with start := {q}} : NA.Buchi State Symbol)).toSet.Nonempty}
-  refine ⟨State, hfin, ⟨A.toNA, live⟩, ?_⟩
-  ext u
-  rw [mem_prefixes]
-  change (∃ s ∈ A.start, ∃ t ∈ live, A.MTr s u t) ↔ ∃ s, u ++ω s ∈ language A
-  constructor
-  · rintro ⟨q₀, hq₀, q, ⟨s, ss, ⟨hss0, hssexec⟩, hssinf⟩, hmtr⟩
-    obtain rfl : ss 0 = q := hss0
+  refine Language.IsRegular.iff_nfa.mpr ⟨State, hfin, ⟨A.toNA, live⟩, Set.ext fun u => ⟨?_, ?_⟩⟩
+  · rintro ⟨q₀, hq₀, _, ⟨s, ss, ⟨rfl, hssexec⟩, hssinf⟩, hmtr⟩
     obtain ⟨r, hrstep, hr0, _, hrend⟩ := LTS.OmegaExecution.append hmtr hssexec rfl
     exact ⟨s, r, ⟨hr0 ▸ hq₀, hrstep⟩,
       (drop_frequently_iff_frequently u.length).mp (hrend.symm ▸ hssinf)⟩
   · rintro ⟨s, r, ⟨hr0, hrexec⟩, hinf⟩
     obtain ⟨hmtr, hdrop⟩ := omegaExecution_split hrexec
-    exact ⟨r 0, hr0, r u.length, ⟨s, r.drop u.length,
-      ⟨by simp only [get_drop, Nat.add_zero]; rfl, hdrop⟩,
+    exact ⟨r 0, hr0, r u.length, ⟨s, r.drop u.length, ⟨by simp, hdrop⟩,
       (drop_frequently_iff_frequently u.length).mpr hinf⟩, hmtr⟩
 
 /-- Closure of ω-regular languages under topological closure in the Cantor topology
 [Staiger1997]. -/
 theorem IsRegular.closure {p : ωLanguage Symbol} (h : p.IsRegular) :
-    p.closure.IsRegular := by
-  rw [closure_eq_prefixes_omegaLim]
-  exact IsRegular.regular_omegaLim h.prefixes
+    p.closure.IsRegular :=
+  closure_eq_prefixes_omegaLim p ▸ IsRegular.regular_omegaLim h.prefixes
 
 /-- Closure of ω-regular languages under topological interior in the Cantor topology
 [Staiger1997]. -/
 theorem IsRegular.interior {p : ωLanguage Symbol} (h : p.IsRegular) :
     (⟨_root_.interior p.toSet⟩ : ωLanguage Symbol).IsRegular := by
-  have heq : (⟨_root_.interior p.toSet⟩ : ωLanguage Symbol) = (pᶜ.closure)ᶜ := by
-    ext : 1
-    change _root_.interior p.toSet = (_root_.closure p.toSetᶜ)ᶜ
-    rw [closure_compl, compl_compl]
-  rw [heq]
-  exact h.compl_kv.closure.compl_kv
+  have heq : (⟨_root_.interior p.toSet⟩ : ωLanguage Symbol) = (pᶜ.closure)ᶜ :=
+    ωLanguage.ext (by
+      rw [compl_def, ωLanguage.closure, toSet_ofSet, compl_def, closure_compl, compl_compl])
+  exact heq ▸ h.compl_kv.closure.compl_kv
 
 /-- The ω-power of a singleton nonempty word `{v}` is the singleton `{ωSequence.cycle v hv}`. -/
 theorem omegaPow_singleton_eq_cycle [Inhabited Symbol] {v : List Symbol} (hv : v ≠ []) :
     ({v} : Language Symbol)^ω = ⟨{ωSequence.cycle v hv}⟩ := by
   have hvpos : 0 < v.length := List.length_pos_iff.mpr hv
-  apply mem_ext
-  intro s
-  rw [omegaPow_seq_prop]
-  simp only [mem_def, Set.mem_singleton_iff]
-  constructor
-  · rintro ⟨f, hf, hf0, hmem⟩
-    have hfk : ∀ k, f k = k * v.length := fun k => by
-      induction k with
-      | zero => simp only [hf0, Nat.zero_mul]
-      | succ k ih =>
-        have heq : s.extract (f k) (f (k + 1)) = v := hmem k
-        have hlen := congrArg List.length heq
-        simp only [length_extract] at hlen
-        have hlt := hf (Nat.lt_succ_self k)
-        rw [ih] at hlen hlt
-        rw [Nat.add_mul, Nat.one_mul]
-        omega
+  have hcum (k) : (const v).cumLen k = k * v.length := by
+    induction k <;> simp [cumLen_succ, Nat.add_mul, *]
+  have hflat : (const v).flatten = ωSequence.cycle v hv := by
     ext i
-    rw [ωSequence.get_cycle]
-    let q := i / v.length
-    let r := i % v.length
-    have hdiv : q * v.length + r = i := by
-      rw [Nat.mul_comm]
-      exact Nat.div_add_mod i v.length
-    have hr : r < v.length := Nat.mod_lt i hvpos
-    have hget := congrArg (fun l => l[r]?) (hmem q)
-    have hltq : r < f (q + 1) - f q := by
-      rw [hfk q, hfk (q + 1), Nat.add_mul, Nat.one_mul]
-      omega
-    rw [List.getElem?_eq_getElem (by simp only [length_extract]; exact hltq),
-      List.getElem?_eq_getElem hr, get_extract hltq, hfk q, hdiv] at hget
-    exact Option.some.inj hget
+    have hdiv : (const v).cumLen (i / v.length) + i % v.length = i := by
+      rw [hcum, Nat.mul_comm, Nat.div_add_mod]
+    have hget := flatten_get_add (const v) (n := i / v.length) (Nat.mod_lt i hvpos) (fun _ => hvpos)
+    simpa [hdiv] using hget
+  refine mem_ext fun s => ⟨?_, ?_⟩
+  · rintro ⟨xs, rfl, hxs⟩
+    have hconst : xs = const v := ωSequence.ext fun k => (hxs k).1
+    exact hconst ▸ hflat
   · rintro rfl
-    refine ⟨fun k => k * v.length, fun a b hab => Nat.mul_lt_mul_of_pos_right hab hvpos,
-      Nat.zero_mul _, fun k => ?_⟩
-    apply List.ext_getElem
-    · simp only [length_extract, Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel_left]
-    · intro i hi1 hi2
-      rw [get_extract (by simp only [length_extract] at hi1; exact hi1), ωSequence.get_cycle]
-      have hmod : (k * v.length + i) % v.length = i := by
-        rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hi2]
-      simp only [hmod]
+    exact ⟨const v, hflat, fun _ => ⟨rfl, hv⟩⟩
 
 /-- **Idempotent ω-power normal form:** an ω-language over an inhabited alphabet is ω-regular iff
 it is a finite union `⨆ i, l i * (m i)^ω` of regular languages satisfying `l i * m i ≤ l i` and
@@ -480,29 +399,22 @@ theorem IsRegular.eq_fin_iSup_hmul_omegaPow_idem [Inhabited Symbol] (p : ωLangu
     p.IsRegular ↔ ∃ n : ℕ, ∃ l m : Fin n → Language Symbol,
       (∀ i, (l i).IsRegular ∧ (m i).IsRegular ∧ l i * m i ≤ l i ∧ m i * m i ≤ m i) ∧
       p = ⨆ i, (l i) * (m i)^ω := by
-  constructor
-  · rintro ⟨State, _, na, rfl⟩
-    rw [NA.Buchi.language_eq_fin_iSup_hmul_omegaPow na]
-    have eq := ((Finite.equivFin ↑na.start).prodCongr (Finite.equivFin ↑na.accept) |>.trans
-      finProdFinEquiv).symm
-    refine ⟨Nat.card ↑na.start * Nat.card ↑na.accept,
-      fun i => na.pairLang (eq i).1 (eq i).2, fun i => na.pairLang (eq i).2 (eq i).2,
-      fun i => ⟨LTS.pairLang_regular, LTS.pairLang_regular, ?_, ?_⟩, ?_⟩
-    · rintro _ ⟨u, hu, v, hv, rfl⟩
-      exact LTS.pairLang_append hu hv
-    · rintro _ ⟨u, hu, v, hv, rfl⟩
-      exact LTS.pairLang_append hu hv
-    · apply mem_ext
-      intro xs
-      simp only [mem_iSup]
-      refine ⟨?_, fun ⟨i, hi⟩ =>
-        ⟨(eq i).1.val, (eq i).1.property, (eq i).2.val, (eq i).2.property, hi⟩⟩
-      rintro ⟨s, hs, t, ht, hmem⟩
-      refine ⟨eq.symm (⟨s, hs⟩, ⟨t, ht⟩), ?_⟩
-      simpa only [Equiv.apply_symm_apply] using hmem
-  · rintro ⟨n, l, m, hreg, rfl⟩
-    exact (IsRegular.eq_fin_iSup_hmul_omegaPow _).mpr
-      ⟨n, l, m, fun i => ⟨(hreg i).1, (hreg i).2.1⟩, rfl⟩
+  refine ⟨?_, fun ⟨n, l, m, hreg, h⟩ =>
+    (IsRegular.eq_fin_iSup_hmul_omegaPow _).mpr ⟨n, l, m, fun i => ⟨(hreg i).1, (hreg i).2.1⟩, h⟩⟩
+  rintro ⟨State, _, na, rfl⟩
+  rw [NA.Buchi.language_eq_fin_iSup_hmul_omegaPow na]
+  obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin (↑na.start × ↑na.accept)
+  refine ⟨n, fun i => na.pairLang (e.symm i).1 (e.symm i).2,
+    fun i => na.pairLang (e.symm i).2 (e.symm i).2,
+    fun i => ⟨LTS.pairLang_regular, LTS.pairLang_regular,
+      fun _ ⟨_, hu, _, hv, h⟩ => h ▸ LTS.pairLang_append hu hv,
+      fun _ ⟨_, hu, _, hv, h⟩ => h ▸ LTS.pairLang_append hu hv⟩,
+    mem_ext fun xs => ?_⟩
+  simp only [mem_iSup]
+  exact ⟨fun ⟨s, hs, t, ht, h⟩ =>
+      ⟨e (⟨s, hs⟩, ⟨t, ht⟩), by simpa only [Equiv.symm_apply_apply] using h⟩,
+    fun ⟨i, h⟩ =>
+      ⟨(e.symm i).1, (e.symm i).1.property, (e.symm i).2, (e.symm i).2.property, h⟩⟩
 
 /-- **Alphabet-unrestricted ω-power characterization:** removes `[Inhabited Symbol]` from CSLib's
 `IsRegular.eq_fin_iSup_hmul_omegaPow` using the `StrictMono` factorization predicate, valid over
@@ -516,23 +428,15 @@ theorem IsRegular.iff_fin_iSup_factorization (p : ωLanguage Symbol) :
             ∀ j, (s.drop k).extract (f j) (f (j + 1)) ∈ m i := by
   rcases isEmpty_or_nonempty Symbol with hE | hN
   · rw [eq_bot_ofIsEmpty p]
-    refine ⟨fun _ => ⟨0, Fin.elim0, Fin.elim0, fun i => i.elim0,
-        fun s => (IsEmpty.false s).elim⟩,
+    exact ⟨fun _ => ⟨0, Fin.elim0, Fin.elim0, fun i => i.elim0, fun s => (IsEmpty.false s).elim⟩,
       fun _ => IsRegular.bot⟩
   · have : Inhabited Symbol := Classical.inhabited_of_nonempty hN
     rw [IsRegular.eq_fin_iSup_hmul_omegaPow]
     refine exists_congr fun n => exists_congr fun l => exists_congr fun m =>
-      and_congr Iff.rfl ?_
-    constructor
-    · rintro rfl s
-      rw [mem_iSup]
-      refine exists_congr fun i => ?_
+      and_congr Iff.rfl ⟨fun h s => ?_, fun h => mem_ext fun s => (h s).trans ?_⟩
+    · rw [h, mem_iSup]
       simp only [hmul_seq_prop, omegaPow_seq_prop, mem_def, Set.mem_ofPred_eq]
-    · intro h
-      apply mem_ext
-      intro s
-      rw [h s, mem_iSup]
-      refine exists_congr fun i => ?_
+    · rw [mem_iSup]
       simp only [hmul_seq_prop, omegaPow_seq_prop, mem_def, Set.mem_ofPred_eq]
 
 /-- Every nonempty ω-regular language contains an ultimately periodic lasso word `u ++ω v^ω`,
@@ -542,12 +446,9 @@ theorem IsRegular.nonempty_iff_exists_lasso {p : ωLanguage Symbol} (h : p.IsReg
       ∃ (u v : List Symbol) (hv : v ≠ []), u ++ω ωSequence.cycle v hv ∈ p := by
   obtain ⟨State, _, A, rfl⟩ := h
   have : Fintype State := Fintype.ofFinite State
-  constructor
-  · intro hne
-    obtain ⟨u, v, hv, _, _, hmem⟩ := (NA.Buchi.nonempty_iff_bounded_lasso A).mp hne
-    exact ⟨u, v, hv, hmem⟩
-  · rintro ⟨u, v, hv, hmem⟩
-    exact ⟨u ++ω ωSequence.cycle v hv, hmem⟩
+  refine ⟨fun hne => ?_, fun ⟨_, _, _, hmem⟩ => ⟨_, hmem⟩⟩
+  obtain ⟨u, v, hv, _, _, hmem⟩ := (NA.Buchi.nonempty_iff_bounded_lasso A).mp hne
+  exact ⟨u, v, hv, hmem⟩
 
 /-- **Büchi–McNaughton lasso extensionality:** two ω-regular languages coincide iff they contain
 the same ultimately periodic words `u ++ω v^ω` [Buchi1962, Staiger1997]. -/
@@ -566,48 +467,43 @@ it is accepted by some (not necessarily finite-state) deterministic Büchi autom
 theorem isGδ_iff_exists_da_buchi.{u} {Symbol : Type u} (p : ωLanguage Symbol) :
     IsGδ p.toSet ↔ ∃ (State : Type u) (da : DA.Buchi State Symbol), language da = p := by
   rw [isGδ_iff_exists_omegaLim]
-  constructor
-  · rintro ⟨l, rfl⟩
-    let da : DA.Buchi (List Symbol) Symbol :=
-      { tr := fun u a => u ++ [a], start := [], accept := l }
-    have hrun : ∀ (xs : ωSequence Symbol) (k : ℕ), da.run xs k = xs.extract 0 k := by
-      intro xs k
-      induction k with
-      | zero => rfl
-      | succ k ih => rw [DA.run_succ, ih, extract_succ_right (Nat.zero_le k)]
-    refine ⟨List Symbol, da, mem_ext fun xs => ?_⟩
+  refine ⟨?_, fun ⟨_, ⟨da, acc⟩, h⟩ =>
+    ⟨Acceptor.language (DA.FinAcc.mk da acc), h ▸ DA.buchi_eq_finAcc_omegaLim⟩⟩
+  rintro ⟨l, rfl⟩
+  let da : DA.Buchi (List Symbol) Symbol :=
+    { tr := fun u a => u ++ [a], start := [], accept := l }
+  have hrun (xs : ωSequence Symbol) (k : ℕ) : da.run xs k = xs.extract 0 k := by
+    induction k with
+    | zero => rfl
+    | succ k ih => rw [DA.run_succ, ih, extract_succ_right (Nat.zero_le k)]
+  exact ⟨List Symbol, da, mem_ext fun xs => by
     change (∃ᶠ k in atTop, da.run xs k ∈ l) ↔ ∃ᶠ k in atTop, xs.extract 0 k ∈ l
-    simp only [hrun]
-  · rintro ⟨State, ⟨da, acc⟩, rfl⟩
-    exact ⟨Acceptor.language (DA.FinAcc.mk da acc), DA.buchi_eq_finAcc_omegaLim⟩
+    simp only [hrun]⟩
 
 /-- **Finite `DA.Buchi` = ω-limits of regular languages** [Landweber1969, Staiger1997]. -/
 theorem exists_da_buchi_iff_exists_regular_omegaLim (p : ωLanguage Symbol) :
     (∃ (State : Type) (_ : Finite State) (da : DA.Buchi State Symbol), language da = p) ↔
-      ∃ l : Language Symbol, l.IsRegular ∧ p = l↗ω := by
-  constructor
-  · rintro ⟨State, hfin, ⟨da, acc⟩, rfl⟩
-    exact ⟨Acceptor.language (DA.FinAcc.mk da acc),
+      ∃ l : Language Symbol, l.IsRegular ∧ p = l↗ω :=
+  ⟨fun ⟨State, hfin, ⟨da, acc⟩, h⟩ => ⟨Acceptor.language (DA.FinAcc.mk da acc),
       Language.IsRegular.iff_dfa.mpr ⟨State, hfin, DA.FinAcc.mk da acc, rfl⟩,
-      DA.buchi_eq_finAcc_omegaLim⟩
-  · rintro ⟨l, hl, rfl⟩
-    obtain ⟨State, hfin, ⟨da, acc⟩, rfl⟩ := Language.IsRegular.iff_dfa.mp hl
-    exact ⟨State, hfin, DA.Buchi.mk da acc, DA.buchi_eq_finAcc_omegaLim⟩
+      h ▸ DA.buchi_eq_finAcc_omegaLim⟩,
+    fun ⟨_, hl, h⟩ => by
+      obtain ⟨State, hfin, ⟨da, acc⟩, rfl⟩ := Language.IsRegular.iff_dfa.mp hl
+      exact ⟨State, hfin, DA.Buchi.mk da acc, h ▸ DA.buchi_eq_finAcc_omegaLim⟩⟩
 
 /-- **Miyano–Hayashi determinization:** finite nondeterministic co-Büchi automata accept the exact
 same ω-languages as finite deterministic co-Büchi automata, over any alphabet
 [MiyanoHayashi1984, Staiger1997]. -/
 theorem exists_na_coBuchi_iff_exists_da_coBuchi (p : ωLanguage Symbol) :
     (∃ (State : Type) (_ : Finite State) (na : NA.CoBuchi State Symbol), language na = p) ↔
-      ∃ (State : Type) (_ : Finite State) (da : DA.CoBuchi State Symbol), language da = p := by
-  constructor
-  · rintro ⟨State, _, na, rfl⟩
-    classical
-    have : Fintype State := Fintype.ofFinite State
-    exact ⟨Finset State × Finset State, inferInstance, na.toDACoBuchi,
-      NA.CoBuchi.toDACoBuchi_language_eq na⟩
-  · rintro ⟨State, hfin, da, rfl⟩
-    exact ⟨State, hfin, da.toNACoBuchi, DA.CoBuchi.toNACoBuchi_language_eq da⟩
+      ∃ (State : Type) (_ : Finite State) (da : DA.CoBuchi State Symbol), language da = p :=
+  ⟨fun ⟨State, _, na, h⟩ => by
+      classical
+      have : Fintype State := Fintype.ofFinite State
+      exact ⟨Finset State × Finset State, inferInstance, na.toDACoBuchi,
+        h ▸ NA.CoBuchi.toDACoBuchi_language_eq na⟩,
+    fun ⟨State, hfin, da, h⟩ => ⟨State, hfin, da.toNACoBuchi,
+      h ▸ DA.CoBuchi.toNACoBuchi_language_eq da⟩⟩
 
 /-- Finite nondeterministic co-Büchi languages are precisely the complements of finite
 deterministic Büchi languages [Landweber1969, MiyanoHayashi1984, Staiger1997]. -/
@@ -615,30 +511,24 @@ theorem exists_na_coBuchi_iff_compl_da_buchi (p : ωLanguage Symbol) :
     (∃ (State : Type) (_ : Finite State) (na : NA.CoBuchi State Symbol), language na = p) ↔
       ∃ (State : Type) (_ : Finite State) (da : DA.Buchi State Symbol), language da = pᶜ := by
   rw [exists_na_coBuchi_iff_exists_da_coBuchi]
-  constructor
-  · rintro ⟨State, hfin, da, rfl⟩
-    exact ⟨State, hfin, da.compl, DA.CoBuchi.compl_language_eq da⟩
-  · rintro ⟨State, hfin, da, hda⟩
-    refine ⟨State, hfin, da.compl, ?_⟩
-    rw [DA.Buchi.compl_language_eq, hda, compl_compl]
+  exact ⟨fun ⟨State, hfin, da, h⟩ => ⟨State, hfin, da.compl, h ▸ DA.CoBuchi.compl_language_eq da⟩,
+    fun ⟨State, hfin, da, hda⟩ => ⟨State, hfin, da.compl, by
+      rw [DA.Buchi.compl_language_eq, hda, compl_compl]⟩⟩
 
 /-- An ω-regular language is open in the Cantor topology iff it equals `l * ⊤` for a regular
 finite-word language `l` [Staiger1997]. -/
 theorem IsRegular.isOpen_iff_exists_regular_hmul_top {p : ωLanguage Symbol} (hp : p.IsRegular) :
-    IsOpen p.toSet ↔ ∃ l : Language Symbol, l.IsRegular ∧ p = l * (⊤ : ωLanguage Symbol) := by
-  constructor
-  · intro hopen
-    exact ⟨(pᶜ.prefixes)ᶜ, hp.compl_kv.prefixes.compl,
-      isOpen_eq_compl_prefixes_compl_hmul_top hopen⟩
-  · rintro ⟨l, -, rfl⟩
-    exact isOpen_hmul_top l
+    IsOpen p.toSet ↔ ∃ l : Language Symbol, l.IsRegular ∧ p = l * (⊤ : ωLanguage Symbol) :=
+  ⟨fun hopen => ⟨(pᶜ.prefixes)ᶜ, hp.compl_kv.prefixes.compl,
+      isOpen_eq_compl_prefixes_compl_hmul_top hopen⟩,
+    fun ⟨l, _, h⟩ => h ▸ isOpen_hmul_top l⟩
 
 /-- Every open ω-regular language is accepted by a finite deterministic Büchi automaton
 [Landweber1969, Staiger1997]. -/
 theorem IsRegular.isOpen_exists_da_buchi {p : ωLanguage Symbol}
     (hp : p.IsRegular) (hopen : IsOpen p.toSet) :
     ∃ (State : Type) (_ : Finite State) (da : DA.Buchi State Symbol), language da = p := by
-  obtain ⟨l, hl, rfl⟩ := (IsRegular.isOpen_iff_exists_regular_hmul_top hp).mp hopen
+  obtain ⟨l, hl, rfl⟩ := hp.isOpen_iff_exists_regular_hmul_top.mp hopen
   exact (exists_da_buchi_iff_exists_regular_omegaLim _).mpr
     ⟨l * (⊤ : Language Symbol), Language.IsRegular.mul hl Language.IsRegular.top,
       hmul_top_eq_mul_top_omegaLim l⟩
@@ -649,13 +539,10 @@ theorem IsRegular.isClosed_exists_da_buchi_and_da_coBuchi {p : ωLanguage Symbol
     (hp : p.IsRegular) (hclosed : IsClosed p.toSet) :
     (∃ (State : Type) (_ : Finite State) (da : DA.Buchi State Symbol), language da = p) ∧
     (∃ (State : Type) (_ : Finite State) (da : DA.CoBuchi State Symbol), language da = p) := by
-  constructor
-  · rw [exists_da_buchi_iff_exists_regular_omegaLim]
-    exact ⟨p.prefixes, hp.prefixes, (isClosed_iff_eq_prefixes_omegaLim p).mp hclosed⟩
-  · obtain ⟨State, hfin, da, hda⟩ :=
-      IsRegular.isOpen_exists_da_buchi hp.compl_kv hclosed.isOpen_compl
-    refine ⟨State, hfin, da.compl, ?_⟩
-    rw [DA.Buchi.compl_language_eq, hda, compl_compl]
+  refine ⟨(exists_da_buchi_iff_exists_regular_omegaLim _).mpr
+      ⟨p.prefixes, hp.prefixes, (isClosed_iff_eq_prefixes_omegaLim p).mp hclosed⟩, ?_⟩
+  obtain ⟨State, hfin, da, hda⟩ := hp.compl_kv.isOpen_exists_da_buchi hclosed.isOpen_compl
+  exact ⟨State, hfin, da.compl, by rw [DA.Buchi.compl_language_eq, hda, compl_compl]⟩
 
 /-- **Strict inclusion `DA.Buchi ∪ NA.CoBuchi ⊊ NA.Buchi`:** over `Bool`, the ω-regular language
 `[false] · {infinitely many true} ⊔ [true] · {eventually always false}` is accepted by a finite
@@ -670,51 +557,39 @@ theorem exists_isRegular_not_da_buchi_not_na_coBuchi :
     ({[false]} : Language Bool) * evFalseᶜ ⊔ ({[true]} : Language Bool) * evFalse
   have hinfReg : evFalseᶜ.IsRegular := by
     obtain ⟨D, hD⟩ := coBuchi_strict_separation.{0}.1
-    have heq : evFalseᶜ = language D := by
-      rw [hD]
-      apply mem_ext
-      intro xs
-      change (¬ ∀ᶠ k in atTop, xs k = false) ↔ ∃ᶠ k in atTop, xs k = true
-      rw [Filter.not_eventually]
-      exact frequently_congr (Eventually.of_forall fun k => by cases xs k <;> decide)
+    have heq : evFalseᶜ = language D := hD ▸ mem_ext fun xs => Filter.not_eventually.trans
+      (frequently_congr <| .of_forall fun k =>
+        (by decide : ∀ b : Bool, b ≠ false ↔ b = true) (xs k))
     exact heq ▸ IsRegular.of_da_buchi D
   have hpReg : p.IsRegular :=
     (IsRegular.hmul (Language.IsRegular.char false) hinfReg).sup
       (IsRegular.hmul (Language.IsRegular.char true) (compl_compl evFalse ▸ hinfReg.compl_kv))
-  have hq : ∀ (b : Bool) (s : ωSequence Bool),
+  have hq (b : Bool) (s : ωSequence Bool) :
       [b] ++ω s ∈ p ↔ if b then s ∈ evFalse else s ∈ evFalseᶜ := by
-    intro b s
     simp only [p, mem_sup, mem_hmul]
     constructor
-    · rintro (⟨u, rfl, t, ht, heq⟩ | ⟨u, rfl, t, ht, heq⟩)
-      · cases b
-        · exact (append_right_injective [false] t s heq) ▸ ht
-        · exact Bool.noConfusion (congrArg (fun w => w 0) heq)
-      · cases b
-        · exact Bool.noConfusion (congrArg (fun w => w 0) heq)
-        · exact (append_right_injective [true] t s heq) ▸ ht
-    · cases b
-      · exact fun hs => Or.inl ⟨[false], rfl, s, hs, rfl⟩
-      · exact fun hs => Or.inr ⟨[true], rfl, s, hs, rfl⟩
-  have hno_da : ∀ (q : ωLanguage Bool) (b : Bool), q.leftQuot [b] = evFalse →
+    · rintro (⟨_, rfl, t, ht, heq⟩ | ⟨_, rfl, t, ht, heq⟩) <;>
+        obtain ⟨rfl, rfl⟩ := cons_injective2 heq <;> simpa using ht
+    · cases b <;> intro hs
+      · exact Or.inl ⟨[false], rfl, s, hs, rfl⟩
+      · exact Or.inr ⟨[true], rfl, s, hs, rfl⟩
+  have hno_da (q : ωLanguage Bool) (b : Bool) (hqb : q.leftQuot [b] = evFalse) :
       ¬ ∃ (State : Type) (da : DA.Buchi State Bool), language da = q := by
-    rintro q b hqb ⟨State, da, rfl⟩
-    let l : Language Bool := Acceptor.language (DA.FinAcc.mk da.toDA da.accept)
+    rintro ⟨State, da, rfl⟩
     let f : Fin 2 → Bool := fun i => decide (i = 1)
-    have hev : Example.eventuallyZero = evFalse.preimage f := mem_ext fun xs => by
-      change (∀ᶠ k in atTop, xs k = 0) ↔ ∀ᶠ k in atTop, f (xs k) = false
-      exact eventually_congr (Eventually.of_forall fun k => by
-        generalize xs k = x
-        fin_cases x <;> decide)
+    have hev : Example.eventuallyZero = evFalse.preimage f := mem_ext fun xs =>
+      eventually_congr <| .of_forall fun k =>
+        (by decide : ∀ x : Fin 2, x = 0 ↔ decide (x = 1) = false) (xs k)
     refine Example.eventuallyZero_not_omegaLim
-      ⟨Language.preimage (List.map f) (Language.preimage ([b] ++ ·) l), ?_⟩
+      ⟨Language.preimage (List.map f)
+        (Language.preimage ([b] ++ ·) (Acceptor.language (DA.FinAcc.mk da.toDA da.accept))), ?_⟩
     rw [hev, ← hqb, DA.buchi_eq_finAcc_omegaLim, leftQuot_omegaLim, preimage_omegaLim]
-  refine ⟨p, hpReg, hno_da p true (mem_ext fun s => by
-      simp only [mem_leftQuot, hq true s, ↓reduceIte]),
+  refine ⟨p, hpReg, hno_da p true (mem_ext fun s => by simp only [mem_leftQuot, hq, ↓reduceIte]),
     fun h => ?_⟩
   obtain ⟨State, _, da, hda⟩ := (exists_na_coBuchi_iff_compl_da_buchi p).mp h
-  exact hno_da pᶜ false (mem_ext fun s => by
-    simp only [mem_leftQuot, mem_compl, hq false s, Bool.false_eq_true, ↓reduceIte, not_not])
+  exact hno_da pᶜ false
+    (mem_ext fun s => by simp only [mem_leftQuot, mem_compl, hq, Bool.false_eq_true, ↓reduceIte,
+      not_not])
     ⟨State, da, hda⟩
 
 /-! ### Part 4: Finite left quotients and Myhill–Nerode failure for ω-languages -/
@@ -722,16 +597,11 @@ theorem exists_isRegular_not_da_buchi_not_na_coBuchi :
 /-- Every ω-regular language has only finitely many left quotients `p.leftQuot u` [Staiger1997]. -/
 theorem IsRegular.finite_range_leftQuot {p : ωLanguage Symbol} (h : p.IsRegular) :
     (Set.range fun u : List Symbol => p.leftQuot u).Finite := by
-  obtain ⟨State, hfin, A, rfl⟩ := h
-  let reach (u : List Symbol) : Set State := {q | ∃ q₀ ∈ A.start, A.MTr q₀ u q}
-  let langOf (S : Set State) : ωLanguage Symbol :=
-    language ({A with start := S} : NA.Buchi State Symbol)
-  have hfactor : ∀ u : List Symbol, (language A).leftQuot u = langOf (reach u) := fun u =>
-    (shiftStart_language_eq A u).symm
-  have hsub : Set.range (fun u : List Symbol => (language A).leftQuot u) ⊆ Set.range langOf := by
-    rintro _ ⟨u, rfl⟩
-    exact ⟨reach u, (hfactor u).symm⟩
-  exact (Set.finite_range langOf).subset hsub
+  obtain ⟨State, _, A, rfl⟩ := h
+  refine (Set.finite_range fun S : Set State =>
+    language ({A with start := S} : NA.Buchi State Symbol)).subset ?_
+  rintro _ ⟨u, rfl⟩
+  exact ⟨(shiftStart A u).start, shiftStart_language_eq A u⟩
 
 /-- **Myhill–Nerode failure for ω-languages:** the shift-invariant ω-language of
 non-ultimately-periodic words over `Bool` has only one left quotient yet is not ω-regular
@@ -744,31 +614,26 @@ theorem exists_finite_range_leftQuot_not_isRegular :
   · rintro _ ⟨u, rfl⟩
     refine mem_ext fun w => not_congr ⟨fun ⟨N, d, hd, hper⟩ => ⟨N, d, hd, fun n hn => ?_⟩,
       fun ⟨N, d, hd, hper⟩ => ⟨u.length + N, d, hd, fun n hn => ?_⟩⟩
-    · have h := hper (u.length + n) (by omega)
-      rwa [Nat.add_assoc, get_append_right, get_append_right] at h
+    · simpa [Nat.add_assoc] using hper (u.length + n) (by omega)
     · rw [get_append_right' (by omega), get_append_right' (by omega),
         show n + d - u.length = n - u.length + d by omega]
       exact hper (n - u.length) (by omega)
-  · have hw : (⟨fun k => if ∃ m : ℕ, k = 2 ^ m then true else false⟩ : ωSequence Bool) ∈ p := by
+  · have hw : (⟨fun k => decide (∃ m : ℕ, k = 2 ^ m)⟩ : ωSequence Bool) ∈ p := by
       rintro ⟨N, d, hd, hper⟩
       have hlt : N + d < 2 ^ (N + d) := Nat.lt_two_pow_self
-      have h1 := hper (2 ^ (N + d)) (by omega)
-      have hpow : ∃ m : ℕ, 2 ^ (N + d) = 2 ^ m := ⟨N + d, rfl⟩
-      simp only [ωSequence.get_fun, hpow, ↓reduceIte] at h1
-      have hex : ∃ r : ℕ, 2 ^ (N + d) + d = 2 ^ r := by
-        by_contra h
-        exact Bool.false_ne_true (by simpa only [h, ↓reduceIte] using h1)
-      obtain ⟨r, hr⟩ := hex
+      have h1 : decide (∃ m : ℕ, 2 ^ (N + d) + d = 2 ^ m) =
+          decide (∃ m : ℕ, 2 ^ (N + d) = 2 ^ m) := hper (2 ^ (N + d)) (by omega)
+      obtain ⟨r, hr⟩ := of_decide_eq_true (h1.trans (decide_eq_true ⟨N + d, rfl⟩))
       have h1' : N + d < r := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (by omega)
-      have h2' : r < N + d + 1 :=
-        (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (by rw [Nat.pow_succ, ← hr]; omega)
+      have h2' : r < N + d + 1 := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp <| by
+        rw [Nat.pow_succ, ← hr]
+        omega
       omega
     obtain ⟨u, v, hv, hlasso⟩ := hpReg.nonempty_iff_exists_lasso.mp ⟨_, hw⟩
     refine hlasso ⟨u.length, v.length, List.length_pos_iff.mpr hv, fun n hn => ?_⟩
-    rw [get_append_right' (by omega), get_append_right' hn, ωSequence.get_cycle,
-      ωSequence.get_cycle]
-    congr 1
-    rw [show n + v.length - u.length = (n - u.length) + v.length by omega, Nat.add_mod_right]
+    simp only [get_append_right' (by omega : u.length ≤ n + v.length), get_append_right' hn,
+      ωSequence.get_cycle, show n + v.length - u.length = n - u.length + v.length by omega,
+      Nat.add_mod_right]
 
 /-! ### Boundary and computable decision witnesses -/
 

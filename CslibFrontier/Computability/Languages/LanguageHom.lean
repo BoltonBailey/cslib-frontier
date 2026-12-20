@@ -81,15 +81,12 @@ namespace Hom
 @[simp] theorem comp_apply (g : Hom β γ) (f : Hom α β) (w : List α) :
     (g.comp f) w = g (f w) := rfl
 
-@[simp] theorem comp_id (f : Hom α β) : f.comp Hom.id = f := by
-  ext w; rfl
+@[simp] theorem comp_id (f : Hom α β) : f.comp Hom.id = f := rfl
 
-@[simp] theorem id_comp (f : Hom α β) : Hom.id.comp f = f := by
-  ext w; rfl
+@[simp] theorem id_comp (f : Hom α β) : Hom.id.comp f = f := rfl
 
 theorem comp_assoc {δ : Type*} (h : Hom γ δ) (g : Hom β γ) (f : Hom α β) :
-    (h.comp g).comp f = h.comp (g.comp f) := by
-  ext w; rfl
+    (h.comp g).comp f = h.comp (g.comp f) := rfl
 
 /-- Word endomorphisms form a monoid under composition. -/
 instance instMonoid : Monoid (Hom α α) where
@@ -109,9 +106,7 @@ theorem apply_eq_flatMap (h : Hom α β) (w : List α) : h w = w.flatMap (fun a 
 
 /-- Monoid powers of a word endomorphism coincide with `Function.iterate`. -/
 theorem pow_apply (h : Hom α α) (n : ℕ) (w : List α) : (h ^ n) w = h^[n] w := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [pow_succ', mul_apply, ih, Function.iterate_succ_apply']
+  induction n <;> simp_all [pow_succ', Function.iterate_succ_apply']
 
 @[simp] theorem iterate_nil (h : Hom α α) (n : ℕ) : h^[n] [] = [] := by
   rw [← pow_apply, map_nil]
@@ -148,21 +143,18 @@ theorem iterate_eq_flatMap (h : Hom α α) (n : ℕ) (w : List α) :
     equivFreeMonoidHom.symm φ w = (φ (FreeMonoid.ofList w)).toList := rfl
 
 @[simp] theorem equivFreeMonoidHom_id :
-    (Hom.id : Hom α α).equivFreeMonoidHom = MonoidHom.id (FreeMonoid α) := by
-  ext a; rfl
+    (Hom.id : Hom α α).equivFreeMonoidHom = MonoidHom.id (FreeMonoid α) :=
+  rfl
 
 theorem equivFreeMonoidHom_comp (g : Hom β γ) (f : Hom α β) :
-    (g.comp f).equivFreeMonoidHom = g.equivFreeMonoidHom.comp f.equivFreeMonoidHom := by
-  ext a; rfl
+    (g.comp f).equivFreeMonoidHom = g.equivFreeMonoidHom.comp f.equivFreeMonoidHom :=
+  rfl
 
 /-- Iterating a word endomorphism matches iterating the corresponding `FreeMonoid` endomorphism. -/
 theorem equivFreeMonoidHom_iterate (h : Hom α α) (n : ℕ) (w : List α) :
-    (h.equivFreeMonoidHom)^[n] (FreeMonoid.ofList w) = FreeMonoid.ofList (h^[n] w) := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
-    rfl
+    (h.equivFreeMonoidHom)^[n] (FreeMonoid.ofList w) = FreeMonoid.ofList (h^[n] w) :=
+  (Function.Semiconj.iterate_right (f := FreeMonoid.ofList) (ga := h) (gb := h.equivFreeMonoidHom)
+    (fun _ => rfl) n w).symm
 
 /-- A word is erased by `h` if and only if every letter occurring in it is erased by `h`. -/
 theorem apply_eq_nil_iff (h : Hom α β) (w : List α) : h w = [] ↔ ∀ a ∈ w, h [a] = [] := by
@@ -175,13 +167,12 @@ theorem apply_eq_nil_iff (h : Hom α β) (w : List α) : h w = [] ↔ ∀ a ∈ 
 @[expose] def IsCoding (h : Hom α β) : Prop := ∀ a, (h [a]).length = 1
 
 theorem IsCoding.isPropagating {h : Hom α β} (hh : h.IsCoding) : h.IsPropagating := fun a hnil => by
-  have := hh a
-  simp [hnil] at this
+  simpa [hnil] using hh a
 
 theorem IsCoding.length_eq {h : Hom α β} (hh : h.IsCoding) (w : List α) :
     (h w).length = w.length := by
   induction w with
-  | nil => simp
+  | nil => exact congrArg List.length h.map_nil
   | cons a u ih => rw [map_cons, List.length_append, hh a, ih, List.length_cons, Nat.add_comm]
 
 theorem IsPropagating.length_le {h : Hom α β} (hh : h.IsPropagating) (w : List α) :
@@ -189,33 +180,27 @@ theorem IsPropagating.length_le {h : Hom α β} (hh : h.IsPropagating) (w : List
   induction w with
   | nil => simp
   | cons a u ih =>
-    rw [map_cons, List.length_append, List.length_cons]
-    have hpos : 1 ≤ (h [a]).length := List.length_pos_iff.mpr (hh a)
-    omega
+    have := List.length_pos_iff.mpr (hh a)
+    grind
 
 theorem IsPropagating.eq_nil_iff {h : Hom α β} (hh : h.IsPropagating) (w : List α) :
     h w = [] ↔ w = [] := by
-  rw [apply_eq_nil_iff]
-  exact ⟨fun h0 => List.eq_nil_iff_forall_not_mem.mpr fun a ha => hh a (h0 a ha),
-    fun hw a ha => absurd (hw ▸ ha) List.not_mem_nil⟩
+  rw [apply_eq_nil_iff, List.eq_nil_iff_forall_not_mem]
+  simp [show ∀ a, h [a] ≠ [] from hh]
 
 theorem IsPropagating.comp {g : Hom β γ} {f : Hom α β} (hg : g.IsPropagating)
     (hf : f.IsPropagating) : (g.comp f).IsPropagating := fun a => by
-  rw [comp_apply, ne_eq, hg.eq_nil_iff]
-  exact hf a
+  simp [hg.eq_nil_iff, hf a]
 
 theorem IsPropagating.pow {h : Hom α α} (hh : h.IsPropagating) (n : ℕ) :
-    (h ^ n).IsPropagating := by
-  induction n with
-  | zero => intro a; simp
-  | succ n ih => rw [pow_succ']; exact hh.comp ih
+    (h ^ n).IsPropagating :=
+  Nat.rec (fun _ => by simp) (fun _ ih => pow_succ' h _ ▸ hh.comp ih) n
 
 /-- For a propagating word endomorphism, the lengths of iterates form a monotone sequence. -/
 theorem IsPropagating.monotone_length_iterate {h : Hom α α} (hh : h.IsPropagating) (w : List α) :
     Monotone (fun n => (h^[n] w).length) :=
   monotone_nat_of_le_succ fun n => by
-    rw [Function.iterate_succ_apply']
-    exact hh.length_le (h^[n] w)
+    simpa [Function.iterate_succ_apply'] using hh.length_le (h^[n] w)
 
 /-- If every letter image has length at most `K`, then `(h w).length ≤ w.length * K`. -/
 theorem length_apply_le_mul {h : Hom α β} {K : ℕ} (hK : ∀ a, (h [a]).length ≤ K) (w : List α) :
@@ -223,9 +208,8 @@ theorem length_apply_le_mul {h : Hom α β} {K : ℕ} (hK : ∀ a, (h [a]).lengt
   induction w with
   | nil => simp
   | cons a u ih =>
-    rw [map_cons, List.length_append, List.length_cons, Nat.add_mul, Nat.one_mul]
-    have ha := hK a
-    omega
+    have := hK a
+    grind [Nat.succ_mul]
 
 /-- Exponential length upper bound for iterates of a word endomorphism with image lengths `≤ K`. -/
 theorem length_iterate_le_mul_pow {h : Hom α α} {K : ℕ} (hK : ∀ a, (h [a]).length ≤ K)
@@ -233,19 +217,16 @@ theorem length_iterate_le_mul_pow {h : Hom α α} {K : ℕ} (hK : ∀ a, (h [a])
   induction n with
   | zero => simp
   | succ n ih =>
-    rw [Function.iterate_succ_apply', pow_succ, ← Nat.mul_assoc]
-    exact (length_apply_le_mul hK (h^[n] w)).trans (Nat.mul_le_mul_right K ih)
+    simpa [Function.iterate_succ_apply', pow_succ, Nat.mul_assoc] using
+      (length_apply_le_mul hK (h^[n] w)).trans (Nat.mul_le_mul_right K ih)
 
 end Hom
 
 /-- Mathlib's `Language.map` along a letter map `f` coincides with CSLib's `Language.image` along
 the induced singleton-word homomorphism. -/
 theorem map_eq_image_lift (f : α → β) (L : Language α) :
-    L.map f = L.image (Hom.lift fun a => [f a]) := by
-  ext w
-  rw [mem_image]
-  exact exists_congr fun u => and_congr_right fun _ => by
-    rw [Hom.lift_eq_flatMap, ← List.map_eq_flatMap]
+    L.map f = L.image (Hom.lift fun a => [f a]) :=
+  congrArg (· '' L) (funext fun _ => List.map_eq_flatMap ..)
 
 /-! ### Substitutions on words and languages -/
 
@@ -273,48 +254,27 @@ theorem mem_substWord_iff {τ : α → Language β} {u : List α} {v : List β} 
     v ∈ substWord τ u ↔
       ∃ vs : List (List β), List.Forall₂ (fun a y => y ∈ τ a) u vs ∧ vs.flatten = v := by
   induction u generalizing v with
-  | nil =>
-    simp only [substWord_nil, mem_one, List.forall₂_nil_left_iff]
-    exact ⟨fun hv => ⟨[], rfl, hv.symm⟩, fun ⟨vs, hvs, hf⟩ => by rw [← hf, hvs]; rfl⟩
+  | nil => simp [mem_one, eq_comm]
   | cons a u ih =>
-    rw [substWord_cons, mem_mul]
-    constructor
-    · rintro ⟨y, hy, z, hz, rfl⟩
-      obtain ⟨zs, hzs, rfl⟩ := ih.mp hz
-      exact ⟨y :: zs, List.Forall₂.cons hy hzs, rfl⟩
-    · rintro ⟨vs, hvs, rfl⟩
-      cases hvs with
-      | cons hy hzs => exact ⟨_, hy, _, ih.mpr ⟨_, hzs, rfl⟩, rfl⟩
+    simp only [substWord_cons, mem_mul, List.forall₂_cons_left_iff, ih]
+    grind
 
 /-- A word can be erased in one substitution step if and only if every letter in it has an erasing
 rule `[] ∈ τ a`. -/
 theorem nil_mem_substWord_iff {τ : α → Language β} {u : List α} :
     [] ∈ substWord τ u ↔ ∀ a ∈ u, [] ∈ τ a := by
-  induction u with
-  | nil => simp
-  | cons a u ih =>
-    rw [substWord_cons, mem_mul, List.forall_mem_cons, ← ih]
-    constructor
-    · rintro ⟨x, hx, y, hy, hxy⟩
-      obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp hxy
-      exact ⟨hx, hy⟩
-    · rintro ⟨ha, hu⟩
-      exact ⟨[], ha, [], hu, rfl⟩
+  induction u <;> simp_all [substWord_cons, mem_mul]
 
 /-- A deterministic singleton substitution agrees with the word morphism `h`. -/
 @[simp] theorem substWord_singleton_hom (h : Hom α β) (u : List α) :
     substWord (fun a => {h [a]}) u = {h u} := by
   induction u with
   | nil =>
-    ext v
-    change v ∈ (1 : Language β) ↔ v = h []
-    rw [mem_one, h.map_nil]
+    rw [substWord_nil, h.map_nil]
+    rfl
   | cons a u ih =>
-    ext v
-    rw [substWord_cons, ih, mem_mul, h.map_cons a u]
-    change (∃ x, x = h [a] ∧ ∃ y, y = h u ∧ x ++ y = v) ↔ v = h [a] ++ h u
-    exact ⟨fun ⟨_, hx, _, hy, hxy⟩ => by rw [← hxy, hx, hy],
-      fun hv => ⟨h [a], rfl, h u, rfl, hv.symm⟩⟩
+    rw [substWord_cons, ih, h.map_cons a u]
+    exact Set.image2_singleton
 
 /-- A complete substitution maps every word to a nonempty language. -/
 theorem substWord_nonempty {τ : α → Language β} (hτ : ∀ a, (τ a).Nonempty) (u : List α) :
@@ -324,7 +284,7 @@ theorem substWord_nonempty {τ : α → Language β} (hτ : ∀ a, (τ a).Nonemp
   | cons a u ih =>
     obtain ⟨x, hx⟩ := hτ a
     obtain ⟨y, hy⟩ := ih
-    exact ⟨x ++ y, by rw [substWord_cons]; exact append_mem_mul hx hy⟩
+    exact ⟨x ++ y, substWord_cons τ a u ▸ append_mem_mul hx hy⟩
 
 /-- A finite substitution maps every word to a finite language. -/
 theorem substWord_finite {τ : α → Language β} (hτ : ∀ a, (τ a).Finite) (u : List α) :
@@ -332,11 +292,9 @@ theorem substWord_finite {τ : α → Language β} (hτ : ∀ a, (τ a).Finite) 
   induction u with
   | nil => exact Set.finite_singleton []
   | cons a u ih =>
+    rw [substWord_cons]
     refine ((hτ a).biUnion fun x _ => ih.image (x ++ ·)).subset ?_
-    rintro v hv
-    change v ∈ substWord τ (a :: u) at hv
-    rw [substWord_cons, mem_mul] at hv
-    obtain ⟨x, hx, y, hy, rfl⟩ := hv
+    rintro _ ⟨x, hx, y, hy, rfl⟩
     exact Set.mem_biUnion hx ⟨y, hy, rfl⟩
 
 /-- A non-erasing substitution never decreases word length. -/
@@ -345,12 +303,10 @@ theorem length_le_of_mem_substWord {τ : α → Language β} (hτ : ∀ a, [] �
   induction u generalizing v with
   | nil => simp
   | cons a u ih =>
-    rw [substWord_cons, mem_mul] at hv
-    obtain ⟨x, hx, y, hy, rfl⟩ := hv
-    have hxpos : 1 ≤ x.length := List.length_pos_iff.mpr fun hnil => hτ a (hnil ▸ hx)
-    have hypos := ih hy
-    rw [List.length_append, List.length_cons]
-    omega
+    obtain ⟨x, hx, y, hy, rfl⟩ := mem_mul.mp (substWord_cons τ a u ▸ hv)
+    have := List.length_pos_iff.mpr fun h => hτ a (h ▸ hx)
+    have := ih hy
+    grind
 
 /-- The action of a substitution `τ : α → Language β` on languages, bundled as a semiring
 homomorphism `Language α →+* Language β`. -/
@@ -384,16 +340,13 @@ homomorphism `Language α →+* Language β`. -/
   simp only [subst, RingHom.coe_mk, MonoidHom.coe_mk, OneHom.coe_mk, mem_iSup, exists_prop]
 
 @[simp] theorem subst_singleton (τ : α → Language β) (w : List α) :
-    subst τ {w} = substWord τ w := by
-  ext v
-  rw [mem_subst]
-  exact ⟨fun ⟨_, hu, hv⟩ => (show _ = w from hu) ▸ hv, fun hv => ⟨w, rfl, hv⟩⟩
+    subst τ {w} = substWord τ w :=
+  Set.biUnion_singleton w (substWord τ)
 
 theorem subst_iSup {ι : Sort*} (τ : α → Language β) (L : ι → Language α) :
     subst τ (⨆ i, L i) = ⨆ i, subst τ (L i) := by
   ext v
-  simp only [mem_subst, mem_iSup]
-  exact ⟨fun ⟨u, ⟨i, hu⟩, hv⟩ => ⟨i, u, hu, hv⟩, fun ⟨i, u, hu, hv⟩ => ⟨u, ⟨i, hu⟩, hv⟩⟩
+  simp [mem_iSup, exists_comm]
 
 theorem subst_kstar (τ : α → Language β) (L : Language α) :
     subst τ (L∗) = (subst τ L)∗ := by
@@ -403,39 +356,27 @@ theorem subst_kstar (τ : α → Language β) (L : Language α) :
 @[simp] theorem subst_singleton_hom (h : Hom α β) (L : Language α) :
     subst (fun a => {h [a]}) L = L.image h := by
   ext v
-  rw [mem_subst, mem_image]
-  simp only [substWord_singleton_hom]
-  exact ⟨fun ⟨u, hu, hv⟩ => ⟨u, hu, (show v = h u from hv).symm⟩,
-    fun ⟨u, hu, hv⟩ => ⟨u, hu, hv.symm⟩⟩
+  simp only [mem_subst, substWord_singleton_hom, mem_image]
+  exact exists_congr fun _ => and_congr_right fun _ => eq_comm
 
-theorem subst_mono (τ : α → Language β) : Monotone (subst τ) := fun _ _ hLM _ hv =>
-  let ⟨u, hu, hvu⟩ := mem_subst.mp hv
-  mem_subst.mpr ⟨u, hLM hu, hvu⟩
+theorem subst_mono (τ : α → Language β) : Monotone (subst τ) :=
+  fun _ _ hLM => Set.biUnion_subset_biUnion_left hLM
 
 /-- Composition of substitutions. -/
 theorem subst_comp (σ : β → Language γ) (τ : α → Language β) :
     (subst σ).comp (subst τ) = subst (fun a => subst σ (τ a)) := by
+  have hword (u : List α) : subst σ (substWord τ u) = substWord (fun a => subst σ (τ a)) u :=
+    DFunLike.congr_fun
+      (FreeMonoid.hom_eq (f := (subst σ).toMonoidHom.comp (FreeMonoid.lift τ))
+        (g := FreeMonoid.lift fun a => subst σ (τ a)) fun _ => rfl)
+      (FreeMonoid.ofList u)
   ext L w
-  have hword : ∀ u : List α, subst σ (substWord τ u) = substWord (fun a => subst σ (τ a)) u := by
-    intro u
-    induction u with
-    | nil => simp
-    | cons a u ih => rw [substWord_cons, map_mul, ih, substWord_cons]
-  simp only [RingHom.comp_apply, mem_subst]
-  constructor
-  · rintro ⟨v, ⟨u, hu, hv⟩, hw⟩
-    exact ⟨u, hu, (hword u ▸ mem_subst.mpr ⟨v, hv, hw⟩)⟩
-  · rintro ⟨u, hu, hw⟩
-    rw [← hword u, mem_subst] at hw
-    obtain ⟨v, hv, hvw⟩ := hw
-    exact ⟨v, ⟨u, hu, hv⟩, hvw⟩
+  simp only [RingHom.comp_apply, mem_subst, ← hword]
+  grind
 
 /-- A finite substitution preserves finiteness of languages. -/
 theorem subst_finite {τ : α → Language β} (hτ : ∀ a, (τ a).Finite) {L : Language α}
-    (hL : L.Finite) : (subst τ L).Finite := by
-  refine (hL.biUnion fun u _ => substWord_finite hτ u).subset ?_
-  intro v hv
-  obtain ⟨u, hu, hvu⟩ := mem_subst.mp hv
-  exact Set.mem_biUnion hu hvu
+    (hL : L.Finite) : (subst τ L).Finite :=
+  hL.biUnion fun u _ => substWord_finite hτ u
 
 end Language

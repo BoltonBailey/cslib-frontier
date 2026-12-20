@@ -123,16 +123,14 @@ theorem mem_toCFG_rules {r : ContextFreeRule T G.NT} :
     r ∈ G.toCFG.rules ↔
       (∃ r' ∈ G.rules, r'.toContextFreeRule = r) ∨ (G.nilRule = true ∧ r = ⟨G.initial, []⟩) := by
   classical
-  simp only [toCFG]
-  split_ifs with h <;> simp [h, or_comm]
+  cases h : G.nilRule <;> simp [toCFG, h, or_comm]
 
 variable {G}
 
 /-- Every rule `r ∈ G.rules` yields a one-step production in `G.toCFG`. -/
 theorem produces_of_mem_rules {r : ChomskyNormalFormRule T G.NT} (hr : r ∈ G.rules) :
     G.toCFG.Produces [.nonterminal r.input] r.output :=
-  ContextFreeGrammar.produces_nonterminal_iff.mpr
-    ⟨r.toContextFreeRule, G.mem_toCFG_rules.mpr (Or.inl ⟨r, hr, rfl⟩), rfl, rfl⟩
+  ⟨r.toContextFreeRule, G.mem_toCFG_rules.mpr (.inl ⟨r, hr, rfl⟩), .input_output⟩
 
 /-- Every symbol of a sentential form deriving `ε` is the start symbol, which then has the rule
 `S → ε`. -/
@@ -143,17 +141,15 @@ theorem eq_initial_of_derives_nil {u : List (Symbol T G.NT)} (h : G.toCFG.Derive
   | head hp _ ih =>
     obtain ⟨r, hr, hrw⟩ := hp
     obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
-    intro s hs
-    simp only [List.mem_append, List.mem_singleton] at hs ih
-    rcases hs with (hs | rfl) | hs
-    · exact ih s (Or.inl (Or.inl hs))
-    · rcases (G.mem_toCFG_rules).mp hr with ⟨r', hr', rfl⟩ | ⟨hn, rfl⟩
-      · obtain ⟨s', hs'⟩ : ∃ s', s' ∈ r'.output := by
-          cases r' <;> exact ⟨_, List.mem_cons_self⟩
-        obtain ⟨rfl, hn⟩ := ih s' (Or.inl (Or.inr hs'))
+    have hmid : r.input = G.initial ∧ G.nilRule = true := by
+      rcases G.mem_toCFG_rules.mp hr with ⟨r', hr', rfl⟩ | ⟨hn, rfl⟩
+      · have ⟨s', hs'⟩ : ∃ s', s' ∈ r'.output := by cases r' <;> exact ⟨_, .head _⟩
+        obtain ⟨rfl, hn⟩ := ih s' (by simp [hs'])
         exact absurd hs' (G.initial_notMem_output hn r' hr')
       · exact ⟨rfl, hn⟩
-    · exact ih s (Or.inr hs)
+    intro s hs
+    simp only [List.mem_append, List.mem_singleton] at hs ih
+    grind
 
 /-- A nonterminal derives `ε` exactly when it is the start symbol and the grammar has the rule
 `S → ε`. -/
@@ -161,13 +157,11 @@ theorem derives_nil_iff {A : G.NT} :
     G.toCFG.Derives [.nonterminal A] [] ↔ G.nilRule = true ∧ A = G.initial :=
   ⟨fun h => let ⟨hs, hn⟩ := eq_initial_of_derives_nil h _ List.mem_cons_self
     ⟨hn, Symbol.nonterminal.inj hs⟩, fun ⟨hn, hA⟩ => hA ▸ ContextFreeGrammar.Produces.single
-      (ContextFreeGrammar.produces_nonterminal_iff.mpr
-        ⟨⟨G.initial, []⟩, G.mem_toCFG_rules.mpr (Or.inr ⟨hn, rfl⟩), rfl, rfl⟩)⟩
+      ⟨⟨G.initial, []⟩, G.mem_toCFG_rules.mpr (.inr ⟨hn, rfl⟩), .input_output⟩⟩
 
 /-- The empty word is in the language exactly when the grammar has the rule `S → ε`. -/
 theorem mem_language_nil_iff : [] ∈ G.toCFG.language ↔ G.nilRule = true := by
-  rw [ContextFreeGrammar.mem_language_iff, List.map_nil]
-  exact derives_nil_iff.trans (and_iff_left rfl)
+  simpa [ContextFreeGrammar.mem_language_iff] using derives_nil_iff (G := G) (A := G.initial)
 
 /-- A nonterminal `A` derives a nonempty word `w` exactly when `w` is a letter `a` with a rule
 `A → a`, or `w = u ++ v` for nonempty `u` and `v` and a rule `A → B C` such that `B` derives `u`
@@ -181,34 +175,26 @@ theorem derives_iff_of_ne_nil {A : G.NT} {w : List T} (hw : w ≠ []) :
   rw [ContextFreeGrammar.derives_nonterminal_iff]
   constructor
   · rintro (h | ⟨r, hr, rfl, hd⟩)
-    · obtain ⟨a, -, ha⟩ := List.map_eq_singleton_iff.mp h
-      cases ha
-    rcases (G.mem_toCFG_rules).mp hr with ⟨r', hr', rfl⟩ | ⟨-, rfl⟩
+    · cases w <;> simp at h
+    rcases G.mem_toCFG_rules.mp hr with ⟨r', hr', rfl⟩ | ⟨-, rfl⟩
     · cases r' with
       | leaf A a =>
         have hw' := (ContextFreeGrammar.derives_map_terminal_iff (w := [a])).mp hd
-        exact Or.inl ⟨a, List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) hw', hr'⟩
+        exact .inl ⟨a, List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) hw', hr'⟩
       | node A B C =>
         obtain ⟨x, y, hx, hy, hxy⟩ :=
           (show G.toCFG.Derives ([.nonterminal B] ++ [.nonterminal C]) _ from hd).append_split
         obtain ⟨u, v, rfl, rfl, rfl⟩ := List.map_eq_append_iff.mp hxy
-        have hnil (D)
-            (hD : Symbol.nonterminal D ∈ (ChomskyNormalFormRule.node (T := T) A B C).output)
-            (h : G.toCFG.Derives [.nonterminal D] []) : False := by
-          obtain ⟨hn, rfl⟩ := derives_nil_iff.mp h
-          exact G.initial_notMem_output hn _ hr' hD
-        refine Or.inr ⟨B, C, u, v, hr', ?_, ?_, rfl, hx, hy⟩
+        refine .inr ⟨B, C, u, v, hr', ?_, ?_, rfl, hx, hy⟩ <;>
         · rintro rfl
-          exact hnil B (by simp [ChomskyNormalFormRule.output]) hx
-        · rintro rfl
-          exact hnil C (by simp [ChomskyNormalFormRule.output]) hy
-    · have := (ContextFreeGrammar.derives_map_terminal_iff (g := G.toCFG) (w := [])).mp hd
-      exact absurd (List.map_eq_nil_iff.mp this) hw
+          obtain ⟨hn, rfl⟩ := derives_nil_iff.mp ‹G.toCFG.Derives [.nonterminal _] []›
+          exact G.initial_notMem_output hn _ hr' (by simp [ChomskyNormalFormRule.output])
+    · exact absurd
+        (List.map_eq_nil_iff.mp (ContextFreeGrammar.derives_map_terminal_iff (w := []).mp hd)) hw
   · rintro (⟨a, rfl, ha⟩ | ⟨B, C, u, v, hr, -, -, rfl, hu, hv⟩)
-    · exact Or.inr ⟨_, G.mem_toCFG_rules.mpr (Or.inl ⟨_, ha, rfl⟩), rfl, .refl _⟩
-    · refine Or.inr ⟨_, G.mem_toCFG_rules.mpr (Or.inl ⟨_, hr, rfl⟩), rfl, ?_⟩
-      rw [List.map_append]
-      exact ContextFreeGrammar.Derives.append (u := [.nonterminal B]) (v := [.nonterminal C]) hu hv
+    · exact .inr ⟨_, G.mem_toCFG_rules.mpr (.inl ⟨_, ha, rfl⟩), rfl, .refl _⟩
+    · exact .inr ⟨_, G.mem_toCFG_rules.mpr (.inl ⟨_, hr, rfl⟩), rfl,
+        by simpa [List.map_append, ChomskyNormalFormRule.output] using hu.append hv⟩
 
 end ChomskyNormalFormGrammar
 

@@ -38,14 +38,10 @@ empty word. -/
 /-- Two equal-length words concatenate to a copy word exactly when they are equal. -/
 theorem append_mem_copy_iff {α : Type*} {u v : List α} (h : u.length = v.length) :
     u ++ v ∈ copy α ↔ u = v := by
-  constructor
-  · rintro ⟨x, hx⟩
-    have hlen := congrArg List.length hx
-    simp only [List.length_append] at hlen
-    have hux : u.length = x.length := by omega
-    obtain ⟨hu, hv⟩ := List.append_inj hx hux
-    exact hu.trans hv.symm
-  · rintro rfl
-    exact ⟨u, rfl⟩
+  refine ⟨?_, fun h => h ▸ ⟨u, rfl⟩⟩
+  rintro ⟨x, hx⟩
+  have := congrArg List.length hx
+  obtain ⟨rfl, rfl⟩ := List.append_inj hx (by grind)
+  rfl
 
 end Cslib.Language

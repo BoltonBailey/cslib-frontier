@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Languages.LanguageHom
 public import Cslib.Computability.Automata.DA.Transducer
 
 import CslibFrontier.Computability.PostCorrespondence.Substitution
-import CslibFrontier.Foundations.Data.List.Flatten
-import Mathlib.Data.List.PeriodicityLemma
 
 /-!
 # Free-monoid morphisms and equality sets
@@ -73,15 +71,12 @@ open scoped Computability
 
 namespace Language.Hom
 
-open scoped Computability
-
-universe u v
+universe v
 
 variable {α β γ : Type*}
 
 @[simp] theorem lift_apply_singleton (f : α → List β) (a : α) : lift f [a] = f a := by
-  change List.flatMap f [a] = f a
-  simp
+  simp [lift_eq_flatMap]
 
 theorem map_replicate (h : Hom α β) (n : ℕ) (a : α) :
     h (List.replicate n a) = (List.replicate n (h [a])).flatten := by
@@ -131,9 +126,8 @@ theorem apply_reverse (h : Hom α β) (w : List α) :
 
 theorem translates_toSequentialTransducer_iff {α β : Type v} (h : Hom α β) (w : List α)
     (y : List β) :
-    Cslib.Automata.Transducer.Translates h.toSequentialTransducer w y ↔ h w = y := by
-  change h.toSequentialTransducer.eval w = y ↔ h w = y
-  rw [eval_toSequentialTransducer]
+    Cslib.Automata.Transducer.Translates h.toSequentialTransducer w y ↔ h w = y :=
+  eval_toSequentialTransducer h w ▸ Iff.rfl
 
 /-! ### Morphism classes -/
 
@@ -144,18 +138,12 @@ theorem translates_toSequentialTransducer_iff {α β : Type v} (h : Hom α β) (
 
 theorem isPeriodic_iff_forall_words (h : Hom α β) :
     h.IsPeriodic ↔ ∃ u : List β, ∀ w : List α, h w ∈ ({u} : Language β)∗ := by
-  constructor
-  · rintro ⟨u, hu⟩
-    refine ⟨u, fun w => ?_⟩
-    induction w with
-    | nil =>
-      rw [map_nil]
-      exact Language.nil_mem_kstar _
-    | cons a w ih =>
-      rw [map_cons h a w]
-      exact (kstar_mul_kstar ({u} : Language β)).le (Language.append_mem_mul (hu a) ih)
-  · rintro ⟨u, hu⟩
-    exact ⟨u, fun a => hu [a]⟩
+  refine ⟨fun ⟨u, hu⟩ => ⟨u, fun w => ?_⟩, fun ⟨u, hu⟩ => ⟨u, fun a => hu [a]⟩⟩
+  induction w with
+  | nil => simp [Language.nil_mem_kstar]
+  | cons a w ih =>
+    exact map_cons h a w ▸
+      (kstar_mul_kstar ({u} : Language β)).le (Language.append_mem_mul (hu a) ih)
 
 /-- A morphism has *bounded delay `p`* (from left to right) if `h (a :: u) <+: h (b :: v)` with
 `p ≤ u.length` implies `a = b` [HarjuKarhumaki1997, §2.1, p. 442]. -/
@@ -169,16 +157,12 @@ theorem HasBoundedDelay.mono {h : Hom α β} {p q : ℕ} (hp : h.HasBoundedDelay
 /-- Bounded delay `0` characterizes prefix morphisms [HarjuKarhumaki1997, §2.1, p. 442]. -/
 theorem hasBoundedDelay_zero_iff (h : Hom α β) :
     h.HasBoundedDelay 0 ↔ ∀ a b : α, h [a] <+: h [b] → a = b := by
-  constructor
-  · intro hp a b hab
-    exact hp a b [] [] (Nat.zero_le _) hab
-  · intro hpref a b u v _ hpre
-    rw [map_cons h a u, map_cons h b v] at hpre
-    have ha : h [a] <+: h [b] ++ h v := (List.prefix_append (h [a]) (h u)).trans hpre
-    have hb : h [b] <+: h [b] ++ h v := List.prefix_append (h [b]) (h v)
-    rcases List.prefix_or_prefix_of_prefix ha hb with h1 | h2
-    · exact hpref a b h1
-    · exact (hpref b a h2).symm
+  refine ⟨fun hp a b hab => hp a b [] [] (Nat.zero_le _) hab, fun hpref a b u v _ hpre => ?_⟩
+  rw [map_cons h a u, map_cons h b v] at hpre
+  rcases List.prefix_or_prefix_of_prefix ((List.prefix_append _ _).trans hpre)
+      (List.prefix_append _ _) with h1 | h2
+  · exact hpref a b h1
+  · exact (hpref b a h2).symm
 
 /-- Over a nontrivial alphabet, every bounded-delay morphism is propagating (nonerasing). -/
 theorem HasBoundedDelay.isPropagating [Nontrivial α] {h : Hom α β} {p : ℕ}
@@ -188,10 +172,7 @@ theorem HasBoundedDelay.isPropagating [Nontrivial α] {h : Hom α β} {p : ℕ}
   have hnil : h (a :: List.replicate p a) = [] := by
     rw [map_cons h a _, map_replicate, ha]
     simp
-  have hpre : h (a :: List.replicate p a) <+: h [b] := by
-    rw [hnil]
-    exact List.nil_prefix
-  exact hab (hp a b (List.replicate p a) [] (by simp) hpre).symm
+  exact hab (hp a b (List.replicate p a) [] (by simp) (by simp [hnil])).symm
 
 /-- Every propagating (nonerasing) bounded-delay morphism is injective
 [HarjuKarhumaki1997, §2.1, p. 442]. -/
@@ -199,22 +180,14 @@ theorem HasBoundedDelay.injective_of_isPropagating {h : Hom α β} {p : ℕ}
     (hp : h.HasBoundedDelay p) (hne : h.IsPropagating) : Function.Injective h := by
   intro u
   induction u with
-  | nil =>
-    intro v hv
-    rw [map_nil] at hv
-    exact ((hne.eq_nil_iff v).mp hv.symm).symm
+  | nil => exact fun v hv => ((hne.eq_nil_iff v).mp (map_nil h ▸ hv).symm).symm
   | cons a u ih =>
-    intro v hv
-    cases v with
-    | nil =>
-      rw [map_nil] at hv
-      exact absurd ((hne.eq_nil_iff (a :: u)).mp hv) (List.cons_ne_nil a u)
-    | cons b v =>
-      have hext : h (a :: (u ++ List.replicate p a)) = h (b :: (v ++ List.replicate p a)) := by
+    rintro (_ | ⟨b, v⟩) hv
+    · exact absurd ((hne.eq_nil_iff _).mp (map_nil h ▸ hv)) (List.cons_ne_nil _ _)
+    · have hext : h (a :: (u ++ List.replicate p a)) = h (b :: (v ++ List.replicate p a)) := by
         rw [← List.cons_append, ← List.cons_append, map_append, map_append, hv]
-      have hab : a = b :=
-        hp a b (u ++ List.replicate p a) (v ++ List.replicate p a) (by simp) (by rw [hext])
-      subst hab
+      obtain rfl := hp a b (u ++ List.replicate p a) (v ++ List.replicate p a) (by simp)
+        (hext ▸ List.prefix_rfl)
       rw [map_cons h a u, map_cons h a v] at hv
       exact congrArg (a :: ·) (ih (List.append_cancel_left hv))
 
@@ -277,7 +250,8 @@ variable {α β γ : Type*}
     w ∈ equalityBase h g ↔ w ∈ equalitySet h g ∧ w ∉ equalitySet h g * equalitySet h g := Iff.rfl
 
 theorem equalitySet_comm (h g : Hom α β) : equalitySet h g = equalitySet g h := by
-  ext w; simp [eq_comm]
+  ext w
+  simp [eq_comm]
 
 theorem equalitySetZero_eq_add_one (h g : Hom α β) :
     equalitySetZero h g = equalitySet h g + 1 := by
@@ -286,14 +260,13 @@ theorem equalitySetZero_eq_add_one (h g : Hom α β) :
   cases w <;> simp
 
 theorem equalitySet_eq_diff_one (h g : Hom α β) :
-    equalitySet h g = equalitySetZero h g \ 1 := by
-  ext w
-  change (w ≠ [] ∧ h w = g w) ↔ h w = g w ∧ w ≠ []
-  exact and_comm
+    equalitySet h g = equalitySetZero h g \ 1 :=
+  Set.ext fun _ => and_comm
 
 theorem genEqualitySet_nil (h g : Hom α β) :
     genEqualitySet h g [] [] [] [] = equalitySetZero h g := by
-  ext w; simp
+  ext w
+  simp
 
 theorem nil_mem_equalitySetZero (h g : Hom α β) : [] ∈ equalitySetZero h g := by
   simp
@@ -301,8 +274,7 @@ theorem nil_mem_equalitySetZero (h g : Hom α β) : [] ∈ equalitySetZero h g :
 theorem equalitySetZero_append {h g : Hom α β} {u v : List α}
     (hu : u ∈ equalitySetZero h g) (hv : v ∈ equalitySetZero h g) :
     u ++ v ∈ equalitySetZero h g := by
-  simp only [mem_equalitySetZero, Hom.map_append] at hu hv ⊢
-  rw [hu, hv]
+  simp_all
 
 theorem equalitySet_append {h g : Hom α β} {u v : List α}
     (hu : u ∈ equalitySet h g) (hv : v ∈ equalitySet h g) :
@@ -319,9 +291,7 @@ theorem exists_binary_equalitySet_of_encodable [Encodable β] (h g : Hom α β) 
   let c : Hom β Bool := Hom.lift PostCorrespondence.boolCode
   refine ⟨c.comp h, c.comp g, ?_⟩
   ext w
-  simp only [mem_equalitySet, Hom.comp_apply]
-  exact and_congr_right fun _ =>
-    (PostCorrespondence.flatMap_boolCode_injective (α := β)).eq_iff
+  simp [c, Hom.lift_eq_flatMap, (PostCorrespondence.flatMap_boolCode_injective (α := β)).eq_iff]
 
 /-- The set of target letters occurring in the singleton images of `h` and `g` is finite when the
 domain alphabet is finite. -/
@@ -338,20 +308,17 @@ theorem exists_binary_equalitySet [Finite α] (h g : Hom α β) :
   have : Finite used := (finite_usedLetters h g).to_subtype
   obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin used
   let : Encodable used := Encodable.ofEquiv (Fin n) e
-  let h₀ : Hom α used :=
-    Hom.lift fun a => (h [a]).attach.map fun b => ⟨b.val, a, Or.inl b.property⟩
-  let g₀ : Hom α used :=
-    Hom.lift fun a => (g [a]).attach.map fun b => ⟨b.val, a, Or.inr b.property⟩
-  have hmap : ∀ w : List α, (h₀ w).map Subtype.val = h w := fun w => by
+  let liftUsed (f : Hom α β) (hf : ∀ a b, b ∈ f [a] → b ∈ used) : Hom α used :=
+    Hom.lift fun a => (f [a]).attach.map fun b => ⟨b.val, hf a b.val b.property⟩
+  have hmap (f : Hom α β) (hf) (w : List α) : (liftUsed f hf w).map Subtype.val = f w := by
     rw [Hom.apply_eq_flatMap, Hom.apply_eq_flatMap, List.map_flatMap]
-    congr 1; funext a; simp [h₀]
-  have gmap : ∀ w : List α, (g₀ w).map Subtype.val = g w := fun w => by
-    rw [Hom.apply_eq_flatMap, Hom.apply_eq_flatMap, List.map_flatMap]
-    congr 1; funext a; simp [g₀]
-  obtain ⟨h', g', heq⟩ := exists_binary_equalitySet_of_encodable h₀ g₀
+    simp [liftUsed]
+  let hf : ∀ a b, b ∈ h [a] → b ∈ used := fun a _ hb => ⟨a, Or.inl hb⟩
+  let hg : ∀ a b, b ∈ g [a] → b ∈ used := fun a _ hb => ⟨a, Or.inr hb⟩
+  obtain ⟨h', g', heq⟩ := exists_binary_equalitySet_of_encodable (liftUsed h hf) (liftUsed g hg)
   refine ⟨h', g', heq.trans ?_⟩
   ext w
-  simp only [mem_equalitySet, ← hmap w, ← gmap w,
+  simp only [mem_equalitySet, ← hmap h hf w, ← hmap g hg w,
     (List.map_injective_iff.mpr Subtype.val_injective).eq_iff]
 
 /-! ### Combinatorial properties and biprefix base (Lemma 5.2, Corollary 5.1) -/
@@ -360,17 +327,13 @@ theorem exists_binary_equalitySet [Finite α] (h g : Hom α β) :
 theorem equalitySetZero_right_cancel {h g : Hom α β} {u v : List α}
     (hu : u ∈ equalitySetZero h g) (huv : u ++ v ∈ equalitySetZero h g) :
     v ∈ equalitySetZero h g := by
-  simp only [mem_equalitySetZero, Hom.map_append] at hu huv ⊢
-  rw [hu] at huv
-  exact List.append_cancel_left huv
+  simpa [mem_equalitySetZero.mp hu] using huv
 
 /-- Left cancellation in `E₀(h, g)`. -/
 theorem equalitySetZero_left_cancel {h g : Hom α β} {u v : List α}
     (hv : v ∈ equalitySetZero h g) (huv : u ++ v ∈ equalitySetZero h g) :
     u ∈ equalitySetZero h g := by
-  simp only [mem_equalitySetZero, Hom.map_append] at hv huv ⊢
-  rw [hv] at huv
-  exact List.append_cancel_right huv
+  simpa [mem_equalitySetZero.mp hv] using huv
 
 /-- Right cancellation in `E(h, g)`: if `u, u ++ v ∈ E(h, g)` and `v ≠ []`, then `v ∈ E(h, g)`
 [HarjuKarhumaki1997, Lemma 5.2(1), p. 468]. The `v ≠ []` guard is required since `[] ∉ E(h, g)`. -/
@@ -389,43 +352,29 @@ private theorem equalitySetZero_append_mul_of_prefix {h g : Hom α β} {u v w₁
     {s : List β} (hu : h u = g u ++ s) (hv : g v = s ++ h v)
     (hw₁ : u ++ w₁ ++ v ∈ equalitySetZero h g) (hw₂ : u ++ w₂ ++ v ∈ equalitySetZero h g) :
     u ++ w₁ ++ w₂ ++ v ∈ equalitySetZero h g := by
-  have hcomm : ∀ w : List α, u ++ w ++ v ∈ equalitySetZero h g → s ++ h w = g w ++ s := by
-    intro w hw
-    simp only [mem_equalitySetZero, Hom.map_append, hu, hv, List.append_assoc] at hw
-    have hw' := List.append_cancel_left hw
-    rw [← List.append_assoc, ← List.append_assoc] at hw'
-    exact List.append_cancel_right hw'
-  have h1 := hcomm w₁ hw₁
-  have h2 := hcomm w₂ hw₂
-  simp only [mem_equalitySetZero, Hom.map_append, hu, hv]
-  calc
-    g u ++ s ++ h w₁ ++ h w₂ ++ h v
-        = g u ++ (s ++ h w₁) ++ h w₂ ++ h v := by simp [List.append_assoc]
-    _ = g u ++ (g w₁ ++ s) ++ h w₂ ++ h v := by rw [h1]
-    _ = g u ++ g w₁ ++ (s ++ h w₂) ++ h v := by simp [List.append_assoc]
-    _ = g u ++ g w₁ ++ (g w₂ ++ s) ++ h v := by rw [h2]
-    _ = g u ++ g w₁ ++ g w₂ ++ (s ++ h v) := by simp [List.append_assoc]
+  have hcomm (w : List α) (hw : u ++ w ++ v ∈ equalitySetZero h g) : s ++ h w = g w ++ s := by
+    simp only [mem_equalitySetZero, Hom.map_append, hu, hv, List.append_assoc,
+      List.append_right_inj] at hw
+    simpa [← List.append_assoc] using hw
+  simp only [mem_equalitySetZero, Hom.map_append, hu, hv, List.append_assoc]
+  rw [← List.append_assoc s, hcomm w₁ hw₁, List.append_assoc, ← List.append_assoc s,
+    hcomm w₂ hw₂, List.append_assoc]
 
 /-- Insertion composition in `E₀(h, g)` [HarjuKarhumaki1997, Lemma 5.2(3), p. 468]. -/
 theorem equalitySetZero_append_mul {h g : Hom α β} {u v w₁ w₂ : List α}
     (huv : u ++ v ∈ equalitySetZero h g)
     (hw₁ : u ++ w₁ ++ v ∈ equalitySetZero h g) (hw₂ : u ++ w₂ ++ v ∈ equalitySetZero h g) :
     u ++ w₁ ++ w₂ ++ v ∈ equalitySetZero h g := by
-  have hsplit : h u ++ h v = g u ++ g v := by
-    simpa only [mem_equalitySetZero, Hom.map_append] using huv
-  rcases List.append_eq_append_iff.mp hsplit with ⟨s, hs1, hs2⟩ | ⟨s, hs1, hs2⟩
-  · exact (equalitySetZero_append_mul_of_prefix (h := g) (g := h) hs1 hs2
-      hw₁.symm hw₂.symm).symm
+  rcases List.append_eq_append_iff.mp (by simpa using huv) with ⟨s, hs1, hs2⟩ | ⟨s, hs1, hs2⟩
+  · exact (equalitySetZero_append_mul_of_prefix (h := g) (g := h) hs1 hs2 hw₁.symm hw₂.symm).symm
   · exact equalitySetZero_append_mul_of_prefix hs1 hs2 hw₁ hw₂
 
 /-- Insertion composition in `E(h, g)` [HarjuKarhumaki1997, Lemma 5.2(3), p. 468]. -/
 theorem equalitySet_append_mul {h g : Hom α β} {u v w₁ w₂ : List α}
     (huv : u ++ v ∈ equalitySet h g)
     (hw₁ : u ++ w₁ ++ v ∈ equalitySet h g) (hw₂ : u ++ w₂ ++ v ∈ equalitySet h g) :
-    u ++ w₁ ++ w₂ ++ v ∈ equalitySet h g := by
-  refine ⟨fun hnil => huv.1 ?_, equalitySetZero_append_mul huv.2 hw₁.2 hw₂.2⟩
-  simp only [List.append_eq_nil_iff] at hnil ⊢
-  exact ⟨hnil.1.1.1, hnil.2⟩
+    u ++ w₁ ++ w₂ ++ v ∈ equalitySet h g :=
+  ⟨fun hnil => huv.1 (by simp_all), equalitySetZero_append_mul huv.2 hw₁.2 hw₂.2⟩
 
 /-- Pumping insertions in `E₀(h, g)` [HarjuKarhumaki1997, Lemma 5.2(2), p. 468]. -/
 theorem equalitySetZero_append_replicate {h g : Hom α β} {u v w : List α}
@@ -440,10 +389,8 @@ theorem equalitySetZero_append_replicate {h g : Hom α β} {u v w : List α}
 /-- Pumping insertions in `E(h, g)` [HarjuKarhumaki1997, Lemma 5.2(2), p. 468]. -/
 theorem equalitySet_append_replicate {h g : Hom α β} {u v w : List α}
     (huv : u ++ v ∈ equalitySet h g) (huwv : u ++ w ++ v ∈ equalitySet h g) (n : ℕ) :
-    u ++ (List.replicate n w).flatten ++ v ∈ equalitySet h g := by
-  refine ⟨fun hnil => huv.1 ?_, equalitySetZero_append_replicate huv.2 huwv.2 n⟩
-  simp only [List.append_eq_nil_iff] at hnil ⊢
-  exact ⟨hnil.1.1, hnil.2⟩
+    u ++ (List.replicate n w).flatten ++ v ∈ equalitySet h g :=
+  ⟨fun hnil => huv.1 (by simp_all), equalitySetZero_append_replicate huv.2 huwv.2 n⟩
 
 private def equalitySubmonoid (h g : Hom α β) : Submonoid (FreeMonoid α) where
   carrier := {x | x.toList ∈ equalitySetZero h g}
@@ -455,11 +402,8 @@ private theorem wordBase_equalitySubmonoid (h g : Hom α β) :
   ext w
   change (w ≠ [] ∧ h w = g w ∧ ∀ u v : List α, u ≠ [] → v ≠ [] → u ++ v = w →
       h u = g u → ¬ h v = g v) ↔ w ∈ equalityBase h g
-  simp only [mem_equalityBase, mem_equalitySet, Language.mem_mul, not_exists, not_and]
-  exact ⟨fun ⟨hw0, hw, hmin⟩ => ⟨⟨hw0, hw⟩, fun u hu v hv huv =>
-      hmin u v hu.1 hv.1 huv hu.2 hv.2⟩,
-    fun ⟨⟨hw0, hw⟩, hmin⟩ => ⟨hw0, hw, fun u v hu0 hv0 huv huM hvM =>
-      hmin u ⟨hu0, huM⟩ v ⟨hv0, hvM⟩ huv⟩⟩
+  simp only [mem_equalityBase, mem_equalitySet, Language.mem_mul]
+  grind
 
 /-- The base `e(h, g) = E(h, g) \ E(h, g)²` is a biprefix code
 [HarjuKarhumaki1997, Corollary 5.1, p. 468]. -/
@@ -498,7 +442,7 @@ theorem preimage_equalitySet_of_isPropagating (h g : Hom α β) {f : Hom γ α}
     (hf : f.IsPropagating) :
     (equalitySet h g).preimage f = equalitySet (h.comp f) (g.comp f) := by
   ext w
-  simp only [Language.mem_preimage, mem_equalitySet, Hom.comp_apply, ne_eq, hf.eq_nil_iff]
+  simp [hf.eq_nil_iff]
 
 /-- Boundary witness: an erasing morphism `f` does not satisfy `f⁻¹(E(h, g)) = E(h ∘ f, g ∘ f)`. -/
 private example :
@@ -516,9 +460,7 @@ private example :
 theorem reverse_equalitySet (h g : Hom α β) :
     (equalitySet h g).reverse = equalitySet h.reverse g.reverse := by
   ext w
-  simp only [Language.mem_reverse, mem_equalitySet, ne_eq, List.reverse_eq_nil_iff]
-  refine and_congr_right fun _ => ?_
-  rw [h.apply_reverse, g.apply_reverse, List.reverse_inj]
+  simp [h.apply_reverse, g.apply_reverse]
 
 private def boolFilterHom (keep : Bool) : Hom Bool Bool :=
   Hom.lift fun b => if b = keep then [b] else []
@@ -534,14 +476,12 @@ theorem not_equalitySet_union_bool :
         equalitySet h g ≠ equalitySet h₁ g₁ + equalitySet h₂ g₂ := by
   refine ⟨boolFilterHom true, eraseBoolHom, boolFilterHom false, eraseBoolHom, fun h g heq => ?_⟩
   have hf : [false] ∈ equalitySet h g := by
-    rw [heq]; exact Or.inl ⟨List.cons_ne_nil _ _, rfl⟩
+    rw [heq]
+    exact Or.inl ⟨by decide, rfl⟩
   have ht : [true] ∈ equalitySet h g := by
-    rw [heq]; exact Or.inr ⟨List.cons_ne_nil _ _, rfl⟩
-  have hft : [false, true] ∈ equalitySet h g := equalitySet_append hf ht
-  rw [heq] at hft
-  rcases hft with ⟨-, h1⟩ | ⟨-, h2⟩
-  · exact absurd h1 (by decide)
-  · exact absurd h2 (by decide)
+    rw [heq]
+    exact Or.inr ⟨by decide, rfl⟩
+  rcases heq ▸ equalitySet_append hf ht with ⟨-, h1⟩ | ⟨-, h2⟩ <;> exact absurd ‹_› (by decide)
 
 /-- Equality sets are not closed under concatenation: `false⁺ · true⁺` is a concatenation of two
 equality sets over `Bool` that is not an equality set
@@ -551,50 +491,17 @@ theorem not_equalitySet_mul_bool :
       ∀ {β : Type*} (h g : Hom Bool β),
         equalitySet h g ≠ equalitySet h₁ g₁ * equalitySet h₂ g₂ := by
   refine ⟨boolFilterHom true, eraseBoolHom, boolFilterHom false, eraseBoolHom, fun h g heq => ?_⟩
-  have hft : [false, true] ∈ equalitySet h g := by
-    rw [heq]
-    have h1 : [false] ∈ equalitySet (boolFilterHom true) eraseBoolHom := ⟨List.cons_ne_nil _ _, rfl⟩
-    have h2 : [true] ∈ equalitySet (boolFilterHom false) eraseBoolHom := ⟨List.cons_ne_nil _ _, rfl⟩
-    exact Language.append_mem_mul h1 h2
-  have h4 : [false, true, false, true] ∈ equalitySet h g := equalitySet_append hft hft
-  rw [heq] at h4
-  obtain ⟨u, ⟨-, hu⟩, v, ⟨-, hv⟩, huv⟩ := Language.mem_mul.mp h4
-  have hu_all : ∀ b ∈ u, b = false := by
-    intro b hb
-    cases b with
-    | false => rfl
-    | true =>
-      have hmem : true ∈ boolFilterHom true u := List.mem_flatMap.mpr ⟨true, hb, by simp⟩
-      rw [hu] at hmem
-      have hnil : eraseBoolHom u = [] := by
-        change u.flatMap (fun _ => []) = []
-        simp
-      rw [hnil] at hmem
-      cases hmem
-  have hv_all : ∀ b ∈ v, b = true := by
-    intro b hb
-    cases b with
-    | true => rfl
-    | false =>
-      have hmem : false ∈ boolFilterHom false v := List.mem_flatMap.mpr ⟨false, hb, by simp⟩
-      rw [hv] at hmem
-      have hnil : eraseBoolHom v = [] := by
-        change v.flatMap (fun _ => []) = []
-        simp
-      rw [hnil] at hmem
-      cases hmem
-  cases u with
-  | nil =>
-    rw [List.nil_append] at huv
-    exact absurd (hv_all false (by rw [huv]; simp)) (by decide)
-  | cons a u =>
-    cases u with
-    | nil =>
-      simp only [List.cons_append, List.nil_append, List.cons.injEq] at huv
-      exact absurd (hv_all false (by rw [huv.2]; simp)) (by decide)
-    | cons a' u =>
-      simp only [List.cons_append, List.cons.injEq] at huv
-      exact absurd (hu_all a' (by simp)) (by rw [huv.2.1]; decide)
+  have hft : [false, true] ∈ equalitySet h g := heq ▸ Language.append_mem_mul
+    (show [false] ∈ equalitySet (boolFilterHom true) eraseBoolHom from ⟨by decide, rfl⟩)
+    (show [true] ∈ equalitySet (boolFilterHom false) eraseBoolHom from ⟨by decide, rfl⟩)
+  obtain ⟨u, ⟨-, hu⟩, v, ⟨-, hv⟩, huv⟩ := Language.mem_mul.mp (heq ▸ equalitySet_append hft hft)
+  have herase (w : List Bool) : eraseBoolHom w = [] :=
+    (Hom.apply_eq_nil_iff eraseBoolHom w).mpr fun _ _ => rfl
+  have hu' : ∀ b ∈ u, b ≠ true := by
+    simpa [herase, boolFilterHom, Hom.apply_eq_nil_iff] using hu
+  have hv' : ∀ b ∈ v, b ≠ false := by
+    simpa [herase, boolFilterHom, Hom.apply_eq_nil_iff] using hv
+  rcases u with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> simp_all
 
 /-- Equality sets are not closed under complement in `Σ⁺`: `Bool⁺ \ false⁺` is not an equality set
 [HarjuKarhumaki1997, Theorem 5.3, p. 470]. -/
@@ -605,14 +512,11 @@ theorem not_equalitySet_compl_nonempty_bool :
   refine ⟨boolFilterHom true, eraseBoolHom, fun h g heq => ?_⟩
   have ht : [true] ∈ equalitySet h g := by
     rw [heq]
-    exact ⟨List.cons_ne_nil _ _, fun hmem => absurd hmem.2 (by decide)⟩
+    exact ⟨by decide, fun h => absurd h.2 (by decide)⟩
   have htf : [true, false] ∈ equalitySet h g := by
     rw [heq]
-    exact ⟨List.cons_ne_nil _ _, fun hmem => absurd hmem.2 (by decide)⟩
-  have hf : [false] ∈ equalitySet h g :=
-    equalitySet_right_cancel ht htf (List.cons_ne_nil _ _)
-  rw [heq] at hf
-  exact hf.2 ⟨List.cons_ne_nil _ _, rfl⟩
+    exact ⟨by decide, fun h => absurd h.2 (by decide)⟩
+  exact (heq ▸ equalitySet_right_cancel ht htf (by decide)).2 ⟨by decide, rfl⟩
 
 /-- Equality sets are not closed under propagating (nonerasing) morphic images: `(false, false)⁺`
 is a propagating morphic image of the equality set `(false, true)⁺`, yet is not an equality set
@@ -626,94 +530,41 @@ theorem not_equalitySet_image_isPropagating :
   let f : Hom Bool Bool := Hom.lift fun _ => [false]
   have hf_cod : f.IsCoding := fun _ => rfl
   refine ⟨h₁, g₁, f, hf_cod.isPropagating, fun h g heq => ?_⟩
-  have h2 : [false, false] ∈ equalitySet h g := by
-    rw [heq]
-    exact ⟨[false, true], ⟨List.cons_ne_nil _ _, rfl⟩, rfl⟩
+  have h2 : [false, false] ∈ equalitySet h g := heq ▸ ⟨[false, true], ⟨by decide, rfl⟩, rfl⟩
   have h2eq : h [false] ++ h [false] = g [false] ++ g [false] := by
-    have h2' := h2.2
-    rw [Hom.map_cons h false [false], Hom.map_cons g false [false]] at h2'
-    exact h2'
+    have := h2.2
+    rwa [Hom.map_cons h, Hom.map_cons g] at this
   have hlen : (h [false]).length = (g [false]).length := by
-    have h2' := congrArg List.length h2eq
-    rw [List.length_append, List.length_append] at h2'
-    omega
-  have h1eq : h [false] = g [false] := (List.append_inj h2eq hlen).1
-  have h1 : [false] ∈ equalitySet h g := ⟨List.cons_ne_nil _ _, h1eq⟩
-  rw [heq] at h1
-  obtain ⟨w, hw, hfw⟩ := h1
-  have hwlen : w.length = 1 := by
-    have := congrArg List.length hfw
-    rw [hf_cod.length_eq] at this
-    simpa using this
-  rcases List.length_eq_one_iff.mp hwlen with ⟨b, rfl⟩
+    have := congrArg List.length h2eq
+    grind
+  obtain ⟨w, hw, hfw⟩ : [false] ∈ (equalitySet h₁ g₁).image f :=
+    heq ▸ ⟨by decide, (List.append_inj h2eq hlen).1⟩
+  rcases List.length_eq_one_iff.mp (by simpa [hf_cod.length_eq] using congrArg List.length hfw) with
+    ⟨b, rfl⟩
   cases b <;> exact absurd hw.2 (by decide)
 
 /-! #### Non-closure under intersection (Theorem 5.3) -/
 
-private theorem getElem_replicate_flatten {δ : Type*} (x : List δ) (hx : 0 < x.length)
-    (k m : ℕ) (hm : m < (List.replicate k x).flatten.length) :
-    (List.replicate k x).flatten[m] = x[m % x.length]'(Nat.mod_lt _ hx) := by
-  apply Option.some.inj
-  have hlt : m < k * x.length := by simpa using hm
-  simp only [← List.getElem?_eq_getElem hm, List.getElem?_flatten_replicate, hlt, ↓reduceIte,
-    List.getElem?_eq_getElem (Nat.mod_lt _ hx)]
-
-private theorem hasPeriod_replicate_flatten {δ : Type*} (x : List δ) (k : ℕ) :
-    (List.replicate k x).flatten.HasPeriod x.length := by
-  rw [List.hasPeriod_iff_getElem?]
-  intro i hi
-  simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul] at hi
-  simp only [List.getElem?_flatten_replicate, show i < k * x.length by omega,
-    show i + x.length < k * x.length by omega, ↓reduceIte, Nat.add_mod_right]
-
-private theorem commute_of_forall_replicate_prefix {δ : Type*} {x y : List δ}
-    (hpref : ∀ k : ℕ, (List.replicate k x).flatten <+: (List.replicate k y).flatten) :
-    x ++ y = y ++ x := by
-  by_cases hx : x = []
-  · simp [hx]
-  by_cases hy : y = []
-  · simp [hy]
-  have hxpos : 0 < x.length := List.length_pos_iff.mpr hx
-  have hypos : 0 < y.length := List.length_pos_iff.mpr hy
-  let m := x.length + y.length
-  let w := (List.replicate m x).flatten
-  have hw_len : w.length = m * x.length := by simp [w]
-  have hxy_le_w : x.length + y.length ≤ w.length :=
-    hw_len ▸ Nat.le_mul_of_pos_right m hxpos
-  have hw_pref : w <+: (List.replicate m y).flatten := hpref m
-  have hp_x : w.HasPeriod x.length := hasPeriod_replicate_flatten x m
-  have hp_y : w.HasPeriod y.length := (hasPeriod_replicate_flatten y m).infix hw_pref.isInfix
-  set d := Nat.gcd x.length y.length
-  have hd_pos : 0 < d := Nat.gcd_pos_of_pos_left _ hxpos
-  have hd_le_w : d ≤ w.length := le_trans (Nat.gcd_le_left _ hxpos) (by omega)
-  have hfw : w.HasPeriod d := hp_x.gcd hp_y (by omega)
-  have hmod : ∀ i (hi : i < w.length),
-      w[i] = w[i % d]'(by have := Nat.mod_lt i hd_pos; omega) := fun i hi => by
-    have hlt : i % d < w.length := lt_of_lt_of_le (Nat.mod_lt i hd_pos) hd_le_w
-    have h := (hfw.getElem?_mod d i w hi).symm
-    rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hlt] at h
-    exact Option.some.inj h
-  let u := w.take d
-  have hu_len : u.length = d := by simp [u, min_eq_left hd_le_w]
-  have hpow : ∀ z : List δ, z <+: w → d ∣ z.length →
-      z = (List.replicate (z.length / d) u).flatten := by
-    intro z hz hdvd
-    refine List.ext_getElem (by simp [hu_len, Nat.div_mul_cancel hdvd]) fun i hi₁ hi₂ => ?_
-    rw [hz.getElem hi₁, hmod i (lt_of_lt_of_le hi₁ hz.length_le),
-      getElem_replicate_flatten u (hu_len ▸ hd_pos) _ i hi₂]
-    simp [u, hu_len]
-  have hm1 : 1 ≤ m := by omega
-  have hx_pref : x <+: w := by
-    obtain ⟨m', hm'⟩ := Nat.exists_eq_add_of_le' hm1
-    exact ⟨(List.replicate m' x).flatten, by simp [w, hm', List.replicate_succ]⟩
-  have hy_pref : y <+: w := by
-    obtain ⟨m', hm'⟩ := Nat.exists_eq_add_of_le' hm1
-    have hy1 : y <+: (List.replicate m y).flatten :=
-      ⟨(List.replicate m' y).flatten, by simp [hm', List.replicate_succ]⟩
-    exact List.prefix_of_prefix_length_le hy1 hw_pref (by omega)
-  rw [hpow x hx_pref (Nat.gcd_dvd_left _ _), hpow y hy_pref (Nat.gcd_dvd_right _ _),
-    ← List.flatten_append, ← List.replicate_add, Nat.add_comm, List.replicate_add,
-    List.flatten_append]
+private theorem commute_of_forall_replicate_prefix {δ : Type*} :
+    ∀ {x y : List δ},
+      (∀ k : ℕ, (List.replicate k x).flatten <+: (List.replicate k y).flatten) →
+      x ++ y = y ++ x
+  | [], _, _ => by simp
+  | _, [], _ => by simp
+  | a :: x', b :: y', hpref => by
+    let k := y'.length + 1
+    have hx_xk : a :: x' <+: (List.replicate k (a :: x')).flatten := by
+      simp [k, List.replicate_succ]
+    have hy_xk : b :: y' <+: (List.replicate k (a :: x')).flatten :=
+      List.prefix_of_prefix_length_le (by simp [k, List.replicate_succ]) (hpref k) (by simp [k])
+    have hxy : (a :: x') ++ (b :: y') <+: (List.replicate (k + 1) (b :: y')).flatten :=
+      ((List.prefix_append_right_inj _).mpr hy_xk).trans
+        (by simpa [List.replicate_succ] using hpref (k + 1))
+    have hyx : (b :: y') ++ (a :: x') <+: (List.replicate (k + 1) (b :: y')).flatten := by
+      simpa [List.replicate_succ] using
+        (List.prefix_append_right_inj (b :: y')).mpr (hx_xk.trans (hpref k))
+    rw [List.prefix_iff_eq_take.mp hxy, List.prefix_iff_eq_take.mp hyx,
+      List.length_append, List.length_append, Nat.add_comm]
 
 private theorem replicate_commute {δ : Type*} {x y : List δ} (h : x ++ y = y ++ x) (k : ℕ) :
     x ++ (List.replicate k y).flatten = (List.replicate k y).flatten ++ x := by
@@ -725,197 +576,144 @@ private theorem replicate_commute {δ : Type*} {x y : List δ} (h : x ++ y = y +
 
 private theorem eq_of_commute_of_length_eq {δ : Type*} {u x y : List δ} (hu : u ≠ [])
     (hx : x ++ u = u ++ x) (hy : y ++ u = u ++ y) (hlen : x.length = y.length) : x = y := by
-  have hupos : 0 < u.length := List.length_pos_iff.mpr hu
-  have hpref : ∀ z : List δ, z ++ u = u ++ z → z <+: (List.replicate z.length u).flatten := by
-    intro z hz
-    have hpref2 : z <+: (List.replicate z.length u).flatten ++ z := by
-      rw [← replicate_commute hz z.length]; exact List.prefix_append _ _
-    exact List.prefix_of_prefix_length_le hpref2 (List.prefix_append _ _)
-      (by simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul]
-          exact Nat.le_mul_of_pos_right _ hupos)
-  have hpx : x <+: (List.replicate x.length u).flatten := hpref x hx
+  have hpref (z : List δ) (hz : z ++ u = u ++ z) : z <+: (List.replicate z.length u).flatten :=
+    List.prefix_of_prefix_length_le (replicate_commute hz z.length ▸ List.prefix_append z _)
+      (List.prefix_append _ _)
+      (by simpa using Nat.le_mul_of_pos_right z.length (List.length_pos_iff.mpr hu))
   have hpy : y <+: (List.replicate x.length u).flatten := hlen ▸ hpref y hy
-  rw [List.prefix_iff_eq_take.mp hpx, List.prefix_iff_eq_take.mp hpy, hlen]
+  rw [List.prefix_iff_eq_take.mp (hpref x hx), List.prefix_iff_eq_take.mp hpy, hlen]
 
 private theorem commute_of_prefix_powers_diff {δ : Type*} {a b c : List δ}
     (ha_gt : b.length < a.length) (hab : a ++ b = b ++ a)
     (hpref : ∀ k : ℕ, (List.replicate k a).flatten <+:
       (List.replicate k b).flatten ++ (List.replicate k c).flatten) :
     a ++ c = c ++ a ∧ b ++ c = c ++ b := by
-  obtain ⟨s, hs⟩ : ∃ s, a = b ++ s := by
-    have h1 : a <+: b ++ c := by simpa using hpref 1
-    rcases List.prefix_or_prefix_of_prefix h1 (List.prefix_append b c) with hba | ⟨s, hs⟩
-    · exact absurd hba.length_le (by omega)
-    · exact ⟨s, hs.symm⟩
-  have hs_ne : s ≠ [] := fun hs0 => by
-    rw [hs0, List.append_nil] at hs
-    rw [hs] at ha_gt
-    omega
+  obtain ⟨s, hs⟩ : ∃ s, a = b ++ s :=
+    match List.prefix_or_prefix_of_prefix (by simpa using hpref 1) (List.prefix_append b c) with
+    | Or.inl hba => absurd hba.length_le (by omega)
+    | Or.inr ⟨s, hs⟩ => ⟨s, hs.symm⟩
+  have hs_ne : s ≠ [] := fun h => ha_gt.ne (by simp [hs, h])
   have hbs : b ++ s = s ++ b :=
     (List.append_cancel_left (by rwa [hs, List.append_assoc] at hab)).symm
-  have hpow : ∀ k : ℕ, (List.replicate k a).flatten =
-      (List.replicate k b).flatten ++ (List.replicate k s).flatten := fun k => by
+  have hpow (k : ℕ) : (List.replicate k a).flatten =
+      (List.replicate k b).flatten ++ (List.replicate k s).flatten := by
     induction k with
     | zero => simp
     | succ k ih =>
-      rw [List.replicate_succ, List.flatten_cons, ih, hs, List.replicate_succ, List.flatten_cons,
-        List.replicate_succ, List.flatten_cons]
+      simp only [List.replicate_succ, List.flatten_cons, ih]
+      rw [hs]
       simp only [List.append_assoc]
       rw [← List.append_assoc s, replicate_commute hbs.symm k, List.append_assoc]
   have hsc : s ++ c = c ++ s := commute_of_forall_replicate_prefix fun k =>
     (List.prefix_append_right_inj _).mp (hpow k ▸ hpref k)
   have hbc : b ++ c = c ++ b := eq_of_commute_of_length_eq hs_ne
-    (by rw [List.append_assoc, hsc.symm, ← List.append_assoc, hbs, List.append_assoc])
-    (by rw [List.append_assoc, hbs, ← List.append_assoc, hsc.symm, List.append_assoc])
-    (by simp only [List.length_append]; omega)
+    (by rw [List.append_assoc, ← hsc, ← List.append_assoc, hbs, List.append_assoc])
+    (by rw [List.append_assoc, hbs, ← List.append_assoc, ← hsc, List.append_assoc])
+    (by rw [List.length_append, List.length_append, Nat.add_comm])
   exact ⟨by rw [hs, List.append_assoc, hsc, ← List.append_assoc, hbc, List.append_assoc], hbc⟩
 
 private theorem not_equalCounts_equalitySet_ordered {β : Type*} (h' g' : Hom (Fin 3) β)
     (a b c : Fin 3) (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
-    (hiff : ∀ w, w ≠ [] → (h' w = g' w ↔ w.count a = w.count b ∧ w.count b = w.count c))
+    (hiff : ∀ w, w ≠ [] → (h' w = g' w ↔ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2))
     (ha_lt : (g' [a]).length < (h' [a]).length) (hb_lt : (g' [b]).length < (h' [b]).length)
     (hc_lt : (h' [c]).length < (g' [c]).length) : False := by
-  have hbal : ∀ (x y z : Fin 3), x ≠ y → x ≠ z → y ≠ z → ∀ k : ℕ,
+  have hbal (x y z : Fin 3) (hxy : x ≠ y) (hxz : x ≠ z) (hyz : y ≠ z) (k : ℕ) :
       h' (List.replicate k x ++ List.replicate k y ++ List.replicate k z) =
       g' (List.replicate k x ++ List.replicate k y ++ List.replicate k z) := by
-    intro x y z hxy hxz hyz k
     cases k with
     | zero => simp
     | succ k =>
       refine (hiff _ (by simp)).mpr ?_
-      have hone : ∀ t : Fin 3, (List.replicate (k + 1) x ++ List.replicate (k + 1) y ++
-          List.replicate (k + 1) z).count t = k + 1 := fun t => by
-        simp only [List.count_append, List.count_replicate, beq_iff_eq]
-        fin_cases t <;> fin_cases x <;> fin_cases y <;> fin_cases z <;> simp_all
-      rw [hone a, hone b, hone c]
-      exact ⟨rfl, rfl⟩
+      simp only [List.count_append, List.count_replicate, beq_iff_eq]
+      fin_cases x <;> fin_cases y <;> fin_cases z <;> simp_all
   have hsum_len : (h' [a]).length + (h' [b]).length + (h' [c]).length =
       (g' [a]).length + (g' [b]).length + (g' [c]).length := by
-    have h1 := congrArg List.length (hbal a b c hab hac hbc 1)
-    simp only [List.replicate_one, Hom.map_append, List.length_append] at h1
-    exact h1
-  have hcomm_of_bal : ∀ {f₁ f₂ : Hom (Fin 3) β} {x y z : Fin 3},
-      (∀ k, f₁ (List.replicate k x ++ List.replicate k y ++ List.replicate k z) =
-        f₂ (List.replicate k x ++ List.replicate k y ++ List.replicate k z)) →
-      (f₁ [x]).length ≤ (f₂ [x]).length → f₁ [x] ++ f₂ [x] = f₂ [x] ++ f₁ [x] := by
-    intro f₁ f₂ x y z hb hle
-    refine commute_of_forall_replicate_prefix fun k =>
+    simpa only [List.replicate_one, Hom.map_append, List.length_append] using
+      congrArg List.length (hbal a b c hab hac hbc 1)
+  have hcomm_of_bal {f₁ f₂ : Hom (Fin 3) β} {x y z : Fin 3}
+      (hb : ∀ k, f₁ (List.replicate k x ++ List.replicate k y ++ List.replicate k z) =
+        f₂ (List.replicate k x ++ List.replicate k y ++ List.replicate k z))
+      (hle : (f₁ [x]).length ≤ (f₂ [x]).length) : f₁ [x] ++ f₂ [x] = f₂ [x] ++ f₁ [x] :=
+    commute_of_forall_replicate_prefix fun k =>
       List.prefix_of_prefix_length_le
         ⟨(List.replicate k (f₁ [y])).flatten ++ (List.replicate k (f₁ [z])).flatten, by
-          simpa only [Hom.map_append, Hom.map_replicate, List.append_assoc] using hb k⟩
-        (List.prefix_append _ _) ?_
-    simp only [List.length_flatten, List.map_replicate, List.sum_replicate, smul_eq_mul]
-    exact Nat.mul_le_mul_left k hle
+          simpa [Hom.map_append, Hom.map_replicate, List.append_assoc] using hb k⟩
+        (List.prefix_append _ _) (by simpa using Nat.mul_le_mul_left k hle)
   have hcomm_a : h' [a] ++ g' [a] = g' [a] ++ h' [a] :=
-    (hcomm_of_bal (fun k => (hbal a b c hab hac hbc k).symm) (Nat.le_of_lt ha_lt)).symm
+    (hcomm_of_bal (fun k => (hbal a b c hab hac hbc k).symm) ha_lt.le).symm
   have hcomm_c : h' [c] ++ g' [c] = g' [c] ++ h' [c] :=
-    hcomm_of_bal (hbal c a b hac.symm hbc.symm hab) (Nat.le_of_lt hc_lt)
+    hcomm_of_bal (hbal c a b hac.symm hbc.symm hab) hc_lt.le
   have ⟨hha_gc, hga_gc⟩ : h' [a] ++ g' [c] = g' [c] ++ h' [a] ∧
-      g' [a] ++ g' [c] = g' [c] ++ g' [a] := by
-    refine commute_of_prefix_powers_diff ha_lt hcomm_a fun k =>
-      List.prefix_of_prefix_length_le
-        ⟨(List.replicate k (h' [c])).flatten ++ (List.replicate k (h' [b])).flatten, by
-          have hk := hbal a c b hac hab hbc.symm k
-          simp only [Hom.map_append, Hom.map_replicate, List.append_assoc] at hk ⊢
-          exact hk⟩
-        (List.prefix_append _ _) ?_
-    simp only [List.length_append, List.length_flatten, List.map_replicate,
-      List.sum_replicate, smul_eq_mul]
-    nlinarith
+      g' [a] ++ g' [c] = g' [c] ++ g' [a] := commute_of_prefix_powers_diff ha_lt hcomm_a fun k =>
+    List.prefix_of_prefix_length_le
+      ⟨(List.replicate k (h' [c])).flatten ++ (List.replicate k (h' [b])).flatten, by
+        simpa [Hom.map_append, Hom.map_replicate, List.append_assoc] using
+          hbal a c b hac hab hbc.symm k⟩
+      (List.prefix_append _ _) (by simp; nlinarith)
   let p := (h' [a]).length - (g' [a]).length
   let q := (g' [c]).length - (h' [c]).length
-  have hq_pos : 0 < q := by omega
   let wbad := List.replicate q a ++ List.replicate p c
-  have hbad_hcomm : h' wbad ++ g' [c] = g' [c] ++ h' wbad := by
-    simp only [wbad, Hom.map_append, Hom.map_replicate, List.append_assoc]
-    rw [← replicate_commute hcomm_c.symm p, ← List.append_assoc, ← replicate_commute hha_gc.symm q,
-      List.append_assoc]
-  have hbad_gcomm : g' wbad ++ g' [c] = g' [c] ++ g' wbad := by
-    simp only [wbad, Hom.map_append, Hom.map_replicate, List.append_assoc]
-    rw [← replicate_commute rfl p, ← List.append_assoc, ← replicate_commute hga_gc.symm q,
-      List.append_assoc]
+  have hcomm_rep {u v w : List β} (hu : u ++ w = w ++ u) (hv : v ++ w = w ++ v) (m n : ℕ) :
+      (List.replicate m u).flatten ++ (List.replicate n v).flatten ++ w =
+      w ++ ((List.replicate m u).flatten ++ (List.replicate n v).flatten) := by
+    rw [List.append_assoc, ← replicate_commute hv.symm, ← List.append_assoc,
+      ← replicate_commute hu.symm, List.append_assoc]
   have hbad_len : (h' wbad).length = (g' wbad).length := by
     simp only [wbad, Hom.map_append, Hom.map_replicate, List.length_append, List.length_flatten,
       List.map_replicate, List.sum_replicate, smul_eq_mul]
     have : (h' [a]).length = (g' [a]).length + p := by omega
     have : (g' [c]).length = (h' [c]).length + q := by omega
     nlinarith
-  have hbad_ne : wbad ≠ [] :=
-    List.append_ne_nil_of_left_ne_nil (List.ne_nil_of_length_pos (by simpa using hq_pos)) _
-  have hbad_counts := (hiff wbad hbad_ne).mp
-    (eq_of_commute_of_length_eq (List.ne_nil_of_length_pos (by omega))
-      hbad_hcomm hbad_gcomm hbad_len)
-  have hcb : wbad.count b = 0 := by simp [wbad, List.count_replicate, hab, hbc.symm]
-  have hca : wbad.count a = q := by simp [wbad, List.count_replicate, hac.symm]
+  have hbad_counts := (hiff wbad (by simp [wbad, q]; omega)).mp
+    (eq_of_commute_of_length_eq (List.ne_nil_of_length_pos (Nat.zero_lt_of_lt hc_lt))
+      (by simpa [wbad, Hom.map_replicate] using hcomm_rep hha_gc hcomm_c q p)
+      (by simpa [wbad, Hom.map_replicate] using hcomm_rep hga_gc rfl q p)
+      hbad_len)
+  have hceq : wbad.count a = wbad.count b := by
+    fin_cases a <;> fin_cases b <;> dsimp at * <;> omega
+  simp only [wbad, List.count_append, List.count_replicate, hab, hac.symm, hbc.symm,
+    beq_self_eq_true, beq_iff_eq, ↓reduceIte] at hceq
   omega
 
 private theorem not_equalCounts_equalitySet {β : Type*} (h g : Hom (Fin 3) β) :
     equalitySet h g ≠
       {w : List (Fin 3) | w ≠ [] ∧ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2} := by
   intro heq
-  let L : _root_.Language (Fin 3) :=
-    {w | w ≠ [] ∧ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2}
-  have hmem : ∀ w, w ∈ L → h w = g w := fun w hw => by
-    have : w ∈ equalitySet h g := by rw [heq]; exact hw
-    exact this.2
-  have hmem_iff : ∀ w, w ≠ [] → (h w = g w ↔ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2) :=
-    fun w hne => by
-      have h1 := Set.ext_iff.mp heq w
-      change (w ≠ [] ∧ h w = g w) ↔ (w ≠ [] ∧ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2) at h1
-      simpa [hne] using h1
-  let d : Fin 3 → ℤ := fun i => ((h [i]).length : ℤ) - ((g [i]).length : ℤ)
-  have hd_sum : d 0 + d 1 + d 2 = 0 := by
-    have h012 := congrArg List.length (hmem [0, 1, 2] ⟨List.cons_ne_nil _ _, rfl, rfl⟩)
+  wlog hle0 : (g [0]).length ≤ (h [0]).length generalizing h g
+  · exact this g h (equalitySet_comm h g ▸ heq) (by omega)
+  have hmem_iff (w : List (Fin 3)) (hne : w ≠ []) :
+      h w = g w ↔ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2 := by
+    have h1 := Set.ext_iff.mp heq w
+    change (w ≠ [] ∧ h w = g w) ↔ (w ≠ [] ∧ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2) at h1
+    simpa [hne] using h1
+  have hd_sum : (h [0]).length + (h [1]).length + (h [2]).length =
+      (g [0]).length + (g [1]).length + (g [2]).length := by
+    have h012 := congrArg List.length ((hmem_iff [0, 1, 2] (by decide)).mpr ⟨rfl, rfl⟩)
     rw [Hom.map_cons h 0 [1, 2], Hom.map_cons h 1 [2], Hom.map_cons g 0 [1, 2],
-      Hom.map_cons g 1 [2], List.length_append, List.length_append, List.length_append,
-      List.length_append] at h012
-    dsimp only [d]; omega
-  have hd_ne : ∀ i : Fin 3, d i ≠ 0 := by
-    intro i hdi
-    have hi_len : (h [i]).length = (g [i]).length := by dsimp only [d] at hdi; omega
-    have hperm : ∃ j k : Fin 3, [i, j, k] ∈ L := by
+      Hom.map_cons g 1 [2]] at h012
+    simp only [List.length_append] at h012
+    omega
+  have hd_ne (i : Fin 3) : (h [i]).length ≠ (g [i]).length := by
+    intro hi_len
+    have ⟨j, k, hjk⟩ : ∃ j k : Fin 3, h [i, j, k] = g [i, j, k] := by
       fin_cases i
-      · exact ⟨1, 2, ⟨List.cons_ne_nil _ _, rfl, rfl⟩⟩
-      · exact ⟨0, 2, ⟨List.cons_ne_nil _ _, rfl, rfl⟩⟩
-      · exact ⟨0, 1, ⟨List.cons_ne_nil _ _, rfl, rfl⟩⟩
-    obtain ⟨j, k, hijk⟩ := hperm
-    have hjk := hmem [i, j, k] hijk
-    rw [Hom.map_cons h i [j, k], Hom.map_cons g i [j, k]] at hjk
-    have hi_eq : h [i] = g [i] := (List.append_inj hjk hi_len).1
-    have hbad := (hmem_iff [i] (List.cons_ne_nil _ _)).mp hi_eq
+      · exact ⟨1, 2, (hmem_iff [0, 1, 2] (by decide)).mpr ⟨rfl, rfl⟩⟩
+      · exact ⟨0, 2, (hmem_iff [1, 0, 2] (by decide)).mpr ⟨rfl, rfl⟩⟩
+      · exact ⟨0, 1, (hmem_iff [2, 0, 1] (by decide)).mpr ⟨rfl, rfl⟩⟩
+    rw [Hom.map_cons h, Hom.map_cons g] at hjk
+    have hbad := (hmem_iff [i] (List.cons_ne_nil _ _)).mp (List.append_inj hjk hi_len).1
     fin_cases i <;> simp at hbad
-  have hcount_perm : ∀ (a b c : Fin 3), a ≠ b → a ≠ c → b ≠ c →
-      ∀ w : List (Fin 3),
-        (w.count 0 = w.count 1 ∧ w.count 1 = w.count 2) ↔
-        (w.count a = w.count b ∧ w.count b = w.count c) := by
-    intro a b c hab hac hbc w
-    fin_cases a <;> fin_cases b <;> fin_cases c <;> simp_all <;> omega
-  have hpos : ∀ (a b c : Fin 3), a ≠ b → a ≠ c → b ≠ c →
-      0 < d a → 0 < d b → d c < 0 → False := fun a b c hab hac hbc ha hb hc =>
-    not_equalCounts_equalitySet_ordered h g a b c hab hac hbc
-      (fun w hne => (hmem_iff w hne).trans (hcount_perm a b c hab hac hbc w))
-      (by dsimp [d] at ha; omega) (by dsimp [d] at hb; omega) (by dsimp [d] at hc; omega)
-  have hneg : ∀ (a b c : Fin 3), a ≠ b → a ≠ c → b ≠ c →
-      d a < 0 → d b < 0 → 0 < d c → False := fun a b c hab hac hbc ha hb hc =>
-    not_equalCounts_equalitySet_ordered g h a b c hab hac hbc
-      (fun w hne => by
-        rw [eq_comm]
-        exact (hmem_iff w hne).trans (hcount_perm a b c hab hac hbc w))
-      (by dsimp [d] at ha; omega) (by dsimp [d] at hb; omega) (by dsimp [d] at hc; omega)
-  have h0 := hd_ne 0
+  have h0 : (g [0]).length < (h [0]).length := lt_of_le_of_ne hle0 (hd_ne 0).symm
   have h1 := hd_ne 1
   have h2 := hd_ne 2
-  by_cases h0p : 0 < d 0
-  · by_cases h1p : 0 < d 1
-    · exact hpos 0 1 2 (by decide) (by decide) (by decide) h0p h1p (by omega)
-    · by_cases h2p : 0 < d 2
-      · exact hpos 0 2 1 (by decide) (by decide) (by decide) h0p h2p (by omega)
-      · exact hneg 1 2 0 (by decide) (by decide) (by decide) (by omega) (by omega) h0p
-  · by_cases h1p : 0 < d 1
-    · by_cases h2p : 0 < d 2
-      · exact hpos 1 2 0 (by decide) (by decide) (by decide) h1p h2p (by omega)
-      · exact hneg 0 2 1 (by decide) (by decide) (by decide) (by omega) (by omega) h1p
-    · exact hneg 0 1 2 (by decide) (by decide) (by decide) (by omega) (by omega) (by omega)
+  by_cases h1p : (g [1]).length < (h [1]).length
+  · exact not_equalCounts_equalitySet_ordered h g 0 1 2 (by decide) (by decide) (by decide)
+      hmem_iff h0 h1p (by omega)
+  · by_cases h2p : (g [2]).length < (h [2]).length
+    · exact not_equalCounts_equalitySet_ordered h g 0 2 1 (by decide) (by decide) (by decide)
+        hmem_iff h0 h2p (by omega)
+    · exact not_equalCounts_equalitySet_ordered g h 1 2 0 (by decide) (by decide) (by decide)
+        (fun w hne => eq_comm.trans (hmem_iff w hne)) (by omega) (by omega) h0
 
 /-- Equality sets are not closed under intersection: over `Fin 3`,
 `{w ≠ [] | #₀(w) = #₁(w) = #₂(w)}` is the intersection of two equality sets yet is not an
@@ -925,27 +723,20 @@ theorem not_equalitySet_inter_equalCounts :
       ∀ {β : Type*} (h g : Hom (Fin 3) β),
         equalitySet h g ≠ equalitySet h₁ g₁ ⊓ equalitySet h₂ g₂ := by
   let ind (k : Fin 3) : Hom (Fin 3) Unit := Hom.lift fun i => if i = k then [()] else []
-  have hlen_ind : ∀ (k : Fin 3) (w : List (Fin 3)), (ind k w).length = w.count k := by
-    intro k w
+  have hlen_ind (k : Fin 3) (w : List (Fin 3)) : (ind k w).length = w.count k := by
     induction w with
     | nil => simp
     | cons x w ih =>
-      rw [Hom.map_cons (ind k) x w, List.length_append, ih, List.count_cons,
-        Hom.lift_apply_singleton]
-      by_cases hxk : x = k
-      · subst hxk; simp; omega
-      · simp [hxk]
-  have heq_inter : equalitySet (ind 0) (ind 1) ⊓ equalitySet (ind 1) (ind 2) =
-      {w : List (Fin 3) | w ≠ [] ∧ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2} := by
-    ext w
-    have hunit : ∀ u v : List Unit, u = v ↔ u.length = v.length := fun u v =>
-      ⟨congrArg List.length, fun h => List.ext_getElem h fun _ _ _ => rfl⟩
-    change (w ≠ [] ∧ ind 0 w = ind 1 w) ∧ (w ≠ [] ∧ ind 1 w = ind 2 w) ↔
-      w ≠ [] ∧ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2
-    rw [hunit, hunit, hlen_ind, hlen_ind, hlen_ind]
-    tauto
-  refine ⟨ind 0, ind 1, ind 1, ind 2, fun h g heq => ?_⟩
-  rw [heq_inter] at heq
-  exact not_equalCounts_equalitySet h g heq
+      rw [Hom.map_cons (ind k) x w]
+      simp only [List.length_append, ih, List.count_cons, ind, Hom.lift_apply_singleton]
+      grind
+  have hunit {u v : List Unit} : u = v ↔ u.length = v.length :=
+    ⟨congrArg List.length, fun h => List.ext_getElem h fun _ _ _ => rfl⟩
+  refine ⟨ind 0, ind 1, ind 1, ind 2, fun h g heq => not_equalCounts_equalitySet h g (heq.trans ?_)⟩
+  ext w
+  change (w ≠ [] ∧ ind 0 w = ind 1 w) ∧ (w ≠ [] ∧ ind 1 w = ind 2 w) ↔
+    w ≠ [] ∧ w.count 0 = w.count 1 ∧ w.count 1 = w.count 2
+  simp only [hunit, hlen_ind]
+  tauto
 
 end Cslib.Language

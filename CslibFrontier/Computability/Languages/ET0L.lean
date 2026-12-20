@@ -78,42 +78,27 @@ inductive TableStep (R : Finset (ET0LRule T N)) :
 
 @[simp]
 theorem tableStep_nil_iff {R : Finset (ET0LRule T N)} {v : List (Symbol T N)} :
-    TableStep R [] v ↔ v = [] := by
-  constructor
-  · rintro ⟨⟩; rfl
-  · rintro rfl; exact .nil
+    TableStep R [] v ↔ v = [] :=
+  ⟨fun | .nil => rfl, fun h => Eq.mpr (congrArg (TableStep R []) h) .nil⟩
 
 theorem tableStep_cons_iff {R : Finset (ET0LRule T N)} {s : Symbol T N}
     {u v : List (Symbol T N)} :
     TableStep R (s :: u) v ↔
-      ∃ r ∈ R, r.input = s ∧ ∃ v', TableStep R u v' ∧ v = r.output ++ v' := by
-  constructor
-  · intro h
-    cases h with
-    | cons hr huv => exact ⟨_, hr, rfl, _, huv, rfl⟩
-  · rintro ⟨r, hr, rfl, v', huv, rfl⟩
-    exact .cons hr huv
+      ∃ r ∈ R, r.input = s ∧ ∃ v', TableStep R u v' ∧ v = r.output ++ v' :=
+  ⟨fun | .cons hr huv => ⟨_, hr, rfl, _, huv, rfl⟩,
+   fun ⟨_, hr, h, _, huv, h'⟩ => h ▸ h' ▸ .cons hr huv⟩
 
 theorem tableStep_singleton_iff {R : Finset (ET0LRule T N)} {s : Symbol T N}
     {v : List (Symbol T N)} :
     TableStep R [s] v ↔ ∃ r ∈ R, r.input = s ∧ r.output = v := by
-  rw [tableStep_cons_iff]
-  constructor
-  · rintro ⟨r, hr, h1, v', hv', rfl⟩
-    rw [tableStep_nil_iff] at hv'
-    subst hv'
-    exact ⟨r, hr, h1, by simp⟩
-  · rintro ⟨r, hr, h1, rfl⟩
-    exact ⟨r, hr, h1, [], .nil, by simp⟩
+  simp [tableStep_cons_iff, eq_comm]
 
 theorem TableStep.append {R : Finset (ET0LRule T N)} {u₁ u₂ v₁ v₂ : List (Symbol T N)}
     (h₁ : TableStep R u₁ v₁) (h₂ : TableStep R u₂ v₂) :
     TableStep R (u₁ ++ u₂) (v₁ ++ v₂) := by
   induction h₁ with
   | nil => simpa using h₂
-  | cons hr _ ih =>
-    simp only [List.cons_append, List.append_assoc]
-    exact .cons hr ih
+  | cons hr _ ih => simpa only [List.cons_append, List.append_assoc] using .cons hr ih
 
 theorem TableStep.append_split {R : Finset (ET0LRule T N)} {u₁ u₂ v : List (Symbol T N)}
     (h : TableStep R (u₁ ++ u₂) v) :
@@ -121,21 +106,14 @@ theorem TableStep.append_split {R : Finset (ET0LRule T N)} {u₁ u₂ v : List (
   induction u₁ generalizing v with
   | nil => exact ⟨[], v, .nil, h, rfl⟩
   | cons s u₁ ih =>
-    rw [List.cons_append, tableStep_cons_iff] at h
-    obtain ⟨r, hr, rfl, v', hv', rfl⟩ := h
+    obtain ⟨r, hr, rfl, v', hv', rfl⟩ := tableStep_cons_iff.mp h
     obtain ⟨v₁, v₂, hv₁, hv₂, rfl⟩ := ih hv'
-    exact ⟨r.output ++ v₁, v₂, .cons hr hv₁, hv₂, by simp [List.append_assoc]⟩
+    exact ⟨r.output ++ v₁, v₂, .cons hr hv₁, hv₂, (List.append_assoc ..).symm⟩
 
 theorem TableStep.mem_of_mem {R : Finset (ET0LRule T N)} {V : Set (Symbol T N)}
     {u v : List (Symbol T N)} (h : TableStep R u v)
     (hR : ∀ r ∈ R, ∀ s ∈ r.output, s ∈ V) : ∀ s ∈ v, s ∈ V := by
-  induction h with
-  | nil => simp
-  | cons hr _ ih =>
-    intro s hs
-    rcases List.mem_append.mp hs with hs | hs
-    · exact hR _ hr s hs
-    · exact ih s hs
+  induction h <;> grind
 
 end ET0LRule
 
@@ -191,8 +169,7 @@ theorem mem_alphabet_of_derives {u : List (Symbol T H.NT)} (h : H.Derives H.init
   induction h with
   | refl => exact H.initial_mem
   | tail _ hstep _ =>
-    obtain ⟨j, hj⟩ := hstep
-    exact hj.mem_of_mem fun r hr => (H.rules_mem j r hr).2
+    exact hstep.elim fun j hj => hj.mem_of_mem fun r hr => (H.rules_mem j r hr).2
 
 /-! ### Finite-index coding of `H.alphabet` in `Type` -/
 
@@ -228,44 +205,26 @@ open Classical in
 noncomputable def encodeWord (u : List (Symbol T H.NT)) : List (Fin H.alphabet.card) :=
   u.filterMap fun s => if hs : s ∈ H.alphabet then some (H.encodeSym s hs) else none
 
-theorem map_decodeSym_encodeWord {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet) :
-    (H.encodeWord u).map H.decodeSym = u := by
-  classical
-  induction u with
-  | nil => rfl
-  | cons s u ih =>
-    have hs := hu s List.mem_cons_self
-    have hrest := ih fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    simp only [encodeWord, List.filterMap_cons, hs, ↓reduceDIte,
-      List.map_cons, decodeSym_encodeSym, List.cons.injEq, true_and]
-    exact hrest
-
-theorem encodeWord_map_decodeSym (cs : List (Fin H.alphabet.card)) :
-    H.encodeWord (cs.map H.decodeSym) = cs := by
-  classical
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [encodeWord, List.map_cons, List.filterMap_cons,
-      H.decodeSym_mem c, ↓reduceDIte,
-      encodeSym_decodeSym, List.cons.injEq, true_and]
-    exact ih
-
 @[simp]
 theorem encodeWord_nil : H.encodeWord [] = [] := by
-  classical
   simp [encodeWord]
 
 @[simp]
 theorem encodeWord_cons {s : Symbol T H.NT} (hs : s ∈ H.alphabet) (u : List (Symbol T H.NT)) :
     H.encodeWord (s :: u) = H.encodeSym s hs :: H.encodeWord u := by
-  classical
   simp [encodeWord, hs]
 
 theorem encodeWord_append (u₁ u₂ : List (Symbol T H.NT)) :
-    H.encodeWord (u₁ ++ u₂) = H.encodeWord u₁ ++ H.encodeWord u₂ := by
-  classical
-  simp [encodeWord]
+    H.encodeWord (u₁ ++ u₂) = H.encodeWord u₁ ++ H.encodeWord u₂ :=
+  List.filterMap_append
+
+theorem map_decodeSym_encodeWord {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet) :
+    (H.encodeWord u).map H.decodeSym = u := by
+  induction u <;> simp_all
+
+theorem encodeWord_map_decodeSym (cs : List (Fin H.alphabet.card)) :
+    H.encodeWord (cs.map H.decodeSym) = cs := by
+  induction cs <;> simp_all [H.decodeSym_mem]
 
 /-- A terminal word agrees with a nonterminal-tagged encoding of a word over `H.alphabet` only
 when both words are empty. -/
@@ -291,11 +250,11 @@ private noncomputable def tagWord (H : ET0LSystem T) (k : Fin (H.numTables + 1))
     (u : List (Symbol T H.NT)) : List (Symbol T (TwoTableNT H)) :=
   (H.encodeWord u).map fun c => Symbol.nonterminal (some (c, k))
 
+@[local simp]
 private theorem tagWord_cons {H : ET0LSystem T} (k : Fin (H.numTables + 1))
     {s : Symbol T H.NT} (hs : s ∈ H.alphabet) (u : List (Symbol T H.NT)) :
     tagWord H k (s :: u) = .nonterminal (some (H.encodeSym s hs, k)) :: tagWord H k u := by
-  classical
-  simp [tagWord, encodeWord, hs]
+  simp [tagWord, hs]
 
 private theorem tagWord_append (H : ET0LSystem T) (k : Fin (H.numTables + 1))
     (u₁ u₂ : List (Symbol T H.NT)) :
@@ -312,15 +271,7 @@ private theorem mem_activeTerminals_iff (H : ET0LSystem T) (a : T) :
     a ∈ activeTerminals H ↔ Symbol.terminal a ∈ H.alphabet := by
   classical
   simp only [activeTerminals, Finset.mem_biUnion]
-  constructor
-  · rintro ⟨s, hs, ha⟩
-    cases s with
-    | terminal t =>
-      simp only [Finset.mem_singleton] at ha
-      rwa [ha]
-    | nonterminal _ => simp at ha
-  · intro h
-    exact ⟨.terminal a, h, Finset.mem_singleton_self a⟩
+  exact ⟨fun ⟨s, hs, ha⟩ => by cases s <;> simp_all, fun h => ⟨.terminal a, h, by simp⟩⟩
 
 open Classical in
 private noncomputable def twoTableAlphabet (H : ET0LSystem T) :
@@ -338,17 +289,7 @@ private theorem mem_twoTableAlphabet_iff (H : ET0LSystem T)
       (∃ (c : Fin H.alphabet.card) (k : Fin (H.numTables + 1)), x = .nonterminal (some (c, k))) ∨
       (∃ a : T, Symbol.terminal a ∈ H.alphabet ∧ x = .terminal a) := by
   classical
-  simp only [twoTableAlphabet, Finset.mem_insert, Finset.mem_union, Finset.mem_image,
-    Finset.mem_product, Finset.mem_univ, and_true, true_and, mem_activeTerminals_iff]
-  constructor
-  · rintro (rfl | ⟨⟨c, k⟩, rfl⟩ | ⟨a, ha, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl ⟨c, k, rfl⟩)
-    · exact Or.inr (Or.inr ⟨a, ha, rfl⟩)
-  · rintro (rfl | ⟨c, k, rfl⟩ | ⟨a, ha, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl ⟨(c, k), rfl⟩)
-    · exact Or.inr (Or.inr ⟨a, ha, rfl⟩)
+  simp [twoTableAlphabet, mem_activeTerminals_iff, Prod.exists, eq_comm]
 
 open Classical in
 private noncomputable def rotTable (H : ET0LSystem T) :
@@ -365,15 +306,14 @@ private noncomputable def execTable (H : ET0LSystem T) :
   let simRules : Finset (ET0LRule T (TwoTableNT H)) :=
     (Finset.univ : Finset (Fin H.numTables)).biUnion fun j =>
       (H.tables j).attach.image fun ⟨r, hr⟩ =>
-        ⟨.nonterminal (some (H.encodeSym r.input (H.rules_mem j r hr).1,
-            ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩)),
+        ⟨.nonterminal (some (H.encodeSym r.input (H.rules_mem j r hr).1, j.castSucc)),
           tagWord H 0 r.output⟩
   let termRules : Finset (ET0LRule T (TwoTableNT H)) :=
     (Finset.univ : Finset (Fin H.alphabet.card)).image fun c =>
-      match H.decodeSym c with
-      | .terminal a => ⟨.nonterminal (some (c, ⟨H.numTables, Nat.lt_succ_self _⟩)), [.terminal a]⟩
-      | .nonterminal _ =>
-        ⟨.nonterminal (some (c, ⟨H.numTables, Nat.lt_succ_self _⟩)), [.nonterminal none]⟩
+      ⟨.nonterminal (some (c, Fin.last H.numTables)),
+        match H.decodeSym c with
+        | .terminal a => [.terminal a]
+        | .nonterminal _ => [.nonterminal none]⟩
   insert ⟨.nonterminal none, [.nonterminal none]⟩
     (simRules ∪ termRules ∪ (activeTerminals H).image fun a => ⟨.terminal a, [.terminal a]⟩)
 
@@ -384,47 +324,24 @@ private theorem mem_rotTable_iff (H : ET0LSystem T) (r : ET0LRule T (TwoTableNT 
         r = ⟨.nonterminal (some (c, k)), [.nonterminal (some (c, k + 1))]⟩) ∨
       (∃ a : T, Symbol.terminal a ∈ H.alphabet ∧ r = ⟨.terminal a, [.terminal a]⟩) := by
   classical
-  simp only [rotTable, Finset.mem_insert, Finset.mem_union, Finset.mem_image,
-    Finset.mem_product, Finset.mem_univ, and_true, true_and, mem_activeTerminals_iff]
-  constructor
-  · rintro (rfl | ⟨⟨c, k⟩, rfl⟩ | ⟨a, ha, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl ⟨c, k, rfl⟩)
-    · exact Or.inr (Or.inr ⟨a, ha, rfl⟩)
-  · rintro (rfl | ⟨c, k, rfl⟩ | ⟨a, ha, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl ⟨(c, k), rfl⟩)
-    · exact Or.inr (Or.inr ⟨a, ha, rfl⟩)
+  simp [rotTable, mem_activeTerminals_iff, Prod.exists, eq_comm]
 
 private theorem mem_execTable_iff (H : ET0LSystem T) (r : ET0LRule T (TwoTableNT H)) :
     r ∈ execTable H ↔
       r = ⟨.nonterminal none, [.nonterminal none]⟩ ∨
       (∃ (j : Fin H.numTables) (r₀ : ET0LRule T H.NT) (hr₀ : r₀ ∈ H.tables j),
-        r = ⟨.nonterminal (some (H.encodeSym r₀.input (H.rules_mem j r₀ hr₀).1,
-            ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩)),
+        r = ⟨.nonterminal (some (H.encodeSym r₀.input (H.rules_mem j r₀ hr₀).1, j.castSucc)),
           tagWord H 0 r₀.output⟩) ∨
-      (∃ (c : Fin H.alphabet.card) (a : T), H.decodeSym c = .terminal a ∧
-        r = ⟨.nonterminal (some (c, ⟨H.numTables, Nat.lt_succ_self _⟩)), [.terminal a]⟩) ∨
-      (∃ (c : Fin H.alphabet.card) (A : H.NT), H.decodeSym c = .nonterminal A ∧
-        r = ⟨.nonterminal (some (c, ⟨H.numTables, Nat.lt_succ_self _⟩)), [.nonterminal none]⟩) ∨
+      (∃ c : Fin H.alphabet.card,
+        r = ⟨.nonterminal (some (c, Fin.last H.numTables)),
+          match H.decodeSym c with
+          | .terminal a => [.terminal a]
+          | .nonterminal _ => [.nonterminal none]⟩) ∨
       (∃ a : T, Symbol.terminal a ∈ H.alphabet ∧ r = ⟨.terminal a, [.terminal a]⟩) := by
   classical
   simp only [execTable, Finset.mem_insert, Finset.mem_union, Finset.mem_biUnion, Finset.mem_univ,
-    true_and, Finset.mem_image, Finset.mem_attach, Subtype.exists, mem_activeTerminals_iff]
-  constructor
-  · rintro (rfl | ((⟨j, r₀, hr₀, rfl⟩ | ⟨c, rfl⟩) | ⟨a, ha, rfl⟩))
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl ⟨j, r₀, hr₀, rfl⟩)
-    · cases hc : H.decodeSym c with
-      | terminal a => exact Or.inr (Or.inr (Or.inl ⟨c, a, hc, rfl⟩))
-      | nonterminal A => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨c, A, hc, rfl⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨a, ha, rfl⟩)))
-  · rintro (rfl | ⟨j, r₀, hr₀, rfl⟩ | ⟨c, a, hc, rfl⟩ | ⟨c, A, hc, rfl⟩ | ⟨a, ha, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl (Or.inl ⟨j, r₀, hr₀, rfl⟩))
-    · exact Or.inr (Or.inl (Or.inr ⟨c, by simp [hc]⟩))
-    · exact Or.inr (Or.inl (Or.inr ⟨c, by simp [hc]⟩))
-    · exact Or.inr (Or.inr ⟨a, ha, rfl⟩)
+    true_and, Finset.mem_image, Finset.mem_attach, Subtype.exists, mem_activeTerminals_iff,
+    eq_comm, or_assoc]
 
 /-- An equivalent `ET0L` system with exactly two tables (Rozenberg's two-table normal form). -/
 private noncomputable abbrev toTwoTable (H : ET0LSystem T) : ET0LSystem T where
@@ -435,269 +352,181 @@ private noncomputable abbrev toTwoTable (H : ET0LSystem T) : ET0LSystem T where
   numTables_pos := by decide
   tables j := if j.val = 0 then rotTable H else execTable H
   initial_mem s hs := by
-    simp only [tagWord, List.mem_map] at hs
-    obtain ⟨c, -, rfl⟩ := hs
-    exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, 0, rfl⟩))
+    rcases List.mem_map.mp hs with ⟨c, -, rfl⟩
+    simp [mem_twoTableAlphabet_iff]
   rules_mem j r hr := by
-    split_ifs at hr with hj
-    · rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨c, k, rfl⟩ | ⟨a, ha, rfl⟩
-      · exact ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inl rfl), by
-          intro x hx; simp only [List.mem_singleton] at hx; subst hx
-          exact (mem_twoTableAlphabet_iff H _).mpr (Or.inl rfl)⟩
-      · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, k, rfl⟩)), ?_⟩
-        intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, k + 1, rfl⟩))
-      · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inr ⟨a, ha, rfl⟩)), ?_⟩
-        intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inr ⟨a, ha, rfl⟩))
+    split_ifs at hr
+    · rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨c, k, rfl⟩ | ⟨a, ha, rfl⟩ <;>
+        simp [mem_twoTableAlphabet_iff, *]
     · rcases (mem_execTable_iff H r).mp hr with
-        rfl | ⟨j₀, r₀, hr₀, rfl⟩ | ⟨c, a, hc, rfl⟩ | ⟨c, A, hc, rfl⟩ | ⟨a, ha, rfl⟩
-      · exact ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inl rfl), by
-          intro x hx; simp only [List.mem_singleton] at hx; subst hx
-          exact (mem_twoTableAlphabet_iff H _).mpr (Or.inl rfl)⟩
-      · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨_, _, rfl⟩)), ?_⟩
-        intro x hx
-        simp only [tagWord, List.mem_map] at hx
-        obtain ⟨c, -, rfl⟩ := hx
-        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, 0, rfl⟩))
-      · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, _, rfl⟩)), ?_⟩
-        intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inr ⟨a, hc ▸ H.decodeSym_mem c, rfl⟩))
-      · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, _, rfl⟩)), ?_⟩
-        intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inl rfl)
-      · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inr ⟨a, ha, rfl⟩)), ?_⟩
-        intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inr ⟨a, ha, rfl⟩))
+        rfl | ⟨_, _, _, rfl⟩ | ⟨c, rfl⟩ | ⟨a, ha, rfl⟩
+      · simp [mem_twoTableAlphabet_iff]
+      · simp [mem_twoTableAlphabet_iff, tagWord]
+      · cases hc : H.decodeSym c with
+        | terminal a => simp [mem_twoTableAlphabet_iff, hc ▸ H.decodeSym_mem c]
+        | nonterminal _ => simp [mem_twoTableAlphabet_iff]
+      · simp [mem_twoTableAlphabet_iff, ha]
   complete j s hs := by
     rcases (mem_twoTableAlphabet_iff H s).mp hs with rfl | ⟨c, k, rfl⟩ | ⟨a, ha, rfl⟩
-    · split_ifs
-      · exact ⟨_, (mem_rotTable_iff H _).mpr (Or.inl rfl), rfl⟩
-      · exact ⟨_, (mem_execTable_iff H _).mpr (Or.inl rfl), rfl⟩
+    · split_ifs <;>
+        exact ⟨⟨.nonterminal none, [.nonterminal none]⟩,
+          by simp [mem_rotTable_iff, mem_execTable_iff], rfl⟩
     · split_ifs
       · exact ⟨_, (mem_rotTable_iff H _).mpr (Or.inr (Or.inl ⟨c, k, rfl⟩)), rfl⟩
-      · by_cases hk : k.val < H.numTables
-        · obtain ⟨r₀, hr₀, hreq⟩ := H.complete ⟨k.val, hk⟩ (H.decodeSym c) (H.decodeSym_mem c)
-          refine ⟨_, (mem_execTable_iff H _).mpr (Or.inr (Or.inl ⟨⟨k.val, hk⟩, r₀, hr₀, rfl⟩)), ?_⟩
-          have henc : H.encodeSym r₀.input (H.rules_mem ⟨k.val, hk⟩ r₀ hr₀).1 = c := by
-            apply H.decodeSym_injective
-            rw [H.decodeSym_encodeSym, hreq]
+      · refine k.lastCases ?_ fun j₀ => ?_
+        · exact ⟨_, (mem_execTable_iff H _).mpr (Or.inr (Or.inr (Or.inl ⟨c, rfl⟩))), rfl⟩
+        · obtain ⟨r₀, hr₀, hreq⟩ := H.complete j₀ (H.decodeSym c) (H.decodeSym_mem c)
+          refine ⟨_, (mem_execTable_iff H _).mpr (Or.inr (Or.inl ⟨j₀, r₀, hr₀, rfl⟩)), ?_⟩
+          have henc : H.encodeSym r₀.input (H.rules_mem j₀ r₀ hr₀).1 = c :=
+            H.decodeSym_injective (by simp [hreq])
           simp [henc]
-        · have hkeq : k = ⟨H.numTables, Nat.lt_succ_self _⟩ :=
-            Fin.ext (by change k.val = H.numTables; have := k.isLt; omega)
-          subst hkeq
-          cases hc : H.decodeSym c with
-          | terminal a =>
-            exact ⟨_, (mem_execTable_iff H _).mpr (Or.inr (Or.inr (Or.inl ⟨c, a, hc, rfl⟩))), rfl⟩
-          | nonterminal A =>
-            exact ⟨_, (mem_execTable_iff H _).mpr
-              (Or.inr (Or.inr (Or.inr (Or.inl ⟨c, A, hc, rfl⟩)))), rfl⟩
-    · split_ifs
-      · exact ⟨_, (mem_rotTable_iff H _).mpr (Or.inr (Or.inr ⟨a, ha, rfl⟩)), rfl⟩
-      · exact ⟨_, (mem_execTable_iff H _).mpr
-          (Or.inr (Or.inr (Or.inr (Or.inr ⟨a, ha, rfl⟩)))), rfl⟩
+    · split_ifs <;>
+        exact ⟨⟨.terminal a, [.terminal a]⟩,
+          by simp [mem_rotTable_iff, mem_execTable_iff, ha], rfl⟩
 
-private theorem toTwoTable_numTables (H : ET0LSystem T) : H.toTwoTable.numTables = 2 := rfl
+private theorem tableStep_eq_map {N : Type*} {R : Finset (ET0LRule T N)}
+    {f : Symbol T N → Symbol T N} {u v : List (Symbol T N)}
+    (h : ET0LRule.TableStep R u v) (hf : ∀ r ∈ R, r.input ∈ u → r.output = [f r.input]) :
+    v = u.map f := by
+  induction h with
+  | nil => rfl
+  | cons hr _ ih =>
+    simp [hf _ hr List.mem_cons_self, ih fun r' hr' hm => hf r' hr' (List.mem_cons_of_mem _ hm)]
 
-private theorem tableStep_rotTable_terminal (H : ET0LSystem T) {w : List T}
+private theorem tableStep_map {N : Type*} {R : Finset (ET0LRule T N)}
+    {f : Symbol T N → Symbol T N} {u : List (Symbol T N)}
+    (hf : ∀ s ∈ u, ⟨s, [f s]⟩ ∈ R) : ET0LRule.TableStep R u (u.map f) := by
+  induction u with
+  | nil => exact .nil
+  | cons s u ih =>
+    exact .cons (hf s List.mem_cons_self) (ih fun x hx => hf x (List.mem_cons_of_mem _ hx))
+
+private theorem tableStep_twoTable_terminal (H : ET0LSystem T) (j : Fin 2) {w : List T}
     {v : List (Symbol T (TwoTableNT H))}
-    (h : ET0LRule.TableStep (rotTable H) (w.map Symbol.terminal) v) :
+    (h : ET0LRule.TableStep (H.toTwoTable.tables j) (w.map Symbol.terminal) v) :
     v = w.map Symbol.terminal := by
-  induction w generalizing v with
-  | nil => simpa using h
-  | cons a w ih =>
-    rw [List.map_cons, ET0LRule.tableStep_cons_iff] at h
-    obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
-    rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨_, _, rfl⟩ | ⟨b, _, rfl⟩
-    · cases hri
-    · cases hri
-    · cases hri
-      simp [ih hv']
+  have hfm := tableStep_eq_map (f := id) h fun r hr hmem => by
+    obtain ⟨a, -, hri⟩ := List.mem_map.mp hmem
+    change r ∈ (if j.val = 0 then rotTable H else execTable H) at hr
+    split_ifs at hr
+    · rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp_all
+    · rcases (mem_execTable_iff H r).mp hr with
+        rfl | ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> simp_all
+  simpa using hfm
 
-private theorem tableStep_execTable_terminal (H : ET0LSystem T) {w : List T}
-    {v : List (Symbol T (TwoTableNT H))}
-    (h : ET0LRule.TableStep (execTable H) (w.map Symbol.terminal) v) :
-    v = w.map Symbol.terminal := by
-  induction w generalizing v with
-  | nil => simpa using h
-  | cons a w ih =>
-    rw [List.map_cons, ET0LRule.tableStep_cons_iff] at h
-    obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
-    rcases (mem_execTable_iff H r).mp hr with
-      rfl | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨b, _, rfl⟩
-    · cases hri
-    · cases hri
-    · cases hri
-    · cases hri
-    · cases hri
-      simp [ih hv']
+private def rotSym {H : ET0LSystem T} : Symbol T (TwoTableNT H) → Symbol T (TwoTableNT H)
+  | .nonterminal (some (c, k)) => .nonterminal (some (c, k + 1))
+  | s => s
 
 private theorem tableStep_rotTable_tagWord (H : ET0LSystem T) (k : Fin (H.numTables + 1))
-    {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet)
-    {v : List (Symbol T (TwoTableNT H))}
+    {u : List (Symbol T H.NT)} {v : List (Symbol T (TwoTableNT H))}
     (h : ET0LRule.TableStep (rotTable H) (tagWord H k u) v) :
     v = tagWord H (k + 1) u := by
-  induction u generalizing v with
-  | nil => simpa [tagWord, encodeWord] using h
-  | cons s u ih =>
-    have hs := hu s List.mem_cons_self
-    have hrest := fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    rw [tagWord_cons k hs, ET0LRule.tableStep_cons_iff] at h
-    obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
-    rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨c', k', rfl⟩ | ⟨_, _, rfl⟩
-    · cases hri
-    · injection hri with h1; injection h1 with h2
-      obtain ⟨rfl, hk'⟩ := Prod.mk.inj h2
-      subst hk'
-      rw [tagWord_cons (k' + 1) hs, ih hrest hv']
-      rfl
-    · cases hri
+  have hfm := tableStep_eq_map (f := rotSym) h fun r hr _ => by
+    rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  simpa [tagWord, rotSym, Function.comp_def] using hfm
 
 private theorem tableStep_rotTable_tagWord_mk (H : ET0LSystem T) (k : Fin (H.numTables + 1))
-    {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet) :
+    (u : List (Symbol T H.NT)) :
     ET0LRule.TableStep (rotTable H) (tagWord H k u) (tagWord H (k + 1) u) := by
-  induction u with
-  | nil => simp [tagWord, encodeWord]
-  | cons s u ih =>
-    have hs := hu s List.mem_cons_self
-    have hrest := ih fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    rw [tagWord_cons k hs, tagWord_cons (k + 1) hs]
-    exact ET0LRule.TableStep.cons
-      ((mem_rotTable_iff H _).mpr (Or.inr (Or.inl ⟨H.encodeSym s hs, k, rfl⟩))) hrest
+  have hstep := tableStep_map (R := rotTable H) (f := rotSym) (u := tagWord H k u) fun s hs => by
+    obtain ⟨c, -, rfl⟩ := List.mem_map.mp hs
+    exact (mem_rotTable_iff H _).mpr (Or.inr (Or.inl ⟨c, k, rfl⟩))
+  simpa [tagWord, rotSym, Function.comp_def] using hstep
 
 private theorem tableStep_execTable_tagWord_lt (H : ET0LSystem T) (j : Fin H.numTables)
     {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet)
     {v : List (Symbol T (TwoTableNT H))}
-    (h : ET0LRule.TableStep (execTable H) (tagWord H ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ u) v) :
+    (h : ET0LRule.TableStep (execTable H) (tagWord H j.castSucc u) v) :
     ∃ u', ET0LRule.TableStep (H.tables j) u u' ∧ v = tagWord H 0 u' := by
   induction u generalizing v with
-  | nil =>
-    simp only [tagWord, encodeWord, List.filterMap_nil, List.map_nil,
-      ET0LRule.tableStep_nil_iff] at h
-    subst h
-    exact ⟨[], .nil, by simp [tagWord, encodeWord]⟩
+  | nil => exact ⟨[], .nil, by simpa [tagWord] using h⟩
   | cons s u ih =>
-    have hs := hu s List.mem_cons_self
-    have hrest := fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    rw [tagWord_cons _ hs, ET0LRule.tableStep_cons_iff] at h
-    obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
+    obtain ⟨r, hr, hri, v', hv', rfl⟩ :=
+      ET0LRule.tableStep_cons_iff.mp (tagWord_cons _ (hu s List.mem_cons_self) u ▸ h)
     rcases (mem_execTable_iff H r).mp hr with
-      rfl | ⟨j', r₀, hr₀, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
+      rfl | ⟨j', r₀, hr₀, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩
     · cases hri
-    · injection hri with h1; injection h1 with h2
-      obtain ⟨hc, hj⟩ := Prod.mk.inj h2
-      have hjeq : j' = j := Fin.ext (Fin.mk.inj hj)
-      subst hjeq
-      have hseq : r₀.input = s := by
-        have := congrArg H.decodeSym hc
-        simpa using this
+    · simp only [Symbol.nonterminal.injEq, Option.some.injEq, Prod.mk.injEq,
+        Fin.castSucc_inj] at hri
+      obtain ⟨hc, rfl⟩ := hri
+      have hseq : r₀.input = s := by simpa using congrArg H.decodeSym hc
       subst hseq
-      obtain ⟨u', hu', rfl⟩ := ih hrest hv'
+      obtain ⟨u', hu', rfl⟩ := ih (fun x hx => hu x (List.mem_cons_of_mem _ hx)) hv'
       exact ⟨r₀.output ++ u', .cons hr₀ hu', (tagWord_append H 0 r₀.output u').symm⟩
-    · injection hri with h1; injection h1 with h2
-      have := congrArg (fun p => p.2.val) h2; dsimp at this; omega
-    · injection hri with h1; injection h1 with h2
-      have := congrArg (fun p => p.2.val) h2; dsimp at this; omega
+    · simp [Ne.symm (Fin.castSucc_ne_last j)] at hri
     · cases hri
 
 private theorem tableStep_execTable_tagWord_last (H : ET0LSystem T)
     {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet)
     {v : List (Symbol T (TwoTableNT H))}
-    (h : ET0LRule.TableStep (execTable H) (tagWord H ⟨H.numTables, Nat.lt_succ_self _⟩ u) v) :
+    (h : ET0LRule.TableStep (execTable H) (tagWord H (Fin.last H.numTables) u) v) :
     (∃ w : List T, u = w.map Symbol.terminal ∧ v = w.map Symbol.terminal) ∨
       Symbol.nonterminal none ∈ v := by
   induction u generalizing v with
-  | nil =>
-    simp only [tagWord, encodeWord, List.filterMap_nil, List.map_nil,
-      ET0LRule.tableStep_nil_iff] at h
-    subst h
-    exact Or.inl ⟨[], rfl, rfl⟩
+  | nil => exact Or.inl ⟨[], rfl, by simpa [tagWord] using h⟩
   | cons s u ih =>
-    have hs := hu s List.mem_cons_self
-    have hrest := fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    rw [tagWord_cons _ hs, ET0LRule.tableStep_cons_iff] at h
-    obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
+    obtain ⟨r, hr, hri, v', hv', rfl⟩ :=
+      ET0LRule.tableStep_cons_iff.mp (tagWord_cons _ (hu s List.mem_cons_self) u ▸ h)
     rcases (mem_execTable_iff H r).mp hr with
-      rfl | ⟨j', _, _, rfl⟩ | ⟨c, a, hc, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
+      rfl | ⟨_, _, _, rfl⟩ | ⟨c, rfl⟩ | ⟨_, _, rfl⟩
     · cases hri
-    · injection hri with h1; injection h1 with h2
-      have := congrArg (fun p => p.2.val) h2; dsimp at this; omega
-    · injection hri with h1; injection h1 with h2
-      obtain ⟨rfl, -⟩ := Prod.mk.inj h2
-      have hseq : s = .terminal a := by simpa using hc
-      subst hseq
-      rcases ih hrest hv' with ⟨w, rfl, rfl⟩ | htrap
-      · exact Or.inl ⟨a :: w, rfl, rfl⟩
-      · exact Or.inr (List.mem_cons_of_mem _ htrap)
-    · exact Or.inr List.mem_cons_self
+    · simp [Fin.castSucc_ne_last] at hri
+    · simp only [Symbol.nonterminal.injEq, Option.some.injEq, Prod.mk.injEq, and_true] at hri
+      subst hri
+      cases s with
+      | nonterminal _ => simp [H.decodeSym_encodeSym]
+      | terminal a =>
+        rcases ih (fun x hx => hu x (List.mem_cons_of_mem _ hx)) hv' with ⟨w, rfl, rfl⟩ | htrap
+        · exact Or.inl ⟨a :: w, rfl, by simp⟩
+        · exact Or.inr (by simp [htrap])
     · cases hri
 
 private theorem trap_preserved (H : ET0LSystem T) {j : Fin H.toTwoTable.numTables}
     {u v : List (Symbol T H.toTwoTable.NT)}
     (h : ET0LRule.TableStep (H.toTwoTable.tables j) u v)
     (htrap : Symbol.nonterminal none ∈ u) : Symbol.nonterminal none ∈ v := by
-  obtain ⟨u₁, u₂, rfl⟩ := List.append_of_mem htrap
-  obtain ⟨v₁, v₂, -, hv₂, rfl⟩ := h.append_split
-  rw [ET0LRule.tableStep_cons_iff] at hv₂
-  obtain ⟨r, hr, hri, v', -, rfl⟩ := hv₂
-  have hrout : r.output = [.nonterminal none] := by
-    change r ∈ (if j.val = 0 then rotTable H else execTable H) at hr
-    split_ifs at hr with hj
-    · rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
-      · rfl
-      · cases hri
-      · cases hri
-    · rcases (mem_execTable_iff H r).mp hr with
-        rfl | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
-      · rfl
-      · cases hri
-      · cases hri
-      · cases hri
-      · cases hri
-  simp [hrout]
+  induction h with
+  | nil => cases htrap
+  | @cons r _ _ hr _ ih =>
+    rcases List.mem_cons.mp htrap with hri | hmem
+    · change r ∈ (if j.val = 0 then rotTable H else execTable H) at hr
+      split_ifs at hr
+      · rcases (mem_rotTable_iff H r).mp hr with rfl | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+          first | exact List.mem_cons_self | cases hri
+      · rcases (mem_execTable_iff H r).mp hr with
+          rfl | ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+          first | exact List.mem_cons_self | cases hri
+    · exact List.mem_append_right _ (ih hmem)
 
-private theorem derives_rot_steps (H : ET0LSystem T) {u : List (Symbol T H.NT)}
-    (hu : ∀ s ∈ u, s ∈ H.alphabet) :
-    ∀ n : ℕ, (hn : n ≤ H.numTables) →
-      H.toTwoTable.Derives (tagWord H 0 u) (tagWord H ⟨n, Nat.lt_succ_of_le hn⟩ u)
-  | 0, _ => .refl
-  | n + 1, hn => by
-    have hprev := derives_rot_steps H hu n (by omega)
-    have hstep : ET0LRule.TableStep (rotTable H)
-        (tagWord H ⟨n, by omega⟩ u) (tagWord H (⟨n, by omega⟩ + 1) u) :=
-      tableStep_rotTable_tagWord_mk H ⟨n, by omega⟩ hu
-    have hnext : (⟨n, by omega⟩ : Fin (H.numTables + 1)) + 1 = ⟨n + 1, Nat.lt_succ_of_le hn⟩ := by
-      apply Fin.ext
-      have hpos := H.numTables_pos
-      simp [Fin.val_add, Nat.mod_eq_of_lt (by omega : 1 < H.numTables + 1),
-        Nat.mod_eq_of_lt (Nat.lt_succ_of_le hn)]
-    rw [hnext] at hstep
-    exact hprev.tail ⟨⟨0, by change 0 < 2; omega⟩, hstep⟩
+private theorem derives_rot_steps (H : ET0LSystem T) (u : List (Symbol T H.NT))
+    (k : Fin (H.numTables + 1)) :
+    H.toTwoTable.Derives (tagWord H 0 u) (tagWord H k u) :=
+  Fin.induction .refl
+    (fun i ih => ih.tail ⟨0, (Fin.ext (by simp) : i.castSucc + 1 = i.succ) ▸
+      tableStep_rotTable_tagWord_mk H i.castSucc u⟩) k
 
 private theorem tableStep_execTable_sim (H : ET0LSystem T) (j : Fin H.numTables)
     {u u' : List (Symbol T H.NT)} (h : ET0LRule.TableStep (H.tables j) u u') :
-    ET0LRule.TableStep (execTable H) (tagWord H ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ u)
-      (tagWord H 0 u') := by
+    ET0LRule.TableStep (execTable H) (tagWord H j.castSucc u) (tagWord H 0 u') := by
   induction h with
-  | nil => simp [tagWord, encodeWord]
+  | nil => simp [tagWord]
   | cons hr _ ih =>
     rw [tagWord_cons _ (H.rules_mem j _ hr).1, tagWord_append]
-    exact ET0LRule.TableStep.cons
-      ((mem_execTable_iff H _).mpr (Or.inr (Or.inl ⟨j, _, hr, rfl⟩))) ih
+    exact .cons ((mem_execTable_iff H _).mpr (Or.inr (Or.inl ⟨j, _, hr, rfl⟩))) ih
 
 private theorem tableStep_execTable_term (H : ET0LSystem T) {w : List T}
     (hw : ∀ a ∈ w, Symbol.terminal a ∈ H.alphabet) :
     ET0LRule.TableStep (execTable H)
-      (tagWord H ⟨H.numTables, Nat.lt_succ_self _⟩ (w.map Symbol.terminal))
-      (w.map Symbol.terminal) := by
+      (tagWord H (Fin.last H.numTables) (w.map Symbol.terminal)) (w.map Symbol.terminal) := by
   induction w with
-  | nil => simp [tagWord, encodeWord]
+  | nil => simp [tagWord]
   | cons a w ih =>
     have ha := hw a List.mem_cons_self
-    rw [List.map_cons, tagWord_cons _ ha]
-    have hr := (mem_execTable_iff H _).mpr
-      (Or.inr (Or.inr (Or.inl ⟨H.encodeSym (.terminal a) ha, a, by simp, rfl⟩)))
-    exact ET0LRule.TableStep.cons hr (ih fun b hb => hw b (List.mem_cons_of_mem _ hb))
+    simpa [ha] using ET0LRule.TableStep.cons
+      ((mem_execTable_iff H ⟨_, [.terminal a]⟩).mpr
+        (Or.inr (Or.inr (Or.inl ⟨H.encodeSym (.terminal a) ha, by simp⟩))))
+      (ih fun b hb => hw b (List.mem_cons_of_mem _ hb))
 
 /-- Rozenberg's two-table simulation preserves the generated language. -/
 private theorem toTwoTable_language (H : ET0LSystem T) : H.toTwoTable.language = H.language := by
@@ -705,68 +534,49 @@ private theorem toTwoTable_language (H : ET0LSystem T) : H.toTwoTable.language =
   simp only [mem_language_iff]
   constructor
   · intro hder
-    have hinv :
-        ∀ {v : List (Symbol T H.toTwoTable.NT)}, H.toTwoTable.Derives H.toTwoTable.initial v →
-          (∃ w' : List T, v = w'.map Symbol.terminal ∧
-            H.Derives H.initial (w'.map Symbol.terminal)) ∨
-          (∃ (u : List (Symbol T H.NT)) (k : Fin (H.numTables + 1)),
-            v = tagWord H k u ∧ H.Derives H.initial u) ∨
-          Symbol.nonterminal none ∈ v := by
-      intro v hv
+    have hinv {v : List (Symbol T H.toTwoTable.NT)}
+        (hv : H.toTwoTable.Derives H.toTwoTable.initial v) :
+        (∃ w' : List T, v = w'.map Symbol.terminal ∧
+          H.Derives H.initial (w'.map Symbol.terminal)) ∨
+        (∃ (u : List (Symbol T H.NT)) (k : Fin (H.numTables + 1)),
+          v = tagWord H k u ∧ H.Derives H.initial u) ∨
+        Symbol.nonterminal none ∈ v := by
       induction hv with
       | refl => exact Or.inr (Or.inl ⟨H.initial, 0, rfl, .refl⟩)
       | tail _ hstep ih =>
         obtain ⟨j, hj⟩ := hstep
         rcases ih with ⟨w', rfl, hw'⟩ | ⟨u, k, rfl, hu⟩ | htrap
+        · exact Or.inl ⟨w', tableStep_twoTable_terminal H j hj, hw'⟩
         · change ET0LRule.TableStep (if j.val = 0 then rotTable H else execTable H) _ _ at hj
-          split_ifs at hj with h0
-          · exact Or.inl ⟨w', tableStep_rotTable_terminal H hj, hw'⟩
-          · exact Or.inl ⟨w', tableStep_execTable_terminal H hj, hw'⟩
-        · have hu_alph := H.mem_alphabet_of_derives hu
-          change ET0LRule.TableStep (if j.val = 0 then rotTable H else execTable H) _ _ at hj
-          split_ifs at hj with h0
-          · exact Or.inr (Or.inl ⟨u, k + 1, tableStep_rotTable_tagWord H k hu_alph hj, hu⟩)
-          · by_cases hk : k.val < H.numTables
-            · have hk' : k = ⟨k.val, Nat.lt_succ_of_lt hk⟩ := rfl
-              rw [hk'] at hj
-              obtain ⟨u', hu', rfl⟩ :=
-                tableStep_execTable_tagWord_lt H ⟨k.val, hk⟩ hu_alph hj
-              exact Or.inr (Or.inl ⟨u', 0, rfl, hu.tail ⟨⟨k.val, hk⟩, hu'⟩⟩)
-            · have hk' : k = ⟨H.numTables, Nat.lt_succ_self _⟩ :=
-                Fin.ext (by change k.val = H.numTables; have := k.isLt; omega)
-              rw [hk'] at hj
-              rcases tableStep_execTable_tagWord_last H hu_alph hj with ⟨w', rfl, rfl⟩ | htrap
-              · exact Or.inl ⟨w', rfl, hu⟩
-              · exact Or.inr (Or.inr htrap)
+          split_ifs at hj
+          · exact Or.inr (Or.inl ⟨u, k + 1, tableStep_rotTable_tagWord H k hj, hu⟩)
+          · refine k.lastCases (motive := fun k =>
+              ET0LRule.TableStep (execTable H) (tagWord H k u) _ → _) (fun hlast => ?_)
+              (fun j₀ hj₀ => ?_) hj
+            · exact (tableStep_execTable_tagWord_last H (H.mem_alphabet_of_derives hu) hlast).imp
+                (fun ⟨w', hw₁, hw₂⟩ => ⟨w', hw₂, hw₁ ▸ hu⟩) Or.inr
+            · obtain ⟨u', hu', rfl⟩ :=
+                tableStep_execTable_tagWord_lt H j₀ (H.mem_alphabet_of_derives hu) hj₀
+              exact Or.inr (Or.inl ⟨u', 0, rfl, hu.tail ⟨j₀, hu'⟩⟩)
         · exact Or.inr (Or.inr (trap_preserved H hj htrap))
-    rcases hinv hder with ⟨w', hw', h⟩ | ⟨u, k, hu, h⟩ | htrap
-    · have hweq : w = w' := List.map_injective_iff.mpr (fun _ _ e => Symbol.terminal.inj e) hw'
-      rwa [hweq]
+    rcases hinv hder with ⟨w', hw', h⟩ | ⟨u, _, hu, h⟩ | htrap
+    · exact List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) hw' ▸ h
     · obtain ⟨rfl, rfl⟩ :=
         H.eq_nil_of_map_terminal_eq_map_encodeWord (H.mem_alphabet_of_derives h) hu
       exact h
     · simp at htrap
   · intro hder
-    have hsim : ∀ {u : List (Symbol T H.NT)}, H.Derives H.initial u →
+    have hsim {u : List (Symbol T H.NT)} (hu : H.Derives H.initial u) :
         H.toTwoTable.Derives (tagWord H 0 H.initial) (tagWord H 0 u) := by
-      intro u hu
       induction hu with
       | refl => exact .refl
-      | tail hprev hstep ih =>
+      | @tail u₁ _ _ hstep ih =>
         obtain ⟨j, hj⟩ := hstep
-        have hrot := derives_rot_steps H (H.mem_alphabet_of_derives hprev) j.val (le_of_lt j.isLt)
-        have hexec : H.toTwoTable.Step
-            (tagWord H ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ _) (tagWord H 0 _) :=
-          ⟨⟨1, by change 1 < 2; omega⟩, tableStep_execTable_sim H j hj⟩
-        exact (ih.trans hrot).tail hexec
-    have halph : ∀ a ∈ w, Symbol.terminal a ∈ H.alphabet := fun a ha =>
-      H.mem_alphabet_of_derives hder _ (List.mem_map_of_mem ha)
-    have hrot := derives_rot_steps H (H.mem_alphabet_of_derives hder) H.numTables le_rfl
-    have hterm : H.toTwoTable.Step
-        (tagWord H ⟨H.numTables, Nat.lt_succ_self _⟩ (w.map Symbol.terminal))
-        (w.map Symbol.terminal) :=
-      ⟨⟨1, by change 1 < 2; omega⟩, tableStep_execTable_term H halph⟩
-    exact ((hsim hder).trans hrot).tail hterm
+        exact (ih.trans (derives_rot_steps H u₁ j.castSucc)).tail
+          ⟨1, tableStep_execTable_sim H j hj⟩
+    exact ((hsim hder).trans (derives_rot_steps H _ (Fin.last _))).tail
+      ⟨1, tableStep_execTable_term H fun a ha =>
+        H.mem_alphabet_of_derives hder _ (List.mem_map_of_mem ha)⟩
 
 end TwoTable
 
@@ -782,6 +592,6 @@ theorem Language.IsET0L.exists_two_tables {T : Type*} {L : _root_.Language T}
     (hL : Language.IsET0L L) :
     ∃ H : ET0LSystem T, H.numTables = 2 ∧ H.language = L := by
   obtain ⟨H, rfl⟩ := hL
-  exact ⟨H.toTwoTable, H.toTwoTable_numTables, H.toTwoTable_language⟩
+  exact ⟨H.toTwoTable, rfl, H.toTwoTable_language⟩
 
 end Cslib

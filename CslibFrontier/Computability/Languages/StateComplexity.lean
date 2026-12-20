@@ -65,7 +65,7 @@ noncomputable def stateComplexity (L : Language α) : ℕ∞ :=
 
 theorem stateComplexity_eq_encard (L : Language α) :
     L.stateComplexity = (Set.range L.leftQuotient).encard := by
-  rw [stateComplexity]
+  rfl
 
 theorem stateComplexity_lt_top_iff : L.stateComplexity < ⊤ ↔ L.IsRegular := by
   rw [stateComplexity, Set.encard_lt_top_iff, isRegular_iff_finite_range_leftQuotient]
@@ -103,30 +103,26 @@ theorem le_stateComplexity_of_injective {ι : Type*} (f : ι → List α)
 `L` has at most as many states as there are indices. -/
 theorem stateComplexity_le_of_forall_exists {ι : Type*} (g : ι → Language α)
     (hg : ∀ x, ∃ i, L.leftQuotient x = g i) : L.stateComplexity ≤ ENat.card ι := by
-  calc L.stateComplexity ≤ (Set.range g).encard := by
-        refine Set.encard_le_encard ?_
-        rintro _ ⟨x, rfl⟩
-        obtain ⟨i, hi⟩ := hg x
-        exact ⟨i, hi.symm⟩
+  calc L.stateComplexity ≤ (Set.range g).encard :=
+        Set.encard_le_encard fun _ ⟨x, hx⟩ => hx ▸ (hg x).imp fun _ h => h.symm
     _ ≤ ENat.card ι := by
-        rw [← Set.image_univ]
-        exact (Set.encard_image_le _ _).trans (Set.encard_univ ι).le
+        simpa [Set.image_univ] using (Set.encard_image_le g Set.univ).trans (Set.encard_univ ι).le
 
 /-- The empty language has state complexity `1`. -/
 @[simp]
-theorem stateComplexity_zero : (0 : Language α).stateComplexity = 1 := by
-  refine le_antisymm ?_ (one_le_stateComplexity _)
-  have := stateComplexity_le_of_forall_exists (L := 0) (fun _ : Unit => (0 : Language α))
-    fun x => ⟨(), by ext y; exact ⟨fun h => h, fun h => h⟩⟩
-  simpa using this
+theorem stateComplexity_zero : (0 : Language α).stateComplexity = 1 :=
+  le_antisymm (by
+    simpa using stateComplexity_le_of_forall_exists (L := 0) (fun _ : Unit => (0 : Language α))
+      fun _ => ⟨(), rfl⟩)
+    (one_le_stateComplexity _)
 
 /-- The language of all words has state complexity `1`. -/
 @[simp]
-theorem stateComplexity_top : (⊤ : Language α).stateComplexity = 1 := by
-  refine le_antisymm ?_ (one_le_stateComplexity _)
-  have := stateComplexity_le_of_forall_exists (L := ⊤) (fun _ : Unit => (⊤ : Language α))
-    fun x => ⟨(), by ext y; exact ⟨fun _ => trivial, fun _ => trivial⟩⟩
-  simpa using this
+theorem stateComplexity_top : (⊤ : Language α).stateComplexity = 1 :=
+  le_antisymm (by
+    simpa using stateComplexity_le_of_forall_exists (L := ⊤) (fun _ : Unit => (⊤ : Language α))
+      fun _ => ⟨(), rfl⟩)
+    (one_le_stateComplexity _)
 
 @[simp] theorem leftQuotient_compl (x : List α) : Lᶜ.leftQuotient x = (L.leftQuotient x)ᶜ :=
   rfl
@@ -141,9 +137,10 @@ theorem stateComplexity_top : (⊤ : Language α).stateComplexity = 1 := by
 
 @[simp] theorem stateComplexity_compl (L : Language α) :
     Lᶜ.stateComplexity = L.stateComplexity := by
-  have : Set.range Lᶜ.leftQuotient = compl '' Set.range L.leftQuotient := by
-    rw [← Set.range_comp]; rfl
-  rw [stateComplexity, stateComplexity, this, compl_injective.injOn.encard_image]
+  rw [stateComplexity, stateComplexity,
+    show Set.range Lᶜ.leftQuotient = compl '' Set.range L.leftQuotient from
+      Set.range_comp compl L.leftQuotient,
+    compl_injective.injOn.encard_image]
 
 /-- If the left quotients of `N` are pointwise combinations of those of `L` and `M`, then `N` has
 at most `L.stateComplexity * M.stateComplexity` left quotients. -/
@@ -152,12 +149,13 @@ theorem stateComplexity_le_mul_of_leftQuotient_eq {N : Language α}
     (h : ∀ x, N.leftQuotient x = f (L.leftQuotient x) (M.leftQuotient x)) :
     N.stateComplexity ≤ L.stateComplexity * M.stateComplexity := by
   have hN : Set.range N.leftQuotient =
-      (fun p => f p.1 p.2) '' Set.range fun x => (L.leftQuotient x, M.leftQuotient x) := by
-    rw [← Set.range_comp]; exact congrArg Set.range (funext h)
+      (fun p => f p.1 p.2) '' Set.range fun x => (L.leftQuotient x, M.leftQuotient x) :=
+    (congrArg Set.range (funext h)).trans
+      (Set.range_comp (fun p : Language α × Language α => f p.1 p.2)
+        fun x => (L.leftQuotient x, M.leftQuotient x))
   rw [stateComplexity, stateComplexity, stateComplexity, hN, ← Set.encard_prod]
-  refine (Set.encard_image_le _ _).trans (Set.encard_le_encard ?_)
-  rintro _ ⟨x, rfl⟩
-  exact ⟨⟨x, rfl⟩, ⟨x, rfl⟩⟩
+  exact (Set.encard_image_le _ _).trans
+    (Set.encard_le_encard fun _ ⟨x, hx⟩ => hx ▸ ⟨⟨x, rfl⟩, ⟨x, rfl⟩⟩)
 
 /-- The intersection of languages with state complexities `m` and `n` has state complexity at most
 `mn` [Yu1997, §5.1, p. 97]. -/
@@ -202,12 +200,11 @@ private theorem stateComplexity_countDvd_le (a : α) {m : ℕ} (hm : 0 < m) :
 /-- Appending `a^(m - i)` to `a^i'` with `i, i' < m` reaches a multiple of `m` only if `i' = i`. -/
 private theorem eq_of_add_sub_mod_eq_zero {m i i' : ℕ} (hi : i < m) (hi' : i' < m)
     (h : (i' + (m - i)) % m = 0) : i' = i := by
-  obtain ⟨k, hk⟩ := Nat.dvd_of_mod_eq_zero h
-  rcases k with _ | _ | k
-  · omega
-  · omega
-  · rw [Nat.mul_succ, Nat.mul_succ] at hk
-    omega
+  have hmod : i' % m = i % m := by
+    have : (i' + (m - i)) % m = (i + (m - i)) % m := by
+      simp [h, Nat.add_sub_of_le hi.le]
+    exact Nat.ModEq.add_right_cancel' (m - i) this
+  rwa [Nat.mod_eq_of_lt hi', Nat.mod_eq_of_lt hi] at hmod
 
 /-- Words `aⁱbʲ` with `i < m` and `j < n` have pairwise distinct left quotients with respect to
 `countDvd a m ⊓ countDvd b n`. -/
@@ -216,28 +213,21 @@ private theorem le_stateComplexity_countDvd_inf {a b : α} (hab : a ≠ b) (m n 
   have key : Function.Injective ((countDvd a m ⊓ countDvd b n).leftQuotient ∘
       fun p : Fin m × Fin n => List.replicate p.1 a ++ List.replicate p.2 b) := by
     rintro ⟨i, j⟩ ⟨i', j'⟩ h
-    have h : ∀ y, y ∈ (countDvd a m ⊓ countDvd b n).leftQuotient
-        (List.replicate i a ++ List.replicate j b) ↔ y ∈ (countDvd a m ⊓ countDvd b n).leftQuotient
-        (List.replicate i' a ++ List.replicate j' b) := fun y => by
-      simp only [Function.comp_apply] at h
-      rw [h]
-    have h := h (List.replicate (m - i) a ++ List.replicate (n - j) b)
-    simp only [leftQuotient_inf, mem_inf, mem_leftQuotient_countDvd, List.count_append,
-      List.count_replicate_self, List.count_replicate, hab, hab.symm, beq_iff_eq] at h
+    have h := iff_of_eq (congrArg (List.replicate (m - i) a ++ List.replicate (n - j) b ∈ ·) h)
+    simp only [Function.comp_apply, leftQuotient_inf, mem_inf, mem_leftQuotient_countDvd,
+      List.count_append, List.count_replicate, hab, hab.symm, beq_self_eq_true, beq_iff_eq,
+      ↓reduceIte, add_zero, zero_add] at h
     obtain ⟨h₁, h₂⟩ := h.mp ⟨by simp [Nat.add_sub_of_le i.isLt.le],
       by simp [Nat.add_sub_of_le j.isLt.le]⟩
-    simp only [ite_false, add_zero, zero_add] at h₁ h₂
-    ext
-    · exact (eq_of_add_sub_mod_eq_zero i.isLt i'.isLt h₁).symm
-    · exact (eq_of_add_sub_mod_eq_zero j.isLt j'.isLt h₂).symm
+    exact Prod.ext (Fin.ext (eq_of_add_sub_mod_eq_zero i.isLt i'.isLt h₁).symm)
+      (Fin.ext (eq_of_add_sub_mod_eq_zero j.isLt j'.isLt h₂).symm)
   simpa using le_stateComplexity_of_injective _ key
 
 /-- Lower bound for a single witness, from the pair bound with a trivial second component. -/
 private theorem le_stateComplexity_countDvd {a b : α} (hab : a ≠ b) (m : ℕ) :
     (m : ℕ∞) ≤ (countDvd a m).stateComplexity := by
   have h := (le_stateComplexity_countDvd_inf hab m 1).trans (stateComplexity_inf_le _ _)
-  have h1 : (countDvd b 1).stateComplexity ≤ 1 := stateComplexity_countDvd_le b one_pos
-  simpa using h.trans (mul_le_mul' le_rfl h1)
+  simpa using h.trans (mul_le_mul' le_rfl (stateComplexity_countDvd_le b one_pos))
 
 end Witness
 
@@ -249,12 +239,12 @@ theorem exists_stateComplexity_inf_eq_mul {a b : α} (hab : a ≠ b) {m n : ℕ}
     ∃ L M : Language α, L.stateComplexity = m ∧ M.stateComplexity = n ∧
       (L ⊓ M).stateComplexity = m * n := by
   classical
-  refine ⟨countDvd a m, countDvd b n, ?_, ?_, ?_⟩
-  · exact (stateComplexity_countDvd_le a hm).antisymm (le_stateComplexity_countDvd hab m)
-  · exact (stateComplexity_countDvd_le b hn).antisymm (le_stateComplexity_countDvd hab.symm n)
-  · refine le_antisymm ((stateComplexity_inf_le _ _).trans ?_)
-      (le_stateComplexity_countDvd_inf hab m n)
-    exact mul_le_mul' (stateComplexity_countDvd_le a hm) (stateComplexity_countDvd_le b hn)
+  exact ⟨countDvd a m, countDvd b n,
+    (stateComplexity_countDvd_le a hm).antisymm (le_stateComplexity_countDvd hab m),
+    (stateComplexity_countDvd_le b hn).antisymm (le_stateComplexity_countDvd hab.symm n),
+    le_antisymm ((stateComplexity_inf_le _ _).trans
+        (mul_le_mul' (stateComplexity_countDvd_le a hm) (stateComplexity_countDvd_le b hn)))
+      (le_stateComplexity_countDvd_inf hab m n)⟩
 
 /-- The union bound `mn` is tight [Yu1997, §5.1, p. 97]: over any alphabet with two distinct
 letters, for all `m, n ≥ 1` there are languages of state complexities `m` and `n` whose union has

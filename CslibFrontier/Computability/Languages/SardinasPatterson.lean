@@ -7,7 +7,6 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import Batteries.Data.List.Basic
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Option
 public import Mathlib.InformationTheory.Coding.PrefixFree
@@ -105,17 +104,13 @@ variable {α : Type*}
 
 /-- A language is prefix-free if and only if it has no initial dangling suffixes. -/
 theorem forall_not_isInitialResidual_iff_isPrefixFree (S : Set (List α)) :
-    (∀ u, ¬ IsInitialResidual S u) ↔ InformationTheory.IsPrefixFree S := by
-  constructor
-  · intro h x hx y hy hpref
-    rcases hpref with ⟨u, rfl⟩
-    by_cases hu : u = []
-    · simp [hu]
-    · exact False.elim (h u ⟨hu, x, hx, x ++ u, hy, rfl⟩)
-  · intro hpf u ⟨hu, c₁, hc₁, c₂, hc₂, hcu⟩
-    have heq : c₁ = c₂ := hpf c₁ hc₁ c₂ hc₂ ⟨u, hcu⟩
-    subst heq
-    exact hu (List.append_right_eq_self.mp hcu)
+    (∀ u, ¬ IsInitialResidual S u) ↔ InformationTheory.IsPrefixFree S :=
+  ⟨fun h x hx y hy ⟨u, hu⟩ => by
+      cases u with
+      | nil => exact (List.append_nil x ▸ hu)
+      | cons a u => exact False.elim (h (a :: u) ⟨List.cons_ne_nil _ _, x, hx, y, hy, hu⟩),
+    fun hpf u ⟨hu, c₁, hc₁, c₂, hc₂, hcu⟩ =>
+      hu (List.append_right_eq_self.mp (hpf c₁ hc₁ c₂ hc₂ ⟨u, hcu⟩ ▸ hcu))⟩
 
 /-- Every reachable residual `v` witnesses two codeword sequences with distinct leading codewords
 whose flattenings differ by the trailing suffix `v`. -/
@@ -127,113 +122,69 @@ private theorem exists_witness_of_isResidual {S : Set (List α)} {v : List α}
   rcases hv with ⟨u, ⟨hu_ne, c₁, hc₁, c₂, hc₂, hcu⟩, hreach⟩
   induction hreach with
   | refl =>
-    refine ⟨c₁, c₂, [], [], by simpa using hc₁, by simpa using hc₂, ?_, by simpa using hcu⟩
-    rintro rfl
-    exact hu_ne (List.append_right_eq_self.mp hcu)
+    exact ⟨c₁, c₂, [], [], by simpa using hc₁, by simpa using hc₂,
+      fun h => hu_ne (by simp_all), by simpa using hcu⟩
   | tail _ hstep ih =>
     rcases ih with ⟨a₁, a₂, t₁, t₂, h₁, h₂, hne, hflat⟩
-    rcases hstep with ⟨c, hc, hstep_eq⟩
-    have h₁c : ∀ w ∈ a₁ :: (t₁ ++ [c]), w ∈ S := fun w hw => by
-      rcases List.mem_cons.mp hw with rfl | ht
-      · exact h₁ _ List.mem_cons_self
-      · rcases List.mem_append.mp ht with ht | hcw
-        · exact h₁ w (List.mem_cons_of_mem _ ht)
-        · exact List.mem_singleton.mp hcw ▸ hc
-    rcases hstep_eq with hcx | hxc
-    · refine ⟨a₁, a₂, t₁ ++ [c], t₂, h₁c, h₂, hne, ?_⟩
-      simpa only [List.flatten_cons, List.flatten_append, List.flatten_nil, List.append_nil,
-        List.append_assoc, hcx] using hflat
-    · refine ⟨a₂, a₁, t₂, t₁ ++ [c], h₂, h₁c, hne.symm, ?_⟩
-      rw [← hflat, List.append_assoc, hxc]
-      simp only [List.flatten_cons, List.flatten_append, List.flatten_nil, List.append_nil,
-        List.append_assoc]
+    rcases hstep with ⟨c, hc, hcx | hxc⟩
+    · exact ⟨a₁, a₂, t₁ ++ [c], t₂, by grind, h₂, hne, by simp_all [List.append_assoc]⟩
+    · exact ⟨a₂, a₁, t₂, t₁ ++ [c], h₂, by grind, hne.symm, by
+        rw [← hflat]
+        simp [hxc, List.append_assoc]⟩
 
 /-- Peeling codeword sequences `M₁.flatten = u ++ M₂.flatten` yields a residual path from `u` to
 `[]`. -/
-private theorem reflTransGen_nil_of_flatten_eq_append {S : Set (List α)} :
-    ∀ (n : ℕ) {M₁ M₂ : List (List α)} {u : List α},
-      M₁.length + M₂.length = n →
-      (∀ w ∈ M₁, w ∈ S) → (∀ w ∈ M₂, w ∈ S) →
-      M₁.flatten = u ++ M₂.flatten →
-      Relation.ReflTransGen (ResidualStep S) u [] := by
-  intro n
-  induction n with
-  | zero =>
-    intro M₁ M₂ u hn _ _ hflat
-    cases M₁ with
-    | nil =>
-      simp only [List.flatten_nil, List.nil_eq, List.append_eq_nil_iff] at hflat
-      rw [hflat.1]
-    | cons _ _ => simp at hn
-  | succ n ih =>
-    intro M₁ M₂ u hn h₁ h₂ hflat
-    cases M₁ with
-    | nil =>
-      simp only [List.flatten_nil, List.nil_eq, List.append_eq_nil_iff] at hflat
-      rw [hflat.1]
-    | cons c M₁' =>
-      have hlen : M₁'.length + M₂.length = n := by
-        simp only [List.length_cons] at hn
-        omega
-      have hc : c ∈ S := h₁ c List.mem_cons_self
-      have h₁' : ∀ w ∈ M₁', w ∈ S := fun w hw => h₁ w (List.mem_cons_of_mem _ hw)
-      rw [List.flatten_cons] at hflat
-      rcases List.append_eq_append_iff.mp hflat with ⟨v, hcv, htail⟩ | ⟨v, huv, htail⟩
-      · exact Relation.ReflTransGen.head ⟨c, hc, Or.inl hcv.symm⟩ (ih hlen h₁' h₂ htail)
-      · exact Relation.ReflTransGen.head ⟨c, hc, Or.inr huv.symm⟩
-          (ih (by omega) h₂ h₁' htail)
+private theorem reflTransGen_nil_of_flatten_eq_append {S : Set (List α)}
+    {M₁ M₂ : List (List α)} {u : List α}
+    (h₁ : ∀ w ∈ M₁, w ∈ S) (h₂ : ∀ w ∈ M₂, w ∈ S) (hflat : M₁.flatten = u ++ M₂.flatten) :
+    Relation.ReflTransGen (ResidualStep S) u [] := by
+  match M₁ with
+  | [] =>
+    simp only [List.flatten_nil, List.nil_eq, List.append_eq_nil_iff] at hflat
+    rw [hflat.1]
+  | c :: M₁' =>
+    rw [List.flatten_cons] at hflat
+    have hc : c ∈ S := h₁ c List.mem_cons_self
+    have h₁' : ∀ w ∈ M₁', w ∈ S := fun w hw => h₁ w (List.mem_cons_of_mem _ hw)
+    rcases List.append_eq_append_iff.mp hflat with ⟨v, hcv, htail⟩ | ⟨v, huv, htail⟩
+    · exact .head ⟨c, hc, Or.inl hcv.symm⟩ (reflTransGen_nil_of_flatten_eq_append h₁' h₂ htail)
+    · exact .head ⟨c, hc, Or.inr huv.symm⟩ (reflTransGen_nil_of_flatten_eq_append h₂ h₁' htail)
+termination_by M₁.length + M₂.length
 
 /-- Any distinct pair of codeword lists with equal flattening (when `[] ∉ S`) yields a residual
 path to `[]`. -/
 private theorem isResidual_nil_of_flatten_eq_ne {S : Set (List α)} (hε : [] ∉ S) :
     ∀ {L₁ L₂ : List (List α)},
       (∀ w ∈ L₁, w ∈ S) → (∀ w ∈ L₂, w ∈ S) →
-      L₁.flatten = L₂.flatten → L₁ ≠ L₂ → IsResidual S [] := by
-  intro L₁
-  induction L₁ with
-  | nil =>
-    intro L₂ _ h₂ hflat hne
-    cases L₂ with
-    | nil => exact absurd rfl hne
-    | cons w t =>
-      simp only [List.flatten_nil, List.flatten_cons, List.nil_eq, List.append_eq_nil_iff] at hflat
-      exact absurd (hflat.1 ▸ h₂ w List.mem_cons_self) hε
-  | cons a₁ t₁ ih =>
-    intro L₂ h₁ h₂ hflat hne
-    cases L₂ with
-    | nil =>
-      simp only [List.flatten_cons, List.flatten_nil, List.append_eq_nil_iff] at hflat
-      exact absurd (hflat.1 ▸ h₁ a₁ List.mem_cons_self) hε
-    | cons a₂ t₂ =>
-      have ha₁ : a₁ ∈ S := h₁ a₁ List.mem_cons_self
-      have ha₂ : a₂ ∈ S := h₂ a₂ List.mem_cons_self
-      have ht₁ : ∀ w ∈ t₁, w ∈ S := fun w hw => h₁ w (List.mem_cons_of_mem _ hw)
-      have ht₂ : ∀ w ∈ t₂, w ∈ S := fun w hw => h₂ w (List.mem_cons_of_mem _ hw)
-      rw [List.flatten_cons, List.flatten_cons] at hflat
-      by_cases ha : a₁ = a₂
-      · subst ha
-        exact ih ht₁ ht₂ (List.append_cancel_left hflat) (fun ht => hne (congrArg _ ht))
-      · rcases List.append_eq_append_iff.mp hflat with ⟨u, hau, htu⟩ | ⟨u, hau, htu⟩
-        · have hu : u ≠ [] := fun h0 => ha (by simpa [h0] using hau.symm)
-          exact ⟨u, ⟨hu, a₁, ha₁, a₂, ha₂, hau.symm⟩,
-            reflTransGen_nil_of_flatten_eq_append _ rfl ht₁ ht₂ htu⟩
-        · have hu : u ≠ [] := fun h0 => ha (by simpa [h0] using hau)
-          exact ⟨u, ⟨hu, a₂, ha₂, a₁, ha₁, hau.symm⟩,
-            reflTransGen_nil_of_flatten_eq_append _ rfl ht₂ ht₁ htu⟩
+      L₁.flatten = L₂.flatten → L₁ ≠ L₂ → IsResidual S []
+  | [], [], _, _, _, hne => absurd rfl hne
+  | [], w :: _, _, h₂, hflat, _ => (hε (by simp_all)).elim
+  | w :: _, [], h₁, _, hflat, _ => (hε (by simp_all)).elim
+  | a₁ :: t₁, a₂ :: t₂, h₁, h₂, hflat, hne => by
+    have ht₁ : ∀ w ∈ t₁, w ∈ S := fun w hw => h₁ w (List.mem_cons_of_mem _ hw)
+    have ht₂ : ∀ w ∈ t₂, w ∈ S := fun w hw => h₂ w (List.mem_cons_of_mem _ hw)
+    rw [List.flatten_cons, List.flatten_cons] at hflat
+    by_cases ha : a₁ = a₂
+    · subst ha
+      exact isResidual_nil_of_flatten_eq_ne hε ht₁ ht₂ (List.append_cancel_left hflat)
+        (fun ht => hne (congrArg _ ht))
+    · rcases List.append_eq_append_iff.mp hflat with ⟨u, hau, htu⟩ | ⟨u, hau, htu⟩
+      · exact ⟨u, ⟨fun h0 => ha (by simpa [h0] using hau.symm),
+          a₁, h₁ _ List.mem_cons_self, a₂, h₂ _ List.mem_cons_self, hau.symm⟩,
+          reflTransGen_nil_of_flatten_eq_append ht₁ ht₂ htu⟩
+      · exact ⟨u, ⟨fun h0 => ha (by simpa [h0] using hau),
+          a₂, h₂ _ List.mem_cons_self, a₁, h₁ _ List.mem_cons_self, hau.symm⟩,
+          reflTransGen_nil_of_flatten_eq_append ht₂ ht₁ htu⟩
 
 /-- Reaching the empty word `[]` as a residual is equivalent to reaching some codeword of `S`. -/
 theorem isResidual_nil_iff_exists_mem (S : Set (List α)) :
     IsResidual S [] ↔ ∃ c ∈ S, IsResidual S c := by
   constructor
   · rintro ⟨u, hu, hreach⟩
-    cases Relation.ReflTransGen.cases_tail hreach with
-    | inl h0 => exact absurd h0.symm hu.1
-    | inr htail =>
-      rcases htail with ⟨w, huw, ⟨c, hc, hcw | hwc⟩⟩
-      · have hweq : w = c := by simpa using hcw.symm
-        exact ⟨c, hc, u, hu, hweq ▸ huw⟩
-      · have hweq : w = c := by simpa using hwc
-        exact ⟨c, hc, u, hu, hweq ▸ huw⟩
+    rcases Relation.ReflTransGen.cases_tail hreach with h0 | ⟨w, huw, ⟨c, hc, hcw | hwc⟩⟩
+    · exact absurd h0.symm hu.1
+    · exact ⟨c, hc, u, hu, (by simpa using hcw : c = w) ▸ huw⟩
+    · exact ⟨c, hc, u, hu, (by simpa using hwc : w = c) ▸ huw⟩
   · rintro ⟨c, hc, u, hu, huc⟩
     exact ⟨u, hu, huc.tail ⟨c, hc, Or.inl (List.append_nil c)⟩⟩
 
@@ -244,16 +195,11 @@ is uniquely decodable (`List.flatten` is injective on lists of codewords from `S
 `ResidualStep S`. -/
 theorem isUniquelyDecodable_iff_not_isResidual_nil (S : Set (List α)) :
     InformationTheory.IsUniquelyDecodable S ↔ [] ∉ S ∧ ¬ IsResidual S [] := by
-  constructor
-  · intro hud
-    refine ⟨hud.epsilon_notMem, fun hnil => ?_⟩
-    rcases exists_witness_of_isResidual hnil with ⟨a₁, a₂, t₁, t₂, h₁, h₂, hne, hflat⟩
-    rw [List.append_nil] at hflat
-    have heq := hud (a₁ :: t₁) (a₂ :: t₂) h₁ h₂ hflat
-    exact hne (List.cons.inj heq).1
-  · rintro ⟨hε, hnil⟩ L₁ L₂ h₁ h₂ hflat
-    by_contra hne
-    exact hnil (isResidual_nil_of_flatten_eq_ne hε h₁ h₂ hflat hne)
+  refine ⟨fun hud => ⟨hud.epsilon_notMem, fun hnil => ?_⟩,
+    fun ⟨hε, hnil⟩ L₁ L₂ h₁ h₂ hflat => by_contra fun hne =>
+      hnil (isResidual_nil_of_flatten_eq_ne hε h₁ h₂ hflat hne)⟩
+  rcases exists_witness_of_isResidual hnil with ⟨a₁, a₂, t₁, t₂, h₁, h₂, hne, hflat⟩
+  exact hne (List.cons.inj (hud (a₁ :: t₁) (a₂ :: t₂) h₁ h₂ (by simpa using hflat))).1
 
 end Semantic
 
@@ -301,9 +247,8 @@ starting from `initialResiduals C` with step budget `(suffixUniverse C).card`. -
 theorem mem_residualQuotient {A B : Finset (List α)} {v : List α} :
     v ∈ residualQuotient A B ↔ ∃ a ∈ A, ∃ b ∈ B, a ++ v = b := by
   simp only [residualQuotient, Finset.mem_biUnion, Option.mem_toFinset, Option.mem_def,
-    List.dropPrefix?_eq_some_iff, beq_iff_eq, exists_eq_right]
-  exact ⟨fun ⟨a, ha, hab⟩ => ⟨a, ha, a ++ v, hab, rfl⟩,
-    fun ⟨a, ha, _, hb, h⟩ => ⟨a, ha, h ▸ hb⟩⟩
+    List.dropPrefix?_eq_some_iff, beq_iff_eq]
+  grind
 
 /-- Membership specification of `initialResiduals`. -/
 theorem mem_initialResiduals {C : Finset (List α)} {u : List α} :
@@ -315,13 +260,7 @@ theorem mem_initialResiduals {C : Finset (List α)} {u : List α} :
 theorem mem_residualStepSet {C U : Finset (List α)} {v : List α} :
     v ∈ residualStepSet C U ↔ ∃ u ∈ U, ResidualStep (C : Set (List α)) u v := by
   simp only [residualStepSet, Finset.mem_union, mem_residualQuotient, ResidualStep, Finset.mem_coe]
-  constructor
-  · rintro (⟨c, hc, u, hu, h⟩ | ⟨u, hu, c, hc, h⟩)
-    · exact ⟨u, hu, c, hc, Or.inl h⟩
-    · exact ⟨u, hu, c, hc, Or.inr h⟩
-  · rintro ⟨u, hu, c, hc, h | h⟩
-    · exact Or.inl ⟨c, hc, u, hu, h⟩
-    · exact Or.inr ⟨u, hu, c, hc, h⟩
+  grind
 
 /-- Membership specification of `suffixUniverse`. -/
 theorem mem_suffixUniverse {C : Finset (List α)} {v : List α} :
@@ -329,14 +268,11 @@ theorem mem_suffixUniverse {C : Finset (List α)} {v : List α} :
   simp only [suffixUniverse, Finset.mem_biUnion, List.mem_toFinset, List.mem_tails]
 
 private theorem initialResiduals_subset_suffixUniverse (C : Finset (List α)) :
-    initialResiduals C ⊆ suffixUniverse C := by
-  intro u hu
-  rcases (mem_initialResiduals.mp hu).2 with ⟨c₁, _, c₂, hc₂, hcu⟩
-  exact mem_suffixUniverse.mpr ⟨c₂, hc₂, c₁, hcu⟩
+    initialResiduals C ⊆ suffixUniverse C :=
+  fun _ hu => by grind [mem_initialResiduals, IsInitialResidual, mem_suffixUniverse, List.IsSuffix]
 
 private theorem residualStepSet_subset_suffixUniverse {C U : Finset (List α)}
-    (hU : U ⊆ suffixUniverse C) : residualStepSet C U ⊆ suffixUniverse C := by
-  intro v hv
+    (hU : U ⊆ suffixUniverse C) : residualStepSet C U ⊆ suffixUniverse C := fun _ hv => by
   rcases mem_residualStepSet.mp hv with ⟨u, hu, c, hc, hcv | huv⟩
   · rcases mem_suffixUniverse.mp (hU hu) with ⟨w, hw, huw⟩
     exact mem_suffixUniverse.mpr ⟨w, hw, List.IsSuffix.trans ⟨c, hcv⟩ huw⟩
@@ -346,7 +282,7 @@ private theorem subset_reachResidualsFuel (C : Finset (List α)) :
     ∀ (fuel : ℕ) (visited : Finset (List α)), visited ⊆ reachResidualsFuel C fuel visited
   | 0, _ => Finset.Subset.refl _
   | fuel + 1, visited => by
-    dsimp only [reachResidualsFuel]
+    simp only [reachResidualsFuel]
     split_ifs
     · exact Finset.Subset.refl _
     · exact Finset.subset_union_left.trans (subset_reachResidualsFuel C fuel _)
@@ -375,23 +311,18 @@ private theorem residualStepSet_reachResidualsFuel_subset (C : Finset (List α))
       (suffixUniverse C).card - visited.card ≤ fuel →
       residualStepSet C (reachResidualsFuel C fuel visited) ⊆
         reachResidualsFuel C fuel visited
-  | 0, visited, hsub, hfuel => by
-    have heq : visited = suffixUniverse C :=
-      Finset.eq_of_subset_of_card_le hsub (by omega)
-    rw [reachResidualsFuel, heq]
-    exact residualStepSet_subset_suffixUniverse (Finset.Subset.refl _)
+  | 0, visited, hsub, hfuel =>
+    Finset.eq_of_subset_of_card_le hsub (by omega) ▸
+      residualStepSet_subset_suffixUniverse (Finset.Subset.refl _)
   | fuel + 1, visited, hsub, hfuel => by
     dsimp only [reachResidualsFuel]
     split_ifs with hfix
     · exact Finset.subset_union_right.trans hfix
-    · have hnext_sub : visited ∪ residualStepSet C visited ⊆ suffixUniverse C :=
-        Finset.union_subset hsub (residualStepSet_subset_suffixUniverse hsub)
-      have hssub : visited ⊂ visited ∪ residualStepSet C visited :=
-        Finset.ssubset_iff_subset_ne.mpr
-          ⟨Finset.subset_union_left, fun heq => hfix (heq ▸ Finset.Subset.refl _)⟩
-      have hlt : visited.card < (visited ∪ residualStepSet C visited).card :=
-        Finset.card_lt_card hssub
-      exact residualStepSet_reachResidualsFuel_subset C fuel hnext_sub (by omega)
+    · refine residualStepSet_reachResidualsFuel_subset C fuel
+        (Finset.union_subset hsub (residualStepSet_subset_suffixUniverse hsub)) ?_
+      have := Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr
+        ⟨Finset.subset_union_left, fun heq => hfix heq.symm.subset⟩)
+      omega
 
 /-- **Termination at fixpoint**: `reachResiduals C` is closed under `residualStepSet C`. -/
 theorem reachResiduals_fixpoint (C : Finset (List α)) :
@@ -408,12 +339,9 @@ theorem mem_reachResiduals {C : Finset (List α)} {v : List α} :
     rcases exists_reflTransGen_of_mem_reachResidualsFuel C _ hv with ⟨u, hu, hreach⟩
     exact ⟨u, mem_initialResiduals.mp hu, hreach⟩
   · rintro ⟨u, hu, hreach⟩
-    have hu_mem : u ∈ reachResiduals C :=
-      subset_reachResidualsFuel C _ _ (mem_initialResiduals.mpr hu)
     induction hreach with
-    | refl => exact hu_mem
-    | tail _ hstep ih =>
-      exact reachResiduals_fixpoint C (mem_residualStepSet.mpr ⟨_, ih, hstep⟩)
+    | refl => exact subset_reachResidualsFuel C _ _ (mem_initialResiduals.mpr hu)
+    | tail _ hstep ih => exact reachResiduals_fixpoint C (mem_residualStepSet.mpr ⟨_, ih, hstep⟩)
 
 /-- **Sardinas–Patterson Decision Procedure Correctness** ([SardinasPatterson1953];
 [JurgensenKonstantinidis1997], Theorem 3.2 specialization in Section 4, p. 533):
@@ -443,14 +371,10 @@ steps). -/
 theorem reachResiduals_eq_empty_iff (C : Finset (List α)) :
     reachResiduals C = ∅ ↔ InformationTheory.IsPrefixFree (C : Set (List α)) := by
   rw [← initialResiduals_eq_empty_iff]
-  constructor
-  · intro hempty
-    exact Finset.subset_empty.mp (hempty ▸ subset_reachResidualsFuel C _ _)
-  · intro hempty
-    rw [Finset.eq_empty_iff_forall_notMem]
-    intro v hv
-    rcases exists_reflTransGen_of_mem_reachResidualsFuel C _ hv with ⟨u, hu, _⟩
-    exact absurd (hempty ▸ hu) (Finset.notMem_empty u)
+  refine ⟨fun h => Finset.subset_empty.mp (h ▸ subset_reachResidualsFuel C _ _), fun h =>
+    Finset.eq_empty_iff_forall_notMem.mpr fun v hv => ?_⟩
+  rcases exists_reflTransGen_of_mem_reachResidualsFuel C _ hv with ⟨u, hu, _⟩
+  exact Finset.notMem_empty u (h ▸ hu)
 
 /-- Computable decidability of `InformationTheory.IsPrefixFree` for finite word codes. -/
 instance instDecidableIsPrefixFreeFinset (C : Finset (List α)) :

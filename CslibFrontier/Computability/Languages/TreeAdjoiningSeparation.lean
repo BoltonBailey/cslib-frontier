@@ -94,23 +94,18 @@ theorem not_isContextFree_anbncndn : ¬ anbncndn.IsContextFree := by
   have hφ (n : ℕ) :
       φ (List.replicate n 0 ++ List.replicate n 1 ++ List.replicate n 2 ++ List.replicate n 3) =
         List.replicate n 0 ++ List.replicate n 1 ++ List.replicate n 0 := by
-    simp only [φ, _root_.Language.Hom.map_append, _root_.Language.Hom.lift_eq_flatMap,
-      List.flatMap_replicate, List.flatten_replicate_singleton, List.flatten_replicate_nil,
-      List.append_nil]
+    simp [φ, _root_.Language.Hom.lift_eq_flatMap, List.flatMap_replicate]
   have heq : (anbncndn.image φ) ⊓ (1 : _root_.Language (Fin 2))ᶜ = aba (0 : Fin 2) 1 := by
     ext w
     simp only [_root_.Language.mem_inf, anbncndn, aba]
     constructor
     · rintro ⟨⟨_, ⟨n, rfl⟩, rfl⟩, hne⟩
-      rw [hφ] at hne ⊢
-      rcases n with _ | k
-      · exact absurd rfl hne
-      · exact ⟨k + 1, Nat.succ_pos _, rfl⟩
+      exact ⟨n, by cases n with | zero => exact absurd rfl hne | succ k => exact Nat.succ_pos k,
+        hφ n⟩
     · rintro ⟨n, hn, rfl⟩
-      refine ⟨⟨_, ⟨n, rfl⟩, hφ n⟩, fun hnil => ?_⟩
-      have hlen := congrArg List.length hnil
-      simp only [List.length_append, List.length_replicate, List.length_nil] at hlen
-      omega
+      exact ⟨⟨_, ⟨n, rfl⟩, hφ n⟩, fun hnil => by
+        change _ = [] at hnil
+        simp [Nat.ne_of_gt hn] at hnil⟩
   exact not_isContextFree_aba (by decide : (0 : Fin 2) ≠ 1)
     (heq ▸ IsContextFree.inf_isRegular (IsContextFree.image hcf φ) IsRegular.one.compl)
 
@@ -216,29 +211,30 @@ private def anbncndnIterCtx
   | n + 1 => c.comp (anbncndnIterCtx c n)
 
 private theorem anbncndnIterCtx_subst
-    (c : Context anbncndnTAG.annotatedAlphabet) (n : ℕ)
-    (t : RTree anbncndnTAG.annotatedAlphabet) :
-    (anbncndnIterCtx c n).subst t = c.iter n t := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [anbncndnIterCtx, Context.comp_subst, ih, Context.iter_succ]
+    (c : Context anbncndnTAG.annotatedAlphabet) :
+    ∀ (n : ℕ) (t : RTree anbncndnTAG.annotatedAlphabet),
+      (anbncndnIterCtx c n).subst t = c.iter n t
+  | 0, _ => rfl
+  | n + 1, t => by rw [anbncndnIterCtx, Context.comp_subst, anbncndnIterCtx_subst c n t,
+      Context.iter_succ]
 
 private theorem anbncndnIterCtx_countSym
     (p : anbncndnTAG.annotatedAlphabet.Symbol → Bool)
-    (c : Context anbncndnTAG.annotatedAlphabet) (n : ℕ) :
-    (anbncndnIterCtx c n).countSym p = n * c.countSym p := by
-  induction n with
-  | zero => simp [anbncndnIterCtx]
-  | succ n ih =>
-    rw [anbncndnIterCtx, Context.countSym_comp, ih, Nat.succ_mul, Nat.add_comm]
+    (c : Context anbncndnTAG.annotatedAlphabet) :
+    ∀ n : ℕ, (anbncndnIterCtx c n).countSym p = n * c.countSym p
+  | 0 => by simp [anbncndnIterCtx]
+  | n + 1 => by
+    rw [anbncndnIterCtx, Context.countSym_comp, anbncndnIterCtx_countSym p c n]
+    lia
 
-private def anbncndnSpine : ℕ → RTree anbncndnTAG.annotatedAlphabet
+private def anbncndnCore : ℕ → RTree anbncndnTAG.annotatedAlphabet
   | 0 => anbncndnInit
-  | n + 1 =>
-    anbncndnCtxAD.iter (n + 1)
-      ((anbncndnCtxBC anbncndnAdjYes).subst
-        ((anbncndnCtxBC anbncndnAdjNo).iter n
-          (anbncndnInit.setRootConstraint anbncndnAdjNo)))
+  | k + 1 =>
+    (anbncndnCtxBC anbncndnAdjYes).subst
+      ((anbncndnCtxBC anbncndnAdjNo).iter k (anbncndnInit.setRootConstraint anbncndnAdjNo))
+
+private def anbncndnSpine (n : ℕ) : RTree anbncndnTAG.annotatedAlphabet :=
+  anbncndnCtxAD.iter n (anbncndnCore n)
 
 private theorem anbncndnTree_eq_forget (n : ℕ) :
     anbncndnTree n =
@@ -254,35 +250,27 @@ private theorem anbncndnTree_eq_forget (n : ℕ) :
     congr 1
     funext i _
     dsimp only
-    split_ifs
-    · exact congrArg (RTree.node (A := anbncndnTAG.alphabet) (.inr a)) (Subsingleton.elim _ _)
-    · exact congrArg (RTree.node (A := anbncndnTAG.alphabet) (.inr b)) (Subsingleton.elim _ _)
-  have hinit : (RTree.node (A := anbncndnTAG.alphabet) (.inl .sUnary) fun _ =>
-      .node (.inl .symEps) Fin.elim0) = anbncndnInit.forgetConstraint :=
-    congrArg (RTree.node _) (funext fun _ =>
-      congrArg (RTree.node (A := anbncndnTAG.alphabet) (.inl .symEps)) (Subsingleton.elim _ _))
+    split_ifs <;> exact congrArg (RTree.node (A := anbncndnTAG.alphabet) _) (Subsingleton.elim _ _)
   dsimp only [anbncndnTree, anbncndnCtxAD, anbncndnCtxBC]
-  rw [hctx 0 3, hctx 1 2, hinit]
+  rw [hctx 0 3, hctx 1 2]
+  congr 3
+  funext _
+  exact congrArg (RTree.node (A := anbncndnTAG.alphabet) (.inl .symEps)) (Subsingleton.elim _ _)
 
 private theorem forgetConstraint_anbncndnSpine (n : ℕ) :
     (anbncndnSpine n).forgetConstraint = anbncndnTree n := by
-  rw [anbncndnTree_eq_forget]
+  rw [anbncndnTree_eq_forget, anbncndnSpine, Context.forgetConstraint_iter]
   cases n with
   | zero => rfl
   | succ n =>
-    simp only [anbncndnSpine, Context.forgetConstraint_iter,
-      Context.forgetConstraint_subst, RTree.forgetConstraint_setRootConstraint]
-    have hbc : (anbncndnCtxBC anbncndnAdjYes).forgetConstraint =
-        (anbncndnCtxBC anbncndnAdjNo).forgetConstraint := rfl
-    rw [hbc, ← Context.iter_succ]
+    simp only [anbncndnCore, Context.forgetConstraint_subst, Context.forgetConstraint_iter,
+      RTree.forgetConstraint_setRootConstraint, Context.iter_succ]
+    rfl
 
 private theorem countSym_pos_of_root {A : RankedAlphabet.{u}} (p : A.Symbol → Bool)
     {t : RTree A} (hp : p t.rootSym = true) : 1 ≤ t.countSym p := by
-  cases t with
-  | node s ch =>
-    simp only [RTree.rootSym_node] at hp
-    simp only [RTree.countSym_node, hp, ↓reduceIte]
-    exact Nat.le_add_right _ _
+  cases t
+  simp_all
 
 private theorem eq_of_subst_eq_of_unique_marked {A : RankedAlphabet.{u}} (p : A.Symbol → Bool) :
     ∀ {c₁ c₂ : Context A} {t₁ t₂ : RTree A},
@@ -293,88 +281,62 @@ private theorem eq_of_subst_eq_of_unique_marked {A : RankedAlphabet.{u}} (p : A.
       p t₂.rootSym = true →
       c₁ = c₂ ∧ t₁ = t₂
   | .hole, .hole, _, _, heq, _, _, _, _ => ⟨rfl, heq⟩
-  | .hole, .node s idx hc₂ oc₂, t₁, t₂, heq, _, ht₁, hp₁, hp₂ => by
-    have hcnt : t₁.countSym p = (Context.node s idx hc₂ oc₂).countSym p + t₂.countSym p := by
-      rw [← Context.countSym_subst, ← heq]
-      rfl
-    have hs : p s = true := by
-      have hr := congrArg RTree.rootSym heq
-      simp only [Context.subst_hole, Context.subst_node, RTree.rootSym_node] at hr
-      exact hr ▸ hp₁
+  | .hole, .node s _ _ _, _, _, heq, _, ht₁, hp₁, hp₂ => by
+    have hcnt := congrArg (RTree.countSym p) heq
+    have hs : p s = true := (by simpa using congrArg RTree.rootSym heq) ▸ hp₁
     have := countSym_pos_of_root p hp₂
-    simp only [Context.countSym, hs, ↓reduceIte] at hcnt
+    simp only [Context.subst_hole, Context.countSym_subst, Context.countSym, hs, ↓reduceIte] at hcnt
     omega
-  | .node s₁ idx₁ hc₁ oc₁, .hole, t₁, t₂, heq, hc₁0, _, _, hp₂ => by
-    have hs : p s₁ = true := by
-      have hr := congrArg RTree.rootSym heq
-      simp only [Context.subst_hole, Context.subst_node, RTree.rootSym_node] at hr
-      exact hr.symm ▸ hp₂
-    simp only [Context.countSym, hs, ↓reduceIte] at hc₁0
-    omega
+  | .node s₁ _ _ _, .hole, _, _, heq, hc₁0, _, _, hp₂ => by
+    have hs : p s₁ = true :=
+      (show s₁ = _ by simpa using congrArg RTree.rootSym heq) ▸ hp₂
+    simp [Context.countSym, hs] at hc₁0
   | .node s₁ idx₁ hc₁ oc₁, .node s₂ idx₂ hc₂ oc₂, t₁, t₂, heq, hc₁0, ht₁, hp₁, hp₂ => by
-    simp only [Context.subst_node] at heq
-    obtain ⟨rfl, hch_heq⟩ := RTree.node.inj heq
-    have hch := eq_of_heq hch_heq
-    simp only [Context.countSym] at hc₁0
+    obtain ⟨rfl, hch⟩ := RTree.node.inj heq
+    have hch := eq_of_heq hch
+    simp only [Context.countSym, Nat.add_eq_zero_iff, Finset.sum_eq_zero_iff, Finset.mem_univ,
+      true_implies] at hc₁0
     have hidx : idx₁ = idx₂ := by
       by_contra hne
       have h1 := congrFun hch idx₂
-      simp only [↓reduceDIte, Ne.symm hne] at h1
-      have hsum0 : ∑ i, (if h : i = idx₁ then 0 else (oc₁ i h).countSym p) = 0 := by omega
-      have hoc0 : (oc₁ idx₂ (Ne.symm hne)).countSym p = 0 := by
-        simpa [Ne.symm hne] using Finset.sum_eq_zero_iff.mp hsum0 idx₂ (Finset.mem_univ _)
+      have hoc0 := hc₁0.2 idx₂
       have := countSym_pos_of_root p hp₂
+      simp only [↓reduceDIte, Ne.symm hne] at h1 hoc0
       rw [h1, Context.countSym_subst] at hoc0
       omega
     subst hidx
     obtain ⟨rfl, rfl⟩ := eq_of_subst_eq_of_unique_marked p (by simpa using congrFun hch idx₁)
-      (by omega) ht₁ hp₁ hp₂
-    exact ⟨congrArg (Context.node s₁ idx₁ hc₁) (funext fun i => funext fun hi => by
-      simpa [hi] using congrFun hch i), rfl⟩
+      hc₁0.1.2 ht₁ hp₁ hp₂
+    exact ⟨congrArg _ (funext fun i => funext fun hi => by simpa [hi] using congrFun hch i), rfl⟩
 
 private theorem step_anbncndnSpine_iff (n : ℕ)
     (t' : RTree anbncndnTAG.annotatedAlphabet) :
     anbncndnTAG.Step (anbncndnSpine n) t' ↔ t' = anbncndnSpine (n + 1) := by
   let p : anbncndnTAG.annotatedAlphabet.Symbol → Bool := fun s => decide (() ∈ s.constraint.allowed)
   let c₀ : Context anbncndnTAG.annotatedAlphabet := anbncndnIterCtx anbncndnCtxAD n
-  let t₀ : RTree anbncndnTAG.annotatedAlphabet :=
-    match n with
-    | 0 => anbncndnInit
-    | k + 1 =>
-      (anbncndnCtxBC anbncndnAdjYes).subst
-        ((anbncndnCtxBC anbncndnAdjNo).iter k (anbncndnInit.setRootConstraint anbncndnAdjNo))
-  have hdecomp : anbncndnSpine n = c₀.subst t₀ := by
-    cases n with
-    | zero => rfl
-    | succ k => exact (anbncndnIterCtx_subst anbncndnCtxAD (k + 1) _).symm
+  have hdecomp : anbncndnSpine n = c₀.subst (anbncndnCore n) :=
+    (anbncndnIterCtx_subst anbncndnCtxAD n _).symm
   have hc₀0 : c₀.countSym p = 0 := by
     simp [c₀, anbncndnIterCtx_countSym, show anbncndnCtxAD.countSym p = 0 by decide]
-  have ht₀1 : t₀.countSym p = 1 := by
-    cases n with
-    | zero => decide
-    | succ k =>
-      simp only [t₀, Context.countSym_subst, Context.countSym_iter,
-        show (anbncndnCtxBC anbncndnAdjYes).countSym p = 1 by decide,
-        show (anbncndnCtxBC anbncndnAdjNo).countSym p = 0 by decide,
-        show (anbncndnInit.setRootConstraint anbncndnAdjNo).countSym p = 0 by decide]
-      omega
-  have hp₀ : p t₀.rootSym = true := by
-    cases n <;> simp [t₀, anbncndnInit, anbncndnCtxBC, p, AdjoinConstraint.sa]
+  have ht₀1 : (anbncndnCore n).countSym p = 1 := by
+    cases n <;> simp [anbncndnCore, Context.countSym_subst, Context.countSym_iter,
+      show anbncndnInit.countSym p = 1 by decide,
+      show (anbncndnCtxBC anbncndnAdjYes).countSym p = 1 by decide,
+      show (anbncndnCtxBC anbncndnAdjNo).countSym p = 0 by decide,
+      show (anbncndnInit.setRootConstraint anbncndnAdjNo).countSym p = 0 by decide]
+  have hp₀ : p (anbncndnCore n).rootSym = true := by
+    cases n <;> simp [anbncndnCore, anbncndnInit, anbncndnCtxBC, p, AdjoinConstraint.sa]
   have hnext :
       c₀.subst ((anbncndnTAG.auxTree ()).ctx.subst
-        (t₀.setRootConstraint (anbncndnTAG.auxTree ()).footConstraint)) =
+        ((anbncndnCore n).setRootConstraint (anbncndnTAG.auxTree ()).footConstraint)) =
       anbncndnSpine (n + 1) := by
+    have hcore : (anbncndnCtxBC anbncndnAdjYes).subst
+        ((anbncndnCore n).setRootConstraint anbncndnAdjNo) = anbncndnCore (n + 1) := by
+      cases n <;> rfl
     change c₀.subst ((anbncndnCtxAD.comp (anbncndnCtxBC anbncndnAdjYes)).subst
-      (t₀.setRootConstraint anbncndnAdjNo)) = anbncndnSpine (n + 1)
-    cases n with
-    | zero => simp [c₀, t₀, anbncndnIterCtx, anbncndnSpine, Context.comp_subst]
-    | succ k =>
-      have hsetBC (u : RTree anbncndnTAG.annotatedAlphabet) :
-          ((anbncndnCtxBC anbncndnAdjYes).subst u).setRootConstraint anbncndnAdjNo =
-            (anbncndnCtxBC anbncndnAdjNo).subst u := rfl
-      simp only [c₀, t₀, anbncndnSpine, hsetBC, Context.comp_subst,
-        anbncndnIterCtx_subst, ← Context.iter_succ]
-      exact (Context.iter_add anbncndnCtxAD (k + 1) 1 _).symm
+      ((anbncndnCore n).setRootConstraint anbncndnAdjNo)) = anbncndnSpine (n + 1)
+    rw [anbncndnIterCtx_subst, Context.comp_subst, hcore]
+    exact (Context.iter_add anbncndnCtxAD n 1 _).symm
   constructor
   · intro hstep
     generalize hsrc : anbncndnSpine n = s at hstep
@@ -383,14 +345,14 @@ private theorem step_anbncndnSpine_iff (n : ℕ)
       rcases sym with (_ | _ | _) | _ <;> simp [substNT?, anbncndnTAG] at hleaf
     | adjoin c t _ b _ hallow _ =>
       cases b
-      obtain ⟨hc_eq, ht_eq⟩ := eq_of_subst_eq_of_unique_marked p (hdecomp.symm.trans hsrc)
+      obtain ⟨rfl, rfl⟩ := eq_of_subst_eq_of_unique_marked p (hdecomp.symm.trans hsrc)
         hc₀0 ht₀1 hp₀ (by simpa [p] using hallow)
-      rw [← hc_eq, ← ht_eq, hnext]
+      exact hnext
   · rintro rfl
     rw [hdecomp, ← hnext]
-    refine TreeAdjoiningGrammar.Step.adjoin (G := anbncndnTAG) c₀ t₀ () () (by cases n <;> rfl)
-      (by cases n <;> simp [t₀, anbncndnInit, anbncndnCtxBC, anbncndnAdjYes, AdjoinConstraint.sa])
-      rfl
+    exact .adjoin (G := anbncndnTAG) c₀ (anbncndnCore n) () () (by cases n <;> rfl)
+      (by cases n <;> simp [anbncndnCore, anbncndnInit, anbncndnCtxBC, anbncndnAdjYes,
+        AdjoinConstraint.sa]) rfl
 
 private theorem derives_anbncndnInit_iff (t' : RTree anbncndnTAG.annotatedAlphabet) :
     anbncndnTAG.Derives anbncndnInit t' ↔ ∃ n : ℕ, t' = anbncndnSpine n := by
@@ -413,31 +375,22 @@ private theorem isComplete_of_countSym_obligatory_zero
     anbncndnTAG.IsComplete t := by
   induction t with
   | node s ch ih =>
-    refine ⟨?_, ?_, fun i => ih i ?_⟩
-    · rcases hs : s.sym with (_ | _ | _) | _ <;> rfl
-    · by_contra htrue
-      have h1 : s.constraint.obligatory = true := Bool.eq_true_of_not_eq_false htrue
-      simp only [RTree.countSym_node, h1, ↓reduceIte] at hob
-      omega
-    · simp only [RTree.countSym_node] at hob
-      exact Finset.sum_eq_zero_iff.mp (Nat.add_eq_zero_iff.mp hob).2 i (Finset.mem_univ i)
+    simp only [RTree.countSym_node, Nat.add_eq_zero_iff, Finset.sum_eq_zero_iff,
+      Finset.mem_univ, true_implies] at hob
+    exact ⟨by rcases s.sym with (_ | _ | _) | _ <;> rfl,
+      by cases h : s.constraint.obligatory <;> simp_all, fun i => ih i (hob.2 i)⟩
 
 private theorem isComplete_anbncndnSpine (n : ℕ) :
     anbncndnTAG.IsComplete (anbncndnSpine n) := by
-  apply isComplete_of_countSym_obligatory_zero
+  refine isComplete_of_countSym_obligatory_zero _ ?_
   let q : anbncndnTAG.annotatedAlphabet.Symbol → Bool := fun s => s.constraint.obligatory
   change (anbncndnSpine n).countSym q = 0
-  have hAD : anbncndnCtxAD.countSym q = 0 := by decide
-  have hBC1 : (anbncndnCtxBC anbncndnAdjYes).countSym q = 0 := by decide
-  have hBC0 : (anbncndnCtxBC anbncndnAdjNo).countSym q = 0 := by decide
-  have hInit : anbncndnInit.countSym q = 0 := by decide
-  have hInit0 : (anbncndnInit.setRootConstraint anbncndnAdjNo).countSym q = 0 := by decide
-  cases n with
-  | zero => exact hInit
-  | succ k =>
-    simp only [anbncndnSpine, Context.countSym_iter, Context.countSym_subst, hAD, hBC1, hBC0,
-      hInit0]
-    omega
+  cases n <;> simp [anbncndnSpine, anbncndnCore, Context.countSym_iter, Context.countSym_subst,
+    show anbncndnCtxAD.countSym q = 0 by decide,
+    show (anbncndnCtxBC anbncndnAdjYes).countSym q = 0 by decide,
+    show (anbncndnCtxBC anbncndnAdjNo).countSym q = 0 by decide,
+    show anbncndnInit.countSym q = 0 by decide,
+    show (anbncndnInit.setRootConstraint anbncndnAdjNo).countSym q = 0 by decide]
 
 /-- Exact tree language of `anbncndnTAG`: the infinite family `{anbncndnTree n | n : ℕ}` of
 balanced `(a, _, d)^n[(b, _, c)^n[S(ε)]]` spine trees [JoshiSchabes1997]. -/
@@ -445,28 +398,23 @@ theorem treeLanguage_anbncndnTAG :
     anbncndnTAG.treeLanguage = {t | ∃ n : ℕ, t = anbncndnTree n} := by
   ext t
   simp only [treeLanguage, Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨_, t', -, hder, -, rfl⟩
-    obtain ⟨n, rfl⟩ := (derives_anbncndnInit_iff t').mp hder
-    exact ⟨n, forgetConstraint_anbncndnSpine n⟩
-  · rintro ⟨n, rfl⟩
-    exact ⟨(), anbncndnSpine n, rfl, (derives_anbncndnInit_iff _).mpr ⟨n, rfl⟩,
-      isComplete_anbncndnSpine n, forgetConstraint_anbncndnSpine n⟩
+  exact ⟨fun ⟨_, t', _, hder, _, hEq⟩ =>
+      let ⟨n, hn⟩ := (derives_anbncndnInit_iff t').mp hder
+      ⟨n, hEq ▸ hn ▸ forgetConstraint_anbncndnSpine n⟩,
+    fun ⟨n, hEq⟩ => ⟨(), anbncndnSpine n, rfl, (derives_anbncndnInit_iff _).mpr ⟨n, rfl⟩,
+      isComplete_anbncndnSpine n, hEq ▸ forgetConstraint_anbncndnSpine n⟩⟩
 
 /-- The frontier yield of `anbncndnTree n` is `a^n b^n c^n d^n`. -/
 theorem yield_anbncndnTree (n : ℕ) :
     (anbncndnTree n).yield =
       List.replicate n (0 : Fin 4) ++ List.replicate n 1 ++
         List.replicate n 2 ++ List.replicate n 3 := by
-  have hAD_L : anbncndnCtxAD.forgetConstraint.leftYield = [0] := rfl
-  have hAD_R : anbncndnCtxAD.forgetConstraint.rightYield = [3] := rfl
-  have hBC_L : (anbncndnCtxBC anbncndnAdjNo).forgetConstraint.leftYield = [1] := rfl
-  have hBC_R : (anbncndnCtxBC anbncndnAdjNo).forgetConstraint.rightYield = [2] := rfl
-  have hInit_Y : anbncndnInit.forgetConstraint.yield = [] := rfl
-  rw [anbncndnTree_eq_forget, Context.yield_iter, Context.yield_iter, hAD_L, hAD_R, hBC_L, hBC_R,
-    hInit_Y, List.flatten_replicate_singleton, List.flatten_replicate_singleton,
-    List.flatten_replicate_singleton, List.flatten_replicate_singleton]
-  simp [List.append_assoc]
+  rw [anbncndnTree_eq_forget, Context.yield_iter, Context.yield_iter]
+  simp [show anbncndnCtxAD.forgetConstraint.leftYield = [0] from rfl,
+    show anbncndnCtxAD.forgetConstraint.rightYield = [3] from rfl,
+    show (anbncndnCtxBC anbncndnAdjNo).forgetConstraint.leftYield = [1] from rfl,
+    show (anbncndnCtxBC anbncndnAdjNo).forgetConstraint.rightYield = [2] from rfl,
+    show anbncndnInit.forgetConstraint.yield = [] from rfl]
 
 /-- The string language of `anbncndnTAG` is `{a^n b^n c^n d^n | n : ℕ}`
 [JoshiSchabes1997]. -/
@@ -475,8 +423,8 @@ theorem stringLanguage_anbncndnTAG :
   ext w
   simp only [mem_stringLanguage_iff, treeLanguage_anbncndnTAG, Cslib.Language.anbncndn,
     anbncndnTAG, List.map_id, Set.mem_ofPred_eq]
-  exact ⟨fun ⟨_, ⟨n, rfl⟩, hw⟩ => ⟨n, hw.symm.trans (yield_anbncndnTree n)⟩,
-    fun ⟨n, hw⟩ => ⟨anbncndnTree n, ⟨n, rfl⟩, (yield_anbncndnTree n).trans hw.symm⟩⟩
+  exact ⟨fun ⟨_, ⟨n, rfl⟩, h⟩ => ⟨n, h.symm.trans (yield_anbncndnTree n)⟩,
+    fun ⟨n, h⟩ => ⟨_, ⟨n, rfl⟩, (yield_anbncndnTree n).trans h.symm⟩⟩
 
 /-- The tree language `anbncndnTAG.treeLanguage` is not a regular tree language in the sense of
 `Cslib.Automata.Tree.IsRegular`: adjoining strictly exceeds regular tree automata as well as
@@ -541,35 +489,25 @@ theorem exists_same_stringLanguage_ne_treeLanguage :
       (hcomp : (weakStrongTAG init hroot).IsComplete init) :
       (weakStrongTAG init hroot).treeLanguage = {init.forgetConstraint} := by
     ext t
-    simp only [treeLanguage, Set.mem_ofPred_eq, Set.mem_singleton_iff]
-    constructor
-    · rintro ⟨_, t', -, hder, -, rfl⟩
-      cases hder with
-      | refl => rfl
-      | tail _ hstep =>
-        cases hstep with
-        | subst _ sym _ _ _ _ hleaf =>
-          rcases sym with u | a <;> simp [substNT?, weakStrongTAG] at hleaf
-        | adjoin _ _ _ b => exact Empty.elim b
-    · rintro rfl
-      exact ⟨(), init, by simp [internalNT?, weakStrongTAG, hroot], .refl, hcomp, rfl⟩
+    refine ⟨fun ⟨_, _, _, hder, _, h⟩ => h ▸ ?_,
+      fun h => ⟨(), init, by simp [internalNT?, hroot], .refl, hcomp, h.symm⟩⟩
+    cases hder with
+    | refl => rfl
+    | tail _ hs =>
+      cases hs with
+      | subst _ sym _ _ _ _ hl => rcases sym with _ | _ <;> simp [substNT?] at hl
+      | adjoin _ _ _ b => exact b.elim
   have hT₁ : (weakStrongTAG t₁ rfl).treeLanguage = {t₁.forgetConstraint} :=
     htree t₁ rfl ⟨rfl, rfl, fun _ => ⟨rfl, rfl, fun i => i.elim0⟩⟩
   have hT₂ : (weakStrongTAG t₂ rfl).treeLanguage = {t₂.forgetConstraint} :=
     htree t₂ rfl ⟨rfl, rfl, fun _ => ⟨rfl, rfl, fun _ => ⟨rfl, rfl, fun i => i.elim0⟩⟩⟩
   refine ⟨weakStrongTAG t₁ rfl, weakStrongTAG t₂ rfl, rfl, ?_, ?_⟩
   · ext w
-    simp only [mem_stringLanguage_iff, hT₁, hT₂, Set.mem_singleton_iff, exists_eq_left,
-      weakStrongTAG, List.map_id]
-    have hy₁ : t₁.forgetConstraint.yield = [0] := rfl
-    have hy₂ : t₂.forgetConstraint.yield = [0] := rfl
-    rw [hy₁, hy₂]
+    simp [hT₁, hT₂, show t₁.forgetConstraint.yield = [0] from rfl,
+      show t₂.forgetConstraint.yield = [0] from rfl]
   · intro heq
-    have hmem : t₁.forgetConstraint ∈ (weakStrongTAG t₂ rfl).treeLanguage := by
-      rw [← heq, hT₁]
-      rfl
-    rw [hT₂, Set.mem_singleton_iff] at hmem
-    have hsz := congrArg RTree.size hmem
+    have hsz := congrArg RTree.size
+      (Set.singleton_eq_singleton_iff.mp (hT₁.symm.trans (heq.trans hT₂)))
     simp [t₁, t₂, RTree.size] at hsz
 
 /-! ### Checked Boundary Witnesses (Substitution + Adjoining, NA, OA, Incomplete Trees) -/
@@ -607,26 +545,6 @@ private abbrev boundaryTAG : TreeAdjoiningGrammar (Fin 2) where
       footConstraint := .na }
   auxRoot _ := ⟨1, (), rfl, rfl⟩
 
-private theorem not_step_of_countSym_zero {T : Type u} {G : TreeAdjoiningGrammar T}
-    {s t' : RTree G.annotatedAlphabet}
-    (hsub : s.countSym (fun x : G.annotatedAlphabet.Symbol => (G.substNT? x.sym).isSome) = 0)
-    (hadj : s.countSym (fun x : G.annotatedAlphabet.Symbol =>
-      decide (x.constraint.allowed.Nonempty)) = 0) :
-    ¬ G.Step s t' := by
-  intro h
-  cases h with
-  | subst c sym κ ch X i hleaf _ =>
-    rw [Context.countSym_subst] at hsub
-    have := countSym_pos_of_root (fun x : G.annotatedAlphabet.Symbol => (G.substNT? x.sym).isSome)
-      (t := .node ⟨sym, κ⟩ ch) (by simp [hleaf])
-    omega
-  | adjoin c t X b _ hallow _ =>
-    rw [Context.countSym_subst] at hadj
-    have := countSym_pos_of_root (fun x : G.annotatedAlphabet.Symbol =>
-      decide (x.constraint.allowed.Nonempty)) (t := t)
-      (by simp only [decide_eq_true_eq]; exact ⟨b, hallow⟩)
-    omega
-
 /-- Inline boundary witness exercising combined substitution and obligatory adjoining (`OA`):
 (1) an initial tree with an unresolved substitution leaf and `OA` fails `IsComplete`, and still
 fails `IsComplete` after substitution until `OA` is discharged; (2) an `NA`-only tree admits no
@@ -652,8 +570,26 @@ private example :
   have hstep2 : boundaryTAG.Step tMid tDone :=
     TreeAdjoiningGrammar.Step.adjoin (G := boundaryTAG) .hole tMid () () rfl
       (by simp [tMid, ctxSub, AdjoinConstraint.oa]) rfl
-  have hnoStepNA : ∀ t', ¬ boundaryTAG.Step (boundaryTAG.initTree true) t' :=
-    fun _ => not_step_of_countSym_zero (by decide) (by decide)
+  have hnoStepNA : ∀ t', ¬ boundaryTAG.Step (boundaryTAG.initTree true) t' := by
+    intro t' h
+    have hsub : (boundaryTAG.initTree true).countSym
+        (fun x : boundaryTAG.annotatedAlphabet.Symbol =>
+          (boundaryTAG.substNT? x.sym).isSome) = 0 := by decide
+    have hadj : (boundaryTAG.initTree true).countSym
+        (fun x : boundaryTAG.annotatedAlphabet.Symbol =>
+          decide x.constraint.allowed.Nonempty) = 0 := by decide
+    generalize boundaryTAG.initTree true = s at h hsub hadj
+    cases h with
+    | subst _ sym κ ch _ _ hleaf _ =>
+      have := countSym_pos_of_root (fun x : boundaryTAG.annotatedAlphabet.Symbol =>
+        (boundaryTAG.substNT? x.sym).isSome) (t := .node ⟨sym, κ⟩ ch) (by simp [hleaf])
+      rw [Context.countSym_subst] at hsub
+      omega
+    | adjoin _ t _ b _ hallow _ =>
+      have := countSym_pos_of_root (fun x : boundaryTAG.annotatedAlphabet.Symbol =>
+        decide x.constraint.allowed.Nonempty) (t := t) (by simpa using ⟨b, hallow⟩)
+      rw [Context.countSym_subst] at hadj
+      omega
   have hcompDone : boundaryTAG.IsComplete tDone :=
     ⟨rfl, rfl, fun i => by
       fin_cases i
