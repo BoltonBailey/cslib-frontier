@@ -1,0 +1,126 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
+
+/-!
+# Total weights of native job paths
+
+Each occurrence of an oracle answer contributes a separate path. A deterministic
+prefix that emits no commands preserves the path sum, while a binary request adds
+the two continuation sums. A path weight can depend on the final register result
+and all emitted commands, and can assign a weight to failure.
+
+## Main results
+
+* `jobMass.of_emission` skips an output-free deterministic segment of any length.
+* `jobMass.coin` splits the sum at a binary request.
+* `jobMass.coin_branch` follows the two continuations through a register test.
+* `jobMass.halt` evaluates the path sum at a halt with any remaining clock.
+-/
+
+public section
+
+namespace Cslib.WordRAM.RegisterTrace.BinaryChoice
+
+open Jobs Cslib.Probability
+
+private theorem getElem?_erase_native {B : Basis} {r : ℕ}
+    {p : List (Instruction B r)} {pc : ℕ} {i : Instr B r}
+    (h : p[pc]? = some (.native i)) : (erase p)[pc]? = some i := by
+  simp only [getElem?_erase, h, Option.map_some, Instruction.erase_native]
+
+private theorem nativeJobs_native_bind {B : Basis} {r w pc length : ℕ}
+    {p : List (Jobs.Instruction B r)}
+    {x : Data r} {i : Instr B r} (hi : p[pc]? = some (.native i)) :
+    nativeJobs w p (length + 1) (.running ⟨pc, x⟩) =
+      (stepRand w (Jobs.erase p) (.running ⟨pc, x⟩) >>= nativeJobs w p length) := by
+  simp only [nativeJobs, view, emitAt, Jobs.emit, hi, bind_pure_comp]
+  have he : Option.map (@prepend r []) = id := by
+    funext z
+    cases z with
+    | none => rfl
+    | some x => cases x; rfl
+  rw [he]
+  simp only [id_map]
+
+private theorem nativeJobs_halted_empty {B : Basis} {r : ℕ} (w : ℕ)
+    (p : List (Jobs.Instruction B r)) (length result : ℕ) (data : Data r) :
+    nativeJobs w p length (.halted result data) = pure (some ⟨.halt result, []⟩) := by
+  induction length with
+  | zero => rfl
+  | succ length ih =>
+    simp only [nativeJobs, view, emitAt, stepRand_halted, pure_bind, ih, Option.map_some,
+      prepend, List.nil_append]
+
+variable {B : Basis} {r w pc entry : ℕ} {program : List (Instruction B r)}
+  {draw one zero : Fin r} {M : Type*} [AddMonoid M]
+
+/-- The total weight of all paths from a running native job program. -/
+@[expose] noncomputable def jobMass (w : ℕ) (p : List (Instruction B r))
+    (f : Option (JobPath r) → M) (t pc : ℕ) (x : Data r) : M :=
+  ((OracleComp.interpret (spec := unifSpec) answers
+    (nativeJobs w p t (.running ⟨pc, x⟩))).map f).sum
+
+namespace jobMass
+
+/-- Skipping a deterministic prefix with no output preserves all continuation weights. -/
+theorem of_emission (f : Option (JobPath r) → M) (t : ℕ) {s v : State r} {n : ℕ}
+    (h : Emission w program s v n []) :
+    jobMass w program f (t + n) s.pc s.data = jobMass w program f t v.pc v.data := by
+  unfold jobMass
+  rw [Nat.add_comm t n, h.nativeJobs_eq_of_nil]
+
+/-- Each answer of the binary request contributes one continuation sum. -/
+theorem coin (f : Option (JobPath r) → M) (x : Data r) (t : ℕ)
+    (h : program[pc]? = some (.native (.rand draw one)))
+    (hu : x.regs one = 1) (hw : Fits w 1) :
+    jobMass w program f (t + 1) pc x =
+      jobMass w program f t (pc + 1) (x.set draw 0) +
+      jobMass w program f t (pc + 1) (x.set draw 1) := by
+  have hc : stepRand w (erase program) (.running ⟨pc, x⟩) = (do
+      let b ← ProbComp.unifFin 1
+      pure (.running ⟨pc + 1, x.set draw b.val⟩)) := by
+    rw [stepRand_rand_of_fits (s := ⟨pc, x⟩) (getElem?_erase_native h) (hu.symm ▸ hw)]
+    generalize he : x.regs one = upper
+    rw [he.symm.trans hu]
+  unfold jobMass
+  rw [nativeJobs_native_bind h, hc]
+  simp only [bind_assoc, pure_bind, OracleComp.interpret_bind, ProbComp.unifFin,
+    OracleComp.interpret_query, answers_one, List.bind_eq_flatMap, List.flatMap_cons,
+    List.flatMap_nil, List.append_nil, List.map_append, List.sum_append]
+  rfl
+
+/-- Draw a bit and branch on it. The zero path falls through and the one path jumps. -/
+theorem coin_branch (f : Option (JobPath r) → M) (x : Data r) (t : ℕ)
+    (h : program[pc]? = some (.native (.rand draw one)))
+    (hb : program[pc + 1]? = some (.native (.branch (.lt zero draw) entry)))
+    (hu : x.regs one = 1) (hz : x.regs zero = 0) (hzd : zero ≠ draw) (hw : Fits w 1) :
+    jobMass w program f (t + 2) pc x =
+      jobMass w program f t (pc + 2) (x.set draw 0) +
+      jobMass w program f t entry (x.set draw 1) := by
+  rw [coin _ _ _ h hu hw, of_emission _ _ (Emission.branch _ _ hb),
+    of_emission _ _ (Emission.branch _ _ hb)]
+  simp only [Cond.holds_lt, Data.set_regs, Function.update_self, Function.update_of_ne hzd, hz,
+    lt_self_iff_false, ↓reduceIte, Nat.zero_lt_one]
+
+/-- Halting produces one path carrying the returned register and no commands. -/
+theorem halt (f : Option (JobPath r) → M) (x : Data r) (t : ℕ) {i : Fin r}
+    (h : program[pc]? = some (.native (.halt i))) :
+    jobMass w program f (t + 1) pc x = f (some ⟨.halt (x.regs i), []⟩) := by
+  unfold jobMass
+  rw [nativeJobs_native_bind h, stepRand_halt (s := ⟨pc, x⟩) (getElem?_erase_native h),
+    pure_bind, nativeJobs_halted_empty]
+  simp [OracleComp.interpret_pure]
+
+end jobMass
+
+end Cslib.WordRAM.RegisterTrace.BinaryChoice
+
+end
