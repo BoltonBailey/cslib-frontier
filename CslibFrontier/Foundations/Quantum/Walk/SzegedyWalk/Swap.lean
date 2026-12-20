@@ -36,19 +36,17 @@ variable {V : Type*}
   Matrix.of fun p q => if p.1 = q.2 ∧ p.2 = q.1 then 1 else 0
 
 /-- Entrywise evaluation of `szegedySwap V`. -/
-@[simp]
-theorem szegedySwap_apply [DecidableEq V] (p q : V × V) :
+@[simp, scoped grind =] theorem szegedySwap_apply [DecidableEq V] (p q : V × V) :
     szegedySwap V p q = if p.1 = q.2 ∧ p.2 = q.1 then 1 else 0 := rfl
 
 /-- `szegedySwap V` is Hermitian. -/
 theorem szegedySwap_isHermitian [DecidableEq V] : (szegedySwap V).IsHermitian := by
   ext p q
-  simp only [Matrix.conjTranspose_apply, szegedySwap_apply]
-  split_ifs <;> grind
+  rw [Matrix.conjTranspose_apply]
+  grind
 
 /-- Explicit conjugate transpose identity `(szegedySwap V)ᴴ = szegedySwap V`. -/
-@[simp]
-theorem szegedySwap_conjTranspose [DecidableEq V] : (szegedySwap V)ᴴ = szegedySwap V :=
+@[simp] theorem szegedySwap_conjTranspose [DecidableEq V] : (szegedySwap V)ᴴ = szegedySwap V :=
   szegedySwap_isHermitian
 
 section FiniteSwap
@@ -56,39 +54,33 @@ variable [Fintype V] [DecidableEq V]
 
 private theorem sum_szegedySwap_mul (p : V × V) (f : V × V → ℂ) :
     ∑ q : V × V, szegedySwap V p q * f q = f (p.2, p.1) := by
-  rw [Finset.sum_eq_single (p.2, p.1)]
+  rw [Finset.sum_eq_single_of_mem (p.2, p.1) (Finset.mem_univ _)]
   · simp only [szegedySwap_apply, and_self, ↓reduceIte, one_mul]
   · intro q _ hq
     have hne : ¬ (p.1 = q.2 ∧ p.2 = q.1) := fun ⟨h1, h2⟩ => hq (Prod.ext h2.symm h1.symm)
     simp only [szegedySwap_apply, hne, ↓reduceIte, zero_mul]
-  · exact fun h => absurd (Finset.mem_univ _) h
 
 /-- `szegedySwap V` is an involution: `S * S = 1`. -/
-@[simp, szegedy_simps]
-theorem szegedySwap_mul_self : szegedySwap V * szegedySwap V = 1 := by
+@[simp, szegedy_simps] theorem szegedySwap_mul_self : szegedySwap V * szegedySwap V = 1 := by
   ext p r
-  rw [Matrix.mul_apply, sum_szegedySwap_mul, szegedySwap_apply, Matrix.one_apply]
-  split_ifs <;> grind
+  rw [Matrix.mul_apply, sum_szegedySwap_mul, Matrix.one_apply]
+  grind
 
 /-- `szegedySwap V` belongs to the unitary group. -/
 theorem szegedySwap_mem_unitaryGroup : szegedySwap V ∈ Matrix.unitaryGroup (V × V) ℂ :=
   szegedySwap_isHermitian.mem_unitaryGroup_of_mul_self szegedySwap_mul_self
 
 /-- Action of `szegedySwap V` on a vector swaps its coordinates. -/
-@[simp]
-theorem szegedySwap_mulVec (ψ : V × V → ℂ) (p : V × V) :
-    (szegedySwap V).mulVec ψ p = ψ (p.2, p.1) :=
-  sum_szegedySwap_mul p ψ
+@[simp] theorem szegedySwap_mulVec (ψ : V × V → ℂ) (p : V × V) :
+    (szegedySwap V).mulVec ψ p = ψ (p.2, p.1) := sum_szegedySwap_mul p ψ
 
 /-- `(+1)`-eigencomponent `(ψ - S ψ) / 2` of an inert vector under `szegedyStep P`. -/
 @[expose] noncomputable def szegedyInertPos (V : Type*) [Fintype V] [DecidableEq V]
-    (ψ : V × V → ℂ) : V × V → ℂ :=
-  (2⁻¹ : ℂ) • (ψ - (szegedySwap V).mulVec ψ)
+    (ψ : V × V → ℂ) : V × V → ℂ := (2⁻¹ : ℂ) • (ψ - (szegedySwap V).mulVec ψ)
 
 /-- `(-1)`-eigencomponent `(ψ + S ψ) / 2` of an inert vector under `szegedyStep P`. -/
 @[expose] noncomputable def szegedyInertNeg (V : Type*) [Fintype V] [DecidableEq V]
-    (ψ : V × V → ℂ) : V × V → ℂ :=
-  (2⁻¹ : ℂ) • (ψ + (szegedySwap V).mulVec ψ)
+    (ψ : V × V → ℂ) : V × V → ℂ := (2⁻¹ : ℂ) • (ψ + (szegedySwap V).mulVec ψ)
 
 /-- The `±1` swap splitting satisfies `szegedyInertPos V ψ + szegedyInertNeg V ψ = ψ`. -/
 theorem szegedyInertPos_add_neg (ψ : V × V → ℂ) :
