@@ -9,29 +9,22 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
-public import CslibFrontier.Computability.Interactive.GKR.ConfigEncoding
 public import CslibFrontier.Computability.Interactive.GKR.ConfigMachine
 public import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
 import CslibFrontier.Computability.Interactive.GKR.ConfigEval
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Doubly-efficient interactive proof step for `DSPACE(s)` (`poly(n, s)` verifier time)
@@ -117,7 +110,9 @@ private theorem add_add_one_pow_le_two_pow_mul (a b d : ℕ) :
     (a + b + 1) ^ d ≤ 2 ^ (d * b) * (a + 1) ^ d := by
   have h1 : a + b + 1 ≤ 2 ^ b * (a + 1) := by
     have hb : b + 1 ≤ 2 ^ b := Nat.lt_two_pow_self
-    nlinarith
+    have ha : a * 1 ≤ a * 2 ^ b := Nat.mul_le_mul_left a Nat.one_le_two_pow
+    rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm (2 ^ b) a]
+    omega
   calc (a + b + 1) ^ d
       ≤ (2 ^ b * (a + 1)) ^ d := Nat.pow_le_pow_left h1 d
     _ = 2 ^ (d * b) * (a + 1) ^ d := by
@@ -171,22 +166,24 @@ private theorem isOraclePPTOn_withHistory {β : Type} {encB : β ↪ List Bool}
     {V : β → FunctionOracleComp Unit Bool} {cap : β → ℕ}
     (hV : IsOraclePPTOn encB encBool V) (hcap : ComputableInPolyTime cap encB encUnary) :
     IsOraclePPTOn encB encBool (fun b => withHistory (V b) (cap b)) := by
+  open ComputableInPolyTime in
+  let encH := encList (encProd encBits encBits)
+  let encC := encHandlerCall encB (encFinEnum Unit) encH
+  have hbC : ComputableInPolyTime (fun p : β × (Unit × List Bool) × History => p.1) encC encB :=
+    fst' id'
+  have hmsgC : ComputableInPolyTime (fun p : β × (Unit × List Bool) × History => p.2.1.2)
+      encC encBits := snd' (fst' (snd' id'))
+  have hhistC : ComputableInPolyTime (fun p : β × (Unit × List Bool) × History => p.2.2)
+      encC encH := snd' (snd' id')
   have hq : ComputableInPolyTime
-      (fun p : β × (Unit × List Bool) × History => encHistQuery (p.2.2, p.2.1.2))
-      (encHandlerCall encB (encFinEnum Unit) (encList (encProd encBits encBits))) encBits := by
-    have hpair : ComputableInPolyTime
-        (fun p : β × (Unit × List Bool) × History => (p.2.2, p.2.1.2))
-        (encHandlerCall encB (encFinEnum Unit) (encList (encProd encBits encBits)))
-        encHistQuery := by
-      dsimp only [encHandlerCall, encHistQuery]
-      polytime
-    exact hpair.of_enc_eq fun _ => rfl
-  have hstep : IsOraclePPTOn
-      (encHandlerCall encB (encFinEnum Unit) (encList (encProd encBits encBits)))
-      (encProd encBits (encList (encProd encBits encBits)))
-      (fun ⟨b, req, revHist⟩ => historyStep (cap b) req revHist) := by
-    dsimp only [encHandlerCall]
-    realize_ppt [historyStep]
+      (fun p : β × (Unit × List Bool) × History => encHistQuery (p.2.2, p.2.1.2)) encC encBits :=
+    (hhistC.prod hmsgC).of_enc_eq fun _ => rfl
+  have hstep : IsOraclePPTOn encC (encProd encBits encH)
+      (fun ⟨b, req, revHist⟩ => historyStep (cap b) req revHist) :=
+    (IsOraclePPTOn.query_take () hq (hcap.comp hbC)).bind_with
+      (((snd' id').prod
+        ((cons (encProd encBits encBits)).comp
+          (((hmsgC.comp (fst' id')).prod (snd' id')).prod (hhistC.comp (fst' id'))))).isOraclePPTOn)
   have hcapB : PolyBounded (fun p : β × List Bool => (encProd encB encBits p).length)
       (fun p => cap p.1) := by
     obtain ⟨c, d, hc⟩ := hcap.polyBounded_length.exists_le
@@ -204,13 +201,18 @@ private theorem isOraclePPTOn_withHistory {β : Type} {encB : β ↪ List Bool}
     (entryEncoding := encProd encBits encBits) (operationEncoding := encFinEnum Unit)
     (handler := fun b req revHist => historyStep (cap b) req revHist)
     (entryBound := fun b w => 2 * w.length + 1 + cap b)
-    ComputableInPolyTime.id' hstep (ComputableInPolyTime.const []) hbound
+    id' hstep (const []) hbound
     (fun b req revHist result hres => by
-      supp_cases hres [historyStep] with ⟨_, ⟨r, -, rfl⟩, rfl⟩
+      simp only [historyStep, OracleComp.support, OracleComp.mem_supportWith_bind_iff,
+        OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure,
+        OracleComp.supportWith_query, ProbOracleComp.query, Set.mem_singleton_iff, Set.mem_univ,
+        true_and] at hres
+      rcases hres with ⟨_, ⟨r, rfl⟩, rfl⟩
       refine Or.inr ⟨(req.2, List.take (cap b) r), rfl, ?_⟩
-      have htake : (List.take (cap b) r).length ≤ cap b := List.length_take_le _ _
-      enc_len [htake])
-  exact hrun.map (ComputableInPolyTime.fst encBool (encList (encProd encBits encBits)))
+      have htake := List.length_take_le (cap b) r
+      simp only [length_encProd, encBits_apply]
+      omega)
+  exact hrun.map (fst encBool encH)
 
 private theorem acceptProb_withHistory_le (V : FunctionOracleComp Unit Bool) (cap : ℕ)
     {δ : ℝ≥0∞} (hs : ∀ P : Complexity.Prover Unit, acceptProb V P ≤ δ)
@@ -332,32 +334,33 @@ theorem configFamily_steps {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (ι : ConfigIndex) :
     (configFamily tm).steps ι = configBits k State ι.1.length ι.2 := by rfl
 
+private theorem stepMatrix_rowSum {ι : Type*} [Fintype ι] [DecidableEq ι] (f : ι → ι) (u : ι) :
+    ∑ v, stepMatrix ℕ f u v ≤ 1 := by
+  simp only [stepMatrix_apply, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, le_refl]
+
 /-- Every row of `configFamily tm` has sum at most `1` (deterministic transitions). -/
 theorem configFamily_rowSum {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (ι : ConfigIndex)
     (u : Fin ((configFamily tm).dim ι) → Bool) :
-    ∑ v, (configFamily tm).matrix ι u v ≤ 1 := by
-  let f : BitString (slotCount k (windowBits ι.2) (stateBits State) (inputPosBits ι.1.length)) →
-      BitString (slotCount k (windowBits ι.2) (stateBits State) (inputPosBits ι.1.length)) :=
-    bitStepFin (localNext tm ι.1)
-  change ∑ v : BitString _, (if f u = v then (1 : ℕ) else 0) ≤ 1
-  simp
+    ∑ v, (configFamily tm).matrix ι u v ≤ 1 :=
+  stepMatrix_rowSum (bitStepFin (localNext tm ι.1)) u
 
 /-- `configBits k State n S` is computable in polynomial time from unary `(n, S)`. -/
 theorem configBits_pt (k : ℕ) (State : Type) [Fintype State] :
     ComputableInPolyTime (fun p : ℕ × ℕ => configBits k State p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
   open ComputableInPolyTime in
-  have hb : ComputableInPolyTime (fun p : ℕ × ℕ => windowBits p.2)
-      (encProd encUnary encUnary) encUnary := by polytime [windowBits]
-  have hbin : ComputableInPolyTime (fun p : ℕ × ℕ => inputPosBits p.1)
-      (encProd encUnary encUnary) encUnary := by polytime [inputPosBits]
-  have hW : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ windowBits p.2)
-      (encProd encUnary encUnary) encUnary :=
-    (binary_min_unary' (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => 16 * p.2 + 10)
-      (encProd encUnary encUnary) encUnary) (by polytime)).of_enc_eq fun p =>
+  have hn := fst encUnary encUnary
+  have hS := snd encUnary encUnary
+  have hb := binary_size.comp
+    (unary_to_binary.comp (unary_add' (unary_mul' (const 8) hS) (const 5)))
+  have hbin := binary_size.comp (unary_to_binary.comp (unary_add' hn (const 1)))
+  have hW := (binary_min_unary' (unary_add' (unary_mul' (const 16) hS) (const 10))
+      (binary_two_pow.comp hb)).of_enc_eq fun p =>
       congrArg encUnary (Nat.min_eq_right (two_pow_windowBits_le p.2)).symm
-  polytime [configBits, slotCount]
+  exact unary_add' (unary_add' (unary_add'
+    (unary_add' (const (2 + stateBits State + 2)) hbin) hb)
+    (unary_mul' (const k) hb)) (unary_mul' (unary_mul' (const k) hW) (const 2))
 
 private theorem computableInPolyTime_configBits (k : ℕ) (State : Type) [Fintype State] :
     ComputableInPolyTime (fun ι : ConfigIndex => configBits k State ι.1.length ι.2)
@@ -372,17 +375,15 @@ theorem configFamily_isPolyTime {k : ℕ} {State : Type} [Fintype State]
   dim := computableInPolyTime_configBits k State
   steps := computableInPolyTime_configBits k State
   evalBase := by
-    have hdim : ComputableInPolyTime
-        (fun q : ConfigIndex × ℕ × List ℕ => configBits k State q.1.1.length q.1.2)
-        (encProd encConfigIndex (encProd encNat encNatList)) encUnary :=
-      (computableInPolyTime_configBits k State).comp (ComputableInPolyTime.fst _ _)
-    have hq : ComputableInPolyTime
-        (fun q : ConfigIndex × ℕ × List ℕ =>
-          let m := configBits k State q.1.1.length q.1.2
-          (⟨q.1.1, q.1.2, q.2.1, q.2.2.take m, q.2.2.drop m⟩ : ConfigMLEQuery))
-        (encProd encConfigIndex (encProd encNat encNatList)) encConfigMLEQuery := by
-      polytime
-    exact (computableInPolyTime_evalConfigMLEMod tm).comp hq
+    open ComputableInPolyTime in
+    have hfst : ComputableInPolyTime (fun q : ConfigIndex × ℕ × List ℕ => q.1)
+        (encProd encConfigIndex (encProd encNat encNatList)) encConfigIndex := fst' id'
+    have hdim := (computableInPolyTime_configBits k State).comp hfst
+    have hpt : ComputableInPolyTime (fun q : ConfigIndex × ℕ × List ℕ => q.2.2)
+        (encProd encConfigIndex (encProd encNat encNatList)) encNatList := snd' (snd' id')
+    exact (computableInPolyTime_evalConfigMLEMod tm).comp
+      (encConfigMLEQuery_mk_polyTime (fst' hfst) (snd' hfst) (fst' (snd' id'))
+        (listTakeWithInput hpt hdim) (listDropWithInput hpt hdim))
 
 private noncomputable def startPrefix {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) : List Bool :=
@@ -456,24 +457,22 @@ private theorem getD_startBits_slot {k : ℕ} {State : Type} [Fintype State]
     fin_cases e <;> simp only [encode, startFields, Fin.zero_eta, Fin.mk_one, Fin.isValue,
       List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some] <;> decide
   | pos e =>
-    have hmod : 1 % 2 ^ inputPosBits n = 1 :=
+    have h1 : (((1 : ℕ) : Fin (2 ^ inputPosBits n)) : ℕ) = 1 :=
       Nat.mod_eq_of_lt (by have := le_two_pow_inputPosBits n; omega)
     rcases hv : e.val with _ | m
     · rw [startPrefix, List.getD_eq_getElem?_getD, slotEquiv_pos_val, hv, Nat.add_zero,
         List.getElem?_append_right (by rw [hp0]; omega), hp0,
         show 2 + stateBits State + 2 - (2 + stateBits State) = 2 by omega]
-      simp [encode, startFields, equivFin_symm_apply, hv, hmod]
-    · rw [List.getD_eq_default _ _ (by simp [hpfx, slotEquiv_pos_val, hv]; omega)]
-      simp [encode, startFields, equivFin_symm_apply, hv, hmod, Nat.testBit_succ]
-  | cnt e =>
-    rw [List.getD_eq_default _ _ (by simp [hpfx, slotEquiv_cnt_val]; omega)]
-    simp [encode, startFields, equivFin_symm_apply]
-  | ptr t e =>
-    rw [List.getD_eq_default _ _ (by simp [hpfx, slotEquiv_ptr_val]; omega)]
-    simp [encode, startFields, equivFin_symm_apply]
-  | cell t c e =>
-    rw [List.getD_eq_default _ _ (by simp [hpfx, slotEquiv_cell_val]; omega)]
-    simp only [encode, startFields]; fin_cases e <;> decide
+      simp only [encode, startFields, equivFin_symm_apply, h1, hv, List.getElem?_cons_succ,
+        List.getElem?_cons_zero, Option.getD_some, Nat.testBit_zero]
+      rfl
+    · rw [List.getD_eq_default _ _ (by rw [hpfx, slotEquiv_pos_val, hv]; omega)]
+      simp only [encode, startFields, equivFin_symm_apply, h1, hv, Nat.testBit_succ,
+        Nat.div_eq_of_lt (by decide : 1 < 2), Nat.zero_testBit]
+  | cnt e | ptr _ e | cell _ _ e =>
+    rw [List.getD_eq_default _ _ (by
+      simp only [hpfx, slotEquiv_cnt_val, slotEquiv_ptr_val, slotEquiv_cell_val]; omega)]
+    simp only [encode, startFields, equivFin_symm_apply, Fin.val_zero, Nat.zero_testBit]
 
 private theorem getElem_startBits_eq {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (n S : ℕ) :
@@ -497,24 +496,13 @@ private theorem getD_acceptBits_slot (k : ℕ) (State : Type) [Fintype State] (n
       Fin.mk_one, Fin.isValue, Fin.coe_ofNat_eq_mod, Nat.zero_mod, Nat.mod_succ,
       List.getD_eq_getElem?_getD, List.getElem?_cons_zero, List.getElem?_cons_succ,
       Option.getD_some] <;> decide
-  | state e =>
-    rw [List.getD_eq_default _ _ (by simp [slotEquiv_state_val])]
-    simp [encode, acceptFields, acceptCtrl, equivFin_symm_apply]
-  | out e =>
-    rw [List.getD_eq_default _ _ (by simp [slotEquiv_out_val]; omega)]
-    simp only [encode, acceptFields, acceptCtrl]; fin_cases e <;> decide
-  | pos e =>
-    rw [List.getD_eq_default _ _ (by simp [slotEquiv_pos_val]; omega)]
-    simp [encode, acceptFields, acceptCtrl, equivFin_symm_apply]
-  | cnt e =>
-    rw [List.getD_eq_default _ _ (by simp [slotEquiv_cnt_val]; omega)]
-    simp [encode, acceptFields, acceptCtrl, equivFin_symm_apply]
-  | ptr t e =>
-    rw [List.getD_eq_default _ _ (by simp [slotEquiv_ptr_val]; omega)]
-    simp [encode, acceptFields, acceptCtrl, equivFin_symm_apply]
-  | cell t c e =>
-    rw [List.getD_eq_default _ _ (by simp [slotEquiv_cell_val]; omega)]
-    simp only [encode, acceptFields, acceptCtrl]; fin_cases e <;> decide
+  | state e | out e | pos e | cnt e | ptr _ e | cell _ _ e =>
+    rw [List.getD_eq_default _ _ (by
+      simp only [List.length_cons, List.length_nil, slotEquiv_state_val, slotEquiv_out_val,
+        slotEquiv_pos_val, slotEquiv_cnt_val, slotEquiv_ptr_val, slotEquiv_cell_val]
+      omega)]
+    simp only [encode, acceptFields, acceptCtrl, equivFin_symm_apply, Fin.val_zero,
+      Nat.zero_testBit]
 
 private theorem getElem_acceptBits_eq (k : ℕ) (State : Type) [Fintype State] (n S : ℕ) :
     acceptBits k State n S = List.ofFn
@@ -537,16 +525,13 @@ theorem configInstance_pt {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (configInstance tm) encConfigIndex
       (encInstance ConfigIndex encConfigIndex) := by
+  open ComputableInPolyTime in
   have hdim := computableInPolyTime_configBits k State
-  have hstart : ComputableInPolyTime (fun ι : ConfigIndex => startBits tm ι.1.length ι.2)
-      encConfigIndex encBits := by
-    have hconst : ComputableInPolyTime (fun _ : ConfigIndex => startPrefix tm)
-        encConfigIndex encBits := ComputableInPolyTime.const _
-    polytime [startBits]
-  have hacc : ComputableInPolyTime (fun ι : ConfigIndex => acceptBits k State ι.1.length ι.2)
-      encConfigIndex encBits := by
-    polytime [acceptBits]
-  polytime [configInstance]
+  exact encInstance_mk_polyTime ConfigIndex encConfigIndex id'
+    (bitsAppend (const (startPrefix tm))
+      ((bitsReplicate false).comp (unary_sub' hdim (const (startPrefix tm).length))))
+    (bitsAppend (const [false, true])
+      ((bitsReplicate false).comp (unary_sub' hdim (const 2))))
 
 /-- `configInstance tm (w, S)` holds iff `tm` accepts `w` within work space `S`. -/
 theorem configInstance_holds_iff {k : ℕ} {State : Type} [Fintype State]
@@ -595,19 +580,14 @@ private noncomputable def configAnswer {k : ℕ} {State : Type} [Fintype State]
 private theorem configReplyLimit_pt {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (configReplyLimit tm) encConfigIndex encUnary := by
-  have hdim := computableInPolyTime_configBits k State
+  open ComputableInPolyTime in
   have hmod : ComputableInPolyTime (fun ι : ConfigIndex => MatrixPower.modulus (configFamily tm) ι)
       encConfigIndex encNat :=
     ((MatrixPower.modulus_polyTime (configFamily tm) (configFamily_isPolyTime tm)).comp
       (configInstance_pt tm)).of_enc_eq fun _ => by
         dsimp only [Function.comp_apply, configInstance]
-  have hew : ComputableInPolyTime
-      (fun ι : ConfigIndex => elemWidth (MatrixPower.modulus (configFamily tm) ι))
-      encConfigIndex encUnary := elemWidth_pt hmod
-  have hcomb : ComputableInPolyTime (fun p : ℕ × ℕ => (2 * p.1 + 3) * p.2)
-      (encProd encUnary encUnary) encUnary := by
-    polytime
-  exact hcomb.comp (hdim.prod hew)
+  exact unary_mul' (unary_add' (unary_mul' (const 2) (computableInPolyTime_configBits k State))
+    (const 3)) (elemWidth_pt hmod)
 
 private theorem isOraclePPTOn_configVerifier {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) :
@@ -709,7 +689,8 @@ theorem computableInO_unary_of_bigO {α : Type} {enc : α ↪ List Bool}
   refine hmono.with_output_bound ⟨1, fun a => ?_⟩
   have h1 : B a + 1 ≤ (B a + 1) ^ max d 1 := Nat.le_self_pow (by omega) _
   have hfa := hle a
-  enc_len [h1, hfa]
+  simp only [encUnary_apply, List.length_replicate]
+  omega
 
 /-- Affine unary scaling `a ↦ c * (s a + 1)` with `ComputableInOWithOutput`. -/
 theorem computableInO_affine_unary {α : Type} {enc : α ↪ List Bool}
@@ -720,8 +701,9 @@ theorem computableInO_affine_unary {α : Type} {enc : α ↪ List Bool}
       (fun a => ((enc a).length + s a + 1) ^ D) (fun a => ((enc a).length + s a + 1) ^ D) := by
   have hsO := computableInO_unary_of_bigO (B := fun a => (enc a).length + s a) hs
     (fun a => Nat.le_add_left _ _)
-  have haff_pt : ComputableInPolyTime (fun n : ℕ => c * (n + 1)) encUnary encUnary := by
-    polytime
+  have haff_pt : ComputableInPolyTime (fun n : ℕ => c * (n + 1)) encUnary encUnary :=
+    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const c)
+      (ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
   obtain ⟨d1, haffO⟩ := haff_pt.exists_computableInO_pow
   set D := max d 1 + d1
   have hstep (a : α) :
@@ -752,7 +734,12 @@ private theorem length_encProd_encConfigIndex_le {α β : Type} (enc : α ↪ Li
     (encProd encConfigIndex encB ((enc x.1, c * (s x.1 + 1)), x.2)).length + 1 ≤
       (16 + 4 * c) * ((encProd enc encB x).length + s x.1 + 1) := by
   simp only [encConfigIndex, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-  nlinarith
+  have h1 : 4 * c * (s x.1 + 1) ≤
+      4 * c * (2 * (enc x.1).length + 1 + (encB x.2).length + s x.1 + 1) :=
+    Nat.mul_le_mul_left (4 * c) (by omega)
+  rw [Nat.add_mul 16 (4 * c)]
+  rw [Nat.mul_assoc 4 c (s x.1 + 1)] at h1
+  omega
 
 private theorem computableInOWithOutput_configArg {α β : Type} (enc : α ↪ List Bool)
     (encB : β ↪ List Bool) {s : α → ℕ} (c dS : ℕ)
@@ -810,11 +797,15 @@ theorem computableInO_configExp_comp {α β R Out : Type} {enc : α ↪ List Boo
     refine (BigOLe.of_le fun x => ?_).trans ((BigOLe.refl G).const_mul (Cf * A ^ Df * Kr ^ Df))
     have hR : (encR (prep (arg x))).length + 1 ≤ Kr * X x ^ dp := by
       have h1 : 1 ≤ X x ^ dp := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      have hlp := hL (arg x)
       have hp := (Nat.pow_le_pow_left
         (length_encProd_encConfigIndex_le enc encB c s x) dp).trans_eq (Nat.mul_pow ..)
-      dsimp only [Kr, X, E, arg] at hlp h1 ⊢
-      nlinarith
+      have hle := Nat.add_le_add_right
+        ((hL (arg x)).trans (Nat.mul_le_mul_left cL (Nat.add_le_add_right hp 1))) 1
+      have h2 := Nat.mul_le_mul_left cL h1
+      dsimp only [Kr, X, E] at h1 h2 ⊢
+      rw [Nat.mul_add] at hle
+      rw [Nat.add_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
+      omega
     have hcb : 2 ^ dimFn (prep (arg x)) ≤ A * 2 ^ ((48 * k + 16) * c * s x.1) * X x :=
       (le_of_eq (by rw [hdimEq])).trans
         ((two_pow_configBits_le k State (enc x.1).length (c * (s x.1 + 1))).trans
@@ -834,16 +825,13 @@ theorem computableInO_configExp_comp {α β R Out : Type} {enc : α ↪ List Boo
   have hdom : (fun x => 3 * (E x).length + ((enc x.1).length + s x.1 + 1) ^ dS +
       (((encProd encConfigIndex encB (arg x)).length + 1) ^ dp +
       Cf * 2 ^ (Df * dimFn (prep (arg x))) * ((encR (prep (arg x))).length + 1) ^ Df)) ≼ G := by
-    have h1 : (fun x => (E x).length) ≼ G := (BigOLe.of_le fun x =>
-      ((Nat.le_add_right _ _).trans (Nat.le_succ _)).trans_eq (pow_one _).symm).trans
-      (hX (by omega))
-    have h2 : (fun x => ((enc x.1).length + s x.1 + 1) ^ dS) ≼ G := (BigOLe.of_le fun x =>
-      Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add_right
-        (length_le_encProd_left enc encB x) _) _) dS).trans (hX (by omega))
-    have h3 : (fun x => ((encProd encConfigIndex encB (arg x)).length + 1) ^ dp) ≼ G :=
-      (BigOLe.of_le fun x => (Nat.pow_le_pow_left
-        (length_encProd_encConfigIndex_le enc encB c s x) dp).trans_eq (Nat.mul_pow ..)).trans
-        ((hX (by omega)).const_mul ((16 + 4 * c) ^ dp))
+    have h1 := (BigOLe.of_le fun x => ((Nat.le_add_right _ _).trans (Nat.le_succ _)).trans_eq
+      (pow_one _).symm).trans (hX (by omega))
+    have h2 := (BigOLe.of_le fun x => Nat.pow_le_pow_left (Nat.add_le_add_right
+      (Nat.add_le_add_right (length_le_encProd_left enc encB x) _) _) dS).trans (hX (by omega))
+    have h3 := (BigOLe.of_le fun x => (Nat.pow_le_pow_left
+      (length_encProd_encConfigIndex_le enc encB c s x) dp).trans_eq (Nat.mul_pow ..)).trans
+      ((hX (by omega)).const_mul ((16 + 4 * c) ^ dp))
     bigO
   exact ⟨D, ((hfO.comp hprepO).comp h0O).weaken hdom hdom⟩
 
@@ -904,11 +892,12 @@ private theorem computableInO_configAnswer_comp {α : Type} {enc : α ↪ List B
     fun q => let r := decHistQuery.decode q.2; (configInstance tm q.1, r.1.reverse, r.2)
   have hdec :=
     decHistQuery.computableInPolyTime.comp (ComputableInPolyTime.snd encConfigIndex encBits)
-  have _ := (ComputableInPolyTime.fst (encList (encProd encBits encBits)) encBits).comp hdec
-  have _ := (ComputableInPolyTime.snd (encList (encProd encBits encBits)) encBits).comp hdec
-  have _ := (configInstance_pt tm).comp (ComputableInPolyTime.fst encConfigIndex encBits)
   have hprep_pt : ComputableInPolyTime prep (encProd encConfigIndex encBits)
-      (encReplyInput (encInstance ConfigIndex encConfigIndex)) := by polytime [prep]
+      (encReplyInput (encInstance ConfigIndex encConfigIndex)) :=
+    ((configInstance_pt tm).comp (ComputableInPolyTime.fst encConfigIndex encBits)).prod
+      (((ComputableInPolyTime.listReverse (encProd encBits encBits)).comp
+        ((ComputableInPolyTime.fst (encList (encProd encBits encBits)) encBits).comp hdec)).prod
+        ((ComputableInPolyTime.snd (encList (encProd encBits encBits)) encBits).comp hdec))
   obtain ⟨Cf, Df, hfO⟩ := MatrixPower.exists_computableInO_honestReply (configFamily tm)
     (configFamily_isPolyTime tm)
   obtain ⟨D, hD⟩ := computableInO_configExp_comp k State hSO hprep_pt (fun _ _ _ => rfl) hfO
@@ -927,47 +916,45 @@ private theorem totalProverTime_bound {α : Type} {enc : α ↪ List Bool}
   let D_tot := D + E_tot
   let C_tot := CV * C * (K + 1) ^ D * 2 ^ E_tot
   refine ⟨C_tot, D_tot, fun a msg hmsg => ?_⟩
-  have hB : (enc a).length + s a + r a + 1 ≤ 2 ^ s a * ((enc a).length + 1) * (r a + 1) := by
-    have h1 := add_add_one_pow_le_two_pow_mul (enc a).length (s a) 1
-    simp only [pow_one, one_mul] at h1
-    nlinarith [Nat.one_le_two_pow (n := s a)]
-  have htV' : tV a ≤ CV * ((enc a).length + s a + r a + 1) ^ E :=
+  let B := (enc a).length + s a + r a + 1
+  have hB : B ≤ 2 ^ s a * ((enc a).length + 1) * (r a + 1) := by
+    have h1 : (enc a).length + s a + 1 ≤ 2 ^ s a * ((enc a).length + 1) := by
+      simpa only [pow_one, one_mul] using add_add_one_pow_le_two_pow_mul (enc a).length (s a) 1
+    have h3 : r a ≤ 2 ^ s a * ((enc a).length + 1) * r a :=
+      Nat.le_mul_of_pos_left _ (Nat.mul_pos Nat.one_le_two_pow (Nat.succ_pos _))
+    rw [Nat.mul_add, Nat.mul_one]
+    omega
+  have htV' : tV a ≤ CV * B ^ E :=
     (htV a).trans (Nat.mul_le_mul_left CV
       (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)))
-  have h1E : (enc a).length + s a + r a + 1 ≤ ((enc a).length + s a + r a + 1) ^ E :=
-    Nat.le_self_pow (by omega : E ≠ 0) _
-  have hlen : (encProd enc encBits (a, msg)).length + 1 ≤
-      (K + 1) * ((enc a).length + s a + r a + 1) ^ E := by
-    simp only [length_encProd, encBits_apply]
-    dsimp only [K]; nlinarith
-  have hpowB : ((enc a).length + s a + r a + 1) ^ E_tot ≤
+  have h1E : B ≤ B ^ E := Nat.le_self_pow (by omega : E ≠ 0) _
+  have hlen : (encProd enc encBits (a, msg)).length + 1 ≤ (K + 1) * B ^ E := by
+    simp only [length_encProd, encBits_apply, K]
+    rw [Nat.add_mul, Nat.add_mul, Nat.one_mul]
+    omega
+  have hpowB : B ^ E_tot ≤
       2 ^ (E_tot * s a) * (2 ^ E_tot * 2 ^ (E_tot * Nat.log2 ((enc a).length + 2))) *
         (r a + 1) ^ E_tot := by
-    calc ((enc a).length + s a + r a + 1) ^ E_tot
-        ≤ (2 ^ s a * ((enc a).length + 1) * (r a + 1)) ^ E_tot := Nat.pow_le_pow_left hB E_tot
-      _ = 2 ^ (E_tot * s a) * ((enc a).length + 1) ^ E_tot * (r a + 1) ^ E_tot := by
-          rw [Nat.mul_pow, Nat.mul_pow, ← pow_mul, Nat.mul_comm (s a) E_tot]
-      _ ≤ 2 ^ (E_tot * s a) * (2 ^ E_tot * 2 ^ (E_tot * Nat.log2 ((enc a).length + 2))) *
-            (r a + 1) ^ E_tot :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (add_one_pow_le_two_pow_log2 _ _))
+    refine (Nat.pow_le_pow_left hB E_tot).trans ?_
+    rw [Nat.mul_pow, Nat.mul_pow, ← pow_mul, Nat.mul_comm (s a) E_tot]
+    exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (add_one_pow_le_two_pow_log2 _ _))
   calc tV a * (C * 2 ^ (D * s a) * ((encProd enc encBits (a, msg)).length + 1) ^ D)
-      ≤ (CV * ((enc a).length + s a + r a + 1) ^ E) *
-          (C * 2 ^ (D * s a) * ((K + 1) * ((enc a).length + s a + r a + 1) ^ E) ^ D) :=
+      ≤ (CV * B ^ E) * (C * 2 ^ (D * s a) * ((K + 1) * B ^ E) ^ D) :=
         Nat.mul_le_mul htV' (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlen D))
-    _ = (CV * C * (K + 1) ^ D) * 2 ^ (D * s a) * ((enc a).length + s a + r a + 1) ^ E_tot := by
-        rw [Nat.mul_pow, ← pow_mul, Nat.mul_comm E D]
-        simp only [E_tot, pow_add]; ring
+    _ = (CV * C * (K + 1) ^ D) * 2 ^ (D * s a) * B ^ E_tot := by
+        simp only [Nat.mul_pow, ← pow_mul, E_tot, pow_add]
+        ring
     _ ≤ (CV * C * (K + 1) ^ D) * 2 ^ (D * s a) *
           (2 ^ (E_tot * s a) * (2 ^ E_tot * 2 ^ (E_tot * Nat.log2 ((enc a).length + 2))) *
             (r a + 1) ^ E_tot) := Nat.mul_le_mul_left _ hpowB
     _ = C_tot * (2 ^ (D_tot * s a) * 2 ^ (E_tot * Nat.log2 ((enc a).length + 2))) *
           (r a + 1) ^ E_tot := by
-        dsimp only [C_tot, D_tot]; rw [Nat.add_mul, pow_add]; ring
+        simp only [C_tot, D_tot, Nat.add_mul, pow_add]
+        ring
     _ ≤ C_tot * (2 ^ (D_tot * s a) * 2 ^ (D_tot * Nat.log2 ((enc a).length + 2))) *
           (r a + 1) ^ D_tot :=
-        Nat.mul_le_mul
-          (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-            (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)))))
+        Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)))))
           (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_left _ _))
     _ = C_tot * 2 ^ (D_tot * (s a + Nat.log2 ((enc a).length + 2))) * (r a + 1) ^ D_tot := by
         rw [Nat.mul_add, pow_add 2]
@@ -981,37 +968,33 @@ private theorem exists_computableInO_configReplyLimit {α : Type} {enc : α ↪ 
       enc encUnary
       (fun a => ((enc a).length + s a + 1) ^ DL)
       (fun a => ((enc a).length + s a + 1) ^ DL) := by
-  have hid : ComputableInOWithOutput (fun a : α => enc a) enc encBits
-      (fun a => (enc a).length) (fun a => (enc a).length) :=
-    ComputableInOWithOutput.of_eq fun _ => rfl
   obtain ⟨dl, hlimO⟩ := (configReplyLimit_pt tm).exists_computableInO_pow
   let DL := max dS (max dl 1)
   have hstep (a : α) :
       ((enc a).length + ((enc a).length + s a + 1) ^ dS) +
           ((encConfigIndex (enc a, c * (s a + 1))).length + 1) ^ dl ≤
         (2 + (2 + c) ^ dl) * (((enc a).length + s a + 1) ^ DL + 1) := by
-    have ha : (enc a).length ≤ ((enc a).length + s a + 1) ^ DL :=
-      (by omega : (enc a).length ≤ (enc a).length + s a + 1).trans
-        (Nat.le_self_pow (by omega : DL ≠ 0) _)
+    have ha := (by omega : (enc a).length ≤ (enc a).length + s a + 1).trans
+      (Nat.le_self_pow (by omega : DL ≠ 0) _)
     have hs : ((enc a).length + s a + 1) ^ dS ≤ ((enc a).length + s a + 1) ^ DL :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)
+      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left dS (max dl 1))
     have hcl : (encConfigIndex (enc a, c * (s a + 1))).length + 1 ≤
         (2 + c) * ((enc a).length + s a + 1) := by
       simp only [encConfigIndex, length_encProd, encBits_apply, encUnary_apply,
         List.length_replicate]
-      nlinarith
-    have hl : ((encConfigIndex (enc a, c * (s a + 1))).length + 1) ^ dl ≤
-        (2 + c) ^ dl * ((enc a).length + s a + 1) ^ DL :=
-      (Nat.pow_le_pow_left hcl dl).trans <| (Nat.mul_pow ..).trans_le <|
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-    calc ((enc a).length + ((enc a).length + s a + 1) ^ dS) +
-            ((encConfigIndex (enc a, c * (s a + 1))).length + 1) ^ dl
-        ≤ 2 * ((enc a).length + s a + 1) ^ DL + (2 + c) ^ dl * ((enc a).length + s a + 1) ^ DL := by
-          omega
-      _ = (2 + (2 + c) ^ dl) * ((enc a).length + s a + 1) ^ DL := by rw [Nat.add_mul]
-      _ ≤ (2 + (2 + c) ^ dl) * (((enc a).length + s a + 1) ^ DL + 1) :=
-          Nat.mul_le_mul_left _ (Nat.le_succ _)
-  exact ⟨DL, (hlimO.comp (hid.prod hSO)).mono (2 + (2 + c) ^ dl) hstep hstep⟩
+      have hc := Nat.mul_le_mul_left c (by omega : s a + 1 ≤ (enc a).length + s a + 1)
+      rw [Nat.add_mul]
+      omega
+    have hl := (Nat.pow_le_pow_left hcl dl).trans <| (Nat.mul_pow ..).trans_le <|
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : dl ≤ DL))
+    have hsucc := Nat.mul_le_mul_left (2 + (2 + c) ^ dl)
+      (Nat.le_succ (((enc a).length + s a + 1) ^ DL))
+    rw [Nat.add_mul] at hsucc
+    simp only [Nat.succ_eq_add_one] at hl hsucc
+    omega
+  exact ⟨DL, (hlimO.comp
+    ((ComputableInOWithOutput.of_eq (encIn := enc) (encMid := encBits) fun _ => rfl).prod hSO)).mono
+    (2 + (2 + c) ^ dl) hstep hstep⟩
 
 private theorem exists_computesOracleInTimeOn_configVerifier_comp {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State] (tm : MultiTapeTM k Bool State)
@@ -1025,10 +1008,9 @@ private theorem exists_computesOracleInTimeOn_configVerifier_comp {α : Type} {e
       ComputesOracleInTimeOn enc encBool tV
         (fun a => sequentialRepeat (r a) (configVerifier tm (enc a, c * (s a + 1)))) ∧
       ∀ a, tV a ≤ CV * ((enc a).length + s a + r a + 1) ^ DV := by
-  have hid : ComputableInOWithOutput (fun a : α => enc a) enc encBits
-      (fun a => (enc a).length) (fun a => (enc a).length) :=
-    ComputableInOWithOutput.of_eq fun _ => rfl
-  obtain ⟨cp, hprepTS, -⟩ := (hid.prod hSO).prod hRO
+  obtain ⟨cp, hprepTS, -⟩ :=
+    ((ComputableInOWithOutput.of_eq (encIn := enc) (encMid := encBits) (f := enc)
+      fun _ => rfl).prod hSO).prod hRO
   obtain ⟨tC, htC_poly, htC_comp⟩ :=
     isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp
       (isOraclePPTOn_configVerifier_repeat tm)
@@ -1037,24 +1019,28 @@ private theorem exists_computesOracleInTimeOn_configVerifier_comp {α : Type} {e
   let DV := max (max dS dR) (max dC 1)
   let CV := 2 * cp * 4 + cC * K ^ DV + 4
   refine ⟨_, CV, DV, htC_comp.preprocess hprepTS, fun a => ?_⟩
-  have hB : (enc a).length + ((enc a).length + s a + 1) ^ dS +
-      ((enc a).length + s a + r a + 1) ^ dR + 1 ≤ 4 * ((enc a).length + s a + r a + 1) ^ DV := by
-    have ha : (enc a).length + 1 ≤ ((enc a).length + s a + r a + 1) ^ DV :=
-      (by omega : (enc a).length + 1 ≤ _).trans (Nat.le_self_pow (by omega : DV ≠ 0) _)
-    have hb : ((enc a).length + s a + 1) ^ dS ≤ ((enc a).length + s a + r a + 1) ^ DV :=
-      (Nat.pow_le_pow_left (by omega) dS).trans (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-    have hc : ((enc a).length + s a + r a + 1) ^ dR ≤ ((enc a).length + s a + r a + 1) ^ DV :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+  let B := (enc a).length + s a + r a + 1
+  have hB : (enc a).length + ((enc a).length + s a + 1) ^ dS + B ^ dR + 1 ≤ 4 * B ^ DV := by
+    have ha := (by omega : (enc a).length + 1 ≤ B).trans (Nat.le_self_pow (by omega : DV ≠ 0) _)
+    have hb : ((enc a).length + s a + 1) ^ dS ≤ B ^ DV :=
+      (Nat.pow_le_pow_left (by omega : (enc a).length + s a + 1 ≤ B) dS).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : dS ≤ DV))
+    have hc : B ^ dR ≤ B ^ DV := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
     omega
   have hcl : (encProd encConfigIndex encUnary ((enc a, c * (s a + 1)), r a)).length + 1 ≤
-      K * ((enc a).length + s a + r a + 1) := by
+      K * B := by
     simp only [encConfigIndex, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate, K]
-    nlinarith
+    have hc := Nat.mul_le_mul_left (2 * c) (by omega : s a + 1 ≤ B)
+    rw [Nat.add_mul 4 (2 * c)]
+    rw [Nat.mul_assoc 2 c (s a + 1)] at hc
+    omega
   have h2 := (hcC _).trans (mul_pow_comp_le hcl (by omega) (by omega : dC ≤ DV))
-  have hpos : 1 ≤ ((enc a).length + s a + r a + 1) ^ DV := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  dsimp only [CV]
-  nlinarith
+  have hpos : 1 ≤ B ^ DV := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hcp := Nat.mul_le_mul_left (2 * cp) hB
+  dsimp only [CV, B] at h2 hpos hcp ⊢
+  rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc (2 * cp) 4, ← Nat.mul_assoc 2 cp]
+  omega
 
 end RuntimeComposition
 
@@ -1188,7 +1174,11 @@ theorem exists_computableInSpace_of_mem_DSPACE {α : Type} {enc : α ↪ List Bo
   refine ⟨MultiTapeTM.indicator A, ⟨fun a => t (enc a).length, max 1 (c₁ + c₂), ?_, ?_⟩, ?_⟩
   · exact hdec.mono (fun _ => le_rfl) fun a => by
       have hm : c₁ + c₂ ≤ max 1 (c₁ + c₂) := le_max_right _ _
-      nlinarith
+      have h1 := Nat.mul_le_mul_right (s (enc a).length + 1) hm
+      have h2 : c₂ ≤ c₂ * (s (enc a).length + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+      rw [Nat.add_mul, Nat.mul_add c₁, Nat.mul_one] at h1
+      dsimp only
+      omega
   · intro a
     simp only [encBool_apply, List.length_singleton]
     exact (le_max_left 1 (c₁ + c₂)).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))

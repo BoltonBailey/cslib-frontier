@@ -14,14 +14,13 @@ public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Computability.Interactive.GKR.WordRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # A word verifier for repeated squaring
@@ -220,10 +219,11 @@ private theorem levelExec_bounds {p cw m : ℕ} (hp : 0 < p) (st next : PointSta
     (h : next ∈ OracleComp.support (levelExec p cw m st)) :
     next.point.length = m + m ∧ (∀ v ∈ next.point, (encNat v).length ≤ (encNat p).length) ∧
       (encNat next.value).length ≤ (encNat p).length + 1 := by
-  unfold levelExec at h
-  supp_cases h with ⟨sc, -, hline⟩
-  unfold lineExec at hline
-  supp_cases hline
+  simp only [levelExec, lineExec, OracleComp.support, OracleComp.mem_supportWith_bind_iff,
+    OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure,
+    OracleComp.supportWith_query, ProbOracleComp.query, Set.mem_singleton_iff, Set.mem_univ,
+    true_and] at h
+  rcases h with ⟨sc, -, _, ⟨_, rfl⟩, t, -, _, ⟨_, rfl⟩, rfl⟩
   refine ⟨length_lineMod .., fun v hv => ?_, evalCoeffListMod_size_le⟩
   simpa only [encNat_apply, Nat.size_eq_bits_len] using
     Nat.size_le_size (mem_lineMod_lt hp _ _ _ v hv).le
@@ -460,7 +460,9 @@ private theorem suppSub_protocolSamplers {m : ℕ}
           (protocol M t).verifier.samplers)
       exact suppSub_perChallenge_append
         (suppSub_perChallenge_append (suppSub_sumcheckSamplers m)
-          ⟨fun y _ => by rw [ProbComp.eval_uniform]; exact PMF.mem_support_uniformOfFintype y,
+          ⟨fun y _ => by
+            rw [ProbComp.eval_uniform, PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+            exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _),
             trivial⟩)
         (suppSub_protocolSamplers M cw t)
 
@@ -479,29 +481,32 @@ private theorem validStrat_protocol {m : ℕ} (M : Matrix (Fin m → Bool) (Fin 
           (protocolCodecs p m t) st
   | 0, _, _, _ => trivial
   | t + 1, claim, st, hst => by
-      change st ∈ OracleComp.support
-        (((step (M ^ 2 ^ t)).prover claim ()) >>= fun st₁ =>
-          ProverStrategy.append (stepSpec (ZMod p) m) (protocolSpec (ZMod p) m t)
-            st₁ fun ⟨nextClaim, _⟩ => (protocol M t).prover nextClaim ()) at hst
-      supp_cases hst with ⟨st₁, hst₁, hst'⟩
+      obtain ⟨st₁, hst₁, hst'⟩ := (OracleComp.mem_supportWith_bind_iff
+        (possible := fun _ => Set.univ) (program := (step (M ^ 2 ^ t)).prover claim ())
+        (next := fun st₁ => ProverStrategy.append (stepSpec (ZMod p) m) (protocolSpec (ZMod p) m t)
+          st₁ fun ⟨nextClaim, _⟩ => (protocol M t).prover nextClaim ())
+        (b := st)).mp hst
       refine validStrat_append (Q := fun _ : LevelClaim (ZMod p) m × Unit => True) _
         (stepCodecs p m) (protocolCodecs p m t) st₁ _ ?_
         (fun ⟨nextClaim, _⟩ _ st₂ hst₂ => validStrat_protocol M t nextClaim st₂ hst₂) st hst'
-      change st₁ ∈ OracleComp.support
-        (((sumcheckStage (M ^ 2 ^ t)).prover claim ()) >>= fun st₀ =>
-          ProverStrategy.append (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) m)
-            (Sumcheck.roundSpec (ZMod p)) st₀ fun ⟨endClaim, _⟩ =>
-            (lineStep (M ^ 2 ^ t)).prover endClaim ()) at hst₁
-      supp_cases hst₁ with ⟨st₀, hst₀, hst₁'⟩
+      obtain ⟨st₀, hst₀, hst₁'⟩ := (OracleComp.mem_supportWith_bind_iff
+        (possible := fun _ => Set.univ) (program := (sumcheckStage (M ^ 2 ^ t)).prover claim ())
+        (next := fun st₀ => ProverStrategy.append
+          (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) m) (Sumcheck.roundSpec (ZMod p)) st₀
+          fun ⟨endClaim, _⟩ => (lineStep (M ^ 2 ^ t)).prover endClaim ())
+        (b := st₁)).mp hst₁
       refine validStrat_append (Q := fun _ : LevelEnd (ZMod p) m × Unit => True) _
         (sumcheckCodecs p m) (polyProverCodec p (m + m), fieldChallengeCodec p, ()) st₀ _
         (validStrat_bundleRounds (summandAt (M ^ 2 ^ t)) (fun _ => degreeOf_summand_le _ _ _)
           le_rfl claim st₀ hst₀) ?_ st₁ hst₁'
       intro ⟨endClaim, _⟩ _ st₂ hst₂
-      simp only [lineStep] at hst₂
-      supp_cases hst₂
+      simp only [lineStep, OracleComp.support, OracleComp.supportWith_pure,
+        Set.mem_singleton_iff] at hst₂
+      subst hst₂
       intro q st₃ hq
-      supp_cases hq
+      simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff,
+        Prod.mk.injEq] at hq
+      rcases hq with ⟨rfl, rfl⟩
       refine ⟨?_, fun _ _ _ => trivial⟩
       simp only [polyProverCodec, ProverCodec.ofTotal]
       congr 1
@@ -547,6 +552,23 @@ theorem vecOfList_startState (p : ℕ) (a : Instance I) {k : ℕ} (hrow : a.row.
   rw [← ofList_append hrow hcol]
   exact vecOfList_map_toNat p (by simp [hrow, hcol])
 
+private theorem pointState_verdict_isSome {p : ℕ} [hp : Fact p.Prime] (F : Family I) (ι : I)
+    (final : PointState) :
+    (final.ok && decide (F.evalBase ι p final.point % p = final.value % p)) =
+      (PointState.verdict? (baseMod F ι p) final).isSome := by
+  have hiff : F.evalBase ι p final.point % p = final.value % p ↔
+      eval (vecOfList p (F.dim ι + F.dim ι) final.point)
+        (multilinearExtension (table (baseMod F ι p))) = (final.value : ZMod p) := by
+    rw [← ZMod.natCast_eq_natCast_iff', F.evalBase_spec ι p hp.out final.point]
+  cases hok : final.ok
+  · simp only [PointState.verdict?, PointState.toClaim?, hok, Bool.false_eq_true, ↓reduceIte,
+      Option.bind_none, Option.isSome_none, Bool.false_and]
+  · simp only [PointState.verdict?, PointState.toClaim?, hok, ↓reduceIte, Option.bind_some,
+      inputStep_outputOn, Bool.true_and]
+    split_ifs with h
+    · exact decide_eq_true (hiff.mpr h)
+    · exact decide_eq_false (fun h' => h (hiff.mp h'))
+
 private theorem runWith_wordVerifier (F : Family I) (a : Instance I)
     [hp : Fact (modulus F a.index).Prime]
     (hlen : a.row.length = F.dim a.index ∧ a.col.length = F.dim a.index) {State : Type}
@@ -562,41 +584,19 @@ private theorem runWith_wordVerifier (F : Family I) (a : Instance I)
           (ofEntry (ofList _ a.row) (ofList _ a.col) 1)) s := by
   rw [wordVerifierWith_eq_runWordState]
   simp only [wordVerifier, hlen.1, hlen.2, and_self, decide_true, ↓reduceIte]
-  set p := modulus F a.index
-  set m := F.dim a.index
-  set M := baseMod F a.index p
-  have hstart : (startState a).point.length = m + m := by simp [startState, hlen.1, hlen.2, m]
-  have hx0 : PointState.toClaim? p m (startState a) =
-      some (ofEntry (ofList m a.row) (ofList m a.col) 1) := by
+  have hstart : (startState a).point.length = F.dim a.index + F.dim a.index := by
+    simp only [startState, List.length_map, List.length_append, hlen.1, hlen.2]
+  have hx0 : PointState.toClaim? (modulus F a.index) (F.dim a.index) (startState a) =
+      some (ofEntry (ofList (F.dim a.index) a.row) (ofList (F.dim a.index) a.col) 1) := by
     simp only [PointState.toClaim?, startState, ↓reduceIte, Nat.cast_one]
-    rw [vecOfList_startState p a hlen.1 hlen.2]
-  have hOut : ∀ final : PointState,
-      (final.ok && decide (F.evalBase a.index p final.point % p = final.value % p)) =
-        (PointState.verdict? M final).isSome := by
-    intro final
-    have hspec := F.evalBase_spec a.index p hp.out final.point
-    have hiff : F.evalBase a.index p final.point % p = final.value % p ↔
-        eval (vecOfList p (m + m) final.point) (multilinearExtension (table M)) =
-          (final.value : ZMod p) := by
-      rw [← ZMod.natCast_eq_natCast_iff', ← hspec]
-    by_cases hok : final.ok
-    · have hgoal : (PointState.verdict? M final).isSome = decide (eval
-          (vecOfList p (m + m) final.point) (multilinearExtension (table M)) =
-            (final.value : ZMod p)) := by
-        simp only [PointState.verdict?, PointState.toClaim?, hok, ↓reduceIte, Option.bind_some,
-          inputStep_outputOn]
-        split_ifs with h
-        · exact (decide_eq_true h).symm
-        · exact (decide_eq_false h).symm
-      rw [hgoal, hok, Bool.true_and]
-      exact decide_eq_decide.mpr hiff
-    · simp [PointState.verdict?, PointState.toClaim?, hok]
+    rw [vecOfList_startState (modulus F a.index) a hlen.1 hlen.2]
   rw [← hx0, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-    ← runWith_protocol_eq M _ (F.steps a.index) (startState a) hstart respond s, PMF.map_comp]
+    ← runWith_protocol_eq (baseMod F a.index (modulus F a.index)) _ (F.steps a.index)
+      (startState a) hstart respond s, PMF.map_comp]
   congr 1
   funext ⟨final, s'⟩
   simp only [Prod.map, Function.comp_apply, id_eq, Prod.mk.injEq, and_true]
-  exact hOut final
+  exact pointState_verdict_isSome F a.index final
 
 private theorem acceptProb_wordVerifier_eq (F : Family I) (a : Instance I)
     [Fact (modulus F a.index).Prime]
@@ -610,6 +610,31 @@ private theorem acceptProb_wordVerifier_eq (F : Family I) (a : Instance I)
         (F.steps a.index))
       (ofEntry (ofList _ a.row) (ofList _ a.col) 1)) P := by
   simp only [acceptProb, Complexity.Prover.run_eq_runWith, runWith_wordVerifier F a hlen]
+
+private theorem acceptProb_protocol_wordVerifierWith_le {p m t : ℕ} [hp : Fact p.Prime]
+    (M : Matrix (Fin m → Bool) (Fin m → Bool) (ZMod p)) {x₀ : LevelClaim (ZMod p) m}
+    (hx₀ : x₀ ∉ levelLang (M ^ 2 ^ t)) (P : Complexity.Prover Unit) :
+    acceptProb ((protocol M t).verifier.wordVerifierWith (protocolCodecs p m t)
+        (protocolSamplers p (coinBits p (t * (m + 1))) m t) x₀) P ≤
+      ((4 * m * t + 1 : ℕ) : ℝ≥0∞) / p := by
+  let cw := coinBits p (t * (m + 1))
+  calc acceptProb ((protocol M t).verifier.wordVerifierWith (protocolCodecs p m t)
+          (protocolSamplers p cw m t) x₀) P
+      ≤ acceptProb ((protocol M t).verifier.wordVerifier (protocolCodecs p m t) x₀) P +
+          PerChallenge.sum _ (protocolCloseErrors p (ENNReal.ofReal ((p : ℝ) / 2 ^ cw)) m t) :=
+        (protocol M t).verifier.acceptProb_wordVerifierWith_le_wordVerifier_add _
+          (closeTo_protocolSamplers M cw t) x₀ P
+    _ ≤ ((4 * m * t : ℕ) : ℝ≥0∞) / Fintype.card (ZMod p) +
+          ((t * (m + 1) : ℕ) : ℝ≥0∞) * ENNReal.ofReal ((p : ℝ) / 2 ^ cw) :=
+        add_le_add ((protocol_sound M t).acceptProb_wordVerifier _ hx₀ P)
+          (sum_protocolCloseErrors _ m t).le
+    _ ≤ ((4 * m * t : ℕ) : ℝ≥0∞) / p + 1 / (p : ℝ≥0∞) := by
+        rw [ZMod.card]
+        exact add_le_add le_rfl (mul_div_coinBits_le (M := t * (m + 1)) hp.out.pos)
+    _ = ((4 * m * t + 1 : ℕ) : ℝ≥0∞) / p := by
+        rw [← ENNReal.add_div]
+        push_cast
+        rfl
 
 /-- **Soundness of the word verifier.** If the entry claim fails modulo the selected prime `p`,
 every stateful word prover is accepted with probability at most `(4 * m * t + 1) / p`. -/
@@ -627,36 +652,14 @@ theorem acceptProb_wordVerifier_le (F : Family I) (a : Instance I)
       simp [wordVerifier, hlen, Complexity.Prover.run_pure]
     rw [hzero]
     exact zero_le
-  have hp : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
-  have heq := acceptProb_wordVerifier_eq F a hlen P
-  set p := modulus F a.index
-  set m := F.dim a.index
-  set t := F.steps a.index
-  set cw := coinBits p (challengeCount F a.index)
-  set M := baseMod F a.index p
-  set x₀ := ofEntry (ofList m a.row) (ofList m a.col) (1 : ZMod p)
-  have hx₀ : x₀ ∉ levelLang (M ^ 2 ^ t) := by
+  have : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
+  have hx₀ : ofEntry (ofList (F.dim a.index) a.row) (ofList (F.dim a.index) a.col)
+      (1 : ZMod (modulus F a.index)) ∉
+      levelLang (baseMod F a.index (modulus F a.index) ^ 2 ^ F.steps a.index) := by
     rw [ofEntry_mem_levelLang, baseMod_pow_apply]
     exact hbad hlen.1 hlen.2
-  have hpos : 0 < p := hp.out.pos
-  calc acceptProb (wordVerifier F a) P
-      = acceptProb ((protocol M t).verifier.wordVerifierWith (protocolCodecs p m t)
-          (protocolSamplers p cw m t) x₀) P := heq
-    _ ≤ acceptProb ((protocol M t).verifier.wordVerifier (protocolCodecs p m t) x₀) P +
-          PerChallenge.sum _ (protocolCloseErrors p (ENNReal.ofReal ((p : ℝ) / 2 ^ cw)) m t) :=
-        (protocol M t).verifier.acceptProb_wordVerifierWith_le_wordVerifier_add _
-          (closeTo_protocolSamplers M cw t) x₀ P
-    _ ≤ ((4 * m * t : ℕ) : ℝ≥0∞) / Fintype.card (ZMod p) +
-          ((t * (m + 1) : ℕ) : ℝ≥0∞) * ENNReal.ofReal ((p : ℝ) / 2 ^ cw) :=
-        add_le_add ((protocol_sound M t).acceptProb_wordVerifier _ hx₀ P)
-          (sum_protocolCloseErrors _ m t).le
-    _ ≤ ((4 * m * t : ℕ) : ℝ≥0∞) / p + 1 / (p : ℝ≥0∞) := by
-        rw [ZMod.card]
-        exact add_le_add le_rfl (mul_div_coinBits_le (M := challengeCount F a.index) hpos)
-    _ = ((4 * m * t + 1 : ℕ) : ℝ≥0∞) / p := by
-        rw [← ENNReal.add_div]
-        push_cast
-        rfl
+  rw [acceptProb_wordVerifier_eq F a hlen P]
+  exact acceptProb_protocol_wordVerifierWith_le (baseMod F a.index (modulus F a.index)) hx₀ P
 
 /-- Row sums at most `1` are preserved by powers. -/
 private theorem sum_pow_apply_le_one {n : Type} [Fintype n] [DecidableEq n] {M : Matrix n n ℕ}
@@ -730,11 +733,6 @@ section Runtime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop]
-  lineMod_pt decodeResidues_pt coinBits_pt ComputableInPolyTime.evalCoeffListMod
-  Sumcheck.encWordState_challenges_polyTime Sumcheck.encWordState_ok_polyTime
-  Sumcheck.encWordState_claim_polyTime
-
 /-- The deterministic update of a line test is polynomial-time. -/
 private lemma lineExec_post_pt {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
     {st : α → PointState} (hp : ComputableInPolyTime p encIn encNat)
@@ -755,26 +753,36 @@ private lemma lineExec_post_pt {α : Type} {encIn : α ↪ List Bool} {p m : α 
               p u.1.1.1.1 = u.1.1.1.2.claim % p u.1.1.1.1)⟩ : PointState))
       (encProd (encProd (encProd (encProd encIn encWordState) encBits) encNat) encBits)
       encPointState := by
-  let encAll := encProd (encProd (encProd (encProd encIn encWordState) encBits) encNat) encBits
-  have ha : ComputableInPolyTime
-      (fun u : (((α × WordState) × List Bool) × ℕ) × List Bool => u.1.1.1.1) encAll encIn := by
-    fun_prop
+  have hu1 := fst (encProd (encProd (encProd encIn encWordState) encBits) encNat) encBits
+  have hu11 := (fst (encProd (encProd encIn encWordState) encBits) encNat).comp hu1
+  have hu111 := (fst (encProd encIn encWordState) encBits).comp hu11
+  have ha := (fst encIn encWordState).comp hu111
+  have hsc := (snd encIn encWordState).comp hu111
+  have hp' := hp.comp ha
   have hm' := hm.comp ha
-  have hpt := encPointState_point_polyTime ((hst.comp ha))
-  have _hp' := hp.comp ha
-  have _htake := listTakeWithInput hpt hm'
-  have _hdrop := listTakeWithInput (listDropWithInput hpt hm') hm'
-  polytime
+  have h2m := unary_add' hm' hm'
+  have hpt := encPointState_point_polyTime (hst.comp ha)
+  have hch := Sumcheck.encWordState_challenges_polyTime hsc
+  have ht := (snd (encProd (encProd encIn encWordState) encBits) encNat).comp hu1
+  have hrs := decodeResidues_pt hp' h2m ((snd (encProd encIn encWordState) encBits).comp hu11)
+  exact encPointState_mk_polyTime
+    (lineMod_pt hp' h2m ((listAppend encNat).comp ((listTakeWithInput hpt hm').prod hch))
+      ((listAppend encNat).comp (hch.prod (listTakeWithInput (listDropWithInput hpt hm') hm'))) ht)
+    (ComputableInPolyTime.evalCoeffListMod hp' ht hrs)
+    (bool_and' (Sumcheck.encWordState_ok_polyTime hsc)
+      (decide_eq' (binary_mod' (binary_mul'
+        (ComputableInPolyTime.evalCoeffListMod hp' (const 0) hrs)
+        (ComputableInPolyTime.evalCoeffListMod hp' (const 1) hrs)) hp')
+        (binary_mod' (Sumcheck.encWordState_claim_polyTime hsc) hp')))
 
 /-- Selected prime modulus on instances is polynomial-time computable in binary. -/
 lemma modulus_polyTime (F : Family I) {encI : I ↪ List Bool} (hF : F.IsPolyTime encI) :
     ComputableInPolyTime (fun a : Instance I => modulus F a.index) (encInstance I encI)
-      encNat := by
-  have _hm : ComputableInPolyTime (fun a : Instance I => F.dim a.index) (encInstance I encI)
-      encUnary := hF.dim.comp (by fun_prop)
-  have _ht : ComputableInPolyTime (fun a : Instance I => F.steps a.index) (encInstance I encI)
-      encUnary := hF.steps.comp (by fun_prop)
-  exact unary_to_binary.comp (by polytime)
+      encNat :=
+  let hidx := encInstance_index_polyTime I encI (id' (encIn := encInstance I encI))
+  unary_to_binary.comp (unary_bertrandPrime
+    (unary_add' (unary_mul' (unary_mul' (const 16) (hF.dim.comp hidx)) (hF.steps.comp hidx))
+      (const 4)))
 
 /-- One level runs in strict oracle-polynomial time, for a binary modulus, a unary coin width
 and a unary number of address bits. -/
@@ -794,7 +802,7 @@ private lemma isOraclePPTOn_levelExec {α : Type} {encIn : α ↪ List Bool} {p 
     unfold lineExec
     exact polyChallengeRound_ppt (hp.comp (fst _ _)) (hm1.unary_add' hm1) (hcw.comp (fst _ _))
       ((lineExec_post_pt hp hm hst).isOraclePPTOn (Operation := Unit))
-  realize_ppt [levelExec]
+  exact hloop.bind_with hline
 
 /-- The `t` levels of the word verifier run in strict oracle-polynomial time when the number of
 address bits and the number of squarings are polynomial-time computable in unary. -/
@@ -808,40 +816,25 @@ private lemma wordLoop_ppt (F : Family I) {encI : I ↪ List Bool} (hF : F.IsPol
   have hm := hF.dim.comp hidx
   have ht := hF.steps.comp hidx
   have hp := modulus_polyTime F hF
-  have hcw : ComputableInPolyTime
-      (fun a : Instance I => coinBits (modulus F a.index) (challengeCount F a.index))
-      E encUnary := by
-    have hch : ComputableInPolyTime (fun a : Instance I => challengeCount F a.index) E encNat :=
-      unary_to_binary.comp (by polytime)
-    polytime
-  have hstart : ComputableInPolyTime startState E encPointState := by
-    have hrc : ComputableInPolyTime (fun a : Instance I => a.row ++ a.col) E encBits := by
-      polytime
-    have hbits : ComputableInPolyTime (fun a : Instance I => (a.row ++ a.col).map Bool.toNat)
-        E encNatList := (map (unary_to_binary.comp bool_toUnary)).comp (bitsToList.comp hrc)
-    unfold startState
-    polytime
-  have hstep : IsOraclePPTOn (encProd E encPointState) encPointState
-      (fun q => levelExec (modulus F q.1.index)
-        (coinBits (modulus F q.1.index) (challengeCount F q.1.index)) (F.dim q.1.index) q.2) :=
-    isOraclePPTOn_levelExec (hp.comp (by fun_prop)) (hcw.comp (by fun_prop))
-      (hm.comp (by fun_prop)) (by fun_prop)
-  let inv (a : Instance I) (_ : ℕ) (st : PointState) : Prop :=
-    st.point.length ≤ F.dim a.index + F.dim a.index + (a.row.length + a.col.length) ∧
-      (∀ v ∈ st.point, (encNat v).length ≤ (encNat (modulus F a.index)).length + 1) ∧
-      (encNat st.value).length ≤ (encNat (modulus F a.index)).length + 1
+  have hcw := coinBits_pt hp (unary_to_binary.comp (unary_mul' ht (unary_add' hm (const 1))))
   have hsmall (v : ℕ) (hv : v ≤ 1) (q : ℕ) : (encNat v).length ≤ (encNat q).length + 1 := by
     simp only [encNat_apply, Nat.size_eq_bits_len]
     exact (Nat.size_le_size hv).trans (by simp)
-  have hMod := hp.polyBounded_length
-  exact (IsOraclePPTOn.iterateWith_spec ht hstart hstep inv
-    (fun a => ⟨by simp [startState], fun v hv => by
-      simp only [startState, List.mem_map] at hv
-      obtain ⟨b, _, rfl⟩ := hv
+  have _hMod := hp.polyBounded_length
+  exact (IsOraclePPTOn.iterateWith_spec ht
+    (encPointState_mk_polyTime ((map (unary_to_binary.comp bool_toUnary)).comp
+      (bitsToList.comp (bitsAppend (encInstance_row_polyTime I encI id')
+        (encInstance_col_polyTime I encI id')))) (const 1) (const true))
+    (isOraclePPTOn_levelExec (hp.comp (fst E encPointState)) (hcw.comp (fst E encPointState))
+      (hm.comp (fst E encPointState)) (snd E encPointState))
+    (fun a _ st => st.point.length ≤ F.dim a.index + F.dim a.index + (a.row.length + a.col.length) ∧
+      (∀ v ∈ st.point, (encNat v).length ≤ (encNat (modulus F a.index)).length + 1) ∧
+      (encNat st.value).length ≤ (encNat (modulus F a.index)).length + 1)
+    (fun a => ⟨by simp, fun v hv => by
+      obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv
       exact hsmall _ (by cases b <;> simp) _, hsmall 1 le_rfl _⟩)
     (fun a _ st _ _ next hnext => by
-      obtain ⟨hl, hv, hval⟩ :=
-        levelExec_bounds (modulus_spec F a.index).1.pos st next hnext
+      obtain ⟨hl, hv, hval⟩ := levelExec_bounds (modulus_spec F a.index).1.pos st next hnext
       exact ⟨hl ▸ Nat.le_add_right _ _, fun v h => (hv v h).trans (Nat.le_succ _), hval⟩)
     (size := fun a =>
       2 * ((F.dim a.index + F.dim a.index + (a.row.length + a.col.length)) *
@@ -849,14 +842,11 @@ private lemma wordLoop_ppt (F : Family I) {encI : I ↪ List Bool} (hF : F.IsPol
       2 * ((encNat (modulus F a.index)).length + 1) + 16)
     (by growth_poly)
     (fun a _ st _ hst => by
-      have hpt : (encNatList st.point).length ≤
-          (F.dim a.index + F.dim a.index + (a.row.length + a.col.length)) *
-            (2 * ((encNat (modulus F a.index)).length + 1) + 1) :=
-        length_encList_le_mul encNat hst.1 hst.2.1
-      have hval := hst.2.2
-      generalize (F.dim a.index + F.dim a.index + (a.row.length + a.col.length)) *
-        (2 * ((encNat (modulus F a.index)).length + 1) + 1) = B at hpt ⊢
-      enc_len [encPointState_apply, encPointStateFields])).1
+      have := length_encList_le_mul encNat hst.1 hst.2.1
+      have := hst.2.2
+      simp only [encPointState_apply, encPointStateFields, encNatList, length_encProd,
+        encBool_apply, List.length_singleton]
+      omega)).1
 
 /-- **The word verifier runs in strict oracle-polynomial time** when the number of address bits
 and the number of squarings are polynomial-time computable in unary from the family index and the
@@ -865,21 +855,22 @@ theorem isOraclePPTOn_wordVerifier (F : Family I) {encI : I ↪ List Bool}
     (hF : F.IsPolyTime encI) :
     IsOraclePPTOn (encInstance I encI) encBool (wordVerifier F) := by
   let E := encInstance I encI
-  have hm : ComputableInPolyTime (fun a : Instance I => F.dim a.index) E encNat :=
-    unary_to_binary.comp (hF.dim.comp (encInstance_index_polyTime I encI (id' (encIn := E))))
-  have hp := modulus_polyTime F hF
-  have hrow : ComputableInPolyTime (fun a : Instance I => a.row.length) E encNat :=
-    unary_to_binary.comp (by polytime)
-  have hcol : ComputableInPolyTime (fun a : Instance I => a.col.length) E encNat :=
-    unary_to_binary.comp (by polytime)
-  have hev : ComputableInPolyTime
-      (fun q : Instance I × PointState => F.evalBase q.1.index (modulus F q.1.index) q.2.point)
-      (encProd E encPointState) encNat := by
-    have hidx : ComputableInPolyTime (fun q : Instance I × PointState => q.1.index)
-        (encProd E encPointState) encI := by fun_prop
-    exact hF.evalBase.comp (hidx.prod ((hp.comp (by fun_prop)).prod (by fun_prop)))
-  have hloop := wordLoop_ppt F hF
-  realize_ppt [wordVerifier]
+  have hm := hF.dim.comp (encInstance_index_polyTime I encI (id' (encIn := E)))
+  have h1 := fst E encPointState
+  have h2 := snd E encPointState
+  have hp1 := (modulus_polyTime F hF).comp h1
+  exact IsOraclePPTOn.ite
+    ((bool_and' (decide_eq' (length_bits_comp (encInstance_row_polyTime I encI id')) hm)
+      (decide_eq' (length_bits_comp (encInstance_col_polyTime I encI id')) hm)).of_enc_eq
+      (g := fun a : Instance I =>
+        decide (a.row.length = F.dim a.index ∧ a.col.length = F.dim a.index))
+      fun _ => congrArg encBool (by simp only [Bool.decide_and, Function.comp_apply]))
+    ((wordLoop_ppt F hF).map_with
+      (bool_and' (encPointState_ok_polyTime h2)
+        (decide_eq' (binary_mod' (hF.evalBase.comp ((encInstance_index_polyTime I encI h1).prod
+          (hp1.prod (encPointState_point_polyTime h2)))) hp1)
+          (binary_mod' (encPointState_value_polyTime h2) hp1))))
+    ((const false).isOraclePPTOn (Operation := Unit))
 
 /-- **Interactive proof for entries of matrix powers.** For a family of matrices with row sums at
 most `1` (such as deterministic transition matrices), with the number of address bits and of
@@ -914,34 +905,29 @@ open Cslib.Complexity.Interaction (History)
 /-- The challenges announced in a history of the word verifier: the messages at odd positions,
 decoded as binary naturals. -/
 @[expose] def historyChallenges : History → List ℕ
+  | [] => []
+  | [_] => []
   | _ :: (q, _) :: h => Decoder.nat.decode q :: historyChallenges h
-  | _ => []
 
 /-- Appending one request-and-challenge pair appends the decoded challenge to
 `historyChallenges` whenever the prior history has even length. -/
-theorem historyChallenges_append_pair (h : History) (hh : Even h.length)
-    (q₁ q₂ w₁ w₂ : List Bool) :
+theorem historyChallenges_append_pair : ∀ (h : History), Even h.length →
+    ∀ (q₁ q₂ w₁ w₂ : List Bool),
     historyChallenges (h ++ [(q₁, w₁), (q₂, w₂)]) =
-      historyChallenges h ++ [Decoder.nat.decode q₂] := by
-  induction h using historyChallenges.induct with
-  | case1 _ _ _ h ih =>
+      historyChallenges h ++ [Decoder.nat.decode q₂]
+  | [], _, _, _, _, _ => rfl
+  | [_], hh, _, _, _, _ => by simp at hh
+  | _ :: (_, _) :: h, hh, q₁, q₂, w₁, w₂ => by
     simp only [List.length_cons, Nat.even_add_one, not_not] at hh
-    simp [historyChallenges, ih hh]
-  | case2 h hne =>
-    rcases h with _ | ⟨x, _ | ⟨y, h⟩⟩
-    · simp [historyChallenges]
-    · simp at hh
-    · exact absurd rfl (hne x y.1 y.2 h)
+    simp only [List.cons_append, historyChallenges, historyChallenges_append_pair h hh]
 
 /-- The number of extracted challenges is half the history length. -/
-theorem length_historyChallenges (h : History) : (historyChallenges h).length = h.length / 2 := by
-  induction h using historyChallenges.induct with
-  | case1 _ _ _ h ih => simp [historyChallenges, ih]; omega
-  | case2 h hne =>
-    rcases h with _ | ⟨x, _ | ⟨y, h⟩⟩
-    · rfl
-    · simp [historyChallenges]
-    · exact absurd rfl (hne x y.1 y.2 h)
+theorem length_historyChallenges : ∀ (h : History), (historyChallenges h).length = h.length / 2
+  | [] => rfl
+  | [_] => by simp [historyChallenges]
+  | _ :: (_, _) :: h => by
+    simp only [historyChallenges, List.length_cons, length_historyChallenges h]
+    omega
 
 private theorem historyChallenges_round {h : History} {n k : ℕ} {cs : List ℕ}
     (hlen : h.length = 2 * (n + k)) (hdrop : (historyChallenges h).drop n = cs)
@@ -1003,9 +989,10 @@ private theorem mem_support_run_requestRound {σ : Type}
       z.2 = h ++ [([], reply h []), (encNat c, reply (h ++ [([], reply h [])]) (encNat c))] := by
   simp only [Complexity.Prover.run_bind, Complexity.Prover.run_map,
     Complexity.Prover.run_query, Complexity.Prover.run_sample, Complexity.Prover.run_pure,
-    StateT.run] at hz
-  supp_cases hz with ⟨_, rfl, _, ⟨c, hc, rfl⟩, _, rfl, rfl⟩
-  refine ⟨c, hc, ?_, ?_⟩ <;> simp [Prod.map]
+    StateT.run, PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
+    Prover.ofHistoryFun, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq] at hz
+  rcases hz with ⟨_, ⟨c, hc, rfl⟩, rfl⟩
+  exact ⟨c, hc, rfl, List.append_assoc _ _ _⟩
 
 /-- Every execution of `wordVerifier F a` against any history-based prover with replies of length
 at most `B` exchanges at most `2 * F.steps a.index * (F.dim a.index + 1)` messages, with every
@@ -1063,88 +1050,84 @@ theorem support_run_wordVerifier_ofHistoryFun_bounds (F : Family I) (a : Instanc
               (2 * ℓ * (F.dim a.index + 1) + 2 * j) h' w h'inv.1 h'inv.2 hw
             exact ⟨by omega, this.2⟩) y hy
         have hline := hStep _ _ _ _ y.2 z hyinv.1 hyinv.2 hz
-        exact ⟨by linarith [hline.1], hline.2⟩) (final, hfin) hmem
+        have hstep_len : 2 * ℓ * (F.dim a.index + 1) + 2 * F.dim a.index + 2 =
+            2 * (ℓ + 1) * (F.dim a.index + 1) := by ring
+        exact ⟨by omega, hline.2⟩) (final, hfin) hmem
   · simp only [hlen, decide_false, Bool.false_eq_true, ↓reduceIte, Complexity.Prover.run_pure,
       PMF.mem_support_pure_iff] at hout
     subst hout
     exact ⟨Nat.zero_le _, by simp⟩
 
-private def LevelInv (F : Family I) (a : Instance I) [Fact (modulus F a.index).Prime]
+private def LevelInv (F : Family I) (a : Instance I) (p : ℕ) [Fact p.Prime]
     (ℓ : ℕ) (st : PointState) (h : History) : Prop :=
   h.length = 2 * ((F.dim a.index + 1) * ℓ) ∧
-    (∀ c ∈ historyChallenges h, c < modulus F a.index) ∧
-    levelPoint (modulus F a.index) (F.dim a.index) (startState a).point
-      (historyChallenges h) ℓ = st.point ∧
+    (∀ c ∈ historyChallenges h, c < p) ∧
+    levelPoint p (F.dim a.index) (startState a).point (historyChallenges h) ℓ = st.point ∧
     st.ok = true ∧ st.point.length = F.dim a.index + F.dim a.index ∧
-    LevelClaim.ofPoint (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index) st.point)
-        (st.value : ZMod (modulus F a.index)) ∈
-      levelLang (baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - ℓ))
+    LevelClaim.ofPoint (vecOfList p (F.dim a.index + F.dim a.index) st.point) (st.value : ZMod p) ∈
+      levelLang (baseMod F a.index p ^ 2 ^ (F.steps a.index - ℓ))
 
-private def RoundInv (F : Family I) (a : Instance I) [Fact (modulus F a.index).Prime]
+private def RoundInv (F : Family I) (a : Instance I) (p : ℕ) [Fact p.Prime]
     (ℓ : ℕ) (st : PointState) (k : ℕ) (sc : WordState) (h : History) : Prop :=
   h.length = 2 * ((F.dim a.index + 1) * ℓ + k) ∧
-    (∀ c ∈ historyChallenges h, c < modulus F a.index) ∧
-    levelPoint (modulus F a.index) (F.dim a.index) (startState a).point
-      (historyChallenges h) ℓ = st.point ∧
+    (∀ c ∈ historyChallenges h, c < p) ∧
+    levelPoint p (F.dim a.index) (startState a).point (historyChallenges h) ℓ = st.point ∧
     (historyChallenges h).drop ((F.dim a.index + 1) * ℓ) = sc.challenges ∧
     sc.ok = true ∧ st.point.length = F.dim a.index + F.dim a.index ∧
-    (sc.claim : ZMod (modulus F a.index)) = Sumcheck.partialSum
-      (summandAt (baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - 1 - ℓ))
-        (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index) st.point))
-      (vecOfList (modulus F a.index) k sc.challenges)
+    (sc.claim : ZMod p) = Sumcheck.partialSum
+      (summandAt (baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ))
+        (vecOfList p (F.dim a.index + F.dim a.index) st.point))
+      (vecOfList p k sc.challenges)
 
-private theorem levelInv_zero (F : Family I) (a : Instance I) [Fact (modulus F a.index).Prime]
+private theorem levelInv_zero (F : Family I) (a : Instance I) (p : ℕ) [Fact p.Prime]
     (h1 : a.row.length = F.dim a.index) (h2 : a.col.length = F.dim a.index)
     (hentry : (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) = 1) :
-    LevelInv F a 0 (startState a) [] := by
-  refine ⟨rfl, by simp [historyChallenges], rfl, rfl, by simp [startState, h1, h2], ?_⟩
+    LevelInv F a p 0 (startState a) [] := by
+  refine ⟨rfl, by simp only [historyChallenges, List.not_mem_nil, false_implies, implies_true],
+    rfl, rfl, by simp only [startState, List.length_map, List.length_append, h1, h2], ?_⟩
   simp only [startState, Nat.cast_one, Nat.sub_zero]
   rw [vecOfList_startState _ a h1 h2]
   exact (ofEntry_mem_levelLang _ _ _ _).mpr (by rw [baseMod_pow_apply, hentry, Nat.cast_one])
 
-private theorem roundInv_zero (F : Family I) (a : Instance I) [Fact (modulus F a.index).Prime]
+private theorem roundInv_zero (F : Family I) (a : Instance I) (p : ℕ) [Fact p.Prime]
     {ℓ : ℕ} (hℓ : ℓ < F.steps a.index) {st : PointState} {h : History}
-    (hinv : LevelInv F a ℓ st h) : RoundInv F a ℓ st 0 ⟨[], st.value, st.ok⟩ h := by
+    (hinv : LevelInv F a p ℓ st h) : RoundInv F a p ℓ st 0 ⟨[], st.value, st.ok⟩ h := by
   obtain ⟨hlen, hclt, hpt, hok, hptlen, hval⟩ := hinv
   have hcs : (historyChallenges h).length = (F.dim a.index + 1) * ℓ := by
     rw [length_historyChallenges, hlen]
     omega
   refine ⟨by rw [hlen, add_zero], hclt, hpt, List.drop_eq_nil_of_le hcs.le, hok, hptlen, ?_⟩
-  have hpow : baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - ℓ) =
-      baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - 1 - ℓ) *
-        baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - 1 - ℓ) := by
+  have hpow : baseMod F a.index p ^ 2 ^ (F.steps a.index - ℓ) =
+      baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ) *
+        baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ) := by
     rw [show F.steps a.index - ℓ = F.steps a.index - 1 - ℓ + 1 by omega, pow_succ, pow_mul, sq]
   rw [hpow, ← mem_language_rel_zero] at hval
   obtain ⟨_, hval⟩ := hval
-  have hel : vecOfList (modulus F a.index) 0 [] = Fin.elim0 := funext fun j => j.elim0
+  have hel : vecOfList p 0 [] = Fin.elim0 := funext fun j => j.elim0
   rw [hel]
   exact hval.symm
 
-private theorem roundInv_succ (F : Family I) (a : Instance I) [Fact (modulus F a.index).Prime]
+private theorem roundInv_succ (F : Family I) (a : Instance I) (p : ℕ) [hp : Fact p.Prime]
     (reply : History → List Bool → List Bool) {ℓ k : ℕ} (hk : k < F.dim a.index)
     {st : PointState} {sc : WordState} {h : History}
-    (hinv : RoundInv F a ℓ st k sc h) (cw : ℕ)
-    (hcs : ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < modulus F a.index) ∧
-      reply h [] = encodeResidues (modulus F a.index) cs ∧
-      Polynomial.ofNatCoeffList (modulus F a.index) cs =
+    (hinv : RoundInv F a p ℓ st k sc h) (cw : ℕ)
+    (hcs : ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < p) ∧
+      reply h [] = encodeResidues p cs ∧
+      Polynomial.ofNatCoeffList p cs =
         Sumcheck.roundPoly
-          (summandAt (baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - 1 - ℓ))
-            (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index) st.point))
-          (vecOfList (modulus F a.index) k sc.challenges))
+          (summandAt (baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ))
+            (vecOfList p (F.dim a.index + F.dim a.index) st.point))
+          (vecOfList p k sc.challenges))
     (z : WordState × History)
-    (hz : z ∈ ((Prover.ofHistoryFun reply).run
-      (sumcheckStep (modulus F a.index) cw sc) h).support) :
-    RoundInv F a ℓ st (k + 1) z.1 z.2 := by
+    (hz : z ∈ ((Prover.ofHistoryFun reply).run (sumcheckStep p cw sc) h).support) :
+    RoundInv F a p ℓ st (k + 1) z.1 z.2 := by
   unfold RoundInv at hinv ⊢
   obtain ⟨hlen, hclt, hpt, hdrop, hok, hptlen, hclaim⟩ := hinv
   obtain ⟨cs, hcslen, hcslt, hreply, hpoly⟩ := hcs
   obtain ⟨r, hr, h1, h2⟩ := mem_support_run_requestRound reply _ _
-    (fun raw r => sc.advance (modulus F a.index) (decodeResidues (modulus F a.index) 2 raw) r)
-    h z hz
-  set p := modulus F a.index
-  set m := F.dim a.index
-  set P := summandAt (baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ))
-    (vecOfList p (m + m) st.point)
+    (fun raw r => sc.advance p (decodeResidues p 2 raw) r) h z hz
+  let P := summandAt (baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ))
+    (vecOfList p (F.dim a.index + F.dim a.index) st.point)
   obtain ⟨hle, hsclen, hhist⟩ := historyChallenges_round hlen hdrop [] (reply h []) _ r
   rw [← h2] at hhist
   have hdeg := Sumcheck.natDegree_roundPoly_le 2 P (fun j => degreeOf_summand_le _ _ _ j) hk
@@ -1153,17 +1136,18 @@ private theorem roundInv_succ (F : Family I) (a : Instance I) [Fact (modulus F a
       ((reply h []).take (polyLimit p 2))).map (Nat.cast : ℕ → ZMod p)) =
       Sumcheck.roundPoly P (vecOfList p k sc.challenges) := by
     change Polynomial.ofNatCoeffList p (decodeResidues p 2 ((reply h []).take (polyLimit p 2))) = _
-    rw [hreply, ofNatCoeffList_decodeResidues_take_encodeResidues (Nat.Prime.pos Fact.out) 2
-      hcslt hcslen, hpoly]
+    rw [hreply, ofNatCoeffList_decodeResidues_take_encodeResidues hp.out.pos 2 hcslt hcslen, hpoly]
   refine ⟨?_, ?_, ?_, ?_, ?_, hptlen, ?_⟩
-  · rw [h2]; simp only [List.length_append, List.length_cons, List.length_nil, hlen]; ring
+  · rw [h2, List.length_append, List.length_cons, List.length_cons, List.length_nil, hlen]
+    omega
   · intro c hc
     rw [hhist, List.mem_append, List.mem_singleton] at hc
     rcases hc with hc | rfl
     · exact hclt c hc
-    · exact lt_of_mem_support_sampleModNat (Nat.Prime.pos Fact.out) hr
+    · exact lt_of_mem_support_sampleModNat hp.out.pos hr
   · rw [hhist, levelPoint_append _ _ _ _ _ _ hle, hpt]
-  · rw [hhist, List.drop_append_of_le_length hle, hdrop, h1]; rfl
+  · rw [hhist, List.drop_append_of_le_length hle, hdrop, h1]
+    rfl
   · rw [h1, WordState.advance_ok_iff (d := 2) _ _ _ (by rw [hdec']; exact hdeg), hdec']
     exact ⟨hok, hdeg, (Sumcheck.roundPoly_eval_zero_add_one P hk _).trans hclaim.symm⟩
   · rw [h1]
@@ -1172,29 +1156,28 @@ private theorem roundInv_succ (F : Family I) (a : Instance I) [Fact (modulus F a
     rw [Polynomial.natCast_evalCoeffListMod, hdec', Sumcheck.eval_roundPoly_eq,
       vecOfList_append_singleton hsclen]
 
-private theorem levelInv_of_roundInv (F : Family I) (a : Instance I)
-    [Fact (modulus F a.index).Prime] (reply : History → List Bool → List Bool)
-    {ℓ : ℕ} (hℓ : ℓ < F.steps a.index) {st : PointState} {sc : WordState} {h : History}
-    (hinv : RoundInv F a ℓ st (F.dim a.index) sc h) (cw : ℕ)
+private theorem levelInv_of_roundInv (F : Family I) (a : Instance I) (p : ℕ) [hp : Fact p.Prime]
+    (reply : History → List Bool → List Bool) {ℓ : ℕ} (hℓ : ℓ < F.steps a.index)
+    {st : PointState} {sc : WordState} {h : History}
+    (hinv : RoundInv F a p ℓ st (F.dim a.index) sc h) (cw : ℕ)
     (hcs : ∃ cs : List ℕ, cs.length ≤ F.dim a.index + F.dim a.index + 1 ∧
-      (∀ c ∈ cs, c < modulus F a.index) ∧ reply h [] = encodeResidues (modulus F a.index) cs ∧
-      Polynomial.ofNatCoeffList (modulus F a.index) cs =
+      (∀ c ∈ cs, c < p) ∧ reply h [] = encodeResidues p cs ∧
+      Polynomial.ofNatCoeffList p cs =
         restrictLine
-          (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
+          (vecOfList p (F.dim a.index + F.dim a.index)
             (st.point.take (F.dim a.index) ++ sc.challenges))
-          (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
+          (vecOfList p (F.dim a.index + F.dim a.index)
             (sc.challenges ++ (st.point.drop (F.dim a.index)).take (F.dim a.index)))
-          (table (baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - 1 - ℓ))))
+          (table (baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ))))
     (z : PointState × History)
-    (hz : z ∈ ((Prover.ofHistoryFun reply).run
-      (lineExec (modulus F a.index) cw (F.dim a.index) st sc) h).support) :
-    LevelInv F a (ℓ + 1) z.1 z.2 := by
-  unfold RoundInv at hinv; unfold LevelInv
+    (hz : z ∈ ((Prover.ofHistoryFun reply).run (lineExec p cw (F.dim a.index) st sc) h).support) :
+    LevelInv F a p (ℓ + 1) z.1 z.2 := by
+  unfold RoundInv at hinv
+  unfold LevelInv
   obtain ⟨hlen, hclt, hpt, hdrop, hok, hptlen, hclaim⟩ := hinv
   obtain ⟨cs, hcslen, hcslt, hreply, hpoly⟩ := hcs
-  set p := modulus F a.index
-  set m := F.dim a.index
-  set N := baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ)
+  let m := F.dim a.index
+  let N := baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ)
   obtain ⟨c, hc, h1, h2⟩ := mem_support_run_requestRound reply (polyLimit p (m + m))
     (sampleModNat cw p) (fun raw c => (⟨lineMod p (m + m) (st.point.take m ++ sc.challenges)
         (sc.challenges ++ (st.point.drop m).take m) c,
@@ -1207,7 +1190,8 @@ private theorem levelInv_of_roundInv (F : Family I) (a : Instance I)
   let xEnd : LevelEnd (ZMod p) m :=
     ⟨vecOfList p (m + m) st.point, ⟨vecOfList p m sc.challenges, (sc.claim : ZMod p)⟩⟩
   have hl : xEnd.left = vecOfList p (m + m) (st.point.take m ++ sc.challenges) := by
-    rw [vecOfList_append (by simp [hptlen]), vecOfList_take_castAdd]
+    rw [vecOfList_append (List.length_take_of_le ((Nat.le_add_right m m).trans_eq hptlen.symm)),
+      vecOfList_take_castAdd]
   have hr : xEnd.right = vecOfList p (m + m) (sc.challenges ++ (st.point.drop m).take m) := by
     rw [vecOfList_append hsclen, vecOfList_drop_natAdd]
   have hq : ∀ x : ℕ, ((evalCoeffListMod p x (decodeResidues p (m + m)
@@ -1215,28 +1199,29 @@ private theorem levelInv_of_roundInv (F : Family I) (a : Instance I)
       (restrictLine xEnd.left xEnd.right (table N)).eval (x : ZMod p) := fun x => by
     rw [Polynomial.natCast_evalCoeffListMod]
     change (Polynomial.ofNatCoeffList p _).eval (x : ZMod p) = _
-    rw [hreply, ofNatCoeffList_decodeResidues_take_encodeResidues (Nat.Prime.pos Fact.out) (m + m)
+    rw [hreply, ofNatCoeffList_decodeResidues_take_encodeResidues hp.out.pos (m + m)
       hcslt hcslen, hpoly, ← hl, ← hr]
-  have hend : xEnd ∈ endLang N := ⟨(), hclaim.symm⟩
   rcases z with ⟨z1, z2⟩
-  dsimp only at h1 h2 hhist ⊢; subst h1
+  dsimp only at h1 h2 hhist ⊢
+  subst h1
   refine ⟨?_, ?_, ?_, ?_, length_lineMod .., ?_⟩
-  · rw [h2]; simp only [List.length_append, List.length_cons, List.length_nil, hlen]; ring
+  · rw [h2, List.length_append, List.length_cons, List.length_cons, List.length_nil, hlen]
+    ring
   · intro r hr'
     rw [hhist, List.mem_append, List.mem_singleton] at hr'
     rcases hr' with hr' | rfl
     · exact hclt r hr'
-    · exact lt_of_mem_support_sampleModNat (Nat.Prime.pos Fact.out) hc
+    · exact lt_of_mem_support_sampleModNat hp.out.pos hc
   · rw [hhist, levelPoint, levelPoint_append _ _ _ _ _ _ hle, hpt,
       List.drop_append_of_le_length hle, hdrop,
-      List.take_of_length_le (by rw [List.length_append, hsclen]; exact le_rfl)]
-    rw [nextPoint, List.take_append_of_le_length hsclen.ge, List.take_of_length_le hsclen.le,
+      List.take_of_length_le ((List.length_append ..).trans (congrArg (· + 1) hsclen)).le,
+      nextPoint, List.take_append_of_le_length hsclen.ge, List.take_of_length_le hsclen.le,
       List.getD_eq_getElem?_getD, List.getElem?_append_right hsclen.le, hsclen, Nat.sub_self]
     rfl
   · simp only [hok, Bool.true_and, decide_eq_true_eq]
     rw [← ZMod.natCast_eq_natCast_iff', Nat.cast_mul, hq 0, hq 1, Nat.cast_zero, Nat.cast_one,
       eval_restrictLine_mul]
-    exact (mem_endLang N xEnd).mp hend
+    exact (mem_endLang N xEnd).mp ⟨(), hclaim.symm⟩
   · simp only [levelLang, Set.mem_ofPred_eq, LevelClaim.point, LevelClaim.value]
     rw [show F.steps a.index - (ℓ + 1) = F.steps a.index - 1 - ℓ by omega, vecOfList_lineMod,
       hq c, ← hl, ← hr, eval_restrictLine]
@@ -1291,24 +1276,25 @@ theorem acceptProb_wordVerifier_of_honestHistory (F : Family I) (a : Instance I)
       Complexity.Prover.run_map, PMF.mem_support_map_iff] at hz
     obtain ⟨⟨final, s⟩, hfin, rfl⟩ := hz
     obtain ⟨-, -, -, hok, -, hval⟩ := mem_support_run_iterate (Prover.ofHistoryFun reply) _
-      (LevelInv F a) _ _ _ (levelInv_zero F a h1 h2 hentry)
+      (LevelInv F a (modulus F a.index)) _ _ _ (levelInv_zero F a (modulus F a.index) h1 h2 hentry)
       (fun ℓ st h hℓ hinv w hw => by
         rw [levelExec, Complexity.Prover.run_bind, PMF.mem_support_bind_iff] at hw
         obtain ⟨y, hy, hw⟩ := hw
-        have hyinv := mem_support_run_iterate (Prover.ofHistoryFun reply) _ (RoundInv F a ℓ st)
-          _ _ h (roundInv_zero F a hℓ hinv)
+        have hyinv := mem_support_run_iterate (Prover.ofHistoryFun reply) _
+          (RoundInv F a (modulus F a.index) ℓ st) _ _ h
+          (roundInv_zero F a (modulus F a.index) hℓ hinv)
           (fun k sc h' hk h'inv u hu => by
             have hspec := hsc h' ℓ k hℓ hk h'inv.1 h'inv.2.1
             have hpt' := h'inv.2.2.1
             dsimp only [startState] at hpt'
             rw [hpt', h'inv.2.2.2.1] at hspec
-            exact roundInv_succ F a reply hk h'inv _ hspec u hu) y hy
+            exact roundInv_succ F a (modulus F a.index) reply hk h'inv _ hspec u hu) y hy
         have hlspec := hline y.2 ℓ hℓ hyinv.1 hyinv.2.1
         have hpt' := hyinv.2.2.1
         dsimp only [startState] at hpt'
         dsimp only at hlspec
         rw [hpt', hyinv.2.2.2.1] at hlspec
-        exact levelInv_of_roundInv F a reply hℓ hyinv _ hlspec w hw) _ hfin
+        exact levelInv_of_roundInv F a (modulus F a.index) reply hℓ hyinv _ hlspec w hw) _ hfin
     dsimp only at hok hval
     simp only [Prod.map, hok, Bool.true_and, decide_eq_true_eq]
     rw [← ZMod.natCast_eq_natCast_iff', F.evalBase_spec _ _ Fact.out]

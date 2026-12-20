@@ -15,15 +15,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Int.CardIntervalMod
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -172,32 +171,19 @@ private theorem publicCoinShape_eq_pairsFrom (m t K : ℕ) :
     | succ n ih =>
       rw [show 2 * (n + 1) = 2 * n + 1 + 1 by omega, List.range_succ_eq_map, List.map_cons,
         List.range_succ_eq_map, List.map_cons, List.map_cons, List.map_map, List.map_map]
-      have h1 : f (2 * a + 1 + 0) =
-          if a < t * (m + 1) then
-            (.prover, (if a % (m + 1) < m then 3 else m + m + 1) * elemWidth p)
-          else (.prover, 0) := by
-        simp only [f, add_zero, show (2 * a + 1) % 2 = 1 by omega, one_ne_zero, ↓reduceIte,
-          show (2 * a + 1) / 2 = a by omega]
-      have h2 : f (2 * a + 1 + (0 + 1)) =
-          if a < t * (m + 1) then (.verifier, cw) else (.verifier, 0) := by
-        simp only [f, show (2 * a + 1 + (0 + 1)) % 2 = 0 by omega, ↓reduceIte,
-          show 2 * a + 1 + (0 + 1) ≠ 0 by omega,
-          show (2 * a + 1 + (0 + 1) - 1) / 2 = a by omega]
       have htail : (List.range (2 * n)).map (((fun i => f (2 * a + 1 + i)) ∘ Nat.succ) ∘ Nat.succ) =
           (List.range (2 * n)).map (fun i => f (2 * (a + 1) + 1 + i)) :=
         List.map_congr_left fun i _ => congrArg f (by omega)
       simp only [pairsFrom, pairAt]
-      change f (2 * a + 1 + 0) :: f (2 * a + 1 + (0 + 1)) ::
-          (List.range (2 * n)).map (((fun i => f (2 * a + 1 + i)) ∘ Nat.succ) ∘ Nat.succ) = _
-      rw [h1, h2, htail, ih (a + 1)]
+      change f (2 * a + 1 + 0) :: f (2 * a + 1 + (0 + 1)) :: _ = _
+      rw [htail, ih (a + 1)]
+      simp only [f, add_zero, show (2 * a + 1) % 2 = 1 by omega, one_ne_zero, ↓reduceIte,
+        show (2 * a + 1) / 2 = a by omega, show (2 * a + 1 + 1) % 2 = 0 by omega,
+        show 2 * a + 1 + 1 ≠ 0 by omega, show (2 * a + 1 + 1 - 1) / 2 = a by omega]
       split_ifs <;> rfl
   change (List.range (2 * K + 1)).map f = _
   rw [List.range_succ_eq_map, List.map_cons, List.map_map]
-  congr 1
-  have h0 : (List.range (2 * K)).map (f ∘ Nat.succ) =
-      (List.range (2 * K)).map (fun i => f (2 * 0 + 1 + i)) :=
-    List.map_congr_left fun i _ => congrArg f (by omega)
-  exact h0.trans (haux 0 K)
+  exact congrArg _ ((List.map_congr_left fun i _ => congrArg f (by omega)).trans (haux 0 K))
 
 private theorem pairsFrom_add (p m t cw a n₁ n₂ : ℕ) :
     pairsFrom p m t cw a (n₁ + n₂) =
@@ -212,7 +198,9 @@ private theorem pairsFrom_sc (p m t cw ℓ k : ℕ) (hℓ : ℓ < t) :
     ∀ r, k + r ≤ m → pairsFrom p m t cw ((m + 1) * ℓ + k) r = scShape p cw r
   | 0, _ => rfl
   | r + 1, hr => by
-    have hlt : (m + 1) * ℓ + k < t * (m + 1) := by nlinarith
+    have hmul : (m + 1) * (ℓ + 1) ≤ (m + 1) * t := Nat.mul_le_mul_left _ hℓ
+    rw [Nat.mul_add, mul_one, Nat.mul_comm (m + 1) t] at hmul
+    have hlt : (m + 1) * ℓ + k < t * (m + 1) := by omega
     have hmod : ((m + 1) * ℓ + k) % (m + 1) = k := by
       rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
     rw [pairsFrom, pairAt, ite_eq_left hlt, hmod, ite_eq_left (by omega : k < m),
@@ -222,14 +210,17 @@ private theorem pairsFrom_sc (p m t cw ℓ k : ℕ) (hℓ : ℓ < t) :
 
 private theorem pairsFrom_protocol (p m t cw ℓ : ℕ) :
     ∀ r, ℓ + r ≤ t → pairsFrom p m t cw ((m + 1) * ℓ) ((m + 1) * r) = protocolShape p m cw r
-  | 0, _ => by simp [pairsFrom, protocolShape]
+  | 0, _ => rfl
   | r + 1, hr => by
-    rw [show (m + 1) * (r + 1) = (m + 1) + (m + 1) * r by ring, pairsFrom_add, pairsFrom_add,
-      show (m + 1) * ℓ + (m + 1) = (m + 1) * (ℓ + 1) by ring,
+    rw [show (m + 1) * (r + 1) = (m + 1) + (m + 1) * r by rw [Nat.mul_succ, Nat.add_comm],
+      pairsFrom_add, pairsFrom_add,
+      show (m + 1) * ℓ + (m + 1) = (m + 1) * (ℓ + 1) by rw [Nat.mul_succ],
       pairsFrom_protocol p m t cw (ℓ + 1) r (by omega),
       show (m + 1) * ℓ = (m + 1) * ℓ + 0 by omega,
       pairsFrom_sc p m t cw ℓ 0 (by omega) m (by omega)]
-    have hlt : (m + 1) * ℓ + m < t * (m + 1) := by nlinarith
+    have hmul : (m + 1) * (ℓ + 1) ≤ (m + 1) * t := Nat.mul_le_mul_left _ (by omega)
+    rw [Nat.mul_add, mul_one, Nat.mul_comm (m + 1) t] at hmul
+    have hlt : (m + 1) * ℓ + m < t * (m + 1) := by omega
     have hmod : ((m + 1) * ℓ + m) % (m + 1) = m := by
       rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
     simp only [Nat.add_zero, pairsFrom, pairAt, ite_eq_left hlt, hmod, lt_self_iff_false,
@@ -290,58 +281,39 @@ theorem publicCoinShape_pt :
     ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => publicCoinShape q.1.1 q.1.2 q.2)
       (encProd (encProd encUnary encUnary) encUnary) encGameShape := by
   open ComputableInPolyTime in
+  let Q := (ℕ × ℕ) × ℕ
   let E := encProd (encProd encUnary encUnary) encUnary
   let E' := encProd E encUnary
-  have hm : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.1.1) E encUnary := by polytime
-  have ht : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.1.2) E encUnary := by polytime
-  have hK : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.2) E encUnary := by polytime
-  have hp : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => bertrandPrime (16 * q.1.1 * q.1.2 + 4))
-      E encNat := unary_to_binary.comp (unary_bertrandPrime (by polytime))
-  have hew := elemWidth_pt hp
-  have hcw := coinBits_pt hp (unary_to_binary.comp (ht.unary_mul' (hm.unary_add' (const 1))))
+  have hm : ComputableInPolyTime (fun q : Q => q.1.1) E encUnary :=
+    (fst encUnary encUnary).comp (fst _ _)
+  have ht : ComputableInPolyTime (fun q : Q => q.1.2) E encUnary :=
+    (snd encUnary encUnary).comp (fst _ _)
+  have hp : ComputableInPolyTime (fun q : Q => bertrandPrime (16 * q.1.1 * q.1.2 + 4)) E encNat :=
+    unary_to_binary.comp (unary_bertrandPrime
+      ((((const 16).unary_mul' hm).unary_mul' ht).unary_add' (const 4)))
   refine mapWithInput (encA := encUnary) (encB := encProd encGamePlayer encUnary)
-    (range.comp (by polytime)) ?_
-  have _hm' := hm.comp (fst E encUnary)
-  have _ht' := ht.comp (fst E encUnary)
-  have _hew' := hew.comp (fst E encUnary)
-  have _hcw' := hcw.comp (fst E encUnary)
-  have hj : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.2) E' encUnary := snd _ _
-  have hc0 : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => decide (u.2 % 2 = 0)) E' encBool :=
-    decide_eq' (by polytime) (const (encOut := encUnary) 0)
-  have hc1 : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => decide (u.2 = 0)) E' encBool :=
-    decide_eq' hj (const (encOut := encUnary) 0)
-  have hc2 : ComputableInPolyTime
-      (fun u : ((ℕ × ℕ) × ℕ) × ℕ => decide ((u.2 - 1) / 2 < u.1.1.2 * (u.1.1.1 + 1))) E' encBool :=
-    unary_lt' (by polytime) (by polytime)
-  have hc3 : ComputableInPolyTime
-      (fun u : ((ℕ × ℕ) × ℕ) × ℕ => decide (u.2 / 2 < u.1.1.2 * (u.1.1.1 + 1))) E' encBool :=
-    unary_lt' (by polytime) (by polytime)
-  have hc4 : ComputableInPolyTime
-      (fun u : ((ℕ × ℕ) × ℕ) × ℕ => decide (u.2 / 2 % (u.1.1.1 + 1) < u.1.1.1)) E' encBool :=
-    unary_lt' (by polytime) (by polytime)
-  have hv0 : ComputableInPolyTime
-      (fun _ : ((ℕ × ℕ) × ℕ) × ℕ => (GamePlayer.verifier, (0 : ℕ))) E'
-      (encProd encGamePlayer encUnary) := const (GamePlayer.verifier, (0 : ℕ))
-  have hvc : ComputableInPolyTime
-      (fun u : ((ℕ × ℕ) × ℕ) × ℕ =>
-        (GamePlayer.verifier, coinBits (bertrandPrime (16 * u.1.1.1 * u.1.1.2 + 4))
-          (u.1.1.2 * (u.1.1.1 + 1)))) E' (encProd encGamePlayer encUnary) :=
-    (const GamePlayer.verifier).prod _hcw'
-  have hp0 : ComputableInPolyTime
-      (fun _ : ((ℕ × ℕ) × ℕ) × ℕ => (GamePlayer.prover, (0 : ℕ))) E'
-      (encProd encGamePlayer encUnary) := const (GamePlayer.prover, (0 : ℕ))
-  have hdeg : ComputableInPolyTime
-      (fun u : ((ℕ × ℕ) × ℕ) × ℕ =>
-        if u.2 / 2 % (u.1.1.1 + 1) < u.1.1.1 then 3 else u.1.1.1 + u.1.1.1 + 1) E' encUnary :=
-    ite_decide hc4 (const 3) (by polytime)
-  have hpc : ComputableInPolyTime
-      (fun u : ((ℕ × ℕ) × ℕ) × ℕ =>
-        (GamePlayer.prover,
-          (if u.2 / 2 % (u.1.1.1 + 1) < u.1.1.1 then 3 else u.1.1.1 + u.1.1.1 + 1) *
-            elemWidth (bertrandPrime (16 * u.1.1.1 * u.1.1.2 + 4)))) E'
-      (encProd encGamePlayer encUnary) :=
-    (const GamePlayer.prover).prod (hdeg.unary_mul' _hew')
-  exact ite_decide hc0 (ite_decide hc1 hv0 (ite_decide hc2 hvc hv0)) (ite_decide hc3 hpc hp0)
+    (range.comp (((const 2).unary_mul' (snd _ _)).unary_add' (const 1))) ?_
+  have hf := fst E encUnary
+  have hm' : ComputableInPolyTime (fun u : Q × ℕ => u.1.1.1) E' encUnary := hm.comp hf
+  have ht' : ComputableInPolyTime (fun u : Q × ℕ => u.1.1.2) E' encUnary := ht.comp hf
+  have hp' : ComputableInPolyTime (fun u : Q × ℕ => bertrandPrime (16 * u.1.1.1 * u.1.1.2 + 4))
+      E' encNat := hp.comp hf
+  have hj : ComputableInPolyTime (fun u : Q × ℕ => u.2) E' encUnary := snd E encUnary
+  have hm1 := hm'.unary_add' (const 1)
+  have htot := ht'.unary_mul' hm1
+  have hq := hj.unary_div' (const 2)
+  have hv0 : ComputableInPolyTime (fun _ : Q × ℕ => (GamePlayer.verifier, (0 : ℕ)))
+      E' (encProd encGamePlayer encUnary) := const (GamePlayer.verifier, (0 : ℕ))
+  exact ite_decide (decide_eq' (hj.unary_mod' (const 2)) (const 0))
+    (ite_decide (decide_eq' hj (const 0)) hv0
+      (ite_decide (unary_lt' ((hj.unary_sub' (const 1)).unary_div' (const 2)) htot)
+        ((const (encIn := E') (encOut := encGamePlayer) GamePlayer.verifier).prod
+          (coinBits_pt hp' (unary_to_binary.comp htot))) hv0))
+    (ite_decide (unary_lt' hq htot)
+      ((const (encIn := E') (encOut := encGamePlayer) GamePlayer.prover).prod
+        ((ite_decide (unary_lt' (hq.unary_mod' hm1) hm') (const 3)
+          ((hm'.unary_add' hm').unary_add' (const 1))).unary_mul' (elemWidth_pt hp')))
+      (const (GamePlayer.prover, (0 : ℕ))))
 
 /-- Sumcheck-stage state pairing `Sumcheck.WordState` with the remaining transcript suffix. -/
 private structure SCState where
@@ -460,32 +432,23 @@ open ComputableInPolyTime
 
 variable {I : Type}
 
-attribute [local fun_prop]
-  elemWidth_pt coinBits_pt lineMod_pt decodeResidues_pt ComputableInPolyTime.evalCoeffListMod
-  Sumcheck.WordState.computableInPolyTime_advance
-  Sumcheck.encWordState_mk_polyTime Sumcheck.encWordState_challenges_polyTime
-  Sumcheck.encWordState_claim_polyTime Sumcheck.encWordState_ok_polyTime
-  encSCState_mk_polyTime encSCState_ws_polyTime encSCState_rem_polyTime
-  encPCState_mk_polyTime encPCState_point_polyTime encPCState_value_polyTime
-  encPCState_ok_polyTime encPCState_rem_polyTime
-
 private lemma scRound_pt :
     ComputableInPolyTime (fun u : ((ℕ × ℕ) × SCState) × ℕ => scRound u.1.1.1 u.1.1.2 u.1.2)
       (encProd (encProd (encProd encNat encUnary) encSCState) encUnary) encSCState := by
-  let E := encProd (encProd (encProd encNat encUnary) encSCState) encUnary
-  have hp : ComputableInPolyTime (fun u : ((ℕ × ℕ) × SCState) × ℕ => u.1.1.1) E encNat := by
-    polytime
-  have hcw : ComputableInPolyTime (fun u : ((ℕ × ℕ) × SCState) × ℕ => u.1.1.2) E encUnary := by
-    polytime
-  have hrem : ComputableInPolyTime (fun u : ((ℕ × ℕ) × SCState) × ℕ => u.1.2.rem) E encBits := by
-    polytime
+  let encP := encProd encNat encUnary
+  have hu1 := fst (encProd encP encSCState) encUnary
+  have hpar := (fst encP encSCState).comp hu1
+  have hst := (snd encP encSCState).comp hu1
+  have hp := (fst encNat encUnary).comp hpar
+  have hcw := (snd encNat encUnary).comp hpar
+  have hrem := encSCState_rem_polyTime hst
   have hpw := (const 3).unary_mul' (elemWidth_pt hp)
   have hraw := bitsTakeWithInput hrem hpw
   have hrest := bitsDropWithInput hrem hpw
   have hr := binary_mod' (bitsBinaryValue.comp (bitsTakeWithInput hrest hcw))
     (binary_max' hp (const 1))
   exact encSCState_mk_polyTime
-    (WordState.computableInPolyTime_advance (by polytime) hp
+    (WordState.computableInPolyTime_advance (encSCState_ws_polyTime hst) hp
       (decodeResidues_pt hp (const 2) hraw) hr)
     (bitsDropWithInput hrest hcw)
 
@@ -503,7 +466,7 @@ private lemma scLoop_pt {γ : Type} {encIn : γ ↪ List Bool}
   have _hQ := (binary_max' hp (const 1)).polyBounded_length
   have _hM := hm.polyBounded_length
   have _hI := hinit.polyBounded_length
-  have hspec := foldlWith_spec (encA := encUnary) (encL := encList encUnary)
+  exact (foldlWith_spec (encA := encUnary) (encL := encList encUnary)
     (step := fun (par : ℕ × ℕ) (s : SCState) (_ : ℕ) => scRound par.1 par.2 s)
     (hp.prod hcw) (range.comp hm) hinit scRound_pt
     (fun x pre s => s.ws.challenges.length = pre.length ∧
@@ -511,9 +474,8 @@ private lemma scLoop_pt {γ : Type} {encIn : γ ↪ List Bool}
       (encNat s.ws.claim).length ≤ (encNat (p x)).length + (encSCState (init x)).length + 1 ∧
       s.rem.length ≤ (init x).rem.length)
     (fun x => ⟨by simp [hnil x], fun _ hv => by simp [hnil x] at hv, by
-      have h1 : (encNat (init x).ws.claim).length ≤ (encSCState (init x)).length := by
-        have := Sumcheck.encWordState_claim_length_le (init x).ws
-        enc_len [encSCState_apply, encSCStateFields] at this ⊢
+      have := Sumcheck.encWordState_claim_length_le (init x).ws
+      simp only [encSCState_apply, encSCStateFields, length_encProd, encBits_apply]
       omega, le_rfl⟩)
     (fun x _ s _ _ ⟨hl, hch, _, hrm⟩ => ⟨by simp [scRound, WordState.advance, hl],
       fun v hv => by
@@ -522,67 +484,68 @@ private lemma scLoop_pt {γ : Type} {encIn : γ ↪ List Bool}
         · exact hch v hv
         · exact length_encNat_mono (Nat.mod_lt _ (by omega)).le,
       by
-        simp only [scRound, WordState.advance]
+        dsimp only [scRound, WordState.advance]
         exact evalCoeffListMod_size_le.trans (by omega),
       by
         simp only [scRound, List.length_drop]
         omega⟩)
-    (size := fun x =>
-      8 * (m x * (2 * (encNat (max (p x) 1)).length + 1)) +
+    (size := fun x => 8 * (m x * (2 * (encNat (max (p x) 1)).length + 1)) +
       8 * ((encNat (p x)).length + (encSCState (init x)).length + 1) + 64)
     (by growth_poly)
-    (fun x _ s hpre ⟨_, hch, hcl, hrm⟩ => by
-      have hpl : s.ws.challenges.length ≤ m x := by
-        have := hpre.length_le
-        simp only [Function.comp_apply, List.length_range] at this
-        omega
-      have hB1 := length_encList_le_mul encNat hpl hch
+    (fun x _ s hpre ⟨hl, hch, hcl, hrm⟩ => by
+      have hB1 := length_encList_le_mul encNat (n := m x)
+        (by
+          have := hpre.length_le
+          simp only [Function.comp_apply, List.length_range] at this
+          omega) hch
       have hremB : s.rem.length ≤ (encSCState (init x)).length := by
-        enc_len [encSCState_apply, encSCStateFields] at hrm ⊢
+        simp only [encSCState_apply, encSCStateFields, length_encProd, encBits_apply]
+        omega
       change (encSCState s).length ≤ _
       generalize (encSCState (init x)).length = L at hcl hremB ⊢
       simp only [encSCState_apply, encSCStateFields, Sumcheck.encWordState_apply,
         Sumcheck.encWordStateFields, length_encProd, encBits_apply, encBool_apply,
         List.length_singleton]
-      omega)
-  exact hspec.1
+      omega)).1
 
 private lemma levelRound_pt :
     ComputableInPolyTime
       (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => levelRound u.1.1.1.1 u.1.1.1.2 u.1.1.2 u.1.2)
       (encProd (encProd (encProd (encProd encNat encUnary) encUnary) encPCState) encUnary)
       encPCState := by
+  let U := (((ℕ × ℕ) × ℕ) × PCState) × ℕ
   let E := encProd (encProd (encProd (encProd encNat encUnary) encUnary) encPCState) encUnary
-  have hp : ComputableInPolyTime (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => u.1.1.1.1) E encNat :=
-    by polytime
-  have hm : ComputableInPolyTime (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => u.1.1.1.2) E encUnary :=
-    by polytime
-  have hcw : ComputableInPolyTime (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => u.1.1.2) E encUnary :=
-    by polytime
-  have hsc := scLoop_pt hp hm hcw
-    (init := fun u => ⟨⟨[], u.1.2.value, u.1.2.ok⟩, u.1.2.rem⟩) (by polytime) (fun _ => rfl)
-  have hpw := (show ComputableInPolyTime
-      (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => u.1.1.1.2 + u.1.1.1.2 + 1) E encUnary by
-    polytime).unary_mul' (elemWidth_pt hp)
-  have hraw := bitsTakeWithInput (encSCState_rem_polyTime hsc) hpw
+  have hu1 := fst (encProd (encProd (encProd encNat encUnary) encUnary) encPCState) encUnary
+  have hpar := (fst (encProd (encProd encNat encUnary) encUnary) encPCState).comp hu1
+  have hp : ComputableInPolyTime (fun u : U => u.1.1.1.1) E encNat :=
+    (fst encNat encUnary).comp ((fst (encProd encNat encUnary) encUnary).comp hpar)
+  have hm : ComputableInPolyTime (fun u : U => u.1.1.1.2) E encUnary :=
+    (snd encNat encUnary).comp ((fst (encProd encNat encUnary) encUnary).comp hpar)
+  have hcw : ComputableInPolyTime (fun u : U => u.1.1.2) E encUnary :=
+    (snd (encProd encNat encUnary) encUnary).comp hpar
+  have hst : ComputableInPolyTime (fun u : U => u.1.2) E encPCState :=
+    (snd (encProd (encProd encNat encUnary) encUnary) encPCState).comp hu1
+  have hsc := scLoop_pt hp hm hcw (encSCState_mk_polyTime (Sumcheck.encWordState_mk_polyTime
+    (const []) (encPCState_value_polyTime hst) (encPCState_ok_polyTime hst))
+    (encPCState_rem_polyTime hst)) (fun _ => rfl)
+  have h2m := hm.unary_add' hm
+  have hpw := (h2m.unary_add' (const 1)).unary_mul' (elemWidth_pt hp)
   have hrest := bitsDropWithInput (encSCState_rem_polyTime hsc) hpw
   have hr := binary_mod' (bitsBinaryValue.comp (bitsTakeWithInput hrest hcw))
     (binary_max' hp (const 1))
-  have hrs := decodeResidues_pt hp (hm.unary_add' hm) hraw
+  have hrs := decodeResidues_pt hp h2m (bitsTakeWithInput (encSCState_rem_polyTime hsc) hpw)
   have hws := encSCState_ws_polyTime hsc
   have hch := Sumcheck.encWordState_challenges_polyTime hws
-  have hpt : ComputableInPolyTime (fun u : (((ℕ × ℕ) × ℕ) × PCState) × ℕ => u.1.2.point)
-      E encNatList := by polytime
-  have hleft := (listAppend encNat).comp ((listTakeWithInput hpt hm).prod hch)
-  have hright := (listAppend encNat).comp
-    (hch.prod (listTakeWithInput (listDropWithInput hpt hm) hm))
-  have hev0 := ComputableInPolyTime.evalCoeffListMod hp (const 0) hrs
-  have hev1 := ComputableInPolyTime.evalCoeffListMod hp (const 1) hrs
-  have hchk := decide_eq' (binary_mod' (binary_mul' hev0 hev1) hp)
-    (binary_mod' (Sumcheck.encWordState_claim_polyTime hws) hp)
-  exact encPCState_mk_polyTime (lineMod_pt hp (hm.unary_add' hm) hleft hright hr)
+  have hpt := encPCState_point_polyTime hst
+  exact encPCState_mk_polyTime
+    (lineMod_pt hp h2m ((listAppend encNat).comp ((listTakeWithInput hpt hm).prod hch))
+      ((listAppend encNat).comp (hch.prod (listTakeWithInput (listDropWithInput hpt hm) hm))) hr)
     (ComputableInPolyTime.evalCoeffListMod hp hr hrs)
-    (bool_and' (Sumcheck.encWordState_ok_polyTime hws) hchk) (bitsDropWithInput hrest hcw)
+    (bool_and' (Sumcheck.encWordState_ok_polyTime hws)
+      (decide_eq' (binary_mod' (binary_mul' (ComputableInPolyTime.evalCoeffListMod hp (const 0) hrs)
+        (ComputableInPolyTime.evalCoeffListMod hp (const 1) hrs)) hp)
+        (binary_mod' (Sumcheck.encWordState_claim_polyTime hws) hp)))
+    (bitsDropWithInput hrest hcw)
 
 private theorem scLoop_rem_le (p cw : ℕ) :
     ∀ k (s : SCState), ((List.range k).foldl (fun u _ => scRound p cw u) s).rem.length ≤
@@ -594,29 +557,44 @@ private theorem scLoop_rem_le (p cw : ℕ) :
     simp only [scRound, List.length_drop]
     omega
 
+private theorem levelRound_inv {p m cw L : ℕ} (hp : 0 < p) {s : PCState} (hrm : s.rem.length ≤ L) :
+    (levelRound p m cw s).point.length = m + m ∧
+      (∀ v ∈ (levelRound p m cw s).point, (encNat v).length ≤ (encNat p).length) ∧
+      (encNat (levelRound p m cw s).value).length ≤ (encNat p).length + 2 ∧
+      (levelRound p m cw s).rem.length ≤ L := by
+  simp only [levelRound, lineRound, length_lineMod, List.length_drop]
+  exact ⟨trivial, fun v hv => length_encNat_mono (mem_lineMod_lt hp _ _ _ v hv).le,
+    (@evalCoeffListMod_size_le p).trans (Nat.add_le_add_left (by decide) _),
+    (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans ((scLoop_rem_le ..).trans hrm))⟩
+
 /-- `publicCoinVerify F` runs in deterministic polynomial time whenever `F.IsPolyTime encI`. -/
 theorem publicCoinVerify_pt (F : Family I) {encI : I ↪ List Bool}
     (hF : F.IsPolyTime encI) :
     ComputableInPolyTime (fun x : Instance I × List Bool => publicCoinVerify F x.1 x.2)
       (encProd (encInstance I encI) encBits) encBool := by
+  let X := Instance I × List Bool
   let E := encProd (encInstance I encI) encBits
-  have ha := fst (encInstance I encI) encBits
-  have htr := snd (encInstance I encI) encBits
-  have hι := encInstance_index_polyTime I encI ha
-  have hp := (modulus_polyTime F hF).comp ha
-  have hm := hF.dim.comp hι
-  have hcw := coinBits_pt hp
-    (unary_to_binary.comp ((hF.steps.comp hι).unary_mul' (hm.unary_add' (const 1))))
-  have hpt0 : ComputableInPolyTime
-      (fun x : Instance I × List Bool => (x.1.row ++ x.1.col).map Bool.toNat) E encNatList :=
-    (map (unary_to_binary.comp bool_toUnary)).comp (bitsToList.comp (by polytime))
+  have ha : ComputableInPolyTime (fun x : X => x.1) E (encInstance I encI) := fst _ _
+  have htr : ComputableInPolyTime (fun x : X => x.2) E encBits := snd _ _
+  have hι : ComputableInPolyTime (fun x : X => x.1.index) E encI :=
+    encInstance_index_polyTime I encI ha
+  have hp : ComputableInPolyTime (fun x : X => modulus F x.1.index) E encNat :=
+    (modulus_polyTime F hF).comp ha
+  have hm : ComputableInPolyTime (fun x : X => F.dim x.1.index) E encUnary := hF.dim.comp hι
+  have hcw : ComputableInPolyTime
+      (fun x : X => coinBits (modulus F x.1.index) (F.steps x.1.index * (F.dim x.1.index + 1)))
+      E encUnary :=
+    coinBits_pt hp (unary_to_binary.comp ((hF.steps.comp hι).unary_mul' (hm.unary_add' (const 1))))
+  have hpt0 : ComputableInPolyTime (fun x : X => (x.1.row ++ x.1.col).map Bool.toNat)
+      E encNatList :=
+    (map (unary_to_binary.comp bool_toUnary)).comp (bitsToList.comp
+      (bitsAppend (encInstance_row_polyTime I encI ha) (encInstance_col_polyTime I encI ha)))
   have _hP := hp.polyBounded_length
   have _hM := hm.polyBounded_length
   have _hP0 := hpt0.polyBounded_length
   have _hTr := htr.polyBounded_length
   have hfinal := foldlWith_inv (encA := encUnary) (encL := encList encUnary)
-    (step := fun (par : (ℕ × ℕ) × ℕ) (s : PCState) (_ : ℕ) =>
-      levelRound par.1.1 par.1.2 par.2 s)
+    (step := fun (par : (ℕ × ℕ) × ℕ) (s : PCState) (_ : ℕ) => levelRound par.1.1 par.1.2 par.2 s)
     ((hp.prod hm).prod hcw) (range.comp (hF.steps.comp hι))
     (encPCState_mk_polyTime hpt0 (const 1) (const true) htr) levelRound_pt
     (fun x s => s.point.length ≤ ((x.1.row ++ x.1.col).map Bool.toNat).length +
@@ -628,15 +606,11 @@ theorem publicCoinVerify_pt (F : Family I) {encI : I ↪ List Bool}
       obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv
       exact length_encNat_mono (Bool.rec (Nat.zero_le _) (modulus_spec F x.1.index).1.pos b),
       by simp [encNat_apply], le_rfl⟩)
-    (fun x s _ _ ⟨_, _, _, hrm⟩ => ⟨by
-      simp only [levelRound, lineRound, length_lineMod]
-      exact Nat.le_add_left _ _, fun v hv => length_encNat_mono
-      (mem_lineMod_lt (modulus_spec F x.1.index).1.pos _ _ _ v hv).le, by
-      simp only [levelRound, lineRound]
-      exact (@evalCoeffListMod_size_le (modulus F x.1.index)).trans
-        (Nat.add_le_add_left (by decide) _), by
-      simp only [levelRound, lineRound, List.length_drop]
-      exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans ((scLoop_rem_le ..).trans hrm))⟩)
+    (fun x s _ _ ⟨_, _, _, hrm⟩ => by
+      obtain ⟨h1, h2, h3, h4⟩ := levelRound_inv (p := modulus F x.1.index) (m := F.dim x.1.index)
+        (cw := coinBits (modulus F x.1.index) (F.steps x.1.index * (F.dim x.1.index + 1)))
+        (modulus_spec F x.1.index).1.pos hrm
+      exact ⟨h1.symm ▸ Nat.le_add_left _ _, h2, h3, h4⟩)
     (size := fun x => 16 * (((encNatList ((x.1.row ++ x.1.col).map Bool.toNat)).length +
         (F.dim x.1.index + F.dim x.1.index)) * (2 * (encNat (modulus F x.1.index)).length + 1)) +
       16 * ((encNat (modulus F x.1.index)).length + 2) + 16 * x.2.length + 64)
@@ -648,16 +622,12 @@ theorem publicCoinVerify_pt (F : Family I) {encI : I ↪ List Bool}
       simp only [encPCState_apply, encPCStateFields, length_encProd, encBits_apply, encBool_apply,
         List.length_singleton, encNatList] at hB1 ⊢
       omega)
-  have hbody := bool_and' (encPCState_ok_polyTime hfinal) (decide_eq'
-    (binary_mod' (hF.evalBase.comp (hι.prod (hp.prod (encPCState_point_polyTime hfinal)))) hp)
-    (binary_mod' (encPCState_value_polyTime hfinal) hp))
-  have hlen : ComputableInPolyTime (fun x : Instance I × List Bool =>
-      decide (x.1.row.length = F.dim x.1.index ∧ x.1.col.length = F.dim x.1.index)) E encBool :=
-    (bool_and' (decide_eq' (length_bits.comp (encInstance_row_polyTime I encI ha)) hm)
-      (decide_eq' (length_bits.comp (encInstance_col_polyTime I encI ha)) hm)).of_enc_eq
-      fun _ => congrArg encBool (by simp only [Function.comp_apply, Bool.decide_and])
-  exact (hlen.ite hbody (const false)).of_enc_eq fun _ => congrArg encBool (by
-    simp only [publicCoinVerify, Function.comp_apply])
+  exact ((bool_and' (decide_eq' (length_bits.comp (encInstance_row_polyTime I encI ha)) hm)
+      (decide_eq' (length_bits.comp (encInstance_col_polyTime I encI ha)) hm)).ite
+    (bool_and' (encPCState_ok_polyTime hfinal) (decide_eq'
+      (binary_mod' (hF.evalBase.comp (hι.prod (hp.prod (encPCState_point_polyTime hfinal)))) hp)
+      (binary_mod' (encPCState_value_polyTime hfinal) hp))) (const false)).of_enc_eq fun _ =>
+    congrArg encBool (by simp only [publicCoinVerify, Function.comp_apply, Bool.decide_and])
 
 private lemma coinAt_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p m cw q : γ → ℕ} {pref : γ → List Bool}
@@ -732,20 +702,17 @@ theorem exists_computableInO_publicCoinProver (F : Family I) {encI : I ↪ List 
         ((encProd (encProd (encInstance I encI) encNat) encBits x).length + 1) ^ D) := by
   let X := (Instance I × ℕ) × List Bool
   let E := encProd (encProd (encInstance I encI) encNat) encBits
-  let R := encReplyInput (encInstance I encI)
-  have ha : ComputableInPolyTime (fun x : X => x.1.1) E (encInstance I encI) := by polytime
-  have hj : ComputableInPolyTime (fun x : X => x.1.2) E encNat := by polytime
-  have hpr : ComputableInPolyTime (fun x : X => x.2) E encBits := by polytime
+  have ha := (fst (encInstance I encI) encNat).comp
+    (fst (encProd (encInstance I encI) encNat) encBits)
+  have hj := (snd (encInstance I encI) encNat).comp
+    (fst (encProd (encInstance I encI) encNat) encBits)
+  have hpr := snd (encProd (encInstance I encI) encNat) encBits
   have hp := (modulus_polyTime F hF).comp ha
   have hι := encInstance_index_polyTime I encI ha
   have htot := (hF.steps.comp hι).unary_mul' ((hF.dim.comp hι).unary_add' (const 1))
   have hcw := coinBits_pt hp (unary_to_binary.comp htot)
   have hq := binary_div' hj (const 2)
   have hQ := binary_min_unary' htot hq |>.of_enc_eq fun x => congrArg encUnary (Nat.min_comm _ _)
-  let prep : X → Instance I × (History × List Bool) := fun x =>
-    (x.1.1, prefixHistory (modulus F x.1.1.index) (F.dim x.1.1.index)
-      (coinBits (modulus F x.1.1.index) (F.steps x.1.1.index * (F.dim x.1.1.index + 1)))
-      (min (x.1.2 / 2) (F.steps x.1.1.index * (F.dim x.1.1.index + 1))) x.2, [])
   obtain ⟨dp, hprepO⟩ := (ha.prod ((prefixHistory_pt hp (hF.dim.comp hι) hcw hQ hpr).prod
     (const [] : ComputableInPolyTime _ E encBits))).exists_computableInO_pow
   obtain ⟨cL, hL⟩ := hprepO.length_le
@@ -759,19 +726,23 @@ theorem exists_computableInO_publicCoinProver (F : Family I) {encI : I ↪ List 
       (Nat.mul_le_mul_right _ Nat.one_le_two_pow)
   have hDf : Df * (dp + 1) ≤ D := (Nat.le_succ _).trans (le_max_right _ _)
   have hcallB := (BigOLe.of_le fun x => (Nat.add_le_add ((one_mul (G x)).symm ▸
-      hpoly (e := dp) (by omega) x) (publicCoinProver_bigO_aux hDf (hL x))).trans_eq
+      hpoly ((le_max_left dp dc).trans (le_max_left _ _)) x)
+      (publicCoinProver_bigO_aux hDf (hL x))).trans_eq
     (add_mul 1 (Cf * (cL + cL + 1) ^ Df) (G x)).symm).trans
     ((BigOLe.refl G).const_mul (1 + Cf * (cL + cL + 1) ^ Df))
   have hite := ComputableInOWithOutput.ite hcondO ((hfO.comp hprepO).weaken hcallB hcallB)
     (ComputableInOWithOutput.const (encIn := E) (encMid := encBits) [])
-  have hite_le (b : Bool) (x : X) :
-      ((E x).length + 1) ^ dc + (if b = true then G x else (E x).length) ≤ 2 * G x := by
-    cases b
-    · exact (Nat.add_le_add (hpoly (e := dc) (by omega) x) ((Nat.le_succ _).trans
-        ((pow_one _).symm.trans_le (hpoly (e := 1) (by omega) x)))).trans_eq (two_mul (G x)).symm
-    · exact (Nat.add_le_add (hpoly (e := dc) (by omega) x) le_rfl).trans_eq (two_mul (G x)).symm
-  have hdom (b : X → Bool) := (BigOLe.of_le fun x => hite_le (b x) x).trans
-    ((BigOLe.refl G).const_mul 2)
+  have hdom (b : X → Bool) :
+      (fun x => ((E x).length + 1) ^ dc + if b x = true then G x else (E x).length) ≼ G :=
+    (BigOLe.of_le fun x => by
+      have hdc := hpoly ((le_max_right dp dc).trans (le_max_left _ _)) x
+      cases b x
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        exact (Nat.add_le_add hdc ((Nat.le_succ _).trans ((pow_one _).symm.trans_le
+          (hpoly ((Nat.succ_pos _).trans_le (le_max_right _ _)) x)))).trans_eq (two_mul (G x)).symm
+      · simp only [↓reduceIte]
+        exact (Nat.add_le_add hdc le_rfl).trans_eq (two_mul (G x)).symm).trans
+      ((BigOLe.refl G).const_mul 2)
   exact ⟨D, (hite.weaken (hdom _) (hdom _)).of_enc_eq fun x => congrArg encBits
     (by simp only [publicCoinProver, Function.comp_apply, Bool.and_eq_true, decide_eq_true_eq])⟩
 
@@ -816,12 +787,9 @@ private theorem card_mod_mem_div_le {p cw : ℕ} (hp : 0 < p) (S : Finset (ZMod 
       List.ext_getElem (by simp) fun i hi _ => by
         simp only [List.length_reverse, List.length_ofFn] at hi
         simp only [List.getElem_reverse, List.length_ofFn, List.getElem_ofFn]
-        refine congrArg r (Fin.ext ?_)
-        simp only [Fin.val_rev]
-        omega
-    have hrev : (e r : ℕ) = binaryValue (List.ofFn fun i : Fin cw => r (Fin.rev i)).reverse :=
-      (binaryValue_reverse_ofFn (fun i => r (Fin.rev i))).symm
-    rwa [hlist] at hrev
+        exact congrArg r (Fin.ext (by simp only [Fin.val_rev]; omega))
+    exact (binaryValue_reverse_ofFn (fun i => r (Fin.rev i))).symm.trans
+      (congrArg binaryValue hlist)
   have hpt (z : ZMod p) :
       ((Finset.univ.filter fun r : Fin cw → Bool =>
           ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) = z).card : ℚ) ≤
@@ -847,25 +815,21 @@ private theorem card_mod_mem_div_le {p cw : ℕ} (hp : 0 < p) (S : Finset (ZMod 
       (le_div_iff₀ (by exact_mod_cast hp)).mpr (by exact_mod_cast Nat.div_mul_le_self (2 ^ cw) p)
     linarith [hc ▸ (by exact_mod_cast hle :
       ((Nat.count (· ≡ z.val [MOD p]) (2 ^ cw) : ℕ) : ℚ) ≤ ((2 ^ cw / p : ℕ) : ℚ) + 1)]
-  have hpos2 : (0 : ℚ) < (2 : ℚ) ^ cw := by positivity
+  have hpos2 : (0 : ℚ) < (2 : ℚ) ^ cw := pow_pos (by norm_num) cw
   rw [div_le_iff₀ hpos2]
-  calc ((Finset.univ.filter fun r : Fin cw → Bool =>
-          ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) ∈ S).card : ℚ)
-      ≤ ((S.biUnion fun z => Finset.univ.filter fun r : Fin cw → Bool =>
-          ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) = z).card : ℚ) :=
-        Nat.cast_le.mpr (Finset.card_le_card fun r hr => Finset.mem_biUnion.mpr
-          ⟨_, (Finset.mem_filter.mp hr).2, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩)
-    _ ≤ ∑ z ∈ S, ((Finset.univ.filter fun r : Fin cw → Bool =>
-          ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) = z).card : ℚ) :=
-        (Nat.cast_le.mpr Finset.card_biUnion_le).trans_eq (Nat.cast_sum _ _)
-    _ ≤ ∑ _ ∈ S, ((2 : ℚ) ^ cw / p + 1) := Finset.sum_le_sum fun z _ => hpt z
-    _ = (S.card : ℚ) / p * (2 : ℚ) ^ cw + S.card := by
-        simp only [Finset.sum_const, nsmul_eq_mul, mul_add, mul_one, mul_div_assoc',
-          div_mul_eq_mul_div]
-    _ ≤ ((S.card : ℚ) / p + (p : ℚ) / (2 : ℚ) ^ cw) * (2 : ℚ) ^ cw := by
-        rw [add_mul, div_mul_cancel₀ _ hpos2.ne']
-        exact add_le_add le_rfl
-          (by exact_mod_cast (S.card_le_univ).trans_eq (ZMod.card p) : (S.card : ℚ) ≤ p)
+  have hbi : ((Finset.univ.filter fun r : Fin cw → Bool =>
+        ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) ∈ S).card : ℚ) ≤
+      ∑ z ∈ S, ((Finset.univ.filter fun r : Fin cw → Bool =>
+        ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) = z).card : ℚ) :=
+    (Nat.cast_le.mpr ((Finset.card_le_card (t := S.biUnion fun z => Finset.univ.filter fun
+        r : Fin cw → Bool => ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) = z)
+      fun r hr => Finset.mem_biUnion.mpr
+        ⟨_, (Finset.mem_filter.mp hr).2, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩).trans
+      Finset.card_biUnion_le)).trans_eq (Nat.cast_sum _ _)
+  refine hbi.trans ((Finset.sum_le_sum fun z _ => hpt z).trans ?_)
+  simp only [Finset.sum_const, nsmul_eq_mul, mul_add, mul_one, mul_div_assoc', div_mul_eq_mul_div,
+    add_mul, div_mul_cancel₀ _ hpos2.ne']
+  linarith [show (S.card : ℚ) ≤ p by exact_mod_cast (S.card_le_univ).trans_eq (ZMod.card p)]
 
 private theorem fairCoin_round_bad_le {p cw d : ℕ} [hp : Fact p.Prime] (rest : GameShape)
     (hHon : Polynomial (ZMod p)) (hHon_deg : hHon.natDegree ≤ d)
@@ -880,16 +844,14 @@ private theorem fairCoin_round_bad_le {p cw d : ℕ} [hp : Fact p.Prime] (rest :
             hHon.eval ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) →
             evalRat true rest (step y r) ≤ B)) ∨
       (∀ r : Fin cw → Bool, evalRat true rest (step y r) ≤ 0)) :
-    evalRat true ([(.prover, (d + 1) * elemWidth p), (.verifier, cw)] ++ rest) F ≤
+    evalRat true ((GamePlayer.prover, (d + 1) * elemWidth p) :: (GamePlayer.verifier, cw) :: rest)
+        F ≤
       B + ((d : ℚ) / p + (p : ℚ) / 2 ^ cw) := by
-  simp only [List.cons_append, List.nil_append, evalRat_prover_true]
+  have hpos2 : (0 : ℚ) < (2 : ℚ) ^ cw := pow_pos (by norm_num) cw
+  rw [evalRat_prover_true]
   refine Finset.sup'_le _ _ fun y _ => ?_
-  rw [evalRat_verifier]
-  have hrew : (∑ r : Fin cw → Bool,
-      evalRat true rest fun s => F (List.ofFn y ++ (List.ofFn r ++ s))) =
-      ∑ r : Fin cw → Bool, evalRat true rest (step y r) :=
-    Finset.sum_congr rfl fun r _ => congrArg (evalRat true rest) (funext fun s => hF y r s)
-  rw [hrew]
+  rw [evalRat_verifier, Finset.sum_congr rfl fun r _ =>
+    congrArg (evalRat true rest) (funext fun s => hF y r s)]
   rcases hcase y with ⟨hne, hgood⟩ | hzero
   · let g := decodePoly p d (List.ofFn y)
     let S := (g - hHon).roots.toFinset
@@ -904,30 +866,26 @@ private theorem fairCoin_round_bad_le {p cw d : ℕ} [hp : Fact p.Prime] (rest :
     have hgood_s : (∑ r ∈ Finset.univ.filter (fun r : Fin cw → Bool =>
         ¬ ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) ∈ S),
         evalRat true rest (step y r)) ≤ (2 : ℚ) ^ cw * B := by
-      refine (Finset.sum_le_sum fun r hr => hgood r fun hev => ?_).trans ?_
-      · exact (Finset.mem_filter.mp hr).2 (Multiset.mem_toFinset.mpr
-          ((Polynomial.mem_roots (sub_ne_zero.mpr hne)).mpr (by
-            rw [Polynomial.IsRoot, Polynomial.eval_sub, sub_eq_zero]
-            exact hev)))
+      refine (Finset.sum_le_sum (s := Finset.univ.filter (fun r : Fin cw → Bool =>
+          ¬ ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) ∈ S)) fun r hr => hgood r fun hev =>
+        (Finset.mem_filter.mp hr).2 (Multiset.mem_toFinset.mpr
+          ((Polynomial.mem_roots (sub_ne_zero.mpr hne)).mpr
+            (by rw [Polynomial.IsRoot, Polynomial.eval_sub, sub_eq_zero]; exact hev)))).trans ?_
       simp only [Finset.sum_const, nsmul_eq_mul]
       exact mul_le_mul_of_nonneg_right
         (by exact_mod_cast (Finset.card_filter_le _ _).trans_eq (by simp)) hB
     have hsum_le : ∑ r : Fin cw → Bool, evalRat true rest (step y r) ≤
-        (bad.card : ℚ) + (2 : ℚ) ^ cw * B := by
-      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ
-        (fun r : Fin cw → Bool => ((binaryValue (List.ofFn r) % p : ℕ) : ZMod p) ∈ S)
-        (fun r => evalRat true rest (step y r))]
-      exact add_le_add hbad_s hgood_s
-    calc (∑ r : Fin cw → Bool, evalRat true rest (step y r)) / (2 : ℚ) ^ cw
-        ≤ ((bad.card : ℚ) + (2 : ℚ) ^ cw * B) / (2 : ℚ) ^ cw :=
-          div_le_div_of_nonneg_right hsum_le (by positivity)
-      _ ≤ B + ((S.card : ℚ) / p + (p : ℚ) / 2 ^ cw) := by
-          rw [add_div, mul_div_cancel_left₀ _ (by positivity)]
-          linarith [card_mod_mem_div_le (cw := cw) hp.out.pos S]
-      _ ≤ B + ((d : ℚ) / p + (p : ℚ) / 2 ^ cw) := by
-          gcongr
-  · exact (div_nonpos_of_nonpos_of_nonneg (Finset.sum_nonpos fun r _ => hzero r)
-      (by positivity)).trans (by positivity)
+        (bad.card : ℚ) + (2 : ℚ) ^ cw * B :=
+      (Finset.sum_filter_add_sum_filter_not Finset.univ _ _).symm.trans_le
+        (add_le_add hbad_s hgood_s)
+    have hdiv := div_le_div_of_nonneg_right hsum_le hpos2.le
+    rw [add_div, mul_div_cancel_left₀ _ hpos2.ne'] at hdiv
+    linarith [card_mod_mem_div_le (cw := cw) hp.out.pos S,
+      div_le_div_of_nonneg_right hS (Nat.cast_nonneg (α := ℚ) p)]
+  · exact (div_nonpos_of_nonpos_of_nonneg (Finset.sum_nonpos fun r _ => hzero r) hpos2.le).trans
+      (add_nonneg hB (add_nonneg
+        (div_nonneg (Nat.cast_nonneg (α := ℚ) d) (Nat.cast_nonneg (α := ℚ) p))
+        (div_nonneg (Nat.cast_nonneg (α := ℚ) p) hpos2.le)))
 
 private theorem runSC_ok_false (p cw k : ℕ) (ws : WordState) (rem : List Bool)
     (hok : ws.ok = false) : (runSC p cw k ⟨ws, rem⟩).ws.ok = false := by
@@ -963,20 +921,21 @@ private theorem evalRat_runSC_bad {p m cw : ℕ} [hp : Fact p.Prime]
       hcont ⟨ws, []⟩ hlen hbad
   | succ k ih =>
     let h := Sumcheck.roundPoly P (vecOfList p i ws.challenges)
-    have hh : h.natDegree ≤ 2 := Sumcheck.natDegree_roundPoly_le 2 P hP (by omega) _
-    have hstep := fairCoin_round_bad_le (p := p) (cw := cw) (d := 2) (scShape p cw k) h hh
+    have hstep := fairCoin_round_bad_le (p := p) (cw := cw) (d := 2) (scShape p cw k) h
+      (Sumcheck.natDegree_roundPoly_le 2 P hP (by omega) _)
       (fun s => cont (runSC p cw (k + 1) ⟨ws, s⟩))
       (fun y r s => cont (runSC p cw k ⟨ws.advance p (decodeResidues p 2 (List.ofFn y))
         (binaryValue (List.ofFn r) % p), s⟩))
       (fun y r s => by rw [runSC, scRound_ofFn hp.out.pos])
-      (by positivity : 0 ≤ B + (k : ℚ) * ((2 : ℚ) / p + (p : ℚ) / 2 ^ cw))
+      (add_nonneg hB (mul_nonneg (Nat.cast_nonneg _) (add_nonneg
+        (div_nonneg (by norm_num : (0 : ℚ) ≤ 2) (Nat.cast_nonneg _))
+        (div_nonneg (Nat.cast_nonneg _) (pow_nonneg (by norm_num : (0 : ℚ) ≤ 2) cw)))))
       (fun _ _ _ => h1 _) fun y => by
         let g := decodePoly p 2 (List.ofFn y)
         by_cases hok : ws.ok = true ∧ g.eval 0 + g.eval 1 = (ws.claim : ZMod p)
         · left
-          have hps := hbad.resolve_left (by simp [hok.1])
-          refine ⟨fun heq => hps ((Sumcheck.roundPoly_eval_zero_add_one P (by omega) _).symm.trans
-            (by
+          refine ⟨fun heq => hbad.resolve_left (by simp [hok.1])
+            ((Sumcheck.roundPoly_eval_zero_add_one P (by omega) _).symm.trans (by
               change h.eval 0 + h.eval 1 = _
               rw [← heq]
               exact hok.2)), fun r hne_r => ?_⟩
@@ -996,8 +955,6 @@ private theorem evalRat_runSC_bad {p m cw : ℕ} [hp : Fact p.Prime]
             exact hok ⟨ht.1, hcast⟩
           exact (evalRat_mono true _ (f' := fun _ => 0) fun s =>
             (h0 _ (runSC_ok_false _ _ _ _ _ hall)).le).trans (evalRat_const _ _ 0).le
-    rw [show scShape p cw (k + 1) =
-        [(.prover, 3 * elemWidth p), (.verifier, cw)] ++ scShape p cw k from rfl]
     refine hstep.trans_eq ?_
     push_cast
     ring
@@ -1057,8 +1014,8 @@ private theorem evalRat_lineRound_bad {p m cw : ℕ} [hp : Fact p.Prime]
       (ok' = false ∨ MvPolynomial.eval (vecOfList p (m + m) pt')
         (multilinearExtension (table N)) ≠ (val' : ZMod p)) →
       evalRat true rest (fun s => f ⟨pt', val', ok', s⟩) ≤ B) :
-    evalRat true ([(.prover, (m + m + 1) * elemWidth p), (.verifier, cw)] ++ rest)
-        (fun s => f (lineRound p m cw pt ⟨ws, s⟩)) ≤
+    evalRat true ((GamePlayer.prover, (m + m + 1) * elemWidth p) :: (GamePlayer.verifier, cw) ::
+        rest) (fun s => f (lineRound p m cw pt ⟨ws, s⟩)) ≤
       B + ((m + m : ℚ) / p + (p : ℚ) / 2 ^ cw) := by
   let xEnd : LevelEnd (ZMod p) m :=
     ⟨vecOfList p (m + m) pt, ⟨vecOfList p m ws.challenges, (ws.claim : ZMod p)⟩⟩
@@ -1128,52 +1085,49 @@ private theorem evalRat_runLevels_bad_step {p m cw : ℕ} [hp : Fact p.Prime]
         ((final.ok && decide (evalFinal final.point % p = final.value % p)).toNat : ℚ)) ≤
       ((t + 1 : ℕ) : ℚ) * ((4 * m : ℚ) / p + ((m + 1 : ℕ) : ℚ) * ((p : ℚ) / 2 ^ cw)) := by
   let N := M ^ 2 ^ t
-  have hsq : M ^ 2 ^ (t + 1) = N * N := by rw [pow_succ, pow_mul, sq]
   let Bline : ℚ := (t : ℚ) * ((4 * m : ℚ) / p + ((m + 1 : ℕ) : ℚ) * ((p : ℚ) / 2 ^ cw))
   let f (st : PCState) : ℚ :=
     let final := runLevels p m cw t st
     ((final.ok && decide (evalFinal final.point % p = final.value % p)).toNat : ℚ)
   let fsc (sc : SCState) : ℚ :=
-    evalRat true ([(.prover, (m + m + 1) * elemWidth p), (.verifier, cw)] ++
+    evalRat true ((GamePlayer.prover, (m + m + 1) * elemWidth p) :: (GamePlayer.verifier, cw) ::
       protocolShape p m cw t) fun r => f (lineRound p m cw pt ⟨sc.ws, r⟩)
-  have hsc_bad : ok = false ∨ Sumcheck.partialSum (summandAt N (vecOfList p (m + m) pt))
-      (vecOfList p 0 []) ≠ (val : ZMod p) := hbad.imp_right fun hne heq =>
-    hne (by simpa only [hsq, partialSum_zero_summandAt] using heq)
   have hto (b : Bool) : (b.toNat : ℚ) ≤ 1 := Bool.rec (by norm_num) (by norm_num) b
   have hzero (st : PCState) (hst : st.ok = false) : f st = 0 := by
-    dsimp only [f]
-    rw [runLevels_ok_false p m cw t st hst]
-    simp
-  have hsc_bnd : evalRat true (scShape p cw m)
-        (fun s => fsc (runSC p cw m ⟨⟨[], val, ok⟩, s⟩)) ≤
-      Bline + ((m + m : ℚ) / p + (p : ℚ) / 2 ^ cw) +
-        (m : ℚ) * ((2 : ℚ) / p + (p : ℚ) / 2 ^ cw) :=
-    evalRat_runSC_bad (summandAt N (vecOfList p (m + m) pt)) (degreeOf_summand_le _ _ _)
-      m 0 (zero_add m) ⟨[], val, ok⟩ rfl hsc_bad fsc
-      (B := Bline + ((m + m : ℚ) / p + (p : ℚ) / 2 ^ cw)) (by
-        dsimp only [Bline]
-        positivity)
-      (fun sc hokf => le_antisymm
-        ((evalRat_mono true _ (f' := fun _ => 0) fun _ =>
-          (hzero _ (by simp only [lineRound, hokf, Bool.false_and])).le).trans
-            (evalRat_const _ _ 0).le)
-        (evalRat_nonneg true _ fun _ => by
-          dsimp only [f]
-          exact Nat.cast_nonneg _))
-      (fun _ => evalRat_le_one _ _ fun _ => hto _)
-      (fun sc hsclen hscb => evalRat_lineRound_bad N pt hpt sc.ws hsclen hscb
-        (protocolShape p m cw t) f (B := Bline) (by
-          dsimp only [Bline]
-          positivity) hzero (fun _ => hto _) fun pt' val' ok' hpt' => ih pt' hpt' val' ok')
+    simp [f, runLevels_ok_false p m cw t st hst]
+  have hcw0 : (0 : ℚ) ≤ (p : ℚ) / 2 ^ cw :=
+    div_nonneg (Nat.cast_nonneg _) (pow_nonneg (by norm_num) cw)
+  have hBline0 : 0 ≤ Bline := mul_nonneg (Nat.cast_nonneg _) (add_nonneg
+    (div_nonneg (mul_nonneg (by norm_num) (Nat.cast_nonneg _)) (Nat.cast_nonneg _))
+    (mul_nonneg (Nat.cast_nonneg _) hcw0))
+  have hsc_bnd := evalRat_runSC_bad (cw := cw) (summandAt N (vecOfList p (m + m) pt))
+    (degreeOf_summand_le _ _ _) m 0 (zero_add m) ⟨[], val, ok⟩ rfl
+    (hbad.imp_right fun hne heq => hne (by
+      simpa only [show M ^ 2 ^ (t + 1) = N * N by rw [pow_succ, pow_mul, sq],
+        partialSum_zero_summandAt] using heq))
+    fsc (B := Bline + ((m + m : ℚ) / p + (p : ℚ) / 2 ^ cw))
+    (add_nonneg hBline0 (add_nonneg (div_nonneg
+      (add_nonneg (Nat.cast_nonneg (α := ℚ) m) (Nat.cast_nonneg (α := ℚ) m))
+      (Nat.cast_nonneg (α := ℚ) p)) hcw0))
+    (fun sc hokf => le_antisymm
+      ((evalRat_mono true _ (f' := fun _ => 0) fun _ =>
+        (hzero _ (by simp only [lineRound, hokf, Bool.false_and])).le).trans
+          (evalRat_const _ _ 0).le)
+      (evalRat_nonneg true _ fun _ => Nat.cast_nonneg _))
+    (fun _ => evalRat_le_one _ _ fun _ => hto _)
+    (fun sc hsclen hscb => evalRat_lineRound_bad N pt hpt sc.ws hsclen hscb
+      (protocolShape p m cw t) f (B := Bline) hBline0 hzero (fun _ => hto _)
+      fun pt' val' ok' hpt' => ih pt' hpt' val' ok')
   rw [protocolShape, levelShape, List.append_assoc, evalRat_append]
-  refine ((evalRat_mono_of_length true _ fun s hs => ?_).trans hsc_bnd).trans_eq (by
-    dsimp only [Bline]
-    push_cast
-    ring)
-  rw [transcriptLength_scShape] at hs
-  refine le_of_eq (congrArg (evalRat true _) (funext fun rest => ?_))
-  dsimp only [f]
-  rw [runLevels.eq_2, levelRound, foldl_scRound_eq_runSC, runSC_append p cw m _ s rest hs]
+  refine ((evalRat_mono_of_length true _ fun s hs => le_of_eq <| congrArg (evalRat true _) <|
+    funext fun rest => by
+      rw [transcriptLength_scShape] at hs
+      dsimp only [f]
+      rw [runLevels.eq_2, levelRound, foldl_scRound_eq_runSC, runSC_append p cw m _ s rest hs]
+    ).trans hsc_bnd).trans_eq (by
+      dsimp only [Bline]
+      push_cast
+      ring)
 
 private theorem evalRat_runLevels_bad {p m cw : ℕ} [hp : Fact p.Prime]
     (M : Matrix (Fin m → Bool) (Fin m → Bool) (ZMod p))
@@ -1243,16 +1197,16 @@ theorem publicCoinVerify_sound (F : Family I) (a : Instance I) {K : ℕ}
       have hpQ : (0 : ℚ) < p := by exact_mod_cast hprime.pos
       have hgtQ : (16 * (m : ℚ) * (t : ℚ) + 4) < p := by exact_mod_cast hgt
       have hcw_le : (t * (m + 1) : ℚ) * ((p : ℚ) / 2 ^ cw) ≤ 1 / p := by
-        have hN : (t * (m + 1) : ℚ) * (p : ℚ) ^ 2 ≤ (2 : ℚ) ^ cw := by
-          exact_mod_cast coinBits_spec p (t * (m + 1))
-        rw [← mul_div_assoc, div_le_div_iff₀ (by positivity) hpQ]
-        nlinarith
-      calc (t : ℚ) * ((4 * m : ℚ) / p + ((m + 1 : ℕ) : ℚ) * ((p : ℚ) / 2 ^ cw))
-          = (4 * m * t : ℚ) / p + (t * (m + 1) : ℚ) * ((p : ℚ) / 2 ^ cw) := by
-            push_cast
-            ring
-        _ ≤ (4 * m * t + 1 : ℚ) / p := by linarith [add_div (4 * m * t : ℚ) 1 p]
-        _ ≤ 1 / 4 := (div_le_div_iff₀ hpQ (by norm_num)).mpr (by nlinarith)
+        rw [← mul_div_assoc, div_le_div_iff₀ (pow_pos (by norm_num) cw) hpQ, one_mul, mul_assoc,
+          ← sq]
+        exact_mod_cast coinBits_spec p (t * (m + 1))
+      have hsplit : (t : ℚ) * ((4 * m : ℚ) / p + ((m + 1 : ℕ) : ℚ) * ((p : ℚ) / 2 ^ cw)) =
+          (4 * m * t : ℚ) / p + (t * (m + 1) : ℚ) * ((p : ℚ) / 2 ^ cw) := by
+        push_cast
+        ring
+      rw [hsplit]
+      exact (by linarith [add_div (4 * m * t : ℚ) 1 p] : _ ≤ (4 * m * t + 1 : ℚ) / p).trans
+        ((div_le_div_iff₀ hpQ (by norm_num)).mpr (by linarith))
     · dsimp only [m] at hlen
       rw [show (fun tr => ((publicCoinVerify F a tr).toNat : ℚ)) = fun _ => 0 from
         funext fun tr => by simp [publicCoinVerify, hlen], evalRat_const]
@@ -1260,7 +1214,9 @@ theorem publicCoinVerify_sound (F : Family I) (a : Instance I) {K : ℕ}
   rw [← @Nat.cast_le ℚ]
   push_cast
   rw [evalNat_eq_two_pow_mul_evalRat]
-  nlinarith [(by positivity : (0 : ℚ) < (2 : ℚ) ^ verifierBits (publicCoinShape m t K))]
+  have h2pow : (0 : ℚ) ≤ (2 : ℚ) ^ verifierBits (publicCoinShape m t K) :=
+    pow_nonneg (by norm_num) _
+  linarith [mul_le_mul_of_nonneg_left hrat h2pow]
 
 private theorem evalNatWithProver_append (P : ℕ → List Bool → List Bool)
     (g h : GameShape) (j : ℕ) (pref : List Bool) (f : List Bool → ℕ) :
@@ -1338,7 +1294,12 @@ private theorem coinOffset_step_le {p m cw ℓ k q : ℕ} (hk : k ≤ m) (hq : q
     · have hb0 : b * (3 * elemWidth p + cw) ≤ m * (3 * elemWidth p + cw) :=
         Nat.mul_le_mul_right _ hb
       omega
-  · have haeq : a = ℓ := by nlinarith
+  · have haeq : a = ℓ := by
+      by_contra hne
+      have hlt : ℓ + 1 ≤ a := by omega
+      have := Nat.mul_le_mul_left (m + 1) hlt
+      rw [Nat.mul_add, mul_one] at this
+      omega
     subst haeq
     have hbk : b < k := by omega
     rw [ite_eq_left (by omega : b < m)]
@@ -1391,10 +1352,9 @@ private theorem publicCoinProver_round_spec (F : Family I) (a : Instance I)
     show (2 * q + 1) / 2 = q by omega, hq, Nat.min_eq_left hq.le, decide_true, Bool.and_self,
     ↓reduceIte]
 
-private theorem publicCoinProver_scStep (F : Family I) (a : Instance I)
-    [Fact (modulus F a.index).Prime] {ℓ k : ℕ} (hℓ : ℓ < F.steps a.index)
+private theorem publicCoinProver_scStep (F : Family I) (a : Instance I) (p : ℕ)
+    [Fact p.Prime] (hp_eq : p = modulus F a.index) {ℓ k : ℕ} (hℓ : ℓ < F.steps a.index)
     (hk : k < F.dim a.index) (pref : List Bool) :
-    let p := modulus F a.index
     let m := F.dim a.index
     let cw := coinBits p (F.steps a.index * (m + 1))
     let q := (m + 1) * ℓ + k
@@ -1406,18 +1366,20 @@ private theorem publicCoinProver_scStep (F : Family I) (a : Instance I)
       Polynomial.ofNatCoeffList p cs =
         Sumcheck.roundPoly (summandAt (baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ))
           (vecOfList p (m + m) pt)) (vecOfList p k (csList.drop ((m + 1) * ℓ))) := by
-  intro p m cw q csList pt
+  subst hp_eq
+  intro m cw q csList pt
   obtain ⟨_, hhlen, hhcs, hprov⟩ := publicCoinProver_round_spec F a hℓ hk.le pref
   obtain ⟨cs, hclen, hclt, hrep, hpoly⟩ :=
-    honestReply_sumcheck_spec F a (h := prefixHistory p m cw q pref) hℓ hk hhlen
-  have hylen : (encodeResidues p cs).length = 3 * elemWidth p := by
+    honestReply_sumcheck_spec F a (h := prefixHistory (modulus F a.index) m cw q pref) hℓ hk hhlen
+  have hylen : (encodeResidues (modulus F a.index) cs).length =
+      3 * elemWidth (modulus F a.index) := by
     rw [length_encodeResidues fun c hc => (hclt c hc).trans_le (le_max_left _ _), hclen]
   rw [hhcs] at hpoly
   exact ⟨cs, hclen, hclt, hprov.trans hrep, hylen, hpoly⟩
 
-private theorem publicCoinProver_lineStep (F : Family I) (a : Instance I)
-    [Fact (modulus F a.index).Prime] {ℓ : ℕ} (hℓ : ℓ < F.steps a.index) (pref : List Bool) :
-    let p := modulus F a.index
+private theorem publicCoinProver_lineStep (F : Family I) (a : Instance I) (p : ℕ)
+    [Fact p.Prime] (hp_eq : p = modulus F a.index) {ℓ : ℕ} (hℓ : ℓ < F.steps a.index)
+    (pref : List Bool) :
     let m := F.dim a.index
     let cw := coinBits p (F.steps a.index * (m + 1))
     let q := (m + 1) * ℓ + m
@@ -1431,11 +1393,13 @@ private theorem publicCoinProver_lineStep (F : Family I) (a : Instance I)
         restrictLine (vecOfList p (m + m) (pt.take m ++ ch))
           (vecOfList p (m + m) (ch ++ (pt.drop m).take m))
           (table (baseMod F a.index p ^ 2 ^ (F.steps a.index - 1 - ℓ))) := by
-  intro p m cw q csList pt ch
+  subst hp_eq
+  intro m cw q csList pt ch
   obtain ⟨_, hhlen, hhcs, hprov⟩ := publicCoinProver_round_spec F a hℓ le_rfl pref
   obtain ⟨cs, hclen, hclt, hrep, hpoly⟩ :=
-    honestReply_line_spec F a (h := prefixHistory p m cw q pref) hℓ hhlen
-  have hylen : (encodeResidues p cs).length = (m + m + 1) * elemWidth p := by
+    honestReply_line_spec F a (h := prefixHistory (modulus F a.index) m cw q pref) hℓ hhlen
+  have hylen : (encodeResidues (modulus F a.index) cs).length =
+      (m + m + 1) * elemWidth (modulus F a.index) := by
     rw [length_encodeResidues fun c hc => (hclt c hc).trans_le (le_max_left _ _), hclen]
   rw [hhcs] at hpoly
   exact ⟨cs, hclen, hclt, hprov.trans hrep, hylen, hpoly⟩
@@ -1490,9 +1454,8 @@ private theorem levelPoint_line_step {p m cw ℓ : ℕ} {pt0 pt ch : List ℕ}
     List.getD_eq_getElem?_getD, List.getElem?_append_right hclen.le, hclen, Nat.sub_self,
     List.getElem?_cons_zero, Option.getD_some]
 
-private theorem evalNatWithProver_scRounds (F : Family I) (a : Instance I)
-    [hp : Fact (modulus F a.index).Prime] (ℓ : ℕ) (hℓ : ℓ < F.steps a.index) :
-    let p := modulus F a.index
+private theorem evalNatWithProver_scRounds (F : Family I) (a : Instance I) (p : ℕ)
+    [hp : Fact p.Prime] (hp_eq : p = modulus F a.index) (ℓ : ℕ) (hℓ : ℓ < F.steps a.index) :
     let m := F.dim a.index
     let cw := coinBits p (F.steps a.index * (m + 1))
     ∀ (rem k : ℕ), k + rem = m → ∀ (pt : List ℕ) (ws : WordState) (pref : List Bool),
@@ -1522,7 +1485,7 @@ private theorem evalNatWithProver_scRounds (F : Family I) (a : Instance I)
         evalNatWithProver (publicCoinProver F a) (scShape p cw rem)
           (2 * ((m + 1) * ℓ + k) + 1) pref (fun s => cont (pref ++ s) s) =
           2 ^ (verifierBits (scShape p cw rem) + B) := by
-  intro p m cw rem
+  intro m cw rem
   have hmax : max p 1 = p := max_eq_left hp.out.one_le
   induction rem with
   | zero =>
@@ -1536,10 +1499,10 @@ private theorem evalNatWithProver_scRounds (F : Family I) (a : Instance I)
       List.append_nil] using hnil
   | succ rem ih =>
     intro k hk pt ws pref hpref hpt hdrop hok hval cont B hcont
-    set q := (m + 1) * ℓ + k
+    let q := (m + 1) * ℓ + k
     obtain ⟨cs, hclen, hclt, hpv, hylen, hpoly⟩ :=
-      publicCoinProver_scStep F a hℓ (by omega : k < m) pref
-    set y := encodeResidues p cs
+      publicCoinProver_scStep F a p hp_eq hℓ (by omega : k < m) pref
+    let y := encodeResidues p cs
     rw [hpt, hdrop] at hpoly
     have hev (z : ℕ) := (Polynomial.natCast_evalCoeffListMod z cs).trans
       (congrArg (Polynomial.eval (z : ZMod p)) hpoly)
@@ -1548,7 +1511,7 @@ private theorem evalNatWithProver_scRounds (F : Family I) (a : Instance I)
       omega
     rw [scShape, verifierBits_prover, verifierBits_verifier, add_assoc]
     refine evalNatWithProver_pv_pow hpv hylen fun r => ?_
-    set rv := binaryValue (List.ofFn r) % p
+    let rv := binaryValue (List.ofFn r) % p
     obtain ⟨hcs1, hpref1⟩ := round_step_coin_spec hp.out.pos (by omega : k ≤ m) hpref
       (by simpa only [ite_eq_left (by omega : k < m)] using hylen) r
     rw [ite_eq_left (by omega : k < m)] at hpref1
@@ -1561,12 +1524,12 @@ private theorem evalNatWithProver_scRounds (F : Family I) (a : Instance I)
         (vecOfList p (k + 1) (ws.advance p cs rv).challenges) =
         ((ws.advance p cs rv).claim : ZMod p) := by
       simp only [WordState.advance, vecOfList_append_singleton hws_len rv, hev rv,
-        Sumcheck.eval_roundPoly_eq, p, m]
-    rw [show 2 * q + 1 + 2 = 2 * ((m + 1) * ℓ + (k + 1)) + 1 by omega]
+        Sumcheck.eval_roundPoly_eq, m]
+    rw [show 2 * ((m + 1) * ℓ + k) + 1 + 2 = 2 * ((m + 1) * ℓ + (k + 1)) + 1 by omega]
     simpa only [List.append_assoc] using ih (k + 1) (by omega) pt _ _ hpref1
-      (by rw [show (m + 1) * ℓ + (k + 1) = q + 1 by omega, hcs1,
+      (by rw [show (m + 1) * ℓ + (k + 1) = (m + 1) * ℓ + k + 1 by omega, hcs1,
         levelPoint_append _ _ _ _ _ _ (by simp), hpt])
-      (by rw [show (m + 1) * ℓ + (k + 1) = q + 1 by omega, hcs1,
+      (by rw [show (m + 1) * ℓ + (k + 1) = (m + 1) * ℓ + k + 1 by omega, hcs1,
         List.drop_append_of_le_length (by simp), hdrop, WordState.advance])
       hok1 hval1 (fun pr' s => cont pr' (y ++ (List.ofFn r ++ s))) B
       fun s hslen hpr' hpt' hd' ho' hv' => by
@@ -1575,11 +1538,11 @@ private theorem evalNatWithProver_scRounds (F : Family I) (a : Instance I)
           rw [runSC.eq_2]
           simp only [scRound, List.take_left' hylen, List.drop_left' hylen, hmax,
             List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn,
-            decodeResidues_encodeResidues_eq 2 hclen hclt, rv, p, y]
+            decodeResidues_encodeResidues_eq 2 hclen hclt, rv, y]
         rw [← hstep] at hd' ho' hv'
         simp only [List.append_assoc] at hpr' hpt' hd' ⊢
         exact hcont _ (by
-          simp only [List.length_append, hylen, List.length_ofFn, hslen, Nat.add_mul, one_mul, p]
+          simp only [List.length_append, hylen, List.length_ofFn, hslen, Nat.add_mul, one_mul]
           omega) hpr' hpt' hd' ho' hv'
 
 private theorem runLevels_step_of_line {p m cw rem : ℕ} (hp : 0 < p) {pt : List ℕ} {val : ℕ}
@@ -1603,31 +1566,19 @@ private theorem runLevels_step_of_line {p m cw rem : ℕ} (hp : 0 < p) {pt : Lis
   simp only [decodeResidues_encodeResidues_eq (m + m) hclen hclt, hws_ok, hok_line, decide_true,
     Bool.true_and]
 
-private theorem lineStep_eval (F : Family I) (a : Instance I) [hp : Fact (modulus F a.index).Prime]
-    {rem ℓ : ℕ} (hrem : F.steps a.index - 1 - ℓ = rem)
+private theorem lineStep_eval {p m : ℕ} [Fact p.Prime]
+    (N : Matrix (Fin m → Bool) (Fin m → Bool) (ZMod p))
     {pt ch : List ℕ} {claim : ℕ} {cs : List ℕ}
-    (hptlen : pt.length = F.dim a.index + F.dim a.index) (hclen : ch.length = F.dim a.index)
-    (hpoly : Polynomial.ofNatCoeffList (modulus F a.index) cs =
-      restrictLine (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
-          (pt.take (F.dim a.index) ++ ch))
-        (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
-          (ch ++ (pt.drop (F.dim a.index)).take (F.dim a.index)))
-        (table (baseMod F a.index (modulus F a.index) ^ 2 ^ (F.steps a.index - 1 - ℓ))))
-    (hval : Sumcheck.partialSum (summandAt (baseMod F a.index (modulus F a.index) ^ 2 ^
-          (F.steps a.index - 1 - ℓ))
-        (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index) pt))
-        (vecOfList (modulus F a.index) (F.dim a.index) ch) = (claim : ZMod (modulus F a.index))) :
-    evalCoeffListMod (modulus F a.index) 0 cs *
-        evalCoeffListMod (modulus F a.index) 1 cs % modulus F a.index =
-        claim % modulus F a.index ∧
-      ∀ rv : ℕ, MvPolynomial.eval (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
-          (lineMod (modulus F a.index) (F.dim a.index + F.dim a.index)
-            (pt.take (F.dim a.index) ++ ch)
-            (ch ++ (pt.drop (F.dim a.index)).take (F.dim a.index)) rv))
-          (multilinearExtension (table (baseMod F a.index (modulus F a.index) ^ 2 ^ rem))) =
-        (evalCoeffListMod (modulus F a.index) rv cs : ZMod (modulus F a.index)) := by
-  let p := modulus F a.index
-  let m := F.dim a.index
+    (hptlen : pt.length = m + m) (hclen : ch.length = m)
+    (hpoly : Polynomial.ofNatCoeffList p cs =
+      restrictLine (vecOfList p (m + m) (pt.take m ++ ch))
+        (vecOfList p (m + m) (ch ++ (pt.drop m).take m)) (table N))
+    (hval : Sumcheck.partialSum (summandAt N (vecOfList p (m + m) pt))
+        (vecOfList p m ch) = (claim : ZMod p)) :
+    evalCoeffListMod p 0 cs * evalCoeffListMod p 1 cs % p = claim % p ∧
+      ∀ rv : ℕ, MvPolynomial.eval (vecOfList p (m + m)
+          (lineMod p (m + m) (pt.take m ++ ch) (ch ++ (pt.drop m).take m) rv))
+          (multilinearExtension (table N)) = (evalCoeffListMod p rv cs : ZMod p) := by
   let xEnd : LevelEnd (ZMod p) m :=
     ⟨vecOfList p (m + m) pt, ⟨vecOfList p m ch, (claim : ZMod p)⟩⟩
   have hl : xEnd.left = vecOfList p (m + m) (pt.take m ++ ch) := by
@@ -1635,18 +1586,17 @@ private theorem lineStep_eval (F : Family I) (a : Instance I) [hp : Fact (modulu
       vecOfList_take_castAdd]
   have hr : xEnd.right = vecOfList p (m + m) (ch ++ (pt.drop m).take m) := by
     rw [vecOfList_append hclen, vecOfList_drop_natAdd]
-  rw [hrem, ← hl, ← hr] at hpoly
+  rw [← hl, ← hr] at hpoly
   have hev (z : ℕ) := (Polynomial.natCast_evalCoeffListMod z cs).trans
     (congrArg (Polynomial.eval (z : ZMod p)) hpoly)
   refine ⟨?_, fun rv => by rw [vecOfList_lineMod, ← hl, ← hr, ← eval_restrictLine, ← hev rv]⟩
   rw [← ZMod.natCast_eq_natCast_iff', Nat.cast_mul, hev 0, hev 1, Nat.cast_zero, Nat.cast_one,
     eval_restrictLine_mul _ xEnd]
-  rw [hrem, Sumcheck.partialSum_self, summandAt, eval_summand] at hval
+  rw [Sumcheck.partialSum_self, summandAt, eval_summand] at hval
   exact hval
 
-private theorem evalNatWithProver_levels (F : Family I) (a : Instance I)
-    [hp : Fact (modulus F a.index).Prime] :
-    let p := modulus F a.index
+private theorem evalNatWithProver_levels (F : Family I) (a : Instance I) (p : ℕ)
+    [hp : Fact p.Prime] (hp_eq : p = modulus F a.index) :
     let m := F.dim a.index
     let t := F.steps a.index
     let cw := coinBits p (t * (m + 1))
@@ -1662,7 +1612,7 @@ private theorem evalNatWithProver_levels (F : Family I) (a : Instance I)
           let final := runLevels p m cw rem ⟨pt, val, true, s⟩
           (final.ok && decide (F.evalBase a.index p final.point % p = final.value % p)).toNat) =
         2 ^ verifierBits (protocolShape p m cw rem) := by
-  intro p m t cw pt0 rem
+  intro m t cw pt0 rem
   induction rem with
   | zero =>
     intro ℓ _ pt val pref _ _ _ hval
@@ -1671,55 +1621,52 @@ private theorem evalNatWithProver_levels (F : Family I) (a : Instance I)
     simp [protocolShape, evalNatWithProver, evalWithProver, runLevels, heq]
   | succ rem ih =>
     intro ℓ hℓt pt val pref hpref hptlen hpt hval
-    have hℓ : ℓ < t := by omega
-    have hsc_val : Sumcheck.partialSum (summandAt (baseMod F a.index p ^ 2 ^ rem)
+    have hrem_eq : t - 1 - ℓ = rem := by omega
+    have hsc_val : Sumcheck.partialSum (summandAt (baseMod F a.index p ^ 2 ^ (t - 1 - ℓ))
         (vecOfList p (m + m) pt)) (vecOfList p 0 []) = (val : ZMod p) := by
-      rw [pow_succ, pow_mul, sq] at hval
-      simpa only [Subsingleton.elim (vecOfList p 0 []) Fin.elim0, Sumcheck.partialSum_zero_eq_sum,
-        summandAt, sum_eval_summand, Fin.append_castAdd_natAdd, Function.comp_def] using hval
+      rw [hrem_eq, partialSum_zero_summandAt, ← sq, ← pow_mul, ← pow_succ]
+      exact hval
     let post (s rest : List Bool) : ℕ :=
       let final := runLevels p m cw (rem + 1) ⟨pt, val, true, s ++ rest⟩
       (final.ok && decide (F.evalBase a.index p final.point % p = final.value % p)).toNat
     rw [protocolShape, levelShape, List.append_assoc, evalNatWithProver_append, length_scShape]
     simp only [verifierBits_append, verifierBits_prover, verifierBits_verifier, verifierBits_nil,
       add_zero]
-    refine evalNatWithProver_scRounds F a ℓ hℓ m 0 (zero_add m) pt ⟨[], val, true⟩ pref
-      hpref (by simpa only [Nat.add_zero] using hpt) (by simp) rfl (by rwa [show t - 1 - ℓ = rem
-        by omega]) (fun pr' s => evalNatWithProver (publicCoinProver F a)
-        ([(.prover, (m + m + 1) * elemWidth p), (.verifier, cw)] ++ protocolShape p m cw rem)
-        (2 * ((m + 1) * ℓ) + 1 + 2 * m) pr' (post s))
+    refine evalNatWithProver_scRounds F a p hp_eq ℓ (by omega) m 0 (zero_add m) pt ⟨[], val, true⟩
+      pref hpref (by simpa only [Nat.add_zero] using hpt) (by simp) rfl hsc_val
+      (fun pr' s => evalNatWithProver (publicCoinProver F a)
+        ((GamePlayer.prover, (m + m + 1) * elemWidth p) :: (GamePlayer.verifier, cw) ::
+          protocolShape p m cw rem) (2 * ((m + 1) * ℓ) + 1 + 2 * m) pr' (post s))
       (cw + verifierBits (protocolShape p m cw rem))
       fun s hslen hpref1 hpt1 hdrop1 hok1 hval1 => ?_
-    set q := (m + 1) * ℓ + m
-    set sc' := runSC p cw m ⟨⟨[], val, true⟩, s⟩
-    obtain ⟨cs, hclen, hclt, hpv, hylen, hpoly⟩ := publicCoinProver_lineStep F a hℓ (pref ++ s)
-    set y := encodeResidues p cs
-    have hsclen' : sc'.ws.challenges.length = m := by simp [← hdrop1, q, m]
-    rw [hpt1, hdrop1] at hpoly
-    obtain ⟨hok_line, hval2⟩ := lineStep_eval F a (by omega : t - 1 - ℓ = rem) hptlen hsclen'
+    let q := (m + 1) * ℓ + m
+    let sc' := runSC p cw m ⟨⟨[], val, true⟩, s⟩
+    obtain ⟨cs, hclen, hclt, hpv, hylen, hpoly⟩ :=
+      publicCoinProver_lineStep F a p hp_eq (ℓ := ℓ) (by omega) (pref ++ s)
+    let y := encodeResidues p cs
+    have hsclen' : sc'.ws.challenges.length = m := by
+      rw [← hdrop1, List.length_drop, List.length_map, List.length_range]
+      omega
+    rw [hpt1, hdrop1, hrem_eq] at hpoly
+    rw [hrem_eq] at hval1
+    obtain ⟨hok_line, hval2⟩ := lineStep_eval (baseMod F a.index p ^ 2 ^ rem) hptlen hsclen'
       hpoly hval1
     rw [show 2 * ((m + 1) * ℓ) + 1 + 2 * m = 2 * q + 1 by omega]
     refine evalNatWithProver_pv_pow (f := post s) (B := verifierBits (protocolShape p m cw rem))
       hpv hylen fun r => ?_
-    set rv := binaryValue (List.ofFn r) % p
+    let rv := binaryValue (List.ofFn r) % p
     obtain ⟨hcs2, hpref2⟩ := round_step_coin_spec hp.out.pos le_rfl hpref1
-      (y := y) (by simp [hylen]) r
+      (y := y) (by simp [y, hylen]) r
     rw [ite_eq_right (lt_irrefl m)] at hpref2
     rw [show (m + 1) * ℓ + m + 1 = (m + 1) * (ℓ + 1) by ring] at hcs2
-    have hcall := ih (ℓ + 1) (by omega) (lineMod p (m + m) (pt.take m ++ sc'.ws.challenges)
-        (sc'.ws.challenges ++ (pt.drop m).take m) rv)
-      (evalCoeffListMod p rv cs) ((pref ++ s) ++ y ++ List.ofFn r) hpref2 (length_lineMod ..)
-      (levelPoint_line_step r hpt1 hdrop1 hcs2 hsclen') (hval2 rv)
-    have hfn : (fun rest => post s (y ++ (List.ofFn r ++ rest))) = fun rest =>
-        let final := runLevels p m cw rem ⟨lineMod p (m + m) (pt.take m ++ sc'.ws.challenges)
-          (sc'.ws.challenges ++ (pt.drop m).take m) rv, evalCoeffListMod p rv cs, true, rest⟩
-        (final.ok && decide (F.evalBase a.index p final.point % p = final.value % p)).toNat := by
-      funext rest
-      dsimp only [post, y, sc', rv]
-      rw [runLevels_step_of_line hp.out.pos hslen hok1 hylen hclen hclt hok_line]
-    dsimp only [q]
-    rw [hfn, show 2 * ((m + 1) * ℓ + m) + 1 + 2 = 2 * ((m + 1) * (ℓ + 1)) + 1 by ring]
-    exact hcall
+    rw [show 2 * ((m + 1) * ℓ + m) + 1 + 2 = 2 * ((m + 1) * (ℓ + 1)) + 1 by ring]
+    simpa only [post, y, sc', rv,
+      runLevels_step_of_line (rem := rem) (r := r) hp.out.pos hslen hok1 hylen hclen hclt
+        hok_line] using
+      ih (ℓ + 1) (by omega) (lineMod p (m + m) (pt.take m ++ sc'.ws.challenges)
+          (sc'.ws.challenges ++ (pt.drop m).take m) rv)
+        (evalCoeffListMod p rv cs) ((pref ++ s) ++ y ++ List.ofFn r) hpref2 (length_lineMod ..)
+        (levelPoint_line_step r hpt1 hdrop1 hcs2 hsclen') (hval2 rv)
 
 /-- `publicCoinProver F a j pref` always fits within `moveLength` of `publicCoinShape`. -/
 theorem length_publicCoinProver_le (F : Family I) (a : Instance I) {K : ℕ}
@@ -1749,10 +1696,10 @@ theorem length_publicCoinProver_le (F : Family I) (a : Instance I) {K : ℕ}
       rw [ite_eq_left hc.2]
     rw [hml]
     by_cases hkm : k < m
-    · obtain ⟨cs, _, _, hpv, hylen, -⟩ := publicCoinProver_scStep F a hℓ hkm pref
+    · obtain ⟨cs, _, _, hpv, hylen, -⟩ := publicCoinProver_scStep F a p rfl hℓ hkm pref
       rw [show j = 2 * ((m + 1) * ℓ + k) + 1 by omega, hpv, hylen, ite_eq_left hkm]
     · have hkeq : k = m := by omega
-      obtain ⟨cs, _, _, hpv, hylen, -⟩ := publicCoinProver_lineStep F a hℓ pref
+      obtain ⟨cs, _, _, hpv, hylen, -⟩ := publicCoinProver_lineStep F a p rfl hℓ pref
       rw [show j = 2 * ((m + 1) * ℓ + m) + 1 by omega, hpv, hylen, hkeq,
         ite_eq_right (Nat.lt_irrefl m)]
   · simp only [publicCoinProver]
@@ -1768,29 +1715,33 @@ theorem evalNatWithProver_publicCoin (F : Family I) (a : Instance I) {K : ℕ}
         0 [] (fun tr => (publicCoinVerify F a tr).toNat) =
       2 ^ verifierBits (publicCoinShape (F.dim a.index) (F.steps a.index) K) := by
   obtain ⟨hrl, hcl, hentry⟩ := ha
-  set m := F.dim a.index
-  set t := F.steps a.index
-  set p := modulus F a.index
-  set cw := coinBits p (t * (m + 1))
-  have : Fact p.Prime := ⟨(modulus_spec F a.index).1⟩
-  have hval0 : MvPolynomial.eval (vecOfList p (m + m) ((a.row ++ a.col).map Bool.toNat))
-      (multilinearExtension (table (baseMod F a.index p ^ 2 ^ t))) = ((1 : ℕ) : ZMod p) := by
-    rw [vecOfList_startState p a hrl hcl, eval_multilinearExtension, table_append,
-      baseMod_pow_apply, hentry, Nat.cast_one]
-  rw [publicCoinShape_eq m t K hK, verifierBits_verifier, zero_add, verifierBits_append,
-    verifierBits_padShape, add_zero]
+  have : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
+  have hval0 : MvPolynomial.eval
+      (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
+        ((a.row ++ a.col).map Bool.toNat))
+      (multilinearExtension (table (baseMod F a.index (modulus F a.index) ^ 2 ^ F.steps a.index))) =
+      ((1 : ℕ) : ZMod (modulus F a.index)) := by
+    rw [vecOfList_startState (modulus F a.index) a hrl hcl, eval_multilinearExtension,
+      table_append, baseMod_pow_apply, hentry, Nat.cast_one]
+  rw [publicCoinShape_eq (F.dim a.index) (F.steps a.index) K hK, verifierBits_verifier, zero_add,
+    verifierBits_append, verifierBits_padShape, add_zero]
   simp only [evalNatWithProver, evalWithProver, List.ofFn_zero, List.nil_append, Finset.univ_unique,
     Finset.sum_singleton]
   change evalNatWithProver (publicCoinProver F a)
-      (protocolShape p m cw t ++ padShape (K - t * (m + 1))) 1 []
+      (protocolShape (modulus F a.index) (F.dim a.index)
+        (coinBits (modulus F a.index) (F.steps a.index * (F.dim a.index + 1))) (F.steps a.index) ++
+        padShape (K - F.steps a.index * (F.dim a.index + 1))) 1 []
       (fun tr => (publicCoinVerify F a tr).toNat) =
-    2 ^ verifierBits (protocolShape p m cw t)
+    2 ^ verifierBits (protocolShape (modulus F a.index) (F.dim a.index)
+      (coinBits (modulus F a.index) (F.steps a.index * (F.dim a.index + 1))) (F.steps a.index))
   rw [evalNatWithProver_append]
-  simpa only [evalNatWithProver_padShape, List.append_nil, publicCoinVerify, m, t, p, cw, hrl, hcl,
+  have hmain := evalNatWithProver_levels F a (modulus F a.index) rfl (F.steps a.index) 0
+    (zero_add (F.steps a.index)) ((a.row ++ a.col).map Bool.toNat) 1 []
+    (by simp only [roundOffset, zero_mul, add_zero, List.length_nil])
+    (by simp only [List.length_map, List.length_append, hrl, hcl]) rfl hval0
+  simpa only [evalNatWithProver_padShape, List.append_nil, publicCoinVerify, hrl, hcl,
     and_self, decide_true, ↓reduceIte, Bool.true_and, foldl_levelRound_eq_runLevels, Nat.mul_zero,
-    zero_add] using
-    evalNatWithProver_levels F a t 0 (zero_add t) ((a.row ++ a.col).map Bool.toNat) 1 []
-      (by simp [roundOffset]) (by simp [hrl, hcl, m]) rfl hval0
+    zero_add] using hmain
 
 /-- **Native public-coin repeated-squaring certificate**: for any polynomial-time matrix family `F`
 with row sums at most `1`, `publicCoinVerify F` is deterministic polynomial-time,

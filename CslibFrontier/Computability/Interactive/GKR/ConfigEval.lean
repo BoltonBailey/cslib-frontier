@@ -11,10 +11,11 @@ public import CslibFrontier.Computability.Interactive.GKR.ConfigMachine
 public import CslibFrontier.Computability.Interactive.GKR.MatrixPower
 public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time evaluation of the factored configuration-matrix extension
@@ -110,7 +111,8 @@ def eqFactorMod (q a b : ℕ) : ℕ :=
 theorem natCast_eqFactorMod {q : ℕ} [NeZero q] (a b : ℕ) :
     ((eqFactorMod q a b : ℕ) : ZMod q) =
       (a : ZMod q) * (b : ZMod q) + (1 - (a : ZMod q)) * (1 - (b : ZMod q)) := by
-  simp [eqFactorMod, ZMod.natCast_mod, natCast_subModNat]
+  simp only [eqFactorMod, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, natCast_subModNat,
+    Nat.cast_one]
 
 /-- Modular product of literal factors for a `w`-bit unsigned field `val` starting at offset `off`
 in coordinate list `xs`. -/
@@ -181,7 +183,8 @@ theorem natCast_tapeCellsFactorMod {q b : ℕ} [NeZero q] (base : ℕ) (p : Fin 
   · simp only [hc, ↓reduceIte]
     exact natCast_fieldPairProdMod 2 (base + p.val * 2) h h' u v
   · have hcv : c.val ≠ p.val := fun heq => hc (Fin.ext heq)
-    simp [hcv, hc, ZMod.natCast_mod, natCast_eqFactorMod, Fin.prod_univ_two]
+    simp only [hcv, hc, ↓reduceIte, Fin.prod_univ_two, Fin.val_zero, Fin.val_one, Nat.add_zero,
+      ZMod.natCast_mod, Nat.cast_mul, natCast_eqFactorMod]
 
 /-- Modular evaluation of `∏ j : Slot k b bq bin, (rule f).factor L u v j` from the numeric fields
 of a view `L` and its image `L'`. -/
@@ -224,14 +227,21 @@ theorem natCast_viewFactorMod {k b bq bin q : ℕ} [NeZero q]
     (congrArg₂ (· * ·) (congrArg₂ (· * ·) ?_ ?_) ?_) ?_) ?_) ?_) ?_
   iterate 5
     exact Finset.prod_congr rfl fun e _ => by
-      simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList]
+      simp only [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList, Function.comp_apply,
+        Finset.mem_filter, Finset.mem_univ, true_and, ↓reduceIte, slotEquiv_mode_val,
+        slotEquiv_state_val, slotEquiv_out_val, slotEquiv_pos_val, slotEquiv_cnt_val, Nat.zero_add]
+      rfl
   · refine Finset.prod_congr rfl fun t _ => Finset.prod_congr rfl fun e _ => ?_
-    simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList, add_assoc]
+    simp only [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList, Function.comp_apply,
+      Finset.mem_filter, Finset.mem_univ, true_and, ↓reduceIte, slotEquiv_ptr_val, Nat.add_assoc]
   · refine Finset.prod_congr rfl fun t _ => Finset.prod_congr rfl fun c _ =>
       Finset.prod_congr rfl fun e _ => ?_
     have hoff : 2 + bq + 2 + bin + b + k * b + t.val * 2 ^ b * 2 + c.val * 2 + e.val =
-        2 + bq + 2 + bin + b + k * b + ((t.val * 2 ^ b + c.val) * 2 + e.val) := by ring
-    simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList, hoff]
+        2 + bq + 2 + bin + b + k * b + ((t.val * 2 ^ b + c.val) * 2 + e.val) := by
+      rw [Nat.add_mul]
+      omega
+    simp only [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList, Function.comp_apply,
+      Finset.mem_filter, Finset.mem_univ, true_and, slotEquiv_cell_val, hoff]
 
 /-! ### Machine-specific modular MLE evaluator -/
 
@@ -537,8 +547,12 @@ open ComputableInPolyTime
 theorem computableInPolyTime_eqFactorMod {α : Type} {enc : α ↪ List Bool} {q a b : α → ℕ}
     (hq : ComputableInPolyTime q enc encNat) (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun x => eqFactorMod (q x) (a x) (b x)) enc encNat := by
-  realize_ppt [eqFactorMod]
+    ComputableInPolyTime (fun x => eqFactorMod (q x) (a x) (b x)) enc encNat :=
+  binary_mod'
+    (binary_add' (binary_mul' (binary_mod' ha hq) (binary_mod' hb hq))
+      (binary_mul' (computableInPolyTime_subModNat hq (const 1) ha)
+        (computableInPolyTime_subModNat hq (const 1) hb)))
+    hq
 
 /-- Modular field-literal product evaluation is polynomial-time with unary width, offset, and
 field value. -/
@@ -549,8 +563,15 @@ theorem computableInPolyTime_fieldLitProdMod {α : Type} {enc : α ↪ List Bool
     (hoff : ComputableInPolyTime off enc encUnary) (hval : ComputableInPolyTime val enc encUnary)
     (hxs : ComputableInPolyTime xs enc encNatList) :
     ComputableInPolyTime (fun x => fieldLitProdMod (q x) (w x) (off x) (val x) (xs x))
-      enc encNat := by
-  realize_ppt [fieldLitProdMod]
+      enc encNat :=
+  binary_mod'
+    (binary_prod.comp
+      (mapWithInput (unary_range' hw)
+        (computableInPolyTime_litFactorNat (hq.comp (fst' id'))
+          (binary_testBit (unary_to_binary.comp (hval.comp (fst' id'))) (snd' id'))
+          (listGetDWithInput (hxs.comp (fst' id'))
+            (unary_add' (hoff.comp (fst' id')) (snd' id')) 0))))
+    hq
 
 /-- Modular paired literal product evaluation is polynomial-time. -/
 @[fun_prop]
@@ -562,8 +583,12 @@ theorem computableInPolyTime_fieldPairProdMod {α : Type} {enc : α ↪ List Boo
     (hu : ComputableInPolyTime u enc encNatList) (hv : ComputableInPolyTime v enc encNatList) :
     ComputableInPolyTime
       (fun x => fieldPairProdMod (q x) (w x) (off x) (val x) (val' x) (u x) (v x))
-      enc encNat := by
-  realize_ppt [fieldPairProdMod]
+      enc encNat :=
+  binary_mod'
+    (binary_mul'
+      (computableInPolyTime_fieldLitProdMod hq hw hoff hval hu)
+      (computableInPolyTime_fieldLitProdMod hq hw hoff hval' hv))
+    hq
 
 /-- Modular evaluation of one tape's window cell factors is polynomial-time. -/
 @[fun_prop]
@@ -576,7 +601,20 @@ theorem computableInPolyTime_tapeCellsFactorMod {α : Type} {enc : α ↪ List B
     ComputableInPolyTime
       (fun x => tapeCellsFactorMod (q x) (W x) (base x) (p x) (h x) (h' x) (u x) (v x))
       enc encNat := by
-  realize_ppt [tapeCellsFactorMod]
+  have hf := fst enc encUnary
+  have hs := snd enc encUnary
+  have hoff := unary_add' (hbase.comp hf) (unary_mul' hs (const 2))
+  have hq' := hq.comp hf
+  have hu' := hu.comp hf
+  have hv' := hv.comp hf
+  exact binary_mod' (binary_prod.comp (mapWithInput (unary_range' hW)
+    (ite_decide (decide_eq' hs (hp.comp hf))
+      (computableInPolyTime_fieldPairProdMod hq' (const 2) hoff (hh.comp hf) (hh'.comp hf) hu' hv')
+      (binary_mod' (binary_mul'
+        (computableInPolyTime_eqFactorMod hq' (listGetDWithInput hu' hoff 0)
+          (listGetDWithInput hv' hoff 0))
+        (computableInPolyTime_eqFactorMod hq' (listGetDWithInput hu' (unary_add' hoff (const 1)) 0)
+          (listGetDWithInput hv' (unary_add' hoff (const 1)) 0))) hq')))) hq
 
 /-- Modular evaluation of a full local view factor product is polynomial-time. -/
 theorem computableInPolyTime_viewFactorMod {α : Type} {enc : α ↪ List Bool} {k : ℕ}
@@ -605,48 +643,50 @@ theorem computableInPolyTime_viewFactorMod {α : Type} {enc : α ↪ List Bool} 
       viewFactorMod (b x) (bq x) (bin x) (W x) (q x) (u x) (v x)
         (mode x) (state x) (out x) (pos x) (cnt x) (ptrs x) (hs x)
         (mode' x) (state' x) (out' x) (pos' x) (cnt' x) (ptrs' x) (hs' x)) enc encNat := by
-  have h1 : ComputableInPolyTime (fun x => fieldPairProdMod (q x) 2 0 (mode x) (mode' x)
-      (u x) (v x)) enc encNat := by realize_ppt
-  have h2 : ComputableInPolyTime (fun x => fieldPairProdMod (q x) (bq x) 2 (state x) (state' x)
-      (u x) (v x)) enc encNat := by realize_ppt
-  have h3 : ComputableInPolyTime (fun x => fieldPairProdMod (q x) 2 (2 + bq x) (out x) (out' x)
-      (u x) (v x)) enc encNat := by realize_ppt
-  have h4 : ComputableInPolyTime (fun x => fieldPairProdMod (q x) (bin x) (2 + bq x + 2)
-      (pos x) (pos' x) (u x) (v x)) enc encNat := by realize_ppt
-  have h5 : ComputableInPolyTime (fun x => fieldPairProdMod (q x) (b x) (2 + bq x + 2 + bin x)
-      (cnt x) (cnt' x) (u x) (v x)) enc encNat := by realize_ppt
-  have hPtr : ComputableInPolyTime (fun x => ((List.finRange k).map fun t =>
-      fieldPairProdMod (q x) (b x) (2 + bq x + 2 + bin x + b x + t.val * b x)
-        (ptrs x t) (ptrs' x t) (u x) (v x)).prod % q x) enc encNat :=
-    binary_mod' (binary_prod.comp (mapConst (List.finRange k) fun t _ => by
-      have _ := hptrs t; have _ := hptrs' t; realize_ppt)) hq
-  have hCell : ComputableInPolyTime (fun x => ((List.finRange k).map fun t =>
-      tapeCellsFactorMod (q x) (W x) (2 + bq x + 2 + bin x + b x + k * b x + t.val * W x * 2)
-        (ptrs x t) (hs x t) (hs' x t) (u x) (v x)).prod % q x) enc encNat :=
-    binary_mod' (binary_prod.comp (mapConst (List.finRange k) fun t _ => by
-      have _ := hptrs t; have _ := hhs t; have _ := hhs' t; realize_ppt)) hq
-  unfold viewFactorMod
-  dsimp only
-  realize_ppt
+  have hoffOut := unary_add' (const 2) hbq
+  have hoffPos := unary_add' hoffOut (const 2)
+  have hoffCnt := unary_add' hoffPos hbin
+  have hptrBase := unary_add' hoffCnt hb
+  have hcellBase := unary_add' hptrBase (unary_mul' (const k) hb)
+  have h1 := computableInPolyTime_fieldPairProdMod hq (const 2) (const 0) hmode hmode' hu hv
+  have h2 := computableInPolyTime_fieldPairProdMod hq hbq (const 2) hstate hstate' hu hv
+  have h3 := computableInPolyTime_fieldPairProdMod hq (const 2) hoffOut hout hout' hu hv
+  have h4 := computableInPolyTime_fieldPairProdMod hq hbin hoffPos hpos hpos' hu hv
+  have h5 := computableInPolyTime_fieldPairProdMod hq hb hoffCnt hcnt hcnt' hu hv
+  have hPtr := binary_mod' (binary_prod.comp (mapConst (List.finRange k) fun t _ =>
+    computableInPolyTime_fieldPairProdMod hq hb
+      (unary_add' hptrBase (unary_mul' (const t.val) hb)) (hptrs t) (hptrs' t) hu hv)) hq
+  have hCell := binary_mod' (binary_prod.comp (mapConst (List.finRange k) fun t _ =>
+    computableInPolyTime_tapeCellsFactorMod hq hW
+      (unary_add' hcellBase (unary_mul' (unary_mul' (const t.val) hW) (const 2)))
+      (hptrs t) (hhs t) (hhs' t) hu hv)) hq
+  exact binary_mod' (binary_mul' (binary_mod' (binary_mul' (binary_mod' (binary_mul'
+    (binary_mod' (binary_mul' (binary_mod' (binary_mul' (binary_mod' (binary_mul'
+      h1 h2) hq) h3) hq) h4) hq) h5) hq) hPtr) hq) hCell) hq
 
 private theorem computableInPolyTime_ptrAt {α : Type} {enc : α ↪ List Bool} {k : ℕ}
     {W ptrCode : α → ℕ} (hW : ComputableInPolyTime W enc encUnary)
     (hptr : ComputableInPolyTime ptrCode enc encUnary) (t : Fin k) :
-    ComputableInPolyTime (fun x => ptrAt (k := k) (W x) (ptrCode x) t) enc encUnary := by
-  have _ := (unary_pow t.val).comp hW
-  realize_ppt [ptrAt]
+    ComputableInPolyTime (fun x => ptrAt (k := k) (W x) (ptrCode x) t) enc encUnary :=
+  unary_mod' (unary_div' hptr ((unary_pow t.val).comp hW)) hW
 
 private theorem computableInPolyTime_ptrMoveNat {α : Type} {enc : α ↪ List Bool}
     {W p : α → ℕ} (hW : ComputableInPolyTime W enc encUnary)
     (hp : ComputableInPolyTime p enc encUnary) (d : SignType) :
     ComputableInPolyTime (fun x => ptrMoveNat (W x) (p x) d) enc encUnary := by
-  cases d <;> realize_ppt [ptrMoveNat]
+  cases d with
+  | neg => exact unary_mod' (unary_add' hp (unary_sub' hW (const 1))) hW
+  | zero => exact hp
+  | pos => exact unary_mod' (unary_add' hp (const 1)) hW
 
 private theorem computableInPolyTime_inputMove {α : Type} {enc : α ↪ List Bool}
     {n p : α → ℕ} (hn : ComputableInPolyTime n enc encUnary)
     (hp : ComputableInPolyTime p enc encUnary) (d : SignType) :
     ComputableInPolyTime (fun x => inputMove (n x) (p x) d) enc encUnary := by
-  cases d <;> realize_ppt [inputMove]
+  cases d with
+  | neg => exact unary_sub' hp (const 1)
+  | zero => exact hp
+  | pos => exact unary_min.comp ((unary_add' hp (const 1)).prod (unary_add' hn (const 1)))
 
 private theorem computableInPolyTime_evalActionMod {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State]
@@ -685,22 +725,15 @@ private theorem computableInPolyTime_fixedViewTermMod {α : Type} {enc : α ↪ 
       (fun x => fixedViewTermMod tm (q x) (b x) (bq x) (bin x) (W x) fv (pos x) (cnt x)
         (ptrCode x))
       enc encNat := by
-  have hmod := encConfigMLEQuery_modulus_polyTime hq
-  have hu := encConfigMLEQuery_u_polyTime hq
-  have hv := encConfigMLEQuery_v_polyTime hq
   have hptrs (t : Fin k) := computableInPolyTime_ptrAt hW hptr t
   have hview {m' st' o' p' c' : α → ℕ} {pt' h' : α → Fin k → ℕ}
       (hm' : ComputableInPolyTime m' enc encUnary) (hst' : ComputableInPolyTime st' enc encUnary)
       (ho' : ComputableInPolyTime o' enc encUnary) (hp' : ComputableInPolyTime p' enc encUnary)
       (hc' : ComputableInPolyTime c' enc encUnary)
       (hpt' : ∀ t, ComputableInPolyTime (fun x => pt' x t) enc encUnary)
-      (hh' : ∀ t, ComputableInPolyTime (fun x => h' x t) enc encUnary) :
-      ComputableInPolyTime (fun x =>
-        viewFactorMod (b x) (bq x) (bin x) (W x) (q x).modulus (q x).u (q x).v
-          fv.mode.val fv.state.val fv.out.val (pos x) (cnt x) (ptrAt (W x) (ptrCode x))
-          (fun t => (fv.heads t).val) (m' x) (st' x) (o' x) (p' x) (c' x) (pt' x) (h' x))
-        enc encNat :=
-    computableInPolyTime_viewFactorMod hb hbq hbin hW hmod hu hv
+      (hh' : ∀ t, ComputableInPolyTime (fun x => h' x t) enc encUnary) :=
+    computableInPolyTime_viewFactorMod hb hbq hbin hW (encConfigMLEQuery_modulus_polyTime hq)
+      (encConfigMLEQuery_u_polyTime hq) (encConfigMLEQuery_v_polyTime hq)
       (const fv.mode.val) (const fv.state.val) (const fv.out.val) hpos hcnt hptrs
       (fun t => const (fv.heads t).val) hm' hst' ho' hp' hc' hpt' hh'
   have hsame := hview (const fv.mode.val) (const fv.state.val) (const fv.out.val) hpos hcnt hptrs
@@ -711,16 +744,21 @@ private theorem computableInPolyTime_fixedViewTermMod {α : Type} {enc : α ↪ 
   · exact hview (const 1) (const fv.state.val) (const fv.out.val) hpos hcnt hptrs
       (fun t => const (fv.heads t).val)
   · exact hsame
-  · have _ := fun a => computableInPolyTime_evalActionMod hq hb hbq hbin hW hpos hcnt hptr fv a
-    realize_ppt
+  · have hact (a : Action k Bool State) :=
+      computableInPolyTime_evalActionMod hq hb hbq hbin hW hpos hcnt hptr fv a
+    have hinp := encConfigMLEQuery_input_polyTime hq
+    exact ite_decide ((bool_or' (decide_eq' hpos (const 0)) (binary_lt'
+        (unary_to_binary.comp (length_bits_comp hinp)) (unary_to_binary.comp hpos))).of_enc_eq
+        fun _ => congrArg encBool (by simp only [Bool.decide_or, Function.comp_apply]))
+      (hact _) (ite_decide ((bitsGetDWithInput hinp (unary_sub' hpos (const 1)) false).of_enc_eq
+        fun x => by cases (q x).input.getD (pos x - 1) false <;> rfl) (hact _) (hact _))
   · exact hsame
-  · have hfin := hview (const 2) (const 0) (const 0) (const 0) (const 0)
-      (fun _ => const 0) (fun _ => const 0)
-    have hstep := hview (c' := fun x => cnt x + 1)
-      (pt' := fun x t => (ptrAt (W x) (ptrCode x) t + 1) % W x)
-      (const fv.mode.val) (const fv.state.val) (const fv.out.val) hpos
-      (by realize_ppt) (fun t => by have _ := hptrs t; realize_ppt) (fun _ => const 0)
-    realize_ppt
+  · exact ite_decide (decide_eq' (unary_add' hcnt (const 1)) hW)
+      (hview (const 2) (const 0) (const 0) (const 0) (const 0)
+        (fun _ => const 0) (fun _ => const 0))
+      (hview (const fv.mode.val) (const fv.state.val) (const fv.out.val) hpos
+        (unary_add' hcnt (const 1)) (fun t => unary_mod' (unary_add' (hptrs t) (const 1)) hW)
+        (fun _ => const 0))
   · exact hsame
 
 private theorem computableInPolyTime_fixedViewSumMod {k : ℕ} {State : Type} [Fintype State]
@@ -733,21 +771,19 @@ private theorem computableInPolyTime_fixedViewSumMod {k : ℕ} {State : Type} [F
     ComputableInPolyTime
       (fun q => fixedViewSumMod tm q (b q) (bq q) (bin q) (W q) (P q) fv)
       encConfigMLEQuery encNat := by
-  have _ : ∀ {β : Type} {enc : β ↪ List Bool} {q : β → ConfigMLEQuery}
-      {pos cnt ptrCode : β → ℕ},
-      ComputableInPolyTime q enc encConfigMLEQuery →
-      ComputableInPolyTime pos enc encUnary → ComputableInPolyTime cnt enc encUnary →
-      ComputableInPolyTime ptrCode enc encUnary →
-      ComputableInPolyTime (fun x =>
-        fixedViewTermMod tm (q x) (b (q x)) (bq (q x)) (bin (q x)) (W (q x)) fv
-          (pos x) (cnt x) (ptrCode x)) enc encNat := fun hq hpos hcnt hptr =>
-    computableInPolyTime_fixedViewTermMod tm hq (hb.comp hq) (hbq.comp hq) (hbin.comp hq)
-      (hW.comp hq) hpos hcnt hptr fv
-  have _ : ∀ {β : Type} {enc : β ↪ List Bool} {q : β → ConfigMLEQuery},
-      ComputableInPolyTime q enc encConfigMLEQuery →
-      ComputableInPolyTime (fun x => (W (q x)) ^ k) enc encUnary := fun hq =>
-    (unary_pow k).comp (hW.comp hq)
-  realize_ppt [fixedViewSumMod]
+  have hq0 := fst encConfigMLEQuery encUnary
+  have hq1 := hq0.comp (fst (encProd encConfigMLEQuery encUnary) encUnary)
+  have h1 := fst (encProd (encProd encConfigMLEQuery encUnary) encUnary) encUnary
+  have hq2 := hq1.comp h1
+  have hterm := computableInPolyTime_fixedViewTermMod tm hq2
+    (hb.comp hq2) (hbq.comp hq2) (hbin.comp hq2) (hW.comp hq2)
+    ((snd encConfigMLEQuery encUnary).comp ((fst _ _).comp h1))
+    ((snd (encProd encConfigMLEQuery encUnary) encUnary).comp h1) (snd _ _) fv
+  have hmod := encConfigMLEQuery_modulus_polyTime id'
+  exact binary_mod' (binary_sum.comp (mapWithInput (unary_range' hP)
+    (binary_mod' (binary_sum.comp (mapWithInput (unary_range' (hW.comp hq0))
+      (binary_mod' (binary_sum.comp (mapWithInput (unary_range' ((unary_pow k).comp (hW.comp hq1)))
+        hterm)) (hmod.comp hq1)))) (hmod.comp hq0)))) hmod
 
 /-- **Native polynomial-time evaluation certificate**: for every fixed deterministic multi-tape
 machine `tm`, `evalConfigMLEMod tm` is computable in deterministic polynomial time on
@@ -755,29 +791,24 @@ machine `tm`, `evalConfigMLEMod tm` is computable in deterministic polynomial ti
 theorem computableInPolyTime_evalConfigMLEMod {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime (evalConfigMLEMod tm) encConfigMLEQuery encNat := by
-  have hb : ComputableInPolyTime (fun q : ConfigMLEQuery => windowBits q.space)
-      encConfigMLEQuery encUnary := by
-    realize_ppt [windowBits]
-  have hbin : ComputableInPolyTime (fun q : ConfigMLEQuery => inputPosBits q.input.length)
-      encConfigMLEQuery encUnary := by
-    realize_ppt [inputPosBits]
+  have hsp := encConfigMLEQuery_space_polyTime id'
+  have hlen := length_bits_comp (encConfigMLEQuery_input_polyTime id')
+  have hmod := encConfigMLEQuery_modulus_polyTime id'
+  have hb := binary_size.comp
+    (unary_to_binary.comp (unary_add' (unary_mul' (const 8) hsp) (const 5)))
+  have hbin := binary_size.comp (unary_to_binary.comp (unary_add' hlen (const 1)))
   have hpow {e bd : ConfigMLEQuery → ℕ}
       (he : ComputableInPolyTime e encConfigMLEQuery encUnary)
-      (hbd : ComputableInPolyTime bd encConfigMLEQuery encUnary) (hle : ∀ q, 2 ^ e q ≤ bd q) :
-      ComputableInPolyTime (fun q => 2 ^ e q) encConfigMLEQuery encUnary :=
-    (binary_min_unary' hbd (by realize_ppt)).of_enc_eq fun q =>
+      (hbd : ComputableInPolyTime bd encConfigMLEQuery encUnary) (hle : ∀ q, 2 ^ e q ≤ bd q) :=
+    (binary_min_unary' hbd (binary_two_pow.comp he)).of_enc_eq fun q =>
       congrArg encUnary (Nat.min_eq_right (hle q)).symm
-  have hW := hpow hb (by realize_ppt) fun q => two_pow_windowBits_le q.space
-  have hP := hpow hbin (by realize_ppt) fun q => two_pow_inputPosBits_le q.input.length
-  have hsum : ComputableInPolyTime (fun q : ConfigMLEQuery =>
-      ((Finset.univ : Finset (FixedView k State)).toList.map fun fv =>
-        fixedViewSumMod tm q (windowBits q.space) (stateBits State) (inputPosBits q.input.length)
-          (2 ^ windowBits q.space) (2 ^ inputPosBits q.input.length) fv).sum % q.modulus)
-      encConfigMLEQuery encNat :=
-    binary_mod' (binary_sum.comp (mapConst (Finset.univ : Finset (FixedView k State)).toList
-      fun fv _ => computableInPolyTime_fixedViewSumMod tm hb (const _) hbin hW hP fv))
-      (by realize_ppt)
-  realize_ppt [evalConfigMLEMod]
+  have hW := hpow hb (unary_add' (unary_mul' (const 16) hsp) (const 10))
+    fun q => two_pow_windowBits_le q.space
+  have hP := hpow hbin (unary_mul' (const 2) (unary_add' hlen (const 1)))
+    fun q => two_pow_inputPosBits_le q.input.length
+  exact ite_decide (decide_eq' hmod (const 0)) (const 0)
+    (binary_mod' (binary_sum.comp (mapConst (Finset.univ : Finset (FixedView k State)).toList
+      fun fv _ => computableInPolyTime_fixedViewSumMod tm hb (const _) hbin hW hP fv)) hmod)
 
 private theorem length_encConfigMLEQuery_le (k : ℕ) (State : Type) [Fintype State] :
     ∃ C : ℕ, ∀ q : ConfigMLEQuery,
@@ -786,35 +817,32 @@ private theorem length_encConfigMLEQuery_le (k : ℕ) (State : Type) [Fintype St
       (∀ x ∈ q.u, x ≤ q.modulus) → (∀ x ∈ q.v, x ≤ q.modulus) →
       (encConfigMLEQuery q).length + 1 ≤
         C * (q.input.length + q.space + Nat.log2 q.modulus + 2) ^ 2 := by
-  let M := 48 * k + stateBits State + 30 * k + 17
+  let M := 78 * k + stateBits State + 32
   refine ⟨16 * M + 32, fun q hu_len hv_len hu_lt hv_lt => ?_⟩
-  have hlog : Nat.log2 (q.input.length + 2) ≤ q.input.length + 2 := Nat.log2_le_self _
-  have hm : configBits k State q.input.length q.space ≤
-      M * (q.input.length + q.space + Nat.log2 q.modulus + 2) := by
-    have hcb := configBits_le k State q.input.length q.space
-    have h1 : (48 * k + 16) * q.space + Nat.log2 (q.input.length + 2) + stateBits State +
-        (30 * k + 15) ≤ M * (q.input.length + q.space + Nat.log2 q.modulus + 2) := by
-      dsimp only [M]
-      nlinarith
-    exact hcb.trans h1
   set B := q.input.length + q.space + Nat.log2 q.modulus + 2 with hB
-  have hcoeff : 2 * (Nat.log2 q.modulus + 1) + 1 ≤ 3 * B := by omega
-  have hvec : ∀ xs : List ℕ, xs.length ≤ configBits k State q.input.length q.space →
-      (∀ x ∈ xs, x ≤ q.modulus) → (encNatList xs).length ≤ 3 * M * B ^ 2 := fun xs hlen hlt =>
-    calc (encNatList xs).length
-        ≤ xs.length * (2 * (Nat.log2 q.modulus + 1) + 1) :=
-          length_encList_le encNat xs fun x hx => length_encNat_le_log2 (hlt x hx)
-      _ ≤ (M * B) * (2 * (Nat.log2 q.modulus + 1) + 1) :=
-          Nat.mul_le_mul_right _ (hlen.trans hm)
-      _ ≤ (M * B) * (3 * B) := Nat.mul_le_mul_left _ hcoeff
-      _ = 3 * M * B ^ 2 := by ring
-  have huB := hvec q.u hu_len hu_lt
-  have hvB := hvec q.v hv_len hv_lt
-  have hmod := length_encNat_le_log2 (le_refl q.modulus)
+  have hm : configBits k State q.input.length q.space ≤ M * B := by
+    have := configBits_le k State q.input.length q.space
+    have := (Nat.log2_le_self (q.input.length + 2)).trans (by omega : q.input.length + 2 ≤ B)
+    have := Nat.mul_le_mul_left (48 * k + 16) (show q.space ≤ B by omega)
+    have := Nat.mul_le_mul_left (stateBits State + 30 * k + 15) (show 1 ≤ B by omega)
+    have hM : M = (48 * k + 16) + 1 + (stateBits State + 30 * k + 15) := by
+      dsimp only [M]
+      omega
+    rw [hM, Nat.add_mul, Nat.add_mul, Nat.one_mul]
+    omega
+  have hvec (xs : List ℕ) (hlen : xs.length ≤ configBits k State q.input.length q.space)
+      (hlt : ∀ x ∈ xs, x ≤ q.modulus) : (encNatList xs).length ≤ 3 * (M * B ^ 2) :=
+    ((length_encList_le encNat xs fun x hx => length_encNat_le_log2 (hlt x hx)).trans
+      (Nat.mul_le_mul (hlen.trans hm) (by omega : 2 * (Nat.log2 q.modulus + 1) + 1 ≤ 3 * B))
+    ).trans_eq (by rw [mul_assoc, mul_left_comm B 3 B, mul_left_comm M 3, ← sq])
+  have := hvec q.u hu_len hu_lt
+  have := hvec q.v hv_len hv_lt
+  have := length_encNat_le_log2 (le_refl q.modulus)
+  have := Nat.le_self_pow two_ne_zero B
   simp only [encConfigMLEQuery_apply, length_encProd, encBits_apply, encUnary_apply,
     List.length_replicate]
-  have hB2 : B ≤ B ^ 2 := by nlinarith
-  nlinarith
+  rw [Nat.add_mul, Nat.mul_assoc]
+  omega
 
 /-- **Polynomial-time `poly(|w|, S, log q)` evaluation certificate (`ComputableInOWithOutput`)**:
 for every fixed deterministic multi-tape machine `tm`, there is a single multi-tape machine
