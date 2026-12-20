@@ -91,39 +91,22 @@ private def blockOffsetPairs (s : ℕ) : List (Fin s × Fin s) :=
 
 private lemma mem_blockOffsetPairs {s : ℕ} {p : Fin s × Fin s} :
     p ∈ blockOffsetPairs s ↔ p.fst < p.snd := by
-  unfold blockOffsetPairs
-  simp only [List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_finRange,
-    decide_eq_true_eq, true_and]
-  constructor
-  · rintro ⟨u₁, u₂, hlt, heq⟩
-    rw [← heq]
-    exact hlt
-  · intro hlt
-    exact ⟨p.fst, p.snd, hlt, rfl⟩
+  simp [blockOffsetPairs, Prod.ext_iff]
 
 private lemma length_blockOffsetPairs (s : ℕ) :
     2 * (blockOffsetPairs s).length = s * (s - 1) := by
   have hnodup : (blockOffsetPairs s).Nodup := by
     unfold blockOffsetPairs
-    rw [List.nodup_flatMap]
-    refine ⟨fun u₁ _ => ?_, ?_⟩
-    · refine List.Nodup.map (fun _ _ h => (Prod.mk.inj h).2) ?_
-      exact List.Nodup.filter _ (List.nodup_finRange s)
-    · refine (List.nodup_finRange s).imp ?_
-      intro a b hab
-      refine List.disjoint_left.mpr fun p hpa hpb => ?_
-      simp only [List.mem_map] at hpa hpb
-      obtain ⟨_, _, rfl⟩ := hpa
-      obtain ⟨_, _, heq⟩ := hpb
-      exact hab (Prod.mk.inj heq).1.symm
-  have hcard : (blockOffsetPairs s).length =
-      (Finset.univ.filter fun p : Fin s × Fin s => p.fst < p.snd).card := by
-    rw [← List.toFinset_card_of_nodup hnodup]
-    congr 1
-    ext p
-    simp only [List.mem_toFinset, mem_blockOffsetPairs, Finset.mem_filter, Finset.mem_univ,
-      true_and]
-  rw [hcard, Fin.card_lt_pairs_eq_choose_two s, Nat.choose_two_right,
+    refine List.nodup_flatMap.mpr ⟨fun _ _ =>
+      ((List.nodup_finRange s).filter _).map fun _ _ h => (Prod.mk.inj h).2,
+      (List.nodup_finRange s).imp fun hab => List.disjoint_left.mpr fun _ ha hb => ?_⟩
+    simp only [List.mem_map] at ha hb
+    grind
+  rw [← List.toFinset_card_of_nodup hnodup,
+    show (blockOffsetPairs s).toFinset = Finset.univ.filter fun p : Fin s × Fin s => p.1 < p.2 by
+      ext p
+      simp [mem_blockOffsetPairs],
+    Fin.card_lt_pairs_eq_choose_two, Nat.choose_two_right,
     Nat.mul_div_cancel' (Nat.even_mul_pred_self s).two_dvd]
 
 /-- Complete list of `g * s * (s - 1)` intra-block difference entries for `U` and `V`. -/
@@ -137,38 +120,13 @@ def diffEntries (g s : ℕ) : List (DiffEntry g s) :=
 /-- `diffEntries g s` has exact length `g * (s * (s - 1))`. -/
 private theorem length_diffEntries (g s : ℕ) :
     (diffEntries g s).length = g * (s * (s - 1)) := by
-  unfold diffEntries
-  have h1 : ((List.finRange g).flatMap fun p =>
-      (blockOffsetPairs s).map fun pr => DiffEntry.mk false p pr.fst pr.snd).length =
-      g * (blockOffsetPairs s).length := by
-    simp only [List.length_flatMap, List.length_map, List.map_const', List.sum_replicate,
-      List.length_finRange, smul_eq_mul]
-  have h2 : ((List.finRange g).flatMap fun q =>
-      (blockOffsetPairs s).map fun pr => DiffEntry.mk true q pr.fst pr.snd).length =
-      g * (blockOffsetPairs s).length := by
-    simp only [List.length_flatMap, List.length_map, List.map_const', List.sum_replicate,
-      List.length_finRange, smul_eq_mul]
-  rw [List.length_append, h1, h2]
-  have hp := length_blockOffsetPairs s
-  nlinarith
+  simp only [diffEntries, List.length_append, List.length_flatMap, List.length_map,
+    List.map_const', List.sum_replicate, List.length_finRange, smul_eq_mul]
+  nlinarith [length_blockOffsetPairs s]
 
-private lemma mem_diffEntries_u {g s : ℕ} (p : Fin g) {lo hi : Fin s} (hlt : lo < hi) :
-    DiffEntry.mk false p lo hi ∈ diffEntries g s := by
-  unfold diffEntries
-  refine List.mem_append_left _ ?_
-  rw [List.mem_flatMap]
-  refine ⟨p, List.mem_finRange p, ?_⟩
-  rw [List.mem_map]
-  exact ⟨(lo, hi), mem_blockOffsetPairs.mpr hlt, rfl⟩
-
-private lemma mem_diffEntries_v {g s : ℕ} (q : Fin g) {lo hi : Fin s} (hlt : lo < hi) :
-    DiffEntry.mk true q lo hi ∈ diffEntries g s := by
-  unfold diffEntries
-  refine List.mem_append_right _ ?_
-  rw [List.mem_flatMap]
-  refine ⟨q, List.mem_finRange q, ?_⟩
-  rw [List.mem_map]
-  exact ⟨(lo, hi), mem_blockOffsetPairs.mpr hlt, rfl⟩
+private lemma mem_diffEntries {g s : ℕ} (isV : Bool) (b : Fin g) {lo hi : Fin s} (hlt : lo < hi) :
+    DiffEntry.mk isV b lo hi ∈ diffEntries g s := by
+  cases isV <;> simp [diffEntries, mem_blockOffsetPairs, hlt]
 
 /-- The `(r + r)`-linear form associated to a `DiffEntry` on arrays `U, V : Fin N → LinearQuery`. -/
 private def diffEntryForm {n_vars r N g s : ℕ} (hN : 0 < N)
@@ -187,19 +145,6 @@ def diffForms {n_vars r N : ℕ} (g s : ℕ) (hN : 0 < N) (U V : Fin N → Linea
 @[expose] def decodeDiffEntries (g s : ℕ) (sortedD : List (Fin (diffEntries g s).length)) :
     List (DiffEntry g s) :=
   sortedD.map fun idx => (diffEntries g s)[idx.val]
-
-private lemma diffForms_support {n_vars r N : ℕ} (g s : ℕ) (hN : 0 < N)
-    (U V : Fin N → LinearQuery n_vars r) (S : Finset (Fin n_vars))
-    (hU : ∀ i j, j ∉ S → (U i).weights j = 0)
-    (hV : ∀ i j, j ∉ S → (V i).weights j = 0) :
-    ∀ idx j, j ∉ S → (diffForms g s hN U V idx).weights j = 0 := by
-  intro idx j hj
-  unfold diffForms diffEntryForm
-  split_ifs
-  · change (V _).weights j - (V _).weights j = 0
-    rw [hV _ j hj, hV _ j hj, sub_self]
-  · change (U _).weights j - (U _).weights j = 0
-    rw [hU _ j hj, hU _ j hj, sub_self]
 
 /-- Zero-query comparator on block `(p, q)` sum pairs `BlockPair N`, derived from the
 sorted list `sortedEntries` of difference entries produced by `fredmanSort`. -/
@@ -229,32 +174,26 @@ private lemma sortedEntries_idxOf_le_imp {n_vars r N g s : ℕ} {G : Type*} [Add
     {e₁ e₂ : DiffEntry g s} (he₁ : e₁ ∈ diffEntries g s) (he₂ : e₂ ∈ diffEntries g s)
     (hle : (decodeDiffEntries g s sortedD).idxOf e₁ ≤ (decodeDiffEntries g s sortedD).idxOf e₂) :
     (diffEntryForm hN U V e₁).eval x ≤ (diffEntryForm hN U V e₂).eval x := by
-  set sortedEntries := decodeDiffEntries g s sortedD
-  have hmem₁ : e₁ ∈ sortedEntries := by
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he₁
-    exact List.mem_map.mpr ⟨⟨i, hi⟩, hperm.symm.subset (List.mem_finRange ⟨i, hi⟩), rfl⟩
-  have hmem₂ : e₂ ∈ sortedEntries := by
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he₂
-    exact List.mem_map.mpr ⟨⟨i, hi⟩, hperm.symm.subset (List.mem_finRange ⟨i, hi⟩), rfl⟩
-  have hi₁ : sortedEntries.idxOf e₁ < sortedEntries.length := List.idxOf_lt_length_iff.mpr hmem₁
-  have hi₂ : sortedEntries.idxOf e₂ < sortedEntries.length := List.idxOf_lt_length_iff.mpr hmem₂
-  have hget₁ : sortedEntries[sortedEntries.idxOf e₁] = e₁ := List.getElem_idxOf hi₁
-  have hget₂ : sortedEntries[sortedEntries.idxOf e₂] = e₂ := List.getElem_idxOf hi₂
+  set se := decodeDiffEntries g s sortedD
+  have hidx (e : DiffEntry g s) (he : e ∈ diffEntries g s) : se.idxOf e < sortedD.length := by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
+    have hm : (diffEntries g s)[i] ∈ se :=
+      List.mem_map.mpr ⟨⟨i, hi⟩, hperm.symm.subset (List.mem_finRange _), rfl⟩
+    simpa only [se, decodeDiffEntries, List.length_map] using List.idxOf_lt_length_iff.mpr hm
+  have hget (e : DiffEntry g s) (he : e ∈ diffEntries g s) :
+      (diffEntries g s)[(sortedD[se.idxOf e]'(hidx e he)).val] = e := by
+    have hi : se.idxOf e < se.length := by
+      simpa only [se, decodeDiffEntries, List.length_map] using hidx e he
+    simpa only [se, decodeDiffEntries, List.getElem_map] using List.getElem_idxOf hi
   rcases eq_or_lt_of_le hle with heq | hlt
   · have : e₁ = e₂ := by
-      rw [← hget₁, ← hget₂]
-      congr 1
+      rw [← hget e₁ he₁, ← hget e₂ he₂]
+      simp only [heq]
     rw [this]
-  · have hlen_eq : sortedEntries.length = sortedD.length := List.length_map _
-    have hlex := List.pairwise_iff_getElem.mp hpw
-      (sortedEntries.idxOf e₁) (sortedEntries.idxOf e₂) (by omega) (by omega) hlt
-    have heq₁ : (diffEntries g s)[sortedD[sortedEntries.idxOf e₁].val] = e₁ := by
-      simpa only [sortedEntries, decodeDiffEntries, List.getElem_map] using hget₁
-    have heq₂ : (diffEntries g s)[sortedD[sortedEntries.idxOf e₂].val] = e₂ := by
-      simpa only [sortedEntries, decodeDiffEntries, List.getElem_map] using hget₂
+  · have hlex := List.pairwise_iff_getElem.mp hpw _ _ (hidx e₁ he₁) (hidx e₂ he₂) hlt
     dsimp only [diffForms, lexLt] at hlex
-    rw [heq₁, heq₂] at hlex
-    exact hlex.elim le_of_lt (fun h => le_of_eq h.1)
+    rw [hget e₁ he₁, hget e₂ he₂] at hlex
+    exact hlex.elim le_of_lt (le_of_eq ·.1)
 
 /-- All exact (unclamped) index pairs in block `(p, q)` of `Fin N × Fin N`. -/
 def blockPairList (N s : ℕ) {g : ℕ} (p q : Fin g) : List (BlockPair N) :=
@@ -269,64 +208,33 @@ theorem mem_blockPairList {N g s : ℕ} {p q : Fin g} {pr : BlockPair N} :
     pr ∈ blockPairList N s p q ↔
       (p.val * s ≤ pr.leftIdx.val ∧ pr.leftIdx.val < (p.val + 1) * s) ∧
       (q.val * s ≤ pr.rightIdx.val ∧ pr.rightIdx.val < (q.val + 1) * s) := by
-  unfold blockPairList
-  simp only [List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_finRange,
-    decide_eq_true_eq, true_and]
-  constructor
-  · rintro ⟨i, hi, j, hj, heq⟩
-    rw [← heq]
-    exact ⟨hi, hj⟩
-  · rintro ⟨hi, hj⟩
-    exact ⟨pr.leftIdx, hi, pr.rightIdx, hj, rfl⟩
+  cases pr
+  simp [blockPairList]
 
 /-- `blockPairList N s p q` has no duplicate entries. -/
 theorem nodup_blockPairList {N g s : ℕ} (p q : Fin g) :
     (blockPairList N s p q).Nodup := by
   unfold blockPairList
-  rw [List.nodup_flatMap]
-  refine ⟨fun i _ => List.Nodup.map (fun _ _ h => (BlockPair.mk.inj h).2)
-      (List.Nodup.filter _ (List.nodup_finRange N)), ?_⟩
-  refine (List.Nodup.filter _ (List.nodup_finRange N)).imp ?_
-  intro a b hab
-  refine List.disjoint_left.mpr fun pr hpa hpb => ?_
-  simp only [List.mem_map] at hpa hpb
-  obtain ⟨_, _, rfl⟩ := hpa
-  obtain ⟨_, _, heq⟩ := hpb
-  exact hab (BlockPair.mk.inj heq).1.symm
+  refine List.nodup_flatMap.mpr ⟨fun _ _ =>
+    ((List.nodup_finRange N).filter _).map fun _ _ h => (BlockPair.mk.inj h).2,
+    ((List.nodup_finRange N).filter _).imp fun hab => List.disjoint_left.mpr fun _ ha hb => ?_⟩
+  simp only [List.mem_map] at ha hb
+  grind
 
 private lemma length_blockPairList_le {N g s : ℕ} (p q : Fin g) :
     (blockPairList N s p q).length ≤ s * s := by
-  have hfilter_le : ∀ k : ℕ,
-      ((List.finRange N).filter fun i : Fin N =>
-        decide (k * s ≤ i.val ∧ i.val < (k + 1) * s)).length ≤ s := fun k => by
-    have hnodup : ((List.finRange N).filter fun i : Fin N =>
-        decide (k * s ≤ i.val ∧ i.val < (k + 1) * s)).Nodup :=
-      List.Nodup.filter _ (List.nodup_finRange N)
-    rw [← List.toFinset_card_of_nodup hnodup]
-    have hsub : (((List.finRange N).filter fun i : Fin N =>
-        decide (k * s ≤ i.val ∧ i.val < (k + 1) * s)).toFinset.image Fin.val) ⊆
-        Finset.Ico (k * s) ((k + 1) * s) := by
-      intro x hx
-      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hx
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, decide_eq_true_eq,
-        true_and] at hi
-      exact Finset.mem_Ico.mpr hi
-    have hico : (Finset.Ico (k * s) ((k + 1) * s)).card ≤ s := by
-      rw [Nat.card_Ico, Nat.add_mul, one_mul]
-      omega
-    have hcard := (Finset.card_le_card hsub).trans hico
-    rwa [Finset.card_image_of_injective _ Fin.val_injective] at hcard
-  unfold blockPairList
-  simp only [List.length_flatMap, List.length_map, List.map_const', List.sum_replicate,
-    smul_eq_mul]
+  have hfilter_le (k : ℕ) : ((List.finRange N).filter fun i : Fin N =>
+      decide (k * s ≤ i.val ∧ i.val < (k + 1) * s)).length ≤ s := by
+    rw [← List.toFinset_card_of_nodup ((List.nodup_finRange N).filter _),
+      ← Finset.card_image_of_injective _ Fin.val_injective]
+    refine (Finset.card_le_card (t := Finset.Ico (k * s) ((k + 1) * s)) fun x hx => ?_).trans
+      (by simp [Nat.add_mul])
+    simp only [Finset.mem_image, List.mem_toFinset, List.mem_filter, List.mem_finRange,
+      decide_eq_true_eq, true_and, Finset.mem_Ico] at hx ⊢
+    grind
+  simp only [blockPairList, List.length_flatMap, List.length_map, List.map_const',
+    List.sum_replicate, smul_eq_mul]
   exact Nat.mul_le_mul (hfilter_le p.val) (hfilter_le q.val)
-
-private lemma add_le_add_of_sub_le_sub {G : Type*} [AddCommGroup G] [LinearOrder G]
-    [IsOrderedAddMonoid G] {a₁ a₂ b₁ b₂ : G} (h : b₁ - b₂ ≤ a₂ - a₁) :
-    a₁ + b₁ ≤ a₂ + b₂ := by
-  have h2 : a₁ + b₁ ≤ a₁ + (a₂ - a₁ + b₂) := add_le_add_right (sub_le_iff_le_add.mp h) a₁
-  have h3 : a₁ + (a₂ - a₁ + b₂) = a₂ + b₂ := by rw [← add_assoc, add_sub_cancel]
-  rwa [h3] at h2
 
 private theorem blockSumCmp_diff_step {n_vars r N g s : ℕ} {G : Type*} [AddCommGroup G]
     [LinearOrder G] [IsOrderedAddMonoid G] (hN : 0 < N)
@@ -342,23 +250,15 @@ private theorem blockSumCmp_diff_step {n_vars r N g s : ℕ} {G : Type*} [AddCom
         (decodeDiffEntries g s sortedD).idxOf e₂) = true → uL + vL ≤ uR + vR) ∧
     (decide ((decodeDiffEntries g s sortedD).idxOf e₁ ≤
         (decodeDiffEntries g s sortedD).idxOf e₂) = false → uR + vR ≤ uL + vL) := by
-  constructor
-  · intro ht
-    have hle := sortedEntries_idxOf_le_imp hN U V x sortedD hpw hperm he₁ he₂
+  refine ⟨fun ht => ?_, fun hf => ?_⟩
+  · have hle := sortedEntries_idxOf_le_imp hN U V x sortedD hpw hperm he₁ he₂
       (decide_eq_true_eq.mp ht)
-    rw [hev₁, hev₂] at hle
-    exact add_le_add_of_sub_le_sub hle
-  · intro hf
-    have hlt : (decodeDiffEntries g s sortedD).idxOf e₂ <
-        (decodeDiffEntries g s sortedD).idxOf e₁ := by
-      have hnot : ¬ (decodeDiffEntries g s sortedD).idxOf e₁ ≤
-          (decodeDiffEntries g s sortedD).idxOf e₂ := fun hle => by
-        rw [decide_eq_true hle] at hf
-        exact Bool.false_ne_true hf.symm
-      omega
-    have hle := sortedEntries_idxOf_le_imp hN U V x sortedD hpw hperm he₂ he₁ (le_of_lt hlt)
-    rw [hev₂, hev₁] at hle
-    simpa only [add_comm] using add_le_add_of_sub_le_sub hle
+    rw [hev₁, hev₂, sub_le_sub_iff, add_comm] at hle
+    exact hle
+  · have hle := sortedEntries_idxOf_le_imp hN U V x sortedD hpw hperm he₂ he₁
+      (Nat.le_of_not_le (decide_eq_false_iff_not.mp hf))
+    rw [hev₂, hev₁, sub_le_sub_iff, add_comm vL] at hle
+    exact hle
 
 /-- Soundness of `blockSumCmp` relative to true sums `(U a.leftIdx).eval x + (V a.rightIdx).eval x`
 whenever coordinatewise dominance between `a` and `b` implies sum inequality. -/
@@ -382,72 +282,27 @@ theorem blockSumCmp_respects_of_dom {n_vars r N g s : ℕ} {G : Type*} [AddCommG
     (blockSumCmp (decodeDiffEntries g s sortedD) p q a b = false →
       (U b.leftIdx).eval x + (V b.rightIdx).eval x ≤
         (U a.leftIdx).eval x + (V a.rightIdx).eval x) := by
-  obtain ⟨⟨haL1, haL2⟩, ⟨haR1, haR2⟩⟩ := mem_blockPairList.mp ha
-  obtain ⟨⟨hbL1, hbL2⟩, ⟨hbR1, hbR2⟩⟩ := mem_blockPairList.mp hb
-  rw [Nat.add_mul, one_mul] at haL2 haR2 hbL2 hbR2
-  set u₁ := a.leftIdx.val - p.val * s
-  set u₂ := b.leftIdx.val - p.val * s
-  set v₁ := a.rightIdx.val - q.val * s
-  set v₂ := b.rightIdx.val - q.val * s
-  have haL_eq : (⟨min (p.val * s + u₁) (N - 1), by omega⟩ : Fin N) = a.leftIdx :=
+  simp only [mem_blockPairList, Nat.add_mul, one_mul] at ha hb
+  have hmk {i : Fin N} {k : ℕ} (h1 : k * s ≤ i.val) :
+      (⟨min (k * s + (i.val - k * s)) (N - 1), by omega⟩ : Fin N) = i :=
     Fin.ext (by dsimp only; omega)
-  have hbL_eq : (⟨min (p.val * s + u₂) (N - 1), by omega⟩ : Fin N) = b.leftIdx :=
-    Fin.ext (by dsimp only; omega)
-  have haR_eq : (⟨min (q.val * s + v₁) (N - 1), by omega⟩ : Fin N) = a.rightIdx :=
-    Fin.ext (by dsimp only; omega)
-  have hbR_eq : (⟨min (q.val * s + v₂) (N - 1), by omega⟩ : Fin N) = b.rightIdx :=
-    Fin.ext (by dsimp only; omega)
+  let hstep {e₁ e₂} :=
+    blockSumCmp_diff_step hN U V x sortedD hpw hperm (e₁ := e₁) (e₂ := e₂)
   unfold blockSumCmp
   dsimp only
   split_ifs with h1 h2 h3 h4
-  · exact ⟨fun _ => hdom_ab (by omega) (by omega), fun hf => False.elim hf⟩
-  · exact ⟨fun ht => False.elim ht, fun _ => hdom_ba (by omega) (by omega)⟩
-  · obtain ⟨hu_lt, hv_lt, hu_bd, hv_bd⟩ := h3
-    refine blockSumCmp_diff_step hN U V x sortedD hpw hperm
-      (mem_diffEntries_v q (show (⟨v₂, by omega⟩ : Fin s) < ⟨v₁, hv_bd⟩ from hv_lt))
-      (mem_diffEntries_u p (show (⟨u₁, by omega⟩ : Fin s) < ⟨u₂, hu_bd⟩ from hu_lt)) ?_ ?_
-    · unfold diffEntryForm
-      simp only [↓reduceIte, LinearQuery.eval_sub]
-      rw [haR_eq, hbR_eq]
-    · unfold diffEntryForm
-      simp only [Bool.false_eq_true, ↓reduceIte, LinearQuery.eval_sub]
-      rw [hbL_eq, haL_eq]
-  · obtain ⟨hu_lt, hv_lt, hu_bd, hv_bd⟩ := h4
-    have hstep := blockSumCmp_diff_step hN U V x sortedD hpw hperm
-      (mem_diffEntries_u p (show (⟨u₂, by omega⟩ : Fin s) < ⟨u₁, hu_bd⟩ from hu_lt))
-      (mem_diffEntries_v q (show (⟨v₁, by omega⟩ : Fin s) < ⟨v₂, hv_bd⟩ from hv_lt))
-      (by
-        unfold diffEntryForm
-        simp only [Bool.false_eq_true, ↓reduceIte, LinearQuery.eval_sub]
-        rw [haL_eq, hbL_eq])
-      (by
-        unfold diffEntryForm
-        simp only [↓reduceIte, LinearQuery.eval_sub]
-        rw [hbR_eq, haR_eq])
-    exact ⟨fun ht => by simpa only [add_comm] using hstep.1 ht,
-      fun hf => by simpa only [add_comm] using hstep.2 hf⟩
-  · exfalso
-    omega
-
-private lemma blockSumCmp_respects {n_vars r N g s : ℕ} {G : Type*} [AddCommGroup G]
-    [LinearOrder G] [IsOrderedAddMonoid G] (hN : 0 < N)
-    (U V : Fin N → LinearQuery n_vars r) (x : Fin n_vars → G)
-    (hU_mono : ∀ i j : Fin N, i ≤ j → (U i).eval x ≤ (U j).eval x)
-    (hV_mono : ∀ i j : Fin N, i ≤ j → (V i).eval x ≤ (V j).eval x)
-    (sortedD : List (Fin (diffEntries g s).length))
-    (hpw : sortedD.Pairwise (lexLt (diffForms g s hN U V) x))
-    (hperm : sortedD.Perm (List.finRange (diffEntries g s).length))
-    (p q : Fin g) {a b : BlockPair N}
-    (ha : a ∈ blockPairList N s p q) (hb : b ∈ blockPairList N s p q) :
-    (blockSumCmp (decodeDiffEntries g s sortedD) p q a b = true →
-      (U a.leftIdx).eval x + (V a.rightIdx).eval x ≤
-        (U b.leftIdx).eval x + (V b.rightIdx).eval x) ∧
-    (blockSumCmp (decodeDiffEntries g s sortedD) p q a b = false →
-      (U b.leftIdx).eval x + (V b.rightIdx).eval x ≤
-        (U a.leftIdx).eval x + (V a.rightIdx).eval x) :=
-  blockSumCmp_respects_of_dom hN U V x sortedD hpw hperm p q ha hb
-    (fun hL hR => add_le_add (hU_mono _ _ hL) (hV_mono _ _ hR))
-    (fun hL hR => add_le_add (hU_mono _ _ hL) (hV_mono _ _ hR))
+  · exact ⟨fun _ => hdom_ab (by omega) (by omega), False.elim⟩
+  · exact ⟨False.elim, fun _ => hdom_ba (by omega) (by omega)⟩
+  · exact hstep (mem_diffEntries true q (show (⟨_, _⟩ : Fin s) < ⟨_, h3.2.2.2⟩ from h3.2.1))
+      (mem_diffEntries false p (show (⟨_, _⟩ : Fin s) < ⟨_, h3.2.2.1⟩ from h3.1))
+      (by simp [diffEntryForm, hmk ha.2.1, hmk hb.2.1])
+      (by simp [diffEntryForm, hmk hb.1.1, hmk ha.1.1])
+  · rw [add_comm ((U a.leftIdx).eval x), add_comm ((U b.leftIdx).eval x)]
+    exact hstep (mem_diffEntries false p (show (⟨_, _⟩ : Fin s) < ⟨_, h4.2.2.1⟩ from h4.1))
+      (mem_diffEntries true q (show (⟨_, _⟩ : Fin s) < ⟨_, h4.2.2.2⟩ from h4.2.1))
+      (by simp [diffEntryForm, hmk ha.1.1, hmk hb.1.1])
+      (by simp [diffEntryForm, hmk hb.2.1, hmk ha.2.1])
+  · omega
 
 /-- Correctness and Fredman–Zaslavsky query bound for sorting `diffForms g s hN U V`. -/
 theorem fredmanSort_diffForms_spec {n_vars r N : ℕ} (g s : ℕ) (hN : 0 < N)
@@ -466,8 +321,9 @@ theorem fredmanSort_diffForms_spec {n_vars r N : ℕ} (g s : ℕ) (hN : 0 < N)
   set fD := diffForms g s hN U V
   obtain ⟨hD_pw, hD_perm⟩ := eval_fredmanSort fD (realizableLexPerms ℝ fD) x
     (lexRankPerm_mem_realizableLexPerms ℝ fD x)
-  have hD_q := countQueries_fredmanSort_realizable_le ℝ fD S_UV
-    (diffForms_support g s hN U V S_UV hU_supp hV_supp) x
+  have hD_q := countQueries_fredmanSort_realizable_le ℝ fD S_UV (fun _ j hj => by
+    unfold fD diffForms diffEntryForm
+    split_ifs <;> simp [LinearQuery.sub, hU_supp _ j hj, hV_supp _ j hj]) x
   exact ⟨hD_pw, hD_perm, by simpa only [length_diffEntries] using hD_q⟩
 
 end DiffEntries
@@ -571,38 +427,22 @@ private lemma staircaseBlock_spec {n_vars r N g : ℕ} {G : Type*} [AddCommGroup
         good pr = true ∧ (U pr.leftIdx).eval x + (V pr.rightIdx).eval x + w.eval x = 0) ∧
     (searchBlock hs_sum U V w strictMode good blk).countQueries (honestLinearOracle x) ≤
       Nat.log 2 (s * s) + (if strictMode then 2 else 1) := by
-  have hkey_ev : ∀ pr, (blockPairKey U V pr).eval x =
-      (U pr.leftIdx).eval x + (V pr.rightIdx).eval x := fun _ => LinearQuery.eval_add _ _ _
   have hsort_key : blk.Pairwise fun a b =>
       (blockPairKey U V a).eval x ≤ (blockPairKey U V b).eval x := by
-    simpa only [hkey_ev] using hsort
-  have hlen_blk : blk.length ≤ s * s := by
-    rw [hperm.length_eq]
-    exact length_blockPairList_le pF qF
-  have hlog_le : Nat.log 2 blk.length ≤ Nat.log 2 (s * s) := Nat.log_mono_right (b := 2) hlen_blk
-  refine ⟨?_, ?_⟩
-  · cases hsM : strictMode
-    · simp only [searchBlock, Bool.false_eq_true, ↓reduceIte]
-      rw [eval_ternarySearchSorted hs_sum (blockPairKey U V) w blk x hsort_key]
-      constructor
-      · rintro ⟨pr, hpr, hsum⟩
-        exact ⟨pr, hperm.subset hpr, hgood_all hsM pr, by rwa [← hkey_ev]⟩
-      · rintro ⟨pr, hpr, _, hsum⟩
-        exact ⟨pr, hperm.symm.subset hpr, by rwa [hkey_ev]⟩
-    · simp only [searchBlock, ↓reduceIte]
-      rw [eval_searchSortedFiltered hs_sum (blockPairKey U V) w good blk x hsort_key]
-      constructor
-      · rintro ⟨pr, hpr, hgd, hsum⟩
-        exact ⟨pr, hperm.subset hpr, hgd, by rwa [← hkey_ev]⟩
-      · rintro ⟨pr, hpr, hgd, hsum⟩
-        exact ⟨pr, hperm.symm.subset hpr, hgd, by rwa [hkey_ev]⟩
-  · cases strictMode
-    · simp only [searchBlock, Bool.false_eq_true, ↓reduceIte]
-      have h1 := countQueries_ternarySearchSorted_le hs_sum (blockPairKey U V) w blk x
-      split_ifs at h1 <;> omega
-    · simp only [searchBlock, ↓reduceIte]
-      have h1 := countQueries_searchSortedFiltered_le hs_sum (blockPairKey U V) w good blk x
-      split_ifs at h1 <;> omega
+    simpa only [blockPairKey, LinearQuery.eval_add] using hsort
+  have hlog_le : Nat.log 2 blk.length ≤ Nat.log 2 (s * s) :=
+    Nat.log_mono_right (hperm.length_eq ▸ length_blockPairList_le pF qF)
+  cases strictMode
+  · simp only [searchBlock, Bool.false_eq_true, ↓reduceIte,
+      eval_ternarySearchSorted hs_sum _ _ _ _ hsort_key, blockPairKey, LinearQuery.eval_add]
+    have h1 := countQueries_ternarySearchSorted_le hs_sum (blockPairKey U V) w blk x
+    exact ⟨⟨fun ⟨pr, hpr, h⟩ => ⟨pr, hperm.subset hpr, hgood_all rfl pr, h⟩,
+      fun ⟨pr, hpr, _, h⟩ => ⟨pr, hperm.symm.subset hpr, h⟩⟩, by split_ifs at h1 <;> omega⟩
+  · simp only [searchBlock, ↓reduceIte,
+      eval_searchSortedFiltered hs_sum _ _ _ _ _ hsort_key, blockPairKey, LinearQuery.eval_add]
+    have h1 := countQueries_searchSortedFiltered_le hs_sum (blockPairKey U V) w good blk x
+    exact ⟨⟨fun ⟨pr, hpr, h⟩ => ⟨pr, hperm.subset hpr, h⟩,
+      fun ⟨pr, hpr, h⟩ => ⟨pr, hperm.symm.subset hpr, h⟩⟩, by split_ifs at h1 <;> omega⟩
 
 private lemma staircase_row_col_elim {n_vars r N g s : ℕ} {G : Type*} [AddCommGroup G]
     [LinearOrder G] (hs : 1 ≤ s) (hN : 0 < N) (hgs_lt : (g - 1) * s < N)
@@ -622,124 +462,22 @@ private lemma staircase_row_col_elim {n_vars r N g s : ℕ} {G : Type*} [AddComm
       ∀ i j : Fin N, q * s ≤ j.val → good (BlockPair.mk i j) = true →
         (U i).eval x + (V j).eval x + w.eval x ≠ 0) := by
   have hqs_le : q * s ≤ N - 1 := by
-    have hmul := Nat.mul_le_mul_right s (by omega : q ≤ g - 1)
+    have := Nat.mul_le_mul_right s (by omega : q ≤ g - 1)
     omega
   have hpos_ps : 0 < (p + 1) * s := Nat.mul_pos (Nat.succ_pos p) hs
   refine ⟨fun hlt i j hi hgd => ?_, fun hgt i j hj hgd => ?_⟩
-  · by_cases hip : i.val < p * s
-    · exact hinv i j (Or.inl hip) hgd
-    · by_cases hjhi : (q + 1) * s ≤ j.val
-      · exact hinv i j (Or.inr hjhi) hgd
-      · by_cases hjlo : q * s ≤ j.val
-        · exact hno_blk i j (by omega) hi hjlo (by omega) hgd
-        · have hi_le : i ≤ blockUpperIdx hN p s := by
-            change i.val ≤ min ((p + 1) * s - 1) (N - 1)
-            have := i.isLt
-            omega
-          have hj_lt : j < blockLowerIdx hN q s := by
-            change j.val < min (q * s) (N - 1)
-            omega
-          exact ne_of_lt (hlt i j hi_le hj_lt)
-  · by_cases hjhi : (q + 1) * s ≤ j.val
-    · exact hinv i j (Or.inr hjhi) hgd
-    · by_cases hip : i.val < p * s
-      · exact hinv i j (Or.inl hip) hgd
-      · by_cases hilo : i.val < (p + 1) * s
-        · exact hno_blk i j (by omega) hilo hj (by omega) hgd
-        · have hi_gt : blockUpperIdx hN p s < i := by
-            change min ((p + 1) * s - 1) (N - 1) < i.val
-            omega
-          have hj_ge : blockLowerIdx hN q s ≤ j := by
-            change min (q * s) (N - 1) ≤ j.val
-            omega
-          exact ne_of_gt (hgt i j hi_gt hj_ge)
-
-/-- Continuation of `staircaseWalk` when the corner comparison returns `.eq`. -/
-private def staircaseEqCont {n_vars r N g : ℕ} (s : ℕ) (hr : 1 ≤ r) (hN : 0 < N) (hg : 0 < g)
-    (U V : Fin N → LinearQuery n_vars r) (w : LinearQuery n_vars 1)
-    (sortedBlock : Fin g → Fin g → List (BlockPair N))
-    (strictMode : Bool) (good : BlockPair N → Bool) (p q : ℕ) (hq : q < g) :
-    FreeM (LinearSignQuery n_vars (r + r + (r + r))) Bool :=
-  if strictMode then
-    if hpq : p + 1 < g ∧ 0 < q then
-      staircaseWalk s hr hN hg U V w sortedBlock strictMode good (p + 1) (q - 1) hpq.1 (by omega)
-    else
-      pure false
-  else
-    pure true
-
-private lemma staircaseWalk_eq_step {n_vars r N g : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
-    [IsOrderedAddMonoid G] {s p q d : ℕ} (hr : 1 ≤ r) (hN : 0 < N) (hg : 0 < g)
-    (hp : p < g) (hq : q < g) (hNg : N ≤ g * s) (hd : (g - 1 - p) + q = d)
-    (U V : Fin N → LinearQuery n_vars r) (w : LinearQuery n_vars 1) (x : Fin n_vars → G)
-    (sortedBlock : Fin g → Fin g → List (BlockPair N))
-    (strictMode : Bool) (good : BlockPair N → Bool)
-    (hgrid : StaircaseGrid s U V x sortedBlock strictMode)
-    (hgood_all : strictMode = false → ∀ pr, good pr = true)
-    {aMax bMin : Fin N} (hc : (U aMax).eval x + (V bMin).eval x + w.eval x = 0)
-    (hrow_bad_of : (∀ i j : Fin N, i ≤ aMax → j < bMin →
-      (U i).eval x + (V j).eval x + w.eval x < 0) →
-      ∀ i j : Fin N, i.val < (p + 1) * s → good (BlockPair.mk i j) = true →
-        (U i).eval x + (V j).eval x + w.eval x ≠ 0)
-    (hcol_bad_of : (∀ i j : Fin N, aMax < i → bMin ≤ j →
-      0 < (U i).eval x + (V j).eval x + w.eval x) →
-      ∀ i j : Fin N, q * s ≤ j.val → good (BlockPair.mk i j) = true →
-        (U i).eval x + (V j).eval x + w.eval x ≠ 0)
-    {qBlk : ℕ}
-    (hblk_step : qBlk + 1 ≤ Nat.log 2 (s * s) + (if strictMode then 3 else 2))
-    (hih : ∀ (hp' : p + 1 < g) (hq' : 0 < q),
-      (∀ i j : Fin N, (i.val < (p + 1) * s ∨ (q - 1 + 1) * s ≤ j.val) →
-        good (BlockPair.mk i j) = true → (U i).eval x + (V j).eval x + w.eval x ≠ 0) →
-      ((staircaseWalk s hr hN hg U V w sortedBlock strictMode good (p + 1) (q - 1) hp'
-          (by omega)).eval (honestLinearOracle x) = true ↔
-        ∃ i j : Fin N, good (BlockPair.mk i j) = true ∧
-          (U i).eval x + (V j).eval x + w.eval x = 0) ∧
-      (staircaseWalk s hr hN hg U V w sortedBlock strictMode good (p + 1) (q - 1) hp'
-          (by omega)).countQueries (honestLinearOracle x) ≤
-        ((g - 1 - (p + 1)) + (q - 1) + 1) *
-          (Nat.log 2 (s * s) + (if strictMode then 3 else 2))) :
-    ((staircaseEqCont s hr hN hg U V w sortedBlock strictMode good p q hq).eval
-        (honestLinearOracle x) = true ↔
-      ∃ i j : Fin N, good (BlockPair.mk i j) = true ∧
-        (U i).eval x + (V j).eval x + w.eval x = 0) ∧
-    qBlk + (1 + (staircaseEqCont s hr hN hg U V w sortedBlock strictMode good p q hq).countQueries
-        (honestLinearOracle x)) ≤
-      (d + 1) * (Nat.log 2 (s * s) + (if strictMode then 3 else 2)) := by
-  cases strictMode with
-  | false =>
-    simp only [staircaseEqCont, Bool.false_eq_true, ↓reduceIte, FreeM.eval_pure,
-      FreeM.countQueries_pure, add_zero, true_iff] at hblk_step ⊢
-    have h1_le : Nat.log 2 (s * s) + 2 ≤ (d + 1) * (Nat.log 2 (s * s) + 2) :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos d)
-    exact ⟨⟨aMax, bMin, hgood_all rfl _, hc⟩, by omega⟩
-  | true =>
-    simp only [staircaseEqCont, ↓reduceIte] at hblk_step hih ⊢
-    obtain ⟨hU_st, hV_st⟩ := hgrid.strict_mono rfl
-    have hrow_bad := hrow_bad_of fun i j hi hj => hc ▸
-      add_lt_add_left (add_lt_add_of_le_of_lt (hgrid.u_mono i aMax hi) (hV_st j bMin hj)) _
-    have hcol_bad := hcol_bad_of fun i j hi hj => hc ▸
-      add_lt_add_left (add_lt_add_of_lt_of_le (hU_st aMax i hi) (hgrid.v_mono bMin j hj)) _
-    by_cases hpq : p + 1 < g ∧ 0 < q
-    · rw [dite_eq_left hpq]
-      obtain ⟨ih_ev, ih_q⟩ := hih hpq.1 hpq.2 fun i j hij hgd =>
-        hij.elim (fun hi => hrow_bad i j hi hgd)
-          (fun hj => hcol_bad i j (Nat.sub_add_cancel hpq.2 ▸ hj) hgd)
-      have hmul : (Nat.log 2 (s * s) + 3) +
-          ((g - 1 - (p + 1)) + (q - 1) + 1) * (Nat.log 2 (s * s) + 3) ≤
-          (d + 1) * (Nat.log 2 (s * s) + 3) := by
-        rw [add_comm, ← Nat.succ_mul]
-        exact Nat.mul_le_mul_right (Nat.log 2 (s * s) + 3) (by omega)
-      exact ⟨ih_ev, by omega⟩
-    · simp only [hpq, ↓reduceDIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero,
-        Bool.false_eq_true, false_iff, not_exists]
-      have h1_le : Nat.log 2 (s * s) + 3 ≤ (d + 1) * (Nat.log 2 (s * s) + 3) :=
-        Nat.le_mul_of_pos_left _ (Nat.succ_pos d)
-      refine ⟨fun i j ⟨hgd, hsum⟩ => ?_, by omega⟩
-      by_cases hp' : p + 1 < g
-      · have hq0 : q = 0 := by omega
-        exact hcol_bad i j (by rw [hq0, zero_mul]; exact Nat.zero_le _) hgd hsum
-      · have hpg : p + 1 = g := by omega
-        exact hrow_bad i j (hpg ▸ lt_of_lt_of_le i.isLt hNg) hgd hsum
+  · by_cases h : i.val < p * s ∨ (q + 1) * s ≤ j.val
+    · exact hinv i j h hgd
+    · by_cases hjlo : q * s ≤ j.val
+      · exact hno_blk i j (by omega) hi hjlo (by omega) hgd
+      · exact ne_of_lt (hlt i j (by simp [blockUpperIdx, Fin.le_def]; omega)
+          (by simp [blockLowerIdx, Fin.lt_def]; omega))
+  · by_cases h : i.val < p * s ∨ (q + 1) * s ≤ j.val
+    · exact hinv i j h hgd
+    · by_cases hilo : i.val < (p + 1) * s
+      · exact hno_blk i j (by omega) hilo hj (by omega) hgd
+      · exact ne_of_gt (hgt i j (by simp [blockUpperIdx, Fin.lt_def]; omega)
+          (by simp [blockLowerIdx, Fin.le_def]; omega))
 
 private lemma staircaseWalk_spec {n_vars r N g : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
     [IsOrderedAddMonoid G] (s : ℕ) (hs : 1 ≤ s) (hr : 1 ≤ r) (hN : 0 < N) (hg : 0 < g)
@@ -764,81 +502,73 @@ private lemma staircaseWalk_spec {n_vars r N g : ℕ} {G : Type*} [AddCommGroup 
   intro p q hp hq hinv
   induction hd : (g - 1 - p) + q using Nat.strong_induction_on generalizing p q with
   | _ d ih =>
-    unfold staircaseWalk
-    dsimp only
-    rw [FreeM.eval_bind, FreeM.countQueries_bind]
+    rw [staircaseWalk, FreeM.eval_bind, FreeM.countQueries_bind]
+    set blkProg := searchBlock hs_sum U V w strictMode good (sortedBlock ⟨p, hp⟩ ⟨q, hq⟩)
     obtain ⟨hblk_ev, hblk_q⟩ := staircaseBlock_spec s hs_sum U V w x (sortedBlock ⟨p, hp⟩ ⟨q, hq⟩)
       ⟨p, hp⟩ ⟨q, hq⟩ (hgrid.perm_blk _ _) (hgrid.sort_blk _ _) strictMode good hgood_all
-    set blkProg := searchBlock hs_sum U V w strictMode good (sortedBlock ⟨p, hp⟩ ⟨q, hq⟩)
     set stepQ := Nat.log 2 (s * s) + (if strictMode then 3 else 2)
-    have hblk_step : blkProg.countQueries (honestLinearOracle x) + 1 ≤ stepQ := by
-      dsimp only [stepQ]
-      split_ifs at hblk_q ⊢ <;> omega
-    have h1_le : stepQ ≤ (d + 1) * stepQ := Nat.le_mul_of_pos_left stepQ (Nat.succ_pos d)
-    -- If block `(p, q)` already contains a hit, return immediately.
+    have hblk_step : blkProg.countQueries (honestLinearOracle x) + 1 ≤ stepQ := by grind
+    have hstep (d' : ℕ) (hd' : d' < d) {qR : ℕ} (hqR : qR ≤ (d' + 1) * stepQ) :
+        blkProg.countQueries (honestLinearOracle x) + (1 + qR) ≤ (d + 1) * stepQ := by nlinarith
     by_cases hfound : blkProg.eval (honestLinearOracle x) = true
-    · simp only [hfound, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero]
+    · simp only [hfound, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero, true_iff]
       obtain ⟨pr, _, hgd, hsum⟩ := hblk_ev.mp hfound
-      exact ⟨⟨fun _ => ⟨pr.leftIdx, pr.rightIdx, hgd, hsum⟩, fun _ => trivial⟩, by omega⟩
-    · -- Otherwise, query the top-right corner `(aMax, bMin)` to eliminate a row and/or column.
-      rw [ite_eq_right hfound]
-      simp only [FreeM.eval_bind, FreeM.countQueries_bind, eval_askM, countQueries_askM]
-      simp only [LinearQuery.eval_weaken, LinearQuery.eval_add]
-      have hno_blk : ∀ i j : Fin N, p * s ≤ i.val → i.val < (p + 1) * s →
-          q * s ≤ j.val → j.val < (q + 1) * s → good (BlockPair.mk i j) = true →
-          (U i).eval x + (V j).eval x + w.eval x ≠ 0 := fun i j hi1 hi2 hj1 hj2 hgd hsum =>
-        hfound (hblk_ev.mpr ⟨BlockPair.mk i j,
-          mem_blockPairList.mpr ⟨⟨hi1, hi2⟩, ⟨hj1, hj2⟩⟩, hgd, hsum⟩)
-      obtain ⟨hrow_bad_of, hcol_bad_of⟩ :=
-        staircase_row_col_elim hs hN hgs_lt U V w x good hq hinv hno_blk
+      exact ⟨⟨pr.leftIdx, pr.rightIdx, hgd, hsum⟩, by nlinarith⟩
+    · rw [ite_eq_right hfound]
+      simp only [FreeM.eval_bind, FreeM.countQueries_bind, eval_askM, countQueries_askM,
+        LinearQuery.eval_weaken, LinearQuery.eval_add]
+      obtain ⟨hrow_bad_of, hcol_bad_of⟩ := staircase_row_col_elim hs hN hgs_lt U V w x good hq
+        hinv fun i j hi1 hi2 hj1 hj2 hgd hsum =>
+          hfound (hblk_ev.mpr ⟨⟨i, j⟩, mem_blockPairList.mpr ⟨⟨hi1, hi2⟩, ⟨hj1, hj2⟩⟩, hgd, hsum⟩)
       set aMax := blockUpperIdx hN p s
       set bMin := blockLowerIdx hN q s
-      have hstep_mul (d' : ℕ) (hd' : d' < d) : stepQ + (d' + 1) * stepQ ≤ (d + 1) * stepQ := by
-        rw [add_comm, ← Nat.succ_mul]
-        exact Nat.mul_le_mul_right stepQ (by omega)
+      have hfalse (hno : ∀ i j : Fin N, good ⟨i, j⟩ = true →
+          (U i).eval x + (V j).eval x + w.eval x ≠ 0) :
+          ((pure false : FreeM (LinearSignQuery n_vars (r + r + (r + r))) Bool).eval
+              (honestLinearOracle x) = true ↔
+            ∃ i j : Fin N, good ⟨i, j⟩ = true ∧ (U i).eval x + (V j).eval x + w.eval x = 0) ∧
+          blkProg.countQueries (honestLinearOracle x) +
+            (1 + (pure false : FreeM (LinearSignQuery n_vars (r + r + (r + r))) Bool).countQueries
+              (honestLinearOracle x)) ≤ (d + 1) * stepQ := by
+        simp only [FreeM.eval_pure, FreeM.countQueries_pure, add_zero, Bool.false_eq_true,
+          false_iff, not_exists]
+        exact ⟨fun i j ⟨h1, h2⟩ => hno i j h1 h2, by nlinarith⟩
       rcases lt_trichotomy ((U aMax).eval x + (V bMin).eval x + w.eval x) 0 with hc | hc | hc
-      · rw [compare_lt_iff_lt.mpr hc]
-        dsimp only
+      · simp only [compare_lt_iff_lt.mpr hc]
         have hrow_bad := hrow_bad_of fun i j hi hj => lt_of_le_of_lt
-          (add_le_add_left
-            (add_le_add (hgrid.u_mono i aMax hi) (hgrid.v_mono j bMin (le_of_lt hj))) _) hc
-        by_cases hp' : p + 1 < g
-        · simp only [hp', ↓reduceDIte]
-          obtain ⟨ih_ev, ih_q⟩ := ih ((g - 1 - (p + 1)) + q) (by omega) (p + 1) q hp' hq
-            (fun i j hij hgd => hij.elim (fun hi => hrow_bad i j hi hgd)
-              (fun hj => hinv i j (Or.inr hj) hgd)) rfl
-          have hmul := hstep_mul ((g - 1 - (p + 1)) + q) (by omega)
-          exact ⟨ih_ev, by omega⟩
-        · simp only [hp', ↓reduceDIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero]
-          refine ⟨?_, by omega⟩
-          simp only [Bool.false_eq_true, false_iff, not_exists]
-          have hpg : p + 1 = g := by omega
-          exact fun i j ⟨hgd, hsum⟩ => hrow_bad i j (hpg ▸ lt_of_lt_of_le i.isLt hNg) hgd hsum
-      · rw [compare_eq_iff_eq.mpr hc]
-        exact staircaseWalk_eq_step hr hN hg hp hq hNg hd U V w x sortedBlock strictMode good
-          hgrid hgood_all hc hrow_bad_of hcol_bad_of hblk_step
-          fun hp' hq' hinv' => ih ((g - 1 - (p + 1)) + (q - 1)) (by omega) (p + 1) (q - 1)
-            hp' (by omega) hinv' rfl
-      · rw [compare_gt_iff_gt.mpr hc]
-        dsimp only
+          (add_le_add_left (add_le_add (hgrid.u_mono i aMax hi) (hgrid.v_mono j bMin hj.le)) _) hc
+        split_ifs with hp'
+        · exact (ih _ (by omega) (p + 1) q hp' hq (fun i j hij hgd =>
+            hij.elim (fun hi => hrow_bad i j hi hgd) (fun hj => hinv i j (Or.inr hj) hgd))
+            rfl).imp_right (hstep _ (by omega))
+        · exact hfalse fun i j => hrow_bad i j (by grind [i.isLt])
+      · simp only [compare_eq_iff_eq.mpr hc]
+        cases strictMode
+        · simp only [Bool.false_eq_true, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure,
+            add_zero, true_iff]
+          exact ⟨⟨aMax, bMin, hgood_all rfl _, hc⟩, by nlinarith⟩
+        · obtain ⟨hU_st, hV_st⟩ := hgrid.strict_mono rfl
+          have hrow_bad := hrow_bad_of fun i j hi hj => hc ▸
+            add_lt_add_left (add_lt_add_of_le_of_lt (hgrid.u_mono i aMax hi) (hV_st j bMin hj)) _
+          have hcol_bad := hcol_bad_of fun i j hi hj => hc ▸
+            add_lt_add_left (add_lt_add_of_lt_of_le (hU_st aMax i hi) (hgrid.v_mono bMin j hj)) _
+          simp only [↓reduceIte]
+          split_ifs with hpq
+          · exact (ih _ (by omega) (p + 1) (q - 1) hpq.1 (by omega) (fun i j hij hgd =>
+              hij.elim (fun hi => hrow_bad i j hi hgd)
+                (fun hj => hcol_bad i j (Nat.sub_add_cancel hpq.2 ▸ hj) hgd))
+              rfl).imp_right (hstep _ (by omega))
+          · exact hfalse fun i j => if hp' : p + 1 < g then hcol_bad i j (by grind)
+              else hrow_bad i j (by grind [i.isLt])
+      · simp only [compare_gt_iff_gt.mpr hc]
         have hcol_bad := hcol_bad_of fun i j hi hj => lt_of_lt_of_le hc
-          (add_le_add_left
-            (add_le_add (hgrid.u_mono aMax i (le_of_lt hi)) (hgrid.v_mono bMin j hj)) _)
-        by_cases hq' : 0 < q
-        · simp only [hq', ↓reduceDIte]
-          obtain ⟨ih_ev, ih_q⟩ := ih ((g - 1 - p) + (q - 1)) (by omega) p (q - 1) hp (by omega)
-            (fun i j hij hgd => hij.elim (fun hi => hinv i j (Or.inl hi) hgd)
-              (fun hj => hcol_bad i j (Nat.sub_add_cancel hq' ▸ hj) hgd)) rfl
-          have hmul := hstep_mul ((g - 1 - p) + (q - 1)) (by omega)
-          exact ⟨ih_ev, by omega⟩
-        · simp only [hq', ↓reduceDIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero]
-          refine ⟨?_, by omega⟩
-          simp only [Bool.false_eq_true, false_iff, not_exists]
-          have hq0 : q = 0 := by omega
-          exact fun i j ⟨hgd, hsum⟩ =>
-            hcol_bad i j (by
-              rw [hq0, zero_mul]
-              exact Nat.zero_le _) hgd hsum
+          (add_le_add_left (add_le_add (hgrid.u_mono aMax i hi.le) (hgrid.v_mono bMin j hj)) _)
+        split_ifs with hq'
+        · exact (ih _ (by omega) p (q - 1) hp (by omega) (fun i j hij hgd =>
+            hij.elim (fun hi => hinv i j (Or.inl hi) hgd)
+              (fun hj => hcol_bad i j (Nat.sub_add_cancel hq' ▸ hj) hgd))
+            rfl).imp_right (hstep _ (by omega))
+        · exact hfalse fun i j => hcol_bad i j (by grind)
 
 /-- Loop over all `w ∈ W` running `staircaseWalk` from the top-right corner `(0, g - 1)`. -/
 private def gpSearchLoop {n_vars r N M g : ℕ} (s : ℕ) (hr : 1 ≤ r) (hN : 0 < N) (hg : 0 < g)
@@ -891,56 +621,34 @@ private lemma gpSearchLoop_spec {n_vars r N M g : ℕ} {G : Type*} [AddCommGroup
   intro k hkM
   induction hrem : M - k generalizing k with
   | zero =>
-    have hk_eq : k = M := by omega
-    subst hk_eq
-    unfold gpSearchLoop
-    simp only [lt_irrefl, ↓reduceDIte, FreeM.eval_pure, FreeM.countQueries_pure, zero_mul]
-    refine ⟨?_, Nat.zero_le _⟩
-    simp only [Bool.false_eq_true, false_iff, not_exists]
-    intro i j w hw
-    omega
+    obtain rfl : k = M := by omega
+    simp only [gpSearchLoop, lt_irrefl, ↓reduceDIte, FreeM.eval_pure, FreeM.countQueries_pure,
+      zero_mul, Bool.false_eq_true, false_iff, not_exists]
+    exact ⟨fun _ _ w hw => by omega, Nat.zero_le _⟩
   | succ rem ih =>
     have hk : k < M := by omega
-    unfold gpSearchLoop
-    simp only [hk, ↓reduceDIte, FreeM.eval_bind, FreeM.countQueries_bind]
-    have hinv0 : ∀ i j : Fin N, (i.val < 0 * s ∨ (g - 1 + 1) * s ≤ j.val) →
-        good i j ⟨k, hk⟩ = true → (U i).eval x + (V j).eval x + (W ⟨k, hk⟩).eval x ≠ 0 := by
-      intro i j hij _
-      rcases hij with hi | hj
-      · omega
-      · rw [Nat.sub_add_cancel hg] at hj
-        have := lt_of_lt_of_le j.isLt hNg
-        omega
+    rw [gpSearchLoop, dite_eq_left hk, FreeM.eval_bind, FreeM.countQueries_bind]
+    set wProg := staircaseWalk s hr hN hg U V (W ⟨k, hk⟩) sortedBlock strictMode
+      (fun pr => good pr.leftIdx pr.rightIdx ⟨k, hk⟩) 0 (g - 1) hg (by omega)
     obtain ⟨hwalk_ev, hwalk_q⟩ := staircaseWalk_spec s hs hr hN hg hNg hgs_lt U V (W ⟨k, hk⟩) x
       sortedBlock strictMode (fun pr => good pr.leftIdx pr.rightIdx ⟨k, hk⟩) hgrid
       (fun hfalse pr => hgood_all hfalse pr.leftIdx pr.rightIdx ⟨k, hk⟩)
-      0 (g - 1) hg (by omega) hinv0
-    have hsteps_eq : (g - 1 - 0) + (g - 1) + 1 = 2 * g - 1 := by omega
-    rw [hsteps_eq] at hwalk_q
-    set wProg := staircaseWalk s hr hN hg U V (W ⟨k, hk⟩) sortedBlock strictMode
-      (fun pr => good pr.leftIdx pr.rightIdx ⟨k, hk⟩) 0 (g - 1) hg (by omega)
-    set stepB := (2 * g - 1) * (Nat.log 2 (s * s) + (if strictMode then 3 else 2))
+      0 (g - 1) hg (by omega) fun _ j hij _ => by
+        rw [Nat.sub_add_cancel hg] at hij
+        omega
+    rw [show (g - 1 - 0) + (g - 1) + 1 = 2 * g - 1 by omega] at hwalk_q
     by_cases hf : wProg.eval (honestLinearOracle x) = true
     · simp only [hf, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero, true_iff]
       obtain ⟨i, j, hgd, hsum⟩ := hwalk_ev.mp hf
-      have h1 : stepB ≤ (rem + 1) * stepB := Nat.le_mul_of_pos_left stepB (Nat.succ_pos rem)
-      exact ⟨⟨i, j, ⟨k, hk⟩, le_rfl, hgd, hsum⟩, by omega⟩
-    · simp only [Bool.eq_false_iff.mpr hf, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨⟨i, j, ⟨k, hk⟩, le_rfl, hgd, hsum⟩, by nlinarith⟩
+    · rw [ite_eq_right hf]
       obtain ⟨ih_ev, ih_q⟩ := ih (k + 1) (by omega) (by omega)
-      refine ⟨?_, ?_⟩
-      · rw [ih_ev]
-        constructor
-        · rintro ⟨i, j, w, hw, hgd, hsum⟩
-          exact ⟨i, j, w, by omega, hgd, hsum⟩
-        · rintro ⟨i, j, w, hw, hgd, hsum⟩
-          by_cases hwk : w.val = k
-          · have hweq : w = ⟨k, hk⟩ := Fin.ext hwk
-            subst hweq
-            exact absurd (hwalk_ev.mpr ⟨i, j, hgd, hsum⟩) hf
-          · exact ⟨i, j, w, by omega, hgd, hsum⟩
-      · have hmul : stepB + rem * stepB = (rem + 1) * stepB := by
-          rw [add_comm, ← Nat.succ_mul]
-        omega
+      refine ⟨ih_ev.trans ⟨fun ⟨i, j, w, hw, hgd, hsum⟩ => ⟨i, j, w, by omega, hgd, hsum⟩,
+        fun ⟨i, j, w, hw, hgd, hsum⟩ => ?_⟩, by nlinarith⟩
+      by_cases hwk : w.val = k
+      · obtain rfl : w = ⟨k, hk⟩ := Fin.ext hwk
+        exact absurd (hwalk_ev.mpr ⟨i, j, hgd, hsum⟩) hf
+      · exact ⟨i, j, w, by omega, hgd, hsum⟩
 
 /-- Correctness and query bound for the unified Grønlund–Pettie block-difference search engine
 `gpThreeWaySearch`. -/
@@ -970,44 +678,35 @@ theorem gpThreeWaySearch_spec {n_vars r N M : ℕ} (hr : 1 ≤ r) (hN : 0 < N)
   have hNg : N ≤ g * s := by
     simpa only [g, Nat.ceilDiv_eq_add_pred_div] using Nat.le_ceilDiv_mul (a := N) hs
   have hgs_lt : (g - 1) * s < N := by
-    have h4 : (g - 1) * s + s = g * s := by
-      rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel hg]
-    have h5 : s * g + (N + s - 1) % s = N + s - 1 := Nat.div_add_mod (N + s - 1) s
-    have h3 : g * s = s * g := mul_comm g s
+    have : g * s < N + s := by
+      simpa only [g, Nat.ceilDiv_eq_add_pred_div] using Nat.ceilDiv_mul_lt (a := N) hs
+    rw [Nat.sub_mul, one_mul]
     omega
-  -- Sort intra-block differences via Fredman sorting and build the offline block grid.
   set fD := diffForms g s hN U V
   obtain ⟨hD_pw, hD_perm, hD_q⟩ := fredmanSort_diffForms_spec g s hN U V S_UV hU_supp hV_supp x
   set sortedD := (fredmanSort fD (realizableLexPerms ℝ fD)).eval (honestLinearOracle x)
-  set sortedEntries := decodeDiffEntries g s sortedD
-  set sortedBlock : Fin g → Fin g → List (BlockPair N) := fun p q =>
-    pureMergeSort (blockSumCmp sortedEntries p q) (blockPairList N s p q)
-  have hgrid : StaircaseGrid s U V x sortedBlock strictMode :=
-    { u_mono := hU_mono
-      v_mono := hV_mono
-      perm_blk := fun _ _ => pureMergeSort_perm _ _
-      sort_blk := fun p q =>
-        pairwise_pureMergeSort_of_strict (fun pr => pr ∈ blockPairList N s p q)
-          (fun pr => (U pr.leftIdx).eval x + (V pr.rightIdx).eval x)
-          (blockSumCmp sortedEntries p q)
-          (fun a b ha hb ht => (blockSumCmp_respects hN U V x hU_mono hV_mono sortedD hD_pw
-            hD_perm p q ha hb).1 ht)
-          (fun a b ha hb hf => (blockSumCmp_respects hN U V x hU_mono hV_mono sortedD hD_pw
-            hD_perm p q ha hb).2 hf)
-          (blockPairList N s p q) (fun _ ha => ha)
-      strict_mono := hstrict }
-  obtain ⟨hl_ev, hl_q⟩ := gpSearchLoop_spec s hs hr hN hg hNg hgs_lt U V W sortedBlock
-    strictMode good x hgrid hgood_all 0 (Nat.zero_le M)
-  -- Unfold `gpThreeWaySearch` and combine the Fredman and staircase-loop specifications.
+  have hcmp (p q : Fin g) {a b : BlockPair N} (ha : a ∈ blockPairList N s p q)
+      (hb : b ∈ blockPairList N s p q) :=
+    blockSumCmp_respects_of_dom hN U V x sortedD hD_pw hD_perm p q ha hb
+      (fun hL hR => add_le_add (hU_mono _ _ hL) (hV_mono _ _ hR))
+      (fun hL hR => add_le_add (hU_mono _ _ hL) (hV_mono _ _ hR))
+  obtain ⟨hl_ev, hl_q⟩ := gpSearchLoop_spec s hs hr hN hg hNg hgs_lt U V W
+    (fun p q => pureMergeSort (blockSumCmp (decodeDiffEntries g s sortedD) p q)
+      (blockPairList N s p q))
+    strictMode good x
+    ⟨hU_mono, hV_mono, fun _ _ => pureMergeSort_perm _ _, fun p q =>
+      pairwise_pureMergeSort_of_strict (· ∈ blockPairList N s p q)
+        (fun pr => (U pr.leftIdx).eval x + (V pr.rightIdx).eval x) _
+        (fun _ _ ha hb => (hcmp p q ha hb).1) (fun _ _ ha hb => (hcmp p q ha hb).2) _
+        fun _ ha => ha,
+      hstrict⟩
+    hgood_all 0 (Nat.zero_le M)
   unfold gpThreeWaySearch
   dsimp only
   rw [FreeM.eval_bind, FreeM.countQueries_bind]
-  refine ⟨?_, ?_⟩
-  · rw [hl_ev]
-    exact ⟨fun ⟨i, j, w, _, hgd, hsum⟩ => ⟨i, j, w, hgd, hsum⟩,
-      fun ⟨i, j, w, hgd, hsum⟩ => ⟨i, j, w, Nat.zero_le _, hgd, hsum⟩⟩
-  · simp only [Nat.sub_zero] at hl_q
-    exact Nat.add_le_add hD_q hl_q
+  exact ⟨hl_ev.trans ⟨fun ⟨i, j, w, _, h⟩ => ⟨i, j, w, h⟩,
+      fun ⟨i, j, w, h⟩ => ⟨i, j, w, Nat.zero_le _, h⟩⟩,
+    Nat.add_le_add hD_q (by simpa only [Nat.sub_zero] using hl_q)⟩
 
 end StaircaseSearch
 

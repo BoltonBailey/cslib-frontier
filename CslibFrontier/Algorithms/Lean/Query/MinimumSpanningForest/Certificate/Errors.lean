@@ -79,11 +79,6 @@ theorem card_errors_le (γ : ℕ) (hγ : 0 < γ)
   classical
   set cfg := Config.derandomized (V := V) γ hγ msfSub
   set t := levelT γ inst.level
-  set m := #inst.edges
-  set n := #inst.vertices
-  have hbad := card_badRound_schedule_mul_log_two_le hw hmsf hwf (cfg := cfg) hγ rfl
-  have hhist := log_card_histories_le cfg.γ inst
-  have hest := card_estimate_ne_prefSeq_le cfg w hw hmsf hwf hγ rfl
   set X := #{e ∈ inst.edges | BadRound t (prefSeq cfg w inst e) (cfg.sched inst e)}
   set Y := #{e ∈ inst.edges | estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e ≠
     prefSeq cfg w inst e (cfg.sched inst e)}
@@ -91,23 +86,16 @@ theorem card_errors_le (γ : ℕ) (hγ : 0 < γ)
     refine mod_cast card_le_card_add_card fun e he => ?_
     obtain ⟨heE, h⟩ := mem_errors.1 he
     exact (hasError_iff.1 h).imp (fun h => mem_filter.2 ⟨heE, h⟩) (fun h => mem_filter.2 ⟨heE, h⟩)
-  have ht : (0 : ℝ) < t := by
-    have : 0 < t := Nat.mul_pos hγ (pow_pos inst.level.pos 3)
-    exact_mod_cast this
-  have hlog := Real.log_two_gt_d9
-  have hX0 : (0 : ℝ) ≤ X := Nat.cast_nonneg _
-  have ha : 0 ≤ 7 * (t : ℝ) ^ 2 * √(m * n) := by positivity
-  have hb : 0 ≤ 2 * (m : ℝ) / t := by positivity
-  -- the bad rounds: `X log 2 ≤ 7 t² √(m n) + 2m / t`
-  have hX : (X : ℝ) * Real.log 2 ≤ 7 * (t : ℝ) ^ 2 * √(m * n) + 2 * m / t :=
-    hbad.trans (add_le_add_left hhist _)
-  have hX' : (X : ℝ) ≤ 11 / 7 * (7 * (t : ℝ) ^ 2 * √(m * n)) + 3 / 2 * (2 * m / t) := by
-    by_contra hcon
-    push Not at hcon
-    nlinarith
-  have hY : (Y : ℝ) ≤ m / t := hest
-  calc (#(errors cfg w inst) : ℝ) ≤ X + Y := hcard
-    _ ≤ 11 / 7 * (7 * (t : ℝ) ^ 2 * √(m * n)) + 3 / 2 * (2 * m / t) + m / t := by linarith
-    _ = 11 * (t : ℝ) ^ 2 * √(m * n) + 4 * m / t := by ring
+  have ht : (0 : ℝ) < t := Nat.cast_pos.2 (Nat.mul_pos hγ (pow_pos inst.level.pos 3))
+  have hbad : (X : ℝ) * Real.log 2 ≤ Real.log #(histories cfg.γ inst) + 2 * #inst.edges / t :=
+    card_badRound_schedule_mul_log_two_le hw hmsf hwf (cfg := cfg) hγ rfl
+  have hhist : Real.log #(histories cfg.γ inst) ≤
+      7 * (t : ℝ) ^ 2 * √(#inst.edges * #inst.vertices) := log_card_histories_le cfg.γ inst
+  have hest : (Y : ℝ) ≤ #inst.edges / t :=
+    card_estimate_ne_prefSeq_le cfg w hw hmsf hwf hγ rfl
+  simp only [mul_div_assoc] at hbad ⊢
+  nlinarith [Real.log_two_gt_d9, Nat.cast_nonneg (α := ℝ) X,
+    show 0 ≤ (t : ℝ) ^ 2 * √(#inst.edges * #inst.vertices) by positivity,
+    show 0 ≤ (#inst.edges : ℝ) / t by positivity]
 
 end Cslib.Query.Certificate

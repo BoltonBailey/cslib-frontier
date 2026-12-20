@@ -115,45 +115,28 @@ private theorem king (hw : Function.Injective w)
     f ∈ F ∧ Joins ends {g | g ∈ F ∧ w g ≤ w f} u v ∧
       ¬Joins ends {g | g ∈ F ∧ w g < w f} u v := by
   have hsub : ∀ l, levelSet ends F oracle l ⊆ F := levelSet_subset horacle
-  -- the parent edge of a block holding one of `u`, `v` and not the other is a bottleneck
-  have hA : ∀ l < j, ∀ x y, (x = u ∧ y = v ∨ x = v ∧ y = u) → ∀ f',
-      (phase ends F (levelSet ends F oracle l)).eval oracle
-        (block ends F (levelSet ends F oracle l) x) = some f' →
-      ¬Joins ends {g | g ∈ F ∧ w g < w f'} x y := by
-    intro l hl x y hxy f' hsel hJ
-    obtain ⟨-, -, hmin⟩ := phase_eval_eq_some horacle hsel
-    by_cases hy : y ∈ block ends F (levelSet ends F oracle l) x
-    · rw [mem_block (hsub l)] at hy
-      rcases hxy with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact hbefore l hl hy
-      · exact hbefore l hl hy.symm
-    · obtain ⟨g, ⟨-, hg⟩, hgl⟩ := exists_mem_leaving
-        (T := {g | g ∈ F ∧ w g < w f'}) (fun g hg => hg.1) hJ (mem_block_self _ x) hy
-      exact absurd (hmin g hgl) (not_le.2 hg)
   obtain ⟨l, hl, x, hx, hsel⟩ := hf
-  have hfF : f ∈ F := (mem_leaving.1 (phase_eval_eq_some horacle hsel).2.1).1
+  obtain ⟨-, hfl, hmin⟩ := phase_eval_eq_some horacle hsel
+  have hfF : f ∈ F := (mem_leaving.1 hfl).1
   have hnot : ¬Joins ends {g | g ∈ F ∧ w g < w f} u v := by
+    intro hJ
+    have hsep : ∀ {y}, Joins ends {g | g ∈ F ∧ w g < w f} x y →
+        ¬Joins ends (levelSet ends F oracle l : Set E) x y → False := fun hJ' hnb => by
+      obtain ⟨g, ⟨-, hg⟩, hgl⟩ := exists_mem_leaving (T := {g | g ∈ F ∧ w g < w f})
+        (fun _ hg => hg.1) hJ' (mem_block_self _ x) (by rwa [mem_block (hsub l)])
+      exact not_le.2 hg (hmin g hgl)
     rcases hx with rfl | rfl
-    · exact hA l hl x v (Or.inl ⟨rfl, rfl⟩) f hsel
-    · exact fun h => hA l hl x u (Or.inr ⟨rfl, rfl⟩) f hsel h.symm
+    · exact hsep hJ (hbefore l hl)
+    · exact hsep hJ.symm fun h => hbefore l hl h.symm
   -- the bottleneck edge `g`
   obtain ⟨g, hgF, hgJ, hgnot⟩ := exists_bottleneck (w := w) huv hjoin
-  have hfg : w f ≤ w g := by
-    by_contra hlt
-    have hle : {x | x ∈ F ∧ w x ≤ w g} ⊆ {x | x ∈ F ∧ w x < w f} :=
-      fun x hx => ⟨hx.1, hx.2.trans_lt (not_le.1 hlt)⟩
-    exact hnot (hgJ.mono hle)
+  have hfg : w f ≤ w g := not_lt.1 fun hlt =>
+    hnot (hgJ.mono fun _ => And.imp_right fun h => h.trans_lt hlt)
   -- `g` is the only edge of weight at most `w g` that is needed
   have hins : {x | x ∈ F ∧ w x ≤ w g} = insert g {x | x ∈ F ∧ w x < w g} := by
     ext x
     simp only [Set.mem_ofPred_eq, Set.mem_insert_iff, le_iff_lt_or_eq, hw.eq_iff]
-    constructor
-    · rintro ⟨hx, hlt | rfl⟩
-      · exact Or.inr ⟨hx, hlt⟩
-      · exact Or.inl rfl
-    · rintro (rfl | ⟨hx, hlt⟩)
-      · exact ⟨hgF, Or.inr rfl⟩
-      · exact ⟨hx, Or.inl hlt⟩
+    grind
   rw [hins, joins_insert_iff] at hgJ
   obtain ⟨a, b, hab, hua, hbv⟩ := hgJ.resolve_left hgnot
   have hlt_sub : {x | x ∈ F ∧ w x < w g} ⊆ (F : Set E) \ {g} :=
@@ -161,49 +144,43 @@ private theorem king (hw : Function.Injective w)
   -- `g` is selected at some level `i`
   have hgK : g ∈ levelSet ends F oracle #F := by
     by_contra hg
-    have hJ := joins_of_active_eq_empty (hsub _)
-      (active_levelSet_card horacle) (Joins.of_mem hgF hab)
+    have hJ := joins_of_active_eq_empty (hsub _) (active_levelSet_card horacle)
+      (Joins.of_mem hgF hab)
     exact isAcyclic_iff.1 hF g hgF a b hab (hJ.mono (T := (F : Set E) \ {g}) fun x hx =>
       ⟨hsub _ hx, fun h => hg (Set.mem_singleton_iff.1 h ▸ hx)⟩)
   have hex : ∃ l, g ∈ levelSet ends F oracle l := ⟨_, hgK⟩
-  have hfind : Nat.find hex ≠ 0 := fun h => by
-    have := Nat.find_spec hex
-    rw [h, levelSet_zero] at this
-    simp at this
+  have hfind : 0 < Nat.find hex := Nat.pos_of_ne_zero fun h => by
+    simpa [h, levelSet_zero] using Nat.find_spec hex
   set i := Nat.find hex - 1
   have hgi : g ∉ levelSet ends F oracle i := Nat.find_min hex (by omega)
   have hgi' : g ∈ levelSet ends F oracle (i + 1) := by
-    rw [show i + 1 = Nat.find hex by omega]
-    exact Nat.find_spec hex
+    simpa [i, Nat.sub_add_cancel hfind] using Nat.find_spec hex
   obtain ⟨c, hc, hcg⟩ := (mem_levelSet_succ.1 hgi').resolve_left hgi
   obtain ⟨-, hgc, hcmin⟩ := phase_eval_eq_some horacle hcg
-  obtain ⟨-, x₀, hx₀, y₀, hy₀, hxy₀⟩ := mem_leaving.1 hgc
+  obtain ⟨-, x₀, hx₀, _, -, hxy₀⟩ := mem_leaving.1 hgc
   -- no edge lighter than `g` leaves the block `c`
   have hclosed : ∀ z ∈ c, ∀ z', Joins ends {x | x ∈ F ∧ w x < w g} z z' → z' ∈ c := by
     intro z hz z' hJ
     by_contra hz'
-    obtain ⟨g', ⟨-, hg'⟩, hg'c⟩ := exists_mem_leaving
-      (T := {x | x ∈ F ∧ w x < w g}) (fun g hg => hg.1) hJ hz hz'
-    exact absurd (hcmin g' hg'c) (not_le.2 hg')
+    obtain ⟨g', ⟨-, hg'⟩, hg'c⟩ := exists_mem_leaving (T := {x | x ∈ F ∧ w x < w g})
+      (fun _ hg => hg.1) hJ hz hz'
+    exact not_le.2 hg' (hcmin g' hg'c)
   -- `u` and `v` are not joined at level `i`, since `F` is acyclic
-  have hnij : ¬Joins ends (levelSet ends F oracle i : Set E) u v := fun hJ =>
-    isAcyclic_iff.1 hF g hgF a b hab ((hua.symm.mono hlt_sub).trans
-      ((hJ.mono (T := (F : Set E) \ {g})
-        fun x hx => ⟨hsub _ hx, fun h => hgi (Set.mem_singleton_iff.1 h ▸ hx)⟩).trans
-        (hbv.symm.mono hlt_sub)))
   have hij : i < j := by
     by_contra hji
-    exact hnij (hat.mono (coe_subset.2 (levelSet_mono (not_lt.1 hji))))
+    have hJ := hat.mono (coe_subset.2 (levelSet_mono (not_lt.1 hji)))
+    exact isAcyclic_iff.1 hF g hgF a b hab ((hua.symm.mono hlt_sub).trans
+      ((hJ.mono (T := (F : Set E) \ {g}) fun x hx =>
+        ⟨hsub _ hx, fun h => hgi (Set.mem_singleton_iff.1 h ▸ hx)⟩).trans
+        (hbv.symm.mono hlt_sub)))
   -- the block `c` holds `u` or `v`, so `g` is one of the parent edges below `j`
-  have hz : ∃ z, (z = u ∨ z = v) ∧ z ∈ c := by
+  obtain ⟨z, hzuv, hzc⟩ : ∃ z, (z = u ∨ z = v) ∧ z ∈ c := by
     rcases Sym2.eq_iff.1 (hxy₀.symm.trans hab) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact ⟨u, Or.inl rfl, hclosed _ hx₀ u hua.symm⟩
-    · exact ⟨v, Or.inr rfl, hclosed _ hx₀ v hbv⟩
-  obtain ⟨z, hzuv, hzc⟩ := hz
+    · exact ⟨u, .inl rfl, hclosed _ hx₀ u hua.symm⟩
+    · exact ⟨v, .inr rfl, hclosed _ hx₀ v hbv⟩
   rw [eq_block_of_mem (hsub i) hc hzc] at hcg
-  have hgf : w g ≤ w f := hmax i hij z hzuv g hcg
-  obtain rfl : f = g := hw (le_antisymm hfg hgf)
-  exact ⟨hfF, by rw [hins, joins_insert_iff]; exact Or.inr ⟨a, b, hab, hua, hbv⟩, hnot⟩
+  obtain rfl : f = g := hw (le_antisymm hfg (hmax i hij z hzuv g hcg))
+  exact ⟨hfF, by rw [hins, joins_insert_iff]; exact .inr ⟨a, b, hab, hua, hbv⟩, hnot⟩
 
 end King
 
@@ -285,10 +262,8 @@ private theorem levelAt_levelsOf_fst_mono
   by_cases hl : l + 1 < #F + 1
   · rw [levelAt_levelsOf hl, levelAt_levelsOf (by omega)]
     exact levelSet_mono (Nat.le_succ l)
-  · have : (levelAt F (levelsOf ends F oracle) (l + 1)).1 = F := by
-      simp [levelAt, levelsOf, List.getD_eq_getElem?_getD, hl]
-    rw [this]
-    exact levelAt_levelsOf_fst_subset horacle l
+  · simpa [levelAt, levelsOf, List.getD_eq_getElem?_getD, hl] using
+      levelAt_levelsOf_fst_subset horacle l
 
 /-- The merge level of distinct vertices joined by `F`: the first level at which they are
 joined, which exists since the last level joins all vertices that `F` joins. -/
@@ -301,27 +276,20 @@ private theorem mergeLevel_spec (horacle : ∀ a b, oracle (.le a b) = decide (w
       ∀ l < mergeLevel ends (levelsOf ends F oracle) u v,
         ¬Joins ends (levelSet ends F oracle l : Set E) u v := by
   classical
-  set j := mergeLevel ends (levelsOf ends F oracle) u v with hj
-  have hlast : Joins ends (levelSet ends F oracle #F : Set E) u v :=
-    joins_of_active_eq_empty (levelSet_subset horacle _)
-      (active_levelSet_card horacle) h
-  have hlt : j < (levelsOf ends F oracle).length := by
-    refine List.findIdx_lt_length_of_exists ⟨_, List.mem_map_of_mem
-      (List.mem_range.2 (Nat.lt_succ_self #F)), ?_⟩
-    simpa using hlast
-  have hlen : (levelsOf ends F oracle).length = #F + 1 := by simp [levelsOf]
+  set j := mergeLevel ends (levelsOf ends F oracle) u v
+  have hlt : j < (levelsOf ends F oracle).length := List.findIdx_lt_length_of_exists
+    ⟨_, List.mem_map_of_mem (List.mem_range.2 (Nat.lt_succ_self #F)), by
+      simpa using joins_of_active_eq_empty (levelSet_subset horacle _)
+        (active_levelSet_card horacle) h⟩
   have hat : Joins ends (levelSet ends F oracle j : Set E) u v := by
     have h1 : (fun p : Finset E × (Finset V → Option E) => decide (Joins ends (p.1 : Set E) u v))
         (levelsOf ends F oracle)[j] = true := List.findIdx_getElem (w := hlt)
     simpa only [levelsOf, List.getElem_map, List.getElem_range, decide_eq_true_eq] using h1
-  have hbefore : ∀ l < j, ¬Joins ends (levelSet ends F oracle l : Set E) u v := by
-    intro l hl
-    have h1 : (fun p : Finset E × (Finset V → Option E) => decide (Joins ends (p.1 : Set E) u v))
-        ((levelsOf ends F oracle)[l]'(hl.trans hlt)) = false := List.not_of_lt_findIdx hl
+  refine ⟨Nat.pos_of_ne_zero fun h0 => ?_, by simpa [levelsOf] using hlt, hat, fun l hl => ?_⟩
+  · rw [h0, levelSet_zero] at hat
+    exact (nonempty_of_joins huv hat).ne_empty rfl
+  · have h1 := List.not_of_lt_findIdx (xs := levelsOf ends F oracle) hl
     simpa only [levelsOf, List.getElem_map, List.getElem_range, decide_eq_false_iff_not] using h1
-  refine ⟨Nat.pos_of_ne_zero fun h0 => ?_, hlen ▸ hlt, hat, hbefore⟩
-  rw [h0, levelSet_zero] at hat
-  exact (nonempty_of_joins huv hat).ne_empty rfl
 
 /-- Below their merge level, the blocks of `u` and of `v` are left by an edge of `F`. -/
 private theorem mem_active_of_lt_mergeLevel
@@ -344,15 +312,8 @@ private theorem mem_chainQueries {H : List (Finset E × (Finset V → Option E))
       (h.point = u ∨ h.point = v) ∧ h.level = mergeLevel ends H u v := by
   simp only [chainQueries, joinedPairs, List.mem_flatMap, List.mem_filter, List.mem_cons,
     List.not_mem_nil, or_false, decide_eq_true_eq, Prod.exists]
-  constructor
-  · rintro ⟨u, v, ⟨hq, huv, hj⟩, rfl | rfl⟩
-    · exact ⟨u, v, hq, huv, hj, Or.inl rfl, rfl⟩
-    · exact ⟨u, v, hq, huv, hj, Or.inr rfl, rfl⟩
-  · rintro ⟨u, v, hq, huv, hj, hx, hl⟩
-    refine ⟨u, v, ⟨hq, huv, hj⟩, ?_⟩
-    rcases hx with hx | hx
-    · exact Or.inl (by cases h; simp_all)
-    · exact Or.inr (by cases h; simp_all)
+  cases h
+  grind
 
 omit [DecidableEq E] in
 private theorem eval_maxEdge (horacle : ∀ a b, oracle (.le a b) = decide (w a ≤ w b))
@@ -374,11 +335,10 @@ private theorem eq_of_isPathMax (hw : Function.Injective w) {u v : V} {f₁ f₂
       ¬Joins ends {g | g ∈ F ∧ w g < w f₁} u v)
     (h₂ : Joins ends {g | g ∈ F ∧ w g ≤ w f₂} u v ∧
       ¬Joins ends {g | g ∈ F ∧ w g < w f₂} u v) :
-    f₁ = f₂ := by
-  refine hw (le_antisymm (not_lt.1 fun hlt => h₁.2 (h₂.1.mono ?_))
-    (not_lt.1 fun hlt => h₂.2 (h₁.1.mono ?_)))
-  · exact fun g hg => ⟨hg.1, hg.2.trans_lt hlt⟩
-  · exact fun g hg => ⟨hg.1, hg.2.trans_lt hlt⟩
+    f₁ = f₂ :=
+  hw <| le_antisymm
+    (not_lt.1 fun h => h₁.2 (h₂.1.mono fun _ => And.imp_right fun h' => h'.trans_lt h))
+    (not_lt.1 fun h => h₂.2 (h₁.1.mono fun _ => And.imp_right fun h' => h'.trans_lt h))
 
 /-- **Path maxima are correct**, a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
 (the paper's Lemma 2.9, §2, p. 12), along King's route (after [King1997] and [Komlos1985]). Against
@@ -398,13 +358,10 @@ theorem pathMaxima_eq_some_iff (hw : Function.Injective w)
   simp only [pathMaxima, FreeM.eval_bind, FreeM.eval_pure, FreeM.eval_tabulateList, hH]
   by_cases hgood : u ≠ v ∧ Joins ends (F : Set E) u v
   swap
-  · -- no answer, and no heaviest edge
-    have hnot : (u, v) ∉ joinedPairs ends F qs := by
-      simpa [joinedPairs] using fun _ => by simpa using hgood
+  · have hnot : (u, v) ∉ joinedPairs ends F qs := by simpa [joinedPairs] using fun _ => hgood
     simp only [hnot, ite_false, Option.join_none, reduceCtorEq, false_iff]
     rintro ⟨-, hle, hlt⟩
-    exact hgood ⟨fun huv => hlt (huv ▸ Joins.refl _),
-      hle.mono (show {g | g ∈ F ∧ w g ≤ w f} ⊆ (F : Set E) from fun g hg => hg.1)⟩
+    exact hgood ⟨fun huv => hlt (huv ▸ Joins.refl _), hle.mono fun _ => And.left⟩
   obtain ⟨huv, hjoin⟩ := hgood
   have hmem : (u, v) ∈ joinedPairs ends F qs := by simp [joinedPairs, hq, huv, hjoin]
   simp only [hmem, ite_true, Option.join_some]
@@ -412,60 +369,47 @@ theorem pathMaxima_eq_some_iff (hw : Function.Injective w)
   set j := mergeLevel ends (levelsOf ends F oracle) u v
   set lab : ℕ → V → Finset V := fun l => block ends F (levelAt F (levelsOf ends F oracle) l).1
   set sel : ℕ → Finset V → Option E := fun l => (levelAt F (levelsOf ends F oracle) l).2
-  set cq := chainQueries ends F (levelsOf ends F oracle) qs with hcq_def
-  -- the hypotheses of Komlós's procedure
-  have hnest : ∀ l x y, lab l x = lab l y → lab (l + 1) x = lab (l + 1) y := by
-    intro l x y hxy
-    simp only [lab] at hxy ⊢
-    rw [block_eq_iff (levelAt_levelsOf_fst_subset horacle l)] at hxy
-    rw [block_eq_iff (levelAt_levelsOf_fst_subset horacle (l + 1))]
-    exact hxy.mono (coe_subset.2 (levelAt_levelsOf_fst_mono horacle l))
+  set cq := chainQueries ends F (levelsOf ends F oracle) qs
+  have hnest : ∀ l x y, lab l x = lab l y → lab (l + 1) x = lab (l + 1) y := fun l x y hxy =>
+    (block_eq_iff (levelAt_levelsOf_fst_subset horacle (l + 1))).2 <|
+      ((block_eq_iff (levelAt_levelsOf_fst_subset horacle l)).1 hxy).mono
+        (coe_subset.2 (levelAt_levelsOf_fst_mono horacle l))
   have hlabsel : ∀ l < #F + 1, ∀ x, sel l (lab l x) =
       (phase ends F (levelSet ends F oracle l)).eval oracle
-        (block ends F (levelSet ends F oracle l) x) := by
-    intro l hl x
+        (block ends F (levelSet ends F oracle l) x) := fun l hl x => by
     simp only [sel, lab, levelAt_levelsOf hl]
-  have hK : ∀ h ∈ cq, h.level ≤ #F + 1 := by
-    intro h hh
-    obtain ⟨u', v', -, huv', hj', -, hl⟩ := mem_chainQueries.1 hh
+  have hK : ∀ h ∈ cq, h.level ≤ #F + 1 := fun h hh => by
+    obtain ⟨_, _, -, huv', hj', -, hl⟩ := mem_chainQueries.1 hh
     exact hl ▸ (mergeLevel_spec horacle huv' hj').2.1.le
-  have hdef : ∀ h ∈ cq, ∀ l < h.level, (sel l (lab l h.point)).isSome := by
-    intro h hh l hl
-    obtain ⟨u', v', -, huv', hj', hx, hlev⟩ := mem_chainQueries.1 hh
+  have hdef : ∀ h ∈ cq, ∀ l < h.level, (sel l (lab l h.point)).isSome := fun h hh l hl => by
+    obtain ⟨_, _, -, huv', hj', hx, hlev⟩ := mem_chainQueries.1 hh
     rw [hlev] at hl
-    have hlK : l < #F + 1 := hl.trans (mergeLevel_spec horacle huv' hj').2.1
-    obtain ⟨hb, hne⟩ := mem_active.1
-      (mem_active_of_lt_mergeLevel horacle huv' hj' hx hl)
+    obtain ⟨hb, hne⟩ := mem_active.1 (mem_active_of_lt_mergeLevel horacle huv' hj' hx hl)
     obtain ⟨e, he⟩ := exists_phase_eval_eq_some horacle hb hne
-    rw [hlabsel l hlK, he]
+    rw [hlabsel l (hl.trans (mergeLevel_spec horacle huv' hj').2.1), he]
     rfl
-  -- the two chain maxima
-  have hcu : ⟨u, j⟩ ∈ cq := mem_chainQueries.2 ⟨u, v, hq, huv, hjoin, Or.inl rfl, rfl⟩
-  have hcv : ⟨v, j⟩ ∈ cq := mem_chainQueries.2 ⟨u, v, hq, huv, hjoin, Or.inr rfl, rfl⟩
-  obtain ⟨eu, heu, hmu⟩ := chainMaxima_correct oracle horacle hnest hK hdef hcu hj0
-  obtain ⟨ev, hev, hmv⟩ := chainMaxima_correct oracle horacle hnest hK hdef hcv hj0
+  obtain ⟨eu, heu, hmu⟩ := chainMaxima_correct oracle horacle hnest hK hdef
+    (h := ⟨u, j⟩) (mem_chainQueries.2 ⟨u, v, hq, huv, hjoin, .inl rfl, rfl⟩) hj0
+  obtain ⟨ev, hev, hmv⟩ := chainMaxima_correct oracle horacle hnest hK hdef
+    (h := ⟨v, j⟩) (mem_chainQueries.2 ⟨u, v, hq, huv, hjoin, .inr rfl, rfl⟩) hj0
   simp only at heu hev hmu hmv
   rw [heu, hev, eval_maxEdge horacle]
   set fm := if w eu ≤ w ev then ev else eu
   have hfm : (fm = eu ∨ fm = ev) ∧ w eu ≤ w fm ∧ w ev ≤ w fm := by
-    simp only [fm]
-    split_ifs with h
-    · exact ⟨Or.inr rfl, h, le_rfl⟩
-    · exact ⟨Or.inl rfl, le_rfl, (not_le.1 h).le⟩
+    simp only [fm]; split_ifs with h
+    · exact ⟨.inr rfl, h, le_rfl⟩
+    · exact ⟨.inl rfl, le_rfl, (not_le.1 h).le⟩
   have hspec := king hw horacle hF huv hjoin hat hbefore (f := fm) (by
       rcases hfm.1 with hfe | hfe
       · obtain ⟨l, -, hl, hsel⟩ := hmu.1
-        exact ⟨l, hl, u, Or.inl rfl, by rw [← hlabsel l (by omega), hsel, hfe]⟩
+        exact ⟨l, hl, u, .inl rfl, by rw [← hlabsel l (by omega), hsel, hfe]⟩
       · obtain ⟨l, -, hl, hsel⟩ := hmv.1
-        exact ⟨l, hl, v, Or.inr rfl, by rw [← hlabsel l (by omega), hsel, hfe]⟩)
+        exact ⟨l, hl, v, .inr rfl, by rw [← hlabsel l (by omega), hsel, hfe]⟩)
     (by
       rintro l hl x (rfl | rfl) e he
-      · rw [← hlabsel l (by omega)] at he
-        exact (hmu.2 l (Nat.zero_le _) hl e he).trans hfm.2.1
-      · rw [← hlabsel l (by omega)] at he
-        exact (hmv.2 l (Nat.zero_le _) hl e he).trans hfm.2.2)
-  refine ⟨fun h => Option.some_inj.1 h ▸ hspec, fun h => ?_⟩
-  rw [eq_of_isPathMax hw hspec.2 h.2]
+      · exact (hmu.2 l (Nat.zero_le _) hl e (hlabsel l (by omega) x ▸ he)).trans hfm.2.1
+      · exact (hmv.2 l (Nat.zero_le _) hl e (hlabsel l (by omega) x ▸ he)).trans hfm.2.2)
+  exact ⟨fun h => Option.some_inj.1 h ▸ hspec, fun h => by rw [eq_of_isPathMax hw hspec.2 h.2]⟩
 
 /-- **Unanswered queries.** Under the hypotheses of `Cslib.Query.pathMaxima_eq_some_iff`,
 `pathMaxima` answers a query `(u, v)` of `qs` by `none` exactly when there is no path: `u = v`, or
@@ -475,15 +419,12 @@ theorem pathMaxima_eq_none_iff (hw : Function.Injective w)
     {qs : List (V × V)} {u v : V} (hq : (u, v) ∈ qs) :
     (pathMaxima ends F qs).eval oracle u v = none ↔ u = v ∨ ¬Joins ends (F : Set E) u v := by
   rw [Option.eq_none_iff_forall_ne_some]
-  refine ⟨fun h => ?_, fun h f hf => ?_⟩
-  · by_contra hn
-    push Not at hn
+  refine ⟨fun h => by_contra fun hn => ?_, fun h f hf => ?_⟩
+  · push Not at hn
     obtain ⟨g, hgF, hg⟩ := exists_bottleneck (w := w) hn.1 hn.2
     exact h g ((pathMaxima_eq_some_iff hw horacle hF hq g).2 ⟨hgF, hg⟩)
   · obtain ⟨-, hle, hlt⟩ := (pathMaxima_eq_some_iff hw horacle hF hq f).1 hf
-    rcases h with rfl | h
-    · exact hlt (Joins.refl _)
-    · exact h (hle.mono (show {g | g ∈ F ∧ w g ≤ w f} ⊆ (F : Set E) from fun g hg => hg.1))
+    exact h.elim (fun huv => hlt (huv ▸ Joins.refl _)) (fun hnj => hnj (hle.mono fun _ => And.left))
 
 /-- **Comparison count of path maxima**, a step in the proof of Theorem 4.1 of
 [KhannaPuttermanSong2026] (the paper's Lemma 2.9, §2, p. 12), along King's route (after [King1997]
@@ -500,20 +441,16 @@ theorem countQueries_pathMaxima_le
   set N : ℕ → ℕ := fun l => #(active ends F (levelSet ends F oracle l))
   have hhalf : ∀ l, 2 * N (l + 1) ≤ N l := two_mul_card_active_succ_le horacle
   have hN0 : N 0 ≤ 2 * #F := card_active_le _
-  -- the Borůvka phases
   have h₁ : (levels ends F (#F + 1) ∅).countQueries oracle ≤ 4 * N 0 := by
     rw [countQueries_levels_empty]
     have hsum : ∑ l ∈ range (#F + 1), N l ≤ 2 * N 0 := by
-      have h := Nat.sum_range_le_of_pow_mul_le (b := 2) (d := 0) (c := N 0) (n := #F + 1) (f := N)
-        (by decide) fun l _ => by simpa using Nat.pow_mul_le_of_step hhalf l
-      simpa [mul_comm] using h
-    calc ∑ l ∈ range (#F + 1),
-          (phase ends F (levelSet ends F oracle l)).countQueries oracle
-        ≤ ∑ l ∈ range (#F + 1), 2 * N l := sum_le_sum fun l _ =>
-          countQueries_phase_le hF (levelSet_subset horacle l)
+      simpa [mul_comm] using Nat.sum_range_le_of_pow_mul_le (b := 2) (d := 0) (c := N 0)
+        (n := #F + 1) (f := N) (by decide) fun l _ => by simpa using Nat.pow_mul_le_of_step hhalf l
+    calc ∑ l ∈ range (#F + 1), (phase ends F (levelSet ends F oracle l)).countQueries oracle
+        ≤ ∑ l ∈ range (#F + 1), 2 * N l :=
+          sum_le_sum fun l _ => countQueries_phase_le hF (levelSet_subset horacle l)
       _ = 2 * ∑ l ∈ range (#F + 1), N l := (mul_sum _ _ _).symm
       _ ≤ 4 * N 0 := by omega
-  -- Komlós's procedure
   set cq := chainQueries ends F (levelsOf ends F oracle) qs with hcq_def
   have hcq : cq.length ≤ 2 * qs.length := by
     simp only [cq, chainQueries, List.length_flatMap, List.length_cons, List.length_nil,
@@ -524,25 +461,21 @@ theorem countQueries_pathMaxima_le
     omega
   have h₂ : (chainMaxima (fun l => block ends F (levelAt F (levelsOf ends F oracle) l).1)
       (fun l => (levelAt F (levelsOf ends F oracle) l).2) cq (#F + 1)).countQueries oracle ≤
-        4 * N 0 + 2 * cq.length := by
-    refine countQueries_chainMaxima_le _ _ _ oracle (fun l hl => ?_) hhalf
-    refine ⟨active ends F (levelSet ends F oracle l), le_rfl, fun h hh hlev => ?_⟩
-    obtain ⟨u, v, -, huv, hj, hx, hlv⟩ := mem_chainQueries.1 hh
-    rw [levelAt_levelsOf hl]
-    exact mem_active_of_lt_mergeLevel horacle huv hj hx (by omega)
-  -- the final comparisons
+        4 * N 0 + 2 * cq.length :=
+    countQueries_chainMaxima_le _ _ _ oracle (fun l hl =>
+      ⟨active ends F (levelSet ends F oracle l), le_rfl, fun h hh hlev => by
+        obtain ⟨u, v, -, huv, hj, hx, hlv⟩ := mem_chainQueries.1 hh
+        rw [levelAt_levelsOf hl]
+        exact mem_active_of_lt_mergeLevel horacle huv hj hx (by omega)⟩) hhalf
   have h₃ : ∀ ans : ChainQuery V → Option E,
       (FreeM.tabulateList (fun p : V × V => maxEdge (ans ⟨p.1, mergeLevel ends
         (levelsOf ends F oracle) p.1 p.2⟩) (ans ⟨p.2, mergeLevel ends (levelsOf ends F oracle)
-          p.1 p.2⟩)) (joinedPairs ends F qs)).countQueries oracle ≤ qs.length := by
-    intro ans
+          p.1 p.2⟩)) (joinedPairs ends F qs)).countQueries oracle ≤ qs.length := fun ans => by
     rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateList]
     calc _ ≤ ((joinedPairs ends F qs).map fun _ => 1).sum :=
-          List.sum_le_sum fun p _ => by
+          List.sum_le_sum fun _ _ => by
             rw [← FreeM.countQueries_eq_cost_one]; exact countQueries_maxEdge_le _ _
-      _ ≤ qs.length := by
-          simp only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one, joinedPairs]
-          exact List.length_filter_le _ _
+      _ ≤ qs.length := by simpa [joinedPairs] using List.length_filter_le _ qs
   simp only [pathMaxima, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero, hH]
   rw [← hcq_def]
   have := h₃ ((chainMaxima (fun l => block ends F (levelAt F (levelsOf ends F oracle) l).1)

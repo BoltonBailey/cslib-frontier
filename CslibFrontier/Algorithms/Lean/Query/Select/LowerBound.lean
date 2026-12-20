@@ -7,23 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound.Certificate
 public import CslibFrontier.Algorithms.Lean.Query.Select.Defs
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
-public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.Bounds.DistinctInputs
 import CslibFrontier.Algorithms.Lean.Query.Select.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Adversary
-import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Powerset
-import Mathlib.SetTheory.Cardinal.Order
+import Mathlib.Order.Extension.Linear
 
 /-!
 # Comparison lower bounds for general-rank selection
@@ -115,18 +110,15 @@ theorem medianFive_selectsRankOn (x : Fin 5 → α) :
     SelectsRankOn [x 0, x 1, x 2, x 3, x 4] 2 (some <$> medianFive x) := by
   intro r _ _ oracle horacle
   let xs : List α := [x 0, x 1, x 2, x 3, x 4]
-  have heval : (some <$> medianFive x).eval oracle =
-      some ((xs.mergeSort fun a b => oracle (.le a b)).getD 2 (x 0)) := by
-    rw [FreeM.eval_map, eval_medianFive r oracle horacle x]
   have hperm := mergeSort_perm oracle xs
   have hsorted := mergeSort_sorted r oracle horacle xs
   rw [eval_mergeSort] at hperm hsorted
-  have hlen : (xs.mergeSort fun a b => oracle (.le a b)).length = 5 := by
-    rw [hperm.length_eq]; rfl
-  have hk : 2 < (xs.mergeSort fun a b => oracle (.le a b)).length := by omega
-  refine ⟨_, heval, ?_⟩
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-  exact List.isOrderStatistic_getElem_of_perm hperm hsorted hk
+  have hk : 2 < (xs.mergeSort fun a b => oracle (.le a b)).length := by
+    rw [hperm.length_eq]
+    simp [xs]
+  refine ⟨_, by rw [FreeM.eval_map, eval_medianFive r oracle horacle x], ?_⟩
+  simpa [List.getD_eq_getElem?_getD, hk] using
+    List.isOrderStatistic_getElem_of_perm hperm hsorted hk
 
 /-! ## Shared linear-order helpers -/
 
@@ -137,25 +129,21 @@ private def tierOrderBy (tier : α → ℕ) (rel : ℕ → α → α → Prop) (
 
 private theorem isLinearOrder_tierOrderBy (tier : α → ℕ) (rel : ℕ → α → α → Prop)
     [∀ i, IsLinearOrder α (rel i)] : IsLinearOrder α (tierOrderBy tier rel) where
-  refl a := Or.inr ⟨rfl, refl_of (rel (tier a)) a⟩
-  trans a b c hab hbc := by
-    rcases hab with hab | ⟨hab, hrab⟩ <;> rcases hbc with hbc | ⟨hbc, hrbc⟩
-    · exact Or.inl (hab.trans hbc)
-    · exact Or.inl (hbc ▸ hab)
-    · exact Or.inl (hab.symm ▸ hbc)
-    · exact Or.inr ⟨hab.trans hbc, _root_.trans hrab (hab ▸ hrbc)⟩
-  antisymm a b hab hba := by
-    rcases hab with hab | ⟨hab, hrab⟩ <;> rcases hba with hba | ⟨_, hrba⟩
-    · omega
-    · omega
-    · omega
-    · exact antisymm hrab (hab ▸ hrba)
+  refl a := .inr ⟨rfl, refl_of (rel (tier a)) a⟩
+  trans a b c
+    | .inl h, .inl h' => .inl (h.trans h')
+    | .inl h, .inr ⟨h', _⟩ => .inl (h' ▸ h)
+    | .inr ⟨h, _⟩, .inl h' => .inl (h.symm ▸ h')
+    | .inr ⟨h, hr1⟩, .inr ⟨h', hr2⟩ => .inr ⟨h.trans h', _root_.trans hr1 (h ▸ hr2)⟩
+  antisymm a b
+    | .inr ⟨h, hr1⟩, .inr ⟨_, hr2⟩ => antisymm hr1 (h ▸ hr2)
+    | .inl _, .inl _ | .inl _, .inr _ | .inr _, .inl _ => by omega
   total a b := by
     rcases lt_trichotomy (tier a) (tier b) with h | h | h
-    · exact Or.inl (Or.inl h)
-    · exact (total_of (rel (tier a)) a b).imp
-        (fun hr => Or.inr ⟨h, hr⟩) fun hr => Or.inr ⟨h.symm, h ▸ hr⟩
-    · exact Or.inr (Or.inl h)
+    · exact .inl (.inl h)
+    · exact (total_of (rel (tier a)) a b).imp (fun hr => .inr ⟨h, hr⟩)
+        fun hr => .inr ⟨h.symm, h ▸ hr⟩
+    · exact .inr (.inl h)
 
 /-- Every type admits a linear order, returned without leaking a `LinearOrder` instance into the
 caller's `DecidableEq` synthesis. -/
@@ -221,16 +209,6 @@ private def AdvInv (S : Finset α) (k : ℕ) (r : α → α → Prop) (T : List 
     (L.card < k → H.card < S.card - 1 - k →
       ∀ c d, (c, d) ∈ T → c ∈ S → d ∈ S → c ≠ d → c ∈ L ∪ H ∧ d ∈ L ∪ H)
 
-private theorem length_filter_mono {β : Type*} (l : List β) (p q : β → Bool)
-    (hpq : ∀ x, p x = true → q x = true) : (l.filter p).length ≤ (l.filter q).length := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-    simp only [List.filter_cons]
-    cases hp : p x
-    · cases q x <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons] <;> omega
-    · simp only [hpq x hp, ↓reduceIte, List.length_cons]; omega
-
 open Classical in
 /-- Reorder `r` into tiers `L' < U' < H' < Sᶜ`, preserving all earlier answers in `T` whenever
 every strict comparison in `T` within `S` stays inside `L ∪ H ⊆ L' ∪ H'`. -/
@@ -247,50 +225,29 @@ private theorem adv_rebalance {S L H L' H' : Finset α} {r : α → α → Prop}
       (∀ x ∈ S \ H', ∀ y ∈ H', s x y) ∧
       (∀ x ∈ S, ∀ z ∉ S, s x z) := by
   intro tier s
-  have htierL' : ∀ x ∈ L', tier x = 0 := fun x hx => by simp [tier, hx]
-  have htierH' : ∀ x ∈ H', tier x = 2 := fun x hx => by
-    simp [tier, Finset.disjoint_right.mp hdisj' hx, hx]
-  have htierS : ∀ x ∈ S, tier x ≤ 2 := fun x _ => by simp only [tier]; split_ifs <;> omega
-  have htierOut : ∀ z ∉ S, tier z = 3 := fun z hz => by
-    have h1 : z ∉ L' := fun h => hz (hL'S h)
-    have h2 : z ∉ H' := fun h => hz (hH'S h)
-    simp [tier, hz, h1, h2]
-  have hLlt_H : ∀ x ∈ L, ∀ y ∈ H, r x y := fun x hx y hy =>
-    hLlt x hx y (Finset.mem_sdiff.mpr
-      ⟨hH'S (hHH' hy), fun h => Finset.disjoint_left.mp hdisj' (hLL' h) (hHH' hy)⟩)
-  have hlt_iff {c d : α} (ht : tier c < tier d) (hrcd : r c d) : r c d ↔ s c d :=
-    iff_of_true hrcd (Or.inl ht)
-  have hgt_iff {c d : α} (hne : c ≠ d) (ht : tier d < tier c) (hrdc : r d c) : r c d ↔ s c d :=
-    iff_of_false (fun h => hne (antisymm h hrdc)) (by simp [s, tierOrderBy]; omega)
-  refine ⟨isLinearOrder_tierOrderBy tier (fun _ => r), ?_, ?_, ?_, ?_⟩
-  · intro c d hcd
-    rcases eq_or_ne c d with rfl | hne
-    · have := isLinearOrder_tierOrderBy tier (fun _ => r)
-      exact iff_of_true (refl_of r c) (refl_of s c)
-    by_cases hcS : c ∈ S <;> by_cases hdS : d ∈ S
-    · obtain ⟨hcLH, hdLH⟩ := hT c d hcd hcS hdS hne
-      rcases Finset.mem_union.mp hcLH with hcL | hcH <;>
-        rcases Finset.mem_union.mp hdLH with hdL | hdH
-      · simp [s, tierOrderBy, htierL' c (hLL' hcL), htierL' d (hLL' hdL)]
-      · exact hlt_iff (by rw [htierL' c (hLL' hcL), htierH' d (hHH' hdH)]; omega)
-          (hLlt_H c hcL d hdH)
-      · exact hgt_iff hne (by rw [htierH' c (hHH' hcH), htierL' d (hLL' hdL)]; omega)
-          (hLlt_H d hdL c hcH)
-      · simp [s, tierOrderBy, htierH' c (hHH' hcH), htierH' d (hHH' hdH)]
-    · exact hlt_iff (by have := htierS c hcS; rw [htierOut d hdS]; omega) (hSlt c hcS d hdS)
-    · exact hgt_iff hne (by have := htierS d hdS; rw [htierOut c hcS]; omega) (hSlt d hdS c hcS)
-    · simp [s, tierOrderBy, htierOut c hcS, htierOut d hdS]
-  · intro x hx y hy
-    obtain ⟨hyS, hynL'⟩ := Finset.mem_sdiff.mp hy
-    exact Or.inl (by simp only [tier, hx, hynL', hyS, ↓reduceIte]; split_ifs <;> omega)
-  · intro x hx y hy
-    obtain ⟨hxS, hxnH'⟩ := Finset.mem_sdiff.mp hx
-    have htx : tier x ≤ 1 := by simp only [tier, hxnH', hxS, ↓reduceIte]; split_ifs <;> omega
-    have hty := htierH' y hy
-    exact Or.inl (by omega)
-  · intro x hx z hz
-    have htx := htierS x hx
-    exact Or.inl (by rw [htierOut z hz]; omega)
+  have hL'S' := Finset.subset_iff.mp hL'S
+  have hH'S' := Finset.subset_iff.mp hH'S
+  have hdisj := Finset.disjoint_left.mp hdisj'
+  have hLL := Finset.subset_iff.mp hLL'
+  have hHH := Finset.subset_iff.mp hHH'
+  have htier_lt {u v : α} (huv : (u, v) ∈ T ∨ (v, u) ∈ T) (ht : tier u < tier v) : r u v := by
+    have hne : u ≠ v := by grind
+    by_cases hvS : v ∈ S
+    · have huS : u ∈ S := by grind
+      have hLH : u ∈ L ∪ H ∧ v ∈ L ∪ H :=
+        huv.elim (fun h => hT u v h huS hvS hne) fun h => (hT v u h hvS huS hne.symm).symm
+      exact hLlt u (by grind) v (by grind)
+    · exact hSlt u (by grind) v hvS
+  refine ⟨isLinearOrder_tierOrderBy tier (fun _ => r), fun c d hcd => ?_,
+    fun x hx y hy => by grind [tierOrderBy],
+    fun x hx y hy => by grind [tierOrderBy],
+    fun x hx z hz => by grind [tierOrderBy]⟩
+  rcases lt_trichotomy (tier c) (tier d) with h | h | h
+  · exact iff_of_true (htier_lt (.inl hcd) h) (.inl h)
+  · simp [s, tierOrderBy, h]
+  · exact iff_of_false
+      (fun h' => h.ne' (congrArg tier (antisymm h' (htier_lt (.inr hcd) h))))
+      (by simp only [s, tierOrderBy]; omega)
 
 open Classical in
 private theorem adv_step (S : Finset α) (k : ℕ) (r : α → α → Prop) [IsLinearOrder α r]
@@ -298,81 +255,51 @@ private theorem adv_step (S : Finset α) (k : ℕ) (r : α → α → Prop) [IsL
     ∃ s, IsLinearOrder α s ∧ (∀ c d, (c, d) ∈ T → (r c d ↔ s c d)) ∧
       AdvInv S k s (T ++ [(a, b)]) := by
   obtain ⟨L, H, hLS, hHS, hdisj, hLk, hHk, hLlt, hHlt, hSlt, hLc, hHc, hU⟩ := hinv
-  have keep (hguard : L.card < k → H.card < S.card - 1 - k →
-      a ∈ S → b ∈ S → a ≠ b → a ∈ L ∪ H ∧ b ∈ L ∪ H) :
-      ∃ s, IsLinearOrder α s ∧ (∀ c d, (c, d) ∈ T → (r c d ↔ s c d)) ∧
-        AdvInv S k s (T ++ [(a, b)]) := by
-    refine ⟨r, inferInstance, fun _ _ _ => Iff.rfl, L, H, hLS, hHS, hdisj, hLk, hHk, hLlt, hHlt,
+  by_cases hact : L.card < k ∧ H.card < S.card - 1 - k ∧
+      a ∈ S ∧ b ∈ S ∧ a ≠ b ∧ ¬ (a ∈ L ∪ H ∧ b ∈ L ∪ H)
+  swap
+  · refine ⟨r, inferInstance, fun _ _ _ => Iff.rfl, L, H, hLS, hHS, hdisj, hLk, hHk, hLlt, hHlt,
       hSlt, by simp only [List.filter_append, List.length_append]; omega,
       by simp only [List.filter_append, List.length_append]; omega,
-      fun h1 h2 c d hcd hcS hdS hne => ?_⟩
-    rcases List.mem_append.mp hcd with hcd | hcd
-    · exact hU h1 h2 c d hcd hcS hdS hne
-    · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
-      exact hguard h1 h2 hcS hdS hne
-  by_cases hfull : ¬ (L.card < k ∧ H.card < S.card - 1 - k)
-  · exact keep fun h1 h2 _ _ _ => (hfull ⟨h1, h2⟩).elim
-  push Not at hfull
-  by_cases hact : a ∈ S ∧ b ∈ S ∧ a ≠ b ∧ ¬ (a ∈ L ∪ H ∧ b ∈ L ∪ H)
-  swap
-  · exact keep fun _ _ haS hbS hab => by by_contra hnot; exact hact ⟨haS, hbS, hab, hnot⟩
-  obtain ⟨haS, hbS, hab, hnotboth⟩ := hact
-  obtain ⟨hLk_lt, hHk_lt⟩ := hfull
-  -- Commit `L'` and `H'` when `(a, b)` becomes a crossing query between `L'` and `H'`.
-  have commit (L' H' : Finset α) (hL'S : L' ⊆ S) (hH'S : H' ⊆ S) (hdisj' : Disjoint L' H')
-      (hLL' : L ⊆ L') (hHH' : H ⊆ H')
-      (hL'step : L'.card ≤ L.card + 1) (hH'step : H'.card ≤ H.card + 1)
-      (hab_cross : (a ∈ L' ∧ b ∈ H') ∨ (b ∈ L' ∧ a ∈ H')) :
+      fun h1 h2 c d hcd hcS hdS hne => by
+        rcases List.mem_append.mp hcd with hcd | hcd
+        · exact hU h1 h2 c d hcd hcS hdS hne
+        · grind⟩
+  obtain ⟨hLk_lt, hHk_lt, haS, hbS, hab, hnotboth⟩ := hact
+  have step {u v : α} (huS : u ∈ S) (hvS : v ∈ S) (huv : u ≠ v) (huH : u ∉ H) (hvL : v ∉ L)
+      (hpair : (a = u ∧ b = v) ∨ (b = u ∧ a = v)) :
       ∃ s, IsLinearOrder α s ∧ (∀ c d, (c, d) ∈ T → (r c d ↔ s c d)) ∧
         AdvInv S k s (T ++ [(a, b)]) := by
+    let L' := insert u L
+    let H' := insert v H
+    have hL'S : L' ⊆ S := Finset.insert_subset huS hLS
+    have hH'S : H' ⊆ S := Finset.insert_subset hvS hHS
+    have hdisj' : Disjoint L' H' := Finset.disjoint_insert_left.mpr
+      ⟨by simp [H', huv, huH], Finset.disjoint_insert_right.mpr ⟨hvL, hdisj⟩⟩
+    have hLL' : L ⊆ L' := Finset.subset_insert _ _
+    have hHH' : H ⊆ H' := Finset.subset_insert _ _
     obtain ⟨hs, hkeep, hL'lt, hH'lt, hS'lt⟩ :=
       adv_rebalance hL'S hH'S hdisj' hLL' hHH' hLlt hSlt (hU hLk_lt hHk_lt)
-    have hmono : (T.filter (crosses L H)).length ≤ (T.filter (crosses L' H')).length :=
-      length_filter_mono T _ _ fun q hq => by
-        simp only [crosses, decide_eq_true_eq] at hq ⊢
-        exact hq.imp (fun ⟨h1, h2⟩ => ⟨hLL' h1, hHH' h2⟩) fun ⟨h1, h2⟩ => ⟨hLL' h1, hHH' h2⟩
+    have hmono : (T.filter (crosses L H)).length ≤ (T.filter (crosses L' H')).length := by
+      simp only [← List.countP_eq_length_filter]
+      exact List.countP_mono_left fun q _ hq => by grind [crosses]
     have hnew : ((T ++ [(a, b)]).filter (crosses L' H')).length =
         (T.filter (crosses L' H')).length + 1 := by
-      simp [List.filter_append, crosses, hab_cross]
-    refine ⟨_, hs, hkeep, L', H', hL'S, hH'S, hdisj', by omega, by omega, hL'lt, hH'lt, hS'lt,
-      by omega, by omega, fun _ _ c d hcd hcS hdS hne => ?_⟩
+      have : crosses L' H' (a, b) = true := by grind [crosses]
+      simp [List.filter_append, this]
+    refine ⟨_, hs, hkeep, L', H', hL'S, hH'S, hdisj', (Finset.card_insert_le u L).trans hLk_lt,
+      (Finset.card_insert_le v H).trans hHk_lt, hL'lt, hH'lt, hS'lt,
+      hnew ▸ (Finset.card_insert_le u L).trans (Nat.add_le_add_right (hLc.trans hmono) 1),
+      hnew ▸ (Finset.card_insert_le v H).trans (Nat.add_le_add_right (hHc.trans hmono) 1),
+      fun _ _ c d hcd hcS hdS hne => ?_⟩
     rcases List.mem_append.mp hcd with hcd | hcd
-    · obtain ⟨hc, hd⟩ := hU hLk_lt hHk_lt c d hcd hcS hdS hne
-      exact ⟨Finset.union_subset_union hLL' hHH' hc, Finset.union_subset_union hLL' hHH' hd⟩
-    · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
-      rcases hab_cross with ⟨haL', hbH'⟩ | ⟨hbL', haH'⟩
-      · exact ⟨Finset.mem_union_left _ haL', Finset.mem_union_right _ hbH'⟩
-      · exact ⟨Finset.mem_union_right _ haH', Finset.mem_union_left _ hbL'⟩
-  have addH {u v : α} (huS : u ∈ S) (huLH : u ∉ L ∪ H) (hvL : v ∈ L)
-      (hp : (a = v ∧ b = u) ∨ (b = v ∧ a = u)) :=
-    commit L (insert u H) hLS (Finset.insert_subset huS hHS)
-      (Finset.disjoint_insert_right.mpr ⟨fun h => huLH (Finset.mem_union_left _ h), hdisj⟩)
-      Finset.Subset.rfl (Finset.subset_insert _ _) (by omega) (Finset.card_insert_le _ _)
-      (hp.imp (fun ⟨h1, h2⟩ => ⟨h1 ▸ hvL, h2 ▸ Finset.mem_insert_self _ _⟩)
-        fun ⟨h1, h2⟩ => ⟨h1 ▸ hvL, h2 ▸ Finset.mem_insert_self _ _⟩)
-  have addL {u v : α} (huS : u ∈ S) (huLH : u ∉ L ∪ H) (hvH : v ∈ H)
-      (hp : (a = u ∧ b = v) ∨ (b = u ∧ a = v)) :=
-    commit (insert u L) H (Finset.insert_subset huS hLS) hHS
-      (Finset.disjoint_insert_left.mpr ⟨fun h => huLH (Finset.mem_union_right _ h), hdisj⟩)
-      (Finset.subset_insert _ _) Finset.Subset.rfl (Finset.card_insert_le _ _) (by omega)
-      (hp.imp (fun ⟨h1, h2⟩ => ⟨h1 ▸ Finset.mem_insert_self _ _, h2 ▸ hvH⟩)
-        fun ⟨h1, h2⟩ => ⟨h1 ▸ Finset.mem_insert_self _ _, h2 ▸ hvH⟩)
-  by_cases haL : a ∈ L
-  · exact addH hbS (fun h => hnotboth ⟨Finset.mem_union_left _ haL, h⟩) haL (Or.inl ⟨rfl, rfl⟩)
-  · by_cases haH : a ∈ H
-    · exact addL hbS (fun h => hnotboth ⟨Finset.mem_union_right _ haH, h⟩) haH (Or.inr ⟨rfl, rfl⟩)
-    · have haLH : a ∉ L ∪ H := by simp [haL, haH]
-      by_cases hbL : b ∈ L
-      · exact addH haS haLH hbL (Or.inr ⟨rfl, rfl⟩)
-      · by_cases hbH : b ∈ H
-        · exact addL haS haLH hbH (Or.inl ⟨rfl, rfl⟩)
-        · exact commit (insert a L) (insert b H) (Finset.insert_subset haS hLS)
-            (Finset.insert_subset hbS hHS)
-            (Finset.disjoint_insert_left.mpr
-              ⟨by simp [hab, haH], Finset.disjoint_insert_right.mpr ⟨hbL, hdisj⟩⟩)
-            (Finset.subset_insert _ _) (Finset.subset_insert _ _)
-            (Finset.card_insert_le _ _) (Finset.card_insert_le _ _)
-            (Or.inl ⟨Finset.mem_insert_self _ _, Finset.mem_insert_self _ _⟩)
+    · have := hU hLk_lt hHk_lt c d hcd hcS hdS hne
+      grind
+    · grind
+  have := Finset.disjoint_left.mp hdisj
+  by_cases h : a ∈ H ∨ b ∈ L
+  · exact step hbS haS hab.symm (by grind) (by grind) (.inr ⟨rfl, rfl⟩)
+  · exact step haS hbS hab (by grind) (by grind) (.inl ⟨rfl, rfl⟩)
 
 /-- **General-rank adversary lower bound, per program.** For every comparison program selecting
 zero-based rank `k < n` on a list of `n` distinct keys, some linear order forces at least
@@ -390,40 +317,36 @@ theorem SelectsRankOn.exists_adversary_le_countQueries {xs : List α} {k : ℕ}
   let r₀ : α → α → Prop := tierOrderBy (fun x => if x ∈ S then 0 else 1) (fun _ => r_base)
   have hr₀ : IsLinearOrder α r₀ := isLinearOrder_tierOrderBy _ _
   have hinit : AdvInv S k r₀ [] :=
-    ⟨∅, ∅, Finset.empty_subset _, Finset.empty_subset _, Finset.disjoint_empty_left _,
-      Nat.zero_le _, Nat.zero_le _, by simp, by simp,
-      fun x hx z hz => Or.inl (by simp [hx, hz]), by simp, by simp, by simp⟩
+    ⟨∅, ∅, by simp, by simp, by simp, by simp, by simp, by simp, by simp,
+      fun x hx z hz => .inl (by simp [hx, hz]), by simp, by simp, by simp⟩
   obtain ⟨f, hr, hinv⟩ := LEQuery.exists_adversary_run_from p (AdvInv S k) r₀ hr₀ hinit
     (fun r hr T hT a b => @adv_step α S k r hr T hT a b)
   refine ⟨f, hr, ?_⟩
   let r : α → α → Prop := fun a b => f a b = true
-  let oracle : {ι : Type} → LEQuery α ι → ι := LEQuery.oracleOf f
-  have horacle : ∀ a b, oracle (.le a b) = decide (r a b) := fun a b => by simp [oracle, r]
+  have horacle : ∀ a b, LEQuery.oracleOf f (.le a b) = decide (r a b) := fun a b => by simp [r]
   obtain ⟨L, H, hLS, hHS, hdisj, hLk, hHk, hLlt, hHlt, hSlt, hLc, hHc, hU⟩ := hinv
-  obtain ⟨m, hm, hstat, hlo, hhi⟩ := hp.observedPaths hxs r oracle horacle
+  obtain ⟨m, hm, hstat, hlo, hhi⟩ := hp.observedPaths hxs r (LEQuery.oracleOf f) horacle
   obtain ⟨m', hm', -, hcross_bound⟩ :=
-    hp.length_sub_one_add_crossing_le_countQueries hxs r oracle horacle
+    hp.length_sub_one_add_crossing_le_countQueries hxs r (LEQuery.oracleOf f) horacle
   obtain rfl : m = m' := Option.some.inj (hm.symm.trans hm')
   have hmS : m ∈ S := List.mem_toFinset.mpr hstat.mem
   -- Step 1: At termination, either `L` or `H` reached its quota; otherwise an uncompared `u ∈ U`
   -- distinct from `m` would have no observed path to or from `m`.
   have hsat : L.card = k ∨ H.card = S.card - 1 - k := by
     by_contra hnot
-    push Not at hnot
-    have hLlt_k : L.card < k := lt_of_le_of_ne hLk hnot.1
-    have hHlt_k : H.card < S.card - 1 - k := lt_of_le_of_ne hHk hnot.2
-    have hUerase : ((S \ (L ∪ H)).erase m).Nonempty := by finset_card
-    obtain ⟨u, hu⟩ := hUerase
-    obtain ⟨hum, huSdiff⟩ := Finset.mem_erase.mp hu
-    obtain ⟨huS, huLH⟩ := Finset.mem_sdiff.mp huSdiff
+    have hLlt_k : L.card < k := by omega
+    have hHlt_k : H.card < S.card - 1 - k := by omega
+    obtain ⟨u, hu⟩ : ((S \ (L ∪ H)).erase m).Nonempty := by finset_card
+    obtain ⟨hum, huS, huLH⟩ := by simpa only [Finset.mem_erase, Finset.mem_sdiff] using hu
     have hbad {v : α} (hvS : v ∈ S) (hne : u ≠ v)
-        (hT : (u, v) ∈ LEQuery.queriedPairs oracle p ∨ (v, u) ∈ LEQuery.queriedPairs oracle p) :
+        (hT : (u, v) ∈ LEQuery.queriedPairs (LEQuery.oracleOf f) p ∨
+          (v, u) ∈ LEQuery.queriedPairs (LEQuery.oracleOf f) p) :
         False :=
       hT.elim (fun h => huLH (hU hLlt_k hHlt_k u v h huS hvS hne).1)
         fun h => huLH (hU hLlt_k hHlt_k v u h hvS huS hne.symm).2
     rcases total_of r u m with hum_le | hmu_le
-    · rcases Relation.ReflTransGen.cases_head (hlo u (List.mem_toFinset.mp huS) hum_le) with
-        rfl | ⟨v, ⟨hne, -, hT⟩, hvm⟩
+    · obtain rfl | ⟨v, ⟨hne, -, hT⟩, hvm⟩ :=
+        Relation.ReflTransGen.cases_head (hlo u (List.mem_toFinset.mp huS) hum_le)
       · exact hum rfl
       · exact hbad (mem_of_rel_of_mem hSlt hmS (rel_of_reflTransGen_observedBefore (r := r) hvm))
           hne hT
@@ -442,20 +365,14 @@ theorem SelectsRankOn.exists_adversary_le_countQueries {xs : List α} {k : ℕ}
       (fun _ _ hyx ⟨hym, hmy⟩ => ⟨fun h => hym (antisymm (h ▸ hyx) hmy), _root_.trans hmy hyx⟩)
       (by rw [hcard_hi, ← hScard]; exact hHk)
   -- Step 3: Every `L`-vs-`H` comparison strictly crosses `m`.
-  change L.card ≤ ((LEQuery.queriedPairs oracle p).filter (crosses L H)).length at hLc
-  change H.card ≤ ((LEQuery.queriedPairs oracle p).filter (crosses L H)).length at hHc
   have hcross_le :
-      ((LEQuery.queriedPairs oracle p).filter (crosses L H)).length ≤
-      ((LEQuery.queriedPairs oracle p).filter fun q =>
+      ((LEQuery.queriedPairs (LEQuery.oracleOf f) p).filter (crosses L H)).length ≤
+      ((LEQuery.queriedPairs (LEQuery.oracleOf f) p).filter fun q =>
         decide ((q.1 ≠ m ∧ r q.1 m ∧ q.2 ≠ m ∧ r m q.2) ∨
-          (q.2 ≠ m ∧ r q.2 m ∧ q.1 ≠ m ∧ r m q.1))).length :=
-    length_filter_mono _ _ _ fun q hq => by
-      simp only [crosses, decide_eq_true_eq] at hq ⊢
-      exact hq.imp
-        (fun ⟨h1, h2⟩ => let ⟨a, b⟩ := hL_below q.1 h1; let ⟨c, d⟩ := hH_above q.2 h2; ⟨a, b, c, d⟩)
-        fun ⟨h1, h2⟩ => let ⟨a, b⟩ := hL_below q.2 h1; let ⟨c, d⟩ := hH_above q.1 h2; ⟨a, b, c, d⟩
-  change xs.length - 1 + min k (xs.length - 1 - k) ≤ p.countQueries oracle
-  rcases hsat with hL_eq | hH_eq <;> omega
+          (q.2 ≠ m ∧ r q.2 m ∧ q.1 ≠ m ∧ r m q.1))).length := by
+    simp only [← List.countP_eq_length_filter]
+    exact List.countP_mono_left fun q _ hq => by grind [crosses]
+  omega
 
 /-- **General-rank adversary lower bound for an algorithm.** -/
 theorem IsRankSelectAlg.exists_adversary_le_countQueries {rank : ℕ → ℕ}
@@ -480,15 +397,9 @@ theorem IsRankSelectAlg.lowerBound_median_adversary_infinite [Infinite α]
     {alg : List α → FreeM (LEQuery α) (Option α)}
     (halg : IsRankSelectAlg (fun n => (n - 1) / 2) alg) :
     LowerBound alg List.length (fun n => n - 1 + (n - 1) / 2) := by
-  apply LowerBound.of_nodup
-  intro xs hxs
-  rcases eq_or_ne xs.length 0 with h0 | hpos
-  · exact ⟨LEQuery.oracleOf fun _ _ => true, by simp [h0]⟩
-  · have hk : (xs.length - 1) / 2 < xs.length := by omega
-    obtain ⟨f, -, h⟩ := halg.exists_adversary_le_countQueries hxs hk
-    have hmin : min ((xs.length - 1) / 2) (xs.length - 1 - (xs.length - 1) / 2) =
-        (xs.length - 1) / 2 := by omega
-    exact ⟨LEQuery.oracleOf f, hmin ▸ h⟩
+  convert halg.lowerBound_adversary_infinite using 1
+  ext n
+  split_ifs <;> omega
 
 end Adversary
 
@@ -507,36 +418,26 @@ private def Acyclic (E : List (α × α)) : Prop :=
 private theorem reaches_cons {E : List (α × α)} {x y a b : α}
     (h : Reaches ((x, y) :: E) a b) : Reaches E a b ∨ (Reaches E a x ∧ Reaches E y b) := by
   induction h with
-  | refl => exact Or.inl .refl
+  | refl => exact .inl .refl
   | tail _ hstep ih =>
     rcases List.mem_cons.mp hstep with heq | hmem
     · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-      rcases ih with hax | ⟨hax, _⟩
-      · exact Or.inr ⟨hax, .refl⟩
-      · exact Or.inr ⟨hax, .refl⟩
-    · rcases ih with hac | ⟨hax, hyc⟩
-      · exact Or.inl (hac.tail hmem)
-      · exact Or.inr ⟨hax, hyc.tail hmem⟩
-
-private theorem reaches_cons_mono {E : List (α × α)} {x y a b : α}
-    (h : Reaches E a b) : Reaches ((x, y) :: E) a b := by
-  induction h with
-  | refl => exact .refl
-  | tail _ hs ih => exact ih.tail (List.mem_cons_of_mem _ hs)
+      exact .inr ⟨ih.elim id And.left, .refl⟩
+    · exact ih.imp (·.tail hmem) fun ⟨h1, h2⟩ => ⟨h1, h2.tail hmem⟩
 
 private theorem acyclic_cons_iff {E : List (α × α)} {x y : α} :
     Acyclic ((x, y) :: E) ↔ Acyclic E ∧ ¬ Reaches E y x := by
-  constructor
-  · intro h
-    exact ⟨fun u v huv hvu => h u v (List.mem_cons_of_mem _ huv) (reaches_cons_mono hvu),
-      fun hyx => h x y (List.mem_cons_self ..) (reaches_cons_mono hyx)⟩
-  · rintro ⟨hE, hnyx⟩ u v huv hvu
-    rcases List.mem_cons.mp huv with heq | hmem
-    · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-      rcases reaches_cons hvu with h | ⟨h, _⟩ <;> exact hnyx h
-    · rcases reaches_cons hvu with h | ⟨hvx, hyu⟩
-      · exact hE u v hmem h
-      · exact hnyx ((hyu.tail hmem).trans hvx)
+  have hmono : ∀ {a b}, Reaches E a b → Reaches ((x, y) :: E) a b :=
+    fun h => Relation.ReflTransGen.mono (fun _ _ => List.mem_cons_of_mem _) _ _ h
+  refine ⟨fun h => ⟨fun u v huv hvu => h u v (List.mem_cons_of_mem _ huv) (hmono hvu),
+      fun hyx => h x y (List.mem_cons_self ..) (hmono hyx)⟩, ?_⟩
+  rintro ⟨hE, hnyx⟩ u v huv hvu
+  rcases List.mem_cons.mp huv with heq | hmem
+  · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+    exact hnyx (reaches_cons hvu |>.elim id And.left)
+  · rcases reaches_cons hvu with h | ⟨hvx, hyu⟩
+    · exact hE u v hmem h
+    · exact hnyx ((hyu.tail hmem).trans hvx)
 
 private theorem acyclic_not_antisymm {E : List (α × α)} (hE : Acyclic E) {a b : α}
     (hab : Reaches E a b) (hba : Reaches E b a) : a = b := by
@@ -560,61 +461,37 @@ private theorem exists_extends_split [DecidableEq α] {S L : Finset α} {r₀ : 
     (hES : ∀ u v, (u, v) ∈ E → u ∈ S ∧ v ∈ S ∧ u ≠ v) (hLS : L ⊆ S)
     (hdown : ∀ u v, (u, v) ∈ E → v ∈ L → u ∈ L) :
     ∃ r : α → α → Prop, Extends S r₀ E r ∧ ∀ x ∈ L, ∀ y ∈ S \ L, r x y := by
-  have hE_acyc : Relation.Acyclic fun a b => (a, b) ∈ E := ⟨fun a h => by
-    obtain ⟨b, hab, hba⟩ := Relation.TransGen.head'_iff.mp h
-    exact hE a b hab hba⟩
-  obtain ⟨lt, hsto, hord⟩ := hE_acyc.exists_strictTotalOrder
-  let rE : α → α → Prop := fun a b => lt a b ∨ a = b
-  have hrE : IsLinearOrder α rE :=
-    { refl := fun _ => Or.inr rfl
-      trans := fun _ _ _ h1 h2 => h1.elim
-        (fun h => Or.inl (h2.elim (hsto.trans _ _ _ h) (· ▸ h))) (· ▸ h2)
-      antisymm := fun a b h1 h2 => h1.elim
-        (fun h => h2.elim (fun h' => (hsto.irrefl a (hsto.trans _ _ _ h h')).elim) Eq.symm) id
-      total := fun a b => or_iff_not_imp_left.2 fun h => or_iff_not_imp_left.2 fun h' =>
-        (hsto.trichotomous a b (fun hab => h (Or.inl hab)) h').symm }
+  have : IsPartialOrder α (Reaches E) :=
+    { refl := fun _ => .refl
+      trans := fun _ _ _ => .trans
+      antisymm := fun _ _ => acyclic_not_antisymm hE }
+  obtain ⟨rE, hrE, hord⟩ := extend_partialOrder (Reaches E)
   let tier : α → ℕ := fun x => if x ∈ L then 0 else if x ∈ S then 1 else 2
-  let rel : ℕ → α → α → Prop
-    | 0 => rE
-    | 1 => rE
-    | _ => r₀
-  have : ∀ i, IsLinearOrder α (rel i)
-    | 0 => hrE
-    | 1 => hrE
-    | _ + 2 => ‹IsLinearOrder α r₀›
-  let r : α → α → Prop := tierOrderBy tier rel
-  refine ⟨r, ⟨isLinearOrder_tierOrderBy tier rel, ?_, ?_, ?_⟩, ?_⟩
-  · intro u v huv
-    obtain ⟨huS, hvS, hne⟩ := hES u v huv
-    refine ⟨hne, ?_⟩
-    by_cases hvL : v ∈ L
-    · have huL : u ∈ L := hdown u v huv hvL
-      exact Or.inr ⟨by simp [tier, huL, hvL], by simp [tier, huL, rel, rE, hord huv]⟩
-    · by_cases huL : u ∈ L
-      · exact Or.inl (by simp [tier, huL, hvL, hvS])
-      · exact Or.inr ⟨by simp [tier, huL, hvL, huS, hvS],
-          by simp [tier, huL, huS, rel, rE, hord huv]⟩
-  · intro x hx z hz
-    have hzL : z ∉ L := fun h => hz (hLS h)
-    exact Or.inl (by simp only [tier, hx, hzL, hz, ↓reduceIte]; split_ifs <;> omega)
-  · intro z₁ hz₁ z₂ hz₂
-    have h1L : z₁ ∉ L := fun h => hz₁ (hLS h)
-    have h2L : z₂ ∉ L := fun h => hz₂ (hLS h)
-    simp [r, tierOrderBy, tier, rel, h1L, h2L, hz₁, hz₂]
-  · intro x hx y hy
-    obtain ⟨hyS, hynL⟩ := Finset.mem_sdiff.mp hy
-    exact Or.inl (by simp [tier, hx, hynL, hyS])
+  let rel : ℕ → α → α → Prop := fun i => if i = 2 then r₀ else rE
+  have : ∀ i, IsLinearOrder α (rel i) := fun i => by
+    dsimp only [rel]
+    split_ifs <;> assumption
+  have hLS' := Finset.subset_iff.mp hLS
+  exact ⟨tierOrderBy tier rel, ⟨isLinearOrder_tierOrderBy tier rel,
+    fun u v huv => by
+      have := hES u v huv
+      have := hord u v (.single huv)
+      have := hdown u v huv
+      grind [tierOrderBy],
+    fun x hx z hz => by grind [tierOrderBy],
+    fun z₁ hz₁ z₂ hz₂ => by grind [tierOrderBy]⟩,
+    fun x hx y hy => by grind [tierOrderBy]⟩
 
 /-- Undirected reachability inside `L` along edges of `E` with both endpoints in `L`. -/
 private def UndirReach (E : List (α × α)) (L : Finset α) (x y : α) : Prop :=
   Relation.ReflTransGen (fun a b => a ∈ L ∧ b ∈ L ∧ ((a, b) ∈ E ∨ (b, a) ∈ E)) x y
 
 private theorem undirReach_symm {E : List (α × α)} {L : Finset α} {x y : α}
-    (h : UndirReach E L x y) : UndirReach E L y x := by
-  induction h with
-  | refl => exact .refl
-  | tail _ hstep ih =>
-    exact (Relation.ReflTransGen.single ⟨hstep.2.1, hstep.1, hstep.2.2.symm⟩).trans ih
+    (h : UndirReach E L x y) : UndirReach E L y x :=
+  have : Std.Symm (fun a b => a ∈ L ∧ b ∈ L ∧ ((a, b) ∈ E ∨ (b, a) ∈ E)) :=
+    ⟨fun _ _ h => ⟨h.2.1, h.1, h.2.2.symm⟩⟩
+  (Relation.ReflTransGen.stdSymm
+    (r := fun a b => a ∈ L ∧ b ∈ L ∧ ((a, b) ∈ E ∨ (b, a) ∈ E))).symm _ _ h
 
 open Classical in
 /-- The connected component of `x` in the undirected graph `(L, E ∩ (L × L))`. -/
@@ -630,7 +507,7 @@ private theorem comp_eq_iff {E : List (α × α)} {L : Finset α} {x z : α} (hx
     comp E L z = comp E L x ↔ UndirReach E L z x := by
   classical
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · have : x ∈ comp E L z := h.symm ▸ Finset.mem_filter.mpr ⟨hx, Relation.ReflTransGen.refl⟩
+  · have : x ∈ comp E L z := h.symm ▸ (Finset.mem_filter.mpr ⟨hx, .refl⟩ : x ∈ comp E L x)
     exact (Finset.mem_filter.mp this).2
   · ext w
     simp only [comp, Finset.mem_filter]
@@ -639,16 +516,13 @@ private theorem comp_eq_iff {E : List (α × α)} {L : Finset α} {x z : α} (hx
 
 private theorem cc_nil (L : Finset α) : cc [] L = L.card := by
   classical
-  have hcomp : ∀ x ∈ L, comp [] L x = {x} := fun x hx => by
-    ext y
+  have hcomp : ∀ x ∈ L, comp [] L x = {x} := fun x hx => Finset.ext fun y => by
     simp only [comp, Finset.mem_filter, Finset.mem_singleton]
-    refine ⟨fun ⟨_, h⟩ => ?_, fun h => by subst h; exact ⟨hx, .refl⟩⟩
-    rcases Relation.ReflTransGen.cases_head h with rfl | ⟨_, ⟨_, _, hmem⟩, _⟩
-    · rfl
-    · simp at hmem
-  calc cc [] L = (L.image fun x => ({x} : Finset α)).card :=
-        congrArg Finset.card (Finset.image_congr hcomp)
-    _ = L.card := Finset.card_image_of_injective L Finset.singleton_injective
+    refine ⟨fun ⟨_, h⟩ => (Relation.ReflTransGen.cases_head h).elim Eq.symm
+      fun ⟨_, ⟨_, _, hmem⟩, _⟩ => by simp at hmem, ?_⟩
+    rintro rfl
+    exact ⟨hx, .refl⟩
+  rw [cc, Finset.image_congr hcomp, Finset.card_image_of_injective _ Finset.singleton_injective]
 
 private theorem cc_eq_one {E : List (α × α)} {L : Finset α} {m : α} (hm : m ∈ L)
     (hconn : ∀ x ∈ L, UndirReach E L x m) : cc E L = 1 := by
@@ -657,11 +531,7 @@ private theorem cc_eq_one {E : List (α × α)} {L : Finset α} {m : α} (hm : m
     ext y
     simp only [comp, Finset.mem_filter, and_iff_left_iff_imp]
     exact fun hy => (hconn x hx).trans (undirReach_symm (hconn y hy))
-  have himg : L.image (comp E L) = {L} := by
-    ext C
-    simp only [Finset.mem_image, Finset.mem_singleton]
-    exact ⟨fun ⟨x, hx, hC⟩ => hC ▸ hcomp x hx, fun h => ⟨m, hm, h ▸ hcomp m hm⟩⟩
-  rw [cc, himg, Finset.card_singleton]
+  rw [cc, Finset.image_congr hcomp, Finset.image_const ⟨m, hm⟩, Finset.card_singleton]
 
 private theorem undirReach_cons_iff {E : List (α × α)} {L : Finset α} {x y a b : α} :
     UndirReach ((x, y) :: E) L a b ↔
@@ -672,35 +542,30 @@ private theorem undirReach_cons_iff {E : List (α × α)} {L : Finset α} {x y a
   constructor
   · intro h
     induction h with
-    | refl => exact Or.inl .refl
+    | refl => exact .inl .refl
     | @tail c d _ hstep ih =>
       obtain ⟨hcL, hdL, hmem⟩ := hstep
       rcases (by simp only [List.mem_cons] at hmem; tauto :
           (c, d) = (x, y) ∨ (d, c) = (x, y) ∨ ((c, d) ∈ E ∨ (d, c) ∈ E)) with
         heq | heq | hE
       · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-        rcases ih with hax | ⟨_, _, ⟨hax, _⟩ | ⟨hay, _⟩⟩
-        · exact Or.inr ⟨hcL, hdL, Or.inl ⟨hax, .refl⟩⟩
-        · exact Or.inr ⟨hcL, hdL, Or.inl ⟨hax, .refl⟩⟩
-        · exact Or.inl hay
+        exact match ih with
+          | .inr ⟨_, _, .inr ⟨hay, _⟩⟩ => .inl hay
+          | .inl hax | .inr ⟨_, _, .inl ⟨hax, _⟩⟩ => .inr ⟨hcL, hdL, .inl ⟨hax, .refl⟩⟩
       · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-        rcases ih with hay | ⟨_, _, ⟨hax, _⟩ | ⟨hay, _⟩⟩
-        · exact Or.inr ⟨hdL, hcL, Or.inr ⟨hay, .refl⟩⟩
-        · exact Or.inl hax
-        · exact Or.inr ⟨hdL, hcL, Or.inr ⟨hay, .refl⟩⟩
+        exact match ih with
+          | .inr ⟨_, _, .inl ⟨hax, _⟩⟩ => .inl hax
+          | .inl hay | .inr ⟨_, _, .inr ⟨hay, _⟩⟩ => .inr ⟨hdL, hcL, .inr ⟨hay, .refl⟩⟩
       · exact ih.imp (·.tail ⟨hcL, hdL, hE⟩) fun ⟨hxL, hyL, h⟩ =>
           ⟨hxL, hyL, h.imp (fun ⟨h1, h2⟩ => ⟨h1, h2.tail ⟨hcL, hdL, hE⟩⟩)
             fun ⟨h1, h2⟩ => ⟨h1, h2.tail ⟨hcL, hdL, hE⟩⟩⟩
-  · have hmono : ∀ {u v}, UndirReach E L u v → UndirReach ((x, y) :: E) L u v := by
-      intro u v h
-      induction h with
-      | refl => exact .refl
-      | tail _ hs ih =>
-        exact ih.tail ⟨hs.1, hs.2.1, hs.2.2.imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)⟩
+  · have hmono : ∀ {u v}, UndirReach E L u v → UndirReach ((x, y) :: E) L u v :=
+      fun h => Relation.ReflTransGen.mono
+        (fun _ _ hs => ⟨hs.1, hs.2.1, hs.2.2.imp (.tail _) (.tail _)⟩) _ _ h
     rintro (h | ⟨hxL, hyL, ⟨hax, hyb⟩ | ⟨hay, hxb⟩⟩)
     · exact hmono h
-    · exact ((hmono hax).tail ⟨hxL, hyL, Or.inl (List.mem_cons_self ..)⟩).trans (hmono hyb)
-    · exact ((hmono hay).tail ⟨hyL, hxL, Or.inr (List.mem_cons_self ..)⟩).trans (hmono hxb)
+    · exact ((hmono hax).tail ⟨hxL, hyL, .inl (List.mem_cons_self ..)⟩).trans (hmono hyb)
+    · exact ((hmono hay).tail ⟨hyL, hxL, .inr (List.mem_cons_self ..)⟩).trans (hmono hxb)
 
 private theorem cc_cons_eq {E : List (α × α)} {L : Finset α} {x y : α}
     (h : x ∈ L → y ∈ L → UndirReach E L x y) : cc ((x, y) :: E) L = cc E L := by
@@ -709,9 +574,9 @@ private theorem cc_cons_eq {E : List (α × α)} {L : Finset α} {x y : α}
     rw [undirReach_cons_iff]
     exact ⟨fun h' => h'.elim id fun ⟨hx, hy, h''⟩ => h''.elim
       (fun ⟨hax, hyb⟩ => (hax.trans (h hx hy)).trans hyb)
-      fun ⟨hay, hxb⟩ => (hay.trans (undirReach_symm (h hx hy))).trans hxb, Or.inl⟩
-  unfold cc comp
-  congr 1; ext C; simp [hiff]
+      fun ⟨hay, hxb⟩ => (hay.trans (undirReach_symm (h hx hy))).trans hxb, .inl⟩
+  refine congrArg Finset.card (Finset.image_congr fun z _ => Finset.ext fun w => ?_)
+  simp [comp, hiff]
 
 private theorem cc_cons_of_not_reach {E : List (α × α)} {L : Finset α} {x y : α}
     (hx : x ∈ L) (hy : y ∈ L) (hnot : ¬ UndirReach E L x y) :
@@ -723,56 +588,44 @@ private theorem cc_cons_of_not_reach {E : List (α × α)} {L : Finset α} {x y 
   have hCx_mem : Cx ∈ Cs := Finset.mem_image_of_mem _ hx
   have hCy_mem : Cy ∈ Cs := Finset.mem_image_of_mem _ hy
   have hCx_ne_Cy : Cx ≠ Cy := fun h => hnot ((comp_eq_iff hy).mp h)
-  have htwo : 2 ≤ Cs.card := Finset.one_lt_card.mpr ⟨Cx, hCx_mem, Cy, hCy_mem, hCx_ne_Cy⟩
   have hmerge_x : comp ((x, y) :: E) L x = Cx ∪ Cy := by
     ext w
     simp only [comp, Finset.mem_filter, Finset.mem_union, Cx, Cy, undirReach_cons_iff]
-    refine ⟨fun ⟨hw, h⟩ => ?_, fun h => h.elim (fun ⟨hw, hxw⟩ => ⟨hw, Or.inl hxw⟩)
-      fun ⟨hw, hyw⟩ => ⟨hw, Or.inr ⟨hx, hy, Or.inl ⟨.refl, hyw⟩⟩⟩⟩
-    rcases h with hxw | ⟨_, _, ⟨_, hyw⟩ | ⟨hxy, _⟩⟩
-    · exact Or.inl ⟨hw, hxw⟩
-    · exact Or.inr ⟨hw, hyw⟩
-    · exact (hnot hxy).elim
+    have : UndirReach E L x x := .refl
+    grind
   have hmerge {z : α} (h : UndirReach E L z x ∨ UndirReach E L z y) :
       comp ((x, y) :: E) L z = Cx ∪ Cy := by
     rw [← hmerge_x, comp_eq_iff hx, undirReach_cons_iff]
-    exact h.imp id fun hzy => ⟨hx, hy, Or.inr ⟨hzy, .refl⟩⟩
+    exact h.imp id fun hzy => ⟨hx, hy, .inr ⟨hzy, .refl⟩⟩
   have hsame {z : α} (hzx : ¬ UndirReach E L z x) (hzy : ¬ UndirReach E L z y) :
       comp ((x, y) :: E) L z = comp E L z := by
     ext w
     simp only [comp, Finset.mem_filter, undirReach_cons_iff]
-    refine ⟨fun ⟨hw, h⟩ => ⟨hw, h.elim id fun ⟨_, _, h'⟩ =>
-      h'.elim (fun ⟨h1, _⟩ => (hzx h1).elim) fun ⟨h1, _⟩ => (hzy h1).elim⟩,
-      fun ⟨hw, hzw⟩ => ⟨hw, Or.inl hzw⟩⟩
-  have himg : L.image (comp ((x, y) :: E) L) =
-      insert (Cx ∪ Cy) ((Cs.erase Cx).erase Cy) := by
+    grind
+  have himg : L.image (comp ((x, y) :: E) L) = insert (Cx ∪ Cy) ((Cs.erase Cx).erase Cy) := by
     ext C
-    simp only [Finset.mem_image, Finset.mem_insert, Finset.mem_erase]
+    simp only [Finset.mem_image, Finset.mem_insert, Finset.mem_erase, Cs]
     constructor
     · rintro ⟨z, hz, rfl⟩
       by_cases h : UndirReach E L z x ∨ UndirReach E L z y
-      · exact Or.inl (hmerge h)
+      · exact .inl (hmerge h)
       · push Not at h
         rw [hsame h.1 h.2]
-        exact Or.inr ⟨mt (comp_eq_iff hy).mp h.2, mt (comp_eq_iff hx).mp h.1,
-          Finset.mem_image_of_mem _ hz⟩
-    · rintro (rfl | ⟨hCneCy, hCneCx, hCCs⟩)
+        exact .inr ⟨mt (comp_eq_iff hy).mp h.2, mt (comp_eq_iff hx).mp h.1, z, hz, rfl⟩
+    · rintro (rfl | ⟨hCneCy, hCneCx, z, hz, rfl⟩)
       · exact ⟨x, hx, hmerge_x⟩
-      · obtain ⟨z, hz, rfl⟩ := Finset.mem_image.mp hCCs
-        exact ⟨z, hz, hsame (mt (comp_eq_iff hx).mpr hCneCx) (mt (comp_eq_iff hy).mpr hCneCy)⟩
+      · exact ⟨z, hz, hsame (mt (comp_eq_iff hx).mpr hCneCx) (mt (comp_eq_iff hy).mpr hCneCy)⟩
   have hnotmem : Cx ∪ Cy ∉ (Cs.erase Cx).erase Cy := by
-    intro hmem
-    obtain ⟨_, hneCx, hCs⟩ := by simpa only [Finset.mem_erase] using hmem
-    obtain ⟨z, _, heq⟩ := Finset.mem_image.mp hCs
+    simp only [Finset.mem_erase, Finset.mem_image, Cs]
+    rintro ⟨_, hneCx, z, -, heq⟩
     have hxCz : x ∈ comp E L z :=
       heq ▸ Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hx, .refl⟩)
     exact hneCx (heq.symm.trans ((comp_eq_iff hx).mpr (Finset.mem_filter.mp hxCz).2))
-  refine ⟨htwo, ?_⟩
-  change (L.image (comp ((x, y) :: E) L)).card = Cs.card - 1
-  rw [himg, Finset.card_insert_of_notMem hnotmem,
-    Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hCx_ne_Cy.symm, hCy_mem⟩),
-    Finset.card_erase_of_mem hCx_mem]
-  omega
+  have hdisj_xy : Disjoint ({Cx} : Finset (Finset α)) {Cy} :=
+    Finset.disjoint_singleton.mpr hCx_ne_Cy
+  change 2 ≤ Cs.card ∧ (L.image (comp ((x, y) :: E) L)).card = Cs.card - 1
+  rw [himg]
+  exact ⟨by finset_card, by finset_card⟩
 
 /-- A subset `L ⊆ S` of size `k + 1` is compatible with the strict comparisons `E` if `E` is
 acyclic and `L` is downward-closed under `E`. -/
@@ -788,16 +641,11 @@ private noncomputable def phi (S : Finset α) (k : ℕ) (E : List (α × α)) : 
 private theorem phi_nil (S : Finset α) (k : ℕ) :
     phi S k [] = S.card.choose (k + 1) * 2 ^ k := by
   classical
-  unfold phi
-  have hfilt : (S.powersetCard (k + 1)).filter (Compat S k []) = S.powersetCard (k + 1) := by
-    ext L
-    simp [Compat, Acyclic]
-  rw [hfilt]
-  have hterm : ∀ L ∈ S.powersetCard (k + 1), 2 ^ (cc [] L - 1) = 2 ^ k := by
-    intro L hL
-    rw [cc_nil, (Finset.mem_powersetCard.mp hL).2]
-    simp
-  rw [Finset.sum_congr rfl hterm, Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
+  rw [phi, Finset.filter_true_of_mem fun _ hL => ⟨by simp [Acyclic], hL, by simp⟩]
+  calc ∑ L ∈ S.powersetCard (k + 1), 2 ^ (cc [] L - 1)
+      = ∑ _ ∈ S.powersetCard (k + 1), 2 ^ k := Finset.sum_congr rfl fun L hL => by
+        rw [cc_nil, (Finset.mem_powersetCard.mp hL).2, Nat.add_sub_cancel]
+    _ = S.card.choose (k + 1) * 2 ^ k := by simp
 
 /-- When `L` is downward-closed in `E`, every directed path in `E` ending in `L` stays inside `L`,
 so directed reachability between two elements of `L` implies undirected reachability inside `L`. -/
@@ -809,7 +657,7 @@ private theorem undirReach_of_reaches_down {E : List (α × α)} {L : Finset α}
   | @tail c d hac hcd ih =>
     have hcL : c ∈ L := hdown c d hcd hb
     obtain ⟨haL, hreach⟩ := ih hcL
-    exact ⟨haL, hreach.tail ⟨hcL, hb, Or.inl hcd⟩⟩
+    exact ⟨haL, hreach.tail ⟨hcL, hb, .inl hcd⟩⟩
 
 /-- Every term of `phi S k E` is covered by the sum of the two child potentials for any distinct
 `a, b ∈ S`. -/
@@ -817,23 +665,16 @@ private theorem phi_le_add (S : Finset α) (k : ℕ) (E : List (α × α)) {a b 
     (hab : a ≠ b) :
     phi S k E ≤ phi S k ((a, b) :: E) + phi S k ((b, a) :: E) := by
   classical
-  let W (E' : List (α × α)) (L : Finset α) : ℕ :=
-    if Compat S k E' L then 2 ^ (cc E' L - 1) else 0
-  have hrewrite (E' : List (α × α)) : phi S k E' = ∑ L ∈ S.powersetCard (k + 1), W E' L := by
-    rw [phi, Finset.sum_filter]
-  rw [hrewrite, hrewrite, hrewrite, ← Finset.sum_add_distrib]
+  simp only [phi, Finset.sum_filter, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun L hL => ?_
   by_cases hcompat : Compat S k E L
   swap
-  · simp [W, hcompat]
-  rw [show W E L = 2 ^ (cc E L - 1) by simp [W, hcompat]]
+  · simp [hcompat]
+  simp only [hcompat, ↓reduceIte]
   obtain ⟨hE, _, hdown⟩ := hcompat
   have hcomp_cons (x y : α) (hnyx : ¬ Reaches E y x) (hxy_down : y ∈ L → x ∈ L) :
       Compat S k ((x, y) :: E) L :=
-    ⟨acyclic_cons_iff.mpr ⟨hE, hnyx⟩, hL, fun u v huv hvL =>
-      (List.mem_cons.mp huv).elim
-        (fun h => by rcases Prod.mk.inj h with ⟨rfl, rfl⟩; exact hxy_down hvL)
-        fun hmem => hdown u v hmem hvL⟩
+    ⟨acyclic_cons_iff.mpr ⟨hE, hnyx⟩, hL, fun u v huv hvL => by grind⟩
   by_cases hmerge : a ∈ L ∧ b ∈ L ∧ ¬ UndirReach E L a b
   · obtain ⟨haL, hbL, hreach⟩ := hmerge
     have hc1 := hcomp_cons a b (fun h => hreach (undirReach_symm
@@ -841,43 +682,38 @@ private theorem phi_le_add (S : Finset α) (k : ℕ) (E : List (α × α)) {a b 
     have hc2 := hcomp_cons b a (fun h => hreach (undirReach_of_reaches_down hdown hbL h).2)
       fun _ => hbL
     obtain ⟨htwo, hcc1⟩ := cc_cons_of_not_reach haL hbL hreach
-    obtain ⟨_, hcc2⟩ := cc_cons_of_not_reach hbL haL (fun h => hreach (undirReach_symm h))
-    simp only [W, hc1, hc2, ↓reduceIte, hcc1, hcc2, Nat.sub_sub]
+    obtain ⟨_, hcc2⟩ := cc_cons_of_not_reach hbL haL (mt undirReach_symm hreach)
+    simp only [hc1, hc2, ↓reduceIte, hcc1, hcc2, Nat.sub_sub]
     rw [show cc E L - 1 = (cc E L - 2) + 1 by omega, pow_succ, Nat.mul_two]
-  · have hcc : a ∈ L → b ∈ L → UndirReach E L a b := fun ha hb =>
-      by_contra fun h => hmerge ⟨ha, hb, h⟩
+  · have hcc : a ∈ L → b ∈ L → UndirReach E L a b := by grind
     by_cases h1 : ¬ Reaches E b a ∧ (b ∈ L → a ∈ L)
-    · have : W ((a, b) :: E) L = 2 ^ (cc E L - 1) := by
-        simp [W, hcomp_cons a b h1.1 h1.2, cc_cons_eq hcc]
-      omega
-    · have hnab : ¬ Reaches E a b := fun hab' => h1
-        ⟨fun hba => hab (acyclic_not_antisymm hE hab' hba),
-          fun hbL => (undirReach_of_reaches_down hdown hbL hab').1⟩
-      have hab_mem : a ∈ L → b ∈ L := fun haL =>
-        by_contra fun hnb => h1
-          ⟨fun hba => hnb (undirReach_of_reaches_down hdown haL hba).1, fun hb => (hnb hb).elim⟩
-      have : W ((b, a) :: E) L = 2 ^ (cc E L - 1) := by
-        simp [W, hcomp_cons b a hnab hab_mem, cc_cons_eq fun hb ha => undirReach_symm (hcc ha hb)]
-      omega
+    · simp [hcomp_cons a b h1.1 h1.2, cc_cons_eq hcc]
+    · have hdown' {u v} (hv : v ∈ L) (h : Reaches E u v) : u ∈ L :=
+        (undirReach_of_reaches_down hdown hv h).1
+      have h2 : Compat S k ((b, a) :: E) L := hcomp_cons b a
+        (fun hab' => h1 ⟨fun hba => hab (acyclic_not_antisymm hE hab' hba),
+          fun hbL => hdown' hbL hab'⟩)
+        (fun haL => by_contra fun hnb => h1
+          ⟨fun hba => hnb (hdown' haL hba), fun hb => (hnb hb).elim⟩)
+      simp [h2, cc_cons_eq fun hb ha => undirReach_symm (hcc ha hb)]
 
 /-- Two linear orders extending `E` answer a comparison `c ≤ d` alike when `E` decides it, that is,
 whenever `c` and `d` are distinct elements of `S`. -/
 private theorem Extends.rel_iff {S : Finset α} {r₀ : α → α → Prop} {E : List (α × α)}
     {r s : α → α → Prop} (hr : Extends S r₀ E r) (hs : Extends S r₀ E s) {c d : α}
     (hcd : c ∈ S → d ∈ S → c ≠ d → (c, d) ∈ E ∨ (d, c) ∈ E) : r c d ↔ s c d := by
-  have := hr.1
-  have := hs.1
-  rcases eq_or_ne c d with rfl | hne
-  · exact iff_of_true (refl_of r c) (refl_of s c)
-  have hrdc (h : r d c) : ¬ r c d := fun h' => hne (antisymm h' h)
-  have hsdc (h : s d c) : ¬ s c d := fun h' => hne (antisymm h' h)
-  by_cases hcS : c ∈ S <;> by_cases hdS : d ∈ S
-  · rcases hcd hcS hdS hne with h | h
-    · exact iff_of_true (hr.2.1 c d h).2 (hs.2.1 c d h).2
-    · exact iff_of_false (hrdc (hr.2.1 d c h).2) (hsdc (hs.2.1 d c h).2)
-  · exact iff_of_true (hr.2.2.1 c hcS d hdS) (hs.2.2.1 c hcS d hdS)
-  · exact iff_of_false (hrdc (hr.2.2.1 d hdS c hcS)) (hsdc (hs.2.2.1 d hdS c hcS))
-  · exact (hr.2.2.2 c hcS d hdS).trans (hs.2.2.2 c hcS d hdS).symm
+  obtain ⟨_, hE1, hS1, hC1⟩ := hr
+  obtain ⟨_, hE2, hS2, hC2⟩ := hs
+  have hlt (h1 : r d c) (h2 : s d c) (hne : c ≠ d) : r c d ↔ s c d :=
+    iff_of_false (fun h => hne (antisymm h h1)) (fun h => hne (antisymm h h2))
+  by_cases hc : c ∈ S <;> by_cases hd : d ∈ S
+  · by_cases hne : c = d
+    · exact hne ▸ iff_of_true (refl_of r c) (refl_of s c)
+    · exact (hcd hc hd hne).elim (fun h => iff_of_true (hE1 _ _ h).2 (hE2 _ _ h).2)
+        fun h => hlt (hE1 _ _ h).2 (hE2 _ _ h).2 hne
+  · exact iff_of_true (hS1 c hc d hd) (hS2 c hc d hd)
+  · exact hlt (hS1 d hd c hc) (hS2 d hd c hc) fun h => hc (h ▸ hd)
+  · exact (hC1 c hc d hd).trans (hC2 c hc d hd).symm
 
 /-- A positive potential leaves a compatible subset, hence a linear order extending `E`. -/
 private theorem exists_extends_of_phi_pos {S : Finset α} {k : ℕ} {r₀ : α → α → Prop}
@@ -903,41 +739,25 @@ private theorem fgInv_step {S : Finset α} {k : ℕ} {r₀ r : α → α → Pro
     ∃ s, IsLinearOrder α s ∧ (∀ c d, (c, d) ∈ T → (r c d ↔ s c d)) ∧
       FGInv S k r₀ s (T ++ [(a, b)]) := by
   obtain ⟨E, hES, hExt, hTE, hpos, hbound⟩ := hinv
-  have hlen : 2 ^ (T ++ [(a, b)]).length = 2 * 2 ^ T.length := by
-    rw [List.length_append, List.length_singleton, pow_succ, Nat.mul_comm]
   by_cases hinside : a ∈ S ∧ b ∈ S ∧ a ≠ b
   · obtain ⟨haS, hbS, hab⟩ := hinside
     obtain ⟨x, y, hxS, hyS, hxy, hpair, hhalf⟩ : ∃ x y, x ∈ S ∧ y ∈ S ∧ x ≠ y ∧
         ((a, b) = (x, y) ∨ (b, a) = (x, y)) ∧ phi S k E ≤ 2 * phi S k ((x, y) :: E) := by
       have := phi_le_add S k E hab
       by_cases h : phi S k ((b, a) :: E) ≤ phi S k ((a, b) :: E)
-      · exact ⟨a, b, haS, hbS, hab, Or.inl rfl, by omega⟩
-      · exact ⟨b, a, hbS, haS, hab.symm, Or.inr rfl, by omega⟩
-    have hES' : ∀ u v, (u, v) ∈ (x, y) :: E → u ∈ S ∧ v ∈ S ∧ u ≠ v := by
-      intro u v huv
-      rcases List.mem_cons.mp huv with heq | hmem
-      · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-        exact ⟨hxS, hyS, hxy⟩
-      · exact hES u v hmem
+      · exact ⟨a, b, haS, hbS, hab, .inl rfl, by omega⟩
+      · exact ⟨b, a, hbS, haS, hab.symm, .inr rfl, by omega⟩
+    have hES' : ∀ u v, (u, v) ∈ (x, y) :: E → u ∈ S ∧ v ∈ S ∧ u ≠ v := by grind
     obtain ⟨s, hs⟩ := exists_extends_of_phi_pos (k := k) (r₀ := r₀) hES' (by omega)
     have hsE : Extends S r₀ E s :=
       ⟨hs.1, fun u v huv => hs.2.1 u v (List.mem_cons_of_mem _ huv), hs.2.2⟩
-    refine ⟨s, hs.1, fun c d hcd => hExt.rel_iff hsE (hTE c d hcd), _, hES', hs, ?_, by omega, ?_⟩
-    · intro c d hcd hcS hdS hne
-      rcases List.mem_append.mp hcd with hcd | hcd
-      · exact (hTE c d hcd hcS hdS hne).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
-      · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
-        rcases hpair with h | h <;> simp [h]
-    · rw [hlen, Nat.mul_comm 2, Nat.mul_assoc]
-      exact hbound.trans (Nat.mul_le_mul_left _ hhalf)
-  · refine ⟨r, hExt.1, fun _ _ _ => Iff.rfl, E, hES, hExt, ?_, hpos, ?_⟩
-    · intro c d hcd hcS hdS hne
-      rcases List.mem_append.mp hcd with hcd | hcd
-      · exact hTE c d hcd hcS hdS hne
-      · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
-        exact (hinside ⟨hcS, hdS, hne⟩).elim
-    · rw [hlen, Nat.mul_assoc]
-      exact hbound.trans (Nat.le_mul_of_pos_left _ two_pos)
+    refine ⟨s, hs.1, fun c d hcd => hExt.rel_iff hsE (hTE c d hcd), _, hES', hs, by grind,
+      by omega, ?_⟩
+    rw [List.length_append, List.length_singleton, pow_succ, Nat.mul_assoc]
+    exact hbound.trans (Nat.mul_le_mul_left _ hhalf)
+  · refine ⟨r, hExt.1, fun _ _ _ => Iff.rfl, E, hES, hExt, by grind, hpos, ?_⟩
+    rw [List.length_append, List.length_singleton, pow_succ, Nat.mul_assoc]
+    exact hbound.trans (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ two_pos))
 
 /-- One-sided Fussenegger–Gabow bound: `k + ⌈log₂ (n.choose (k + 1))⌉` comparisons. -/
 private theorem fusseneggerGabow_left {xs : List α} {k : ℕ}
@@ -971,15 +791,14 @@ private theorem fusseneggerGabow_left {xs : List α} {k : ℕ}
     have := hExtL.1
     -- `rL` answers every comparison of the run as `f` does, so it drives `p` along the same path.
     let oracleL : {ι : Type} → LEQuery α ι → ι := LEQuery.oracleOf fun a b => decide (rL a b)
-    have hagree : ∀ a b, (a, b) ∈ T → oracle (.le a b) = oracleL (.le a b) := fun a b h => by
-      simp only [oracle, oracleL, LEQuery.oracleOf_le]
-      exact Bool.eq_iff_iff.mpr ((hExt.rel_iff hExtL (hTE a b h)).trans decide_eq_true_iff.symm)
+    have hagree a b (h : (a, b) ∈ T) : oracle (.le a b) = oracleL (.le a b) :=
+      Bool.eq_iff_iff.mpr <| by
+        simpa only [oracle, oracleL, LEQuery.oracleOf, decide_eq_true_eq] using
+          hExt.rel_iff hExtL (hTE a b h)
     obtain ⟨m', hm', hstat, hlo, -⟩ := hp.observedPaths hxs rL oracleL (fun _ _ => rfl)
-    have hmm' : m' = m := by
-      rw [LEQuery.eval_eq_of_agree _ _ p hagree, hm] at hm'
-      exact (Option.some.inj hm').symm
-    rw [hmm', LEQuery.queriedPairs_eq_of_agree _ _ p hagree] at hlo
-    rw [hmm'] at hstat
+    obtain rfl : m = m' := Option.some.inj <| by
+      rwa [LEQuery.eval_eq_of_agree _ _ p hagree, hm] at hm'
+    rw [LEQuery.queriedPairs_eq_of_agree _ _ p hagree] at hlo
     have hmS : m ∈ S := List.mem_toFinset.mpr hstat.mem
     -- Every `x ∈ L` satisfies `rL x m`, and `m ∈ L` since otherwise all `k + 1` keys of `L` would
     -- lie strictly below `m`.
@@ -1002,13 +821,11 @@ private theorem fusseneggerGabow_left {xs : List α} {k : ℕ}
         hT.elim (fun h => hTE u v h huS hvS hne) fun h => (hTE v u h hvS huS hne.symm).symm
       exact hmem.resolve_right fun h => hne (antisymm huv (hExtL.2.1 v u h).2)
     have hreach_m : ∀ x ∈ L, Reaches E x m := fun x hxL => by
-      suffices ∀ z, Relation.ReflTransGen (SecondMin.ObservedBefore rL T) z m → Reaches E z m from
-        this x (hlo x (List.mem_toFinset.mp (hLS hxL)) (hL_le x hxL))
-      intro z hz
-      induction hz using Relation.ReflTransGen.head_induction_on with
+      have h := hlo x (List.mem_toFinset.mp (hLS hxL)) (hL_le x hxL)
+      clear hxL
+      induction h using Relation.ReflTransGen.head_induction_on with
       | refl => exact .refl
-      | head huv hvm ih =>
-        exact .head (hstep_E huv (rel_of_reflTransGen_observedBefore hvm)) ih
+      | head huv hvm ih => exact .head (hstep_E huv (rel_of_reflTransGen_observedBefore hvm)) ih
     refine ⟨?_,
       cc_eq_one hmL fun x hxL => (undirReach_of_reaches_down hdown hmL (hreach_m x hxL)).2⟩
     ext x
@@ -1016,12 +833,9 @@ private theorem fusseneggerGabow_left {xs : List α} {k : ℕ}
     exact ⟨fun hxL => ⟨hLS hxL, hreach_m x hxL⟩,
       fun ⟨_, hxm⟩ => (undirReach_of_reaches_down hdown hmL hxm).1⟩
   have hleaf : phi S k E ≤ 1 := by
-    calc phi S k E = ((S.powersetCard (k + 1)).filter (Compat S k E)).card := by
-            rw [phi, Finset.card_eq_sum_ones]
-            exact Finset.sum_congr rfl fun L hL => by simp [(huniq L hL).2]
-      _ ≤ ({S.filter (Reaches E · m)} : Finset (Finset α)).card :=
-            Finset.card_le_card fun L hL => Finset.mem_singleton.mpr (huniq L hL).1
-      _ = 1 := Finset.card_singleton _
+    rw [phi, Finset.sum_congr rfl (g := fun _ => 1) fun L hL => by simp [(huniq L hL).2],
+      Finset.sum_const, Nat.nsmul_eq_mul, mul_one]
+    exact Finset.card_le_one.mpr fun _ h₁ _ h₂ => (huniq _ h₁).1.trans (huniq _ h₂).1.symm
   -- Conclude from `n.choose (k + 1) * 2 ^ k = phi S k [] ≤ 2 ^ d * phi S k E ≤ 2 ^ d`.
   refine ⟨f, hf, ?_⟩
   rw [LEQuery.length_queriedPairs, phi_nil, hScard] at hbound
@@ -1054,12 +868,8 @@ theorem SelectsRankOn.exists_fusseneggerGabow_le_countQueries {xs : List α} {k 
     let g : α → α → Bool := fun a b => f b a
     have hg : IsLinearOrder α (fun a b => g a b = true) :=
       inferInstanceAs (IsLinearOrder α (Function.swap fun a b => f a b = true))
-    have hcount : (flipQueries p).countQueries (LEQuery.oracleOf f) =
-        p.countQueries (LEQuery.oracleOf g) := by
-      rw [countQueries_flipQueries]; congr 1
-    have hchoose : xs.length.choose (xs.length - 1 - k + 1) = xs.length.choose k := by
-      rw [show xs.length - 1 - k + 1 = xs.length - k by omega, Nat.choose_symm (by omega)]
-    rw [hcount, hchoose] at hbound
+    rw [countQueries_flipQueries, show xs.length - 1 - k + 1 = xs.length - k by omega,
+      Nat.choose_symm (by omega)] at hbound
     exact ⟨g, hg, (Nat.max_eq_right (le_of_not_ge hside)).symm ▸ hbound⟩
 
 /-- **Fussenegger–Gabow comparison lower bound for an algorithm.** -/

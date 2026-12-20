@@ -71,14 +71,8 @@ variable {n s s₁ s₂ r : ℕ}
 /-- Every `LinearQuery n s` has support of cardinality at most `s`. -/
 theorem support_card_le (q : LinearQuery n s) :
     (Finset.univ.filter fun i : Fin n => q.weights i ≠ 0).card ≤ s := by
-  calc (Finset.univ.filter fun i : Fin n => q.weights i ≠ 0).card
-      = ∑ _i ∈ Finset.univ.filter fun i : Fin n => q.weights i ≠ 0, 1 := by
-        simp only [Finset.sum_const, smul_eq_mul, mul_one]
-    _ ≤ ∑ i ∈ Finset.univ.filter fun i : Fin n => q.weights i ≠ 0, (q.weights i).natAbs :=
-        Finset.sum_le_sum fun i hi => Int.natAbs_pos.mpr (Finset.mem_filter.mp hi).2
-    _ ≤ ∑ i : Fin n, (q.weights i).natAbs :=
-        Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-    _ ≤ s := q.l1_norm_le
+  rw [Finset.card_filter]
+  exact (Finset.sum_le_sum fun i _ => by split_ifs <;> omega).trans q.l1_norm_le
 
 /-- Evaluate a linear query on an input vector `x : Fin n → G`. -/
 @[expose] def eval {G : Type*} [AddCommGroup G] (q : LinearQuery n s) (x : Fin n → G) : G :=
@@ -165,10 +159,7 @@ variable {n s s₁ s₂ r : ℕ} {G : Type*} [AddCommGroup G]
   simp only [eval, zero, zero_zsmul, Finset.sum_const_zero]
 
 @[simp] theorem eval_coord (i : Fin n) (x : Fin n → G) : (coord i).eval x = x i := by
-  unfold eval coord
-  have hterm : ∀ j : Fin n, (if j = i then (1 : ℤ) else 0) • x j = if j = i then x j else 0 :=
-    fun j => by split_ifs <;> simp only [one_zsmul, zero_zsmul]
-  simp only [hterm, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp [eval, coord, ite_smul]
 
 @[simp] theorem eval_neg (q : LinearQuery n s) (x : Fin n → G) :
     q.neg.eval x = -q.eval x := by
@@ -183,22 +174,13 @@ variable {n s s₁ s₂ r : ℕ} {G : Type*} [AddCommGroup G]
 
 @[simp] theorem eval_sub (q₁ : LinearQuery n s₁) (q₂ : LinearQuery n s₂) (x : Fin n → G) :
     (q₁.sub q₂).eval x = q₁.eval x - q₂.eval x := by
-  simp only [eval, sub, sub_eq_add_neg, add_zsmul, neg_zsmul, Finset.sum_add_distrib,
-    Finset.sum_neg_distrib]
+  simp [eval, sub, sub_eq_add_neg, add_zsmul, Finset.sum_add_distrib]
 
 @[simp] theorem eval_sumCoords (idx : Fin r → Fin n) (x : Fin n → G) :
     (sumCoords idx).eval x = ∑ t : Fin r, x (idx t) := by
-  unfold eval sumCoords
-  have hterm : ∀ i : Fin n,
-      (∑ t : Fin r, if i = idx t then (1 : ℤ) else 0) • x i =
-      ∑ t : Fin r, if i = idx t then x i else 0 := fun i => by
-    rw [Finset.sum_smul]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    split_ifs <;> simp only [one_zsmul, zero_zsmul]
-  simp only [hterm]
+  simp only [eval, sumCoords, Finset.sum_smul, ite_smul, one_zsmul, zero_zsmul]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp
 
 end EvalSimp
 
@@ -237,40 +219,28 @@ variable {n s s₁ s₂ : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
 theorem eval_weakenLinear_oracle (h : s₁ ≤ s₂) {α : Type}
     (oracle : {ι : Type} → LinearSignQuery n s₂ ι → ι) (p : FreeM (LinearSignQuery n s₁) α) :
     (weakenLinear h p).eval oracle = p.eval fun | .ask q => oracle (.ask (q.weaken h)) := by
-  unfold weakenLinear
-  rw [FreeM.eval_liftM]
+  rw [weakenLinear, FreeM.eval_liftM]
   congr 1
-  funext ι q
-  cases q with
-  | ask q => rfl
+  exact funext fun _ => funext fun | .ask _ => rfl
 
 /-- Query count of `weakenLinear h p` under any general ternary sign oracle `oracle`. -/
 theorem countQueries_weakenLinear_oracle (h : s₁ ≤ s₂) {α : Type}
     (oracle : {ι : Type} → LinearSignQuery n s₂ ι → ι) (p : FreeM (LinearSignQuery n s₁) α) :
     (weakenLinear h p).countQueries oracle =
       p.countQueries fun | .ask q => oracle (.ask (q.weaken h)) := by
-  unfold weakenLinear
-  rw [FreeM.countQueries, FreeM.cost_liftM]
-  congr 1
-  · funext ι q
-    cases q
-    rfl
-  · funext ι q
-    cases q
-    rfl
+  rw [weakenLinear, FreeM.countQueries, FreeM.cost_liftM]
+  congr 1 <;> exact funext fun _ => funext fun | .ask _ => rfl
 
 @[simp] theorem eval_weakenLinear (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
     (p : FreeM (LinearSignQuery n s₁) α) :
-    (weakenLinear h p).eval (honestLinearOracle x) = p.eval (honestLinearOracle x) := by
-  rw [eval_weakenLinear_oracle]
-  congr 1
+    (weakenLinear h p).eval (honestLinearOracle x) = p.eval (honestLinearOracle x) :=
+  eval_weakenLinear_oracle h (honestLinearOracle x) p
 
 @[simp] theorem countQueries_weakenLinear (h : s₁ ≤ s₂) {α : Type} (x : Fin n → G)
     (p : FreeM (LinearSignQuery n s₁) α) :
     (weakenLinear h p).countQueries (honestLinearOracle x) =
-      p.countQueries (honestLinearOracle x) := by
-  rw [countQueries_weakenLinear_oracle]
-  congr 1
+      p.countQueries (honestLinearOracle x) :=
+  countQueries_weakenLinear_oracle h (honestLinearOracle x) p
 
 end Oracle
 

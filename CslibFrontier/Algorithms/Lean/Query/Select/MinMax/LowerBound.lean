@@ -12,11 +12,9 @@ public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Fooling
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Algorithms.Lean.Query.Bounds.DistinctInputs
 import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Adversary
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.SetTheory.Cardinal.Order
 
 /-!
 # Comparison lower bounds for the minimum, and for the minimum and maximum
@@ -106,22 +104,18 @@ theorem IsMinAlg.card_toFinset_sub_one_le_countQueries [DecidableEq α]
     have := isLinearOrder_moveToBot r x
     obtain ⟨m', hm', -, hmin'⟩ := halg.correct (moveToBot r x)
       (LEQuery.oracleOf fun a b => decide (moveToBot r x a b)) (fun _ _ => rfl) xs hxs
-    rw [eval_moveToBot_eq oracle horacle (alg xs) hnot, hm, Option.some.injEq] at hm'
-    exact (moveToBot_iff.mp (hmin' x hx)).elim (fun h => hxm (hm' ▸ h.symm)) fun h => h.1 rfl
-  have hsub : xs.toFinset.erase m ⊆
-      Q.toFinset.image fun ab => if r ab.1 ab.2 then ab.2 else ab.1 := by
-    intro x hx
-    obtain ⟨hxm, hx⟩ := Finset.mem_erase.mp hx
-    obtain ⟨a, b, hab, -, h⟩ := foundAbove_iff.mp (habove x (List.mem_toFinset.mp hx) hxm)
-    refine Finset.mem_image.mpr ⟨(a, b), List.mem_toFinset.mpr hab, ?_⟩
-    rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> simp [h]
-  calc xs.toFinset.card - 1
-      ≤ (xs.toFinset.erase m).card := Finset.pred_card_le_card_erase
-    _ ≤ (Q.toFinset.image fun ab => if r ab.1 ab.2 then ab.2 else ab.1).card :=
-        Finset.card_le_card hsub
-    _ ≤ Q.toFinset.card := Finset.card_image_le
-    _ ≤ Q.length := List.toFinset_card_le Q
-    _ = (alg xs).countQueries oracle := LEQuery.length_queriedPairs oracle (alg xs)
+    rw [eval_moveToBot_eq oracle horacle (alg xs) hnot, hm] at hm'
+    have := hmin' x hx
+    grind [moveToBot_iff]
+  have hcard := Finset.card_le_length_of_subset
+    (s := xs.toFinset.erase m) (l := Q.map fun ab => if r ab.1 ab.2 then ab.2 else ab.1)
+    fun x hx => by
+      obtain ⟨hxm, hx⟩ := Finset.mem_erase.mp hx
+      obtain ⟨a, b, hab, -, h⟩ := foundAbove_iff.mp (habove x (List.mem_toFinset.mp hx) hxm)
+      exact List.mem_map.mpr ⟨(a, b), hab, by grind⟩
+  simp only [List.length_map, Q, LEQuery.length_queriedPairs] at hcard
+  have := Finset.pred_card_le_card_erase (s := xs.toFinset) (a := m)
+  omega
 
 /-- **Lower bound for the minimum.** Against every oracle implementing a linear order, a correct
 algorithm for the minimum makes at least `n - 1` comparisons on every list of `n` distinct
@@ -139,11 +133,10 @@ algorithm for the minimum makes at least `n - 1` comparisons on some list of len
 theorem IsMinAlg.lowerBound_infinite [Infinite α] {alg : List α → FreeM (LEQuery α) (Option α)}
     (halg : IsMinAlg alg) : LowerBound alg List.length (· - 1) := by
   classical
-  apply LowerBound.of_nodup
-  intro xs hnodup
   let := (exists_wellFoundedLT α).choose
-  exact ⟨LEQuery.oracleOf fun a b => decide (a ≤ b),
-    halg.length_sub_one_le_countQueries (· ≤ ·) _ (fun _ _ => rfl) hnodup⟩
+  exact LowerBound.of_nodup fun xs hnodup =>
+    ⟨LEQuery.oracleOf fun a b => decide (a ≤ b),
+      halg.length_sub_one_le_countQueries (· ≤ ·) _ (fun _ _ => rfl) hnodup⟩
 
 /-- The linear scan is optimal on every input: on a list of distinct elements, a correct algorithm
 for the minimum makes, against every oracle implementing a linear order, at least as many
@@ -167,15 +160,6 @@ elements of `S`. -/
 private noncomputable def potential (S : Finset α) (r : α → α → Prop) (T : List (α × α)) : ℕ :=
   ∑ x ∈ S, wt (FoundAbove r T x) (FoundBelow r T x)
 
-private theorem potential_nil (S : Finset α) (r : α → α → Prop) : potential S r [] = S.card := by
-  simp [potential, wt]
-
-private theorem potential_congr {S : Finset α} {r r' : α → α → Prop} {T : List (α × α)}
-    (h : AgreeOn r r' T) : potential S r T = potential S r' T := by
-  unfold potential
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [propext (foundAbove_congr h x), propext (foundBelow_congr h x)]
-
 /-- The total weight grows by at most `2` when `w` becomes found above and `l` found below,
 provided `w` was found above already if `l` was only found above, and `l` was found below already
 if `w` was only found below. -/
@@ -185,22 +169,11 @@ private theorem sum_wt_le (S : Finset α) (A B A' B' : α → Prop) {w l : α}
     ∑ x ∈ S, wt (A' x) (B' x) ≤ ∑ x ∈ S, wt (A x) (B x) + 2 := by
   classical
   set d : α → ℕ := fun x => wt (A' x) (B' x) - wt (A x) (B x)
-  have hpt (x : α) : wt (A' x) (B' x) ≤ wt (A x) (B x) + (if x = w then d w else 0) +
-      (if x = l then d l else 0) := by
-    by_cases h : x = w ∨ x = l
-    · rcases h with rfl | rfl <;> simp only [d, ↓reduceIte] <;> split_ifs <;> omega
-    · simp [hA, hB, not_or.mp h]
-  have hd : d w + d l ≤ 2 := by
-    simp only [d, wt, hA, hB, hwl, Ne.symm hwl, or_true, or_false, ↓reduceIte]
-    by_cases haw : A w <;> by_cases hbw : B w <;> by_cases hal : A l <;> by_cases hbl : B l <;>
-      simp only [haw, hbw, hal, hbl, ↓reduceIte] <;> first | omega | tauto
-  calc ∑ x ∈ S, wt (A' x) (B' x)
-      ≤ ∑ x ∈ S, (wt (A x) (B x) + (if x = w then d w else 0) + (if x = l then d l else 0)) :=
-        Finset.sum_le_sum fun x _ => hpt x
-    _ = ∑ x ∈ S, wt (A x) (B x) + (if w ∈ S then d w else 0) + (if l ∈ S then d l else 0) := by
-        rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_ite_eq',
-          Finset.sum_ite_eq']
-    _ ≤ ∑ x ∈ S, wt (A x) (B x) + 2 := by split_ifs <;> omega
+  have hsum := Finset.sum_le_sum (s := S) fun x _ =>
+    show wt (A' x) (B' x) ≤ wt (A x) (B x) + (if x = w then d w else 0) +
+      (if x = l then d l else 0) by grind [wt]
+  simp only [Finset.sum_add_distrib, Finset.sum_ite_eq'] at hsum
+  grind [wt]
 
 /-- **One adversary step.** Before a comparison `a ≤ b`, the adversary can move to a linear order
 that keeps the earlier answers `T` and lets the potential grow by at most `2`: it raises an
@@ -211,51 +184,34 @@ private theorem exists_step (S : Finset α) (r : α → α → Prop) [IsLinearOr
       potential S r' (T ++ [(a, b)]) ≤ potential S r T + 2 := by
   classical
   obtain rfl | hab := eq_or_ne a b
-  · refine ⟨r, inferInstance, AgreeOn.refl r T, ?_⟩
-    simp only [potential, foundAbove_append_singleton_self, foundBelow_append_singleton_self]
-    omega
-  -- The potential bound for any linear order `r'` keeping the answers `T`, under the two
-  -- conditions on the winner and the loser of `a ≤ b` against `r'`.
-  have key : ∀ r' : α → α → Prop, AgreeOn r r' T →
-      (r' a b → ((FoundBelow r T b ∧ ¬ FoundAbove r T b → FoundBelow r T a) ∧
-        (FoundAbove r T a ∧ ¬ FoundBelow r T a → FoundAbove r T b))) →
-      (¬ r' a b → ((FoundBelow r T a ∧ ¬ FoundAbove r T a → FoundBelow r T b) ∧
-        (FoundAbove r T b ∧ ¬ FoundBelow r T b → FoundAbove r T a))) →
-      potential S r' (T ++ [(a, b)]) ≤ potential S r T + 2 := by
-    intro r' hagree hyes hno
-    rw [potential_congr hagree]
-    simp only [foundAbove_congr hagree, foundBelow_congr hagree] at hyes hno
+  · exact ⟨r, inferInstance, AgreeOn.refl r T, by
+      simp only [potential, foundAbove_append_singleton_self, foundBelow_append_singleton_self]
+      omega⟩
+  let onlyA x := FoundAbove r T x ∧ ¬ FoundBelow r T x
+  let onlyB x := FoundBelow r T x ∧ ¬ FoundAbove r T x
+  have key (r' : α → α → Prop) (hr' : IsLinearOrder α r') (hagree : AgreeOn r r' T)
+      (hcond : (r' a b → (onlyB b → FoundBelow r T a) ∧ (onlyA a → FoundAbove r T b)) ∧
+        (¬ r' a b → (onlyB a → FoundBelow r T b) ∧ (onlyA b → FoundAbove r T a))) :
+      ∃ r', IsLinearOrder α r' ∧ AgreeOn r r' T ∧
+        potential S r' (T ++ [(a, b)]) ≤ potential S r T + 2 := by
+    refine ⟨r', hr', hagree, ?_⟩
+    rw [show potential S r T = potential S r' T from Finset.sum_congr rfl fun x _ => by
+      rw [propext (foundAbove_congr hagree x), propext (foundBelow_congr hagree x)]]
+    simp only [onlyA, onlyB, foundAbove_congr hagree, foundBelow_congr hagree] at hcond
     by_cases h : r' a b
-    · exact sum_wt_le S _ _ _ _ (Ne.symm hab) (foundAbove_append_singleton_of_rel hab h)
-        (foundBelow_append_singleton_of_rel hab h) (hyes h).1 (hyes h).2
+    · exact sum_wt_le S _ _ _ _ hab.symm (foundAbove_append_singleton_of_rel hab h)
+        (foundBelow_append_singleton_of_rel hab h) (hcond.1 h).1 (hcond.1 h).2
     · exact sum_wt_le S _ _ _ _ hab (foundAbove_append_singleton_of_not_rel hab h)
-        (foundBelow_append_singleton_of_not_rel hab h) (hno h).1 (hno h).2
-  by_cases hUa : FoundAbove r T a ∧ ¬ FoundBelow r T a
-  · -- `a` has only been found above: raise it, so that `a ≤ b` is false.
-    refine ⟨moveToTop r a, isLinearOrder_moveToTop r a, agreeOn_moveToTop hUa.2,
-      key _ (agreeOn_moveToTop hUa.2) (fun h => ?_)
-        fun _ => ⟨fun h => absurd h.1 hUa.2, fun _ => hUa.1⟩⟩
-    exact False.elim ((moveToTop_iff.mp h).elim (fun h => hab h.symm) fun h => h.1 rfl)
-  by_cases hUb : FoundAbove r T b ∧ ¬ FoundBelow r T b
-  · -- `b` has only been found above: raise it, so that `a ≤ b` is true.
-    exact ⟨moveToTop r b, isLinearOrder_moveToTop r b, agreeOn_moveToTop hUb.2,
-      key _ (agreeOn_moveToTop hUb.2) (fun _ => ⟨fun h => absurd h.1 hUb.2, fun _ => hUb.1⟩)
-        fun h => absurd (moveToTop_top r b a) h⟩
-  by_cases hDa : FoundBelow r T a ∧ ¬ FoundAbove r T a
-  · -- `a` has only been found below: lower it, so that `a ≤ b` is true.
-    exact ⟨moveToBot r a, isLinearOrder_moveToBot r a, agreeOn_moveToBot hDa.2,
-      key _ (agreeOn_moveToBot hDa.2) (fun _ => ⟨fun _ => hDa.1, fun h => absurd h.1 hDa.2⟩)
-        fun h => absurd (moveToBot_bot r a b) h⟩
-  by_cases hDb : FoundBelow r T b ∧ ¬ FoundAbove r T b
-  · -- `b` has only been found below: lower it, so that `a ≤ b` is false.
-    refine ⟨moveToBot r b, isLinearOrder_moveToBot r b, agreeOn_moveToBot hDb.2,
-      key _ (agreeOn_moveToBot hDb.2) (fun h => ?_)
-        fun _ => ⟨fun _ => hDb.1, fun h => absurd h.1 hDb.2⟩⟩
-    exact False.elim ((moveToBot_iff.mp h).elim (fun h => hab h) fun h => h.1 rfl)
-  -- Otherwise keep `r`.
-  exact ⟨r, inferInstance, AgreeOn.refl r T, key r (AgreeOn.refl r T)
-    (fun _ => ⟨fun h => absurd ⟨h.1, h.2⟩ hDb, fun h => absurd ⟨h.1, h.2⟩ hUa⟩)
-    fun _ => ⟨fun h => absurd ⟨h.1, h.2⟩ hDa, fun h => absurd ⟨h.1, h.2⟩ hUb⟩⟩
+        (foundBelow_append_singleton_of_not_rel hab h) (hcond.2 h).1 (hcond.2 h).2
+  by_cases hUa : onlyA a
+  · exact key _ (isLinearOrder_moveToTop r a) (agreeOn_moveToTop hUa.2) (by grind [moveToTop_iff])
+  by_cases hUb : onlyA b
+  · exact key _ (isLinearOrder_moveToTop r b) (agreeOn_moveToTop hUb.2) (by grind [moveToTop_top])
+  by_cases hDa : onlyB a
+  · exact key _ (isLinearOrder_moveToBot r a) (agreeOn_moveToBot hDa.2) (by grind [moveToBot_bot])
+  by_cases hDb : onlyB b
+  · exact key _ (isLinearOrder_moveToBot r b) (agreeOn_moveToBot hDb.2) (by grind [moveToBot_iff])
+  exact key r inferInstance (AgreeOn.refl r T) (by grind)
 
 /-- If every element of `S` except `m` is found above and every element except `M` is found
 below, then the potential is at least `4 |S| - 4`. -/
@@ -263,19 +219,11 @@ private theorem potential_ge (S : Finset α) (r : α → α → Prop)
     (T : List (α × α)) (m M : α) (habove : ∀ x ∈ S, x ≠ m → FoundAbove r T x)
     (hbelow : ∀ x ∈ S, x ≠ M → FoundBelow r T x) : 4 * S.card ≤ potential S r T + 4 := by
   classical
-  have hpt : ∀ x ∈ S, 4 ≤ wt (FoundAbove r T x) (FoundBelow r T x) + (if x = m then 2 else 0) +
-      (if x = M then 2 else 0) := by
-    intro x hx
-    unfold wt
-    split_ifs <;> first
-      | omega
-      | exact absurd (habove x hx ‹_›) ‹_›
-      | exact absurd (hbelow x hx ‹_›) ‹_›
-  have hsum := Finset.sum_le_sum hpt
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.sum_ite_eq',
-    Finset.sum_const, smul_eq_mul] at hsum
-  unfold potential
-  split_ifs at hsum <;> omega
+  have hsum := Finset.sum_le_sum (s := S) fun x hx =>
+    show 4 ≤ wt (FoundAbove r T x) (FoundBelow r T x) + (if x = m then 2 else 0) +
+      (if x = M then 2 else 0) by grind [wt]
+  simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.sum_const, Nat.nsmul_eq_mul] at hsum
+  grind [potential]
 
 /-! ## The minimum and maximum -/
 
@@ -291,12 +239,9 @@ theorem IsMinMaxAlg.exists_card_toFinset_le_countQueries [DecidableEq α]
   set S := xs.toFinset
   obtain ⟨f, hr, hpot⟩ := LEQuery.exists_adversary_run (alg xs)
     (fun r T => potential S r T ≤ S.card + 2 * T.length)
-    (fun r _ => by simp [potential_nil]) (by
-      intro r hr T hT a b
+    (fun _ _ => by simp [potential, wt]) fun r _ T hT a b => by
       obtain ⟨s, hs, hkeep, hstep⟩ := exists_step S r T a b
-      refine ⟨s, hs, hkeep, ?_⟩
-      simp only [List.length_append, List.length_singleton]
-      omega)
+      exact ⟨s, hs, hkeep, by simp only [List.length_append, List.length_singleton]; omega⟩
   refine ⟨f, hr, ?_⟩
   set r := fun a b => f a b = true
   set oracle : {ι : Type} → LEQuery α ι → ι := LEQuery.oracleOf f
@@ -311,19 +256,17 @@ theorem IsMinMaxAlg.exists_card_toFinset_le_countQueries [DecidableEq α]
     have := isLinearOrder_moveToBot r x
     obtain ⟨m', M', hmM', -, -, hbound'⟩ := halg.correct (moveToBot r x)
       (LEQuery.oracleOf fun a b => decide (moveToBot r x a b)) (fun _ _ => rfl) xs hxs
-    rw [eval_moveToBot_eq oracle horacle (alg xs) hnot, hmM, Option.some.injEq,
-      Prod.mk.injEq] at hmM'
-    exact (moveToBot_iff.mp (hbound' x (List.mem_toFinset.mp hx)).1).elim
-      (fun h => hxm (hmM'.1 ▸ h.symm)) fun h => h.1 rfl
+    rw [eval_moveToBot_eq oracle horacle (alg xs) hnot, hmM] at hmM'
+    have := (hbound' x (List.mem_toFinset.mp hx)).1
+    grind [moveToBot_iff]
   have hbelow (x : α) (hx : x ∈ S) (hxM : x ≠ M) : FoundBelow r Q x := by
     by_contra hnot
     have := isLinearOrder_moveToTop r x
     obtain ⟨m', M', hmM', -, -, hbound'⟩ := halg.correct (moveToTop r x)
       (LEQuery.oracleOf fun a b => decide (moveToTop r x a b)) (fun _ _ => rfl) xs hxs
-    rw [eval_moveToTop_eq oracle horacle (alg xs) hnot, hmM, Option.some.injEq,
-      Prod.mk.injEq] at hmM'
-    exact (moveToTop_iff.mp (hbound' x (List.mem_toFinset.mp hx)).2).elim
-      (fun h => hxM (hmM'.2 ▸ h.symm)) fun h => h.1 rfl
+    rw [eval_moveToTop_eq oracle horacle (alg xs) hnot, hmM] at hmM'
+    have := (hbound' x (List.mem_toFinset.mp hx)).2
+    grind [moveToTop_iff]
   have hge := potential_ge S r Q m M habove hbelow
   omega
 
@@ -343,11 +286,10 @@ every correct algorithm for the minimum and maximum makes at least `⌈3n/2⌉ -
 some list of length `n`. -/
 theorem IsMinMaxAlg.lowerBound_infinite [Infinite α]
     {alg : List α → FreeM (LEQuery α) (Option (α × α))} (halg : IsMinMaxAlg alg) :
-    LowerBound alg List.length (fun n => (3 * n + 1) / 2 - 2) := by
-  apply LowerBound.of_nodup
-  intro xs hnodup
-  obtain ⟨f, -, h⟩ := halg.exists_le_countQueries hnodup
-  exact ⟨LEQuery.oracleOf f, h⟩
+    LowerBound alg List.length (fun n => (3 * n + 1) / 2 - 2) :=
+  LowerBound.of_nodup fun _ hnodup =>
+    let ⟨f, _, h⟩ := halg.exists_le_countQueries hnodup
+    ⟨LEQuery.oracleOf f, h⟩
 
 /-- Pairwise comparison is optimal on every input: on a list of distinct elements, a correct
 algorithm for the minimum and maximum makes, against some oracle implementing a linear order, at

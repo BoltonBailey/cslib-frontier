@@ -139,9 +139,8 @@ private theorem countQueries_foldlM_greedyStepM [DecidableEq α]
 
 theorem countQueries_matroidGreedyMaxIndep_le [DecidableEq α] [Zero β] [LinearOrder β]
     (oracle : {ι : Type} → IndepQuery α ι → ι) (w : α → β) (xs : List α) :
-    (matroidGreedyMaxIndep w xs).countQueries oracle ≤ xs.length := by
-  rw [countQueries_matroidGreedyMaxIndep]
-  exact List.length_filter_le _ xs
+    (matroidGreedyMaxIndep w xs).countQueries oracle ≤ xs.length :=
+  (countQueries_matroidGreedyMaxIndep oracle w xs).trans_le (List.length_filter_le _ xs)
 
 /-- `matroidGreedySelect` makes at most `n` independence queries on inputs of length at most `n`. -/
 theorem matroidGreedySelect_upperBound [DecidableEq α] :
@@ -175,41 +174,36 @@ theorem matroidGreedyMaxIndep_upperBound [DecidableEq α] [Zero β] [LinearOrder
 theorem eval_matroidGreedySelect_isBasis' [DecidableEq α]
     {M : Matroid α} {oracle : {ι : Type} → IndepQuery α ι → ι}
     (horacle : IndepQuery.ImplementsMatroid oracle M) (xs : List α) :
-    M.IsBasis' (((matroidGreedySelect xs).eval oracle : Finset α) : Set α) {x | x ∈ xs} := by
-  rw [eval_matroidGreedySelect]
-  exact greedySelect_isBasis' horacle xs
+    M.IsBasis' (((matroidGreedySelect xs).eval oracle : Finset α) : Set α) {x | x ∈ xs} :=
+  eval_matroidGreedySelect oracle xs ▸ greedySelect_isBasis' horacle xs
 
 theorem eval_matroidGreedyMaxBasis_isBasis' [DecidableEq α] [LinearOrder β]
     {M : Matroid α} {oracle : {ι : Type} → IndepQuery α ι → ι}
     (horacle : IndepQuery.ImplementsMatroid oracle M) (w : α → β) (xs : List α) :
-    M.IsBasis' (((matroidGreedyMaxBasis w xs).eval oracle : Finset α) : Set α) {x | x ∈ xs} := by
-  rw [eval_matroidGreedyMaxBasis]
-  exact greedyMaxBasis_isBasis' horacle w xs
+    M.IsBasis' (((matroidGreedyMaxBasis w xs).eval oracle : Finset α) : Set α) {x | x ∈ xs} :=
+  eval_matroidGreedyMaxBasis oracle w xs ▸ greedyMaxBasis_isBasis' horacle w xs
 
 theorem eval_matroidGreedyMinBasis_isBasis' [DecidableEq α] [LinearOrder β]
     {M : Matroid α} {oracle : {ι : Type} → IndepQuery α ι → ι}
     (horacle : IndepQuery.ImplementsMatroid oracle M) (w : α → β) (xs : List α) :
-    M.IsBasis' (((matroidGreedyMinBasis w xs).eval oracle : Finset α) : Set α) {x | x ∈ xs} := by
-  rw [eval_matroidGreedyMinBasis]
-  exact greedyMinBasis_isBasis' horacle w xs
+    M.IsBasis' (((matroidGreedyMinBasis w xs).eval oracle : Finset α) : Set α) {x | x ∈ xs} :=
+  eval_matroidGreedyMinBasis oracle w xs ▸ greedyMinBasis_isBasis' horacle w xs
 
 theorem sum_le_eval_matroidGreedyMaxBasis [DecidableEq α]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedAddMonoid β]
     {M : Matroid α} {oracle : {ι : Type} → IndepQuery α ι → ι}
     (horacle : IndepQuery.ImplementsMatroid oracle M) (w : α → β) (xs : List α)
     {I : Finset α} (hI : M.IsBasis' (I : Set α) {x | x ∈ xs}) :
-    ∑ x ∈ I, w x ≤ ∑ x ∈ (matroidGreedyMaxBasis w xs).eval oracle, w x := by
-  rw [eval_matroidGreedyMaxBasis]
-  exact sum_le_greedyMaxBasis horacle w xs hI
+    ∑ x ∈ I, w x ≤ ∑ x ∈ (matroidGreedyMaxBasis w xs).eval oracle, w x :=
+  eval_matroidGreedyMaxBasis oracle w xs ▸ sum_le_greedyMaxBasis horacle w xs hI
 
 theorem eval_matroidGreedyMinBasis_le_sum [DecidableEq α]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedAddMonoid β]
     {M : Matroid α} {oracle : {ι : Type} → IndepQuery α ι → ι}
     (horacle : IndepQuery.ImplementsMatroid oracle M) (w : α → β) (xs : List α)
     {I : Finset α} (hI : M.IsBasis' (I : Set α) {x | x ∈ xs}) :
-    ∑ x ∈ (matroidGreedyMinBasis w xs).eval oracle, w x ≤ ∑ x ∈ I, w x := by
-  rw [eval_matroidGreedyMinBasis]
-  exact greedyMinBasis_le_sum horacle w xs hI
+    ∑ x ∈ (matroidGreedyMinBasis w xs).eval oracle, w x ≤ ∑ x ∈ I, w x :=
+  eval_matroidGreedyMinBasis oracle w xs ▸ greedyMinBasis_le_sum horacle w xs hI
 
 theorem sum_le_eval_matroidGreedyMaxBasis_of_indep [DecidableEq α]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedAddMonoid β]
@@ -217,24 +211,22 @@ theorem sum_le_eval_matroidGreedyMaxBasis_of_indep [DecidableEq α]
     (horacle : IndepQuery.ImplementsMatroid oracle M) (w : α → β) (xs : List α)
     (hnonneg : ∀ x ∈ xs, 0 ≤ w x)
     {I : Finset α} (hI : M.Indep (I : Set α)) (hIsub : (I : Set α) ⊆ {x | x ∈ xs}) :
-    ∑ x ∈ I, w x ≤ ∑ x ∈ (matroidGreedyMaxBasis w xs).eval oracle, w x := by
-  rw [eval_matroidGreedyMaxBasis]
-  exact sum_le_greedyMaxBasis_of_indep horacle w xs hnonneg hI hIsub
+    ∑ x ∈ I, w x ≤ ∑ x ∈ (matroidGreedyMaxBasis w xs).eval oracle, w x :=
+  eval_matroidGreedyMaxBasis oracle w xs ▸
+    sum_le_greedyMaxBasis_of_indep horacle w xs hnonneg hI hIsub
 
 theorem eval_matroidGreedyMaxIndep_indep [DecidableEq α] [Zero β] [LinearOrder β]
     {M : Matroid α} {oracle : {ι : Type} → IndepQuery α ι → ι}
     (horacle : IndepQuery.ImplementsMatroid oracle M) (w : α → β) (xs : List α) :
-    M.Indep (((matroidGreedyMaxIndep w xs).eval oracle : Finset α) : Set α) := by
-  rw [eval_matroidGreedyMaxIndep]
-  exact greedyMaxIndep_indep horacle w xs
+    M.Indep (((matroidGreedyMaxIndep w xs).eval oracle : Finset α) : Set α) :=
+  eval_matroidGreedyMaxIndep oracle w xs ▸ greedyMaxIndep_indep horacle w xs
 
 theorem sum_le_eval_matroidGreedyMaxIndep [DecidableEq α]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedAddMonoid β]
     {M : Matroid α} {oracle : {ι : Type} → IndepQuery α ι → ι}
     (horacle : IndepQuery.ImplementsMatroid oracle M) (w : α → β) (xs : List α)
     {I : Finset α} (hI : M.Indep (I : Set α)) (hIsub : (I : Set α) ⊆ {x | x ∈ xs}) :
-    ∑ x ∈ I, w x ≤ ∑ x ∈ (matroidGreedyMaxIndep w xs).eval oracle, w x := by
-  rw [eval_matroidGreedyMaxIndep]
-  exact sum_le_greedyMaxIndep horacle w xs hI hIsub
+    ∑ x ∈ I, w x ≤ ∑ x ∈ (matroidGreedyMaxIndep w xs).eval oracle, w x :=
+  eval_matroidGreedyMaxIndep oracle w xs ▸ sum_le_greedyMaxIndep horacle w xs hI hIsub
 
 end Cslib.Query

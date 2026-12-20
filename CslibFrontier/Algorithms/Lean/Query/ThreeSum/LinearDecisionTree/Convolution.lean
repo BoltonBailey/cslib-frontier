@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Deterministic 4-Linear Decision Trees for Real and Integer Convolution-3SUM
@@ -50,7 +49,7 @@ ternary 4-linear queries ([GronlundPettie2018]).
 
 On any fixed anti-diagonal `i + j = k`, two pairs `(i₁, j₁)` and `(i₂, j₂)` cannot satisfy
 `i₁ ≤ i₂ ∧ j₁ ≤ j₂` unless they are equal, so `blockSumCmp` sorts every block anti-diagonal
-`antiDiagPairs n s p q k` without sorting `U` or `V` first (`blockSumCmp_respects_antiDiag`).
+`antiDiagPairs n s p q k` without sorting `U` or `V` first.
 Each target `k` intersects at most `2 * g - 1` block pairs `(p, t - p)` and `(p, t - 1 - p)`
 with `t = k / s`, each searched in at most `⌊log₂ s⌋ + 1` queries.
 
@@ -84,13 +83,10 @@ theorem convolution_iff_hasRealConvolution (n : ℕ) (x : ℕ → ℤ) :
   unfold Cslib.Algorithms.ThreeSum.Convolution HasRealConvolution HasThreeArrayConvolution
   constructor
   · rintro ⟨i, j, hij, hsum⟩
-    refine ⟨⟨i, by omega⟩, ⟨j, by omega⟩, hij, ?_⟩
-    have h := congrArg (Int.cast (R := ℝ)) hsum
-    simpa only [Int.cast_add] using h
+    exact ⟨⟨i, by omega⟩, ⟨j, by omega⟩, hij, by
+      simpa only [Int.cast_add] using congrArg (Int.cast (R := ℝ)) hsum⟩
   · rintro ⟨i, j, hij, hsum⟩
-    refine ⟨i.val, j.val, hij, ?_⟩
-    refine Int.cast_injective (α := ℝ) ?_
-    simpa only [Int.cast_add] using hsum
+    exact ⟨i.val, j.val, hij, Int.cast_injective (α := ℝ) (by simpa only [Int.cast_add] using hsum)⟩
 
 end Predicates
 
@@ -107,54 +103,19 @@ private lemma mem_antiDiagPairs {n g s : ℕ} {p q : Fin g} {k : ℕ} {pr : Bloc
 
 private lemma length_antiDiagPairs_le {n g s : ℕ} (p q : Fin g) (k : ℕ) :
     (antiDiagPairs n s p q k).length ≤ s := by
-  have hnd : (antiDiagPairs n s p q k).Nodup := List.Nodup.filter _ (nodup_blockPairList p q)
+  have hnd : (antiDiagPairs n s p q k).Nodup := (nodup_blockPairList p q).filter _
   rw [← List.toFinset_card_of_nodup hnd]
   have hinj : Set.InjOn (fun pr : BlockPair n => pr.leftIdx.val)
-      (antiDiagPairs n s p q k).toFinset := by
-    intro a ha b hb heq
-    have ha' := mem_antiDiagPairs.mp (List.mem_toFinset.mp (Finset.mem_coe.mp ha))
-    have hb' := mem_antiDiagPairs.mp (List.mem_toFinset.mp (Finset.mem_coe.mp hb))
-    cases a with
-    | mk aL aR =>
-      cases b with
-      | mk bL bR =>
-        dsimp only at heq ha' hb'
-        rw [Fin.ext heq, Fin.ext (by omega : aR.val = bR.val)]
-  have hsub : ((antiDiagPairs n s p q k).toFinset.image fun pr => pr.leftIdx.val) ⊆
-      Finset.Ico (p.val * s) ((p.val + 1) * s) := by
-    intro m hm
-    obtain ⟨pr, hpr, rfl⟩ := Finset.mem_image.mp hm
-    have h1 := mem_blockPairList.mp (mem_antiDiagPairs.mp (List.mem_toFinset.mp hpr)).1
-    exact Finset.mem_Ico.mpr h1.1
-  have hico : (Finset.Ico (p.val * s) ((p.val + 1) * s)).card ≤ s := by
-    rw [Nat.card_Ico, Nat.add_mul, one_mul]
+      (antiDiagPairs n s p q k).toFinset := fun ⟨_, _⟩ ha ⟨_, _⟩ hb heq => by
+    simp only [Finset.mem_coe, List.mem_toFinset, mem_antiDiagPairs] at ha hb
+    simp only [BlockPair.mk.injEq, Fin.ext_iff] at heq ⊢
     omega
   rw [← Finset.card_image_of_injOn hinj]
-  exact (Finset.card_le_card hsub).trans hico
-
-/-- On an anti-diagonal `i + j = k`, `blockSumCmp` respects true sums `U i + V j` WITHOUT
-requiring `U` or `V` to be sorted. -/
-private lemma blockSumCmp_respects_antiDiag {n_vars n g s : ℕ} {G : Type*} [AddCommGroup G]
-    [LinearOrder G] [IsOrderedAddMonoid G] (hn : 0 < n)
-    (U V : Fin n → LinearQuery n_vars 1) (x : Fin n_vars → G)
-    (sortedD : List (Fin (diffEntries g s).length))
-    (hpw : sortedD.Pairwise (lexLt (diffForms g s hn U V) x))
-    (hperm : sortedD.Perm (List.finRange (diffEntries g s).length))
-    (p q : Fin g) (k : ℕ) {a b : BlockPair n}
-    (ha : a ∈ antiDiagPairs n s p q k) (hb : b ∈ antiDiagPairs n s p q k) :
-    (blockSumCmp (decodeDiffEntries g s sortedD) p q a b = true →
-      (U a.leftIdx).eval x + (V a.rightIdx).eval x ≤
-        (U b.leftIdx).eval x + (V b.rightIdx).eval x) ∧
-    (blockSumCmp (decodeDiffEntries g s sortedD) p q a b = false →
-      (U b.leftIdx).eval x + (V b.rightIdx).eval x ≤
-        (U a.leftIdx).eval x + (V a.rightIdx).eval x) := by
-  obtain ⟨ha_blk, ha_sum⟩ := mem_antiDiagPairs.mp ha
-  obtain ⟨hb_blk, hb_sum⟩ := mem_antiDiagPairs.mp hb
-  exact blockSumCmp_respects_of_dom hn U V x sortedD hpw hperm p q ha_blk hb_blk
-    (fun hL hR => by rw [Fin.ext (by omega : a.leftIdx.val = b.leftIdx.val),
-      Fin.ext (by omega : a.rightIdx.val = b.rightIdx.val)])
-    (fun hL hR => by rw [Fin.ext (by omega : b.leftIdx.val = a.leftIdx.val),
-      Fin.ext (by omega : b.rightIdx.val = a.rightIdx.val)])
+  refine (Finset.card_le_card (t := Finset.Ico (p.val * s) ((p.val + 1) * s)) fun m hm => ?_).trans
+    (by simp [Nat.add_mul])
+  simp only [Finset.mem_image, List.mem_toFinset, mem_antiDiagPairs, mem_blockPairList,
+    Finset.mem_Ico] at hm ⊢
+  grind
 
 /-- 2-linear pair-sum key for Convolution-3SUM anti-diagonal searches. -/
 private def convPairKey {n_vars n : ℕ} (U V : Fin n → LinearQuery n_vars 1) (pr : BlockPair n) :
@@ -222,27 +183,6 @@ private noncomputable def convSearchCore {n_vars n : ℕ} (hn : 0 < n)
   let sortedD ← fredmanSort fD (realizableLexPerms ℝ fD)
   convOuterLoop s hg U V W (decodeDiffEntries g s sortedD) 0
 
-private lemma div_add_div_eq_or_pred {a b s : ℕ} (hs : 0 < s) :
-    a / s + b / s = (a + b) / s ∨ a / s + b / s + 1 = (a + b) / s := by
-  have h1 : s * (a / s) + a % s = a := Nat.div_add_mod a s
-  have h2 : s * (b / s) + b % s = b := Nat.div_add_mod b s
-  have h3 : s * ((a + b) / s) + (a + b) % s = a + b := Nat.div_add_mod (a + b) s
-  have hm1 : a % s < s := Nat.mod_lt a hs
-  have hm2 : b % s < s := Nat.mod_lt b hs
-  have hm3 : (a + b) % s < s := Nat.mod_lt (a + b) hs
-  have hpq : s * (a / s + b / s) + (a % s + b % s) = s * ((a + b) / s) + (a + b) % s := by
-    rw [mul_add]
-    omega
-  by_contra hneither
-  push Not at hneither
-  rcases lt_or_gt_of_ne hneither.1 with hlt1 | hgt1
-  · have hmul := Nat.mul_le_mul_left s (by omega : a / s + b / s + 2 ≤ (a + b) / s)
-    rw [mul_add, mul_add] at hmul
-    omega
-  · have hmul := Nat.mul_le_mul_left s (by omega : (a + b) / s + 1 ≤ a / s + b / s)
-    rw [mul_add, mul_one] at hmul
-    omega
-
 private lemma convDiagSearch_spec {n_vars n g s : ℕ} (hn : 0 < n)
     (U V : Fin n → LinearQuery n_vars 1) (x : Fin n_vars → ℝ)
     (sortedD : List (Fin (diffEntries g s).length))
@@ -258,44 +198,40 @@ private lemma convDiagSearch_spec {n_vars n g s : ℕ} (hn : 0 < n)
         (sortedAntiDiag (decodeDiffEntries g s sortedD) pF qF k)).countQueries
         (honestLinearOracle x) ≤ Nat.log 2 s + 1 := by
   set diag := sortedAntiDiag (decodeDiffEntries g s sortedD) pF qF k
+  have hcmp {a b : BlockPair n} (ha : a ∈ antiDiagPairs n s pF qF k)
+      (hb : b ∈ antiDiagPairs n s pF qF k) := by
+    obtain ⟨ha_blk, ha_sum⟩ := mem_antiDiagPairs.mp ha
+    obtain ⟨hb_blk, hb_sum⟩ := mem_antiDiagPairs.mp hb
+    exact blockSumCmp_respects_of_dom hn U V x sortedD hD_pw hD_perm pF qF ha_blk hb_blk
+      (fun hL hR => by rw [Fin.ext (by omega : a.leftIdx.val = b.leftIdx.val),
+        Fin.ext (by omega : a.rightIdx.val = b.rightIdx.val)])
+      (fun hL hR => by rw [Fin.ext (by omega : b.leftIdx.val = a.leftIdx.val),
+        Fin.ext (by omega : b.rightIdx.val = a.rightIdx.val)])
   have hsort :
-      diag.Pairwise fun a b => (convPairKey U V a).eval x ≤ (convPairKey U V b).eval x := by
-    have h1 := pairwise_pureMergeSort_of_strict (fun pr => pr ∈ antiDiagPairs n s pF qF k)
-      (fun pr => (U pr.leftIdx).eval x + (V pr.rightIdx).eval x)
-      (blockSumCmp (decodeDiffEntries g s sortedD) pF qF)
-      (fun a b ha hb ht => (blockSumCmp_respects_antiDiag hn U V x sortedD hD_pw hD_perm
-        pF qF k ha hb).1 ht)
-      (fun a b ha hb hf => (blockSumCmp_respects_antiDiag hn U V x sortedD hD_pw hD_perm
-        pF qF k ha hb).2 hf)
-      (antiDiagPairs n s pF qF k) (fun _ ha => ha)
-    exact h1.imp fun h => by simpa only [convPairKey, LinearQuery.eval_add] using h
+      diag.Pairwise fun a b => (convPairKey U V a).eval x ≤ (convPairKey U V b).eval x :=
+    (pairwise_pureMergeSort_of_strict (· ∈ antiDiagPairs n s pF qF k)
+      (fun pr => (U pr.leftIdx).eval x + (V pr.rightIdx).eval x) _
+      (fun _ _ ha hb => (hcmp ha hb).1) (fun _ _ ha hb => (hcmp ha hb).2) _ fun _ ha => ha).imp
+        fun h => by simpa only [convPairKey, LinearQuery.eval_add] using h
   have hperm_d : diag.Perm (antiDiagPairs n s pF qF k) := pureMergeSort_perm _ _
-  have hlen_d : diag.length ≤ s := by
-    rw [hperm_d.length_eq]
-    exact length_antiDiagPairs_le pF qF k
-  refine ⟨?_, ?_⟩
-  · rw [eval_ternarySearchSorted (by decide : 2 + 1 ≤ 4) (convPairKey U V) w.neg diag x hsort]
-    constructor
-    · rintro ⟨pr, hpr, hsum⟩
-      simp only [convPairKey, LinearQuery.eval_add, LinearQuery.eval_neg] at hsum
-      exact ⟨pr, hperm_d.subset hpr, by linarith⟩
-    · rintro ⟨pr, hpr, hsum⟩
-      refine ⟨pr, hperm_d.symm.subset hpr, ?_⟩
-      simp only [convPairKey, LinearQuery.eval_add, LinearQuery.eval_neg]
-      linarith
-  · have hq := countQueries_ternarySearchSorted_le (by decide : 2 + 1 ≤ 4)
-      (convPairKey U V) w.neg diag x
-    have hlog := Nat.log_mono_right (b := 2) hlen_d
-    split_ifs at hq <;> omega
+  have hq := countQueries_ternarySearchSorted_le (by decide : 2 + 1 ≤ 4)
+    (convPairKey U V) w.neg diag x
+  have hlog : Nat.log 2 diag.length ≤ Nat.log 2 s :=
+    Nat.log_mono_right (hperm_d.length_eq ▸ length_antiDiagPairs_le pF qF k)
+  refine ⟨?_, by split_ifs at hq <;> omega⟩
+  rw [eval_ternarySearchSorted (by decide : 2 + 1 ≤ 4) (convPairKey U V) w.neg diag x hsort]
+  simp only [convPairKey, LinearQuery.eval_add, LinearQuery.eval_neg, add_neg_eq_zero]
+  exact ⟨fun ⟨pr, hpr, h⟩ => ⟨pr, hperm_d.subset hpr, h⟩,
+    fun ⟨pr, hpr, h⟩ => ⟨pr, hperm_d.symm.subset hpr, h⟩⟩
 
 private lemma mem_antiDiagPairs_of_div {n g s k : ℕ} (hs : 1 ≤ s) (pF qF : Fin g)
     {i j : Fin n} (hadd : i.val + j.val = k) (hi : i.val / s = pF.val) (hj : j.val / s = qF.val) :
     BlockPair.mk i j ∈ antiDiagPairs n s pF qF k :=
   mem_antiDiagPairs.mpr ⟨mem_blockPairList.mpr
     ⟨⟨hi ▸ Nat.div_mul_le_self i.val s,
-      hi ▸ by rw [Nat.add_one_mul]; exact Nat.lt_div_mul_add hs⟩,
+      hi ▸ (Nat.add_one_mul _ _).symm ▸ Nat.lt_div_mul_add hs⟩,
      ⟨hj ▸ Nat.div_mul_le_self j.val s,
-      hj ▸ by rw [Nat.add_one_mul]; exact Nat.lt_div_mul_add hs⟩⟩, hadd⟩
+      hj ▸ (Nat.add_one_mul _ _).symm ▸ Nat.lt_div_mul_add hs⟩⟩, hadd⟩
 
 private lemma convBlockLoop_spec {n_vars n g s : ℕ} (hs : 1 ≤ s)
     (U V : Fin n → LinearQuery n_vars 1) (w : LinearQuery n_vars 1) (x : Fin n_vars → ℝ)
@@ -318,98 +254,66 @@ private lemma convBlockLoop_spec {n_vars n g s : ℕ} (hs : 1 ≤ s)
   intro p hp_le
   induction hrem : t + 1 - p generalizing p hp_le with
   | zero =>
-    have hgt : ¬ (p ≤ t) := by omega
     unfold convBlockLoop
-    simp only [hgt, ↓reduceDIte, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure, zero_mul]
-    refine ⟨?_, Nat.zero_le _⟩
-    simp only [Bool.false_eq_true, false_iff, not_exists]
-    rintro i j ⟨hsum, hdiv, _⟩
-    have hle_t : i.val / s ≤ t := ht_def ▸ Nat.div_le_div_right (by omega : i.val ≤ k)
+    simp only [show ¬ (p ≤ t) by omega, ↓reduceDIte, ↓reduceIte, FreeM.eval_pure,
+      FreeM.countQueries_pure, zero_mul, Bool.false_eq_true, false_iff, not_exists]
+    refine ⟨fun i _ ⟨hsum, hdiv, _⟩ => ?_, Nat.zero_le _⟩
+    have := ht_def ▸ Nat.div_le_div_right (c := s) (by omega : i.val ≤ k)
     omega
   | succ rem ih =>
     have hp : p ≤ t := by omega
     unfold convBlockLoop
     simp only [hp, ↓reduceDIte, ↓reduceIte, FreeM.eval_bind, FreeM.countQueries_bind]
     set pF : Fin g := ⟨p, by omega⟩
-    have hhit : ∀ (qF : Fin g),
-        (∃ pr ∈ antiDiagPairs n s pF qF k,
-          (U pr.leftIdx).eval x + (V pr.rightIdx).eval x = w.eval x) →
+    have hhit (qF : Fin g) : (∃ pr ∈ antiDiagPairs n s pF qF k,
+        (U pr.leftIdx).eval x + (V pr.rightIdx).eval x = w.eval x) →
         ∃ i j : Fin n, i.val + j.val = k ∧ p ≤ i.val / s ∧
           (U i).eval x + (V j).eval x = w.eval x := by
-      rintro qF ⟨pr, hpr, hsum⟩
-      obtain ⟨hblk, hadd⟩ := mem_antiDiagPairs.mp hpr
-      obtain ⟨⟨hp1, _⟩, _⟩ := mem_blockPairList.mp hblk
-      exact ⟨pr.leftIdx, pr.rightIdx, hadd, (Nat.le_div_iff_mul_le hs).mpr hp1, hsum⟩
-    -- First check block pair `(p, t - p)`.
+      rintro ⟨pr, hpr, hsum⟩
+      simp only [mem_antiDiagPairs, mem_blockPairList] at hpr
+      exact ⟨pr.leftIdx, pr.rightIdx, hpr.2, (Nat.le_div_iff_mul_le hs).mpr hpr.1.1.1, hsum⟩
     set q1 : Fin g := ⟨t - p, by omega⟩
     obtain ⟨hd1_ev, hd1_q⟩ := hdiag_spec pF q1 k
     by_cases hf1 : (ternarySearchSorted (by decide : 2 + 1 ≤ 4) (convPairKey U V) w.neg
         (sortedAntiDiag sortedEntries pF q1 k)).eval (honestLinearOracle x) = true
-    · rw [ite_eq_left hf1]
-      simp only [FreeM.eval_pure, FreeM.countQueries_pure, add_zero, true_iff]
-      refine ⟨hhit q1 (hd1_ev.mp hf1), hd1_q.trans ?_⟩
-      simpa only [one_mul] using
-        Nat.mul_le_mul_right (Nat.log 2 s + 1) (by omega : 1 ≤ 2 * (t - p) + 1)
+    · simp only [hf1, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero, true_iff]
+      exact ⟨hhit q1 (hd1_ev.mp hf1), by nlinarith⟩
     · rw [ite_eq_right hf1]
+      obtain ⟨ih_ev, ih_q⟩ := ih (p + 1) (by omega) (by omega)
+      have hno_div {i j : Fin n} (hadd : i.val + j.val = k) (hidiv : i.val / s = p)
+          (hsum : (U i).eval x + (V j).eval x = w.eval x) : p < t ∧ j.val / s = t - 1 - p := by
+        have hdiv_add :
+            t = i.val / s + j.val / s + if s ≤ i.val % s + j.val % s then 1 else 0 := by
+          rw [ht_def, ← hadd, Nat.add_div hs]
+        split_ifs at hdiv_add
+        · lia
+        · exact absurd (hd1_ev.mpr ⟨⟨i, j⟩,
+            mem_antiDiagPairs_of_div hs pF q1 hadd hidiv (show j.val / s = t - p by omega),
+            hsum⟩) hf1
       by_cases hpt : p < t
-      · -- When `p < t`, also check carry block pair `(p, t - 1 - p)` before recursing to `p + 1`.
-        simp only [hpt, ↓reduceDIte, FreeM.eval_bind, FreeM.countQueries_bind]
+      · simp only [hpt, ↓reduceDIte, FreeM.eval_bind, FreeM.countQueries_bind]
         set q2 : Fin g := ⟨t - 1 - p, by omega⟩
         obtain ⟨hd2_ev, hd2_q⟩ := hdiag_spec pF q2 k
         by_cases hf2 : (ternarySearchSorted (by decide : 2 + 1 ≤ 4) (convPairKey U V) w.neg
             (sortedAntiDiag sortedEntries pF q2 k)).eval (honestLinearOracle x) = true
-        · rw [ite_eq_left hf2]
-          simp only [FreeM.eval_pure, FreeM.countQueries_pure, add_zero, true_iff]
-          refine ⟨hhit q2 (hd2_ev.mp hf2), (Nat.add_le_add hd1_q hd2_q).trans ?_⟩
-          rw [← two_mul]
-          exact Nat.mul_le_mul_right _ (by omega)
+        · simp only [hf2, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero, true_iff]
+          have : 1 ≤ t - p := by omega
+          exact ⟨hhit q2 (hd2_ev.mp hf2), by nlinarith⟩
         · rw [ite_eq_right hf2]
-          obtain ⟨ih_ev, ih_q⟩ := ih (p + 1) (by omega) (by omega)
-          have hp1 : p + 1 ≤ t := by omega
-          simp only [hp1, ↓reduceIte] at ih_q
+          simp only [show p + 1 ≤ t by omega, ↓reduceIte] at ih_q
+          have : 2 * (t - (p + 1)) + 3 = 2 * (t - p) + 1 := by omega
           refine ⟨ih_ev.trans ⟨fun ⟨i, j, hadd, hdiv, hsum⟩ => ⟨i, j, hadd, by omega, hsum⟩,
-            fun ⟨i, j, hadd, hdiv, hsum⟩ => ?_⟩, ?_⟩
-          · by_cases hidiv : i.val / s = p
-            · rcases hadd ▸ div_add_div_eq_or_pred (a := i.val) (b := j.val) hs with hq1 | hq2
-              · exact absurd (hd1_ev.mpr ⟨BlockPair.mk i j,
-                  mem_antiDiagPairs_of_div hs pF q1 hadd hidiv
-                    (by dsimp [q1]; omega), hsum⟩) hf1
-              · exact absurd (hd2_ev.mpr ⟨BlockPair.mk i j,
-                  mem_antiDiagPairs_of_div hs pF q2 hadd hidiv
-                    (by dsimp [q2]; omega), hsum⟩) hf2
-            · exact ⟨i, j, hadd, by omega, hsum⟩
-          · have hmul : 2 * (Nat.log 2 s + 1) + (2 * (t - (p + 1)) + 1) * (Nat.log 2 s + 1) =
-                (2 * (t - p) + 1) * (Nat.log 2 s + 1) := by
-              rw [← add_mul]
-              congr 1
-              omega
-            exact (Nat.add_le_add hd1_q (Nat.add_le_add hd2_q ih_q)).trans (by omega)
-      · -- Final column `p = t`: only `(t, 0)` can contribute.
-        simp only [hpt, ↓reduceDIte]
-        obtain ⟨ih_ev, ih_q⟩ := ih (p + 1) (by omega) (by omega)
-        have hnot_p1 : ¬ (p + 1 ≤ t) := by omega
-        simp only [hnot_p1, ↓reduceIte, zero_mul] at ih_q
+            fun ⟨i, j, hadd, hdiv, hsum⟩ => ?_⟩, by nlinarith⟩
+          by_cases hidiv : i.val / s = p
+          · exact absurd (hd2_ev.mpr ⟨⟨i, j⟩, mem_antiDiagPairs_of_div hs pF q2 hadd hidiv
+              (hno_div hadd hidiv hsum).2, hsum⟩) hf2
+          · exact ⟨i, j, hadd, by omega, hsum⟩
+      · simp only [hpt, ↓reduceDIte]
+        simp only [show ¬ (p + 1 ≤ t) by omega, ↓reduceIte, zero_mul] at ih_q
         refine ⟨ih_ev.trans ⟨fun ⟨i, j, hadd, hdiv, hsum⟩ => ⟨i, j, hadd, by omega, hsum⟩,
-          fun ⟨i, j, hadd, hdiv, hsum⟩ => ?_⟩, ?_⟩
-        · have hidiv : i.val / s = p := by
-            have hle_t : i.val / s ≤ t := ht_def ▸ Nat.div_le_div_right (by omega : i.val ≤ k)
-            omega
-          have hdiv_sum : i.val / s + j.val / s = t ∨ i.val / s + j.val / s + 1 = t := by
-            simpa only [hadd, ← ht_def] using div_add_div_eq_or_pred (a := i.val) (b := j.val) hs
-          have hjdiv : j.val / s = q1.val := by
-            have hpeqt : p = t := by omega
-            change j.val / s = t - p
-            rw [hidiv, hpeqt] at hdiv_sum
-            rw [hpeqt, Nat.sub_self]
-            exact hdiv_sum.elim
-              (fun h => Nat.add_left_cancel (h.trans (Nat.add_zero t).symm))
-              (fun h => absurd h (Nat.ne_of_gt (Nat.lt_succ_of_le (Nat.le_add_right _ _))))
-          exact absurd (hd1_ev.mpr ⟨BlockPair.mk i j,
-            mem_antiDiagPairs_of_div hs pF q1 hadd hidiv hjdiv, hsum⟩) hf1
-        · have hcoef : 2 * (t - p) + 1 = 1 := by omega
-          have h1 : (2 * (t - p) + 1) * (Nat.log 2 s + 1) = Nat.log 2 s + 1 := by
-            rw [hcoef, one_mul]
-          exact (Nat.add_le_add hd1_q ih_q).trans (by omega)
+          fun ⟨i, j, hadd, hdiv, hsum⟩ => ?_⟩, by nlinarith⟩
+        have hle_t := ht_def ▸ Nat.div_le_div_right (c := s) (by omega : i.val ≤ k)
+        exact absurd (hno_div hadd (by omega) hsum).1 hpt
 
 private lemma convOuterLoop_spec {n_vars n g s : ℕ} (hs : 1 ≤ s) (hg : ∀ k < n, k / s < g)
     (U V W : Fin n → LinearQuery n_vars 1) (x : Fin n_vars → ℝ)
@@ -429,16 +333,12 @@ private lemma convOuterLoop_spec {n_vars n g s : ℕ} (hs : 1 ≤ s) (hg : ∀ k
       (convOuterLoop s hg U V W sortedEntries k).countQueries (honestLinearOracle x) ≤
         (n - k) * ((2 * g - 1) * (Nat.log 2 s + 1)) := by
   intro k hkn
-  induction hrem : n - k generalizing k hkn with
+  induction hrem : n - k generalizing k with
   | zero =>
-    have hk_eq : k = n := by omega
-    subst hk_eq
-    unfold convOuterLoop
-    simp only [lt_irrefl, ↓reduceDIte, FreeM.eval_pure, FreeM.countQueries_pure, zero_mul]
-    refine ⟨?_, Nat.zero_le _⟩
-    simp only [Bool.false_eq_true, false_iff, not_exists]
-    rintro i j h ⟨hge, _⟩
-    omega
+    obtain rfl : k = n := by omega
+    simp only [convOuterLoop, lt_irrefl, ↓reduceDIte, FreeM.eval_pure, FreeM.countQueries_pure,
+      zero_mul, Bool.false_eq_true, false_iff, not_exists]
+    exact ⟨fun _ _ _ ⟨_, _⟩ => by omega, Nat.zero_le _⟩
   | succ rem ih =>
     have hk : k < n := by omega
     unfold convOuterLoop
@@ -446,30 +346,21 @@ private lemma convOuterLoop_spec {n_vars n g s : ℕ} (hs : 1 ≤ s) (hg : ∀ k
     obtain ⟨hb_ev, hb_q⟩ := convBlockLoop_spec hs U V (W ⟨k, hk⟩) x sortedEntries
       (fun pF qF k' => hdiag_spec pF qF k' (W ⟨k, hk⟩)) k (k / s) rfl (hg k hk) 0 (Nat.zero_le _)
     simp only [Nat.zero_le, ↓reduceIte, Nat.sub_zero] at hb_q
-    have hb_q' :
-        (convBlockLoop s U V (W ⟨k, hk⟩) sortedEntries k (k / s) (hg k hk) 0).countQueries
-          (honestLinearOracle x) ≤ (2 * g - 1) * (Nat.log 2 s + 1) :=
-      hb_q.trans (Nat.mul_le_mul_right _ (by have := hg k hk; omega))
+    have hkg := hg k hk
+    have hb_q' := hb_q.trans (Nat.mul_le_mul_right _ (by omega : 2 * (k / s) + 1 ≤ 2 * g - 1))
     set bProg := convBlockLoop s U V (W ⟨k, hk⟩) sortedEntries k (k / s) (hg k hk) 0
-    set stepB := (2 * g - 1) * (Nat.log 2 s + 1)
     by_cases hf : bProg.eval (honestLinearOracle x) = true
     · simp only [hf, ↓reduceIte, FreeM.eval_pure, FreeM.countQueries_pure, add_zero, true_iff]
       obtain ⟨i, j, hadd, _, hsum⟩ := hb_ev.mp hf
-      have h1 : stepB ≤ (rem + 1) * stepB := by
-        simpa only [one_mul] using Nat.mul_le_mul_right stepB (by omega : 1 ≤ rem + 1)
-      exact ⟨⟨i, j, by omega, by omega, by simpa only [hadd] using hsum⟩, by omega⟩
-    · simp only [Bool.eq_false_iff.mpr hf, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨⟨i, j, by omega, by omega, by simpa only [hadd] using hsum⟩, by nlinarith⟩
+    · rw [ite_eq_right hf]
       obtain ⟨ih_ev, ih_q⟩ := ih (k + 1) (by omega)
         (by rw [← Nat.sub_sub, hrem, Nat.add_sub_cancel])
       refine ⟨ih_ev.trans ⟨fun ⟨i, j, h, hge, hsum⟩ => ⟨i, j, h, by omega, hsum⟩,
-        fun ⟨i, j, h, hge, hsum⟩ => ?_⟩, ?_⟩
-      · by_cases hkeq : i.val + j.val = k
-        · exact absurd (hb_ev.mpr ⟨i, j, hkeq, Nat.zero_le _, by
-            simpa only [hkeq] using hsum⟩) hf
-        · exact ⟨i, j, h, by omega, hsum⟩
-      · have hmul : stepB + rem * stepB = (rem + 1) * stepB := by
-          rw [add_comm, ← Nat.succ_mul]
-        omega
+        fun ⟨i, j, h, hge, hsum⟩ => ?_⟩, by nlinarith⟩
+      by_cases hkeq : i.val + j.val = k
+      · exact absurd (hb_ev.mpr ⟨i, j, hkeq, Nat.zero_le _, by simpa only [hkeq] using hsum⟩) hf
+      · exact ⟨i, j, h, by omega, hsum⟩
 
 private lemma convSearchCore_spec {n_vars n : ℕ} (hn : 0 < n)
     (U V W : Fin n → LinearQuery n_vars 1) (S_UV : Finset (Fin n_vars))
@@ -486,27 +377,18 @@ private lemma convSearchCore_spec {n_vars n : ℕ} (hn : 0 < n)
   set s := gpBlockSize n
   set g := gpGridSize n s
   have hs : 1 ≤ s := le_min hn (le_max_left 1 _)
-  have hg : ∀ k < n, k / s < g := fun k hk =>
-    Nat.div_lt_of_lt_mul (by
-      rw [mul_comm]
-      exact lt_of_lt_of_le hk
-        (by simpa only [g, gpGridSize, Nat.ceilDiv_eq_add_pred_div] using
-          Nat.le_ceilDiv_mul (a := n) hs))
-  set fD := diffForms g s hn U V
+  have hg : ∀ k < n, k / s < g := fun k hk => by
+    refine Nat.div_lt_of_lt_mul (mul_comm g s ▸ lt_of_lt_of_le hk ?_)
+    simpa only [g, gpGridSize, Nat.ceilDiv_eq_add_pred_div] using Nat.le_ceilDiv_mul (a := n) hs
   obtain ⟨hD_pw, hD_perm, hD_q⟩ := fredmanSort_diffForms_spec g s hn U V S_UV hU_supp hV_supp x
-  set sortedD := (fredmanSort fD (realizableLexPerms ℝ fD)).eval (honestLinearOracle x)
-  obtain ⟨ho_ev, ho_q⟩ := convOuterLoop_spec hs hg U V W x (decodeDiffEntries g s sortedD)
-    (fun pF qF k w => convDiagSearch_spec hn U V x sortedD hD_pw hD_perm pF qF k w) 0
-    (Nat.zero_le n)
+  obtain ⟨ho_ev, ho_q⟩ := convOuterLoop_spec hs hg U V W x _
+    (fun pF qF k w => convDiagSearch_spec hn U V x _ hD_pw hD_perm pF qF k w) 0 (Nat.zero_le n)
   unfold convSearchCore
   dsimp only
   rw [FreeM.eval_bind, FreeM.countQueries_bind]
-  refine ⟨?_, ?_⟩
-  · rw [ho_ev]
-    exact ⟨fun ⟨i, j, h, _, hsum⟩ => ⟨i, j, h, hsum⟩,
-      fun ⟨i, j, h, hsum⟩ => ⟨i, j, h, Nat.zero_le _, hsum⟩⟩
-  · simp only [Nat.sub_zero] at ho_q
-    exact Nat.add_le_add hD_q ho_q
+  exact ⟨ho_ev.trans ⟨fun ⟨i, j, h, _, hsum⟩ => ⟨i, j, h, hsum⟩,
+      fun ⟨i, j, h, hsum⟩ => ⟨i, j, h, Nat.zero_le _, hsum⟩⟩,
+    Nat.add_le_add hD_q (by simpa only [Nat.sub_zero] using ho_q)⟩
 
 private lemma conv3Sum_real_bound_one {n_vars : ℕ}
     (U V W : Fin 1 → LinearQuery n_vars 1) (x : Fin n_vars → ℝ) :
@@ -515,12 +397,8 @@ private lemma conv3Sum_real_bound_one {n_vars : ℕ}
   have hq := (convSearchCore_spec (by omega : 0 < 1) U V W
     Finset.univ (fun _ _ h => absurd (Finset.mem_univ _) h)
     (fun _ _ h => absurd (Finset.mem_univ _) h) x).2
-  have h1 : (convSearchCore (by omega : 0 < 1) U V W).countQueries (honestLinearOracle x) ≤ 20 := by
-    have hl : Nat.log 2 1 = 0 := by decide
-    refine nat_le_of_gp_one ?_ hq
-    unfold gpGridSize
-    rw [gpBlockSize_one, hl]
-    omega
+  have h1 : (convSearchCore (by omega : 0 < 1) U V W).countQueries (honestLinearOracle x) ≤ 20 :=
+    nat_le_of_gp_one (by simp [gpGridSize, gpBlockSize_one]) hq
   simpa only [Nat.cast_ofNat] using real_le_of_le_const_sqrt (c := 20) h1
 
 end ConvEngine
@@ -543,23 +421,15 @@ theorem eval_realThreeArrayConv3Sum4Linear (n : ℕ) (A B C : Fin n → ℝ) :
     (realThreeArrayConv3Sum4Linear n).eval (honestLinearOracle (concat3 A B C)) = true ↔
       HasThreeArrayConvolution A B C := by
   unfold realThreeArrayConv3Sum4Linear
-  by_cases hn : 0 < n
-  · simp only [hn, ↓reduceDIte]
-    have hsp := (convSearchCore_spec hn
-      (fun i => LinearQuery.coord (Concat3.idxA i))
-      (fun j => LinearQuery.coord (Concat3.idxB j))
-      (fun k => LinearQuery.coord (Concat3.idxC k))
-      Finset.univ (fun _ _ h => absurd (Finset.mem_univ _) h)
-      (fun _ _ h => absurd (Finset.mem_univ _) h) (concat3 A B C)).1
-    rw [hsp]
-    simp only [LinearQuery.eval_coord, Concat3.apply_idxA, Concat3.apply_idxB, Concat3.apply_idxC,
-      HasThreeArrayConvolution]
-  · have hn0 : n = 0 := Nat.eq_zero_of_not_pos hn
-    subst hn0
-    simp only [lt_irrefl, ↓reduceDIte, FreeM.eval_pure, Bool.false_eq_true, false_iff,
-      HasThreeArrayConvolution, not_exists]
-    intro i
-    exact i.elim0
+  split_ifs with hn
+  · simpa only [LinearQuery.eval_coord, Concat3.apply_idxA, Concat3.apply_idxB, Concat3.apply_idxC,
+      HasThreeArrayConvolution] using (convSearchCore_spec hn
+      (fun i => LinearQuery.coord (Concat3.idxA i)) (fun j => LinearQuery.coord (Concat3.idxB j))
+      (fun k => LinearQuery.coord (Concat3.idxC k)) Finset.univ
+      (fun _ _ h => absurd (Finset.mem_univ _) h) (fun _ _ h => absurd (Finset.mem_univ _) h)
+      (concat3 A B C)).1
+  · obtain rfl : n = 0 := Nat.eq_zero_of_not_pos hn
+    simp [HasThreeArrayConvolution]
 
 /-- Subquadratic query bound for 4-linear 3-array Real Convolution-3SUM:
 at most `20 * n ^ (3 / 2) * √(log₂ (n + 2))` ternary 4-linear queries for all `n`. -/
@@ -567,27 +437,22 @@ theorem countQueries_realThreeArrayConv3Sum4Linear_le {n : ℕ} (A B C : Fin n �
     ((realThreeArrayConv3Sum4Linear n).countQueries (honestLinearOracle (concat3 A B C)) : ℝ) ≤
       20 * (n : ℝ) ^ (3 / 2 : ℝ) * Real.sqrt (Real.logb 2 ((n : ℝ) + 2)) := by
   match n with
-  | 0 =>
-    simp [realThreeArrayConv3Sum4Linear, Real.zero_rpow (by norm_num : (3 / 2 : ℝ) ≠ 0)]
+  | 0 => simp [realThreeArrayConv3Sum4Linear, Real.zero_rpow (by norm_num : (3 / 2 : ℝ) ≠ 0)]
   | 1 =>
-    unfold realThreeArrayConv3Sum4Linear
-    simp only [Nat.zero_lt_one, ↓reduceDIte]
-    exact conv3Sum_real_bound_one _ _ _ (concat3 A B C)
+    simpa only [realThreeArrayConv3Sum4Linear, Nat.zero_lt_one, ↓reduceDIte] using
+      conv3Sum_real_bound_one _ _ _ (concat3 A B C)
   | n + 2 =>
-    have hpos : 0 < n + 2 := by omega
     refine conv3Sum_real_bound_core (by omega) _ ?_
     unfold realThreeArrayConv3Sum4Linear
-    simp only [hpos, ↓reduceDIte]
-    set S_UV : Finset (Fin (3 * (n + 2))) := Finset.univ.filter fun idx => idx.val < 2 * (n + 2)
-    have hq := (convSearchCore_spec hpos
-      (fun i => LinearQuery.coord (Concat3.idxA i))
-      (fun j => LinearQuery.coord (Concat3.idxB j))
+    simp only [Nat.succ_pos, ↓reduceDIte]
+    have hq := (convSearchCore_spec (Nat.succ_pos _)
+      (fun i => LinearQuery.coord (Concat3.idxA i)) (fun j => LinearQuery.coord (Concat3.idxB j))
       (fun k => LinearQuery.coord (Concat3.idxC k))
-      S_UV (fun i j hj => Concat3.coord_supp (by simp only [Concat3.idxA]; omega) hj)
-      (fun i j hj => Concat3.coord_supp (by simp only [Concat3.idxB]; omega) hj)
-      (concat3 A B C)).2
-    have h4 : 2 * (2 * (n + 2)) = 4 * (n + 2) := by ring
-    rw [Fin.card_filter_val_lt_of_le (by omega : 2 * (n + 2) ≤ 3 * (n + 2)), h4] at hq
+      (Finset.univ.filter fun idx => idx.val < 2 * (n + 2))
+      (fun _ _ => Concat3.coord_supp (by simp only [Concat3.idxA]; omega))
+      (fun _ _ => Concat3.coord_supp (by simp only [Concat3.idxB]; omega)) (concat3 A B C)).2
+    rw [Fin.card_filter_val_lt_of_le (by omega : 2 * (n + 2) ≤ 3 * (n + 2)),
+      show 2 * (2 * (n + 2)) = 4 * (n + 2) by omega] at hq
     exact hq
 
 /-- Deterministic 4-linear decision tree for one-array Real & Integer Convolution-3SUM. -/
@@ -601,20 +466,12 @@ noncomputable def realConv3Sum4Linear (n : ℕ) : FreeM (LinearSignQuery n 4) Bo
 theorem eval_realConv3Sum4Linear (n : ℕ) (x : Fin n → ℝ) :
     (realConv3Sum4Linear n).eval (honestLinearOracle x) = true ↔ HasRealConvolution x := by
   unfold realConv3Sum4Linear
-  by_cases hn : 0 < n
-  · simp only [hn, ↓reduceDIte]
-    have hsp := (convSearchCore_spec hn LinearQuery.coord LinearQuery.coord LinearQuery.coord
-      Finset.univ (fun _ _ h => absurd (Finset.mem_univ _) h)
-      (fun _ _ h => absurd (Finset.mem_univ _) h) x).1
-    rw [hsp]
-    simp only [LinearQuery.eval_coord, HasRealConvolution, HasThreeArrayConvolution]
-  · have hn0 : n = 0 := Nat.eq_zero_of_not_pos hn
-    subst hn0
-    simp only [lt_irrefl, ↓reduceDIte, FreeM.eval_pure]
-    simp only [Bool.false_eq_true, false_iff, HasRealConvolution, HasThreeArrayConvolution,
-      not_exists]
-    intro i
-    exact i.elim0
+  split_ifs with hn
+  · simpa only [LinearQuery.eval_coord, HasRealConvolution, HasThreeArrayConvolution] using
+      (convSearchCore_spec hn LinearQuery.coord LinearQuery.coord LinearQuery.coord Finset.univ
+        (fun _ _ h => absurd (Finset.mem_univ _) h) (fun _ _ h => absurd (Finset.mem_univ _) h) x).1
+  · obtain rfl : n = 0 := Nat.eq_zero_of_not_pos hn
+    simp [HasRealConvolution, HasThreeArrayConvolution]
 
 /-- Correctness of the 4-linear decision tree for unrestricted-universe integer Convolution-3SUM
 (`Cslib.Algorithms.ThreeSum.Convolution`). -/
@@ -630,25 +487,19 @@ theorem countQueries_realConv3Sum4Linear_le {n : ℕ} (x : Fin n → ℝ) :
     ((realConv3Sum4Linear n).countQueries (honestLinearOracle x) : ℝ) ≤
       20 * (n : ℝ) ^ (3 / 2 : ℝ) * Real.sqrt (Real.logb 2 ((n : ℝ) + 2)) := by
   match n with
-  | 0 =>
-    simp [realConv3Sum4Linear, Real.zero_rpow (by norm_num : (3 / 2 : ℝ) ≠ 0)]
+  | 0 => simp [realConv3Sum4Linear, Real.zero_rpow (by norm_num : (3 / 2 : ℝ) ≠ 0)]
   | 1 =>
-    unfold realConv3Sum4Linear
-    simp only [Nat.zero_lt_one, ↓reduceDIte]
-    exact conv3Sum_real_bound_one _ _ _ x
+    simpa only [realConv3Sum4Linear, Nat.zero_lt_one, ↓reduceDIte] using
+      conv3Sum_real_bound_one _ _ _ x
   | n + 2 =>
-    have hpos : 0 < n + 2 := by omega
     refine conv3Sum_real_bound_core (by omega) _ ?_
     unfold realConv3Sum4Linear
-    simp only [hpos, ↓reduceDIte]
-    have hq := (convSearchCore_spec hpos LinearQuery.coord LinearQuery.coord LinearQuery.coord
-      Finset.univ (fun _ _ h => absurd (Finset.mem_univ _) h)
+    simp only [Nat.succ_pos, ↓reduceDIte]
+    have hq := (convSearchCore_spec (Nat.succ_pos _) LinearQuery.coord LinearQuery.coord
+      LinearQuery.coord Finset.univ (fun _ _ h => absurd (Finset.mem_univ _) h)
       (fun _ _ h => absurd (Finset.mem_univ _) h) x).2
     simp only [Finset.card_univ, Fintype.card_fin] at hq
-    have h24 : 2 * (n + 2) * Nat.clog 2 (gpDiffCount (n + 2) (gpBlockSize (n + 2)) + 1) ≤
-        4 * (n + 2) * Nat.clog 2 (gpDiffCount (n + 2) (gpBlockSize (n + 2)) + 1) :=
-      Nat.mul_le_mul_right _ (by omega)
-    omega
+    nlinarith
 
 end ConvHeadlines
 

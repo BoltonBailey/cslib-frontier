@@ -84,17 +84,18 @@ structure IsRankSelectAlg (rank : ℕ → ℕ)
 
 /-! ## Order-statistic cardinality facts -/
 
-private theorem filter_eq_insert_filter_ne [DecidableEq α] {xs : List α} {m : α}
+private theorem not_rel_iff {r : α → α → Prop} [IsLinearOrder α r] {a b : α} :
+    ¬ r a b ↔ b ≠ a ∧ r b a :=
+  ⟨fun h => ⟨fun hba => h (hba ▸ refl_of r a), (total_of r a b).resolve_left h⟩,
+    fun ⟨hba, hrba⟩ hrab => hba (antisymm hrba hrab)⟩
+
+private theorem card_filter_eq_succ_ne [DecidableEq α] {xs : List α} {m : α}
     (hm : m ∈ xs) (P : α → Prop) [DecidablePred P] (hPm : P m) :
-    xs.toFinset.filter P = insert m (xs.toFinset.filter fun x => x ≠ m ∧ P x) := by
-  ext x
-  simp only [Finset.mem_filter, List.mem_toFinset, Finset.mem_insert]
-  constructor
-  · rintro ⟨hx, hPx⟩
-    exact (eq_or_ne x m).imp_right fun hne => ⟨hx, hne, hPx⟩
-  · rintro (hxm | ⟨hx, -, hPx⟩)
-    · exact ⟨hxm ▸ hm, hxm ▸ hPm⟩
-    · exact ⟨hx, hPx⟩
+    (xs.toFinset.filter P).card = (xs.toFinset.filter fun x => x ≠ m ∧ P x).card + 1 := by
+  have h : (xs.toFinset.filter P).erase m = xs.toFinset.filter fun x => x ≠ m ∧ P x := by
+    ext x
+    simp [and_left_comm]
+  rw [← h, Finset.card_erase_add_one (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hm, hPm⟩)]
 
 /-- The rank-`k` order statistic `m` of a duplicate-free list `xs` has exactly `k` keys of `xs`
 strictly below it and `xs.length - 1 - k` strictly above it. -/
@@ -103,34 +104,15 @@ theorem card_lt_and_gt_of_isOrderStatistic {r : α → α → Prop} [DecidableRe
     (hstat : xs.IsOrderStatistic r k m) :
     (xs.toFinset.filter fun x => x ≠ m ∧ r x m).card = k ∧
     (xs.toFinset.filter fun x => x ≠ m ∧ r m x).card = xs.length - 1 - k := by
-  have hlt_iff (x : α) : ¬ r m x ↔ x ≠ m ∧ r x m := by
-    refine ⟨fun h => ⟨fun hxm => h (hxm ▸ refl_of r m), (total_of r m x).resolve_left h⟩,
-      fun ⟨hxm, hrxm⟩ hrmx => hxm (antisymm hrxm hrmx)⟩
-  have hgt_iff (x : α) : ¬ r x m ↔ x ≠ m ∧ r m x := by
-    refine ⟨fun h => ⟨fun hxm => h (hxm ▸ refl_of r m), (total_of r x m).resolve_left h⟩,
-      fun ⟨hxm, hrmx⟩ hrxm => hxm (antisymm hrxm hrmx)⟩
-  have hlt_le : (xs.toFinset.filter fun x => x ≠ m ∧ r x m).card ≤ k := by
-    have h := hstat.countP_lt_le
-    rw [← hxs.card_eq_countP] at h
-    simpa only [hlt_iff] using h
-  have hle_filter := filter_eq_insert_filter_ne hstat.mem (fun x => r x m) (refl_of r m)
-  have hm_not : m ∉ xs.toFinset.filter fun x => x ≠ m ∧ r x m := by simp
-  have hlt_card : (xs.toFinset.filter fun x => x ≠ m ∧ r x m).card = k := by
-    have h := hstat.lt_countP_le
-    rw [← hxs.card_eq_countP, hle_filter, Finset.card_insert_of_notMem hm_not] at h
-    omega
-  refine ⟨hlt_card, ?_⟩
-  have hpart := xs.length_eq_countP_add_countP (fun x => decide (r x m))
-  have hpart1 : xs.countP (fun x => decide (r x m)) =
-      (xs.toFinset.filter fun x => r x m).card :=
-    (hxs.card_eq_countP (P := fun x => r x m)).symm
-  have hpart2 : xs.countP (fun a => decide ¬decide (r a m) = true) =
-      (xs.toFinset.filter fun x => x ≠ m ∧ r m x).card := by
-    rw [hxs.card_eq_countP]
-    refine List.countP_congr fun x _ => ?_
-    simp only [decide_eq_true_eq]
-    exact hgt_iff x
-  rw [hpart1, hpart2, hle_filter, Finset.card_insert_of_notMem hm_not, hlt_card] at hpart
+  have h1 := hstat.countP_lt_le
+  have h2 := hstat.lt_countP_le
+  rw [← hxs.card_eq_countP] at h1 h2
+  simp only [not_rel_iff] at h1
+  rw [card_filter_eq_succ_ne hstat.mem (fun x => r x m) (refl_of r m)] at h2
+  have hpart := Finset.card_filter_add_card_filter_not (s := xs.toFinset) (p := fun x => r x m)
+  rw [List.toFinset_card_of_nodup hxs,
+    card_filter_eq_succ_ne hstat.mem (fun x => r x m) (refl_of r m)] at hpart
+  simp only [not_rel_iff, ne_comm (a := m)] at hpart
   omega
 
 /-- Reversing a linear order on a duplicate-free list complements zero-based order-statistic rank
@@ -140,20 +122,12 @@ private theorem isOrderStatistic_swap {r : α → α → Prop} [DecidableRel r] 
     xs.IsOrderStatistic (Function.swap r) (xs.length - 1 - k) m := by
   classical
   obtain ⟨-, hgt⟩ := card_lt_and_gt_of_isOrderStatistic hxs hstat
-  have hgt_iff (x : α) : ¬ r x m ↔ x ≠ m ∧ r m x :=
-    ⟨fun h => ⟨fun hxm => h (hxm ▸ refl_of r m), (total_of r x m).resolve_left h⟩,
-      fun ⟨hxm, hrmx⟩ hrxm => hxm (antisymm hrxm hrmx)⟩
-  have hge_filter := filter_eq_insert_filter_ne hstat.mem (fun x => r m x) (refl_of r m)
-  have hm_not : m ∉ xs.toFinset.filter fun x => x ≠ m ∧ r m x := by simp
   refine ⟨hstat.mem, ?_, ?_⟩
-  · change xs.countP (fun x => decide (¬ r x m)) ≤ xs.length - 1 - k
+  · change xs.countP (fun x => decide (¬ r x m)) ≤ _
     rw [← hxs.card_eq_countP]
-    have heq : (xs.toFinset.filter fun x => ¬ r x m) =
-        xs.toFinset.filter fun x => x ≠ m ∧ r m x := by
-      ext x; simp [hgt_iff]
-    rw [heq, hgt]
-  · change xs.length - 1 - k < xs.countP (fun x => decide (r m x))
-    rw [← hxs.card_eq_countP, hge_filter, Finset.card_insert_of_notMem hm_not, hgt]
+    simp only [not_rel_iff, ne_comm (a := m), hgt, le_refl]
+  · change _ < xs.countP (fun x => decide (r m x))
+    rw [← hxs.card_eq_countP, card_filter_eq_succ_ne hstat.mem (fun x => r m x) (refl_of r m), hgt]
     omega
 
 /-! ## Order duality on comparison programs -/
@@ -170,38 +144,40 @@ def flipQueries {γ : Type} (p : FreeM (LEQuery α) γ) : FreeM (LEQuery α) γ 
 private def flipOracle (oracle : {ι : Type} → LEQuery α ι → ι) : {ι : Type} → LEQuery α ι → ι
   | _, .le a b => oracle (.le b a)
 
+private theorem leQuery_ext {β : Type → Type} {f g : {ι : Type} → LEQuery α ι → β ι}
+    (h : ∀ a b, f (.le a b) = g (.le a b)) :
+    (fun {ι} => f (ι := ι)) = (fun {ι} => g (ι := ι)) := by
+  funext ι q
+  cases q
+  exact h _ _
+
 theorem eval_flipQueries {γ : Type} (oracle : {ι : Type} → LEQuery α ι → ι)
     (p : FreeM (LEQuery α) γ) :
     (flipQueries p).eval oracle = p.eval (fun {_} => fun | .le a b => oracle (.le b a)) := by
   rw [flipQueries, FreeM.eval_liftM]
-  congr 1; funext ι q; cases q; rfl
+  congr 1
+  exact leQuery_ext fun _ _ => rfl
 
 theorem countQueries_flipQueries {γ : Type} (oracle : {ι : Type} → LEQuery α ι → ι)
     (p : FreeM (LEQuery α) γ) :
     (flipQueries p).countQueries oracle =
       p.countQueries (fun {_} => fun | .le a b => oracle (.le b a)) := by
-  rw [flipQueries]
-  change (p.liftM flipHandler).cost oracle (fun _ => 1) =
-    p.cost (flipOracle oracle) (fun _ => 1)
-  rw [FreeM.cost_liftM]
-  congr 1
-  · funext ι q; cases q; rfl
-  · funext ι q; cases q; rfl
+  rw [flipQueries, FreeM.countQueries, FreeM.countQueries, FreeM.cost_liftM]
+  congr 1 <;> exact leQuery_ext fun _ _ => rfl
 
 private theorem queriedPairs_flipQueries {γ : Type} (oracle : {ι : Type} → LEQuery α ι → ι)
     (p : FreeM (LEQuery α) γ) :
     LEQuery.queriedPairs oracle (flipQueries p) =
       (LEQuery.queriedPairs (flipOracle oracle) p).map Prod.swap := by
   induction p with
-  | pure x =>
-    simp [flipQueries, FreeM.liftM_pure]
-  | lift_bind op cont ih =>
+  | pure _ => simp [flipQueries, FreeM.liftM_pure]
+  | lift_bind op _ ih =>
     cases op with
     | le a b =>
       rw [FreeM.bind_eq_bind, flipQueries, FreeM.liftM_lift_bind]
       simp only [flipHandler, LEQuery.ask, LEQuery.queriedPairs_liftBind, flipOracle, List.map_cons,
         Prod.swap_prod_mk]
-      exact congrArg ((b, a) :: ·) (ih (oracle (.le b a)))
+      exact congrArg _ (ih _)
 
 /-- **Order duality for rank selection.** Swapping the operands of every comparison turns a
 rank-`k` selector on `n` distinct keys into a rank-`(n - 1 - k)` selector. -/
@@ -210,9 +186,8 @@ theorem SelectsRankOn.flip {xs : List α} {k : ℕ} {p : FreeM (LEQuery α) (Opt
     SelectsRankOn xs (xs.length - 1 - k) (flipQueries p) := by
   intro r _ _ oracle horacle
   obtain ⟨y, hy, hstat⟩ := hp (Function.swap r) (flipOracle oracle) (fun a b => horacle b a)
-  refine ⟨y, ?_, ?_⟩
-  · rw [eval_flipQueries]; exact hy
-  · simpa [Function.swap] using isOrderStatistic_swap (r := Function.swap r) hxs hstat
+  exact ⟨y, (eval_flipQueries oracle p).trans hy,
+    by simpa [Function.swap] using isOrderStatistic_swap (r := Function.swap r) hxs hstat⟩
 
 /-! ## Crucial-path certificate -/
 
@@ -225,47 +200,25 @@ private theorem isLinearOrder_lowerFirst (r : α → α → Prop) [IsLinearOrder
     IsLinearOrder α (lowerFirst r P) where
   refl a := Or.inr ⟨Iff.rfl, refl_of r a⟩
   trans a b c hab hbc := by
-    unfold lowerFirst at hab hbc ⊢
-    rcases hab with ⟨ha, hnb⟩ | ⟨hab, hrab⟩ <;> rcases hbc with ⟨hb, hnc⟩ | ⟨hbc, hrbc⟩
-    · exact absurd hb hnb
-    · exact Or.inl ⟨ha, mt hbc.mpr hnb⟩
-    · exact Or.inl ⟨hab.mpr hb, hnc⟩
-    · exact Or.inr ⟨hab.trans hbc, _root_.trans hrab hrbc⟩
+    have := _root_.trans (r := r) (a := a) (b := b) (c := c)
+    grind [lowerFirst]
   antisymm a b hab hba := by
-    unfold lowerFirst at hab hba
-    rcases hab with ⟨ha, hnb⟩ | ⟨hab, hrab⟩ <;> rcases hba with ⟨hb, hna⟩ | ⟨hba, hrba⟩
-    · exact absurd ha hna
-    · exact absurd (hba.mpr ha) hnb
-    · exact absurd (hab.mpr hb) hna
-    · exact antisymm hrab hrba
+    have := antisymm (r := r) (a := a) (b := b)
+    grind [lowerFirst]
   total a b := by
-    unfold lowerFirst
-    by_cases ha : P a <;> by_cases hb : P b
-    · exact (total_of r a b).imp (fun h => Or.inr ⟨by simp [ha, hb], h⟩)
-        fun h => Or.inr ⟨by simp [ha, hb], h⟩
-    · exact Or.inl (Or.inl ⟨ha, hb⟩)
-    · exact Or.inr (Or.inl ⟨hb, ha⟩)
-    · exact (total_of r a b).imp (fun h => Or.inr ⟨by simp [ha, hb], h⟩)
-        fun h => Or.inr ⟨by simp [ha, hb], h⟩
+    have := total_of r a b
+    grind [lowerFirst]
 
 private theorem agreeOn_lowerFirst {r : α → α → Prop} [IsLinearOrder α r] {T : List (α × α)}
     {P : α → Prop} (hdown : ∀ u v, SecondMin.ObservedBefore r T u v → P v → P u) :
     ∀ a b, (a, b) ∈ T → (r a b ↔ lowerFirst r P a b) := by
-  have := isLinearOrder_lowerFirst r P
-  have keep {u v : α} (h : SecondMin.ObservedBefore r T u v) : lowerFirst r P u v := by
-    by_cases hu : P u
-    · by_cases hv : P v
-      · exact Or.inr ⟨by simp [hu, hv], h.2.1⟩
-      · exact Or.inl ⟨hu, hv⟩
-    · have hnv : ¬ P v := fun hv => hu (hdown u v h hv)
-      exact Or.inr ⟨by simp [hu, hnv], h.2.1⟩
   intro a b hab
-  rcases eq_or_ne a b with rfl | hne
-  · exact ⟨fun _ => refl_of _ a, fun _ => refl_of _ a⟩
-  · refine ⟨fun h => keep ⟨hne, h, Or.inl hab⟩, fun h => ?_⟩
-    by_contra hnr
-    have hba := keep ⟨hne.symm, (total_of r a b).resolve_left hnr, Or.inr hab⟩
-    exact hne (antisymm h hba)
+  have h1 := hdown a b
+  have h2 := hdown b a
+  have := antisymm (r := r) (a := a) (b := b)
+  have := total_of r a b
+  have := refl_of r a
+  grind [lowerFirst, SecondMin.ObservedBefore]
 
 /-- Any directed path along `SecondMin.ObservedBefore r T` respects the underlying linear order
 `r`. -/
@@ -287,44 +240,31 @@ private theorem observedPath_to_output {xs : List α} {k : ℕ} {p : FreeM (LEQu
   classical
   let T := LEQuery.queriedPairs oracle p
   let P : α → Prop := fun x => Relation.ReflTransGen (SecondMin.ObservedBefore r T) x m
-  have hdown : ∀ u v, SecondMin.ObservedBefore r T u v → P v → P u :=
-    fun _ _ huv hv => Relation.ReflTransGen.head huv hv
   let r' := lowerFirst r P
   have : IsLinearOrder α r' := isLinearOrder_lowerFirst r P
   let alt : {ι : Type} → LEQuery α ι → ι := LEQuery.oracleOf fun a b => decide (r' a b)
-  have hagree := agreeOn_lowerFirst hdown
+  have hagree := agreeOn_lowerFirst (r := r) (T := T) (P := P) fun _ _ => .head
   obtain ⟨m', hm', hstat'⟩ := hp r' alt (fun _ _ => rfl)
-  have heval : p.eval oracle = p.eval alt :=
+  obtain rfl : m = m' := Option.some.inj <| hm.symm.trans <|
     (LEQuery.eval_eq_of_agree oracle alt p fun a b hab => by
       simp only [horacle, alt, LEQuery.oracleOf_le]
-      exact decide_eq_decide.mpr (hagree a b hab)).symm
-  have hmm' : m = m' := Option.some.inj (hm.symm.trans (heval.trans hm'))
-  subst hmm'
+      exact decide_eq_decide.mpr (hagree a b hab)).symm.trans hm'
   have hr'_iff (x : α) : r' x m ↔ P x := by
-    have hPm : P m := Relation.ReflTransGen.refl
-    constructor
-    · rintro (⟨hPx, _⟩ | ⟨hiff, _⟩)
-      · exact hPx
-      · exact hiff.mpr hPm
-    · intro hPx
-      exact Or.inr ⟨by simp [hPx, hPm], rel_of_reflTransGen_observedBefore hPx⟩
-  have hsub : xs.toFinset.filter P ⊆ xs.toFinset.filter (fun x => r x m) := by
-    intro x hx
+    have hPm : P m := .refl
+    have := @rel_of_reflTransGen_observedBefore _ r _ T x m
+    grind [lowerFirst]
+  have hsub : xs.toFinset.filter P ⊆ xs.toFinset.filter (fun x => r x m) := fun x hx => by
     simp only [Finset.mem_filter, List.mem_toFinset] at hx ⊢
     exact ⟨hx.1, rel_of_reflTransGen_observedBefore hx.2⟩
   have hcard_le : (xs.toFinset.filter (fun x => r x m)).card ≤ (xs.toFinset.filter P).card := by
     have h1 := (card_lt_and_gt_of_isOrderStatistic hxs hstat).1
     have h2 := hstat'.lt_countP_le
     rw [← hxs.card_eq_countP] at h2
-    have heqP : (xs.toFinset.filter fun x => r' x m) = xs.toFinset.filter P := by
-      ext x; simp [hr'_iff]
-    rw [heqP] at h2
-    have hle_filter := filter_eq_insert_filter_ne hstat.mem (fun x => r x m) (refl_of r m)
-    have hm_not : m ∉ xs.toFinset.filter fun x => x ≠ m ∧ r x m := by simp
-    rw [hle_filter, Finset.card_insert_of_notMem hm_not, h1]
-    omega
-  have heq : xs.toFinset.filter P = xs.toFinset.filter (fun x => r x m) :=
-    Finset.eq_of_subset_of_card_le hsub hcard_le
+    simp only [hr'_iff] at h2
+    rw [card_filter_eq_succ_ne hstat.mem (fun x => r x m) (refl_of r m), h1]
+    convert h2 using 0
+    grind
+  have heq := Finset.eq_of_subset_of_card_le hsub hcard_le
   intro x hx hxm
   have : x ∈ xs.toFinset.filter P := heq ▸ Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hx, hxm⟩
   exact (Finset.mem_filter.mp this).2
@@ -343,42 +283,18 @@ theorem SelectsRankOn.observedPaths {xs : List α} {k : ℕ} {p : FreeM (LEQuery
       (∀ y ∈ xs, r m y → Relation.ReflTransGen (SecondMin.ObservedBefore r T) m y) := by
   obtain ⟨m, hm, hstat⟩ := hp r oracle horacle
   refine ⟨m, hm, hstat, observedPath_to_output hp hxs r oracle horacle hm hstat, ?_⟩
-  have hflip := hp.flip hxs
+  have hinv := leQuery_ext (f := flipOracle (flipOracle oracle)) (g := oracle) fun _ _ => rfl
   have hm' : (flipQueries p).eval (flipOracle oracle) = some m := by
     rw [eval_flipQueries]
-    convert hm using 2
-    funext ι q; cases q; rfl
-  have hstat' : xs.IsOrderStatistic (Function.swap r) (xs.length - 1 - k) m :=
-    isOrderStatistic_swap hxs hstat
-  have hfrom := observedPath_to_output hflip hxs (Function.swap r) (flipOracle oracle)
-    (fun a b => horacle b a) hm' hstat'
-  have hTswap : LEQuery.queriedPairs (flipOracle oracle) (flipQueries p) =
-      (LEQuery.queriedPairs oracle p).map Prod.swap := by
-    rw [queriedPairs_flipQueries]
-    congr 1
-    have hinv : (fun {ι : Type} (q : LEQuery α ι) => flipOracle (flipOracle oracle) q) =
-        fun {ι : Type} (q : LEQuery α ι) => oracle q := by
-      funext ι q; cases q; rfl
-    exact congrArg (fun (o : {ι : Type} → LEQuery α ι → ι) => LEQuery.queriedPairs o p) hinv
-  rw [hTswap] at hfrom
-  intro y hy hmy
-  have hpath := hfrom y hy hmy
-  have hsub : ∀ u v,
-      SecondMin.ObservedBefore (Function.swap r) ((LEQuery.queriedPairs oracle p).map Prod.swap)
-        u v →
-      Function.swap (SecondMin.ObservedBefore r (LEQuery.queriedPairs oracle p)) u v := by
-    rintro u v ⟨hne, hvu, hmem | hmem⟩
-    · simp only [List.mem_map, Prod.exists, Prod.swap_prod_mk, Prod.mk.injEq] at hmem
-      obtain ⟨a, b, hab, rfl, rfl⟩ := hmem
-      exact ⟨hne.symm, hvu, Or.inl hab⟩
-    · simp only [List.mem_map, Prod.exists, Prod.swap_prod_mk, Prod.mk.injEq] at hmem
-      obtain ⟨a, b, hab, rfl, rfl⟩ := hmem
-      exact ⟨hne.symm, hvu, Or.inr hab⟩
-  refine Relation.reflTransGen_swap.mp ?_
-  clear hm hstat hm' hstat' hfrom hmy
-  induction hpath with
-  | refl => exact .refl
-  | tail _ hs ih => exact ih.tail (hsub _ _ hs)
+    exact (congrArg (p.eval ·) hinv).trans hm
+  have hfrom := observedPath_to_output (hp.flip hxs) hxs (Function.swap r) (flipOracle oracle)
+    (fun a b => horacle b a) hm' (isOrderStatistic_swap hxs hstat)
+  rw [queriedPairs_flipQueries, hinv] at hfrom
+  refine fun y hy hmy => Relation.reflTransGen_swap.mp <|
+    Relation.ReflTransGen.mono ?_ y m (hfrom y hy hmy)
+  rintro u v ⟨hne, hvu, hmem⟩
+  simp only [List.mem_map, Prod.exists, Prod.swap_prod_mk, Prod.mk.injEq] at hmem
+  exact ⟨hne.symm, hvu, by grind⟩
 
 private theorem length_filter_disjoint3 {β : Type*} (l : List β) (p₁ p₂ p₃ : β → Bool)
     (h12 : ∀ x, p₁ x = true → p₂ x = true → False)
@@ -389,10 +305,10 @@ private theorem length_filter_disjoint3 {β : Type*} (l : List β) (p₁ p₂ p�
   | nil => simp
   | cons x xs ih =>
     simp only [List.filter_cons, List.length_cons]
-    cases h1 : p₁ x <;> cases h2 : p₂ x <;> cases h3 : p₃ x
-    all_goals simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons]
-    all_goals first | omega | exact (h12 x h1 h2).elim | exact (h13 x h1 h3).elim |
-      exact (h23 x h2 h3).elim
+    have := h12 x
+    have := h13 x
+    have := h23 x
+    grind
 
 /-- **Crucial-plus-crossing comparison count.** Against every linear order `r`, the comparisons of
 a correct rank-`k` selector on `n` distinct keys partition into at least `n - 1` crucial
@@ -408,86 +324,59 @@ theorem SelectsRankOn.length_sub_one_add_crossing_le_countQueries [DecidableEq �
             (q.2 ≠ m ∧ r q.2 m ∧ q.1 ≠ m ∧ r m q.1))).length ≤ p.countQueries oracle := by
   obtain ⟨m, hm, hstat, hlo, hhi⟩ := hp.observedPaths hxs r oracle horacle
   let T := LEQuery.queriedPairs oracle p
-  let isLo : α × α → Bool := fun q =>
-    decide (q.1 ≠ q.2 ∧ ((r q.1 q.2 ∧ r q.2 m) ∨ (¬ r q.1 q.2 ∧ r q.1 m)))
-  let isHi : α × α → Bool := fun q =>
-    decide (q.1 ≠ q.2 ∧ ((r q.1 q.2 ∧ r m q.1) ∨ (¬ r q.1 q.2 ∧ r m q.2)))
-  let isCross : α × α → Bool := fun q =>
+  let lo (q : α × α) : α := if r q.1 q.2 then q.1 else q.2
+  let hi (q : α × α) : α := if r q.1 q.2 then q.2 else q.1
+  have hlo_hi (q : α × α) : r (lo q) (hi q) := by
+    have := total_of r q.1 q.2
+    grind
+  let isLo (q : α × α) : Bool := decide (q.1 ≠ q.2 ∧ r (hi q) m)
+  let isHi (q : α × α) : Bool := decide (q.1 ≠ q.2 ∧ r m (lo q))
+  let isCross (q : α × α) : Bool :=
     decide ((q.1 ≠ m ∧ r q.1 m ∧ q.2 ≠ m ∧ r m q.2) ∨
       (q.2 ≠ m ∧ r q.2 m ∧ q.1 ≠ m ∧ r m q.1))
-  have hdisj : (T.filter isLo).length + (T.filter isHi).length + (T.filter isCross).length ≤
-      T.length := by
-    apply length_filter_disjoint3
-    · rintro ⟨a, b⟩ h1 h2
+  have hcross {q : α × α} (hq : isCross q = true) :
+      lo q ≠ m ∧ r (lo q) m ∧ hi q ≠ m ∧ r m (hi q) := by
+    simp only [isCross, decide_eq_true_eq] at hq
+    rcases hq with ⟨h1, h2, h3, h4⟩ | ⟨h1, h2, h3, h4⟩
+    · have hr : r q.1 q.2 := _root_.trans h2 h4
+      simp [lo, hi, hr, h1, h2, h3, h4]
+    · have hr : ¬ r q.1 q.2 := fun h => h3 (antisymm (_root_.trans h h2) h4)
+      simp [lo, hi, hr, h1, h2, h3, h4]
+  have hdisj := length_filter_disjoint3 T isLo isHi isCross
+    (fun q h1 h2 => by
       simp only [isLo, isHi, decide_eq_true_eq] at h1 h2
-      rcases h1.2 with ⟨hab, hbm⟩ | ⟨hnab, ham⟩ <;> rcases h2.2 with ⟨_, hma⟩ | ⟨hnab', hmb⟩
-      · exact h1.1 (antisymm hab (_root_.trans hbm hma))
-      · exact hnab' hab
-      · exact hnab (by assumption)
-      · exact hnab (_root_.trans ham hmb)
-    · rintro ⟨a, b⟩ h1 h3
-      simp only [isLo, isCross, decide_eq_true_eq] at h1 h3
-      rcases h1.2 with ⟨hab, hbm⟩ | ⟨hnab, ham⟩ <;>
-        rcases h3 with ⟨ham', hram, hbm', hrmb⟩ | ⟨hbm', hrbm, ham', hrma⟩
-      · exact hbm' (antisymm hbm hrmb)
-      · exact ham' (antisymm (_root_.trans hab hrbm) hrma)
-      · exact hnab (_root_.trans hram (_root_.trans hrmb (refl_of r b)))
-      · exact ham' (antisymm ham hrma)
-    · rintro ⟨a, b⟩ h2 h3
-      simp only [isHi, isCross, decide_eq_true_eq] at h2 h3
-      rcases h2.2 with ⟨hab, hma⟩ | ⟨hnab, hmb⟩ <;>
-        rcases h3 with ⟨ham', hram, hbm', hrmb⟩ | ⟨hbm', hrbm, ham', hrma⟩
-      · exact ham' (antisymm hram hma)
-      · exact hbm' (antisymm hrbm (_root_.trans hma hab))
-      · exact hnab (_root_.trans hram hrmb)
-      · exact hbm' (antisymm hrbm hmb)
+      have := antisymm (hlo_hi q) (_root_.trans h1.2 h2.2)
+      grind)
+    (fun q h1 h3 => (hcross h3).2.2.1 (antisymm (of_decide_eq_true h1).2 (hcross h3).2.2.2))
+    (fun q h2 h3 => (hcross h3).1 (antisymm (hcross h3).2.1 (of_decide_eq_true h2).2))
+  have hpair {u v : α} (h : SecondMin.ObservedBefore r T u v) :
+      ∃ q ∈ T, q.1 ≠ q.2 ∧ lo q = u ∧ hi q = v := by
+    obtain ⟨hne, huv, hT | hT⟩ := h
+    · exact ⟨(u, v), hT, hne, by simp [lo, hi, huv]⟩
+    · have hvu : ¬ r v u := fun h' => hne (antisymm huv h')
+      exact ⟨(v, u), hT, hne.symm, by simp [lo, hi, hvu]⟩
   obtain ⟨hcard_lo, hcard_hi⟩ := card_lt_and_gt_of_isOrderStatistic hxs hstat
-  let loKey : α × α → α := fun q => if r q.1 q.2 then q.1 else q.2
-  have hsub_lo : xs.toFinset.filter (fun x => x ≠ m ∧ r x m) ⊆
-      ((T.filter isLo).map loKey).toFinset := by
-    intro x hx
-    simp only [Finset.mem_filter, List.mem_toFinset] at hx
-    obtain ⟨hxmem, hxm, hrxm⟩ := hx
-    rcases Relation.ReflTransGen.cases_head (hlo x hxmem hrxm) with rfl | ⟨b, hab, hbm⟩
+  have hk_le : k ≤ (T.filter isLo).length := by
+    rw [← hcard_lo, ← List.length_map (f := lo)]
+    refine Finset.card_le_length_of_subset fun x hx => ?_
+    obtain ⟨hxmem, hxm, hrxm⟩ := by simpa only [Finset.mem_filter, List.mem_toFinset] using hx
+    obtain rfl | ⟨b, hab, hbm⟩ := Relation.ReflTransGen.cases_head (hlo x hxmem hrxm)
     · exact (hxm rfl).elim
-    · have hrbm : r b m := rel_of_reflTransGen_observedBefore hbm
-      obtain ⟨hneb, hrab, hT | hT⟩ := hab
-      · refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨(x, b), List.mem_filter.mpr ⟨hT, ?_⟩, ?_⟩)
-        · simp [isLo, hneb, hrab, hrbm]
-        · simp [loKey, hrab]
-      · have hnrb : ¬ r b x := fun h => hneb (antisymm hrab h)
-        refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨(b, x), List.mem_filter.mpr ⟨hT, ?_⟩, ?_⟩)
-        · simp [isLo, hneb.symm, hnrb, hrbm]
-        · simp [loKey, hnrb]
-  let hiKey : α × α → α := fun q => if r q.1 q.2 then q.2 else q.1
-  have hsub_hi : xs.toFinset.filter (fun y => y ≠ m ∧ r m y) ⊆
-      ((T.filter isHi).map hiKey).toFinset := by
-    intro y hy
-    simp only [Finset.mem_filter, List.mem_toFinset] at hy
-    obtain ⟨hymem, hym, hrmy⟩ := hy
+    · obtain ⟨q, hqT, hne, rfl, hhiq⟩ := hpair hab
+      exact List.mem_map_of_mem (List.mem_filter.mpr
+        ⟨hqT, by simp [isLo, hne, hhiq, rel_of_reflTransGen_observedBefore hbm]⟩)
+  have hhi_le : xs.length - 1 - k ≤ (T.filter isHi).length := by
+    rw [← hcard_hi, ← List.length_map (f := hi)]
+    refine Finset.card_le_length_of_subset fun y hy => ?_
+    obtain ⟨hymem, hym, hrmy⟩ := by simpa only [Finset.mem_filter, List.mem_toFinset] using hy
     rcases hhi y hymem hrmy with _ | ⟨hmb, hby⟩
     · exact (hym rfl).elim
-    · rename_i b
-      have hrmb : r m b := rel_of_reflTransGen_observedBefore hmb
-      obtain ⟨hne, hrby, hT | hT⟩ := hby
-      · refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨(b, y), List.mem_filter.mpr ⟨hT, ?_⟩, ?_⟩)
-        · simp [isHi, hne, hrby, hrmb]
-        · simp [hiKey, hrby]
-      · have hnry : ¬ r y b := fun h => hne (antisymm hrby h)
-        refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨(y, b), List.mem_filter.mpr ⟨hT, ?_⟩, ?_⟩)
-        · simp [isHi, hne.symm, hnry, hrmb]
-        · simp [hiKey, hnry]
-  have hk_le : k ≤ (T.filter isLo).length :=
-    hcard_lo.symm.trans_le <| (Finset.card_le_length_of_subset fun x hx =>
-      List.mem_toFinset.mp (hsub_lo hx)).trans_eq (List.length_map _)
-  have hhi_le : xs.length - 1 - k ≤ (T.filter isHi).length :=
-    hcard_hi.symm.trans_le <| (Finset.card_le_length_of_subset fun y hy =>
-      List.mem_toFinset.mp (hsub_hi hy)).trans_eq (List.length_map _)
-  have hk_lt := hstat.lt_length
-  have hlenT : T.length = p.countQueries oracle := LEQuery.length_queriedPairs oracle p
-  refine ⟨m, hm, hstat, ?_⟩
-  change xs.length - 1 + (T.filter isCross).length ≤ p.countQueries oracle
-  omega
+    · obtain ⟨q, hqT, hne, hloq, rfl⟩ := hpair hby
+      exact List.mem_map_of_mem (List.mem_filter.mpr
+        ⟨hqT, by simp [isHi, hne, hloq, rel_of_reflTransGen_observedBefore hmb]⟩)
+  have := hstat.lt_length
+  have : T.length = p.countQueries oracle := LEQuery.length_queriedPairs oracle p
+  exact ⟨m, hm, hstat, by grind⟩
 
 /-- **Universal `n - 1` comparison lower bound for general rank.** Against every oracle
 implementing a linear order, a correct rank-`k` selector makes at least `n - 1` comparisons on

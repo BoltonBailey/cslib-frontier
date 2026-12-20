@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.MinimumSpanningForest
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
-public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
+public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
+import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -170,13 +171,8 @@ omit [DecidableEq E] in
 theorem mem_block {S : Finset E} (hS : S ⊆ F) {x y : V} :
     y ∈ block ends F S x ↔ Joins ends (S : Set E) x y := by
   simp only [block, mem_insert, mem_filter]
-  refine ⟨?_, fun h => ?_⟩
-  · rintro (rfl | ⟨-, h⟩)
-    · exact Joins.refl _
-    · exact h
-  · by_cases hxy : x = y
-    · exact Or.inl hxy.symm
-    · exact Or.inr ⟨mem_verts_of_joins hS h hxy, h⟩
+  exact ⟨fun h => h.elim (fun e => e ▸ Joins.refl _) And.right,
+    fun h => (eq_or_ne x y).imp Eq.symm fun hxy => ⟨mem_verts_of_joins hS h hxy, h⟩⟩
 
 omit [DecidableEq E] in
 theorem mem_block_self (S : Finset E) (x : V) : x ∈ block ends F S x :=
@@ -185,13 +181,10 @@ theorem mem_block_self (S : Finset E) (x : V) : x ∈ block ends F S x :=
 omit [DecidableEq E] in
 theorem block_eq_iff {S : Finset E} (hS : S ⊆ F) {x y : V} :
     block ends F S x = block ends F S y ↔ Joins ends (S : Set E) x y := by
-  refine ⟨fun h => ?_, fun h => ?_⟩
-  · have := mem_block_self (ends := ends) (F := F) S x
-    rw [h, mem_block hS] at this
-    exact this.symm
-  · ext z
-    rw [mem_block hS, mem_block hS]
-    exact ⟨h.symm.trans, h.trans⟩
+  refine ⟨fun h => ((mem_block hS).1 (h ▸ mem_block_self S x)).symm, fun h => ?_⟩
+  ext z
+  simp only [mem_block hS]
+  exact ⟨h.symm.trans, h.trans⟩
 
 omit [DecidableEq E] in
 theorem eq_block_of_mem {S : Finset E} (hS : S ⊆ F) {b : Finset V}
@@ -248,24 +241,21 @@ private theorem eval_levels (oracle : {ι : Type} → LEQuery E ι → ι) :
       (List.range k).map fun l =>
         ((step ends F oracle)^[l] S,
           (phase ends F ((step ends F oracle)^[l] S)).eval oracle)
-  | 0, S => rfl
+  | 0, _ => rfl
   | k + 1, S => by
     simp only [levels, FreeM.eval_bind, FreeM.eval_pure, List.range_succ_eq_map,
-      List.map_cons, List.map_map]
-    rw [eval_levels oracle k]
-    simp only [Function.iterate_zero, id_eq, Function.comp_def, Function.iterate_succ_apply]
+      List.map_cons, List.map_map, eval_levels oracle k]
     rfl
 
 private theorem countQueries_levels (oracle : {ι : Type} → LEQuery E ι → ι) :
     ∀ (k : ℕ) (S : Finset E), (levels ends F k S).countQueries oracle =
       ∑ l ∈ range k, (phase ends F ((step ends F oracle)^[l] S)).countQueries oracle
-  | 0, S => rfl
+  | 0, _ => rfl
   | k + 1, S => by
-    simp only [levels, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
-    rw [countQueries_levels oracle k, sum_range_succ']
-    simp only [Function.iterate_succ_apply, Function.iterate_zero, id_eq]
-    rw [add_comm]
-    rfl
+    simp only [levels, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero,
+      countQueries_levels oracle k, sum_range_succ', Function.iterate_succ_apply,
+      Function.iterate_zero, id_eq]
+    exact add_comm _ _
 
 omit [DecidableEq E] in
 private theorem countQueries_phase (oracle : {ι : Type} → LEQuery E ι → ι) (S : Finset E) :
@@ -274,8 +264,8 @@ private theorem countQueries_phase (oracle : {ι : Type} → LEQuery E ι → ι
   rw [phase, FreeM.countQueries_map, FreeM.countQueries_eq_cost_one,
     FreeM.cost_tabulateList, ← sum_map_toList]
   congr 1
-  refine List.map_congr_left fun b _ => ?_
-  rw [← FreeM.countQueries_eq_cost_one, countQueries_findMin, length_toList]
+  exact List.map_congr_left fun b _ => by
+    rw [← FreeM.countQueries_eq_cost_one, countQueries_findMin, length_toList]
 
 /-! ### Selection against an oracle comparing weights -/
 
@@ -287,9 +277,7 @@ omit [DecidableEq E] in
 private theorem findMin_eval_spec (horacle : ∀ a b, oracle (.le a b) = decide (w a ≤ w b))
     {xs : List E} (hxs : xs ≠ []) :
     ∃ m, (findMin xs).eval oracle = some m ∧ m ∈ xs ∧ ∀ x ∈ xs, w m ≤ w x := by
-  let _ : DecidableRel fun a b : E => w a ≤ w b := fun a b =>
-    inferInstanceAs (Decidable (w a ≤ w b))
-  have : Std.Total fun a b : E => w a ≤ w b := ⟨fun a b => le_total _ _⟩
+  have : Std.Total fun a b : E => w a ≤ w b := ⟨fun _ _ => le_total _ _⟩
   have : IsTrans E fun a b : E => w a ≤ w b := ⟨fun _ _ _ => le_trans⟩
   exact findMin_correct (fun a b => w a ≤ w b) oracle (fun a b => by rw [horacle]) hxs
 
@@ -301,13 +289,11 @@ theorem phase_eval_eq_some (horacle : ∀ a b, oracle (.le a b) = decide (w a �
       ∀ e' ∈ leaving ends F b, w e ≤ w e' := by
   rw [eval_phase] at h
   split_ifs at h with hb
-  refine ⟨hb, ?_⟩
   by_cases hne : (leaving ends F b).toList = []
-  · rw [hne] at h; simp at h
+  · simp [hne] at h
   obtain ⟨m, hm, hmem, hmin⟩ := findMin_eval_spec horacle hne
-  rw [hm, Option.some_inj] at h
-  subst h
-  exact ⟨mem_toList.1 hmem, fun e' he' => hmin e' (mem_toList.2 he')⟩
+  obtain rfl : m = e := Option.some.inj (hm.symm.trans h)
+  exact ⟨hb, mem_toList.1 hmem, fun e' he' => hmin e' (mem_toList.2 he')⟩
 
 omit [DecidableEq E] in
 /-- Against an oracle comparing weights, a block that an edge of `F` leaves selects an edge. -/
@@ -359,11 +345,9 @@ private theorem subset_step (S : Finset E) : S ⊆ step ends F oracle S :=
   subset_union_left
 
 private theorem step_subset (horacle : ∀ a b, oracle (.le a b) = decide (w a ≤ w b))
-    {S : Finset E} (hS : S ⊆ F) : step ends F oracle S ⊆ F := by
-  intro e he
-  rcases mem_step.1 he with he | ⟨b, -, hb⟩
-  · exact hS he
-  · exact (mem_leaving.1 (phase_eval_eq_some horacle hb).2.1).1
+    {S : Finset E} (hS : S ⊆ F) : step ends F oracle S ⊆ F := fun _ he =>
+  (mem_step.1 he).elim (fun h => hS h) fun ⟨_, _, hb⟩ =>
+    (mem_leaving.1 (phase_eval_eq_some horacle hb).2.1).1
 
 /-- The phases from no edges against `oracle` are the levels `levelSet ends F oracle l` and
 their selections. -/
@@ -410,16 +394,12 @@ theorem levelSet_mono {l l' : ℕ} (h : l ≤ l') :
 /-- When no edge of `F` leaves a block of `S`, the step selects nothing. -/
 private theorem step_eq_of_active_eq_empty {S : Finset E}
     (h : active ends F S = ∅) : step ends F oracle S = S := by
-  refine Subset.antisymm (fun e he => ?_) (subset_step S)
-  rcases mem_step.1 he with he | ⟨b, hb, hbe⟩
-  · exact he
-  · have hl : leaving ends F b = ∅ := by
-      by_contra hne
-      have : b ∈ active ends F S :=
-        mem_active.2 ⟨hb, ne_empty_iff_nonempty.1 hne⟩
-      simp [h] at this
-    rw [phase_eval_eq_none hl] at hbe
-    cases hbe
+  refine Subset.antisymm
+    (fun e he => (mem_step.1 he).elim id fun ⟨b, hb, hbe⟩ => ?_) (subset_step S)
+  have hl : leaving ends F b = ∅ := eq_empty_iff_forall_notMem.2 fun x hx =>
+    notMem_empty b (h ▸ mem_active.2 ⟨hb, x, hx⟩)
+  rw [phase_eval_eq_none hl] at hbe
+  cases hbe
 
 /-- When an edge of `F` leaves a block of `S`, the step adds an edge. -/
 private theorem card_lt_card_step
@@ -428,9 +408,9 @@ private theorem card_lt_card_step
   obtain ⟨b, hb⟩ := h
   obtain ⟨hbS, hne⟩ := mem_active.1 hb
   obtain ⟨e, he⟩ := exists_phase_eval_eq_some horacle hbS hne
-  have hl := (phase_eval_eq_some horacle he).2.1
   refine card_lt_card ⟨subset_step S, fun hsub => ?_⟩
-  exact notMem_leaving hS hbS (hsub (mem_step.2 (Or.inr ⟨b, hbS, he⟩))) hl
+  exact notMem_leaving hS hbS (hsub (mem_step.2 (.inr ⟨b, hbS, he⟩)))
+    (phase_eval_eq_some horacle he).2.1
 
 /-- After `#F` phases no edge of `F` leaves a block. -/
 theorem active_levelSet_card
@@ -440,20 +420,17 @@ theorem active_levelSet_card
       active ends F (levelSet ends F oracle l) = ∅ := by
     intro l
     induction l with
-    | zero => exact Or.inl (Nat.zero_le _)
+    | zero => exact .inl (Nat.zero_le _)
     | succ l ih =>
       rw [levelSet_succ]
       by_cases hA : active ends F (levelSet ends F oracle l) = ∅
-      · right; rwa [step_eq_of_active_eq_empty hA]
-      · left
-        have := card_lt_card_step horacle (levelSet_subset horacle l)
-          (ne_empty_iff_nonempty.1 hA)
+      · exact .inr (by rwa [step_eq_of_active_eq_empty hA])
+      · have := card_lt_card_step horacle (levelSet_subset horacle l) (ne_empty_iff_nonempty.1 hA)
         have := ih.resolve_right hA
-        omega
-  refine (key #F).elim (fun hcard => ?_) id
+        exact .inl (by omega)
+  refine (key #F).elim (fun hcard => filter_eq_empty_iff.2 fun b hb ⟨e, he⟩ => ?_) id
   have hF : levelSet ends F oracle #F = F :=
     eq_of_subset_of_card_le (levelSet_subset horacle _) hcard
-  refine filter_eq_empty_iff.2 fun b hb ⟨e, he⟩ => ?_
   rw [hF] at hb
   exact notMem_leaving subset_rfl hb (mem_leaving.1 he).1 he
 
@@ -475,8 +452,7 @@ theorem joins_of_active_eq_empty {S : Finset E} (hS : S ⊆ F)
     (h : active ends F S = ∅) {x y : V} (hxy : Joins ends (F : Set E) x y) :
     Joins ends (S : Set E) x y := by
   by_contra hn
-  have := block_mem_active_of_not_joins hS hxy hn
-  simp [h] at this
+  exact notMem_empty _ (h ▸ block_mem_active_of_not_joins hS hxy hn)
 
 end Levels
 
@@ -494,16 +470,12 @@ twice the edges leaving some block. -/
 private theorem sum_card_leaving_le {S : Finset E} (hS : S ⊆ F) :
     ∑ b ∈ blocks ends F S, #(leaving ends F b) ≤ 2 * #(crossing ends F S) := by
   classical
-  calc ∑ b ∈ blocks ends F S, #(leaving ends F b)
-      ≤ ∑ b ∈ blocks ends F S,
-          #{e ∈ crossing ends F S | b ∈ (Sym2.map (block ends F S) ∘ ends) e} := by
-        refine sum_le_sum fun b hb => card_le_card fun e he => mem_filter.2 ?_
-        refine ⟨mem_biUnion.2 ⟨b, hb, he⟩, ?_⟩
-        obtain ⟨-, x, hx, y, -, hxy⟩ := mem_leaving.1 he
-        exact Sym2.mem_map.2 ⟨x, by simp [hxy], (eq_block_of_mem hS hb hx).symm⟩
-    _ ≤ 2 * #(crossing ends F S) :=
-        sum_card_incident_le (Sym2.map (block ends F S) ∘ ends)
-          (crossing ends F S) (blocks ends F S)
+  refine (sum_le_sum fun b hb => card_le_card fun e he => mem_filter.2 ?_).trans
+    (sum_card_incident_le (Sym2.map (block ends F S) ∘ ends)
+      (crossing ends F S) (blocks ends F S))
+  obtain ⟨-, x, hx, _, -, hxy⟩ := mem_leaving.1 he
+  exact ⟨mem_biUnion.2 ⟨b, hb, he⟩,
+    Sym2.mem_map.2 ⟨x, by simp [hxy], (eq_block_of_mem hS hb hx).symm⟩⟩
 
 /-- **The edges leaving blocks of a forest.** If `F` is acyclic, the edges leaving blocks of
 `S ⊆ F` form an acyclic set once each block is contracted to a vertex, so there are fewer of them
@@ -511,44 +483,36 @@ than blocks that they leave. -/
 private theorem card_crossing_le (hF : IsAcyclic ends (F : Set E)) {S : Finset E} (hS : S ⊆ F) :
     #(crossing ends F S) ≤ #(active ends F S) := by
   classical
-  have hq : ∀ u v, block ends F S u = block ends F S v ↔
-      Joins ends (S : Set E) u v := fun _ _ => block_eq_iff hS
-  have hmem : ∀ e ∈ crossing ends F S, ∃ b ∈ blocks ends F S,
-      e ∈ leaving ends F b := fun e he => by simpa [crossing] using he
   -- the ends of a crossing edge lie in blocks that it leaves
   have hX : ∀ e ∈ crossing ends F S, ∀ v ∈ (Sym2.map (block ends F S) ∘ ends) e,
       v ∈ active ends F S := by
     intro e he v hv
-    obtain ⟨b, hb, hl⟩ := hmem e he
+    obtain ⟨b, hb, hl⟩ := mem_biUnion.1 he
     obtain ⟨heF, x, hx, y, hy, hxy⟩ := mem_leaving.1 hl
     obtain ⟨z, hz, rfl⟩ := Sym2.mem_map.1 hv
-    have hzv := (mem_verts_of_ends_eq heF hxy)
-    rw [hxy, Sym2.mem_iff] at hz
-    rcases hz with rfl | rfl
-    · rw [← eq_block_of_mem hS hb hx]
-      exact mem_active.2 ⟨hb, ⟨e, hl⟩⟩
-    · refine mem_active.2 ⟨block_mem_blocks hzv.2, e, ?_⟩
-      refine mem_leaving.2 ⟨heF, z, mem_block_self S z, x, fun hxz => ?_,
-        hxy.trans Sym2.eq_swap⟩
-      rw [eq_block_of_mem hS hb hx, mem_block hS] at hy
-      exact hy ((mem_block hS).1 hxz).symm
+    rcases Sym2.mem_iff.1 (hxy ▸ hz) with rfl | rfl
+    · exact eq_block_of_mem hS hb hx ▸ mem_active.2 ⟨hb, e, hl⟩
+    · refine mem_active.2 ⟨block_mem_blocks (mem_verts_of_ends_eq heF hxy).2, e,
+        mem_leaving.2 ⟨heF, z, mem_block_self S z, x, fun hxz => ?_, hxy.trans Sym2.eq_swap⟩⟩
+      exact hy (eq_block_of_mem hS hb hx ▸ (mem_block hS).2 ((mem_block hS).1 hxz).symm)
   -- the crossing edges are acyclic in the contracted multigraph
   have hacyc : IsAcyclic (Sym2.map (block ends F S) ∘ ends)
       ((crossing ends F S : Finset E) : Set E) := by
     refine isAcyclic_iff.2 fun g hg a' b' hab' hj => ?_
-    obtain ⟨b, hb, hl⟩ := hmem g hg
+    obtain ⟨b, hb, hl⟩ := mem_biUnion.1 hg
     obtain ⟨hgF, x, -, y, -, hxy⟩ := mem_leaving.1 hl
     have hgS : g ∉ S := fun h => notMem_leaving hS hb h hl
     rw [Function.comp_apply, hxy, Sym2.map_mk] at hab'
     have hj' : Joins (Sym2.map (block ends F S) ∘ ends)
         (((crossing ends F S : Finset E) : Set E) \ {g})
         (block ends F S x) (block ends F S y) := by
-      rcases Sym2.eq_iff.1 hab' with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩
-      · rwa [h₁, h₂]
-      · rw [h₁, h₂]; exact hj.symm
-    refine isAcyclic_iff.1 hF g hgF x y hxy (((joins_map_iff hq).1 hj').mono ?_)
+      rcases Sym2.eq_iff.1 hab' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact hj
+      · exact hj.symm
+    refine isAcyclic_iff.1 hF g hgF x y hxy
+      (((joins_map_iff fun _ _ => block_eq_iff hS).1 hj').mono ?_)
     rintro f (⟨hf, hfg⟩ | hf)
-    · obtain ⟨b', hb', hl'⟩ := hmem f hf
+    · obtain ⟨_, _, hl'⟩ := mem_biUnion.1 hf
       exact ⟨(mem_leaving.1 hl').1, hfg⟩
     · exact ⟨hS hf, fun h => hgS (Set.mem_singleton_iff.1 h ▸ hf)⟩
   exact (hacyc.card_le hX).trans (Nat.sub_le _ _)
@@ -562,11 +526,8 @@ theorem countQueries_phase_le (hF : IsAcyclic ends (F : Set E)) {S : Finset E}
     (hS : S ⊆ F) : (phase ends F S).countQueries oracle ≤ 2 * #(active ends F S) := by
   classical
   rw [countQueries_phase]
-  calc ∑ b ∈ blocks ends F S, (#(leaving ends F b) - 1)
-      ≤ ∑ b ∈ blocks ends F S, #(leaving ends F b) :=
-        sum_le_sum fun _ _ => Nat.sub_le _ _
-    _ ≤ 2 * #(crossing ends F S) := sum_card_leaving_le hS
-    _ ≤ 2 * #(active ends F S) := Nat.mul_le_mul_left 2 (card_crossing_le hF hS)
+  exact (sum_le_sum fun _ _ => Nat.sub_le _ _).trans <|
+    (sum_card_leaving_le hS).trans (Nat.mul_le_mul_left 2 (card_crossing_le hF hS))
 
 /-- **Halving**: every block of level `l + 1` that an edge of `F` leaves contains at least two
 such blocks of level `l`. -/
@@ -579,56 +540,39 @@ theorem two_mul_card_active_succ_le
   set S' := levelSet ends F oracle (l + 1)
   have hS : S ⊆ F := levelSet_subset horacle l
   have hS' : S' ⊆ F := levelSet_subset horacle (l + 1)
-  have hSS' : (S : Set E) ⊆ S' := by
-    simp only [S', levelSet_succ]; exact coe_subset.2 (subset_step _)
+  have hSS' : (S : Set E) ⊆ S' := coe_subset.2 (levelSet_mono (Nat.le_succ l))
   let fiber : Finset V → Finset (Finset V) := fun B => {b ∈ active ends F S | b ⊆ B}
-  have hdisj : ((active ends F S' : Finset (Finset V)) : Set (Finset V)).PairwiseDisjoint
-      fiber := by
-    intro B₁ hB₁ B₂ hB₂ hne
-    refine disjoint_left.2 fun b hb₁ hb₂ => hne ?_
-    obtain ⟨hb, hbB₁⟩ := mem_filter.1 hb₁
-    obtain ⟨z, -, rfl⟩ := mem_image.1 (mem_active.1 hb).1
-    have hz := mem_block_self (ends := ends) (F := F) S z
-    rw [eq_block_of_mem hS' (mem_active.1 hB₁).1 (hbB₁ hz),
-      eq_block_of_mem hS' (mem_active.1 hB₂).1 ((mem_filter.1 hb₂).2 hz)]
+  have hdisj : ((active ends F S' : Finset (Finset V)) : Set (Finset V)).PairwiseDisjoint fiber :=
+    fun B₁ hB₁ B₂ hB₂ hne => disjoint_left.2 fun b hb₁ hb₂ => hne <| by
+      obtain ⟨hb, hbB₁⟩ := mem_filter.1 hb₁
+      obtain ⟨z, -, rfl⟩ := mem_image.1 (mem_active.1 hb).1
+      have hz := mem_block_self (ends := ends) (F := F) S z
+      rw [eq_block_of_mem hS' (mem_active.1 hB₁).1 (hbB₁ hz),
+        eq_block_of_mem hS' (mem_active.1 hB₂).1 ((mem_filter.1 hb₂).2 hz)]
   have htwo : ∀ B ∈ active ends F S', 2 ≤ #(fiber B) := by
     intro B hB
     obtain ⟨hBS', e, he⟩ := mem_active.1 hB
     obtain ⟨heF, x, hx, y, hy, hxy⟩ := mem_leaving.1 he
-    have hB_eq := eq_block_of_mem hS' hBS' hx
-    have hsub : ∀ z, Joins ends (S' : Set E) x z → z ∈ B := fun z hz => by
-      rw [hB_eq, mem_block hS']; exact hz
-    -- the block of `x` at level `l`
+    have hsub : ∀ z, Joins ends (S' : Set E) x z → z ∈ B := fun z hz =>
+      eq_block_of_mem hS' hBS' hx ▸ (mem_block hS').2 hz
     set b₁ := block ends F S x
     have hb₁B : b₁ ⊆ B := fun z hz => hsub z (((mem_block hS).1 hz).mono hSS')
-    have hb₁S : b₁ ∈ blocks ends F S :=
-      block_mem_blocks (mem_verts_of_ends_eq heF hxy).1
+    have hb₁S : b₁ ∈ blocks ends F S := block_mem_blocks (mem_verts_of_ends_eq heF hxy).1
     have hb₁ : b₁ ∈ active ends F S := mem_active.2 ⟨hb₁S, e,
       mem_leaving.2 ⟨heF, x, mem_block_self S x, y, fun h => hy (hb₁B h), hxy⟩⟩
-    -- the edge that it selects, and the block at its other end
-    obtain ⟨e₁, he₁⟩ := exists_phase_eval_eq_some horacle hb₁S
-      (mem_active.1 hb₁).2
-    obtain ⟨he₁F, x₁, hx₁, y₁, hy₁, hxy₁⟩ :=
-      mem_leaving.1 (phase_eval_eq_some horacle he₁).2.1
-    have he₁S' : e₁ ∈ S' := by
-      simp only [S', levelSet_succ]
-      exact mem_step.2 (Or.inr ⟨b₁, hb₁S, he₁⟩)
+    obtain ⟨e₁, he₁⟩ := exists_phase_eval_eq_some horacle hb₁S (mem_active.1 hb₁).2
+    obtain ⟨he₁F, x₁, hx₁, y₁, hy₁, hxy₁⟩ := mem_leaving.1 (phase_eval_eq_some horacle he₁).2.1
+    have he₁S' : e₁ ∈ S' := mem_levelSet_succ.2 (.inr ⟨b₁, hb₁S, he₁⟩)
     set b₂ := block ends F S y₁
-    have hb₂ : b₂ ∈ active ends F S := by
-      refine mem_active.2 ⟨block_mem_blocks
-        (mem_verts_of_ends_eq he₁F hxy₁).2, e₁, mem_leaving.2
-          ⟨he₁F, y₁, mem_block_self S y₁, x₁, fun h => hy₁ ?_,
-            hxy₁.trans Sym2.eq_swap⟩⟩
-      rw [eq_block_of_mem hS hb₁S hx₁, mem_block hS]
-      exact ((mem_block hS).1 h).symm
-    have hb₂B : b₂ ⊆ B := by
-      intro z hz
-      refine hsub z ((((mem_block hS).1 hx₁).mono hSS').trans
-        ((Joins.of_mem he₁S' hxy₁).trans (((mem_block hS).1 hz).mono hSS')))
+    have hb₂ : b₂ ∈ active ends F S := mem_active.2 ⟨block_mem_blocks
+      (mem_verts_of_ends_eq he₁F hxy₁).2, e₁, mem_leaving.2 ⟨he₁F, y₁, mem_block_self S y₁, x₁,
+        fun h => hy₁ (eq_block_of_mem hS hb₁S hx₁ ▸ (mem_block hS).2 ((mem_block hS).1 h).symm),
+        hxy₁.trans Sym2.eq_swap⟩⟩
+    have hb₂B : b₂ ⊆ B := fun z hz => hsub z ((((mem_block hS).1 hx₁).mono hSS').trans
+      ((Joins.of_mem he₁S' hxy₁).trans (((mem_block hS).1 hz).mono hSS')))
     have hne : b₁ ≠ b₂ := fun h => hy₁ (h ▸ mem_block_self S y₁)
     calc 2 = #{b₁, b₂} := (card_pair hne).symm
-      _ ≤ #(fiber B) := card_le_card (by
-        simp [insert_subset_iff, fiber, hb₁, hb₂, hb₁B, hb₂B])
+      _ ≤ #(fiber B) := card_le_card (by simp [insert_subset_iff, fiber, hb₁, hb₂, hb₁B, hb₂B])
   calc 2 * #(active ends F S')
       = ∑ _B ∈ active ends F S', 2 := by rw [sum_const, smul_eq_mul, mul_comm]
     _ ≤ ∑ B ∈ active ends F S', #(fiber B) := sum_le_sum htwo

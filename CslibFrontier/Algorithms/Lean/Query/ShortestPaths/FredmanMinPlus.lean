@@ -15,10 +15,6 @@ import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.List.Perm.Basic
-import Mathlib.Data.Nat.Sqrt
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Mergesort-based `O(n^{2.5} √log n)` comparison `(min, +)` product and APSP (after Fredman 1976)
@@ -88,9 +84,8 @@ def comparePairLe {α : Type} (x y : α × WithTop ℤ) : FreeM (LEQuery (WithTo
 
 private lemma eval_mergeSortM_perm {α : Type}
     (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι → ι) (xs : List (α × WithTop ℤ)) :
-    ((List.mergeSortM xs comparePairLe).eval oracle).Perm xs := by
-  rw [eval_mergeSortM]
-  exact List.mergeSort_perm xs _
+    ((List.mergeSortM xs comparePairLe).eval oracle).Perm xs :=
+  eval_mergeSortM oracle xs comparePairLe ▸ List.mergeSort_perm xs _
 
 private lemma eval_mergeSortM_pairwise {α : Type}
     (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι → ι)
@@ -100,14 +95,14 @@ private lemma eval_mergeSortM_pairwise {α : Type}
   rw [eval_mergeSortM]
   have hcmp (a b : α × WithTop ℤ) : (comparePairLe a b).eval oracle = decide (a.2 ≤ b.2) := by
     simp [comparePairLe, horacle]
-  refine (List.pairwise_mergeSort ?_ ?_ xs).imp (fun {a b} h => ?_)
+  refine (List.pairwise_mergeSort ?_ ?_ xs).imp fun h => by
+    simpa only [hcmp, decide_eq_true_eq] using h
   · intro a b c hab hbc
-    simp only [hcmp, decide_eq_true_eq] at hab hbc ⊢
-    exact hab.trans hbc
+    simpa only [hcmp, decide_eq_true_eq] using
+      (by simpa only [hcmp, decide_eq_true_eq] using hab : a.2 ≤ b.2).trans
+        (by simpa only [hcmp, decide_eq_true_eq] using hbc)
   · intro a b
-    simp only [hcmp, Bool.or_eq_true, decide_eq_true_eq]
-    exact le_total a.2 b.2
-  · simpa only [hcmp, decide_eq_true_eq] using h
+    simpa only [hcmp, Bool.or_eq_true, decide_eq_true_eq] using le_total a.2 b.2
 
 private lemma countQueries_mergeSortM_pair_le {α : Type}
     (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι → ι) (xs : List (α × WithTop ℤ)) :
@@ -116,42 +111,25 @@ private lemma countQueries_mergeSortM_pair_le {α : Type}
 
 /-! ### Section 2: Zero-comparison rank lookup & Fredman's block tournament -/
 
-/-- Position of key `a` in an association list (pure, zero comparisons). -/
-@[expose]
-def indexOfKey {α : Type} [DecidableEq α] (a : α) : List (α × WithTop ℤ) → ℕ
-  | [] => 0
-  | (b, _) :: tl => if a = b then 0 else indexOfKey a tl + 1
-
-private lemma indexOfKey_spec {α : Type} [DecidableEq α] :
-    ∀ {xs : List (α × WithTop ℤ)} {a : α} {v : WithTop ℤ},
-      (xs.map Prod.fst).Nodup → (a, v) ∈ xs →
-      ∃ hlt : indexOfKey a xs < xs.length, (xs[indexOfKey a xs]'hlt).2 = v
-  | [], _, _, _, hmem => by simp at hmem
-  | (b, w) :: tl, a, v, hnd, hmem => by
-    rw [List.map_cons, List.nodup_cons] at hnd
-    rcases List.mem_cons.1 hmem with heq | htl
-    · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-      exact ⟨by simp [indexOfKey], by simp [indexOfKey]⟩
-    · have hne : a ≠ b := by
-        rintro rfl
-        exact hnd.1 (List.mem_map.2 ⟨(a, v), htl, rfl⟩)
-      obtain ⟨hlt, hval⟩ := indexOfKey_spec hnd.2 htl
-      refine ⟨by simp [indexOfKey, hne]; omega, ?_⟩
-      simp only [indexOfKey, hne, ↓reduceIte, List.getElem_cons_succ, hval]
-
-private lemma val_le_of_indexOfKey_le {α : Type} [DecidableEq α]
+private lemma val_le_of_findIdx_le {α : Type} [DecidableEq α]
     {xs : List (α × WithTop ℤ)} {a b : α} {va vb : WithTop ℤ}
     (hnd : (xs.map Prod.fst).Nodup) (hpw : xs.Pairwise (fun p q => p.2 ≤ q.2))
     (ha : (a, va) ∈ xs) (hb : (b, vb) ∈ xs)
-    (hle : indexOfKey a xs ≤ indexOfKey b xs) : va ≤ vb := by
-  obtain ⟨hlta, hvala⟩ := indexOfKey_spec hnd ha
-  obtain ⟨hltb, hvalb⟩ := indexOfKey_spec hnd hb
-  rcases eq_or_lt_of_le hle with heq | hlt
-  · generalize hia : indexOfKey a xs = ia at hlta hvala heq
-    subst heq
-    rw [← hvala, ← hvalb]
-  · rw [← hvala, ← hvalb]
-    exact List.pairwise_iff_getElem.1 hpw _ _ hlta hltb hlt
+    (hle : xs.findIdx (fun p => decide (p.1 = a)) ≤ xs.findIdx (fun p => decide (p.1 = b))) :
+    va ≤ vb := by
+  have hval {k : α} {v : WithTop ℤ} (hk : (k, v) ∈ xs) :
+      ∃ hlt : xs.findIdx (fun p => decide (p.1 = k)) < xs.length,
+        (xs[xs.findIdx (fun p => decide (p.1 = k))]'hlt).2 = v := by
+    have hlt := List.findIdx_lt_length_of_exists (p := fun p => decide (p.1 = k)) ⟨_, hk, by simp⟩
+    obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.1 hk
+    have hfst := List.findIdx_getElem (xs := xs) (p := fun p => decide (p.1 = k)) (w := hlt)
+    have heq := (hnd.getElem_inj_iff (i := xs.findIdx (fun p => decide (p.1 = k))) (j := j)
+      (hi := by rwa [List.length_map]) (hj := by rwa [List.length_map])).1
+      (by simpa [hget] using hfst)
+    exact ⟨hlt, by simp [heq, hget]⟩
+  obtain ⟨hlta, rfl⟩ := hval ha
+  obtain ⟨hltb, rfl⟩ := hval hb
+  exact hle.eq_or_lt.elim (fun h => by simp [h]) (List.pairwise_iff_getElem.1 hpw _ _ hlta hltb)
 
 /-- Block size `d = max 1 ⌊√(n / (⌈log₂ (2 n)⌉ + 1))⌋` for the mergesort-based block `(min, +)`
 product. -/
@@ -193,49 +171,34 @@ private lemma length_diffList_le {n : ℕ}
     (A B : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ)))
     (finA finB : Matrix (Fin n) (Fin n) Bool) (kr ks : Fin n) :
     (diffList A B finA finB kr ks).length ≤ 2 * n := by
-  unfold diffList
-  rw [List.length_append]
-  refine (Nat.add_le_add (List.length_filterMap_le _ _) (List.length_filterMap_le _ _)).trans ?_
-  simp only [List.length_finRange]
-  omega
+  rw [diffList, List.length_append, two_mul]
+  exact Nat.add_le_add ((List.length_filterMap_le _ _).trans_eq List.length_finRange)
+    ((List.length_filterMap_le _ _).trans_eq List.length_finRange)
 
-private lemma nodup_fst_filterMap_tag {α β γ : Type*} (tag : α → β)
-    (htag : Function.Injective tag) {l : List α} (hnd : l.Nodup) (f : α → Option γ) :
-    ((l.filterMap fun i => (f i).map (tag i, ·)).map Prod.fst).Nodup := by
+private lemma map_fst_filterMap_tag {α β γ : Type*} (tag : α → β) (l : List α)
+    (f : α → Option γ) :
+    (l.filterMap fun i => (f i).map (tag i, ·)).map Prod.fst =
+      (l.filter fun i => (f i).isSome).map tag := by
   induction l with
-  | nil => simp
-  | cons a tl ih =>
-    rw [List.nodup_cons] at hnd
-    simp only [List.filterMap_cons]
-    cases f a with
-    | none => exact ih hnd.2
-    | some v =>
-      simp only [Option.map_some, List.map_cons, List.nodup_cons]
-      refine ⟨fun hmem => ?_, ih hnd.2⟩
-      obtain ⟨q, hq, hqe⟩ := List.mem_map.1 hmem
-      obtain ⟨b, hb, hfb⟩ := List.mem_filterMap.1 hq
-      obtain ⟨w, _, hpair⟩ := Option.map_eq_some_iff.1 hfb
-      rw [← hpair] at hqe
-      exact hnd.1 (htag hqe ▸ hb)
+  | nil => rfl
+  | cons a tl ih => cases h : f a <;> simp [h, ih]
 
 private lemma nodup_fst_diffList {n : ℕ}
     (A B : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ)))
     (finA finB : Matrix (Fin n) (Fin n) Bool) (kr ks : Fin n) :
     ((diffList A B finA finB kr ks).map Prod.fst).Nodup := by
-  unfold diffList
-  rw [List.map_append, List.nodup_append]
-  refine ⟨nodup_fst_filterMap_tag Sum.inl Sum.inl_injective (List.nodup_finRange n) _,
-    nodup_fst_filterMap_tag Sum.inr Sum.inr_injective (List.nodup_finRange n) _, ?_⟩
-  intro x hx y hy hxy
-  subst hxy
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
-  obtain ⟨q, hq, hpq⟩ := List.mem_map.1 hy
-  obtain ⟨i, -, hfi⟩ := List.mem_filterMap.1 hp
-  obtain ⟨j, -, hfj⟩ := List.mem_filterMap.1 hq
-  obtain ⟨_, _, hp_eq⟩ := Option.map_eq_some_iff.1 hfi
-  obtain ⟨_, _, hq_eq⟩ := Option.map_eq_some_iff.1 hfj
-  rw [← hp_eq, ← hq_eq] at hpq
-  exact Sum.inl_ne_inr hpq.symm
+  simp only [diffList, List.map_append, map_fst_filterMap_tag, List.nodup_append]
+  refine ⟨((List.nodup_finRange n).filter _).map Sum.inl_injective,
+    ((List.nodup_finRange n).filter _).map Sum.inr_injective, fun _ hx _ hy => ?_⟩
+  rcases List.mem_map.1 hx with ⟨_, _, rfl⟩
+  rcases List.mem_map.1 hy with ⟨_, _, rfl⟩
+  exact Sum.inl_ne_inr
+
+private lemma ite_decide_untrop_le (a b : MinTropical (WithTop ℤ)) :
+    (if decide (untrop a ≤ untrop b) then a else b) = a + b := by
+  by_cases h : untrop a ≤ untrop b
+  · simpa [h] using (add_eq_left (untrop_le_iff.1 h)).symm
+  · simpa [h] using (add_eq_right (untrop_le_iff.1 (le_of_not_ge h))).symm
 
 /-- Minimum of a `Fin q → MinTropical (WithTop ℤ)` vector computed via `q` explicit `LEQuery.ask`
 comparisons. -/
@@ -256,22 +219,15 @@ private lemma eval_minVecQ (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι �
   | 0, _ => by simp [minVecQ]
   | q + 1, v => by
     rw [minVecQ, FreeM.eval_bind, eval_minVecQ oracle horacle, FreeM.eval_bind, FreeM.eval_pure,
-      Fin.sum_univ_succ, LEQuery.eval_ask, horacle]
-    by_cases h : untrop (v 0) ≤ untrop (∑ i : Fin q, v i.succ)
-    · simp only [decide_eq_true h, ↓reduceIte]
-      exact (add_eq_left (untrop_le_iff.1 h)).symm
-    · simp only [decide_eq_false h, Bool.false_eq_true, ↓reduceIte]
-      exact (add_eq_right (untrop_le_iff.1 (le_of_not_ge h))).symm
+      Fin.sum_univ_succ, LEQuery.eval_ask, horacle, ite_decide_untrop_le]
 
 private lemma countQueries_minVecQ_le (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι → ι) :
     ∀ {q : ℕ} (v : Fin q → MinTropical (WithTop ℤ)),
       (minVecQ v).countQueries oracle ≤ q
   | 0, _ => by simp [minVecQ]
   | q + 1, v => by
-    rw [minVecQ, FreeM.countQueries_bind, FreeM.countQueries_bind, LEQuery.ask,
-      FreeM.countQueries_lift, FreeM.countQueries_pure, add_zero]
-    have hih := countQueries_minVecQ_le oracle (fun i : Fin q => v i.succ)
-    omega
+    simpa [minVecQ, LEQuery.ask, add_comm] using
+      Nat.add_le_add_right (countQueries_minVecQ_le oracle fun i : Fin q => v i.succ) 1
 
 /-- Pure zero-comparison rank tournament on block `b` (using the pre-sorted difference lists
 `sorted r s` for `r < s` and finiteness flags `finA, finB`). -/
@@ -287,7 +243,8 @@ def blockBestIdx {n d : ℕ} (b : ℕ)
         match cur with
         | none => some r
         | some best =>
-          if indexOfKey (Sum.inl i) (sorted best r) ≤ indexOfKey (Sum.inr j) (sorted best r) then
+          if (sorted best r).findIdx (fun p => decide (p.1 = Sum.inl i)) ≤
+              (sorted best r).findIdx (fun p => decide (p.1 = Sum.inr j)) then
             some best
           else
             some r
@@ -338,9 +295,11 @@ private lemma diffList_rank_cmp {n : ℕ}
     {i j k₁ k₂ : Fin n}
     (h₁ : (!finA i k₁ && !finB k₁ j) = true) (h₂ : (!finA i k₂ && !finB k₂ j) = true) :
     let sorted := (List.mergeSortM (diffList A B finA finB k₁ k₂) comparePairLe).eval oracle
-    (indexOfKey (Sum.inl i) sorted ≤ indexOfKey (Sum.inr j) sorted →
+    (sorted.findIdx (fun p => decide (p.1 = Sum.inl i)) ≤
+        sorted.findIdx (fun p => decide (p.1 = Sum.inr j)) →
       A i k₁ * B k₁ j ≤ A i k₂ * B k₂ j) ∧
-    (¬ indexOfKey (Sum.inl i) sorted ≤ indexOfKey (Sum.inr j) sorted →
+    (¬ sorted.findIdx (fun p => decide (p.1 = Sum.inl i)) ≤
+        sorted.findIdx (fun p => decide (p.1 = Sum.inr j)) →
       A i k₂ * B k₂ j ≤ A i k₁ * B k₁ j) := by
   intro sorted
   obtain ⟨hA₁, hB₁⟩ := Bool.and_eq_true_iff.1 h₁
@@ -351,24 +310,19 @@ private lemma diffList_rank_cmp {n : ℕ}
   obtain ⟨b₂, hb₂⟩ := (hfinB k₂ j).1 hB₂
   have hperm := eval_mergeSortM_perm oracle (diffList A B finA finB k₁ k₂)
   have hpw := eval_mergeSortM_pairwise oracle horacle (diffList A B finA finB k₁ k₂)
-  have hnd : (sorted.map Prod.fst).Nodup :=
-    (hperm.map Prod.fst).nodup_iff.2 (nodup_fst_diffList A B finA finB k₁ k₂)
+  have hnd := (hperm.map Prod.fst).nodup_iff.2 (nodup_fst_diffList A B finA finB k₁ k₂)
   have hmemL : (Sum.inl i, ((a₁ - a₂ : ℤ) : WithTop ℤ)) ∈ sorted :=
     hperm.mem_iff.2 (List.mem_append_left _ (List.mem_filterMap.2
       ⟨i, List.mem_finRange i, by simp [optDiff, hA₁, hA₂, ha₁, ha₂]⟩))
   have hmemR : (Sum.inr j, ((b₂ - b₁ : ℤ) : WithTop ℤ)) ∈ sorted :=
     hperm.mem_iff.2 (List.mem_append_right _ (List.mem_filterMap.2
       ⟨j, List.mem_finRange j, by simp [optDiff, hB₁, hB₂, hb₁, hb₂]⟩))
-  constructor
-  · intro hcmp
-    have hdiff := WithTop.coe_le_coe.1 (val_le_of_indexOfKey_le hnd hpw hmemL hmemR hcmp)
-    rw [← untrop_le_iff, untrop_mul, untrop_mul, ha₁, hb₁, ha₂, hb₂, ← WithTop.coe_add,
-      ← WithTop.coe_add, WithTop.coe_le_coe]
+  refine ⟨fun hcmp => ?_, fun hcmp => ?_⟩ <;>
+    simp only [← untrop_le_iff, untrop_mul, ha₁, hb₁, ha₂, hb₂, ← WithTop.coe_add,
+      WithTop.coe_le_coe]
+  · have := WithTop.coe_le_coe.1 (val_le_of_findIdx_le hnd hpw hmemL hmemR hcmp)
     omega
-  · intro hcmp
-    have hdiff := WithTop.coe_le_coe.1 (val_le_of_indexOfKey_le hnd hpw hmemR hmemL (by omega))
-    rw [← untrop_le_iff, untrop_mul, untrop_mul, ha₁, hb₁, ha₂, hb₂, ← WithTop.coe_add,
-      ← WithTop.coe_add, WithTop.coe_le_coe]
+  · have := WithTop.coe_le_coe.1 (val_le_of_findIdx_le hnd hpw hmemR hmemL (Nat.le_of_not_le hcmp))
     omega
 
 /-- Exact specification of `blockBestIdx`: it attains the tropical sum (minimum) over block `b`. -/
@@ -390,96 +344,76 @@ private lemma blockBestIdx_spec {n d : ℕ}
           A i ⟨b * d + r.val, hr⟩ * B ⟨b * d + r.val, hr⟩ j else 0) =
       ∑ r : Fin d, if hr : b * d + r.val < n then
         A i ⟨b * d + r.val, hr⟩ * B ⟨b * d + r.val, hr⟩ j else 0 := by
+  let term (k : ℕ) : MinTropical (WithTop ℤ) :=
+    if hr : b * d + k < n then A i ⟨b * d + k, hr⟩ * B ⟨b * d + k, hr⟩ j else 0
   let val : Option (Fin d) → MinTropical (WithTop ℤ)
     | none => 0
-    | some r => if hr : b * d + r.val < n then
-        A i ⟨b * d + r.val, hr⟩ * B ⟨b * d + r.val, hr⟩ j else 0
-  let step : Option (Fin d) → Fin d → Option (Fin d) := fun cur r =>
+    | some r => term r.val
+  let step (cur : Option (Fin d)) (r : Fin d) : Option (Fin d) :=
     if hr : b * d + r.val < n then
-      let kr : Fin n := ⟨b * d + r.val, hr⟩
-      if !finA i kr && !finB kr j then
+      if !finA i ⟨b * d + r.val, hr⟩ && !finB ⟨b * d + r.val, hr⟩ j then
         match cur with
         | none => some r
         | some best =>
-          if indexOfKey (Sum.inl i) (sorted best r) ≤ indexOfKey (Sum.inr j) (sorted best r) then
-            some best
-          else some r
+          if (sorted best r).findIdx (fun p => decide (p.1 = Sum.inl i)) ≤
+              (sorted best r).findIdx (fun p => decide (p.1 = Sum.inr j)) then
+            some best else some r
       else cur
     else cur
   have hfold : ∀ (m : ℕ) (hm : m ≤ d),
       let cur := Fin.foldl m (fun c (r : Fin m) => step c ⟨r.val, by omega⟩) none
-      (∀ r : Fin d, cur = some r → r.val < m ∧
-        ∃ hr : b * d + r.val < n,
-          (!finA i ⟨b * d + r.val, hr⟩ && !finB ⟨b * d + r.val, hr⟩ j) = true) ∧
-      (val cur = ∑ r : Fin m, if hr : b * d + r.val < n then
-        A i ⟨b * d + r.val, hr⟩ * B ⟨b * d + r.val, hr⟩ j else 0) := by
+      (match cur with
+        | none => True
+        | some r => r.val < m ∧ ∃ hr : b * d + r.val < n,
+            (!finA i ⟨b * d + r.val, hr⟩ && !finB ⟨b * d + r.val, hr⟩ j) = true) ∧
+      val cur = ∑ r : Fin m, term r.val := by
     intro m
     induction m with
-    | zero => intro _; exact ⟨fun r hr => by simp at hr, by simp [val]⟩
+    | zero => exact fun _ => ⟨trivial, by simp [val]⟩
     | succ m ih =>
       intro hm
       obtain ⟨hcur_lt, hcur_val⟩ := ih (by omega)
       rw [Fin.foldl_succ_last, Fin.sum_univ_castSucc]
       simp only [Fin.val_castSucc, Fin.val_last]
       set cur := Fin.foldl m (fun c (r : Fin m) => step c ⟨r.val, by omega⟩) none
-      let rm : Fin d := ⟨m, hm⟩
-      by_cases hrm : b * d + m < n
-      · let km : Fin n := ⟨b * d + m, hrm⟩
-        by_cases hfinm : (!finA i km && !finB km j) = true
-        · dsimp only [step]
-          simp only [hrm, ↓reduceDIte]
-          rw [ite_eq_left hfinm]
-          cases hcur : cur with
-          | none =>
-            dsimp only
-            rw [hcur] at hcur_val
-            refine ⟨fun r hr => ?_, ?_⟩
-            · injection hr with hr'
-              subst hr'
-              exact ⟨Nat.lt_succ_self m, hrm, hfinm⟩
-            · simp only [val, hrm, ↓reduceDIte, ← hcur_val, zero_add]
-          | some best =>
-            dsimp only
-            obtain ⟨hbest_lt, hbest_hr, hbest_fin⟩ := hcur_lt best hcur
-            have hcmp := diffList_rank_cmp oracle horacle A B finA finB hfinA hfinB
-              hbest_fin hfinm
-            rw [← hsorted best rm hbest_lt hbest_hr hrm] at hcmp
-            have hbest_eq : val (some best) =
-                A i ⟨b * d + best.val, hbest_hr⟩ * B ⟨b * d + best.val, hbest_hr⟩ j := by
-              simp [val, hbest_hr]
-            by_cases hle : indexOfKey (Sum.inl i) (sorted best rm) ≤
-                indexOfKey (Sum.inr j) (sorted best rm)
-            · rw [ite_eq_left hle]
-              refine ⟨fun r hr => ?_, ?_⟩
-              · injection hr with hr'
-                subst hr'
-                exact ⟨by omega, hbest_hr, hbest_fin⟩
-              · rw [← hcur_val, hcur, hbest_eq]
-                exact (add_eq_left (hcmp.1 hle)).symm
-            · rw [ite_eq_right hle]
-              refine ⟨fun r hr => ?_, ?_⟩
-              · injection hr with hr'
-                subst hr'
-                exact ⟨Nat.lt_succ_self m, hrm, hfinm⟩
-              · rw [← hcur_val, hcur, hbest_eq]
-                simpa only [val, hrm, ↓reduceDIte] using (add_eq_right (hcmp.2 hle)).symm
-        · have htop : A i km * B km j = 0 := by
-            have hnot : ¬ ((!finA i km) = true ∧ (!finB km j) = true) :=
-              fun h => hfinm (Bool.and_eq_true_iff.2 h)
-            rw [hfinA, hfinB] at hnot
-            cases ha : untrop (A i km) with
-            | top => exact untrop_injective (by rw [untrop_mul, ha, top_add, untrop_zero])
-            | coe a =>
-              cases hb : untrop (B km j) with
-              | top => exact untrop_injective (by rw [untrop_mul, hb, add_top, untrop_zero])
-              | coe b' => exact absurd ⟨⟨a, ha⟩, ⟨b', hb⟩⟩ hnot
-          dsimp only [step]
-          simp only [hrm, ↓reduceDIte]
-          rw [ite_eq_right hfinm, htop, add_zero]
-          exact ⟨fun r hr => let ⟨hlt, h1, h2⟩ := hcur_lt r hr; ⟨by omega, h1, h2⟩, hcur_val⟩
-      · dsimp only [step]
-        simp only [hrm, ↓reduceDIte, add_zero]
-        exact ⟨fun r hr => let ⟨hlt, h1, h2⟩ := hcur_lt r hr; ⟨by omega, h1, h2⟩, hcur_val⟩
+      by_cases hvalid : ∃ hr : b * d + m < n,
+          (!finA i ⟨b * d + m, hr⟩ && !finB ⟨b * d + m, hr⟩ j) = true
+      · obtain ⟨hrm, hfinm⟩ := hvalid
+        simp only [step, hrm, hfinm, ↓reduceDIte, ↓reduceIte]
+        rcases hcur : cur with _ | best
+        · exact ⟨⟨Nat.lt_succ_self m, hrm, hfinm⟩, by simp [val, hcur, ← hcur_val]⟩
+        · rw [hcur] at hcur_lt hcur_val
+          obtain ⟨hbest_lt, hbest_hr, hbest_fin⟩ := hcur_lt
+          have hcmp := hsorted best ⟨m, hm⟩ hbest_lt hbest_hr hrm ▸
+            diffList_rank_cmp oracle horacle A B finA finB hfinA hfinB hbest_fin hfinm
+          dsimp only
+          split_ifs with hle
+          · exact ⟨⟨by omega, hbest_hr, hbest_fin⟩, by
+              rw [← hcur_val]
+              simpa [val, term, hbest_hr, hrm] using (add_eq_left (hcmp.1 hle)).symm⟩
+          · exact ⟨⟨Nat.lt_succ_self m, hrm, hfinm⟩, by
+              rw [← hcur_val]
+              simpa [val, term, hbest_hr, hrm] using (add_eq_right (hcmp.2 hle)).symm⟩
+      · have hstep_term : step cur ⟨m, hm⟩ = cur ∧ term m = 0 := by
+          by_cases hrm : b * d + m < n
+          · have hfinm : (!finA i ⟨b * d + m, hrm⟩ && !finB ⟨b * d + m, hrm⟩ j) = false :=
+              Bool.eq_false_iff.2 fun h => hvalid ⟨hrm, h⟩
+            refine ⟨by simp only [step, hrm, hfinm, Bool.false_eq_true, ↓reduceDIte,
+              ↓reduceIte], ?_⟩
+            simp only [term, hrm, ↓reduceDIte]
+            cases ha : untrop (A i ⟨b * d + m, hrm⟩)
+            · exact untrop_injective (by simp [ha])
+            cases hb : untrop (B ⟨b * d + m, hrm⟩ j)
+            · exact untrop_injective (by simp [hb])
+            exact absurd ⟨hrm, Bool.and_eq_true_iff.2 ⟨(hfinA _ _).2 ⟨_, ha⟩,
+              (hfinB _ _).2 ⟨_, hb⟩⟩⟩ hvalid
+          · simp [step, term, hrm]
+        rw [hstep_term.1, hstep_term.2, add_zero]
+        refine ⟨?_, hcur_val⟩
+        rcases hcur : cur with _ | r
+        · trivial
+        · rw [hcur] at hcur_lt
+          exact ⟨Nat.lt_succ_of_lt hcur_lt.1, hcur_lt.2⟩
   exact (hfold d le_rfl).2
 
 /-- Reindex a padded `q × d` block sum (`n ≤ q * d`) back to `∑ k : Fin n, f k`. -/
@@ -488,30 +422,22 @@ private lemma sum_blocks_eq_sum_fin {M : Type*} [AddCommMonoid M] {n q d : ℕ} 
     (∑ b : Fin q, ∑ r : Fin d,
       if hr : b.val * d + r.val < n then f ⟨b.val * d + r.val, hr⟩ else 0) =
       ∑ k : Fin n, f k := by
+  let e : Fin q × Fin d ≃ Fin n ⊕ Fin (q * d - n) :=
+    finProdFinEquiv.trans ((finCongr (Nat.add_sub_cancel' hcover).symm).trans finSumFinEquiv.symm)
   rw [← Fintype.sum_prod_type']
-  have h1 : (∑ p : Fin q × Fin d,
-      if hr : p.1.val * d + p.2.val < n then f ⟨p.1.val * d + p.2.val, hr⟩ else 0) =
-      ∑ idx : Fin (q * d), if hr : idx.val < n then f ⟨idx.val, hr⟩ else 0 := by
-    refine Fintype.sum_equiv finProdFinEquiv _ _ fun p => ?_
-    have hval : (finProdFinEquiv p).val = p.1.val * d + p.2.val := by
-      dsimp [finProdFinEquiv]; ring
-    simp only [hval]
-  rw [h1]
-  let eSum : Fin (q * d) ≃ Fin n ⊕ Fin (q * d - n) :=
-    (finCongr (Nat.add_sub_cancel' hcover).symm).trans finSumFinEquiv.symm
-  rw [← Fintype.sum_equiv eSum.symm _ _ (fun _ => rfl), Fintype.sum_sum_type]
-  have hL : (∑ k : Fin n,
-      if hr : (eSum.symm (.inl k)).val < n then f ⟨(eSum.symm (.inl k)).val, hr⟩ else 0) =
-      ∑ k : Fin n, f k := by
-    refine Finset.sum_congr rfl fun k _ => ?_
-    have hk : (eSum.symm (.inl k)).val = k.val := by simp [eSum]
-    simp only [hk, k.isLt, ↓reduceDIte, Fin.eta]
-  have hR : (∑ k : Fin (q * d - n),
-      if hr : (eSum.symm (.inr k)).val < n then f ⟨(eSum.symm (.inr k)).val, hr⟩ else 0) = 0 := by
-    refine Finset.sum_eq_zero fun k _ => ?_
-    have hk : (eSum.symm (.inr k)).val = n + k.val := by simp [eSum]
+  refine (Fintype.sum_equiv e _ (fun s => match s with | .inl k => f k | .inr _ => 0)
+    fun p => ?_).trans (by simp [Fintype.sum_sum_type])
+  have hval : (finProdFinEquiv p).val = p.1.val * d + p.2.val := by
+    simp [finProdFinEquiv, add_comm, mul_comm]
+  rcases he : e p with k | k
+  · have hk : p.1.val * d + p.2.val = k.val := by
+      have := congrArg (fun x => (finSumFinEquiv x).val) he
+      simpa [e, hval] using this
+    simp [hk, k.isLt]
+  · have hk : p.1.val * d + p.2.val = n + k.val := by
+      have := congrArg (fun x => (finSumFinEquiv x).val) he
+      simpa [e, hval] using this
     rw [dite_eq_right (by omega)]
-  rw [hL, hR, add_zero]
 
 /-- Exact correctness of `fredmanMinPlus` under any honest `≤` oracle on `WithTop ℤ`, for all `n`
 and all `MinTropical (WithTop ℤ)` matrices (including `⊤` entries and ties). -/
@@ -521,62 +447,24 @@ theorem eval_fredmanMinPlus (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι �
     (fredmanMinPlus n A B).eval oracle = A * B := by
   set d := fredmanBlockSize n
   set q := fredmanNumBlocks n
-  have hd_pos : 1 ≤ d := fredmanBlockSize_pos n
-  let finA : Matrix (Fin n) (Fin n) Bool := Matrix.of fun i k => decide (⊤ ≤ untrop (A i k))
-  let finB : Matrix (Fin n) (Fin n) Bool := Matrix.of fun k j => decide (⊤ ≤ untrop (B k j))
-  have hfinA_eq : (FreeM.tabulateMatrix n n fun i k => LEQuery.ask ⊤ (untrop (A i k))).eval
-      oracle = finA := by
+  have hfin (M : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) (i j : Fin n) :
+      (!((FreeM.tabulateMatrix n n fun u v => LEQuery.ask ⊤ (untrop (M u v))).eval oracle i j)) =
+        true ↔ ∃ a : ℤ, untrop (M i j) = a := by
     rw [FreeM.eval_tabulateMatrix]
-    ext i k
-    simp [finA, horacle]
-  have hfinB_eq : (FreeM.tabulateMatrix n n fun k j => LEQuery.ask ⊤ (untrop (B k j))).eval
-      oracle = finB := by
-    rw [FreeM.eval_tabulateMatrix]
-    ext k j
-    simp [finB, horacle]
-  have hfinA_false (i k : Fin n) : (!finA i k) = true ↔ ∃ a : ℤ, untrop (A i k) = a := by
-    simp only [finA, Matrix.of_apply, Bool.not_eq_true', decide_eq_false_iff_not, top_le_iff]
-    cases untrop (A i k) <;> simp
-  have hfinB_false (k j : Fin n) : (!finB k j) = true ↔ ∃ b : ℤ, untrop (B k j) = b := by
-    simp only [finB, Matrix.of_apply, Bool.not_eq_true', decide_eq_false_iff_not, top_le_iff]
-    cases untrop (B k j) <;> simp
-  let blockSorted : Fin q → Fin d → Fin d → List ((Fin n ⊕ Fin n) × WithTop ℤ) :=
-    fun b r s =>
-      if r.val < s.val then
-        if hr : b.val * d + r.val < n then
-          if hs : b.val * d + s.val < n then
-            (List.mergeSortM (diffList A B finA finB ⟨b.val * d + r.val, hr⟩
-              ⟨b.val * d + s.val, hs⟩) comparePairLe).eval oracle
-          else []
-        else []
-      else []
-  have htab_sorted :
-      (FreeM.tabulate q fun b => FreeM.tabulateMatrix d d fun r s =>
-        if r.val < s.val then
-          if hr : b.val * d + r.val < n then
-            if hs : b.val * d + s.val < n then
-              List.mergeSortM (diffList A B finA finB ⟨b.val * d + r.val, hr⟩
-                ⟨b.val * d + s.val, hs⟩) comparePairLe
-            else pure []
-          else pure []
-        else pure []).eval oracle = blockSorted := by
-    rw [FreeM.eval_tabulate]
-    funext b
-    rw [FreeM.eval_tabulateMatrix]
-    ext r s
-    dsimp only [Matrix.of_apply, blockSorted]
-    split_ifs <;> rfl
+    simp only [Matrix.of_apply, LEQuery.eval_ask, horacle, Bool.not_eq_true',
+      decide_eq_false_iff_not, top_le_iff]
+    cases untrop (M i j) <;> simp
   have hcover : n ≤ q * d := by
     simpa only [q, fredmanNumBlocks, Nat.ceilDiv_eq_add_pred_div] using
-      Nat.le_ceilDiv_mul (a := n) hd_pos
-  rw [fredmanMinPlus, FreeM.eval_bind, hfinA_eq, FreeM.eval_bind, hfinB_eq, FreeM.eval_bind,
-    htab_sorted, FreeM.eval_tabulateMatrix]
+      Nat.le_ceilDiv_mul (a := n) (fredmanBlockSize_pos n)
+  rw [fredmanMinPlus, FreeM.eval_bind, FreeM.eval_bind, FreeM.eval_bind, FreeM.eval_tabulateMatrix]
   ext i j
   rw [Matrix.of_apply, eval_minVecQ oracle horacle, Matrix.mul_apply]
-  exact (Finset.sum_congr rfl fun b _ =>
-    blockBestIdx_spec oracle horacle A B finA finB hfinA_false hfinB_false b.val (blockSorted b)
-      (fun r s hlt hr hs => by simp only [blockSorted, hlt, hr, hs, ↓reduceIte, ↓reduceDIte])
-      i j).trans (sum_blocks_eq_sum_fin hcover fun k => A i k * B k j)
+  refine (Finset.sum_congr rfl fun b _ =>
+    blockBestIdx_spec oracle horacle A B _ _ (hfin A) (hfin B) b.val _
+      (fun r s hlt hr hs => by
+        simp only [FreeM.eval_tabulate, FreeM.eval_tabulateMatrix, Matrix.of_apply, hlt, hr, hs,
+          ↓reduceIte, ↓reduceDIte]) i j).trans (sum_blocks_eq_sum_fin hcover fun k => A i k * B k j)
 
 /-- Exact discrete comparison-query bound for `fredmanMinPlus`. -/
 private lemma countQueries_fredmanMinPlus_nat_le
@@ -588,77 +476,44 @@ private lemma countQueries_fredmanMinPlus_nat_le
       2 * n ^ 2 + q * d ^ 2 * (2 * n * Nat.clog 2 (2 * n)) + n ^ 2 * q := by
   dsimp only
   rw [fredmanMinPlus, FreeM.countQueries_bind, FreeM.countQueries_bind, FreeM.countQueries_bind]
+  have hfin (M : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
+      (FreeM.tabulateMatrix n n fun i k => LEQuery.ask ⊤ (untrop (M i k))).countQueries oracle =
+        n ^ 2 := by
+    simp [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateMatrix, LEQuery.ask, sq]
+  rw [hfin A, hfin B, ← add_assoc, ← add_assoc, ← two_mul]
   set d := fredmanBlockSize n
   set q := fredmanNumBlocks n
-  have hfin (M : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
-      (FreeM.tabulateMatrix n n fun i k => LEQuery.ask ⊤ (untrop (M i k))).countQueries
-        oracle = n ^ 2 := by
-    rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateMatrix]
-    simp [LEQuery.ask, sq]
-  have hsort :
-      (FreeM.tabulate q fun b => FreeM.tabulateMatrix d d fun r s =>
-        if r.val < s.val then
-          if hr : b.val * d + r.val < n then
-            if hs : b.val * d + s.val < n then
-              List.mergeSortM
-                (diffList A B
-                  ((FreeM.tabulateMatrix n n fun i k => LEQuery.ask ⊤ (untrop (A i k))).eval oracle)
-                  ((FreeM.tabulateMatrix n n fun k j => LEQuery.ask ⊤ (untrop (B k j))).eval oracle)
-                  ⟨b.val * d + r.val, hr⟩ ⟨b.val * d + s.val, hs⟩)
-                comparePairLe
-            else pure []
-          else pure []
-        else pure []).countQueries oracle ≤
-      q * d ^ 2 * (2 * n * Nat.clog 2 (2 * n)) := by
-    rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulate]
-    calc ∑ b : Fin q, (FreeM.tabulateMatrix d d _).cost oracle (fun _ => 1)
-        ≤ ∑ _b : Fin q, d ^ 2 * (2 * n * Nat.clog 2 (2 * n)) := by
-          refine Finset.sum_le_sum fun b _ => ?_
-          rw [FreeM.cost_tabulateMatrix]
-          calc ∑ r : Fin d, ∑ s : Fin d, _
-              ≤ ∑ _r : Fin d, ∑ _s : Fin d, (2 * n * Nat.clog 2 (2 * n)) := by
-                refine Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun s _ => ?_
-                rw [← FreeM.countQueries_eq_cost_one]
-                split_ifs with _ hr hs
-                · refine (countQueries_mergeSortM_pair_le oracle _).trans ?_
-                  have hlen := length_diffList_le A B
-                    ((FreeM.tabulateMatrix n n fun i k =>
-                      LEQuery.ask ⊤ (untrop (A i k))).eval oracle)
-                    ((FreeM.tabulateMatrix n n fun k j =>
-                      LEQuery.ask ⊤ (untrop (B k j))).eval oracle)
-                    ⟨b.val * d + r.val, hr⟩ ⟨b.val * d + s.val, hs⟩
-                  exact Nat.mul_le_mul hlen (Nat.clog_mono_right 2 hlen)
-                all_goals simp
-            _ = d ^ 2 * (2 * n * Nat.clog 2 (2 * n)) := by simp [sq, mul_assoc]
-      _ = q * d ^ 2 * (2 * n * Nat.clog 2 (2 * n)) := by simp [mul_assoc]
-  have hmin (f : Fin n → Fin n → Fin q → MinTropical (WithTop ℤ)) :
-      (FreeM.tabulateMatrix n n fun i j => minVecQ (f i j)).countQueries oracle ≤ n ^ 2 * q := by
-    rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateMatrix]
-    calc ∑ i : Fin n, ∑ j : Fin n, (minVecQ (f i j)).cost oracle (fun _ => 1)
-        ≤ ∑ _i : Fin n, ∑ _j : Fin n, q :=
-          Finset.sum_le_sum fun _ _ => Finset.sum_le_sum fun _ _ => by
-            rw [← FreeM.countQueries_eq_cost_one]
-            exact countQueries_minVecQ_le oracle _
-      _ = n ^ 2 * q := by simp [sq, mul_assoc]
-  rw [hfin A, hfin B]
-  refine (Nat.add_le_add_left (Nat.add_le_add_left (Nat.add_le_add hsort (hmin _)) _) _).trans ?_
-  omega
+  refine Nat.add_le_add (Nat.add_le_add_left ?_ _) ?_
+  · rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulate]
+    refine (Finset.sum_le_card_nsmul _ _ (d ^ 2 * (2 * n * Nat.clog 2 (2 * n)))
+      fun b _ => ?_).trans_eq (by simp [mul_assoc])
+    rw [FreeM.cost_tabulateMatrix]
+    refine (Finset.sum_le_card_nsmul _ _ (d * (2 * n * Nat.clog 2 (2 * n)))
+      fun r _ => ?_).trans_eq (by simp [sq, mul_assoc])
+    refine (Finset.sum_le_card_nsmul _ _ (2 * n * Nat.clog 2 (2 * n)) fun s _ => ?_).trans_eq
+      (by simp)
+    rw [← FreeM.countQueries_eq_cost_one]
+    split_ifs with _ hr hs
+    · exact (countQueries_mergeSortM_pair_le oracle _).trans
+        (Nat.mul_le_mul (length_diffList_le ..) (Nat.clog_mono_right 2 (length_diffList_le ..)))
+    all_goals simp
+  · rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateMatrix]
+    refine (Finset.sum_le_card_nsmul _ _ (n * q) fun i _ => ?_).trans_eq (by simp [sq, mul_assoc])
+    refine (Finset.sum_le_card_nsmul _ _ q fun j _ => ?_).trans_eq (by simp)
+    rw [← FreeM.countQueries_eq_cost_one]
+    exact countQueries_minVecQ_le oracle _
 
 private lemma rpow_five_div_two_eq {n : ℕ} (hn : 1 ≤ n) :
     (n : ℝ) ^ ((5 : ℝ) / 2) = (n : ℝ) ^ 2 * √(n : ℝ) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  rw [Real.sqrt_eq_rpow, show (n : ℝ) ^ 2 = (n : ℝ) ^ (2 : ℝ) by norm_cast,
-    ← Real.rpow_add hn_pos]
-  congr 1; norm_num
+  rw [Real.sqrt_eq_rpow, ← Real.rpow_ofNat (n : ℝ) 2, ← Real.rpow_add (by exact_mod_cast hn)]
+  congr 1
+  norm_num
 
 private lemma sq_le_rpow_five_div_two_mul_sqrt {n L : ℕ} (hn : 1 ≤ n) (hL : 1 ≤ L) :
     (n : ℝ) ^ 2 ≤ (n : ℝ) ^ ((5 : ℝ) / 2) * √(L : ℝ) := by
   rw [rpow_five_div_two_eq hn]
-  have hsqrtn1 : (1 : ℝ) ≤ √(n : ℝ) := by
-    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (by exact_mod_cast hn : (1 : ℝ) ≤ n)
-  have hsqrtL1 : (1 : ℝ) ≤ √(L : ℝ) := by
-    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (by exact_mod_cast hL : (1 : ℝ) ≤ L)
-  nlinarith [mul_le_mul hsqrtn1 hsqrtL1 zero_le_one (by positivity)]
+  calc (n : ℝ) ^ 2 = (n : ℝ) ^ 2 * √(1 : ℝ) * √(1 : ℝ) := by simp
+    _ ≤ (n : ℝ) ^ 2 * √(n : ℝ) * √(L : ℝ) := by gcongr <;> exact_mod_cast ‹_›
 
 /-- Real-valued block-balance bound for `n ≥ 1` turning `countQueries_fredmanMinPlus_nat_le` into
 `12 * n ^ (5 / 2) * √(⌈log₂ (2 n)⌉ + 1)`. -/
@@ -672,83 +527,56 @@ private lemma fredmanMinPlus_real_balance {n : ℕ} (hn : 1 ≤ n) :
   set d := fredmanBlockSize n
   set q := fredmanNumBlocks n
   set L := Nat.clog 2 (2 * n) + 1
-  have hd_pos : 1 ≤ d := fredmanBlockSize_pos n
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hterm1 : 2 * (n : ℝ) ^ 2 ≤ 2 * ((n : ℝ) ^ 2 * √(n : ℝ)) * √(L : ℝ) := by
-    have hle := sq_le_rpow_five_div_two_mul_sqrt hn (by omega : 1 ≤ L)
-    rw [rpow_five_div_two_eq hn] at hle
-    linarith
+  have hterm1 : (n : ℝ) ^ 2 ≤ ((n : ℝ) ^ 2 * √(n : ℝ)) * √(L : ℝ) :=
+    rpow_five_div_two_eq hn ▸ sq_le_rpow_five_div_two_mul_sqrt hn (by omega)
   rw [rpow_five_div_two_eq hn]
   by_cases hnL : n < L
-  · have hd1 : d = 1 := by
-      simp [d, fredmanBlockSize, L, Nat.div_eq_of_lt hnL]
-    have hq1 : q = n := by
-      simp [q, fredmanNumBlocks, show fredmanBlockSize n = 1 from hd1]
-    have hsqrt_le : √(n : ℝ) ≤ √(L : ℝ) := Real.sqrt_le_sqrt (by exact_mod_cast hnL.le)
-    have hsq : √(n : ℝ) * √(n : ℝ) = (n : ℝ) := Real.mul_self_sqrt hn_pos.le
+  · have hd1 : d = 1 := by simp [d, fredmanBlockSize, L, Nat.div_eq_of_lt hnL]
+    have hq1 : q = n := by simp [q, fredmanNumBlocks, show fredmanBlockSize n = 1 from hd1]
     have hL_le : L ≤ 4 * n := by
-      have hclog : Nat.clog 2 (2 * n) ≤ 2 * n :=
+      have : Nat.clog 2 (2 * n) ≤ 2 * n :=
         (Nat.clog_le_iff_le_pow one_lt_two).2 (Nat.lt_two_pow_self (n := 2 * n)).le
       omega
-    have hn_le_prod : (n : ℝ) ≤ √(n : ℝ) * √(L : ℝ) := by nlinarith [Real.sqrt_nonneg (n : ℝ)]
+    have hn_le_prod : (n : ℝ) ≤ √(n : ℝ) * √(L : ℝ) := by
+      nlinarith [Real.sqrt_le_sqrt (by exact_mod_cast hnL.le : (n : ℝ) ≤ L),
+        Real.mul_self_sqrt hn_pos.le, Real.sqrt_nonneg (n : ℝ)]
     have hL_le_prod : (L : ℝ) ≤ 4 * (√(n : ℝ) * √(L : ℝ)) := by cast_linarith [hL_le, hn_le_prod]
     rw [hd1, hq1]
     cast_nlinarith [hterm1, hn_le_prod, hL_le_prod]
-  · have hdiv_pos : 1 ≤ n / L := Nat.div_pos (by omega) (by omega)
-    have hd_eq : d = Nat.sqrt (n / L) := max_eq_right (Nat.sqrt_pos.2 hdiv_pos)
-    have hd_sq_le : d ^ 2 ≤ n / L := by rw [sq, hd_eq]; exact Nat.sqrt_le (n / L)
-    have hdiv_lt : n / L < (d + 1) ^ 2 := by rw [sq, hd_eq]; exact Nat.lt_succ_sqrt (n / L)
-    have hd_sq_real : (d : ℝ) ^ 2 * (L : ℝ) ≤ (n : ℝ) := by
-      exact_mod_cast (Nat.mul_le_mul_right L hd_sq_le).trans (Nat.div_mul_le_self n L)
+  · have hd_eq : d = Nat.sqrt (n / L) :=
+      max_eq_right (Nat.sqrt_pos.2 (Nat.div_pos (by omega) (by omega)))
+    have hd_sq_le : d ^ 2 ≤ n / L := by simpa [sq, hd_eq] using Nat.sqrt_le (n / L)
     have hn_le_4d2L : n ≤ 4 * d ^ 2 * L := by
-      have h1 : n < (n / L + 1) * L := by
-        rw [Nat.add_one_mul]; exact Nat.lt_div_mul_add (by omega : 0 < L)
-      have h2 : n / L + 1 ≤ (d + 1) ^ 2 := hdiv_lt
-      have h3 : (d + 1) ^ 2 ≤ 4 * d ^ 2 := by nlinarith
-      have := Nat.mul_le_mul_right L (h2.trans h3)
-      omega
+      have h1 := Nat.lt_div_mul_add (a := n) (by omega : 0 < L)
+      have h2 : n / L < (d + 1) ^ 2 := by simpa [sq, hd_eq] using Nat.lt_succ_sqrt (n / L)
+      have hd1 : 1 ≤ d := fredmanBlockSize_pos n
+      nlinarith [Nat.mul_le_mul_right L (show n / L + 1 ≤ 4 * d ^ 2 by nlinarith)]
     have hqd_nat : q * d ≤ 2 * n := by
       have h1 : q * d ≤ n + d - 1 := by
         simpa [q, fredmanNumBlocks] using Nat.div_mul_le_self (n + d - 1) d
-      have hdn : d ≤ n := (Nat.le_self_pow (by norm_num) d).trans
-        (hd_sq_le.trans (Nat.div_le_self n L))
+      have hdn : d ≤ n :=
+        (Nat.le_self_pow (by decide) d).trans (hd_sq_le.trans (Nat.div_le_self n L))
       omega
-    have hqd_le : (q : ℝ) * (d : ℝ) ≤ 2 * (n : ℝ) := by exact_mod_cast hqd_nat
-    have hd_le_sqrt : (d : ℝ) * √(L : ℝ) ≤ √(n : ℝ) := by
-      refine Real.le_sqrt_of_sq_le ?_
+    have hqd : (q : ℝ) * (d : ℝ) ≤ 2 * (n : ℝ) := by cast_linarith [hqd_nat]
+    have hd_le_sqrt : (d : ℝ) * √(L : ℝ) ≤ √(n : ℝ) := Real.le_sqrt_of_sq_le (by
       rw [mul_pow, Real.sq_sqrt (by positivity)]
-      exact hd_sq_real
-    have hq_le_sqrt : (q : ℝ) ≤ 6 * √(n : ℝ) * √(L : ℝ) := by
-      have hsqrt_lb : √(n : ℝ) ≤ 3 * (d : ℝ) * √(L : ℝ) := by
-        have h1 : (n : ℝ) ≤ (3 * (d : ℝ) * √(L : ℝ)) ^ 2 := by
-          rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity)]
-          cast_nlinarith [hn_le_4d2L]
-        exact (Real.sqrt_le_sqrt h1).trans (by rw [Real.sqrt_sq (by positivity)])
-      have hmul : (q : ℝ) * √(n : ℝ) ≤ 6 * (n : ℝ) * √(L : ℝ) := by
-        calc (q : ℝ) * √(n : ℝ)
-            ≤ (q : ℝ) * (3 * (d : ℝ) * √(L : ℝ)) :=
-              mul_le_mul_of_nonneg_left hsqrt_lb (by positivity)
-          _ = 3 * ((q : ℝ) * (d : ℝ)) * √(L : ℝ) := by ring
-          _ ≤ 3 * (2 * (n : ℝ)) * √(L : ℝ) := by gcongr
-          _ = 6 * (n : ℝ) * √(L : ℝ) := by ring
-      have hsqrt_pos : (0 : ℝ) < √(n : ℝ) := Real.sqrt_pos.2 hn_pos
-      have hsq : √(n : ℝ) * √(n : ℝ) = (n : ℝ) := Real.mul_self_sqrt hn_pos.le
-      nlinarith
+      exact_mod_cast (Nat.mul_le_mul_right L hd_sq_le).trans (Nat.div_mul_le_self n L))
+    have hsqrt_lb : √(n : ℝ) ≤ 2 * (d : ℝ) * √(L : ℝ) := by
+      rw [Real.sqrt_le_left (by positivity), mul_pow, mul_pow, Real.sq_sqrt (by positivity)]
+      cast_nlinarith [hn_le_4d2L]
+    have hq_le : (q : ℝ) ≤ 4 * √(n : ℝ) * √(L : ℝ) := by
+      have hmul : (q : ℝ) * √(n : ℝ) ≤ 4 * (n : ℝ) * √(L : ℝ) := by
+        linarith [mul_le_mul_of_nonneg_left hsqrt_lb (Nat.cast_nonneg q),
+          mul_le_mul_of_nonneg_right hqd (Real.sqrt_nonneg (L : ℝ))]
+      nlinarith [Real.sqrt_pos.2 hn_pos, Real.mul_self_sqrt hn_pos.le]
     have hterm2 : (q : ℝ) * (d : ℝ) ^ 2 * (2 * (n : ℝ) * (L : ℝ)) ≤
         4 * ((n : ℝ) ^ 2 * √(n : ℝ)) * √(L : ℝ) := by
-      have hLsq : √(L : ℝ) * √(L : ℝ) = (L : ℝ) := Real.mul_self_sqrt (by positivity)
-      calc (q : ℝ) * (d : ℝ) ^ 2 * (2 * (n : ℝ) * (L : ℝ))
-          = 2 * ((q : ℝ) * (d : ℝ)) * (n : ℝ) * ((d : ℝ) * √(L : ℝ)) * √(L : ℝ) := by
-            conv_lhs => rw [← hLsq]
-            ring
-        _ ≤ 2 * (2 * (n : ℝ)) * (n : ℝ) * √(n : ℝ) * √(L : ℝ) := by gcongr
-        _ = 4 * ((n : ℝ) ^ 2 * √(n : ℝ)) * √(L : ℝ) := by ring
-    have hterm3 : (n : ℝ) ^ 2 * (q : ℝ) ≤ 6 * ((n : ℝ) ^ 2 * √(n : ℝ)) * √(L : ℝ) := by
-      calc (n : ℝ) ^ 2 * (q : ℝ)
-          ≤ (n : ℝ) ^ 2 * (6 * √(n : ℝ) * √(L : ℝ)) :=
-            mul_le_mul_of_nonneg_left hq_le_sqrt (by positivity)
-        _ = 6 * ((n : ℝ) ^ 2 * √(n : ℝ)) * √(L : ℝ) := by ring
-    linarith
+      have h1 := mul_le_mul hqd hd_le_sqrt (by positivity) (by positivity)
+      have h2 := mul_le_mul_of_nonneg_right h1 (by positivity : (0 : ℝ) ≤ 2 * n * √(L : ℝ))
+      conv_lhs => rw [← Real.mul_self_sqrt (Nat.cast_nonneg L)]
+      linarith
+    nlinarith [mul_le_mul_of_nonneg_left hq_le (sq_nonneg (n : ℝ))]
 
 /-- **Comparison-complexity upper bound for the mergesort-based `(min, +)` product**
 (after [Fredman1976]; comparison-only variant using `List.mergeSortM`, as opposed to the
@@ -761,27 +589,17 @@ theorem countQueries_fredmanMinPlus_le (oracle : {ι : Type} → LEQuery (WithTo
       12 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (2 * n) + 1 : ℕ) : ℝ) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · have h0 : (fredmanMinPlus 0 A B).countQueries oracle = 0 := by
-      rw [FreeM.countQueries_eq_cost_one]
-      simp [fredmanMinPlus, fredmanNumBlocks, FreeM.cost_tabulateMatrix, FreeM.cost_tabulate]
-    rw [h0]
-    simp only [Nat.cast_zero, Real.zero_rpow (by norm_num : (5 : ℝ) / 2 ≠ 0), mul_zero, zero_mul,
-      le_refl]
-  · have hnat := countQueries_fredmanMinPlus_nat_le oracle n A B
-    have h1 : (((fredmanMinPlus n A B).countQueries oracle : ℕ) : ℝ) ≤
-        2 * (n : ℝ) ^ 2 + (fredmanNumBlocks n : ℝ) * (fredmanBlockSize n : ℝ) ^ 2 *
-          (2 * (n : ℝ) * (Nat.clog 2 (2 * n) : ℝ)) + (n : ℝ) ^ 2 * (fredmanNumBlocks n : ℝ) := by
-      exact_mod_cast hnat
-    have hclogL : (Nat.clog 2 (2 * n) : ℝ) ≤ ((Nat.clog 2 (2 * n) + 1 : ℕ) : ℝ) := by
-      exact_mod_cast Nat.le_succ _
-    have hnonneg : (0 : ℝ) ≤ (fredmanNumBlocks n : ℝ) * (fredmanBlockSize n : ℝ) ^ 2 *
-        (2 * (n : ℝ)) := by positivity
-    have hreal : (((fredmanMinPlus n A B).countQueries oracle : ℕ) : ℝ) ≤
-        2 * (n : ℝ) ^ 2 + (fredmanNumBlocks n : ℝ) * (fredmanBlockSize n : ℝ) ^ 2 *
-          (2 * (n : ℝ) * ((Nat.clog 2 (2 * n) + 1 : ℕ) : ℝ)) +
-          (n : ℝ) ^ 2 * (fredmanNumBlocks n : ℝ) := by
-      have hmul := mul_le_mul_of_nonneg_left hclogL hnonneg
-      nlinarith
-    exact hreal.trans (fredmanMinPlus_real_balance hn)
+      simp [FreeM.countQueries_eq_cost_one, fredmanMinPlus, fredmanNumBlocks,
+        FreeM.cost_tabulateMatrix, FreeM.cost_tabulate]
+    simp [h0]
+  · refine le_trans ?_ (fredmanMinPlus_real_balance hn)
+    have hnat : (fredmanMinPlus n A B).countQueries oracle ≤
+        2 * n ^ 2 + fredmanNumBlocks n * fredmanBlockSize n ^ 2 *
+          (2 * n * (Nat.clog 2 (2 * n) + 1)) + n ^ 2 * fredmanNumBlocks n :=
+      (countQueries_fredmanMinPlus_nat_le oracle n A B).trans (by
+        gcongr
+        exact Nat.le_succ _)
+    exact_mod_cast hnat
 
 /-! ### Section 3: Comparison-counted APSP via log-free Kleene block recursion -/
 
@@ -802,12 +620,7 @@ private lemma eval_minMatQ (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι �
   rw [minMatQ, FreeM.eval_tabulateMatrix]
   ext i j
   rw [Matrix.of_apply, Matrix.add_apply, FreeM.eval_bind, FreeM.eval_pure, LEQuery.eval_ask,
-    horacle]
-  by_cases h : untrop (A i j) ≤ untrop (B i j)
-  · simp only [decide_eq_true h, ↓reduceIte]
-    exact (add_eq_left (untrop_le_iff.1 h)).symm
-  · simp only [decide_eq_false h, Bool.false_eq_true, ↓reduceIte]
-    exact (add_eq_right (untrop_le_iff.1 (le_of_not_ge h))).symm
+    horacle, ite_decide_untrop_le]
 
 private lemma countQueries_minMatQ (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι → ι) (m : ℕ)
     (A B : Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ))) :
@@ -829,38 +642,25 @@ private lemma countQueries_apspViaMinPlus_minMatQ_le
     {n : ℕ} (hn : 1 ≤ n) (W : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     (((apspViaMinPlus mp minMatQ W).countQueries oracle : ℕ) : ℝ) ≤
       3 * τ (2 * n) + 4 * (n : ℝ) ^ 2 := by
-  let σ : ℕ → ℝ := fun m => (m : ℝ) ^ 2
-  have hσ0 (m : ℕ) : 0 ≤ σ m := by dsimp only [σ]; positivity
-  have hdoubleσ (m : ℕ) (_hm : 1 ≤ m) : 4 * σ m ≤ σ (2 * m) := by
-    dsimp only [σ]; cast_linarith
-  have hgen : ∀ {α : Type} (p : FreeM (LEQuery (WithTop ℤ)) α),
-      ((p.countQueries oracle : ℕ) : ℝ) = p.cost oracle (fun _ => (1 : ℝ)) := fun p => by
+  have hgen {α : Type} (p : FreeM (LEQuery (WithTop ℤ)) α) :
+      ((p.countQueries oracle : ℕ) : ℝ) = p.cost oracle (fun _ => (1 : ℝ)) := by
     rw [FreeM.countQueries_eq_cost_one]
     simpa using FreeM.map_cost (Nat.castAddMonoidHom ℝ) oracle (fun _ => (1 : ℕ)) p
-  have hmp_real (m : ℕ) (A B : Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ))) :
-      (mp m A B).cost oracle (fun _ => (1 : ℝ)) ≤ τ m := by
-    rw [← hgen]; exact hmp m A B
-  have hadd_real (m : ℕ) (A B : Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ))) :
-      (minMatQ m A B).cost oracle (fun _ => (1 : ℝ)) ≤ σ m := by
-    rw [← hgen, countQueries_minMatQ]; dsimp only [σ]; exact_mod_cast le_rfl
   rw [hgen]
-  refine (cost_apspViaMinPlus_le oracle (fun _ => (1 : ℝ)) hτ0 hσ0 hdoubleτ hdoubleσ
-    hmp_real hadd_real W).trans ?_
-  set k := Nat.clog 2 (max n 1)
-  have hk_le : 2 ^ k ≤ 2 * n := by
-    rw [show k = Nat.clog 2 n by simp [k, max_eq_left hn]]
-    rcases eq_or_lt_of_le hn with rfl | hgt
+  refine (cost_apspViaMinPlus_le oracle (fun _ => (1 : ℝ)) (σ := fun m => (m : ℝ) ^ 2)
+    hτ0 (fun _ => by positivity) hdoubleτ (fun _ _ => by cast_linarith)
+    (fun m A B => (hgen _).symm.trans_le (hmp m A B))
+    (fun m A B => by
+      rw [← hgen, countQueries_minMatQ]
+      exact_mod_cast le_rfl) W).trans ?_
+  have hk_le : 2 ^ Nat.clog 2 (max n 1) ≤ 2 * n := by
+    rw [max_eq_left hn]
+    rcases hn.eq_or_lt with rfl | hgt
     · norm_num
-    · have hpos : 1 ≤ Nat.clog 2 n := Nat.clog_pos one_lt_two hgt
-      have hlt : 2 ^ (Nat.clog 2 n - 1) < n := Nat.pow_pred_clog_lt_self 2 hgt
-      calc 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-            rw [← pow_succ', Nat.sub_add_cancel hpos]
-        _ ≤ 2 * n := Nat.mul_le_mul_left 2 hlt.le
-  have hτ_le : τ (2 ^ k) ≤ τ (2 * n) := hmono hk_le
-  have h2k_real : ((2 ^ k : ℕ) : ℝ) ≤ 2 * (n : ℝ) := by exact_mod_cast hk_le
-  have hσ_le : σ (2 ^ k) ≤ 4 * (n : ℝ) ^ 2 := by
-    dsimp only [σ]; nlinarith [Nat.cast_nonneg (α := ℝ) (2 ^ k)]
-  linarith
+    · have hlt : 2 ^ (Nat.clog 2 n - 1) < n := Nat.pow_pred_clog_lt_self 2 hgt
+      rw [← Nat.sub_add_cancel (Nat.clog_pos one_lt_two hgt), pow_succ']
+      exact Nat.mul_le_mul_left 2 hlt.le
+  cast_nlinarith [hk_le, hmono hk_le, pow_nonneg (zero_le_two (α := ℝ)) (Nat.clog 2 (max n 1))]
 
 /-- **Comparison-complexity APSP algorithm** in `FreeM (LEQuery (WithTop ℤ))` (after
 [Fredman1976]): combines `fredmanMinPlus` and comparison-counted matrix addition with log-free
@@ -888,68 +688,38 @@ theorem countQueries_fredmanAPSP_le (oracle : {ι : Type} → LEQuery (WithTop �
     (((fredmanAPSP W).countQueries oracle : ℕ) : ℝ) ≤
       208 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have hblk0 : ∀ (k : ℕ) (M : Matrix (Fin (2 ^ k)) (Fin (2 ^ k)) (MinTropical (WithTop ℤ))),
+  · have h0 : ∀ (k : ℕ) (M : Matrix (Fin (2 ^ k)) (Fin (2 ^ k)) (MinTropical (WithTop ℤ))),
         k = 0 → (apspBlockRec fredmanMinPlus minMatQ k M).countQueries oracle = 0 := by
       rintro _ M rfl
       simp [apspBlockRec]
-    have h0 : (fredmanAPSP W).countQueries oracle = 0 := by
-      rw [fredmanAPSP, apspViaMinPlus, FreeM.countQueries_bind]
-      simp [hblk0 _ _ (by decide : Nat.clog 2 (max 0 1) = 0)]
-    rw [h0]
-    simp only [Nat.cast_zero, Real.zero_rpow (by norm_num : (5 : ℝ) / 2 ≠ 0), mul_zero, zero_mul,
-      le_refl]
+    simp [fredmanAPSP, apspViaMinPlus, h0 _ _ (by decide : Nat.clog 2 (max 0 1) = 0)]
   let τ : ℕ → ℝ := fun m =>
     12 * (m : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (2 * m) + 1 : ℕ) : ℝ)
-  have hτ0 (m : ℕ) : 0 ≤ τ m := by dsimp [τ]; positivity
-  have hmono : Monotone τ := by
-    intro a b hab
+  have hmono : Monotone τ := fun a b hab => by
     dsimp only [τ]
-    have hab_r : (a : ℝ) ≤ (b : ℝ) := by exact_mod_cast hab
-    have hpow := Real.rpow_le_rpow (by positivity) hab_r (by positivity : (0 : ℝ) ≤ 5 / 2)
-    have hclog : √((Nat.clog 2 (2 * a) + 1 : ℕ) : ℝ) ≤ √((Nat.clog 2 (2 * b) + 1 : ℕ) : ℝ) :=
-      Real.sqrt_le_sqrt
-        (by exact_mod_cast Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1)
     gcongr
-  have hdoubleτ (m : ℕ) (_hm : 1 ≤ m) : 4 * τ m ≤ τ (2 * m) := by
+  have hdoubleτ (m : ℕ) (_ : 1 ≤ m) : 4 * τ m ≤ τ (2 * m) := by
     dsimp only [τ]
-    have hpow : ((2 * m : ℕ) : ℝ) ^ ((5 : ℝ) / 2) =
-        (2 : ℝ) ^ ((5 : ℝ) / 2) * (m : ℝ) ^ ((5 : ℝ) / 2) := by
-      rw [Nat.cast_mul, Nat.cast_ofNat, Real.mul_rpow (by positivity) (by positivity)]
-    have h2_ge4 : (4 : ℝ) ≤ (2 : ℝ) ^ ((5 : ℝ) / 2) := by
-      have h1 := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2)
-        (by norm_num : (2 : ℝ) ≤ 5 / 2)
-      have h4 : (2 : ℝ) ^ (2 : ℝ) = 4 := by norm_num
-      linarith
-    have hclog : √((Nat.clog 2 (2 * m) + 1 : ℕ) : ℝ) ≤
-        √((Nat.clog 2 (2 * (2 * m)) + 1 : ℕ) : ℝ) :=
-      Real.sqrt_le_sqrt
-        (by exact_mod_cast Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1)
-    rw [hpow]
-    calc 4 * (12 * (m : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (2 * m) + 1 : ℕ) : ℝ))
-        = 12 * (4 * (m : ℝ) ^ ((5 : ℝ) / 2)) * √((Nat.clog 2 (2 * m) + 1 : ℕ) : ℝ) := by ring
-      _ ≤ 12 * ((2 : ℝ) ^ ((5 : ℝ) / 2) * (m : ℝ) ^ ((5 : ℝ) / 2)) *
-            √((Nat.clog 2 (2 * (2 * m)) + 1 : ℕ) : ℝ) := by gcongr
-  refine (countQueries_apspViaMinPlus_minMatQ_le oracle hτ0 hmono hdoubleτ
-    (countQueries_fredmanMinPlus_le oracle) hn W).trans ?_
+    rw [Nat.cast_mul, Nat.cast_ofNat, Real.mul_rpow (by positivity) (by positivity),
+      ← mul_assoc 4, ← mul_assoc 4 12, mul_comm 4 12, mul_assoc 12 4]
+    have h2 : (4 : ℝ) ≤ (2 : ℝ) ^ ((5 : ℝ) / 2) := by
+      simpa [show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num] using
+        Real.rpow_le_rpow_of_exponent_le one_le_two (by norm_num : (2 : ℝ) ≤ 5 / 2)
+    have hclog := Nat.clog_mono_right 2 (show 2 * m ≤ 2 * (2 * m) by omega)
+    gcongr
+  refine (countQueries_apspViaMinPlus_minMatQ_le oracle (fun _ => by dsimp only [τ]; positivity)
+    hmono hdoubleτ (countQueries_fredmanMinPlus_le oracle) hn W).trans ?_
   dsimp only [τ]
-  rw [show 2 * (2 * n) = 4 * n by ring]
+  rw [show 2 * (2 * n) = 4 * n by ring, Nat.cast_mul, Nat.cast_ofNat,
+    Real.mul_rpow (by positivity) (by positivity)]
   have h252 : (2 : ℝ) ^ ((5 : ℝ) / 2) ≤ 17 / 3 := by
-    have h1 : ((2 : ℝ) ^ ((5 : ℝ) / 2)) ^ 2 = 32 := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul zero_le_two]; norm_num
+    have : ((2 : ℝ) ^ ((5 : ℝ) / 2)) ^ 2 = 32 := by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul zero_le_two]
+      norm_num
     nlinarith [Real.rpow_nonneg zero_le_two ((5 : ℝ) / 2)]
-  have hpow : ((2 * n : ℕ) : ℝ) ^ ((5 : ℝ) / 2) ≤ (17 / 3) * (n : ℝ) ^ ((5 : ℝ) / 2) := by
-    rw [Nat.cast_mul, Nat.cast_ofNat, Real.mul_rpow (by positivity) (by positivity)]
-    exact mul_le_mul_of_nonneg_right h252 (by positivity)
-  have hsq_term : 4 * (n : ℝ) ^ 2 ≤
-      4 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ) := by
-    linarith [sq_le_rpow_five_div_two_mul_sqrt hn (by omega : 1 ≤ Nat.clog 2 (4 * n) + 1)]
-  have htau_term :
-      3 * (12 * ((2 * n : ℕ) : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ)) ≤
-        204 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ) := by
-    calc 3 * (12 * ((2 * n : ℕ) : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ))
-        ≤ 3 * (12 * ((17 / 3) * (n : ℝ) ^ ((5 : ℝ) / 2)) *
-            √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ)) := by gcongr
-      _ = 204 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ) := by ring
+  have hsq := sq_le_rpow_five_div_two_mul_sqrt hn (Nat.le_add_left 1 (Nat.clog 2 (4 * n)))
+  have htau := mul_le_mul_of_nonneg_right h252 (by positivity :
+    (0 : ℝ) ≤ 36 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ))
   linarith
 
 end Cslib.Query

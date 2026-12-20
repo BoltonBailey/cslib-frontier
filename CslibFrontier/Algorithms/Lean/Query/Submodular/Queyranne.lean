@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
 public import CslibFrontier.Algorithms.Lean.Submodular.Queyranne
 public import Cslib.Algorithms.Lean.Query.Bounds
@@ -121,8 +120,7 @@ private theorem eval_qScanM_best_mem
     simp only [qScanM, FreeM.eval_bind, ValueQuery.eval_ask]
     by_cases h : oracle (.value (A ∪ b)) + sBest < vBest + sb <;> simp only [h, ↓reduceIte]
     · exact (ih b sb _).imp fun _ => List.mem_cons_of_mem _
-    · exact (ih best sBest vBest).imp fun _ hs => (List.mem_cons.mp hs).elim
-        (List.mem_cons.mpr ∘ .inl) (List.mem_cons_of_mem _ ∘ List.mem_cons_of_mem _)
+    · exact (ih best sBest vBest).imp fun _ hs => by simp_all only [List.mem_cons]; tauto
 
 private theorem eraseBlock_qScanM_eq_cons
     (oracle : {ι : Type} → ValueQuery V β ι → ι)
@@ -141,7 +139,8 @@ private theorem eraseBlock_qScanM_eq_cons
   | nil => simp [her] at hlen_er
   | cons d₀ ds =>
     refine ⟨sBest, d₀, ds, hsBest, rfl, ?_⟩
-    simp only [her, List.length_cons] at hlen_er; omega
+    simp only [her, List.length_cons] at hlen_er
+    omega
 
 private theorem countQueries_qSearchStepsM_eq
     (oracle : {ι : Type} → ValueQuery V β ι → ι) :
@@ -151,15 +150,15 @@ private theorem countQueries_qSearchStepsM_eq
   | 0, _, _, _, _, _ => by simp [qSearchStepsM]
   | _ + 1, _, _, _, [], hlen => by simp at hlen
   | k + 1, A, prev, c₀, c₁ :: cs, hlen => by
-    obtain ⟨_, d₀, ds, -, her, hds_len⟩ := eraseBlock_qScanM_eq_cons oracle A c₀ c₁ cs
-    have hds : ds.length = k := by simp only [List.length_cons] at hlen; omega
+    rcases c₀ with ⟨b₀, s₀⟩
+    obtain ⟨_, d₀, ds, -, her, hds_len⟩ := eraseBlock_qScanM_eq_cons oracle A (b₀, s₀) c₁ cs
+    set best := ((qScanM ValueQuery.ask A b₀ s₀
+      (oracle (.value (A ∪ b₀))) (c₁ :: cs)).eval oracle).best
+    have ih := countQueries_qSearchStepsM_eq oracle k (A ∪ best) best d₀ ds
+      (by simp at hlen; omega)
     simp only [qSearchStepsM, FreeM.countQueries_bind, ValueQuery.countQueries_ask,
-      ValueQuery.eval_ask, countQueries_qScanM, her, hlen]
-    have ih := countQueries_qSearchStepsM_eq oracle k
-      (A ∪ ((qScanM ValueQuery.ask A c₀.1 c₀.2
-        (oracle (.value (A ∪ c₀.1))) (c₁ :: cs)).eval oracle).best)
-      ((qScanM ValueQuery.ask A c₀.1 c₀.2
-        (oracle (.value (A ∪ c₀.1))) (c₁ :: cs)).eval oracle).best d₀ ds hds
+      ValueQuery.eval_ask, countQueries_qScanM, hlen]
+    rw [her]
     nlinarith
 
 private theorem eval_qSearchStepsM_spec
@@ -173,9 +172,8 @@ private theorem eval_qSearchStepsM_spec
       let res := (qSearchStepsM ValueQuery.ask k A prev c₀ cs).eval oracle
       res.fst ∈ blocks ∧ res.snd ∈ blocks ∧ res.fst ≠ res.snd
   | 0, _, prev, (t, st), _, _, hprev, hmem, _, hnot => by
-    have ht : t ∈ blocks := hmem (t, st) List.mem_cons_self
-    have hne : prev ≠ t := fun h => hnot (by simp [h])
-    simpa [qSearchStepsM] using ⟨hprev, ht, hne⟩
+    simpa [qSearchStepsM] using
+      ⟨hprev, hmem (t, st) List.mem_cons_self, fun h => hnot (by simp [h])⟩
   | _ + 1, _, _, _, [], hlen, _, _, _, _ => by simp at hlen
   | k + 1, A, prev, c₀, c₁ :: cs, hlen, _, hmem, hnd, _ => by
     obtain ⟨sBest, d₀, ds, hsBest, her, hds_len⟩ := eraseBlock_qScanM_eq_cons oracle A c₀ c₁ cs
@@ -183,12 +181,11 @@ private theorem eval_qSearchStepsM_spec
       (oracle (.value (A ∪ c₀.1))) (c₁ :: cs)).eval oracle).best
     have hsub' : ∀ p ∈ d₀ :: ds, p ∈ c₀ :: c₁ :: cs ∧ p.1 ≠ best := fun p hp =>
       (mem_eraseBlock_iff hnd).mp (her ▸ hp)
-    have hds : ds.length = k := by simp only [List.length_cons] at hlen; omega
-    have ih := eval_qSearchStepsM_spec oracle k (A ∪ best) best d₀ ds hds
-      (hmem (best, sBest) hsBest) (fun p hp => hmem p (hsub' p hp).1)
-      (her ▸ nodup_fst_eraseBlock best hnd)
-      (fun hin => by obtain ⟨p, hp, hpeq⟩ := List.mem_map.mp hin; exact (hsub' p hp).2 hpeq)
-    simpa [qSearchStepsM, her, best] using ih
+    simpa [qSearchStepsM, her, best] using
+      eval_qSearchStepsM_spec oracle k (A ∪ best) best d₀ ds (by simp at hlen; omega)
+        (hmem (best, sBest) hsBest) (fun p hp => hmem p (hsub' p hp).1)
+        (her ▸ nodup_fst_eraseBlock best hnd)
+        (fun hin => by obtain ⟨p, hp, hpeq⟩ := List.mem_map.mp hin; exact (hsub' p hp).2 hpeq)
 
 omit [DecidableEq V] [Add β] [LT β] [DecidableLT β] in
 private theorem eval_qSingletonsM_cons_eq_cons
@@ -197,12 +194,10 @@ private theorem eval_qSingletonsM_cons_eq_cons
       c₀ :: cs ∧ (c₀ :: cs).map Prod.fst = b₁ :: bs ∧ cs.length = bs.length := by
   have hmap := map_fst_eval_qSingletonsM oracle (b₁ :: bs)
   cases hc : (qSingletonsM (ValueQuery.ask (α := V) (β := β)) (b₁ :: bs)).eval oracle with
-  | nil => rw [hc] at hmap; simp at hmap
+  | nil => simp [hc] at hmap
   | cons c₀ cs =>
     rw [hc] at hmap
-    exact ⟨c₀, cs, rfl, hmap, by
-      have hl := congrArg List.length hmap
-      simp only [List.length_map, List.length_cons] at hl; omega⟩
+    exact ⟨c₀, cs, rfl, hmap, by simpa using congrArg List.length hmap⟩
 
 private theorem countQueries_qSearchM_eq
     (oracle : {ι : Type} → ValueQuery V β ι → ι)
@@ -235,25 +230,19 @@ private theorem countQueries_queyranneRecM_eq
       6 * (queyranneRecM ValueQuery.ask steps blocks).countQueries oracle + 12 * (steps + 2) =
         (steps + 2) * (steps + 3) * (steps + 4) + 6
   | 0, blocks, _, _, hlen => by
-    rcases blocks with _ | ⟨b₀, _ | ⟨b₁, bs⟩⟩ <;> simp at hlen
-    simp [queyranneRecM]
+    rcases blocks with _ | ⟨b₀, _ | ⟨b₁, bs⟩⟩ <;> simp_all [queyranneRecM]
   | steps + 1, blocks, hne, hdisj, hlen => by
     rcases blocks with _ | ⟨b₀, _ | ⟨b₁, bs⟩⟩ <;> simp at hlen
     have hnd := hdisj.nodup_of_notMem_bot fun h => (hne ∅ h).ne_empty rfl
     have hsearch := eval_qSearchM_mem oracle hnd
     set sr := (qSearchM ValueQuery.ask b₀ b₁ bs).eval oracle
     have hmerge := mergeBlocks_nonempty_disjoint hne hdisj hsearch.1 hsearch.2.1
-    have hlen' : (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)).length = steps + 2 := by
-      have hm := length_mergeBlocks hsearch.1 hsearch.2.1 hsearch.2.2
-      simp only [List.length_cons] at hm
-      omega
+    have hm := length_mergeBlocks hsearch.1 hsearch.2.1 hsearch.2.2
     have ih := countQueries_queyranneRecM_eq oracle steps
-      (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)) hmerge.1 hmerge.2 hlen'
+      (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)) hmerge.1 hmerge.2 (by simp at hm; omega)
     have hq := countQueries_qSearchM_eq oracle b₀ b₁ bs
-    have hbs : bs.length = steps + 1 := by omega
-    rw [hbs] at hq
     simp only [queyranneRecM, FreeM.countQueries_bind]
-    split_ifs <;> simp only [FreeM.countQueries_pure, add_zero] <;> linarith
+    split_ifs <;> simp only [FreeM.countQueries_pure, add_zero] <;> nlinarith
 
 /-- **Exact value-oracle query complexity** ([Queyranne1998]): when `2 ≤ n := vs.toFinset.card`,
 against any value oracle `queyranneQuery vs` performs `Q` queries satisfying
@@ -263,13 +252,11 @@ theorem countQueries_queyranneQuery_eq
     6 * (queyranneQuery vs).countQueries oracle + 12 * vs.toFinset.card =
       vs.toFinset.card * (vs.toFinset.card + 1) * (vs.toFinset.card + 2) + 6 := by
   have hu_len : vs.eraseDups.length = vs.toFinset.card := List.length_eraseDups vs
-  have hne : ∀ b ∈ vs.eraseDups.map ({·} : V → Finset V), b.Nonempty :=
-    List.forall_mem_map.mpr fun v _ => Finset.singleton_nonempty v
-  have hdisj : (vs.eraseDups.map ({·} : V → Finset V)).Pairwise Disjoint :=
-    List.pairwise_map.mpr ((List.nodup_eraseDups (l := vs)).imp Finset.disjoint_singleton.mpr)
   have hm : vs.toFinset.card = (vs.eraseDups.length - 2) + 2 := by omega
   rw [hm]
-  exact countQueries_queyranneRecM_eq oracle (vs.eraseDups.length - 2) _ hne hdisj
+  exact countQueries_queyranneRecM_eq oracle (vs.eraseDups.length - 2) _
+    (List.forall_mem_map.mpr fun v _ => Finset.singleton_nonempty v)
+    (List.pairwise_map.mpr ((List.nodup_eraseDups (l := vs)).imp Finset.disjoint_singleton.mpr))
     (by rw [List.length_map]; omega)
 
 /-- On degenerate inputs with fewer than two distinct elements, `queyranneQuery vs` makes `1`
@@ -285,11 +272,8 @@ theorem countQueries_queyranneQuery_eq_one_of_lt_two
 theorem three_mul_countQueries_queyranneQuery_le
     (oracle : {ι : Type} → ValueQuery V β ι → ι) {vs : List V} (hvs : 2 ≤ vs.toFinset.card) :
     3 * (queyranneQuery vs).countQueries oracle ≤ vs.toFinset.card ^ 3 := by
-  have heq := countQueries_queyranneQuery_eq oracle hvs
-  set n := vs.toFinset.card
-  rcases Nat.eq_or_lt_of_le hvs with heq2 | hn
-  · rw [← heq2] at heq ⊢; omega
-  · nlinarith
+  have := countQueries_queyranneQuery_eq oracle hvs
+  nlinarith [Nat.mul_le_mul_right vs.toFinset.card hvs]
 
 /-- Pointwise cubic upper bound valid for all input lists `vs`, including degenerate lists with
 `vs.toFinset.card < 2`. -/
@@ -297,12 +281,11 @@ theorem countQueries_queyranneQuery_le
     (oracle : {ι : Type} → ValueQuery V β ι → ι) (vs : List V) :
     (queyranneQuery vs).countQueries oracle ≤ vs.length ^ 3 + 1 := by
   by_cases hvs : 2 ≤ vs.toFinset.card
-  · have hcube : (queyranneQuery vs).countQueries oracle ≤ vs.toFinset.card ^ 3 :=
-      (Nat.le_mul_of_pos_left _ (by omega)).trans
-        (three_mul_countQueries_queyranneQuery_le oracle hvs)
-    exact (hcube.trans (Nat.pow_le_pow_left (List.toFinset_card_le vs) 3)).trans (Nat.le_succ _)
-  · rw [countQueries_queyranneQuery_eq_one_of_lt_two oracle (Nat.lt_of_not_le hvs)]
-    exact Nat.le_add_left 1 _
+  · have := three_mul_countQueries_queyranneQuery_le oracle hvs
+    have := Nat.pow_le_pow_left (List.toFinset_card_le vs) 3
+    omega
+  · rw [countQueries_queyranneQuery_eq_one_of_lt_two oracle (by omega)]
+    omega
 
 /-- Uniform `Cslib.Query.UpperBound`: `queyranneQuery` uses `n³ + 1 = O(|V|³)` value queries on
 inputs of list length at most `n` against every oracle. -/
@@ -325,8 +308,7 @@ theorem eval_queyranneQuery_spec {V β : Type} [DecidableEq V] [Fintype V]
     let res := (queyranneQuery vs).eval (ValueQuery.oracleOf f)
     IsNonTrivialCut res.cut ∧ res.val = f res.cut ∧
       ∀ C : Finset V, IsNonTrivialCut C → f res.cut ≤ f C := by
-  rw [eval_queyranneQuery_oracleOf]
-  exact queyranne_spec hf hsym hV hcov
+  simpa only [eval_queyranneQuery_oracleOf] using queyranne_spec hf hsym hV hcov
 
 end OracleMinimization
 

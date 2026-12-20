@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlus
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic
 public import Mathlib.Data.Matrix.Block
-import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.Order.Group.Abs
 
 /-!
 # `FreeM Q` subroutine call-count steps for subcubic equivalences and log-free Kleene APSP
@@ -127,22 +125,15 @@ instance {I : Type*} [Fintype I] (D : Matrix I I (MinTropical (WithTop ℤ))) :
 theorem isPseudoEMetricMatrix_iff_mul_self {I : Type*} [Fintype I]
     (D : Matrix I I (MinTropical (WithTop ℤ))) :
     IsPseudoEMetricMatrix D ↔ (∀ i j, D i j = D j i) ∧ (∀ i, D i i = 1) ∧ D * D = D := by
-  constructor
-  · rintro ⟨hsym, hdiag, htri⟩
-    refine ⟨hsym, hdiag, Matrix.ext fun i j => le_antisymm ?_ ?_⟩
-    · rw [Matrix.mul_apply]
-      calc ∑ k : I, D i k * D k j ≤ D i i * D i j := sum_le_of_mem _ (Finset.mem_univ i)
-        _ = D i j := by rw [hdiag i, one_mul]
-    · rw [Matrix.mul_apply]
-      have hne : (Finset.univ : Finset I).Nonempty := ⟨i, Finset.mem_univ i⟩
-      obtain ⟨k, -, hk⟩ := exists_sum_eq hne (fun k => D i k * D k j)
-      rw [hk, ← untrop_le_iff, untrop_mul]
-      exact htri i j k
-  · rintro ⟨hsym, hdiag, hmul⟩
-    refine ⟨hsym, hdiag, fun i j k => ?_⟩
-    have hle : D i j ≤ D i k * D k j := by
+  refine and_congr_right fun _ => and_congr_right fun hdiag =>
+    ⟨fun htri => Matrix.ext fun i j => le_antisymm ?_ ?_, fun hmul i j k => ?_⟩
+  · simpa [Matrix.mul_apply, hdiag i] using
+      sum_le_of_mem (fun k => D i k * D k j) (Finset.mem_univ i)
+  · obtain ⟨k, -, hk⟩ := exists_sum_eq ⟨i, Finset.mem_univ i⟩ (fun k => D i k * D k j)
+    simpa [Matrix.mul_apply, hk, ← untrop_le_iff] using htri i j k
+  · have hle : D i j ≤ D i k * D k j := by
       conv_lhs => rw [← hmul, Matrix.mul_apply]
-      exact sum_le_of_mem (f := fun x => D i x * D x j) (Finset.mem_univ k)
+      exact sum_le_of_mem (fun x => D i x * D x j) (Finset.mem_univ k)
     simpa only [← untrop_le_iff, untrop_mul] using hle
 
 end Cslib.Algorithms.ShortestPaths
@@ -190,12 +181,8 @@ private def minFiniteEntry {n : ℕ} (M : Matrix (Fin n) (Fin n) (MinTropical (W
 
 private lemma minFiniteEntry_le {n : ℕ} (M : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ)))
     (i j : Fin n) {x : ℤ} (hx : untrop (M i j) = (x : WithTop ℤ)) :
-    minFiniteEntry M ≤ x := by
-  have hmem : (i, j) ∈ (Finset.univ : Finset (Fin n × Fin n)) := Finset.mem_univ _
-  have hle := Finset.fold_min_le (s := (Finset.univ : Finset (Fin n × Fin n)))
-    (b := (0 : ℤ)) (f := fun p : Fin n × Fin n =>
-      match untrop (M p.1 p.2) with | ⊤ => 0 | (z : ℤ) => z) (c := x)
-  exact hle.2 (Or.inr ⟨(i, j), hmem, by simp [hx]⟩)
+    minFiniteEntry M ≤ x :=
+  (Finset.fold_min_le _).2 (Or.inr ⟨(i, j), Finset.mem_univ _, by simp [hx]⟩)
 
 /-- Auxiliary target matrix `D(A, B, C)` for the `FreeM Q` reduction after
 [VassilevskaWilliamsWilliams2018]: maps finite `C i j = c` to `-c` and missing `C i j = ⊤` to
@@ -215,57 +202,28 @@ private lemma negTriVerifyTarget_lt_mul_of_top {n : ℕ}
   cases hab : untrop ((A * B) i j) with
   | top => exact WithTop.coe_lt_top _
   | coe z =>
-    rw [Matrix.mul_apply] at hab
-    have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨i, Finset.mem_univ i⟩
-    obtain ⟨k, -, hk⟩ := exists_sum_eq hne (fun k => A i k * B k j)
-    rw [hk, untrop_mul] at hab
+    obtain ⟨k, -, hk⟩ := exists_sum_eq ⟨i, Finset.mem_univ i⟩ (fun k => A i k * B k j)
+    rw [Matrix.mul_apply, hk, untrop_mul] at hab
     obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.1 hab
-    have hA := minFiniteEntry_le A i k ha.symm
-    have hB := minFiniteEntry_le B k j hb.symm
-    exact WithTop.coe_lt_coe.2 (by omega)
+    exact WithTop.coe_lt_coe.2 (by
+      linarith [minFiniteEntry_le A i k ha.symm, minFiniteEntry_le B k j hb.symm])
 
 private lemma add_negTriVerifyTarget_eq_iff {n : ℕ}
     (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     A * B + negTriVerifyTarget A B C = negTriVerifyTarget A B C ↔ ¬ HasNegTriangle A B C := by
-  rw [hasNegTriangle_iff]
-  push Not
-  constructor
-  · intro hEq i j
-    have hij := congrArg (fun M => untrop (M i j)) hEq
-    simp only [Matrix.add_apply, untrop_add, min_eq_right_iff] at hij
-    dsimp only [negTriVerifyTarget, Matrix.of_apply] at hij
-    cases hc : untrop (C i j) with
-    | top =>
-      rw [add_top]
-      exact le_top
-    | coe c =>
-      rw [hc] at hij
-      cases hab : untrop ((A * B) i j) with
-      | top =>
-        rw [top_add]
-        exact le_top
-      | coe z =>
-        rw [hab] at hij
-        simp only [untrop_trop, WithTop.coe_le_coe] at hij
-        rw [← WithTop.coe_add, ← WithTop.coe_zero, WithTop.coe_le_coe]
-        omega
-  · intro hNo
-    refine Matrix.ext fun i j => untrop_injective ?_
-    simp only [Matrix.add_apply, untrop_add, min_eq_right_iff]
-    dsimp only [negTriVerifyTarget, Matrix.of_apply]
-    cases hc : untrop (C i j) with
-    | top =>
-      simp only [untrop_trop]
-      exact (negTriVerifyTarget_lt_mul_of_top A B i j).le
-    | coe c =>
-      simp only [untrop_trop]
-      have hnoj := hNo i j
-      rw [hc] at hnoj
-      cases hab : untrop ((A * B) i j) with
-      | top => exact le_top
-      | coe z =>
-        rw [hab, ← WithTop.coe_add, ← WithTop.coe_zero, WithTop.coe_le_coe] at hnoj
-        exact WithTop.coe_le_coe.2 (by omega)
+  rw [hasNegTriangle_iff, ← Matrix.ext_iff]
+  simp only [not_exists, not_lt, ← untrop_injective.eq_iff, Matrix.add_apply, untrop_add,
+    min_eq_right_iff, negTriVerifyTarget, Matrix.of_apply]
+  refine forall₂_congr fun i j => ?_
+  cases untrop (C i j) with
+  | top => simpa only [untrop_trop, add_top, le_top, iff_true] using
+      (negTriVerifyTarget_lt_mul_of_top A B i j).le
+  | coe c =>
+    cases untrop ((A * B) i j) with
+    | top => simp
+    | coe z =>
+      simp only [untrop_trop, ← WithTop.coe_add, ← WithTop.coe_zero, WithTop.coe_le_coe]
+      omega
 
 private def twoEquiv (n : ℕ) : Fin (2 * n) ≃ Fin n ⊕ Fin n :=
   (finCongr (two_mul n)).trans finSumFinEquiv.symm
@@ -297,41 +255,15 @@ theorem eval_negTriViaMinPlusVerify {n : ℕ} (oracle : {ι : Type} → Q ι →
     (hver : ∀ X Y Z, (verify X Y Z).eval oracle = true ↔ X * Y = Z)
     (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     (negTriViaMinPlusVerify verify A B C).eval oracle = decide (HasNegTriangle A B C) := by
-  rw [negTriViaMinPlusVerify, FreeM.eval_bind, FreeM.eval_pure]
-  set D := negTriVerifyTarget A B C
-  set e := twoEquiv n
-  have hmul :
-      (Matrix.fromBlocks A (1 : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) 0 0).submatrix
-          e e *
-      (Matrix.fromBlocks B 0 D 0).submatrix e e =
-      (Matrix.fromBlocks (A * B + D) 0 0 0).submatrix e e := by
-    rw [Matrix.submatrix_mul_equiv, Matrix.fromBlocks_multiply]
-    simp only [one_mul, mul_zero, zero_mul, add_zero]
-  have heq :
-      ((Matrix.fromBlocks A (1 : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) 0 0).submatrix
-          e e *
-        (Matrix.fromBlocks B 0 D 0).submatrix e e =
-        (Matrix.fromBlocks D 0 0 0).submatrix e e) ↔ ¬ HasNegTriangle A B C := by
-    rw [hmul]
-    constructor
-    · intro h
-      have hblk :
-          (Matrix.fromBlocks (A * B + D) 0 0 0 :
-              Matrix (Fin n ⊕ Fin n) (Fin n ⊕ Fin n) (MinTropical (WithTop ℤ))) =
-          Matrix.fromBlocks D 0 0 0 := by
-        ext u v
-        have := congrArg (fun M => M (e.symm u) (e.symm v)) h
-        simpa only [Matrix.submatrix_apply, Equiv.apply_symm_apply] using this
-      have h11 : A * B + D = D := by
-        ext i j
-        have := congrArg (fun M => M (.inl i) (.inl j)) hblk
-        simpa only [Matrix.fromBlocks_apply₁₁] using this
-      exact (add_negTriVerifyTarget_eq_iff A B C).1 h11
-    · intro hno
-      have h11 : A * B + D = D := (add_negTriVerifyTarget_eq_iff A B C).2 hno
-      rw [h11]
-  rw [Bool.eq_iff_iff]
-  simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq, hver, heq, not_not]
+  rw [negTriViaMinPlusVerify, FreeM.eval_bind, FreeM.eval_pure, Bool.eq_iff_iff]
+  simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq, hver,
+    Matrix.submatrix_mul_equiv, Matrix.fromBlocks_multiply, one_mul, mul_zero, zero_mul, add_zero]
+  rw [← not_iff_not, not_not, ← add_negTriVerifyTarget_eq_iff]
+  refine ⟨fun h => ?_, fun h => by rw [h]⟩
+  have hblk := congrArg (fun M => M.submatrix (twoEquiv n).symm (twoEquiv n).symm) h
+  simp only [Matrix.submatrix_submatrix, Equiv.self_comp_symm, Matrix.submatrix_id_id,
+    Matrix.fromBlocks_inj] at hblk
+  exact hblk.1
 
 /-- `FreeM Q` subroutine call-cost bound for `negTriViaMinPlusVerify` (intermediate step after
 [VassilevskaWilliamsWilliams2018]; pure matrix setup uncharged, not Word-RAM time; `#3076`): at
@@ -367,13 +299,8 @@ theorem eval_metricityViaMinPlusVerify {I : Type} [Fintype I] (oracle : {ι : Ty
     (metricityViaMinPlusVerify verify D).eval oracle = decide (IsPseudoEMetricMatrix D) := by
   rw [metricityViaMinPlusVerify, FreeM.eval_bind, FreeM.eval_pure, Bool.eq_iff_iff]
   simp only [Bool.and_eq_true, decide_eq_true_eq, hver, isPseudoEMetricMatrix_iff_mul_self]
-  constructor
-  · rintro ⟨hmul, hsym, hdiag⟩
-    exact ⟨fun i j => untrop_injective (hsym i j),
-      fun i => untrop_injective ((hdiag i).trans untrop_one.symm), hmul⟩
-  · rintro ⟨hsym, hdiag, hmul⟩
-    exact ⟨hmul, fun i j => congrArg untrop (hsym i j),
-      fun i => (congrArg untrop (hdiag i)).trans untrop_one⟩
+  simp only [← untrop_one, untrop_injective.eq_iff]
+  tauto
 
 theorem cost_metricityViaMinPlusVerify {I : Type} [Fintype I] {T : Type} [AddMonoid T]
     (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
@@ -395,15 +322,11 @@ private lemma finiteEntriesBounded_maxAbsFinite {n : ℕ}
     (M : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     FiniteEntriesBounded M (maxAbsFinite M) := by
   intro i j x hx
-  have hle : x.natAbs ≤ maxAbsFinite M := by
-    have h1 := Finset.le_sup (f := fun p : Fin n × Fin n =>
-      match untrop (M p.1 p.2) with | ⊤ => 0 | (z : ℤ) => z.natAbs)
-      (Finset.mem_univ (i, j))
-    dsimp only at h1
-    rw [hx] at h1
-    exact h1
-  have hcast : (x.natAbs : ℤ) ≤ (maxAbsFinite M : ℤ) := by exact_mod_cast hle
-  rwa [Int.natCast_natAbs] at hcast
+  have hle := Finset.le_sup (f := fun p : Fin n × Fin n =>
+    match untrop (M p.1 p.2) with | ⊤ => 0 | (z : ℤ) => z.natAbs) (Finset.mem_univ (i, j))
+  simp only [hx] at hle
+  rw [← Int.natCast_natAbs]
+  exact_mod_cast hle
 
 /-- Symmetric `3n × 3n` metric shift matrix on `Fin 3 × Fin n` for the `FreeM Q` reduction after
 [VassilevskaWilliamsWilliams2018], using positive scale `M' ≥ 1` so `M = 0` does not degenerate
@@ -438,41 +361,11 @@ private lemma metricShiftVal_symm {n : ℕ} (M' : ℤ)
     metricShiftVal M' A B C u v = metricShiftVal M' A B C v u := by
   unfold metricShiftVal
   by_cases huv : u = v
-  · subst huv
-    simp
-  have hvu : v ≠ u := Ne.symm huv
-  rw [ite_eq_right huv, ite_eq_right hvu]
-  rcases u with ⟨pu, xu⟩
-  rcases v with ⟨pv, xv⟩
-  fin_cases pu <;> fin_cases pv <;> simp
-
-private lemma shiftABEntry_bounds {M : ℕ} {M' : ℤ} (hM1 : 1 ≤ M') (hMM' : (M : ℤ) ≤ M')
-    {x : MinTropical (WithTop ℤ)}
-    (hx : ∀ a : ℤ, untrop x = (a : WithTop ℤ) → |a| ≤ (M : ℤ)) :
-    let v := match untrop x with | ⊤ => 13 * M' | (a : ℤ) => 10 * M' + a
-    9 * M' ≤ v ∧ v ≤ 13 * M' := by
-  cases h : untrop x with
-  | top =>
-    simp
-    omega
-  | coe a =>
-    obtain ⟨h1, h2⟩ := abs_le.1 (hx a h)
-    simp
-    omega
-
-private lemma shiftCEntry_bounds {M : ℕ} {M' : ℤ} (hM1 : 1 ≤ M') (hMM' : (M : ℤ) ≤ M')
-    {x : MinTropical (WithTop ℤ)}
-    (hx : ∀ c : ℤ, untrop x = (c : WithTop ℤ) → |c| ≤ (M : ℤ)) :
-    let v := match untrop x with | ⊤ => 17 * M' | (c : ℤ) => 20 * M' - c
-    17 * M' ≤ v ∧ v ≤ 21 * M' := by
-  cases h : untrop x with
-  | top =>
-    simp
-    omega
-  | coe c =>
-    obtain ⟨h1, h2⟩ := abs_le.1 (hx c h)
-    simp
-    omega
+  · simp [huv]
+  · rw [ite_eq_right huv, ite_eq_right (Ne.symm huv)]
+    rcases u with ⟨pu, xu⟩
+    rcases v with ⟨pv, xv⟩
+    fin_cases pu <;> fin_cases pv <;> rfl
 
 private lemma metricShiftVal_bounds {n : ℕ} {M : ℕ} {M' : ℤ} (hM1 : 1 ≤ M')
     (hMM' : (M : ℤ) ≤ M') {A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))}
@@ -488,56 +381,16 @@ private lemma metricShiftVal_bounds {n : ℕ} {M : ℕ} {M' : ℤ} (hM1 : 1 ≤ 
   rw [ite_eq_right huv]
   rcases u with ⟨pu, xu⟩
   rcases v with ⟨pv, xv⟩
-  fin_cases pu <;> fin_cases pv
-  · simp
-    omega
-  · obtain ⟨hlo, hhi⟩ := shiftABEntry_bounds hM1 hMM' (hA xu xv)
-    simp
-    omega
-  · obtain ⟨hlo, hhi⟩ := shiftCEntry_bounds hM1 hMM' (hC xu xv)
-    simp
-    omega
-  · obtain ⟨hlo, hhi⟩ := shiftABEntry_bounds hM1 hMM' (hA xv xu)
-    simp
-    omega
-  · simp
-    omega
-  · obtain ⟨hlo, hhi⟩ := shiftABEntry_bounds hM1 hMM' (hB xu xv)
-    simp
-    omega
-  · obtain ⟨hlo, hhi⟩ := shiftCEntry_bounds hM1 hMM' (hC xv xu)
-    simp
-    omega
-  · obtain ⟨hlo, hhi⟩ := shiftABEntry_bounds hM1 hMM' (hB xv xu)
-    simp
-    omega
-  · simp
-    omega
-
-private lemma metricShiftVal_same {n : ℕ} (M' : ℤ)
-    (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) (p : Fin 3) {i j : Fin n}
-    (hij : i ≠ j) :
-    metricShiftVal M' A B C (p, i) (p, j) = 10 * M' := by
-  have hne : (p, i) ≠ (p, j) := fun h => hij (Prod.mk.inj h).2
-  simp [metricShiftVal, hne]
-
-private lemma metricShiftVal_01 {n : ℕ} (M' : ℤ)
-    (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) (i k : Fin n) :
-    metricShiftVal M' A B C (0, i) (1, k) =
-      match untrop (A i k) with | ⊤ => 13 * M' | (a : ℤ) => 10 * M' + a := by
-  simp [metricShiftVal]
-
-private lemma metricShiftVal_12 {n : ℕ} (M' : ℤ)
-    (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) (k j : Fin n) :
-    metricShiftVal M' A B C (1, k) (2, j) =
-      match untrop (B k j) with | ⊤ => 13 * M' | (b : ℤ) => 10 * M' + b := by
-  simp [metricShiftVal]
-
-private lemma metricShiftVal_02 {n : ℕ} (M' : ℤ)
-    (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) (i j : Fin n) :
-    metricShiftVal M' A B C (0, i) (2, j) =
-      match untrop (C i j) with | ⊤ => 17 * M' | (c : ℤ) => 20 * M' - c := by
-  simp [metricShiftVal]
+  fin_cases pu <;> fin_cases pv <;>
+    simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk, Fin.isValue, Fin.reduceEq, and_self,
+      and_false, ↓reduceIte, or_self, or_true, or_false, not_true_eq_false,
+      not_false_eq_true, IsEmpty.forall_iff, forall_const, true_and, and_true]
+  all_goals try split
+  all_goals try first
+    | (have := abs_le.1 (hA _ _ _ ‹_›))
+    | (have := abs_le.1 (hB _ _ _ ‹_›))
+    | (have := abs_le.1 (hC _ _ _ ‹_›))
+  all_goals omega
 
 private lemma isPseudoEMetricMatrix_metricShiftMatrix_iff {n : ℕ} {M : ℕ} {M' : ℤ}
     (hM1 : 1 ≤ M') (hMM' : (M : ℤ) ≤ M')
@@ -545,140 +398,66 @@ private lemma isPseudoEMetricMatrix_metricShiftMatrix_iff {n : ℕ} {M : ℕ} {M
     (hA : FiniteEntriesBounded A M) (hB : FiniteEntriesBounded B M)
     (hC : FiniteEntriesBounded C M) :
     IsPseudoEMetricMatrix (metricShiftMatrix M' A B C) ↔ ¬ HasNegTriangle A B C := by
-  have hsym : ∀ p q, metricShiftMatrix M' A B C p q = metricShiftMatrix M' A B C q p := by
-    intro p q
-    simp only [metricShiftMatrix, Matrix.of_apply, metricShiftVal_symm]
-  have hdiag : ∀ p, metricShiftMatrix M' A B C p p = 1 := by
-    intro p
-    simp only [metricShiftMatrix, Matrix.of_apply, metricShiftVal, ↓reduceIte]
-    rfl
-  have htri_iff :
-      (∀ p q r, untrop (metricShiftMatrix M' A B C p q) ≤
-          untrop (metricShiftMatrix M' A B C p r) + untrop (metricShiftMatrix M' A B C r q)) ↔
-        ∀ u v w : Fin 3 × Fin n,
-          metricShiftVal M' A B C u v ≤
-            metricShiftVal M' A B C u w + metricShiftVal M' A B C w v := by
-    constructor
-    · intro h u v w
-      have h' := h (finProdFinEquiv u) (finProdFinEquiv v) (finProdFinEquiv w)
-      simp only [metricShiftMatrix, Matrix.of_apply, Equiv.symm_apply_apply, untrop_trop,
-        ← WithTop.coe_add, WithTop.coe_le_coe] at h'
-      exact h'
-    · intro h p q r
-      simp only [metricShiftMatrix, Matrix.of_apply, untrop_trop, ← WithTop.coe_add,
-        WithTop.coe_le_coe]
-      exact h _ _ _
-  rw [IsPseudoEMetricMatrix, htri_iff]
-  simp only [hsym, hdiag, implies_true, true_and]
-  constructor
-  · intro htri ⟨i, j, k, hneg⟩
-    have h := htri (0, i) (2, j) (1, k)
-    rw [metricShiftVal_02, metricShiftVal_01, metricShiftVal_12] at h
-    cases ha : untrop (A i k) with
-    | top =>
-      rw [IsNegTriangle, ha, top_add, top_add] at hneg
-      exact not_top_lt hneg
-    | coe a =>
-      cases hb : untrop (B k j) with
-      | top =>
-        rw [IsNegTriangle, hb, add_top, top_add] at hneg
-        exact not_top_lt hneg
-      | coe b =>
-        cases hc : untrop (C i j) with
-        | top =>
-          rw [IsNegTriangle, hc, add_top] at hneg
-          exact not_top_lt hneg
-        | coe c =>
-          rw [ha, hb, hc] at h
-          rw [IsNegTriangle, ha, hb, hc, ← WithTop.coe_add, ← WithTop.coe_add, ← WithTop.coe_zero,
-            WithTop.coe_lt_coe] at hneg
-          simp only at h
-          omega
-  · intro hno u v w
+  refine ⟨fun ⟨_, _, htri⟩ ⟨i, j, k, hneg⟩ => ?_, fun hno => ⟨fun _ _ => by
+      simp only [metricShiftMatrix, Matrix.of_apply, metricShiftVal_symm], fun _ => by
+      simp only [metricShiftMatrix, Matrix.of_apply, metricShiftVal, ↓reduceIte]
+      rfl, fun p q r => ?_⟩⟩
+  · have h := htri (finProdFinEquiv (0, i)) (finProdFinEquiv (2, j)) (finProdFinEquiv (1, k))
+    simp only [metricShiftMatrix, Matrix.of_apply, Equiv.symm_apply_apply, untrop_trop,
+      ← WithTop.coe_add, WithTop.coe_le_coe, metricShiftVal, IsNegTriangle, Fin.isValue,
+      Fin.reduceEq, Prod.mk.injEq, and_self, and_false, false_and, ↓reduceIte] at h hneg
+    cases ha : untrop (A i k) <;> cases hb : untrop (B k j) <;> cases hc : untrop (C i j) <;>
+      simp_all only [← WithTop.coe_add, ← WithTop.coe_zero, WithTop.coe_lt_coe, top_add, add_top,
+        not_top_lt]
+    omega
+  · simp only [metricShiftMatrix, Matrix.of_apply, untrop_trop, ← WithTop.coe_add,
+      WithTop.coe_le_coe]
+    generalize finProdFinEquiv.symm p = u
+    generalize finProdFinEquiv.symm q = v
+    generalize finProdFinEquiv.symm r = w
     by_cases huw : u = w
     · subst huw
       simp [metricShiftVal]
     by_cases hwv : w = v
     · subst hwv
       simp [metricShiftVal]
+    obtain ⟨huw_lo, -, -, huw_02⟩ := metricShiftVal_bounds hM1 hMM' hA hB hC u w huw
+    obtain ⟨hwv_lo, -, -, hwv_02⟩ := metricShiftVal_bounds hM1 hMM' hA hB hC w v hwv
     by_cases huv : u = v
     · subst huv
-      have h0 : metricShiftVal M' A B C u u = 0 := by simp [metricShiftVal]
-      have h1 := (metricShiftVal_bounds hM1 hMM' hA hB hC u w huw).1
-      have h2 := (metricShiftVal_bounds hM1 hMM' hA hB hC w u (Ne.symm huw)).1
-      rw [h0]
+      conv_lhs => simp only [metricShiftVal, ↓reduceIte]
       omega
-    obtain ⟨hbuv_lo, hbuv_hi, hbuv_non02, hbuv_02⟩ :=
-      metricShiftVal_bounds hM1 hMM' hA hB hC u v huv
-    obtain ⟨hbuw_lo, -, -, -⟩ := metricShiftVal_bounds hM1 hMM' hA hB hC u w huw
-    obtain ⟨hbwv_lo, -, -, -⟩ := metricShiftVal_bounds hM1 hMM' hA hB hC w v hwv
+    obtain ⟨-, huv_hi, huv_non02, -⟩ := metricShiftVal_bounds hM1 hMM' hA hB hC u v huv
     by_cases h02 : (u.1 = 0 ∧ v.1 = 2) ∨ (u.1 = 2 ∧ v.1 = 0)
-    · have h02_check : ∀ (i j : Fin n) (w' : Fin 3 × Fin n),
-          (0, i) ≠ w' → w' ≠ (2, j) →
-          metricShiftVal M' A B C (0, i) (2, j) ≤
-            metricShiftVal M' A B C (0, i) w' + metricShiftVal M' A B C w' (2, j) := by
-        intro i j ⟨pw, kw⟩ huw' hwv'
-        obtain ⟨-, h3, -, -⟩ :=
-          metricShiftVal_bounds hM1 hMM' hA hB hC (0, i) (2, j) (by simp)
-        match pw with
-        | ⟨0, _⟩ =>
-          have hij : i ≠ kw := fun h => huw' (congrArg (Prod.mk (0 : Fin 3)) h)
-          have h1 : metricShiftVal M' A B C (0, i) (0, kw) = 10 * M' :=
-            metricShiftVal_same M' A B C 0 hij
-          obtain ⟨-, -, -, h2_fn⟩ := metricShiftVal_bounds hM1 hMM' hA hB hC (0, kw) (2, j) hwv'
-          have h2 := h2_fn (Or.inl ⟨rfl, rfl⟩)
-          change metricShiftVal M' A B C (0, i) (2, j) ≤
-            metricShiftVal M' A B C (0, i) (0, kw) + metricShiftVal M' A B C (0, kw) (2, j)
-          omega
-        | ⟨1, _⟩ =>
-          change metricShiftVal M' A B C (0, i) (2, j) ≤
-            metricShiftVal M' A B C (0, i) (1, kw) + metricShiftVal M' A B C (1, kw) (2, j)
-          have h1 := (metricShiftVal_bounds hM1 hMM' hA hB hC (0, i) (1, kw) (by simp)).1
-          have h2 := (metricShiftVal_bounds hM1 hMM' hA hB hC (1, kw) (2, j) (by simp)).1
-          rw [metricShiftVal_02, metricShiftVal_01, metricShiftVal_12]
-          rw [metricShiftVal_01] at h1
-          rw [metricShiftVal_12] at h2
-          cases hc : untrop (C i j) with
-          | top =>
-            simp
-            omega
-          | coe c =>
-            obtain ⟨hc1, hc2⟩ := abs_le.1 (hC i j c hc)
-            cases ha : untrop (A i kw) with
-            | top =>
-              simp
-              omega
-            | coe a =>
-              obtain ⟨ha1, ha2⟩ := abs_le.1 (hA i kw a ha)
-              cases hb : untrop (B kw j) with
-              | top =>
-                simp
-                omega
-              | coe b =>
-                have hnot : ¬ IsNegTriangle A B C i j kw := fun h => hno ⟨i, j, kw, h⟩
-                rw [IsNegTriangle, ha, hb, hc, ← WithTop.coe_add, ← WithTop.coe_add,
-                  ← WithTop.coe_zero, WithTop.coe_lt_coe] at hnot
-                simp
-                omega
-        | ⟨2, _⟩ =>
-          have hkj : kw ≠ j := fun h => hwv' (congrArg (Prod.mk (2 : Fin 3)) h)
-          obtain ⟨-, -, -, h1_fn⟩ := metricShiftVal_bounds hM1 hMM' hA hB hC (0, i) (2, kw) huw'
-          have h1 := h1_fn (Or.inl ⟨rfl, rfl⟩)
-          have h2 : metricShiftVal M' A B C (2, kw) (2, j) = 10 * M' :=
-            metricShiftVal_same M' A B C 2 hkj
-          change metricShiftVal M' A B C (0, i) (2, j) ≤
-            metricShiftVal M' A B C (0, i) (2, kw) + metricShiftVal M' A B C (2, kw) (2, j)
-          omega
-      rcases u with ⟨pu, iu⟩
-      rcases v with ⟨pv, iv⟩
-      rcases h02 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact h02_check iu iv w huw hwv
-      · rw [metricShiftVal_symm M' A B C (2, iu) (0, iv),
-          metricShiftVal_symm M' A B C (2, iu) w,
-          metricShiftVal_symm M' A B C w (0, iv), add_comm]
-        exact h02_check iv iu w (Ne.symm hwv) (Ne.symm huw)
-    · have h1 := hbuv_non02 h02
-      omega
+    · by_cases hw1 : w.1 = 1
+      · have h021 (i j k : Fin n) :
+            metricShiftVal M' A B C (0, i) (2, j) ≤
+              metricShiftVal M' A B C (0, i) (1, k) + metricShiftVal M' A B C (1, k) (2, j) := by
+          have hnot : ¬ IsNegTriangle A B C i j k := fun h => hno ⟨i, j, k, h⟩
+          simp only [metricShiftVal, IsNegTriangle, Fin.isValue, Fin.reduceEq, Prod.mk.injEq,
+            and_self, and_false, false_and, ↓reduceIte] at hnot ⊢
+          cases hc : untrop (C i j) <;> cases ha : untrop (A i k) <;> cases hb : untrop (B k j) <;>
+            dsimp only
+          all_goals try have := abs_le.1 (hC i j _ hc)
+          all_goals try have := abs_le.1 (hA i k _ ha)
+          all_goals try have := abs_le.1 (hB k j _ hb)
+          all_goals simp only [ha, hb, hc, ← WithTop.coe_add, ← WithTop.coe_zero,
+            WithTop.coe_lt_coe] at hnot
+          all_goals omega
+        rcases u, v, w with ⟨⟨pu, iu⟩, ⟨pv, iv⟩, ⟨pw, kw⟩⟩
+        dsimp only at h02 hw1
+        subst hw1
+        rcases h02 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        · exact h021 iu iv kw
+        · rw [metricShiftVal_symm M' A B C (2, iu) (0, iv),
+            metricShiftVal_symm M' A B C (2, iu) (1, kw),
+            metricShiftVal_symm M' A B C (1, kw) (0, iv), add_comm]
+          exact h021 iv iu kw
+      · rcases (show ((u.1 = 0 ∧ w.1 = 2) ∨ (u.1 = 2 ∧ w.1 = 0)) ∨
+            ((w.1 = 0 ∧ v.1 = 2) ∨ (w.1 = 2 ∧ v.1 = 0)) by omega) with h | h
+        · linarith [huw_02 h]
+        · linarith [hwv_02 h]
+    · linarith [huv_non02 h02]
 
 /-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
 Word-RAM running-time reduction; pure weight shifts and scans are uncharged, tracked in `#3076`):
@@ -699,20 +478,13 @@ theorem eval_negTriViaMetricity {n : ℕ} (oracle : {ι : Type} → Q ι → ι)
     (hmet : ∀ D, (metricity D).eval oracle = true ↔ IsPseudoEMetricMatrix D)
     (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     (negTriViaMetricity metricity A B C).eval oracle = decide (HasNegTriangle A B C) := by
-  rw [negTriViaMetricity, FreeM.eval_bind, FreeM.eval_pure]
-  set M : ℕ := max (maxAbsFinite A) (max (maxAbsFinite B) (maxAbsFinite C))
-  set M' : ℤ := max (M : ℤ) 1
-  have hA : FiniteEntriesBounded A M :=
-    (finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ _)
-  have hB : FiniteEntriesBounded B M :=
-    (finiteEntriesBounded_maxAbsFinite B).mono ((le_max_left _ _).trans (le_max_right _ _))
-  have hC : FiniteEntriesBounded C M :=
-    (finiteEntriesBounded_maxAbsFinite C).mono ((le_max_right _ _).trans (le_max_right _ _))
-  have hiff : IsPseudoEMetricMatrix (metricShiftMatrix M' A B C) ↔ ¬ HasNegTriangle A B C :=
-    isPseudoEMetricMatrix_metricShiftMatrix_iff (le_max_right (M : ℤ) 1)
-      (le_max_left (M : ℤ) 1) hA hB hC
-  rw [Bool.eq_iff_iff]
-  simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq, hmet, hiff, not_not]
+  rw [negTriViaMetricity, FreeM.eval_bind, FreeM.eval_pure, Bool.eq_iff_iff]
+  simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq, hmet]
+  rw [← not_iff_not, not_not]
+  exact isPseudoEMetricMatrix_metricShiftMatrix_iff (le_max_right _ _) (le_max_left _ _)
+    ((finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ _))
+    ((finiteEntriesBounded_maxAbsFinite B).mono ((le_max_left _ _).trans (le_max_right _ _)))
+    ((finiteEntriesBounded_maxAbsFinite C).mono ((le_max_right _ _).trans (le_max_right _ _)))
 
 /-- `FreeM Q` subroutine call-cost bound for `negTriViaMetricity` (intermediate step after
 [VassilevskaWilliamsWilliams2018]; pure weight shifts uncharged, not Word-RAM time; `#3076`): at
@@ -759,40 +531,30 @@ private lemma isShortestDistances_exists_walk {V : Type*} [Finite V]
     D i j = 0 ∨ ∃ l : List V, l.getLastD i = j ∧ walkWeight W i l = D i j := by
   classical
   let _ : Fintype V := Fintype.ofFinite V
-  have hpow := isShortestDistances_one_add_pow hW (le_refl (Fintype.card V - 1))
-  have hEq : D = (1 + W) ^ (Fintype.card V - 1) := hD.unique hpow
-  rw [hEq]
-  rcases exists_walk_of_one_add_pow W (Fintype.card V - 1) i j with h0 | ⟨l, -, hlast, hw⟩
-  · exact Or.inl h0
-  · exact Or.inr ⟨l, hlast, hw⟩
+  rw [hD.unique (isShortestDistances_one_add_pow hW le_rfl)]
+  exact (exists_walk_of_one_add_pow W (Fintype.card V - 1) i j).imp_right fun ⟨l, _, h⟩ => ⟨l, h⟩
 
 private lemma isShortestDistances_mul_self_eq {V : Type*} [Fintype V]
     {W D : Matrix V V (MinTropical R)} (hW : NoNegCycle W) (hD : IsShortestDistances W D) :
     D * D = D := by
-  classical
   refine Matrix.ext fun i k => le_antisymm ?_ ?_
-  · rw [Matrix.mul_apply]
-    calc ∑ j : V, D i j * D j k ≤ D i i * D i k := sum_le_of_mem _ (Finset.mem_univ i)
-      _ = D i k := by rw [isShortestDistances_diag_eq_one hW hD i, one_mul]
-  · rw [Matrix.mul_apply]
-    obtain ⟨j, -, hj⟩ := exists_sum_eq (⟨i, Finset.mem_univ i⟩ : (Finset.univ : Finset V).Nonempty)
-      (fun j => D i j * D j k)
-    rw [hj]
+  · simpa [Matrix.mul_apply, isShortestDistances_diag_eq_one hW hD i] using
+      sum_le_of_mem (fun j => D i j * D j k) (Finset.mem_univ i)
+  · obtain ⟨j, -, hj⟩ := exists_sum_eq ⟨i, Finset.mem_univ i⟩ (fun j => D i j * D j k)
+    rw [Matrix.mul_apply, hj]
     rcases isShortestDistances_exists_walk hW hD i j with h0 | ⟨l₁, hl₁, hw₁⟩
-    · rw [h0, zero_mul]
-      exact le_zero _
+    · simp [h0, le_zero]
     rcases isShortestDistances_exists_walk hW hD j k with h0 | ⟨l₂, hl₂, hw₂⟩
-    · rw [h0, mul_zero]
-      exact le_zero _
+    · simp [h0, le_zero]
     rw [← hw₁, ← hw₂, ← hl₁, ← walkWeight_append]
     exact (hD i k).1 ⟨l₁ ++ l₂, by rw [List.getLastD_append, hl₁, hl₂], rfl⟩
 
 private lemma mul_apply_le {α β γ : Type*} [Fintype β]
     (A : Matrix α β (MinTropical R)) (B : Matrix β γ (MinTropical R))
     (i : α) (j : β) (k : γ) :
-    (A * B) i k ≤ A i j * B j k := by
-  rw [Matrix.mul_apply]
-  exact sum_le_of_mem _ (Finset.mem_univ j)
+    (A * B) i k ≤ A i j * B j k :=
+  (Matrix.mul_apply (M := A) (N := B) (i := i) (k := k)).symm ▸
+    sum_le_of_mem (fun x => A i x * B x k) (Finset.mem_univ j)
 
 private lemma exists_map_inl {V₁ V₂ : Type*} :
     ∀ l : List (V₁ ⊕ V₂), (∀ w ∈ l, ∃ a : V₁, w = .inl a) → ∃ l₁ : List V₁, l = l₁.map Sum.inl
@@ -816,20 +578,15 @@ private lemma exists_walk_mul_edge_mul {V α β γ δ : Type*}
     (a : α) (d : δ) :
     (P * E * S) a d = 0 ∨
       ∃ l : List V, l.getLastD (ι₁ a) = ι₄ d ∧ walkWeight W (ι₁ a) l = (P * E * S) a d := by
-  rw [Matrix.mul_apply]
   obtain ⟨g, -, hg⟩ := exists_sum_eq (Finset.univ_nonempty (α := γ)) (fun g => (P * E) a g * S g d)
-  rw [hg, Matrix.mul_apply]
   obtain ⟨b, -, hb⟩ := exists_sum_eq (Finset.univ_nonempty (α := β)) (fun b => P a b * E b g)
-  rw [hb]
+  rw [Matrix.mul_apply, hg, Matrix.mul_apply, hb]
   rcases hP a b with h0 | ⟨l₁, hl₁, hw₁⟩
-  · rw [h0, zero_mul, zero_mul]
-    exact Or.inl rfl
+  · simp [h0]
   rcases hS g d with h0 | ⟨l₂, hl₂, hw₂⟩
-  · rw [h0, mul_zero]
-    exact Or.inl rfl
-  refine Or.inr ⟨l₁ ++ (ι₃ g :: l₂), by rw [List.getLastD_append, hl₁, List.getLastD_cons, hl₂],
-    ?_⟩
-  rw [walkWeight_append, hl₁, hw₁, walkWeight_cons, hw₂, hE b g, mul_assoc]
+  · simp [h0]
+  exact Or.inr ⟨l₁ ++ ι₃ g :: l₂, by rw [List.getLastD_append, hl₁, List.getLastD_cons, hl₂],
+    by rw [walkWeight_append, hl₁, hw₁, walkWeight_cons, hw₂, hE, mul_assoc]⟩
 
 private lemma kleene_schur_lift {V₁ V₂ : Type*} [Fintype V₁]
     {A : Matrix V₁ V₁ (MinTropical R)} {B : Matrix V₁ V₂ (MinTropical R)}
@@ -839,45 +596,35 @@ private lemma kleene_schur_lift {V₁ V₂ : Type*} [Fintype V₁]
     walkWeight (D + C * As * B) x l = 0 ∨
       ∃ lW : List (V₁ ⊕ V₂), lW.getLastD (.inr x) = .inr (l.getLastD x) ∧
         walkWeight (Matrix.fromBlocks A B C D) (.inr x) lW = walkWeight (D + C * As * B) x l := by
-  classical
-  set W := Matrix.fromBlocks A B C D
-  set D' := D + C * As * B
   have hD'_walk (u v : V₂) :
-      D' u v = 0 ∨ ∃ l' : List (V₁ ⊕ V₂),
-        l'.getLastD (.inr u) = .inr v ∧ walkWeight W (.inr u) l' = D' u v := by
+      (D + C * As * B) u v = 0 ∨ ∃ l' : List (V₁ ⊕ V₂),
+        l'.getLastD (.inr u) = .inr v ∧
+          walkWeight (Matrix.fromBlocks A B C D) (.inr u) l' = (D + C * As * B) u v := by
     rcases add_eq_or (D u v) ((C * As * B) u v) with hD | hCAB
-    · rw [show D' u v = D u v from hD]
-      exact Or.inr ⟨[.inr v], rfl, by simp [W]⟩
-    · rw [show D' u v = (C * As * B) u v from hCAB]
+    · exact Or.inr ⟨[.inr v], rfl, by simp [hD]⟩
+    · rw [Matrix.add_apply, hCAB]
       rcases isEmpty_or_nonempty V₁ with hE | hNE
-      · rw [Matrix.mul_apply, Finset.univ_eq_empty, Finset.sum_empty]
-        exact Or.inl rfl
-      rw [Matrix.mul_apply]
+      · simp [Matrix.mul_apply]
       obtain ⟨j, -, hj⟩ := exists_sum_eq (Finset.univ_nonempty_iff.2 hNE)
         (fun j => (C * As) u j * B j v)
-      rw [hj, Matrix.mul_apply]
       obtain ⟨i, -, hi⟩ := exists_sum_eq (Finset.univ_nonempty_iff.2 hNE)
         (fun i => C u i * As i j)
-      rw [hi]
+      rw [Matrix.mul_apply, hj, Matrix.mul_apply, hi]
       rcases isShortestDistances_exists_walk hNoA hAs i j with h0 | ⟨l₁, hl₁, hw₁⟩
-      · rw [h0, mul_zero, zero_mul]
-        exact Or.inl rfl
-      refine Or.inr ⟨.inl i :: (l₁.map Sum.inl ++ [.inr v]), ?_, ?_⟩
-      · rw [List.getLastD_cons, List.getLastD_append]
-        simp
-      · rw [walkWeight_cons, walkWeight_append, List.getLastD_map, hl₁]
-        simp only [W, Matrix.fromBlocks_apply₂₁, walkWeight_fromBlocks_inl, hw₁, walkWeight_cons,
-          Matrix.fromBlocks_apply₁₂, walkWeight_nil, mul_one, mul_assoc]
+      · simp [h0]
+      exact Or.inr ⟨.inl i :: (l₁.map Sum.inl ++ [.inr v]),
+        by simp only [List.getLastD_cons, List.getLastD_append, List.getLastD_nil], by
+          rw [walkWeight_cons, walkWeight_append, List.getLastD_map, hl₁]
+          simp only [Matrix.fromBlocks_apply₂₁, walkWeight_fromBlocks_inl, hw₁, walkWeight_cons,
+            Matrix.fromBlocks_apply₁₂, walkWeight_nil, mul_one, mul_assoc]⟩
   induction l generalizing x with
   | nil => exact Or.inr ⟨[], rfl, rfl⟩
   | cons y rest ih =>
     rw [walkWeight_cons, List.getLastD_cons]
     rcases hD'_walk x y with h0 | ⟨l₁, hl₁, hw₁⟩
-    · rw [h0, zero_mul]
-      exact Or.inl rfl
+    · simp [h0]
     rcases ih y with h0 | ⟨l₂, hl₂, hw₂⟩
-    · rw [h0, mul_zero]
-      exact Or.inl rfl
+    · simp [h0]
     exact Or.inr ⟨l₁ ++ l₂, by rw [List.getLastD_append, hl₁, hl₂],
       by rw [walkWeight_append, hl₁, hw₁, hw₂]⟩
 
@@ -887,30 +634,16 @@ private lemma kleene_blocks_via_V2 {V₁ V₂ : Type*} [Fintype V₁] [Fintype V
     (hDs_mul : Ds * Ds = Ds) (p q : V₁ ⊕ V₂) (z : V₂) :
     let M := Matrix.fromBlocks (As + As * B * Ds * C * As) (As * B * Ds) (Ds * C * As) Ds
     M p q ≤ M p (.inr z) * M (.inr z) q := by
-  dsimp only
-  rcases p with u | x <;> rcases q with v | y
-  · simp only [Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁,
-      Matrix.add_apply]
-    refine (add_le_right _ _).trans ?_
+  rcases p with u | x <;> rcases q with v | y <;>
+    simp only [Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁,
+      Matrix.fromBlocks_apply₂₂, Matrix.add_apply]
+  · refine (add_le_right _ _).trans ?_
     have hmul : (As * B * Ds) * (Ds * C * As) = As * B * Ds * C * As := by
-      calc (As * B * Ds) * (Ds * C * As) = As * B * (Ds * Ds) * C * As := by
-            simp only [Matrix.mul_assoc]
-        _ = As * B * Ds * C * As := by rw [hDs_mul]
-    conv_lhs => rw [← hmul]
-    exact mul_apply_le (As * B * Ds) (Ds * C * As) u z v
-  · simp only [Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₂]
-    have hmul : (As * B * Ds) * Ds = As * B * Ds := by
-      rw [Matrix.mul_assoc (As * B) Ds Ds, hDs_mul]
-    conv_lhs => rw [← hmul]
-    exact mul_apply_le (As * B * Ds) Ds u z y
-  · simp only [Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂]
-    have hmul : Ds * (Ds * C * As) = Ds * C * As := by
-      rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hDs_mul]
-    conv_lhs => rw [← hmul]
-    exact mul_apply_le Ds (Ds * C * As) x z v
-  · simp only [Matrix.fromBlocks_apply₂₂]
-    conv_lhs => rw [← hDs_mul]
-    exact mul_apply_le Ds Ds x z y
+      rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, Matrix.mul_assoc (As * B) Ds Ds, hDs_mul]
+    exact hmul ▸ mul_apply_le (As * B * Ds) (Ds * C * As) u z v
+  · simpa only [Matrix.mul_assoc, hDs_mul] using mul_apply_le (As * B * Ds) Ds u z y
+  · simpa only [← Matrix.mul_assoc, hDs_mul] using mul_apply_le Ds (Ds * C * As) x z v
+  · simpa only [hDs_mul] using mul_apply_le Ds Ds x z y
 
 private lemma kleene_blocks_le_walk_no_V2 {V₁ V₂ : Type*} [Fintype V₁] [Fintype V₂]
     {A : Matrix V₁ V₁ (MinTropical R)} {B : Matrix V₁ V₂ (MinTropical R)}
@@ -921,64 +654,42 @@ private lemma kleene_blocks_le_walk_no_V2 {V₁ V₂ : Type*} [Fintype V₁] [Fi
     (p q : V₁ ⊕ V₂) (l₁ : List V₁) :
     (Matrix.fromBlocks (As + As * B * Ds * C * As) (As * B * Ds) (Ds * C * As) Ds) p q ≤
       walkWeight (Matrix.fromBlocks A B C D) p (l₁.map Sum.inl ++ [q]) := by
-  let W := Matrix.fromBlocks A B C D
-  let D' := D + C * As * B
   rcases p with u | x <;> rcases q with v | y
-  · have hmap : l₁.map (Sum.inl (β := V₂)) ++ [Sum.inl v] = (l₁ ++ [v]).map Sum.inl := by simp
-    rw [hmap, walkWeight_fromBlocks_inl]
-    simp only [Matrix.fromBlocks_apply₁₁, Matrix.add_apply]
-    refine (add_le_left _ _).trans ?_
-    simpa using isShortestDistances_le_walkWeight hAs u (l₁ ++ [v])
+  · rw [show l₁.map (Sum.inl (β := V₂)) ++ [.inl v] = (l₁ ++ [v]).map Sum.inl by simp,
+      walkWeight_fromBlocks_inl]
+    exact (add_le_left _ _).trans
+      (by simpa using isShortestDistances_le_walkWeight hAs u (l₁ ++ [v]))
   · rw [walkWeight_append, List.getLastD_map, walkWeight_fromBlocks_inl, walkWeight_cons,
       walkWeight_nil, mul_one]
-    set v := l₁.getLastD u
-    simp only [Matrix.fromBlocks_apply₁₂]
-    calc (As * B * Ds) u y
-        ≤ (As * B) u y * Ds y y := mul_apply_le _ _ u y y
-      _ = (As * B) u y := by rw [hDs_diag y, mul_one]
-      _ ≤ As u v * B v y := mul_apply_le _ _ u v y
-      _ ≤ walkWeight A u l₁ * B v y :=
-          mul_le_mul' (isShortestDistances_le_walkWeight hAs u l₁) le_rfl
+    calc (As * B * Ds) u y ≤ (As * B) u y * Ds y y := mul_apply_le _ _ u y y
+      _ ≤ As u (l₁.getLastD u) * B (l₁.getLastD u) y := by
+        simpa [hDs_diag y] using mul_apply_le As B u (l₁.getLastD u) y
+      _ ≤ _ := mul_le_mul' (isShortestDistances_le_walkWeight hAs u l₁) le_rfl
   · rcases l₁ with _ | ⟨u₀, l₁'⟩
-    · simp only [List.map_nil, List.nil_append, walkWeight_cons, walkWeight_nil, mul_one,
-        Matrix.fromBlocks_apply₂₁]
-      calc (Ds * C * As) x v
-          ≤ (Ds * C) x v * As v v := mul_apply_le _ _ x v v
-        _ = (Ds * C) x v := by rw [hAs_diag v, mul_one]
-        _ ≤ Ds x x * C x v := mul_apply_le _ _ x x v
-        _ = C x v := by rw [hDs_diag x, one_mul]
-    · have hcat : (u₀ :: l₁').map (Sum.inl (β := V₂)) ++ [Sum.inl v] =
-          Sum.inl u₀ :: (l₁' ++ [v]).map Sum.inl := by simp
-      rw [hcat, walkWeight_cons, walkWeight_fromBlocks_inl]
-      simp only [Matrix.fromBlocks_apply₂₁]
-      calc (Ds * C * As) x v
-          ≤ (Ds * C) x u₀ * As u₀ v := mul_apply_le _ _ x u₀ v
+    · simpa [hAs_diag v, hDs_diag x] using
+        (mul_apply_le (Ds * C) As x v v).trans (mul_le_mul' (mul_apply_le Ds C x x v) le_rfl)
+    · rw [show (u₀ :: l₁').map (Sum.inl (β := V₂)) ++ [.inl v] =
+          .inl u₀ :: (l₁' ++ [v]).map Sum.inl by simp, walkWeight_cons, walkWeight_fromBlocks_inl]
+      calc (Ds * C * As) x v ≤ (Ds * C) x u₀ * As u₀ v := mul_apply_le _ _ x u₀ v
         _ ≤ (Ds x x * C x u₀) * As u₀ v := mul_le_mul' (mul_apply_le _ _ x x u₀) le_rfl
-        _ = C x u₀ * As u₀ v := by rw [hDs_diag x, one_mul]
-        _ ≤ C x u₀ * walkWeight A u₀ (l₁' ++ [v]) :=
-            mul_le_mul' le_rfl
+        _ ≤ C x u₀ * walkWeight A u₀ (l₁' ++ [v]) := by
+            simpa [hDs_diag x] using mul_le_mul' le_rfl
               (by simpa using isShortestDistances_le_walkWeight hAs u₀ (l₁' ++ [v]))
-  · rcases l₁ with _ | ⟨u₀, l₁'⟩
-    · simp only [List.map_nil, List.nil_append, walkWeight_cons, walkWeight_nil, mul_one,
-        Matrix.fromBlocks_apply₂₂]
-      have hds := isShortestDistances_le_walkWeight hDs x [y]
-      simp only [List.getLastD_cons, List.getLastD_nil, walkWeight_cons, walkWeight_nil,
-        mul_one] at hds
-      exact hds.trans (add_le_left _ _)
+  · have hds : Ds x y ≤ (D + C * As * B) x y := by
+      simpa using isShortestDistances_le_walkWeight hDs x [y]
+    rcases l₁ with _ | ⟨u₀, l₁'⟩
+    · simpa using hds.trans (add_le_left _ _)
     · simp only [List.map_cons, List.cons_append, walkWeight_cons, walkWeight_append,
         List.getLastD_map, walkWeight_nil, mul_one, Matrix.fromBlocks_apply₂₂,
         Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₁₂, walkWeight_fromBlocks_inl]
-      set v₀ := l₁'.getLastD u₀
-      have hds := isShortestDistances_le_walkWeight hDs x [y]
-      simp only [List.getLastD_cons, List.getLastD_nil, walkWeight_cons, walkWeight_nil,
-        mul_one] at hds
-      calc Ds x y ≤ D' x y := hds
-        _ ≤ (C * As * B) x y := add_le_right _ _
-        _ ≤ (C * As) x v₀ * B v₀ y := mul_apply_le _ _ x v₀ y
-        _ ≤ (C x u₀ * As u₀ v₀) * B v₀ y := mul_le_mul' (mul_apply_le _ _ x u₀ v₀) le_rfl
-        _ = C x u₀ * (As u₀ v₀ * B v₀ y) := mul_assoc _ _ _
-        _ ≤ C x u₀ * (walkWeight A u₀ l₁' * B v₀ y) :=
-            mul_le_mul' le_rfl
+      refine (hds.trans (add_le_right _ _)).trans ?_
+      calc (C * As * B) x y ≤ (C * As) x (l₁'.getLastD u₀) * B (l₁'.getLastD u₀) y :=
+            mul_apply_le _ _ x _ y
+        _ ≤ (C x u₀ * As u₀ (l₁'.getLastD u₀)) * B (l₁'.getLastD u₀) y :=
+            mul_le_mul' (mul_apply_le _ _ x u₀ _) le_rfl
+        _ ≤ _ := by
+            rw [mul_assoc]
+            exact mul_le_mul' le_rfl
               (mul_le_mul' (isShortestDistances_le_walkWeight hAs u₀ l₁') le_rfl)
 
 /-- **Kleene block-Schur shortest-distances theorem**: for any block matrix
@@ -996,136 +707,80 @@ private theorem isShortestDistances_kleene_blocks {V₁ V₂ : Type*} [Fintype V
       ∀ {Ds : Matrix V₂ V₂ (MinTropical R)}, IsShortestDistances (D + C * As * B) Ds →
         IsShortestDistances (Matrix.fromBlocks A B C D)
           (Matrix.fromBlocks (As + As * B * Ds * C * As) (As * B * Ds) (Ds * C * As) Ds) := by
-  classical
   let W := Matrix.fromBlocks A B C D
-  have hNoA : NoNegCycle A := by
-    intro u l hl
-    have h := hW (.inl u) (l.map Sum.inl) (by rw [List.getLastD_map, hl])
-    rwa [walkWeight_fromBlocks_inl] at h
+  have hNoA : NoNegCycle A := fun u l hl => by
+    simpa [walkWeight_fromBlocks_inl] using
+      hW (.inl u) (l.map Sum.inl) (by rw [List.getLastD_map, hl])
   refine ⟨hNoA, fun {As} hAs => ?_⟩
-  let D' := D + C * As * B
-  have hNoD' : NoNegCycle D' := by
-    intro x l hl
-    rcases kleene_schur_lift (B := B) (C := C) (D := D) hNoA hAs x l with h0 | ⟨lW, hlW, hwW⟩
-    · rw [h0]
-      exact le_zero 1
-    rw [← hwW]
-    exact hW (.inr x) lW (by rw [hlW, hl])
+  have hNoD' : NoNegCycle (D + C * As * B) := fun x l hl =>
+    (kleene_schur_lift (B := B) (C := C) (D := D) hNoA hAs x l).elim (fun h0 => h0 ▸ le_zero 1)
+      fun ⟨lW, hlW, hwW⟩ => hwW ▸ hW (.inr x) lW (hlW.trans (congrArg Sum.inr hl))
   refine ⟨hNoD', fun {Ds} hDs => ?_⟩
   let M := Matrix.fromBlocks (As + As * B * Ds * C * As) (As * B * Ds) (Ds * C * As) Ds
-  have hDs_walk (x y : V₂) :
-      Ds x y = 0 ∨ ∃ lW : List (V₁ ⊕ V₂),
-        lW.getLastD (.inr x) = .inr y ∧ walkWeight W (.inr x) lW = Ds x y := by
-    rcases isShortestDistances_exists_walk hNoD' hDs x y with h0 | ⟨l, hl, hw⟩
-    · exact Or.inl h0
-    rcases kleene_schur_lift (B := B) (C := C) (D := D) hNoA hAs x l with h0 | ⟨lW, hlW, hwW⟩
-    · exact Or.inl (hw.symm.trans h0)
-    exact Or.inr ⟨lW, by rw [hlW, hl], hwW.trans hw⟩
-  have hAs_walk (u v : V₁) :
-      As u v = 0 ∨ ∃ lW : List (V₁ ⊕ V₂),
-        lW.getLastD (.inl u) = .inl v ∧ walkWeight W (.inl u) lW = As u v := by
-    rcases isShortestDistances_exists_walk hNoA hAs u v with h0 | ⟨l, hl, hw⟩
-    · exact Or.inl h0
-    exact Or.inr ⟨l.map Sum.inl, by rw [List.getLastD_map, hl],
-      (walkWeight_fromBlocks_inl A B C D u l).trans hw⟩
-  have hABDs_walk (u : V₁) (y : V₂) :
-      (As * B * Ds) u y = 0 ∨ ∃ lW : List (V₁ ⊕ V₂),
-        lW.getLastD (.inl u) = .inr y ∧ walkWeight W (.inl u) lW = (As * B * Ds) u y := by
-    have : Nonempty V₁ := ⟨u⟩
-    have : Nonempty V₂ := ⟨y⟩
-    exact exists_walk_mul_edge_mul (fun _ _ => rfl) hAs_walk hDs_walk u y
-  have hDsCA_walk (x : V₂) (v : V₁) :
-      (Ds * C * As) x v = 0 ∨ ∃ lW : List (V₁ ⊕ V₂),
-        lW.getLastD (.inr x) = .inl v ∧ walkWeight W (.inr x) lW = (Ds * C * As) x v := by
-    have : Nonempty V₁ := ⟨v⟩
-    have : Nonempty V₂ := ⟨x⟩
-    exact exists_walk_mul_edge_mul (fun _ _ => rfl) hDs_walk hAs_walk x v
-  have hsound : ∀ p q : V₁ ⊕ V₂,
+  have hDs_walk (x y : V₂) : Ds x y = 0 ∨ ∃ lW : List (V₁ ⊕ V₂),
+      lW.getLastD (.inr x) = .inr y ∧ walkWeight W (.inr x) lW = Ds x y :=
+    (isShortestDistances_exists_walk hNoD' hDs x y).elim Or.inl
+      fun ⟨l, hl, hw⟩ => (kleene_schur_lift (B := B) (C := C) (D := D) hNoA hAs x l).elim
+        (fun h0 => Or.inl (hw.symm.trans h0)) fun ⟨lW, hlW, hwW⟩ =>
+          Or.inr ⟨lW, hlW.trans (congrArg Sum.inr hl), hwW.trans hw⟩
+  have hAs_walk (u v : V₁) : As u v = 0 ∨ ∃ lW : List (V₁ ⊕ V₂),
+      lW.getLastD (.inl u) = .inl v ∧ walkWeight W (.inl u) lW = As u v :=
+    (isShortestDistances_exists_walk hNoA hAs u v).elim Or.inl
+      fun ⟨l, hl, hw⟩ => Or.inr ⟨l.map Sum.inl, by rw [List.getLastD_map, hl],
+        (walkWeight_fromBlocks_inl A B C D u l).trans hw⟩
+  have hABDs_walk (u : V₁) (y : V₂) :=
+    haveI : Nonempty V₁ := ⟨u⟩
+    haveI : Nonempty V₂ := ⟨y⟩
+    exists_walk_mul_edge_mul (fun _ _ => rfl) hAs_walk hDs_walk u y
+  have hsound (p q : V₁ ⊕ V₂) :
       M p q = 0 ∨ ∃ lW : List (V₁ ⊕ V₂), lW.getLastD p = q ∧ walkWeight W p lW = M p q := by
-    intro p q
     rcases p with u | x <;> rcases q with v | y
-    · simp only [M, Matrix.fromBlocks_apply₁₁, Matrix.add_apply]
-      rcases add_eq_or (As u v) ((As * B * Ds * C * As) u v) with h1 | h2
-      · rw [h1]
-        exact hAs_walk u v
-      · rw [h2]
-        rcases isEmpty_or_nonempty V₂ with hE₂ | hNE₂
-        · rw [show As * B * Ds * C * As = (As * B * Ds) * (C * As) by
-              simp only [Matrix.mul_assoc],
-            Matrix.mul_apply, Finset.univ_eq_empty, Finset.sum_empty]
-          exact Or.inl rfl
+    · rcases add_eq_or (As u v) ((As * B * Ds * C * As) u v) with h | h <;>
+        simp only [M, Matrix.fromBlocks_apply₁₁, Matrix.add_apply, h]
+      · exact hAs_walk u v
+      · rcases isEmpty_or_nonempty V₂ with hE₂ | hNE₂
+        · simp [Matrix.mul_assoc, Matrix.mul_apply]
         · have : Nonempty V₁ := ⟨u⟩
           exact exists_walk_mul_edge_mul (fun _ _ => rfl) hABDs_walk hAs_walk u v
-    · simp only [M, Matrix.fromBlocks_apply₁₂]
-      exact hABDs_walk u y
-    · simp only [M, Matrix.fromBlocks_apply₂₁]
-      exact hDsCA_walk x v
-    · simp only [M, Matrix.fromBlocks_apply₂₂]
-      exact hDs_walk x y
-  have hDs_mul : Ds * Ds = Ds := isShortestDistances_mul_self_eq hNoD' hDs
-  have hDs_diag : ∀ z : V₂, Ds z z = 1 := isShortestDistances_diag_eq_one hNoD' hDs
-  have hAs_diag : ∀ u : V₁, As u u = 1 := isShortestDistances_diag_eq_one hNoA hAs
-  have hcomplete : ∀ (p : V₁ ⊕ V₂) (l : List (V₁ ⊕ V₂)),
-      M p (l.getLastD p) ≤ walkWeight W p l := by
-    intro p l
-    induction hn : l.length using Nat.strong_induction_on generalizing p l with
-    | _ len ih =>
-      rcases l with _ | ⟨hd, tl⟩
-      · rcases p with u | x
-        · simp only [List.getLastD_nil, walkWeight_nil, M, Matrix.fromBlocks_apply₁₁,
-            Matrix.add_apply]
-          exact (add_le_left _ _).trans (hAs_diag u).le
-        · simp only [List.getLastD_nil, walkWeight_nil, M, Matrix.fromBlocks_apply₂₂]
-          exact (hDs_diag x).le
-      · by_cases hmid : ∃ l₁ l₂ : List (V₁ ⊕ V₂), ∃ z : V₂,
-            hd :: tl = l₁ ++ (Sum.inr z :: l₂) ∧ l₂ ≠ []
-        · obtain ⟨l₁, l₂, z, hsplit, hl₂ne⟩ := hmid
-          have hlen1 : (l₁ ++ [Sum.inr z]).length < len := by
-            have := congrArg List.length hsplit
-            rw [hn] at this
-            simp only [List.length_append, List.length_cons, List.length_nil] at this ⊢
-            have : 0 < l₂.length := List.length_pos_iff.2 hl₂ne
-            omega
-          have hlen2 : l₂.length < len := by
-            have := congrArg List.length hsplit
-            rw [hn] at this
-            simp only [List.length_append, List.length_cons] at this ⊢
-            omega
-          have hcat : hd :: tl = (l₁ ++ [Sum.inr z]) ++ l₂ := by
-            rw [hsplit]
-            simp [List.append_assoc]
-          have hlast1 : (l₁ ++ [Sum.inr z]).getLastD p = Sum.inr z := by simp
-          have hlast : (hd :: tl).getLastD p = l₂.getLastD (Sum.inr z) := by
-            rw [hcat, List.getLastD_append, hlast1]
-          have h1 := ih _ hlen1 p (l₁ ++ [Sum.inr z]) rfl
-          have h2 := ih _ hlen2 (Sum.inr z) l₂ rfl
-          rw [hlast1] at h1
-          rw [hlast, hcat, walkWeight_append, hlast1]
-          exact (kleene_blocks_via_V2 hDs_mul p (l₂.getLastD (Sum.inr z)) z).trans
-            (mul_le_mul' h1 h2)
-        · have hne : (hd :: tl) ≠ [] := List.cons_ne_nil _ _
-          have hdrop : ∀ w ∈ (hd :: tl).dropLast, ∃ a : V₁, w = Sum.inl a := by
-            intro w hw
-            rcases w with a | z
-            · exact ⟨a, rfl⟩
-            · exfalso
-              obtain ⟨l₁, l₂, hdl⟩ := List.append_of_mem hw
-              have hfull : hd :: tl = l₁ ++ Sum.inr z :: (l₂ ++ [(hd :: tl).getLast hne]) := by
-                have := List.dropLast_append_getLast hne
-                rw [hdl] at this
-                simpa [List.append_assoc] using this.symm
-              exact hmid ⟨l₁, l₂ ++ [(hd :: tl).getLast hne], z, hfull, by simp⟩
-          obtain ⟨l₁, hl₁⟩ := exists_map_inl (hd :: tl).dropLast hdrop
-          set q := (hd :: tl).getLast hne
-          have hfull : hd :: tl = l₁.map Sum.inl ++ [q] := by
-            rw [← hl₁]
-            exact (List.dropLast_append_getLast hne).symm
-          have hlast : (hd :: tl).getLastD p = q := by
-            rw [hfull]
-            simp
-          rw [hlast, hfull]
-          exact kleene_blocks_le_walk_no_V2 hAs hDs hAs_diag hDs_diag p q l₁
-  exact isShortestDistances_of_sound_complete hW hsound fun p l _ => hcomplete p l
+    · exact hABDs_walk u y
+    · have : Nonempty V₁ := ⟨v⟩
+      have : Nonempty V₂ := ⟨x⟩
+      exact exists_walk_mul_edge_mul (fun _ _ => rfl) hDs_walk hAs_walk x v
+    · exact hDs_walk x y
+  have hDs_mul := isShortestDistances_mul_self_eq hNoD' hDs
+  have hDs_diag := isShortestDistances_diag_eq_one hNoD' hDs
+  have hAs_diag := isShortestDistances_diag_eq_one hNoA hAs
+  refine isShortestDistances_of_sound_complete hW hsound fun p l hnd => ?_
+  clear hnd
+  induction hn : l.length using Nat.strong_induction_on generalizing p l with
+  | _ len ih =>
+    rcases l with _ | ⟨hd, tl⟩
+    · rcases p with u | x
+      · exact (add_le_left _ _).trans (hAs_diag u).le
+      · exact (hDs_diag x).le
+    · by_cases hdrop : ∀ w ∈ (hd :: tl).dropLast, ∃ a : V₁, w = .inl a
+      · obtain ⟨l₁, hl₁⟩ := exists_map_inl _ hdrop
+        set q := (hd :: tl).getLast (List.cons_ne_nil _ _)
+        have hfull : hd :: tl = l₁.map Sum.inl ++ [q] :=
+          hl₁ ▸ (List.dropLast_append_getLast (List.cons_ne_nil _ _)).symm
+        rw [hfull]
+        simpa using kleene_blocks_le_walk_no_V2 hAs hDs hAs_diag hDs_diag p q l₁
+      · push Not at hdrop
+        obtain ⟨_ | z, hw, hne⟩ := hdrop
+        · exact absurd rfl (hne _)
+        obtain ⟨l₁, l₂, hdl⟩ := List.append_of_mem hw
+        set lL := l₁ ++ [.inr z]
+        set lR := l₂ ++ [(hd :: tl).getLast (List.cons_ne_nil _ _)]
+        have hcat : hd :: tl = lL ++ lR := by
+          have h := (List.dropLast_append_getLast (List.cons_ne_nil hd tl)).symm
+          rw [hdl] at h
+          simpa [lL, lR, List.append_assoc] using h
+        have hlen : len = lL.length + lR.length := by simpa [hcat] using hn.symm
+        have h1 := ih lL.length (by simp [lR] at hlen ⊢; omega) p lL rfl
+        have h2 := ih lR.length (by simp [lL] at hlen ⊢; omega) (.inr z) lR rfl
+        simp only [lL, List.getLastD_append, List.getLastD_cons, List.getLastD_nil] at h1
+        rw [hcat, List.getLastD_append, walkWeight_append]
+        simpa [lL] using (kleene_blocks_via_V2 hDs_mul p _ z).trans (mul_le_mul' h1 h2)
 
 /-- Kleene's recursive block-APSP algorithm on `2 ^ k × 2 ^ k` matrices, using `2` recursive calls,
 `6` `(min, +)` matrix products (`mp`), and `2` entrywise tropical matrix additions (`addMat`) of
@@ -1169,35 +824,27 @@ private theorem isShortestDistances_apspBlockRec (oracle : {ι : Type} → Q ι 
     ∀ (k : ℕ) {W : Matrix (Fin (2 ^ k)) (Fin (2 ^ k)) (MinTropical R)},
       NoNegCycle W → IsShortestDistances W ((apspBlockRec mp addMat k W).eval oracle)
   | 0, W, hW => by
-    rw [apspBlockRec, FreeM.eval_pure]
-    have h1 := isShortestDistances_one_add_pow hW (le_refl (Fintype.card (Fin (2 ^ 0)) - 1))
-    simpa only [Fintype.card_fin, pow_zero, Nat.sub_self, pow_zero] using h1
+    simpa [apspBlockRec] using
+      isShortestDistances_one_add_pow hW (le_refl (Fintype.card (Fin 1) - 1))
   | k + 1, W, hW => by
-    set m := 2 ^ k
-    let e : Fin (2 ^ (k + 1)) ≃ Fin m ⊕ Fin m :=
+    dsimp only [apspBlockRec]
+    set e : Fin (2 ^ (k + 1)) ≃ Fin (2 ^ k) ⊕ Fin (2 ^ k) :=
       (finCongr (by rw [pow_succ, mul_two])).trans finSumFinEquiv.symm
-    let Wb := W.submatrix e.symm e.symm
-    let A : Matrix (Fin m) (Fin m) (MinTropical R) := Matrix.of fun i j => Wb (.inl i) (.inl j)
-    let B : Matrix (Fin m) (Fin m) (MinTropical R) := Matrix.of fun i j => Wb (.inl i) (.inr j)
-    let C : Matrix (Fin m) (Fin m) (MinTropical R) := Matrix.of fun i j => Wb (.inr i) (.inl j)
-    let D : Matrix (Fin m) (Fin m) (MinTropical R) := Matrix.of fun i j => Wb (.inr i) (.inr j)
-    have hWb : Wb = Matrix.fromBlocks A B C D := by
-      ext p q
-      rcases p with i | i <;> rcases q with j | j <;> rfl
-    have hNoWb : NoNegCycle (Matrix.fromBlocks A B C D) := hWb ▸ hW.submatrix e.symm
-    obtain ⟨hNoA, hK1⟩ := isShortestDistances_kleene_blocks hNoWb
-    have hAs := isShortestDistances_apspBlockRec oracle hmp hadd k hNoA
-    obtain ⟨hNoD', hK2⟩ := hK1 hAs
-    have hDs := isShortestDistances_apspBlockRec oracle hmp hadd k hNoD'
-    have hM := hK2 hDs
-    have hSub := hM.submatrix e
-    have hW_eq : (Matrix.fromBlocks A B C D).submatrix e e = W := by
+    set Wb := W.submatrix e.symm e.symm
+    have hWb : Wb = Matrix.fromBlocks (Matrix.of fun i j => Wb (.inl i) (.inl j))
+        (Matrix.of fun i j => Wb (.inl i) (.inr j)) (Matrix.of fun i j => Wb (.inr i) (.inl j))
+        (Matrix.of fun i j => Wb (.inr i) (.inr j)) := by
+      ext (i | i) (j | j) <;> rfl
+    have hNoWb : NoNegCycle (Matrix.fromBlocks (Matrix.of fun i j => Wb (.inl i) (.inl j))
+        (Matrix.of fun i j => Wb (.inl i) (.inr j)) (Matrix.of fun i j => Wb (.inr i) (.inl j))
+        (Matrix.of fun i j => Wb (.inr i) (.inr j))) := by
       rw [← hWb]
-      ext i j
-      simp [Wb]
-    rw [hW_eq] at hSub
-    simp only [apspBlockRec, FreeM.eval_bind, FreeM.eval_pure, hmp, hadd, Matrix.mul_assoc]
-    simpa only [Matrix.mul_assoc] using hSub
+      exact hW.submatrix e.symm
+    obtain ⟨hNoA, hK1⟩ := isShortestDistances_kleene_blocks hNoWb
+    obtain ⟨hNoD', hK2⟩ := hK1 (isShortestDistances_apspBlockRec oracle hmp hadd k hNoA)
+    have hSub := (hK2 (isShortestDistances_apspBlockRec oracle hmp hadd k hNoD')).submatrix e
+    rw [← hWb, Matrix.submatrix_submatrix, Equiv.symm_comp_self, Matrix.submatrix_id_id] at hSub
+    simpa only [FreeM.eval_bind, FreeM.eval_pure, hmp, hadd, Matrix.mul_assoc] using hSub
 
 private theorem cost_apspBlockRec_le {T : Type} [AddCommMonoid T] [PartialOrder T]
     [IsOrderedAddMonoid T] (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
@@ -1210,34 +857,25 @@ private theorem cost_apspBlockRec_le {T : Type} [AddCommMonoid T] [PartialOrder 
     ∀ (k : ℕ) (W : Matrix (Fin (2 ^ k)) (Fin (2 ^ k)) (MinTropical R)),
       (apspBlockRec mp addMat k W).cost oracle weight ≤
         ∑ j ∈ Finset.range k, 2 ^ (k - 1 - j) • (6 • τ (2 ^ j) + 2 • σ (2 ^ j))
-  | 0, W => by simp [apspBlockRec]
-  | k + 1, W => by
+  | 0, _ => by simp [apspBlockRec]
+  | k + 1, _ => by
     simp only [apspBlockRec, FreeM.cost_bind, FreeM.cost_pure, add_zero]
     have h1 := cost_apspBlockRec_le oracle weight hmp hadd k
-    have hmp' := hmp (2 ^ k)
-    have hadd' := hadd (2 ^ k)
     have hsum :
         (∑ j ∈ Finset.range (k + 1),
             2 ^ (k + 1 - 1 - j) • (6 • τ (2 ^ j) + 2 • σ (2 ^ j))) =
-          (2 • ∑ j ∈ Finset.range k,
-            2 ^ (k - 1 - j) • (6 • τ (2 ^ j) + 2 • σ (2 ^ j))) +
+          2 • (∑ j ∈ Finset.range k, 2 ^ (k - 1 - j) • (6 • τ (2 ^ j) + 2 • σ (2 ^ j))) +
             (6 • τ (2 ^ k) + 2 • σ (2 ^ k)) := by
       rw [Finset.sum_range_succ, Nat.add_sub_cancel, Nat.sub_self, pow_zero, one_smul,
         Finset.smul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun j hj => ?_
-      have hlt : j < k := Finset.mem_range.1 hj
-      rw [smul_smul, show k - j = (k - 1 - j) + 1 by omega, pow_succ']
-    rw [hsum, two_smul]
-    have h6 : (6 : ℕ) • τ (2 ^ k) =
-        τ (2 ^ k) + (τ (2 ^ k) + (τ (2 ^ k) + (τ (2 ^ k) + (τ (2 ^ k) + τ (2 ^ k))))) := by
-      simp only [succ_nsmul', zero_smul, add_zero]
-    have h2 : (2 : ℕ) • σ (2 ^ k) = σ (2 ^ k) + σ (2 ^ k) := two_smul _ _
-    rw [h6, h2]
-    refine (add_le_add (h1 _) (add_le_add (hmp' _ _) (add_le_add (hmp' _ _)
-      (add_le_add (hmp' _ _) (add_le_add (hadd' _ _) (add_le_add (h1 _)
-        (add_le_add (hmp' _ _) (add_le_add (hmp' _ _)
-          (add_le_add (hmp' _ _) (hadd' _ _)))))))))).trans (le_of_eq ?_)
+      refine congrArg (· + _) (Finset.sum_congr rfl fun j hj => ?_)
+      have hlt := Finset.mem_range.1 hj
+      rw [smul_smul, show k - j = k - 1 - j + 1 by omega, pow_succ']
+    rw [hsum]
+    refine (add_le_add (h1 _) (add_le_add (hmp _ _ _) (add_le_add (hmp _ _ _)
+      (add_le_add (hmp _ _ _) (add_le_add (hadd _ _ _) (add_le_add (h1 _)
+        (add_le_add (hmp _ _ _) (add_le_add (hmp _ _ _)
+          (add_le_add (hmp _ _ _) (hadd _ _ _)))))))))).trans_eq ?_
     abel
 
 /-- **Log-free Kleene APSP from `(min, +)` products and entrywise additions**: pads `n` to
@@ -1278,68 +916,47 @@ theorem isShortestDistances_apspViaMinPlus (oracle : {ι : Type} → Q ι → ι
   let Wb : Matrix (Fin n ⊕ Fin (2 ^ k - n)) (Fin n ⊕ Fin (2 ^ k - n)) (MinTropical R) :=
     Matrix.fromBlocks W 0 0 0
   have hzero : ∀ (y : Fin (2 ^ k - n)) (q : Fin n ⊕ Fin (2 ^ k - n))
-      (l' : List (Fin n ⊕ Fin (2 ^ k - n))),
-      Sum.inr y ∈ l' → walkWeight Wb q l' = 0 := by
+      (l' : List (Fin n ⊕ Fin (2 ^ k - n))), Sum.inr y ∈ l' → walkWeight Wb q l' = 0 := by
     intro y q l'
     induction l' generalizing q with
-    | nil =>
-      intro h
-      simp at h
+    | nil => simp
     | cons a t ih =>
-      intro ha
+      rintro ha
       rcases List.mem_cons.1 ha with rfl | ht
       · rcases q with u' | x' <;> simp [Wb]
       · rw [walkWeight_cons, ih a ht, mul_zero]
+  have hwalk (i : Fin n) (l : List (Fin n ⊕ Fin (2 ^ k - n))) :
+      walkWeight Wb (.inl i) l = 0 ∨ ∃ l₁ : List (Fin n), l = l₁.map Sum.inl := by
+    by_cases hall : ∀ w ∈ l, ∃ a : Fin n, w = .inl a
+    · exact Or.inr (exists_map_inl l hall)
+    · push Not at hall
+      obtain ⟨_ | y, hw, hne⟩ := hall
+      · exact absurd rfl (hne _)
+      · exact Or.inl (hzero y (.inl i) l hw)
   have hNoWb : NoNegCycle Wb := by
-    intro p l hl
-    rcases l with _ | ⟨hd, tl⟩
-    · simp
-    · rcases p with u | x
-      · by_cases hall : ∀ w ∈ (hd :: tl), ∃ a : Fin n, w = .inl a
-        · obtain ⟨l₁, hl₁⟩ := exists_map_inl (hd :: tl) hall
-          rw [hl₁] at hl ⊢
-          rw [show Wb = Matrix.fromBlocks W 0 0 0 from rfl, walkWeight_fromBlocks_inl]
-          apply hW u l₁
-          rw [List.getLastD_map] at hl
-          exact Sum.inl.inj hl
-        · push Not at hall
-          obtain ⟨w, hw, hwne⟩ := hall
-          rcases w with a | y
-          · exact absurd rfl (hwne a)
-          · rw [hzero y (.inl u) (hd :: tl) hw]
-            exact le_zero 1
-      · rcases hd with a | y <;> simp [Wb]
-  have hNoWp : NoNegCycle (Wb.submatrix e e) := hNoWb.submatrix e
-  have hDp := isShortestDistances_apspBlockRec oracle hmp hadd k hNoWp
-  have hDb := hDp.submatrix e.symm
-  have hWb_eq : (Wb.submatrix e e).submatrix e.symm e.symm = Wb := by
-    ext p q
-    simp
-  rw [hWb_eq] at hDb
-  have hproj : IsShortestDistances W
-      (Matrix.of fun i j => ((apspBlockRec mp addMat k (Wb.submatrix e e)).eval oracle)
-        (e.symm (.inl i)) (e.symm (.inl j))) := by
-    refine isShortestDistances_of_sound_complete hW (fun i j => ?_) (fun i l _ => ?_)
-    · have hs := isShortestDistances_exists_walk hNoWb hDb (.inl i) (.inl j)
-      simp only [Matrix.submatrix_apply, Matrix.of_apply] at hs ⊢
-      rcases hs with h0 | ⟨lW, hlW, hwW⟩
-      · exact Or.inl h0
-      · by_cases hall : ∀ w ∈ lW, ∃ a : Fin n, w = .inl a
-        · obtain ⟨l₁, rfl⟩ := exists_map_inl lW hall
-          rw [show Wb = Matrix.fromBlocks W 0 0 0 from rfl, walkWeight_fromBlocks_inl] at hwW
-          refine Or.inr ⟨l₁, ?_, hwW⟩
-          rw [List.getLastD_map] at hlW
-          exact Sum.inl.inj hlW
-        · push Not at hall
-          obtain ⟨w, hw, hwne⟩ := hall
-          rcases w with a | y
-          · exact absurd rfl (hwne a)
-          · exact Or.inl (hwW.symm.trans (hzero y (.inl i) lW hw))
-    · have hleW := isShortestDistances_le_walkWeight hDb (.inl i) (l.map Sum.inl)
-      rw [List.getLastD_map, show Wb = Matrix.fromBlocks W 0 0 0 from rfl,
-        walkWeight_fromBlocks_inl] at hleW
-      simpa only [Matrix.submatrix_apply, Matrix.of_apply] using hleW
-  simpa only [apspViaMinPlus, FreeM.eval_bind, FreeM.eval_pure] using hproj
+    rintro (u | x) (_ | ⟨hd, tl⟩) hl
+    · exact le_rfl
+    · rcases hwalk u (hd :: tl) with h0 | ⟨l₁, hl₁⟩
+      · exact h0 ▸ le_zero 1
+      · rw [hl₁] at hl ⊢
+        exact (walkWeight_fromBlocks_inl W 0 0 0 u l₁).symm ▸
+          hW u l₁ (by simpa [List.getLastD_map] using hl)
+    · exact le_rfl
+    · rcases hd with a | y <;> simp [Wb, le_zero]
+  have hDb := (isShortestDistances_apspBlockRec oracle hmp hadd k (hNoWb.submatrix e)).submatrix
+    e.symm
+  rw [Matrix.submatrix_submatrix, Equiv.self_comp_symm, Matrix.submatrix_id_id] at hDb
+  simp only [apspViaMinPlus, FreeM.eval_bind, FreeM.eval_pure]
+  refine isShortestDistances_of_sound_complete hW (fun i j => ?_) (fun i l _ => ?_)
+  · rcases isShortestDistances_exists_walk hNoWb hDb (.inl i) (.inl j) with h0 | ⟨lW, hlW, hwW⟩
+    · exact Or.inl h0
+    · rcases hwalk i lW with h0 | ⟨l₁, rfl⟩
+      · exact Or.inl (hwW.symm.trans h0)
+      · exact Or.inr ⟨l₁, by simpa [List.getLastD_map] using hlW,
+          (walkWeight_fromBlocks_inl W 0 0 0 i l₁).symm.trans hwW⟩
+  · simpa only [Matrix.submatrix_apply, Matrix.of_apply, List.getLastD_map, Wb,
+      walkWeight_fromBlocks_inl] using
+      isShortestDistances_le_walkWeight hDb (.inl i) (l.map Sum.inl)
 
 /-- **Cost of log-free Kleene `apspViaMinPlus`**: whenever the `(min, +)` product bound `τ` and
 addition bound `σ` are nonnegative and each satisfy `4 * f m ≤ f (2 * m)` for `m ≥ 1` (true for
@@ -1361,23 +978,14 @@ theorem cost_apspViaMinPlus_le (oracle : {ι : Type} → Q ι → ι) (weight : 
     (apspViaMinPlus mp addMat W).cost oracle weight ≤
       3 * τ (2 ^ Nat.clog 2 (max n 1)) + σ (2 ^ Nat.clog 2 (max n 1)) := by
   rw [apspViaMinPlus, FreeM.cost_bind, FreeM.cost_pure, add_zero]
-  set k := Nat.clog 2 (max n 1)
-  refine (cost_apspBlockRec_le oracle weight hmp hadd k _).trans ?_
-  let ρ : ℕ → ℝ := fun m => 6 * τ m + 2 * σ m
-  have hρ0 (m : ℕ) : 0 ≤ ρ m := by
-    dsimp [ρ]
-    linarith [hτ0 m, hσ0 m]
-  have hdoubleρ (m : ℕ) (hm : 1 ≤ m) : 4 * ρ m ≤ ρ (2 * m) := by
-    dsimp [ρ]
-    linarith [hdoubleτ m hm, hdoubleσ m hm]
-  have hgeom : ∀ r : ℕ,
+  refine (cost_apspBlockRec_le oracle weight hmp hadd (Nat.clog 2 (max n 1)) _).trans ?_
+  have hgeom (r : ℕ) :
       (∑ j ∈ Finset.range r, 2 ^ (r - 1 - j) • (6 • τ (2 ^ j) + 2 • σ (2 ^ j))) ≤
-        (1 / 2 : ℝ) * ρ (2 ^ r) := by
-    intro r
+        3 * τ (2 ^ r) + σ (2 ^ r) := by
     induction r with
     | zero =>
       simp only [Finset.range_zero, Finset.sum_empty, pow_zero]
-      linarith [hρ0 1]
+      linarith [hτ0 1, hσ0 1]
     | succ r ih =>
       rw [Finset.sum_range_succ, Nat.add_sub_cancel, Nat.sub_self, pow_zero, one_smul]
       have hleft :
@@ -1385,22 +993,17 @@ theorem cost_apspViaMinPlus_le (oracle : {ι : Type} → Q ι → ι) (weight : 
             2 * ∑ j ∈ Finset.range r, 2 ^ (r - 1 - j) • (6 • τ (2 ^ j) + 2 • σ (2 ^ j)) := by
         rw [Finset.mul_sum]
         refine Finset.sum_congr rfl fun j hj => ?_
-        have hlt : j < r := Finset.mem_range.1 hj
-        rw [nsmul_eq_mul, nsmul_eq_mul, show r - j = (r - 1 - j) + 1 by omega, pow_succ']
+        have hlt := Finset.mem_range.1 hj
+        rw [nsmul_eq_mul, nsmul_eq_mul, show r - j = r - 1 - j + 1 by omega, pow_succ']
         push_cast
         ring
+      have hdτ := hdoubleτ (2 ^ r) (Nat.one_le_pow _ _ two_pos)
+      have hdσ := hdoubleσ (2 ^ r) (Nat.one_le_pow _ _ two_pos)
+      rw [show 2 * 2 ^ r = 2 ^ (r + 1) by ring] at hdτ hdσ
       rw [hleft]
-      have hd := hdoubleρ (2 ^ r) (Nat.one_le_pow r 2 two_pos)
-      rw [show 2 * 2 ^ r = 2 ^ (r + 1) by rw [pow_succ, mul_comm]] at hd
-      have hlast : (6 : ℕ) • τ (2 ^ r) + (2 : ℕ) • σ (2 ^ r) = ρ (2 ^ r) := by
-        simp only [ρ, nsmul_eq_mul]
-        push_cast
-        ring
-      rw [hlast]
+      simp only [nsmul_eq_mul, Nat.cast_ofNat] at ih ⊢
       linarith
-  have hres := hgeom k
-  dsimp only [ρ] at hres
-  linarith
+  exact hgeom _
 
 end KleeneAPSP
 
@@ -1412,19 +1015,14 @@ private lemma finiteEntriesBounded_walkWeight {V : Type*}
       untrop (walkWeight G i l) = (x : WithTop ℤ) → |x| ≤ ((l.length * M : ℕ) : ℤ)
   | i, [], x, hx => by
     simp only [walkWeight_nil, untrop_one, ← WithTop.coe_zero, WithTop.coe_eq_coe] at hx
-    subst hx
-    simp
+    simp [← hx]
   | i, v :: l, x, hx => by
     rw [walkWeight_cons, untrop_mul] at hx
     obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.1 hx
-    have h1 : |a| ≤ (M : ℤ) := hM i v a ha.symm
-    have h2 : |b| ≤ ((l.length * M : ℕ) : ℤ) := finiteEntriesBounded_walkWeight hM v l b hb.symm
-    have hlen : ((v :: l).length * M : ℕ) = l.length * M + M := by
-      simp [List.length_cons, Nat.succ_mul]
-    rw [hlen, Nat.cast_add]
-    calc |a + b| ≤ |a| + |b| := abs_add_le a b
-      _ ≤ (M : ℤ) + ((l.length * M : ℕ) : ℤ) := add_le_add h1 h2
-      _ = ((l.length * M : ℕ) : ℤ) + (M : ℤ) := add_comm _ _
+    have h1 := hM i v a ha.symm
+    have h2 := finiteEntriesBounded_walkWeight hM v l b hb.symm
+    simp only [List.length_cons, Nat.add_mul, one_mul, Nat.cast_add]
+    linarith [abs_add_le a b]
 
 /-- Without negative cycles, if the finite edge weights of `G` lie in `[-M, M]`, then for every
 exponent `k`, every finite entry of `(1 + G) ^ k` lies in `[-(n - 1) * M, (n - 1) * M]`. -/
@@ -1432,25 +1030,18 @@ theorem finiteEntriesBounded_one_add_pow {n M : ℕ}
     {G : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))}
     (hG : NoNegCycle G) (hM : FiniteEntriesBounded G M) (k : ℕ) :
     FiniteEntriesBounded ((1 + G) ^ k) ((n - 1) * M) := by
+  have hpow : (1 + G) ^ k = (1 + G) ^ min k (n - 1) := by
+    rcases le_total k (n - 1) with hk | hk
+    · rw [min_eq_left hk]
+    · rw [min_eq_right hk]
+      simpa only [Fintype.card_fin] using one_add_pow_eq_of_le hG (by simpa using hk)
   intro i j x hx
-  have hle_case : ∀ k' ≤ n - 1, untrop (((1 + G) ^ k') i j) = (x : WithTop ℤ) →
-      |x| ≤ (((n - 1) * M : ℕ) : ℤ) := by
-    intro k' hk' hx'
-    rcases exists_walk_of_one_add_pow G k' i j with h0 | ⟨l, hlen, -, hw⟩
-    · rw [h0, untrop_zero] at hx'
-      exact absurd hx' WithTop.top_ne_coe
-    · rw [← hw] at hx'
-      have hwb := finiteEntriesBounded_walkWeight hM i l x hx'
-      exact hwb.trans (by exact_mod_cast Nat.mul_le_mul_right M (hlen.trans hk'))
-  by_cases hk : k ≤ n - 1
-  · exact hle_case k hk hx
-  · have hpow : (1 + G) ^ k = (1 + G) ^ (n - 1) := by
-      have hle : Fintype.card (Fin n) - 1 ≤ k := by
-        rw [Fintype.card_fin]
-        omega
-      simpa only [Fintype.card_fin] using one_add_pow_eq_of_le hG hle
-    rw [hpow] at hx
-    exact hle_case (n - 1) le_rfl hx
+  rw [hpow] at hx
+  rcases exists_walk_of_one_add_pow G (min k (n - 1)) i j with h0 | ⟨l, hlen, -, hw⟩
+  · rw [h0, untrop_zero] at hx
+    exact absurd hx WithTop.top_ne_coe
+  · exact (finiteEntriesBounded_walkWeight hM i l x (hw.symm ▸ hx)).trans
+      (by exact_mod_cast Nat.mul_le_mul_right M (hlen.trans (min_le_right _ _)))
 
 private theorem eval_squareIter_one_add_pow {n W M : ℕ} (oracle : {ι : Type} → Q ι → ι)
     {mp : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ)) →
@@ -1461,15 +1052,12 @@ private theorem eval_squareIter_one_add_pow {n W M : ℕ} (oracle : {ι : Type} 
     (hG : NoNegCycle G) (hM : FiniteEntriesBounded G M) (hW : (n - 1) * M ≤ W) :
     ∀ (k m : ℕ),
       (squareIter mp k ((1 + G) ^ m)).eval oracle = ((1 + G) ^ m) ^ 2 ^ k
-  | 0, m => by simp [squareIter]
+  | 0, _ => by simp [squareIter]
   | k + 1, m => by
-    rw [squareIter, FreeM.eval_bind]
-    have hmul : (1 + G) ^ m * (1 + G) ^ m = (1 + G) ^ (m + m) := (pow_add _ m m).symm
-    have hbd : FiniteEntriesBounded ((1 + G) ^ m * (1 + G) ^ m) W := by
-      rw [hmul]
-      exact (finiteEntriesBounded_one_add_pow hG hM (m + m)).mono hW
-    rw [hmp _ _ hbd, hmul, eval_squareIter_one_add_pow oracle hmp hG hM hW k (m + m),
-      ← pow_mul, ← pow_mul, pow_succ']
+    rw [squareIter, FreeM.eval_bind,
+      hmp _ _ ((pow_add (1 + G) m m).symm ▸ (finiteEntriesBounded_one_add_pow hG hM _).mono hW),
+      ← pow_add, eval_squareIter_one_add_pow oracle hmp hG hM hW k, ← pow_mul, ← pow_mul,
+      pow_succ']
     congr 1
     ring
 
@@ -1485,13 +1073,9 @@ theorem isShortestDistances_apspBySquaring_of_bounded {n W M : ℕ}
     {G : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))}
     (hG : NoNegCycle G) (hM : FiniteEntriesBounded G M) (hW : (n - 1) * M ≤ W) :
     IsShortestDistances G ((apspBySquaring mp G).eval oracle) := by
-  rw [apspBySquaring, ← one_add_eq_withOneDiag hG]
-  have h1 : 1 + G = (1 + G) ^ 1 := (pow_one _).symm
-  rw [h1, eval_squareIter_one_add_pow oracle hmp hG hM hW, pow_one]
-  have hle : Fintype.card (Fin n) - 1 ≤ 2 ^ Nat.clog 2 (n - 1) := by
-    rw [Fintype.card_fin]
-    exact Nat.le_pow_clog one_lt_two _
-  exact isShortestDistances_one_add_pow hG hle
+  rw [apspBySquaring, ← one_add_eq_withOneDiag hG, ← pow_one (1 + G),
+    eval_squareIter_one_add_pow oracle hmp hG hM hW, pow_one]
+  exact isShortestDistances_one_add_pow hG (by simpa using Nat.le_pow_clog one_lt_two (n - 1))
 
 private lemma cost_minPlusViaNegTri_of_scaled_det {k : ℕ} (hk : 1 ≤ k)
     (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → ℝ)
@@ -1504,20 +1088,15 @@ private lemma cost_minPlusViaNegTri_of_scaled_det {k : ℕ} (hk : 1 ≤ k)
     (W : ℕ) {n : ℕ} (hn : n ≠ 0) (A B : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     (minPlusViaNegTri det W A B).cost oracle weight ≤
       544 * ((k : ℝ) ^ 3 * c) * Nat.clog 2 (2 * W + 2) * (n : ℝ) ^ (3 - δ / 3) := by
-  have hdet' : ∀ m, m ≠ 0 → ∀ X Y Z,
-      (det m X Y Z).cost oracle weight ≤ ((k : ℝ) ^ 3 * c) * (m : ℝ) ^ (3 - δ) := by
-    intro m hm X Y Z
-    refine (hdet m hm X Y Z).trans ?_
-    rcases hc.eq_or_lt with rfl | hc0
-    · simp
-    · have hk_ge : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-      have hm_pos : (0 : ℝ) < m := Nat.cast_pos.2 (Nat.pos_of_ne_zero hm)
-      push_cast
-      real_log
-  have hA := (finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ (maxAbsFinite B))
-  have hB := (finiteEntriesBounded_maxAbsFinite B).mono (le_max_right (maxAbsFinite A) _)
-  exact cost_minPlusViaNegTri_le_rpow_of_det_cost_le oracle weight W hn hA hB
-    (by positivity : 0 ≤ (k : ℝ) ^ 3 * c) hδ (fun m hm X Y Z _ _ _ => hdet' m hm X Y Z)
+  refine cost_minPlusViaNegTri_le_rpow_of_det_cost_le oracle weight W hn
+    ((finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ _))
+    ((finiteEntriesBounded_maxAbsFinite B).mono (le_max_right _ _)) (by positivity) hδ
+    fun m hm X Y Z _ _ _ => (hdet m hm X Y Z).trans ?_
+  rw [Nat.cast_mul, Real.mul_rpow (by positivity) (by positivity), ← mul_assoc, mul_comm c,
+    ← Real.rpow_ofNat (k : ℝ) 3]
+  gcongr
+  · exact_mod_cast hk
+  · linarith
 
 /-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
 Word-RAM running-time theorem; `#3076`): correctness of `(min, +)` product via `(min, +)`
@@ -1552,13 +1131,9 @@ theorem cost_minPlusViaVerify_le_rpow (oracle : {ι : Type} → Q ι → ι)
     (minPlusViaNegTri (fun m => negTriViaMinPlusVerify (verify (2 * m))) W A B).cost
         oracle weight ≤
       4352 * c * Nat.clog 2 (2 * W + 2) * (n : ℝ) ^ (3 - δ / 3) := by
-  have hres := cost_minPlusViaNegTri_of_scaled_det (k := 2) (by omega) oracle weight hc hδ0 hδ
-    (fun m hm X Y Z =>
-      cost_negTriViaMinPlusVerify_le oracle weight (fun U V W' => hver (2 * m) (by omega) U V W')
-        X Y Z)
-    W hn A B
-  norm_num at hres
-  linarith
+  exact (cost_minPlusViaNegTri_of_scaled_det (k := 2) (by omega) oracle weight hc hδ0 hδ
+    (fun m hm _ _ _ => cost_negTriViaMinPlusVerify_le oracle weight
+      (fun U V W' => hver (2 * m) (by omega) U V W') _ _ _) W hn A B).trans_eq (by ring)
 
 /-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
 Word-RAM running-time theorem; `#3076`): correctness of `(min, +)` product via symmetric metricity,
@@ -1589,12 +1164,9 @@ theorem cost_minPlusViaMetricity_le_rpow (oracle : {ι : Type} → Q ι → ι)
     (minPlusViaNegTri (fun m => negTriViaMetricity (metricity (3 * m))) W A B).cost
         oracle weight ≤
       14688 * c * Nat.clog 2 (2 * W + 2) * (n : ℝ) ^ (3 - δ / 3) := by
-  have hres := cost_minPlusViaNegTri_of_scaled_det (k := 3) (by omega) oracle weight hc hδ0 hδ
-    (fun m hm X Y Z =>
-      cost_negTriViaMetricity_le oracle weight (fun D => hmet (3 * m) (by omega) D) X Y Z)
-    W hn A B
-  norm_num at hres
-  linarith
+  exact (cost_minPlusViaNegTri_of_scaled_det (k := 3) (by omega) oracle weight hc hδ0 hδ
+    (fun m hm _ _ _ => cost_negTriViaMetricity_le oracle weight
+      (fun D => hmet (3 * m) (by omega) D) _ _ _) W hn A B).trans_eq (by ring)
 
 /-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
 Word-RAM running-time theorem; `#3076`): correctness of bounded-entry `APSP` via `(min, +)`
@@ -1631,10 +1203,8 @@ theorem cost_apspViaVerify_le_rpow (oracle : {ι : Type} → Q ι → ι)
         G).cost oracle weight ≤
       4352 * c * Nat.clog 2 (n - 1) * Nat.clog 2 (2 * ((n - 1) * M) + 2) *
         (n : ℝ) ^ (3 - δ / 3) := by
-  have hsq := cost_apspBySquaring_le oracle weight
+  simpa only [nsmul_eq_mul, mul_assoc, mul_left_comm] using cost_apspBySquaring_le oracle weight
     (fun A B => cost_minPlusViaVerify_le_rpow oracle weight hc hδ0 hδ hver ((n - 1) * M) hn A B) G
-  rw [nsmul_eq_mul] at hsq
-  linarith
 
 /-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
 Word-RAM running-time theorem; `#3076`): correctness of bounded-entry `APSP` via symmetric
@@ -1667,10 +1237,8 @@ theorem cost_apspViaMetricity_le_rpow (oracle : {ι : Type} → Q ι → ι)
         G).cost oracle weight ≤
       14688 * c * Nat.clog 2 (n - 1) * Nat.clog 2 (2 * ((n - 1) * M) + 2) *
         (n : ℝ) ^ (3 - δ / 3) := by
-  have hsq := cost_apspBySquaring_le oracle weight
+  simpa only [nsmul_eq_mul, mul_assoc, mul_left_comm] using cost_apspBySquaring_le oracle weight
     (fun A B =>
       cost_minPlusViaMetricity_le_rpow oracle weight hc hδ0 hδ hmet ((n - 1) * M) hn A B) G
-  rw [nsmul_eq_mul] at hsq
-  linarith
 
 end Cslib.Query

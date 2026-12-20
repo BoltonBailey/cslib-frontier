@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.ShortestPaths.NegativeTriangle
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Ring
 
 /-!
 # Finding negative triangles and all-pairs negative triangles in `FreeM Q` (intermediate steps)
@@ -158,55 +157,38 @@ theorem isNegTriangleAnswer_findNegTri (oracle : {ι : Type} → Q ι → ι)
       IsNegTriangleAnswer A B C ((findNegTri det L A B C).eval oracle)
   | 0, A, B, C, hA, hB, hC => by
     simp only [findNegTri, FreeM.eval_bind, FreeM.eval_pure, hdet _ A B C hA hB hC]
-    by_cases h : HasNegTriangle A B C
-    · simp only [h, decide_true, ite_true, IsNegTriangleAnswer]
-      obtain ⟨i, j, k, hijk⟩ := h
-      rwa [(Fin.ext (by omega) : i = 0), (Fin.ext (by omega) : j = 0),
-        (Fin.ext (by omega) : k = 0)] at hijk
-    · simp [h, IsNegTriangleAnswer]
+    split_ifs with h
+    · obtain ⟨i, j, k, hijk⟩ := of_decide_eq_true h
+      simpa only [IsNegTriangleAnswer, (Fin.ext (by omega) : i = 0), (Fin.ext (by omega) : j = 0),
+        (Fin.ext (by omega) : k = 0)] using hijk
+    · simpa only [IsNegTriangleAnswer, decide_eq_true_eq] using h
   | L + 1, A, B, C, hA, hB, hC => by
-    have hdet_sub (a b c : Fin 2) :
-        (det (2 ^ L)
-          (A.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (c, i)))
-          (B.submatrix (fun i => NegTri.halves L (c, i)) (fun i => NegTri.halves L (b, i)))
-          (C.submatrix (fun i => NegTri.halves L (a, i))
-            (fun i => NegTri.halves L (b, i)))).eval oracle =
-          decide (HasNegTriangle
-            (A.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (c, i)))
-            (B.submatrix (fun i => NegTri.halves L (c, i)) (fun i => NegTri.halves L (b, i)))
-            (C.submatrix (fun i => NegTri.halves L (a, i))
-              (fun i => NegTri.halves L (b, i)))) :=
-      hdet (2 ^ L) _ _ _ (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
+    let h (a : Fin 2) (i : Fin (2 ^ L)) := NegTri.halves L (a, i)
+    have hdet_sub (a b c : Fin 2) :=
+      hdet (2 ^ L) (A.submatrix (h a) (h c)) (B.submatrix (h c) (h b)) (C.submatrix (h a) (h b))
+        (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
     simp only [findNegTri, FreeM.eval_bind, FreeM.eval_tabulate]
     split
     · next hnone =>
       rw [FreeM.eval_pure, IsNegTriangleAnswer]
       rintro ⟨i, j, k, hijk⟩
-      set o : Fin 2 × Fin 2 × Fin 2 :=
-        ((NegTri.halves L).symm i |>.1, (NegTri.halves L).symm j |>.1,
-          (NegTri.halves L).symm k |>.1)
-      have hx := List.find?_eq_none.1 hnone (NegTri.octant.symm o) (List.mem_finRange _)
-      rw [Equiv.apply_symm_apply] at hx
-      dsimp only [o] at hx
-      rw [hdet_sub, decide_eq_true_iff] at hx
-      exact hx ⟨((NegTri.halves L).symm i).2, ((NegTri.halves L).symm j).2,
-        ((NegTri.halves L).symm k).2,
-        by simpa only [isNegTriangle_submatrix, Prod.mk.eta, Equiv.apply_symm_apply] using hijk⟩
+      obtain ⟨⟨a, i⟩, rfl⟩ := (NegTri.halves L).surjective i
+      obtain ⟨⟨b, j⟩, rfl⟩ := (NegTri.halves L).surjective j
+      obtain ⟨⟨c, k⟩, rfl⟩ := (NegTri.halves L).surjective k
+      have hx := List.find?_eq_none.1 hnone (NegTri.octant.symm (a, b, c)) (List.mem_finRange _)
+      rw [Equiv.apply_symm_apply, hdet_sub, decide_eq_true_iff] at hx
+      exact hx ⟨i, j, k, hijk⟩
     · next x hx =>
       rcases hoct : NegTri.octant x with ⟨a, b, c⟩
       have hdx := List.find?_some hx
-      simp only [hoct, hdet_sub, decide_eq_true_iff] at hdx
-      rw [FreeM.eval_bind, FreeM.eval_pure]
+      rw [hoct, hdet_sub, decide_eq_true_iff] at hdx
       have ih := isNegTriangleAnswer_findNegTri oracle hdet L
-        (A.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (c, i)))
-        (B.submatrix (fun i => NegTri.halves L (c, i)) (fun i => NegTri.halves L (b, i)))
-        (C.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (b, i)))
+        (A.submatrix (h a) (h c)) (B.submatrix (h c) (h b)) (C.submatrix (h a) (h b))
         (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
-      rcases hres : (findNegTri det L _ _ _).eval oracle with _ | ⟨i, j, k⟩
-      · rw [hres] at ih
-        exact absurd hdx ih
-      · rw [hres] at ih
-        exact ih
+      rw [FreeM.eval_bind, FreeM.eval_pure]
+      rcases hres : (findNegTri det L _ _ _).eval oracle with _ | ⟨i, j, k⟩ <;> rw [hres] at ih
+      · exact absurd hdx ih
+      · exact ih
 
 variable {T : Type} [AddCommMonoid T] [PartialOrder T] [IsOrderedAddMonoid T]
 
@@ -247,16 +229,14 @@ theorem cost_findNegTri_le_of_det_cost_le (oracle : {ι : Type} → Q ι → ι)
     simp only [findNegTri, FreeM.cost_bind, FreeM.cost_pure, add_zero, findNegTriCost_zero]
     exact hdet (2 ^ 0) (pow_ne_zero _ two_ne_zero) A B C hA hB hC
   | L + 1, A, B, C, hA, hB, hC => by
-    simp only [findNegTri, FreeM.cost_bind, FreeM.cost_tabulate]
-    rw [findNegTriCost_succ]
-    refine add_le_add ((Finset.sum_le_card_nsmul _ _ _ fun x _ => ?_).trans
-      (le_of_eq (by rw [Finset.card_univ, Fintype.card_fin]))) ?_
-    · rcases NegTri.octant x with ⟨a, b, c⟩
+    simp only [findNegTri, FreeM.cost_bind, FreeM.cost_tabulate, findNegTriCost_succ]
+    refine add_le_add ?_ ?_
+    · refine (Finset.sum_le_card_nsmul _ _ (τ (2 ^ L)) fun x _ => ?_).trans_eq (by simp)
+      rcases NegTri.octant x with ⟨a, b, c⟩
       exact hdet (2 ^ L) (pow_ne_zero _ two_ne_zero) _ _ _
         (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
     · split
-      · rw [FreeM.cost_pure]
-        exact findNegTriCost_nonneg hτ L
+      · simpa only [FreeM.cost_pure] using findNegTriCost_nonneg hτ L
       · next x _ =>
         rcases NegTri.octant x with ⟨a, b, c⟩
         rw [FreeM.cost_bind, FreeM.cost_pure, add_zero]
@@ -296,8 +276,7 @@ theorem mem_blockTriples (a b c : Fin t) : (a, b, c) ∈ blockTriples t := by
   simp [blockTriples, List.mem_product]
 
 theorem length_blockTriples (t : ℕ) : (blockTriples t).length = t ^ 3 := by
-  simp only [blockTriples, List.length_product, List.length_finRange]
-  ring
+  simp [blockTriples, List.length_product, pow_succ, mul_assoc]
 
 end NegTri
 
@@ -347,11 +326,10 @@ private theorem card_filter_eq_false_mark {α : Type*} [Fintype α] [DecidableEq
     {f g : α → Bool} {a : α} (ha : f a = false) (hg : ∀ p, g p = if p = a then true else f p) :
     (Finset.univ.filter fun p => f p = false).card =
       (Finset.univ.filter fun p => g p = false).card + 1 := by
-  have : (Finset.univ.filter fun p => g p = false) =
-      (Finset.univ.filter fun p => f p = false).erase a := by
-    ext p
-    by_cases hp : p = a <;> simp [hg, hp]
-  rw [this, Finset.card_erase_add_one (by simpa using ha)]
+  rw [← Finset.card_erase_add_one (a := a) (by simpa using ha)]
+  congr 2
+  ext p
+  grind
 
 private theorem unmarked_markPair {P : Fin t × κ → Fin t × κ → Bool} {x y : Fin t × κ}
     (h : P x y = false) : unmarked P = unmarked (NegTri.markPair P x y) + 1 := by
@@ -370,29 +348,19 @@ private theorem cost_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
           unmarked ((drainBlock find A B C a b c f P).eval oracle) • τ ≤
         τ + unmarked P • τ
   | 0, P => by
-    simp only [drainBlock, FreeM.cost_pure, FreeM.eval_pure, zero_add]
-    exact le_add_of_nonneg_left hτ
+    simpa [drainBlock] using le_add_of_nonneg_left hτ
   | f + 1, P => by
     simp only [drainBlock, FreeM.cost_bind, FreeM.eval_bind]
-    generalize (find _ _ _).eval oracle = r
     have hc := hfind P
-    rcases r with _ | ⟨i, j, k⟩
-    · simp only [FreeM.cost_pure, FreeM.eval_pure, add_zero]
-      exact add_le_add hc le_rfl
-    · by_cases hP : P (a, i) (b, j) = true
-      · simp only [hP, ite_true, FreeM.cost_pure, FreeM.eval_pure, add_zero]
-        exact add_le_add hc le_rfl
-      · simp only [hP, Bool.false_eq_true, ite_false]
-        have ih := cost_drainBlock_le oracle weight hτ A B C a b c hfind f
-          (NegTri.markPair P (a, i) (b, j))
-        rw [unmarked_markPair (P := P) (Bool.eq_false_iff.2 hP), _root_.succ_nsmul]
-        calc _ = (find _ _ _).cost oracle weight +
-              ((drainBlock find A B C a b c f (NegTri.markPair P (a, i) (b, j))).cost oracle
-                  weight +
-                unmarked ((drainBlock find A B C a b c f
-                  (NegTri.markPair P (a, i) (b, j))).eval oracle) • τ) := by abel
-          _ ≤ τ + (τ + unmarked (NegTri.markPair P (a, i) (b, j)) • τ) := add_le_add hc ih
-          _ = _ := by abel
+    generalize (find _ _ _).eval oracle = r
+    rcases r with _ | ⟨i, j, _⟩
+    · simpa using add_le_add hc le_rfl
+    · dsimp only
+      split_ifs with hP
+      · simpa using add_le_add hc le_rfl
+      · rw [unmarked_markPair (P := P) (Bool.eq_false_iff.2 hP), _root_.succ_nsmul, add_assoc]
+        exact (add_le_add hc (cost_drainBlock_le oracle weight hτ A B C a b c hfind f _)).trans_eq
+          (by abel)
 
 private theorem cost_foldlM_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → T)
@@ -405,21 +373,14 @@ private theorem cost_foldlM_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
       (l.foldlM (fun P (a, b, c) => drainBlock find A B C a b c f P) P).cost oracle
           weight ≤ l.length • τ + unmarked P • τ
   | [], P => by
-    simp only [List.foldlM_nil, FreeM.cost_pure, List.length_nil, zero_smul, zero_add]
-    exact nsmul_nonneg hτ _
+    simpa using nsmul_nonneg hτ _
   | (a, b, c) :: l, P => by
     simp only [List.foldlM_cons, FreeM.cost_bind, List.length_cons, _root_.succ_nsmul]
     have h1 := cost_drainBlock_le oracle weight hτ A B C a b c (hfind a b c) f P
     have h2 := cost_foldlM_drainBlock_le oracle weight hτ A B C hfind f l
       ((drainBlock find A B C a b c f P).eval oracle)
-    calc _ ≤ (drainBlock find A B C a b c f P).cost oracle weight +
-          (l.length • τ + unmarked ((drainBlock find A B C a b c f P).eval
-            oracle) • τ) := add_le_add le_rfl h2
-      _ = l.length • τ + ((drainBlock find A B C a b c f P).cost oracle weight +
-          unmarked ((drainBlock find A B C a b c f P).eval oracle) • τ) := by
-        abel
-      _ ≤ l.length • τ + (τ + unmarked P • τ) := add_le_add le_rfl h1
-      _ = _ := by abel
+    exact ((add_le_add le_rfl h2).trans_eq (by abel)).trans
+      ((add_le_add (le_rfl (a := l.length • τ)) h1).trans_eq (by abel))
 
 /-- Intermediate `FreeM Q` call-cost step after the pairs form of Vassilevska Williams–Williams
 Lemma 4.2 (not a Word-RAM running-time bound; block extraction, edge masking, and bookkeeping are
@@ -436,17 +397,12 @@ theorem cost_allPairsNegTri_le_of_find_cost_le (oracle : {ι : Type} → Q ι �
     (A B C : Matrix (Fin t × κ) (Fin t × κ) S)
     (hA : ∀ i k, pA (A i k)) (hB : ∀ k j, pB (B k j)) (hC : ∀ i j, pC (C i j)) :
     (allPairsNegTri find A B C).cost oracle weight ≤ (t ^ 3 + (t * Fintype.card κ) ^ 2) • τ := by
-  have hblk : ∀ a b c P, (find (NegTri.block A a c) (NegTri.block B c b)
-      (NegTri.maskedBlock C P a b)).cost oracle weight ≤ τ := fun a b c P =>
+  refine (cost_foldlM_drainBlock_le oracle weight hτ A B C (fun a b c P =>
     hfind _ _ _ (fun _ _ => hA _ _) (fun _ _ => hB _ _) fun i j => by
       dsimp only [NegTri.maskedBlock, Matrix.of_apply]
-      split
-      · exact hpC0
-      · exact hC _ _
-  refine (cost_foldlM_drainBlock_le oracle weight hτ A B C hblk _ _ _).trans (le_of_eq ?_)
-  have : unmarked (t := t) (κ := κ) (fun _ _ => false) = (t * Fintype.card κ) ^ 2 := by
-    simp [unmarked, Fintype.card_prod, sq]
-  rw [NegTri.length_blockTriples, this, add_nsmul]
+      split_ifs
+      exacts [hpC0, hC _ _]) _ _ _).trans_eq ?_
+  simp [NegTri.length_blockTriples, unmarked, Fintype.card_prod, sq, add_nsmul]
 
 end Cost
 
@@ -497,38 +453,26 @@ private theorem drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
   | f + 1, P, hP, hf => by
     simp only [drainBlock, FreeM.eval_bind]
     have hr := hfind P
-    revert hr
-    generalize (find _ _ _).eval oracle = r
-    rcases r with _ | ⟨i, j, k⟩
-    · intro hr
-      simp only [FreeM.eval_pure]
+    rcases hres : (find _ _ _).eval oracle with _ | ⟨i, j, k⟩ <;> rw [hres] at hr
+    · simp only [FreeM.eval_pure]
       refine ⟨hP, fun _ _ h => h, fun i j k hijk => ?_⟩
       by_contra hPij
-      refine hr ⟨i, j, k, ?_⟩
-      simpa [IsNegTriangle, NegTri.block, NegTri.maskedBlock, hPij] using hijk
-    · intro hr
-      have hr' : IsNegTriangle (NegTri.block A a c) (NegTri.block B c b)
-          (NegTri.maskedBlock C P a b) i j k := hr
+      exact hr ⟨i, j, k,
+        by simpa [IsNegTriangle, NegTri.block, NegTri.maskedBlock, hPij] using hijk⟩
+    · dsimp only [IsNegTriangleAnswer] at hr
       by_cases hPij : P (a, i) (b, j) = true
-      · exfalso
-        have := hr'.ne_zero_right
-        simp [NegTri.maskedBlock, hPij] at this
-      · simp only [hPij, Bool.false_eq_true, ite_false]
+      · exact absurd (by simp [NegTri.maskedBlock, hPij]) hr.ne_zero_right
+      · simp only [hPij, Bool.false_eq_true, ↓reduceIte]
         have htri : IsNegTriangle A B C (a, i) (b, j) (c, k) := by
-          simpa [IsNegTriangle, NegTri.block, NegTri.maskedBlock, hPij] using hr'
-        have hP' : Sound A B C (NegTri.markPair P (a, i) (b, j)) := by
-          intro x y hxy
-          by_cases h : x = (a, i) ∧ y = (b, j)
-          · obtain ⟨rfl, rfl⟩ := h
-            exact ⟨_, htri⟩
-          · simp only [NegTri.markPair, h, ite_false] at hxy
-            exact hP x y hxy
-        have hf' : blockUnmarked (NegTri.markPair P (a, i) (b, j)) a b < f := by
-          have := blockUnmarked_markPair (Bool.eq_false_iff.2 hPij)
-          omega
-        obtain ⟨h1, h2, h3⟩ := drainBlock_spec oracle A B C a b c hfind f _ hP' hf'
-        refine ⟨h1, fun x y hxy => h2 x y ?_, h3⟩
-        simp [NegTri.markPair, hxy]
+          simpa [IsNegTriangle, NegTri.block, NegTri.maskedBlock, hPij] using hr
+        have hP' : Sound A B C (NegTri.markPair P (a, i) (b, j)) := fun x y hxy => by
+          simp only [NegTri.markPair] at hxy
+          split_ifs at hxy with h
+          · exact h.1 ▸ h.2 ▸ ⟨_, htri⟩
+          · exact hP x y hxy
+        obtain ⟨h1, h2, h3⟩ := drainBlock_spec oracle A B C a b c hfind f _ hP'
+          (Nat.lt_of_add_lt_add_right (blockUnmarked_markPair (Bool.eq_false_iff.2 hPij) ▸ hf))
+        exact ⟨h1, fun x y hxy => h2 x y (by simp [NegTri.markPair, hxy]), h3⟩
 
 private theorem foldlM_drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
     {find : Matrix κ κ (MinTropical R) → Matrix κ κ (MinTropical R) →
@@ -543,10 +487,7 @@ private theorem foldlM_drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
         (Fintype.card κ ^ 2 + 1) P) P).eval oracle
       Sound A B C Q' ∧ (∀ x y, P x y = true → Q' x y = true) ∧
         ∀ a b c, (a, b, c) ∈ l → BlockDone A B C Q' a b c
-  | [], P, hP => by
-    simp only [List.foldlM_nil, FreeM.eval_pure, List.not_mem_nil, false_imp_iff,
-      implies_true, and_true]
-    exact ⟨hP, fun _ _ h => h⟩
+  | [], P, hP => ⟨hP, fun _ _ h => h, fun _ _ _ h => absurd h List.not_mem_nil⟩
   | (a, b, c) :: l, P, hP => by
     simp only [List.foldlM_cons, FreeM.eval_bind, List.mem_cons, Prod.mk.injEq]
     obtain ⟨h1, h2, h3⟩ := drainBlock_spec oracle A B C a b c (hfind a b c)
@@ -572,23 +513,13 @@ theorem allPairsNegTri_eval (oracle : {ι : Type} → Q ι → ι)
     (hA : ∀ i k, pA (A i k)) (hB : ∀ k j, pB (B k j)) (hC : ∀ i j, pC (C i j))
     (x y : Fin t × κ) :
     (allPairsNegTri find A B C).eval oracle x y = decide (OnNegTriangle A B C x y) := by
-  have hblk : ∀ a b c P, IsNegTriangleAnswer (NegTri.block A a c) (NegTri.block B c b)
-      (NegTri.maskedBlock C P a b)
-      ((find (NegTri.block A a c) (NegTri.block B c b)
-        (NegTri.maskedBlock C P a b)).eval oracle) := fun a b c P =>
+  obtain ⟨hS, -, hD⟩ := foldlM_drainBlock_spec oracle A B C (fun a b c P =>
     hfind _ _ _ (fun _ _ => hA _ _) (fun _ _ => hB _ _) fun i j => by
       dsimp only [NegTri.maskedBlock, Matrix.of_apply]
-      split
-      · exact hpC0
-      · exact hC _ _
-  obtain ⟨hS, -, hD⟩ := foldlM_drainBlock_spec oracle A B C hblk (NegTri.blockTriples t)
-    (fun _ _ => false) (fun _ _ h => absurd h Bool.false_ne_true)
+      split_ifs
+      exacts [hpC0, hC _ _]) (NegTri.blockTriples t) (fun _ _ => false) (by simp [Sound])
   rw [allPairsNegTri, Bool.eq_iff_iff, decide_eq_true_iff]
-  refine ⟨hS x y, ?_⟩
-  rintro ⟨⟨c, k⟩, hk⟩
-  obtain ⟨a, i⟩ := x
-  obtain ⟨b, j⟩ := y
-  exact hD a b c (NegTri.mem_blockTriples a b c) i j k hk
+  exact ⟨hS x y, fun ⟨⟨c, k⟩, hk⟩ => hD x.1 y.1 c (NegTri.mem_blockTriples _ _ _) x.2 y.2 k hk⟩
 
 end Correctness
 
