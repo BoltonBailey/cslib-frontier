@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Ambainis's quantum adversary method for non-Boolean input alphabets
@@ -268,7 +269,7 @@ theorem valueWeightedProgress_zero_sub_le [DecidableEq α]
       sum_endpoint_querySlice_sq_le step U hψ₀ R Prod.snd b β_b hβ t]
   induction T with
   | zero => simp
-  | succ t ih => push_cast; linarith [hstep t]
+  | succ t ih => cast_linarith [hstep t]
 
 /-- **Weighted quantum adversary inequality for value-query algorithms**: if after `T` value queries
 the states on every pair in `R` have overlap at most `δ`, and nonnegative step weights `a, b`
@@ -350,12 +351,10 @@ theorem one_sub_mul_sum_le_two_mul_sqrt_of_sq_le_value [DecidableEq α]
       (fun p hp i hi => by
         calc γ p ^ 2 ≤ u p i * v p i := hγsq p hp i hi
           _ = (c * u p i) * (v p i / c) := by field_simp)
-      (fun x hx i => by
-        rw [← mul_sum]
-        exact mul_le_mul_of_nonneg_left (hα x hx i) hc.le)
-      (fun y hy i => by
-        rw [← sum_div]
-        exact div_le_div_of_nonneg_right (hβ y hy i) hc.le)
+      (fun x hx i => (mul_sum _ _ _).symm.trans_le
+        (mul_le_mul_of_nonneg_left (hα x hx i) hc.le))
+      (fun y hy i => (sum_div _ _ _).symm.trans_le
+        (div_le_div_of_nonneg_right (hβ y hy i) hc.le))
     rw [← mul_sum, ← sum_div] at htel
     exact htel
   rcases hα0.eq_or_lt with hA0 | hApos

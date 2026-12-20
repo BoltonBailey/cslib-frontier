@@ -247,11 +247,8 @@ section QuantumLowerBounds
 value-query adversary relations. -/
 def permPairEmb (ι : Type*) : (Equiv.Perm ι × Equiv.Perm ι) ↪ ((ι → ι) × (ι → ι)) where
   toFun p := (⇑p.1, ⇑p.2)
-  inj' p₁ p₂ h := by
-    obtain ⟨a₁, b₁⟩ := p₁
-    obtain ⟨a₂, b₂⟩ := p₂
-    simp only [Prod.mk.injEq] at h
-    exact Prod.ext (DFunLike.coe_injective h.1) (DFunLike.coe_injective h.2)
+  inj' := fun ⟨_, _⟩ ⟨_, _⟩ h =>
+    Prod.ext (DFunLike.coe_injective (Prod.mk.inj h).1) (DFunLike.coe_injective (Prod.mk.inj h).2)
 
 /-- Evaluation of `permPairEmb` on a permutation pair. -/
 @[simp] theorem permPairEmb_apply {ι : Type*} (p : Equiv.Perm ι × Equiv.Perm ι) :

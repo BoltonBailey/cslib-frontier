@@ -479,6 +479,73 @@ def bosonPhaseV2 (n ℓ : ℕ) {W : Type*} [DecidableEq W] :
       ((((Bool × BitString n) × W) × (BitString n → Bool)) × Sym (BitString n) ℓ) ℂ :=
   diagonal fun ⟨⟨⟨⟨b, y⟩, _⟩, u⟩, _⟩ => if b && u y then (-1 : ℂ) else 1
 
+/-- Entrywise action of sandwiching `bosonStepOp op0 op1` on the bosonic register by `Q_L` and
+`Q_R`. -/
+theorem bosonStepOp_sandwich_apply {n ℓ : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
+    (op0 op1 : BitString n → Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
+    (Q_L Q_R : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
+    (b₁ : Bool) (y₁ : BitString n) (w₁ : W) (a₂ : (Bool × BitString n) × W)
+    (u₁ u₂ : BitString n → Bool) (s₁ s₂ : Sym (BitString n) ℓ) :
+    (((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
+          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ Q_L) *
+      bosonStepOp (W := W) op0 op1 *
+      ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
+          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ Q_R))
+        ((((b₁, y₁), w₁), u₁), s₁) ((a₂, u₂), s₂) =
+      if ((b₁, y₁), w₁) = a₂ then
+        if b₁ then
+          (tableOp (W := fun _ : BitString n => Bool) y₁ pauliZ ⊗ₖ (Q_L * op0 y₁ * Q_R) +
+            tableOp (W := fun _ : BitString n => Bool) y₁ pauliX ⊗ₖ (Q_L * op1 y₁ * Q_R))
+            (u₁, s₁) (u₂, s₂)
+        else
+          ((1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ) ⊗ₖ (Q_L * Q_R))
+            (u₁, s₁) (u₂, s₂)
+      else 0 := by
+  have hL (a : (Bool × BitString n) × W) (u : BitString n → Bool) (t₂ : Sym (BitString n) ℓ) :
+      (((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
+          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ Q_L) *
+        bosonStepOp (W := W) op0 op1) ((((b₁, y₁), w₁), u₁), s₁) ((a, u), t₂) =
+      ∑ t₁ : Sym (BitString n) ℓ,
+        Q_L s₁ t₁ * bosonStepOp (W := W) op0 op1 ((((b₁, y₁), w₁), u₁), t₁) ((a, u), t₂) := by
+    rw [Matrix.mul_apply, sum_bosonPurified,
+      Finset.sum_eq_single ((b₁, y₁), w₁)
+        (fun _ _ ha => Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
+          simp [kroneckerMap_apply, ha.symm]) (by simp),
+      Finset.sum_eq_single u₁
+        (fun _ _ hu => Finset.sum_eq_zero fun _ _ => by simp [kroneckerMap_apply, hu.symm])
+        (by simp)]
+    exact Finset.sum_congr rfl fun _ _ => by simp [kroneckerMap_apply]
+  rw [Matrix.mul_apply, sum_bosonPurified]
+  simp_rw [hL]
+  rw [Finset.sum_eq_single a₂
+      (fun _ _ ha => Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
+        simp [kroneckerMap_apply, ha]) (by simp),
+    Finset.sum_eq_single u₂
+      (fun _ _ hu => Finset.sum_eq_zero fun _ _ => by simp [kroneckerMap_apply, hu]) (by simp)]
+  simp only [kroneckerMap_apply, Matrix.one_apply, ↓reduceIte, one_mul, bosonStepOp,
+    Matrix.of_apply, Matrix.add_apply]
+  by_cases ha : ((b₁, y₁), w₁) = a₂
+  · subst ha
+    rw [ite_eq_left rfl]
+    cases b₁
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      by_cases hu : u₁ = u₂
+      · subst hu
+        simp only [true_and, ite_true, one_mul, mul_ite, mul_one, mul_zero, Matrix.mul_apply]
+        exact Finset.sum_congr rfl fun t₂ _ => by
+          rw [Finset.sum_eq_single t₂ (fun _ _ ht => by simp [ht]) (by simp)]
+          simp
+      · simp [hu]
+    · simp only [↓reduceIte, Matrix.mul_apply, Finset.sum_mul, mul_add, add_mul,
+        Finset.sum_add_distrib]
+      congr 1 <;>
+      · rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun t₂ _ => ?_
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun t₁ _ => by ring
+  · rw [ite_eq_right ha]
+    exact Finset.sum_eq_zero fun _ _ => by simp [ha]
+
 private theorem bosonPurifyV1Pos_isHermitian (n ℓ : ℕ) {W : Type*} [DecidableEq W] (κ : ℝ) :
     (bosonPurifyV1Pos n ℓ (W := W) κ).IsHermitian := by
   ext ⟨⟨a₁, u₁⟩, s₁⟩ ⟨⟨a₂, u₂⟩, s₂⟩
@@ -486,71 +553,62 @@ private theorem bosonPurifyV1Pos_isHermitian (n ℓ : ℕ) {W : Type*} [Decidabl
   by_cases h : a₁ = a₂ ∧ s₁ = s₂
   · rcases h with ⟨rfl, rfl⟩
     simp only [and_self, ↓reduceIte]
-    have h1 := congrFun (congrFun (v1ProdOp_isHermitian κ n ℓ s₁).eq u₁) u₂
-    simpa [Matrix.conjTranspose_apply] using h1
+    simpa [Matrix.conjTranspose_apply] using
+      congrFun (congrFun (v1ProdOp_isHermitian κ n ℓ s₁).eq u₁) u₂
   · have h' : ¬(a₂ = a₁ ∧ s₂ = s₁) := fun ⟨ha, hs⟩ => h ⟨ha.symm, hs.symm⟩
     simp [h, h']
+
+private theorem bosonPurifyV1Pos_mul_apply {n ℓ : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
+    (κ : ℝ)
+    (M : Matrix ((((Bool × BitString n) × W) × (BitString n → Bool)) × Sym (BitString n) ℓ)
+      ((((Bool × BitString n) × W) × (BitString n → Bool)) × Sym (BitString n) ℓ) ℂ)
+    (a₁ a₂ : (Bool × BitString n) × W) (u₁ u₂ : BitString n → Bool)
+    (s₁ s₂ : Sym (BitString n) ℓ) :
+    (bosonPurifyV1Pos n ℓ (W := W) κ * M) ((a₁, u₁), s₁) ((a₂, u₂), s₂) =
+      ∑ u : BitString n → Bool,
+        prodOp (V := fun _ : BitString n => Bool) (fun y => v1Qubit (strongProb κ n ℓ s₁ y))
+          u₁ u * M ((a₁, u), s₁) ((a₂, u₂), s₂) := by
+  rw [Matrix.mul_apply, sum_bosonPurified,
+    Finset.sum_eq_single a₁
+      (fun _ _ ha => Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
+        simp [bosonPurifyV1Pos, ha.symm]) (by simp)]
+  exact Finset.sum_congr rfl fun u _ => by
+    rw [Finset.sum_eq_single s₁ (fun _ _ hs => by simp [bosonPurifyV1Pos, hs.symm]) (by simp)]
+    simp [bosonPurifyV1Pos]
+
+private theorem mul_bosonPurifyV1Pos_apply {n ℓ : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
+    (κ : ℝ)
+    (M : Matrix ((((Bool × BitString n) × W) × (BitString n → Bool)) × Sym (BitString n) ℓ)
+      ((((Bool × BitString n) × W) × (BitString n → Bool)) × Sym (BitString n) ℓ) ℂ)
+    (a₁ a₂ : (Bool × BitString n) × W) (u₁ u₂ : BitString n → Bool)
+    (s₁ s₂ : Sym (BitString n) ℓ) :
+    (M * bosonPurifyV1Pos n ℓ (W := W) κ) ((a₁, u₁), s₁) ((a₂, u₂), s₂) =
+      ∑ u : BitString n → Bool,
+        M ((a₁, u₁), s₁) ((a₂, u), s₂) *
+          prodOp (V := fun _ : BitString n => Bool) (fun y => v1Qubit (strongProb κ n ℓ s₂ y))
+            u u₂ := by
+  rw [Matrix.mul_apply, sum_bosonPurified,
+    Finset.sum_eq_single a₂
+      (fun _ _ ha => Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
+        simp [bosonPurifyV1Pos, ha]) (by simp)]
+  exact Finset.sum_congr rfl fun u _ => by
+    rw [Finset.sum_eq_single s₂ (fun _ _ hs => by simp [bosonPurifyV1Pos, hs]) (by simp)]
+    simp [bosonPurifyV1Pos]
 
 private theorem bosonPurifyV1Pos_mul_self {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ : ℕ) {W : Type*} [Fintype W]
     [DecidableEq W] :
     bosonPurifyV1Pos n ℓ (W := W) κ * bosonPurifyV1Pos n ℓ (W := W) κ = 1 := by
   ext ⟨⟨a₁, u₁⟩, s₁⟩ ⟨⟨a₂, u₂⟩, s₂⟩
-  rw [Matrix.mul_apply, sum_bosonPurified]
+  rw [bosonPurifyV1Pos_mul_apply]
   simp only [bosonPurifyV1Pos, Matrix.of_apply]
   by_cases h : a₁ = a₂ ∧ s₁ = s₂
   · rcases h with ⟨rfl, rfl⟩
-    rw [Finset.sum_eq_single a₁]
-    · have hinner (u : BitString n → Bool) :
-          ∑ s : Sym (BitString n) ℓ,
-            (if a₁ = a₁ ∧ s₁ = s then
-                prodOp (V := fun _ : BitString n => Bool)
-                  (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u₁ u
-              else 0) *
-            (if a₁ = a₁ ∧ s = s₁ then
-                prodOp (V := fun _ : BitString n => Bool)
-                  (fun y => v1Qubit (strongProb κ n ℓ s y)) u u₂
-              else 0) =
-            prodOp (V := fun _ : BitString n => Bool)
-              (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u₁ u *
-            prodOp (V := fun _ : BitString n => Bool)
-              (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u u₂ := by
-        rw [Finset.sum_eq_single s₁]
-        · simp only [and_self, ↓reduceIte]
-        · intro s _ hs
-          rw [ite_eq_right (fun h => hs h.2.symm), zero_mul]
-        · simp
-      have hsum_u :
-          ∑ u : BitString n → Bool, ∑ s : Sym (BitString n) ℓ,
-            (if a₁ = a₁ ∧ s₁ = s then
-                prodOp (V := fun _ : BitString n => Bool)
-                  (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u₁ u
-              else 0) *
-            (if a₁ = a₁ ∧ s = s₁ then
-                prodOp (V := fun _ : BitString n => Bool)
-                  (fun y => v1Qubit (strongProb κ n ℓ s y)) u u₂
-              else 0) =
-          ∑ u : BitString n → Bool,
-            prodOp (V := fun _ : BitString n => Bool)
-              (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u₁ u *
-            prodOp (V := fun _ : BitString n => Bool)
-              (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u u₂ :=
-        Finset.sum_congr rfl fun u _ => hinner u
-      rw [hsum_u]
-      have h1 := congrFun (congrFun (v1ProdOp_mul_self hκ n ℓ s₁) u₁) u₂
-      simp only [Matrix.mul_apply, Matrix.one_apply] at h1
-      rw [h1, Matrix.one_apply]
-      by_cases hu : u₁ = u₂ <;> simp [hu]
-    · intro a _ ha
-      exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
-        rw [ite_eq_right (fun h => ha h.1.symm), zero_mul]
-    · simp
+    have h1 := congrFun (congrFun (v1ProdOp_mul_self hκ n ℓ s₁) u₁) u₂
+    simp only [Matrix.mul_apply, Matrix.one_apply] at h1
+    simp only [and_self, ↓reduceIte, h1, Matrix.one_apply]
+    by_cases hu : u₁ = u₂ <;> simp [hu]
   · rw [Matrix.one_apply, ite_eq_right (fun heq => h ⟨congrArg (·.1.1) heq, congrArg (·.2) heq⟩)]
-    refine Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun u _ =>
-      Finset.sum_eq_zero fun s _ => ?_
-    by_cases h1 : a₁ = a ∧ s₁ = s
-    · rcases h1 with ⟨rfl, rfl⟩
-      simp [h]
-    · simp [h1]
+    exact Finset.sum_eq_zero fun _ _ => by simp [h]
 
 private theorem bosonPurifyV1_unitary {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ : ℕ) {W : Type*} [Fintype W]
     [DecidableEq W] :
@@ -581,101 +639,45 @@ private theorem bosonPurifyV1Pos_conj_phaseV2 {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ
         (fun y => diagonal fun s => (krausEigFn κ false (gammaWeight n ℓ s y) : ℂ))
         (fun y => diagonal fun s => (krausEigFn κ true (gammaWeight n ℓ s y) : ℂ)) := by
   ext ⟨⟨⟨⟨b₁, y₁⟩, w₁⟩, u₁⟩, s₁⟩ ⟨⟨a₂, u₂⟩, s₂⟩
-  rw [Matrix.mul_apply, sum_bosonPurified]
-  simp only [bosonPhaseV2, mul_diagonal, bosonPurifyV1Pos, bosonStepOp, Matrix.of_apply]
+  rw [Matrix.mul_assoc, bosonPurifyV1Pos_mul_apply]
+  simp only [bosonPhaseV2, diagonal_mul, bosonPurifyV1Pos, bosonStepOp, Matrix.of_apply]
   by_cases ha : ((b₁, y₁), w₁) = a₂
   · subst ha
     rw [ite_eq_left rfl]
     by_cases hs : s₁ = s₂
     · subst hs
-      rw [Finset.sum_eq_single ((b₁, y₁), w₁)]
-      · set V1 := prodOp (V := fun _ : BitString n => Bool)
-          (fun y => v1Qubit (strongProb κ n ℓ s₁ y))
-        have hinner (u : BitString n → Bool) :
-            ∑ s : Sym (BitString n) ℓ,
-              (if ((b₁, y₁), w₁) = ((b₁, y₁), w₁) ∧ s₁ = s then V1 u₁ u else 0) *
-              (if b₁ && u y₁ then (-1 : ℂ) else 1) *
-              (if ((b₁, y₁), w₁) = ((b₁, y₁), w₁) ∧ s = s₁ then
-                  prodOp (V := fun _ : BitString n => Bool)
-                    (fun y => v1Qubit (strongProb κ n ℓ s y)) u u₂
-                else 0) =
-              V1 u₁ u * (if b₁ && u y₁ then (-1 : ℂ) else 1) * V1 u u₂ := by
-          rw [Finset.sum_eq_single s₁]
-          · simp only [and_self, ↓reduceIte, V1]
-          · intro s _ hs
-            rw [ite_eq_right (fun h => hs h.2.symm), zero_mul, zero_mul]
-          · simp
-        have hsum_u :
-            ∑ u : BitString n → Bool, ∑ s : Sym (BitString n) ℓ,
-              (if ((b₁, y₁), w₁) = ((b₁, y₁), w₁) ∧ s₁ = s then V1 u₁ u else 0) *
-              (if b₁ && u y₁ then (-1 : ℂ) else 1) *
-              (if ((b₁, y₁), w₁) = ((b₁, y₁), w₁) ∧ s = s₁ then
-                  prodOp (V := fun _ : BitString n => Bool)
-                    (fun y => v1Qubit (strongProb κ n ℓ s y)) u u₂
-                else 0) =
-            ∑ u : BitString n → Bool,
-              V1 u₁ u * (if b₁ && u y₁ then (-1 : ℂ) else 1) * V1 u u₂ :=
-          Finset.sum_congr rfl fun u _ => hinner u
-        rw [hsum_u]
-        simp only [diagonal_apply_eq]
-        cases b₁
-        · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, mul_one]
-          have h1 := congrFun (congrFun (v1ProdOp_mul_self hκ n ℓ s₁) u₁) u₂
-          simp only [Matrix.mul_apply, Matrix.one_apply] at h1
-          rw [h1]
-          by_cases hu : u₁ = u₂ <;> simp [hu]
-        · simp only [Bool.true_and, ↓reduceIte]
-          have h1 := congrFun
-            (congrFun (v1ProdOp_mul_tableOp_pauliZ_mul_v1ProdOp hκ n ℓ s₁ y₁) u₁) u₂
-          have hZ_diag : tableOp (W := fun _ : BitString n => Bool) y₁ pauliZ =
-              diagonal fun u : BitString n → Bool => if u y₁ then (-1 : ℂ) else 1 := by
-            ext v₁ v₂
-            simp only [tableOp_apply, pauliZ_apply, diagonal_apply]
-            by_cases hEq : v₁ = v₂
-            · subst hEq; simp
-            · rw [ite_eq_right hEq]
-              by_cases hu : Function.update v₁ y₁ (v₂ y₁) = v₂
-              · have hne : v₁ y₁ ≠ v₂ y₁ := fun h =>
-                  hEq (by rw [← hu, ← h, Function.update_eq_self])
-                simp [hu, hne]
-              · simp [hu]
-          rw [hZ_diag] at h1
-          rw [Matrix.mul_apply] at h1
-          simp_rw [mul_diagonal] at h1
-          simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul] at h1
-          rw [← hZ_diag] at h1
-          rw [h1]
-          ring
-      · intro a _ ha
-        exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
-          rw [ite_eq_right (fun h => ha h.1.symm), zero_mul, zero_mul]
-      · simp
-    · have h0 : ∑ a : (Bool × BitString n) × W, ∑ u : BitString n → Bool,
-          ∑ s : Sym (BitString n) ℓ,
-          (if ((b₁, y₁), w₁) = a ∧ s₁ = s then
-              prodOp (V := fun _ : BitString n => Bool)
-                (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u₁ u
-            else 0) *
-            (if a.1.1 && u a.1.2 then (-1 : ℂ) else 1) *
-            (if a = ((b₁, y₁), w₁) ∧ s = s₂ then
-              prodOp (V := fun _ : BitString n => Bool)
-                (fun y => v1Qubit (strongProb κ n ℓ s y)) u u₂
-            else 0) = 0 :=
-        Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun u _ =>
-          Finset.sum_eq_zero fun s _ => by
-            by_cases h1 : ((b₁, y₁), w₁) = a ∧ s₁ = s
-            · rcases h1 with ⟨rfl, rfl⟩
-              simp [hs]
-            · simp [h1]
-      rw [h0]
+      simp only [and_self, ↓reduceIte, diagonal_apply_eq]
+      cases b₁
+      · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, one_mul]
+        have h1 := congrFun (congrFun (v1ProdOp_mul_self hκ n ℓ s₁) u₁) u₂
+        simp only [Matrix.mul_apply, Matrix.one_apply] at h1
+        rw [h1]
+        by_cases hu : u₁ = u₂ <;> simp [hu]
+      · simp only [Bool.true_and, ↓reduceIte]
+        have hZ_diag : tableOp (W := fun _ : BitString n => Bool) y₁ pauliZ =
+            diagonal fun u : BitString n → Bool => if u y₁ then (-1 : ℂ) else 1 := by
+          ext v₁ v₂
+          simp only [tableOp_apply, pauliZ_apply, diagonal_apply]
+          by_cases hEq : v₁ = v₂
+          · subst hEq; simp
+          · rw [ite_eq_right hEq]
+            by_cases hu : Function.update v₁ y₁ (v₂ y₁) = v₂
+            · have hne : v₁ y₁ ≠ v₂ y₁ := fun h =>
+                hEq (by rw [← hu, ← h, Function.update_eq_self])
+              simp [hu, hne]
+            · simp [hu]
+        have h1 := congrFun
+          (congrFun (v1ProdOp_mul_tableOp_pauliZ_mul_v1ProdOp hκ n ℓ s₁ y₁) u₁) u₂
+        rw [hZ_diag, Matrix.mul_apply] at h1
+        simp_rw [mul_diagonal] at h1
+        simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul] at h1
+        rw [← hZ_diag] at h1
+        rw [← Finset.sum_congr rfl fun u _ => mul_assoc _ _ _, h1]
+        ring
+    · rw [Finset.sum_eq_zero fun _ _ => by simp [hs]]
       cases b₁ <;> simp [hs]
   · rw [ite_eq_right ha]
-    refine Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun u _ =>
-      Finset.sum_eq_zero fun s _ => ?_
-    by_cases h1 : ((b₁, y₁), w₁) = a ∧ s₁ = s
-    · rcases h1 with ⟨rfl, rfl⟩
-      simp [ha]
-    · simp [h1]
+    exact Finset.sum_eq_zero fun _ _ => by simp [ha]
 
 /-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Corollary 9.1): conjugating
 the classical phase oracle `V₂` by the bosonic purifying unitary `V₁` produces the exact
@@ -697,76 +699,15 @@ theorem bosonPurifyV1_conj_phaseV2_eq_bosonOracle {κ : ℝ} (hκ : 0 ≤ κ) (n
           (fun y => diagonal fun s => (krausEigFn κ true (gammaWeight n ℓ s y) : ℂ)) *
         (1 ⊗ₖ fockHadamard n ℓ) = bosonOracle n ℓ (W := W) κ := by
     ext ⟨⟨⟨⟨b₁, y₁⟩, w₁⟩, u₁⟩, s₁⟩ ⟨⟨a₂, u₂⟩, s₂⟩
-    rw [Matrix.mul_apply, sum_bosonPurified]
-    have hmul_left (a : (Bool × BitString n) × W) (u : BitString n → Bool)
-        (t₂ : Sym (BitString n) ℓ) :
-        (((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-            (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ
-            fockHadamard n ℓ) *
-          bosonStepOp (W := W)
-            (fun y => diagonal fun s => (krausEigFn κ false (gammaWeight n ℓ s y) : ℂ))
-            (fun y => diagonal fun s => (krausEigFn κ true (gammaWeight n ℓ s y) : ℂ)))
-          ((((b₁, y₁), w₁), u₁), s₁) ((a, u), t₂) =
-        ∑ t₁ : Sym (BitString n) ℓ,
-          fockHadamard n ℓ s₁ t₁ *
-            bosonStepOp (W := W)
-              (fun y => diagonal fun s => (krausEigFn κ false (gammaWeight n ℓ s y) : ℂ))
-              (fun y => diagonal fun s => (krausEigFn κ true (gammaWeight n ℓ s y) : ℂ))
-              ((((b₁, y₁), w₁), u₁), t₁) ((a, u), t₂) := by
-      rw [Matrix.mul_apply, sum_bosonPurified]
-      rw [Finset.sum_eq_single ((b₁, y₁), w₁)]
-      · rw [Finset.sum_eq_single u₁]
-        · refine Finset.sum_congr rfl fun t₁ _ => ?_
-          simp [kroneckerMap_apply]
-        · intro u' _ hu'
-          exact Finset.sum_eq_zero fun _ _ => by simp [kroneckerMap_apply, hu'.symm]
-        · simp
-      · intro a' _ ha'
-        exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
-          simp [kroneckerMap_apply, ha'.symm]
+    rw [bosonStepOp_sandwich_apply]
+    simp only [← krausOp_eq_conj_diagonal, fockHadamard_mul_self, bosonOracle, bosonStepOp,
+      Matrix.of_apply, Matrix.add_apply, kroneckerMap_apply, Matrix.one_apply]
+    by_cases ha : ((b₁, y₁), w₁) = a₂
+    · subst ha
+      cases b₁
+      · by_cases hu : u₁ = u₂ <;> by_cases hs : s₁ = s₂ <;> simp [hu, hs]
       · simp
-    simp_rw [hmul_left]
-    rw [Finset.sum_eq_single a₂]
-    · rw [Finset.sum_eq_single u₂]
-      · simp only [kroneckerMap_apply, Matrix.one_apply, ↓reduceIte, one_mul, bosonOracle,
-          bosonStepOp, Matrix.of_apply]
-        by_cases ha : ((b₁, y₁), w₁) = a₂
-        · subst ha
-          rw [ite_eq_left rfl]
-          cases b₁
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            by_cases hu : u₁ = u₂
-            · subst hu
-              simp only [true_and, mul_ite, mul_one, mul_zero]
-              have hinner (t₂ : Sym (BitString n) ℓ) :
-                  (∑ t₁ : Sym (BitString n) ℓ, if t₁ = t₂ then fockHadamard n ℓ s₁ t₁ else 0) =
-                    fockHadamard n ℓ s₁ t₂ := by
-                rw [Finset.sum_eq_single t₂]
-                · simp
-                · intro t₁ _ ht₁
-                  simp [ht₁]
-                · simp
-              simp_rw [hinner]
-              have h2 := congrFun (congrFun (fockHadamard_mul_self n ℓ) s₁) s₂
-              simpa [Matrix.mul_apply, Matrix.one_apply] using h2
-            · simp [hu]
-          · simp only [↓reduceIte, krausOp_eq_conj_diagonal, Matrix.mul_apply, Finset.sum_mul,
-              mul_add, add_mul, Finset.sum_add_distrib]
-            congr 1 <;>
-            · rw [Finset.mul_sum]
-              refine Finset.sum_congr rfl fun t₂ _ => ?_
-              rw [Finset.mul_sum]
-              refine Finset.sum_congr rfl fun t₁ _ => by ring
-        · rw [ite_eq_right ha]
-          refine Finset.sum_eq_zero fun t₂ _ => ?_
-          simp [ha]
-      · intro u' _ hu'
-        exact Finset.sum_eq_zero fun _ _ => by simp [kroneckerMap_apply, hu']
-      · simp
-    · intro a' _ ha'
-      exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
-        simp [kroneckerMap_apply, ha']
-    · simp
+    · simp [ha]
   calc (bosonPurifyV1 n ℓ (W := W) κ)ᴴ * bosonPhaseV2 n ℓ * bosonPurifyV1 n ℓ κ
       = (1 ⊗ₖ fockHadamard n ℓ) *
           (bosonPurifyV1Pos n ℓ κ * bosonPhaseV2 n ℓ * bosonPurifyV1Pos n ℓ κ) *
@@ -872,59 +813,13 @@ private theorem bosonPurifyV1_comm_step {n ℓ : ℕ} {W : Type*} [Fintype W] [D
           (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
         bosonPurifyV1Pos n ℓ κ := by
     ext ⟨⟨a₁, u₁⟩, s₁⟩ ⟨⟨a₂, u₂⟩, s₂⟩
-    rw [Matrix.mul_apply, Matrix.mul_apply, sum_bosonPurified, sum_bosonPurified]
-    simp only [bosonPurifyV1Pos, kroneckerMap_apply, Matrix.of_apply, Matrix.one_apply]
+    rw [bosonPurifyV1Pos_mul_apply, mul_bosonPurifyV1Pos_apply]
+    simp only [kroneckerMap_apply, Matrix.one_apply]
+    rw [Finset.sum_eq_single u₂ (fun _ _ hu => by simp [hu]) (by simp),
+      Finset.sum_eq_single u₁ (fun _ _ hu => by simp [hu.symm]) (by simp)]
     by_cases hs : s₁ = s₂
-    · subst hs
-      rw [Finset.sum_eq_single a₁]
-      · rw [Finset.sum_eq_single u₂]
-        · rw [Finset.sum_eq_single s₁]
-          · symm
-            rw [Finset.sum_eq_single a₂]
-            · rw [Finset.sum_eq_single u₁]
-              · rw [Finset.sum_eq_single s₁]
-                · simp [mul_comm]
-                · intro s _ hs; simp [hs.symm]
-                · simp
-              · intro u _ hu
-                exact Finset.sum_eq_zero fun _ _ => by simp [hu.symm]
-              · simp
-            · intro a _ ha
-              exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by simp [ha]
-            · simp
-          · intro s _ hs; simp [hs.symm]
-          · simp
-        · intro u _ hu
-          exact Finset.sum_eq_zero fun _ _ => by simp [hu]
-        · simp
-      · intro a _ ha
-        exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by simp [ha.symm]
-      · simp
-    · have hL : ∑ a : (Bool × BitString n) × W, ∑ u : BitString n → Bool,
-          ∑ s : Sym (BitString n) ℓ,
-          (if a₁ = a ∧ s₁ = s then
-              prodOp (V := fun _ : BitString n => Bool)
-                (fun y => v1Qubit (strongProb κ n ℓ s₁ y)) u₁ u
-            else 0) *
-            (A a a₂ * (if u = u₂ then 1 else 0) * (if s = s₂ then 1 else 0)) = 0 :=
-        Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun u _ =>
-          Finset.sum_eq_zero fun s _ => by
-            by_cases h : a₁ = a ∧ s₁ = s
-            · rcases h with ⟨rfl, rfl⟩; simp [hs]
-            · simp [h]
-      have hR : ∑ a : (Bool × BitString n) × W, ∑ u : BitString n → Bool,
-          ∑ s : Sym (BitString n) ℓ,
-          (A a₁ a * (if u₁ = u then 1 else 0) * (if s₁ = s then 1 else 0)) *
-            (if a = a₂ ∧ s = s₂ then
-              prodOp (V := fun _ : BitString n => Bool)
-                (fun y => v1Qubit (strongProb κ n ℓ s y)) u u₂
-            else 0) = 0 :=
-        Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun u _ =>
-          Finset.sum_eq_zero fun s _ => by
-            by_cases h : s₁ = s
-            · subst h; simp [hs]
-            · simp [h]
-      rw [hL, hR]
+    · subst hs; simp [mul_comm]
+    · simp [hs]
   have h2 : ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
         (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ
         fockHadamard n ℓ) *
@@ -1051,54 +946,23 @@ private theorem bosonPurifyV1Pos_comm_succProj {n ℓ v : ℕ} {W : Type*} [Fint
           guesses au.1) *
         bosonPurifyV1Pos n ℓ κ := by
   ext ⟨⟨a₁, u₁⟩, s₁⟩ ⟨⟨a₂, u₂⟩, s₂⟩
-  rw [Matrix.mul_apply, Matrix.mul_apply, sum_bosonPurified, sum_bosonPurified]
-  simp only [succProj_eq, controlled, bosonPurifyV1Pos, Matrix.of_apply]
+  rw [bosonPurifyV1Pos_mul_apply, mul_bosonPurifyV1Pos_apply]
+  simp only [succProj_eq, controlled, succProjAt, diagonal_apply]
   by_cases h : a₁ = a₂ ∧ s₁ = s₂
   · rcases h with ⟨rfl, rfl⟩
-    rw [Finset.sum_eq_single a₁]
-    · rw [Finset.sum_eq_single u₂]
-      · rw [Finset.sum_eq_single s₁]
-        · symm
-          rw [Finset.sum_eq_single a₁]
-          · rw [Finset.sum_eq_single u₁]
-            · rw [Finset.sum_eq_single s₁]
-              · simp [succProjAt, mul_comm]
-              · intro s _ hs; simp [hs.symm]
-              · simp
-            · intro u _ hu
-              exact Finset.sum_eq_zero fun _ _ => by simp [hu.symm]
-            · simp
-          · intro a _ ha
-            exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by simp [ha]
-          · simp
-        · intro s _ hs; simp [hs.symm]
-        · simp
-      · intro u _ hu
-        exact Finset.sum_eq_zero fun _ _ => by simp [hu]
-      · simp
-    · intro a _ ha
-      exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by simp [ha.symm]
-    · simp
+    rw [Finset.sum_eq_single u₂ (fun _ _ hu => by simp [hu]) (by simp),
+      Finset.sum_eq_single u₁ (fun _ _ hu => by simp [hu.symm]) (by simp)]
+    simp [mul_comm]
   · rw [Finset.sum_eq_zero, Finset.sum_eq_zero]
-    · intro a _
-      refine Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun s _ => ?_
-      by_cases h1 : a = a₂ ∧ s = s₂
-      · rcases h1 with ⟨rfl, rfl⟩
-        by_cases h2 : (a₁, u₁) = (a, u)
-        · have ha : a₁ = a := congrArg Prod.fst h2
-          have hs : s₁ ≠ s := fun hs => h ⟨ha, hs⟩
-          simp [h2, hs]
-        · simp [h2]
+    · intro u _
+      by_cases h1 : (a₁, u₁) = (a₂, u)
+      · have hs : s₁ ≠ s₂ := fun hs => h ⟨congrArg Prod.fst h1, hs⟩
+        simp [h1, hs]
       · simp [h1]
-    · intro a _
-      refine Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun s _ => ?_
-      by_cases h1 : a₁ = a ∧ s₁ = s
-      · rcases h1 with ⟨rfl, rfl⟩
-        by_cases h2 : (a₁, u) = (a₂, u₂)
-        · have ha : a₁ = a₂ := congrArg Prod.fst h2
-          have hs : s₁ ≠ s₂ := fun hs => h ⟨ha, hs⟩
-          simp [h2, hs]
-        · simp [h2]
+    · intro u _
+      by_cases h1 : (a₁, u) = (a₂, u₂)
+      · have hs : s₁ ≠ s₂ := fun hs => h ⟨congrArg Prod.fst h1, hs⟩
+        simp [h1, hs]
       · simp [h1]
 
 private theorem norm_sq_bosonPostQuery_succProj_eq {n ℓ v T : ℕ} {W : Type*} [Fintype W]
@@ -1273,8 +1137,7 @@ private theorem normBound_uBranchOp {n : ℕ} (τ : BosonBranch n) :
   · exact normBound_tableOp_of_unitary _ pauliX_mem_unitaryGroup
   · exact normBound_tableOp_of_unitary _ pauliZ_mem_unitaryGroup
   · exact normBound_zero zero_le_one
-  · intro φ
-    simp
+  · exact normBound_one
 
 private def sBranchOp {n ℓ : ℕ}
     (op : Bool → BitString n → Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
@@ -1461,43 +1324,31 @@ theorem norm_bosonPostQueryState_sub_sandwiched_le {n ℓ T r R : ℕ} {W : Type
       rw [pow_add]
       ring
     rw [card_univ, Fintype.card_fun, hbc, Fintype.card_fin, ← pow_mul]
+  let ψA (path : Fin T → BosonBranch n) :=
+    (List.ofFn fun i : Fin T =>
+      stepU i.rev * queryProj (path i.rev).active (path i.rev).query).prod.toEuclideanLin ψ₀
+  let φU (path : Fin T → BosonBranch n) :=
+    (List.ofFn fun i : Fin T => uBranchOp (path i.rev)).prod.toEuclideanLin
+      (ket (fun _ : BitString n => false))
   have hterm (path : Fin T → BosonBranch n) :
-      ‖prodState
-          (prodState
-            ((List.ofFn fun i : Fin T =>
-                stepU i.rev *
-                  queryProj (path i.rev).active (path i.rev).query).prod.toEuclideanLin ψ₀)
-            ((List.ofFn fun i : Fin T => uBranchOp (path i.rev)).prod.toEuclideanLin
-              (ket (fun _ : BitString n => false))))
+      ‖prodState (prodState (ψA path) (φU path))
           ((List.ofFn fun i : Fin T => sBranchOp (krausOp n ℓ κ) (path i.rev)).prod.toEuclideanLin
             (ket (zeroModeSym n ℓ))) -
-        prodState
-          (prodState
-            ((List.ofFn fun i : Fin T =>
-                stepU i.rev *
-                  queryProj (path i.rev).active (path i.rev).query).prod.toEuclideanLin ψ₀)
-            ((List.ofFn fun i : Fin T => uBranchOp (path i.rev)).prod.toEuclideanLin
-              (ket (fun _ : BitString n => false))))
+        prodState (prodState (ψA path) (φU path))
           ((List.ofFn fun i : Fin T =>
               sBranchOp (sandwichedKrausOp n ℓ κ R r) (path i.rev)).prod.toEuclideanLin
             (ket (zeroModeSym n ℓ)))‖ ≤ ε * ‖ψ₀‖ := by
     rw [prodState_sub_right, norm_prodState, norm_prodState]
-    have hA_le : ‖(List.ofFn fun i : Fin T =>
-          stepU i.rev * queryProj (path i.rev).active (path i.rev).query).prod.toEuclideanLin ψ₀‖ ≤
-        ‖ψ₀‖ := by
-      simpa only [one_mul] using normBound_listProd_of_normBound_one
-        (List.ofFn fun i : Fin T => stepU i.rev * queryProj (path i.rev).active (path i.rev).query)
+    have hA_le : ‖ψA path‖ ≤ ‖ψ₀‖ := by
+      simpa only [one_mul] using normBound_listProd_of_normBound_one _
         (fun M hM => by
           obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hM
           simpa only [one_mul] using (hstepU i.rev).mul (normBound_queryProj _ _)) ψ₀
-    have hU_le : ‖(List.ofFn fun i : Fin T => uBranchOp (path i.rev)).prod.toEuclideanLin
-          (ket (fun _ : BitString n => false))‖ ≤ 1 := by
-      have hb := normBound_listProd_of_normBound_one
-        (List.ofFn fun i : Fin T => uBranchOp (path i.rev))
+    have hU_le : ‖φU path‖ ≤ 1 := by
+      simpa only [one_mul, norm_ket] using normBound_listProd_of_normBound_one _
         (fun M hM => by
-          obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hM
-          exact normBound_uBranchOp _) (ket (fun _ : BitString n => false))
-      simpa only [one_mul, norm_ket] using hb
+          obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hM; exact normBound_uBranchOp _)
+        (ket (fun _ : BitString n => false))
     have hS_le :
         ‖(List.ofFn fun i : Fin T => sBranchOp (krausOp n ℓ κ) (path i.rev)).prod.toEuclideanLin
             (ket (zeroModeSym n ℓ)) -
@@ -1511,29 +1362,21 @@ theorem norm_bosonPostQueryState_sub_sandwiched_le {n ℓ T r R : ℕ} {W : Type
         ← map_sub, ← Matrix.sub_mul]
       let active := (List.finRange T).filter fun i => (path i.rev).active
       have hlen : active.length ≤ T := (List.length_filter_le _ _).trans (by simp)
-      have hr' : sandwichInnerRad active.length ε ≤ r := (sandwichInnerRad_mono_m hlen hε0).trans hr
-      have hR' : sandwichOuterRad active.length r ε ≤ R :=
-        (sandwichOuterRad_mono_m hlen r hε0).trans hR
-      have hb := normBound_prod_krausOp_sub_sandwiched (n := n) (ℓ := ℓ) hκ0 hκ1 hε0 hε1 hr' hR'
+      simpa only [norm_ket, mul_one] using normBound_prod_krausOp_sub_sandwiched (n := n) (ℓ := ℓ)
+        hκ0 hκ1 hε0 hε1 ((sandwichInnerRad_mono_m hlen hε0).trans hr)
+        ((sandwichOuterRad_mono_m hlen r hε0).trans hR)
         (fun j : Fin active.length => (path (active[j]).rev).bit)
         (fun j : Fin active.length => (path (active[j]).rev).query)
         (ket (zeroModeSym n ℓ))
-      simpa only [norm_ket, mul_one] using hb
-    have hAU : ‖(List.ofFn fun i : Fin T =>
-          stepU i.rev * queryProj (path i.rev).active (path i.rev).query).prod.toEuclideanLin ψ₀‖ *
-        ‖(List.ofFn fun i : Fin T => uBranchOp (path i.rev)).prod.toEuclideanLin
-          (ket (fun _ => false))‖ ≤ ‖ψ₀‖ :=
-      (mul_le_mul hA_le hU_le (norm_nonneg _) (norm_nonneg _)).trans_eq (mul_one _)
-    calc _ ≤ ‖ψ₀‖ * ε := mul_le_mul hAU hS_le (norm_nonneg _) (norm_nonneg _)
-      _ = ε * ‖ψ₀‖ := mul_comm _ _
+    calc ‖ψA path‖ * ‖φU path‖ * _
+        ≤ (‖ψ₀‖ * 1) * ε := by gcongr
+      _ = ε * ‖ψ₀‖ := by ring
   calc ‖∑ path : Fin T → BosonBranch n, _‖
       ≤ ∑ path : Fin T → BosonBranch n, (ε * ‖ψ₀‖) :=
         (norm_sum_le _ _).trans (Finset.sum_le_sum fun path _ => hterm path)
     _ = ((2 : ℝ) ^ ((n + 2) * T)) * (ε * ‖ψ₀‖) := by
         rw [Finset.sum_const, hcard, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-    _ = ι * ‖ψ₀‖ := by
-        simp only [ε]
-        field_simp
+    _ = ι * ‖ψ₀‖ := by simp only [ε]; field_simp
 
 end StateSandwiching
 

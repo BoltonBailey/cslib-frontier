@@ -96,6 +96,11 @@ theorem mul (hA : NormBound A a) (hB : NormBound B b) : NormBound (A * B) (a * b
   rw [toEuclideanLin_mul_apply, mul_assoc]
   exact (hA _).trans (mul_le_mul_of_nonneg_left (hB φ) ha)
 
+/-- Scaling a matrix multiplies its operator norm bound by `‖c‖`. -/
+theorem smul (c : ℂ) (hA : NormBound A a) : NormBound (c • A) (‖c‖ * a) := fun φ => by
+  rw [map_smul, LinearMap.smul_apply, norm_smul, mul_assoc]
+  exact mul_le_mul_of_nonneg_left (hA φ) (norm_nonneg _)
+
 /-- The squared form of a bound. -/
 theorem norm_sq_le (h : NormBound A c) (φ : EuclideanSpace ℂ ι) :
     ‖A.toEuclideanLin φ‖ ^ 2 ≤ c ^ 2 * ‖φ‖ ^ 2 := by
@@ -103,6 +108,9 @@ theorem norm_sq_le (h : NormBound A c) (φ : EuclideanSpace ℂ ι) :
   exact pow_le_pow_left₀ (norm_nonneg _) (h φ) 2
 
 end NormBound
+
+/-- The identity matrix is a contraction (`NormBound 1 1`). -/
+theorem normBound_one : NormBound (1 : Matrix ι ι ℂ) 1 := fun φ => by simp
 
 theorem normBound_zero {c : ℝ} (hc : 0 ≤ c) : NormBound (0 : Matrix ι ι ℂ) c := fun φ => by
   simp only [map_zero, LinearMap.zero_apply, norm_zero]
@@ -344,7 +352,10 @@ theorem normBound_vecMulVec_sub_vecMulVec (w r : EuclideanSpace ℂ ι) (h : ⟪
 /-- **Schur's test for Hermitian matrices**: if `M` is Hermitian and every row has `ℓ₁`-norm at
 most `C`, then `NormBound M C`. -/
 theorem normBound_of_hermitian_rowSum_le {M : Matrix ι ι ℂ} (hH : M.IsHermitian) {C : ℝ}
-    (hC : 0 ≤ C) (hrow : ∀ i, ∑ j, ‖M i j‖ ≤ C) : NormBound M C := by
+    (hrow : ∀ i, ∑ j, ‖M i j‖ ≤ C) : NormBound M C := by
+  rcases isEmpty_or_nonempty ι with _ | ⟨⟨i₀⟩⟩
+  · exact NormBound.of_isEmpty M C
+  have hC : 0 ≤ C := (sum_nonneg fun _ _ => norm_nonneg _).trans (hrow i₀)
   intro φ
   refine le_mul_of_sq_le (norm_nonneg _) hC (norm_nonneg _) ?_
   rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
@@ -353,41 +364,27 @@ theorem normBound_of_hermitian_rowSum_le {M : Matrix ι ι ℂ} (hH : M.IsHermit
     have h1 : ‖(M.toEuclideanLin φ).ofLp i‖ ≤ ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ := by
       simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct, norm_mul] using
         norm_sum_le univ fun j => M i j * φ.ofLp j
-    have h2 : (∑ j, ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 ≤
-        (∑ j, ‖M i j‖) * (∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2) := by
-      have hcs := Finset.sum_mul_sq_le_sq_mul_sq univ
-        (fun j => Real.sqrt ‖M i j‖) (fun j => Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖)
-      have hL : ∑ j, Real.sqrt ‖M i j‖ * (Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖) =
-          ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ :=
-        Finset.sum_congr rfl fun j _ => by
-          rw [← mul_assoc, Real.mul_self_sqrt (norm_nonneg _)]
-      have hR1 : ∑ j, (Real.sqrt ‖M i j‖) ^ 2 = ∑ j, ‖M i j‖ :=
-        Finset.sum_congr rfl fun j _ => Real.sq_sqrt (norm_nonneg _)
-      have hR2 : ∑ j, (Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 = ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 :=
-        Finset.sum_congr rfl fun j _ => by rw [mul_pow, Real.sq_sqrt (norm_nonneg _)]
-      rwa [hL, hR1, hR2] at hcs
+    have hcs := Finset.sum_mul_sq_le_sq_mul_sq univ
+      (fun j => Real.sqrt ‖M i j‖) (fun j => Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖)
+    simp only [← mul_assoc, Real.mul_self_sqrt (norm_nonneg _), mul_pow,
+      Real.sq_sqrt (norm_nonneg _)] at hcs
     calc ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2
-        ≤ (∑ j, ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h1 2
-      _ ≤ (∑ j, ‖M i j‖) * (∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2) := h2
-      _ ≤ C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 :=
-          mul_le_mul_of_nonneg_right (hrow i)
-            (Finset.sum_nonneg fun j _ => mul_nonneg (norm_nonneg _) (sq_nonneg _))
+        ≤ (∑ j, ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 := by gcongr
+      _ ≤ (∑ j, ‖M i j‖) * (∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2) := hcs
+      _ ≤ C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 := by gcongr; exact hrow i
   calc ∑ i, ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2
-      ≤ ∑ i, C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 := Finset.sum_le_sum fun i _ => hstep i
+      ≤ ∑ i, C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 := sum_le_sum fun i _ => hstep i
     _ = C * ∑ j, (∑ i, ‖M i j‖) * ‖φ.ofLp j‖ ^ 2 := by
-        rw [← Finset.mul_sum, Finset.sum_comm]
-        congr 1
-        exact Finset.sum_congr rfl fun j _ => (Finset.sum_mul ..).symm
+        rw [← mul_sum, sum_comm]
+        exact congrArg (C * ·) (sum_congr rfl fun j _ => (sum_mul ..).symm)
     _ ≤ C * ∑ j, C * ‖φ.ofLp j‖ ^ 2 := by
-        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun j _ => ?_) hC
-        have hcol : ∑ i, ‖M i j‖ = ∑ i, ‖M j i‖ :=
-          Finset.sum_congr rfl fun i _ => by
-            have hsym : M j i = star (M i j) := by
-              simpa only [conjTranspose_apply] using (congrFun (congrFun hH.eq j) i).symm
-            rw [hsym, norm_star]
-        rw [hcol]
-        exact mul_le_mul_of_nonneg_right (hrow j) (sq_nonneg _)
-    _ = C ^ 2 * ∑ j, ‖φ.ofLp j‖ ^ 2 := by rw [← Finset.mul_sum, ← mul_assoc, sq]
+        gcongr with j _
+        have hcol : ∑ i, ‖M i j‖ = ∑ i, ‖M j i‖ := sum_congr rfl fun i _ => by
+          rw [show M j i = star (M i j) from by
+            simpa only [conjTranspose_apply] using (congrFun (congrFun hH.eq j) i).symm,
+            norm_star]
+        exact hcol ▸ hrow j
+    _ = C ^ 2 * ∑ j, ‖φ.ofLp j‖ ^ 2 := by rw [← mul_sum, ← mul_assoc, sq]
 
 /-- Triangle inequality for finite linear combinations of bounded matrices. -/
 theorem normBound_sum_smul {α β : Type*} [Fintype α] [DecidableEq α] (s : Finset β)
@@ -398,20 +395,55 @@ theorem normBound_sum_smul {α β : Type*} [Fintype α] [DecidableEq α] (s : Fi
   | empty => simpa using normBound_zero (ι := α) le_rfl
   | insert a s ha ih =>
     rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    have haB : NormBound (c a • A a) (‖c a‖ * B a) := fun φ => by
-      rw [map_smul, LinearMap.smul_apply, norm_smul, mul_assoc]
-      exact mul_le_mul_of_nonneg_left (hA a (mem_insert_self a s) φ) (norm_nonneg _)
-    exact haB.add (ih fun i hi => hA i (mem_insert_of_mem hi))
+    exact ((hA a (mem_insert_self a s)).smul (c a)).add
+      (ih fun i hi => hA i (mem_insert_of_mem hi))
+
+/-- Any product of operators bounded by `b` is bounded by `b ^ L.length`. -/
+theorem normBound_listProd_of_le {α : Type*} [Fintype α] [DecidableEq α]
+    (L : List (Matrix α α ℂ)) {b : ℝ} (hL : ∀ A ∈ L, NormBound A b) :
+    NormBound L.prod (b ^ L.length) := by
+  induction L with
+  | nil => simpa only [List.prod_nil, List.length_nil, pow_zero] using normBound_one
+  | cons A tl ih =>
+    rw [List.prod_cons, List.length_cons, pow_succ']
+    exact (hL A (List.mem_cons_self ..)).mul (ih fun B hB => hL B (List.mem_cons_of_mem _ hB))
 
 /-- Any product of contractions (`NormBound A 1`) is a contraction. -/
 theorem normBound_listProd_of_normBound_one {α : Type*} [Fintype α] [DecidableEq α]
     (L : List (Matrix α α ℂ)) (hL : ∀ A ∈ L, NormBound A 1) :
     NormBound L.prod 1 := by
-  induction L with
-  | nil => intro φ; simp
-  | cons A tl ih =>
-    rw [List.prod_cons]
-    simpa only [one_mul] using
-      (hL A (List.mem_cons_self ..)).mul (ih fun B hB => hL B (List.mem_cons_of_mem _ hB))
+  simpa only [one_pow] using normBound_listProd_of_le L hL
+
+/-- Hybrid telescoping bound for products of bounded operators: if each `A ∈ l₁` is a
+contraction, each `B ∈ l₂` has bound `b ≥ 1`, and corresponding factors differ by at most `δ ≥ 0`,
+then `NormBound (l₁.prod - l₂.prod) (l₁.length * δ * b ^ l₁.length)`. -/
+theorem normBound_listProd_sub {α : Type*} [Fintype α] [DecidableEq α] :
+    ∀ (l₁ l₂ : List (Matrix α α ℂ)) {b δ : ℝ}, 1 ≤ b → 0 ≤ δ →
+      (hlen : l₁.length = l₂.length) →
+      (∀ A ∈ l₁, NormBound A 1) →
+      (∀ B ∈ l₂, NormBound B b) →
+      (∀ i : Fin l₁.length, NormBound (l₁[i] - l₂[i.cast hlen]) δ) →
+      NormBound (l₁.prod - l₂.prod) ((l₁.length : ℝ) * δ * b ^ l₁.length)
+  | [], [], _, _, _, _, _, _, _, _ => by
+    simp only [List.prod_nil, sub_self, List.length_nil, Nat.cast_zero, zero_mul]
+    exact normBound_zero le_rfl
+  | A :: l₁, B :: l₂, b, δ, hb, hδ, hlen, h1, h2, hstep => by
+    have hlen' : l₁.length = l₂.length := Nat.succ.inj hlen
+    have hl₂ : NormBound l₂.prod (b ^ l₁.length) :=
+      hlen' ▸ normBound_listProd_of_le l₂ fun x hx => h2 x (List.mem_cons_of_mem _ hx)
+    have hih := normBound_listProd_sub l₁ l₂ hb hδ hlen'
+      (fun x hx => h1 x (List.mem_cons_of_mem _ hx))
+      (fun x hx => h2 x (List.mem_cons_of_mem _ hx))
+      (fun i => hstep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+    have hsplit : (A :: l₁).prod - (B :: l₂).prod =
+        A * (l₁.prod - l₂.prod) + (A - B) * l₂.prod := by
+      simp only [List.prod_cons, Matrix.mul_sub, Matrix.sub_mul]
+      abel
+    rw [hsplit, List.length_cons]
+    refine (((h1 A (List.mem_cons_self ..)).mul hih).add
+      ((hstep ⟨0, Nat.succ_pos _⟩).mul hl₂)).mono ?_
+    have hpow_le : b ^ l₁.length ≤ b ^ (l₁.length + 1) := pow_le_pow_right₀ hb (Nat.le_succ _)
+    rw [one_mul, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_mul]
+    gcongr
 
 end Cslib.Quantum.CompressedOracle

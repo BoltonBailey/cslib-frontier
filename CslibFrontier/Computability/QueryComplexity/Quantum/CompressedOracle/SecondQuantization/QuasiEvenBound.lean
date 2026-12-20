@@ -58,23 +58,22 @@ open Finset Matrix Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.BitString
 open scoped BigOperators Kronecker InnerProductSpace
 
 private theorem normBound_of_hermitian_inner_le {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {Q : Matrix ι ι ℂ} (hQ : Q.IsHermitian) {B : ℝ} (hB : 0 ≤ B)
+    {Q : Matrix ι ι ℂ} (hQ : Q.IsHermitian) {B : ℝ}
     (hinner : ∀ φ : EuclideanSpace ℂ ι,
       0 ≤ (inner ℂ φ (Q.toEuclideanLin φ)).re ∧
       (inner ℂ φ (Q.toEuclideanLin φ)).re ≤ B * ‖φ‖ ^ 2) :
     NormBound Q B := by
   have heig (i : ι) : |hQ.eigenvalues i| ≤ B := by
     let v : EuclideanSpace ℂ ι := hQ.eigenvectorBasis i
-    have hv1 : ‖v‖ = 1 := hQ.eigenvectorBasis.orthonormal.1 i
     have hv_eq : (inner ℂ v (Q.toEuclideanLin v)).re = hQ.eigenvalues i := by
       rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
       simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, RCLike.re_to_complex, v] using
         (hQ.eigenvalues_eq i).symm
     have hbi := hinner v
-    rw [hv_eq, hv1, one_pow, mul_one] at hbi
+    rw [hv_eq, hQ.eigenvectorBasis.orthonormal.1 i, one_pow, mul_one] at hbi
     rw [abs_of_nonneg hbi.1]
     exact hbi.2
-  have hcfc := normBound_cfc_of_abs_le hQ hB (f := id) heig
+  have hcfc := normBound_cfc_of_abs_le hQ (f := id) heig
   rwa [cfc_id ℝ Q hQ.isSelfAdjoint] at hcfc
 
 /-! ### Iterated creation/annihilation tuples and position number products -/
@@ -170,20 +169,18 @@ private theorem norm_annihilateTuple_apply_le [Fintype X] [DecidableEq X] (m : �
     · rw [dite_eq_left hmem, norm_mul, Complex.norm_real,
         Real.norm_of_nonneg (Real.sqrt_nonneg _)]
       set u : Sym X (m + v) := w.erase (α (Fin.last v)) hmem
-      have hf_last : fockOcc u (α (Fin.last v)) + 1 = fockOcc w (α (Fin.last v)) := by
-        have hpos := fockOcc_pos_iff_mem.mpr hmem
-        rw [fockOcc_erase hmem]; simp; omega
       have hprod_le :
           ∏ i : Fin v, Real.sqrt (fockOcc u (Fin.init α i) : ℝ) ≤
             ∏ i : Fin v, Real.sqrt (fockOcc w (α i.castSucc) : ℝ) := by
         gcongr with i _
-        rw [fockOcc_erase hmem]; exact Nat.sub_le _ _
-      rw [hf_last]
+        rw [fockOcc_erase hmem]
+        exact Nat.sub_le _ _
+      rw [fockOcc_erase_add_one hmem]
       exact mul_le_mul_of_nonneg_right
         ((norm_annihilateTuple_apply_le m (Fin.init α) s' u).trans hprod_le)
         (Real.sqrt_nonneg _)
     · rw [dite_eq_right hmem, norm_zero]
-      exact mul_nonneg (Finset.prod_nonneg fun _ _ => Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
+      positivity
 
 private theorem annihilateTuple_apply_of_injective [Fintype X] [DecidableEq X] (m : ℕ) :
     ∀ {v : ℕ} {z : Fin v → X}, Function.Injective z →
@@ -194,17 +191,14 @@ private theorem annihilateTuple_apply_of_injective [Fintype X] [DecidableEq X] (
           else 0
   | 0, z, _, s', w => by
     rw [annihilateTuple, Matrix.one_apply, Fin.prod_univ_zero]
-    have hnil : (tupleToSym z : Multiset X) = 0 := by
-      rw [Sym.eq_nil_of_card_zero (tupleToSym z), Sym.coe_nil]
-    rw [hnil, Multiset.add_zero]
+    rw [Sym.eq_nil_of_card_zero (tupleToSym z), Sym.coe_nil, Multiset.add_zero]
     by_cases hsw : s' = w
     · subst hsw; simp
-    · have hne : (w : Multiset X) ≠ (s' : Multiset X) := fun h => hsw (Sym.coe_injective h).symm
-      simp [hsw, hne]
+    · simp [hsw,
+        show (w : Multiset X) ≠ (s' : Multiset X) from fun h => hsw (Sym.coe_injective h).symm]
   | v + 1, z, hz, s', w => by
     rw [annihilateTuple_succ, Matrix.mul_apply, sum_mul_annihilateOp_eq]
-    have hz_init : Function.Injective (Fin.init z) := fun i j hij =>
-      Fin.castSucc_inj.mp (hz hij)
+    have hz_init : Function.Injective (Fin.init z) := fun _ _ hij => Fin.castSucc_inj.mp (hz hij)
     by_cases hmem : z (Fin.last v) ∈ w
     · rw [dite_eq_left hmem]
       set u : Sym X (m + v) := w.erase (z (Fin.last v)) hmem
@@ -212,34 +206,23 @@ private theorem annihilateTuple_apply_of_injective [Fintype X] [DecidableEq X] (
       have hiff : (u : Multiset X) = (s' : Multiset X) + (tupleToSym (Fin.init z) : Multiset X) ↔
           (w : Multiset X) = (s' : Multiset X) + (tupleToSym z : Multiset X) := by
         rw [tupleToSym_succ, Multiset.add_cons]
-        constructor
-        · intro hu
-          have hw : (w : Multiset X) = z (Fin.last v) ::ₘ (u : Multiset X) := by
-            rw [← Sym.coe_cons, Sym.cons_erase hmem]
-          rw [hw, hu]
-        · intro hw
-          have hu : (u : Multiset X) = (w : Multiset X).erase (z (Fin.last v)) := Sym.coe_erase hmem
-          rw [hu, hw, Multiset.erase_cons_head]
+        refine ⟨fun hu => ?_, fun hw => by rw [Sym.coe_erase hmem, hw, Multiset.erase_cons_head]⟩
+        rw [← Sym.cons_erase hmem, Sym.coe_cons, hu]
       by_cases hu : (u : Multiset X) = (s' : Multiset X) + (tupleToSym (Fin.init z) : Multiset X)
-      · rw [ite_eq_left hu, ite_eq_left (hiff.mp hu), Fin.prod_univ_castSucc, Complex.ofReal_mul]
-        congr 1
-        · congr 1
-          refine Finset.prod_congr rfl fun i _ => ?_
-          have hne : z (Fin.last v) ≠ Fin.init z i := fun h =>
-            (Fin.castSucc_ne_last i) (hz h).symm
-          rw [fockOcc_erase hmem, ite_eq_right hne, Nat.sub_zero]; rfl
-        · have hpos := fockOcc_pos_iff_mem.mpr hmem
-          have hf : fockOcc u (z (Fin.last v)) + 1 = fockOcc w (z (Fin.last v)) := by
-            rw [fockOcc_erase hmem]; simp; omega
-          rw [hf]
+      · rw [ite_eq_left hu, ite_eq_left (hiff.mp hu), Fin.prod_univ_castSucc, Complex.ofReal_mul,
+          fockOcc_erase_add_one hmem]
+        congr 2
+        refine Finset.prod_congr rfl fun i _ => ?_
+        have hne : z (Fin.last v) ≠ Fin.init z i := fun h => Fin.castSucc_ne_last i (hz h).symm
+        rw [fockOcc_erase hmem, ite_eq_right hne, Nat.sub_zero]
+        rfl
       · rw [ite_eq_right hu, Complex.ofReal_zero, zero_mul,
           ite_eq_right (fun hw => hu (hiff.mpr hw)), Complex.ofReal_zero]
     · rw [dite_eq_right hmem]
-      have hnc : ¬((w : Multiset X) = (s' : Multiset X) + (tupleToSym z : Multiset X)) := by
-        intro hw
-        apply hmem
-        rw [← Sym.mem_coe, hw, tupleToSym_succ, Multiset.add_cons]
-        exact Multiset.mem_cons_self _ _
+      have hnc : ¬((w : Multiset X) = (s' : Multiset X) + (tupleToSym z : Multiset X)) := fun hw =>
+        hmem (by
+          rw [← Sym.mem_coe, hw, tupleToSym_succ, Multiset.add_cons]
+          exact Multiset.mem_cons_self _ _)
       rw [ite_eq_right hnc, Complex.ofReal_zero]
 
 private theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [DecidableEq X] (m : ℕ)
@@ -258,13 +241,11 @@ private theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [Decida
       annihilateTuple_apply_of_injective m hz s' s]
     by_cases ht : (t : Multiset X) = (s' : Multiset X) + (tupleToSym z : Multiset X)
     · by_cases hs : (s : Multiset X) = (s' : Multiset X) + (tupleToSym z : Multiset X)
-      · have hts : t = s := Sym.coe_injective (ht.trans hs.symm)
-        subst hts
+      · obtain rfl : t = s := Sym.coe_injective (ht.trans hs.symm)
         rw [ite_eq_left ht, ite_eq_left ⟨ht, ht⟩, Complex.star_def, Complex.conj_ofReal,
-          ← Complex.ofReal_mul, ← Finset.prod_mul_distrib]
-        rw [Complex.ofReal_prod]
-        refine Finset.prod_congr rfl fun i _ => ?_
-        rw [Real.mul_self_sqrt (Nat.cast_nonneg _), Complex.ofReal_natCast]
+          ← Complex.ofReal_mul, ← Finset.prod_mul_distrib, Complex.ofReal_prod]
+        exact Finset.prod_congr rfl fun i _ => by
+          rw [Real.mul_self_sqrt (Nat.cast_nonneg _), Complex.ofReal_natCast]
       · simp [ht, hs]
     · simp [ht]
   simp_rw [hterm]
@@ -278,14 +259,9 @@ private theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [Decida
         by_cases hx : ∃ i : Fin v, z i = x
         · obtain ⟨i, rfl⟩ := hx
           have hc : (tupleToSym z : Multiset X).count (z i) = 1 := by
-            have hocc := sum_tuple_eq_sum_fockOcc z (fun a => if a = z i then (1 : ℕ) else 0)
-            rw [Finset.sum_eq_single (z i)] at hocc
-            · rw [Finset.sum_eq_single i] at hocc
-              · simpa [fockOcc] using hocc.symm
-              · intro j _ hj; simp [hz.ne hj]
-              · simp
-            · intro a _ ha; simp [ha]
-            · simp
+            change fockOcc (tupleToSym z) (z i) = 1
+            rw [← card_filter_eq_fockOcc, Finset.card_eq_one]
+            exact ⟨i, by ext j; simp [hz.eq_iff]⟩
           rw [hc]
           exact fockOcc_pos_iff_mem.mpr (hall i)
         · push Not at hx
@@ -295,7 +271,8 @@ private theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [Decida
             simp only [tupleToSym, Sym.coe_mk, Multiset.mem_map] at hmem
             obtain ⟨i, _, hi⟩ := hmem
             exact hx i hi
-          rw [hc]; exact Nat.zero_le _
+          rw [hc]
+          exact Nat.zero_le _
       let s₀ : Sym X m := ⟨(t : Multiset X) - (tupleToSym z : Multiset X), by
         rw [Multiset.card_sub hle, Sym.card_coe, Sym.card_coe]; omega⟩
       have hs₀ : (t : Multiset X) = (s₀ : Multiset X) + (tupleToSym z : Multiset X) :=
@@ -303,26 +280,19 @@ private theorem createTuple_mul_annihilateTuple_of_injective [Fintype X] [Decida
       rw [Finset.sum_eq_single s₀]
       · simp [hs₀]
       · intro s' _ hs'
-        have hne : (t : Multiset X) ≠ (s' : Multiset X) + (tupleToSym z : Multiset X) := by
-          intro h
-          apply hs'
-          apply Sym.coe_injective
-          have h1 : (s' : Multiset X) + (tupleToSym z : Multiset X) =
-              (s₀ : Multiset X) + (tupleToSym z : Multiset X) := h.symm.trans hs₀
-          exact add_right_cancel h1
+        have hne : (t : Multiset X) ≠ (s' : Multiset X) + (tupleToSym z : Multiset X) := fun h =>
+          hs' (Sym.coe_injective (add_right_cancel (h.symm.trans hs₀)))
         simp [hne]
       · simp
     · push Not at hall
       obtain ⟨i, hi⟩ := hall
-      have hzero : ∏ j : Fin v, (fockOcc t (z j) : ℂ) = 0 :=
-        Finset.prod_eq_zero (mem_univ i) (by rw [fockOcc_eq_zero_iff_notMem.mpr hi, Nat.cast_zero])
-      rw [hzero]
+      rw [Finset.prod_eq_zero (mem_univ i)
+        (by rw [fockOcc_eq_zero_iff_notMem.mpr hi, Nat.cast_zero])]
       refine Finset.sum_eq_zero fun s' _ => ?_
-      have hne : (t : Multiset X) ≠ (s' : Multiset X) + (tupleToSym z : Multiset X) := by
-        intro h
-        apply hi
-        rw [← Sym.mem_coe, h, Multiset.mem_add]
-        exact Or.inr (Multiset.mem_map_of_mem z (Finset.mem_val.mpr (mem_univ i)))
+      have hne : (t : Multiset X) ≠ (s' : Multiset X) + (tupleToSym z : Multiset X) := fun h =>
+        hi (by
+          rw [← Sym.mem_coe, h, Multiset.mem_add]
+          exact Or.inr (Multiset.mem_map_of_mem z (Finset.mem_val.mpr (mem_univ i))))
       simp [hne]
   · rw [ite_eq_right hts]
     refine Finset.sum_eq_zero fun s' _ => ?_
@@ -554,17 +524,11 @@ private theorem prod_sqrt_fockOcc_condensate_le {n ℓ v r : ℕ} {s : Sym (BitS
     ∏ i : Fin v, Real.sqrt (fockOcc s (γ i) : ℝ) ≤
       (Real.sqrt (r : ℝ)) ^ (univ.filter fun i : Fin v => γ i ≠ 0).card *
         (Real.sqrt (ℓ : ℝ)) ^ (v - (univ.filter fun i : Fin v => γ i ≠ 0).card) := by
-  have hocc_le (x : BitString n) (hx : x ≠ 0) : fockOcc s x ≤ r := by
-    calc fockOcc s x
-        ≤ ∑ y ∈ univ.erase (0 : BitString n), fockOcc s y :=
-          Finset.single_le_sum (fun _ _ => Nat.zero_le _) (mem_erase.mpr ⟨hx, mem_univ x⟩)
-      _ = nonZeroOcc n ℓ s := sum_nonZero_fockOcc n ℓ s
-      _ ≤ r := hs
   calc ∏ i : Fin v, Real.sqrt (fockOcc s (γ i) : ℝ)
       ≤ ∏ i : Fin v, if γ i ≠ 0 then Real.sqrt (r : ℝ) else Real.sqrt (ℓ : ℝ) := by
         gcongr with i _
         split_ifs with hne
-        · exact Real.sqrt_le_sqrt (Nat.cast_le.mpr (hocc_le (γ i) hne))
+        · exact Real.sqrt_le_sqrt (Nat.cast_le.mpr (fockOcc_le_of_isCondensate hs hne))
         · exact Real.sqrt_le_sqrt (Nat.cast_le.mpr (fockOcc_le s (γ i)))
     _ = (Real.sqrt (r : ℝ)) ^ (univ.filter fun i : Fin v => γ i ≠ 0).card *
           (Real.sqrt (ℓ : ℝ)) ^ (v - (univ.filter fun i : Fin v => γ i ≠ 0).card) := by
@@ -572,7 +536,8 @@ private theorem prod_sqrt_fockOcc_condensate_le {n ℓ v r : ℕ} {s : Sym (BitS
         congr 2
         have hc := Finset.card_filter_add_card_filter_not (s := (univ : Finset (Fin v)))
           (fun i : Fin v => γ i ≠ 0)
-        rw [card_univ, Fintype.card_fin] at hc; omega
+        rw [card_univ, Fintype.card_fin] at hc
+        omega
 
 private theorem sqrt_ratio_condensate_prod_le {ℓ v r d kα kβ : ℕ}
     (hrℓ : r ≤ ℓ) (hvℓ : v ≤ ℓ) (hdv : d ≤ v)
@@ -775,18 +740,10 @@ private theorem norm_posNumProd_apply_le {n ℓ v r : ℕ} {z : Fin v → BitStr
             have hbal := ((norm_createTuple_mul_annihilateTuple_apply_le hu hw hrℓ α β).2
               (mem_filter.mp hα).2).2.2
             exact Sym.coe_injective (add_left_cancel (hbal.symm.trans hbal₀))
-        have hsum_eq :
-            ∑ α : Fin v → BitString n,
-              (∏ i : Fin v, hadamardN n (z i) (α i) * hadamardN n (z i) (β i)) •
-                (createTuple m v α * annihilateTuple m v β) u w =
-            ∑ α ∈ goodα,
-              (∏ i : Fin v, hadamardN n (z i) (α i) * hadamardN n (z i) (β i)) •
-                (createTuple m v α * annihilateTuple m v β) u w := by
-          refine (Finset.sum_subset (subset_univ _) fun α _ hα => ?_).symm
+        rw [(Finset.sum_subset (subset_univ goodα) fun α _ hα => by
           have h0 : (createTuple m v α * annihilateTuple m v β) u w = 0 :=
             by_contra fun hne => hα (mem_filter.mpr ⟨mem_univ α, hne⟩)
-          simp [h0]
-        rw [hsum_eq]
+          simp [h0]).symm]
         calc ‖∑ α ∈ goodα, _‖
             ≤ ∑ α ∈ goodα, ‖(∏ i : Fin v, hadamardN n (z i) (α i) * hadamardN n (z i) (β i)) •
                 (createTuple m v α * annihilateTuple m v β) u w‖ := norm_sum_le _ _
@@ -795,14 +752,13 @@ private theorem norm_posNumProd_apply_le {n ℓ v r : ℕ} {z : Fin v → BitStr
               rw [← nsmul_eq_mul, ← Finset.sum_const]
               refine Finset.sum_le_sum fun α _ => ?_
               rw [norm_smul, norm_prod_hadamardN_pair]
-              exact mul_le_mul_of_nonneg_left
-                (norm_createTuple_mul_annihilateTuple_apply_le hu hw hrℓ α β).1 (by positivity)
+              gcongr
+              exact (norm_createTuple_mul_annihilateTuple_apply_le hu hw hrℓ α β).1
           _ ≤ (Nat.factorial v : ℝ) * ((2 : ℝ) ^ n)⁻¹ ^ v * ((m + v : ℕ) : ℝ) ^ v *
                 (Real.sqrt ((r : ℝ) / ((m + v : ℕ) : ℝ))) ^ (fockHalfDist u w) := by
               have hle : (goodα.card : ℝ) ≤ (Nat.factorial v : ℝ) := Nat.cast_le.mpr hgoodα_card
-              have hnn : 0 ≤ ((2 : ℝ) ^ n)⁻¹ ^ v * (((m + v : ℕ) : ℝ) ^ v *
-                (Real.sqrt ((r : ℝ) / ((m + v : ℕ) : ℝ))) ^ (fockHalfDist u w)) := by positivity
-              nlinarith
+              simp only [mul_assoc]
+              gcongr
       · rw [ite_eq_right hβ]
         have hzero : ∀ α : Fin v → BitString n,
             (createTuple m v α * annihilateTuple m v β) u w = 0 := fun α =>
@@ -824,13 +780,9 @@ private theorem norm_posNumProd_apply_le {n ℓ v r : ℕ} {z : Fin v → BitStr
       _ ≤ (Nat.factorial v : ℝ) * ((r + 1 : ℕ) : ℝ) ^ v *
             (((m + v : ℕ) : ℝ) / (2 : ℝ) ^ n) ^ v *
             (Real.sqrt ((r : ℝ) / ((m + v : ℕ) : ℝ))) ^ (fockHalfDist u w) := by
-          have hle := mul_le_mul_of_nonneg_right
-            (by exact_mod_cast hgoodβ_card : (goodβ.card : ℝ) ≤ ((r + 1 : ℕ) : ℝ) ^ v)
-            (show 0 ≤ (Nat.factorial v : ℝ) * ((2 : ℝ) ^ n)⁻¹ ^ v * ((m + v : ℕ) : ℝ) ^ v *
-              (Real.sqrt ((r : ℝ) / ((m + v : ℕ) : ℝ))) ^ (fockHalfDist u w) by positivity)
-          refine hle.trans_eq ?_
-          rw [div_pow, inv_pow]
-          ring
+          have : (goodβ.card : ℝ) ≤ ((r + 1 : ℕ) : ℝ) ^ v := by exact_mod_cast hgoodβ_card
+          refine (by gcongr : _ ≤ ((r + 1 : ℕ) : ℝ) ^ v * _).trans_eq ?_
+          rw [div_pow, inv_pow]; ring
 
 end EntryDecay
 
@@ -869,15 +821,7 @@ private theorem card_supported_sum_eq_le {X : Type*} [Fintype X] [DecidableEq X]
     refine mem_image.mpr ⟨fun i => ⟨g i, hg_mem i⟩, mem_univ _, funext fun x => Fin.ext ?_⟩
     have hc := congrArg (Multiset.count x) hts
     rw [hm_count x] at hc
-    have hocc : (tupleToSym g : Multiset X).count x =
-        (univ.filter fun i : Fin d => g i = x).card := by
-      have h1 := sum_tuple_eq_sum_fockOcc g (fun a => if a = x then (1 : ℕ) else 0)
-      rw [Finset.sum_eq_single x] at h1
-      · rw [Finset.card_eq_sum_ones, Finset.sum_filter]
-        simpa [fockOcc] using h1.symm
-      · intro y _ hy; simp [hy]
-      · simp
-    simpa only [hist] using hocc.symm.trans hc
+    simpa only [hist] using (card_filter_eq_fockOcc g x).trans hc
   calc (univ.filter fun f : X → Fin (M + 1) =>
           (∀ x, 0 < (f x).val → x ∈ S) ∧ ∑ x : X, (f x).val = d).card
       ≤ (univ.image hist).card := Finset.card_le_card hsub
@@ -919,22 +863,13 @@ private theorem card_odd_diff_le_two_mul {n ℓ o : ℕ} {u w : Sym (BitString n
   by_cases h0 : Odd (fockOcc u 0 + fockOcc w 0)
   · have hsplit :
         (univ.filter fun x : BitString n => Odd (fockOcc u x + fockOcc w x)) = insert 0 D := by
-      ext x
-      simp only [D, mem_filter, mem_univ, true_and, mem_insert]
-      by_cases hx : x = 0
-      · subst hx; simp [h0]
-      · simp [hx]
+      ext x; by_cases hx : x = 0 <;> simp [D, hx, h0]
     rw [hsplit, Finset.card_insert_of_notMem (by simp [D])] at htot_even ⊢
-    have hD_odd : D.card % 2 = 1 := by rw [Nat.even_iff] at htot_even; omega
-    have hAB_odd : (A.card + B.card) % 2 = 1 := by omega
+    rw [Nat.even_iff] at htot_even
     omega
   · have hsplit :
         (univ.filter fun x : BitString n => Odd (fockOcc u x + fockOcc w x)) = D := by
-      ext x
-      simp only [D, mem_filter, mem_univ, true_and]
-      by_cases hx : x = 0
-      · subst hx; simp [h0]
-      · simp [hx]
+      ext x; by_cases hx : x = 0 <;> simp [D, hx, h0]
     rw [hsplit]; omega
 
 private theorem card_pair_sum_eq_le (n o d k : ℕ) (hko : k ≤ 2 * o) (hkd : k ≤ d) :
@@ -1078,52 +1013,36 @@ private theorem qec_row_sum_collapse {n ℓ v r o : ℕ} (hr : 1 ≤ r) (hrℓ :
   have hNpos : 0 < N := by positivity
   have hℓpos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr (by omega)
   have hfact_le : (Nat.factorial v : ℝ) * ((2 * o + 1 : ℕ) : ℝ) ≤ (2 * (v : ℝ)) ^ v := by
-    have hnat : Nat.factorial v * (2 * o + 1) ≤ (2 * v) ^ v := by
-      have h1 : Nat.factorial v ≤ v ^ v := Nat.factorial_le_pow v
-      have h2 : 2 * o + 1 ≤ 2 ^ v := (show 2 * o + 1 ≤ v + 1 by omega).trans Nat.lt_two_pow_self
-      calc Nat.factorial v * (2 * o + 1)
-          ≤ v ^ v * 2 ^ v := Nat.mul_le_mul h1 h2
-        _ = (2 * v) ^ v := by rw [← mul_pow, mul_comm]
-    exact_mod_cast hnat
+    exact_mod_cast (Nat.mul_le_mul (Nat.factorial_le_pow v)
+      ((show 2 * o + 1 ≤ v + 1 by omega).trans Nat.lt_two_pow_self)).trans_eq
+      (by rw [← mul_pow, mul_comm])
   have hr_le : ((r + 1 : ℕ) : ℝ) ^ v * (((r + 1 : ℕ) : ℝ) ^ v * (Real.sqrt (r : ℝ)) ^ v) ≤
       (((r + 1 : ℕ) : ℝ) ^ 3) ^ v := by
-    have hsr : Real.sqrt (r : ℝ) ≤ ((r + 1 : ℕ) : ℝ) := by
-      rw [Real.sqrt_le_left (by positivity)]
-      cast_nlinarith
-    calc ((r + 1 : ℕ) : ℝ) ^ v * (((r + 1 : ℕ) : ℝ) ^ v * (Real.sqrt (r : ℝ)) ^ v)
-        ≤ ((r + 1 : ℕ) : ℝ) ^ v * (((r + 1 : ℕ) : ℝ) ^ v * ((r + 1 : ℕ) : ℝ) ^ v) := by gcongr
+    have hsr : Real.sqrt (r : ℝ) ≤ ((r + 1 : ℕ) : ℝ) :=
+      (Real.sqrt_le_left (by positivity)).mpr (by cast_nlinarith)
+    calc _ ≤ ((r + 1 : ℕ) : ℝ) ^ v * (((r + 1 : ℕ) : ℝ) ^ v * ((r + 1 : ℕ) : ℝ) ^ v) := by gcongr
       _ = (((r + 1 : ℕ) : ℝ) ^ 3) ^ v := by rw [← pow_mul, ← pow_add, ← pow_add]; congr 1; omega
   have hN_pow : N ^ o * (Real.sqrt N) ^ v / N ^ v ≤ (Real.sqrt (Real.sqrt N))⁻¹ ^ v := by
-    have hN2 : (Real.sqrt (Real.sqrt N)) ^ 2 = Real.sqrt N :=
-      Real.sq_sqrt (Real.sqrt_nonneg N)
+    have hN2 : (Real.sqrt (Real.sqrt N)) ^ 2 = Real.sqrt N := Real.sq_sqrt (Real.sqrt_nonneg N)
     have hN4 : (Real.sqrt (Real.sqrt N)) ^ 4 = N := by
-      calc (Real.sqrt (Real.sqrt N)) ^ 4 = ((Real.sqrt (Real.sqrt N)) ^ 2) ^ 2 := by ring
-        _ = (Real.sqrt N) ^ 2 := by rw [hN2]
-        _ = N := Real.sq_sqrt hNpos.le
+      rw [show (4 : ℕ) = 2 * 2 by rfl, pow_mul, hN2, Real.sq_sqrt hNpos.le]
     have hbase1 : 1 ≤ Real.sqrt (Real.sqrt N) := by
       rw [Real.le_sqrt (by norm_num) (Real.sqrt_nonneg N), one_pow,
         Real.le_sqrt (by norm_num) hNpos.le, one_pow]
-      have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ n := by exact_mod_cast Nat.one_le_two_pow (n := n)
-      exact h2
-    have hden : 0 < N ^ v := by positivity
-    have hden' : 0 < (Real.sqrt (Real.sqrt N)) ^ v := by positivity
-    rw [inv_pow, div_le_iff₀ hden, mul_comm _ (N ^ v), ← div_eq_mul_inv, le_div_iff₀ hden']
+      dsimp only [N]
+      exact_mod_cast Nat.one_le_two_pow (n := n)
+    rw [inv_pow, div_le_iff₀ (by positivity), mul_comm _ (N ^ v), ← div_eq_mul_inv,
+      le_div_iff₀ (by positivity)]
     calc N ^ o * (Real.sqrt N) ^ v * (Real.sqrt (Real.sqrt N)) ^ v
-        = (Real.sqrt (Real.sqrt N)) ^ (4 * o) * (Real.sqrt (Real.sqrt N)) ^ (2 * v) *
-            (Real.sqrt (Real.sqrt N)) ^ v := by rw [pow_mul, hN4, pow_mul, hN2]
-      _ = (Real.sqrt (Real.sqrt N)) ^ (4 * o + 2 * v + v) := by rw [← pow_add, ← pow_add]
+        = (Real.sqrt (Real.sqrt N)) ^ (4 * o + 2 * v + v) := by
+          rw [pow_add, pow_add, pow_mul, hN4, pow_mul, hN2]
       _ ≤ (Real.sqrt (Real.sqrt N)) ^ (4 * v) := pow_le_pow_right₀ hbase1 (by omega)
       _ = N ^ v := by rw [pow_mul, hN4]
   have hq_exp : q ^ v = ((r + 1 : ℕ) : ℝ) ^ v * (Real.sqrt (r : ℝ)) ^ v *
       (Real.sqrt N) ^ v / (Real.sqrt (ℓ : ℝ)) ^ v := by
-    have hsq : Real.sqrt ((r : ℝ) * N / (ℓ : ℝ)) =
-        Real.sqrt (r : ℝ) * Real.sqrt N / Real.sqrt (ℓ : ℝ) := by
-      rw [Real.sqrt_div (by positivity), Real.sqrt_mul (Nat.cast_nonneg r)]
-    rw [show q = ((r + 1 : ℕ) : ℝ) * (Real.sqrt (r : ℝ) * Real.sqrt N / Real.sqrt (ℓ : ℝ))
-      by simp only [q, hsq]]
-    rw [mul_pow, div_pow, mul_pow, mul_div_assoc', mul_assoc]
-  have hℓ_simp : (ℓ : ℝ) ^ v = (Real.sqrt (ℓ : ℝ)) ^ v * (Real.sqrt (ℓ : ℝ)) ^ v := by
-    rw [← mul_pow, Real.mul_self_sqrt hℓpos.le]
+    dsimp only [q]
+    rw [Real.sqrt_div (by positivity), Real.sqrt_mul (Nat.cast_nonneg r), mul_pow, div_pow,
+      mul_pow, ← mul_div_assoc, ← mul_assoc]
   have hLHS_eq :
       ((Nat.factorial v : ℝ) * ((2 * o + 1 : ℕ) : ℝ) * ((r + 1 : ℕ) : ℝ) ^ v *
         ((ℓ : ℝ) / N) ^ v * N ^ o) * (2 * q ^ v) =
@@ -1134,15 +1053,13 @@ private theorem qec_row_sum_collapse {n ℓ v r o : ℕ} (hr : 1 ≤ r) (hrℓ :
     have hne1 : (Real.sqrt (ℓ : ℝ)) ^ v ≠ 0 := pow_ne_zero v (Real.sqrt_pos.mpr hℓpos).ne'
     have hne2 : N ^ v ≠ 0 := pow_ne_zero v hNpos.ne'
     field_simp [hne1, hne2]
-    rw [hℓ_simp]
+    rw [show (ℓ : ℝ) ^ v = (Real.sqrt (ℓ : ℝ)) ^ v * (Real.sqrt (ℓ : ℝ)) ^ v by
+      rw [← mul_pow, Real.mul_self_sqrt hℓpos.le]]
     ring
-  have hRHS_eq :
-      2 * (2 * (v : ℝ) * ((r + 1 : ℕ) : ℝ) ^ 3 * Real.sqrt (ℓ : ℝ) /
-        Real.sqrt (Real.sqrt N)) ^ v =
-      2 * (2 * (v : ℝ)) ^ v * (((r + 1 : ℕ) : ℝ) ^ 3) ^ v *
-        (Real.sqrt (ℓ : ℝ)) ^ v * (Real.sqrt (Real.sqrt N))⁻¹ ^ v := by
-    simp only [div_eq_mul_inv, mul_pow]; ring
-  rw [hLHS_eq, hRHS_eq]
+  rw [hLHS_eq, show 2 * (2 * (v : ℝ) * ((r + 1 : ℕ) : ℝ) ^ 3 * Real.sqrt (ℓ : ℝ) /
+      Real.sqrt (Real.sqrt N)) ^ v = 2 * (2 * (v : ℝ)) ^ v * (((r + 1 : ℕ) : ℝ) ^ 3) ^ v *
+      (Real.sqrt (ℓ : ℝ)) ^ v * (Real.sqrt (Real.sqrt N))⁻¹ ^ v by
+        simp only [div_eq_mul_inv, mul_pow]; ring]
   gcongr
 
 /-- Quasi-even condensate projectors `QEC_{(r, o)}` are Hermitian. -/
@@ -1221,7 +1138,7 @@ private theorem normBound_qec_posNumProd {n ℓ v r o : ℕ} {z : Fin v → BitS
       (qecProj_isHermitian n ℓ r o).eq, Matrix.mul_assoc]
   set N : ℝ := (2 : ℝ) ^ n
   have hℓpos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr (by omega)
-  refine normBound_of_hermitian_rowSum_le hH (by positivity) fun u => ?_
+  refine normBound_of_hermitian_rowSum_le hH fun u => ?_
   by_cases hu : IsQEC n ℓ r o u
   · have hM_entry (w : Sym (BitString n) ℓ) :
         ‖M u w‖ = if IsQEC n ℓ r o w then ‖posNumProd n ℓ v z u w‖ else 0 := by
@@ -1392,19 +1309,16 @@ theorem normBound_qec_succProj {Alg : Type*} [Fintype Alg] [DecidableEq Alg]
       unfold Matrix.IsHermitian
       simp only [Q, conjTranspose_mul, (fockHadamard_isHermitian n ℓ).eq, hP_herm, hqec_h,
         Matrix.mul_assoc]
-    refine normBound_of_hermitian_inner_le hQ_herm (by positivity) fun φ => ?_
+    refine normBound_of_hermitian_inner_le hQ_herm fun φ => ?_
     set ψ := (fockHadamard n ℓ * qecProj n ℓ r o).toEuclideanLin φ
     have hQ_inner : (inner ℂ φ (Q.toEuclideanLin φ)).re = ‖P.toEuclideanLin ψ‖ ^ 2 := by
-      have h1 : inner ℂ φ (Q.toEuclideanLin φ) =
-          inner ℂ (P.toEuclideanLin ψ) (P.toEuclideanLin ψ) := by
-        have hP2 : P = Pᴴ * P := by rw [hP_herm, hP_idem]
-        have hQ_eq : Q = (P * (fockHadamard n ℓ * qecProj n ℓ r o))ᴴ *
-            (P * (fockHadamard n ℓ * qecProj n ℓ r o)) := by
-          simp only [Q, conjTranspose_mul, hqec_h, (fockHadamard_isHermitian n ℓ).eq,
-            Matrix.mul_assoc]
-          rw [← Matrix.mul_assoc Pᴴ, ← hP2]
-        rw [hQ_eq, toEuclideanLin_mul_apply, ← inner_toEuclideanLin_left, toEuclideanLin_mul_apply]
-      rw [h1, inner_self_eq_norm_sq_to_K]
+      have hQ_eq : Q = (P * (fockHadamard n ℓ * qecProj n ℓ r o))ᴴ *
+          (P * (fockHadamard n ℓ * qecProj n ℓ r o)) := by
+        simp only [Q, conjTranspose_mul, hqec_h, (fockHadamard_isHermitian n ℓ).eq,
+          Matrix.mul_assoc]
+        rw [← Matrix.mul_assoc Pᴴ, hP_herm, hP_idem]
+      rw [hQ_eq, toEuclideanLin_mul_apply, ← inner_toEuclideanLin_left, toEuclideanLin_mul_apply,
+        inner_self_eq_norm_sq_to_K]
       norm_cast
     have hP_le_R : ‖P.toEuclideanLin ψ‖ ^ 2 ≤ (inner ℂ φ (R.toEuclideanLin φ)).re := by
       rw [re_inner_qec_posNumProd_eq, EuclideanSpace.norm_sq_eq]
@@ -1418,14 +1332,16 @@ theorem normBound_qec_succProj {Alg : Type*} [Fintype Alg] [DecidableEq Alg]
         nlinarith [sq_nonneg ‖((fockHadamard n ℓ * qecProj n ℓ r o) *ᵥ φ.ofLp) s‖]
       · rw [ite_eq_right (fun h => hall h.2), zero_mul, norm_zero, zero_pow two_ne_zero]
         positivity
-    refine ⟨by rw [hQ_inner]; exact sq_nonneg _, ?_⟩
-    rw [hQ_inner]
-    calc ‖P.toEuclideanLin ψ‖ ^ 2
-        ≤ (inner ℂ φ (R.toEuclideanLin φ)).re := hP_le_R
-      _ ≤ ‖inner ℂ φ (R.toEuclideanLin φ)‖ := Complex.re_le_norm _
-      _ ≤ ‖φ‖ * ‖R.toEuclideanLin φ‖ := norm_inner_le_norm _ _
-      _ ≤ ‖φ‖ * (B * ‖φ‖) := mul_le_mul_of_nonneg_left (hR φ) (norm_nonneg _)
-      _ = B * ‖φ‖ ^ 2 := by ring
+    refine ⟨?_, ?_⟩
+    · rw [hQ_inner]
+      positivity
+    · rw [hQ_inner]
+      calc ‖P.toEuclideanLin ψ‖ ^ 2
+          ≤ (inner ℂ φ (R.toEuclideanLin φ)).re := hP_le_R
+        _ ≤ ‖inner ℂ φ (R.toEuclideanLin φ)‖ := Complex.re_le_norm _
+        _ ≤ ‖φ‖ * ‖R.toEuclideanLin φ‖ := norm_inner_le_norm _ _
+        _ ≤ ‖φ‖ * (B * ‖φ‖) := mul_le_mul_of_nonneg_left (hR φ) (norm_nonneg φ)
+        _ = B * ‖φ‖ ^ 2 := by ring
   · have hP0 : P = 0 := by
       ext t s
       simp [P, hinj]

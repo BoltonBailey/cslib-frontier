@@ -78,77 +78,6 @@ private theorem tableOp_conjTranspose {n : ℕ} (y : BitString n) (M : Matrix Bo
   · subst h; simp
   · simp [h]
 
-private theorem bosonStepOp_sandwich_apply {n ℓ : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
-    (op0 op1 : BitString n → Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
-    (Q_L Q_R : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
-    (b₁ : Bool) (y₁ : BitString n) (w₁ : W) (a₂ : (Bool × BitString n) × W)
-    (u₁ u₂ : BitString n → Bool) (s₁ s₂ : Sym (BitString n) ℓ) :
-    (((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ Q_L) *
-      bosonStepOp (W := W) op0 op1 *
-      ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ Q_R))
-        ((((b₁, y₁), w₁), u₁), s₁) ((a₂, u₂), s₂) =
-      if ((b₁, y₁), w₁) = a₂ then
-        if b₁ then
-          (tableOp (W := fun _ : BitString n => Bool) y₁ pauliZ ⊗ₖ (Q_L * op0 y₁ * Q_R) +
-            tableOp (W := fun _ : BitString n => Bool) y₁ pauliX ⊗ₖ (Q_L * op1 y₁ * Q_R))
-            (u₁, s₁) (u₂, s₂)
-        else
-          ((1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ) ⊗ₖ (Q_L * Q_R))
-            (u₁, s₁) (u₂, s₂)
-      else 0 := by
-  have hL (a : (Bool × BitString n) × W) (u : BitString n → Bool) (t₂ : Sym (BitString n) ℓ) :
-      (((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ Q_L) *
-        bosonStepOp (W := W) op0 op1) ((((b₁, y₁), w₁), u₁), s₁) ((a, u), t₂) =
-      ∑ t₁ : Sym (BitString n) ℓ,
-        Q_L s₁ t₁ * bosonStepOp (W := W) op0 op1 ((((b₁, y₁), w₁), u₁), t₁) ((a, u), t₂) := by
-    rw [Matrix.mul_apply, sum_bosonPurified, Finset.sum_eq_single ((b₁, y₁), w₁)]
-    · rw [Finset.sum_eq_single u₁]
-      · refine Finset.sum_congr rfl fun t₁ _ => by simp [kroneckerMap_apply]
-      · intro u' _ hu'
-        exact Finset.sum_eq_zero fun _ _ => by simp [kroneckerMap_apply, hu'.symm]
-      · simp
-    · intro a' _ ha'
-      exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
-        simp [kroneckerMap_apply, ha'.symm]
-    · simp
-  rw [Matrix.mul_apply, sum_bosonPurified]
-  simp_rw [hL]
-  rw [Finset.sum_eq_single a₂]
-  · rw [Finset.sum_eq_single u₂]
-    · simp only [kroneckerMap_apply, Matrix.one_apply, ↓reduceIte, one_mul, bosonStepOp,
-        Matrix.of_apply, Matrix.add_apply]
-      by_cases ha : ((b₁, y₁), w₁) = a₂
-      · subst ha
-        rw [ite_eq_left rfl]
-        cases b₁
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          by_cases hu : u₁ = u₂
-          · subst hu
-            simp only [true_and, ite_true, one_mul, mul_ite, mul_one, mul_zero, Matrix.mul_apply]
-            refine Finset.sum_congr rfl fun t₂ _ => ?_
-            rw [Finset.sum_eq_single t₂]
-            · simp
-            · intro t₁ _ ht₁; simp [ht₁]
-            · simp
-          · simp [hu]
-        · simp only [↓reduceIte, Matrix.mul_apply, Finset.sum_mul, mul_add, add_mul,
-            Finset.sum_add_distrib]
-          congr 1 <;>
-          · rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun t₂ _ => ?_
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun t₁ _ => by ring
-      · rw [ite_eq_right ha]; exact Finset.sum_eq_zero fun _ _ => by simp [ha]
-    · intro u' _ hu'; exact Finset.sum_eq_zero fun _ _ => by simp [kroneckerMap_apply, hu']
-    · simp
-  · intro a' _ ha'
-    exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
-      simp [kroneckerMap_apply, ha']
-  · simp
-
 private theorem normBound_bosonStepOp_block {n ℓ : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
     (op0 op1 : BitString n → Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
     (Q_L Q_R : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
@@ -213,70 +142,48 @@ private theorem normBound_sandwichedBosonOracle {n ℓ R r : ℕ} {W : Type*}
     NormBound (sandwichedBosonOracle n ℓ (W := W) κ R r) 1 := by
   have h1 := normBound_bosonStepOp_block (W := W)
     (sandwichedKrausOp n ℓ κ R r false) (sandwichedKrausOp n ℓ κ R r true) 1 1 zero_le_one
-    (by rw [Matrix.mul_one]; intro φ; simp)
+    (by rw [Matrix.mul_one]; exact normBound_one)
     (fun y => by
       set W_R := conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R
-      have hWpsd : W_R.PosSemidef := by
-        have h := (posSemidef_singleHop_sq n ℓ y).mul_mul_conjTranspose_same (conProj n ℓ R)
-        rwa [(conProj_isHermitian n ℓ R).eq] at h
+      have hWpsd := posSemidef_conProj_singleHop_sq n ℓ R y
       set E0 := cfc (krausEigFn κ false) W_R
       set E1 := cfc (krausEigFn κ true) W_R
-      have hE0_h : E0.IsHermitian := by
-        rw [Matrix.IsHermitian, ← star_eq_conjTranspose,
-          show E0 = cfc (krausEigFn κ false) W_R from rfl, ← cfc_star (krausEigFn κ false) W_R]
-        rfl
-      have hE1_h : E1.IsHermitian := by
-        rw [Matrix.IsHermitian, ← star_eq_conjTranspose,
-          show E1 = cfc (krausEigFn κ true) W_R from rfl, ← cfc_star (krausEigFn κ true) W_R]
-        rfl
+      have hE_h (b : Bool) : (cfc (krausEigFn κ b) W_R).IsHermitian := by
+        rw [Matrix.IsHermitian, ← star_eq_conjTranspose, ← cfc_star]; rfl
+      have hc := continuousOn_spectrum_matrix W_R
       have hcomm : E0 * E1 = E1 * E0 := by
-        simp only [E0, E1, ← cfc_mul (krausEigFn κ false) (krausEigFn κ true) W_R
-          (continuousOn_spectrum_matrix W_R _) (continuousOn_spectrum_matrix W_R _),
-          ← cfc_mul (krausEigFn κ true) (krausEigFn κ false) W_R
-          (continuousOn_spectrum_matrix W_R _) (continuousOn_spectrum_matrix W_R _)]
-        exact cfc_congr fun x _ => mul_comm _ _
+        simp only [E0, E1, ← cfc_mul _ _ W_R (hc _) (hc _)]
+        exact cfc_congr fun _ _ => mul_comm _ _
       have hsq_sum : E0 * E0 + E1 * E1 = 1 := by
         rw [← map_one (algebraMap ℝ (Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)),
           ← cfc_const (1 : ℝ) W_R (ha := hWpsd.isHermitian.isSelfAdjoint)]
-        simp only [E0, E1, ← cfc_mul (krausEigFn κ false) (krausEigFn κ false) W_R
-          (continuousOn_spectrum_matrix W_R _) (continuousOn_spectrum_matrix W_R _),
-          ← cfc_mul (krausEigFn κ true) (krausEigFn κ true) W_R
-          (continuousOn_spectrum_matrix W_R _) (continuousOn_spectrum_matrix W_R _)]
-        rw [← cfc_add (f := fun x => krausEigFn κ false x * krausEigFn κ false x)
-          (g := fun x => krausEigFn κ true x * krausEigFn κ true x) (a := W_R)
-          (continuousOn_spectrum_matrix W_R _) (continuousOn_spectrum_matrix W_R _)]
+        simp only [E0, E1, ← cfc_mul _ _ W_R (hc _) (hc _)]
+        rw [← cfc_add (a := W_R) (hf := hc _) (hg := hc _)]
         refine cfc_congr fun γ hγ => ?_
-        have hγ_nn : 0 ≤ γ := by
-          rw [hWpsd.isHermitian.spectrum_real_eq_range_eigenvalues] at hγ
-          obtain ⟨i, rfl⟩ := hγ
-          exact hWpsd.eigenvalues_nonneg i
-        have hexp1 : Real.exp (-κ * γ) ≤ 1 :=
-          Real.exp_le_one_iff.mpr (by linarith [mul_nonneg hκ hγ_nn])
+        obtain ⟨i, rfl⟩ := hWpsd.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hγ
+        have hγ_nn : 0 ≤ hWpsd.isHermitian.eigenvalues i := hWpsd.eigenvalues_nonneg i
+        have hexp1 : Real.exp (-κ * hWpsd.isHermitian.eigenvalues i) ≤ 1 :=
+          Real.exp_le_one_iff.mpr (by nlinarith)
         simp only [krausEigFn]
         rw [Real.mul_self_sqrt (mul_nonneg (Real.exp_pos _).le (by linarith))]
         ring
       set Zy := tableOp (W := fun _ : BitString n => Bool) y pauliZ
       set Xy := tableOp (W := fun _ : BitString n => Bool) y pauliX
-      have hZ_h : Zyᴴ = Zy := by
-        simp only [Zy, tableOp_conjTranspose, pauliZ_isHermitian.eq]
-      have hX_h : Xyᴴ = Xy := by
-        simp only [Xy, tableOp_conjTranspose, pauliX_isHermitian.eq]
-      have hZ2 : Zy * Zy = 1 := by
-        simp only [Zy, tableOp_mul, pauliZ_mul_self, tableOp_one]
-      have hX2 : Xy * Xy = 1 := by
-        simp only [Xy, tableOp_mul, pauliX_mul_self, tableOp_one]
       have hZX : Zy * Xy + Xy * Zy = 0 := by
         simp only [Zy, Xy, tableOp_mul, pauliZ_mul_pauliX]
-        ext u₁ u₂
-        simp only [Matrix.add_apply, Matrix.zero_apply, tableOp_apply, Matrix.neg_apply]
+        ext u₁ u₂; simp only [Matrix.add_apply, Matrix.zero_apply, tableOp_apply, Matrix.neg_apply]
         split_ifs <;> simp
       set U := Zy ⊗ₖ E0 + Xy ⊗ₖ E1
       have hU_mem : U ∈ unitaryGroup _ ℂ := by
         rw [mem_unitaryGroup_iff', star_eq_conjTranspose]
         have hUh : Uᴴ = U := by
-          simp only [U, conjTranspose_add, conjTranspose_kronecker, hZ_h, hX_h, hE0_h.eq, hE1_h.eq]
+          simp only [U, Zy, Xy, E0, E1, conjTranspose_add, conjTranspose_kronecker,
+            tableOp_conjTranspose, pauliZ_isHermitian.eq, pauliX_isHermitian.eq,
+            (hE_h false).eq, (hE_h true).eq]
+        have hZy2 : Zy * Zy = 1 := by simp only [Zy, tableOp_mul, pauliZ_mul_self, tableOp_one]
+        have hXy2 : Xy * Xy = 1 := by simp only [Xy, tableOp_mul, pauliX_mul_self, tableOp_one]
         rw [hUh]
-        simp only [U, Matrix.add_mul, Matrix.mul_add, ← Matrix.mul_kronecker_mul, hZ2, hX2, hcomm]
+        simp only [U, Matrix.add_mul, Matrix.mul_add, ← Matrix.mul_kronecker_mul, hZy2, hXy2, hcomm]
         have hmid : (Xy * Zy) ⊗ₖ (E1 * E0) + (Zy * Xy) ⊗ₖ (E1 * E0) = 0 := by
           rw [← Matrix.add_kronecker, add_comm, hZX, zero_kronecker]
         rw [add_assoc, ← add_assoc ((Xy * Zy) ⊗ₖ (E1 * E0)), hmid, zero_add,
@@ -307,31 +214,19 @@ private theorem normBound_qeGe_sandwichedBosonStep_qe {n ℓ R r o d : ℕ} {W :
         ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
             (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ qeProj n ℓ o))
       ((32 * qecStepRate κ R ℓ) ^ d) := by
-  have hcomm : ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ qeGeProj n ℓ (o + d)) *
-        ((U ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-          (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) =
-      ((U ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-          (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
-        (1 ⊗ₖ qeGeProj n ℓ (o + d)) := by
-    rw [← Matrix.mul_kronecker_mul, ← Matrix.mul_kronecker_mul, Matrix.one_mul, Matrix.mul_one,
-      Matrix.mul_one, Matrix.one_mul]
+  set I₁ : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
+      (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ := 1
+  set UL := (U ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
+    (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
+  have hcomm : (I₁ ⊗ₖ qeGeProj n ℓ (o + d)) * UL = UL * (I₁ ⊗ₖ qeGeProj n ℓ (o + d)) := by
+    simp [I₁, UL, ← Matrix.mul_kronecker_mul]
   have hreassoc :
-      ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-            (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ qeGeProj n ℓ (o + d)) *
-        (((U ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-            (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
-          sandwichedBosonOracle n ℓ κ R r) *
-        (1 ⊗ₖ qeProj n ℓ o) =
-      ((U ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-          (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
-        ((1 ⊗ₖ qeGeProj n ℓ (o + d)) * sandwichedBosonOracle n ℓ κ R r * (1 ⊗ₖ qeProj n ℓ o)) := by
-    rw [← Matrix.mul_assoc _ ((U ⊗ₖ 1) ⊗ₖ 1), hcomm]
-    simp only [Matrix.mul_assoc]
+      (I₁ ⊗ₖ qeGeProj n ℓ (o + d)) * (UL * sandwichedBosonOracle n ℓ κ R r) *
+        (I₁ ⊗ₖ qeProj n ℓ o) =
+      UL * ((I₁ ⊗ₖ qeGeProj n ℓ (o + d)) * sandwichedBosonOracle n ℓ κ R r *
+        (I₁ ⊗ₖ qeProj n ℓ o)) := by
+    rw [← Matrix.mul_assoc _ UL, hcomm]; simp only [Matrix.mul_assoc]
   rw [hreassoc]
-  have hU_lift : NormBound ((U ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-      (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) 1 :=
-    (hU.kronecker_one).kronecker_one
   have hstep := normBound_bosonStepOp_block (W := W)
     (sandwichedKrausOp n ℓ κ R r false) (sandwichedKrausOp n ℓ κ R r true)
     (qeGeProj n ℓ (o + d)) (qeProj n ℓ o) (c := (32 * qecStepRate κ R ℓ) ^ d)
@@ -347,16 +242,14 @@ private theorem normBound_qeGe_sandwichedBosonStep_qe {n ℓ R r o d : ℕ} {W :
       rw [one_mul] at h0 h1
       refine (h0.add h1).mono ?_
       have h2d : (2 : ℝ) ≤ (2 : ℝ) ^ d := by
-        calc (2 : ℝ) = (2 : ℝ) ^ 1 := (pow_one 2).symm
-          _ ≤ (2 : ℝ) ^ d := pow_le_pow_right₀ (by norm_num) hd
-      have hmul : (2 : ℝ) * (16 * qecStepRate κ R ℓ) ^ d ≤ (32 * qecStepRate κ R ℓ) ^ d := by
-        calc (2 : ℝ) * (16 * qecStepRate κ R ℓ) ^ d
-            ≤ (2 : ℝ) ^ d * (16 * qecStepRate κ R ℓ) ^ d :=
-              mul_le_mul_of_nonneg_right h2d
-                (pow_nonneg (mul_nonneg (by norm_num) (qecStepRate_nonneg κ R ℓ)) d)
-          _ = (32 * qecStepRate κ R ℓ) ^ d := by rw [← mul_pow]; congr 1; ring
-      linarith)
-  simpa only [one_mul, ← sandwichedBosonOracle_eq] using hU_lift.mul hstep
+        simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hd
+      have hr := qecStepRate_nonneg κ R ℓ
+      calc (16 * qecStepRate κ R ℓ) ^ d + (16 * qecStepRate κ R ℓ) ^ d
+          = 2 * (16 * qecStepRate κ R ℓ) ^ d := by ring
+        _ ≤ (2 : ℝ) ^ d * (16 * qecStepRate κ R ℓ) ^ d := by gcongr
+        _ = (32 * qecStepRate κ R ℓ) ^ d := by rw [← mul_pow]; congr 1; ring)
+  simpa only [one_mul, ← sandwichedBosonOracle_eq] using
+    ((hU.kronecker_one).kronecker_one).mul hstep
 
 end BosonStepBounds
 
@@ -405,14 +298,10 @@ private theorem conProj_toEuclideanLin_sandwichedPostQueryState {n ℓ R r : ℕ
   | 0, _, ψ₀ => by
     simp only [sandwichedPostQueryState_eq, runQueryAlg, bosonInitState_eq,
       kronecker_toEuclideanLin_prodState, Matrix.toLpLin_one, LinearMap.id_apply]
-    congr 1
-    ext s
+    congr 1; ext s
     simp only [conProj, Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec_diagonal, ket_apply]
     by_cases hs : s = zeroModeSym n ℓ
-    · subst hs
-      have h0 : IsCondensate n ℓ r (zeroModeSym n ℓ) := by
-        simp [IsCondensate, nonZeroOcc_zeroModeSym]
-      simp [h0]
+    · subst hs; simp [IsCondensate, nonZeroOcc_zeroModeSym]
     · simp [hs]
   | t + 1, stepU, ψ₀ => by
     have ih := conProj_toEuclideanLin_sandwichedPostQueryState (n := n) (ℓ := ℓ) (R := R) (r := r)
@@ -421,60 +310,26 @@ private theorem conProj_toEuclideanLin_sandwichedPostQueryState {n ℓ R r : ℕ
     rw [← ih]
     simp only [← toEuclideanLin_mul_apply]
     refine congrArg (fun M => Matrix.toEuclideanLin M _) ?_
-    have hcomm : ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-            (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ conProj n ℓ r) *
-          ((stepU (Fin.last t) ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-            (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) =
-        ((stepU (Fin.last t) ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-            (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
-          (1 ⊗ₖ conProj n ℓ r) := by
-      rw [← Matrix.mul_kronecker_mul, ← Matrix.mul_kronecker_mul, Matrix.one_mul, Matrix.mul_one,
-        Matrix.mul_one, Matrix.one_mul]
-    rw [← Matrix.mul_assoc _ (((stepU (Fin.last t) ⊗ₖ 1) ⊗ₖ 1) * sandwichedBosonOracle n ℓ κ R r),
-      ← Matrix.mul_assoc _ ((stepU (Fin.last t) ⊗ₖ 1) ⊗ₖ 1), hcomm, Matrix.mul_assoc,
-      Matrix.mul_assoc, Matrix.mul_assoc ((stepU (Fin.last t) ⊗ₖ 1) ⊗ₖ 1)]
-    refine congrArg (((stepU (Fin.last t) ⊗ₖ
-      (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-      (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) * ·) ?_
-    rw [← Matrix.mul_assoc (1 ⊗ₖ conProj n ℓ r)]
+    set I₁ : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
+        (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ := 1
+    set UL := (stepU (Fin.last t) ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
+      (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
+    have hcomm : (I₁ ⊗ₖ conProj n ℓ r) * UL = UL * (I₁ ⊗ₖ conProj n ℓ r) := by
+      simp [I₁, UL, ← Matrix.mul_kronecker_mul]
+    rw [← Matrix.mul_assoc _ (UL * sandwichedBosonOracle n ℓ κ R r),
+      ← Matrix.mul_assoc _ UL, hcomm, Matrix.mul_assoc, Matrix.mul_assoc, Matrix.mul_assoc UL]
+    refine congrArg (UL * ·) ?_
+    rw [← Matrix.mul_assoc (I₁ ⊗ₖ conProj n ℓ r)]
     ext ⟨⟨⟨⟨b₁, y₁⟩, w₁⟩, u₁⟩, s₁⟩ ⟨⟨a₂, u₂⟩, s₂⟩
-    rw [sandwichedBosonOracle_eq, bosonStepOp_sandwich_apply, Matrix.mul_apply, sum_bosonPurified]
-    have hmul_R :
-        ∑ a : (Bool × BitString n) × W, ∑ u : BitString n → Bool, ∑ s : Sym (BitString n) ℓ,
-          bosonStepOp (W := W) (sandwichedKrausOp n ℓ κ R r false)
-            (sandwichedKrausOp n ℓ κ R r true) ((((b₁, y₁), w₁), u₁), s₁) ((a, u), s) *
-            (((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-                (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ conProj n ℓ r)
-              ((a, u), s) ((a₂, u₂), s₂)) =
-        bosonStepOp (W := W) (sandwichedKrausOp n ℓ κ R r false)
-          (sandwichedKrausOp n ℓ κ R r true) ((((b₁, y₁), w₁), u₁), s₁) ((a₂, u₂), s₂) *
-          (if IsCondensate n ℓ r s₂ then 1 else 0) := by
-      rw [Finset.sum_eq_single a₂]
-      · rw [Finset.sum_eq_single u₂]
-        · rw [Finset.sum_eq_single s₂]
-          · simp [kroneckerMap_apply, conProj]
-          · intro s _ hs; simp [kroneckerMap_apply, conProj, hs]
-          · simp
-        · intro u _ hu; exact Finset.sum_eq_zero fun _ _ => by simp [kroneckerMap_apply, hu]
-        · simp
-      · intro a _ ha
-        exact Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ => by
-          simp [kroneckerMap_apply, ha]
-      · simp
-    rw [hmul_R]
-    simp only [bosonStepOp, Matrix.of_apply, kroneckerMap_apply, Matrix.add_apply, Matrix.one_apply,
-      sandwichedKrausOp, conProj, diagonal_mul, mul_diagonal]
-    by_cases ha : ((b₁, y₁), w₁) = a₂
-    · subst ha
-      rw [ite_eq_left rfl, ite_eq_left rfl]
-      cases b₁
-      · simp only [Bool.false_eq_true, ↓reduceIte, diagonal_apply]
-        by_cases hu : u₁ = u₂ <;> by_cases hs : s₁ = s₂ <;>
-          by_cases hc : IsCondensate n ℓ r s₂ <;> simp [hu, hs, hc]
-      · simp only [↓reduceIte]
-        by_cases h1 : IsCondensate n ℓ r s₁ <;> by_cases h2 : IsCondensate n ℓ r s₂ <;>
-          simp [h1, h2]
-    · simp [ha]
+    rw [sandwichedBosonOracle_eq, bosonStepOp_sandwich_apply,
+      ← Matrix.one_mul (bosonStepOp (W := W) _ _), ← one_kronecker_one,
+      bosonStepOp_sandwich_apply]
+    simp only [Matrix.one_mul, conProj_mul_self]
+    have habs (b : Bool) (y : BitString n) :
+        conProj n ℓ r * sandwichedKrausOp n ℓ κ R r b y * conProj n ℓ r =
+          sandwichedKrausOp n ℓ κ R r b y * conProj n ℓ r := by
+      simp only [sandwichedKrausOp, ← Matrix.mul_assoc, conProj_mul_self]
+    simp only [habs]
 
 private theorem norm_compl_qecProj_postQuery_le {n ℓ T r R o : ℕ} {W : Type*} [Fintype W]
     [DecidableEq W]
@@ -489,71 +344,49 @@ private theorem norm_compl_qecProj_postQuery_le {n ℓ T r R o : ℕ} {W : Type*
           (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ
         (1 - qecProj n ℓ r o)).toEuclideanLin (bosonPostQueryState n ℓ κ T stepU ψ₀))‖ ≤
       (ι + (Nat.choose (T + o) (T - 1) : ℝ) * (32 * qecStepRate κ R ℓ) ^ (o + 1)) * ‖ψ₀‖ := by
-  set P := (1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-      (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ (1 - qecProj n ℓ r o)
+  set I₁ : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
+      (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ := 1
+  set P := I₁ ⊗ₖ (1 - qecProj n ℓ r o)
   set ψPQ := bosonPostQueryState n ℓ κ T stepU ψ₀
   set ψRr := sandwichedPostQueryState n ℓ κ R r T stepU ψ₀
   have hP_nb : NormBound P 1 := by
-    have h1 : NormBound (1 - qecProj n ℓ r o) 1 := by
-      have heq : 1 - qecProj n ℓ r o =
-          diagonal fun s : Sym (BitString n) ℓ => if ¬IsQEC n ℓ r o s then (1 : ℂ) else 0 := by
-        ext s t; simp only [Matrix.sub_apply, Matrix.one_apply, qecProj, diagonal_apply]
-        by_cases hst : s = t
-        · subst hst; by_cases hq : IsQEC n ℓ r o s <;> simp [hq]
-        · simp [hst]
-      rw [heq]; exact normBound_diagonal_ite _
-    exact h1.one_kronecker
-  have hterm1 : ‖P.toEuclideanLin (ψPQ - ψRr)‖ ≤ ι * ‖ψ₀‖ := by
-    have h1 := hP_nb (ψPQ - ψRr)
-    rw [one_mul] at h1
-    exact h1.trans
+    have heq : 1 - qecProj n ℓ r o =
+        diagonal fun s : Sym (BitString n) ℓ => if ¬IsQEC n ℓ r o s then (1 : ℂ) else 0 := by
+      ext s t; simp only [Matrix.sub_apply, Matrix.one_apply, qecProj, diagonal_apply]
+      split_ifs <;> simp_all
+    exact (heq ▸ normBound_diagonal_ite _).one_kronecker
+  have hterm1 : ‖P.toEuclideanLin (ψPQ - ψRr)‖ ≤ ι * ‖ψ₀‖ :=
+    le_trans (by simpa only [one_mul] using hP_nb (ψPQ - ψRr))
       (norm_bosonPostQueryState_sub_sandwiched_le hκ0 hκ1 hι0 hι1 hr hR stepU hstepU ψ₀)
   have hterm2 : ‖P.toEuclideanLin ψRr‖ ≤
       (Nat.choose (T + o) (T - 1) : ℝ) * (32 * qecStepRate κ R ℓ) ^ (o + 1) * ‖ψ₀‖ := by
-    have hcon : ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ conProj n ℓ r).toEuclideanLin
-        ψRr = ψRr :=
+    have hcon : (I₁ ⊗ₖ conProj n ℓ r).toEuclideanLin ψRr = ψRr :=
       conProj_toEuclideanLin_sandwichedPostQueryState (n := n) (ℓ := ℓ) (R := R) (r := r)
         κ T stepU ψ₀
-    have hP_con : P * ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-            (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ conProj n ℓ r) =
-        ((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-            (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ (1 - qeProj n ℓ o)) *
-          (1 ⊗ₖ conProj n ℓ r) := by
-      simp only [P, ← Matrix.mul_kronecker_mul, Matrix.mul_one]
+    have hP_con : P * (I₁ ⊗ₖ conProj n ℓ r) =
+        (I₁ ⊗ₖ (1 - qeProj n ℓ o)) * (I₁ ⊗ₖ conProj n ℓ r) := by
+      simp only [P, ← Matrix.mul_kronecker_mul]
       congr 1; ext s t
       simp only [Matrix.sub_mul, Matrix.one_mul, qecProj, qeProj, conProj, diagonal_mul_diagonal,
         Matrix.sub_apply, diagonal_apply, IsQEC]
-      by_cases hst : s = t
-      · subst hst
-        by_cases hc : IsCondensate n ℓ r s <;> by_cases hq : IsQuasiEven n ℓ o s <;> simp [hc, hq]
-      · simp [hst]
-    have hP_eq : P.toEuclideanLin ψRr =
-        (((1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-            (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ
-          (1 - qeProj n ℓ o)).toEuclideanLin ψRr) := by
+      split_ifs <;> simp_all
+    have hP_eq : P.toEuclideanLin ψRr = (I₁ ⊗ₖ (1 - qeProj n ℓ o)).toEuclideanLin ψRr := by
       rw [← hcon, ← toEuclideanLin_mul_apply, hP_con, toEuclideanLin_mul_apply, hcon]
-    rw [hP_eq]
-    have hψRr_prod : ψRr =
-        (List.ofFn fun i : Fin T =>
-          ((stepU i.rev ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
-              (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
-            sandwichedBosonOracle n ℓ κ R r).prod.toEuclideanLin (bosonInitState n ℓ ψ₀) := by
-      rw [show ψRr = sandwichedPostQueryState n ℓ κ R r T stepU ψ₀ from rfl,
-        sandwichedPostQueryState_eq]
-      exact runQueryAlg_eq_listProd T _ _ _
-    rw [hψRr_prod, ← qeProj_zero_toEuclideanLin_bosonInitState ψ₀, ← toEuclideanLin_mul_apply,
+    rw [hP_eq,
+      show ψRr = (List.ofFn fun i : Fin T =>
+        ((stepU i.rev ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
+          (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
+        sandwichedBosonOracle n ℓ κ R r).prod.toEuclideanLin (bosonInitState n ℓ ψ₀) from by
+        rw [show ψRr = sandwichedPostQueryState n ℓ κ R r T stepU ψ₀ from rfl,
+          sandwichedPostQueryState_eq]; exact runQueryAlg_eq_listProd T _ _ _,
+      ← qeProj_zero_toEuclideanLin_bosonInitState ψ₀, ← toEuclideanLin_mul_apply,
       ← toEuclideanLin_mul_apply]
-    have hsb := normBound_starsAndBars_progress
-      (fun j => (1 : Matrix (((Bool × BitString n) × W) × (BitString n → Bool))
-          (((Bool × BitString n) × W) × (BitString n → Bool)) ℂ) ⊗ₖ qeProj n ℓ j)
+    have hsb := normBound_starsAndBars_progress (fun j => I₁ ⊗ₖ qeProj n ℓ j)
       (fun i j => by rw [← Matrix.mul_kronecker_mul, Matrix.mul_one, qeProj_mul_qeProj])
       (fun i => (normBound_qeProj n ℓ i).one_kronecker)
       (fun i => by
-        rw [one_sub_one_kronecker, one_sub_qeProj]
-        exact (normBound_qeGeProj n ℓ _).one_kronecker)
-      (ε := 32 * qecStepRate κ R ℓ)
-      (mul_nonneg (by norm_num) (qecStepRate_nonneg κ R ℓ)) T hT
+        rw [one_sub_one_kronecker, one_sub_qeProj]; exact (normBound_qeGeProj n ℓ _).one_kronecker)
+      (ε := 32 * qecStepRate κ R ℓ) T hT
       (fun i => ((stepU i.rev ⊗ₖ (1 : Matrix (BitString n → Bool) (BitString n → Bool) ℂ)) ⊗ₖ
           (1 : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)) *
         sandwichedBosonOracle n ℓ κ R r)
@@ -568,9 +401,8 @@ private theorem norm_compl_qecProj_postQuery_le {n ℓ T r R o : ℕ} {W : Type*
       o (bosonInitState n ℓ ψ₀)
     rw [one_sub_one_kronecker, norm_bosonInitState] at hsb
     simpa only [Matrix.mul_assoc] using hsb
-  have hsplit : P.toEuclideanLin ψPQ = P.toEuclideanLin (ψPQ - ψRr) + P.toEuclideanLin ψRr := by
-    rw [map_sub, sub_add_cancel]
-  rw [hsplit]
+  rw [show P.toEuclideanLin ψPQ = P.toEuclideanLin (ψPQ - ψRr) + P.toEuclideanLin ψRr by
+    rw [map_sub, sub_add_cancel]]
   calc ‖P.toEuclideanLin (ψPQ - ψRr) + P.toEuclideanLin ψRr‖
       ≤ ‖P.toEuclideanLin (ψPQ - ψRr)‖ + ‖P.toEuclideanLin ψRr‖ := norm_add_le _ _
     _ ≤ ι * ‖ψ₀‖ + (Nat.choose (T + o) (T - 1) : ℝ) * (32 * qecStepRate κ R ℓ) ^ (o + 1) * ‖ψ₀‖ :=

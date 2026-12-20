@@ -86,17 +86,14 @@ private theorem commutator_F_valueProj_eq (Rx : Finset V) :
   · simp
   · by_cases hv : v ∈ Rx <;> simp [hv]
   · by_cases hu : u ∈ Rx <;> simp [hu]
-  · by_cases huv : u = v
-    · subst huv
-      by_cases hu : u ∈ Rx <;> simp [hu]
-    · by_cases hu : u ∈ Rx <;> by_cases hv : v ∈ Rx <;> simp [hu, hv, huv]
+  · by_cases hu : u ∈ Rx <;> by_cases hv : v ∈ Rx <;> by_cases huv : u = v <;>
+      simp [hu, hv, huv]
 
 private theorem inner_wVec_rVec (Rx : Finset V) : ⟪wVec Rx, rVec Rx⟫_ℂ = 0 := by
   rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Fintype.sum_option]
   simp only [wVec, rVec, Option.elim_none, Option.elim_some, Pi.star_apply, star_zero, mul_zero,
     zero_add]
-  refine sum_eq_zero fun v _ => ?_
-  split_ifs <;> simp
+  exact sum_eq_zero fun v _ => by split_ifs <;> simp
 
 private theorem norm_wVec_sq (Rx : Finset V) :
     ‖wVec Rx‖ ^ 2 = Rx.card / (Fintype.card V : ℝ) := by
@@ -104,25 +101,19 @@ private theorem norm_wVec_sq (Rx : Finset V) :
   have h (v : V) : ‖(wVec Rx).ofLp (some v)‖ ^ 2 =
       if v ∈ Rx then (Fintype.card V : ℝ)⁻¹ else 0 := by
     simp only [wVec, Option.elim_some]
-    split_ifs
-    · rw [norm_neg, norm_amp_sq]
-    · simp
-  simp only [h, sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  simp [wVec]
+    split_ifs <;> simp [norm_amp_sq]
+  simp_rw [h]
+  simp [wVec, div_eq_mul_inv]
 
 private theorem norm_rVec_sq_le (Rx : Finset V) : ‖rVec Rx‖ ^ 2 ≤ 2 := by
   rw [EuclideanSpace.norm_sq_eq, Fintype.sum_option]
-  have h (v : V) : ‖(rVec Rx).ofLp (some v)‖ ^ 2 ≤ (Fintype.card V : ℝ)⁻¹ := by
-    simp only [rVec, Option.elim_some]
-    split_ifs
-    · simp
-    · rw [norm_neg, norm_amp_sq]
-  have hsum : ∑ v, ‖(rVec Rx).ofLp (some v)‖ ^ 2 ≤ 1 := by
-    refine (sum_le_sum fun v _ => h v).trans ?_
-    rw [sum_const, card_univ, nsmul_eq_mul]
-    rcases Nat.eq_zero_or_pos (Fintype.card V) with h0 | hpos
-    · simp [h0]
-    · rw [mul_inv_cancel₀ (by positivity)]
+  have hsum : ∑ v : V, ‖(rVec Rx).ofLp (some v)‖ ^ 2 ≤ 1 := by
+    calc ∑ v : V, ‖(rVec Rx).ofLp (some v)‖ ^ 2
+        ≤ ∑ _v : V, (Fintype.card V : ℝ)⁻¹ := sum_le_sum fun v _ => by
+            simp only [rVec, Option.elim_some]
+            split_ifs <;> simp [norm_amp_sq]
+      _ = (Fintype.card V : ℝ) * (Fintype.card V : ℝ)⁻¹ := by simp
+      _ ≤ 1 := mul_inv_le_one
   have h1 : ‖(rVec Rx).ofLp none‖ ^ 2 = 1 := by simp [rVec]
   linarith
 
@@ -164,31 +155,34 @@ private theorem commutator_conj {R : Type*} [Ring R] (f c p : R) (hcp : c * p = 
   simp only [mul_sub, sub_mul, mul_assoc, h]
   abel
 
-omit [Fintype V] [DecidableEq V] [Fintype Dev] [DecidableEq Dev] in
-private theorem kronecker_sub_right (A : Matrix Dev Dev ℂ) (B B' : Matrix (Option V) (Option V) ℂ) :
-    A ⊗ₖ (B - B') = A ⊗ₖ B - A ⊗ₖ B' := by
-  ext ⟨d, o⟩ ⟨d', o'⟩
-  simp only [kronecker_apply, Matrix.sub_apply, mul_sub]
-
 /-- The query `O = (1 ⊗ F) C (1 ⊗ F)` satisfies
 `‖[O, 1 ⊗ Π] φ‖ ≤ 2 √(2 |Rx| / |V|) ‖φ‖`. -/
-theorem normBound_commutator_compressedQuery_valueProj [Nonempty V]
+theorem normBound_commutator_compressedQuery_valueProj
     {C : Option V → Matrix Dev Dev ℂ} (hC : ∀ o, C o ∈ unitaryGroup Dev ℂ) (Rx : Finset V) :
     NormBound (compressedQuery V C * ((1 : Matrix Dev Dev ℂ) ⊗ₖ valueProj Rx) -
         ((1 : Matrix Dev Dev ℂ) ⊗ₖ valueProj Rx) * compressedQuery V C)
       (2 * Real.sqrt (2 * Rx.card / Fintype.card V)) := by
+  rcases isEmpty_or_nonempty V with hV | hV
+  · have h0 : F V = 0 := by
+      ext (⟨⟩ | u) (⟨⟩ | v)
+      · simp [F_apply]
+      · exact isEmptyElim v
+      · exact isEmptyElim u
+      · exact isEmptyElim u
+    simp [compressedQuery, h0, normBound_zero]
   have hK : ((1 : Matrix Dev Dev ℂ) ⊗ₖ F V) * ((1 : Matrix Dev Dev ℂ) ⊗ₖ valueProj Rx) -
       ((1 : Matrix Dev Dev ℂ) ⊗ₖ valueProj Rx) * ((1 : Matrix Dev Dev ℂ) ⊗ₖ F V) =
       (1 : Matrix Dev Dev ℂ) ⊗ₖ (F V * valueProj Rx - valueProj Rx * F V) := by
-    rw [← mul_kronecker_mul, ← mul_kronecker_mul, one_mul, kronecker_sub_right]
+    rw [← mul_kronecker_mul, ← mul_kronecker_mul, one_mul]
+    ext ⟨d₁, o₁⟩ ⟨d₂, o₂⟩
+    simp [Matrix.kroneckerMap_apply, mul_sub]
   rw [compressedQuery,
     commutator_conj _ _ _ (valueControlled_mul_one_kronecker_valueProj C Rx), hK]
   have hF : NormBound ((1 : Matrix Dev Dev ℂ) ⊗ₖ F V) 1 :=
     (normBound_of_mem_unitaryGroup F_mem_unitaryGroup).one_kronecker
   have hk := (normBound_commutator_F_valueProj Rx).one_kronecker (κ := Dev)
-  have h := ((hF.mul (normBound_valueControlled hC)).mul hk).add
+  simpa [two_mul] using ((hF.mul (normBound_valueControlled hC)).mul hk).add
     ((hk.mul (normBound_valueControlled hC)).mul hF)
-  simpa [two_mul] using h
 
 end Cslib.Quantum.CompressedOracle
 
@@ -279,7 +273,7 @@ end Database
 section QueryBounds
 
 variable {X : Type*} [Fintype X] [LinearOrder X] {V : X → Type*} [∀ x, Fintype (V x)]
-  [∀ x, DecidableEq (V x)] [∀ x, Nonempty (V x)] {Dev : Type*} [Fintype Dev] [DecidableEq Dev]
+  [∀ x, DecidableEq (V x)] {Dev : Type*} [Fintype Dev] [DecidableEq Dev]
   {P : Type*} [Fintype P] [DecidableEq P]
 
 /-- On the full database the query `O^x` on register `x` satisfies
@@ -293,7 +287,6 @@ theorem normBound_commutator_atRegister_hitProj (Rx : (x : X) → Finset (V x)) 
   rw [hitProj_dbHit, ← atRegister_mul, ← atRegister_mul, ← atRegister_sub]
   exact normBound_atRegister (normBound_commutator_compressedQuery_valueProj hC (Rx x))
 
-omit [∀ x, Nonempty (V x)] in
 /-- An operator on register `x` commutes with the hit projector of every other address. -/
 theorem atRegister_mul_hitProj (Rx : (x : X) → Finset (V x)) (x : X)
     (M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) (ξ : X) (hξ : ξ ≠ x) :
@@ -301,7 +294,6 @@ theorem atRegister_mul_hitProj (Rx : (x : X) → Finset (V x)) (x : X)
       hitProj (dbHit Rx) ξ * atRegister (W := fun y => Option (V y)) x M :=
   atRegister_mul_diagonal x M fun _ _ hij => if_congr (dbHit_congr Rx (hij ξ hξ)) rfl rfl
 
-omit [∀ x, Nonempty (V x)] in
 /-- An operator on register `x` commutes with the projector onto *no hit off `x`*. -/
 theorem atRegister_mul_noHitOffProj (Rx : (x : X) → Finset (V x)) (x : X)
     (M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) :
@@ -338,7 +330,6 @@ theorem normBound_commutator_atRegister_purifiedMeas (Rx : (x : X) → Finset (V
     (normBound_commutator_atRegister_hitProj Rx x hC)
     (normBound_commutator_atRegister_noHitProj Rx x hC)).mono (le_of_eq (by ring))
 
-omit [∀ x, Nonempty (V x)] in
 /-- An operator on the output wires alone commutes with the purified measurement. -/
 theorem commutator_kronecker_one_purifiedMeas_eq_zero (Rx : (x : X) → Finset (V x))
     (D : Matrix Dev Dev ℂ) (U : Option X → Matrix P P ℂ) :

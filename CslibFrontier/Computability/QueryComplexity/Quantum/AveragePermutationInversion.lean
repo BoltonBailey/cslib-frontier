@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.PermutationInv
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Average-Case Quantum Query Lower Bounds for Inverting a Random Permutation
@@ -199,12 +197,10 @@ private theorem sum_one_sub_norm_inner_permInvPermRel_le {ι V W : Type*}
   rw [hlhs]
   refine htel.trans ?_
   simp only [sum_const, nsmul_eq_mul, ← add_mul, ← mul_assoc]
-  have hsum : (#(R.image Prod.fst) : ℝ) + (#(R.image Prod.snd) : ℝ) ≤
-      2 * (#(permInvLeft I₀ target) : ℝ) := by
-    linarith [show (#(R.image Prod.fst) : ℝ) ≤ #(permInvLeft I₀ target) from Nat.cast_le.mpr hfst,
-      show (#(R.image Prod.snd) : ℝ) ≤ #(permInvLeft I₀ target) from Nat.cast_le.mpr hsnd]
-  exact (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hsum (Nat.cast_nonneg T))
-    (Real.sqrt_nonneg (#I₀ : ℝ))).trans_eq (by ring)
+  calc (T : ℝ) * (#(R.image Prod.fst) + #(R.image Prod.snd)) * √(#I₀ : ℝ)
+      ≤ (T : ℝ) * (#(permInvLeft I₀ target) + #(permInvLeft I₀ target)) * √(#I₀ : ℝ) := by
+        gcongr
+    _ = 2 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ) := by ring
 
 /-- Fiber sum of `acc p.1` over `permInvPermRel I₀ I₁ target` when `I₁` is nonempty. -/
 private theorem sum_fst_permInvPermRel_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -292,7 +288,7 @@ private theorem sq_sub_avgMeasureProb_permInv_le_of_disjoint {ι V W : Type*}
       (#Rperm : ℝ) * (4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ)) := by
     rw [← hsum]
     exact (sq_sum_le_card_mul_sum_sq (s := Rperm) (f := fun p => acc p.1 - acc p.2)).trans
-      (mul_le_mul_of_nonneg_left hsq hR_pos.le)
+      (by gcongr)
   have hdiv : gap ^ 2 ≤
       4 * (T : ℝ) * (#(permInvLeft I₀ target) : ℝ) * √(#I₀ : ℝ) / (#Rperm : ℝ) := by
     rw [le_div_iff₀ hR_pos]
@@ -345,11 +341,7 @@ theorem sq_sub_avgMeasureProb_permInv_le {ι V W : Type*}
   set A : Finset ι := I₀ \ I₁
   set B : Finset ι := I₁ \ I₀
   let acc (π : Equiv.Perm ι) : ℝ := measureProb (runValue step U ψ₀ ⇑π T) S
-  have hcardAB : #A = #B := by
-    have h0 : #A + #(I₀ ∩ I₁) = #I₀ := card_sdiff_add_card_inter I₀ I₁
-    have h1 : #B + #(I₁ ∩ I₀) = #I₁ := card_sdiff_add_card_inter I₁ I₀
-    rw [inter_comm] at h1
-    omega
+  have hcardAB : #A = #B := by finset_card
   have hdiff : (∑ π ∈ permInvLeft I₀ target, acc π) - (∑ σ ∈ permInvRight I₁ target, acc σ) =
       (∑ π ∈ permInvLeft A target, acc π) - (∑ σ ∈ permInvRight B target, acc σ) :=
     sum_permInvLeft_sub_eq_sdiff I₀ I₁ target acc
@@ -434,10 +426,7 @@ theorem avgCorrect_permInv_bound {ι V W : Type*}
     card_permInvLeft_congr hcard target target
   have hL_pos : (0 : ℝ) < #(permInvLeft I₀ target) :=
     Nat.cast_pos.mpr (card_permInvLeft_pos hne₀ target)
-  have htot : Fintype.card (Equiv.Perm ι) = 2 * #(permInvLeft I₀ target) := by
-    have h := card_union_of_disjoint hdisjP
-    rw [hunionP, card_univ, hL_eq] at h
-    omega
+  have htot : Fintype.card (Equiv.Perm ι) = 2 * #(permInvLeft I₀ target) := by finset_card
   let acc (π : Equiv.Perm ι) : ℝ := measureProb (runValue step U ψ₀ ⇑π T) S
   have hsum : ∑ π : Equiv.Perm ι, (if π.symm target ∈ I₀ then acc π else 1 - acc π) =
       (∑ π ∈ permInvLeft I₀ target, acc π) +
@@ -502,14 +491,8 @@ private theorem exists_disjoint_permInv_avg_ge {ι : Type*} [Fintype ι] [Decida
       2 * ((∑ π : Equiv.Perm ι, p π) / (Fintype.card (Equiv.Perm ι) : ℝ)) ≤
         (∑ π ∈ permInvLeft I₀ target, p π) / (#(permInvLeft I₀ target) : ℝ) +
           (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
-  have hm_univ : m ≤ #(univ : Finset ι) := by
-    rw [card_univ]
-    omega
-  obtain ⟨J₀, -, hJ₀⟩ := exists_subset_card_eq hm_univ
-  have hm_sdiff : m ≤ #(univ \ J₀) := by
-    rw [card_sdiff_of_subset (subset_univ _), card_univ, hJ₀]
-    omega
-  obtain ⟨J₁, hJ₁_sub, hJ₁⟩ := exists_subset_card_eq hm_sdiff
+  obtain ⟨J₀, -, hJ₀⟩ := exists_subset_card_eq (show m ≤ #(univ : Finset ι) by finset_card)
+  obtain ⟨J₁, hJ₁_sub, hJ₁⟩ := exists_subset_card_eq (show m ≤ #(univ \ J₀) by finset_card)
   have hdisjJ : Disjoint J₀ J₁ :=
     disjoint_left.mpr fun _ h₀ h₁ => (mem_sdiff.mp (hJ₁_sub h₁)).2 h₀
   set L : ℕ := #(permInvLeft J₀ target)
@@ -530,10 +513,8 @@ private theorem exists_disjoint_permInv_avg_ge {ι : Type*} [Fintype ι] [Decida
     field_simp
     ring
   obtain ⟨τ, -, hτ⟩ := exists_le_of_sum_le univ_nonempty hsum_g
-  refine ⟨J₀.map τ.toEmbedding, J₁.map τ.toEmbedding, disjoint_left.mpr fun _ h₀ h₁ => by
-      obtain ⟨a, ha, rfl⟩ := mem_map.mp h₀
-      obtain ⟨b, hb, hab⟩ := mem_map.mp h₁
-      exact disjoint_left.mp hdisjJ ha (τ.injective hab ▸ hb),
+  refine ⟨J₀.map τ.toEmbedding, J₁.map τ.toEmbedding,
+    by simpa [Finset.disjoint_iff_inter_eq_empty, ← Finset.map_inter] using hdisjJ,
     by rw [card_map, hJ₀], by rw [card_map, hJ₁], ?_⟩
   rwa [show #(permInvLeft (J₀.map τ.toEmbedding) target) = L from
       card_permInvLeft_congr (card_map _) target target,
@@ -580,10 +561,9 @@ theorem avgSucc_permInversion_bound {ι V W : Type*}
   have hle₀ : (∑ π ∈ permInvLeft I₀ target, p π) / (#(permInvLeft I₀ target) : ℝ) ≤
       (∑ π ∈ permInvLeft I₀ target, measureProb (runValue step U ψ₀ ⇑π T) S) /
         (#(permInvLeft I₀ target) : ℝ) := by
-    refine div_le_div_of_nonneg_right
-      (sum_le_sum fun π hπ => measureProb_mono (runValue step U ψ₀ ⇑π T) ?_) hL₀_pos.le
-    intro x hx
-    exact mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2 ▸ (mem_filter.mp hπ).2⟩
+    gcongr with π hπ
+    exact measureProb_mono _ fun x hx =>
+      mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2 ▸ (mem_filter.mp hπ).2⟩
   have hle₁ : (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
         (#(permInvRight I₁ target) : ℝ) ≤
       1 - (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
@@ -598,8 +578,9 @@ theorem avgSucc_permInversion_bound {ι V W : Type*}
       linarith
     calc (∑ σ ∈ permInvRight I₁ target, measureProb (runValue step U ψ₀ ⇑σ T) S) /
             (#(permInvRight I₁ target) : ℝ)
-        ≤ (∑ σ ∈ permInvRight I₁ target, (1 - p σ)) / (#(permInvRight I₁ target) : ℝ) :=
-          div_le_div_of_nonneg_right (sum_le_sum hpt) hL₁_pos.le
+        ≤ (∑ σ ∈ permInvRight I₁ target, (1 - p σ)) / (#(permInvRight I₁ target) : ℝ) := by
+          gcongr with σ hσ
+          exact hpt σ hσ
       _ = 1 - (∑ σ ∈ permInvRight I₁ target, p σ) / (#(permInvRight I₁ target) : ℝ) := by
           rw [sum_sub_distrib, sum_const, nsmul_eq_mul, mul_one, sub_div, div_self hL₁_pos.ne']
   have hbase := sq_sub_avgMeasureProb_permInv_le step U hψ₀ T S (hI₀.trans hI₁.symm)

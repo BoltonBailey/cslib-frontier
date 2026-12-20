@@ -82,6 +82,15 @@ and shifts `Con_m` into `Con_{m + 2}` ([BostanciHaferkampNirkheZhandry2026], Lem
   (∀ m : ℕ, NormBound (conProj n ℓ m * W * conProj n ℓ m) (M * ((m + 1 : ℕ) : ℝ))) ∧
   (∀ m : ℕ, W * conProj n ℓ m = conProj n ℓ (m + 2) * W * conProj n ℓ m)
 
+/-- Every condensate-bounded operator has nonnegative condensate bound `0 ≤ M`. -/
+theorem CondensateBounded.nonneg {n ℓ : ℕ}
+    {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M : ℝ}
+    (hW : CondensateBounded n ℓ W M) : 0 ≤ M := by
+  by_contra hM
+  have hne : IsEmpty (Sym (BitString n) ℓ) :=
+    (hW.2.1 0).isEmpty_of_neg (by push Not at hM; simpa using hM)
+  exact hne.false (zeroModeSym n ℓ)
+
 /-- Idempotence of condensate projectors. -/
 @[simp]
 theorem conProj_mul_self (n ℓ r : ℕ) : conProj n ℓ r * conProj n ℓ r = conProj n ℓ r := by
@@ -103,12 +112,17 @@ private theorem conProj_mul_comm (n ℓ r₁ r₂ : ℕ) :
 
 /-- Condensate projectors are Hermitian. -/
 theorem conProj_isHermitian (n ℓ r : ℕ) : (conProj n ℓ r).IsHermitian := by
-  unfold Matrix.IsHermitian
-  simp only [conProj, diagonal_conjTranspose]
-  congr 1
-  funext s
-  simp only [Pi.star_apply]
+  rw [Matrix.IsHermitian, conProj, diagonal_conjTranspose]
+  ext s t
+  simp only [diagonal_apply, Pi.star_apply]
   split_ifs <;> simp
+
+/-- Sandwiching `G̃_y^2` by any condensate projector `Con_R` preserves positive
+semidefiniteness. -/
+theorem posSemidef_conProj_singleHop_sq (n ℓ R : ℕ) (y : BitString n) :
+    (conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R).PosSemidef := by
+  have h := (posSemidef_singleHop_sq n ℓ y).mul_mul_conjTranspose_same (conProj n ℓ R)
+  rwa [(conProj_isHermitian n ℓ R).eq] at h
 
 /-- Complementary condensate projectors `1 - Con_r` have operator norm at most `1`. -/
 theorem normBound_one_sub_conProj (n ℓ r : ℕ) : NormBound (1 - conProj n ℓ r) 1 := by
@@ -124,37 +138,34 @@ theorem normBound_one_sub_conProj (n ℓ r : ℕ) : NormBound (1 - conProj n ℓ
 theorem norm_hopOp_symm {X : Type*} [Fintype X] [DecidableEq X]
     (ℓ : ℕ) (a b : X) (u w : Sym X ℓ) :
     ‖hopOp ℓ a b u w‖ = ‖hopOp ℓ b a w u‖ := by
-  have h := congrFun (congrFun (hopOp_conjTranspose ℓ b a) u) w
-  have h' : hopOp ℓ a b u w = star (hopOp ℓ b a w u) := by
-    simpa [Matrix.conjTranspose_apply] using h.symm
-  rw [h', norm_star]
+  have h : hopOp ℓ a b u w = star (hopOp ℓ b a w u) := by
+    simpa [Matrix.conjTranspose_apply] using
+      (congrFun (congrFun (hopOp_conjTranspose ℓ b a) u) w).symm
+  rw [h, norm_star]
 
 private theorem nonZeroOcc_le_of_hopOp_ne_zero {n ℓ : ℕ} {a b : BitString n}
     {u w : Sym (BitString n) ℓ} (h : hopOp ℓ a b u w ≠ 0) :
     nonZeroOcc n ℓ u ≤ nonZeroOcc n ℓ w + 1 := by
   rw [hopOp_apply] at h
   have hcond :
-      b ∈ w ∧ (u : Multiset (BitString n)) = a ::ₘ ((w : Multiset (BitString n)).erase b) := by
-    by_contra hc
-    rw [ite_eq_right hc] at h
-    exact h rfl
-  have hf0 : fockOcc w 0 ≤ fockOcc u 0 + 1 := by
-    have hcnt : fockOcc u 0 =
-        Multiset.count (0 : BitString n) ((w : Multiset (BitString n)).erase b) +
-          if (0 : BitString n) = a then 1 else 0 := by
-      simp only [fockOcc, hcond.2, Multiset.count_cons]
-    have her : Multiset.count (0 : BitString n) ((w : Multiset (BitString n)).erase b) =
-        if (0 : BitString n) = b then fockOcc w 0 - 1 else fockOcc w 0 := by
-      by_cases h0b : (0 : BitString n) = b
-      · subst h0b
-        simp only [fockOcc, ↓reduceIte, Multiset.count_erase_self]
-      · simp only [fockOcc, h0b, ↓reduceIte, Multiset.count_erase_of_ne h0b]
-    rw [hcnt, her]
-    split_ifs <;> omega
+      b ∈ w ∧ (u : Multiset (BitString n)) = a ::ₘ ((w : Multiset (BitString n)).erase b) :=
+    Classical.byContradiction fun hc => h (ite_eq_right hc)
+  have hcnt : fockOcc u 0 =
+      Multiset.count (0 : BitString n) ((w : Multiset (BitString n)).erase b) +
+        if (0 : BitString n) = a then 1 else 0 := by
+    simp only [fockOcc, hcond.2, Multiset.count_cons]
+  have her :
+      fockOcc w 0 - 1 ≤
+        Multiset.count (0 : BitString n) ((w : Multiset (BitString n)).erase b) := by
+    by_cases h0b : (0 : BitString n) = b
+    · subst h0b
+      simp only [fockOcc, Multiset.count_erase_self, le_rfl]
+    · simp only [fockOcc, Multiset.count_erase_of_ne h0b]
+      omega
   have hu0 := fockOcc_le u 0
   have hw0 := fockOcc_le w 0
   rw [nonZeroOcc_eq, nonZeroOcc_eq]
-  omega
+  split_ifs at hcnt <;> omega
 
 private theorem nonZeroOcc_eq_of_hopOp_ne_zero {n ℓ : ℕ} {a b : BitString n}
     (ha : a ≠ 0) (hb : b ≠ 0)
@@ -162,14 +173,12 @@ private theorem nonZeroOcc_eq_of_hopOp_ne_zero {n ℓ : ℕ} {a b : BitString n}
     nonZeroOcc n ℓ u = nonZeroOcc n ℓ w := by
   rw [hopOp_apply] at h
   have hcond :
-      b ∈ w ∧ (u : Multiset (BitString n)) = a ::ₘ ((w : Multiset (BitString n)).erase b) := by
-    by_contra hc
-    rw [ite_eq_right hc] at h
-    exact h rfl
-  have hf0 : fockOcc u 0 = fockOcc w 0 := by
-    simp only [fockOcc, hcond.2, Multiset.count_cons, Multiset.count_erase_of_ne hb.symm,
-      ite_eq_right ha.symm, add_zero]
-  rw [nonZeroOcc_eq, nonZeroOcc_eq, hf0]
+      b ∈ w ∧ (u : Multiset (BitString n)) = a ::ₘ ((w : Multiset (BitString n)).erase b) :=
+    Classical.byContradiction fun hc => h (ite_eq_right hc)
+  rw [nonZeroOcc_eq, nonZeroOcc_eq]
+  congr 1
+  simp only [fockOcc, hcond.2, Multiset.count_cons, Multiset.count_erase_of_ne hb.symm,
+    ite_eq_right ha.symm, add_zero]
 
 private theorem singleHop_mul_conProj (n ℓ r : ℕ) (y : BitString n) :
     singleHop n ℓ y * conProj n ℓ r =
@@ -257,8 +266,8 @@ private theorem normBound_hopZeroY_mul_conProj {n ℓ r : ℕ} {y : BitString n}
         by_cases hw : IsCondensate n ℓ r w
         · by_cases hu : IsCondensate n ℓ (r + 1) u
           · simp [hw, hu]
-          · simp only [hw, hu, ↓reduceIte, mul_one, zero_mul]
-            simp only [My, Matrix.smul_apply, Matrix.add_apply, smul_eq_mul]
+          · simp only [hw, hu, ↓reduceIte, mul_one, zero_mul, My, Matrix.smul_apply,
+              Matrix.add_apply, smul_eq_mul]
             have h1 : hopOp ℓ y 0 u w = 0 := by_contra fun hne =>
               hu ((nonZeroOcc_le_of_hopOp_ne_zero hne).trans (Nat.add_le_add_right hw 1))
             have h2 : hopOp ℓ 0 y u w = 0 := by_contra fun hne =>
@@ -268,35 +277,25 @@ private theorem normBound_hopZeroY_mul_conProj {n ℓ r : ℕ} {y : BitString n}
       rw [hshift, Matrix.mul_assoc (conProj n ℓ (r + 1) * My),
         conProj_mul_conProj_of_ge (Nat.le_succ r)]
     have hA_herm : A.IsHermitian := by
-      unfold Matrix.IsHermitian
       have hMy_h : Myᴴ = My := by
         simp only [My, conjTranspose_smul, conjTranspose_add, hopOp_conjTranspose,
           Complex.star_def, Complex.conj_ofReal, add_comm]
+      rw [Matrix.IsHermitian]
       simp only [A, conjTranspose_mul, (conProj_isHermitian n ℓ (r + 1)).eq, hMy_h,
         Matrix.mul_assoc]
     have hA_bound : NormBound A (2 * Real.sqrt ((r + 1 : ℕ) : ℝ)) := by
-      refine normBound_of_hermitian_rowSum_le hA_herm (by positivity) fun u => ?_
+      refine normBound_of_hermitian_rowSum_le hA_herm fun u => ?_
       by_cases hu : IsCondensate n ℓ (r + 1) u
       · have hsqrt_pos : 0 < Real.sqrt (ℓ : ℝ) := Real.sqrt_pos.mpr (Nat.cast_pos.mpr hℓ)
         have h1 : ∑ w : Sym (BitString n) ℓ,
             (if IsCondensate n ℓ (r + 1) w then ‖hopOp ℓ y 0 u w‖ else 0) ≤
             Real.sqrt ((r + 1 : ℕ) : ℝ) * Real.sqrt (ℓ : ℝ) := by
           refine sum_norm_hopOp_row_le hy u (IsCondensate n ℓ (r + 1)) (by positivity)
-            fun w _ hyu _ => ?_
-          have hy_occ : fockOcc u y ≤ r + 1 :=
-            (Finset.single_le_sum (f := fockOcc u) (fun _ _ => Nat.zero_le _)
-              (mem_erase.mpr ⟨hy, mem_univ y⟩)).trans ((sum_nonZero_fockOcc n ℓ u).le.trans hu)
-          have h0_lt : fockOcc u 0 + 1 ≤ ℓ := by
-            have hy_pos : 1 ≤ fockOcc u y := fockOcc_pos_iff_mem.mpr hyu
-            have hle : fockOcc u 0 + fockOcc u y ≤ ∑ x : BitString n, fockOcc u x := by
-              rw [← Finset.sum_pair hy.symm]
-              exact Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-            rw [sum_fockOcc] at hle
-            omega
+            fun _ _ hyu _ => ?_
           rw [← Real.sqrt_mul (by positivity)]
           refine Real.sqrt_le_sqrt ?_
           exact_mod_cast (mul_comm (fockOcc u 0 + 1) (fockOcc u y)).le.trans
-            (Nat.mul_le_mul hy_occ h0_lt)
+            (Nat.mul_le_mul (fockOcc_le_of_isCondensate hu hy) (fockOcc_zero_add_one_le hy hyu))
         have h2 : ∑ w : Sym (BitString n) ℓ,
             (if IsCondensate n ℓ (r + 1) w then ‖hopOp ℓ 0 y u w‖ else 0) ≤
             Real.sqrt ((r + 1 : ℕ) : ℝ) * Real.sqrt (ℓ : ℝ) := by
@@ -305,13 +304,9 @@ private theorem normBound_hopZeroY_mul_conProj {n ℓ r : ℕ} {y : BitString n}
           have hwy : fockOcc u y + 1 = fockOcc w y := by
             simp only [fockOcc, hweq, Multiset.count_cons, Multiset.count_erase_of_ne hy,
               ↓reduceIte]
-          have hwy_le : fockOcc w y ≤ r + 1 :=
-            (Finset.single_le_sum (f := fockOcc w) (fun _ _ => Nat.zero_le _)
-              (mem_erase.mpr ⟨hy, mem_univ y⟩)).trans ((sum_nonZero_fockOcc n ℓ w).le.trans hw)
-          rw [← Real.sqrt_mul (by positivity)]
-          refine Real.sqrt_le_sqrt ?_
-          rw [hwy]
-          exact_mod_cast Nat.mul_le_mul hwy_le (fockOcc_le u 0)
+          rw [← Real.sqrt_mul (by positivity), hwy]
+          exact Real.sqrt_le_sqrt <| by
+            exact_mod_cast Nat.mul_le_mul (fockOcc_le_of_isCondensate hw hy) (fockOcc_le u 0)
         calc ∑ w : Sym (BitString n) ℓ, ‖A u w‖
             ≤ (Real.sqrt (ℓ : ℝ))⁻¹ *
                 (∑ w, (if IsCondensate n ℓ (r + 1) w then ‖hopOp ℓ y 0 u w‖ else 0) +
@@ -321,15 +316,14 @@ private theorem normBound_hopZeroY_mul_conProj {n ℓ r : ℕ} {y : BitString n}
               simp only [A, My, conProj, diagonal_mul, mul_diagonal, hu, ↓reduceIte, one_mul,
                 Matrix.smul_apply, Matrix.add_apply, smul_eq_mul]
               by_cases hw : IsCondensate n ℓ (r + 1) w
-              · simp only [hw, ↓reduceIte, mul_one]
-                rw [norm_mul, Complex.norm_real,
+              · simp only [hw, ↓reduceIte, mul_one, norm_mul, Complex.norm_real,
                   Real.norm_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _))]
-                exact mul_le_mul_of_nonneg_left (norm_add_le _ _) (by positivity)
+                gcongr
+                exact norm_add_le _ _
               · simp [hw]
           _ ≤ (Real.sqrt (ℓ : ℝ))⁻¹ *
                 (Real.sqrt ((r + 1 : ℕ) : ℝ) * Real.sqrt (ℓ : ℝ) +
-                 Real.sqrt ((r + 1 : ℕ) : ℝ) * Real.sqrt (ℓ : ℝ)) :=
-              mul_le_mul_of_nonneg_left (add_le_add h1 h2) (by positivity)
+                 Real.sqrt ((r + 1 : ℕ) : ℝ) * Real.sqrt (ℓ : ℝ)) := by gcongr
           _ = 2 * Real.sqrt ((r + 1 : ℕ) : ℝ) := by field_simp [hsqrt_pos.ne']; ring
       · have h0 : ∑ w : Sym (BitString n) ℓ, ‖A u w‖ = 0 :=
           Finset.sum_eq_zero fun w _ => by simp [A, conProj, diagonal_mul, mul_diagonal, hu]
@@ -340,24 +334,17 @@ private theorem normBound_hopZeroY_mul_conProj {n ℓ r : ℕ} {y : BitString n}
 
 private theorem sum_hopRest_isHermitian (n ℓ : ℕ) (y : BitString n) :
     (∑ x ∈ (univ.erase (0 : BitString n)).erase y, hopOp ℓ (x + y) x).IsHermitian := by
+  have hmem : ∀ x ∈ (univ.erase (0 : BitString n)).erase y,
+      x + y ∈ (univ.erase (0 : BitString n)).erase y := fun x hx =>
+    mem_erase.mpr
+      ⟨fun h => (mem_erase.mp (mem_erase.mp hx).2).1 (by simpa using congrArg (· + y) h),
+       mem_erase.mpr ⟨fun h => (mem_erase.mp hx).1 (by simpa using congrArg (· + y) h),
+         mem_univ _⟩⟩
   rw [Matrix.IsHermitian, conjTranspose_sum]
   simp only [hopOp_conjTranspose]
-  refine Finset.sum_bij (fun x _ => x + y) ?_ ?_ ?_ ?_
-  · intro x hx
-    have hx0 : x ≠ 0 := (mem_erase.mp (mem_erase.mp hx).2).1
-    have hxy : x ≠ y := (mem_erase.mp hx).1
-    refine mem_erase.mpr ⟨fun h => hx0 (by simpa using congrArg (· + y) h),
-      mem_erase.mpr ⟨fun h => hxy (by simpa using congrArg (· + y) h), mem_univ _⟩⟩
-  · intro x₁ _ x₂ _ h
-    simpa using congrArg (· + y) h
-  · intro z hz
-    have hz0 : z ≠ 0 := (mem_erase.mp (mem_erase.mp hz).2).1
-    have hzy : z ≠ y := (mem_erase.mp hz).1
-    refine ⟨z + y, mem_erase.mpr ⟨fun h => hz0 (by simpa using congrArg (· + y) h),
-      mem_erase.mpr ⟨fun h => hzy (by simpa using congrArg (· + y) h), mem_univ _⟩⟩,
-      by simp⟩
-  · intro x _
-    simp
+  exact Finset.sum_bij (fun x _ => x + y) hmem
+    (fun _ _ _ _ h => by simpa using congrArg (· + y) h)
+    (fun z hz => ⟨z + y, hmem z hz, by simp⟩) (fun _ _ => by simp)
 
 private theorem normBound_hopRest_mul_conProj {n ℓ r : ℕ} {y : BitString n} (hy : y ≠ 0) :
     NormBound
@@ -383,53 +370,50 @@ private theorem normBound_hopRest_mul_conProj {n ℓ r : ℕ} {y : BitString n} 
           have hsum : ∑ x ∈ S, hopOp ℓ (x + y) x u w = 0 :=
             Finset.sum_eq_zero fun x hx => by
               have hx0 : x ≠ 0 := (mem_erase.mp (mem_erase.mp hx).2).1
-              have hxy0 : x + y ≠ 0 := fun h0 => (mem_erase.mp hx).1 (by
-                have := congrArg (· + y) h0
-                simpa using this)
+              have hxy0 : x + y ≠ 0 := fun h0 =>
+                (mem_erase.mp hx).1 (by simpa using congrArg (· + y) h0)
               by_contra hne
-              have heq := nonZeroOcc_eq_of_hopOp_ne_zero hxy0 hx0 hne
-              exact hu (show nonZeroOcc n ℓ u ≤ r by rw [heq]; exact hw)
+              exact hu (show nonZeroOcc n ℓ u ≤ r by
+                rw [nonZeroOcc_eq_of_hopOp_ne_zero hxy0 hx0 hne]; exact hw)
           rw [hsum, mul_zero]
       · simp [hw]
     have hA_herm : A.IsHermitian := by
-      unfold Matrix.IsHermitian
       have hM'_h : M'ᴴ = M' := by
         simp only [M', S, conjTranspose_smul, Complex.star_def, Complex.conj_ofReal,
           (sum_hopRest_isHermitian n ℓ y).eq]
+      rw [Matrix.IsHermitian]
       simp only [A, conjTranspose_mul, (conProj_isHermitian n ℓ r).eq, hM'_h, Matrix.mul_assoc]
     rw [hM'_eq]
-    refine normBound_of_hermitian_rowSum_le hA_herm (by positivity) fun u => ?_
+    refine normBound_of_hermitian_rowSum_le hA_herm fun u => ?_
     by_cases hu : IsCondensate n ℓ r u
     · have hterm (x : BitString n) (_hx : x ∈ S) :
           ∑ w : Sym (BitString n) ℓ, ‖hopOp ℓ (x + y) x u w‖ ≤
             (fockOcc u (x + y) : ℝ) + (fockOcc u x : ℝ) := by
-        have hne : x + y ≠ x := fun h => hy (by
-          have := congrArg (x + ·) h
-          simpa [add_left_comm] using this)
-        have h := sum_norm_hopOp_row_le hne u (fun _ => True)
-          (B := (fockOcc u (x + y) : ℝ) + (fockOcc u x : ℝ)) (by positivity) fun w _ hmem _ => by
+        have hne : x + y ≠ x := fun h => hy (by simpa [add_left_comm] using congrArg (x + ·) h)
+        simpa using sum_norm_hopOp_row_le hne u (fun _ => True)
+          (B := (fockOcc u (x + y) : ℝ) + (fockOcc u x : ℝ)) (by positivity) fun _ _ hmem _ => by
           have ha1 : (1 : ℝ) ≤ (fockOcc u (x + y) : ℝ) :=
             Nat.one_le_cast.mpr (fockOcc_pos_iff_mem.mpr hmem)
           rw [Real.sqrt_le_left (by positivity)]
           cast_nlinarith [ha1]
-        simpa using h
       have hsum1 : ∑ x ∈ S, (fockOcc u (x + y) : ℝ) ≤ (nonZeroOcc n ℓ u : ℝ) := by
-        rw [← sum_nonZero_fockOcc n ℓ u, Nat.cast_sum]
-        have h1 : ∑ x ∈ S, (fockOcc u (x + y) : ℝ) =
-            ∑ z ∈ S.image (· + y), (fockOcc u z : ℝ) :=
-          (Finset.sum_image (f := fun z => (fockOcc u z : ℝ)) (g := (· + y))
-            fun a _ b _ h => by simpa using congrArg (· + y) h).symm
-        rw [h1]
-        refine Finset.sum_le_sum_of_subset_of_nonneg (fun z hz => ?_)
-          (fun _ _ _ => Nat.cast_nonneg _)
+        rw [← sum_nonZero_fockOcc n ℓ u, Nat.cast_sum,
+          ← Finset.sum_image (f := fun z => (fockOcc u z : ℝ)) (g := (· + y))
+            fun _ _ _ _ h => by simpa using congrArg (· + y) h]
+        refine Finset.sum_le_sum_of_subset_of_nonneg (fun z hz => ?_) (fun _ _ _ => by positivity)
         obtain ⟨x, hx, rfl⟩ := mem_image.mp hz
         exact mem_erase.mpr ⟨fun h0 => (mem_erase.mp hx).1 (by simpa using congrArg (· + y) h0),
           mem_univ _⟩
       have hsum2 : ∑ x ∈ S, (fockOcc u x : ℝ) ≤ (nonZeroOcc n ℓ u : ℝ) := by
         rw [← sum_nonZero_fockOcc n ℓ u, Nat.cast_sum]
         exact Finset.sum_le_sum_of_subset_of_nonneg
-          (fun x hx => (mem_erase.mp hx).2) (fun _ _ _ => Nat.cast_nonneg _)
+          (fun x hx => (mem_erase.mp hx).2) (fun _ _ _ => by positivity)
       have hsqrt_pos : 0 < Real.sqrt (ℓ : ℝ) := Real.sqrt_pos.mpr (Nat.cast_pos.mpr hℓ)
+      have hsq : (nonZeroOcc n ℓ u : ℝ) ≤ Real.sqrt (r : ℝ) * Real.sqrt (ℓ : ℝ) := by
+        rw [← Real.mul_self_sqrt (Nat.cast_nonneg _)]
+        gcongr
+        · exact_mod_cast hu
+        · exact_mod_cast (by rw [nonZeroOcc_eq]; exact Nat.sub_le _ _)
       calc ∑ w : Sym (BitString n) ℓ, ‖A u w‖
           ≤ (Real.sqrt (ℓ : ℝ))⁻¹ *
               ∑ x ∈ S, ∑ w : Sym (BitString n) ℓ, ‖hopOp ℓ (x + y) x u w‖ := by
@@ -440,24 +424,19 @@ private theorem normBound_hopRest_mul_conProj {n ℓ r : ℕ} {y : BitString n} 
             by_cases hw : IsCondensate n ℓ r w
             · rw [ite_eq_left hw, mul_one, norm_mul, Complex.norm_real,
                 Real.norm_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _))]
-              exact mul_le_mul_of_nonneg_left (norm_sum_le _ _) (by positivity)
+              gcongr
+              exact norm_sum_le _ _
             · simp only [hw, ↓reduceIte, mul_zero, norm_zero]
               positivity
-        _ ≤ (Real.sqrt (ℓ : ℝ))⁻¹ * ∑ x ∈ S, ((fockOcc u (x + y) : ℝ) + (fockOcc u x : ℝ)) :=
-            mul_le_mul_of_nonneg_left (Finset.sum_le_sum hterm) (by positivity)
+        _ ≤ (Real.sqrt (ℓ : ℝ))⁻¹ * ∑ x ∈ S, ((fockOcc u (x + y) : ℝ) + (fockOcc u x : ℝ)) := by
+            gcongr with x hx
+            exact hterm x hx
         _ ≤ (Real.sqrt (ℓ : ℝ))⁻¹ * (2 * (nonZeroOcc n ℓ u : ℝ)) := by
             rw [Finset.sum_add_distrib]
-            exact mul_le_mul_of_nonneg_left (by linarith) (by positivity)
-        _ ≤ 2 * Real.sqrt (r : ℝ) := by
-            have hsq : (nonZeroOcc n ℓ u : ℝ) ≤ Real.sqrt (r : ℝ) * Real.sqrt (ℓ : ℝ) := by
-              rw [← Real.mul_self_sqrt (Nat.cast_nonneg _)]
-              exact mul_le_mul (Real.sqrt_le_sqrt (Nat.cast_le.mpr hu))
-                (Real.sqrt_le_sqrt (Nat.cast_le.mpr (by rw [nonZeroOcc_eq]; exact Nat.sub_le _ _)))
-                (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-            calc (Real.sqrt (ℓ : ℝ))⁻¹ * (2 * (nonZeroOcc n ℓ u : ℝ))
-                ≤ (Real.sqrt (ℓ : ℝ))⁻¹ * (2 * (Real.sqrt (r : ℝ) * Real.sqrt (ℓ : ℝ))) :=
-                  mul_le_mul_of_nonneg_left (by linarith) (by positivity)
-              _ = 2 * Real.sqrt (r : ℝ) := by field_simp [hsqrt_pos.ne']
+            gcongr
+            linarith
+        _ ≤ (Real.sqrt (ℓ : ℝ))⁻¹ * (2 * (Real.sqrt (r : ℝ) * Real.sqrt (ℓ : ℝ))) := by gcongr
+        _ = 2 * Real.sqrt (r : ℝ) := by field_simp [hsqrt_pos.ne']
     · have h0 : ∑ w : Sym (BitString n) ℓ, ‖A u w‖ = 0 :=
         Finset.sum_eq_zero fun w _ => by simp [A, conProj, diagonal_mul, mul_diagonal, hu]
       rw [h0]
@@ -466,11 +445,11 @@ private theorem normBound_hopRest_mul_conProj {n ℓ r : ℕ} {y : BitString n} 
 private theorem normBound_singleHop_mul_conProj {n ℓ r : ℕ} {y : BitString n} (hy : y ≠ 0) :
     NormBound (singleHop n ℓ y * conProj n ℓ r) (4 * Real.sqrt ((r + 1 : ℕ) : ℝ)) := by
   rw [singleHop_eq_zeroY_add_rest hy, Matrix.add_mul]
-  have hsum := (normBound_hopZeroY_mul_conProj (n := n) (ℓ := ℓ) (r := r) hy).add
-    (normBound_hopRest_mul_conProj (n := n) (ℓ := ℓ) (r := r) hy)
-  refine hsum.mono ?_
-  have hle : Real.sqrt (r : ℝ) ≤ Real.sqrt ((r + 1 : ℕ) : ℝ) :=
-    Real.sqrt_le_sqrt (by exact_mod_cast Nat.le_succ r)
+  refine ((normBound_hopZeroY_mul_conProj (n := n) (ℓ := ℓ) (r := r) hy).add
+    (normBound_hopRest_mul_conProj (n := n) (ℓ := ℓ) (r := r) hy)).mono ?_
+  have hle : Real.sqrt (r : ℝ) ≤ Real.sqrt ((r + 1 : ℕ) : ℝ) := by
+    gcongr
+    exact_mod_cast Nat.le_succ r
   linarith
 
 /-- **Fact 9.2 (second part)**: for `y ≠ 0`, `G̃_y^2` is `32`-condensate-bounded
@@ -481,50 +460,27 @@ theorem condensateBounded_singleHop_sq {n ℓ : ℕ} {y : BitString n} (hy : y �
   · have h1 : conProj n ℓ m * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ m =
         conProj n ℓ m * (singleHop n ℓ y * conProj n ℓ (m + 1)) *
           (singleHop n ℓ y * conProj n ℓ m) := by
-      calc conProj n ℓ m * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ m
-          = conProj n ℓ m * singleHop n ℓ y * (singleHop n ℓ y * conProj n ℓ m) := by
-            simp only [Matrix.mul_assoc]
-        _ = conProj n ℓ m * singleHop n ℓ y *
-              (conProj n ℓ (m + 1) * singleHop n ℓ y * conProj n ℓ m) := by
-            rw [singleHop_mul_conProj n ℓ m y]
-        _ = _ := by simp only [Matrix.mul_assoc]
+      conv_lhs =>
+        rw [Matrix.mul_assoc (conProj n ℓ m), Matrix.mul_assoc (singleHop n ℓ y),
+          singleHop_mul_conProj n ℓ m y]
+      simp only [Matrix.mul_assoc]
     rw [h1]
-    have hb := ((normBound_conProj n ℓ m).mul
-      (normBound_singleHop_mul_conProj (n := n) (ℓ := ℓ) (r := m + 1) hy)).mul
-      (normBound_singleHop_mul_conProj (n := n) (ℓ := ℓ) (r := m) hy)
-    refine hb.mono ?_
-    have hle : Real.sqrt ((m + 1 : ℕ) : ℝ) ≤ Real.sqrt ((m + 2 : ℕ) : ℝ) :=
-      Real.sqrt_le_sqrt (by exact_mod_cast Nat.le_succ (m + 1))
-    have hsq : Real.sqrt ((m + 2 : ℕ) : ℝ) * Real.sqrt ((m + 2 : ℕ) : ℝ) = ((m + 2 : ℕ) : ℝ) :=
-      Real.mul_self_sqrt (by positivity)
-    have hm : ((m + 2 : ℕ) : ℝ) ≤ 2 * ((m + 1 : ℕ) : ℝ) := by cast_linarith
+    refine (((normBound_conProj n ℓ m).mul
+        (normBound_singleHop_mul_conProj (n := n) (ℓ := ℓ) (r := m + 1) hy)).mul
+      (normBound_singleHop_mul_conProj (n := n) (ℓ := ℓ) (r := m) hy)).mono ?_
     have hprod : Real.sqrt ((m + 2 : ℕ) : ℝ) * Real.sqrt ((m + 1 : ℕ) : ℝ) ≤
         2 * ((m + 1 : ℕ) : ℝ) := by
       calc Real.sqrt ((m + 2 : ℕ) : ℝ) * Real.sqrt ((m + 1 : ℕ) : ℝ)
-          ≤ Real.sqrt ((m + 2 : ℕ) : ℝ) * Real.sqrt ((m + 2 : ℕ) : ℝ) :=
-            mul_le_mul_of_nonneg_left hle (Real.sqrt_nonneg _)
-        _ = ((m + 2 : ℕ) : ℝ) := hsq
-        _ ≤ 2 * ((m + 1 : ℕ) : ℝ) := hm
-    have heq : (1 : ℝ) * (4 * Real.sqrt ((m + 1 + 1 : ℕ) : ℝ)) *
-        (4 * Real.sqrt ((m + 1 : ℕ) : ℝ)) =
-        16 * (Real.sqrt ((m + 2 : ℕ) : ℝ) * Real.sqrt ((m + 1 : ℕ) : ℝ)) := by ring
-    rw [heq]
+          ≤ Real.sqrt ((m + 2 : ℕ) : ℝ) * Real.sqrt ((m + 2 : ℕ) : ℝ) := by
+            gcongr
+            norm_num
+        _ = ((m + 2 : ℕ) : ℝ) := Real.mul_self_sqrt (by positivity)
+        _ ≤ 2 * ((m + 1 : ℕ) : ℝ) := by cast_linarith
     linarith
-  · calc (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ m
-        = singleHop n ℓ y * (singleHop n ℓ y * conProj n ℓ m) := by rw [Matrix.mul_assoc]
-      _ = singleHop n ℓ y * (conProj n ℓ (m + 1) * singleHop n ℓ y * conProj n ℓ m) := by
-          rw [singleHop_mul_conProj n ℓ m y]
-      _ = (singleHop n ℓ y * conProj n ℓ (m + 1)) * (singleHop n ℓ y * conProj n ℓ m) := by
-          simp only [Matrix.mul_assoc]
-      _ = (conProj n ℓ (m + 2) * singleHop n ℓ y * conProj n ℓ (m + 1)) *
-            (singleHop n ℓ y * conProj n ℓ m) := by
-          rw [singleHop_mul_conProj n ℓ (m + 1) y]
-      _ = conProj n ℓ (m + 2) * singleHop n ℓ y *
-            (conProj n ℓ (m + 1) * singleHop n ℓ y * conProj n ℓ m) := by
-          simp only [Matrix.mul_assoc]
-      _ = conProj n ℓ (m + 2) * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ m := by
-          rw [← singleHop_mul_conProj n ℓ m y]
-          simp only [Matrix.mul_assoc]
+  · rw [Matrix.mul_assoc, singleHop_mul_conProj n ℓ m y, ← Matrix.mul_assoc (singleHop n ℓ y),
+      ← Matrix.mul_assoc (singleHop n ℓ y), singleHop_mul_conProj n ℓ (m + 1) y]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (conProj n ℓ (m + 1)), ← singleHop_mul_conProj n ℓ m y]
 
 /-- Sandwiching an `M`-condensate-bounded operator `W` by `Con_R` preserves `M`-condensate
 boundedness. -/
@@ -537,27 +493,18 @@ theorem condensateBounded_conProj_sandwich {n ℓ R : ℕ}
     rwa [(conProj_isHermitian n ℓ R).eq] at h
   · have heq : conProj n ℓ m * (conProj n ℓ R * W * conProj n ℓ R) * conProj n ℓ m =
         conProj n ℓ R * (conProj n ℓ m * W * conProj n ℓ m) * conProj n ℓ R := by
-      calc conProj n ℓ m * (conProj n ℓ R * W * conProj n ℓ R) * conProj n ℓ m
-          = (conProj n ℓ m * conProj n ℓ R) * W * (conProj n ℓ R * conProj n ℓ m) := by
-            simp only [Matrix.mul_assoc]
-        _ = (conProj n ℓ R * conProj n ℓ m) * W * (conProj n ℓ m * conProj n ℓ R) := by
-            rw [conProj_mul_comm n ℓ m R]
-        _ = _ := by simp only [Matrix.mul_assoc]
+      simp only [Matrix.mul_assoc]
+      rw [← Matrix.mul_assoc (conProj n ℓ m) (conProj n ℓ R), conProj_mul_comm n ℓ m R,
+        Matrix.mul_assoc (conProj n ℓ R) (conProj n ℓ m), conProj_mul_comm n ℓ R m]
     rw [heq]
     simpa only [one_mul, mul_one] using
       ((normBound_conProj n ℓ R).mul (hW.2.1 m)).mul (normBound_conProj n ℓ R)
-  · calc (conProj n ℓ R * W * conProj n ℓ R) * conProj n ℓ m
-        = conProj n ℓ R * W * (conProj n ℓ R * conProj n ℓ m) := by simp only [Matrix.mul_assoc]
-      _ = conProj n ℓ R * (W * conProj n ℓ m) * conProj n ℓ R := by
-          rw [conProj_mul_comm n ℓ R m]; simp only [Matrix.mul_assoc]
-      _ = conProj n ℓ R * (conProj n ℓ (m + 2) * W * conProj n ℓ m) * conProj n ℓ R := by
-          rw [hW.2.2 m]
-      _ = (conProj n ℓ R * conProj n ℓ (m + 2)) * W * (conProj n ℓ m * conProj n ℓ R) := by
-          simp only [Matrix.mul_assoc]
-      _ = (conProj n ℓ (m + 2) * conProj n ℓ R) * W * (conProj n ℓ R * conProj n ℓ m) := by
-          rw [conProj_mul_comm n ℓ R (m + 2), conProj_mul_comm n ℓ m R]
-      _ = conProj n ℓ (m + 2) * (conProj n ℓ R * W * conProj n ℓ R) * conProj n ℓ m := by
-          simp only [Matrix.mul_assoc]
+  · rw [Matrix.mul_assoc (conProj n ℓ R * W), conProj_mul_comm n ℓ R m,
+      ← Matrix.mul_assoc (conProj n ℓ R * W), Matrix.mul_assoc (conProj n ℓ R) W, hW.2.2 m]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (conProj n ℓ R) (conProj n ℓ (m + 2)), conProj_mul_comm n ℓ R (m + 2),
+      conProj_mul_comm n ℓ m R]
+    simp only [Matrix.mul_assoc]
 
 /-- Nonnegative real linear combinations of `M`-condensate-bounded operators are
 `((∑ c_i) * M)`-condensate-bounded. -/
@@ -576,20 +523,28 @@ theorem condensateBounded_sum_smul {ι : Type*} (s : Finset ι) {n ℓ : ℕ}
   · have hsum : conProj n ℓ m * (∑ i ∈ s, (c i : ℂ) • W i) * conProj n ℓ m =
         ∑ i ∈ s, (c i : ℂ) • (conProj n ℓ m * W i * conProj n ℓ m) := by
       rw [Matrix.mul_sum, Matrix.sum_mul]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Matrix.mul_smul, Matrix.smul_mul]
+      exact Finset.sum_congr rfl fun i _ => by rw [Matrix.mul_smul, Matrix.smul_mul]
     rw [hsum]
-    have hb := normBound_sum_smul s (fun i => (c i : ℂ))
+    refine (normBound_sum_smul s (fun i => (c i : ℂ))
       (fun i => conProj n ℓ m * W i * conProj n ℓ m) (fun _ => M * ((m + 1 : ℕ) : ℝ))
-      (fun i hi => (hW i hi).2.1 m)
-    refine hb.mono ?_
+      (fun i hi => (hW i hi).2.1 m)).mono ?_
     rw [Finset.sum_mul, Finset.sum_mul]
-    refine le_of_eq (Finset.sum_congr rfl fun i hi => ?_)
-    rw [Complex.norm_real, Real.norm_of_nonneg (hc i hi)]
-    ring
+    exact le_of_eq <| Finset.sum_congr rfl fun i hi => by
+      rw [Complex.norm_real, Real.norm_of_nonneg (hc i hi)]
+      ring
   · rw [Matrix.sum_mul, Matrix.mul_sum, Matrix.sum_mul]
-    refine Finset.sum_congr rfl fun i hi => ?_
-    rw [Matrix.smul_mul, Matrix.mul_smul, Matrix.smul_mul, (hW i hi).2.2 m]
+    exact Finset.sum_congr rfl fun i hi => by
+      rw [Matrix.smul_mul, Matrix.mul_smul, Matrix.smul_mul, (hW i hi).2.2 m]
+
+/-- Scaling an `M`-condensate-bounded operator by a nonnegative real scalar `c` gives a
+`(c * M)`-condensate-bounded operator. -/
+theorem condensateBounded_smul {n ℓ : ℕ} {c : ℝ} (hc : 0 ≤ c)
+    {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M : ℝ}
+    (hW : CondensateBounded n ℓ W M) :
+    CondensateBounded n ℓ ((c : ℂ) • W) (c * M) := by
+  simpa only [Finset.sum_singleton] using
+    condensateBounded_sum_smul ({()} : Finset Unit) (fun _ => c) (fun _ _ => hc)
+      (fun _ => W) (fun _ _ => hW)
 
 end Fact92
 
@@ -669,6 +624,11 @@ theorem polyL1Norm_X_mul (p : ℝ[X]) : polyL1Norm (X * p) = polyL1Norm p := by
     omega
   rw [polyL1Norm_eq_sum_of_natDegree_le hdeg, Finset.sum_range_succ']
   simp [polyL1Norm]
+
+/-- Every monomial `X ^ k` has unit `ℓ₁`-norm. -/
+theorem polyL1Norm_X_pow : ∀ k : ℕ, polyL1Norm ((X : ℝ[X]) ^ k) = 1
+  | 0 => by simp [polyL1Norm]
+  | k + 1 => by rw [pow_succ', polyL1Norm_X_mul, polyL1Norm_X_pow k]
 
 /-- Triangle inequality for `polyL1Norm` on finite sums. -/
 theorem polyL1Norm_sum_le {κ : Type*} (s : Finset κ) (f : κ → ℝ[X]) :
@@ -847,7 +807,7 @@ private theorem exists_normBound_matExp_sub_taylorPoly {A : Matrix ι ι ℂ} (h
     rw [matExp_smul_eq_cfc hA (-c), ← cfc_eval_eq_realPolyEval hA,
       cfc_sub _ _ A (continuousOn_spectrum_matrix A _) (continuousOn_spectrum_matrix A _)]
   rw [heq]
-  exact normBound_cfc_of_abs_le hA hδ.le fun i =>
+  exact normBound_cfc_of_abs_le hA fun i =>
     hN_of i N ((Finset.le_sup (mem_univ i)).trans hN)
 
 private theorem pow_succ_mul_conProj_eq {n ℓ : ℕ}
@@ -858,15 +818,13 @@ private theorem pow_succ_mul_conProj_eq {n ℓ : ℕ}
       (conProj n ℓ (r + 2 * (k + 1)) * W * conProj n ℓ (r + 2 * k)) *
         (W ^ k * conProj n ℓ r) := by
   calc W ^ (k + 1) * conProj n ℓ r
-      = W * (W ^ k * conProj n ℓ r) := by rw [pow_succ', Matrix.mul_assoc]
+      = W * (conProj n ℓ (r + 2 * k) * W ^ k * conProj n ℓ r) := by
+          rw [pow_succ', Matrix.mul_assoc, hshift]
     _ = (W * conProj n ℓ (r + 2 * k)) * (W ^ k * conProj n ℓ r) := by
-        rw [hshift]
-        simp only [Matrix.mul_assoc]
-        rw [← Matrix.mul_assoc (conProj n ℓ (r + 2 * k)) (conProj n ℓ (r + 2 * k)),
-          conProj_mul_self]
+          simp only [Matrix.mul_assoc]
     _ = (conProj n ℓ (r + 2 * (k + 1)) * W * conProj n ℓ (r + 2 * k)) *
           (W ^ k * conProj n ℓ r) := by
-        rw [hW.2.2 (r + 2 * k), show r + 2 * k + 2 = r + 2 * (k + 1) by omega]
+          rw [hW.2.2 (r + 2 * k), show r + 2 * k + 2 = r + 2 * (k + 1) by omega]
 
 /-- Iterated shift property of a condensate-bounded operator:
 `W^k * Con_r = Con_{r + 2k} * W^k * Con_r`. -/
@@ -882,7 +840,7 @@ theorem pow_mul_conProj_shift {n ℓ : ℕ}
     rw [← Matrix.mul_assoc (conProj n ℓ (r + 2 * k)), ← ih, ← Matrix.mul_assoc W, ← pow_succ']
 
 private theorem normBound_pow_mul_conProj {n ℓ : ℕ}
-    {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M : ℝ} (hM : 0 ≤ M)
+    {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M : ℝ}
     (hW : CondensateBounded n ℓ W M) (r : ℕ) :
     ∀ j : ℕ, NormBound (W ^ j * conProj n ℓ r)
       ((2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ))
@@ -890,16 +848,16 @@ private theorem normBound_pow_mul_conProj {n ℓ : ℕ}
     simpa only [pow_zero, Matrix.one_mul, Nat.factorial_zero, Nat.cast_one, mul_one,
       Nat.choose_zero_right] using normBound_conProj n ℓ r
   | j + 1 => by
+    have hM := hW.nonneg
     have heq : W ^ (j + 1) * conProj n ℓ r =
         (conProj n ℓ (r + 2 * (j + 1)) * W * conProj n ℓ (r + 2 * (j + 1))) *
           (W ^ j * conProj n ℓ r) := by
-      rw [pow_succ_mul_conProj_eq hW r j (pow_mul_conProj_shift hW r j)]
-      rw [← conProj_mul_conProj_of_ge (show r + 2 * j ≤ r + 2 * (j + 1) by omega)]
+      rw [pow_succ_mul_conProj_eq hW r j (pow_mul_conProj_shift hW r j),
+        ← conProj_mul_conProj_of_ge (show r + 2 * j ≤ r + 2 * (j + 1) by omega)]
       simp only [Matrix.mul_assoc]
       rw [← Matrix.mul_assoc (conProj n ℓ (r + 2 * j)), ← pow_mul_conProj_shift hW r j]
     rw [heq]
-    have hb := (hW.2.1 (r + 2 * (j + 1))).mul (normBound_pow_mul_conProj hM hW r j)
-    refine hb.mono ?_
+    refine ((hW.2.1 (r + 2 * (j + 1))).mul (normBound_pow_mul_conProj hW r j)).mono ?_
     have hlin : ((r + 2 * (j + 1) + 1 : ℕ) : ℝ) ≤ 2 * ((r / 2 + 1 + (j + 1) : ℕ) : ℝ) := by
       exact_mod_cast (show r + 2 * (j + 1) + 1 ≤ 2 * (r / 2 + 1 + (j + 1)) by omega)
     have hch : (Nat.choose (r / 2 + 1 + (j + 1)) (j + 1) : ℝ) * ((j + 1 : ℕ) : ℝ) =
@@ -907,22 +865,15 @@ private theorem normBound_pow_mul_conProj {n ℓ : ℕ}
       exact_mod_cast (Nat.add_one_mul_choose_eq (r / 2 + 1 + j) j).symm
     have hfac : (Nat.factorial (j + 1) : ℝ) = ((j + 1 : ℕ) : ℝ) * (Nat.factorial j : ℝ) := by
       exact_mod_cast Nat.factorial_succ j
-    have hnn : 0 ≤ (2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ) := by
-      positivity
     calc M * ((r + 2 * (j + 1) + 1 : ℕ) : ℝ) *
           ((2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ))
         ≤ M * (2 * ((r / 2 + 1 + (j + 1) : ℕ) : ℝ)) *
           ((2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ)) := by
           gcongr
-      _ = (2 * M) ^ (j + 1) * (Nat.factorial j : ℝ) *
-          (((r / 2 + 1 + (j + 1) : ℕ) : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ)) := by
-          rw [pow_succ]; ring
-      _ = (2 * M) ^ (j + 1) * (Nat.factorial j : ℝ) *
-          ((Nat.choose (r / 2 + 1 + (j + 1)) (j + 1) : ℝ) * ((j + 1 : ℕ) : ℝ)) := by
-          rw [hch]
       _ = (2 * M) ^ (j + 1) * (Nat.factorial (j + 1) : ℝ) *
           (Nat.choose (r / 2 + 1 + (j + 1)) (j + 1) : ℝ) := by
-          rw [hfac]; ring
+          rw [pow_succ, hfac]
+          linear_combination -(2 * M) ^ (j + 1) * (Nat.factorial j : ℝ) * hch
 
 /-- Two condensate-bounded operators that agree on `Con_{r + 2 * deg p}` have identical polynomial
 actions on `Con_r`. -/
@@ -951,59 +902,39 @@ theorem realPolyEval_eq_of_agree_on_conProj {n ℓ r R : ℕ}
           conProj_mul_conProj_of_ge (show r + 2 * k ≤ R by omega)]
       rw [hstep W₁ hW₁, hstep W₂ hW₂, hagree, ih (Nat.le_of_succ_le hk)]
   simp only [realPolyEval, Matrix.sum_mul, Matrix.smul_mul]
-  exact Finset.sum_congr rfl fun k hk => by
-    rw [hpow k (by rw [mem_range] at hk; omega)]
+  exact Finset.sum_congr rfl fun k hk => by rw [hpow k (by rw [mem_range] at hk; omega)]
 
 private theorem normBound_taylorPoly_tail_mul_conProj {n ℓ r d N : ℕ} (hN : d ≤ N)
     {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M c : ℝ}
-    (hM : 0 ≤ M) (hc : 0 ≤ c) (hMc : 4 * M * c ≤ 1 / 2)
+    (hc : 0 ≤ c) (hMc : 4 * M * c ≤ 1 / 2)
     (hW : CondensateBounded n ℓ W M) :
     NormBound
       ((realPolyEval ((taylorPoly N).comp (C (-c) * X)) W -
         realPolyEval ((taylorPoly d).comp (C (-c) * X)) W) * conProj n ℓ r)
       ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) := by
-  have hWh := hW.1.isHermitian
-  rw [realPolyEval_taylorPoly_comp hWh c N, realPolyEval_taylorPoly_comp hWh c d]
-  have hdiff :
-      (∑ j ∈ Finset.range (N + 1), (((-c) ^ j / (Nat.factorial j : ℝ)) : ℂ) • W ^ j -
-       ∑ j ∈ Finset.range (d + 1), (((-c) ^ j / (Nat.factorial j : ℝ)) : ℂ) • W ^ j) *
-        conProj n ℓ r =
-      ∑ j ∈ Finset.Ico (d + 1) (N + 1),
-        (((-c) ^ j / (Nat.factorial j : ℝ) : ℝ) : ℂ) • (W ^ j * conProj n ℓ r) := by
-    have hsub := Finset.sum_range_add_sum_Ico
-      (fun j => (((-c) ^ j / (Nat.factorial j : ℝ) : ℝ) : ℂ) • W ^ j) (Nat.add_le_add_right hN 1)
-    have hcast : ∀ M : ℕ,
-        ∑ j ∈ Finset.range (M + 1), (((-c) ^ j / (Nat.factorial j : ℝ)) : ℂ) • W ^ j =
-        ∑ j ∈ Finset.range (M + 1), (((-c) ^ j / (Nat.factorial j : ℝ) : ℝ) : ℂ) • W ^ j :=
-      fun _ => Finset.sum_congr rfl fun j _ => by simp
-    rw [hcast N, hcast d, ← hsub, add_sub_cancel_left, Matrix.sum_mul]
-    exact Finset.sum_congr rfl fun j _ => Matrix.smul_mul ..
-  rw [hdiff]
-  intro φ
-  have hvec :
-      (∑ j ∈ Finset.Ico (d + 1) (N + 1),
-        (((-c) ^ j / (Nat.factorial j : ℝ) : ℝ) : ℂ) •
-          (W ^ j * conProj n ℓ r)).toEuclideanLin φ =
-      ∑ j ∈ Finset.Ico (d + 1) (N + 1),
-        (((-c) ^ j / (Nat.factorial j : ℝ) : ℝ) : ℂ) •
-          (W ^ j * conProj n ℓ r).toEuclideanLin φ := by
-    simp only [map_sum, LinearMap.sum_apply, map_smul, LinearMap.smul_apply]
-  rw [hvec]
+  have hM := hW.nonneg
+  rw [realPolyEval_taylorPoly_comp hW.1.isHermitian c N,
+    realPolyEval_taylorPoly_comp hW.1.isHermitian c d,
+    ← Finset.sum_range_add_sum_Ico
+      (fun j => (((-c) ^ j / (Nat.factorial j : ℝ)) : ℂ) • W ^ j) (Nat.add_le_add_right hN 1),
+    add_sub_cancel_left, Matrix.sum_mul]
+  simp_rw [Matrix.smul_mul]
+  refine (normBound_sum_smul (Finset.Ico (d + 1) (N + 1))
+    (fun j => (((-c) ^ j / (Nat.factorial j : ℝ)) : ℂ))
+    (fun j => W ^ j * conProj n ℓ r)
+    (fun j => (2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ))
+    (fun j _ => normBound_pow_mul_conProj hW r j)).mono ?_
   have hterm (j : ℕ) :
-      ‖((((-c) ^ j / (Nat.factorial j : ℝ)) : ℝ) : ℂ) • (W ^ j * conProj n ℓ r).toEuclideanLin φ‖ ≤
-        ((2 : ℝ) ^ (r / 2 + 1) * (1 / 2 : ℝ) ^ j) * ‖φ‖ := by
-    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_div, abs_pow, abs_neg,
+      ‖(((-c) ^ j / (Nat.factorial j : ℝ) : ℝ) : ℂ)‖ *
+          ((2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ)) ≤
+        (2 : ℝ) ^ (r / 2 + 1) * (1 / 2 : ℝ) ^ j := by
+    rw [Complex.norm_real, Real.norm_eq_abs, abs_div, abs_pow, abs_neg,
       abs_of_nonneg hc, abs_of_nonneg (Nat.cast_nonneg _)]
-    refine (mul_le_mul_of_nonneg_left (normBound_pow_mul_conProj hM hW r j φ)
-      (by positivity)).trans ?_
-    rw [← mul_assoc]
-    refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
     have hfac_ne : (Nat.factorial j : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero j)
     have hchoose_le : (Nat.choose (r / 2 + 1 + j) j : ℝ) ≤ (2 : ℝ) ^ (r / 2 + 1 + j) := by
-      have hnat : Nat.choose (r / 2 + 1 + j) j ≤ 2 ^ (r / 2 + 1 + j) := by
+      exact_mod_cast (by
         rw [← Nat.sum_range_choose (r / 2 + 1 + j)]
-        exact Finset.single_le_sum (fun _ _ => Nat.zero_le _) (mem_range.mpr (by omega))
-      exact_mod_cast hnat
+        exact Finset.single_le_sum (fun _ _ => Nat.zero_le _) (mem_range.mpr (by omega)))
     calc c ^ j / (Nat.factorial j : ℝ) *
           ((2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ))
         = (2 * M * c) ^ j * (Nat.choose (r / 2 + 1 + j) j : ℝ) := by
@@ -1017,43 +948,27 @@ private theorem normBound_taylorPoly_tail_mul_conProj {n ℓ r d N : ℕ} (hN : 
           ring
       _ ≤ (2 : ℝ) ^ (r / 2 + 1) * (1 / 2 : ℝ) ^ j := by gcongr
   have hgeom : ∑ j ∈ Finset.Ico (d + 1) (N + 1), (1 / 2 : ℝ) ^ j ≤ (1 / 2 : ℝ) ^ d := by
-    have hmul : ∑ j ∈ Finset.Ico (d + 1) (N + 1), (1 / 2 : ℝ) ^ j =
-        (1 / 2 : ℝ) ^ (d + 1) * ∑ k ∈ Finset.range (N - d), (1 / 2 : ℝ) ^ k := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_bij (fun j _ => j - (d + 1)) ?_ ?_ ?_ ?_
-      · intro j hj
-        rw [mem_Ico] at hj
-        rw [mem_range]
-        omega
-      · intro j₁ hj₁ j₂ hj₂ h
-        rw [mem_Ico] at hj₁ hj₂
-        omega
-      · intro k hk
-        rw [mem_range] at hk
-        exact ⟨d + 1 + k, mem_Ico.mpr ⟨by omega, by omega⟩, by omega⟩
-      · intro j hj
-        rw [mem_Ico] at hj
-        rw [← pow_add]
-        congr 1
-        omega
-    have h2 : ∑ k ∈ Finset.range (N - d), (1 / 2 : ℝ) ^ k ≤ 2 := by
-      have hg := geom_sum_mul (1 / 2 : ℝ) (N - d)
-      have hnn : 0 ≤ (1 / 2 : ℝ) ^ (N - d) := by positivity
-      linarith
-    rw [hmul, pow_succ]
+    rw [Finset.sum_Ico_eq_sum_range]
+    simp_rw [pow_add]
+    rw [← Finset.mul_sum, pow_succ]
+    have hg := geom_sum_mul (1 / 2 : ℝ) (N + 1 - (d + 1))
+    have h2 : ∑ k ∈ Finset.range (N + 1 - (d + 1)), (1 / 2 : ℝ) ^ k ≤ 2 := by
+      linarith [pow_nonneg (show (0 : ℝ) ≤ 1 / 2 by norm_num) (N + 1 - (d + 1))]
     nlinarith [pow_nonneg (show (0 : ℝ) ≤ 1 / 2 by norm_num) d]
-  calc ‖∑ j ∈ Finset.Ico (d + 1) (N + 1),
-          ((((-c) ^ j / (Nat.factorial j : ℝ)) : ℝ) : ℂ) • (W ^ j * conProj n ℓ r).toEuclideanLin φ‖
-      ≤ ∑ j ∈ Finset.Ico (d + 1) (N + 1), ((2 : ℝ) ^ (r / 2 + 1) * (1 / 2 : ℝ) ^ j) * ‖φ‖ :=
-        (norm_sum_le _ _).trans (Finset.sum_le_sum fun j _ => hterm j)
-    _ = ((2 : ℝ) ^ (r / 2 + 1) * ∑ j ∈ Finset.Ico (d + 1) (N + 1), (1 / 2 : ℝ) ^ j) * ‖φ‖ := by
-        rw [← Finset.sum_mul, ← Finset.mul_sum]
-    _ ≤ ((2 : ℝ) ^ (r / 2 + 1) * (1 / 2 : ℝ) ^ d) * ‖φ‖ := by gcongr
-    _ = ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) * ‖φ‖ := by rw [one_div, inv_pow, div_eq_mul_inv]
+  calc ∑ j ∈ Finset.Ico (d + 1) (N + 1),
+          ‖(((-c) ^ j / (Nat.factorial j : ℝ)) : ℂ)‖ *
+            ((2 * M) ^ j * (Nat.factorial j : ℝ) * (Nat.choose (r / 2 + 1 + j) j : ℝ))
+      ≤ ∑ j ∈ Finset.Ico (d + 1) (N + 1), (2 : ℝ) ^ (r / 2 + 1) * (1 / 2 : ℝ) ^ j :=
+        Finset.sum_le_sum fun j _ => by simpa only [Complex.ofReal_div, Complex.ofReal_pow,
+          Complex.ofReal_neg, Complex.ofReal_natCast] using hterm j
+    _ = (2 : ℝ) ^ (r / 2 + 1) * ∑ j ∈ Finset.Ico (d + 1) (N + 1), (1 / 2 : ℝ) ^ j :=
+        (Finset.mul_sum ..).symm
+    _ ≤ (2 : ℝ) ^ (r / 2 + 1) * (1 / 2 : ℝ) ^ d := by gcongr
+    _ = (2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d := by rw [one_div, inv_pow, div_eq_mul_inv]
 
 private theorem normBound_matExp_sub_taylorPoly_mul_conProj {n ℓ r d : ℕ}
     {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M c : ℝ}
-    (hM : 0 ≤ M) (hc : 0 ≤ c) (hMc : 4 * M * c ≤ 1 / 2)
+    (hc : 0 ≤ c) (hMc : 4 * M * c ≤ 1 / 2)
     (hW : CondensateBounded n ℓ W M) :
     NormBound
       ((matExp ((-c) • W) - realPolyEval ((taylorPoly d).comp (C (-c) * X)) W) * conProj n ℓ r)
@@ -1067,7 +982,7 @@ private theorem normBound_matExp_sub_taylorPoly_mul_conProj {n ℓ r d : ℕ}
       ((matExp ((-c) • W) - realPolyEval ((taylorPoly N).comp (C (-c) * X)) W) * conProj n ℓ r)
       (δ / (‖φ‖ + 1)) := by
     simpa only [mul_one] using (hN₀ N (le_max_right d N₀)).mul (normBound_conProj n ℓ r)
-  have htail := normBound_taylorPoly_tail_mul_conProj (le_max_left d N₀) hM hc hMc hW (r := r)
+  have htail := normBound_taylorPoly_tail_mul_conProj (le_max_left d N₀) hc hMc hW (r := r)
   have hsplit :
       ((matExp ((-c) • W) - realPolyEval ((taylorPoly d).comp (C (-c) * X)) W) * conProj n ℓ r) =
       ((matExp ((-c) • W) - realPolyEval ((taylorPoly N).comp (C (-c) * X)) W) * conProj n ℓ r) +
@@ -1440,7 +1355,7 @@ private theorem normBound_matExp_neg_sub_cfc_tCheby {α : Type*} [Fintype α] [D
   rw [hmat, ← cfc_sub (fun x : ℝ => (Real.exp (-x / (w : ℝ))) ^ w)
     (fun x : ℝ => (tCheby w d').eval (Real.exp (-x / (w : ℝ)))) W
     (continuousOn_spectrum_matrix W _) (continuousOn_spectrum_matrix W _)]
-  refine normBound_cfc_of_abs_le hWh (by positivity) fun i => ?_
+  refine normBound_cfc_of_abs_le hWh fun i => ?_
   have heig_nn : 0 ≤ hWh.eigenvalues i := hW.eigenvalues_nonneg i
   have hu_mem : |Real.exp (-hWh.eigenvalues i / (w : ℝ))| ≤ 1 := by
     rw [abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
@@ -1452,24 +1367,26 @@ private theorem flatPoly_tail_le_exp_neg (r d' L : ℕ) :
       Real.exp (-(L : ℝ)) := by
   have hd_eq : (2 : ℝ) ^ ((r / 2 + 1) + 2 * d' + 2 * L) =
       (2 : ℝ) ^ (r / 2 + 1) * (4 : ℝ) ^ d' * (4 : ℝ) ^ L := by
-    rw [pow_add, pow_add, pow_mul (2 : ℝ) 2 d', pow_mul (2 : ℝ) 2 L]; norm_num
+    rw [pow_add, pow_add, pow_mul (2 : ℝ) 2 d', pow_mul (2 : ℝ) 2 L]
+    norm_num
   have h34 : (3 : ℝ) ^ d' / (4 : ℝ) ^ d' ≤ 1 := by
-    rw [← div_pow]; exact pow_le_one₀ (by positivity) (by norm_num)
+    rw [← div_pow]
+    exact pow_le_one₀ (by positivity) (by norm_num)
   rw [hd_eq]
   have hsimp : (3 : ℝ) ^ d' * ((2 : ℝ) ^ (r / 2 + 1) /
       ((2 : ℝ) ^ (r / 2 + 1) * (4 : ℝ) ^ d' * (4 : ℝ) ^ L)) =
       ((3 : ℝ) ^ d' / (4 : ℝ) ^ d') * (4 : ℝ)⁻¹ ^ L := by
     have hne : (2 : ℝ) ^ (r / 2 + 1) ≠ 0 := by positivity
-    rw [inv_pow]; field_simp [hne]
+    rw [inv_pow]
+    field_simp [hne]
   rw [hsimp]
   calc ((3 : ℝ) ^ d' / (4 : ℝ) ^ d') * (4 : ℝ)⁻¹ ^ L
-      ≤ 1 * Real.exp (-(L : ℝ)) :=
-        mul_le_mul h34 (inv_four_pow_le_exp_neg L) (by positivity) zero_le_one
+      ≤ 1 * Real.exp (-(L : ℝ)) := by gcongr; exact inv_four_pow_le_exp_neg L
     _ = Real.exp (-(L : ℝ)) := one_mul _
 
 private theorem normBound_cfc_tCheby_sub_flatPoly_mul_conProj {n ℓ r : ℕ}
     {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M ε : ℝ}
-    (hM : 0 ≤ M) (hε0 : 0 < ε) (hW : CondensateBounded n ℓ W M) :
+    (hε0 : 0 < ε) (hW : CondensateBounded n ℓ W M) :
     let L := flatLogParam ε
     let m := max 1 (Nat.ceil M)
     let d' := 16 * m * L
@@ -1479,12 +1396,10 @@ private theorem normBound_cfc_tCheby_sub_flatPoly_mul_conProj {n ℓ r : ℕ}
         realPolyEval (flatPoly M r ε) W) * conProj n ℓ r) (ε / 2) := by
   intro L m d' w
   set d := flatPolyDeg M r ε
-  have hL1 : 1 ≤ L := le_max_left _ _
-  have hm1 : 1 ≤ m := le_max_left _ _
+  have hM := hW.nonneg
   have hMm : M ≤ (m : ℝ) := (Nat.le_ceil M).trans (Nat.cast_le.mpr (le_max_right _ _))
-  have hw1 : 1 ≤ w := Nat.mul_pos (Nat.mul_pos (by norm_num) (one_le_pow₀ hm1)) hL1
-  have hexp_L : Real.exp (-(L : ℝ)) ≤ ε / 4 := exp_neg_flatLogParam_le hε0
-  rw [cfc_tCheby_exp_eq_sum_matExp hW.1.isHermitian w d']
+  have hw1 : 1 ≤ w :=
+    Nat.mul_pos (Nat.mul_pos (by norm_num) (one_le_pow₀ (le_max_left 1 _))) (le_max_left 1 _)
   have hflat_eq : realPolyEval (flatPoly M r ε) W =
       ∑ k ∈ Finset.range (d' + 1),
         ((tCheby w d').coeff k : ℂ) •
@@ -1492,65 +1407,43 @@ private theorem normBound_cfc_tCheby_sub_flatPoly_mul_conProj {n ℓ r : ℕ}
     dsimp only [flatPoly]
     simp only [realPolyEval_sum, realPolyEval_C_mul]
     rfl
-  rw [hflat_eq, ← Finset.sum_sub_distrib, Matrix.sum_mul]
-  intro φ
-  have hvec :
-      (∑ k ∈ Finset.range (d' + 1),
-        (((tCheby w d').coeff k : ℂ) • matExp ((-((k : ℝ) / (w : ℝ))) • W) -
-         ((tCheby w d').coeff k : ℂ) •
-           realPolyEval ((taylorPoly d).comp (C (-((k : ℝ) / (w : ℝ))) * X)) W) *
-          conProj n ℓ r).toEuclideanLin φ =
-      ∑ k ∈ Finset.range (d' + 1),
-        ((tCheby w d').coeff k : ℂ) •
-          ((matExp ((-((k : ℝ) / (w : ℝ))) • W) -
-            realPolyEval ((taylorPoly d).comp (C (-((k : ℝ) / (w : ℝ))) * X)) W) *
-            conProj n ℓ r).toEuclideanLin φ := by
-    simp only [← smul_sub, Matrix.smul_mul, map_sum, LinearMap.sum_apply, map_smul,
-      LinearMap.smul_apply]
-  rw [hvec]
-  have hterm (k : ℕ) (hk : k ∈ Finset.range (d' + 1)) :
-      ‖((tCheby w d').coeff k : ℂ) •
-        ((matExp ((-((k : ℝ) / (w : ℝ))) • W) -
-          realPolyEval ((taylorPoly d).comp (C (-((k : ℝ) / (w : ℝ))) * X)) W) *
-          conProj n ℓ r).toEuclideanLin φ‖ ≤
-        |(tCheby w d').coeff k| * ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) * ‖φ‖ := by
-    have hk_le : (k : ℝ) ≤ (d' : ℝ) := Nat.cast_le.mpr (Nat.lt_succ_iff.mp (mem_range.mp hk))
+  rw [cfc_tCheby_exp_eq_sum_matExp hW.1.isHermitian w d', hflat_eq, ← Finset.sum_sub_distrib,
+    Matrix.sum_mul]
+  simp_rw [← smul_sub, Matrix.smul_mul]
+  refine (normBound_sum_smul (Finset.range (d' + 1)) (fun k => ((tCheby w d').coeff k : ℂ))
+    (fun k => (matExp ((-((k : ℝ) / (w : ℝ))) • W) -
+      realPolyEval ((taylorPoly d).comp (C (-((k : ℝ) / (w : ℝ))) * X)) W) * conProj n ℓ r)
+    (fun _ => (2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) fun k hk => ?_).mono ?_
+  · have hk_le : (k : ℝ) ≤ (d' : ℝ) := Nat.cast_le.mpr (Nat.lt_succ_iff.mp (mem_range.mp hk))
     have hMc : 4 * M * ((k : ℝ) / (w : ℝ)) ≤ 1 / 2 := by
       have hw_pos : (0 : ℝ) < (w : ℝ) := Nat.cast_pos.mpr hw1
       rw [mul_div_assoc', div_le_iff₀ hw_pos]
       have h1 : 4 * M * (k : ℝ) ≤ 4 * (m : ℝ) * (d' : ℝ) := by gcongr
       have h2 : 4 * (m : ℝ) * (d' : ℝ) = (1 / 2 : ℝ) * (w : ℝ) := by
-        simp only [d', w]
-        push_cast
-        ring
+        simp only [d', w]; push_cast; ring
       linarith
-    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, mul_assoc]
-    exact mul_le_mul_of_nonneg_left
-      (normBound_matExp_sub_taylorPoly_mul_conProj hM (by positivity) hMc hW φ) (abs_nonneg _)
-  calc ‖∑ k ∈ Finset.range (d' + 1), _‖
-      ≤ (∑ k ∈ Finset.range (d' + 1), |(tCheby w d').coeff k|) *
-          ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) * ‖φ‖ := by
-        rw [Finset.sum_mul, Finset.sum_mul]
-        exact (norm_sum_le _ _).trans (Finset.sum_le_sum hterm)
-    _ ≤ (3 : ℝ) ^ d' * ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) * ‖φ‖ := by
-        have hL1 : ∑ k ∈ Finset.range (d' + 1), |(tCheby w d').coeff k| ≤ (3 : ℝ) ^ d' := by
-          rw [← polyL1Norm_eq_sum_of_natDegree_le (natDegree_tCheby_le w d')]
-          exact polyL1Norm_tCheby_le w d'
-        gcongr
-    _ ≤ (ε / 2) * ‖φ‖ := by
-        refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
-        have hd_nat : d = (r / 2 + 1) + 2 * d' + 2 * L := by
-          simp only [d, flatPolyDeg, d']
-          ring
-        rw [hd_nat]
-        exact (flatPoly_tail_le_exp_neg r d' L).trans (by linarith)
+    exact normBound_matExp_sub_taylorPoly_mul_conProj (by positivity) hMc hW
+  · have hL1 : ∑ k ∈ Finset.range (d' + 1), |(tCheby w d').coeff k| ≤ (3 : ℝ) ^ d' := by
+      rw [← polyL1Norm_eq_sum_of_natDegree_le (natDegree_tCheby_le w d')]
+      exact polyL1Norm_tCheby_le w d'
+    have hd_nat : d = (r / 2 + 1) + 2 * d' + 2 * L := by simp only [d, flatPolyDeg, d']; ring
+    have hexp_L : Real.exp (-(L : ℝ)) ≤ ε / 4 := exp_neg_flatLogParam_le hε0
+    calc ∑ k ∈ Finset.range (d' + 1),
+            ‖((tCheby w d').coeff k : ℂ)‖ * ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d)
+        = (∑ k ∈ Finset.range (d' + 1), |(tCheby w d').coeff k|) *
+            ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) := by
+          rw [Finset.sum_mul]
+          exact Finset.sum_congr rfl fun k _ => by rw [Complex.norm_real, Real.norm_eq_abs]
+      _ ≤ (3 : ℝ) ^ d' * ((2 : ℝ) ^ (r / 2 + 1) / (2 : ℝ) ^ d) := by gcongr
+      _ ≤ Real.exp (-(L : ℝ)) := by rw [hd_nat]; exact flatPoly_tail_le_exp_neg r d' L
+      _ ≤ ε / 2 := by linarith
 
 /-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 10.2): for an
-`M`-condensate-bounded operator `W` (`0 ≤ M`) and `0 < ε`, `flatPoly M r ε` approximates
+`M`-condensate-bounded operator `W` and `0 < ε`, `flatPoly M r ε` approximates
 `matExp (-W)` on `Con_r` within error `ε`. -/
 theorem normBound_matExp_neg_sub_flatPoly_mul_conProj {n ℓ r : ℕ}
     {W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ} {M ε : ℝ}
-    (hM : 0 ≤ M) (hε0 : 0 < ε) (hW : CondensateBounded n ℓ W M) :
+    (hε0 : 0 < ε) (hW : CondensateBounded n ℓ W M) :
     NormBound ((matExp (-W) - realPolyEval (flatPoly M r ε) W) * conProj n ℓ r) ε := by
   set L := flatLogParam ε
   set m := max 1 (Nat.ceil M)
@@ -1576,7 +1469,7 @@ theorem normBound_matExp_neg_sub_flatPoly_mul_conProj {n ℓ r : ℕ}
         (ε / 2) :=
       (normBound_matExp_neg_sub_cfc_tCheby hW.1 (d' := d') hw1).mono (by rw [hratio]; linarith)
     simpa only [mul_one] using hb.mul (normBound_conProj n ℓ r)
-  have hpart2 := normBound_cfc_tCheby_sub_flatPoly_mul_conProj (r := r) hM hε0 hW
+  have hpart2 := normBound_cfc_tCheby_sub_flatPoly_mul_conProj (r := r) hε0 hW
   have hsplit : (matExp (-W) - realPolyEval (flatPoly M r ε) W) * conProj n ℓ r =
       (matExp (-W) - cfc (fun x : ℝ => (tCheby w d').eval (Real.exp (-x / (w : ℝ)))) W) *
         conProj n ℓ r +

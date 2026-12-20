@@ -95,116 +95,98 @@ theorem fockOcc_erase [DecidableEq X] {ℓ : ℕ} {s : Sym X (ℓ + 1)} {a : X} 
   rw [Sym.cons_erase h] at hcons
   omega
 
+/-- Erasing a mode `a ∈ s` decreases its occupation count by `1`. -/
+theorem fockOcc_erase_add_one [DecidableEq X] {ℓ : ℕ} {s : Sym X (ℓ + 1)} {a : X} (h : a ∈ s) :
+    fockOcc (s.erase a h) a + 1 = fockOcc s a := by
+  have := fockOcc_pos_iff_mem.mpr h
+  rw [fockOcc_erase h]
+  simp only [↓reduceIte]
+  omega
+
 theorem sum_fockOcc [Fintype X] [DecidableEq X] {ℓ : ℕ} (s : Sym X ℓ) :
     ∑ x : X, fockOcc s x = ℓ := by
-  have h1 : ∑ x : X, (s : Multiset X).count x = Multiset.card (s : Multiset X) := by
-    rw [← Multiset.toFinset_sum_count_eq (s : Multiset X)]
-    refine (Finset.sum_subset (Finset.subset_univ _) fun x _ hx => ?_).symm
-    exact Multiset.count_eq_zero.mpr (by simpa using hx)
-  simpa only [fockOcc, Sym.card_coe] using h1
+  trans (s : Multiset X).card
+  · rw [← Multiset.toFinset_sum_count_eq (s : Multiset X)]
+    exact (Finset.sum_subset (subset_univ _) fun x _ hx =>
+      Multiset.count_eq_zero.mpr (by simpa using hx)).symm
+  · exact Sym.card_coe
 
 theorem fockOcc_le [DecidableEq X] {ℓ : ℕ} (s : Sym X ℓ) (x : X) :
     fockOcc s x ≤ ℓ := by
-  have hle : (s : Multiset X).count x ≤ Multiset.card (s : Multiset X) :=
-    Multiset.count_le_card x (s : Multiset X)
-  simpa only [fockOcc, Sym.card_coe] using hle
+  simpa only [fockOcc, Sym.card_coe] using Multiset.count_le_card x (s : Multiset X)
+
+/-- The number of tuple positions equal to `x` equals `fockOcc (tupleToSym u) x`. -/
+theorem card_filter_eq_fockOcc [DecidableEq X] {ℓ : ℕ} (u : Fin ℓ → X) (x : X) :
+    (univ.filter fun i : Fin ℓ => u i = x).card = fockOcc (tupleToSym u) x := by
+  rw [fockOcc, tupleToSym, Sym.coe_mk, Multiset.count_map]
+  change (univ.filter fun i : Fin ℓ => u i = x).val.card = _
+  rw [Finset.filter_val]
+  congr 1
+  exact Multiset.filter_congr fun _ _ => eq_comm
 
 /-- Sum of `f (u i)` over tuple coordinates equals the occupation-weighted sum over modes. -/
 theorem sum_tuple_eq_sum_fockOcc [Fintype X] [DecidableEq X] {M : Type*} [AddCommMonoid M]
     {ℓ : ℕ} (u : Fin ℓ → X) (f : X → M) :
     ∑ i : Fin ℓ, f (u i) = ∑ x : X, fockOcc (tupleToSym u) x • f x := by
-  have hocc (x : X) : fockOcc (tupleToSym u) x = (univ.filter fun i : Fin ℓ => u i = x).card := by
-    simp only [fockOcc, tupleToSym, Sym.coe_mk, Multiset.count_map]
-    have hval : (univ : Finset (Fin ℓ)).val.filter (fun a => x = u a) =
-        (univ.filter fun i : Fin ℓ => u i = x).val := by
-      simp only [Finset.filter_val, eq_comm]
-    rw [hval, Finset.card_val]
-  calc ∑ i : Fin ℓ, f (u i)
-      = ∑ x : X, ∑ i ∈ univ.filter (fun i : Fin ℓ => u i = x), f (u i) :=
-        (Finset.sum_fiberwise_of_maps_to (g := u) (fun _ _ => mem_univ _)
-          (fun i => f (u i))).symm
-    _ = ∑ x : X, ∑ _i ∈ univ.filter (fun i : Fin ℓ => u i = x), f x := by
-        refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun i hi => ?_
-        rw [(mem_filter.mp hi).2]
-    _ = ∑ x : X, fockOcc (tupleToSym u) x • f x := by
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [Finset.sum_const, hocc x]
+  rw [← Finset.sum_fiberwise_of_maps_to (g := u) (fun _ _ => mem_univ _) (fun i => f (u i))]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [Finset.sum_congr rfl fun i hi => by rw [(mem_filter.mp hi).2], Finset.sum_const,
+    card_filter_eq_fockOcc]
 
 theorem tupleToSym_insertNth {ℓ : ℕ} (i : Fin (ℓ + 1)) (x : X) (v : Fin ℓ → X) :
     tupleToSym (i.insertNth x v) = x ::ₛ tupleToSym v := by
   apply Sym.coe_injective
   change (univ : Finset (Fin (ℓ + 1))).val.map (i.insertNth x v) =
     x ::ₘ (univ : Finset (Fin ℓ)).val.map v
-  have h1 : (univ : Finset (Fin (ℓ + 1))).val.map (i.insertNth x v) =
-      ((insert i (univ.erase i) : Finset (Fin (ℓ + 1))).val).map (i.insertNth x v) := by
-    rw [Finset.insert_erase (mem_univ i)]
-  rw [h1, Finset.insert_val_of_notMem (notMem_erase i univ), Multiset.map_cons,
-    Fin.insertNth_apply_same (α := fun _ => X)]
+  rw [← Finset.insert_erase (mem_univ i), Finset.insert_val_of_notMem (notMem_erase i univ),
+    Multiset.map_cons, Fin.insertNth_apply_same (α := fun _ => X)]
   congr 1
   have h2 : univ.erase i = univ.map (Fin.succAboveEmb i) := by
     ext j
-    simp only [mem_erase, mem_univ, and_true, mem_map, Fin.succAboveEmb_apply]
-    constructor
-    · intro hj
-      obtain ⟨k, hk⟩ := Fin.exists_succAbove_eq hj
-      exact ⟨k, trivial, hk⟩
-    · rintro ⟨k, _, rfl⟩
-      exact Fin.succAbove_ne i k
+    simp only [mem_erase, mem_univ, and_true, mem_map, true_and, Fin.succAboveEmb_apply]
+    exact ⟨fun hj => by obtain ⟨k, hk⟩ := Fin.exists_succAbove_eq hj; exact ⟨k, hk⟩,
+      by rintro ⟨k, rfl⟩; exact Fin.succAbove_ne i k⟩
   rw [h2, Finset.map_val, Multiset.map_map]
-  refine Multiset.map_congr rfl fun k _ => ?_
-  simp only [Function.comp_apply, Fin.succAboveEmb_apply,
-    Fin.insertNth_apply_succAbove (α := fun _ => X)]
+  exact Multiset.map_congr rfl fun k _ => by
+    simp only [Function.comp_apply, Fin.succAboveEmb_apply,
+      Fin.insertNth_apply_succAbove (α := fun _ => X)]
 
 /-- Double-counting fiber ratio for inserting a boson into mode `x`:
 `|symFiber (x ::ₛ s)| * (fockOcc s x + 1) = (ℓ + 1) * |symFiber s|`. -/
 private theorem card_symFiber_cons_mul [Fintype X] [DecidableEq X] {ℓ : ℕ} (x : X) (s : Sym X ℓ) :
     (symFiber (x ::ₛ s)).card * (fockOcc s x + 1) = (ℓ + 1) * (symFiber s).card := by
-  let S₁ : Finset ((Fin (ℓ + 1) → X) × Fin (ℓ + 1)) :=
-    (symFiber (x ::ₛ s) ×ˢ univ).filter fun p => p.1 p.2 = x
-  let S₂ : Finset (Fin (ℓ + 1) × (Fin ℓ → X)) := univ ×ˢ symFiber s
-  have hcard1 : S₁.card = (symFiber (x ::ₛ s)).card * (fockOcc s x + 1) := by
-    change ((symFiber (x ::ₛ s) ×ˢ univ).filter fun p => p.1 p.2 = x).card = _
+  have hcard1 : ((symFiber (x ::ₛ s) ×ˢ univ).filter fun p : (Fin (ℓ + 1) → X) × Fin (ℓ + 1) =>
+      p.1 p.2 = x).card = (symFiber (x ::ₛ s)).card * (fockOcc s x + 1) := by
     rw [Finset.card_eq_sum_ones, Finset.sum_filter, Finset.sum_product]
     have hinner : ∀ u ∈ symFiber (x ::ₛ s),
-        (∑ i : Fin (ℓ + 1), if u i = x then 1 else 0) = fockOcc s x + 1 := by
-      intro u hu
-      have hsum := sum_tuple_eq_sum_fockOcc u (fun z => if z = x then (1 : ℕ) else 0)
-      rw [mem_symFiber.mp hu] at hsum
-      rw [hsum, Finset.sum_eq_single x]
-      · simp
-      · intro y _ hy; simp [hy]
-      · simp
+        (∑ i : Fin (ℓ + 1), if u i = x then 1 else 0) = fockOcc s x + 1 := fun u hu => by
+      rw [← Finset.sum_filter, ← Finset.card_eq_sum_ones, card_filter_eq_fockOcc,
+        mem_symFiber.mp hu]
+      simp
     rw [Finset.sum_congr rfl hinner, Finset.sum_const, smul_eq_mul]
-  have hcard2 : S₂.card = (ℓ + 1) * (symFiber s).card := by
-    rw [Finset.card_product, Finset.card_univ, Fintype.card_fin]
-  have hbij : S₂.card = S₁.card := by
-    refine Finset.card_bij (fun p _ => (p.1.insertNth x p.2, p.1)) ?_ ?_ ?_
-    · intro ⟨i, v⟩ hp
-      have hv : v ∈ symFiber s := (mem_product.mp hp).2
-      rw [mem_filter, mem_product]
-      refine ⟨⟨mem_symFiber.mpr ?_, mem_univ i⟩, ?_⟩
-      · rw [tupleToSym_insertNth, mem_symFiber.mp hv]
-      · exact Fin.insertNth_apply_same (α := fun _ => X) i x v
-    · intro ⟨i₁, v₁⟩ _ ⟨i₂, v₂⟩ _ heq
-      have hi : i₁ = i₂ := congrArg Prod.snd heq
-      subst hi
-      have hv : Fin.insertNth (α := fun _ => X) i₁ x v₁ =
-          Fin.insertNth (α := fun _ => X) i₁ x v₂ := by
-        simpa only using congrArg Prod.fst heq
-      refine Prod.ext rfl (funext fun k => ?_)
-      simpa only [Fin.insertNth_apply_succAbove (α := fun _ => X)] using
-        congrFun hv (i₁.succAbove k)
-    · intro ⟨u, i⟩ hp
-      rw [mem_filter, mem_product] at hp
-      obtain ⟨⟨hu, _⟩, hui⟩ := hp
-      refine ⟨(i, i.removeNth u), mem_product.mpr ⟨mem_univ i, mem_symFiber.mpr ?_⟩, ?_⟩
-      · have hins : i.insertNth x (i.removeNth u) = u := by
+  have hbij : (univ ×ˢ symFiber s : Finset (Fin (ℓ + 1) × (Fin ℓ → X))).card =
+      ((symFiber (x ::ₛ s) ×ˢ univ).filter fun p : (Fin (ℓ + 1) → X) × Fin (ℓ + 1) =>
+        p.1 p.2 = x).card := by
+    refine Finset.card_bij (fun p _ => (p.1.insertNth x p.2, p.1))
+      (fun ⟨i, v⟩ hp => mem_filter.mpr ⟨mem_product.mpr ⟨mem_symFiber.mpr (by
+          rw [tupleToSym_insertNth, mem_symFiber.mp (mem_product.mp hp).2]), mem_univ i⟩,
+        Fin.insertNth_apply_same (α := fun _ => X) i x v⟩)
+      (fun ⟨i₁, v₁⟩ _ ⟨i₂, v₂⟩ _ heq => by
+        obtain rfl : i₁ = i₂ := congrArg Prod.snd heq
+        refine Prod.ext rfl (funext fun k => ?_)
+        simpa only [Fin.insertNth_apply_succAbove (α := fun _ => X)] using
+          congrFun (congrArg Prod.fst heq) (i₁.succAbove k))
+      (fun ⟨u, i⟩ hp => by
+        obtain ⟨hp', hui⟩ := mem_filter.mp hp
+        have hu := (mem_product.mp hp').1
+        have hins : i.insertNth x (i.removeNth u) = u := by
           rw [← hui, Fin.insertNth_self_removeNth]
-        have hts : x ::ₛ tupleToSym (i.removeNth u) = x ::ₛ s := by
-          rw [← tupleToSym_insertNth i x (i.removeNth u), hins, mem_symFiber.mp hu]
-        exact (Sym.cons_inj_right x _ _).mp hts
-      · exact Prod.ext (by rw [← hui, Fin.insertNth_self_removeNth]) rfl
-  omega
+        exact ⟨(i, i.removeNth u), mem_product.mpr ⟨mem_univ i, mem_symFiber.mpr <|
+          (Sym.cons_inj_right x _ _).mp (by
+            rw [← tupleToSym_insertNth i x (i.removeNth u), hins, mem_symFiber.mp hu])⟩,
+          Prod.ext hins rfl⟩)
+  rw [Finset.card_product, Finset.card_univ, Fintype.card_fin, hcard1] at hbij
+  exact hbij.symm
 
 end Occupation
 
@@ -240,6 +222,19 @@ private theorem createOp_conjTranspose [DecidableEq X] (ℓ : ℕ) (x : X) :
     (createOp ℓ x)ᴴ = annihilateOp ℓ x :=
   rfl
 
+private theorem symFiber_card_pos [Fintype X] [DecidableEq X] {ℓ : ℕ} (s : Sym X ℓ) :
+    (0 : ℝ) < (symFiber s).card :=
+  Nat.cast_pos.mpr (Finset.card_pos.mpr (symFiber_nonempty s))
+
+private theorem fockOcc_erase_add_one_ite [DecidableEq X] {ℓ : ℕ} {s : Sym X (ℓ + 1)}
+    {a b : X} (hb : b ∈ s) :
+    fockOcc (s.erase b hb) a + 1 = fockOcc s a + if a = b then 0 else 1 := by
+  by_cases hab : a = b
+  · subst hab
+    rw [fockOcc_erase_add_one hb]
+    simp
+  · rw [fockOcc_erase hb, ite_eq_right (Ne.symm hab), ite_eq_right hab, Nat.sub_zero]
+
 private theorem createOp_mul_annihilateOp_apply [Fintype X] [DecidableEq X] (ℓ : ℕ) (a b : X)
     (t s : Sym X (ℓ + 1)) :
     (createOp ℓ a * annihilateOp ℓ b) t s =
@@ -255,30 +250,18 @@ private theorem createOp_mul_annihilateOp_apply [Fintype X] [DecidableEq X] (ℓ
         rw [← Sym.coe_inj, Sym.coe_cons, Sym.coe_erase]
       by_cases ht : t = a ::ₛ s.erase b hb
       · rw [ite_eq_left ht, ite_eq_left ⟨hb, heq_iff.mp ht⟩, ← Complex.ofReal_mul,
-          ← Real.sqrt_mul (by positivity)]
-        congr 2
-        have hpos := fockOcc_pos_iff_mem.mpr hb
-        have hfa : fockOcc (s.erase b hb) a + 1 = fockOcc s a + if a = b then 0 else 1 := by
-          rw [fockOcc_erase hb]
-          by_cases hab : a = b
-          · subst hab; simp; omega
-          · rw [ite_eq_right (Ne.symm hab), ite_eq_right hab, Nat.sub_zero]
-        have hfb : fockOcc (s.erase b hb) b + 1 = fockOcc s b := by
-          rw [fockOcc_erase hb]; simp; omega
-        rw [hfa, hfb]; push_cast; rfl
+          ← Real.sqrt_mul (by positivity), ← Nat.cast_mul, fockOcc_erase_add_one_ite hb,
+          fockOcc_erase_add_one hb]
       · rw [ite_eq_right ht, zero_mul, ite_eq_right (fun h => ht (heq_iff.mpr h.2))]
     · intro s' _ hs'
-      have hne : s ≠ b ::ₛ s' := fun h => by
-        have heq : s.erase b hb = s' := by
-          apply Sym.coe_injective
-          rw [Sym.coe_erase, h, Sym.coe_cons, Multiset.erase_cons_head]
-        exact hs' heq.symm
+      have hne : s ≠ b ::ₛ s' := fun h => hs' (Sym.coe_injective (by
+        rw [Sym.coe_erase, h, Sym.coe_cons, Multiset.erase_cons_head])).symm
       simp [annihilateOp_apply, hne]
     · simp
   · rw [ite_eq_right (fun h => hb h.1)]
-    refine Finset.sum_eq_zero fun s' _ => ?_
-    have hne : s ≠ b ::ₛ s' := fun h => hb (h ▸ Sym.mem_cons_self b s')
-    simp [annihilateOp_apply, hne]
+    exact Finset.sum_eq_zero fun s' _ => by
+      have hne : s ≠ b ::ₛ s' := fun h => hb (h ▸ Sym.mem_cons_self b s')
+      simp [annihilateOp_apply, hne]
 
 /-- Mode-hopping operator `a†_a a_b` on the `ℓ`-boson space `Sym X ℓ` (`0` when `ℓ = 0`). -/
 noncomputable def hopOp [Fintype X] [DecidableEq X] :
@@ -346,70 +329,56 @@ private theorem update_eq_iff_forall_ne {α β : Type*} [DecidableEq α]
     · subst hj; simp
     · rw [Function.update_of_ne hj, h j hj]
 
+private theorem symIsometry_conjTranspose_mul_symProj [Fintype X] [DecidableEq X] (ℓ : ℕ) :
+    (symIsometry ℓ X)ᴴ * symProj ℓ X = (symIsometry ℓ X)ᴴ := by
+  rw [← symIsometry_mul_conjTranspose, ← Matrix.mul_assoc,
+    symIsometry_conjTranspose_mul, Matrix.one_mul]
+
+private theorem symProj_mul_symIsometry [Fintype X] [DecidableEq X] (ℓ : ℕ) :
+    symProj ℓ X * symIsometry ℓ X = symIsometry ℓ X := by
+  rw [← symIsometry_mul_conjTranspose, Matrix.mul_assoc,
+    symIsometry_conjTranspose_mul, Matrix.mul_one]
+
 private theorem prodOp_comm_symProj [Fintype X] [DecidableEq X] (ℓ : ℕ) (A : Matrix X X ℂ) :
     symProj ℓ X * prodOp (fun _ : Fin ℓ => A) = prodOp (fun _ : Fin ℓ => A) * symProj ℓ X := by
   ext u v
   simp only [Matrix.mul_apply, symProj_apply]
-  have hmulL :
-      ∑ w : Fin ℓ → X,
-        (((Nat.factorial ℓ : ℂ)⁻¹) *
-          ((univ.filter fun π : Equiv.Perm (Fin ℓ) => u ∘ π = w).card : ℂ)) *
-          prodOp (fun _ : Fin ℓ => A) w v =
-      ((Nat.factorial ℓ : ℂ)⁻¹) * ∑ w : Fin ℓ → X,
-        ((univ.filter fun π : Equiv.Perm (Fin ℓ) => u ∘ π = w).card : ℂ) *
-          prodOp (fun _ : Fin ℓ => A) w v := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun w _ => by ring
-  have hL : ∑ w : Fin ℓ → X,
-      ((univ.filter fun π : Equiv.Perm (Fin ℓ) => u ∘ π = w).card : ℂ) *
-        prodOp (fun _ : Fin ℓ => A) w v =
-      ∑ π : Equiv.Perm (Fin ℓ), prodOp (fun _ : Fin ℓ => A) (u ∘ π) v := by
-    simp_rw [Finset.card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, Finset.sum_mul, one_mul]
-    rw [← Finset.sum_fiberwise_of_maps_to (g := fun π : Equiv.Perm (Fin ℓ) => u ∘ π)
-      (fun _ _ => mem_univ _) (fun π => prodOp (fun _ : Fin ℓ => A) (u ∘ π) v)]
-    refine Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun π hπ => ?_
-    rw [(mem_filter.mp hπ).2]
-  have hR : ∑ w : Fin ℓ → X,
-      prodOp (fun _ : Fin ℓ => A) u w *
-        ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ) =
+  simp_rw [mul_assoc, mul_left_comm (prodOp (fun _ : Fin ℓ => A) u _) ((Nat.factorial ℓ : ℂ)⁻¹)]
+  rw [← Finset.mul_sum, ← Finset.mul_sum]
+  congr 1
+  have hfib {g : Equiv.Perm (Fin ℓ) → Fin ℓ → X} (F : (Fin ℓ → X) → ℂ) :
+      ∑ w : Fin ℓ → X, ((univ.filter fun π : Equiv.Perm (Fin ℓ) => g π = w).card : ℂ) * F w =
+        ∑ π : Equiv.Perm (Fin ℓ), F (g π) := by
+    rw [← Finset.sum_fiberwise_of_maps_to (g := g) (fun _ _ => mem_univ _) (fun π => F (g π))]
+    exact Finset.sum_congr rfl fun w _ => by
+      rw [Finset.sum_congr rfl fun π hπ => by rw [(mem_filter.mp hπ).2], Finset.sum_const,
+        nsmul_eq_mul]
+  have hR_filt (w : Fin ℓ → X) :
+      (univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v) =
+        (univ.filter fun π : Equiv.Perm (Fin ℓ) => v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ)) = w) := by
+    ext π
+    simp only [mem_filter, mem_univ, true_and]
+    exact ⟨fun h => funext fun i => by rw [← h]; exact congrArg w (Equiv.apply_symm_apply π i),
+      fun h => funext fun i => by rw [← h]; exact congrArg v (Equiv.symm_apply_apply π i)⟩
+  have hL := hfib (g := fun π => u ∘ π) (fun w => prodOp (fun _ : Fin ℓ => A) w v)
+  have hR : ∑ w : Fin ℓ → X, prodOp (fun _ : Fin ℓ => A) u w *
+      ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ) =
       ∑ π : Equiv.Perm (Fin ℓ),
         prodOp (fun _ : Fin ℓ => A) u (v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ))) := by
-    have hfilt (w : Fin ℓ → X) :
-        (univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v) =
-          (univ.filter fun π : Equiv.Perm (Fin ℓ) => v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ)) = w) := by
-      ext π
-      simp only [mem_filter, mem_univ, true_and]
-      constructor
-      · intro h
-        funext i
-        rw [← h]
-        exact congrArg w (Equiv.apply_symm_apply π i)
-      · intro h
-        funext i
-        rw [← h]
-        exact congrArg v (Equiv.symm_apply_apply π i)
-    simp_rw [hfilt, Finset.card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, Finset.mul_sum, mul_one]
-    rw [← Finset.sum_fiberwise_of_maps_to
-      (g := fun π : Equiv.Perm (Fin ℓ) => v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ)))
-      (fun _ _ => mem_univ _)
-      (fun π => prodOp (fun _ : Fin ℓ => A) u (v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ))))]
-    refine Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun π hπ => ?_
-    rw [(mem_filter.mp hπ).2]
-  have hmulR :
-      ∑ w : Fin ℓ → X, prodOp (fun _ : Fin ℓ => A) u w *
-        (((Nat.factorial ℓ : ℂ)⁻¹) *
-          ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ)) =
-      ((Nat.factorial ℓ : ℂ)⁻¹) * ∑ w : Fin ℓ → X,
-        prodOp (fun _ : Fin ℓ => A) u w *
-          ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun w _ => by ring
-  rw [hmulL, hL, hmulR, hR]
-  congr 1
+    calc ∑ w : Fin ℓ → X, prodOp (fun _ : Fin ℓ => A) u w *
+            ((univ.filter fun π : Equiv.Perm (Fin ℓ) => w ∘ π = v).card : ℂ)
+        = ∑ w : Fin ℓ → X,
+            ((univ.filter fun π : Equiv.Perm (Fin ℓ) =>
+                v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ)) = w).card : ℂ) *
+              prodOp (fun _ : Fin ℓ => A) u w :=
+          Finset.sum_congr rfl fun w _ => by rw [mul_comm, hR_filt]
+      _ = _ := hfib (g := fun π => v ∘ (π⁻¹ : Equiv.Perm (Fin ℓ)))
+          (fun w => prodOp (fun _ : Fin ℓ => A) u w)
+  rw [hL, hR]
   refine Finset.sum_congr rfl fun π _ => ?_
   simp only [prodOp_apply, Function.comp_apply]
-  exact Fintype.prod_equiv π (fun i => A (u (π i)) (v i))
-    (fun j => A (u j) (v (π⁻¹ j))) (fun i => by rw [Equiv.Perm.inv_def, Equiv.symm_apply_apply])
+  exact Fintype.prod_equiv π (fun i => A (u (π i)) (v i)) (fun j => A (u j) (v (π⁻¹ j)))
+    fun i => by rw [Equiv.Perm.inv_def, Equiv.symm_apply_apply]
 
 /-- Combinatorial count of single-hop index triples `(v, u, i)` mapping `s` to `t` via `(b ↦ a)`. -/
 private theorem card_singleHop_triples [Fintype X] [DecidableEq X] {m : ℕ} (a b : X)
@@ -419,9 +388,8 @@ private theorem card_singleHop_triples [Fintype X] [DecidableEq X] {m : ℕ} (a 
         (∀ j, j ≠ i → v j = u j) ∧ v i = a ∧ u i = b).card =
       (m + 1) * (symFiber (s.erase b hcond.1)).card := by
   set s' : Sym X m := s.erase b hcond.1
-  have ht_eq : t = a ::ₛ s' := Sym.coe_injective (by
-    rw [Sym.coe_cons, Sym.coe_erase]
-    exact hcond.2)
+  have ht_eq : t = a ::ₛ s' :=
+    Sym.coe_injective (by rw [Sym.coe_cons, Sym.coe_erase]; exact hcond.2)
   have hs_eq : s = b ::ₛ s' := (Sym.cons_erase hcond.1).symm
   have hbij :
       (univ ×ˢ symFiber s' : Finset (Fin (m + 1) × (Fin m → X))).card =
@@ -429,41 +397,33 @@ private theorem card_singleHop_triples [Fintype X] [DecidableEq X] {m : ℕ} (a 
         tupleToSym v = t ∧ tupleToSym u = s ∧
           (∀ j, j ≠ i → v j = u j) ∧ v i = a ∧ u i = b).card := by
     refine Finset.card_bij
-      (fun q _ => (q.1.insertNth a q.2, q.1.insertNth b q.2, q.1)) ?_ ?_ ?_
-    · intro ⟨i, w⟩ hq
-      have hw := mem_symFiber.mp (mem_product.mp hq).2
-      rw [mem_filter]
-      refine ⟨mem_univ _, ?_, ?_, ?_,
-        Fin.insertNth_apply_same (α := fun _ => X) i a w,
-        Fin.insertNth_apply_same (α := fun _ => X) i b w⟩
-      · rw [tupleToSym_insertNth, hw, ht_eq]
-      · rw [tupleToSym_insertNth, hw, hs_eq]
-      · intro j hj
-        obtain ⟨k, rfl⟩ := Fin.exists_succAbove_eq hj
-        simp only [Fin.insertNth_apply_succAbove (α := fun _ => X)]
-    · intro ⟨i₁, w₁⟩ _ ⟨i₂, w₂⟩ _ heq
-      have hi : i₁ = i₂ := congrArg (fun p => p.2.2) heq
-      subst hi
-      have hv : Fin.insertNth (α := fun _ => X) i₁ a w₁ =
-          Fin.insertNth (α := fun _ => X) i₁ a w₂ := by
-        simpa only using congrArg Prod.fst heq
-      refine Prod.ext rfl (funext fun k => ?_)
-      simpa only [Fin.insertNth_apply_succAbove (α := fun _ => X)] using
-        congrFun hv (i₁.succAbove k)
-    · intro ⟨v, u, i⟩ hp
-      obtain ⟨_, hvt, hus, hrest, hva, hub⟩ := mem_filter.mp hp
-      have hw_eq : i.removeNth v = i.removeNth u := funext fun k =>
-        hrest (i.succAbove k) (Fin.succAbove_ne i k)
-      have hv_ins : i.insertNth a (i.removeNth u) = v := by
-        rw [← hw_eq, ← hva, Fin.insertNth_self_removeNth]
-      have hu_ins : i.insertNth b (i.removeNth u) = u := by
-        rw [← hub, Fin.insertNth_self_removeNth]
-      have hts' : tupleToSym (i.removeNth u) = s' := by
-        have h1 : b ::ₛ tupleToSym (i.removeNth u) = b ::ₛ s' := by
-          rw [← tupleToSym_insertNth i b (i.removeNth u), hu_ins, hus, hs_eq]
-        exact (Sym.cons_inj_right b _ _).mp h1
-      exact ⟨(i, i.removeNth u), mem_product.mpr ⟨mem_univ i, mem_symFiber.mpr hts'⟩,
-        Prod.ext hv_ins (Prod.ext hu_ins rfl)⟩
+      (fun q _ => (q.1.insertNth a q.2, q.1.insertNth b q.2, q.1))
+      (fun ⟨i, w⟩ hq => by
+        have hw := mem_symFiber.mp (mem_product.mp hq).2
+        refine mem_filter.mpr ⟨mem_univ _, by rw [tupleToSym_insertNth, hw, ht_eq],
+          by rw [tupleToSym_insertNth, hw, hs_eq], fun j hj => by
+            obtain ⟨k, rfl⟩ := Fin.exists_succAbove_eq hj
+            simp only [Fin.insertNth_apply_succAbove (α := fun _ => X)],
+          Fin.insertNth_apply_same (α := fun _ => X) i a w,
+          Fin.insertNth_apply_same (α := fun _ => X) i b w⟩)
+      (fun ⟨i₁, w₁⟩ _ ⟨i₂, w₂⟩ _ heq => by
+        obtain rfl : i₁ = i₂ := congrArg (fun p => p.2.2) heq
+        refine Prod.ext rfl (funext fun k => ?_)
+        simpa only [Fin.insertNth_apply_succAbove (α := fun _ => X)] using
+          congrFun (congrArg Prod.fst heq) (i₁.succAbove k))
+      (fun ⟨v, u, i⟩ hp => by
+        obtain ⟨_, hvt, hus, hrest, hva, hub⟩ := mem_filter.mp hp
+        have hw_eq : i.removeNth v = i.removeNth u := funext fun k =>
+          hrest (i.succAbove k) (Fin.succAbove_ne i k)
+        have hv_ins : i.insertNth a (i.removeNth u) = v := by
+          rw [← hw_eq, ← hva, Fin.insertNth_self_removeNth]
+        have hu_ins : i.insertNth b (i.removeNth u) = u := by
+          rw [← hub, Fin.insertNth_self_removeNth]
+        have hts' : tupleToSym (i.removeNth u) = s' :=
+          (Sym.cons_inj_right b _ _).mp (by
+            rw [← tupleToSym_insertNth i b (i.removeNth u), hu_ins, hus, hs_eq])
+        exact ⟨(i, i.removeNth u), mem_product.mpr ⟨mem_univ i, mem_symFiber.mpr hts'⟩,
+          Prod.ext hv_ins (Prod.ext hu_ins rfl)⟩)
   rw [← hbij, Finset.card_product, Finset.card_univ, Fintype.card_fin]
 
 private theorem symIsometry_conj_oneBodyTensor_single_apply [Fintype X] [DecidableEq X] (m : ℕ)
@@ -477,24 +437,15 @@ private theorem symIsometry_conj_oneBodyTensor_single_apply [Fintype X] [Decidab
           (∀ j, j ≠ i → v j = u j) ∧ v i = a ∧ u i = b).card : ℂ) := by
   simp only [Matrix.mul_apply, conjTranspose_apply, symIsometry_apply, oneBodyTensor,
     Matrix.sum_apply, tableOp_apply, update_eq_iff_forall_ne]
-  have hPcard :
-      ((Finset.univ.filter fun (⟨v, u, i⟩ : (Fin (m + 1) → X) × (Fin (m + 1) → X) × Fin (m + 1)) =>
-        tupleToSym v = t ∧ tupleToSym u = s ∧
-          (∀ j, j ≠ i → v j = u j) ∧ v i = a ∧ u i = b).card : ℂ) =
-      ∑ v : Fin (m + 1) → X, ∑ u : Fin (m + 1) → X,
-        ∑ i : Fin (m + 1), if tupleToSym v = t ∧ tupleToSym u = s ∧
-          (∀ j, j ≠ i → v j = u j) ∧ v i = a ∧ u i = b then (1 : ℂ) else 0 := by
+  conv_rhs =>
+    arg 2
     rw [Finset.card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, Finset.sum_filter,
       Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [Fintype.sum_prod_type]
-  rw [hPcard, Finset.mul_sum]
-  simp_rw [Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun v _ => ?_
   rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [Finset.mul_sum, Finset.mul_sum, Finset.sum_mul]
+  simp_rw [Fintype.sum_prod_type, Finset.sum_mul, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun v _ => Finset.sum_congr rfl fun u _ => ?_
+  rw [Finset.sum_mul]
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hvt : tupleToSym v = t <;> by_cases hus : tupleToSym u = s <;>
     by_cases hrest : ∀ j, j ≠ i → v j = u j <;>
@@ -514,64 +465,33 @@ private theorem symIsometry_conj_oneBodyTensor_single [Fintype X] [DecidableEq X
   by_cases hcond : b ∈ s ∧ (t : Multiset X) = a ::ₘ ((s : Multiset X).erase b)
   · rw [ite_eq_left hcond]
     set s' : Sym X m := s.erase b hcond.1
-    have ht_eq : t = a ::ₛ s' := Sym.coe_injective (by
-      rw [Sym.coe_cons, Sym.coe_erase]
-      exact hcond.2)
-    have hs_eq : s = b ::ₛ s' := (Sym.cons_erase hcond.1).symm
+    have ht_eq : t = a ::ₛ s' :=
+      Sym.coe_injective (by rw [Sym.coe_cons, Sym.coe_erase]; exact hcond.2)
     have hPcard : P.card = (m + 1) * (symFiber s').card := card_singleHop_triples a b t s hcond
-    have hft : (symFiber t).card * (fockOcc s' a + 1) = (m + 1) * (symFiber s').card := by
-      simpa only [← ht_eq] using card_symFiber_cons_mul a s'
-    have hfs : (symFiber s).card * (fockOcc s' b + 1) = (m + 1) * (symFiber s').card := by
-      simpa only [← hs_eq] using card_symFiber_cons_mul b s'
-    have hfpos_t : (0 : ℝ) < (symFiber t).card :=
-      Nat.cast_pos.mpr (Finset.card_pos.mpr (symFiber_nonempty t))
-    have hfpos_s : (0 : ℝ) < (symFiber s).card :=
-      Nat.cast_pos.mpr (Finset.card_pos.mpr (symFiber_nonempty s))
+    have hft : ((symFiber t).card : ℝ) * ((fockOcc s' a + 1 : ℕ) : ℝ) =
+        ((m + 1 : ℕ) : ℝ) * ((symFiber s').card : ℝ) := by
+      exact_mod_cast (by simpa only [← ht_eq] using card_symFiber_cons_mul a s')
+    have hfs : ((symFiber s).card : ℝ) * ((fockOcc s' b + 1 : ℕ) : ℝ) =
+        ((m + 1 : ℕ) : ℝ) * ((symFiber s').card : ℝ) := by
+      have hs_eq : b ::ₛ s' = s := Sym.cons_erase hcond.1
+      exact_mod_cast (by simpa only [hs_eq] using card_symFiber_cons_mul b s')
+    have hfpos_t := symFiber_card_pos t
+    have hfpos_s := symFiber_card_pos s
     have hreal :
         (Real.sqrt ((symFiber t).card : ℝ))⁻¹ * (Real.sqrt ((symFiber s).card : ℝ))⁻¹ *
           ((P.card : ℕ) : ℝ) =
         Real.sqrt (((fockOcc s' a + 1) * (fockOcc s' b + 1) : ℕ) : ℝ) := by
-      have hsq :
-          ((Real.sqrt ((symFiber t).card : ℝ))⁻¹ * (Real.sqrt ((symFiber s).card : ℝ))⁻¹ *
-            ((P.card : ℕ) : ℝ)) ^ 2 =
-          (((fockOcc s' a + 1) * (fockOcc s' b + 1) : ℕ) : ℝ) := by
-        rw [hPcard, mul_pow, mul_pow, inv_pow, inv_pow,
-          Real.sq_sqrt hfpos_t.le, Real.sq_sqrt hfpos_s.le]
-        have hftR : ((symFiber t).card : ℝ) * ((fockOcc s' a + 1 : ℕ) : ℝ) =
-            ((m + 1 : ℕ) : ℝ) * ((symFiber s').card : ℝ) := by exact_mod_cast hft
-        have hfsR : ((symFiber s).card : ℝ) * ((fockOcc s' b + 1 : ℕ) : ℝ) =
-            ((m + 1 : ℕ) : ℝ) * ((symFiber s').card : ℝ) := by exact_mod_cast hfs
-        have hprod : ((symFiber t).card : ℝ) * ((symFiber s).card : ℝ) *
-            (((fockOcc s' a + 1) * (fockOcc s' b + 1) : ℕ) : ℝ) =
-            (((m + 1) * (symFiber s').card : ℕ) : ℝ) ^ 2 := by
-          push_cast at hftR hfsR ⊢
-          linear_combination hftR * ((symFiber s).card * (fockOcc s' b + 1)) +
-            hfsR * ((m + 1) * (symFiber s').card)
-        have hden : ((symFiber t).card : ℝ) * ((symFiber s).card : ℝ) ≠ 0 := by positivity
-        field_simp [hden]
-        linarith
-      have hnn : 0 ≤ (Real.sqrt ((symFiber t).card : ℝ))⁻¹ *
-          (Real.sqrt ((symFiber s).card : ℝ))⁻¹ * ((P.card : ℕ) : ℝ) := by positivity
-      rw [← Real.sqrt_sq hnn, hsq]
-    have hfa : fockOcc s' a + 1 = fockOcc s a + if a = b then 0 else 1 := by
-      have hpos := fockOcc_pos_iff_mem.mpr hcond.1
-      rw [fockOcc_erase hcond.1]
-      by_cases hab : a = b
-      · subst hab
-        simp
-        omega
-      · simp [hab, Ne.symm hab]
-    have hfb : fockOcc s' b + 1 = fockOcc s b := by
-      have hpos := fockOcc_pos_iff_mem.mpr hcond.1
-      rw [fockOcc_erase hcond.1]
-      simp
-      omega
-    rw [← hfa, ← hfb]
+      refine (sq_eq_sq₀ (by positivity) (by positivity)).mp ?_
+      rw [hPcard, mul_pow, mul_pow, inv_pow, inv_pow,
+        Real.sq_sqrt hfpos_t.le, Real.sq_sqrt hfpos_s.le, Real.sq_sqrt (by positivity)]
+      field_simp [hfpos_t.ne', hfpos_s.ne']
+      push_cast at hft hfs ⊢
+      linear_combination -(hft * ((symFiber s).card * (fockOcc s' b + 1)) +
+        hfs * ((m + 1) * (symFiber s').card))
+    rw [← fockOcc_erase_add_one_ite hcond.1, ← fockOcc_erase_add_one hcond.1]
     exact_mod_cast hreal
   · rw [ite_eq_right hcond]
-    have hPempty : P = ∅ := by
-      rw [Finset.eq_empty_iff_forall_notMem]
-      intro ⟨v, u, i⟩ hp
+    have hPempty : P = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun ⟨v, u, i⟩ hp => by
       obtain ⟨_, hvt, hus, hrest, hva, hub⟩ := mem_filter.mp hp
       have hw_eq : i.removeNth v = i.removeNth u := funext fun k =>
         hrest (i.succAbove k) (Fin.succAbove_ne i k)
@@ -581,9 +501,8 @@ private theorem symIsometry_conj_oneBodyTensor_single [Fintype X] [DecidableEq X
       have h2 : s = b ::ₛ tupleToSym (i.removeNth u) := by
         rw [← hus, ← tupleToSym_insertNth i b (i.removeNth u), ← hub,
           Fin.insertNth_self_removeNth]
-      apply hcond
-      refine ⟨h2 ▸ Sym.mem_cons_self b _, ?_⟩
-      rw [h1, h2, Sym.coe_cons, Sym.coe_cons, Multiset.erase_cons_head]
+      exact hcond ⟨h2 ▸ Sym.mem_cons_self b _, by
+        rw [h1, h2, Sym.coe_cons, Sym.coe_cons, Multiset.erase_cons_head]⟩
     rw [hPempty, Finset.card_empty, Nat.cast_zero, mul_zero]
 
 private theorem symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry
@@ -591,44 +510,29 @@ private theorem symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry
     (symIsometry ℓ X)ᴴ * oneBodyTensor ℓ M * symIsometry ℓ X = secondQuant ℓ M := by
   cases ℓ with
   | zero =>
-    ext t s
-    have h0 : oneBodyTensor 0 M = 0 := by
-      ext u v; simp [oneBodyTensor]
+    have h0 : oneBodyTensor 0 M = 0 := by ext u v; simp [oneBodyTensor]
     rw [h0, Matrix.mul_zero, Matrix.zero_mul]
-    simp [secondQuant, hopOp]
+    ext t s; simp [secondQuant, hopOp]
   | succ m =>
     have hob : oneBodyTensor (m + 1) M =
         ∑ a : X, ∑ b : X, M a b • oneBodyTensor (m + 1) (Matrix.single a b 1) := by
       ext u v
       simp only [oneBodyTensor, Matrix.sum_apply, Matrix.smul_apply, tableOp_apply,
-        update_eq_iff_forall_ne, smul_eq_mul]
-      have hswap : ∀ i : Fin (m + 1),
-          (if ∀ j, j ≠ i → u j = v j then M (u i) (v i) else 0) =
-            ∑ a : X, ∑ b : X, M a b *
-              if ∀ j, j ≠ i → u j = v j then Matrix.single a b (1 : ℂ) (u i) (v i) else 0 := by
-        intro i
-        by_cases hrest : ∀ j, j ≠ i → u j = v j
-        · simp_rw [ite_eq_left hrest]
-          rw [Finset.sum_eq_single (u i)]
-          · rw [Finset.sum_eq_single (v i)]
-            · simp
-            · intro b _ hb; simp [hb]
-            · simp
-          · intro a _ ha
-            refine Finset.sum_eq_zero fun b _ => by simp [ha]
-          · simp
-        · simp [hrest]
-      conv_lhs => arg 2; ext i; rw [hswap i]
+        update_eq_iff_forall_ne, smul_eq_mul, Finset.mul_sum]
+      conv_rhs => arg 2; ext a; rw [Finset.sum_comm]
       rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      rw [← Finset.mul_sum]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      by_cases hrest : ∀ j, j ≠ i → u j = v j
+      · simp_rw [ite_eq_left hrest]
+        rw [Finset.sum_eq_single (u i) (fun a _ ha => Finset.sum_eq_zero fun _ _ => by simp [ha])
+          (by simp), Finset.sum_eq_single (v i) (fun b _ hb => by simp [hb]) (by simp)]
+        simp
+      · simp [hrest]
     rw [hob, Matrix.mul_sum, Matrix.sum_mul, secondQuant]
     refine Finset.sum_congr rfl fun a _ => ?_
     rw [Matrix.mul_sum, Matrix.sum_mul]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [Matrix.mul_smul, Matrix.smul_mul, symIsometry_conj_oneBodyTensor_single m a b]
+    exact Finset.sum_congr rfl fun b _ => by
+      rw [Matrix.mul_smul, Matrix.smul_mul, symIsometry_conj_oneBodyTensor_single m a b]
 
 private theorem secondQuant_diagonal [Fintype X] [DecidableEq X] (ℓ : ℕ) (d : X → ℂ) :
     secondQuant ℓ (diagonal d) = diagonal fun s : Sym X ℓ => ∑ x : X, (fockOcc s x : ℂ) * d x := by
@@ -664,21 +568,9 @@ private theorem symTensor_conj_secondQuant [Fintype X] [DecidableEq X] (ℓ : �
     ((symIsometry ℓ X)ᴴ * prodOp (fun _ : Fin ℓ => U) * symIsometry ℓ X) * secondQuant ℓ M *
       ((symIsometry ℓ X)ᴴ * prodOp (fun _ : Fin ℓ => Uᴴ) * symIsometry ℓ X) =
       secondQuant ℓ (U * M * Uᴴ) := by
-  have hcomp := prodOp_conj_oneBodyTensor ℓ hU M
   rw [← symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry,
-    ← symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry]
-  have h1 : prodOp (fun _ : Fin ℓ => U) * symProj ℓ X =
-      symProj ℓ X * prodOp (fun _ : Fin ℓ => U) :=
-    (prodOp_comm_symProj ℓ U).symm
-  have h2 : symProj ℓ X * prodOp (fun _ : Fin ℓ => Uᴴ) =
-      prodOp (fun _ : Fin ℓ => Uᴴ) * symProj ℓ X :=
-    prodOp_comm_symProj ℓ Uᴴ
-  have hL : (symIsometry ℓ X)ᴴ * symProj ℓ X = (symIsometry ℓ X)ᴴ := by
-    rw [← symIsometry_mul_conjTranspose, ← Matrix.mul_assoc,
-      symIsometry_conjTranspose_mul, Matrix.one_mul]
-  have hR : symProj ℓ X * symIsometry ℓ X = symIsometry ℓ X := by
-    rw [← symIsometry_mul_conjTranspose, Matrix.mul_assoc,
-      symIsometry_conjTranspose_mul, Matrix.mul_one]
+    ← symIsometry_conjTranspose_mul_oneBodyTensor_mul_symIsometry,
+    ← prodOp_conj_oneBodyTensor ℓ hU M]
   calc
     ((symIsometry ℓ X)ᴴ * prodOp (fun _ : Fin ℓ => U) * symIsometry ℓ X) *
       ((symIsometry ℓ X)ᴴ * oneBodyTensor ℓ M * symIsometry ℓ X) *
@@ -691,10 +583,9 @@ private theorem symTensor_conj_secondQuant [Fintype X] [DecidableEq X] (ℓ : �
     _ = ((symIsometry ℓ X)ᴴ * symProj ℓ X) *
           (prodOp (fun _ : Fin ℓ => U) * oneBodyTensor ℓ M * prodOp (fun _ : Fin ℓ => Uᴴ)) *
           (symProj ℓ X * symIsometry ℓ X) := by
-          rw [symIsometry_mul_conjTranspose, h1, h2]
+          rw [symIsometry_mul_conjTranspose, ← prodOp_comm_symProj ℓ U, prodOp_comm_symProj ℓ Uᴴ]
           simp only [Matrix.mul_assoc]
-    _ = (symIsometry ℓ X)ᴴ * oneBodyTensor ℓ (U * M * Uᴴ) * symIsometry ℓ X := by
-          rw [hL, hR, hcomp]
+    _ = _ := by rw [symIsometry_conjTranspose_mul_symProj, symProj_mul_symIsometry]
 
 private noncomputable def symInsertOp [DecidableEq X] (ℓ : ℕ) (x : X) :
     Matrix (Fin (ℓ + 1) → X) (Fin ℓ → X) ℂ :=
@@ -724,60 +615,37 @@ private theorem symInsertOp_mul_symIsometry [Fintype X] [DecidableEq X] (ℓ : �
         simp [Matrix.of_apply, hne]
       · simp
     · rw [ite_eq_right (fun h => hux h.1)]
-      refine Finset.sum_eq_zero fun v _ => ?_
-      have hne : u ≠ i.insertNth x v := fun h => hux (by
-        simpa only [Fin.insertNth_apply_same (α := fun _ => X)] using congrFun h i)
-      simp [Matrix.of_apply, hne]
-  have hL : (symInsertOp ℓ x * symIsometry ℓ X) u s =
-      if tupleToSym u = x ::ₛ s then
-        (((Real.sqrt ((ℓ + 1 : ℕ) : ℝ))⁻¹ : ℝ) : ℂ) *
-          (((Real.sqrt ((symFiber s).card : ℝ))⁻¹ : ℝ) : ℂ) *
-          ((fockOcc s x + 1 : ℕ) : ℂ)
-      else 0 := by
-    rw [symInsertOp, Matrix.smul_mul, Matrix.sum_mul, Matrix.smul_apply, Matrix.sum_apply,
-      smul_eq_mul]
-    simp_rw [hterm]
-    by_cases hu : tupleToSym u = x ::ₛ s
-    · rw [ite_eq_left hu]
-      have heq (i : Fin (ℓ + 1)) : (u i = x ∧ tupleToSym (i.removeNth u) = s) ↔ u i = x := by
-        refine ⟨And.left, fun hux => ⟨hux, (Sym.cons_inj_right x _ _).mp ?_⟩⟩
-        rw [← tupleToSym_insertNth i x (i.removeNth u), ← hux, Fin.insertNth_self_removeNth, hu,
-          hux]
-      simp_rw [heq]
-      rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-      have hcnt : (univ.filter fun i : Fin (ℓ + 1) => u i = x).card = fockOcc s x + 1 := by
-        have hsum := sum_tuple_eq_sum_fockOcc u (fun z => if z = x then (1 : ℕ) else 0)
-        rw [hu, Finset.sum_eq_single x] at hsum
-        · rw [Finset.card_eq_sum_ones, Finset.sum_filter]; simpa using hsum
-        · intro y _ hy; simp [hy]
-        · simp
-      rw [hcnt]; ring
-    · rw [ite_eq_right hu]
-      have hzero : ∀ i : Fin (ℓ + 1), ¬(u i = x ∧ tupleToSym (i.removeNth u) = s) := fun i h =>
-        hu (by rw [← h.2, ← tupleToSym_insertNth i x (i.removeNth u), ← h.1,
-          Fin.insertNth_self_removeNth])
-      simp [hzero]
+      exact Finset.sum_eq_zero fun v _ => by
+        have hne : u ≠ i.insertNth x v := fun h => hux (by
+          simpa only [Fin.insertNth_apply_same (α := fun _ => X)] using congrFun h i)
+        simp [Matrix.of_apply, hne]
   have hR : (symIsometry (ℓ + 1) X * createOp ℓ x) u s =
       if tupleToSym u = x ::ₛ s then
         (((Real.sqrt ((symFiber (x ::ₛ s)).card : ℝ))⁻¹ : ℝ) : ℂ) *
           (Real.sqrt ((fockOcc s x + 1 : ℕ) : ℝ) : ℂ)
       else 0 := by
-    rw [Matrix.mul_apply, Finset.sum_eq_single (x ::ₛ s)]
-    · simp only [symIsometry_apply, createOp_apply, ↓reduceIte, ite_mul, zero_mul]
-      split_ifs <;> simp
-    · intro t _ ht; simp [createOp_apply, ht]
-    · simp
-  rw [hL, hR]
+    rw [Matrix.mul_apply,
+      Finset.sum_eq_single (x ::ₛ s) (fun t _ ht => by simp [createOp_apply, ht]) (by simp)]
+    simp only [symIsometry_apply, createOp_apply, ↓reduceIte, ite_mul, zero_mul]
+    split_ifs <;> simp
+  rw [symInsertOp, Matrix.smul_mul, Matrix.sum_mul, Matrix.smul_apply, Matrix.sum_apply,
+    smul_eq_mul, hR]
+  simp_rw [hterm]
   by_cases hu : tupleToSym u = x ::ₛ s
-  · rw [ite_eq_left hu, ite_eq_left hu]
+  · rw [ite_eq_left hu]
+    have heq (i : Fin (ℓ + 1)) : (u i = x ∧ tupleToSym (i.removeNth u) = s) ↔ u i = x :=
+      ⟨And.left, fun hux => ⟨hux, (Sym.cons_inj_right x _ _).mp (by
+        rw [← tupleToSym_insertNth i x (i.removeNth u), ← hux, Fin.insertNth_self_removeNth, hu,
+          hux])⟩⟩
+    simp_rw [heq]
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, card_filter_eq_fockOcc, hu,
+      fockOcc_cons, ite_eq_left rfl]
     have hpos1 : (0 : ℝ) < (ℓ + 1 : ℕ) := by positivity
-    have hpos2 : (0 : ℝ) < (symFiber s).card :=
-      Nat.cast_pos.mpr (Finset.card_pos.mpr (symFiber_nonempty s))
-    have hpos3 : (0 : ℝ) < (symFiber (x ::ₛ s)).card :=
-      Nat.cast_pos.mpr (Finset.card_pos.mpr (symFiber_nonempty (x ::ₛ s)))
+    have hpos2 := symFiber_card_pos s
+    have hpos3 := symFiber_card_pos (x ::ₛ s)
     have hreal :
-        (Real.sqrt ((ℓ + 1 : ℕ) : ℝ))⁻¹ * (Real.sqrt ((symFiber s).card : ℝ))⁻¹ *
-          ((fockOcc s x + 1 : ℕ) : ℝ) =
+        (Real.sqrt ((ℓ + 1 : ℕ) : ℝ))⁻¹ * (((fockOcc s x + 1 : ℕ) : ℝ) *
+          (Real.sqrt ((symFiber s).card : ℝ))⁻¹) =
         (Real.sqrt ((symFiber (x ::ₛ s)).card : ℝ))⁻¹ *
           Real.sqrt ((fockOcc s x + 1 : ℕ) : ℝ) := by
       refine (sq_eq_sq₀ (by positivity) (by positivity)).mp ?_
@@ -790,7 +658,11 @@ private theorem symInsertOp_mul_symIsometry [Fintype X] [DecidableEq X] (ℓ : �
       field_simp [hpos1.ne', hpos2.ne', hpos3.ne']
       nlinarith
     exact_mod_cast hreal
-  · rw [ite_eq_right hu, ite_eq_right hu]
+  · rw [ite_eq_right hu]
+    have hzero : ∀ i : Fin (ℓ + 1), ¬(u i = x ∧ tupleToSym (i.removeNth u) = s) := fun i h =>
+      hu (by rw [← h.2, ← tupleToSym_insertNth i x (i.removeNth u), ← h.1,
+        Fin.insertNth_self_removeNth])
+    simp [hzero]
 
 private theorem prodOp_mul_symInsertOp [Fintype X] [DecidableEq X] (ℓ : ℕ)
     {U : Matrix X X ℂ} (hU : U ∈ unitaryGroup X ℂ) (x : X) :
@@ -801,21 +673,13 @@ private theorem prodOp_mul_symInsertOp [Fintype X] [DecidableEq X] (ℓ : ℕ)
   ext u v
   simp only [symInsertOp, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_sum, Matrix.sum_mul,
     Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul]
-  have hRHS_fac :
-      ∑ y : X, U y x *
-        ((((Real.sqrt ((ℓ + 1 : ℕ) : ℝ))⁻¹ : ℝ) : ℂ) *
-          ∑ i : Fin (ℓ + 1),
-            (Matrix.of fun (u' : Fin (ℓ + 1) → X) (v' : Fin ℓ → X) =>
-              if u' = i.insertNth y v' then (1 : ℂ) else 0) u v) =
-      (((Real.sqrt ((ℓ + 1 : ℕ) : ℝ))⁻¹ : ℝ) : ℂ) *
-        ∑ i : Fin (ℓ + 1), ∑ y : X, U y x * (if u = i.insertNth y v then (1 : ℂ) else 0) := by
-    simp_rw [Matrix.of_apply, mul_left_comm (U _ x), ← Finset.mul_sum]
-    rw [Finset.sum_comm]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-  rw [hRHS_fac]
+  simp_rw [Matrix.of_apply, mul_left_comm (U _ x), ← Finset.mul_sum]
   congr 1
+  have hR : ∑ y : X, U y x * ∑ i : Fin (ℓ + 1), (if u = i.insertNth y v then (1 : ℂ) else 0) =
+      ∑ i : Fin (ℓ + 1), ∑ y : X, U y x * if u = i.insertNth y v then 1 else 0 := by
+    simp_rw [Finset.mul_sum]
+    rw [Finset.sum_comm]
+  rw [hR]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [Matrix.mul_apply]
   have h1 (w : Fin ℓ → X) :
@@ -823,21 +687,13 @@ private theorem prodOp_mul_symInsertOp [Fintype X] [DecidableEq X] (ℓ : ℕ)
         Matrix.of fun (u' : Fin (ℓ + 1) → X) (v' : Fin ℓ → X) =>
           if u' = i.insertNth x v' then (1 : ℂ) else 0) u w) =
       U (u i) x * ∏ k : Fin ℓ, U (u (i.succAbove k)) (w k) := by
-    rw [Matrix.mul_apply, Finset.sum_eq_single (i.insertNth x w)]
-    · simp only [Matrix.of_apply, ↓reduceIte, mul_one, prodOp_apply,
-        Fin.prod_univ_succAbove _ i, Fin.insertNth_apply_same (α := fun _ => X),
-        Fin.insertNth_apply_succAbove (α := fun _ => X)]
-    · intro z _ hz; simp [Matrix.of_apply, hz]
-    · simp
-  simp_rw [h1, prodOp_apply]
-  have hsum_eq :
-      ∑ w : Fin ℓ → X, U (u i) x * (∏ k : Fin ℓ, U (u (i.succAbove k)) (w k)) *
-        (∏ k : Fin ℓ, Uᴴ (w k) (v k)) =
-      U (u i) x * ∏ k : Fin ℓ, ∑ a : X, U (u (i.succAbove k)) a * Uᴴ a (v k) := by
-    rw [Fintype.prod_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    rw [mul_assoc, ← Finset.prod_mul_distrib]
-  rw [hsum_eq]
+    rw [Matrix.mul_apply, Finset.sum_eq_single (i.insertNth x w)
+      (fun z _ hz => by simp [Matrix.of_apply, hz]) (by simp)]
+    simp only [Matrix.of_apply, ↓reduceIte, mul_one, prodOp_apply,
+      Fin.prod_univ_succAbove _ i, Fin.insertNth_apply_same (α := fun _ => X),
+      Fin.insertNth_apply_succAbove (α := fun _ => X)]
+  simp_rw [h1, prodOp_apply, mul_assoc, ← Finset.mul_sum, ← Finset.prod_mul_distrib]
+  rw [← Fintype.prod_sum (f := fun (k : Fin ℓ) (a : X) => U (u (i.succAbove k)) a * Uᴴ a (v k))]
   have hprod : ∏ k : Fin ℓ, ∑ a : X, U (u (i.succAbove k)) a * Uᴴ a (v k) =
       if i.removeNth u = v then (1 : ℂ) else 0 := by
     have hterm (k : Fin ℓ) :
@@ -845,36 +701,25 @@ private theorem prodOp_mul_symInsertOp [Fintype X] [DecidableEq X] (ℓ : ℕ)
           if u (i.succAbove k) = v k then 1 else 0 := by
       simpa only [Matrix.mul_apply, Matrix.one_apply] using
         congrFun (congrFun hU_mul (u (i.succAbove k))) (v k)
-    simp_rw [hterm]
-    by_cases hrem : i.removeNth u = v
-    · rw [ite_eq_left hrem]
-      refine Finset.prod_eq_one fun k _ => ite_eq_left ?_
-      simpa [Fin.removeNth] using congrFun hrem k
-    · rw [ite_eq_right hrem]
-      have hex : ∃ k : Fin ℓ, u (i.succAbove k) ≠ v k := by
-        by_contra hall; push Not at hall; exact hrem (funext hall)
-      obtain ⟨k, hk⟩ := hex
-      exact Finset.prod_eq_zero (mem_univ k) (ite_eq_right hk)
-  rw [hprod]
-  have hRHS :
-      ∑ y : X, U y x * (if u = i.insertNth y v then (1 : ℂ) else 0) =
-      U (u i) x * if i.removeNth u = v then (1 : ℂ) else 0 := by
-    rw [Finset.sum_eq_single (u i)]
-    · by_cases hrem : i.removeNth u = v
-      · have hins : u = i.insertNth (u i) v := by
-          rw [← hrem, Fin.insertNth_self_removeNth]
-        rw [ite_eq_left hins, ite_eq_left hrem]
-      · have hne : u ≠ i.insertNth (u i) v := fun h => hrem (by
-          funext k
-          simpa [Fin.removeNth, Fin.insertNth_apply_succAbove (α := fun _ => X)] using
-            congrFun h (i.succAbove k))
-        rw [ite_eq_right hne, ite_eq_right hrem]
-    · intro y _ hy
-      have hne : u ≠ i.insertNth y v := fun h => hy (by
-        simpa only [Fin.insertNth_apply_same (α := fun _ => X)] using (congrFun h i).symm)
-      simp [hne]
-    · simp
-  rw [hRHS]
+    simp_rw [hterm, Finset.prod_boole]
+    by_cases h : i.removeNth u = v
+    · have h' : ∀ k ∈ (univ : Finset (Fin ℓ)), u (i.succAbove k) = v k := fun k _ => congrFun h k
+      simp [h, h']
+    · simp only [h, ↓reduceIte, ite_eq_right_iff, one_ne_zero, imp_false, mem_univ,
+        forall_true_left]
+      exact fun hall => h (funext hall)
+  rw [hprod, Finset.sum_eq_single (u i)]
+  · by_cases hrem : i.removeNth u = v
+    · rw [ite_eq_left hrem, ite_eq_left (by rw [← hrem, Fin.insertNth_self_removeNth])]
+    · have hne : u ≠ i.insertNth (u i) v := fun h => hrem (funext fun k => by
+        simpa [Fin.removeNth, Fin.insertNth_apply_succAbove (α := fun _ => X)] using
+          congrFun h (i.succAbove k))
+      rw [ite_eq_right hrem, ite_eq_right hne]
+  · intro y _ hy
+    have hne : u ≠ i.insertNth y v := fun h => hy (by
+      simpa only [Fin.insertNth_apply_same (α := fun _ => X)] using (congrFun h i).symm)
+    simp [hne]
+  · simp
 
 end SecondQuantOps
 
@@ -897,13 +742,6 @@ theorem fockHadamard_isHermitian : (fockHadamard n ℓ).IsHermitian := by
   simp only [(hadamardN_isHermitian n).eq, Matrix.mul_assoc]
 
 theorem fockHadamard_mul_self : fockHadamard n ℓ * fockHadamard n ℓ = 1 := by
-  have hcomm : prodOp (fun _ : Fin ℓ => hadamardN n) * symProj ℓ (BitString n) =
-      symProj ℓ (BitString n) * prodOp (fun _ : Fin ℓ => hadamardN n) :=
-    (prodOp_comm_symProj ℓ (hadamardN n)).symm
-  have hL : (symIsometry ℓ (BitString n))ᴴ * symProj ℓ (BitString n) =
-      (symIsometry ℓ (BitString n))ᴴ := by
-    rw [← symIsometry_mul_conjTranspose, ← Matrix.mul_assoc,
-      symIsometry_conjTranspose_mul, Matrix.one_mul]
   rw [fockHadamard]
   calc
     (symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n) *
@@ -918,9 +756,9 @@ theorem fockHadamard_mul_self : fockHadamard n ℓ * fockHadamard n ℓ = 1 := b
     _ = ((symIsometry ℓ (BitString n))ᴴ * symProj ℓ (BitString n)) *
           (prodOp (fun _ : Fin ℓ => hadamardN n) * prodOp (fun _ : Fin ℓ => hadamardN n)) *
           symIsometry ℓ (BitString n) := by
-          rw [symIsometry_mul_conjTranspose, hcomm]; simp only [Matrix.mul_assoc]
+          rw [symIsometry_mul_conjTranspose, ← prodOp_comm_symProj]; simp only [Matrix.mul_assoc]
     _ = 1 := by
-          rw [hL, prodOp_mul]
+          rw [symIsometry_conjTranspose_mul_symProj, prodOp_mul]
           simp only [hadamardN_mul_self, prodOp_one, Matrix.mul_one, symIsometry_conjTranspose_mul]
 
 /-- The `0`-momentum condensate Fock state `|ℓ, 0, …, 0⟩` with all `ℓ` bosons in mode `0^n`. -/
@@ -940,74 +778,51 @@ theorem initBosonState_apply (s : Sym (BitString n) ℓ) :
   have hzero : symFiber (zeroModeSym n ℓ) = {fun _ => 0} := by
     ext u
     simp only [mem_symFiber, mem_singleton, zeroModeSym, Sym.eq_replicate]
-    constructor
-    · intro h
-      funext i
-      exact h (u i) (by
+    exact ⟨fun h => funext fun i => h (u i) (by
         rw [← Sym.mem_coe]
-        exact Multiset.mem_map_of_mem u (Finset.mem_val.mpr (mem_univ i)))
-    · intro h x hx
-      rw [← Sym.mem_coe] at hx
-      change x ∈ (univ : Finset (Fin ℓ)).val.map u at hx
-      obtain ⟨i, _, rfl⟩ := Multiset.mem_map.mp hx
-      simp [h]
-  have hcard0 : (symFiber (zeroModeSym n ℓ)).card = 1 := by rw [hzero, card_singleton]
+        exact Multiset.mem_map_of_mem u (Finset.mem_val.mpr (mem_univ i))),
+      fun h x hx => by
+        rw [← Sym.mem_coe] at hx
+        simp only [tupleToSym, Sym.coe_mk, Multiset.mem_map] at hx
+        obtain ⟨i, _, rfl⟩ := hx
+        simp [h]⟩
   have hket : (initBosonState n ℓ).ofLp s = fockHadamard n ℓ s (zeroModeSym n ℓ) := by
     simp only [initBosonState, Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct,
       ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', mem_univ, ite_true]
-  rw [hket, fockHadamard, Matrix.mul_apply]
-  have hsum_v :
-      ∑ v : Fin ℓ → BitString n,
-        ((symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n)) s v *
-          symIsometry ℓ (BitString n) v (zeroModeSym n ℓ) =
-      ((symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n)) s (fun _ => 0) := by
-    rw [Finset.sum_eq_single (fun _ => 0)]
-    · have h0 : tupleToSym (fun _ : Fin ℓ => (0 : BitString n)) = zeroModeSym n ℓ := by
-        rw [← mem_symFiber, hzero, mem_singleton]
-      simp [symIsometry_apply, h0, hcard0]
-    · intro v _ hv
-      have hne : tupleToSym v ≠ zeroModeSym n ℓ := fun h =>
-        hv (mem_singleton.mp (hzero ▸ mem_symFiber.mpr h))
-      simp [symIsometry_apply, hne]
-    · simp
-  rw [hsum_v, Matrix.mul_apply]
-  have hH0 (u : Fin ℓ → BitString n) :
-      prodOp (fun _ : Fin ℓ => hadamardN n) u (fun _ => 0) =
-        (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) ^ ℓ := by
-    have hdot (x : BitString n) : x ⬝ᵥ (0 : BitString n) = false := by
-      rw [dotProduct_zero]; rfl
-    simp only [prodOp_apply, hadamardN_apply, hdot, signVal_false,
-      Complex.ofReal_one, mul_one, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-  have hfilt : (univ.filter fun u : Fin ℓ → BitString n => tupleToSym u = s) = symFiber s := by
-    ext u; simp [mem_symFiber]
-  simp_rw [conjTranspose_apply, symIsometry_apply, hH0, apply_ite star, star_zero, ite_mul,
-    zero_mul]
-  rw [← Finset.sum_filter, hfilt, Finset.sum_const, nsmul_eq_mul]
-  have hfpos : (0 : ℝ) < (symFiber s).card :=
-    Nat.cast_pos.mpr (Finset.card_pos.mpr (symFiber_nonempty s))
-  have hreal :
-      ((symFiber s).card : ℝ) *
-        ((Real.sqrt ((symFiber s).card : ℝ))⁻¹ * ((Real.sqrt ((2 : ℝ) ^ n))⁻¹) ^ ℓ) =
-      Real.sqrt (((symFiber s).card : ℝ) / ((2 : ℝ) ^ n) ^ ℓ) := by
-    have hnn : 0 ≤ ((symFiber s).card : ℝ) *
-        ((Real.sqrt ((symFiber s).card : ℝ))⁻¹ * ((Real.sqrt ((2 : ℝ) ^ n))⁻¹) ^ ℓ) := by
-      positivity
-    rw [← Real.sqrt_sq hnn]
-    congr 1
-    rw [mul_pow, mul_pow, inv_pow, Real.sq_sqrt hfpos.le, ← pow_mul, mul_comm ℓ 2, pow_mul,
-      inv_pow, Real.sq_sqrt (by positivity), div_eq_mul_inv, inv_pow, ← mul_assoc]
-    congr 1
-    rw [sq, mul_assoc, mul_inv_cancel₀ hfpos.ne', mul_one]
-  have hcast :
-      ((symFiber s).card : ℂ) *
-        (star ((Real.sqrt ((symFiber s).card : ℝ) : ℂ)⁻¹) *
-          (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) ^ ℓ) =
-      ((((symFiber s).card : ℝ) *
-        ((Real.sqrt ((symFiber s).card : ℝ))⁻¹ *
-          ((Real.sqrt ((2 : ℝ) ^ n))⁻¹) ^ ℓ) : ℝ) : ℂ) := by
-    simp only [star_inv₀, Complex.star_def, Complex.conj_ofReal, Complex.ofReal_mul,
-      Complex.ofReal_pow, Complex.ofReal_inv, Complex.ofReal_natCast]
-  rw [hcast, hreal]
+  rw [hket, fockHadamard, Matrix.mul_apply, Finset.sum_eq_single (fun _ => 0)]
+  · have h0 : tupleToSym (fun _ : Fin ℓ => (0 : BitString n)) = zeroModeSym n ℓ := by
+      rw [← mem_symFiber, hzero, mem_singleton]
+    have hH0 (u : Fin ℓ → BitString n) :
+        prodOp (fun _ : Fin ℓ => hadamardN n) u (fun _ => 0) =
+          (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) ^ ℓ := by
+      have hdot (x : BitString n) : x ⬝ᵥ (0 : BitString n) = false := by rw [dotProduct_zero]; rfl
+      simp only [prodOp_apply, hadamardN_apply, hdot, signVal_false,
+        Complex.ofReal_one, mul_one, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+    have hfilt : (univ.filter fun u : Fin ℓ → BitString n => tupleToSym u = s) = symFiber s :=
+      Finset.ext fun _ => by simp [mem_symFiber]
+    rw [symIsometry_apply, ite_eq_left h0, hzero, card_singleton]
+    simp only [Nat.cast_one, Real.sqrt_one, Complex.ofReal_one, inv_one, mul_one,
+      Matrix.mul_apply, conjTranspose_apply, symIsometry_apply, hH0, apply_ite star, star_zero,
+      ite_mul, zero_mul]
+    rw [← Finset.sum_filter, hfilt, Finset.sum_const, nsmul_eq_mul]
+    have hfpos := symFiber_card_pos s
+    have hreal :
+        ((symFiber s).card : ℝ) *
+          ((Real.sqrt ((symFiber s).card : ℝ))⁻¹ * ((Real.sqrt ((2 : ℝ) ^ n))⁻¹) ^ ℓ) =
+        Real.sqrt (((symFiber s).card : ℝ) / ((2 : ℝ) ^ n) ^ ℓ) := by
+      refine (sq_eq_sq₀ (by positivity) (by positivity)).mp ?_
+      rw [mul_pow, mul_pow, inv_pow, Real.sq_sqrt hfpos.le, Real.sq_sqrt (by positivity),
+        ← pow_mul, mul_comm ℓ 2, pow_mul, inv_pow, Real.sq_sqrt (by positivity)]
+      field_simp [hfpos.ne']
+      rw [one_div, inv_pow, inv_mul_cancel₀ (by positivity)]
+    simpa only [star_inv₀, Complex.star_def, Complex.conj_ofReal, Complex.ofReal_mul,
+      Complex.ofReal_pow, Complex.ofReal_inv, Complex.ofReal_natCast] using
+      congrArg ((↑) : ℝ → ℂ) hreal
+  · intro v _ hv
+    have hne : tupleToSym v ≠ zeroModeSym n ℓ := fun h =>
+      hv (mem_singleton.mp (hzero ▸ mem_symFiber.mpr h))
+    simp [symIsometry_apply, hne]
+  · simp
 
 /-- The XOR bit-shift permutation matrix `(X_y)_{a, b} = δ_{a, b ⊕ y}` on `BitString n`. -/
 private def xorShiftMatrix (y : BitString n) : Matrix (BitString n) (BitString n) ℂ :=
@@ -1023,11 +838,7 @@ private theorem hadamardN_mul_phaseSignMatrix_mul_hadamardN (y : BitString n) :
     hadamardN n * phaseSignMatrix n y * hadamardN n = xorShiftMatrix n y := by
   ext a b
   rw [Matrix.mul_apply, xorShiftMatrix]
-  have h1 (z : BitString n) :
-      (hadamardN n * phaseSignMatrix n y) a z =
-        hadamardN n a z * (signVal (z ⬝ᵥ y) : ℂ) := by
-    rw [phaseSignMatrix, Matrix.mul_diagonal]
-  simp_rw [h1, hadamardN_apply]
+  simp_rw [phaseSignMatrix, Matrix.mul_diagonal, hadamardN_apply]
   have hsum :
       ∑ z : BitString n,
         (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) * (signVal (a ⬝ᵥ z) : ℂ) *
@@ -1036,8 +847,7 @@ private theorem hadamardN_mul_phaseSignMatrix_mul_hadamardN (y : BitString n) :
       ((((2 : ℝ) ^ n)⁻¹ *
         ∑ z : BitString n, signVal (a ⬝ᵥ z) * signVal ((b + y) ⬝ᵥ z) : ℝ) : ℂ) := by
     have hinv : ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ =
-        ((2 : ℝ) ^ n)⁻¹ := by
-      rw [← mul_inv, Real.mul_self_sqrt (by positivity)]
+        ((2 : ℝ) ^ n)⁻¹ := by rw [← mul_inv, Real.mul_self_sqrt (by positivity)]
     have hsign (z : BitString n) :
         signVal (z ⬝ᵥ y) * signVal (z ⬝ᵥ b) = signVal ((b + y) ⬝ᵥ z) := by
       rw [add_dotProduct, dotProduct_comm b z, dotProduct_comm y z, mul_comm,
@@ -1045,10 +855,7 @@ private theorem hadamardN_mul_phaseSignMatrix_mul_hadamardN (y : BitString n) :
     rw [← hinv]
     push_cast
     rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [← hsign z]
-    push_cast
-    ring
+    exact Finset.sum_congr rfl fun z _ => by rw [← hsign z]; push_cast; ring
   rw [hsum, sum_signVal_dotProduct_mul_signVal_dotProduct, Fintype.card_fin]
   split_ifs with hab
   · rw [inv_mul_cancel₀ (by positivity), Complex.ofReal_one]
@@ -1100,17 +907,8 @@ private theorem singleHop_isHermitian (y : BitString n) : (singleHop n ℓ y).Is
   rw [Matrix.IsHermitian, singleHop_eq_sum, conjTranspose_smul, Complex.star_def,
     Complex.conj_ofReal, conjTranspose_sum]
   congr 1
-  refine Fintype.sum_equiv (Equiv.addRight y)
-    (fun x : BitString n => (hopOp ℓ (x + y) x)ᴴ)
-    (fun x : BitString n => hopOp ℓ (x + y) x)
-    (fun x => ?_)
-  rw [hopOp_conjTranspose]
-  have hinv : (x + y) + y = x := by
-    funext i
-    simp only [Pi.add_apply, Bool.add_eq_xor]
-    cases x i <;> cases y i <;> rfl
-  change hopOp ℓ x (x + y) = hopOp ℓ ((x + y) + y) (x + y)
-  rw [hinv]
+  exact Fintype.sum_equiv (Equiv.addRight y) _ _ fun x => by
+    simp only [hopOp_conjTranspose, Equiv.coe_addRight, Cslib.BitString.add_cancel_right]
 
 private theorem fockHadamard_mul_singleHop_mul_fockHadamard (y : BitString n) :
     fockHadamard n ℓ * singleHop n ℓ y * fockHadamard n ℓ =
@@ -1190,48 +988,38 @@ theorem singleHop_sq_zero (hℓ : 0 < ℓ) :
 private theorem fockHadamard_mul_createOp_mul_fockHadamard (x : BitString n) :
     fockHadamard n (ℓ + 1) * createOp ℓ x * fockHadamard n ℓ =
       ∑ y : BitString n, hadamardN n y x • createOp ℓ y := by
-  have hU := hadamardN_mem_unitaryGroup n
-  have hH : (hadamardN n)ᴴ = hadamardN n := (hadamardN_isHermitian n).eq
-  have hcomm' := prodOp_comm_symProj ℓ (hadamardN n)
-  have hR : symProj ℓ (BitString n) * symIsometry ℓ (BitString n) =
-      symIsometry ℓ (BitString n) := by
-    rw [← symIsometry_mul_conjTranspose, Matrix.mul_assoc,
-      symIsometry_conjTranspose_mul, Matrix.mul_one]
   have hconj :
       prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) * symInsertOp ℓ x *
           prodOp (fun _ : Fin ℓ => hadamardN n) =
         ∑ y : BitString n, hadamardN n y x • symInsertOp ℓ y := by
-    simpa only [hH] using prodOp_mul_symInsertOp ℓ hU x
+    simpa only [(hadamardN_isHermitian n).eq] using
+      prodOp_mul_symInsertOp ℓ (hadamardN_mem_unitaryGroup n) x
   calc
     fockHadamard n (ℓ + 1) * createOp ℓ x * fockHadamard n ℓ
       = (symIsometry (ℓ + 1) (BitString n))ᴴ * prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) *
           (symIsometry (ℓ + 1) (BitString n) * createOp ℓ x) *
           (symIsometry ℓ (BitString n))ᴴ * prodOp (fun _ : Fin ℓ => hadamardN n) *
-          symIsometry ℓ (BitString n) := by
-          simp only [fockHadamard, Matrix.mul_assoc]
-    _ = (symIsometry (ℓ + 1) (BitString n))ᴴ * prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) *
-          symInsertOp ℓ x *
-          (symIsometry ℓ (BitString n) * (symIsometry ℓ (BitString n))ᴴ) *
-          prodOp (fun _ : Fin ℓ => hadamardN n) * symIsometry ℓ (BitString n) := by
-          rw [← symInsertOp_mul_symIsometry]; simp only [Matrix.mul_assoc]
+          symIsometry ℓ (BitString n) := by simp only [fockHadamard, Matrix.mul_assoc]
     _ = (symIsometry (ℓ + 1) (BitString n))ᴴ *
           (prodOp (fun _ : Fin (ℓ + 1) => hadamardN n) * symInsertOp ℓ x *
             prodOp (fun _ : Fin ℓ => hadamardN n)) *
           (symProj ℓ (BitString n) * symIsometry ℓ (BitString n)) := by
-          rw [symIsometry_mul_conjTranspose]
+          rw [← symInsertOp_mul_symIsometry]
           simp only [Matrix.mul_assoc]
-          rw [← Matrix.mul_assoc (symProj ℓ (BitString n)) (prodOp (fun _ : Fin ℓ => hadamardN n)),
-            hcomm']
+          rw [← Matrix.mul_assoc (symIsometry ℓ (BitString n)) (symIsometry ℓ (BitString n))ᴴ,
+            symIsometry_mul_conjTranspose,
+            ← Matrix.mul_assoc (symProj ℓ (BitString n)) (prodOp (fun _ : Fin ℓ => hadamardN n)),
+            prodOp_comm_symProj]
           simp only [Matrix.mul_assoc]
     _ = (symIsometry (ℓ + 1) (BitString n))ᴴ *
           (∑ y : BitString n, hadamardN n y x • symInsertOp ℓ y) *
-          symIsometry ℓ (BitString n) := by rw [hconj, hR]
+          symIsometry ℓ (BitString n) := by rw [hconj, symProj_mul_symIsometry]
     _ = ∑ y : BitString n, hadamardN n y x • createOp ℓ y := by
           rw [Matrix.mul_sum, Matrix.sum_mul]
-          refine Finset.sum_congr rfl fun y _ => ?_
-          rw [Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_assoc,
-            symInsertOp_mul_symIsometry, ← Matrix.mul_assoc,
-            symIsometry_conjTranspose_mul, Matrix.one_mul]
+          exact Finset.sum_congr rfl fun y _ => by
+            rw [Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_assoc,
+              symInsertOp_mul_symIsometry, ← Matrix.mul_assoc,
+              symIsometry_conjTranspose_mul, Matrix.one_mul]
 
 /-- Hadamard transformation of annihilation operators:
 `U_H^{(ℓ)} a_x U_H^{(ℓ+1)} = ∑_y (H^{⊗ n})_{x, y} a_y`
@@ -1295,6 +1083,25 @@ theorem sum_nonZero_fockOcc (s : Sym (BitString n) ℓ) :
   have h := Finset.add_sum_erase univ (fockOcc s) (mem_univ (0 : BitString n))
   rw [sum_fockOcc] at h
   unfold nonZeroOcc
+  omega
+
+/-- Every nonzero mode of an `r`-condensate has occupation at most `r`. -/
+theorem fockOcc_le_of_isCondensate {n ℓ r : ℕ} {s : Sym (BitString n) ℓ}
+    (hs : IsCondensate n ℓ r s) {x : BitString n} (hx : x ≠ 0) :
+    fockOcc s x ≤ r :=
+  (Finset.single_le_sum (f := fockOcc s) (fun _ _ => Nat.zero_le _)
+    (mem_erase.mpr ⟨hx, mem_univ x⟩)).trans ((sum_nonZero_fockOcc n ℓ s).le.trans hs)
+
+/-- If some nonzero mode `z` is occupied in `s`, then `fockOcc s 0 + 1 ≤ ℓ`. -/
+theorem fockOcc_zero_add_one_le {n ℓ : ℕ} {s : Sym (BitString n) ℓ}
+    {z : BitString n} (hz : z ≠ 0) (hzu : z ∈ s) :
+    fockOcc s 0 + 1 ≤ ℓ := by
+  have hz1 : 1 ≤ fockOcc s z := fockOcc_pos_iff_mem.mpr hzu
+  have hle : fockOcc s z ≤ nonZeroOcc n ℓ s :=
+    (Finset.single_le_sum (f := fockOcc s) (fun _ _ => Nat.zero_le _)
+      (mem_erase.mpr ⟨hz, mem_univ z⟩)).trans_eq (sum_nonZero_fockOcc n ℓ s)
+  have h0 := fockOcc_le s 0
+  rw [nonZeroOcc_eq] at hle
   omega
 
 @[simp, scoped grind =]
@@ -1361,11 +1168,9 @@ theorem one_sub_qeProj (o : ℕ) :
   simp only [Matrix.sub_apply, Matrix.one_apply, qeProj, qeGeProj, IsQuasiEven, diagonal_apply]
   by_cases hts : t = s
   · subst hts
-    by_cases h : oddNonZeroCount n ℓ t ≤ o
-    · have h' : ¬(o + 1 ≤ oddNonZeroCount n ℓ t) := by omega
-      simp [h, h']
-    · have h' : o + 1 ≤ oddNonZeroCount n ℓ t := by omega
-      simp [h, h']
+    by_cases hle : oddNonZeroCount n ℓ t ≤ o
+    · simp [hle, show ¬o + 1 ≤ oddNonZeroCount n ℓ t by omega]
+    · simp [hle, show o + 1 ≤ oddNonZeroCount n ℓ t by omega]
   · simp [hts]
 
 theorem qeGeProj_mul_qeProj_eq_zero {o₁ o₂ : ℕ} (h : o₂ < o₁) :
@@ -1375,10 +1180,9 @@ theorem qeGeProj_mul_qeProj_eq_zero {o₁ o₂ : ℕ} (h : o₂ < o₁) :
     Matrix.zero_apply]
   by_cases hts : t = s
   · subst hts
-    by_cases h1 : o₁ ≤ oddNonZeroCount n ℓ t
-    · have h2 : ¬(oddNonZeroCount n ℓ t ≤ o₂) := by omega
-      simp [h1, h2]
-    · simp [h1]
+    by_cases hle : o₁ ≤ oddNonZeroCount n ℓ t
+    · simp [hle, show ¬oddNonZeroCount n ℓ t ≤ o₂ by omega]
+    · simp [hle]
   · simp [hts]
 
 theorem normBound_conProj (r : ℕ) : NormBound (conProj n ℓ r) 1 :=
@@ -1412,8 +1216,11 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 matrix `A`: if `|f (hA.eigenvalues i)| ≤ B` for every eigenvalue index `i`, then
 `NormBound (cfc f A) B`. -/
 theorem normBound_cfc_of_abs_le {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f : ℝ → ℝ} {B : ℝ}
-    (hB : 0 ≤ B) (hf : ∀ i : ι, |f (hA.eigenvalues i)| ≤ B) :
+    (hf : ∀ i : ι, |f (hA.eigenvalues i)| ≤ B) :
     NormBound (cfc f A) B := by
+  rcases isEmpty_or_nonempty ι with _ | ⟨⟨i₀⟩⟩
+  · exact NormBound.of_isEmpty _ _
+  have hB : 0 ≤ B := (abs_nonneg _).trans (hf i₀)
   intro φ
   have hcont : ContinuousOn f (spectrum ℝ A) :=
     Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix A f
@@ -1423,11 +1230,11 @@ theorem normBound_cfc_of_abs_le {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f :
       Unitary.coe_mul_star_self hA.eigenvectorUnitary
   have hsq : ‖(cfc f A).toEuclideanLin φ‖ ^ 2 ≤ (B * ‖φ‖) ^ 2 := by
     rw [EuclideanSpace.norm_sq_eq, mul_pow, EuclideanSpace.norm_sq_eq]
-    have hstar : (cfc f A)ᴴ = cfc f A := by
-      simpa only [Matrix.star_eq_conjTranspose] using
-        (cfc_predicate f A : IsSelfAdjoint (cfc f A)).star_eq
     have hmul : (cfc f A)ᴴ * cfc f A = cfc (fun x : ℝ => (f x) ^ 2) A := by
-      rw [hstar, ← cfc_mul f f A hcont hcont]
+      rw [show (cfc f A)ᴴ = cfc f A from by
+          simpa only [Matrix.star_eq_conjTranspose] using
+            (cfc_predicate f A : IsSelfAdjoint (cfc f A)).star_eq,
+        ← cfc_mul f f A hcont hcont]
       exact cfc_congr fun x _ => (sq (f x)).symm
     have h2 := Matrix.sum_norm_sq_mulVec_eq_re_dotProduct (cfc f A) φ.ofLp
     rw [hmul, hA.re_star_dotProduct_cfc_mulVec] at h2
@@ -1436,9 +1243,10 @@ theorem normBound_cfc_of_abs_le {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f :
       rw [Matrix.sum_norm_sq_isometry_mulVec hU φ.ofLp, Matrix.re_star_dotProduct_self]
     rw [← hparseval, Finset.mul_sum]
     simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, RCLike.re_to_complex] using
-      h2.le.trans (Finset.sum_le_sum fun i _ =>
-        mul_le_mul_of_nonneg_right
-          (by rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) (hf i) 2) (sq_nonneg _))
+      h2.le.trans (Finset.sum_le_sum fun i _ => by
+        have hfi : f (hA.eigenvalues i) ^ 2 ≤ B ^ 2 := by
+          rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) (hf i) 2
+        gcongr)
   exact (pow_le_pow_iff_left₀ (norm_nonneg _) (mul_nonneg hB (norm_nonneg _)) two_ne_zero).mp hsq
 
 end SpectralBound

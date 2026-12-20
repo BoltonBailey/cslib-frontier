@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.PolynomialApprox
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -123,34 +122,20 @@ private theorem sum_sqrtCoeff_le_one : ∀ d : ℕ, ∑ k ∈ Finset.Icc 1 d, sq
         ← Finset.sum_sigma (Finset.Icc 2 (d + 2)) (fun k => Finset.Icc 1 (k - 1))
           (fun p => sqrtCoeff p.2 * sqrtCoeff (p.1 - p.2))]
       let f : (Σ _k : ℕ, ℕ) → ℕ × ℕ := fun p => (p.2, p.1 - p.2)
-      have hinj : Set.InjOn f ((Finset.Icc 2 (d + 2)).sigma (fun k => Finset.Icc 1 (k - 1))) := by
-        rintro ⟨k₁, i₁⟩ h1 ⟨k₂, i₂⟩ h2 heq
-        simp only [Finset.mem_coe, Finset.mem_sigma, mem_Icc, f] at h1 h2 heq
-        have hi : i₁ = i₂ := congrArg Prod.fst heq
-        have hj : k₁ - i₁ = k₂ - i₂ := congrArg Prod.snd heq
-        subst hi
+      rw [← Finset.sum_image (g := f) (f := fun q => sqrtCoeff q.1 * sqrtCoeff q.2)
+        fun a ha b hb h => by
+        rcases a with ⟨k₁, i₁⟩; rcases b with ⟨k₂, i₂⟩
+        simp only [Finset.mem_coe, Finset.mem_sigma, mem_Icc, f, Prod.mk.injEq] at ha hb h
+        obtain ⟨rfl, h2⟩ := h
         congr 1
-        omega
-      have hsub : ((Finset.Icc 2 (d + 2)).sigma (fun k => Finset.Icc 1 (k - 1))).image f ⊆
-          Finset.Icc 1 (d + 1) ×ˢ Finset.Icc 1 (d + 1) := by
-        refine Finset.image_subset_iff.mpr fun p hp => ?_
-        rcases p with ⟨k, i⟩
-        simp only [Finset.mem_sigma, mem_Icc, mem_product, f] at hp ⊢
-        omega
-      calc ∑ p ∈ (Finset.Icc 2 (d + 2)).sigma (fun k => Finset.Icc 1 (k - 1)),
-              sqrtCoeff p.2 * sqrtCoeff (p.1 - p.2)
-          = ∑ q ∈ ((Finset.Icc 2 (d + 2)).sigma (fun k => Finset.Icc 1 (k - 1))).image f,
-              sqrtCoeff q.1 * sqrtCoeff q.2 := by
-            rw [Finset.sum_image (fun a ha b hb h => hinj ha hb h)]
-        _ ≤ ∑ q ∈ Finset.Icc 1 (d + 1) ×ˢ Finset.Icc 1 (d + 1), sqrtCoeff q.1 * sqrtCoeff q.2 :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsub
-              (fun _ _ _ => mul_nonneg (sqrtCoeff_nonneg _) (sqrtCoeff_nonneg _))
-    have hsq : (∑ i ∈ Finset.Icc 1 (d + 1), sqrtCoeff i) *
-        (∑ j ∈ Finset.Icc 1 (d + 1), sqrtCoeff j) ≤ 1 := by
-      have hnn : 0 ≤ ∑ i ∈ Finset.Icc 1 (d + 1), sqrtCoeff i :=
-        Finset.sum_nonneg fun _ _ => sqrtCoeff_nonneg _
-      nlinarith
-    linarith
+        omega]
+      refine Finset.sum_le_sum_of_subset_of_nonneg (Finset.image_subset_iff.mpr fun ⟨k, i⟩ hp => ?_)
+        (fun _ _ _ => mul_nonneg (sqrtCoeff_nonneg _) (sqrtCoeff_nonneg _))
+      simp only [Finset.mem_sigma, mem_Icc, mem_product, f] at hp ⊢
+      omega
+    have hnn : 0 ≤ ∑ i ∈ Finset.Icc 1 (d + 1), sqrtCoeff i :=
+      Finset.sum_nonneg fun _ _ => sqrtCoeff_nonneg _
+    nlinarith
 
 /-- Each binomial series coefficient of `1 - √(1 - u)` is bounded by `1`. -/
 theorem sqrtCoeff_le_one (k : ℕ) : sqrtCoeff k ≤ 1 := by
@@ -344,25 +329,11 @@ private theorem polyL1Norm_krausPoly_le_two (d'' : ℕ) (b : Bool) :
   | false =>
     calc polyL1Norm ((1 : ℝ[X]) - X ^ 2)
         ≤ polyL1Norm (1 : ℝ[X]) + polyL1Norm (X ^ 2 : ℝ[X]) := polyL1Norm_sub_le _ _
-      _ = 2 := by
-          have h1 : polyL1Norm (1 : ℝ[X]) = 1 := by simp [polyL1Norm]
-          have h2 : polyL1Norm (X ^ 2 : ℝ[X]) = 1 := by
-            rw [polyL1Norm, Polynomial.natDegree_X_pow, Finset.sum_eq_single 2]
-            · simp
-            · intro j _ hj; simp [Polynomial.coeff_X_pow, hj]
-            · simp
-          linarith
+      _ = 2 := by rw [← pow_zero (X : ℝ[X]), polyL1Norm_X_pow, polyL1Norm_X_pow]; norm_num
   | true =>
-    have hsum_comp : ∀ (s : Finset ℕ) (f : ℕ → ℝ[X]) (q : ℝ[X]),
-        (∑ k ∈ s, f k).comp q = ∑ k ∈ s, (f k).comp q := by
-      intro s f q
-      classical
-      induction s using Finset.induction_on with
-      | empty => simp
-      | insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, Polynomial.add_comp, ih]
     have hcomp : (tSqrtPoly d'').comp ((X : ℝ[X]) ^ 2) =
         1 - ∑ k ∈ Finset.Icc 1 d'', C (sqrtCoeff k * (2 : ℝ)⁻¹ ^ k) * X ^ (2 * k) := by
-      rw [tSqrtPoly, Polynomial.sub_comp, Polynomial.one_comp, hsum_comp]
+      rw [tSqrtPoly, Polynomial.sub_comp, Polynomial.one_comp, Polynomial.sum_comp]
       congr 1
       refine Finset.sum_congr rfl fun k _ => ?_
       rw [Polynomial.mul_comp, Polynomial.C_comp, Polynomial.pow_comp, Polynomial.X_comp, ← pow_mul]
@@ -374,15 +345,11 @@ private theorem polyL1Norm_krausPoly_le_two (d'' : ℕ) (b : Bool) :
             ≤ ∑ k ∈ Finset.Icc 1 d'',
                 polyL1Norm (C (sqrtCoeff k * (2 : ℝ)⁻¹ ^ k) * (X : ℝ[X]) ^ (2 * k)) :=
               polyL1Norm_sum_le _ _
-          _ = ∑ k ∈ Finset.Icc 1 d'', sqrtCoeff k * (2 : ℝ)⁻¹ ^ k := by
-              refine Finset.sum_congr rfl fun k _ => ?_
-              rw [polyL1Norm_C_mul, abs_of_nonneg (mul_nonneg (sqrtCoeff_nonneg k) (by positivity))]
-              have hXp : polyL1Norm ((X : ℝ[X]) ^ (2 * k)) = 1 := by
-                rw [polyL1Norm, Polynomial.natDegree_X_pow, Finset.sum_eq_single (2 * k)]
-                · simp
-                · intro j _ hj; simp [Polynomial.coeff_X_pow, hj]
-                · simp
-              rw [hXp, mul_one]
+          _ = ∑ k ∈ Finset.Icc 1 d'', sqrtCoeff k * (2 : ℝ)⁻¹ ^ k :=
+              Finset.sum_congr rfl fun k _ => by
+                rw [polyL1Norm_C_mul,
+                  abs_of_nonneg (mul_nonneg (sqrtCoeff_nonneg k) (by positivity)),
+                  polyL1Norm_X_pow, mul_one]
           _ ≤ 3 / 8 := by
               rcases eq_or_ne d'' 0 with rfl | hd''
               · norm_num
@@ -392,11 +359,9 @@ private theorem polyL1Norm_krausPoly_le_two (d'' : ℕ) (b : Bool) :
                 have htail : ∑ k ∈ Finset.Icc 2 d'', sqrtCoeff k * (2 : ℝ)⁻¹ ^ k ≤
                     (∑ k ∈ Finset.Icc 2 d'', sqrtCoeff k) * (1 / 4) := by
                   rw [Finset.sum_mul]
-                  refine Finset.sum_le_sum fun k hk => mul_le_mul_of_nonneg_left ?_
-                    (sqrtCoeff_nonneg k)
-                  calc (2 : ℝ)⁻¹ ^ k ≤ (2 : ℝ)⁻¹ ^ 2 :=
-                        pow_le_pow_of_le_one (by norm_num) (by norm_num) (mem_Icc.mp hk).1
-                    _ = 1 / 4 := by norm_num
+                  refine Finset.sum_le_sum fun k hk => mul_le_mul_of_nonneg_left
+                    ((pow_le_pow_of_le_one (by norm_num) (by norm_num) (mem_Icc.mp hk).1).trans_eq
+                      (by norm_num)) (sqrtCoeff_nonneg k)
                 have hrest : ∑ k ∈ Finset.Icc 2 d'', sqrtCoeff k ≤ 1 / 2 := by
                   have htot := sum_sqrtCoeff_le_one d''
                   rw [h1, Finset.sum_insert (by simp), sqrtCoeff_one] at htot
@@ -408,15 +373,11 @@ private theorem polyL1Norm_krausPoly_le_two (d'' : ℕ) (b : Bool) :
               C (sqrtCoeff k * (2 : ℝ)⁻¹ ^ k) * (X : ℝ[X]) ^ (2 * k))
           ≤ polyL1Norm (1 : ℝ[X]) + polyL1Norm (∑ k ∈ Finset.Icc 1 d'',
               C (sqrtCoeff k * (2 : ℝ)⁻¹ ^ k) * (X : ℝ[X]) ^ (2 * k)) := polyL1Norm_sub_le _ _
-        _ ≤ 1 + 3 / 8 := by
-            have h1 : polyL1Norm (1 : ℝ[X]) = 1 := by simp [polyL1Norm]
-            linarith
+        _ ≤ 1 + 3 / 8 := by rw [← pow_zero (X : ℝ[X]), polyL1Norm_X_pow]; linarith
         _ = 11 / 8 := by norm_num
     rw [krausPoly, mul_assoc, polyL1Norm_C_mul, abs_of_nonneg (Real.sqrt_nonneg 2),
       polyL1Norm_X_mul]
-    have hsqrt2 : Real.sqrt 2 ≤ 16 / 11 := by
-      rw [Real.sqrt_le_left (by norm_num)]
-      norm_num
+    have hsqrt2 : Real.sqrt 2 ≤ 16 / 11 := by rw [Real.sqrt_le_left (by norm_num)]; norm_num
     nlinarith [polyL1Norm_nonneg ((tSqrtPoly d'').comp ((X : ℝ[X]) ^ 2))]
 
 /-- Kraus operator eigenvalue functions `e_0(γ) = 1 - exp(-κ γ)` (`false`) and
@@ -547,22 +508,18 @@ private theorem listProd_fockHadamard_conj_diagonal (n ℓ : ℕ) :
 
 private theorem normBound_krausOp (n ℓ : ℕ) {κ : ℝ} (hκ : 0 ≤ κ) (b : Bool) (y : BitString n) :
     NormBound (krausOp n ℓ κ b y) 1 := by
-  refine normBound_cfc_of_abs_le (posSemidef_singleHop_sq n ℓ y).isHermitian zero_le_one fun i => ?_
-  have heig := (posSemidef_singleHop_sq n ℓ y).eigenvalues_nonneg i
-  rw [abs_of_nonneg (krausEigFn_nonneg hκ heig b)]
+  refine normBound_cfc_of_abs_le (posSemidef_singleHop_sq n ℓ y).isHermitian fun i => ?_
+  rw [abs_of_nonneg (krausEigFn_nonneg hκ ((posSemidef_singleHop_sq n ℓ y).eigenvalues_nonneg i) b)]
   exact krausEigFn_le_one b
 
 private theorem normBound_sandwichedKrausOp (n ℓ : ℕ) {κ : ℝ} (hκ : 0 ≤ κ) (R r : ℕ) (b : Bool)
     (y : BitString n) : NormBound (sandwichedKrausOp n ℓ κ R r b y) 1 := by
   unfold sandwichedKrausOp
-  have hpsd : (conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R).PosSemidef := by
-    have h := (posSemidef_singleHop_sq n ℓ y).mul_mul_conjTranspose_same (conProj n ℓ R)
-    rwa [(conProj_isHermitian n ℓ R).eq] at h
+  have hpsd := posSemidef_conProj_singleHop_sq n ℓ R y
   have hmid : NormBound (cfc (krausEigFn κ b)
       (conProj n ℓ R * (singleHop n ℓ y * singleHop n ℓ y) * conProj n ℓ R)) 1 := by
-    refine normBound_cfc_of_abs_le hpsd.isHermitian zero_le_one fun i => ?_
-    have heig := hpsd.eigenvalues_nonneg i
-    rw [abs_of_nonneg (krausEigFn_nonneg hκ heig b)]
+    refine normBound_cfc_of_abs_le hpsd.isHermitian fun i => ?_
+    rw [abs_of_nonneg (krausEigFn_nonneg hκ (hpsd.eigenvalues_nonneg i) b)]
     exact krausEigFn_le_one b
   simpa only [one_mul] using ((normBound_conProj n ℓ r).mul hmid).mul (normBound_conProj n ℓ r)
 
@@ -608,85 +565,6 @@ private theorem sandwichedKrausOp_zero_eq {n ℓ R r : ℕ} (h : r ≤ R) (κ : 
       simp [hs, hsR]
     · simp [hs]
   · simp [hst]
-
-private theorem normBound_listProd_sub_of_step {α : Type*} [Fintype α] [DecidableEq α] :
-    ∀ (l₁ l₂ : List (Matrix α α ℂ)) {δ : ℝ}, 0 ≤ δ →
-      (hlen : l₁.length = l₂.length) →
-      (∀ A ∈ l₁, NormBound A 1) →
-      (∀ B ∈ l₂, NormBound B (1 + δ)) →
-      (∀ i : Fin l₁.length, NormBound (l₁[i] - l₂[i.cast hlen]) δ) →
-      NormBound (l₁.prod - l₂.prod) ((l₁.length : ℝ) * δ * (1 + δ) ^ l₁.length)
-  | [], [], _, _, _, _, _, _ => by
-    simp only [List.prod_nil, sub_self, List.length_nil, Nat.cast_zero, zero_mul]
-    exact normBound_zero le_rfl
-  | A :: l₁, B :: l₂, δ, hδ, hlen, h1, h2, hstep => by
-    have hlen' : l₁.length = l₂.length := Nat.succ.inj hlen
-    have hA : NormBound A 1 := h1 A (by simp)
-    have hAB : NormBound (A - B) δ := hstep ⟨0, Nat.succ_pos _⟩
-    have hl₂_prod : NormBound l₂.prod ((1 + δ) ^ l₁.length) := by
-      clear hA hAB hstep h1 hlen
-      have h2' : ∀ B ∈ l₂, NormBound B (1 + δ) := fun B hB => h2 B (List.mem_cons_of_mem _ hB)
-      clear h2
-      induction l₁ generalizing l₂ with
-      | nil =>
-        cases l₂ with
-        | nil => intro φ; simp
-        | cons _ _ => simp at hlen'
-      | cons _ tl ih =>
-        cases l₂ with
-        | nil => simp at hlen'
-        | cons b tl₂ =>
-          rw [List.prod_cons, List.length_cons, pow_succ']
-          exact (h2' b (List.mem_cons_self ..)).mul
-            (ih tl₂ (Nat.succ.inj hlen') fun x hx => h2' x (List.mem_cons_of_mem _ hx))
-    have hih := normBound_listProd_sub_of_step l₁ l₂ hδ hlen'
-      (fun x hx => h1 x (by simp [hx]))
-      (fun x hx => h2 x (by simp [hx]))
-      (fun i => hstep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
-    have hsplit : (A :: l₁).prod - (B :: l₂).prod =
-        A * (l₁.prod - l₂.prod) + (A - B) * l₂.prod := by
-      simp only [List.prod_cons, Matrix.mul_sub, Matrix.sub_mul]
-      abel
-    rw [hsplit, List.length_cons]
-    refine ((hA.mul hih).add (hAB.mul hl₂_prod)).mono ?_
-    have hpow_le : (1 + δ) ^ l₁.length ≤ (1 + δ) ^ (l₁.length + 1) :=
-      pow_le_pow_right₀ (by linarith) (Nat.le_succ _)
-    cast_nlinarith [mul_nonneg (Nat.cast_nonneg l₁.length) hδ]
-
-private theorem normBound_listProd_contractions_sub {α : Type*} [Fintype α] [DecidableEq α] :
-    ∀ (l₁ l₂ : List (Matrix α α ℂ)) {δ : ℝ}, 0 ≤ δ →
-      (hlen : l₁.length = l₂.length) →
-      (∀ A ∈ l₁, NormBound A 1) →
-      (∀ B ∈ l₂, NormBound B 1) →
-      (∀ i : Fin l₁.length, NormBound (l₁[i] - l₂[i.cast hlen]) δ) →
-      NormBound (l₁.prod - l₂.prod) ((l₁.length : ℝ) * δ)
-  | [], [], _, _, _, _, _, _ => by
-    simp only [List.prod_nil, sub_self, List.length_nil, Nat.cast_zero, zero_mul]
-    exact normBound_zero le_rfl
-  | A :: l₁, B :: l₂, δ, hδ, hlen, h1, h2, hstep => by
-    have hlen' : l₁.length = l₂.length := Nat.succ.inj hlen
-    have hl₂_prod : NormBound l₂.prod 1 := by
-      clear h1 hstep hlen hlen'
-      have h2' : ∀ B ∈ l₂, NormBound B 1 := fun B hB => h2 B (List.mem_cons_of_mem _ hB)
-      clear h2
-      induction l₂ with
-      | nil => intro φ; simp
-      | cons x xs ih =>
-        rw [List.prod_cons]
-        simpa only [one_mul] using
-          (h2' x (List.mem_cons_self ..)).mul
-            (ih fun y hy => h2' y (List.mem_cons_of_mem _ hy))
-    have hih := normBound_listProd_contractions_sub l₁ l₂ hδ hlen'
-      (fun x hx => h1 x (by simp [hx]))
-      (fun x hx => h2 x (by simp [hx]))
-      (fun i => hstep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
-    have hsplit : (A :: l₁).prod - (B :: l₂).prod =
-        A * (l₁.prod - l₂.prod) + (A - B) * l₂.prod := by
-      simp only [List.prod_cons, Matrix.mul_sub, Matrix.sub_mul]
-      abel
-    rw [hsplit, List.length_cons]
-    refine (((h1 A (by simp)).mul hih).add ((hstep ⟨0, Nat.succ_pos _⟩).mul hl₂_prod)).mono ?_
-    cast_linarith
 
 end KrausOperators
 
@@ -783,6 +661,17 @@ private noncomputable def krausPolyOp (n ℓ : ℕ) (κ : ℝ) (d'' : ℕ) (b : 
   cfc (fun γ : ℝ => (krausPoly d'' b).eval (Real.exp (-κ * γ / 2)))
     (singleHop n ℓ y * singleHop n ℓ y)
 
+private theorem inv_two_pow_krausSqrtDeg_le (m : ℕ) {ε : ℝ} (hε : 0 < ε) :
+    (2 : ℝ)⁻¹ ^ krausSqrtDeg m ε ≤ ε / (4 * (m + 1 : ℝ)) := by
+  set L := flatLogParam (ε / (4 * (m + 1 : ℝ)))
+  have h1 : (2 : ℝ)⁻¹ ^ krausSqrtDeg m ε ≤ (4 : ℝ)⁻¹ ^ L := by
+    rw [← show (2 : ℝ)⁻¹ ^ (2 * L) = (4 : ℝ)⁻¹ ^ L by rw [pow_mul]; norm_num]
+    exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by rw [krausSqrtDeg_eq]; omega)
+  have h2 := inv_four_pow_le_exp_neg L
+  have h3 : Real.exp (-(L : ℝ)) ≤ (ε / (4 * (m + 1 : ℝ))) / 4 :=
+    exp_neg_flatLogParam_le (by positivity)
+  linarith [show 0 < ε / (4 * (m + 1 : ℝ)) by positivity]
+
 private theorem normBound_prod_krausOp_sub_krausPolyOp {n ℓ m : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (x : Fin m → Bool) (y : Fin m → BitString n) :
@@ -791,16 +680,7 @@ private theorem normBound_prod_krausOp_sub_krausPolyOp {n ℓ m : ℕ} {κ ε : 
        (List.ofFn fun i : Fin m => krausPolyOp n ℓ κ (krausSqrtDeg m ε) (x i) (y i)).prod)
       (ε / 2) := by
   set d'' := krausSqrtDeg m ε
-  have hδ_le : (2 : ℝ)⁻¹ ^ d'' ≤ ε / (4 * (m + 1 : ℝ)) := by
-    set L := flatLogParam (ε / (4 * (m + 1 : ℝ)))
-    have h1 : (2 : ℝ)⁻¹ ^ d'' ≤ (4 : ℝ)⁻¹ ^ L := by
-      have hpow : (2 : ℝ)⁻¹ ^ (2 * L) = (4 : ℝ)⁻¹ ^ L := by rw [pow_mul]; norm_num
-      rw [← hpow]
-      exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by dsimp [d'', krausSqrtDeg]; omega)
-    have h2 : (4 : ℝ)⁻¹ ^ L ≤ Real.exp (-(L : ℝ)) := inv_four_pow_le_exp_neg L
-    have h3 : Real.exp (-(L : ℝ)) ≤ (ε / (4 * (m + 1 : ℝ))) / 4 :=
-      exp_neg_flatLogParam_le (by positivity)
-    linarith [show 0 < ε / (4 * (m + 1 : ℝ)) by positivity]
+  have hδ_le := inv_two_pow_krausSqrtDeg_le m hε0
   have hdiff_i (i : Fin m) :
       NormBound (krausOp n ℓ κ (x i) (y i) - krausPolyOp n ℓ κ d'' (x i) (y i))
         (ε / (4 * (m + 1 : ℝ))) := by
@@ -810,24 +690,20 @@ private theorem normBound_prod_krausOp_sub_krausPolyOp {n ℓ m : ℕ} {κ ε : 
         (fun γ : ℝ => (krausPoly d'' (x i)).eval (Real.exp (-κ * γ / 2)))
         (singleHop n ℓ (y i) * singleHop n ℓ (y i))
         (continuousOn_spectrum_matrix _ _) (continuousOn_spectrum_matrix _ _)]
-    refine normBound_cfc_of_abs_le hpsd.isHermitian (by positivity) fun k => ?_
+    refine normBound_cfc_of_abs_le hpsd.isHermitian fun k => ?_
     rw [abs_sub_comm]
     exact (abs_krausPoly_sub_krausEigFn_le d'' hκ0 (hpsd.eigenvalues_nonneg k) (x i)).trans hδ_le
   have hP_norm (i : Fin m) :
       NormBound (krausPolyOp n ℓ κ d'' (x i) (y i)) (1 + ε / (4 * (m + 1 : ℝ))) := by
-    have hrew : krausPolyOp n ℓ κ d'' (x i) (y i) =
-        krausOp n ℓ κ (x i) (y i) +
-          (krausPolyOp n ℓ κ d'' (x i) (y i) - krausOp n ℓ κ (x i) (y i)) := by
-      abel
-    rw [hrew]
-    refine (normBound_krausOp n ℓ hκ0 (x i) (y i)).add ?_
-    have := (hdiff_i i).neg
-    rwa [neg_sub] at this
-  have hhyb := normBound_listProd_sub_of_step
+    rw [show krausPolyOp n ℓ κ d'' (x i) (y i) =
+      krausOp n ℓ κ (x i) (y i) + -(krausOp n ℓ κ (x i) (y i) - krausPolyOp n ℓ κ d'' (x i) (y i))
+      by abel]
+    exact (normBound_krausOp n ℓ hκ0 (x i) (y i)).add (hdiff_i i).neg
+  have hhyb := normBound_listProd_sub
     (List.ofFn fun i : Fin m => krausOp n ℓ κ (x i) (y i))
     (List.ofFn fun i : Fin m => krausPolyOp n ℓ κ d'' (x i) (y i))
-    (δ := ε / (4 * (m + 1 : ℝ))) (by positivity)
-    (by simp)
+    (b := 1 + ε / (4 * (m + 1 : ℝ))) (δ := ε / (4 * (m + 1 : ℝ)))
+    (by linarith [show 0 ≤ ε / (4 * (m + 1 : ℝ)) by positivity]) (by positivity) (by simp)
     (fun A hA => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hA; exact normBound_krausOp n ℓ hκ0 _ _)
     (fun B hB => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hB; exact hP_norm i)
     (fun i => by
@@ -945,6 +821,12 @@ private theorem prod_krausPolyOp_eq_sum_matExp (n ℓ m d'' : ℕ) (κ : ℝ)
       Finset.sum_neg_distrib]
   · simp
 
+private theorem sum_abs_krausPoly_coeff_le_two (d'' : ℕ) (b : Bool) :
+    ∑ j : Fin (2 * d'' + 2 + 1), |(krausPoly d'' b).coeff j.val| ≤ 2 := by
+  rw [Fin.sum_univ_eq_sum_range (fun j => |(krausPoly d'' b).coeff j|) (2 * d'' + 2 + 1),
+    ← polyL1Norm_eq_sum_of_natDegree_le (natDegree_krausPoly_le d'' b)]
+  exact polyL1Norm_krausPoly_le_two d'' b
+
 private theorem normBound_sub_conProj_mul_prod_krausOp {n ℓ m r : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (x : Fin m → Bool) (y : Fin m → BitString n) (hy : ∀ i, y i ≠ 0) :
@@ -988,50 +870,35 @@ private theorem normBound_sub_conProj_mul_prod_krausOp {n ℓ m r : ℕ} {κ ε 
       rw [prod_krausPolyOp_eq_sum_matExp]
       dsimp only [A_poly, coeff_k, W_k]
       rw [← Finset.sum_sub_distrib, Matrix.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [← smul_sub, Matrix.smul_mul]
+      exact Finset.sum_congr rfl fun k _ => by rw [← smul_sub, Matrix.smul_mul]
     rw [hdiff]
     have hL1_prod : ∑ k : Fin m → Fin (K + 1), |coeff_k k| ≤ (2 : ℝ) ^ m := by
-      have heq : ∑ k : Fin m → Fin (K + 1), |coeff_k k| =
-          ∏ i : Fin m, ∑ j : Fin (K + 1), |(krausPoly d'' (x i)).coeff j.val| := by
-        rw [Fintype.prod_sum]
-        refine Finset.sum_congr rfl fun k _ => by simp only [coeff_k, Finset.abs_prod]
-      rw [heq]
-      calc ∏ i : Fin m, ∑ j : Fin (K + 1), |(krausPoly d'' (x i)).coeff j.val|
-          ≤ ∏ _i : Fin m, (2 : ℝ) := by
-            gcongr with i _
-            rw [Fin.sum_univ_eq_sum_range (fun j => |(krausPoly d'' (x i)).coeff j|) (K + 1),
-              ← polyL1Norm_eq_sum_of_natDegree_le (natDegree_krausPoly_le d'' (x i))]
-            exact polyL1Norm_krausPoly_le_two d'' (x i)
+      calc ∑ k : Fin m → Fin (K + 1), |coeff_k k|
+          = ∏ i : Fin m, ∑ j : Fin (K + 1), |(krausPoly d'' (x i)).coeff j.val| := by
+            rw [Fintype.prod_sum]
+            exact Finset.sum_congr rfl fun k _ => by simp only [coeff_k, Finset.abs_prod]
+        _ ≤ ∏ _i : Fin m, (2 : ℝ) := by gcongr with i _; exact sum_abs_krausPoly_coeff_le_two d'' _
         _ = (2 : ℝ) ^ m := by simp
-    have hb := normBound_sum_smul (univ : Finset (Fin m → Fin (K + 1))) (fun k => (coeff_k k : ℂ))
+    refine (normBound_sum_smul (univ : Finset (Fin m → Fin (K + 1))) (fun k => (coeff_k k : ℂ))
       (fun k => (matExp (-W_k k) - realPolyEval (flatPoly (K * m * 32) r ε') (W_k k)) *
         conProj n ℓ r)
       (fun _ => ε')
-      (fun k _ => normBound_matExp_neg_sub_flatPoly_mul_conProj (by positivity) hε'_pos (hWk_cb k))
-    refine hb.mono ?_
-    have hsum_norm : ∑ k : Fin m → Fin (K + 1), ‖(coeff_k k : ℂ)‖ * ε' =
-        (∑ k : Fin m → Fin (K + 1), |coeff_k k|) * ε' := by
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => by rw [Complex.norm_real, Real.norm_eq_abs]
-    rw [hsum_norm]
+      (fun k _ => normBound_matExp_neg_sub_flatPoly_mul_conProj hε'_pos (hWk_cb k))).mono ?_
+    simp only [Complex.norm_real, Real.norm_eq_abs, ← Finset.sum_mul]
     calc (∑ k : Fin m → Fin (K + 1), |coeff_k k|) * ε'
         ≤ (2 : ℝ) ^ m * ε' := by gcongr
       _ = ε / 2 := by simp only [ε']; field_simp
   have hkill : (1 - conProj n ℓ (r + 2 * D)) * (A_poly * conProj n ℓ r) = 0 := by
-    have hterm (k : Fin m → Fin (K + 1)) :
-        (1 - conProj n ℓ (r + 2 * D)) *
-          (realPolyEval (flatPoly (K * m * 32) r ε') (W_k k) * conProj n ℓ r) = 0 := by
-      simp only [realPolyEval, Matrix.sum_mul, Matrix.mul_sum, Matrix.smul_mul, Matrix.mul_smul]
-      refine Finset.sum_eq_zero fun j hj => ?_
-      have hj_le : j ≤ D :=
-        (Nat.lt_succ_iff.mp (mem_range.mp hj)).trans (natDegree_flatPoly_le _ _ _)
-      rw [pow_mul_conProj_shift (hWk_cb k) r j, ← Matrix.mul_assoc, ← Matrix.mul_assoc]
-      have hzero : (1 - conProj n ℓ (r + 2 * D)) * conProj n ℓ (r + 2 * j) = 0 := by
-        rw [Matrix.sub_mul, Matrix.one_mul, conProj_mul_conProj_of_ge (by omega), sub_self]
-      rw [hzero, Matrix.zero_mul, Matrix.zero_mul, smul_zero]
-    simp only [A_poly, Matrix.sum_mul, Matrix.mul_sum, Matrix.smul_mul, Matrix.mul_smul]
-    exact Finset.sum_eq_zero fun k _ => by rw [hterm k, smul_zero]
+    simp only [A_poly, realPolyEval, Matrix.sum_mul, Matrix.mul_sum, Matrix.smul_mul,
+      Matrix.mul_smul]
+    refine Finset.sum_eq_zero fun k _ => ?_
+    rw [Finset.sum_eq_zero fun j hj => ?_, smul_zero]
+    have hj_le : j ≤ D :=
+      (Nat.lt_succ_iff.mp (mem_range.mp hj)).trans (natDegree_flatPoly_le _ _ _)
+    rw [pow_mul_conProj_shift (hWk_cb k) r j, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
+      show (1 - conProj n ℓ (r + 2 * D)) * conProj n ℓ (r + 2 * j) = 0 by
+        rw [Matrix.sub_mul, Matrix.one_mul, conProj_mul_conProj_of_ge (by omega), sub_self],
+      Matrix.zero_mul, Matrix.zero_mul, smul_zero]
   have hrew : ((1 - conProj n ℓ (r + 2 * D)) *
         (List.ofFn fun i : Fin m => krausOp n ℓ κ (x i) (y i)).prod) * conProj n ℓ r =
       (1 - conProj n ℓ (r + 2 * D)) *
@@ -1042,10 +909,9 @@ private theorem normBound_sub_conProj_mul_prod_krausOp {n ℓ m r : ℕ} {κ ε 
     simp only [Matrix.mul_add, Matrix.sub_mul, Matrix.mul_sub, Matrix.mul_assoc] at hkill ⊢
     rw [sub_add_sub_cancel, hkill, sub_zero]
   rw [hrew]
-  have hstep1 := normBound_prod_krausOp_sub_krausPolyOp (n := n) (ℓ := ℓ) hκ0 hε0 hε1 x y
-  have htot := (normBound_one_sub_conProj n ℓ (r + 2 * D)).mul
-    ((hstep1.mul (normBound_conProj n ℓ r)).add hstep2)
-  simpa only [one_mul, mul_one, add_halves] using htot
+  simpa only [one_mul, mul_one, add_halves] using (normBound_one_sub_conProj n ℓ (r + 2 * D)).mul
+    (((normBound_prod_krausOp_sub_krausPolyOp (n := n) (ℓ := ℓ) hκ0 hε0 hε1 x y).mul
+      (normBound_conProj n ℓ r)).add hstep2)
 
 private theorem cfc_krausPoly_exp_eq_sum_matExp {α : Type*} [Fintype α] [DecidableEq α]
     {A : Matrix α α ℂ} (hA : A.IsHermitian) (d'' : ℕ) (κ : ℝ) (b : Bool) :
@@ -1090,19 +956,7 @@ private theorem normBound_cfc_krausEigFn_sub_flatApprox {n ℓ r : ℕ} {κ ε :
   have hε'_pos : 0 < ε' := by positivity
   have hAh := hA.1.isHermitian
   have hδ_le : (2 : ℝ)⁻¹ ^ d'' ≤ (ε / 2) / (4 * (1 + 1 : ℝ)) := by
-    set L := flatLogParam ((ε / 2) / (4 * (1 + 1 : ℝ)))
-    have h1 : (2 : ℝ)⁻¹ ^ d'' ≤ (4 : ℝ)⁻¹ ^ L := by
-      have hpow : (2 : ℝ)⁻¹ ^ (2 * L) = (4 : ℝ)⁻¹ ^ L := by rw [pow_mul]; norm_num
-      have hge : 2 * L ≤ d'' := by
-        change 2 * flatLogParam ((ε / 2) / (4 * (1 + 1 : ℝ))) ≤
-          2 * flatLogParam ((ε / 2) / (4 * ((1 : ℕ) + 1 : ℝ))) + 2
-        norm_num
-      rw [← hpow]
-      exact pow_le_pow_of_le_one (by norm_num) (by norm_num) hge
-    have h2 : (4 : ℝ)⁻¹ ^ L ≤ Real.exp (-(L : ℝ)) := inv_four_pow_le_exp_neg L
-    have h3 : Real.exp (-(L : ℝ)) ≤ ((ε / 2) / (4 * (1 + 1 : ℝ))) / 4 :=
-      exp_neg_flatLogParam_le (by positivity)
-    linarith [show 0 < (ε / 2) / (4 * (1 + 1 : ℝ)) by positivity]
+    simpa only [Nat.cast_one] using inv_two_pow_krausSqrtDeg_le 1 (show 0 < ε / 2 by positivity)
   have hp1 : NormBound
       ((cfc (krausEigFn κ b) A -
         cfc (fun γ : ℝ => (krausPoly d'' b).eval (Real.exp (-κ * γ / 2))) A) * conProj n ℓ r)
@@ -1113,7 +967,7 @@ private theorem normBound_cfc_krausEigFn_sub_flatApprox {n ℓ r : ℕ} {κ ε :
     have hb : NormBound
         (cfc (fun γ : ℝ => krausEigFn κ b γ -
           (krausPoly d'' b).eval (Real.exp (-κ * γ / 2))) A) (ε / 4) := by
-      refine normBound_cfc_of_abs_le hAh (by positivity) fun i => ?_
+      refine normBound_cfc_of_abs_le hAh fun i => ?_
       rw [abs_sub_comm]
       exact (abs_krausPoly_sub_krausEigFn_le d'' hκ0 (hA.1.eigenvalues_nonneg i) b).trans
         (by linarith)
@@ -1134,40 +988,28 @@ private theorem normBound_cfc_krausEigFn_sub_flatApprox {n ℓ r : ℕ} {κ ε :
             realPolyEval (flatPoly (K * 1 * 32) r ε') (((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • A)) *
             conProj n ℓ r) := by
       rw [hcfc_eq, ← Finset.sum_sub_distrib, Matrix.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [← smul_sub, Matrix.smul_mul]
+      exact Finset.sum_congr rfl fun k _ => by rw [← smul_sub, Matrix.smul_mul]
     rw [hdiff]
     have hcb (k : Fin (K + 1)) :
         CondensateBounded n ℓ (((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • A) (K * 1 * 32) := by
-      have h1 := condensateBounded_sum_smul ({()} : Finset Unit)
-        (fun _ => κ * (k.val : ℝ) / 2) (fun _ _ => by positivity) (fun _ => A) (fun _ _ => hA)
-      simp only [Finset.sum_singleton] at h1
+      have h1 := condensateBounded_smul (show 0 ≤ κ * (k.val : ℝ) / 2 by positivity) hA
       refine ⟨h1.1, fun m' => (h1.2.1 m').mono ?_, h1.2.2⟩
       have hk_le : (k.val : ℝ) ≤ (K : ℝ) := Nat.cast_le.mpr (Nat.lt_succ_iff.mp k.isLt)
       have h32 : 0 ≤ (32 : ℝ) * ((m' + 1 : ℕ) : ℝ) := by positivity
       have hκk : κ * (k.val : ℝ) / 2 ≤ (K : ℝ) * 1 := by nlinarith
       nlinarith
-    have hb := normBound_sum_smul (univ : Finset (Fin (K + 1)))
+    refine (normBound_sum_smul (univ : Finset (Fin (K + 1)))
       (fun k => ((krausPoly d'' b).coeff k.val : ℂ))
       (fun k => (matExp (-(((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • A)) -
         realPolyEval (flatPoly (K * 1 * 32) r ε') (((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • A)) *
         conProj n ℓ r)
       (fun _ => ε')
-      (fun k _ => normBound_matExp_neg_sub_flatPoly_mul_conProj (by positivity) hε'_pos (hcb k))
-    refine hb.mono ?_
-    have hsum_norm : ∑ k : Fin (K + 1), ‖((krausPoly d'' b).coeff k.val : ℂ)‖ * ε' =
-        (∑ k : Fin (K + 1), |(krausPoly d'' b).coeff k.val|) * ε' := by
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun k _ => by rw [Complex.norm_real, Real.norm_eq_abs]
-    rw [hsum_norm]
-    have hL1 : ∑ k : Fin (K + 1), |(krausPoly d'' b).coeff k.val| ≤ 2 := by
-      rw [Fin.sum_univ_eq_sum_range (fun j => |(krausPoly d'' b).coeff j|) (K + 1),
-        ← polyL1Norm_eq_sum_of_natDegree_le (natDegree_krausPoly_le d'' b)]
-      exact polyL1Norm_krausPoly_le_two d'' b
+      (fun k _ => normBound_matExp_neg_sub_flatPoly_mul_conProj hε'_pos (hcb k))).mono ?_
+    simp only [Complex.norm_real, Real.norm_eq_abs, ← Finset.sum_mul]
     calc (∑ k : Fin (K + 1), |(krausPoly d'' b).coeff k.val|) * ε'
-        ≤ 2 * ε' := by gcongr
+        ≤ 2 * ε' := by gcongr; exact sum_abs_krausPoly_coeff_le_two d'' b
       _ = ε / 4 := by simp only [ε']; ring
-  have hsplit : (cfc (krausEigFn κ b) A -
+  rw [show (cfc (krausEigFn κ b) A -
       ∑ k : Fin (K + 1), ((krausPoly d'' b).coeff k.val : ℂ) •
         realPolyEval (flatPoly (K * 1 * 32) r ε') (((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • A)) *
       conProj n ℓ r =
@@ -1176,10 +1018,7 @@ private theorem normBound_cfc_krausEigFn_sub_flatApprox {n ℓ r : ℕ} {κ ε :
       (cfc (fun γ : ℝ => (krausPoly d'' b).eval (Real.exp (-κ * γ / 2))) A -
         ∑ k : Fin (K + 1), ((krausPoly d'' b).coeff k.val : ℂ) •
           realPolyEval (flatPoly (K * 1 * 32) r ε') (((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • A)) *
-        conProj n ℓ r := by
-    simp only [Matrix.sub_mul]
-    abel
-  rw [hsplit]
+        conProj n ℓ r by simp only [Matrix.sub_mul]; abel]
   refine (hp1.add hp2).mono ?_
   linarith
 
@@ -1202,11 +1041,8 @@ private theorem normBound_single_krausOp_sub_sandwiched {n ℓ r R : ℕ} {κ ε
     simp only [approx, Matrix.sum_mul, Matrix.smul_mul]
     refine Finset.sum_congr rfl fun k _ => ?_
     congr 1
-    have hcbW := condensateBounded_sum_smul ({()} : Finset Unit)
-      (fun _ => κ * (k.val : ℝ) / 2) (fun _ _ => by positivity) (fun _ => W) (fun _ _ => hWcb)
-    have hcbWR := condensateBounded_sum_smul ({()} : Finset Unit)
-      (fun _ => κ * (k.val : ℝ) / 2) (fun _ _ => by positivity) (fun _ => WR) (fun _ _ => hWRcb)
-    simp only [Finset.sum_singleton] at hcbW hcbWR
+    have hcbW := condensateBounded_smul (show 0 ≤ κ * (k.val : ℝ) / 2 by positivity) hWcb
+    have hcbWR := condensateBounded_smul (show 0 ≤ κ * (k.val : ℝ) / 2 by positivity) hWRcb
     have hag : conProj n ℓ R * (((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • W) * conProj n ℓ R =
         conProj n ℓ R * (((κ * (k.val : ℝ) / 2 : ℝ) : ℂ) • WR) * conProj n ℓ R := by
       simp only [WR, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_assoc]
@@ -1324,17 +1160,13 @@ theorem sandwichOuterRad_mono_m {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂) (r : ℕ)
 private theorem norm_prod_krausEigFn_le_one {ι : Type*} (s : Finset ι) {κ γ : ℝ} (hκ : 0 ≤ κ)
     (hγ : 0 ≤ γ) (b : ι → Bool) :
     ‖∏ i ∈ s, (krausEigFn κ (b i) γ : ℂ)‖ ≤ 1 := by
-  classical
   rw [norm_prod]
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha]
-    have h1 : ‖(krausEigFn κ (b a) γ : ℂ)‖ ≤ 1 := by
-      rw [Complex.norm_real, Real.norm_of_nonneg (krausEigFn_nonneg hκ hγ _)]
-      exact krausEigFn_le_one _
-    exact (mul_le_mul_of_nonneg_right h1
-      (Finset.prod_nonneg fun _ _ => norm_nonneg _)).trans (by linarith)
+  calc ∏ i ∈ s, ‖(krausEigFn κ (b i) γ : ℂ)‖
+      ≤ ∏ _i ∈ s, (1 : ℝ) := by
+        gcongr with i
+        rw [Complex.norm_real, Real.norm_of_nonneg (krausEigFn_nonneg hκ hγ _)]
+        exact krausEigFn_le_one _
+    _ = 1 := Finset.prod_const_one
 
 private theorem normBound_compl_conProj_mul_prod_krausOp {n ℓ m k r : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
@@ -1345,13 +1177,14 @@ private theorem normBound_compl_conProj_mul_prod_krausOp {n ℓ m k r : ℕ} {κ
         (List.ofFn fun i : Fin k => krausOp n ℓ κ (x i) (y i)).prod) * conProj n ℓ 0)
       (ε / (2 * (m + 1 : ℝ))) := by
   let nzIdx := (List.finRange k).filter fun i => y i ≠ 0
-  have hfactor := krausProd_split_zero (n := n) (ℓ := ℓ) κ x y
-  rw [hfactor, Matrix.mul_smul, Matrix.smul_mul]
+  rw [krausProd_split_zero (n := n) (ℓ := ℓ) κ x y, Matrix.mul_smul, Matrix.smul_mul]
   have hsc_le : ‖∏ i ∈ (univ : Finset (Fin k)).filter (fun i => y i = 0),
       (krausEigFn κ (x i) (ℓ : ℝ) : ℂ)‖ ≤ 1 :=
     norm_prod_krausEigFn_le_one _ hκ0 (Nat.cast_nonneg ℓ) x
   have hlen_le : nzIdx.length ≤ m :=
-    (List.length_filter_le _ _).trans (by rw [List.length_finRange]; exact hk)
+    (List.length_filter_le _ _).trans (by
+      rw [List.length_finRange]
+      exact hk)
   have hrad_le : 2 * aKrausDeg nzIdx.length 0 (ε / (2 * (m + 1 : ℝ))) ≤ r :=
     (Nat.mul_le_mul_left 2 (aKrausDeg_mono_m hlen_le 0 (by positivity))).trans hr
   have hnz_bound := normBound_sub_conProj_mul_prod_krausOp (n := n) (ℓ := ℓ)
@@ -1367,13 +1200,16 @@ private theorem normBound_compl_conProj_mul_prod_krausOp {n ℓ m k r : ℕ} {κ
     rw [Matrix.mul_sub, Matrix.mul_one, Matrix.sub_mul, Matrix.one_mul,
       conProj_mul_conProj_of_ge (by omega)]
     abel
-  intro φ
-  rw [map_smul, LinearMap.smul_apply, norm_smul, hproj_sub, Matrix.mul_assoc, Matrix.mul_assoc]
-  have hb := ((normBound_one_sub_conProj n ℓ r).mul hnz_bound) φ
-  simp only [one_mul, Matrix.mul_assoc] at hb
-  calc ‖_‖ * ‖_‖ ≤ 1 * (ε / (2 * (m + 1 : ℝ)) * ‖φ‖) :=
-        mul_le_mul hsc_le hb (norm_nonneg _) zero_le_one
-    _ = ε / (2 * (m + 1 : ℝ)) * ‖φ‖ := one_mul _
+  rw [hproj_sub, Matrix.mul_assoc, Matrix.mul_assoc]
+  have hb : NormBound
+      ((1 - conProj n ℓ r) *
+        ((1 - conProj n ℓ (0 + 2 * aKrausDeg nzIdx.length 0 (ε / (2 * (m + 1 : ℝ))))) *
+          ((List.ofFn fun j : Fin nzIdx.length =>
+              krausOp n ℓ κ (x nzIdx[j]) (y nzIdx[j])).prod * conProj n ℓ 0)))
+      (ε / (2 * (m + 1 : ℝ))) := by
+    simpa only [one_mul, Matrix.mul_assoc] using (normBound_one_sub_conProj n ℓ r).mul hnz_bound
+  refine (hb.smul _).mono ?_
+  exact (mul_le_mul_of_nonneg_right hsc_le (by positivity)).trans_eq (one_mul _)
 
 private theorem normBound_prod_krausOp_sub_conProj_sandwiched {n ℓ m r : ℕ} {κ ε : ℝ}
     (hκ0 : 0 ≤ κ) (hκ1 : κ ≤ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
@@ -1488,8 +1324,8 @@ theorem normBound_prod_krausOp_sub_sandwiched {n ℓ m r R : ℕ} {κ ε : ℝ}
       simpa only [one_mul] using
         ((normBound_conProj n ℓ r).mul (normBound_krausOp n ℓ hκ0 _ _)).mul
           (normBound_conProj n ℓ r)
-    have hb := normBound_listProd_contractions_sub (List.ofFn M_op) (List.ofFn S_op)
-      (δ := ε / (2 * (m + 1 : ℝ))) (by positivity) (by simp)
+    have hb := normBound_listProd_sub (List.ofFn M_op) (List.ofFn S_op)
+      (b := 1) (δ := ε / (2 * (m + 1 : ℝ))) le_rfl (by positivity) (by simp)
       (fun A hA => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hA; exact hM1 i)
       (fun B hB => by
         obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hB
@@ -1497,7 +1333,7 @@ theorem normBound_prod_krausOp_sub_sandwiched {n ℓ m r R : ℕ} {κ ε : ℝ}
       (fun i => by
         simp only [Fin.getElem_fin, List.getElem_ofFn, Fin.val_cast]
         exact hstep ⟨i.val, by simpa using i.isLt⟩)
-    simp only [List.length_ofFn] at hb
+    simp only [List.length_ofFn, one_pow, mul_one] at hb
     refine (hb.mul (normBound_conProj n ℓ 0)).mono ?_
     rw [mul_one, mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
     nlinarith
