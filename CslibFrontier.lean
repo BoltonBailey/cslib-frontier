@@ -2066,6 +2066,7 @@ public import CslibFrontier.Computability.Streaming.Communication
 public import CslibFrontier.Crypto.Computational.OneWay.LiuPass
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Guess
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Oracle
+public import CslibFrontier.Algorithms.Lean.ParameterizedMatching.Search
 public import CslibFrontier.Crypto.Primitives.NonMalleableCode.Existence
 public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.BenderKnuthPieriRulesAndKostkaSchurBasis
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
@@ -4856,6 +4857,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 public import CslibFrontier.GameTheory.Market.DPSVAlgorithm
 public import CslibFrontier.Crypto.Computational.CMAC.Concrete
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security.WitnessIndistinguishability
+public import CslibFrontier.Algorithms.Lean.ParameterizedMatching.Basic
 public import CslibFrontier.Computability.Automata.MPDA.OneHole
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
 public import CslibFrontier.Crypto.Computational.TwinDH.PKE
@@ -15289,6 +15291,7 @@ public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBo
 public import CslibFrontier.Computability.Communication.AhoUllmanYannakakis
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.IdealBounds
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Invariant
+public import CslibFrontier.Algorithms.Lean.ParameterizedMatching.Compatible
 public import CslibFrontier.Crypto.Game.CloseTo.IntBox
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleBit
 public import CslibFrontier.Probability.MarkovChain.Coloring.Ratio
