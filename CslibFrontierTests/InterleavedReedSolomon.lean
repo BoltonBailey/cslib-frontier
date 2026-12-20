@@ -292,7 +292,7 @@ theorem test_cheating_prover_ligeroEvalCheck_zmod17 (v : Fin 2 → ZMod 17) :
       ENNReal.coe_div (by norm_num : (8 : ℝ≥0) ≠ 0)] using congrArg (↑· : ℝ≥0 → ℝ≥0∞) hnn
   refine ⟨?_, hlt1⟩
   refine (toOuterMeasure_ligeroEvalCheck_false_le (q := 3)
-    (reedSolomonGenerator pts6_17 2) hmin hinj hclose ![1, 1] ![1, 0] 0 hfalse v).trans_eq ?_
+    hmin hinj hclose hfalse v).trans_eq ?_
   simpa only [show (6 - (2 + 1) : ℕ) = 3 by omega, Nat.cast_ofNat] using hpow
 
 end CslibFrontierTests.InterleavedReedSolomon

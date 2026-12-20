@@ -437,9 +437,9 @@ theorem test_polyReshape_and_honestBCS :
   have heval : testPoly.eval 4 = 10 := by
     rw [testPoly, eval_matrixToPoly, heval_mat]
   refine ⟨polyToMatrix_matrixToPoly testPolyU, hdeg, heval, heval_mat,
-    fun chals => length_rsLigeroPolyEvalIOP_queries 2 hk pts4_17 3 (ligeroPowWeights 2) (4, 10)
+    fun chals => length_rsLigeroPolyEvalIOP_queries 2 hk pts4_17 (ligeroPowWeights 2) (4, 10)
       chals,
-    rsLigeroPolyEvalBCS_honestROMGame_eq_pure_true 2 hk pts4_17 3 (ligeroPowWeights 2)
+    rsLigeroPolyEvalBCS_honestROMGame_eq_pure_true hk pts4_17 3 (ligeroPowWeights 2)
       encLigeroSym17 ⟨hdeg, heval⟩ 128⟩
 
 /- ### 2. Straight-line extraction under `e = 1` corruption, false claim, and `e = 2` boundary -/
@@ -512,7 +512,7 @@ theorem test_straightLineExtract_corruptCol0 :
     simp only [rsLigeroPolyExtract, rsLigeroEvalExtract, dummyOracles, hbw, hP_eq, testPoly]
   · rw [Bool.eq_false_iff]
     intro hver
-    have hiff := (iopVerify_rsLigeroEvalIOP_eq_true_iff 2 hk pts4_17 3 (ligeroPowWeights 2)
+    have hiff := (iopVerify_rsLigeroEvalIOP_eq_true_iff hk pts4_17 (ligeroPowWeights 2)
       (ligeroPolyEvalQuery 2 2 (4, 11)) chals
       (iopProverOracles (rsCurveLigeroPolyEvalIOP 2 hk pts4_17 3) (4, 10) testPoly chals)).1 hver
     simp only [ligeroBatchEvalVerify, Bool.and_eq_true, decide_eq_true_eq] at hiff

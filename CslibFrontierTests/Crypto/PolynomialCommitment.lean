@@ -266,7 +266,7 @@ example :
         {r | (r ᵥ* badM) 0 = (ligeroRowComb r testU ᵥ* testG) 0} =
       1 / 5 := by
   have hne : badM 0 0 ≠ ((testU 0) ᵥ* testG) 0 := by decide
-  have h := toOuterMeasure_ligeroRowComb_eq testG badM testU hne
+  have h := toOuterMeasure_ligeroRowComb_eq hne
   simpa [ZMod.card] using h
 
 private def honestLigero : LigeroMatrixIOP (ZMod 5) 2 2 3 :=

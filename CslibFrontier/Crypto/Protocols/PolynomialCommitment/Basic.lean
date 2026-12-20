@@ -364,7 +364,7 @@ theorem EvalComplete.verifyEval_eval (hcomp : S.EvalComplete)
 /-- Under `EvalComplete` and `EvaluationBinding`, any accepting opening `(y, π)` for an honest
 commitment `commit p r` to a valid polynomial `p` must satisfy `y = eval p z`. -/
 theorem EvaluationBinding.eq_eval_of_verifyEval (hbind : S.EvaluationBinding)
-    (hcomp : S.EvalComplete) {p : Poly} (hp : S.ValidPoly p) (r : Randomness) (z : Point)
+    (hcomp : S.EvalComplete) {p : Poly} (hp : S.ValidPoly p) {r : Randomness} {z : Point}
     {y : F} {π : Proof} (hver : S.verifyEval (S.commit p r) z y π = true) :
     y = S.eval p z :=
   hbind (S.commit p r) z y π (S.eval p z) (S.openEval p r z).proof hver
@@ -377,8 +377,8 @@ theorem EvaluationBinding.commitmentBinding_of_eval_inj (hbind : S.EvaluationBin
     (hinj : ∀ p₁ p₂, S.ValidPoly p₁ → S.ValidPoly p₂ →
       (∀ z, S.eval p₁ z = S.eval p₂ z) → p₁ = p₂) :
     S.CommitmentBinding :=
-  fun p₁ r₁ p₂ r₂ hp₁ hp₂ hcomm => hinj p₁ p₂ hp₁ hp₂ fun z =>
-    hbind.eq_eval_of_verifyEval hcomp hp₂ r₂ z (hcomm ▸ hcomp.verifyEval_eval hp₁ r₁ z)
+  fun p₁ r₁ p₂ _ hp₁ hp₂ hcomm => hinj p₁ p₂ hp₁ hp₂ fun z =>
+    hbind.eq_eval_of_verifyEval hcomp hp₂ (hcomm ▸ hcomp.verifyEval_eval hp₁ r₁ z)
 
 /-! #### Keyed binding games and admissibility-certified reductions -/
 
@@ -761,8 +761,8 @@ theorem ligeroEvalCheck_honest [Semiring F] [DecidableEq F] (G : Matrix (Fin l) 
 /-- **Ligero row-consistency soundness (exact probability)**: if some row `i₀` of `M` disagrees with
 the encoded witness row `(U i₀) ᵥ* G` at column `j`, then over a uniform challenge `r : Fin m → F`,
 `(r ᵥ* M) j = ((ligeroRowComb r U) ᵥ* G) j` holds with probability *exactly* `1 / |F|`. -/
-theorem toOuterMeasure_ligeroRowComb_eq [Field F] [Fintype F] (G : Matrix (Fin l) (Fin n) F)
-    (M : Matrix (Fin m) (Fin n) F) (U : Matrix (Fin m) (Fin l) F) {i₀ : Fin m} {j : Fin n}
+theorem toOuterMeasure_ligeroRowComb_eq [Field F] [Fintype F] {G : Matrix (Fin l) (Fin n) F}
+    {M : Matrix (Fin m) (Fin n) F} {U : Matrix (Fin m) (Fin l) F} {i₀ : Fin m} {j : Fin n}
     (hne : M i₀ j ≠ ((U i₀) ᵥ* G) j) :
     (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure
         {r | (r ᵥ* M) j = (ligeroRowComb r U ᵥ* G) j} =
@@ -780,25 +780,25 @@ theorem toOuterMeasure_ligeroRowComb_eq [Field F] [Fintype F] (G : Matrix (Fin l
 /-- **Ligero row-consistency soundness bound**: if `M i₀ j ≠ ((U i₀) ᵥ* G) j` for some row `i₀`,
 then over uniform `r : Fin m → F`, `(r ᵥ* M) j = ((ligeroRowComb r U) ᵥ* G) j` holds with
 probability at most `1 / |F|`. -/
-theorem toOuterMeasure_ligeroRowComb_le [Field F] [Fintype F] (G : Matrix (Fin l) (Fin n) F)
-    (M : Matrix (Fin m) (Fin n) F) (U : Matrix (Fin m) (Fin l) F) {i₀ : Fin m} {j : Fin n}
+theorem toOuterMeasure_ligeroRowComb_le [Field F] [Fintype F] {G : Matrix (Fin l) (Fin n) F}
+    {M : Matrix (Fin m) (Fin n) F} {U : Matrix (Fin m) (Fin l) F} {i₀ : Fin m} {j : Fin n}
     (hne : M i₀ j ≠ ((U i₀) ᵥ* G) j) :
     (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure
         {r | (r ᵥ* M) j = (ligeroRowComb r U ᵥ* G) j} ≤
       1 / (Fintype.card F : ℝ≥0∞) :=
-  le_of_eq (toOuterMeasure_ligeroRowComb_eq G M U hne)
+  le_of_eq (toOuterMeasure_ligeroRowComb_eq hne)
 
 /-- If `M i₀ j ≠ ((U i₀) ᵥ* G) j` for some row `i₀`, then `ligeroEvalCheck` on the honest row
 combination `ligeroRowComb b U` accepts at column `j` with probability at most `1 / |F|` over
 uniform `b : Fin m → F`. -/
 theorem toOuterMeasure_ligeroEvalCheck_le [Field F] [Fintype F] [DecidableEq F]
-    (G : Matrix (Fin l) (Fin n) F) (M : Matrix (Fin m) (Fin n) F) (U : Matrix (Fin m) (Fin l) F)
+    {G : Matrix (Fin l) (Fin n) F} {M : Matrix (Fin m) (Fin n) F} {U : Matrix (Fin m) (Fin l) F}
     (c : Fin l → F) {i₀ : Fin m} {j : Fin n} (hne : M i₀ j ≠ ((U i₀) ᵥ* G) j) :
     (PMF.uniformOfFintype (Fin m → F)).toOuterMeasure
         {b | ligeroEvalCheck G M b c (ligeroEval U b c) (ligeroRowComb b U) j = true} ≤
       1 / (Fintype.card F : ℝ≥0∞) := by
   refine ((PMF.uniformOfFintype (Fin m → F)).toOuterMeasure.mono fun b hb => ?_).trans
-    (toOuterMeasure_ligeroRowComb_le G M U hne)
+    (toOuterMeasure_ligeroRowComb_le hne)
   simp only [Set.mem_ofPred_eq, ligeroEvalCheck, decide_eq_true_eq] at hb
   exact hb.2.symm
 
@@ -910,7 +910,7 @@ theorem columnReduction_honestResponse_rbrSound [Field F] [Fintype F] [Decidable
     change (ProbComp.eval (ProbComp.uniform (Fin m → F))).toOuterMeasure
       {r | (r ᵥ* L.M) j = (ligeroRowComb r L.U ᵥ* L.G) j} ≤ 1 / (Fintype.card F : ℝ≥0∞)
     rw [ProbComp.eval_uniform]
-    exact toOuterMeasure_ligeroRowComb_le L.G L.M L.U hi₀
+    exact toOuterMeasure_ligeroRowComb_le hi₀
   · rw [columnReduction_outputOn] at hout
     split_ifs at hout with hchk
     obtain rfl := Option.some.inj hout

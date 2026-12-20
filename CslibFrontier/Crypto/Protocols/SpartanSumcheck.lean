@@ -718,7 +718,7 @@ private theorem pcsEvalStep_rbrSound
     then some () else none) = some _ at hout
   split_ifs at hout with hchk
   have hvEq : op.value = MvPolynomial.eval claim.challenges (multilinearExtension Z) :=
-    (hBind.eq_eval_of_verifyEval hComp hValid rand claim.challenges hchk.1).trans
+    (hBind.eq_eval_of_verifyEval hComp hValid hchk.1).trans
       (hEval (multilinearExtension Z) claim.challenges)
   apply hS
   dsimp only

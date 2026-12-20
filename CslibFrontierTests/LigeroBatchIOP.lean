@@ -314,9 +314,9 @@ theorem test_rsCurveBatchProximityBCS_zmod17 :
           (ligeroProximityLang 2 (reedSolomonGenerator pts4_17 2) 1) P_cheat 128 true ≤
         2 * (max (4 / 17) ((2 / 4) ^ 3) + 2 * (1 / (17 * 64 : ℕ))) := by
   intro hk U M dummyPrf P_cheat
-  refine ⟨fun chals => length_rsBatchProximityIOP_queries 2 hk pts4_17 3 (ligeroPowWeights 2) M
+  refine ⟨fun chals => length_rsBatchProximityIOP_queries hk pts4_17 (ligeroPowWeights 2) M
       chals,
-    rsBatchProximityBCS_honestROMGame_eq_pure_true 2 hk pts4_17 3 (ligeroPowWeights 2) encZMod17
+    rsBatchProximityBCS_honestROMGame_eq_pure_true hk pts4_17 3 (ligeroPowWeights 2) encZMod17
       rfl 128, ?_⟩
   have hMT : IsCostBounded bcsMTCost P_cheat 0 := IsCostBounded.pure _ 0
   have hFS : IsCostBounded bcsFSCost P_cheat 0 := IsCostBounded.pure _ 0
@@ -327,7 +327,7 @@ theorem test_rsCurveBatchProximityBCS_zmod17 :
     change (M', prf) = (farM2_4_17, dummyPrf) at hsupp
     rcases Prod.mk.inj hsupp with ⟨_, rfl⟩
     exact isCostBounded_bcsMTCost_bcsVerifyROM _ encZMod17 M' dummyPrf
-  have hb := rsCurveBatchProximityBCS_romSoundness_unique 2 (q := 3) (e := 1) hk pts4_17_injective
+  have hb := rsCurveBatchProximityBCS_romSoundness_unique (e := 1) hk pts4_17_injective
     (by omega) leftInverse_decZMod17 0 128 hMT hFS hV
   have hcard : Fintype.card (ZMod 17) = 17 := ZMod.card 17
   rw [hcard] at hb

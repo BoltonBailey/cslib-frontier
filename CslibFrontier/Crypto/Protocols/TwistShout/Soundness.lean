@@ -600,7 +600,7 @@ private theorem shoutPcsOpenStep_rbrSound
         chunks i (fstBits z) (sndBits z)) (rands i)) pt o.value o.proof = true) :
       o.value = eval pt (multilinearExtension fun z : BitString (c + t) =>
         chunks i (fstBits z) (sndBits z)) :=
-    (hBind.eq_eval_of_verifyEval hComp (hValid i) (rands i) _ hv).trans (hEval _ _)
+    (hBind.eq_eval_of_verifyEval hComp (hValid i) hv).trans (hEval _ _)
   apply hS
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · simpa only [boolCheckTarget, fun i => hval i _ _ (hvB i)] using hEqB
@@ -913,12 +913,12 @@ private theorem twistPcsOpenStep_rbrSound
         pt o.value o.proof = true) :
       o.value = eval pt (multilinearExtension fun z : BitString (c + t) =>
         tbl.addrChunks k (fstBits z) (sndBits z)) :=
-    (hBindC.eq_eval_of_verifyEval hCompC (hValidC k) (randsC k) _ hv).trans (hEvalC _ _)
+    (hBindC.eq_eval_of_verifyEval hCompC (hValidC k) hv).trans (hEvalC _ _)
   have hinc (pt : Fin t → F) (o : PolyCommitScheme.Opening F ProofI)
       (hv : PCSI.verifyEval (PCSI.commit (multilinearExtension tbl.inc) randI)
         pt o.value o.proof = true) :
       o.value = eval pt (multilinearExtension tbl.inc) :=
-    (hBindI.eq_eval_of_verifyEval hCompI hValidI randI _ hv).trans (hEvalI _ _)
+    (hBindI.eq_eval_of_verifyEval hCompI hValidI hv).trans (hEvalI _ _)
   apply hS
   refine ⟨⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · simpa only [boolCheckTarget, fun i => haddr i _ _ (hvB i)] using hEqB

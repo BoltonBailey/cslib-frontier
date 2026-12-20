@@ -282,7 +282,7 @@ abbrev rsCurveLigeroEvalIOP {F : Type} [Semiring F] [DecidableEq F]
 
 @[simp]
 theorem length_rsLigeroEvalIOP_queries {F BatchChal : Type} [Semiring F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
+    {m d k q : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F)
     (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
     (chals : Fin 2 → LigeroIOPChal BatchChal d q) :
     ((rsLigeroEvalIOP m hk α q weights).queries x chals).length = q + k := by
@@ -291,7 +291,7 @@ theorem length_rsLigeroEvalIOP_queries {F BatchChal : Type} [Semiring F] [Decida
 /-- Pointwise equivalence between `iopVerify (rsLigeroEvalIOP ...)` and `ligeroBatchEvalVerify` on
 the round-`0` committed column matrix and round-`1` reply. -/
 theorem iopVerify_rsLigeroEvalIOP_eq_true_iff {F BatchChal : Type} [Semiring F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
+    {m d k q : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F)
     (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
     (chals : Fin 2 → LigeroIOPChal BatchChal d q)
     (oracles : Fin 2 → OracleTable d (LigeroOracleSym F m)) :
@@ -360,7 +360,7 @@ theorem rsLigeroEvalIOP_complete {F BatchChal : Type} [Semiring F] [DecidableEq 
 /-- **Two-channel BCS random-oracle completeness of `rsLigeroEvalIOP`**. -/
 theorem rsLigeroEvalBCS_honestROMGame_eq_pure_true {F BatchChal : Type}
     [Semiring F] [DecidableEq F] [DecidableEq BatchChal] [Fintype BatchChal] [Nonempty BatchChal]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
+    {m d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
     (weights : BatchChal → (Fin m → F)) (encSym : LigeroOracleSym F m → List Bool)
     {x : LigeroEvalQuery F m k} {U : Matrix (Fin m) (Fin k) F}
     (hrel : ligeroEvalRel x U) (σ : ℕ) :
@@ -372,7 +372,7 @@ authentication paths have length at most `L_path`, `bcsVerifyROM` makes at most
 `(q + k) * (L_path + 1)` Merkle hash queries. -/
 theorem isCostBounded_bcsMTCost_rsLigeroEvalVerifyROM {F BatchChal : Type}
     [Semiring F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
+    {m d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
     (weights : BatchChal → (Fin m → F)) (encSym : LigeroOracleSym F m → List Bool)
     (x : LigeroEvalQuery F m k) (prf : BCSProof 2 (LigeroOracleSym F m)) {L_path : ℕ}
     (hops : ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
@@ -380,7 +380,7 @@ theorem isCostBounded_bcsMTCost_rsLigeroEvalVerifyROM {F BatchChal : Type}
       (bcsVerifyROM (rsLigeroEvalIOP m hk α q weights) encSym x prf)
       ((q + k) * (L_path + 1)) :=
   isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ encSym x prf
-    (fun chals => (length_rsLigeroEvalIOP_queries m hk α q weights x chals).le) hops
+    (fun chals => (length_rsLigeroEvalIOP_queries hk α weights x chals).le) hops
 
 /-! ### Part 2: Straight-line witness extraction and BCS ROM knowledge soundness -/
 
@@ -421,7 +421,7 @@ if decoding fails). Notice that extraction depends *only* on `oracles 0`. -/
 
 @[simp]
 theorem rsLigeroEvalGoodStep_nil {F BatchChal : Type} [Field F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    {m d k q : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (e : ℕ)
     (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
     (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) :
     rsLigeroEvalGoodStep m hk α q e weights x [] π chal =
@@ -431,7 +431,7 @@ theorem rsLigeroEvalGoodStep_nil {F BatchChal : Type} [Field F] [DecidableEq F]
 
 @[simp]
 theorem rsLigeroEvalGoodStep_singleton {F BatchChal : Type} [Field F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    {m d k q : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (e : ℕ)
     (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
     (π₀ : OracleTable d (LigeroOracleSym F m)) (chal₀ : LigeroIOPChal BatchChal d q)
     (π : OracleTable d (LigeroOracleSym F m)) (chal : LigeroIOPChal BatchChal d q) :
@@ -443,7 +443,7 @@ theorem rsLigeroEvalGoodStep_singleton {F BatchChal : Type} [Field F] [Decidable
 
 @[simp]
 theorem rsLigeroEvalGoodStep_cons_cons {F BatchChal : Type} [Field F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    {m d k q : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (e : ℕ)
     (weights : BatchChal → (Fin m → F)) (x : LigeroEvalQuery F m k)
     (e₀ e₁ : OracleTable d (LigeroOracleSym F m) × LigeroIOPChal BatchChal d q)
     (rest : List (OracleTable d (LigeroOracleSym F m) × LigeroIOPChal BatchChal d q))
@@ -467,7 +467,7 @@ theorem rsLigeroEvalIOP_rbrKnowledgeSound {F BatchChal : Type} [Field F] [Decida
     have hofFn : (List.ofFn fun j : Fin 2 => (oracles j, chals j)) =
         [(oracles 0, chals 0), (oracles 1, chals 1)] := rfl
     rw [hofFn] at hd
-    have hver := (iopVerify_rsLigeroEvalIOP_eq_true_iff m hk α q weights x chals oracles).1 hiop
+    have hver := (iopVerify_rsLigeroEvalIOP_eq_true_iff hk α weights x chals oracles).1 hiop
     change ligeroBatchEvalVerify (reedSolomonGenerator α k) (x.toClaim (oracles 0))
       (weights (chals 0).batchChal) (ligeroReplyOfOracle hk (oracles 1))
       (chals 1).queryIdxs = true at hver
@@ -499,7 +499,7 @@ private lemma rsLigeroEvalIOP_round0_escape_le {F BatchChal : Type}
       simp [rsLigeroEvalGoodStep_nil, hprox]
     simp only [hemp, MeasureTheory.measure_empty, zero_le]
   · simp only [rsLigeroEvalGoodStep_nil, hprox, false_or]
-    exact toOuterMeasure_not_ligeroRowFar_le α k e weights (hrow (ligeroMatrixOfOracle π₀) hprox)
+    exact toOuterMeasure_not_ligeroRowFar_le weights (hrow (ligeroMatrixOfOracle π₀) hprox)
 
 private lemma rsLigeroEvalIOP_round1_escape_of_prox {F : Type} [Field F] [DecidableEq F]
     {m d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
@@ -531,9 +531,9 @@ private lemma rsLigeroEvalIOP_round1_escape_of_prox {F : Type} [Field F] [Decida
     refine lt_of_lt_of_le ?_ (le_minDist_reedSolomon hα k)
     rw [Fintype.card_fin]
     exact_mod_cast (by omega : 2 * e < 2 ^ d - k + 1)
-  have hbound := toOuterMeasure_ligeroEvalCheck_false_le (q := q) (reedSolomonGenerator α k) hmin
+  have hbound := toOuterMeasure_ligeroEvalCheck_false_le (q := q) hmin
     (vecMul_reedSolomonGenerator_injective hα hk) hclose
-    x.rowWeights x.colWeights x.value hfalse (ligeroReplyOfOracle hk π₁).evalComb
+    hfalse (ligeroReplyOfOracle hk π₁).evalComb
   have hmono :
       (PMF.uniformOfFintype (Fin q → Fin (2 ^ d))).toOuterMeasure
         {Q | ligeroBatchEvalVerify (reedSolomonGenerator α k) (x.toClaim π₀)
@@ -583,9 +583,7 @@ private lemma rsLigeroEvalIOP_round1_escape_le {F BatchChal : Type}
           reedSolomon α k := by
         rw [← codeOfGenerator_reedSolomonGenerator]
         exact vecMul_mem_codeOfGenerator _ _
-      have hbound := toOuterMeasure_ligeroColumnCheck_all_le (q := q) (reedSolomonGenerator α k)
-        (ligeroMatrixOfOracle π₀) (weights chal₀.batchChal)
-        (ligeroReplyOfOracle hk π₁).proxComb (hfar _ hcw)
+      have hbound := toOuterMeasure_ligeroColumnCheck_all_le (q := q) (hfar _ hcw)
       have hmono :
           (PMF.uniformOfFintype (Fin q → Fin (2 ^ d))).toOuterMeasure {Q | P_col Q} ≤
           (PMF.uniformOfFintype (Fin q → Fin (2 ^ d))).toOuterMeasure
@@ -628,8 +626,8 @@ from `P`'s pre-verifier Merkle trace fails `ligeroEvalRel x` is bounded explicit
 theorem rsLigeroEvalBCS_romKnowledgeSoundness_bound {F BatchChal : Type}
     [Field F] [DecidableEq F]
     [DecidableEq BatchChal] [Fintype BatchChal] [Nonempty BatchChal]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
-    (q e : ℕ) (hunique : 2 * e + k ≤ 2 ^ d) (weights : BatchChal → (Fin m → F)) {ε_row : ℝ≥0∞}
+    {m d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
+    (hunique : 2 * e + k ≤ 2 ^ d) (weights : BatchChal → (Fin m → F)) {ε_row : ℝ≥0∞}
     (hrow : ∀ M : Matrix (Fin m) (Fin (2 ^ d)) F,
       M ∉ ligeroProximityLang m (reedSolomonGenerator α k) e →
       (PMF.uniformOfFintype BatchChal).toOuterMeasure
@@ -720,7 +718,7 @@ theorem rsAffineLigeroEvalBCS_romKnowledgeSoundness {F : Type} [Field F] [Fintyp
               ((1 : ℝ≥0∞) / (Fintype.card F ^ m * (2 ^ d) ^ q : ℕ))) +
         ((t_MT + q_V : ℕ) : ℝ≥0∞) *
           (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  have hb := rsLigeroEvalBCS_romKnowledgeSoundness_bound m hk hα q e hunique id
+  have hb := rsLigeroEvalBCS_romKnowledgeSoundness_bound hk hα hunique id
     (rowBound_affine_reedSolomon hα hunique) hdec defaultSym σ hMT hFS hV
   simpa only [Fintype.card_fun, Fintype.card_fin] using hb
 
@@ -749,7 +747,7 @@ theorem rsCurveLigeroEvalBCS_romKnowledgeSoundness {F : Type} [Field F] [Fintype
               ((1 : ℝ≥0∞) / (Fintype.card F * (2 ^ d) ^ q : ℕ))) +
         ((t_MT + q_V : ℕ) : ℝ≥0∞) *
           (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  rsLigeroEvalBCS_romKnowledgeSoundness_bound m hk hα q e hunique (ligeroPowWeights m)
+  rsLigeroEvalBCS_romKnowledgeSoundness_bound hk hα hunique (ligeroPowWeights m)
     (rowBound_curve_reedSolomon hα hunique) hdec defaultSym σ hMT hFS hV
 
 end CommittedEvalIOP
@@ -919,11 +917,11 @@ theorem rsLigeroPolyExtract_eq_of_oracle0_eq {F : Type} [Field F] [DecidableEq F
 
 @[simp]
 theorem length_rsLigeroPolyEvalIOP_queries {F BatchChal : Type} [Semiring F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
+    (m : ℕ) {d k q : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F)
     (weights : BatchChal → (Fin m → F)) (zy : F × F)
     (chals : Fin 2 → LigeroIOPChal BatchChal d q) :
     ((rsLigeroPolyEvalIOP m hk α q weights).queries zy chals).length = q + k :=
-  length_rsLigeroEvalIOP_queries m hk α q weights (ligeroPolyEvalQuery m k zy) chals
+  length_rsLigeroEvalIOP_queries hk α weights (ligeroPolyEvalQuery m k zy) chals
 
 /-- **Perfect IOP completeness of `rsLigeroPolyEvalIOP`**. -/
 theorem rsLigeroPolyEvalIOP_complete {F BatchChal : Type} [CommSemiring F] [DecidableEq F]
@@ -940,7 +938,7 @@ theorem rsLigeroPolyEvalIOP_complete {F BatchChal : Type} [CommSemiring F] [Deci
 theorem rsLigeroPolyEvalBCS_honestROMGame_eq_pure_true {F BatchChal : Type}
     [CommSemiring F] [DecidableEq F] [DecidableEq BatchChal] [Fintype BatchChal]
     [Nonempty BatchChal]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
+    {m d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
     (weights : BatchChal → (Fin m → F)) (encSym : LigeroOracleSym F m → List Bool)
     {zy : F × F} {p : F[X]} (hrel : ligeroPolyEvalRel m k zy p) (σ : ℕ) :
     bcsHonestROMGame (rsLigeroPolyEvalIOP m hk α q weights) encSym zy p σ = PMF.pure true :=
@@ -951,7 +949,7 @@ at most `(q + k) * (L_path + 1)` Merkle hash queries when all authentication pat
 `≤ L_path`. -/
 theorem isCostBounded_bcsMTCost_rsLigeroPolyEvalVerifyROM {F BatchChal : Type}
     [Semiring F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
+    {m d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q : ℕ)
     (weights : BatchChal → (Fin m → F)) (encSym : LigeroOracleSym F m → List Bool)
     (zy : F × F) (prf : BCSProof 2 (LigeroOracleSym F m)) {L_path : ℕ}
     (hops : ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
@@ -959,7 +957,7 @@ theorem isCostBounded_bcsMTCost_rsLigeroPolyEvalVerifyROM {F BatchChal : Type}
       (bcsVerifyROM (rsLigeroPolyEvalIOP m hk α q weights) encSym zy prf)
       ((q + k) * (L_path + 1)) :=
   isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ encSym zy prf
-    (fun chals => (length_rsLigeroPolyEvalIOP_queries m hk α q weights zy chals).le) hops
+    (fun chals => (length_rsLigeroPolyEvalIOP_queries m hk α weights zy chals).le) hops
 
 /-- **Straight-line `IOPDeterministicRoundByRoundKnowledgeSoundness` of `rsLigeroPolyEvalIOP`**
 across the full Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`). -/
@@ -986,7 +984,7 @@ theorem rsLigeroPolyEvalIOP_rbrKnowledgeSound {F BatchChal : Type} [Field F] [De
 -/
 theorem rsAffineLigeroPolyEvalBCS_romKnowledgeSoundness {F : Type}
     [Field F] [Fintype F] [DecidableEq F]
-    (m : ℕ) {d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F}
+    {m d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F}
     (hα : Function.Injective α) (hunique : 2 * e + k ≤ 2 ^ d)
     {encSym : LigeroOracleSym F m → List Bool} {decSym : List Bool → LigeroOracleSym F m}
     (hdec : Function.LeftInverse decSym encSym) (defaultSym : LigeroOracleSym F m) (σ : ℕ)
@@ -1059,11 +1057,11 @@ proofs `prf₁` (for `(z, y₁)`) and `prf₂` (for `(z, y₂)`) share the same 
 trace `tr_MT` (`TraceCollisionFree tr_MT`), and both extracted transcripts are already doomed under
 `rsLigeroEvalDoomed`, then `y₁ = y₂`. -/
 theorem rsLigeroPolyEval_eq_of_same_root_of_doomed {F BatchChal : Type} [Field F] [DecidableEq F]
-    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
-    (q e : ℕ) (hunique : 2 * e + k ≤ 2 ^ d) (weights : BatchChal → (Fin m → F))
+    {m d k q e : ℕ} (hk : k ≤ 2 ^ d) {α : Fin (2 ^ d) → F} (hα : Function.Injective α)
+    (hunique : 2 * e + k ≤ 2 ^ d) {weights : BatchChal → (Fin m → F)}
     {H : List Bool → List Bool → List Bool} {key : List Bool}
     {encSym : LigeroOracleSym F m → List Bool} {decSym : List Bool → LigeroOracleSym F m}
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : LigeroOracleSym F m)
+    (hdec : Function.LeftInverse decSym encSym) {defaultSym : LigeroOracleSym F m}
     {hFS : (F × F) → List (List Bool) → LigeroIOPChal BatchChal d q}
     {tr_MT : List (List Bool × List Bool)} (hfree : TraceCollisionFree tr_MT)
     {z y₁ y₂ : F} {prf₁ prf₂ : BCSProof 2 (LigeroOracleSym F m)}
