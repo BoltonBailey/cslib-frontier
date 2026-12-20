@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.BranchReplay
 public import Mathlib.Data.Rat.Defs
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # Fair-coin acceptance probability of compiled query machines
@@ -89,19 +87,15 @@ private def RunsInTimeFrom (P : MultiTapePTM k Bool State)
 private theorem runsInTimeFrom_step (P : MultiTapePTM k Bool State)
     {c : Cfg k Bool State input} {m : ℕ}
     (hr : RunsInTimeFrom P c (m + 1)) (b : Bool) :
-    RunsInTimeFrom P ((P.withCoin b).toTM.step c) m := by
-  intro w hw
-  have h := hr (b :: w) (by simp [hw])
-  rwa [MultiTapePTM.stepCoins_cons] at h
+    RunsInTimeFrom P ((P.withCoin b).toTM.step c) m := fun w hw => by
+  simpa only [MultiTapePTM.stepCoins_cons] using hr (b :: w) (by simp [hw])
 
 private theorem acceptCoinsFrom_det_step (P : MultiTapePTM k Bool State)
     {c c' : Cfg k Bool State input} {m : ℕ}
     (hstep : ∀ b, (P.withCoin b).toTM.step c = c') :
     (acceptCoinsFrom P c (m + 1) : ℚ) / 2 ^ (m + 1) = (acceptCoinsFrom P c' m : ℚ) / 2 ^ m := by
-  rw [acceptCoinsFrom_succ, hstep false, hstep true, Nat.cast_add, pow_succ']
-  have hne : (2 : ℚ) ^ m ≠ 0 := pow_ne_zero m (by norm_num)
-  field_simp [hne]
-  ring
+  rw [acceptCoinsFrom_succ, hstep false, hstep true, Nat.cast_add, ← two_mul, pow_succ',
+    mul_div_mul_left _ _ two_ne_zero]
 
 private theorem acceptCoinsFrom_det_path {S NS : Type}
     (P : MultiTapePTM k Bool NS) (D : MultiTapeTM k Bool S)
@@ -115,14 +109,10 @@ private theorem acceptCoinsFrom_det_path {S NS : Type}
         (acceptCoinsFrom P (q.last.mapState φ) (m - q.length) : ℚ) / 2 ^ (m - q.length) := by
   induction hlen : q.length generalizing q m with
   | zero =>
-    have hql : q.last = q.head := by
-      simp only [RelSeries.last, RelSeries.head]
-      exact congrArg q (Fin.ext (by simp [hlen]))
-    rw [hql, Nat.sub_zero]
-    exact ⟨Nat.zero_le m, hr, rfl⟩
+    have hql : q.last = q.head := congrArg q (Fin.ext (by simp [hlen]))
+    exact ⟨Nat.zero_le m, by simpa [hql] using hr, by simp [hql]⟩
   | succ L ih =>
-    have hpos : 0 < q.length := by omega
-    have hs0 := q.step ⟨0, hpos⟩
+    have hs0 := q.step ⟨0, by omega⟩
     have hlive : ¬q.head.Halted := hs0.1
     have hlive_map : ¬(q.head.mapState φ).Halted := by
       obtain ⟨s, hs⟩ := Option.ne_none_iff_exists'.mp hlive
@@ -133,20 +123,33 @@ private theorem acceptCoinsFrom_det_path {S NS : Type}
     | zero => exact absurd (hr [] rfl) hlive_map
     | succ m' =>
       have hq1 : q ⟨1, by omega⟩ = D.step q.head := (MultiTapeTM.step_iff.mp hs0.2).symm
-      have hdet : ∀ b, (P.withCoin b).toTM.step (q.head.mapState φ) =
-          (q ⟨1, by omega⟩).mapState φ := fun b => by rw [hstep q.head hlive b, ← hq1]
-      have hratio1 := acceptCoinsFrom_det_step P (m := m') hdet
+      have hdet (b : Bool) : (P.withCoin b).toTM.step (q.head.mapState φ) =
+          (q ⟨1, by omega⟩).mapState φ := by rw [hstep q.head hlive b, ← hq1]
       have hr1 : RunsInTimeFrom P ((q ⟨1, by omega⟩).mapState φ) m' := by
         simpa only [hdet false] using runsInTimeFrom_step P hr false
       let q' := q.drop ⟨1, by omega⟩
       have hq'len : q'.length = L := by simp [q', hlen]
-      have hq'head : q'.head = q ⟨1, by omega⟩ := rfl
+      obtain ⟨hle', hr', hrat'⟩ := ih q' hr1 hq'len
       have hq'last : q'.last = q.last := by simp [q']
-      obtain ⟨hle', hr', hrat'⟩ := ih q' (hq'head ▸ hr1) hq'len
-      refine ⟨by omega, ?_, ?_⟩
-      · simpa only [hq'last, hq'len, Nat.succ_sub_succ] using hr'
-      · rw [hratio1, ← hq'head, hrat', hq'last]
-        simp only [Nat.succ_sub_succ]
+      rw [hq'last] at hr' hrat'
+      refine ⟨Nat.succ_le_succ hle', by simpa only [Nat.succ_sub_succ] using hr', ?_⟩
+      simpa only [Nat.succ_sub_succ] using (acceptCoinsFrom_det_step P (m := m') hdet).trans hrat'
+
+/-- Lift a halting deterministic subroutine path into a coin-ratio-preserving segment of `P`. -/
+private theorem acceptCoinsFrom_det_run {S NS : Type}
+    (P : MultiTapePTM k Bool NS) (D : MultiTapeTM k Bool S)
+    (φ : Option S → Option NS) (hφ_some : ∀ s : S, φ (some s) ≠ none)
+    (hstep : ∀ (c : Cfg k Bool S input), ¬c.Halted → ∀ b,
+      (P.withCoin b).toTM.step (c.mapState φ) = (D.step c).mapState φ)
+    {c₀ : Cfg k Bool NS input} (c₁ : Cfg k Bool NS input) {q₀ : D.RunPath input}
+    (hlast_halt : q₀.last.Halted) (hhead : c₀ = q₀.head.mapState φ)
+    (hlast : q₀.last.mapState φ = c₁) {m : ℕ} (hr : RunsInTimeFrom P c₀ m) :
+    ∃ d ≤ m, RunsInTimeFrom P c₁ (m - d) ∧
+      (acceptCoinsFrom P c₀ m : ℚ) / 2 ^ m = (acceptCoinsFrom P c₁ (m - d) : ℚ) / 2 ^ (m - d) := by
+  obtain ⟨q, hqhead, hqlast, _, _⟩ := q₀.exists_running hlast_halt
+  have hm0 : c₀ = q.head.mapState φ := hhead.trans (congrArg (·.mapState φ) hqhead.symm)
+  obtain ⟨hle, hr', hrat⟩ := acceptCoinsFrom_det_path P D φ hφ_some hstep q (hm0 ▸ hr)
+  exact ⟨q.length, hle, by rwa [hqlast, hlast] at hr', by rwa [← hm0, hqlast, hlast] at hrat⟩
 
 end CoinCounts
 
@@ -172,21 +175,18 @@ private theorem table_check_step_ratio (R : Routines Q start enc S)
           (m - 1) : ℚ) / 2 ^ (m - 1) := by
   let P := Native.table R.I R.P R.F R.C
   cases m with
-  | zero =>
-    have h := hr [] rfl
-    simp [MultiTapePTM.stepCoins, Cfg.Halted, wordsCfg] at h
+  | zero => exact absurd (hr [] rfl) (by simp [MultiTapePTM.stepCoins, Cfg.Halted, wordsCfg])
   | succ m' =>
-    have hdet : ∀ b, (P.withCoin b).toTM.step
+    have hdet (b : Bool) : (P.withCoin b).toTM.step
         (wordsCfg (enc a) (some .check) (R.boundary s flag) out) =
         wordsCfg (enc a) (some (if flag then .choose else .finish R.F.q₀))
           (R.boundary s flag) out := by
-      intro b
       rw [Native.step_check R.I R.P R.F R.C b _ rfl]
       simp only [Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero, R.boundary_flag]
       cases flag <;> simp [flagWord, Cfg.withState]
-    refine ⟨Nat.succ_pos _, ?_, ?_⟩
-    · simpa only [hdet false, Nat.add_sub_cancel] using runsInTimeFrom_step P hr false
-    · simpa only [Nat.add_sub_cancel] using acceptCoinsFrom_det_step P (m := m') hdet
+    exact ⟨Nat.succ_pos _,
+      by simpa only [hdet false, Nat.add_sub_cancel] using runsInTimeFrom_step P hr false,
+      by simpa only [Nat.add_sub_cancel] using acceptCoinsFrom_det_step P (m := m') hdet⟩
 
 /-- Deterministic `.finish` phase of `Native.table` evaluates to `1` or `0` by `Q.accept`. -/
 private theorem table_finish_ratio (R : Routines Q start enc S)
@@ -197,25 +197,19 @@ private theorem table_finish_ratio (R : Routines Q start enc S)
         (wordsCfg (enc a) (some (.finish R.F.q₀)) (R.boundary s flag) []) m : ℚ) / 2 ^ m =
       if Q.accept s then 1 else 0 := by
   let P := Native.table R.I R.P R.F R.C
-  obtain ⟨t, ht⟩ := R.final_spec a s hs flag
+  obtain ⟨_, ht⟩ := R.final_spec a s hs flag
   obtain ⟨ws', e, he, q₀, hqhead, hqlast, _, _⟩ := ht _ _ [] ⟨rfl, rfl⟩
-  have hlast_halt : q₀.last.Halted := by
-    rw [hqlast]
-    rfl
-  obtain ⟨q, hhead', hlast', _, _⟩ := q₀.exists_running hlast_halt
-  have hmap : wordsCfg (enc a) (some (.finish R.F.q₀ : Native.State R.SI R.SP R.SF))
-      (R.boundary s flag) [] = q.head.mapState Native.finishState := by
-    rw [hhead', hqhead, mapState_wordsCfg]
-    rfl
-  have hlast_eq : q.last.mapState Native.finishState =
-      wordsCfg (enc a) (none : Option (Native.State R.SI R.SP R.SF)) ws' [Q.accept s] := by
-    simp [hlast', hqlast, Native.finishState, he]
-  obtain ⟨_, _, hrat⟩ := acceptCoinsFrom_det_path P R.F Native.finishState
+  obtain ⟨d, _, _, hrat⟩ := acceptCoinsFrom_det_run P R.F Native.finishState
     (fun _ => by simp [Native.finishState])
-    (fun c hc b => Native.step_finish R.I R.P R.F R.C b c hc) q (hmap ▸ hr)
-  rw [hmap, hrat, hlast_eq, acceptCoinsFrom_of_halted P rfl]
-  have hne : (2 : ℚ) ^ (m - q.length) ≠ 0 := pow_ne_zero _ (by norm_num)
-  cases hacc : Q.accept s <;> simp [hne]
+    (fun c hc b => Native.step_finish R.I R.P R.F R.C b c hc)
+    (wordsCfg (enc a) (none : Option (Native.State R.SI R.SP R.SF)) ws' [Q.accept s])
+    (q₀ := q₀) (hqlast ▸ rfl)
+    (by
+      rw [hqhead, mapState_wordsCfg]
+      rfl)
+    (by simp [hqlast, Native.finishState, he]) hr
+  rw [hrat, acceptCoinsFrom_of_halted P rfl]
+  cases hacc : Q.accept s <;> simp
 
 /-- Boundary-to-boundary acceptance-probability invariance for `Native.table`. -/
 private theorem table_boundary_ratio (R : Routines Q start enc S) (a : α) :
@@ -247,56 +241,41 @@ private theorem table_boundary_ratio (R : Routines Q start enc S) (a : α) :
     | false =>
       simp only [hh, Bool.not_false, ↓reduceIte] at hm ⊢
       cases m with
-      | zero =>
-        have h := hm [] rfl
-        simp [MultiTapePTM.stepCoins, Cfg.Halted, wordsCfg] at h
+      | zero => exact absurd (hm [] rfl) (by simp [MultiTapePTM.stepCoins, Cfg.Halted, wordsCfg])
       | succ m' =>
         -- Split on the fair coin chosen at `.choose`, then run `.pass b` and `.check`.
-        rw [acceptCoinsFrom_succ, Nat.cast_add, pow_succ']
-        have hchoose (b : Bool) :
-            (P.withCoin b).toTM.step
-              (wordsCfg (enc a) (some .choose) (R.boundary s true) []) =
-            wordsCfg (enc a) (some (.pass b (R.P b).q₀)) (R.boundary s true) [] := by
-          rw [Native.step_choose R.I R.P R.F R.C b _ rfl, withState_wordsCfg]
+        rw [acceptCoinsFrom_succ, Nat.cast_add, pow_succ', mul_comm 2, ← div_div, add_div]
         have hbranch (b : Bool) :
             (acceptCoinsFrom P ((P.withCoin b).toTM.step
               (wordsCfg (enc a) (some .choose) (R.boundary s true) [])) m' : ℚ) / 2 ^ m' =
               nqmProb Q (enc a) (Q.step (enc a) s b) r := by
-          rw [hchoose b]
-          have hrm' : RunsInTimeFrom P
-              (wordsCfg (enc a) (some (.pass b (R.P b).q₀)) (R.boundary s true) []) m' := by
-            simpa only [hchoose b] using runsInTimeFrom_step P hm b
-          obtain ⟨t, ht⟩ := R.pass_spec a s hs b true
+          have hchoose : (P.withCoin b).toTM.step
+              (wordsCfg (enc a) (some .choose) (R.boundary s true) []) =
+              wordsCfg (enc a) (some (.pass b (R.P b).q₀)) (R.boundary s true) [] := by
+            rw [Native.step_choose R.I R.P R.F R.C b _ rfl, withState_wordsCfg]
+          rw [hchoose]
+          have hrm' := hchoose ▸ runsInTimeFrom_step P hm b
+          obtain ⟨_, ht⟩ := R.pass_spec a s hs b true
           obtain ⟨ws', e, ⟨hws, he⟩, q₀, hqhead, hqlast, _, _⟩ := ht _ _ [] ⟨rfl, rfl⟩
-          have hlast_halt : q₀.last.Halted := by
-            rw [hqlast]
-            rfl
-          obtain ⟨q, hhead', hlast', _, _⟩ := q₀.exists_running hlast_halt
-          have hmap : wordsCfg (enc a)
-              (some (.pass b (R.P b).q₀ : Native.State R.SI R.SP R.SF)) (R.boundary s true) [] =
-              q.head.mapState (Native.passState b) := by
-            rw [hhead', hqhead, mapState_wordsCfg]
-            rfl
-          have hlast_eq : q.last.mapState (Native.passState b) =
-              wordsCfg (enc a) (some (.check : Native.State R.SI R.SP R.SF))
-                (R.boundary (Q.step (enc a) s b) (!Q.halted (Q.step (enc a) s b))) [] := by
-            simp [hlast', hqlast, Native.passState, hws, he]
-          obtain ⟨_, hr_chk, hrat_p⟩ := acceptCoinsFrom_det_path P (R.P b) (Native.passState b)
+          obtain ⟨d, _, hr_chk, hrat_p⟩ := acceptCoinsFrom_det_run P (R.P b) (Native.passState b)
             (fun _ => by simp [Native.passState])
-            (fun c hc coin => Native.step_pass R.I R.P R.F R.C coin b c hc) q (hmap ▸ hrm')
-          rw [hlast_eq] at hr_chk hrat_p
+            (fun c hc coin => Native.step_pass R.I R.P R.F R.C coin b c hc)
+            (wordsCfg (enc a) (some (.check : Native.State R.SI R.SP R.SF))
+              (R.boundary (Q.step (enc a) s b) (!Q.halted (Q.step (enc a) s b))) [])
+            (q₀ := q₀) (hqlast ▸ rfl)
+            (by
+              rw [hqhead, mapState_wordsCfg]
+              rfl)
+            (by simp [hqlast, Native.passState, hws, he]) hrm'
           obtain ⟨_, hr_next, hrat_chk⟩ := table_check_step_ratio R a (Q.step (enc a) s b)
             (!Q.halted (Q.step (enc a) s b)) [] hr_chk
-          rw [hmap, hrat_p, hrat_chk]
+          rw [hrat_p, hrat_chk]
           exact ih (Q.step (enc a) s b) (Reachable.step _ (enc a) hs b)
             (fun choices hlen => by
               simpa only [NondeterministicQueryMachine.replay_cons] using
                 hr_halt (b :: choices) (by simp [hlen]))
-            (m' - q.length - 1) hr_next
-        have hne : (2 : ℚ) ^ m' ≠ 0 := pow_ne_zero m' (by norm_num)
-        have hsplit (x y : ℚ) : (x + y) / (2 * 2 ^ m') = (x / 2 ^ m' + y / 2 ^ m') / 2 := by
-          field_simp [hne]
-        rw [hsplit, hbranch false, hbranch true, nqmProb_succ_of_not_halted Q (enc a) hh r]
+            (m' - d - 1) hr_next
+        rw [hbranch false, hbranch true, nqmProb_succ_of_not_halted Q (enc a) hh r]
 
 /-- For a compiled `NondeterministicQueryMachine` whose branches all halt within `T` steps,
 the acceptance probability of the native fair-coin machine `Native.table R.I R.P R.F R.C` equals
@@ -309,31 +288,25 @@ theorem table_acceptCoins_ratio (R : Routines Q start enc S) (a : α) {fuel T : 
   let P := Native.table R.I R.P R.F R.C
   have hr_init : RunsInTimeFrom P (P.toNTM.initCfg (enc a)) fuel :=
     fun w hw => MultiTapePTM.halted_stepCoins P hclock (le_of_eq hw.symm)
-  obtain ⟨tI, hI⟩ := R.initial_spec a
+  obtain ⟨_, hI⟩ := R.initial_spec a
   obtain ⟨wsI, eI, ⟨hwsI, heI⟩, q₀, hqhead, hqlast, _, _⟩ := hI _ _ [] ⟨rfl, rfl⟩
-  have hlast_halt : q₀.last.Halted := by
-    rw [hqlast]
-    rfl
-  obtain ⟨q, hhead', hlast', _, _⟩ := q₀.exists_running hlast_halt
-  have hmap : P.toNTM.initCfg (enc a) = q.head.mapState Native.initState := by
-    rw [hhead', hqhead, mapState_wordsCfg]
+  have hhead : P.toNTM.initCfg (enc a) = q₀.head.mapState Native.initState := by
+    rw [hqhead, mapState_wordsCfg]
     apply Cfg.ext <;> try rfl
     funext i z
     simp [P, Native.table, wordsCfg, Cfg.init]
-  have hlast_eq : q.last.mapState Native.initState =
-      wordsCfg (enc a) (some (.check : Native.State R.SI R.SP R.SF))
-        (R.boundary (start a) (!Q.halted (start a))) [] := by
-    simp [hlast', hqlast, Native.initState, hwsI, heI]
-  obtain ⟨_, hr_chk, hrat_I⟩ := acceptCoinsFrom_det_path P R.I Native.initState
+  obtain ⟨d, _, hr_chk, hrat_I⟩ := acceptCoinsFrom_det_run P R.I Native.initState
     (fun _ => by simp [Native.initState])
-    (fun c hc b => Native.step_init R.I R.P R.F R.C b c hc) q (hmap ▸ hr_init)
-  rw [hlast_eq] at hr_chk hrat_I
+    (fun c hc b => Native.step_init R.I R.P R.F R.C b c hc)
+    (wordsCfg (enc a) (some (.check : Native.State R.SI R.SP R.SF))
+      (R.boundary (start a) (!Q.halted (start a))) [])
+    (q₀ := q₀) (hqlast ▸ rfl) hhead (by simp [hqlast, Native.initState, hwsI, heI]) hr_init
   obtain ⟨_, hr_b0, hrat_chk⟩ := table_check_step_ratio R a (start a)
     (!Q.halted (start a)) [] hr_chk
   change (acceptCoinsFrom P (P.toNTM.initCfg (enc a)) fuel : ℚ) / 2 ^ fuel = _
-  rw [hmap, hrat_I, hrat_chk]
+  rw [hrat_I, hrat_chk]
   exact table_boundary_ratio R a T (start a) ((Q.withInit (start a)).reachable_init _) hhalt
-    (fuel - q.length - 1) hr_b0
+    (fuel - d - 1) hr_b0
 
 end NativeTableProb
 

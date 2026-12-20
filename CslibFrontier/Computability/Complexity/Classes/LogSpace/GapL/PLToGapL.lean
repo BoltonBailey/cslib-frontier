@@ -58,10 +58,9 @@ open _root_.Turing _root_.Turing.MultiTapeCTM _root_.Turing.MultiTapeTM
 encoded register lengths of clocked compact-configuration query machines. -/
 theorem polyClock_le_pow_add_two (d n : ℕ) :
     polyClock d n ≤ (n + 2) ^ (2 * d + 1) := by
-  have h2 : 2 ≤ n + 2 := by omega
-  have h2n1 : 2 * (n + 1) ≤ (n + 2) ^ 2 := by nlinarith
   calc polyClock d n = 2 * (2 * (n + 1)) ^ d := rfl
-    _ ≤ (n + 2) * ((n + 2) ^ 2) ^ d := Nat.mul_le_mul h2 (Nat.pow_le_pow_left h2n1 d)
+    _ ≤ (n + 2) * ((n + 2) ^ 2) ^ d :=
+      Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by nlinarith) d)
     _ = (n + 2) ^ (2 * d + 1) := by rw [← pow_mul, ← pow_succ']
 
 private theorem length_encNat_polyClock_le (d n : ℕ) :
@@ -123,28 +122,20 @@ private theorem plClockNQM_replay_inv (M : MultiTapePTM k Bool State) (acceptAll
   | cons bit bits ih =>
     rw [NondeterministicQueryMachine.replay_cons]
     by_cases h0 : s.rem = 0
-    · have hst : (plClockNQM M acceptAll).step w s bit = s := by
-        simp [NondeterministicQueryMachine.step, plClockNQM, h0]
-      rw [hst]
-      have hrec := ih s hB hid
-      refine ⟨hrec.radix_eq, hrec.len_eq, hrec.id_lt, ?_⟩
-      rw [hrec.rem_eq, h0]
-      simp
+    · have hrec := ih s hB hid
+      rw [show (plClockNQM M acceptAll).step w s bit = s by
+        simp [NondeterministicQueryMachine.step, plClockNQM, h0]]
+      exact ⟨hrec.radix_eq, hrec.len_eq, hrec.id_lt, by simp [hrec.rem_eq, h0]⟩
     · have hst : (plClockNQM M acceptAll).step w s bit =
           ⟨s.radix, s.len, coinSuccID M s.radix s.len s.id w[queryIndex (k := k) s.radix s.id]? bit,
             s.rem - 1⟩ := by
         simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read, plClockNQM, h0]
       rw [hst]
-      have hsucc : coinSuccID M s.radix s.len s.id w[queryIndex (k := k) s.radix s.id]? bit <
-          vertexBound (k := k) s.radix := coinSuccID_lt M hB _ _ _ _
-      have hrec :=
-        ih ⟨s.radix, s.len,
+      have hrec := ih ⟨s.radix, s.len,
           coinSuccID M s.radix s.len s.id w[queryIndex (k := k) s.radix s.id]? bit, s.rem - 1⟩
-          hB hsucc
-      refine ⟨hrec.radix_eq, hrec.len_eq, hrec.id_lt, ?_⟩
-      have hrem := hrec.rem_eq
-      simp only [List.length_cons] at hrem ⊢
-      omega
+          hB (coinSuccID_lt M hB _ _ _ _)
+      exact ⟨hrec.radix_eq, hrec.len_eq, hrec.id_lt,
+        by simpa [List.length_cons, Nat.sub_sub, Nat.add_comm] using hrec.rem_eq⟩
 
 private theorem plClockNQM_replay_view (M : MultiTapePTM k Bool State) (acceptAll : Bool)
     {c : ℕ} {w : List Bool}
@@ -163,25 +154,22 @@ private theorem plClockNQM_replay_view (M : MultiTapePTM k Bool State) (acceptAl
   | nil => simp [NondeterministicQueryMachine.replay]
   | cons bit bits ih =>
     simp only [List.length_cons] at hlen
-    have hne : rem ≠ 0 := by omega
     have hv' : Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView w) (M.viewCoinStep v bit) :=
       hv.tail (MultiTapePTM.viewStep_toNTM_iff.mpr ⟨bit, rfl⟩)
-    have hfit := fits_of_runsInSpace c hs hv
-    have hfit' := fits_of_runsInSpace c hs hv'
-    have hinput := input_of_reachable hv
     have hsucc : coinSuccID M B w.length (vertexID B v)
         w[queryIndex (k := k) B (vertexID B v)]? bit =
         vertexID B (M.viewCoinStep v bit) := by
-      have h := coinSuccID_vertexID M bit hfit hfit'
-      rwa [hinput] at h
+      have h := coinSuccID_vertexID M bit (fits_of_runsInSpace c hs hv)
+        (fits_of_runsInSpace c hs hv')
+      rwa [input_of_reachable hv] at h
+    have hne : rem ≠ 0 := by omega
     have hst : (plClockNQM M acceptAll).step w ⟨B, w.length, vertexID B v, rem⟩ bit =
         ⟨B, w.length, vertexID B (M.viewCoinStep v bit), rem - 1⟩ := by
       simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read, plClockNQM,
         hne, hsucc]
     rw [NondeterministicQueryMachine.replay_cons, hst, List.foldl_cons]
-    have hrec := ih (M.viewCoinStep v bit) hv' (rem - 1) (by omega)
-    have hsub : rem - 1 - bits.length = rem - (bits.length + 1) := by omega
-    simpa only [List.length_cons, hsub] using hrec
+    simpa only [List.length_cons, Nat.sub_sub, Nat.add_comm 1] using
+      ih (M.viewCoinStep v bit) hv' (rem - 1) (by omega)
 
 /-- Logspace routines for `plClockNQM M acceptAll`. -/
 private theorem plClockNQM_exists_routines (M : MultiTapePTM k Bool State) (enc : α ↪ List Bool)
@@ -198,25 +186,16 @@ private theorem plClockNQM_exists_routines (M : MultiTapePTM k Bool State) (enc 
   have hnext :
     ComputableInSpaceWithOutput Q.next (encProd encPLClockState encReadChoice) encPLClockState
       fun p => (encProd encPLClockState encReadChoice p).length := by
-    have hstep {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
-        {s : β → PLClockState} {sym : β → Option Bool} {bit : β → Bool}
-        (hs : ComputableInSpaceWithOutput s encB encPLClockState SB)
-        (hsym : ComputableInSpaceWithOutput sym encB (encSilentOption encBool) SB)
-        (hbit : ComputableInSpaceWithOutput bit encB encBool SB) :
-        ComputableInSpaceWithOutput
-          (fun x => (⟨(s x).radix, (s x).len,
-            coinSuccID M (s x).radix (s x).len (s x).id (sym x) (bit x),
-            (s x).rem - 1⟩ : PLClockState))
-          encB encPLClockState SB := by
-      have := coinSuccID_budget M (encPLClockState_radix_budget hs)
-        (encPLClockState_len_budget hs) (encPLClockState_id_budget hs) hsym hbit
-      space
+    have hs := fst encPLClockState encReadChoice
     have hrc := snd encPLClockState encReadChoice
-    exact (hstep (fst encPLClockState encReadChoice) (fst' hrc) (snd' hrc)).of_enc_eq
-      fun ⟨_, _, _⟩ => rfl
-  have hhalted : ComputableInSpaceWithOutput Q.halted encPLClockState encBool
-      fun s => (encPLClockState s).length := by
-    space [Q, plClockNQM]
+    have := coinSuccID_budget M (encPLClockState_radix_budget hs)
+      (encPLClockState_len_budget hs) (encPLClockState_id_budget hs) (fst' hrc) (snd' hrc)
+    exact (by space : ComputableInSpaceWithOutput
+      (fun p : PLClockState × Option Bool × Bool =>
+        (⟨p.1.radix, p.1.len, coinSuccID M p.1.radix p.1.len p.1.id p.2.1 p.2.2,
+          p.1.rem - 1⟩ : PLClockState))
+      (encProd encPLClockState encReadChoice) encPLClockState
+      fun p => (encProd encPLClockState encReadChoice p).length).of_enc_eq fun ⟨_, _, _⟩ => rfl
   have haccept : ComputableInSpaceWithOutput Q.accept encPLClockState encBool
       fun s => (encPLClockState s).length := by
     cases acceptAll
@@ -237,32 +216,25 @@ private theorem plClockNQM_exists_routines (M : MultiTapePTM k Bool State) (enc 
     set E := D * Fintype.card (Register k)
     refine ⟨16 * (D + E + 2 * d + 6), fun a choices => ?_⟩
     set n := (enc a).length
-    set B := radix D n
     have hinv := plClockNQM_replay_inv M acceptAll (enc a) (start a)
       (radix_pos D n) (startID_lt (card_succ_lt_radix c n)) choices
-    have hBlen : (encNat B).length ≤ (D + 1) * (Nat.log2 n + 2) :=
+    have hBlen : (encNat (radix D n)).length ≤ (D + 1) * (Nat.log2 n + 2) :=
       length_encNat_le_of_le_pow_add_two le_rfl
     have hnlen : (encNat n).length ≤ 2 * (Nat.log2 n + 2) :=
       length_encNat_le_of_le_pow_add_two (d := 1) (by simp)
-    have hid_pow : ((plClockNQM M acceptAll).replay (enc a) choices (start a)).id ≤
-        (n + 2) ^ E := by
-      rw [← vertexBound_eq_pow]
-      exact le_of_lt hinv.id_lt
-    have hidlen : (encNat ((plClockNQM M acceptAll).replay (enc a) choices (start a)).id).length ≤
+    have hidlen : (encNat (Q.replay (enc a) choices (start a)).id).length ≤
         (E + 1) * (Nat.log2 n + 2) :=
-      length_encNat_le_of_le_pow_add_two hid_pow
-    have hremlen : (encNat ((plClockNQM M acceptAll).replay (enc a) choices (start a)).rem).length ≤
+      length_encNat_le_of_le_pow_add_two (vertexBound_eq_pow (k := k) D n ▸ le_of_lt hinv.id_lt)
+    have hremlen : (encNat (Q.replay (enc a) choices (start a)).rem).length ≤
         (2 * d + 2) * (Nat.log2 n + 2) :=
       (length_encNat_mono (hinv.rem_eq ▸ Nat.sub_le _ _)).trans (length_encNat_polyClock_le d n)
-    have hrad : ((plClockNQM M acceptAll).replay (enc a) choices (start a)).radix = B :=
-      hinv.radix_eq
-    have hlen_eq : ((plClockNQM M acceptAll).replay (enc a) choices (start a)).len = n :=
-      hinv.len_eq
-    change (encPLClockState ((plClockNQM M acceptAll).replay (enc a) choices (start a))).length ≤ _
+    have hrad : (Q.replay (enc a) choices (start a)).radix = radix D n := hinv.radix_eq
+    have hlen_eq : (Q.replay (enc a) choices (start a)).len = n := hinv.len_eq
+    change (encPLClockState (Q.replay (enc a) choices (start a))).length ≤ _
     simp only [encPLClockState_apply, encPLClockStateFields, length_encProd, hrad, hlen_eq]
     have hlog2 : Nat.log2 n + 2 ≤ 2 * (Nat.log2 n + 1) := by omega
     nlinarith
-  exact Q.exists_routines hquery hnext hhalted haccept start
+  exact Q.exists_routines hquery hnext (by space [Q, plClockNQM]) haccept start
     (fun a => Nat.log2 (enc a).length + 1) (fun _ => le_rfl) hstart hsize
 
 /-- First-halting strings of `plClockNQM` are precisely the coin strings of length `s.rem`. -/
@@ -270,27 +242,27 @@ private theorem plClockNQM_firstHalting_iff (M : MultiTapePTM k Bool State) (acc
     (w : List Bool) (s : PLClockState) (hB : 0 < s.radix)
     (hid : s.id < vertexBound (k := k) s.radix) (bits : List Bool) :
     (plClockNQM M acceptAll).FirstHalting w bits s ↔ bits.length = s.rem := by
-  have hrem : ∀ l : List Bool,
+  have hrem (l : List Bool) :
       ((plClockNQM M acceptAll).replay w l s).rem = s.rem - l.length :=
-    fun l => (plClockNQM_replay_inv M acceptAll w s hB hid l).rem_eq
+    (plClockNQM_replay_inv M acceptAll w s hB hid l).rem_eq
   constructor
   · rintro ⟨hh, hprop⟩
     have hge : s.rem ≤ bits.length := by
-      have h0 : ((plClockNQM M acceptAll).replay w bits s).rem = 0 := of_decide_eq_true hh
-      rw [hrem bits] at h0
+      have h0 := of_decide_eq_true hh
+      rw [hrem] at h0
       omega
     by_contra hne
     have hfalse :
         decide (((plClockNQM M acceptAll).replay w (bits.take s.rem) s).rem = 0) = false :=
       hprop s.rem (by omega)
-    rw [hrem (bits.take s.rem), List.length_take_of_le hge, Nat.sub_self] at hfalse
+    rw [hrem, List.length_take_of_le hge, Nat.sub_self] at hfalse
     simp at hfalse
   · intro hlen
     refine ⟨?_, fun j hj => ?_⟩
     · change decide (((plClockNQM M acceptAll).replay w bits s).rem = 0) = true
-      rw [decide_eq_true_eq, hrem bits, hlen, Nat.sub_self]
+      rw [decide_eq_true_eq, hrem, hlen, Nat.sub_self]
     · change decide (((plClockNQM M acceptAll).replay w (bits.take j) s).rem = 0) = false
-      rw [decide_eq_false_iff_not, hrem (bits.take j), List.length_take_of_le (by omega)]
+      rw [decide_eq_false_iff_not, hrem, List.length_take_of_le (by omega)]
       omega
 
 end PLClockProofs
@@ -328,19 +300,17 @@ private theorem plClock_mem_SharpL {α : Type} {k : ℕ} {State : Type} [Finite 
   refine ⟨hntm.symm ▸ hspace, polyClock d' (enc a).length,
     hcfg ▸ Native.countingMachine_haltsWithin R.I R.P R.F R.C hclock, ?_⟩
   -- Identify the accepting first-halting coin strings with accepting `Fin T → Bool` vectors.
-  have hcnt := R.acceptCount_eq_encard_firstHalting a hclock
-  rw [← hcfg] at hcnt
+  have hcnt := hcfg ▸ R.acceptCount_eq_encard_firstHalting a hclock
   set T := polyClock d (enc a).length
   set B := radix (radixExponent State c) (enc a).length
   have hfirst_iff : ∀ bits, Q.FirstHalting (enc a) bits (start a) ↔ bits.length = T :=
     plClockNQM_firstHalting_iff M acceptAll (enc a) (start a) (radix_pos _ _)
       (startID_lt (card_succ_lt_radix c _))
-  have hacc_iff : ∀ w : Fin T → Bool,
+  have hacc_iff (w : Fin T → Bool) :
       Q.accept (Q.replay (enc a) (List.ofFn w) (start a)) = true ↔
         if acceptAll then True
         else ((M.stepCoins (List.ofFn w) (M.toNTM.initCfg (enc a))).Halted ∧
           (M.stepCoins (List.ofFn w) (M.toNTM.initCfg (enc a))).output = [true]) := by
-    intro w
     have hrep := plClockNQM_replay_view M acceptAll (hlog.runsInSpace a)
       (M.toNTM.initView (enc a)) .refl T (List.ofFn w) (by simp)
     have hst : start a = ⟨B, (enc a).length, vertexID B (M.toNTM.initView (enc a)), T⟩ := by
@@ -353,8 +323,7 @@ private theorem plClock_mem_SharpL {α : Type} {k : ℕ} {State : Type} [Finite 
         MultiTapePTM.reflTransGen_viewStep_toNTM_iff.mpr ⟨List.ofFn w, rfl⟩
       have hbad := bad_vertexID (k := k) (fits_of_runsInSpace c (hlog.runsInSpace a) hreach)
       rw [input_of_reachable hreach] at hbad
-      exact hbad.trans (MultiTapePTM.stepCoins_accepts_iff_foldl_viewCoinStep (enc a)
-        (List.ofFn w)).symm
+      exact hbad.trans (MultiTapePTM.stepCoins_accepts_iff_foldl_viewCoinStep (enc a) _).symm
     · simp [Q, plClockNQM]
   have hset : {bits : List Bool | Q.FirstHalting (enc a) bits (start a) ∧
       Q.accept (Q.replay (enc a) bits (start a)) = true} =

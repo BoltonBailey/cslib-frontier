@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Tra
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Nisan's Theorem: `BPL ⊆ SC²` ([Nisan1994])
@@ -64,37 +63,26 @@ open scoped BigOperators
 
 section MainTheorems
 
-/-- `2 ^ (C * (Nat.log2 m + 1))` is bounded by a fixed polynomial in `m + 1`. -/
-private theorem two_pow_mul_log2_succ_le_pow (C m : ℕ) :
-    2 ^ (C * (Nat.log2 m + 1)) ≤ 2 ^ C * (m + 1) ^ C := by
-  rw [mul_comm, pow_mul, ← mul_pow]
+/-- `2 ^ x` is bounded by a fixed polynomial in `m + 1` whenever `x ≤ C * (Nat.log2 m + 1)`. -/
+private theorem two_pow_le_poly {x C m : ℕ} (hx : x ≤ C * (Nat.log2 m + 1)) :
+    2 ^ x ≤ 2 ^ C * (m + 1) ^ C := by
+  rw [← mul_pow]
+  refine (Nat.pow_le_pow_right two_pos hx).trans ?_
+  rw [mul_comm, pow_mul]
   exact Nat.pow_le_pow_left (Nat.two_pow_log2_succ_le m) C
 
 /-- Fiber decomposition of a list filter over a finite codomain. -/
 private theorem length_filter_comp_eq_sum {V : Type*} [Fintype V] [DecidableEq V]
     (l : List ℕ) (f : ℕ → V) (P : V → Bool) :
     (l.filter fun x => P (f x)).length =
-      ∑ v : V, if P v = true then (l.filter fun x => decide (f x = v)).length else 0 := by
+      ∑ v ∈ Finset.univ.filter fun v : V => P v = true,
+        (l.filter fun x => decide (f x = v)).length := by
   simp_rw [← List.countP_eq_length_filter]
   induction l with
   | nil => simp
   | cons x l ih =>
-    simp only [List.countP_cons, ih]
-    have hadd : ∑ v : V, (if P v = true then
-        l.countP (fun y => decide (f y = v)) + (if decide (f x = v) = true then 1 else 0)
-        else 0) =
-        (∑ v : V, if P v = true then l.countP (fun y => decide (f y = v)) else 0) +
-        (∑ v : V, if P v = true then (if decide (f x = v) = true then 1 else 0) else 0) := by
-      rw [← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun v _ => by split_ifs <;> omega
-    have hsingle : (∑ v : V, if P v = true then (if decide (f x = v) = true then 1 else 0) else 0) =
-        if P (f x) = true then 1 else 0 := by
-      have hswap (v : V) : (if P v = true then (if decide (f x = v) = true then 1 else 0) else 0) =
-          if f x = v then (if P v = true then 1 else 0) else 0 := by
-        simp only [decide_eq_true_eq]
-        split_ifs <;> rfl
-      simp only [hswap, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    rw [← hsingle, ← hadd]
+    simp only [List.countP_cons, ih, Finset.sum_add_distrib, decide_eq_true_eq,
+      Finset.sum_ite_eq, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- The pseudorandom acceptance fraction at halting is within `1 / 8` of the exact `2 ^ dLvl`-step
 acceptance probability of `M`. -/
@@ -116,26 +104,20 @@ private theorem nisan_acc_approx_exact {k : ℕ} {State : Type} [Fintype State]
           (2 : ℝ) ^ (2 ^ (pOf M (radixExponent State c_sp) d w).dLvl)| ≤ (1 : ℝ) / 8 := by
   let D := radixExponent State c_sp
   let P := pOf M D d w
-  have hu0_lt := pOf_u0_lt M d w c_sp hs_run
-  have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ P.b := by positivity
-  -- Convert the integer `GoodSeedList` bound to the real `1 / (8 * 2 ^ dLvl)` per-level bound.
+  let Vfin := Fin (vertexBound (k := k) (radix D w.length))
+  let u0V : Vfin := compactStartVertex M c_sp hs_run
   have hgood_real : ∀ (j : ℕ) (hj : j < hsFinal.length),
       (squaringErrNat (compactCoinStep M D w) P.b (hsFinal.drop (j + 1)) hsFinal[j] : ℝ) /
-        ((2 : ℝ) ^ P.b) ^ 2 ≤ 1 / (8 * (2 : ℝ) ^ P.dLvl) := by
-    intro j hj
+        ((2 : ℝ) ^ P.b) ^ 2 ≤ 1 / (8 * (2 : ℝ) ^ P.dLvl) := fun j hj => by
     have hg : (8 * P.twoPowDLvl * squaringErrNat (compactCoinStep M D w) P.b
         (hsFinal.drop (j + 1)) hsFinal[j] : ℝ) ≤ (P.twoPow2B : ℝ) := by exact_mod_cast hgoodF j hj
     rw [pOf_twoPowDLvl, pOf_twoPow2B] at hg
     push_cast at hg
     rw [mul_comm 2 P.b, pow_mul] at hg
-    rw [div_le_div_iff₀ (pow_pos h2b_pos 2) (by positivity)]
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
     linarith
-  -- Apply row-`ℓ¹` telescoping at the initial compact vertex `u0V`.
-  let Vfin := Fin (vertexBound (k := k) (radix D w.length))
-  let u0V : Vfin := compactStartVertex M c_sp hs_run
-  have hb1 : 1 ≤ P.b := (by decide : 1 ≤ 6).trans (pOf_b_ge_six M D d w)
-  have hL1 := rowL1_transMat_sub_stepMatPow_le (compactCoinStep M D w) hb1
-    hsFinal hgood_real u0V
+  have hL1 := rowL1_transMat_sub_stepMatPow_le (compactCoinStep M D w)
+    ((by decide : 1 ≤ 6).trans (pOf_b_ge_six M D d w)) hsFinal hgood_real u0V
   rw [hlenF] at hL1
   have hL1_lt : ∑ v : Vfin,
       |transMat (compactCoinStep M D w) P.b hsFinal u0V v -
@@ -143,30 +125,22 @@ private theorem nisan_acc_approx_exact {k : ℕ} {State : Type} [Fintype State]
     refine hL1.trans ?_
     rw [mul_one_div, div_le_div_iff₀ (by positivity) (by norm_num)]
     linarith
-  -- Express both the pseudorandom and exact acceptance fractions as sums over accepting vertices.
   have hacc_real : (acc : ℝ) / (2 : ℝ) ^ P.b =
-      ∑ v : Vfin, if bad (k := k) (State := State) (radix D w.length) w.length v.val = true then
-        transMat (compactCoinStep M D w) P.b hsFinal u0V v else 0 := by
+      ∑ v ∈ Finset.univ.filter fun v : Vfin =>
+          bad (k := k) (State := State) (radix D w.length) w.length v.val = true,
+        transMat (compactCoinStep M D w) P.b hsFinal u0V v := by
     have hfilt : acc = ((List.range P.twoPowB).filter fun x =>
         bad (k := k) (State := State) (radix D w.length) w.length
           (walkOfSeeds (compactCoinStep M D w) P.b hsFinal x u0V).val).length := by
       simpa only [pOf_B, pOf_m, pOf_u0, u0V, compactStartVertex] using haccEnd
     rw [hfilt, length_filter_comp_eq_sum _ (walkOfSeeds (compactCoinStep M D w) P.b hsFinal · u0V)
       (fun v : Vfin => bad (k := k) (State := State) (radix D w.length) w.length v.val)]
-    push_cast
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    split_ifs
-    · dsimp only [P, D, transMat]
-      rw [transCount_eq, pOf_twoPowB]
-    · simp
-  have hexact := sum_bad_stepMatPow_eq_acceptCoins_div M c_sp hs_run (2 ^ P.dLvl)
-  rw [hacc_real, ← hexact, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun v _ => ?_).trans hL1_lt)
-  split_ifs
-  · exact le_rfl
-  · rw [sub_self, abs_zero]
-    exact abs_nonneg _
+    simp only [P, Nat.cast_sum, Finset.sum_div, transMat, transCount_eq, pOf_twoPowB]
+    rfl
+  rw [hacc_real, ← sum_bad_stepMatPow_eq_acceptCoins_div M c_sp hs_run (2 ^ P.dLvl),
+    ← Finset.sum_filter, ← Finset.sum_sub_distrib]
+  exact (Finset.abs_sum_le_sum_abs ..).trans
+    ((Finset.sum_le_univ_sum_of_nonneg fun _ => abs_nonneg _).trans hL1_lt)
 
 /-- Majority threshold decision (`2^b < 2 * acc`) decides `a ∈ A` from the `1/8` approximation
 and the `(1/3, 2/3)` `BPL` gap. -/
@@ -181,44 +155,32 @@ private theorem nisan_decideFn_iff {k : ℕ} {State : Type} [Fintype State]
           (2 : ℝ) ^ (2 ^ (pOf M (radixExponent State c_sp) d w).dLvl)| ≤ (1 : ℝ) / 8) :
     decide ((pOf M (radixExponent State c_sp) d w).twoPowB < acc + acc) = true ↔ P_mem := by
   let P := pOf M (radixExponent State c_sp) d w
-  -- Upgrade the halting clock from `polyClock d w.length` to `2 ^ P.dLvl`.
   have ht_2d : M.toNTM.RunsInTime w (2 ^ P.dLvl) := ht_clk.mono <| by
     rw [pOf_dLvl, polyClock, pow_succ', mul_comm d, pow_mul]
     refine Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left ?_ d)
     have := Nat.lt_log2_self (n := w.length)
     rw [pow_succ]
     omega
-  have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ P.b := by positivity
-  have h2pos_t : (0 : ℝ) < (2 : ℝ) ^ (2 ^ P.dLvl) := by positivity
   have habs := abs_le.mp hdiff
-  rw [decide_eq_true_eq, pOf_twoPowB]
+  have hmid : (1 : ℝ) / 2 < (acc : ℝ) / (2 : ℝ) ^ P.b ↔ 2 ^ P.b < acc + acc := by
+    rw [div_lt_div_iff₀ (by norm_num) (by positivity), one_mul, mul_two]
+    norm_cast
+  rw [decide_eq_true_eq, pOf_twoPowB, ← hmid]
   constructor
   · intro hgt
     by_contra hnot
     have hle_nat := (M.mul_le_two_pow_iff ht_clk ht_2d 1 3).mp
       (by simpa only [one_mul] using hacc.2 hnot)
     have hle_r : (M.acceptCoins w (2 ^ P.dLvl) : ℝ) / (2 : ℝ) ^ (2 ^ P.dLvl) ≤ 1 / 3 := by
-      rw [div_le_div_iff₀ h2pos_t (by norm_num)]
+      rw [div_le_div_iff₀ (by positivity) (by norm_num)]
       exact_mod_cast (by linarith : M.acceptCoins w (2 ^ P.dLvl) * 3 ≤ 1 * 2 ^ (2 ^ P.dLvl))
-    have hgt_r : (1 : ℝ) / 2 < (acc : ℝ) / (2 : ℝ) ^ P.b := by
-      rw [div_lt_div_iff₀ (by norm_num) h2b_pos, one_mul]
-      have hgt_nat : 2 ^ P.b < acc * 2 := by
-        dsimp only [P]
-        omega
-      have hgt' : ((2 ^ P.b : ℕ) : ℝ) < ((acc * 2 : ℕ) : ℝ) := Nat.cast_lt.mpr hgt_nat
-      simpa only [Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat] using hgt'
     linarith
   · intro hmem
     have hge_nat := (M.two_pow_mul_le_iff ht_clk ht_2d 2 3).mp (hacc.1 hmem)
     have hge_r : (2 : ℝ) / 3 ≤ (M.acceptCoins w (2 ^ P.dLvl) : ℝ) / (2 : ℝ) ^ (2 ^ P.dLvl) := by
-      rw [div_le_div_iff₀ (by norm_num) h2pos_t]
+      rw [div_le_div_iff₀ (by norm_num) (by positivity)]
       exact_mod_cast (by linarith : 2 * 2 ^ (2 ^ P.dLvl) ≤ M.acceptCoins w (2 ^ P.dLvl) * 3)
-    have hgt_r : (1 : ℝ) / 2 < (acc : ℝ) / (2 : ℝ) ^ P.b := by linarith
-    rw [div_lt_div_iff₀ (by norm_num) h2b_pos] at hgt_r
-    have hgt_nat : 2 ^ P.b < 2 * acc := by
-      exact_mod_cast (by linarith : (2 : ℝ) ^ P.b < 2 * (acc : ℝ))
-    dsimp only [P] at hgt_nat
-    omega
+    linarith
 
 /-- Per-step state-length envelope for `nisanQM` as a function of input length. -/
 private def nisanLOf (C_st n : ℕ) : ℕ := (C_st + 1) * (Nat.log2 n + 1) ^ 2
@@ -251,36 +213,28 @@ private theorem nisanQM_step_time_le {k : ℕ} {State : Type} [Fintype State]
   dsimp only [nisanROf]
   set ℓ := Nat.log2 w.length
   set C_d := nisanLevelSlope d
-  have hsc : (encNisanScalars st.sc).length ≤ C_sc * (ℓ + 1) := hlen.scalars_len_le
-  have hst : (encNisanState st).length ≤ C_st * (ℓ + 1) ^ 2 := hlen.state_len_le
-  have hmc : st.coinBound ≤ C_sc * (ℓ + 1) := hlen.coinBound_le
+  have hsc := hlen.scalars_len_le
+  have hmc := hlen.coinBound_le
   have hstL : (encNisanState st).length ≤ nisanLOf C_st w.length :=
-    hst.trans (Nat.mul_le_mul_right _ (Nat.le_succ C_st))
-  have hhs_len : st.hs.length ≤ C_d * (ℓ + 1) := by
-    refine hv.lvl_eq.symm.le.trans (hv.lvl_le.trans ?_)
-    rw [pOf_dLvl]
-    exact dLvl_le_mul_log2_succ d w.length
+    hlen.state_len_le.trans (Nat.mul_le_mul_right _ (Nat.le_succ C_st))
+  have hhs_len : st.hs.length ≤ C_d * (ℓ + 1) :=
+    hv.lvl_eq.symm.le.trans (hv.lvl_le.trans (pOf_dLvl M D d w ▸ dLvl_le_mul_log2_succ d w.length))
   refine ⟨?_, ?_, fun _ => ?_⟩
-  · have hq1 : ((encNisanScalars st.sc).length + 2) * 2 ^ (Kqm * (encNisanScalars st.sc).length) ≤
-        (C_sc * (ℓ + 1) + 2) * 2 ^ (Kqm * (C_sc * (ℓ + 1))) :=
-      Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left Kqm hsc))
-    have hq2 := Nat.le_mul_of_pos_left (nisanLOf C_st w.length +
-      (C_sc * (ℓ + 1) + 2) * 2 ^ (Kqm * (C_sc * (ℓ + 1)))) (by omega : 0 < C_d * (ℓ + 1) + 1)
-    omega
-  · have hlin : nisanLOf C_st w.length ≤ (nisanLOf C_st w.length + 1) ^ 2 :=
-      (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
-    omega
-  · have hn2 : (st.coinBound + 2) * 2 ^ (Kqm * st.coinBound) ≤
-        (C_sc * (ℓ + 1) + 2) * 2 ^ (Kqm * (C_sc * (ℓ + 1))) :=
-      Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left Kqm hmc))
-    have hn3 : ((encNisanScalars st.sc).length + 8) *
-        2 ^ (Kqm * ((encNisanScalars st.sc).length + 6)) ≤
-        (C_sc * (ℓ + 1) + 8) * 2 ^ (Kqm * (C_sc * (ℓ + 1) + 6)) :=
-      Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left Kqm (by omega)))
-    have hmul := Nat.mul_le_mul (by omega : st.hs.length + 1 ≤ C_d * (ℓ + 1) + 1)
-      (Nat.add_le_add hstL hn2)
-    dsimp only
-    omega
+  · have hq1 : (encNisanState st).length +
+        ((encNisanScalars st.sc).length + 2) * 2 ^ (Kqm * (encNisanScalars st.sc).length) ≤
+        nisanLOf C_st w.length +
+          (C_sc * (ℓ + 1) + 2) * 2 ^ (Kqm * (C_sc * (ℓ + 1))) := by gcongr
+    exact hq1.trans ((Nat.le_mul_of_pos_left _ (by omega : 0 < C_d * (ℓ + 1) + 1)).trans (by omega))
+  · exact hstL.trans ((Nat.le_add_right _ 1).trans
+      ((Nat.le_self_pow two_ne_zero _).trans (Nat.le_add_left ..)))
+  · have hn : (st.hs.length + 1) *
+          ((encNisanState st).length + (st.coinBound + 2) * 2 ^ (Kqm * st.coinBound)) +
+        ((encNisanScalars st.sc).length + 8) *
+          2 ^ (Kqm * ((encNisanScalars st.sc).length + 6)) ≤
+        (C_d * (ℓ + 1) + 1) *
+          (nisanLOf C_st w.length + (C_sc * (ℓ + 1) + 2) * 2 ^ (Kqm * (C_sc * (ℓ + 1)))) +
+        (C_sc * (ℓ + 1) + 8) * 2 ^ (Kqm * (C_sc * (ℓ + 1) + 6)) := by gcongr
+    exact hn.trans (Nat.le_add_right _ _)
 
 /-- Polynomial upper bounds on the numerical values of `pOf M D d w` as functions of `w.length`. -/
 private structure NisanParamsPolyBounds {k : ℕ} {State : Type} [Fintype State]
@@ -302,39 +256,24 @@ private theorem nisan_params_poly_bounds {k : ℕ} {State : Type} [Fintype State
     NisanParamsPolyBounds M D d w := by
   set n := w.length
   set ℓ := Nat.log2 n
-  let P := pOf M D d w
-  let E_N := nisanVertexExp k D
-  let C_b := nisanBlockSlope k D d
-  let C_d := nisanLevelSlope d
-  have hℓn : ℓ + 1 ≤ n + 1 := Nat.add_le_add_right (Nat.log2_le_self n) 1
-  have hd_le : P.dLvl ≤ C_d * (ℓ + 1) := by
-    rw [pOf_dLvl]
-    exact dLvl_le_mul_log2_succ d n
-  have hb_le : P.b ≤ C_b * (ℓ + 1) := by
-    rw [pOf_b]
-    exact b_le_Cb_mul_log2_succ E_N d n
-  refine ⟨hd_le.trans (Nat.mul_le_mul_left C_d hℓn),
-    (pOf_twoPowDLvl M D d w).le.trans ((Nat.pow_le_pow_right two_pos hd_le).trans
-      (two_pow_mul_log2_succ_le_pow C_d n)),
-    (pOf_twoPowB M D d w).le.trans ((Nat.pow_le_pow_right two_pos hb_le).trans
-      (two_pow_mul_log2_succ_le_pow C_b n)), ?_, ?_⟩
-  · have h3b : 3 * P.b - 1 ≤ 3 * C_b * (ℓ + 1) :=
-      (Nat.sub_le _ 1).trans ((Nat.mul_le_mul_left 3 hb_le).trans_eq (by ring))
-    exact (pOf_twoPow3B1 M D d w).le.trans
-      ((Nat.pow_le_pow_right two_pos h3b).trans (two_pow_mul_log2_succ_le_pow (3 * C_b) n))
-  · rw [pOf_N, vertexBound_eq_pow]
-    have hm2_base : n + 2 ≤ 2 ^ (ℓ + 2) := by
-      have : n < 2 ^ (ℓ + 1) := Nat.lt_log2_self
+  have hd_le : (pOf M D d w).dLvl ≤ nisanLevelSlope d * (ℓ + 1) :=
+    pOf_dLvl M D d w ▸ dLvl_le_mul_log2_succ d n
+  have hb_le : (pOf M D d w).b ≤ nisanBlockSlope k D d * (ℓ + 1) :=
+    pOf_b M D d w ▸ b_le_Cb_mul_log2_succ (nisanVertexExp k D) d n
+  refine ⟨hd_le.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.log2_le_self n) 1)),
+    (pOf_twoPowDLvl M D d w).le.trans (two_pow_le_poly hd_le),
+    (pOf_twoPowB M D d w).le.trans (two_pow_le_poly hb_le),
+    (pOf_twoPow3B1 M D d w).le.trans (two_pow_le_poly ((Nat.sub_le _ 1).trans (by linarith))), ?_⟩
+  rw [pOf_N, vertexBound_eq_pow]
+  have hm2 : n + 2 ≤ 2 ^ (2 * (ℓ + 1)) := by
+    have hlt : n < 2 ^ (ℓ + 1) := Nat.lt_log2_self
+    have h2 : n + 2 ≤ 2 ^ (ℓ + 2) := by
       rw [pow_succ]
       omega
-    have hm2 : n + 2 ≤ 2 ^ (2 * (ℓ + 1)) :=
-      hm2_base.trans (Nat.pow_le_pow_right two_pos (by omega))
-    calc (n + 2) ^ (D * Fintype.card (Register k))
-        ≤ (2 ^ (2 * (ℓ + 1))) ^ (D * Fintype.card (Register k)) := Nat.pow_le_pow_left hm2 _
-      _ = 2 ^ (2 * (D * Fintype.card (Register k)) * (ℓ + 1)) := by
-          rw [← pow_mul]
-          exact congrArg (2 ^ ·) (by ring)
-      _ ≤ 2 ^ (2 * E_N) * (n + 1) ^ (2 * E_N) := two_pow_mul_log2_succ_le_pow (2 * E_N) n
+    exact h2.trans (Nat.pow_le_pow_right two_pos (by omega))
+  exact (Nat.pow_le_pow_left hm2 _).trans <| by
+    rw [← pow_mul]
+    exact two_pow_le_poly (le_of_eq (mul_right_comm 2 (ℓ + 1) (nisanVertexExp k D)))
 
 /-- Polynomial bound on the total deterministic simulation time of `nisanQM`. -/
 private theorem nisan_total_time_poly {α : Type} {enc : α ↪ List Bool}
@@ -358,65 +297,45 @@ private theorem nisan_total_time_poly {α : Type} {enc : α ↪ List Bool}
   let E_N := nisanVertexExp k D
   let C_b := nisanBlockSlope k D d
   let C_d := nisanLevelSlope d
-  -- Build explicit polynomial upper envelopes `boundR`, `boundS`, and `boundT`.
+  let poly (C n : ℕ) : ℕ := 2 ^ C * (n + 1) ^ C
   let boundR (n : ℕ) : ℕ :=
-    (C_d * (n + 1) + 1) * ((C_st + 1) * (n + 1) ^ 2 +
-      (C_sc * (n + 1) + 2) * (2 ^ (Kqm * C_sc) * (n + 1) ^ (Kqm * C_sc))) +
-    (C_sc * (n + 1) + 8) * (2 ^ (Kqm * (C_sc + 6)) * (n + 1) ^ (Kqm * (C_sc + 6))) +
+    (C_d * (n + 1) + 1) * ((C_st + 1) * (n + 1) ^ 2 + (C_sc * (n + 1) + 2) * poly (Kqm * C_sc) n) +
+    (C_sc * (n + 1) + 8) * poly (Kqm * (C_sc + 6)) n +
     ((C_st + 1) * (n + 1) ^ 2 + 1) ^ 2
   let boundS (n : ℕ) : ℕ :=
-    C_d * (n + 1) * ((2 ^ (3 * C_b) * (n + 1) ^ (3 * C_b)) *
-      ((2 ^ (2 * E_N) * (n + 1) ^ (2 * E_N)) * (2 ^ (2 * E_N) * (n + 1) ^ (2 * E_N)) *
-        ((2 ^ (2 * E_N) * (n + 1) ^ (2 * E_N)) *
-          (2 * ((2 ^ C_b * (n + 1) ^ C_b) * (2 ^ C_d * (n + 1) ^ C_d + 1) + 1)) +
-          ((2 ^ C_b * (n + 1) ^ C_b) * (2 * (2 ^ C_d * (n + 1) ^ C_d) + 1) + 1)))) +
-      ((2 ^ C_b * (n + 1) ^ C_b) * (2 ^ C_d * (n + 1) ^ C_d + 1) + 1)
+    C_d * (n + 1) * (poly (3 * C_b) n *
+      (poly (2 * E_N) n * poly (2 * E_N) n *
+        pairStepsOf (poly (2 * E_N) n) (poly C_b n) (poly C_d n))) +
+    (poly C_b n * (poly C_d n + 1) + 1)
   let boundT (n : ℕ) : ℕ :=
-    (n + 2) * (2 ^ Kinit * (n + 1) ^ Kinit) + boundR n +
+    (n + 2) * poly Kinit n + boundR n +
     boundS n * (n + 1) * (boundR n + ((C_st + 1) * (n + 1) ^ 2) ^ 2 + 1)
   have hpb : PolynomiallyBounded boundT := by
-    dsimp only [boundT, boundR, boundS]
+    dsimp only [boundT, boundR, boundS, pairStepsOf, poly]
     fun_prop
   obtain ⟨C_t, c_exp, hCt⟩ := polynomiallyBounded_iff_le.mp hpb
   refine ⟨C_t, c_exp, fun a => ?_⟩
-  -- Dominate each term of the total simulation time by `boundT (enc a).length`.
-  let n := (enc a).length
-  let ℓ := Nat.log2 n
-  have hℓn : ℓ + 1 ≤ n + 1 := Nat.add_le_add_right (Nat.log2_le_self n) 1
-  have hL_le : nisanLOf C_st n ≤ (C_st + 1) * (n + 1) ^ 2 :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hℓn 2)
-  have hR_le : nisanROf Kqm C_sc C_st C_d n ≤ boundR n := by
-    have h1 : 2 ^ (Kqm * (C_sc * (ℓ + 1))) ≤ 2 ^ (Kqm * C_sc) * (n + 1) ^ (Kqm * C_sc) := by
-      rw [← Nat.mul_assoc]
-      exact two_pow_mul_log2_succ_le_pow (Kqm * C_sc) n
-    have h2_exp : Kqm * (C_sc * (ℓ + 1) + 6) ≤ Kqm * (C_sc + 6) * (ℓ + 1) := by
-      have hinner : C_sc * (ℓ + 1) + 6 ≤ (C_sc + 6) * (ℓ + 1) := by
-        rw [Nat.add_mul]
-        omega
-      rw [Nat.mul_assoc]
-      exact Nat.mul_le_mul_left Kqm hinner
-    have h2 : 2 ^ (Kqm * (C_sc * (ℓ + 1) + 6)) ≤
-        2 ^ (Kqm * (C_sc + 6)) * (n + 1) ^ (Kqm * (C_sc + 6)) :=
-      (Nat.pow_le_pow_right two_pos h2_exp).trans
-        (two_pow_mul_log2_succ_le_pow (Kqm * (C_sc + 6)) n)
-    dsimp only [nisanROf, boundR]
+  set n := (enc a).length
+  have hℓn : Nat.log2 n + 1 ≤ n + 1 := Nat.add_le_add_right (Nat.log2_le_self n) 1
+  have hL_le : nisanLOf C_st n ≤ (C_st + 1) * (n + 1) ^ 2 := by
+    dsimp only [nisanLOf]
     gcongr
-  have hP := nisan_params_poly_bounds M D d (enc a)
-  have hP_dLvl := hP.dLvl_le
-  have hP_2d := hP.twoPowDLvl_le
-  have hP_2b := hP.twoPowB_le
-  have hP_23b := hP.twoPow3B1_le
-  have hP_N := hP.N_le
+  have hR_le : nisanROf Kqm C_sc C_st C_d n ≤ boundR n := by
+    have h1 : 2 ^ (Kqm * (C_sc * (Nat.log2 n + 1))) ≤ poly (Kqm * C_sc) n :=
+      two_pow_le_poly (le_of_eq (Nat.mul_assoc ..).symm)
+    have h2 : 2 ^ (Kqm * (C_sc * (Nat.log2 n + 1) + 6)) ≤ poly (Kqm * (C_sc + 6)) n :=
+      two_pow_le_poly (by nlinarith)
+    dsimp only [nisanROf, boundR, poly] at h1 h2 ⊢
+    gcongr
+  obtain ⟨hP_dLvl, hP_2d, hP_2b, hP_23b, hP_N⟩ := nisan_params_poly_bounds M D d (enc a)
   have hsteps_bd : steps a ≤ boundS n := by
     refine (hsteps_le a).trans ?_
-    dsimp only [pairStepsOf, boundS]
+    dsimp only [pairStepsOf, boundS, poly]
     gcongr
-  have hinit_bd : (n + 2) * 2 ^ (Kinit * ℓ) ≤ (n + 2) * (2 ^ Kinit * (n + 1) ^ Kinit) :=
-    Nat.mul_le_mul_left _ ((Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left Kinit
-      (Nat.le_succ ℓ))).trans (two_pow_mul_log2_succ_le_pow Kinit n))
-  have hall_le : (n + 2) * 2 ^ (Kinit * ℓ) + nisanROf Kqm C_sc C_st C_d n +
+  have hinit_bd : 2 ^ (Kinit * Nat.log2 n) ≤ poly Kinit n := two_pow_le_poly (by nlinarith)
+  have hall_le : (n + 2) * 2 ^ (Kinit * Nat.log2 n) + nisanROf Kqm C_sc C_st C_d n +
       steps a * (n + 1) * (nisanROf Kqm C_sc C_st C_d n + nisanLOf C_st n ^ 2 + 1) ≤ boundT n := by
-    dsimp only [boundT]
+    dsimp only [boundT, poly] at hinit_bd ⊢
     gcongr
   exact hall_le.trans ((hCt n).trans (Nat.le_add_right _ _))
 
@@ -483,27 +402,16 @@ private theorem nisanQM_decideFn_inO {α : Type} {enc : α ↪ List Bool}
       rw [hv.p_eq, pOf_b]
       exact (b_le_Cb_mul_log2_succ E_N d (enc a).length).trans
         (Nat.mul_le_mul_left C_b (Nat.le_self_pow two_ne_zero _))
-    have hQ : nisanQOf C_st C_b (enc a).length = C_st * (Nat.log2 (enc a).length + 1) ^ 2 +
-        C_b * (Nat.log2 (enc a).length + 1) ^ 2 + (Nat.log2 (enc a).length + 1) ^ 2 := by
-      dsimp only [nisanQOf]
-      ring
-    refine ⟨?_, ?_, fun _ => ?_⟩
-    · rw [hQ]
-      omega
-    · rw [hQ]
-      omega
-    · dsimp only
-      rw [hQ]
-      omega
-  · have hst : (encNisanState ((nisanQM M).runFrom (enc a)
+    dsimp only [nisanQOf]
+    exact ⟨by nlinarith, by nlinarith, fun _ => by nlinarith⟩
+  · have hstL : (encNisanState ((nisanQM M).runFrom (enc a)
         (mkNisanStart k M D d (enc a).length) (steps a))).length ≤ nisanLOf C_st (enc a).length :=
       (hlen_bd (enc a) _ (hvalid a (steps a) le_rfl) (hu0 a)).state_len_le.trans
         (Nat.mul_le_mul_right _ (Nat.le_succ C_st))
-    have hsq := Nat.pow_le_pow_left (Nat.add_le_add_right hst 1) 2
-    dsimp only [nisanROf]
-    omega
+    exact (Nat.pow_le_pow_left (Nat.add_le_add_right hstL 1) 2).trans (Nat.le_add_left ..)
   · have hst := (hlen_bd (enc a) _ (hvalid a (steps a) le_rfl) (hu0 a)).state_len_le
-    exact hst.trans (Nat.mul_le_mul_right _ (by omega : C_st ≤ C_st + C_b + 1))
+    dsimp only [nisanQOf]
+    nlinarith
   · simp only [encBool_apply, List.length_singleton, nisanLOf]
     exact (Nat.one_le_pow 2 _ (Nat.succ_pos _)).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
 
@@ -542,24 +450,15 @@ private theorem BPL_subset_TISP_poly_log2_sq {α : Type} {enc : α ↪ List Bool
   have hspace_le (a : α) : Nat.log2 (enc a).length + nisanQOf C_st C_b (enc a).length +
       nisanLOf C_st (enc a).length ≤
       (2 * C_st + C_b + 3) * (Nat.log2 (enc a).length + 1) ^ 2 + (2 * C_st + C_b + 3) := by
-    have h1 : Nat.log2 (enc a).length ≤ (Nat.log2 (enc a).length + 1) ^ 2 :=
-      (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
-    have hsum : (Nat.log2 (enc a).length + 1) ^ 2 + nisanQOf C_st C_b (enc a).length +
-        nisanLOf C_st (enc a).length =
-        (2 * C_st + C_b + 3) * (Nat.log2 (enc a).length + 1) ^ 2 := by
-      dsimp only [nisanQOf, nisanLOf]
-      ring
-    omega
-  have hmem_tisp : {a | decideFn a = true} ∈
-      TISP enc (fun n => C_t * (n + 1) ^ c_exp + C_t)
-        (fun n => (2 * C_st + C_b + 3) * (Nat.log2 n + 1) ^ 2 + (2 * C_st + C_b + 3)) :=
-    setOf_mem_TISP_of_computableInO hO_dec hCt hspace_le
-  have hset_eq : {a | decideFn a = true} = A := Set.ext hdec_iff
-  rw [hset_eq] at hmem_tisp
+    dsimp only [nisanQOf, nisanLOf]
+    nlinarith
+  have hmem_tisp : A ∈ TISP enc (fun n => C_t * (n + 1) ^ c_exp + C_t)
+      (fun n => (2 * C_st + C_b + 3) * (Nat.log2 n + 1) ^ 2 + (2 * C_st + C_b + 3)) :=
+    (Set.ext hdec_iff : {a | decideFn a = true} = A) ▸
+      setOf_mem_TISP_of_computableInO hO_dec hCt hspace_le
   exact ⟨c_exp, TISP_mono_of_le_mul_add (C := max C_t (2 * C_st + C_b + 3))
-    (fun n => Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left ..)) (le_max_left ..))
-    (fun n => Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_right ..)) (le_max_right ..))
-    hmem_tisp⟩
+    (fun _ => by gcongr <;> exact le_max_left ..)
+    (fun _ => by gcongr <;> exact le_max_right ..) hmem_tisp⟩
 
 /-- **`BPL ⊆ SC²`** ([Nisan1994]; cf. [AroraBarak09]): every two-sided-error randomized
 logarithmic-space language is decided deterministically in simultaneous polynomial time and

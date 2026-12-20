@@ -95,16 +95,10 @@ noncomputable def branchSuccIDBound [Fintype State]
 private theorem branchSuccID_lt [Fintype State] (M : MultiTapeCTM k Bool State)
     {B : ℕ} (hB : 0 < B) (n u : ℕ) (symbol : Option Bool) (idx : ℕ) :
     branchSuccID M B n u symbol idx < vertexBound (k := k) B := by
-  have hVpos : 0 < vertexBound (k := k) B := pow_pos hB _
-  unfold branchSuccID
-  rw [Cslib.findCode_eq]
+  rw [branchSuccID, Cslib.findCode_eq]
   cases hf : (List.range' 0 (vertexBound (k := k) B)).find? _ with
-  | none => exact hVpos
-  | some v =>
-    have hmem := List.mem_of_find?_eq_some hf
-    rw [List.mem_range'_1] at hmem
-    simp only [Option.getD_some]
-    omega
+  | none => exact pow_pos hB _
+  | some v => simpa using (List.mem_range'_1.mp (List.mem_of_find?_eq_some hf)).2
 
 /-- Every bounded branch successor ID lies strictly below `vertexBound B` whenever `0 < B`. -/
 theorem branchSuccIDBound_lt [Fintype State] (M : MultiTapeCTM k Bool State) (m : ℕ)
@@ -126,22 +120,29 @@ theorem branchSuccIDBound_eq [Fintype State] (M : MultiTapeCTM k Bool State)
   | zero => omega
   | succ m ih =>
     dsimp only [branchSuccIDBound]
-    by_cases heq : idx = m
-    · simp only [heq, ↓reduceIte]
-    · simp only [heq, ↓reduceIte]
-      exact ih (by omega)
+    split_ifs with heq
+    · exact congrArg (branchSuccID M B n u symbol) heq.symm
+    · exact ih (by omega)
 
-private theorem branchSuccID_vertexID [Fintype State] (M : MultiTapeCTM k Bool State)
-    {B : ℕ} {v v' : FiniteCfg k Bool State} (idx : ℕ)
-    (hfit : Fits B (registers v)) (hfit' : Fits B (registers v'))
-    (hstep : (branchTM M idx).toMultiTapeNTM.ViewStep v v') :
-    branchSuccID M B v.input.length (vertexID B v)
-        v.input[queryIndex (k := k) B (vertexID B v)]? idx = vertexID B v' := by
-  have hedge : edgeWithSymbol (branchTM M idx).toMultiTapeNTM B v.input.length
-      (vertexID B v) (vertexID B v')
-      v.input[queryIndex (k := k) B (vertexID B v)]? = true :=
-    edge_complete hfit hfit' hstep
-  have hmem : vertexID B v' ∈ List.range' 0 (vertexBound (k := k) B) :=
+private theorem branchSuccID_of_branchAction [Fintype State] (M : MultiTapeCTM k Bool State)
+    {B : ℕ} {w : List Bool} {v : FiniteCfg k Bool State} {q : State} {idx : ℕ}
+    {act : Turing.Action k Bool State}
+    (hvin : v.input = w) (hvst : v.state = some q)
+    (hact : branchAction M idx q v.inputSymbol v.workTapeSymbols = act)
+    (hfit : Fits B (registers v))
+    (hfit' : Fits B (registers ((v.step act).summarizeOutput))) :
+    branchSuccID M B w.length (vertexID B v)
+        w[queryIndex (k := k) B (vertexID B v)]? idx =
+      vertexID B ((v.step act).summarizeOutput) := by
+  subst hvin
+  have hstep : (branchTM M idx).toMultiTapeNTM.ViewStep v ((v.step act).summarizeOutput) := by
+    simp only [MultiTapeNTM.ViewStep, hvst]
+    refine ⟨act, ?_, rfl⟩
+    rw [MultiTapeTM.tr_iff]
+    simpa [branchTM, MultiTapeTM.tr_ofTr] using hact
+  have hedge := edge_complete hfit hfit' hstep
+  have hmem : vertexID B ((v.step act).summarizeOutput) ∈
+      List.range' 0 (vertexBound (k := k) B) :=
     List.mem_range'_1.mpr ⟨Nat.zero_le _, by simpa using vertexID_lt hfit'⟩
   rw [branchSuccID, Cslib.findCode_eq]
   cases hx : (List.range' 0 (vertexBound (k := k) B)).find? fun z =>
@@ -166,16 +167,9 @@ theorem branchSuccID_vertexID_of_getElem [Fintype State] (M : MultiTapeCTM k Boo
         w[queryIndex (k := k) B (vertexID B v)]? idx =
       vertexID B
         ((v.step (MultiTapeMachine.Action.emptyOracleEquiv
-          ((M.tr q v.inputSymbol v.workTapeSymbols Empty.elim)[idx]'hlt))).summarizeOutput) := by
-  have hbr_step : (branchTM M idx).toMultiTapeNTM.ViewStep v
-      ((v.step (MultiTapeMachine.Action.emptyOracleEquiv
-        ((M.tr q v.inputSymbol v.workTapeSymbols Empty.elim)[idx]'hlt))).summarizeOutput) := by
-    simp only [MultiTapeNTM.ViewStep, hvst]
-    refine ⟨_, ?_, rfl⟩
-    rw [MultiTapeTM.tr_iff]
-    simp only [branchTM, MultiTapeTM.tr_ofTr, branchAction, List.getElem?_eq_getElem hlt]
-  have h := branchSuccID_vertexID M idx hfit hfit' hbr_step
-  rwa [hvin] at h
+          ((M.tr q v.inputSymbol v.workTapeSymbols Empty.elim)[idx]'hlt))).summarizeOutput) :=
+  branchSuccID_of_branchAction M hvin hvst (by simp [branchAction, List.getElem?_eq_getElem hlt])
+    hfit hfit'
 
 private structure BranchQuery where
   radix : ℕ
@@ -191,12 +185,11 @@ private theorem branchEdge_inSpace [Fintype State] (M : MultiTapeCTM k Bool Stat
       (fun p : BranchQuery × ℕ =>
         edgeWithSymbol (branchTM M idx).toMultiTapeNTM p.1.radix p.1.len p.1.id p.2 p.1.symbol)
       (encProd encBranchQuery encNat) encBool
-      fun p => (encProd encBranchQuery encNat p).length := by
-  have hq := fst encBranchQuery encNat
-  have hv := snd encBranchQuery encNat
-  exact edgeWithSymbol_budget (branchTM M idx).toMultiTapeNTM
+      fun p => (encProd encBranchQuery encNat p).length :=
+  let hq := fst encBranchQuery encNat
+  edgeWithSymbol_budget (branchTM M idx).toMultiTapeNTM
     (encBranchQuery_radix_budget hq) (encBranchQuery_len_budget hq)
-    (encBranchQuery_id_budget hq) hv (encBranchQuery_symbol_budget hq)
+    (encBranchQuery_id_budget hq) (snd encBranchQuery encNat) (encBranchQuery_symbol_budget hq)
 
 private theorem branchSuccID_fixed_budget [Fintype State] (M : MultiTapeCTM k Bool State)
     (idx : ℕ) {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
@@ -258,49 +251,38 @@ theorem branchTM_reject_fits [Fintype State] (M : MultiTapeCTM k Bool State)
   have hfit' : Fits B (registers v') := by
     rw [registers_step]
     intro reg
-    have hD2 : 2 ≤ radixExponent State c := by
-      simp only [radixExponent]
-      omega
-    have h3B : 3 < B := calc
-      3 < 2 ^ 2 := by omega
-      _ ≤ (w.length + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-      _ ≤ B := Nat.pow_le_pow_right (by omega) hD2
-    have hcB : Fintype.card (Option State) < B :=
-      Nat.lt_of_succ_lt (card_succ_lt_radix c w.length)
     cases reg with
-    | inputPos => exact hfit .inputPos
-    | control => exact (Fintype.equivFin (Option State) none).isLt.trans hcB
+    | control =>
+      exact (Fintype.equivFin (Option State) none).isLt.trans
+        (Nat.lt_of_succ_lt (card_succ_lt_radix c w.length))
     | output =>
+      have hD2 : 2 ≤ radixExponent State c := by
+        simp only [radixExponent]
+        omega
+      have h3B : 3 < B := calc
+        3 < 2 ^ 2 := by decide
+        _ ≤ (w.length + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+        _ ≤ B := Nat.pow_le_pow_right (by omega) hD2
       have ho : outputStep (registers v .output) (some false) < 3 := by
         simp only [outputStep]
         split_ifs <;> omega
       exact ho.trans h3B
+    | inputPos => exact hfit .inputPos
     | head i => exact hfit (.head i)
     | left i => exact hfit (.left i)
     | right i => exact hfit (.right i)
-  have hbr_step : (branchTM M idx).toMultiTapeNTM.ViewStep v v' := by
-    simp only [MultiTapeNTM.ViewStep, hvst]
-    refine ⟨rejectAction k State, ?_, rfl⟩
-    rw [MultiTapeTM.tr_iff]
-    simp only [branchTM, MultiTapeTM.tr_ofTr, branchAction, hnone]
-  have hsucc : branchSuccID M B w.length (vertexID B v)
-      w[queryIndex (k := k) B (vertexID B v)]? idx = vertexID B v' := by
-    have h := branchSuccID_vertexID M idx hfit hfit' hbr_step
-    rwa [hvin] at h
-  have hv'out : v'.output ≠ [true] := by
+  have hv'out : v'.output ≠ [true] := fun heq => by
     have ho := congrArg (· .output) (registers_step v (rejectAction k State))
     change outputCode v'.output = outputStep (outputCode v.output) (some false) at ho
-    intro heq
-    rw [heq] at ho
-    simp [outputCode, outputStep] at ho
-  exact ⟨hfit', hv'out, hsucc⟩
+    simp [heq, outputCode, outputStep] at ho
+  exact ⟨hfit', hv'out,
+    branchSuccID_of_branchAction M hvin hvst (by simp [branchAction, hnone]) hfit hfit'⟩
 
 /-- Pointwise transition-list width bound from `MultiTapeCTM.exists_branchWidth`. -/
 theorem tr_length_le_of_branchWidth (M : MultiTapeCTM k Bool State) {b₀ b : ℕ}
     (hb : b₀ ≤ b) (hbw : ∀ w (cfg : Cfg k Bool State w), (M.actions cfg).length ≤ 2 ^ b₀)
     (q : State) (sym : Option Bool) (work : Fin k → Option Bool) :
     (M.tr q sym work Empty.elim).length ≤ 2 ^ b := by
-  have hpow := Nat.pow_le_pow_right two_pos hb
   have hcfg_le (w : List Bool) (pos : Fin (w.length + 2))
       (hsym : (Cfg.mk (some q) pos (fun i z => if z = 0 then work i else none) (fun _ => 0) [] :
         Cfg k Bool State w).inputSymbol = sym) :
@@ -310,7 +292,7 @@ theorem tr_length_le_of_branchWidth (M : MultiTapeCTM k Bool State) {b₀ b : �
     have hact := hbw w cfg
     have hw : cfg.workTapeSymbols = work := funext fun i => by simp [Cfg.workTapeSymbols, cfg]
     simp only [MultiTapeCTM.actions, cfg, List.length_map, hsym, hw] at hact
-    exact hact.trans hpow
+    exact hact.trans (Nat.pow_le_pow_right two_pos hb)
   cases sym with
   | none => exact hcfg_le [] 0 rfl
   | some x => exact hcfg_le [x] ⟨1, by simp⟩ rfl
@@ -327,33 +309,29 @@ theorem acceptCount_polyClock_eq [Finite State] {α : Type}
       M.HaltsWithin T c := by
     intro w T
     induction T with
-    | zero =>
-      intro c _ _ hrun
-      exact MultiTapeCTM.HaltsWithin.halt (hrun (RelSeries.singleton _ c) rfl le_rfl)
+    | zero => exact fun _ hrun => .halt (hrun (RelSeries.singleton _ _) rfl le_rfl)
     | succ T ih =>
       intro c t hh hrun
       cases hh with
-      | halt hs => exact MultiTapeCTM.HaltsWithin.halt hs
-      | @step t' c hne hnext =>
+      | halt hs => exact .halt hs
+      | step hne hnext =>
         cases hcs : c.state with
-        | none => exact MultiTapeCTM.HaltsWithin.halt hcs
+        | none => exact .halt hcs
         | some q =>
-          refine MultiTapeCTM.HaltsWithin.step hne fun idx => ih (hnext idx) fun p hp hlen => ?_
+          refine .step hne fun idx => ih (hnext idx) fun p hp hlen => ?_
           have hstep : M.toNTM.Step c (((M.actions c)[idx]).apply c) := by
             simp only [MultiTapeNTM.Step, hcs]
-            refine ⟨(M.actions c)[idx], ?_, rfl⟩
             have hmem : (M.actions c)[idx] ∈ M.actions c := List.getElem_mem idx.isLt
             simp only [MultiTapeCTM.actions, hcs, List.mem_map] at hmem
             obtain ⟨a0, ha0, hact⟩ := hmem
             have hact' : (M.actions c)[idx] = MultiTapeMachine.Action.emptyOracleEquiv a0 := by
               simpa only [MultiTapeCTM.actions, hcs] using hact.symm
-            change MultiTapeMachine.Action.emptyOracleEquiv.symm ((M.actions c)[idx]) ∈ _
+            refine ⟨(M.actions c)[idx], ?_, rfl⟩
+            change MultiTapeMachine.Action.emptyOracleEquiv.symm (M.actions c)[idx] ∈ _
             rw [hact', Equiv.symm_apply_apply]
             exact ha0
-          have hlen' : T + 1 ≤ (p.cons c (hp ▸ hstep)).length := by
-            simp only [RelSeries.cons_length]
-            omega
-          simpa using hrun (p.cons c (hp ▸ hstep)) rfl hlen'
+          simpa using hrun (p.cons c (hp ▸ hstep)) rfl
+            (by simpa only [RelSeries.cons_length] using Nat.succ_le_succ hlen)
   obtain ⟨d₀, hd₀⟩ := M.toNTM.exists_runsInTime_polynomial_of_runsInSpace_log c
   refine ⟨d₀, fun d hd a => ?_⟩
   obtain ⟨hs, t, hh, hc⟩ := hM a
@@ -361,12 +339,9 @@ theorem acceptCount_polyClock_eq [Finite State] {α : Type}
     (hd₀ hs fun p hp => hh.paths_halted p.toRunPath p.head_eq hp).mono
       (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by omega) hd))
   have hhT := hhalts_of_runs hh fun p hp hlen => hpoly ⟨p, hp⟩ hlen
-  have heq : M.acceptCount (polyClock d (enc a).length) (Cfg.init M.initial (enc a)) =
-      M.acceptCount t (Cfg.init M.initial (enc a)) := by
-    rcases le_total t (polyClock d (enc a).length) with hle | hle
-    · exact hh.branchCount_eq hle _
-    · exact (hhT.branchCount_eq hle _).symm
-  exact heq.trans hc.symm
+  rcases le_total t (polyClock d (enc a).length) with hle | hle
+  · exact (hh.branchCount_eq hle _).trans hc.symm
+  · exact (hhT.branchCount_eq hle _).symm.trans hc.symm
 
 end BranchSucc
 

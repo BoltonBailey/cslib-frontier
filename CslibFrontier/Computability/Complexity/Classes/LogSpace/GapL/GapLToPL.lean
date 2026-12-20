@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Space
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -222,13 +221,7 @@ private theorem gapSimStep_mode {k : ℕ} {State : Type} [Fintype State]
     (bit : Bool) :
     GapSimModeStep doneMode s (gapSimStep M b doneMode B s sym bit) := by
   unfold gapSimStep GapSimModeStep
-  split_ifs with hr0 _ _ _ _
-  · exact Or.inl rfl
-  · exact Or.inr (Or.inl rfl)
-  · exact Or.inr (Or.inr ⟨rfl, hr0, rfl⟩)
-  · exact Or.inr (Or.inl rfl)
-  · exact Or.inr (Or.inr ⟨rfl, hr0, rfl⟩)
-  · exact Or.inr (Or.inr ⟨rfl, hr0, rfl⟩)
+  split_ifs <;> simp_all
 
 private theorem gapSimStep_inv {k : ℕ} {S : Type} [Fintype S]
     (M : MultiTapeCTM k Bool S) (b doneMode : ℕ) (hdone : doneMode ≤ 5)
@@ -240,84 +233,65 @@ private theorem gapSimStep_inv {k : ℕ} {S : Type} [Fintype S]
     GapPosInv k₁ k₂ b s (gapSimStep M b doneMode rB t sym bit) := by
   unfold gapSimStep
   split_ifs with hr0 _ _ _ hlt
-  · exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, hdone, ht.id_lt, ht.rem_le, ht.sub_le, ht.acc_lt⟩
-  · exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, by simp, ht.id_lt, ht.rem_le, ht.sub_le,
-      ht.acc_lt⟩
-  · exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, ht.mode_le, ht.id_lt,
-      (Nat.sub_le _ _).trans ht.rem_le, ht.sub_le, ht.acc_lt⟩
-  · exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, by simp, ht.id_lt, ht.rem_le, ht.sub_le,
-      ht.acc_lt⟩
+  · exact { ht with mode_le := hdone }
+  · exact { ht with mode_le := by simp }
+  · exact { ht with rem_le := (Nat.sub_le _ _).trans ht.rem_le }
+  · exact { ht with mode_le := by simp }
   · dsimp only
     have hsub_le : t.sub + 1 ≤ b := by omega
-    refine ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, ht.mode_le, ht.id_lt,
-      (Nat.sub_le _ _).trans ht.rem_le, hsub_le, ?_⟩
+    refine { ht with rem_le := (Nat.sub_le _ _).trans ht.rem_le, sub_le := hsub_le, acc_lt := ?_ }
     have hbit : bit.toNat ≤ 1 := by cases bit <;> decide
     have hacc := ht.acc_lt
     simp only
     rw [pow_succ']
     omega
-  · exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, ht.mode_le,
-      lt_of_lt_of_le (branchSuccIDBound_lt M (2 ^ b) hB _ _ _ _) hvb,
-      (Nat.sub_le _ _).trans ht.rem_le, Nat.zero_le b, by simp⟩
+  · exact { ht with
+      id_lt := lt_of_lt_of_le (branchSuccIDBound_lt M (2 ^ b) hB _ _ _ _) hvb
+      rem_le := (Nat.sub_le _ _).trans ht.rem_le
+      sub_le := Nat.zero_le b
+      acc_lt := by simp }
 
 private theorem gapPosNQM_halts_sim (M₁ : MultiTapeCTM k₁ Bool S₁) (M₂ : MultiTapeCTM k₂ Bool S₂)
-    (b : ℕ) (w : List Bool) :
-    ∀ (r : ℕ) (s : GapPosState), (s.mode = 1 ∨ s.mode = 2) → s.rem ≤ r →
-      ∀ choices : List Bool, r + 2 ≤ choices.length →
-        (gapPosNQM M₁ M₂ b).halted ((gapPosNQM M₁ M₂ b).replay w choices s) = true := by
-  have hstep_branch : ∀ (s : GapPosState) (bit : Bool), (s.mode = 1 ∨ s.mode = 2) →
-      4 ≤ ((gapPosNQM M₁ M₂ b).step w s bit).mode ∨
-      ((gapPosNQM M₁ M₂ b).step w s bit).mode = 3 ∨
-      ((((gapPosNQM M₁ M₂ b).step w s bit).mode = 1 ∨ ((gapPosNQM M₁ M₂ b).step w s bit).mode = 2) ∧
-        s.rem ≠ 0 ∧ ((gapPosNQM M₁ M₂ b).step w s bit).rem = s.rem - 1) := by
-    intro s bit hm
-    rcases hm with hm | hm
-    · rw [gapPosNQM_step_mode1 M₁ M₂ b w hm]
-      rcases gapSimStep_mode M₁ b 4 s.radix1 s _ bit with h | h | ⟨hu, hr, hsub⟩
-      · exact Or.inl (by rw [h])
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr ⟨Or.inl (hu.trans hm), hr, hsub⟩)
-    · rw [gapPosNQM_step_mode2 M₁ M₂ b w hm]
-      rcases gapSimStep_mode M₂ b 5 s.radix2 s _ bit with h | h | ⟨hu, hr, hsub⟩
-      · exact Or.inl (by
-          rw [h]
-          omega)
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr ⟨Or.inr (hu.trans hm), hr, hsub⟩)
-  intro r
-  induction r with
-  | zero =>
-    intro s hm hr choices hlen
-    cases choices with
-    | nil => simp at hlen
-    | cons bit rest =>
-      rw [NondeterministicQueryMachine.replay_cons]
-      have h1 : 1 ≤ rest.length := by
-        simp only [List.length_cons] at hlen
-        omega
-      rcases hstep_branch s bit hm with h4 | h3 | ⟨_, hr0, _⟩
-      · have hh : (gapPosNQM M₁ M₂ b).halted ((gapPosNQM M₁ M₂ b).step w s bit) = true :=
-          decide_eq_true h4
-        rw [NondeterministicQueryMachine.replay_of_halted _ _ hh]
-        exact hh
-      · exact gapPosNQM_halts_mode3 M₁ M₂ b w _ h3 rest h1
-      · omega
-  | succ r ih =>
-    intro s hm hr choices hlen
-    cases choices with
-    | nil => simp at hlen
-    | cons bit rest =>
-      rw [NondeterministicQueryMachine.replay_cons]
-      have hrest : r + 2 ≤ rest.length := by
-        simp only [List.length_cons] at hlen
-        omega
-      rcases hstep_branch s bit hm with h4 | h3 | ⟨hm', _, hrem'⟩
-      · have hh : (gapPosNQM M₁ M₂ b).halted ((gapPosNQM M₁ M₂ b).step w s bit) = true :=
-          decide_eq_true h4
-        rw [NondeterministicQueryMachine.replay_of_halted _ _ hh]
-        exact hh
-      · exact gapPosNQM_halts_mode3 M₁ M₂ b w _ h3 rest (by omega)
-      · exact ih _ hm' (by omega) rest hrest
+    (b : ℕ) (w : List Bool) (r : ℕ) (s : GapPosState) (hm : s.mode = 1 ∨ s.mode = 2)
+    (hr : s.rem ≤ r) :
+    ∀ choices : List Bool, r + 2 ≤ choices.length →
+      (gapPosNQM M₁ M₂ b).halted ((gapPosNQM M₁ M₂ b).replay w choices s) = true := by
+  intro choices hlen
+  cases choices with
+  | nil => simp at hlen
+  | cons bit rest =>
+    rw [NondeterministicQueryMachine.replay_cons]
+    have hrest : r + 1 ≤ rest.length := by
+      simp only [List.length_cons] at hlen
+      omega
+    have hstep_branch :
+        4 ≤ ((gapPosNQM M₁ M₂ b).step w s bit).mode ∨
+        ((gapPosNQM M₁ M₂ b).step w s bit).mode = 3 ∨
+        ((((gapPosNQM M₁ M₂ b).step w s bit).mode = 1 ∨
+            ((gapPosNQM M₁ M₂ b).step w s bit).mode = 2) ∧
+          s.rem ≠ 0 ∧ ((gapPosNQM M₁ M₂ b).step w s bit).rem = s.rem - 1) := by
+      rcases hm with hm | hm
+      · rw [gapPosNQM_step_mode1 M₁ M₂ b w hm]
+        rcases gapSimStep_mode M₁ b 4 s.radix1 s _ bit with h | h | ⟨hu, hr0, hsub⟩
+        · rw [h]
+          exact Or.inl le_rfl
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr ⟨Or.inl (hu.trans hm), hr0, hsub⟩)
+      · rw [gapPosNQM_step_mode2 M₁ M₂ b w hm]
+        rcases gapSimStep_mode M₂ b 5 s.radix2 s _ bit with h | h | ⟨hu, hr0, hsub⟩
+        · rw [h]
+          exact Or.inl (by decide)
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr ⟨Or.inr (hu.trans hm), hr0, hsub⟩)
+    rcases hstep_branch with h4 | h3 | ⟨hm', hr0, hrem'⟩
+    · have hh : (gapPosNQM M₁ M₂ b).halted ((gapPosNQM M₁ M₂ b).step w s bit) = true :=
+        decide_eq_true h4
+      rw [NondeterministicQueryMachine.replay_of_halted _ _ hh]
+      exact hh
+    · exact gapPosNQM_halts_mode3 M₁ M₂ b w _ h3 rest (by omega)
+    · cases r with
+      | zero => omega
+      | succ r' => exact gapPosNQM_halts_sim M₁ M₂ b w r' _ hm' (by omega) rest hrest
 
 private theorem gapPosNQM_step_inv (M₁ : MultiTapeCTM k₁ Bool S₁) (M₂ : MultiTapeCTM k₂ Bool S₂)
     (b : ℕ) (w : List Bool) (s : GapPosState) (hB1 : 0 < s.radix1) (hB2 : 0 < s.radix2)
@@ -329,18 +303,21 @@ private theorem gapPosNQM_step_inv (M₁ : MultiTapeCTM k₁ Bool S₁) (M₂ : 
   · rw [NondeterministicQueryMachine.step_of_halted _ _ (decide_eq_true h4)]
     exact ht
   · by_cases hm0 : t.mode = 0
-    · have hst : (gapPosNQM M₁ M₂ b).step w t bit =
+    · rw [show (gapPosNQM M₁ M₂ b).step w t bit =
           if bit then { t with mode := 2, id := startID M₂.toNTM t.radix2, sub := 0, acc := 0 }
-          else { t with mode := 1, id := startID M₁.toNTM t.radix1, sub := 0, acc := 0 } := by
-        simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm0]
-      rw [hst]
+          else { t with mode := 1, id := startID M₁.toNTM t.radix1, sub := 0, acc := 0 } by
+        simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm0]]
       cases bit
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, by simp,
-          lt_of_lt_of_le (ht.radix1_eq ▸ hs1) (le_max_left _ _), ht.rem_le, Nat.zero_le b, by simp⟩
-      · simp only [↓reduceIte]
-        exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, by simp,
-          lt_of_lt_of_le (ht.radix2_eq ▸ hs2) (le_max_right _ _), ht.rem_le, Nat.zero_le b, by simp⟩
+      · exact { ht with
+          mode_le := by simp
+          id_lt := lt_of_lt_of_le (ht.radix1_eq ▸ hs1) (le_max_left _ _)
+          sub_le := Nat.zero_le b
+          acc_lt := by simp }
+      · exact { ht with
+          mode_le := by simp
+          id_lt := lt_of_lt_of_le (ht.radix2_eq ▸ hs2) (le_max_right _ _)
+          sub_le := Nat.zero_le b
+          acc_lt := by simp }
     · by_cases hm1 : t.mode = 1
       · rw [gapPosNQM_step_mode1 M₁ M₂ b w hm1]
         exact gapSimStep_inv M₁ b 4 (by decide) ht t.radix1
@@ -350,19 +327,12 @@ private theorem gapPosNQM_step_inv (M₁ : MultiTapeCTM k₁ Bool S₁) (M₂ : 
           exact gapSimStep_inv M₂ b 5 (by decide) ht t.radix2
             (ht.radix2_eq ▸ hB2) (ht.radix2_eq ▸ le_max_right _ _) _ bit
         · have hm3 : t.mode = 3 := by
-            have hmt := ht.mode_le
+            have := ht.mode_le
             omega
-          have hst : (gapPosNQM M₁ M₂ b).step w t bit =
-              if bit then { t with mode := 4 } else { t with mode := 5 } := by
-            simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm3]
-          rw [hst]
-          cases bit
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, by simp, ht.id_lt, ht.rem_le, ht.sub_le,
-              ht.acc_lt⟩
-          · simp only [↓reduceIte]
-            exact ⟨ht.radix1_eq, ht.radix2_eq, ht.len_eq, by simp, ht.id_lt, ht.rem_le, ht.sub_le,
-              ht.acc_lt⟩
+          rw [show (gapPosNQM M₁ M₂ b).step w t bit =
+              if bit then { t with mode := 4 } else { t with mode := 5 } by
+            simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm3]]
+          cases bit <;> exact { ht with mode_le := by simp }
 
 private theorem gapPosNQM_inv (M₁ : MultiTapeCTM k₁ Bool S₁) (M₂ : MultiTapeCTM k₂ Bool S₂)
     (b : ℕ) (w : List Bool) (s : GapPosState) (hB1 : 0 < s.radix1) (hB2 : 0 < s.radix2)
@@ -372,23 +342,23 @@ private theorem gapPosNQM_inv (M₁ : MultiTapeCTM k₁ Bool S₁) (M₂ : Multi
     (hid : s.id < max (vertexBound (k := k₁) s.radix1) (vertexBound (k := k₂) s.radix2))
     (hsub : s.sub ≤ b) (hacc : s.acc < 2 ^ s.sub) (choices : List Bool) :
     GapPosInv k₁ k₂ b s ((gapPosNQM M₁ M₂ b).replay w choices s) := by
-  have hrep : ∀ (l : List Bool) (t : GapPosState), GapPosInv k₁ k₂ b s t →
-      GapPosInv k₁ k₂ b s ((gapPosNQM M₁ M₂ b).replay w l t) := by
-    intro l
-    induction l with
-    | nil => exact fun _ ht => ht
-    | cons bit rest ih =>
-      exact fun t ht => ih _ (gapPosNQM_step_inv M₁ M₂ b w s hB1 hB2 hs1 hs2 ht bit)
-  exact hrep choices s ⟨rfl, rfl, rfl, hm, hid, le_rfl, hsub, hacc⟩
+  suffices ∀ (l : List Bool) (t : GapPosState), GapPosInv k₁ k₂ b s t →
+      GapPosInv k₁ k₂ b s ((gapPosNQM M₁ M₂ b).replay w l t) from
+    this choices s ⟨rfl, rfl, rfl, hm, hid, le_rfl, hsub, hacc⟩
+  intro l
+  induction l with
+  | nil => exact fun _ ht => ht
+  | cons bit rest ih =>
+    exact fun t ht => ih _ (gapPosNQM_step_inv M₁ M₂ b w s hB1 hB2 hs1 hs2 ht bit)
 
 private theorem nqmProb_mode3 (M₁ : MultiTapeCTM k₁ Bool S₁) (M₂ : MultiTapeCTM k₂ Bool S₂)
     (b : ℕ) (w : List Bool) (s : GapPosState) (hm : s.mode = 3) (fuel : ℕ) :
     nqmProb (gapPosNQM M₁ M₂ b) w s (fuel + 1) = 1 / 2 := by
-  have hfalse : (gapPosNQM M₁ M₂ b).step w s false = { s with mode := 5 } := by
-    simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm]
-  have htrue : (gapPosNQM M₁ M₂ b).step w s true = { s with mode := 4 } := by
-    simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm]
-  rw [nqmProb_succ_of_not_halted _ _ (by simp [gapPosNQM, hm]), hfalse, htrue,
+  rw [nqmProb_succ_of_not_halted _ _ (by simp [gapPosNQM, hm]),
+    show (gapPosNQM M₁ M₂ b).step w s false = { s with mode := 5 } by
+      simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm],
+    show (gapPosNQM M₁ M₂ b).step w s true = { s with mode := 4 } by
+      simp [NondeterministicQueryMachine.step, gapPosNQM, gapPosNext, hm],
     nqmProb_of_halted _ _ (by simp [gapPosNQM]),
     nqmProb_of_halted _ _ (by simp [gapPosNQM])]
   norm_num [gapPosNQM]
@@ -426,6 +396,29 @@ section BiasAnalysis
 variable {k : ℕ} {State : Type} [Fintype State]
   {M : MultiTapeCTM k Bool State} {b c doneMode mode : ℕ} {sgn : ℚ} {w : List Bool}
 
+/-- One non-halted fair-coin step averages the signed bias `2 * p - 1` of its two branches. -/
+private theorem bias_succ_of_not_halted {Q : NondeterministicQueryMachine GapPosState}
+    {s : GapPosState} (hh : Q.halted s = false) (fuel : ℕ) :
+    2 * nqmProb Q w s (fuel + 1) - 1 =
+      ((2 * nqmProb Q w (Q.step w s false) fuel - 1) +
+        (2 * nqmProb Q w (Q.step w s true) fuel - 1)) / 2 := by
+  rw [nqmProb_succ_of_not_halted Q w hh]
+  ring
+
+private theorem readControl_ne_none_of_some {B : ℕ} {v : FiniteCfg k Bool State} {q : State}
+    (hfit : Fits B (registers v)) (hvst : v.state = some q) :
+    readRegisters (k := k) B (vertexID B v) .control ≠ stateCode (none : Option State) := by
+  rw [readRegisters_vertexID hfit]
+  simp only [registers, hvst, ne_eq, stateCode_injective.eq_iff, reduceCtorEq, not_false_eq_true]
+
+private theorem bad_eq_decide_of_vertexID {B : ℕ} {v : FiniteCfg k Bool State}
+    (hfit : Fits B (registers v)) (hvin : v.input = w) :
+    bad (k := k) (State := State) B w.length (vertexID B v) =
+      decide (v.state = none ∧ v.output = [true]) := by
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  have hb := bad_vertexID (k := k) hfit
+  rwa [hvin] at hb
+
 /-- Bias for an already-halted configuration `v` over `r` remaining coin flips. -/
 private theorem nqmBias_halted {Q : NondeterministicQueryMachine GapPosState}
     (ctx : ModeSim Q M b doneMode mode sgn w) :
@@ -435,73 +428,60 @@ private theorem nqmBias_halted {Q : NondeterministicQueryMachine GapPosState}
       ∀ fuel, r + 2 ≤ fuel →
         2 * nqmProb Q w s fuel - 1 = if v.output = [true] then sgn / (2 : ℚ) ^ r else 0 := by
   set B := radix (radixExponent State c) w.length
-  have hbad_eq : ∀ (s : GapPosState) (v : FiniteCfg k Bool State),
-      Fits B (registers v) → v.input = w → v.state = none → s.len = w.length →
-      s.id = vertexID B v →
-      bad (k := k) (State := State) B s.len s.id = decide (v.output = [true]) := by
-    intro s v hfit hvin hvst hlen hid
-    rw [hlen, hid, Bool.eq_iff_iff, decide_eq_true_eq]
-    have hb := bad_vertexID (k := k) hfit
-    rw [hvin] at hb
-    simpa only [hvst, true_and] using hb
   intro r
   induction r with
   | zero =>
     intro s v hfit hvin hvst halign hrem fuel hfuel
     obtain ⟨fuel', rfl⟩ : ∃ f', fuel = (f' + 1) + 1 := ⟨fuel - 2, by omega⟩
-    have hrad : ctx.readB s = B := halign.radix_eq
-    have hid : s.id = vertexID B v := halign.id_eq
-    rw [nqmProb_succ_of_not_halted Q w (ctx.halted_false s halign.mode_eq),
-      ctx.step_eq s false halign.mode_eq, ctx.step_eq s true halign.mode_eq, hrad]
+    have hbad : bad (k := k) (State := State) B s.len s.id = decide (v.output = [true]) := by
+      rw [halign.len_eq, halign.id_eq, bad_eq_decide_of_vertexID hfit hvin, hvst]
+      simp
+    rw [bias_succ_of_not_halted (ctx.halted_false s halign.mode_eq),
+      ctx.step_eq s false halign.mode_eq, ctx.step_eq s true halign.mode_eq, halign.radix_eq]
     unfold gapSimStep
-    rw [ite_eq_left hrem, ite_eq_left hrem, hbad_eq s v hfit hvin hvst halign.len_eq hid]
+    rw [ite_eq_left hrem, ite_eq_left hrem, hbad]
     by_cases hout : v.output = [true]
-    · simp only [hout, decide_true, ↓reduceIte, pow_zero, div_one]
-      have hd := ctx.done_bias { s with mode := doneMode } (fuel' + 1) rfl
-      linarith
-    · simp only [hout, decide_false, Bool.false_eq_true, ↓reduceIte]
-      rw [ctx.mode3_prob _ fuel' rfl]
+    · simp only [hout, decide_true, ↓reduceIte, pow_zero, div_one,
+        ctx.done_bias { s with mode := doneMode } (fuel' + 1) rfl]
+      ring
+    · simp only [hout, decide_false, Bool.false_eq_true, ↓reduceIte,
+        ctx.mode3_prob { s with mode := 3 } fuel' rfl]
       norm_num
   | succ r ih =>
     intro s v hfit hvin hvst halign hrem fuel hfuel
     obtain ⟨fuel', rfl⟩ : ∃ f', fuel = f' + 1 := ⟨fuel - 1, by omega⟩
-    have hrad : ctx.readB s = B := halign.radix_eq
-    have hid : s.id = vertexID B v := halign.id_eq
+    obtain ⟨fuel'', hfeq⟩ : ∃ f'', fuel' = f'' + 1 := ⟨fuel' - 1, by omega⟩
     have hctrl : readRegisters (k := k) B s.id .control = stateCode (none : Option State) := by
-      rw [hid, readRegisters_vertexID hfit]
+      rw [halign.id_eq, readRegisters_vertexID hfit]
       simp [registers, hvst]
     have hrem_ne : s.rem ≠ 0 := by omega
     have hrem_sub : s.rem - 1 = r := by omega
-    have hbad := hbad_eq s v hfit hvin hvst halign.len_eq hid
-    rw [nqmProb_succ_of_not_halted Q w (ctx.halted_false s halign.mode_eq),
-      ctx.step_eq s false halign.mode_eq, ctx.step_eq s true halign.mode_eq, hrad]
+    have hbad : bad (k := k) (State := State) B s.len s.id = decide (v.output = [true]) := by
+      rw [halign.len_eq, halign.id_eq, bad_eq_decide_of_vertexID hfit hvin, hvst]
+      simp
+    have hright : nqmProb Q w { s with mode := 3 } fuel' = 1 / 2 :=
+      hfeq ▸ ctx.mode3_prob _ fuel'' rfl
+    rw [bias_succ_of_not_halted (ctx.halted_false s halign.mode_eq),
+      ctx.step_eq s false halign.mode_eq, ctx.step_eq s true halign.mode_eq, halign.radix_eq]
     unfold gapSimStep
     rw [ite_eq_right hrem_ne, ite_eq_right hrem_ne, ite_eq_left hctrl, ite_eq_left hctrl, hbad]
     simp only [Bool.not_false, Bool.and_true, Bool.not_true, Bool.and_false,
-      Bool.false_eq_true, ↓reduceIte, hrem_sub]
-    obtain ⟨fuel'', hfeq⟩ : ∃ f'', fuel' = f'' + 1 := ⟨fuel' - 1, by omega⟩
-    have hright : nqmProb Q w { s with mode := 3 } fuel' = 1 / 2 := by
-      rw [hfeq]
-      exact ctx.mode3_prob _ fuel'' rfl
+      Bool.false_eq_true, ↓reduceIte, hrem_sub, hright]
     by_cases hout : v.output = [true]
     · simp only [hout, decide_true, ↓reduceIte]
       have hB' : ctx.readB { s with rem := r } = B := by
         have hconst := ctx.readB_const s halign.mode_eq false
-        rw [ctx.step_eq s false halign.mode_eq, hrad] at hconst
+        rw [ctx.step_eq s false halign.mode_eq, halign.radix_eq] at hconst
         unfold gapSimStep at hconst
         rw [ite_eq_right hrem_ne, ite_eq_left hctrl, hbad] at hconst
         simpa only [hout, decide_true, Bool.not_false, Bool.and_true, ↓reduceIte, hrem_sub]
           using hconst
-      have halign' : ModeAligned ctx c { s with rem := r } v :=
-        ⟨halign.mode_eq, hB', halign.len_eq, halign.id_eq⟩
-      have hleft := ih { s with rem := r } v hfit hvin hvst halign' rfl fuel' (by omega)
+      have hleft := ih { s with rem := r } v hfit hvin hvst
+        ⟨halign.mode_eq, hB', halign.len_eq, halign.id_eq⟩ rfl fuel' (by omega)
       simp only [hout, ↓reduceIte] at hleft
-      rw [hright, pow_succ']
-      have hne : (2 : ℚ) ^ r ≠ 0 := pow_ne_zero r (by norm_num)
-      field_simp [hne] at hleft ⊢
-      linarith
-    · simp only [hout, decide_false, Bool.false_eq_true, ↓reduceIte]
-      rw [hright]
+      rw [hleft, pow_succ]
+      ring
+    · simp only [hout, decide_false, Bool.false_eq_true, ↓reduceIte, hright]
       norm_num
 
 /-- Leaf of the `b`-bit branch-selection tree inside `nqmBias_sim_eq`. -/
@@ -532,10 +512,7 @@ private theorem nqmBias_branch_leaf {Q : NondeterministicQueryMachine GapPosStat
   have hfit := fits_of_runsInSpace c hs hreach
   have hvin := input_of_reachable hreach
   have hvst : v.state = some q := hrep.state.trans hst
-  have hctrl :
-      readRegisters (k := k) B (vertexID B v) .control ≠ stateCode (none : Option State) := by
-    rw [readRegisters_vertexID hfit]
-    simp only [registers, hvst, ne_eq, stateCode_injective.eq_iff, reduceCtorEq, not_false_eq_true]
+  have hctrl := readControl_ne_none_of_some hfit hvst
   have hB_next : ctx.readB (Q.step w s' bit) = B :=
     (ctx.readB_const s' halign.mode_eq bit).trans halign.radix_eq
   have hidx_lt_pow : 2 * acc + bit.toNat < 2 ^ b := by
@@ -543,27 +520,22 @@ private theorem nqmBias_branch_leaf {Q : NondeterministicQueryMachine GapPosStat
     have hpow := Nat.two_pow_pred_add_two_pow_pred (by omega : 0 < b)
     omega
   set idx := 2 * acc + bit.toNat
-  -- Compute the macro-step transition at the final bit (`s'.sub = b - 1`).
-  have hrem_ne : s'.rem ≠ 0 := by omega
-  have hsub_not_lt : ¬ s'.sub + 1 < b := by omega
-  have hrem_sub : s'.rem - 1 = b * steps := by omega
-  have hrad : ctx.readB s' = B := halign.radix_eq
-  have hid : s'.id = vertexID B v := halign.id_eq
   have hstep_eq : Q.step w s' bit =
       { s' with
         id := branchSuccID M B w.length (vertexID B v)
           w[queryIndex (k := k) B (vertexID B v)]? idx
         rem := b * steps, sub := 0, acc := 0 } := by
-    rw [ctx.step_eq s' bit halign.mode_eq, hrad]
-    simp only [gapSimStep, hrem_ne, halign.len_eq, hid, ↓reduceIte, hctrl,
-      hsub_not_lt, hacc', hrem_sub]
-    rw [branchSuccIDBound_eq M hidx_lt_pow]
+    rw [ctx.step_eq s' bit halign.mode_eq, halign.radix_eq]
+    unfold gapSimStep
+    rw [ite_eq_right (by omega : s'.rem ≠ 0), ite_eq_right (halign.id_eq ▸ hctrl)]
+    dsimp only
+    rw [ite_eq_right (by omega : ¬s'.sub + 1 < b), (by omega : s'.rem - 1 = b * steps), hacc',
+      halign.len_eq, halign.id_eq, branchSuccIDBound_eq M hidx_lt_pow]
   have hsym_eq := hrep.symbols
   have hlen_act : (M.tr q v.inputSymbol v.workTapeSymbols Empty.elim).length =
       (M.actions cfg).length := by
     simp only [MultiTapeCTM.actions, hst, List.length_map, hsym_eq.1, hsym_eq.2]
   rw [hstep_eq] at hB_next ⊢
-  -- Split on whether `idx` indexes an actual transition of `M` or falls out of bounds.
   by_cases hlt : idx < (M.actions cfg).length
   · have hlt' : idx < (M.tr q v.inputSymbol v.workTapeSymbols Empty.elim).length := by omega
     let a0 := (M.tr q v.inputSymbol v.workTapeSymbols Empty.elim)[idx]'hlt'
@@ -577,26 +549,18 @@ private theorem nqmBias_branch_leaf {Q : NondeterministicQueryMachine GapPosStat
         refine ⟨act, ?_, rfl⟩
         simp only [MultiTapeCTM.toNTM, act, Equiv.symm_apply_apply]
         exact List.getElem_mem hlt')
-    have hsucc_eq : branchSuccID M B w.length (vertexID B v)
-        w[queryIndex (k := k) B (vertexID B v)]? idx = vertexID B v' :=
-      branchSuccID_vertexID_of_getElem M hvin hvst hlt' hfit (fits_of_runsInSpace c hs hreach')
-    have halign' : ModeAligned ctx c
-        { s' with id := vertexID B v', rem := b * steps, sub := 0, acc := 0 } v' :=
-      ⟨halign.mode_eq, hsucc_eq ▸ hB_next, halign.len_eq, rfl⟩
-    have hih := ih (act.apply cfg) v' (hrep.step act) hreach' _ halign' rfl rfl rfl f' hf'
-    have hne : (2 : ℚ) ^ (b * steps) ≠ 0 := pow_ne_zero _ (by norm_num)
-    rw [hsucc_eq, hih, dite_eq_left hlt, hact_eq]
-    field_simp [hne]
-  · have hge_tr : (M.tr q v.inputSymbol v.workTapeSymbols Empty.elim).length ≤ idx := by
-      rw [hlen_act]
-      omega
-    obtain ⟨hfit', hv'out, hsucc_eq⟩ := branchTM_reject_fits M hfit hvin hvst (idx := idx)
-      (List.getElem?_eq_none hge_tr)
+    have hsucc_eq := branchSuccID_vertexID_of_getElem M hvin hvst hlt' hfit
+      (fits_of_runsInSpace c hs hreach')
+    have hih := ih (act.apply cfg) v' (hrep.step act) hreach'
+      { s' with id := vertexID B v', rem := b * steps, sub := 0, acc := 0 }
+      ⟨halign.mode_eq, hsucc_eq ▸ hB_next, halign.len_eq, rfl⟩ rfl rfl rfl f' hf'
+    rw [hsucc_eq, hih, dite_eq_left hlt, hact_eq, div_mul_cancel₀ _ (pow_ne_zero _ two_ne_zero)]
+  · obtain ⟨hfit', hv'out, hsucc_eq⟩ := branchTM_reject_fits M hfit hvin hvst (idx := idx)
+      (List.getElem?_eq_none (by omega))
     let vRej := (v.step (rejectAction k State)).summarizeOutput
-    have halign' : ModeAligned ctx c
-        { s' with id := vertexID B vRej, rem := b * steps, sub := 0, acc := 0 } vRej :=
-      ⟨halign.mode_eq, hsucc_eq ▸ hB_next, halign.len_eq, rfl⟩
-    have hbias := nqmBias_halted ctx (b * steps) _ vRej hfit' hvin rfl halign' rfl f' hf'
+    have hbias := nqmBias_halted ctx (b * steps)
+      { s' with id := vertexID B vRej, rem := b * steps, sub := 0, acc := 0 } vRej
+      hfit' hvin rfl ⟨halign.mode_eq, hsucc_eq ▸ hB_next, halign.len_eq, rfl⟩ rfl f' hf'
     rw [hsucc_eq, hbias, ite_eq_right hv'out, dite_eq_right hlt, zero_mul]
 
 /-- Binary-tree aggregation of `d` branch-selection coin flips inside `nqmBias_sim_eq`. -/
@@ -625,12 +589,7 @@ private theorem nqmBias_branch_tree {Q : NondeterministicQueryMachine GapPosStat
               sgn * (M.acceptCount steps (((M.actions cfg)[acc * 2 ^ d + r]'hr).apply cfg) : ℚ)
             else 0 := by
   set B := radix (radixExponent State c) w.length
-  have hfit := fits_of_runsInSpace c hs hreach
-  have hctrl :
-      readRegisters (k := k) B (vertexID B v) .control ≠ stateCode (none : Option State) := by
-    rw [readRegisters_vertexID hfit]
-    simp only [registers, hrep.state.trans hst, ne_eq, stateCode_injective.eq_iff, reduceCtorEq,
-      not_false_eq_true]
+  have hctrl := readControl_ne_none_of_some (fits_of_runsInSpace c hs hreach) (hrep.state.trans hst)
   intro d
   induction d with
   | zero =>
@@ -639,7 +598,6 @@ private theorem nqmBias_branch_tree {Q : NondeterministicQueryMachine GapPosStat
   | succ d ihd =>
     intro _ hd acc hacc_lt s' halign hrem' hsub' hacc' f hf
     obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-    rw [nqmProb_succ_of_not_halted Q w (ctx.halted_false s' halign.mode_eq)]
     -- Evaluate each child bit via the leaf lemma (`d = 0`) or the inner IH (`d > 0`).
     have hbit_bias (bit : Bool) :
         (2 * nqmProb Q w (Q.step w s' bit) f' - 1) * (2 : ℚ) ^ (d + b * steps) =
@@ -657,48 +615,37 @@ private theorem nqmBias_branch_tree {Q : NondeterministicQueryMachine GapPosStat
             (by omega) (by omega) hacc' (by omega) bit
       · have hB_next : ctx.readB (Q.step w s' bit) = B :=
           (ctx.readB_const s' halign.mode_eq bit).trans halign.radix_eq
-        have hrem_sub : s'.rem - 1 = d + b * steps := by omega
-        have hsub_add : s'.sub + 1 = b - d := by omega
-        have hrad : ctx.readB s' = B := halign.radix_eq
-        have hid : s'.id = vertexID B v := halign.id_eq
         have hstep_eq : Q.step w s' bit =
             { s' with rem := d + b * steps, sub := b - d, acc := 2 * acc + bit.toNat } := by
-          rw [ctx.step_eq s' bit halign.mode_eq, hrad]
+          rw [ctx.step_eq s' bit halign.mode_eq, halign.radix_eq]
           unfold gapSimStep
-          rw [ite_eq_right (by omega : s'.rem ≠ 0), ite_eq_right (hid ▸ hctrl)]
+          rw [ite_eq_right (by omega : s'.rem ≠ 0), ite_eq_right (halign.id_eq ▸ hctrl)]
           dsimp only
-          rw [ite_eq_left (by omega : s'.sub + 1 < b), hrem_sub, hsub_add, hacc']
+          rw [ite_eq_left (by omega : s'.sub + 1 < b),
+            (by omega : s'.rem - 1 = d + b * steps), (by omega : s'.sub + 1 = b - d), hacc']
         have hacc_next : 2 * acc + bit.toNat < 2 ^ (b - d) := by
           have hbit_le : bit.toNat ≤ 1 := by cases bit <;> decide
-          have hsub_eq : b - d - 1 = b - (d + 1) := by omega
           have hpow := Nat.two_pow_pred_add_two_pow_pred (by omega : 0 < b - d)
-          rw [hsub_eq] at hpow
+          rw [show b - d - 1 = b - (d + 1) by omega] at hpow
           omega
         rw [hstep_eq] at hB_next ⊢
-        have halign' : ModeAligned ctx c
-            { s' with rem := d + b * steps, sub := b - d, acc := 2 * acc + bit.toNat } v :=
-          ⟨halign.mode_eq, hB_next, halign.len_eq, halign.id_eq⟩
-        exact ihd (by omega) (by omega) (2 * acc + bit.toNat) hacc_next _ halign'
-          rfl rfl rfl f' (by omega)
+        exact ihd (by omega) (by omega) (2 * acc + bit.toNat) hacc_next
+          { s' with rem := d + b * steps, sub := b - d, acc := 2 * acc + bit.toNat }
+          ⟨halign.mode_eq, hB_next, halign.len_eq, halign.id_eq⟩ rfl rfl rfl f' (by omega)
     -- Combine the `false` and `true` half-ranges into `Finset.range (2 ^ (d + 1))`.
-    have hcomb :
-        (2 * ((nqmProb Q w (Q.step w s' false) f' +
-          nqmProb Q w (Q.step w s' true) f') / 2) - 1) * (2 : ℚ) ^ (d + 1 + b * steps) =
+    have hsplit : (2 * nqmProb Q w s' (f' + 1) - 1) * (2 : ℚ) ^ (d + 1 + b * steps) =
         (2 * nqmProb Q w (Q.step w s' false) f' - 1) * (2 : ℚ) ^ (d + b * steps) +
           (2 * nqmProb Q w (Q.step w s' true) f' - 1) * (2 : ℚ) ^ (d + b * steps) := by
-      have hexp : d + 1 + b * steps = (d + b * steps) + 1 := by omega
-      rw [hexp, pow_succ']
+      rw [bias_succ_of_not_halted (ctx.halted_false s' halign.mode_eq),
+        show d + 1 + b * steps = (d + b * steps) + 1 by omega, pow_succ']
       ring
-    rw [hcomb, hbit_bias false, hbit_bias true, pow_succ', two_mul (2 ^ d),
-      Finset.sum_range_add]
-    congr 1
-    · refine Finset.sum_congr rfl fun r _ => ?_
-      have heq : (2 * acc + Bool.toNat false) * 2 ^ d + r = acc * (2 ^ d + 2 ^ d) + r := by
+    rw [hsplit, hbit_bias false, hbit_bias true, pow_succ', two_mul (2 ^ d), Finset.sum_range_add]
+    congr 1 <;> refine Finset.sum_congr rfl fun r _ => ?_
+    · have heq : (2 * acc + Bool.toNat false) * 2 ^ d + r = acc * (2 ^ d + 2 ^ d) + r := by
         simp only [Bool.toNat_false, add_zero]
         ring
       simp only [heq]
-    · refine Finset.sum_congr rfl fun r _ => ?_
-      have heq : (2 * acc + Bool.toNat true) * 2 ^ d + r = acc * (2 ^ d + 2 ^ d) + (2 ^ d + r) := by
+    · have heq : (2 * acc + Bool.toNat true) * 2 ^ d + r = acc * (2 ^ d + 2 ^ d) + (2 ^ d + r) := by
         simp only [Bool.toNat_true]
         ring
       simp only [heq]
@@ -725,28 +672,24 @@ private theorem nqmBias_sim_eq {Q : NondeterministicQueryMachine GapPosState}
     intro cfg v hrep hreach s halign hrem _ _ fuel hfuel
     simp only [mul_zero, pow_zero, div_one] at hrem hfuel ⊢
     obtain ⟨fuel', rfl⟩ : ∃ f', fuel = (f' + 1) + 1 := ⟨fuel - 2, by omega⟩
-    have hrad : ctx.readB s = B := halign.radix_eq
-    have hid : s.id = vertexID B v := halign.id_eq
     have hbad : bad (k := k) (State := State) B s.len s.id =
         decide (cfg.state = none ∧ cfg.output = [true]) := by
-      rw [halign.len_eq, hid, Bool.eq_iff_iff, decide_eq_true_eq]
-      have hb' := bad_vertexID (k := k) (fits_of_runsInSpace c hs hreach)
-      rw [input_of_reachable hreach, hrep.state, hrep.output,
-        MultiTapeNTM.outputClass_eq_true_iff] at hb'
-      exact hb'
-    rw [nqmProb_succ_of_not_halted Q w (ctx.halted_false s halign.mode_eq),
-      ctx.step_eq s false halign.mode_eq, ctx.step_eq s true halign.mode_eq, hrad]
+      rw [halign.len_eq, halign.id_eq,
+        bad_eq_decide_of_vertexID (fits_of_runsInSpace c hs hreach) (input_of_reachable hreach)]
+      simp only [hrep.state, hrep.output, MultiTapeNTM.outputClass_eq_true_iff]
+    rw [bias_succ_of_not_halted (ctx.halted_false s halign.mode_eq),
+      ctx.step_eq s false halign.mode_eq, ctx.step_eq s true halign.mode_eq, halign.radix_eq]
     unfold gapSimStep
     rw [ite_eq_left hrem, ite_eq_left hrem, hbad,
       MultiTapeCTM.acceptCount, ← MultiTapeCTM.countP_runList, MultiTapeCTM.runList_zero]
     by_cases ha : cfg.state = none ∧ cfg.output = [true]
     · simp only [ha, and_self, decide_true, ↓reduceIte, List.countP_singleton,
-        Option.isNone_iff_eq_none, beq_iff_eq, Bool.and_eq_true, Nat.cast_one, mul_one]
-      have hd := ctx.done_bias { s with mode := doneMode } (fuel' + 1) rfl
-      linarith
+        Option.isNone_iff_eq_none, beq_iff_eq, Bool.and_eq_true, Nat.cast_one, mul_one,
+        ctx.done_bias { s with mode := doneMode } (fuel' + 1) rfl]
+      ring
     · simp only [ha, decide_false, Bool.false_eq_true, ↓reduceIte, List.countP_singleton,
-        Option.isNone_iff_eq_none, beq_iff_eq, Bool.and_eq_true, Nat.cast_zero, mul_zero]
-      rw [ctx.mode3_prob _ fuel' rfl]
+        Option.isNone_iff_eq_none, beq_iff_eq, Bool.and_eq_true, Nat.cast_zero, mul_zero,
+        ctx.mode3_prob { s with mode := 3 } fuel' rfl]
       norm_num
   | succ steps ih =>
     intro cfg v hrep hreach s halign hrem hsub hacc fuel hfuel
@@ -759,16 +702,12 @@ private theorem nqmBias_sim_eq {Q : NondeterministicQueryMachine GapPosState}
         MultiTapeCTM.runList_halted M hst, hbias]
       have hout_iff : v.output = [true] ↔ cfg.output = [true] := by
         rw [hrep.output, MultiTapeNTM.outputClass_eq_true_iff]
-      by_cases ho : cfg.output = [true]
-      · have hvo : v.output = [true] := hout_iff.mpr ho
-        simp [hst, ho, hvo]
-      · have hvo : v.output ≠ [true] := fun h => ho (hout_iff.mp h)
-        simp [hst, ho, hvo]
+      by_cases ho : cfg.output = [true] <;> simp [hst, ho, hout_iff]
     | some q =>
       have hmul_succ : b + b * steps = b * (steps + 1) := by ring
-      have hrem_split : s.rem = b + b * steps := hrem.trans hmul_succ.symm
       have hroot := nqmBias_branch_tree ctx hb hs hrep hreach hst ih b hb le_rfl 0 (by simp)
-        s halign hrem_split (by rw [hsub, Nat.sub_self]) hacc fuel (hmul_succ.symm ▸ hfuel)
+        s halign (hrem.trans hmul_succ.symm) (by rw [hsub, Nat.sub_self]) hacc fuel
+        (hmul_succ.symm ▸ hfuel)
       simp only [zero_mul, zero_add] at hroot
       have hlen_le : (M.actions cfg).length ≤ 2 ^ b := by
         simp only [MultiTapeCTM.actions, hst, List.length_map]
@@ -791,7 +730,7 @@ private theorem nqmBias_sim_eq {Q : NondeterministicQueryMachine GapPosState}
         simp only [i.isLt, ↓reduceDIte]
         rfl
       rw [hsum_eq, hmul_succ] at hroot
-      exact (eq_div_iff (pow_ne_zero _ (by norm_num))).mpr hroot
+      exact (eq_div_iff (pow_ne_zero _ two_ne_zero)).mpr hroot
 
 end BiasAnalysis
 
@@ -835,21 +774,16 @@ private theorem gapPosNQM_enc_length_le (M₁ : MultiTapeCTM k₁ Bool S₁)
     length_encNat_le_of_le_pow_add_two le_rfl
   have hnlen : (encNat n).length ≤ 2 * (Nat.log2 n + 2) :=
     length_encNat_le_of_le_pow_add_two (d := 1) (by simp)
-  have hidlen : (encNat u.id).length ≤ (E + 1) * (Nat.log2 n + 2) := by
-    refine length_encNat_le_of_le_pow_add_two ?_
-    have hid : u.id < max (vertexBound (k := k₁) B₁) (vertexBound (k := k₂) B₂) := hinv.id_lt
-    rcases le_total (vertexBound (k := k₁) B₁) (vertexBound (k := k₂) B₂) with h12 | h21
-    · rw [max_eq_right h12, vertexBound_eq_pow] at hid
-      exact (le_of_lt hid).trans (Nat.pow_le_pow_right (by omega) (le_max_right E₁ E₂))
-    · rw [max_eq_left h21, vertexBound_eq_pow] at hid
-      exact (le_of_lt hid).trans (Nat.pow_le_pow_right (by omega) (le_max_left E₁ E₂))
-  have hremlen : (encNat u.rem).length ≤ (b + 2 * d + 2) * (Nat.log2 n + 2) := by
-    refine length_encNat_le_of_le_pow_add_two ?_
-    have hb_le : b ≤ (n + 2) ^ b :=
-      (Nat.lt_two_pow_self.le).trans (Nat.pow_le_pow_left (by omega) b)
-    calc u.rem ≤ b * polyClock d n := hinv.rem_le
-      _ ≤ (n + 2) ^ b * (n + 2) ^ (2 * d + 1) :=
-        Nat.mul_le_mul hb_le (polyClock_le_pow_add_two d n)
+  have hidlen : (encNat u.id).length ≤ (E + 1) * (Nat.log2 n + 2) :=
+    length_encNat_le_of_le_pow_add_two <| (le_of_lt hinv.id_lt).trans <| max_le
+      (vertexBound_eq_pow (k := k₁) D₁ n ▸ Nat.pow_le_pow_right (by omega) (le_max_left E₁ E₂))
+      (vertexBound_eq_pow (k := k₂) D₂ n ▸ Nat.pow_le_pow_right (by omega) (le_max_right E₁ E₂))
+  have hremlen : (encNat u.rem).length ≤ (b + 2 * d + 2) * (Nat.log2 n + 2) :=
+    length_encNat_le_of_le_pow_add_two <| calc
+      u.rem ≤ b * polyClock d n := hinv.rem_le
+      _ ≤ (n + 2) ^ b * (n + 2) ^ (2 * d + 1) := Nat.mul_le_mul
+        (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) b))
+        (polyClock_le_pow_add_two d n)
       _ = (n + 2) ^ (b + 2 * d + 1) := by rw [← pow_add, Nat.add_assoc]
   have hsublen : (encNat u.sub).length ≤ b :=
     length_encNat_le_of_lt_two_pow (lt_of_le_of_lt hinv.sub_le Nat.lt_two_pow_self)
@@ -883,23 +817,18 @@ private theorem gapPosNQM_exists_routines (M₁ : MultiTapeCTM k₁ Bool S₁)
   have hnext :
     ComputableInSpaceWithOutput Q.next (encProd encGapPosState encReadChoice) encGapPosState
       fun p => (encProd encGapPosState encReadChoice p).length := by
-    have hstep {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
-        {s : β → GapPosState} {sym : β → Option Bool} {bit : β → Bool}
-        (hs : ComputableInSpaceWithOutput s encB encGapPosState SB)
-        (hsym : ComputableInSpaceWithOutput sym encB (encSilentOption encBool) SB)
-        (hbit : ComputableInSpaceWithOutput bit encB encBool SB) :
-        ComputableInSpaceWithOutput (fun x => gapPosNext M₁ M₂ b (s x) (sym x) (bit x))
-          encB encGapPosState SB := by
-      have hr1 := encGapPosState_radix1_budget hs
-      have hr2 := encGapPosState_radix2_budget hs
-      have := startID_budget M₁.toNTM hr1
-      have := startID_budget M₂.toNTM hr2
-      have := gapSimStep_budget M₁ b 4 hr1 hs hsym hbit
-      have := gapSimStep_budget M₂ b 5 hr2 hs hsym hbit
-      space [gapPosNext]
+    have hs := fst encGapPosState encReadChoice
     have hrc := snd encGapPosState encReadChoice
-    exact (hstep (fst encGapPosState encReadChoice) (fst' hrc) (snd' hrc)).of_enc_eq
-      fun ⟨_, _, _⟩ => rfl
+    have hr1 := encGapPosState_radix1_budget hs
+    have hr2 := encGapPosState_radix2_budget hs
+    have := startID_budget M₁.toNTM hr1
+    have := startID_budget M₂.toNTM hr2
+    have := gapSimStep_budget M₁ b 4 hr1 hs (fst' hrc) (snd' hrc)
+    have := gapSimStep_budget M₂ b 5 hr2 hs (fst' hrc) (snd' hrc)
+    exact (by space [gapPosNext] : ComputableInSpaceWithOutput
+      (fun p : GapPosState × Option Bool × Bool => gapPosNext M₁ M₂ b p.1 p.2.1 p.2.2)
+      (encProd encGapPosState encReadChoice) encGapPosState
+      fun p => (encProd encGapPosState encReadChoice p).length).of_enc_eq fun ⟨_, _, _⟩ => rfl
   have hstart : ComputableInSpaceWithOutput start enc encGapPosState
       fun a => Nat.log2 (enc a).length + 1 := by
     have hlen := inputLength_inSpace enc
@@ -929,30 +858,30 @@ private theorem gapPosNQM_root_bias (M₁ : MultiTapeCTM k₁ Bool S₁)
       { s₀ with mode := 2, id := startID M₂.toNTM s₀.radix2, sub := 0, acc := 0 } := by
     simp [NondeterministicQueryMachine.step, Q, gapPosNQM, gapPosNext, s₀, gapPosStart]
   -- Instantiate `ModeSim` for mode `1` (`M₁`, sign `+1`) and mode `2` (`M₂`, sign `-1`).
-  let ctx₁ : ModeSim Q M₁ b 4 1 1 w :=
-    { readB := fun s => s.radix1
-      readB_const := fun s hm bit => by
-        rw [gapPosNQM_step_mode1 M₁ M₂ b w hm bit]
-        exact (gapSimStep_radix M₁ b 4 s.radix1 s _ bit).1
-      halted_false := fun s hm => by
-        simp [Q, gapPosNQM, hm]
-      step_eq := fun s bit hm => gapPosNQM_step_mode1 M₁ M₂ b w hm bit
-      mode3_prob := fun s fuel hm3 => nqmProb_mode3 M₁ M₂ b w s hm3 fuel
-      done_bias := fun s fuel hm4 => by
-        rw [nqmProb_of_halted Q w (by simp [Q, gapPosNQM, hm4])]
-        norm_num [Q, gapPosNQM, hm4] }
-  let ctx₂ : ModeSim Q M₂ b 5 2 (-1) w :=
-    { readB := fun s => s.radix2
-      readB_const := fun s hm bit => by
-        rw [gapPosNQM_step_mode2 M₁ M₂ b w hm bit]
-        exact (gapSimStep_radix M₂ b 5 s.radix2 s _ bit).2
-      halted_false := fun s hm => by
-        simp [Q, gapPosNQM, hm]
-      step_eq := fun s bit hm => gapPosNQM_step_mode2 M₁ M₂ b w hm bit
-      mode3_prob := fun s fuel hm3 => nqmProb_mode3 M₁ M₂ b w s hm3 fuel
-      done_bias := fun s fuel hm5 => by
-        rw [nqmProb_of_halted Q w (by simp [Q, gapPosNQM, hm5])]
-        norm_num [Q, gapPosNQM, hm5] }
+  let mkCtx {k : ℕ} {S : Type} [Fintype S] (M : MultiTapeCTM k Bool S)
+      (doneMode mode : ℕ) (sgn : ℚ) (readB : GapPosState → ℕ)
+      (hstep : ∀ s bit, s.mode = mode →
+        Q.step w s bit = gapSimStep M b doneMode (readB s) s
+          w[queryIndex (k := k) (readB s) s.id]? bit)
+      (hconst : ∀ s, s.mode = mode → ∀ bit, readB (Q.step w s bit) = readB s)
+      (hm : mode < 4)
+      (hdone : ∀ s fuel, s.mode = doneMode → 2 * nqmProb Q w s fuel - 1 = sgn) :
+      ModeSim Q M b doneMode mode sgn w :=
+    { readB, readB_const := hconst, halted_false := fun s h => by simp [Q, gapPosNQM, h, hm],
+      step_eq := hstep, mode3_prob := fun s fuel hm3 => nqmProb_mode3 M₁ M₂ b w s hm3 fuel,
+      done_bias := hdone }
+  let ctx₁ := mkCtx M₁ 4 1 1 (·.radix1)
+    (fun s bit hm => gapPosNQM_step_mode1 M₁ M₂ b w hm bit)
+    (fun s hm bit => (gapPosNQM_step_mode1 M₁ M₂ b w hm bit) ▸
+      (gapSimStep_radix M₁ b 4 s.radix1 s _ bit).1) (by decide) fun s fuel hm4 => by
+      rw [nqmProb_of_halted Q w (by simp [Q, gapPosNQM, hm4])]
+      norm_num [Q, gapPosNQM, hm4]
+  let ctx₂ := mkCtx M₂ 5 2 (-1) (·.radix2)
+    (fun s bit hm => gapPosNQM_step_mode2 M₁ M₂ b w hm bit)
+    (fun s hm bit => (gapPosNQM_step_mode2 M₁ M₂ b w hm bit) ▸
+      (gapSimStep_radix M₂ b 5 s.radix2 s _ bit).2) (by decide) fun s fuel hm5 => by
+      rw [nqmProb_of_halted Q w (by simp [Q, gapPosNQM, hm5])]
+      norm_num [Q, gapPosNQM, hm5]
   have hbias₁ := nqmBias_sim_eq ctx₁ hb hbound₁ hs₁ T₀
     (Cfg.init M₁.initial w) (M₁.toNTM.initView w) (MultiTapeNTM.viewRep_init w) .refl
     { s₀ with mode := 1, id := startID M₁.toNTM s₀.radix1, sub := 0, acc := 0 }
@@ -963,11 +892,9 @@ private theorem gapPosNQM_root_bias (M₁ : MultiTapeCTM k₁ Bool S₁)
     ⟨rfl, rfl, rfl, (vertexID_init M₂.toNTM s₀.radix2 w).symm⟩ rfl rfl rfl (b * T₀ + 2) le_rfl
   -- Average the two mode biases across the initial root coin flip.
   change 2 * nqmProb Q w s₀ ((b * T₀ + 2) + 1) - 1 = _
-  rw [nqmProb_succ_of_not_halted Q w (by simp [Q, gapPosNQM, s₀, gapPosStart]),
-    hstep0_false, hstep0_true, pow_succ']
-  have hne : (2 : ℚ) ^ (b * T₀) ≠ 0 := pow_ne_zero _ (by norm_num)
-  field_simp [hne] at hbias₁ hbias₂ ⊢
-  linarith
+  rw [bias_succ_of_not_halted (by simp [Q, gapPosNQM, s₀, gapPosStart]),
+    hstep0_false, hstep0_true, hbias₁, hbias₂, pow_succ]
+  ring
 
 end GapPosCompilation
 
@@ -1034,13 +961,9 @@ theorem mem_PL_of_exists_SharpL_lt {α : Type} {enc : α ↪ List Bool} {A : Set
   have hgt_iff : 2 ^ polyClock d' (enc a).length <
       2 * (Native.table R.I R.P R.F R.C).acceptCoins (enc a) (polyClock d' (enc a).length) ↔
       0 < 2 * nqmProb Q (enc a) (start a) (b * T₀ + 3) - 1 := by
-    rw [← hrat]
-    have hpos : (0 : ℚ) < (2 : ℚ) ^ polyClock d' (enc a).length := by positivity
-    rw [sub_pos, mul_div_assoc', one_lt_div hpos]
+    rw [← hrat, sub_pos, mul_div_assoc', one_lt_div (by positivity)]
     exact_mod_cast Iff.rfl
-  rw [hiff a, hgt_iff, hprob_root]
-  have hpos : (0 : ℚ) < (2 : ℚ) ^ (b * T₀ + 1) := by positivity
-  rw [div_pos_iff_of_pos_right hpos, sub_pos]
+  rw [hiff a, hgt_iff, hprob_root, div_pos_iff_of_pos_right (by positivity), sub_pos]
   exact_mod_cast Iff.rfl
 
 end Cslib.Complexity

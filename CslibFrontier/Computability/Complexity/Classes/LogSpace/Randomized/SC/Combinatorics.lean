@@ -89,48 +89,32 @@ packed Toeplitz hash seeds (head `hs[0]` corresponds to MSB `hs.length - 1`). -/
 @[expose] def blockOfSeeds (b : ℕ) (hs : List ℕ) (x r : ℕ) : ℕ :=
   (seedFold b r hs hs.length x).2
 
+private theorem blockOfSeeds_cons (b h : ℕ) (hs : List ℕ) (x r : ℕ) :
+    blockOfSeeds b (h :: hs) x r =
+      blockOfSeeds b hs (if r.testBit hs.length then toeplitzHashNat b h 0 x else x) r := by
+  simp only [blockOfSeeds, seedFold, List.length_cons, List.foldl_cons, Nat.add_sub_cancel]
+
 theorem blockOfSeeds_congr_testBit (b : ℕ) (hs : List ℕ) (x r₁ r₂ : ℕ)
     (hbits : ∀ j < hs.length, r₁.testBit j = r₂.testBit j) :
     blockOfSeeds b hs x r₁ = blockOfSeeds b hs x r₂ := by
-  suffices ∀ (l : List ℕ) (k : ℕ) (y : ℕ), l.length ≤ k →
-      (∀ j < k, r₁.testBit j = r₂.testBit j) →
-      (seedFold b r₁ l k y).2 = (seedFold b r₂ l k y).2 by
-    exact this hs hs.length x le_rfl hbits
-  intro l
-  induction l with
-  | nil =>
-    intro _ _ _ _
-    rfl
-  | cons h l ih =>
-    intro k y hlen hk
-    simp only [seedFold, List.foldl_cons]
-    rcases k with _ | k
-    · simp only [List.length_cons] at hlen
-      omega
-    · rw [Nat.add_sub_cancel, hk k (Nat.lt_succ_self k)]
-      have hl_le : l.length ≤ k := by
-        simp only [List.length_cons] at hlen
-        omega
-      exact ih k _ hl_le (fun j hj => hk j (Nat.lt_succ_of_lt hj))
+  induction hs generalizing x with
+  | nil => rfl
+  | cons h hs ih =>
+    rw [blockOfSeeds_cons, blockOfSeeds_cons, hbits hs.length (Nat.lt_succ_self _)]
+    exact ih _ fun j hj => hbits j (Nat.lt_succ_of_lt hj)
 
 theorem blockOfSeeds_cons_lt (b h : ℕ) (hs : List ℕ) (x r : ℕ)
     (hr : r < 2 ^ hs.length) :
     blockOfSeeds b (h :: hs) x r = blockOfSeeds b hs x r := by
-  unfold blockOfSeeds seedFold
-  simp only [List.length_cons, List.foldl_cons, Nat.add_sub_cancel,
-    Nat.testBit_lt_two_pow hr, Bool.false_eq_true, ↓reduceIte]
+  simp only [blockOfSeeds_cons, Nat.testBit_lt_two_pow hr, Bool.false_eq_true, ↓reduceIte]
 
 theorem blockOfSeeds_cons_add (b h : ℕ) (hs : List ℕ) (x r : ℕ)
     (hr : r < 2 ^ hs.length) :
     blockOfSeeds b (h :: hs) x (2 ^ hs.length + r) =
       blockOfSeeds b hs (toeplitzHashNat b h 0 x) r := by
-  have htop : (2 ^ hs.length + r).testBit hs.length = true := by
-    rw [Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hr, Bool.not_false]
-  have hlow (j : ℕ) (hj : j < hs.length) : (2 ^ hs.length + r).testBit j = r.testBit j :=
-    Nat.testBit_two_pow_add_gt hj r
-  change (seedFold b (2 ^ hs.length + r) (h :: hs) (hs.length + 1) x).2 = _
-  simp only [seedFold, List.foldl_cons, Nat.add_sub_cancel, htop, ↓reduceIte]
-  exact blockOfSeeds_congr_testBit b hs (toeplitzHashNat b h 0 x) (2 ^ hs.length + r) r hlow
+  simp only [blockOfSeeds_cons, Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hr,
+    Bool.not_false, ↓reduceIte]
+  exact blockOfSeeds_congr_testBit b hs _ _ r fun _ hj => Nat.testBit_two_pow_add_gt hj r
 
 /-- Pack a `BitString b` into a natural `< 2 ^ b`. -/
 private def natOfBits {b : ℕ} (x : BitString b) : ℕ :=
@@ -169,15 +153,11 @@ private theorem exists_nat_hashSeedOfNat {b : ℕ} (hb : 1 ≤ b)
     if hk : k.val < b + b - 1 then s.1 ⟨k.val, hk⟩
     else s.2 ⟨k.val - (b + b - 1), by omega⟩
   refine ⟨natOfBits bits, natOfBits_lt bits, Prod.ext (funext fun t => ?_) (funext fun i => ?_)⟩
-  · simp only [hashSeedOfNat, zero_add]
-    have ht : t.val < 3 * b - 1 := by omega
-    have hbit := testBit_natOfBits bits ⟨t.val, ht⟩
-    simpa only [bits, t.isLt, ↓reduceDIte, Fin.eta] using hbit
-  · simp only [hashSeedOfNat, zero_add]
-    have hi : b + b - 1 + i.val < 3 * b - 1 := by omega
-    have hnot : ¬ b + b - 1 + i.val < b + b - 1 := by omega
-    have hbit := testBit_natOfBits bits ⟨b + b - 1 + i.val, hi⟩
-    simpa only [bits, hnot, ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta] using hbit
+  · simpa only [hashSeedOfNat, zero_add, bits, t.isLt, ↓reduceDIte, Fin.eta] using
+      testBit_natOfBits bits ⟨t.val, by omega⟩
+  · have hnot : ¬ b + b - 1 + i.val < b + b - 1 := by omega
+    simpa only [hashSeedOfNat, zero_add, bits, hnot, ↓reduceDIte, Nat.add_sub_cancel_left,
+      Fin.eta] using testBit_natOfBits bits ⟨b + b - 1 + i.val, by omega⟩
 
 end SeedFold
 
@@ -199,15 +179,10 @@ private theorem walkOfSeeds_cons (b h : ℕ) (hs : List ℕ) (x : ℕ) (u : Fin 
       walkOfSeeds step b hs (toeplitzHashNat b h 0 x) (walkOfSeeds step b hs x u) := by
   unfold walkOfSeeds
   rw [List.length_cons, pow_succ, mul_two, List.range_add, List.foldl_append, List.foldl_map]
-  have h1 : (List.range (2 ^ hs.length)).foldl
-      (fun q r => step q ((blockOfSeeds b (h :: hs) x r).testBit 0)) u =
-      (List.range (2 ^ hs.length)).foldl
-        (fun q r => step q ((blockOfSeeds b hs x r).testBit 0)) u :=
-    List.foldl_ext _ _ _ fun q r hr => by
-      rw [blockOfSeeds_cons_lt b h hs x r (List.mem_range.mp hr)]
-  rw [h1]
-  exact List.foldl_ext _ _ _ fun q r hr => by
-    rw [blockOfSeeds_cons_add b h hs x r (List.mem_range.mp hr)]
+  refine (congrArg (List.foldl _ · _) (List.foldl_ext _ _ _ fun _ r hr => ?_)).trans
+    (List.foldl_ext _ _ _ fun _ r hr => ?_)
+  · rw [blockOfSeeds_cons_lt b h hs x r (List.mem_range.mp hr)]
+  · rw [blockOfSeeds_cons_add b h hs x r (List.mem_range.mp hr)]
 
 /-- Number of `b`-bit seeds `x < 2 ^ b` whose generated walk moves `u` to `v`. -/
 @[irreducible] def transCount (b : ℕ) (hs : List ℕ) (u v : Fin N) : ℕ :=
@@ -239,47 +214,32 @@ private noncomputable def stepMat (u v : Fin N) : ℝ :=
     Nat.dist (2 ^ b * transCount step b (h :: hs) u v)
       (∑ w : Fin N, transCount step b hs u w * transCount step b hs w v)
 
+private theorem card_filter_div_two_pow_eq_expect {n : ℕ} (P : (Fin n → Bool) → Prop)
+    [DecidablePred P] :
+    ((Finset.univ.filter P).card : ℝ) / (2 : ℝ) ^ n =
+      𝔼 x : Fin n → Bool, if P x then (1 : ℝ) else 0 := by
+  rw [Fintype.expect_boole, Finset.dens, NNRat.cast_div, NNRat.cast_natCast,
+    NNRat.cast_natCast, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  simp only [Nat.cast_pow, Nat.cast_ofNat]
+
 private theorem transCount_eq_card_bitString {b : ℕ} (hs : List ℕ) (u v : Fin N) :
     transCount step b hs u v =
       (Finset.univ.filter fun x : BitString b =>
         walkOfSeeds step b hs (natOfBits x) u = v).card := by
-  have hwalk (n : Fin (2 ^ b)) :
-      walkOfSeeds step b hs (natOfBits (finBitEquiv b n)) u = walkOfSeeds step b hs n.val u := by
-    have heq : natOfBits (finBitEquiv b n) = n.val :=
-      congrArg Fin.val ((finBitEquiv b).left_inv n)
-    rw [heq]
-  have h1 : transCount step b hs u v =
-      (Finset.univ.filter fun n : Fin (2 ^ b) => walkOfSeeds step b hs n.val u = v).card := by
+  have hrange : transCount step b hs u v =
+      ((Finset.range (2 ^ b)).filter fun x => walkOfSeeds step b hs x u = v).card := by
     rw [transCount_eq]
-    have hmap : (Finset.range (2 ^ b)).filter (fun x => walkOfSeeds step b hs x u = v) =
-        (Finset.univ.filter fun n : Fin (2 ^ b) => walkOfSeeds step b hs n.val u = v).map
-          Fin.valEmbedding := by
-      ext x
-      simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_map, Finset.mem_univ, true_and,
-        Fin.valEmbedding_apply]
-      exact ⟨fun ⟨hx, h⟩ => ⟨⟨x, hx⟩, h, rfl⟩, fun ⟨n, h, heq⟩ => heq ▸ ⟨n.isLt, h⟩⟩
-    rw [← Finset.card_map Fin.valEmbedding, ← hmap]
     simp [Finset.card, Finset.filter_val, Finset.range_val, Multiset.range]
-  rw [h1]
-  refine Finset.card_bij (fun n _ => finBitEquiv b n) ?_ ?_ ?_
-  · intro n hn
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hn ⊢
-    rwa [hwalk n]
-  · intro n₁ _ n₂ _ h
-    exact (finBitEquiv b).injective h
-  · intro x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-    refine ⟨(finBitEquiv b).symm x, ?_, (finBitEquiv b).apply_symm_apply x⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rwa [← hwalk, (finBitEquiv b).apply_symm_apply]
+  rw [hrange, Finset.card_filter, Finset.card_filter, ← Fin.sum_univ_eq_sum_range]
+  exact Fintype.sum_equiv (finBitEquiv b) _ _ fun n => by
+    rw [show natOfBits (finBitEquiv b n) = n.val from congrArg Fin.val ((finBitEquiv b).left_inv n)]
 
 private theorem transMat_eq_dens {b : ℕ} (_hb : 1 ≤ b) (hs : List ℕ) (u v : Fin N) :
     transMat step b hs u v =
       ((Finset.univ.filter fun x : BitString b =>
         walkOfSeeds step b hs (natOfBits x) u = v).dens : ℝ) := by
-  rw [transMat, transCount_eq_card_bitString step, Finset.dens, NNRat.cast_div,
-    NNRat.cast_natCast, NNRat.cast_natCast, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  simp only [Nat.cast_pow, Nat.cast_ofNat]
+  rw [transMat, transCount_eq_card_bitString step, card_filter_div_two_pow_eq_expect,
+    Fintype.expect_boole]
 
 private theorem transMat_nonneg (b : ℕ) (hs : List ℕ) (u v : Fin N) :
     0 ≤ transMat step b hs u v := by
@@ -306,37 +266,14 @@ private theorem sum_stepMat (u : Fin N) : ∑ v : Fin N, stepMat step u v = 1 :=
 
 private theorem transMat_nil {b : ℕ} (hb : 1 ≤ b) (u v : Fin N) :
     transMat step b [] u v = stepMat step u v := by
+  obtain ⟨b, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hb)
   rw [transMat_eq_dens step hb, ← Fintype.expect_boole]
-  have hwalk (x : BitString b) :
-      walkOfSeeds step b [] (natOfBits x) u = step u (x ⟨0, hb⟩) := by
-    rw [walkOfSeeds_nil]
-    have hbit : (natOfBits x).testBit 0 = x ⟨0, hb⟩ := testBit_natOfBits x ⟨0, hb⟩
-    rw [hbit]
+  have hwalk (x : BitString (b + 1)) :
+      walkOfSeeds step (b + 1) [] (natOfBits x) u = step u (x 0) :=
+    (walkOfSeeds_nil step (b + 1) (natOfBits x) u).trans (congrArg (step u) (testBit_natOfBits x 0))
   simp_rw [hwalk]
-  -- Split off bit 0 from the remaining `b - 1` uniform bits.
-  let e : BitString b ≃ Bool × BitString (b - 1) :=
-    { toFun := fun x => (x ⟨0, hb⟩, fun i => x ⟨i.val + 1, by omega⟩)
-      invFun := fun p j => if hj : j.val = 0 then p.1 else p.2 ⟨j.val - 1, by omega⟩
-      left_inv := fun x => funext fun j => by
-        by_cases hj : j.val = 0
-        · simp only [hj, ↓reduceDIte]
-          congr 1
-          exact Fin.ext hj.symm
-        · simp only [hj, ↓reduceDIte]
-          congr 1
-          refine Fin.ext ?_
-          dsimp only
-          omega
-      right_inv := fun ⟨a, y⟩ => Prod.ext (by simp only [↓reduceDIte])
-        (funext fun i => by simp only [Nat.add_one_ne_zero, ↓reduceDIte, Nat.add_sub_cancel]) }
-  rw [Fintype.expect_equiv e
-    (fun x : BitString b => if step u (x ⟨0, hb⟩) = v then (1 : ℝ) else 0)
-    (fun p : Bool × BitString (b - 1) => if step u p.1 = v then (1 : ℝ) else 0) (fun _ => rfl),
-    Fintype.expect_prod_type]
-  simp only [Fintype.expect_bool, stepMat]
-  have hc (a : ℝ) : (𝔼 _i : BitString (b - 1), a) = a := Fintype.expect_const a
-  by_cases hF : step u false = v <;> by_cases hT : step u true = v <;>
-    simp only [hF, hT, ↓reduceIte, hc]
+  rw [Fin.expect_univ_cons_bool]
+  simp only [Fin.cons_zero, Fintype.expect_const, stepMat]
 
 /-- Normalized integer squaring discrepancy equals the sum of entrywise matrix differences. -/
 private theorem squaringErrNat_div_eq {b : ℕ} (hs : List ℕ) (h : ℕ) :
@@ -345,12 +282,8 @@ private theorem squaringErrNat_div_eq {b : ℕ} (hs : List ℕ) (h : ℕ) :
         |transMat step b (h :: hs) u v -
           ∑ w, transMat step b hs u w * transMat step b hs w v| := by
   have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
-  unfold squaringErrNat
-  simp only [Nat.cast_sum]
-  rw [Finset.sum_div]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [Finset.sum_div]
-  refine Finset.sum_congr rfl fun v _ => ?_
+  simp only [squaringErrNat, Nat.cast_sum, Finset.sum_div]
+  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
   have hdist (x y : ℕ) : (Nat.dist x y : ℝ) = |(x : ℝ) - (y : ℝ)| := by
     rcases le_total x y with hxy | hxy
     · rw [Nat.dist_eq_sub_of_le hxy, Nat.cast_sub hxy,
@@ -359,13 +292,11 @@ private theorem squaringErrNat_div_eq {b : ℕ} (hs : List ℕ) (h : ℕ) :
         abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hxy))]
   rw [hdist, ← abs_of_pos (pow_pos h2b_pos 2), ← abs_div]
   congr 1
-  simp only [transMat, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum]
-  rw [sub_div, sq]
+  simp only [transMat, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum, sub_div, sq,
+    Finset.sum_div]
   congr 1
   · field_simp
-  · rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    field_simp
+  · exact Finset.sum_congr rfl fun w _ => by field_simp
 
 /-- Expected row-`ℓ¹` squaring discrepancy over uniform Toeplitz seeds for a fixed row `u`. -/
 private theorem expect_squaring_err_row_le {b : ℕ} (A : Fin N → Fin N → Finset (BitString b))
@@ -376,27 +307,25 @@ private theorem expect_squaring_err_row_le {b : ℕ} (A : Fin N → Fin N → Fi
             x ∈ A u w ∧ toeplitzHash s x ∈ A w v).dens : ℝ) -
           ∑ w : Fin N, ((A u w).dens : ℝ) * ((A w v).dens : ℝ)| ≤
       (N : ℝ) / √(Fintype.card (BitString b)) := by
-  -- Row Cauchy–Schwarz: `∑_v √(dens(A w v)) ≤ √N` since rows sum to `1`.
   have hcs_row (w : Fin N) : ∑ v : Fin N, √((A w v).dens : ℝ) ≤ √(N : ℝ) := by
-    have hcs := Real.sum_sqrt_mul_sqrt_le Finset.univ (fun _ : Fin N => zero_le_one)
-      (fun v => (by positivity : (0 : ℝ) ≤ ((A w v).dens : ℝ)))
     simpa only [Real.sqrt_one, one_mul, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      mul_one, Fintype.card_fin, hAsum w] using hcs
+      mul_one, Fintype.card_fin, hAsum w] using
+      Real.sum_sqrt_mul_sqrt_le Finset.univ (fun _ : Fin N => zero_le_one)
+        (fun v => (by positivity : (0 : ℝ) ≤ ((A w v).dens : ℝ)))
   have hfilt (s : (Fin (b + b - 1) → Bool) × BitString b) (w v : Fin N) :
       (Finset.univ.filter fun x : BitString b => x ∈ A u w ∧ toeplitzHash s x ∈ A w v) =
         (A u w).filter (fun x => toeplitzHash s x ∈ A w v) := by
     ext x
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  -- Apply triangle inequality, pairwise-independent Toeplitz mixing, and Cauchy–Schwarz twice.
   calc 𝔼 s, ∑ v, |∑ w,
         ((Finset.univ.filter fun x => x ∈ A u w ∧ toeplitzHash s x ∈ A w v).dens : ℝ) -
         ∑ w, ((A u w).dens : ℝ) * ((A w v).dens : ℝ)|
       ≤ 𝔼 s, ∑ v, ∑ w, |(((A u w).filter (fun x => toeplitzHash s x ∈ A w v)).dens : ℝ) -
-          ((A u w).dens : ℝ) * ((A w v).dens : ℝ)| := by
-        refine Finset.expect_le_expect fun s _ => Finset.sum_le_sum fun v _ => ?_
-        rw [← Finset.sum_sub_distrib]
-        simp_rw [hfilt s]
-        exact Finset.abs_sum_le_sum_abs _ _
+          ((A u w).dens : ℝ) * ((A w v).dens : ℝ)| :=
+        Finset.expect_le_expect fun s _ => Finset.sum_le_sum fun v _ => by
+          rw [← Finset.sum_sub_distrib]
+          simp_rw [hfilt s]
+          exact Finset.abs_sum_le_sum_abs _ _
     _ = ∑ w, ∑ v, 𝔼 s, |(((A u w).filter (fun x => toeplitzHash s x ∈ A w v)).dens : ℝ) -
           ((A u w).dens : ℝ) * ((A w v).dens : ℝ)| := by
         simp only [Finset.expect_sum_comm]
@@ -407,19 +336,17 @@ private theorem expect_squaring_err_row_le {b : ℕ} (A : Fin N → Fin N → Fi
             (A u w) (A w v)
     _ = (∑ w, √((A u w).dens : ℝ) * ∑ v, √((A w v).dens : ℝ)) /
           √(Fintype.card (BitString b)) := by
-        rw [Finset.sum_div]
-        refine Finset.sum_congr rfl fun w _ => ?_
-        rw [Finset.mul_sum, Finset.sum_div]
-        refine Finset.sum_congr rfl fun v _ => ?_
+        simp only [Finset.sum_div, Finset.mul_sum]
+        refine Finset.sum_congr rfl fun w _ => Finset.sum_congr rfl fun v _ => ?_
         rw [Real.sqrt_div (by positivity), Real.sqrt_mul (by positivity)]
     _ ≤ (∑ w, √((A u w).dens : ℝ) * √(N : ℝ)) / √(Fintype.card (BitString b)) := by
         gcongr with w _
         exact hcs_row w
-    _ ≤ (√(N : ℝ) * √(N : ℝ)) / √(Fintype.card (BitString b)) := by
+    _ ≤ (N : ℝ) / √(Fintype.card (BitString b)) := by
         rw [← Finset.sum_mul]
         gcongr
-        exact hcs_row u
-    _ = (N : ℝ) / √(Fintype.card (BitString b)) := by rw [Real.mul_self_sqrt (Nat.cast_nonneg _)]
+        exact (mul_le_mul_of_nonneg_right (hcs_row u) (Real.sqrt_nonneg _)).trans_eq
+          (Real.mul_self_sqrt (Nat.cast_nonneg N))
 
 /-- `walkOfSeeds` at `(h :: hs)` splits through `toeplitzHash s x` when
 `hashSeedOfNat b h 0 = s`. -/
@@ -430,35 +357,21 @@ private theorem walkOfSeeds_cons_natOfBits {b : ℕ} (hb : 1 ≤ b)
       walkOfSeeds step b hs (natOfBits (toeplitzHash s x))
         (walkOfSeeds step b hs (natOfBits x) u) := by
   rw [walkOfSeeds_cons]
-  have hlow : ∀ i : Fin b,
+  have hlow (i : Fin b) :
       (toeplitzHashNat b h 0 (natOfBits x)).testBit i =
-        (natOfBits (toeplitzHash s x)).testBit i := fun i => by
+        (natOfBits (toeplitzHash s x)).testBit i := by
     rw [testBit_toeplitzHashNat, testBit_natOfBits, hh_eq]
-    congr 1
-    funext j
-    exact testBit_natOfBits x j
-  have hlow_blk : ∀ (l : List ℕ) (k y₁ y₂ r : ℕ),
-      (∀ i : Fin b, y₁.testBit i = y₂.testBit i) →
-      ∀ i : Fin b,
-        ((seedFold b r l k y₁).2).testBit i = ((seedFold b r l k y₂).2).testBit i := by
-    intro l
-    induction l with
-    | nil =>
-      intro _ _ _ _ hy i
-      exact hy i
-    | cons h' l ih =>
-      intro k y₁ y₂ r hy
-      simp only [seedFold, List.foldl_cons]
+    exact congrArg (toeplitzHash s · i) (funext (testBit_natOfBits x))
+  have hblk (x₁ x₂ r : ℕ) (hx : ∀ i : Fin b, x₁.testBit i = x₂.testBit i) :
+      ∀ i : Fin b, (blockOfSeeds b hs x₁ r).testBit i = (blockOfSeeds b hs x₂ r).testBit i := by
+    induction hs generalizing x₁ x₂ with
+    | nil => exact hx
+    | cons h' hs ih =>
+      simp only [blockOfSeeds_cons]
       split_ifs
-      · refine ih (k - 1) _ _ r fun i => ?_
-        have hbits_eq : (fun j : Fin b => y₁.testBit j) = (fun j : Fin b => y₂.testBit j) :=
-          funext hy
-        rw [testBit_toeplitzHashNat, testBit_toeplitzHashNat, hbits_eq]
-      · exact ih (k - 1) y₁ y₂ r hy
-  unfold walkOfSeeds
-  exact List.foldl_ext _ _ _ fun q r _ => by
-    unfold blockOfSeeds
-    rw [hlow_blk hs hs.length _ _ r hlow ⟨0, hb⟩]
+      · exact ih _ _ fun i => by simp only [testBit_toeplitzHashNat, funext hx]
+      · exact ih _ _ hx
+  exact List.foldl_ext _ _ _ fun _ r _ => by rw [hblk _ _ r hlow ⟨0, hb⟩]
 
 /-- **Per-level deterministic hash existence (Nisan 1994)**: for even block width `b = 2 * half`
 (`1 ≤ half`), there exists a packed Toeplitz seed `h < 2 ^ (3 * b - 1)` whose exact total `ℓ¹`
@@ -474,24 +387,18 @@ theorem exists_lt_two_pow_squaringErrNat_le {half : ℕ} (hhalf : 1 ≤ half) (h
   have hAdens (u v : Fin N) : ((A u v).dens : ℝ) = transMat step b hs u v :=
     (transMat_eq_dens step hb hs u v).symm
   have hAsum (u : Fin N) : ∑ w : Fin N, ((A u w).dens : ℝ) = 1 := by
-    simp_rw [hAdens]
-    exact sum_transMat step hb hs u
-  -- Bound the expected total `ℓ¹` squaring discrepancy over uniform Toeplitz seeds.
-  let errOfSeed (s : (Fin (b + b - 1) → Bool) × BitString b) : ℝ :=
-    ∑ u : Fin N, ∑ v : Fin N,
-      |∑ w : Fin N, ((Finset.univ.filter fun x : BitString b =>
-          x ∈ A u w ∧ toeplitzHash s x ∈ A w v).dens : ℝ) -
-        ∑ w : Fin N, ((A u w).dens : ℝ) * ((A w v).dens : ℝ)|
-  have hexp_tot : 𝔼 s : (Fin (b + b - 1) → Bool) × BitString b, errOfSeed s ≤
+    simpa only [hAdens] using sum_transMat step hb hs u
+  have hexp_tot : 𝔼 s : (Fin (b + b - 1) → Bool) × BitString b,
+      ∑ u : Fin N, ∑ v : Fin N,
+        |∑ w : Fin N, ((Finset.univ.filter fun x : BitString b =>
+            x ∈ A u w ∧ toeplitzHash s x ∈ A w v).dens : ℝ) -
+          ∑ w : Fin N, ((A u w).dens : ℝ) * ((A w v).dens : ℝ)| ≤
       (N : ℝ) ^ 2 / (2 : ℝ) ^ half := by
     have hsqrt : √(Fintype.card (BitString b) : ℝ) = (2 : ℝ) ^ half := by
-      have hsq : (2 : ℝ) ^ b = ((2 : ℝ) ^ half) ^ 2 := by
-        dsimp only [b]
-        rw [mul_comm 2 half, pow_mul]
-      rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, hsq]
+      rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
+        show b = half * 2 from mul_comm 2 half, pow_mul]
       exact Real.sqrt_sq (by positivity)
-    calc 𝔼 s, errOfSeed s
-        = ∑ u : Fin N, 𝔼 s, ∑ v : Fin N,
+    calc _ = ∑ u : Fin N, 𝔼 s, ∑ v : Fin N,
             |∑ w, ((Finset.univ.filter fun x => x ∈ A u w ∧ toeplitzHash s x ∈ A w v).dens : ℝ) -
               ∑ w, ((A u w).dens : ℝ) * ((A w v).dens : ℝ)| := Finset.expect_sum_comm _ _ _
       _ ≤ ∑ _u : Fin N, (N : ℝ) / √(Fintype.card (BitString b)) :=
@@ -499,7 +406,6 @@ theorem exists_lt_two_pow_squaringErrNat_le {half : ℕ} (hhalf : 1 ≤ half) (h
       _ = (N : ℝ) ^ 2 / (2 : ℝ) ^ half := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hsqrt, sq,
             mul_div_assoc]
-  -- Pick a seed achieving at most the expectation and pack it as a natural `h < 2 ^ (3 * b - 1)`.
   obtain ⟨s, -, hs_le⟩ := Finset.exists_le_of_expect_le Finset.univ_nonempty hexp_tot
   obtain ⟨h, hh_lt, hh_eq⟩ := exists_nat_hashSeedOfNat hb s
   refine ⟨h, hh_lt, (le_of_eq ?_).trans hs_le⟩
@@ -508,15 +414,11 @@ theorem exists_lt_two_pow_squaringErrNat_le {half : ℕ} (hhalf : 1 ≤ half) (h
         ∑ w : Fin N, ((Finset.univ.filter fun x : BitString b =>
           x ∈ A u w ∧ toeplitzHash s x ∈ A w v).dens : ℝ) := by
     rw [transMat_eq_dens step hb]
-    simp only [← Fintype.expect_boole]
-    rw [← Finset.expect_sum_comm]
+    simp only [← Fintype.expect_boole, ← Finset.expect_sum_comm]
     refine Finset.expect_congr rfl fun x _ => ?_
     rw [walkOfSeeds_cons_natOfBits step hb hs hh_eq x u]
     simp [A, ite_and]
-  rw [squaringErrNat_div_eq]
-  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
-  rw [hcons_dens u v]
-  simp_rw [hAdens]
+  simp only [squaringErrNat_div_eq, hcons_dens, hAdens]
 
 /-- Row-`ℓ¹` telescoping for stochastic matrices: squaring doubles the row-`ℓ¹` error. -/
 private theorem rowL1_sq_sub_le (A B : Fin N → Fin N → ℝ)
@@ -525,33 +427,27 @@ private theorem rowL1_sq_sub_le (A B : Fin N → Fin N → ℝ)
     {δ : ℝ} (hδ : ∀ u, ∑ v, |A u v - B u v| ≤ δ) (u : Fin N) :
     ∑ v, |∑ w, A u w * A w v - ∑ w, B u w * B w v| ≤ 2 * δ := by
   have hsplit (v : Fin N) :
-      ∑ w, A u w * A w v - ∑ w, B u w * B w v =
+      |∑ w, A u w * A w v - ∑ w, B u w * B w v| ≤
+        ∑ w, |A u w - B u w| * A w v + ∑ w, B u w * |A w v - B w v| := by
+    have heq : ∑ w, A u w * A w v - ∑ w, B u w * B w v =
         ∑ w, (A u w - B u w) * A w v + ∑ w, B u w * (A w v - B w v) := by
-    rw [← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun w _ => by ring
+      rw [← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun w _ => by ring
+    rw [heq]
+    refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
+    · exact (Finset.abs_sum_le_sum_abs ..).trans_eq
+        (Finset.sum_congr rfl fun w _ => by rw [abs_mul, abs_of_nonneg (hA0 w v)])
+    · exact (Finset.abs_sum_le_sum_abs ..).trans_eq
+        (Finset.sum_congr rfl fun w _ => by rw [abs_mul, abs_of_nonneg (hB0 u w)])
   calc ∑ v, |∑ w, A u w * A w v - ∑ w, B u w * B w v|
-      ≤ ∑ v, (∑ w, |A u w - B u w| * A w v + ∑ w, B u w * |A w v - B w v|) := by
-        refine Finset.sum_le_sum fun v _ => ?_
-        rw [hsplit v]
-        refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
-        · exact (Finset.abs_sum_le_sum_abs _ _).trans_eq
-            (Finset.sum_congr rfl fun w _ => by rw [abs_mul, abs_of_nonneg (hA0 w v)])
-        · exact (Finset.abs_sum_le_sum_abs _ _).trans_eq
-            (Finset.sum_congr rfl fun w _ => by rw [abs_mul, abs_of_nonneg (hB0 u w)])
-    _ = (∑ w, |A u w - B u w| * ∑ v, A w v) + (∑ w, B u w * ∑ v, |A w v - B w v|) := by
-        rw [Finset.sum_add_distrib, Finset.sum_comm, Finset.sum_comm (f := fun v w => B u w * _)]
-        congr 1
-        · exact Finset.sum_congr rfl fun w _ => (Finset.mul_sum ..).symm
-        · exact Finset.sum_congr rfl fun w _ => (Finset.mul_sum ..).symm
-    _ ≤ δ + δ := by
-        refine add_le_add ?_ ?_
-        · simp_rw [hA1, mul_one]
-          exact hδ u
-        · calc ∑ w, B u w * ∑ v, |A w v - B w v|
-              ≤ ∑ w, B u w * δ := Finset.sum_le_sum fun w _ =>
-                mul_le_mul_of_nonneg_left (hδ w) (hB0 u w)
-            _ = δ := by rw [← Finset.sum_mul, hB1 u, one_mul]
-    _ = 2 * δ := by ring
+      ≤ (∑ w, |A u w - B u w| * ∑ v, A w v) + (∑ w, B u w * ∑ v, |A w v - B w v|) := by
+        refine (Finset.sum_le_sum fun v _ => hsplit v).trans_eq ?_
+        simp only [Finset.sum_add_distrib, Finset.mul_sum]
+        rw [Finset.sum_comm, Finset.sum_comm (f := fun v w => B u w * _)]
+    _ ≤ δ + δ := add_le_add (by simpa only [hA1, mul_one] using hδ u) <|
+        (Finset.sum_le_sum fun w _ => mul_le_mul_of_nonneg_left (hδ w) (hB0 u w)).trans_eq
+          (by rw [← Finset.sum_mul, hB1 u, one_mul])
+    _ = 2 * δ := (two_mul δ).symm
 
 /-- Exact `t`-step walk probability matrix `stepMatPow step t u v`. -/
 noncomputable def stepMatPow : ℕ → Fin N → Fin N → ℝ
@@ -602,37 +498,26 @@ theorem rowL1_transMat_sub_stepMatPow_le {b : ℕ} (hb : 1 ≤ b) {ε : ℝ} :
   | [], _, u => by
     simp [stepMatPow_one, transMat_nil step hb]
   | h :: hs, hgood, u => by
-    -- Extract the induction hypothesis on the tail `hs` and the level-0 squaring error on `h`.
-    have htail : ∀ (j : ℕ) (hj : j < hs.length),
-        (squaringErrNat step b (hs.drop (j + 1)) hs[j] : ℝ) / ((2 : ℝ) ^ b) ^ 2 ≤ ε := by
-      intro j hj
+    have hih := rowL1_transMat_sub_stepMatPow_le hb hs fun j hj => by
       simpa only [List.drop_succ_cons, List.getElem_cons_succ] using
         hgood (j + 1) (Nat.succ_lt_succ hj)
-    have hih := rowL1_transMat_sub_stepMatPow_le hb hs htail
-    have hhead : (squaringErrNat step b hs h : ℝ) / ((2 : ℝ) ^ b) ^ 2 ≤ ε := by
-      simpa only [List.drop_succ_cons, List.drop_zero, List.getElem_cons_zero] using
-        hgood 0 (Nat.succ_pos _)
     have hhead_row : ∑ v : Fin N,
         |transMat step b (h :: hs) u v -
-          ∑ w, transMat step b hs u w * transMat step b hs w v| ≤ ε := by
-      calc ∑ v, |transMat step b (h :: hs) u v -
-              ∑ w, transMat step b hs u w * transMat step b hs w v|
-          ≤ ∑ u', ∑ v, |transMat step b (h :: hs) u' v -
+          ∑ w, transMat step b hs u w * transMat step b hs w v| ≤ ε :=
+      calc _ ≤ ∑ u', ∑ v, |transMat step b (h :: hs) u' v -
               ∑ w, transMat step b hs u' w * transMat step b hs w v| :=
-            Finset.single_le_sum
-              (f := fun u' => ∑ v, |transMat step b (h :: hs) u' v -
-                ∑ w, transMat step b hs u' w * transMat step b hs w v|)
-              (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) (Finset.mem_univ u)
+            Finset.single_le_sum (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _)
+              (Finset.mem_univ u)
         _ = (squaringErrNat step b hs h : ℝ) / ((2 : ℝ) ^ b) ^ 2 :=
             (squaringErrNat_div_eq step hs h).symm
-        _ ≤ ε := hhead
-    -- Combine the single-level squaring error with the doubled inductive error.
+        _ ≤ ε := by
+            simpa only [List.drop_succ_cons, List.drop_zero, List.getElem_cons_zero] using
+              hgood 0 (Nat.succ_pos _)
     have hsq := rowL1_sq_sub_le (transMat step b hs) (stepMatPow step (2 ^ hs.length))
       (transMat_nonneg step b hs) (sum_transMat step hb hs)
       (stepMatPow_nonneg step _) (sum_stepMatPow step _) hih u
-    have hpow_nat : 2 ^ (h :: hs).length = 2 ^ hs.length + 2 ^ hs.length := by
-      rw [List.length_cons, pow_succ, mul_two]
-    rw [hpow_nat]
+    rw [show 2 ^ (h :: hs).length = 2 ^ hs.length + 2 ^ hs.length by
+      rw [List.length_cons, pow_succ, mul_two]]
     calc ∑ v, |transMat step b (h :: hs) u v - stepMatPow step (2 ^ hs.length + 2 ^ hs.length) u v|
         ≤ ∑ v, |transMat step b (h :: hs) u v -
               ∑ w, transMat step b hs u w * transMat step b hs w v| +
@@ -647,89 +532,28 @@ theorem rowL1_transMat_sub_stepMatPow_le {b : ℕ} (hb : 1 ≤ b) {ε : ℝ} :
           rw [List.length_cons, pow_succ]
           ring
 
-/-- Inductive counting step for `stepMatPow_eq_card_coins` via splitting the last coin. -/
-private theorem card_foldl_succ_eq_sum (t : ℕ) (u v : Fin N) :
-    (Finset.univ.filter fun cs : Fin (t + 1) → Bool => (List.ofFn cs).foldl step u = v).card =
-      ∑ w : Fin N,
-        (Finset.univ.filter fun cs : Fin t → Bool => (List.ofFn cs).foldl step u = w).card *
-          ((if step w false = v then 1 else 0) + (if step w true = v then 1 else 0)) := by
-  have hstep (cs : Fin t → Bool) (b : Bool) :
-      (List.ofFn (Fin.snoc cs b)).foldl step u = step ((List.ofFn cs).foldl step u) b := by
-    rw [List.ofFn_succ', List.concat_eq_append, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, Fin.snoc_last]
-    simp only [Fin.snoc_castSucc]
-  -- Biject `(t + 1)`-coin strings reaching `v` with pairs `(prefix, lastCoin)`.
-  have hbij : (Finset.univ.filter fun cs : Fin (t + 1) → Bool =>
-      (List.ofFn cs).foldl step u = v).card =
-      ((Finset.univ : Finset (Fin t → Bool)).biUnion fun cs =>
-        ((Finset.univ : Finset Bool).filter (fun b => step ((List.ofFn cs).foldl step u) b = v)).map
-          ⟨fun b => (cs, b), fun _ _ h => (Prod.mk.inj h).2⟩).card := by
-    refine Finset.card_bij (fun cs _ => (Fin.init cs, cs (Fin.last t))) ?_ ?_ ?_
-    · intro cs hcs
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-        Finset.mem_map] at hcs ⊢
-      refine ⟨Fin.init cs, cs (Fin.last t), ?_, rfl⟩
-      have := hstep (Fin.init cs) (cs (Fin.last t))
-      rw [Fin.snoc_init_self] at this
-      rwa [← this]
-    · intro a _ b _ h
-      have h1 := (Prod.mk.inj h).1
-      have h2 := (Prod.mk.inj h).2
-      rw [← Fin.snoc_init_self a, ← Fin.snoc_init_self b, h1, h2]
-    · rintro ⟨cs, b⟩ hp
-      simp only [Finset.mem_biUnion, Finset.mem_univ, Finset.mem_map, Finset.mem_filter,
-        true_and] at hp
-      obtain ⟨_, _, hb', rfl, rfl⟩ := hp
-      exact ⟨Fin.snoc cs b, by simp only [Finset.mem_filter, Finset.mem_univ, true_and, hstep, hb'],
-        Prod.ext (by simp [Fin.init_snoc]) (by simp [Fin.snoc_last])⟩
-  -- Group the disjoint union by the intermediate state `w = (List.ofFn cs).foldl step u`.
-  rw [hbij, Finset.card_biUnion (fun x _ y _ hxy => Finset.disjoint_left.mpr fun p hx hy => by
-    simp only [Finset.mem_map] at hx hy
-    obtain ⟨_, _, rfl⟩ := hx
-    obtain ⟨_, _, h⟩ := hy
-    exact hxy (Prod.mk.inj h).1.symm)]
-  simp_rw [Finset.card_map, Finset.card_filter, Fintype.sum_bool,
-    add_comm (if step _ true = v then 1 else 0)]
-  have hf (cs : Fin t → Bool) :
-      ((if step ((List.ofFn cs).foldl step u) false = v then 1 else 0) +
-        (if step ((List.ofFn cs).foldl step u) true = v then 1 else 0)) =
-      ∑ w : Fin N, if (List.ofFn cs).foldl step u = w then
-        ((if step w false = v then 1 else 0) + (if step w true = v then 1 else 0)) else 0 := by
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  simp_rw [hf]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun w _ => ?_
-  rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, Finset.card_filter]
-
 private theorem stepMatPow_eq_card_coins (t : ℕ) (u v : Fin N) :
     stepMatPow step t u v =
       ((Finset.univ.filter fun cs : Fin t → Bool =>
         (List.ofFn cs).foldl step u = v).card : ℝ) / (2 : ℝ) ^ t := by
+  rw [card_filter_div_two_pow_eq_expect]
   induction t generalizing v with
-  | zero =>
-    simp only [stepMatPow, pow_zero, div_one]
-    have hcard : (Finset.univ.filter fun cs : Fin 0 → Bool =>
-        (List.ofFn cs).foldl step u = v).card = if u = v then 1 else 0 := by
-      simp only [List.ofFn_zero, List.foldl_nil]
-      split_ifs with h
-      · simp only [h, Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-          pow_zero]
-      · simp only [h, Finset.filter_false, Finset.card_empty]
-    rw [hcard]
-    split_ifs <;> simp
+  | zero => simp [stepMatPow]
   | succ t ih =>
-    rw [stepMatPow]
-    simp_rw [ih, stepMat]
-    have hsplit : ((Finset.univ.filter fun cs : Fin (t + 1) → Bool =>
-        (List.ofFn cs).foldl step u = v).card : ℝ) =
-        ∑ w : Fin N,
-          ((Finset.univ.filter fun cs : Fin t → Bool => (List.ofFn cs).foldl step u = w).card : ℝ) *
-            ((if step w false = v then (1 : ℝ) else 0) +
-              (if step w true = v then (1 : ℝ) else 0)) := by
-      exact_mod_cast card_foldl_succ_eq_sum step t u v
-    rw [hsplit, pow_succ, Finset.sum_div]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    ring
+    have hstep (cs : Fin t → Bool) (b : Bool) :
+        (List.ofFn (Fin.snoc cs b)).foldl step u = step ((List.ofFn cs).foldl step u) b := by
+      rw [List.ofFn_succ', List.concat_eq_append, List.foldl_append, List.foldl_cons,
+        List.foldl_nil, Fin.snoc_last]
+      simp only [Fin.snoc_castSucc]
+    rw [← Fintype.expect_fin_snoc]
+    simp only [hstep, Fintype.expect_bool, stepMatPow, ih]
+    change _ = 𝔼 cs : Fin t → Bool, stepMat step ((List.ofFn cs).foldl step u) v
+    have hsplit (cs : Fin t → Bool) :
+        stepMat step ((List.ofFn cs).foldl step u) v =
+          ∑ w : Fin N, (if (List.ofFn cs).foldl step u = w then (1 : ℝ) else 0) *
+            stepMat step w v := by
+      simp [ite_mul]
+    simp_rw [hsplit, Finset.expect_sum_comm, Finset.expect_mul]
 
 end Generator
 
@@ -758,83 +582,34 @@ for a space-bounded machine `M`. -/
     rw [← vertexID_init M.toNTM (radix (radixExponent State c) w.length) w]
     exact vertexID_lt (fits_of_runsInSpace c hs .refl)⟩
 
+omit [Fintype State] in
+/-- Any coin replay from `initView w` stays reachable under `M.toNTM.ViewStep`. -/
+private theorem foldl_viewCoinStep_reachable (M : MultiTapePTM k Bool State) (w l : List Bool) :
+    Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView w)
+      (l.foldl M.viewCoinStep (M.toNTM.initView w)) := by
+  induction l using List.reverseRecOn with
+  | nil => exact .refl
+  | append_singleton l b ih =>
+    simpa only [List.foldl_append, List.foldl_cons, List.foldl_nil] using
+      ih.tail (M.viewStep_toNTM_iff.mpr ⟨b, rfl⟩)
+
 private theorem foldl_compactCoinStep_eq_vertexID (M : MultiTapePTM k Bool State) (c : ℕ)
     {w : List Bool} (hs : M.toNTM.RunsInSpace w (c * (Nat.log2 w.length + 1)))
     (cs : List Bool) :
     (cs.foldl (compactCoinStep M (radixExponent State c) w) (compactStartVertex M c hs)).val =
       vertexID (radix (radixExponent State c) w.length)
         (cs.foldl M.viewCoinStep (M.toNTM.initView w)) := by
-  set D := radixExponent State c
-  let B := radix D w.length
-  suffices ∀ (l : List Bool) (v : FiniteCfg k Bool State)
-      (hreach : Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView w) v),
-      (l.foldl (compactCoinStep M D w)
-        ⟨vertexID B v, vertexID_lt (fits_of_runsInSpace c hs hreach)⟩).val =
-        vertexID B (l.foldl M.viewCoinStep v) by
-    have h0 := this cs (M.toNTM.initView w) .refl
-    have hu : compactStartVertex M c hs =
-        ⟨vertexID B (M.toNTM.initView w), vertexID_lt (fits_of_runsInSpace c hs .refl)⟩ :=
-      Fin.ext (vertexID_init M.toNTM B w).symm
-    rw [hu]
-    exact h0
-  intro l
-  induction l with
-  | nil =>
-    intro _ _
-    rfl
-  | cons bit l ih =>
-    intro v hreach
-    have hreach' : Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView w)
-        (M.viewCoinStep v bit) :=
-      hreach.tail (M.viewStep_toNTM_iff.mpr ⟨bit, rfl⟩)
+  induction cs using List.reverseRecOn with
+  | nil => exact (vertexID_init M.toNTM _ w).symm
+  | append_singleton l bit ih =>
+    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, compactCoinStep, ih]
+    have hreach := foldl_viewCoinStep_reachable M w l
+    have hreach' := hreach.tail (M.viewStep_toNTM_iff.mpr ⟨bit, rfl⟩)
     have hfitA := fits_of_runsInSpace c hs hreach
     have hfitB := fits_of_runsInSpace c hs hreach'
-    have hinput : v.input = w := input_of_reachable hreach
-    have hstep_eq : compactCoinStep M D w
-        ⟨vertexID B v, vertexID_lt hfitA⟩ bit =
-        ⟨vertexID B (M.viewCoinStep v bit), vertexID_lt hfitB⟩ := by
-      apply Fin.ext
-      change coinSuccID M B w.length (vertexID B v)
-        w[queryIndex (k := k) B (vertexID B v)]? bit = _
-      cases hinput
-      exact coinSuccID_vertexID M bit hfitA hfitB
-    simp only [List.foldl_cons, hstep_eq]
-    exact ih (M.viewCoinStep v bit) hreach'
-
-/-- Fiber-sum identity: summing fiber cardinalities over `P v` counts `x` with `P (f x)`. -/
-private theorem sum_filter_eq_card_filter_comp {α β : Type*} [Fintype α] [Fintype β]
-    [DecidableEq β] (f : α → β) (P : β → Bool) :
-    ∑ v : β, (if P v = true then (Finset.univ.filter fun x : α => f x = v).card else 0) =
-      (Finset.univ.filter fun x : α => P (f x) = true).card := by
-  simp_rw [Finset.card_filter]
-  have hite (v : β) :
-      (if P v = true then ∑ x : α, if f x = v then 1 else 0 else 0) =
-        ∑ x : α, if f x = v ∧ P v = true then 1 else 0 := by
-    split_ifs with hb
-    · simp only [hb, and_true]
-    · simp [hb]
-  simp_rw [hite]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  simp only [ite_and, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-
-omit [Fintype State] in
-/-- Any coin replay from `initView w` stays reachable under `M.toNTM.ViewStep`. -/
-private theorem foldl_viewCoinStep_reachable (M : MultiTapePTM k Bool State) (w l : List Bool) :
-    Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView w)
-      (l.foldl M.viewCoinStep (M.toNTM.initView w)) := by
-  suffices ∀ (l' : List Bool) (v : FiniteCfg k Bool State),
-      Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView w) v →
-      Relation.ReflTransGen M.toNTM.ViewStep (M.toNTM.initView w) (l'.foldl M.viewCoinStep v) from
-    this l _ .refl
-  intro l'
-  induction l' with
-  | nil =>
-    intro _ hv
-    exact hv
-  | cons b' t' iht =>
-    intro v hv
-    exact iht _ (hv.tail (M.viewStep_toNTM_iff.mpr ⟨b', rfl⟩))
+    have hinput : (l.foldl M.viewCoinStep (M.toNTM.initView w)).input = w :=
+      input_of_reachable hreach
+    simpa only [hinput] using coinSuccID_vertexID M bit hfitA hfitB
 
 /-- The exact `t`-step Markov probability of landing on an accepting compact vertex equals
 `M.acceptCoins w t / 2 ^ t`. -/
@@ -851,45 +626,18 @@ theorem sum_bad_stepMatPow_eq_acceptCoins_div (M : MultiTapePTM k Bool State) (c
   let B := radix D w.length
   let u₀ := compactStartVertex M c hs
   simp_rw [stepMatPow_eq_card_coins]
-  -- Count accepting `t`-coin strings by grouping them over final compact vertices `v`.
-  have hsum_nat :
-      ∑ v : Fin (vertexBound (k := k) B),
-        (if bad (k := k) (State := State) B w.length v.val = true then
-          (Finset.univ.filter fun cs : Fin t → Bool =>
-            (List.ofFn cs).foldl (compactCoinStep M D w) u₀ = v).card else 0) =
-      M.acceptCoins w t := by
-    rw [MultiTapePTM.acceptCoins,
-      sum_filter_eq_card_filter_comp (fun cs : Fin t → Bool =>
-        (List.ofFn cs).foldl (compactCoinStep M D w) u₀)
-        (fun v => bad (k := k) (State := State) B w.length v.val)]
+  rw [← Finset.sum_filter, ← Finset.sum_div, ← Nat.cast_sum]
+  congr 1
+  exact_mod_cast (by
+    rw [Finset.sum_card_fiberwise_eq_card_filter, MultiTapePTM.acceptCoins]
     refine congrArg Finset.card (Finset.filter_congr fun cs _ => ?_)
-    rw [foldl_compactCoinStep_eq_vertexID M c hs (List.ofFn cs)]
     have hreach := foldl_viewCoinStep_reachable M w (List.ofFn cs)
-    have hfit := fits_of_runsInSpace c hs hreach
-    have hlen : ((List.ofFn cs).foldl M.viewCoinStep (M.toNTM.initView w)).input.length =
-        w.length := congrArg List.length (input_of_reachable hreach)
-    have hbad := bad_vertexID hfit
-    rw [hlen] at hbad
-    rw [hbad]
+    have hbad := bad_vertexID (fits_of_runsInSpace c hs hreach)
+    rw [congrArg List.length (input_of_reachable hreach)] at hbad
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and,
+      foldl_compactCoinStep_eq_vertexID M c hs (List.ofFn cs), hbad]
     exact (MultiTapePTM.stepCoins_accepts_iff_foldl_viewCoinStep (machine := M)
-      (input := w) (coins := List.ofFn cs)).symm
-  -- Pull the common denominator `2 ^ t` outside the sum over `v`.
-  have hcast :
-      (∑ v : Fin (vertexBound (k := k) B),
-        (if bad (k := k) (State := State) B w.length v.val = true then
-          ((Finset.univ.filter fun cs : Fin t → Bool =>
-            (List.ofFn cs).foldl (compactCoinStep M D w) u₀ = v).card : ℝ) / (2 : ℝ) ^ t
-        else 0)) =
-      ((∑ v : Fin (vertexBound (k := k) B),
-        (if bad (k := k) (State := State) B w.length v.val = true then
-          (Finset.univ.filter fun cs : Fin t → Bool =>
-            (List.ofFn cs).foldl (compactCoinStep M D w) u₀ = v).card else 0) : ℕ) : ℝ) /
-        (2 : ℝ) ^ t := by
-    push_cast
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    split_ifs <;> simp
-  rw [hcast, hsum_nat]
+      (input := w) (coins := List.ofFn cs)).symm)
 
 end CoinStep
 

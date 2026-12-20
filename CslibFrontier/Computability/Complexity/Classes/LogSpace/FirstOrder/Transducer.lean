@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Output
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Rank
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
 
 /-!
@@ -130,10 +129,7 @@ theorem card_encodedMapWith (ha : v.WellFormed a) (hn : C.minCard ≤ a.card) :
     let _ := C.expand h.2 (v.decode a)
     exact iff_of_true (Vocabulary.wellFormed_encode _ _) h
   · rw [I.encodedMapWith_of_not_admissible C v' e h]
-    refine iff_of_false (fun h' => ?_) h
-    have := h'.1
-    simp only [List.length_replicate] at this
-    omega
+    exact iff_of_false (fun h' => by simpa using h'.1) h
 
 end Output
 
@@ -162,11 +158,7 @@ private theorem flatMap_pair_append_false (p : ℕ → Prop) (N : ℕ) :
   | zero => simp
   | succ N ih =>
     rw [List.range_succ, List.flatMap_append, ih, Finset.range_add_one, Finset.filter_insert]
-    by_cases hp : p N
-    · rw [ite_eq_left hp, Finset.card_insert_of_notMem (by simp), List.replicate_succ',
-        List.flatMap_append]
-      simp [hp]
-    · simp [hp]
+    by_cases hp : p N <;> simp [hp, Finset.card_insert_of_notMem, List.replicate_succ']
 
 variable {L : Language.{u, v}} {L' : Language.{u', v'}}
   (C : ∀ {α : Type}, (α → ℕ) → ℕ → AtomicCompiler L α)
@@ -197,26 +189,55 @@ private def scanCode (b : ℕ) : List Instr :=
    .assign 3 (add (reg 3) (const 1)) (b + 3),
    .emit false (b + d + codeLength I.domain + 8)]
 
+private theorem length_forCode (b u : ℕ) (bound : Expr) (body exit : ℕ) :
+    (forCode b u bound body exit).length = 3 := rfl
+
 private theorem length_domCode (m b T F : ℕ) :
     (domCode C v' e I m b T F).length = codeLength I.domain :=
   length_formulaCodeWith _ _ _ _ _ _
 
+private theorem lt_tupleReg {d m i x : ℕ} (hx : x < 8) : x ≠ tupleReg d m i :=
+  Nat.ne_of_lt (lt_of_lt_of_le hx (Nat.le_trans (Nat.le_add_right 8 _) (Nat.le_add_right _ _)))
+
 private theorem tupleReg_le_base {m : ℕ} (hm : m ≤ maxArity v') : tupleReg d m d ≤ base v' d := by
-  unfold tupleReg base
-  have : d * m + d ≤ d * (maxArity v' + 1) := by
-    rw [Nat.mul_add, Nat.mul_one]
-    exact Nat.add_le_add_right (Nat.mul_le_mul_left d hm) d
+  have := Nat.mul_le_mul_left d hm
+  simp only [tupleReg, base, Nat.mul_succ]
   omega
 
 private theorem tupleReg_lt_base {m i : ℕ} (hm : m ≤ maxArity v') (hi : i < d) :
-    tupleReg d m i < base v' d := by
-  have := tupleReg_le_base v' (d := d) hm
-  unfold tupleReg at this ⊢
-  omega
+    tupleReg d m i < base v' d :=
+  Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi _) (tupleReg_le_base v' hm)
 
 private theorem le_base : 8 ≤ base v' d := Nat.le_add_right _ _
 
 variable {C v' e I} {P : CounterProgram} {n B : ℕ} [L.Structure (Fin n)]
+
+/-- Run a `forCode` loop over counter `u ∈ {4, 6}` that preserves register `0 = n`, register length
+`L ≥ 8`, register bound `B`, and tracks register `3` along `r3 k`. -/
+private theorem reachesOut_forCode_regs {b u body exit N : ℕ} {bound : Expr}
+    (hu : u = 4 ∨ u = 6) (hP : P.CodeAt b (forCode b u bound body exit))
+    (o : ℕ → List Bool) (r3 : ℕ → ℕ) (hNB : N ≤ B) (L : ℕ) (hL : 8 ≤ L)
+    (hbound : ∀ r, r.getD 0 0 = n → r.getD 3 0 = r3 (r.getD u 0) → bound.eval r = N)
+    (hbody : ∀ k < N, ∀ r, r.getD u 0 = k → r.getD 0 0 = n → r.getD 3 0 = r3 k →
+      r.length = L → (∀ x ∈ r, x ≤ B) →
+      ∃ r', P.ReachesOut w (P.Active B) ⟨body, r⟩ ⟨b + 2, r'⟩ (o k) ∧
+        r'.length = L ∧ r'.getD 0 0 = n ∧ r'.getD 3 0 = r3 (k + 1) ∧ r'.getD u 0 = k ∧
+        ∀ x ∈ r', x ≤ B)
+    (regs : List ℕ) (hlen : regs.length = L) (h0 : regs.getD 0 0 = n) (h3 : regs.getD 3 0 = r3 0)
+    (hB : ∀ r ∈ regs, r ≤ B) :
+    ∃ regs', P.ReachesOut w (P.Active B) ⟨b, regs⟩ ⟨exit, regs'⟩ ((List.range N).flatMap o) ∧
+      regs'.length = L ∧ regs'.getD 0 0 = n ∧ regs'.getD 3 0 = r3 N ∧ ∀ r ∈ regs', r ≤ B := by
+  let Inv : ℕ → List ℕ → Prop := fun k r => r.getD u 0 = k ∧ r.getD 0 0 = n ∧
+    r.getD 3 0 = r3 k ∧ r.length = L ∧ ∀ x ∈ r, x ≤ B
+  obtain ⟨regsN, hloop, -, h0N, h3N, hlN, hBN⟩ := reachesOut_forCode (B := B) (w := w) hP Inv o hNB
+    (fun k r ⟨hu', h0', h3', hl, hB'⟩ => ⟨hu', hbound r h0' (hu'.symm ▸ h3'), by omega, hB'⟩)
+    (fun k hk r ⟨hu', h0', h3', hl, hB'⟩ => by
+      obtain ⟨r', hr, hl', h0'', h3'', hu'', hB''⟩ := hbody k hk r hu' h0' h3' hl hB'
+      exact ⟨r', hr, hu'', hB'', by grind [getD_set_self], by grind [getD_set_ne],
+        by grind [getD_set_ne], by grind, List.forall_mem_set_of_forall_mem hB'' (by omega)⟩)
+    regs hB ⟨by grind [getD_set_self], by grind [getD_set_ne], by grind [getD_set_ne],
+      by grind, List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)⟩
+  exact ⟨regsN, hloop, hlN, h0N, h3N, hBN⟩
 
 variable (n) in
 /-- The atomic compiler family is correct for every assignment into `Fin n`, on the input `w`. -/
@@ -230,6 +251,46 @@ private theorem inDomain_iff {k : ℕ} (hk : k < n ^ d) :
     I.InDomain e n k ↔ I.domain.Realize ((tupleEquiv e).symm ⟨k, hk⟩) :=
   ⟨fun ⟨_, h⟩ => h, fun h => ⟨hk, h⟩⟩
 
+private theorem kept_low {m : ℕ} {rs rs' : List ℕ}
+    (h : ∀ x < base v' d, (∀ i < d, x ≠ tupleReg d m i) → rs'.getD x 0 = rs.getD x 0)
+    {x : ℕ} (hx : x < 8) : rs'.getD x 0 = rs.getD x 0 :=
+  h x (lt_of_lt_of_le hx (le_base v')) fun _ _ => lt_tupleReg hx
+
+/-- Decode register `4` (`u < n ^ d`) into coordinate block `m` and evaluate the domain formula on
+it, preserving all registers below `base v' d` outside block `m`. -/
+private theorem reaches_coords_dom (hC : Correct n C w) {m c T F u : ℕ} (hm : m ≤ maxArity v')
+    (hcoords : P.CodeAt c (coordinatesCode d m c))
+    (hdom : P.CodeAt (c + d) (domCode C v' e I m (c + d) T F))
+    (hnB : n ≤ B) (hu : u < n ^ d) (rs : List ℕ)
+    (hlen : base v' d + boundDepth I.domain ≤ rs.length)
+    (h0 : rs.getD 0 0 = n) (h4 : rs.getD 4 0 = u) (hB : ∀ x ∈ rs, x ≤ B) :
+    ∃ (res : Bool) (regs₂ : List ℕ), (res = true ↔ I.InDomain e n u) ∧
+      P.Reaches w (P.Running B) ⟨c, rs⟩ ⟨if res then T else F, regs₂⟩ ∧
+      regs₂.length = rs.length ∧
+      (∀ i : ι, regs₂.getD (tupleReg d m (e i)) 0 = ((tupleEquiv e).symm ⟨u, hu⟩ i : ℕ)) ∧
+      (∀ x < base v' d, (∀ i < d, x ≠ tupleReg d m i) → regs₂.getD x 0 = rs.getD x 0) ∧
+      ∀ x ∈ regs₂, x ≤ B := by
+  have hbase := le_base v' (d := d)
+  have htm := tupleReg_le_base v' (d := d) hm
+  obtain ⟨regs₁, hreach₁, hlen₁, hset₁, hkeep₁, hB₁⟩ :=
+    reaches_coordinatesCode (w := w) hcoords hu hnB rs h0 h4 (by omega) hB
+  obtain ⟨res, regs₂, hres, hreach₂, hlen₂, hkeep₂, hB₂⟩ :=
+    reaches_formulaCodeWith hnB (fun i => tupleReg d m (e i)) (base v' d) (by omega)
+      (fun i => tupleReg_lt_base v' hm (e i).isLt) ((tupleEquiv e).symm ⟨u, hu⟩) _
+      (hC _ _ _) I.domain (c + d) T F regs₁ default hdom (by omega)
+      (by rw [hkeep₁ 0 fun _ _ => lt_tupleReg (by decide), h0]) hB₁
+      (fun i => by rw [hset₁ _ (e i).isLt, tupleEquiv_symm_apply_val]) (fun i => i.elim0)
+  exact ⟨res, regs₂, hres.trans (inDomain_iff hu).symm, hreach₁.trans hreach₂, hlen₂.trans hlen₁,
+    fun i => by rw [hkeep₂ _ (tupleReg_lt_base v' hm (e i).isLt), hset₁ _ (e i).isLt,
+      tupleEquiv_symm_apply_val],
+    fun x hx hxm => (hkeep₂ x hx).trans (hkeep₁ x hxm), hB₂⟩
+
+private theorem length_scanCode (b : ℕ) :
+    (scanCode C v' e I b).length = d + codeLength I.domain + 8 := by
+  simp only [scanCode, List.length_append, List.length_cons, List.length_nil,
+    length_forCode, length_coordinatesCode, length_domCode]
+  omega
+
 private theorem codeAt_scanCode {b : ℕ} (hP : P.CodeAt b (scanCode C v' e I b)) :
     let cs := codeLength I.domain
     P.instr b = .assign 3 (const 0) (b + 1) ∧
@@ -240,110 +301,15 @@ private theorem codeAt_scanCode {b : ℕ} (hP : P.CodeAt b (scanCode C v' e I b)
     P.instr (b + 4 + d + cs + 1) = .emit true (b + 4 + d + cs + 2) ∧
     P.instr (b + 4 + d + cs + 2) = .assign 3 (add (reg 3) (const 1)) (b + 3) ∧
     P.instr (b + d + cs + 7) = .emit false (b + d + cs + 8) := by
-  intro cs
-  rw [scanCode] at hP
-  have hl1 : ([Instr.assign 3 (const 0) (b + 1)] ++
-      forCode (b + 1) 4 (pow (reg 0) d) (b + 4) (b + d + cs + 7)).length = 4 := rfl
-  have hl2 : ([Instr.assign 3 (const 0) (b + 1)] ++
-      forCode (b + 1) 4 (pow (reg 0) d) (b + 4) (b + d + cs + 7) ++
-      coordinatesCode d 0 (b + 4)).length = 4 + d := by
-    rw [List.length_append, hl1, length_coordinatesCode]
-  have hl3 : ([Instr.assign 3 (const 0) (b + 1)] ++
-      forCode (b + 1) 4 (pow (reg 0) d) (b + 4) (b + d + cs + 7) ++
-      coordinatesCode d 0 (b + 4) ++
-      domCode C v' e I 0 (b + 4 + d) (b + 4 + d + cs) (b + 3)).length = 4 + d + cs := by
-    rw [List.length_append, hl2, length_domCode]
-  rw [codeAt_append, codeAt_append, codeAt_append, codeAt_append] at hP
-  obtain ⟨⟨⟨⟨h₀, hfor⟩, hcoords⟩, hdom⟩, htail⟩ := hP
-  rw [hl3] at htail; rw [hl2, show b + (4 + d) = b + 4 + d by omega] at hdom
-  rw [hl1] at hcoords; rw [List.length_singleton] at hfor; rw [codeAt_cons] at h₀
-  simp only [codeAt_cons] at htail
-  obtain ⟨hy₀, hy₁, hy₂, hx, -⟩ := htail
-  exact ⟨h₀.1, hfor, hcoords, hdom, by convert hy₀ using 2; omega, by convert hy₁ using 2; omega,
-    by convert hy₂ using 2; omega, by convert hx using 2; omega⟩
-
-private theorem reaches_scanCode_dom (hC : Correct n C w) {b k : ℕ}
-    (hcoords : P.CodeAt (b + 4) (coordinatesCode d 0 (b + 4)))
-    (hdom : P.CodeAt (b + 4 + d) (domCode C v' e I 0 (b + 4 + d)
-      (b + 4 + d + codeLength I.domain) (b + 3)))
-    (hnB : n ≤ B) (regs : List ℕ) (hlen : base v' d + boundDepth I.domain ≤ regs.length)
-    (hk : k < n ^ d) (r : List ℕ) (h4 : r.getD 4 0 = k) (h0' : r.getD 0 0 = n)
-    (hl : r.length = regs.length) (hB' : ∀ x ∈ r, x ≤ B) :
-    ∃ (res : Bool) (regs₂ : List ℕ), (res = true ↔ I.InDomain e n k) ∧
-      P.ReachesOut w (P.Active B) ⟨b + 4, r⟩
-        ⟨if res then b + 4 + d + codeLength I.domain else b + 3, regs₂⟩ [] ∧
-      regs₂.length = regs.length ∧ (∀ x < 8, regs₂.getD x 0 = r.getD x 0) ∧
-      ∀ x ∈ regs₂, x ≤ B := by
-  classical
-  have hbase := le_base v' (d := d); have htupleReg0 := tupleReg_le_base v' (d := d) (Nat.zero_le _)
-  obtain ⟨regs₁, hreach₁, hlen₁, hset₁, hkeep₁, hB₁⟩ :=
-    reaches_coordinatesCode (w := w) hcoords hk hnB r h0' h4 (by rw [hl]; omega) hB'
-  have hreg (x : ℕ) (_ : x < 8) : regs₁.getD x 0 = r.getD x 0 :=
-    hkeep₁ x fun _ _ => by unfold tupleReg; omega
-  obtain ⟨res, regs₂, hres, hreach₂, hlen₂, hkeep₂, hB₂⟩ :=
-    reaches_formulaCodeWith hnB (fun i => tupleReg d 0 (e i)) (base v' d) (by omega)
-      (fun i => tupleReg_lt_base v' (Nat.zero_le _) (e i).isLt) ((tupleEquiv e).symm ⟨k, hk⟩) _
-      (hC _ _ _) I.domain (b + 4 + d) (b + 4 + d + codeLength I.domain) (b + 3) regs₁ default hdom
-      (by rw [hlen₁, hl]; exact hlen) (by rw [hreg 0 (by omega), h0']) hB₁
-      (fun i => by rw [hset₁ _ (e i).isLt, tupleEquiv_symm_apply_val]) (fun i => i.elim0)
-  exact ⟨res, regs₂, by rw [hres, inDomain_iff hk]; rfl,
-    by simpa using hreach₁.reachesOut.trans hreach₂.reachesOut, by rw [hlen₂, hlen₁, hl],
-    fun x hx => (hkeep₂ x (by omega)).trans (hreg x hx), hB₂⟩
-
-open Classical in
-private theorem reachesOut_scanCode_step (hC : Correct n C w) {b : ℕ}
-    (hcoords : P.CodeAt (b + 4) (coordinatesCode d 0 (b + 4)))
-    (hdom : P.CodeAt (b + 4 + d) (domCode C v' e I 0 (b + 4 + d)
-      (b + 4 + d + codeLength I.domain) (b + 3)))
-    (hy₀ : P.instr (b + 4 + d + codeLength I.domain) =
-      .emit true (b + 4 + d + codeLength I.domain + 1))
-    (hy₁ : P.instr (b + 4 + d + codeLength I.domain + 1) =
-      .emit true (b + 4 + d + codeLength I.domain + 2))
-    (hy₂ : P.instr (b + 4 + d + codeLength I.domain + 2) =
-      .assign 3 (add (reg 3) (const 1)) (b + 3))
-    (hnB : n ≤ B) (hNB : n ^ d ≤ B) (regs : List ℕ)
-    (hlen : base v' d + boundDepth I.domain ≤ regs.length)
-    (k : ℕ) (hk : k < n ^ d) (r : List ℕ)
-    (hinv : r.getD 4 0 = k ∧ r.getD 0 0 = n ∧ r.getD 3 0 = I.domainRank e n k ∧
-      r.length = regs.length ∧ ∀ x ∈ r, x ≤ B) :
-    ∃ r', P.ReachesOut w (P.Active B) ⟨b + 4, r⟩ ⟨b + 3, r'⟩
-        (if I.InDomain e n k then [true, true] else []) ∧
-      r'.getD 4 0 = k ∧ (∀ x ∈ r', x ≤ B) ∧
-      (r'.set 4 (k + 1)).getD 4 0 = k + 1 ∧ (r'.set 4 (k + 1)).getD 0 0 = n ∧
-      (r'.set 4 (k + 1)).getD 3 0 = I.domainRank e n (k + 1) ∧
-      (r'.set 4 (k + 1)).length = regs.length ∧ ∀ x ∈ r'.set 4 (k + 1), x ≤ B := by
-  classical
-  obtain ⟨h4, h0', h3, hl, hB'⟩ := hinv
-  have hbase := le_base v' (d := d)
-  have hrank : I.domainRank e n (k + 1) ≤ B :=
-    (domainRank_mono (show k + 1 ≤ n ^ d by omega)).trans (modelCard_le_pow.trans hNB)
-  obtain ⟨res, regs₂, hdomk, hreach₁₂, hlen₂', hk₂, hB₂⟩ :=
-    reaches_scanCode_dom hC hcoords hdom hnB regs hlen hk r h4 h0' hl hB'
-  cases res with
-  | true =>
-    have hin : I.InDomain e n k := hdomk.mp rfl
-    have hB₃ : ∀ x ∈ regs₂.set 3 (I.domainRank e n k + 1), x ≤ B :=
-      List.forall_mem_set_of_forall_mem hB₂
-        (by rw [domainRank_succ, ite_eq_left hin] at hrank; exact hrank)
-    refine ⟨regs₂.set 3 (I.domainRank e n k + 1), ?_,
-      by rw [getD_set_ne (by omega), hk₂ 4 (by omega), h4], hB₃,
-      getD_set_self (by simp only [List.length_set]; omega),
-      by rw [getD_set_ne (by omega), getD_set_ne (by omega), hk₂ 0 (by omega), h0'],
-      by rw [getD_set_ne (by omega), getD_set_self (by omega), domainRank_succ,
-        ite_eq_left hin],
-      by simp only [List.length_set, hlen₂'], List.forall_mem_set_of_forall_mem hB₃ (by omega)⟩
-    have hreach := hreach₁₂.trans (ReachesOut.emit hy₀ hB₂
-      (ReachesOut.emit hy₁ hB₂ (ReachesOut.assign hy₂ hB₂ (ReachesOut.refl _))))
-    simp only [eval_add, eval_reg, eval_const, hk₂ 3 (by omega), h3, List.nil_append] at hreach
-    simpa only [hin, ↓reduceIte] using hreach
-  | false =>
-    have hnot : ¬ I.InDomain e n k := fun h => Bool.false_ne_true (hdomk.mpr h)
-    refine ⟨regs₂, ?_, by rw [hk₂ 4 (by omega), h4], hB₂, getD_set_self (by omega),
-      by rw [getD_set_ne (by omega), hk₂ 0 (by omega), h0'],
-      by rw [getD_set_ne (by omega), hk₂ 3 (by omega), h3, domainRank_succ,
-        ite_eq_right hnot]; rfl,
-      by simp only [List.length_set, hlen₂'], List.forall_mem_set_of_forall_mem hB₂ (by omega)⟩
-    simpa only [Bool.false_eq_true, hnot, ↓reduceIte] using hreach₁₂
+  simp only [scanCode, codeAt_append, List.length_append, List.length_cons, List.length_nil,
+    length_forCode, length_coordinatesCode, length_domCode, codeAt_cons, Nat.zero_add,
+    Nat.reduceAdd, ← Nat.add_assoc] at hP
+  obtain ⟨⟨⟨⟨⟨h₀, -⟩, hfor⟩, hcoords⟩, hdom⟩, hy₀, hy₁, hy₂, hx, -⟩ := hP
+  exact ⟨h₀, hfor, hcoords, hdom, hy₀, hy₁,
+    (by rw [show b + 4 + d + codeLength I.domain + 2 =
+      b + 4 + d + codeLength I.domain + 1 + 1 by omega]; exact hy₂),
+    (by rw [show b + d + codeLength I.domain + 7 =
+      b + 4 + d + codeLength I.domain + 1 + 1 + 1 by omega]; exact hx)⟩
 
 /-- **Counting and framing the elements of the interpreted structure**: from the scan code, with
 the cardinality of a well-formed input in register `0`, the program emits the frame of as many
@@ -361,24 +327,40 @@ private theorem reachesOut_scanCode (hC : Correct n C w) {b : ℕ}
   classical
   obtain ⟨h₀, hfor, hcoords, hdom, hy₀, hy₁, hy₂, hx⟩ := codeAt_scanCode hP
   have hbase := le_base v' (d := d)
-  let Inv : ℕ → List ℕ → Prop := fun k r => r.getD 4 0 = k ∧ r.getD 0 0 = n ∧
-    r.getD 3 0 = I.domainRank e n k ∧ r.length = regs.length ∧ ∀ x ∈ r, x ≤ B
-  let o : ℕ → List Bool := fun k => if I.InDomain e n k then [true, true] else []
-  have hB₀ : ∀ r ∈ regs.set 3 0, r ≤ B := List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)
-  obtain ⟨regsN, hloop, -, h0N, h3N, hlN, hBN⟩ :=
-    reachesOut_forCode (B := B) (w := w) hfor Inv o hNB
-    (fun k r ⟨h4, h0', _, hl, hB'⟩ => ⟨h4, by simp only [eval_pow, eval_reg, h0'],
-      by rw [hl]; omega, hB'⟩)
-    (reachesOut_scanCode_step hC hcoords hdom hy₀ hy₁ hy₂ hnB hNB regs hlen)
-    (regs.set 3 0) hB₀
-    ⟨getD_set_self (by simp only [List.length_set]; omega),
-      by rw [getD_set_ne (by omega), getD_set_ne (by omega), h0],
-      by rw [getD_set_ne (by omega), getD_set_self (by omega), domainRank_zero],
-      by simp only [List.length_set], List.forall_mem_set_of_forall_mem hB₀ (Nat.zero_le _)⟩
+  obtain ⟨regsN, hloop, hlN, h0N, h3N, hBN⟩ := reachesOut_forCode_regs (n := n) (.inl rfl) hfor
+    (fun k => if I.InDomain e n k then [true, true] else []) (I.domainRank e n) hNB regs.length
+    (by omega) (fun _ h0' _ => by simp only [eval_pow, eval_reg, h0'])
+    (fun k hk r h4 h0' h3 hl hB' => by
+      have hrank : I.domainRank e n (k + 1) ≤ B :=
+        (domainRank_mono (by omega : k + 1 ≤ n ^ d)).trans (modelCard_le_pow.trans hNB)
+      obtain ⟨res, regs₂, hdomk, hreach₁₂, hlen₂, -, hk₂, hB₂⟩ :=
+        reaches_coords_dom hC (Nat.zero_le _) hcoords hdom hnB hk r (hl ▸ hlen) h0' h4 hB'
+      cases res with
+      | true =>
+        have hin : I.InDomain e n k := hdomk.mp rfl
+        refine ⟨regs₂.set 3 (I.domainRank e n k + 1), ?_, by grind,
+          by grind [getD_set_ne, kept_low hk₂],
+          by rw [getD_set_self (by omega), domainRank_succ, ite_eq_left hin],
+          by grind [getD_set_ne, kept_low hk₂], List.forall_mem_set_of_forall_mem hB₂
+            (by simpa only [domainRank_succ, hin, ↓reduceIte] using hrank)⟩
+        have hreach := hreach₁₂.reachesOut.trans (ReachesOut.emit hy₀ hB₂
+          (ReachesOut.emit hy₁ hB₂ (ReachesOut.assign hy₂ hB₂ (ReachesOut.refl _))))
+        simp only [eval_add, eval_reg, eval_const, kept_low hk₂ (by decide : 3 < 8), h3,
+          List.nil_append] at hreach
+        simpa only [hin, ↓reduceIte] using hreach
+      | false =>
+        have hnot : ¬ I.InDomain e n k := fun h => Bool.false_ne_true (hdomk.mpr h)
+        exact ⟨regs₂, by simpa only [Bool.false_eq_true, hnot, ↓reduceIte] using
+          hreach₁₂.reachesOut, by omega, by grind [kept_low hk₂],
+          by simp only [kept_low hk₂ (by decide : 3 < 8), h3, domainRank_succ, ite_eq_right hnot,
+            Nat.add_zero],
+          by grind [kept_low hk₂], hB₂⟩)
+    (regs.set 3 0) (by simp) (by grind [getD_set_ne]) (by grind [getD_set_self, domainRank_zero])
+    (List.forall_mem_set_of_forall_mem hB (Nat.zero_le _))
   refine ⟨regsN, ?_, hlN, h0N, h3N, hBN⟩
-  have hreach := ReachesOut.assign h₀ hB (hloop.trans (ReachesOut.emit hx hBN (ReachesOut.refl _)))
   rw [modelCard, domainRank, Nat.count_eq_card_filter_range, ← flatMap_pair_append_false]
-  simpa only [eval_const] using hreach
+  simpa only [eval_const] using
+    ReachesOut.assign h₀ hB (hloop.trans (ReachesOut.emit hx hBN (ReachesOut.refl _)))
 
 variable (C v' e I) in
 /-- The code finding, by counting, the element of rank `t / n' ^ m % n'` of the interpreted
@@ -401,8 +383,7 @@ private def unrankCode (m A : ℕ) : List Instr :=
 private theorem length_unrankCode (m A : ℕ) :
     (unrankCode C v' e I m A).length = d + codeLength I.domain + 6 := by
   simp only [unrankCode, List.length_append, length_coordinatesCode, length_domCode,
-    List.length_cons,
-    List.length_nil]
+    List.length_cons, List.length_nil]
   omega
 
 private theorem codeAt_unrankCode {m A : ℕ} (hP : P.CodeAt A (unrankCode C v' e I m A)) :
@@ -417,136 +398,51 @@ private theorem codeAt_unrankCode {m A : ℕ} (hP : P.CodeAt A (unrankCode C v' 
     P.instr (A + 3 + d + codeLength I.domain + 1) = .assign 5 (add (reg 5) (const 1))
       (A + 3 + d + codeLength I.domain + 2) ∧
     P.instr (A + 3 + d + codeLength I.domain + 2) = .assign 4 (add (reg 4) (const 1)) (A + 3) := by
-  rw [unrankCode] at hP
-  generalize hcs : codeLength I.domain = cs at hP ⊢
-  have hl2 : ([Instr.assign 7 (mod (div (reg 6) (pow (reg 3) m)) (reg 3)) (A + 1),
-      .assign 4 (const 0) (A + 2), .assign 5 (const 0) (A + 3)] ++
-      coordinatesCode d m (A + 3)).length = 3 + d := by
-    rw [List.length_append, length_coordinatesCode]; rfl
-  have hl3 : ([Instr.assign 7 (mod (div (reg 6) (pow (reg 3) m)) (reg 3)) (A + 1),
-      .assign 4 (const 0) (A + 2), .assign 5 (const 0) (A + 3)] ++
-      coordinatesCode d m (A + 3) ++
-      domCode C v' e I m (A + 3 + d) (A + 3 + d + cs) (A + 3 + d + cs + 2)).length =
-      3 + d + cs := by
-    rw [List.length_append, hl2, length_domCode, hcs]
-  rw [codeAt_append, codeAt_append, codeAt_append] at hP
-  obtain ⟨⟨⟨hinit, hcoords⟩, hdom⟩, htail⟩ := hP
-  rw [hl3] at htail; rw [hl2, show A + (3 + d) = A + 3 + d by omega] at hdom
-  rw [show ([Instr.assign 7 (mod (div (reg 6) (pow (reg 3) m)) (reg 3)) (A + 1),
-      .assign 4 (const 0) (A + 2), .assign 5 (const 0) (A + 3)] : List Instr).length = 3 from rfl]
-    at hcoords
-  simp only [codeAt_cons] at hinit htail
-  obtain ⟨hi₀, hi₁, hi₂, -⟩ := hinit
-  obtain ⟨hc₀, hc₁, hc₂, -⟩ := htail
-  exact ⟨hi₀, hi₁, by convert hi₂ using 2, hcoords, hdom, by convert hc₀ using 2; omega,
-    by convert hc₁ using 2; omega, by convert hc₂ using 2; omega⟩
+  simp only [unrankCode, codeAt_append, List.length_append, List.length_cons, List.length_nil,
+    length_coordinatesCode, length_domCode, codeAt_cons, Nat.zero_add, Nat.reduceAdd,
+    ← Nat.add_assoc] at hP
+  obtain ⟨⟨⟨⟨hi₀, hi₁, hi₂, -⟩, hcoords⟩, hdom⟩, hc₀, hc₁, hc₂, -⟩ := hP
+  exact ⟨hi₀, hi₁,
+    (by rw [show A + 2 = A + 1 + 1 by omega]; exact hi₂), hcoords, hdom, hc₀, hc₁,
+    (by rw [show A + 3 + d + codeLength I.domain + 2 =
+      A + 3 + d + codeLength I.domain + 1 + 1 by omega]; exact hc₂)⟩
 
-private theorem reaches_unrankCode_dom (hC : Correct n C w) {m A r u : ℕ} (hm : m ≤ maxArity v')
-    (hcoords : P.CodeAt (A + 3) (coordinatesCode d m (A + 3)))
-    (hdom : P.CodeAt (A + 3 + d) (domCode C v' e I m (A + 3 + d)
-      (A + 3 + d + codeLength I.domain) (A + 3 + d + codeLength I.domain + 2)))
-    (hnB : n ≤ B) (regs : List ℕ) (h0 : regs.getD 0 0 = n)
-    (hlen : base v' d + boundDepth I.domain ≤ regs.length)
-    (huN : u < n ^ d) (rs : List ℕ) (h4 : rs.getD 4 0 = u)
-    (h5 : rs.getD 5 0 = I.domainRank e n u) (h7 : rs.getD 7 0 = r) (hl : rs.length = regs.length)
-    (hkeep : ∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
-      rs.getD x 0 = regs.getD x 0)
-    (hB' : ∀ x ∈ rs, x ≤ B) :
-    ∃ (res : Bool) (regs₂ : List ℕ), (res = true ↔ I.InDomain e n u) ∧
-      P.Reaches w (P.Running B) ⟨A + 3, rs⟩
-        ⟨if res then A + 3 + d + codeLength I.domain
-          else A + 3 + d + codeLength I.domain + 2, regs₂⟩ ∧
-      regs₂.length = regs.length ∧ regs₂.getD 4 0 = u ∧
-      regs₂.getD 5 0 = I.domainRank e n u ∧ regs₂.getD 7 0 = r ∧
-      (∀ i : ι, regs₂.getD (tupleReg d m (e i)) 0 = ((tupleEquiv e).symm ⟨u, huN⟩ i : ℕ)) ∧
-      (∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
-        regs₂.getD x 0 = regs.getD x 0) ∧
-      ∀ x ∈ regs₂, x ≤ B := by
-  classical
-  have hbase := le_base v' (d := d)
-  have htupleRegm := tupleReg_le_base v' (d := d) hm
-  have h0s : rs.getD 0 0 = n := by
-    rw [hkeep 0 (by omega) (by omega) (by omega) (by omega)
-      (fun i _ => by unfold tupleReg; omega), h0]
-  obtain ⟨regs₁, hreach₁, hlen₁, hset₁, hkeep₁, hB₁⟩ :=
-    reaches_coordinatesCode (w := w) hcoords huN hnB rs h0s h4 (by omega) hB'
-  obtain ⟨res, regs₂, hres, hreach₂, hlen₂, hkeep₂, hB₂⟩ :=
-    reaches_formulaCodeWith hnB (fun i => tupleReg d m (e i)) (base v' d) (by omega)
-      (fun i => tupleReg_lt_base v' hm (e i).isLt) ((tupleEquiv e).symm ⟨u, huN⟩) _
-      (hC _ _ _) I.domain (A + 3 + d) (A + 3 + d + codeLength I.domain)
-      (A + 3 + d + codeLength I.domain + 2) regs₁ default hdom (by rw [hlen₁, hl]; exact hlen)
-      (by rw [hkeep₁ 0 (fun i _ => by unfold tupleReg; omega), h0s]) hB₁
-      (fun i => by rw [hset₁ _ (e i).isLt, tupleEquiv_symm_apply_val]) (fun i => i.elim0)
-  have hk₂ (x : ℕ) (hx : x < base v' d) (hxm : ∀ i < d, x ≠ tupleReg d m i) :
-      regs₂.getD x 0 = rs.getD x 0 := by rw [hkeep₂ x (by omega), hkeep₁ x hxm]
-  refine ⟨res, regs₂, by rw [hres, inDomain_iff huN]; rfl, hreach₁.trans hreach₂,
-    by rw [hlen₂, hlen₁, hl],
-    by rw [hk₂ 4 (by omega) (fun _ _ => by unfold tupleReg; omega), h4],
-    by rw [hk₂ 5 (by omega) (fun _ _ => by unfold tupleReg; omega), h5],
-    by rw [hk₂ 7 (by omega) (fun _ _ => by unfold tupleReg; omega), h7],
-    fun i => by rw [hkeep₂ _ (tupleReg_lt_base v' hm (e i).isLt), hset₁ _ (e i).isLt,
-      tupleEquiv_symm_apply_val],
-    fun x hx h4' h5' h7' hxm => by rw [hk₂ x hx hxm, hkeep x hx h4' h5' h7' hxm], hB₂⟩
+/-- Registers below `base v' d` other than scratch `{4, 5, 7}` and block `m` are unchanged. -/
+private def UnrankKeep (v' : Vocabulary L') (d m : ℕ) (regs rs : List ℕ) : Prop :=
+  ∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
+    rs.getD x 0 = regs.getD x 0
 
-private theorem reaches_unrankCode_step (hC : Correct n C w) {m A r u₀ u : ℕ}
-    (hm : m ≤ maxArity v')
-    (hcoords : P.CodeAt (A + 3) (coordinatesCode d m (A + 3)))
-    (hdom : P.CodeAt (A + 3 + d) (domCode C v' e I m (A + 3 + d)
-      (A + 3 + d + codeLength I.domain) (A + 3 + d + codeLength I.domain + 2)))
-    (hc₀ : P.instr (A + 3 + d + codeLength I.domain) = .lt (reg 5) (reg 7)
-      (A + 3 + d + codeLength I.domain + 1) (A + 3 + d + codeLength I.domain + 3))
-    (hc₁ : P.instr (A + 3 + d + codeLength I.domain + 1) = .assign 5 (add (reg 5) (const 1))
-      (A + 3 + d + codeLength I.domain + 2))
-    (hc₂ : P.instr (A + 3 + d + codeLength I.domain + 2) = .assign 4 (add (reg 4) (const 1))
-      (A + 3))
-    (hnB : n ≤ B) (hNB : n ^ d ≤ B) (hrB : r ≤ B) (regs : List ℕ) (h0 : regs.getD 0 0 = n)
-    (hlen : base v' d + boundDepth I.domain ≤ regs.length)
-    (hu₀ : I.InDomain e n u₀) (hru₀ : I.domainRank e n u₀ = r) (hu : u < u₀)
-    (rs : List ℕ) (h4 : rs.getD 4 0 = u) (h5 : rs.getD 5 0 = I.domainRank e n u)
-    (h7 : rs.getD 7 0 = r) (hl : rs.length = regs.length)
-    (hkeep : ∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
-      rs.getD x 0 = regs.getD x 0)
-    (hB' : ∀ x ∈ rs, x ≤ B) :
-    ∃ rs', P.Reaches w (P.Running B) ⟨A + 3, rs⟩ ⟨A + 3, rs'⟩ ∧
-      rs'.getD 4 0 = u + 1 ∧ rs'.getD 5 0 = I.domainRank e n (u + 1) ∧
-      rs'.getD 7 0 = r ∧ rs'.length = regs.length ∧
-      (∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
-        rs'.getD x 0 = regs.getD x 0) ∧ ∀ x ∈ rs', x ≤ B := by
-  classical
-  have hbase := le_base v' (d := d)
-  have hu₀N : u₀ < n ^ d := hu₀.1
-  obtain ⟨res, regs₂, hres', hreach₁₂, hlen₂', h4₂, h5₂, h7₂, -, hkeep₂, hB₂⟩ :=
-    reaches_unrankCode_dom hC hm hcoords hdom hnB regs h0 hlen (by omega) rs h4 h5 h7 hl hkeep hB'
-  cases res with
-  | false =>
-    have hnot : ¬ I.InDomain e n u := fun h => Bool.false_ne_true (hres'.mpr h)
-    rw [ite_eq_right Bool.false_ne_true] at hreach₁₂
-    exact ⟨regs₂.set 4 (u + 1), hreach₁₂.trans (by cp_step [h4₂]),
-      getD_set_self (by omega),
-      by rw [getD_set_ne (by omega), h5₂, domainRank_succ, ite_eq_right hnot]; rfl,
-      by rw [getD_set_ne (by omega), h7₂], by rw [List.length_set, hlen₂'],
-      fun x hx h4' h5' h7' hxm => by
-        rw [getD_set_ne (Ne.symm h4'), hkeep₂ x hx h4' h5' h7' hxm],
-      List.forall_mem_set_of_forall_mem hB₂ (by omega)⟩
-  | true =>
-    have hin : I.InDomain e n u := hres'.mp rfl
-    have hlt : I.domainRank e n u < r := hru₀ ▸ domainRank_lt_of_inDomain hin hu
-    have hB₃ : ∀ x ∈ regs₂.set 5 (I.domainRank e n u + 1), x ≤ B :=
-      List.forall_mem_set_of_forall_mem hB₂ (by omega)
-    rw [ite_eq_left rfl] at hreach₁₂
-    refine ⟨(regs₂.set 5 (I.domainRank e n u + 1)).set 4 (u + 1), hreach₁₂.trans ?_,
-      getD_set_self (by simp only [List.length_set]; omega),
-      by rw [getD_set_ne (by omega), getD_set_self (by omega), domainRank_succ,
-        ite_eq_left hin],
-      by rw [getD_set_ne (by omega), getD_set_ne (by omega), h7₂],
-      by simp only [List.length_set, hlen₂'],
-      fun x hx h4' h5' h7' hxm => by
-        rw [getD_set_ne (Ne.symm h4'), getD_set_ne (Ne.symm h5'),
-          hkeep₂ x hx h4' h5' h7' hxm],
-      List.forall_mem_set_of_forall_mem hB₃ (by omega)⟩
-    cp_step [h5₂, h7₂, hlt]
-    cp_step [h5₂]
-    cp_step [getD_set_ne (by decide : 5 ≠ 4), h4₂]
+private theorem UnrankKeep.getD_low {m x : ℕ} {regs rs : List ℕ}
+    (h : UnrankKeep v' d m regs rs) (hx : x < 8 := by decide) (h4 : x ≠ 4 := by decide)
+    (h5 : x ≠ 5 := by decide) (h7 : x ≠ 7 := by decide) :
+    rs.getD x 0 = regs.getD x 0 :=
+  h x (lt_of_lt_of_le hx (le_base v')) h4 h5 h7 fun _ _ => lt_tupleReg hx
+
+private theorem UnrankKeep.getD_tupleReg {m m' i : ℕ} {regs rs : List ℕ}
+    (h : UnrankKeep v' d m regs rs) (hm' : m' ≤ maxArity v') (hne : m' ≠ m) (hi : i < d) :
+    rs.getD (tupleReg d m' i) 0 = regs.getD (tupleReg d m' i) 0 :=
+  h _ (tupleReg_lt_base v' hm' hi) (lt_tupleReg (by decide)).symm (lt_tupleReg (by decide)).symm
+    (lt_tupleReg (by decide)).symm fun _ hi' => tupleReg_ne hne hi hi'
+
+private theorem UnrankKeep.set_scratch {m j y : ℕ} {regs rs : List ℕ}
+    (h : UnrankKeep v' d m regs rs) (hj : j = 4 ∨ j = 5 ∨ j = 7) :
+    UnrankKeep v' d m regs (rs.set j y) :=
+  fun x hx h4 h5 h7 hxm => by grind [getD_set_ne, h x hx h4 h5 h7 hxm]
+
+private theorem UnrankKeep.trans_block {m : ℕ} {regs rs rs' : List ℕ}
+    (h : UnrankKeep v' d m regs rs)
+    (h' : ∀ x < base v' d, (∀ i < d, x ≠ tupleReg d m i) → rs'.getD x 0 = rs.getD x 0) :
+    UnrankKeep v' d m regs rs' :=
+  fun x hx h4 h5 h7 hxm => (h' x hx hxm).trans (h x hx h4 h5 h7 hxm)
+
+private structure UnrankState (I : Interpretation L L' ι) (v' : Vocabulary L') (e : ι ≃ Fin d)
+    (n B m r : ℕ) [L.Structure (Fin n)] (regs : List ℕ) (u : ℕ) (rs : List ℕ) : Prop where
+  r4 : rs.getD 4 0 = u
+  r5 : rs.getD 5 0 = I.domainRank e n u
+  r7 : rs.getD 7 0 = r
+  len : rs.length = regs.length
+  keep : UnrankKeep v' d m regs rs
+  bounded : ∀ x ∈ rs, x ≤ B
 
 private theorem reaches_unrankCode_loop (hC : Correct n C w) {m A r u₀ : ℕ} (hm : m ≤ maxArity v')
     (hcoords : P.CodeAt (A + 3) (coordinatesCode d m (A + 3)))
@@ -559,34 +455,54 @@ private theorem reaches_unrankCode_loop (hC : Correct n C w) {m A r u₀ : ℕ} 
     (hc₂ : P.instr (A + 3 + d + codeLength I.domain + 2) = .assign 4 (add (reg 4) (const 1))
       (A + 3))
     (hnB : n ≤ B) (hNB : n ^ d ≤ B) (hrB : r ≤ B) (regs : List ℕ) (h0 : regs.getD 0 0 = n)
-    (hlen : base v' d + boundDepth I.domain ≤ regs.length)
-    (hB₅ : ∀ x ∈ ((regs.set 7 r).set 4 0).set 5 0, x ≤ B)
+    (hlen : base v' d + boundDepth I.domain ≤ regs.length) (hB : ∀ x ∈ regs, x ≤ B)
     (hu₀ : I.InDomain e n u₀) (hru₀ : I.domainRank e n u₀ = r) :
     ∀ u ≤ u₀, ∃ rs, P.Reaches w (P.Running B)
       ⟨A + 3, ((regs.set 7 r).set 4 0).set 5 0⟩ ⟨A + 3, rs⟩ ∧
-      rs.getD 4 0 = u ∧ rs.getD 5 0 = I.domainRank e n u ∧ rs.getD 7 0 = r ∧
-      rs.length = regs.length ∧
-      (∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
-        rs.getD x 0 = regs.getD x 0) ∧ ∀ x ∈ rs, x ≤ B := by
+      UnrankState I v' e n B m r regs u rs := by
+  classical
   have hbase := le_base v' (d := d)
+  have hu₀N : u₀ < n ^ d := hu₀.1
   intro u
   induction u with
   | zero =>
-    exact fun _ => ⟨_, Reaches.refl _,
-      by rw [getD_set_ne (by omega),
-        getD_set_self (by simp only [List.length_set]; omega)],
-      by rw [getD_set_self (by simp only [List.length_set]; omega), domainRank_zero],
-      by rw [getD_set_ne (by omega), getD_set_ne (by omega),
-        getD_set_self (by omega)],
-      by simp only [List.length_set],
-      fun x _ h4' h5' h7' _ => by
-        rw [getD_set_ne (Ne.symm h5'), getD_set_ne (Ne.symm h4'),
-          getD_set_ne (Ne.symm h7')], hB₅⟩
+    exact fun _ => ⟨_, Reaches.refl _, ⟨by grind [getD_set_self, getD_set_ne],
+      by grind [getD_set_self, domainRank_zero], by grind [getD_set_self, getD_set_ne], by simp,
+      fun x _ h4 h5 h7 _ => by grind [getD_set_ne], by grind [List.mem_or_eq_of_mem_set]⟩⟩
   | succ u ih =>
     intro hu
-    obtain ⟨rs, hreach, h4, h5, h7, hl, hkeep, hB'⟩ := ih (by omega)
-    exact (reaches_unrankCode_step hC hm hcoords hdom hc₀ hc₁ hc₂ hnB hNB hrB regs h0 hlen
-      hu₀ hru₀ (by omega) rs h4 h5 h7 hl hkeep hB').imp fun _ h => ⟨hreach.trans h.1, h.2⟩
+    obtain ⟨rs, hreach, hs⟩ := ih (by omega)
+    obtain ⟨res, regs₂, hres, hreach₁₂, hlen₂, -, hk₂, hB₂⟩ := reaches_coords_dom hC hm hcoords hdom
+      hnB (by omega) rs (hs.len ▸ hlen) (hs.keep.getD_low.trans h0) hs.r4 hs.bounded
+    obtain ⟨rs₁, hstep₁, h4₁, h5₁, h7₁, hlen₁, hkeep₁, hB₁⟩ :
+        ∃ rs₁, P.Reaches w (P.Running B) ⟨A + 3, rs⟩ ⟨A + 3 + d + codeLength I.domain + 2, rs₁⟩ ∧
+          rs₁.getD 4 0 = u ∧ rs₁.getD 5 0 = I.domainRank e n (u + 1) ∧ rs₁.getD 7 0 = r ∧
+          rs₁.length = regs.length ∧ UnrankKeep v' d m regs rs₁ ∧ ∀ x ∈ rs₁, x ≤ B := by
+      cases res with
+      | false =>
+        have hnot : ¬ I.InDomain e n u := fun h => Bool.false_ne_true (hres.mpr h)
+        exact ⟨regs₂, by simpa only [Bool.false_eq_true, ↓reduceIte] using hreach₁₂,
+          (kept_low hk₂ (by decide)).trans hs.r4,
+          by simp only [kept_low hk₂ (by decide : 5 < 8), hs.r5, domainRank_succ, ite_eq_right hnot,
+            Nat.add_zero],
+          (kept_low hk₂ (by decide)).trans hs.r7, hlen₂.trans hs.len,
+          hs.keep.trans_block hk₂, hB₂⟩
+      | true =>
+        have hin : I.InDomain e n u := hres.mp rfl
+        have hlt : I.domainRank e n u < r := hru₀ ▸ domainRank_lt_of_inDomain hin (by omega)
+        have hlenr : regs₂.length = regs.length := hlen₂.trans hs.len
+        rw [ite_eq_left rfl] at hreach₁₂
+        refine ⟨regs₂.set 5 (I.domainRank e n u + 1), hreach₁₂.trans ?_,
+          by rw [getD_set_ne (by decide), kept_low hk₂ (by decide), hs.r4],
+          by rw [getD_set_self (by omega), domainRank_succ, ite_eq_left hin],
+          by rw [getD_set_ne (by decide), kept_low hk₂ (by decide), hs.r7], by grind,
+          (hs.keep.trans_block hk₂).set_scratch (.inr (.inl rfl)),
+          List.forall_mem_set_of_forall_mem hB₂ (by omega)⟩
+        cp_step [kept_low hk₂, hs.r5, hs.r7, hlt]
+        cp_step [kept_low hk₂, hs.r5]
+    exact ⟨rs₁.set 4 (u + 1), hreach.trans (hstep₁.trans (by cp_step [h4₁])),
+      ⟨by grind [getD_set_self], by grind [getD_set_ne], by grind [getD_set_ne], by grind,
+        hkeep₁.set_scratch (.inl rfl), List.forall_mem_set_of_forall_mem hB₁ (by omega)⟩⟩
 
 /-- **Finding the element of a given rank**: from the unranking code for block `m`, with the
 cardinality of a well-formed input in register `0`, the number `n' > 0` of elements of the
@@ -604,35 +520,28 @@ private theorem reaches_unrankCode (hC : Correct n C w) {m A t : ℕ} (hm : m �
       (∀ i : ι, regs'.getD (tupleReg d m (e i)) 0 =
         (((rankEquiv I e n).symm
           ⟨t / modelCard I e n ^ m % modelCard I e n, Nat.mod_lt _ hpos⟩).val i : ℕ)) ∧
-      (∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
-        regs'.getD x 0 = regs.getD x 0) ∧ ∀ r ∈ regs', r ≤ B := by
+      UnrankKeep v' d m regs regs' ∧ ∀ r ∈ regs', r ≤ B := by
   classical
   obtain ⟨hi₀, hi₁, hi₂, hcoords, hdom, hc₀, hc₁, hc₂⟩ := codeAt_unrankCode hP
   set n' := modelCard I e n
   set r := t / n' ^ m % n'
   have hrn : r < n' := Nat.mod_lt _ hpos
   have hn'N : n' ≤ n ^ d := modelCard_le_pow (I := I) (e := e) (n := n)
-  have hbase := le_base v' (d := d)
   obtain ⟨u₀, hu₀, hru₀⟩ := exists_inDomain_of_lt (I := I) (e := e) (n := n) hrn
-  have hB₅ : ∀ x ∈ ((regs.set 7 r).set 4 0).set 5 0, x ≤ B :=
-    List.forall_mem_set_of_forall_mem
-      (List.forall_mem_set_of_forall_mem
-        (List.forall_mem_set_of_forall_mem hB (by omega)) (Nat.zero_le _))
-      (Nat.zero_le _)
-  obtain ⟨rs, hreach, h4, h5, h7, hl, hkeep, hB'⟩ :=
-    reaches_unrankCode_loop hC hm hcoords hdom hc₀ hc₁ hc₂ hnB hNB (by omega) regs h0 hlen
-      hB₅ hu₀ hru₀ u₀ le_rfl
-  obtain ⟨res, regs', hres, hdomRun, hlen', -, h5', h7', hset', hkeep', hB''⟩ :=
-    reaches_unrankCode_dom hC hm hcoords hdom hnB regs h0 hlen hu₀.1 rs h4 h5 h7 hl hkeep hB'
+  obtain ⟨rs, hreach, hs⟩ := reaches_unrankCode_loop hC hm hcoords hdom hc₀ hc₁ hc₂ hnB hNB
+    (by omega) regs h0 hlen hB hu₀ hru₀ u₀ le_rfl
+  obtain ⟨res, regs', hres, hdomRun, hlen', hset', hk', hB''⟩ := reaches_coords_dom hC hm hcoords
+    hdom hnB hu₀.1 rs (hs.len ▸ hlen) (hs.keep.getD_low.trans h0) hs.r4 hs.bounded
   obtain rfl : res = true := hres.mpr hu₀
   rw [ite_eq_left rfl] at hdomRun
-  refine ⟨regs', ?_, hlen', fun i => by
-    rw [hset' i, rankEquiv_symm_val (r := ⟨r, hrn⟩) hu₀ hru₀], hkeep', hB''⟩
+  refine ⟨regs', ?_, hlen'.trans hs.len,
+    fun i => by rw [hset' i, rankEquiv_symm_val (r := ⟨r, hrn⟩) hu₀ hru₀],
+    hs.keep.trans_block hk', hB''⟩
   cp_step [h6, h3]
   cp_step
   cp_step
   rw [show A + d + codeLength I.domain + 6 = A + 3 + d + codeLength I.domain + 3 by omega]
-  exact hreach.trans (hdomRun.trans (by cp_step [h5', h7', hru₀]))
+  exact hreach.trans (hdomRun.trans (by cp_step [kept_low hk', hs.r5, hs.r7, hru₀]))
 
 variable (v' I) in
 /-- The number of instructions of the code of the defining formula of the symbol `j`. -/
@@ -671,9 +580,12 @@ private theorem length_unranks (b k : ℕ) :
     ((List.range k).flatMap fun m =>
       unrankCode C v' e I m (b + 3 + (d + codeLength I.domain + 6) * m)).length =
       (d + codeLength I.domain + 6) * k := by
-  rw [List.length_flatMap]
-  simp only [length_unrankCode, List.map_const', List.length_range, List.sum_replicate,
-    smul_eq_mul, Nat.mul_comm]
+  simp [List.length_flatMap, length_unrankCode, Nat.mul_comm]
+
+private theorem length_relTableCode (j : Fin v'.count) (b : ℕ) :
+    (relTableCode C v' e I j b).length = tableLength v' d I j := by
+  simp only [relTableCode, List.length_append, length_forCode, length_unranks,
+    length_formulaCodeWith, List.length_cons, List.length_nil, tableLength, relLength]
 
 variable (C v' e I) in
 /-- The codes of the tables of some symbols, one after the other from the label `b`. -/
@@ -682,10 +594,7 @@ private def tablesCode : ℕ → List (Fin v'.count) → List Instr :=
 
 private theorem length_tablesCode : ∀ (b : ℕ) (js : List (Fin v'.count)),
     (tablesCode C v' e I b js).length = (js.map (tableLength v' d I)).sum :=
-  length_blocksCode _ _ fun j b => by
-    simp only [relTableCode, List.length_append, length_unranks, length_formulaCodeWith,
-      List.length_cons, List.length_nil, tableLength, relLength]
-    rfl
+  length_blocksCode _ _ length_relTableCode
 
 private theorem codeAt_relTableCode (j : Fin v'.count) {b : ℕ}
     (hP : P.CodeAt b (relTableCode C v' e I j b)) :
@@ -701,24 +610,22 @@ private theorem codeAt_relTableCode (j : Fin v'.count) {b : ℕ}
     P.instr (Rl + cr + 2) = .emit true (Rl + cr + 3) ∧
     P.instr (Rl + cr + 3) = .emit false (b + 2) ∧
     P.instr (Rl + cr + 4) = .emit false (Rl + cr + 5) := by
-  have hlu := length_unranks (C := C) (v' := v') (e := e) (I := I) b (v'.symbol j).1
-  rw [relTableCode] at hP
-  generalize hcs : codeLength I.domain = cs at hP hlu ⊢
-  generalize hcr : relLength v' I j = cr at hP ⊢
-  rw [codeAt_append, codeAt_append, codeAt_append] at hP
-  obtain ⟨⟨⟨hfor, hunr⟩, hrel⟩, htail⟩ := hP
-  have hlf : (forCode b 6 (pow (reg 3) (v'.symbol j).1) (b + 3)
-      (b + 3 + (d + cs + 6) * (v'.symbol j).1 + cr + 4)).length = 3 := rfl
-  rw [List.length_append, hlu, hlf] at hrel
-  rw [List.length_append, List.length_append, hlu, hlf, length_formulaCodeWith,
-    show codeLength (I.rel (v'.symbol j).2) = cr from hcr] at htail
-  rw [hlf] at hunr
-  rw [show b + (3 + (d + cs + 6) * (v'.symbol j).1) = b + 3 + (d + cs + 6) * (v'.symbol j).1 by
-    omega] at hrel
-  simp only [codeAt_cons] at htail
-  obtain ⟨hy₀, hy₁, hn₀, hn₁, hx, -⟩ := htail
-  exact ⟨hfor, hunr, hrel, by convert hy₀ using 2; omega, by convert hy₁ using 2; omega,
-    by convert hn₀ using 2; omega, by convert hn₁ using 2; omega, by convert hx using 2; omega⟩
+  have hcr : codeLength (I.rel (v'.symbol j).2) = relLength v' I j := rfl
+  simp only [relTableCode, codeAt_append, List.length_append, length_forCode, length_unranks,
+    length_formulaCodeWith, hcr, codeAt_cons, ← Nat.add_assoc] at hP
+  obtain ⟨⟨⟨hfor, hunr⟩, hrel⟩, hy₀, hy₁, hn₀, hn₁, hx, -⟩ := hP
+  exact ⟨hfor, hunr, hrel, hy₀, hy₁,
+    (by rw [show b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 2 =
+      b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 1 + 1 by omega]
+        exact hn₀),
+    (by rw [show b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 3 =
+      b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 1 + 1 + 1
+      by omega]
+        exact hn₁),
+    (by rw [show b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 4 =
+      b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 1 + 1 + 1 + 1
+      by omega]
+        exact hx)⟩
 
 private theorem reaches_unranks (hC : Correct n C w) (j : Fin v'.count) {b t : ℕ}
     (hunr : P.CodeAt (b + 3) ((List.range (v'.symbol j).1).flatMap fun m =>
@@ -735,7 +642,6 @@ private theorem reaches_unranks (hC : Correct n C w) (j : Fin v'.count) {b t : �
         (((rankEquiv I e n).symm
           (finFunctionFinEquiv.symm ⟨t, ht⟩ ⟨m', lt_of_lt_of_le hm' hmk⟩)).val i : ℕ) := by
   have hkm := arity_le_maxArity (v' := v') j
-  have hbase := le_base v' (d := d)
   intro m
   induction m with
   | zero =>
@@ -743,92 +649,24 @@ private theorem reaches_unranks (hC : Correct n C w) (j : Fin v'.count) {b t : �
   | succ m ih =>
     intro hm
     obtain ⟨rs₁, hreach₁, hl₁, h0₁, h3₁, h6₁, hB₁, htupleReg₁⟩ := ih (by omega)
-    have hpos : 0 < modelCard I e n := Nat.pos_of_ne_zero fun h => by
-      rw [h, zero_pow (by omega)] at ht; omega
-    have hcode := CodeAt.flatMap_range
-      (f := fun m => unrankCode C v' e I m (b + 3 + (d + codeLength I.domain + 6) * m))
-      (fun i => length_unrankCode (C := C) (v' := v') (e := e) (I := I) i _) hunr m (by omega)
+    have hpos : 0 < modelCard I e n :=
+      Nat.pos_of_ne_zero fun h => by simp [h, zero_pow (show (v'.symbol j).1 ≠ 0 by omega)] at ht
     obtain ⟨rs₂, hreach₂, hl₂, htupleReg₂, hkeep₂, hB₂⟩ :=
-      reaches_unrankCode hC (show m ≤ maxArity v' by omega) hcode hnB hNB rs₁ h0₁ h3₁
-        h6₁ hpos (by rw [hl₁]; exact hlenD) hB₁
-    have hlow (x : ℕ) (_ : x = 0 ∨ x = 3 ∨ x = 6) : rs₂.getD x 0 = rs₁.getD x 0 :=
-      hkeep₂ x (by omega) (by omega) (by omega) (by omega) fun _ _ => by unfold tupleReg; omega
-    refine ⟨rs₂, hreach₁.trans ?_, hl₂.trans hl₁,
-      (hlow 0 (.inl rfl)).trans h0₁, (hlow 3 (.inr (.inl rfl))).trans h3₁,
-      (hlow 6 (.inr (.inr rfl))).trans h6₁, hB₂, fun m' hm' i => ?_⟩
+      reaches_unrankCode hC (by omega : m ≤ maxArity v')
+        (CodeAt.flatMap_range
+          (f := fun m => unrankCode C v' e I m (b + 3 + (d + codeLength I.domain + 6) * m))
+          (fun i => length_unrankCode (C := C) (v' := v') (e := e) (I := I) i _) hunr m (by omega))
+        hnB hNB rs₁ h0₁ h3₁ h6₁ hpos (hl₁ ▸ hlenD) hB₁
+    refine ⟨rs₂, hreach₁.trans ?_, hl₂.trans hl₁, hkeep₂.getD_low.trans h0₁,
+      hkeep₂.getD_low.trans h3₁, hkeep₂.getD_low.trans h6₁, hB₂, fun m' hm' i => ?_⟩
     · rwa [show b + 3 + (d + codeLength I.domain + 6) * m + d + codeLength I.domain + 6 =
-        b + 3 + (d + codeLength I.domain + 6) * (m + 1) by rw [Nat.mul_succ]; omega] at hreach₂
-    · rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hm') with hlt | rfl
-      · rw [hkeep₂ _ (tupleReg_lt_base v' (by omega) (e i).isLt) (by unfold tupleReg; omega)
-          (by unfold tupleReg; omega) (by unfold tupleReg; omega)
-          (fun i' hi' => tupleReg_ne (by omega) (e i).isLt hi'), htupleReg₁ m' hlt i]
-      · rw [htupleReg₂ i]; congr 3
+        b + 3 + (d + codeLength I.domain + 6) * (m + 1) by ring] at hreach₂
+    · rcases Nat.lt_succ_iff_lt_or_eq.mp hm' with hlt | rfl
+      · rw [hkeep₂.getD_tupleReg (by omega) (by omega) (e i).isLt, htupleReg₁ m' hlt i]
+      · rw [htupleReg₂ i]
+        congr 3
 
 variable [L'.IsRelational]
-
-open Classical in
-private theorem reachesOut_relTableCode_step (hC : Correct n C w) (j : Fin v'.count) {b : ℕ}
-    (hunr : P.CodeAt (b + 3) ((List.range (v'.symbol j).1).flatMap fun m =>
-      unrankCode C v' e I m (b + 3 + (d + codeLength I.domain + 6) * m)))
-    (hrel : P.CodeAt (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1)
-      (formulaCodeWith (C (fun p : Fin (v'.symbol j).1 × ι => tupleReg d p.1 (e p.2))
-        (base v' d)) (base v' d) (I.rel (v'.symbol j).2)
-        (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1)
-        (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j)
-        (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 2)))
-    (hy₀ : P.instr (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j) =
-      .emit true (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 1))
-    (hy₁ : P.instr (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 +
-      relLength v' I j + 1) = .emit true (b + 2))
-    (hn₀ : P.instr (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 +
-      relLength v' I j + 2) =
-      .emit true (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 3))
-    (hn₁ : P.instr (b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 +
-      relLength v' I j + 3) = .emit false (b + 2))
-    (hnB : n ≤ B) (hNB : n ^ d ≤ B) (hTB : modelCard I e n ^ (v'.symbol j).1 ≤ B)
-    (regs : List ℕ) (hlenD : base v' d + boundDepth I.domain ≤ regs.length)
-    (hlenR : base v' d + boundDepth (I.rel (v'.symbol j).2) ≤ regs.length)
-    (t : ℕ) (ht : t < modelCard I e n ^ (v'.symbol j).1) (rs : List ℕ)
-    (hinv : rs.getD 6 0 = t ∧ rs.getD 0 0 = n ∧ rs.getD 3 0 = modelCard I e n ∧
-      rs.length = regs.length ∧ ∀ x ∈ rs, x ≤ B) :
-    ∃ rs₂, P.ReachesOut w (P.Active B) ⟨b + 3, rs⟩ ⟨b + 2, rs₂⟩
-        [true, if h : t < modelCard I e n ^ (v'.symbol j).1 then
-          decide (RelMap (v'.symbol j).2 ((rankEquiv I e n).symm ∘ finFunctionFinEquiv.symm ⟨t, h⟩))
-        else false] ∧
-      rs₂.getD 6 0 = t ∧ (∀ x ∈ rs₂, x ≤ B) ∧
-      (rs₂.set 6 (t + 1)).getD 6 0 = t + 1 ∧ (rs₂.set 6 (t + 1)).getD 0 0 = n ∧
-      (rs₂.set 6 (t + 1)).getD 3 0 = modelCard I e n ∧
-      (rs₂.set 6 (t + 1)).length = regs.length ∧ ∀ x ∈ rs₂.set 6 (t + 1), x ≤ B := by
-  classical
-  obtain ⟨h6, h0', h3', hl, hB'⟩ := hinv
-  have hkm := arity_le_maxArity (v' := v') j
-  have hbase := le_base v' (d := d)
-  obtain ⟨rs₁, hreach₁, hl₁, h0₁, h3₁, h6₁, hB₁, htupleReg₁⟩ :=
-    reaches_unranks hC j hunr hnB hNB regs hlenD ht rs h6 h0' h3' hl hB' _ le_rfl
-  obtain ⟨res, rs₂, hres, hreach₂, hl₂, hkeep₂, hB₂⟩ :=
-    reaches_formulaCodeWith hnB
-      (fun p : Fin (v'.symbol j).1 × ι => tupleReg d p.1 (e p.2)) (base v' d) (by omega)
-      (fun p => tupleReg_lt_base v' (show (p.1 : ℕ) ≤ maxArity v' by omega) (e p.2).isLt)
-      (fun p => ((rankEquiv I e n).symm (finFunctionFinEquiv.symm ⟨t, ht⟩ p.1)).val p.2)
-      _ (hC _ _ _) (I.rel (v'.symbol j).2) _ _ _ rs₁ default hrel
-      (by rw [hl₁]; exact hlenR) h0₁ hB₁ (fun p => htupleReg₁ p.1 p.1.isLt p.2) (fun i => i.elim0)
-  have hbit : (if h : t < modelCard I e n ^ (v'.symbol j).1 then
-      decide (RelMap (v'.symbol j).2 ((rankEquiv I e n).symm ∘ finFunctionFinEquiv.symm ⟨t, h⟩))
-      else false) = res := by
-    have hiff : RelMap (v'.symbol j).2
-        ((rankEquiv I e n).symm ∘ finFunctionFinEquiv.symm ⟨t, ht⟩) ↔ res = true := hres.symm
-    simp only [ht, ↓reduceDIte]
-    cases res <;> simpa using hiff
-  refine ⟨rs₂, ?_, by rw [hkeep₂ 6 (by omega), h6₁], hB₂,
-    getD_set_self (by rw [hl₂, hl₁]; omega),
-    by rw [getD_set_ne (by omega), hkeep₂ 0 (by omega), h0₁],
-    by rw [getD_set_ne (by omega), hkeep₂ 3 (by omega), h3₁],
-    by rw [List.length_set, hl₂, hl₁], List.forall_mem_set_of_forall_mem hB₂ (by omega)⟩
-  refine hreach₁.reachesOut.trans (hreach₂.reachesOut.trans ?_)
-  rw [hbit]
-  cases res
-  exacts [ReachesOut.emit hn₀ hB₂ (ReachesOut.emit hn₁ hB₂ (ReachesOut.refl _)),
-    ReachesOut.emit hy₀ hB₂ (ReachesOut.emit hy₁ hB₂ (ReachesOut.refl _))]
 
 /-- **Emitting the truth table of a symbol of the interpreted structure**: from the table code
 for the symbol `j`, with the cardinality of a well-formed input in register `0` and the number `n'`
@@ -851,26 +689,37 @@ private theorem reachesOut_relTableCode (hC : Correct n C w) (j : Fin v'.count) 
   classical
   obtain ⟨hfor, hunr, hrel, hy₀, hy₁, hn₀, hn₁, hx⟩ := codeAt_relTableCode j hP
   have hbase := le_base v' (d := d)
+  have hkm := arity_le_maxArity (v' := v') j
   let bit : ℕ → Bool := fun t => if h : t < modelCard I e n ^ (v'.symbol j).1 then
     decide (RelMap (v'.symbol j).2 ((rankEquiv I e n).symm ∘ finFunctionFinEquiv.symm ⟨t, h⟩))
     else false
-  let Inv : ℕ → List ℕ → Prop := fun t rs => rs.getD 6 0 = t ∧ rs.getD 0 0 = n ∧
-    rs.getD 3 0 = modelCard I e n ∧ rs.length = regs.length ∧ ∀ x ∈ rs, x ≤ B
-  obtain ⟨regsN, hloop, -, h0N, h3N, hlN, hBN⟩ := reachesOut_forCode (B := B) (w := w) hfor Inv
-    (fun t => [true, bit t]) hTB
-    (fun t rs ⟨h6, _, h3', hl, hB'⟩ => ⟨h6, by simp only [eval_pow, eval_reg, h3'],
-      by rw [hl]; omega, hB'⟩)
-    (reachesOut_relTableCode_step hC j hunr hrel hy₀ hy₁ hn₀ hn₁ hnB hNB hTB regs hlenD hlenR)
-    regs hB ⟨getD_set_self (by omega), by rw [getD_set_ne (by omega), h0],
-      by rw [getD_set_ne (by omega), h3], by rw [List.length_set],
-      List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)⟩
+  obtain ⟨regsN, hloop, hlN, h0N, h3N, hBN⟩ := reachesOut_forCode_regs (.inr rfl) hfor
+    (fun t => [true, bit t]) (fun _ => modelCard I e n) hTB regs.length (by omega)
+    (fun _ _ h3' => by simp only [eval_pow, eval_reg, h3'])
+    (fun t ht rs h6 h0' h3' hl hB' => by
+      obtain ⟨rs₁, hreach₁, hl₁, h0₁, h3₁, h6₁, hB₁, htupleReg₁⟩ :=
+        reaches_unranks hC j hunr hnB hNB regs hlenD ht rs h6 h0' h3' hl hB' _ le_rfl
+      obtain ⟨res, rs₂, hres, hreach₂, hl₂, hkeep₂, hB₂⟩ :=
+        reaches_formulaCodeWith hnB
+          (fun p : Fin (v'.symbol j).1 × ι => tupleReg d p.1 (e p.2)) (base v' d) (by omega)
+          (fun p => tupleReg_lt_base v' (by omega) (e p.2).isLt)
+          (fun p => ((rankEquiv I e n).symm (finFunctionFinEquiv.symm ⟨t, ht⟩ p.1)).val p.2)
+          _ (hC _ _ _) (I.rel (v'.symbol j).2) _ _ _ rs₁ default hrel
+          (hl₁ ▸ hlenR) h0₁ hB₁ (fun p => htupleReg₁ p.1 p.1.isLt p.2) (fun i => i.elim0)
+      have hiff : RelMap (v'.symbol j).2
+          ((rankEquiv I e n).symm ∘ finFunctionFinEquiv.symm ⟨t, ht⟩) ↔ res = true := hres.symm
+      have hbit : bit t = res := by cases res <;> simpa [bit, ht] using hiff
+      refine ⟨rs₂, hreach₁.reachesOut.trans (hreach₂.reachesOut.trans ?_),
+        by grind, by grind, by grind, by grind, hB₂⟩
+      rw [hbit]
+      cases res
+      exacts [ReachesOut.emit hn₀ hB₂ (ReachesOut.emit hn₁ hB₂ (ReachesOut.refl _)),
+        ReachesOut.emit hy₀ hB₂ (ReachesOut.emit hy₁ hB₂ (ReachesOut.refl _))])
+    regs rfl h0 h3 hB
   refine ⟨regsN, ?_, hlN, h0N, h3N, hBN⟩
-  have hreach := hloop.trans (ReachesOut.emit hx hBN (ReachesOut.refl _))
-  rw [tableLength,
-    show b + (3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 5) =
-      b + 3 + (d + codeLength I.domain + 6) * (v'.symbol j).1 + relLength v' I j + 5 by omega,
-    Vocabulary.relTable, ← flatMap_range_pair_append_false]
-  exact hreach
+  rw [tableLength, ← Nat.add_assoc, ← Nat.add_assoc, ← Nat.add_assoc, Vocabulary.relTable,
+    ← flatMap_range_pair_append_false]
+  exact hloop.trans (ReachesOut.emit hx hBN (ReachesOut.refl _))
 
 /-- **Emitting the truth tables of some symbols**, one after the other. -/
 private theorem reachesOut_tablesCode (hC : Correct n C w) (hnB : n ≤ B) (hNB : n ^ d ≤ B) :
@@ -888,17 +737,14 @@ private theorem reachesOut_tablesCode (hC : Correct n C w) (hnB : n ≤ B) (hNB 
         regs'.length = regs.length ∧ regs'.getD 0 0 = n ∧
         regs'.getD 3 0 = modelCard I e n ∧ ∀ r ∈ regs', r ≤ B := by
   intro js b regs hP hTB h0 h3 hlenD hlenR hB
-  let Inv := fun rs : List ℕ => rs.length = regs.length ∧ rs.getD 0 0 = n ∧
-    rs.getD 3 0 = modelCard I e n ∧ ∀ r ∈ rs, r ≤ B
-  apply reachesOut_blocksCode (relTableCode C v' e I) (tableLength v' d I)
-    (fun j b => by
-      have := length_tablesCode (C := C) (v' := v') (e := e) (I := I) b [j]
-      simpa [tablesCode, blocksCode] using this) _ Inv ?_ b regs hP ⟨rfl, h0, h3, hB⟩
-  intro j hj c rs hc ⟨hl, h0', h3', hB'⟩
-  obtain ⟨rs', hr, hl', h0'', h3'', hB''⟩ :=
-    reachesOut_relTableCode hC j hc hnB hNB (hTB j hj) rs h0' h3'
-      (hl ▸ hlenD) (hl ▸ hlenR j hj) hB'
-  exact ⟨rs', hr, hl'.trans hl, h0'', h3'', hB''⟩
+  refine reachesOut_blocksCode (relTableCode C v' e I) (tableLength v' d I) length_relTableCode _
+    (fun rs => rs.length = regs.length ∧ rs.getD 0 0 = n ∧ rs.getD 3 0 = modelCard I e n ∧
+      ∀ r ∈ rs, r ≤ B)
+    (fun j hj c rs hc ⟨hl, h0', h3', hB'⟩ => by
+      obtain ⟨rs', hr, hl', h0'', h3'', hB''⟩ := reachesOut_relTableCode hC j hc hnB hNB (hTB j hj)
+        rs h0' h3' (hl ▸ hlenD) (hl ▸ hlenR j hj) hB'
+      exact ⟨rs', hr, hl'.trans hl, h0'', h3'', hB''⟩)
+    b regs hP ⟨rfl, h0, h3, hB⟩
 
 end Code
 
@@ -963,22 +809,10 @@ private theorem codeAt_program :
   let P := program v C v' d e I
   have hcode : P.CodeAt 0 P.code := codeAt_of_code_eq (pre := []) (post := []) (by simp)
   change P.CodeAt 0 (_ ++ _ ++ _ ++ _ ++ _ ++ _) at hcode
-  rw [codeAt_append, codeAt_append, codeAt_append, codeAt_append, codeAt_append] at hcode
-  obtain ⟨⟨⟨⟨⟨hshape, hguard⟩, hscan⟩, htables⟩, hhalt⟩, hreject⟩ := hcode
-  have hscanLen : (scanCode C.atomic v' e I (scanStart v)).length =
-      d + codeLength I.domain + 8 := by
-    simp only [scanCode, List.length_append, List.length_cons, List.length_nil,
-      length_coordinatesCode, length_domCode, forCode]; omega
-  simp only [List.length_append, length_shapeCode, hscanLen, length_tablesCode,
-    List.length_cons, List.length_nil, Nat.zero_add] at hguard hscan htables hhalt hreject
-  change P.CodeAt (guardLabel v) [_] at hguard
-  change P.CodeAt (scanStart v) _ at hscan
-  have htabStart : 4 + 6 * v.count + 1 + (d + codeLength I.domain + 8) = tablesStart v d I := by
-    unfold tablesStart scanStart guardLabel; omega
-  rw [htabStart] at htables hhalt hreject
-  change P.CodeAt (haltLabel v v' d I) [.halt List.nil] at hhalt
-  change P.CodeAt (haltLabel v v' d I + 1) _ at hreject
-  exact ⟨hshape, (codeAt_cons.mp hguard).1, hscan, htables, (codeAt_cons.mp hhalt).1, hreject⟩
+  simp only [codeAt_append, codeAt_cons, List.length_append, List.length_cons, List.length_nil,
+    length_shapeCode, length_scanCode, length_tablesCode, Nat.zero_add, ← Nat.add_assoc] at hcode
+  obtain ⟨⟨⟨⟨⟨hshape, hguard, -⟩, hscan⟩, htables⟩, hhalt, -⟩, hreject⟩ := hcode
+  exact ⟨hshape, hguard, hscan, htables, hhalt, hreject⟩
 
 open Transducer Vocabulary.ModelChecker.Writer Expr in
 private theorem reachesOut_program_admissible (a : EncodedStructure) (ha : v.WellFormed a)
@@ -1007,24 +841,21 @@ private theorem reachesOut_program_admissible (a : EncodedStructure) (ha : v.Wel
   have hcheck : P.Reaches (encStructure a) (P.Running B) ⟨guardLabel v, rs⟩ ⟨scanStart v, rs⟩ := by
     cp_step [h0]
   obtain ⟨rs₁, hscanRun, hlen₁, h0₁, h3₁, hB₁⟩ := reachesOut_scanCode (C.atomic_correct ha hn)
-    hscan hnB hNB rs h0 (by rw [hlen]; exact hlenD) hB
+    hscan hnB hNB rs h0 (hlen ▸ hlenD) hB
   change P.ReachesOut _ _ _ ⟨tablesStart v d I, rs₁⟩ _ at hscanRun
-  have hTB (j : Fin v'.count) : modelCard I e a.card ^ (v'.symbol j).1 ≤ B := by
-    calc modelCard I e a.card ^ (v'.symbol j).1 ≤ (a.card ^ d) ^ (v'.symbol j).1 :=
-          Nat.pow_le_pow_left modelCard_le_pow _
-      _ = a.card ^ (d * (v'.symbol j).1) := (pow_mul _ _ _).symm
-      _ ≤ B := hpow _ (by
-          have hmul : d * (v'.symbol j).1 ≤ d * (maxArity v' + 1) :=
-            Nat.mul_le_mul_left d ((arity_le_maxArity j).trans (Nat.le_succ _))
-          unfold exponent; omega)
+  have hTB (j : Fin v'.count) : modelCard I e a.card ^ (v'.symbol j).1 ≤ B :=
+    (Nat.pow_le_pow_left modelCard_le_pow _).trans <| (pow_mul _ _ _).symm.trans_le <|
+      hpow _ (Nat.le_trans
+        (Nat.mul_le_mul_left d ((arity_le_maxArity j).trans (Nat.le_add_right _ 1)))
+        (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_add_right _ _)))
   obtain ⟨rs₂, htablesRun, _, _, _, hB₂⟩ := reachesOut_tablesCode (C.atomic_correct ha hn) hnB
     hNB (List.finRange v'.count) _ rs₁ htables (fun j _ => hTB j) h0₁ h3₁
-    (by rw [hlen₁, hlen]; exact hlenD) (fun j _ => by rw [hlen₁, hlen]; exact hlenR j) hB₁
+    ((hlen₁.trans hlen).symm ▸ hlenD) (fun j _ => (hlen₁.trans hlen).symm ▸ hlenR j) hB₁
   refine ⟨⟨haltLabel v v' d I, rs₂⟩, _, [], hshapeRun.reachesOut.trans
     (hcheck.reachesOut.trans (hscanRun.trans htablesRun)), hhalt', ?_, hB₂⟩
   rw [I.encodedMapWith_of_admissible C v' e ha hn]
-  simp only [List.nil_append, List.append_nil, encStructure_eq, Vocabulary.encode]
-  congr 1; rw [List.ofFn_eq_map, List.flatMap_map]
+  simp only [List.nil_append, List.append_nil, encStructure_eq, Vocabulary.encode,
+    List.ofFn_eq_map, List.flatMap_map]
 
 open Transducer Vocabulary.ModelChecker.Writer Expr in
 /-- **The domain-counting transducer**: computing a first-order interpretation, with the formula
@@ -1040,36 +871,36 @@ theorem computableInLogSpace_encodedMapWith :
   have hpow (k : ℕ) (hk : k ≤ exponent v v' d) : a.card ^ k ≤ B :=
     (Nat.pow_le_pow_left ((card_le_length_encStructure a).trans (Nat.le_succ _)) k).trans
       (Nat.pow_le_pow_right (Nat.succ_pos _) hk)
-  have hE : v.maxArity ≤ exponent v v' d := by unfold exponent; omega
+  have hE : v.maxArity ≤ exponent v v' d :=
+    Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)
   have hwB : (encStructure a).length ≤ B :=
     (length_le_pow_maxArity v a).trans (Nat.pow_le_pow_right (Nat.succ_pos _) hE)
-  have hnB : a.card ≤ B := (card_le_length_encStructure a).trans hwB
-  have hdE : d ≤ exponent v v' d := by
-    have := Nat.le_mul_of_pos_right d (show 0 < maxArity v' + 1 by omega)
-    unfold exponent; omega
+  have hdE : d ≤ exponent v v' d := Nat.le_trans (Nat.le_mul_of_pos_right d (Nat.succ_pos _))
+    (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_add_right _ _))
   obtain ⟨hshape, hguard', -, -, -, hreject⟩ := codeAt_program I C v' e
-  have hlenD : base v' d + boundDepth I.domain ≤ P.registers :=
-    Nat.add_le_add_left (le_max_left _ _) _
-  have hbase := le_base v' (d := d)
   obtain ⟨rs, hshapeRun, hlen, h0, hB⟩ := reaches_shapeCode (B := B) (a := a) hshape
     (fun i => (pow_arityAt_le v a i).trans (Nat.pow_le_pow_right (Nat.succ_pos _) hE))
-    hwB (List.replicate P.registers 0) (by simp) (by simp only [List.length_replicate]; omega)
+    hwB (List.replicate P.registers 0) (by simp)
+    (List.length_replicate.symm ▸
+      Nat.le_trans (by decide) ((le_base v').trans (Nat.le_add_right _ _)))
     (by simp)
   by_cases h : v.WellFormed a ∧ C.minCard ≤ a.card
   · rw [ite_eq_left h.1] at hshapeRun
-    exact reachesOut_program_admissible I C v' e a h.1 h.2 hpow hnB (hpow d hdE) rs hshapeRun
+    exact reachesOut_program_admissible I C v' e a h.1 h.2 hpow
+      ((card_le_length_encStructure a).trans hwB) (hpow d hdE) rs hshapeRun
       (by rw [hlen, List.length_replicate]) (h0 h.1) hB
   · have hrej : P.Reaches (encStructure a) (P.Running B)
         ⟨0, List.replicate P.registers 0⟩ ⟨haltLabel v v' d I + 1, rs⟩ := by
       by_cases ha : v.WellFormed a
-      · have hn : ¬ C.minCard ≤ a.card := fun hn => h ⟨ha, hn⟩
-        rw [ite_eq_left ha] at hshapeRun
-        exact hshapeRun.trans (by cp_step [h0 ha])
+      · rw [ite_eq_left ha] at hshapeRun
+        exact hshapeRun.trans (by cp_step [h0 ha, Nat.lt_of_not_ge fun hn => h ⟨ha, hn⟩])
       · rwa [ite_eq_right ha] at hshapeRun
     obtain ⟨hrun, hhalt⟩ := reachesOut_rejectCode (w := encStructure a) hreject rs hB
-    refine ⟨⟨_, rs⟩, _, [], hrej.reachesOut.trans hrun, hhalt, ?_, hB⟩
-    rw [I.encodedMapWith_of_not_admissible C v' e h]
-    simpa only [List.nil_append, List.append_nil] using encStructure_reject (v' := v')
+    exact ⟨⟨_, rs⟩, _, [], hrej.reachesOut.trans hrun, hhalt,
+      by
+        rw [I.encodedMapWith_of_not_admissible C v' e h, encStructure_reject]
+        simp only [List.nil_append, List.append_nil],
+      hB⟩
 
 end FO.Interpretation
 

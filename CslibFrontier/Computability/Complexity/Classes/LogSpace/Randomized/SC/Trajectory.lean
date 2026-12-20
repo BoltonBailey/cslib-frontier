@@ -51,19 +51,23 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeNTM.Configur
 open Cslib.Probability Finset
 open scoped BigOperators
 
-private theorem listSum_range_map_le (f : ℕ → ℕ) (B : ℕ) (hf : ∀ j, f j ≤ B) (n : ℕ) :
-    ((List.range n).map f).sum ≤ n * B := by
-  induction n with
-  | zero => simp only [List.range_zero, List.map_nil, List.sum_nil, Nat.zero_mul, le_rfl]
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
-      Nat.succ_mul]
-    exact Nat.add_le_add ih (hf n)
+private theorem sum_range_le_mul (f : ℕ → ℕ) (B : ℕ) (hf : ∀ j, f j ≤ B) (n : ℕ) :
+    ∑ i ∈ Finset.range n, f i ≤ n * B := by
+  simpa only [Finset.card_range, smul_eq_mul] using
+    Finset.sum_le_card_nsmul (Finset.range n) f B fun j _ => hf j
 
 section Trajectory
 
 variable {k : ℕ} {State : Type} [Fintype State] (M : MultiTapePTM k Bool State)
 variable (D d : ℕ) (w : List Bool)
+
+private theorem nisanQM_halted_false {s : NisanState} (h : s.sc.phase < 4) :
+    (nisanQM M).halted s = false :=
+  decide_eq_false (Nat.not_le_of_lt h)
+
+private theorem RunsValid.valid_end {s s' : NisanState} {steps : ℕ}
+    (h : RunsValid M D d w s steps s') : ValidState M D d w s' :=
+  h.eq ▸ h.valid steps le_rfl
 
 /-! ### 1. Single walk and seed-counting loop -/
 
@@ -86,41 +90,24 @@ private theorem runFrom_walk (s : NisanState) (hvs : ValidState M D d w s)
   induction t with
   | zero =>
     rw [QueryMachine.runFrom_zero]
-    rcases s with ⟨hs, ⟨p, lvl, t2, hC, q1, q3, q2, te, sp, c1, ph, x, ac, r, cur⟩⟩
-    dsimp only at hr0
-    subst hr0
+    rcases s with ⟨hs, sc⟩
+    cases sc
+    cases hr0
     rfl
   | succ t ih =>
-    -- Evaluate step `t` inside the active walk and match the coin bit with `blockOfSeeds`.
     have hlt : t < walkLenOf s.sc := ht
-    have hst := ih (Nat.le_of_succ_le ht)
-    have hnh : (nisanQM M).halted (walkState M D d w s hvs.cur_lt t) = false := by
-      simp only [nisanQM, walkState, decide_eq_false_iff_not]
-      omega
     have hcoin : coinBit s.hs ⟨(pOf M D d w).b, s.sc.lvl, s.sc.hCand, s.sc.phase, s.sc.x, t⟩ =
         (blockOfSeeds (pOf M D d w).b
           (if s.sc.phase = 2 then s.sc.hCand :: s.hs else s.hs) s.sc.x t).testBit 0 := by
-      refine coinBit_eq_blockOfSeeds s.hs ⟨_, s.sc.lvl, s.sc.hCand, s.sc.phase, s.sc.x, t⟩
-        hvs.lvl_eq ?_
+      refine coinBit_eq_blockOfSeeds _ _ hvs.lvl_eq ?_
       have hlt' : t < 2 ^ (if s.sc.phase = 2 then s.sc.hCand :: s.hs else s.hs).length :=
         hvs.walkLen_eq_two_pow ▸ hlt
       split_ifs at hlt' ⊢ <;> simpa only [List.length_cons] using hlt'
-    have hnot4 : ¬ 4 ≤ (walkState M D d w s hvs.cur_lt t).sc.phase := by
-      dsimp only [walkState]
-      omega
-    have hxlt :
-        (walkState M D d w s hvs.cur_lt t).sc.x <
-          (walkState M D d w s hvs.cur_lt t).sc.p.twoPowB := by
-      dsimp only [walkState]
-      rw [hvs.p_eq]
-      exact hx
-    have hlt' : (walkState M D d w s hvs.cur_lt t).sc.r <
-        walkLenOf (walkState M D d w s hvs.cur_lt t).sc := hlt
-    rw [QueryMachine.runFrom_succ, hst, QueryMachine.step, hnh]
+    rw [QueryMachine.runFrom_succ, ih (Nat.le_of_succ_le ht), QueryMachine.step,
+      nisanQM_halted_false M (s := walkState M D d w s hvs.cur_lt t) hph]
+    dsimp only [walkLenOf] at hlt
     simp only [Bool.false_eq_true, ↓reduceIte, nisanQM, QueryMachine.read, NisanState.coinArgs,
-      scalarNext, hnot4, hxlt, hlt']
-    dsimp only [walkState]
-    rw [hvs.p_eq, hcoin]
+      scalarNext, walkState, walkLenOf, hvs.p_eq, Nat.not_le_of_lt hph, hx, hlt, hcoin]
     refine NisanState.ext rfl ?_
     simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
       compactCoinStep, pOf_B, pOf_m]
@@ -169,60 +156,42 @@ private theorem runFrom_countLoop_round (s : NisanState) (hvs : ValidState M D d
   let seeds := if s.sc.phase = 2 then s.sc.hCand :: s.hs else s.hs
   let L := walkLenOf s.sc
   let stAt := countLoopState M D d w s hstart_lt
-  -- Phase 1: run the `L`-step inner walk for seed `j`.
   have hvj := countLoopState_valid M D d w s hvs hstart_lt hj.le
   have hwalk := runFrom_walk M D d w (stAt j) hvj hph hj rfl
   have hwalk_rv : RunsValid M D d w (stAt j) L (walkState M D d w (stAt j) hstart_lt L) :=
     ⟨hwalk L le_rfl,
-      fun t ht => by
-        rw [hwalk t ht]
-        exact hvj.withWalk hvj.x_le hvj.accCnt_le (ht.trans hvs.walkLen_le) (Fin.isLt _),
-      fun t ht => by
-        rw [hwalk t ht.le]
-        simp only [nisanQM, walkState, stAt, countLoopState, decide_eq_false_iff_not]
-        omega⟩
-  have hEnd_nh : (nisanQM M).halted (walkState M D d w (stAt j) hstart_lt L) = false := by
-    simp only [nisanQM, walkState, stAt, countLoopState, decide_eq_false_iff_not]
-    omega
-  -- Phase 2: take the hit-tally transition step at `r = L` and advance `x` to `j + 1`.
-  refine hwalk_rv.snoc hEnd_nh ?_ (countLoopState_valid M D d w s hvs hstart_lt hj)
-  have hcur_eq : (walkState M D d w (stAt j) hstart_lt L).sc.cur =
-      (walkOfSeeds (compactCoinStep M D w) P.b seeds j ⟨startVertexOf s.sc, hstart_lt⟩).val := by
-    dsimp only [walkState, walkOfSeeds, stAt, countLoopState, L, seeds]
-    rw [hvs.walkLen_eq_two_pow]
+      fun t ht => hwalk t ht ▸
+        hvj.withWalk hvj.x_le hvj.accCnt_le (ht.trans hvs.walkLen_le) (Fin.isLt _),
+      fun t ht => hwalk t ht.le ▸ nisanQM_halted_false M hph⟩
+  refine hwalk_rv.snoc (nisanQM_halted_false M hph) ?_
+    (countLoopState_valid M D d w s hvs hstart_lt hj)
   have hhit_eq : walkHitOf k (State := State) (walkState M D d w (stAt j) hstart_lt L).sc =
       phaseHit M D d w s.sc
         (walkOfSeeds (compactCoinStep M D w) P.b seeds j ⟨startVertexOf s.sc, hstart_lt⟩) := by
-    dsimp only [walkHitOf, phaseHit]
-    rw [hcur_eq]
-    simp only [walkState, stAt, countLoopState, hvs.p_eq]
+    simp only [walkHitOf, phaseHit, walkState, walkOfSeeds, stAt, countLoopState, hvs.p_eq,
+      hvs.walkLen_eq_two_pow, L, seeds, P]
     rfl
   have hcnt_succ : countLoopPrefix M D d w s hstart_lt (j + 1) =
-      if walkHitOf k (State := State) (walkState M D d w (stAt j) hstart_lt L).sc then
+      if phaseHit M D d w s.sc
+          (walkOfSeeds (compactCoinStep M D w) P.b seeds j ⟨startVertexOf s.sc, hstart_lt⟩) then
         countLoopPrefix M D d w s hstart_lt j + 1
       else countLoopPrefix M D d w s hstart_lt j := by
     dsimp only [countLoopPrefix]
-    rw [List.range_succ, List.filter_append, List.length_append, List.filter_cons,
-      List.filter_nil, hhit_eq]
+    rw [List.range_succ, List.filter_append, List.length_append, List.filter_cons, List.filter_nil]
     cases phaseHit M D d w s.sc
         (walkOfSeeds (compactCoinStep M D w) P.b seeds j ⟨startVertexOf s.sc, hstart_lt⟩) <;>
       simp only [List.length_cons, List.length_nil, Nat.add_zero, Bool.false_eq_true, ↓reduceIte]
-  have hnot4 : ¬ 4 ≤ (walkState M D d w (stAt j) hstart_lt L).sc.phase := by
-    dsimp only [walkState, stAt, countLoopState]
-    omega
+  have hnot4 : ¬ 4 ≤ (walkState M D d w (stAt j) hstart_lt L).sc.phase := Nat.not_le_of_lt hph
   have hxlt : (walkState M D d w (stAt j) hstart_lt L).sc.x <
       (walkState M D d w (stAt j) hstart_lt L).sc.p.twoPowB := by
     dsimp only [walkState, stAt, countLoopState]
-    rw [hvs.p_eq]
-    exact hj
+    rwa [hvs.p_eq]
   have hnotr : ¬ (walkState M D d w (stAt j) hstart_lt L).sc.r <
       walkLenOf (walkState M D d w (stAt j) hstart_lt L).sc := Nat.lt_irrefl L
-  have hsv_eq :
-      startVertexOf (walkState M D d w (stAt j) hstart_lt L).sc = startVertexOf s.sc := rfl
-  simp only [nisanQM, QueryMachine.read, scalarNext, hnot4, hxlt, hnotr, ↓reduceIte,
-    Bool.false_eq_true, hsv_eq]
+  simp only [nisanQM, QueryMachine.read, scalarNext, hnot4, hxlt, hnotr, hhit_eq,
+    ↓reduceIte, Bool.false_eq_true]
   refine NisanState.ext rfl ?_
-  dsimp only [countLoopState]
+  dsimp only [walkState, stAt, countLoopState, startVertexOf]
   rw [hcnt_succ]
   rfl
 
@@ -238,8 +207,7 @@ private theorem runFrom_countLoop (s : NisanState) (hvs : ValidState M D d w s)
         (countLoopPrefix M D d w s hstart_lt (pOf M D d w).twoPowB)) := by
   have hst0 : countLoopState M D d w s hstart_lt 0 = s := by
     rcases s with ⟨hs, ⟨p, lvl, t2, hC, q1, q3, q2, te, sp, c1, ph, x, ac, r, cur⟩⟩
-    dsimp only [countLoopState, countLoopPrefix] at *
-    simp only [List.range_zero, List.filter_nil, List.length_nil]
+    simp only [countLoopState, countLoopPrefix, List.range_zero, List.filter_nil, List.length_nil]
     congr 1
     simp only [NisanScalars.mk.injEq, true_and]
     exact ⟨hx0.symm, hacc0.symm, hr0.symm, hstart_eq.symm⟩
@@ -262,9 +230,7 @@ private theorem runFrom_countPhase_snoc (s sNext : NisanState) (hvs : ValidState
     RunsValid M D d w s ((pOf M D d w).twoPowB * (L + 1) + 1) sNext := by
   have hc := runFrom_countLoop M D d w s hvs hph hx0 hacc0 hr0 hstart_eq hstart_lt
   rw [hL, hcnt] at hc
-  refine hc.snoc ?_ hstep hvNext
-  simp only [nisanQM, countLoopDoneState, decide_eq_false_iff_not]
-  omega
+  exact hc.snoc (nisanQM_halted_false M hph) hstep hvNext
 
 /-! ### 2. Inner `q2` loop and single-pair `(q1, q3)` squaring check -/
 
@@ -286,7 +252,7 @@ private theorem pairTerm_le (hs : List ℕ) (q1F q3F : Fin (pOf M D d w).N) (j :
 /-- Prefix sum of `pairTerm` over `0 .. j - 1`. -/
 private noncomputable def pairSumPrefix (hs : List ℕ) (q1F q3F : Fin (pOf M D d w).N)
     (j : ℕ) : ℕ :=
-  ((List.range j).map (pairTerm M D d w hs q1F q3F)).sum
+  ∑ i ∈ Finset.range j, pairTerm M D d w hs q1F q3F i
 
 /-- Full inner product `∑ q2, P(q1, q2) * P(q2, q3)` for a vertex pair `(q1F, q3F)`. -/
 private noncomputable def pairSqSum (hs : List ℕ) (q1F q3F : Fin (pOf M D d w).N) : ℕ :=
@@ -296,15 +262,10 @@ private noncomputable def pairSqSum (hs : List ℕ) (q1F q3F : Fin (pOf M D d w)
 
 private theorem pairSumPrefix_fin (hs : List ℕ) (q1F q3F : Fin (pOf M D d w).N) :
     pairSumPrefix M D d w hs q1F q3F (pOf M D d w).N = pairSqSum M D d w hs q1F q3F := by
-  dsimp only [pairSumPrefix, pairSqSum]
-  rw [Fin.sum_univ_def]
-  congr 1
-  refine List.ext_getElem
-    (by simp only [List.length_map, List.length_range, List.length_finRange]) fun i hi _ => ?_
-  have hiN : i < (pOf M D d w).N := by simpa only [List.length_map, List.length_range] using hi
-  simp only [List.getElem_map, List.getElem_range, List.getElem_finRange, Fin.cast_mk,
-    pairTerm, hiN, ↓reduceDIte]
-  rfl
+  rw [pairSumPrefix, pairSqSum, ← Fin.sum_univ_eq_sum_range]
+  exact Finset.sum_congr rfl fun i _ => by
+    simp only [pairTerm, i.isLt, ↓reduceDIte]
+    rfl
 
 /-- State after completing `j` iterations of the `q2` loop in `runFrom_pairCheck_q2Loop`. -/
 private noncomputable def pairQ2State (s : NisanState) (hvs : ValidState M D d w s)
@@ -354,7 +315,7 @@ private noncomputable def pairQ2EndState (s : NisanState) (hvs : ValidState M D 
 private theorem pairQ2State_valid (s : NisanState) (hvs : ValidState M D d w s)
     {j : ℕ} (hj : j ≤ (pOf M D d w).N) :
     ValidState M D d w (pairQ2State M D d w s hvs j) := by
-  have hsum_le (m : ℕ) := listSum_range_map_le _ (pOf M D d w).twoPow2B
+  have hsum_le (m : ℕ) := sum_range_le_mul _ (pOf M D d w).twoPow2B
     (pairTerm_le M D d w s.hs ⟨s.sc.q1, hvs.q1_lt⟩ ⟨s.sc.q3, hvs.q3_lt⟩) m
   dsimp only [pairQ2State]
   by_cases hlt : j < (pOf M D d w).N
@@ -372,7 +333,7 @@ private theorem pairQ2State_valid (s : NisanState) (hvs : ValidState M D d w s)
 private theorem pairQ2MidState_valid (s : NisanState) (hvs : ValidState M D d w s)
     {j : ℕ} (hj : j < (pOf M D d w).N) :
     ValidState M D d w (pairQ2MidState M D d w s hvs hj) :=
-  let hsum := listSum_range_map_le _ (pOf M D d w).twoPow2B
+  let hsum := sum_range_le_mul _ (pOf M D d w).twoPow2B
     (pairTerm_le M D d w s.hs ⟨s.sc.q1, hvs.q1_lt⟩ ⟨s.sc.q3, hvs.q3_lt⟩) j
   hvs.withPhase hj (hsum.trans (Nat.mul_le_mul_right _ hj.le))
     (transCount_le_twoPowB M D d w ..) (by decide) (Nat.zero_le _) (Nat.zero_le _)
@@ -395,32 +356,15 @@ private theorem runFrom_pairCheck_q2_phase0 (s : NisanState) (hvs : ValidState M
     RunsValid M D d w (pairQ2State M D d w s hvs j)
       ((pOf M D d w).twoPowB * (s.sc.twoPowLvl + 1) + 1)
       (pairQ2MidState M D d w s hvs hj) := by
-  let P := pOf M D d w
-  let q1F : Fin P.N := ⟨s.sc.q1, hvs.q1_lt⟩
-  let q3F : Fin P.N := ⟨s.sc.q3, hvs.q3_lt⟩
-  let stj : NisanState := ⟨s.hs, { s.sc with
-    q2 := j
-    sumProd := pairSumPrefix M D d w s.hs q1F q3F j
-    cnt1 := if _ : j = 0 then 0 else
-      transCount (compactCoinStep M D w) P.b s.hs q1F
-        ⟨j - 1, Nat.lt_of_le_of_lt (Nat.sub_le j 1) hj⟩
-    phase := 0, x := 0, accCnt := 0, r := 0, cur := s.sc.q1 }⟩
-  have hst_eq : pairQ2State M D d w s hvs j = stj := by
-    simp only [pairQ2State, hj, ↓reduceDIte, stj]
-    rfl
-  rw [hst_eq]
-  have hph0 : stj.sc.phase < 4 := by
-    dsimp only [stj]
-    decide
-  refine runFrom_countPhase_snoc M D d w stj (pairQ2MidState M D d w s hvs hj)
-    (hst_eq ▸ pairQ2State_valid M D d w s hvs hj.le) hph0
-    rfl rfl rfl rfl hvs.q1_lt rfl
-    (countLoop_eq_transCount M D d w stj s.hs rfl q1F ⟨j, hj⟩ rfl
-      fun x => by simp only [phaseHit, stj, ↓reduceIte, Fin.ext_iff]) ?_
+  have hvj := pairQ2State_valid M D d w s hvs hj.le
+  simp only [pairQ2State, hj, ↓reduceDIte] at hvj ⊢
+  refine runFrom_countPhase_snoc M D d w _ (pairQ2MidState M D d w s hvs hj) hvj
+    (by decide : 0 < 4) rfl rfl rfl rfl hvs.q1_lt rfl
+    (countLoop_eq_transCount M D d w _ s.hs rfl ⟨s.sc.q1, hvs.q1_lt⟩ ⟨j, hj⟩ rfl
+      fun x => by simp only [phaseHit, ↓reduceIte, Fin.ext_iff]) ?_
     (pairQ2MidState_valid M D d w s hvs hj)
-  have hnot4 : ¬ 4 ≤ (0 : ℕ) := by decide
-  simp only [nisanQM, QueryMachine.read, scalarNext, countLoopDoneState, stj, startVertexOf,
-    hvs.p_eq, hnot4, Nat.lt_irrefl, ↓reduceIte, Bool.false_eq_true, pairQ2MidState]
+  simp only [nisanQM, QueryMachine.read, scalarNext, countLoopDoneState, startVertexOf, hvs.p_eq,
+    show ¬ 4 ≤ (0 : ℕ) by decide, Nat.lt_irrefl, ↓reduceIte, Bool.false_eq_true, pairQ2MidState]
   rfl
 
 /-- Phase 1 leg of one `q2` iteration: count `P(j, q3)` and advance to `pairQ2State (j + 1)`. -/
@@ -431,29 +375,24 @@ private theorem runFrom_pairCheck_q2_phase1 (s : NisanState) (hvs : ValidState M
       (pairQ2State M D d w s hvs (j + 1)) := by
   let q1F : Fin (pOf M D d w).N := ⟨s.sc.q1, hvs.q1_lt⟩
   let q3F : Fin (pOf M D d w).N := ⟨s.sc.q3, hvs.q3_lt⟩
-  let c1Val := transCount (compactCoinStep M D w) (pOf M D d w).b s.hs q1F ⟨j, hj⟩
-  let c2Val := transCount (compactCoinStep M D w) (pOf M D d w).b s.hs ⟨j, hj⟩ q3F
-  let s1 := pairQ2MidState M D d w s hvs hj
   have hsum_succ : pairSumPrefix M D d w s.hs q1F q3F (j + 1) =
-      pairSumPrefix M D d w s.hs q1F q3F j + c1Val * c2Val := by
-    dsimp only [pairSumPrefix]
-    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
-    simp only [pairTerm, hj, ↓reduceDIte, c1Val, c2Val]
-  dsimp only [q1F, q3F, c1Val, c2Val] at hsum_succ
-  have hph1 : s1.sc.phase < 4 := by
-    dsimp only [s1, pairQ2MidState]
-    decide
-  refine runFrom_countPhase_snoc M D d w s1 (pairQ2State M D d w s hvs (j + 1))
-    (pairQ2MidState_valid M D d w s hvs hj) hph1
-    rfl rfl rfl rfl hj rfl
-    (countLoop_eq_transCount M D d w s1 s.hs rfl ⟨j, hj⟩ q3F rfl fun x => by
-      simp [phaseHit, s1, pairQ2MidState, q3F, Fin.ext_iff]) ?_
+      pairSumPrefix M D d w s.hs q1F q3F j +
+        transCount (compactCoinStep M D w) (pOf M D d w).b s.hs q1F ⟨j, hj⟩ *
+        transCount (compactCoinStep M D w) (pOf M D d w).b s.hs ⟨j, hj⟩ q3F := by
+    simp only [pairSumPrefix, Finset.sum_range_succ, pairTerm, hj, ↓reduceDIte]
+  dsimp only [q1F, q3F] at hsum_succ
+  refine runFrom_countPhase_snoc M D d w (pairQ2MidState M D d w s hvs hj)
+    (pairQ2State M D d w s hvs (j + 1)) (pairQ2MidState_valid M D d w s hvs hj)
+    (by decide : 1 < 4) rfl rfl rfl rfl hj rfl
+    (countLoop_eq_transCount M D d w (pairQ2MidState M D d w s hvs hj) s.hs rfl ⟨j, hj⟩ q3F rfl
+      fun x => by
+        simp only [phaseHit, pairQ2MidState, q3F, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte,
+          Fin.ext_iff]
+        rfl) ?_
     (pairQ2State_valid M D d w s hvs hj)
-  -- Evaluate the phase-1 transition: either advance `q2` or enter phase 2.
-  have hnot4 : ¬ 4 ≤ (1 : ℕ) := by decide
-  have hne0 : (1 : ℕ) ≠ 0 := by decide
-  simp only [nisanQM, QueryMachine.read, scalarNext, countLoopDoneState, s1, pairQ2MidState,
-    startVertexOf, hvs.p_eq, hnot4, hne0, Nat.lt_irrefl, ↓reduceIte]
+  simp only [nisanQM, QueryMachine.read, scalarNext, countLoopDoneState, pairQ2MidState,
+    startVertexOf, hvs.p_eq, show ¬ 4 ≤ (1 : ℕ) by decide, show (1 : ℕ) ≠ 0 by decide,
+    Nat.lt_irrefl, ↓reduceIte]
   by_cases hnext : j + 1 < (pOf M D d w).N
   · simp only [hnext, Bool.false_eq_true, ↓reduceIte, pairQ2State, hvs.p_eq, ↓reduceDIte,
       Nat.add_one_ne_zero, Nat.add_sub_cancel, q3F]
@@ -464,9 +403,7 @@ private theorem runFrom_pairCheck_q2_phase1 (s : NisanState) (hvs : ValidState M
     simp only [hnext, Bool.false_eq_true, ↓reduceIte, pairQ2State, hvs.p_eq, ↓reduceDIte, q3F]
     refine NisanState.ext rfl ?_
     simp only [NisanScalars.mk.injEq, true_and, and_true]
-    exact ⟨hjN,
-      hsum_succ.symm.trans (congrArg (pairSumPrefix M D d w s.hs ⟨s.sc.q1, hvs.q1_lt⟩
-        ⟨s.sc.q3, hvs.q3_lt⟩) hj1N),
+    exact ⟨hjN, hsum_succ.symm.trans (congrArg (pairSumPrefix M D d w s.hs _ _) hj1N),
       congrArg (transCount (compactCoinStep M D w) (pOf M D d w).b s.hs q1F) (Fin.ext hjN)⟩
 
 /-- Stage 1 of `runFrom_pairCheck`: run all `N` values of `q2` (`phase 0` + `phase 1`) for a
@@ -480,9 +417,8 @@ private theorem runFrom_pairCheck_q2Loop (s : NisanState) (hvs : ValidState M D 
       (pairQ2EndState M D d w s hvs
         (pairSqSum M D d w s.hs ⟨s.sc.q1, hvs.q1_lt⟩ ⟨s.sc.q3, hvs.q3_lt⟩)) := by
   have hst0 : pairQ2State M D d w s hvs 0 = s := by
-    dsimp only [pairQ2State, pairSumPrefix]
-    simp only [pOf_N_pos M D d w, ↓reduceDIte, List.range_zero, List.map_nil, List.sum_nil]
     rcases s with ⟨hs, ⟨p, lvl, t2, hC, q1, q3, q2, te, sp, c1, ph, x, ac, r, cur⟩⟩
+    simp only [pairQ2State, pairSumPrefix, pOf_N_pos M D d w, ↓reduceDIte, Finset.sum_range_zero]
     congr 1
     simp only [NisanScalars.mk.injEq, true_and]
     exact ⟨hq2_0.symm, hsp0.symm, hc1_0.symm, hph0.symm, hx0.symm, hacc0.symm, hr0.symm, hcur.symm⟩
@@ -516,12 +452,6 @@ private def phase2NextState (P : NisanParams) (hs : List ℕ)
   else
     ⟨hs, .fresh P lvl twoPowLvl (hCand + 1) 0 0⟩
 
-private theorem phase2_branch_eq {a b : List ℕ} {c : Prop} [Decidable c] {x y : NisanScalars} :
-    (⟨if (if c then (x, true) else (y, false)).2 = true then a else b,
-      (if c then (x, true) else (y, false)).1⟩ : NisanState) =
-    if c then ⟨a, x⟩ else ⟨b, y⟩ := by
-  by_cases hc : c <;> simp only [hc, Bool.false_eq_true, ↓reduceIte]
-
 /-- Evaluate the final phase-2 transition step of `runFrom_pairCheck`. -/
 private theorem runFrom_pairCheck_finalStep (s : NisanState) (hvs : ValidState M D d w s)
     (sumP cntDir : ℕ) :
@@ -531,25 +461,11 @@ private theorem runFrom_pairCheck_finalStep (s : NisanState) (hvs : ValidState M
           (countLoopDoneState M D d w (pairQ2EndState M D d w s hvs sumP) cntDir)) =
       phase2NextState (pOf M D d w) s.hs s.sc.lvl s.sc.twoPowLvl s.sc.hCand s.sc.q1 s.sc.q3
         (s.sc.totalErr + Nat.dist ((pOf M D d w).twoPowB * cntDir) sumP) := by
-  dsimp only [nisanQM, QueryMachine.read, phase2NextState, countLoopDoneState, pairQ2EndState,
-    startVertexOf]
-  have hdist_eq (a c : ℕ) : (a - c) + (c - a) = Nat.dist a c := by rw [Nat.dist]
-  have hnot4 : ¬ 4 ≤ (2 : ℕ) := by decide
-  have hne0 : (2 : ℕ) ≠ 0 := by decide
-  have hne1 : (2 : ℕ) ≠ 1 := by decide
-  simp only [scalarNext, hnot4, hne0, hne1, hvs.p_eq, Nat.lt_irrefl, ↓reduceIte, hdist_eq,
-    NisanScalars.fresh]
-  by_cases hq3 : s.sc.q3 + 1 < (pOf M D d w).N
-  · simp only [hq3, Bool.false_eq_true, ↓reduceIte]
-  · simp only [hq3, ↓reduceIte]
-    by_cases hq1 : s.sc.q1 + 1 < (pOf M D d w).N
-    · simp only [hq1, Bool.false_eq_true, ↓reduceIte]
-    · simp only [hq1, ↓reduceIte]
-      by_cases hnl : s.sc.lvl + 1 < (pOf M D d w).dLvl
-      · simp only [hnl, ↓reduceIte]
-        exact phase2_branch_eq
-      · simp only [hnl, ↓reduceIte]
-        exact phase2_branch_eq
+  have hdist (a c : ℕ) : (a - c) + (c - a) = Nat.dist a c := rfl
+  simp only [nisanQM, QueryMachine.read, phase2NextState, countLoopDoneState, pairQ2EndState,
+    startVertexOf, scalarNext, NisanScalars.fresh, hvs.p_eq, show ¬ 4 ≤ (2 : ℕ) by decide,
+    show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, Nat.lt_irrefl, ↓reduceIte, hdist]
+  split_ifs <;> simp_all
 
 /-- Updated `totalErr` after evaluating the `(s.sc.q1, s.sc.q3)` squaring discrepancy term. -/
 private noncomputable def pairErrNext (s : NisanState) (hvs : ValidState M D d w s) : ℕ :=
@@ -575,25 +491,14 @@ private theorem runFrom_pairCheck (s : NisanState) (hvs : ValidState M D d w s)
         (pairErrNext M D d w s hvs)) := by
   let q1F : Fin (pOf M D d w).N := ⟨s.sc.q1, hvs.q1_lt⟩
   let q3F : Fin (pOf M D d w).N := ⟨s.sc.q3, hvs.q3_lt⟩
-  let sumP := pairSqSum M D d w s.hs q1F q3F
-  let stN := pairQ2EndState M D d w s hvs sumP
+  let stN := pairQ2EndState M D d w s hvs (pairSqSum M D d w s.hs q1F q3F)
   have h2loop := runFrom_pairCheck_q2Loop M D d w s hvs hq2_0 hsp0 hc1_0 hph0 hx0 hacc0 hr0 hcur
-  have hvsN : ValidState M D d w stN := by
-    have hv := h2loop.valid _ le_rfl
-    rwa [h2loop.eq] at hv
-  have hwalk2 : walkLenOf stN.sc = 2 * s.sc.twoPowLvl := by
-    dsimp only [walkLenOf, stN, pairQ2EndState]
-    simp only [↓reduceIte]
-    omega
-  have hph2 : stN.sc.phase < 4 := by
-    dsimp only [stN, pairQ2EndState]
-    decide
-  have hphase2 := runFrom_countPhase_snoc M D d w stN _ hvsN hph2
-    rfl rfl rfl rfl hvs.q1_lt hwalk2
+  refine h2loop.trans <| runFrom_countPhase_snoc M D d w stN _
+    h2loop.valid_end (by decide : 2 < 4) rfl rfl rfl rfl hvs.q1_lt
+    (by simp only [walkLenOf, stN, pairQ2EndState, ↓reduceIte, two_mul])
     (countLoop_eq_transCount M D d w stN (s.sc.hCand :: s.hs) rfl q1F q3F rfl fun x => by
       simp [phaseHit, stN, pairQ2EndState, q3F, Fin.ext_iff])
-    (runFrom_pairCheck_finalStep M D d w s hvs sumP _) hvNext
-  exact h2loop.trans hphase2
+    (runFrom_pairCheck_finalStep M D d w s hvs _ _) hvNext
 
 /-! ### 3. Candidate check, per-level hash finder, and full halting run -/
 
@@ -614,12 +519,11 @@ private theorem candCellErr_le (hs : List ℕ) (hCand u v : ℕ) :
         P.twoPow2B :=
       (Nat.mul_le_mul_left _ (transCount_le_twoPowB M D d w ..)).trans_eq (pOf_twoPowB_mul M D d w)
     have hrhs : (∑ q2 : Fin P.N, transCount (compactCoinStep M D w) P.b hs ⟨u, h.1⟩ q2 *
-        transCount (compactCoinStep M D w) P.b hs q2 ⟨v, h.2⟩) ≤ P.N * P.twoPow2B := by
-      calc _ ≤ ∑ _q2 : Fin P.N, P.twoPow2B := Finset.sum_le_sum fun q2 _ =>
-            (Nat.mul_le_mul (transCount_le_twoPowB M D d w ..)
-              (transCount_le_twoPowB M D d w ..)).trans_eq (pOf_twoPowB_mul M D d w)
-        _ = P.N * P.twoPow2B := by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+        transCount (compactCoinStep M D w) P.b hs q2 ⟨v, h.2⟩) ≤ P.N * P.twoPow2B :=
+      (Finset.sum_le_sum fun q2 _ =>
+        (Nat.mul_le_mul (transCount_le_twoPowB M D d w ..)
+          (transCount_le_twoPowB M D d w ..)).trans_eq (pOf_twoPowB_mul M D d w)).trans_eq
+        (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul])
     have hdist (a b : ℕ) : Nat.dist a b ≤ max a b := by
       rw [Nat.dist]
       omega
@@ -629,23 +533,16 @@ private theorem candCellErr_le (hs : List ℕ) (hCand u v : ℕ) :
 
 /-- Prefix sum of `candCellErr` over row-major pair indices `0 .. m - 1`. -/
 private noncomputable def candErrPrefix (hs : List ℕ) (hCand m : ℕ) : ℕ :=
-  ((List.range m).map fun idx => candCellErr M D d w hs hCand (idx / (pOf M D d w).N)
-    (idx % (pOf M D d w).N)).sum
+  ∑ idx ∈ Finset.range m, candCellErr M D d w hs hCand (idx / (pOf M D d w).N)
+    (idx % (pOf M D d w).N)
 
 private theorem candErrPrefix_full (hs : List ℕ) (hCand : ℕ) :
     candErrPrefix M D d w hs hCand ((pOf M D d w).N * (pOf M D d w).N) =
       squaringErrNat (compactCoinStep M D w) (pOf M D d w).b hs hCand := by
-  dsimp only [candErrPrefix, squaringErrNat]
-  have h1 : ((List.range ((pOf M D d w).N * (pOf M D d w).N)).map fun idx =>
-      candCellErr M D d w hs hCand (idx / (pOf M D d w).N) (idx % (pOf M D d w).N)).sum =
-      ∑ idx : Fin ((pOf M D d w).N * (pOf M D d w).N),
-        candCellErr M D d w hs hCand (idx.val / (pOf M D d w).N) (idx.val % (pOf M D d w).N) := by
-    rw [Fin.sum_univ_def]
-    congr 1
-    refine List.ext_getElem (by simp) fun i hi _ => by simp
-  rw [h1, Fintype.sum_equiv finProdFinEquiv.symm _
-    (fun p : Fin (pOf M D d w).N × Fin (pOf M D d w).N =>
-      candCellErr M D d w hs hCand p.1.val p.2.val) (fun idx => by
+  rw [candErrPrefix, squaringErrNat, ← Fin.sum_univ_eq_sum_range,
+    Fintype.sum_equiv finProdFinEquiv.symm _
+      (fun p : Fin (pOf M D d w).N × Fin (pOf M D d w).N =>
+        candCellErr M D d w hs hCand p.1.val p.2.val) (fun idx => by
       have hsym : finProdFinEquiv.symm idx =
           (⟨idx.val / (pOf M D d w).N, Nat.div_lt_of_lt_mul idx.isLt⟩,
             ⟨idx.val % (pOf M D d w).N, Nat.mod_lt _ (pOf_N_pos M D d w)⟩) := by
@@ -654,9 +551,9 @@ private theorem candErrPrefix_full (hs : List ℕ) (hCand : ℕ) :
         dsimp only
         omega
       rw [hsym]), Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
-  simp only [candCellErr, pairSqSum, u.isLt, v.isLt, and_self, ↓reduceDIte, pOf_twoPowB]
-  rfl
+  exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by
+    simp only [candCellErr, pairSqSum, u.isLt, v.isLt, and_self, ↓reduceDIte, pOf_twoPowB]
+    rfl
 
 /-- Target state after checking all `N * N` pairs for candidate `hCand`. -/
 private noncomputable def candFinalState (hs : List ℕ) (hCand : ℕ) : NisanState :=
@@ -682,29 +579,22 @@ private theorem candPairState_valid (hs : List ℕ) (hCand : ℕ)
     {m : ℕ} (hm : m ≤ (pOf M D d w).N * (pOf M D d w).N) :
     ValidState M D d w (candPairState M D d w hs hCand m) := by
   let P := pOf M D d w
-  have hcons_lt : ∀ h ∈ hCand :: hs, h < P.twoPow3B1 := fun h hh => by
-    rcases List.mem_cons.mp hh with rfl | hh'
-    · exact hhC_lt
-    · exact hhs_lt h hh'
+  have hcons_lt : ∀ h ∈ hCand :: hs, h < P.twoPow3B1 := fun h hh =>
+    (List.mem_cons.mp hh).elim (fun e => e ▸ hhC_lt) (hhs_lt h)
   dsimp only [candPairState]
   split_ifs with hlt
   · have hdiv : m / P.N < P.N := Nat.div_lt_of_lt_mul hlt
     refine ⟨rfl, rfl, hlvl_lt.le, rfl, hhs_lt, hhC_lt.le, hdiv, Nat.mod_lt _ (pOf_N_pos M D d w),
       pOf_N_pos M D d w, ?_, Nat.zero_le _, Nat.zero_le _, Nat.zero_le 4, Nat.zero_le _,
       Nat.zero_le _, Nat.zero_le _, hdiv⟩
-    have hpref := listSum_range_map_le _ ((P.N + 1) * P.twoPow2B)
+    have hpref := sum_range_le_mul _ ((P.N + 1) * P.twoPow2B)
       (fun idx => candCellErr_le M D d w hs hCand (idx / P.N) (idx % P.N)) m
-    calc candErrPrefix M D d w hs hCand m ≤ m * ((P.N + 1) * P.twoPow2B) := hpref
-      _ ≤ (P.N * P.N) * ((P.N + 1) * P.twoPow2B) := Nat.mul_le_mul_right _ hm
-      _ = P.N ^ 2 * (P.N + 1) * P.twoPow2B := by ring
+    exact hpref.trans ((Nat.mul_le_mul_right _ hm).trans_eq (by ring))
   · dsimp only [candFinalState, levelEntryState]
-    have hlen_le : (hCand :: hs).length ≤ (pOf M D d w).dLvl := by
-      simp only [List.length_cons]
-      omega
     split_ifs
-    · exact ValidState.of_fresh M D d w hlen_le hcons_lt (Nat.zero_le _) (Nat.zero_le 4)
+    · exact ValidState.of_fresh M D d w hlvl_lt hcons_lt (Nat.zero_le _) (Nat.zero_le 4)
         (pOf_N_pos M D d w)
-    · exact ValidState.of_fresh M D d w hlen_le hcons_lt (Nat.zero_le _) (by decide) hu0_lt
+    · exact ValidState.of_fresh M D d w hlvl_lt hcons_lt (Nat.zero_le _) (by decide) hu0_lt
     · exact ValidState.of_fresh M D d w hlvl_lt.le hhs_lt hhC_lt (Nat.zero_le 4)
         (pOf_N_pos M D d w)
 
@@ -716,45 +606,25 @@ private theorem candPair_advance (hs : List ℕ) (hCand : ℕ)
     candPairState M D d w hs hCand (m + 1) := by
   have hN_pos := pOf_N_pos M D d w
   have hdiv : m / (pOf M D d w).N < (pOf M D d w).N := Nat.div_lt_of_lt_mul hmlt
+  have hmod : m % (pOf M D d w).N < (pOf M D d w).N := Nat.mod_lt m hN_pos
   have hdm := Nat.div_add_mod m (pOf M D d w).N
   dsimp only [phase2NextState]
   by_cases hq3 : m % (pOf M D d w).N + 1 < (pOf M D d w).N
-  · -- Case 1: advance column `q3 → q3 + 1` within the same row `q1`.
-    have hm1 : m + 1 < (pOf M D d w).N * (pOf M D d w).N := by
-      have hmul : (pOf M D d w).N * (m / (pOf M D d w).N) + (pOf M D d w).N ≤
-          (pOf M D d w).N * (pOf M D d w).N := by
-        rw [← Nat.mul_succ]
-        exact Nat.mul_le_mul_left (pOf M D d w).N hdiv
-      omega
+  · have hm1 : m + 1 < (pOf M D d w).N * (pOf M D d w).N := by nlinarith
     have h1 : m + 1 = m % (pOf M D d w).N + 1 + (pOf M D d w).N * (m / (pOf M D d w).N) := by omega
     have hd1 : (m + 1) / (pOf M D d w).N = m / (pOf M D d w).N := by
       rw [h1, Nat.add_mul_div_left _ _ hN_pos, Nat.div_eq_of_lt hq3, Nat.zero_add]
     have hmod1 : (m + 1) % (pOf M D d w).N = m % (pOf M D d w).N + 1 := by
       rw [h1, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hq3]
     simp only [hq3, ↓reduceIte, candPairState, hm1, hd1, hmod1]
-  · have hmod_last : m % (pOf M D d w).N + 1 = (pOf M D d w).N := by
-      have := Nat.mod_lt m hN_pos
-      omega
+  · have h1 : m + 1 = (pOf M D d w).N * (m / (pOf M D d w).N + 1) := by nlinarith
     by_cases hq1 : m / (pOf M D d w).N + 1 < (pOf M D d w).N
-    · -- Case 2: wrap to the next row `(q1 + 1, 0)`.
-      have hm1 : m + 1 < (pOf M D d w).N * (pOf M D d w).N := by
-        have hmul : (pOf M D d w).N * (m / (pOf M D d w).N + 1) <
-            (pOf M D d w).N * (pOf M D d w).N := Nat.mul_lt_mul_of_pos_left hq1 hN_pos
-        rw [Nat.mul_add, Nat.mul_one] at hmul
-        omega
-      have h1 : m + 1 = (pOf M D d w).N * (m / (pOf M D d w).N + 1) := by
-        rw [Nat.mul_add, Nat.mul_one]
-        omega
+    · have hm1 : m + 1 < (pOf M D d w).N * (pOf M D d w).N := by nlinarith
       have hd1 : (m + 1) / (pOf M D d w).N = m / (pOf M D d w).N + 1 := by
         rw [h1, Nat.mul_div_cancel_left _ hN_pos]
       have hmod1 : (m + 1) % (pOf M D d w).N = 0 := by rw [h1, Nat.mul_mod_right]
       simp [hq3, hq1, candPairState, hm1, hd1, hmod1, NisanScalars.fresh]
-    · -- Case 3: final pair `(N - 1, N - 1)` completes the candidate check.
-      have hm1 : m + 1 = (pOf M D d w).N * (pOf M D d w).N := by
-        have hmul : (pOf M D d w).N * (m / (pOf M D d w).N + 1) =
-            (pOf M D d w).N * (pOf M D d w).N := congrArg ((pOf M D d w).N * ·) (by omega)
-        rw [Nat.mul_add, Nat.mul_one] at hmul
-        omega
+    · have hm1 : m + 1 = (pOf M D d w).N * (pOf M D d w).N := by nlinarith
       simp [hq3, hq1, candPairState, hm1, candErrPrefix_full M D d w hs hCand, candFinalState,
         levelEntryState, pow_succ, mul_two]
 
@@ -770,47 +640,33 @@ private theorem runFrom_candCheck (hs : List ℕ) (hCand : ℕ)
       ((pOf M D d w).N * (pOf M D d w).N *
         pairStepsOf (pOf M D d w).N (pOf M D d w).twoPowB (2 ^ hs.length))
       (candFinalState M D d w hs hCand) := by
-  let ps := pairStepsOf (pOf M D d w).N (pOf M D d w).twoPowB (2 ^ hs.length)
-  let s0 : NisanState := ⟨hs, .fresh (pOf M D d w) hs.length (2 ^ hs.length) hCand 0 0⟩
-  have h0 : candPairState M D d w hs hCand 0 = s0 := by
-    dsimp only [candPairState, s0, candErrPrefix]
-    simp only [Nat.mul_pos (pOf_N_pos M D d w) (pOf_N_pos M D d w), ↓reduceIte, Nat.zero_div,
-      Nat.zero_mod, List.range_zero, List.map_nil, List.sum_nil]
+  have h0 : candPairState M D d w hs hCand 0 =
+      ⟨hs, .fresh (pOf M D d w) hs.length (2 ^ hs.length) hCand 0 0⟩ := by
+    simp only [candPairState, candErrPrefix, Nat.mul_pos (pOf_N_pos M D d w) (pOf_N_pos M D d w),
+      ↓reduceIte, Nat.zero_div, Nat.zero_mod, Finset.sum_range_zero]
     rfl
-  have hv0 : ValidState M D d w s0 :=
-    h0 ▸ candPairState_valid M D d w hs hCand hlvl_lt hhs_lt hhC_lt hu0_lt (Nat.zero_le _)
-  -- Iterate `runFrom_pairCheck` over all `N * N` row-major pair indices `m`.
-  have hit := RunsValid.iterate M D d w (candPairState M D d w hs hCand) ps
+  have hv0 := h0 ▸ candPairState_valid M D d w hs hCand hlvl_lt hhs_lt hhC_lt hu0_lt (Nat.zero_le _)
+  have hit := RunsValid.iterate M D d w (candPairState M D d w hs hCand)
+    (pairStepsOf (pOf M D d w).N (pOf M D d w).twoPowB (2 ^ hs.length))
     ((pOf M D d w).N * (pOf M D d w).N) h0 hv0 fun m hmlt => by
-      let stm : NisanState :=
-        ⟨hs, { NisanScalars.fresh (pOf M D d w) hs.length (2 ^ hs.length) hCand 0
-          (m / (pOf M D d w).N) with
-          q1 := m / (pOf M D d w).N, q3 := m % (pOf M D d w).N,
-          totalErr := candErrPrefix M D d w hs hCand m }⟩
-      have hstm_eq : candPairState M D d w hs hCand m = stm := by
-        simp only [candPairState, hmlt, ↓reduceIte, stm]
-      have hvm : ValidState M D d w stm :=
-        hstm_eq ▸ candPairState_valid M D d w hs hCand hlvl_lt hhs_lt hhC_lt hu0_lt hmlt.le
+      have hvm := candPairState_valid M D d w hs hCand hlvl_lt hhs_lt hhC_lt hu0_lt hmlt.le
+      simp only [candPairState, hmlt, ↓reduceIte] at hvm ⊢
       have hdiv : m / (pOf M D d w).N < (pOf M D d w).N := Nat.div_lt_of_lt_mul hmlt
       have hmod : m % (pOf M D d w).N < (pOf M D d w).N := Nat.mod_lt _ (pOf_N_pos M D d w)
-      have hnewErr : pairErrNext M D d w stm hvm = candErrPrefix M D d w hs hCand (m + 1) := by
-        dsimp only [pairErrNext, candErrPrefix, stm, NisanScalars.fresh]
-        rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton,
-          List.sum_singleton]
-        simp only [candCellErr, hdiv, hmod, and_self, ↓reduceDIte]
+      have hnewErr : pairErrNext M D d w _ hvm = candErrPrefix M D d w hs hCand (m + 1) := by
+        simp only [pairErrNext, candErrPrefix, Finset.sum_range_succ, NisanScalars.fresh,
+          candCellErr, hdiv, hmod, and_self, ↓reduceDIte]
       have hnext_eq :
           phase2NextState (pOf M D d w) hs hs.length (2 ^ hs.length) hCand
-            (m / (pOf M D d w).N) (m % (pOf M D d w).N) (pairErrNext M D d w stm hvm) =
-          candPairState M D d w hs hCand (m + 1) :=
-        (congrArg (phase2NextState (pOf M D d w) hs hs.length (2 ^ hs.length) hCand
-          (m / (pOf M D d w).N) (m % (pOf M D d w).N)) hnewErr).trans
-            (candPair_advance M D d w hs hCand hmlt)
-      have hv_next : ValidState M D d w
-          (phase2NextState (pOf M D d w) hs hs.length (2 ^ hs.length) hCand
-            (m / (pOf M D d w).N) (m % (pOf M D d w).N) (pairErrNext M D d w stm hvm)) :=
-        hnext_eq ▸ candPairState_valid M D d w hs hCand hlvl_lt hhs_lt hhC_lt hu0_lt hmlt
-      rw [hstm_eq]
-      exact hnext_eq ▸ runFrom_pairCheck M D d w stm hvm rfl rfl rfl rfl rfl rfl rfl rfl hv_next
+            (m / (pOf M D d w).N) (m % (pOf M D d w).N) (pairErrNext M D d w _ hvm) =
+          candPairState M D d w hs hCand (m + 1) := by
+        rw [hnewErr]
+        exact candPair_advance M D d w hs hCand hmlt
+      have hpc := runFrom_pairCheck M D d w _ hvm rfl rfl rfl rfl rfl rfl rfl rfl
+        (hnext_eq ▸ candPairState_valid M D d w hs hCand hlvl_lt hhs_lt hhC_lt hu0_lt hmlt)
+      change RunsValid M D d w _ _ (phase2NextState (pOf M D d w) hs hs.length (2 ^ hs.length)
+        hCand (m / (pOf M D d w).N) (m % (pOf M D d w).N) (pairErrNext M D d w _ hvm)) at hpc
+      rwa [hnext_eq] at hpc
   simpa only [candPairState, Nat.lt_irrefl, ↓reduceIte] using hit
 
 /-- Existence of a good Toeplitz hash seed `h < twoPow3B1` at level `hs`. -/
@@ -820,58 +676,44 @@ private theorem exists_good_seed_at_level (hs : List ℕ) :
         squaringErrNat (compactCoinStep M D w) (pOf M D d w).b hs h ≤
         (pOf M D d w).twoPow2B := by
   set P := pOf M D d w
-  set ℓ := Nat.log2 w.length
-  let logN := D * Fintype.card (Register k) * (ℓ + 2)
+  let logN := D * Fintype.card (Register k) * (Nat.log2 w.length + 2)
   let half := 2 * logN + P.dLvl + 3
   have hb_eq : P.b = 2 * half := pOf_b M D d w
   obtain ⟨h, hh_lt, herr⟩ :=
     exists_lt_two_pow_squaringErrNat_le (compactCoinStep M D w) (by omega : 1 ≤ half) hs
   rw [← hb_eq] at hh_lt herr
   refine ⟨h, (pOf_twoPow3B1 M D d w).symm ▸ hh_lt, ?_⟩
-  -- Compare `8 * 2 ^ dLvl * N ^ 2` against `2 ^ half = 2 ^ (2 * logN + dLvl + 3)`.
   have hN_le : P.N ≤ 2 ^ logN := by
     rw [pOf_N, vertexBound_eq_pow]
-    have hm2 : w.length + 2 ≤ 2 ^ (ℓ + 2) := by
-      have : w.length < 2 ^ (ℓ + 1) := Nat.lt_log2_self
+    have hm2 : w.length + 2 ≤ 2 ^ (Nat.log2 w.length + 2) := by
+      have : w.length < 2 ^ (Nat.log2 w.length + 1) := Nat.lt_log2_self
       rw [pow_succ]
       omega
-    calc (w.length + 2) ^ (D * Fintype.card (Register k))
-        ≤ (2 ^ (ℓ + 2)) ^ (D * Fintype.card (Register k)) := Nat.pow_le_pow_left hm2 _
-      _ = 2 ^ logN := by rw [← pow_mul, mul_comm]
-  have hhalf_ge : (8 : ℝ) * (P.twoPowDLvl : ℝ) * (P.N : ℝ) ^ 2 ≤ (2 : ℝ) ^ half := by
-    have h8 : (8 : ℕ) = 2 ^ 3 := rfl
-    have h1 : 8 * P.twoPowDLvl * P.N ^ 2 ≤ 2 ^ half := by
-      rw [pOf_twoPowDLvl]
-      calc 8 * 2 ^ P.dLvl * P.N ^ 2
-          ≤ 8 * 2 ^ P.dLvl * (2 ^ logN) ^ 2 :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hN_le 2)
-        _ = 2 ^ (3 + P.dLvl + 2 * logN) := by
-            rw [h8, ← pow_mul, mul_comm logN 2, ← pow_add, ← pow_add]
-        _ = 2 ^ half := congrArg (2 ^ ·) (by omega)
-    exact_mod_cast h1
-  -- Clear denominators to recover the exact integer inequality `8 * 2^dLvl * err ≤ 2^(2b)`.
-  have h2b_pos : (0 : ℝ) < ((2 : ℝ) ^ P.b) ^ 2 := by positivity
-  have h2h_pos : (0 : ℝ) < (2 : ℝ) ^ half := by positivity
-  have h8d_pos : (0 : ℝ) < 8 * (P.twoPowDLvl : ℝ) := by
-    rw [pOf_twoPowDLvl]
-    positivity
-  have herr' : (squaringErrNat (compactCoinStep M D w) P.b hs h : ℝ) / ((2 : ℝ) ^ P.b) ^ 2 ≤
-      1 / (8 * (P.twoPowDLvl : ℝ)) := by
-    refine herr.trans ?_
-    rw [div_le_div_iff₀ h2h_pos h8d_pos, one_mul]
-    calc (P.N : ℝ) ^ 2 * (8 * (P.twoPowDLvl : ℝ))
-        = (8 : ℝ) * (P.twoPowDLvl : ℝ) * (P.N : ℝ) ^ 2 := by ring
-      _ ≤ (2 : ℝ) ^ half := hhalf_ge
-  have hmul : (8 * P.twoPowDLvl * squaringErrNat (compactCoinStep M D w) P.b hs h : ℝ) ≤
-      ((2 : ℝ) ^ P.b) ^ 2 := by
-    rw [div_le_div_iff₀ h2b_pos h8d_pos] at herr'
-    linarith
+    exact (Nat.pow_le_pow_left hm2 _).trans_eq (by rw [← pow_mul, mul_comm])
+  have h1 : 8 * P.twoPowDLvl * P.N ^ 2 ≤ 2 ^ half := by
+    have h2d : P.twoPowDLvl = 2 ^ P.dLvl := pOf_twoPowDLvl M D d w
+    rw [h2d]
+    refine (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hN_le 2)).trans_eq ?_
+    rw [show (8 : ℕ) = 2 ^ 3 from rfl, ← pow_mul, mul_comm logN 2, ← pow_add, ← pow_add]
+    exact congrArg (2 ^ ·) (by dsimp only [half]; omega)
   have h22b : ((2 : ℝ) ^ P.b) ^ 2 = (P.twoPow2B : ℝ) := by
     rw [pOf_twoPow2B]
     push_cast
     rw [← pow_mul, mul_comm]
-  rw [h22b] at hmul
-  exact_mod_cast hmul
+  rw [div_le_div_iff₀ (by positivity) (by positivity), h22b] at herr
+  have h1r : (8 * P.twoPowDLvl * P.N ^ 2 : ℝ) ≤ (2 : ℝ) ^ half := by exact_mod_cast h1
+  have herr' : (squaringErrNat (compactCoinStep M D w) P.b hs h : ℝ) * (2 : ℝ) ^ half ≤
+      (P.N : ℝ) ^ 2 * (P.twoPow2B : ℝ) := herr
+  exact_mod_cast le_of_mul_le_mul_right (a := (2 : ℝ) ^ half) (calc
+      (8 * (P.twoPowDLvl : ℝ) * (squaringErrNat (compactCoinStep M D w) P.b hs h : ℝ)) *
+        (2 : ℝ) ^ half
+      = 8 * (P.twoPowDLvl : ℝ) *
+          ((squaringErrNat (compactCoinStep M D w) P.b hs h : ℝ) * (2 : ℝ) ^ half) := by ring
+    _ ≤ 8 * (P.twoPowDLvl : ℝ) * ((P.N : ℝ) ^ 2 * (P.twoPow2B : ℝ)) :=
+        mul_le_mul_of_nonneg_left herr' (by positivity)
+    _ = (8 * (P.twoPowDLvl : ℝ) * (P.N : ℝ) ^ 2) * (P.twoPow2B : ℝ) := by ring
+    _ ≤ (2 : ℝ) ^ half * (P.twoPow2B : ℝ) := mul_le_mul_of_nonneg_right h1r (by positivity)
+    _ = (P.twoPow2B : ℝ) * (2 : ℝ) ^ half := mul_comm _ _) (by positivity)
 
 /-- Finding the first good seed `h* < twoPow3B1` for level `hs.length < dLvl`. -/
 private theorem runFrom_level (hs : List ℕ)
@@ -896,12 +738,8 @@ private theorem runFrom_level (hs : List ℕ)
   set hStar := Nat.find hex
   have hStar_spec := Nat.find_spec hex
   let cs := P.N * P.N * pairStepsOf P.N P.twoPowB (2 ^ hs.length)
-  have hcs_pos : 1 ≤ cs := by
-    have hps : 1 ≤ pairStepsOf P.N P.twoPowB (2 ^ hs.length) := by
-      dsimp only [pairStepsOf]
-      omega
-    exact Nat.mul_pos (Nat.mul_pos (pOf_N_pos M D d w) (pOf_N_pos M D d w)) hps
-  -- Reject candidates `0, ..., hStar - 1`, then accept `hStar` on the final candidate check.
+  have hcs_pos : 1 ≤ cs := Nat.mul_pos (Nat.mul_pos (pOf_N_pos M D d w) (pOf_N_pos M D d w))
+    (by dsimp only [pairStepsOf]; omega)
   let stH (j : ℕ) : NisanState := ⟨hs, .fresh P hs.length (2 ^ hs.length) j 0 0⟩
   have hv0 : ValidState M D d w (stH 0) :=
     ValidState.of_fresh M D d w hlvl_lt.le hhs_lt (Nat.zero_le _) (Nat.zero_le 4)
@@ -909,16 +747,16 @@ private theorem runFrom_level (hs : List ℕ)
   have hpre := RunsValid.iterate M D d w stH cs hStar rfl hv0 fun j hjlt => by
     have hj_lt3 : j < P.twoPow3B1 := hjlt.trans hStar_spec.1
     have hnot_good : ¬ 8 * (pOf M D d w).twoPowDLvl *
-        squaringErrNat (compactCoinStep M D w) (pOf M D d w).b hs j ≤
-        (pOf M D d w).twoPow2B := fun hok => Nat.find_min hex hjlt ⟨hj_lt3, hok⟩
-    have hcc := runFrom_candCheck M D d w hs j hlvl_lt hhs_lt hj_lt3 hu0_lt
-    simpa only [candFinalState, hnot_good, ↓reduceIte] using hcc
-  have hlast := runFrom_candCheck M D d w hs hStar hlvl_lt hhs_lt hStar_spec.1 hu0_lt
+        squaringErrNat (compactCoinStep M D w) (pOf M D d w).b hs j ≤ (pOf M D d w).twoPow2B :=
+      fun hok => Nat.find_min hex hjlt ⟨hj_lt3, hok⟩
+    simpa only [candFinalState, hnot_good, ↓reduceIte] using
+      runFrom_candCheck M D d w hs j hlvl_lt hhs_lt hj_lt3 hu0_lt
   have hlast_ok : RunsValid M D d w (stH hStar) cs (levelEntryState P (hStar :: hs)) := by
     have hok : 8 * (pOf M D d w).twoPowDLvl *
-        squaringErrNat (compactCoinStep M D w) (pOf M D d w).b hs hStar ≤
-        (pOf M D d w).twoPow2B := hStar_spec.2
-    simpa only [candFinalState, hok, ↓reduceIte] using hlast
+        squaringErrNat (compactCoinStep M D w) (pOf M D d w).b hs hStar ≤ (pOf M D d w).twoPow2B :=
+      hStar_spec.2
+    simpa only [candFinalState, hok, ↓reduceIte] using
+      runFrom_candCheck M D d w hs hStar hlvl_lt hhs_lt hStar_spec.1 hu0_lt
   refine ⟨hStar, (hStar + 1) * cs, hStar_spec.1, hStar_spec.2,
     Nat.mul_pos (Nat.succ_pos _) hcs_pos, Nat.mul_le_mul_right cs hStar_spec.1, ?_⟩
   simpa only [← Nat.succ_mul] using hpre.trans hlast_ok
@@ -939,51 +777,42 @@ private theorem runFrom_all_levels (c : ℕ)
       RunsValid M (radixExponent State c) d w
         (mkNisanStart k M (radixExponent State c) d w.length) steps
         (levelEntryState (pOf M (radixExponent State c) d w) hs) := by
-  let D := radixExponent State c
-  let P := pOf M D d w
+  set D := radixExponent State c
+  set P := pOf M D d w
   have hu0_lt := pOf_u0_lt M d w c hs_run
   induction ℓ with
   | zero =>
     refine ⟨[], 0, rfl, (fun _ h => nomatch h), (fun _ hj => absurd hj (Nat.not_lt_zero _)),
-      Nat.zero_le _, ?_⟩
-    refine ⟨?_, fun t ht => ?_, fun _ ht => absurd ht (Nat.not_lt_zero _)⟩
-    · rw [QueryMachine.runFrom_zero]
-      have hd0 : 0 < (pOf M (radixExponent State c) d w).dLvl :=
-        Nat.lt_of_lt_of_le Nat.zero_lt_one (pOf_dLvl_pos M D d w)
-      simp only [levelEntryState, List.length_nil, pow_zero, hd0, ↓reduceIte]
+      Nat.zero_le _, ⟨?_, fun t ht => ?_, fun _ ht => absurd ht (Nat.not_lt_zero _)⟩⟩
+    · have hd0 : 0 < P.dLvl := Nat.lt_of_lt_of_le Nat.zero_lt_one (pOf_dLvl_pos M D d w)
+      simp only [QueryMachine.runFrom_zero, levelEntryState, List.length_nil, pow_zero, hd0,
+        ↓reduceIte]
       rfl
     · obtain rfl := Nat.le_zero.mp ht
       rw [QueryMachine.runFrom_zero]
       exact ValidState.of_fresh M D d w (Nat.zero_le _) (fun _ h => nomatch h) (Nat.zero_le _)
         (Nat.zero_le 4) (pOf_N_pos M D d w)
   | succ ℓ ih =>
-    -- Extend `hs` by one level using `runFrom_level` and preserve the seed invariants.
     obtain ⟨hs, st1, hlen, hlt3, hgood, hst1_le, hrv1⟩ := ih (Nat.le_of_succ_le hℓ)
-    have hhs_lt : hs.length < (pOf M (radixExponent State c) d w).dLvl := hlen ▸ hℓ
+    have hhs_lt : hs.length < P.dLvl := hlen ▸ hℓ
     simp only [levelEntryState, hhs_lt, ↓reduceIte] at hrv1
     obtain ⟨hStar, st2, hhStar_lt, hhStar_good, _, hst2_le, hrv2⟩ :=
       runFrom_level M D d w hs hhs_lt hlt3 hu0_lt
-    refine ⟨hStar :: hs, st1 + st2, by simp only [List.length_cons, hlen], fun h hh => ?_,
-      fun j hj => ?_, ?_, hrv1.trans hrv2⟩
-    · rcases List.mem_cons.mp hh with rfl | hh'
-      · exact hhStar_lt
-      · exact hlt3 h hh'
-    · rcases j with _ | j
+    refine ⟨hStar :: hs, st1 + st2, by simp only [List.length_cons, hlen],
+      fun h hh => (List.mem_cons.mp hh).elim (fun e => e ▸ hhStar_lt) (hlt3 h), ?_, ?_,
+      hrv1.trans hrv2⟩
+    · rintro (_ | j) hj
       · simpa only [List.drop_succ_cons, List.drop_zero, List.getElem_cons_zero] using hhStar_good
-      · have hj' : j < hs.length := by
-          simp only [List.length_cons] at hj
-          omega
-        simpa only [List.drop_succ_cons, List.getElem_cons_succ] using hgood j hj'
-    · have hpow : 2 ^ hs.length ≤ P.twoPowDLvl := by
-        rw [pOf_twoPowDLvl]
-        exact Nat.pow_le_pow_right two_pos hhs_lt.le
-      have hmono : pairStepsOf P.N P.twoPowB (2 ^ hs.length) ≤
-          pairStepsOf P.N P.twoPowB P.twoPowDLvl := by
+      · simpa only [List.drop_succ_cons, List.getElem_cons_succ] using
+          hgood j (Nat.lt_of_succ_lt_succ hj)
+    · have hpow : 2 ^ hs.length ≤ P.twoPowDLvl :=
+        (pOf_twoPowDLvl M D d w).symm ▸ Nat.pow_le_pow_right two_pos hhs_lt.le
+      have hst2' : st2 ≤ P.twoPow3B1 * (P.N * P.N * pairStepsOf P.N P.twoPowB P.twoPowDLvl) := by
+        refine hst2_le.trans ?_
         dsimp only [pairStepsOf]
         gcongr
       rw [Nat.succ_mul]
-      exact Nat.add_le_add hst1_le
-        (hst2_le.trans (Nat.mul_le_mul_left P.twoPow3B1 (Nat.mul_le_mul_left (P.N * P.N) hmono)))
+      exact Nat.add_le_add hst1_le hst2'
 
 /-- Complete end-to-end execution of `nisanQM` from `mkNisanStart` to halting (`phase = 4`). -/
 theorem runFrom_full (c : ℕ)
@@ -992,59 +821,43 @@ theorem runFrom_full (c : ℕ)
   let D := radixExponent State c
   let P := pOf M D d w
   have hu0_lt := pOf_u0_lt M d w c hs_run
-  -- Stage 1: build all `dLvl` Toeplitz hash seeds and enter phase 3.
-  obtain ⟨hsFinal, stLvl, hlenF, hltF, hgoodF, hstLvl_le, hrvLvl⟩ :=
+  obtain ⟨hsFinal, stLvl, hlenF, -, hgoodF, hstLvl_le, hrvLvl⟩ :=
     runFrom_all_levels M d w c hs_run (pOf M (radixExponent State c) d w).dLvl le_rfl
   simp only [levelEntryState, hlenF, Nat.lt_irrefl, ↓reduceIte] at hrvLvl
   let s3 : NisanState :=
     ⟨hsFinal, .fresh (pOf M (radixExponent State c) d w) (pOf M (radixExponent State c) d w).dLvl
       (2 ^ (pOf M (radixExponent State c) d w).dLvl) 0 3 (pOf M (radixExponent State c) d w).u0⟩
-  have hvs3 : ValidState M D d w s3 := by
-    have hv := hrvLvl.valid stLvl le_rfl
-    rwa [hrvLvl.eq] at hv
-  -- Stage 2: run the phase-3 acceptance count over all `x < twoPowB`, then halt in phase 4.
+  have hvs3 : ValidState M D d w s3 := hrvLvl.valid_end
   let accFinal := ((List.range P.twoPowB).filter fun x =>
     bad (k := k) (State := State) P.B P.m
       (walkOfSeeds (compactCoinStep M D w) P.b hsFinal x ⟨P.u0, hu0_lt⟩).val).length
   let sHalt : NisanState :=
     ⟨hsFinal, { s3.sc with phase := 4, x := P.twoPowB, accCnt := accFinal }⟩
-  have hacc_le : accFinal ≤ P.twoPowB := by
-    simpa only [List.length_range] using List.length_filter_le _ (List.range P.twoPowB)
   have hvsHalt : ValidState M D d w sHalt :=
-    hvs3.withPhase (pOf_N_pos M D d w) (Nat.zero_le _) (Nat.zero_le _) le_rfl le_rfl hacc_le
+    hvs3.withPhase (pOf_N_pos M D d w) (Nat.zero_le _) (Nat.zero_le _) le_rfl le_rfl
+      (by simpa only [List.length_range] using List.length_filter_le _ (List.range P.twoPowB))
       (Nat.zero_le _) hu0_lt
-  have hwalk3 : walkLenOf s3.sc = P.twoPowDLvl := by
-    dsimp only [walkLenOf, s3, NisanScalars.fresh]
-    simp only [show (3 : ℕ) ≠ 2 by decide, ↓reduceIte]
-    exact (pOf_twoPowDLvl M D d w).symm
-  have hstep3 :
-      (nisanQM M).next (countLoopDoneState M D d w s3 accFinal,
-        (nisanQM M).read w (countLoopDoneState M D d w s3 accFinal)) = sHalt := by
-    simp [nisanQM, scalarNext, countLoopDoneState, s3, sHalt, startVertexOf, NisanScalars.fresh,
-      P, D]
-  have hcnt3 : countLoopPrefix M D d w s3 hu0_lt (pOf M D d w).twoPowB = accFinal := by
-    have h30 : (3 : ℕ) ≠ 0 := by decide
-    have h31 : (3 : ℕ) ≠ 1 := by decide
-    have h32 : (3 : ℕ) ≠ 2 := by decide
-    simp only [countLoopPrefix, accFinal, phaseHit, startVertexOf, s3, NisanScalars.fresh,
-      P, D, h30, h31, h32, ↓reduceIte]
-    rfl
-  have hph3 : s3.sc.phase < 4 := by
-    dsimp only [s3, NisanScalars.fresh]
-    decide
-  have hleg3 := runFrom_countPhase_snoc M D d w s3 sHalt hvs3 hph3 rfl rfl rfl rfl hu0_lt
-    hwalk3 hcnt3 hstep3 hvsHalt
-  have htot := hrvLvl.trans hleg3
-  have hpEnd : ((nisanQM M).runFrom w (mkNisanStart k M (radixExponent State c) d w.length)
-      (stLvl + (P.twoPowB * (P.twoPowDLvl + 1) + 1))).sc.p = P := by
-    rw [htot.eq]
-    rfl
+  have htot := hrvLvl.trans <| runFrom_countPhase_snoc M D d w s3 sHalt hvs3 (by decide : 3 < 4)
+    rfl rfl rfl rfl hu0_lt (L := P.twoPowDLvl) (cnt := accFinal)
+    (by
+      dsimp only [walkLenOf, s3, NisanScalars.fresh]
+      simp only [show (3 : ℕ) ≠ 2 by decide, ↓reduceIte]
+      exact (pOf_twoPowDLvl M D d w).symm)
+    (by
+      simp only [countLoopPrefix, phaseHit, startVertexOf, s3, NisanScalars.fresh, D,
+        show (3 : ℕ) ≠ 0 by decide, show (3 : ℕ) ≠ 1 by decide, show (3 : ℕ) ≠ 2 by decide,
+        ↓reduceIte]
+      rfl)
+    (by simp [nisanQM, scalarNext, countLoopDoneState, s3, sHalt, startVertexOf,
+      NisanScalars.fresh, P, D])
+    hvsHalt
   refine ⟨hsFinal, stLvl + (P.twoPowB * (P.twoPowDLvl + 1) + 1),
-    ⟨hlenF, hgoodF, by omega, Nat.add_le_add_right hstLvl_le _, ?_, htot.notHalted, htot.valid,
-      hpEnd, by rw [htot.eq]⟩⟩
-  rw [htot.eq]
-  simp only [nisanQM, sHalt, decide_eq_true_eq]
-  omega
+    ⟨hlenF, hgoodF, by omega, Nat.add_le_add_right hstLvl_le _, ?_, htot.notHalted, htot.valid, ?_,
+      by rw [htot.eq]⟩⟩
+  · rw [htot.eq]
+    exact decide_eq_true le_rfl
+  · rw [htot.eq]
+    rfl
 
 end Trajectory
 
