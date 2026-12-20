@@ -7,21 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
-public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-public import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.SuppCases
-
 public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
-
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.SuppCases
 
 /-! # Internal primary-input clock and auxiliary-prefix machines
 
@@ -58,7 +49,7 @@ theorem IsOraclePPTWithAux.isOraclePPTOn {program : α → List Bool → Functio
       (ComputableInPolyTime.of_eq (encOut := encBits)
         (f := encProd input encBits) fun _ => rfl)).congr fun (a, z) State oracle s => ?_
     have hundelimit : clock (encProd input encBits (a, z)) = c * ((input a).length + 1) ^ d := by
-      simp [clock, encProd_apply, undelimit_delimit_append]
+      simp only [clock, encProd_apply, coe_encBits, id_eq, undelimit_delimit_append]
     rw [hundelimit, ← h a z State oracle s]
   exact IsOraclePPTOn.iff_encoded.mpr htidy.isOraclePPTOn
 
@@ -541,6 +532,15 @@ theorem IsOraclePPTWithAux.exists_run_interpret_take
   simp only [encProd_apply, coe_encBits, id]
   rw [machine.runOracle_append_take_of_le hm]
 
+private theorem exists_poly_trunc_bound {middle : β ↪ List Bool} {prepare : α → β}
+    (hprepare : ComputableInPolyTime prepare input middle) (c d : ℕ) :
+    ∃ C D : ℕ, ∀ a : α, c * ((middle (prepare a)).length + 1) ^ d ≤
+      C * ((input a).length + 1) ^ D := by
+  have hbound : ComputableInPolyTime
+      (fun a : α => c * ((middle (prepare a)).length + 1) ^ d) input encUnary := by
+    fun_prop
+  exact hbound.polyBounded.exists_le
+
 /-- Polynomial-time deterministic preprocessing of the primary input preserves `IsPPTWithAux`. -/
 theorem IsPPTWithAux.preprocess {γ : Type} {middle : β ↪ List Bool} {out : γ ↪ List Bool}
     {program : β → List Bool → ProbComp γ} {prepare : α → β}
@@ -548,10 +548,7 @@ theorem IsPPTWithAux.preprocess {γ : Type} {middle : β ↪ List Bool} {out : �
     (hprepare : ComputableInPolyTime prepare input middle) :
     IsPPTWithAux input out (fun a z => program (prepare a) z) := by
   obtain ⟨c, d, htake⟩ := h.exists_eval_take
-  have hbound : ComputableInPolyTime
-      (fun a : α => c * ((middle (prepare a)).length + 1) ^ d) input encUnary := by
-    fun_prop
-  obtain ⟨C, D, hle⟩ := hbound.polyBounded.exists_le
+  obtain ⟨C, D, hle⟩ := exists_poly_trunc_bound hprepare c d
   have hppt : IsPPTOn (encProd input encBits) out (fun (a, z) => program (prepare a) z) :=
     h.isPPTOn.preprocess (prepare := fun (a, z) => (prepare a, z)) (by fun_prop)
   exact (hppt.isPPTWithAux_take C D).congr fun a z => htake (prepare a) z (hle a)
@@ -564,10 +561,7 @@ theorem IsOraclePPTWithAux.preprocess {γ : Type} {middle : β ↪ List Bool} {o
     (hprepare : ComputableInPolyTime prepare input middle) :
     IsOraclePPTWithAux input out (fun a z => program (prepare a) z) := by
   obtain ⟨c, d, htake⟩ := h.exists_run_interpret_take
-  have hbound : ComputableInPolyTime
-      (fun a : α => c * ((middle (prepare a)).length + 1) ^ d) input encUnary := by
-    fun_prop
-  obtain ⟨C, D, hle⟩ := hbound.polyBounded.exists_le
+  obtain ⟨C, D, hle⟩ := exists_poly_trunc_bound hprepare c d
   have hppt : IsOraclePPTOn (encProd input encBits) out (fun (a, z) => program (prepare a) z) :=
     h.isOraclePPTOn.preprocess (prepare := fun (a, z) => (prepare a, z)) (by fun_prop)
   exact (hppt.isOraclePPTWithAux_take C D).congr fun a z State oracle s =>
