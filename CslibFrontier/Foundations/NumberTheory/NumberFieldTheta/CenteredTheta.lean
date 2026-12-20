@@ -71,7 +71,8 @@ variable (K : Type*) [Field K] [NumberField K]
 @[expose] def mixedThetaCovolume (I : (FractionalIdeal (𝓞 K)⁰ K)ˣ) : ℝ :=
   (FractionalIdeal.absNorm (I : FractionalIdeal (𝓞 K)⁰ K) : ℝ) * Real.sqrt |(discr K : ℝ)|
 
-private theorem mixedThetaCovolume_pos (I : (FractionalIdeal (𝓞 K)⁰ K)ˣ) :
+/-- `mixedThetaCovolume K I` is strictly positive. -/
+theorem mixedThetaCovolume_pos (I : (FractionalIdeal (𝓞 K)⁰ K)ˣ) :
     0 < mixedThetaCovolume K I := by
   have hnorm : (0 : ℝ) < FractionalIdeal.absNorm (I : FractionalIdeal (𝓞 K)⁰ K) := by
     exact_mod_cast (FractionalIdeal.absNorm_nonneg _).lt_of_ne'
@@ -311,7 +312,8 @@ theorem mixedRadialTheta_add_unitShift (I : (FractionalIdeal (𝓞 K)⁰ K)ˣ) (
     (mixedThetaShape K I t u) _ _
 
 open Classical in
-private theorem norm_sq_traceRadialScale_ge {q : InfinitePlace K → ℝ} (hq : ∀ w, q w ≠ 0)
+/-- Lower bound `d ^ 2 * ‖x‖ ^ 2 ≤ ‖traceRadialScale K q hq x‖ ^ 2` when `0 ≤ d ≤ q w`. -/
+theorem norm_sq_traceRadialScale_ge {q : InfinitePlace K → ℝ} (hq : ∀ w, q w ≠ 0)
     {d : ℝ} (hd : 0 ≤ d) (hdq : ∀ w, d ≤ q w)
     (x : mixedEmbedding.euclidean.mixedSpace K) :
     d ^ 2 * ‖x‖ ^ 2 ≤ ‖traceRadialScale K q hq x‖ ^ 2 := by
@@ -423,6 +425,19 @@ open Classical in
 `unitAngularParamSet K` ([Hecke1917Zeta, §3, pp. 86–87]). -/
 @[expose] def mixedAngularAverage (I : (FractionalIdeal (𝓞 K)⁰ K)ˣ) (t : ℝ) : ℂ :=
   ∫ u in unitAngularParamSet K, mixedRadialTheta K I t u
+
+open Classical in
+/-- Expresses `mixedAngularAverage K I t - 1` as the angular integral of
+`mixedRadialTheta K I t - 1`. -/
+theorem mixedAngularAverage_sub_one_eq (I : (FractionalIdeal (𝓞 K)⁰ K)ˣ) (t : ℝ) :
+    mixedAngularAverage K I t - 1 =
+      ∫ u in unitAngularParamSet K, (mixedRadialTheta K I t u - 1) := by
+  have hone : (∫ _ in unitAngularParamSet K, (1 : ℂ)) = 1 := by
+    rw [setIntegral_const, Measure.real_def, volume_unitAngularParamSet (K := K),
+      ENNReal.toReal_one, one_smul]
+  rw [integral_sub (integrableOn_mixedRadialTheta K I t)
+    (integrableOn_const (hs := by rw [volume_unitAngularParamSet]; exact ENNReal.one_ne_top)),
+    hone, mixedAngularAverage]
 
 open Classical in
 /-- Angular-averaged centered theta transformation identity:

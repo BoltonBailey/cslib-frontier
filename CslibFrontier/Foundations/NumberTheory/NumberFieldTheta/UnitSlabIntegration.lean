@@ -64,6 +64,13 @@ theorem measurableSet_unitAngularParamSet : MeasurableSet (unitAngularParamSet K
   MeasurableSet.univ_pi fun _ ↦ measurableSet_Ico
 
 open Classical in
+/-- `unitAngularParamSet K` has unit Lebesgue measure. -/
+theorem volume_unitAngularParamSet :
+    (volume : Measure ({w : InfinitePlace K // w ≠ w₀} → ℝ)) (unitAngularParamSet K) = 1 := by
+  rw [unitAngularParamSet, MeasureTheory.volume_pi_pi]
+  simp [Real.volume_Ico]
+
+open Classical in
 /-- Measurable equivalence splitting `realSpace K` into the `w₀`-coordinate and the remaining
 coordinates `{w : InfinitePlace K // w ≠ w₀} → ℝ`. -/
 @[expose] def unitRadialAngularEquiv :

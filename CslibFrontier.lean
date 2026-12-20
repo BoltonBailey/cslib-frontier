@@ -3303,6 +3303,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QPH
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Concrete
 public import CslibFrontier.DataStructure.HashFamily.Memory
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification.WireClasses
+public import CslibFrontier.Foundations.NumberTheory.DedekindZeta.MixedThetaMellin
 public import CslibFrontier.Computability.Complexity.Problems.RationalIntegerProgramming
 public import CslibFrontier.Computability.Circuit.SlpStep
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Source
@@ -4927,6 +4928,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Samples
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Admissible
 public import CslibFrontier.Foundations.Data.Fintype.Sum
 public import CslibFrontier.Foundations.Analysis.NewmanRational.PolyLowerBound
+public import CslibFrontier.Foundations.NumberTheory.DedekindZeta.AngularAverageDecay
 public import CslibFrontier.Computability.Streaming.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Concrete
@@ -14904,6 +14906,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.SupportCompression
 public import CslibFrontier.Algorithms.Lean.KCenter.Gonzalez
+public import CslibFrontier.Foundations.NumberTheory.DedekindZeta.HolomorphicContinuation
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayout
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Normalize
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion

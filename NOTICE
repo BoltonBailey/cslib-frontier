@@ -269,9 +269,10 @@ Copyright (c) 2026 Matteo Cipollina.
 Authors: Matteo Cipollina, Abdulrahman Diaa.
 
 The Dedekind zeta ideal-class cone series, Archimedean Gaussian Mellin transforms,
-and fundamental-cone Mellin unfolding in CslibFrontier/Foundations/NumberTheory/DedekindZeta/
-({IdealClassConeSeries,GaussianConeMellin,MixedConeMellin}.lean) adapt
-https://github.com/AxiomMath/DedekindZetaZeroFree, revision
+fundamental-cone Mellin unfolding, angular-average decay estimates, weak functional-equation pair,
+and meromorphic continuation in CslibFrontier/Foundations/NumberTheory/DedekindZeta/
+({IdealClassConeSeries,GaussianConeMellin,MixedConeMellin,AngularAverageDecay,MixedThetaMellin,
+HolomorphicContinuation}.lean) adapt https://github.com/AxiomMath/DedekindZetaZeroFree, revision
 15f9d0d31f2336fbc38f8c111e8d3b46e337bfe4 (itself incorporating ideal-class cone and Gaussian
 Mellin helpers from https://github.com/LeanPool/lean-pool, revision
 68aa6ee63d20ad76bcc15f595adfc72949991f06), under the Apache License, Version 2.0 (see LICENSE).
