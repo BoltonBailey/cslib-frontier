@@ -47,6 +47,7 @@ lopsided local lemma weakens the hypothesis and strictly generalizes Theorem 1.2
 public section
 
 open MeasureTheory ProbabilityTheory Finset
+open Cslib.ForMathlib.ProbabilityTheory (indepSet_infinitePi_of_dependsOn)
 open scoped ENNReal
 
 namespace Cslib.Probability.MoserTardos

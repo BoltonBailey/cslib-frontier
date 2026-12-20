@@ -102,6 +102,7 @@ theorem eq_predecessor_of_copyChain_sources (qs : List ℕ) (labels : ℕ) (val 
     rw [hsource p hp, hsource q (hlt.trans hp), hlabel]
 
 open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.List (computableInPolyTime_lastOcc)
 
 /-- Compute a copy input's supplying port. Labels and the result index are binary, and the
 scan bound is unary. The result encodes the label first and the port bit second. -/
@@ -115,7 +116,7 @@ theorem computableInPolyTime_copyChainPredecessor {α : Type} {inp : α ↪ List
   unfold copyChainPredecessor
   option_match_to_elim
   apply optionElimWithInput (encB := encUnary)
-  · exact List.computableInPolyTime_lastOcc hqs (listGetDWithInput hqs hp 0) hp
+  · exact computableInPolyTime_lastOcc hqs (listGetDWithInput hqs hp 0) hp
   · polytime
   · exact (binary_add' (hlabels.comp (fst inp encUnary))
       (unary_to_binary.comp (snd inp encUnary))).prod (.const true)

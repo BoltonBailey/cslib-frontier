@@ -81,7 +81,7 @@ private theorem two_mul_rootKeys_add_le {m : ℕ} (c : BTree α β) (hr : 2 * c.
   cases c with
   | leaf => simp
   | node first rest =>
-    exact Nat.add_mul_pred_le hr
+    exact Cslib.ForMathlib.Nat.add_mul_pred_le hr
       (by have := height_first_succ_le (first := first) (rest := rest); omega)
 
 /-- For an occupied first child of a node and per-level charge `m ≥ 4 * t - 2`, the child's

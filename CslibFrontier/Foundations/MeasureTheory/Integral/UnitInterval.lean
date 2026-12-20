@@ -17,17 +17,20 @@ import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 This file collects elementary interval-integral identities shared across combinatorics,
 complexity, and optimal-stopping proofs:
 
-* `MeasureTheory.integral_sum_mul_pow`: integrating a polynomial over `[0, 1]` gives
-  `∫₀¹ ∑ i < m, c i * r ^ i dr = ∑ i < m, c i / (i + 1)`.
-* `MeasureTheory.integral_pow_mul_one_sub_pow`: the elementary Beta integral for natural exponents,
-  `∫₀¹ r ^ i * (1 - r) ^ j dr = i! * j! / (i + j + 1)!`, proved by induction on `j`.
-* `MeasureTheory.ofReal_intervalIntegral_eq_lintegral`: converting a nonnegative Bochner interval
-  integral on `[a, b]` to a Lebesgue integral over `Set.Ioo a b`.
+* `Cslib.ForMathlib.MeasureTheory.integral_sum_mul_pow`: integrating a polynomial over `[0, 1]`
+  gives `∫₀¹ ∑ i < m, c i * r ^ i dr = ∑ i < m, c i / (i + 1)`.
+* `Cslib.ForMathlib.MeasureTheory.integral_pow_mul_one_sub_pow`: the elementary Beta integral for
+  natural exponents, `∫₀¹ r ^ i * (1 - r) ^ j dr = i! * j! / (i + j + 1)!`, proved by induction on
+  `j`.
+* `Cslib.ForMathlib.MeasureTheory.ofReal_intervalIntegral_eq_lintegral`: converting a nonnegative
+  Bochner interval integral on `[a, b]` to a Lebesgue integral over `Set.Ioo a b`.
 -/
 
 public section
 
-namespace MeasureTheory
+open MeasureTheory
+
+namespace Cslib.ForMathlib.MeasureTheory
 
 open Finset
 open scoped ENNReal
@@ -84,4 +87,4 @@ theorem ofReal_intervalIntegral_eq_lintegral {f : ℝ → ℝ} {a b : ℝ}
   filter_upwards [ae_restrict_mem measurableSet_Ioc] with w hw
   exact hnn w hw
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory

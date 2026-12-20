@@ -89,6 +89,7 @@ namespace Cslib.Probability.OptimalStopping.ProphetSecretary
 open Cslib.Probability.PMF
 open Cslib.Probability.OptimalStopping
 open Cslib.Probability.OptimalStopping.Prophet
+open Cslib.ForMathlib.MeasureTheory (integral_pow_mul_one_sub_pow)
 open scoped ENNReal NNReal
 
 /-- Expected reward of the single-threshold rule `(τ, coin)` when items with laws `μ` arrive in a
@@ -168,7 +169,7 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
     refine Finset.sum_congr rfl fun S hS => ?_
     have hSle : S.card ≤ n - 1 := hUcard ▸ Finset.card_le_card (Finset.mem_powerset.mp hS)
     have hn1 : 1 ≤ n := Nat.pos_of_ne_zero (Fin.pos i).ne'
-    rw [intervalIntegral.integral_const_mul, MeasureTheory.integral_pow_mul_one_sub_pow,
+    rw [intervalIntegral.integral_const_mul, integral_pow_mul_one_sub_pow,
       show S.card + (n - 1 - S.card) + 1 = n by omega, Nat.cast_mul]
     ring
   have hfiber : (∑ σ : Equiv.Perm (Fin n),

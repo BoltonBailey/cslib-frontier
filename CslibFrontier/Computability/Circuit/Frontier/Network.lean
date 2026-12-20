@@ -249,7 +249,7 @@ some `t`, by the discrete intermediate value theorem. -/
 theorem exists_ncard_readIn_initial_eq [Finite ι] (π : Layout V)
     (hm : ∀ v, (N.readAt v).ncard ≤ 1) {k : ℕ} (hk : k ≤ N.read.ncard) :
     ∃ t ≤ Nat.card V, (N.readIn (π.initial t)).ncard = k := by
-  refine Nat.exists_eq_of_forall_le_add_one
+  refine Cslib.ForMathlib.Nat.exists_eq_of_forall_le_add_one
     (a := fun t => (N.readIn (π.initial t)).ncard) (by simp)
     (by rwa [π.initial_of_card_le le_rfl]) fun t ht => ?_
   rw [π.initial_succ ht]

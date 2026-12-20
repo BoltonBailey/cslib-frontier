@@ -35,6 +35,7 @@ public section
 namespace Cslib.Complexity.NCL.Planar
 
 open Diagram
+open Cslib.ForMathlib.Nat (card_subtype_sum)
 open scoped BigOperators
 
 private theorem card_fiber_castAdd {A B : Type*} [Finite A] [Finite B] {n m : ℕ}
@@ -42,7 +43,7 @@ private theorem card_fiber_castAdd {A B : Type*} [Finite A] [Finite B] {n m : �
     Nat.card {v : A ⊕ B //
       Sum.elim (fun a => (f a).castAdd m) (fun b => Fin.natAdd n (g b)) v = i.castAdd m} =
       Nat.card {a // f a = i} := by
-  simp only [Nat.card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
+  simp only [card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
   let : IsEmpty {b // Fin.natAdd n (g b) = i.castAdd m} :=
     ⟨fun b => absurd (congrArg Fin.val b.property) (by simp; omega)⟩
   simpa only [Nat.card_of_isEmpty, Nat.add_zero] using
@@ -53,7 +54,7 @@ private theorem card_fiber_natAdd {A B : Type*} [Finite A] [Finite B] {n m : ℕ
     Nat.card {v : A ⊕ B //
       Sum.elim (fun a => (f a).castAdd m) (fun b => Fin.natAdd n (g b)) v = Fin.natAdd n i} =
       Nat.card {b // g b = i} := by
-  simp only [Nat.card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
+  simp only [card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
   let : IsEmpty {a // (f a).castAdd m = Fin.natAdd n i} :=
     ⟨fun a => absurd (congrArg Fin.val a.property) (by simp; omega)⟩
   simpa only [Nat.card_of_isEmpty, Nat.zero_add] using
@@ -155,7 +156,7 @@ theorem capVertexOrigin_fiber_le {E : Type*} (c : E → Color) :
     change Nat.card {v : (Gadgets.Wire.cap (c e₀)).Vtx Prim.interp ⊕
         (planarizeAlong Cell.expand (Sinks.caps c es).diagram).Vtx Prim.interp //
       Sum.elim (fun _ => e₀) (capVertexOrigin c es) v = e} ≤ 16
-    simp only [Nat.card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
+    simp only [card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
     by_cases he : e₀ = e
     · subst e
       let : IsEmpty {v : (planarizeAlong Cell.expand (Sinks.caps c es).diagram).Vtx Prim.interp //
@@ -190,7 +191,7 @@ theorem planeVertexOrigin_row_fiber_le {m : ℕ} (vs : List (Vertex (Fin m)))
         (fun v => .crossing (crossingOrigin Cell.expand _
           (routing vs (color vs) hw).noGens v))
         (fun v => .cap (capVertexOrigin (color vs) (List.finRange m) v))) v) = r} ≤ _
-  simp only [Nat.card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
+  simp only [card_subtype_sum, Sum.elim_inl, Sum.elim_inr]
   have hs := card_fiber_comp_le (sourceVertexOrigin (fun p => color vs p.edge) vs)
     (fun i => row (.vertex i)) r 1 (sourceVertexOrigin_fiber_le _ vs)
   have hc := card_fiber_comp_le (capVertexOrigin (color vs) (List.finRange m))

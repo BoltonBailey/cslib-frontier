@@ -15,18 +15,20 @@ public import Mathlib.Data.List.OfFn
 # Products of lists padded by ones
 
 Extending a tuple `A : Fin m → α` in a monoid by ones to a tuple of length `N ≥ m` does not
-change the product of its list (`List.prod_ofFn_dite_lt`). The monoid need not be commutative,
-so this applies to products of matrices. With `List.ofFn_mul` it lets a product of `m` factors
-be grouped into blocks of equal length when `m` is not a multiple of the block length.
+change the product of its list (`Cslib.ForMathlib.List.prod_ofFn_dite_lt`). The monoid need not be
+commutative, so this applies to products of matrices. With `List.ofFn_mul` it lets a product of
+`m` factors be grouped into blocks of equal length when `m` is not a multiple of the block length.
 
 ## Main results
 
-* `List.prod_ofFn_dite_lt`: a product padded by ones equals the unpadded product.
+* `Cslib.ForMathlib.List.prod_ofFn_dite_lt`: a product padded by ones equals the unpadded product.
 -/
 
 public section
 
-namespace List
+open List
+
+namespace Cslib.ForMathlib.List
 
 variable {α : Type*} [Monoid α]
 
@@ -44,4 +46,4 @@ theorem prod_ofFn_dite_lt {m N : ℕ} (h : m ≤ N) (A : Fin m → α) :
         dite_eq_right (by simp only [Fin.val_last]; omega), mul_one]
       exact ih (by omega)
 
-end List
+end Cslib.ForMathlib.List

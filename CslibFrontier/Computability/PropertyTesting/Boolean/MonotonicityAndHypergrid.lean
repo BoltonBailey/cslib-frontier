@@ -69,6 +69,7 @@ public section
 namespace Cslib
 
 open Finset Function
+open Cslib.ForMathlib.Fintype (sum_eq_add_add_sum_erase_erase)
 open scoped BigOperators
 
 namespace PosetMonotonicity
@@ -1104,7 +1105,7 @@ private theorem sortGridLine_swapGrid {ι : Type*} [DecidableEq ι] {m : ℕ}
   have hcount : #(univ.filter (fun c : Fin m => swapGrid i a b f (update x i c) = false)) =
       #(univ.filter (fun c : Fin m => f (update x i c) = false)) := by
     simp only [Finset.card_filter]
-    rw [Fintype.sum_eq_add_add_sum_erase_erase hab, Fintype.sum_eq_add_add_sum_erase_erase hab]
+    rw [sum_eq_add_add_sum_erase_erase hab, sum_eq_add_add_sum_erase_erase hab]
     congr 1
     · simp only [swapGrid, update_self, update_idem, ↓reduceIte, hab.symm]
       cases f (update x i a) <;> cases f (update x i b) <;> rfl
@@ -1161,7 +1162,7 @@ private theorem gridBinSearchViolCount_swapGrid_le {ι : Type*} [Fintype ι] [De
     simp only [hjval]
   rw [hsum (swapGrid i a b f), hsum f]
   refine Finset.sum_le_sum fun x' _ => ?_
-  rw [Fintype.sum_eq_add_add_sum_erase_erase hab, Fintype.sum_eq_add_add_sum_erase_erase hab]
+  rw [sum_eq_add_add_sum_erase_erase hab, sum_eq_add_add_sum_erase_erase hab]
   refine Nat.add_le_add ?_ (Finset.sum_le_sum fun c hc => le_of_eq ?_)
   · have hfa : (fun t => swapGrid i a b f (update (e.symm (a, x')) j t)) =
         fun t => f (update (e.symm (a, x')) j t) && f (update (e.symm (b, x')) j t) := by
@@ -1207,8 +1208,8 @@ private theorem gridPotential_swapGrid_lt {ι : Type*} [Fintype ι] [DecidableEq
       (∑ c : Fin m, if swapGrid i a b f (e.symm (c, x')) = false then c.val else 0) ≤
         ∑ c : Fin m, if f (e.symm (c, x')) = false then c.val else 0 := by
     intro x'
-    rw [Fintype.sum_eq_add_add_sum_erase_erase hab.ne,
-      Fintype.sum_eq_add_add_sum_erase_erase hab.ne]
+    rw [sum_eq_add_add_sum_erase_erase hab.ne,
+      sum_eq_add_add_sum_erase_erase hab.ne]
     refine Nat.add_le_add ?_ (le_of_eq (Finset.sum_congr rfl fun c hc => ?_))
     · simp only [swapGrid, e, Equiv.funSplitAt_symm_apply, ↓reduceDIte, ↓reduceIte, hab.ne',
         update_funSplitAt_symm_self]
@@ -1221,7 +1222,7 @@ private theorem gridPotential_swapGrid_lt {ι : Type*} [Fintype ι] [DecidableEq
       simp [swapGrid, e, hca, hcb]
   let x₀' : {k : ι // k ≠ i} → Fin m := (e x₀).2
   refine Finset.sum_lt_sum (fun x' _ => hle x') ⟨x₀', mem_univ _, ?_⟩
-  rw [Fintype.sum_eq_add_add_sum_erase_erase hab.ne, Fintype.sum_eq_add_add_sum_erase_erase hab.ne]
+  rw [sum_eq_add_add_sum_erase_erase hab.ne, sum_eq_add_add_sum_erase_erase hab.ne]
   have htail : ∑ c ∈ (univ.erase a).erase b,
       (if swapGrid i a b f (e.symm (c, x₀')) = false then c.val else 0) =
       ∑ c ∈ (univ.erase a).erase b, (if f (e.symm (c, x₀')) = false then c.val else 0) := by

@@ -24,8 +24,8 @@ The statements use the total Bochner integral, so they require no integrability 
 
 ## Main results
 
-* `ZLattice.integral_comp_basis`: change coordinates in a whole-space integral.
-* `ZLattice.setIntegral_comp_basis`: change coordinates in a set integral.
+* `Cslib.ForMathlib.ZLattice.integral_comp_basis`: change coordinates in a whole-space integral.
+* `Cslib.ForMathlib.ZLattice.setIntegral_comp_basis`: change coordinates in a set integral.
 
 ## References
 
@@ -34,9 +34,9 @@ These are integral forms of Mathlib's `ZLattice.volume_image_eq_volume_div_covol
 
 public section
 
-open MeasureTheory Module
+open MeasureTheory Module ZLattice
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
@@ -78,4 +78,4 @@ theorem integral_comp_basis (g : E → F) :
   rwa [Set.image_univ, (b.ofZLatticeBasis ℝ).equivFun.surjective.range_eq,
     setIntegral_univ, setIntegral_univ] at h
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

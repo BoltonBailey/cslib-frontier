@@ -81,6 +81,7 @@ by induction on the depth the bound `Q k d r` of the PPSZ recursion (`Q_le_berno
 namespace Cslib.Complexity.PPSZ
 
 open Finset Cslib.Combinatorics.BernoulliSubset
+open Cslib.ForMathlib.MeasureTheory (integral_sum_mul_pow integral_pow_mul_one_sub_pow)
 
 /-! ### The depth recursion -/
 
@@ -220,7 +221,7 @@ theorem qbar_three_two : qbar 3 2 = 31 / 70 := by
     fun r _ => by
       simp only [Q_succ, Q_zero, sum_range_succ, sum_range_zero, c, List.getD_cons_succ,
         List.getD_cons_zero]
-      ring, MeasureTheory.integral_sum_mul_pow]
+      ring, integral_sum_mul_pow]
   norm_num [sum_range_succ, c]
 
 /-! ### Independent inclusion -/
@@ -240,7 +241,7 @@ theorem integral_bernoulliProb (U : Finset α) (E : Finset α → Prop) [Decidab
     (by fun_prop : Continuous fun r : ℝ => r ^ #S * (1 - r) ^ (#U - #S)).intervalIntegrable 0 1]
   refine sum_congr rfl fun S hS => ?_
   have := card_le_card (mem_powerset.1 (mem_filter.1 hS).1)
-  rw [MeasureTheory.integral_pow_mul_one_sub_pow, show #S + (#U - #S) + 1 = #U + 1 by omega]
+  rw [integral_pow_mul_one_sub_pow, show #S + (#U - #S) + 1 = #U + 1 by omega]
 
 /-- Summing over the elements of the subsets of `U` is summing over the elements `y` of `U` and
 the subsets of `U` containing `y`. -/
@@ -445,7 +446,7 @@ theorem card_filter_placedBefore_div_factorial {x : Fin n} {S : Finset (Fin n)} 
       ∫ r in (0 : ℝ)..1, r ^ #S * (1 - r) ^ (n - 1 - #S) := by
   have hs := card_lt_of_notMem hx
   unfold placedBefore
-  rw [MeasureTheory.integral_pow_mul_one_sub_pow, Equiv.Perm.card_filter_symm_lt_symm_eq hx,
+  rw [integral_pow_mul_one_sub_pow, Equiv.Perm.card_filter_symm_lt_symm_eq hx,
     show #S + (n - 1 - #S) + 1 = n by omega]
   push_cast; rfl
 

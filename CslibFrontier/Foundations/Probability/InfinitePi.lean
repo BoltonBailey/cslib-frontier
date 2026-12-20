@@ -23,18 +23,18 @@ algorithmic local lemma.
 
 ## Main results
 
-* `ProbabilityTheory.indepFun_infinitePi_of_dependsOn`,
-  `ProbabilityTheory.indepSet_infinitePi_of_dependsOn`: functions and events of disjoint finite
-  sets of coordinates are independent under `Measure.infinitePi`.
-* `MeasureTheory.measurableSet_of_dependsOn`: with countable discrete coordinates, a set
-  determined by finitely many coordinates is measurable.
+* `Cslib.ForMathlib.ProbabilityTheory.indepFun_infinitePi_of_dependsOn`,
+  `Cslib.ForMathlib.ProbabilityTheory.indepSet_infinitePi_of_dependsOn`: functions and events of
+  disjoint finite sets of coordinates are independent under `Measure.infinitePi`.
+* `Cslib.ForMathlib.MeasureTheory.measurableSet_of_dependsOn`: with countable discrete coordinates,
+  a set determined by finitely many coordinates is measurable.
 -/
 
 public section
 
-open MeasureTheory Finset
+open MeasureTheory ProbabilityTheory Finset
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 variable {ι : Type*} {Ω : ι → Type*} [∀ i, MeasurableSpace (Ω i)]
   {P : ∀ i, Measure (Ω i)} [∀ i, IsProbabilityMeasure (P i)]
@@ -64,9 +64,9 @@ theorem indepSet_infinitePi_of_dependsOn {A B : Set (Π i, Ω i)} (hA : Measurab
     (measurable_mem.2 hB) hAS hBT hST).measure_inter_preimage_eq_mul {True} {True}
       (measurableSet_singleton _) (measurableSet_singleton _)
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory
 
-namespace MeasureTheory
+namespace Cslib.ForMathlib.MeasureTheory
 
 variable {ι : Type*} {Ω : ι → Type*} [∀ i, MeasurableSpace (Ω i)] [∀ i, Countable (Ω i)]
   [∀ i, MeasurableSingletonClass (Ω i)]
@@ -79,4 +79,4 @@ theorem measurableSet_of_dependsOn {A : Set (∀ i, Ω i)} {S : Finset ι}
     ⟨fun hx => ⟨x, hx, rfl⟩, fun ⟨y, hy, hxy⟩ => Eq.mp (h fun i hi => congrFun hxy ⟨i, hi⟩) hy⟩
   exact hA ▸ Finset.measurable_restrict S (Set.to_countable _).measurableSet
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory

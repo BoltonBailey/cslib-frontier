@@ -103,7 +103,7 @@ theorem prod_ofFn_pad_ones {G : Type*} [Monoid G] {M m : ℕ} (hm : m ≤ M)
     (f : ∀ i < m, G) :
     (List.ofFn fun i : Fin M => if hi : i.val < m then f i.val hi else 1).prod =
       (List.ofFn fun i : Fin m => f i.val i.isLt).prod :=
-  List.prod_ofFn_dite_lt hm fun i => f i.val i.isLt
+  Cslib.ForMathlib.List.prod_ofFn_dite_lt hm fun i => f i.val i.isLt
 
 /-- Grouping a product of `R * B` elements into `R` consecutive blocks of length `B` preserves the
 monoid product. -/

@@ -45,12 +45,13 @@ of Majority is Stablest without Gaussian invariance smoothing loss
   `ProbabilityTheory.fourthOrderBorellCoeff_pos_iff`,
   `ProbabilityTheory.le_of_twoPointBorellDefect_le_mul_sq_mul_sq`: exact 4th-order elliptical
   geometry and exponential `K₄(ρ)` lower bound.
-* `ProbabilityTheory.twoPointBorellDefect_le_zero_of_mul_nonpos`,
-  `ProbabilityTheory.twoPointBorellDefect_le_bilinear`,
-  `ProbabilityTheory.twoPointBorellDefect_le_quartic`,
-  `ProbabilityTheory.twoPointBorellDefect_le_zero_of_unbalanced`,
-  `ProbabilityTheory.twoPointBorellDefect_le_mixed_zeroKappa`,
-  `ProbabilityTheory.twoPointBorellDefect_le_mixed_rpow`: pointwise 2-point defect bounds on `S_η`.
+* `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_zero_of_mul_nonpos`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_bilinear`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_quartic`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_zero_of_unbalanced`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_mixed_zeroKappa`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_mixed_rpow`: pointwise 2-point
+  defect bounds on `S_η`.
 
 ## Implementation notes
 

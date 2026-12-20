@@ -53,6 +53,7 @@ public section
 namespace Cslib.Circuits.DepthFive
 
 open MvPolynomial Cslib.Circuits.Arithmetic
+open Cslib.ForMathlib.List (prod_ofFn_dite_lt)
 
 variable {K : Type*} [CommSemiring K] {n : ℕ} [NeZero n]
 
@@ -82,7 +83,7 @@ private theorem prod_block_apply (t j : ℕ) (Q : Fin (t + 1) → Fin n) :
       simp [hi, hi', Matrix.one_apply]
   simp_rw [key]
   rw [Finset.prod_mul_distrib, ← List.prod_ofFn,
-    List.prod_ofFn_dite_lt (Nat.min_le_left _ _) (fun k : Fin (min t (n - j * t)) =>
+    prod_ofFn_dite_lt (Nat.min_le_left _ _) (fun k : Fin (min t (n - j * t)) =>
       (X ((⟨j * t + k, by have := k.isLt; omega⟩ : Fin n),
         Q ⟨k, by have := k.isLt; omega⟩, Q ⟨k + 1, by have := k.isLt; omega⟩) : MvPolynomial _ K)),
     List.prod_ofFn, ← map_prod, Finset.prod_ite_zero, mul_comm]
@@ -103,7 +104,7 @@ theorem exists_circuit_imm_of_le_mul (K : Type*) [CommSemiring K] {n : ℕ} [NeZ
     (fun j Q k => ((⟨j * t + k, by have := k.isLt; omega⟩ : Fin n),
       Q ⟨k, by have := k.isLt; omega⟩, Q ⟨k + 1, by have := k.isLt; omega⟩))
   refine ⟨d, hd.trans ?_, by simpa using hs⟩
-  rw [imm, ← List.prod_ofFn_dite_lt h (immMatrix K n n), List.ofFn_mul, List.prod_flatten,
+  rw [imm, ← prod_ofFn_dite_lt h (immMatrix K n n), List.ofFn_mul, List.prod_flatten,
     List.map_ofFn]
   refine congrArg (fun L : List (Matrix (Fin n) (Fin n) _) => L.prod 0 0)
     (congrArg List.ofFn (funext fun j => Matrix.ext fun a b => ?_))

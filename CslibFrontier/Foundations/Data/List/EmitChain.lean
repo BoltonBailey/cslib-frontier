@@ -20,12 +20,15 @@ The expansion retains the order and multiplicity of every emitted block.
 
 ## Main results
 
-* `List.eq_flatMap_range_of_emit`: expand such a recursion into an indexed `flatMap`.
+* `Cslib.ForMathlib.List.eq_flatMap_range_of_emit`: expand such a recursion into an indexed
+  `flatMap`.
 -/
 
 public section
 
-namespace List
+open List
+
+namespace Cslib.ForMathlib.List
 
 /-- Expand a block-emitting recursion that leaves `reserve` entries for its terminal operation.
 The new carry depends only on the absolute index; it need not equal the emitted value. -/
@@ -64,4 +67,4 @@ theorem eq_flatMap_range_of_emit {α β : Type*}
       rw [hcarry i, getD_cons_succ, getD_eq_getElem _ _ hi', getD_eq_getElem _ _ hi']
       exact congrArg (fun k => emit k (next (j + i)) rest[i]) (by omega)
 
-end List
+end Cslib.ForMathlib.List

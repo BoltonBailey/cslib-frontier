@@ -68,6 +68,7 @@ public section
 namespace Cslib.Probability.MoserTardos
 
 open Finset MeasureTheory ProbabilityTheory
+open Cslib.ForMathlib.MeasureTheory (measurableSet_of_dependsOn)
 open scoped ENNReal Cslib.Probability.PMF
 
 section Output

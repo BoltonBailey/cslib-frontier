@@ -54,6 +54,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial Cslib.Circuits
+open Cslib.ForMathlib.MvPolynomial (mapLinear coeff_mapLinear mapLinear_rename)
 open scoped LaurentSeries
 
 section FormulaComposition
@@ -174,21 +175,22 @@ theorem mapLaurentLinear_mul_basis {F E : Type*} [CommSemiring F] [CommSemiring 
         rw [map_sum]
         exact sum_congr rfl fun j _ => by rw [smul_mul_smul_comm, map_smul, smul_eq_mul, mul_comm]
 
-/-- Bilinear expansion of `MvPolynomial.mapLinear (LaurentSeries.mapLinear (B.coord c)) (P * Q)`
-along an `F`-basis `B` of `E`. -/
+/-- Bilinear expansion of
+`Cslib.ForMathlib.MvPolynomial.mapLinear (LaurentSeries.mapLinear (B.coord c)) (P * Q)` along an
+`F`-basis `B` of `E`. -/
 theorem mapMvLinear_mul_laurent {F E σ : Type*} [CommSemiring F] [CommSemiring E] [Algebra F E]
     {m : ℕ} (B : Module.Basis (Fin m) F E) (c : Fin m) (P Q : MvPolynomial σ E⸨X⸩) :
-    MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord c)) (P * Q) =
+    mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord c)) (P * Q) =
       ∑ i : Fin m, ∑ j : Fin m,
         MvPolynomial.C (HahnSeries.C (B.coord c (B i * B j))) *
-          (MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord i)) P *
-            MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j)) Q) := by
+          (mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord i)) P *
+            mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j)) Q) := by
   classical
   apply MvPolynomial.ext
   intro e
-  rw [MvPolynomial.coeff_mapLinear, MvPolynomial.coeff_mul, map_sum, MvPolynomial.coeff_sum]
+  rw [coeff_mapLinear, MvPolynomial.coeff_mul, map_sum, MvPolynomial.coeff_sum]
   simp_rw [MvPolynomial.coeff_sum, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_mul,
-    Finset.mul_sum, MvPolynomial.coeff_mapLinear]
+    Finset.mul_sum, coeff_mapLinear]
   symm
   calc ∑ i : Fin m, ∑ j : Fin m,
           ∑ pq ∈ HasAntidiagonal.antidiagonal e,
@@ -215,11 +217,11 @@ theorem mapMvLinear_mul_laurent {F E σ : Type*} [CommSemiring F] [CommSemiring 
 /-- Coefficientwise linear projection preserves border approximation (`Approximates`). -/
 theorem approximates_mapMvLinear {F E σ : Type*} [CommRing F] [CommRing E] [Algebra F E]
     (f : E →ₗ[F] F) {Q : MvPolynomial σ E⸨X⸩} {P : MvPolynomial σ E} (h : Approximates Q P) :
-    Approximates (MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear f) Q)
-      (MvPolynomial.mapLinear f P) := by
+    Approximates (mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear f) Q)
+      (mapLinear f P) := by
   intro d i hi
-  rw [MvPolynomial.coeff_mapLinear, Cslib.RingTheory.LaurentSeries.coeff_mapLinear, h d i hi,
-    MvPolynomial.coeff_mapLinear]
+  rw [coeff_mapLinear, Cslib.RingTheory.LaurentSeries.coeff_mapLinear, h d i hi,
+    coeff_mapLinear]
   split_ifs <;> simp
 
 /-- Circuit descent from `E⸨X⸩` to `F⸨X⸩` along an `F`-basis `B` of `E`, over any variable type
@@ -228,7 +230,7 @@ theorem computedWithin_coord_descent {F E σ : Type*} [CommSemiring F] [CommSemi
     {m S : ℕ} (B : Module.Basis (Fin m) F E) {Q : MvPolynomial σ E⸨X⸩}
     (hQ : ComputedWithin Q S) (j₀ : Fin m) :
     ComputedWithin
-      (MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j₀)) Q)
+      (mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j₀)) Q)
       (S * (m * (4 * m ^ 2 + 2) + 1)) := by
   classical
   obtain ⟨n', x, c, hc_le, rfl⟩ := hQ
@@ -237,7 +239,7 @@ theorem computedWithin_coord_descent {F E σ : Type*} [CommSemiring F] [CommSemi
   let U := MvPolynomial (Fin n') F⸨X⸩
   let I : Interpretation (arithSignature F⸨X⸩) U := arithInterpretationWith F⸨X⸩ MvPolynomial.C
   let coordFn (k : ℕ) (j : Fin m) : (Fin n' → U) → U := fun z =>
-    aeval z (MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j)) (l k))
+    aeval z (mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j)) (l k))
   let targets (t : ℕ) : Set ((Fin n' → U) → U) := { f | ∃ k < t, ∃ j : Fin m, f = coordFn k j }
   have hmul_syn {s : Set ((Fin n' → U) → U)} {f g : (Fin n' → U) → U} {a b : ℕ}
       (hf : Synthesis I s {f} a) (hg : Synthesis I s {g} b) :=
@@ -314,11 +316,11 @@ theorem computedWithin_coord_descent {F E σ : Type*} [CommSemiring F] [CommSemi
   refine ⟨n', x, c', ?_, ?_⟩
   · have hn' : n' ≤ S := le_trans (Nat.le_add_right n' c.size) hc_le
     nlinarith
-  · rw [MvPolynomial.mapLinear_rename]
+  · rw [mapLinear_rename]
     congr 1
     rw [Circuit.polynomial, hc'_comp X]
     change aeval (X : Fin n' → U)
-      (MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j₀)) (l k₀)) = _
+      (mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord j₀)) (l k₀)) = _
     rw [hk₀_eq, aeval_X_left_apply]
 
 end ExtensionDescent
@@ -356,11 +358,11 @@ private example :
     let Q : MvPolynomial (Fin 1) (Fin 2 → ℚ)⸨X⸩ :=
       X (0 : Fin 1) + MvPolynomial.C (HahnSeries.single 1 (fun _ => (1 : ℚ)))
     ComputedWithin
-        (MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord 0)) Q)
+        (mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord 0)) Q)
         (3 * (2 * (4 * 2 ^ 2 + 2) + 1)) ∧
       Approximates
-        (MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord 0)) Q)
-        (MvPolynomial.mapLinear (B.coord 0)
+        (mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord 0)) Q)
+        (mapLinear (B.coord 0)
           (X (0 : Fin 1) : MvPolynomial (Fin 1) (Fin 2 → ℚ))) := by
   intro B Q
   have hQ : ComputedWithin Q 3 := (computedWithin_X 0).add (computedWithin_C _)

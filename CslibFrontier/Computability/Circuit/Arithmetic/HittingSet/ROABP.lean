@@ -38,7 +38,8 @@ The construction proceeds in three stages following [AgrawalGurjarKorwarSaxena20
    isolates at most `w²` monomials among `segmentCoeff M l` (`Cslib.Isolates`, adapting
    [AgrawalGurjarKorwarSaxena2015, Lemma 8]).
 3. **Hitting set (`roabpPrime`, `roabpHittingSet`):** applying
-   `MvPolynomial.aeval_X_pow_ne_zero_of_isolates` ([AgrawalGurjarKorwarSaxena2015, Lemma 6]) turns
+   `Cslib.ForMathlib.MvPolynomial.aeval_X_pow_ne_zero_of_isolates`
+   ([AgrawalGurjarKorwarSaxena2015, Lemma 6]) turns
    an isolating weight into a nonzero univariate polynomial in `τ`, evaluated on the first
    `n δ (B + p) ^ ⌈lg n⌉ + 1` points (`isHittingSet_roabpHittingSet`, `card_roabpHittingSet_le`,
    `roabpPrime_le`). This module defines the finite set noncomputably; the computable,
@@ -396,6 +397,7 @@ open scoped Polynomial
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (aeval_X_pow_ne_zero_of_isolates)
 
 /-- The least prime above `2 n² w⁸ + δ`. -/
 noncomputable def roabpPrime (n w δ : ℕ) : ℕ :=

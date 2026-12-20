@@ -1080,7 +1080,7 @@ private theorem exists_ncard_revealed_eq [Finite ι] (hm : ∀ v, (N.readAt v).n
     ∃ t ≤ Nat.card D.StepNode, ((D.branchingProgram N).revealed t).ncard = k := by
   have hlast : (D.branchingProgram N).revealed (Nat.card D.StepNode) = N.read :=
     (ite_eq_left le_rfl).trans (by rw [D.pastVerts_of_card_le le_rfl]; rfl)
-  refine Nat.exists_eq_of_forall_le_add_one
+  refine Cslib.ForMathlib.Nat.exists_eq_of_forall_le_add_one
     (a := fun t => ((D.branchingProgram N).revealed t).ncard)
     (by rw [(D.branchingProgram N).revealed_zero, ncard_empty]; exact Nat.zero_le k)
     (hlast ▸ hk) fun t ht => ?_

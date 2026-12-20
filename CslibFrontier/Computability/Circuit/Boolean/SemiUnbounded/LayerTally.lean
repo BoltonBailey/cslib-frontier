@@ -34,6 +34,7 @@ implementation, its resource bounds, and the `LogCFL = UAuxPDA = coUAuxPDA` endp
 public section
 
 open Finset
+open Cslib.ForMathlib.Finset (eq_and_eqOn_of_card_eq_of_sum_eq)
 
 namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
@@ -81,7 +82,7 @@ private theorem LayerTranscript.eq_of_matching_tally [Fintype G] {w : G → ℕ}
     obtain ⟨q, hq, hqmin⟩ := hmin g ((C.eval_iff_nonempty_proofTree _).mpr ⟨p⟩)
     simpa only [LayerTranscript.weightAt, hp, hq, Option.map_some, Option.getD_some] using
       isMinOn_univ_iff.mp hqmin p
-  obtain ⟨hsame, heq⟩ := Finset.eq_and_eqOn_of_card_eq_of_sum_eq hsubset hle hcount hsum
+  obtain ⟨hsame, heq⟩ := eq_and_eqOn_of_card_eq_of_sum_eq hsubset hle hcount hsum
   funext g
   by_cases hg : g ∈ candidate.selected
   · obtain ⟨p, hp⟩ := (mem_selected candidate g).mp hg

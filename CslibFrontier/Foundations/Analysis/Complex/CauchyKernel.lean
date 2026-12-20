@@ -21,15 +21,15 @@ complex `z`, shared by Stieltjes-transform developments in random matrix theory.
 
 ## Main results
 
-* `Complex.ofReal_sub_ne_zero_of_im_pos`: `(x : ℂ) - z ≠ 0` when `0 < z.im`.
-* `Complex.norm_inv_ofReal_sub_le`: `‖((x : ℂ) - z)⁻¹‖ ≤ z.im⁻¹` when `0 < z.im`.
-* `Complex.im_inv_ofReal_sub`: imaginary part of `((x : ℂ) - z)⁻¹`.
-* `Complex.re_inv_ofReal_sub`: real part of `((x : ℂ) - z)⁻¹`.
+* `Cslib.ForMathlib.Complex.ofReal_sub_ne_zero_of_im_pos`: `(x : ℂ) - z ≠ 0` when `0 < z.im`.
+* `Cslib.ForMathlib.Complex.norm_inv_ofReal_sub_le`: `‖((x : ℂ) - z)⁻¹‖ ≤ z.im⁻¹` when `0 < z.im`.
+* `Cslib.ForMathlib.Complex.im_inv_ofReal_sub`: imaginary part of `((x : ℂ) - z)⁻¹`.
+* `Cslib.ForMathlib.Complex.re_inv_ofReal_sub`: real part of `((x : ℂ) - z)⁻¹`.
 -/
 
 public section
 
-namespace Complex
+namespace Cslib.ForMathlib.Complex
 
 /-- For `z` in the open upper half-plane and `x : ℝ`, `(x : ℂ) - z ≠ 0`. -/
 theorem ofReal_sub_ne_zero_of_im_pos {z : ℂ} (hz : 0 < z.im) (x : ℝ) :
@@ -63,4 +63,4 @@ theorem re_inv_ofReal_sub (x : ℝ) (z : ℂ) :
     Complex.ofReal_re, Complex.ofReal_im, zero_sub, neg_neg, mul_zero, sub_zero, div_eq_mul_inv]
   ring
 
-end Complex
+end Cslib.ForMathlib.Complex

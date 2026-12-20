@@ -54,7 +54,7 @@ private theorem splitAux_eq_map (fresh : ℕ → W) (j : ℕ) (carry : Literal W
           (fresh (j + i), true)]) ++
       [(if rest.length - 2 = 0 then carry else (fresh (j + (rest.length - 2 - 1)), false)) ::
         rest.drop (rest.length - 2)] := by
-  have h := List.eq_flatMap_range_of_emit (Clause.splitAux fresh)
+  have h := Cslib.ForMathlib.List.eq_flatMap_range_of_emit (Clause.splitAux fresh)
     (fun j => (fresh j, false)) (fun j u v => [[u, v, (fresh j, true)]])
     (fun carry rest => [carry :: rest]) 2
     (fun j carry rest hs => by

@@ -50,7 +50,7 @@ every `β < 1 / 2` already at degree `4`).
    in the span of earlier columns. By `BitString.mem_lowDegree_self`, `Δ(A)` spans `A → ZMod 2`
    (`|A| ≤ #Δ(A)`), its columns are linearly independent, and multiplication of monomials
    (`BitString.monomial_mul`) makes `Δ(A)` a down-closed set system.
-2. **Hypergraph-degeneracy shadow bound** (`Finset.card_filter_card_ge_le` in
+2. **Hypergraph-degeneracy shadow bound** (`Cslib.ForMathlib.Finset.card_filter_card_ge_le` in
    `Foundations/Combinatorics/SetFamily/ShadowDegeneracy`). For any down-closed family `Δ`,
    `p ≥ 1` and `d : ℕ` with `p! · #Δ_p ≤ d ^ p`, minimum-degree vertex peeling on the `p`-uniform
    layer proves `#Δ_{≥ p} ≤ (#Δ_1) ^ (p - 1) · 2 ^ d` purely in `ℕ`. Hence any `A` of size at least
@@ -130,6 +130,7 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Finset Asymptotics Real
+open Cslib.ForMathlib.Finset (card_filter_card_ge_le)
 open Filter (atTop Tendsto eventually_ge_atTop)
 open scoped BigOperators
 

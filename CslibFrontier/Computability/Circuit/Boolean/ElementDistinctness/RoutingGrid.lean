@@ -93,7 +93,7 @@ private theorem terminal_load {t h r : ℕ} {C : Type*} (upper : t ≤ 4 * r)
       (fun l : {l // f l = s} => (e l.val).2) fun x y he =>
         Subtype.ext (e.injective (Prod.ext (x.prop.trans y.prop.symm) he))
     _ = _ := by simp
-  rw [Nat.card_subtype_sum]
+  rw [Cslib.ForMathlib.Nat.card_subtype_sum]
   exact (Nat.add_le_add cap cap).trans (by lia)
 
 private def select {t h r : ℕ} {C : Type*} (pin : Fin r ↪ Fin t)

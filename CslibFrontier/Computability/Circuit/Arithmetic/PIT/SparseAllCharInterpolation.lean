@@ -163,6 +163,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.SparseAllCharInterp
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_X_pow)
 open scoped Polynomial
 
 /-! ### Section 1: Kronecker Base-`B` Substitution and All-Characteristic Unpacking -/
@@ -284,7 +285,7 @@ private theorem coeff_aeval_X_pow_of_injOn {R : Type*} [CommSemiring R] {n : ℕ
     {m : Fin n →₀ ℕ} (hm : m ∈ 𝒟) :
     (MvPolynomial.aeval (fun i => (Polynomial.X : R[X]) ^ w i) f).coeff (Finsupp.weight w m) =
       f.coeff m := by
-  rw [MvPolynomial.coeff_aeval_X_pow]
+  rw [coeff_aeval_X_pow]
   refine Finset.sum_eq_single m (fun m' hm' hne => ?_) (fun hnot => ?_)
   · exact absurd (hinj (hsupp (Finset.mem_filter.mp hm').1) hm (Finset.mem_filter.mp hm').2) hne
   · exact MvPolynomial.notMem_support_iff.mp fun hm' => hnot (Finset.mem_filter.mpr ⟨hm', rfl⟩)
@@ -299,7 +300,7 @@ private theorem support_aeval_X_pow_of_injOn {R : Type*} [CommSemiring R] {n : �
   simp only [Polynomial.mem_support_iff, Finset.mem_image, MvPolynomial.mem_support_iff]
   refine ⟨fun hne => ?_, fun ⟨m, hm_ne, he⟩ => he ▸ by
     rwa [coeff_aeval_X_pow_of_injOn hinj subset_rfl (MvPolynomial.mem_support_iff.mpr hm_ne)]⟩
-  rw [MvPolynomial.coeff_aeval_X_pow] at hne
+  rw [coeff_aeval_X_pow] at hne
   obtain ⟨m, hm, _⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
   rw [Finset.mem_filter] at hm
   exact ⟨m, MvPolynomial.mem_support_iff.mp hm.1, hm.2⟩
@@ -931,7 +932,7 @@ private theorem coeff_probeUnivarSubst_eq {R : Type*} [CommSemiring R] {n d q : 
     rw [Nat.mul_add_div (Nat.succ_pos d), Nat.mul_add_div (Nat.succ_pos d),
       Nat.div_eq_of_lt (hdeg_lt m' hm'), Nat.div_eq_of_lt hr, add_zero, add_zero] at hdiv
     exact hinj hm' hm hdiv
-  rw [probeUnivarSubst, MvPolynomial.coeff_aeval_X_pow]
+  rw [probeUnivarSubst, coeff_aeval_X_pow]
   split_ifs with hrm
   · subst hrm
     refine Finset.sum_eq_single_of_mem m

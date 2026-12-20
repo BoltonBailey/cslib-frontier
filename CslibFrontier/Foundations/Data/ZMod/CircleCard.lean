@@ -25,18 +25,19 @@ When `p` is a prime with `p % 4 = 3`, `-1` is a quadratic non-residue modulo `p`
 
 ## Main results
 
-* `ZMod.sq_add_sq_eq_zero_iff`: for prime `p ≡ 3 (mod 4)`, `u ^ 2 + v ^ 2 = 0 ↔ u = 0 ∧ v = 0`.
-* `ZMod.card_sq_add_sq_eq_zero`: for prime `p ≡ 3 (mod 4)`, the zero circle in `(ZMod p)²` has
-  cardinality `1`.
-* `ZMod.card_sq_add_sq_eq_of_ne_zero`: for prime `p ≡ 3 (mod 4)` and `c ≠ 0`, the circle
-  `u ^ 2 + v ^ 2 = c` in `(ZMod p)²` has cardinality `p + 1`.
+* `Cslib.ForMathlib.ZMod.sq_add_sq_eq_zero_iff`: for prime `p ≡ 3 (mod 4)`,
+  `u ^ 2 + v ^ 2 = 0 ↔ u = 0 ∧ v = 0`.
+* `Cslib.ForMathlib.ZMod.card_sq_add_sq_eq_zero`: for prime `p ≡ 3 (mod 4)`, the zero circle in
+  `(ZMod p)²` has cardinality `1`.
+* `Cslib.ForMathlib.ZMod.card_sq_add_sq_eq_of_ne_zero`: for prime `p ≡ 3 (mod 4)` and `c ≠ 0`, the
+  circle `u ^ 2 + v ^ 2 = c` in `(ZMod p)²` has cardinality `p + 1`.
 -/
 
 assert_not_exists Real
 
 public section
 
-namespace ZMod
+namespace Cslib.ForMathlib.ZMod
 
 open Finset
 
@@ -109,4 +110,4 @@ theorem card_sq_add_sq_eq_of_ne_zero (hp : p % 4 = 3) {c : ZMod p} (hc : c ≠ 0
 
 end PrimeThreeModFour
 
-end ZMod
+end Cslib.ForMathlib.ZMod

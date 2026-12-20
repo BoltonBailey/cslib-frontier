@@ -60,7 +60,7 @@ private theorem card_filter_subtype {A : Type*} [Fintype A] (Q : A → Prop) [De
 at it. -/
 theorem card_child_src_inl (β : M → ℕ) (g : G) (v : {v // S.group v = g}) :
     #{x | (S.child β g).src x = .inl v} = #{e | N.src e = v.val} + #{e | N.tgt e = v.val} := by
-  rw [Sum.card_filter_univ]
+  rw [Cslib.ForMathlib.Sum.card_filter_univ]
   congr 1
   · simp only [child_src_inl, Sum.inl.injEq, Subtype.ext_iff]
     rw [card_filter_subtype (fun e => S.group (N.src e) = g) (fun e => N.src e = v.val)]
@@ -72,13 +72,13 @@ theorem card_child_src_inl (β : M → ℕ) (g : G) (v : {v // S.group v = g}) :
 /-- Every edge of a child ends at a packet vertex. -/
 theorem card_child_tgt_inl (β : M → ℕ) (g : G) (v : {v // S.group v = g}) :
     #{x | (S.child β g).tgt x = .inl v} = 0 := by
-  rw [Sum.card_filter_univ]
+  rw [Cslib.ForMathlib.Sum.card_filter_univ]
   simp
 
 /-- Every edge of a child starts at an old vertex. -/
 theorem card_child_src_inr (β : M → ℕ) (g : G) (q : P) :
     #{x | (S.child β g).src x = .inr q} = 0 := by
-  rw [Sum.card_filter_univ]
+  rw [Cslib.ForMathlib.Sum.card_filter_univ]
   simp
 
 /-- A packet vertex of a child has one port for each port of its group in its packet. -/
@@ -86,7 +86,7 @@ theorem card_child_tgt_inr (β : M → ℕ) (g : G) (q : P) :
     #{x | (S.child β g).tgt x = .inr q} =
       #{e | S.group (N.src e) = g ∧ S.packet e = q} +
         #{e | S.group (N.tgt e) = g ∧ S.packet e = q} := by
-  rw [Sum.card_filter_univ]
+  rw [Cslib.ForMathlib.Sum.card_filter_univ]
   simp only [child_tgt_inl, child_tgt_inr, Sum.inr.injEq]
   rw [card_filter_subtype (fun e => S.group (N.src e) = g) (fun e => S.packet e = q),
     card_filter_subtype (fun e => S.group (N.tgt e) = g) (fun e => S.packet e = q)]

@@ -26,6 +26,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
+open Cslib.ForMathlib.Nat (card_subtype_sum)
+
 variable {R I V E : Type*} [Finite I] [Finite V] [Finite E] [CommSemiring R]
   (N : OpenBitNetwork R I V E)
 
@@ -68,9 +70,9 @@ private theorem isNormalized_attachLeaves (hN : N.Trivalent) (hl : N.Loopless) :
     (attachLeaves N).IsNormalized where
   trivalent := by
     rintro (v | i)
-    · simpa [Set.ncard_ofPred, Nat.card_subtype_sum, attachLeaves, Nat.add_right_comm]
+    · simpa [Set.ncard_ofPred, card_subtype_sum, attachLeaves, Nat.add_right_comm]
         using hN v
-    · simp [Set.ncard_ofPred, Nat.card_subtype_sum, attachLeaves]
+    · simp [Set.ncard_ofPred, card_subtype_sum, attachLeaves]
   loopless := by
     rintro (e | i)
     · exact fun h => hl e (Sum.inl.inj h)

@@ -24,6 +24,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
+open Cslib.ForMathlib.Nat (card_subtype_sum card_subtype_eq_add_of_equiv_sum)
+
 section Connect
 
 variable {R J I Q V E : Type*} [Finite J] [Finite I] [Finite Q] [Finite V] [Finite E]
@@ -62,10 +64,10 @@ theorem Trivalent.connect (hN : N.Trivalent) : (N.connect legs).Trivalent := by
   have h := hN v
   change Nat.card {e // N.src e = v} + Nat.card {e // N.tgt e = v} +
     Nat.card {i // N.site i = v} ≤ 3 at h
-  rw [Nat.card_subtype_eq_add_of_equiv_sum legs.symm, Nat.card_subtype_sum] at h
+  rw [card_subtype_eq_add_of_equiv_sum legs.symm, card_subtype_sum] at h
   change Nat.card {e // (N.connect legs).src e = v} + Nat.card {e // (N.connect legs).tgt e = v} +
     Nat.card {i // N.site (legs (.inr i)) = v} ≤ 3
-  simp only [Nat.card_subtype_sum]
+  simp only [card_subtype_sum]
   change Nat.card {e // N.src e = v} + Nat.card {q // N.site (legs (.inl (.inl q))) = v} +
     (Nat.card {e // N.tgt e = v} + Nat.card {q // N.site (legs (.inl (.inr q))) = v}) +
     Nat.card {i // N.site (legs (.inr i)) = v} ≤ 3

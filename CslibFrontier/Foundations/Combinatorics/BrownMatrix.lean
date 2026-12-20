@@ -56,6 +56,7 @@ public section
 namespace Cslib
 
 open Finset
+open Cslib.ForMathlib.ZMod (card_sq_add_sq_eq_zero card_sq_add_sq_eq_of_ne_zero)
 
 /-- **Brown's unit-sphere matrix** over `(ℤ/pℤ)^3` ([Brown1966], §2, p. 282, equation (2.1) at
 `α = 1`; [Sergeev2014ORComplement], p. 3): entry `(x, y)` is `true` iff
@@ -112,9 +113,9 @@ private theorem card_unitSphere_three (hp : p % 4 = 3) :
     rcases sq_eq_one_iff.mp (by linear_combination -h) with h1 | h1
     exacts [(mem_erase.mp (mem_erase.mp hz₂).2).1 h1, (mem_erase.mp hz₂).1 h1]
   rw [hbij, ← add_sum_erase _ _ (mem_univ 1), ← add_sum_erase _ _ hmem_neg1,
-    sum_congr rfl fun z₂ hz₂ => ZMod.card_sq_add_sq_eq_of_ne_zero hp (hne z₂ hz₂), sum_const,
+    sum_congr rfl fun z₂ hz₂ => card_sq_add_sq_eq_of_ne_zero hp (hne z₂ hz₂), sum_const,
     smul_eq_mul, card_erase_of_mem hmem_neg1, card_erase_of_mem (mem_univ _), card_univ, ZMod.card,
-    one_pow, neg_one_sq, sub_self, ZMod.card_sq_add_sq_eq_zero hp]
+    one_pow, neg_one_sq, sub_self, card_sq_add_sq_eq_zero hp]
   obtain ⟨k, rfl⟩ : ∃ k, p = k + 1 + 1 := ⟨p - 2, by omega⟩
   simp only [Nat.add_sub_cancel]; ring
 

@@ -277,7 +277,7 @@ substitution is nonzero. The weight `(1, 1)` sends `X 0 - X 1` to zero.
 
 namespace CslibFrontierTests.WeightSubstitution
 
-open MvPolynomial
+open MvPolynomial Cslib.ForMathlib.MvPolynomial
 
 /-- Substituting `(t, t ^ 2)` into `X 0 + X 1` gives `t + t ^ 2`. -/
 theorem aeval_X_add_X :

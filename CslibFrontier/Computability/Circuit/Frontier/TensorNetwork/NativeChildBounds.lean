@@ -233,7 +233,7 @@ theorem length_le_of_mem_vertices_nativeChild (hK : 64 ^ a ≤ D.numEdges) (hia 
             (parentPacking hD a).packet g (E.symm j) = .inr q) from rfl, length_members,
         ← Fintype.card_subtype, ← Fintype.card_subtype]
       exact Fintype.card_congr (E.symm.subtypeEquiv fun _ => Iff.rfl)
-    rw [hcount, Sum.card_filter_univ]
+    rw [hcount, Cslib.ForMathlib.Sum.card_filter_univ]
     simp only [childTgt, Sum.elim_inl, Sum.elim_inr, Sum.inr.injEq]
     have h1 : ∀ (P : Fin D.numEdges → Prop) [DecidablePred P],
         #{e : {e // P e} | (parentPacking hD a).packet e.val = q} ≤ 2 ^ a := fun P _ =>

@@ -94,6 +94,7 @@ end Cslib.Circuits
 namespace Cslib.Circuits.Frontier.Compiler
 
 open Set Cslib.Circuits.Frontier.Basis
+open Cslib.ForMathlib.Nat (card_subtype_eq_add_of_equiv_sum)
 
 section CleanCompression
 
@@ -854,8 +855,8 @@ theorem exists_u2_saturated {n k : ℕ} (c : Circuit σ (n + k) 1) {I : Interpre
   have hd₀_eq : d₀ = Nat.card {w : Signal c // IsDirtySingleton c I (.signal w)} + 1 := by
     have hD : d₀ = Nat.card {v : Vertex c // IsDirtySingleton c I v} := by
       rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-    rw [hD, Nat.card_subtype_eq_add_of_equiv_sum Vertex.equiv,
-      Nat.card_subtype_eq_add_of_equiv_sum (Equiv.refl _)]
+    rw [hD, card_subtype_eq_add_of_equiv_sum Vertex.equiv,
+      card_subtype_eq_add_of_equiv_sum (Equiv.refl _)]
     simp only [Vertex.equiv, Equiv.coe_fn_symm_mk, Equiv.refl_symm, Equiv.refl_apply,
       IsDirtySingleton, Nat.card_eq_fintype_card, Fintype.card_eq_zero, Fintype.card_subtype_true,
       Fintype.card_fin, zero_add]

@@ -42,6 +42,8 @@ public section
 noncomputable section
 
 open Module MeasureTheory TopologicalSpace Filter Asymptotics
+open Cslib.ForMathlib.ZLattice (setIntegral_comp_basis integral_fourierChar_tsum_translate
+  continuous_automorphize summable_translate)
 open scoped FourierTransform RealInnerProductSpace SchwartzMap Topology
 
 namespace ZLattice
@@ -228,7 +230,7 @@ theorem tsum_eq_tsum_fourier_lattice (f : 𝓢(E, ℂ)) (L : Submodule ℤ E)
   have : DiscreteTopology D := ZLattice.discreteTopology_dualSubmodule L
   apply ZLattice.tsum_eq_tsum_fourier_of_rpow_decay L f.toContinuousMap
     (r := (finrank ℤ L : ℝ) + 1) (by linarith) (f.isBigO_cocompact_rpow _) f.integrable
-  have hs := ZLattice.summable_translate D (𝓕 f).toContinuousMap
+  have hs := summable_translate D (𝓕 f).toContinuousMap
     (b := (finrank ℤ D : ℝ) + 1) (by linarith) ((𝓕 f).isBigO_cocompact_rpow _)
   change Summable (fun w : D ↦ 𝓕 (f : E → ℂ) w)
   simpa only [ContinuousMap.comp_apply, ContinuousMap.coe_addRight, zero_add,

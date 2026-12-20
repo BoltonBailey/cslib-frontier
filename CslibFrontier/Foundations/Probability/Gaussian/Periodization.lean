@@ -63,6 +63,8 @@ end ProbabilityTheory
 
 namespace ZLattice
 
+open Cslib.ForMathlib.ZLattice (summable_norm_restrict_translate continuous_tsum_translate)
+
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 variable [FiniteDimensional ℝ E] (L : Submodule ℤ E) [DiscreteTopology L]
 

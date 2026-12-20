@@ -81,6 +81,8 @@ public section
 namespace Cslib.Probability.RandomMatrix
 
 open MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.Complex (ofReal_sub_ne_zero_of_im_pos norm_inv_ofReal_sub_le
+  im_inv_ofReal_sub re_inv_ofReal_sub)
 open scoped BigOperators Matrix NNReal
 
 /-! ### Part 1: Empirical spectral observables and Cauchy-interlacing stability -/
@@ -122,7 +124,7 @@ theorem norm_empiricalStieltjes_le {m : ℕ} (lam : Fin m → ℝ) {z : ℂ} (hz
           exact norm_sum_le _ _
       _ ≤ (m : ℝ)⁻¹ * ∑ _ : Fin m, z.im⁻¹ := by
           gcongr
-          exact Complex.norm_inv_ofReal_sub_le hz
+          exact norm_inv_ofReal_sub_le hz
       _ = z.im⁻¹ := by simp [hm.ne']
 
 private theorem im_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : ℂ) :
@@ -130,14 +132,14 @@ private theorem im_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : �
       (m : ℝ)⁻¹ * ∑ i : Fin m, z.im / ((lam i - z.re) ^ 2 + z.im ^ 2) := by
   rw [empiricalStieltjes, ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.im_ofReal_mul,
     Complex.im_sum]
-  simp only [Complex.im_inv_ofReal_sub]
+  simp only [im_inv_ofReal_sub]
 
 private theorem re_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : ℂ) :
     (empiricalStieltjes lam z).re =
       (m : ℝ)⁻¹ * ∑ i : Fin m, (lam i - z.re) / ((lam i - z.re) ^ 2 + z.im ^ 2) := by
   rw [empiricalStieltjes, ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.re_ofReal_mul,
     Complex.re_sum]
-  simp only [Complex.re_inv_ofReal_sub]
+  simp only [re_inv_ofReal_sub]
 
 /-- **Deterministic Stieltjes spectral-exclusion criterion**: if
 `Im (empiricalStieltjes lam (E + i η)) < (2 * m * η)⁻¹` (`0 < η`), then no point of `lam` lies in
@@ -573,7 +575,7 @@ private theorem continuous_empiricalStieltjes_smul {𝕜 : Type*} [RCLike 𝕜] 
     Continuous (fun v : ∀ r : Fin m, HermitianRow 𝕜 r =>
       empiricalStieltjes (isHermitian_smul_hermitianOfRows s v).eigenvalues z) := by
   unfold empiricalStieltjes
-  fun_prop (disch := exact fun _ => Complex.ofReal_sub_ne_zero_of_im_pos hz _)
+  fun_prop (disch := exact fun _ => ofReal_sub_ne_zero_of_im_pos hz _)
 
 private theorem stieltjes_proxy_eq {m : ℕ} (hm : 0 < m) {z : ℂ} (hz : 0 < z.im) :
     (∑ _ : Fin m, (2 / ((m : ℝ≥0) * ⟨z.im, hz.le⟩) / 2) ^ 2) =

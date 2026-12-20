@@ -80,7 +80,8 @@ The statement and its proof route are original (cslib-frontier issue #6718).
 
 The coordinates take values in countable types with the discrete measurable structure, so every
 event determined by finitely many table entries is measurable
-(`MeasureTheory.measurableSet_of_dependsOn`) and the rule needs no measurability assumption. The
+(`Cslib.ForMathlib.MeasureTheory.measurableSet_of_dependsOn`) and the rule needs no
+measurability assumption. The
 event `AgreeGood` need not be measurable; its complement is bounded through `measure_mono_ae`,
 which holds for outer measure.
 
@@ -111,6 +112,8 @@ public section
 namespace Cslib.Probability.MoserTardos
 
 open Finset MeasureTheory ProbabilityTheory
+open Cslib.ForMathlib.MeasureTheory (measurableSet_of_dependsOn)
+open Cslib.ForMathlib.ProbabilityTheory (indepSet_infinitePi_of_dependsOn)
 open scoped ENNReal
 
 section Rule

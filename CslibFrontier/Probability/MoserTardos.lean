@@ -89,6 +89,7 @@ expectation is at most `x i / (1 - x i)` by Lemma 2.1 and the counting bound
 public section
 
 open MeasureTheory ProbabilityTheory Finset
+open Cslib.ForMathlib.ProbabilityTheory (indepSet_infinitePi_of_dependsOn)
 open scoped ENNReal
 
 namespace Cslib.Probability.MoserTardos

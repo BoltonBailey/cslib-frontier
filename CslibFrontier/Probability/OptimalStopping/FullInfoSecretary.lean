@@ -51,6 +51,7 @@ public section
 namespace Cslib.Probability.OptimalStopping.FullInfoSecretary
 
 open MeasureTheory Filter Topology
+open Cslib.ForMathlib.MeasureTheory (ofReal_intervalIntegral_eq_lintegral)
 open scoped ENNReal
 
 /-- For every `n ≥ 1`, the optimal full-information win probability is at least

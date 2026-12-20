@@ -69,6 +69,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial Cslib.RingTheory.PowerSeries Cslib.Circuits
+open Cslib.ForMathlib.MvPolynomial (totalDegree_map_of_injective
+  isUnit_iff_totalDegree_eq_zero_of_ne_zero)
 
 /-! ### Internal truncation and splitting helpers -/
 
@@ -537,7 +539,7 @@ theorem awPhiPoly_paramRootPoly_spec {F : Type*} [Field F] {n d m e : ℕ}
       (MvPolynomial.totalDegree_finsetProd_le_card_mul fun _ _ => Nat.lt_succ_iff.mp
         (MvPowerSeries.totalDegree_truncTotal_lt _ (Nat.succ_ne_zero d))).trans
         (hZ_card ▸ sq d ▸ Nat.mul_le_mul_right d hmd)
-    rw [← MvPolynomial.totalDegree_map_of_injective ι.injective, hPhim_Z]
+    rw [← totalDegree_map_of_injective ι.injective, hPhim_Z]
     total_degree
   · exact shift_neg_truncateTotalDegree_of_map_eq_prod_mvHenselRoot (L := L) hh_deg_le hc_m
       hc_den_ne hPh_mon hspec_sep hspec_deg hPhim_Z

@@ -15,23 +15,26 @@ public import Mathlib.Data.Finset.Basic
 # A discrete intermediate value theorem
 
 A sequence of natural numbers that grows by at most one per step takes every value between its
-value at the start and any of its later values (`Nat.exists_eq_of_forall_le_add_one`). Compare
+value at the start and any of its later values
+(`Cslib.ForMathlib.Nat.exists_eq_of_forall_le_add_one`). Compare
 `SimpleGraph.Walk.mem_support_hasse_of_ge_of_le`, the same fact for walks in the Hasse diagram of
 a linear order.
 
 Similarly, if changing one coordinate of a function on a finite domain raises a natural-valued
 measure by at most `B`, and the measure starts at most `t` and ends above `t`, then it takes some
-intermediate value in `(t, t + B]` (`Nat.exists_lt_le_add_of_update_le`).
+intermediate value in `(t, t + B]` (`Cslib.ForMathlib.Nat.exists_lt_le_add_of_update_le`).
 
 ## Main results
 
-* `Nat.exists_eq_of_forall_le_add_one`: the discrete intermediate value theorem for sequences.
-* `Nat.exists_lt_le_add_of_update_le`: discrete intermediate values under coordinate updates.
+* `Cslib.ForMathlib.Nat.exists_eq_of_forall_le_add_one`: the discrete intermediate value theorem
+  for sequences.
+* `Cslib.ForMathlib.Nat.exists_lt_le_add_of_update_le`: discrete intermediate values under
+  coordinate updates.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- **A discrete intermediate value theorem.** A sequence of natural numbers that grows by at
 most one per step up to time `T` takes, by time `T`, every value between `a 0` and `a T`. -/
@@ -69,4 +72,4 @@ theorem exists_lt_le_add_of_update_le {ι α : Type*} [Finite ι] [DecidableEq �
         exact (hμ _ _ _).trans (Nat.add_le_add_right hle B)
     · exact Or.inr found
 
-end Nat
+end Cslib.ForMathlib.Nat

@@ -136,6 +136,8 @@ end Cslib.Circuits.Frontier.OpenBitNetwork
 
 namespace Cslib.Circuits.Frontier
 
+open Cslib.ForMathlib.Nat (card_subtype_sum)
+
 /-- Attach a new leaf and one graph edge for every named terminal. -/
 @[expose] def Multigraph.withTerminalSpokes {V E I : Type*} (G : Multigraph V E) (site : I → V) :
     Multigraph (V ⊕ I) (E ⊕ I) where
@@ -152,9 +154,9 @@ theorem OpenBitNetwork.Trivalent.withTerminalSpokes {K I V E : Type*}
   rintro (v | i)
   · have hv : Nat.card {e // N.src e = v} + Nat.card {e // N.tgt e = v} +
         Nat.card {i // N.site i = v} ≤ 3 := h v
-    simpa only [Nat.card_subtype_sum, Sum.elim_inl, Sum.elim_inr, Multigraph.withTerminalSpokes,
+    simpa only [card_subtype_sum, Sum.elim_inl, Sum.elim_inr, Multigraph.withTerminalSpokes,
       Function.comp_apply, Sum.inl.injEq, Sum.inr_ne_inl, Nat.card_of_isEmpty, add_zero, add_assoc]
       using hv
-  · simp [Nat.card_subtype_sum, Multigraph.withTerminalSpokes, Nat.card_eq_fintype_card]
+  · simp [card_subtype_sum, Multigraph.withTerminalSpokes, Nat.card_eq_fintype_card]
 
 end Cslib.Circuits.Frontier

@@ -84,7 +84,9 @@ public section
 namespace Cslib.RingTheory.PowerSeries
 
 open Finset MvPolynomial
-open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero)
+open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero
+  isUnit_iff_totalDegree_eq_zero_of_ne_zero)
+open Cslib.ForMathlib.Polynomial (isCoprime_map_fractionRing_of_isRelPrime)
 
 /-! ### Directional affine preprocessing and specialization at $x = 0$ -/
 
@@ -1018,7 +1020,7 @@ theorem exists_valid_preproc_infinite_ext {F L : Type*} [Field F] [Field L] [Inf
       (((lastVariableEquiv F n).injective (h0.trans (map_zero _).symm)).trans (map_zero _).symm))
   have hres {Q : Polynomial R_AX} (h : ¬ P_G ∣ Q) : Polynomial.resultant P_G Q ≠ 0 :=
     resultant_ne_zero_of_isCoprime_map_fractionRing <|
-      Polynomial.isCoprime_map_fractionRing_of_isRelPrime (hPG_irr.isRelPrime_iff_not_dvd.mpr h)
+      isCoprime_map_fractionRing_of_isRelPrime (hPG_irr.isRelPrime_iff_not_dvd.mpr h)
   have hR₁_ne : Polynomial.resultant P_G P_G.derivative ≠ 0 := hres fun hdvd =>
     (Polynomial.natDegree_derivative_lt (hPG_deg.symm ▸ hm_ne)).not_ge
       (Polynomial.natDegree_le_of_dvd hdvd hPG_der_ne)

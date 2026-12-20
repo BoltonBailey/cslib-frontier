@@ -34,24 +34,27 @@ direct discrete proof of Majority is Stablest
 
 ## Main definitions
 
-* `ProbabilityTheory.borellAspectThreshold`: the aspect-ratio threshold
+* `Cslib.ForMathlib.ProbabilityTheory.borellAspectThreshold`: the aspect-ratio threshold
   `κ₁(ρ, η) = (1 + √(1 - ρ²)) / (√(2π) ρ φ(Φ⁻¹(1 - η)))` beyond which `Δ_ρ ≤ 0` on `S_η`.
-* `ProbabilityTheory.zeroKappaExponent`: the zero-`κ` interpolation exponent
+* `Cslib.ForMathlib.ProbabilityTheory.zeroKappaExponent`: the zero-`κ` interpolation exponent
   `θ₁(ρ) = (1 - ρ²) / (3 (1 + ρ²))`.
-* `ProbabilityTheory.discreteBorellConst`: the sharp mixed-exponent prefactor
+* `Cslib.ForMathlib.ProbabilityTheory.discreteBorellConst`: the sharp mixed-exponent prefactor
   `A₂*(ρ) = (ρ / 2)^((3ρ - 1) / (1 + ρ)) / (1 - ρ²)^((5 - 3ρ) / (2 (1 + ρ)))`.
 
 ## Main results
 
-* `ProbabilityTheory.twoPointBorellDefect_le_zero_of_mul_nonpos`: opposite-sign negativity.
-* `ProbabilityTheory.twoPointBorellDefect_le_bilinear`: exact bilinear mixed bound on `S_η`.
-* `ProbabilityTheory.twoPointBorellDefect_le_quartic_add`,
-  `ProbabilityTheory.twoPointBorellDefect_le_quartic`: quartic Taylor bounds on `S_η`.
-* `ProbabilityTheory.twoPointBorellDefect_le_zero_of_unbalanced`: unbalanced-ratio negativity on
+* `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_zero_of_mul_nonpos`: opposite-sign
+  negativity.
+* `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_bilinear`: exact bilinear mixed bound
+  on `S_η`.
+* `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_quartic_add`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_quartic`: quartic Taylor bounds on
   `S_η`.
-* `ProbabilityTheory.twoPointBorellDefect_le_mixed_zeroKappa`,
-  `ProbabilityTheory.twoPointBorellDefect_le_mixed_rpow`: interpolated mixed-exponent bounds on
-  `S_η`.
+* `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_zero_of_unbalanced`: unbalanced-ratio
+  negativity on `S_η`.
+* `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_mixed_zeroKappa`,
+  `Cslib.ForMathlib.ProbabilityTheory.twoPointBorellDefect_le_mixed_rpow`: interpolated
+  mixed-exponent bounds on `S_η`.
 
 ## Implementation notes
 
@@ -69,12 +72,10 @@ definitionally identical to its expanded form.
 
 public section
 
-open MeasureTheory Real Set Filter
+open MeasureTheory ProbabilityTheory ProbabilityTheory.QuadrantFourthDeriv Real Set Filter
 open scoped Topology
 
-namespace ProbabilityTheory
-
-open QuadrantFourthDeriv
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 local notation "Φ" => cdf (gaussianReal 0 1)
 local notation "φ" => gaussianPDFReal 0 1
@@ -1036,4 +1037,4 @@ theorem twoPointBorellDefect_le_mixed_rpow (hρ0 : 0 < ρ) (hρ1 : ρ < 1)
 
 end PointwiseBounds
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

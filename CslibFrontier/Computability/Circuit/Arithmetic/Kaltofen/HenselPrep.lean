@@ -66,6 +66,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open scoped BigOperators
+open Cslib.ForMathlib.Polynomial (isCoprime_map_fractionRing_of_isRelPrime)
 
 /-! ### Affine variable changes and bivariate homogenization map -/
 
@@ -238,7 +239,7 @@ theorem exists_eval_isCoprime_of_isRelPrime {F : Type*} [Field F] [Infinite F] {
       rw [hres_map ι
         (Polynomial.natDegree_map_eq_of_injective (IsFractionRing.injective R (FractionRing R)) G₁)
         (Polynomial.natDegree_map_eq_of_injective (IsFractionRing.injective R (FractionRing R)) H₁),
-        hzero, map_zero])).2 (Polynomial.isCoprime_map_fractionRing_of_isRelPrime hrel)
+        hzero, map_zero])).2 (isCoprime_map_fractionRing_of_isRelPrime hrel)
   obtain ⟨β, hβ⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero
     (mul_ne_zero (mul_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hG0)
       (Polynomial.leadingCoeff_ne_zero.mpr hH0)) hres_ne)

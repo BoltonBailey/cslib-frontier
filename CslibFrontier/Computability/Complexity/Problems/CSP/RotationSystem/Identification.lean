@@ -77,7 +77,7 @@ theorem identificationDartEquiv_vertex_eq_iff (F : CSP Rel V) (f : V → W) (x y
     vertex_incidenceDart, vertex_incidenceDart]
   cases a.2 <;> cases b.2 <;> simp only [Bool.false_eq_true, ite_false, ite_true, hc]
   · rw [List.idxOf_inj (hmt o), hkernel _ o.var_mem _ p.var_mem,
-      List.idxOf_update_id_eq_iff _ _ _ _ _ (hm o) (hm p)]
+      Cslib.ForMathlib.List.idxOf_update_id_eq_iff _ _ _ _ _ (hm o) (hm p)]
   all_goals omega
 
 /-- The coordinate transport retains the literal binary dart index. -/

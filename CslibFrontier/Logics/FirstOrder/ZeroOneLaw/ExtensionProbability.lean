@@ -120,7 +120,7 @@ theorem tendsto_binomialRandom_real_extensionAxiom {p : I} (hp0 : 0 < (p : ℝ))
       atTop (nhds 0) :=
     squeeze_zero (fun _ => measureReal_nonneg)
       (fun n => binomialRandom_real_not_extensionAxiom_le p n k s)
-      (tendsto_descFactorial_mul_pow_sub k hq0 hq1)
+      (Cslib.ForMathlib.tendsto_descFactorial_mul_pow_sub k hq0 hq1)
   refine (sub_zero (1 : ℝ) ▸ hfail.const_sub 1).congr fun n => ?_
   rw [← Set.compl_ofPred, probReal_compl_eq_one_sub (Set.toFinite _).measurableSet, sub_sub_cancel]
 

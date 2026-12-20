@@ -105,6 +105,7 @@ public section
 namespace Cslib.MachineLearning.Replicable
 
 open Finset MeasureTheory Cslib.Probability.MoserTardos Cslib.Probability.CorrelatedSampling
+open Cslib.ForMathlib.MeasureTheory (measurableSet_of_dependsOn)
 open scoped ENNReal Cslib.Probability.PMF
 
 section Budgeted

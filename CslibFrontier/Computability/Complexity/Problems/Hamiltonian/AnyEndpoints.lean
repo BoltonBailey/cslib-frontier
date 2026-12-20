@@ -76,6 +76,7 @@ and in between is a shifted Hamiltonian path from `s` to `t`
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.List.IsChain (head?_eq_or_getLast?_eq_of_rel_eq)
 
 /-! ### Verifiers for paths between unspecified endpoints
 
@@ -497,9 +498,9 @@ theorem toAny_mem_HamPathAny_iff (x : PathInstance) : toAny x ∈ HamPathAny ↔
   constructor
   · rintro ⟨p, hnd, hcov, -, hch⟩
     -- the pendant vertices `0` and `1` are the ends; reverse the path if it ends at `0`
-    have h0 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd ((hcov 0).2 (by simp [toAny]))
+    have h0 := head?_eq_or_getLast?_eq_of_rel_eq hch hnd ((hcov 0).2 (by simp [toAny]))
       fun _ h => h.elim eq_of_adj_toAny_zero fun h => eq_of_adj_toAny_zero h.symm
-    have h1 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd ((hcov 1).2 (by simp [toAny]))
+    have h1 := head?_eq_or_getLast?_eq_of_rel_eq hch hnd ((hcov 1).2 (by simp [toAny]))
       fun _ h => h.elim eq_of_adj_toAny_one fun h => eq_of_adj_toAny_one h.symm
     rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1
     · simp [h0] at h1

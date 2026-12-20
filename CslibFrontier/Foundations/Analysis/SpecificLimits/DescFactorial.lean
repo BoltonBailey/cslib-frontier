@@ -23,12 +23,14 @@ set: there are `n.descFactorial k` of them, and each one fails independently at 
 
 ## Main results
 
-* `tendsto_descFactorial_mul_pow_sub`: the limit above.
+* `Cslib.ForMathlib.tendsto_descFactorial_mul_pow_sub`: the limit above.
 -/
 
 public section
 
 open Filter
+
+namespace Cslib.ForMathlib
 
 /-- `n (n - 1) ⋯ (n - k + 1) · q ^ (n - k) → 0` for fixed `k` and `0 ≤ q < 1`. -/
 theorem tendsto_descFactorial_mul_pow_sub (k : ℕ) {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q < 1) :
@@ -50,3 +52,5 @@ theorem tendsto_descFactorial_mul_pow_sub (k : ℕ) {q : ℝ} (hq0 : 0 ≤ q) (h
     _ = (q ^ k)⁻¹ * ((n : ℝ) ^ k * q ^ n) := by
         rw [← pow_sub_mul_pow q hn]
         field_simp
+
+end Cslib.ForMathlib

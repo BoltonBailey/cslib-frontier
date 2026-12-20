@@ -29,7 +29,7 @@ The component estimate reuses the connected incidence theorem and its multigraph
   bound for support families whose incidence graph may be disconnected.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.Incidence
 
@@ -65,7 +65,7 @@ theorem card_lt_of_partition {ι κ γ : Type*} [Fintype ι] [DecidableEq ι] [F
   by_contra hn
   have hlarge : 2 * k + M ≤ ∑ c ∈ P, (N c - Q c) := by omega
   obtain ⟨A, hA, hkA, hkB⟩ :=
-    Finset.exists_subset_sum_ge P (fun c => N c - Q c) M k
+    Cslib.ForMathlib.Finset.exists_subset_sum_ge P (fun c => N c - Q c) M k
       (fun c _ => by have := hM c; change N c ≤ Q c + M at this; omega) hlarge
   let U (C : Finset γ) := univ.filter fun i => a i ∈ C
   have hbad (C : Finset γ) (hC : C ⊆ P) (hkC : k ≤ ∑ c ∈ C, (N c - Q c)) :

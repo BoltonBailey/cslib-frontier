@@ -14,18 +14,19 @@ public import Mathlib.SetTheory.Cardinal.Finite
 # Counting a subtype of a sum
 
 The elements of `β ⊕ γ` satisfying a predicate are those of `β` and those of `γ` that satisfy it
-(`Nat.card_subtype_sum`); along a decomposition `α ≃ β ⊕ γ` the same count splits a subtype of
-`α` (`Nat.card_subtype_eq_add_of_equiv_sum`).
+(`Cslib.ForMathlib.Nat.card_subtype_sum`); along a decomposition `α ≃ β ⊕ γ` the same count splits
+a subtype of `α` (`Cslib.ForMathlib.Nat.card_subtype_eq_add_of_equiv_sum`).
 
 ## Main results
 
-* `Nat.card_subtype_sum`: counting a subtype of a sum.
-* `Nat.card_subtype_eq_add_of_equiv_sum`: counting a subtype along a decomposition into a sum.
+* `Cslib.ForMathlib.Nat.card_subtype_sum`: counting a subtype of a sum.
+* `Cslib.ForMathlib.Nat.card_subtype_eq_add_of_equiv_sum`: counting a subtype along a decomposition
+  into a sum.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 variable {α β γ : Type*} [Finite β] [Finite γ]
 
@@ -43,4 +44,4 @@ theorem card_subtype_eq_add_of_equiv_sum (e : α ≃ β ⊕ γ) (P : α → Prop
   (Nat.card_congr (e.subtypeEquiv (q := fun x => P (e.symm x)) fun a => by
     rw [e.symm_apply_apply])).trans (card_subtype_sum _)
 
-end Nat
+end Cslib.ForMathlib.Nat

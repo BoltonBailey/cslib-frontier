@@ -25,12 +25,13 @@ Proposition prop:grid, formalized in `CslibFrontier/Foundations/Data/Matrix/Perm
 
 ## Main results
 
-* `Equiv.Perm.exists_perm_fibers`: a permutation whose cycles are the fibers of a map.
+* `Cslib.ForMathlib.Equiv.Perm.exists_perm_fibers`: a permutation whose cycles are the fibers
+  of a map.
 -/
 
-open Finset
+open Finset Equiv Equiv.Perm
 
-namespace Equiv.Perm
+namespace Cslib.ForMathlib.Equiv.Perm
 
 /-- A permutation whose cycles are exactly the fibers of a map. -/
 public theorem exists_perm_fibers {N V : Type*} [Finite N] (v : N → V) :
@@ -57,4 +58,4 @@ public theorem exists_perm_fibers {N V : Type*} [Finite N] (v : N → V) :
     | succ i ih => rw [pow_succ', mul_apply, ← h1, ih, pow_succ', mul_apply]
   exact ⟨i, by rw [zpow_natCast, ← h2, hi]⟩
 
-end Equiv.Perm
+end Cslib.ForMathlib.Equiv.Perm

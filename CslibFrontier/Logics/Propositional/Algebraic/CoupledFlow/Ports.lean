@@ -302,7 +302,7 @@ public theorem realize {B R : Type} [Fintype R] {L : Board} {k q : ℕ}
         (∀ i, 0 ≤ a i ∧ a i ≤ 1) ∧ (∀ r, a (f r 0) + a (f r 1) + a (f r 2) = 1) ∧
           ∀ r, f r 0 = f r 1 → a (f r 0) = 0 := by
   let v : Occ R → B := fun i => f i.1 i.2
-  obtain ⟨σ, hc⟩ := Equiv.Perm.exists_perm_fibers v
+  obtain ⟨σ, hc⟩ := Cslib.ForMathlib.Equiv.Perm.exists_perm_fibers v
   have hf (u : Occ R) : v (σ u) = v u := ((hc _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm
   refine ⟨Column R, Label R, inferInstance, support σ, rep v, ?_, cubic σ,
     ⟨⟨o ∘ v ∘ origin, fun w => reads (b w ∘ v), ?_, ?_⟩⟩, ?_⟩

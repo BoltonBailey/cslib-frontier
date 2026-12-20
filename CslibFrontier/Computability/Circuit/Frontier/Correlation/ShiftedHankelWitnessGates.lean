@@ -115,7 +115,7 @@ private theorem exists_data_bisection {n r : ℕ} {V E : Type} [Finite V] [Finit
     dsimp only [a]
     rw [hT, Q.sum_blockWeight_univ, read_count D, Finset.coe_univ]
     rfl
-  obtain ⟨t, -, ht⟩ := Nat.exists_eq_of_forall_le_add_one (a := a)
+  obtain ⟨t, -, ht⟩ := Cslib.ForMathlib.Nat.exists_eq_of_forall_le_add_one (a := a)
     (by simp [a, T]) (hr.trans_eq htotal.symm) fun t ht => by
       have hT : T (t + 1) = insert (π.symm ⟨t, ht⟩) (T t) :=
         Finset.ext fun _ => by simp [T, π.initial_succ ht]

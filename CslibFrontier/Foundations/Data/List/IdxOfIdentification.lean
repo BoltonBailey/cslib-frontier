@@ -22,7 +22,7 @@ names. This original identity supports actual incidence vertex-identification tr
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- Dense and original one-point identifications equate precisely the same occurring names.
 Repeated elements and arbitrary selected names outside the list are permitted. -/
@@ -35,4 +35,4 @@ theorem idxOf_update_id_eq_iff {α : Type*} [DecidableEq α] (l : List α) (a b 
     Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   simp only [List.idxOf_inj hx, List.idxOf_inj hy]
 
-end List
+end Cslib.ForMathlib.List

@@ -17,18 +17,21 @@ import Mathlib.Data.Nat.Choose.Factorization
 # Prime factorization of central binomial coefficients
 
 The exponent of two in `C(2n, n)` equals the sum of the binary digits of `n`
-(`Nat.factorization_centralBinom_two`), the central-binomial case of Kummer's theorem. The proof
-combines Legendre's formula for `n!` with the identity `C(2n, n) · n! · n! = (2n)!`.
+(`Cslib.ForMathlib.Nat.factorization_centralBinom_two`), the central-binomial case of Kummer's
+theorem. The proof combines Legendre's formula for `n!` with the identity
+`C(2n, n) · n! · n! = (2n)!`.
 
 ## Main results
 
-* `Nat.factorization_centralBinom_two`: the exponent of two in `C(2n, n)` is the binary digit
-  sum of `n`.
+* `Cslib.ForMathlib.Nat.factorization_centralBinom_two`: the exponent of two in `C(2n, n)` is the
+  binary digit sum of `n`.
 -/
 
 public section
 
-namespace Nat
+open Nat
+
+namespace Cslib.ForMathlib.Nat
 
 /-- The exponent of two in the central binomial coefficient `C(2n, n)` is the sum of the binary
 digits of `n`. This is the `p = 2`, `k = n` case of Mathlib's Kummer theorem
@@ -49,4 +52,4 @@ theorem factorization_centralBinom_two (n : ℕ) :
   have hDigits := digit_sum_le 2 n
   omega
 
-end Nat
+end Cslib.ForMathlib.Nat

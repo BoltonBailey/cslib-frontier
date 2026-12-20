@@ -239,7 +239,7 @@ end CslibFrontierTests.MatrixRigidityCauchy
 
 namespace CslibFrontierTests.MatrixRigidityUpper
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 
 /-! ### Rectangular and square upper bounds -/
 

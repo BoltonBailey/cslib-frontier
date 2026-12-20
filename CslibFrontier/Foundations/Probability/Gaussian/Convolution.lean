@@ -18,14 +18,17 @@ import CslibFrontier.Foundations.Probability.Gaussian.Measure
 
 ## Main results
 
-* `ZLattice.conv_discreteGaussian_eq_withDensity`: the exact relative density after adding
-  continuous Gaussian noise to a coset discrete Gaussian.
-* `ZLattice.tvDist_conv_discreteGaussian_le`: an unconditional full-L1 bound using the actual
-  nonzero dual masses and the strictly positive input-coset normalizer.
-* `ZLattice.tvDist_conv_discreteGaussian_le_of_dual_mass_le`: the source's `4ε` bound.
-* `ZLattice.tvDist_conv_discreteGaussian_le_of_gap`: a quantitative sufficient width criterion.
-* `ZLattice.tvDist_conv_discreteGaussian_le_of_smoothingParameter_le`: smoothing-parameter
-  conversion of `tvDist_conv_discreteGaussian_le_of_dual_mass_le` via `smoothingParameter_le_iff`.
+* `Cslib.ForMathlib.ZLattice.conv_discreteGaussian_eq_withDensity`: the exact relative density
+  after adding continuous Gaussian noise to a coset discrete Gaussian.
+* `Cslib.ForMathlib.ZLattice.tvDist_conv_discreteGaussian_le`: an unconditional full-L1 bound
+  using the actual nonzero dual masses and the strictly positive input-coset normalizer.
+* `Cslib.ForMathlib.ZLattice.tvDist_conv_discreteGaussian_le_of_dual_mass_le`: the source's `4ε`
+  bound.
+* `Cslib.ForMathlib.ZLattice.tvDist_conv_discreteGaussian_le_of_gap`: a quantitative sufficient
+  width criterion.
+* `Cslib.ForMathlib.ZLattice.tvDist_conv_discreteGaussian_le_of_smoothingParameter_le`:
+  smoothing-parameter conversion of `tvDist_conv_discreteGaussian_le_of_dual_mass_le` via
+  `smoothingParameter_le_iff`.
 
 The convolution uses the actual discrete Gaussian on `L + u`: sample the lattice at center
 `-u`, then add `u`. The continuous Gaussian has density `gaussianWeight s / s ^ dim` with
@@ -49,17 +52,17 @@ public section
 
 noncomputable section
 
-open MeasureTheory ProbabilityTheory Module
+open MeasureTheory ProbabilityTheory Module ZLattice
 open scoped ENNReal RealInnerProductSpace
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 /-- Completing the square for the product of two Gaussian weights. -/
-theorem _root_.Cslib.ForMathlib.ZLattice.gaussianWeight_mul_complete_square (r s t : ℝ)
+theorem gaussianWeight_mul_complete_square (r s t : ℝ)
     (hr : 0 < r) (hs : 0 < s) (ht : 0 < t) (ht2 : t ^ 2 = r ^ 2 + s ^ 2) (x y : E) :
     gaussianWeight r y * gaussianWeight s (x - y) =
       gaussianWeight t x * gaussianWeight (r * s / t) (y - (r / t) ^ 2 • x) := by
@@ -100,7 +103,7 @@ private theorem lintegral_gaussianWeight_discreteGaussian (r s t : ℝ)
   congr 1
   rw [sub_neg_eq_add, neg_add_eq_sub, div_mul_div_comm,
     mul_comm (gaussianWeight s _) (gaussianWeight r _),
-    Cslib.ForMathlib.ZLattice.gaussianWeight_mul_complete_square r s t hr hs ht ht2 x ((z : E) + u)]
+    gaussianWeight_mul_complete_square r s t hr hs ht ht2 x ((z : E) + u)]
   congr 3
   abel
 
@@ -245,4 +248,4 @@ theorem tvDist_conv_discreteGaussian_le_of_smoothingParameter_le (r s t : ℝ)
   tvDist_conv_discreteGaussian_le_of_dual_mass_le L r s t hr hs ht ht2 u ε hε.le hεhalf
     ((smoothingParameter_le_iff L (div_pos (mul_pos hr hs) ht) hε).mp hη)
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

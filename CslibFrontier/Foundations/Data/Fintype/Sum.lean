@@ -14,12 +14,15 @@ public import Mathlib.Data.Fintype.Sum
 # Counting with a property on a sum type
 
 The elements of `α ⊕ β` with a property are those of `α` with it plus those of `β` with it
-(`Sum.card_filter_univ`), the analogue for sum types of Mathlib's `Fin.card_filter_univ_succ`.
+(`Cslib.ForMathlib.Sum.card_filter_univ`), the analogue for sum types of Mathlib's
+`Fin.card_filter_univ_succ`.
 -/
 
 public section
 
-namespace Sum
+open Sum
+
+namespace Cslib.ForMathlib.Sum
 
 open Finset
 
@@ -29,4 +32,4 @@ theorem card_filter_univ {α β : Type*} [Fintype α] [Fintype β] (p : α ⊕ �
   rw [← Fintype.card_subtype, Fintype.card_congr Equiv.subtypeSum, Fintype.card_sum,
     Fintype.card_subtype, Fintype.card_subtype]
 
-end Sum
+end Cslib.ForMathlib.Sum

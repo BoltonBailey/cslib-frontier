@@ -116,7 +116,7 @@ example :
     Function.update id (l.idxOf 200) (l.idxOf 100) (l.idxOf 7) =
       Function.update id (l.idxOf 200) (l.idxOf 100) (l.idxOf 9) ↔
     Function.update id 200 100 7 = Function.update id 200 100 9 := by
-  exact List.idxOf_update_id_eq_iff [7, 7, 9] 100 200 7 9 (by decide) (by decide)
+  exact Cslib.ForMathlib.List.idxOf_update_id_eq_iff [7, 7, 9] 100 200 7 9 (by decide) (by decide)
 
 -- Huge raw indices fund no loops; malformed tables retain the honest raw fallback.
 example : RotationCertificate.swapSuccessors ⟨[1, 0]⟩ (2 ^ 250) (2 ^ 251) = ⟨[1, 0]⟩ := by

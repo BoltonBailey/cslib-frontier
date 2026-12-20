@@ -61,6 +61,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial Cslib.RingTheory.PowerSeries Cslib.Circuits
+open Cslib.ForMathlib.MvPolynomial (mapLinear coeff_mapLinear totalDegree_map_of_injective
+  isUnit_iff_totalDegree_eq_zero_of_ne_zero)
 open scoped LaurentSeries
 
 universe u
@@ -382,7 +384,7 @@ private theorem aw_prod_truncTotal_mvHenselRoot {F L : Type u} [Field F] [CharZe
     let P_E : MvPolynomial (Fin n) E :=
       MvPowerSeries.truncTotal (d + 1) (mvHenselRoot P_h (AdjoinRoot.root μ))
     let g_P (s_idx : Fin (d_u + 1)) : MvPolynomial (Fin n) F :=
-      if hs : s_idx.val < d_u then MvPolynomial.mapLinear (B.coord ⟨s_idx.val, hs⟩) P_E else 0
+      if hs : s_idx.val < d_u then mapLinear (B.coord ⟨s_idx.val, hs⟩) P_E else 0
     let a_P (r_idx : Fin (d_u + 1)) : MvPolynomial (Fin n) F := MvPolynomial.C (μ.coeff r_idx.val)
     let h_P (s_idx : Fin (d_u + 1)) : MvPolynomial (Fin n) F :=
       MvPolynomial.C (if s_idx.val = 0 then (1 : F) else 0)
@@ -449,7 +451,7 @@ private theorem aw_prod_truncTotal_mvHenselRoot {F L : Type u} [Field F] [CharZe
       show B j = α ^ (j : ℕ) by simp [B, α, AdjoinRoot.powerBasis'_gen], map_pow, hlift_α,
       ← C_pow, mul_comm, coeff_C_mul, mul_comm]
     simp only [φ, g_fn, g_P, MvPolynomial.mapAlgHom_apply, dite_eq_left (Nat.lt_succ_of_lt j.isLt),
-      dite_eq_left j.isLt, MvPolynomial.coeff_map, MvPolynomial.coeff_mapLinear]
+      dite_eq_left j.isLt, MvPolynomial.coeff_map, coeff_mapLinear]
     rfl
   change φ _ = _
   rw [haw, hden1, one_mul, Finset.esymm_map_val,
@@ -494,10 +496,10 @@ private theorem border_approx_irred_factor_of_mu {F : Type u} [Field F] [CharZer
     MvPowerSeries.truncTotal (d + 1) (mvHenselRoot P_h (AdjoinRoot.root μ))
   let g_Q (s_idx : Fin (d_u + 1)) : MvPolynomial (Fin n) F⸨X⸩ :=
     if hs : s_idx.val < d_u then
-      MvPolynomial.mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord ⟨_, hs⟩)) Q_E
+      mapLinear (Cslib.RingTheory.LaurentSeries.mapLinear (B.coord ⟨_, hs⟩)) Q_E
     else 0
   let g_P (s_idx : Fin (d_u + 1)) :=
-    if hs : s_idx.val < d_u then MvPolynomial.mapLinear (B.coord ⟨_, hs⟩) P_E else 0
+    if hs : s_idx.val < d_u then mapLinear (B.coord ⟨_, hs⟩) P_E else 0
   let a_Q (r : Fin (d_u + 1)) : MvPolynomial (Fin n) F⸨X⸩ := C (HahnSeries.C (μ.coeff r.val))
   let a_P (r : Fin (d_u + 1)) : MvPolynomial (Fin n) F := C (μ.coeff r.val)
   let h_Q (s : Fin (d_u + 1)) : MvPolynomial (Fin n) F⸨X⸩ :=
@@ -551,7 +553,7 @@ private theorem border_approx_irred_factor_of_mu {F : Type u} [Field F] [CharZer
         hR6 (by omega) hnc_Faw (by omega) (by omega) (by norm_num)
   have hΦ_deg : Φ_u.totalDegree ≤ d_u * d := by
     obtain ⟨β, hμ_prod⟩ := exists_fin_roots_of_monic_map (L := AlgebraicClosure F) hμ_mon
-    rw [← MvPolynomial.totalDegree_map_of_injective (algebraMap F (AlgebraicClosure F)).injective,
+    rw [← totalDegree_map_of_injective (algebraMap F (AlgebraicClosure F)).injective,
       aw_prod_truncTotal_mvHenselRoot hμ_mon hμ_irr β hμ_prod]
     exact (MvPolynomial.totalDegree_finsetProd_le_card_mul (s := univ) fun _ _ =>
       Nat.lt_succ_iff.mp (MvPowerSeries.totalDegree_truncTotal_lt _ (Nat.succ_ne_zero d))).trans_eq

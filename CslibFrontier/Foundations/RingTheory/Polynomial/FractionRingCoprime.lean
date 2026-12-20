@@ -21,12 +21,12 @@ import Mathlib.Tactic.Ring
 
 Transfers relative primality `IsRelPrime P Q` of polynomials over a unique factorization domain `R`
 to Bézout coprimality `IsCoprime` over `FractionRing R`
-(`Polynomial.isCoprime_map_fractionRing_of_isRelPrime`).
+(`Cslib.ForMathlib.Polynomial.isCoprime_map_fractionRing_of_isRelPrime`).
 -/
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
 /-- Gauss's lemma transferring `IsRelPrime` in `R[X]` (over a unique factorization domain `R`) to
 `IsCoprime` over `FractionRing R`. -/
@@ -76,4 +76,4 @@ private example :
       (((Polynomial.X : Polynomial ℤ) + 1).map (algebraMap ℤ (FractionRing ℤ))) :=
   isCoprime_map_fractionRing_of_isRelPrime (IsCoprime.isRelPrime ⟨-1, 1, by ring⟩)
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

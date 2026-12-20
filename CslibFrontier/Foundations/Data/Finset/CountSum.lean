@@ -20,7 +20,9 @@ the expected weights pointwise, an exact sum then rules out any overestimate.
 
 public section
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 /-- A subset with the expected cardinality and total weight has exactly the expected
 elements and weights, provided every observed weight is at least its expected weight. -/
@@ -32,4 +34,4 @@ theorem eq_and_eqOn_of_card_eq_of_sum_eq {α M : Type*} [AddCommMonoid M] [Parti
   have heq := eq_of_subset_of_card_le hsub hcard.ge
   exact ⟨heq, (sum_eq_sum_iff_of_le hle).mp (heq ▸ hsum.symm)⟩
 
-end Finset
+end Cslib.ForMathlib.Finset

@@ -187,7 +187,7 @@ theorem tendsto_sentenceProb_bernoulliStructure_extensionAxiom {p : (Σ l, L.Rel
     exact Finset.prod_le_one₀ (fun a _ => (hw a).1.le) fun a _ => (hw a).2
   have h1 := (squeeze_zero (fun n => structProb_nonneg _ _)
     (fun n => structProb_bernoulliStructure_not_hasExtension_le p n k s)
-    (tendsto_descFactorial_mul_pow_sub k (by linarith) (by linarith))).const_sub 1
+    (Cslib.ForMathlib.tendsto_descFactorial_mul_pow_sub k (by linarith) (by linarith))).const_sub 1
   simp only [sub_zero, structProb_not, sub_sub_cancel] at h1
   refine h1.congr fun n => ?_
   rw [sentenceProb_def]

@@ -33,6 +33,8 @@ public section
 namespace Polynomial.Bivariate
 
 open Finset Polynomial
+open Cslib.ForMathlib.Matrix (natDegree_det_le_sum)
+open Cslib.ForMathlib.Polynomial (isCoprime_map_fractionRing_of_isRelPrime)
 open scoped Polynomial.Bivariate
 
 variable {F : Type*} [Field F]
@@ -47,7 +49,7 @@ private lemma resultant_ne_zero_of_isRelPrime {f g : F[X][Y]} {M : ℕ}
     rw [map_zero, ← Polynomial.resultant_map_map,
       ← natDegree_map_eq_of_injective hinj f, ← natDegree_map_eq_of_injective hinj g] at h1
     exact Polynomial.resultant_ne_zero _ _
-      (Polynomial.isCoprime_map_fractionRing_of_isRelPrime hfg) h1
+      (isCoprime_map_fractionRing_of_isRelPrime hfg) h1
   rw [← Nat.add_sub_of_le hfM, Polynomial.resultant_add_left_deg _ _ _ _ _ le_rfl]
   exact mul_ne_zero (mul_ne_zero (pow_ne_zero _ (neg_ne_zero.2 one_ne_zero))
     (pow_ne_zero _ (leadingCoeff_ne_zero.2 hg0))) hbase
@@ -89,7 +91,7 @@ private lemma natDegree_resultant_le {f g : F[X][Y]} {M n a_T b_T : ℕ}
     (Polynomial.resultant f g M n).natDegree ≤ M * b_T + n * a_T := by
   classical
   let d : Fin (M + n) → ℕ := Fin.addCases (fun _ => b_T) (fun _ => a_T)
-  refine (Matrix.natDegree_det_le_sum (f.sylvester g M n) d fun i j => ?_).trans_eq ?_
+  refine (natDegree_det_le_sum (f.sylvester g M n) d fun i j => ?_).trans_eq ?_
   · induction j using Fin.addCases with
     | left j =>
       simp only [d, Polynomial.sylvester, Matrix.of_apply, Fin.addCases_left]

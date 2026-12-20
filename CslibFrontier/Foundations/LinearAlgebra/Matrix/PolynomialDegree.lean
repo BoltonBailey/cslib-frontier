@@ -22,7 +22,7 @@ public section
 
 open Polynomial
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {F : Type*} [Field F]
 
@@ -34,4 +34,4 @@ theorem natDegree_det_le_sum {κ : Type*} [Fintype κ] [DecidableEq κ]
   rw [Matrix.det_apply]
   nat_degree
 
-end Matrix
+end Cslib.ForMathlib.Matrix

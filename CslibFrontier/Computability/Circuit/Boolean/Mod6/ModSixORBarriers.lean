@@ -58,6 +58,7 @@ public section
 namespace Cslib.Circuits.Boolean.Mod6
 
 open Finset MvPolynomial Cslib.BitString Internal
+open Cslib.ForMathlib.ZMod (liftMvPoly totalDegree_liftMvPoly_le map_liftMvPoly)
 
 variable {ι : Type*} [DecidableEq ι]
 
@@ -192,15 +193,15 @@ private lemma combine_crt {d : ℕ} {q : Binary ι} {F : Ternary ι}
     ∃ P : MvPolynomial ι (ZMod 6), P.totalDegree ≤ d ∧
       map (ZMod.castHom (show 2 ∣ 6 by decide) (ZMod 2)) P = q ∧
       map (ZMod.castHom (show 3 ∣ 6 by decide) (ZMod 3)) P = F := by
-  have hQ := ZMod.totalDegree_liftMvPoly_le (ZMod 6) q
-  have hG := ZMod.totalDegree_liftMvPoly_le (ZMod 6) F
-  refine ⟨C 3 * ZMod.liftMvPoly (ZMod 6) q + C 4 * ZMod.liftMvPoly (ZMod 6) F,
+  have hQ := totalDegree_liftMvPoly_le (ZMod 6) q
+  have hG := totalDegree_liftMvPoly_le (ZMod 6) F
+  refine ⟨C 3 * liftMvPoly (ZMod 6) q + C 4 * liftMvPoly (ZMod 6) F,
     by total_degree, ?_, ?_⟩
-  · rw [map_add, map_mul, map_mul, map_C, map_C, ZMod.map_liftMvPoly,
+  · rw [map_add, map_mul, map_mul, map_C, map_C, map_liftMvPoly,
       show ZMod.castHom (show 2 ∣ 6 by decide) (ZMod 2) 3 = 1 by decide,
       show ZMod.castHom (show 2 ∣ 6 by decide) (ZMod 2) 4 = 0 by decide]
     simp
-  · rw [map_add, map_mul, map_mul, map_C, map_C, ZMod.map_liftMvPoly,
+  · rw [map_add, map_mul, map_mul, map_C, map_C, map_liftMvPoly,
       show ZMod.castHom (show 3 ∣ 6 by decide) (ZMod 3) 3 = 0 by decide,
       show ZMod.castHom (show 3 ∣ 6 by decide) (ZMod 3) 4 = 1 by decide]
     simp

@@ -14,23 +14,29 @@ public import Mathlib.Algebra.MvPolynomial.Rename
 # Coefficientwise linear maps on multivariate polynomials
 
 Any `R`-linear map `f : A →ₗ[R] B` between `R`-module commutative semirings acts coefficientwise on
-multivariate polynomials as an `R`-linear map `MvPolynomial.mapLinear f : MvPolynomial σ A →ₗ[R]
-MvPolynomial σ B`, backed by `AddMonoidAlgebra.map`.
+multivariate polynomials as an `R`-linear map
+`Cslib.ForMathlib.MvPolynomial.mapLinear f : MvPolynomial σ A →ₗ[R] MvPolynomial σ B`, backed by
+`AddMonoidAlgebra.map`.
 
 ## Main definitions
 
-* `MvPolynomial.mapLinear`: coefficientwise action of an `R`-linear map on `MvPolynomial σ`.
+* `Cslib.ForMathlib.MvPolynomial.mapLinear`: coefficientwise action of an `R`-linear map on
+  `MvPolynomial σ`.
 
 ## Main results
 
-* `MvPolynomial.coeff_mapLinear`, `MvPolynomial.mapLinear_monomial`, `MvPolynomial.mapLinear_C`,
-  `MvPolynomial.mapLinear_X`, `MvPolynomial.mapLinear_rename`: coefficient, generator, and
-  variable-renaming laws.
+* `Cslib.ForMathlib.MvPolynomial.coeff_mapLinear`,
+  `Cslib.ForMathlib.MvPolynomial.mapLinear_monomial`,
+  `Cslib.ForMathlib.MvPolynomial.mapLinear_C`, `Cslib.ForMathlib.MvPolynomial.mapLinear_X`,
+  `Cslib.ForMathlib.MvPolynomial.mapLinear_rename`: coefficient, generator, and variable-renaming
+  laws.
 -/
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {R A B σ τ : Type*} [Semiring R] [CommSemiring A] [CommSemiring B]
   [Module R A] [Module R B]
@@ -75,4 +81,4 @@ variable {R A B σ τ : Type*} [Semiring R] [CommSemiring A] [CommSemiring B]
   | monomial d a => simp [rename_monomial]
   | add p q hp hq => simp [hp, hq]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

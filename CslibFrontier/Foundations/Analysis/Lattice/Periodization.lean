@@ -26,9 +26,11 @@ converges locally uniformly to a continuous function. The lattice need not span 
 
 ## Main results
 
-* `ZLattice.summable_norm_restrict_translate`: local normal convergence from polynomial decay.
-* `ZLattice.continuous_tsum_translate`: continuity of the lattice sum.
-* `ZLattice.continuous_automorphize`: continuity of the existing quotient periodization.
+* `Cslib.ForMathlib.ZLattice.summable_norm_restrict_translate`: local normal convergence from
+  polynomial decay.
+* `Cslib.ForMathlib.ZLattice.continuous_tsum_translate`: continuity of the lattice sum.
+* `Cslib.ForMathlib.ZLattice.continuous_automorphize`: continuity of the existing quotient
+  periodization.
 
 ## References
 
@@ -44,7 +46,9 @@ noncomputable section
 open Asymptotics Filter TopologicalSpace
 open scoped Topology
 
-namespace ContinuousMap
+open ContinuousMap
+
+namespace Cslib.ForMathlib.ContinuousMap
 
 variable {E F : Type*} [NormedAddCommGroup E] [ProperSpace E] [NormedAddCommGroup F]
 
@@ -85,9 +89,11 @@ theorem isBigO_norm_restrict_add_cocompact (f : C(E, F)) {b : ℝ} (hb : 0 < b)
         Real.rpow_neg (by positivity), div_inv_eq_mul]
       ring
 
-end ContinuousMap
+end Cslib.ForMathlib.ContinuousMap
 
-namespace ZLattice
+open ZLattice
+
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 variable [FiniteDimensional ℝ E] [NormedAddCommGroup F]
@@ -103,7 +109,7 @@ theorem summable_norm_restrict_translate (f : C(E, F)) {b : ℝ}
   have ht : Tendsto ((↑) : L → E) cofinite (cocompact E) :=
     tendsto_cofinite_cocompact_of_discrete hclosed.isClosedEmbedding_subtypeVal.tendsto_cocompact
   exact summable_of_isBigO (summable_norm_rpow L (-b) (by linarith))
-    ((f.isBigO_norm_restrict_add_cocompact
+    ((Cslib.ForMathlib.ContinuousMap.isBigO_norm_restrict_add_cocompact f
       (lt_of_le_of_lt (Nat.cast_nonneg _) hb) hf K).comp_tendsto ht)
 
 variable [CompleteSpace F]
@@ -143,4 +149,4 @@ theorem periodic_tsum_translate (f : E → F) (a : L) :
   simpa only [Equiv.coe_addLeft, Submodule.coe_add, add_assoc] using
     (Equiv.addLeft a).tsum_eq (fun z : L ↦ f (x + z))
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

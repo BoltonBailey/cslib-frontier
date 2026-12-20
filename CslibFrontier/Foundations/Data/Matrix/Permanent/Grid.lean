@@ -354,8 +354,8 @@ private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] 
       (gridMatrix h σ ρ W).permanent =
         ∑ x : V → Bool, ∑ r : K → Bool, ∏ n, W n (x (v n)) (r (w n)) := by
   classical
-  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_perm_fibers v
-  obtain ⟨ρ, hρ⟩ := Equiv.Perm.exists_perm_fibers w
+  obtain ⟨σ, hσ⟩ := exists_perm_fibers v
+  obtain ⟨ρ, hρ⟩ := exists_perm_fibers w
   refine ⟨σ, ρ, fun n => ((hρ _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm,
     fun h hh W => ?_⟩
   rw [gridMatrix_permanent h hh]

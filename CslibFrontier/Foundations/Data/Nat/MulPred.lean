@@ -19,7 +19,7 @@ level.
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- A charge of at most `m` at one level and `m` at each of the other `h - 1` levels is at most
 `m * h`. -/
@@ -28,4 +28,4 @@ theorem add_mul_pred_le {a m h : ℕ} (ha : a ≤ m) (hh : 0 < h) : a + m * (h -
   rw [Nat.succ_sub_one, Nat.mul_succ]
   omega
 
-end Nat
+end Cslib.ForMathlib.Nat

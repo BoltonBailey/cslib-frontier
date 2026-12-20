@@ -571,7 +571,7 @@ private theorem card_chain_fiber_le {V E_edge : Type*} {k mE : ℕ} (ℓ : ℕ)
     Nat.card {e : Fin mE ⊕ (Fin k × Fin ℓ) //
       Sum.elim (fun e => eV (endpt (eE.symm e))) (fun p => step p.1) e = i} ≤
       Nat.card {e // endpt e = eV.symm i} + ℓ := by
-  rw [Nat.card_subtype_sum]
+  rw [Cslib.ForMathlib.Nat.card_subtype_sum]
   refine Nat.add_le_add ?_ ?_
   · exact (Nat.card_congr (eE.symm.subtypeEquiv fun e => by
       simp [eV.eq_symm_apply.symm])).le

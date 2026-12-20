@@ -63,7 +63,7 @@ private theorem pairing : ⟪center, frequency⟫ = (1 / 4 : ℝ) := by
 example : WithLp.toLp 2 ![1, 0] ∉
     LinearMap.BilinForm.dualSubmodule (innerₗ Plane) skewLattice := by
   intro hw
-  have h := ZLattice.fourierChar_inner_eq_one hw
+  have h := Cslib.ForMathlib.ZLattice.fourierChar_inner_eq_one hw
     (⟨skewBasis 1, Submodule.subset_span ⟨1, rfl⟩⟩ : skewLattice)
   have hi : ⟪skewBasis 1, WithLp.toLp 2 ![1, 0]⟫ = (1 / 2 : ℝ) := by
     norm_num [skewBasis, shear, PiLp.inner_apply, Fin.sum_univ_two]

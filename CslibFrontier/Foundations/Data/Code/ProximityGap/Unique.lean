@@ -98,6 +98,7 @@ public section
 namespace Cslib.Code
 
 open Finset Polynomial
+open Cslib.ForMathlib.Matrix (natDegree_det_le_sum)
 open scoped Polynomial.Bivariate
 
 variable {F ι : Type*} [Field F]
@@ -185,7 +186,7 @@ private lemma natDegree_cramer_le {κ : Type*} [Fintype κ] [DecidableEq κ]
     (hv : ∀ a : C, (v a).natDegree ≤ colDeg j₀) (c : C) :
     (N.cramer v c).natDegree ≤ ∑ t ∈ Finset.univ.erase c.val, colDeg t := by
   rw [Matrix.cramer_apply]
-  have hdet := Matrix.natDegree_det_le_sum (N.updateCol c v)
+  have hdet := natDegree_det_le_sum (N.updateCol c v)
     (fun b => if b = c then colDeg j₀ else colDeg b.val) fun a b => by
       by_cases hbc : b = c <;> simp [hbc, hN, hv]
   have h1 : ∑ b : C, (if b = c then colDeg j₀ else colDeg b.val) + colDeg c.val =
@@ -278,7 +279,7 @@ private lemma exists_cramer_kernel_vec {κ ι' : Type*} [Fintype κ] [DecidableE
   by_cases hj : j = j₀
   · subst hj
     simp only [x, ↓reduceIte]
-    exact ((Matrix.natDegree_det_le_sum N (fun c => colDeg c.val)
+    exact ((natDegree_det_le_sum N (fun c => colDeg c.val)
       fun a b => hM (ρ a) b.val).trans_eq
       (Finset.sum_coe_sort C colDeg)).trans
       (Finset.sum_le_sum_of_subset fun c hc => mem_erase.2 ⟨fun h => hj₀ (h ▸ hc), mem_univ c⟩)
@@ -322,7 +323,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
   have hN_det : N.det ≠ 0 := fun h0 => hρ_det <|
     (RingHom.map_det iK N).symm.trans (by rw [h0, map_zero])
   have hN_deg : N.det.natDegree ≤ d * (e + 1) :=
-    (Matrix.natDegree_det_le_sum N (Sum.elim (fun _ => 0) (fun _ => d))
+    (natDegree_det_le_sum N (Sum.elim (fun _ => 0) (fun _ => d))
       fun a b => bwMatrix_natDegree_le α u k e (ρ a) b).trans_eq <| by
         rw [Fintype.sum_sum_type]
         simp [mul_comm]

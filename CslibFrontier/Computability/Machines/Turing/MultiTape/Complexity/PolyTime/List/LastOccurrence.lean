@@ -20,12 +20,15 @@ It returns an optional unary index using the silent option encoding.
 
 ## Main results
 
-* `List.computableInPolyTime_lastOcc`: native polynomial-time last occurrence lookup.
+* `Cslib.ForMathlib.List.computableInPolyTime_lastOcc`: native polynomial-time last occurrence
+  lookup.
 -/
 
 public section
 
-namespace List
+open List
+
+namespace Cslib.ForMathlib.List
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
@@ -37,4 +40,4 @@ theorem computableInPolyTime_lastOcc {α : Type} {inp : α ↪ List Bool} {enc :
     ComputableInPolyTime (fun a => lastOcc (qs a) (j a) (p a)) inp (encSilentOption encUnary) := by
   polytime [lastOcc]
 
-end List
+end Cslib.ForMathlib.List

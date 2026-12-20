@@ -79,6 +79,7 @@ This file proves the graph-theoretic and counting properties of `Compiler.graph 
 namespace Cslib.Circuits.Frontier.Compiler
 
 open Set
+open Cslib.ForMathlib.Nat (card_subtype_eq_add_of_equiv_sum)
 
 variable {σ : Signature} {n m : ℕ} {c : Circuit σ n m}
 
@@ -371,14 +372,14 @@ private theorem ncard_eq_add (W : Set (Vertex c)) :
     W.ncard = Nat.card {w // Vertex.signal w ∈ W} + Nat.card {j // Vertex.junction j ∈ W} +
       Nat.card {o // Vertex.output o ∈ W} := by
   rw [← Nat.card_coe_set_eq, add_assoc]
-  exact (Nat.card_subtype_eq_add_of_equiv_sum Vertex.equiv _).trans
-    (congrArg _ (Nat.card_subtype_eq_add_of_equiv_sum (Equiv.refl _) _))
+  exact (card_subtype_eq_add_of_equiv_sum Vertex.equiv _).trans
+    (congrArg _ (card_subtype_eq_add_of_equiv_sum (Equiv.refl _) _))
 
 /-- The edges at a closed set `W` are the feed and deliver edges of the junctions in `W`. -/
 private theorem ncard_touching_eq {W : Set (Vertex c)} (hW : (graph c).edgeCut W = ∅) :
     ((graph c).touching W).ncard = 2 * Nat.card {j // Vertex.junction j ∈ W} := by
   have hW := (graph c).edgeCut_eq_empty_iff.1 hW
-  rw [← Nat.card_coe_set_eq, Nat.card_subtype_eq_add_of_equiv_sum Edge.equiv, two_mul]
+  rw [← Nat.card_coe_set_eq, card_subtype_eq_add_of_equiv_sum Edge.equiv, two_mul]
   congr 1 <;> refine Nat.card_congr (Equiv.subtypeEquivRight fun j => ?_)
   · -- The feed edge of `j` ends at `j`.
     exact or_iff_right_of_imp (hW (.feed j)).1
@@ -394,7 +395,7 @@ private theorem card_junction_eq {W : Set (Vertex c)} (hW : (graph c).edgeCut W 
   have hJ (j : Junction c) : Vertex.junction j ∈ W ↔ owner (junctionEquiv c j) ∈ W :=
     (graph c).edgeCut_eq_empty_iff.1 hW (.deliver j)
   rw [Nat.card_congr ((junctionEquiv c).subtypeEquiv (q := fun t => owner t ∈ W) hJ)]
-  exact Nat.card_subtype_eq_add_of_equiv_sum (Equiv.refl _) _
+  exact card_subtype_eq_add_of_equiv_sum (Equiv.refl _) _
 
 /-- The signals in `W` include the inputs read in `W` and the reachable inner gates in `W`. -/
 private theorem ncard_readIn_add_card_le (W : Set (Vertex c)) :
@@ -405,7 +406,7 @@ private theorem ncard_readIn_add_card_le (W : Set (Vertex c)) :
     rw [readIn_network, ← Nat.card_coe_set_eq]
     exact Nat.card_congr (Equiv.subtypeSubtypeEquivSubtypeExists _
       fun i : {i // Reach c (.input i)} => Vertex.signal ⟨.input i.val, i.property⟩ ∈ W).symm
-  rw [Nat.card_subtype_eq_add_of_equiv_sum signalEquiv, hread]
+  rw [card_subtype_eq_add_of_equiv_sum signalEquiv, hread]
   refine Nat.add_le_add le_rfl ?_
   exact Nat.card_le_card_of_injective (fun g => ⟨⟨g.val.val, g.val.property.1⟩, g.property⟩)
     fun _ _ h => Subtype.ext (Subtype.ext (congrArg (fun g => g.val.val) h))

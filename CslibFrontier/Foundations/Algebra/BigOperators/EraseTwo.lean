@@ -16,13 +16,13 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 /-!
 # Splitting a finite sum at two distinct elements
 
-`Fintype.sum_eq_add_add_sum_erase_erase` pulls two distinct summands `a ≠ b` out of a finite sum
-`∑ x : ι, f x`, leaving the remaining sum over `(Finset.univ.erase a).erase b`.
+`Cslib.ForMathlib.Fintype.sum_eq_add_add_sum_erase_erase` pulls two distinct summands `a ≠ b` out
+of a finite sum `∑ x : ι, f x`, leaving the remaining sum over `(Finset.univ.erase a).erase b`.
 -/
 
 public section
 
-namespace Fintype
+namespace Cslib.ForMathlib.Fintype
 
 /-- A finite sum split off at two distinct elements `a ≠ b`. -/
 theorem sum_eq_add_add_sum_erase_erase {ι M : Type*} [Fintype ι] [DecidableEq ι]
@@ -32,4 +32,4 @@ theorem sum_eq_add_add_sum_erase_erase {ι M : Type*} [Fintype ι] [DecidableEq 
   rw [← Finset.add_sum_erase _ f (Finset.mem_univ a),
     ← Finset.add_sum_erase _ f hba, add_assoc]
 
-end Fintype
+end Cslib.ForMathlib.Fintype

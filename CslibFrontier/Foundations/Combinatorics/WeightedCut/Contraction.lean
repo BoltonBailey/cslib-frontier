@@ -60,6 +60,8 @@ back cuts keep their weight, and a cut that does not separate `u` and `v` keeps 
 
 namespace Cslib.WeightedCut
 
+open Cslib.ForMathlib.Fintype (sum_eq_add_add_sum_erase_erase)
+
 /-! ### Merging (`mergePair`) and swap-compaction (`embedCompact` / `contractMatrix`) -/
 
 /-- Matrix update when merging active supervertex `v` into `u` (`u ≠ v`): edges incident to `v` are
@@ -99,8 +101,8 @@ theorem rowDeg_mergePair_other {k : ℕ} {W : Fin k → Fin k → ℕ} (hW : IsM
     {u v x : Fin k} (huv : u ≠ v) (hxu : x ≠ u) (hxv : x ≠ v) :
     rowDeg (mergePair W u v) x = rowDeg W x := by
   unfold rowDeg
-  rw [Fintype.sum_eq_add_add_sum_erase_erase huv (mergePair W u v x),
-    Fintype.sum_eq_add_add_sum_erase_erase huv (W x)]
+  rw [sum_eq_add_add_sum_erase_erase huv (mergePair W u v x),
+    sum_eq_add_add_sum_erase_erase huv (W x)]
   have h1 : mergePair W u v x u = W x u + W x v := by simp [mergePair, hxu, hxv, huv]
   rw [h1, mergePair_isolated_right, add_zero]
   refine congrArg (_ + ·) (Finset.sum_congr rfl fun y hy => ?_)
@@ -114,9 +116,9 @@ theorem rowDeg_mergePair_u {k : ℕ} {W : Fin k → Fin k → ℕ} (hW : IsMulti
     {u v : Fin k} (huv : u ≠ v) :
     rowDeg (mergePair W u v) u = (rowDeg W u - W u v) + (rowDeg W v - W v u) := by
   unfold rowDeg
-  rw [Fintype.sum_eq_add_add_sum_erase_erase huv (mergePair W u v u),
-    Fintype.sum_eq_add_add_sum_erase_erase huv (W u),
-    Fintype.sum_eq_add_add_sum_erase_erase huv (W v)]
+  rw [sum_eq_add_add_sum_erase_erase huv (mergePair W u v u),
+    sum_eq_add_add_sum_erase_erase huv (W u),
+    sum_eq_add_add_sum_erase_erase huv (W v)]
   have h_uu : mergePair W u v u u = 0 := by simp [mergePair]
   have h_rest : ∑ y ∈ (Finset.univ.erase u).erase v, mergePair W u v u y =
       (∑ y ∈ (Finset.univ.erase u).erase v, W u y) +

@@ -71,6 +71,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.List.IsChain (head?_eq_or_getLast?_eq_of_rel_eq)
 
 namespace LongPath
 
@@ -380,9 +381,9 @@ private theorem mem_HamPath_of_mem_LongPath
       (by rw [card_pendantCopy, hlen]) (List.mem_toFinset.2 hw)
   have hcov : ∀ v ∈ G.vertices, copyLabel G i v ∈ q := fun v hv =>
     hmem _ (mem_pendantCopy_fst.2 (Or.inr (Or.inr ⟨v, hv, rfl⟩)))
-  have hend0 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd (hmem _ pair_zero_mem_pendantCopy)
+  have hend0 := head?_eq_or_getLast?_eq_of_rel_eq hch hnd (hmem _ pair_zero_mem_pendantCopy)
     fun _ hw => eq_of_adj_pair_zero (hw.elim id fun h => h.symm)
-  have hend1 := hch.head?_eq_or_getLast?_eq_of_rel_eq hnd (hmem _ pair_one_mem_pendantCopy)
+  have hend1 := head?_eq_or_getLast?_eq_of_rel_eq hch hnd (hmem _ pair_one_mem_pendantCopy)
     fun _ hw => eq_of_adj_pair_one (hw.elim id fun h => h.symm)
   have hab := pair_zero_ne_pair_one i i
   rcases hend0 with h0 | h0 <;> rcases hend1 with h1 | h1

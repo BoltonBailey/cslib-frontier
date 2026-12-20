@@ -20,12 +20,13 @@ used by the reductions to undirected Hamiltonian path without endpoints and to k
 
 ## Main results
 
-* `List.IsChain.head?_eq_or_getLast?_eq_of_rel_eq`: an entry with a single neighbour is an end.
+* `Cslib.ForMathlib.List.IsChain.head?_eq_or_getLast?_eq_of_rel_eq`: an entry with a single
+  neighbour is an end.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- In a chain `l` of `R` without repeated entries, an entry `x` all of whose neighbours equal `w`,
 whether related to `x` or from it, is the first or the last entry of `l`. -/
@@ -45,4 +46,4 @@ theorem IsChain.head?_eq_or_getLast?_eq_of_rel_eq {α : Type*} {R : α → α �
   rw [List.nodup_append] at hnd
   exact hnd.2.2 a (by simp) b (by simp) (ha.trans hb.symm)
 
-end List
+end Cslib.ForMathlib.List

@@ -30,9 +30,9 @@ a nonzero coefficient. Linear independence of the isolated vectors is not used.
 
 ## Main results
 
-* `MvPolynomial.coeff_aeval_X_pow`: the coefficients of `f (t ^ c i)`.
-* `MvPolynomial.aeval_X_pow_ne_zero_of_isolates`: a weight isolating a set of exponent vectors
-  keeps a nonzero polynomial nonzero ([AgrawalGurjarKorwarSaxena2015], Lemma 6).
+* `Cslib.ForMathlib.MvPolynomial.coeff_aeval_X_pow`: the coefficients of `f (t ^ c i)`.
+* `Cslib.ForMathlib.MvPolynomial.aeval_X_pow_ne_zero_of_isolates`: a weight isolating a set of
+  exponent vectors keeps a nonzero polynomial nonzero ([AgrawalGurjarKorwarSaxena2015], Lemma 6).
 
 ## References
 
@@ -41,7 +41,9 @@ a nonzero coefficient. Linear independence of the isolated vectors is not used.
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open Polynomial
 
@@ -57,7 +59,7 @@ theorem coeff_aeval_X_pow (c : σ → ℕ) (f : MvPolynomial σ R) (e : ℕ) :
     (aeval (fun i => (Polynomial.X : R[X]) ^ c i) f).coeff e =
       ∑ m ∈ f.support with Finsupp.weight c m = e, f.coeff m := by
   classical
-  rw [aeval_def, eval₂_eq, Polynomial.finsetSum_coeff, Finset.sum_filter]
+  rw [MvPolynomial.aeval_def, eval₂_eq, Polynomial.finsetSum_coeff, Finset.sum_filter]
   refine Finset.sum_congr rfl fun m _ => ?_
   have h : ∏ i ∈ m.support, ((Polynomial.X : R[X]) ^ c i) ^ m i =
       Polynomial.X ^ Finsupp.weight c m := by
@@ -104,4 +106,4 @@ theorem aeval_X_pow_ne_zero_of_isolates {c : σ → ℕ} {D : (σ →₀ ℕ) �
       not_not.1 fun hnz => (hmin m'' (Finset.mem_filter.2 ⟨hm'', hnz⟩)).not_gt (hm'.2 ▸ hlt)
   exact fun h0 => hm.2 (by rw [← hf m hmT, ← hcoeff, h0, Polynomial.coeff_zero])
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

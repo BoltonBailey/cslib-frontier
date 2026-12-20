@@ -43,6 +43,7 @@ public section
 namespace Cslib.DoubleCounting
 
 open Relation Finset
+open Cslib.ForMathlib.Finset (eq_and_eqOn_of_card_eq_of_sum_eq)
 
 variable {α : Type*} {r : α → α → Prop} {s v : α} {k : ℕ}
 
@@ -169,7 +170,7 @@ theorem passes_iff {w : Transcript α} :
     have hle (v : α) (hv : v ∈ selected w) : distance r s v ≤ guessedLength w v := by
       obtain ⟨p, hp⟩ := mem_selected.mp hv
       exact distance_le (hsteps v p hp)
-    obtain ⟨hselected, hweight⟩ := Finset.eq_and_eqOn_of_card_eq_of_sum_eq hsub hle hcount hsum
+    obtain ⟨hselected, hweight⟩ := eq_and_eqOn_of_card_eq_of_sum_eq hsub hle hcount hsum
     refine ⟨fun v hv => ?_, fun v hv => ?_⟩
     · have hmem : v ∈ selected w := hselected ▸ hv
       obtain ⟨p, hp⟩ := mem_selected.mp hmem

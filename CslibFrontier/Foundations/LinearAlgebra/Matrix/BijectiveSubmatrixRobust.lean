@@ -21,15 +21,18 @@ of row and column sets yields an invertible matrix whose every square block has 
 
 ## Main results
 
-* `Matrix.exists_bijective_submatrixRobust_of_pow_le`: invertible submatrix-robust matrices over
-  any finite field `K` whenever `16 * 2 ^ (2 * |ι|) ≤ |K| ^ ((t + 1) ^ 2)`.
-* `Matrix.exists_bijective_submatrixRobust`: invertible `n × n` binary matrices with square-block
-  deficiency at most `⌊√(2 n + 3)⌋` (equal to `⌈√(2 n + 4)⌉ - 1`).
+* `Cslib.ForMathlib.Matrix.exists_bijective_submatrixRobust_of_pow_le`: invertible
+  submatrix-robust matrices over any finite field `K` whenever
+  `16 * 2 ^ (2 * |ι|) ≤ |K| ^ ((t + 1) ^ 2)`.
+* `Cslib.ForMathlib.Matrix.exists_bijective_submatrixRobust`: invertible `n × n` binary matrices
+  with square-block deficiency at most `⌊√(2 n + 3)⌋` (equal to `⌈√(2 n + 4)⌉ - 1`).
 -/
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 open Finset
 
@@ -129,4 +132,4 @@ theorem exists_bijective_submatrixRobust (n : ℕ) :
   rw [Nat.succ_eq_add_one] at h
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

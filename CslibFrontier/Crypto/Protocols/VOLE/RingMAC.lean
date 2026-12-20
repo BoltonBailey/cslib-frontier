@@ -107,6 +107,7 @@ namespace Cslib.Crypto.Protocols.VOLE
 section RingMAC
 
 open Finset Polynomial Probability
+open Cslib.ForMathlib.ZMod (card_filter_eval_eq_zero_le)
 open scoped ENNReal
 
 /-! ### IT-MAC binding over `ZMod n` -/
@@ -128,7 +129,7 @@ theorem card_filter_mac_eq_le {n : ℕ} [NeZero n] {x x' : ZMod n} (m m' : ZMod 
       eval_X] at hdelta ⊢
     linear_combination hdelta
   calc _ ≤ _ := Finset.card_le_card hsub
-    _ ≤ f.natDegree * (n / n.minFac) := ZMod.card_filter_eval_eq_zero_le hf
+    _ ≤ f.natDegree * (n / n.minFac) := card_filter_eval_eq_zero_le hf
     _ ≤ 1 * (n / n.minFac) := Nat.mul_le_mul_right _ natDegree_linear_le
     _ = n / n.minFac := one_mul _
 
@@ -171,7 +172,7 @@ theorem card_filter_quadratic_eq_zero_le {n : ℕ} [NeZero n] {a : ZMod n} (b c 
   have hsub : (Finset.univ.filter fun χ : ZMod n => a * χ ^ 2 + b * χ + c = 0) ⊆
       Finset.univ.filter fun χ : ZMod n => f.eval χ = 0 := fun χ hχ => by simpa [f] using hχ
   calc _ ≤ _ := Finset.card_le_card hsub
-    _ ≤ f.natDegree * (n / n.minFac) := ZMod.card_filter_eval_eq_zero_le hf
+    _ ≤ f.natDegree * (n / n.minFac) := card_filter_eval_eq_zero_le hf
     _ ≤ 2 * (n / n.minFac) := Nat.mul_le_mul_right _ natDegree_quadratic_le
 
 /-! ### Sharpness -/

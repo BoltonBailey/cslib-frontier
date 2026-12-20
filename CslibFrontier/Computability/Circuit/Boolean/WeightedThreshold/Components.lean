@@ -28,7 +28,7 @@ coordinate-split and median-cut rectangle lemmas in `Cut.lean`:
 * **C6 (`lt_of_blocks`, `circuit_lt_of_blocks`)**: given a set `F` of freely-read inputs and a
   pairwise disjoint block partition `𝓑` of `Fᶜ` such that every gate's residual support outside
   `F` lies in a single block of `𝓑` and every block has excess `|b| - e_b ≤ M`, a subset-sum split
-  (`Finset.exists_subset_sum_ge`) and `exists_rectangle_of_cut_with_fixed` yield
+  (`Cslib.ForMathlib.Finset.exists_subset_sum_ge`) and `exists_rectangle_of_cut_with_fixed` yield
   `n < F.card + (inputGates p).card + M + 2 * k`.
 
 ## Main definitions
@@ -475,7 +475,7 @@ theorem lt_of_blocks (p : Program signature n g)
       sum_le_sum fun b _ => le_tsub_add
     rw [sum_add_distrib] at h1
     omega
-  obtain ⟨𝒢, h𝒢, hk1, hk2⟩ := Finset.exists_subset_sum_ge 𝓑
+  obtain ⟨𝒢, h𝒢, hk1, hk2⟩ := Cslib.ForMathlib.Finset.exists_subset_sum_ge 𝓑
     (fun b => b.card - (residualGates p F b).card) M k
     (fun b hb => by have := hM b hb; omega) hφtot
   set U := 𝒢.biUnion id with hU

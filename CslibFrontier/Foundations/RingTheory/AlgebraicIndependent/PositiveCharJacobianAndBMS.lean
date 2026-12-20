@@ -101,6 +101,9 @@ open scoped BigOperators Matrix
 
 namespace MvPolynomial
 
+open Cslib.ForMathlib.MvPolynomial (isUnit_iff_totalDegree_eq_zero_of_ne_zero
+  totalDegree_pow_of_noZeroDivisors)
+
 /-! ### Section 0: Total-Degree Additivity, Grading, and Partial-Derivative Helpers -/
 
 section Helpers

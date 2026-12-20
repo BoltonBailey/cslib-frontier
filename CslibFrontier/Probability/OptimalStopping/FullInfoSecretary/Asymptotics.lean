@@ -53,6 +53,7 @@ public section
 namespace Cslib.Probability.OptimalStopping.FullInfoSecretary
 
 open MeasureTheory Filter Topology
+open Cslib.ForMathlib.MeasureTheory (integral_sum_mul_pow)
 
 /-! ### Elementary integral helpers and Gilbert–Mosteller threshold constant `gmC` -/
 

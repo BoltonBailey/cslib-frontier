@@ -22,7 +22,9 @@ mapping coefficients along an injective ring homomorphism preserves `totalDegree
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 /-- Over a field, a nonzero multivariate polynomial is a unit if and only if its total degree is
 zero. -/
@@ -53,4 +55,4 @@ theorem totalDegree_map_of_injective {σ R S : Type*} [CommSemiring R] [CommSemi
     (map f p).totalDegree = p.totalDegree := by
   simp only [totalDegree, support_map_of_injective p hf]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -40,7 +40,7 @@ and gate indices. This mirrors the certificate for `Cslib.Logic.PL.CNF.to3CNF`.
 * [OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL
 
@@ -60,7 +60,7 @@ private theorem orChainAux_eq_flatMap (fresh : ℕ → W) (j : ℕ) (carry : Lit
           (fresh (j + i))) ++
       [(if rest.length - 2 = 0 then carry else (fresh (j + (rest.length - 2 - 1)), true)) ::
         rest.drop (rest.length - 2)] := by
-  have h := List.eq_flatMap_range_of_emit (Clause.orChainAux fresh)
+  have h := Cslib.ForMathlib.List.eq_flatMap_range_of_emit (Clause.orChainAux fresh)
     (fun j => (fresh j, true)) (fun j u v => gateClauses u v (fresh j))
     (fun carry rest => [carry :: rest]) 2
     (fun j carry rest hs => by

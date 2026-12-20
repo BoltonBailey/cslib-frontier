@@ -21,30 +21,33 @@ import Mathlib.Algebra.Polynomial.Eval.Coeff
 /-!
 # Coefficientwise lifting of polynomials over `ZMod m`
 
-Provides `ZMod.liftPoly R` (univariate `(ZMod m)[X] → R[X]`) and `ZMod.liftMvPoly R` (multivariate
-`MvPolynomial σ (ZMod m) → MvPolynomial σ R`), lifting each coefficient `c : ZMod m` to
-`(c.val : R)`, together with coefficient, degree, reduction, and evaluation compatibility lemmas.
+Provides `Cslib.ForMathlib.ZMod.liftPoly R` (univariate `(ZMod m)[X] → R[X]`) and
+`Cslib.ForMathlib.ZMod.liftMvPoly R` (multivariate `MvPolynomial σ (ZMod m) → MvPolynomial σ R`),
+lifting each coefficient `c : ZMod m` to `(c.val : R)`, together with coefficient, degree,
+reduction, and evaluation compatibility lemmas.
 
 ## Main definitions
 
-* `ZMod.liftPoly`: coefficientwise lift of a univariate polynomial over `ZMod m` into `R[X]`.
-* `ZMod.liftMvPoly`: coefficientwise lift of a multivariate polynomial over `ZMod m` into
-  `MvPolynomial σ R`.
+* `Cslib.ForMathlib.ZMod.liftPoly`: coefficientwise lift of a univariate polynomial over `ZMod m`
+  into `R[X]`.
+* `Cslib.ForMathlib.ZMod.liftMvPoly`: coefficientwise lift of a multivariate polynomial over
+  `ZMod m` into `MvPolynomial σ R`.
 
 ## Main results
 
-* `ZMod.coeff_liftPoly`, `ZMod.natDegree_liftPoly_le`, `ZMod.map_liftPoly`, `ZMod.eval_liftPoly`:
-  coefficient, degree, reduction, and evaluation compatibility for `ZMod.liftPoly`.
-* `ZMod.coeff_liftMvPoly`, `ZMod.totalDegree_liftMvPoly_le`, `ZMod.map_liftMvPoly_eq_map`,
-  `ZMod.map_liftMvPoly`: coefficient, total-degree, and reduction compatibility for
-  `ZMod.liftMvPoly`.
+* `Cslib.ForMathlib.ZMod.coeff_liftPoly`, `Cslib.ForMathlib.ZMod.natDegree_liftPoly_le`,
+  `Cslib.ForMathlib.ZMod.map_liftPoly`, `Cslib.ForMathlib.ZMod.eval_liftPoly`: coefficient,
+  degree, reduction, and evaluation compatibility for `Cslib.ForMathlib.ZMod.liftPoly`.
+* `Cslib.ForMathlib.ZMod.coeff_liftMvPoly`, `Cslib.ForMathlib.ZMod.totalDegree_liftMvPoly_le`,
+  `Cslib.ForMathlib.ZMod.map_liftMvPoly_eq_map`, `Cslib.ForMathlib.ZMod.map_liftMvPoly`:
+  coefficient, total-degree, and reduction compatibility for `Cslib.ForMathlib.ZMod.liftMvPoly`.
 -/
 
 assert_not_exists Real
 
 public section
 
-namespace ZMod
+namespace Cslib.ForMathlib.ZMod
 
 open Finset
 
@@ -120,4 +123,4 @@ theorem map_liftMvPoly {R : Type*} [CommSemiring R] {σ : Type*} {m : ℕ} [NeZe
     MvPolynomial.map φ (liftMvPoly R p) = p :=
   (map_liftMvPoly_eq_map φ (.id _) p).trans (MvPolynomial.map_id p)
 
-end ZMod
+end Cslib.ForMathlib.ZMod

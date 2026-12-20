@@ -20,7 +20,8 @@ complement both have weight at least `k`. A first subset reaching `k` overshoots
 
 ## Main results
 
-* `Finset.exists_subset_sum_ge`: a balanced split of bounded natural-number weights.
+* `Cslib.ForMathlib.Finset.exists_subset_sum_ge`: a balanced split of bounded natural-number
+  weights.
 
 ## References
 
@@ -32,7 +33,9 @@ public section
 
 open scoped BigOperators
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 /-- **Subset sum.** Items of weight at most `M` with total weight at least `2 * k + M` can be
 partitioned into `𝒢 ⊆ 𝓑` and `𝓑 \ 𝒢` each of weight at least `k`. -/
@@ -58,4 +61,4 @@ theorem exists_subset_sum_ge {ι : Type*} [DecidableEq ι] (𝓑 : Finset ι) (�
   have := sum_sdiff (f := φ) h𝒢
   exact ⟨𝒢, h𝒢, h1, by omega⟩
 
-end Finset
+end Cslib.ForMathlib.Finset

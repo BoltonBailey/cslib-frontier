@@ -68,7 +68,8 @@ are original to this library.
 ## Main definitions
 
 * `Cslib.Circuits.Frontier.robustBijectiveMatrix`: nonconstructively chosen family of invertible
-  submatrix-robust `n × n` matrices over `𝔽₂` (via `Matrix.exists_bijective_submatrixRobust`).
+  submatrix-robust `n × n` matrices over `𝔽₂`
+  (via `Cslib.ForMathlib.Matrix.exists_bijective_submatrixRobust`).
 
 ## Main results
 
@@ -109,21 +110,22 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Set Filter Asymptotics Real Matrix
+open Cslib.ForMathlib.Matrix (exists_bijective_submatrixRobust)
 open scoped Finset
 
 /-! ### Chosen family of invertible submatrix-robust linear maps over `𝔽₂` -/
 
 /-- Nonconstructively chosen family of invertible submatrix-robust `n × n` matrices over `𝔽₂`. -/
 noncomputable def robustBijectiveMatrix (n : ℕ) : Matrix (Fin n) (Fin n) (ZMod 2) :=
-  Classical.choose (Matrix.exists_bijective_submatrixRobust n)
+  Classical.choose (exists_bijective_submatrixRobust n)
 
 theorem robustBijectiveMatrix_bijective (n : ℕ) :
     Function.Bijective (robustBijectiveMatrix n).mulVec :=
-  (Classical.choose_spec (Matrix.exists_bijective_submatrixRobust n)).1
+  (Classical.choose_spec (exists_bijective_submatrixRobust n)).1
 
 theorem robustBijectiveMatrix_submatrixRobust (n : ℕ) :
     (robustBijectiveMatrix n).SubmatrixRobust (Nat.sqrt (2 * n + 3)) :=
-  (Classical.choose_spec (Matrix.exists_bijective_submatrixRobust n)).2
+  (Classical.choose_spec (exists_bijective_submatrixRobust n)).2
 
 /-- `boolMulVec (robustBijectiveMatrix n)` is a bijection of `Fin n → Bool` (hence a genuine
 classical reversible `n`-qubit gate via `Quantum.Gate.ofPerm`). -/

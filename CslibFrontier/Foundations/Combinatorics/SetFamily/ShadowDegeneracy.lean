@@ -41,13 +41,16 @@ monomial pivots from graded-weight footprints.
 
 ## Main results
 
-* `Finset.card_filter_card_ge_le`: hypergraph-degeneracy upper bound on `#{I ∈ Δ | p ≤ #I}` for
+* `Cslib.ForMathlib.Finset.card_filter_card_ge_le`: hypergraph-degeneracy upper bound on
+  `#{I ∈ Δ | p ≤ #I}` for
   down-closed `Finset` families over any type `α`.
 -/
 
 public section
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 open scoped BigOperators
 
@@ -190,4 +193,4 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
           add_le_add hdel_bound hlink_bound
         _ ≤ v ^ q * 2 ^ d := by rw [← add_mul]; exact Nat.mul_le_mul_right _ hpow_step
 
-end Finset
+end Cslib.ForMathlib.Finset

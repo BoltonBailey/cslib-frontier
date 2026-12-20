@@ -28,8 +28,10 @@ the periodization from its Fourier series nor normalizes the quotient Haar measu
 
 ## Main results
 
-* `ZLattice.fourierChar_inner_eq_one`: dual frequencies annihilate lattice translations.
-* `ZLattice.integral_fourierChar_tsum_translate`: unnormalized Fourier coefficient identity.
+* `Cslib.ForMathlib.ZLattice.fourierChar_inner_eq_one`: dual frequencies annihilate lattice
+  translations.
+* `Cslib.ForMathlib.ZLattice.integral_fourierChar_tsum_translate`: unnormalized Fourier coefficient
+  identity.
 -/
 
 public section
@@ -37,7 +39,7 @@ public section
 open MeasureTheory
 open scoped FourierTransform RealInnerProductSpace
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
@@ -79,4 +81,4 @@ theorem integral_fourierChar_tsum_translate {L : Submodule ℤ E} [Countable L]
     _ = ∫ x, g x := (hs.integral_eq_tsum'' g hg).symm
     _ = 𝓕 f w := rfl
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

@@ -27,6 +27,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PPSZAnalysis
 
 open Finset Cslib.Logic.PL Cslib.Complexity.PPSZ Cslib.Combinatorics.BernoulliSubset
+open Cslib.ForMathlib.MeasureTheory (integral_sum_mul_pow integral_pow_mul_one_sub_pow)
 
 /-! ### Shared 3-CNF benchmark formulas -/
 
@@ -81,11 +82,11 @@ example : qbar 4 2 = 39653 / 120120 := by
     fun r _ => by
       simp only [Q_succ, Q_zero, sum_range_succ, sum_range_zero, c, List.getD_cons_succ,
         List.getD_cons_zero]
-      ring, MeasureTheory.integral_sum_mul_pow]
+      ring, integral_sum_mul_pow]
   norm_num [sum_range_succ, c]
 
 example : ∫ r in (0 : ℝ)..1, r ^ 2 * (1 - r) ^ 3 = 1 / 60 := by
-  rw [MeasureTheory.integral_pow_mul_one_sub_pow]
+  rw [integral_pow_mul_one_sub_pow]
   norm_num [Nat.factorial]
 
 example : #(univ.filter fun π : Equiv.Perm (Fin 3) => placedBefore π 0 = {1}) = 1 := by
@@ -106,7 +107,7 @@ example : #(univ.filter fun π : Equiv.Perm (Fin 3) => (1 : Fin 3) ∈ placedBef
   have h := card_filter_placedBefore_div_factorial_eq_integral (0 : Fin 3) fun S => 1 ∈ S
   rw [intervalIntegral.integral_congr (g := fun r => r ^ 1 * (1 - r) ^ 0) fun r _ => by
       simpa using bernProb_mem (by decide),
-    MeasureTheory.integral_pow_mul_one_sub_pow] at h
+    integral_pow_mul_one_sub_pow] at h
   norm_num [Nat.factorial] at h
   have : (#(univ.filter fun π : Equiv.Perm (Fin 3) => (1 : Fin 3) ∈ placedBefore π 0) : ℝ) = 3 := by
     linarith

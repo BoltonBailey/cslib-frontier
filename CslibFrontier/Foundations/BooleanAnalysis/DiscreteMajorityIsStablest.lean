@@ -82,6 +82,8 @@ public section
 namespace Cslib.BitString
 
 open Finset ProbabilityTheory Real Set
+open Cslib.ForMathlib.ProbabilityTheory (discreteBorellConst discreteBorellConst_pos
+  twoPointBorellDefect_le_mixed_rpow twoPointBorellDefect_le_mixed_zeroKappa)
 open scoped BigOperators
 
 /-! ### Elementary inequalities and `η`-optimization -/

@@ -78,6 +78,7 @@ public section
 open Cslib (FreeM)
 open Cslib.Query (LEQuery)
 open Cslib.SortedAssoc (leI)
+open Cslib.ForMathlib.Nat (add_mul_pred_le)
 
 namespace Cslib.DataStructure.BPlusTree
 
@@ -182,7 +183,7 @@ private theorem first_budget_le {m : ℕ} {first : BPlusTree α β} (rest : List
     (hfirst : Occupied t first) (hm : 4 * t - 2 ≤ m) :
     2 * first.width + m * (first.height - 1) ≤ m * ((node first rest).height - 1) := by
   have := hfirst.width_le
-  exact (Nat.add_mul_pred_le (by omega) first.height_pos).trans (Nat.mul_le_mul_left m
+  exact (add_mul_pred_le (by omega) first.height_pos).trans (Nat.mul_le_mul_left m
     (by have := height_first_succ_le (first := first) (rest := rest); omega))
 
 omit [LinearOrder α] in
@@ -363,7 +364,7 @@ theorem countQueries_rangeQ_le (h : IsWF t tr) (lo hi : α) :
       4 * t * tr.height + 4 * (range lo hi tr).length := by
   have hcost := countQueries_rangeQ_le_width (lo := lo) (hi := hi) h.searchInvariant
     (Nat.sub_le (4 * t) 2) (Or.inr le_rfl)
-  have hbudget := Nat.add_mul_pred_le (a := 2 * tr.width) (m := 4 * t)
+  have hbudget := add_mul_pred_le (a := 2 * tr.width) (m := 4 * t)
     (by have := h.width_le; omega) tr.height_pos
   exact hcost.trans (Nat.add_le_add_right hbudget _)
 

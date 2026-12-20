@@ -50,6 +50,7 @@ public section
 namespace Cslib.Probability.OptimalStopping.FullInfoSecretary
 
 open MeasureTheory Filter Topology
+open Cslib.ForMathlib.MeasureTheory (ofReal_intervalIntegral_eq_lintegral)
 open scoped ENNReal
 
 /-! ### Model: i.i.d. `Uniform[0, 1)` observations and measurable stopping rules -/

@@ -39,6 +39,7 @@ public section
 namespace Cslib.Probability.OptimalStopping.FullInfoSecretary
 
 open MeasureTheory Filter Topology
+open Cslib.ForMathlib.MeasureTheory (ofReal_intervalIntegral_eq_lintegral)
 open scoped ENNReal
 
 /-! ### Affine rescaling of truncated uniform draws -/

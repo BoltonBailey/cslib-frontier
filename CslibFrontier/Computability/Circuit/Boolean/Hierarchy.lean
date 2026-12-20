@@ -55,6 +55,7 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Filter
+open Cslib.ForMathlib.Nat (exists_lt_le_add_of_update_le)
 open scoped Finset
 
 variable {n : ℕ}
@@ -157,7 +158,7 @@ theorem exists_complexity_mem_Ioc {t : ℕ} (g : BooleanFunction n)
   classical
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · exact ⟨fun _ => false, by rw [complexity_const]; omega, by rw [complexity_const]; omega⟩
-  · exact Nat.exists_lt_le_add_of_update_le (fun f => complexity interpretation (single f))
+  · exact exists_lt_le_add_of_update_le (fun f => complexity interpretation (single f))
       complexity_update_le (u := fun _ => false) ((complexity_const false).trans_le ht) hg
 
 /-- **The circuit size hierarchy.** If `s ≤ t`, `t` is positive, eventually

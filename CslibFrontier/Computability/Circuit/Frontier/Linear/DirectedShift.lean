@@ -251,7 +251,7 @@ theorem add_ncard_block_le {d : ℕ} (hM : M.IsTotallyRegular)
       ncard_readAt_add_ncard_le (I := I) w
     dsimp only [a]
     omega
-  obtain ⟨k₀, hk₀_le, hk₀_eq⟩ := Nat.exists_eq_of_forall_le_add_one
+  obtain ⟨k₀, hk₀_le, hk₀_eq⟩ := Cslib.ForMathlib.Nat.exists_eq_of_forall_le_add_one
     (by simp [a, P, outs] : a 0 ≤ N) (by simpa [a, P, outs] using hgt.le) hstep
   have hk₀_lt : k₀ < B.val.length :=
     hk₀_le.lt_of_ne fun heq => hgt.not_ge (by simpa [a, P, outs, heq] using hk₀_eq.le)

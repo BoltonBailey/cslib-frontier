@@ -99,7 +99,7 @@ end Data
 attribute [local fun_prop] computableInPolyTime_qubits_getD computableInPolyTime_occurrences
   computableInPolyTime_base
 
-attribute [local fun_prop] List.computableInPolyTime_lastOcc
+attribute [local fun_prop] Cslib.ForMathlib.List.computableInPolyTime_lastOcc
 
 /-! ### Vertices -/
 

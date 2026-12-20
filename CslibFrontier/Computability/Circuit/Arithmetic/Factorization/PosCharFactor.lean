@@ -91,6 +91,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial Cslib.RingTheory.PowerSeries Cslib.Circuits
+open Cslib.ForMathlib.MvPolynomial (isUnit_iff_totalDegree_eq_zero_of_ne_zero
+  totalDegree_pow_of_noZeroDivisors)
 
 /-! ### Positive-characteristic constant-depth factor closure -/
 
@@ -278,7 +280,7 @@ private theorem exists_charP_irreducible_root_setup {F L : Type*} [Field F] {p :
   have hdeg_fac : p ^ ℓ' * e * m ≤ d := by
     have htot := hf'_eq ▸ hd'
     rw [MvPolynomial.totalDegree_mul_of_isDomain (pow_ne_zero _ hg'_irr.ne_zero) hq'0,
-      MvPolynomial.totalDegree_pow_of_noZeroDivisors] at htot
+      totalDegree_pow_of_noZeroDivisors] at htot
     dsimp only [m]
     omega
   have hpow_m_le : p ^ ℓ' * m ≤ d :=

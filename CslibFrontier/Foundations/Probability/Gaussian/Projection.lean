@@ -48,6 +48,8 @@ open scoped RealInnerProductSpace
 
 namespace ZLattice
 
+open Cslib.ForMathlib.ZLattice (tvDist_conv_discreteGaussian_le_of_dual_mass_le)
+
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 variable (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
