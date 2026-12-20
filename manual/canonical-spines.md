@@ -16,13 +16,22 @@ modules, and extend or parameterize the canonical spine rather than adding a par
 High-traffic subtrees carry compact local guides describing module layering, high-fan-in hubs, and
 local tactics:
 
+- Computability & complexity overview: [Computability/AGENTS.md](../CslibFrontier/Computability/AGENTS.md)
 - Word-RAM machine & symbolic execution: [Computability/WordRAM/AGENTS.md](../CslibFrontier/Computability/WordRAM/AGENTS.md)
-- Word-RAM algorithm building blocks: [Algorithms/WordRAM/AGENTS.md](../CslibFrontier/Algorithms/WordRAM/AGENTS.md)
 - Circuits, uniformity, arithmetic & threshold: [Computability/Circuit/AGENTS.md](../CslibFrontier/Computability/Circuit/AGENTS.md)
+- Foundations & general mathematics: [Foundations/AGENTS.md](../CslibFrontier/Foundations/AGENTS.md)
+- Algorithms overview: [Algorithms/AGENTS.md](../CslibFrontier/Algorithms/AGENTS.md)
+- Word-RAM algorithm building blocks: [Algorithms/WordRAM/AGENTS.md](../CslibFrontier/Algorithms/WordRAM/AGENTS.md)
 - Data structures, `StateTransitionSpec` & `Memory.Prog`: [DataStructure/AGENTS.md](../CslibFrontier/DataStructure/AGENTS.md)
+- Logics & proof complexity: [Logics/AGENTS.md](../CslibFrontier/Logics/AGENTS.md)
 - Probability, `PMF` & stochastic domination: [Probability/AGENTS.md](../CslibFrontier/Probability/AGENTS.md)
 - Cryptography, games & reductions: [Crypto/AGENTS.md](../CslibFrontier/Crypto/AGENTS.md)
 - Universal Composability (`UC`): [Crypto/Protocols/UC/AGENTS.md](../CslibFrontier/Crypto/Protocols/UC/AGENTS.md)
+- Game theory & mechanism design: [GameTheory/AGENTS.md](../CslibFrontier/GameTheory/AGENTS.md)
+- Languages & semantics (`ProbComp`, SQL, PTS, hardware): [Languages/AGENTS.md](../CslibFrontier/Languages/AGENTS.md)
+- Machine learning & online regret: [MachineLearning/AGENTS.md](../CslibFrontier/MachineLearning/AGENTS.md)
+- Differential privacy: [Privacy/AGENTS.md](../CslibFrontier/Privacy/AGENTS.md)
+- Tactics & proof automation: [Tactic/AGENTS.md](../CslibFrontier/Tactic/AGENTS.md)
 
 ## Machines, encodings, and complexity classes
 
