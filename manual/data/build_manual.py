@@ -16,7 +16,7 @@ import visuals
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-WORKFLOWS = ['README.md', 'workflows/index.md', 'workflows/getting-started.md',
+WORKFLOWS = ['README.md', 'quickstart.md', 'workflows/index.md', 'workflows/getting-started.md',
              'workflows/choosing-models.md', 'canonical-spines.md',
              'workflows/deterministic-workflows.md',
              'workflows/probabilistic-workflows.md', 'workflows/uc-tcb-audit.md',

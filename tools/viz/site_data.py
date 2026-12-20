@@ -1110,6 +1110,13 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "keywords": "search theorem signature type axiom propext choice vectors nonvacuity counterexample kernel trust card",
         },
         {
+            "title": "Formal Complexity-Barrier Dashboard",
+            "kind": "Page",
+            "subtitle": "Relativization, Natural Proofs, Algebrization, and Circuit / Proof-Complexity barriers with Lean statements and escapes",
+            "url": "viz/barriers.html",
+            "keywords": "barriers relativization natural proofs algebrization baker gill solovay razborov rudich aaronson wigderson frege resolution locality",
+        },
+        {
             "title": "Registered Results Explorer",
             "kind": "Page",
             "subtitle": f"{n_res:,} formalized results with statements, citations, trust badges and dependency DAG",

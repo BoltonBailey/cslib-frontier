@@ -18,6 +18,7 @@ resource bound: the encoding and cost convention are part of the theorem.
 
 | Task | Route |
 |---|---|
+| Onboard a checkout and verify a warm build in `<60s` | [60-second quickstart](quickstart.md) |
 | Build, inspect and change a first client | [Get started](workflows/getting-started.md) |
 | Use the library in another Lean project | [Add a pinned dependency](workflows/getting-started.md#use-cslib-frontier-from-your-own-project) |
 | State a model and resource contract | [Choose a model](workflows/choosing-models.md) |

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formal Complexity Barriers · cslib-frontier views</title>
+<meta name="description" content="Live dashboard of formalized Relativization, Natural Proofs, Algebrization, and Circuit / Proof-Complexity barriers in cslib-frontier, with exact Lean signatures, citations, and documented escapes.">
+<link rel="stylesheet" href="viz.css">
+<link rel="stylesheet" href="barriers.css">
+</head><body>
+<main>
+<div class="eyebrow">Explore · Barrier Landscape</div>
+<h1>Formal complexity-barrier dashboard</h1>
+<p class="sub">Every formalized obstruction in <code>cslib-frontier</code> across
+<strong>Relativization</strong>, <strong>Natural Proofs</strong>, <strong>Algebrization</strong>,
+and <strong>Circuit, Locality &amp; Proof-Complexity Barriers</strong> — indexed directly from
+<code>main</code> with exact Lean signatures, primary-source citations, obstructed separations,
+and documented formal escapes.</p>
+
+<div class="tiles bar-pillars" id="bar-pillars"></div>
+
+<section class="card bar-matrix-card" aria-label="Separation by barrier coverage matrix">
+  <div class="bar-section-head">
+    <div>
+      <h2 style="margin:0;font-size:16px">Separation × barrier coverage matrix</h2>
+      <p class="small muted" style="margin:2px 0 0">Click any non-zero cell to filter matching formalized barrier entries below.</p>
+    </div>
+    <button type="button" class="bar-btn" id="bar-reset" hidden>Reset filters</button>
+  </div>
+  <div class="bar-table-wrap">
+    <table class="bar-matrix">
+      <thead>
+        <tr>
+          <th scope="col">Target separation / proof frontier</th>
+          <th scope="col" class="r">Relativization</th>
+          <th scope="col" class="r">Natural Proofs</th>
+          <th scope="col" class="r">Algebrization</th>
+          <th scope="col" class="r">Circuit &amp; Proof</th>
+          <th scope="col" class="r">Total</th>
+        </tr>
+      </thead>
+      <tbody id="bar-matrix-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card bar-controls" aria-label="Filter barriers">
+  <input type="search" id="bar-q" autocomplete="off" spellcheck="false"
+    placeholder="Search barriers, theorems, papers, or modules — e.g. Baker, Razborov, Aaronson, Frege, locality"
+    aria-label="Search barriers">
+  <select id="bar-pillar-sel" aria-label="Barrier pillar">
+    <option value="">All 4 barrier pillars</option>
+  </select>
+  <select id="bar-sep-sel" aria-label="Target separation">
+    <option value="">All target separations</option>
+  </select>
+  <span class="small" id="bar-stats" aria-live="polite"></span>
+</section>
+
+<div class="bar-split">
+  <section class="card bar-list-pane" aria-label="Formalized barriers">
+    <div id="bar-list" class="bar-list" role="listbox" aria-label="Barrier entries"></div>
+  </section>
+  <aside class="card bar-detail-pane" id="bar-detail" aria-label="Barrier details">
+    <p class="empty">Select a barrier entry to inspect its formal Lean statements, citations, and documented escapes.</p>
+  </aside>
+</div>
+</main>
+<script id="data" type="application/json"><!-- CSLIB_BARRIERS_DATA --></script>
+<script src="viz.js"></script>
+<script src="barriers.js"></script>
+</body></html>
