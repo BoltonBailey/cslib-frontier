@@ -377,7 +377,8 @@ private theorem norm_sum_Icc_le_half {q : ℕ} [NeZero q]
         have : q < 2 * r := by omega
         cast_linarith
 
-private theorem three_le_of_dirichletCharacter_ne_one {q : ℕ} [NeZero q]
+/-- Any modulus `q` carrying a nontrivial Dirichlet character `χ ≠ 1` satisfies `3 ≤ q`. -/
+theorem three_le_of_dirichletCharacter_ne_one {q : ℕ} [NeZero q]
     {χ : DirichletCharacter ℂ q} (hχ_ne : χ ≠ 1) : 3 ≤ q := by
   have hq0 : q ≠ 0 := NeZero.ne q
   have hq1 : q ≠ 1 := fun h => hχ_ne (DirichletCharacter.level_one' χ h)
