@@ -23,8 +23,8 @@ Certifies the uniform strict-PPT commitment-tail `G`-collision extractors
 ## Main results
 
 * `Cslib.Crypto.AnonymousToken.ACTMQ.gCollisionReductionWord` and
-  `isPPTOn_gCollisionReductionWord`: extracts the opening pair `(w.first.opening, w.second.opening)`
-  from `bindingReductionWord`.
+  `isPPTOn_gCollisionReductionWord`: directly wraps `ACTMQ.gCollisionReduction` on `targetScheme`
+  and certifies uniform strict PPT via `eval_gCollisionReductionWordImpl_eq`.
 * `Cslib.Crypto.AnonymousToken.ACTMQ.eval_gCollisionReductionWord_eq` and
   `eval_gCollisionExperiment_gCollisionReductionWord_eq`: exact `PMF` law equalities against
   `ACTMQ.gCollisionReduction` on `targetScheme S encT n`.
@@ -53,39 +53,14 @@ section GCollisionReduction
 
 variable {Message : Type} {encM : Message ↪ List Bool} (S : WordSignatureScheme)
 
-/-- Uniform word-level realization of `ACTMQ.gCollisionReduction`: runs `bindingReductionWord` on
-`targetWord` and extracts the opening pair `(w.first.opening, w.second.opening)`. -/
+/-- Uniform word-level realization of `ACTMQ.gCollisionReduction`: directly instantiates
+`ACTMQ.gCollisionReduction` on `targetScheme S id n`, `targetWord n paramWord`, and
+`WordExtractedForgerOf.toTyped D (B.atKey paramWord) n`. -/
 def gCollisionReductionWord (targetWord : ℕ → List Bool → Message → List Bool → List Bool)
     (D : Decoder encM) (B : WordExtractedForgerOf Message) (n : ℕ) (paramWord : List Bool) :
     ProbComp (Option (List Bool × List Bool)) :=
-  (fun opt => opt.map fun w => (w.first.opening, w.second.opening)) <$>
-    bindingReductionWord S targetWord D B n paramWord
-
-/-- `gCollisionReductionWord` is uniform strict PPT in `(n, paramWord)` whenever `targetWord`
-and `B` are efficient. -/
-@[program_certificate]
-theorem isPPTOn_gCollisionReductionWord
-    {targetWord : ℕ → List Bool → Message → List Bool → List Bool}
-    (htarget : ComputableInPolyTime
-      (fun p : ℕ × List Bool × Message × List Bool => targetWord p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encTargetArgsOf encM) encBits)
-    (D : Decoder encM) {B : WordExtractedForgerOf Message} (hB : IsOraclePPT (encTokenOf encM) B) :
-    IsPPTOn encParamInput (encSilentOption encWordPair)
-      (fun p => gCollisionReductionWord S targetWord D B p.1 p.2) := by
-  have := isPPTOn_bindingReductionWord S htarget D hB
-  realize_ppt [gCollisionReductionWord]
-
-private theorem findBindingWitness_of_encTarget_eq {Target : Type} [DecidableEq Target]
-    (encT : Target ↪ List Bool) (targetWord : Message → List Bool → List Bool)
-    (target : Message → List Bool → Target)
-    (htargetEq : ∀ m r, targetWord m r = encT (target m r))
-    (payload : Payload Message (List Bool))
-    (log : List (Payload Message (List Bool) × List Bool)) :
-    findBindingWitness targetWord payload log = findBindingWitness target payload log := by
-  simp only [findBindingWitness, htargetEq]
-  congr 2
-  funext entry
-  exact decide_eq_decide.mpr encT.injective.eq_iff
+  gCollisionReduction (targetScheme S id n) (targetWord n paramWord)
+    (WordExtractedForgerOf.toTyped D (B.atKey paramWord) n)
 
 private theorem eval_runExtractedWord_eq {Target : Type}
     (encT : Target ↪ List Bool)
@@ -109,6 +84,41 @@ private theorem eval_runExtractedWord_eq {Target : Type}
   rw [ProbOracleComp.runWith_query]
   simp only [htargetEq]
 
+/-- `gCollisionReductionWord` is uniform strict PPT in `(n, paramWord)` whenever `targetWord`
+and `B` are efficient. -/
+@[program_certificate]
+theorem isPPTOn_gCollisionReductionWord
+    {targetWord : ℕ → List Bool → Message → List Bool → List Bool}
+    (htarget : ComputableInPolyTime
+      (fun p : ℕ × List Bool × Message × List Bool => targetWord p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encTargetArgsOf encM) encBits)
+    (D : Decoder encM) {B : WordExtractedForgerOf Message} (hB : IsOraclePPT (encTokenOf encM) B) :
+    IsPPTOn encParamInput (encSilentOption encWordPair)
+      (fun p => gCollisionReductionWord S targetWord D B p.1 p.2) := by
+  have himpl : IsPPTOn encParamInput (encSilentOption encWordPair)
+      (fun p => (fun opt => opt.map fun w => (w.first.opening, w.second.opening)) <$>
+        bindingReductionWord S targetWord D B p.1 p.2) := by
+    have := isPPTOn_bindingReductionWord S htarget D hB
+    realize_ppt
+  refine himpl.congr fun ⟨n, paramWord⟩ => ?_
+  unfold gCollisionReductionWord gCollisionReduction bindingReductionWord bindingReduction
+  simp only [pmf_norm]
+  exact congrArg (PMF.map _)
+    (eval_runExtractedWord_eq S (Function.Embedding.refl (List Bool)) targetWord D
+      (targetWord n paramWord) n paramWord (fun _ _ => rfl) B)
+
+private theorem findBindingWitness_of_encTarget_eq {Target : Type} [DecidableEq Target]
+    (encT : Target ↪ List Bool) (targetWord : Message → List Bool → List Bool)
+    (target : Message → List Bool → Target)
+    (htargetEq : ∀ m r, targetWord m r = encT (target m r))
+    (payload : Payload Message (List Bool))
+    (log : List (Payload Message (List Bool) × List Bool)) :
+    findBindingWitness targetWord payload log = findBindingWitness target payload log := by
+  simp only [findBindingWitness, htargetEq]
+  congr 2
+  funext entry
+  exact decide_eq_decide.mpr encT.injective.eq_iff
+
 /-- Exact `PMF` law equality between `gCollisionReductionWord` and `ACTMQ.gCollisionReduction` on
 `targetScheme S encT n`. -/
 theorem eval_gCollisionReductionWord_eq {Target : Type} [DecidableEq Target]
@@ -121,11 +131,9 @@ theorem eval_gCollisionReductionWord_eq {Target : Type} [DecidableEq Target]
     ProbComp.eval (gCollisionReductionWord S targetWord D B n paramWord) =
       ProbComp.eval (gCollisionReduction (targetScheme S encT n) target
         (WordExtractedForgerOf.toTyped D (B.atKey paramWord) n)) := by
-  unfold gCollisionReductionWord gCollisionReduction bindingReductionWord bindingReduction
-  simp only [pmf_norm]
+  unfold gCollisionReductionWord gCollisionReduction bindingReduction
+  simp only [runExtracted, targetScheme_keyGen, targetScheme_sign, id_eq, htargetEq, pmf_norm]
   simp_rw [findBindingWitness_of_encTarget_eq encT _ target htargetEq]
-  exact congrArg (PMF.map _) (eval_runExtractedWord_eq S encT targetWord D target n paramWord
-    htargetEq B)
 
 /-- Exact `gCollisionExperiment` `PMF` law equality for `gCollisionReductionWord`. -/
 theorem eval_gCollisionExperiment_gCollisionReductionWord_eq {Tail Target : Type}

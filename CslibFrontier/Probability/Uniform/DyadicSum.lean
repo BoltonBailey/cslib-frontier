@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Probability.PMF
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.ENNReal.Basic
 public import Mathlib.Basic.Real.Basic
@@ -30,6 +31,9 @@ over 500 transitive importers.
   `M` times the average of `fun i => if i < N then f i else 0` on `Fin M` whenever `0 < N ≤ M`.
 * `Cslib.Probability.sum_fin_dyadic_split`: splitting an `ENNReal` sum over `Fin M` at `m ≤ M`
   into the active prefix `Fin m` plus the `(M - m)` constant tail.
+* `Cslib.Probability.uniformOfFintype_bind_dite_eq_bind_uniform`: replacing a slot-dependent branch
+  under `PMF.uniformOfFintype (Fin M)` (`m ≤ M`) by its uniform average over `Fin m` preserves the
+  exact `PMF` law.
 -/
 
 public section
@@ -73,5 +77,27 @@ theorem sum_fin_dyadic_split {m M : ℕ} (hle : m ≤ M) (f : Fin m → ENNReal)
         · have hc : ∀ k ∈ Finset.Ico m M, g k = c := fun k hk => by
             simp [g, Nat.not_lt_of_ge (Finset.mem_Ico.mp hk).left]
           rw [Finset.sum_congr rfl hc, Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
+
+/-- Replacing a slot-dependent branch under `PMF.uniformOfFintype (Fin M)` (`m ≤ M`, `[NeZero m]`,
+`[NeZero M]`) by its uniform average over `Fin m` preserves the exact `PMF` law on every active
+index `j < m`. -/
+theorem uniformOfFintype_bind_dite_eq_bind_uniform {α : Type*} {m M : ℕ}
+    [NeZero m] [NeZero M] (hle : m ≤ M) (f : Fin m → PMF α) (fallback : PMF α) :
+    (PMF.uniformOfFintype (Fin M)).bind
+        (fun j => if h : j.val < m then f ⟨j.val, h⟩ else fallback) =
+      (PMF.uniformOfFintype (Fin M)).bind
+        (fun j => if j.val < m then (PMF.uniformOfFintype (Fin m)).bind f else fallback) := by
+  ext x
+  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype,
+    ← Finset.mul_sum, apply_dite (fun (μ : PMF α) => μ x), apply_ite (fun (μ : PMF α) => μ x)]
+  congr 1
+  have h1 := sum_fin_dyadic_split hle (fun i : Fin m => f i x) (fallback x)
+  have h2 := sum_fin_dyadic_split hle
+    (fun _ : Fin m => (m : ENNReal)⁻¹ * ∑ i : Fin m, f i x) (fallback x)
+  rw [h1]
+  refine Eq.trans ?_ (by simpa only [dite_eq_ite] using h2.symm)
+  congr 1
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
+    ENNReal.mul_inv_cancel (by exact_mod_cast NeZero.ne m) (ENNReal.natCast_ne_top m), one_mul]
 
 end Cslib.Probability

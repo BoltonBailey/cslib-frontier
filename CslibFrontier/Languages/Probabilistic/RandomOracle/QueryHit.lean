@@ -27,6 +27,8 @@ association-list cache produced by `memoize` has the same distribution as sampli
   distributions between lazy list memoization and eager-table `runLog`.
 * `Cslib.RandomOracle.eager_log_any_eq_memoize_any`: equality of arbitrary predicate-hit indicators
   between eager uniform-table query logs and lazy `memoize` cache keys.
+* `Cslib.RandomOracle.eager_log_eq_memoize_log`: equality of full prepended query-log distributions
+  between an eager uniform table and a lazy `memoize` cache paired with its query log.
 -/
 
 public section
@@ -140,5 +142,77 @@ theorem runWith_memoize_mem_eq_eager_runLog {Q V α : Type} [Fintype Q] [Decidab
         List.reverse_append, List.reverse_singleton, List.singleton_append, List.map_cons]) M []
   simpa only [ProbOracleComp.runLog, ProbOracleComp.eval_runState, List.any_map, List.any_reverse,
     PMF.map_comp, Function.comp_def, List.reverse_nil, List.map_nil] using hlog.symm
+
+private def trackLog {Q V α : Type}
+    (prog : ProbOracleComp (fun _ : Q => V) α) : ProbOracleComp (fun _ : Q => V) (List Q) :=
+  Prod.snd <$> (OracleComp.interpret
+    (OracleComp.sumHandler
+      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (fun q log => (·, q :: log) <$> ProbOracleComp.query q))
+    prog).run []
+
+private theorem interpret_trackLog_eager {Q V α : Type}
+    (table : Q → V) (prog : ProbOracleComp (fun _ : Q => V) α) :
+    OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (table q)))
+        (trackLog prog) =
+      (ProbOracleComp.runWith (fun q log => PMF.pure (table q, q :: log)) prog []).map
+        Prod.snd := by
+  rw [← OracleComp.evalWith_eq_interpret, ← ProbOracleComp.runWith_map_fst_of_reply
+    (fun q (u : Unit) => (PMF.pure (table q)).map (·, u)) (fun q => PMF.pure (table q))
+    (fun _ _ => by simp) (trackLog prog) (),
+    trackLog, ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret, PMF.map_comp,
+    PMF.map_comp]
+  have hsim := congrArg (PMF.map fun x : α × List Q × Unit => x.2.1) <|
+    ProbOracleComp.runWith_map_state (fun q log => PMF.pure (table q, q :: log))
+      (fun q (st : List Q × Unit) => (ProbOracleComp.runWith
+        (fun q' (u : Unit) => (PMF.pure (table q')).map (·, u))
+        ((fun v => (v, q :: st.1)) <$> ProbOracleComp.query q) st.2).map
+        fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
+      (fun log => (log, ()))
+      (fun q log => by simp [ProbOracleComp.runWith_query]) prog []
+  simpa only [PMF.map_comp, Function.comp_def, StateT.run, Prod.map] using hsim.symm
+
+private theorem runWith_memoize_trackLog {Q V α : Type} [BEq Q]
+    (dist : Q → PMF V) (prog : ProbOracleComp (fun _ : Q => V) α) :
+    (ProbOracleComp.runWith (Cslib.memoize dist) (trackLog prog) []).map Prod.fst =
+      (ProbOracleComp.runWith
+        (fun q (st : List (Q × V) × List Q) =>
+          (Cslib.memoize dist q st.1).map fun (v, c') => (v, (c', q :: st.2)))
+        prog ([], [])).map fun ⟨_, _, log⟩ => log := by
+  rw [trackLog, ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret, PMF.map_comp,
+    PMF.map_comp]
+  have hsim := congrArg (PMF.map fun x : α × List Q × List (Q × V) => x.2.1) <|
+    ProbOracleComp.runWith_map_state
+      (fun q (st : List (Q × V) × List Q) =>
+        (Cslib.memoize dist q st.1).map fun (v, c') => (v, (c', q :: st.2)))
+      (fun q (st : List Q × List (Q × V)) => (ProbOracleComp.runWith (Cslib.memoize dist)
+        ((fun v => (v, q :: st.1)) <$> ProbOracleComp.query q) st.2).map
+        fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
+      (fun st => (st.2, st.1))
+      (fun q ⟨c, log⟩ => by
+        simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
+          Function.comp_def, Prod.map, id_eq])
+      prog ([], [])
+  simpa only [PMF.map_comp, Function.comp_def, StateT.run, Prod.map] using hsim.symm
+
+/-- The full prepended query-log distribution of an adaptive probabilistic client against an eager
+uniform random oracle `Q → V` equals the query-log distribution produced alongside a lazy
+`Cslib.memoize` cache starting from `([], [])`. -/
+theorem eager_log_eq_memoize_log {Q V α : Type}
+    [Fintype Q] [DecidableEq Q] [Fintype V] [Nonempty V]
+    (prog : ProbOracleComp (fun _ : Q => V) α) :
+    (uniformOfFintype (Q → V)).bind (fun table =>
+        (ProbOracleComp.runWith (fun q log => PMF.pure (table q, q :: log)) prog []).map
+          Prod.snd) =
+      (ProbOracleComp.runWith
+        (fun q (st : List (Q × V) × List Q) =>
+          (Cslib.memoize (fun _ => uniformOfFintype V) q st.1).map fun (v, c') =>
+            (v, (c', q :: st.2)))
+        prog ([], [])).map fun ⟨_, _, log⟩ => log := by
+  have heq := interpret_prob_eq_memoize
+    (fun _ : Q => uniformOfFintype V) (trackLog prog)
+  rw [PMF.pi_uniformOfFintype, PMF.monad_bind_eq_bind] at heq
+  simpa only [interpret_trackLog_eager _ prog, runWith_memoize_trackLog _ prog] using heq
 
 end Cslib.RandomOracle

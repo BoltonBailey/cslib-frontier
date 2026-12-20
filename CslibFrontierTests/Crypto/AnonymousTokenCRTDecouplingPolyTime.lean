@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 
@@ -488,31 +487,18 @@ example :
       liftWordH5 1 1 1 1 (constHitAdv 0 (encWordCRTInput ⟨[], []⟩)) ∧
     (badH5HidingReductionWord openRevealSetup constHitAdv).guess = (fun n stateWord cStar => do
       let st := wordBadH5HidingStateDecoder.decode stateWord
-      if st.active then
-        let res ← runBadH5WordWithChallenge openRevealSetup constHitAdv
-          ⟨n, st.ck, st.jStar, cStar⟩
-        let m0 := openRevealSetup.msgs n st.ck st.jStar
-        return res.cache.any fun e =>
-          badH5WordPred openRevealSetup n st.ck st.jStar res.ivStar res.dStar m0 cStar e.1
+      if h : st.active ∧ st.jStar < openRevealSetup.qTok n then
+        (badH5HidingReduction (openRevealSetup.toTyped constHitAdv n)).guess
+          ⟨st.ck, ⟨st.jStar, h.2⟩⟩ cStar
       else
         return false) ∧
     badH5BindingReductionWord openRevealSetup constHitAdv = (fun n keyWord => do
       let ck := ((Decoder.pair Decoder.unary Decoder.bits).decode keyWord).2
-      let q := openRevealSetup.qTok n
-      let jStar ← ProbComp.sampleDyadicIndex q
-      if jStar < q then
-        let rDummy ← openRevealSetup.Com.openSample n
-        let m0 := openRevealSetup.msgs n ck jStar
-        let m0Word := encCommitMsg m0
-        let m1Word := encCommitMsg m0.bumpBal
-        let cStar := openRevealSetup.Com.eval n ck m1Word rDummy
-        let res ← runBadH5WordWithChallenge openRevealSetup constHitAdv ⟨n, ck, jStar, cStar⟩
-        let found? := res.cache.find? fun e =>
-          badH5WordPred openRevealSetup n ck jStar res.ivStar res.dStar m0 cStar e.1
-        return found?.elim (cStar, (m0Word, []), (m0Word, [])) fun e =>
-          let r0 := BitString.listXor (openRevealSetup.lam n)
-            [e.1.label, openRevealSetup.baseLabel n ck jStar e.1.gate, res.dStar]
-          (cStar, (m0Word, r0), (m1Word, rDummy))
+      let j ← ProbComp.sampleDyadicIndex (openRevealSetup.qTok n)
+      if j < openRevealSetup.qTok n then
+        let col ← badH5BindingReduction (openRevealSetup.toTyped constHitAdv n) ck
+        return (col.commitment, (encCommitMsg col.msg₀, zmodToBits col.opening₀),
+          (encCommitMsg col.msg₁, zmodToBits col.opening₁))
       else
         return ([], ([], []), ([], []))) := by
   refine ⟨by decide, by decide, rfl, rfl, rfl⟩

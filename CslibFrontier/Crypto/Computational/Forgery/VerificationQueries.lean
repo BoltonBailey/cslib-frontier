@@ -12,8 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.ForgerBridge
 public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -416,13 +418,10 @@ private def wordVqToForgerHandler (admit : ℕ → List Bool → Bool) (n : ℕ)
       else
         pure ([], st)
 
-/-- Shared uniform Attack Game 6.2 to Attack Game 6.1 reduction ([BonehShoup2023], Section 6.2,
-Theorem 6.1, pp. 221–223): sample a target verification-query index `j` via
-`ProbComp.sampleModIndex (width n) (Qv n)`, simulate `adversary` (passing `aux` iff `passAux` is
-true), forward signing queries satisfying `admit n msg` (truncating replies to
-`replyBound n msg.length` bits), and output the captured `(msg, sig)` candidate. -/
-noncomputable def wordVqToForger (admit : ℕ → List Bool → Bool) (replyBound : ℕ → ℕ → ℕ)
-    (width Qv : ℕ → ℕ) (passAux : Bool) (adversary : VqForger) : Forger :=
+/-- Executable word-level implementation of `wordVqToForger` used to certify `IsOraclePPT`. -/
+private noncomputable def wordVqToForgerImpl (admit : ℕ → List Bool → Bool)
+    (replyBound : ℕ → ℕ → ℕ) (width Qv : ℕ → ℕ) (passAux : Bool) (adversary : VqForger) :
+    Forger :=
   fun n aux => do
     let j ← ProbOracleComp.sample (ProbComp.sampleModIndex (width n) (Qv n))
     let out ← (OracleComp.interpret
@@ -432,6 +431,68 @@ noncomputable def wordVqToForger (admit : ℕ → List Bool → Bool) (replyBoun
       (adversary n (if passAux then aux else []))).run
         (ProbOracleComp.PlantedOracleState.init j ([], []) [])
     return out.2.planted.candidate
+
+/-- Shared uniform Attack Game 6.2 to Attack Game 6.1 reduction ([BonehShoup2023], Section 6.2,
+Theorem 6.1, pp. 221–223): wraps `vqToForgerOn` with `ProbComp.sampleModIndex (width n) (Qv n)`
+and `admit n`, truncating every external signing-oracle reply to `replyBound n msg.length` bits. -/
+noncomputable def wordVqToForger (admit : ℕ → List Bool → Bool) (replyBound : ℕ → ℕ → ℕ)
+    (width Qv : ℕ → ℕ) (passAux : Bool) (adversary : VqForger) : Forger :=
+  fun n aux =>
+    ProbOracleComp.simulate
+      (fun msg => List.take (replyBound n msg.length) <$> ProbOracleComp.query ((), msg))
+      (vqToForgerOn (fun _ msg => admit n msg) (ProbComp.sampleModIndex (width n) (Qv n))
+        (fun _ => adversary.toTyped n (if passAux then aux else [])) ())
+
+private theorem runWith_wordVqToForgerImpl_eq (admit : ℕ → List Bool → Bool)
+    (replyBound : ℕ → ℕ → ℕ) (width Qv : ℕ → ℕ) (passAux : Bool) (adversary : VqForger)
+    (n : ℕ) (aux : List Bool) {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle
+        (wordVqToForgerImpl admit replyBound width Qv passAux adversary n aux) state =
+      ProbOracleComp.runWith oracle
+        (wordVqToForger admit replyBound width Qv passAux adversary n aux) state := by
+  dsimp only [wordVqToForgerImpl, wordVqToForger, vqToForgerOn]
+  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_sample_bind,
+    ProbOracleComp.runWith_sample_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun j _ => ?_
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind]
+  conv_rhs =>
+    rw [ProbOracleComp.runWith_run_interpret]
+    dsimp only [VqForger.toTyped]
+    rw [ProbOracleComp.runWith_interpret_sumHandler]
+  simp only [ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def]
+  conv_rhs =>
+    rw [show (fun x : Unit × (ProbOracleComp.PlantedOracleState (List Bool × List Bool)
+          (List (List Bool × List Bool)) × State) => PMF.pure (x.2.1.planted.candidate, x.2.2)) =
+        (fun y : (Unit × ProbOracleComp.PlantedOracleState (List Bool × List Bool)
+          (List (List Bool × List Bool))) × State => PMF.pure (y.1.2.planted.candidate, y.2)) ∘
+        (fun x => ((x.1, ⟨x.2.1.planted, x.2.1.oracleState.reverse⟩), x.2.2)) from rfl,
+      ← PMF.bind_map]
+  refine congrArg (PMF.bind · _) ?_
+  refine ProbOracleComp.runWith_run_interpret_map
+    (rep₂ := fun st : ProbOracleComp.PlantedOracleState (List Bool × List Bool)
+        (List (List Bool × List Bool)) × State =>
+      ProbOracleComp.PlantedOracleState.mk st.1.planted st.1.oracleState.reverse)
+    (repE := Prod.snd) (hstep := ?_)
+    (prog := adversary n (if passAux then aux else []))
+    (s₁ := (ProbOracleComp.PlantedOracleState.init j default [], state))
+  rintro ⟨b, raw⟩ ⟨st, s⟩
+  dsimp only [wordVqToForgerHandler, vqToForgerHandler, StateT.run]
+  cases hcap : st.planted.hasCaptured
+  · cases b
+    · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query]
+      by_cases hadm : admit n raw = true
+      · simp [hadm, runWith_norm, pmf_norm, Function.comp_def]
+      · simp [hadm, show (default : List Bool) = [] from rfl, runWith_norm, pmf_norm]
+    · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query]
+      cases st.planted.rem == 0
+      · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
+          Prod.map, id_eq, List.contains_eq_mem, List.mem_reverse,
+          show (default : List Bool × List Bool) = ([], []) from rfl]
+        convert rfl
+      · simp
+  · cases b <;> simp [hcap, show (default : List Bool) = [] from rfl, runWith_norm, pmf_norm]
 
 private theorem isOraclePPTOn_wordVqToForgerHandler
     {admit : ℕ → List Bool → Bool}
@@ -535,121 +596,26 @@ theorem isOraclePPT_wordVqToForger
     (hadversary : IsOraclePPT (encFinEnum Unit) adversary) :
     IsOraclePPT (encProd encBits encBits)
       (wordVqToForger admit replyBound width Qv passAux adversary) := by
-  have _ := (isPPTOn_sampleModIndex (input := encProd encUnary encBits)
-    (width := fun p : ℕ × List Bool => width p.1)
-    (bound := fun p : ℕ × List Bool => Qv p.1)
-    (by fun_prop) (by fun_prop)).isOraclePPTOn (Operation := Unit)
-  have _ := isOraclePPTOn_run_wordVqToForger hadmit hbound passAux hadversary
-  realize_ppt [wordVqToForger]
+  have himpl : IsOraclePPT (encProd encBits encBits)
+      (wordVqToForgerImpl admit replyBound width Qv passAux adversary) := by
+    have _ := (isPPTOn_sampleModIndex (input := encProd encUnary encBits)
+      (width := fun p : ℕ × List Bool => width p.1)
+      (bound := fun p : ℕ × List Bool => Qv p.1)
+      (by fun_prop) (by fun_prop)).isOraclePPTOn (Operation := Unit)
+    have _ := isOraclePPTOn_run_wordVqToForger hadmit hbound passAux hadversary
+    realize_ppt [wordVqToForgerImpl]
+  exact himpl.congr fun n aux _ oracle state =>
+    runWith_wordVqToForgerImpl_eq admit replyBound width Qv passAux adversary n aux oracle state
 
 /-- `wordVqToForger` makes at most `Q_s` signing queries whenever the simulated `VqForger`
 execution makes at most `Q_s` signing queries. -/
 theorem isQueryBounded_wordVqToForger (admit : ℕ → List Bool → Bool) (replyBound : ℕ → ℕ → ℕ)
     (width Qv : ℕ → ℕ) (passAux : Bool) {adversary : VqForger} {n Q_s : ℕ} {aux : List Bool}
     (hs : IsWordSigningQueryBounded (adversary n (if passAux then aux else [])) Q_s) :
-    (wordVqToForger admit replyBound width Qv passAux adversary n aux).IsQueryBounded Q_s := by
-  unfold wordVqToForger
-  refine ((ProbOracleComp.IsQueryBounded.sample
-    (ProbComp.sampleModIndex (width n) (Qv n))).bind fun j =>
-      ((OracleComp.IsCostBounded.run_interpret (fun q s => ?_) hs _).bind
-        fun _ => .pure _ 0)).mono (by omega)
-  rcases q with k | ⟨b, raw⟩
-  · exact ((ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin k)).bind
-      fun a => .pure (a, s) 0).mono (by omega)
-  · dsimp only [OracleComp.sumHandler, wordVqToForgerHandler, StateT.run, Sum.elim_inr]
-    cases s.planted.hasCaptured
-    · cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> split_ifs <;>
-        first
-        | exact .pure _ _
-        | exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-    · cases b <;> exact .pure _ _
-
-private theorem step_wordVqToForger_eq_vqToForgerHandler (admit : ℕ → List Bool → Bool)
-    (replyBound : ℕ → ℕ → ℕ) (n : ℕ)
-    (signer : List (List Bool × List Bool) → List Bool → Option (ProbComp (List Bool)))
-    (pairOracle : Unit × List Bool → StateT (List (List Bool × List Bool)) ProbComp (List Bool))
-    (hstep : ∀ req extLog,
-      ProbComp.eval (pairOracle req extLog.reverse) =
-        (ProbComp.eval (ProbOracleComp.logOracle signer req.2 extLog)).map
-          fun x => (x.1, x.2.reverse))
-    (hbound : ∀ extLog m prog, signer extLog m = some prog →
-      ∀ tag ∈ (ProbComp.eval prog).support, tag.length ≤ replyBound n m.length) :
-    ∀ req : Bool × List Bool, ∀ state :
-        ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)) ×
-          List (List Bool × List Bool),
-      (ProbOracleComp.runWith
-        (fun q s =>
-          (ProbOracleComp.runWith (fun m l => ProbComp.eval (ProbOracleComp.logOracle signer m l))
-            ((vqToForgerHandler (fun _ m => admit n m) q).run s.1) s.2).map
-            (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-        (if req.1 then
-          (fun ok : Bool => [ok]) <$>
-            ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool))
-              (Sum.inr (undelimit req.2, dropDelimited req.2))
-        else
-          ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2))
-        state).map
-        (fun ⟨a, b, c⟩ => (a, ⟨b.planted, b.oracleState.reverse⟩, c.reverse)) =
-      (ProbOracleComp.runWith (fun q s => ProbComp.eval (pairOracle q s))
-        ((wordVqToForgerHandler admit n (replyBound n) req).run
-          ⟨state.1.planted, state.1.oracleState.reverse⟩)
-        state.2.reverse).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)) := by
-  rintro ⟨b, raw⟩ ⟨st, extLog⟩
-  have hdef : (default : List Bool) = [] := rfl
-  have hdefPair : (default : List Bool × List Bool) = ([], []) := rfl
-  dsimp only [wordVqToForgerHandler, vqToForgerHandler, StateT.run]
-  cases hcap : st.planted.hasCaptured
-  · cases b
-    · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query]
-      by_cases hadm : admit n raw = true
-      · cases hprog : signer extLog raw with
-        | none =>
-          simp [hadm, Functor.map_map, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, ProbOracleComp.logOracle, hprog, ProbComp.eval_pure,
-            hstep ((), raw) extLog, hdef]
-        | some prog =>
-          simp only [hadm, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, ProbOracleComp.logOracle, hprog,
-            hstep ((), raw) extLog, Prod.map, pmf_norm, Function.comp_def]
-          refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
-          simp [List.take_of_length_le (hbound extLog raw prog hprog tag htag)]
-      · simp only [hadm, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-          ProbOracleComp.logOracle, PMF.pure_map, hdef]
-    · simp only [hcap, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query]
-      cases st.planted.rem == 0
-      · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
-          Prod.map, id_eq, List.contains_eq_mem, List.mem_reverse, hdefPair]
-        apply congrArg PMF.pure
-        apply Prod.ext
-        · exact congrArg (fun ok : Bool => [ok]) (decide_eq_decide.mpr Iff.rfl)
-        · rfl
-      · simp
-  · cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-        ProbOracleComp.runWith_query, ProbOracleComp.logOracle, PMF.pure_map, hcap, hdef]
-    · simp only [hcap, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map, id_eq]
-
-private noncomputable def vqToForgerSimOracle (admit : ℕ → List Bool → Bool)
-    (signer : List (List Bool × List Bool) → List Bool → Option (ProbComp (List Bool)))
-    (n : ℕ) (req : Bool × List Bool) :
-    StateT
-      (ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)) ×
-        List (List Bool × List Bool))
-      PMF (List Bool) :=
-  ProbOracleComp.runWith
-    (fun (q : (List Bool) ⊕ (List Bool × List Bool)) state =>
-      (ProbOracleComp.runWith (fun m l => ProbComp.eval (ProbOracleComp.logOracle signer m l))
-        ((vqToForgerHandler (fun _ m => admit n m) q).run state.1) state.2).map
-        (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-    (if req.1 then
-      (fun ok : Bool => [ok]) <$>
-        ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool))
-          (Sum.inr (undelimit req.2, dropDelimited req.2))
-    else
-      ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2))
+    (wordVqToForger admit replyBound width Qv passAux adversary n aux).IsQueryBounded Q_s :=
+  (isQueryBounded_vqToForgerOn _ _ (VqForger.isSigningQueryBounded_toTyped hs)).simulate
+    fun msg => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query ((), msg))
 
 /-- Exact simulation bridge equating running `wordVqToForger` against a signing-pair function oracle
 `pairOracle` with running `vqToForgerOn (fun _ m => admit n m)` inside `ProbOracleComp.runLogWith`
@@ -673,32 +639,25 @@ theorem eval_wordVqToForger_run_eq (admit : ℕ → List Bool → Bool) (replyBo
       signer)).map (fun (cand, extLog) => (cand, extLog.reverse)) := by
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runLogWith,
     ProbOracleComp.eval_runState]
-  dsimp only [wordVqToForger, vqToForgerOn]
-  rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun j _ => ?_
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind]
-  have hlhs := ProbOracleComp.runWith_run_interpret_map
-    (inner := wordVqToForgerHandler admit n (replyBound n))
-    (oOuter := fun q s => ProbComp.eval (pairOracle q s))
-    (oSimple := vqToForgerSimOracle admit signer n)
-    (rep₂ := fun state :
-        ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)) ×
-          List (List Bool × List Bool) =>
-      ⟨state.1.planted, state.1.oracleState.reverse⟩)
-    (repE := fun state => state.2.reverse)
-    (fun req ⟨st, extLog⟩ =>
-      step_wordVqToForger_eq_vqToForgerHandler admit replyBound n signer pairOracle
-        hstep hbound req ⟨st, extLog⟩)
-    (adversary n (if passAux then aux else []))
-    (ProbOracleComp.PlantedOracleState.init j default [], [])
-  simp only [ProbOracleComp.PlantedOracleState.init, ProbOracleComp.PlantedState.init,
-    show (default : List Bool × List Bool) = ([], []) from rfl, List.reverse_nil] at hlhs ⊢
-  rw [hlhs, ProbOracleComp.runWith_run_interpret]
-  dsimp only [VqForger.toTyped]
-  rw [ProbOracleComp.runWith_interpret_sumHandler, PMF.bind_map, PMF.bind_map, PMF.map_bind]
-  change (ProbOracleComp.runWith (vqToForgerSimOracle admit signer n) _ _).bind _ =
-    (ProbOracleComp.runWith (vqToForgerSimOracle admit signer n) _ _).bind _
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟩, st, extLog⟩ _ => ?_
-  simp only [Function.comp_def, ProbOracleComp.runWith_pure, PMF.pure_map]
+  dsimp only [wordVqToForger]
+  rw [ProbOracleComp.runWith_simulate]
+  refine (ProbOracleComp.runWith_map_state
+    (oracle := fun m l => ProbComp.eval (ProbOracleComp.logOracle signer m l))
+    (oracle' := fun msg s =>
+      ProbOracleComp.runWith (fun q st => ProbComp.eval (pairOracle q st))
+        (List.take (replyBound n msg.length) <$> ProbOracleComp.query ((), msg)) s)
+    (represent := List.reverse)
+    (step := fun msg extLog => by
+      simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hstep ((), msg) extLog,
+        PMF.map_comp, Function.comp_def, Prod.map, id_eq]
+      cases hprog : signer extLog msg with
+      | none =>
+        simp [ProbOracleComp.logOracle, hprog, show (default : List Bool) = [] from rfl]
+      | some prog =>
+        simp only [ProbOracleComp.logOracle, hprog, ProbComp.eval_map, PMF.map_comp,
+          Function.comp_def]
+        refine PMF.map_congr_on_support _ _ _ fun tag htag => ?_
+        simp only [List.take_of_length_le (hbound extLog msg prog hprog tag htag)])
+    _ []).symm
 
 end Cslib.Crypto

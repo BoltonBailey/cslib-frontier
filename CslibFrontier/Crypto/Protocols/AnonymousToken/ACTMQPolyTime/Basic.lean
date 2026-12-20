@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQ
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -278,11 +280,7 @@ def toActTyped {Message Tail : Type}
 
 /-! ### Reduction 1: `rangeBoundedAdversaryWord` -/
 
-/-- Uniform word-level realization of `ACTMQ.rangeBoundedAdversary`: decodes each `Request` word
-via `Conservation.wordRequestDecoder`, checks `requestInRange (bound n)` against binary `bound n`,
-returns `encSilentOption encBits none` immediately when out of range, and otherwise forwards the
-query with reply truncation `replyBound n (keys.length + req.2.length) + 1`. -/
-def rangeBoundedAdversaryWord (replyBound : ℕ → ℕ → ℕ) (bound : ℕ → ℕ)
+private def rangeBoundedAdversaryWordImpl (replyBound : ℕ → ℕ → ℕ) (bound : ℕ → ℕ)
     (A : Conservation.WordExtractedAdversary) : Conservation.WordExtractedAdversary :=
   fun n keys =>
     ProbOracleComp.simulate
@@ -292,6 +290,49 @@ def rangeBoundedAdversaryWord (replyBound : ℕ → ℕ → ℕ) (bound : ℕ �
         else
           pure (encSilentOption encBits none))
       (A n keys)
+
+/-- Uniform word-level realization of `ACTMQ.rangeBoundedAdversary`: wraps
+`ACTMQ.rangeBoundedAdversary (bound n)` directly by tagging each decoded `Request` with its raw
+query word, returning `encSilentOption encBits none` when out of range and forwarding in-range
+queries with reply truncation `replyBound n (keys.length + req.2.length) + 1`. -/
+def rangeBoundedAdversaryWord (replyBound : ℕ → ℕ → ℕ) (bound : ℕ → ℕ)
+    (A : Conservation.WordExtractedAdversary) : Conservation.WordExtractedAdversary :=
+  fun n keys =>
+    ProbOracleComp.simulate
+      (fun req : Conservation.Request (List Bool) (List Bool) (List Bool)
+          (List Bool × List Bool) (List Bool) =>
+        let raw := match req with
+          | .issue r => r.commitment.2
+          | .spend r => r.changeCommitment.2
+        some <$> (List.take (replyBound n (keys.length + raw.length) + 1) <$>
+          ProbOracleComp.query ((), raw)))
+      (rangeBoundedAdversary (bound n)
+        (fun _ : Unit =>
+          ProbOracleComp.simulate
+            (fun req : Unit × List Bool =>
+              (fun opt => opt.getD (encSilentOption encBits none)) <$>
+                ProbOracleComp.query
+                  (requestMapCommitment (·, req.2)
+                    (Conservation.wordRequestDecoder.decode req.2)))
+            (A n keys))
+        ())
+
+private theorem runWith_rangeBoundedAdversaryWordImpl_eq (replyBound : ℕ → ℕ → ℕ) (bound : ℕ → ℕ)
+    (A : Conservation.WordExtractedAdversary) (n : ℕ) (keys : List Bool) {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State) :
+    ProbOracleComp.runWith oracle (rangeBoundedAdversaryWordImpl replyBound bound A n keys) s =
+      ProbOracleComp.runWith oracle (rangeBoundedAdversaryWord replyBound bound A n keys) s := by
+  dsimp only [rangeBoundedAdversaryWordImpl, rangeBoundedAdversaryWord, rangeBoundedAdversary]
+  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate,
+    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
+  congr 1
+  funext ⟨⟨⟩, raw⟩ st
+  simp only [requestMapCommitment_requestInRange, runWith_norm]
+  split_ifs
+  · cases Conservation.wordRequestDecoder.decode raw <;>
+      simp only [requestMapCommitment, runWith_norm, pmf_norm, Function.comp_def] <;>
+      exact congrArg (PMF.map · _) (funext fun ⟨_, _⟩ => rfl)
+  · simp [runWith_norm, pmf_norm]
 
 private theorem computableInPolyTime_requestInRange :
     ComputableInPolyTime
@@ -315,13 +356,16 @@ theorem isOraclePPT_rangeBoundedAdversaryWord
     {A : Conservation.WordExtractedAdversary} (hA : IsOraclePPT encBits A) :
     IsOraclePPT encBits (rangeBoundedAdversaryWord replyBound bound A) := by
   have := computableInPolyTime_requestInRange
-  exact (hA.on.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
-    (handler := fun (p : ℕ × List Bool) (req : Unit × List Bool) =>
-      if requestInRange (bound p.1) (Conservation.wordRequestDecoder.decode req.2) then
-        List.take (replyBound p.1 (p.2.length + req.2.length) + 1) <$> ProbOracleComp.query req
-      else
-        pure (encSilentOption encBits none))
-    (prepare := id) ComputableInPolyTime.id' (by realize_ppt)).isOraclePPT
+  have himpl : IsOraclePPT encBits (rangeBoundedAdversaryWordImpl replyBound bound A) :=
+    (hA.on.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
+      (handler := fun (p : ℕ × List Bool) (req : Unit × List Bool) =>
+        if requestInRange (bound p.1) (Conservation.wordRequestDecoder.decode req.2) then
+          List.take (replyBound p.1 (p.2.length + req.2.length) + 1) <$> ProbOracleComp.query req
+        else
+          pure (encSilentOption encBits none))
+      (prepare := id) ComputableInPolyTime.id' (by realize_ppt)).isOraclePPT
+  exact himpl.congr fun n keys _ oracle s =>
+    runWith_rangeBoundedAdversaryWordImpl_eq replyBound bound A n keys oracle s
 
 end
 

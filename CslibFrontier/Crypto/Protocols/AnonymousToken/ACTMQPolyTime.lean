@@ -292,29 +292,34 @@ private theorem runWith_noteForger_rangeBoundedAdversaryWord_eq {State : Type}
   refine congrArg (PMF.bind · _) ?_
   rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
     ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate,
+    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate,
     ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
   congr 1
   congr 1
   funext req ⟨acc, ext⟩
   dsimp only
   conv_rhs => rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  rw [requestMapCommitment_requestInRange]
+  simp only [requestMapCommitment_requestInRange, runWith_norm]
   split_ifs with hrange
-  · simp only [StateT.run, Conservation.noteForgerHandler, runWith_norm, pmf_norm]
-    split_ifs
-    · simp only [requestMapCommitment_outputPayload, runWith_norm, pmf_norm]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-      have hlen : (encSilentOption encBits (some r.1)).length ≤
-          replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-        simp only [encSilentOption, encBits_apply]
-        exact Nat.add_le_add_right (hreply req ext r hr) 1
-      simp only [List.take_of_length_le hlen]
-    · simp only [runWith_norm, pmf_norm]
-      have hlen0 : (encSilentOption encBits (none : Option (List Bool))).length ≤
-          replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
-        simp [encSilentOption]
-      simp only [List.take_of_length_le hlen0]
-  · simp only [runWith_norm, pmf_norm]
+  · cases hdec : Conservation.wordRequestDecoder.decode req.2
+    all_goals
+      dsimp only [requestMapCommitment]
+      simp only [StateT.run, Conservation.noteForgerHandler, hdec, runWith_norm, pmf_norm,
+        Option.getD_some]
+      split_ifs
+      · simp only [runWith_norm, pmf_norm]
+        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+        have hlen : (encSilentOption encBits (some r.1)).length ≤
+            replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
+          simp only [encSilentOption, encBits_apply]
+          exact Nat.add_le_add_right (hreply req ext r (by rwa [hdec])) 1
+        simp only [List.take_of_length_le hlen]
+      · simp only [runWith_norm, pmf_norm]
+        have hlen0 : (encSilentOption encBits (none : Option (List Bool))).length ≤
+            replyBound n ((encWordPair (pk, encParam d)).length + req.2.length) + 1 := by
+          simp [encSilentOption]
+        simp only [List.take_of_length_le hlen0]
+  · simp only [runWith_norm, pmf_norm, Option.getD_none]
 
 private noncomputable def targetSignLogOracle (S : WordSignatureScheme)
     (d : Param) (sk : List Bool)

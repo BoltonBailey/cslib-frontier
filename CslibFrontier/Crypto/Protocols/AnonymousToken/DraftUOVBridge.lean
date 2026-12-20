@@ -258,7 +258,7 @@ range checks (`< bound`) with a shared `ROMSignature.Scheme` at `tag = Prod.mk`.
 
 end LazyROM
 
-private def romDraftBridgeHandler (pk : PK) :
+private abbrev romDraftBridgeHandler (pk : PK) :
     (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint ⊕ Query) →
       StateT (IssuerState Nullifier Context Opening Commitment Sig PolicyState)
         (ProbOracleComp
@@ -279,7 +279,7 @@ private def romDraftBridgeHandler (pk : PK) :
 `chooseRefund`, and `(V4)` range checks locally, pre-evaluates `(V1)` via the shared ROM oracle
 before refund selection, and forwards accepted `Conservation.Request` calls to the underlying
 `UOV.HashAndSign.romExtractedIssuerHandler`. -/
-def romDraftBridgeAdversary
+@[expose] def romDraftBridgeAdversary
     (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK Sig Query Digest
       IssueHint) :
     UOV.HashAndSign.ROMExtractedAdversary Nullifier Context Opening Commitment PK Sig Query
@@ -289,7 +289,12 @@ def romDraftBridgeAdversary
   let (ctx, _) ← (OracleComp.interpret
     (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (romDraftBridgeHandler com scheme policy bound pk))
+      (romDraftStep com policy bound
+        ProbOracleComp.sample
+        (fun tgt sig => OracleComp.interpret (fun x => ProbOracleComp.query (Sum.inr x))
+          (scheme.verify pk tgt sig))
+        (fun creq => ProbOracleComp.query (Sum.inl creq))
+        (fun x => ProbOracleComp.query (Sum.inr x))))
     (A pk)).run st₀
   return ctx
 
@@ -431,7 +436,7 @@ private theorem isCostBounded_romDraftBridgeStep (pk : PK)
       (⟨pst₀, [], [], []⟩ :
         IssuerState Nullifier Context Opening Commitment Sig PolicyState)).bind_pure
   rcases q with (⟨ctx, hint⟩ | req | req) | x <;>
-    simp only [StateT.run, romDraftBridgeHandler, romDraftStep, draftStepBridgeCost]
+    simp only [StateT.run, romDraftStep, draftStepBridgeCost]
   · -- `.agreeIssue`: policy sampling only (`0` cost).
     refine ProbOracleComp.isCostBounded_sample_bind fun ⟨amt?, _⟩ => ?_
     cases amt? <;> exact .pure _ 0

@@ -40,7 +40,7 @@ asymptotic malicious-issuer unlinkability theorems (`unlinkabilityWordGame_advan
   `PMF.pure false`, allowing `mul_uniform_eq_padded_ite` to equate the scaled advantages in
   `advantage_hidingGame_unlinkHidingReductionWord_eq`; `isPPT_unlinkHidingReductionWord` certifies
   PPT against the word-level `runPauseWord`/`resumeAfterComWord` realization via
-  `bind_sampleDyadicIndex_eq_bind_uniform` and `resumeAfterCom_cutoff_min_eq`.
+  `uniformOfFintype_bind_dite_eq_bind_uniform` and `resumeAfterCom_cutoff_min_eq`.
 - **Asymptotic composition:** `unlinkabilityWordGame_advantage_le` transfers the finite advantage
   bound from `Unlinkability.unlinkabilityExperiment_advantage_le` via
   `eval_multiProofZKWordGame_eq` and `advantage_hidingGame_unlinkHidingReductionWord_eq`, and
@@ -1072,41 +1072,6 @@ theorem advantage_hidingGame_unlinkHidingReductionWord_eq (n : ℕ) :
 
 end HidingReductionMain
 
-/-- Replacing a slot-dependent branch under `ProbComp.sampleDyadicIndex N` (`[NeZero N]`) by its
-uniform average over `Fin N` preserves the exact `PMF` law on every active index `i < N`. -/
-private theorem bind_sampleDyadicIndex_eq_bind_uniform {β : Type} {N : ℕ} [NeZero N]
-    (f : Fin N → PMF β) (q : PMF β) :
-    (ProbComp.eval (ProbComp.sampleDyadicIndex N)).bind
-        (fun i => if h : i < N then f ⟨i, h⟩ else q) =
-      (ProbComp.eval (ProbComp.sampleDyadicIndex N)).bind
-        (fun i => if i < N then (PMF.uniformOfFintype (Fin N)).bind f else q) := by
-  have hN : 0 < N := Nat.pos_of_ne_zero (NeZero.ne N)
-  have hle : N ≤ dyadicSize N := (lt_dyadicSize N).le
-  have hNne : (N : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
-  have hNtop : (N : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top N
-  ext y
-  simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_apply,
-    PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype, ← Finset.mul_sum,
-    Function.comp_apply]
-  congr 1
-  have hl := sum_fin_dyadic_split hle (fun i : Fin N => f i y) (q y)
-  have hr := sum_fin_dyadic_split hle (fun _ : Fin N => (N : ℝ≥0∞)⁻¹ * ∑ i : Fin N, f i y) (q y)
-  have hL : (∑ x : Fin (dyadicSize N), (if h : x.val < N then f ⟨x.val, h⟩ else q) y) =
-      ∑ x : Fin (dyadicSize N), if h : x.val < N then f ⟨x.val, h⟩ y else q y :=
-    Finset.sum_congr rfl fun x _ => by split_ifs <;> rfl
-  have hR : (∑ x : Fin (dyadicSize N),
-        (if x.val < N then (PMF.uniformOfFintype (Fin N)).bind f else q) y) =
-      ∑ x : Fin (dyadicSize N),
-        if h : x.val < N then (N : ℝ≥0∞)⁻¹ * ∑ i : Fin N, f i y else q y :=
-    Finset.sum_congr rfl fun x _ => by
-      by_cases h : x.val < N
-      · simp only [h, ↓reduceIte, ↓reduceDIte, PMF.bind_apply, PMF.uniformOfFintype_apply,
-          Fintype.card_fin, tsum_fintype, ← Finset.mul_sum]
-      · simp only [h, ↓reduceIte, ↓reduceDIte]
-  rw [hL, hR, hl, hr]
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    ← mul_assoc, ENNReal.mul_inv_cancel hNne hNtop, one_mul]
-
 /-- `unlinkHidingReductionWord` is uniform strict PPT (`Encryption.WordAdversary.IsPPT`). -/
 theorem isPPT_unlinkHidingReductionWord
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -1167,9 +1132,10 @@ theorem isPPT_unlinkHidingReductionWord
       by_cases h : hop < total
       · simp only [h, ↓reduceIte, ↓reduceDIte, f, pmf_norm, PMF.map]
       · simp only [h, ↓reduceIte, ↓reduceDIte, q, pmf_norm]
-    · rw [bind_sampleDyadicIndex_eq_bind_uniform f q]
+    · simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
+      rw [uniformOfFintype_bind_dite_eq_bind_uniform (lt_dyadicSize total).le f q]
       refine congrArg (PMF.bind _) (funext fun hop => ?_)
-      by_cases h : hop < total
+      by_cases h : hop.val < total
       · simp only [total, h, ↓reduceIte, f, unlinkHidingReduction, ProbComp.eval_uniform, pmf_norm]
         pmf_swap with dummyNf b slot
         rw [eval_runPauseWord_eq Com tag S bound sys nfGen preRounds challengeSpends adv n ck

@@ -22,7 +22,6 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.Dedup
 
 /-!
 # Structured-target one-more claw-freeness and VOLE-ACT-MQ credit conservation
@@ -257,7 +256,7 @@ end
 
 /-- Stateful query handler forwarding each semantic payload `(m, r)` to `(embed m, r)` while
 recording verified claims with distinct `J`-targets. -/
-private def clawReductionHandler [DecidableEq Target]
+private abbrev clawReductionHandler [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (pk : PK) (payload : Payload Message R) :
     StateT (List (ClawClaim M R Sig)) (ProbOracleComp (fun _ : M × R => Sig)) Sig :=
@@ -269,13 +268,15 @@ private def clawReductionHandler [DecidableEq Target]
 forwarding each query `(m, r)` to `(embed m, r)` and collecting one verified claw per distinct
 queried `J`-target. When `B`'s output token verifies on a `J`-target absent from all logged
 claims, prepends it to output one more verified distinct-target claw; otherwise returns `[]`. -/
-def clawReduction [DecidableEq Target]
+@[expose] def clawReduction [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (B : ExtractedForger PK Message R Sig) : ClawAdversary PK M R Sig := fun pk => do
   let (token, logged) ← (OracleComp.interpret
     (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (clawReductionHandler S J embed pk))
+      (fun payload acc => do
+        let sig ← ProbOracleComp.query (embed payload.message, payload.opening)
+        return (sig, stepValidClaim S J embed pk acc (payload, sig))))
     (B pk)).run []
   let y := J (embed token.payload.message) token.payload.opening
   if S.verify pk y token.signature && !(logged.map fun c => J c.message c.opening).contains y then
