@@ -77,6 +77,12 @@ variable {n : ℕ}
 @[expose] def rRaw (s r : ℕ) : ℕ :=
   s * r + s * ((s + 1) * r + r)
 
+/-- `rRaw s r` is monotone in the input width `r`. -/
+theorem rRaw_mono {s r₁ r₂ : ℕ} (h : r₁ ≤ r₂) : rRaw s r₁ ≤ rRaw s r₂ := by
+  unfold rRaw
+  exact Nat.add_le_add (Nat.mul_le_mul_left s h)
+    (Nat.mul_le_mul_left s (Nat.add_le_add (Nat.mul_le_mul_left (s + 1) h) h))
+
 /-- Width schedule across depth layers `ℓ = 0, 1, ..., d`. -/
 @[expose] def widthAt (s : ℕ) : ℕ → ℕ
   | 0 => 1
@@ -116,6 +122,10 @@ theorem widthAt_mono {s : ℕ} (hs : 1 ≤ s) {a b : ℕ} (h : a ≤ b) :
 /-- Maximum `rPos` across all layers `0 .. d`. -/
 @[expose] def rPosMax (s d : ℕ) : ℕ :=
   (s + 1) * widthAt s d
+
+/-- `rPosMax s d` is at least `1` whenever `1 ≤ s`. -/
+theorem rPosMax_pos {s d : ℕ} (hs : 1 ≤ s) : 1 ≤ rPosMax s d :=
+  Nat.mul_pos (Nat.succ_pos s) (widthAt_pos hs d)
 
 /-- Parameter bundle for a `d`-layer bottom-up approximation run on `n` vertices. -/
 structure ApproxParams where
@@ -431,7 +441,7 @@ noncomputable def stepApproxState (P : ApproxParams) (U U' : Finset (Fin n))
   ⟨st.level + 1, extendNot prog inVal' gateVal',
    st.allGood && decide (StepGood prog P U U' G_step st)⟩
 
-@[simp] theorem stepApproxState_level (P : ApproxParams) (U U' : Finset (Fin n))
+@[simp, scoped grind =] theorem stepApproxState_level (P : ApproxParams) (U U' : Finset (Fin n))
     (G_ext G_step : Finset (Edge n)) (st : ApproxState n g) :
     (stepApproxState prog P U U' G_ext G_step st).level = st.level + 1 := by
   unfold stepApproxState

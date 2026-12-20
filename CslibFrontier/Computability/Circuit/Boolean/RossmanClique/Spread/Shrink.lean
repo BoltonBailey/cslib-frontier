@@ -246,6 +246,19 @@ private theorem shrink_peel_le {p q M : ℝ} {r : ℕ}
 @[expose] def shrinkConst (m r : ℕ) : ℝ :=
   (2 : ℝ) ^ (m * r + r) * (1 + ((2 * (m + 1) * r).choose 2 : ℝ))
 
+/-- `shrinkConst m r` is nonnegative. -/
+theorem shrinkConst_nonneg (m r : ℕ) : 0 ≤ shrinkConst m r := by
+  unfold shrinkConst
+  positivity
+
+/-- `shrinkConst m r` is monotone in the width `r`. -/
+theorem shrinkConst_mono {m r₁ r₂ : ℕ} (h : r₁ ≤ r₂) : shrinkConst m r₁ ≤ shrinkConst m r₂ :=
+  mul_le_mul
+    (pow_le_pow_right₀ (by norm_num) (Nat.add_le_add (Nat.mul_le_mul_left m h) h))
+    (add_le_add le_rfl
+      (Nat.cast_le.mpr (Nat.choose_le_choose 2 (Nat.mul_le_mul_left (2 * (m + 1)) h))))
+    (by positivity) (by positivity)
+
 /-- Uniform upper bound comparing the per-step shrink peeling bound to `shrinkConst`. -/
 private theorem shrink_peel_le_shrinkConst {p q M : ℝ} {r m : ℕ}
     (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hM0 : 0 ≤ M)
@@ -278,16 +291,14 @@ private theorem shrinkWitness_moment_le {V : Finset (Fin n)} {p q M : ℝ} {r m 
           q ^ Vp.card * p ^ Rp.card * (shrinkConst m r * (q * M + p * (1 + M))) ^ j := by
   set W := shrinkWitness p D T
   set K₀ : ℝ := shrinkConst m r * (q * M + p * (1 + M))
-  have hK₀ : 0 ≤ K₀ := by
-    unfold K₀ shrinkConst
-    positivity
+  have hK₀ : 0 ≤ K₀ := mul_nonneg (shrinkConst_nonneg m r) (by positivity)
   intro j
   induction j with
   | zero =>
     intro _ Vp Rp hVp hRp _ _
     have hprob : ∀ {α : Type} [DecidableEq α] {s A : Finset α} {p₀ : ℝ}, A ⊆ s →
         bernExpect s p₀ (fun R => if A ⊆ R then (1 : ℝ) else 0) = p₀ ^ A.card := fun hAs =>
-      (bernExpect_congr fun _ _ => by split_ifs <;> rfl).trans (bernProb_subset hAs _)
+      (bernExpect_ite_eq_bernProb _).trans (bernProb_subset hAs _)
     simp only [pow_zero, mul_one]
     rw [bernExpect_congr (g := fun U' => p ^ Rp.card * if Vp ⊆ U' then (1 : ℝ) else 0)
         fun U' _ => by
@@ -355,9 +366,7 @@ theorem shrink_extSum_bad_prob_le {V : Finset (Fin n)} {p q M γ' : ℝ} {r : �
       (shrinkConst m r * (q * M + p * (1 + M)) / γ') ^ m := by
   set W := shrinkWitness p D T
   set K₀ : ℝ := shrinkConst m r * (q * M + p * (1 + M))
-  have hK₀ : 0 ≤ K₀ := by
-    unfold K₀ shrinkConst
-    positivity
+  have hK₀ : 0 ≤ K₀ := mul_nonneg (shrinkConst_nonneg m r) (by positivity)
   rw [div_pow, le_div_iff₀ (pow_pos hγ' m), mul_comm, ← bernExpect_mul_const]
   refine (bernExpect_le_bernExpect
     (g := fun U' => bernExpect (cliqueEdges V) p fun G =>

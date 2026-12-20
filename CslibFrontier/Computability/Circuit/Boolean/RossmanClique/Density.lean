@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Graph
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -137,6 +136,12 @@ theorem subset_cliqueEdges_verts (A : Finset (Edge n)) : A ⊆ cliqueEdges (vert
 /-- `cliqueEdges` is monotone in the vertex set. -/
 theorem cliqueEdges_mono {X Y : Finset (Fin n)} (h : X ⊆ Y) : cliqueEdges X ⊆ cliqueEdges Y :=
   fun _ he => mem_cliqueEdges.mpr ((mem_cliqueEdges.mp he).trans h)
+
+/-- `cliqueEdges` of the full vertex set is all edges. -/
+@[simp] theorem cliqueEdges_univ :
+    cliqueEdges (univ : Finset (Fin n)) = univ := by
+  ext e
+  simp
 
 /-- `cliqueEdges` commutes with binary intersection. -/
 theorem cliqueEdges_inter (X Y : Finset (Fin n)) :

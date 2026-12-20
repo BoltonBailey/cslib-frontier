@@ -19,12 +19,8 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Combinatorics.SetFamily.FourFunctions
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -211,6 +207,12 @@ theorem bernExpect_congr {s : Finset α} {p : ℝ} {f g : Finset α → ℝ}
     (h : ∀ R, R ⊆ s → f R = g R) : bernExpect s p f = bernExpect s p g :=
   sum_congr rfl fun R hR => by rw [h R (mem_powerset.mp hR)]
 
+/-- Identify a `0`/`1`-indicator expectation (under any `DecidablePred`) with `bernProb`. -/
+theorem bernExpect_ite_eq_bernProb {s : Finset α} {p : ℝ}
+    (Q : Finset α → Prop) [DecidablePred Q] :
+    bernExpect s p (fun R => if Q R then (1 : ℝ) else 0) = bernProb s p Q :=
+  bernExpect_congr fun _ _ => by split_ifs <;> rfl
+
 /-- Monotonicity of `bernExpect` for `0 ≤ p ≤ 1`. -/
 theorem bernExpect_le_bernExpect {s : Finset α} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {f g : Finset α → ℝ} (h : ∀ R, R ⊆ s → f R ≤ g R) :
@@ -334,10 +336,7 @@ theorem bernExpect_mul_ind_subset [DecidableEq α] {s A : Finset α} (hAs : A �
 theorem bernProb_subset {s A : Finset α} (hAs : A ⊆ s) (p : ℝ) :
     bernProb s p (fun R => A ⊆ R) = p ^ A.card := by
   classical
-  have h : bernProb s p (fun R => A ⊆ R) =
-      bernExpect s p (fun R => if A ⊆ R then (1 : ℝ) else 0) :=
-    bernExpect_congr fun R _ => by by_cases hA : A ⊆ R <;> simp [hA]
-  rw [h, bernExpect_mul_ind_subset hAs, bernExpect_one, mul_one]
+  rw [← bernExpect_ite_eq_bernProb, bernExpect_mul_ind_subset hAs, bernExpect_one, mul_one]
 
 /-- Expectation of a function ignoring elements outside `t ⊆ s`. -/
 theorem bernExpect_of_subset [DecidableEq α] {s t : Finset α} (hts : t ⊆ s) (p : ℝ)
@@ -397,10 +396,7 @@ theorem bernExpect_choose (s : Finset α) (k : ℕ) (q : ℝ) :
       bernExpect s q (fun G => if X ⊆ G then (1 : ℝ) else 0) = q ^ k := by
     intro X hX
     obtain ⟨hXs, hXk⟩ := mem_powersetCard.mp hX
-    have h : bernExpect s q (fun G => if X ⊆ G then (1 : ℝ) else 0) =
-        bernProb s q (fun G => X ⊆ G) :=
-      bernExpect_congr fun G _ => by by_cases hXG : X ⊆ G <;> simp [hXG]
-    rw [h, bernProb_subset hXs q, hXk]
+    rw [bernExpect_ite_eq_bernProb, bernProb_subset hXs q, hXk]
   rw [sum_congr rfl hterm, sum_const, card_powersetCard, nsmul_eq_mul, mul_comm]
 
 /-- Jensen's inequality for `Real.exp` under `bernExpect`. -/
@@ -1253,9 +1249,9 @@ private theorem janson_mgf_step [DecidableEq α] {s P : Finset α} {B : Finset (
     rw [bernExpect_congr fun H _ => hX1_sum H, bernExpect_sum]
     have hterm : ∀ Q ∈ B₁, bernExpect (s \ P) p (fun H => if Q \ P ⊆ H then (1 : ℝ) else 0) =
         p ^ (Q \ P).card := fun Q hQ => by
-      rw [← bernProb_subset (sdiff_subset_sdiff (hBs Q (mem_erase.mp (mem_filter.mp hQ).1).2)
-        Subset.rfl) p, bernProb]
-      exact bernExpect_congr fun H _ => by by_cases h : Q \ P ⊆ H <;> simp [h]
+      rw [bernExpect_ite_eq_bernProb,
+        bernProb_subset (sdiff_subset_sdiff (hBs Q (mem_erase.mp (mem_filter.mp hQ).1).2)
+          Subset.rfl) p]
     rw [sum_congr rfl hterm]
     exact hdegP
   have hJ1 : Real.exp (-t * D) ≤ bernExpect (s \ P) p (fun H => Real.exp (-t * X₁ H)) :=

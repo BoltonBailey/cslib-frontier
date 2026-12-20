@@ -176,8 +176,7 @@ private theorem double_failure_le (R : Finset α) {p : ℝ} (hp0 : 0 ≤ p) (hp1
       · simp [h]
       · simpa [h] using hf
     _ = 1 / 2 * bernProb R p (fun S => ¬ A S) := by
-      rw [bernExpect_mul_const, bernProb]
-      exact congrArg (1 / 2 * ·) (bernExpect_congr fun S _ => by split_ifs <;> rfl)
+      rw [bernExpect_mul_const, bernExpect_ite_eq_bernProb]
     _ ≤ _ := by linarith
 
 omit [DecidableEq κ] [Fintype κ] in

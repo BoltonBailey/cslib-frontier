@@ -268,12 +268,6 @@ private theorem sizeThresh_succ {n : ℕ} {βStep : ℝ} (hn : 1 ≤ n) (ℓ : �
           unfold sizeThresh
           ring
 
-private theorem bernExpect_ite_eq_bernProb {U : Type*} (s : Finset U) (p : ℝ)
-    (P : Finset U → Prop) [DecidablePred P] :
-    bernExpect s p (fun G => if P G then (1 : ℝ) else 0) = bernProb s p P := by
-  unfold bernProb
-  exact bernExpect_congr fun _ _ => by split_ifs <;> rfl
-
 private theorem bernProb_sdiff_eq {U U' : Finset (Fin n)} (p : ℝ)
     (P : Finset (Edge n) → Prop) :
     bernProb (cliqueEdges U \ cliqueEdges U') p P =

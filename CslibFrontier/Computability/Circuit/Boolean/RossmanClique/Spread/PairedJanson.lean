@@ -283,7 +283,7 @@ private theorem bernExpect_lightBad_pow_le {s E_X : Finset (Edge n)} {p γ M_lo 
     | zero =>
       intro _ F hFs _
       simp only [pow_zero, mul_one]
-      exact ((bernExpect_congr fun _ _ => by split_ifs <;> rfl).trans (bernProb_subset hFs p)).le
+      exact ((bernExpect_ite_eq_bernProb _).trans (bernProb_subset hFs p)).le
     | succ j ih =>
       intro hjm F hFs hFcard
       have hrew : ∀ G, (if F ⊆ G then (1 : ℝ) else 0) * (Y G) ^ (j + 1) =
