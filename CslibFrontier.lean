@@ -16422,6 +16422,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoon
 public import CslibFrontier.Foundations.Data.Nat.ChooseLog
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormulaEquiv.Gadgets
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Numbering
+public import CslibFrontier.Computability.Automata.Weighted.StarIdentities
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Specialization

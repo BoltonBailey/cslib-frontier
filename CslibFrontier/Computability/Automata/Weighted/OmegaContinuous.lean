@@ -389,8 +389,7 @@ theorem Series.pow_nil {F : Type*} [Semiring F] {Ω : Type*} (f : Series F Ω) (
   induction n with
   | zero => simp only [Series.pow, Series.one, ↓reduceIte, pow_zero]
   | succ n ih =>
-    rw [Series.pow, Series.mul, List.length_nil, zero_add, Finset.sum_range_one,
-      List.take_zero, List.drop_zero, ih, pow_succ]
+    rw [Series.pow, Series.mul_nil, ih, pow_succ]
 
 variable {F : Type*} [OmegaContinuousSemiring F] {Ω : Type*}
 
@@ -946,8 +945,7 @@ private theorem series_mul_transMatrix_nil {Q : Type*} [Fintype Q] (r : EpsRep F
     (X : Q → Series F Ω) (p : Q) :
     (∑ k : Q, Series.mul (r.transMatrix p k) (X k) []) = ∑ k : Q, r.muNil p k * X k [] := by
   refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [Series.mul, List.length_nil, zero_add, Finset.sum_range_one,
-    List.take_zero, List.drop_zero, transMatrix, Matrix.of_apply]
+  simp only [Series.mul_nil, transMatrix, Matrix.of_apply]
 
 private theorem series_mul_transMatrix_cons {Q : Type*} [Fintype Q] (r : EpsRep F Ω Q)
     (X : Q → Series F Ω) (p : Q) (a : Ω) (w : List Ω) :

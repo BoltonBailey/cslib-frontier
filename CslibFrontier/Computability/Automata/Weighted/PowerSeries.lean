@@ -291,11 +291,11 @@ theorem isProper_sum {ι : Type*} (s : Finset ι) {f : ι → Series F Ω}
 
 theorem isProper_mul_left {f : Series F Ω} (hf : IsProper f) (g : Series F Ω) :
     IsProper (mul f g) := by
-  simp [IsProper, mul, hf.nil]
+  simp [IsProper, mul_nil, hf.nil]
 
 theorem isProper_mul_right (f : Series F Ω) {g : Series F Ω} (hg : IsProper g) :
     IsProper (mul f g) := by
-  simp [IsProper, mul, hg.nil]
+  simp [IsProper, mul_nil, hg.nil]
 
 theorem kstar_ne (f : Series F Ω) : kstar (ne f) = kstar f := by
   funext o

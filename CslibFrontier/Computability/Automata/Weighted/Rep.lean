@@ -57,6 +57,10 @@ namespace Series
 @[expose] def mul (f g : Series F Ω) : Series F Ω := fun o =>
   ∑ k ∈ range (o.length + 1), f (o.take k) * g (o.drop k)
 
+/-- At the empty word the Cauchy product is the product of the constant terms. -/
+theorem mul_nil (f g : Series F Ω) : mul f g [] = f [] * g [] := by
+  simp [mul]
+
 /-- The unit series: `1` at the empty word and `0` elsewhere. -/
 @[expose] def one : Series F Ω := fun o => if o = [] then 1 else 0
 
@@ -80,7 +84,7 @@ theorem kstar_eq (f : Series F Ω) :
     kstar f = one + mul (ne f) (kstar f) := by
   funext o
   cases o with
-  | nil => simp [kstar_nil, one, mul, ne]
+  | nil => simp [kstar_nil, one, mul_nil, ne]
   | cons a o =>
     rw [kstar_cons, Pi.add_apply, mul]
     conv_rhs => rw [Finset.sum_range_succ']

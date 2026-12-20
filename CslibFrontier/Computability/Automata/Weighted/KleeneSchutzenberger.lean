@@ -201,7 +201,7 @@ private theorem ne_mul_eq (f g : Series F Ω) :
   funext w
   rw [h1, Series.smul_mul, Series.one_mul]
   cases w with
-  | nil => simp [Series.ne, Series.mul]
+  | nil => simp [Series.ne, Series.mul_nil]
   | cons a w => simp [Series.ne]
 
 theorem eval_properPart [DecidableEq Ω] (e : RatExpr F Ω) :
@@ -219,7 +219,7 @@ theorem eval_properPart [DecidableEq Ω] (e : RatExpr F Ω) :
     simp only [properPart, eval, ih, Series.kstar_ne]
     funext w
     cases w with
-    | nil => simp [Series.ne, Series.mul]
+    | nil => simp [Series.ne, Series.mul_nil]
     | cons a w =>
       have h := congrFun (Series.kstar_eq e.eval) (a :: w)
       simp only [Pi.add_apply, Series.one, List.cons_ne_nil, ↓reduceIte, zero_add] at h
@@ -358,7 +358,7 @@ private theorem bddPathPos_succ_eq_add_mul {n k : ℕ} (hk : k < n) (r : Rep F �
         Series.mul (bddPathPos r k p ⟨k, hk⟩) (bddPathPos r (k + 1) ⟨k, hk⟩ q) := by
   funext w
   induction w generalizing p with
-  | nil => simp [bddPathPos, Series.mul]
+  | nil => simp [bddPathPos, Series.mul_nil]
   | cons a rest ih =>
     cases rest with
     | nil =>
@@ -437,7 +437,7 @@ theorem Rep.isRational_series_of_finite_support [DecidableEq Ω] {Q : Type*} [Fi
     funext w
     cases w with
     | nil =>
-      simp [Rep.series, Rep.tail, Series.one, Series.mul, bddPathPos]
+      simp [Rep.series, Rep.tail, Series.one, Series.mul_nil, bddPathPos]
     | cons a w =>
       have htail : r'.tail (a :: w) = ((a :: w).map r'.mu).prod *ᵥ r'.gam := by
         simpa [Rep.tail] using r'.tail_append (a :: w) []
