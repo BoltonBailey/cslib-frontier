@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ChienSearch
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.CoordinateErasures
 import Mathlib.LinearAlgebra.Lagrange
@@ -17,16 +18,22 @@ import Mathlib.Tactic.Ring
 # Errors-and-erasures decoding from consecutive parity checks
 
 A word `c : Fin n → F` satisfies `r` consecutive parity checks for distinct nonzero locators
-`loc` when `∑ i, c i * loc i ^ (b + j) = 0` for all `j < r`. These are the checks of a generalized
-Reed–Solomon code of redundancy `r` whose column multipliers are `loc i ^ b`. The decoder is told
-a set `E` of erased positions. The received values there are arbitrary. Outside `E` the received
-word may still be wrong at unknown positions, the errors.
+`loc` when `∑ i, c i * loc i ^ (b + j) = 0` for all `j < r`.
+Over a finite field with `r < n`, these checks define a generalized Reed–Solomon code
+of redundancy `r` with column multipliers `loc i ^ b`. The decoder is told a set `E` of erased
+positions. The received values there are arbitrary. Outside `E` there may be unknown errors.
 
 Following [Blahut2003], Section 7.5, the Berlekamp–Massey recurrence is initialized with the
 erasure locator `∏ i ∈ E, (1 - loc i * X)` and run on the remaining `r - #E` checks. Its output is
 the locator of the erasures together with the errors.
 
 ## Main results
+
+* `Cslib.Code.BerlekampMasseyBCHForney.mixedCandidate_eq`: an executable alternative for
+  the same recovery radius. Scale away erasures, locate the remaining errors with bounded
+  synthesis, then recover their union with the erasures by direct products. This original
+  variant uses power weights and arbitrary erasure values. It does not implement the Euclidean
+  stopping rule in [Roth2006], Problem 6.11, part 7, pp. 207–208.
 
 * `Cslib.Code.BerlekampMasseyBCHForney.recoverOn_eq`: an original application for known
   erasure positions. Only the marked weights must be nonzero. The executable product
@@ -305,5 +312,65 @@ theorem erasureBMDecode_eq_of_shorten {m l : ℕ}
   simp only [extend_emb, ← Function.comp_def (f := c) (g := kept), ← restore,
     disagreementsOutside_extend, card_map, Fintype.card_fin]
   omega
+
+/-! ### Executable recovery by scaling away the erasures -/
+
+-- Store the scaled symbols and checks once before synthesis.
+private def locateOutside (loc : Fin n → F) (b t : ℕ) (E : Finset (Fin n))
+    (w : Fin n → F) : Option (Finset (Fin n)) :=
+  let scaled := Vector.ofFn fun i => w i * ∏ a ∈ E, (loc i - loc a)
+  let checks := Array.ofFn fun j : Fin (2 * t) =>
+    ∑ i : Fin n, scaled[i.val] * loc i ^ (b + j.val)
+  let syn := fun j => if h : j < checks.size then checks[j] else 0
+  (boundedBerlekampMassey t syn (2 * t)).map fun result =>
+    chienSearch (fun i => (loc i)⁻¹) result.conn
+
+private theorem locateOutside_eq (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injective loc)
+    {E : Finset (Fin n)} {c w : Fin n → F}
+    (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0)
+    (budget : 2 * (disagreementsOutside E w c).card + E.card ≤ r) :
+    locateOutside loc b ((r - E.card) / 2) E w = some (disagreementsOutside E w c) := by
+  let t := (r - E.card) / 2
+  have good := isAlternantBCHWord_scaleErasures E hc (by dsimp [t]; omega : 2 * t + E.card ≤ r)
+  have weight : cyclicWordWeight (scaleErasures loc E w - scaleErasures loc E c) ≤ t := by
+    rw [cyclicWordWeight, support_scaleErasures hinj]
+    dsimp [t]
+    omega
+  unfold locateOutside
+  extract_lets scaled checks syn
+  have hsyn (j : ℕ) (hj : j < 2 * t) :
+      syn j = ∑ i, scaleErasures loc E w i * loc i ^ (b + j) := by
+    dsimp only [t] at hj
+    simp [syn, checks, scaled, hj, scaleErasures, eval_nodal]
+  have found := boundedBerlekampMassey_chienSearch hne hinj id good weight hsyn
+  have h := congrArg (Option.map Prod.snd) found
+  have hs := support_scaleErasures hinj E w c
+  simp only [Pi.sub_apply, sub_ne_zero] at hs
+  simpa only [Option.map_map, Option.map_some, Function.comp_def, id, hs] using h
+
+/-- A full-word candidate for `r` consecutive checks. Overflow or more than `r`
+erasures leaves the input unchanged. Beyond the mixed radius the caller must
+validate the candidate, including membership in the desired code. -/
+def mixedCandidate (loc : Fin n → F) (b r : ℕ) (E : Finset (Fin n))
+    (w : Fin n → F) : Vector F n :=
+  if E.card ≤ r then
+    match locateOutside loc b ((r - E.card) / 2) E w with
+    | some D => Vector.ofFn (recoverOn loc (fun i => loc i ^ b) (E ∪ D) w)
+    | none => Vector.ofFn w
+  else Vector.ofFn w
+
+/-- Every symbol is recovered when twice the number of errors outside the
+erasures plus the number of erasures is at most the number of checks. -/
+theorem mixedCandidate_eq (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injective loc)
+    {E : Finset (Fin n)} {c w : Fin n → F}
+    (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0)
+    (budget : 2 * (disagreementsOutside E w c).card + E.card ≤ r) :
+    mixedCandidate loc b r E w = Vector.ofFn c := by
+  have size : (E ∪ disagreementsOutside E w c).card ≤ r :=
+    (card_union_le _ _).trans (by omega)
+  rw [mixedCandidate, ite_eq_left (by omega), locateOutside_eq hne hinj hc budget]
+  refine congrArg Vector.ofFn (recoverOn_eq (fun i _ => pow_ne_zero b (hne i)) hinj.injOn
+    (fun j hj => ?_) (mem_union_disagreementsOutside_of_ne E))
+  simpa only [Pi.mul_apply, pow_add, mul_assoc] using hc j (lt_of_lt_of_le hj size)
 
 end Cslib.Code.BerlekampMasseyBCHForney
