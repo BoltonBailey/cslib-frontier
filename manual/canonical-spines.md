@@ -9,7 +9,8 @@ Before defining a new public notion, check this index and any area guide below, 
 modules, and extend or parameterize the canonical spine rather than adding a parallel copy
 ([replace, do not accumulate](../policy/taste.md#replace-do-not-accumulate)). Pair this index with
 [Choose a model](workflows/choosing-models.md) for contract-writing workflows and
-[Commands and vocabulary](COMMANDS.md) for CLI and build commands.
+[Commands and vocabulary](COMMANDS.md) for CLI and build commands, and the
+[tactic cookbook](tactic-cookbook.md) for goal-driven proof automation across the five core engines.
 
 ## Area guides (`CslibFrontier/**/AGENTS.md`)
 
