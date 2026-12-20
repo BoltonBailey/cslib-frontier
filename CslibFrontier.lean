@@ -12256,6 +12256,7 @@ public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationT
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.CarlitzFrobenius
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.PredecessorTour
 public import CslibFrontier.Foundations.Quantum.StabilizerProjective3Design
 public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.AmplifiedO2H
