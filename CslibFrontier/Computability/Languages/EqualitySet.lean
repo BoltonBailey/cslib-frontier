@@ -13,7 +13,6 @@ public import Cslib.Computability.Automata.DA.Basic
 public import Mathlib.Computability.MyhillNerode
 
 import Cslib.Computability.Languages.RegularLanguage
-import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -28,9 +27,15 @@ equality sets and generalized equality sets from Harju and Karhumäki
 
 * `Cslib.Language.Overflow`, `Cslib.Language.Overflow.ofPair`, `Cslib.Language.Overflow.step`:
   canonical signed overflow words `β(w) = g(w)⁻¹ h(w)` and their partial transition action.
+* `Cslib.Language.overflowLanguage`: the language of suffixes completing an overflow state to
+  equality with right boundary `(u₂, v₂)`.
 * `Cslib.Language.overflowDA`: the (possibly infinite-state) deterministic overflow automaton
   accepting a generalized equality set `E(h, g, u₁, u₂, v₁, v₂)` [HarjuKarhumaki1997, §5.3].
 * `Cslib.Language.ActiveOverflow`: the reachable and co-accessible overflow states.
+* `Cslib.Language.activeOverflowEquivNonemptyLeftQuotient`: bijection between active overflow
+  states and nonempty left quotients of a generalized equality set (a structural proof route
+  unifying Harju and Karhumäki's quotient and regularity theorems via Mathlib's Myhill–Nerode
+  theorem, rather than the direct DFA-injection argument in [HarjuKarhumaki1997]).
 * `Cslib.Language.boundedEqualitySet`: the overflow-bounded equality set `E_k(h, g)`
   [HarjuKarhumaki1997, §5.3, p. 473].
 * `Cslib.Language.SolvabilityCondition`, `Cslib.Language.StrongSolvabilityCondition`: Boolean
@@ -50,9 +55,14 @@ equality sets and generalized equality sets from Harju and Karhumäki
   `Cslib.Language.leftQuotient_genEqualitySet_disjoint_or_eq`: left quotients of generalized
   equality sets are generalized equality sets and are pairwise disjoint or equal
   [HarjuKarhumaki1997, Lemmas 5.3 and 5.4, p. 475].
+* `Cslib.Language.activeOverflowEquivNonemptyLeftQuotient`,
+  `Cslib.Language.encard_range_leftQuotient_genEqualitySet`: active overflow states are in
+  bijection with nonempty left quotients, and the minimal complete DFA (`Language.toDFA`) has one
+  additional state (the empty quotient) if and only if some prefix has no accepting continuation.
 * `Cslib.Language.isRegular_genEqualitySet_iff_finite_activeOverflow`,
   `Cslib.Language.isRegular_equalitySet_iff_finite_activeOverflow`: regularity equals finiteness of
-  the minimal overflow automaton [HarjuKarhumaki1997, Theorems 5.4 and 5.7, pp. 472, 475].
+  the minimal overflow automaton [HarjuKarhumaki1997, Theorems 5.4 and 5.7, pp. 472, 475], deduced
+  here from `encard_range_leftQuotient_genEqualitySet` and Mathlib's Myhill–Nerode theorem.
 * `Cslib.Language.isRegular_equalitySet_iff_exists_boundedEqualitySet`: `E(h, g)` is regular iff
   `E(h, g) = E_k(h, g)` for some `k` [HarjuKarhumaki1997, Theorem 5.5, p. 473].
 * `Cslib.Language.isRegular_equalitySet_of_hasBoundedDelay`: equality sets of bounded-delay
@@ -139,79 +149,54 @@ at a letter. -/
   have h := ofPair_append_left x [] []
   simpa [ofPair] using h
 
-theorem ofPair_eq_some_zero_iff [DecidableEq β] {x y : List β} :
-    ofPair x y = some .zero ↔ x = y := by
+/-- Simultaneous characterization of all four outcomes of `ofPair x y` (equal words, left
+residual, right residual, or incomparable prefixes). -/
+theorem ofPair_eq_iff [DecidableEq β] {x y : List β} {os : Option (Overflow β)} :
+    ofPair x y = os ↔
+      match os with
+      | none => ¬(x <+: y) ∧ ¬(y <+: x)
+      | some .zero => x = y
+      | some (.left a t) => x = y ++ (a :: t)
+      | some (.right a t) => y = x ++ (a :: t) := by
   induction x generalizing y with
-  | nil => cases y <;> simp [ofPair]
-  | cons a x ih =>
+  | nil => cases y <;> rcases os with _ | (_ | ⟨a, t⟩ | ⟨a, t⟩) <;> simp [ofPair]
+  | cons c x ih =>
     cases y with
-    | nil => simp [ofPair]
+    | nil => rcases os with _ | (_ | ⟨a, t⟩ | ⟨a, t⟩) <;> simp [ofPair]
     | cons b y =>
-      by_cases hab : a = b
-      · subst hab; simp [ofPair, ih]
-      · simp [ofPair, hab]
+      by_cases hcb : c = b
+      · subst hcb
+        rcases os with _ | (_ | ⟨a, t⟩ | ⟨a, t⟩) <;> simpa [ofPair] using ih
+      · rcases os with _ | (_ | ⟨a, t⟩ | ⟨a, t⟩) <;> simp [ofPair, hcb, Ne.symm hcb]
+
+theorem ofPair_eq_some_zero_iff [DecidableEq β] {x y : List β} :
+    ofPair x y = some .zero ↔ x = y :=
+  ofPair_eq_iff
 
 theorem ofPair_eq_some_left_iff [DecidableEq β] {x y : List β} {a : β} {t : List β} :
-    ofPair x y = some (.left a t) ↔ x = y ++ (a :: t) := by
-  induction x generalizing y with
-  | nil => cases y <;> simp [ofPair]
-  | cons c x ih =>
-    cases y with
-    | nil => simp [ofPair]
-    | cons b y =>
-      by_cases hcb : c = b
-      · subst hcb; simp [ofPair, ih]
-      · simp [ofPair, hcb]
+    ofPair x y = some (.left a t) ↔ x = y ++ (a :: t) :=
+  ofPair_eq_iff
 
 theorem ofPair_eq_some_right_iff [DecidableEq β] {x y : List β} {a : β} {t : List β} :
-    ofPair x y = some (.right a t) ↔ y = x ++ (a :: t) := by
-  induction x generalizing y with
-  | nil => cases y <;> simp [ofPair]
-  | cons c x ih =>
-    cases y with
-    | nil => simp [ofPair]
-    | cons b y =>
-      by_cases hcb : c = b
-      · subst hcb; simp [ofPair, ih]
-      · simp [ofPair, hcb, eq_comm]
+    ofPair x y = some (.right a t) ↔ y = x ++ (a :: t) :=
+  ofPair_eq_iff
 
 theorem ofPair_eq_none_iff [DecidableEq β] {x y : List β} :
-    ofPair x y = none ↔ ¬(x <+: y) ∧ ¬(y <+: x) := by
-  induction x generalizing y with
-  | nil => cases y <;> simp [ofPair]
-  | cons a x ih =>
-    cases y with
-    | nil => simp [ofPair]
-    | cons b y =>
-      by_cases hab : a = b
-      · subst hab; simp [ofPair, ih]
-      · simp [ofPair, hab, Ne.symm hab]
+    ofPair x y = none ↔ ¬(x <+: y) ∧ ¬(y <+: x) :=
+  ofPair_eq_iff
 
 theorem ofPair_append [DecidableEq β] (x₀ x₁ y₀ y₁ : List β) :
     ofPair (x₀ ++ x₁) (y₀ ++ y₁) = (ofPair x₀ y₀).bind fun s => step s x₁ y₁ := by
-  rcases h : ofPair x₀ y₀ with _ | (_ | ⟨a, t⟩ | ⟨a, t⟩)
-  · simp only [Option.bind_none]
-    rw [ofPair_eq_none_iff] at h ⊢
-    constructor
-    · rintro ⟨w, hw⟩
-      rw [List.append_assoc] at hw
-      rcases List.append_eq_append_iff.mp hw with ⟨z, hz, _⟩ | ⟨z, hz, _⟩
-      · exact h.1 ⟨z, hz.symm⟩
-      · exact h.2 ⟨z, hz.symm⟩
-    · rintro ⟨w, hw⟩
-      rw [List.append_assoc] at hw
-      rcases List.append_eq_append_iff.mp hw with ⟨z, hz, _⟩ | ⟨z, hz, _⟩
-      · exact h.2 ⟨z, hz.symm⟩
-      · exact h.1 ⟨z, hz.symm⟩
-  · rw [ofPair_eq_some_zero_iff] at h
-    subst h
-    simp [step]
-  · rw [ofPair_eq_some_left_iff] at h
-    subst h
-    simp [step, List.append_assoc]
-  · rw [ofPair_eq_some_right_iff] at h
-    subst h
-    simp [step, List.append_assoc]
+  induction x₀ generalizing y₀ with
+  | nil =>
+    cases y₀ <;> simp only [ofPair, step, List.nil_append, List.cons_append, Option.bind_some]
+  | cons a x₀ ih =>
+    cases y₀ with
+    | nil => simp only [ofPair, step, List.nil_append, List.cons_append, Option.bind_some]
+    | cons b y₀ =>
+      by_cases hab : a = b
+      · subst hab; simp only [ofPair, List.cons_append, ↓reduceIte, ih]
+      · simp only [ofPair, List.cons_append, hab, ↓reduceIte, Option.bind_none]
 
 @[simp] theorem step_nil [DecidableEq β] (s : Overflow β) : step s [] [] = some s := by
   cases s <;> simp [step, ofPair]
@@ -238,25 +223,23 @@ theorem step_eq_some_zero_iff [DecidableEq β] {s : Overflow β} {x y : List β}
 /-- If two overflow states reach `.zero` on the same suffix pair `(x, y)`, they are equal. -/
 theorem eq_of_step_eq_some_zero [DecidableEq β] {s₁ s₂ : Overflow β} {x y : List β}
     (h₁ : step s₁ x y = some .zero) (h₂ : step s₂ x y = some .zero) : s₁ = s₂ := by
+  have hne : ∀ {a : β} {t u : List β}, (a :: t) ++ u ≠ u := fun h => by
+    have := congrArg List.length h
+    rw [List.length_append, List.length_cons] at this
+    omega
   rw [step_eq_some_zero_iff] at h₁ h₂
   cases s₁ <;> cases s₂ <;> simp only at h₁ h₂
   · rfl
-  · have := congrArg List.length h₂; rw [h₁, List.length_append] at this; simp at this
-  · have := congrArg List.length h₂; rw [h₁, List.length_append] at this; simp at this
-  · have := congrArg List.length h₁; rw [h₂, List.length_append] at this; simp at this
-  · have hcons := List.append_cancel_right (h₁.trans h₂.symm)
-    cases hcons; rfl
-  · have hlen1 := congrArg List.length h₁
-    have hlen2 := congrArg List.length h₂
-    simp only [List.length_append, List.length_cons] at hlen1 hlen2
-    omega
-  · have := congrArg List.length h₁; rw [h₂, List.length_append] at this; simp at this
-  · have hlen1 := congrArg List.length h₁
-    have hlen2 := congrArg List.length h₂
-    simp only [List.length_append, List.length_cons] at hlen1 hlen2
-    omega
-  · have hcons := List.append_cancel_right (h₁.symm.trans h₂)
-    cases hcons; rfl
+  · exact (hne (h₂.trans h₁.symm)).elim
+  · exact (hne (h₂.symm.trans h₁)).elim
+  · exact (hne (h₁.trans h₂.symm)).elim
+  · cases List.append_cancel_right (h₁.trans h₂.symm); rfl
+  · rw [h₂, ← List.append_assoc, List.cons_append] at h₁
+    exact (hne h₁).elim
+  · exact (hne (h₁.symm.trans h₂)).elim
+  · rw [h₁, ← List.append_assoc, List.cons_append] at h₂
+    exact (hne h₂).elim
+  · cases List.append_cancel_right (h₁.symm.trans h₂); rfl
 
 end Overflow
 
@@ -306,6 +289,45 @@ theorem language_overflowDA [DecidableEq β] (h g : Hom α β) (u₁ u₂ v₁ v
   rw [← Overflow.ofPair_append, Overflow.ofPair_eq_some_zero_iff]
   rfl
 
+/-- The language of suffixes `w` that complete an overflow state `s` to equality with right
+boundary `(u₂, v₂)` under `(h, g)`. -/
+@[expose] def overflowLanguage (h g : Hom α β) (u₂ v₂ : List β) : Overflow β → _root_.Language α
+  | .zero => genEqualitySet h g [] u₂ [] v₂
+  | .left a t => genEqualitySet h g (a :: t) u₂ [] v₂
+  | .right a t => genEqualitySet h g [] u₂ (a :: t) v₂
+
+/-- A suffix `w` belongs to `overflowLanguage h g u₂ v₂ s` iff stepping `s` by
+`(h w ++ u₂, g w ++ v₂)` reaches `.zero`. -/
+theorem mem_overflowLanguage_iff_step [DecidableEq β] {h g : Hom α β} {u₂ v₂ : List β}
+    {s : Overflow β} {w : List α} :
+    w ∈ overflowLanguage h g u₂ v₂ s ↔
+      Overflow.step s (h w ++ u₂) (g w ++ v₂) = some .zero := by
+  cases s <;> simp [overflowLanguage, Overflow.step_eq_some_zero_iff, List.append_assoc]
+
+/-- A common completing suffix forces two overflow states to agree. -/
+theorem eq_of_mem_overflowLanguage {h g : Hom α β} {u₂ v₂ : List β}
+    {s₁ s₂ : Overflow β} {w : List α}
+    (h₁ : w ∈ overflowLanguage h g u₂ v₂ s₁) (h₂ : w ∈ overflowLanguage h g u₂ v₂ s₂) :
+    s₁ = s₂ := by
+  classical
+  exact Overflow.eq_of_step_eq_some_zero
+    (mem_overflowLanguage_iff_step.mp h₁) (mem_overflowLanguage_iff_step.mp h₂)
+
+private theorem leftQuotient_genEqualitySet_eq_elim [DecidableEq β] (h g : Hom α β)
+    (u₁ u₂ v₁ v₂ : List β) (u : List α) :
+    (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient u =
+      (Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u)).elim 0 (overflowLanguage h g u₂ v₂) := by
+  ext w
+  rw [Language.mem_leftQuotient, mem_genEqualitySet, ← Overflow.ofPair_eq_some_zero_iff]
+  have hL : u₁ ++ h (u ++ w) ++ u₂ = (u₁ ++ h u) ++ (h w ++ u₂) := by
+    simp [Hom.map_append, List.append_assoc]
+  have hR : v₁ ++ g (u ++ w) ++ v₂ = (v₁ ++ g u) ++ (g w ++ v₂) := by
+    simp [Hom.map_append, List.append_assoc]
+  rw [hL, hR, Overflow.ofPair_append]
+  cases Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) with
+  | none => simp [Language.notMem_zero]
+  | some s => simp [mem_overflowLanguage_iff_step]
+
 /-- Every left quotient of a generalized equality set is empty or a generalized equality set
 determined by its overflow [HarjuKarhumaki1997, Lemma 5.3, p. 475]. -/
 theorem leftQuotient_genEqualitySet [DecidableEq β] (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β)
@@ -316,22 +338,8 @@ theorem leftQuotient_genEqualitySet [DecidableEq β] (h g : Hom α β) (u₁ u�
       | some .zero => genEqualitySet h g [] u₂ [] v₂
       | some (.left a t) => genEqualitySet h g (a :: t) u₂ [] v₂
       | some (.right a t) => genEqualitySet h g [] u₂ (a :: t) v₂ := by
-  ext w
-  have hiff : u ++ w ∈ genEqualitySet h g u₁ u₂ v₁ v₂ ↔
-      (Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u)).bind
-        (fun s => Overflow.step s (h w ++ u₂) (g w ++ v₂)) = some .zero := by
-    rw [mem_genEqualitySet, ← Overflow.ofPair_eq_some_zero_iff, Hom.map_append, Hom.map_append]
-    have hL : u₁ ++ (h u ++ h w) ++ u₂ = (u₁ ++ h u) ++ (h w ++ u₂) := by
-      simp [List.append_assoc]
-    have hR : v₁ ++ (g u ++ g w) ++ v₂ = (v₁ ++ g u) ++ (g w ++ v₂) := by
-      simp [List.append_assoc]
-    rw [hL, hR, Overflow.ofPair_append]
-  rw [Language.mem_leftQuotient, hiff]
-  rcases Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) with _ | (_ | ⟨a, t⟩ | ⟨a, t⟩)
-  · simp [Language.notMem_zero]
-  · simp [Overflow.step_eq_some_zero_iff]
-  · simp [Overflow.step_eq_some_zero_iff, List.append_assoc]
-  · simp [Overflow.step_eq_some_zero_iff, List.append_assoc]
+  rw [leftQuotient_genEqualitySet_eq_elim]
+  rcases Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) with _ | (_ | ⟨a, t⟩ | ⟨a, t⟩) <;> rfl
 
 /-- Two left quotients of a generalized equality set are either disjoint or equal
 [HarjuKarhumaki1997, Lemma 5.4, p. 475]. -/
@@ -342,35 +350,17 @@ theorem leftQuotient_genEqualitySet_disjoint_or_eq (h g : Hom α β)
     (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient u =
       (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient v := by
   classical
-  by_cases hdisj : Disjoint ((genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient u)
-      ((genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient v)
+  rw [leftQuotient_genEqualitySet_eq_elim, leftQuotient_genEqualitySet_eq_elim]
+  rcases Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) with _ | su
+  · exact Or.inl disjoint_bot_left
+  rcases Overflow.ofPair (u₁ ++ h v) (v₁ ++ g v) with _ | sv
+  · exact Or.inl disjoint_bot_right
+  simp only [Option.elim_some]
+  by_cases hdisj : Disjoint (overflowLanguage h g u₂ v₂ su) (overflowLanguage h g u₂ v₂ sv)
   · exact Or.inl hdisj
   · right
-    have ⟨w, hwu, hwv⟩ : ∃ w, w ∈ (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient u ∧
-        w ∈ (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient v := by
-      by_contra hnone
-      push Not at hnone
-      apply hdisj
-      rw [disjoint_iff_inf_le]
-      intro w ⟨hwu, hwv⟩
-      exact hnone w hwu hwv
-    have hstep : ∀ x : List α, x ++ w ∈ genEqualitySet h g u₁ u₂ v₁ v₂ →
-        ∃ s, Overflow.ofPair (u₁ ++ h x) (v₁ ++ g x) = some s ∧
-          Overflow.step s (h w ++ u₂) (g w ++ v₂) = some .zero := by
-      intro x hx
-      have hx' : Overflow.ofPair ((u₁ ++ h x) ++ (h w ++ u₂)) ((v₁ ++ g x) ++ (g w ++ v₂)) =
-          some .zero := by
-        rw [Overflow.ofPair_eq_some_zero_iff]
-        simpa [Hom.map_append, List.append_assoc] using hx
-      rw [Overflow.ofPair_append] at hx'
-      rcases hox : Overflow.ofPair (u₁ ++ h x) (v₁ ++ g x) with _ | s
-      · simp [hox] at hx'
-      · rw [hox] at hx'
-        exact ⟨s, rfl, hx'⟩
-    obtain ⟨su, hsu, hsu_zero⟩ := hstep u hwu
-    obtain ⟨sv, hsv, hsv_zero⟩ := hstep v hwv
-    have heq : su = sv := Overflow.eq_of_step_eq_some_zero hsu_zero hsv_zero
-    rw [leftQuotient_genEqualitySet, leftQuotient_genEqualitySet, hsu, hsv, heq]
+    obtain ⟨w, hwu, hwv⟩ := Set.not_disjoint_iff.mp hdisj
+    exact congrArg (overflowLanguage h g u₂ v₂) (eq_of_mem_overflowLanguage hwu hwv)
 
 /-! ### Reachable co-accessible overflows and regularity (Theorems 5.4, 5.5, 5.7) -/
 
@@ -390,6 +380,12 @@ automaton `A(h, g)` [HarjuKarhumaki1997, §5.3, p. 472]. -/
 @[expose] def ActiveOverflow [DecidableEq β] (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β) :
     Set (Overflow β) :=
   {s | ReachableOverflow h g u₁ v₁ s ∧ CoaccessibleOverflow h g u₂ v₂ s}
+
+/-- An overflow state is co-accessible iff its completing-suffix language is nonempty. -/
+theorem coaccessibleOverflow_iff_nonempty_overflowLanguage [DecidableEq β]
+    {h g : Hom α β} {u₂ v₂ : List β} {s : Overflow β} :
+    CoaccessibleOverflow h g u₂ v₂ s ↔ (overflowLanguage h g u₂ v₂ s : Set (List α)).Nonempty :=
+  exists_congr fun _ => mem_overflowLanguage_iff_step.symm
 
 private theorem coaccessibleOverflow_of_step [DecidableEq β] {h g : Hom α β}
     {u₂ v₂ : List β} {t₀ t : Overflow β} {a : α}
@@ -421,17 +417,22 @@ theorem activeOverflow_of_prefix [DecidableEq β] {h g : Hom α β} {u₁ u₂ v
       Overflow.step_append, hw, Option.bind_some]
     exact hz
 
+private theorem activeOverflow_of_mem_leftQuotient [DecidableEq β] {h g : Hom α β}
+    {u₁ u₂ v₁ v₂ : List β} {u v : List α}
+    (hv : v ∈ (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient u) :
+    ∃ t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂, Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) = some t := by
+  rcases hu : Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) with _ | t
+  · rw [leftQuotient_genEqualitySet_eq_elim, hu] at hv
+    exact (Language.notMem_zero v hv).elim
+  · rw [leftQuotient_genEqualitySet_eq_elim, hu] at hv
+    exact ⟨t, ⟨⟨u, hu⟩, ⟨v, mem_overflowLanguage_iff_step.mp hv⟩⟩, rfl⟩
+
 private theorem activeOverflow_of_prefix_mem_genEqualitySet [DecidableEq β] {h g : Hom α β}
     {u₁ u₂ v₁ v₂ : List β} {w u : List α}
     (hw : w ∈ genEqualitySet h g u₁ u₂ v₁ v₂) (hu : u <+: w) :
-    ∃ t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂, Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) = some t := by
-  have hzero : Overflow.ofPair ((u₁ ++ h w) ++ u₂) ((v₁ ++ g w) ++ v₂) = some .zero :=
-    Overflow.ofPair_eq_some_zero_iff.mpr hw
-  rw [Overflow.ofPair_append] at hzero
-  rcases hw' : Overflow.ofPair (u₁ ++ h w) (v₁ ++ g w) with _ | s
-  · simp [hw'] at hzero
-  · rw [hw', Option.bind_some] at hzero
-    exact activeOverflow_of_prefix hu hw' ⟨[], by simpa using hzero⟩
+    ∃ t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂, Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) = some t :=
+  let ⟨_, hv⟩ := hu
+  activeOverflow_of_mem_leftQuotient (hv ▸ hw)
 
 theorem isRegular_equalitySet_iff_equalitySetZero (h g : Hom α β) :
     (equalitySet h g).IsRegular ↔ (equalitySetZero h g).IsRegular := by
@@ -584,79 +585,116 @@ theorem language_trimmedOverflowDA [DecidableEq β] (h g : Hom α β) (u₁ u₂
   obtain ⟨t, htAct, ht⟩ := activeOverflow_of_prefix_mem_genEqualitySet hw hu
   exact ⟨t, hQ htAct, ht⟩
 
+private theorem overflowLanguage_mem_nonemptyLeftQuotient [DecidableEq β]
+    {h g : Hom α β} {u₁ u₂ v₁ v₂ : List β} {s : Overflow β}
+    (hs : s ∈ ActiveOverflow h g u₁ u₂ v₁ v₂) :
+    overflowLanguage h g u₂ v₂ s ∈
+      Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient \ {0} := by
+  obtain ⟨⟨u, hu⟩, hco⟩ := hs
+  refine ⟨⟨u, ?_⟩, (coaccessibleOverflow_iff_nonempty_overflowLanguage.mp hco).ne_empty⟩
+  rw [leftQuotient_genEqualitySet_eq_elim, hu]
+  rfl
+
+private theorem bijective_overflowLanguage_activeOverflow [DecidableEq β]
+    (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β) :
+    Function.Bijective
+      (fun s : ActiveOverflow h g u₁ u₂ v₁ v₂ =>
+        (⟨overflowLanguage h g u₂ v₂ s.val,
+          overflowLanguage_mem_nonemptyLeftQuotient s.property⟩ :
+          ↑(Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient \ {0}))) := by
+  constructor
+  · intro s₁ s₂ hEq
+    apply Subtype.ext
+    have hlang : overflowLanguage h g u₂ v₂ s₁.val = overflowLanguage h g u₂ v₂ s₂.val :=
+      congrArg Subtype.val hEq
+    obtain ⟨w, hw⟩ := coaccessibleOverflow_iff_nonempty_overflowLanguage.mp s₁.property.2
+    exact eq_of_mem_overflowLanguage hw (hlang ▸ hw)
+  · rintro ⟨K, ⟨u, rfl⟩, hne⟩
+    have hne' : ((genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient u : Set (List α)) ≠
+        (∅ : Set (List α)) :=
+      Set.mem_singleton_iff.not.mp hne
+    obtain ⟨w, hw⟩ := Set.ne_empty_iff_nonempty.mp hne'
+    obtain ⟨s, hsAct, hu⟩ := activeOverflow_of_mem_leftQuotient hw
+    refine ⟨⟨s, hsAct⟩, Subtype.ext ?_⟩
+    dsimp only
+    rw [leftQuotient_genEqualitySet_eq_elim, hu]
+    rfl
+
+/-- Active overflow states of a generalized equality set `L = E(h, g, u₁, u₂, v₁, v₂)` are in
+bijection with its nonempty left quotients `Set.range L.leftQuotient \ {0}`, sending each active
+state `s` to its completing-suffix language `overflowLanguage h g u₂ v₂ s`.
+
+This structural identification is a Myhill–Nerode proof route rather than the direct DFA-injection
+argument of [HarjuKarhumaki1997, §§5.3–5.4]. -/
+noncomputable def activeOverflowEquivNonemptyLeftQuotient [DecidableEq β]
+    (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β) :
+    ActiveOverflow h g u₁ u₂ v₁ v₂ ≃
+      ↑(Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient \ {0}) :=
+  Equiv.ofBijective _ (bijective_overflowLanguage_activeOverflow h g u₁ u₂ v₁ v₂)
+
+/-- `activeOverflowEquivNonemptyLeftQuotient` sends an active overflow state `s` to its
+completing-suffix language `overflowLanguage h g u₂ v₂ s`. -/
+@[simp] theorem activeOverflowEquivNonemptyLeftQuotient_apply [DecidableEq β]
+    (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β) (s : ActiveOverflow h g u₁ u₂ v₁ v₂) :
+    (activeOverflowEquivNonemptyLeftQuotient h g u₁ u₂ v₁ v₂ s).val =
+      overflowLanguage h g u₂ v₂ s.val := by
+  rfl
+
+private theorem zero_mem_range_leftQuotient_iff {L : _root_.Language α} :
+    (0 : _root_.Language α) ∈ Set.range L.leftQuotient ↔
+      ∃ u : List α, ∀ w : List α, u ++ w ∉ L := by
+  refine ⟨fun ⟨u, hu⟩ => ⟨u, fun w hw => Language.notMem_zero w (hu ▸ hw)⟩, fun ⟨u, hu⟩ => ⟨u, ?_⟩⟩
+  ext w
+  exact ⟨fun hw => (hu w hw).elim, fun hw => (Language.notMem_zero w hw).elim⟩
+
+open Classical in
+/-- The minimal complete DFA (`Language.toDFA`) of a generalized equality set has one state per
+active overflow state, plus one additional state (the empty left quotient) if and only if some
+prefix has no accepting continuation. -/
+theorem encard_range_leftQuotient_genEqualitySet [DecidableEq β]
+    (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β) :
+    (Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient).encard =
+      (ActiveOverflow h g u₁ u₂ v₁ v₂).encard +
+        if ∃ u : List α, ∀ w : List α, u ++ w ∉ genEqualitySet h g u₁ u₂ v₁ v₂ then 1 else 0 := by
+  have hbij : (ActiveOverflow h g u₁ u₂ v₁ v₂).encard =
+      (Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient \ {0}).encard :=
+    Set.encard_congr (activeOverflowEquivNonemptyLeftQuotient h g u₁ u₂ v₁ v₂)
+  rw [hbij]
+  split_ifs with hdead
+  · have h0 : (0 : _root_.Language α) ∈
+        Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient :=
+      zero_mem_range_leftQuotient_iff.mpr hdead
+    rw [← Set.encard_insert_of_notMem (a := 0) (by intro h; exact h.2 rfl),
+      Set.insert_sdiff_singleton, Set.insert_eq_of_mem h0]
+  · have h0 : (0 : _root_.Language α) ∉
+        Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient :=
+      mt zero_mem_range_leftQuotient_iff.mp hdead
+    rw [Set.sdiff_singleton_eq_self h0, add_zero]
+
 private theorem isRegular_of_da_finite {S : Type*} [Finite S]
     (M : Cslib.Automata.DA.FinAcc S α) :
     (Cslib.Automata.Acceptor.language M).IsRegular := by
-  obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin S
-  rw [IsRegular.iff_dfa]
-  let M' : Cslib.Automata.DA.FinAcc (Fin n) α :=
-    { tr := fun q a => e (M.tr (e.symm q) a)
-      start := e M.start
-      accept := e.symm ⁻¹' M.accept }
-  refine ⟨Fin n, inferInstance, M', ?_⟩
-  have hmtr : ∀ (w : List α) (s : S), M'.mtr (e s) w = e (M.mtr s w) := by
-    intro w
-    induction w with
-    | nil => intro s; rfl
-    | cons a w ih =>
-      intro s
-      change M'.mtr (M'.tr (e s) a) w = e (M.mtr (M.tr s a) w)
-      simp only [M', Equiv.symm_apply_apply]
-      exact ih (M.tr s a)
-  ext w
-  change M'.mtr M'.start w ∈ M'.accept ↔ M.mtr M.start w ∈ M.accept
-  simp only [M', Set.mem_preimage]
-  rw [hmtr, Equiv.symm_apply_apply]
+  let D : DFA α S := ⟨M.tr, M.start, M.accept⟩
+  change D.accepts.IsRegular
+  rw [Language.isRegular_iff_finite_range_leftQuotient, Language.leftQuotient_accepts]
+  exact (Set.finite_range D.acceptsFrom).subset (Set.range_comp_subset_range D.eval D.acceptsFrom)
 
 /-- Regularity of a generalized equality set is equivalent to finiteness of its active overflow
-states [HarjuKarhumaki1997, Theorem 5.4, p. 472; Theorem 5.7, p. 475]. -/
+states [HarjuKarhumaki1997, Theorem 5.4, p. 472; Theorem 5.7, p. 475].
+
+Deduced here from `encard_range_leftQuotient_genEqualitySet` (via
+`activeOverflowEquivNonemptyLeftQuotient`) and Mathlib's Myhill–Nerode theorem
+`Language.isRegular_iff_finite_range_leftQuotient`, avoiding a separate injection into an arbitrary
+DFA. -/
 theorem isRegular_genEqualitySet_iff_finite_activeOverflow [DecidableEq β]
     (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β) :
     (genEqualitySet h g u₁ u₂ v₁ v₂).IsRegular ↔
       (ActiveOverflow h g u₁ u₂ v₁ v₂).Finite := by
-  classical
-  constructor
-  · intro hreg
-    obtain ⟨State, hfin, M, hM⟩ := IsRegular.iff_dfa.mp hreg
-    let f : ActiveOverflow h g u₁ u₂ v₁ v₂ → State :=
-      fun s => M.mtr M.start (Classical.choose s.property.1)
-    have hf_inj : Function.Injective f := by
-      intro s₁ s₂ hfeq
-      apply Subtype.ext
-      obtain ⟨w, hw⟩ := s₁.property.2
-      have hu₁ : Overflow.ofPair (u₁ ++ h (Classical.choose s₁.property.1))
-          (v₁ ++ g (Classical.choose s₁.property.1)) = some s₁.val :=
-        Classical.choose_spec s₁.property.1
-      have hu₂ : Overflow.ofPair (u₁ ++ h (Classical.choose s₂.property.1))
-          (v₁ ++ g (Classical.choose s₂.property.1)) = some s₂.val :=
-        Classical.choose_spec s₂.property.1
-      have hmem₁ : Classical.choose s₁.property.1 ++ w ∈ genEqualitySet h g u₁ u₂ v₁ v₂ := by
-        rw [mem_genEqualitySet, ← Overflow.ofPair_eq_some_zero_iff]
-        have h' : Overflow.ofPair ((u₁ ++ h (Classical.choose s₁.property.1)) ++ (h w ++ u₂))
-            ((v₁ ++ g (Classical.choose s₁.property.1)) ++ (g w ++ v₂)) = some .zero := by
-          rw [Overflow.ofPair_append, hu₁, Option.bind_some]; exact hw
-        simpa [Hom.map_append, List.append_assoc] using h'
-      have hmem₂ : Classical.choose s₂.property.1 ++ w ∈ genEqualitySet h g u₁ u₂ v₁ v₂ := by
-        rw [← hM] at hmem₁ ⊢
-        change M.mtr M.start (Classical.choose s₂.property.1 ++ w) ∈ M.accept
-        rw [Cslib.FLTS.mtr_append_eq]
-        change M.mtr (f s₂) w ∈ M.accept
-        rw [← hfeq]
-        change M.mtr (M.mtr M.start (Classical.choose s₁.property.1)) w ∈ M.accept
-        rw [← Cslib.FLTS.mtr_append_eq]
-        exact hmem₁
-      have h'₂ : Overflow.ofPair ((u₁ ++ h (Classical.choose s₂.property.1)) ++ (h w ++ u₂))
-          ((v₁ ++ g (Classical.choose s₂.property.1)) ++ (g w ++ v₂)) = some .zero := by
-        rw [Overflow.ofPair_eq_some_zero_iff]
-        simpa [Hom.map_append, List.append_assoc] using hmem₂
-      rw [Overflow.ofPair_append, hu₂, Option.bind_some] at h'₂
-      exact Overflow.eq_of_step_eq_some_zero hw h'₂
-    exact Set.finite_coe_iff.mp (Finite.of_injective f hf_inj)
-  · intro hfin
-    have : Finite (ActiveOverflow h g u₁ u₂ v₁ v₂) := hfin.to_subtype
-    rw [← language_trimmedOverflowDA h g u₁ u₂ v₁ v₂ (ActiveOverflow h g u₁ u₂ v₁ v₂)
-      Set.Subset.rfl]
-    exact isRegular_of_da_finite _
+  rw [Language.isRegular_iff_finite_range_leftQuotient, ← Set.encard_lt_top_iff,
+    encard_range_leftQuotient_genEqualitySet, ← Set.encard_lt_top_iff]
+  split_ifs
+  · rw [ENat.add_lt_top, and_iff_left ENat.one_lt_top]
+  · rw [add_zero]
 
 /-- Regularity of `E(h, g)` is equivalent to finiteness of its active overflow states
 [HarjuKarhumaki1997, Theorem 5.4, p. 472; Theorem 5.7, p. 475]. -/
@@ -676,48 +714,24 @@ overflows all have length at most `k` [HarjuKarhumaki1997, §5.3, p. 473]. -/
 private theorem finite_overflows_on_finite_alphabet {S : Set β} (hS : S.Finite) (k : ℕ) :
     {s : Overflow β | s.length ≤ k ∧ ∀ b ∈ s.toWord, b ∈ S}.Finite := by
   have : Finite S := hS.to_subtype
-  have hfinL : {l : List S | l.length ≤ k}.Finite := List.finite_length_le S k
-  have : Finite {l : List S // l.length ≤ k} := hfinL.to_subtype
-  let embed : {s : Overflow β // s.length ≤ k ∧ ∀ b ∈ s.toWord, b ∈ S} →
-      Unit ⊕ {l : List S // l.length ≤ k} ⊕ {l : List S // l.length ≤ k} := fun ⟨s, hlen, hmem⟩ =>
-    match s with
-    | .zero => Sum.inl ()
-    | .left a t => Sum.inr (Sum.inl ⟨(a :: t).attach.map fun x => ⟨x.val, hmem x.val x.property⟩,
-        by simpa [Overflow.length] using hlen⟩)
-    | .right a t => Sum.inr (Sum.inr ⟨(a :: t).attach.map fun x => ⟨x.val, hmem x.val x.property⟩,
-        by simpa [Overflow.length] using hlen⟩)
-  have hmap_val : ∀ (l : List β) (hl : ∀ b ∈ l, b ∈ S),
-      (l.attach.map fun x => (⟨x.val, hl x.val x.property⟩ : S)).map Subtype.val = l :=
-    fun l _ => by
-      simp [List.map_map, Function.comp_def]
-  have hinj : Function.Injective embed := by
-    rintro ⟨s₁, hl₁, hm₁⟩ ⟨s₂, hl₂, hm₂⟩ heq
-    apply Subtype.ext
-    cases s₁ with
-    | zero =>
-      cases s₂ with
-      | zero => rfl
-      | left _ _ => simp [embed] at heq
-      | right _ _ => simp [embed] at heq
-    | left a₁ t₁ =>
-      cases s₂ with
-      | zero => simp [embed] at heq
-      | left a₂ t₂ =>
-        simp only [embed, Sum.inr.injEq, Sum.inl.injEq, Subtype.mk.injEq] at heq
-        have hcons := congrArg (List.map Subtype.val) heq
-        rw [hmap_val (a₁ :: t₁) hm₁, hmap_val (a₂ :: t₂) hm₂] at hcons
-        cases hcons; rfl
-      | right _ _ => simp [embed] at heq
-    | right a₁ t₁ =>
-      cases s₂ with
-      | zero => simp [embed] at heq
-      | left _ _ => simp [embed] at heq
-      | right a₂ t₂ =>
-        simp only [embed, Sum.inr.injEq, Subtype.mk.injEq] at heq
-        have hcons := congrArg (List.map Subtype.val) heq
-        rw [hmap_val (a₁ :: t₁) hm₁, hmap_val (a₂ :: t₂) hm₂] at hcons
-        cases hcons; rfl
-  exact Set.finite_coe_iff.mp (Finite.of_injective embed hinj)
+  let f : Bool × List S → Overflow β := fun (side, l) =>
+    match l with
+    | [] => .zero
+    | a :: t => if side then .left a.val (t.map Subtype.val) else .right a.val (t.map Subtype.val)
+  refine (((Set.finite_univ (α := Bool)).prod (List.finite_length_le S k)).image f).subset ?_
+  rintro s ⟨hlen, hmem⟩
+  cases s with
+  | zero => exact ⟨(false, []), ⟨trivial, Nat.zero_le k⟩, rfl⟩
+  | left a t =>
+    refine ⟨(true, ⟨a, hmem a List.mem_cons_self⟩ ::
+        t.pmap Subtype.mk fun b hb => hmem b (List.mem_cons_of_mem a hb)),
+      ⟨trivial, by rw [Set.mem_ofPred_eq, List.length_cons, List.length_pmap]; exact hlen⟩, ?_⟩
+    simp only [f, ↓reduceIte, List.map_pmap, List.pmap_eq_map, List.map_id']
+  | right a t =>
+    refine ⟨(false, ⟨a, hmem a List.mem_cons_self⟩ ::
+        t.pmap Subtype.mk fun b hb => hmem b (List.mem_cons_of_mem a hb)),
+      ⟨trivial, by rw [Set.mem_ofPred_eq, List.length_cons, List.length_pmap]; exact hlen⟩, ?_⟩
+    simp only [f, Bool.false_eq_true, ↓reduceIte, List.map_pmap, List.pmap_eq_map, List.map_id']
 
 private theorem mem_usedLetters_of_ofPair {h g : Hom α β} [DecidableEq β] {u : List α}
     {s : Overflow β} (hs : Overflow.ofPair (h u) (g u) = some s) :
@@ -1318,15 +1332,8 @@ private def coaccOfStrong {h g : Hom α β} (ssc : StrongSolvabilityCondition h 
 private theorem coaccOfStrong_iff [DecidableEq β] {h g : Hom α β}
     (ssc : StrongSolvabilityCondition h g) (u₂ v₂ : List β) (s : Overflow β) :
     coaccOfStrong ssc u₂ v₂ s = true ↔ CoaccessibleOverflow h g u₂ v₂ s := by
-  cases s with
-  | zero =>
-    simp [coaccOfStrong, ssc.decideGPCP_iff, CoaccessibleOverflow, Overflow.step_eq_some_zero_iff]
-  | left a t =>
-    simp [coaccOfStrong, ssc.decideGPCP_iff, CoaccessibleOverflow, Overflow.step_eq_some_zero_iff,
-      List.append_assoc]
-  | right a t =>
-    simp [coaccOfStrong, ssc.decideGPCP_iff, CoaccessibleOverflow, Overflow.step_eq_some_zero_iff,
-      List.append_assoc]
+  rw [coaccessibleOverflow_iff_nonempty_overflowLanguage]
+  cases s <;> exact ssc.decideGPCP_iff _ _ _ _
 
 /-- Finite set of active overflow states for a regular generalized equality set, constructed
 executably relative to a `StrongSolvabilityCondition` Boolean oracle [HarjuKarhumaki1997,
@@ -1536,5 +1543,97 @@ private example :
       Overflow.ofPair (h [1]) (g [1]) = some (.right true []) ∧
       Overflow.ofPair (h [1, 2]) (g [1, 2]) = some (.right false [true]) := by
   refine ⟨⟨by decide, rfl⟩, ⟨by decide, rfl⟩, (fun h => by cases h.2), rfl, rfl, rfl, rfl⟩
+
+/-- Boundary witness (empty language): with mismatched left boundaries `u₁ = [false]` and
+`v₁ = [true]`, `ActiveOverflow` is empty (`0` states) while the empty left quotient contributes
+one additional state to the minimal complete DFA `Language.toDFA` (`1` state total). -/
+private example :
+    let h : Hom Bool Bool := Hom.lift fun b => [b]
+    genEqualitySet h h [false] [] [true] [] = 0 ∧
+      ActiveOverflow h h [false] [] [true] [] = ∅ ∧
+      (Set.range (genEqualitySet h h [false] [] [true] []).leftQuotient).encard = 1 := by
+  intro h
+  have hL : genEqualitySet h h [false] [] [true] [] = 0 := by
+    ext w
+    simp [mem_genEqualitySet, Language.notMem_zero]
+  have hAct : ActiveOverflow h h [false] [] [true] [] = ∅ := by
+    ext s
+    simp only [Set.mem_empty_iff_false, iff_false]
+    rintro ⟨⟨u, hu⟩, -⟩
+    simp [Overflow.ofPair] at hu
+  refine ⟨hL, hAct, ?_⟩
+  rw [encard_range_leftQuotient_genEqualitySet, hAct, Set.encard_empty, zero_add]
+  have hdead : ∃ u : List Bool, ∀ w : List Bool, u ++ w ∉ genEqualitySet h h [false] [] [true] [] :=
+    ⟨[], fun w => by simp [hL, Language.notMem_zero]⟩
+  simp only [hdead, ↓reduceIte]
+
+/-- Boundary witness (universal language): with identical morphisms and empty boundaries,
+`ActiveOverflow` is `{.zero}` (`1` state), every prefix has an accepting continuation, and the
+minimal complete DFA `Language.toDFA` has no empty quotient (`1` state total). -/
+private example :
+    let h : Hom Bool Bool := Hom.lift fun b => [b]
+    genEqualitySet h h [] [] [] [] = ⊤ ∧
+      ActiveOverflow h h [] [] [] [] = {.zero} ∧
+      (∃ hs : Overflow.zero ∈ ActiveOverflow h h [] [] [] [],
+        (activeOverflowEquivNonemptyLeftQuotient h h [] [] [] [] ⟨.zero, hs⟩).val = ⊤) ∧
+      (Set.range (genEqualitySet h h [] [] [] []).leftQuotient).encard = 1 := by
+  intro h
+  have hL : genEqualitySet h h [] [] [] [] = ⊤ := by
+    ext w
+    exact ⟨fun _ => trivial, fun _ => by simp⟩
+  have hAct : ActiveOverflow h h [] [] [] [] = {.zero} := by
+    ext s
+    simp only [Set.mem_singleton_iff]
+    constructor
+    · rintro ⟨⟨u, hu⟩, -⟩
+      simpa using hu.symm
+    · rintro rfl
+      exact ⟨⟨[], by simp⟩, ⟨[], by simp⟩⟩
+  refine ⟨hL, hAct, ⟨hAct ▸ Set.mem_singleton (Overflow.zero : Overflow Bool), ?_⟩, ?_⟩
+  · simp [overflowLanguage, hL]
+  · rw [encard_range_leftQuotient_genEqualitySet, hAct, Set.encard_singleton]
+    have hlive : ¬∃ u : List Bool, ∀ w : List Bool, u ++ w ∉ genEqualitySet h h [] [] [] [] := by
+      push Not
+      intro u
+      exact ⟨[], by simp⟩
+    simp only [hlive, ↓reduceIte, add_zero]
+
+/-- Boundary witness (dead prefix with active state): when `h` maps `true ↦ [false], false ↦ []`
+and `g` maps `true ↦ [true], false ↦ []`, `E(h, g, [], [], [], []) = {false}*` has one active
+overflow state `{.zero}` and a dead prefix `[true]`, so the empty quotient adds a second state
+(`2` states total). -/
+private example :
+    let h : Hom Bool Bool := Hom.lift fun b => if b then [false] else []
+    let g : Hom Bool Bool := Hom.lift fun b => if b then [true] else []
+    ActiveOverflow h g [] [] [] [] = {.zero} ∧
+      (Set.range (genEqualitySet h g [] [] [] []).leftQuotient).encard = 2 := by
+  intro h g
+  have hof : ∀ u : List Bool,
+      Overflow.ofPair (h u) (g u) = some .zero ∨ Overflow.ofPair (h u) (g u) = none := by
+    intro u
+    induction u with
+    | nil => exact Or.inl rfl
+    | cons b u ih =>
+      rw [Hom.map_cons h, Hom.map_cons g, Hom.lift_apply_singleton, Hom.lift_apply_singleton]
+      cases b with
+      | false => simpa using ih
+      | true => exact Or.inr (by simp [Overflow.ofPair])
+  have hAct : ActiveOverflow h g [] [] [] [] = {.zero} := by
+    ext s
+    simp only [Set.mem_singleton_iff]
+    refine ⟨fun ⟨⟨u, hu⟩, _⟩ => ?_, fun hs => hs ▸ ⟨⟨[], rfl⟩, ⟨[], rfl⟩⟩⟩
+    rw [List.nil_append, List.nil_append] at hu
+    rcases hof u with h0 | hn
+    · exact Option.some.inj (hu.symm.trans h0)
+    · cases hu.symm.trans hn
+  refine ⟨hAct, ?_⟩
+  rw [encard_range_leftQuotient_genEqualitySet, hAct, Set.encard_singleton]
+  have hdead : ∃ u : List Bool, ∀ w : List Bool, u ++ w ∉ genEqualitySet h g [] [] [] [] :=
+    ⟨[true], fun w hw => by
+      rw [mem_genEqualitySet, List.nil_append, List.append_nil, List.cons_append,
+        Hom.map_cons h, Hom.map_cons g, Hom.lift_apply_singleton, Hom.lift_apply_singleton] at hw
+      exact Bool.false_ne_true (List.cons.inj hw).1⟩
+  simp only [hdead, ↓reduceIte]
+  norm_num
 
 end Cslib.Language
