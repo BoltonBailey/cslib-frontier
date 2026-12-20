@@ -363,12 +363,8 @@ theorem card_filter_prefix_eq {n k : ℕ} (hkn : k ≤ n) (val : ZMod 2) :
 theorem relDistRM_le_hammingDist {n d : ℕ} {f P : (Fin n → ZMod 2) → ZMod 2}
     (hP : P ∈ Code.reedMuller (ZMod 2) n d) :
     relDistRM n d f ≤ (hammingDist f P : ℝ) / 2 ^ n := by
-  classical
-  unfold relDistRM
-  gcongr
-  refine csInf_le ⟨0, ?_⟩ ⟨P, hP, rfl⟩
-  rintro _ ⟨_, _, rfl⟩
-  exact Nat.cast_nonneg _
+  simpa [relDistRM, Hamming.relDist_eq, Fintype.card_fun, ZMod.card] using
+    Hamming.relDistToProperty_le (f := f) (hP := ⟨0, Submodule.zero_mem _⟩) hP
 
 /-- Every nonzero binary Reed–Muller codeword of degree `d` in `n` variables has Hamming weight at
 least `2 ^ (n - d)`. -/

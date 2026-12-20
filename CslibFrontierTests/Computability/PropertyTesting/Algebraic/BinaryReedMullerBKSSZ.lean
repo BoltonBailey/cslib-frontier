@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -71,28 +70,18 @@ example (f : (Fin 1 → ZMod 2) → ZMod 2) :
 -- `f x = x 0` is at relative distance `1 / 2 ≥ 1 / 8 = 2 ^ (-3)` from `RM(6, 0)`.
 private theorem relDistRM_coord0_ge_half :
     (1 / 2 : ℝ) ≤ relDistRM 6 0 (fun x : Fin 6 → ZMod 2 => x 0) := by
-  classical
-  unfold relDistRM
-  have hle : (32 : ℝ) ≤
-      sInf ((fun g => (hammingDist (fun x : Fin 6 → ZMod 2 => x 0) g : ℝ)) ''
-        (Code.reedMuller (ZMod 2) 6 0 : Set _)) := by
-    refine le_csInf ⟨_, 0, Submodule.zero_mem _, rfl⟩ ?_
-    rintro _ ⟨g, hg, rfl⟩
-    obtain ⟨P, hP, rfl⟩ := Code.mem_reedMuller.1 hg
-    have hPC := MvPolynomial.totalDegree_eq_zero_iff_eq_C.1 (Nat.le_zero.1 hP)
-    rw [hPC]
-    dsimp only
-    have hcard : ∀ c : ZMod 2,
-        hammingDist (fun x : Fin 6 → ZMod 2 => x 0)
-          (fun x : Fin 6 → ZMod 2 => MvPolynomial.eval x (MvPolynomial.C c)) = 32 := by
-      intro c
-      simp only [MvPolynomial.eval_C]
-      fin_cases c <;> decide
-    rw [hcard]
-    norm_num
-  have hpow : (2 : ℝ) ^ 6 = 64 := by norm_num
-  rw [hpow]
-  linarith
+  refine (Hamming.le_relDistToProperty_iff _).mpr fun g hg => ?_
+  obtain ⟨P, hP, rfl⟩ := Code.mem_reedMuller.1 hg
+  have hPC := MvPolynomial.totalDegree_eq_zero_iff_eq_C.1 (Nat.le_zero.1 hP)
+  rw [hPC, Hamming.relDist_eq]
+  have hcard : ∀ c : ZMod 2,
+      hammingDist (fun x : Fin 6 → ZMod 2 => x 0)
+        (fun x : Fin 6 → ZMod 2 => MvPolynomial.eval x (MvPolynomial.C c)) = 32 := by
+    intro c
+    simp only [MvPolynomial.eval_C]
+    fin_cases c <;> decide
+  rw [hcard]
+  norm_num [Fintype.card_fun, ZMod.card]
 
 open scoped Classical in
 example (b : ZMod 2) :

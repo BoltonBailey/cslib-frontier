@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
 import CslibFrontier.Foundations.Data.BitString.Hamming
+import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import Mathlib.Basic.ENNReal.Inv
 public import Mathlib.Basic.Real.Basic
@@ -140,17 +141,17 @@ theorem card_symmDiff_supportFinset_eq_hammingDist {ι : Type*} [Fintype ι] [De
 /-- Absolute Hamming distance from `f` to the class of unate Boolean functions. -/
 noncomputable def distUnate {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : (ι → Bool) → Bool) : ℕ :=
-  sInf ((fun g => hammingDist f g) '' {g | IsUnate g})
+  Hamming.distToProperty f {g | IsUnate g} ⟨fun _ => false, monotone_const.isUnate⟩
 
 theorem distUnate_le {ι : Type*} [Fintype ι] [DecidableEq ι] {f g : (ι → Bool) → Bool}
     (hg : IsUnate g) : distUnate f ≤ hammingDist f g :=
-  Nat.sInf_le ⟨g, hg, rfl⟩
+  Hamming.distToProperty_le ⟨fun _ => false, monotone_const.isUnate⟩ hg
 
 theorem exists_isUnate_hammingDist_eq_distUnate {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : (ι → Bool) → Bool) :
     ∃ g : (ι → Bool) → Bool, IsUnate g ∧ hammingDist f g = distUnate f :=
-  Nat.sInf_mem (s := (hammingDist f ·) '' {g | IsUnate g})
-    ⟨_, fun _ => false, monotone_const.isUnate, rfl⟩
+  Hamming.exists_mem_hammingDist_eq_distToProperty (P := {g | IsUnate g}) f
+    ⟨fun _ => false, monotone_const.isUnate⟩
 
 theorem distUnate_le_distMonotone {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : (ι → Bool) → Bool) : distUnate f ≤ distMonotone f := by

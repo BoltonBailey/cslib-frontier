@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 import Mathlib.Data.Pi.Interval
 import Mathlib.Order.Interval.Finset.Basic
 import Mathlib.Tactic.Ring
@@ -333,23 +334,22 @@ theorem exists_monotone_hammingDist_le (f : (ι → Bool) → Bool) :
 /-- The **distance to monotone** of `f`: the least Hamming distance from `f` to a monotone Boolean
 function, that is, the least number of points at which `f` must be changed to make it monotone. -/
 noncomputable def distMonotone (f : (ι → Bool) → Bool) : ℕ :=
-  sInf ((fun g => hammingDist f g) '' {g | Monotone g})
+  Hamming.distToProperty f {g | Monotone g} ⟨fun _ => false, monotone_const⟩
 
 /-- The distance to monotone is at most the distance to any monotone function. -/
 theorem distMonotone_le {f g : (ι → Bool) → Bool} (hg : Monotone g) :
     distMonotone f ≤ hammingDist f g :=
-  Nat.sInf_le ⟨g, hg, rfl⟩
+  Hamming.distToProperty_le ⟨fun _ => false, monotone_const⟩ hg
 
 /-- The distance to monotone is attained by a monotone function. -/
 theorem exists_monotone_hammingDist_eq_distMonotone (f : (ι → Bool) → Bool) :
     ∃ g : (ι → Bool) → Bool, Monotone g ∧ hammingDist f g = distMonotone f :=
-  Nat.sInf_mem (s := (hammingDist f ·) '' {g | Monotone g}) ⟨_, fun _ => false, monotone_const, rfl⟩
+  Hamming.exists_mem_hammingDist_eq_distToProperty (P := {g | Monotone g}) f
+    ⟨fun _ => false, monotone_const⟩
 
 /-- The distance to monotone vanishes exactly on monotone functions. -/
-theorem distMonotone_eq_zero_iff {f : (ι → Bool) → Bool} : distMonotone f = 0 ↔ Monotone f := by
-  refine ⟨fun h => ?_, fun hf => Nat.le_zero.1 ((distMonotone_le hf).trans (hammingDist_self f).le)⟩
-  obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
-  rwa [hammingDist_eq_zero.1 (hfg.trans h)]
+theorem distMonotone_eq_zero_iff {f : (ι → Bool) → Bool} : distMonotone f = 0 ↔ Monotone f :=
+  Hamming.distToProperty_eq_zero_iff ⟨fun _ => false, monotone_const⟩
 
 /-- The distance to monotone is at most twice the number of violated edges. -/
 theorem distMonotone_le_two_mul_sum (f : (ι → Bool) → Bool) :
@@ -400,34 +400,29 @@ theorem card_violatedEdges_le_distMonotone (f : (ι → Bool) → Bool) (i : ι)
 /-- The **relative distance to monotone** of `f`: the distance to monotone divided by the
 `2 ^ n` points of the cube. A function is `ε`-far from monotone when `ε ≤ relDistMonotone f`. -/
 noncomputable def relDistMonotone (f : (ι → Bool) → Bool) : ℝ :=
-  distMonotone f / 2 ^ Fintype.card ι
+  Hamming.relDistToProperty f {g | Monotone g} ⟨fun _ => false, monotone_const⟩
 
 theorem relDistMonotone_eq (f : (ι → Bool) → Bool) :
-    relDistMonotone f = distMonotone f / 2 ^ Fintype.card ι := by
-  rw [relDistMonotone]
+    relDistMonotone f = distMonotone f / 2 ^ Fintype.card ι :=
+  Hamming.relDistToProperty_bitString_eq f {g | Monotone g} ⟨fun _ => false, monotone_const⟩
 
 /-- `ε ≤ relDistMonotone f` says that `f` is `ε`-far from monotone: every monotone function
 differs from `f` on at least an `ε` fraction of the cube. -/
 theorem le_relDistMonotone_iff {f : (ι → Bool) → Bool} {ε : ℝ} :
     ε ≤ relDistMonotone f ↔
       ∀ g : (ι → Bool) → Bool, Monotone g → ε ≤ hammingDist f g / 2 ^ Fintype.card ι := by
-  refine ⟨fun h g hg => h.trans ?_, fun h => ?_⟩
-  · exact div_le_div_of_nonneg_right (Nat.cast_le.2 (distMonotone_le hg)) (by positivity)
-  · obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
-    simpa [relDistMonotone, hfg] using h g hg
+  simpa [relDistMonotone, Hamming.relDist_bitString_eq] using
+    (Hamming.le_relDistToProperty_iff (f := f) (P := {g | Monotone g})
+      ⟨fun _ => false, monotone_const⟩ (ε := ε))
 
 /-- Monotone functions are at relative distance `0` from monotone. -/
 theorem relDistMonotone_of_monotone {f : (ι → Bool) → Bool} (hf : Monotone f) :
-    relDistMonotone f = 0 := by
-  rw [relDistMonotone, distMonotone_eq_zero_iff.2 hf, Nat.cast_zero, zero_div]
+    relDistMonotone f = 0 :=
+  Hamming.relDistToProperty_of_mem ⟨fun _ => false, monotone_const⟩ hf
 
 /-- Relative distance to monotone is always at most `1`. -/
-theorem relDistMonotone_le_one (f : (ι → Bool) → Bool) : relDistMonotone f ≤ 1 := by
-  rw [relDistMonotone, div_le_one (by positivity)]
-  have h1 : distMonotone f ≤ hammingDist f (fun _ => false) := distMonotone_le monotone_const
-  have h2 : hammingDist f (fun _ => false) ≤ 2 ^ Fintype.card ι :=
-    (Finset.card_filter_le _ _).trans_eq (by simp)
-  exact_mod_cast h1.trans h2
+theorem relDistMonotone_le_one (f : (ι → Bool) → Bool) : relDistMonotone f ≤ 1 :=
+  Hamming.relDistToProperty_le_one f ⟨fun _ => false, monotone_const⟩
 
 /-! ### The fraction of violated edges -/
 
@@ -453,7 +448,7 @@ theorem relDistMonotone_le_card_mul_violatedEdgeFraction [Nonempty ι] (f : (ι 
   have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
   have hd : (distMonotone f : ℝ) ≤ 2 * ∑ i, (#(violatedEdges f i) : ℝ) := by
     exact_mod_cast distMonotone_le_two_mul_sum f
-  rw [relDistMonotone, violatedEdgeFraction, mul_div_assoc', mul_div_mul_left _ _ hn.ne']
+  rw [relDistMonotone_eq, violatedEdgeFraction, mul_div_assoc', mul_div_mul_left _ _ hn.ne']
   gcongr
 
 /-- **An `ε`-far function on a nonempty coordinate type `ι` has at least an `ε / n` fraction of

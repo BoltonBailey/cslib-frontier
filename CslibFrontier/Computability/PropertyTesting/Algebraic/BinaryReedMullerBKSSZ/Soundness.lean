@@ -60,14 +60,11 @@ private theorem map_linComb {n m k : ℕ} {F : Type*} [FunLike F (Fin n → ZMod
 
 private theorem exists_closest_reedMuller {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
     ∃ P ∈ Code.reedMuller (ZMod 2) n d, relDistRM n d f = (hammingDist f P : ℝ) / 2 ^ n := by
-  classical
-  obtain ⟨P, hP, hdist⟩ := Nat.sInf_mem
-    (⟨hammingDist f 0, 0, Submodule.zero_mem _, rfl⟩ :
-      ((fun g => hammingDist f g) '' (Code.reedMuller (ZMod 2) n d : Set _)).Nonempty)
-  refine ⟨P, hP, congrArg (· / (2 : ℝ) ^ n) (IsLeast.csInf_eq ⟨⟨P, hP, rfl⟩, ?_⟩)⟩
-  rintro _ ⟨g, hg, rfl⟩
-  dsimp only at hdist
-  exact Nat.cast_le.2 (hdist ▸ Nat.sInf_le ⟨g, hg, rfl⟩)
+  obtain ⟨P, hP, hdist⟩ :=
+    Hamming.exists_mem_relDist_eq_relDistToProperty f
+      (P := (Code.reedMuller (ZMod 2) n d : Set _)) ⟨0, Submodule.zero_mem _⟩
+  refine ⟨P, hP, ?_⟩
+  simpa [relDistRM, Hamming.relDist_eq, Fintype.card_fun, ZMod.card] using hdist.symm
 
 private noncomputable def rejProb (n d : ℕ) (f : (Fin n → ZMod 2) → ZMod 2) : ℝ :=
   (#{p : (Fin n → ZMod 2) × FlatFrame n (d + 1) | flatSum f p.1 p.2.val ≠ 0} : ℝ) /

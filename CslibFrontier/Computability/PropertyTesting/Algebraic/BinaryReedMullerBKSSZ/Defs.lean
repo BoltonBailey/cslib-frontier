@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
+public import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Finset.Basic
@@ -71,11 +72,10 @@ abbrev FlatFrame (n k : ℕ) : Type :=
     (v : Fin k → Fin n → ZMod 2) : ZMod 2 :=
   ∑ c : Fin k → ZMod 2, f (x₀ + ∑ j : Fin k, c j • v j)
 
-open scoped Classical in
 /-- Relative Hamming distance from `f` to `Code.reedMuller (ZMod 2) n d`. -/
 @[expose] noncomputable def relDistRM (n d : ℕ)
     (f : (Fin n → ZMod 2) → ZMod 2) : ℝ :=
-  (sInf ((fun g => hammingDist f g) '' (Code.reedMuller (ZMod 2) n d : Set _)) : ℝ) / 2 ^ n
+  Hamming.relDistToProperty f (Code.reedMuller (ZMod 2) n d : Set _) ⟨0, Submodule.zero_mem _⟩
 
 /-- The **AKKLR–BKSSZ `(d + 1)`-flat `PCP.LocalTest`** (`2 ^ (d + 1)` queries per trial)
 [AlonKaufmanKrivelevichLitsynRon2005] [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
