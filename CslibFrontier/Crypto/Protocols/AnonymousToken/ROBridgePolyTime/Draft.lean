@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.DraftCore
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT ROM Bridge for `AnonymousToken.DraftROBridge`
@@ -215,277 +215,6 @@ private theorem eval_runROMUnextractedDraftConservation_eq (d : ℕ)
   simpa only [romUnextractedDraftConservationHandlerWord, StateT.run, ProbComp.eval_pure,
     PMF.map, Function.comp_def, Prod.map, id_eq] using hmap
 
-private noncomputable def romDraftToExtractedLhsStep {State : Type}
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (bound replyBound : ℕ → ℕ) (n : ℕ) (ck pk : List Bool)
-    (oracle : (q : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-        (List Bool)) → State → PMF (draftReply (List Bool) q × State)) :
-    ROMWordOp × List Bool →
-      StateT
-        ((WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool)) × State)
-        PMF (List Bool) :=
-  fun q ⟨⟨roSt, sh⟩, extSt⟩ =>
-    PMF.map (fun x => (x.1.1, (x.1.2, x.2)))
-      (ProbOracleComp.runWith
-        (fun r ext => ProbOracleComp.runWith oracle
-          (encDraftReplyFor (draftQueryDecoder.decode r.2) <$>
-            ProbOracleComp.query (draftQueryDecoder.decode r.2)) ext)
-        (romDraftVOLEHandlerWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-          bound replyBound (n, encWordPair (pk, ck)) q (roSt, sh)) extSt)
-
-private noncomputable def romDraftToExtractedRhsStep {State : Type}
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (bound : ℕ → ℕ) (n : ℕ) (ck pk : List Bool)
-    (oracle : (q : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-        (List Bool)) → State → PMF (draftReply (List Bool) q × State)) :
-    ROMWordOp × List Bool →
-      StateT
-        ((Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
-            (ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
-            (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) ×
-          ROMDraftShadowState (List Bool) (List Bool) (List Bool)) × State)
-        PMF (List Bool) :=
-  fun q ⟨⟨roSt, sh⟩, extSt⟩ =>
-    ProbOracleComp.runWith
-      (fun qTyped s =>
-        PMF.map (fun x => (x.1.1, (x.1.2, x.2)))
-          (ProbOracleComp.runWith oracle
-            ((consDraftToExtractedInner (wordExpandBit sdLen rowLen expand n)
-              (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-              (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck)
-              (bound n) pk qTyped).run s.1) s.2))
-      (romDraftWordToTypedHandler d sdLen comLen rowLen chalLen n q) ((roSt, sh), extSt)
-
-/-- Straight-line witness decoding matches `extractWitnessFromTrace` under `wordConsDecWitBit`. -/
-private theorem wordROMConservationWitness_extract_eq (d : ℕ)
-    (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (expand decWit : ℕ → List Bool → List Bool) (n : ℕ)
-    (roSt : WordVOLETraceState d) (prf : WordVOLEITHProof) :
-    wordROMConservationWitnessDecoder.decode
-        (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n roSt.1 prf) =
-      Protocols.VOLE.extractWitnessFromTrace (wordExpandBit sdLen rowLen expand n)
-        (wordConsDecWitBit rowLen decWit n)
-        (repWordVOLETraceState d sdLen comLen rowLen chalLen
-          wordROMDraftStmtDecoder.decode n roSt).1
-        (wordProofToTyped d (comLen n) (rowLen n) prf) := by
-  simpa only [repWordVOLETraceState, Protocols.VOLE.extractWitnessFromTrace,
-    wordDecWitBit, wordConsDecWitBit, encBitString_apply] using
-    congrArg wordROMConservationWitnessDecoder.decode
-      (extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n roSt.1 prf)
-
-/-- Shared rejected-query bisimulation and invariant-preservation step used by the early-rejection
-branches of `eval_runWith_romDraftToExtracted_eq`. -/
-private theorem draftRejectBranch_bisim {State β : Type} (enc : β ↪ List Bool)
-    {d : ℕ} {sdLen comLen rowLen chalLen : ℕ → ℕ} {n : ℕ}
-    {roSt : WordVOLETraceState d}
-    {sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool)} {s : State}
-    {oracle : (q : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-        (List Bool)) → State → PMF (draftReply (List Bool) q × State)}
-    {extInvNext : State → Prop} (hsMono : extInvNext s)
-    (hroInv : WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n roSt) :
-    PMF.map (fun x => (x.1.1,
-        (repWordVOLETraceState d sdLen comLen rowLen chalLen wordROMDraftStmtDecoder.decode n
-          x.1.2.1, x.1.2.2), x.2))
-      (ProbOracleComp.runWith
-        (fun (r : Unit × List Bool) ext =>
-          PMF.map (Prod.map (encDraftReplyFor (draftQueryDecoder.decode r.2)) id)
-            (oracle (draftQueryDecoder.decode r.2) ext))
-        (pure (encSilentOption enc none, roSt, sh)) s) =
-      PMF.map (fun x => (encSilentOption enc x.1.1, x.1.2, x.2))
-        (ProbOracleComp.runWith oracle
-          (pure (none, repWordVOLETraceState d sdLen comLen rowLen chalLen
-            wordROMDraftStmtDecoder.decode n roSt, sh)) s) ∧
-    ∀ a ro' sh' ext', (a, (ro', sh'), ext') ∈ (PMF.map (fun x => (x.1.1, x.1.2, x.2))
-        (ProbOracleComp.runWith
-          (fun (r : Unit × List Bool) ext =>
-            PMF.map (Prod.map (encDraftReplyFor (draftQueryDecoder.decode r.2)) id)
-              (oracle (draftQueryDecoder.decode r.2) ext))
-          (pure (encSilentOption enc none, roSt, sh)) s)).support →
-      WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n ro' ∧
-        extInvNext ext' :=
-  ⟨by simp only [runWith_norm, pmf_norm, PMF.map, Function.comp_def],
-    fun _ _ _ _ hm => by
-      supp_cases hm [runWith_norm, pmf_norm]
-      exact ⟨hroInv, hsMono⟩⟩
-
-/-- Shared verify-extract-reply bisimulation and invariant-preservation step used by both the
-`.issue` and `.spend` branches of `eval_runWith_romDraftToExtracted_eq`. -/
-private theorem draftVerifyBranch_bisim {State W β : Type} {encβ : β ↪ List Bool} (D : Decoder encβ)
-    {d : ℕ} {sdLen comLen rowLen chalLen : ℕ → ℕ}
-    {expand decWit : ℕ → List Bool → List Bool} {chalToIdx : ℕ → List Bool → Fin (2 ^ d)}
-    {checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool}
-    {replyBound n : ℕ} {ck : List Bool}
-    {stmt : ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool)}
-    {prf : WordVOLEITHProof} {roSt : WordVOLETraceState d}
-    {sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool)} {s : State}
-    (oracle : (q : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-        (List Bool)) → State → PMF (draftReply (List Bool) q × State))
-    {extInvNext : State → Prop} (hsMono : extInvNext s)
-    (hroInv : WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n roSt)
-    (extract : ROMConservationWitness (List Bool) (List Bool) (List Bool) → Option W)
-    (mkQ : W → DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (runQ : W → ProbOracleComp (draftReply (List Bool)) (Option β))
-    (mkCons : β → List ℕ)
-    (mkAcc : β → ROMConservationQuery (List Bool) (List Bool) (List Bool))
-    (hReply : ∀ w,
-      PMF.map (Prod.map (encDraftReplyFor (mkQ w)) id) (oracle (mkQ w) s) =
-      PMF.map (Prod.map (encSilentOption encβ) id) (ProbOracleComp.runWith oracle (runQ w) s))
-    (hStep : ∀ w ans s', (ans, s') ∈ (ProbOracleComp.runWith oracle (runQ w) s).support →
-      extInvNext s' ∧ (encSilentOption encβ ans).length ≤ replyBound)
-    {onOkL : WordVOLETraceState d →
-      FunctionOracleComp Unit
-        (List Bool ×
-          (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool)))}
-    (hOkL : ∀ ro', onOkL ro' =
-      match extract (wordROMConservationWitnessDecoder.decode
-          (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n roSt.1 prf)) with
-      | none => pure (encSilentOption encβ none, (ro', sh))
-      | some w =>
-          draftExtractQueryWord D d replyBound (encDraftQuery (mkQ w))
-            (encSilentOption encβ none) ro' sh mkCons mkAcc)
-    {rhs : Bool × Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
-        (ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
-        (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) →
-      PMF (List Bool ×
-        (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
-            (ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
-            (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) ×
-          ROMDraftShadowState (List Bool) (List Bool) (List Bool)) × State)}
-    (hRhs : ∀ vResT,
-      match extract (Protocols.VOLE.extractWitnessFromTrace
-          (wordExpandBit sdLen rowLen expand n) (wordConsDecWitBit rowLen decWit n)
-          (repWordVOLETraceState d sdLen comLen rowLen chalLen
-            wordROMDraftStmtDecoder.decode n roSt).1
-          (wordProofToTyped d (comLen n) (rowLen n) prf)) with
-      | none => rhs vResT = PMF.map (fun x => (encSilentOption encβ x.1.1, x.1.2, x.2))
-          (ProbOracleComp.runWith oracle (pure (none, (vResT.2, sh))) s)
-      | some w => ∃ contR,
-          (∀ ans, contR ans = match ans with
-            | none => pure (none, (vResT.2, sh))
-            | some val => pure (some val, (vResT.2,
-                { sh with consumed := mkCons val, accepted := sh.accepted ++ [mkAcc val] }))) ∧
-          rhs vResT = PMF.map (fun x => (encSilentOption encβ x.1.1, x.1.2, x.2))
-            (ProbOracleComp.runWith oracle
-              (if vResT.1 = true then runQ w >>= contR else pure (none, (vResT.2, sh))) s)) :
-    ((voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normDraftStmt
-        checkRel n ck (encWordROMDraftStmt stmt) prf roSt).eval.bind fun vRes =>
-          PMF.map (fun x => (x.1.1,
-              (repWordVOLETraceState d sdLen comLen rowLen chalLen
-                wordROMDraftStmtDecoder.decode n x.1.2.1, x.1.2.2), x.2))
-            (ProbOracleComp.runWith
-              (fun (r : Unit × List Bool) ext =>
-                PMF.map (Prod.map (encDraftReplyFor (draftQueryDecoder.decode r.2)) id)
-                  (oracle (draftQueryDecoder.decode r.2) ext))
-              (if vRes.1 = true then onOkL vRes.2
-                else pure (encSilentOption encβ none, (vRes.2, sh))) s)) =
-      ((Protocols.VOLE.voleithVerifyROM (wordExpandBit sdLen rowLen expand n)
-          (wordChalToIdxBit d chalLen chalToIdx n)
-          (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck)
-          stmt (wordProofToTyped d (comLen n) (rowLen n) prf)).runState
-        Protocols.VOLE.voleithMemoizeProg
-        (repWordVOLETraceState d sdLen comLen rowLen chalLen
-          wordROMDraftStmtDecoder.decode n roSt)).eval.bind rhs ∧
-      ∀ a ro' sh' ext', (a, (ro', sh'), ext') ∈
-        ((voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normDraftStmt
-          checkRel n ck (encWordROMDraftStmt stmt) prf roSt).eval.bind fun vRes =>
-            PMF.map (fun x => (x.1.1, x.1.2, x.2))
-              (ProbOracleComp.runWith
-                (fun (r : Unit × List Bool) ext =>
-                  PMF.map (Prod.map (encDraftReplyFor (draftQueryDecoder.decode r.2)) id)
-                    (oracle (draftQueryDecoder.decode r.2) ext))
-                (if vRes.1 = true then onOkL vRes.2
-                  else pure (encSilentOption encβ none, (vRes.2, sh))) s)).support →
-        WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n ro' ∧
-          extInvNext ext' := by
-  let lhs := fun vRes : Bool × WordVOLETraceState d =>
-    ProbOracleComp.runWith
-      (fun (r : Unit × List Bool) ext =>
-        PMF.map (Prod.map (encDraftReplyFor (draftQueryDecoder.decode r.2)) id)
-          (oracle (draftQueryDecoder.decode r.2) ext))
-      (if vRes.1 = true then onOkL vRes.2
-        else pure (encSilentOption encβ none, (vRes.2, sh))) s
-  have hStepOne : ∀ vRes,
-      WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n vRes.2 →
-      PMF.map (fun x => (x.1.1,
-          (repWordVOLETraceState d sdLen comLen rowLen chalLen
-            wordROMDraftStmtDecoder.decode n x.1.2.1, x.1.2.2), x.2)) (lhs vRes) =
-        rhs (vRes.1, repWordVOLETraceState d sdLen comLen rowLen chalLen
-          wordROMDraftStmtDecoder.decode n vRes.2) ∧
-      ∀ a ro' sh' ext', ((a, ro', sh'), ext') ∈ (lhs vRes).support →
-        WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n ro' ∧ extInvNext ext' := by
-    intro vRes hro1
-    have hR := hRhs (vRes.1, repWordVOLETraceState d sdLen comLen rowLen chalLen
-      wordROMDraftStmtDecoder.decode n vRes.2)
-    dsimp only [lhs]
-    by_cases hok : vRes.1 = true
-    · simp only [hok, ↓reduceIte, hOkL vRes.2]
-      rw [hok] at hR
-      rw [← wordROMConservationWitness_extract_eq d sdLen comLen rowLen chalLen expand
-        decWit n roSt prf] at hR
-      cases he : extract _ with
-      | none =>
-        simp only [he] at hR
-        rw [hR]
-        refine ⟨by simp only [runWith_norm, pmf_norm], fun _ _ _ _ hm => ?_⟩
-        supp_cases hm [runWith_norm]
-        exact ⟨hro1, hsMono⟩
-      | some w =>
-        simp only [he] at hR
-        obtain ⟨contR, hcontR, hReq⟩ := hR
-        rw [hReq]
-        simp only [↓reduceIte, draftExtractQueryWord, runWith_norm]
-        rw [draftQueryDecoder.decode_enc, hReply w]
-        simp only [pmf_norm, PMF.map, Function.comp_def, Prod.map, id_eq]
-        refine ⟨?_, fun a ro' sh' ext' hm => ?_⟩
-        · refine PMF.bind_congr_on_support _ _ _ fun ⟨ans, s'⟩ hm => ?_
-          have hlen := (hStep w ans s' hm).2
-          dsimp only
-          rw [List.take_of_length_le hlen, (Decoder.option D).decode_enc, hcontR ans]
-          cases ans <;> simp only [runWith_norm, pmf_norm]
-        · supp_cases hm with ⟨⟨ans, _⟩, hm, hcont⟩
-          obtain ⟨hs', hlen⟩ := hStep w ans _ hm
-          dsimp only at hcont
-          rw [List.take_of_length_le hlen, (Decoder.option D).decode_enc] at hcont
-          cases ans with
-          | none =>
-            supp_cases hcont [runWith_norm]
-            exact ⟨hro1, hs'⟩
-          | some _ =>
-            supp_cases hcont [runWith_norm]
-            exact ⟨hro1, hs'⟩
-    · refine ⟨?_, fun _ _ _ _ hm => ?_⟩
-      · split at hR
-        · rw [hR]
-          simp only [eq_false hok, ite_false, runWith_norm, pmf_norm]
-        · obtain ⟨_, _, hReq⟩ := hR
-          rw [hReq]
-          simp only [eq_false hok, ite_false, runWith_norm, pmf_norm]
-      · simp only [eq_false hok, ite_false] at hm
-        supp_cases hm [runWith_norm]
-        exact ⟨hro1, hsMono⟩
-  have hv := eval_voleithVerifyWord_enc_eq wordROMDraftStmtDecoder d sdLen comLen rowLen chalLen
-    expand chalToIdx checkRel n ck stmt prf roSt hroInv
-  dsimp only [StateT.run] at hv
-  constructor
-  · rw [← hv]
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    refine PMF.bind_congr_on_support _ _ _ fun vRes hvMem => ?_
-    have hro1 := (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
-      normDraftStmt normDraftStmt_idem checkRel n ck _ prf roSt hroInv hvMem).1
-    simpa only [lhs, PMF.map, Function.comp_def] using (hStepOne vRes hro1).1
-  · intro a ro' sh' ext' hm
-    supp_cases hm with ⟨vRes, hvMem, ⟨⟨⟨_, _, _⟩, _⟩, hcont, rfl, ⟨rfl, rfl⟩, rfl⟩⟩
-    have hro1 := (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
-      normDraftStmt normDraftStmt_idem checkRel n ck _ prf roSt hroInv hvMem).1
-    exact (hStepOne vRes hro1).2 _ _ _ _ hcont
-
 /-- Exact simulation equality at bit-string word instances: for any query-bounded
 `WordROMDraftConservationAdversary` `A` and any external `DraftQuery` oracle whose supported
 replies along invariant states fit within `replyBound n`, running
@@ -508,7 +237,6 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
         (List Bool)) → State → PMF (draftReply (List Bool) q × State))
     (extInv : ℕ → State → Prop) (extSt : State)
     (hExtInit : extInv 0 extSt)
-    (hExtMono : ∀ k s, extInv k s → extInv (k + 1) s)
     (hExtAgree : ∀ k ctx hint s ans s', k < Q → extInv k s →
       (encProd encBits encBits (ctx, hint)).length ≤ argDecBound →
       (ans, s') ∈ (oracle (.agreeIssue ctx hint) s).support →
@@ -531,105 +259,102 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
         (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck) (bound n)
         (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck) pk)
       extSt := by
-  simp only [WordDraftAdversary.toTyped, extractedDraftAdversaryWordOfROM,
-    extractedDraftAdversaryOfROM, romDraftAdversaryToTypedBounded, hpkLen, ↓reduceIte,
-    romDraftAdversaryToTyped, WordROMDraftConservationAdversary.atKey, runWith_norm]
-  have hBisim := runWith_romVOLEWord_bisim_of_budget wordROMDraftStmtDecoder
-    d sdLen comLen rowLen chalLen n Q
-    (romDraftToExtractedLhsStep d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-      bound replyBound n ck pk oracle)
-    (romDraftToExtractedRhsStep d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-      bound n ck pk oracle)
-    extInv hExtMono (fun k arg roSt sh s hk hargLen hroInv hsInv => ?_)
-    (fun _ _ _ _ => by simp only [romDraftToExtractedLhsStep, romDraftVOLEHandlerWord,
-      romVOLEHandlerWordWith, runWith_norm, pmf_norm, PMF.map, Function.comp_def])
-    (fun _ _ _ _ => by simp only [romDraftToExtractedLhsStep, romDraftVOLEHandlerWord,
-      romVOLEHandlerWordWith, runWith_norm, pmf_norm, PMF.map, Function.comp_def]; rfl)
-    (fun _ _ _ _ => by simp only [romDraftToExtractedRhsStep, romDraftWordToTypedHandler,
-      romWordToTypedHandler_leaf, consDraftToExtractedInner, StateT.run, runWith_norm, pmf_norm,
-      PMF.map, Function.comp_def])
-    (fun _ _ _ _ => by simp only [romDraftToExtractedRhsStep, romDraftWordToTypedHandler,
-      romWordToTypedHandler_fs, consDraftToExtractedInner, StateT.run, runWith_norm, pmf_norm,
-      PMF.map, Function.comp_def])
-    hAqb hAql ⟨[], [], []⟩ extSt hExtInit
-  · unfold romDraftToExtractedLhsStep romDraftToExtractedRhsStep at hBisim
-    simpa only [StateT.run, PMF.map_comp, Function.comp_def, Prod.map, id_eq, runWith_norm] using
-      congrArg (PMF.map fun x : List Bool × _ => (x.1, x.2.2)) hBisim
-  · have hqdec := hArgDec arg hargLen
-    let repRo := repWordVOLETraceState d sdLen comLen rowLen chalLen
-      wordROMDraftStmtDecoder.decode n roSt
-    simp only [romDraftToExtractedLhsStep, romDraftToExtractedRhsStep, romDraftVOLEHandlerWord,
-      romVOLEHandlerWordWith, draftSignBranchWord, romDraftWordToTypedHandler,
-      romWordToTypedHandler_sign, wordPairDecoder.decode_enc]
-    cases hq : wordROMDraftQueryDecoder.decode arg with
-    | agreeIssue ctx hint =>
-      rw [hq, length_encWordROMDraftQuery_agreeIssue] at hqdec
-      simp only [draftAgreeBranchWord, wordROMDraftQueryToTyped, consDraftToExtractedInner,
-        StateT.run, runWith_norm, pmf_norm, PMF.map, Function.comp_def]
-      rw [draftQueryDecoder.decode_enc]
-      simp only [encDraftReplyFor, pmf_norm, Prod.map, id_eq, encROMDraftReplyFor]
-      refine ⟨PMF.bind_congr_on_support _ _ _ fun ⟨ans, s'⟩ hm => ?_, fun _ _ _ s' hm => ?_⟩
-      · have hlen := (hExtAgree k ctx hint s ans s' hk hsInv (by omega) hm).2
-        dsimp only [draftReply] at ans hlen ⊢
-        rw [List.take_of_length_le hlen, (Decoder.option issueAgreementDecoder).decode_enc]
-        cases ans <;> rfl
-      · supp_cases hm with ⟨⟨ans, s'⟩, hm, rfl, ⟨rfl, rfl⟩, rfl⟩
-        exact ⟨hroInv, (hExtAgree k ctx hint s ans s' hk hsInv (by omega) hm).1⟩
-    | issue ireq =>
-      rw [hq, length_encWordROMDraftQuery_issue] at hqdec
-      simp only [draftIssueBranchWord, wordROMDraftQueryToTyped, consDraftToExtractedInner,
-        encROMDraftReplyFor, StateT.run, runWith_norm, pmf_norm]
-      rcases hpen : sh.pending[ireq.ticket]? with _ | agreed <;> simp only
-      · exact draftRejectBranch_bisim encBits (hExtMono k _ hsInv) hroInv
-      · split_ifs with hcond
-        · simp only [draftVerifyStep, wordDraftStmt, runWith_norm, pmf_norm, PMF.map_bind]
-          let mkI (w : ROMIssueWitness (List Bool) (List Bool)) :=
-            DraftIssueRequest.mk ireq.ticket ireq.commitment w.nullifier w.opening
-          refine draftVerifyBranch_bisim Decoder.bits (decWit := decWit) oracle
-            (hExtMono k _ hsInv) hroInv (fun | .issue w => some w | .spend _ => none)
-            (fun w => .issue (mkI w))
-            (fun w => ProbOracleComp.query (spec := draftReply (List Bool)) (.issue (mkI w)))
-            (fun _ => ireq.ticket :: sh.consumed)
-            (fun _ => .issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩)
-            (fun _ => congrArg _ (ProbOracleComp.runWith_query ..).symm)
-            (fun _ ans s' hm => hExtIssue k _ s ans s' hk hsInv
-              (by enc_len [mkI, encWordROMDraftIssueRequest_apply] at hqdec ⊢)
-              (ProbOracleComp.runWith_query .. ▸ hm)) (fun _ => ?_) fun _ => ?_
-          · dsimp only [draftIssueExtractWord]
-            cases wordROMConservationWitnessDecoder.decode _ <;> rfl
-          · cases Protocols.VOLE.extractWitnessFromTrace (Seed := List Bool) (IV := List Bool)
-              (wordExpandBit sdLen rowLen expand n) (wordConsDecWitBit rowLen decWit n) repRo.1
-              (wordProofToTyped d (comLen n) (rowLen n) ireq.proof) with
-            | spend _ => simp only [ite_self]
-            | issue _ => exact ⟨_, fun ans => by cases ans <;> rfl, rfl⟩
-        · exact draftRejectBranch_bisim encBits (hExtMono k _ hsInv) hroInv
-    | spend sreq =>
-      rw [hq, length_encWordROMDraftQuery_spend] at hqdec
-      simp only [draftSpendBranchWord, wordROMDraftQueryToTyped, consDraftToExtractedInner,
-        encROMDraftReplyFor, StateT.run, runWith_norm, pmf_norm]
-      split_ifs with hcond
-      · simp only [draftVerifyStep, wordDraftStmt, runWith_norm, pmf_norm, PMF.map_bind]
-        let mkS (w : ROMSpendWitness (List Bool) (List Bool) (List Bool)) :=
-          DraftSpendRequest.mk sreq.ctx sreq.nullifier sreq.debit sreq.changeCommitment
-            w.oldCredit w.oldOpening w.oldRefund w.signature w.newNullifier w.newCredit w.newOpening
-        refine draftVerifyBranch_bisim spendReplyDecoder (decWit := decWit) oracle
-          (hExtMono k _ hsInv) hroInv (fun | .issue _ => none | .spend w => some w)
-          (fun w => .spend (mkS w))
-          (fun w => ProbOracleComp.query (spec := draftReply (List Bool)) (.spend (mkS w)))
-          (fun _ => sh.consumed) (fun rep => .spend ⟨sreq.ctx, sreq.nullifier, sreq.debit,
-            rep.refund, sreq.changeCommitment⟩)
-          (fun _ => congrArg _ (ProbOracleComp.runWith_query ..).symm)
-          (fun _ ans s' hm => hExtSpend k _ s ans s' hk hsInv
-            (by enc_len [mkS, encWordROMDraftSpendRequest_apply] at hqdec ⊢)
-            (ProbOracleComp.runWith_query .. ▸ hm)) (fun _ => ?_) fun _ => ?_
-        · dsimp only [draftSpendExtractWord]
-          cases wordROMConservationWitnessDecoder.decode _ <;> rfl
-        · cases Protocols.VOLE.extractWitnessFromTrace (Seed := List Bool) (IV := List Bool)
-            (wordExpandBit sdLen rowLen expand n) (wordConsDecWitBit rowLen decWit n) repRo.1
-            (wordProofToTyped d (comLen n) (rowLen n) sreq.proof) with
-          | issue _ => simp only [ite_self]
-          | spend _ => exact ⟨_, fun ans => by cases ans <;> rfl, rfl⟩
-      · exact draftRejectBranch_bisim encSpendReply (hExtMono k _ hsInv) hroInv
+  let Atyped : List Bool → ProbOracleComp _ (List Bool) :=
+    fun _ => romDraftAdversaryToTyped d sdLen comLen rowLen chalLen A n ck pk
+  let inner := extractedDraftAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
+    (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
+    (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck) (bound n) Atyped pk
+  let truncOracle : (q : DraftQuery _ _ _ _ _ _) → StateT State PMF (draftReply (List Bool) q) :=
+    fun q s => (oracle q s).map (Prod.map
+      (fun ans => decodeDraftReply q (List.take (replyBound n) (encDraftReplyFor q ans))) id)
+  trans ProbOracleComp.runWith truncOracle inner extSt
+  · simp only [WordDraftAdversary.toTyped, extractedDraftAdversaryWordOfROM,
+      wordPairDecoder.decode_enc, runWith_norm]
+    refine congrArg (fun o => ProbOracleComp.runWith o inner extSt) (funext fun q => funext fun s =>
+      by
+        simp only [truncOracle, runWith_norm, pmf_norm, PMF.map_comp, Function.comp_def, Prod.map,
+          id_eq]
+        have hq := draftQueryDecoder.decode_enc q
+        generalize draftQueryDecoder.decode (encDraftQuery q) = q' at hq ⊢
+        exact hq ▸ rfl)
+  suffices hEq : ProbOracleComp.runWith truncOracle inner extSt =
+      ProbOracleComp.runWith oracle inner extSt by
+    simpa only [inner, Atyped, extractedDraftAdversaryOfROM, romDraftAdversaryToTypedBounded,
+      hpkLen, ↓reduceIte] using hEq
+  have hQB : inner.IsQueryBounded Q :=
+    extractedDraftAdversaryOfROM_isQueryBounded _ _ _ _ _ Atyped
+      (fun _ => (hAqb.simulate fun ⟨op, _⟩ => by
+        cases op <;> simp only [romDraftWordToTypedHandler, romWordToTypedHandler_sign,
+          romWordToTypedHandler_leaf, romWordToTypedHandler_fs] <;>
+          exact (ProbOracleComp.isCostBounded_query (fun _ => 1) _).bind fun _ => .pure _ 0).of_le
+        fun q => by rcases q with _ | (q | _) <;>
+          first | (cases q <;> simp [romDraftAllQueryCost]) | simp) pk
+  let qOk : DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
+      Prop
+    | .agreeIssue ctx hint => (encProd encBits encBits (ctx, hint)).length ≤ argDecBound
+    | .issue ireq => ireq.commitment.length ≤ argDecBound
+    | .spend sreq => (encProd encBits (encProd encBits (encProd encNat encBits))
+        (sreq.ctx, sreq.nullifier, sreq.debit, sreq.changeCommitment)).length ≤ argDecBound
+  let pSign : ROMDraftQuery (List Bool) (List Bool) (List Bool) d (comLen n) (rowLen n)
+      (List Bool) (List Bool) (List Bool) (List Bool) → Prop
+    | .agreeIssue c h => qOk (.agreeIssue c h)
+    | .issue r => qOk (.issue ⟨0, r.commitment, [], []⟩)
+    | .spend r => qOk (.spend ⟨r.ctx, r.nullifier, r.debit, r.changeCommitment,
+        0, [], 0, [], [], 0, []⟩)
+  have hAtypedSat : (Atyped pk).QueriesSatisfy (Sum.elim pSign (fun _ => True)) :=
+    hAql.simulate fun ⟨op, arg⟩ hlen => by
+      cases op with
+      | sign =>
+        have hqdec := hArgDec arg hlen
+        simp only [romDraftWordToTypedHandler, romWordToTypedHandler_sign]
+        refine (ProbOracleComp.QueriesSatisfy.query ?_).bind fun _ => .pure _
+        cases hq : wordROMDraftQueryDecoder.decode arg <;>
+          simp only [hq, wordROMDraftQueryToTyped, Sum.elim_inl, pSign, qOk,
+            length_encWordROMDraftQuery_agreeIssue, length_encWordROMDraftQuery_issue,
+            length_encWordROMDraftQuery_spend] at hqdec ⊢ <;>
+          enc_len [encWordROMDraftIssueRequest_apply, encWordROMDraftSpendRequest_apply] at hqdec ⊢
+      | leaf | fs =>
+        simp only [romDraftWordToTypedHandler, romWordToTypedHandler_leaf,
+          romWordToTypedHandler_fs]
+        exact (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ => .pure _
+  have hQL : inner.QueriesSatisfy qOk := by
+    dsimp only [inner, extractedDraftAdversaryOfROM]
+    rw [← bind_pure_comp]
+    refine (ProbOracleComp.QueriesSatisfy.simulateState hAtypedSat
+      (consDraftToExtractedInner _ _ _ _ _ pk) (fun q hq ⟨roSt, sh⟩ => ?_)
+      (([], []), ⟨[], [], []⟩)).bind fun x => .pure x.1
+    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+      simp only [consDraftToExtractedInner, StateT.run]
+    · exact (ProbOracleComp.QueriesSatisfy.query (p := qOk) hq).bind
+        fun | none => .pure _ | some _ => .pure _
+    on_goal 3 => exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+    on_goal 1 =>
+      rcases sh.pending[req.ticket]? with _ | agreed <;> try exact .pure _
+      dsimp only
+    all_goals
+      split_ifs <;> try exact .pure _
+      refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun ⟨ok, _⟩ => ?_
+      cases ok <;> try exact .pure _
+      cases Protocols.VOLE.extractWitnessFromTrace _ _ roSt.1 req.proof <;>
+        first
+          | exact .pure _
+          | exact (ProbOracleComp.QueriesSatisfy.query (p := qOk) hq).bind
+              fun | none => .pure _ | some _ => .pure _
+  simpa only [Prod.map_id, PMF.map_id, id_eq] using
+    (ProbOracleComp.runWith_map_state_of_budget_invariant oracle truncOracle id extInv qOk Q
+      (fun k q s hk hq hs => by
+        have hStep : ∀ ans s', (ans, s') ∈ (oracle q s).support →
+            extInv (k + 1) s' ∧ (encDraftReplyFor q ans).length ≤ replyBound n :=
+          fun ans s' => match q with
+          | .agreeIssue ctx hint => hExtAgree k ctx hint s ans s' hk hs hq
+          | .issue ireq => hExtIssue k ireq s ans s' hk hs hq
+          | .spend sreq => hExtSpend k sreq s ans s' hk hs hq
+        refine ⟨?_, fun ans s' hm => (hStep ans s' hm).1⟩
+        simp only [truncOracle, PMF.map, Function.comp_def]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨ans, s'⟩ hm => ?_
+        simp only [Prod.map, id_eq, List.take_of_length_le (hStep ans s' hm).2,
+          decodeDraftReply_encDraftReplyFor])
+      hQB hQL (Nat.zero_add Q).le hExtInit).symm
 
 /-- Conditional single-repetition transfer bound (not the cited end-to-end VOLE-ACT security
 theorem): if `S` is EUF-CMA, `H` is collision resistant and poly-time, `policy` and `bound` are
@@ -784,7 +509,6 @@ theorem romUnextractedDraftConservationWordGame_succProbability_le_negligible_ad
     (fun k ist => (encP ist.policyState).length ≤ (encP pst₀).length + k * pStep n ∧
       ist.pending.length ≤ k)
     ⟨pst₀, [], [], []⟩ ⟨by simp, by simp⟩
-    (fun k _ ⟨h1, h2⟩ => ⟨by nlinarith [Nat.succ_mul k (pStep n)], by omega⟩)
     (fun k _ _ _ _ _ hk ⟨h1, h2⟩ => (hS k _ hk h1 h2).1 _ _ _ _ _ _)
     (fun k _ _ _ _ hk ⟨h1, h2⟩ => (hS k _ hk h1 h2).2.1 _ _ _ _ _)
     (fun k _ _ _ _ hk ⟨h1, h2⟩ => (hS k _ hk h1 h2).2.2 _ _ _ _ _)).symm

@@ -210,25 +210,20 @@ def WordExtractedForgerOf.toTyped {Message : Type} {encM : Message ↪ List Bool
     (fun req : Unit × List Bool => ProbOracleComp.query ((payloadDecoderOf D).decode req.2))
     (A n pk)
 
-/-- Generic word-level target-forgery reduction corresponding to `targetForger`: runs `A` on
-`encWordPair (spk, ck)`, decodes each payload query with `payloadDecoderOf D`, forwards
-`target n ck payload.message payload.opening` to the signing oracle with reply truncation
-`sigBound`, and outputs `(target n ck tok.payload.message tok.payload.opening, tok.signature)`. -/
+/-- Generic word-level target-forgery reduction wrapping `targetForger`: runs
+`targetForger (target n ck) (WordExtractedForgerOf.toTyped D (A.atKey ck) n) spk` and forwards
+each target signing query to the word oracle with `sigBound` reply truncation. -/
 def targetForgerWordOf {Message : Type} {encM : Message ↪ List Bool} (D : Decoder encM)
     (sigBound : ℕ → ℕ → ℕ)
     (target : ℕ → List Bool → Message → List Bool → List Bool)
     (A : WordExtractedForgerOf Message)
-    (n : ℕ) (keys : List Bool × List Bool) : FunctionOracleComp Unit (List Bool × List Bool) := do
+    (n : ℕ) (keys : List Bool × List Bool) : FunctionOracleComp Unit (List Bool × List Bool) :=
   let (spk, ck) := keys
-  let tok ← OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-      (fun request : Unit × List Bool =>
-        let payload := (payloadDecoderOf D).decode request.2
-        let msg := target n ck payload.message payload.opening
-        List.take (sigBound n msg.length) <$> ProbOracleComp.query ((), msg)))
-    (A n (encWordPair (spk, ck)))
-  return (target n ck tok.payload.message tok.payload.opening, tok.signature)
+  ProbOracleComp.simulate
+    (fun msg : List Bool =>
+      List.take (sigBound n msg.length) <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), msg))
+    (targetForger (target n ck) (WordExtractedForgerOf.toTyped D (A.atKey ck) n) spk)
 
 /-- `targetForgerWordOf` is uniform strict oracle PPT on `(n, (spk, ck))` whenever `A`,
 `sigBound`, and `target` are polynomial-time. -/
@@ -255,58 +250,67 @@ theorem isOraclePPTOn_targetForgerWordOf {Message : Type} {encM : Message ↪ Li
     (by realize_ppt) (by realize_ppt) (by realize_ppt) fun p request reply hreply => by
       supp_cases hreply [OracleComp.support]
       exact List.length_take_le _ _
-  realize_ppt [targetForgerWordOf]
-
-/-- Running a generic word-level forger with `sigBound`-truncation against
-`SignatureScheme.signingOracleOf` along an encoding `tag : Target → List Bool` preserves the joint
-law of `(output, targetLog)` against `targetForger` and `runState`. -/
-private theorem eval_signingOracle_take_eq_targetForger_runLog_of
-    {α Message Target : Type} {encM : Message ↪ List Bool} (D : Decoder encM)
-    (sign : List Bool → List Bool → ProbComp (List Bool)) (sk : List Bool)
-    (target : Message → List Bool → Target) (tag : Target → List Bool)
-    (sigBound : ℕ → ℕ)
-    (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (sign sk msg)).support →
-      sig.length ≤ sigBound msg.length)
-    (prog : FunctionOracleComp Unit α) (queried : List (List Bool))
-    (log : List (Target × List Bool))
-    (hlog : (log.map (fun e => tag e.1)).reverse = queried) :
-    ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (SignatureScheme.signingOracleOf sign sk))
-      (OracleComp.interpret
+  let wordProg : (ℕ × List Bool × List Bool) → FunctionOracleComp Unit (List Bool × List Bool) :=
+    fun p => do
+      let tok ← OracleComp.interpret
         (OracleComp.sumHandler
           (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-          (fun req : Unit × List Bool =>
-            List.take (sigBound
-                (tag (target ((payloadDecoderOf D).decode req.2).message
-                  ((payloadDecoderOf D).decode req.2).opening)).length) <$>
-              ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-                ((), tag (target ((payloadDecoderOf D).decode req.2).message
-                  ((payloadDecoderOf D).decode req.2).opening))))
-        prog)).run queried) =
-      (ProbComp.eval ((ProbOracleComp.simulate
-        (fun payload => ProbOracleComp.query (target payload.message payload.opening))
-        (ProbOracleComp.simulate
-          (fun req : Unit × List Bool =>
-            ProbOracleComp.query ((payloadDecoderOf D).decode req.2))
-          prog)).runState
-        (fun msg acc => (fun sig => (sig, acc ++ [(msg, sig)])) <$> sign sk (tag msg)) |>.run
-          log)).map
-        fun ⟨res, acc⟩ => (res, (acc.map (fun e => tag e.1)).reverse) := by
-  subst hlog
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_interpret_sumHandler,
-    ProbOracleComp.eval_runState, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
-    ProbOracleComp.interpret_simulate]
-  simp only [ProbOracleComp.interpret_query, ProbOracleComp.runWith_interpret_sumHandler]
-  symm
-  refine ProbOracleComp.runWith_map_state _ _ (fun acc => (acc.map (fun e => tag e.1)).reverse)
-    (fun req acc => ?_) prog log
-  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, ↓reduceIte,
-    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, PMF.map,
-    Function.comp_def]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-  simp [List.take_of_length_le (hbound _ sig hsig), List.map_append, List.reverse_append]
+          (fun request : Unit × List Bool =>
+            let payload := (payloadDecoderOf D).decode request.2
+            let msg := target p.1 p.2.2 payload.message payload.opening
+            List.take (sigBound p.1 msg.length) <$> ProbOracleComp.query ((), msg)))
+        (A p.1 (encWordPair p.2))
+      return (target p.1 p.2.2 tok.payload.message tok.payload.opening, tok.signature)
+  have hword : IsOraclePPTOn encPublicInput encWordPair wordProg := by realize_ppt [wordProg]
+  refine hword.congr fun ⟨n, spk, ck⟩ State oracle s => ?_
+  simp only [wordProg, targetForgerWordOf, targetForger, WordExtractedForgerOf.toTyped,
+    WordExtractedForgerOf.atKey, runWith_norm, pmf_norm, PMF.map, Function.comp_def]
+  rfl
+
+/-- Running `targetForger` with `sigBound`-truncated word signing against
+`SignatureScheme.signingOracleOf` along an encoding `tag : Target → List Bool` preserves the joint
+law of `(output, targetLog)` against `runState`. -/
+private theorem eval_signingOracle_take_targetForger_eq
+    {Message Target : Type}
+    (S : WordSignatureScheme) (sk : List Bool)
+    (target : Message → List Bool → Target) (tag : Target → List Bool)
+    (sigBound : ℕ → ℕ)
+    (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (S.sign sk msg)).support →
+      sig.length ≤ sigBound msg.length)
+    (A : ExtractedForger (List Bool) Message (List Bool) (List Bool)) (pk : List Bool) :
+    ProbComp.eval ((OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+        (S.signingOracle sk))
+      (ProbOracleComp.simulate
+        (fun msg : List Bool =>
+          List.take (sigBound msg.length) <$>
+            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), msg))
+        (targetForger (fun m o => tag (target m o)) A pk))).run []) =
+      (ProbComp.eval ((targetForger target A pk).runState
+        (fun msg acc => (fun sig => (sig, acc ++ [(msg, sig)])) <$> S.sign sk (tag msg)) |>.run
+          [])).map
+        fun ⟨res, acc⟩ => ((tag res.1, res.2), (acc.map (fun e => tag e.1)).reverse) := by
+  simp only [targetForger, ProbOracleComp.eval_run_interpret_eq_runWith,
+    ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
+  have hsim := ProbOracleComp.runWith_map_state
+    (fun payload acc =>
+      PMF.map (fun sig => (sig, acc ++ [(target payload.message payload.opening, sig)]))
+        (S.sign sk (tag (target payload.message payload.opening))).eval)
+    (fun payload state =>
+      PMF.map (Prod.map (List.take (sigBound (tag (target payload.message payload.opening)).length))
+        id) (S.signingOracle sk ((), tag (target payload.message payload.opening)) state).eval)
+    (fun acc : List (Target × List Bool) => (acc.map (fun e => tag e.1)).reverse)
+    (fun payload acc => by
+      change _ = PMF.map _ (SignatureScheme.signingOracleOf S.sign sk _ _).eval
+      simp only [SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, ↓reduceIte,
+        runWith_norm, pmf_norm, PMF.map, Function.comp_def]
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
+      simp [List.take_of_length_le (hbound _ sig hsig), List.map_append, List.reverse_append])
+    (A pk) []
+  simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq, List.map_nil, List.reverse_nil]
+    using (congrArg (PMF.map (Prod.map
+      (fun token : Token Message (List Bool) (List Bool) =>
+        (tag (target token.payload.message token.payload.opening), token.signature)) id)) hsim).symm
 
 /-- Generic word-level target-forgery law equality: at every security parameter `n` and public
 parameter `ck`, `targetForgerWordOf D sigBound (fun n' ck' m o => tag (target n' ck' m o))`
@@ -332,23 +336,14 @@ theorem eval_eufCmaGame_targetForgerWordOf_eq {Message Target : Type} [Decidable
   simp only [WordSignatureScheme.eufCmaGame, Signature.Scheme.eufCmaExperiment, forgeExperiment,
     ProbComp.eval_bind, ProbComp.eval_pure]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  dsimp only
+  dsimp only [targetForgerWordOf]
   rw [funext fun l => funext (Signer.ofSign_apply (fun sk t => S.sign sk (tag t)) sk l),
-    ProbOracleComp.runLogWith_some]
-  simp only [targetForgerWordOf, targetForger, WordExtractedForgerOf.toTyped,
-    WordExtractedForgerOf.atKey, ProbOracleComp.runLog, bind_pure_comp, OracleComp.interpret_map,
-    StateT.run_map, ProbComp.eval_map, ProbOracleComp.runState_map]
-  change (PMF.map _ (ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (SignatureScheme.signingOracleOf S.sign sk)) _).run []))).bind _ = _
-  rw [eval_signingOracle_take_eq_targetForger_runLog_of D S.sign sk
-    (target n ck) tag (sigBound n) (hbound pk sk hkeys)
-    (A n (encWordPair (pk, ck))) [] [] rfl]
+    ProbOracleComp.runLogWith_some, ProbOracleComp.runLog,
+    eval_signingOracle_take_targetForger_eq S sk (target n ck) tag (sigBound n)
+      (hbound pk sk hkeys) (WordExtractedForgerOf.toTyped D (A.atKey ck) n) pk]
   simp only [PMF.bind_map, Function.comp_def, freshMessage, List.contains_reverse]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨tok, log⟩ _ => ?_
-  have hcontains : tag (target n ck tok.payload.message tok.payload.opening) ∈
-      (log.map Prod.fst).map tag ↔
-      target n ck tok.payload.message tok.payload.opening ∈ log.map Prod.fst :=
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨t, sig⟩, log⟩ _ => ?_
+  have hcontains : tag t ∈ (log.map Prod.fst).map tag ↔ t ∈ log.map Prod.fst :=
     List.mem_map_of_injective htag
   simp only [List.map_map, Function.comp_def] at hcontains
   simp [decide_eq_decide.mpr hcontains, Bool.and_comm]
@@ -1420,15 +1415,31 @@ private theorem isOraclePPTOn_noteForgerHandlerWord (sigBound : ℕ → ℕ → 
   have hcom' := computableInPolyTime_com_uncurry hcom
   exact isOraclePPTOn_noteForgerHandlerWordOf hsigBound (by realize_ppt) (by realize_ppt)
 
-/-- Word-level semantic note-forgery reduction corresponding to `Conservation.noteForger`: runs
-`A` against `noteForgerHandlerWord` and extracts the first uncertified spend note via
-`findNoteForgery`. -/
+/-- Word-level semantic note-forgery reduction wrapping `Conservation.noteForger`: decodes
+`(spk, ck)` via `wordPairDecoder`, lifts `A n keys` via `wordRequestDecoder`, runs
+`Conservation.noteForger (com n ck) Prod.mk (pairScheme S tag n)` at `spk`, and forwards each
+note-payload query with `sigBound` reply truncation. -/
 def noteForgerWord (sigBound : ℕ → ℕ → ℕ)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
     (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (A : WordExtractedAdversary) :
     WordExtractedForgerOf (Credit.Note (List Bool) (List Bool)) :=
-  noteForgerWordOf (noteForgerHandlerWord sigBound com tag S) A
+  fun n keys =>
+    let (spk, ck) := wordPairDecoder.decode keys
+    let Atyped : ExtractedAdversary (List Bool) (List Bool) (List Bool) (List Bool)
+        (List Bool) (List Bool) :=
+      fun _ => ProbOracleComp.simulate
+        (fun req : Unit × List Bool =>
+          encSilentOption encBits <$> ProbOracleComp.query (wordRequestDecoder.decode req.2))
+        (A n keys)
+    ProbOracleComp.simulate
+      (fun out : Payload (Credit.Note (List Bool) (List Bool)) (List Bool) =>
+        let tgt := tag (com n ck out.message.nullifier out.message.context out.message.credit
+          out.opening) out.message.refund
+        List.take (sigBound n tgt.length) <$>
+          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+            ((), encNotePayload out))
+      (noteForger (com n ck) Prod.mk (pairScheme S tag n) Atyped spk)
 
 /-- `noteForgerWord` is uniform strict oracle PPT whenever `sigBound`, `com`, `tag`, and `A` are
 efficient. -/
@@ -1444,10 +1455,16 @@ theorem isOraclePPTOn_noteForgerWord {sigBound : ℕ → ℕ → ℕ}
     (S : WordSignatureScheme)
     {A : WordExtractedAdversary} (hA : IsOraclePPT encBits A) :
     IsOraclePPTOn encParamInput encNoteToken
-      (fun p => noteForgerWord sigBound com tag S A p.1 p.2) :=
-  isOraclePPTOn_noteForgerWordOf (isOraclePPTOn_noteForgerHandlerWord sigBound hsigBound com hcom
-    tag htag S) (fun caller req accepted res hres =>
-      mem_support_noteForgerHandlerWordOf_length_le caller req accepted res hres) hA
+      (fun p => noteForgerWord sigBound com tag S A p.1 p.2) := by
+  refine (isOraclePPTOn_noteForgerWordOf (isOraclePPTOn_noteForgerHandlerWord sigBound hsigBound
+    com hcom tag htag S) (fun caller req accepted res hres =>
+      mem_support_noteForgerHandlerWordOf_length_le caller req accepted res hres) hA).congr
+    fun ⟨n, keys⟩ State oracle s => ?_
+  simp only [noteForgerWordOf, noteForgerRunOf, noteForgerWord, noteForger, runWith_norm, pmf_norm]
+  congr 2
+  funext req ⟨accepted, st⟩
+  dsimp only [StateT.run, noteForgerHandlerWord, noteForgerHandlerWordOf, noteForgerHandler]
+  split_ifs <;> simp only [runWith_norm, pmf_norm, Function.comp_def, PMF.map]
 
 private theorem eval_noteForgerWord_runState_eq (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ)
@@ -1474,18 +1491,14 @@ private theorem eval_noteForgerWord_runState_eq (S : WordSignatureScheme)
               (pairScheme S tag n).sign sk (Credit.target (com n ck) Prod.mk msg.message
                 msg.opening)))
         (noteForger (com n ck) Prod.mk (pairScheme S tag n) (A.toTyped n ck) pk)).run log₀) := by
-  simp only [noteForgerWord, noteForgerWordOf, noteForgerRunOf, noteForger,
-    WordExtractedAdversary.toTyped, runWith_norm, pmf_norm]
-  congr 2
-  funext req ⟨accepted, log⟩
-  dsimp only [StateT.run, noteForgerHandlerWord, noteForgerHandlerWordOf, noteForgerHandler]
-  simp only [wordPairDecoder.decode_enc]
-  split_ifs with hcond
-  · simp only [runWith_norm, pmf_norm, notePayloadDecoder, payloadDecoderOf, Decoder.decode_enc,
-      pairScheme, Credit.target, Request.outputPayload]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-    rw [List.take_of_length_le (hbound _ sig hsig)]
-  · simp only [runWith_norm, pmf_norm]
+  simp only [noteForgerWord, wordPairDecoder.decode_enc, runWith_norm, pmf_norm]
+  congr 1
+  funext payload acc
+  simp only [notePayloadDecoder, payloadDecoderOf, Decoder.decode_enc, pairScheme, Credit.target,
+    runWith_norm, pmf_norm]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
+  dsimp only [Function.comp_def]
+  rw [List.take_of_length_le (hbound _ sig hsig)]
 
 /-- Under `runExtractedWord`, `noteForgerWord` agrees in `PMF` law with `Conservation.noteForger`
 on `pairScheme S tag n` and `WordExtractedAdversary.toTyped`, provided `sigBound` bounds supported
@@ -1563,19 +1576,36 @@ private theorem computableInPolyTime_noteBindingCollisionOrTrivial
   have hcom' := computableInPolyTime_com_uncurry hcom
   realize_ppt [Conservation.noteBindingCollisionOrTrivial, Conservation.noteBindingCollision]
 
-/-- Word-level commitment-binding reduction corresponding to
-`Conservation.commitmentBindingReduction`: runs `bindingReductionWord` on `noteForgerWord` under
-`noteTarget com tag` and maps any resulting witness via
-`Conservation.noteBindingCollisionOrTrivial`. -/
+private theorem findBindingWitness_noteTarget_eq
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (tag : List Bool → ℕ → List Bool)
+    (htag : Function.Injective (fun p : List Bool × ℕ => tag p.1 p.2))
+    (n : ℕ) (ck : List Bool)
+    (payload : Payload (Credit.Note (List Bool) (List Bool)) (List Bool))
+    (log : List (Payload (Credit.Note (List Bool) (List Bool)) (List Bool) × List Bool)) :
+    findBindingWitness (noteTarget com tag n ck) payload log =
+      findBindingWitness (Credit.target (com n ck) Prod.mk) payload log := by
+  simp only [findBindingWitness]
+  congr 2
+  funext entry
+  exact decide_eq_decide.mpr (htag.eq_iff (a := (_, _)) (b := (_, _)))
+
+/-- Word-level commitment-binding reduction wrapping `Conservation.commitmentBindingReduction`:
+invokes `Conservation.commitmentBindingReduction (com n ck)` on `A.toTyped n ck` against
+`pairScheme S tag n` with `sigBound`-truncated signing replies. -/
 def commitmentBindingReductionWord (sigBound : ℕ → ℕ → ℕ)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
     (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (A : WordExtractedAdversary) (n : ℕ) (ck : List Bool) :
     ProbComp
       (Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ) (List Bool) (List Bool)) :=
-  Conservation.noteBindingCollisionOrTrivial (com n ck) <$>
-    bindingReductionWord S (noteTarget com tag) creditNoteDecoder
-      (noteForgerWord sigBound com tag S A) n ck
+  Conservation.commitmentBindingReduction (com n ck)
+    { keyGen := S.keyGen n
+      sign := fun sk p =>
+        let msg := tag p.1 p.2
+        List.take (sigBound n msg.length) <$> S.sign sk msg
+      verify := fun pk p sig => S.verify pk (tag p.1 p.2) sig }
+    (A.toTyped n ck) ()
 
 /-- `commitmentBindingReductionWord` is uniform strict PPT in `(n, ck)` whenever `sigBound`,
 `com`, `tag`, and `A` are efficient. -/
@@ -1593,28 +1623,64 @@ theorem isPPTOn_commitmentBindingReductionWord {sigBound : ℕ → ℕ → ℕ}
     {A : WordExtractedAdversary} (hA : IsOraclePPT encBits A) :
     IsPPTOn encParamInput encWordBindingCollision
       (fun p => commitmentBindingReductionWord sigBound com tag S A p.1 p.2) := by
-  have _ := isPPTOn_bindingReductionWord S (computableInPolyTime_noteTarget hcom htag)
+  have _ := isPPTOn_runExtractedWord S (computableInPolyTime_noteTarget hcom htag)
     creditNoteDecoder (isOraclePPTOn_noteForgerWord hsigBound hcom htag S hA).isOraclePPT
+  have _ := computableInPolyTime_findBindingWitness
+    (computableInPolyTime_noteTarget hcom computableInPolyTime_wordTag)
   have _ := computableInPolyTime_noteBindingCollisionOrTrivial hcom
-  realize_ppt [commitmentBindingReductionWord]
-
-private theorem findBindingWitness_noteTarget_eq
-    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
-    (tag : List Bool → ℕ → List Bool)
-    (htag : Function.Injective (fun p : List Bool × ℕ => tag p.1 p.2))
-    (n : ℕ) (ck : List Bool)
-    (payload : Payload (Credit.Note (List Bool) (List Bool)) (List Bool))
-    (log : List (Payload (Credit.Note (List Bool) (List Bool)) (List Bool) × List Bool)) :
-    findBindingWitness (noteTarget com tag n ck) payload log =
-      findBindingWitness (Credit.target (com n ck) Prod.mk) payload log := by
-  simp only [findBindingWitness]
-  congr 2
-  funext entry
-  exact decide_eq_decide.mpr (htag.eq_iff (a := (_, _)) (b := (_, _)))
+  let wordProg (p : ℕ × List Bool) :
+      ProbComp
+        (Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ) (List Bool) (List Bool)) :=
+    (fun run => Conservation.noteBindingCollisionOrTrivial (com p.1 p.2)
+        (findBindingWitness (noteTarget com wordTag p.1 p.2) run.output.payload run.log)) <$>
+      runExtractedWord S (noteTarget com tag) creditNoteDecoder
+        (noteForgerWord sigBound com tag S A) p.1 p.2
+  have hword : IsPPTOn encParamInput encWordBindingCollision wordProg := by
+    realize_ppt [wordProg]
+  refine hword.congr fun ⟨n, ck⟩ => ?_
+  simp only [wordProg, commitmentBindingReductionWord, Conservation.commitmentBindingReduction_eq,
+    bindingReduction, runExtractedWord, runExtracted, noteForgerWord, wordPairDecoder.decode_enc,
+    findBindingWitness_noteTarget_eq com wordTag wordTag_injective n ck,
+    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
+    ProbOracleComp.runLog, ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
+  let truncLog :
+      List (Payload (Credit.Note (List Bool) (List Bool)) (List Bool) × List Bool) →
+      List (Payload (Credit.Note (List Bool) (List Bool)) (List Bool) × List Bool) :=
+    List.map fun e =>
+      (e.1, List.take (sigBound n (noteTarget com tag n ck e.1.message e.1.opening).length) e.2)
+  have hfind : ∀ pay log,
+      findBindingWitness (Credit.target (com n ck) Prod.mk) pay (truncLog log) =
+        findBindingWitness (Credit.target (com n ck) Prod.mk) pay log := fun pay log => by
+    simp only [findBindingWitness, truncLog, List.find?_map, Option.map_map]
+    rfl
+  have hsim := ProbOracleComp.runWith_map_state
+    (fun payload acc =>
+      (S.sign sk (noteTarget com tag n ck payload.message payload.opening)).eval.map fun sig =>
+        (List.take (sigBound n (noteTarget com tag n ck payload.message
+          payload.opening).length) sig, acc ++ [(payload, sig)]))
+    (fun payload acc =>
+      (S.sign sk (noteTarget com tag n ck payload.message payload.opening)).eval.map fun sig =>
+        let t := List.take (sigBound n (noteTarget com tag n ck payload.message
+          payload.opening).length) sig
+        (t, acc ++ [(payload, t)]))
+    truncLog
+    (fun payload acc => by
+      simp only [truncLog, pmf_norm, PMF.map, Function.comp_def, List.map_append, List.map_cons,
+        List.map_nil])
+    (noteForger (com n ck) Prod.mk (pairScheme S tag n) (A.toTyped n ck) pk) []
+  simp only [payloadDecoderOf, Decoder.decode_enc]
+  have hmap := congrArg (PMF.map fun x => Conservation.noteBindingCollisionOrTrivial (com n ck)
+    (findBindingWitness (Credit.target (com n ck) Prod.mk) x.1.payload x.2)) hsim
+  rw [PMF.map_comp] at hmap
+  simp only [Function.comp_def, hfind] at hmap
+  simp only [noteTarget, Credit.target, truncLog, List.map_nil, PMF.map,
+    Function.comp_def] at hmap ⊢
+  exact hmap
 
 /-- `commitmentBindingReductionWord` has the exact `PMF` law of
 `Conservation.commitmentBindingReduction` at `(com n ck)` and `pairScheme S tag n`, provided
-`sigBound` bounds signature lengths of `S` at parameter `n` and `tag` is injective. -/
+`sigBound` bounds signature lengths of `S` at parameter `n`. -/
 theorem eval_commitmentBindingReductionWord_eq {K : Type} (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ) (n : ℕ)
     (hbound : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support →
@@ -1622,16 +1688,21 @@ theorem eval_commitmentBindingReductionWord_eq {K : Type} (S : WordSignatureSche
         sig.length ≤ sigBound n msg.length)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
     (tag : List Bool → ℕ → List Bool)
-    (htag : Function.Injective (fun p : List Bool × ℕ => tag p.1 p.2))
     (A : WordExtractedAdversary) (ck : List Bool) (k : K) :
     ProbComp.eval (commitmentBindingReductionWord sigBound com tag S A n ck) =
       ProbComp.eval (Conservation.commitmentBindingReduction (com n ck)
         (pairScheme S tag n) (A.toTyped n ck) k) := by
-  simp only [Conservation.commitmentBindingReduction_eq, commitmentBindingReductionWord,
-    bindingReductionWord, bindingReduction, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
-    findBindingWitness_noteTarget_eq com tag htag n ck]
-  exact congrArg (PMF.map _)
-    (eval_runExtracted_noteForgerWord_eq S sigBound n hbound com tag A ck)
+  simp only [commitmentBindingReductionWord, Conservation.commitmentBindingReduction_eq,
+    bindingReduction, runExtracted, pairScheme, ProbComp.eval_map, ProbComp.eval_bind,
+    ProbComp.eval_pure, ProbOracleComp.runLog, ProbOracleComp.eval_runState]
+  refine congrArg (PMF.map _) (congrArg (PMF.map _)
+    (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_))
+  refine congrArg (PMF.map _) ?_
+  congr 1
+  funext payload acc
+  simp only [pmf_norm, PMF.map, Function.comp_def]
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
+  rw [List.take_of_length_le (hbound pk sk hkeys _ sig hsig)]
 
 private theorem eval_targetForger_noteForgerWord_runState_eq (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ)
@@ -1640,24 +1711,24 @@ private theorem eval_targetForger_noteForgerWord_runState_eq (S : WordSignatureS
     (A : WordExtractedAdversary) (n : ℕ) (ck pk sk : List Bool)
     (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (S.sign sk msg)).support →
       sig.length ≤ sigBound n msg.length) :
-    ProbComp.eval ((ProbOracleComp.simulate
-      (fun payload => ProbOracleComp.query
-        (Credit.target (com n ck) Prod.mk payload.message payload.opening))
-      (ProbOracleComp.simulate
-        (fun req : Unit × List Bool => ProbOracleComp.query (notePayloadDecoder.decode req.2))
-        (noteForgerWord sigBound com tag S A n (encWordPair (pk, ck))))).runState
+    ProbComp.eval ((targetForger (Credit.target (com n ck) Prod.mk)
+        (WordExtractedForgerOf.toTyped creditNoteDecoder
+          ((noteForgerWord sigBound com tag S A).atKey ck) n) pk).runState
       (fun msg acc =>
         (fun sig => (sig, acc ++ [(msg, sig)])) <$> S.sign sk (tag msg.1 msg.2)) |>.run []) =
-      ProbComp.eval ((ProbOracleComp.simulate
-        (fun payload => ProbOracleComp.query
-          (Credit.target (com n ck) Prod.mk payload.message payload.opening))
-        (noteForger (com n ck) Prod.mk (pairScheme S tag n) (A.toTyped n ck) pk)).runState
+      ProbComp.eval ((targetForger (Credit.target (com n ck) Prod.mk)
+        (noteForger (com n ck) Prod.mk (pairScheme S tag n) (A.toTyped n ck)) pk).runState
         (fun msg acc =>
           (fun sig => (sig, acc ++ [(msg, sig)])) <$> S.sign sk (tag msg.1 msg.2))
         |>.run []) := by
   have h := eval_noteForgerWord_runState_eq S sigBound com tag A n ck pk sk hbound
     (fun msg sig acc => acc ++ [(Credit.target (com n ck) Prod.mk msg.message msg.opening, sig)]) []
-  simpa only [ProbOracleComp.eval_runState, pairScheme, Credit.target, runWith_norm] using h
+  simpa only [targetForger, WordExtractedForgerOf.toTyped, WordExtractedForgerOf.atKey,
+    ProbOracleComp.eval_runState, pairScheme, Credit.target, runWith_norm] using
+    congrArg (PMF.map (Prod.map (fun token : Token (Credit.Note (List Bool) (List Bool))
+      (List Bool) (List Bool) =>
+      (Credit.target (com n ck) Prod.mk token.payload.message token.payload.opening,
+        token.signature)) id)) h
 
 /-- At every security parameter `n` and public parameter `ck`, wrapping `noteForgerWord` inside
 `targetForgerWordOf creditNoteDecoder sigBound (noteTarget com tag)` matches `S.eufCmaExperiment`
@@ -1681,28 +1752,24 @@ theorem eval_eufCmaGame_noteForgerWord_eq (S : WordSignatureScheme)
   simp only [WordSignatureScheme.eufCmaGame, Signature.Scheme.eufCmaExperiment, forgeExperiment,
     ProbComp.eval_bind, ProbComp.eval_pure]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  dsimp only
+  dsimp only [targetForgerWordOf]
   rw [funext fun l => funext (Signer.ofSign_apply (pairScheme S tag n).sign sk l),
-    ProbOracleComp.runLogWith_some]
-  simp only [targetForgerWordOf, targetForger, ProbOracleComp.runLog, bind_pure_comp,
-    OracleComp.interpret_map, StateT.run_map, ProbComp.eval_map, ProbOracleComp.runState_map]
-  change (PMF.map _ (ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (SignatureScheme.signingOracleOf S.sign sk)) _).run []))).bind _ = _
-  have hrun' := (eval_signingOracle_take_eq_targetForger_runLog_of creditNoteDecoder S.sign sk
+    ProbOracleComp.runLogWith_some, ProbOracleComp.runLog]
+  have hrun' := (eval_signingOracle_take_targetForger_eq S sk
     (Credit.target (com n ck) Prod.mk) (fun p : List Bool × ℕ => tag p.1 p.2)
     (sigBound n) (hbound pk sk hkeys)
-    (noteForgerWord sigBound com tag S A n (encWordPair (pk, ck))) [] [] rfl).trans
+    (WordExtractedForgerOf.toTyped creditNoteDecoder
+      ((noteForgerWord sigBound com tag S A).atKey ck) n) pk).trans
     (congrArg (PMF.map _) (eval_targetForger_noteForgerWord_runState_eq S sigBound com tag A n ck
       pk sk (hbound pk sk hkeys)))
-  dsimp only [noteTarget, Credit.target] at hrun' ⊢
-  rw [hrun']
+  have hnt : noteTarget com tag n ck =
+      fun m o => tag (Credit.target (com n ck) Prod.mk m o).1
+        (Credit.target (com n ck) Prod.mk m o).2 := rfl
+  rw [hnt, hrun']
   simp only [PMF.bind_map, Function.comp_def, freshMessage, List.contains_reverse, pairScheme]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨tok, acc⟩ _ => ?_
-  have hcontains : _ ∈ (acc.map Prod.fst).map (fun p => tag p.1 p.2) ↔
-      (com n ck tok.payload.message.nullifier tok.payload.message.context
-        tok.payload.message.credit tok.payload.opening, tok.payload.message.refund) ∈
-        acc.map Prod.fst :=
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨t, sig⟩, acc⟩ _ => ?_
+  have hcontains : tag t.1 t.2 ∈ (acc.map Prod.fst).map (fun p => tag p.1 p.2) ↔
+      t ∈ acc.map Prod.fst :=
     List.mem_map_of_injective htag
   simp only [List.map_map, Function.comp_def] at hcontains
   simp [decide_eq_decide.mpr hcontains, Bool.and_comm]
@@ -1862,7 +1929,7 @@ theorem extractedConservationWordGame_succProbability_le
     simp only [Crypto.Commitment.Scheme.bindingExperiment, wordNoteCommitmentScheme,
       noteCollisionFinder, noteCollisionToPair, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, PMF.pure_bind, ← eval_commitmentBindingReductionWord_eq S sigBound
-        n hbound (wordNoteCom H) wordTag wordTag_injective A ck ck, PMF.bind_map,
+        n hbound (wordNoteCom H) wordTag A ck ck, PMF.bind_map,
       Function.comp_def]
     refine Cslib.Probability.PMF.map_true_mono _ fun col _ hcol => ?_
     simp only [Crypto.Commitment.Scheme.isBindingCollision, Bool.and_eq_true, decide_eq_true_eq]

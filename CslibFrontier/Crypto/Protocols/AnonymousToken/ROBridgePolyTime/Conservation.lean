@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -526,7 +525,7 @@ private noncomputable def consSignBranchWord (d : ℕ) (sdLen comLen rowLen chal
     let resp ← List.take (cap + 1) <$>
       ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
         ((), Conservation.encWordRequest extReq)
-    pure (resp, vRes.2)
+    pure (encSilentOption encBits ((Decoder.option Decoder.bits).decode resp), vRes.2)
   else
     pure (encSilentOption encBits none, vRes.2)
 
@@ -566,6 +565,7 @@ private theorem isOraclePPTOn_consSignBranchWord
   have htag := Conservation.computableInPolyTime_wordTag
   have hcom := computableInPolyTime_wordConsTargetCom
   have href := computableInPolyTime_wordConsTargetRefund
+  have hopt := (Decoder.option Decoder.bits).computableInPolyTime
   realize_ppt [consSignBranchWord]
 
 private abbrev consSignStmt (caller : ℕ × List Bool) (arg : List Bool) : List Bool :=
@@ -592,9 +592,22 @@ private theorem polyBounded_consSignGrowth
     computableInPolyTime_normConsStmt consSignStmt (by realize_ppt [consSignStmt])
     consSignPrf (by realize_ppt [consSignPrf])
 
-/-- Word-level straight-line extracted `Conservation.WordExtractedAdversary` compiled from a
-`WordROMConservationAdversary`. -/
-noncomputable def extractedAdversaryWordOfROM (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+private theorem wordExtractedReqTargetCom_wordConsReqToExtracted
+    (q : ROMConservationQuery (List Bool) (List Bool) (List Bool))
+    (w : ROMConservationWitness (List Bool) (List Bool) (List Bool)) :
+    wordExtractedReqTargetCom (wordConsReqToExtracted q w) = wordConsTargetCom q := by
+  cases q <;> cases w <;> rfl
+
+private theorem wordExtractedReqTargetRefund_wordConsReqToExtracted
+    (q : ROMConservationQuery (List Bool) (List Bool) (List Bool))
+    (w : ROMConservationWitness (List Bool) (List Bool) (List Bool)) :
+    wordExtractedReqTargetRefund (wordConsReqToExtracted q w) = wordConsTargetRefund q := by
+  cases q <;> cases w <;> rfl
+
+/-- Word-level `romVOLEHandlerWord` implementation backing
+`isOraclePPT_extractedAdversaryWordOfROM`. -/
+private noncomputable def extractedAdversaryWordOfROMImpl
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (expand decWit : ℕ → List Bool → List Bool)
     (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
     (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
@@ -609,6 +622,102 @@ noncomputable def extractedAdversaryWordOfROM (d : ℕ) (sdLen comLen rowLen cha
         (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
           (romVOLEHandlerWord d sdLen comLen rowLen chalLen normConsStmt onSign (n, keysWord)))
         (A n keysWord)).run ([], [])
+
+/-- Word-level straight-line extracted `Conservation.WordExtractedAdversary` wrapping
+`extractedAdversaryOfROM`: lifts `A n keysWord` via `consWordToTypedHandler`, invokes
+`extractedAdversaryOfROM`, and caps/decodes each external issuer reply via `sigBound`. -/
+noncomputable def extractedAdversaryWordOfROM (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand decWit : ℕ → List Bool → List Bool)
+    (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (sigBound : ℕ → ℕ → ℕ)
+    (A : WordROMConservationAdversary) : Conservation.WordExtractedAdversary :=
+  fun n keysWord =>
+    let (pk, ck) := (Decoder.bits.pair Decoder.bits).decode keysWord
+    let Atyped : List Bool →
+        ProbOracleComp
+          (ROMConservationSpec (List Bool) (List Bool) (List Bool) d (sdLen n) (comLen n)
+            (rowLen n) (List Bool) (List Bool) (List Bool) (List Bool)
+            (BitString (chalLen n)) (List Bool))
+          (List Bool) :=
+      fun _ => ProbOracleComp.simulate (consWordToTypedHandler d sdLen comLen rowLen chalLen n)
+        (A n keysWord)
+    ProbOracleComp.simulate
+      (fun extReq : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool)
+          (List Bool) =>
+        let cap := sigBound n
+          (Conservation.wordTag (wordExtractedReqTargetCom extReq)
+            (wordExtractedReqTargetRefund extReq)).length
+        (fun raw => (Decoder.option Decoder.bits).decode (List.take (cap + 1) raw)) <$>
+          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+            ((), Conservation.encWordRequest extReq))
+      (extractedAdversaryOfROM
+        (wordExpandBit sdLen rowLen expand n) (wordConsDecWitBit rowLen decWit n)
+        (wordChalToIdxBit d chalLen chalToIdx n)
+        (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
+        Atyped pk)
+
+private theorem runWith_extractedAdversaryWordOfROMImpl_eq {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (sigBound : ℕ → ℕ → ℕ)
+    (A : WordROMConservationAdversary) (n : ℕ) (keysWord : List Bool) (extSt : State) :
+    ProbOracleComp.runWith oracle
+      (extractedAdversaryWordOfROMImpl d sdLen comLen rowLen chalLen expand decWit chalToIdx
+        checkRel sigBound A n keysWord) extSt =
+    ProbOracleComp.runWith oracle
+      (extractedAdversaryWordOfROM d sdLen comLen rowLen chalLen expand decWit chalToIdx
+        checkRel sigBound A n keysWord) extSt := by
+  let pk := ((Decoder.bits.pair Decoder.bits).decode keysWord).1
+  let ck := ((Decoder.bits.pair Decoder.bits).decode keysWord).2
+  dsimp only [extractedAdversaryWordOfROMImpl, extractedAdversaryWordOfROM, extractedAdversaryOfROM]
+  refine runWith_romVOLEHandlerWord_eq_simulate wordROMConservationStmtDecoder
+    d sdLen comLen rowLen chalLen n
+    (consSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel sigBound)
+    (fun arg => wordROMConservationRequestToTyped d (comLen n) (rowLen n)
+      (wordROMConservationRequestDecoder.decode arg))
+    (fun _ => encSilentOption encBits)
+    (fun extReq => (fun raw => (Decoder.option Decoder.bits).decode (List.take
+      (sigBound n (Conservation.wordTag (wordExtractedReqTargetCom extReq)
+        (wordExtractedReqTargetRefund extReq)).length + 1) raw)) <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), Conservation.encWordRequest extReq))
+    (consToExtractedInner (wordExpandBit sdLen rowLen expand n)
+      (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
+      (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck) pk)
+    (fun _ _ => rfl) oracle keysWord (fun arg roSt st hs _ roSt' _ ha => ?_)
+    (fun arg roSt st hs => ?_) (A n keysWord) extSt
+  · supp_cases ha [consSignBranchWord, consVerifyStep, runWith_norm] with ⟨vRes, hvMem, hfin⟩
+    have hV := (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
+      normConsStmt normConsStmt_idem checkRel n ck
+      (wordConsStmt pk (wordROMConservationRequestDecoder.decode arg).query)
+      (wordROMConservationRequestDecoder.decode arg).proof roSt hs hvMem).1
+    split_ifs at hfin <;> supp_cases hfin [runWith_norm] <;> exact hV
+  · have hv := eval_voleithVerifyWord_enc_eq wordROMConservationStmtDecoder d sdLen comLen rowLen
+      chalLen expand chalToIdx checkRel n ck
+      { publicKey := pk, query := (wordROMConservationRequestDecoder.decode arg).query }
+      (wordROMConservationRequestDecoder.decode arg).proof roSt hs
+    dsimp only [consSignBranchWord, consVerifyStep, consToExtractedInner,
+      wordROMConservationRequestToTyped, repWordVOLETraceState, StateT.run, wordConsStmt,
+      normConsStmt, pk, ck] at hv ⊢
+    simp only [runWith_norm, pmf_norm]
+    rw [← hv]
+    simp only [pmf_norm, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun vRes => ?_)
+    by_cases hok : vRes.1 = true
+    · simp only [hok, ↓reduceIte, runWith_norm, pmf_norm, Function.comp_def]
+      have hwit := congrArg wordROMConservationWitnessDecoder.decode
+        (extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n roSt.1
+          (wordROMConservationRequestDecoder.decode arg).proof)
+      rw [← wordConsReqToExtracted_eq ⟨_, _⟩ _, hwit,
+        wordExtractedReqTargetCom_wordConsReqToExtracted,
+        wordExtractedReqTargetRefund_wordConsReqToExtracted]
+      rfl
+    · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm]
 
 /-- Straight-line extraction of any efficient `WordROMConservationAdversary` preserves
 `IsOraclePPT` into `Conservation.WordExtractedAdversary`. -/
@@ -644,19 +753,25 @@ theorem isOraclePPT_extractedAdversaryWordOfROM
     checkRel hcheckRel sigBound hsigBound
   have hgrowth := polyBounded_consSignGrowth d sdLen comLen rowLen chalLen
     hsdLen hcomLen hrowLen hchalLen
-  refine isOraclePPT_run_romVOLEHandlerWord d sdLen comLen rowLen chalLen
-    hsdLen hcomLen hrowLen hchalLen computableInPolyTime_normConsStmt normConsStmt_idem honSign
-    (consSignGrowth d sdLen comLen rowLen chalLen) hgrowth ?_ hA
-  intro caller reqWord roSt hinv res hmem
-  supp_cases hmem [consSignBranchWord, consVerifyStep, OracleComp.support,
-    ProbOracleComp.support_sample]
-  all_goals
-    exact voleithVerifyWord_support_growth d sdLen comLen rowLen chalLen expand chalToIdx
-      normConsStmt normConsStmt_idem checkRel caller.1
-      ((Decoder.bits.pair Decoder.bits).decode caller.2).2
-      (wordConsStmt ((Decoder.bits.pair Decoder.bits).decode caller.2).1
-        (wordROMConservationRequestDecoder.decode reqWord).query)
-      (wordROMConservationRequestDecoder.decode reqWord).proof roSt hinv ‹_›
+  have himpl : IsOraclePPT encBits
+      (extractedAdversaryWordOfROMImpl d sdLen comLen rowLen chalLen expand decWit chalToIdx
+        checkRel sigBound A) :=
+    isOraclePPT_run_romVOLEHandlerWord d sdLen comLen rowLen chalLen
+      hsdLen hcomLen hrowLen hchalLen computableInPolyTime_normConsStmt normConsStmt_idem honSign
+      (consSignGrowth d sdLen comLen rowLen chalLen) hgrowth
+      (fun caller reqWord roSt hinv res hmem => by
+        supp_cases hmem [consSignBranchWord, consVerifyStep, OracleComp.support,
+          ProbOracleComp.support_sample]
+        all_goals
+          exact voleithVerifyWord_support_growth d sdLen comLen rowLen chalLen expand chalToIdx
+            normConsStmt normConsStmt_idem checkRel caller.1
+            ((Decoder.bits.pair Decoder.bits).decode caller.2).2
+            (wordConsStmt ((Decoder.bits.pair Decoder.bits).decode caller.2).1
+              (wordROMConservationRequestDecoder.decode reqWord).query)
+            (wordROMConservationRequestDecoder.decode reqWord).proof roSt hinv ‹_›) hA
+  exact himpl.congr fun n keysWord State oracle extSt =>
+    runWith_extractedAdversaryWordOfROMImpl_eq oracle d sdLen comLen rowLen chalLen expand decWit
+      chalToIdx checkRel sigBound A n keysWord extSt
 
 /-- Word-level random-oracle and signing handler for the unextracted anonymous-token
 conservation experiment. -/
@@ -720,18 +835,6 @@ end
 
 public section
 
-private theorem wordExtractedReqTargetCom_wordConsReqToExtracted
-    (q : ROMConservationQuery (List Bool) (List Bool) (List Bool))
-    (w : ROMConservationWitness (List Bool) (List Bool) (List Bool)) :
-    wordExtractedReqTargetCom (wordConsReqToExtracted q w) = wordConsTargetCom q := by
-  cases q <;> cases w <;> rfl
-
-private theorem wordExtractedReqTargetRefund_wordConsReqToExtracted
-    (q : ROMConservationQuery (List Bool) (List Bool) (List Bool))
-    (w : ROMConservationWitness (List Bool) (List Bool) (List Bool)) :
-    wordExtractedReqTargetRefund (wordConsReqToExtracted q w) = wordConsTargetRefund q := by
-  cases q <;> cases w <;> rfl
-
 private theorem eval_runROMUnextractedConservation_eq (d : ℕ)
     (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
@@ -773,76 +876,6 @@ private theorem eval_runROMUnextractedConservation_eq (d : ℕ)
   simpa only [romUnextractedConservationHandlerWord, ProbComp.eval_pure, PMF.map,
     Function.comp_def, Prod.map, id_eq] using hmap
 
-private noncomputable def romConsToExtractedLhsStep {State : Type}
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (sigBound : ℕ → ℕ → ℕ) (n : ℕ) (ck pk : List Bool)
-    (oracle : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-      State → PMF (Option (List Bool) × State)) :
-    ROMWordOp × List Bool → StateT (WordVOLETraceState d × State) PMF (List Bool) :=
-  fun q ⟨roSt, st⟩ =>
-    PMF.map (fun x => (x.1.1, (x.1.2, x.2)))
-      (ProbOracleComp.runWith
-        (fun r ext => ProbOracleComp.runWith oracle
-          (⇑(encSilentOption encBits) <$>
-            ProbOracleComp.query (Conservation.wordRequestDecoder.decode r.2)) ext)
-        (romVOLEHandlerWord d sdLen comLen rowLen chalLen normConsStmt
-          (consSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-            sigBound) (n, encWordPair (pk, ck)) q roSt) st)
-
-private noncomputable def romConsToExtractedRhsStep {State : Type}
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (n : ℕ) (ck pk : List Bool)
-    (oracle : Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-      State → PMF (Option (List Bool) × State)) :
-    ROMWordOp × List Bool →
-      StateT (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
-        (ROMConservationStmt (List Bool) (List Bool) (List Bool) (List Bool))
-        (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) × State) PMF (List Bool) :=
-  fun q ⟨roSt, st⟩ =>
-    ProbOracleComp.runWith
-      (fun qTyped s =>
-        PMF.map (fun x => (x.1.1, (x.1.2, x.2)))
-          (ProbOracleComp.runWith oracle
-            ((consToExtractedInner (wordExpandBit sdLen rowLen expand n)
-              (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-              (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
-              pk qTyped).run s.1) s.2))
-      (consWordToTypedHandler d sdLen comLen rowLen chalLen n q) (roSt, st)
-
-private theorem romConsToExtractedLhsStep_inv {State : Type}
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (expand decWit : ℕ → List Bool → List Bool)
-    (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (sigBound : ℕ → ℕ → ℕ) (n : ℕ) (ck pk : List Bool)
-    (oracle :
-      Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-        State → PMF (Option (List Bool) × State))
-    (arg : List Bool) (roSt : WordVOLETraceState d) (st : State)
-    (hs : WordTraceLenInv d sdLen comLen rowLen chalLen normConsStmt n roSt)
-    (a : List Bool) (roSt' : WordVOLETraceState d) (st' : State)
-    (ha : (a, roSt', st') ∈ (romConsToExtractedLhsStep d sdLen comLen rowLen chalLen expand decWit
-      chalToIdx checkRel sigBound n ck pk oracle (.sign, arg) (roSt, st)).support) :
-    WordTraceLenInv d sdLen comLen rowLen chalLen normConsStmt n roSt' := by
-  dsimp only [romConsToExtractedLhsStep] at ha
-  have hdecPair : (Decoder.bits.pair Decoder.bits).decode (encWordPair (pk, ck)) = (pk, ck) :=
-    (Decoder.bits.pair Decoder.bits).decode_enc (pk, ck)
-  supp_cases ha [romVOLEHandlerWord, consSignBranchWord, consVerifyStep, hdecPair,
-    runWith_norm] with ⟨⟨⟨_, ro1⟩, _⟩, ⟨vRes, hvMem, hfin⟩, -, hro1, -⟩
-  dsimp only at hro1
-  subst hro1
-  have hV := (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
-    normConsStmt normConsStmt_idem checkRel n ck
-    (wordConsStmt pk (wordROMConservationRequestDecoder.decode arg).query)
-    (wordROMConservationRequestDecoder.decode arg).proof roSt hs hvMem).1
-  split_ifs at hfin <;> supp_cases hfin [runWith_norm] <;> exact hV
-
 private theorem eval_runWith_romConsToExtracted_eq {State : Type}
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
     (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
@@ -870,66 +903,31 @@ private theorem eval_runWith_romConsToExtracted_eq {State : Type}
         (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
         (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck) pk)
       extSt := by
-  dsimp only [Conservation.WordExtractedAdversary.toTyped, extractedAdversaryWordOfROM,
-    extractedAdversaryOfROM]
-  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_run_interpret]
-  simp only [romConsAdversaryToTypedBounded, hpkLen, ↓reduceIte,
-    WordROMConservationAdversary.atKey]
-  rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_simulate]
-  have hdecPair : (Decoder.bits.pair Decoder.bits).decode (encWordPair (pk, ck)) = (pk, ck) :=
-    (Decoder.bits.pair Decoder.bits).decode_enc (pk, ck)
-  have hBisim := runWith_romVOLEWord_bisim wordROMConservationStmtDecoder
-    d sdLen comLen rowLen chalLen n
-    (romConsToExtractedLhsStep d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-      sigBound n ck pk oracle)
-    (romConsToExtractedRhsStep d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-      n ck pk oracle)
-    (fun arg roSt st hs a roSt' st' ha =>
-      romConsToExtractedLhsStep_inv d sdLen comLen rowLen chalLen expand decWit chalToIdx
-        checkRel sigBound n ck pk oracle arg roSt st hs a roSt' st' ha)
-    (fun arg roSt st hs => by
-      dsimp only [romConsToExtractedLhsStep, romConsToExtractedRhsStep]
-      simp only [romVOLEHandlerWord, consSignBranchWord, consVerifyStep, romWordToTypedHandler_sign,
-        consToExtractedInner, StateT.run, wordROMConservationRequestToTyped, repWordVOLETraceState,
-        Prod.map, id_eq, hdecPair, runWith_norm, pmf_norm]
-      have hv := eval_voleithVerifyWord_enc_eq wordROMConservationStmtDecoder d sdLen comLen rowLen
-        chalLen expand chalToIdx checkRel n ck
-        { publicKey := pk, query := (wordROMConservationRequestDecoder.decode arg).query }
-        (wordROMConservationRequestDecoder.decode arg).proof roSt hs
-      dsimp only [repWordVOLETraceState, StateT.run, wordConsStmt, normConsStmt] at hv ⊢
-      rw [← hv]
-      simp only [pmf_norm, Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun vRes => ?_)
-      by_cases hok : vRes.1 = true
-      · simp only [hok, ↓reduceIte, runWith_norm, pmf_norm, Function.comp_def,
-          Conservation.wordRequestDecoder.decode_enc]
-        have hwit := congrArg wordROMConservationWitnessDecoder.decode
-          (extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n roSt.1
-            (wordROMConservationRequestDecoder.decode arg).proof)
-        rw [← wordConsReqToExtracted_eq ⟨_, _⟩ _, hwit]
-        refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-        rw [take_encSilentOption_of_le encBits fun sig hsig => ?_]
-        rw [show p = (some sig, p.2) from Prod.ext hsig rfl] at hp
-        simpa only [encBits_apply, wordExtractedReqTargetCom_wordConsReqToExtracted,
-          wordExtractedReqTargetRefund_wordConsReqToExtracted] using horacle _ st sig p.2 hp
-      · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm])
-    (fun _ _ _ => runWith_romVOLEHandlerWord_leaf _ _ _ _ _)
-    (fun _ _ _ => runWith_romVOLEHandlerWord_fs _ _ _ _ _)
-    (fun _ _ _ => by
-      dsimp only [romConsToExtractedRhsStep]
-      simp only [romWordToTypedHandler_leaf, consToExtractedInner, StateT.run, runWith_norm,
-        pmf_norm, Function.comp_def, PMF.map])
-    (fun _ _ _ => by
-      dsimp only [romConsToExtractedRhsStep]
-      simp only [romWordToTypedHandler_fs, consToExtractedInner, StateT.run, runWith_norm,
-        pmf_norm, Function.comp_def, PMF.map])
-    (A n (encWordPair (pk, ck))) extSt
-  unfold romConsToExtractedLhsStep romConsToExtractedRhsStep at hBisim
-  rw [← hBisim]
-  simp only [PMF.map_comp, Function.comp_def, Prod.map, id_eq]
-  rfl
+  simp only [Conservation.WordExtractedAdversary.toTyped, extractedAdversaryWordOfROM,
+    (Decoder.bits.pair Decoder.bits).decode_enc, runWith_norm]
+  have hA :
+      extractedAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
+        (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
+        (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
+        (fun _ : List Bool => ProbOracleComp.simulate
+          (consWordToTypedHandler d sdLen comLen rowLen chalLen n)
+          (A n (encWordPair (pk, ck)))) pk =
+      extractedAdversaryOfROM (wordExpandBit sdLen rowLen expand n)
+        (wordConsDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
+        (wordVOLECheckRelBit d rowLen chalLen encWordROMConservationStmt checkRel n ck)
+        (romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck) pk := by
+    simp only [extractedAdversaryOfROM, romConsAdversaryToTypedBounded,
+      WordROMConservationAdversary.atKey, hpkLen, ↓reduceIte]
+  rw [hA]
+  congr 1
+  funext req st
+  simp only [Conservation.wordRequestDecoder.decode_enc, pmf_norm, PMF.map, Function.comp_def]
+  refine (PMF.bind_congr_on_support _ _ _ fun ⟨ans, st'⟩ hp => ?_).trans (PMF.bind_pure _)
+  simp only [Prod.map, id_eq]
+  rw [take_encSilentOption_of_le encBits fun sig hsig => by
+    subst hsig
+    simpa only [encBits_apply] using horacle req st sig st' hp,
+    (Decoder.option Decoder.bits).decode_enc]
 
 private theorem eval_extractedConservationExperiment_romConsToExtracted_eq
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
