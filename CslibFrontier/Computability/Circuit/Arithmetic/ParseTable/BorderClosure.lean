@@ -33,7 +33,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open MvPolynomial
+open MvPolynomial Cslib.ForMathlib.MvPolynomial
 
 private theorem ofPowerSeries_coefficients {K : Type*} [Field K] (q : LaurentSeries K) (z : K)
     (h : ∀ i : ℤ, i ≤ 0 → q.coeff i = if i = 0 then z else 0) :

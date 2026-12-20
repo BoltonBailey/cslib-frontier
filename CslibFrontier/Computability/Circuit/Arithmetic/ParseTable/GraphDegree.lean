@@ -32,7 +32,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open MvPolynomial Module
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Module
 
 /-- An all-degrees Hilbert function bound on the concrete graph chart, including charts
 whose marked fiber can be supported entirely at parameter infinity. -/

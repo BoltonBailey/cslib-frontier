@@ -32,7 +32,7 @@ public section
 
 namespace Cslib.CartierRow
 
-open AddMonoidAlgebra HahnSeries
+open AddMonoidAlgebra HahnSeries Cslib.ForMathlib.LaurentSeries
 open scoped LaurentSeries
 
 variable {k κ ι : Type*} [Field k] [Field κ]
@@ -215,7 +215,7 @@ theorem BranchEvaluation.exists_polynomial_tracedResidue_one {p : ℕ} [Fact p.P
     (hs : ∃ s ∈ e.functionField, s.order = 1)
     (hlift : ∀ a : κ, a ≠ 0 → ∃ w ∈ e.functionField, w.order = 0 ∧ w.leadingCoeff = a)
     {η : κ⸨X⸩} (hη : η ≠ 0) :
-    ∃ P, Ordinary P ∧ LaurentSeries.tracedResidue p (e.evaluate P * η) = 1 := by
+    ∃ P, Ordinary P ∧ tracedResidue p (e.evaluate P * η) = 1 := by
   obtain ⟨s, hsL, hs⟩ := hs
   have hs0 : s ≠ 0 := by rintro rfl; simp at hs
   let u := Units.mk0 s hs0
@@ -235,10 +235,10 @@ theorem BranchEvaluation.exists_polynomial_tracedResidue_one {p : ℕ} [Fact p.P
   have ha0 : a ≠ 0 := by rintro rfl; simp at ha
   obtain ⟨w, hwL, hw, hwa⟩ := hlift _ (div_ne_zero ha0 hlead)
   have hw0 : w ≠ 0 := leadingCoeff_ne_zero.mp (hwa ▸ div_ne_zero ha0 hlead)
-  have hres : LaurentSeries.tracedResidue p (w * T * η) = 1 := by
+  have hres : tracedResidue p (w * T * η) = 1 := by
     have ho : (w * (T * η)).order = -1 := by
       rw [order_mul hw0 (mul_ne_zero hT hη), hw, horder, zero_add]
-    rw [mul_assoc, LaurentSeries.tracedResidue_apply, ← ho, ← leadingCoeff_eq,
+    rw [mul_assoc, tracedResidue_apply, ← ho, ← leadingCoeff_eq,
       HahnSeries.leadingCoeff_mul, hwa, div_mul_cancel₀ _ hlead, ha]
   obtain ⟨F, D, hD, hFD⟩ := e.exists_polynomial_fraction (e.functionField.mul_mem hwL hTL)
   rw [← e.evaluate_polynomialAmbient, ← e.evaluate_polynomialAmbient] at hFD
@@ -247,6 +247,6 @@ theorem BranchEvaluation.exists_polynomial_tracedResidue_one {p : ℕ} [Fact p.P
     (ordinary_polynomialAmbient F) (ordinary_polynomialAmbient D) hD _ η
     (((div_eq_iff hD).mp hFD).trans (mul_comm ..)) 0
   rw [sub_mul] at hb
-  exact ⟨P, hp, (LaurentSeries.tracedResidue_eq_of_orderTop_sub_nonneg p hb).symm.trans hres⟩
+  exact ⟨P, hp, (tracedResidue_eq_of_orderTop_sub_nonneg p hb).symm.trans hres⟩
 
 end Cslib.CartierRow

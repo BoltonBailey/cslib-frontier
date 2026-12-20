@@ -26,16 +26,16 @@ relation using only the original forms, so it uses only those forms as well.
 
 ## Main results
 
-* `MvPolynomial.exists_bounded_relation_on_linear_section` gives a nonzero relation
-  of degree at most `(d ^ h) ^ 2` for dependent affine-linear forms on a reduced
-  affine linear section.
+* `Cslib.ForMathlib.MvPolynomial.exists_bounded_relation_on_linear_section` gives a nonzero relation
+  of degree at most `(d ^ h) ^ 2` for dependent affine-linear forms on a reduced affine linear
+  section.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Set Module
+open _root_.MvPolynomial Algebra Set Module
 
 variable {k I B : Type*} [Field k] [CommRing B] [IsDomain B] [Algebra k B]
 
@@ -186,7 +186,7 @@ theorem exists_bounded_relation_on_linear_section {A : Type*} [CommRing A] [IsDo
   have hcomp (q : C) : ∃ P : MvPolynomial (Fin r) k, P ≠ 0 ∧
       aeval (π q ∘ y) P = 0 ∧ P.totalDegree ≤ d ^ h := by
     apply exists_relation_of_projection_bounds (π q ∘ x)
-      (Ideal.Quotient.adjoin_range_mk_comp_eq_top x hg q.val) _ (π q ∘ y)
+      (Cslib.ForMathlib.Ideal.Quotient.adjoin_range_mk_comp_eq_top x hg q.val) _ (π q ∘ y)
     · intro i
       rw [← map_evalFiltration]
       exact ⟨y i, hy i, rfl⟩
@@ -217,4 +217,4 @@ theorem exists_bounded_relation_on_linear_section {A : Type*} [CommRing A] [IsDo
       (fun q _ => hd q)).trans ?_
     simpa only [Finset.card_univ, pow_two] using Nat.mul_le_mul_right (d ^ h) hc
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

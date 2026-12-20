@@ -40,6 +40,7 @@ public section
 namespace Cslib.CartierRow.BranchEvaluation
 
 open AddMonoidAlgebra Finset MvPolynomial
+open Cslib.ForMathlib.LaurentSeries (cartier cartier_pow_mul cartier_parameter_zpow)
 open scoped LaurentSeries
 
 section Evaluation
@@ -119,7 +120,7 @@ private theorem unread_single (m : Option ι → ℤ) (b : k)
   simp [coeff_single, hn, eq_comm]
 
 private theorem cartier_topJet_single (m : Option ι → ℤ) (b : k) (hm : ∀ i, 0 ≤ m (some i)) :
-    LaurentSeries.cartier p 1 (topJet e p (single m b) * LaurentSeries.derivative κ e.parameter) =
+    cartier p 1 (topJet e p (single m b) * LaurentSeries.derivative κ e.parameter) =
       e.evaluate (extract p 1 (single m b)) * LaurentSeries.derivative κ e.parameter := by
   classical
   let n (i : ι) := (m (some i)).toNat
@@ -129,9 +130,9 @@ private theorem cartier_topJet_single (m : Option ι → ℤ) (b : k) (hm : ∀ 
   let t : κ⸨X⸩ := e.parameter
   let dt := LaurentSeries.derivative κ t
   have hp := (Fact.out : Nat.Prime p).pos
-  change LaurentSeries.cartier p 1 (topJet e p (single m b) * dt) = _ * dt
+  change cartier p 1 (topJet e p (single m b) * dt) = _ * dt
   rw [topJet_single]
-  change LaurentSeries.cartier p 1 ((e.constants b * t ^ m none *
+  change cartier p 1 ((e.constants b * t ^ m none *
     (if ∀ i, n i % p = p - 1 then ∏ i, e.coordinates i ^ (n i - (p - 1)) else 0)) * dt) = _
   by_cases h : ∀ i, n i % p = p - 1
   · rw [ite_eq_left h]
@@ -145,9 +146,9 @@ private theorem cartier_topJet_single (m : Option ι → ℤ) (b : k) (hm : ∀ 
         rw [mul_comm, hn i, Nat.add_sub_cancel])
     rw [show e.constants b * t ^ m none * (∏ i, e.coordinates i ^ (n i - (p - 1))) * dt =
         D ^ p * (t ^ m none * dt) by rw [hD]; ring]
-    rw [show D ^ p = D ^ (p ^ 1) by rw [pow_one], LaurentSeries.cartier_pow_mul,
-      show LaurentSeries.cartier p 1 (t ^ m none * dt) = _ from
-        LaurentSeries.cartier_parameter_zpow p t e.parameter.ne_zero (m none)]
+    rw [show D ^ p = D ^ (p ^ 1) by rw [pow_one], cartier_pow_mul,
+      show cartier p 1 (t ^ m none * dt) = _ from
+        cartier_parameter_zpow p t e.parameter.ne_zero (m none)]
     by_cases htdiv : (p : ℤ) ∣ m none + 1
     · rw [ite_eq_left htdiv]
       have hv : readExponent p v = m := by
@@ -180,7 +181,7 @@ private theorem cartier_topJet_single (m : Option ι → ℤ) (b : k) (hm : ∀ 
           (by omega), Nat.cast_sub hp, Nat.cast_one]
 
 private theorem cartier_topJet (F : AddMonoidAlgebra k (Option ι → ℤ)) (hF : Ordinary F) :
-    LaurentSeries.cartier p 1 (topJet e p F * LaurentSeries.derivative κ e.parameter) =
+    cartier p 1 (topJet e p F * LaurentSeries.derivative κ e.parameter) =
       e.evaluate (extract p 1 F) * LaurentSeries.derivative κ e.parameter := by
   classical
   let s := F.coeff.support
@@ -214,7 +215,7 @@ theorem cartier_adjunction [DecidableEq ι] (u : ℕ)
     (F : AddMonoidAlgebra k (Option ι → ℤ)) (hF : Ordinary F) :
     e.evaluate (extract p u (F * (∏ i, g i) ^ (p ^ u - 1))) *
         (LaurentSeries.derivative κ e.parameter / e.jacobian g) =
-      LaurentSeries.cartier p u
+      cartier p u
         (e.evaluate F * (LaurentSeries.derivative κ e.parameter / e.jacobian g)) := by
   have : ExpChar κ⸨X⸩ p := expChar_of_injective_ringHom e.constants.injective p
   let φ := e.parameterPolynomial
@@ -232,18 +233,18 @@ theorem cartier_adjunction [DecidableEq ι] (u : ℕ)
     exact h.trans (by rw [eval_parameterPolynomial]; rfl)
   have he := cartier_topJet e p (V * G ^ (p - 1)) (hV.mul (hG.pow _))
   rw [hjet] at he
-  change e.evaluate _ * (dt / J) = LaurentSeries.cartier p 1 (e.evaluate V * (dt / J))
+  change e.evaluate _ * (dt / J) = cartier p 1 (e.evaluate V * (dt / J))
   have hJ' : J ≠ 0 := hJ
   have hpow : J ^ (p - 1) * J = J ^ p := by
     rw [← pow_succ, Nat.sub_add_cancel (Fact.out : Nat.Prime p).pos]
   have hr : e.evaluate V * J ^ (p - 1) * dt = J ^ p * (e.evaluate V * (dt / J)) := by
     rw [← hpow]; field_simp
-  change LaurentSeries.cartier p 1 (e.evaluate V * J ^ (p - 1) * dt) =
+  change cartier p 1 (e.evaluate V * J ^ (p - 1) * dt) =
     e.evaluate (extract p 1 (V * G ^ (p - 1))) * dt at he
-  rw [hr, show LaurentSeries.cartier p 1 (J ^ p * (e.evaluate V * (dt / J))) =
-    J * LaurentSeries.cartier p 1 (e.evaluate V * (dt / J)) by
+  rw [hr, show cartier p 1 (J ^ p * (e.evaluate V * (dt / J))) =
+    J * cartier p 1 (e.evaluate V * (dt / J)) by
       simpa only [pow_one] using
-        LaurentSeries.cartier_pow_mul p 1 J (e.evaluate V * (dt / J))] at he
+        cartier_pow_mul p 1 J (e.evaluate V * (dt / J))] at he
   rw [mul_div_assoc', div_eq_iff hJ']
   exact he.symm.trans (mul_comm ..)
 

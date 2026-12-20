@@ -52,7 +52,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open MvPolynomial Ideal
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Ideal
 
 variable {E k R : Type*} [Field E] [Field k] [CommRing R] [Algebra k R] {m n h b : ℕ}
 

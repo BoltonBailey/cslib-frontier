@@ -30,7 +30,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open MvPolynomial
+open MvPolynomial Cslib.ForMathlib.MvPolynomial
 
 variable (k : Type*) [Field k] (m s n : ℕ)
 

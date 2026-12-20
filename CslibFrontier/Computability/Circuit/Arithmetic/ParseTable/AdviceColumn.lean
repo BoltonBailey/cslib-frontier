@@ -33,7 +33,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open MvPolynomial Ideal Turing.MultiTapeTM.Universal.Signed
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Ideal Turing.MultiTapeTM.Universal.Signed
 
 variable {Q β : Type*} [Fintype Q] {n s h b : ℕ}
 

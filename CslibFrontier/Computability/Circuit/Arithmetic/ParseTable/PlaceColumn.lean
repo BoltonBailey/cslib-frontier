@@ -45,7 +45,11 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open CartierRow MvPolynomial IsLocalRing Turing.MultiTapeTM.Universal.Signed
+open CartierRow MvPolynomial Cslib.ForMathlib.MvPolynomial IsLocalRing
+  Turing.MultiTapeTM.Universal.Signed
+open Cslib.ForMathlib.IsIntegrallyClosed (exists_finiteField_lift)
+open Cslib.ForMathlib.AlgHom (finrank_le_parameterDegree)
+open Cslib.ForMathlib.ValuationSubring (exists_discrete_at_coordinate_values)
 open scoped LaurentSeries
 
 variable {Q β : Type*} [Fintype Q] {n s h b : ℕ}
@@ -96,10 +100,10 @@ private theorem exists_binary_column_of_place (B : Module.Basis β (ZMod p) k)
   let := charP_of_injective_algebraMap (algebraMap k K).injective p
   let := (algebraMap O K).charP (IsFractionRing.injective O K) p
   let z := Option.elim' (algebraMap O K t) x
-  obtain ⟨ι, hι⟩ := IsIntegrallyClosed.exists_finiteField_lift (k := k) (R := O) (K := K)
+  obtain ⟨ι, hι⟩ := exists_finiteField_lift (k := k) (R := O) (K := K)
   let := ι.toAlgebra
   let : IsScalarTower k O K := IsScalarTower.of_algebraMap_eq' hι.symm
-  let := (AlgHom.finrank_le_parameterDegree (K := K)
+  let := (finrank_le_parameterDegree (K := K)
     (IsScalarTower.toAlgHom k O (ResidueField O)) residue_surjective t ht₀).1
   let := Module.finite_of_finite k (M := ResidueField O)
   let κ := ResidueField O
@@ -179,7 +183,7 @@ theorem exists_binary_column_of_curve_center (B : Module.Basis β (ZMod p) k)
     (fun h0 => hJ' (((aeval _).map_det _).trans h0)) hgen).1
   let : Module.Finite (IntermediateField.adjoin k {y none}) F := hfin
   clear_value t₀ x₀
-  obtain ⟨V, σ, hV, _, hv⟩ := ValuationSubring.exists_discrete_at_coordinate_values y b₀ none
+  obtain ⟨V, σ, hV, _, hv⟩ := exists_discrete_at_coordinate_values y b₀ none
     (by simpa only [b₀, y, Option.elim'_none, map_zero] using ht₀) hcenter'
   obtain ⟨τ, hτ : (τ : F) = t₀, hτ₀ : residue V τ = residue V (σ 0)⟩ := hv none
   subst hτ

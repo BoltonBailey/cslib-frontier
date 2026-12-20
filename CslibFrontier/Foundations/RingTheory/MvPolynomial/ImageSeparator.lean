@@ -40,9 +40,9 @@ maps are polynomial and the field need not be algebraically closed.
 
 ## Main results
 
-* `MvPolynomial.exists_bounded_image_separator` replaces any separating relation
+* `Cslib.ForMathlib.MvPolynomial.exists_bounded_image_separator` replaces any separating relation
   by one of bounded degree.
-* `MvPolynomial.mem_imageClosure_iff_bounded_relations` characterizes membership
+* `Cslib.ForMathlib.MvPolynomial.mem_imageClosure_iff_bounded_relations` characterizes membership
   in the affine closure over an infinite field using only those bounded relations.
 
 ## References
@@ -53,9 +53,9 @@ maps are polynomial and the field need not be algebraically closed.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Set
+open _root_.MvPolynomial Algebra Set
 
 variable {K : Type*} [Field K]
 
@@ -221,4 +221,4 @@ theorem mem_imageClosure_iff_bounded_relations [Infinite K] {σ ι : Type*} [Fin
     obtain ⟨Q, hQ, hr, hc⟩ := exists_bounded_image_separator hd Y hY c F hF hn
     exact hc (hb Q hQ hr)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

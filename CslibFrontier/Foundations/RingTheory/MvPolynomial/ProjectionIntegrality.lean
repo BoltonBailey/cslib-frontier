@@ -28,8 +28,10 @@ This is a supporting algebraic step for the projection construction in Section 1
 
 ## Main results
 
-* `isIntegral_over_linear_projection` uses the leading form of a polynomial relation.
-* `exists_integral_linear_projection` chooses each coefficient in the given grid.
+* `Cslib.ForMathlib.MvPolynomial.isIntegral_over_linear_projection` uses the leading form of a
+  polynomial relation.
+* `Cslib.ForMathlib.MvPolynomial.exists_integral_linear_projection` chooses each coefficient in the
+  given grid.
 
 ## References
 
@@ -39,10 +41,9 @@ This is a supporting algebraic step for the projection construction in Section 1
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Set
-open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero)
+open _root_.MvPolynomial Algebra Set
 
 variable {K : Type*} [Field K] {n : ℕ}
 variable {A : Type*} [CommRing A] [Algebra K A]
@@ -153,4 +154,4 @@ theorem exists_integral_linear_projection (grid : Finset K)
   rw [he]
   exact isIntegral_over_linear_projection x v (by simp [hv]) P le_rfl hP hev
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

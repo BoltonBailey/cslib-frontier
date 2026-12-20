@@ -25,17 +25,19 @@ entire components.
 
 ## Main results
 
-* `MvPolynomial.sum_component_filtrations_le` bounds the sum of filtered dimensions.
-* `MvPolynomial.choose_le_finrank_evalFiltration` bounds a filtered dimension from below.
-* `MvPolynomial.exists_independent_coordinates` selects coordinates up to the
+* `Cslib.ForMathlib.MvPolynomial.sum_component_filtrations_le` bounds the sum of filtered
+  dimensions.
+* `Cslib.ForMathlib.MvPolynomial.choose_le_finrank_evalFiltration` bounds a filtered dimension from
+  below.
+* `Cslib.ForMathlib.MvPolynomial.exists_independent_coordinates` selects coordinates up to the
   transcendence degree from a generating family.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Module Set Finset
+open _root_.MvPolynomial Algebra Module Set Finset
 
 section
 
@@ -151,4 +153,4 @@ theorem exists_independent_coordinates {B : Type*} [CommRing B] [IsDomain B]
   ext i
   exact hidx (g i)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -22,9 +22,9 @@ This gives the local pole estimate used in Section 18 of [OpenAI2026HamiltonianP
 public section
 
 open scoped LaurentSeries
-open Finset MvPolynomial
+open Finset MvPolynomial Cslib.ForMathlib.MvPolynomial
 
-namespace LaurentSeries
+namespace Cslib.ForMathlib.LaurentSeries
 
 variable {k κ I σ : Type*} [Field k] [Field κ] [Algebra k κ⸨X⸩]
 
@@ -146,4 +146,4 @@ theorem pole_order_le_of_hilbert_bound [Finite σ] (x : σ → κ⸨X⸩) {D C e
   dsimp only [n] at h lower
   nlinarith
 
-end LaurentSeries
+end Cslib.ForMathlib.LaurentSeries

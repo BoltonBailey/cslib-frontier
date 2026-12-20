@@ -20,15 +20,16 @@ additional relations, as in the reduced fiber used for advice.
 
 ## Main results
 
-* `exists_outputFiber_linear_slice` gives the forms in the original chart coordinates.
-* `outputFiberIdeal_ne_top` witnesses properness using a marked point.
+* `Cslib.ForMathlib.MvPolynomial.exists_outputFiber_linear_slice` gives the forms in the original
+  chart coordinates.
+* `Cslib.ForMathlib.MvPolynomial.outputFiberIdeal_ne_top` witnesses properness using a marked point.
 -/
 
 public section
 
-open Algebra Set
+open Algebra Set _root_.MvPolynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {k R : Type*} [CommSemiring k] [CommRing R] [Algebra k R] {I O : Type*}
 
@@ -107,4 +108,4 @@ theorem exists_outputFiber_linear_slice {h : ℕ} (z : Fin h → R) (o : O → R
 
 end Slice
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

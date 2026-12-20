@@ -14,7 +14,7 @@ import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 /-!
 # Geometric points of a linear slice with prescribed outputs
 
-`MvPolynomial.exists_marked_fiber_slice_of_ideal` chooses linear forms over a
+`Cslib.ForMathlib.MvPolynomial.exists_marked_fiber_slice_of_ideal` chooses linear forms over a
 coefficient semiring which cut the given output fiber down to a finite nonempty
 set of points over every algebraically closed extension of the base field.
 
@@ -25,9 +25,9 @@ the set of points in the conclusion.
 
 public section
 
-open Algebra Set
+open Algebra Set _root_.MvPolynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {k R E O : Type*} [Field k] [CommRing R] [Algebra k R]
 variable [CommSemiring E] [Algebra E k] [FaithfulSMul E k] [Algebra E R] [IsScalarTower E k R]
@@ -88,4 +88,4 @@ theorem exists_marked_fiber_slice_of_ideal {h : ℕ} (z : Fin h → R) (o : O �
   rw [← hpts]
   exact ⟨hfp.image f, hnp.image f⟩
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

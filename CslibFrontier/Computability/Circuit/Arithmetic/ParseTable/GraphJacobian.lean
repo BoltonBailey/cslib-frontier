@@ -68,7 +68,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open Ideal MvPolynomial
+open Ideal MvPolynomial Cslib.ForMathlib.MvPolynomial
 open scoped Matrix
 
 universe u v

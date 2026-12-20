@@ -16,19 +16,23 @@ import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 
 ## Main definitions
 
-`chartCoordinates` inverts the pivot and divides each other coordinate by it.
+`Cslib.ForMathlib.MvPolynomial.chartCoordinates` inverts the pivot and divides each other coordinate
+by it.
 
 ## Main results
 
-`chartCoordinates_involution` recovers the original coordinates on the overlap.
-The finite sets of coordinates containing the pivot have the same algebraic rank
-after the change. Thus `algebraicIndependent_chartCoordinates` and
-`isTranscendenceBasis_chartCoordinates` hold for arbitrary index types.
+`Cslib.ForMathlib.MvPolynomial.chartCoordinates_involution` recovers the original coordinates on the
+overlap. The finite sets of coordinates containing the pivot have the same algebraic rank after the
+change. Thus `Cslib.ForMathlib.MvPolynomial.algebraicIndependent_chartCoordinates` and
+`Cslib.ForMathlib.MvPolynomial.isTranscendenceBasis_chartCoordinates` hold for arbitrary index
+types.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {k F I : Type*} [CommRing k] [Field F] [Algebra k F] [DecidableEq I]
 
@@ -106,4 +110,4 @@ theorem isTranscendenceBasis_chartCoordinates (a : I) (x : I → F)
   exact fun i => isAlgebraic_of_chart a x (hx.1.ne_zero a) i
     (subset_adjoin (mem_range_self a)) (subset_adjoin (mem_range_self i))
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -29,16 +29,18 @@ This is an auxiliary dimension estimate for the curve construction in Section 17
 
 ## Main results
 
-* `MvPolynomial.normal_powers_binomial_bound` handles arbitrary Jacobian minors.
-* `MvPolynomial.curve_filtration_binomial_bound` compares dimensions before and after evaluation.
-* `MvPolynomial.curve_filtration_le_linear` bounds this dimension linearly in the degree.
+* `Cslib.ForMathlib.MvPolynomial.normal_powers_binomial_bound` handles arbitrary Jacobian minors.
+* `Cslib.ForMathlib.MvPolynomial.curve_filtration_binomial_bound` compares dimensions before and
+  after evaluation.
+* `Cslib.ForMathlib.MvPolynomial.curve_filtration_le_linear` bounds this dimension linearly in the
+  degree.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Module Finset
+open _root_.MvPolynomial Module Finset
 
 variable {k A ι : Type*} [Field k] [CommRing A] [Algebra k A]
 
@@ -130,4 +132,4 @@ theorem curve_filtration_le_linear [Fintype ι] [DecidableEq ι]
       (d + 1) ^ (Fintype.card ι + 1) * (N + Fintype.card ι + 1) :=
   le_linear_of_binomial_bound _ _ _ _ (curve_filtration_binomial_bound x g hd hg hJ N)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

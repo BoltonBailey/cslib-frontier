@@ -24,20 +24,24 @@ the new filtration without requiring the section to be smooth.
 
 ## Main definitions
 
-* `evalFiltration` is the image of the polynomials of bounded total degree.
+* `Cslib.ForMathlib.MvPolynomial.evalFiltration` is the image of the polynomials of bounded total
+  degree.
 
 ## Main results
 
-* `finrank_section_add_le` gives the first-difference bound at each hyperplane cut.
-* `lift_section_growth` sums lower bounds for the successive differences.
-* `multiplicity_le_of_section_chain` controls the leading coefficient after repeated cuts.
+* `Cslib.ForMathlib.MvPolynomial.finrank_section_add_le` gives the first-difference bound at each
+  hyperplane cut.
+* `Cslib.ForMathlib.MvPolynomial.lift_section_growth` sums lower bounds for the successive
+  differences.
+* `Cslib.ForMathlib.MvPolynomial.multiplicity_le_of_section_chain` controls the leading coefficient
+  after repeated cuts.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Module
+open _root_.MvPolynomial Module
 
 variable {k I A B : Type*}
 
@@ -150,4 +154,4 @@ theorem multiplicity_le_of_section_chain (H : ℕ → ℕ → ℕ) {r e d q s : 
     have h := lift_section_growth _ _ (fun N => he ▸ hcut _ hi N) hc
     exact ⟨c + 1, by simpa only [Nat.succ_add] using h⟩
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -85,8 +85,8 @@ theorem exists_common_pin_of_adjunction_of_witness
     (hG : ∀ m ∈ G.coeff.support, ∀ i, 0 ≤ m i ∧ m i ≤ S)
     (hP : Ordinary P)
     (hadj : ∀ u V, Ordinary V → e.evaluate (extract p u (V * G ^ (p ^ u - 1))) * η₀ =
-      LaurentSeries.cartier p u (e.evaluate V * η₀))
-    (hw : LaurentSeries.tracedResidue p (e.evaluate P * η₀) ≠ 0) :
+      Cslib.ForMathlib.LaurentSeries.cartier p u (e.evaluate V * η₀))
+    (hw : Cslib.ForMathlib.LaurentSeries.tracedResidue p (e.evaluate P * η₀) ≠ 0) :
     ∃ u : ℕ, (∀ x : k, x ^ p ^ u = x) ∧
       p ^ u ≤ testPowerLimit B e η₀ (4 * (L + S + 2)) ∧
       residueVector (H := 4 * (L + S + 2)) B e.evaluate η₀ ≠ 0 ∧

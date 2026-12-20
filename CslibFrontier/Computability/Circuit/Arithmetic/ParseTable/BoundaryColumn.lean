@@ -96,8 +96,8 @@ theorem exists_distinguished_torus_column_of_adjunction_of_witness_bounded [Char
     (e : BranchEvaluation k κ⸨X⸩ ι) (η₀ : κ⸨X⸩)
     (hG : ∀ m ∈ G.coeff.support, ∀ i, 0 ≤ m i ∧ m i ≤ S) (hP : Ordinary P)
     (hadj : ∀ u V, Ordinary V → e.evaluate (extract p u (V * G ^ (p ^ u - 1))) * η₀ =
-      LaurentSeries.cartier p u (e.evaluate V * η₀))
-    (hw : LaurentSeries.tracedResidue p (e.evaluate P * η₀) ≠ 0) :
+      Cslib.ForMathlib.LaurentSeries.cartier p u (e.evaluate V * η₀))
+    (hw : Cslib.ForMathlib.LaurentSeries.tracedResidue p (e.evaluate P * η₀) ≠ 0) :
     let Hmax := 4 * (L + S + 2)
     let J := Index ι β Hmax
     ∃ u : ℕ, p ^ u ≤ testPowerLimit B e η₀ Hmax ∧ ∃ H₀ : J, residueVector B e.evaluate η₀ H₀ ≠ 0 ∧

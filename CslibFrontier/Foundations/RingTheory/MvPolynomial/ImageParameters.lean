@@ -25,9 +25,10 @@ the degree bound and the value at the prescribed point.
 
 ## Main results
 
-* `MvPolynomial.exists_independent_image_parameters` completes the image with input coordinates.
-* `MvPolynomial.exists_separator_of_independent_parameters` eliminates those extra parameters
-  from a separating equation without increasing its degree.
+* `Cslib.ForMathlib.MvPolynomial.exists_independent_image_parameters` completes the image with input
+  coordinates.
+* `Cslib.ForMathlib.MvPolynomial.exists_separator_of_independent_parameters` eliminates those extra
+  parameters from a separating equation without increasing its degree.
 
 ## References
 
@@ -37,9 +38,9 @@ the degree bound and the value at the prescribed point.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Set
+open _root_.MvPolynomial Algebra Set
 
 variable {K : Type*} [CommRing K] {σ ι τ : Type*}
 
@@ -118,4 +119,4 @@ theorem exists_separator_of_independent_parameters {A : Type*} [CommRing A]
     rw [aeval_specialize_left]
     simpa using hc
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

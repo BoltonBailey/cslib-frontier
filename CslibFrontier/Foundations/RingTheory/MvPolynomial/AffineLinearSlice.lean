@@ -30,17 +30,20 @@ The affine algebra can have several components or nilpotents.
 
 ## Main results
 
-* `exists_linear_normalization_of_grid` constructs independent generators for an integral
-  extension from an available grid larger than the degree of each chosen relation.
-* `exists_subsemiring_linear_slice` uses that normalization to cut out a proper finite fiber.
-* `exists_subsemiring_linear_slice_of_infinite` supplies the grids over an infinite subsemiring.
+* `Cslib.ForMathlib.MvPolynomial.exists_linear_normalization_of_grid` constructs independent
+  generators for an integral extension from an available grid larger than the degree of each chosen
+  relation.
+* `Cslib.ForMathlib.MvPolynomial.exists_subsemiring_linear_slice` uses that normalization to cut out
+  a proper finite fiber.
+* `Cslib.ForMathlib.MvPolynomial.exists_subsemiring_linear_slice_of_infinite` supplies the grids
+  over an infinite subsemiring.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Set
+open _root_.MvPolynomial Algebra Set
 
 variable {E k A : Type*} [CommSemiring E] [Field k] [CommRing A] [Nontrivial A]
   [Algebra E k] [Algebra k A] [Module E A] [IsScalarTower E k A]
@@ -183,4 +186,4 @@ theorem exists_subsemiring_linear_slice_of_infinite [Infinite E]
     (Cardinal.natCast_lt_aleph0.le.trans (Cardinal.aleph0_le_mk E))
   exact ⟨P, G, hP, hv, hG⟩
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

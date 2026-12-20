@@ -19,8 +19,8 @@ import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 
 The cone of rays through an image parametrized by `h` variables is parametrized by
 one extra variable. In more than `h + 1` coordinates,
-`exists_homogeneous_relation_of_lt_coordinates` extracts a nonzero homogeneous
-equation over any integral domain. This algebraic step is used in the projection
+`Cslib.ForMathlib.MvPolynomial.exists_homogeneous_relation_of_lt_coordinates` extracts a nonzero
+homogeneous equation over any integral domain. This algebraic step is used in the projection
 argument of Section 17 of [OpenAI2026HamiltonianPermanent].
 
 ## References
@@ -31,7 +31,9 @@ argument of Section 17 of [OpenAI2026HamiltonianPermanent].
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {K : Type*} [CommRing K] [IsDomain K]
 
@@ -93,4 +95,4 @@ theorem exists_homogeneous_relation_of_lt_coordinates {h n : ℕ}
     | mul_X _ i ih => rw [map_mul, map_mul, map_mul, map_mul, map_X, aeval_X, hx, ih, line_X]
   rw [he, hZ, map_zero]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

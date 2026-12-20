@@ -43,7 +43,8 @@ public section
 namespace Cslib.CartierRow.BranchEvaluation
 
 open scoped LaurentSeries
-open Finset MvPolynomial
+open Finset MvPolynomial Cslib.ForMathlib.MvPolynomial
+open Cslib.ForMathlib.LaurentSeries (pole_order_le_of_hilbert_bound)
 variable {k κ ι : Type*} [Field k] [Field κ] [Fintype ι] (e : BranchEvaluation k κ⸨X⸩ ι)
 
 private theorem derivative_regular (t : κ⸨X⸩) (ht : 0 ≤ t.order) :
@@ -122,7 +123,7 @@ theorem poleBound_tests_le [DecidableEq ι] [Finite k] {β : Type*} [Fintype β]
   intro i _
   obtain ⟨P, Q, hP, hQ, hQnz, hval⟩ := exists_test_quotient e g hJ H i.1.val
     (mem_testBox.mp i.1.property) (B i.2)
-  have hpole := LaurentSeries.pole_order_le_of_hilbert_bound (k := k) e.values hHilb
+  have hpole := pole_order_le_of_hilbert_bound (k := k) e.values hHilb
     (fun a _ => e.order_constant a) U V hu hv (by omega) P Q hP hQ hQnz
   change _ ≤ (eval₂Hom e.constants e.values P / eval₂Hom e.constants e.values Q).order at hpole
   rw [← hval] at hpole

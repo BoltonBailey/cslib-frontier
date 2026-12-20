@@ -73,7 +73,7 @@ theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [CharP k p] [Per
     rw [map_pow]
     by_cases hb : e.constants b = 0
     · simp [hb, hp0]
-    have h := LaurentSeries.derivative_zpow (e.constants b) hb (p : ℤ)
+    have h := Cslib.ForMathlib.LaurentSeries.derivative_zpow (e.constants b) hb (p : ℤ)
     rw [zpow_natCast, Int.cast_natCast] at h
     rw [h]
     have hp : (p : κ⸨X⸩) = 0 := by

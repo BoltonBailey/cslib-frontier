@@ -29,6 +29,7 @@ public section
 
 open scoped LaurentSeries PowerSeries
 open MvPolynomial IsLocalRing HahnSeries
+open Cslib.ForMathlib.IsDiscreteValuationRing (exists_laurentExpansion)
 
 namespace Cslib.CartierRow.BranchEvaluation
 
@@ -85,7 +86,7 @@ theorem exists_branch_of_place (p : ℕ) [CharP A p] [PerfectRing (ResidueField 
       ∀ a : A, (1 : WithTop ℤ) ≤
         (φ (algebraMap A K a) - HahnSeries.C (residue A a)).orderTop := by
   obtain ⟨π, hπ⟩ := IsDiscreteValuationRing.exists_irreducible A
-  obtain ⟨φ, hX, hr⟩ := IsDiscreteValuationRing.exists_laurentExpansion K p π hπ
+  obtain ⟨φ, hX, hr⟩ := exists_laurentExpansion K p π hπ
   let z := Option.elim' (algebraMap A K t) x
   have htime : φ (algebraMap A K t) ≠ 0 := (map_ne_zero _).mpr
     (fun h => ht ((IsFractionRing.injective A K).eq_iff.mp (h.trans (map_zero _).symm)))

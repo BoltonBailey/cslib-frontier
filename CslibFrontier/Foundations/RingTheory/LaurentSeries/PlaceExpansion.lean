@@ -31,10 +31,12 @@ extends it to the fraction field.
 
 public section
 
-namespace IsDiscreteValuationRing
+open scoped PowerSeries LaurentSeries nonZeroDivisors
+
+namespace Cslib.ForMathlib.IsDiscreteValuationRing
 
 open IsLocalRing Ideal
-open scoped PowerSeries LaurentSeries nonZeroDivisors
+open Cslib.ForMathlib.PowerSeries (exists_parameterExpansion)
 
 variable {A : Type*} [CommRing A] [IsDomain A] [IsDiscreteValuationRing A]
 
@@ -83,7 +85,7 @@ theorem exists_powerSeriesExpansion (p : ℕ) [CharP A p]
     intro n
     simpa only [SModEq.zero, smul_eq_mul, Ideal.mul_top, hm, Ideal.span_singleton_pow,
       Ideal.mem_span_singleton] using hb n
-  obtain ⟨f, hf, hu, hr, _⟩ := PowerSeries.exists_parameterExpansion (i π) hreg r c hs hk hsep
+  obtain ⟨f, hf, hu, hr, _⟩ := exists_parameterExpansion (i π) hreg r c hs hk hsep
   refine ⟨f.comp i, hf.comp hi, hu, fun a => (hr (i a)).trans ?_⟩
   change τ.symm (residue S (i a)) = _
   rw [← ResidueField.map_residue]
@@ -106,4 +108,4 @@ theorem exists_laurentExpansion (K : Type*) [Field K] [Algebra A K] [IsFractionR
   rw [IsFractionRing.lift_algebraMap]
   simp [g, hX]
 
-end IsDiscreteValuationRing
+end Cslib.ForMathlib.IsDiscreteValuationRing

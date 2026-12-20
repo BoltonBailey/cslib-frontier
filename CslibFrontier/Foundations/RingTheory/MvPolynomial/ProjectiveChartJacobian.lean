@@ -59,30 +59,32 @@ Proposition 17.2; that argument is not in the paper.
 
 ## Main definitions
 
-* `MvPolynomial.chartDenominator`, `MvPolynomial.chartNumerator`: a standard chart coordinate as a
-  quotient of polynomials.
-* `MvPolynomial.quotientJacobianNumerator`: the quotient-rule numerator matrix of a system with a
-  common denominator.
-* `MvPolynomial.clearedDeformationJacobian`: the determinant of the cleared quotient-rule matrix
-  of a linear deformation, as a polynomial in the parameters and the deformation variable.
+* `Cslib.ForMathlib.MvPolynomial.chartDenominator`, `Cslib.ForMathlib.MvPolynomial.chartNumerator`:
+  a standard chart coordinate as a quotient of polynomials.
+* `Cslib.ForMathlib.MvPolynomial.quotientJacobianNumerator`: the quotient-rule numerator matrix of
+  a system with a common denominator.
+* `Cslib.ForMathlib.MvPolynomial.clearedDeformationJacobian`: the determinant of the cleared
+  quotient-rule matrix of a linear deformation, as a polynomial in the parameters and the
+  deformation variable.
 
 ## Main results
 
-* `MvPolynomial.det_quotientJacobianNumerator_chart`: the determinant of the quotient-rule
-  numerator of a chart change is `1` on the chart `none` and `-(x a ^ (|I| - 1))` on the chart
-  `some a`.
-* `MvPolynomial.det_quotientJacobianNumerator_chart_ne_zero`: it is nonzero on the overlap.
-* `MvPolynomial.quotientJacobianNumerator_deformation_at_zero`: at a zero of the cleared deformed
-  equations, the quotient-rule numerators give `δ` times their Jacobian.
-* `MvPolynomial.aeval_clearedDeformationJacobian`,
-  `MvPolynomial.totalDegree_clearedDeformationJacobian_le`: evaluation and degree of the cleared
-  determinant.
-* `MvPolynomial.exists_jacobian_normal_deformation`: first-order normal coordinates at a nonsingular
-  point in every characteristic.
-* `MvPolynomial.linearIndependent_mul_normal_powers`: products of an independent family with
-  distinct monomials in transverse equations are independent.
-* `MvPolynomial.algebraMap_comp_mem_zeroLocus_vanishingIdeal`: affine closures are preserved under
-  extension of the base field.
+* `Cslib.ForMathlib.MvPolynomial.det_quotientJacobianNumerator_chart`: the determinant of the
+  quotient-rule numerator of a chart change is `1` on the chart `none` and `-(x a ^ (|I| - 1))` on
+  the chart `some a`.
+* `Cslib.ForMathlib.MvPolynomial.det_quotientJacobianNumerator_chart_ne_zero`: it is nonzero on the
+  overlap.
+* `Cslib.ForMathlib.MvPolynomial.quotientJacobianNumerator_deformation_at_zero`: at a zero of the
+  cleared deformed equations, the quotient-rule numerators give `δ` times their Jacobian.
+* `Cslib.ForMathlib.MvPolynomial.aeval_clearedDeformationJacobian`,
+  `Cslib.ForMathlib.MvPolynomial.totalDegree_clearedDeformationJacobian_le`: evaluation and degree
+  of the cleared determinant.
+* `Cslib.ForMathlib.MvPolynomial.exists_jacobian_normal_deformation`: first-order normal
+  coordinates at a nonsingular point in every characteristic.
+* `Cslib.ForMathlib.MvPolynomial.linearIndependent_mul_normal_powers`: products of an independent
+  family with distinct monomials in transverse equations are independent.
+* `Cslib.ForMathlib.MvPolynomial.algebraMap_comp_mem_zeroLocus_vanishingIdeal`: affine closures are
+  preserved under extension of the base field.
 
 ## References
 
@@ -93,7 +95,9 @@ Proposition 17.2; that argument is not in the paper.
 
 public section
 
-namespace MvPolynomial
+open _root_.MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {k I L : Type*} [CommRing k] [CommRing L] [Algebra k L]
 
@@ -227,9 +231,9 @@ theorem totalDegree_clearedDeformationJacobian_le (δ : MvPolynomial I k)
   total_degree [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, quotientJacobianNumerator_apply,
     hN i, hu i]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 section NormalJacobian
 
@@ -383,4 +387,4 @@ theorem algebraMap_comp_mem_zeroLocus_vanishingIdeal {S : Set (σ → k)} {T : S
 
 end ZeroLocusExtension
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

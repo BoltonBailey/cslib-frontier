@@ -22,9 +22,10 @@ closed base field. These ratios can include points at parameter infinity.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open IsLocalRing
+open _root_.MvPolynomial IsLocalRing
+open Cslib.ForMathlib.ValuationSubring (exists_valuation_at_coordinate_values)
 variable {k K I J : Type*} [Field k] [Field K] [Algebra k K]
 
 private theorem exists_regular_chart [Finite I] (V : ValuationSubring K)
@@ -48,7 +49,7 @@ theorem exists_projective_graph_fiber [IsAlgClosed k] [Finite I]
     (hb : ∀ P : MvPolynomial J k, aeval y P = 0 → eval b P = 0) :
     ∃ j, w j ≠ 0 ∧ ∃ z : I → k, z j = 1 ∧ ∀ P : MvPolynomial (I ⊕ J) k,
       aeval (Sum.elim (fun i => w i / w j) y) P = 0 → eval (Sum.elim z b) P = 0 := by
-  obtain ⟨V, σ, hσ, hlift⟩ := ValuationSubring.exists_valuation_at_coordinate_values y b hb
+  obtain ⟨V, σ, hσ, hlift⟩ := exists_valuation_at_coordinate_values y b hb
   choose v hv hr using hlift
   obtain ⟨j, hj, hreg⟩ := exists_regular_chart V w hw
   let u (i : I) : V := ⟨w i / w j, hreg i⟩
@@ -114,4 +115,4 @@ theorem exists_chart_point_of_mem_imageClosure {σ τ : Type*} [Finite σ]
   rw [map_zero]
   exact (comp_aeval_apply Y (IsScalarTower.toAlgHom k (MvPolynomial σ k) K) P).trans hP
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

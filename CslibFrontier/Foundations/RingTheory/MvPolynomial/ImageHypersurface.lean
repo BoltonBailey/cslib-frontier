@@ -23,31 +23,32 @@ import Mathlib.RingTheory.Ideal.UFD
 
 Let `Y` be `h + 1` polynomials of total degree at most `d` in `h` variables over a field `K`. If a
 nonzero polynomial `F` divides every algebraic relation of `Y`, then `F` has total degree at most
-`d ^ h` (`MvPolynomial.totalDegree_le_pow_of_dvd_relations`). The proof compares dimensions:
-substitution maps the polynomials of degree at most `N + deg F` in `h + 1` variables into those of
-degree at most `(N + deg F) * d` in `h` variables, and its kernel lies in `F` times the polynomials
-of degree at most `N`. Letting `N` grow bounds the ratio of the two leading coefficients.
+`d ^ h` (`Cslib.ForMathlib.MvPolynomial.totalDegree_le_pow_of_dvd_relations`). The proof compares
+dimensions: substitution maps the polynomials of degree at most `N + deg F` in `h + 1` variables
+into those of degree at most `(N + deg F) * d` in `h` variables, and its kernel lies in `F` times
+the polynomials of degree at most `N`. Letting `N` grow bounds the ratio of the two leading
+coefficients.
 
 Over an infinite field, a height-one relation ideal is principal, so the Zariski closure of the
 image of `Y` is the zero set of one equation of degree at most `d ^ h`
-(`MvPolynomial.exists_image_hypersurface_of_height_one`). Composing with an affine projection gives
-an equation of no greater degree that vanishes on the image and separates the given point
-(`MvPolynomial.exists_separator_of_hypersurface_projection`).
+(`Cslib.ForMathlib.MvPolynomial.exists_image_hypersurface_of_height_one`). Composing with an affine
+projection gives an equation of no greater degree that vanishes on the image and separates the given
+point (`Cslib.ForMathlib.MvPolynomial.exists_separator_of_hypersurface_projection`).
 
 ## Main results
 
-* `MvPolynomial.degree_mul_choose_le_finrank_of_dvd_ker`: if `F` divides every kernel element
-  then the target has dimension at least `deg F * (N + h).choose h`.
-* `MvPolynomial.le_pow_of_shifted_choose_bound`: comparison of leading coefficients of the two
-  degree filtrations.
-* `MvPolynomial.totalDegree_le_pow_of_dvd_relations`: a common divisor of the relations has degree
-  at most `d ^ h`.
-* `MvPolynomial.ker_aeval_eq_vanishingIdeal_range`: over an infinite field the relations are the
-  vanishing ideal of the image.
-* `MvPolynomial.exists_image_hypersurface_of_height_one`: the image closure is a hypersurface of
-  degree at most `d ^ h`.
-* `MvPolynomial.exists_separator_of_hypersurface_projection`: a separating equation of degree at
-  most `d ^ h` from a hypersurface projection.
+* `Cslib.ForMathlib.MvPolynomial.degree_mul_choose_le_finrank_of_dvd_ker`: if `F` divides every
+  kernel element then the target has dimension at least `deg F * (N + h).choose h`.
+* `Cslib.ForMathlib.MvPolynomial.le_pow_of_shifted_choose_bound`: comparison of leading coefficients
+  of the two degree filtrations.
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_le_pow_of_dvd_relations`: a common divisor of the
+  relations has degree at most `d ^ h`.
+* `Cslib.ForMathlib.MvPolynomial.ker_aeval_eq_vanishingIdeal_range`: over an infinite field the
+  relations are the vanishing ideal of the image.
+* `Cslib.ForMathlib.MvPolynomial.exists_image_hypersurface_of_height_one`: the image closure is a
+  hypersurface of degree at most `d ^ h`.
+* `Cslib.ForMathlib.MvPolynomial.exists_separator_of_hypersurface_projection`: a separating equation
+  of degree at most `d ^ h` from a hypersurface projection.
 
 ## References
 
@@ -62,9 +63,9 @@ an equation of no greater degree that vanishes on the image and separates the gi
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Module
+open _root_.MvPolynomial Module
 
 variable {K : Type*} [Field K]
 
@@ -234,4 +235,4 @@ theorem exists_separator_of_hypersurface_projection [Infinite K] {ι : Type*} {h
     rw [comp_aeval_apply]
     exact fun he => hc ((hzero _).2 he)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

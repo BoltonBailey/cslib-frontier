@@ -20,15 +20,15 @@ field. Reduction of a polynomial relation annihilates its constant coefficients,
 division by the parameter descends the degree. Thus a place over time zero in a finite
 function-field extension has residue degree bounded by the projection degree.
 
-* `AlgHom.finrank_le_parameterDegree` bounds any fiber quotient, even a nonreduced
+* `Cslib.ForMathlib.AlgHom.finrank_le_parameterDegree` bounds any fiber quotient, even a nonreduced
   one, by the field extension degree. For a place take the residue map.
-* `IsIntegrallyClosed.exists_finiteField_lift` lifts finite-field constants from the
-  fraction field to an integrally closed domain.
+* `Cslib.ForMathlib.IsIntegrallyClosed.exists_finiteField_lift` lifts finite-field constants from
+  the fraction field to an integrally closed domain.
 -/
 
 public section
 
-namespace AlgHom
+namespace Cslib.ForMathlib.AlgHom
 
 open Polynomial Finset IntermediateField
 open scoped IntermediateField.algebraAdjoinAdjoin
@@ -132,9 +132,11 @@ theorem finrank_le_parameterDegree {S : Type*} [CommRing S] [Algebra k S]
   rw [Module.finrank_eq_card_basis B]
   exact h.fintype_card_le_finrank
 
-end AlgHom
+end Cslib.ForMathlib.AlgHom
 
-namespace IsIntegrallyClosed
+namespace Cslib.ForMathlib.IsIntegrallyClosed
+
+open _root_.IsIntegrallyClosed
 
 /-- Finite-field constants in the fraction field already belong to an integrally
 closed domain. The lift gives the same constant-field action on the fraction field. -/
@@ -156,4 +158,4 @@ theorem exists_finiteField_lift {k R K : Type*} [Field k] [Finite k] [CommRing R
   rw [RingEquiv.apply_symm_apply]
   rfl
 
-end IsIntegrallyClosed
+end Cslib.ForMathlib.IsIntegrallyClosed

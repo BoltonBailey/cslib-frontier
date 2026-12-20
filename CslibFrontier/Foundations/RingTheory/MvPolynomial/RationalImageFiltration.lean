@@ -26,14 +26,15 @@ the number of output coordinates.
 
 ## Main results
 
-* `MvPolynomial.finrank_rational_image_le_choose` bounds the dimension by a monomial count.
+* `Cslib.ForMathlib.MvPolynomial.finrank_rational_image_le_choose` bounds the dimension by a
+  monomial count.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Module Finset
+open _root_.MvPolynomial Module Finset
 
 variable {k K σ I : Type*} [CommSemiring k] [CommSemiring K] [Algebra k K]
 
@@ -99,4 +100,4 @@ theorem finrank_rational_image_le_choose [StrongRankCondition k] [IsLeftCancelMu
       let := Fintype.ofFinite σ
       rw [finrank_restrictTotalDegree, Nat.card_eq_fintype_card]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

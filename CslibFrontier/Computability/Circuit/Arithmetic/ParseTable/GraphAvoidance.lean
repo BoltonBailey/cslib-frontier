@@ -48,6 +48,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open Ideal
+open Cslib.ForMathlib.MvPolynomial (exists_displacement_avoiding)
 
 variable {k : Type*} [Field k] {m s n : ℕ}
 
@@ -83,7 +84,7 @@ theorem exists_graph_displacement_avoiding [Infinite k]
     rw [Polynomial.ringKrullDim_of_isNoetherianRing, Fintype.card_option,
       Nat.cast_add, Nat.cast_one]
     exact add_le_add_left (Ring.krullDimLE_iff.mp hR) _
-  obtain ⟨v, hv⟩ := MvPolynomial.exists_displacement_avoiding (k := k) hdim Polynomial.X
+  obtain ⟨v, hv⟩ := exists_displacement_avoiding (k := k) hdim Polynomial.X
     (fun i => Polynomial.C (D i) + Polynomial.X * Polynomial.C (graphChartCoord k m s n j i)) hb
   refine ⟨v, fun p hp ht hg => hv p hp ht fun i => ?_⟩
   have he : Polynomial.C (D i) + Polynomial.X *

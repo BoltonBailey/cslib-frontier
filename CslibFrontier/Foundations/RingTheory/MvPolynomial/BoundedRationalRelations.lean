@@ -28,20 +28,22 @@ coefficient in that indeterminate.
 
 ## Main definitions
 
-* `rationalRelationDegreeBound` gives the cutoff for the monomial count.
+* `Cslib.ForMathlib.MvPolynomial.rationalRelationDegreeBound` gives the cutoff for the monomial
+  count.
 
 ## Main results
 
-* `exists_bounded_rational_relation` bounds the degree of a relation via
-  `rationalRelationDegreeBound`.
-* `exists_bounded_relation_mod_span_singleton` gives a relation modulo one equation.
+* `Cslib.ForMathlib.MvPolynomial.exists_bounded_rational_relation` bounds the degree of a relation
+  via `Cslib.ForMathlib.MvPolynomial.rationalRelationDegreeBound`.
+* `Cslib.ForMathlib.MvPolynomial.exists_bounded_relation_mod_span_singleton` gives a relation modulo
+  one equation.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset
+open _root_.MvPolynomial Finset
 
 variable {k : Type*} [Field k]
 
@@ -194,4 +196,4 @@ theorem exists_bounded_relation_mod_span_singleton
   obtain ⟨G, hG, hGdeg, hg⟩ := exists_relation_mod_span_singleton_of_aeval_eq_zero f hb F hF hz
   exact ⟨G, hG, hGdeg.trans hdeg, hg⟩
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

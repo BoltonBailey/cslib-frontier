@@ -25,9 +25,9 @@ relations with coefficients in extension fields.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset Matrix
+open _root_.MvPolynomial Finset Matrix
 
 variable {ι σ : Type*} [Fintype ι]
 
@@ -224,4 +224,4 @@ theorem exists_prime_preserving_bounded_relations {τ L : Type*} [Finite τ] [Fi
   rw [hsum, eval_sum_monomial c T v]
   exact h K v hY
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

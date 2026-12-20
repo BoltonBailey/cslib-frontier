@@ -30,7 +30,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
-open MvPolynomial
+open MvPolynomial Cslib.ForMathlib.MvPolynomial
 
 /-- Indices of the output coefficient vector, including monomials with repeated variables. -/
 abbrev DegreeIndex (m n : ℕ) := {v : Fin m →₀ ℕ // v.degree = n}

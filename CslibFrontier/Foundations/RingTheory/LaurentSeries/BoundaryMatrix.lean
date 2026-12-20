@@ -42,7 +42,7 @@ public section
 
 namespace Cslib.CartierRow
 
-open AddMonoidAlgebra
+open AddMonoidAlgebra Cslib.ForMathlib.LaurentSeries
 open scoped Matrix
 open scoped LaurentSeries
 
@@ -123,7 +123,7 @@ variable [Algebra (ZMod p) κ] [ExpChar κ p] [PerfectRing κ p]
 @[expose] noncomputable def residueVector {H : ℕ}
     (ev : AddMonoidAlgebra k (Option ι → ℤ) →+ κ⸨X⸩) (η₀ : κ⸨X⸩)
     (j : Index ι β H) : ZMod p :=
-  LaurentSeries.tracedResidue p (ev (testMonomial B j) * η₀)
+  tracedResidue p (ev (testMonomial B j) * η₀)
 
 /-- Assuming the branch adjunction formula and its pole bound, the constructed ambient
 matrices act on the evaluated residue vector by the boundary value of the total sum. -/
@@ -133,7 +133,7 @@ theorem sum_transition_mulVec_of_adjunction {α : Type*} (s : Finset α)
     (hq : 2 ≤ p ^ u) (hG : ∀ m ∈ G.coeff.support, ∀ i, 0 ≤ m i ∧ m i ≤ S)
     (hμ : ∀ c ∈ s, ∀ i, 0 ≤ μ c i ∧ μ c i ≤ L)
     (hadj : ∀ P, Ordinary P → e.evaluate (extract p u (P * G ^ (p ^ u - 1))) * η₀ =
-      LaurentSeries.cartier p u (e.evaluate P * η₀))
+      cartier p u (e.evaluate P * η₀))
     (hpole : ∀ i : Index ι β (4 * (L + S + 2)),
       -(p ^ u : ℕ) ≤ (e.evaluate (testMonomial B i) * η₀).order)
     (hboundary : (1 : WithTop ℤ) ≤
@@ -141,7 +141,7 @@ theorem sum_transition_mulVec_of_adjunction {α : Type*} (s : Finset α)
         HahnSeries.C (algebraMap (ZMod p) κ z)).orderTop) :
     (∑ c ∈ s, transition B u (4 * (L + S + 2)) (a c) (μ c) G) *ᵥ
       residueVector B e.evaluate η₀ = z • residueVector B e.evaluate η₀ := by
-  refine LaurentSeries.mulVec_tracedResidue p u _ _ (fun i =>
+  refine mulVec_tracedResidue p u _ _ (fun i =>
     e.evaluate (testMonomial B i) * η₀) z ?_ hboundary hpole
   intro i
   simp only [Matrix.sum_apply, Finset.sum_smul]
@@ -169,16 +169,16 @@ Frobenius-power identities used by the transition matrices. -/
 theorem BranchEvaluation.adjunction_iterate (e : BranchEvaluation k κ⸨X⸩ ι)
     (G : AddMonoidAlgebra k (Option ι → ℤ)) (hG : Ordinary G) (η : κ⸨X⸩)
     (h : ∀ F, Ordinary F → e.evaluate (extract p 1 (F * G ^ (p - 1))) * η =
-      LaurentSeries.cartier p 1 (e.evaluate F * η)) (F : AddMonoidAlgebra k (Option ι → ℤ))
+      cartier p 1 (e.evaluate F * η)) (F : AddMonoidAlgebra k (Option ι → ℤ))
     (hF : Ordinary F) : e.evaluate (extract p u (F * G ^ (p ^ u - 1))) * η =
-      LaurentSeries.cartier p u (e.evaluate F * η) := by
+      cartier p u (e.evaluate F * η) := by
   induction u generalizing F with
   | zero =>
     have hzero : extract p 0 F = F := by
       ext m
       have hm : readExponent 1 m = m := by funext i; simp [readExponent]
       simp [hm]
-    simp only [pow_zero, Nat.sub_self, mul_one, hzero, LaurentSeries.cartier_zero_apply]
+    simp only [pow_zero, Nat.sub_self, mul_one, hzero, cartier_zero_apply]
   | succ u ih =>
     have hp := expChar_pos k p
     have hq := pow_pos hp u
@@ -196,6 +196,6 @@ theorem BranchEvaluation.adjunction_iterate (e : BranchEvaluation k κ⸨X⸩ ι
     have he := extract_pow_mul p 1 D V
     rw [pow_one] at he
     rw [he, mul_comm D, show D = G ^ (p ^ u - 1) from rfl, ih _ (hv.extract 1),
-      LaurentSeries.cartier_succ, ← h F hF]
+      cartier_succ, ← h F hF]
 
 end Cslib.CartierRow

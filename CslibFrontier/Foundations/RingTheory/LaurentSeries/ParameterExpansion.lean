@@ -22,8 +22,9 @@ makes this expansion multiplicative. Separatedness makes the resulting map injec
 
 section
 
-namespace PowerSeries
+namespace Cslib.ForMathlib.PowerSeries
 
+open _root_.PowerSeries
 open scoped PowerSeries
 variable {A k : Type*} [CommRing A] [CommRing k]
 
@@ -165,6 +166,6 @@ public theorem exists_parameterExpansion (π : A) (hπ : IsLeftRegular π) (res 
     rw [← coeff_zero_eq_constantCoeff_apply, coeff_mk]
     rfl
 
-end PowerSeries
+end Cslib.ForMathlib.PowerSeries
 
 end

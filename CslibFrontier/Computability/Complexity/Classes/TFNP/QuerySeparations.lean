@@ -97,6 +97,7 @@ public section
 namespace Cslib.Complexity
 
 open MvPolynomial Cslib.Logic.PL Cslib.Logic.PL.Algebraic
+open Cslib.ForMathlib.PFunctor.FreeM
 
 /-! ### Black-box `TFNP` reductions -/
 
@@ -116,11 +117,11 @@ structure BlackBoxPPADReduction (Q R Sol : Type*) (Problem : (Q → R) → Sol �
   /-- Solution-decoding query tree for each vertex. -/
   decode : Fin numVerts → (PFunctor.monomial Q R).FreeM Sol
   /-- Depth bound on predecessor trees. -/
-  pred_depth : ∀ v, (pred v).depth ≤ d
+  pred_depth : ∀ v, depth (pred v) ≤ d
   /-- Depth bound on successor trees. -/
-  succ_depth : ∀ v, (succ v).depth ≤ d
+  succ_depth : ∀ v, depth (succ v) ≤ d
   /-- Depth bound on decoding trees. -/
-  decode_depth : ∀ v, (decode v).depth ≤ d
+  decode_depth : ∀ v, depth (decode v) ≤ d
   /-- Soundness: every unbalanced vertex (or source with no active outgoing edge) decodes to a
   solution of `Problem`. -/
   sound : ∀ (oracle : Q → R) (v : Fin numVerts),
@@ -150,20 +151,20 @@ private example :
       pred := fun u => .liftBind u fun r => .pure r.1
       succ := fun u => .liftBind u fun r => .pure r.2
       decode := fun u => .pure u
-      pred_depth := fun _ => PFunctor.FreeM.depth_liftBind_le fun _ => Nat.zero_le _
-      succ_depth := fun _ => PFunctor.FreeM.depth_liftBind_le fun _ => Nat.zero_le _
+      pred_depth := fun _ => depth_liftBind_le fun _ => Nat.zero_le _
+      succ_depth := fun _ => depth_liftBind_le fun _ => Nat.zero_le _
       decode_depth := fun _ => Nat.zero_le _
       sound := fun _ _ h => h }
     let path3 : Fin 3 → Fin 3 × Fin 3
       | 0 => (0, 1)
       | 1 => (0, 2)
       | 2 => (1, 2)
-    (∀ n u, ((mkRed n).pred u).depth = 1 ∧ ((mkRed n).succ u).depth = 1) ∧
+    (∀ n u, depth ((mkRed n).pred u) = 1 ∧ depth ((mkRed n).succ u) = 1) ∧
       (∀ n oracle u, PFunctor.FreeM.eval oracle ((mkRed n).pred u) = (oracle u).1 ∧
         PFunctor.FreeM.eval oracle ((mkRed n).succ u) = (oracle u).2) ∧
       (¬ endOfLine 1 path3 0 ∧ ¬ endOfLine 1 path3 1 ∧ endOfLine 1 path3 2) := by
   intro endOfLine mkRed path3
-  refine ⟨fun _ _ => by simp [mkRed, PFunctor.FreeM.depth], fun _ _ _ => ⟨rfl, rfl⟩, ?_⟩
+  refine ⟨fun _ _ => by simp [mkRed, depth], fun _ _ _ => ⟨rfl, rfl⟩, ?_⟩
   simp [endOfLine, path3]
 
 /-- Whether vertices `u` and `w` share a reciprocated undirected edge in a degree-`≤ 2`
@@ -199,11 +200,11 @@ structure BlackBoxPPAReduction (Q R Sol : Type*) (Problem : (Q → R) → Sol �
   /-- Solution-decoding query tree for each vertex. -/
   decode : Fin numVerts → (PFunctor.monomial Q R).FreeM Sol
   /-- Depth bound on first neighbor trees. -/
-  nbr₁_depth : ∀ v, (nbr₁ v).depth ≤ d
+  nbr₁_depth : ∀ v, depth (nbr₁ v) ≤ d
   /-- Depth bound on second neighbor trees. -/
-  nbr₂_depth : ∀ v, (nbr₂ v).depth ≤ d
+  nbr₂_depth : ∀ v, depth (nbr₂ v) ≤ d
   /-- Depth bound on decoding trees. -/
-  decode_depth : ∀ v, (decode v).depth ≤ d
+  decode_depth : ∀ v, depth (decode v) ≤ d
   /-- Soundness: every `Leaf` solution (even-degree `0` or odd-degree `v ≠ 0`) decodes to a
   solution of `Problem`. -/
   sound : ∀ (oracle : Q → R) (v : Fin numVerts),
@@ -224,9 +225,9 @@ structure BlackBoxPPPReduction (Q R Sol : Type*) (Problem : (Q → R) → Sol �
   /-- Solution-decoding query tree for a pair of vertices. -/
   decode : Fin numVerts → Fin numVerts → (PFunctor.monomial Q R).FreeM Sol
   /-- Depth bound on pigeonhole map trees. -/
-  mapTree_depth : ∀ v, (mapTree v).depth ≤ d
+  mapTree_depth : ∀ v, depth (mapTree v) ≤ d
   /-- Depth bound on decoding trees. -/
-  decode_depth : ∀ u v, (decode u v).depth ≤ d
+  decode_depth : ∀ u v, depth (decode u v) ≤ d
   /-- Soundness: every preimage of `0` or collision decodes to a solution of `Problem`. -/
   sound : ∀ (oracle : Q → R) (u v : Fin numVerts),
     (PFunctor.FreeM.eval oracle (mapTree u) = ⟨0, numVerts_pos⟩ ∨
@@ -275,11 +276,11 @@ structure BlackBoxPPA3Reduction (Q R Sol : Type*) (Problem : (Q → R) → Sol �
   /-- Solution-decoding query tree for each vertex. -/
   decode : Fin numVerts → (PFunctor.monomial Q R).FreeM Sol
   /-- Depth bound on port-target trees. -/
-  portTarget_depth : ∀ v j, (portTarget v j).depth ≤ d
+  portTarget_depth : ∀ v j, depth (portTarget v j) ≤ d
   /-- Depth bound on port-weight trees. -/
-  portWeight_depth : ∀ v j, (portWeight v j).depth ≤ d
+  portWeight_depth : ∀ v j, depth (portWeight v j) ≤ d
   /-- Depth bound on decoding trees. -/
-  decode_depth : ∀ v, (decode v).depth ≤ d
+  decode_depth : ∀ v, depth (decode v) ≤ d
   /-- Soundness: every vertex with unexpected `ZMod 3` divergence decodes to a solution. -/
   sound : ∀ (oracle : Q → R) (v : Fin numVerts),
     (∑ j : Fin 3, ppa3ActiveWeight portTarget portWeight oracle v j) ≠
@@ -516,24 +517,24 @@ private theorem indicatorPoly_map_pair_left {γ₁ γ₂ : Type*} [DecidableEq �
 
 private theorem totalDegree_indicatorPoly_le {γ : Type*} [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) (t : (PFunctor.monomial Q R).FreeM γ) (y : γ) :
-    (indicatorPoly enc t y).totalDegree ≤ t.depth := by
+    (indicatorPoly enc t y).totalDegree ≤ depth t := by
   induction t using PFunctor.FreeM.recOn with
   | pure out =>
-    simp only [indicatorPoly, PFunctor.FreeM.depth]
+    simp only [indicatorPoly, depth]
     split_ifs <;> simp
   | liftBind q next ih =>
     refine MvPolynomial.totalDegree_finsetSum_le fun r _ => ?_
     have hm := MvPolynomial.totalDegree_mul (enc.factor q r) (indicatorPoly enc (next r) y)
     have hf := enc.totalDegree_factor_le q r
     have hih := ih r
-    have hlt := PFunctor.FreeM.depth_cont_lt (P := PFunctor.monomial Q R) q next r
+    have hlt := depth_cont_lt (P := PFunctor.monomial Q R) q next r
     omega
 
 private theorem one_sub_sum_indicatorPoly_ns {γ : Type*} [Fintype γ] [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) {F : List (MvPolynomial V K)}
     (hstep : ∀ q, HasNS F 1 (1 - ∑ r : R, enc.factor q r))
     (t : (PFunctor.monomial Q R).FreeM γ) :
-    HasNS F t.depth (1 - ∑ y : γ, indicatorPoly enc t y) := by
+    HasNS F (depth t) (1 - ∑ y : γ, indicatorPoly enc t y) := by
   induction t using PFunctor.FreeM.recOn with
   | pure out => simpa [indicatorPoly_pure] using HasNS.zero F 0
   | liftBind q next ih =>
@@ -545,10 +546,10 @@ private theorem one_sub_sum_indicatorPoly_ns {γ : Type*} [Fintype γ] [Decidabl
       simp_rw [← Finset.mul_sum, mul_sub, mul_one, Finset.sum_sub_distrib]
       ring
     rw [hsum_eq]
-    refine (hstep q).mono (by simp [PFunctor.FreeM.depth]) |>.add (HasNS.sum Finset.univ fun r _ =>
+    refine (hstep q).mono (by simp [depth]) |>.add (HasNS.sum Finset.univ fun r _ =>
       (ih r).mul_left (enc.factor q r) ?_)
     have hf := enc.totalDegree_factor_le q r
-    have hlt := PFunctor.FreeM.depth_cont_lt (P := PFunctor.monomial Q R) q next r
+    have hlt := depth_cont_lt (P := PFunctor.monomial Q R) q next r
     omega
 
 private theorem sum_indicatorPoly_eq_one {γ : Type*} [Fintype γ] [DecidableEq γ]
@@ -564,10 +565,10 @@ private theorem sum_indicatorPoly_eq_one {γ : Type*} [Fintype γ] [DecidableEq 
 
 private theorem indicatorPoly_eq_zero_of_notMem_leaves {γ : Type*} [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) (t : (PFunctor.monomial Q R).FreeM γ) (c : γ)
-    (hc : c ∉ t.leaves) : indicatorPoly enc t c = 0 := by
+    (hc : c ∉ leaves t) : indicatorPoly enc t c = 0 := by
   induction t using PFunctor.FreeM.recOn with
   | pure out =>
-    have hne : out ≠ c := fun h => hc (by simp [PFunctor.FreeM.leaves, h])
+    have hne : out ≠ c := fun h => hc (by simp [leaves, h])
     simp [indicatorPoly_pure, hne]
   | liftBind q next ih =>
     exact Finset.sum_eq_zero fun r _ => by
@@ -576,15 +577,15 @@ private theorem indicatorPoly_eq_zero_of_notMem_leaves {γ : Type*} [DecidableEq
 private theorem sum_leaves_indicatorPoly_eq_one {γ : Type*} [DecidableEq γ]
     (enc : QueryBranchEncoding Q R V K) (hsum : ∀ q, ∑ r : R, enc.factor q r = 1)
     (t : (PFunctor.monomial Q R).FreeM γ) :
-    ∑ c ∈ t.leaves, indicatorPoly enc t c = 1 := by
+    ∑ c ∈ leaves t, indicatorPoly enc t c = 1 := by
   induction t using PFunctor.FreeM.recOn with
-  | pure out => simp [PFunctor.FreeM.leaves, indicatorPoly_pure]
+  | pure out => simp [leaves, indicatorPoly_pure]
   | liftBind q next ih =>
-    have hsub : ∀ r : R, ∑ c ∈ (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q R) q next).leaves,
+    have hsub : ∀ r : R, ∑ c ∈ leaves (PFunctor.FreeM.liftBind (P := PFunctor.monomial Q R) q next),
         indicatorPoly enc (next r) c = 1 := fun r => by
-      rw [← ih r, PFunctor.FreeM.leaves_liftBind]
+      rw [← ih r, leaves_liftBind]
       symm
-      exact Finset.sum_subset (Finset.subset_biUnion_of_mem (fun r' => (next r').leaves)
+      exact Finset.sum_subset (Finset.subset_biUnion_of_mem (fun r' => leaves (next r'))
         (Finset.mem_univ r)) fun c _ hc =>
         indicatorPoly_eq_zero_of_notMem_leaves enc (next r) c hc
     simp only [indicatorPoly]
@@ -598,9 +599,9 @@ private theorem exists_ns_prod_mul_indicatorPoly {γ : Type*} [DecidableEq γ]
       (∀ f : Q → R, (∀ p ∈ S, f p.1 = p.2) → Bad f) →
       HasNS F S.length ((S.map fun p => enc.factor p.1 p.2).prod)) :
     ∀ (t : (PFunctor.monomial Q R).FreeM γ) (S : List (Q × R)),
-      S.length + t.depth ≤ B →
+      S.length + depth t ≤ B →
       (∀ f : Q → R, (∀ p ∈ S, f p.1 = p.2) → PFunctor.FreeM.eval f t = y → Bad f) →
-      HasNS F (S.length + t.depth)
+      HasNS F (S.length + depth t)
         ((S.map fun p => enc.factor p.1 p.2).prod * indicatorPoly enc t y) := by
   intro t
   induction t using PFunctor.FreeM.recOn with
@@ -608,14 +609,14 @@ private theorem exists_ns_prod_mul_indicatorPoly {γ : Type*} [DecidableEq γ]
     intro S hlen hsound
     by_cases hout : out = y
     · subst hout
-      simp only [indicatorPoly, ↓reduceIte, mul_one, PFunctor.FreeM.depth, add_zero] at hlen ⊢
+      simp only [indicatorPoly, ↓reduceIte, mul_one, depth, add_zero] at hlen ⊢
       exact hleaf S hlen fun f hf => hsound f hf rfl
     · simpa [indicatorPoly_pure, hout] using HasNS.zero F (S.length + 0)
   | liftBind q next ih =>
     intro S hlen hsound
     rw [indicatorPoly, Finset.mul_sum]
     refine HasNS.sum Finset.univ fun r _ => ?_
-    have hlt := PFunctor.FreeM.depth_cont_lt (P := PFunctor.monomial Q R) q next r
+    have hlt := depth_cont_lt (P := PFunctor.monomial Q R) q next r
     have hbr := ih r ((q, r) :: S) (by simp only [List.length_cons]; omega)
       fun f hf hev => hsound f (fun p hp => hf p (List.mem_cons_of_mem _ hp))
         (by rw [PFunctor.FreeM.eval_liftBind, hf (q, r) (List.mem_cons_self ..)]; exact hev)
@@ -653,36 +654,36 @@ private def ppadJointTree {Sol : Type} {Problem : (Q → R) → Sol → Prop} {d
 
 private theorem depth_ppadHasInTree_le {Sol : Type} {Problem : (Q → R) → Sol → Prop} {d : ℕ}
     (red : BlackBoxPPADReduction Q R Sol Problem d) (v : Fin red.numVerts) :
-    (ppadHasInTree red v).depth ≤ 2 * d := by
+    depth (ppadHasInTree red v) ≤ 2 * d := by
   dsimp only [ppadHasInTree]
   split_ifs
-  · simp [PFunctor.FreeM.depth]
+  · simp [depth]
   · have hp := red.pred_depth v
-    have hb := PFunctor.FreeM.depth_freeMBind_le (red.pred v)
+    have hb := depth_freeMBind_le (red.pred v)
       (fun u => if u = v then .pure false else (red.succ u).map fun w => decide (w = v))
-      (d₂ := d) fun u => by split_ifs <;> simp [PFunctor.FreeM.depth, red.succ_depth]
+      (d₂ := d) fun u => by split_ifs <;> simp [depth, red.succ_depth]
     omega
 
 private theorem depth_ppadHasOutTree_le {Sol : Type} {Problem : (Q → R) → Sol → Prop} {d : ℕ}
     (red : BlackBoxPPADReduction Q R Sol Problem d) (v : Fin red.numVerts) :
-    (ppadHasOutTree red v).depth ≤ 2 * d := by
+    depth (ppadHasOutTree red v) ≤ 2 * d := by
   have hs := red.succ_depth v
-  have hb := PFunctor.FreeM.depth_freeMBind_le (red.succ v)
+  have hb := depth_freeMBind_le (red.succ v)
     (fun w => if w = v ∨ w = ⟨0, red.numVerts_pos⟩ then .pure false
       else (red.pred w).map fun u => decide (u = v))
-    (d₂ := d) fun w => by split_ifs <;> simp [PFunctor.FreeM.depth, red.pred_depth]
+    (d₂ := d) fun w => by split_ifs <;> simp [depth, red.pred_depth]
   dsimp only [ppadHasOutTree]
   omega
 
 private theorem depth_ppadJointTree_le {Sol : Type} {Problem : (Q → R) → Sol → Prop} {d : ℕ}
     (red : BlackBoxPPADReduction Q R Sol Problem d) (v : Fin red.numVerts) :
-    (ppadJointTree red v).depth ≤ 5 * d := by
+    depth (ppadJointTree red v) ≤ 5 * d := by
   have h1 := depth_ppadHasInTree_le red v
   have h2 := depth_ppadHasOutTree_le red v
-  have h4 := PFunctor.FreeM.depth_freeMBind_le (ppadHasInTree red v)
+  have h4 := depth_freeMBind_le (ppadHasInTree red v)
     (fun bi => (ppadHasOutTree red v).bind fun bo => (red.decode v).map fun s => ((bi, bo), s))
     (d₂ := 3 * d) fun bi =>
-      (PFunctor.FreeM.depth_freeMBind_le (ppadHasOutTree red v)
+      (depth_freeMBind_le (ppadHasOutTree red v)
         (fun bo => (red.decode v).map fun s => ((bi, bo), s))
         (d₂ := d) fun _ => by simp [red.decode_depth]).trans (by omega)
   dsimp only [ppadJointTree]
@@ -1033,8 +1034,8 @@ theorem exists_blackBoxPPAReduction_lonely (m : ℕ) :
       (PFunctor.monomial (Fin (2 * m + 1)) (Fin (2 * m + 1))).FreeM (Fin (2 * m + 1)) :=
     .pure (e.symm v).2
   refine ⟨⟨2 * (2 * m + 1), by omega, nbr₁, nbr₂, decode, ?_,
-    fun _ => by simp [nbr₂, PFunctor.FreeM.depth],
-    fun _ => by simp [decode, PFunctor.FreeM.depth], ?_⟩, rfl⟩
+    fun _ => by simp [nbr₂, depth],
+    fun _ => by simp [decode, depth], ?_⟩, rfl⟩
   · intro v
     rcases e.surjective v with ⟨⟨b, u⟩, rfl⟩
     have hb : b = 0 ∨ b = 1 := by fin_cases b <;> simp
@@ -1042,7 +1043,7 @@ theorem exists_blackBoxPPAReduction_lonely (m : ℕ) :
     · simp [nbr₁]
     · dsimp only [nbr₁]
       rw [Equiv.symm_apply_apply]
-      exact PFunctor.FreeM.depth_liftBind_le (d := 0) fun _ => le_rfl
+      exact depth_liftBind_le (d := 0) fun _ => le_rfl
   · intro f v hleaf
     set v₀ : Fin (2 * (2 * m + 1)) := ⟨0, by omega⟩
     have hv₀ : v₀ = e (0, 0) := Fin.ext (by simp [v₀, e, finProdFinEquiv])
@@ -1174,7 +1175,7 @@ theorem ns_refutableInDegree_algFPHP_of_ppad {n d : ℕ} (hn : 2 ≤ n) (R : Typ
     fun v bi bo solPair hcond => ?_
   have hdepth := depth_ppadJointTree_le red v
   simpa using (exists_ns_prod_mul_indicatorPoly (funcBranchEncoding (n + 1) n R)
-    (B := (ppadJointTree red v).depth) (fun S _ => pigeon_leaf_ns hn solPair S)
+    (B := depth (ppadJointTree red v)) (fun S _ => pigeon_leaf_ns hn solPair S)
     (ppadJointTree red v) [] (by simp)
     (fun f _ hev => ppadJointTree_sound red v bi bo solPair hcond f hev)).mono
     (by simpa using hdepth)
@@ -1201,8 +1202,8 @@ theorem exists_blackBoxPPPReduction_pigeon (n : ℕ) :
   refine ⟨⟨n + 1, Nat.succ_pos n,
     fun u => .liftBind u fun j => .pure j.succ,
     fun u v => .pure (u, v),
-    fun _ => PFunctor.FreeM.depth_liftBind_le fun _ => le_rfl,
-    fun _ _ => by simp [PFunctor.FreeM.depth], ?_⟩, rfl⟩
+    fun _ => depth_liftBind_le fun _ => le_rfl,
+    fun _ _ => by simp [depth], ?_⟩, rfl⟩
   intro f u v h
   rcases h with h0 | ⟨hne, hcoll⟩
   · exact absurd h0 (Fin.succ_ne_zero (f u))
@@ -1317,22 +1318,22 @@ private def ppaLeafCheck {Sol : Type*} {Problem : (σ → Bool) → Sol → Prop
 
 private theorem depth_ppaLeafCheck_le {Sol : Type*} {Problem : (σ → Bool) → Sol → Prop} {d : ℕ}
     (red : BlackBoxPPAReduction σ Bool Sol Problem d) (w : Fin red.numVerts) :
-    (ppaLeafCheck red w).depth ≤ 7 * d := by
+    depth (ppaLeafCheck red w) ≤ 7 * d := by
   have hle (u : Fin red.numVerts) (c : Prop) [Decidable c] :
-      (if c then (.pure false : (PFunctor.monomial σ Bool).FreeM Bool)
-        else ppaListsTree red u w).depth ≤ 2 * d := by
+      depth (if c then (.pure false : (PFunctor.monomial σ Bool).FreeM Bool)
+        else ppaListsTree red u w) ≤ 2 * d := by
     split_ifs
-    · simp [PFunctor.FreeM.depth]
-    · exact (PFunctor.FreeM.depth_freeMBind_le _ _ (d₂ := d) fun _ => by
-        split_ifs <;> simp [PFunctor.FreeM.depth, red.nbr₂_depth]).trans
+    · simp [depth]
+    · exact (depth_freeMBind_le _ _ (d₂ := d) fun _ => by
+        split_ifs <;> simp [depth, red.nbr₂_depth]).trans
         (by have := red.nbr₁_depth u; omega)
-  refine (PFunctor.FreeM.depth_freeMBind_le _ _ (d₂ := 6 * d) fun v₁ =>
-    (PFunctor.FreeM.depth_freeMBind_le _ _ (d₂ := 5 * d) fun v₂ =>
-      (PFunctor.FreeM.depth_freeMBind_le _ _ (d₂ := 3 * d) fun _ =>
-        (PFunctor.FreeM.depth_freeMBind_le _ _ (d₂ := d) fun _ => by
-          simpa [PFunctor.FreeM.depth_freeMMap] using red.decode_depth w).trans
-          (by have : (ppaEdge2Tree red w v₁ v₂).depth ≤ 2 * d := hle v₂ _; omega)).trans
-        (by have : (ppaEdge1Tree red w v₁).depth ≤ 2 * d := hle v₁ _; omega)).trans
+  refine (depth_freeMBind_le _ _ (d₂ := 6 * d) fun v₁ =>
+    (depth_freeMBind_le _ _ (d₂ := 5 * d) fun v₂ =>
+      (depth_freeMBind_le _ _ (d₂ := 3 * d) fun _ =>
+        (depth_freeMBind_le _ _ (d₂ := d) fun _ => by
+          simpa [depth_freeMMap] using red.decode_depth w).trans
+          (by have : depth (ppaEdge2Tree red w v₁ v₂) ≤ 2 * d := hle v₂ _; omega)).trans
+        (by have : depth (ppaEdge1Tree red w v₁) ≤ 2 * d := hle v₁ _; omega)).trans
       (by have := red.nbr₂_depth w; omega)).trans (by have := red.nbr₁_depth w; omega)
 
 private theorem ppa_defect_eq_sum_leafCheck {K : Type*} [CommRing K] (h2 : (2 : K) = 0)
@@ -1343,7 +1344,7 @@ private theorem ppa_defect_eq_sum_leafCheck {K : Type*} [CommRing K] (h2 : (2 : 
       indicatorPoly enc (ppaListsTree red u z) true
     (if w = ⟨0, red.numVerts_pos⟩ then (1 : MvPolynomial σ K) else 0) +
         ∑ u ∈ Finset.univ.filter (fun u => u ≠ w), L w u * L u w =
-      ∑ c ∈ (red.decode w).leaves, indicatorPoly enc (ppaLeafCheck red w) (true, c) := by
+      ∑ c ∈ leaves (red.decode w), indicatorPoly enc (ppaLeafCheck red w) (true, c) := by
   classical
   intro enc L
   have hsum1 (t : (PFunctor.monomial σ Bool).FreeM (Fin red.numVerts)) :
@@ -1421,7 +1422,7 @@ theorem ns_refutableInDegree_cnf_of_ppa [Fintype σ] {K : Type*} [CommRing K] (h
     fun u z => indicatorPoly enc (ppaListsTree red u z) true]
   refine HasNS.sum Finset.univ fun w _ => ?_
   rw [ppa_defect_eq_sum_leafCheck h2 red w]
-  refine HasNS.sum (red.decode w).leaves fun c _ => ?_
+  refine HasNS.sum (leaves (red.decode w)) fun c _ => ?_
   have hsound : ∀ x : σ → Bool, (∀ p ∈ ([] : List (σ × Bool)), x p.1 = p.2) →
       PFunctor.FreeM.eval x (ppaLeafCheck red w) = (true, c) → cnfQueryProblem φ x c := by
     rintro x _ hev
@@ -1443,7 +1444,7 @@ theorem ns_refutableInDegree_cnf_of_ppa [Fintype σ] {K : Type*} [CommRing K] (h
       by_cases h1 : v₂ = w <;> by_cases h2 : v₂ = v₁ <;>
         simp [ppaEdge2Tree, ppaEdge, h1, h2, Ne.symm, hlists, v₂]
     simpa [ppaOddDeg, he1, he2] using hpar
-  simpa using (exists_ns_prod_mul_indicatorPoly enc (B := (ppaLeafCheck red w).depth)
+  simpa using (exists_ns_prod_mul_indicatorPoly enc (B := depth (ppaLeafCheck red w))
     (fun S _ => cnf_leaf_ns hnd c S) (ppaLeafCheck red w) [] (by simp) hsound).mono
     (by simpa using depth_ppaLeafCheck_le red w)
 
@@ -1496,13 +1497,13 @@ private def queryEdgeAssign {E : Type*} [DecidableEq E] :
         queryEdgeAssign rest fun p => if p = (e, 0) then b0 else if p = (e, 1) then b1 else a p
 
 private theorem depth_queryEdgeAssign {E : Type*} [DecidableEq E] (edges : List E)
-    (a : E × Fin 2 → Bool) : (queryEdgeAssign edges a).depth ≤ 2 * edges.length := by
+    (a : E × Fin 2 → Bool) : depth (queryEdgeAssign edges a) ≤ 2 * edges.length := by
   induction edges generalizing a with
   | nil => simp [queryEdgeAssign]
   | cons e rest ih =>
     simp only [queryEdgeAssign, List.length_cons]
-    refine (PFunctor.FreeM.depth_liftBind_le (d := 2 * rest.length + 1) fun _ =>
-      PFunctor.FreeM.depth_liftBind_le (d := 2 * rest.length) fun _ => ih _).trans (by omega)
+    refine (depth_liftBind_le (d := 2 * rest.length + 1) fun _ =>
+      depth_liftBind_le (d := 2 * rest.length) fun _ => ih _).trans (by omega)
 
 private theorem eval_queryEdgeAssign {E : Type*} [DecidableEq E] (edges : List E)
     (a x : E × Fin 2 → Bool) (p : E × Fin 2) :
@@ -1625,26 +1626,26 @@ private theorem mod3PrefixSum_succ {n m : ℕ} (ends : Fin m → Sym2 (Fin n)) (
 
 private theorem depth_mod3PortWeight_le {n m M k : ℕ} {ends : Fin m → Sym2 (Fin n)}
     (hk : ∀ v, (Multigraph.incidence ends v).card ≤ k) (χ : Fin n → ZMod 3) (u : Fin (n * M))
-    (j : Fin 3) : (mod3PortWeight (M := M) ends χ u j).depth ≤ 2 * k := by
+    (j : Fin 3) : depth (mod3PortWeight (M := M) ends χ u j) ≤ 2 * k := by
   have hlen : (Multigraph.incidence ends (finProdFinEquiv.symm u).1).toList.length ≤ k := by
     simpa using hk (finProdFinEquiv.symm u).1
   fin_cases j <;> dsimp only [mod3PortWeight] <;> split_ifs with ht
-  · exact (PFunctor.FreeM.depth_liftBind_le (d := 1) fun _ =>
-      PFunctor.FreeM.depth_liftBind_le (d := 0) fun _ => le_rfl).trans (by omega)
-  · simp [PFunctor.FreeM.depth]
-  · exact (PFunctor.FreeM.depth_freeMMap _ _).le.trans
+  · exact (depth_liftBind_le (d := 1) fun _ =>
+      depth_liftBind_le (d := 0) fun _ => le_rfl).trans (by omega)
+  · simp [depth]
+  · exact (depth_freeMMap _ _).le.trans
       ((depth_queryEdgeAssign _ _).trans (by simp only [List.length_take]; omega))
-  · simp [PFunctor.FreeM.depth]
-  · exact (PFunctor.FreeM.depth_freeMMap _ _).le.trans
+  · simp [depth]
+  · exact (depth_freeMMap _ _).le.trans
       ((depth_queryEdgeAssign _ _).trans (by simp only [List.length_take]; omega))
-  · simp [PFunctor.FreeM.depth]
+  · simp [depth]
 
 private theorem depth_mod3Decode_le {n m M k : ℕ} {ends : Fin m → Sym2 (Fin n)}
     (hk : ∀ v, (Multigraph.incidence ends v).card ≤ k) (χ : Fin n → ZMod 3) (u : Fin (n * M)) :
-    (mod3Decode (M := M) ends χ u).depth ≤ 2 * k := by
+    depth (mod3Decode (M := M) ends χ u) ≤ 2 * k := by
   have hlen : (Multigraph.incidence ends (finProdFinEquiv.symm u).1).toList.length ≤ k := by
     simpa using hk (finProdFinEquiv.symm u).1
-  exact (PFunctor.FreeM.depth_freeMMap _ _).le.trans ((depth_queryEdgeAssign _ _).trans (by omega))
+  exact (depth_freeMMap _ _).le.trans ((depth_queryEdgeAssign _ _).trans (by omega))
 
 /-- **Constant-depth canonical degree-`3` black-box `PPA_3` upper bound for `Mod₃`-Tseitin**: on
 any multigraph on `Fin n` (`n ≥ 1`) with max vertex degree at most `k` and unit charge at vertex
@@ -1667,7 +1668,7 @@ theorem exists_blackBoxPPA3Reduction_mod3Tseitin {n m k : ℕ} (hn : 1 ≤ n)
   refine ⟨⟨n * M, hnum_pos, mod3PortTarget hM_pos ends, mod3PortWeight (M := M) ends χ,
     mod3Decode (M := M) ends χ,
     fun u j => by fin_cases j <;> dsimp only [mod3PortTarget] <;> split_ifs <;>
-      simp [PFunctor.FreeM.depth],
+      simp [depth],
     depth_mod3PortWeight_le hk χ, depth_mod3Decode_le hk χ, ?_⟩, rfl⟩
   intro x u hdiv
   rcases finProdFinEquiv.surjective u with ⟨⟨v, t⟩, rfl⟩

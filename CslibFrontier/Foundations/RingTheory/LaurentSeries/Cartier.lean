@@ -27,16 +27,17 @@ by `z`. The tests may be linearly dependent.
 
 ## Main definitions
 
-* `LaurentSeries.cartier`: the iterated Cartier operator on a local differential.
-* `LaurentSeries.tracedResidue`: `η ↦ Tr_{k/𝔽_p} (Res η)`, as an `𝔽_p`-linear map.
+* `Cslib.ForMathlib.LaurentSeries.cartier`: the iterated Cartier operator on a local differential.
+* `Cslib.ForMathlib.LaurentSeries.tracedResidue`: `η ↦ Tr_{k/𝔽_p} (Res η)`, as an `𝔽_p`-linear map.
 
 ## Main results
 
-* `LaurentSeries.tracedResidue_eq_of_orderTop_sub_nonneg`: the traced residue depends only on
-  the principal part.
-* `LaurentSeries.tracedResidue_cartier`: the traced residue is invariant under Cartier.
-* `LaurentSeries.mulVec_tracedResidue`: a matrix whose rows express `D` times the Cartier
-  transforms of the tests acts on their traced residues by the boundary value of `D`.
+* `Cslib.ForMathlib.LaurentSeries.tracedResidue_eq_of_orderTop_sub_nonneg`: the traced residue
+  depends only on the principal part.
+* `Cslib.ForMathlib.LaurentSeries.tracedResidue_cartier`: the traced residue is invariant under
+  Cartier.
+* `Cslib.ForMathlib.LaurentSeries.mulVec_tracedResidue`: a matrix whose rows express `D` times the
+  Cartier transforms of the tests acts on their traced residues by the boundary value of `D`.
 
 ## References
 
@@ -50,10 +51,10 @@ by `z`. The tests may be linearly dependent.
 
 public section
 
-open HahnSeries
+open HahnSeries _root_.LaurentSeries
 open scoped LaurentSeries LaurentPolynomial
 
-namespace LaurentSeries
+namespace Cslib.ForMathlib.LaurentSeries
 
 variable {k : Type*} [Field k] (p u : ℕ) [ExpChar k p] [PerfectRing k p]
 
@@ -244,11 +245,11 @@ theorem residue_mul_cartier_of_boundary (D η : k⸨X⸩) (z : k)
   rw [← cartier_pow_mul, residue_cartier, residue_pow_mul_of_boundary p u D η z hD hη, map_mul,
     ← iterateFrobeniusEquiv_def, RingEquiv.symm_apply_apply, residue_cartier]
 
-end LaurentSeries
+end Cslib.ForMathlib.LaurentSeries
 
 open Matrix
 
-namespace LaurentSeries
+namespace Cslib.ForMathlib.LaurentSeries
 
 section CommRing
 
@@ -295,4 +296,4 @@ theorem mulVec_tracedResidue {ι : Type*} [Fintype ι] (W : Matrix ι ι (ZMod p
   rw [map_smul, ← tracedResidue_cartier p u (η i), tracedResidue_apply, tracedResidue_apply,
     residue_mul_cartier_of_boundary p u D (η i) _ hD (hη i), ← Algebra.smul_def, map_smul]
 
-end LaurentSeries
+end Cslib.ForMathlib.LaurentSeries

@@ -25,10 +25,10 @@ polynomial ring in one fewer variable, transcendence degree gives equality.
 
 ## Main results
 
-* `MvPolynomial.height_ker_aeval_le_one_of_independent_compl` bounds the height
+* `Cslib.ForMathlib.MvPolynomial.height_ker_aeval_le_one_of_independent_compl`: bounds the height
   of the relation ideal for any nontrivial target ring.
-* `MvPolynomial.height_ker_aeval_eq_one_of_spanning` gives height one for
-  `h + 1` algebraically spanning outputs in `h` variables over a domain.
+* `Cslib.ForMathlib.MvPolynomial.height_ker_aeval_eq_one_of_spanning`: gives height one for `h + 1`
+  algebraically spanning outputs in `h` variables over a domain.
 
 ## References
 
@@ -64,9 +64,9 @@ private theorem height_le_one_of_constants {R : Type*} [CommRing R] [Nontrivial 
 
 end Polynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Algebra Set
+open _root_.MvPolynomial Algebra Set
 
 variable {K : Type*} [CommRing K] {ι : Type*}
 
@@ -148,4 +148,4 @@ theorem height_ker_aeval_eq_one_of_spanning {h : ℕ}
     Nat.cast_le] at hcard
   omega
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

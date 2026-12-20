@@ -34,7 +34,7 @@ public section
 
 namespace Cslib.CartierRow
 
-open AddMonoidAlgebra
+open AddMonoidAlgebra Cslib.ForMathlib.LaurentSeries
 open scoped LaurentSeries Pointwise
 
 variable {k κ ι β : Type*} [Field k] [Field κ] [Fintype ι] [DecidableEq ι]
@@ -97,8 +97,8 @@ theorem residueVector_ne_zero_of_witness (B : Module.Basis β (ZMod p) k)
     (hP : Ordinary P)
     (hG : ∀ m ∈ G.coeff.support, ∀ i, 0 ≤ m i ∧ m i ≤ S)
     (hadj : ∀ u, ev (extract p u (P * G ^ (p ^ u - 1))) * η₀ =
-      LaurentSeries.cartier p u (ev P * η₀))
-    (hwitness : LaurentSeries.tracedResidue p (ev P * η₀) ≠ 0) :
+      cartier p u (ev P * η₀))
+    (hwitness : tracedResidue p (ev P * η₀) ≠ 0) :
     residueVector (H := H) B ev η₀ ≠ 0 := by
   classical
   let _ := Fintype.ofFinite β
@@ -106,15 +106,15 @@ theorem residueVector_ne_zero_of_witness (B : Module.Basis β (ZMod p) k)
   let V := extract p u (P * G ^ (p ^ u - 1))
   intro hzero
   have hz (j : Index ι β H) :
-      LaurentSeries.tracedResidue p (ev (testMonomial B j) * η₀) = 0 := congrFun hzero j
-  have htr : LaurentSeries.tracedResidue p (ev V * η₀) = 0 := by
+      tracedResidue p (ev (testMonomial B j) * η₀) = 0 := congrFun hzero j
+  have htr : tracedResidue p (ev V * η₀) = 0 := by
     rw [← sum_coordinates_testMonomial B V hV, map_sum, Finset.sum_mul, map_sum]
     apply Finset.sum_eq_zero
     intro j _
     obtain ⟨n, hn⟩ := ZMod.intCast_surjective (B.repr (V.coeff j.1.val) j.2)
     rw [← hn, Int.cast_smul_eq_zsmul, map_zsmul, smul_mul_assoc, map_zsmul, hz, smul_zero]
   exact hwitness <| by
-    rw [← LaurentSeries.tracedResidue_cartier p u, ← hadj]
+    rw [← tracedResidue_cartier p u, ← hadj]
     exact htr
 
 end Cslib.CartierRow
